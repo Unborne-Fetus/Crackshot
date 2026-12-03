@@ -20,7 +20,7 @@ const EXTERIOR_THRESHOLD := -136.25
 const EXTERIOR_SQUAD_Z := -162.0
 const EXTERIOR_END_Z := -191.5
 
-enum RangeId { PLATES, ROBOTS, TUTORIAL, EXTERIOR, WORLD }
+enum RangeId { PLATES, ROBOTS, TUTORIAL, EXTERIOR, WORLD, ATRIUM }
 
 class LiftDoor:
 	var body: AnimatableBody3D
@@ -52,6 +52,10 @@ var foundry_door: AnimatableBody3D
 var tutorial_door: AnimatableBody3D
 var exterior_door: AnimatableBody3D
 var open_world: Node3D
+var hall_room: Node3D
+var foundry_room: Node3D
+var tutorial_room: Node3D
+var _deck_origin := Vector3.ZERO
 var exterior_enemies: Array[CharacterBody3D] = []
 var _doors: Array[LiftDoor] = []
 var _room_parent: Node3D
@@ -78,30 +82,61 @@ func build() -> void:
 	_room_parent = self
 	_materials()
 	_lighting()
-	_envelope()
-	_course()
-	_landmarks()
-	_spawn_dispatch()
-	_targets()
-	_connectors()
-	# Rotate the original layout half a turn behind the rear garage. Architectural
-	# normals, robot orientation and range signage follow the room together.
-	var foundry := Node3D.new()
-	foundry.name = "SentryFoundry"
-	_room_transform = Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0, 28.0))
-	foundry.transform = _room_transform
-	add_child(foundry)
-	_room_parent = foundry
-	_robot_range()
-	_room_parent = self
-	_room_transform = Transform3D.IDENTITY
-	_tutorial()
-	_exterior()
 	open_world = World.new()
 	open_world.name = "AshfallBasin"
 	add_child(open_world)
 	open_world.connect(&"enemy_down", func(): enemy_down.emit())
+	# The base mesh is authored looking up its local +Z exit, then turned
+	# north to align it explicitly with the world and field atlas.
+	open_world.base.rotation.y = PI
+	spawn_point = open_world.spawn_at_base()
+	var origin: Vector3 = to_local(open_world.base.global_position)
+	_deck_origin = origin + Vector3.UP * (open_world.base.DECK_TOP + 0.04)
+	hall_room = _section("PressureHall",PI*0.5, _deck_origin+Vector3(-47,0,0))
+	_envelope()
+	_course()
+	_landmarks()
+	_range_ready_bays()
+	_targets()
+	foundry_room = _section("SentryFoundry",PI*0.5,_deck_origin+Vector3(-115.45,0,0))
+	_robot_range()
+	tutorial_room = _section("EastTutorial",-PI*0.5,_deck_origin+Vector3(-21.1,0,0))
+	_tutorial()
+	_tutorial_entry_shutter(-54.91)
+	_room_parent = self
+	_room_transform = Transform3D.IDENTITY
+	_join_deck(_deck_origin.x-34.1,_deck_origin.x-26.65,_deck_origin, "WEST / SHOOTING RANGES")
+	_join_deck(_deck_origin.x-103.1,_deck_origin.x-98.5,_deck_origin, "")
+	_join_deck(_deck_origin.x+26.65,_deck_origin.x+34.1,_deck_origin, "EAST / TUTORIAL")
 	_flush_batches()
+
+func _section(label_text: String,yaw: float,at: Vector3) -> Node3D:
+	var section := Node3D.new()
+	section.name = label_text
+	_room_transform = Transform3D(Basis(Vector3.UP,yaw),at)
+	section.transform = _room_transform
+	add_child(section)
+	_room_parent = section
+	return section
+
+func _join_deck(a: float,b: float,deck: Vector3,label_text: String) -> void:
+	var span := b-a
+	var x := (a+b)*0.5
+	var z := deck.z
+	var y := deck.y
+	_solid("Pressurized link deck",Vector3(span,0.38,13.5),Vector3(x,y-0.23,z),"floor_alt")
+	_solid("Pressurized link canopy",Vector3(span,0.37,13.8),Vector3(x,y+6.69,z),"slate")
+	for side: float in [-1.0,1.0]:
+		_solid("Pressurized link outer frame",Vector3(span,0.92,0.36),Vector3(x,y+0.46,z+side*6.7),"slate")
+		_solid("Pressurized link upper frame",Vector3(span,0.46,0.36),Vector3(x,y+6.37,z+side*6.7),"slate")
+		_solid("Pressurized link guard glass",Vector3(span,5.26,0.16),Vector3(x,y+3.55,z+side*6.7),"window")
+		_trim(Vector3(span,0.024,0.084),Vector3(x,y-0.022,z+side*3.0),"mint")
+		_trim(Vector3(span,0.087,0.28),Vector3(x,y+1.0,z+side*6.48),"mint")
+		_trim(Vector3(span,0.033,0.25),Vector3(x,y+6.40,z+side*1.28),"lum")
+	if not label_text.is_empty():
+		var sign := _label(label_text,Vector3(x,y+5.5,z),"#e4fff6",42,0.014)
+		sign.rotation.y = PI * (-0.5 if x > deck.x else 0.5)
+	_omni(Vector3(x,y+5.15,z),Color("#c2ffef"),0.65,10.5)
 
 func set_outdoor_view(value: bool) -> void:
 	if not is_instance_valid(_atmosphere) or _atmosphere.fog_enabled == value:
@@ -111,16 +146,19 @@ func set_outdoor_view(value: bool) -> void:
 	_atmosphere.ambient_light_color = Color("#bdc6ff") if value else Color("#b6c9d8")
 
 func zone_at(world_position: Vector3) -> int:
-	var local_z := to_local(world_position).z
-	if local_z > FOUNDRY_THRESHOLD:
-		return RangeId.ROBOTS
-	if local_z < EXTERIOR_END_Z:
-		return RangeId.WORLD
-	if local_z < EXTERIOR_THRESHOLD:
+	var offset := to_local(world_position)-_deck_origin
+	if offset.y >= -0.85 and offset.y <= 16.0:
+		if absf(offset.z)<7.15 and offset.x>=26.4 and offset.x<114.8:
+			return RangeId.TUTORIAL
+		if absf(offset.z)<23.9 and offset.x<=-26.4 and offset.x>-100.5:
+			return RangeId.PLATES
+		if absf(offset.z)<20.6 and offset.x<=-100.5 and offset.x>-153.2:
+			return RangeId.ROBOTS
+		if absf(offset.x)<27.35 and offset.z>-20.3 and offset.z<21.6:
+			return RangeId.ATRIUM
+	if absf(offset.x)<7.1 and offset.z<=-19.7 and offset.z>-55.6 and offset.y>-9.3:
 		return RangeId.EXTERIOR
-	if local_z < TUTORIAL_THRESHOLD:
-		return RangeId.TUTORIAL
-	return RangeId.PLATES
+	return RangeId.WORLD
 
 func zone_targets(zone: int) -> Array[StaticBody3D]:
 	if zone == RangeId.PLATES:
@@ -151,7 +189,7 @@ func _process(_delta: float) -> void:
 	# Label3D color alpha also works in the Compatibility renderer used by Web.
 	# Fade the rendering of the sign, never its mount or gameplay collision.
 	var camera := get_viewport().get_camera_3d()
-	var far_from_facility := is_instance_valid(camera) and camera.global_position.z < EXTERIOR_END_Z - 100.0
+	var far_from_facility := is_instance_valid(camera) and camera.global_position.distance_squared_to(spawn_point) > 280.0 * 280.0
 	if far_from_facility:
 		if not _signs_suspended:
 			for entry in _signs:
@@ -186,27 +224,18 @@ func _physics_process(delta: float) -> void:
 		for bot in enemies:
 			bot.active = foundry_active
 	var phase := 0
-	var local_z := to_local(at).z
-	if _ai_requested and local_z < TUTORIAL_SCOUT_WAKE_Z and local_z >= EXTERIOR_THRESHOLD:
-		phase = 2 if local_z < TUTORIAL_SQUAD_WAKE_Z else 1
+	var zone := zone_at(at)
+	var drill_depth := tutorial_room.to_local(at).z
+	if _ai_requested and zone == RangeId.TUTORIAL and drill_depth < TUTORIAL_SCOUT_WAKE_Z:
+		phase = 2 if drill_depth < TUTORIAL_SQUAD_WAKE_Z else 1
 	if phase != _tutorial_phase:
 		_tutorial_phase = phase
 		for i in tutorial_enemies.size():
 			tutorial_enemies[i].active = phase >= (1 if i == 0 else 2)
-	var exterior_phase := 0
-	if _ai_requested and local_z < EXTERIOR_THRESHOLD and local_z >= EXTERIOR_END_Z:
-		exterior_phase = 2 if local_z < EXTERIOR_SQUAD_Z else 1
-	if exterior_phase != _exterior_phase:
-		_exterior_phase = exterior_phase
-		for i in exterior_enemies.size():
-			exterior_enemies[i].active = exterior_phase >= (1 if i < 2 else 2)
-	open_world.update_view(at, _ai_requested and local_z < EXTERIOR_END_Z)
+	open_world.update_view(at, _ai_requested)
 	for door in _doors:
-		var near_leaf := Vector2(at.x - door.body.global_position.x, at.z - door.body.global_position.z)
-		# A generous hold on both sides and the safety strip prevent closing on
-		# anyone moving slowly, jumping, or reversing at the threshold.
-		var detection := 3.10 if door.body == foundry_door and near_leaf.y < 0.0 else 4.1
-		if absf(near_leaf.x) < 7.6 and absf(near_leaf.y) < detection:
+		var local := door.body.to_local(at)
+		if absf(local.x) < 7.6 and absf(local.z) < 4.75 and absf(local.y) < 9.0:
 			door.hold = 1.15
 		else:
 			door.hold = maxf(0.0, door.hold - delta)
@@ -383,9 +412,9 @@ func _framing(dir: float, z: float) -> void:
 	_beam(Vector3(x, 8.50, z), Vector3(dir * 19.5, 10.9, z), 0.54, "foundation")
 	_beam(Vector3(x - dir * 0.30, 8.58, z - 0.38), Vector3(dir * 19.5, 10.91, z - 0.38), 0.065, "rail")
 
-func _spawn_dispatch() -> void:
-	# Small, furnished side bays frame the view without obstructing the spawn,
-	# slide lane or rear shutter. Floor graphics sit above the original collider.
+func _range_ready_bays() -> void:
+	# Small, furnished side bays frame the view without obstructing the entrance,
+	# slide lane or west shutter. Floor graphics sit above the original collider.
 	_trim(Vector3(16.0, 0.015, 12.2), Vector3(0, -0.026, 7.20), "foundation")
 	for dir: float in [-1.0, 1.0]:
 		_trim(Vector3(0.105, 0.019, 12.0), Vector3(dir * 3.15, -0.017, 7.24), "mint")
@@ -489,8 +518,7 @@ func _landmarks() -> void:
 	for z: float in [6.3, -8.5, -23.4, -43.8]:
 		for x: float in [-9.85, 9.85]:
 			_trim(Vector3(4.9, 0.015, 0.062), Vector3(x, -0.020, z), "rail")
-	_gate_facade(11.76, false)
-	_gate_facade(-51.54, true)
+	_gate_facade(-51.54)
 	_stencils()
 	_far_backplates()
 
@@ -500,12 +528,12 @@ func _portal_wall(label_text: String, width: float, z: float, aperture: float, h
 		_solid(label_text + " wing", Vector3(side_width, ROOF_UNDERSIDE, 0.88), Vector3(side * (aperture * 0.5 + side_width * 0.5), ROOF_UNDERSIDE * 0.5, z), material, Vector3.ZERO, false)
 	_solid(label_text + " lintel", Vector3(aperture, ROOF_UNDERSIDE - height, 0.88), Vector3(0, (ROOF_UNDERSIDE + height) * 0.5, z), material, Vector3.ZERO, false)
 
-func _gate_facade(z: float, far_end: bool) -> void:
+func _gate_facade(z: float) -> void:
 	for x: float in [-18.8, -8.4, 8.4, 18.8]:
 		_blocking_dressing("Bulkhead pilaster", Vector3(2.10, 7.58, 0.60), Vector3(x, 4.18, z), "foundation")
 		_blocking_dressing("Bulkhead pilaster face", Vector3(1.09, 6.4, 0.66), Vector3(x, 4.13, z + 0.24), "shell")
 		_trim(Vector3(0.13, 4.50, 0.70), Vector3(x, 4.75, z + 0.28), "mint")
-	var front := 1.0 if far_end else -1.0
+	var front := 1.0
 	var face_z := z + 0.40 * front
 	for x: float in [-6.89, 6.89]:
 		_blocking_dressing("Shutter jamb", Vector3(0.63, 7.72, 0.88), Vector3(x, 3.83, face_z), "dark")
@@ -513,7 +541,7 @@ func _gate_facade(z: float, far_end: bool) -> void:
 	_blocking_dressing("Shutter frame lintel", Vector3(14.45, 0.60, 0.88), Vector3(0, 7.35, face_z), "dark")
 	_trim(Vector3(13.55, 0.12, 0.045), Vector3(0, 7.21, face_z + 0.47 * front), "mint")
 	var door := AnimatableBody3D.new()
-	door.name = "Precision shutter" if far_end else "Entry shutter"
+	door.name = "Foundry safety shutter"
 	door.collision_layer = 1
 	door.collision_mask = 0
 	door.position = Vector3(0, 3.41, face_z + 0.08 * front)
@@ -522,7 +550,7 @@ func _gate_facade(z: float, far_end: bool) -> void:
 	var collider := CollisionShape3D.new()
 	collider.shape = door_shape
 	door.add_child(collider)
-	add_child(door, true)
+	_room_parent.add_child(door, true)
 	_door_mesh(door, door_shape.size, Vector3.ZERO, "slate")
 	for j in 13:
 		_door_mesh(door, Vector3(13.34, 0.039, 0.464), Vector3(0, -2.91 + j * 0.485, 0), "dark")
@@ -533,17 +561,13 @@ func _gate_facade(z: float, far_end: bool) -> void:
 	lift.body = door
 	lift.closed_y = door.position.y
 	_doors.append(lift)
-	if far_end:
-		tutorial_door = door
-		var headline := _label("CRACKSHOT", Vector3(0, 5.08, face_z + 0.56), "#defff3", 112, 0.015)
-		var sub := _label("PRESSURE HALL  /  01", Vector3(0, 3.76, face_z + 0.57), "#a6bfc0", 38, 0.012)
-		headline.reparent(door)
-		sub.reparent(door)
-		_label("LONG RANGE BANK  /  177 FT", Vector3(0, 8.45, face_z + 0.47), "#ffd599", 40, 0.012)
-		_label("TRAINING LAB  /  APPROACH TO OPEN", Vector3(0, 7.84, face_z + 0.50), "#dcfff0", 28, 0.010)
-	else:
-		foundry_door = door
-		_label("SENTRY FOUNDRY  /  APPROACH TO OPEN", Vector3(0, 7.84, face_z - 0.50), "#ffdab6", 32, 0.012).rotation.y = PI
+	foundry_door = door
+	var headline := _label("CRACKSHOT", Vector3(0, 5.08, face_z + 0.56), "#defff3", 112, 0.015)
+	var sub := _label("PRESSURE HALL  /  01", Vector3(0, 3.76, face_z + 0.57), "#a6bfc0", 38, 0.012)
+	headline.reparent(door)
+	sub.reparent(door)
+	_label("LONG RANGE BANK  /  177 FT", Vector3(0, 8.45, face_z + 0.47), "#ffd599", 40, 0.012)
+	_label("SENTRY FOUNDRY  /  APPROACH TO OPEN", Vector3(0, 7.84, face_z + 0.50), "#dcfff0", 28, 0.010)
 
 func _door_mesh(body: Node3D, size: Vector3, at: Vector3, material: String) -> void:
 	var node := MeshInstance3D.new()
@@ -553,17 +577,6 @@ func _door_mesh(body: Node3D, size: Vector3, at: Vector3, material: String) -> v
 	node.material_override = mats[material]
 	node.position = at
 	body.add_child(node)
-
-func _connectors() -> void:
-	for spec: Vector3 in [Vector3(13.90, 4.65, 0), Vector3(-52.92, 4.53, 0)]:
-		_solid("Garage joined threshold", Vector3(13.36, 0.36, spec.y), Vector3(0, -0.22, spec.x), "floor_alt")
-		_solid("Garage pass ceiling", Vector3(13.64, 0.42, spec.y), Vector3(0, 6.92, spec.x), "foundation")
-		for dir: float in [-1.0, 1.0]:
-			_solid("Garage pass lane wall", Vector3(0.46, 6.78, spec.y), Vector3(dir * 6.72, 3.36, spec.x), "foundation")
-			_trim(Vector3(0.12, 0.21, spec.y - 0.12), Vector3(dir * 6.43, 2.64, spec.x), "mint")
-			for x in 8:
-				_trim(Vector3(0.28, 0.022, 0.23), Vector3(dir * (3.83 + x * 0.33), -0.023, spec.x), "slip", Vector3(0, -0.6, 0))
-		_omni(Vector3(0, 4.8, spec.x), Color("#d2ffe9"), 0.75, 8.3)
 
 func _stencils() -> void:
 	_label("01  /  ELEVATION", Vector3(-11.2, 2.66, 0.46), "#e4d5fc", 29, 0.008)
@@ -619,7 +632,7 @@ func _tutorial() -> void:
 		_trim(Vector3(13.30, 0.23, 0.46), Vector3(0, 6.40, z), "foundation")
 		_trim(Vector3(4.15, 0.043, 0.30), Vector3(0, 6.243, z), "lum")
 		_omni(Vector3(0, 5.58, z), Color("#b8ecff"), 0.57, 10.0)
-	_label("PRESSURE HALL  /  EXIT", Vector3(0, 5.70, -54.59), "#dbf8ec", 32, 0.010).rotation.y = PI
+	_label("ATRIUM  /  EXIT", Vector3(0, 5.70, -54.59), "#dbf8ec", 32, 0.010).rotation.y = PI
 	_label("TRAINING LAB  /  03", Vector3(0, 4.24, -56.55), "#def8ee", 57, 0.012)
 	_label("FIVE DRILLS  /  BASICS TO LIVE FIRE", Vector3(0, 3.50, -56.53), "#ffc78e", 25, 0.010)
 	_tutorial_board("01  /  MOVE", "WASD  MOVE    SHIFT  SPRINT    Q  DASH
@@ -664,134 +677,33 @@ SHOOT, RELOAD IN COVER, THEN REPOSITION\nF  FINISHER    5 KILLS CHARGE E SHIELD"
 	_spawn_tutorial_robot(Vector3(4.7, 0.07, -122.9), 105, 6.0, -130.6, -113.0, 15.2)
 	_spawn_tutorial_robot(Vector3(-4.32, 0.07, -130.6), 115, 6.0, -132.0, -117.0, 15.2)
 	_spawn_tutorial_robot(Vector3(3.45, 0.07, -131.2), 145, 7.0, -132.0, -117.0, 15.5)
-	_exit_shutter(END)
+	_solid("Tutorial end pressure bulkhead",Vector3(14.15,6.7,0.62),Vector3(0,3.29,END+0.24),"slate")
+	_label("DRILLS COMPLETE  /  RETURN TO ATRIUM",Vector3(0,4.49,END+0.57),"#defff3",40,0.011)
 
-func _exit_shutter(z: float) -> void:
-	# Real wing/lintel collision around this aperture; nothing invisible behind it.
-	for x: float in [-5.91, 5.91]:
-		_solid("Exit wall wing", Vector3(2.31, 6.68, 0.62), Vector3(x, 3.30, z), "foundation")
-	_solid("Exit bulkhead lintel", Vector3(9.51, 2.24, 0.62), Vector3(0, 5.53, z), "foundation")
-	exterior_door = AnimatableBody3D.new()
-	exterior_door.name = "Exterior garage shutter"
-	exterior_door.collision_layer = 1
-	exterior_door.collision_mask = 0
-	exterior_door.position = Vector3(0, 2.20, z + 0.50)
-	var collider := CollisionShape3D.new()
+func _tutorial_entry_shutter(z: float) -> void:
+	for side: float in [-1.0,1.0]:
+		_solid("Tutorial entry jamb",Vector3(1.4,6.63,0.65),Vector3(side*6.36,3.30,z),"slate")
+	_solid("Tutorial entry lintel",Vector3(11.4,1.35,0.65),Vector3(0,5.91,z),"slate")
+	var leaf := AnimatableBody3D.new()
+	leaf.name = "Tutorial safety shutter"
+	leaf.position = Vector3(0,2.56,z)
+	leaf.collision_layer = 1
+	leaf.collision_mask = 0
 	var shape := BoxShape3D.new()
-	shape.size = Vector3(9.53, 4.50, 0.44)
-	collider.shape = shape
-	exterior_door.add_child(collider)
-	add_child(exterior_door)
-	_door_mesh(exterior_door, shape.size, Vector3.ZERO, "slate")
-	for j in 8:
-		_door_mesh(exterior_door, Vector3(9.47, 0.047, 0.452), Vector3(0, -1.96 + j * 0.54, 0), "dark")
-	for x: float in [-4.94, 4.94]:
-		_solid("Exterior shutter jamb", Vector3(0.38, 4.87, 0.62), Vector3(x, 2.4, z + 0.50), "dark")
-		_trim(Vector3(0.13, 4.16, 0.041), Vector3(x, 2.10, z + 0.83), "orange")
+	shape.size = Vector3(11.35,5.24,0.41)
+	var hit := CollisionShape3D.new()
+	hit.shape = shape
+	leaf.add_child(hit)
+	_room_parent.add_child(leaf)
+	_door_mesh(leaf,shape.size,Vector3.ZERO,"slate")
+	for index in 10:
+		_door_mesh(leaf,Vector3(11.2,0.051,0.424),Vector3(0,-2.25+index*0.5,0),"dark")
 	var lift := LiftDoor.new()
-	lift.body = exterior_door
-	lift.closed_y = exterior_door.position.y
+	lift.body = leaf
+	lift.closed_y = leaf.position.y
 	_doors.append(lift)
-	_label("FACILITY EXIT", Vector3(0, 5.13, z + 0.80), "#e2fff5", 48, 0.012)
-	_label("ASHFALL YARD  /  APPROACH TO OPEN", Vector3(0, 4.65, z + 0.79), "#ffbc8d", 28, 0.010)
-	_label("TRAINING LAB  /  RETURN", Vector3(0, 5.13, z - 0.38), "#e2fff5", 38, 0.011).rotation.y = PI
-
-func _exterior() -> void:
-	const START := -135.05
-	const FINISH := EXTERIOR_END_Z
-	var length := START - FINISH
-	var center := (START + FINISH) * 0.5
-	_solid("Exit apron seamless floor", Vector3(14.15, 0.36, 7.05), Vector3(0, -0.22, -137.30), "floor_alt")
-	_solid("Ashfall terrain", Vector3(48.0, 0.54, length + 0.80), Vector3(0, -0.31, center + 0.40), "ash")
-	for side: float in [-1.0, 1.0]:
-		_solid("Facility exterior retaining face", Vector3(15.68, 7.2, 0.82), Vector3(side * 14.82, 3.54, START), "basalt")
-		_solid("Yard perimeter sound rock", Vector3(1.92, 8.8, length), Vector3(side * 22.35, 4.30, center), "basalt", Vector3.ZERO, false)
-		for i in 10:
-			var z := START - 2.85 - 5.6 * i
-			var rise := 6.5 + 8.4 * absf(sin(i * 2.63 + side))
-			var x := side * (20.35 + 1.25 * absf(cos(i * 2.36)))
-			# Much of a boundary outcrop extends into the walkable area; use
-			# its actual tapered geometry rather than only the retaining wall.
-			_outcrop(Vector3(x, rise * 0.5 - 0.08, z), 2.55 + 0.6 * sin(i * 3.77), rise, 1.26, i * 1.11, true)
-		for i in 22:
-			var z := START - 3.2 - i * 2.36
-			var x := side * (6.4 + 9.9 * absf(sin(i * 3.17 + side)))
-			_trim(Vector3(0.11 + 0.02 * i, 0.014, 0.62 + 1.8 * absf(cos(i + side))), Vector3(x, -0.023, z), "dust", Vector3(0, 0.62 + 0.12 * i, 0))
-	_trim(Vector3(9.4, 0.018, 0.24), Vector3(0, -0.025, -139.15), "ember")
-	_label("ASHFALL YARD", Vector3(0, 4.30, -141.1), "#ffe1b3", 56, 0.013)
-	_label("EXTERIOR  /  REMNANTS ACTIVE", Vector3(0, 3.52, -141.08), "#ffbb81", 27, 0.011)
-	# Authored split lanes: outcrops block both motion and the remnants' sight.
-	for spec: Vector4 in [Vector4(-5.4, -145.3, 2.44, 2.75), Vector4(4.1, -150.30, 1.86, 2.28),
-			Vector4(-11.25, -155.4, 2.75, 3.32), Vector4(11.8, -152.65, 2.05, 3.0),
-			Vector4(0, -159.35, 2.94, 3.12), Vector4(-5.45, -166.4, 2.20, 2.8),
-			Vector4(7.5, -171.3, 2.75, 3.55), Vector4(-10.2, -173.6, 2.55, 2.6),
-			Vector4(-3.7, -179.8, 2.25, 2.36), Vector4(4.8, -183.35, 2.6, 3.03),
-			Vector4(15.1, -179.13, 2.34, 3.81), Vector4(-16.8, -184.29, 2.05, 2.73)]:
-		_outcrop(Vector3(spec.x, spec.w * 0.5 - 0.08, spec.y), spec.z, spec.w, 0.71, spec.y, true)
-	# A fallen freestanding girder is optional low cover, not a choke point.
-	_solid("Fallen exterior barrier", Vector3(5.58, 1.16, 0.90), Vector3(-1.95, 0.53, -170.9), "slate", Vector3(0, -0.54, 0.14))
-	_trim(Vector3(5.48, 0.045, 0.65), Vector3(-1.95, 1.11, -170.9), "ember", Vector3(0, -0.54, 0.14))
-	_omni(Vector3(-6.8, 5.5, -147.8), Color("#ffbe89"), 0.53, 22.0)
-	_omni(Vector3(6.8, 7.0, -173.8), Color("#fcb182"), 0.70, 23.0)
-	# The exit apron links to the central airborne dispatch station.
-	for x: float in [-8.0, 8.0]:
-		_solid("Basin gate column", Vector3(0.82, 5.3, 0.9), Vector3(x, 2.61, FINISH + 1.30), "slate")
-		_trim(Vector3(0.29, 2.55, 0.037), Vector3(x, 3.02, FINISH + 1.77), "ember")
-	_solid("Basin gate header", Vector3(16.82, 0.78, 0.29), Vector3(0, 5.19, FINISH + 1.30), "dark")
-	_label("ASHFALL BASIN", Vector3(0, 5.23, FINISH + 1.47), "#ffe7bf", 53, 0.013)
-	_label("TRANSFER  /  MERIDIAN EXCHANGE", Vector3(0, 4.53, FINISH + 1.49), "#ffb985", 28, 0.011)
-	for side: float in [-1.0, 1.0]:
-		_trim(Vector3(0.17, 0.022, 5.0), Vector3(side * 5.5, -0.020, FINISH + 3.70), "ember")
-	_spawn_remnant(Vector3(0.0, 0.07, -148.2), 110, 7.0, -156.0, -142.7)
-	_spawn_remnant(Vector3(-8.4, 0.07, -153.5), 115, 7.0, -158.8, -142.7)
-	_spawn_remnant(Vector3(-8.6, 0.07, -169.6), 125, 7.0, -187.0, -162.8)
-	_spawn_remnant(Vector3(8.55, 0.07, -168.05), 130, 7.0, -187.0, -162.8)
-	_spawn_remnant(Vector3(2.23, 0.07, -179.25), 155, 8.0, -188.5, -167.9)
-	_spawn_remnant(Vector3(-9.2, 0.07, -183.45), 155, 8.0, -188.5, -167.9)
-
-func _outcrop(at: Vector3, radius: float, height: float, taper: float, yaw: float, solid: bool) -> void:
-	var mesh := CylinderMesh.new()
-	mesh.radial_segments = 5
-	mesh.rings = 1
-	mesh.bottom_radius = radius
-	mesh.top_radius = radius * taper * 0.58
-	mesh.height = height
-	var parent: Node3D = self
-	if solid:
-		var rock := StaticBody3D.new()
-		rock.name = "Basalt cover"
-		rock.position = at
-		rock.rotation = Vector3(0, yaw, 0.07)
-		var hit := CollisionShape3D.new()
-		hit.shape = mesh.create_convex_shape()
-		rock.add_child(hit)
-		add_child(rock, true)
-		parent = rock
-	var visual := MeshInstance3D.new()
-	visual.mesh = mesh
-	visual.material_override = mats["basalt"]
-	if not solid:
-		visual.position = at
-		visual.rotation = Vector3(0, yaw, 0.12)
-		visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(visual)
-
-func _spawn_remnant(at: Vector3, hp: float, hit: float, min_z: float, max_z: float) -> void:
-	var body = Guard.new()
-	body.name = "AshRemnant_%02d" % (exterior_enemies.size() + 1)
-	body.position = at
-	body.exterior_creature = true
-	body.max_health = hp
-	body.attack_damage = hit
-	body.arena_min_z = min_z
-	body.arena_max_z = max_z
-	body.notice_radius = 17.5
-	body.spawn_delay = 0.70 + exterior_enemies.size() * 0.22
-	body.attack_repeat_delay = 2.66 + exterior_enemies.size() * 0.16
-	add_child(body)
-	body.active = false
-	body.defeated.connect(func(): enemy_down.emit())
-	exterior_enemies.append(body)
+	tutorial_door = leaf
+	_label("TUTORIAL  /  APPROACH TO OPEN",Vector3(0,5.66,z+0.31),"#ebfff5",39,0.012)
 
 func _tutorial_baffle(name_text: String, x: float, z: float, hue: String) -> void:
 	_solid(name_text, Vector3(7.56, 6.62, 0.54), Vector3(x, 3.27, z), "foundation")
@@ -799,18 +711,19 @@ func _tutorial_baffle(name_text: String, x: float, z: float, hue: String) -> voi
 	_trim(Vector3(0.19, 5.78, 0.57), Vector3(edge, 2.96, z), hue)
 	_trim(Vector3(7.32, 0.08, 0.57), Vector3(x, 3.78, z), hue)
 
-func _spawn_tutorial_robot(at: Vector3, hp: float, hit: float, min_z: float, max_z: float, reach: float) -> void:
+func _spawn_tutorial_robot(at: Vector3, hp: float, hit: float, _min_z: float, _max_z: float, reach: float) -> void:
 	var bot = Guard.new()
 	bot.name = "TrainingRobot_%02d" % (tutorial_enemies.size() + 1)
 	bot.position = at
 	bot.max_health = hp
 	bot.attack_damage = hit
-	bot.arena_min_z = min_z
-	bot.arena_max_z = max_z
+	# Keep the rotated corridor's world-Z bounds inside its flank walls.
+	bot.arena_min_z = _deck_origin.z - 6.45
+	bot.arena_max_z = _deck_origin.z + 6.45
 	bot.notice_radius = reach
 	bot.spawn_delay = 0.58 + tutorial_enemies.size() * 0.22
 	bot.attack_repeat_delay = 2.87 + tutorial_enemies.size() * 0.18
-	add_child(bot)
+	_room_parent.add_child(bot)
 	bot.active = false
 	bot.defeated.connect(func(): enemy_down.emit())
 	tutorial_enemies.append(bot)
@@ -904,7 +817,8 @@ func _spawn_robot(at: Vector3) -> void:
 	bot.spawn_delay = 0.85 + fmod(float(index) * 0.41, 1.89)
 	bot.attack_repeat_delay = 2.36 + fmod(float(index) * 0.19, 0.76)
 	bot.notice_radius = 20.5
-	bot.arena_min_z = 16.5
+	bot.arena_min_z = _deck_origin.z - 19.2
+	bot.arena_max_z = _deck_origin.z + 19.2
 	_room_parent.add_child(bot)
 	bot.active = false
 	bot.defeated.connect(func(): enemy_down.emit())

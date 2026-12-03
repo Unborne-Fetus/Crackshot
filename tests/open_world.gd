@@ -27,7 +27,7 @@ func _run() -> void:
 	expect(absf(world_area-40.0)<0.0001,"world contains forty square miles")
 	expect(world.contains_position(Vector3(WORLD.HALF-1,0,WORLD.NORTH-WORLD.SIDE_METERS+1)) and not world.contains_position(Vector3(WORLD.HALF+1,0,WORLD.NORTH-2)), "width and base traversal anchors span full world")
 	expect(is_equal_approx(world.height_at(Vector2.ZERO), WORLD.ENTRY_HEIGHT), "elevation meets the garage exit")
-	expect(world.height_at(Vector2(120,745)) < WORLD.WATER_LEVEL and world.height_at(Vector2(2440,3020)) > 130.0, "lake terrain lower than water; skyline has genuine mountain elevation")
+	expect(world.height_at(Vector2(1180,615)) < WORLD.WATER_LEVEL and world.height_at(Vector2(2440,3020)) > 130.0, "lake terrain lower than water; skyline has genuine mountain elevation")
 	expect(WORLD.POIS.size()==37 and WORLD.BASINS.size()==8, "authored settlements, anomalies and brine occupy the expanded world")
 	var palette: Dictionary = {}
 	for offset: float in [0.0,760.0,3000.0,4600.0,7300.0,9400.0]:
@@ -38,7 +38,27 @@ func _run() -> void:
 	var initial_time := Time.get_ticks_msec()-stamp
 	await _settle()
 	expect(not _ray(world,Vector3(0,0,WORLD.NORTH-0.5)).is_empty(), "terrain collision faces upwards at the exit")
-	expect(world.enemies.size() >= 4 and world.enemies[0].exterior_creature, "first outpost spawns world-only supernatural enemies")
+	var fort: Vector2 = WORLD.POIS[16][1]
+	var guard_h := world.height_at(fort)
+	world.update_view(Vector3(fort.x,guard_h,WORLD.NORTH-fort.y),false)
+	await _settle()
+	expect(world.enemies.size() >= 28 and world.enemies[0].exterior_creature, "fortress districts have populated, nearby supernatural garrisons")
+	expect(WORLD.FORT_IDS.size()==11,"eleven original outpost sites expanded to fortresses")
+	var total_area_miles := 0.0
+	for id: int in WORLD.FORT_IDS:
+		var bounds := world.fort_bounds(id)
+		total_area_miles += bounds.get_area()/pow(1609.344,2)
+		expect(bounds.position.x>=-WORLD.HALF and bounds.end.x<=WORLD.HALF and bounds.position.y>=0 and bounds.end.y<=WORLD.SIDE_METERS,
+			"exact fortress footprint %d is wholly inside the basin" %id)
+		for other: int in WORLD.FORT_IDS:
+			if id != other:
+				expect(not bounds.intersects(world.fort_bounds(other)),"nonoverlapping mile-square fortress yards")
+	expect(absf(total_area_miles-11.0)<0.0001,"every fortress fills one square mile")
+	var center_chunk: Node3D = world.chunks[world._cell(fort)]
+	expect(center_chunk.get_node_or_null("FortressDistrict")!=null and world.fort_index_at(fort)==16,
+		"actual streamed district architecture present at the fortress command grid")
+	var gate: Vector2 = world.route_endpoint(16,WORLD.HUB_MAP)
+	expect(absf(gate.distance_to(fort)-WORLD.FORT_HALF)<0.01,"roads run to the nearest physical perimeter gate")
 	var original_guard: CharacterBody3D = world.enemies.front()
 	var encounter_id: String = original_guard.get_meta("encounter_id")
 	original_guard.take_damage(10000)
@@ -47,8 +67,11 @@ func _run() -> void:
 	for action: String in ["move_left","move_right","move_forward","move_back","sprint","crouch","jump","dash"]:
 		if not InputMap.has_action(action):
 			InputMap.add_action(action)
+	var route_start: Vector2 = WORLD.HUB_MAP+Vector2(33.0,59.0)
+	var start := Vector3(route_start.x,world.height_at(route_start)+0.10,WORLD.NORTH-route_start.y)
+	world.update_view(start,false)
 	root.add_child(player)
-	player.position = Vector3(0,0.06,WORLD.NORTH-0.7)
+	player.position = start
 	await _settle()
 	Input.action_press("move_forward")
 	Input.action_press("sprint")
@@ -57,16 +80,18 @@ func _run() -> void:
 		await physics_frame
 	Input.action_release("move_forward")
 	Input.action_release("sprint")
-	expect(player.global_position.z < WORLD.NORTH-35.0 and player.global_position.y > -0.2,"real player sprints from the exit and stays on terrain")
+	var expected_ground: float = world.height_at(Vector2(player.global_position.x,WORLD.NORTH-player.global_position.z))
+	expect(player.global_position.z < start.z-34.0 and absf(player.global_position.y-expected_ground)<1.2, "real player sprints beyond the new north exit and stays on terrain: %s" % player.global_position)
 	var coarse_has_mesh := false
 	for tile: MeshInstance3D in world._coarse.values():
 		coarse_has_mesh = coarse_has_mesh or tile.mesh != null
 	expect(coarse_has_mesh and world._coarse.size() <= 25, "coarse horizon covers beyond detail with a bounded visual-only mesh budget")
-	var distant_ray := _ray(world,Vector3(0,world.height_at(Vector2(0,240.0)),WORLD.NORTH-240.0))
+	var far := route_start+Vector2(0,220.0)
+	var distant_ray := _ray(world,Vector3(far.x,world.height_at(far),WORLD.NORTH-far.y))
 	expect(not distant_ray.is_empty(),"terrain past normal close range still blocks long rifle shots")
 	var origin: Vector3 = world.spawn_at_base()
 	expect(absf(origin.x)<30.0 and absf((WORLD.NORTH-origin.z)-WORLD.SIDE_METERS/2.0)<30.0, "default spawn deck is central rather than on edge")
-	expect(world._route_feature_positions.size()>=90 and world._roads.size()>=300, "authored roads and four interstitial feature types bridge distant settlements")
+	expect(world._route_feature_positions.size()>=75 and world._roads.size()>=250, "authored roads and four interstitial feature types bridge distant settlements")
 	var post: Vector2 = WORLD.POIS[11][1]
 	var post_center := Vector3(post.x,world.height_at(post),WORLD.NORTH-post.y)
 	world.update_view(post_center,false)
@@ -79,7 +104,7 @@ func _run() -> void:
 		if e.get_meta(&"encounter_id","").begins_with("11:"):
 			e.take_damage(10000.0)
 	expect(world.try_survey(console) and world.is_secured(11), "clear the compound and activate the dispatch relay")
-	var terrain_windows := [Vector2(242,352), Vector2(120,745), Vector2(890,1615), Vector2(-920,3400), Vector2(1540,5650), Vector2(-2900,7290), Vector2(3960,9300), Vector2(WORLD.HALF-4,WORLD.SIDE_METERS-4)]
+	var terrain_windows := [Vector2(242,352), Vector2(1180,615), Vector2(890,1615), Vector2(-920,3400), Vector2(1540,5650), Vector2(-2900,7290), Vector2(3960,9300), Vector2(WORLD.HALF-4,WORLD.SIDE_METERS-4)]
 	for p: Vector2 in terrain_windows:
 		var height := world.height_at(p)
 		var at := Vector3(p.x,height,WORLD.NORTH-p.y)
@@ -88,7 +113,7 @@ func _run() -> void:
 		var hit := _ray(world,at)
 		expect(not hit.is_empty() and absf(hit["position"].y-height)<13.0, "terrain has real loaded collisions near %s" % str(p))
 		expect(world.colliders.size()<=25 and world._flora_collision.size()<=9 and world.chunks.size()<=81 and world._proxy_nodes.size()<=25,"active streaming budgets remain bounded")
-	world.update_view(Vector3(0,0.1,WORLD.NORTH-0.5),false)
+	world.update_view(Vector3(fort.x,guard_h,WORLD.NORTH-fort.y),false)
 	var restored: CharacterBody3D
 	for e: CharacterBody3D in world.enemies:
 		if e.get_meta("encounter_id") == encounter_id:
@@ -96,7 +121,7 @@ func _run() -> void:
 			break
 	expect(is_instance_valid(restored) and not restored.enabled, "defeated encounter stays defeated across unload/reload")
 	world.reset_encounters()
-	expect(restored.enabled and restored.health == restored.max_health, "manual encounter reset restores health")
+	expect(is_instance_valid(restored) and restored.enabled and restored.health == restored.max_health, "manual encounter reset restores health")
 	if failures == 0:
 		print("CRACKSHOT OPEN WORLD PASS: verified area, entry collision, sprint, far-edge terrain, encounter persistence; initial stream %s ms" % initial_time)
 	quit(0 if failures == 0 else 1)

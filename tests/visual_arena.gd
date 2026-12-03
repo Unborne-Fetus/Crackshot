@@ -11,7 +11,8 @@ func _expect(ok: bool, text: String) -> void:
 		printerr("CRACKSHOT VISUAL ARENA FAIL: ", text)
 
 func _cast(arena: Node3D, a: Vector3, b: Vector3) -> Dictionary:
-	var ray := PhysicsRayQueryParameters3D.create(a, b, 1)
+	var hall = arena.get(&"hall_room")
+	var ray := PhysicsRayQueryParameters3D.create(hall.to_global(a),hall.to_global(b),1)
 	return arena.get_world_3d().direct_space_state.intersect_ray(ray)
 
 func _run() -> void:
@@ -26,10 +27,10 @@ func _run() -> void:
 	_expect(level._atmosphere.sky == interior and not level._atmosphere.fog_enabled, "facility lighting restores on return")
 	_expect(level.target_count == 12 and level.targets.size() == 12, "all 12 authored targets built")
 	_expect(get_nodes_in_group("crackshot_target").size() == 14, "all practice plates opt into target focus")
-	_expect(level.enemy_count == 10 and get_nodes_in_group("arena_enemy").size() == 21, "connected facility and Ashfall Yard preserve their separate enemy populations")
+	_expect(level.enemy_count == 10 and get_nodes_in_group("arena_enemy").size() == 15, "connected facility and Ashfall Yard preserve their separate enemy populations")
 	for bot in level.enemies:
 		_expect(level.zone_at(bot.global_position) == level.RangeId.ROBOTS and not bot.active, "Pressure Hall has no robots and off-zone robot AI stays inactive")
-	_expect(level.targets[8].global_position.distance_to(level.spawn_point) > 50.0, "expanded precision lane extends 50 m from spawn")
+	_expect(level.targets[8].global_position.distance_to(level.hall_room.to_global(Vector3(0,0.08,8))) > 50.0, "expanded precision lane extends 50 m from spawn")
 	var batches := 0
 	var placed := 0
 	for child in level.get_children():
@@ -41,7 +42,7 @@ func _run() -> void:
 		var surf := level.mats.get(name) as StandardMaterial3D
 		_expect(is_instance_valid(surf) and is_instance_valid(surf.albedo_texture) and surf.normal_enabled and is_instance_valid(surf.normal_texture), "original color/normal textures loaded: " + name)
 	var clearance_sign: Label3D
-	for child in level.get_children():
+	for child in level.hall_room.get_children():
 		if child is Label3D and "LOW CLEARANCE" in child.text:
 			clearance_sign = child
 			break
@@ -53,7 +54,7 @@ func _run() -> void:
 	level.add_child(actor)
 	await physics_frame
 	var roof := _cast(level, Vector3(0, 2, 8), Vector3(0, 15, 8))
-	_expect(not roof.is_empty() and is_equal_approx(roof.get("position", Vector3.ZERO).y, 12.8), "main roof is a physical boundary at 12.8 m")
+	_expect(not roof.is_empty() and is_equal_approx(level.hall_room.to_local(roof.get("position", Vector3.ZERO)).y, 12.8), "main roof is a physical boundary at 12.8 m")
 	_expect(_cast(level, Vector3(0, 2.0, 8.0), Vector3(0, 7.5, 8.0)).is_empty(), "free vertical lane for double jump")
 	var slide_low := _cast(level, Vector3(6.55, 0.8, 2.10), Vector3(6.55, 0.8, 0.2))
 	var slide_high := _cast(level, Vector3(6.55, 1.32, 2.10), Vector3(6.55, 1.32, 0.2))
@@ -109,18 +110,16 @@ func _hit_name(hit: Dictionary) -> String:
 func _check_reachable_colliders(level: Node3D) -> void:
 	var plate := _cast(level, Vector3(-2.79, 1.15, -2.0), Vector3(-2.79, 1.15, -0.50))
 	_expect(plate.get("collider") == level.targets[1], "round target disk blocks approach from the back")
-	var target_origin: Vector3 = level.targets[1].global_position
+	var target_origin: Vector3 = level.hall_room.to_local(level.targets[1].global_position)
 	var ghost_side := _cast(level, target_origin + Vector3(0.369, 0.0, 0.11), target_origin + Vector3(0.369, 0.0, 0.24))
 	var octagon_corner := _cast(level, target_origin + Vector3(0.350, 0.145, -0.20), target_origin + Vector3(0.350, 0.145, 0.21))
 	var center_button := _cast(level, target_origin + Vector3(0.0, 0.0, 0.4), target_origin)
 	_expect(ghost_side.is_empty() and octagon_corner.is_empty(), "air next to raised rings and outside the octagonal rim no longer blocks shots")
-	_expect(center_button.get("collider") == level.targets[1] and absf(center_button.get("position", Vector3.ZERO).z - target_origin.z - 0.222) < 0.005, "frontmost target button takes a shot at its visible depth")
+	_expect(center_button.get("collider") == level.targets[1] and absf(level.hall_room.to_local(center_button.get("position", Vector3.ZERO)).z - target_origin.z - 0.222) < 0.005, "frontmost target button takes a shot at its visible depth")
 	var bench_pad := _cast(level, Vector3(-17, 1.0, 9.64), Vector3(-17, 0.44, 9.64))
 	_expect(_hit_name(bench_pad).contains("Bench seat pad"), "raised bench seat, not buried furniture geometry, stops a descending object")
 	var lid := _cast(level, Vector3(-3.7, 1.5, 0.45), Vector3(-3.7, 0.55, 0.45))
 	_expect(_hit_name(lid).contains("Cargo cube lid"), "container top collision follows its visible metal lid")
-	var perimeter_rock := _cast(level, Vector3(17.0, 1.0, -137.9), Vector3(21.25, 1.0, -137.9))
-	_expect(_hit_name(perimeter_rock).contains("Basalt cover"), "walkable side of a yard rock blocks before the perimeter wall")
 	var stand := _cast(level, Vector3(-4.35, 0.48, -0.60), Vector3(-4.35, 0.48, 0.65))
 	_expect(_hit_name(stand).begins_with("TargetStand"), "visible target stand has collision below the disk")
 	var near_console := _cast(level, Vector3(-3.7, 0.40, 1.5), Vector3(-3.7, 0.40, 0.7))
@@ -130,7 +129,7 @@ func _check_reachable_colliders(level: Node3D) -> void:
 	var shield := _cast(level, Vector3(17.27, 1.66, -38.2), Vector3(17.27, 1.66, -37.2))
 	_expect(_hit_name(shield).contains("Target backplate"), "far backplate itself is solid")
 	var endpoint := _cast(level, Vector3(0, 0.95, -49.6), Vector3(0, 0.95, -52.2))
-	_expect(_hit_name(endpoint).contains("Precision shutter"), "end shutter blocks at the visible face, not the shell behind it")
+	_expect(_hit_name(endpoint).contains("Foundry safety shutter"), "end shutter blocks at the visible face, not the shell behind it")
 	var seam := _cast(level, Vector3(22.1, 0.8, -50.4), Vector3(24.1, 0.8, -53.0))
 	_expect(not seam.is_empty(), "side shell joins end wall without a gap")
 	var probe := CharacterBody3D.new()
@@ -146,10 +145,10 @@ func _check_reachable_colliders(level: Node3D) -> void:
 	root.add_child(probe)
 	await physics_frame
 	var result := KinematicCollision3D.new()
-	var near_ground := Transform3D(Basis.IDENTITY, Vector3(-2.79, 0.015, -2.35))
-	_expect(probe.test_move(near_ground, Vector3(0, 0, 1.34), result) and String(result.get_collider().name).contains("TargetStand"), "actual character capsule cannot walk through the near target stand")
-	var near_air := Transform3D(Basis.IDENTITY, Vector3(-2.79, 0.95, -2.35))
-	_expect(probe.test_move(near_air, Vector3(0, 0, 1.34), result) and result.get_collider() == level.targets[1], "actual character capsule cannot jump through the near disk")
-	var end_start := Transform3D(Basis.IDENTITY, Vector3(0.0, 0.015, -49.6))
-	_expect(probe.test_move(end_start, Vector3(0, 0, -2.7), result) and String(result.get_collider().name).contains("Precision shutter"), "actual character capsule is stopped at the end shutter")
+	var near_ground := Transform3D(Basis.IDENTITY,level.hall_room.to_global(Vector3(-2.79,0.015,-2.35)))
+	_expect(probe.test_move(near_ground, level.hall_room.global_basis*Vector3(0,0,1.34),result) and String(result.get_collider().name).contains("TargetStand"), "actual character capsule cannot walk through the near target stand")
+	var near_air := Transform3D(Basis.IDENTITY,level.hall_room.to_global(Vector3(-2.79,0.95,-2.35)))
+	_expect(probe.test_move(near_air, level.hall_room.global_basis*Vector3(0,0,1.34),result) and result.get_collider() == level.targets[1], "actual character capsule cannot jump through the near disk")
+	var end_start := Transform3D(Basis.IDENTITY,level.hall_room.to_global(Vector3(0,0.015,-49.6)))
+	_expect(probe.test_move(end_start, level.hall_room.global_basis*Vector3(0,0,-2.7),result) and String(result.get_collider().name).contains("Foundry safety shutter"), "actual character capsule is stopped at the end shutter")
 	probe.queue_free()

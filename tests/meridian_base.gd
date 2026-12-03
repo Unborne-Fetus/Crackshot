@@ -62,12 +62,12 @@ func _run() -> void:
 	var cover := _box(Vector3(0,3,62.5),Vector3(20,6,0.50))
 	base.build(func(): return [clear,shielded,dummy,distant])
 	await _ticks(3)
-	expect(_ray(base,Vector3(0,11.09,-15.98),Vector3(0,11.09,-18.52)).size()>0, "window panes block the actual visible opening")
+	expect(_ray(base,Vector3(0,11.09,-18.98),Vector3(0,11.09,-20.52)).size()>0, "window panes block the actual visible opening")
 	var underneath := _ray(base,Vector3(0,5.25,1),Vector3(0,0.1,1))
 	expect(underneath.is_empty(),"station underside is visibly and physically suspended")
 	for z: float in [12.0,21.0,31.0,43.0,52.7,55.0]:
 		var floor_hit := _ray(base,Vector3(0,9.5,z),Vector3(0,-1.0,z))
-		var expected := clampf((54.0-z)/38.0,0,1)*9.0
+		var expected := clampf((54.0-z)/34.0,0,1)*9.0
 		expect(not floor_hit.is_empty() and absf(floor_hit["position"].y-expected)<0.2,"walkable ramp matches terrain at z %.1f" % z)
 	for action: StringName in [&"move_forward",&"move_back",&"move_left",&"move_right",&"sprint",&"crouch",&"dash",&"jump"]:
 		if not InputMap.has_action(action):
@@ -77,7 +77,7 @@ func _run() -> void:
 	root.add_child(player)
 	await _ticks(8)
 	Input.action_press(&"move_back")
-	await _ticks(360)
+	await _ticks(565)
 	Input.action_release(&"move_back")
 	expect(player.position.z>54.0 and absf(player.position.y)<0.20, "a real player can walk from spawn to the ground without teleporting")
 	await _ticks(72)

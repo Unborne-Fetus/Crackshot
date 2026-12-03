@@ -21,7 +21,7 @@ const WHEEL_ACCENT := [Color("#ffad66"), Color("#7de6df"), Color("#d2aaff"), Col
 var player
 var arsenal
 var arena
-var current_range: int = ARENA.RangeId.PLATES
+var current_range: int = ARENA.RangeId.ATRIUM
 var _world_score_tick := 0.0
 var _world_message := ""
 var _world_message_time := 0.0
@@ -29,7 +29,7 @@ var _browser_timer := 0.0
 var _last_role_slot := -1
 var _role_tip_remaining := 0.0
 var _browser_quality := BROWSER_QUALITY.new()
-const RANGE_NAMES := ["PRESSURE HALL", "SENTRY FOUNDRY", "TUTORIAL", "ASHFALL YARD", "ASHFALL BASIN"]
+const RANGE_NAMES := ["PRESSURE HALL", "SENTRY FOUNDRY", "TUTORIAL", "NORTH RAMP", "ASHFALL BASIN", "MERIDIAN ATRIUM"]
 var playing: bool = false
 var started: bool = false
 var dead: bool = false
@@ -66,7 +66,6 @@ var title_label: Label
 var subhead: Label
 var play_button: Button
 var respawn_range_button: Button
-var training_button: Button
 var version: String = str(ProjectSettings.get_setting("application/config/version", "dev"))
 
 func _ready() -> void:
@@ -91,19 +90,21 @@ func _ready() -> void:
 	add_child(arsenal)
 	arsenal.setup(player, player.camera)
 	_build_ui()
+	arena.open_world.warm_base()
+	var initial_range: int = arena.zone_at(player.global_position)
+	current_range = -1 if initial_range>=0 else ARENA.RangeId.ATRIUM
+	_sync_zone()
 	_health_changed(player.health)
 	_update_score()
 	_pause(false)
 
 func _sync_zone() -> void:
 	var next_zone: int = arena.zone_at(player.global_position)
-	if current_range == ARENA.RangeId.EXTERIOR and next_zone == ARENA.RangeId.WORLD and player.global_position.z > ARENA.EXTERIOR_END_Z-2.0:
-		_deploy_base(false)
 	if next_zone == current_range:
 		return
 	current_range = next_zone
-	var outside := current_range >= ARENA.RangeId.EXTERIOR
-	player.camera.far = 2900.0 if outside else 160.0
+	var outside := current_range in [ARENA.RangeId.ATRIUM,ARENA.RangeId.EXTERIOR,ARENA.RangeId.WORLD]
+	player.camera.far = 2900.0 if outside else 200.0
 	arena.set_outdoor_view(outside)
 	_update_score()
 
@@ -155,7 +156,7 @@ func _install_controls() -> void:
 func _input(event: InputEvent) -> void:
 	if not playing or not capture_confirmed:
 		return
-	if event.is_action(&"return_base") and current_range == ARENA.RangeId.WORLD:
+	if event.is_action(&"return_base") and current_range in [ARENA.RangeId.WORLD,ARENA.RangeId.EXTERIOR]:
 		if event.is_action_pressed(&"return_base") and not event.is_echo():
 			_deploy_base(false)
 		get_viewport().set_input_as_handled()
@@ -299,7 +300,7 @@ func _update_browser_quality(delta: float) -> void:
 	if not OS.has_feature("web"):
 		return
 	var view := get_viewport()
-	if current_range < ARENA.RangeId.WORLD:
+	if current_range not in [ARENA.RangeId.WORLD,ARENA.RangeId.EXTERIOR,ARENA.RangeId.ATRIUM]:
 		if not is_equal_approx(view.scaling_3d_scale, 1.0):
 			view.scaling_3d_scale = 1.0
 			_browser_quality.suspend()
@@ -379,6 +380,9 @@ func _update_score() -> void:
 		score_label.text = site_name + "  /  " + status + "\nHOLD M  /  ATLAS     T  /  BASE"
 	elif current_range == ARENA.RangeId.TUTORIAL:
 		score_label.text = "%s  /  %s\n%s" % [zone_name, plates, threats]
+	elif current_range == ARENA.RangeId.ATRIUM:
+		score_label.text = "MERIDIAN ATRIUM
+W RANGES   E TRAINING   N EXIT"
 	else:
 		score_label.text = "%s  /  %s" % [zone_name, plates if current_range == ARENA.RangeId.PLATES else threats]
 	if breached:
@@ -396,7 +400,7 @@ func _player_died() -> void:
 
 func _start(use_world_entry: bool = true) -> void:
 	if dead:
-		if current_range == ARENA.RangeId.WORLD and use_world_entry:
+		if use_world_entry:
 			_deploy_base(true)
 		else:
 			_reset()
@@ -447,9 +451,8 @@ func _reset() -> void:
 	arsenal.reset_arsenal()
 	arena.reset_arena()
 	player.reset_player(arena.spawn_point)
-	current_range = ARENA.RangeId.PLATES
-	player.camera.far = 160.0
-	arena.set_outdoor_view(false)
+	current_range = -1
+	_sync_zone()
 	_update_score()
 	dead = false
 	_health_changed(player.health)
@@ -481,10 +484,6 @@ func _restart_pressed() -> void:
 	started = false
 	_start()
 
-func _training_pressed() -> void:
-	_reset()
-	_start(false)
-
 func _respawn_targets() -> void:
 	arsenal.cancel_finisher()
 	_sync_zone()
@@ -493,7 +492,7 @@ func _respawn_targets() -> void:
 
 func _range_respawn_pressed() -> void:
 	_respawn_targets()
-	subhead.text = ["TARGETS RESET", "DUMMIES RESET", "DRILLS RESET", "ENCOUNTERS RESET", "ENCOUNTERS RESET"][current_range]
+	subhead.text = ["TARGETS RESET", "DUMMIES RESET", "DRILLS RESET", "ENCOUNTERS RESET", "ENCOUNTERS RESET", "MERIDIAN ATRIUM"][current_range]
 
 func _pause(on_death: bool) -> void:
 	_close_weapon_wheel(false)
@@ -514,8 +513,9 @@ func _pause(on_death: bool) -> void:
 	subhead.text = RANGE_NAMES[current_range]
 	play_button.text = "REDEPLOY" if on_death else ("RESUME" if started else "DEPLOY AT BASE")
 	if not started and not on_death:
-		subhead.text = "MERIDIAN EXCHANGE  /  OPEN WORLD"
-	respawn_range_button.text = ["RESET TARGETS", "RESPAWN DUMMIES", "RESET DRILLS", "RESET ENCOUNTERS", "RESET ENCOUNTERS"][current_range]
+		subhead.text = "MERIDIAN ATRIUM  /  ASHFALL BASIN"
+	respawn_range_button.text = ["RESET TARGETS", "RESPAWN DUMMIES", "RESET DRILLS", "RESET ENCOUNTERS", "RESET ENCOUNTERS", "NO TARGETS HERE"][current_range]
+	respawn_range_button.disabled = current_range == ARENA.RangeId.ATRIUM
 
 func _style(color: Color, border: Color, radius: int = 9) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
@@ -638,7 +638,7 @@ func _build_ui() -> void:
 	menu.add_child(card)
 	card.name = "MenuCard"
 	_dock(card, Vector2(0.5, 0.5), Vector2(-250, -190), Vector2(500, 380))
-	_place(_label(card, "FIELD TEST 12    /    v%s" % version, 15, AQUA), Vector2(29, 26), Vector2(440, 25))
+	_place(_label(card, "FIELD TEST 13    /    v%s" % version, 15, AQUA), Vector2(29, 26), Vector2(440, 25))
 	title_label = _label(card, "CRACKSHOT", 58)
 	_place(title_label, Vector2(25, 65), Vector2(447, 73))
 	subhead = _label(card, "", 16, GOLD)
@@ -651,9 +651,8 @@ func _build_ui() -> void:
 	respawn_range_button = _menu_button(card, "RESET TARGETS", Vector2(258, 255), Vector2(213, 44), false)
 	respawn_range_button.name = "RespawnRangeButton"
 	respawn_range_button.pressed.connect(_range_respawn_pressed)
-	training_button = _menu_button(card, "TRAINING RANGE + TUTORIAL", Vector2(29,310), Vector2(442,44), false)
-	training_button.name = "TrainingButton"
-	training_button.pressed.connect(_training_pressed)
+	var compass := _label(card, "WEST: RANGES   /   EAST: TUTORIAL   /   NORTH: EXIT", 13, AQUA)
+	_place(compass,Vector2(29,310),Vector2(442,34))
 
 func _draw_energy_shield() -> void:
 	var extent: Vector2 = shield_overlay.size

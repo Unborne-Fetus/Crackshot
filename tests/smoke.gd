@@ -19,7 +19,7 @@ func _run() -> void:
 	root.add_child(game)
 	await process_frame
 	_expect(is_instance_valid(game.player.camera), "first-person camera exists")
-	_expect(game.version == "0.12.0", "visible build version matches the project version")
+	_expect(game.version == "0.13.0", "visible build version matches the project version")
 	_expect(_bound_to(&"melee", KEY_F) and not _bound_to(&"melee", KEY_E), "F is melee and E is not")
 	_expect(_bound_to(&"dash", KEY_Q) and _bound_to(&"energy_shield", KEY_E), "Q dashes and E shields")
 	_expect(not InputMap.has_action(&"lean_left") and not InputMap.has_action(&"lean_right"), "leaning controls are removed")
@@ -159,6 +159,7 @@ func _run() -> void:
 	_expect(center_game.player.global_position.distance_to(dispatch)<0.15, "default Start deploys directly on the floating station")
 	center_game._apply_capture_state(1.0,true)
 	center_game.player.global_position = dispatch+Vector3(38.0,-8.9,70.0)
+	center_game._sync_zone()
 	center_game.player.health = 61.0
 	center_game.arsenal.magazines[center_game.arsenal.slot] = 2
 	var fast_travel := InputEventKey.new()
@@ -166,9 +167,12 @@ func _run() -> void:
 	fast_travel.pressed = true
 	center_game._input(fast_travel)
 	_expect(center_game.player.global_position.distance_to(dispatch)<0.15 and center_game.player.health==61.0 and center_game.arsenal.magazines[center_game.arsenal.slot]==2, "T fast travel returns to deck without refilling health or ammunition")
-	center_game._pause(false)
-	center_game.training_button.pressed.emit()
-	_expect(center_game.player.global_position.distance_to(center_game.arena.spawn_point)<0.15, "optional Training button reaches the facility normally")
+	var deck: Vector3 = center_game.arena.open_world.base.global_position
+	deck.y += 9.1
+	_expect(center_game.arena.zone_at(deck+Vector3(38,0,0)) == center_game.arena.RangeId.TUTORIAL
+		and center_game.arena.zone_at(deck+Vector3(-39,0,0)) == center_game.arena.RangeId.PLATES
+		and center_game.arena.zone_at(deck+Vector3(-120,0,0)) == center_game.arena.RangeId.ROBOTS,
+		"training is east and both shooting ranges are west of the default atrium spawn")
 	center_game.queue_free()
 	game.queue_free()
 	await process_frame

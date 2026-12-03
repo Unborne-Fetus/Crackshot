@@ -28,7 +28,7 @@ func _process(_delta: float) -> void:
 	if _row < MAP_SIZE:
 		for y in range(_row, mini(_row + 6, MAP_SIZE)):
 			for x in MAP_SIZE:
-				var p := Vector2((float(x) / (MAP_SIZE - 1) - 0.5) * World.SIDE_METERS, float(y) / (MAP_SIZE - 1) * World.SIDE_METERS)
+				var p := Vector2((float(x) / (MAP_SIZE - 1) - 0.5) * World.SIDE_METERS, (1.0 - float(y) / (MAP_SIZE - 1)) * World.SIDE_METERS)
 				var h: float = terrain.height_at(p)
 				var biome: int = terrain.biome_at(p)
 				var c: Color = World.BIOME_BASE[biome].lerp(World.BIOME_HIGH[biome], smoothstep(-3.0, 140.0, h))
@@ -44,7 +44,7 @@ func _process(_delta: float) -> void:
 	queue_redraw()
 
 func _screen(p: Vector2, map: Rect2) -> Vector2:
-	return map.position + Vector2(p.x / World.SIDE_METERS + 0.5, p.y / World.SIDE_METERS) * map.size
+	return map.position + Vector2(p.x / World.SIDE_METERS + 0.5, 1.0 - p.y / World.SIDE_METERS) * map.size
 
 func _draw() -> void:
 	if not is_instance_valid(terrain) or not is_instance_valid(actor) or size.y < 230.0:
@@ -62,10 +62,22 @@ func _draw() -> void:
 		draw_line(map.position + Vector2(d, 0), map.position + Vector2(d, side), GRID, 1.0)
 		draw_line(map.position + Vector2(0, d), map.position + Vector2(side, d), GRID, 1.0)
 	for edge: Array in World.LINKS + World.HUB_LINKS:
-		var a: Vector2 = World.POIS[edge[0]][1]
-		var b: Vector2 = World.POIS[edge[1]][1]
+		var ca: Vector2 = World.POIS[edge[0]][1]
+		var cb: Vector2 = World.POIS[edge[1]][1]
+		var a: Vector2 = terrain.route_endpoint(edge[0],cb)
+		var b: Vector2 = terrain.route_endpoint(edge[1],ca)
 		var mid := a.lerp(b, 0.5) + (b-a).orthogonal().normalized() * minf(40.0, (b-a).length()*0.07)
 		draw_polyline(PackedVector2Array([_screen(a, map), _screen(mid, map), _screen(b, map)]), Color("#d9d4b497"), 1.4, true)
+	for index: int in World.FORT_IDS:
+		var bounds: Rect2 = terrain.fort_bounds(index)
+		var p0 := _screen(bounds.position,map)
+		var p1 := _screen(bounds.end,map)
+		var area := Rect2(p0,p1-p0)
+		draw_rect(area,Color("#9b654a41"))
+		draw_rect(area,AMBER.darkened(0.27),false,1.45)
+		for gate: Vector2 in [Vector2(area.get_center().x,area.position.y),Vector2(area.get_center().x,area.end.y),
+			Vector2(area.position.x,area.get_center().y),Vector2(area.end.x,area.get_center().y)]:
+			draw_circle(gate,2.0,INK,true,-1,true)
 	var nearest := ""
 	var nearest_distance := INF
 	var player_at := Vector2(actor.global_position.x, World.NORTH - actor.global_position.z)
@@ -105,9 +117,13 @@ func _draw() -> void:
 		if distance < nearest_distance:
 			nearest_distance = distance
 			nearest = data[0].capitalize()
+	var fort: int = terrain.fort_index_at(player_at)
+	if fort>=0:
+		nearest = String(World.POIS[fort][0]).capitalize()+" / Fortress"
+		nearest_distance = player_at.distance_to(World.POIS[fort][1])
 	var at := _screen(player_at.clamp(Vector2(-World.HALF, 0), Vector2(World.HALF, World.SIDE_METERS)), map)
 	var forward := -actor.global_basis.z
-	var heading := Vector2(forward.x, -forward.z).normalized()
+	var heading := Vector2(forward.x, forward.z).normalized()
 	draw_circle(at, 8.3, Color("#102027"), true, -1, true)
 	draw_colored_polygon(PackedVector2Array([at + heading * 10.0, at - heading * 4.5 + heading.orthogonal() * 4.0, at - heading * 4.5 - heading.orthogonal() * 4.0]), Color.WHITE)
 	var bottom := map.end.y + 30.0
@@ -116,7 +132,7 @@ func _draw() -> void:
 	if side > 430.0:
 		var legend := Vector2(map.end.x - 188.0, bottom)
 		draw_string(font, legend, "●  Settlement", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, AQUA)
-		draw_string(font, legend + Vector2(81,0), "◆  Post", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, AMBER)
+		draw_string(font, legend + Vector2(81,0), "◆  Fortress", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, AMBER)
 		draw_string(font, legend + Vector2(133,0), "▲  Anomaly", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ANOMALY)
 	draw_string(font, map.position + Vector2(side - 23.0, 26.0), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, INK)
 	var one_mile := side * 1609.344 / World.SIDE_METERS

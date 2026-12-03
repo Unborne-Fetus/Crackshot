@@ -2,6 +2,8 @@ extends Node3D
 ## Streamed exterior world. One Godot unit is one metre; the bounds enclose 40 mi².
 signal enemy_down
 
+const FortDistrict = preload("res://scripts/fortress_district.gd")
+const FortressWall = preload("res://scripts/fortress_wall.gd")
 const MeridianBase = preload("res://scripts/meridian_base.gd")
 const FrontierLand = preload("res://scripts/frontier_landscape.gd")
 const FrontierOutposts = preload("res://scripts/frontier_outposts.gd")
@@ -23,47 +25,52 @@ const COARSE_RESOLUTION := 2
 const COARSE_CELLS := 10
 const WATER_LEVEL := -3.2
 const HUB_SITE := 36
+const FORT_SIDE := 1609.344
+const FORT_HALF := FORT_SIDE * 0.5
+const FORT_MARGIN := 108.0
+const FORT_NEAR_GUARDS := 4
+const FORT_IDS := [0,2,6,8,10,14,16,19,22,28,31]
 const HUB_MAP := Vector2(0, SIDE_METERS * 0.5)
 const SITE_SPAWNS := [Vector2(0,-25),Vector2(-6,-13),Vector2(7,13),Vector2(-8,24)]
-const EXCHANGE_STREET := Vector2(0,-118)
-const HUB_LINKS := [[36,9],[36,11],[36,12],[36,34],[36,14],[36,13],[36,10]]
+const EXCHANGE_STREET := Vector2(0,118)
+const HUB_LINKS := [[36,9],[36,11],[36,12],[36,34],[36,16],[36,13],[36,10]]
 const POIS := [
-	["HOLLOW OUTPOST", Vector2(0, 78), "outpost"],
-	["VESPER HIVE", Vector2(242, 352), "village"],
-	["PRISM WATCH", Vector2(-196, 585), "outpost"],
-	["BRINE VAULT", Vector2(423, 1080), "village"],
-	["CROWN SPINES", Vector2(-570, 990), "anomaly"],
-	["UMBER HARVEST", Vector2(900, 1615), "village"],
-	["THE SILICA GATE", Vector2(-1110, 1490), "outpost"],
+	["HOLLOW OUTPOST", Vector2(0, 1050), "outpost"],
+	["VESPER HIVE", Vector2(942, 352), "village"],
+	["PRISM WATCH", Vector2(-3410, 1110), "outpost"],
+	["BRINE VAULT", Vector2(923, 1080), "village"],
+	["CROWN SPINES", Vector2(-970, 990), "anomaly"],
+	["UMBER HARVEST", Vector2(1000, 1615), "village"],
+	["THE SILICA GATE", Vector2(-3390, 3480), "outpost"],
 	["VERMILLION CHAPEL", Vector2(-1950, 2700), "village"],
-	["LACUNA RELAY", Vector2(1640, 2570), "outpost"],
+	["LACUNA RELAY", Vector2(3380, 1100), "outpost"],
 	["FUNGAL SPIRE", Vector2(-910, 3400), "anomaly"],
-	["DROWNED ARRAY", Vector2(1860, 4150), "outpost"],
-	["CINDER NEST", Vector2(240, 4830), "village"],
+	["DROWNED ARRAY", Vector2(3430, 3540), "outpost"],
+	["CINDER NEST", Vector2(240, 4730), "village"],
 	["BREATHING STONES", Vector2(-1110, 5480), "anomaly"],
 	["VESSEL'S REST", Vector2(-2500, 4950), "village"],
-	["THE RED PERCH", Vector2(1540, 5650), "outpost"],
-	["LATTICE TEMPLE", Vector2(-3990, 1170), "anomaly"],
-	["GHOSTLIGHT STOOP", Vector2(3720, 1870), "outpost"],
-	["HELIX SPOOR", Vector2(4210, 3930), "anomaly"],
-	["TINCTURE HIVE", Vector2(-4060, 5900), "village"],
-	["MOLTEN OBSERVATORY", Vector2(3700, 6350), "outpost"],
+	["THE RED PERCH", Vector2(3450, 6360), "outpost"],
+	["LATTICE TEMPLE", Vector2(-4390, 1170), "anomaly"],
+	["GHOSTLIGHT STOOP", Vector2(0, 6300), "outpost"],
+	["HELIX SPOOR", Vector2(4410, 3930), "anomaly"],
+	["TINCTURE HIVE", Vector2(-4360, 5900), "village"],
+	["MOLTEN OBSERVATORY", Vector2(3440, 8890), "outpost"],
 	["THE ANTLER GARDEN", Vector2(-2900, 7290), "anomaly"],
 	["GLASS EYE", Vector2(840, 7620), "anomaly"],
-	["ASH-MOON TERMINAL", Vector2(-1180, 8390), "outpost"],
+	["ASH-MOON TERMINAL", Vector2(0, 8890), "outpost"],
 	["FARLIGHT COLONY", Vector2(2250, 8840), "village"],
-	["SUNDROP FAULT", Vector2(-4030, 9270), "anomaly"],
-	["BLACK HALO", Vector2(3960, 9300), "anomaly"],
-	["RIVEN SCAR", Vector2(-2790, 1290), "anomaly"],
+	["SUNDROP FAULT", Vector2(-4330, 9270), "anomaly"],
+	["BLACK HALO", Vector2(4360, 9300), "anomaly"],
+	["RIVEN SCAR", Vector2(-2490, 1290), "anomaly"],
 	["SHIVERING GATE", Vector2(2500, 2040), "anomaly"],
-	["BELOW-NINE STAIRS", Vector2(-3250, 3500), "outpost"],
+	["BELOW-NINE STAIRS", Vector2(-3440, 6260), "outpost"],
 	["THE CHROMATIC WELL", Vector2(2870, 5050), "anomaly"],
 	["AXIOM RIDGE", Vector2(3210, 7540), "anomaly"],
-	["BURNT VEIL", Vector2(-1320, 6700), "outpost"],
-	["KEEL SINK", Vector2(-400, 1840), "anomaly"],
+	["BURNT VEIL", Vector2(-3400, 8870), "outpost"],
+	["KEEL SINK", Vector2(-400, 2040), "anomaly"],
 	["PULSE SHRINE", Vector2(430, 3090), "anomaly"],
-	["TWIN VESICLES", Vector2(85, 6300), "village"],
-	["CROWN OF SILT", Vector2(-2740, 8700), "anomaly"],
+	["TWIN VESICLES", Vector2(985, 6300), "village"],
+	["CROWN OF SILT", Vector2(-2440, 8700), "anomaly"],
 	["MERIDIAN EXCHANGE", HUB_MAP, "base"],
 ]
 const LINKS := [
@@ -73,10 +80,10 @@ const LINKS := [
 	[12,31],[31,20],[31,34],[34,21],[21,22],[21,23],[32,6],[32,5],[33,8],[33,9]
 ]
 const BASINS := [
-	Vector4(120, 747, 229, 318), Vector4(-740, 1910, 420, 300),
-	Vector4(930, 3350, 428, 730), Vector4(-450, 5780, 320, 243),
-	Vector4(-3050, 3970, 530, 740), Vector4(2930, 7000, 410, 530),
-	Vector4(-1610, 9180, 370, 525), Vector4(3370, 3720, 402, 425),
+	Vector4(1180, 615, 229, 318), Vector4(-740, 1910, 420, 300),
+	Vector4(930, 3350, 428, 730), Vector4(-1490, 5920, 320, 243),
+	Vector4(-1900, 3860, 530, 740), Vector4(1960, 7300, 410, 530),
+	Vector4(-1610, 9180, 370, 525), Vector4(2220, 3800, 402, 425),
 ]
 const PEAKS := [
 	Vector4(-760, 720, 600, 305), Vector4(870, 780, 605, 284),
@@ -124,6 +131,9 @@ var _peak_bins: Dictionary = {}
 var _basin_bins: Dictionary = {}
 var _trail_bins: Dictionary = {}
 var _site_bins: Dictionary = {}
+var _fort_cells: Dictionary = {}
+var _fort_grade_bins: Dictionary = {}
+var _fort_damage: Dictionary = {}
 var _site_cells: Dictionary = {}
 var _site_heights: PackedFloat32Array
 var _sign_links: Dictionary = {}
@@ -212,7 +222,7 @@ void fragment() {
 	base.build(func() -> Array: return enemies)
 
 func spawn_at_base() -> Vector3:
-	return base.global_position + MeridianBase.SPAWN_OFFSET
+	return base.to_global(MeridianBase.SPAWN_OFFSET)
 
 func warm_base() -> void:
 	update_view(spawn_at_base(),false)
@@ -262,11 +272,26 @@ func _index_landscape() -> void:
 		_index_item(_basin_bins, at-ext, at+ext, basin)
 	for i in POIS.size():
 		var at: Vector2 = POIS[i][1]
+		if i in FORT_IDS:
+			_index_item(_fort_cells,at-Vector2.ONE*FORT_HALF,at+Vector2.ONE*FORT_HALF,i)
+			_index_item(_fort_grade_bins,at-Vector2.ONE*(FORT_HALF+FORT_MARGIN),at+Vector2.ONE*(FORT_HALF+FORT_MARGIN),i)
+			# From an overlook, the approach gates still read as architecture,
+			# not small colored specks around a single center marker.
+			for axis: Vector2 in [Vector2.LEFT,Vector2.RIGHT,Vector2.UP,Vector2.DOWN]:
+				_add_proxy(at+axis*FORT_HALF,i,5)
+			for x: float in [-1.0,1.0]:
+				for y: float in [-1.0,1.0]:
+					_add_proxy(at+Vector2(x,y)*FORT_HALF,i,6)
 		var key := _cell(at)
 		if not _site_cells.has(key):
 			_site_cells[key] = []
 		_site_cells[key].append(i)
-		_site_heights.append(maxf(WATER_LEVEL+2.0,_base_height(at,key)))
+		var height := _base_height(at,key)
+		if i in FORT_IDS:
+			# Resist snapping the whole district to a peak; retain mild
+			# terraces inside its walls and blend to natural terrain outside.
+			height = clampf(height,8.0,46.0)
+		_site_heights.append(maxf(WATER_LEVEL+2.0,height))
 		var edge_radius := 223.0 if i == HUB_SITE else 111.0
 		_index_item(_site_bins, at-Vector2.ONE*edge_radius, at+Vector2.ONE*edge_radius, i)
 		_sign_links[i] = []
@@ -274,8 +299,12 @@ func _index_landscape() -> void:
 	_index_trail(Vector2.ZERO,Vector2(0,78))
 	_index_trail(HUB_MAP,HUB_MAP+EXCHANGE_STREET)
 	for edge: Array in LINKS + HUB_LINKS:
-		var a: Vector2 = POIS[edge[0]][1]
-		var b: Vector2 = POIS[edge[1]][1]
+		var site_a: Vector2 = POIS[edge[0]][1]
+		var site_b: Vector2 = POIS[edge[1]][1]
+		var a := route_endpoint(edge[0],site_b)
+		var b := route_endpoint(edge[1],site_a)
+		if a.distance_squared_to(b)<0.1:
+			continue
 		var bend := a.lerp(b,0.5)+(b-a).orthogonal().normalized()*minf(43.0,(b-a).length()*0.07)
 		_index_trail(a,bend)
 		_index_trail(bend,b)
@@ -285,6 +314,25 @@ func _index_landscape() -> void:
 		_index_features(bend,b)
 		_sign_links[edge[0]].append(edge[1])
 		_sign_links[edge[1]].append(edge[0])
+
+func fort_index_at(p: Vector2) -> int:
+	for i: int in _fort_cells.get(_cell(p),_empty):
+		var at: Vector2 = POIS[i][1]
+		var d := (at-p).abs()
+		if maxf(d.x,d.y)<=FORT_HALF:
+			return i
+	return -1
+
+func route_endpoint(i: int,toward: Vector2) -> Vector2:
+	var at: Vector2 = POIS[i][1]
+	if not i in FORT_IDS:
+		return at
+	var diff := toward-at
+	return at+Vector2(signf(diff.x)*FORT_HALF,0) if absf(diff.x)>absf(diff.y) else at+Vector2(0,signf(diff.y)*FORT_HALF)
+
+func fort_bounds(index: int) -> Rect2:
+	var at: Vector2 = POIS[index][1]
+	return Rect2(at-Vector2.ONE*FORT_HALF,Vector2.ONE*FORT_SIDE)
 
 func _index_road(a: Vector2,b: Vector2) -> void:
 	# Individually indexed short ribbons, so only the visible tiles rebuild.
@@ -296,7 +344,7 @@ func _index_road(a: Vector2,b: Vector2) -> void:
 		var mid := (start+end)*0.5
 		var key := _cell(mid)
 		# Keep road paint out of outpost interiors and submerged routes.
-		if _water_depth(mid,key)>2.0:
+		if _water_depth(mid,key)>2.0 or fort_index_at(mid)>=0:
 			continue
 		var at_h := _base_height(mid,key)
 		if at_h>230.0:
@@ -319,7 +367,7 @@ func _index_features(a: Vector2,b: Vector2) -> void:
 	for i in n:
 		var at := a.lerp(b,(float(i)+0.52)/n)
 		var key := _cell(at)
-		if at.y<25.0 or _water_depth(at,key)>1.0 or _base_height(at,key)>125.0:
+		if at.y<25.0 or _water_depth(at,key)>1.0 or _base_height(at,key)>125.0 or fort_index_at(at)>=0:
 			continue
 		var clash := false
 		for site_id: int in _site_bins.get(key,_empty):
@@ -408,12 +456,20 @@ func _height_sample(p: Vector2,key: Vector2i) -> float:
 	var depth := _water_depth(p,key)
 	if depth>0.0:
 		h = lerpf(h,WATER_LEVEL-depth*0.38,smoothstep(0.0,7.0,depth))
+	for index: int in _fort_grade_bins.get(key,_empty):
+		var center: Vector2 = POIS[index][1]
+		var d := (p-center).abs()
+		var edge := maxf(d.x,d.y)
+		if edge<FORT_HALF+FORT_MARGIN:
+			var terrace := 3.6*sin((p.x-center.x)*0.005)*cos((p.y-center.y)*0.004)
+			var grade := terrace+_noise.get_noise_2d(p.x*0.31,p.y*0.31)*1.9
+			h = lerpf(_site_heights[index]+grade,h,smoothstep(FORT_HALF+8.0,FORT_HALF+FORT_MARGIN,edge))
 	for i: int in _site_bins.get(key,_empty):
 		var poi: Array = POIS[i]
 		var q: Vector2 = poi[1]
 		var radius := 190.0 if i == HUB_SITE else (21.0 if poi[2]=="anomaly" else 57.0)
 		var distance := p.distance_to(q)
-		if distance < radius+35.0:
+		if not i in FORT_IDS and distance < radius+35.0:
 			h = lerpf(_site_heights[i],h,smoothstep(radius,radius+35.0,distance))
 	if p.y<145.0:
 		var near_entry := 1.0-smoothstep(30.0,118.0,absf(p.x))
@@ -439,6 +495,9 @@ func biome_at(p: Vector2) -> int:
 func _ground_color(p: Vector2, h: float, key: Vector2i, near: bool=true) -> Color:
 	var mottled := _noise.get_noise_2d(p.x*2.7,p.y*2.7)*0.5+0.5
 	var biome := biome_at(p)
+	var fort := fort_index_at(p)
+	if fort>=0:
+		return BIOME_BASE[biome].lerp(Color("#76716a"),0.52+mottled*0.16)
 	var shade := 0.22+mottled*0.45
 	if h > 70.0:
 		# Tilted mineral bands lend cliffs a visible cross-section instead
@@ -489,6 +548,10 @@ func update_view(player_position: Vector3, ai_enabled: bool) -> void:
 			var diff: Vector2i = (key-center).abs()
 			if maxi(diff.x,diff.y)>WALK_RADIUS:
 				_set_flora_collision(key,false)
+		for key: Vector2i in _encounter_keys.keys():
+			var diff: Vector2i = (key-center).abs()
+			if _fort_cells.has(key) and maxi(diff.x,diff.y)>SHOT_RADIUS:
+				_drop_encounters(key)
 		for key: Vector2i in colliders.keys():
 			var diff: Vector2i = (key-center).abs()
 			if maxi(diff.x,diff.y)>SHOT_RADIUS:
@@ -506,7 +569,8 @@ func update_view(player_position: Vector3, ai_enabled: bool) -> void:
 		if maxi(diff.x,diff.y)<=SHOT_RADIUS:
 			_set_collision(key,true)
 	_step_coarse(center)
-	_near_site = nearest_site(mapped, 88.0)
+	var fort := fort_index_at(mapped)
+	_near_site = fort if fort>=0 else nearest_site(mapped,88.0)
 	for enemy: CharacterBody3D in enemies:
 		if is_instance_valid(enemy):
 			var dif := enemy.global_position - player_position
@@ -686,6 +750,12 @@ func _ensure_chunk(key: Vector2i) -> void:
 	_terrain_samples[key] = tile_heights
 	_foliage(holder, key, p)
 	_build_corridor(holder,key,p)
+	var extent := Vector2(step_x,step_y)*SUBDIVISIONS
+	for fort: int in _fort_cells.get(key,_empty):
+		var center: Vector2 = POIS[fort][1]
+		var ground := Callable(self,&"_rendered_height")
+		FortDistrict.new().build(holder,p,extent,center,fort,ground)
+		FortressWall.new().build(holder,p,extent,center,fort,ground,_fort_damage)
 	for i: int in _site_cells.get(key,_empty):
 		_landmark(holder,p,i)
 
@@ -761,15 +831,23 @@ func _add_prop_collider(body: StaticBody3D, bounds: Shape3D, at: Vector3) -> voi
 func _forget_chunk(key: Vector2i) -> void:
 	_dirty_coarse[_coarse_key(key)] = true
 	var holder: Node3D = chunks[key]
-	if _encounter_keys.has(key):
-		for enemy: CharacterBody3D in _encounter_keys[key]:
-			enemies.erase(enemy)
-		_encounter_keys.erase(key)
+	_drop_encounters(key)
 	colliders.erase(key)
 	_flora_collision.erase(key)
 	_terrain_samples.erase(key)
 	chunks.erase(key)
 	holder.queue_free()
+
+func _drop_encounters(key: Vector2i) -> void:
+	if not _encounter_keys.has(key):
+		return
+	for enemy: CharacterBody3D in _encounter_keys[key]:
+		enemies.erase(enemy)
+		if is_instance_valid(enemy):
+			enemy.active = false
+			enemy.collision_layer = 0
+			enemy.queue_free()
+	_encounter_keys.erase(key)
 
 func _finish_growth(surface: SurfaceTool,mat: Material) -> Mesh:
 	surface.generate_normals()
@@ -898,7 +976,7 @@ func _foliage(holder: Node3D,key: Vector2i,p: Vector2) -> void:
 	for i in 28:
 		var t := Vector2(_rng.randf(),_rng.randf())*extent
 		var q := p+t
-		if q.y<22.0 and absf(q.x)<29.0:
+		if (q.y<22.0 and absf(q.x)<29.0) or fort_index_at(q)>=0:
 			continue
 		var qkey := _cell(q)
 		if _trail_distance(q,qkey)<13.8:
@@ -1005,13 +1083,12 @@ func _add_box(body: StaticBody3D, size: Vector3) -> void:
 	body.add_child(s)
 
 func _build_boundaries() -> void:
-	# The north wall has an opening into the exact pre-existing tutorial exit route.
+	# The four outer map limits are independent of the central base.
 	for data: Array in [
 		[Vector3(-HALF, 210, NORTH-HALF),Vector3(1, 960, SIDE_METERS+2)],
 		[Vector3(HALF, 210, NORTH-HALF),Vector3(1, 960, SIDE_METERS+2)],
 		[Vector3(0, 210, NORTH-SIDE_METERS),Vector3(SIDE_METERS, 960, 1)],
-		[Vector3(-HALF*0.5-11.2, 210, NORTH),Vector3(HALF-22.4, 960, 0.4)],
-		[Vector3(HALF*0.5+11.2, 210, NORTH),Vector3(HALF-22.4, 960, 0.4)],
+		[Vector3(0, 210, NORTH),Vector3(SIDE_METERS, 960, 0.4)],
 	]:
 		var body := StaticBody3D.new()
 		body.collision_layer = 1
@@ -1032,12 +1109,27 @@ func _landmark(holder: Node3D,cell_origin: Vector2,index: int) -> void:
 	_building = place
 	if index == HUB_SITE:
 		var land := FrontierLand.new()
+		var approach := Node3D.new()
+		approach.name = "NorthernPromenade"
+		approach.rotation.y = PI
+		place.add_child(approach)
 		land.build_hub(Vector3(0,0,118.0))
-		_flush_landscape(place,land,"MeridianPromenade")
-		_sign(place,Vector3(0,6.7,184.42),"MERIDIAN  /  EXCHANGE",Color("#ddfff8"))
+		_flush_landscape(approach,land,"MeridianPromenade")
+		_sign(approach,Vector3(0,6.7,184.42),"MERIDIAN  /  EXCHANGE",Color("#ddfff8"))
 	elif poi[2] == "anomaly":
 		_anomaly(place,index)
 		_sign(place,Vector3(0,3.1,-10.7),poi[0],Color("#ffdbb7"))
+	elif index in FORT_IDS:
+		var plaza := FrontierLand.new()
+		var at := Vector3(0,0,0)
+		for x: float in [-1.0,1.0]:
+			var mast := Vector3(x*5.9,0,24.0)
+			plaza.bar(mast,mast+Vector3.UP*8.4,0.53,FrontierLand.STEEL,true)
+			plaza.part(mast+Vector3.UP*7.9,Vector3(1.3,0.35,1.3),0,FrontierLand.TEAL,false,true)
+		_flush_landscape(place,plaza,"CommandRelayApproach")
+		_block(place,Vector3(0.86,1.11,0.50),at+Vector3(0.9,0.55,30),_stone)
+		_block(place,Vector3(0.58,0.18,0.43),at+Vector3(0.9,1.10,30),_lamp,false)
+		_sign(place,at+Vector3(0.9,1.65,30),"COMMAND DISPATCH RELAY",Color("#c6f1eb"))
 	else:
 		FrontierOutposts.new().build(place,index,String(poi[0]),String(poi[2]),BIOME_GLOW[biome_at(pos)],
 			func(offset: Vector2) -> float: return height_at(pos+Vector2(offset.x,-offset.y))-center.y)
@@ -1048,7 +1140,7 @@ func _landmark(holder: Node3D,cell_origin: Vector2,index: int) -> void:
 	for next: int in _sign_links[index]:
 		var waypoint: Vector2 = POIS[next][1]
 		var direction := (waypoint-pos).normalized()
-		var offset := direction*(123.0 if index==HUB_SITE else (22.0 if poi[2]=="anomaly" else 45.0))
+		var offset := direction*(34.0 if index in FORT_IDS else (123.0 if index==HUB_SITE else (22.0 if poi[2]=="anomaly" else 45.0)))
 		var board := Node3D.new()
 		board.rotation.y = -atan2(direction.x,direction.y)
 		board.position = Vector3(offset.x,height_at(pos+offset)-center.y,-offset.y)
@@ -1096,7 +1188,8 @@ func _sign(holder: Node3D, at: Vector3, title: String, ink: Color) -> void:
 func _populate_encounters(key: Vector2i) -> void:
 	var sites: Array = _site_cells.get(key,_empty)
 	var difference := (_focus-key).abs()
-	if sites.is_empty() and maxi(difference.x,difference.y)>WALK_RADIUS:
+	var near := maxi(difference.x,difference.y)<=WALK_RADIUS
+	if (sites.is_empty() or _fort_cells.has(key)) and not near:
 		return
 	var cell_origin := _origin(key)
 	var holder: Node3D = chunks[key]
@@ -1104,13 +1197,22 @@ func _populate_encounters(key: Vector2i) -> void:
 	_encounter_keys[key] = local_enemies
 	for i: int in sites:
 		var landmark: Vector2 = POIS[i][1]
-		if i==HUB_SITE:
+		if i==HUB_SITE or i in FORT_IDS:
 			continue
-		var post: bool = POIS[i][2] == "outpost"
 		var anomaly: bool = POIS[i][2] == "anomaly"
 		var offsets: Array = [Vector2(0,-15),Vector2(-22,17)] if anomaly else SITE_SPAWNS
-		for j in (4 if post else (2 if anomaly else 3)):
+		for j in (2 if anomaly else 3):
 			_spawn_guard(holder,i,j,landmark+offsets[j],cell_origin,local_enemies)
+	for fort: int in _fort_cells.get(key,_empty):
+		var town: Vector2 = POIS[fort][1]
+		var extent := Vector2(minf(CELL,HALF-cell_origin.x),minf(CELL,SIDE_METERS-cell_origin.y))
+		var points: Array[Vector2] = FortDistrict.spawn_points(cell_origin,extent,town,fort)
+		var is_command := _cell(town)==key
+		var count := mini(points.size(),7 if is_command else (FORT_NEAR_GUARDS + int(posmod(key.x*19+key.y*17,3)==0)))
+		for j in count:
+			var unit_id := 40000 + fort*CELLS*CELLS + key.x*CELLS+key.y
+			var pick := j if is_command else posmod(j*3+key.y+key.x,points.size())
+			_spawn_guard(holder,unit_id,j,points[pick],cell_origin,local_enemies)
 	for data: Array in _route_feature_bins.get(key,_empty):
 		var at: Vector2 = data[0]
 		var dir: Vector2 = data[1]
@@ -1118,10 +1220,10 @@ func _populate_encounters(key: Vector2i) -> void:
 			_spawn_guard(holder,20000+int(data[3]),j,at+dir*(15.0+20.0*j)+dir.orthogonal()*8.5,cell_origin,local_enemies)
 	if _cell(HUB_MAP)==key:
 		for j in 3:
-			_spawn_guard(holder,30000,j,HUB_MAP+Vector2(-18+j*18,-62.0-j*3),cell_origin,local_enemies)
+			_spawn_guard(holder,30000,j,HUB_MAP+Vector2(-16+j*16,62.0+j*3),cell_origin,local_enemies)
 	# Small roving groups beyond the villages. Spawn deterministically but avoid
 	# the entrance, deep water, settlement pads and steep high peaks.
-	if local_enemies.is_empty() and key.y > 1 and posmod(key.x*29+key.y*47,9) == 2:
+	if local_enemies.is_empty() and not _fort_cells.has(key) and key.y > 1 and posmod(key.x*29+key.y*47,9) == 2:
 		for j in 2:
 			var pos := cell_origin + Vector2(38+j*18,46+j*14)
 			_spawn_guard(holder,10000+key.x*CELLS+key.y,j,pos,cell_origin,local_enemies)
@@ -1158,6 +1260,7 @@ func _spawn_guard(holder: Node3D, id: int, index: int, pos: Vector2, cell_origin
 
 func reset_encounters() -> void:
 	_defeated.clear()
+	_secured.clear()
 	for enemy: CharacterBody3D in enemies:
 		if is_instance_valid(enemy):
 			enemy.call("reset_enemy")
@@ -1188,8 +1291,11 @@ func survey_at(pos: Vector3) -> String:
 	if pos.distance_to(console_point)>9.0:
 		return ""
 	var alive := 0
+	var command_cell := _cell(poi)
+	var command_id := 40000 + i*CELLS*CELLS+command_cell.x*CELLS+command_cell.y
+	var prefix := "%d:"%(command_id if i in FORT_IDS else i)
 	for e: CharacterBody3D in enemies:
-		if is_instance_valid(e) and e.get_meta(&"encounter_id","").begins_with("%d:"%i) and e.enabled:
+		if is_instance_valid(e) and e.get_meta(&"encounter_id","").begins_with(prefix) and e.enabled:
 			alive += 1
 	return "RELAY OFFLINE / %d REMNANTS" % alive if alive>0 else "X / BRING RELAY ONLINE"
 
@@ -1345,6 +1451,12 @@ func _refresh_proxies(center: Vector2i) -> void:
 					land.part(at+Vector3(0,rise*0.91,0),Vector3(d*0.25,rise*0.24,d*0.25),0.31,FrontierLand.TEAL,false,true)
 					for wing: float in [-1.0,1.0]:
 						land.part(at+Vector3(wing*d*1.45,3.4,-wing*8.0),Vector3(d*1.5,6.8,d),wing*0.3,FrontierLand.OXIDE)
+				elif kind>=5:
+					var h_tower := 17.0 if kind==5 else 13.0
+					land.part(at+Vector3(0,h_tower/2.0,0),Vector3(8.4,h_tower,8.4),0,FrontierLand.STEEL)
+					land.part(at+Vector3(0,h_tower,0),Vector3(11,1.6,11),0,FrontierLand.OXIDE)
+					land.part(at+Vector3(0,h_tower+4.7,0),Vector3(0.48,8.0,0.48),0,FrontierLand.SLATE)
+					land.part(at+Vector3(0,h_tower+8.5,0),Vector3(0.56,1.1,0.56),0,FrontierLand.AMBER,false,true)
 				else:
 					land.part(at+Vector3(0,2.6,0),Vector3(14,5.2,8),id%5*0.6,FrontierLand.OXIDE)
 					land.part(at+Vector3(0,7.8,0),Vector3(3.4,8.7,3.4),0,FrontierLand.STEEL)

@@ -1,9 +1,9 @@
 extends Node3D
 ## Meridian's airborne dispatch station. All station elements share the Basin
 ## ground datum; the ramp has a continuous walkable surface from deck to plaza.
-const SPAWN_OFFSET := Vector3(0.0,9.16,8.0)
+const SPAWN_OFFSET := Vector3(0.0,9.16,0.0)
 const RAMP_FOOT := Vector3(0.0,0.0,54.0)
-const RAMP_TOP := Vector3(0.0,9.0,16.0)
+const RAMP_TOP := Vector3(0.0,9.0,20.0)
 const RAMP_WIDTH := 8.8
 const DECK_TOP := 9.0
 const FIXED_TICK := 0.12
@@ -93,68 +93,72 @@ func _paint(key: StringName, tint: Color, rough: float, metal: float, emission: 
 	_materials[key] = material
 
 func _build_deck() -> void:
-	_box(Vector3(0,8.67,-0.7),Vector3(41.8,0.66,34.2),&"steel",true)
-	_box(Vector3(0,7.60,-0.8),Vector3(38.6,1.50,31.2),&"dark",true)
-	_box(Vector3(0,6.60,-0.8),Vector3(30.8,0.54,25.8),&"trim",true)
-	_box(Vector3(0,9.012,1.9),Vector3(7.9,0.028,28.0),&"dark")
-	_box(Vector3(0,13.28,-5.0),Vector3(41.0,0.55,24.8),&"steel",true)
-	_box(Vector3(0,13.78,-5.0),Vector3(37.2,0.53,20.9),&"dark",true)
+	# Main atrium: a tall, unobstructed sightline across all three branches.
+	_box(Vector3(0,8.67,0),Vector3(54.1,0.66,40.30),&"steel",true)
+	_box(Vector3(0,7.60,0),Vector3(52.1,1.50,38.75),&"dark",true)
+	_box(Vector3(0,6.60,0),Vector3(44.80,0.54,36.20),&"trim",true)
+	_box(Vector3(0,19.26,0),Vector3(54.4,0.57,40.4),&"steel",true)
+	_box(Vector3(0,19.83,0),Vector3(45.90,0.58,35.10),&"dark",true)
+	_box(Vector3(0,9.018,0),Vector3(8.95,0.024,39.0),&"dark")
+	_box(Vector3(0,9.025,0),Vector3(53.0,0.029,9.15),&"dark")
 	for s: float in [-1.0,1.0]:
-		_box(Vector3(s*3.86,9.033,1.9),Vector3(0.095,0.023,28.0),&"signal")
-		# Structural jambs and glass handled as independent silhouettes.
-		for i in 4:
-			var z := -14.0 + float(i)*6.51
-			_frame(Vector3(s*20.6,11.01,z),6.35,PI*0.5)
-		for x: float in [8.7,16.9]:
-			_box(Vector3(s*x,10.58,7.8),Vector3(5.5,3.1,0.55),&"dark",true)
-		_box(Vector3(s*14.0,9.74,15.62),Vector3(13.7,1.48,0.34),&"steel",true)
-		_box(Vector3(s*14.0,10.51,15.62),Vector3(13.7,0.11,0.42),&"amber")
-		for i in 3:
-			var x := s*(7.1 + float(i)*3.68)
-			_box(Vector3(x,9.35,-8.0),Vector3(2.1,0.71,1.2),&"oxide",true)
-			_box(Vector3(x,9.79,-8.31),Vector3(1.78,0.21,0.46),&"trim")
-			_box(Vector3(x,9.923,-8.31),Vector3(1.38,0.029,0.25),&"signal")
-		# Interior waiting benches and external offset fins read at different scales.
-		# Alternating armored panels on the floating hull, with radiator wells
-		# and an exposed lower power bus that read from the ground.
-		for i in 11:
-			var panel_z := -15.1+float(i)*2.83
-			var edge := Vector3(s*20.83,8.35,panel_z)
-			var panel_paint: StringName = &"oxide" if i%4 == 1 else &"trim"
-			_box(edge,Vector3(0.23,0.45,2.56),panel_paint)
-			_box(edge+Vector3(s*0.15,0.0,0),Vector3(0.08,0.17,1.93),&"dark")
-			if i%2 == 0:
-				_box(edge+Vector3(s*0.21,0.0,0.91),Vector3(0.05,0.11,0.19),&"amber")
-		_shaft(Vector3(s*14.1,7.03,-13.6),Vector3(s*14.1,7.03,13.6),0.15,&"signal")
-		for j in 3:
-			var z := -11.0+float(j)*4.7
-			_box(Vector3(s*16.6,9.35,z),Vector3(1.1,0.68,3.6),&"steel",true)
-			_box(Vector3(s*17.0,9.67,z),Vector3(0.24,0.56,3.6),&"oxide",true)
-			_box(Vector3(s*20.4,8.36,9.1+float(j)*2.0),Vector3(0.9,0.32,1.5),&"oxide",true)
-		_shaft(Vector3(s*10.0,13.99,-8.9),Vector3(s*13.3,17.8,-8.9),0.25,&"steel",true)
-		_box(Vector3(s*13.3,17.81,-8.9),Vector3(0.65,0.22,2.2),&"signal")
-		_box(Vector3(s*19.8,10.21,11.58),Vector3(0.25,2.4,7.25),&"steel",true)
-		_box(Vector3(s*20.1,10.72,11.58),Vector3(0.22,0.18,7.25),&"amber")
-	for i in 6:
-		_frame(Vector3(-16.8+float(i)*6.72,11.01,-17.52),6.55,0.0)
-	for z: float in [-14,-7,0,7.0]:
-		_box(Vector3(0,13.0,z),Vector3(37.0,0.22,0.40),&"trim",true)
-		_box(Vector3(0,12.863,z),Vector3(6.7,0.034,0.081),&"signal")
-	for z: float in [10.2,12.5,14.8]:
+		_box(Vector3(s*4.44,9.041,0.0),Vector3(0.102,0.023,39.6),&"signal")
+		_box(Vector3(0,9.045,s*4.60),Vector3(53.0,0.025,0.103),&"amber")
+		# True openings at center of each east/west wall. Steel never crosses
+		# the connector in either silhouette, movement, or shot collision.
+		for n: float in [-1.0,1.0]:
+			for h: float in [11.02,15.09]:
+				_frame(Vector3(s*26.92,h,n*11.1),8.06,PI*0.5)
+				_frame(Vector3(s*26.92,h,n*17.78),4.97,PI*0.5)
+			_box(Vector3(s*26.91,15.53,n*6.85),Vector3(0.72,13.15,0.52),&"steel",true)
+			_box(Vector3(s*26.98,17.68,n*13.0),Vector3(0.61,2.72,14.4),&"steel",true)
+		_box(Vector3(s*26.92,17.75,0),Vector3(0.69,3.36,13.42),&"trim",true)
+		_box(Vector3(s*26.55,16.12,0),Vector3(0.29,0.148,12.93),&"signal")
+		for m in 4:
+			var x := s*(7.27+float(m)*5.62)
+			for h: float in [11.02,15.09]:
+				_frame(Vector3(x,h,19.95),5.63,0)
+			_box(Vector3(x,17.70,19.95),Vector3(5.80,2.77,0.55),&"steel",true)
+			for z: float in [-12.5,12.5]:
+				_box(Vector3(x,9.37,z),Vector3(4.6,0.72,1.98),&"steel",true)
+				_box(Vector3(x,9.78,z),Vector3(4.12,0.126,1.80),&"oxide")
+				_box(Vector3(x,10.17,z-signf(z)*0.72),Vector3(4.65,0.94,0.19),&"trim",true)
+		for i in 15:
+			var z := -18.75+float(i)*2.62
+			var edge := Vector3(s*27.09,8.12,z)
+			var paint: StringName = &"oxide" if i%4==1 else &"trim"
+			_box(edge,Vector3(0.31,0.89,2.47),paint)
+			_box(edge+Vector3(s*0.18,0,0),Vector3(0.11,0.30,1.65),&"dark")
+			_box(edge+Vector3(s*0.25,0,0.63),Vector3(0.056,0.19,0.18),&"signal")
+		_shaft(Vector3(s*22.9,7.0,-16.7),Vector3(s*22.9,7.0,16.7),0.19,&"signal")
+	for i in 10:
+		var x := -23.4+float(i)*5.2
+		for h: float in [11.02,15.09]:
+			_frame(Vector3(x,h,-19.95),5.22,0)
+	_box(Vector3(0,17.71,-19.95),Vector3(54.0,2.81,0.55),&"steel",true)
+	# Deck-height windows and roofed lintel frame the north surface opening.
+	_box(Vector3(0,17.60,19.95),Vector3(10.85,3.08,0.62),&"steel",true)
+	_box(Vector3(0,15.99,19.67),Vector3(10.47,0.16,0.27),&"signal")
+	for z: float in [-15,-7.6,0,7.6,15.0]:
+		_box(Vector3(0,18.91,z),Vector3(52.0,0.24,0.38),&"trim",true)
+		_box(Vector3(0,18.79,z),Vector3(12.1,0.037,0.095),&"signal")
+		if absf(z)>1.0:
+			var glow := OmniLight3D.new()
+			glow.position = Vector3(0,15.94,z)
+			glow.light_color = BLUE
+			glow.light_energy = 0.77
+			glow.omni_range = 16.0
+			add_child(glow)
+	for z: float in [9.8,13.7,17.23]:
 		for s: float in [-1.0,1.0]:
-			_shaft(Vector3(s*0.84,9.052,z-0.43),Vector3(0,9.052,z+0.43),0.088,&"amber")
-	_box(Vector3(0,9.38,-13.74),Vector3(5.8,0.76,1.45),&"dark",true)
-	_box(Vector3(0,9.775,-13.74),Vector3(5.4,0.074,1.0),&"trim")
-	_box(Vector3(0,9.818,-13.74),Vector3(4.2,0.027,0.55),&"signal")
-	_label("MERIDIAN EXCHANGE",Vector3(0,12.26,-16.89),0.0,64,0.022,INK)
-	_label("CENTRAL DISPATCH  /  ASHFALL BASIN",Vector3(0,11.68,-16.86),0.0,27,0.014,AMBER)
-	_label("SURFACE RAMP",Vector3(0,12.54,7.38),PI,48,0.013,INK)
-	_label("DIRECT ACCESS  /  NO DRILL REQUIRED",Vector3(0,11.96,7.38),PI,25,0.012,AMBER)
-	_label("MERIDIAN  /  ARRIVAL DECK",Vector3(0,12.56,8.18),0.0,48,0.016,INK)
-	# Lettering is backed, not a floating prompt across a window.
-	_box(Vector3(0,12.27,7.80),Vector3(9.0,1.45,0.64),&"dark",true)
-	_box(Vector3(0,11.57,7.38),Vector3(8.8,0.095,0.075),&"amber")
-	_box(Vector3(0,11.57,8.19),Vector3(8.8,0.095,0.075),&"signal")
+			_shaft(Vector3(s*1.3,9.052,z-0.55),Vector3(0,9.052,z+0.61),0.105,&"amber")
+	_label("MERIDIAN ATRIUM",Vector3(0,14.03,-19.61),0.0,68,0.022,INK)
+	_label("CENTRAL DISPATCH  /  ASHFALL BASIN",Vector3(0,13.03,-19.61),0.0,34,0.015,AMBER)
+	_label("NORTH  /  SURFACE EXIT",Vector3(0,15.30,19.48),PI,55,0.017,INK)
+	_label("DIRECT ACCESS  /  NO DRILL REQUIRED",Vector3(0,14.42,19.49),PI,30,0.013,AMBER)
+	# Rotation turns local -X into world east and +X into world west.
+	_label("EAST  /  TUTORIAL",Vector3(-26.45,15.36,0),PI*0.5,54,0.017,INK)
+	_label("WEST  /  SHOOTING RANGES",Vector3(26.45,15.36,0),-PI*0.5,54,0.017,INK)
 
 func _frame(at: Vector3, width: float, yaw: float) -> void:
 	var flat := Basis(Vector3.UP,yaw)
@@ -192,7 +196,7 @@ func _build_ramp() -> void:
 func _build_engines() -> void:
 	for s: float in [-1.0,1.0]:
 		for z: float in [-10.2,8.8]:
-			var at := Vector3(s*16.65,6.54,z)
+			var at := Vector3(s*22.35,6.54,z)
 			_box(at+Vector3.UP*0.93,Vector3(5.1,2.32,5.1),&"oxide",true)
 			_tube(at-Vector3.UP*0.35,2.75,2.1,1.13,&"steel",true)
 			_tube(at-Vector3.UP*1.02,2.30,1.98,0.31,&"trim",true)

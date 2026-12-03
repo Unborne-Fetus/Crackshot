@@ -11,7 +11,7 @@ func _expect(ok: bool, reason: String) -> void:
 		printerr("CRACKSHOT DESTRUCTION FAIL: ", reason)
 
 func _cell_hit(wall, point: Vector3) -> Dictionary:
-	var ray := PhysicsRayQueryParameters3D.create(point + Vector3.BACK * 0.35, point + Vector3.FORWARD * 0.30, 1)
+	var ray := PhysicsRayQueryParameters3D.create(point + wall.global_basis.z * 0.35, point - wall.global_basis.z * 0.30, 1)
 	return wall.get_world_3d().direct_space_state.intersect_ray(ray)
 
 func _run() -> void:
@@ -19,17 +19,19 @@ func _run() -> void:
 	root.add_child(game)
 	await physics_frame
 	await physics_frame
+	game.player.global_position = game.arena.hall_room.to_global(Vector3(0,0.08,8))
+	game._sync_zone()
 	var wall = game.arena.barriers[0]
 	var arsenal = game.arsenal
 	var point: Vector3 = wall.to_global(wall.cells[17].at)
 	var outer: Vector3 = wall.to_global(wall.cells[34].at)
 	_expect(wall.cells.size() == 35 and _cell_hit(wall, point).get("collider") == wall, "center cell physically blocks the intact wall")
-	arsenal._damage_ray(point + Vector3.BACK * 0.5, Vector3.FORWARD, 0.72, 20.0, 1, Color.WHITE)
+	arsenal._damage_ray(point + wall.global_basis.z * 0.5, -wall.global_basis.z, 0.72, 20.0, 1, Color.WHITE)
 	_expect(wall.cells[17].hp < wall.capacity and wall.broken_cell_count == 0, "weak shot chips the actual hit cell without breaking through")
-	arsenal._damage_ray(point + Vector3.BACK * 0.5, Vector3.FORWARD, 0.72, 80.0, 1, Color.WHITE)
+	arsenal._damage_ray(point + wall.global_basis.z * 0.5, -wall.global_basis.z, 0.72, 80.0, 1, Color.WHITE)
 	var previous_left: float = wall.cells[16].hp
 	var previous_right: float = wall.cells[18].hp
-	wall.damage_at(5000.0, point + Vector3.BACK * 0.1, 0.0, 0)
+	wall.damage_at(5000.0, point + wall.global_basis.z * 0.1, 0.0, 0)
 	_expect(wall.cells[16].hp == previous_left and wall.cells[18].hp == previous_right, "repeat pellets hitting a just-removed cell do not retarget an intact neighbor")
 	await physics_frame
 	await physics_frame
@@ -58,10 +60,10 @@ func _run() -> void:
 	await physics_frame
 	_expect(wall.broken_cell_count == 0 and wall.debris.get_child_count() == 0 and _cell_hit(wall, point).get("collider") == wall, "full restart seals holes and clears debris")
 
-	var full_impact: Vector3 = wall.global_position + Vector3(0, -0.32, 0.11)
+	var full_impact: Vector3 = wall.to_global(Vector3(0, -0.32, 0.11))
 	var tier_sizes: Array[int] = []
 	for tier in 4:
-		arsenal._damage_ray(full_impact + Vector3.BACK * 0.5, Vector3.FORWARD, 0.72, 30.0, 1, Color.WHITE, -1.0, 1.0, tier)
+		arsenal._damage_ray(full_impact + wall.global_basis.z * 0.5, -wall.global_basis.z, 0.72, 30.0, 1, Color.WHITE, -1.0, 1.0, tier)
 		tier_sizes.append(wall.broken_cell_count)
 		if tier == 3:
 			await physics_frame
@@ -73,9 +75,10 @@ func _run() -> void:
 		await physics_frame
 	_expect(tier_sizes[0] == 1 and tier_sizes[0] < tier_sizes[1] and tier_sizes[1] < tier_sizes[2] and tier_sizes[2] < tier_sizes[3], "impact footprint grows from pistol to auto to sniper to shotgun: %s" % str(tier_sizes))
 
-	var blast_point: Vector3 = wall.global_position + Vector3(0.0, -0.50, 0.34)
+	var blast_point: Vector3 = wall.to_global(Vector3(0.0,-0.50,0.34))
 	var shield := StaticBody3D.new()
-	shield.position = blast_point + Vector3(0.0, 0.44, -0.14)
+	shield.position = blast_point + wall.global_basis*Vector3(0.0,0.44,-0.14)
+	shield.basis = wall.global_basis
 	var cover := CollisionShape3D.new()
 	var box := BoxShape3D.new()
 	box.size = Vector3(3.1, 1.8, 0.10)

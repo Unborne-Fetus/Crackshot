@@ -91,6 +91,8 @@ func _run() -> void:
 		expect(arsenal._grenades.is_empty() and arsenal._effects.is_empty(), "old grenade and effects removed")
 		expect(state.magazine == state.capacity and state.super_remaining == 0.0 and state.grenade_remaining == 0.0, "all weapon state restored")
 		arsenal.active = true
+	game.player.global_position = arena.hall_room.to_global(Vector3(0,0.08,8))
+	game._sync_zone()
 	var prior_position: Vector3 = game.player.global_position
 	var prior_slot: int = arsenal.slot
 	arena.targets[0].take_damage(10000.0)
