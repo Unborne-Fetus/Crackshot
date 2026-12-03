@@ -1,0 +1,79 @@
+name: Build Crackshot Web
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: crackshot-web-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set up Godot Web
+        uses: chickensoft-games/setup-godot@v2
+        with:
+          version: 4.7.2
+          use-dotnet: false
+          include-templates: true
+      - name: Import and run the game smoke test
+        shell: bash
+        run: |
+          set -euo pipefail
+          godot --headless --path . --import 2>&1 | tee /tmp/crackshot-import.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-import.log
+          timeout 90s godot --headless --path . --script res://tests/smoke.gd 2>&1 | tee /tmp/crackshot-smoke.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-smoke.log
+          grep -F 'CRACKSHOT SMOKE PASS' /tmp/crackshot-smoke.log
+      - name: Export single-threaded HTML and WebAssembly
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/web
+          godot --headless --path . --export-release Web build/web/index.html
+          test -s build/web/index.html && test -s build/web/index.js && test -s build/web/index.wasm && test -s build/web/index.pck
+          ! grep -q '\$GODOT_CONFIG' build/web/index.html
+          touch build/web/.nojekyll
+      - uses: actions/upload-artifact@v4
+        with:
+          name: crackshot-web
+          path: build/web
+          if-no-files-found: error
+      - uses: actions/upload-pages-artifact@v3
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        with:
+          path: build/web
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+      contents: read
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@v5
+        id: pages
+        continue-on-error: true
+      - uses: actions/deploy-pages@v4
+        if: steps.pages.outcome == 'success'
+        id: deploy
+      - name: Explain Pages setup
+        if: steps.pages.outcome != 'success'
+        run: |
+          echo "::notice::Web build artifact is ready. In repository Settings > Pages, select GitHub Actions as the source, then rerun this workflow."
+          echo "The playable export is in the crackshot-web artifact. Enable Settings → Pages → Source → GitHub Actions to publish it." >> "$GITHUB_STEP_SUMMARY"

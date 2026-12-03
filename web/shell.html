@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#07121c">
+<meta name="description" content="Crackshot: a fast first-person super weapon test range.">
+<title>Crackshot · Field Test 01</title>
+$GODOT_HEAD_INCLUDE
+<style>
+:root{color-scheme:dark;font-family:system-ui,sans-serif;background:#07121c;color:#ebf8fb}
+*{box-sizing:border-box}
+html,body,canvas{width:100%;height:100%;margin:0;overflow:hidden}
+canvas{display:block;outline:0}
+#loading{position:fixed;inset:0;display:grid;place-items:center;padding:20px;background:radial-gradient(ellipse at 70% 5%,#18384b,#07121c 63%)}
+#loading[hidden]{display:none}
+.card{width:min(100%,620px);padding:clamp(23px,6vw,50px);border-radius:18px;border:1px solid #345568;background:#0b1b28;box-shadow:0 24px 100px #040a13aa}
+.kicker{color:#9bf6ef;letter-spacing:.16em;font-size:.81rem;font-weight:700}
+h1{font-size:clamp(2.8rem,10vw,5.4rem);line-height:1;margin:.26em 0 .16em;letter-spacing:-.065em}
+#status{color:#c0d2da;margin:19px 0 12px;line-height:1.4}
+progress{width:100%;height:8px;accent-color:#9bf6ef;border:0}
+.hint{color:#92aeba;font-size:.85rem;margin:18px 0 0;line-height:1.4}
+a{color:#9bf6ef}
+</style>
+</head>
+<body>
+<canvas id="canvas" tabindex="0" aria-label="Crackshot first-person game">This game needs a browser with WebGL 2 support.</canvas>
+<main id="loading" aria-live="polite">
+<section class="card">
+<div class="kicker">ORIGINAL PROTOTYPE / FIELD TEST 01</div>
+<h1>CRACKSHOT</h1>
+<p id="status">Loading the range…</p>
+<progress id="progress" max="100" aria-label="Loading progress"></progress>
+<p class="hint">Mouse and keyboard required. Use a desktop browser or a connected mouse and keyboard.</p>
+<noscript>Enable JavaScript to play.</noscript>
+</section>
+</main>
+<script src="$GODOT_URL"></script>
+<script>
+(() => {
+  const canvas = document.querySelector("#canvas");
+  const loading = document.querySelector("#loading");
+  const status = document.querySelector("#status");
+  const bar = document.querySelector("#progress");
+  const fail = err => {
+    status.textContent = "Couldn’t start the range: " + (err?.message || err);
+    bar.hidden = true;
+    document.body.dataset.crackshot = "failed";
+  };
+  if (typeof Engine === "undefined") { fail("the game files did not load"); return; }
+  const missing = Engine.getMissingFeatures({threads:false});
+  if (missing.length) { fail(missing.join(", ")); return; }
+  const engine = new Engine($GODOT_CONFIG);
+  engine.startGame({
+    canvas,
+    onProgress: (loaded, total) => {
+      if (total > 0) {
+        const percentage = Math.min(100, Math.floor(100 * loaded / total));
+        bar.value = percentage;
+        status.textContent = percentage < 100 ? "Loading the range… " + percentage + "%" : "Starting Crackshot…";
+      }
+    }
+  }).then(() => {
+    loading.hidden = true;
+    document.body.dataset.crackshot = "ready";
+    canvas.focus();
+  }).catch(fail);
+})();
+</script>
+</body>
+</html>
