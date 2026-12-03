@@ -11,6 +11,7 @@ var shape: CollisionShape3D
 var indicator: MeshInstance3D
 var ring: StandardMaterial3D
 var gone := false
+var _hit_flash: Tween
 
 func setup(size: Vector3, surface: Material, accent: Color, is_breakable: bool, max_health: float) -> void:
 	breakable = is_breakable
@@ -52,16 +53,24 @@ func take_damage(amount: float) -> void:
 		return
 	health = maxf(0.0, health - maxf(amount, 0.0))
 	ring.emission_energy_multiplier = 2.1
-	var flash := create_tween()
-	flash.tween_property(ring, "emission_energy_multiplier", 0.75, 0.18)
+	if _hit_flash != null:
+		_hit_flash.kill()
+	_hit_flash = create_tween()
+	_hit_flash.tween_property(ring, "emission_energy_multiplier", 0.75, 0.18)
 	if health <= 0.0:
 		_down()
 
-func blast_break() -> void:
-	if breakable:
-		_down()
+func blast_break() -> bool:
+	if not breakable or gone:
+		return false
+	_down()
+	return true
 
 func restore() -> void:
+	if _hit_flash != null:
+		_hit_flash.kill()
+		_hit_flash = null
+	ring.emission_energy_multiplier = 0.75
 	gone = false
 	health = capacity
 	plate.show()

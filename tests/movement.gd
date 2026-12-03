@@ -45,6 +45,38 @@ func check() -> void:
 	Input.action_release("sprint")
 	Input.action_release("move_forward")
 
+	p.reset_player(Vector3(-10,0.1,0))
+	for i in 20:
+		await physics_frame
+	Input.action_press("move_forward")
+	for i in 25:
+		await physics_frame
+	var walk_speed: float = Vector2(p.velocity.x, p.velocity.z).length()
+	expect("normal movement is a walk", p.movement_state == "WALK" and walk_speed > 0.0)
+	Input.action_press("sprint")
+	for i in 25:
+		await physics_frame
+	var sprint_speed: float = Vector2(p.velocity.x, p.velocity.z).length()
+	expect("sprint reaches a distinct higher speed", p.movement_state == "SPRINT" and sprint_speed > walk_speed)
+	Input.action_press("crouch")
+	await physics_frame
+	await physics_frame
+	var slide_speed: float = Vector2(p.velocity.x, p.velocity.z).length()
+	expect("sprint chains into a faster slide", p.is_sliding and slide_speed > sprint_speed)
+	Input.action_press("jump")
+	await physics_frame
+	await physics_frame
+	expect("slide chains into a jump without losing launch speed",
+		p.movement_state == "AIRBORNE" and Vector2(p.velocity.x, p.velocity.z).length() >= slide_speed * 0.94)
+	Input.action_release("jump")
+	Input.action_release("sprint")
+	for i in 75:
+		await physics_frame
+	expect("landing with crouch held returns to crouch pace",
+		p.movement_state == "CROUCH" and Vector2(p.velocity.x, p.velocity.z).length() < walk_speed)
+	Input.action_release("crouch")
+	Input.action_release("move_forward")
+
 	p.reset_player(Vector3(10,0.1,0))
 	for i in 25:
 		await physics_frame
@@ -73,5 +105,5 @@ func check() -> void:
 			launched = true
 	expect("pre-pause jump edge does not launch on resume", not launched)
 	if failed == 0:
-		print("CRACKSHOT MOVEMENT PASS: low camera clearance and paused jump input")
+		print("CRACKSHOT MOVEMENT PASS: five movement states, slide-jump, low camera, and pause")
 	quit(0 if failed == 0 else 1)

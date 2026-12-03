@@ -25,7 +25,7 @@ var magazines: Array[int] = [6, 30, 12, 0, 4]
 var super_remaining: float = 0.0
 var grenade_remaining: float = 0.0
 var hit_flash: float = 0.0
-var _shot_cooldown: float = 0.0
+var _shot_cooldowns: Array[float] = [0.0, 0.0, 0.0, 0.0, 0.0]
 var _reload_remaining: float = 0.0
 var _reload_slot: int = -1
 var _equip_remaining: float = 0.0
@@ -85,7 +85,7 @@ func reset_arsenal() -> void:
 	super_remaining = 0.0
 	grenade_remaining = 0.0
 	hit_flash = 0.0
-	_shot_cooldown = 0.0
+	_shot_cooldowns.fill(0.0)
 	_reload_remaining = 0.0
 	_reload_slot = -1
 	_equip_remaining = 0.0
@@ -101,7 +101,6 @@ func select_weapon(index: int) -> void:
 	_equip_remaining = 0.13
 	_reload_remaining = 0.0
 	_reload_slot = -1
-	_shot_cooldown = 0.0
 	_pending_fire_remaining = 0.0
 	_shot_pose = 0.0
 	_empty_notice = 0.0
@@ -132,7 +131,8 @@ func tick_timers(delta: float) -> void:
 	super_remaining = maxf(super_remaining - delta, 0.0)
 	grenade_remaining = maxf(grenade_remaining - delta, 0.0)
 	hit_flash = maxf(hit_flash - delta, 0.0)
-	_shot_cooldown = maxf(_shot_cooldown - delta, 0.0)
+	for index: int in _shot_cooldowns.size():
+		_shot_cooldowns[index] = maxf(_shot_cooldowns[index] - delta, 0.0)
 	_equip_remaining = maxf(_equip_remaining - delta, 0.0)
 	_empty_notice = maxf(_empty_notice - delta, 0.0)
 	_shot_pose = maxf(_shot_pose - delta * 8.0, 0.0)
@@ -152,7 +152,7 @@ func tick_timers(delta: float) -> void:
 			fire_weapon()
 
 func _fire_lock_remaining() -> float:
-	return maxf(_shot_cooldown, maxf(_equip_remaining, _reload_remaining))
+	return maxf(_shot_cooldowns[slot], maxf(_equip_remaining, _reload_remaining))
 
 ## Accept a quick trigger press near the end of a weapon lock, but never queue
 ## a distant shot early in a reload. A false return means nothing fired yet.
@@ -254,7 +254,7 @@ func fire_weapon() -> bool:
 				damage *= 1.48
 				shot_range *= 1.40
 				interval *= 1.54
-	_shot_cooldown = interval
+	_shot_cooldowns[slot] = interval
 	_shot_pose = 1.0
 	_i += 1
 	var report: StringName = [&"scatter", &"automatic", &"pistol", &"blade", &"long"][slot]
@@ -321,7 +321,13 @@ func throw_grenade() -> bool:
 	shell.name = "PulseGrenade"
 	add_child(shell)
 	var direction: Vector3 = -_camera.global_basis.z
-	shell.global_position = _camera.global_position + direction * 0.32
+	var origin: Vector3 = _camera.global_position
+	var release_position: Vector3 = origin + direction * 0.32
+	var obstruction: Dictionary = _ray(origin, release_position, _exclusions())
+	if not obstruction.is_empty():
+		var point: Vector3 = obstruction["position"]
+		release_position = origin + direction * maxf(0.0, origin.distance_to(point) - 0.10)
+	shell.global_position = release_position
 	var navy: StandardMaterial3D = _mat(Color("#222e42"), 0.36, 0.4)
 	var glow: StandardMaterial3D = _mat(Color("#ffad57"), 0.69, 0.35, 2.6)
 	_cylinder(shell, Vector3.ZERO, 0.095, 0.095, 0.22, navy, Vector3.ZERO, 8)
@@ -389,9 +395,10 @@ func _explode(origin: Vector3) -> void:
 		var blocked: Dictionary = _ray(origin, target, _exclusions())
 		if not blocked.is_empty() and blocked["collider"] != node:
 			continue
-		if node.has_method(&"blast_break"):
-			node.call(&"blast_break")
-		elif node.has_method(&"take_damage"):
+		if node.has_method(&"blast_break") and bool(node.call(&"blast_break")):
+			hit_flash = 0.17
+			continue
+		if node.has_method(&"take_damage"):
 			node.call(&"take_damage", lerpf(115.0, 48.0, clampf(delta_to_target / 4.4, 0.0, 1.0)))
 			hit_flash = 0.17
 	_puff(origin, Color("#ffb750"), 1.40, 0.40, 2.5)
