@@ -8,6 +8,11 @@ const PERSONAL_SPACE := 2.3
 
 @export var exterior_creature: bool = false
 @export_range(-1, 2) var remnant_archetype := -1
+@export var fortress_crowd := false
+static var _crowd_shapes: Dictionary[int, ArrayMesh] = {}
+static var _crowd_paints: Dictionary[int, StandardMaterial3D] = {}
+var _crowd_separation := Vector3.ZERO
+var _crowd_probe: PhysicsShapeQueryParameters3D
 
 var max_health := 140.0
 var health := 140.0
@@ -19,9 +24,18 @@ var _spawn_yaw := 0.0
 var enabled := true
 var active := false:
 	set(value):
+		if active == value and _is_crowd():
+			return
 		active = value
 		if not active:
 			velocity = Vector3.ZERO
+			if _is_crowd():
+				_crowd_separation = Vector3.ZERO
+				if is_instance_valid(trace):
+					trace.hide()
+					trace_strength = 0.0
+		if _is_crowd() and is_node_ready():
+			set_physics_process((active and enabled) or _shot_death_time >= 0.0)
 var player: Node3D
 var visor: StandardMaterial3D
 var body_mat: StandardMaterial3D
@@ -86,11 +100,14 @@ func _ready() -> void:
 
 	_visual_root = _pivot(self, "VisualRig", Vector3.ZERO)
 	_finisher_torso = _pivot(_visual_root, "SuspendedTorso", Vector3(0, 0.76, 0))
-	if exterior_creature:
+	if _is_crowd():
+		_build_crowd_remnant()
+	elif exterior_creature:
 		_build_remnant()
+		_batch_details(_visual_root)
 	else:
 		_build_dummy()
-	_batch_details(_visual_root)
+		_batch_details(_visual_root)
 	_head_collision = _fitted_capsule("PosedHeadCollision", 0.095 if not exterior_creature else 0.195, 0.232 if not exterior_creature else 0.415)
 	if not exterior_creature:
 		_neck_collision = _fitted_capsule("TestNeckCollision", 0.051, 0.130)
@@ -318,6 +335,61 @@ func _unit_sphere() -> SphereMesh:
 	mesh.rings = 6
 	return mesh
 
+func _is_crowd() -> bool:
+	return exterior_creature and fortress_crowd
+
+func _build_crowd_remnant() -> void:
+	# Keep the silhouette, glowing mask and animated spectral mantle;
+	# don't allocate individual face plates, claws or seven orbiting wisps.
+	var shape := remnant_archetype if remnant_archetype >= 0 else (2 if max_health >= 150.0 else (1 if max_health >= 120.0 else 0))
+	var accents := [Color("#5de8ff"), Color("#ff914e"), Color("#cb94ff")]
+	_type_tint = accents[shape]
+	body_mat = _mat(Color("#465065").lerp(_type_tint, 0.25), 0.08, 0.14)
+	visor = _mat(_type_tint.lightened(0.35), 1.20, 0)
+	if not _crowd_paints.has(shape):
+		_crowd_paints[shape] = _mat(Color("#303444").lerp(_type_tint, 0.13), 0.0, 0.02)
+	var soot: Material = _crowd_paints[shape]
+	var torso := _finisher_torso
+	_crowd_fracture(torso,Vector3(0.56,0.67,0.45),Vector3(0,0.19,0),body_mat,Vector3(0.07,0,PI),shape+3)
+	_crowd_fracture(torso,Vector3(0.22,0.34,0.10),Vector3(0,0.26,-0.183),visor,Vector3(0,0,0.15),19)
+	_head = _pivot(torso,"CrowdFracturedHood",Vector3(0,0.546,0))
+	_crowd_fracture(_head,Vector3(0.423,0.43,0.398),Vector3(0,0.074,0),soot,Vector3(0.03,0,0.11),8+shape)
+	_crowd_fracture(_head,Vector3(0.23,0.10,0.08),Vector3(0,0.058,-0.183),visor,Vector3(0,0,PI*0.5),16)
+	for side: float in [-1.0,1.0]:
+		var arm := _pivot(torso,"CrowdShoulder",Vector3(side*0.254,0.371,0))
+		_arms.append(arm)
+		_crowd_fracture(arm,Vector3(0.261,0.32,0.27),Vector3(side*0.049,0.015,0),body_mat,Vector3(0.28,0,-side*0.52),17)
+		var elbow := _pivot(arm,"CrowdForearm",Vector3(side*0.070,-0.177,0))
+		_forearms.append(elbow)
+		_crowd_fracture(elbow,Vector3(0.16,0.40,0.14),Vector3(side*0.025,-0.144,-0.015),soot,Vector3(0,0.10,side*0.21),21)
+		var mantle := _pivot(_visual_root,"CrowdMantle",Vector3(side*0.115,0.662,0.11))
+		if side<0.0:
+			leg_left = mantle
+		else:
+			leg_right = mantle
+		_crowd_fracture(mantle,Vector3(0.27,0.72,0.27),Vector3(side*0.032,-0.23,0.075),body_mat,Vector3(-0.39,0.07,side*0.24),28+shape)
+	cannon = _pivot(_forearms[1],"AshFocus",Vector3(0,-0.262,-0.147))
+	_charge_light = _crowd_fracture(cannon,Vector3(0.17,0.175,0.17),Vector3.ZERO,visor,Vector3(0.52,0.65,0.38),23)
+	var mote_at := Vector3(-0.24,-0.13,-0.16)
+	var mote := _pivot(torso,"CrowdEmber",mote_at)
+	_wisps.append(mote)
+	_wisp_rest.append(mote_at)
+	_crowd_fracture(mote,Vector3(0.077,0.144,0.070),Vector3.ZERO,visor,Vector3(0.23,0,-0.31),24)
+	_crowd_probe = PhysicsShapeQueryParameters3D.new()
+	var reach := SphereShape3D.new()
+	reach.radius = PERSONAL_SPACE
+	_crowd_probe.shape = reach
+	_crowd_probe.collision_mask = 2
+	_crowd_probe.exclude = [get_rid()]
+
+func _crowd_fracture(parent: Node3D,size: Vector3,at: Vector3,paint: Material,angles: Vector3,salt: int) -> MeshInstance3D:
+	if not _crowd_shapes.has(salt):
+		_crowd_shapes[salt] = _fracture_mesh(salt)
+	var mesh := _sized_mesh(parent,_crowd_shapes[salt],size,at,paint)
+	mesh.rotation = angles
+	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mesh
+
 func _build_remnant() -> void:
 	var shape := remnant_archetype
 	if shape < 0:
@@ -424,6 +496,9 @@ func reset_enemy() -> void:
 	visible = true
 	trace.hide()
 	_set_collision_enabled(true)
+	if _is_crowd():
+		_crowd_separation = Vector3.ZERO
+		set_physics_process(active)
 
 func take_damage(amount: float) -> void:
 	if not enabled:
@@ -449,6 +524,8 @@ func take_damage(amount: float) -> void:
 func _begin_shot_death() -> void:
 	# Defeat/collision is immediate; this rig-only tail never blocks the path or target lock.
 	_shot_death_time = 0.0
+	if _is_crowd():
+		set_physics_process(true)
 	var variation := 3 if exterior_creature else 4
 	var spawn_salt := absi(roundi(spawn_pos.x * 13.0 + spawn_pos.z * 11.0))
 	_shot_death_style = (spawn_salt + _shot_death_count) % variation
@@ -546,6 +623,8 @@ func _advance_shot_death(delta: float) -> void:
 	if t >= 1.0:
 		_shot_death_time = -1.0
 		hide()
+		if _is_crowd():
+			set_physics_process(false)
 
 func begin_finisher(actor_at: Vector3) -> void:
 	_finisher_held = true
@@ -587,6 +666,8 @@ func end_finisher() -> void:
 	_finisher_held = false
 	if not enabled:
 		hide()
+		if _is_crowd():
+			set_physics_process(false)
 		return
 	_finisher_torso.rotation = Vector3.ZERO
 	_finisher_torso.position = Vector3(0, 0.76, 0)
@@ -757,6 +838,12 @@ func _fit_shape(hit: CollisionShape3D, pose: Transform3D) -> void:
 		hit.transform = pose
 
 func _separate_guards() -> Vector3:
+	if _is_crowd():
+		# A shell-shaped local probe replaces a full group scan per guard.
+		# Stagger updates across frames; physics itself still sweeps on each tick.
+		if (Engine.get_physics_frames()+get_instance_id())%4==0:
+			_crowd_separation = _sample_crowd_neighbors()
+		return _crowd_separation
 	var separation := Vector3.ZERO
 	for other in get_tree().get_nodes_in_group("arena_enemy"):
 		if other == self or not other.enabled or not other.active:
@@ -770,6 +857,29 @@ func _separate_guards() -> Vector3:
 			continue
 		var direction := away / gap if gap > 0.01 else (Vector3.RIGHT if get_instance_id() < other.get_instance_id() else Vector3.LEFT)
 		separation += direction * (1.0 - gap / PERSONAL_SPACE)
+	return separation.limit_length(1.0)
+
+func _sample_crowd_neighbors() -> Vector3:
+	var at := global_position
+	_crowd_probe.transform = Transform3D(Basis.IDENTITY,at+Vector3.UP*0.71)
+	var separation := Vector3.ZERO
+	var seen := {}
+	for hit: Dictionary in get_world_3d().direct_space_state.intersect_shape(_crowd_probe,24):
+		var other: Node3D = hit.get("collider")
+		if not is_instance_valid(other) or not other.is_in_group(&"arena_enemy") or not other.get(&"active") or not other.get(&"enabled"):
+			continue
+		var id := other.get_instance_id()
+		if seen.has(id):
+			continue
+		seen[id] = true
+		var away := at-other.global_position
+		if absf(away.y)>1.5:
+			continue
+		away.y = 0
+		var gap := away.length()
+		if gap<PERSONAL_SPACE:
+			var outward := away/gap if gap>0.01 else (Vector3.RIGHT if get_instance_id()<id else Vector3.LEFT)
+			separation += outward*(1.0-gap/PERSONAL_SPACE)
 	return separation.limit_length(1.0)
 
 func _player_center() -> Vector3:
@@ -892,6 +1002,9 @@ func _label(parent: Node3D, copy: String, at: Vector3, ink: Color, size: float, 
 	parent.add_child(decal)
 
 func _fracture(parent: Node3D, size: Vector3, at: Vector3, mat: Material, angles: Vector3, salt: int) -> void:
+	_sized_mesh(parent, _fracture_mesh(salt), size, at, mat).rotation = angles
+
+func _fracture_mesh(salt: int) -> ArrayMesh:
 	# Irregular hand-sized obsidian chips with a pulled edge, never clean cones.
 	var mesh := SurfaceTool.new()
 	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -909,7 +1022,7 @@ func _fracture(parent: Node3D, size: Vector3, at: Vector3, mat: Material, angles
 		for vert: Vector3 in [center, a, b, tip, b, a]:
 			mesh.add_vertex(vert)
 	mesh.generate_normals()
-	_sized_mesh(parent, mesh.commit(), size, at, mat).rotation = angles
+	return mesh.commit()
 
 func _test_disc(parent: Node3D, at: Vector3, radius: float, dark: Material, light: Material, rear: bool = false) -> void:
 	_cylinder(parent, radius, 0.016, at, dark, Vector3(PI * 0.5, 0.0, 0.0))

@@ -4,10 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
-## Field Test 13 (v0.13.0)
+## Field Test 14 (v0.14.0)
 
 - **Meridian Atrium** is a single floating base in the center of the 40-square-mile Basin. Walk east to the optional tutorial, west to both shooting ranges, or straight north down the exterior ramp. Panoramic windows, thrusters and two friendly ramp sentinels remain. **T** recalls you to the atrium from outside without refilling health or ammo.
-- Each of the 11 upgraded outposts is one square mile. Enter through one of four gates or breach a local section of wall. Barracks, lookout towers, workshops, motor pools, hospitals and courtyards have their own garrisons. Hostile turrets need line of sight and can be destroyed. Wall and turret damage are kept if you leave and return in the same session.
+- Each of the 11 rebuilt outposts occupies half a square mile, with tight streets and large, walkable multistory barracks, workshops, motor pools, hospitals and lookout posts. Their Remnant rosters are four times the Field Test 13 headcount, distributed through districts and upper floors; the game loads the nearby encounters instead of running the whole roster at once.
+- Higher perimeter walls use the same irregular local fracture, weapon tiers and physical debris as training. Enter through a gate or make a breach. Hostile turrets still need line of sight and can be destroyed. Wall and turret damage persists as you explore the Basin during a session.
 - Roads still connect settlements and field stations. Clear a command garrison and use **X** at the dispatch relay. **M** opens the field atlas with the fortress boundaries and gates.
 - Only the pistol can still shoot while sprinting, but with wider spread. The Deadlock super locks up to three unobstructed close targets per trigger, and only when you ease off sprint. The shotgun handles close groups and heavy breaches, the automatic interrupts a windup with three quick hits, and the rifle reaches 541 ft and pierces bodies but not solid cover.
 - Terrain, props and encounters stream in spatially. Distant infrastructure remains visible in simplified form, and the Web build can scale 3D resolution without softening the HUD or atlas.

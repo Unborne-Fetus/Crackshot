@@ -2,6 +2,7 @@ extends StaticBody3D
 
 signal disabled
 signal breach_changed
+signal breach_state_changed
 
 const CELL_COLUMNS := 7
 const CELL_ROWS := 5
@@ -20,8 +21,10 @@ var gone := false
 var _hit_flash: Tween
 var _plate_parts: Array[CollisionShape3D] = []
 static var _disc_shapes: Dictionary = {}
+static var _fracture_geometry: Dictionary = {}
 var cells: Array[Dictionary] = []
 var broken_cell_count := 0
+var _breach_revision := 0
 var _cell_size: Vector3
 var _debris_material: Material
 var _cracked_material: Material
@@ -96,11 +99,36 @@ func _breach_model(size: Vector3, surface: Material) -> void:
 	var slate := _material(Color("#294754"))
 	var dark := _material(Color("#192c36"))
 	var edges := _material(Color("#aa795d"))
+	var geometry: Array = _fracture_geometry.get(size,[])
+	if geometry.is_empty():
+		geometry = _make_fracture_geometry(size)
+		_fracture_geometry[size] = geometry
+	for i in geometry.size():
+		var shard: Dictionary = geometry[i]
+		var at: Vector3 = shard.at
+		var visual := Node3D.new()
+		visual.name = "FractureShard_%02d" % i
+		plate.add_child(visual)
+		visual.position = at
+		_shard_instance(visual,shard.edges,edges)
+		var face := _shard_instance(visual,shard.face,dark if i % 3 == 0 else slate)
+		if i >= CELL_COLUMNS * 2 and i < CELL_COLUMNS * 3:
+			var mark := _box(visual, Vector3(0.054, _cell_size.y * 0.38, 0.010), Vector3(0, 0, size.z * 0.5 + 0.005), ring)
+			mark.rotation.z = -0.68
+		var collider := _collide(self,shard.shape,at)
+		_plate_parts.append(collider)
+		cells.append({"at": at, "contour": shard.contour, "visual": visual, "face": face, "material": face.material_override, "collider": collider, "hp": capacity})
+	debris = Node3D.new()
+	debris.name = "PhysicalBreachDebris"
+	add_child(debris)
+
+func _make_fracture_geometry(size: Vector3) -> Array:
+	var result := []
 	var seeds := PackedVector2Array()
 	for row in CELL_ROWS:
 		for column in CELL_COLUMNS:
 			var idx := float(row * CELL_COLUMNS + column)
-			# Stable across reloads without affecting the game's random stream.
+			# Stable across reloads without touching the game's random stream.
 			seeds.append(Vector2((column + 0.5 + sin(idx * 4.31 + 1.2) * 0.29) * _cell_size.x - size.x * 0.5,
 				(row + 0.5 + cos(idx * 3.17 + 0.8) * 0.30) * _cell_size.y - size.y * 0.5))
 	for i in seeds.size():
@@ -108,27 +136,13 @@ func _breach_model(size: Vector3, surface: Material) -> void:
 		for j in seeds.size():
 			if i != j:
 				contour = _clip_cell(contour, (seeds[i] + seeds[j]) * 0.5, seeds[j] - seeds[i])
-		# The outer frame stays rectangular; interior seams are irregular and interlocking.
 		for bound: Vector2 in [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN]:
-			contour = _clip_cell(contour, Vector2(size.x * bound.x, size.y * bound.y) * 0.5, bound)
-		var at := Vector3(seeds[i].x, seeds[i].y, 0.0)
+			contour = _clip_cell(contour,Vector2(size.x*bound.x,size.y*bound.y)*0.5,bound)
 		for j in contour.size():
 			contour[j] -= seeds[i]
-		var visual := Node3D.new()
-		visual.name = "FractureShard_%02d" % i
-		plate.add_child(visual)
-		visual.position = at
-		_shard_mesh(visual, contour, size.z, edges)
-		var face := _shard_mesh(visual, _scaled_contour(contour, Vector2.ONE * 0.927), size.z + 0.005, dark if i % 3 == 0 else slate)
-		if i >= CELL_COLUMNS * 2 and i < CELL_COLUMNS * 3:
-			var mark := _box(visual, Vector3(0.054, _cell_size.y * 0.38, 0.010), Vector3(0, 0, size.z * 0.5 + 0.005), ring)
-			mark.rotation.z = -0.68
-		var collider := _collide(self, _shard_hull(contour, size.z), at)
-		_plate_parts.append(collider)
-		cells.append({"at": at, "contour": contour, "visual": visual, "face": face, "material": face.material_override, "collider": collider, "hp": capacity})
-	debris = Node3D.new()
-	debris.name = "PhysicalBreachDebris"
-	add_child(debris)
+		result.append({"at":Vector3(seeds[i].x,seeds[i].y,0),"contour":contour,"shape":_shard_hull(contour,size.z),
+			"edges":_shard_geometry(contour,size.z),"face":_shard_geometry(_scaled_contour(contour,Vector2.ONE*0.927),size.z+0.005)})
+	return result
 
 func _clip_cell(polygon: PackedVector2Array, midpoint: Vector2, normal: Vector2) -> PackedVector2Array:
 	var clipped := PackedVector2Array()
@@ -158,7 +172,10 @@ func _shard_hull(contour: PackedVector2Array, depth: float) -> ConvexPolygonShap
 	hull.points = points
 	return hull
 
-func _shard_mesh(parent: Node3D, contour: PackedVector2Array, depth: float, material: Material) -> MeshInstance3D:
+func _shard_mesh(parent: Node3D,contour: PackedVector2Array,depth: float,material: Material) -> MeshInstance3D:
+	return _shard_instance(parent,_shard_geometry(contour,depth),material)
+
+func _shard_geometry(contour: PackedVector2Array,depth: float) -> Mesh:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var z := depth * 0.5
@@ -174,8 +191,11 @@ func _shard_mesh(parent: Node3D, contour: PackedVector2Array, depth: float, mate
 			surface.set_uv(Vector2(vertex.x, vertex.y) * 2.1)
 			surface.add_vertex(vertex)
 	surface.generate_normals()
+	return surface.commit()
+
+func _shard_instance(parent: Node3D,geometry: Mesh,material: Material) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
-	node.mesh = surface.commit()
+	node.mesh = geometry
 	node.material_override = material
 	parent.add_child(node)
 	return node
@@ -199,6 +219,7 @@ func damage_at(amount: float, point: Vector3, impact_size: float = 0.0, tier: in
 	if best < 0:
 		return false
 	var before := broken_cell_count
+	var revision_before := _breach_revision
 	if tier >= 0:
 		var center := local
 		if tier >= 3:
@@ -227,6 +248,8 @@ func damage_at(amount: float, point: Vector3, impact_size: float = 0.0, tier: in
 				_damage_cell(i, amount * 0.48 * (1.0 - gap / impact_size), local)
 	if broken_cell_count > before:
 		breach_changed.emit()
+	if _breach_revision != revision_before:
+		breach_state_changed.emit()
 	return broken_cell_count > before
 
 ## Walls occluded by opaque geometry do not receive the blast.
@@ -235,6 +258,7 @@ func blast_at(origin: Vector3, radius: float = 1.30, amount: float = 155.0) -> i
 		return 0
 	var local := to_local(origin)
 	var before := broken_cell_count
+	var revision_before := _breach_revision
 	var space := get_world_3d().direct_space_state
 	var excluded: Array[RID] = []
 	for player_body in get_tree().get_nodes_in_group("player"):
@@ -264,6 +288,8 @@ func blast_at(origin: Vector3, radius: float = 1.30, amount: float = 155.0) -> i
 			_damage_cell(i, amount * (1.0 - gap / radius), local)
 	if broken_cell_count > before:
 		breach_changed.emit()
+	if _breach_revision != revision_before:
+		breach_state_changed.emit()
 	return broken_cell_count - before
 
 func _nearest_in_contour(relative: Vector2, contour: PackedVector2Array) -> Vector2:
@@ -290,6 +316,7 @@ func _damage_cell(index: int, amount: float, local_impact: Vector3) -> void:
 	if cell.hp <= 0.0 or amount <= 0.0:
 		return
 	cell.hp = maxf(0.0, cell.hp - amount)
+	_breach_revision += 1
 	if cell.hp > 0.0:
 		if cell.hp <= capacity * 0.60:
 			cell.face.material_override = _cracked_material
@@ -326,6 +353,27 @@ func _spawn_debris(index: int, at: Vector3, impact: Vector3) -> void:
 	debris.add_child(chunk)
 	chunk.linear_velocity = Vector3(clampf((at.x - impact.x) * 1.5, -1.8, 1.8), 0.9, direction * 2.1)
 	chunk.angular_velocity = Vector3(2.9, sin(index * 1.9) * 3.0, cos(index * 2.3) * 4.0)
+
+## Load an already damaged streamed panel without replaying impact FX or physics.
+func restore_breach_health(snapshot: Array) -> void:
+	if not breakable or snapshot.size() != cells.size():
+		return
+	broken_cell_count = 0
+	for index in cells.size():
+		var cell := cells[index]
+		cell.hp = clampf(float(snapshot[index]),0.0,capacity)
+		cell.visual.visible = cell.hp > 0.0
+		cell.collider.set_deferred(&"disabled",cell.hp <= 0.0)
+		cell.face.material_override = _cracked_material if cell.hp <= capacity * 0.60 else cell.material
+		broken_cell_count += int(cell.hp <= 0.0)
+	gone = broken_cell_count == cells.size()
+
+func breach_health_snapshot() -> Array:
+	var snapshot := []
+	snapshot.resize(cells.size())
+	for index in cells.size():
+		snapshot[index] = cells[index].hp
+	return snapshot
 
 func _material(accent: Color, emission := 0.0) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()

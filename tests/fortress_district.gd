@@ -19,10 +19,15 @@ func _frames(frames: int) -> void:
 	for i in frames:
 		await physics_frame
 
+func _ground(_q: Vector2) -> float:
+	return 0.0
+
 func _run() -> void:
 	var holder := Node3D.new()
 	root.add_child(holder)
-	var tile_origin := Vector2(-1728,384)
+	var tile := Vector2(-1728,384)
+	var extent := Vector2(128,128)
+	var center := Vector2(-2000,700)
 	var terrain := StaticBody3D.new()
 	terrain.position = Vector3(64,-.25,-64)
 	terrain.collision_layer = 1
@@ -32,70 +37,87 @@ func _run() -> void:
 	cs.shape = support
 	terrain.add_child(cs)
 	holder.add_child(terrain)
-	var center := Vector2(-2000,700)
-	var extent := Vector2(128,128)
-	District.new().build(holder,tile_origin,extent,center,0,func(_q: Vector2)->float: return 0.0)
+	District.new().build(holder,tile,extent,center,0,_ground)
 	var district := holder.get_node_or_null("FortressDistrict")
 	_expect(is_instance_valid(district),"standard tile builds a district")
 	if not is_instance_valid(district):
 		quit(1)
 		return
-	_expect(int(district.get_meta(&"fortress_shape_count"))<=150,"physics complexity stays bounded per tile")
+	_expect(int(district.get_meta(&"fortress_shape_count"))<=270,"physics complexity stays bounded per tile")
+	_expect(float(district.get_meta(&"fortress_coverage"))>.47,"building footprints cover nearly half the tile")
+	_expect(int(district.get_meta(&"fortress_story_count"))>=4,"mixed-use blocks have 3–5 physical floors")
 	var meshes := 0
 	for child in district.get_children():
 		meshes += int(child is MultiMeshInstance3D or child is MeshInstance3D)
 	_expect(meshes>=7 and meshes<=8,"architecture and paving are instanced into eight or fewer major draws")
 	await _frames(2)
-	var spawn := District.spawn_points(tile_origin,extent,center,0)
-	_expect(spawn.size()==8,"a full district tile exposes eight named encounter slots")
-	for p: Vector2 in spawn:
-		var at := p-tile_origin
-		var point := Vector3(at.x,1.0,-at.y)
-		_expect(_ray(point-Vector3.RIGHT*.7,point+Vector3.RIGHT*.7,holder).is_empty(),"encounter spawn clear of solid structures")
-	var chapel := 64.0-128.0*.247
-	var tower_z := -64.0-128.0*.247
-	var barracks_z := -64.0+128.0*.247
-	_expect(_ray(Vector3(chapel,1.11,barracks_z-10),Vector3(chapel,1.11,barracks_z+10),holder).is_empty(),"both barracks doors are clear")
-	_expect(not _ray(Vector3(chapel+2,1.11,barracks_z-12),Vector3(chapel+2,1.11,barracks_z-5),holder).is_empty(),"barracks facade has a fitted blocking wall")
-	_expect(not _ray(Vector3(chapel,15,barracks_z),Vector3(chapel,0,barracks_z),holder).is_empty(),"barracks roof and floor are physical")
-	_expect(not _ray(Vector3(chapel,12,tower_z),Vector3(chapel,0,tower_z),holder).is_empty(),"lookout has a solid platform or canopy")
+	var spawn := District.garrison_sockets(tile,extent,center,0,_ground)
+	var elevated := 0
+	var distinct := {}
+	for p: Vector3 in spawn:
+		distinct[p] = true
+		elevated += int(p.y>3)
+		var point := Vector3(p.x-tile.x,p.y+.85,tile.y-p.z)
+		_expect(_ray(point-Vector3.RIGHT*.41,point+Vector3.RIGHT*.41,holder).is_empty(),"encounter socket clear at chest height")
+		_expect(not _ray(point,point-Vector3.UP*1.03,holder).is_empty(),"encounter socket has a real floor")
+	_expect(spawn.size()>=85 and distinct.size()==spawn.size() and elevated>=30,"distinct street and elevated encounter sockets")
+	var stair: Array = district.get_meta(&"fortress_stairs")[0]
+	var map: Vector2 = stair[0]
+	var anchor := Vector3(map.x-tile.x,stair[1],tile.y-map.y)
+	var rot := Basis(Vector3.UP,stair[2])
+	var level_count: int = stair[3]
+	var lot := District._lots(District.build_bounds(tile,extent,center),center,District._plan(tile,0))[0]
+	var local_x := float(lot.w)*.30
+	var front := float(lot.d)*.5
+	_expect(_ray(anchor+rot*Vector3(0,1.3,front+1),anchor+rot*Vector3(0,1.3,front-1),holder).is_empty(),"tower has a working front door")
+	_expect(not _ray(anchor+rot*Vector3(local_x,1.3,front+1),anchor+rot*Vector3(local_x,1.3,front-1),holder).is_empty(),"tower facade is physically solid")
+	for i in range(1,level_count+1):
+		var point := anchor+rot*Vector3(local_x,District.STORY*float(i),0)
+		_expect(not _ray(point+Vector3.UP*.3,point-Vector3.UP*.28,holder).is_empty(),"each upper floor is individually solid")
 	for action: String in ["move_forward","move_back","move_left","move_right","sprint","jump","crouch","dash"]:
 		if not InputMap.has_action(action):
 			InputMap.add_action(action)
 	var player = Player.new()
 	holder.add_child(player)
-	player.global_position = Vector3(chapel,.06,tower_z+20.0)
+	var a := Vector3(-2.17,.07,District.STAIR_END+1.2)
+	player.global_position = anchor+rot*a
+	player.rotation.y = float(stair[2])
 	player.active = true
 	await _frames(4)
 	Input.action_press(&"move_forward")
-	await _frames(203)
+	var climb_frames := 0
+	while player.global_position.y<anchor.y+District.STORY-.045 and climb_frames<320:
+		await _frames(1)
+		climb_frames += 1
 	Input.action_release(&"move_forward")
-	_expect(player.global_position.y>4.69 and player.global_position.z<tower_z+4.12,"real first-person player can walk up tower ramp onto platform")
+	var w: Vector3 = player.global_position
+	_expect(w.y>=anchor.y+District.STORY-.055 and (rot.transposed()*(w-anchor)).z< -7.5,
+		"real player climbs the first industrial flight without jumping: "+str(w-anchor))
+	player._step_audio.stop()
+	player._step_audio.stream = null
 	player.queue_free()
-	for to_remove in [holder,district]:
-		if is_instance_valid(to_remove):
-			to_remove.queue_free()
+	holder.queue_free()
 	await process_frame
 	var cross := Node3D.new()
 	root.add_child(cross)
-	var gap := tile_origin+Vector2(95.616,32.384)
-	District.new().build(cross,tile_origin,extent,gap,0,func(_q: Vector2)->float: return 0.0)
+	var gate := tile+Vector2(95.616,32.384)
+	District.new().build(cross,tile,extent,gate,0,_ground)
 	await _frames(2)
 	for offset: float in [-10.0,0.0,10.0]:
-		_expect(_ray(Vector3(95.6+offset,.9,0),Vector3(95.6+offset,.9,-128),cross).is_empty(),"north-south fortress gate axis has 22 m clearance")
-		_expect(_ray(Vector3(0,.9,-32.4+offset),Vector3(128,.9,-32.4+offset),cross).is_empty(),"east-west fortress gate axis has 22 m clearance")
+		_expect(_ray(Vector3(95.6+offset,.9,0),Vector3(95.6+offset,.9,-128),cross).is_empty(),"north-south fortress gate axis is clear")
+		_expect(_ray(Vector3(0,.9,-32.4+offset),Vector3(128,.9,-32.4+offset),cross).is_empty(),"east-west fortress gate axis is clear")
 	_expect(District.build_bounds(Vector2(-2100,590),Vector2(128,128),Vector2.ZERO).size==Vector2.ZERO,"unrelated terrain does not build fortress geometry")
 	cross.queue_free()
 	await process_frame
 	for variation in 11:
 		var sample := Node3D.new()
 		root.add_child(sample)
-		District.new().build(sample,tile_origin,extent,center,variation,func(p: Vector2)->float: return (p.x+p.y)*.014)
+		District.new().build(sample,tile,extent,center,variation,func(p: Vector2)->float: return (p.x+p.y)*.014)
 		var local := sample.get_node("FortressDistrict")
-		_expect(int(local.get_meta(&"fortress_shape_count"))<=150,"shape budget holds for plan variation %d"%variation)
+		_expect(int(local.get_meta(&"fortress_shape_count"))<=270,"shape budget holds for plan variation %d"%variation)
 		sample.queue_free()
 		await process_frame
-	await process_frame
+	await _frames(4)
 	if failures==0:
-		print("CRACKSHOT DISTRICT PASS: per-tile budgets, clear spawns, enterable barracks, walkable tower and open cardinal gates")
+		print("CRACKSHOT DISTRICT PASS: dense playable 3–5 story blocks, elevated garrisons, fitted ramps and bounded per-tile geometry")
 	quit(int(failures!=0))

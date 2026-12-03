@@ -90,6 +90,9 @@ jobs:
           timeout 75s godot --headless --fixed-fps 60 --path . --script res://tests/fortress_district.gd 2>&1 | tee /tmp/crackshot-fortress-district.log
           ! grep -E 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-fortress-district.log
           grep -F 'CRACKSHOT DISTRICT PASS' /tmp/crackshot-fortress-district.log
+          timeout 60s godot --headless --fixed-fps 60 --path . --script res://tests/fortress_crowd.gd 2>&1 | tee /tmp/crackshot-fortress-crowd.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-fortress-crowd.log
+          grep -F 'CRACKSHOT CROWD PASS' /tmp/crackshot-fortress-crowd.log
       - name: Export single-threaded HTML and WebAssembly
         shell: bash
         run: |

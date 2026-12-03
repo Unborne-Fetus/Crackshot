@@ -25,10 +25,16 @@ const COARSE_RESOLUTION := 2
 const COARSE_CELLS := 10
 const WATER_LEVEL := -3.2
 const HUB_SITE := 36
-const FORT_SIDE := 1609.344
+const FORT13_SIDE := 1609.344
+const FORT_SIDE := FORT13_SIDE * sqrt(0.5)
 const FORT_HALF := FORT_SIDE * 0.5
 const FORT_MARGIN := 108.0
-const FORT_NEAR_GUARDS := 4
+const FORT_DEFENDER_MULTIPLIER := 4
+const FORT_ACTIVE_MAX := 44
+const FORT_VISIBLE_MAX := 52
+const FORT_WAKE_RADIUS := 103.0
+const FORT_RELEASE_RADIUS := 131.0
+const FORT_GUARD_ID_START := 40000
 const FORT_IDS := [0,2,6,8,10,14,16,19,22,28,31]
 const HUB_MAP := Vector2(0, SIDE_METERS * 0.5)
 const SITE_SPAWNS := [Vector2(0,-25),Vector2(-6,-13),Vector2(7,13),Vector2(-8,24)]
@@ -134,6 +140,13 @@ var _site_bins: Dictionary = {}
 var _fort_cells: Dictionary = {}
 var _fort_grade_bins: Dictionary = {}
 var _fort_damage: Dictionary = {}
+var _fort_counts: Dictionary = {}
+var _fort_tile_counts: Dictionary = {}
+var _fort_sockets: Dictionary = {}
+var _fort_live: Dictionary = {}
+var _fort_wounds: Dictionary = {}
+var _fort_original_counts: Dictionary = {}
+var _fort_spawn_tick := 0
 var _site_cells: Dictionary = {}
 var _site_heights: PackedFloat32Array
 var _sign_links: Dictionary = {}
@@ -314,6 +327,9 @@ func _index_landscape() -> void:
 		_index_features(bend,b)
 		_sign_links[edge[0]].append(edge[1])
 		_sign_links[edge[1]].append(edge[0])
+	for index: int in FORT_IDS:
+		_index_fort_garrison(index)
+		_index_fort_skyline(index)
 
 func fort_index_at(p: Vector2) -> int:
 	for i: int in _fort_cells.get(_cell(p),_empty):
@@ -333,6 +349,189 @@ func route_endpoint(i: int,toward: Vector2) -> Vector2:
 func fort_bounds(index: int) -> Rect2:
 	var at: Vector2 = POIS[index][1]
 	return Rect2(at-Vector2.ONE*FORT_HALF,Vector2.ONE*FORT_SIDE)
+
+func _index_fort_skyline(index: int) -> void:
+	var bounds := fort_bounds(index)
+	var center: Vector2 = POIS[index][1]
+	var lo := _cell(bounds.position)
+	var hi := _cell(bounds.end)
+	var ground := Callable(self,&"height_at")
+	for y in range(lo.y,hi.y+1):
+		for x in range(lo.x,hi.x+1):
+			var origin := _origin(Vector2i(x,y))
+			var tile_size := Vector2(minf(CELL,HALF-origin.x),minf(CELL,SIDE_METERS-origin.y))
+			for silhouette: Vector4 in FortDistrict.skyline_boxes(origin,tile_size,center,index,ground):
+				_add_proxy(Vector2(silhouette.x,silhouette.z),index,7,Vector4(38.0,silhouette.w,40.0,0.0))
+	# Tile-sized visual-only segments keep the walls recognizable from ridges.
+	# Cardinal gate gaps still show, and loaded chunks use the live fracture wall.
+	for axis: Vector2 in [Vector2.LEFT,Vector2.RIGHT,Vector2.UP,Vector2.DOWN]:
+		var edge := center+axis*FORT_HALF
+		var direction := axis.orthogonal()
+		var span := FORT_HALF-8.6
+		var pieces := ceili(span/36.0)
+		var length := span/float(pieces)
+		var yaw := PI*0.5 if absf(axis.x)>0.5 else 0.0
+		for half: float in [-1.0,1.0]:
+			for j in pieces:
+				var at := edge+direction*half*(8.6+length*(j+0.5))
+				_add_proxy(at,index,8,Vector4(length,11.6,1.08,yaw))
+
+func _fort_bounds_at(i: int,side: float,keepout: float=0.0) -> Rect2:
+	var center: Vector2 = POIS[i][1]
+	var dims := Vector2.ONE*(side-keepout*2.0)
+	return Rect2(center-dims*0.5,dims)
+
+func _index_fort_garrison(i: int) -> void:
+	# FT13 reserved 4–5 defenders per usable block, seven at headquarters.
+	# Count that exact layout before multiplying, not a per-tile guess after
+	# reducing the land area (which would effectively halve the request).
+	var before := _fort_bounds_at(i,FORT13_SIDE,12.0)
+	var lo := _cell(before.position)
+	var hi := _cell(before.end)
+	var center: Vector2 = POIS[i][1]
+	var command := _cell(center)
+	var old := 0
+	for y in range(lo.y,hi.y+1):
+		for x in range(lo.x,hi.x+1):
+			var key := Vector2i(x,y)
+			var usable := before.intersection(Rect2(_origin(key),Vector2.ONE*CELL)).size
+			if usable.x>=22.0 and usable.y>=22.0:
+				old += 7 if key==command else (4+int(posmod(x*19+y*17,3)==0))
+	var target := old * FORT_DEFENDER_MULTIPLIER
+	_fort_original_counts[i] = old
+	var new_area := _fort_bounds_at(i,FORT_SIDE,12.0)
+	lo = _cell(new_area.position)
+	hi = _cell(new_area.end)
+	var rows := []
+	var sum_weights := 0.0
+	var count := 0
+	var zero_ground := func(_map_position: Vector2) -> float: return 0.0
+	for y in range(lo.y,hi.y+1):
+		for x in range(lo.x,hi.x+1):
+			var key := Vector2i(x,y)
+			var origin := _origin(key)
+			var span := Vector2(minf(CELL,HALF-origin.x),minf(CELL,SIDE_METERS-origin.y))
+			var area := new_area.intersection(Rect2(origin,span))
+			if area.size.x<14.0 or area.size.y<14.0:
+				continue
+			var sockets := FortDistrict.garrison_sockets(origin,span,center,i,zero_ground)
+			if sockets.is_empty():
+				continue
+			var weight := area.get_area()*(1.22 if key==command else 1.0)
+			sum_weights += weight
+			rows.append({"key":key,"capacity":sockets.size(),"weight":weight,"remaining_weight":0.0})
+	if sum_weights<=0.0:
+		_fort_counts[i] = 0
+		return
+	for row: Dictionary in rows:
+		var raw := float(row.weight)/sum_weights*target
+		var reserve := mini(int(row.capacity),floori(raw))
+		_fort_tile_counts[row.key] = reserve
+		row.remaining_weight = raw-floorf(raw)
+		count += reserve
+	rows.sort_custom(func(a: Dictionary,b: Dictionary) -> bool: return a.remaining_weight>b.remaining_weight)
+	# Small clipped blocks can be socket-limited. Redistribute their share
+	# to neighboring playable blocks before making the roster visible.
+	while count<target:
+		var added := 0
+		for row: Dictionary in rows:
+			if int(_fort_tile_counts[row.key])<int(row.capacity):
+				_fort_tile_counts[row.key] = int(_fort_tile_counts[row.key])+1
+				added += 1
+				count += 1
+				if count>=target:
+					break
+		if added==0:
+			break
+	_fort_counts[i] = count
+
+func fort_garrison_size(index: int) -> int:
+	return int(_fort_counts.get(index,0))
+
+func _fort_unit_id(i: int,key: Vector2i) -> int:
+	return FORT_GUARD_ID_START+i*CELLS*CELLS+key.x*CELLS+key.y
+
+func _fort_slots(key: Vector2i,index: int) -> Array[Vector3]:
+	if not _fort_sockets.has(key):
+		var origin := _origin(key)
+		var extent := Vector2(minf(CELL,HALF-origin.x),minf(CELL,SIDE_METERS-origin.y))
+		_fort_sockets[key] = FortDistrict.garrison_sockets(origin,extent,POIS[index][1],index,Callable(self,&"_rendered_height"))
+	return _fort_sockets[key]
+
+func _drop_fort_guard(id: String) -> void:
+	if not _fort_live.has(id):
+		return
+	var guard: CharacterBody3D = _fort_live[id]
+	_fort_live.erase(id)
+	enemies.erase(guard)
+	if is_instance_valid(guard):
+		if guard.enabled and guard.health<guard.max_health:
+			_fort_wounds[id] = guard.health
+		guard.active = false
+		guard.collision_layer = 0
+		guard.queue_free()
+
+func _stream_fort_garrison(at: Vector3,center: Vector2i) -> void:
+	_fort_spawn_tick = posmod(_fort_spawn_tick+1,3)
+	if _fort_spawn_tick!=0:
+		return
+	var farthest_d := -1.0
+	var farthest_id := ""
+	var current_count := 0
+	for id: String in _fort_live.keys():
+		var guard: CharacterBody3D = _fort_live[id]
+		if not is_instance_valid(guard):
+			_fort_live.erase(id)
+			continue
+		var d := guard.global_position.distance_squared_to(at)
+		if d>FORT_RELEASE_RADIUS*FORT_RELEASE_RADIUS:
+			_drop_fort_guard(id)
+		elif guard.enabled:
+			current_count += 1
+			if d>farthest_d:
+				farthest_d = d
+				farthest_id = id
+		elif not guard.visible or _fort_live.size()>FORT_VISIBLE_MAX-3:
+			_drop_fort_guard(id)
+	if current_count>=FORT_ACTIVE_MAX and farthest_d<=98.0*98.0:
+		return
+	var candidates := []
+	for dy in range(-1,2):
+		for dx in range(-1,2):
+			var key := center+Vector2i(dx,dy)
+			var count := int(_fort_tile_counts.get(key,0))
+			if count<=0 or not colliders.has(key):
+				continue
+			var fort: int = _fort_cells[key][0]
+			var points := _fort_slots(key,fort)
+			var unit_id := _fort_unit_id(fort,key)
+			# The builder interleaves floors and street sockets. This is a
+			# permanent deterministic selection, not a respawn near the player.
+			for j in mini(count,points.size()):
+				var p := points[j]
+				var place := _world(Vector2(p.x,p.z),p.y)
+				var d := place.distance_squared_to(at)
+				if d>FORT_WAKE_RADIUS*FORT_WAKE_RADIUS:
+					continue
+				var id := "%d:%d"%[unit_id,j]
+				if _fort_live.has(id) or _defeated.has(id):
+					continue
+				candidates.append({"id":id,"unit":unit_id,"slot":j,"key":key,"point":p,"distance":d})
+	if candidates.is_empty():
+		return
+	candidates.sort_custom(func(a: Dictionary,b: Dictionary) -> bool: return float(a.distance)<float(b.distance))
+	if current_count>=FORT_ACTIVE_MAX and not farthest_id.is_empty() and farthest_d>98.0*98.0 and farthest_d>float(candidates[0].distance)+22.0*22.0:
+		_drop_fort_guard(farthest_id)
+		current_count -= 1
+	for n in mini(5,mini(candidates.size(),mini(FORT_ACTIVE_MAX-current_count,FORT_VISIBLE_MAX-_fort_live.size()))):
+		var c: Dictionary = candidates[n]
+		var key: Vector2i = c.key
+		var p: Vector3 = c.point
+		var added: Array[CharacterBody3D] = []
+		var guard := _spawn_guard(chunks[key],c.unit,c.slot,Vector2(p.x,p.z),_origin(key),added,p.y)
+		if is_instance_valid(guard):
+			guard.health = float(_fort_wounds.get(c.id,guard.max_health))
+			_fort_live[c.id] = guard
 
 func _index_road(a: Vector2,b: Vector2) -> void:
 	# Individually indexed short ribbons, so only the visible tiles rebuild.
@@ -389,11 +588,11 @@ func _index_features(a: Vector2,b: Vector2) -> void:
 		_index_item(_route_bins,at-Vector2.ONE*35.0,at+Vector2.ONE*35.0,at)
 		_add_proxy(at,id,kind+1)
 
-func _add_proxy(at: Vector2,index: int,kind: int) -> void:
+func _add_proxy(at: Vector2,index: int,kind: int, dimensions: Vector4=Vector4.ZERO) -> void:
 	var key := _coarse_key(_cell(at))
 	if not _proxy_bins.has(key):
 		_proxy_bins[key] = []
-	_proxy_bins[key].append([at,index,kind])
+	_proxy_bins[key].append([at,index,kind,dimensions])
 
 func _index_trail(a: Vector2,b: Vector2) -> void:
 	# Walk the segment through the bins rather than indexing its entire
@@ -521,6 +720,8 @@ func update_view(player_position: Vector3, ai_enabled: bool) -> void:
 		base.visible = mapped.distance_squared_to(HUB_MAP) < 1700.0*1700.0
 		base.set_defense_active(ai_enabled and mapped.distance_squared_to(HUB_MAP) < 135.0*135.0)
 	if mapped.y < -15.0:
+		for id: String in _fort_live.keys():
+			_drop_fort_guard(id)
 		for enemy: CharacterBody3D in enemies:
 			if is_instance_valid(enemy):
 				enemy.active = false
@@ -569,6 +770,7 @@ func update_view(player_position: Vector3, ai_enabled: bool) -> void:
 		if maxi(diff.x,diff.y)<=SHOT_RADIUS:
 			_set_collision(key,true)
 	_step_coarse(center)
+	_stream_fort_garrison(player_position,center)
 	var fort := fort_index_at(mapped)
 	_near_site = fort if fort>=0 else nearest_site(mapped,88.0)
 	for enemy: CharacterBody3D in enemies:
@@ -754,12 +956,17 @@ func _ensure_chunk(key: Vector2i) -> void:
 	for fort: int in _fort_cells.get(key,_empty):
 		var center: Vector2 = POIS[fort][1]
 		var ground := Callable(self,&"_rendered_height")
-		FortDistrict.new().build(holder,p,extent,center,fort,ground)
+		FortDistrict.new().build(holder,p,extent,center,fort,ground,true)
 		FortressWall.new().build(holder,p,extent,center,fort,ground,_fort_damage)
 	for i: int in _site_cells.get(key,_empty):
 		_landmark(holder,p,i)
 
 func _set_collision(key: Vector2i, enabled: bool) -> void:
+	if chunks.has(key) and _fort_cells.has(key):
+		var tile: Node3D = chunks[key]
+		var district := tile.get_node_or_null("FortressDistrict") as Node3D
+		if is_instance_valid(district):
+			FortDistrict.set_solid(district,enabled)
 	if not enabled:
 		if colliders.has(key):
 			var body: StaticBody3D = colliders[key]
@@ -832,6 +1039,11 @@ func _forget_chunk(key: Vector2i) -> void:
 	_dirty_coarse[_coarse_key(key)] = true
 	var holder: Node3D = chunks[key]
 	_drop_encounters(key)
+	_fort_sockets.erase(key)
+	for id: String in _fort_live.keys():
+		var guard: CharacterBody3D = _fort_live[id]
+		if is_instance_valid(guard) and guard.get_parent()==holder:
+			_drop_fort_guard(id)
 	colliders.erase(key)
 	_flora_collision.erase(key)
 	_terrain_samples.erase(key)
@@ -1203,16 +1415,6 @@ func _populate_encounters(key: Vector2i) -> void:
 		var offsets: Array = [Vector2(0,-15),Vector2(-22,17)] if anomaly else SITE_SPAWNS
 		for j in (2 if anomaly else 3):
 			_spawn_guard(holder,i,j,landmark+offsets[j],cell_origin,local_enemies)
-	for fort: int in _fort_cells.get(key,_empty):
-		var town: Vector2 = POIS[fort][1]
-		var extent := Vector2(minf(CELL,HALF-cell_origin.x),minf(CELL,SIDE_METERS-cell_origin.y))
-		var points: Array[Vector2] = FortDistrict.spawn_points(cell_origin,extent,town,fort)
-		var is_command := _cell(town)==key
-		var count := mini(points.size(),7 if is_command else (FORT_NEAR_GUARDS + int(posmod(key.x*19+key.y*17,3)==0)))
-		for j in count:
-			var unit_id := 40000 + fort*CELLS*CELLS + key.x*CELLS+key.y
-			var pick := j if is_command else posmod(j*3+key.y+key.x,points.size())
-			_spawn_guard(holder,unit_id,j,points[pick],cell_origin,local_enemies)
 	for data: Array in _route_feature_bins.get(key,_empty):
 		var at: Vector2 = data[0]
 		var dir: Vector2 = data[1]
@@ -1228,19 +1430,21 @@ func _populate_encounters(key: Vector2i) -> void:
 			var pos := cell_origin + Vector2(38+j*18,46+j*14)
 			_spawn_guard(holder,10000+key.x*CELLS+key.y,j,pos,cell_origin,local_enemies)
 
-func _spawn_guard(holder: Node3D, id: int, index: int, pos: Vector2, cell_origin: Vector2, bucket: Array[CharacterBody3D]) -> void:
-	var h := _rendered_height(pos)
-	if h < WATER_LEVEL + 0.8 or (id>=10000 and h>258.0):
-		return
+func _spawn_guard(holder: Node3D, id: int, index: int, pos: Vector2, cell_origin: Vector2, bucket: Array[CharacterBody3D], platform: float=INF) -> CharacterBody3D:
+	var h := _rendered_height(pos) if platform==INF else platform
+	var crowd := id>=FORT_GUARD_ID_START
+	if h < WATER_LEVEL + 0.8 or (id>=10000 and not crowd and h>258.0):
+		return null
 	var guard_id := "%d:%d" % [id,index]
 	var e = Guard.new()
 	e.name = "WildRemnant_%d_%d" % [id,index]
 	e.exterior_creature = true
+	e.fortress_crowd = crowd
 	e.remnant_archetype = (id + index) % 3
 	e.max_health = (120.0 + 18.0 * (index % 3))
-	e.attack_damage = 8.0 + index
-	e.spawn_delay = 0.75 + index*0.21
-	e.attack_repeat_delay = 2.36 + index*0.14
+	e.attack_damage = 8.0 + (index%5 if crowd else index)
+	e.spawn_delay = 0.75 + (index%7 if crowd else index)*0.21
+	e.attack_repeat_delay = 2.36 + (index%6 if crowd else index)*0.14
 	e.notice_radius = 26.0
 	e.arena_min_z = NORTH-pos.y-16.0
 	e.arena_max_z = NORTH-pos.y+16.0
@@ -1257,10 +1461,14 @@ func _spawn_guard(holder: Node3D, id: int, index: int, pos: Vector2, cell_origin
 		e.hide()
 	enemies.append(e)
 	bucket.append(e)
+	return e
 
 func reset_encounters() -> void:
 	_defeated.clear()
 	_secured.clear()
+	for id: String in _fort_live.keys():
+		_drop_fort_guard(id)
+	_fort_wounds.clear()
 	for enemy: CharacterBody3D in enemies:
 		if is_instance_valid(enemy):
 			enemy.call("reset_enemy")
@@ -1292,11 +1500,16 @@ func survey_at(pos: Vector3) -> String:
 		return ""
 	var alive := 0
 	var command_cell := _cell(poi)
-	var command_id := 40000 + i*CELLS*CELLS+command_cell.x*CELLS+command_cell.y
-	var prefix := "%d:"%(command_id if i in FORT_IDS else i)
-	for e: CharacterBody3D in enemies:
-		if is_instance_valid(e) and e.get_meta(&"encounter_id","").begins_with(prefix) and e.enabled:
-			alive += 1
+	if i in FORT_IDS:
+		var command_id := _fort_unit_id(i,command_cell)
+		for j in int(_fort_tile_counts.get(command_cell,0)):
+			if not _defeated.has("%d:%d"%[command_id,j]):
+				alive += 1
+	else:
+		var prefix := "%d:"%i
+		for e: CharacterBody3D in enemies:
+			if is_instance_valid(e) and e.get_meta(&"encounter_id","").begins_with(prefix) and e.enabled:
+				alive += 1
 	return "RELAY OFFLINE / %d REMNANTS" % alive if alive>0 else "X / BRING RELAY ONLINE"
 
 func try_survey(pos: Vector3) -> bool:
@@ -1451,6 +1664,14 @@ func _refresh_proxies(center: Vector2i) -> void:
 					land.part(at+Vector3(0,rise*0.91,0),Vector3(d*0.25,rise*0.24,d*0.25),0.31,FrontierLand.TEAL,false,true)
 					for wing: float in [-1.0,1.0]:
 						land.part(at+Vector3(wing*d*1.45,3.4,-wing*8.0),Vector3(d*1.5,6.8,d),wing*0.3,FrontierLand.OXIDE)
+				elif kind>=7:
+					var spec: Vector4 = data[3]
+					var dims := Vector3(spec.x,spec.y,spec.z)
+					var metal := FrontierLand.SLATE if kind==7 else FrontierLand.STEEL
+					land.part(at+Vector3.UP*dims.y*0.5,dims,spec.w,metal)
+					if kind==7:
+						land.part(at+Vector3.UP*(dims.y+0.55),Vector3(dims.x*0.94,1.1,dims.z*0.92),0.0,FrontierLand.OXIDE)
+						land.part(at+Vector3(0,dims.y+1.15,dims.z*0.41),Vector3(dims.x*0.83,0.10,0.20),0,FrontierLand.TEAL,false,true)
 				elif kind>=5:
 					var h_tower := 17.0 if kind==5 else 13.0
 					land.part(at+Vector3(0,h_tower/2.0,0),Vector3(8.4,h_tower,8.4),0,FrontierLand.STEEL)

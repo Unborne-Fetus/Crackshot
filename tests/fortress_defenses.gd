@@ -1,5 +1,6 @@
 extends SceneTree
 const FortressWall = preload("res://scripts/fortress_wall.gd")
+const Prop = preload("res://scripts/arena_prop.gd")
 const Turret = preload("res://scripts/fortress_turret.gd")
 var errors := 0
 
@@ -28,11 +29,17 @@ func _floor(host: Node3D) -> StaticBody3D:
 
 func _wall(holder: Node3D,state:Dictionary) -> FortressWall:
 	var wall := FortressWall.new()
-	wall.build(holder,Vector2(-64,-850),Vector2(128,128),Vector2.ZERO,6,func(_p:Vector2)->float: return 0.0,state)
+	wall.build(holder,Vector2(-64,-FortressWall.HALF-58.0),Vector2(128,128),Vector2.ZERO,6,func(_p:Vector2)->float: return 0.0,state)
 	return wall
 
 func hit(host:Node3D,x:float,y:float) -> Object:
 	return host.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(x,y,-32),Vector3(x,y,-61),1)).get("collider")
+
+func _blast(at: Vector3,radius: float,amount: float) -> int:
+	var count := 0
+	for panel: Node in get_nodes_in_group(&"arena_breach"):
+		count += panel.blast_at(at,radius,amount)
+	return count
 
 func _run() -> void:
 	var holder := Node3D.new()
@@ -40,18 +47,79 @@ func _run() -> void:
 	var state := {}
 	var wall := _wall(holder,state)
 	await _settle(2)
-	var edge_z := -850.0 + FortressWall.HALF
-	verdict(wall.cells.size()>45 and wall.cells.size()<130,"a single batch of local wall cells, not whole mile")
-	verdict(hit(holder,64,1.2)==null and hit(holder,40,1.2)==wall,"17m real gate opening flanked by wall")
-	var before := wall.wall_count
-	verdict(wall.damage_at(165.0,Vector3(40,1.2,edge_z),0.8,2),"projectile uses normal breach interface")
+	var edge_z := -58.0
+	verdict(absf(pow(FortressWall.SIDE/1609.344,2)-0.5)<0.000001 and FortressWall.HEIGHT>12.0,
+		"half-square-mile sides and a 41-foot perimeter")
+	verdict(wall.cells.size()>200 and wall.activated_bays==0 and wall.get_child_count()<95,"intact shell batches hundreds of logical bays without spawning their fracture objects")
+	verdict(hit(holder,64,1.2)==null and hit(holder,40,1.2)==wall and hit(holder,40,11.9)==wall and hit(holder,40,12.7)==null,
+		"17m gate and now much higher collision match visual wall")
+	var centers: Array[Vector3] = []
+	for cell: Dictionary in wall.cells:
+		if cell.row==0 and float(cell.at.x)<52.0:
+			centers.append(cell.at)
+	var offsets := Vector3(0,-0.32,0.09)
+	var tutorial := Prop.new()
+	holder.add_child(tutorial)
+	tutorial.position = Vector3(-24,0.705,-48)
+	tutorial.setup(Vector3(2.70,1.79,0.19),StandardMaterial3D.new(),Color.WHITE,true,46.0)
+	var predicted: Array[int] = []
+	var actual: Array[int] = []
+	for tier in 4:
+		if tier>0:
+			tutorial.restore()
+			await _settle(2)
+		tutorial.damage_at(30.0,tutorial.global_position+offsets,0.0,tier)
+		predicted.append(tutorial.broken_cell_count)
+		var point := centers[tier*3]+offsets
+		verdict(wall.damage_at(30.0,point,0.0,tier),"normal projectile expands and fractures a local bay")
+		var pane := hit(holder,point.x,1.45) as StaticBody3D
+		if is_instance_valid(pane) and pane is Prop:
+			actual.append(pane.broken_cell_count)
+		else:
+			for data: Dictionary in wall.cells:
+				if data.at==centers[tier*3] and is_instance_valid(data.panel):
+					var local_panel: StaticBody3D = data.panel
+					actual.append(local_panel.broken_cell_count)
+					var shard: RigidBody3D = local_panel.debris.get_child(0)
+					verdict(shard.get_child(0).shape is ConvexPolygonShape3D,"physical debris uses the tutorial's fitted irregular shard hull")
+		await _settle(2)
+		verdict(hit(holder,point.x,11.5)==wall,"tall armor directly above shot remains intact")
+	verdict(actual==predicted,"all four weapon tiers exactly match tutorial @ the same local point: %s vs %s"%[actual,predicted])
+	var point := centers[9]+offsets
+	verdict(hit(holder,point.x,point.y)==null and hit(holder,point.x+4.6,1.2)==wall,"shot opens a usable local section and keeps nearby bays")
+	var pane: StaticBody3D
+	for data: Dictionary in wall.cells:
+		if data.at==centers[9]:
+			pane = data.panel
+	verdict(is_instance_valid(pane) and pane.debris.get_child_count()==actual[3],"shot produces every visible piece as real debris")
+	var elevated := centers[9]+Vector3(0,FortressWall.ROW_HEIGHT*3.0,0)
+	verdict(wall.damage_at(46.0,elevated,0.0,0),"an upstairs hit also fractures locally")
+	var loft: float = INF
+	var fragment: RigidBody3D
+	for data: Dictionary in wall.cells:
+		if data.at.distance_squared_to(elevated)<0.0001 and is_instance_valid(data.panel):
+			fragment = data.panel.debris.get_child(0)
+			loft = fragment.global_position.y
+	_floor(holder).position = Vector3(48,-0.1,-58)
+	await _settle(220)
+	verdict(is_instance_valid(fragment) and fragment.global_position.y<loft-2.0 and fragment.global_position.y>-0.35,"new fragments fall and settle on the world floor")
+	var blast_x := 31.2
+	var blocked_pose := Vector3(blast_x,0.73,edge_z+0.49)
+	var screen := StaticBody3D.new()
+	screen.position = blocked_pose
+	var screen_shape := CollisionShape3D.new()
+	var screen_box := BoxShape3D.new()
+	screen_box.size = Vector3(3.10,3.10,0.08)
+	screen_shape.shape = screen_box
+	screen.add_child(screen_shape)
+	holder.add_child(screen)
 	await _settle(2)
-	verdict(hit(holder,40,1.2)==null and hit(holder,35,1.2)==wall and hit(holder,40,4.8)==wall,"only local lower panel absent")
-	verdict(wall.wall_count==before-1,"neighbor armor preserved")
-	var blasted := wall.blast_at(Vector3(34,1.25,edge_z),1.44,190.0)
-	verdict(blasted>=1 and blasted<=3,"grenade breach removes only nearby panels")
-	await _settle(2)
-	verdict(hit(holder,30,1.2)==wall,"blasting does not erase the perimeter")
+	var blocked := _blast(Vector3(blast_x,0.73,edge_z+0.86),1.44,190.0)
+	screen.queue_free()
+	await _settle(3)
+	var exposed := _blast(Vector3(blast_x,0.73,edge_z+0.43),1.44,190.0)
+	verdict(blocked==0 and exposed>=3 and exposed<60,"tutorial grenade occlusion and localized convex fragments applied to exterior wall")
+	verdict(hit(holder,47,11.2)==wall,"blast does not erase the perimeter")
 	wall.queue_free()
 	await _settle(3)
 	for turret in get_nodes_in_group(&"crackshot_target"):
@@ -59,7 +127,7 @@ func _run() -> void:
 	await _settle(3)
 	wall = _wall(holder,state)
 	await _settle(3)
-	verdict(hit(holder,40,1.2)==null and hit(holder,30,1.2)==wall,"destroyed wall survives unload/reload")
+	verdict(hit(holder,point.x,point.y)==null and hit(holder,47,11.2)==wall,"exact shard gaps survive unload and reconstruction")
 	var turret := Turret.new()
 	turret.setup("test/turret",state)
 	holder.add_child(turret)

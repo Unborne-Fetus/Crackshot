@@ -17,8 +17,15 @@ func _settle() -> void:
 		await physics_frame
 
 func _ray(world: Node3D, pos: Vector3) -> Dictionary:
-	var query := PhysicsRayQueryParameters3D.create(pos+Vector3.UP*70.0,pos-Vector3.UP*70.0,1)
-	return world.get_world_3d().direct_space_state.intersect_ray(query)
+	var space := world.get_world_3d().direct_space_state
+	var excluded: Array[RID] = []
+	for _i in 14:
+		var query := PhysicsRayQueryParameters3D.create(pos+Vector3.UP*70.0,pos-Vector3.UP*70.0,1,excluded)
+		var hit := space.intersect_ray(query)
+		if hit.is_empty() or String(hit.collider.name)=="TerrainCollision":
+			return hit
+		excluded.append(hit.rid)
+	return {}
 
 func _run() -> void:
 	var world := WORLD.new()
@@ -40,26 +47,38 @@ func _run() -> void:
 	expect(not _ray(world,Vector3(0,0,WORLD.NORTH-0.5)).is_empty(), "terrain collision faces upwards at the exit")
 	var fort: Vector2 = WORLD.POIS[16][1]
 	var guard_h := world.height_at(fort)
-	world.update_view(Vector3(fort.x,guard_h,WORLD.NORTH-fort.y),false)
+	var fort_at := Vector3(fort.x,guard_h,WORLD.NORTH-fort.y)
+	for tick in 36:
+		world.update_view(fort_at,false)
 	await _settle()
-	expect(world.enemies.size() >= 28 and world.enemies[0].exterior_creature, "fortress districts have populated, nearby supernatural garrisons")
+	expect(world._fort_live.size() >= 28 and world._fort_live.size() <= WORLD.FORT_VISIBLE_MAX, "densely populated playable fortress has a bounded live crowd")
+	expect(world.enemies[0].exterior_creature, "fortress defenders have nonliving Remnant forms")
 	expect(WORLD.FORT_IDS.size()==11,"eleven original outpost sites expanded to fortresses")
 	var total_area_miles := 0.0
 	for id: int in WORLD.FORT_IDS:
 		var bounds := world.fort_bounds(id)
 		total_area_miles += bounds.get_area()/pow(1609.344,2)
+		expect(world.fort_garrison_size(id)==4*int(world._fort_original_counts[id]),"fortress %d has exactly 4× the FT13 roster"%id)
 		expect(bounds.position.x>=-WORLD.HALF and bounds.end.x<=WORLD.HALF and bounds.position.y>=0 and bounds.end.y<=WORLD.SIDE_METERS,
 			"exact fortress footprint %d is wholly inside the basin" %id)
 		for other: int in WORLD.FORT_IDS:
 			if id != other:
 				expect(not bounds.intersects(world.fort_bounds(other)),"nonoverlapping mile-square fortress yards")
-	expect(absf(total_area_miles-11.0)<0.0001,"every fortress fills one square mile")
+	expect(absf(total_area_miles-5.5)<0.0001,"every fortress fills half a square mile")
 	var center_chunk: Node3D = world.chunks[world._cell(fort)]
 	expect(center_chunk.get_node_or_null("FortressDistrict")!=null and world.fort_index_at(fort)==16,
 		"actual streamed district architecture present at the fortress command grid")
 	var gate: Vector2 = world.route_endpoint(16,WORLD.HUB_MAP)
 	expect(absf(gate.distance_to(fort)-WORLD.FORT_HALF)<0.01,"roads run to the nearest physical perimeter gate")
-	var original_guard: CharacterBody3D = world.enemies.front()
+	var elevated := 0
+	var slots := world._fort_slots(world._cell(fort),16)
+	var reserved: int = world._fort_tile_counts[world._cell(fort)]
+	for j in reserved:
+		var point: Vector3 = slots[j]
+		if point.y-world.height_at(Vector2(point.x,point.z))>3.0:
+			elevated += 1
+	expect(elevated>=3,"fortress also places guards on accessible upper-level sockets")
+	var original_guard: CharacterBody3D = world._fort_live.values().front()
 	var encounter_id: String = original_guard.get_meta("encounter_id")
 	original_guard.take_damage(10000)
 	expect(not original_guard.enabled, "world enemies can be defeated")
@@ -113,15 +132,14 @@ func _run() -> void:
 		var hit := _ray(world,at)
 		expect(not hit.is_empty() and absf(hit["position"].y-height)<13.0, "terrain has real loaded collisions near %s" % str(p))
 		expect(world.colliders.size()<=25 and world._flora_collision.size()<=9 and world.chunks.size()<=81 and world._proxy_nodes.size()<=25,"active streaming budgets remain bounded")
-	world.update_view(Vector3(fort.x,guard_h,WORLD.NORTH-fort.y),false)
-	var restored: CharacterBody3D
-	for e: CharacterBody3D in world.enemies:
-		if e.get_meta("encounter_id") == encounter_id:
-			restored = e
-			break
-	expect(is_instance_valid(restored) and not restored.enabled, "defeated encounter stays defeated across unload/reload")
+	for tick in 38:
+		world.update_view(fort_at,false)
+	expect(world._defeated.has(encounter_id) and not world._fort_live.has(encounter_id), "defeated fortress guard stays defeated across unload/reload")
 	world.reset_encounters()
-	expect(is_instance_valid(restored) and restored.enabled and restored.health == restored.max_health, "manual encounter reset restores health")
+	for tick in 38:
+		world.update_view(fort_at,false)
+	var restored: CharacterBody3D = world._fort_live.get(encounter_id)
+	expect(is_instance_valid(restored) and restored.enabled and restored.health == restored.max_health, "manual encounter reset restores recorded fortress guard")
 	if failures == 0:
-		print("CRACKSHOT OPEN WORLD PASS: verified area, entry collision, sprint, far-edge terrain, encounter persistence; initial stream %s ms" % initial_time)
+		print("CRACKSHOT OPEN WORLD PASS: verified area, half-mile footprints, exact 4x forces, streamed crowd, floor spawns, and encounter persistence; initial stream %s ms" % initial_time)
 	quit(0 if failures == 0 else 1)
