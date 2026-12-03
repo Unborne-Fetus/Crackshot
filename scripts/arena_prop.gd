@@ -10,6 +10,7 @@ var debris: Node3D
 var shape: CollisionShape3D
 var indicator: MeshInstance3D
 var ring: StandardMaterial3D
+var faceplate: StandardMaterial3D
 var gone := false
 var _hit_flash: Tween
 
@@ -25,28 +26,90 @@ func setup(size: Vector3, surface: Material, accent: Color, is_breakable: bool, 
 	bounds.size = size
 	shape.shape = bounds
 	add_child(shape)
-	_box(plate, size, Vector3.ZERO, surface)
-	ring = StandardMaterial3D.new()
-	ring.albedo_color = accent
-	ring.emission_enabled = true
-	ring.emission = accent
-	ring.emission_energy_multiplier = 0.75
+	ring = _material(accent, 0.75)
 	if breakable:
-		for x in [-0.32, 0.0, 0.32]:
-			_box(plate, Vector3(size.x * 0.18, 0.07, 0.025), Vector3(x * size.x, size.y * 0.24, size.z * 0.5 + 0.018), ring)
-		_box(plate, Vector3(size.x * 0.94, 0.04, 0.024), Vector3(0.0, -size.y * 0.35, size.z * 0.5 + 0.019), ring)
-		debris = Node3D.new()
-		debris.name = "BreachShell"
-		add_child(debris)
-		for i in 5:
-			var piece := _box(debris, Vector3(size.x * (0.22 + 0.025 * i), 0.10, 0.19), Vector3((float(i) - 2.0) * size.x * 0.16, -size.y * 0.5 + 0.08, -0.12 - 0.16 * i), surface)
-			piece.rotation.y = 0.24 * float(i - 2)
-		debris.hide()
+		_breach_model(size, surface)
 	else:
-		_box(plate, Vector3(size.x * 0.84, size.y * 0.78, 0.06), Vector3(0, 0, size.z * 0.5), ring)
-		_box(plate, Vector3(size.x * 0.68, size.y * 0.59, 0.06), Vector3(0, 0, size.z * 0.5 + 0.04), surface)
-		indicator = _box(plate, Vector3(size.x * 0.36, size.y * 0.29, 0.08), Vector3(0, 0, size.z * 0.5 + 0.08), ring)
-		_box(plate, Vector3(0.07, size.y * 0.42, 0.05), Vector3(0, -size.y * 0.67, 0), surface)
+		add_to_group("crackshot_target")
+		_target_model(size, surface, accent)
+
+func aim_point() -> Vector3:
+	return global_position
+
+func can_lock() -> bool:
+	return not breakable and not gone
+
+func _target_model(size: Vector3, surface: Material, accent: Color) -> void:
+	var center_depth := size.z * 0.5
+	var metal := _material(Color("#657888"))
+	faceplate = _material(Color("#25333d"))
+	var porcelain := _material(Color("#b9d4d4"))
+	# Layered ring silhouettes remain legible at the new precision bank.
+	_disc(plate, size.x * 0.514, size.z, Vector3.ZERO, surface, 8)
+	_disc(plate, size.x * 0.443, 0.043, Vector3(0, 0, center_depth + 0.011), metal, 12)
+	_disc(plate, size.x * 0.392, 0.037, Vector3(0, 0, center_depth + 0.040), ring, 16)
+	_disc(plate, size.x * 0.335, 0.040, Vector3(0, 0, center_depth + 0.058), faceplate, 16)
+	_disc(plate, size.x * 0.194, 0.029, Vector3(0, 0, center_depth + 0.081), porcelain, 12)
+	indicator = _disc(plate, size.x * 0.128, 0.031, Vector3(0, 0, center_depth + 0.102), ring, 12)
+	_disc(plate, size.x * 0.055, 0.020, Vector3(0, 0, center_depth + 0.132), porcelain, 12)
+	for sign_x: float in [-1.0, 1.0]:
+		_box(plate, Vector3(0.09, 0.235, 0.11), Vector3(sign_x * size.x * 0.485, 0, 0.005), surface)
+		_box(plate, Vector3(0.043, 0.085, 0.12), Vector3(sign_x * size.x * 0.503, 0, 0.021), ring)
+	_box(plate, Vector3(0.105, size.y * 0.72, 0.089), Vector3(0, -size.y * 0.69, -0.049), metal)
+	_box(plate, Vector3(size.x * 0.42, 0.06, 0.28), Vector3(0, -size.y * 1.04, -0.028), surface)
+	ring.emission = accent
+
+func _breach_model(size: Vector3, surface: Material) -> void:
+	var dark := _material(Color("#1b333e"))
+	var edges := _material(Color("#876758"))
+	_box(plate, size, Vector3.ZERO, surface)
+	var z := size.z * 0.5
+	_box(plate, Vector3(size.x * 0.90, size.y * 0.80, 0.039), Vector3(0, 0, z), dark)
+	for sign_y: float in [-1.0, 1.0]:
+		_box(plate, Vector3(size.x * 0.95, 0.073, 0.038), Vector3(0, sign_y * size.y * 0.41, z + 0.028), edges)
+	for i in 11:
+		var panel_x := (float(i) - 5.0) * size.x * 0.075
+		var rib := _box(plate, Vector3(0.103, 0.47, 0.028), Vector3(panel_x, -size.y * 0.20, z + 0.031), edges)
+		rib.rotation.z = -0.66
+	for x: float in [-0.32, 0.0, 0.32]:
+		_box(plate, Vector3(size.x * 0.17, 0.059, 0.035), Vector3(x * size.x, size.y * 0.27, z + 0.039), ring)
+	for sign_x: float in [-1.0, 1.0]:
+		_box(plate, Vector3(0.08, size.y * 0.86, 0.038), Vector3(sign_x * size.x * 0.45, 0, z + 0.027), edges)
+	debris = Node3D.new()
+	debris.name = "BreachShell"
+	add_child(debris)
+	for i in 7:
+		var depth := -0.12 - 0.14 * i
+		var at := Vector3((float(i) - 3.0) * size.x * 0.116, -size.y * 0.5 + 0.085, depth)
+		var piece := _box(debris, Vector3(size.x * (0.105 + 0.024 * i), 0.11, 0.17), at, surface)
+		piece.rotation.y = 0.31 * float(i - 3)
+		piece.rotation.z = 0.05 * sin(float(i))
+	_box(debris, Vector3(0.8, 0.085, 0.10), Vector3(0.2, -size.y * 0.46, -0.5), edges)
+	debris.hide()
+
+func _material(accent: Color, emission := 0.0) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = accent
+	material.roughness = 0.67
+	material.emission_enabled = emission > 0.0
+	material.emission = accent
+	material.emission_energy_multiplier = emission
+	return material
+
+func _disc(parent: Node3D, radius: float, width: float, at: Vector3, mat: Material, faces: int) -> MeshInstance3D:
+	var model := MeshInstance3D.new()
+	var disc := CylinderMesh.new()
+	disc.top_radius = radius
+	disc.bottom_radius = radius
+	disc.height = width
+	disc.radial_segments = faces
+	disc.rings = 1
+	model.mesh = disc
+	model.material_override = mat
+	model.rotation.x = PI * 0.5
+	model.position = at
+	parent.add_child(model)
+	return model
 
 func take_damage(amount: float) -> void:
 	if gone:

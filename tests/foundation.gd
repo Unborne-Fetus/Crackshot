@@ -19,13 +19,13 @@ func _run() -> void:
 	var arsenal = game.arsenal
 	var arena = game.arena
 	arsenal.active = true
-	arsenal.select_weapon(4)
+	arsenal.select_weapon(3)
 	arsenal.tick_timers(0.14)
 	expect(arsenal.fire_weapon(), "rifle fires from a ready slot")
 	arsenal.select_weapon(2)
 	arsenal.tick_timers(0.14)
 	expect(arsenal.fire_weapon(), "a ready second slot can fire immediately after equipping")
-	arsenal.select_weapon(4)
+	arsenal.select_weapon(3)
 	arsenal.tick_timers(0.14)
 	expect(not arsenal.fire_weapon(), "swapping back cannot erase the rifle’s recovery")
 	arsenal.tick_timers(0.43)
@@ -91,6 +91,15 @@ func _run() -> void:
 		expect(arsenal._grenades.is_empty() and arsenal._effects.is_empty(), "old grenade and effects removed")
 		expect(state.magazine == state.capacity and state.super_remaining == 0.0 and state.grenade_remaining == 0.0, "all weapon state restored")
 		arsenal.active = true
+	var prior_position: Vector3 = game.player.global_position
+	var prior_slot: int = arsenal.slot
+	arena.targets[0].take_damage(10000.0)
+	arena.enemy.take_damage(10000.0)
+	arena.barriers[0].blast_break()
+	game._respawn_targets()
+	expect(game.target_hits == 0 and not game.robot_down and not arena.targets[0].gone and arena.enemy.health == 140.0, "respawn button restores the targets and enemy")
+	expect(game.breached and arena.barriers[0].gone and game.player.global_position == prior_position and arsenal.slot == prior_slot, "respawn keeps the player, loadout and destroyed cover")
+
 	if failures == 0:
 		print("CRACKSHOT FOUNDATION PASS: weapon swaps, close-cover grenades, repeated restart")
 	quit(0 if failures == 0 else 1)

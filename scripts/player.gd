@@ -14,7 +14,8 @@ const GROUND_ACCEL := 47.0
 const GROUND_BRAKE := 58.0
 const AIR_ACCEL := 14.5
 const GRAVITY := 26.0
-const JUMP_SPEED := 8.1
+const JUMP_SPEED := 9.35
+const AIR_JUMP_SPEED := 7.35
 const COYOTE_TIME := 0.115
 const JUMP_BUFFER_TIME := 0.12
 const BODY_RADIUS := 0.34
@@ -22,6 +23,7 @@ const STAND_HEIGHT := 1.82
 const CROUCH_HEIGHT := 1.08
 const EYE_STANDING := 1.65
 const EYE_LOW := 0.93
+const MAX_SPEED_FOV := 4.5
 
 @export_range(0.0005, 0.008, 0.0001) var look_sensitivity := 0.00205
 @export_range(55.0, 100.0, 1.0) var base_fov := 76.0
@@ -35,6 +37,7 @@ var active := true:
 		active = value
 var health := 100.0
 var camera: Camera3D
+var aim_fov: float = 0.0
 var movement_state := "READY"
 var is_sprinting := false
 var is_sliding := false
@@ -48,9 +51,14 @@ var _pitch := 0.0
 var _slide_time := 0.0
 var _jump_buffer := 0.0
 var _coyote := 0.0
+var _air_jump_available := true
 var _landing_dip := 0.0
 var _step_phase := 0.0
 var _sprint_recovery := 0.0
+var _camera_previous_position: Vector3
+var _camera_current_position: Vector3
+var _camera_roll := 0.0
+var _hold_camera_below_ceiling := false
 
 func _ready() -> void:
 	add_to_group("player")
@@ -77,16 +85,41 @@ func _ready() -> void:
 	camera.fov = base_fov
 	camera.near = 0.045
 	camera.far = 160.0
+	camera.top_level = true
 	_head.add_child(camera)
 	camera.current = true
+	_reset_view_samples()
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not active or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		return
 	if event is InputEventMouseMotion:
-		rotation.y = wrapf(rotation.y - event.relative.x * look_sensitivity, -PI, PI)
-		_pitch = clampf(_pitch - event.relative.y * look_sensitivity, deg_to_rad(-86.0), deg_to_rad(86.0))
-		_head.rotation.x = _pitch
+		_apply_mouse_motion(event)
+
+func _apply_mouse_motion(event: InputEventMouseMotion) -> void:
+	# Pixel-space input is independent of the browser's stretched viewport.
+	var motion := event.screen_relative
+	var focal_scale := tan(deg_to_rad(camera.fov * 0.5)) / tan(deg_to_rad(base_fov * 0.5))
+	var sensitivity := look_sensitivity * clampf(focal_scale, 0.26, 1.0)
+	rotation.y = wrapf(rotation.y - motion.x * sensitivity, -PI, PI)
+	_pitch = clampf(_pitch - motion.y * sensitivity, deg_to_rad(-86.0), deg_to_rad(86.0))
+	_head.rotation.x = _pitch
+	_render_view()
+
+func _process(_delta: float) -> void:
+	if active:
+		_render_view()
+
+func _render_view() -> void:
+	# Interpolate translation only. Mouse look never waits for a physics sample.
+	var position_alpha := clampf(Engine.get_physics_interpolation_fraction(), 0.0, 1.0)
+	var eye_position := _camera_previous_position.lerp(_camera_current_position, position_alpha)
+	camera.global_transform = Transform3D(_head.global_basis * Basis(Vector3.BACK, _camera_roll), eye_position)
+
+func _reset_view_samples() -> void:
+	_camera_previous_position = _head.global_position
+	_camera_current_position = _camera_previous_position
+	_render_view()
 
 func _physics_process(delta: float) -> void:
 	if not active:
@@ -100,8 +133,9 @@ func _physics_process(delta: float) -> void:
 	var crouch_held := Input.is_action_pressed("crouch")
 	var sprint_held := Input.is_action_pressed("sprint")
 	var wants_forward := move_input.y < -0.24
+	var jump_pressed := Input.is_action_just_pressed("jump")
 	_sprint_recovery = maxf(0.0, _sprint_recovery - delta)
-	_jump_buffer = JUMP_BUFFER_TIME if Input.is_action_just_pressed("jump") else maxf(0.0, _jump_buffer - delta)
+	_jump_buffer = maxf(0.0, _jump_buffer - delta)
 	_coyote = COYOTE_TIME if was_grounded else maxf(0.0, _coyote - delta)
 
 	if Input.is_action_just_pressed("crouch") and was_grounded and speed_before >= SLIDE_MIN_SPEED and (is_sprinting or sprint_held):
@@ -132,25 +166,48 @@ func _physics_process(delta: float) -> void:
 		var target := wish * air_cap
 		horizontal = horizontal.move_toward(target, AIR_ACCEL * delta)
 
-	if _jump_buffer > 0.0 and _coyote > 0.0:
+	if _coyote > 0.0 and (jump_pressed or _jump_buffer > 0.0):
 		velocity.y = JUMP_SPEED
 		_jump_buffer = 0.0
 		_coyote = 0.0
 		is_sliding = false
-	elif not was_grounded:
-		velocity.y -= GRAVITY * delta
-	elif velocity.y < 0.0:
-		velocity.y = -0.2
+	elif jump_pressed and _air_jump_available and not _landing_within_buffer():
+		# Only a fresh airborne press can spend the second jump; a stored
+		# landing press never qualifies. Do not alter planar momentum.
+		velocity.y = maxf(AIR_JUMP_SPEED, minf(velocity.y + 1.2, JUMP_SPEED + 0.4))
+		_air_jump_available = false
+		_jump_buffer = 0.0
+	else:
+		if jump_pressed:
+			_jump_buffer = JUMP_BUFFER_TIME
+		if not was_grounded:
+			velocity.y -= GRAVITY * delta
+		elif velocity.y < 0.0:
+			velocity.y = -0.2
 
 	velocity.x = horizontal.x
 	velocity.z = horizontal.z
 	var vertical_before := velocity.y
 	move_and_slide()
 	var grounded_now := is_on_floor()
+	if grounded_now:
+		_air_jump_available = true
 	if grounded_now and not was_grounded:
 		_landing_dip = minf(0.071, absf(vertical_before) * 0.0042)
 	_update_camera(delta, grounded_now)
+	_camera_previous_position = _camera_current_position
+	_camera_current_position = _head.global_position
+	if _hold_camera_below_ceiling:
+		# Do not blend a higher, pre-overhang height back into a low opening.
+		_camera_previous_position.y = minf(_camera_previous_position.y, _camera_current_position.y)
 	_update_movement_label(grounded_now)
+
+func _landing_within_buffer() -> bool:
+	if velocity.y >= 0.0:
+		return false
+	var drop := -velocity.y * JUMP_BUFFER_TIME + 0.5 * GRAVITY * JUMP_BUFFER_TIME * JUMP_BUFFER_TIME
+	var hit := KinematicCollision3D.new()
+	return test_move(global_transform, Vector3.DOWN * drop, hit) and hit.get_normal().dot(Vector3.UP) >= cos(floor_max_angle)
 
 func _set_low(low: bool) -> void:
 	if is_crouched == low:
@@ -173,12 +230,14 @@ func _ceiling_clear() -> bool:
 func _update_camera(delta: float, grounded_now: bool) -> void:
 	var planar_speed := Vector2(velocity.x, velocity.z).length()
 	var gait_amount := 0.0
-	if grounded_now and not is_sliding and camera_motion:
+	var animated_view := camera_motion and aim_fov <= 0.0
+	if grounded_now and not is_sliding and animated_view:
 		_step_phase = fmod(_step_phase + planar_speed * 1.47 * delta, TAU)
 		gait_amount = sin(_step_phase) * minf(planar_speed / SPRINT_SPEED, 1.0) * (0.013 if is_crouched else 0.025)
 	_landing_dip = move_toward(_landing_dip, 0.0, delta * 0.51)
 	var eye_y := EYE_LOW if is_crouched else EYE_STANDING
-	var next_eye_y := lerpf(_head.position.y, eye_y + gait_amount - (_landing_dip if camera_motion else 0.0), 1.0 - exp(-17.0 * delta))
+	var next_eye_y := lerpf(_head.position.y, eye_y + gait_amount - (_landing_dip if animated_view else 0.0), 1.0 - exp(-17.0 * delta))
+	_hold_camera_below_ceiling = false
 	if is_crouched and next_eye_y > EYE_LOW + 0.06:
 		# The capsule lowers instantly; don't let the smoothing send the camera
 		# through a low overhang when we crouch or slide at the last moment.
@@ -192,16 +251,14 @@ func _update_camera(delta: float, grounded_now: bool) -> void:
 		if not overhead.is_empty():
 			var ceiling_point: Vector3 = overhead["position"]
 			next_eye_y = maxf(EYE_LOW, ceiling_point.y - global_position.y - 0.07)
+			_hold_camera_below_ceiling = true
 	_head.position.y = next_eye_y
-	var target_fov := base_fov
-	if camera_motion:
-		if is_sliding:
-			target_fov += 9.0
-		elif is_sprinting:
-			target_fov += 7.0
-	var roll_goal := deg_to_rad(3.0) if is_sliding and camera_motion else 0.0
-	camera.rotation.z = lerpf(camera.rotation.z, roll_goal, 1.0 - exp(-13.0 * delta))
-	camera.fov = lerpf(camera.fov, target_fov, 1.0 - exp(-11.0 * delta))
+	var target_fov := clampf(aim_fov, 12.0, base_fov) if aim_fov > 0.0 else base_fov
+	if animated_view:
+		target_fov += inverse_lerp(WALK_SPEED, SLIDE_ENTRY_SPEED, clampf(planar_speed, WALK_SPEED, SLIDE_ENTRY_SPEED)) * MAX_SPEED_FOV
+	var roll_goal := deg_to_rad(1.5) if is_sliding and animated_view else 0.0
+	_camera_roll = lerpf(_camera_roll, roll_goal, 1.0 - exp(-10.0 * delta))
+	camera.fov = lerpf(camera.fov, target_fov, 1.0 - exp(-8.0 * delta))
 
 func _update_movement_label(grounded_now: bool) -> void:
 	if not grounded_now:
@@ -240,9 +297,11 @@ func reset_player(at: Vector3) -> void:
 	_slide_time = 0.0
 	_jump_buffer = 0.0
 	_coyote = 0.0
+	_air_jump_available = true
 	_landing_dip = 0.0
 	_step_phase = 0.0
 	_sprint_recovery = 0.0
+	aim_fov = 0.0
 	is_sliding = false
 	is_sprinting = false
 	is_crouched = false
@@ -252,7 +311,8 @@ func reset_player(at: Vector3) -> void:
 		_body_shape.position.y = STAND_HEIGHT * 0.5
 		_head.position.y = EYE_STANDING
 		_head.rotation = Vector3.ZERO
-		camera.rotation = Vector3.ZERO
+		_camera_roll = 0.0
 		camera.fov = base_fov
+		_reset_view_samples()
 	active = true
 	health_changed.emit(health)

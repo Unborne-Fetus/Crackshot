@@ -38,44 +38,70 @@ func _ready() -> void:
 	collision.shape = bounds
 	add_child(collision)
 
-	var kit := _mat(Color(0.105, 0.13, 0.15), 0.0, 0.58)
-	body_mat = _mat(Color(0.51, 0.21, 0.115), 0.0, 0.36)
-	var frame := _mat(Color(0.29, 0.34, 0.365), 0.0, 0.74)
-	visor = _mat(Color(1.0, 0.34, 0.17), 1.2, 0.1)
-	_box(self, Vector3(0.78, 0.43, 0.48), Vector3(0, 1.00, 0.0), body_mat)
-	_box(self, Vector3(0.51, 0.22, 0.44), Vector3(0, 1.35, -0.02), frame)
-	_box(self, Vector3(0.41, 0.072, 0.038), Vector3(0, 1.34, -0.25), visor)
-	_box(self, Vector3(0.61, 0.15, 0.36), Vector3(0, 0.74, 0.00), kit)
-	_box(self, Vector3(0.17, 0.36, 0.37), Vector3(-0.44, 1.02, 0.01), frame)
-	_box(self, Vector3(0.17, 0.36, 0.37), Vector3(0.44, 1.02, 0.01), frame)
+	var kit := _mat(Color("#10232d"), 0.0, 0.37)
+	body_mat = _mat(Color("#526975"), 0.0, 0.24)
+	var frame := _mat(Color("#96a5a5"), 0.0, 0.32)
+	var porcelain := _mat(Color("#dfd6bf"), 0.0, 0.08)
+	var trim := _mat(Color("#c46237"), 0.02, 0.28)
+	var cold_led := _mat(Color("#6de9e0"), 0.64, 0.06)
+	visor = _mat(Color("#ff7842"), 1.22, 0.10)
+	# Model only; original capsule, navigation and timing remain intact.
+	_shell(self, Vector3(0.73, 0.40, 0.47), Vector3(0, 1.00, 0.0), body_mat, 0.085)
+	_shell(self, Vector3(0.71, 0.23, 0.12), Vector3(0, 1.08, -0.249), porcelain, 0.053)
+	_shell(self, Vector3(0.51, 0.14, 0.09), Vector3(0, 0.897, -0.239), kit, 0.036)
+	_shell(self, Vector3(0.52, 0.252, 0.46), Vector3(0, 1.349, -0.024), porcelain, 0.067)
+	_shell(self, Vector3(0.43, 0.118, 0.081), Vector3(0, 1.338, -0.264), kit, 0.033)
+	_box(self, Vector3(0.295, 0.041, 0.023), Vector3(0, 1.34, -0.318), visor)
+	for x: float in [-0.17, 0.17]:
+		_box(self, Vector3(0.030, 0.055, 0.024), Vector3(x, 1.34, -0.314), visor)
+	for x: float in [-0.41, 0.41]:
+		_shell(self, Vector3(0.27, 0.36, 0.43), Vector3(x, 1.046, 0.031), body_mat, 0.063)
+		_shell(self, Vector3(0.239, 0.19, 0.076), Vector3(x, 1.113, -0.200), porcelain, 0.047)
+		_box(self, Vector3(0.045, 0.120, 0.028), Vector3(x, 1.067, -0.246), trim)
+		_cylinder(self, 0.093, 0.09, Vector3(x * 1.27, 0.923, 0.032), frame, Vector3(0, 0, PI / 2.0))
+	_shell(self, Vector3(0.60, 0.169, 0.35), Vector3(0, 0.747, 0.0), kit, 0.045)
+	_box(self, Vector3(0.256, 0.032, 0.033), Vector3(0, 0.843, -0.295), cold_led)
 	for i in 3:
-		_box(self, Vector3(0.33, 0.038, 0.036), Vector3(0.02, 0.91 + i * 0.081, -0.248), kit)
-	var antenna := _box(self, Vector3(0.028, 0.32, 0.028), Vector3(0.22, 1.53, 0.10), kit)
+		_box(self, Vector3(0.19, 0.019, 0.016), Vector3(0.17, 0.900 + i * 0.043, 0.244), cold_led)
+		_box(self, Vector3(0.19, 0.019, 0.016), Vector3(-0.17, 0.900 + i * 0.043, 0.244), cold_led)
+	var antenna := _box(self, Vector3(0.023, 0.26, 0.023), Vector3(0.21, 1.52, 0.124), kit)
 	antenna.rotation.z = -0.18
-	_box(self, Vector3(0.08, 0.08, 0.08), Vector3(0.245, 1.70, 0.10), visor)
+	_shell(self, Vector3(0.076, 0.064, 0.090), Vector3(0.246, 1.655, 0.124), visor, 0.017)
 
 	leg_left = Node3D.new()
 	leg_right = Node3D.new()
 	var feet: Array[Node3D] = [leg_left, leg_right]
 	for i in feet.size():
 		var leg := feet[i]
-		leg.position = Vector3(-0.19 if i == 0 else 0.19, 0.58, 0)
+		var side := -1.0 if i == 0 else 1.0
+		leg.position = Vector3(side * 0.18, 0.58, 0)
 		add_child(leg)
-		_box(leg, Vector3(0.22, 0.30, 0.21), Vector3(0, -0.11, 0), body_mat)
-		_box(leg, Vector3(0.17, 0.27, 0.17), Vector3(0, -0.37, 0), frame)
-		_box(leg, Vector3(0.29, 0.13, 0.38), Vector3(0, -0.52, -0.09), kit)
-		_box(leg, Vector3(0.19, 0.04, 0.07), Vector3(0, -0.46, -0.22), visor)
+		_shell(leg, Vector3(0.222, 0.309, 0.208), Vector3(0, -0.095, 0), body_mat, 0.039)
+		_shell(leg, Vector3(0.216, 0.120, 0.103), Vector3(0, -0.234, -0.098), porcelain, 0.026)
+		_cylinder(leg, 0.082, 0.075, Vector3(side * 0.118, -0.273, 0.0), frame, Vector3(0, 0, PI / 2.0))
+		_shell(leg, Vector3(0.171, 0.241, 0.151), Vector3(0, -0.382, 0), frame, 0.026)
+		_box(leg, Vector3(0.055, 0.169, 0.024), Vector3(0, -0.379, -0.09), kit)
+		_shell(leg, Vector3(0.284, 0.127, 0.375), Vector3(0, -0.527, -0.088), kit, 0.025)
+		_box(leg, Vector3(0.166, 0.024, 0.07), Vector3(0, -0.471, -0.209), visor)
 
 	cannon = Node3D.new()
 	cannon.position = Vector3(0.43, 0.98, -0.07)
 	add_child(cannon)
-	_box(cannon, Vector3(0.24, 0.24, 0.65), Vector3(0, 0, -0.25), kit)
-	_box(cannon, Vector3(0.11, 0.10, 0.36), Vector3(0, 0, -0.57), frame)
-	_box(cannon, Vector3(0.08, 0.06, 0.038), Vector3(0, 0.03, -0.754), visor)
+	_shell(cannon, Vector3(0.26, 0.26, 0.65), Vector3(0, 0.0, -0.25), kit, 0.063)
+	_shell(cannon, Vector3(0.283, 0.16, 0.19), Vector3(0, 0.022, -0.24), trim, 0.035)
+	_cylinder(cannon, 0.057, 0.365, Vector3(0, 0.0, -0.573), frame, Vector3(PI / 2.0, 0, 0))
+	_cylinder(cannon, 0.075, 0.083, Vector3(0, 0, -0.716), kit, Vector3(PI / 2.0, 0, 0))
+	_cylinder(cannon, 0.047, 0.012, Vector3(0, 0, -0.761), visor, Vector3(PI / 2.0, 0, 0))
 	trace = _box(self, Vector3(0.039, 0.039, 1), Vector3.ZERO, _mat(Color(1.0, 0.30, 0.12), 1.8, 0.0))
 	trace.top_level = true
 	trace.hide()
 	active = true
+
+func aim_point() -> Vector3:
+	return global_position + Vector3.UP * 0.97
+
+func can_lock() -> bool:
+	return enabled and visible
 
 func reset_enemy() -> void:
 	global_position = spawn_pos
@@ -211,3 +237,47 @@ func _box(parent: Node3D, size: Vector3, at: Vector3, mat: Material) -> MeshInst
 	part.position = at
 	parent.add_child(part)
 	return part
+
+func _cylinder(parent: Node3D, radius: float, length: float, at: Vector3, material: Material, angles: Vector3) -> void:
+	var part := MeshInstance3D.new()
+	var tube := CylinderMesh.new()
+	tube.top_radius = radius
+	tube.bottom_radius = radius
+	tube.height = length
+	tube.radial_segments = 8
+	tube.rings = 1
+	part.mesh = tube
+	part.material_override = material
+	part.position = at
+	part.rotation = angles
+	parent.add_child(part)
+
+func _shell(parent: Node3D, size: Vector3, at: Vector3, material: Material, corners: float) -> void:
+	# A clipped-corner armor extrusion keeps broad, readable highlights at low triangle cost.
+	var x := size.x * 0.5
+	var y := size.y * 0.5
+	var z := size.z * 0.5
+	var c := minf(corners, minf(x, y) * 0.95)
+	var profile := PackedVector2Array([
+		Vector2(-x, -y + c), Vector2(-x + c, -y), Vector2(x - c, -y),
+		Vector2(x, -y + c), Vector2(x, y - c), Vector2(x - c, y),
+		Vector2(-x + c, y), Vector2(-x, y - c),
+	])
+	var builder := SurfaceTool.new()
+	builder.begin(Mesh.PRIMITIVE_TRIANGLES)
+	builder.set_smooth_group(-1)
+	for i in profile.size():
+		var a := profile[i]
+		var b := profile[(i + 1) % profile.size()]
+		var va := Vector3(a.x, a.y, -z)
+		var vb := Vector3(b.x, b.y, -z)
+		var wa := Vector3(a.x, a.y, z)
+		var wb := Vector3(b.x, b.y, z)
+		for vertex: Vector3 in [Vector3(0, 0, -z), va, vb, Vector3(0, 0, z), wb, wa, va, wa, wb, va, wb, vb]:
+			builder.add_vertex(vertex)
+	builder.generate_normals()
+	var part := MeshInstance3D.new()
+	part.mesh = builder.commit()
+	part.material_override = material
+	part.position = at
+	parent.add_child(part)

@@ -1,7 +1,13 @@
 extends Node3D
-
+## The Pressure Hall: collision is kept simple; repeated non-interactive dressing is batched.
 const Prop = preload("res://scripts/arena_prop.gd")
 const Guard = preload("res://scripts/enemy.gd")
+
+const ROOF_UNDERSIDE := 12.8
+const FLOOR_WIDTH := 48.0
+const FLOOR_LENGTH := 66.0
+const FLOOR_CENTER_Z := -19.5
+const SLIDE_UNDERSIDE := 1.09
 
 signal target_down
 signal enemy_down
@@ -14,6 +20,8 @@ var target_count := 0
 var targets: Array[StaticBody3D] = []
 var barriers: Array[StaticBody3D] = []
 var mats: Dictionary = {}
+var _box_batches: Dictionary = {}
+var _pipe_batches: Dictionary = {}
 
 func build() -> void:
 	if built:
@@ -21,16 +29,21 @@ func build() -> void:
 	built = true
 	_materials()
 	_lighting()
-	_architecture()
-	_dressing()
+	_envelope()
+	_course()
+	_landmarks()
 	_targets()
 	_arena_enemy()
+	_flush_batches()
 
 func reset_arena() -> void:
-	for plate in targets:
-		plate.call("restore")
+	respawn_targets_and_enemies()
 	for barrier in barriers:
 		barrier.call("restore")
+
+func respawn_targets_and_enemies() -> void:
+	for plate in targets:
+		plate.call("restore")
 	if is_instance_valid(enemy):
 		enemy.call("reset_enemy")
 
@@ -39,119 +52,225 @@ func set_ai_active(value: bool) -> void:
 		enemy.set("active", value)
 
 func _materials() -> void:
-	mats["foundation"] = _mat(Color("#283744"))
-	mats["floor"] = _mat(Color("#435666"))
-	mats["floor_alt"] = _mat(Color("#3d4e5d"))
-	mats["concrete"] = _mat(Color("#5e7480"))
-	mats["slate"] = _mat(Color("#1f3340"))
-	mats["rail"] = _mat(Color("#8298a1"), 0.0, 0.55)
-	mats["orange"] = _mat(Color("#ff8264"), 0.52)
-	mats["mint"] = _mat(Color("#5affe1"), 0.66)
-	mats["lum"] = _mat(Color("#bdebe9"), 0.75)
-	mats["slip"] = _mat(Color("#d7aa59"), 0.12)
-	mats["dark"] = _mat(Color("#17242b"))
-	mats["violet"] = _mat(Color("#a68dff"), 0.45)
+	mats["foundation"] = _tex("#273842", "ceramic", Vector3(0.40, 0.40, 0.40), 0.83, 0.05, 0.53)
+	mats["floor"] = _tex("#5e6e70", "slab", Vector3(0.24, 0.24, 0.24), 0.81, 0.02, 0.72)
+	mats["floor_alt"] = _tex("#414d56", "slab", Vector3(0.40, 0.40, 0.40), 0.82, 0.04, 0.49)
+	mats["concrete"] = _tex("#a3a5a1", "ceramic", Vector3(0.27, 0.27, 0.27), 0.86, 0.0, 0.35)
+	mats["slate"] = _tex("#344e59", "brushed", Vector3(1.0, 1.0, 1.0), 0.69, 0.22, 0.27)
+	mats["rail"] = _tex("#99a9ae", "brushed", Vector3(1.4, 1.4, 1.4), 0.61, 0.34, 0.18)
+	mats["shell"] = _tex("#ded9c6", "ceramic", Vector3(0.75, 0.75, 0.75), 0.82, 0.0, 0.26)
+	mats["orange"] = _mat("#ec8958", 0.31)
+	mats["mint"] = _mat("#74f4d9", 0.54)
+	mats["lum"] = _mat("#d9ffee", 0.92)
+	mats["slip"] = _mat("#cf9e42", 0.08)
+	mats["dark"] = _mat("#17272e", 0.0, 0.10)
+	mats["violet"] = _mat("#c09afa", 0.23)
+	mats["window"] = _mat("#254756", 0.13, 0.10)
+	mats["void"] = _mat("#111d23")
+	mats["orange_paint"] = _mat("#a7593e")
+	mats["teal_paint"] = _mat("#447973")
 
 func _lighting() -> void:
 	var settings := Environment.new()
 	settings.background_mode = Environment.BG_COLOR
-	settings.background_color = Color("#223247")
+	settings.background_color = Color("#1d3545")
 	settings.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	settings.ambient_light_color = Color("#afc1d6")
-	settings.ambient_light_energy = 0.76
+	settings.ambient_light_color = Color("#b6c9d8")
+	settings.ambient_light_energy = 0.63
 	var world_env := WorldEnvironment.new()
 	world_env.environment = settings
 	add_child(world_env)
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-53, -34, 0)
-	sun.light_color = Color("#d7ebff")
-	sun.light_energy = 1.10
-	sun.shadow_enabled = false
-	add_child(sun)
-	var fill := DirectionalLight3D.new()
-	fill.rotation_degrees = Vector3(-25, 143, 0)
-	fill.light_color = Color("#ffe2c0")
-	fill.light_energy = 0.24
-	add_child(fill)
+	_directional(Vector3(-53, -30, 0), Color("#d9efff"), 0.76, true)
+	_directional(Vector3(-26, 151, 0), Color("#ffe1b6"), 0.31, false)
+	_omni(Vector3(1, 8.2, 2.0), Color("#d7fff5"), 0.69, 20.0)
+	_omni(Vector3(-13.4, 4.5, -12.2), Color("#b7caff"), 0.63, 14.5)
+	_omni(Vector3(11.2, 4.8, -21.4), Color("#ffbf94"), 0.53, 15.5)
+	_omni(Vector3(-2.7, 7.8, -41.0), Color("#a9e8fc"), 0.85, 22.0)
 
-func _architecture() -> void:
-	_solid("Foundation", Vector3(36, 0.36, 39), Vector3(0, -0.22, -8.0), "foundation")
-	for i in 9:
-		var x := -16.0 + 4.0 * i
+func _directional(angles: Vector3, color: Color, energy: float, shadows: bool) -> void:
+	var lamp := DirectionalLight3D.new()
+	lamp.rotation_degrees = angles
+	lamp.light_color = color
+	lamp.light_energy = energy
+	lamp.shadow_enabled = shadows
+	lamp.directional_shadow_max_distance = 44.0
+	lamp.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	add_child(lamp)
+
+func _omni(at: Vector3, color: Color, energy: float, reach: float) -> void:
+	var lamp := OmniLight3D.new()
+	lamp.position = at
+	lamp.light_color = color
+	lamp.light_energy = energy
+	lamp.omni_range = reach
+	lamp.shadow_enabled = false
+	add_child(lamp)
+
+func _envelope() -> void:
+	_solid("Foundation", Vector3(FLOOR_WIDTH, 0.36, FLOOR_LENGTH), Vector3(0, -0.22, FLOOR_CENTER_Z), "floor")
+	# This full-height shell is physical. Only dressed structures below the roof are avoided
+	# when laying out the free jumping lanes. Lights/ribs are non-blocking decorations.
+	_solid("Main physical ceiling", Vector3(FLOOR_WIDTH, 0.30, FLOOR_LENGTH), Vector3(0, ROOF_UNDERSIDE + 0.15, FLOOR_CENTER_Z), "dark", Vector3.ZERO, false)
+	for dir: float in [-1.0, 1.0]:
+		var x := dir * 23.55
+		_solid("Full height side shell", Vector3(0.85, ROOF_UNDERSIDE, FLOOR_LENGTH), Vector3(x, ROOF_UNDERSIDE * 0.5, FLOOR_CENTER_Z), "concrete", Vector3.ZERO, false)
+		var inside := x - dir * 0.46
+		_trim(Vector3(0.14, 1.42, FLOOR_LENGTH - 0.3), Vector3(inside, 0.69, FLOOR_CENTER_Z), "foundation")
+		_trim(Vector3(0.16, 0.055, FLOOR_LENGTH - 0.3), Vector3(inside, 1.43, FLOOR_CENTER_Z), "mint")
+		_trim(Vector3(0.34, 0.38, FLOOR_LENGTH - 0.3), Vector3(inside, 8.85, FLOOR_CENTER_Z), "slate")
+		_trim(Vector3(0.09, 1.20, FLOOR_LENGTH - 0.36), Vector3(inside + dir * 0.024, 10.6, FLOOR_CENTER_Z), "window")
+		_trim(Vector3(0.10, 0.19, FLOOR_LENGTH - 0.3), Vector3(inside - dir * 0.028, 10.02, FLOOR_CENTER_Z), "rail")
 		for j in 9:
-			var z := -25.5 + 4.25 * j
-			_trim(Vector3(3.91, 0.035, 4.16), Vector3(x, -0.025, z), "floor" if (i + j) % 2 == 0 else "floor_alt")
-	for x in [-17.45, 17.45]:
-		_solid("Side wall", Vector3(0.85, 7, 38), Vector3(x, 3.50, -8.0), "concrete")
-		_trim(Vector3(0.88, 0.395, 37.7), Vector3(x, 1.55, -8.0), "slate")
-		_trim(Vector3(0.905, 0.040, 37.7), Vector3(x, 1.75, -8.0), "mint")
-		for z in [-24.0,-17.0,-10.0,-3.0,4.0,10.5]:
-			var wall_side := -1.0 if x > 0 else 1.0
-			_trim(Vector3(0.24, 5.10, 1.44), Vector3(x + wall_side * 0.54, 2.75, z), "foundation")
-			_trim(Vector3(0.25, 0.70, 1.25), Vector3(x + wall_side * 0.59, 3.72, z), "rail")
-	_solid("Back wall", Vector3(35, 6.0, 0.8), Vector3(0, 3.0, 11.2), "concrete")
-	_solid("Downrange backstop", Vector3(35, 7.0, 0.9), Vector3(0, 3.50, -27.0), "slate")
-	_trim(Vector3(34.5, 0.090, 0.1), Vector3(0, 4.28, -26.48), "mint")
-	_trim(Vector3(34.5, 0.66, 0.1), Vector3(0, 0.33, -26.49), "dark")
-	for ix in 11:
-		_trim(Vector3(0.83, 5.25, 0.13), Vector3(ix * 3.0 - 15.0, 3.4, -26.51), "foundation")
-		var col := "orange" if ix % 2 == 0 else "mint"
-		_trim(Vector3(0.22, 1.6, 0.15), Vector3(ix * 3.0 - 15.0, 3.2, -26.42), col)
+			var z := 10.5 - j * 7.5
+			_framing(dir, z)
+			if j < 8:
+				var bay := z - 3.75
+				_trim(Vector3(0.16, 1.46, 4.45), Vector3(inside - dir * 0.12, 2.41, bay), "shell")
+				_trim(Vector3(0.19, 0.30, 4.48), Vector3(inside - dir * 0.13, 3.29, bay), "slate")
+				_trim(Vector3(0.23, 0.07, 3.91), Vector3(inside - dir * 0.18, 3.43, bay), "lum")
+				if j % 2 == 0:
+					for v in 6:
+						_trim(Vector3(0.14, 0.055, 1.55), Vector3(inside - dir * 0.18, 2.67 - v * 0.095, bay + 1.03), "slate")
+	_solid("Entry bulkhead", Vector3(46.4, ROOF_UNDERSIDE, 0.88), Vector3(0, ROOF_UNDERSIDE * 0.5, 13.10), "concrete", Vector3.ZERO, false)
+	_solid("Downrange backstop", Vector3(46.4, ROOF_UNDERSIDE, 0.88), Vector3(0, ROOF_UNDERSIDE * 0.5, -52.10), "slate", Vector3.ZERO, false)
 
-	for x in [-12.0, -7.30]:
-		_solid("Mantle block", Vector3(2.8, 0.82, 3.3), Vector3(x, 0.41, 4.2), "slate")
+func _framing(dir: float, z: float) -> void:
+	var x := dir * 22.87
+	_trim(Vector3(0.53, 8.92, 0.68), Vector3(x, 4.46, z), "foundation")
+	_trim(Vector3(0.57, 0.44, 0.90), Vector3(x - dir * 0.05, 0.22, z), "dark")
+	_trim(Vector3(0.32, 1.34, 0.70), Vector3(x - dir * 0.30, 2.50, z), "rail")
+	_trim(Vector3(0.33, 0.08, 0.72), Vector3(x - dir * 0.31, 3.11, z), "orange")
+	_beam(Vector3(x, 8.50, z), Vector3(dir * 19.5, 10.9, z), 0.54, "foundation")
+	_beam(Vector3(x - dir * 0.30, 8.58, z - 0.38), Vector3(dir * 19.5, 10.91, z - 0.38), 0.065, "rail")
+
+func _course() -> void:
+	# Keep the proven route and colliders near spawn, then extend into a deeper two-lane back range.
+	for x: float in [-12.0, -7.30]:
+		_solid("Vault block", Vector3(2.8, 0.82, 3.3), Vector3(x, 0.41, 4.2), "slate")
 		_trim(Vector3(2.84, 0.07, 3.32), Vector3(x, 0.84, 4.2), "rail")
-	_solid("Side platform", Vector3(4.4, 2.1, 10.7), Vector3(-11.20, 1.05, -10.7), "foundation")
+	_solid("Raised firing deck", Vector3(4.4, 2.1, 10.7), Vector3(-11.20, 1.05, -10.7), "foundation")
 	_trim(Vector3(4.42, 0.065, 10.73), Vector3(-11.20, 2.11, -10.7), "rail")
-	_solid("Platform ramp", Vector3(3.2, 0.19, 6.4), Vector3(-11.20, 1.01, -2.48), "floor", Vector3(0.334, 0, 0))
-	_trim(Vector3(0.06, 0.035, 6.38), Vector3(-12.72, 1.123, -2.52), "mint", Vector3(0.334, 0, 0))
-	_trim(Vector3(0.06, 0.035, 6.38), Vector3(-9.68, 1.123, -2.52), "mint", Vector3(0.334, 0, 0))
-	_solid("Backstep block", Vector3(4.4, 0.96, 2.0), Vector3(-11.2, 0.48, -17.02), "slate")
-	_solid("Side return block", Vector3(4.4, 0.48, 1.35), Vector3(-11.2, 0.24, -18.66), "foundation")
-
-	for x in [5.0, 8.1]:
+	_solid("Firing deck ramp", Vector3(3.2, 0.19, 6.4), Vector3(-11.20, 1.01, -2.48), "floor_alt", Vector3(0.334, 0, 0))
+	for x: float in [-12.72, -9.68]:
+		_trim(Vector3(0.055, 0.035, 6.38), Vector3(x, 1.123, -2.52), "mint", Vector3(0.334, 0, 0))
+	_solid("Deck return high", Vector3(4.4, 0.96, 2.0), Vector3(-11.2, 0.48, -17.02), "slate")
+	_solid("Deck return low", Vector3(4.4, 0.48, 1.35), Vector3(-11.2, 0.24, -18.66), "foundation")
+	for i in 13:
+		var z := -15.6 + i * 0.80
+		_trim(Vector3(0.055, 0.051, 0.55), Vector3(-8.98, 1.98, z), "violet")
+	_trim(Vector3(0.12, 0.22, 10.8), Vector3(-8.97, 1.83, -10.7), "rail")
+	for x: float in [5.0, 8.1]:
 		_solid("Slide gate post", Vector3(0.31, 2.0, 1.25), Vector3(x, 1.0, 1.2), "foundation")
-		_trim(Vector3(0.045, 1.75, 1.29), Vector3(x, 1.0, 1.2), "mint")
-	_solid("Slide gate roof", Vector3(3.4, 0.39, 1.27), Vector3(6.55, 1.285, 1.20), "foundation")
-	_trim(Vector3(3.41, 0.05, 1.29), Vector3(6.55, 1.50, 1.20), "slip")
-	_label("SLIDE LANE", Vector3(6.55, 1.25, 1.85), Color("#b9fdf2"), 21, 0.006)
+		_trim(Vector3(0.055, 1.78, 1.29), Vector3(x, 1.0, 1.2), "mint")
+		_trim(Vector3(0.37, 0.15, 1.32), Vector3(x, 0.15, 1.2), "orange_paint")
+	_solid("Slide gate roof", Vector3(3.4, 0.39, 1.27), Vector3(6.55, SLIDE_UNDERSIDE + 0.195, 1.20), "dark")
+	_trim(Vector3(3.41, 0.043, 1.29), Vector3(6.55, 1.504, 1.20), "slip")
+	_hazard(Vector3(6.55, 1.32, 1.849), 3.15, 0.19)
+	_label("02  /  LOW CLEARANCE", Vector3(6.55, 1.61, 1.87), "#f2dcc4", 24, 0.0065)
 	_cover(Vector3(3.2, 1.07, 1.37), Vector3(4.3, 0.535, -7.7), "orange")
 	_cover(Vector3(1.75, 1.43, 2), Vector3(10.5, 0.715, -12.4), "mint")
 	_cover(Vector3(3.0, 1.35, 1.35), Vector3(-4.7, 0.675, -14.5), "mint")
 	_cover(Vector3(1.42, 0.79, 1.37), Vector3(1.9, 0.395, -19.8), "orange")
 	_cover(Vector3(1.2, 0.68, 1.2), Vector3(-3.7, 0.34, 0.45), "violet")
+	_cover(Vector3(2.75, 1.30, 1.55), Vector3(-5.9, 0.65, -32.25), "mint")
+	_cover(Vector3(1.75, 1.54, 1.93), Vector3(11.1, 0.77, -29.85), "orange")
+	_cover(Vector3(2.2, 1.0, 1.3), Vector3(-11.0, 0.5, -40.3), "violet")
 	_breakaway(Vector3(2.7, 1.8, 0.20), Vector3(12.9, 0.90, -5.6))
-	_solid("Breach frame", Vector3(0.31, 2.35, 0.26), Vector3(11.4, 1.175, -5.6), "slate")
-	_solid("Breach frame", Vector3(0.31, 2.35, 0.26), Vector3(14.4, 1.175, -5.6), "slate")
-	_label("BREACH", Vector3(12.9, 2.40, -5.4), Color("#ffbb91"), 25, 0.008)
+	for x: float in [11.4, 14.4]:
+		_solid("Breach frame", Vector3(0.31, 2.35, 0.26), Vector3(x, 1.175, -5.6), "slate")
+		_trim(Vector3(0.10, 1.95, 0.07), Vector3(x, 1.18, -5.442), "orange")
+	_trim(Vector3(3.33, 0.25, 0.33), Vector3(12.9, 2.35, -5.60), "dark")
+	_label("BREACH  /  03", Vector3(12.9, 2.37, -5.42), "#ffdbc0", 25, 0.0065)
 
-func _dressing() -> void:
-	for x in [-1.62, 1.62]:
-		_trim(Vector3(0.046, 0.022, 29), Vector3(x, 0.012, -8.0), "mint")
-	for x in [-7.0, 7.0]:
-		for z in [6.0, 3.0, 0.0, -3.0, -6.0, -9.0, -12.0, -15.0, -18.0, -21.0, -24.0]:
-			_trim(Vector3(0.070, 0.018, 1.4), Vector3(x, 0.011, z), "orange")
-	for z in [5.0, -2.0, -10.0, -18.0, -24.0]:
-		_trim(Vector3(34.0, 0.32, 0.53), Vector3(0, 5.45, z), "foundation")
-		for x in [-12.0, -4.0, 4.0, 12.0]:
-			_trim(Vector3(1.46, 0.060, 0.25), Vector3(x, 5.261, z), "lum")
-	var label := _label("C R A C K S H O T", Vector3(0, 5.32, -26.44), Color("#c6fcfa"), 72, 0.010)
-	label.outline_size = 3
-	_label("A R M O R Y    /    T R I A L   0 1", Vector3(0, 4.73, -26.42), Color("#9bbfca"), 28, 0.008)
-	_label("01  /  ELEVATED", Vector3(-11.2, 2.1, 0.42), Color("#b9fdf2"), 25, 0.008)
-	_label("C L O S E", Vector3(-3.65, 2.03, 0.05), Color("#ffba9d"), 23, 0.008)
-	_label("M I D   /   1 8", Vector3(4.25, 2.35, -7.5), Color("#bbfff7"), 24, 0.008)
-	_label("F A R   /   3 2", Vector3(0, 3.0, -24.5), Color("#ffdba0"), 24, 0.010)
+func _landmarks() -> void:
+	# Exposed roof truss, side pipe runs and material transitions make the hall read as a structure.
+	for j in 9:
+		var z := 10.5 - j * 7.5
+		_trim(Vector3(40.0, 0.36, 0.67), Vector3(0, 11.14, z), "foundation")
+		_trim(Vector3(40.0, 0.21, 0.33), Vector3(0, 12.22, z), "rail")
+		for i in 12:
+			var a := -19.0 + i * 3.45
+			_beam(Vector3(a, 11.33, z), Vector3(a + 1.73, 12.15, z), 0.125, "slate")
+			_beam(Vector3(a + 1.73, 12.15, z), Vector3(a + 3.45, 11.33, z), 0.125, "slate")
+		for x: float in [-13.0, -5.2, 5.2, 13.0]:
+			_trim(Vector3(2.62, 0.17, 0.62), Vector3(x, 10.89, z), "dark")
+			_trim(Vector3(2.29, 0.033, 0.40), Vector3(x, 10.79, z), "lum")
+	for x: float in [-20.3, 20.3]:
+		var direction := signf(x)
+		_pipe(0.17, 64.6, Vector3(x, 10.52, FLOOR_CENTER_Z), Vector3(PI * 0.5, 0, 0), "orange_paint")
+		_pipe(0.106, 64.6, Vector3(x + direction * 0.47, 10.50, FLOOR_CENTER_Z), Vector3(PI * 0.5, 0, 0), "rail")
+		for z: float in [9.0, -4.0, -18.0, -33.5, -47.0]:
+			_pipe(0.24, 0.19, Vector3(x, 10.52, z), Vector3(PI * 0.5, 0, 0), "rail")
+	for x: float in [-15.0, 15.0]:
+		_trim(Vector3(0.21, 0.033, 62.3), Vector3(x, -0.022, -19.55), "orange_paint")
+	for x: float in [-1.72, 1.72]:
+		_trim(Vector3(0.049, 0.020, 61.0), Vector3(x, -0.018, -18.9), "mint")
+	for j in 20:
+		var z := 10.5 - j * 3.05
+		for x: float in [-6.9, 6.9]:
+			_trim(Vector3(0.061, 0.014, 1.48), Vector3(x, -0.021, z), "orange_paint")
+	for z: float in [6.3, -8.5, -23.4, -43.8]:
+		for x: float in [-9.85, 9.85]:
+			_trim(Vector3(4.9, 0.015, 0.062), Vector3(x, -0.020, z), "rail")
+	_gate_facade(11.76, false)
+	_gate_facade(-51.54, true)
+	_stencils()
+	_far_backplates()
+
+func _gate_facade(z: float, far_end: bool) -> void:
+	for x: float in [-18.8, -8.4, 8.4, 18.8]:
+		_trim(Vector3(2.10, 7.58, 0.60), Vector3(x, 4.18, z), "foundation")
+		_trim(Vector3(1.09, 6.4, 0.66), Vector3(x, 4.13, z + 0.24), "shell")
+		_trim(Vector3(0.13, 4.50, 0.70), Vector3(x, 4.75, z + 0.28), "mint")
+	var face_z := z + (0.40 if far_end else -0.40)
+	_trim(Vector3(15.3, 7.7, 0.44), Vector3(0, 4.0, face_z), "dark")
+	_trim(Vector3(14.6, 6.85, 0.49), Vector3(0, 4.0, face_z + (0.08 if far_end else -0.08)), "slate")
+	for x: float in [-6.83, 6.83]:
+		_trim(Vector3(0.30, 5.81, 0.48), Vector3(x, 4.0, face_z + (0.20 if far_end else -0.20)), "orange")
+	_trim(Vector3(13.55, 0.19, 0.50), Vector3(0, 7.40, face_z + (0.18 if far_end else -0.18)), "mint")
+	for j in 7:
+		_trim(Vector3(12.8, 0.052, 0.48), Vector3(0, 1.48 + j * 0.36, face_z + (0.23 if far_end else -0.23)), "foundation")
+	if far_end:
+		_label("CRACKSHOT", Vector3(0, 5.08, face_z + 0.56), "#defff3", 112, 0.015)
+		_label("PRESSURE HALL  /  01", Vector3(0, 3.76, face_z + 0.57), "#a6bfc0", 38, 0.012)
+		_label("LONG RANGE BANK  /  54 M", Vector3(0, 8.45, face_z + 0.47), "#ffd599", 40, 0.012)
+
+func _stencils() -> void:
+	_label("01  /  ELEVATION", Vector3(-11.2, 2.66, 0.46), "#e4d5fc", 29, 0.008)
+	_label("NEAR  /  08", Vector3(-3.65, 2.12, 0.10), "#ffd3b6", 24, 0.009)
+	_label("MID  /  16", Vector3(4.25, 2.39, -7.49), "#c1fff0", 26, 0.010)
+	_label("PRECISION  /  32", Vector3(0, 3.32, -24.5), "#ffdfac", 30, 0.011)
+	_label("F L A N K    /    0 4", Vector3(-17.9, 3.08, -21.1), "#d1f5f1", 29, 0.010)
+	_label("FLANK BANK", Vector3(15.92, 3.20, -37.33), "#ffcead", 32, 0.012)
+	_label("LONG BANK", Vector3(-9.38, 3.57, -43.25), "#d2f8f0", 32, 0.012)
+	# Distinct near-launch hatch and floor service runners, independent of navigation collision.
+	for x: float in [-3.74, 3.74]:
+		_trim(Vector3(0.17, 0.022, 4.56), Vector3(x, -0.022, 8.50), "teal_paint")
+		for idx in 3:
+			_trim(Vector3(0.47, 0.009, 0.060), Vector3(x, -0.010, 8.86 - idx * 0.46), "lum")
+	_trim(Vector3(7.40, 0.017, 0.106), Vector3(0, -0.020, 6.22), "rail")
+
+func _far_backplates() -> void:
+	# Non-solid profile shields keep the target rims readable from the bright launch pad.
+	for x: float in [-10.0, -8.7, 14.9, 16.9]:
+		var z := -43.70 if x < 0.0 else -37.75
+		_trim(Vector3(1.13, 1.48, 0.10), Vector3(x, 1.94, z), "dark")
+		_trim(Vector3(0.05, 1.23, 0.12), Vector3(x - 0.49, 1.93, z + 0.07), "teal_paint" if x < 0.0 else "orange_paint")
+		_trim(Vector3(0.60, 0.18, 0.15), Vector3(x, 0.19, z), "slate")
 
 func _targets() -> void:
 	_plate(Vector3(-4.35, 1.16, 0.02), Color("#ff8e67"), 52.0)
 	_plate(Vector3(-2.79, 1.15, -1.15), Color("#ff8e67"), 52.0)
 	_plate(Vector3(3.60, 1.73, -7.46), Color("#5affdf"), 90.0)
 	_plate(Vector3(5.25, 1.68, -7.50), Color("#5affdf"), 90.0)
-	_plate(Vector3(-11.15, 3.05, -10.72), Color("#a688ff"), 95.0)
-	_plate(Vector3(-12.15, 3.04, -13.00), Color("#a688ff"), 95.0)
+	_plate(Vector3(-11.15, 3.05, -10.72), Color("#bc94ff"), 95.0)
+	_plate(Vector3(-12.15, 3.04, -13.00), Color("#bc94ff"), 95.0)
 	_plate(Vector3(-0.50, 1.82, -24.40), Color("#ffca75"), 100.0)
 	_plate(Vector3(0.95, 1.52, -24.88), Color("#ffca75"), 100.0)
+	_plate(Vector3(-10.0, 1.86, -43.50), Color("#73ebef"), 105.0)
+	_plate(Vector3(-8.70, 2.23, -43.50), Color("#73ebef"), 105.0)
+	_plate(Vector3(14.9, 1.66, -37.55), Color("#ffae65"), 100.0)
+	_plate(Vector3(16.9, 2.18, -37.55), Color("#ffae65"), 100.0)
 
 func _arena_enemy() -> void:
 	enemy = Guard.new()
@@ -181,62 +300,123 @@ func _breakaway(size: Vector3, at: Vector3) -> void:
 
 func _cover(size: Vector3, at: Vector3, accent: String) -> void:
 	_solid("Reinforced cargo cube", size, at, "foundation")
+	var front := at.z + size.z * 0.5
 	_trim(Vector3(size.x + 0.035, 0.047, size.z + 0.033), at + Vector3.UP * (size.y / 2.0), "rail")
-	for x in [-0.36, 0.36]:
+	_trim(Vector3(size.x * 0.75, size.y * 0.54, 0.030), Vector3(at.x, at.y, front + 0.025), "shell")
+	_trim(Vector3(size.x * 0.62, 0.075, 0.034), Vector3(at.x, at.y + size.y * 0.24, front + 0.052), accent)
+	for x: float in [-0.37, 0.37]:
 		_trim(Vector3(0.096, size.y * 0.81, size.z + 0.04), at + Vector3(size.x * x, 0, 0), "slate")
-		_trim(Vector3(0.017, size.y * 0.69, size.z + 0.046), at + Vector3(size.x * x, 0, 0), accent)
+		_trim(Vector3(0.018, size.y * 0.69, size.z + 0.046), at + Vector3(size.x * x, 0, 0), accent)
+	for i in 3:
+		_trim(Vector3(size.x * 0.44, 0.026, 0.034), Vector3(at.x, at.y - 0.085 - 0.056 * i, front + 0.048), "dark")
 
-func _solid(label_text: String, size: Vector3, at: Vector3, material: String, angles := Vector3.ZERO) -> StaticBody3D:
+func _hazard(at: Vector3, span: float, height: float) -> void:
+	var stripes := maxi(1, int(span / 0.22))
+	for i in stripes:
+		var z_fixed := at + Vector3(-span * 0.5 + (float(i) + 0.5) * span / stripes, 0, 0)
+		_trim(Vector3(0.092, height, 0.014), z_fixed, "slip", Vector3(0, 0, -0.43))
+
+func _solid(label_text: String, size: Vector3, at: Vector3, material: String, angles := Vector3.ZERO, shadows := true) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.name = label_text
 	body.position = at
 	body.rotation = angles
-	collider_mesh(body, size, mats[material])
-	add_child(body)
-	return body
-
-func collider_mesh(body: StaticBody3D, size: Vector3, mat: Material) -> void:
 	var collider := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
 	shape.size = size
 	collider.shape = shape
 	body.add_child(collider)
+	add_child(body)
 	var visual := MeshInstance3D.new()
 	var box := BoxMesh.new()
 	box.size = size
 	visual.mesh = box
-	visual.material_override = mat
-	body.add_child(visual)
-
-func _trim(size: Vector3, at: Vector3, material: String, angles := Vector3.ZERO) -> MeshInstance3D:
-	var visual := MeshInstance3D.new()
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	visual.mesh = mesh
 	visual.material_override = mats[material]
-	visual.position = at
-	visual.rotation = angles
-	add_child(visual)
-	return visual
+	if not shadows:
+		visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	body.add_child(visual)
+	return body
 
-func _label(value: String, at: Vector3, color: Color, font: int, unit: float) -> Label3D:
+func _beam(from: Vector3, to: Vector3, width: float, material: String) -> void:
+	var direction := to - from
+	var axis := Basis.looking_at(direction, Vector3.UP if absf(direction.normalized().y) < 0.999 else Vector3.FORWARD)
+	var entry := Transform3D(axis.scaled_local(Vector3(width, width, direction.length())), (from + to) * 0.5)
+	_store(_box_batches, material, entry)
+
+func _trim(size: Vector3, at: Vector3, material: String, angles := Vector3.ZERO) -> void:
+	_store(_box_batches, material, Transform3D(Basis.from_euler(angles).scaled_local(size), at))
+
+func _pipe(radius: float, length: float, at: Vector3, angles: Vector3, material: String) -> void:
+	_store(_pipe_batches, material, Transform3D(Basis.from_euler(angles).scaled_local(Vector3(radius, length, radius)), at))
+
+func _store(batches: Dictionary, material: String, at: Transform3D) -> void:
+	if not batches.has(material):
+		batches[material] = []
+	batches[material].append(at)
+
+func _flush_batches() -> void:
+	var cube := BoxMesh.new()
+	cube.size = Vector3.ONE
+	_flush_one(_box_batches, cube, "Shell")
+	var tube := CylinderMesh.new()
+	tube.height = 1.0
+	tube.top_radius = 1.0
+	tube.bottom_radius = 1.0
+	tube.radial_segments = 8
+	tube.rings = 1
+	_flush_one(_pipe_batches, tube, "Pipe")
+
+func _flush_one(batches: Dictionary, mesh: Mesh, prefix: String) -> void:
+	for key: String in batches:
+		var transforms: Array = batches[key]
+		var packed := MultiMesh.new()
+		packed.transform_format = MultiMesh.TRANSFORM_3D
+		packed.mesh = mesh
+		packed.instance_count = transforms.size()
+		for i in transforms.size():
+			packed.set_instance_transform(i, transforms[i])
+		var part := MultiMeshInstance3D.new()
+		part.name = prefix + "_" + key
+		part.multimesh = packed
+		part.material_override = mats[key]
+		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(part)
+	batches.clear()
+
+func _label(value: String, at: Vector3, color: String, font: int, unit: float) -> Label3D:
 	var sign := Label3D.new()
 	sign.text = value
 	sign.position = at
 	sign.font_size = font
 	sign.pixel_size = unit
-	sign.modulate = color
-	sign.outline_modulate = Color("#142737")
-	sign.outline_size = 2
+	sign.modulate = Color(color)
+	sign.outline_modulate = Color("#13252f")
+	sign.outline_size = 3
 	add_child(sign)
 	return sign
 
-func _mat(color: Color, emission: float = 0.0, metal: float = 0.0) -> StandardMaterial3D:
+func _tex(tint: String, surface: String, scale: Vector3, rough: float, metal: float, bump: float) -> StandardMaterial3D:
+	var mat := _mat(tint, 0.0, metal)
+	mat.roughness = rough
+	mat.uv1_triplanar = true
+	mat.uv1_world_triplanar = true
+	mat.uv1_triplanar_sharpness = 6.0
+	mat.uv1_scale = scale
+	var color_path := "res://art/arena_%s.png" % surface
+	var bump_path := "res://art/arena_%s_normal.png" % surface
+	if ResourceLoader.exists(color_path) and ResourceLoader.exists(bump_path):
+		mat.albedo_texture = load(color_path) as Texture2D
+		mat.normal_enabled = true
+		mat.normal_texture = load(bump_path) as Texture2D
+		mat.normal_scale = bump
+	return mat
+
+func _mat(color: String, emission: float = 0.0, metal: float = 0.0) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
+	mat.albedo_color = Color(color)
 	mat.roughness = 0.74
 	mat.metallic = metal
 	mat.emission_enabled = emission > 0.0
-	mat.emission = color
+	mat.emission = Color(color)
 	mat.emission_energy_multiplier = emission
 	return mat

@@ -5,27 +5,49 @@ extends Node3D
 const SUPER_DURATION: float = 6.0
 const GRENADE_COOLDOWN: float = 3.0
 const FIRE_BUFFER_WINDOW: float = 0.14
+const MELEE_RANGE: float = 2.35
+const MELEE_COOLDOWN: float = 0.45
+const GRENADE_STEP: float = 1.0 / 60.0
+const GRENADE_STEPS: int = 180
+const GRENADE_GRAVITY := Vector3(0.0, -21.0, 0.0)
+const LOCK_RANGE: float = 34.0
+
+signal grenade_detonated(point: Vector3)
 const REST_POSE := Vector3(0.31, -0.25, -0.54)
 const WEAPONS := [
 	{"name": "Breakbeam Shotgun", "super": "CLOSE COLLAPSE", "detail": "Wider, heavier burst. Less range.", "capacity": 6, "reload": 0.88, "interval": 0.55, "damage": 10.0, "range": 19.0, "spread": 0.094, "pellets": 8, "auto": false, "accent": Color("#ffb36d")},
 	{"name": "Gridline Automatic", "super": "NEEDLE STREAM", "detail": "Tighter and faster sustained fire. Less damage per shot.", "capacity": 30, "reload": 0.92, "interval": 0.105, "damage": 16.0, "range": 54.0, "spread": 0.029, "pellets": 1, "auto": true, "accent": Color("#64e9d0")},
-	{"name": "Pivot Pistol", "super": "DOUBLE TAP", "detail": "Two quick bursts per trigger. Shorter effective range.", "capacity": 12, "reload": 0.63, "interval": 0.25, "damage": 31.0, "range": 42.0, "spread": 0.012, "pellets": 1, "auto": false, "accent": Color("#c09cff")},
-	{"name": "Circuit Blade", "super": "ARC SWEEP", "detail": "Cuts a wide arc. Slower to recover.", "capacity": 0, "reload": 0.0, "interval": 0.36, "damage": 48.0, "range": 2.7, "spread": 0.0, "pellets": 1, "auto": false, "accent": Color("#84f69d")},
+	{"name": "Pivot Pistol", "super": "DEADLOCK", "detail": "Locks onto a visible target in your sights. Shorter range.", "capacity": 12, "reload": 0.63, "interval": 0.25, "damage": 31.0, "range": 42.0, "spread": 0.012, "pellets": 1, "auto": false, "accent": Color("#c09cff")},
 	{"name": "Farline Rifle", "super": "THROUGH LINE", "detail": "Pierces three targets. Longer recovery.", "capacity": 4, "reload": 1.04, "interval": 0.70, "damage": 76.0, "range": 115.0, "spread": 0.0, "pellets": 1, "auto": false, "accent": Color("#8ab8ff")},
 ]
-const WEAPON_ACTIONS := [&"weapon_1", &"weapon_2", &"weapon_3", &"weapon_4", &"weapon_5"]
+const WEAPON_ACTIONS := [&"weapon_1", &"weapon_2", &"weapon_3", &"weapon_4"]
 
 var active: bool = true:
 	set(value):
 		active = value
 		if not value:
-			_pending_fire_remaining = 0.0
+			_cancel_input()
+var aiming: bool = false
+var _aim_blend: float = 0.0
+var input_suspended: bool = false:
+	set(value):
+		input_suspended = value
+		if value:
+			_cancel_input()
 var slot: int = 0
-var magazines: Array[int] = [6, 30, 12, 0, 4]
+var magazines: Array[int] = [6, 30, 12, 4]
 var super_remaining: float = 0.0
 var grenade_remaining: float = 0.0
 var hit_flash: float = 0.0
-var _shot_cooldowns: Array[float] = [0.0, 0.0, 0.0, 0.0, 0.0]
+var _melee_remaining: float = 0.0
+var _melee_pose: float = 0.0
+var _glove: Node3D
+var _grenade_aiming: bool = false
+var _arc_dots: Array[MeshInstance3D] = []
+var _impact_marker: MeshInstance3D
+var _lock_target: CollisionObject3D
+var _lock_point := Vector3.ZERO
+var _shot_cooldowns: Array[float] = [0.0, 0.0, 0.0, 0.0]
 var _reload_remaining: float = 0.0
 var _reload_slot: int = -1
 var _equip_remaining: float = 0.0
@@ -57,6 +79,8 @@ func setup(player: CharacterBody3D, camera: Camera3D) -> void:
 	_barrel_end = Node3D.new()
 	_view.add_child(_barrel_end)
 	_build_viewmodels()
+	_build_melee_glove()
+	_build_arc()
 	_build_audio()
 	_show_slot()
 
@@ -68,11 +92,12 @@ func get_status() -> Dictionary:
 	return {"weapon": spec["name"], "magazine": magazines[slot], "capacity": spec["capacity"],
 		"reloading": _reload_remaining > 0.0, "reload_progress": reload_progress,
 		"super_remaining": super_remaining, "super_duration": SUPER_DURATION,
-		"grenade_remaining": grenade_remaining, "hit_flash": hit_flash, "super_name": spec["super"],
+		"grenade_remaining": grenade_remaining, "grenade_aiming": _grenade_aiming,
+		"melee_remaining": _melee_remaining, "hit_flash": hit_flash, "super_name": spec["super"],
 		"detail": spec["detail"], "empty": _empty_notice > 0.0}
 
 func reset_arsenal() -> void:
-	magazines.assign([6, 30, 12, 0, 4])
+	magazines.assign([6, 30, 12, 4])
 	for e: Dictionary in _effects:
 		if is_instance_valid(e["mesh"]):
 			e["mesh"].queue_free()
@@ -81,6 +106,10 @@ func reset_arsenal() -> void:
 			g["mesh"].queue_free()
 	_effects.clear()
 	_grenades.clear()
+	_cancel_input()
+	_melee_remaining = 0.0
+	_melee_pose = 0.0
+	_aim_blend = 0.0
 	slot = 0
 	super_remaining = 0.0
 	grenade_remaining = 0.0
@@ -98,6 +127,7 @@ func select_weapon(index: int) -> void:
 	if index < 0 or index >= WEAPONS.size() or index == slot:
 		return
 	slot = index
+	_lock_target = null
 	_equip_remaining = 0.13
 	_reload_remaining = 0.0
 	_reload_slot = -1
@@ -106,8 +136,11 @@ func select_weapon(index: int) -> void:
 	_empty_notice = 0.0
 	_show_slot()
 
+func cycle_weapon(step: int) -> void:
+	select_weapon(posmod(slot + step, WEAPONS.size()))
+
 func activate_super() -> bool:
-	if not active or super_remaining > 0.0:
+	if not active or input_suspended or super_remaining > 0.0:
 		return false
 	super_remaining = SUPER_DURATION
 	_reload_remaining = 0.0
@@ -119,7 +152,7 @@ func activate_super() -> bool:
 
 func reload_weapon() -> bool:
 	var spec: Dictionary = WEAPONS[slot]
-	if not active or super_remaining > 0.0 or _reload_remaining > 0.0 or magazines[slot] >= int(spec["capacity"]):
+	if not active or input_suspended or super_remaining > 0.0 or _reload_remaining > 0.0 or magazines[slot] >= int(spec["capacity"]):
 		return false
 	_reload_slot = slot
 	_reload_remaining = float(spec["reload"])
@@ -130,6 +163,8 @@ func tick_timers(delta: float) -> void:
 	var was_super: bool = super_remaining > 0.0
 	super_remaining = maxf(super_remaining - delta, 0.0)
 	grenade_remaining = maxf(grenade_remaining - delta, 0.0)
+	_melee_remaining = maxf(_melee_remaining - delta, 0.0)
+	_melee_pose = maxf(_melee_pose - delta * 4.7, 0.0)
 	hit_flash = maxf(hit_flash - delta, 0.0)
 	for index: int in _shot_cooldowns.size():
 		_shot_cooldowns[index] = maxf(_shot_cooldowns[index] - delta, 0.0)
@@ -143,11 +178,12 @@ func tick_timers(delta: float) -> void:
 			_reload_slot = -1
 			_empty_notice = 0.0
 	if was_super != (super_remaining > 0.0):
+		_lock_target = null
 		_show_slot()
 	if _pending_fire_remaining > 0.0:
 		var remaining: float = _pending_fire_remaining
 		_pending_fire_remaining = maxf(remaining - delta, 0.0)
-		if active and delta <= remaining + 0.0001 and _fire_lock_remaining() <= 0.0:
+		if active and not input_suspended and delta <= remaining + 0.0001 and _fire_lock_remaining() <= 0.0:
 			_pending_fire_remaining = 0.0
 			fire_weapon()
 
@@ -157,7 +193,7 @@ func _fire_lock_remaining() -> float:
 ## Accept a quick trigger press near the end of a weapon lock, but never queue
 ## a distant shot early in a reload. A false return means nothing fired yet.
 func request_fire() -> bool:
-	if not active or not is_instance_valid(_camera):
+	if not active or input_suspended or not is_instance_valid(_camera):
 		return false
 	var lock_time: float = _fire_lock_remaining()
 	if lock_time <= 0.0:
@@ -170,14 +206,14 @@ func _physics_process(delta: float) -> void:
 	_tick_effects(delta)
 	if not active:
 		return
-	var has_pointer: bool = is_instance_valid(_camera) and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	var has_pointer: bool = is_instance_valid(_camera) and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not input_suspended
 	if has_pointer:
 		# Changing weapons wins over a pending trigger on the outgoing weapon.
 		for i: int in range(WEAPON_ACTIONS.size()):
 			if Input.is_action_just_pressed(WEAPON_ACTIONS[i]):
 				select_weapon(i)
 	else:
-		_pending_fire_remaining = 0.0
+		_cancel_input()
 	tick_timers(delta)
 	_tick_grenades(delta)
 	if not has_pointer:
@@ -186,17 +222,32 @@ func _physics_process(delta: float) -> void:
 		activate_super()
 	if Input.is_action_just_pressed(&"reload"):
 		reload_weapon()
+	if Input.is_action_just_pressed(&"melee"):
+		melee_attack()
 	if Input.is_action_just_pressed(&"grenade"):
-		throw_grenade()
+		begin_grenade_aim()
+	if _grenade_aiming:
+		if Input.is_action_just_released(&"grenade"):
+			release_grenade()
+		elif Input.is_action_pressed(&"grenade"):
+			_draw_grenade_arc()
+		else:
+			_cancel_grenade_aim()
+	refresh_pistol_lock()
 	if Input.is_action_just_pressed(&"fire"):
 		request_fire()
 	elif bool(WEAPONS[slot]["auto"]) and Input.is_action_pressed(&"fire"):
 		fire_weapon()
 
+func _cancel_input() -> void:
+	_pending_fire_remaining = 0.0
+	_lock_target = null
+	_cancel_grenade_aim()
+
 func _process(delta: float) -> void:
 	if not is_instance_valid(_view):
 		return
-	var dip: float = _equip_remaining * 0.85
+	var dip: float = _equip_remaining * 0.85 + _melee_pose * 0.12
 	if _reload_remaining > 0.0 and _reload_slot >= 0:
 		var progress: float = 1.0 - _reload_remaining / float(WEAPONS[_reload_slot]["reload"])
 		dip += sin(progress * PI) * 0.19
@@ -204,22 +255,102 @@ func _process(delta: float) -> void:
 	if is_instance_valid(_actor):
 		bob_intensity = clampf(Vector2(_actor.velocity.x, _actor.velocity.z).length() * 0.0019, 0.0, 0.020)
 	var t: float = Time.get_ticks_msec() * 0.012
-	var blade_swing: float = _shot_pose * 0.48 if slot == 3 else 0.0
-	var target_pos := REST_POSE + Vector3(cos(t * 0.5) * bob_intensity + blade_swing, sin(t) * bob_intensity - dip, _shot_pose * 0.12)
+	_aim_blend = lerpf(_aim_blend, 1.0 if aiming and active and not input_suspended else 0.0, 1.0 - exp(-delta * 24.0))
+	bob_intensity *= lerpf(1.0, 0.32, _aim_blend)
+	var rest: Vector3 = REST_POSE.lerp(Vector3(0.042, -0.163, -0.56) if slot != 3 else Vector3(0.042, -0.73, -0.58), _aim_blend)
+	var target_pos := rest + Vector3(cos(t * 0.5) * bob_intensity, sin(t) * bob_intensity - dip, _shot_pose * 0.12)
 	_view.position = _view.position.lerp(target_pos, 1.0 - exp(-delta * 24.0))
-	_view.rotation = Vector3(_shot_pose * 0.12 + dip * 1.3, blade_swing, cos(t * 0.5) * bob_intensity * 0.55 - blade_swing)
+	_view.rotation = Vector3(_shot_pose * 0.12 + dip * 1.3, 0.0, cos(t * 0.5) * bob_intensity * 0.55)
+	if is_instance_valid(_glove):
+		_glove.visible = _melee_pose > 0.0
+		var progress: float = 1.0 - _melee_pose
+		_glove.position = Vector3(lerpf(-0.53, 0.18, progress), -0.34 + sin(progress * PI) * 0.18, -0.40 - sin(progress * PI) * 0.40)
+		_glove.rotation.z = lerpf(-0.62, 0.62, progress)
+
+func _aim_point(node: Node3D) -> Vector3:
+	if node.has_method(&"aim_point"):
+		return node.call(&"aim_point")
+	return node.global_position + (Vector3.UP * 0.9 if node.is_in_group(&"arena_enemy") else Vector3.ZERO)
+
+func _clear_line(origin: Vector3, point: Vector3, collider: CollisionObject3D) -> bool:
+	var test: Dictionary = _ray(origin, point, _exclusions())
+	return not test.is_empty() and test.get("collider") == collider
+
+func refresh_pistol_lock() -> void:
+	_lock_target = null
+	if slot != 2 or super_remaining <= 0.0 or not active or input_suspended or not is_instance_valid(_camera):
+		return
+	var origin: Vector3 = _camera.global_position
+	var forward: Vector3 = -_camera.global_basis.z
+	var screen: Rect2 = _camera.get_viewport().get_visible_rect().grow(-10.0)
+	# A real opponent in the lock cone gets priority over practice plates.
+	for group: StringName in [&"arena_enemy", &"crackshot_target"]:
+		var best: float = -1.0
+		for candidate: Node in get_tree().get_nodes_in_group(group):
+			var body := candidate as CollisionObject3D
+			if not is_instance_valid(body) or not body.is_visible_in_tree():
+				continue
+			var point: Vector3 = _aim_point(body)
+			var offset: Vector3 = point - origin
+			var distance: float = offset.length()
+			if distance < 0.05 or distance > LOCK_RANGE or _camera.is_position_behind(point):
+				continue
+			var score: float = forward.dot(offset / distance) - distance * 0.0012
+			if score <= best or not screen.has_point(_camera.unproject_position(point)):
+				continue
+			if not _clear_line(origin, point, body):
+				continue
+			best = score
+			_lock_point = point
+			_lock_target = body
+		if is_instance_valid(_lock_target):
+			return
+
+func get_lock_points() -> Array[Vector3]:
+	var points: Array[Vector3] = []
+	if active and not input_suspended and slot == 2 and super_remaining > 0.0 and is_instance_valid(_lock_target):
+		points.append(_lock_point)
+	return points
+
+func melee_attack() -> bool:
+	if not active or input_suspended or not is_instance_valid(_camera) or _melee_remaining > 0.0:
+		return false
+	_melee_remaining = MELEE_COOLDOWN
+	_melee_pose = 1.0
+	_play_sound(&"blade", 0.92, -11.0)
+	var origin: Vector3 = _camera.global_position
+	var forward: Vector3 = -_camera.global_basis.z
+	var nearest: float = MELEE_RANGE
+	var target: CollisionObject3D
+	var contact := origin + forward * 0.83
+	for candidate: Node in get_tree().get_nodes_in_group(&"arena_enemy"):
+		var body := candidate as CollisionObject3D
+		if not is_instance_valid(body) or not body.is_visible_in_tree() or not body.has_method(&"take_damage"):
+			continue
+		var point: Vector3 = _aim_point(body)
+		var offset: Vector3 = point - origin
+		if offset.length() >= nearest or forward.dot(offset.normalized()) < 0.52 or not _clear_line(origin, point, body):
+			continue
+		target = body
+		contact = point
+		nearest = offset.length()
+	if is_instance_valid(target):
+		target.call(&"take_damage", 1000000.0)
+		hit_flash = 0.20
+		_puff(contact, Color("#9fffd2"), 0.22, 0.17, 1.3)
+	return true
 
 func fire_weapon() -> bool:
-	if not active or not is_instance_valid(_camera) or _fire_lock_remaining() > 0.0:
+	if not active or input_suspended or not is_instance_valid(_camera) or _fire_lock_remaining() > 0.0:
 		return false
 	_pending_fire_remaining = 0.0
 	var spec: Dictionary = WEAPONS[slot]
 	var is_super: bool = super_remaining > 0.0
-	if slot != 3 and not is_super and magazines[slot] <= 0:
+	if not is_super and magazines[slot] <= 0:
 		_empty_notice = 0.55
 		reload_weapon()
 		return false
-	if slot != 3 and not is_super:
+	if not is_super:
 		magazines[slot] -= 1
 	var interval: float = float(spec["interval"])
 	var damage: float = float(spec["damage"])
@@ -239,25 +370,21 @@ func fire_weapon() -> bool:
 				interval *= 0.55
 				damage *= 0.82
 			2:
-				pellets = 2
-				spread = 0.018
-				interval *= 0.80
-				damage *= 0.77
-				shot_range *= 0.60
+				refresh_pistol_lock()
+				spread = 0.0
+				interval *= 0.84
+				shot_range = LOCK_RANGE
 			3:
-				pellets = 7
-				spread = 0.50
-				damage *= 1.30
-				interval *= 1.36
-			4:
 				pierce = 3
 				damage *= 1.48
 				shot_range *= 1.40
 				interval *= 1.54
+	if aiming:
+		spread *= 0.72
 	_shot_cooldowns[slot] = interval
 	_shot_pose = 1.0
 	_i += 1
-	var report: StringName = [&"scatter", &"automatic", &"pistol", &"blade", &"long"][slot]
+	var report: StringName = [&"scatter", &"automatic", &"pistol", &"long"][slot]
 	_play_sound(report, 0.80 if is_super else 1.0, -10.0 if is_super else -13.0)
 	var gun_color: Color = spec["accent"]
 	if is_super:
@@ -266,28 +393,24 @@ func fire_weapon() -> bool:
 	var barrel: Vector3 = _barrel_end.global_position if is_instance_valid(_barrel_end) else origin
 	var basis: Basis = _camera.global_basis
 	var forward: Vector3 = -basis.z
-	var seen: Dictionary = {}
+	if is_super and slot == 2 and is_instance_valid(_lock_target):
+		forward = (_lock_point - origin).normalized()
 	for i: int in range(pellets):
 		var offset := Vector2.ZERO
-		if slot == 3 and is_super:
-			offset.x = lerpf(-spread, spread, float(i) / float(pellets - 1))
-		elif pellets > 1 and i > 0:
+		if pellets > 1 and i > 0:
 			var angle: float = float(i - 1) * 2.39996323 + float(_i % 3) * 0.2
 			var radius: float = sqrt(float(i) / float(pellets - 1)) * spread
 			offset = Vector2(cos(angle), sin(angle)) * radius
 		elif pellets == 1 and spread > 0.0:
 			offset = Vector2(_rng.randf_range(-spread, spread), _rng.randf_range(-spread, spread))
 		var direction: Vector3 = (forward + basis.x * offset.x + basis.y * offset.y).normalized()
-		var end: Vector3 = _damage_ray(origin, direction, shot_range, damage, pierce, seen, slot == 3, gun_color)
-		if slot != 3 and (i == 0 or is_super or i % 2 == 0):
+		var end: Vector3 = _damage_ray(origin, direction, shot_range, damage, pierce, gun_color)
+		if i == 0 or is_super or i % 2 == 0:
 			_tracer(barrel, end, gun_color, 0.044 if is_super else 0.030, 0.018 if is_super else 0.009)
-	if slot == 3:
-		_puff(barrel + forward * 0.4, gun_color, 0.16 if is_super else 0.09, 0.09)
-	else:
-		_puff(barrel, gun_color, 0.15 if is_super else 0.08, 0.065)
+	_puff(barrel, gun_color, 0.15 if is_super else 0.08, 0.065)
 	return true
 
-func _damage_ray(origin: Vector3, direction: Vector3, shot_range: float, damage: float, pierce: int, seen: Dictionary, unique: bool, tint: Color) -> Vector3:
+func _damage_ray(origin: Vector3, direction: Vector3, shot_range: float, damage: float, pierce: int, tint: Color) -> Vector3:
 	var end: Vector3 = origin + direction * shot_range
 	var from: Vector3 = origin
 	var excluded: Array[RID] = _exclusions()
@@ -298,11 +421,8 @@ func _damage_ray(origin: Vector3, direction: Vector3, shot_range: float, damage:
 		var collider: Object = found["collider"]
 		var point: Vector3 = found["position"]
 		if collider.has_method(&"take_damage"):
-			var id: int = collider.get_instance_id()
-			if not unique or not seen.has(id):
-				seen[id] = true
-				collider.call(&"take_damage", damage)
-				hit_flash = 0.13
+			collider.call(&"take_damage", damage)
+			hit_flash = 0.13
 			_puff(point, tint, 0.055, 0.115)
 			if n + 1 < pierce:
 				excluded.append(found["rid"])
@@ -313,31 +433,104 @@ func _damage_ray(origin: Vector3, direction: Vector3, shot_range: float, damage:
 		return point
 	return end
 
+func _grenade_launch() -> Dictionary:
+	var direction: Vector3 = -_camera.global_basis.z
+	var from: Vector3 = _camera.global_position
+	var origin: Vector3 = from + direction * 0.32
+	var wall: Dictionary = _ray(from, origin, _exclusions())
+	if not wall.is_empty():
+		origin = from
+	var motion: Vector3 = direction * 15.3 + Vector3.UP * 3.2
+	if is_instance_valid(_actor):
+		motion += _actor.velocity * 0.26
+	return {"origin": origin, "velocity": motion}
+
+func _grenade_position(launch: Dictionary, step: int) -> Vector3:
+	var t: float = float(step) * GRENADE_STEP
+	var origin: Vector3 = launch["origin"]
+	var motion: Vector3 = launch["velocity"]
+	return origin + motion * t + GRENADE_GRAVITY * (0.5 * t * t)
+
+func begin_grenade_aim() -> bool:
+	if not active or input_suspended or not is_instance_valid(_camera) or grenade_remaining > 0.0:
+		return false
+	_grenade_aiming = true
+	_draw_grenade_arc()
+	return true
+
+func release_grenade() -> bool:
+	if not _grenade_aiming:
+		return false
+	_cancel_grenade_aim()
+	return throw_grenade()
+
+func _cancel_grenade_aim() -> void:
+	_grenade_aiming = false
+	for dot: MeshInstance3D in _arc_dots:
+		if is_instance_valid(dot):
+			dot.hide()
+	if is_instance_valid(_impact_marker):
+		_impact_marker.hide()
+
+## Preview and live grenade share this exact stepped ballistic path and ray mask.
+func get_grenade_prediction() -> Dictionary:
+	if not is_instance_valid(_camera):
+		return {}
+	var launch: Dictionary = _grenade_launch()
+	var points := PackedVector3Array([launch["origin"]])
+	var normal := Vector3.UP
+	var has_impact: bool = false
+	var query := PhysicsRayQueryParameters3D.new()
+	query.exclude = _exclusions()
+	query.collide_with_areas = false
+	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+	for step: int in range(1, GRENADE_STEPS + 1):
+		var finish: Vector3 = _grenade_position(launch, step)
+		query.from = points[points.size() - 1]
+		query.to = finish
+		var hit: Dictionary = space.intersect_ray(query)
+		if not hit.is_empty():
+			points.append(hit["position"])
+			normal = hit["normal"]
+			has_impact = true
+			break
+		points.append(finish)
+	return {"points": points, "normal": normal, "has_impact": has_impact}
+
+func _draw_grenade_arc() -> void:
+	var preview: Dictionary = get_grenade_prediction()
+	if preview.is_empty():
+		return
+	var points: PackedVector3Array = preview["points"]
+	for index: int in range(_arc_dots.size()):
+		var mark: int = 2 + index * 4
+		var dot: MeshInstance3D = _arc_dots[index]
+		dot.visible = mark < points.size()
+		if dot.visible:
+			dot.global_position = points[mark]
+	_impact_marker.visible = bool(preview["has_impact"])
+	if _impact_marker.visible:
+		var normal: Vector3 = preview["normal"]
+		_impact_marker.global_position = points[points.size() - 1] + normal * 0.020
+		_impact_marker.global_basis = Basis(Quaternion(Vector3.UP, normal))
+
 func throw_grenade() -> bool:
-	if not active or not is_instance_valid(_camera) or grenade_remaining > 0.0:
+	if not active or input_suspended or not is_instance_valid(_camera) or grenade_remaining > 0.0:
 		return false
 	grenade_remaining = GRENADE_COOLDOWN
 	var shell := Node3D.new()
 	shell.name = "PulseGrenade"
 	add_child(shell)
-	var direction: Vector3 = -_camera.global_basis.z
-	var origin: Vector3 = _camera.global_position
-	var release_position: Vector3 = origin + direction * 0.32
-	var obstruction: Dictionary = _ray(origin, release_position, _exclusions())
-	if not obstruction.is_empty():
-		var point: Vector3 = obstruction["position"]
-		release_position = origin + direction * maxf(0.0, origin.distance_to(point) - 0.10)
-	shell.global_position = release_position
+	var launch: Dictionary = _grenade_launch()
+	shell.global_position = launch["origin"]
 	var navy: StandardMaterial3D = _mat(Color("#222e42"), 0.36, 0.4)
 	var glow: StandardMaterial3D = _mat(Color("#ffad57"), 0.69, 0.35, 2.6)
 	_cylinder(shell, Vector3.ZERO, 0.095, 0.095, 0.22, navy, Vector3.ZERO, 8)
 	_cylinder(shell, Vector3(0, -0.074, 0), 0.102, 0.102, 0.038, glow, Vector3.ZERO, 8)
 	_cylinder(shell, Vector3(0, 0.070, 0), 0.102, 0.102, 0.035, glow, Vector3.ZERO, 8)
 	_box(shell, Vector3(0, 0.123, 0), Vector3(0.073, 0.047, 0.068), glow)
-	var v: Vector3 = direction * 15.3 + Vector3.UP * 3.2
-	if is_instance_valid(_actor):
-		v += _actor.velocity * 0.26
-	_grenades.append({"mesh": shell, "velocity": v, "time": 1.37})
+	launch.merge({"mesh": shell, "step": 0, "accumulated": 0.0})
+	_grenades.append(launch)
 	_play_sound(&"reload", 1.31, -20.0)
 	return true
 
@@ -348,28 +541,63 @@ func _tick_grenades(delta: float) -> void:
 		if not is_instance_valid(visual):
 			_grenades.remove_at(index)
 			continue
-		item["time"] = float(item["time"]) - delta
-		var v: Vector3 = item["velocity"]
-		v.y -= delta * 21.0
-		var start: Vector3 = visual.global_position
-		var next: Vector3 = start + v * delta
-		var hit: Dictionary = _ray(start, next, _exclusions())
-		if hit.is_empty():
-			visual.global_position = next
-		else:
-			var normal: Vector3 = hit["normal"]
-			var point: Vector3 = hit["position"]
-			visual.global_position = point + normal * 0.055
-			v = v.bounce(normal) * 0.42
-			if v.length_squared() < 0.44 and normal.y > 0.55:
-				v = Vector3.ZERO
-		item["velocity"] = v
-		visual.rotate_x(delta * (2.0 + v.length() * 0.45))
-		visual.rotate_z(delta * 4.0)
-		if float(item["time"]) <= 0.0:
-			_explode(visual.global_position)
+		var step: int = item["step"]
+		var remaining: float = float(item["accumulated"]) + delta
+		var detonated: bool = false
+		var exclude: Array[RID] = _exclusions()
+		while remaining + 0.000001 >= GRENADE_STEP and step < GRENADE_STEPS:
+			var start: Vector3 = _grenade_position(item, step)
+			step += 1
+			var finish: Vector3 = _grenade_position(item, step)
+			var hit: Dictionary = _ray(start, finish, exclude)
+			if not hit.is_empty():
+				var point: Vector3 = hit["position"]
+				var normal: Vector3 = hit["normal"]
+				_explode(point + normal * 0.04)
+				grenade_detonated.emit(point)
+				detonated = true
+				break
+			visual.global_position = finish
+			remaining -= GRENADE_STEP
+		if detonated or step >= GRENADE_STEPS:
 			visual.queue_free()
 			_grenades.remove_at(index)
+			continue
+		item["step"] = step
+		item["accumulated"] = maxf(remaining, 0.0)
+		visual.rotate_x(delta * 9.0)
+		visual.rotate_z(delta * 4.0)
+
+func _build_arc() -> void:
+	var glow: StandardMaterial3D = _mat(Color("#ffc782"), 0.0, 0.60, 1.9)
+	var dot := SphereMesh.new()
+	dot.radius = 0.035
+	dot.height = 0.070
+	dot.radial_segments = 6
+	dot.rings = 3
+	for index: int in range(45):
+		var mark: MeshInstance3D = _part(self, Vector3.ZERO, dot, glow, Vector3.ZERO)
+		mark.hide()
+		_arc_dots.append(mark)
+	var ring := TorusMesh.new()
+	ring.inner_radius = 0.27
+	ring.outer_radius = 0.37
+	ring.rings = 12
+	ring.ring_segments = 8
+	_impact_marker = _part(self, Vector3.ZERO, ring, glow, Vector3.ZERO)
+	_impact_marker.hide()
+
+func _build_melee_glove() -> void:
+	_glove = Node3D.new()
+	_glove.name = "MeleeGlove"
+	_camera.add_child(_glove)
+	var dark: StandardMaterial3D = _mat(Color("#26364a"), 0.30, 0.55)
+	var armor: StandardMaterial3D = _mat(Color("#667a89"), 0.40, 0.45)
+	var light: StandardMaterial3D = _mat(Color("#96eed1"), 0.0, 0.60, 0.80)
+	_box(_glove, Vector3(0.0, -0.075, 0.097), Vector3(0.15, 0.135, 0.34), dark)
+	_box(_glove, Vector3(0.0, -0.035, -0.071), Vector3(0.19, 0.125, 0.13), armor)
+	_box(_glove, Vector3(0.0, 0.039, -0.074), Vector3(0.076, 0.01, 0.061), light)
+	_glove.hide()
 
 func _explode(origin: Vector3) -> void:
 	_play_sound(&"blast", 1.0, -11.5)
@@ -563,15 +791,6 @@ func _build_viewmodels() -> void:
 				_cylinder(super_fx, Vector3(0, 0.036, -0.299), 0.061, 0.054, 0.116, overdrive, Vector3(PI * 0.5, 0, 0), 7)
 				_muzzles.append(Vector3(0, 0.042, -0.335))
 			3:
-				_cylinder(model, Vector3(0, -0.02, -0.075), 0.052, 0.052, 0.29, black)
-				_cylinder(model, Vector3(0, -0.02, -0.215), 0.063, 0.061, 0.042, plating)
-				_box(model, Vector3(0, -0.02, -0.234), Vector3(0.185, 0.053, 0.058), plating)
-				_box(model, Vector3(0, -0.02, -0.403), Vector3(0.065, 0.036, 0.31), bright, Vector3(0, 0.075, 0))
-				_box(model, Vector3(0, -0.02, -0.55), Vector3(0.044, 0.029, 0.10), bright, Vector3(0, 0.43, 0))
-				_box(super_fx, Vector3(0.075, -0.021, -0.417), Vector3(0.041, 0.029, 0.31), overdrive, Vector3(0, 0.20, 0))
-				_box(super_fx, Vector3(-0.067, -0.021, -0.417), Vector3(0.041, 0.029, 0.31), overdrive, Vector3(0, -0.20, 0))
-				_muzzles.append(Vector3(0, -0.02, -0.61))
-			4:
 				_box(model, Vector3(0, 0.023, -0.136), Vector3(0.159, 0.123, 0.33), gunmetal)
 				_box(model, Vector3(0, -0.068, -0.143), Vector3(0.106, 0.095, 0.105), black)
 				_box(model, Vector3(0, 0.035, -0.353), Vector3(0.098, 0.08, 0.25), plating)

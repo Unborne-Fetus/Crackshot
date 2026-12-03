@@ -11,6 +11,9 @@ const PAPER := Color("#ecf5f7")
 const MUTED := Color("#a2bbc4")
 const CAPTURE_GRACE: float = 0.85
 const ARM_DELAY: float = 0.12
+const SLOT_LABELS := ["SHOTGUN", "AUTOMATIC", "PISTOL", "RIFLE"]
+const AIM_FOV := [61.0, 53.0, 57.0, 36.0]
+const WHEEL_ACCENT := [Color("#ffad66"), Color("#7de6df"), Color("#d2aaff"), Color("#92baff")]
 
 var player
 var arsenal
@@ -22,6 +25,11 @@ var arming_delay: float = 0.0
 var capture_wait: float = 0.0
 var capture_confirmed: bool = false
 var fire_release_needed: bool = false
+var wheel_open := false
+var wheel_slot := 0
+var wheel_motion := Vector2.ZERO
+var aimed := false
+var wheel_overlay: Control
 
 var hud: Control
 var menu: Control
@@ -85,16 +93,79 @@ func _install_controls() -> void:
 	_physical(&"reload", KEY_R)
 	_physical(&"special", KEY_Q)
 	_physical(&"grenade", KEY_G)
+	_physical(&"melee", KEY_E)
 	_physical(&"weapon_1", KEY_1)
 	_physical(&"weapon_2", KEY_2)
 	_physical(&"weapon_3", KEY_3)
 	_physical(&"weapon_4", KEY_4)
-	_physical(&"weapon_5", KEY_5)
 	if not InputMap.has_action(&"fire"):
 		InputMap.add_action(&"fire")
 	var shot := InputEventMouseButton.new()
 	shot.button_index = MOUSE_BUTTON_LEFT
 	InputMap.action_add_event(&"fire", shot)
+
+	if not InputMap.has_action(&"aim"):
+		InputMap.add_action(&"aim")
+	var aim_button := InputEventMouseButton.new()
+	aim_button.button_index = MOUSE_BUTTON_RIGHT
+	InputMap.action_add_event(&"aim", aim_button)
+
+func _input(event: InputEvent) -> void:
+	if not playing or not capture_confirmed:
+		return
+	if event is InputEventMouseButton:
+		match event.button_index:
+			MOUSE_BUTTON_MIDDLE:
+				if event.pressed and not wheel_open and arsenal.active:
+					_open_weapon_wheel()
+				elif not event.pressed and wheel_open:
+					_close_weapon_wheel(true)
+				get_viewport().set_input_as_handled()
+			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
+				if event.pressed and arsenal.active:
+					var step := 1 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1
+					if wheel_open:
+						wheel_slot = posmod(wheel_slot + step, SLOT_LABELS.size())
+						wheel_motion = Vector2.ZERO
+					else:
+						arsenal.cycle_weapon(step)
+				get_viewport().set_input_as_handled()
+	elif event is InputEventMouseMotion and wheel_open:
+		_move_weapon_wheel(event.relative)
+		get_viewport().set_input_as_handled()
+
+func _open_weapon_wheel() -> void:
+	wheel_open = true
+	wheel_slot = arsenal.slot
+	wheel_motion = Vector2.ZERO
+	arsenal.input_suspended = true
+	_set_aim(false)
+	wheel_overlay.show()
+	wheel_overlay.queue_redraw()
+
+func _move_weapon_wheel(relative: Vector2) -> void:
+	wheel_motion = (wheel_motion + relative).limit_length(142.0)
+	if wheel_motion.length_squared() >= 18.0 * 18.0:
+		wheel_slot = posmod(roundi((wheel_motion.angle() + PI * 0.5) / (PI * 0.5)), SLOT_LABELS.size())
+	wheel_overlay.queue_redraw()
+
+func _close_weapon_wheel(equip: bool) -> void:
+	if not wheel_open:
+		return
+	if equip:
+		arsenal.select_weapon(wheel_slot)
+		fire_release_needed = Input.is_action_pressed(&"fire")
+		if fire_release_needed:
+			arsenal.active = false
+	wheel_open = false
+	wheel_motion = Vector2.ZERO
+	wheel_overlay.hide()
+	arsenal.input_suspended = false
+
+func _set_aim(value: bool) -> void:
+	aimed = value
+	arsenal.aiming = value
+	player.aim_fov = AIM_FOV[arsenal.slot] if value else 0.0
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_ESCAPE:
@@ -107,6 +178,9 @@ func _process(delta: float) -> void:
 		return
 	if playing:
 		_update_capture(delta)
+	if wheel_open:
+		wheel_overlay.queue_redraw()
+	_set_aim(playing and capture_confirmed and arsenal.active and not wheel_open and Input.is_action_pressed(&"aim"))
 	var state: Dictionary = arsenal.get_status()
 	var remaining := float(state.get("super_remaining", 0.0))
 	var duration := maxf(0.01, float(state.get("super_duration", 6.0)))
@@ -129,7 +203,11 @@ func _process(delta: float) -> void:
 		magazine.text = "NO MAGAZINE"
 		magazine.modulate = MUTED
 	special.text = ("%s   %.1fs" % [str(state.get("super_name", "SUPER")).to_upper(), remaining]) if transformed else "Q   SUPER READY"
-	grenade.text = "G   GRENADE READY" if float(state.get("grenade_remaining", 0.0)) <= 0.0 else "G   GRENADE   %.1fs" % float(state.get("grenade_remaining", 0.0))
+	var grenade_wait := float(state.get("grenade_remaining", 0.0))
+	if bool(state.get("grenade_aiming", false)):
+		grenade.text = "RELEASE G  /  THROW"
+	else:
+		grenade.text = "HOLD G  /  GRENADE" if grenade_wait <= 0.0 else "G  /  GRENADE %.1fs" % grenade_wait
 	timer_bar.value = remaining / duration if transformed else 1.0
 	timer_bar.modulate = GOLD if transformed else AQUA
 	movement.text = "%s   /   %04.1f m/s" % [str(player.get("movement_state")).to_upper(), Vector2(player.velocity.x, player.velocity.z).length()]
@@ -220,7 +298,15 @@ func _restart_pressed() -> void:
 	_reset()
 	_start()
 
+func _respawn_targets() -> void:
+	arena.respawn_targets_and_enemies()
+	target_hits = 0
+	robot_down = false
+	_update_score()
+
 func _pause(on_death: bool) -> void:
+	_close_weapon_wheel(false)
+	_set_aim(false)
 	playing = false
 	capture_confirmed = false
 	fire_release_needed = false
@@ -267,7 +353,7 @@ func _build_ui() -> void:
 	panel.add_theme_stylebox_override("panel", _style(Color("#12222bed"), Color("#294856")))
 	hud.add_child(panel)
 	_place(panel, Vector2(24, 24), Vector2(250, 80))
-	_place(_label(panel, "CRACKSHOT / FIELD TEST 01", 15, AQUA), Vector2(15, 9), Vector2(225, 24))
+	_place(_label(panel, "CRACKSHOT / FIELD TEST 02", 15, AQUA), Vector2(15, 9), Vector2(225, 24))
 	hp = _label(panel, "HP   100", 24)
 	_place(hp, Vector2(14, 36), Vector2(104, 34))
 	movement = _label(panel, "IDLE", 12, MUTED)
@@ -305,17 +391,23 @@ func _build_ui() -> void:
 	controls.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	controls.add_theme_stylebox_override("panel", _style(Color("#12222bed"), Color("#294856")))
 	hud.add_child(controls)
-	_place(controls, Vector2(825, 548), Vector2(303, 76))
-	grenade = _label(controls, "G   GRENADE READY", 15, GOLD)
-	_place(grenade, Vector2(12, 7), Vector2(280, 25))
-	_place(_label(controls, "1 SHOTGUN / 2 AUTO / 3 PISTOL", 12), Vector2(12, 31), Vector2(280, 20))
-	_place(_label(controls, "4 MELEE / 5 LONG-RANGE / R RELOAD", 12, MUTED), Vector2(12, 50), Vector2(281, 17))
+	_place(controls, Vector2(795, 525), Vector2(333, 99))
+	grenade = _label(controls, "HOLD G  /  GRENADE", 15, GOLD)
+	_place(grenade, Vector2(12, 7), Vector2(306, 25))
+	_place(_label(controls, "SCROLL SWAP  /  HOLD WHEEL SELECT", 12), Vector2(12, 31), Vector2(280, 20))
+	_place(_label(controls, "RMB AIM  /  E MELEE  /  R RELOAD", 12, MUTED), Vector2(12, 50), Vector2(281, 17))
 
 	crosshair = Control.new()
 	crosshair.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	crosshair.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hud.add_child(crosshair)
 	crosshair.draw.connect(_draw_crosshair)
+	wheel_overlay = Control.new()
+	wheel_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	wheel_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	hud.add_child(wheel_overlay)
+	wheel_overlay.draw.connect(_draw_weapon_wheel)
+	wheel_overlay.hide()
 
 	menu = Control.new()
 	menu.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -327,20 +419,25 @@ func _build_ui() -> void:
 	var card := Panel.new()
 	card.add_theme_stylebox_override("panel", _style(Color("#0b1a25f4"), Color("#33586a"), 16))
 	menu.add_child(card)
-	_place(card, Vector2(234, 104), Vector2(684, 430))
-	_place(_label(card, "FIELD TEST   /   01      •      DESKTOP BUILD", 15, AQUA), Vector2(35, 26), Vector2(611, 27))
+	_place(card, Vector2(222, 80), Vector2(708, 484))
+	_place(_label(card, "FIELD TEST   /   02      •      DESKTOP BUILD", 15, AQUA), Vector2(35, 26), Vector2(611, 27))
 	title_label = _label(card, "CRACKSHOT", 70)
 	_place(title_label, Vector2(29, 52), Vector2(625, 96))
 	subhead = _label(card, "", 17, GOLD)
 	_place(subhead, Vector2(35, 160), Vector2(608, 26))
-	var explanation := _label(card, "Press Q to transform your weapon. Switch guns to carry the\nsame super window across all five weapon roles.", 18, PAPER)
+	var explanation := _label(card, "Press Q to transform your weapon. Switch guns to carry the\nsame super window across all four guns.", 18, PAPER)
 	_place(explanation, Vector2(35, 204), Vector2(605, 61))
-	var keyboard := _label(card, "WASD MOVE   •   SHIFT SPRINT   •   C OR CTRL SLIDE / CROUCH\nSPACE JUMP   •   MOUSE FIRE   •   R RELOAD   •   G GRENADE", 13, MUTED)
-	_place(keyboard, Vector2(35, 278), Vector2(606, 48))
-	play_button = _menu_button(card, "ENTER THE RANGE", Vector2(35, 343), Vector2(358, 55), true)
+	var keyboard := _label(card, "WASD MOVE   /   SHIFT SPRINT   /   C SLIDE   /   SPACE DOUBLE JUMP\nLMB FIRE   /   RMB AIM   /   E MELEE   /   R RELOAD   /   HOLD G GRENADE\nSCROLL TO SWAP   /   HOLD MIDDLE MOUSE FOR THE WEAPON WHEEL", 13, MUTED)
+	_place(keyboard, Vector2(35, 263), Vector2(632, 66))
+	play_button = _menu_button(card, "ENTER THE RANGE", Vector2(35, 356), Vector2(402, 52), true)
 	play_button.pressed.connect(_start)
-	var restart := _menu_button(card, "RESET RANGE", Vector2(407, 343), Vector2(242, 55), false)
+	var restart := _menu_button(card, "RESET RANGE", Vector2(452, 356), Vector2(220, 52), false)
 	restart.pressed.connect(_restart_pressed)
+	var respawn := _menu_button(card, "RESPAWN TARGETS & ENEMIES", Vector2(35, 420), Vector2(637, 41), false)
+	respawn.pressed.connect(func() -> void:
+		_respawn_targets()
+		subhead.text = "Targets and enemies are back. Your loadout is unchanged."
+	)
 
 func _menu_button(parent: Node, title: String, pos: Vector2, extent: Vector2, primary: bool) -> Button:
 	var b := Button.new()
@@ -357,7 +454,19 @@ func _menu_button(parent: Node, title: String, pos: Vector2, extent: Vector2, pr
 	return b
 
 func _draw_crosshair() -> void:
+	if wheel_open:
+		return
 	var center := crosshair.size * 0.5
+	if aimed:
+		if arsenal.slot == 3:
+			_draw_rifle_scope(center)
+		else:
+			for side in [-1.0, 1.0]:
+				var middle := center + Vector2(side * 10.0, 4.0)
+				crosshair.draw_line(middle, middle + Vector2(0.0, -7.0), AQUA, 1.5, true)
+	if arsenal.slot == 2:
+		for world_point: Vector3 in arsenal.get_lock_points():
+			_draw_lock_brackets(player.camera.unproject_position(world_point))
 	var state: Dictionary = arsenal.get_status()
 	var takes_hit := float(state.get("hit_flash", 0.0)) > 0.0
 	var normal := Color(0.8, 0.98, 1.0, 0.91)
@@ -365,6 +474,60 @@ func _draw_crosshair() -> void:
 	if takes_hit:
 		for v in [Vector2(-1,-1), Vector2(1,-1), Vector2(-1,1), Vector2(1,1)]:
 			crosshair.draw_line(center + v * 5.0, center + v * 10.0, GOLD, 2.0, true)
+	if aimed and arsenal.slot == 3:
+		return
 	for v in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
 		crosshair.draw_line(center + v * 5.0, center + v * 10.0, color, 1.5, true)
 	crosshair.draw_circle(center, 1.45, color)
+
+func _draw_rifle_scope(center: Vector2) -> void:
+	var radius := minf(center.x, center.y) * 0.81
+	for segment in 80:
+		var a := TAU * float(segment) / 80.0
+		var b := TAU * float(segment + 1) / 80.0
+		var a_dir := Vector2.from_angle(a)
+		var b_dir := Vector2.from_angle(b)
+		var extent := center.length() + 4.0
+		crosshair.draw_colored_polygon(PackedVector2Array([center + a_dir * radius, center + a_dir * extent, center + b_dir * extent, center + b_dir * radius]), Color("#050c17f2"))
+	crosshair.draw_arc(center, radius, 0.0, TAU, 80, Color("#97b9d2"), 2.0, true)
+	crosshair.draw_arc(center, radius - 7.0, 0.0, TAU, 80, Color("#2c435e"), 1.0, true)
+	for direction in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
+		crosshair.draw_line(center + direction * 9.0, center + direction * radius * 0.88, Color("#aacde6b8"), 1.0, true)
+	crosshair.draw_circle(center, 2.0, GOLD, true, -1.0, true)
+	for tick in [20.0, 39.0, 58.0, 77.0]:
+		crosshair.draw_line(center + Vector2(-4.0, tick), center + Vector2(4.0, tick), AQUA, 1.0, true)
+
+func _draw_lock_brackets(at: Vector2) -> void:
+	for x in [-1.0, 1.0]:
+		for y in [-1.0, 1.0]:
+			var corner := at + Vector2(x, y) * 16.0
+			crosshair.draw_line(corner, corner - Vector2(x * 7, 0), GOLD, 2, true)
+			crosshair.draw_line(corner, corner - Vector2(0, y * 7), GOLD, 2, true)
+	crosshair.draw_circle(at, 2.5, GOLD, true, -1.0, true)
+
+func _draw_weapon_wheel() -> void:
+	var center := wheel_overlay.size * 0.5
+	wheel_overlay.draw_rect(Rect2(Vector2.ZERO, wheel_overlay.size), Color("#050d18bd"))
+	wheel_overlay.draw_circle(center, 151.0, Color("#0b1728ec"), true, -1.0, true)
+	wheel_overlay.draw_arc(center, 154.0, 0.0, TAU, 64, Color("#526b8f"), 1.5, true)
+	var font := ThemeDB.fallback_font
+	for slot_idx in SLOT_LABELS.size():
+		var direction := -PI * 0.5 + slot_idx * PI * 0.5
+		var poly := PackedVector2Array()
+		for step in range(13):
+			var angle := direction + lerpf(-0.73, 0.73, float(step) / 12.0)
+			poly.append(center + Vector2.from_angle(angle) * 148.0)
+		for step in range(12, -1, -1):
+			var angle := direction + lerpf(-0.73, 0.73, float(step) / 12.0)
+			poly.append(center + Vector2.from_angle(angle) * 49.0)
+		var accent: Color = WHEEL_ACCENT[slot_idx]
+		var selected := slot_idx == wheel_slot
+		wheel_overlay.draw_colored_polygon(poly, accent.darkened(0.64) if selected else Color("#162638"))
+		wheel_overlay.draw_arc(center, 147.0, direction - 0.73, direction + 0.73, 16, accent if selected else Color("#2c4056"), 3.0 if selected else 1.0, true)
+		var label_pos := center + Vector2.from_angle(direction) * 100.0
+		var signum := "0%d" % (slot_idx + 1)
+		var name: String = SLOT_LABELS[slot_idx]
+		wheel_overlay.draw_string(font, label_pos + Vector2(-32, -5), signum, HORIZONTAL_ALIGNMENT_CENTER, 64, 11, accent)
+		wheel_overlay.draw_string(font, label_pos + Vector2(-51, 15), name, HORIZONTAL_ALIGNMENT_CENTER, 102, 12, PAPER)
+	wheel_overlay.draw_string(font, center + Vector2(-35, 4), "SELECT", HORIZONTAL_ALIGNMENT_CENTER, 70, 11, MUTED)
+	wheel_overlay.draw_string(font, center + Vector2(-170, 183), "MOVE MOUSE OR SCROLL   /   RELEASE TO EQUIP", HORIZONTAL_ALIGNMENT_CENTER, 340, 13, PAPER)

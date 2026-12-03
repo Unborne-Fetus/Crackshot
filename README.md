@@ -4,13 +4,13 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
-## Field Test 01
+## Field Test 02
 
-- Walk, sprint, crouch, slide and jump with aim independent of locomotion. Crouch while sprinting to slide; clear the low passage before standing.
-- Shotgun, full-auto, pistol, energy melee and long-range weapon. Reload magazines with unlimited reserve ammo.
+- Walk, sprint, crouch, slide and double-jump with aim independent of locomotion. Crouch while sprinting to slide; clear the low passage before standing.
+- Shotgun, full-auto, pistol, and long-range rifle. Reload magazines with unlimited reserve ammo. Press E for an instant close-range melee KO without unequipping your gun. The pistol super locks onto unobstructed targets in the field of view.
 - Activate an on-demand, timed super. Swap weapons to use a different enhanced form on the same countdown. There is no shot cap and neither swapping nor pressing the activation key again refreshes the active window. Supers emphasize their weapons' strengths with tradeoffs, rather than replacing normal gunplay.
-- Throw a grenade to test area damage and break specially marked arena pieces. Destruction is authored and limited, not a whole-map simulation.
-- The range has near, middle and distant targets plus a basic robot adversary. Models are original procedural Godot 3D geometry, not imported game assets.
+- Hold G to preview the path, then release to throw an impact grenade. It can break specially marked arena pieces. Destruction is authored and limited, not a whole-map simulation.
+- The expanded range has near, middle and distant targets plus a basic robot adversary. The Pause menu can respawn targets and enemies without resetting your loadout or the breach. Models are original procedural Godot 3D geometry, not imported game assets.
 
 ## Controls
 
@@ -20,12 +20,16 @@ An original first-person Godot prototype about carrying one super-weapon window 
 | Mouse | Look |
 | Shift | Sprint |
 | C / Ctrl | Crouch; slide while sprinting |
-| Space | Jump |
-| Left click | Fire or melee |
-| 1 / 2 / 3 / 4 / 5 | Shotgun / full-auto / pistol / melee / long-range |
+| Space | Jump; press again in midair to double-jump |
+| Left click | Fire |
+| Right click (hold) | Aim down sights; scope on the rifle |
+| E | Quick melee strike |
+| 1 / 2 / 3 / 4 | Shotgun / full-auto / pistol / rifle |
+| Wheel up/down | Cycle weapons |
+| Middle mouse (hold) | Open weapon wheel; point or scroll and release to equip |
 | R | Reload |
-| Q | Activate or carry a super (switch weapons with 1–5) |
-| G | Grenade |
+| Q | Activate or carry a super (switch weapons with scroll or 1–4) |
+| G (hold / release) | Preview / throw impact grenade |
 | Esc | Release the pointer / pause |
 
 ## Develop
@@ -36,6 +40,9 @@ Open `project.godot` in Godot 4.7.2 with the Compatibility renderer and run the 
 godot --headless --path . --import
 godot --headless --path . --script res://tests/smoke.gd
 godot --headless --path . --script res://tests/movement.gd
+godot --headless --path . --script res://tests/foundation.gd
+godot --headless --path . --script res://tests/combat_controls.gd
+godot --headless --path . --script res://tests/visual_arena.gd
 mkdir -p build/web
 godot --headless --path . --export-release Web build/web/index.html
 python3 -m http.server 8080 --directory build/web

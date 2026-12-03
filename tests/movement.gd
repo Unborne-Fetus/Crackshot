@@ -104,6 +104,122 @@ func check() -> void:
 		if p.velocity.y > 2.0:
 			launched = true
 	expect("pre-pause jump edge does not launch on resume", not launched)
+
+	p.reset_player(Vector3(18,0.12,0))
+	for i in 20:
+		await physics_frame
+	Input.action_press("move_forward")
+	Input.action_press("sprint")
+	for i in 22:
+		await physics_frame
+	var jump_origin: float = p.global_position.y
+	var jump_peak: float = jump_origin
+	Input.action_press("jump")
+	for i in 24:
+		await physics_frame
+		jump_peak = maxf(jump_peak, p.global_position.y)
+	expect("first jump reaches the raised apex; holding jump never spends the second", jump_peak - jump_origin > 1.52 and p._air_jump_available)
+	Input.action_release("jump")
+	await physics_frame
+	var chain_speed: float = Vector2(p.velocity.x, p.velocity.z).length()
+	Input.action_press("jump")
+	await physics_frame
+	await physics_frame
+	expect("a fresh second tap lifts in air and retains horizontal speed",
+		p.velocity.y > 6.0 and not p._air_jump_available and Vector2(p.velocity.x, p.velocity.z).length() > chain_speed * 0.98)
+	Input.action_release("jump")
+	await physics_frame
+	var before_third: float = p.velocity.y
+	Input.action_press("jump")
+	await physics_frame
+	await physics_frame
+	expect("a third airborne press cannot push off", p.velocity.y < before_third and not p._air_jump_available)
+	Input.action_release("jump")
+	Input.action_release("move_forward")
+	Input.action_release("sprint")
+	for i in 90:
+		await physics_frame
+	expect("landing restores the second jump", p.is_on_floor() and p._air_jump_available)
+
+	fixture(Vector3(30,4.5,0), Vector3(4,1,4))
+	p.reset_player(Vector3(30,5.12,0))
+	for i in 20:
+		await physics_frame
+	Input.action_press("move_forward")
+	for i in 60:
+		await physics_frame
+		if not p.is_on_floor():
+			break
+	expect("ledge fixture enters coyote window", not p.is_on_floor() and p.global_position.y > 4.6)
+	Input.action_press("jump")
+	await physics_frame
+	await physics_frame
+	expect("coyote jump remains the ground jump, preserving the second tap",
+		p.velocity.y > 8.0 and p._air_jump_available)
+	Input.action_release("jump")
+	Input.action_release("move_forward")
+	p.reset_player(Vector3(19,0.12,0))
+	expect("reset removes old camera position and restores air jump",
+		p.camera.global_position.is_equal_approx(Vector3(19,1.77,0)) and p._air_jump_available)
+
+	var motion := InputEventMouseMotion.new()
+	motion.relative = Vector2(270.0, -190.0)
+	motion.screen_relative = Vector2(30.0, -11.0)
+	p._apply_mouse_motion(motion)
+	var original_aim: Vector3 = p.camera.global_basis.z
+	expect("look is immediate and uses unscaled pixel delta",
+		is_equal_approx(p.rotation.y, -30.0 * p.look_sensitivity) and original_aim.y < 0.0)
+	p.reset_player(Vector3(19,0.12,0))
+	motion.relative = Vector2(15.0, -2.0)
+	p._apply_mouse_motion(motion)
+	expect("viewport scale cannot change the same raw aim movement", p.camera.global_basis.z.is_equal_approx(original_aim))
+	p.aim_fov = 38.0
+	for i in 45:
+		await physics_frame
+	expect("scope narrows camera FOV smoothly", absf(p.camera.fov - 38.0) < 0.3)
+	p.aim_fov = 0.0
+	for i in 45:
+		await physics_frame
+	expect("unscoping returns smoothly to base FOV", absf(p.camera.fov - p.base_fov) < 0.3)
+
+	fixture(Vector3(36,3.20,0), Vector3(4,0.16,4))
+	p.reset_player(Vector3(36,0.12,0))
+	for i in 20:
+		await physics_frame
+	Input.action_press("jump")
+	var maximum_feet: float = 0.0
+	var head_hit := false
+	for i in 19:
+		await physics_frame
+		maximum_feet = maxf(maximum_feet, p.global_position.y)
+		head_hit = head_hit or p.is_on_ceiling()
+	Input.action_release("jump")
+	await physics_frame
+	Input.action_press("jump")
+	for i in 16:
+		await physics_frame
+		maximum_feet = maxf(maximum_feet, p.global_position.y)
+	Input.action_release("jump")
+	expect("neither jump passes through the overhead collision", head_hit and maximum_feet < 1.33)
+
+	p.reset_player(Vector3(19,0.12,0))
+	for i in 20:
+		await physics_frame
+	var old_fps_limit := Engine.max_fps
+	Engine.max_fps = 180
+	Input.action_press("move_forward")
+	var prior_body: Vector3 = p.global_position
+	var prior_view: Vector3 = p.camera.global_position
+	var translated_between_ticks := false
+	for i in 90:
+		await process_frame
+		if p.global_position.is_equal_approx(prior_body) and absf(p.camera.global_position.z - prior_view.z) > 0.0003:
+			translated_between_ticks = true
+		prior_body = p.global_position
+		prior_view = p.camera.global_position
+	Input.action_release("move_forward")
+	Engine.max_fps = old_fps_limit
+	expect("the rendered camera advances between fixed player physics updates", translated_between_ticks)
 	if failed == 0:
-		print("CRACKSHOT MOVEMENT PASS: five movement states, slide-jump, low camera, and pause")
+		print("CRACKSHOT MOVEMENT PASS: states, slide-jump, double-jump, ceiling, pause, raw look, and scope")
 	quit(0 if failed == 0 else 1)

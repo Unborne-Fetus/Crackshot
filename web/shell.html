@@ -27,7 +27,7 @@ a{color:#9bf6ef}
 <canvas id="canvas" tabindex="0" aria-label="Crackshot first-person game">This game needs a browser with WebGL 2 support.</canvas>
 <main id="loading" aria-live="polite">
 <section class="card">
-<div class="kicker">ORIGINAL PROTOTYPE / FIELD TEST 01</div>
+<div class="kicker">ORIGINAL PROTOTYPE / FIELD TEST 02</div>
 <h1>CRACKSHOT</h1>
 <p id="status">Loading the range…</p>
 <progress id="progress" max="100" aria-label="Loading progress"></progress>
@@ -39,6 +39,11 @@ a{color:#9bf6ef}
 <script>
 (() => {
   const canvas = document.querySelector("#canvas");
+  // Keep browser autoscroll and context menus out of the game controls.
+  for (const name of ["pointerdown", "mousedown", "auxclick"]) {
+    canvas.addEventListener(name, event => { if (event.button === 1) event.preventDefault(); });
+  }
+  canvas.addEventListener("contextmenu", event => event.preventDefault());
   const loading = document.querySelector("#loading");
   const status = document.querySelector("#status");
   const bar = document.querySelector("#progress");

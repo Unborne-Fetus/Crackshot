@@ -37,11 +37,33 @@ func _run() -> void:
 	game.arena.set_ai_active(false)
 	var a = game.arsenal
 	var names: Dictionary = {}
-	for i in range(5):
+	for i in range(4):
 		a.select_weapon(i)
 		var s: Dictionary = a.get_status()
 		names[s.get("weapon", "")] = true
-	_expect(names.size() == 5, "all five weapon roles are selectable")
+	_expect(names.size() == 4, "four guns are selectable; melee is not a slot")
+
+	game._input(_mouse(MOUSE_BUTTON_WHEEL_UP))
+	_expect(a.slot == 2, "wheel up goes backward from the rifle")
+	game._input(_mouse(MOUSE_BUTTON_WHEEL_DOWN))
+	_expect(a.slot == 3, "wheel down goes forward to the rifle")
+	game._input(_mouse(MOUSE_BUTTON_WHEEL_DOWN))
+	_expect(a.slot == 0, "weapon scroll wraps across the four guns")
+	game._input(_mouse(MOUSE_BUTTON_MIDDLE))
+	_expect(game.wheel_open and a.input_suspended, "middle mouse opens the radial selector and suspends combat")
+	var camera_yaw: float = game.player.rotation.y
+	var pointer := InputEventMouseMotion.new()
+	pointer.relative = Vector2(67, 0)
+	game._input(pointer)
+	_expect(game.wheel_slot == 1 and is_equal_approx(game.player.rotation.y, camera_yaw), "rightward wheel motion selects automatic without steering")
+	game._input(_mouse(MOUSE_BUTTON_MIDDLE, false))
+	_expect(not game.wheel_open and not a.input_suspended and a.slot == 1, "release equips highlighted gun")
+	Input.action_press(&"aim")
+	game._process(0.2)
+	_expect(game.aimed and game.player.aim_fov > 0.0, "right mouse enters aim mode")
+	Input.action_release(&"aim")
+	game._process(0.2)
+	_expect(not game.aimed and game.player.aim_fov == 0.0, "right mouse release leaves aim mode")
 
 	a.select_weapon(2)
 	a.tick_timers(0.02)
@@ -58,7 +80,7 @@ func _run() -> void:
 	_expect(not a.request_fire(), "end-of-reload press waits until the magazine is ready")
 	a.tick_timers(0.09)
 	_expect(int(a.get_status().get("magazine", -1)) == pistol_mag - 1, "click near reload finish fires once after refill")
-	a.select_weapon(4)
+	a.select_weapon(3)
 	a.request_fire()
 	a.select_weapon(0)
 	a.tick_timers(0.20)
@@ -81,7 +103,7 @@ func _run() -> void:
 	var partial := float(a.get_status().get("super_remaining", 0.0))
 	_expect(partial < full and partial > 0.0, "special spends time independent of firing")
 	var previous_name := str(a.get_status().get("super_name", ""))
-	a.select_weapon(4)
+	a.select_weapon(3)
 	_expect(is_equal_approx(float(a.get_status().get("super_remaining", 0.0)), partial), "weapon swap preserves time remaining")
 	_expect(previous_name != str(a.get_status().get("super_name", "")), "each weapon has its own special")
 	_expect(not a.activate_super(), "pressing Q during the special does not refill the clock")
@@ -113,3 +135,9 @@ func _run() -> void:
 	if failures == 0:
 		print("CRACKSHOT SMOKE PASS: roles, buffered fire/reload, pointer capture, shared super timer, grenade, reset")
 	quit(0 if failures == 0 else 1)
+
+func _mouse(button: MouseButton, down := true) -> InputEventMouseButton:
+	var event := InputEventMouseButton.new()
+	event.button_index = button
+	event.pressed = down
+	return event
