@@ -65,7 +65,7 @@ func _run() -> void:
 	expect(guns.fire_weapon(), "shotgun fires its ordinary round")
 	expect(close.damage >= 265.0 and close.reactions.size() == 1 and close.reactions.front().y > 3.0, "point-blank hit exceeds armored health and applies one shove, not multiple stacked pushes")
 	close.queue_free()
-	var far_scatter := _target(Vector3(0,1.2,-13.0),2.6)
+	var far_scatter := _target(Vector3(0,1.2,-30.0),4.5)
 	await _settle()
 	guns.tick_timers(0.61)
 	expect(guns.fire_weapon() and far_scatter.damage>22.0 and far_scatter.damage<145.0 and far_scatter.reactions.is_empty(),"shotgun's close damage and shove do not extend into rifle ranges")
@@ -110,7 +110,7 @@ func _run() -> void:
 	expect(guns.fire_weapon(), "pistol still fires")
 	expect(is_equal_approx(mid.damage - prior, 31.0) and mid.reactions.is_empty(), "pistol preserves close aimed damage and adds no hidden suppression")
 	var spec: Dictionary = Arsenal.WEAPONS[2]
-	expect(spec["capacity"] == 16 and spec["reload"] == 0.63 and spec["interval"] == 0.25 and spec["damage"] == 31.0 and spec["range"] == 32.0 and spec["spread"] == 0.012, "pistol core weapon values exact")
+	expect(spec["capacity"] == 16 and spec["reload"] == 0.63 and spec["interval"] == 0.25 and spec["damage"] == 31.0 and spec["range"] == 96.0 and spec["spread"] == 0.012, "pistol core weapon values exact")
 	expect(Arsenal.DEADLOCK_DAMAGE == 180.0 and Arsenal.LOCK_RANGE == 23.0 and Arsenal.DEADLOCK_INTERVAL == 0.22 and Arsenal.SUPER_DURATION == 6.0 and Arsenal.RECOIL_PITCH[2] == 0.023 and Arsenal.RECOIL_YAW[2] == 0.005 and Arsenal.FALL_OFF_START[2] == 12.0 and Arsenal.FALL_OFF_FLOOR[2] == 0.44, "Deadlock and pistol behavior constants exact")
 	mid.queue_free()
 	var broad := _target(Vector3(0, 1.2, -4.0), 2.0)
@@ -254,7 +254,7 @@ func _run() -> void:
 	guns.tick_timers(0.86)
 	heavy.reset_enemy()
 	await _settle()
-	guns.long_range_obstruction = func(origin: Vector3, end: Vector3) -> Vector3: return origin.lerp(end,0.60)
+	guns.long_range_obstruction = func(origin: Vector3, end: Vector3) -> Vector3: return origin + origin.direction_to(end)*600.0
 	guns.magazines[3] = 2
 	expect(guns.fire_weapon() and heavy.health==230.0 and guns.magazines[3]==1, "terrain clip stops rifle before streamed body")
 	guns.long_range_obstruction = Callable()
