@@ -58,9 +58,17 @@ func _run() -> void:
 	var previous_range: float = 22.5 * ((1.25 + sqrt(1.25 * 1.25 + 32.0 * 1.55)) / 16.0)
 	_expect(prediction["has_impact"] and is_equal_approx(Vector3(launch["velocity"]).z, -33.75)
 		and absf((Vector3(launch["origin"]).z - endpoint.z) / previous_range - 1.5) < 0.01, "throw goes 1.5x farther without changing time aloft")
-	_expect(arsenal.press_grenade() and arsenal.get_status()["grenade_aiming"], "holding G begins preview immediately")
+	_expect(arsenal.press_grenade() and arsenal.get_status()["grenade_aiming"] and arsenal.is_grenade_prepared(), "holding G begins preview immediately")
+	var ammo: int = arsenal.magazines[0]
+	_expect(not arsenal.request_fire() and not arsenal.fire_weapon() and not arsenal._fire_round({}) and arsenal.magazines[0] == ammo,
+		"preparing a grenade blocks fresh, held-auto, and lower-level shooting")
 	arsenal.tick_timers(0.29)
-	_expect(arsenal.release_grenade_input() and arsenal._grenades.size() == 1, "deliberate hold-release always throws immediately")
+	_expect(not arsenal.request_fire() and arsenal.magazines[0] == ammo,
+		"a held grenade never fires or queues a shot, even if G is held longer")
+	_expect(arsenal.release_grenade_input() and arsenal._grenades.size() == 1 and not arsenal.is_grenade_prepared(),
+		"deliberate hold-release always throws immediately and clears the fire lock")
+	_expect(not arsenal.press_grenade() and arsenal.fire_weapon() and arsenal.magazines[0] == ammo - 1,
+		"fire is immediately available once the grenade leaves; a failed cooldown press does not soft-lock firing")
 	for i: int in range(180):
 		arsenal._tick_grenades(Arsenal.GRENADE_STEP)
 		if not detonations.is_empty():
@@ -75,9 +83,12 @@ func _run() -> void:
 	arsenal.tick_timers(0.06)
 	_expect(not arsenal.release_grenade_input() and arsenal.get_status()["grenade_pending"] and arsenal._grenades.is_empty(),
 		"first quick release waits instead of accidentally launching")
+	_expect(arsenal.is_grenade_prepared() and not arsenal.request_fire() and not arsenal.fire_weapon() and arsenal.magazines[0] == 8,
+		"waiting for the second tap still holds the grenade and prevents firing")
 	arsenal.tick_timers(0.10)
 	_expect(arsenal.press_grenade() and arsenal._grenades.size() == 1 and arsenal._grenades[0].get("roll", false),
 		"second press promptly launches one roll")
+	_expect(not arsenal.is_grenade_prepared() and arsenal.fire_weapon(), "throwing the roll lets the gun fire without waiting for the fuse")
 	_expect(not arsenal.release_grenade_input() and not arsenal.press_grenade(), "second release and further presses don't double-launch")
 	arsenal._tick_grenades(0.12)
 	var rolling: Node3D = arsenal._grenades[0]["mesh"]
@@ -97,6 +108,41 @@ func _run() -> void:
 		"open ground roll travels, then expires on a short fuse")
 
 	arsenal.reset_arsenal()
+	_expect(arsenal.roll_grenade(), "stationary control roll launches")
+	arsenal._tick_grenades(0.20)
+	var stationary_roll: Node3D = arsenal._grenades[0]["mesh"]
+	var stationary_path: Vector3 = stationary_roll.global_position
+	arsenal.reset_arsenal()
+	var sprint_and_strafe := Vector3(4.25, 3.50, -7.0)
+	actor.velocity = sprint_and_strafe
+	_expect(arsenal.roll_grenade(), "moving roll launches while sprinting or strafing")
+	var moving: Dictionary = arsenal._grenades[0]
+	var expected_velocity := Vector3(4.25, 0, -Arsenal.GRENADE_ROLL_SPEED - 7.0)
+	_expect(Vector3(moving["direction"]).is_equal_approx(expected_velocity.normalized())
+		and is_equal_approx(float(moving["roll_speed"]), expected_velocity.length()),
+		"roll carries full planar forward and side momentum, but no vertical speed")
+	arsenal._tick_grenades(0.20)
+	var moving_roll: Node3D = moving["mesh"]
+	_expect(moving_roll.global_position.x > stationary_path.x + 0.65
+		and moving_roll.global_position.z < stationary_path.z - 1.1
+		and is_equal_approx(moving_roll.global_position.y, Arsenal.GRENADE_ROLL_HEIGHT)
+		and actor.velocity.is_equal_approx(sprint_and_strafe),
+		"actual roll travels farther in the inherited direction while the player's movement is untouched")
+	actor.velocity = Vector3.ZERO
+
+	arsenal.reset_arsenal()
+	arsenal.select_weapon(1)
+	_expect(not arsenal.request_fire() and arsenal._pending_fire_remaining > 0.0,
+		"a shot can be buffered normally during equipping")
+	_expect(arsenal.press_grenade() and arsenal._pending_fire_remaining == 0.0,
+		"pressing G clears a shot that was already buffered")
+	arsenal.tick_timers(0.18)
+	_expect(arsenal.magazines[1] == 40 and not arsenal.fire_weapon(),
+		"no delayed automatic shot slips through the grenade lock")
+	_expect(arsenal.release_grenade_input() and arsenal.magazines[1] == 40,
+		"throwing does not replay blocked shots")
+
+	arsenal.reset_arsenal()
 	arsenal.press_grenade()
 	arsenal.tick_timers(0.05)
 	arsenal.release_grenade_input()
@@ -114,6 +160,7 @@ func _run() -> void:
 	arsenal.tick_timers(0.26)
 	_expect(arsenal._grenades.size() == 1 and not arsenal._grenades[0].get("roll", false),
 		"single quick tap throws after its double-tap window")
+	_expect(not arsenal.is_grenade_prepared() and arsenal.fire_weapon(), "single tap restores fire only once its delayed throw actually happens")
 	if failures == 0:
-		print("CRACKSHOT GRENADE PASS: new magazines, extended preview, double-tap ground roll, wall impact, fuse, pause/wheel cancellation")
+		print("CRACKSHOT GRENADE PASS: new magazines, extended preview, momentum-preserving rolls, fire lock before release, wall impact and cancellation")
 	quit(0 if failures == 0 else 1)

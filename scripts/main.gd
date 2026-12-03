@@ -19,7 +19,7 @@ var player
 var arsenal
 var arena
 var current_range: int = ARENA.RangeId.PLATES
-const RANGE_NAMES := ["PRESSURE HALL", "SENTRY FOUNDRY", "TUTORIAL"]
+const RANGE_NAMES := ["PRESSURE HALL", "SENTRY FOUNDRY", "TUTORIAL", "ASHFALL YARD"]
 var playing: bool = false
 var started: bool = false
 var dead: bool = false
@@ -37,6 +37,8 @@ var hud: Control
 var menu: Control
 var crosshair: Control
 var hp: Label
+var shield_label: Label
+var shield_overlay: Control
 var score_label: Label
 var target_hits: int = 0
 var robot_down: bool = false
@@ -112,8 +114,8 @@ func _install_controls() -> void:
 	_physical(&"special", KEY_TAB)
 	_physical(&"grenade", KEY_G)
 	_physical(&"melee", KEY_F)
-	_physical(&"lean_left", KEY_Q)
-	_physical(&"lean_right", KEY_E)
+	_physical(&"dash", KEY_Q)
+	_physical(&"energy_shield", KEY_E)
 	_physical(&"weapon_1", KEY_1)
 	_physical(&"weapon_2", KEY_2)
 	_physical(&"weapon_3", KEY_3)
@@ -134,6 +136,11 @@ func _input(event: InputEvent) -> void:
 	if not playing or not capture_confirmed:
 		return
 	if event.is_action(&"special"):
+		get_viewport().set_input_as_handled()
+		return
+	if event.is_action(&"energy_shield"):
+		if event.is_action_pressed(&"energy_shield") and not wheel_open:
+			player.activate_energy_shield()
 		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventMouseButton:
@@ -205,7 +212,7 @@ func _process(delta: float) -> void:
 	_sync_zone()
 	if wheel_open:
 		wheel_overlay.queue_redraw()
-	_set_aim(playing and capture_confirmed and arsenal.active and not wheel_open and not player.is_sprinting and not arsenal.is_melee_active() and not arsenal.is_super_handling() and Input.is_action_pressed(&"aim"))
+	_set_aim(playing and capture_confirmed and arsenal.active and not wheel_open and not player.is_sprinting and not arsenal.is_melee_active() and not arsenal.is_super_handling() and not arsenal.is_grenade_prepared() and Input.is_action_pressed(&"aim"))
 	var state: Dictionary = arsenal.get_status()
 	var remaining := float(state.get("super_remaining", 0.0))
 	var duration := maxf(0.01, float(state.get("super_duration", 6.0)))
@@ -237,7 +244,18 @@ func _process(delta: float) -> void:
 		grenade_icon.queue_redraw()
 	timer_bar.value = remaining / duration if transformed else 1.0
 	timer_bar.modulate = GOLD if transformed else AQUA
+	_update_shield_ui()
 	crosshair.queue_redraw()
+
+func _update_shield_ui() -> void:
+	var active_seconds: float = player.shield_remaining
+	var charge: int = player.shield_kills
+	var enough: bool = charge >= PLAYER.SHIELD_KILL_COST
+	shield_label.text = "E %.1fs" % active_seconds if active_seconds > 0.0 else ("E READY" if enough else "E %d/%d" % [charge, PLAYER.SHIELD_KILL_COST])
+	shield_label.modulate = AQUA if active_seconds > 0.0 or enough else MUTED
+	shield_overlay.visible = active_seconds > 0.0
+	if shield_overlay.visible:
+		shield_overlay.queue_redraw()
 
 func _target_down() -> void:
 	_update_score()
@@ -255,7 +273,8 @@ func _update_score() -> void:
 	for plate in nearby_targets:
 		if plate.gone:
 			target_hits += 1
-	for bot in arena.enemies:
+	var nearby_bots: Array = arena.zone_enemies(current_range)
+	for bot in nearby_bots:
 		if not bot.enabled:
 			robot_hits += 1
 	var missing_cells := 0
@@ -264,14 +283,19 @@ func _update_score() -> void:
 		missing_cells += wall.broken_cell_count
 		total_cells += wall.cells.size()
 	breached = missing_cells > 0
-	robot_down = arena.enemy_count > 0 and robot_hits == arena.enemy_count
+	robot_down = not nearby_bots.is_empty() and robot_hits == nearby_bots.size()
 	if not is_instance_valid(score_label):
 		return
 	var zone_name: String = RANGE_NAMES[current_range]
-	var progress := "ROBOTS %d/%d" % [robot_hits, int(arena.enemy_count)] if current_range == ARENA.RangeId.ROBOTS else "PLATES %d/%d" % [target_hits, nearby_targets.size()]
-	score_label.text = "%s  /  %s" % [zone_name, progress]
+	var plates := "PLATES %d/%d" % [target_hits, nearby_targets.size()]
+	var threats := "%s %d/%d" % ["REMNANTS" if current_range == ARENA.RangeId.EXTERIOR else "DUMMIES", robot_hits, nearby_bots.size()]
+	if current_range == ARENA.RangeId.TUTORIAL:
+		score_label.text = "%s  /  %s\n%s" % [zone_name, plates, threats]
+	else:
+		score_label.text = "%s  /  %s" % [zone_name, plates if current_range == ARENA.RangeId.PLATES else threats]
 	if breached:
-		score_label.text += "\n%d/%d CELLS OUT" % [missing_cells, total_cells]
+		var divider := "   •   " if current_range == ARENA.RangeId.TUTORIAL else "\n"
+		score_label.text += divider + "%d/%d CELLS OUT" % [missing_cells, total_cells]
 
 func _health_changed(value: float) -> void:
 	if is_instance_valid(hp):
@@ -347,7 +371,7 @@ func _respawn_targets() -> void:
 
 func _range_respawn_pressed() -> void:
 	_respawn_targets()
-	subhead.text = "ROBOTS RESET" if current_range == ARENA.RangeId.ROBOTS else "TARGETS RESET"
+	subhead.text = ["TARGETS RESET", "DUMMIES RESET", "DRILLS RESET", "ENCOUNTERS RESET"][current_range]
 
 func _pause(on_death: bool) -> void:
 	_close_weapon_wheel(false)
@@ -365,7 +389,7 @@ func _pause(on_death: bool) -> void:
 	_sync_zone()
 	subhead.text = RANGE_NAMES[current_range]
 	play_button.text = "REDEPLOY" if on_death else ("RESUME" if started else "ENTER")
-	respawn_range_button.text = "RESPAWN ROBOTS" if current_range == ARENA.RangeId.ROBOTS else "RESET TARGETS"
+	respawn_range_button.text = ["RESET TARGETS", "RESPAWN DUMMIES", "RESET DRILLS", "RESET ENCOUNTERS"][current_range]
 
 func _style(color: Color, border: Color, radius: int = 9) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
@@ -406,6 +430,13 @@ func _build_ui() -> void:
 	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(hud)
+	shield_overlay = Control.new()
+	shield_overlay.name = "ShieldOverlay"
+	shield_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	shield_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	hud.add_child(shield_overlay)
+	shield_overlay.draw.connect(_draw_energy_shield)
+	shield_overlay.hide()
 	var score := Panel.new()
 	score.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	score.add_theme_stylebox_override("panel", _style(Color("#0e1a26e0"), Color("#294856")))
@@ -427,10 +458,13 @@ func _build_ui() -> void:
 	magazine.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_place(magazine, Vector2(142, 7), Vector2(99, 25))
 	hp = _label(bottom, "HP 100", 12)
-	_place(hp, Vector2(12, 35), Vector2(58, 19))
-	special = _label(bottom, "SUPER READY", 12, AQUA)
+	_place(hp, Vector2(12, 35), Vector2(53, 19))
+	shield_label = _label(bottom, "E 0/5", 11, MUTED)
+	shield_label.name = "ShieldCharge"
+	_place(shield_label, Vector2(66, 35), Vector2(60, 19))
+	special = _label(bottom, "SUPER READY", 11, AQUA)
 	special.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_place(special, Vector2(74, 35), Vector2(167, 19))
+	_place(special, Vector2(124, 35), Vector2(117, 19))
 	timer_bar = ProgressBar.new()
 	timer_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	timer_bar.max_value = 1.0
@@ -471,7 +505,7 @@ func _build_ui() -> void:
 	menu.add_child(card)
 	card.name = "MenuCard"
 	_dock(card, Vector2(0.5, 0.5), Vector2(-250, -177), Vector2(500, 354))
-	_place(_label(card, "FIELD TEST 08    /    v%s" % version, 15, AQUA), Vector2(29, 26), Vector2(440, 25))
+	_place(_label(card, "FIELD TEST 09    /    v%s" % version, 15, AQUA), Vector2(29, 26), Vector2(440, 25))
 	title_label = _label(card, "CRACKSHOT", 58)
 	_place(title_label, Vector2(25, 65), Vector2(447, 73))
 	subhead = _label(card, "", 16, GOLD)
@@ -484,6 +518,36 @@ func _build_ui() -> void:
 	respawn_range_button = _menu_button(card, "RESET TARGETS", Vector2(258, 255), Vector2(213, 44), false)
 	respawn_range_button.name = "RespawnRangeButton"
 	respawn_range_button.pressed.connect(_range_respawn_pressed)
+
+func _draw_energy_shield() -> void:
+	var extent: Vector2 = shield_overlay.size
+	if extent.x < 20.0 or extent.y < 20.0 or player.shield_remaining <= 0.0:
+		return
+	var seconds: float = player.shield_remaining
+	var deploy: float = smoothstep(PLAYER.SHIELD_DURATION - 0.30, PLAYER.SHIELD_DURATION, seconds)
+	var uptime: float = smoothstep(0.0, 0.28, seconds)
+	var wave: float = Time.get_ticks_msec() * 0.008
+	var rim := Color(0.36, 0.98, 0.97, uptime * (0.63 + 0.25 * deploy))
+	var face := Color(0.20, 0.90, 0.98, uptime * (0.065 + 0.12 * deploy))
+	var edge := minf(extent.x * 0.155, extent.y * 0.27)
+	for side: float in [-1.0, 1.0]:
+		var inner := extent.x * 0.5 + side * (extent.x * 0.5 - edge)
+		var outer := 0.0 if side < 0.0 else extent.x
+		var rim_points := PackedVector2Array([Vector2(outer, 0.05 * extent.y), Vector2(inner, 0.30 * extent.y),
+			Vector2(inner - side * 9.0, 0.50 * extent.y), Vector2(inner, 0.70 * extent.y), Vector2(outer, 0.95 * extent.y)])
+		var face_points := rim_points.duplicate()
+		face_points.append(Vector2(outer, extent.y))
+		face_points.append(Vector2(outer, 0))
+		shield_overlay.draw_colored_polygon(face_points, face)
+		shield_overlay.draw_polyline(rim_points, rim, 2.5 + 2.0 * deploy, true)
+		for row: int in range(6):
+			var center := Vector2(outer - side * (edge * (0.34 + 0.13 * sin(float(row)))),
+				extent.y * (0.19 + float(row) * 0.12))
+			var ring := PackedVector2Array()
+			for corner: int in range(7):
+				ring.append(center + Vector2.from_angle(TAU * float(corner) / 6.0) * minf(18.0, edge * 0.19))
+			var flash := 0.20 + 0.085 * sin(wave + float(row) * 0.7)
+			shield_overlay.draw_polyline(ring, Color(0.38, 1.0, 0.98, uptime * flash), 1.4, true)
 
 func _draw_grenade_icon() -> void:
 	var center := Vector2(23, 23)

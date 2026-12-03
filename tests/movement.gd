@@ -17,7 +17,7 @@ func expect(report: String, yes: bool) -> void:
 	if not yes:
 		failed += 1
 func check() -> void:
-	for a in ["move_left", "move_right", "move_forward", "move_back", "crouch", "jump", "sprint", "lean_left", "lean_right"]:
+	for a in ["move_left", "move_right", "move_forward", "move_back", "crouch", "jump", "sprint", "dash"]:
 		InputMap.add_action(a)
 	fixture(Vector3(0,-0.5,0), Vector3(100,1,100))
 	# Closet begins just ahead of initial position but within a short slide step.
@@ -274,43 +274,68 @@ func check() -> void:
 	expect("crossing the +pi/-pi yaw seam keeps the camera angle continuous",
 		p.rotation.y < -3.0 and p.camera.global_basis.z.dot(aim_before_wrap) > 0.99)
 
-	p.reset_player(Vector3(-30,0.12,0))
-	for i in 24:
-		await physics_frame
-	var unleaned_eye: Vector3 = p.camera.global_position
-	var feet_at_lean: Vector3 = p.global_position
-	Input.action_press("lean_left")
-	for i in 34:
-		await physics_frame
-	expect("toggling lean left shifts only the view", p.camera.global_position.x < unleaned_eye.x - 0.48
-		and p.global_position.is_equal_approx(feet_at_lean) and p.camera.global_basis.y.x < -0.03)
-	Input.action_release("lean_left")
+	p.reset_player(Vector3(-31,0.12,0))
 	for i in 20:
 		await physics_frame
-	expect("releasing Q leaves lean toggled", p.camera.global_position.x < unleaned_eye.x - 0.48)
-	Input.action_press("lean_left")
-	for i in 34:
+	var feet_before_dash: Vector3 = p.global_position
+	Input.action_press("dash")
+	for i in 7:
 		await physics_frame
-	expect("pressing the same lean twice smoothly centers", absf(p.camera.global_position.x - unleaned_eye.x) < 0.01)
-	Input.action_release("lean_left")
-	fixture(Vector3(-29.50,1.35,0), Vector3(0.12,2.7,3))
+	expect("dash defaults forward and moves the collision body rapidly", p.global_position.z < feet_before_dash.z - 1.8
+		and absf(p.global_position.x - feet_before_dash.x) < 0.03 and p.movement_state == "DASH")
+	for i in 58:
+		await physics_frame
+	expect("holding Q never repeats a dash", p._dash_remaining <= 0.0 and p._dash_cooldown <= 0.0)
+	Input.action_release("dash")
+	await physics_frame
+	Input.action_press("move_right")
+	Input.action_press("dash")
+	for i in 6:
+		await physics_frame
+	expect("a second press after cooldown dashes in the held direction", p.global_position.x > feet_before_dash.x + 1.4
+		and p.movement_state == "DASH")
+	var paused_feet: Vector3 = p.global_position
+	p.active = false
+	for i in 10:
+		await physics_frame
+	p.active = true
+	Input.action_release("move_right")
+	for i in 3:
+		await physics_frame
+	expect("pause does not store a dash press or restart its burst", p._dash_remaining <= 0.0
+		and p.global_position.distance_to(paused_feet) < 0.85)
+	Input.action_release("dash")
+
+	fixture(Vector3(-30,1.35,-1.55), Vector3(4,2.7,0.12))
+	p.reset_player(Vector3(-30,0.12,0))
+	for i in 20:
+		await physics_frame
+	Input.action_press("dash")
+	for i in 12:
+		await physics_frame
+	expect("capsule dash stops at a thin solid wall", p.global_position.z > -1.17 and p.global_position.z < -1.05
+		and p._dash_remaining <= 0.0)
+	Input.action_release("dash")
+
+	p.reset_player(Vector3(-24, 20, 0))
 	for i in 4:
 		await physics_frame
-	Input.action_press("lean_right")
-	for i in 34:
+	Input.action_press("dash")
+	for i in 6:
 		await physics_frame
-	expect("the view leans beside a wall without crossing it or moving the body",
-		p.camera.global_position.x > -29.75 and p.camera.global_position.x < -29.64
-		and p.global_position.is_equal_approx(feet_at_lean))
-	Input.action_release("lean_right")
-	Input.action_press("lean_left")
-	for i in 31:
+	expect("air dash retains gravity and spends one air charge", not p._air_dash_available and p.velocity.y < 0.0
+		and p.movement_state == "DASH")
+	Input.action_release("dash")
+	for i in 47:
 		await physics_frame
-	expect("pressing the opposite lean switches sides", p.camera.global_position.x < unleaned_eye.x - 0.48)
-	Input.action_release("lean_left")
-	p.reset_player(Vector3(-30,0.12,0))
-	expect("reset clears toggled lean and recenters immediately",
-		absf(p.camera.global_position.x - unleaned_eye.x) < 0.001 and p._lean_direction == 0)
+	Input.action_press("dash")
+	await physics_frame
+	await physics_frame
+	expect("cooldown does not grant a second dash before landing", not p.is_on_floor() and p._dash_remaining <= 0.0 and p._dash_cooldown <= 0.0)
+	Input.action_release("dash")
+	for i in 35:
+		await physics_frame
+	expect("landing restores the air charge", p.is_on_floor() and p._air_dash_available)
 
 	p.reset_player(Vector3(-36,0.12,0))
 	var steps: Array[StringName] = []
@@ -466,6 +491,40 @@ func check() -> void:
 		p._recoil_pending.is_zero_approx()
 		and p.camera.global_basis.z.is_equal_approx(Vector3.BACK))
 
+	for i in 4:
+		p.add_melee_kill()
+	expect("four melee kills cannot activate a shield", not p.activate_energy_shield() and p.shield_kills == 4)
+	for i in 3:
+		p.add_melee_kill()
+	expect("shield banks at most five kills and consumes exactly five on activation", p.shield_kills == 5
+		and p.activate_energy_shield() and p.shield_kills == 0 and is_equal_approx(p.shield_remaining, 4.0))
+	p.take_damage(70.0)
+	Input.action_press("move_forward")
+	var shield_feet: Vector3 = p.global_position
+	for i in 12:
+		await physics_frame
+	Input.action_release("move_forward")
+	expect("shield blocks actual damage without disabling movement", p.health == 100.0
+		and p.global_position.distance_to(shield_feet) > 0.25)
+	p.active = false
+	var shield_paused: float = p.shield_remaining
+	for i in 15:
+		await physics_frame
+	expect("shield countdown pauses with the game", is_equal_approx(shield_paused, p.shield_remaining))
+	p.active = true
+	p.set_finisher_locked(true)
+	for i in 30:
+		await physics_frame
+	expect("shield countdown remains independent of finisher", p.shield_remaining < shield_paused - 0.4)
+	p.set_finisher_locked(false)
+	for i in 245:
+		await physics_frame
+	p.take_damage(10.0)
+	expect("shield expires after the active interval and normal damage resumes", p.shield_remaining == 0.0
+		and is_equal_approx(p.health, 90.0))
+	p.add_melee_kill()
+	p.reset_player(Vector3(0, 0.12, 0))
+	expect("restart clears shield progress and duration", p.shield_remaining == 0.0 and p.shield_kills == 0)
 	p.take_damage(50.0)
 	for i in 290:
 		await physics_frame
@@ -546,5 +605,5 @@ func check() -> void:
 		not p._finisher_locked and p._finisher_camera_offset.is_zero_approx() and p._finisher_camera_angles.is_zero_approx()
 		and is_zero_approx(p._regen_wait) and p.camera.global_basis.z.is_equal_approx(Vector3.BACK))
 	if failed == 0:
-		print("CRACKSHOT MOVEMENT PASS: movement, scope, browser look guard, lean, footsteps, smooth bob, permanent recoil, regeneration and finisher lock")
+		print("CRACKSHOT MOVEMENT PASS: movement, scope, browser look guard, dash, shield, footsteps, smooth bob, permanent recoil, regeneration and finisher lock")
 	quit(0 if failed == 0 else 1)

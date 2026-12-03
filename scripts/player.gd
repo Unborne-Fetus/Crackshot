@@ -25,8 +25,11 @@ const CROUCH_HEIGHT := 1.08
 const EYE_STANDING := 1.65
 const EYE_LOW := 0.93
 const MAX_SPEED_FOV := 4.5
-const LEAN_DISTANCE := 0.52
-const LEAN_ROLL := 5.2
+const DASH_SPEED := 22.0
+const DASH_DURATION := 0.16
+const DASH_COOLDOWN := 0.85
+const SHIELD_KILL_COST := 5
+const SHIELD_DURATION := 4.0
 const VIEW_CLEARANCE := 0.095
 const FOOTSTEP_SAMPLE_RATE := 22050
 const WALK_STRIDE := 2.60
@@ -60,12 +63,17 @@ var active := true:
 		if active and not value:
 			# Buffered presses belong to the active input session, not the pause menu.
 			_jump_buffer = 0.0
+			_end_dash(true)
 			clear_pending_mouse_look()
 			_recoil_pending = Vector2.ZERO
 			if is_instance_valid(_step_audio):
 				_step_audio.stop()
+		if not active and value and _dash_button_held():
+			_dash_needs_release = true
 		active = value
 var health := 100.0
+var shield_kills := 0
+var shield_remaining := 0.0
 var _regen_wait := 0.0
 var _melee_invulnerable := false
 var camera: Camera3D
@@ -105,9 +113,11 @@ var _finisher_camera_offset := Vector3.ZERO
 var _finisher_camera_angles := Vector3.ZERO
 var _camera_fov_target := 76.0
 var _hold_camera_below_ceiling := false
-var _lean_direction := 0
-var _lean_offset := Vector3.ZERO
-var _lean_probe: SphereShape3D
+var _dash_direction := Vector3.ZERO
+var _dash_remaining := 0.0
+var _dash_cooldown := 0.0
+var _air_dash_available := true
+var _dash_needs_release := false
 
 func _ready() -> void:
 	add_to_group("player")
@@ -124,8 +134,6 @@ func _ready() -> void:
 	_stand_probe = CapsuleShape3D.new()
 	_stand_probe.radius = BODY_RADIUS - 0.016
 	_stand_probe.height = STAND_HEIGHT - 0.06
-	_lean_probe = SphereShape3D.new()
-	_lean_probe.radius = VIEW_CLEARANCE
 
 	_head = Node3D.new()
 	_head.name = "Eyes"
@@ -235,6 +243,7 @@ func set_finisher_locked(value: bool) -> void:
 		return
 	_finisher_locked = value
 	if not value:
+		_dash_needs_release = _dash_button_held()
 		return
 	# Freeze the last rendered camera anchor, not either end of a physics blend.
 	# From here the caller alone controls the optional cinematic offsets.
@@ -242,6 +251,7 @@ func set_finisher_locked(value: bool) -> void:
 	_camera_previous_position = _rendered_eye_position
 	_camera_current_position = _rendered_eye_position
 	_camera_fov_target = base_fov
+	_end_dash(true)
 	velocity = Vector3.ZERO
 	_jump_buffer = 0.0
 	_recoil_pending = Vector2.ZERO
@@ -283,7 +293,11 @@ func _physics_process(delta: float) -> void:
 	if not active:
 		return
 	_tick_health_regen(delta)
+	shield_remaining = maxf(0.0, shield_remaining - delta)
+	_dash_cooldown = maxf(0.0, _dash_cooldown - delta)
 	if _finisher_locked:
+		if _dash_button_held():
+			_dash_needs_release = true
 		return
 	var was_grounded := is_on_floor()
 	var move_input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
@@ -295,11 +309,25 @@ func _physics_process(delta: float) -> void:
 	var sprint_held := Input.is_action_pressed("sprint")
 	var wants_forward := move_input.y < -0.24
 	var jump_pressed := Input.is_action_just_pressed("jump")
+	if not _dash_button_held():
+		_dash_needs_release = false
+	if InputMap.has_action(&"dash") and Input.is_action_just_pressed(&"dash") and not _dash_needs_release:
+		_dash_needs_release = true
+		if _dash_cooldown <= 0.0 and (was_grounded or _air_dash_available):
+			_dash_direction = wish.normalized() if wish.length_squared() > 0.0025 else -facing.z
+			_dash_direction.y = 0.0
+			_dash_direction = _dash_direction.normalized()
+			_dash_remaining = DASH_DURATION
+			_dash_cooldown = DASH_COOLDOWN
+			# A simultaneous jump/dash is an air burst, not a second free air charge.
+			if not was_grounded or jump_pressed:
+				_air_dash_available = false
+			is_sliding = false
 	_sprint_recovery = maxf(0.0, _sprint_recovery - delta)
 	_jump_buffer = maxf(0.0, _jump_buffer - delta)
 	_coyote = COYOTE_TIME if was_grounded else maxf(0.0, _coyote - delta)
 
-	if Input.is_action_just_pressed("crouch") and was_grounded and speed_before >= SLIDE_MIN_SPEED and (is_sprinting or sprint_held):
+	if _dash_remaining <= 0.0 and Input.is_action_just_pressed("crouch") and was_grounded and speed_before >= SLIDE_MIN_SPEED and (is_sprinting or sprint_held):
 		is_sliding = true
 		_slide_time = SLIDE_MAX_TIME
 		horizontal = horizontal.normalized() * maxf(speed_before, SLIDE_ENTRY_SPEED)
@@ -346,23 +374,31 @@ func _physics_process(delta: float) -> void:
 		elif velocity.y < 0.0:
 			velocity.y = -0.2
 
+	var dashed := _dash_remaining > 0.0
+	if dashed:
+		# Preserve vertical movement and let the actual capsule resolve every step.
+		horizontal = _dash_direction * DASH_SPEED * minf(1.0, _dash_remaining / delta)
 	velocity.x = horizontal.x
 	velocity.z = horizontal.z
 	var vertical_before := velocity.y
 	var feet_before := global_position
 	move_and_slide()
 	var grounded_now := is_on_floor()
+	if dashed:
+		_dash_remaining = maxf(0.0, _dash_remaining - delta)
+		if is_on_wall() or _dash_remaining <= 0.0001:
+			_end_dash(false)
 	if grounded_now:
 		_air_jump_available = true
+		_air_dash_available = true
 	if grounded_now and not was_grounded:
 		_landing_dip = minf(0.071, absf(vertical_before) * 0.0042)
-	var steady_ground := was_grounded and grounded_now
+	var steady_ground := was_grounded and grounded_now and not dashed
 	_update_footsteps(feet_before, steady_ground)
 	_update_view_bob(delta, feet_before, steady_ground)
 	_update_camera(delta)
-	_update_lean(delta)
 	_camera_previous_position = _camera_current_position
-	_camera_current_position = _head.global_position + _lean_offset
+	_camera_current_position = _head.global_position
 	if _hold_camera_below_ceiling:
 		# Do not blend a higher, pre-overhang height back into a low opening.
 		_camera_previous_position.y = minf(_camera_previous_position.y, _camera_current_position.y)
@@ -439,36 +475,18 @@ func _update_camera(delta: float) -> void:
 	_camera_roll_target = deg_to_rad(1.5) if is_sliding and animated_view else 0.0
 	_camera_fov_target = target_fov
 
-func _update_lean(delta: float) -> void:
-	if InputMap.has_action("lean_left") and InputMap.has_action("lean_right"):
-		var left_pressed := Input.is_action_just_pressed("lean_left")
-		var right_pressed := Input.is_action_just_pressed("lean_right")
-		if left_pressed and right_pressed:
-			_lean_direction = 0
-		elif left_pressed:
-			_lean_direction = 0 if _lean_direction == -1 else -1
-		elif right_pressed:
-			_lean_direction = 0 if _lean_direction == 1 else 1
-	var view_right := global_basis.x.normalized()
-	var wanted := view_right * float(_lean_direction) * LEAN_DISTANCE
-	_lean_offset = _lean_offset.lerp(wanted, 1.0 - exp(-15.0 * delta))
-	if _lean_offset.length_squared() > 0.000001:
-		# A camera is smaller than the player but still has clearance. Sweeping
-		# the actual eased offset also handles turning while leaned beside a wall.
-		var query := PhysicsShapeQueryParameters3D.new()
-		query.shape = _lean_probe
-		query.transform = Transform3D(Basis.IDENTITY, _head.global_position)
-		query.motion = _lean_offset
-		query.collision_mask = collision_mask
-		query.exclude = [get_rid()]
-		var safe := get_world_3d().direct_space_state.cast_motion(query)
-		if not safe.is_empty():
-			_lean_offset *= safe[0]
-	else:
-		_lean_offset = Vector3.ZERO
-	var applied := _lean_offset.dot(view_right) / LEAN_DISTANCE
-	var lean_roll := deg_to_rad(-LEAN_ROLL) * applied
-	_camera_roll_target += lean_roll * (0.48 if aim_fov > 0.0 else 1.0)
+func _dash_button_held() -> bool:
+	return InputMap.has_action(&"dash") and Input.is_action_pressed(&"dash")
+
+func _end_dash(block_held_input: bool) -> void:
+	if _dash_remaining > 0.0 or not _dash_direction.is_zero_approx():
+		var planar := Vector2(velocity.x, velocity.z).limit_length(SPRINT_SPEED)
+		velocity.x = planar.x
+		velocity.z = planar.y
+	_dash_remaining = 0.0
+	_dash_direction = Vector3.ZERO
+	if block_held_input and _dash_button_held():
+		_dash_needs_release = true
 
 func _update_footsteps(feet_before: Vector3, grounded: bool) -> void:
 	if not grounded or is_sliding:
@@ -521,7 +539,9 @@ func _make_footsteps() -> void:
 		_step_samples.append(wav)
 
 func _update_movement_label(grounded_now: bool) -> void:
-	if not grounded_now:
+	if _dash_remaining > 0.0:
+		movement_state = "DASH"
+	elif not grounded_now:
 		movement_state = "AIRBORNE"
 	elif is_sliding:
 		movement_state = "SLIDE"
@@ -541,8 +561,19 @@ func interrupt_sprint(seconds: float = 0.28) -> void:
 func set_melee_invulnerable(value: bool) -> void:
 	_melee_invulnerable = value
 
+func add_melee_kill() -> void:
+	if active and health > 0.0:
+		shield_kills = mini(SHIELD_KILL_COST, shield_kills + 1)
+
+func activate_energy_shield() -> bool:
+	if not active or health <= 0.0 or _finisher_locked or shield_remaining > 0.0 or shield_kills < SHIELD_KILL_COST:
+		return false
+	shield_kills -= SHIELD_KILL_COST
+	shield_remaining = SHIELD_DURATION
+	return true
+
 func take_damage(amount: float) -> void:
-	if not active or health <= 0.0 or amount <= 0.0 or _melee_invulnerable:
+	if not active or health <= 0.0 or amount <= 0.0 or _melee_invulnerable or shield_remaining > 0.0:
 		return
 	health = maxf(0.0, health - amount)
 	_regen_wait = HEALTH_REGEN_DELAY
@@ -585,8 +616,12 @@ func reset_player(at: Vector3) -> void:
 	_bob_strength = 0.0
 	_step_distance = 0.0
 	_step_index = 0
-	_lean_direction = 0
-	_lean_offset = Vector3.ZERO
+	_end_dash(false)
+	_dash_cooldown = 0.0
+	_air_dash_available = true
+	_dash_needs_release = _dash_button_held()
+	shield_kills = 0
+	shield_remaining = 0.0
 	if is_instance_valid(_step_audio):
 		_step_audio.stop()
 	_sprint_recovery = 0.0

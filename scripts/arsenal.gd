@@ -54,6 +54,7 @@ var aiming: bool = false
 var _aim_blend: float = 0.0
 var _sprint_blend: float = 0.0
 var _super_blend: float = 0.0
+var _grenade_stow: float = 0.0
 var input_suspended: bool = false:
 	set(value):
 		input_suspended = value
@@ -150,6 +151,7 @@ func reset_arsenal() -> void:
 	_finish_melee()
 	_aim_blend = 0.0
 	_sprint_blend = 0.0
+	_grenade_stow = 0.0
 	_super_blend = 0.0
 	slot = 0
 	super_remaining = 0.0
@@ -249,6 +251,10 @@ func is_sprinting() -> bool:
 func _sprint_blocks_fire() -> bool:
 	return slot != PISTOL_SLOT and is_sprinting()
 
+## Includes the short double-tap decision window: the grenade is still in hand.
+func is_grenade_prepared() -> bool:
+	return _grenade_aiming or _grenade_pressed or _grenade_pending > 0.0
+
 func _fire_lock_remaining() -> float:
 	return maxf(_shot_cooldowns[slot], maxf(_equip_remaining, _reload_remaining))
 
@@ -257,7 +263,7 @@ func _fire_lock_remaining() -> float:
 func request_fire() -> bool:
 	if not _deadlock_queue.is_empty():
 		return false
-	if _sprint_blocks_fire():
+	if _sprint_blocks_fire() or is_grenade_prepared():
 		_pending_fire_remaining = 0.0
 		return false
 	if not active or input_suspended or not is_instance_valid(_camera) or is_melee_active():
@@ -279,6 +285,10 @@ func _physics_process(delta: float) -> void:
 		for i: int in range(WEAPON_ACTIONS.size()):
 			if Input.is_action_just_pressed(WEAPON_ACTIONS[i]):
 				select_weapon(i)
+		# A new G press takes priority over a buffered shot maturing this frame.
+		# It also claims a second tap before the single-tap timer can expire.
+		if Input.is_action_just_pressed(&"grenade"):
+			press_grenade()
 	else:
 		_cancel_input()
 	tick_timers(delta)
@@ -291,8 +301,6 @@ func _physics_process(delta: float) -> void:
 		reload_weapon()
 	if Input.is_action_just_pressed(&"melee"):
 		melee_attack()
-	if Input.is_action_just_pressed(&"grenade"):
-		press_grenade()
 	if Input.is_action_just_released(&"grenade"):
 		release_grenade_input()
 	elif _grenade_aiming and Input.is_action_pressed(&"grenade"):
@@ -315,7 +323,8 @@ func _process(delta: float) -> void:
 	var melee_lower: float = 0.0
 	if is_melee_active():
 		melee_lower = smoothstep(0.0, 0.085, _melee_elapsed) * (1.0 - smoothstep(MELEE_RECOVERY_START, MELEE_DURATION, _melee_elapsed))
-	var dip: float = _equip_remaining * 0.85 + melee_lower * 0.52
+	_grenade_stow = move_toward(_grenade_stow, 1.0 if is_grenade_prepared() else 0.0, delta * 9.0)
+	var dip: float = _equip_remaining * 0.85 + melee_lower * 0.52 + smoothstep(0.0, 1.0, _grenade_stow) * 0.26
 	var loading: bool = _reload_remaining > 0.0 and _reload_slot == slot
 	var reload_fraction: float = 1.0 - _reload_remaining / float(WEAPONS[slot]["reload"]) if loading else 0.0
 	var hands_working: float = sin(reload_fraction * PI) if loading else 0.0
@@ -333,7 +342,7 @@ func _process(delta: float) -> void:
 	if is_instance_valid(_actor):
 		bob_intensity = clampf(Vector2(_actor.velocity.x, _actor.velocity.z).length() * 0.0019, 0.0, 0.020)
 	var t: float = Time.get_ticks_msec() * 0.012
-	_aim_blend = lerpf(_aim_blend, 1.0 if aiming and active and not input_suspended and not loading and not is_sprinting() and not is_melee_active() and not is_super_handling() else 0.0, 1.0 - exp(-delta * 24.0))
+	_aim_blend = lerpf(_aim_blend, 1.0 if aiming and active and not input_suspended and not loading and not is_sprinting() and not is_melee_active() and not is_super_handling() and not is_grenade_prepared() else 0.0, 1.0 - exp(-delta * 24.0))
 	bob_intensity *= lerpf(1.0, 0.32, _aim_blend)
 	var rest: Vector3 = REST_POSE.lerp(Vector3(0.042, -0.163, -0.56) if slot != 3 else Vector3(0.042, -0.73, -0.58), _aim_blend)
 	rest = rest.lerp(CHEST_POSE, chest)
@@ -405,7 +414,7 @@ func _clear_line(origin: Vector3, point: Vector3, collider: CollisionObject3D) -
 	return not test.is_empty() and test.get("collider") == collider
 
 func _lock_eligible() -> bool:
-	return active and not input_suspended and not is_melee_active() and slot == PISTOL_SLOT and super_remaining > 0.0 and is_instance_valid(_camera)
+	return active and not input_suspended and not is_melee_active() and not is_grenade_prepared() and slot == PISTOL_SLOT and super_remaining > 0.0 and is_instance_valid(_camera)
 
 func _valid_lock(body: CollisionObject3D) -> Dictionary:
 	if not is_instance_valid(body) or body.is_queued_for_deletion() or not body.is_visible_in_tree() or not body.has_method(&"take_damage"):
@@ -565,7 +574,10 @@ func _resolve_melee_hit() -> void:
 	if hit.is_empty():
 		return
 	var contact: Vector3 = hit["position"]
+	var alive_before: bool = "health" in _melee_target and float(_melee_target.get("health")) > 0.0
 	_melee_target.call(&"take_damage", 1000000.0)
+	if alive_before and float(_melee_target.get("health")) <= 0.0 and _actor.has_method(&"add_melee_kill"):
+		_actor.call(&"add_melee_kill")
 	_play_sound(&"blade", 0.82, -8.0)
 	hit_flash = 0.28
 	_puff(contact, Color("#fff5ca"), 0.23, 0.14, 1.6)
@@ -575,7 +587,7 @@ func _resolve_melee_hit() -> void:
 		_puff(sparkle, Color("#ffad69"), 0.07, 0.18, 1.8)
 
 func fire_weapon() -> bool:
-	if _sprint_blocks_fire():
+	if _sprint_blocks_fire() or is_grenade_prepared():
 		_pending_fire_remaining = 0.0
 		return false
 	if not active or input_suspended or not is_instance_valid(_camera) or _fire_lock_remaining() > 0.0 or is_melee_active():
@@ -592,6 +604,8 @@ func fire_weapon() -> bool:
 
 func _fire_round(locked: Dictionary) -> bool:
 	_pending_fire_remaining = 0.0
+	if is_grenade_prepared():
+		return false
 	var spec: Dictionary = WEAPONS[slot]
 	var is_super: bool = super_remaining > 0.0
 	if not is_super and magazines[slot] <= 0:
@@ -773,6 +787,9 @@ func begin_grenade_aim() -> bool:
 	if not active or input_suspended or not is_instance_valid(_camera) or grenade_remaining > 0.0 or is_melee_active():
 		return false
 	_grenade_aiming = true
+	_pending_fire_remaining = 0.0
+	_deadlock_queue.clear()
+	_locks.clear()
 	_draw_grenade_arc()
 	return true
 
@@ -846,13 +863,19 @@ func roll_grenade() -> bool:
 		forward = -_actor.global_basis.z if is_instance_valid(_actor) else Vector3.FORWARD
 		direction = Vector3(forward.x, 0.0, forward.z)
 	direction = direction.normalized()
+	var roll_velocity := direction * GRENADE_ROLL_SPEED
 	var origin: Vector3 = _camera.global_position
 	if is_instance_valid(_actor):
+		# Carry the entire horizontal sprint, strafe or slide velocity.
+		# This samples motion without modifying the actor's movement state.
+		roll_velocity += _actor.velocity * Vector3(1.0, 0.0, 1.0)
 		origin.y = minf(origin.y, _actor.global_position.y + 0.30)
+	if not roll_velocity.is_zero_approx():
+		direction = roll_velocity.normalized()
 	var floor_hit: Dictionary = _roll_floor(origin, 0.42)
 	if not floor_hit.is_empty():
 		origin.y = float(floor_hit["position"].y) + GRENADE_ROLL_HEIGHT
-	return _spawn_grenade({"origin": origin, "roll": true, "direction": direction, "fall_speed": 0.0})
+	return _spawn_grenade({"origin": origin, "roll": true, "direction": direction, "roll_speed": roll_velocity.length(), "fall_speed": 0.0})
 
 func _can_launch_grenade() -> bool:
 	return active and not input_suspended and is_instance_valid(_camera) and grenade_remaining <= 0.0 and not is_melee_active()
@@ -924,12 +947,13 @@ func _tick_roll(item: Dictionary, visual: Node3D, delta: float) -> bool:
 	var remaining: float = float(item["accumulated"]) + delta
 	var step: int = item["step"]
 	var direction: Vector3 = item["direction"]
+	var launch_speed: float = item["roll_speed"]
 	var right := direction.cross(Vector3.UP)
 	var exclude: Array[RID] = _exclusions()
 	while remaining + 0.000001 >= GRENADE_STEP:
 		step += 1
 		var previous: Vector3 = visual.global_position
-		var distance: float = GRENADE_ROLL_SPEED * GRENADE_STEP * lerpf(1.0, 0.60, float(step) * GRENADE_STEP / GRENADE_ROLL_FUSE)
+		var distance: float = launch_speed * GRENADE_STEP * lerpf(1.0, 0.60, float(step) * GRENADE_STEP / GRENADE_ROLL_FUSE)
 		var next: Vector3 = previous + direction * distance
 		var floor_hit: Dictionary = _roll_floor(next, 0.29)
 		if not floor_hit.is_empty():

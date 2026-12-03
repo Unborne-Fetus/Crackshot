@@ -19,9 +19,10 @@ func _run() -> void:
 	root.add_child(game)
 	await process_frame
 	_expect(is_instance_valid(game.player.camera), "first-person camera exists")
-	_expect(game.version == "0.8.0", "visible build version matches the project version")
+	_expect(game.version == "0.9.0", "visible build version matches the project version")
 	_expect(_bound_to(&"melee", KEY_F) and not _bound_to(&"melee", KEY_E), "F is melee and E is not")
-	_expect(_bound_to(&"lean_left", KEY_Q) and _bound_to(&"lean_right", KEY_E), "Q and E lean")
+	_expect(_bound_to(&"dash", KEY_Q) and _bound_to(&"energy_shield", KEY_E), "Q dashes and E shields")
+	_expect(not InputMap.has_action(&"lean_left") and not InputMap.has_action(&"lean_right"), "leaning controls are removed")
 	_expect(_bound_to(&"special", KEY_TAB) and not _bound_to(&"special", KEY_Q), "Tab is the only keyboard super binding")
 	_expect(game.arena.get_child_count() > 5, "built arena has visible geometry")
 	_expect(is_equal_approx(game.player.health, 100.0), "starting health")
@@ -38,6 +39,19 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 	_expect(game.arsenal.active, "fresh click after release is allowed")
+	var shield_key := InputEventKey.new()
+	shield_key.physical_keycode = KEY_E
+	shield_key.pressed = true
+	game._input(shield_key)
+	_expect(game.player.shield_remaining == 0.0, "E does not deploy an uncharged shield")
+	game.player.shield_kills = game.player.SHIELD_KILL_COST
+	game._input(shield_key)
+	game._process(0.0)
+	_expect(game.player.shield_remaining > 0.0 and game.player.shield_kills == 0 and game.shield_overlay.visible,
+		"E spends a full charge and shows the shield during captured play")
+	game.player.shield_remaining = 0.0
+	game._process(0.0)
+	_expect(not game.shield_overlay.visible, "shield overlay disappears once inactive")
 	game.arena.set_ai_active(false)
 	var a = game.arsenal
 	var names: Dictionary = {}

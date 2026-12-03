@@ -296,7 +296,8 @@ func _run() -> void:
 	var styles: Array[int] = []
 	var impact_poses: Array[Vector3] = []
 	for attempt: int in range(7):
-		actor.reset_player(Vector3.ZERO)
+		actor.global_position = Vector3.ZERO
+		actor._reset_view_samples()
 		var sentry := Robot.new()
 		sentry.position = Vector3(0.0, 0.0, -2.18)
 		sentry.max_health = 140.0
@@ -317,6 +318,8 @@ func _run() -> void:
 		impact_poses.append(arsenal._glove.position)
 		_expect(sentry.health == 0.0 and sentry.visible and not sentry.enabled,
 			"each style KOs the actual robot on impact while its shutdown pose stays visible")
+		_expect(actor.shield_kills == mini(attempt + 1, 5),
+			"each real melee KO gives exactly one shield charge, capped at five")
 		arsenal.tick_timers(Arsenal.MELEE_DURATION - Arsenal.MELEE_IMPACT + 0.002)
 		_expect(not sentry.visible and not actor._finisher_locked and not arsenal.is_melee_active()
 			and absf(camera.global_position.z - actor.global_position.z) < 0.09,
@@ -328,6 +331,12 @@ func _run() -> void:
 		for j: int in range(i + 1, 6):
 			_expect(styles[i] != styles[j] and impact_poses[i].distance_to(impact_poses[j]) > 0.045,
 				"each of the six strikes has a distinct style and contact pose")
+
+	_expect(actor.activate_energy_shield() and actor.shield_kills == 0, "five actual melee knockouts buy one shield")
+	actor.take_damage(21.0)
+	var shield_ammo: int = arsenal.magazines[0]
+	_expect(actor.health == 100.0 and arsenal.fire_weapon() and arsenal.magazines[0] == shield_ammo - 1,
+		"energy shield blocks real damage while keeping the weapon fireable")
 
 	if failures == 0:
 		print("CRACKSHOT COMBAT PASS: gun slots, melee KO, visible multi-target burst, per-shot recoil, impact preview, sprint fire gating, evolving supers")

@@ -4,15 +4,15 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
-## Field Test 08 (v0.8.0)
+## Field Test 09 (v0.9.0)
 
-Four rebuilt weapon silhouettes and animated reloads, distance-based footfalls, movement camera bob (stronger while sprinting), lean controls, and a lower impact grenade arc. The build version is shown in the pause menu. Range signage uses feet. Widescreen and ultrawide viewports expand the range without stretching the image or moving HUD elements away from their corners.
+Four rebuilt weapon silhouettes and animated reloads, distance-based footfalls, movement camera bob (stronger while sprinting), directional dashing, and a lower impact grenade arc. The build version is shown in the pause menu. Range signage uses feet. Widescreen and ultrawide viewports expand the range without stretching the image or moving HUD elements away from their corners.
 
-- Walk, sprint, crouch, slide and double-jump with aim independent of locomotion. Crouch while sprinting to slide; clear the low passage before standing. Shots kick the view up and sideways; crouching and aiming down sights both steady it. Aim stays where recoil moves it until you correct it. Health rapidly recovers after five seconds without a hit.
-- Shotgun, full-auto, pistol, and long-range rifle. Magazines hold 8 shotgun shells, 40 automatic rounds, 16 pistol rounds, or 6 rifle rounds, with unlimited reserve. Press F near a visible robot for one of six fast finishers. You cannot take damage during the animation, and your gun stays equipped. The pistol uses a two-handed grip. In its super mode, one trigger press queues a burst across visible targets, taking down Scouts and Sentries in one shot, while armored Heavies take more. Guns deal less damage across longer distances.
+- Walk, sprint, crouch, slide and double-jump with aim independent of locomotion. Crouch while sprinting to slide; clear the low passage before standing. Shots kick the view up and sideways; crouching and aiming down sights both steady it. Aim stays where recoil moves it until you correct it. Health rapidly recovers after five seconds without a hit. Q dashes; five melee knockouts charge E for a four-second energy shield. The shield blocks damage while leaving your gun usable.
+- Shotgun, full-auto, pistol, and long-range rifle. Magazines hold 8 shotgun shells, 40 automatic rounds, 16 pistol rounds, or 6 rifle rounds, with unlimited reserve. Press F near a visible enemy for one of six fast finishers. You cannot take damage during the animation, and your gun stays equipped. The pistol uses a two-handed grip. In its super mode, one trigger press queues a burst across visible targets, taking down Scouts and Sentries in one shot, while armored Heavies take more. Guns deal less damage across longer distances.
 - Activate an on-demand, timed super. Your support hand grabs and operates controls to physically alter the same weapon, then reverses the operation when the super ends. Swap weapons to use a different enhanced form on the same countdown. There is no shot cap and neither swapping nor pressing the activation key again refreshes the active window. Supers emphasize their weapons' strengths with tradeoffs, rather than replacing normal gunplay.
-- Hold G to preview the longer throw arc, then release to throw. Quickly tap G twice to roll the grenade along the floor. The small grenade icon gains color as it becomes ready. Shots and grenades break only irregular shards near an impact on marked panels. Pistol is low, automatic mid, rifle high, shotgun and grenade full. Untouched sections stay solid, and irregular pieces fall as debris. Grenades also do more damage to nearby bots. Restart the range to rebuild its walls.
-- Start in Pressure Hall. The rear shutter opens as you approach and leads into Sentry Foundry. The far shutter marked CRACKSHOT leads into the tutorial; its exit shutter is sealed. The pause menu can respawn targets or robots in your current area without resetting your loadout or the breach. Models are original procedural Godot 3D geometry, not imported game assets.
+- Hold G to preview the longer throw arc, then release to throw. Quickly tap G twice to roll the grenade along the floor. It carries your sprint, slide, or strafe momentum without slowing you, and firearms wait until the grenade leaves your hand. The small grenade icon gains color as it becomes ready. Shots and grenades break only irregular shards near an impact on marked panels. Pistol is low, automatic mid, rifle high, shotgun and grenade full. Untouched sections stay solid, and irregular pieces fall as debris. Grenades also do more damage to nearby enemies. Restart the range to rebuild its walls.
+- Start in Pressure Hall. The rear shutter opens as you approach and leads into Sentry Foundry. The far shutter marked CRACKSHOT leads into the extended tutorial. After movement, shooting and breach practice, fight a first live training dummy and work through a covered crash-test dummy drill. Its final shutter exits the facility into Ashfall Yard, an outdoor route with nonliving remnants. The pause menu can respawn targets or enemies in your current area without resetting your loadout or the breach. Models are original procedural Godot 3D geometry, not imported game assets.
 
 ## Controls
 
@@ -26,7 +26,8 @@ Four rebuilt weapon silhouettes and animated reloads, distance-based footfalls, 
 | Left click | Fire |
 | Right click (hold) | Aim down sights; scope on the rifle |
 | F | Fast close-range finisher, protected during the animation |
-| Q / E (toggle) | Lean left / right; tap the same key to center |
+| Q | Dash in your input direction, or forward with no input |
+| E | Spend five melee kills on a four-second shield you can fire through |
 | 1 / 2 / 3 / 4 | Shotgun / full-auto / pistol / rifle |
 | Wheel up/down | Cycle weapons |
 | Middle mouse (hold) | Open weapon wheel; point or scroll and release to equip |
@@ -53,6 +54,7 @@ godot --headless --path . --script res://tests/ranges.gd
 godot --headless --path . --script res://tests/destruction.gd
 godot --headless --path . --script res://tests/grenades.gd
 godot --headless --path . --script res://tests/enemy_visibility.gd
+godot --headless --path . --script res://tests/enemy_forms.gd
 mkdir -p build/web
 godot --headless --path . --export-release Web build/web/index.html
 python3 -m http.server 8080 --directory build/web

@@ -6,6 +6,8 @@ const SIGHT_MASK := 1
 const GUARD_RADIUS := 10.0
 const PERSONAL_SPACE := 2.3
 
+@export var exterior_creature: bool = false
+
 var max_health := 140.0
 var health := 140.0
 var spawn_pos := Vector3.ZERO
@@ -40,6 +42,12 @@ var collision: CollisionShape3D
 var _finisher_torso: Node3D
 var _finisher_held := false
 var _finisher_yaw := 0.0
+var _head: Node3D
+var _arms: Array[Node3D] = []
+var _forearms: Array[Node3D] = []
+var _knees: Array[Node3D] = []
+var _wisps: Array[Node3D] = []
+var _wisp_rest: Array[Vector3] = []
 
 func _ready() -> void:
 	collision_layer = 2
@@ -56,79 +64,110 @@ func _ready() -> void:
 	collision.shape = bounds
 	add_child(collision)
 
-	var kit := _mat(Color("#10232d"), 0.0, 0.37)
-	body_mat = _mat(Color("#526975"), 0.0, 0.24)
-	var frame := _mat(Color("#96a5a5"), 0.0, 0.32)
-	var porcelain := _mat(Color("#dfd6bf"), 0.0, 0.08)
-	var trim := _mat(Color("#c46237"), 0.02, 0.28)
-	var cold_led := _mat(Color("#6de9e0"), 0.64, 0.06)
-	var visor_color := Color("#80f3d0") if max_health < 100.0 else (Color("#fb5356") if max_health > 180.0 else Color("#ffaa56"))
-	visor = _mat(visor_color, 1.22, 0.10)
-	_finisher_torso = Node3D.new()
-	_finisher_torso.name = "SuspendedTorso"
-	_finisher_torso.position.y = 0.76
-	add_child(_finisher_torso)
-	# Model only; original capsule, navigation and timing remain intact.
-	_shell(self, Vector3(0.73, 0.40, 0.47), Vector3(0, 1.00, 0.0), body_mat, 0.085)
-	_shell(self, Vector3(0.71, 0.23, 0.12), Vector3(0, 1.08, -0.249), porcelain, 0.053)
-	_shell(self, Vector3(0.51, 0.14, 0.09), Vector3(0, 0.897, -0.239), kit, 0.036)
-	_shell(self, Vector3(0.52, 0.252, 0.46), Vector3(0, 1.349, -0.024), porcelain, 0.067)
-	_shell(self, Vector3(0.43, 0.118, 0.081), Vector3(0, 1.338, -0.264), kit, 0.033)
-	_box(self, Vector3(0.295, 0.041, 0.023), Vector3(0, 1.34, -0.318), visor)
-	for x: float in [-0.17, 0.17]:
-		_box(self, Vector3(0.030, 0.055, 0.024), Vector3(x, 1.34, -0.314), visor)
-	for x: float in [-0.41, 0.41]:
-		_shell(self, Vector3(0.27, 0.36, 0.43), Vector3(x, 1.046, 0.031), body_mat, 0.063)
-		_shell(self, Vector3(0.239, 0.19, 0.076), Vector3(x, 1.113, -0.200), porcelain, 0.047)
-		_box(self, Vector3(0.045, 0.120, 0.028), Vector3(x, 1.067, -0.246), trim)
-		_cylinder(self, 0.093, 0.09, Vector3(x * 1.27, 0.923, 0.032), frame, Vector3(0, 0, PI / 2.0))
-	_shell(self, Vector3(0.60, 0.169, 0.35), Vector3(0, 0.747, 0.0), kit, 0.045)
-	_box(self, Vector3(0.256, 0.032, 0.033), Vector3(0, 0.843, -0.295), cold_led)
-	for i in 3:
-		_box(self, Vector3(0.19, 0.019, 0.016), Vector3(0.17, 0.900 + i * 0.043, 0.244), cold_led)
-		_box(self, Vector3(0.19, 0.019, 0.016), Vector3(-0.17, 0.900 + i * 0.043, 0.244), cold_led)
-	var antenna := _box(self, Vector3(0.023, 0.26, 0.023), Vector3(0.21, 1.52, 0.124), kit)
-	antenna.rotation.z = -0.18
-	_shell(self, Vector3(0.076, 0.064, 0.090), Vector3(0.246, 1.655, 0.124), visor, 0.017)
-
-	if max_health > 180.0:
-		var heavy_plate := _mat(Color("#733e38"), 0.04, 0.37)
-		for side: float in [-1.0, 1.0]:
-			_shell(self, Vector3(0.31, 0.24, 0.41), Vector3(side * 0.51, 1.17, -0.016), heavy_plate, 0.054)
-		_shell(self, Vector3(0.48, 0.116, 0.067), Vector3(0.0, 1.196, -0.31), heavy_plate, 0.012)
-
-	leg_left = Node3D.new()
-	leg_right = Node3D.new()
-	var feet: Array[Node3D] = [leg_left, leg_right]
-	for i in feet.size():
-		var leg := feet[i]
-		var side := -1.0 if i == 0 else 1.0
-		leg.position = Vector3(side * 0.18, 0.58, 0)
-		add_child(leg)
-		_shell(leg, Vector3(0.222, 0.309, 0.208), Vector3(0, -0.095, 0), body_mat, 0.039)
-		_shell(leg, Vector3(0.216, 0.120, 0.103), Vector3(0, -0.234, -0.098), porcelain, 0.026)
-		_cylinder(leg, 0.082, 0.075, Vector3(side * 0.118, -0.273, 0.0), frame, Vector3(0, 0, PI / 2.0))
-		_shell(leg, Vector3(0.171, 0.241, 0.151), Vector3(0, -0.382, 0), frame, 0.026)
-		_box(leg, Vector3(0.055, 0.169, 0.024), Vector3(0, -0.379, -0.09), kit)
-		_shell(leg, Vector3(0.284, 0.127, 0.375), Vector3(0, -0.527, -0.088), kit, 0.025)
-		_box(leg, Vector3(0.166, 0.024, 0.07), Vector3(0, -0.471, -0.209), visor)
-
-	cannon = Node3D.new()
-	cannon.position = Vector3(0.43, 0.98, -0.07)
-	add_child(cannon)
-	_shell(cannon, Vector3(0.26, 0.26, 0.65), Vector3(0, 0.0, -0.25), kit, 0.063)
-	_shell(cannon, Vector3(0.283, 0.16, 0.19), Vector3(0, 0.022, -0.24), trim, 0.035)
-	_cylinder(cannon, 0.057, 0.365, Vector3(0, 0.0, -0.573), frame, Vector3(PI / 2.0, 0, 0))
-	_cylinder(cannon, 0.075, 0.083, Vector3(0, 0, -0.716), kit, Vector3(PI / 2.0, 0, 0))
-	_cylinder(cannon, 0.047, 0.012, Vector3(0, 0, -0.761), visor, Vector3(PI / 2.0, 0, 0))
-	for item: Node in get_children():
-		if item == cannon or item is MeshInstance3D:
-			item.reparent(_finisher_torso, true)
-	trace = _box(self, Vector3(0.039, 0.039, 1), Vector3.ZERO, _mat(Color(1.0, 0.30, 0.12), 1.8, 0.0))
+	_finisher_torso = _pivot(self, "SuspendedTorso", Vector3(0, 0.76, 0))
+	if exterior_creature:
+		_build_remnant()
+	else:
+		_build_dummy()
+	var beam := Color("#5de8ff") if exterior_creature else Color("#ff8141")
+	trace = _box(self, Vector3(0.057 if exterior_creature else 0.039, 0.046, 1), Vector3.ZERO, _mat(beam, 1.8, 0.0))
 	trace.top_level = true
 	trace.hide()
 	cooldown = spawn_delay
+	_pose_motion(0.0)
 	active = true
+
+func _build_dummy() -> void:
+	var rubber := _mat(Color("#232422"), 0.0, 0.08)
+	var ochre := _mat(Color("#d7a14b"), 0.0, 0.03)
+	var edge := _mat(Color("#b97831"), 0.0, 0.02)
+	var hazard := _mat(Color("#ffdb57"), 0.16, 0.03)
+	var color := Color("#79e5bd") if max_health < 100.0 else (Color("#ff694c") if max_health > 180.0 else Color("#ffe08e"))
+	visor = _mat(color, 1.2, 0.02)
+	body_mat = ochre
+	var torso := _finisher_torso
+	_sphere(torso, Vector3(0.53, 0.43, 0.32), Vector3(0, 0.28, 0.0), ochre)
+	_shell(torso, Vector3(0.43, 0.17, 0.28), Vector3(0, -0.055, 0), edge, 0.048)
+	for ring: int in range(3):
+		_cylinder(torso, 0.13 + ring * 0.014, 0.026, Vector3(0, 0.045 + ring * 0.041, 0), rubber, Vector3.ZERO)
+	_cylinder(torso, 0.069, 0.145, Vector3(0, 0.487, 0), rubber, Vector3.ZERO)
+	_head = _pivot(torso, "MoldedTestHead", Vector3(0, 0.581, 0))
+	_sphere(_head, Vector3(0.32, 0.37, 0.32), Vector3(0, 0.01, 0), ochre)
+	_sphere(_head, Vector3(0.238, 0.18, 0.22), Vector3(0, -0.072, -0.077), ochre)
+	_sphere(_head, Vector3(0.066, 0.086, 0.073), Vector3(0, -0.010, -0.157), edge)
+	for side: float in [-1.0, 1.0]:
+		_sphere(_head, Vector3(0.060, 0.086, 0.049), Vector3(side * 0.086, 0.050, -0.120), edge)
+		_cylinder(_head, 0.060, 0.029, Vector3(side * 0.148, 0.025, 0), rubber, Vector3(0, 0, PI * 0.5))
+		_make_dummy_limb(side, ochre, rubber, hazard)
+	_box(_head, Vector3(0.183, 0.019, 0.027), Vector3(0, 0.160, -0.096), rubber)
+	_box(_head, Vector3(0.095, 0.016, 0.028), Vector3(0, 0.162, -0.111), hazard)
+	_test_disc(torso, Vector3(0.0, 0.298, -0.163), 0.103, rubber, hazard)
+	_test_disc(torso, Vector3(0.0, 0.298, 0.163), 0.091, rubber, hazard, true)
+	_test_disc(_head, Vector3(0.0, 0.125, -0.126), 0.043, rubber, hazard)
+	cannon = _pivot(_forearms[1], "TrainingPulse", Vector3(0, -0.271, -0.065))
+	_sphere(cannon, Vector3(0.075, 0.065, 0.046), Vector3.ZERO, visor)
+
+func _make_dummy_limb(side: float, ochre: Material, rubber: Material, hazard: Material) -> void:
+	var arm := _pivot(_finisher_torso, "HingedShoulderL" if side < 0 else "HingedShoulderR", Vector3(side * 0.265, 0.378, 0))
+	_arms.append(arm)
+	_sphere(arm, Vector3(0.162, 0.156, 0.165), Vector3.ZERO, rubber)
+	_shell(arm, Vector3(0.143, 0.235, 0.162), Vector3(0, -0.125, 0), ochre, 0.032)
+	var elbow := _pivot(arm, "HingedElbow", Vector3(0, -0.232, 0))
+	_forearms.append(elbow)
+	_cylinder(elbow, 0.071, 0.143, Vector3.ZERO, rubber, Vector3(0, 0, PI * 0.5))
+	_shell(elbow, Vector3(0.128, 0.205, 0.132), Vector3(0, -0.133, 0), ochre, 0.028)
+	_shell(elbow, Vector3(0.108, 0.104, 0.118), Vector3(0, -0.252, -0.013), rubber, 0.023)
+	var leg := _pivot(self, "HingedHipL" if side < 0 else "HingedHipR", Vector3(side * 0.139, 0.641, 0))
+	if side < 0.0:
+		leg_left = leg
+	else:
+		leg_right = leg
+	_shell(leg, Vector3(0.169, 0.257, 0.181), Vector3(0, -0.124, 0), ochre, 0.042)
+	var knee := _pivot(leg, "HingedKnee", Vector3(0, -0.258, 0))
+	_knees.append(knee)
+	_cylinder(knee, 0.083, 0.171, Vector3.ZERO, rubber, Vector3(0, 0, PI * 0.5))
+	_sphere(knee, Vector3(0.122, 0.171, 0.039), Vector3(0, -0.043, -0.087), hazard)
+	_shell(knee, Vector3(0.136, 0.240, 0.139), Vector3(0, -0.160, 0), ochre, 0.031)
+	_shell(knee, Vector3(0.18, 0.118, 0.262), Vector3(0, -0.308, -0.054), rubber, 0.037)
+
+func _build_remnant() -> void:
+	var soot := _mat(Color("#1c2634"), 0.0, 0.02)
+	var slate := _mat(Color("#394d66"), 0.10, 0.05)
+	var frost := _mat(Color("#71def3"), 1.0, 0.0)
+	visor = _mat(Color("#a6f5ff"), 1.2, 0.0)
+	body_mat = slate
+	var torso := _finisher_torso
+	_shard(torso, Vector3(0.54, 0.62, 0.37), Vector3(0, 0.15, 0), body_mat, Vector3(0.07, 0, PI))
+	_sphere(torso, Vector3(0.137, 0.187, 0.062), Vector3(0, 0.262, -0.159), frost)
+	_shard(torso, Vector3(0.16, 0.35, 0.02), Vector3(0, 0.266, -0.199), visor, Vector3(0.13, 0.0, -0.13))
+	_head = _pivot(torso, "FracturedHood", Vector3(0, 0.546, 0))
+	_shard(_head, Vector3(0.42, 0.43, 0.40), Vector3(0, 0.074, 0), soot, Vector3(0.03, 0, 0.11))
+	_sphere(_head, Vector3(0.238, 0.185, 0.05), Vector3(0, 0.042, -0.157), soot)
+	for side: float in [-1.0, 1.0]:
+		_shard(_head, Vector3(0.079, 0.044, 0.025), Vector3(side * 0.054, 0.067, -0.184), visor, Vector3(0, 0, side * 0.22))
+		var arm := _pivot(torso, "CinderReachL" if side < 0 else "CinderReachR", Vector3(side * 0.254, 0.371, 0))
+		_arms.append(arm)
+		_shard(arm, Vector3(0.202, 0.33, 0.251), Vector3(side * 0.029, 0.015, 0), soot, Vector3(0.28, 0, -side * 0.45))
+		var elbow := _pivot(arm, "ScatteredForearm", Vector3(side * 0.070, -0.177, 0.0))
+		_forearms.append(elbow)
+		_shard(elbow, Vector3(0.125, 0.26, 0.11), Vector3(side * 0.025, -0.124, -0.015), body_mat, Vector3(0.0, 0.10, side * 0.21))
+		_shard(elbow, Vector3(0.048, 0.144, 0.046), Vector3(0, -0.173, -0.076), frost, Vector3(0.13, 0.0, side * 0.13))
+		var skirt := _pivot(self, "FloatingMantleL" if side < 0 else "FloatingMantleR", Vector3(side * 0.111, 0.662, 0.11))
+		if side < 0.0:
+			leg_left = skirt
+		else:
+			leg_right = skirt
+		_shard(skirt, Vector3(0.30, 0.51, 0.27), Vector3(side * 0.060, -0.171, 0.061), soot, Vector3(-0.30, 0, side * 0.29))
+		_shard(skirt, Vector3(0.11, 0.31, 0.084), Vector3(side * 0.068, -0.335, 0.124), body_mat, Vector3(-0.32, 0, side * 0.21))
+	for i: int in range(7):
+		var angle: float = float(i) * TAU / 7.0
+		var rest := Vector3(sin(angle) * 0.28, -0.15 - 0.06 * float(i % 3), cos(angle) * 0.29)
+		var mote := _pivot(torso, "EmberShard", rest)
+		_wisps.append(mote)
+		_wisp_rest.append(rest)
+		_shard(mote, Vector3(0.030 + float(i % 3) * 0.019, 0.084 + float(i % 3) * 0.037, 0.043), Vector3.ZERO, frost if i % 3 == 0 else body_mat, Vector3(0, angle, -0.25))
+	cannon = _pivot(_forearms[1], "ColdPulse", Vector3(0.0, -0.238, -0.088))
+	_sphere(cannon, Vector3(0.102, 0.134, 0.099), Vector3.ZERO, visor)
 
 func aim_point() -> Vector3:
 	return global_position + Vector3.UP * 0.97
@@ -142,6 +181,7 @@ func reset_enemy() -> void:
 	strafe_sign = 1.0
 	side_timer = 0.0
 	phase = 0.0
+	body_mat.emission_energy_multiplier = 0.0
 	visor.emission_energy_multiplier = 1.2
 	velocity = Vector3.ZERO
 	health = max_health
@@ -151,6 +191,7 @@ func reset_enemy() -> void:
 	leg_left.rotation = Vector3.ZERO
 	leg_right.rotation = Vector3.ZERO
 	warning = 0.0
+	_pose_motion(0.0)
 	cooldown = spawn_delay
 	trace_strength = 0.0
 	enabled = true
@@ -194,6 +235,13 @@ func pose_finisher(brace: float, shock: float, drop: float) -> void:
 	_finisher_torso.rotation = Vector3(0.35 * brace - 0.48 * shock - 0.63 * shutdown, 0.17 * brace, -0.27 * brace + 0.42 * shock - 0.49 * shutdown)
 	leg_left.rotation.x = 0.16 * brace + 0.32 * shutdown
 	leg_right.rotation.x = -0.18 * brace - 0.47 * shutdown
+	_head.rotation.x = -0.33 * shock + 0.27 * shutdown
+	for i: int in range(_arms.size()):
+		var side: float = -1.0 if i == 0 else 1.0
+		_arms[i].rotation = Vector3(0.58 * brace - 0.49 * shock + 0.18 * shutdown, 0.0, side * (0.22 + 0.32 * shock))
+		_forearms[i].rotation.x = 0.54 * brace + 0.33 * shock
+	for knee: Node3D in _knees:
+		knee.rotation.x = 0.24 * brace + 0.76 * shutdown
 	if not enabled:
 		visor.emission_energy_multiplier = maxf(0.0, 0.7 + 0.8 * shock - shutdown)
 
@@ -208,6 +256,7 @@ func end_finisher() -> void:
 	_finisher_torso.position = Vector3(0, 0.76, 0)
 	leg_left.rotation = Vector3.ZERO
 	leg_right.rotation = Vector3.ZERO
+	_pose_motion(0.0)
 	cooldown = maxf(0.35, cooldown)
 
 func _physics_process(delta: float) -> void:
@@ -287,8 +336,7 @@ func _physics_process(delta: float) -> void:
 
 	var stride := Vector2(velocity.x, velocity.z).length() / 4.5
 	phase += delta * 12.0
-	leg_left.rotation.x = sin(phase) * stride * 0.22
-	leg_right.rotation.x = -leg_left.rotation.x
+	_pose_motion(stride)
 
 	cooldown = maxf(0, cooldown - delta)
 	var can_fire := sees_player and distance < 21.0 and _visible_target(destination)
@@ -305,6 +353,32 @@ func _physics_process(delta: float) -> void:
 		warning = 0.44
 	else:
 		visor.emission_energy_multiplier = 1.2
+
+func _pose_motion(stride: float) -> void:
+	var beat: float = sin(phase)
+	var charge: float = smoothstep(0.0, 0.44, warning)
+	if exterior_creature:
+		_finisher_torso.position.y = 0.76 + sin(phase * 0.35) * 0.078
+		_finisher_torso.rotation = Vector3(-0.09 * stride, 0.0, beat * 0.043)
+		_head.rotation = Vector3(sin(phase * 0.28) * 0.10, 0.0, beat * -0.065)
+		leg_left.rotation = Vector3(-stride * 0.19 + beat * 0.12, 0.0, -0.07)
+		leg_right.rotation = Vector3(-stride * 0.19 - beat * 0.13, 0.0, 0.07)
+		for i: int in range(_wisps.size()):
+			_wisps[i].position = _wisp_rest[i] + Vector3(sin(phase * 0.25 + i) * 0.055, cos(phase * 0.30 + i) * 0.059, sin(phase * 0.18 + i) * 0.045)
+			_wisps[i].rotation.y = phase * 0.14 + i
+	else:
+		_finisher_torso.position.y = 0.76 + absf(beat) * stride * 0.025
+		_finisher_torso.rotation = Vector3(-0.07 * stride, beat * stride * 0.076, 0.0)
+		_head.rotation = Vector3(0, -beat * stride * 0.052, 0)
+		leg_left.rotation.x = beat * stride * 0.42
+		leg_right.rotation.x = -leg_left.rotation.x
+		for i: int in range(_knees.size()):
+			_knees[i].rotation.x = maxf(0.0, beat * (-1.0 if i == 0 else 1.0)) * stride * 0.46
+	for i: int in range(_arms.size()):
+		var side: float = -1.0 if i == 0 else 1.0
+		var raised: float = 0.63 if exterior_creature else 1.02
+		_arms[i].rotation = Vector3(beat * side * stride * 0.19 + (raised + charge * 0.25 if i == 1 else 0.12), 0.0, side * (0.31 if exterior_creature else 0.105))
+		_forearms[i].rotation.x = 0.18 + (0.40 if i == 1 else 0.10) + beat * side * stride * 0.04
 
 func _separate_guards() -> Vector3:
 	var separation := Vector3.ZERO
@@ -331,7 +405,7 @@ func _ray_reaches_player(start: Vector3, destination: Vector3) -> bool:
 	return get_world_3d().direct_space_state.intersect_ray(query).get("collider") == player
 
 func _visible_target(destination: Vector3) -> bool:
-	var muzzle := cannon.global_position - cannon.global_basis.z * 0.84
+	var muzzle := cannon.global_position
 	# The model can protrude around corners; validate both the body-to-muzzle and muzzle-to-target paths.
 	var mount := global_position + Vector3.UP * 0.98
 	var query := PhysicsRayQueryParameters3D.create(mount, muzzle, SIGHT_MASK, [get_rid()])
@@ -340,7 +414,7 @@ func _visible_target(destination: Vector3) -> bool:
 	return (obstruction.is_empty() or obstruction.get("collider") == player) and _ray_reaches_player(muzzle, destination)
 
 func _shoot(destination: Vector3) -> void:
-	var start := cannon.global_position - cannon.global_basis.z * 0.84
+	var start := cannon.global_position
 	if player.has_method("take_damage"):
 		player.call("take_damage", attack_damage)
 	trace.global_position = (start + destination) * 0.5
@@ -360,6 +434,58 @@ func _mat(color: Color, energy: float, metal: float) -> StandardMaterial3D:
 	mat.emission = color
 	mat.emission_energy_multiplier = energy
 	return mat
+
+func _pivot(parent: Node3D, label: String, at: Vector3) -> Node3D:
+	var part := Node3D.new()
+	part.name = label
+	part.position = at
+	parent.add_child(part)
+	return part
+
+func _sized_mesh(parent: Node3D, mesh: Mesh, size: Vector3, at: Vector3, mat: Material) -> MeshInstance3D:
+	var part := MeshInstance3D.new()
+	part.mesh = mesh
+	part.material_override = mat
+	part.scale = size
+	part.position = at
+	parent.add_child(part)
+	return part
+
+func _sphere(parent: Node3D, size: Vector3, at: Vector3, mat: Material) -> void:
+	var sphere := SphereMesh.new()
+	sphere.radius = 0.5
+	sphere.height = 1.0
+	sphere.radial_segments = 10
+	sphere.rings = 6
+	_sized_mesh(parent, sphere, size, at, mat)
+
+func _shard(parent: Node3D, size: Vector3, at: Vector3, mat: Material, angles: Vector3) -> void:
+	var point := CylinderMesh.new()
+	point.height = 1.0
+	point.top_radius = 0.0
+	point.bottom_radius = 0.5
+	point.radial_segments = 5
+	point.rings = 0
+	_sized_mesh(parent, point, size, at, mat).rotation = angles
+
+func _test_disc(parent: Node3D, at: Vector3, radius: float, dark: Material, light: Material, rear: bool = false) -> void:
+	_cylinder(parent, radius, 0.016, at, dark, Vector3(PI * 0.5, 0.0, 0.0))
+	var sectors := SurfaceTool.new()
+	sectors.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var z: float = 0.010 if rear else -0.010
+	for quarter: int in [0, 2]:
+		for i: int in range(5):
+			var a: float = (float(quarter) + float(i) / 5.0) * PI * 0.5
+			var b: float = (float(quarter) + float(i + 1) / 5.0) * PI * 0.5
+			var begin := Vector3(cos(a), sin(a), 0) * radius * 0.86
+			var end := Vector3(cos(b), sin(b), 0) * radius * 0.86
+			sectors.add_vertex(Vector3(0, 0, z))
+			sectors.add_vertex(begin + Vector3(0, 0, z) if rear else end + Vector3(0, 0, z))
+			sectors.add_vertex(end + Vector3(0, 0, z) if rear else begin + Vector3(0, 0, z))
+	sectors.generate_normals()
+	var facing := light.duplicate() as StandardMaterial3D
+	facing.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_sized_mesh(parent, sectors.commit(), Vector3.ONE, at, facing)
 
 func _box(parent: Node3D, size: Vector3, at: Vector3, mat: Material) -> MeshInstance3D:
 	var part := MeshInstance3D.new()
