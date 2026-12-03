@@ -51,7 +51,7 @@ const AUTO_HEAT_PER_SHOT := 0.0435
 const AUTO_COOL_DELAY := 0.20
 const AUTO_COOL_RATE := 0.72
 const AUTO_RECOVERY_TEMP := 0.12
-const RIFLE_CRITICAL_MULTIPLIER := 3.4
+const LETHAL_HEAD_DAMAGE := 1000000.0
 const VIEW_KICK := [1.50, 0.63, 1.0, 1.68]
 const VIEW_RETURN := [6.7, 13.0, 8.0, 5.8]
 const REPORT_VOLUME := [-9.0, -13.5, -13.0, -8.5]
@@ -1001,13 +1001,18 @@ func _tick_commander_rockets(delta: float) -> void:
 			var cues: Dictionary = {}
 			if is_instance_valid(collider) and collider.has_method(&"take_damage"):
 				_record_combat_cue(collider,hit["position"],cues)
-				collider.call(&"take_damage",254.0 if bool(r["enhanced"]) else 220.0)
+				var direct_head := _is_enemy_head(collider,int(hit.get("shape",-1)))
+				var direct_damage := (254.0 if bool(r["enhanced"]) else 220.0)
+				collider.call(&"take_damage",LETHAL_HEAD_DAMAGE if direct_head else direct_damage)
 			_explode(Vector3(hit["position"])+Vector3(hit["normal"])*0.055,cues,r.origin)
 		elif float(r["remaining"])>0.0:
 			projectile.global_position = finish
 			continue
 		projectile.queue_free()
 		_commander_rockets.remove_at(i)
+
+func _is_enemy_head(collider: Node,shape_index: int) -> bool:
+	return collider.is_in_group(&"arena_enemy") and collider.has_method(&"is_head_hit") and bool(collider.call(&"is_head_hit",shape_index))
 
 func _damage_ray(origin: Vector3, direction: Vector3, shot_range: float, damage: float, pierce: int, tint: Color,
 		falloff_start: float = -1.0, falloff_floor: float = 1.0, destruction_tier: int = -1, breached_this_shot: Dictionary = {},
@@ -1047,16 +1052,15 @@ func _damage_ray(origin: Vector3, direction: Vector3, shot_range: float, damage:
 			_puff(point, Color("#e6bd90"), 0.060, 0.15)
 			return point
 		if collider.has_method(&"take_damage"):
-			var critical := false
+			var distance := origin.distance_to(point)
+			var critical := role in [0,1,2,3] and (role!=0 or distance<=SHOTGUN_CONTACT_LIM) and _is_enemy_head(collider,int(found.get("shape",-1)))
 			if role == 3:
 				effective_damage *= pow(0.84 if role_super else 0.72, n)
-				critical = collider.has_method(&"is_head_hit") and bool(collider.call(&"is_head_hit", int(found.get("shape",-1))))
 				if critical:
-					effective_damage *= RIFLE_CRITICAL_MULTIPLIER
-					if collider.is_in_group(&"arena_enemy") and "health" in collider and float(collider.get("health"))>0.0:
-						magazines[3] = int(WEAPONS[3]["capacity"])
-						_empty_notice = 0.0
-			var distance := origin.distance_to(point)
+					magazines[3] = int(WEAPONS[3]["capacity"])
+					_empty_notice = 0.0
+			if critical:
+				effective_damage = maxf(effective_damage,LETHAL_HEAD_DAMAGE)
 			# Contact requires a real unobstructed pellet/body intersection,
 			# including an arm or head, never a radius kill or a proximity sweep.
 			# Any such pellet carries the whole contact impact so spread, pose
@@ -1070,6 +1074,10 @@ func _damage_ray(origin: Vector3, direction: Vector3, shot_range: float, damage:
 			var was_alive := collider.is_in_group(&"arena_enemy") and "health" in collider and float(collider.get("health"))>0.0
 			if role==PISTOL_SLOT and was_alive and collider.has_method(&"take_quiet_damage"):
 				collider.call(&"take_quiet_damage",effective_damage)
+				# A suppressor doesn't make its surviving victim ignore the impact.
+				# Only this enemy gets the firing position; no squad cue is sent.
+				if collider.has_method(&"register_projectile_hit"):
+					collider.call(&"register_projectile_hit",origin)
 			else:
 				collider.call(&"take_damage", effective_damage)
 			if was_alive and role!=PISTOL_SLOT:

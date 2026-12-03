@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 22 (v0.22.0)
+
+- A guard wounded by the suppressed Pivot investigates the firing position. Other guards do not hear the pistol or receive a callout from the hit alone.
+- A direct hit on an enemy head is lethal with the Pivot, Gridline, Farline, Minigun, or a direct rocket hit. Breakbeam needs a near point-blank head hit; distant pellets and explosive splash use ordinary damage rules. Farline headshots still refill its magazine.
+
 ## Field Test 21 (v0.21.0)
 
 - Open **Options** from the title or pause menu to set master volume. The slider includes mute at 0% and saves automatically on this installation.

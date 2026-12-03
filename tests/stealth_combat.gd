@@ -74,7 +74,7 @@ func _run() -> void:
 	expect(view.find_child("PivotSuppressor",true,false)!=null,"pistol viewmodel visibly has a suppressor")
 	var wall := block(Vector3(4,1.55,0),Vector3(0.32,3.1,3.0))
 	var target := guard(Vector3(0,0.04,0))
-	target.health = 8.0
+	target.health = 65.0
 	var witness := guard(Vector3(9,0.04,0))
 	witness.rotation.y = -PI*0.5 # Look away first, then turn into the occluder.
 	var backup := guard(Vector3(9,0.04,74.0))
@@ -82,7 +82,13 @@ func _run() -> void:
 	guns.reset_arsenal()
 	guns.select_weapon(2)
 	await ticks(40)
-	expect(guns.fire_weapon() and not target.enabled,"real pistol shot from the viewmodel quietly downs target")
+	var source: Vector3 = view.global_position
+	expect(guns.fire_weapon() and target.enabled and target.health<65.0,"real pistol body shot wounds a surviving target")
+	expect(target._reaction==Guard.Reaction.INVESTIGATE and absf(target._reaction_goal.z-source.z)<0.1 and not target.is_pursuing(),"the wounded target alone investigates the firing position")
+	expect(not witness.has_combat_reaction() and not hearing.has_combat_reaction(),"the wound sends no automatic alert to nearby guards")
+	target.health = 8.0
+	await ticks(18)
+	expect(guns.fire_weapon() and not target.enabled,"next pistol body shot quietly downs target")
 	expect(not witness.has_combat_reaction() and not hearing.has_combat_reaction(),"quiet kill never panics or informs nearby guards by event")
 	await ticks(90)
 	expect(target.is_in_group(Awareness.BODY_GROUP) and target.visible and target.collision.disabled and not target.can_lock(),"quiet body remains visible and noncolliding")
