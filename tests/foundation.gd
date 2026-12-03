@@ -72,7 +72,7 @@ func _run() -> void:
 		var target = arena.targets[0]
 		var barrier = arena.barriers[0]
 		target.take_damage(target.capacity + 1.0)
-		barrier.blast_break()
+		barrier.damage_at(100.0, barrier.global_position)
 		arsenal.activate_super()
 		game.player.active = true
 		game.player.take_damage(1000.0)
@@ -85,17 +85,17 @@ func _run() -> void:
 		expect(game.target_hits == 0 and not game.robot_down and not game.breached, "HUD progress restored")
 		expect(not target.gone and target.health == target.capacity and not target.shape.disabled, "plate collision and health restored")
 		expect(is_equal_approx(target.ring.emission_energy_multiplier, 0.75), "target hit flash cannot leak across restart")
-		expect(not barrier.gone and not barrier.shape.disabled and not barrier.debris.visible, "barrier restored")
+		expect(barrier.broken_cell_count == 0 and barrier.broken_cell_count == 0 and not barrier.cells[0].collider.disabled and barrier.debris.get_child_count() == 0, "barrier restored")
 		expect(arsenal._grenades.is_empty() and arsenal._effects.is_empty(), "old grenade and effects removed")
 		expect(state.magazine == state.capacity and state.super_remaining == 0.0 and state.grenade_remaining == 0.0, "all weapon state restored")
 		arsenal.active = true
 	var prior_position: Vector3 = game.player.global_position
 	var prior_slot: int = arsenal.slot
 	arena.targets[0].take_damage(10000.0)
-	arena.barriers[0].blast_break()
+	arena.barriers[0].damage_at(100.0, arena.barriers[0].global_position)
 	game._respawn_targets()
 	expect(game.target_hits == 0 and arena.enemy_count == 0 and not arena.targets[0].gone, "respawn button restores the practice plates without adding enemies")
-	expect(game.breached and arena.barriers[0].gone and game.player.global_position == prior_position and arsenal.slot == prior_slot, "respawn keeps the player, loadout and destroyed cover")
+	expect(game.breached and arena.barriers[0].broken_cell_count > 0 and game.player.global_position == prior_position and arsenal.slot == prior_slot, "respawn keeps the player, loadout and destroyed cover")
 
 	if failures == 0:
 		print("CRACKSHOT FOUNDATION PASS: weapon swaps, close-cover grenades, repeated restart")

@@ -403,8 +403,8 @@ func _breakaway(size: Vector3, at: Vector3) -> void:
 	panel.name = "Breakaway panel"
 	panel.position = at
 	add_child(panel)
-	panel.setup(size, mats["slate"], Color("#ffa24c"), true, 135.0)
-	panel.disabled.connect(func(): wall_opened.emit())
+	panel.setup(size, mats["slate"], Color("#ffa24c"), true, 46.0)
+	panel.breach_changed.connect(func(): wall_opened.emit())
 	barriers.append(panel)
 
 func _cover(size: Vector3, at: Vector3, accent: String) -> void:

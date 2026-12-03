@@ -4,14 +4,14 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
-## Field Test 05 (v0.5.0)
+## Field Test 06 (v0.6.0)
 
 Four rebuilt weapon silhouettes and animated reloads, distance-based footfalls, movement camera bob (stronger while sprinting), lean controls, and a lower impact grenade arc. The active build version is shown in the top-left HUD. Widescreen and ultrawide viewports expand the range without stretching the image or moving HUD elements away from their corners.
 
-- Walk, sprint, crouch, slide and double-jump with aim independent of locomotion. Crouch while sprinting to slide; clear the low passage before standing.
-- Shotgun, full-auto, pistol, and long-range rifle. Reload magazines with unlimited reserve ammo. Press F to wind up a longer-reaching, one-hit punch on a visible enemy. You cannot take damage during the animation, and your gun stays equipped. The pistol super locks onto unobstructed targets in the field of view.
+- Walk, sprint, crouch, slide and double-jump with aim independent of locomotion. Crouch while sprinting to slide; clear the low passage before standing. Shots kick the view up and sideways; crouching and aiming down sights both steady it.
+- Shotgun, full-auto, pistol, and long-range rifle. Reload magazines with unlimited reserve ammo. Press F to wind up a longer-reaching, one-hit punch on a visible enemy. You cannot take damage during the animation, and your gun stays equipped. The pistol uses a two-handed grip. In its super mode, one trigger press queues a burst across visible targets, firing only until those targets go down or the super ends.
 - Activate an on-demand, timed super. A short animation moves or extends parts on the same gun; its frame stays in your hands. Swap weapons to use a different enhanced form on the same countdown. There is no shot cap and neither swapping nor pressing the activation key again refreshes the active window. Supers emphasize their weapons' strengths with tradeoffs, rather than replacing normal gunplay.
-- Hold G to preview the path, then release to throw an impact grenade. It can break specially marked arena pieces. Destruction is authored and limited, not a whole-map simulation.
+- Hold G to preview the path, then release to throw an impact grenade. Shots and grenades break only the hit area of marked panels. Untouched sections stay solid, and broken pieces fall as debris. Restart the range to rebuild its walls.
 - Pressure Hall is a target-only range with near, middle and distant plates. Sentry Foundry is a separate robot-filled combat range. Pick a range from the opening or Esc menu, and respawn the active range’s targets or robots without resetting your loadout or the breach. Models are original procedural Godot 3D geometry, not imported game assets.
 
 ## Controls
@@ -49,6 +49,7 @@ godot --headless --path . --script res://tests/visual_arena.gd
 godot --headless --path . --script res://tests/arsenal_models.gd
 godot --headless --path . --script res://tests/widescreen.gd
 godot --headless --path . --script res://tests/ranges.gd
+godot --headless --path . --script res://tests/destruction.gd
 mkdir -p build/web
 godot --headless --path . --export-release Web build/web/index.html
 python3 -m http.server 8080 --directory build/web

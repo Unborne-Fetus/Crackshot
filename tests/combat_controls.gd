@@ -4,6 +4,12 @@ const Arsenal = preload("res://scripts/arsenal.gd")
 
 const Player = preload("res://scripts/player.gd")
 
+class RecoilPlayer extends Player:
+	var kicks: Array[Vector2] = []
+
+	func apply_weapon_recoil(pitch: float, yaw: float) -> void:
+		kicks.append(Vector2(pitch, yaw))
+
 class Dummy extends StaticBody3D:
 	var received: float = 0.0
 
@@ -48,7 +54,7 @@ func _robot(at: Vector3) -> Dummy:
 	return robot
 
 func _run() -> void:
-	var actor := Player.new()
+	var actor := RecoilPlayer.new()
 	var arsenal := Arsenal.new()
 	root.add_child(actor)
 	actor.set_physics_process(false)
@@ -58,6 +64,7 @@ func _run() -> void:
 	camera.current = true
 	root.add_child(arsenal)
 	arsenal.setup(actor, camera)
+	arsenal.set_physics_process(false)
 	var far_touch: Dummy = _robot(Vector3(0.0, 0.0, -2.75))
 	var behind: Dummy = _robot(Vector3(0.0, 0.0, 1.6))
 	var clear: Dummy = _robot(Vector3(1.8, 0.0, -12.0))
@@ -126,26 +133,56 @@ func _run() -> void:
 	await physics_frame
 	await physics_frame
 
+	var second: Dummy = _robot(Vector3(0.1, 0.0, -7.0))
+	var screened: Dummy = _robot(Vector3(3.9, 0.0, -9.0))
+	await physics_frame
+	await physics_frame
 	arsenal.select_weapon(2)
 	arsenal.tick_timers(0.16)
 	_expect(arsenal.activate_super(), "pistol super available")
 	arsenal.refresh_pistol_lock()
 	var locks: Array[Vector3] = arsenal.get_lock_points()
-	_expect(locks.size() == 1 and locks[0].is_equal_approx(clear.aim_point()), "visible off-center enemy acquires a lock, covered and behind enemies do not")
+	_expect(locks.size() == 3 and locks.has(clear.aim_point()) and locks.has(second.aim_point()) and locks.has(screened.aim_point()),
+		"every visible enemy acquires a lock; covered, behind, and offscreen enemies do not")
 	var rounds: int = arsenal.magazines[2]
 	var old_basis: Basis = camera.global_basis
-	_expect(arsenal.fire_weapon(), "locked shot fires")
-	_expect(clear.received > 0.0 and covered.received == 0.0 and arsenal.magazines[2] == rounds, "lock redirects the shot without spending a normal round")
-	_expect(camera.global_basis.is_equal_approx(old_basis), "steering and camera are untouched by lock-on")
-	clear.hide()
-	arsenal.refresh_pistol_lock()
-	_expect(arsenal.get_lock_points().is_empty() and outside.received == 0.0, "covered, offscreen and behind enemies do not lock")
+	var kicks_before: int = actor.kicks.size()
+	_expect(arsenal.fire_weapon(), "one trigger starts a sequential multi-target burst")
+	_expect(second.received == 31.0 and clear.received == 0.0 and arsenal.get_status()["deadlock_active"],
+		"burst starts on one locked target using the ordinary per-shot damage")
+	_expect(camera.global_basis.is_equal_approx(old_basis), "lock direction never steers the camera")
+	var new_cover := _obstacle(StaticBody3D.new(), Vector3(1.95, 1.0, -4.5), Vector3(0.6, 2.0, 0.3))
+	await physics_frame
+	await physics_frame
+	for i: int in range(15):
+		arsenal.tick_timers(Arsenal.DEADLOCK_INTERVAL + 0.001)
+		await physics_frame
+	_expect(clear.received == 155.0 and second.received == 155.0 and not arsenal.get_status()["deadlock_active"],
+		"burst continues across targets until both are KO'd, then stops")
+	_expect(covered.received == 0.0 and screened.received == 0.0 and outside.received == 0.0 and arsenal.magazines[2] == rounds,
+		"newly occluded target is skipped, other invalid targets are untouched, and normal ammo is preserved")
+	_expect(actor.kicks.size() - kicks_before == 10 and actor.kicks.back().x > 0.0,
+		"each of the ten actual burst shots kicks, with no recoil for skipped targets")
+	new_cover.queue_free()
+	await physics_frame
+	await physics_frame
+	_expect(arsenal.fire_weapon() and screened.received == 31.0, "a newly available target needs a fresh trigger")
 	var remaining: float = arsenal.super_remaining
 	arsenal.input_suspended = true
 	_expect(not arsenal.fire_weapon() and not arsenal.melee_attack(), "wheel suspension blocks combat")
 	arsenal.tick_timers(0.23)
-	_expect(is_equal_approx(arsenal.super_remaining, remaining - 0.23), "wheel does not stop the special clock")
 	arsenal.input_suspended = false
+	arsenal.tick_timers(0.23)
+	_expect(screened.received == 31.0 and not arsenal.get_status()["deadlock_active"], "opening the wheel cancels a burst rather than resuming it")
+	_expect(is_equal_approx(arsenal.super_remaining, remaining - 0.46), "wheel does not stop the special clock")
+	_expect(arsenal.fire_weapon() and screened.received == 62.0, "fresh trigger reacquires after wheel")
+	arsenal.tick_timers(arsenal.super_remaining + 0.01)
+	_expect(screened.received == 62.0 and not arsenal.get_status()["deadlock_active"], "expiry cancels remaining burst shots")
+	screened.queue_free()
+	second.queue_free()
+	clear.queue_free()
+	await physics_frame
+	await physics_frame
 
 	var prediction: Dictionary = arsenal.get_grenade_prediction()
 	var arc: PackedVector3Array = prediction.get("points", PackedVector3Array())
@@ -223,5 +260,5 @@ func _run() -> void:
 	_expect(arsenal._super_blend == 0.0 and arsenal.super_remaining == 0.0, "the same gun returns to its standard form")
 
 	if failures == 0:
-		print("CRACKSHOT COMBAT PASS: gun slots, melee KO, visible lock, impact preview, sprint fire gating, evolving supers")
+		print("CRACKSHOT COMBAT PASS: gun slots, melee KO, visible multi-target burst, per-shot recoil, impact preview, sprint fire gating, evolving supers")
 	quit(0 if failures == 0 else 1)

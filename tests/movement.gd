@@ -378,6 +378,70 @@ func check() -> void:
 		p._bob_strength < 0.001 and absf(p.camera.global_position.y - p.global_position.y - 1.65) < 0.005)
 	p.active = false
 	expect("pause immediately stops any footstep tail", not p._step_audio.playing)
+
+	var impulse := Vector2(deg_to_rad(4.0), deg_to_rad(2.0))
+	p.reset_player(Vector3(-24,0.12,0))
+	var stable_eye: Vector3 = p.camera.global_position
+	p.apply_weapon_recoil(impulse.x, impulse.y)
+	expect("first shot is still aimed where the player aimed before the queued kick",
+		p.camera.global_basis.z.is_equal_approx(Vector3.BACK))
+	p._process(1.0 / 60.0)
+	var baseline_recoil: Vector2 = p._weapon_kick
+	var shot_forward: Vector3 = -p.camera.global_basis.z
+	expect("real camera ray kicks up and left on positive pitch and yaw",
+		shot_forward.y > 0.03 and shot_forward.x < -0.015
+		and p.rotation.is_zero_approx() and is_zero_approx(p._pitch)
+		and p.camera.global_position.is_equal_approx(stable_eye))
+	for i in 48:
+		p._process(1.0 / 60.0)
+	expect("kick returns toward unmodified aim without a manual correction",
+		p.camera.global_basis.z.distance_to(Vector3.BACK) < 0.0002)
+
+	p.reset_player(Vector3(-24,0.12,0))
+	p.aim_fov = 38.0
+	p.apply_weapon_recoil(impulse.x, impulse.y)
+	p._process(1.0 / 60.0)
+	expect("scoping reduces both axes of recoil", p._weapon_kick.is_equal_approx(baseline_recoil * 0.55))
+	p.reset_player(Vector3(-24,0.12,0))
+	Input.action_press("crouch")
+	for i in 3:
+		await physics_frame
+	p.apply_weapon_recoil(impulse.x, -impulse.y)
+	p._process(1.0 / 60.0)
+	expect("crouching reduces both axes and negative yaw kicks right",
+		p.is_crouched and p._weapon_kick.is_equal_approx(baseline_recoil * Vector2(0.70, -0.70))
+		and (-p.camera.global_basis.z).x > 0.0)
+	p.reset_player(Vector3(-24,0.12,0))
+	for i in 3:
+		await physics_frame
+	p.aim_fov = 38.0
+	p.apply_weapon_recoil(impulse.x, impulse.y)
+	p._process(1.0 / 60.0)
+	expect("crouched scoping intentionally combines the two recoil reductions",
+		p._weapon_kick.is_equal_approx(baseline_recoil * (0.55 * 0.70)))
+	Input.action_release("crouch")
+
+	p.reset_player(Vector3(-24,0.12,0))
+	Input.action_press("move_forward")
+	for i in 24:
+		await physics_frame
+	var velocity_without_recoil: Vector3 = p.velocity
+	p.apply_weapon_recoil(impulse.x, impulse.y)
+	for i in 5:
+		await physics_frame
+	expect("recoil does not steer the player or interrupt walking",
+		p.movement_state == "WALK" and absf(p.velocity.x) < 0.001
+		and absf(p.velocity.z - velocity_without_recoil.z) < 0.001 and p._weapon_kick.length() > 0.001)
+	motion.screen_relative = Vector2(-36.0, -10.0)
+	p._apply_mouse_motion(motion)
+	expect("active kick does not change the raw yaw or pitch applied from mouse input",
+		absf(p.rotation.y - 36.0 * p.look_sensitivity) < 0.0001
+		and absf(p._pitch - 10.0 * p.look_sensitivity) < 0.0001)
+	Input.action_release("move_forward")
+	p.reset_player(Vector3(-24,0.12,0))
+	expect("reset clears all remaining recoil and camera rotation",
+		p._recoil_target.is_zero_approx() and p._weapon_kick.is_zero_approx()
+		and p.camera.global_basis.z.is_equal_approx(Vector3.BACK))
 	if failed == 0:
-		print("CRACKSHOT MOVEMENT PASS: movement, scope, browser look guard, lean clearance, footsteps and smooth bob")
+		print("CRACKSHOT MOVEMENT PASS: movement, scope, browser look guard, lean, footsteps, smooth bob, and real aim recoil")
 	quit(0 if failed == 0 else 1)

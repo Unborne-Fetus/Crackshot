@@ -297,16 +297,20 @@ func _update_score() -> void:
 	for bot in arena.enemies:
 		if not bot.enabled:
 			robot_hits += 1
+	var missing_cells := 0
+	var total_cells := 0
 	for wall in arena.barriers:
-		if wall.gone:
-			breached = true
+		missing_cells += wall.broken_cell_count
+		total_cells += wall.cells.size()
+	breached = missing_cells > 0
 	robot_down = arena.enemy_count > 0 and robot_hits == arena.enemy_count
 	if not is_instance_valid(score_label):
 		return
+	var breach_status := "BREACH   •   %d/%d CELLS OUT" % [missing_cells, total_cells] if breached else "BREACH SEALED   •   ORANGE PANELS"
 	if current_range == ARENA.RangeId.PLATES:
-		score_label.text = "PRESSURE HALL   •   PLATES %d/%d\n%s" % [target_hits, int(arena.target_count), "BREACH OPEN" if breached else "BREACH SEALED"]
+		score_label.text = "PRESSURE HALL   •   PLATES %d/%d\n%s" % [target_hits, int(arena.target_count), breach_status]
 	else:
-		score_label.text = "SENTRY FOUNDRY   •   ROBOTS %d/%d\n%s" % [robot_hits, int(arena.enemy_count), "BREACH OPEN" if breached else "BREACH SEALED"]
+		score_label.text = "SENTRY FOUNDRY   •   ROBOTS %d/%d\n%s" % [robot_hits, int(arena.enemy_count), breach_status]
 
 func _health_changed(value: float) -> void:
 	if is_instance_valid(hp):
@@ -527,7 +531,7 @@ func _build_ui() -> void:
 	menu.add_child(card)
 	card.name = "MenuCard"
 	_dock(card, Vector2(0.5, 0.5), Vector2(-354, -274), Vector2(708, 548))
-	_place(_label(card, "FIELD TEST 05     •     v%s     •     DESKTOP BUILD" % version, 15, AQUA), Vector2(35, 26), Vector2(611, 27))
+	_place(_label(card, "FIELD TEST 06     •     v%s     •     DESKTOP BUILD" % version, 15, AQUA), Vector2(35, 26), Vector2(611, 27))
 	title_label = _label(card, "CRACKSHOT", 70)
 	_place(title_label, Vector2(29, 52), Vector2(625, 96))
 	subhead = _label(card, "", 17, GOLD)

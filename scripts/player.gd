@@ -37,6 +37,12 @@ const SPRINT_BOB_HEIGHT := 0.065
 const CROUCH_BOB_HEIGHT := 0.012
 const BOB_BLEND_RATE := 12.0
 const ADS_BOB_SCALE := 0.22
+const RECOIL_ADS_SCALE := 0.55
+const RECOIL_CROUCH_SCALE := 0.70
+const RECOIL_RISE_RATE := 44.0
+const RECOIL_RETURN_RATE := 11.5
+const RECOIL_PITCH_LIMIT := 0.24
+const RECOIL_YAW_LIMIT := 0.13
 # Browser pointer-lock/coordinate recentering can emit a viewport-sized mouse
 # packet. Keep deliberate rapid mouse input, but never turn a full screen in
 # one underlying event. Desktop mouse handling is unmodified.
@@ -54,6 +60,7 @@ var active := true:
 			# Buffered presses belong to the active input session, not the pause menu.
 			_jump_buffer = 0.0
 			clear_pending_mouse_look()
+			_recoil_target = Vector2.ZERO
 			if is_instance_valid(_step_audio):
 				_step_audio.stop()
 		active = value
@@ -88,6 +95,8 @@ var _camera_previous_position: Vector3
 var _camera_current_position: Vector3
 var _camera_roll := 0.0
 var _camera_roll_target := 0.0
+var _recoil_target := Vector2.ZERO
+var _weapon_kick := Vector2.ZERO
 var _camera_fov_target := 76.0
 var _hold_camera_below_ceiling := false
 var _lean_direction := 0
@@ -173,12 +182,35 @@ func clear_pending_mouse_look() -> void:
 func _process(delta: float) -> void:
 	if active:
 		_drain_pending_mouse_look(delta)
+		_update_weapon_recoil(delta)
 		_camera_roll = lerpf(_camera_roll, _camera_roll_target, 1.0 - exp(-12.0 * delta))
 		camera.fov = lerpf(camera.fov, _camera_fov_target, 1.0 - exp(-9.0 * delta))
 		_render_view()
 
 func _view_basis() -> Basis:
-	return _head.global_basis * Basis(Vector3.BACK, _camera_roll)
+	var view_pitch_limit := deg_to_rad(86.0)
+	var kick_pitch := clampf(_pitch + _weapon_kick.x, -view_pitch_limit, view_pitch_limit) - _pitch
+	# Recoil follows the camera's ray origin, but deliberately never rotates
+	# the body, alters mouse aim, changes camera position or adds momentum.
+	return Basis(Vector3.UP, _weapon_kick.y) * _head.global_basis * Basis(Vector3.RIGHT, kick_pitch) * Basis(Vector3.BACK, _camera_roll)
+
+func apply_weapon_recoil(pitch_radians: float, yaw_radians: float) -> void:
+	## Queue real shot recoil. Positive pitch is up; positive yaw turns left.
+	var incoming := Vector2(pitch_radians, yaw_radians)
+	if not active or not incoming.is_finite():
+		return
+	var scale := RECOIL_ADS_SCALE if aim_fov > 0.0 else 1.0
+	if is_crouched:
+		scale *= RECOIL_CROUCH_SCALE
+	_recoil_target += incoming * scale
+	_recoil_target.x = clampf(_recoil_target.x, -RECOIL_PITCH_LIMIT, RECOIL_PITCH_LIMIT)
+	_recoil_target.y = clampf(_recoil_target.y, -RECOIL_YAW_LIMIT, RECOIL_YAW_LIMIT)
+
+func _update_weapon_recoil(delta: float) -> void:
+	# Approach the kick responsively; its impulse decays toward the unaltered
+	# user aim. No hard reset between shots, and large frames cannot overshoot.
+	_weapon_kick = _weapon_kick.lerp(_recoil_target, 1.0 - exp(-RECOIL_RISE_RATE * delta))
+	_recoil_target *= exp(-RECOIL_RETURN_RATE * delta)
 
 func _render_view() -> void:
 	# Interpolate translation only. Mouse look never waits for a physics sample.
@@ -468,6 +500,8 @@ func reset_player(at: Vector3) -> void:
 	_melee_invulnerable = false
 	_pitch = 0.0
 	clear_pending_mouse_look()
+	_recoil_target = Vector2.ZERO
+	_weapon_kick = Vector2.ZERO
 	_slide_time = 0.0
 	_jump_buffer = 0.0
 	_coyote = 0.0

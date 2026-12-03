@@ -19,6 +19,9 @@ const LOCK_RANGE: float = 34.0
 signal grenade_detonated(point: Vector3)
 const REST_POSE := Vector3(0.31, -0.25, -0.54)
 const CHEST_POSE := Vector3(0.17, -0.402, -0.51)
+const DEADLOCK_INTERVAL: float = 0.12
+const RECOIL_PITCH := [0.035, 0.011, 0.023, 0.045]
+const RECOIL_YAW := [0.007, 0.005, 0.005, 0.006]
 const PISTOL_SLOT: int = 2
 const SUPER_DEPLOY_TIME: float = 0.23
 const SUPER_REVERT_TIME: float = 0.18
@@ -26,7 +29,7 @@ const Viewmodels = preload("res://scripts/arsenal_models.gd")
 const WEAPONS := [
 	{"name": "Breakbeam Shotgun", "super": "CLOSE COLLAPSE", "detail": "Wider, heavier burst. Less range.", "capacity": 6, "reload": 0.88, "interval": 0.55, "damage": 10.0, "range": 19.0, "spread": 0.094, "pellets": 8, "auto": false, "accent": Color("#ffb36d")},
 	{"name": "Gridline Automatic", "super": "NEEDLE STREAM", "detail": "Tighter and faster sustained fire. Less damage per shot.", "capacity": 30, "reload": 0.92, "interval": 0.105, "damage": 16.0, "range": 54.0, "spread": 0.029, "pellets": 1, "auto": true, "accent": Color("#64e9d0")},
-	{"name": "Pivot Pistol", "super": "DEADLOCK", "detail": "Locks onto a visible target in your sights. Shorter range.", "capacity": 12, "reload": 0.63, "interval": 0.25, "damage": 31.0, "range": 42.0, "spread": 0.012, "pellets": 1, "auto": false, "accent": Color("#c09cff")},
+	{"name": "Pivot Pistol", "super": "DEADLOCK", "detail": "One press clears visible locked targets. Shorter range.", "capacity": 12, "reload": 0.63, "interval": 0.25, "damage": 31.0, "range": 42.0, "spread": 0.012, "pellets": 1, "auto": false, "accent": Color("#c09cff")},
 	{"name": "Farline Rifle", "super": "THROUGH LINE", "detail": "Pierces three targets. Longer recovery.", "capacity": 4, "reload": 1.04, "interval": 0.70, "damage": 76.0, "range": 115.0, "spread": 0.0, "pellets": 1, "auto": false, "accent": Color("#8ab8ff")},
 ]
 const WEAPON_ACTIONS := [&"weapon_1", &"weapon_2", &"weapon_3", &"weapon_4"]
@@ -57,8 +60,8 @@ var _glove: Node3D
 var _grenade_aiming: bool = false
 var _arc_dots: Array[MeshInstance3D] = []
 var _impact_marker: MeshInstance3D
-var _lock_target: CollisionObject3D
-var _lock_point := Vector3.ZERO
+var _locks: Array[Dictionary] = []
+var _deadlock_queue: Array[WeakRef] = []
 var _shot_cooldowns: Array[float] = [0.0, 0.0, 0.0, 0.0]
 var _reload_remaining: float = 0.0
 var _reload_slot: int = -1
@@ -106,7 +109,7 @@ func get_status() -> Dictionary:
 		"super_remaining": super_remaining, "super_duration": SUPER_DURATION,
 		"grenade_remaining": grenade_remaining, "grenade_aiming": _grenade_aiming,
 		"melee_remaining": _melee_remaining, "melee_active": is_melee_active(), "hit_flash": hit_flash, "super_name": spec["super"],
-		"sprint_fire_blocked": _sprint_blocks_fire(),
+		"sprint_fire_blocked": _sprint_blocks_fire(), "deadlock_active": not _deadlock_queue.is_empty(),
 		"detail": spec["detail"], "empty": _empty_notice > 0.0}
 
 func reset_arsenal() -> void:
@@ -143,7 +146,8 @@ func select_weapon(index: int) -> void:
 		return
 	slot = index
 	_super_blend = 0.0
-	_lock_target = null
+	_locks.clear()
+	_deadlock_queue.clear()
 	_equip_remaining = 0.13
 	_reload_remaining = 0.0
 	_reload_slot = -1
@@ -200,7 +204,8 @@ func tick_timers(delta: float) -> void:
 			_reload_slot = -1
 			_empty_notice = 0.0
 	if was_super != (super_remaining > 0.0):
-		_lock_target = null
+		_locks.clear()
+		_deadlock_queue.clear()
 		_show_slot()
 	if _sprint_blocks_fire():
 		_pending_fire_remaining = 0.0
@@ -210,6 +215,8 @@ func tick_timers(delta: float) -> void:
 		if active and not input_suspended and delta <= remaining + 0.0001 and _fire_lock_remaining() <= 0.0:
 			_pending_fire_remaining = 0.0
 			fire_weapon()
+	elif not _deadlock_queue.is_empty() and _fire_lock_remaining() <= 0.0:
+		_fire_next_deadlock_shot()
 
 func is_sprinting() -> bool:
 	return is_instance_valid(_actor) and "is_sprinting" in _actor and bool(_actor.get("is_sprinting"))
@@ -223,6 +230,8 @@ func _fire_lock_remaining() -> float:
 ## Accept a quick trigger press near the end of a weapon lock, but never queue
 ## a distant shot early in a reload. A false return means nothing fired yet.
 func request_fire() -> bool:
+	if not _deadlock_queue.is_empty():
+		return false
 	if _sprint_blocks_fire():
 		_pending_fire_remaining = 0.0
 		return false
@@ -274,7 +283,8 @@ func _physics_process(delta: float) -> void:
 
 func _cancel_input() -> void:
 	_pending_fire_remaining = 0.0
-	_lock_target = null
+	_locks.clear()
+	_deadlock_queue.clear()
 	_cancel_grenade_aim()
 
 func _process(delta: float) -> void:
@@ -331,41 +341,73 @@ func _clear_line(origin: Vector3, point: Vector3, collider: CollisionObject3D) -
 	var test: Dictionary = _ray(origin, point, _exclusions())
 	return not test.is_empty() and test.get("collider") == collider
 
-func refresh_pistol_lock() -> void:
-	_lock_target = null
-	if slot != 2 or super_remaining <= 0.0 or not active or input_suspended or not is_instance_valid(_camera):
-		return
-	var origin: Vector3 = _camera.global_position
-	var forward: Vector3 = -_camera.global_basis.z
+func _lock_eligible() -> bool:
+	return active and not input_suspended and not is_melee_active() and slot == PISTOL_SLOT and super_remaining > 0.0 and is_instance_valid(_camera)
+
+func _valid_lock(body: CollisionObject3D) -> Dictionary:
+	if not is_instance_valid(body) or body.is_queued_for_deletion() or not body.is_visible_in_tree() or not body.has_method(&"take_damage"):
+		return {}
+	if "health" in body and float(body.get("health")) <= 0.0:
+		return {}
+	var point: Vector3 = _aim_point(body)
+	var offset: Vector3 = point - _camera.global_position
+	var distance: float = offset.length()
+	if distance < 0.05 or distance > LOCK_RANGE or _camera.is_position_behind(point):
+		return {}
 	var screen: Rect2 = _camera.get_viewport().get_visible_rect().grow(-10.0)
-	# A real opponent in the lock cone gets priority over practice plates.
+	if not screen.has_point(_camera.unproject_position(point)) or not _clear_line(_camera.global_position, point, body):
+		return {}
+	var score: float = -_camera.global_basis.z.dot(offset / distance) - distance * 0.0012
+	return {"body": body, "point": point, "score": score}
+
+func refresh_pistol_lock() -> void:
+	_locks.clear()
+	if not _lock_eligible():
+		return
+	if not _deadlock_queue.is_empty():
+		for target: WeakRef in _deadlock_queue:
+			var lock: Dictionary = _valid_lock(target.get_ref() as CollisionObject3D)
+			if not lock.is_empty():
+				_locks.append(lock)
+		return
+	# Plates are useful for testing, but do not steal a live encounter's burst.
 	for group: StringName in [&"arena_enemy", &"crackshot_target"]:
-		var best: float = -1.0
 		for candidate: Node in get_tree().get_nodes_in_group(group):
-			var body := candidate as CollisionObject3D
-			if not is_instance_valid(body) or not body.is_visible_in_tree():
-				continue
-			var point: Vector3 = _aim_point(body)
-			var offset: Vector3 = point - origin
-			var distance: float = offset.length()
-			if distance < 0.05 or distance > LOCK_RANGE or _camera.is_position_behind(point):
-				continue
-			var score: float = forward.dot(offset / distance) - distance * 0.0012
-			if score <= best or not screen.has_point(_camera.unproject_position(point)):
-				continue
-			if not _clear_line(origin, point, body):
-				continue
-			best = score
-			_lock_point = point
-			_lock_target = body
-		if is_instance_valid(_lock_target):
+			var lock: Dictionary = _valid_lock(candidate as CollisionObject3D)
+			if not lock.is_empty():
+				_locks.append(lock)
+		if not _locks.is_empty():
+			_locks.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["score"] > b["score"])
 			return
 
 func get_lock_points() -> Array[Vector3]:
 	var points: Array[Vector3] = []
-	if active and not input_suspended and slot == 2 and super_remaining > 0.0 and is_instance_valid(_lock_target):
-		points.append(_lock_point)
+	if not _lock_eligible():
+		return points
+	for lock: Dictionary in _locks:
+		var body: Variant = lock["body"]
+		if is_instance_valid(body) and not body.is_queued_for_deletion() and body.is_visible_in_tree():
+			points.append(lock["point"])
 	return points
+
+func _fire_next_deadlock_shot() -> bool:
+	if not _lock_eligible():
+		_deadlock_queue.clear()
+		return false
+	while not _deadlock_queue.is_empty():
+		var target: WeakRef = _deadlock_queue.front()
+		var body := target.get_ref() as CollisionObject3D
+		var lock: Dictionary = _valid_lock(body)
+		if lock.is_empty():
+			_deadlock_queue.pop_front()
+			continue
+		var fired: bool = _fire_round(lock)
+		# Remove a resolved target immediately; never fire a cleanup shot into
+		# empty air or keep an old burst alive after all targets have gone.
+		if fired and _valid_lock(body).is_empty():
+			_deadlock_queue.pop_front()
+		return fired
+	return false
 
 func is_melee_active() -> bool:
 	return _melee_elapsed < MELEE_DURATION
@@ -445,6 +487,17 @@ func fire_weapon() -> bool:
 		return false
 	if not active or input_suspended or not is_instance_valid(_camera) or _fire_lock_remaining() > 0.0 or is_melee_active():
 		return false
+	if not _deadlock_queue.is_empty():
+		return false
+	if _lock_eligible():
+		refresh_pistol_lock()
+		for lock: Dictionary in _locks:
+			_deadlock_queue.append(weakref(lock["body"]))
+		if not _deadlock_queue.is_empty():
+			return _fire_next_deadlock_shot()
+	return _fire_round({})
+
+func _fire_round(locked: Dictionary) -> bool:
 	_pending_fire_remaining = 0.0
 	var spec: Dictionary = WEAPONS[slot]
 	var is_super: bool = super_remaining > 0.0
@@ -472,9 +525,8 @@ func fire_weapon() -> bool:
 				interval *= 0.55
 				damage *= 0.82
 			2:
-				refresh_pistol_lock()
 				spread = 0.0
-				interval *= 0.84
+				interval = DEADLOCK_INTERVAL if not locked.is_empty() else interval * 0.84
 				shot_range = LOCK_RANGE
 			3:
 				pierce = 3
@@ -495,8 +547,8 @@ func fire_weapon() -> bool:
 	var barrel: Vector3 = _barrel_end.global_position if is_instance_valid(_barrel_end) else origin
 	var basis: Basis = _camera.global_basis
 	var forward: Vector3 = -basis.z
-	if is_super and slot == 2 and is_instance_valid(_lock_target):
-		forward = (_lock_point - origin).normalized()
+	if not locked.is_empty():
+		forward = (Vector3(locked["point"]) - origin).normalized()
 	for i: int in range(pellets):
 		var offset := Vector2.ZERO
 		if pellets > 1 and i > 0:
@@ -510,6 +562,9 @@ func fire_weapon() -> bool:
 		if i == 0 or is_super or i % 2 == 0:
 			_tracer(barrel, end, gun_color, 0.044 if is_super else 0.030, 0.018 if is_super else 0.009)
 	_puff(barrel, gun_color, 0.15 if is_super else 0.08, 0.065)
+	if is_instance_valid(_actor) and _actor.has_method(&"apply_weapon_recoil"):
+		var yaw_sign: float = -1.0 if _i % 2 == 0 else 1.0
+		_actor.call(&"apply_weapon_recoil", float(RECOIL_PITCH[slot]), yaw_sign * float(RECOIL_YAW[slot]))
 	return true
 
 func _damage_ray(origin: Vector3, direction: Vector3, shot_range: float, damage: float, pierce: int, tint: Color) -> Vector3:
@@ -520,8 +575,17 @@ func _damage_ray(origin: Vector3, direction: Vector3, shot_range: float, damage:
 		var found: Dictionary = _ray(from, end, excluded)
 		if found.is_empty():
 			return end
-		var collider: Object = found["collider"]
+		var collider: Node = found["collider"] as Node
 		var point: Vector3 = found["position"]
+		if not is_instance_valid(collider):
+			return point
+		if collider.is_in_group(&"arena_breach") and collider.has_method(&"damage_at"):
+			# Fracture only the impact point and its immediate neighborhood.
+			var radius: float = clampf(0.06 + (damage - 10.0) * 0.0011, 0.06, 0.18)
+			if bool(collider.call(&"damage_at", damage, point, radius)):
+				hit_flash = 0.13
+			_puff(point, Color("#e6bd90"), 0.060, 0.15)
+			return point
 		if collider.has_method(&"take_damage"):
 			collider.call(&"take_damage", damage)
 			hit_flash = 0.13
@@ -709,33 +773,24 @@ func _build_melee_glove() -> void:
 
 func _explode(origin: Vector3) -> void:
 	_play_sound(&"blast", 1.0, -11.5)
-	var shape := SphereShape3D.new()
-	shape.radius = 4.4
-	var query := PhysicsShapeQueryParameters3D.new()
-	query.shape = shape
-	query.transform = Transform3D(Basis.IDENTITY, origin)
-	query.exclude = _exclusions()
-	var candidates: Array[Dictionary] = get_world_3d().direct_space_state.intersect_shape(query, 64)
-	var seen: Dictionary = {}
-	for result: Dictionary in candidates:
-		var node: Node3D = result["collider"] as Node3D
-		if not is_instance_valid(node) or seen.has(node.get_instance_id()):
-			continue
-		if not node.has_method(&"blast_break") and not node.has_method(&"take_damage"):
-			continue
-		seen[node.get_instance_id()] = true
-		var target: Vector3 = node.global_position + Vector3.UP * 0.40
-		var delta_to_target: float = origin.distance_to(target)
-		if delta_to_target > shape.radius:
-			continue
-		var blocked: Dictionary = _ray(origin, target, _exclusions())
-		if not blocked.is_empty() and blocked["collider"] != node:
-			continue
-		if node.has_method(&"blast_break") and bool(node.call(&"blast_break")):
+	# Use the active range's damageable groups. A shape query could consume all
+	# its results on individual wall cells or debris before considering a robot.
+	for group: StringName in [&"arena_enemy", &"crackshot_target"]:
+		for candidate: Node in get_tree().get_nodes_in_group(group):
+			var node := candidate as Node3D
+			if not is_instance_valid(node) or not node.is_visible_in_tree() or not node.has_method(&"take_damage"):
+				continue
+			var target: Vector3 = _aim_point(node)
+			var distance: float = origin.distance_to(target)
+			if distance > 4.4:
+				continue
+			var blocked: Dictionary = _ray(origin, target, _exclusions())
+			if not blocked.is_empty() and blocked["collider"] != node:
+				continue
+			node.call(&"take_damage", lerpf(115.0, 48.0, distance / 4.4))
 			hit_flash = 0.17
-			continue
-		if node.has_method(&"take_damage"):
-			node.call(&"take_damage", lerpf(115.0, 48.0, clampf(delta_to_target / 4.4, 0.0, 1.0)))
+	for wall: Node in get_tree().get_nodes_in_group(&"arena_breach"):
+		if wall.has_method(&"blast_at") and int(wall.call(&"blast_at", origin, 1.30, 155.0)) > 0:
 			hit_flash = 0.17
 	_puff(origin, Color("#ffb750"), 1.40, 0.40, 2.5)
 	_puff(origin, Color("#faedbd"), 0.68, 0.14, 1.1)

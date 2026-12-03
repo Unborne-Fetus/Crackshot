@@ -42,6 +42,17 @@ func _run() -> void:
 		_expect(feed.visible == (index != 0), "weapon interruption restores feed visibility")
 		_expect(moving.position.is_equal_approx(action_home), "weapon interruption resets articulation")
 		var model: Node3D = rig["model"]
+		if index == 2:
+			var firing: Node3D = model.get_node("FiringGlove")
+			_expect(hand.visible and hand.position.distance_to(firing.position) < 0.09,
+				"pistol support glove cradles the firing hand in the ready stance")
+			artist.apply_form(rig, 1.0, 0.0)
+			_expect(hand.visible and hand.position.distance_to(firing.position) < 0.09,
+				"the pistol stays two-handed in powered stance")
+			artist.apply_pose(rig, 0.56, true, 0.0)
+			_expect(hand.position.distance_to(firing.position) > 0.14, "support hand releases to handle magazine")
+			artist.apply_pose(rig, 0.0, false, 0.0)
+			artist.apply_form(rig, 0.0, 0.0)
 		var chassis: Node3D = rig["chassis"]
 		var receiver: MeshInstance3D = chassis.get_child(0)
 		var receiver_transform: Transform3D = receiver.transform

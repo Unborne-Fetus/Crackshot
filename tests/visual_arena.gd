@@ -53,20 +53,20 @@ func _run() -> void:
 	_expect(not _cast(level, Vector3(19.0, 1.0, -46.0), Vector3(19.0, -1.0, -46.0)).is_empty(), "long-range extension has a real floor")
 	await _check_reachable_colliders(level)
 	var wall = level.barriers[0]
-	wall.blast_break()
+	wall.damage_at(100.0, wall.global_position)
 	level.targets[0].take_damage(500.0)
 	await physics_frame
-	_expect(wall.gone and level.targets[0].gone, "breach and target react independently")
+	_expect(wall.broken_cell_count > 0 and level.targets[0].gone, "breach and target react independently")
 	var lowered := _cast(level, Vector3(-4.35, 1.16, -0.60), Vector3(-4.35, 1.16, 0.65))
 	var down_stand := _cast(level, Vector3(-4.35, 0.48, -0.60), Vector3(-4.35, 0.48, 0.65))
 	_expect(lowered.is_empty() and _hit_name(down_stand).begins_with("TargetStand"), "downing a plate removes its face collision but leaves its visible stand solid")
 	level.respawn_targets_and_enemies()
 	await physics_frame
 	_expect(not level.targets[0].gone and level.targets[0].can_lock(), "respawn restores plate hitboxes/focus eligibility")
-	_expect(wall.gone and actor.position == Vector3(3.0, 0.05, -4.0), "partial respawn leaves breach and player position untouched")
+	_expect(wall.broken_cell_count > 0 and actor.position == Vector3(3.0, 0.05, -4.0), "partial respawn leaves breach and player position untouched")
 	level.reset_arena()
 	await physics_frame
-	_expect(not wall.gone, "full reset still repairs the breach")
+	_expect(wall.broken_cell_count == 0, "full reset still repairs the breach")
 	if failures == 0:
 		print("CRACKSHOT VISUAL ARENA PASS: high physical roof, low slide lane, expanded precision bank, batched original art, isolated respawn, world sign proximity fade, and fitted prop collisions")
 	quit(0 if failures == 0 else 1)

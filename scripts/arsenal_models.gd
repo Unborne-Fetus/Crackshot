@@ -37,13 +37,21 @@ func build(index: int, weapon_name: String, accent: Color) -> Dictionary:
 		1: rig = _automatic(chassis)
 		2: rig = _pistol(chassis)
 		_: rig = _rifle(chassis)
-	rig.merge(_install_conversion(index, chassis, accent, accent_mat, rig))
 	var right_hand := _pivot(gun, Vector3(0.04, -0.103, 0.11), "FiringGlove")
 	if index == 2:
 		right_hand.position = Vector3(0.046, -0.105, 0.073)
 	_hand_shape(right_hand, false)
 	var left_hand := _pivot(gun, rig["hand_rest"], "SupportGlove")
-	_hand_shape(left_hand, true)
+	if index == 2:
+		# Open support palm tucks under the firing hand, with thumb along the
+		# opposite side. The same glove releases into the magazine reload.
+		left_hand.position = Vector3(-0.018, -0.148, 0.076)
+		rig["hand_rest"] = left_hand.position
+		rig["foregrip"] = true
+		_pistol_support_shape(left_hand)
+	else:
+		_hand_shape(left_hand, true)
+	rig.merge(_install_conversion(index, chassis, accent, accent_mat, rig))
 	rig.merge({"model": gun, "chassis": chassis, "offhand": left_hand})
 	apply_pose(rig, 0.0, false, 0.0)
 	apply_form(rig, 0.0, 0.0)
@@ -351,6 +359,13 @@ func _rig(muzzle: Vector3, action: Node3D, action_home: Vector3, feed: Node3D, f
 	return {"muzzle": muzzle, "action": action, "action_home": action_home, "feed": feed, "feed_home": feed_home,
 		"hand_rest": hand_rest, "contact": contact, "shell": shell, "foregrip": foregrip,
 		"recoil_move": recoil_move, "action_travel": travel}
+
+func _pistol_support_shape(hand: Node3D) -> void:
+	_hull(hand, Vector3(-0.026, -0.015, 0.089), Vector3(0.102, 0.092, 0.181), _sleeve, Vector3(-0.18, 0, -0.22))
+	_hull(hand, Vector3(0, 0.017, 0.01), Vector3(0.091, 0.065, 0.104), _glove)
+	for digit: int in range(4):
+		_hull(hand, Vector3(0.018 + digit * 0.016, 0.044, -0.046), Vector3(0.020, 0.029, 0.065), _glove, Vector3(0.27, 0.18, 0.22))
+	_hull(hand, Vector3(-0.035, 0.062, -0.026), Vector3(0.031, 0.029, 0.089), _glove, Vector3(0.42, 0.10, -0.28))
 
 func _hand_shape(hand: Node3D, left: bool) -> void:
 	var side: float = -1.0 if left else 1.0
