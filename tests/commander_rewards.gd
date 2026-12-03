@@ -1,0 +1,65 @@
+extends SceneTree
+const WORLD = preload("res://scripts/open_world.gd")
+const PLAYER = preload("res://scripts/player.gd")
+var failures := 0
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+func expect(ok: bool,description: String) -> void:
+	if not ok:
+		failures += 1
+		printerr("COMMANDER FAIL: ",description)
+
+func _run() -> void:
+	var world := WORLD.new()
+	root.add_child(world)
+	var drops := {}
+	world.commander_down.connect(func(title:String,id:StringName): drops[id] = title)
+	for site: int in WORLD.FORT_IDS:
+		var map_at: Vector2 = WORLD.POIS[site][1]+Vector2(0,-25)
+		var key: Vector2i = world._cell(map_at)
+		world._ensure_chunk(key)
+		world._set_collision(key,true)
+		await physics_frame
+		var at: Vector3 = world._world(map_at,world._rendered_height(map_at))
+		world._stream_commander(at)
+		var boss: CharacterBody3D = world._commander
+		expect(is_instance_valid(boss),"commander spawned at %d"%site)
+		if is_instance_valid(boss):
+			expect(boss.max_health>=600.0 and boss.get_node_or_null("CommanderInsignia")!=null,"armored commander has a distinct rank and health")
+			var ray := PhysicsRayQueryParameters3D.create(at+Vector3.UP*0.18,at+Vector3.UP*2.0,1,[boss.get_rid()])
+			ray.hit_from_inside = true
+			expect(world.get_world_3d().direct_space_state.intersect_ray(ray).is_empty(),"commander space is playable at %s"%WORLD.POIS[site][0])
+			world._stream_commander(at+Vector3.RIGHT)
+			expect(world._commander==boss,"repeated streaming doesn't spawn another")
+			boss.take_damage(31.0)
+			world._stream_commander(Vector3(0,2,0))
+			await physics_frame
+			world._stream_commander(at)
+			boss = world._commander
+			expect(is_instance_valid(boss) and boss.health==589.0,"wounds persist when the commander streams out")
+			if is_instance_valid(boss):
+				boss.take_damage(700.0)
+			world._stream_commander(Vector3(0,2,0))
+			await physics_frame
+			world._stream_commander(at)
+			expect(not is_instance_valid(world._commander),"defeated commander never respawns from streaming")
+		world._forget_chunk(key)
+		await physics_frame
+	expect(drops.size()==11 and drops.has(&"minigun") and drops.has(&"rocket") and drops.has(&"grapple") and drops.has(&"motorcycle") and drops.has(&"glider"),"eleven unique reward grants")
+	var actor := PLAYER.new()
+	actor.active = false
+	root.add_child(actor)
+	actor.active = true
+	actor.commander_perks = {&"aegis":true,&"medweave":true}
+	actor.shield_kills = PLAYER.SHIELD_KILL_COST
+	expect(actor.activate_energy_shield() and actor.shield_remaining>PLAYER.SHIELD_DURATION,"Aegis extends protection")
+	actor.shield_remaining = 0.0
+	actor.take_damage(20.0)
+	expect(actor._regen_wait<PLAYER.HEALTH_REGEN_DELAY,"Medweave brings regeneration forward")
+	actor.free()
+	world.free()
+	if failures==0:
+		print("CRACKSHOT COMMANDER PASS: all eleven unique commanders and rewards, wound persistence, and no streamed respawns")
+	quit(0 if failures==0 else 1)

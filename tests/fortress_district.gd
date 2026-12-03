@@ -43,7 +43,7 @@ func _run() -> void:
 	if not is_instance_valid(district):
 		quit(1)
 		return
-	_expect(int(district.get_meta(&"fortress_shape_count"))<=580,"physics complexity stays bounded per tile: %d"%int(district.get_meta(&"fortress_shape_count")))
+	_expect(int(district.get_meta(&"fortress_shape_count"))<=1380,"physics complexity stays bounded per tile: %d"%int(district.get_meta(&"fortress_shape_count")))
 	_expect(float(district.get_meta(&"fortress_coverage"))>.32,"building footprints cover nearly half the tile")
 	_expect(int(district.get_meta(&"fortress_story_count"))>=4,"mixed-use blocks include taller multistory towers")
 	var meshes := 0
@@ -61,12 +61,22 @@ func _run() -> void:
 		_expect(_ray(point-Vector3.RIGHT*.41,point+Vector3.RIGHT*.41,holder).is_empty(),"encounter socket clear at chest height")
 		_expect(not _ray(point,point-Vector3.UP*1.03,holder).is_empty(),"encounter socket has a real floor")
 	_expect(spawn.size()>=150 and distinct.size()==spawn.size() and elevated>=100,"distinct street and elevated encounter sockets")
-	var stair: Array = district.get_meta(&"fortress_stairs")[0]
+	var routes: Array = district.get_meta(&"fortress_stairs")
+	var stair: Array = routes[0]
+	var stair_idx := 0
+	for i in routes.size():
+		if int(routes[i][3])>int(stair[3]):
+			stair = routes[i]
+			stair_idx = i
+	_expect(int(stair[3])==25,"a 25-story skyscraper is built")
+	var architecture := district.get_node("FortressArchitecture")
+	_expect(architecture.get_child_count()==1 and architecture.get_child(0).shape is ConcavePolygonShape3D,
+		"geometry batches into one registered collision BVH")
 	var map: Vector2 = stair[0]
 	var anchor := Vector3(map.x-tile.x,stair[1],tile.y-map.y)
 	var rot := Basis(Vector3.UP,stair[2])
 	var level_count: int = stair[3]
-	var lot := District._lots(District.build_bounds(tile,extent,center),center,District._plan(tile,0))[0]
+	var lot := District._lots(District.build_bounds(tile,extent,center),center,District._plan(tile,0))[stair_idx]
 	var local_x := float(lot.w)*.30
 	var front := float(lot.d)*.5
 	_expect(_ray(anchor+rot*Vector3(0,1.3,front+1),anchor+rot*Vector3(0,1.3,front-1),holder).is_empty(),"tower has a working front door")
@@ -84,15 +94,38 @@ func _run() -> void:
 	player.rotation.y = float(stair[2])
 	player.active = true
 	await _frames(4)
-	Input.action_press(&"move_forward")
-	var climb_frames := 0
-	while player.global_position.y<anchor.y+District.STORY-.045 and climb_frames<320:
-		await _frames(1)
-		climb_frames += 1
-	Input.action_release(&"move_forward")
-	var w: Vector3 = player.global_position
-	_expect(w.y>=anchor.y+District.STORY-.055 and (rot.transposed()*(w-anchor)).z< -7.5,
-		"real player climbs the first industrial flight without jumping: "+str(w-anchor))
+	# Use input (not teleporting) through all 25 alternating ramp flights.
+	var visited := 0
+	for level in level_count:
+		var forwards := level%2==0
+		var key := &"move_forward" if forwards else &"move_back"
+		Input.action_press(key)
+		var frames := 0
+		var dest := -8.70 if forwards else 8.70
+		while frames<340:
+			var local: Vector3 = rot.transposed()*(player.global_position-anchor)
+			if (local.z<=dest if forwards else local.z>=dest):
+				break
+			await _frames(1)
+			frames += 1
+		Input.action_release(key)
+		var w: Vector3 = rot.transposed()*(player.global_position-anchor)
+		if w.y< float(level+1)*District.STORY-.09:
+			_expect(false,"real player climbs floor %d without jumping: "%[level+1]+str(w))
+			break
+		visited += 1
+		if level==level_count-1:
+			break
+		var sidestep := &"move_right" if forwards else &"move_left"
+		Input.action_press(sidestep)
+		for _frame in 110:
+			var local: Vector3 = rot.transposed()*(player.global_position-anchor)
+			if (local.x>=2.10 if forwards else local.x<=-2.10):
+				break
+			await _frames(1)
+		Input.action_release(sidestep)
+		await _frames(7)
+	_expect(visited==level_count,"ground-to-roof traversal reaches every real floor")
 	player._step_audio.stop()
 	player._step_audio.stream = null
 	player.queue_free()
@@ -126,12 +159,12 @@ func _run() -> void:
 		root.add_child(sample)
 		District.new().build(sample,tile,extent,center,variation,func(p: Vector2)->float: return (p.x+p.y)*.014)
 		var local := sample.get_node("FortressDistrict")
-		_expect(int(local.get_meta(&"fortress_shape_count"))<=580,"shape budget holds for plan variation %d: %d"%[variation,int(local.get_meta(&"fortress_shape_count"))])
+		_expect(int(local.get_meta(&"fortress_shape_count"))<=1380,"shape budget holds for plan variation %d: %d"%[variation,int(local.get_meta(&"fortress_shape_count"))])
 		sample.queue_free()
 		await process_frame
 	_expect(shape_signatures.size()>=16 and roof_steps>=8,"borough styles have visibly distinct massing and real upper setbacks: %d, %d"%[shape_signatures.size(),roof_steps])
 	_expect(absf(pow(District.SIDE / 1609.344, 2.0)-0.125)<0.0001,"districts are one-eighth of a square mile")
 	await _frames(4)
 	if failures==0:
-		print("CRACKSHOT DISTRICT PASS: dense playable varied 3–10 story blocks, elevated garrisons, fitted ramps and bounded per-tile geometry")
+		print("CRACKSHOT DISTRICT PASS: dense playable varied 4–25 story blocks, elevated garrisons, fitted ramps and bounded per-tile geometry")
 	quit(int(failures!=0))

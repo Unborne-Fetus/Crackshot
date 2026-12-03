@@ -1,6 +1,7 @@
 extends Node3D
 ## Streamed exterior world. One Godot unit is one metre; the bounds enclose 40 mi².
 signal enemy_down
+signal commander_down(title: String, reward: StringName)
 
 const Tunnel = preload("res://scripts/frontier_tunnels.gd")
 const FortDistrict = preload("res://scripts/fortress_district.gd")
@@ -36,6 +37,9 @@ const FORT_VISIBLE_MAX := 52
 const FORT_WAKE_RADIUS := 103.0
 const FORT_RELEASE_RADIUS := 131.0
 const FORT_GUARD_ID_START := 40000
+const COMMANDER_ID := 900000
+const COMMANDER_REWARDS := [&"minigun",&"rocket",&"grapple",&"motorcycle",&"glider",&"aegis",&"impulse",&"trailblazer",&"overdrive",&"medweave",&"phase"]
+const REWARD_NAMES := ["Minigun","Rocket Launcher","Grapple","Motorcycle","Glider","Aegis Capacitor","Impulse Boots","Trailblazer","Overdrive","Medweave","Phase Coil"]
 const FORT_IDS := [0,2,6,8,10,14,16,19,22,28,31]
 const HUB_MAP := Vector2(0, SIDE_METERS * 0.5)
 const SITE_SPAWNS := [Vector2(0,-25),Vector2(-6,-13),Vector2(7,13),Vector2(-8,24)]
@@ -148,6 +152,10 @@ var _fort_live: Dictionary = {}
 var _fort_wounds: Dictionary = {}
 var _fort_original_counts: Dictionary = {}
 var _fort_spawn_tick := 0
+var _stream_pace := 0
+var _commander: CharacterBody3D
+var _commander_site := -1
+var _commander_hp: Dictionary = {}
 var _site_cells: Dictionary = {}
 var _site_heights: PackedFloat32Array
 var _sign_links: Dictionary = {}
@@ -324,7 +332,7 @@ func _index_landscape() -> void:
 		if a.distance_squared_to(b)<0.1:
 			continue
 		var bend := a.lerp(b,0.5)+(b-a).orthogonal().normalized()*minf(43.0,(b-a).length()*0.07)
-		if _plan_tunnel(a,b):
+		if _plan_route_tunnels(a,b,edge[0]==HUB_SITE or edge[1]==HUB_SITE):
 			bend = a.lerp(b,0.5)
 		_road_bends[Vector2i(edge[0],edge[1])] = bend
 		_index_trail(a,bend)
@@ -427,7 +435,7 @@ func _index_fort_garrison(i: int) -> void:
 			var sockets := FortDistrict.garrison_sockets(origin,span,center,i,zero_ground)
 			if sockets.is_empty():
 				continue
-			var weight := area.get_area()*(1.22 if key==command else 1.0)
+			var weight := area.get_area()
 			sum_weights += weight
 			rows.append({"key":key,"capacity":sockets.size(),"weight":weight,"remaining_weight":0.0})
 	if sum_weights<=0.0:
@@ -549,7 +557,16 @@ func road_bend(from_site: int,to_site: int,a: Vector2,b: Vector2) -> Vector2:
 func _raw_height(p: Vector2) -> float:
 	return _uncut_height(p,_cell(p))
 
-func _plan_tunnel(a: Vector2,b: Vector2) -> bool:
+func _plan_route_tunnels(a: Vector2,b: Vector2,hub_route: bool) -> bool:
+	var built := false
+	# Align the actual road to every bored segment, not just one summit.
+	for _pass in 4:
+		if not _plan_tunnel(a,b,18.0 if built or hub_route else 25.0):
+			break
+		built = true
+	return built
+
+func _plan_tunnel(a: Vector2,b: Vector2,min_relief: float=25.0) -> bool:
 	# A crossing is chosen by the road's actual profile, not placed on top
 	# of every decorative hill. Only low approaches on BOTH sides qualify.
 	var distance := a.distance_to(b)
@@ -561,9 +578,9 @@ func _plan_tunnel(a: Vector2,b: Vector2) -> bool:
 	for n in steps+1:
 		heights.append(_raw_height(a.lerp(b,float(n)/steps)))
 	var chosen := Vector2i(-1,-1)
-	var best := 34.0
+	var best := min_relief
 	for peak in range(3,steps-2):
-		if heights[peak]<64.0 or heights[peak]<heights[peak-1] or heights[peak]<heights[peak+1]:
+		if heights[peak]<45.0 or heights[peak]<heights[peak-1] or heights[peak]<heights[peak+1]:
 			continue
 		var left := peak-2
 		var right := peak+2
@@ -579,9 +596,9 @@ func _plan_tunnel(a: Vector2,b: Vector2) -> bool:
 		var ridge := heights[peak]-maxf(heights[left],heights[right])
 		if ridge>best:
 			var safe := true
-			for n in range(left,right+1,2):
+			for n in range(left,right+1):
 				var p := a.lerp(b,float(n)/steps)
-				if fort_index_at(p)>=0 or p.distance_to(HUB_MAP)<210.0 or _in_tunnel(p,33.0):
+				if fort_index_at(p)>=0 or p.distance_to(HUB_MAP)<167.0 or _in_tunnel(p,42.0):
 					safe = false
 					break
 			if safe:
@@ -874,6 +891,7 @@ func update_view(player_position: Vector3, ai_enabled: bool) -> void:
 		base.visible = mapped.distance_squared_to(HUB_MAP) < 1700.0*1700.0
 		base.set_defense_active(ai_enabled and mapped.distance_squared_to(HUB_MAP) < 135.0*135.0)
 	if mapped.y < -15.0:
+		_stream_commander(player_position)
 		for id: String in _fort_live.keys():
 			_drop_fort_guard(id)
 		for enemy: CharacterBody3D in enemies:
@@ -917,20 +935,27 @@ func update_view(player_position: Vector3, ai_enabled: bool) -> void:
 					var key := center+Vector2i(x,y)
 					if maxi(absi(x),absi(y))==radius and _valid_cell(key) and (not chunks.has(key) or (radius<=SHOT_RADIUS and not colliders.has(key))):
 						_stream_queue.append(key)
-	if not _stream_queue.is_empty():
+	# Web workloads share one main thread. Keep collision synchronous
+	# only for the immediate walk ring; spend one distant job at most.
+	_stream_pace = posmod(_stream_pace+1,3)
+	var web := OS.has_feature("web")
+	if not _stream_queue.is_empty() and (not web or _stream_pace!=0):
 		var key: Vector2i = _stream_queue.pop_front()
 		_ensure_chunk(key)
 		var diff: Vector2i = (key-center).abs()
 		if maxi(diff.x,diff.y)<=SHOT_RADIUS:
 			_set_collision(key,true)
-	_step_coarse(center)
+	if not web or _stream_pace==0:
+		_step_coarse(center)
 	_stream_fort_garrison(player_position,center)
+	_stream_commander(player_position)
 	var fort := fort_index_at(mapped)
 	_near_site = fort if fort>=0 else nearest_site(mapped,88.0)
 	for enemy: CharacterBody3D in enemies:
 		if is_instance_valid(enemy):
 			var dif := enemy.global_position - player_position
-			enemy.active = ai_enabled and dif.length_squared() < 62.0 * 62.0
+			var radius := 75.0 if enemy==_commander else 62.0
+			enemy.active = ai_enabled and dif.length_squared() < radius*radius
 
 func _coarse_key(cell: Vector2i) -> Vector2i:
 	return Vector2i(floori(float(cell.x)/COARSE_GROUP_SIZE),floori(float(cell.y)/COARSE_GROUP_SIZE))
@@ -1383,7 +1408,7 @@ func _foliage(holder: Node3D,key: Vector2i,p: Vector2) -> void:
 	for entry: Vector4 in ENTRY_LANDMARKS:
 		var q := Vector2(entry.x,entry.y)
 		if _cell(q)==key:
-			_add_growth(q,p,height_at(q),2,entry.z,entry.w,variants,colors,pins,pin_colors,solids)
+			_add_growth(q,p,_rendered_height(q),2,entry.z,entry.w,variants,colors,pins,pin_colors,solids)
 	for i in _growth_mesh.size():
 		_batch(holder,"AlienColony%d"%i,_growth_mesh[i],variants[i],colors[i])
 	_batch(holder,"EmbeddedPhotophores",_glow_pin_mesh,pins,pin_colors)
@@ -1394,7 +1419,13 @@ func _add_growth(q: Vector2,p: Vector2,h: float,form: int,width: float,height: f
 	var tint := Color.WHITE.lerp(BIOME_GLOW[biome],_rng.randf_range(0.30,0.70))
 	var yaw := _rng.randf_range(-PI,PI)
 	var delta := q-p
-	var base := Vector3(delta.x,h,-delta.y)
+	# Seat the whole footprint in the triangle surface, not just its center.
+	var base_y := h-0.26
+	var seat := width*0.30
+	if form in [2,4,5] and width>3.0:
+		for axis: Vector2 in [Vector2.LEFT,Vector2.RIGHT,Vector2.UP,Vector2.DOWN]:
+			base_y = minf(base_y,_rendered_height(q+axis*seat)-0.21)
+	var base := Vector3(delta.x,maxf(base_y,h-height*0.35),-delta.y)
 	var basis := Basis(Vector3.UP,yaw).scaled(Vector3(width,height,width))
 	variants[form].append(Transform3D(basis,base))
 	colors[form].append(tint)
@@ -1530,6 +1561,9 @@ func _anomaly(place: Node3D,index: int) -> void:
 		var width := 4.8+float(i%3)*1.6
 		var tall := elevated*(0.66+0.12*i)
 		var foot := Vector3(cos(theta)*radius,0,sin(theta)*radius)
+		# Use world rather than holder coordinates for each rock's footing.
+		var map_at := _map(place.to_global(foot))
+		foot.y = _rendered_height(map_at)-place.global_position.y-0.35
 		var pose := Basis(Vector3.UP,theta).scaled(Vector3(width,tall,width))
 		stones.append(Transform3D(pose,foot))
 		_block(place,Vector3(width*0.28,tall*0.54,width*0.28),foot+Vector3.UP*tall*0.27,_stone)
@@ -1589,9 +1623,39 @@ func _populate_encounters(key: Vector2i) -> void:
 			var pos := cell_origin + Vector2(38+j*18,46+j*14)
 			_spawn_guard(holder,10000+key.x*CELLS+key.y,j,pos,cell_origin,local_enemies)
 
+func _stream_commander(at: Vector3) -> void:
+	var site := fort_index_at(_map(at))
+	if is_instance_valid(_commander):
+		var far := _commander.global_position.distance_squared_to(at)>175.0*175.0
+		if _commander_site==site and not far:
+			return
+		if _commander.enabled:
+			_commander_hp[_commander_site] = _commander.health
+		enemies.erase(_commander)
+		_commander.active = false
+		_commander.queue_free()
+		_commander = null
+		_commander_site = -1
+	if site<0 or _defeated.has("%d:0"%[COMMANDER_ID+site]):
+		return
+	var midpoint: Vector2 = POIS[site][1]
+	var position_on_map := midpoint+Vector2(0,-25)
+	var key := _cell(position_on_map)
+	if not colliders.has(key):
+		return
+	var y := _rendered_height(position_on_map)
+	if _world(position_on_map,y).distance_squared_to(at)>130.0*130.0:
+		return
+	var spawned: Array[CharacterBody3D] = []
+	_commander = _spawn_guard(chunks[key],COMMANDER_ID+site,0,position_on_map,_origin(key),spawned,y)
+	_commander_site = site
+	if is_instance_valid(_commander):
+		_commander.health = float(_commander_hp.get(site,_commander.max_health))
+
 func _spawn_guard(holder: Node3D, id: int, index: int, pos: Vector2, cell_origin: Vector2, bucket: Array[CharacterBody3D], platform: float=INF) -> CharacterBody3D:
 	var h := _rendered_height(pos) if platform==INF else platform
-	var crowd := id>=FORT_GUARD_ID_START
+	var commander := id>=COMMANDER_ID
+	var crowd := id>=FORT_GUARD_ID_START and not commander
 	if h < WATER_LEVEL + 0.8 or (id>=10000 and not crowd and h>258.0):
 		return null
 	var guard_id := "%d:%d" % [id,index]
@@ -1604,13 +1668,35 @@ func _spawn_guard(holder: Node3D, id: int, index: int, pos: Vector2, cell_origin
 	e.attack_damage = 8.0 + (index%5 if crowd else index)
 	e.spawn_delay = 0.75 + (index%7 if crowd else index)*0.21
 	e.attack_repeat_delay = 2.36 + (index%6 if crowd else index)*0.14
+	if commander:
+		e.name = "FortressCommander_%d"%(id-COMMANDER_ID)
+		e.max_health = 620.0
+		e.attack_damage = 22.0
+		e.attack_repeat_delay = 1.38
+		e.spawn_delay = 0.6
+		var mark := Label3D.new()
+		mark.name = "CommanderInsignia"
+		mark.position = Vector3.UP*2.9
+		mark.text = "◆  COMMANDER"
+		mark.font_size = 37
+		mark.pixel_size = 0.011
+		mark.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		mark.modulate = Color("#ffbb67")
+		e.add_child(mark)
 	e.notice_radius = 26.0
 	e.arena_min_z = NORTH-pos.y-16.0
 	e.arena_max_z = NORTH-pos.y+16.0
 	e.position = _world(pos-cell_origin, h+0.11) - Vector3(0,0,NORTH)
 	holder.add_child(e)
 	e.active = false
-	e.defeated.connect(func(): _defeated[guard_id] = true; enemy_down.emit())
+	e.defeated.connect(func():
+		_defeated[guard_id] = true
+		enemy_down.emit()
+		if commander:
+			var reward := FORT_IDS.find(id-COMMANDER_ID)
+			if reward>=0:
+				commander_down.emit(REWARD_NAMES[reward],COMMANDER_REWARDS[reward])
+	)
 	e.set_meta(&"encounter_id", guard_id)
 	if _defeated.has(guard_id):
 		# An unloaded encounter keeps the same defeated state on return.
@@ -1624,6 +1710,12 @@ func _spawn_guard(holder: Node3D, id: int, index: int, pos: Vector2, cell_origin
 
 func reset_encounters() -> void:
 	_defeated.clear()
+	_commander_hp.clear()
+	if is_instance_valid(_commander):
+		enemies.erase(_commander)
+		_commander.queue_free()
+		_commander = null
+		_commander_site = -1
 	_secured.clear()
 	for id: String in _fort_live.keys():
 		_drop_fort_guard(id)
@@ -1660,6 +1752,8 @@ func survey_at(pos: Vector3) -> String:
 	var alive := 0
 	var command_cell := _cell(poi)
 	if i in FORT_IDS:
+		if not _defeated.has("%d:0"%[COMMANDER_ID+i]):
+			alive += 1
 		var command_id := _fort_unit_id(i,command_cell)
 		for j in int(_fort_tile_counts.get(command_cell,0)):
 			if not _defeated.has("%d:%d"%[command_id,j]):

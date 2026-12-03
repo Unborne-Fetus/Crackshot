@@ -8,7 +8,9 @@ const COLOR_TRIM := Color("#8d624b")
 const COLOR_PULSE := Color("#ff765e")
 const HEAD_COLLISION_PARTS := [
 	[Vector3(1.21,0.57,1.14),Vector3(0,0.05,0.24)],
-	[Vector3(0.57,0.45,1.42),Vector3(0,0.08,-0.83)]]
+	[Vector3(0.57,0.45,1.42),Vector3(0,0.08,-0.83)],
+	[Vector3(0.56,0.64,2.31),Vector3(-0.69,0.13,-0.88)],
+	[Vector3(0.56,0.64,2.31),Vector3(0.69,0.13,-0.88)]]
 static var _mat: Dictionary = {}
 static var _box_meshes: Dictionary = {}
 static var _tube_meshes: Dictionary = {}
@@ -83,7 +85,7 @@ func _physics_process(delta: float) -> void:
 	var target := _player.global_position+Vector3.UP*1.20
 	var origin := aim_point()
 	var diff := target-origin
-	if diff.length_squared()>LOCK_RANGE*LOCK_RANGE or diff.length_squared()<0.16 or _battery>0.0:
+	if diff.length_squared()>LOCK_RANGE*LOCK_RANGE or diff.length_squared()<0.16:
 		_charge = 0.0
 		return
 	var query := PhysicsRayQueryParameters3D.create(origin,target,1,[get_rid(),(_player as CollisionObject3D).get_rid()])
@@ -96,6 +98,9 @@ func _physics_process(delta: float) -> void:
 	_head.look_at(target)
 	for i in _head_shapes.size():
 		_head_shapes[i].transform = _head.transform * Transform3D(Basis.IDENTITY,HEAD_COLLISION_PARTS[i][1])
+	if _battery>0.0:
+		_charge = 0.0
+		return
 	_charge += delta
 	_core.scale = Vector3.ONE*(1.0+_charge*0.5)
 	if _charge<0.42:
@@ -125,13 +130,22 @@ static func build_pulse_head(holder: Node3D,hull: Color,trim: Color,pulse: Color
 	var core := _tube(holder,0.115,0.115,0.034,EMITTER_TIP,pulse,true)
 	core.name = "LuminousEmitter"
 	core.basis = emitter_axis
+	# Oversized twin fantasy projectors with angular ochre shields.
+	var armor := Color("#e8ad41") if friendly else Color("#a66738")
 	for side: float in [-1.0,1.0]:
-		_block(holder,Vector3(0.19,0.28,0.69),Vector3(side*0.52,0.02,0.32),trim)
-		_block(holder,Vector3(0.075,0.058,0.59),Vector3(side*0.62,0.11,0.31),pulse,true)
-		if friendly:
-			_block(holder,Vector3(0.13,0.17,0.87),Vector3(side*0.27,-0.02,-0.69),trim)
-		else:
-			_block(holder,Vector3(0.13,0.23,0.49),Vector3(side*0.27,0.09,-1.10),recess)
+		var x := side*0.69
+		var shield := _block(holder,Vector3(0.48,0.81,1.07),Vector3(side*0.79,0.09,0.27),armor)
+		shield.name = "DeflectorArmor"
+		shield.rotation.z = side*0.22
+		_block(holder,Vector3(0.21,0.69,0.77),Vector3(side*1.01,0.05,0.26),recess).rotation.z = side*0.22
+		_block(holder,Vector3(0.079,0.072,0.63),Vector3(side*1.12,0.17,0.22),pulse,true)
+		_tube(holder,0.28,0.27,0.59,Vector3(x,0.12,-0.29),trim).basis = emitter_axis
+		_tube(holder,0.195,0.24,1.34,Vector3(x,0.12,-1.17),steel).basis = emitter_axis
+		_tube(holder,0.24,0.21,0.37,Vector3(x,0.12,-1.82),recess).basis = emitter_axis
+		_tube(holder,0.153,0.153,0.033,Vector3(x,0.12,-2.016),pulse,true).basis = emitter_axis
+		_block(holder,Vector3(0.17,0.07,0.67),Vector3(x,0.39,-0.15),armor)
+	_block(holder,Vector3(0.85,0.29,0.57),Vector3(0,0.44,0.40),recess).rotation.x = -0.16
+	_block(holder,Vector3(0.55,0.098,0.042),Vector3(0,0.45,0.11),pulse,true)
 	return core
 
 static func add_head_collision(body: CollisionObject3D,pose: Transform3D=Transform3D.IDENTITY) -> Array[CollisionShape3D]:

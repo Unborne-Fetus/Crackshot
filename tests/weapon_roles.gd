@@ -195,6 +195,36 @@ func _run() -> void:
 	expect(guns.fire_weapon() and not close_heavy.enabled, "centered point-blank shot actually drops a 230-HP Heavy")
 	close_heavy.queue_free()
 	await _settle()
+	var contact_heavy := Guard.new()
+	contact_heavy.position = Vector3(0, 0.04, -1.85)
+	contact_heavy.exterior_creature = true
+	contact_heavy.fortress_crowd = true
+	contact_heavy.max_health = 520.0
+	contact_heavy.active = false
+	root.add_child(contact_heavy)
+	var contact_cover := _place(StaticBody3D.new(),Vector3(0,1.15,-0.83),Vector3(3,3,0.18))
+	await _settle()
+	actor.camera.look_at(contact_heavy.aim_point())
+	guns.tick_timers(0.60)
+	expect(guns.fire_weapon() and contact_heavy.health == contact_heavy.max_health,"cover at contact distance still protects a Heavy")
+	contact_cover.queue_free()
+	await _settle()
+	# A single real ray as the sole connecting pellet models an edge hit.
+	var eye := actor.camera.global_position
+	var arm := contact_heavy._arm_collisions[1].global_position
+	guns._damage_ray(eye,(arm-eye).normalized(),15.5,35,1,Color.WHITE,3.8,0.13,3,{},0,false,{})
+	expect(not contact_heavy.enabled and contact_heavy.health == 0.0 and guns.hit_flash > 0.20,"one unobstructed contact pellet is lethal even on a narrow posed hit shape")
+	contact_heavy.queue_free()
+	var reach_heavy := Guard.new()
+	reach_heavy.position = Vector3(0, 0.04, -4.8)
+	reach_heavy.max_health = 520.0
+	reach_heavy.active = false
+	root.add_child(reach_heavy)
+	await _settle()
+	guns._damage_ray(eye,(reach_heavy.aim_point()-eye).normalized(),15.5,35,1,Color.WHITE,3.8,0.13,3,{},0,false,{})
+	expect(reach_heavy.health < reach_heavy.max_health and reach_heavy.health > 450.0,"single pellet outside contact distance keeps normal scaled damage")
+	reach_heavy.queue_free()
+	await _settle()
 	var heavy := Guard.new()
 	heavy.position = Vector3(0, 0.04, -138.0)
 	heavy.exterior_creature = true
@@ -225,7 +255,38 @@ func _run() -> void:
 	expect(guns.fire_weapon() and not heavy.enabled and heavy.health==0.0 and guns.hit_flash>0.20, "a single clean long-range headshot kills an untouched 230-HP Heavy and gives distinct feedback")
 	heavy.queue_free()
 	floor.queue_free()
+	await _settle()
+
+	guns.reset_arsenal()
+	actor.camera.look_at(actor.camera.global_position+Vector3.FORWARD)
+	guns.set_commander_reward(&"minigun")
+	guns.tick_timers(0.16)
+	expect(guns.get_status()["reward_weapon"]=="Warden Minigun" and guns.slot==1, "commander reward equips alternate automatic")
+	expect(guns.fire_weapon(), "minigun reward fires with real trigger")
+	guns.tick_timers(0.050)
+	expect(guns.fire_weapon(),"minigun cycles before a stock automatic could fire again")
+	guns.select_weapon(2)
+	expect(guns.get_status()["reward_weapon"]==null,"switching to the pistol never carries the reward behavior")
+	var rocket_target := _target(Vector3(0,1.2,-13),1.6)
+	var rocket_cover := _place(StaticBody3D.new(), Vector3(0,1.2,-9),Vector3(6,4,0.7))
+	await _settle()
+	guns.set_commander_reward(&"rocket")
+	guns.tick_timers(0.16)
+	expect(guns.get_status()["reward_weapon"]=="Siege Rocket" and guns.fire_weapon(),"rocket reward launches a separate projectile")
+	guns._tick_commander_rockets(0.080)
+	expect(guns._commander_rockets.size()==1 and rocket_target.damage==0.0, "projectile has travel time and no premature damage")
+	guns._tick_commander_rockets(0.15)
+	expect(guns._commander_rockets.is_empty() and rocket_target.damage==0.0,"rocket impacts the first wall and cannot blast through cover")
+	rocket_cover.queue_free()
+	await _settle()
+	guns.tick_timers(1.10)
+	expect(guns.fire_weapon(),"rocket can fire after its own longer recovery")
+	guns._tick_commander_rockets(0.21)
+	expect(rocket_target.damage>218.0,"rocket deals real direct impact damage")
+	guns.set_commander_reward(&"")
+	expect(guns.get_status()["reward_weapon"]==null and guns.get_status()["weapon"]==Arsenal.WEAPONS[0]["name"],"empty reward ID restores the regular shotgun")
+	rocket_target.queue_free()
 
 	if failures == 0:
-		print("CRACKSHOT WEAPON ROLES PASS: shotgun shove and super flank arc, rapid automatic windup interruption, clean Heavy headshot and rifle penetration, pistol and Deadlock tradeoffs")
+		print("CRACKSHOT WEAPON ROLES PASS: shotgun lethal contact, shove and super flank arc, rapid automatic windup interruption, clean Heavy headshot and rifle penetration, pistol and Deadlock tradeoffs")
 	quit(0 if failures == 0 else 1)

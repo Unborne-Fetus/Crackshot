@@ -13,6 +13,10 @@ var _glove: StandardMaterial3D
 var _sleeve: StandardMaterial3D
 var _cartridge: StandardMaterial3D
 var _bolt: StandardMaterial3D
+var _gauntlet: StandardMaterial3D
+var _gasket: StandardMaterial3D
+var _suit_ink: StandardMaterial3D
+var _weave: StandardMaterial3D
 
 func _init() -> void:
 	_grain = _pattern(0)
@@ -25,6 +29,10 @@ func _init() -> void:
 	_sleeve = _material(Color("#363e38"), 0.08, 0.85, _grip)
 	_cartridge = _material(Color("#daa74f"), 0.45, 0.48, _grain)
 	_bolt = _material(Color("#b1bab7"), 0.47, 0.47, _grain)
+	_gauntlet = _material(Color("#3a5366"), 0.34, 0.47, _grain)
+	_gasket = _material(Color("#1a252c"), 0.13, 0.83, _grip)
+	_suit_ink = _material(Color("#c6d5c5"), 0.20, 0.69)
+	_weave = _material(Color("#222e39"), 0.05, 0.86, _grip)
 
 func build(index: int, weapon_name: String, accent: Color) -> Dictionary:
 	var gun := Node3D.new()
@@ -37,10 +45,12 @@ func build(index: int, weapon_name: String, accent: Color) -> Dictionary:
 		1: rig = _automatic(chassis)
 		2: rig = _pistol(chassis)
 		_: rig = _rifle(chassis)
+	_add_weapon_trim(chassis,index,accent_mat)
 	var right_hand := _pivot(gun, Vector3(0.04, -0.103, 0.11), "FiringGlove")
 	if index == 2:
 		right_hand.position = Vector3(0.046, -0.105, 0.073)
 	_hand_shape(right_hand, false)
+	_add_suit_cuff(right_hand,false,accent_mat)
 	var left_hand := _pivot(gun, rig["hand_rest"], "SupportGlove")
 	if index == 2:
 		# Open support palm tucks under the firing hand, with thumb along the
@@ -51,8 +61,11 @@ func build(index: int, weapon_name: String, accent: Color) -> Dictionary:
 		_pistol_support_shape(left_hand)
 	else:
 		_hand_shape(left_hand, true)
+	_add_suit_cuff(left_hand,true,accent_mat)
 	rig.merge(_install_conversion(index, chassis, accent, accent_mat, rig))
 	rig.merge({"model": gun, "chassis": chassis, "offhand": left_hand})
+	if index in [0,1]:
+		rig["reward_shell"] = _build_reward_shell(chassis,index,accent_mat)
 	apply_pose(rig, 0.0, false, 0.0)
 	apply_form(rig, 0.0, 0.0)
 	return rig
@@ -395,6 +408,89 @@ func _rig(muzzle: Vector3, action: Node3D, action_home: Vector3, feed: Node3D, f
 	return {"muzzle": muzzle, "action": action, "action_home": action_home, "feed": feed, "feed_home": feed_home,
 		"hand_rest": hand_rest, "contact": contact, "shell": shell, "foregrip": foregrip,
 		"recoil_move": recoil_move, "action_travel": travel}
+
+func _build_reward_shell(chassis: Node3D,index: int,ink: Material) -> Node3D:
+	var fixture := _pivot(chassis,Vector3.ZERO,"SiegeBore" if index==0 else "WardenRotor")
+	if index==0:
+		var bore := Vector3(0,0.052,-0.375)
+		_cylinder(fixture,bore,0.088,0.086,0.27,_gauntlet,BARREL_ROT,10)
+		_cylinder(fixture,bore+Vector3(0,0,-0.137),0.093,0.093,0.030,_edge,BARREL_ROT,10)
+		_cylinder(fixture,bore+Vector3(0,0,-0.153),0.071,0.071,0.012,_recess,BARREL_ROT,10)
+		for side: float in [-1.0,1.0]:
+			_hull(fixture,bore+Vector3(side*0.088,0,0.007),Vector3(0.012,0.025,0.16),ink)
+	else:
+		fixture.position = Vector3(0,0.043,-0.505)
+		for n in 3:
+			var angle := TAU*float(n)/3.0
+			var point := Vector3(cos(angle),sin(angle),0)*0.047
+			_cylinder(fixture,point+Vector3(0,0,-0.091),0.024,0.024,0.33,_edge,BARREL_ROT,8)
+			_cylinder(fixture,point+Vector3(0,0,-0.258),0.015,0.015,0.01,_recess,BARREL_ROT,8)
+		_cylinder(fixture,Vector3(0,0,-0.18),0.079,0.079,0.043,_gauntlet,BARREL_ROT,10)
+		_cylinder(fixture,Vector3(0,0,-0.204),0.031,0.031,0.058,ink,BARREL_ROT,8)
+	fixture.hide()
+	return fixture
+
+func update_reward_shell(rig: Dictionary,enabled: bool,spin: float=0.0) -> void:
+	var shell := rig.get("reward_shell") as Node3D
+	if not is_instance_valid(shell):
+		return
+	shell.visible = enabled
+	if shell.name==&"WardenRotor":
+		shell.rotation.z = spin
+
+func _add_suit_cuff(hand: Node3D,left: bool,ink: Material) -> void:
+	# Gear follows the hand pivots through reload, sprint and conversion. It
+	# extends into the bottom of the frame instead of ending in a bare cube.
+	var side := -1.0 if left else 1.0
+	var arm := _pivot(hand,Vector3(side*0.023,-0.026,0.094),"SegmentedFlightSleeve")
+	arm.rotation = Vector3(-0.19,0,side*0.15)
+	_hull(arm,Vector3(side*0.009,-0.015,0.085),Vector3(0.106,0.102,0.219),_weave)
+	_hull(arm,Vector3(side*0.013,-0.009,0.176),Vector3(0.126,0.112,0.104),_weave)
+	for i in 3:
+		_hull(arm,Vector3(0,0.039,-0.018+i*0.020),Vector3(0.111,0.023,0.014),_gasket)
+	var cuff := _hull(arm,Vector3(0,0.042,0.069),Vector3(0.113,0.035,0.107),_gauntlet)
+	cuff.name = "CeramicWristGuard"
+	_hull(arm,Vector3(side*0.031,0.056,0.122),Vector3(0.052,0.031,0.036),_gauntlet,Vector3(0.22,0,side*0.21))
+	_hull(arm,Vector3(-side*0.037,0.054,0.116),Vector3(0.034,0.021,0.042),_gauntlet)
+	for s: float in [-1.0,1.0]:
+		_hull(arm,Vector3(s*0.059,0.013,0.156),Vector3(0.009,0.046,0.094),_suit_ink)
+		_hull(arm,Vector3(s*0.056,0.013,0.063),Vector3(0.013,0.066,0.021),_gasket)
+	_hull(arm,Vector3(side*0.018,0.061,0.049),Vector3(0.042,0.008,0.018),_gasket)
+	_hull(arm,Vector3(side*0.018,0.066,0.048),Vector3(0.022,0.005,0.008),ink)
+	if not left:
+		for i in 3:
+			_hull(hand,Vector3(-0.025+0.024*i,0.038,-0.031),Vector3(0.016,0.020,0.025),_gauntlet)
+
+func _add_weapon_trim(chassis: Node3D,index: int,ink: Material) -> void:
+	# Unique top silhouettes and chipped ceramic plates visible at hip or
+	# in ADS; the animated super conversion still uses the same receivers.
+	var service := _pivot(chassis,Vector3.ZERO,["ScatterShroud","RepeaterBridge","SidearmCrown","SurveyOpticLugs"][index])
+	match index:
+		0:
+			for side: float in [-1.0,1.0]:
+				_hull(service,Vector3(side*0.055,0.072,-0.255),Vector3(0.023,0.053,0.193),_edge)
+				for n in 3:
+					_hull(service,Vector3(side*0.067,0.079,-0.229-n*0.045),Vector3(0.008,0.025,0.024),_recess,Vector3(0.25,0,0))
+			_hull(service,Vector3(0,0.092,-0.176),Vector3(0.096,0.029,0.120),_black)
+			_hull(service,Vector3(0,0.108,-0.140),Vector3(0.032,0.006,0.014),ink)
+		1:
+			for side: float in [-1.0,1.0]:
+				_hull(service,Vector3(side*0.069,0.046,-0.416),Vector3(0.015,0.044,0.172),_edge)
+				_hull(service,Vector3(side*0.078,0.048,-0.452),Vector3(0.009,0.021,0.064),_gasket)
+				_hull(service,Vector3(side*0.084,0.050,-0.443),Vector3(0.007,0.006,0.035),ink)
+			for n in 5:
+				_hull(service,Vector3(0,0.105,-0.171-n*0.036),Vector3(0.064,0.012,0.008),_edge)
+		2:
+			for side: float in [-1.0,1.0]:
+				_hull(service,Vector3(side*0.057,-0.027,-0.148),Vector3(0.009,0.024,0.103),_edge)
+				_hull(service,Vector3(side*0.063,-0.026,-0.165),Vector3(0.004,0.007,0.027),ink)
+		3:
+			for side: float in [-1.0,1.0]:
+				_hull(service,Vector3(side*0.045,0.152,-0.184),Vector3(0.025,0.052,0.061),_black)
+				_hull(service,Vector3(side*0.059,0.157,-0.187),Vector3(0.009,0.027,0.033),_edge)
+				_hull(service,Vector3(side*0.068,0.163,-0.188),Vector3(0.004,0.007,0.018),ink)
+			for n in 4:
+				_hull(service,Vector3(0,0.060,-0.484-n*0.042),Vector3(0.070,0.018,0.014),_edge)
 
 func _pistol_support_shape(hand: Node3D) -> void:
 	_hull(hand, Vector3(-0.026, -0.015, 0.089), Vector3(0.102, 0.092, 0.181), _sleeve, Vector3(-0.18, 0, -0.22))

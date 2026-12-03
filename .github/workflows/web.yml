@@ -96,6 +96,9 @@ jobs:
           timeout 100s godot --headless --fixed-fps 60 --path . --script res://tests/frontier_tunnels.gd 2>&1 | tee /tmp/crackshot-frontier-tunnels.log
           ! grep -E 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-frontier-tunnels.log
           grep -F 'CRACKSHOT TUNNEL PASS' /tmp/crackshot-frontier-tunnels.log
+          timeout 90s godot --headless --fixed-fps 60 --path . --script res://tests/commander_rewards.gd 2>&1 | tee /tmp/crackshot-commander.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-commander.log
+          grep -F 'CRACKSHOT COMMANDER PASS' /tmp/crackshot-commander.log
       - name: Export single-threaded HTML and WebAssembly
         shell: bash
         run: |

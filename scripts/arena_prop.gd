@@ -22,6 +22,15 @@ var _hit_flash: Tween
 var _plate_parts: Array[CollisionShape3D] = []
 static var _disc_shapes: Dictionary = {}
 static var _fracture_geometry: Dictionary = {}
+const STREAM_DEBRIS_CAP := 48
+static var _stream_debris: Array[WeakRef] = []
+var streamed_breach := false
+
+func fracture_geometry_for_size(size: Vector3) -> Array:
+	if not _fracture_geometry.has(size):
+		_cell_size = Vector3(size.x/CELL_COLUMNS,size.y/CELL_ROWS,size.z)
+		_fracture_geometry[size] = _make_fracture_geometry(size)
+	return _fracture_geometry[size]
 var cells: Array[Dictionary] = []
 var broken_cell_count := 0
 var _breach_revision := 0
@@ -202,6 +211,8 @@ func _shard_instance(parent: Node3D,geometry: Mesh,material: Material) -> MeshIn
 
 ## Low chips/punctures one shard; Mid, High and Full reach progressively further along the jagged seams.
 func damage_at(amount: float, point: Vector3, impact_size: float = 0.0, tier: int = -1) -> bool:
+	if is_queued_for_deletion():
+		return false
 	if not breakable:
 		take_damage(amount)
 		return false
@@ -254,6 +265,8 @@ func damage_at(amount: float, point: Vector3, impact_size: float = 0.0, tier: in
 
 ## Walls occluded by opaque geometry do not receive the blast.
 func blast_at(origin: Vector3, radius: float = 1.30, amount: float = 155.0) -> int:
+	if is_queued_for_deletion():
+		return 0
 	if not breakable or gone or not is_inside_tree() or radius <= 0.0 or amount <= 0.0:
 		return 0
 	var local := to_local(origin)
@@ -330,6 +343,18 @@ func _damage_cell(index: int, amount: float, local_impact: Vector3) -> void:
 		disabled.emit()
 
 func _spawn_debris(index: int, at: Vector3, impact: Vector3) -> void:
+	if streamed_breach:
+		for i in range(_stream_debris.size()-1,-1,-1):
+			var prior: RigidBody3D = _stream_debris[i].get_ref()
+			if not is_instance_valid(prior) or prior.is_queued_for_deletion():
+				_stream_debris.remove_at(i)
+		if _stream_debris.size()>=STREAM_DEBRIS_CAP:
+			var recycled: RigidBody3D = _stream_debris.pop_front().get_ref()
+			if is_instance_valid(recycled):
+				recycled.hide()
+				recycled.collision_layer = 0
+				recycled.collision_mask = 0
+				recycled.queue_free()
 	# One persistent, small physical piece per lost cell: an authored maximum of 35.
 	var direction := -1.0 if impact.z >= at.z else 1.0
 	var contour := _scaled_contour(cells[index].contour, Vector2(0.72, 0.68))
@@ -351,6 +376,8 @@ func _spawn_debris(index: int, at: Vector3, impact: Vector3) -> void:
 	_shard_mesh(chunk, contour, depth, _debris_material)
 	_shard_mesh(chunk, _scaled_contour(contour, Vector2.ONE * 0.86), depth + 0.003, _cracked_material)
 	debris.add_child(chunk)
+	if streamed_breach:
+		_stream_debris.append(weakref(chunk))
 	chunk.linear_velocity = Vector3(clampf((at.x - impact.x) * 1.5, -1.8, 1.8), 0.9, direction * 2.1)
 	chunk.angular_velocity = Vector3(2.9, sin(index * 1.9) * 3.0, cos(index * 2.3) * 4.0)
 

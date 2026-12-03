@@ -44,6 +44,7 @@ const VIEW_RETURN := [6.7, 13.0, 8.0, 5.8]
 const REPORT_VOLUME := [-9.0, -13.5, -13.0, -8.5]
 const DEADLOCK_DAMAGE := 180.0
 const SHOTGUN_PRESSURE_RANGE := 9.0
+const SHOTGUN_CONTACT_LIM := 2.65
 const COLLAPSE_ARC_COS := 0.62
 const AUTO_PRESSURE_WINDOW := 0.40
 const AUTO_PRESSURE_HITS := 3
@@ -115,6 +116,9 @@ var _viewmodel_rigs: Array[Dictionary] = []
 var _model_artist: RefCounted
 var _effects: Array[Dictionary] = []
 var _grenades: Array[Dictionary] = []
+var _commander_rockets: Array[Dictionary] = []
+var _commander_reward: StringName = &""
+var _rotor_angle := 0.0
 var _i: int = 0
 var _role_clock := 0.0
 var _auto_pressure: Dictionary = {}
@@ -138,12 +142,30 @@ func setup(player: CharacterBody3D, camera: Camera3D) -> void:
 	_build_audio()
 	_show_slot()
 
+func set_commander_reward(id: StringName) -> void:
+	# The world grants the reward; an empty ID restores the standard kit.
+	if id not in [&"", &"minigun", &"rocket"] or id == _commander_reward:
+		return
+	_commander_reward = id
+	_cancel_input()
+	if id != &"":
+		select_weapon(1 if id == &"minigun" else 0)
+		_equip_remaining = maxf(_equip_remaining, 0.13)
+	_show_slot()
+
+func _reward_active(id: StringName) -> bool:
+	return _commander_reward == id and slot == (1 if id == &"minigun" else 0)
+
+func _reward_form() -> float:
+	return 1.0 if _reward_active(&"minigun") or _reward_active(&"rocket") else _super_blend
+
 func get_status() -> Dictionary:
 	var spec: Dictionary = WEAPONS[slot]
 	var reload_progress: float = 0.0
 	if _reload_slot >= 0 and _reload_remaining > 0.0:
 		reload_progress = 1.0 - _reload_remaining / float(WEAPONS[_reload_slot]["reload"])
-	return {"weapon": spec["name"], "magazine": magazines[slot], "capacity": spec["capacity"],
+	var reward: Variant = "Warden Minigun" if _reward_active(&"minigun") else ("Siege Rocket" if _reward_active(&"rocket") else null)
+	return {"weapon": spec["name"] if reward == null else reward, "reward_weapon": reward, "magazine": magazines[slot], "capacity": spec["capacity"],
 		"reloading": _reload_remaining > 0.0, "reload_progress": reload_progress,
 		"super_remaining": super_remaining, "super_duration": SUPER_DURATION,
 		"grenade_remaining": grenade_remaining, "grenade_aiming": _grenade_aiming,
@@ -161,8 +183,12 @@ func reset_arsenal() -> void:
 	for g: Dictionary in _grenades:
 		if is_instance_valid(g["mesh"]):
 			g["mesh"].queue_free()
+	for r: Dictionary in _commander_rockets:
+		if is_instance_valid(r["mesh"]):
+			r["mesh"].queue_free()
 	_effects.clear()
 	_grenades.clear()
+	_commander_rockets.clear()
 	_auto_pressure.clear()
 	_role_clock = 0.0
 	_cancel_input()
@@ -316,6 +342,7 @@ func _physics_process(delta: float) -> void:
 		_cancel_input()
 	tick_timers(delta)
 	_tick_grenades(delta)
+	_tick_commander_rockets(delta)
 	if not has_pointer:
 		return
 	if Input.is_action_just_pressed(&"special"):
@@ -361,7 +388,10 @@ func _process(delta: float) -> void:
 	if _viewmodel_rigs.size() > slot:
 		var rig: Dictionary = _viewmodel_rigs[slot]
 		_model_artist.apply_pose(rig, reload_fraction, loading, _shot_pose)
-		_barrel_end.position = _model_artist.apply_form(rig, _super_blend, _shot_pose)
+		_barrel_end.position = _model_artist.apply_form(rig, _reward_form(), _shot_pose)
+		if _reward_active(&"minigun"):
+			_rotor_angle = fposmod(_rotor_angle + delta*24.0*_shot_pose,TAU)
+		_model_artist.update_reward_shell(rig,_reward_active(&"minigun") or _reward_active(&"rocket"),_rotor_angle)
 	var bob_intensity: float = 0.0
 	if is_instance_valid(_actor):
 		bob_intensity = clampf(Vector2(_actor.velocity.x, _actor.velocity.z).length() * 0.0019, 0.0, 0.020)
@@ -667,6 +697,8 @@ func _fire_round(locked: Dictionary) -> bool:
 		return false
 	if not is_super:
 		magazines[slot] -= 1
+	if _reward_active(&"rocket"):
+		return _fire_commander_rocket(is_super)
 	var interval: float = float(spec["interval"])
 	var damage: float = float(spec["damage"])
 	var shot_range: float = float(spec["range"])
@@ -696,6 +728,10 @@ func _fire_round(locked: Dictionary) -> bool:
 				damage *= 1.48
 				shot_range *= 1.40
 				interval *= 1.54
+	if _reward_active(&"minigun"):
+		interval = 0.033 if is_super else 0.045
+		damage = 20.0
+		spread = 0.012
 	if slot == PISTOL_SLOT and is_sprinting():
 		spread = SPRINT_PISTOL_SPREAD
 	elif aiming:
@@ -705,6 +741,8 @@ func _fire_round(locked: Dictionary) -> bool:
 	_i += 1
 	var report: StringName = [&"scatter", &"automatic", &"pistol", &"long"][slot]
 	var report_gain := float(REPORT_VOLUME[slot])+(3.0 if is_super else 0.0)
+	if _reward_active(&"minigun"):
+		report_gain -= 1.5
 	_play_sound(report, 0.80 if is_super else 1.0, report_gain)
 	var gun_color: Color = spec["accent"]
 	if is_super:
@@ -745,6 +783,51 @@ func _fire_round(locked: Dictionary) -> bool:
 		_actor.call(&"apply_weapon_recoil", float(RECOIL_PITCH[slot]), yaw_sign * float(RECOIL_YAW[slot]))
 	return true
 
+func _fire_commander_rocket(enhanced: bool) -> bool:
+	var origin := _camera.global_position
+	var direction := -_camera.global_basis.z
+	var barrel_at := _barrel_end.global_position if is_instance_valid(_barrel_end) else origin
+	var projectile := Node3D.new()
+	projectile.name = "SiegePulse"
+	add_child(projectile)
+	projectile.global_position = origin
+	projectile.look_at(origin+direction)
+	var core := _mat(Color("#ffc882"),0.36,0.46,2.1)
+	var casing := _mat(Color("#714b3c"),0.72,0.30)
+	_cylinder(projectile,Vector3.ZERO,0.092,0.092,0.50,casing,Vector3(PI*0.5,0,0),8)
+	_cylinder(projectile,Vector3(0,0,-0.245),0.001,0.089,0.19,core,Vector3(PI*0.5,0,0),8)
+	_cylinder(projectile,Vector3(0,0,0.26),0.10,0.10,0.065,core,Vector3(PI*0.5,0,0),8)
+	_commander_rockets.append({"mesh":projectile,"dir":direction,"remaining":1.95,"enhanced":enhanced})
+	_shot_cooldowns[slot] = 0.84 if enhanced else 1.02
+	_shot_pose = 1.0
+	_play_sound(&"long",0.66,-7.5)
+	_puff(barrel_at,Color("#ffc882"),0.19,0.19,2.25)
+	if _actor.has_method(&"apply_weapon_recoil"):
+		_actor.call(&"apply_weapon_recoil",0.074,0.0)
+	return true
+
+func _tick_commander_rockets(delta: float) -> void:
+	for i in range(_commander_rockets.size()-1,-1,-1):
+		var r: Dictionary = _commander_rockets[i]
+		var projectile: Node3D = r["mesh"]
+		if not is_instance_valid(projectile):
+			_commander_rockets.remove_at(i)
+			continue
+		var start := projectile.global_position
+		var finish := start + Vector3(r["dir"])*delta*75.0
+		var hit := _ray(start,finish,_exclusions(),true)
+		r["remaining"] = float(r["remaining"])-delta
+		if not hit.is_empty():
+			var collider := hit["collider"] as Node
+			if is_instance_valid(collider) and collider.has_method(&"take_damage"):
+				collider.call(&"take_damage",254.0 if bool(r["enhanced"]) else 220.0)
+			_explode(Vector3(hit["position"])+Vector3(hit["normal"])*0.055)
+		elif float(r["remaining"])>0.0:
+			projectile.global_position = finish
+			continue
+		projectile.queue_free()
+		_commander_rockets.remove_at(i)
+
 func _damage_ray(origin: Vector3, direction: Vector3, shot_range: float, damage: float, pierce: int, tint: Color,
 		falloff_start: float = -1.0, falloff_floor: float = 1.0, destruction_tier: int = -1, breached_this_shot: Dictionary = {},
 		role: int = -1, role_super: bool = false, pressure_this_shot: Dictionary = {}) -> Vector3:
@@ -752,7 +835,7 @@ func _damage_ray(origin: Vector3, direction: Vector3, shot_range: float, damage:
 	var from: Vector3 = origin
 	var excluded: Array[RID] = _exclusions()
 	for n: int in range(pierce):
-		var found: Dictionary = _ray(from, end, excluded)
+		var found: Dictionary = _ray(from, end, excluded, role == 0)
 		if found.is_empty():
 			return end
 		var collider: Node = found["collider"] as Node
@@ -787,17 +870,26 @@ func _damage_ray(origin: Vector3, direction: Vector3, shot_range: float, damage:
 				critical = collider.has_method(&"is_head_hit") and bool(collider.call(&"is_head_hit", int(found.get("shape",-1))))
 				if critical:
 					effective_damage *= RIFLE_CRITICAL_MULTIPLIER
-			var heavy_impact := role==0 and origin.distance_to(point)<=SHOTGUN_PRESSURE_RANGE and not pressure_this_shot.has(collider.get_instance_id())
+			var distance := origin.distance_to(point)
+			# Contact requires a real unobstructed pellet/body intersection,
+			# including an arm or head, never a radius kill or a proximity sweep.
+			# Any such pellet carries the whole contact impact so spread, pose
+			# and the narrow fitted hitboxes cannot turn a hit into a chip.
+			var contact := role==0 and distance <= SHOTGUN_CONTACT_LIM and collider is CharacterBody3D \
+				and collider.is_in_group(&"arena_enemy") and "health" in collider and float(collider.get("health"))>0.0
+			if contact:
+				effective_damage = maxf(effective_damage,float(collider.get("health"))+1.0)
+			var heavy_impact := role==0 and distance<=SHOTGUN_PRESSURE_RANGE and not pressure_this_shot.has(collider.get_instance_id())
 			collider.call(&"take_damage", effective_damage)
 			if critical or heavy_impact:
-				var impact_tint := Color("#ffe39b") if critical else tint.lightened(0.38)
-				_puff(point, impact_tint, 0.11 if critical else 0.14, 0.24, 2.15)
+				var impact_tint := Color("#ffe39b") if critical or contact else tint.lightened(0.38)
+				_puff(point, impact_tint, 0.18 if contact else (0.11 if critical else 0.14), 0.24, 2.15)
 				_play_sound(&"critical" if critical else &"close_impact", 1.0, -16.0)
 			if role in [0,1] and not collider.is_in_group(&"arena_enemy"):
 				pressure_this_shot[collider.get_instance_id()] = true
 			if role == 0 or role == 1:
 				_apply_weapon_pressure(collider, direction, origin.distance_to(point), role, role_super, pressure_this_shot)
-			hit_flash = 0.24 if critical else maxf(hit_flash, 0.13)
+			hit_flash = 0.24 if critical or contact else maxf(hit_flash, 0.13)
 			_puff(point, tint, 0.055, 0.115)
 			if n + 1 < pierce and (role != 3 or collider.is_in_group(&"arena_enemy")):
 				excluded.append(found["rid"])
@@ -1219,11 +1311,12 @@ func _exclusions() -> Array[RID]:
 		result.append(_actor.get_rid())
 	return result
 
-func _ray(from: Vector3, end: Vector3, excluded: Array[RID]) -> Dictionary:
+func _ray(from: Vector3, end: Vector3, excluded: Array[RID], catch_contact: bool = false) -> Dictionary:
 	if from.is_equal_approx(end):
 		return {}
 	var query := PhysicsRayQueryParameters3D.create(from, end, 0xffffffff, excluded)
 	query.collide_with_areas = false
+	query.hit_from_inside = catch_contact
 	return get_world_3d().direct_space_state.intersect_ray(query)
 
 func _tracer(from: Vector3, end: Vector3, tint: Color, life: float, radius: float) -> void:
@@ -1312,7 +1405,7 @@ func _show_slot() -> void:
 	for idx: int in range(_models.size()):
 		_models[idx].visible = idx == slot
 	if _viewmodel_rigs.size() > slot:
-		_barrel_end.position = _model_artist.apply_form(_viewmodel_rigs[slot], _super_blend, _shot_pose)
+		_barrel_end.position = _model_artist.apply_form(_viewmodel_rigs[slot], _reward_form(), _shot_pose)
 
 func _build_viewmodels() -> void:
 	_model_artist = Viewmodels.new()

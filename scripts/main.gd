@@ -5,6 +5,12 @@ const ARSENAL = preload("res://scripts/arsenal.gd")
 const ARENA = preload("res://scripts/arena.gd")
 const ATLAS = preload("res://scripts/basin_atlas.gd")
 const BROWSER_QUALITY = preload("res://scripts/browser_quality.gd")
+const WORLD = preload("res://scripts/open_world.gd")
+const WINDOWS_UPDATES = preload("res://scripts/windows_updates.gd")
+const REWARD_SAVE := "user://commander_rewards.cfg"
+const SELECTABLE_REWARDS := [&"minigun",&"rocket",&"grapple",&"motorcycle",&"glider"]
+var commander_rewards: Dictionary = {}
+var reward_mode: StringName
 
 const AQUA := Color("#90f5ef")
 const GOLD := Color("#ffcc73")
@@ -89,6 +95,8 @@ func _ready() -> void:
 	arsenal = ARSENAL.new()
 	add_child(arsenal)
 	arsenal.setup(player, player.camera)
+	arena.open_world.commander_down.connect(_commander_reward)
+	_load_rewards()
 	_build_ui()
 	arena.open_world.warm_base()
 	var initial_range: int = arena.zone_at(player.global_position)
@@ -107,6 +115,52 @@ func _sync_zone() -> void:
 	player.camera.far = 2900.0 if outside else 200.0
 	arena.set_outdoor_view(outside)
 	_update_score()
+
+func _load_rewards() -> void:
+	var settings := ConfigFile.new()
+	if settings.load(REWARD_SAVE)!=OK:
+		return
+	for id: StringName in WORLD.COMMANDER_REWARDS:
+		if bool(settings.get_value("unlock",String(id),false)):
+			commander_rewards[id] = true
+	player.commander_perks = commander_rewards
+	var last := StringName(settings.get_value("loadout","reward",""))
+	if commander_rewards.has(last):
+		_select_reward(last)
+
+func _save_rewards() -> void:
+	var settings := ConfigFile.new()
+	for id: StringName in commander_rewards:
+		settings.set_value("unlock",String(id),true)
+	settings.set_value("loadout","reward",String(reward_mode))
+	settings.save(REWARD_SAVE)
+
+func _commander_reward(title: String,id: StringName) -> void:
+	var first := not commander_rewards.has(id)
+	commander_rewards[id] = true
+	player.commander_perks = commander_rewards
+	if first and id in SELECTABLE_REWARDS:
+		_select_reward(id)
+	_save_rewards()
+	_world_message = ("UNLOCKED: " if first else "COMMANDER DOWN / ")+title.to_upper()
+	_world_message_time = 5.0
+
+func _select_reward(id: StringName) -> void:
+	reward_mode = id
+	player.set_traversal_mode(id if id in [&"grapple",&"motorcycle",&"glider"] else &"")
+	if arsenal.has_method(&"set_commander_reward"):
+		arsenal.call(&"set_commander_reward",id if id in [&"minigun",&"rocket"] else &"")
+
+func _cycle_reward() -> void:
+	var choices: Array[StringName] = [&""]
+	for id: StringName in SELECTABLE_REWARDS:
+		if commander_rewards.has(id):
+			choices.append(id)
+	_select_reward(choices[posmod(choices.find(reward_mode)+1,choices.size())])
+	_save_rewards()
+	var index := WORLD.COMMANDER_REWARDS.find(reward_mode)
+	_world_message = "STOCK LOADOUT" if index<0 else "EQUIPPED: "+WORLD.REWARD_NAMES[index].to_upper()
+	_world_message_time = 3.0
 
 func _physical(action: StringName, key: Key) -> void:
 	if not InputMap.has_action(action):
@@ -136,6 +190,8 @@ func _install_controls() -> void:
 	_physical(&"atlas", KEY_M)
 	_physical(&"return_base", KEY_T)
 	_physical(&"dispatch_relay", KEY_X)
+	_physical(&"reward_cycle",KEY_B)
+	_physical(&"reward_use",KEY_V)
 	_physical(&"energy_shield", KEY_E)
 	_physical(&"weapon_1", KEY_1)
 	_physical(&"weapon_2", KEY_2)
@@ -159,6 +215,14 @@ func _input(event: InputEvent) -> void:
 	if event.is_action(&"return_base") and current_range in [ARENA.RangeId.WORLD,ARENA.RangeId.EXTERIOR]:
 		if event.is_action_pressed(&"return_base") and not event.is_echo():
 			_deploy_base(false)
+		get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed(&"reward_cycle") and not event.is_echo() and not atlas.visible and not wheel_open and not commander_rewards.is_empty():
+		_cycle_reward()
+		get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed(&"reward_use") and not event.is_echo() and not wheel_open and not atlas.visible and current_range==ARENA.RangeId.WORLD:
+		player.use_traversal()
 		get_viewport().set_input_as_handled()
 		return
 	if event.is_action(&"dispatch_relay") and current_range == ARENA.RangeId.WORLD:
@@ -266,7 +330,7 @@ func _process(delta: float) -> void:
 	var remaining := float(state.get("super_remaining", 0.0))
 	var duration := maxf(0.01, float(state.get("super_duration", 6.0)))
 	var transformed := remaining > 0.0
-	weapon.text = SLOT_LABELS[arsenal.slot]
+	weapon.text = str(state.get("reward_weapon") if state.get("reward_weapon")!=null else SLOT_LABELS[arsenal.slot])
 	weapon.modulate = GOLD if transformed else PAPER
 	var capacity := int(state.get("capacity", 0))
 	var rounds := int(state.get("magazine", 0))
@@ -377,7 +441,12 @@ func _update_score() -> void:
 			status = relay
 		if _world_message_time>0.0:
 			status = _world_message
-		score_label.text = site_name + "  /  " + status + "\nHOLD M  /  ATLAS     T  /  BASE"
+		var controls := "HOLD M  /  ATLAS     T  /  BASE"
+		if not commander_rewards.is_empty():
+			controls += "   B / GEAR"
+		if reward_mode in [&"grapple",&"motorcycle",&"glider"]:
+			controls += "   V / USE"
+		score_label.text = site_name + "  /  " + status + "\n" + controls
 	elif current_range == ARENA.RangeId.TUTORIAL:
 		score_label.text = "%s  /  %s\n%s" % [zone_name, plates, threats]
 	elif current_range == ARENA.RangeId.ATRIUM:
@@ -638,7 +707,7 @@ func _build_ui() -> void:
 	menu.add_child(card)
 	card.name = "MenuCard"
 	_dock(card, Vector2(0.5, 0.5), Vector2(-250, -190), Vector2(500, 380))
-	_place(_label(card, "FIELD TEST 15    /    v%s" % version, 15, AQUA), Vector2(29, 26), Vector2(440, 25))
+	_place(_label(card, "FIELD TEST 16    /    v%s" % version, 15, AQUA), Vector2(29, 26), Vector2(440, 25))
 	title_label = _label(card, "CRACKSHOT", 58)
 	_place(title_label, Vector2(25, 65), Vector2(447, 73))
 	subhead = _label(card, "", 16, GOLD)
@@ -653,6 +722,12 @@ func _build_ui() -> void:
 	respawn_range_button.pressed.connect(_range_respawn_pressed)
 	var compass := _label(card, "WEST: RANGES   /   EAST: TUTORIAL   /   NORTH: EXIT", 13, AQUA)
 	_place(compass,Vector2(29,310),Vector2(442,34))
+	if OS.has_feature("windows"):
+		compass.hide()
+		var update_button := _menu_button(card,"CHECK FOR UPDATES",Vector2(29,311),Vector2(442,38),false)
+		var updates := WINDOWS_UPDATES.new()
+		add_child(updates)
+		updates.bind_button(update_button,version)
 
 func _draw_energy_shield() -> void:
 	var extent: Vector2 = shield_overlay.size

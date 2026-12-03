@@ -70,8 +70,8 @@ static func _lots(area: Rect2,center: Vector2,plan: int) -> Array[Dictionary]:
 			continue
 		var kind := posmod(plan*5+cell*3+int(dims.x),NAMES.size())
 		var style := posmod(plan*5+cell,6)
-		var tallest: int = [9,7,4,10,5,3][style]
-		var stories := clampi(tallest+posmod(plan+cell,3)-1,3,10) if dims.x>=30 and dims.y>=35 else 3+posmod(plan+cell,2)
+		var tallest: int = [20,12,6,25,9,4][style]
+		var stories := (25 if style==3 else clampi(tallest+posmod(plan+cell,3)-1,4,25)) if dims.x>=30 and dims.y>=35 else 4+posmod(plan+cell,2)
 		var w := minf(dims.x-0.9,float([48,35,52,33,43,53][style])+posmod(plan+cell*2,3)*1.7)
 		var depth := minf(dims.y-4.2,float([42,53,32,48,48,37][style])-posmod(plan*2+cell,3)*1.2)
 		var bias := Vector2((1.0 if cell%2==0 else -1.0)*maxf(0.0,(dims.x-w)*.29),
@@ -95,13 +95,14 @@ static func _tier(lot: Dictionary, deck: int) -> Vector2:
 	var shape := Vector2(lot.w,lot.d)
 	match int(lot.style):
 		0:
-			if deck>=5: shape *= Vector2(.78,.83)
-			if deck>=8: shape *= Vector2(.80,.81)
+			if deck>=6: shape *= Vector2(.82,.87)
+			if deck>=15: shape *= Vector2(.80,.81)
 		1:
 			if deck>=3: shape *= Vector2(.83,.68)
 		3:
-			if deck>=3: shape *= Vector2(.73,.88)
-			if deck>=7: shape *= Vector2(.80,.86)
+			if deck>=4: shape *= Vector2(.80,.90)
+			if deck>=14: shape *= Vector2(.85,.90)
+			if deck>=21: shape *= Vector2(.88,.91)
 		4:
 			if deck>=2: shape *= Vector2(.88,.82)
 	return shape.max(Vector2(17.0,21.2))
@@ -153,6 +154,7 @@ static func garrison_sockets(tile_origin: Vector2,tile_extent: Vector2,site_cent
 	var indoor: Array[Vector3] = []
 	var upper: Array[Vector3] = []
 	var roof: Array[Vector3] = []
+	var deck_pools: Array[Array] = []
 	# Combat from both sides of each service alley. Avoid all rectangle lots
 	# and the gate/relay blocking objects by holding near the through lanes.
 	for n in 10:
@@ -173,7 +175,9 @@ static func garrison_sockets(tile_origin: Vector2,tile_extent: Vector2,site_cent
 	for lot: Dictionary in _lots(area,site_center,_plan(tile_origin,site_index)):
 		var at: Vector2 = lot.at
 		var h := _deck_height(lot,ground)
+		var levels: Array[Array] = []
 		for deck in int(lot.stories)+1:
+			var level_points: Array[Vector3] = []
 			var dims := _tier(lot,maxi(0,deck-1)) if deck==int(lot.stories) else _tier(lot,deck)
 			var width := dims.x
 			var depth := dims.y
@@ -189,13 +193,34 @@ static func garrison_sockets(tile_origin: Vector2,tile_extent: Vector2,site_cent
 				elif deck==int(lot.stories):
 					roof.append(slot)
 				else:
-					upper.append(slot)
+					level_points.append(slot)
+			if not level_points.is_empty():
+				levels.append(level_points)
+		# Spread the first socket pass vertically before selecting all slots.
+		var reordered: Array[Array] = []
+		var lo := 0
+		var hi := levels.size()-1
+		while lo<=hi:
+			reordered.append(levels[lo])
+			if lo!=hi:
+				reordered.append(levels[hi])
+			lo += 1
+			hi -= 1
+		deck_pools.append(reordered)
+	var longest := 0
+	for pool: Array in deck_pools:
+		longest = maxi(longest,pool.size())
+	for slot in 10:
+		for level in longest:
+			for pool: Array in deck_pools:
+				if level<pool.size():
+					upper.append(pool[level][(slot+level)%pool[level].size()])
 	# The streamer selects a prefix per tile, so mix floors into the first
 	# slots instead of using the street pool before visiting any interiors.
 	var street := result.duplicate()
 	result.clear()
 	var shifting := posmod(site_index*13+floori(tile_origin.x/128.0)*11+floori(tile_origin.y/128.0)*17,87)
-	for sockets: Array in [indoor,upper,roof]:
+	for sockets: Array in [indoor,roof]:
 		if not sockets.is_empty():
 			var offset := posmod(shifting,sockets.size())
 			for k in offset:
@@ -552,11 +577,28 @@ static func set_solid(district: Node3D,enabled: bool) -> void:
 	solid.collision_layer = 1
 	solid.collision_mask = 0
 	var shapes: Array = district.get_meta(&"fortress_shapes",[])
+	# A single tree of static triangle bounds rather than hundreds of
+	# registered shape objects for each high-rise tile in the live ring.
+	var faces := PackedVector3Array()
+	faces.resize(shapes.size()*36)
+	var cursor := 0
+	const CORNERS := [Vector3(-1,-1,-1),Vector3(1,-1,-1),Vector3(-1,1,-1),Vector3(1,1,-1),
+		Vector3(-1,-1,1),Vector3(1,-1,1),Vector3(-1,1,1),Vector3(1,1,1)]
+	const TRIANGLES := [0,2,1,1,2,3,4,5,6,5,7,6,0,4,2,4,6,2,1,3,5,3,7,5,2,6,3,3,6,7,0,1,4,1,5,4]
+	var vertices: Array[Vector3] = []
+	vertices.resize(8)
 	for part: Array in shapes:
-		var box := BoxShape3D.new()
-		box.size = part[0]
-		var shape := CollisionShape3D.new()
-		shape.shape = box
-		shape.transform = part[1]
-		solid.add_child(shape)
+		var half: Vector3 = part[0]*.5
+		var pose: Transform3D = part[1]
+		for i in 8:
+			vertices[i] = pose*(half*CORNERS[i])
+		for i: int in TRIANGLES:
+			faces[cursor] = vertices[i]
+			cursor += 1
+	var mesh := ConcavePolygonShape3D.new()
+	mesh.set_faces(faces)
+	mesh.backface_collision = true
+	var shape := CollisionShape3D.new()
+	shape.shape = mesh
+	solid.add_child(shape)
 	district.add_child(solid)

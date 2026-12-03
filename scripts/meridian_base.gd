@@ -292,11 +292,12 @@ func _lift_batch(holder: Node3D,label: String,mesh: Mesh,poses: Array) -> void:
 
 func _build_guard(s: float) -> void:
 	var at := Vector3(s*7.09,6.35,25.1)
-	var footing := Vector3(at.x,0,at.z)
-	_box(footing+Vector3.UP*0.31,Vector3(2.9,0.67,3.4),&"steel",true)
-	_shaft(footing+Vector3.UP*0.27,at-Vector3.UP*0.31,0.94,&"steel",true)
-	_shaft(footing+Vector3(s*1.09,0.1,0.89),at-Vector3.UP*0.15,0.28,&"trim",true)
-	_tube(at-Vector3.UP*0.26,0.83,0.81,0.47,&"oxide",true)
+	# Integrated load-bearing nose sponson instead of a leg to ground.
+	_box(Vector3(at.x,6.36,20.10),Vector3(4.10,1.30,6.60),&"steel",true)
+	_box(Vector3(at.x,5.75,23.83),Vector3(3.50,0.95,3.20),&"dark",true)
+	_box(Vector3(at.x,6.21,24.22),Vector3(2.83,0.46,2.32),&"trim",true)
+	_box(Vector3(at.x,6.45,25.39),Vector3(2.45,0.10,0.15),&"amber")
+	_tube(at-Vector3.UP*0.29,0.99,1.18,0.45,&"oxide",true)
 	var pivot := Node3D.new()
 	pivot.name = "RampSentinelLeft" if s < 0.0 else "RampSentinelRight"
 	pivot.position = at
@@ -334,8 +335,6 @@ func _physics_process(delta: float) -> void:
 	# A bounded fantasy energy pulse that requires an unobstructed exterior
 	# enemy in the ramp zone. It never targets the player or training dummies.
 	for turret: Dictionary in _turrets:
-		if _time - float(turret["last"]) < 0.86:
-			continue
 		var pivot: Node3D = turret["pivot"]
 		var point := Vector3.ZERO
 		var nearest: Node3D
@@ -366,6 +365,8 @@ func _physics_process(delta: float) -> void:
 		if absf(n.dot(Vector3.UP)) > 0.995:
 			continue
 		pivot.look_at(point)
+		if _time - float(turret["last"]) < 0.86:
+			continue
 		var world_from := pivot.to_global(PulseSentry.EMITTER_TIP)
 		var beam: MeshInstance3D = turret["beam"]
 		var v := point-world_from

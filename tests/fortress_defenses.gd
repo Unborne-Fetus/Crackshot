@@ -48,10 +48,10 @@ func _run() -> void:
 	var wall := _wall(holder,state)
 	await _settle(2)
 	var edge_z := -58.0
-	verdict(absf(pow(FortressWall.SIDE/1609.344,2)-0.125)<0.000001 and FortressWall.HEIGHT>25.0,
-		"one-eighth-square-mile sides and an 82-foot perimeter")
+	verdict(absf(pow(FortressWall.SIDE/1609.344,2)-0.125)<0.000001 and FortressWall.HEIGHT>50.0,
+		"one-eighth-square-mile sides and a 164-foot perimeter")
 	verdict(wall.cells.size()>200 and wall.activated_bays==0 and wall.get_child_count()<155,"intact shell batches hundreds of logical bays without spawning their fracture objects")
-	verdict(hit(holder,64,1.2)==null and hit(holder,40,1.2)==wall and hit(holder,40,24.4)==wall and hit(holder,40,25.4)==null,
+	verdict(hit(holder,64,1.2)==null and hit(holder,40,1.2)==wall and hit(holder,40,49.4)==wall and hit(holder,40,50.4)==null,
 		"17m gate and now much higher collision match visual wall")
 	var centers: Array[Vector3] = []
 	for cell: Dictionary in wall.cells:
@@ -120,6 +120,22 @@ func _run() -> void:
 	var exposed := _blast(Vector3(blast_x,0.73,edge_z+0.43),1.44,190.0)
 	verdict(blocked==0 and exposed>=3 and exposed<60,"tutorial grenade occlusion and localized convex fragments applied to exterior wall")
 	verdict(hit(holder,47,11.2)==wall,"blast does not erase the perimeter")
+	var stress := 0
+	for cell: Dictionary in wall.cells:
+		if cell.row>=3 and cell.row<=13 and int(cell.row)%2==1 and float(cell.at.x)>8.0 and float(cell.at.x)<44.0:
+			wall.damage_at(56.0,cell.at+offsets,0.0,3)
+			stress += 1
+			if stress%5==0:
+				await _settle(1)
+		if stress>=60:
+			break
+	await _settle(3)
+	var live_fragments := 0
+	for ref: WeakRef in Prop._stream_debris:
+		if is_instance_valid(ref.get_ref()):
+			live_fragments += 1
+	verdict(stress>=55 and wall.activated_bays<=8 and live_fragments<=48,"repeatedly shooting 60 distinct bays retains a strict budget")
+	verdict(hit(holder,point.x,point.y)==null and hit(holder,40,49.4)==wall,"evicting first fracture preserves exact hole and untouched upper wall")
 	wall.queue_free()
 	await _settle(3)
 	for turret in get_nodes_in_group(&"crackshot_target"):

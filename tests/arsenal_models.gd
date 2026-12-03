@@ -54,6 +54,12 @@ func _run() -> void:
 			artist.apply_pose(rig, 0.0, false, 0.0)
 			artist.apply_form(rig, 0.0, 0.0)
 		var chassis: Node3D = rig["chassis"]
+		var firing_cuff := model.get_node("FiringGlove/SegmentedFlightSleeve") as Node3D
+		var support_cuff := hand.get_node("SegmentedFlightSleeve") as Node3D
+		var profile: String = ["ScatterShroud","RepeaterBridge","SidearmCrown","SurveyOpticLugs"][index]
+		_expect(is_instance_valid(firing_cuff.get_node("CeramicWristGuard"))
+			and is_instance_valid(support_cuff.get_node("CeramicWristGuard")) and chassis.has_node(profile),
+			"each gun has its own fitted profile and two articulated ceramic armored cuffs")
 		var receiver: MeshInstance3D = chassis.get_child(0)
 		var receiver_transform: Transform3D = receiver.transform
 		var normal_muzzle: Vector3 = rig["muzzle"]

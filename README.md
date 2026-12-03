@@ -4,7 +4,15 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
-## Field Test 15 (v0.15.0)
+## Field Test 16 (v0.16.0)
+
+- Outposts now mix 4–25 playable stories and distribute defenders across both streets and floors. The perimeter is 164 feet tall. Local breaches keep their exact shape, but the runtime recycles old physical rubble and converts older damaged bays into static collision.
+- Each of the eleven forts has one commander with a distinct unlock. The first five are Minigun, Rocket Launcher, Grapple, Motorcycle, and Glider. Six other forts unlock permanent movement, defense, or recovery upgrades. Press **B** to cycle acquired gear and **V** to use traversal gear. Unlocks are stored in this installation; browser and Windows saves are separate.
+- A connecting point-blank shotgun blast drops an enemy without bypassing cover. The guns and both first-person sleeves have distinct silhouettes, and the sentries have structural mounts and track visible targets during cooldown.
+- More steep road sections are replaced by actual drive-through mountain bores, including connections off the Meridian approach. Large rocks sit into the same triangle terrain used for collision.
+- **[Windows x64 builds](https://github.com/Unborne-Fetus/Crackshot/releases)**: standalone EXE with **Check for Updates** in the pause menu. The update check opens the official release and does not install automatically. See [Windows notes](docs/windows.md).
+
+## Prior field test foundation
 
 - **Meridian Atrium** is a single floating base in the center of the 40-square-mile Basin. Walk east to the optional tutorial, west to both shooting ranges, or straight north down the exterior ramp. Thrusters visibly support both wings and the connecting decks. **T** recalls you to the atrium from outside without refilling health or ammo.
 - All eleven city outposts are ⅛ square mile, one quarter of their previous area. Streets mix 3–10-story blocks with narrow alleys, differing architectural profiles, furnished floors, setbacks and rooftop links. The existing Remnant garrisons remain and stream by location.
@@ -37,6 +45,8 @@ Four rebuilt weapon silhouettes and animated reloads, distance-based footfalls, 
 | M (hold) | Open the Ashfall Basin field atlas |
 | T | Fast travel back to Meridian Base (Basin only) |
 | X | Bring a cleared compound’s dispatch relay online |
+| B | Cycle unlocked commander gear |
+| V | Grapple, toggle motorcycle, or hold to glide |
 | E | Spend five melee kills on a four-second shield you can fire through |
 | 1 / 2 / 3 / 4 | Shotgun / full-auto / pistol / rifle |
 | Wheel up/down | Cycle weapons |

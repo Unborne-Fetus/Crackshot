@@ -118,6 +118,50 @@ var _dash_remaining := 0.0
 var _dash_cooldown := 0.0
 var _air_dash_available := true
 var _dash_needs_release := false
+var commander_perks: Dictionary = {}
+var traversal_mode: StringName
+var motorcycle_active := false
+var _grapple_time := 0.0
+var _grapple_point := Vector3.ZERO
+var _motorcycle_cowl: MeshInstance3D
+
+func set_traversal_mode(mode: StringName) -> void:
+	traversal_mode = mode
+	motorcycle_active = false
+	_grapple_time = 0.0
+	if is_instance_valid(_motorcycle_cowl):
+		_motorcycle_cowl.hide()
+
+func use_traversal() -> bool:
+	if not active or _finisher_locked:
+		return false
+	if traversal_mode==&"motorcycle":
+		if not is_on_floor():
+			return false
+		motorcycle_active = not motorcycle_active
+		if not is_instance_valid(_motorcycle_cowl):
+			_motorcycle_cowl = MeshInstance3D.new()
+			var cowl := PrismMesh.new()
+			cowl.size = Vector3(0.43,0.24,0.65)
+			var finish := StandardMaterial3D.new()
+			finish.albedo_color = Color("#638e90")
+			finish.metallic = 0.58
+			cowl.material = finish
+			_motorcycle_cowl.mesh = cowl
+			add_child(_motorcycle_cowl)
+			_motorcycle_cowl.position = Vector3(0,0.94,-0.83)
+		_motorcycle_cowl.visible = motorcycle_active
+		return true
+	if traversal_mode!=&"grapple" or _grapple_time>0.0:
+		return false
+	var origin := camera.global_position
+	var cast := PhysicsRayQueryParameters3D.create(origin,origin-camera.global_basis.z*72.0,1,[get_rid()])
+	var latch := get_world_3d().direct_space_state.intersect_ray(cast)
+	if latch.is_empty() or origin.distance_to(latch.position)<4.0:
+		return false
+	_grapple_point = latch.position+latch.normal*0.85
+	_grapple_time = 1.45
+	return true
 
 func _ready() -> void:
 	add_to_group("player")
@@ -318,7 +362,7 @@ func _physics_process(delta: float) -> void:
 			_dash_direction.y = 0.0
 			_dash_direction = _dash_direction.normalized()
 			_dash_remaining = DASH_DURATION
-			_dash_cooldown = DASH_COOLDOWN
+			_dash_cooldown = DASH_COOLDOWN*(0.65 if commander_perks.has(&"phase") else 1.0)
 			# A simultaneous jump/dash is an air burst, not a second free air charge.
 			if not was_grounded or jump_pressed:
 				_air_dash_available = false
@@ -344,9 +388,13 @@ func _physics_process(delta: float) -> void:
 			var blended := horizontal.normalized().lerp(wish.normalized(), minf(delta * 3.6, 0.22))
 			if blended.length_squared() > 0.004:
 				horizontal = blended.normalized() * horizontal.length()
-		horizontal = horizontal.move_toward(Vector3.ZERO, delta * 6.4)
+		horizontal = horizontal.move_toward(Vector3.ZERO, delta * (4.4 if commander_perks.has(&"overdrive") else 6.4))
 	elif was_grounded:
 		var target_speed := CROUCH_SPEED if is_crouched else (SPRINT_SPEED if is_sprinting else WALK_SPEED)
+		if motorcycle_active and not is_crouched:
+			target_speed = 25.0
+		elif commander_perks.has(&"trailblazer") and is_sprinting:
+			target_speed *= 1.09
 		var accel := GROUND_ACCEL if wish.length_squared() > 0.0001 else GROUND_BRAKE
 		horizontal = horizontal.move_toward(wish * target_speed, delta * accel)
 	elif wish.length_squared() > 0.0025:
@@ -363,7 +411,7 @@ func _physics_process(delta: float) -> void:
 	elif jump_pressed and _air_jump_available and not _landing_within_buffer():
 		# Only a fresh airborne press can spend the second jump; a stored
 		# landing press never qualifies. Do not alter planar momentum.
-		velocity.y = maxf(AIR_JUMP_SPEED, minf(velocity.y + 1.2, JUMP_SPEED + 0.4))
+		velocity.y = maxf(AIR_JUMP_SPEED+(1.7 if commander_perks.has(&"impulse") else 0.0), minf(velocity.y + 1.2, JUMP_SPEED + 0.4))
 		_air_jump_available = false
 		_jump_buffer = 0.0
 	else:
@@ -374,6 +422,18 @@ func _physics_process(delta: float) -> void:
 		elif velocity.y < 0.0:
 			velocity.y = -0.2
 
+	if traversal_mode==&"glider" and not was_grounded and velocity.y<-3.6 and InputMap.has_action(&"reward_use") and Input.is_action_pressed(&"reward_use"):
+		velocity.y = -3.6
+		horizontal = horizontal.move_toward((wish if wish.length_squared()>0.01 else -facing.z)*15.0,20.0*delta)
+	if _grapple_time>0.0:
+		_grapple_time = maxf(0.0,_grapple_time-delta)
+		var pull := _grapple_point-(global_position+Vector3.UP)
+		if pull.length()<1.85:
+			_grapple_time = 0.0
+		else:
+			var boost := pull.normalized()*28.0
+			horizontal = Vector3(boost.x,0,boost.z)
+			velocity.y = boost.y
 	var dashed := _dash_remaining > 0.0
 	if dashed:
 		# Preserve vertical movement and let the actual capsule resolve every step.
@@ -569,14 +629,14 @@ func activate_energy_shield() -> bool:
 	if not active or health <= 0.0 or _finisher_locked or shield_remaining > 0.0 or shield_kills < SHIELD_KILL_COST:
 		return false
 	shield_kills -= SHIELD_KILL_COST
-	shield_remaining = SHIELD_DURATION
+	shield_remaining = SHIELD_DURATION+(2.0 if commander_perks.has(&"aegis") else 0.0)
 	return true
 
 func take_damage(amount: float) -> void:
 	if not active or health <= 0.0 or amount <= 0.0 or _melee_invulnerable or shield_remaining > 0.0:
 		return
 	health = maxf(0.0, health - amount)
-	_regen_wait = HEALTH_REGEN_DELAY
+	_regen_wait = HEALTH_REGEN_DELAY-(1.5 if commander_perks.has(&"medweave") else 0.0)
 	health_changed.emit(health)
 	if health <= 0.0:
 		active = false
@@ -594,6 +654,7 @@ func _tick_health_regen(delta: float) -> void:
 	health_changed.emit(health)
 
 func reset_player(at: Vector3) -> void:
+	set_traversal_mode(traversal_mode)
 	global_position = at
 	rotation = Vector3.ZERO
 	velocity = Vector3.ZERO
@@ -644,6 +705,7 @@ func reset_player(at: Vector3) -> void:
 	health_changed.emit(health)
 
 func relocate_player(at: Vector3) -> void:
+	set_traversal_mode(traversal_mode)
 	# An evac does not refill health, magazines, or movement/shield resources.
 	global_position = at
 	rotation = Vector3.ZERO

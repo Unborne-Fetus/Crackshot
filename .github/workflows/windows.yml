@@ -1,0 +1,128 @@
+name: Build Crackshot Windows
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: crackshot-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    outputs:
+      version: ${{ steps.package.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: chickensoft-games/setup-godot@v2
+        with:
+          version: 4.7.2
+          use-dotnet: false
+          include-templates: true
+      - name: Import and export the Windows standalone executable
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path build/windows -Force | Out-Null
+          New-Item -ItemType File -Path build/.gdignore -Force | Out-Null
+          godot --headless --path . --import --log-file build/windows/import.log
+          if ($LASTEXITCODE -ne 0) { throw "Godot import failed" }
+          godot --headless --path . --export-release "Windows Desktop" build/windows/Crackshot-Windows-x64.exe --log-file build/windows/export.log
+          if ($LASTEXITCODE -ne 0) { throw "The Windows export failed" }
+          foreach ($log in @("import", "export")) {
+            if (-not (Test-Path "build/windows/$log.log")) { throw "Missing $log log" }
+            if (Select-String -Path "build/windows/$log.log" -Pattern 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load') { throw "Godot logged a $log failure" }
+          }
+      - name: Test update metadata validation and version comparison
+        shell: pwsh
+        run: |
+          godot --headless --path . --script res://tests/windows_updates.gd --log-file build/windows/updater.log
+          if ($LASTEXITCODE -ne 0 -or -not (Select-String -Path build/windows/updater.log -SimpleMatch "CRACKSHOT WINDOWS UPDATES PASS")) { throw "Windows update tests failed" }
+      - name: Smoke-test the shipped executable on Windows
+        shell: pwsh
+        run: |
+          $output = (Resolve-Path build/windows).Path
+          $log = Join-Path $output "runtime.log"
+          $exe = Join-Path $output "Crackshot-Windows-x64.exe"
+          $quotedLog = [char]34 + $log + [char]34
+          $run = Start-Process -FilePath $exe -ArgumentList @("--headless", "--quit-after", "120", "--log-file", $quotedLog) -WorkingDirectory $output -PassThru
+          if (-not $run.WaitForExit(90000)) {
+            $run.Kill()
+            throw "The Windows executable did not complete its startup smoke test"
+          }
+          if ($run.ExitCode -ne 0 -or -not (Test-Path $log)) { throw "Windows executable failed to boot" }
+          if (-not (Select-String -Path $log -SimpleMatch "Godot Engine")) { throw "The game never started" }
+          if (Select-String -Path $log -Pattern 'SCRIPT ERROR:|Parse Error:|ERROR:') { throw "The Windows executable logged a startup error" }
+      - name: Check PE and embedded game resources; package release files
+        id: package
+        shell: pwsh
+        run: |
+          python tools/package_windows.py --exe build/windows/Crackshot-Windows-x64.exe --output build/windows-release --commit $env:GITHUB_SHA
+          if ($LASTEXITCODE -ne 0) { throw "Windows package verification failed" }
+          $version = python tools/package_windows.py --print-version
+          if ($LASTEXITCODE -ne 0) { throw "No valid release version" }
+          "version=$version" >> $env:GITHUB_OUTPUT
+      - uses: actions/upload-artifact@v4
+        with:
+          name: crackshot-windows-x64
+          path: build/windows-release/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: crackshot-windows-logs
+          path: build/windows/*.log
+          if-no-files-found: ignore
+
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: crackshot-windows-x64
+          path: windows-release
+      - name: Verify artifact and publish an immutable version
+        working-directory: windows-release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          sha256sum --check SHA256SUMS-windows.txt
+          jq -e --arg version "$VERSION" --arg commit "$GITHUB_SHA" '.version == $version and .commit == $commit' windows-release.json
+          current="$(gh api "repos/$GH_REPO/commits/main" --jq .sha)"
+          if [[ "$current" != "$GITHUB_SHA" ]]; then
+            echo "A newer main build is pending; keeping this as an Actions artifact only."
+            exit 0
+          fi
+          tag="v$VERSION"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "This version is already released. Bump config/version to publish a new one."
+            exit 0
+          fi
+          tags="$(gh api --paginate "repos/$GH_REPO/tags" --jq '.[] | .name')"
+          if grep -Fxq "$tag" <<< "$tags"; then
+            echo "Tag $tag already exists; refusing to replace it." >&2
+            exit 1
+          fi
+          gh release create "$tag" Crackshot-Windows-x64.exe Crackshot-Windows-x64.zip SHA256SUMS-windows.txt windows-release.json \
+            --target "$GITHUB_SHA" --latest --title "Crackshot $tag · Windows x64" \
+            --notes "Portable, unsigned Windows x64 build. Quit any running copy before replacing it. Use only the official repository's build and compare its SHA-256 with the attached checksums."
