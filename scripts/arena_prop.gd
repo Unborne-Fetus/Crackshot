@@ -35,6 +35,7 @@ var cells: Array[Dictionary] = []
 var broken_cell_count := 0
 var _breach_revision := 0
 var _cell_size: Vector3
+var _wall_size := Vector3.ZERO
 var _debris_material: Material
 var _cracked_material: Material
 
@@ -102,6 +103,7 @@ func _target_stand(size: Vector3, base_y: float, surface: Material, metal: Mater
 	_solid_box(stand, foot_size, foot_at, surface)
 
 func _breach_model(size: Vector3, surface: Material) -> void:
+	_wall_size = size
 	_cell_size = Vector3(size.x / CELL_COLUMNS, size.y / CELL_ROWS, size.z)
 	_debris_material = surface
 	_cracked_material = _material(Color("#6e4638"))
@@ -210,6 +212,25 @@ func _shard_instance(parent: Node3D,geometry: Mesh,material: Material) -> MeshIn
 	return node
 
 ## Low chips/punctures one shard; Mid, High and Full reach progressively further along the jagged seams.
+# Only the authored soft panels opt in. The structural perimeter and its
+# streamed fracture replacements stay solid, as do all ordinary world colliders.
+func ballistic_exit(point: Vector3,direction: Vector3,max_distance: float) -> Vector3:
+	if not breakable or gone or streamed_breach or max_distance<=0.0:
+		return Vector3.INF
+	var at := to_local(point)
+	var local_dir := global_basis.inverse()*direction
+	var half := _wall_size*0.5
+	if absf(local_dir.z)<0.18 or absf(absf(at.z)-half.z)>0.026:
+		return Vector3.INF
+	var exit_z := half.z if local_dir.z>0.0 else -half.z
+	var travel := (exit_z-at.z)/local_dir.z
+	if travel<=0.035 or travel>max_distance:
+		return Vector3.INF
+	var exit := at+local_dir*travel
+	if absf(exit.x)>half.x or absf(exit.y)>half.y:
+		return Vector3.INF
+	return to_global(exit)+direction*0.018
+
 func damage_at(amount: float, point: Vector3, impact_size: float = 0.0, tier: int = -1) -> bool:
 	if is_queued_for_deletion():
 		return false

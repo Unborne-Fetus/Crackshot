@@ -21,6 +21,10 @@ const AIR_JUMP_SPEED := 7.35
 const COYOTE_TIME := 0.115
 const JUMP_BUFFER_TIME := 0.12
 const BODY_RADIUS := 0.34
+const AUTO_STEP_HEIGHT := 0.56
+const AUTO_STEP_MIN := 0.085
+const AUTO_STEP_CLEARANCE := 0.035
+const AUTO_STEP_PROBE_DISTANCE := BODY_RADIUS + 0.32
 const STAND_HEIGHT := 1.82
 const CROUCH_HEIGHT := 1.08
 const EYE_STANDING := 1.65
@@ -101,6 +105,7 @@ var _step_audio: AudioStreamPlayer
 var _step_samples: Array[AudioStreamWAV] = []
 var _step_index := 0
 var _sprint_recovery := 0.0
+var _step_view_offset := Vector3.ZERO
 var _camera_previous_position: Vector3
 var _camera_current_position: Vector3
 var _rendered_eye_position: Vector3
@@ -329,6 +334,7 @@ func _render_view() -> void:
 	camera.global_transform = Transform3D(_apply_finisher_angles(base), eye_position)
 
 func _reset_view_samples() -> void:
+	_step_view_offset = Vector3.ZERO
 	_camera_previous_position = _head.global_position
 	_camera_current_position = _camera_previous_position
 	_render_view()
@@ -444,7 +450,12 @@ func _physics_process(delta: float) -> void:
 	velocity.z = horizontal.z
 	var vertical_before := velocity.y
 	var feet_before := global_position
+	var auto_stepped := false
+	if was_grounded and wants_forward and not jump_pressed and velocity.y<=0.0 and not is_crouched and not is_sliding and not dashed and not motorcycle_active and _grapple_time<=0.0:
+		auto_stepped = _try_auto_step(wish.normalized())
 	move_and_slide()
+	if auto_stepped and not is_on_floor():
+		apply_floor_snap()
 	var grounded_now := is_on_floor()
 	if not grounded_now:
 		is_sliding = false
@@ -462,11 +473,63 @@ func _physics_process(delta: float) -> void:
 	_update_view_bob(delta, feet_before, steady_ground)
 	_update_camera(delta)
 	_camera_previous_position = _camera_current_position
-	_camera_current_position = _head.global_position
+	_step_view_offset *= exp(-17.0*delta)
+	_camera_current_position = _head.global_position + _step_view_offset
 	if _hold_camera_below_ceiling:
 		# Do not blend a higher, pre-overhang height back into a low opening.
 		_camera_previous_position.y = minf(_camera_previous_position.y, _camera_current_position.y)
 	_update_movement_label(grounded_now)
+
+func _try_auto_step(direction: Vector3) -> bool:
+	# Do not cast every frame while walking. First confirm that the previous
+	# swept motion met an actual face in the direction the player is holding.
+	if not is_on_wall() or direction.length_squared()<0.1:
+		return false
+	var blocked_forward := false
+	for i in get_slide_collision_count():
+		var wall := get_slide_collision(i)
+		var normal := wall.get_normal()
+		if absf(normal.y)<cos(floor_max_angle) and normal.dot(direction)<-0.38:
+			blocked_forward = true
+			break
+	if not blocked_forward:
+		return false
+
+	var from := global_transform
+	var feet := from.origin
+	var world := get_world_3d().direct_space_state
+	var walkable := cos(floor_max_angle)
+	var landing := feet+direction*AUTO_STEP_PROBE_DISTANCE
+	# Two top samples reject railings/knife edges and surfaces that aren't floors.
+	var top := PhysicsRayQueryParameters3D.create(landing+Vector3.UP*(AUTO_STEP_HEIGHT+AUTO_STEP_CLEARANCE),landing+Vector3.DOWN*0.10,1,[get_rid()])
+	var surface := world.intersect_ray(top)
+	if surface.is_empty() or Vector3(surface.normal).dot(Vector3.UP)<walkable:
+		return false
+	var rise := float(Vector3(surface.position).y-feet.y)
+	if rise<AUTO_STEP_MIN or rise>AUTO_STEP_HEIGHT:
+		return false
+	top.from += direction*0.20
+	top.to += direction*0.20
+	var support := world.intersect_ray(top)
+	if support.is_empty() or Vector3(support.normal).dot(Vector3.UP)<walkable or absf(Vector3(support.position).y-Vector3(surface.position).y)>0.105:
+		return false
+
+	# Both full capsule sweeps must pass before moving the player. Commit the
+	# same short path through the physics solver, then let the floor snap settle.
+	var lift := Vector3.UP*(rise+AUTO_STEP_CLEARANCE)
+	var lifted := Transform3D(from.basis,feet+lift)
+	var cross := direction*AUTO_STEP_PROBE_DISTANCE
+	if test_move(from,lift) or test_move(lifted,cross):
+		return false
+	var start := global_position
+	if move_and_collide(lift)!=null:
+		return false
+	move_and_collide(cross)
+	var travel := global_position-start
+	# Ease the eye onto the ledge rather than snapping after the capsule.
+	_head.position.y -= travel.y
+	_step_view_offset -= Vector3(travel.x,0.0,travel.z)
+	return travel.y>=AUTO_STEP_MIN
 
 func _landing_within_buffer() -> bool:
 	if velocity.y >= 0.0:
@@ -628,6 +691,13 @@ func set_melee_invulnerable(value: bool) -> void:
 func add_melee_kill() -> void:
 	if active and health > 0.0:
 		shield_kills = mini(SHIELD_KILL_COST, shield_kills + 1)
+
+func restore_stealth_health() -> void:
+	if not active or health<=0.0 or health>=100.0:
+		return
+	health = 100.0
+	_regen_wait = 0.0
+	health_changed.emit(health)
 
 func activate_energy_shield() -> bool:
 	if not active or health <= 0.0 or _finisher_locked or shield_remaining > 0.0 or shield_kills < SHIELD_KILL_COST:

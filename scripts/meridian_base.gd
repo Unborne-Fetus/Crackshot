@@ -135,8 +135,14 @@ func _build_deck() -> void:
 		_shaft(Vector3(s*22.9,7.0,-16.7),Vector3(s*22.9,7.0,16.7),0.19,&"signal")
 	for i in 10:
 		var x := -23.4+float(i)*5.2
+		if absf(x)<7.85:
+			continue
 		for h: float in [11.02,15.09]:
 			_frame(Vector3(x,h,-19.95),5.22,0)
+	_box(Vector3(0,15.92,-19.95),Vector3(10.65,1.02,0.6),&"trim",true)
+	_box(Vector3(0,16.81,-19.95),Vector3(14.68,0.76,0.6),&"steel",true)
+	for side: float in [-1.0,1.0]:
+		_box(Vector3(side*7.10,12.84,-19.95),Vector3(1.45,7.72,0.58),&"steel",true)
 	_box(Vector3(0,17.71,-19.95),Vector3(54.0,2.81,0.55),&"steel",true)
 	# Deck-height windows and roofed lintel frame the north surface opening.
 	_box(Vector3(0,17.60,19.95),Vector3(10.85,3.08,0.62),&"steel",true)
@@ -154,8 +160,9 @@ func _build_deck() -> void:
 	for z: float in [9.8,13.7,17.23]:
 		for s: float in [-1.0,1.0]:
 			_shaft(Vector3(s*1.3,9.052,z-0.55),Vector3(0,9.052,z+0.61),0.105,&"amber")
-	_label("MERIDIAN ATRIUM",Vector3(0,14.03,-19.61),0.0,68,0.022,INK)
-	_label("CENTRAL DISPATCH  /  ASHFALL BASIN",Vector3(0,13.03,-19.61),0.0,34,0.015,AMBER)
+	_label("SOUTH  /  STEALTH TRAINING",Vector3(0,15.87,-19.56),0.0,47,0.015,INK)
+	_label("MERIDIAN ATRIUM",Vector3(0,17.48,-19.55),0.0,61,0.017,INK)
+	_box(Vector3(0,9.035,-10),Vector3(4.6,0.034,0.18),&"signal")
 	_label("NORTH  /  SURFACE EXIT",Vector3(0,15.30,19.48),PI,55,0.017,INK)
 	_label("DIRECT ACCESS  /  NO DRILL REQUIRED",Vector3(0,14.42,19.49),PI,30,0.013,AMBER)
 	# Rotation turns local -X into world east and +X into world west.

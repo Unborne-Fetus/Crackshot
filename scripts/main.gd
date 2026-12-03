@@ -48,7 +48,7 @@ var _browser_timer := 0.0
 var _last_role_slot := -1
 var _role_tip_remaining := 0.0
 var _browser_quality := BROWSER_QUALITY.new()
-const RANGE_NAMES := ["PRESSURE HALL", "SENTRY FOUNDRY", "TUTORIAL", "NORTH RAMP", "ASHFALL BASIN", "MERIDIAN ATRIUM"]
+const RANGE_NAMES := ["PRESSURE HALL", "SENTRY FOUNDRY", "TUTORIAL", "NORTH RAMP", "ASHFALL BASIN", "MERIDIAN ATRIUM", "STEALTH GROUNDS"]
 var playing: bool = false
 var started: bool = false
 var dead: bool = false
@@ -374,6 +374,7 @@ func _stealth_squad() -> StringName:
 	match current_range:
 		ARENA.RangeId.ROBOTS: return &"foundry"
 		ARENA.RangeId.TUTORIAL: return &"tutorial"
+		ARENA.RangeId.STEALTH: return &"meridian_stealth"
 		ARENA.RangeId.WORLD, ARENA.RangeId.EXTERIOR: return &"wild"
 		_: return &""
 
@@ -589,7 +590,7 @@ func _update_score() -> void:
 		return
 	var zone_name: String = RANGE_NAMES[current_range]
 	var plates := "PLATES %d/%d" % [target_hits, nearby_targets.size()]
-	var threats := "%s %d/%d" % ["REMNANTS" if current_range >= ARENA.RangeId.EXTERIOR else "DUMMIES", robot_hits, nearby_bots.size()]
+	var threats := "%s %d/%d" % ["REMNANTS" if current_range in [ARENA.RangeId.WORLD,ARENA.RangeId.EXTERIOR] else "DUMMIES", robot_hits, nearby_bots.size()]
 	if current_range == ARENA.RangeId.WORLD:
 		var site_name: String = arena.open_world.current_site_title()
 		var relay: String = arena.open_world.survey_at(player.global_position)
@@ -608,7 +609,7 @@ func _update_score() -> void:
 		score_label.text = "%s  /  %s\n%s" % [zone_name, plates, threats]
 	elif current_range == ARENA.RangeId.ATRIUM:
 		score_label.text = "MERIDIAN ATRIUM
-W RANGES   E TRAINING   N EXIT"
+W RANGES   E TUTORIAL   S STEALTH   N EXIT"
 	else:
 		score_label.text = "%s  /  %s" % [zone_name, plates if current_range == ARENA.RangeId.PLATES else threats]
 	if breached:
@@ -741,7 +742,7 @@ func _pause(on_death: bool) -> void:
 	play_button.text = "REDEPLOY" if on_death else ("RESUME" if started else "DEPLOY AT BASE")
 	if not started and not on_death:
 		subhead.text = "MERIDIAN ATRIUM  /  ASHFALL BASIN"
-	respawn_range_button.text = ["RESET TARGETS", "RESPAWN DUMMIES", "RESET DRILLS", "RESET ENCOUNTERS", "RESET ENCOUNTERS", "NO TARGETS HERE"][current_range]
+	respawn_range_button.text = ["RESET TARGETS", "RESPAWN DUMMIES", "RESET DRILLS", "RESET ENCOUNTERS", "RESET ENCOUNTERS", "NO TARGETS HERE", "RESET STEALTH"][current_range]
 	respawn_range_button.disabled = current_range == ARENA.RangeId.ATRIUM
 
 func _style(color: Color, border: Color, radius: int = 9) -> StyleBoxFlat:
@@ -958,7 +959,7 @@ func _build_ui() -> void:
 	card.name = "MenuCard"
 	menu_card = card
 	_dock(card, Vector2(0.5, 0.5), Vector2(-250, -195), Vector2(500, 390))
-	_place(_label(card, "FIELD TEST 23    /    v%s" % version, 15, AQUA), Vector2(29, 26), Vector2(440, 25))
+	_place(_label(card, "FIELD TEST 24    /    v%s" % version, 15, AQUA), Vector2(29, 26), Vector2(440, 25))
 	title_label = _label(card, "CRACKSHOT", 58)
 	_place(title_label, Vector2(25, 65), Vector2(447, 73))
 	subhead = _label(card, "", 16, GOLD)

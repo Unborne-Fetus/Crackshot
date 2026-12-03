@@ -4,6 +4,13 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 24 (v0.24.0)
+
+- The new **Stealth Grounds** connects directly to the south side of the Meridian Atrium. Practice rear and aerial takedowns, suppressor work, and cover penetration, with its own **Reset Stealth** button.
+- Quiet ground and aerial takedowns restore full health. Tap **F** during an active finisher to queue one nearby target; you can chain up to three follow-ups after the opener. Walls and unsafe drops stop the rush.
+- Walk or run into a low ledge to climb it automatically when the top and headroom are clear. This doesn't replace the regular jump or interrupt a slide.
+- Tap **F** against a breakable wall for a medium breach. Bullets pierce one sufficiently thin soft panel with reduced damage. Structural walls and the reinforced outpost perimeter still stop them. Hits through cover do not get the clean-headshot finisher bonus.
+
 ## Field Test 23 (v0.23.0)
 
 - Pursuers search your last visible position instead of tracking you through walls. Stay out of their sight for seven seconds and they give up. Being seen again resets the timer.

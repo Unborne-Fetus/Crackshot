@@ -66,7 +66,9 @@ func _run() -> void:
 	check(not gun.is_melee_active(),"F must be held past the quiet threshold")
 	gun._tick_melee_input(0.03)
 	check(gun.is_melee_active() and gun._finisher_style==Moves.STEALTH and actor._melee_invulnerable,"held rear finish starts a unique protected pose")
+	actor.health = 37.0
 	gun.tick_timers(Guns.MELEE_IMPACT+0.01)
+	check(actor.health==100.0,"successful ground stealth kill refills full health")
 	check(not guard.enabled and actor.shield_kills==1 and not watcher.has_combat_reaction(),"rear kill awards shield charge and does not instantly alert bystanders")
 	gun.tick_timers(1.0)
 	check(not actor._melee_invulnerable and not actor._finisher_locked,"rear finish restores player control")
@@ -82,15 +84,64 @@ func _run() -> void:
 	actor.camera.look_at(guard.aim_point())
 	check(gun.melee_attack(true) and gun._finisher_style==Moves.AERIAL,"an 8 m aerial approach can select the separate animation")
 	var start: Vector3 = actor.global_position
+	actor.health = 27.0
 	for i in 50:
 		gun.tick_timers(1.0/60.0)
 	check(actor.global_position.y<0.45 and actor.global_position.y>=0.0 and start.y-actor.global_position.y>7.0,"dive moves the real collision body down safely")
 	check(not guard.enabled and actor.shield_kills==1 and not watcher.has_combat_reaction(),"aerial impact finishes silently and awards shield charge")
+	check(actor.health==100.0,"successful aerial stealth kill refills full health")
 	var ground_pose: Dictionary = Moves.hands(Moves.STEALTH,0.567)
 	var sky_pose: Dictionary = Moves.hands(Moves.AERIAL,0.567)
 	check((ground_pose.boot as Vector3).is_equal_approx(Moves.BOOT_HOME) and (sky_pose.boot as Vector3).z<-1.0,"aerial boot plant is not the rear restraint animation")
 	gun.tick_timers(1.0)
 	check(not actor._melee_invulnerable and not actor._finisher_locked,"aerial finish releases protection and controls")
+	guard.queue_free()
+	watcher.queue_free()
+	await physics_frame
+	await _place(Vector3(0,0.04,9.4),Vector3(0,1,5))
+	gun.reset_arsenal()
+	var targets: Array[CharacterBody3D] = []
+	for i in 5:
+		var unit := Guard.new()
+		unit.position = Vector3(0,0.04,8.0-float(i)*3.5)
+		root.add_child(unit)
+		unit.set_physics_process(false)
+		targets.append(unit)
+	await physics_frame
+	actor.camera.look_at(targets[0].aim_point())
+	actor.health = 44.0
+	check(gun.melee_attack(),"initial normal finisher starts")
+	for i in 4:
+		check(gun.queue_melee_followup()==(i<3),"queue allows only three extra finishers")
+		check(not gun.queue_melee_followup(),"extra presses cannot queue more than one follow-up per finisher")
+		for t in 155:
+			await physics_frame
+			gun.tick_timers(1.0/60.0)
+			if gun._melee_target==targets[i+1] and gun._melee_elapsed<0.12:
+				break
+		check(not targets[i].enabled,"queued target %d is defeated"%i)
+	check(targets[4].enabled and not gun.is_melee_active() and not actor._finisher_locked and actor.health==44.0,"four-kill cap releases movement, leaves fifth target and no healing on loud kills")
+	for unit in targets:
+		unit.queue_free()
+	await physics_frame
+	await _place(Vector3(0,0.04,9.4),Vector3(0,1,5))
+	gun.reset_arsenal()
+	var near := Guard.new()
+	var hidden := Guard.new()
+	near.position = Vector3(0,0.04,8.0)
+	hidden.position = Vector3(0,0.04,4.0)
+	root.add_child(near)
+	root.add_child(hidden)
+	near.set_physics_process(false)
+	hidden.set_physics_process(false)
+	var gate := block(Vector3(0,1.1,6.0),Vector3(6,2.2,0.24))
+	await physics_frame
+	actor.camera.look_at(near.aim_point())
+	check(gun.melee_attack() and gun.queue_melee_followup(),"queue starts in front of cover")
+	for t in 140:
+		gun.tick_timers(1.0/60.0)
+	check(not near.enabled and hidden.enabled and actor.global_position.z>6.4 and not gun.is_melee_active(),"solid cover blocks chained movement and preserves hidden target")
+	gate.queue_free()
 	if failures==0:
-		print("CRACKSHOT STEALTH FINISHERS PASS: held rear attack, silent resolution, blocked and safe aerial descent")
+		print("CRACKSHOT STEALTH FINISHERS PASS: quiet healing, safe aerial descent, physically chained melee and cap")
 	quit(failures)

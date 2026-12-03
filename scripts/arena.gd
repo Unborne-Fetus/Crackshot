@@ -20,7 +20,7 @@ const EXTERIOR_THRESHOLD := -136.25
 const EXTERIOR_SQUAD_Z := -162.0
 const EXTERIOR_END_Z := -191.5
 
-enum RangeId { PLATES, ROBOTS, TUTORIAL, EXTERIOR, WORLD, ATRIUM }
+enum RangeId { PLATES, ROBOTS, TUTORIAL, EXTERIOR, WORLD, ATRIUM, STEALTH }
 
 class LiftDoor:
 	var body: AnimatableBody3D
@@ -55,6 +55,10 @@ var open_world: Node3D
 var hall_room: Node3D
 var foundry_room: Node3D
 var tutorial_room: Node3D
+var stealth_room: Node3D
+var stealth_enemies: Array[CharacterBody3D] = []
+const STEALTH_SQUAD := &"meridian_stealth"
+var _stealth_live := false
 var _deck_origin := Vector3.ZERO
 var exterior_enemies: Array[CharacterBody3D] = []
 var _doors: Array[LiftDoor] = []
@@ -109,6 +113,10 @@ func build() -> void:
 	_join_deck(_deck_origin.x-34.1,_deck_origin.x-26.65,_deck_origin, "WEST / SHOOTING RANGES")
 	_join_deck(_deck_origin.x-103.1,_deck_origin.x-98.5,_deck_origin, "")
 	_join_deck(_deck_origin.x+26.65,_deck_origin.x+34.1,_deck_origin, "EAST / TUTORIAL")
+	stealth_room = _section("StealthTraining",0.0,_deck_origin)
+	_build_stealth_course()
+	_room_parent = self
+	_room_transform = Transform3D.IDENTITY
 	_flush_batches()
 
 func _section(label_text: String,yaw: float,at: Vector3) -> Node3D:
@@ -139,6 +147,95 @@ func _join_deck(a: float,b: float,deck: Vector3,label_text: String) -> void:
 		sign.rotation.y = PI * (-0.5 if x > deck.x else 0.5)
 	_omni(Vector3(x,y+5.15,z),Color("#c2ffef"),0.65,10.5)
 
+func _build_stealth_course() -> void:
+	# An enclosed south wing with three drills. Openings have full walking and
+	# shooting geometry; the elevated route ends in a jumpable drop into cover.
+	_solid("South pressure connector",Vector3(13.2,0.36,8.9),Vector3(0,-0.22,24.25),"floor_alt")
+	_solid("South connector canopy",Vector3(13.2,0.42,8.9),Vector3(0,6.55,24.25),"slate")
+	for side: float in [-1.0,1.0]:
+		_solid("South connector pressure side",Vector3(0.40,6.6,8.9),Vector3(side*6.43,3.27,24.25),"concrete")
+		_trim(Vector3(0.08,0.023,8.7),Vector3(side*3.1,-0.019,24.25),"violet")
+	_solid("Stealth course deck",Vector3(29.0,0.42,54.1),Vector3(0,-0.25,55.55),"floor")
+	_solid("Stealth enclosure roof",Vector3(29.1,0.39,54.1),Vector3(0,7.87,55.55),"dark",Vector3.ZERO,false)
+	for side: float in [-1.0,1.0]:
+		_solid("South lab side shell",Vector3(0.56,7.7,54.1),Vector3(side*14.25,3.81,55.55),"concrete")
+		_solid("South lab entrance jamb",Vector3(8.45,7.70,0.46),Vector3(side*10.28,3.81,28.86),"concrete")
+	_solid("South lab entrance lintel",Vector3(12.24,2.0,0.46),Vector3(0,6.72,28.86),"slate")
+	_solid("South lab far shell",Vector3(28.8,7.70,0.56),Vector3(0,3.82,82.34),"concrete")
+	_label("SOUTH / STEALTH COURSE",Vector3(0,5.53,28.55),"#e2d2fc",56,0.014).rotation.y=PI
+	for z: float in [31,40,50,59,68,77]:
+		_trim(Vector3(28.0,0.23,0.50),Vector3(0,7.45,z),"foundation")
+		for x: float in [-9.9,9.9]:
+			_trim(Vector3(3.21,0.06,0.33),Vector3(x,7.28,z),"lum")
+			_omni(Vector3(x,6.22,z),Color("#d6bdff"),0.68,12.0)
+	# Plaques look back toward the Atrium entrance (world north).
+	_stealth_board("01 / QUIET SHOT","AIM WITH THE PISTOL. WATCH THE OTHER GUARD.
+A SURVIVING TARGET CAN STILL ALERT ITS SQUAD.",-8.6,33.8)
+	_stealth_board("02 / REAR APPROACH","CROUCH THROUGH THE SIDE LANE.
+PRESS F CLOSE BEHIND AN UNAWARE DUMMY.",-8.6,48.6)
+	_stealth_board("03 / DROP-IN","TAKE THE LIT RAMP TO THE OVERLOOK.
+JUMP OR DROP, AIM DOWN, THEN PRESS F.",8.9,39.0)
+	_stealth_board("RESET DRILLS","PAUSE, THEN CHOOSE THE LOCAL RESET.
+RETURN NORTH TO THE ATRIUM.",0,80.5)
+	# Broad baffle safely hides the first guard from the atrium. The left and
+	# right openings remain independent approach choices instead of a choke.
+	_cover(Vector3(12.4,3.60,1.12),Vector3(0,1.76,37.1),"violet")
+	_cover(Vector3(2.8,1.20,2.0),Vector3(-12.8,0.56,45.7),"mint")
+	_breakaway(Vector3(3.6,2.5,0.19),Vector3(-9.5,1.21,44.3))
+	for x: float in [-11.43,-7.57]:
+		_solid("Soft partition frame",Vector3(0.22,2.83,0.30),Vector3(x,1.38,44.3),"slate")
+	_trim(Vector3(4.03,0.14,0.34),Vector3(-9.5,2.53,44.3),"orange")
+	_label("SOFT PANEL / SHOTS CAN PASS",Vector3(-9.5,3.03,44.05),"#ffd19a",39,0.009).rotation.y=PI
+	_cover(Vector3(3.6,2.41,2.2),Vector3(-2.0,1.165,55.4),"violet")
+	_cover(Vector3(6.5,2.44,1.8),Vector3(-8.6,1.18,60.3),"mint")
+	_cover(Vector3(2.5,1.26,3.4),Vector3(0.6,0.59,67.1),"violet")
+	_cover(Vector3(4.1,1.45,1.6),Vector3(3.7,0.685,72.5),"mint")
+	_cover(Vector3(3.6,1.63,2.3),Vector3(-10.8,0.775,74.0),"violet")
+	var ramp_rise := 2.9
+	var slope := -atan2(ramp_rise,10.0)
+	_solid("Walkable stealth overlook ramp",Vector3(4.4,0.30,10.48),Vector3(9.5,1.27,49.8),"slate",Vector3(slope,0,0))
+	for side: float in [-1.0,1.0]:
+		_trim(Vector3(0.14,0.045,10.26),Vector3(9.5+side*1.99,1.435,49.8),"mint",Vector3(slope,0,0))
+	_solid("Stealth overlook deck",Vector3(6.40,0.43,9.8),Vector3(9.2,2.66,59.65),"slate")
+	_solid("Overlook wall guard",Vector3(0.14,0.95,9.52),Vector3(12.20,3.35,59.65),"foundation")
+	_trim(Vector3(0.15,0.095,9.52),Vector3(12.2,3.87,59.65),"mint")
+	_trim(Vector3(6.2,0.028,0.21),Vector3(9.2,2.889,64.48),"orange")
+	_label("DROP ZONE",Vector3(9.2,4.4,63.97),"#ffd19a",44,0.013).rotation.y=PI
+	for spec: Vector3 in [Vector3(-9.6,0.06,48.4),Vector3(-3.50,0.06,50.4),
+		Vector3(-8.05,0.06,66.3),Vector3(9.15,0.06,68.4),Vector3(1.7,0.06,76.0)]:
+		_spawn_stealth_guard(spec)
+	for wall_x: float in [-12.0,12.0]:
+		for i in 6:
+			_trim(Vector3(1.80,0.024,0.095),Vector3(wall_x,-0.019,44.0+i*4.20),"violet")
+			_trim(Vector3(0.075,1.69,0.14),Vector3(signf(wall_x)*13.92,2.40,44.0+i*4.20),"violet")
+	_solid("Stealth floor skid",Vector3(18.5,1.8,17.0),Vector3(0,-1.18,56.9),"foundation")
+
+func _stealth_board(title: String, how: String, x: float, z: float) -> void:
+	_solid("Stealth instructions",Vector3(5.20,1.73,0.25),Vector3(x,2.53,z),"dark")
+	_trim(Vector3(5.08,0.055,0.04),Vector3(x,3.33,z-0.13),"violet")
+	_label(title,Vector3(x,2.94,z-0.14),"#e7cbff",38,0.011).rotation.y=PI
+	_label(how,Vector3(x,2.41,z-0.15),"#ddfff6",26,0.0086).rotation.y=PI
+
+func _spawn_stealth_guard(at: Vector3) -> void:
+	var bot = Guard.new()
+	bot.name = "StealthDummy_%02d" % (stealth_enemies.size()+1)
+	bot.position = at
+	# Quiet targets face away from the entrance, so a slow approach starts
+	# behind them rather than directly inside their vision cone.
+	bot.rotation.y = PI
+	bot.set_meta(&"awareness_squad",STEALTH_SQUAD)
+	bot.max_health = 45.0 if stealth_enemies.size()<2 else 115.0
+	bot.attack_damage = 5.0
+	bot.notice_radius = 17.5
+	bot.spawn_delay = 0.67+stealth_enemies.size()*0.24
+	bot.attack_repeat_delay = 2.8+stealth_enemies.size()*0.20
+	bot.arena_min_z = _deck_origin.z+39.0
+	bot.arena_max_z = _deck_origin.z+81.2
+	_room_parent.add_child(bot)
+	bot.active = false
+	bot.defeated.connect(func(): enemy_down.emit())
+	stealth_enemies.append(bot)
+
 func set_outdoor_view(value: bool) -> void:
 	if not is_instance_valid(_atmosphere) or _atmosphere.fog_enabled == value:
 		return
@@ -149,6 +246,8 @@ func set_outdoor_view(value: bool) -> void:
 func zone_at(world_position: Vector3) -> int:
 	var offset := to_local(world_position)-_deck_origin
 	if offset.y >= -0.85 and offset.y <= 16.0:
+		if offset.z>=20.0 and offset.z<82.9 and absf(offset.x) < (6.68 if offset.z<28.6 else 14.6):
+			return RangeId.STEALTH
 		if absf(offset.z)<7.15 and offset.x>=26.4 and offset.x<114.8:
 			return RangeId.TUTORIAL
 		if absf(offset.z)<23.9 and offset.x<=-26.4 and offset.x>-100.5:
@@ -173,6 +272,8 @@ func zone_enemies(zone: int) -> Array[CharacterBody3D]:
 		return enemies
 	if zone == RangeId.TUTORIAL:
 		return tutorial_enemies
+	if zone == RangeId.STEALTH:
+		return stealth_enemies
 	if zone == RangeId.EXTERIOR:
 		return exterior_enemies
 	if zone == RangeId.WORLD and is_instance_valid(open_world):
@@ -226,6 +327,11 @@ func _physics_process(delta: float) -> void:
 			bot.active = foundry_active
 	var phase := 0
 	var zone := zone_at(at)
+	var stealth_active := _ai_requested and zone == RangeId.STEALTH and stealth_room.to_local(at).z > 34.3
+	if stealth_active != _stealth_live:
+		_stealth_live = stealth_active
+		for bot in stealth_enemies:
+			bot.active = stealth_active
 	var drill_depth := tutorial_room.to_local(at).z
 	if _ai_requested and zone == RangeId.TUTORIAL and drill_depth < TUTORIAL_SCOUT_WAKE_Z:
 		phase = 2 if drill_depth < TUTORIAL_SQUAD_WAKE_Z else 1
@@ -268,6 +374,10 @@ func respawn_targets_and_enemies(zone: int = -1) -> void:
 			plate.call("restore")
 		for bot in tutorial_enemies:
 			bot.call("reset_enemy")
+	if zone == -1 or zone == RangeId.STEALTH:
+		for bot in stealth_enemies:
+			bot.call("reset_enemy")
+			bot.rotation.y = PI
 	if zone == -1 or zone == RangeId.ROBOTS:
 		for bot in enemies:
 			bot.call("reset_enemy")
@@ -285,6 +395,9 @@ func set_ai_active(value: bool) -> void:
 		for bot in enemies:
 			bot.active = false
 		for bot in tutorial_enemies:
+			bot.active = false
+		_stealth_live = false
+		for bot in stealth_enemies:
 			bot.active = false
 		_exterior_phase = 0
 		for bot in exterior_enemies:

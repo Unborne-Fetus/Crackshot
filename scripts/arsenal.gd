@@ -40,6 +40,10 @@ const PISTOL_SLOT: int = 2
 const SUPER_DEPLOY_TIME: float = 0.72
 const SUPER_REVERT_TIME: float = 0.64
 const DESTRUCTION_TIERS := [3, 1, 0, 2]
+const SOFT_COVER_DEPTH := [0.16,0.31,0.22,0.51]
+const SOFT_COVER_DAMAGE := [0.31,0.50,0.40,0.65]
+const BREACH_PUNCH_DURATION := 0.29
+var _breach_hand_time := 0.0
 const Awareness = preload("res://scripts/combat_awareness.gd")
 var awareness_squad: Callable
 const FALL_OFF_START := [3.8, 29.0, 12.0, 220.0]
@@ -95,6 +99,14 @@ var _melee_remaining: float = 0.0
 var _melee_elapsed: float = MELEE_DURATION
 var _finisher_style: int = 0
 var _next_finisher: int = 0
+const MELEE_CHAIN_LIMIT := 3
+const MELEE_CHAIN_DISTANCE := 8.0
+const MELEE_CHAIN_SPEED := 17.0
+var _melee_chain_count := 0
+var _melee_chain_queued := false
+var _melee_chain_target: CollisionObject3D
+var _melee_chain_time := 0.0
+var _melee_killed := false
 var _melee_target: CollisionObject3D
 var _melee_input_held := false
 var _melee_input_consumed := false
@@ -207,6 +219,7 @@ func get_status() -> Dictionary:
 		"detail": spec["detail"], "empty": _empty_notice > 0.0}
 
 func reset_arsenal() -> void:
+	_breach_hand_time = 0.0
 	magazines.assign([8, 40, 16, 6])
 	for e: Dictionary in _effects:
 		if is_instance_valid(e["mesh"]):
@@ -286,6 +299,7 @@ func reload_weapon() -> bool:
 	return true
 
 func tick_timers(delta: float) -> void:
+	_breach_hand_time = maxf(0.0,_breach_hand_time-delta)
 	var auto_cooling_time := maxf(0.0,delta-_auto_cooling_delay)
 	_auto_cooling_delay = maxf(0.0,_auto_cooling_delay-delta)
 	_auto_heat = maxf(0.0,_auto_heat-auto_cooling_time*AUTO_COOL_RATE)
@@ -300,14 +314,20 @@ func tick_timers(delta: float) -> void:
 	grenade_remaining = maxf(grenade_remaining - delta, 0.0)
 	_tick_grenade_input(delta)
 	_melee_remaining = maxf(_melee_remaining - delta, 0.0)
-	if is_melee_active():
+	if _melee_chain_time>0.0:
+		_tick_melee_chain(delta)
+	elif is_melee_active():
 		var previous: float = _melee_elapsed
 		_melee_elapsed = minf(_melee_elapsed + delta, MELEE_DURATION)
 		_tick_finisher(previous, delta)
 		if previous < MELEE_IMPACT and _melee_elapsed >= MELEE_IMPACT:
 			_resolve_melee_hit()
 		if _melee_elapsed >= MELEE_DURATION:
-			_finish_melee()
+			var follow := _melee_killed and _melee_chain_queued
+			_finish_melee(follow)
+			if follow:
+				if not _begin_melee_chain():
+					_melee_chain_count = 0
 	hit_flash = maxf(hit_flash - delta, 0.0)
 	for index: int in _shot_cooldowns.size():
 		_shot_cooldowns[index] = maxf(_shot_cooldowns[index] - delta, 0.0)
@@ -351,7 +371,7 @@ func is_grenade_prepared() -> bool:
 	return _grenade_aiming or _grenade_pressed or _grenade_pending > 0.0
 
 func _fire_lock_remaining() -> float:
-	return maxf(_shot_cooldowns[slot], maxf(_equip_remaining, _reload_remaining))
+	return maxf(_breach_hand_time,maxf(_shot_cooldowns[slot], maxf(_equip_remaining, _reload_remaining)))
 
 ## Accept a quick trigger press near the end of a weapon lock, but never queue
 ## a distant shot early in a reload. A false return means nothing fired yet.
@@ -421,7 +441,10 @@ func _reset_melee_input() -> void:
 	_melee_input_retry = 0.0
 
 func _tick_melee_input(delta: float) -> void:
-	if Input.is_action_just_pressed(&"melee") and not is_melee_active():
+	if Input.is_action_just_pressed(&"melee"):
+		if is_melee_active():
+			queue_melee_followup()
+			return
 		_melee_input_held = true
 		_melee_input_elapsed = 0.0
 		_melee_input_consumed = false
@@ -445,11 +468,11 @@ func _tick_melee_input(delta: float) -> void:
 func _process(delta: float) -> void:
 	if not is_instance_valid(_view):
 		return
-	var melee_lower: float = 0.0
+	var melee_lower := sin(PI*_breach_hand_time/BREACH_PUNCH_DURATION)*0.60
 	if is_melee_active():
 		melee_lower = smoothstep(0.0, 0.085, _melee_elapsed) * (1.0 - smoothstep(MELEE_RECOVERY_START, MELEE_DURATION, _melee_elapsed))
 	_grenade_stow = move_toward(_grenade_stow, 1.0 if is_grenade_prepared() else 0.0, delta * 9.0)
-	var stock_sweep := is_melee_active() and _finisher_style == FINISHERS.STOCK
+	var stock_sweep := _melee_elapsed<MELEE_DURATION and _finisher_style == FINISHERS.STOCK
 	var dip: float = (0.0 if stock_sweep else _equip_remaining * 0.85 + melee_lower * 0.52) + smoothstep(0.0, 1.0, _grenade_stow) * 0.26
 	var loading: bool = _reload_remaining > 0.0 and _reload_slot == slot
 	var reload_fraction: float = 1.0 - _reload_remaining / float(WEAPONS[slot]["reload"]) if loading else 0.0
@@ -457,7 +480,7 @@ func _process(delta: float) -> void:
 	var target_super: float = 1.0 if super_remaining > 0.0 else 0.0
 	var form_time: float = SUPER_DEPLOY_TIME if target_super > 0.0 else SUPER_REVERT_TIME
 	_super_blend = move_toward(_super_blend, target_super, delta / form_time)
-	var tucking: bool = active and _sprint_blocks_fire() and not is_super_handling()
+	var tucking: bool = active and (_melee_chain_time>0.0 or (_sprint_blocks_fire() and not is_super_handling()))
 	_sprint_blend = move_toward(_sprint_blend, 1.0 if tucking else 0.0, delta * (8.0 if tucking else 10.0))
 	var chest: float = smoothstep(0.0, 1.0, _sprint_blend)
 	if _viewmodel_rigs.size() > slot:
@@ -499,7 +522,12 @@ func _apply_finisher_hands() -> void:
 	if not is_instance_valid(_glove) or not is_instance_valid(_grab_glove):
 		return
 	if not is_melee_active():
-		_glove.hide()
+		_glove.visible = _breach_hand_time>0.0
+		if _glove.visible:
+			var phase := 1.0-_breach_hand_time/BREACH_PUNCH_DURATION
+			var thrust := smoothstep(0.0,0.25,phase)*(1.0-smoothstep(0.30,1.0,phase))
+			_glove.position = Vector3(0.30,-0.33,-0.39).lerp(Vector3(0.012,-0.15,-0.77),thrust)
+			_glove.rotation = Vector3(-0.10+0.26*thrust,0.12,-0.28)
 		_grab_glove.hide()
 		_melee_boot.hide()
 		_melee_palm.hide()
@@ -644,9 +672,21 @@ func _fire_next_deadlock_shot() -> bool:
 	return false
 
 func is_melee_active() -> bool:
-	return _melee_elapsed < MELEE_DURATION
+	return _melee_elapsed < MELEE_DURATION or _melee_chain_time>0.0
 
-func _finish_melee() -> void:
+func queue_melee_followup() -> bool:
+	if not active or input_suspended or _melee_elapsed>=MELEE_DURATION or _melee_chain_queued or _melee_chain_count>=MELEE_CHAIN_LIMIT:
+		return false
+	_melee_chain_queued = true
+	return true
+
+func _finish_melee(keep_chain_count: bool=false) -> void:
+	_melee_chain_queued = false
+	_melee_chain_target = null
+	_melee_chain_time = 0.0
+	_melee_killed = false
+	if not keep_chain_count:
+		_melee_chain_count = 0
 	_melee_elapsed = MELEE_DURATION
 	if is_instance_valid(_melee_target) and _melee_target.has_method(&"end_finisher"):
 		_melee_target.call(&"end_finisher")
@@ -758,8 +798,14 @@ func melee_attack(quiet: bool=false) -> bool:
 			nearest = distance
 			landing = hit.get("landing",Vector3.INF)
 	if not is_instance_valid(target):
-		return false
+		return _try_melee_breach() if not quiet else false
+	_melee_chain_count = 0
+	return _start_melee(target,quiet,landing)
+
+func _start_melee(target: CollisionObject3D,quiet: bool,landing: Vector3) -> bool:
 	_cancel_input()
+	_melee_killed = false
+	_melee_chain_queued = false
 	_reload_remaining = 0.0
 	_reload_slot = -1
 	_melee_target = target
@@ -789,6 +835,93 @@ func melee_attack(quiet: bool=false) -> bool:
 		_actor.call(&"set_melee_invulnerable", true)
 	return true
 
+func _begin_melee_chain() -> bool:
+	if not active or input_suspended or not is_instance_valid(_actor) or not is_instance_valid(_camera) or _melee_chain_count>=MELEE_CHAIN_LIMIT:
+		return false
+	var start: Vector3 = _actor.global_position
+	var best := MELEE_CHAIN_DISTANCE
+	var target: CollisionObject3D
+	for candidate in get_tree().get_nodes_in_group(&"arena_enemy"):
+		var body := candidate as CollisionObject3D
+		if not _chain_target_valid(body):
+			continue
+		var step: Vector3 = body.global_position-start
+		if absf(step.y)>0.58:
+			continue
+		step.y = 0.0
+		var distance := step.length()
+		if distance>=best or not _clear_line(_camera.global_position,_aim_point(body),body):
+			continue
+		var travel := step.normalized()*maxf(0.0,distance-1.1)
+		if _actor.test_move(_actor.global_transform,travel):
+			continue
+		# Reject gaps, high steps and different floor levels along the sprint.
+		var safe := true
+		for sample in range(1,ceili(travel.length()/0.65)+1):
+			var foot := start+travel.normalized()*minf(travel.length(),float(sample)*0.65)
+			if not _chain_has_floor(foot):
+				safe = false
+				break
+		if not safe:
+			continue
+		target = body
+		best = distance
+	if not is_instance_valid(target):
+		return false
+	_melee_chain_target = target
+	_melee_chain_time = 0.68
+	_finisher_basis = _camera.global_basis
+	_finisher_focus = Vector3.ZERO
+	_melee_chain_count += 1
+	_melee_remaining = MELEE_COOLDOWN
+	_cancel_input()
+	if _actor.has_method(&"set_finisher_locked"):
+		_actor.call(&"set_finisher_locked",true)
+	if _actor.has_method(&"set_melee_invulnerable"):
+		_actor.call(&"set_melee_invulnerable",true)
+	return true
+
+func _chain_target_valid(body: CollisionObject3D) -> bool:
+	return is_instance_valid(body) and body.is_visible_in_tree() and body.get(&"enabled")!=false and (not body.has_method(&"can_be_finished") or body.call(&"can_be_finished"))
+
+func _chain_has_floor(foot: Vector3) -> bool:
+	var floor_query := PhysicsRayQueryParameters3D.create(foot+Vector3.UP*0.30,foot-Vector3.UP*0.50,1,_exclusions())
+	var floor_hit := get_world_3d().direct_space_state.intersect_ray(floor_query)
+	return not floor_hit.is_empty() and (floor_hit.normal as Vector3).y>0.60
+
+func _tick_melee_chain(delta: float) -> void:
+	_melee_chain_time -= delta
+	var target := _melee_chain_target
+	if _melee_chain_time<=0.0 or not _chain_target_valid(target) or not is_instance_valid(_actor) or not _clear_line(_camera.global_position,_aim_point(target),target):
+		_finish_melee()
+		return
+	var start: Vector3 = _actor.global_position
+	var direction: Vector3 = target.global_position-start
+	if absf(direction.y)>0.58:
+		_finish_melee()
+		return
+	direction.y = 0.0
+	var distance := direction.length()
+	if distance<=1.35 and not _melee_contact(target,MELEE_REACH,false).is_empty():
+		_melee_chain_time = 0.0
+		_melee_chain_target = null
+		_start_melee(target,false,Vector3.INF)
+		return
+	var step := direction.normalized()*minf(MELEE_CHAIN_SPEED*delta,maxf(0.0,distance-1.13))
+	if step.is_zero_approx() or not _chain_has_floor(start+step) or _actor.move_and_collide(step)!=null:
+		_finish_melee()
+		return
+	if _actor.has_method(&"advance_finisher_camera"):
+		_actor.call(&"advance_finisher_camera",_actor.global_position-start)
+	if _actor.has_method(&"set_finisher_camera"):
+		var local_dir := _finisher_basis.inverse()*direction.normalized()
+		var direction_yaw := clampf(-atan2(local_dir.x,-local_dir.z),-1.32,1.32)
+		_finisher_focus.y = lerpf(_finisher_focus.y,direction_yaw,1.0-exp(-12.0*delta))
+		var bob := sin((0.68-_melee_chain_time)*38.0)*0.037
+		if "camera_motion" in _actor and not bool(_actor.get("camera_motion")):
+			bob *= 0.23
+		_actor.call(&"set_finisher_camera",Vector3(0,bob,0),_finisher_focus)
+
 func _resolve_melee_hit() -> void:
 	if not is_instance_valid(_camera) or not is_instance_valid(_actor):
 		return
@@ -805,8 +938,12 @@ func _resolve_melee_hit() -> void:
 	else:
 		_melee_target.call(&"take_damage", 1000000.0)
 		Awareness.report_injury(_melee_target,contact)
-	if alive_before and float(_melee_target.get("health")) <= 0.0 and _actor.has_method(&"add_melee_kill"):
-		_actor.call(&"add_melee_kill")
+	_melee_killed = alive_before and float(_melee_target.get("health")) <= 0.0
+	if _melee_killed:
+		if _actor.has_method(&"add_melee_kill"):
+			_actor.call(&"add_melee_kill")
+		if quiet and _actor.has_method(&"restore_stealth_health"):
+			_actor.call(&"restore_stealth_health")
 	if quiet:
 		_play_sound(&"blade",0.67 if _finisher_style==FINISHERS.AERIAL else 0.79,-27.0)
 		hit_flash = 0.13
@@ -1011,6 +1148,30 @@ func _tick_commander_rockets(delta: float) -> void:
 		projectile.queue_free()
 		_commander_rockets.remove_at(i)
 
+func _try_melee_breach() -> bool:
+	if not active or input_suspended or not is_instance_valid(_camera) or not is_instance_valid(_actor) or _breach_hand_time>0.0 or is_grenade_prepared():
+		return false
+	var eyes := _camera.global_position
+	var line := -_camera.global_basis.z
+	var contact := _ray(eyes,eyes+line*1.95,_exclusions(),true)
+	if contact.is_empty():
+		return false
+	var wall := contact.get("collider") as Node3D
+	if not is_instance_valid(wall) or not wall.is_in_group(&"arena_breach") or not wall.has_method(&"damage_at"):
+		return false
+	# The hand and the camera must have a clear path to the same breach.
+	var shoulder: Vector3 = _actor.global_position+Vector3.UP*clampf(eyes.y-_actor.global_position.y-0.30,0.53,1.23)
+	var point: Vector3 = contact["position"]
+	var hand_hit := _ray(shoulder,point+line*0.06,_exclusions(),true)
+	if hand_hit.is_empty() or hand_hit.get("collider")!=wall:
+		return false
+	_breach_hand_time = BREACH_PUNCH_DURATION
+	if bool(wall.call(&"damage_at",80.0,point,0.40,1)):
+		hit_flash = maxf(hit_flash,0.14)
+	_play_sound(&"close_impact",0.88,-13.0)
+	_puff(point,Color("#d9be9a"),0.17,0.20)
+	return true
+
 func _is_enemy_head(collider: Node,shape_index: int) -> bool:
 	return collider.is_in_group(&"arena_enemy") and collider.has_method(&"is_head_hit") and bool(collider.call(&"is_head_hit",shape_index))
 
@@ -1022,7 +1183,10 @@ func _damage_ray(origin: Vector3, direction: Vector3, shot_range: float, damage:
 		end = long_range_obstruction.call(origin,end)
 	var from: Vector3 = origin
 	var excluded: Array[RID] = _exclusions()
-	for n: int in range(pierce):
+	var cover_crossed := false
+	var penetration_scale := 1.0
+	var n := 0
+	while n<pierce:
 		var found: Dictionary = _ray(from, end, excluded, role == 0)
 		if found.is_empty():
 			return end
@@ -1030,11 +1194,14 @@ func _damage_ray(origin: Vector3, direction: Vector3, shot_range: float, damage:
 		var point: Vector3 = found["position"]
 		if not is_instance_valid(collider):
 			return point
-		var effective_damage := damage
+		var effective_damage := damage*penetration_scale
 		if falloff_start >= 0.0:
 			var fraction: float = clampf(inverse_lerp(falloff_start, shot_range, origin.distance_to(point)), 0.0, 1.0)
 			effective_damage *= lerpf(1.0, falloff_floor, fraction)
 		if collider.is_in_group(&"arena_breach") and collider.has_method(&"damage_at"):
+			var exit := Vector3.INF
+			if not cover_crossed and role>=0 and role<SOFT_COVER_DEPTH.size() and collider.has_method(&"ballistic_exit"):
+				exit = collider.call(&"ballistic_exit",point,direction,float(SOFT_COVER_DEPTH[role]))
 			var tier: int = destruction_tier
 			var key: int = collider.get_instance_id()
 			# A shotgun's first pellet on this panel creates the full-tier
@@ -1050,10 +1217,22 @@ func _damage_ray(origin: Vector3, direction: Vector3, shot_range: float, damage:
 			if bool(collider.call(&"damage_at", effective_damage, point, radius, tier)):
 				hit_flash = 0.13
 			_puff(point, Color("#e6bd90"), 0.060, 0.15)
+			if exit.is_finite() and origin.distance_squared_to(exit)<origin.distance_squared_to(end):
+				var check := excluded.duplicate()
+				check.append(found["rid"])
+				# A second collider in the slab cannot be skipped even if
+				# it overlaps the back of the authored soft panel.
+				if _ray(point+direction*0.002,exit,check,true).is_empty():
+					excluded = check
+					cover_crossed = true
+					penetration_scale = float(SOFT_COVER_DAMAGE[role])
+					_puff(exit,Color("#e6bd90"),0.050,0.13)
+					from = exit
+					continue
 			return point
 		if collider.has_method(&"take_damage"):
 			var distance := origin.distance_to(point)
-			var critical := role in [0,1,2,3] and (role!=0 or distance<=SHOTGUN_CONTACT_LIM) and _is_enemy_head(collider,int(found.get("shape",-1)))
+			var critical := not cover_crossed and role in [0,1,2,3] and (role!=0 or distance<=SHOTGUN_CONTACT_LIM) and _is_enemy_head(collider,int(found.get("shape",-1)))
 			if role == 3:
 				effective_damage *= pow(0.84 if role_super else 0.72, n)
 				if critical:
@@ -1065,7 +1244,7 @@ func _damage_ray(origin: Vector3, direction: Vector3, shot_range: float, damage:
 			# including an arm or head, never a radius kill or a proximity sweep.
 			# Any such pellet carries the whole contact impact so spread, pose
 			# and the narrow fitted hitboxes cannot turn a hit into a chip.
-			var contact := role==0 and distance <= SHOTGUN_CONTACT_LIM and collider is CharacterBody3D \
+			var contact := not cover_crossed and role==0 and distance <= SHOTGUN_CONTACT_LIM and collider is CharacterBody3D \
 				and collider.is_in_group(&"arena_enemy") and "health" in collider and float(collider.get("health"))>0.0
 			contact = contact and not ("is_commander" in collider and bool(collider.get(&"is_commander")))
 			if contact:
@@ -1098,6 +1277,7 @@ func _damage_ray(origin: Vector3, direction: Vector3, shot_range: float, damage:
 			if n + 1 < pierce and (role != 3 or collider.is_in_group(&"arena_enemy")):
 				excluded.append(found["rid"])
 				from = point + direction * 0.018
+				n += 1
 				continue
 		else:
 			_puff(point, Color("#e6bd90"), 0.042, 0.10)

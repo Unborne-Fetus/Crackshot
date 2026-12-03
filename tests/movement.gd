@@ -127,6 +127,39 @@ func check() -> void:
 	Input.action_release("move_forward")
 	Input.action_release("sprint")
 
+	# The feet climb the lip, not through it; a tall face or overhead
+	# obstruction must still require the normal movement controls.
+	fixture(Vector3(12,0.225,4.0),Vector3(4,0.45,4))
+	fixture(Vector3(20,0.50,4.0),Vector3(4,1.0,4))
+	fixture(Vector3(27,0.225,4.0),Vector3(4,0.45,4))
+	fixture(Vector3(27,2.14,6.12),Vector3(4,0.30,1.9))
+	p.reset_player(Vector3(12,0.1,8))
+	for i in 20:
+		await physics_frame
+	Input.action_press("move_forward")
+	for i in 28:
+		await physics_frame
+	expect("forward walk automatically climbs a squared 45 cm ledge without spending a jump",
+		p.global_position.z<5.72 and absf(p.global_position.y-0.45)<0.07 and p.is_on_floor() and p._air_jump_available)
+	Input.action_release("move_forward")
+	p.reset_player(Vector3(20,0.1,8))
+	for i in 18:
+		await physics_frame
+	Input.action_press("move_forward")
+	for i in 28:
+		await physics_frame
+	expect("auto step never climbs a full wall",p.global_position.z>6.27 and p.global_position.y<0.12)
+	Input.action_release("move_forward")
+	p.reset_player(Vector3(27,0.1,8))
+	for i in 18:
+		await physics_frame
+	Input.action_press("move_forward")
+	for i in 28:
+		await physics_frame
+	expect("auto step rejects a small ledge with a blocked overhead capsule sweep",
+		p.global_position.z>6.27 and p.global_position.y<0.12)
+	Input.action_release("move_forward")
+
 	p.reset_player(Vector3(10,0.1,0))
 	for i in 25:
 		await physics_frame
