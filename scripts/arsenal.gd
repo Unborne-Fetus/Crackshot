@@ -15,12 +15,16 @@ const LOCK_RANGE: float = 34.0
 
 signal grenade_detonated(point: Vector3)
 const REST_POSE := Vector3(0.31, -0.25, -0.54)
+const CHEST_POSE := Vector3(0.17, -0.402, -0.51)
+const PISTOL_SLOT: int = 2
+const SUPER_DEPLOY_TIME: float = 0.23
+const SUPER_REVERT_TIME: float = 0.18
 const Viewmodels = preload("res://scripts/arsenal_models.gd")
 const WEAPONS := [
-	{"name": "Breakbeam Shotgun", "super": "CLOSE COLLAPSE", "detail": "Wider, heavier burst. Less range.", "capacity": 6, "reload": 0.88, "interval": 0.55, "damage": 10.0, "range": 19.0, "spread": 0.094, "pellets": 8, "auto": false, "accent": Color("#ffb36d")},
-	{"name": "Gridline Automatic", "super": "NEEDLE STREAM", "detail": "Tighter and faster sustained fire. Less damage per shot.", "capacity": 30, "reload": 0.92, "interval": 0.105, "damage": 16.0, "range": 54.0, "spread": 0.029, "pellets": 1, "auto": true, "accent": Color("#64e9d0")},
-	{"name": "Pivot Pistol", "super": "DEADLOCK", "detail": "Locks onto a visible target in your sights. Shorter range.", "capacity": 12, "reload": 0.63, "interval": 0.25, "damage": 31.0, "range": 42.0, "spread": 0.012, "pellets": 1, "auto": false, "accent": Color("#c09cff")},
-	{"name": "Farline Rifle", "super": "THROUGH LINE", "detail": "Pierces three targets. Longer recovery.", "capacity": 4, "reload": 1.04, "interval": 0.70, "damage": 76.0, "range": 115.0, "spread": 0.0, "pellets": 1, "auto": false, "accent": Color("#8ab8ff")},
+	{"name": "Breakbeam Shotgun", "super": "CLOSE COLLAPSE", "super_weapon": "Breakbeam Shorty", "detail": "Wider, heavier burst. Less range.", "capacity": 6, "reload": 0.88, "interval": 0.55, "damage": 10.0, "range": 19.0, "spread": 0.094, "pellets": 8, "auto": false, "accent": Color("#ffb36d")},
+	{"name": "Gridline Automatic", "super": "NEEDLE STREAM", "super_weapon": "Gridline Needle", "detail": "Tighter and faster sustained fire. Less damage per shot.", "capacity": 30, "reload": 0.92, "interval": 0.105, "damage": 16.0, "range": 54.0, "spread": 0.029, "pellets": 1, "auto": true, "accent": Color("#64e9d0")},
+	{"name": "Pivot Pistol", "super": "DEADLOCK", "super_weapon": "Pivot Tracker", "detail": "Locks onto a visible target in your sights. Shorter range.", "capacity": 12, "reload": 0.63, "interval": 0.25, "damage": 31.0, "range": 42.0, "spread": 0.012, "pellets": 1, "auto": false, "accent": Color("#c09cff")},
+	{"name": "Farline Rifle", "super": "THROUGH LINE", "super_weapon": "Farline Projector", "detail": "Pierces three targets. Longer recovery.", "capacity": 4, "reload": 1.04, "interval": 0.70, "damage": 76.0, "range": 115.0, "spread": 0.0, "pellets": 1, "auto": false, "accent": Color("#8ab8ff")},
 ]
 const WEAPON_ACTIONS := [&"weapon_1", &"weapon_2", &"weapon_3", &"weapon_4"]
 
@@ -31,6 +35,8 @@ var active: bool = true:
 			_cancel_input()
 var aiming: bool = false
 var _aim_blend: float = 0.0
+var _sprint_blend: float = 0.0
+var _super_blend: float = 0.0
 var input_suspended: bool = false:
 	set(value):
 		input_suspended = value
@@ -63,8 +69,6 @@ var _barrel_end: Node3D
 var _models: Array[Node3D] = []
 var _viewmodel_rigs: Array[Dictionary] = []
 var _model_artist: RefCounted
-var _muzzles: Array[Vector3] = []
-var _super_parts: Array[Node3D] = []
 var _effects: Array[Dictionary] = []
 var _grenades: Array[Dictionary] = []
 var _i: int = 0
@@ -97,7 +101,8 @@ func get_status() -> Dictionary:
 		"reloading": _reload_remaining > 0.0, "reload_progress": reload_progress,
 		"super_remaining": super_remaining, "super_duration": SUPER_DURATION,
 		"grenade_remaining": grenade_remaining, "grenade_aiming": _grenade_aiming,
-		"melee_remaining": _melee_remaining, "hit_flash": hit_flash, "super_name": spec["super"],
+		"melee_remaining": _melee_remaining, "hit_flash": hit_flash, "super_name": spec["super"], "super_weapon": spec["super_weapon"],
+		"sprint_fire_blocked": _sprint_blocks_fire(),
 		"detail": spec["detail"], "empty": _empty_notice > 0.0}
 
 func reset_arsenal() -> void:
@@ -114,6 +119,8 @@ func reset_arsenal() -> void:
 	_melee_remaining = 0.0
 	_melee_pose = 0.0
 	_aim_blend = 0.0
+	_sprint_blend = 0.0
+	_super_blend = 0.0
 	slot = 0
 	super_remaining = 0.0
 	grenade_remaining = 0.0
@@ -131,6 +138,7 @@ func select_weapon(index: int) -> void:
 	if index < 0 or index >= WEAPONS.size() or index == slot:
 		return
 	slot = index
+	_super_blend = 0.0
 	_lock_target = null
 	_equip_remaining = 0.13
 	_reload_remaining = 0.0
@@ -184,6 +192,8 @@ func tick_timers(delta: float) -> void:
 	if was_super != (super_remaining > 0.0):
 		_lock_target = null
 		_show_slot()
+	if _sprint_blocks_fire():
+		_pending_fire_remaining = 0.0
 	if _pending_fire_remaining > 0.0:
 		var remaining: float = _pending_fire_remaining
 		_pending_fire_remaining = maxf(remaining - delta, 0.0)
@@ -191,12 +201,21 @@ func tick_timers(delta: float) -> void:
 			_pending_fire_remaining = 0.0
 			fire_weapon()
 
+func is_sprinting() -> bool:
+	return is_instance_valid(_actor) and "is_sprinting" in _actor and bool(_actor.get("is_sprinting"))
+
+func _sprint_blocks_fire() -> bool:
+	return slot != PISTOL_SLOT and is_sprinting()
+
 func _fire_lock_remaining() -> float:
 	return maxf(_shot_cooldowns[slot], maxf(_equip_remaining, _reload_remaining))
 
 ## Accept a quick trigger press near the end of a weapon lock, but never queue
 ## a distant shot early in a reload. A false return means nothing fired yet.
 func request_fire() -> bool:
+	if _sprint_blocks_fire():
+		_pending_fire_remaining = 0.0
+		return false
 	if not active or input_suspended or not is_instance_valid(_camera):
 		return false
 	var lock_time: float = _fire_lock_remaining()
@@ -255,18 +274,29 @@ func _process(delta: float) -> void:
 	var loading: bool = _reload_remaining > 0.0 and _reload_slot == slot
 	var reload_fraction: float = 1.0 - _reload_remaining / float(WEAPONS[slot]["reload"]) if loading else 0.0
 	var hands_working: float = sin(reload_fraction * PI) if loading else 0.0
+	var target_super: float = 1.0 if super_remaining > 0.0 else 0.0
+	var form_time: float = SUPER_DEPLOY_TIME if target_super > 0.0 else SUPER_REVERT_TIME
+	_super_blend = move_toward(_super_blend, target_super, delta / form_time)
+	var tucking: bool = active and _sprint_blocks_fire()
+	_sprint_blend = move_toward(_sprint_blend, 1.0 if tucking else 0.0, delta * (8.0 if tucking else 10.0))
+	var chest: float = smoothstep(0.0, 1.0, _sprint_blend)
 	if _viewmodel_rigs.size() > slot:
-		_model_artist.apply_pose(_viewmodel_rigs[slot], reload_fraction, loading, _shot_pose)
+		var rig: Dictionary = _viewmodel_rigs[slot]
+		_model_artist.apply_pose(rig, reload_fraction, loading, _shot_pose)
+		_barrel_end.position = _model_artist.apply_form(rig, _super_blend, _shot_pose)
 	var bob_intensity: float = 0.0
 	if is_instance_valid(_actor):
 		bob_intensity = clampf(Vector2(_actor.velocity.x, _actor.velocity.z).length() * 0.0019, 0.0, 0.020)
 	var t: float = Time.get_ticks_msec() * 0.012
-	_aim_blend = lerpf(_aim_blend, 1.0 if aiming and active and not input_suspended and not loading else 0.0, 1.0 - exp(-delta * 24.0))
+	_aim_blend = lerpf(_aim_blend, 1.0 if aiming and active and not input_suspended and not loading and not is_sprinting() else 0.0, 1.0 - exp(-delta * 24.0))
 	bob_intensity *= lerpf(1.0, 0.32, _aim_blend)
 	var rest: Vector3 = REST_POSE.lerp(Vector3(0.042, -0.163, -0.56) if slot != 3 else Vector3(0.042, -0.73, -0.58), _aim_blend)
-	var target_pos := rest + Vector3(cos(t * 0.5) * bob_intensity - hands_working * 0.065, sin(t) * bob_intensity - dip + hands_working * 0.008, _shot_pose * 0.12)
+	rest = rest.lerp(CHEST_POSE, chest)
+	var changeover: float = sin(PI * _super_blend)
+	var target_pos := rest + Vector3(cos(t * 0.5) * bob_intensity - hands_working * 0.065, sin(t) * bob_intensity - dip - changeover * 0.047 + hands_working * 0.008, _shot_pose * 0.12 + changeover * 0.035)
 	_view.position = _view.position.lerp(target_pos, 1.0 - exp(-delta * 24.0))
-	_view.rotation = Vector3(_shot_pose * 0.12 + dip * 1.3 - hands_working * 0.055, hands_working * 0.13, cos(t * 0.5) * bob_intensity * 0.55 - hands_working * 0.24)
+	var rifle_tuck := Vector3(0.20, 0.91, -0.42) * chest
+	_view.rotation = Vector3(_shot_pose * 0.12 + dip * 1.3 - hands_working * 0.055 + changeover * 0.18, hands_working * 0.13, cos(t * 0.5) * bob_intensity * 0.55 - hands_working * 0.24 + changeover * 0.13) + rifle_tuck
 	if is_instance_valid(_glove):
 		_glove.visible = _melee_pose > 0.0
 		var progress: float = 1.0 - _melee_pose
@@ -360,6 +390,9 @@ func melee_attack() -> bool:
 	return true
 
 func fire_weapon() -> bool:
+	if _sprint_blocks_fire():
+		_pending_fire_remaining = 0.0
+		return false
 	if not active or input_suspended or not is_instance_valid(_camera) or _fire_lock_remaining() > 0.0:
 		return false
 	_pending_fire_remaining = 0.0
@@ -398,7 +431,7 @@ func fire_weapon() -> bool:
 				damage *= 1.48
 				shot_range *= 1.40
 				interval *= 1.54
-	if aiming:
+	if aiming and not is_sprinting():
 		spread *= 0.72
 	_shot_cooldowns[slot] = interval
 	_shot_pose = 1.0
@@ -750,8 +783,8 @@ func _show_slot() -> void:
 		return
 	for idx: int in range(_models.size()):
 		_models[idx].visible = idx == slot
-		_super_parts[idx].visible = idx == slot and super_remaining > 0.0
-	_barrel_end.position = _muzzles[slot]
+	if _viewmodel_rigs.size() > slot:
+		_barrel_end.position = _model_artist.apply_form(_viewmodel_rigs[slot], _super_blend, _shot_pose)
 
 func _build_viewmodels() -> void:
 	_model_artist = Viewmodels.new()
@@ -761,8 +794,6 @@ func _build_viewmodels() -> void:
 		var model: Node3D = rig["model"]
 		_view.add_child(model)
 		_models.append(model)
-		_super_parts.append(rig["super"])
-		_muzzles.append(rig["muzzle"])
 		_viewmodel_rigs.append(rig)
 
 # Original click, pulse and impact audio, synthesised once as short mono buffers.

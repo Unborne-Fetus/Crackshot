@@ -145,6 +145,7 @@ func _input(event: InputEvent) -> void:
 
 func _open_weapon_wheel() -> void:
 	wheel_open = true
+	player.clear_pending_mouse_look()
 	wheel_slot = arsenal.slot
 	wheel_motion = Vector2.ZERO
 	arsenal.input_suspended = true
@@ -189,15 +190,19 @@ func _process(delta: float) -> void:
 		_update_capture(delta)
 	if wheel_open:
 		wheel_overlay.queue_redraw()
-	_set_aim(playing and capture_confirmed and arsenal.active and not wheel_open and Input.is_action_pressed(&"aim"))
+	_set_aim(playing and capture_confirmed and arsenal.active and not wheel_open and not player.is_sprinting and Input.is_action_pressed(&"aim"))
 	var state: Dictionary = arsenal.get_status()
 	var remaining := float(state.get("super_remaining", 0.0))
 	var duration := maxf(0.01, float(state.get("super_duration", 6.0)))
 	var transformed := remaining > 0.0
-	weapon.text = str(state.get("weapon", "—")).to_upper()
+	var display_name: String = str(state.get("weapon", "—"))
+	weapon.text = str(state.get("super_weapon", display_name) if transformed else display_name).to_upper()
 	weapon.modulate = GOLD if transformed else PAPER
 	var capacity := int(state.get("capacity", 0))
-	if bool(state.get("reloading", false)):
+	if player.is_sprinting and arsenal.slot != 2:
+		magazine.text = "SPRINTING  /  PISTOL ONLY"
+		magazine.modulate = MUTED
+	elif bool(state.get("reloading", false)):
 		var reload_pct := roundi(clampf(float(state.get("reload_progress", 0.0)), 0.0, 1.0) * 100.0)
 		magazine.text = "RELOADING  %02d%%" % reload_pct if state.has("reload_progress") else "RELOADING"
 		magazine.modulate = GOLD
@@ -350,6 +355,17 @@ func _place(node: Control, pos: Vector2, extent: Vector2) -> void:
 	node.position = pos
 	node.size = extent
 
+# Expanded viewports show more world, while anchored controls keep their original margins.
+func _dock(node: Control, anchor: Vector2, offset: Vector2, extent: Vector2) -> void:
+	node.anchor_left = anchor.x
+	node.anchor_top = anchor.y
+	node.anchor_right = anchor.x
+	node.anchor_bottom = anchor.y
+	node.offset_left = offset.x
+	node.offset_top = offset.y
+	node.offset_right = offset.x + extent.x
+	node.offset_bottom = offset.y + extent.y
+
 func _build_ui() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
@@ -361,7 +377,8 @@ func _build_ui() -> void:
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_theme_stylebox_override("panel", _style(Color("#12222bed"), Color("#294856")))
 	hud.add_child(panel)
-	_place(panel, Vector2(24, 24), Vector2(250, 80))
+	panel.name = "StatusPanel"
+	_dock(panel, Vector2.ZERO, Vector2(24, 24), Vector2(250, 80))
 	_place(_label(panel, "CRACKSHOT   /   v%s" % version, 15, AQUA), Vector2(15, 9), Vector2(225, 24))
 	hp = _label(panel, "HP   100", 24)
 	_place(hp, Vector2(14, 36), Vector2(104, 34))
@@ -372,7 +389,8 @@ func _build_ui() -> void:
 	score.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	score.add_theme_stylebox_override("panel", _style(Color("#12222bed"), Color("#294856")))
 	hud.add_child(score)
-	_place(score, Vector2(868, 24), Vector2(260, 62))
+	score.name = "ScorePanel"
+	_dock(score, Vector2(1, 0), Vector2(-284, 24), Vector2(260, 62))
 	score_label = _label(score, "", 13, AQUA)
 	_place(score_label, Vector2(13, 9), Vector2(228, 43))
 
@@ -380,7 +398,8 @@ func _build_ui() -> void:
 	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bottom.add_theme_stylebox_override("panel", _style(Color("#12222bed"), Color("#294856")))
 	hud.add_child(bottom)
-	_place(bottom, Vector2(24, 503), Vector2(388, 121))
+	bottom.name = "WeaponPanel"
+	_dock(bottom, Vector2(0, 1), Vector2(24, -145), Vector2(388, 121))
 	weapon = _label(bottom, "SHOTGUN", 25)
 	_place(weapon, Vector2(15, 4), Vector2(355, 37))
 	magazine = _label(bottom, "", 13, MUTED)
@@ -400,13 +419,14 @@ func _build_ui() -> void:
 	controls.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	controls.add_theme_stylebox_override("panel", _style(Color("#12222bed"), Color("#294856")))
 	hud.add_child(controls)
-	_place(controls, Vector2(795, 525), Vector2(333, 99))
+	controls.name = "ControlsPanel"
+	_dock(controls, Vector2.ONE, Vector2(-357, -123), Vector2(333, 99))
 	grenade = _label(controls, "HOLD G  /  GRENADE", 15, GOLD)
 	_place(grenade, Vector2(12, 7), Vector2(306, 25))
 	_place(_label(controls, "SCROLL SWAP  /  HOLD WHEEL SELECT", 12), Vector2(12, 31), Vector2(280, 20))
 	_place(_label(controls, "RMB AIM  /  F MELEE  /  R RELOAD", 12, MUTED), Vector2(12, 50), Vector2(281, 17))
 
-	_place(_label(controls, "HOLD Q / E TO LEAN", 12, MUTED), Vector2(12, 71), Vector2(282, 17))
+	_place(_label(controls, "Q / E  /  TOGGLE LEAN", 12, MUTED), Vector2(12, 71), Vector2(282, 17))
 
 	crosshair = Control.new()
 	crosshair.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -430,15 +450,16 @@ func _build_ui() -> void:
 	var card := Panel.new()
 	card.add_theme_stylebox_override("panel", _style(Color("#0b1a25f4"), Color("#33586a"), 16))
 	menu.add_child(card)
-	_place(card, Vector2(222, 80), Vector2(708, 484))
-	_place(_label(card, "FIELD TEST 03     •     v%s     •     DESKTOP BUILD" % version, 15, AQUA), Vector2(35, 26), Vector2(611, 27))
+	card.name = "MenuCard"
+	_dock(card, Vector2(0.5, 0.5), Vector2(-354, -244), Vector2(708, 484))
+	_place(_label(card, "FIELD TEST 04     •     v%s     •     DESKTOP BUILD" % version, 15, AQUA), Vector2(35, 26), Vector2(611, 27))
 	title_label = _label(card, "CRACKSHOT", 70)
 	_place(title_label, Vector2(29, 52), Vector2(625, 96))
 	subhead = _label(card, "", 17, GOLD)
 	_place(subhead, Vector2(35, 160), Vector2(608, 26))
 	var explanation := _label(card, "Press Tab to transform your weapon. Switch guns to carry the\nsame super window across all four guns.", 18, PAPER)
 	_place(explanation, Vector2(35, 204), Vector2(605, 61))
-	var keyboard := _label(card, "WASD MOVE   /   SHIFT SPRINT   /   C SLIDE   /   SPACE DOUBLE JUMP\nLMB FIRE   /   RMB AIM   /   F MELEE   /   R RELOAD   /   HOLD G GRENADE\nQ / E LEAN   /   SCROLL SWAP   /   HOLD MIDDLE MOUSE FOR WEAPON WHEEL", 13, MUTED)
+	var keyboard := _label(card, "WASD MOVE   /   SHIFT SPRINT   /   C SLIDE   /   SPACE DOUBLE JUMP\nLMB FIRE   /   RMB AIM   /   F MELEE   /   R RELOAD   /   HOLD G GRENADE\nQ / E TOGGLE LEAN   /   SCROLL SWAP   /   HOLD WHEEL TO SELECT\nSHIFT SPRINT  •  ONLY THE PISTOL CAN FIRE WHILE SPRINTING", 13, MUTED)
 	_place(keyboard, Vector2(35, 263), Vector2(632, 66))
 	play_button = _menu_button(card, "ENTER THE RANGE", Vector2(35, 356), Vector2(402, 52), true)
 	play_button.pressed.connect(_start)
@@ -482,6 +503,8 @@ func _draw_crosshair() -> void:
 	var takes_hit := float(state.get("hit_flash", 0.0)) > 0.0
 	var normal := Color(0.8, 0.98, 1.0, 0.91)
 	var color := GOLD if float(state.get("super_remaining", 0.0)) > 0.0 else normal
+	if player.is_sprinting and arsenal.slot != 2:
+		color = Color(MUTED, 0.35)
 	if takes_hit:
 		for v in [Vector2(-1,-1), Vector2(1,-1), Vector2(-1,1), Vector2(1,1)]:
 			crosshair.draw_line(center + v * 5.0, center + v * 10.0, GOLD, 2.0, true)

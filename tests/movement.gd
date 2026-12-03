@@ -222,22 +222,45 @@ func check() -> void:
 	expect("the rendered camera advances between fixed player physics updates", translated_between_ticks)
 
 	p.reset_player(Vector3(-29,0.12,0))
-	motion.screen_relative = Vector2(255.0, -132.0)
+	motion.screen_relative = Vector2(22.0, -14.0)
 	p._apply_mouse_motion(motion, true)
-	expect("a deliberate quick Web flick still changes yaw and pitch immediately",
-		p.rotation.y < -0.5 and -p.camera.global_basis.z.y > 0.20)
+	p._drain_pending_mouse_look(1.0 / 60.0)
+	expect("normal Web input fits into the next rendered frame in full",
+		is_equal_approx(p.rotation.y, -22.0 * p.look_sensitivity) and p._web_look_pending.is_zero_approx())
+	p.reset_player(Vector3(-29,0.12,0))
+	# A group of perfectly legal packets can arrive in one browser tick.
+	motion.screen_relative = Vector2(100.0, -50.0)
+	for i in 6:
+		p._apply_mouse_motion(motion, true)
+	p._drain_pending_mouse_look(1.0 / 30.0)
+	expect("a grouped Web burst cannot turn past the cap in one frame",
+		absf(p.rotation.y) < 0.24 and p.rotation.y < -0.12 and p._web_look_pending.length() > 0.8)
+	for i in 12:
+		p._drain_pending_mouse_look(1.0 / 60.0)
+	expect("a deliberate quick Web flick preserves all yaw and pitch over subsequent frames",
+		is_equal_approx(p.rotation.y, -600.0 * p.look_sensitivity)
+		and is_equal_approx(p._pitch, 300.0 * p.look_sensitivity)
+		and p._web_look_pending.is_zero_approx())
 	var aim_before_warp: Vector3 = p.camera.global_basis.z
 	var eye_before_warp: Vector3 = p.camera.global_position
 	motion.screen_relative = Vector2(1498.0, 561.0)
 	p._apply_mouse_motion(motion, true)
 	motion.screen_relative = Vector2(-1502.0, -574.0)
 	p._apply_mouse_motion(motion, true)
+	p._drain_pending_mouse_look(1.0 / 60.0)
 	expect("Web viewport-sized input and reciprocal snapback leave aim and eye unchanged",
 		p.camera.global_basis.z.is_equal_approx(aim_before_warp) and p.camera.global_position.is_equal_approx(eye_before_warp))
 	motion.screen_relative = Vector2(1498.0, 0.0)
 	p._apply_mouse_motion(motion)
+	var yaw_dir_before := Vector2(aim_before_warp.x, aim_before_warp.z).normalized()
+	var yaw_dir_after := Vector2(p.camera.global_basis.z.x, p.camera.global_basis.z.z).normalized()
 	expect("without the Web guard, the injected packet reproduces a near-half-turn",
-		p.camera.global_basis.z.dot(aim_before_warp) < -0.75)
+		yaw_dir_after.dot(yaw_dir_before) < -0.95)
+	motion.screen_relative = Vector2(360.0, 0.0)
+	p._apply_mouse_motion(motion, true)
+	p.active = false
+	p.active = true
+	expect("pause discards unrendered look packets", p._web_look_pending.is_zero_approx())
 	p.reset_player(Vector3(-29,0.12,0))
 	p.rotation.y = PI - 0.018
 	motion.screen_relative = Vector2.ZERO
@@ -256,12 +279,17 @@ func check() -> void:
 	Input.action_press("lean_left")
 	for i in 34:
 		await physics_frame
-	expect("holding lean left shifts only the view", p.camera.global_position.x < unleaned_eye.x - 0.48
+	expect("toggling lean left shifts only the view", p.camera.global_position.x < unleaned_eye.x - 0.48
 		and p.global_position.is_equal_approx(feet_at_lean) and p.camera.global_basis.y.x < -0.03)
 	Input.action_release("lean_left")
+	for i in 20:
+		await physics_frame
+	expect("releasing Q leaves lean toggled", p.camera.global_position.x < unleaned_eye.x - 0.48)
+	Input.action_press("lean_left")
 	for i in 34:
 		await physics_frame
-	expect("releasing lean smoothly returns to center", absf(p.camera.global_position.x - unleaned_eye.x) < 0.01)
+	expect("pressing the same lean twice smoothly centers", absf(p.camera.global_position.x - unleaned_eye.x) < 0.01)
+	Input.action_release("lean_left")
 	fixture(Vector3(-29.50,1.35,0), Vector3(0.12,2.7,3))
 	for i in 4:
 		await physics_frame
@@ -271,12 +299,15 @@ func check() -> void:
 	expect("the view leans beside a wall without crossing it or moving the body",
 		p.camera.global_position.x > -29.75 and p.camera.global_position.x < -29.64
 		and p.global_position.is_equal_approx(feet_at_lean))
+	Input.action_release("lean_right")
 	Input.action_press("lean_left")
 	for i in 31:
 		await physics_frame
-	expect("holding both lean buttons centers the view", absf(p.camera.global_position.x - unleaned_eye.x) < 0.01)
+	expect("pressing the opposite lean switches sides", p.camera.global_position.x < unleaned_eye.x - 0.48)
 	Input.action_release("lean_left")
-	Input.action_release("lean_right")
+	p.reset_player(Vector3(-30,0.12,0))
+	expect("reset clears toggled lean and recenters immediately",
+		absf(p.camera.global_position.x - unleaned_eye.x) < 0.001 and p._lean_direction == 0)
 
 	p.reset_player(Vector3(-36,0.12,0))
 	var steps: Array[StringName] = []

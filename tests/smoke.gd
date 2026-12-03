@@ -19,7 +19,7 @@ func _run() -> void:
 	root.add_child(game)
 	await process_frame
 	_expect(is_instance_valid(game.player.camera), "first-person camera exists")
-	_expect(game.version == "0.3.0", "visible build version matches the project version")
+	_expect(game.version == "0.4.0", "visible build version matches the project version")
 	_expect(_bound_to(&"melee", KEY_F) and not _bound_to(&"melee", KEY_E), "F is melee and E is not")
 	_expect(_bound_to(&"lean_left", KEY_Q) and _bound_to(&"lean_right", KEY_E), "Q and E lean")
 	_expect(_bound_to(&"special", KEY_TAB) and not _bound_to(&"special", KEY_Q), "Tab is the only keyboard super binding")
@@ -65,6 +65,10 @@ func _run() -> void:
 	Input.action_press(&"aim")
 	game._process(0.2)
 	_expect(game.aimed and game.player.aim_fov > 0.0, "right mouse enters aim mode")
+	game.player.is_sprinting = true
+	game._process(0.1)
+	_expect(not game.aimed and game.player.aim_fov == 0.0, "sprinting lowers the weapon and cancels ADS")
+	game.player.is_sprinting = false
 	Input.action_release(&"aim")
 	game._process(0.2)
 	_expect(not game.aimed and game.player.aim_fov == 0.0, "right mouse release leaves aim mode")

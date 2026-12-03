@@ -2,6 +2,9 @@ extends SceneTree
 
 const Arsenal = preload("res://scripts/arsenal.gd")
 
+class SprintActor extends CharacterBody3D:
+	var is_sprinting: bool = false
+
 class Dummy extends StaticBody3D:
 	var received: float = 0.0
 
@@ -46,7 +49,7 @@ func _robot(at: Vector3) -> Dummy:
 	return robot
 
 func _run() -> void:
-	var actor := CharacterBody3D.new()
+	var actor := SprintActor.new()
 	var camera := Camera3D.new()
 	var arsenal := Arsenal.new()
 	root.add_child(actor)
@@ -144,6 +147,50 @@ func _run() -> void:
 	if not impact.is_empty() and not arc.is_empty():
 		_expect(impact[0].is_equal_approx(arc[arc.size() - 1]), "actual grenade impact equals the end of the preview arc")
 
+	arsenal.reset_arsenal()
+	actor.is_sprinting = true
+	for non_pistol: int in [0, 1, 3]:
+		arsenal.select_weapon(non_pistol)
+		arsenal.tick_timers(0.20)
+		var magazine: int = arsenal.magazines[non_pistol]
+		_expect(not arsenal.request_fire() and not arsenal.fire_weapon() and arsenal.magazines[non_pistol] == magazine,
+			"sprinting blocks every non-pistol direct trigger path")
+	arsenal._process(0.30)
+	_expect(arsenal._sprint_blend > 0.99 and arsenal._view.rotation.y > 0.70, "sprinting folds the equipped long gun across the chest")
+
+	actor.is_sprinting = false
+	arsenal.select_weapon(0)
+	_expect(not arsenal.request_fire() and arsenal._pending_fire_remaining > 0.0, "standing draw buffers one shot as usual")
+	actor.is_sprinting = true
+	arsenal.tick_timers(0.14)
+	actor.is_sprinting = false
+	arsenal.tick_timers(0.14)
+	_expect(arsenal.magazines[0] == 6 and arsenal._pending_fire_remaining == 0.0, "starting a sprint cancels a buffered non-pistol shot")
+	actor.is_sprinting = true
+	arsenal.select_weapon(2)
+	arsenal.tick_timers(0.20)
+	arsenal._process(0.30)
+	_expect(arsenal._sprint_blend == 0.0 and arsenal.fire_weapon() and arsenal.magazines[2] == 11 and actor.is_sprinting,
+		"normal pistol stays ready and can fire without breaking sprint")
+	_expect(arsenal.activate_super(), "sprint does not hide the on-demand super")
+	arsenal._process(0.11)
+	_expect(arsenal._super_blend > 0.0 and arsenal._super_blend < 1.0, "activation animates before reaching full form")
+	arsenal.tick_timers(0.25)
+	_expect(arsenal.fire_weapon() and arsenal.magazines[2] == 11, "pistol super keeps firing while sprinting without normal ammo use")
+	var time_across_swap: float = arsenal.super_remaining
+	arsenal.select_weapon(0)
+	_expect(is_equal_approx(arsenal.super_remaining, time_across_swap) and arsenal.get_status()["super_weapon"] == "Breakbeam Shorty",
+		"switching keeps the same special timer and names the new gun form")
+	arsenal.tick_timers(0.20)
+	_expect(not arsenal.fire_weapon() and arsenal.magazines[0] == 6, "non-pistol supers also obey the sprint trigger restriction")
+	arsenal._process(0.28)
+	_expect(arsenal._super_blend == 1.0, "the incoming alternate unfolds visibly")
+	arsenal.tick_timers(6.1)
+	arsenal._process(0.07)
+	_expect(arsenal._super_blend > 0.0 and arsenal._super_blend < 1.0, "special expiry animates the revert")
+	arsenal._process(0.19)
+	_expect(arsenal._super_blend == 0.0 and arsenal.super_remaining == 0.0, "alternate returns to the standard weapon")
+
 	if failures == 0:
-		print("CRACKSHOT COMBAT PASS: gun slots, melee KO, visible lock, wheel, aim/release guard, exact impact preview")
+		print("CRACKSHOT COMBAT PASS: gun slots, melee KO, visible lock, impact preview, sprint fire gating, evolving supers")
 	quit(0 if failures == 0 else 1)

@@ -36,6 +36,8 @@ const CROUCH_STRIDE := 2.15
 # packet. Keep deliberate rapid mouse input, but never turn a full screen in
 # one underlying event. Desktop mouse handling is unmodified.
 const WEB_CAPTURE_MAX_DELTA := Vector2(700.0, 480.0)
+const WEB_LOOK_RATE := 11.5
+const WEB_LOOK_FRAME_LIMIT := 0.24
 
 @export_range(0.0005, 0.008, 0.0001) var look_sensitivity := 0.00205
 @export_range(55.0, 100.0, 1.0) var base_fov := 76.0
@@ -46,6 +48,7 @@ var active := true:
 		if active and not value:
 			# Buffered presses belong to the active input session, not the pause menu.
 			_jump_buffer = 0.0
+			clear_pending_mouse_look()
 			if is_instance_valid(_step_audio):
 				_step_audio.stop()
 		active = value
@@ -62,6 +65,7 @@ var _body_shape: CollisionShape3D
 var _capsule: CapsuleShape3D
 var _stand_probe: CapsuleShape3D
 var _pitch := 0.0
+var _web_look_pending := Vector2.ZERO
 var _slide_time := 0.0
 var _jump_buffer := 0.0
 var _coyote := 0.0
@@ -78,6 +82,7 @@ var _camera_roll := 0.0
 var _camera_roll_target := 0.0
 var _camera_fov_target := 76.0
 var _hold_camera_below_ceiling := false
+var _lean_direction := 0
 var _lean_offset := Vector3.ZERO
 var _lean_probe: SphereShape3D
 
@@ -130,15 +135,36 @@ func _apply_mouse_motion(event: InputEventMouseMotion, guard_web_capture: bool =
 		return
 	var focal_scale := tan(deg_to_rad(camera.fov * 0.5)) / tan(deg_to_rad(base_fov * 0.5))
 	var sensitivity := look_sensitivity * clampf(focal_scale, 0.26, 1.0)
-	rotation.y = wrapf(rotation.y - motion.x * sensitivity, -PI, PI)
-	_pitch = clampf(_pitch - motion.y * sensitivity, deg_to_rad(-86.0), deg_to_rad(86.0))
+	var angles := motion * sensitivity
+	if guard_web_capture:
+		# Browsers may deliver several normal pointer-lock packets together.
+		# Preserve their total angle, but apply it once per drawn frame with a cap.
+		_web_look_pending += angles
+	else:
+		_apply_look_angles(angles)
+
+func _apply_look_angles(angles: Vector2) -> void:
+	rotation.y = wrapf(rotation.y - angles.x, -PI, PI)
+	_pitch = clampf(_pitch - angles.y, deg_to_rad(-86.0), deg_to_rad(86.0))
 	_head.rotation.x = _pitch
 	# Do not resample translation at the mouse event rate: only the latest aim
 	# changes here; screen translation belongs to the render-frame path.
 	camera.global_basis = _view_basis()
 
+func _drain_pending_mouse_look(delta: float) -> void:
+	if _web_look_pending.is_zero_approx():
+		return
+	var budget := clampf(delta * WEB_LOOK_RATE, 0.0, WEB_LOOK_FRAME_LIMIT)
+	var applied := _web_look_pending.limit_length(budget)
+	_web_look_pending -= applied
+	_apply_look_angles(applied)
+
+func clear_pending_mouse_look() -> void:
+	_web_look_pending = Vector2.ZERO
+
 func _process(delta: float) -> void:
 	if active:
+		_drain_pending_mouse_look(delta)
 		_camera_roll = lerpf(_camera_roll, _camera_roll_target, 1.0 - exp(-12.0 * delta))
 		camera.fov = lerpf(camera.fov, _camera_fov_target, 1.0 - exp(-9.0 * delta))
 		_render_view()
@@ -295,11 +321,17 @@ func _update_camera(delta: float) -> void:
 	_camera_fov_target = target_fov
 
 func _update_lean(delta: float) -> void:
-	var lean := 0.0
 	if InputMap.has_action("lean_left") and InputMap.has_action("lean_right"):
-		lean = Input.get_axis("lean_left", "lean_right")
+		var left_pressed := Input.is_action_just_pressed("lean_left")
+		var right_pressed := Input.is_action_just_pressed("lean_right")
+		if left_pressed and right_pressed:
+			_lean_direction = 0
+		elif left_pressed:
+			_lean_direction = 0 if _lean_direction == -1 else -1
+		elif right_pressed:
+			_lean_direction = 0 if _lean_direction == 1 else 1
 	var view_right := global_basis.x.normalized()
-	var wanted := view_right * lean * LEAN_DISTANCE
+	var wanted := view_right * float(_lean_direction) * LEAN_DISTANCE
 	_lean_offset = _lean_offset.lerp(wanted, 1.0 - exp(-15.0 * delta))
 	if _lean_offset.length_squared() > 0.000001:
 		# A camera is smaller than the player but still has clearance. Sweeping
@@ -403,6 +435,7 @@ func reset_player(at: Vector3) -> void:
 	velocity = Vector3.ZERO
 	health = 100.0
 	_pitch = 0.0
+	clear_pending_mouse_look()
 	_slide_time = 0.0
 	_jump_buffer = 0.0
 	_coyote = 0.0
@@ -410,6 +443,7 @@ func reset_player(at: Vector3) -> void:
 	_landing_dip = 0.0
 	_step_distance = 0.0
 	_step_index = 0
+	_lean_direction = 0
 	_lean_offset = Vector3.ZERO
 	if is_instance_valid(_step_audio):
 		_step_audio.stop()

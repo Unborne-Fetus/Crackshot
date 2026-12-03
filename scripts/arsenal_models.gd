@@ -29,22 +29,25 @@ func _init() -> void:
 func build(index: int, weapon_name: String, accent: Color) -> Dictionary:
 	var gun := Node3D.new()
 	gun.name = weapon_name.replace(" ", "")
-	var super_geo := _pivot(gun, Vector3.ZERO, "SuperHousing")
+	var base_form := _pivot(gun, Vector3.ZERO, "StandardForm")
+	var super_geo := _pivot(gun, Vector3.ZERO, "SuperForm")
 	var accent_mat := _material(accent.lightened(0.2), 0.26, 0.40, null, 1.45)
 	var rig: Dictionary
 	match index:
-		0: rig = _shotgun(gun, super_geo, accent_mat)
-		1: rig = _automatic(gun, super_geo, accent_mat)
-		2: rig = _pistol(gun, super_geo, accent_mat)
-		_: rig = _rifle(gun, super_geo, accent_mat)
+		0: rig = _shotgun(base_form)
+		1: rig = _automatic(base_form)
+		2: rig = _pistol(base_form)
+		_: rig = _rifle(base_form)
+	rig.merge(_alternate_weapon(index, super_geo, accent, accent_mat))
 	var right_hand := _pivot(gun, Vector3(0.04, -0.103, 0.11), "FiringGlove")
 	if index == 2:
 		right_hand.position = Vector3(0.046, -0.105, 0.073)
 	_hand_shape(right_hand, false)
 	var left_hand := _pivot(gun, rig["hand_rest"], "SupportGlove")
 	_hand_shape(left_hand, true)
-	rig.merge({"model": gun, "super": super_geo, "offhand": left_hand})
+	rig.merge({"model": gun, "base": base_form, "super": super_geo, "offhand": left_hand})
 	apply_pose(rig, 0.0, false, 0.0)
+	apply_form(rig, 0.0, 0.0)
 	return rig
 
 ## Called each frame, always restoring rest transforms after interruption or swap.
@@ -114,7 +117,136 @@ func apply_pose(rig: Dictionary, progress: float, reloading: bool, shot_pose: fl
 		if t > 0.78:
 			hand.position = (contact + Vector3(0.0, 0.0, latch * float(rig["action_travel"]))).lerp(hand_rest, _interval(t, 0.89, 1.0))
 
-func _shotgun(gun: Node3D, over: Node3D, glow: Material) -> Dictionary:
+## Deterministic staged changeover. The original form retracts behind the hand
+## while the separate alternate silhouette extends and its moving piece seats.
+func apply_form(rig: Dictionary, amount: float, shot_pose: float) -> Vector3:
+	var base_form: Node3D = rig["base"]
+	var alternate: Node3D = rig["super"]
+	var latch: Node3D = rig["super_latch"]
+	var t: float = clampf(amount, 0.0, 1.0)
+	var retract: float = smoothstep(0.0, 0.60, t)
+	var unfold: float = smoothstep(0.38, 1.0, t)
+	base_form.visible = t < 0.63
+	alternate.visible = t > 0.36
+	base_form.position = Vector3(0.017, -0.046, 0.105) * retract
+	base_form.rotation = Vector3(0.19, -0.27, -0.24) * retract
+	base_form.scale = Vector3(1.0 - 0.42 * retract, 1.0 - 0.36 * retract, 1.0 - 0.60 * retract)
+	alternate.position = Vector3(-0.021, -0.054, 0.166) * (1.0 - unfold)
+	alternate.rotation = Vector3(-0.16, 0.27, 0.29) * (1.0 - unfold)
+	alternate.scale = Vector3(0.40 + 0.60 * unfold, 0.58 + 0.42 * unfold, 0.46 + 0.54 * unfold)
+	var seat: float = smoothstep(0.66, 1.0, t)
+	latch.position = Vector3(rig["super_latch_home"]) + Vector3(rig["latch_travel"]) * (1.0 - seat)
+	latch.position.z += shot_pose * 0.032 * unfold
+	latch.rotation.z = (1.0 - seat) * float(rig["latch_roll"])
+	var hand: Node3D = rig["offhand"]
+	if t > 0.0:
+		hand.position = hand.position.lerp(Vector3(rig["super_hand"]), unfold)
+		hand.position.y += sin(t * PI) * 0.034
+		hand.rotation.z += sin(t * PI) * -0.27
+	var chosen: Node3D = alternate if t >= 0.57 else base_form
+	var muzzle: Vector3 = rig["super_muzzle"] if t >= 0.57 else rig["muzzle"]
+	return chosen.transform * muzzle
+
+func _alternate_weapon(index: int, parent: Node3D, color: Color, light: Material) -> Dictionary:
+	var alloy := _material(color.darkened(0.52), 0.40, 0.48, _grain)
+	var enamel := _material(color.darkened(0.23), 0.24, 0.45, _grain)
+	var dark := _material(Color("#22262b"), 0.32, 0.53, _grip)
+	var visor := _material(color.lightened(0.48), 0.35, 0.34, null, 0.45)
+	var latch: Node3D
+	var muzzle := Vector3.ZERO
+	var hand := Vector3.ZERO
+	var travel := Vector3.ZERO
+	var roll: float = 0.0
+	match index:
+		0:
+			# Compact fictional close weapon: no full stock, broad receiver and
+			# two visually separate short apertures rather than the long base tube.
+			_hull(parent, Vector3(0, 0.02, -0.125), Vector3(0.202, 0.142, 0.265), alloy)
+			_hull(parent, Vector3(0, -0.042, -0.074), Vector3(0.164, 0.083, 0.194), enamel)
+			_hull(parent, Vector3(0, -0.092, 0.022), Vector3(0.095, 0.150, 0.114), dark, Vector3(-0.22, 0, 0))
+			_hull(parent, Vector3(0, -0.032, 0.125), Vector3(0.139, 0.114, 0.072), dark)
+			_guard(parent, Vector3(0, -0.060, -0.040), 0.098)
+			for side: float in [-1.0, 1.0]:
+				_cylinder(parent, Vector3(side * 0.054, 0.044, -0.236), 0.048, 0.054, 0.226, dark, BARREL_ROT, 8)
+				_cylinder(parent, Vector3(side * 0.054, 0.044, -0.349), 0.052, 0.052, 0.036, enamel, BARREL_ROT, 8)
+				_cylinder(parent, Vector3(side * 0.054, 0.044, -0.369), 0.033, 0.033, 0.007, _recess, BARREL_ROT, 8)
+				for rib: int in range(3):
+					_hull(parent, Vector3(side * 0.106, 0.010, -0.139 - rib * 0.035), Vector3(0.015, 0.063, 0.016), light)
+			latch = _pivot(parent, Vector3(0.0, -0.038, -0.241), "CloseCollapseSleeve")
+			_hull(latch, Vector3.ZERO, Vector3(0.174, 0.057, 0.123), enamel)
+			_hull(latch, Vector3(0, -0.027, -0.020), Vector3(0.107, 0.009, 0.078), light)
+			muzzle = Vector3(0, 0.043, -0.395)
+			hand = Vector3(-0.088, -0.081, -0.211)
+			travel = Vector3(0.0, -0.046, 0.094)
+			roll = 0.18
+		1:
+			# Long, thin energized lattice. The coil floats visibly between rods.
+			_hull(parent, Vector3(0, 0.033, -0.150), Vector3(0.119, 0.110, 0.305), alloy)
+			_hull(parent, Vector3(0, -0.073, 0.013), Vector3(0.093, 0.149, 0.098), dark, Vector3(-0.23, 0, 0))
+			_hull(parent, Vector3(0, 0.034, 0.203), Vector3(0.046, 0.047, 0.222), enamel)
+			_hull(parent, Vector3(0, 0.014, 0.309), Vector3(0.094, 0.122, 0.031), dark)
+			_hull(parent, Vector3(0, -0.068, -0.181), Vector3(0.070, 0.110, 0.136), enamel, Vector3(0.19, 0, 0))
+			_guard(parent, Vector3(0, -0.061, -0.040), 0.102)
+			_cylinder(parent, Vector3(0, 0.034, -0.528), 0.020, 0.022, 0.519, light, BARREL_ROT, 8)
+			for q: float in [-1.0, 1.0]:
+				_hull(parent, Vector3(q * 0.059, 0.037, -0.564), Vector3(0.023, 0.029, 0.502), enamel)
+				_hull(parent, Vector3(q * 0.078, 0.034, -0.444), Vector3(0.014, 0.035, 0.214), alloy)
+			for ring: int in range(5):
+				_cylinder(parent, Vector3(0, 0.034, -0.332 - 0.087 * ring), 0.052, 0.052, 0.025, dark, BARREL_ROT, 6)
+			latch = _pivot(parent, Vector3(0, 0.066, -0.731), "NeedleStreamFieldGuide")
+			_hull(latch, Vector3(0, 0, -0.026), Vector3(0.120, 0.046, 0.124), alloy)
+			_hull(latch, Vector3(0, 0.022, -0.013), Vector3(0.071, 0.018, 0.100), light)
+			muzzle = Vector3(0, 0.034, -0.820)
+			hand = Vector3(-0.072, -0.028, -0.395)
+			travel = Vector3(0.0, 0.030, 0.140)
+			roll = 0.0
+		2:
+			# Open-frame wide pistol with distinct twin tracker wings and large ring.
+			_hull(parent, Vector3(0, 0.039, -0.115), Vector3(0.179, 0.108, 0.236), alloy)
+			_hull(parent, Vector3(0, -0.093, 0.032), Vector3(0.103, 0.158, 0.118), dark, Vector3(-0.22, 0, 0))
+			_guard(parent, Vector3(0, -0.051, -0.060), 0.114)
+			_cylinder(parent, Vector3(0, 0.045, -0.230), 0.053, 0.061, 0.138, enamel, BARREL_ROT, 8)
+			_cylinder(parent, Vector3(0, 0.045, -0.302), 0.040, 0.040, 0.008, _recess, BARREL_ROT, 8)
+			_hull(parent, Vector3(0, 0.145, -0.035), Vector3(0.071, 0.046, 0.066), alloy)
+			_hull(parent, Vector3(0, 0.169, -0.046), Vector3(0.047, 0.010, 0.046), visor)
+			for side: float in [-1.0, 1.0]:
+				_hull(parent, Vector3(side * 0.111, 0.105, -0.103), Vector3(0.045, 0.030, 0.220), enamel, Vector3(0.0, side * 0.16, side * 0.32))
+				_hull(parent, Vector3(side * 0.098, 0.055, -0.196), Vector3(0.039, 0.020, 0.092), dark)
+				_hull(parent, Vector3(side * 0.119, 0.118, -0.161), Vector3(0.014, 0.018, 0.112), light)
+			latch = _pivot(parent, Vector3(0, 0.118, -0.230), "DeadlockSensorGate")
+			_hull(latch, Vector3.ZERO, Vector3(0.201, 0.030, 0.052), enamel)
+			_hull(latch, Vector3(0, 0.016, 0), Vector3(0.091, 0.014, 0.028), light)
+			muzzle = Vector3(0, 0.044, -0.326)
+			travel = Vector3(0.0, 0.067, 0.094)
+			roll = 0.13
+		_:
+			# Long rifle becomes the offset-rail silhouette of a through-line projector.
+			_hull(parent, Vector3(0, 0.029, -0.163), Vector3(0.171, 0.136, 0.351), alloy)
+			_hull(parent, Vector3(0, -0.084, 0.038), Vector3(0.094, 0.159, 0.103), dark, Vector3(-0.18, 0, 0))
+			_guard(parent, Vector3(0, -0.070, -0.050), 0.116)
+			_hull(parent, Vector3(0, -0.020, 0.235), Vector3(0.118, 0.076, 0.202), enamel)
+			_hull(parent, Vector3(0, -0.020, 0.333), Vector3(0.123, 0.135, 0.031), dark)
+			_hull(parent, Vector3(0, -0.067, -0.356), Vector3(0.142, 0.073, 0.245), enamel)
+			_cylinder(parent, Vector3(0, 0.035, -0.721), 0.029, 0.029, 0.608, light, BARREL_ROT, 8)
+			for side: float in [-1.0, 1.0]:
+				_hull(parent, Vector3(side * 0.083, 0.071, -0.706), Vector3(0.030, 0.039, 0.634), enamel)
+				_hull(parent, Vector3(side * 0.109, 0.069, -0.773), Vector3(0.012, 0.022, 0.497), light)
+			_cylinder(parent, Vector3(0, 0.171, -0.207), 0.065, 0.065, 0.305, dark, BARREL_ROT, 8)
+			_cylinder(parent, Vector3(0, 0.171, -0.050), 0.044, 0.044, 0.009, visor, BARREL_ROT, 8)
+			_cylinder(parent, Vector3(0, 0.171, -0.365), 0.052, 0.052, 0.009, visor, BARREL_ROT, 8)
+			_hull(parent, Vector3(0, 0.135, -0.241), Vector3(0.079, 0.053, 0.112), alloy)
+			latch = _pivot(parent, Vector3(0, 0.038, -0.977), "ThroughLineAperture")
+			_cylinder(latch, Vector3.ZERO, 0.096, 0.096, 0.077, alloy, BARREL_ROT, 8)
+			_cylinder(latch, Vector3(0, 0, -0.042), 0.065, 0.065, 0.011, light, BARREL_ROT, 8)
+			_cylinder(latch, Vector3(0, 0, -0.050), 0.040, 0.040, 0.007, _recess, BARREL_ROT, 8)
+			muzzle = Vector3(0, 0.038, -1.060)
+			hand = Vector3(-0.078, -0.083, -0.409)
+			travel = Vector3(0.02, 0.017, 0.157)
+			roll = -0.32
+	return {"super_latch": latch, "super_latch_home": latch.position, "super_muzzle": muzzle,
+		"super_hand": hand, "latch_travel": travel, "latch_roll": roll}
+
+func _shotgun(gun: Node3D) -> Dictionary:
 	var walnut := _material(Color("#865638"), 0.05, 0.67, _wood)
 	var wood_edge := _material(Color("#a57452"), 0.06, 0.58, _wood)
 	var blue := _material(Color("#414e54"), 0.42, 0.50, _grain)
@@ -144,13 +276,10 @@ func _shotgun(gun: Node3D, over: Node3D, glow: Material) -> Dictionary:
 	var crimson := _material(Color("#8f3941"), 0.12, 0.57, _grain)
 	_cylinder(shell, Vector3.ZERO, 0.026, 0.026, 0.116, crimson)
 	_cylinder(shell, Vector3(0, 0, 0.046), 0.028, 0.028, 0.033, _cartridge)
-	_hull(over, Vector3(0, 0.115, -0.255), Vector3(0.052, 0.024, 0.271), glow)
-	for side: float in [-1.0, 1.0]:
-		_hull(over, Vector3(side * 0.089, 0.040, -0.317), Vector3(0.019, 0.053, 0.164), glow)
 	return _rig(Vector3(0, 0.057, -0.752), pump, action_home, shell, feed_home,
 		Vector3(-0.079, -0.108, -0.420), Vector3.ZERO, true, true, 0.015, 0.125)
 
-func _automatic(gun: Node3D, over: Node3D, glow: Material) -> Dictionary:
+func _automatic(gun: Node3D) -> Dictionary:
 	var tan := _material(Color("#a89d81"), 0.23, 0.58, _grain)
 	var grey := _material(Color("#526066"), 0.32, 0.45, _grain)
 	var olive_dark := _material(Color("#353d35"), 0.13, 0.71, _grip)
@@ -183,12 +312,10 @@ func _automatic(gun: Node3D, over: Node3D, glow: Material) -> Dictionary:
 	_hull(mag, Vector3(0, -0.168, -0.033), Vector3(0.081, 0.087, 0.099), _black, Vector3(0.29, 0, 0))
 	_hull(mag, Vector3(0, -0.202, -0.049), Vector3(0.094, 0.026, 0.110), grey, Vector3(0.29, 0, 0))
 	_mag_ribs(mag, 0.044, -0.126, -0.020, 4)
-	for side: float in [-1.0, 1.0]:
-		_hull(over, Vector3(side * 0.085, 0.036, -0.404), Vector3(0.024, 0.047, 0.287), glow)
 	return _rig(Vector3(0, 0.040, -0.714), charging, action_home, mag, feed_home,
 		Vector3(-0.078, -0.058, -0.356), Vector3(-0.135, 0.020, -0.080), false, true, 0.012, 0.105)
 
-func _pistol(gun: Node3D, over: Node3D, glow: Material) -> Dictionary:
+func _pistol(gun: Node3D) -> Dictionary:
 	var stainless := _material(Color("#a6a8a0"), 0.39, 0.41, _grain)
 	var polymer := _material(Color("#394345"), 0.13, 0.67, _grip)
 	_hull(gun, Vector3(0, -0.017, -0.090), Vector3(0.112, 0.060, 0.206), polymer)
@@ -212,11 +339,10 @@ func _pistol(gun: Node3D, over: Node3D, glow: Material) -> Dictionary:
 	_hull(feed, Vector3(0, 0.038, -0.012), Vector3(0.069, 0.113, 0.074), stainless, Vector3(-0.21, 0, 0))
 	_hull(feed, Vector3(0, -0.014, 0.0), Vector3(0.103, 0.026, 0.107), _black)
 	_hull(feed, Vector3(0, 0.093, -0.021), Vector3(0.060, 0.017, 0.061), _cartridge)
-	_hull(over, Vector3(0, 0.104, -0.145), Vector3(0.120, 0.023, 0.135), glow)
 	return _rig(Vector3(0, 0.038, -0.275), slide, action_home, feed, feed_home,
 		Vector3(-0.088, -0.100, -0.005), Vector3(-0.084, 0.053, -0.025), false, false, 0.046, 0.105)
 
-func _rifle(gun: Node3D, over: Node3D, glow: Material) -> Dictionary:
+func _rifle(gun: Node3D) -> Dictionary:
 	var green := _material(Color("#66694f"), 0.21, 0.63, _grain)
 	var tan := _material(Color("#ab9772"), 0.12, 0.61, _grip)
 	var blued := _material(Color("#4e595e"), 0.48, 0.44, _grain)
@@ -254,8 +380,6 @@ func _rifle(gun: Node3D, over: Node3D, glow: Material) -> Dictionary:
 	_hull(feed, Vector3(0, -0.094, 0), Vector3(0.107, 0.028, 0.155), blued)
 	_hull(feed, Vector3(0, 0.011, 0.0), Vector3(0.066, 0.019, 0.076), _cartridge)
 	_mag_ribs(feed, 0.048, -0.060, -0.018, 3)
-	for side: float in [-1.0, 1.0]:
-		_hull(over, Vector3(side * 0.063, 0.043, -0.542), Vector3(0.027, 0.043, 0.391), glow)
 	return _rig(Vector3(0, 0.039, -0.970), bolt, action_home, feed, feed_home,
 		Vector3(-0.073, -0.073, -0.350), Vector3(-0.143, -0.009, -0.023), false, true, 0.024, 0.125)
 
