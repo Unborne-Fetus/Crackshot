@@ -1,5 +1,7 @@
 extends SceneTree
 
+const ARENA = preload("res://scripts/arena.gd")
+
 const PROP = preload("res://scripts/arena_prop.gd")
 
 var failures := 0
@@ -94,7 +96,7 @@ func _run() -> void:
 	arena.targets[0].take_damage(10000.0)
 	arena.barriers[0].damage_at(100.0, arena.barriers[0].global_position)
 	game._respawn_targets()
-	expect(game.target_hits == 0 and arena.enemy_count == 0 and not arena.targets[0].gone, "respawn button restores the practice plates without adding enemies")
+	expect(game.target_hits == 0 and game.current_range == ARENA.RangeId.PLATES and not arena.targets[0].gone, "respawn button restores the practice plates without adding enemies")
 	expect(game.breached and arena.barriers[0].broken_cell_count > 0 and game.player.global_position == prior_position and arsenal.slot == prior_slot, "respawn keeps the player, loadout and destroyed cover")
 
 	if failures == 0:

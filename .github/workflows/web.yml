@@ -60,6 +60,12 @@ jobs:
           timeout 45s godot --headless --path . --script res://tests/destruction.gd 2>&1 | tee /tmp/crackshot-destruction.log
           ! grep -E 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-destruction.log
           grep -F 'CRACKSHOT DESTRUCTION PASS' /tmp/crackshot-destruction.log
+          timeout 45s godot --headless --path . --script res://tests/grenades.gd 2>&1 | tee /tmp/crackshot-grenade.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-grenade.log
+          grep -F 'CRACKSHOT GRENADE PASS' /tmp/crackshot-grenade.log
+          timeout 45s godot --headless --path . --script res://tests/enemy_visibility.gd 2>&1 | tee /tmp/crackshot-enemy-visibility.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-enemy-visibility.log
+          grep -F 'CRACKSHOT ENEMY VISIBILITY PASS' /tmp/crackshot-enemy-visibility.log
       - name: Export single-threaded HTML and WebAssembly
         shell: bash
         run: |

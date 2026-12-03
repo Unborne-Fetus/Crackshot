@@ -103,14 +103,14 @@ func _run() -> void:
 	_expect(arsenal.is_melee_active() and arsenal._glove.visible and close.received == 0.0, "windup shows fist but deals no early damage")
 	actor.take_damage(12.0)
 	_expect(actor.health == 100.0 and not arsenal.fire_weapon(), "windup blocks actual player damage and firing")
-	arsenal.tick_timers(0.68)
+	arsenal.tick_timers(0.34)
 	arsenal._process(0.01)
 	_expect(arsenal._grab_glove.visible and arsenal._grab_fingers[0].rotation.x > 0.5 and close.received == 0.0,
 		"support hand closes on the target before the punch")
-	arsenal.tick_timers(0.69)
+	arsenal.tick_timers(0.25)
 	arsenal._process(0.01)
 	var cocked: Vector3 = arsenal._glove.position
-	arsenal.tick_timers(Arsenal.MELEE_IMPACT - 1.37 + 0.001)
+	arsenal.tick_timers(Arsenal.MELEE_IMPACT - 0.59 + 0.001)
 	arsenal._process(0.01)
 	_expect(arsenal._glove.position.z < cocked.z - 0.15, "punch visibly extends from the windup")
 	_expect(close.received >= 140.0 and behind.received == 0.0 and covered.received == 0.0, "impact frame KOs one enemy")
@@ -249,24 +249,24 @@ func _run() -> void:
 	arsenal.tick_timers(0.14)
 	actor.is_sprinting = false
 	arsenal.tick_timers(0.14)
-	_expect(arsenal.magazines[0] == 6 and arsenal._pending_fire_remaining == 0.0, "starting a sprint cancels a buffered non-pistol shot")
+	_expect(arsenal.magazines[0] == 8 and arsenal._pending_fire_remaining == 0.0, "starting a sprint cancels a buffered non-pistol shot")
 	actor.is_sprinting = true
 	arsenal.select_weapon(2)
 	arsenal.tick_timers(0.20)
 	arsenal._process(0.30)
-	_expect(arsenal._sprint_blend == 0.0 and arsenal.fire_weapon() and arsenal.magazines[2] == 11 and actor.is_sprinting,
+	_expect(arsenal._sprint_blend == 0.0 and arsenal.fire_weapon() and arsenal.magazines[2] == 15 and actor.is_sprinting,
 		"normal pistol stays ready and can fire without breaking sprint")
 	_expect(arsenal.activate_super(), "sprint does not hide the on-demand super")
 	arsenal._process(0.11)
 	_expect(arsenal._super_blend > 0.0 and arsenal._super_blend < 1.0, "activation animates before reaching full form")
 	arsenal.tick_timers(0.25)
-	_expect(arsenal.fire_weapon() and arsenal.magazines[2] == 11, "pistol super keeps firing while sprinting without normal ammo use")
+	_expect(arsenal.fire_weapon() and arsenal.magazines[2] == 15, "pistol super keeps firing while sprinting without normal ammo use")
 	var time_across_swap: float = arsenal.super_remaining
 	arsenal.select_weapon(0)
 	_expect(is_equal_approx(arsenal.super_remaining, time_across_swap) and arsenal.get_status()["weapon"] == "Breakbeam Shotgun" and arsenal.get_status()["super_name"] == "CLOSE COLLAPSE",
 		"switching keeps the timer and reports the fitted mode without renaming the gun")
 	arsenal.tick_timers(0.20)
-	_expect(not arsenal.fire_weapon() and arsenal.magazines[0] == 6, "non-pistol supers also obey the sprint trigger restriction")
+	_expect(not arsenal.fire_weapon() and arsenal.magazines[0] == 8, "non-pistol supers also obey the sprint trigger restriction")
 	arsenal._process(Arsenal.SUPER_DEPLOY_TIME + 0.02)
 	_expect(arsenal._super_blend == 1.0, "the current chassis visibly finishes converting")
 	arsenal.tick_timers(6.1)
@@ -293,27 +293,41 @@ func _run() -> void:
 	# Exercise the actual animated robot, including its held and powered-down poses.
 	actor.reset_player(Vector3.ZERO)
 	arsenal.reset_arsenal()
-	var sentry := Robot.new()
-	sentry.position = Vector3(0.0, 0.0, -2.18)
-	sentry.max_health = 140.0
-	root.add_child(sentry)
-	sentry.active = false
-	await physics_frame
-	await physics_frame
-	_expect(arsenal.melee_attack() and sentry._finisher_held and actor._finisher_locked, "finisher grabs a real robot and locks input")
-	for tick: int in 39:
-		arsenal.tick_timers(0.02)
+	var styles: Array[int] = []
+	var impact_poses: Array[Vector3] = []
+	for attempt: int in range(7):
+		actor.reset_player(Vector3.ZERO)
+		var sentry := Robot.new()
+		sentry.position = Vector3(0.0, 0.0, -2.18)
+		sentry.max_health = 140.0
+		root.add_child(sentry)
+		sentry.active = false
 		await physics_frame
-	_expect(actor.global_position.z < -0.8 and camera.global_position.z < -0.72
-		and absf(sentry._finisher_torso.rotation.z) > 0.12 and sentry.health == sentry.max_health,
-		"collision-safe approach carries the view and the robot physically braces")
-	arsenal.tick_timers(Arsenal.MELEE_IMPACT - 0.78 + 0.01)
-	_expect(sentry.health == 0.0 and sentry.visible and not sentry.enabled,
-		"punch KOs the actual robot on impact, but its shutdown animation stays visible")
-	arsenal.tick_timers(Arsenal.MELEE_DURATION - Arsenal.MELEE_IMPACT + 0.01)
-	_expect(not sentry.visible and not actor._finisher_locked and not arsenal.is_melee_active()
-		and absf(camera.global_position.z - actor.global_position.z) < 0.09,
-		"three-second finisher returns view and controls without a camera jump")
+		await physics_frame
+		_expect(arsenal.melee_attack() and sentry._finisher_held and actor._finisher_locked, "finisher grabs a real robot and locks input")
+		styles.append(arsenal._finisher_style)
+		for tick: int in 18:
+			arsenal.tick_timers(0.02)
+			await physics_frame
+		_expect(actor.global_position.z < -0.8 and camera.global_position.z < -0.72
+			and absf(sentry._finisher_torso.rotation.z) > 0.04 and sentry.health == sentry.max_health,
+			"collision-safe approach carries the view and the robot braces without an early hit")
+		arsenal.tick_timers(Arsenal.MELEE_IMPACT - 0.36 + 0.008)
+		arsenal._process(0.01)
+		impact_poses.append(arsenal._glove.position)
+		_expect(sentry.health == 0.0 and sentry.visible and not sentry.enabled,
+			"each style KOs the actual robot on impact while its shutdown pose stays visible")
+		arsenal.tick_timers(Arsenal.MELEE_DURATION - Arsenal.MELEE_IMPACT + 0.002)
+		_expect(not sentry.visible and not actor._finisher_locked and not arsenal.is_melee_active()
+			and absf(camera.global_position.z - actor.global_position.z) < 0.09,
+			"the fast finisher returns view and controls without a camera jump")
+		arsenal.tick_timers(Arsenal.MELEE_COOLDOWN - Arsenal.MELEE_DURATION)
+		sentry.queue_free()
+	_expect(Arsenal.MELEE_DURATION < 1.5 and styles[0] == styles[-1], "six quick variants rotate without immediate repeats")
+	for i: int in range(6):
+		for j: int in range(i + 1, 6):
+			_expect(styles[i] != styles[j] and impact_poses[i].distance_to(impact_poses[j]) > 0.045,
+				"each of the six strikes has a distinct style and contact pose")
 
 	if failures == 0:
 		print("CRACKSHOT COMBAT PASS: gun slots, melee KO, visible multi-target burst, per-shot recoil, impact preview, sprint fire gating, evolving supers")

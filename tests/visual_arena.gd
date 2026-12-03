@@ -19,8 +19,10 @@ func _run() -> void:
 	root.add_child(level)
 	level.build()
 	_expect(level.target_count == 12 and level.targets.size() == 12, "all 12 authored targets built")
-	_expect(get_nodes_in_group("crackshot_target").size() == 12, "all practice plates opt into target focus")
-	_expect(level.enemy_count == 0 and get_nodes_in_group("arena_enemy").is_empty(), "Pressure Hall contains no robots")
+	_expect(get_nodes_in_group("crackshot_target").size() == 14, "all practice plates opt into target focus")
+	_expect(level.enemy_count == 10 and get_nodes_in_group("arena_enemy").size() == 10, "connected Foundry has ten robots")
+	for bot in level.enemies:
+		_expect(level.zone_at(bot.global_position) == level.RangeId.ROBOTS and not bot.active, "Pressure Hall has no robots and off-zone robot AI stays inactive")
 	_expect(level.targets[8].global_position.distance_to(level.spawn_point) > 50.0, "expanded precision lane extends 50 m from spawn")
 	var batches := 0
 	var placed := 0

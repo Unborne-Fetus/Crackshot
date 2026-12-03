@@ -19,8 +19,7 @@ var player
 var arsenal
 var arena
 var current_range: int = ARENA.RangeId.PLATES
-var _range_nodes: Dictionary = {}
-var _started_ranges: Dictionary = {}
+const RANGE_NAMES := ["PRESSURE HALL", "SENTRY FOUNDRY", "TUTORIAL"]
 var playing: bool = false
 var started: bool = false
 var dead: bool = false
@@ -38,7 +37,6 @@ var hud: Control
 var menu: Control
 var crosshair: Control
 var hp: Label
-var movement: Label
 var score_label: Label
 var target_hits: int = 0
 var robot_down: bool = false
@@ -47,13 +45,13 @@ var breached: bool = false
 var weapon: Label
 var magazine: Label
 var special: Label
-var grenade: Label
+var grenade_icon: Control
+var grenade_charge: float = 1.0
+var grenade_live_hint := false
 var timer_bar: ProgressBar
 var title_label: Label
 var subhead: Label
 var play_button: Button
-var plate_range_button: Button
-var robot_range_button: Button
 var respawn_range_button: Button
 var version: String = str(ProjectSettings.get_setting("application/config/version", "dev"))
 
@@ -62,7 +60,14 @@ func _ready() -> void:
 		# Keep pointer motion packets discrete instead of bundling them by render frame.
 		Input.use_accumulated_input = false
 	_install_controls()
-	_attach_range(current_range)
+	arena = ARENA.new()
+	arena.name = "PressureHall"
+	add_child(arena)
+	arena.build()
+	arena.target_down.connect(_target_down)
+	arena.enemy_down.connect(_robot_down)
+	arena.wall_opened.connect(_wall_opened)
+	arena.set_ai_active(false)
 	player = PLAYER.new()
 	player.position = arena.spawn_point
 	add_child(player)
@@ -76,51 +81,12 @@ func _ready() -> void:
 	_update_score()
 	_pause(false)
 
-func _attach_range(mode: int) -> void:
-	var created := not _range_nodes.has(mode)
-	if created:
-		var stage = ARENA.new()
-		stage.name = "PressureHall" if mode == ARENA.RangeId.PLATES else "SentryFoundry"
-		_range_nodes[mode] = stage
-	arena = _range_nodes[mode]
-	add_child(arena)
-	if created:
-		arena.build(mode)
-		arena.target_down.connect(_target_down)
-		arena.enemy_down.connect(_robot_down)
-		arena.wall_opened.connect(_wall_opened)
-	arena.set_ai_active(false)
-
-func select_range(mode: int) -> bool:
-	if mode != ARENA.RangeId.PLATES and mode != ARENA.RangeId.ROBOTS:
-		return false
-	if mode == current_range:
-		return false
-	if playing:
-		_pause(false)
-	# Detaching the inactive range removes its world, bodies, and target groups
-	# from the active physics space without throwing away practice progress.
-	arena.set_ai_active(false)
-	remove_child(arena)
-	current_range = mode
-	_attach_range(mode)
-	var previous_slot: int = arsenal.slot
-	player.reset_player(arena.spawn_point)
-	arsenal.reset_arsenal()
-	arsenal.select_weapon(previous_slot)
-	started = bool(_started_ranges.get(current_range, false))
-	dead = false
-	_health_changed(player.health)
+func _sync_zone() -> void:
+	var next_zone: int = arena.zone_at(player.global_position)
+	if next_zone == current_range:
+		return
+	current_range = next_zone
 	_update_score()
-	_pause(false)
-	return true
-
-func _exit_tree() -> void:
-	# A detached arena is no longer a child, so release it explicitly at teardown.
-	for stage in _range_nodes.values():
-		if is_instance_valid(stage) and stage.get_parent() == null:
-			stage.free()
-	_range_nodes.clear()
 
 func _physical(action: StringName, key: Key) -> void:
 	if not InputMap.has_action(action):
@@ -236,6 +202,7 @@ func _process(delta: float) -> void:
 		return
 	if playing:
 		_update_capture(delta)
+	_sync_zone()
 	if wheel_open:
 		wheel_overlay.queue_redraw()
 	_set_aim(playing and capture_confirmed and arsenal.active and not wheel_open and not player.is_sprinting and not arsenal.is_melee_active() and not arsenal.is_super_handling() and Input.is_action_pressed(&"aim"))
@@ -243,39 +210,33 @@ func _process(delta: float) -> void:
 	var remaining := float(state.get("super_remaining", 0.0))
 	var duration := maxf(0.01, float(state.get("super_duration", 6.0)))
 	var transformed := remaining > 0.0
-	var display_name: String = str(state.get("weapon", "—"))
-	weapon.text = display_name.to_upper()
+	weapon.text = SLOT_LABELS[arsenal.slot]
 	weapon.modulate = GOLD if transformed else PAPER
 	var capacity := int(state.get("capacity", 0))
+	var rounds := int(state.get("magazine", 0))
 	if bool(state.get("melee_active", false)):
-		magazine.text = "FINISHER  /  INVULNERABLE"
+		magazine.text = "FINISHER"
 		magazine.modulate = GOLD
-	elif player.is_sprinting and arsenal.slot != 2:
-		magazine.text = "SPRINTING  /  PISTOL ONLY"
-		magazine.modulate = MUTED
 	elif bool(state.get("reloading", false)):
-		var reload_pct := roundi(clampf(float(state.get("reload_progress", 0.0)), 0.0, 1.0) * 100.0)
-		magazine.text = "RELOADING  %02d%%" % reload_pct if state.has("reload_progress") else "RELOADING"
+		magazine.text = "RELOAD"
 		magazine.modulate = GOLD
 	elif transformed:
-		magazine.text = "SUPER ACTIVE"
+		magazine.text = "SUPER"
 		magazine.modulate = GOLD
-	elif capacity > 0:
-		var rounds := int(state.get("magazine", 0))
-		magazine.text = "%02d / %02d   ∞ RESERVE" % [rounds, capacity]
+	else:
+		magazine.text = "%02d / %02d" % [rounds, capacity]
 		magazine.modulate = GOLD if rounds == 0 else PAPER
-	else:
-		magazine.text = "NO MAGAZINE"
-		magazine.modulate = MUTED
-	special.text = ("%s   %.1fs" % [str(state.get("super_name", "SUPER")).to_upper(), remaining]) if transformed else "TAB   SUPER READY"
+	special.text = ("%s  %.1fs" % [str(state.get("super_name", "SUPER")), remaining]) if transformed else "SUPER READY"
 	var grenade_wait := float(state.get("grenade_remaining", 0.0))
-	if bool(state.get("grenade_aiming", false)):
-		grenade.text = "RELEASE G  /  THROW"
-	else:
-		grenade.text = "HOLD G  /  GRENADE" if grenade_wait <= 0.0 else "G  /  GRENADE %.1fs" % grenade_wait
+	var cooldown := maxf(0.01, float(state.get("grenade_cooldown", 3.0)))
+	var next_grenade_charge: float = clampf(1.0 - grenade_wait / cooldown, 0.0, 1.0)
+	var next_grenade_hint := bool(state.get("grenade_aiming", false)) or bool(state.get("grenade_pending", false))
+	if not is_equal_approx(grenade_charge, next_grenade_charge) or next_grenade_hint != grenade_live_hint:
+		grenade_charge = next_grenade_charge
+		grenade_live_hint = next_grenade_hint
+		grenade_icon.queue_redraw()
 	timer_bar.value = remaining / duration if transformed else 1.0
 	timer_bar.modulate = GOLD if transformed else AQUA
-	movement.text = "%s   /   %04.1f m/s" % [str(player.get("movement_state")).to_upper(), Vector2(player.velocity.x, player.velocity.z).length()]
 	crosshair.queue_redraw()
 
 func _target_down() -> void:
@@ -290,8 +251,8 @@ func _wall_opened() -> void:
 func _update_score() -> void:
 	target_hits = 0
 	robot_hits = 0
-	breached = false
-	for plate in arena.targets:
+	var nearby_targets: Array = arena.zone_targets(current_range)
+	for plate in nearby_targets:
 		if plate.gone:
 			target_hits += 1
 	for bot in arena.enemies:
@@ -299,22 +260,22 @@ func _update_score() -> void:
 			robot_hits += 1
 	var missing_cells := 0
 	var total_cells := 0
-	for wall in arena.barriers:
+	for wall in arena.zone_barriers(current_range):
 		missing_cells += wall.broken_cell_count
 		total_cells += wall.cells.size()
 	breached = missing_cells > 0
 	robot_down = arena.enemy_count > 0 and robot_hits == arena.enemy_count
 	if not is_instance_valid(score_label):
 		return
-	var breach_status := "BREACH   •   %d/%d CELLS OUT" % [missing_cells, total_cells] if breached else "BREACH SEALED   •   ORANGE PANELS"
-	if current_range == ARENA.RangeId.PLATES:
-		score_label.text = "PRESSURE HALL   •   PLATES %d/%d\n%s" % [target_hits, int(arena.target_count), breach_status]
-	else:
-		score_label.text = "SENTRY FOUNDRY   •   ROBOTS %d/%d\n%s" % [robot_hits, int(arena.enemy_count), breach_status]
+	var zone_name: String = RANGE_NAMES[current_range]
+	var progress := "ROBOTS %d/%d" % [robot_hits, int(arena.enemy_count)] if current_range == ARENA.RangeId.ROBOTS else "PLATES %d/%d" % [target_hits, nearby_targets.size()]
+	score_label.text = "%s  /  %s" % [zone_name, progress]
+	if breached:
+		score_label.text += "\n%d/%d CELLS OUT" % [missing_cells, total_cells]
 
 func _health_changed(value: float) -> void:
 	if is_instance_valid(hp):
-		hp.text = "HP  %03d" % ceili(maxf(0.0, value))
+		hp.text = "HP %03d" % ceili(maxf(0.0, value))
 		hp.modulate = GOLD if value < 35.0 else PAPER
 
 func _player_died() -> void:
@@ -325,7 +286,6 @@ func _start() -> void:
 	if dead:
 		_reset()
 	started = true
-	_started_ranges[current_range] = true
 	dead = false
 	playing = true
 	arming_delay = ARM_DELAY
@@ -367,9 +327,10 @@ func _notification(what: int) -> void:
 		_pause(false)
 
 func _reset() -> void:
+	arsenal.reset_arsenal()
 	arena.reset_arena()
 	player.reset_player(arena.spawn_point)
-	arsenal.reset_arsenal()
+	current_range = ARENA.RangeId.PLATES
 	_update_score()
 	dead = false
 	_health_changed(player.health)
@@ -380,20 +341,13 @@ func _restart_pressed() -> void:
 
 func _respawn_targets() -> void:
 	arsenal.cancel_finisher()
-	arena.respawn_targets_and_enemies()
+	_sync_zone()
+	arena.respawn_targets_and_enemies(current_range)
 	_update_score()
-
-func _update_range_buttons() -> void:
-	if not is_instance_valid(plate_range_button):
-		return
-	var bots := current_range == ARENA.RangeId.ROBOTS
-	plate_range_button.set_pressed_no_signal(not bots)
-	robot_range_button.set_pressed_no_signal(bots)
-	respawn_range_button.text = "RESPAWN ROBOTS" if bots else "RESET TARGET PLATES"
 
 func _range_respawn_pressed() -> void:
 	_respawn_targets()
-	subhead.text = ("Sentries are back." if current_range == ARENA.RangeId.ROBOTS else "Target plates are back.") + " Your loadout is unchanged."
+	subhead.text = "ROBOTS RESET" if current_range == ARENA.RangeId.ROBOTS else "TARGETS RESET"
 
 func _pause(on_death: bool) -> void:
 	_close_weapon_wheel(false)
@@ -408,11 +362,10 @@ func _pause(on_death: bool) -> void:
 	hud.hide()
 	menu.show()
 	title_label.text = "SIGNAL LOST" if on_death else ("PAUSED" if started else "CRACKSHOT")
-	var bots := current_range == ARENA.RangeId.ROBOTS
-	var range_hint := "SENTRY FOUNDRY  /  10 LIVE ROBOTS" if bots else "PRESSURE HALL  /  PLATES ONLY"
-	subhead.text = ("REDEPLOY TO " + str(arena.range_name).to_upper() + " OR SWITCH RANGES.") if on_death else range_hint
-	play_button.text = "RESET + REDEPLOY" if on_death else ("RESUME RANGE" if started else ("ENTER ROBOT RANGE" if bots else "ENTER PLATE RANGE"))
-	_update_range_buttons()
+	_sync_zone()
+	subhead.text = RANGE_NAMES[current_range]
+	play_button.text = "REDEPLOY" if on_death else ("RESUME" if started else "ENTER")
+	respawn_range_button.text = "RESPAWN ROBOTS" if current_range == ARENA.RangeId.ROBOTS else "RESET TARGETS"
 
 func _style(color: Color, border: Color, radius: int = 9) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
@@ -453,39 +406,31 @@ func _build_ui() -> void:
 	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(hud)
-	var panel := Panel.new()
-	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel.add_theme_stylebox_override("panel", _style(Color("#12222bed"), Color("#294856")))
-	hud.add_child(panel)
-	panel.name = "StatusPanel"
-	_dock(panel, Vector2.ZERO, Vector2(24, 24), Vector2(250, 80))
-	_place(_label(panel, "CRACKSHOT   /   v%s" % version, 15, AQUA), Vector2(15, 9), Vector2(225, 24))
-	hp = _label(panel, "HP   100", 24)
-	_place(hp, Vector2(14, 36), Vector2(104, 34))
-	movement = _label(panel, "IDLE", 12, MUTED)
-	_place(movement, Vector2(118, 41), Vector2(125, 24))
-
 	var score := Panel.new()
 	score.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	score.add_theme_stylebox_override("panel", _style(Color("#12222bed"), Color("#294856")))
+	score.add_theme_stylebox_override("panel", _style(Color("#0e1a26e0"), Color("#294856")))
 	hud.add_child(score)
 	score.name = "ScorePanel"
-	_dock(score, Vector2(1, 0), Vector2(-284, 24), Vector2(260, 62))
-	score_label = _label(score, "", 13, AQUA)
-	_place(score_label, Vector2(13, 9), Vector2(228, 43))
+	_dock(score, Vector2(1, 0), Vector2(-270, 19), Vector2(251, 48))
+	score_label = _label(score, "", 12, AQUA)
+	_place(score_label, Vector2(12, 5), Vector2(228, 38))
 
 	var bottom := Panel.new()
 	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bottom.add_theme_stylebox_override("panel", _style(Color("#12222bed"), Color("#294856")))
+	bottom.add_theme_stylebox_override("panel", _style(Color("#0e1a26e0"), Color("#294856")))
 	hud.add_child(bottom)
 	bottom.name = "WeaponPanel"
-	_dock(bottom, Vector2(0, 1), Vector2(24, -145), Vector2(388, 121))
-	weapon = _label(bottom, "SHOTGUN", 25)
-	_place(weapon, Vector2(15, 4), Vector2(355, 37))
-	magazine = _label(bottom, "", 13, MUTED)
-	_place(magazine, Vector2(16, 40), Vector2(355, 22))
-	special = _label(bottom, "TAB   SUPER READY", 14, AQUA)
-	_place(special, Vector2(16, 66), Vector2(355, 22))
+	_dock(bottom, Vector2(0, 1), Vector2(19, -90), Vector2(254, 71))
+	weapon = _label(bottom, "SHOTGUN", 19)
+	_place(weapon, Vector2(12, 5), Vector2(132, 27))
+	magazine = _label(bottom, "", 14, MUTED)
+	magazine.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_place(magazine, Vector2(142, 7), Vector2(99, 25))
+	hp = _label(bottom, "HP 100", 12)
+	_place(hp, Vector2(12, 35), Vector2(58, 19))
+	special = _label(bottom, "SUPER READY", 12, AQUA)
+	special.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_place(special, Vector2(74, 35), Vector2(167, 19))
 	timer_bar = ProgressBar.new()
 	timer_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	timer_bar.max_value = 1.0
@@ -493,20 +438,14 @@ func _build_ui() -> void:
 	timer_bar.add_theme_stylebox_override("background", _style(Color("#213742"), Color.TRANSPARENT, 2))
 	timer_bar.add_theme_stylebox_override("fill", _style(Color.WHITE, Color.TRANSPARENT, 2))
 	bottom.add_child(timer_bar)
-	_place(timer_bar, Vector2(16, 99), Vector2(356, 6))
+	_place(timer_bar, Vector2(12, 60), Vector2(230, 3))
 
-	var controls := Panel.new()
-	controls.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	controls.add_theme_stylebox_override("panel", _style(Color("#12222bed"), Color("#294856")))
-	hud.add_child(controls)
-	controls.name = "ControlsPanel"
-	_dock(controls, Vector2.ONE, Vector2(-357, -123), Vector2(333, 99))
-	grenade = _label(controls, "HOLD G  /  GRENADE", 15, GOLD)
-	_place(grenade, Vector2(12, 7), Vector2(306, 25))
-	_place(_label(controls, "SCROLL SWAP  /  HOLD WHEEL SELECT", 12), Vector2(12, 31), Vector2(280, 20))
-	_place(_label(controls, "RMB AIM  /  F MELEE  /  R RELOAD", 12, MUTED), Vector2(12, 50), Vector2(281, 17))
-
-	_place(_label(controls, "Q / E  /  TOGGLE LEAN", 12, MUTED), Vector2(12, 71), Vector2(282, 17))
+	grenade_icon = Control.new()
+	grenade_icon.name = "GrenadeIcon"
+	grenade_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(grenade_icon)
+	_dock(grenade_icon, Vector2.ONE, Vector2(-65, -65), Vector2(46, 46))
+	grenade_icon.draw.connect(_draw_grenade_icon)
 
 	crosshair = Control.new()
 	crosshair.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -531,39 +470,37 @@ func _build_ui() -> void:
 	card.add_theme_stylebox_override("panel", _style(Color("#0b1a25f4"), Color("#33586a"), 16))
 	menu.add_child(card)
 	card.name = "MenuCard"
-	_dock(card, Vector2(0.5, 0.5), Vector2(-354, -274), Vector2(708, 548))
-	_place(_label(card, "FIELD TEST 07     •     v%s     •     DESKTOP BUILD" % version, 15, AQUA), Vector2(35, 26), Vector2(611, 27))
-	title_label = _label(card, "CRACKSHOT", 70)
-	_place(title_label, Vector2(29, 52), Vector2(625, 96))
-	subhead = _label(card, "", 17, GOLD)
-	_place(subhead, Vector2(35, 160), Vector2(608, 26))
-	var explanation := _label(card, "Press Tab to transform your weapon. Switch guns to carry the\nsame super window across all four guns.", 18, PAPER)
-	_place(explanation, Vector2(35, 204), Vector2(605, 61))
-	var keyboard := _label(card, "WASD MOVE   /   SHIFT SPRINT   /   C SLIDE   /   SPACE DOUBLE JUMP\nLMB FIRE   /   RMB AIM   /   F MELEE   /   R RELOAD   /   HOLD G GRENADE\nQ / E TOGGLE LEAN   /   SCROLL SWAP   /   HOLD WHEEL TO SELECT\nSHIFT SPRINT  •  ONLY THE PISTOL CAN FIRE WHILE SPRINTING", 13, MUTED)
-	_place(keyboard, Vector2(35, 263), Vector2(632, 66))
-	_place(_label(card, "SELECT RANGE", 11, AQUA), Vector2(35, 336), Vector2(250, 17))
-	var selector := ButtonGroup.new()
-	plate_range_button = _menu_button(card, "PLATE RANGE   /   NO ENEMIES", Vector2(35, 356), Vector2(311, 41), false)
-	plate_range_button.name = "PlateRangeButton"
-	plate_range_button.toggle_mode = true
-	plate_range_button.button_group = selector
-	plate_range_button.pressed.connect(func() -> void: select_range(ARENA.RangeId.PLATES))
-	robot_range_button = _menu_button(card, "ROBOT RANGE   /   LIVE TARGETS", Vector2(361, 356), Vector2(311, 41), false)
-	robot_range_button.name = "RobotRangeButton"
-	robot_range_button.toggle_mode = true
-	robot_range_button.button_group = selector
-	robot_range_button.pressed.connect(func() -> void: select_range(ARENA.RangeId.ROBOTS))
-	for button: Button in [plate_range_button, robot_range_button]:
-		button.add_theme_stylebox_override("pressed", _style(Color("#235553"), AQUA))
-	play_button = _menu_button(card, "ENTER PLATE RANGE", Vector2(35, 413), Vector2(402, 52), true)
+	_dock(card, Vector2(0.5, 0.5), Vector2(-250, -177), Vector2(500, 354))
+	_place(_label(card, "FIELD TEST 08    /    v%s" % version, 15, AQUA), Vector2(29, 26), Vector2(440, 25))
+	title_label = _label(card, "CRACKSHOT", 58)
+	_place(title_label, Vector2(25, 65), Vector2(447, 73))
+	subhead = _label(card, "", 16, GOLD)
+	_place(subhead, Vector2(29, 139), Vector2(440, 29))
+	play_button = _menu_button(card, "ENTER", Vector2(29, 190), Vector2(442, 52), true)
 	play_button.name = "PlayRangeButton"
 	play_button.pressed.connect(_start)
-	var restart := _menu_button(card, "RESTART RANGE", Vector2(452, 413), Vector2(220, 52), false)
+	var restart := _menu_button(card, "RESTART", Vector2(29, 255), Vector2(213, 44), false)
 	restart.pressed.connect(_restart_pressed)
-	respawn_range_button = _menu_button(card, "RESET TARGET PLATES", Vector2(35, 482), Vector2(637, 41), false)
+	respawn_range_button = _menu_button(card, "RESET TARGETS", Vector2(258, 255), Vector2(213, 44), false)
 	respawn_range_button.name = "RespawnRangeButton"
 	respawn_range_button.pressed.connect(_range_respawn_pressed)
-	_update_range_buttons()
+
+func _draw_grenade_icon() -> void:
+	var center := Vector2(23, 23)
+	var ready := grenade_charge >= 0.999
+	var tone := Color("#718591").lerp(GOLD, 0.68 * grenade_charge)
+	if ready:
+		tone = GOLD if not grenade_live_hint else Color("#ffe9b7")
+	grenade_icon.draw_circle(center, 22.0, Color("#101c28e8"), true, -1.0, true)
+	grenade_icon.draw_arc(center, 21.0, 0.0, TAU, 32, Color("#354958"), 1.0, true)
+	if grenade_charge > 0.01:
+		grenade_icon.draw_arc(center, 21.0, -PI * 0.5, -PI * 0.5 + TAU * grenade_charge, 32, tone, 1.4, true)
+	var capsule := PackedVector2Array([Vector2(19, 14), Vector2(27, 14), Vector2(31, 19), Vector2(31, 28), Vector2(27, 33), Vector2(19, 33), Vector2(15, 28), Vector2(15, 19)])
+	grenade_icon.draw_colored_polygon(capsule, tone)
+	grenade_icon.draw_rect(Rect2(20, 9, 6, 4), tone)
+	grenade_icon.draw_line(Vector2(25, 10), Vector2(32, 12), tone, 1.6, true)
+	grenade_icon.draw_line(Vector2(17, 23), Vector2(29, 23), Color("#263647"), 1.4, true)
+	grenade_icon.draw_line(Vector2(18, 27), Vector2(28, 27), Color("#263647"), 1.0, true)
 
 func _menu_button(parent: Node, title: String, pos: Vector2, extent: Vector2, primary: bool) -> Button:
 	var b := Button.new()

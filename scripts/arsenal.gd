@@ -4,13 +4,20 @@ extends Node3D
 
 const SUPER_DURATION: float = 6.0
 const GRENADE_COOLDOWN: float = 3.0
+const GRENADE_TAP_MAX: float = 0.17
+const GRENADE_DOUBLE_WINDOW: float = 0.24
+const GRENADE_THROW_RANGE_SCALE: float = 1.5
+const GRENADE_ROLL_SPEED: float = 11.0
+const GRENADE_ROLL_FUSE: float = 1.10
+const GRENADE_ROLL_HEIGHT: float = 0.112
 const FIRE_BUFFER_WINDOW: float = 0.14
 ## Reach to the collider surface from the player chest, not the enemy center.
 const MELEE_REACH: float = 2.15
-const MELEE_COOLDOWN: float = 3.25
-const MELEE_DURATION: float = 3.0
-const MELEE_IMPACT: float = 1.66
-const MELEE_RECOVERY_START: float = 2.36
+const MELEE_COOLDOWN: float = 1.47
+const MELEE_DURATION: float = 1.34
+const MELEE_IMPACT: float = 0.76
+const MELEE_RECOVERY_START: float = 1.02
+const FINISHERS := preload("res://scripts/finishers.gd")
 const GRENADE_STEP: float = 1.0 / 60.0
 const GRENADE_STEPS: int = 180
 const GRENADE_GRAVITY := Vector3(0.0, -16.0, 0.0)
@@ -31,10 +38,10 @@ const FALL_OFF_FLOOR := [0.25, 0.48, 0.44, 0.72]
 const DEADLOCK_DAMAGE := 180.0
 const Viewmodels = preload("res://scripts/arsenal_models.gd")
 const WEAPONS := [
-	{"name": "Breakbeam Shotgun", "super": "CLOSE COLLAPSE", "detail": "Wider, heavier burst. Less range.", "capacity": 6, "reload": 0.88, "interval": 0.55, "damage": 10.0, "range": 19.0, "spread": 0.094, "pellets": 8, "auto": false, "accent": Color("#ffb36d")},
-	{"name": "Gridline Automatic", "super": "NEEDLE STREAM", "detail": "Tighter and faster sustained fire. Less damage per shot.", "capacity": 30, "reload": 0.92, "interval": 0.105, "damage": 16.0, "range": 54.0, "spread": 0.029, "pellets": 1, "auto": true, "accent": Color("#64e9d0")},
-	{"name": "Pivot Pistol", "super": "DEADLOCK", "detail": "One press clears visible locked targets. Shorter range.", "capacity": 12, "reload": 0.63, "interval": 0.25, "damage": 31.0, "range": 42.0, "spread": 0.012, "pellets": 1, "auto": false, "accent": Color("#c09cff")},
-	{"name": "Farline Rifle", "super": "THROUGH LINE", "detail": "Pierces three targets. Longer recovery.", "capacity": 4, "reload": 1.04, "interval": 0.70, "damage": 76.0, "range": 115.0, "spread": 0.0, "pellets": 1, "auto": false, "accent": Color("#8ab8ff")},
+	{"name": "Breakbeam Shotgun", "super": "CLOSE COLLAPSE", "detail": "Wider, heavier burst. Less range.", "capacity": 8, "reload": 0.88, "interval": 0.55, "damage": 10.0, "range": 19.0, "spread": 0.094, "pellets": 8, "auto": false, "accent": Color("#ffb36d")},
+	{"name": "Gridline Automatic", "super": "NEEDLE STREAM", "detail": "Tighter and faster sustained fire. Less damage per shot.", "capacity": 40, "reload": 0.92, "interval": 0.105, "damage": 16.0, "range": 54.0, "spread": 0.029, "pellets": 1, "auto": true, "accent": Color("#64e9d0")},
+	{"name": "Pivot Pistol", "super": "DEADLOCK", "detail": "One press clears visible locked targets. Shorter range.", "capacity": 16, "reload": 0.63, "interval": 0.25, "damage": 31.0, "range": 42.0, "spread": 0.012, "pellets": 1, "auto": false, "accent": Color("#c09cff")},
+	{"name": "Farline Rifle", "super": "THROUGH LINE", "detail": "Pierces three targets. Longer recovery.", "capacity": 6, "reload": 1.04, "interval": 0.70, "damage": 76.0, "range": 115.0, "spread": 0.0, "pellets": 1, "auto": false, "accent": Color("#8ab8ff")},
 ]
 const WEAPON_ACTIONS := [&"weapon_1", &"weapon_2", &"weapon_3", &"weapon_4"]
 
@@ -53,12 +60,14 @@ var input_suspended: bool = false:
 		if value:
 			_cancel_input()
 var slot: int = 0
-var magazines: Array[int] = [6, 30, 12, 4]
+var magazines: Array[int] = [8, 40, 16, 6]
 var super_remaining: float = 0.0
 var grenade_remaining: float = 0.0
 var hit_flash: float = 0.0
 var _melee_remaining: float = 0.0
 var _melee_elapsed: float = MELEE_DURATION
+var _finisher_style: int = 0
+var _next_finisher: int = 0
 var _melee_target: CollisionObject3D
 var _glove: Node3D
 var _grab_glove: Node3D
@@ -68,6 +77,9 @@ var _finisher_direction := Vector3.ZERO
 var _finisher_approach: float = 0.0
 var _finisher_focus := Vector3.ZERO
 var _grenade_aiming: bool = false
+var _grenade_pressed: bool = false
+var _grenade_hold_elapsed: float = 0.0
+var _grenade_pending: float = 0.0
 var _arc_dots: Array[MeshInstance3D] = []
 var _impact_marker: MeshInstance3D
 var _locks: Array[Dictionary] = []
@@ -118,12 +130,13 @@ func get_status() -> Dictionary:
 		"reloading": _reload_remaining > 0.0, "reload_progress": reload_progress,
 		"super_remaining": super_remaining, "super_duration": SUPER_DURATION,
 		"grenade_remaining": grenade_remaining, "grenade_aiming": _grenade_aiming,
+		"grenade_cooldown": GRENADE_COOLDOWN, "grenade_pending": _grenade_pending > 0.0,
 		"melee_remaining": _melee_remaining, "melee_active": is_melee_active(), "hit_flash": hit_flash, "super_name": spec["super"],
 		"sprint_fire_blocked": _sprint_blocks_fire(), "deadlock_active": not _deadlock_queue.is_empty(),
 		"detail": spec["detail"], "empty": _empty_notice > 0.0}
 
 func reset_arsenal() -> void:
-	magazines.assign([6, 30, 12, 4])
+	magazines.assign([8, 40, 16, 6])
 	for e: Dictionary in _effects:
 		if is_instance_valid(e["mesh"]):
 			e["mesh"].queue_free()
@@ -193,6 +206,7 @@ func tick_timers(delta: float) -> void:
 	var was_super: bool = super_remaining > 0.0
 	super_remaining = maxf(super_remaining - delta, 0.0)
 	grenade_remaining = maxf(grenade_remaining - delta, 0.0)
+	_tick_grenade_input(delta)
 	_melee_remaining = maxf(_melee_remaining - delta, 0.0)
 	if is_melee_active():
 		var previous: float = _melee_elapsed
@@ -278,14 +292,11 @@ func _physics_process(delta: float) -> void:
 	if Input.is_action_just_pressed(&"melee"):
 		melee_attack()
 	if Input.is_action_just_pressed(&"grenade"):
-		begin_grenade_aim()
-	if _grenade_aiming:
-		if Input.is_action_just_released(&"grenade"):
-			release_grenade()
-		elif Input.is_action_pressed(&"grenade"):
-			_draw_grenade_arc()
-		else:
-			_cancel_grenade_aim()
+		press_grenade()
+	if Input.is_action_just_released(&"grenade"):
+		release_grenade_input()
+	elif _grenade_aiming and Input.is_action_pressed(&"grenade"):
+		_draw_grenade_arc()
 	refresh_pistol_lock()
 	if Input.is_action_just_pressed(&"fire"):
 		request_fire()
@@ -296,7 +307,7 @@ func _cancel_input() -> void:
 	_pending_fire_remaining = 0.0
 	_locks.clear()
 	_deadlock_queue.clear()
-	_cancel_grenade_aim()
+	_cancel_grenade_input()
 
 func _process(delta: float) -> void:
 	if not is_instance_valid(_view):
@@ -346,56 +357,43 @@ func _apply_finisher_hands() -> void:
 	_grab_glove.visible = is_melee_active()
 	if not is_melee_active():
 		return
-	var t := _melee_elapsed
-	var grab := smoothstep(0.12, 0.53, t)
-	var pull := smoothstep(0.57, 1.05, t)
-	var cock := smoothstep(0.78, 1.45, t)
-	var punch := smoothstep(1.46, MELEE_IMPACT, t)
-	var follow := smoothstep(MELEE_IMPACT, 1.92, t)
-	var release := smoothstep(1.68, 2.28, t)
-	var lower := smoothstep(MELEE_RECOVERY_START, MELEE_DURATION, t)
-	var left_home := Vector3(-0.48, -0.62, -0.44)
-	var left_clutch := Vector3(-0.16, -0.175, -0.94)
-	var left_pull := Vector3(-0.27, -0.22, -0.77)
-	_grab_glove.position = left_home.lerp(left_clutch, grab).lerp(left_pull, pull).lerp(left_home, maxf(lower, release))
-	_grab_glove.rotation = Vector3(-0.24 + 0.37 * pull, -0.22 + 0.24 * release, -0.63 + grab * 0.40)
-	var grip := smoothstep(0.39, 0.62, t) * (1.0 - release)
+	var pose: Dictionary = FINISHERS.hands(_finisher_style, _melee_elapsed / MELEE_DURATION)
+	_grab_glove.position = pose.left
+	_grab_glove.rotation = pose.left_rotation
+	_glove.position = pose.right
+	_glove.rotation = pose.right_rotation
 	for finger: Node3D in _grab_fingers:
-		finger.rotation.x = -0.20 + grip * 1.03
-	var right_home := Vector3(0.51, -0.62, -0.41)
-	var right_loaded := Vector3(0.37, -0.17, -0.40)
-	var right_strike := Vector3(0.04, -0.09, -1.01)
-	var right_through := Vector3(-0.10, -0.16, -1.06)
-	_glove.position = right_home.lerp(right_loaded, cock).lerp(right_strike, punch).lerp(right_through, follow).lerp(right_home, lower)
-	_glove.rotation = Vector3((0.61 * cock - 0.48 * punch) * (1.0 - lower), (-0.31 * cock + 0.29 * punch) * (1.0 - lower), (0.74 * cock - 0.57 * punch) * (1.0 - lower))
+		finger.rotation.x = pose.finger_angle
 
 func _tick_finisher(previous: float, delta: float) -> void:
 	if not is_instance_valid(_actor):
 		return
 	var t := _melee_elapsed
-	var motion: float = smoothstep(0.0, 0.56, t) - smoothstep(0.0, 0.56, previous)
+	var motion: float = smoothstep(0.0, 0.26, t) - smoothstep(0.0, 0.26, previous)
 	var feet_before: Vector3 = _actor.global_position
 	if _finisher_approach > 0.0 and motion > 0.0:
 		_actor.move_and_collide(_finisher_direction * _finisher_approach * motion)
 	if _finisher_approach > 0.0 and _actor.has_method(&"advance_finisher_camera"):
 		_actor.call(&"advance_finisher_camera", _actor.global_position - feet_before)
-	var brace := smoothstep(0.12, 0.68, t) * (1.0 - smoothstep(1.78, 2.31, t))
+	var brace := smoothstep(0.04, 0.29, t) * (1.0 - smoothstep(0.81, 1.08, t))
 	var impact := 0.0
 	if t >= MELEE_IMPACT:
 		var hit_time: float = t - MELEE_IMPACT
-		impact = sin(hit_time * 31.0) * exp(-hit_time * 11.0)
-	var lowering := smoothstep(2.10, MELEE_DURATION, t)
+		impact = smoothstep(0.0, 0.035, hit_time) * cos(hit_time * 20.0) * exp(-hit_time * 10.0)
+	# The first beat of Twin Tap staggers the shell without dealing damage.
+	var early_beat := FINISHERS.preview_beat(_finisher_style, t / MELEE_DURATION)
+	var lowering := smoothstep(0.91, MELEE_DURATION, t)
 	if is_instance_valid(_melee_target):
 		if _melee_target.has_method(&"pose_finisher"):
-			_melee_target.call(&"pose_finisher", brace, impact, lowering)
+			_melee_target.call(&"pose_finisher", brace * FINISHERS.brace_scale(_finisher_style), impact * FINISHERS.impact_scale(_finisher_style) + early_beat * 0.38, lowering)
 		if _actor.has_method(&"set_finisher_camera"):
 			var aim: Vector3 = _finisher_basis.inverse() * (_aim_point(_melee_target) + Vector3.UP * 0.10 - _camera.global_position)
 			var depth: float = maxf(0.15, -aim.z)
 			var desired := Vector3(clampf(atan2(aim.y, depth), -0.46, 0.42), clampf(-atan2(aim.x, depth), -0.57, 0.57), 0.0)
 			_finisher_focus = _finisher_focus.lerp(desired, 1.0 - exp(-12.0 * delta))
-			var focus_weight := smoothstep(0.02, 0.42, t) * (1.0 - lowering)
-			var offset := Vector3(-0.033 * brace, -0.075 * brace + 0.026 * impact, 0.045 * impact)
-			_actor.call(&"set_finisher_camera", offset, _finisher_focus * focus_weight + Vector3(0.037 * impact, 0.0, -0.055 * brace + 0.033 * impact))
+			var focus_weight := smoothstep(0.02, 0.24, t) * (1.0 - lowering)
+			var offset := Vector3(-0.033 * brace, -0.055 * brace + 0.026 * impact, 0.045 * impact)
+			_actor.call(&"set_finisher_camera", offset, _finisher_focus * focus_weight + FINISHERS.camera_angle(_finisher_style, brace, impact, early_beat))
 
 func _aim_point(node: Node3D) -> Vector3:
 	if node.has_method(&"aim_point"):
@@ -541,6 +539,8 @@ func melee_attack() -> bool:
 	_reload_remaining = 0.0
 	_reload_slot = -1
 	_melee_target = target
+	_finisher_style = _next_finisher
+	_next_finisher = (_next_finisher + 1) % FINISHERS.NAMES.size()
 	_melee_remaining = MELEE_COOLDOWN
 	_melee_elapsed = 0.0
 	_finisher_basis = _camera.global_basis
@@ -722,6 +722,7 @@ func _grenade_launch() -> Dictionary:
 	var motion: Vector3 = Vector3(direction.x * 22.5, direction.y * 16.0 + 1.25, direction.z * 22.5)
 	if is_instance_valid(_actor):
 		motion += _actor.velocity * Vector3(0.26, 0.10, 0.26)
+	motion *= Vector3(GRENADE_THROW_RANGE_SCALE, 1.0, GRENADE_THROW_RANGE_SCALE)
 	return {"origin": origin, "velocity": motion}
 
 func _grenade_position(launch: Dictionary, step: int) -> Vector3:
@@ -729,6 +730,44 @@ func _grenade_position(launch: Dictionary, step: int) -> Vector3:
 	var origin: Vector3 = launch["origin"]
 	var motion: Vector3 = launch["velocity"]
 	return origin + motion * t + GRENADE_GRAVITY * (0.5 * t * t)
+
+## First press previews immediately; only quick releases are deferred. A second
+## press in the short window claims the action, so its release cannot throw.
+func press_grenade() -> bool:
+	if _grenade_pressed:
+		return false
+	if _grenade_pending > 0.0:
+		_grenade_pending = 0.0
+		return roll_grenade()
+	if not begin_grenade_aim():
+		return false
+	_grenade_pressed = true
+	_grenade_hold_elapsed = 0.0
+	return true
+
+func release_grenade_input() -> bool:
+	if not _grenade_pressed:
+		return false
+	_grenade_pressed = false
+	if _grenade_hold_elapsed >= GRENADE_TAP_MAX:
+		return release_grenade()
+	_cancel_grenade_aim()
+	_grenade_pending = GRENADE_DOUBLE_WINDOW
+	return false
+
+func _tick_grenade_input(delta: float) -> void:
+	if _grenade_pressed:
+		_grenade_hold_elapsed += delta
+	if _grenade_pending > 0.0:
+		_grenade_pending = maxf(0.0, _grenade_pending - delta)
+		if _grenade_pending == 0.0:
+			throw_grenade()
+
+func _cancel_grenade_input() -> void:
+	_grenade_pressed = false
+	_grenade_hold_elapsed = 0.0
+	_grenade_pending = 0.0
+	_cancel_grenade_aim()
 
 func begin_grenade_aim() -> bool:
 	if not active or input_suspended or not is_instance_valid(_camera) or grenade_remaining > 0.0 or is_melee_active():
@@ -794,13 +833,36 @@ func _draw_grenade_arc() -> void:
 		_impact_marker.global_basis = Basis(Quaternion(Vector3.UP, normal))
 
 func throw_grenade() -> bool:
-	if not active or input_suspended or not is_instance_valid(_camera) or grenade_remaining > 0.0 or is_melee_active():
+	if not _can_launch_grenade():
 		return false
+	return _spawn_grenade(_grenade_launch())
+
+func roll_grenade() -> bool:
+	if not _can_launch_grenade():
+		return false
+	var forward: Vector3 = -_camera.global_basis.z
+	var direction := Vector3(forward.x, 0.0, forward.z)
+	if direction.length_squared() < 0.0001:
+		forward = -_actor.global_basis.z if is_instance_valid(_actor) else Vector3.FORWARD
+		direction = Vector3(forward.x, 0.0, forward.z)
+	direction = direction.normalized()
+	var origin: Vector3 = _camera.global_position
+	if is_instance_valid(_actor):
+		origin.y = minf(origin.y, _actor.global_position.y + 0.30)
+	var floor_hit: Dictionary = _roll_floor(origin, 0.42)
+	if not floor_hit.is_empty():
+		origin.y = float(floor_hit["position"].y) + GRENADE_ROLL_HEIGHT
+	return _spawn_grenade({"origin": origin, "roll": true, "direction": direction, "fall_speed": 0.0})
+
+func _can_launch_grenade() -> bool:
+	return active and not input_suspended and is_instance_valid(_camera) and grenade_remaining <= 0.0 and not is_melee_active()
+
+func _spawn_grenade(launch: Dictionary) -> bool:
+	_cancel_grenade_input()
 	grenade_remaining = GRENADE_COOLDOWN
 	var shell := Node3D.new()
 	shell.name = "PulseGrenade"
 	add_child(shell)
-	var launch: Dictionary = _grenade_launch()
 	shell.global_position = launch["origin"]
 	var navy: StandardMaterial3D = _mat(Color("#222e42"), 0.36, 0.4)
 	var glow: StandardMaterial3D = _mat(Color("#ffad57"), 0.69, 0.35, 2.6)
@@ -819,6 +881,11 @@ func _tick_grenades(delta: float) -> void:
 		var visual: Node3D = item["mesh"]
 		if not is_instance_valid(visual):
 			_grenades.remove_at(index)
+			continue
+		if item.get("roll", false):
+			if _tick_roll(item, visual, delta):
+				visual.queue_free()
+				_grenades.remove_at(index)
 			continue
 		var step: int = item["step"]
 		var remaining: float = float(item["accumulated"]) + delta
@@ -846,6 +913,50 @@ func _tick_grenades(delta: float) -> void:
 		item["accumulated"] = maxf(remaining, 0.0)
 		visual.rotate_x(delta * 9.0)
 		visual.rotate_z(delta * 4.0)
+
+func _roll_floor(at: Vector3, depth: float) -> Dictionary:
+	var hit: Dictionary = _ray(at + Vector3.UP * 0.08, at - Vector3.UP * depth, _exclusions())
+	if not hit.is_empty() and Vector3(hit["normal"]).y >= 0.56:
+		return hit
+	return {}
+
+func _tick_roll(item: Dictionary, visual: Node3D, delta: float) -> bool:
+	var remaining: float = float(item["accumulated"]) + delta
+	var step: int = item["step"]
+	var direction: Vector3 = item["direction"]
+	var right := direction.cross(Vector3.UP)
+	var exclude: Array[RID] = _exclusions()
+	while remaining + 0.000001 >= GRENADE_STEP:
+		step += 1
+		var previous: Vector3 = visual.global_position
+		var distance: float = GRENADE_ROLL_SPEED * GRENADE_STEP * lerpf(1.0, 0.60, float(step) * GRENADE_STEP / GRENADE_ROLL_FUSE)
+		var next: Vector3 = previous + direction * distance
+		var floor_hit: Dictionary = _roll_floor(next, 0.29)
+		if not floor_hit.is_empty():
+			item["fall_speed"] = 0.0
+			next.y = float(floor_hit["position"].y) + GRENADE_ROLL_HEIGHT
+		else:
+			item["fall_speed"] = float(item["fall_speed"]) + absf(GRENADE_GRAVITY.y) * GRENADE_STEP
+			next.y -= float(item["fall_speed"]) * GRENADE_STEP
+		# Account for the little rolling game's visible width and leading edge.
+		for lateral: float in [0.0, -0.080, 0.080]:
+			var edge: Vector3 = right * lateral
+			var hit: Dictionary = _ray(previous + edge, next + edge + direction * 0.094, exclude)
+			if not hit.is_empty():
+				var point: Vector3 = hit["position"]
+				_explode(point + Vector3(hit["normal"]) * 0.04)
+				grenade_detonated.emit(point)
+				return true
+		visual.global_position = next
+		visual.global_rotate(right, -distance / GRENADE_ROLL_HEIGHT)
+		if float(step) * GRENADE_STEP >= GRENADE_ROLL_FUSE:
+			_explode(next)
+			grenade_detonated.emit(next)
+			return true
+		remaining -= GRENADE_STEP
+	item["step"] = step
+	item["accumulated"] = maxf(remaining, 0.0)
+	return false
 
 func _build_arc() -> void:
 	var glow: StandardMaterial3D = _mat(Color("#ffc782"), 0.0, 0.60, 1.9)

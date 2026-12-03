@@ -2,9 +2,17 @@ extends CharacterBody3D
 
 signal defeated
 
+const SIGHT_MASK := 1
+const GUARD_RADIUS := 10.0
+const PERSONAL_SPACE := 2.3
+
 var max_health := 140.0
 var health := 140.0
 var spawn_pos := Vector3.ZERO
+# Authored room limits keep guards off the connecting threshold even with a clear shot.
+var arena_min_z: float = -INF
+var arena_max_z: float = INF
+var _spawn_yaw := 0.0
 var enabled := true
 var active := false:
 	set(value):
@@ -38,6 +46,7 @@ func _ready() -> void:
 	collision_mask = 3
 	add_to_group("arena_enemy")
 	spawn_pos = global_position
+	_spawn_yaw = rotation.y
 	health = max_health
 	collision = CollisionShape3D.new()
 	var bounds := CapsuleShape3D.new()
@@ -129,6 +138,11 @@ func can_lock() -> bool:
 
 func reset_enemy() -> void:
 	global_position = spawn_pos
+	rotation.y = _spawn_yaw
+	strafe_sign = 1.0
+	side_timer = 0.0
+	phase = 0.0
+	visor.emission_energy_multiplier = 1.2
 	velocity = Vector3.ZERO
 	health = max_health
 	_finisher_held = false
@@ -175,7 +189,7 @@ func pose_finisher(brace: float, shock: float, drop: float) -> void:
 	if not _finisher_held:
 		return
 	var shutdown: float = drop if not enabled else 0.0
-	rotation.y = lerp_angle(rotation.y, _finisher_yaw, 0.16)
+	global_rotation.y = lerp_angle(global_rotation.y, _finisher_yaw, 0.16)
 	_finisher_torso.position = Vector3(-0.07 * brace - 0.19 * shutdown, 0.76 - 0.07 * brace - 0.58 * shutdown, -0.10 * brace + 0.15 * shutdown)
 	_finisher_torso.rotation = Vector3(0.35 * brace - 0.48 * shock - 0.63 * shutdown, 0.17 * brace, -0.27 * brace + 0.42 * shock - 0.49 * shutdown)
 	leg_left.rotation.x = 0.16 * brace + 0.32 * shutdown
@@ -212,43 +226,62 @@ func _physics_process(delta: float) -> void:
 	var offset := player.global_position - global_position
 	offset.y = 0.0
 	var distance := offset.length()
-	if distance > notice_radius:
-		# Keep outlying robots in their own bays rather than rushing the entrance at once.
-		warning = 0.0
-		visor.emission_energy_multiplier = 1.2
-		velocity.x = move_toward(velocity.x, 0.0, delta * 24.0)
-		velocity.z = move_toward(velocity.z, 0.0, delta * 24.0)
-		velocity.y = 0.0 if is_on_floor() else velocity.y - 18.0 * delta
-		move_and_slide()
-		return
+	var destination := _player_center()
+	var eye := global_position + Vector3.UP * 1.34
+	var sees_player := distance <= notice_radius and _ray_reaches_player(eye, destination)
+	if not sees_player and distance <= notice_radius:
+		# A visible shoulder/head can alert a guard over low cover; shots still need their own ray.
+		var shoulder := player.global_position + Vector3.UP * (0.82 if player.get("is_crouched") == true else 1.40)
+		if _ray_reaches_player(eye, shoulder):
+			destination = shoulder
+			sees_player = true
+
 	var direction := offset.normalized()
-	if distance > 0.1:
-		var yaw := atan2(-direction.x, -direction.z)
-		rotation.y = lerp_angle(rotation.y, yaw, 1.0 - exp(-13.0 * delta))
-
-	side_timer -= delta
-	if side_timer <= 0.0:
-		side_timer = 1.65
-		strafe_sign *= -1.0
-
 	var goal := Vector3.ZERO
-	var sideways := direction.cross(Vector3.UP) * strafe_sign
-	if distance > 8.0:
-		goal = direction + sideways * 0.44
-	elif distance < 4.3:
-		goal = -direction + sideways * 0.50
+	if sees_player:
+		if distance > 0.1:
+			var yaw := atan2(-direction.x, -direction.z)
+			global_rotation.y = lerp_angle(global_rotation.y, yaw, 1.0 - exp(-13.0 * delta))
+		side_timer -= delta
+		if side_timer <= 0.0:
+			side_timer = 1.65
+			strafe_sign *= -1.0
+		var sideways := direction.cross(Vector3.UP) * strafe_sign
+		if distance > 8.0:
+			goal = direction + sideways * 0.44
+		elif distance < 4.3:
+			goal = -direction + sideways * 0.50
+		else:
+			goal = sideways * 0.75
+		if distance > 29.0:
+			goal *= 0.35
+		if warning > 0:
+			goal *= 0.42
+		goal += _separate_guards() * 1.1
 	else:
-		goal = sideways * 0.75
-	if distance > 29.0:
-		goal *= 0.35
-	if warning > 0:
-		goal *= 0.42
+		# Never follow the live position of an unseen player or keep a shot charged.
+		warning = 0.0
+		goal = _separate_guards() * 0.55
 
-	velocity.x = move_toward(velocity.x, goal.x * 4.5, 14.0 * delta)
-	velocity.z = move_toward(velocity.z, goal.z * 4.5, 14.0 * delta)
+	var from_home := global_position - spawn_pos
+	from_home.y = 0.0
+	var home_distance := from_home.length()
+	if home_distance > GUARD_RADIUS * 0.72:
+		var outward := from_home / home_distance
+		var leash := smoothstep(GUARD_RADIUS * 0.72, GUARD_RADIUS, home_distance)
+		goal -= outward * (maxf(0.0, goal.dot(outward)) + 0.45) * leash
+
+	var speed := goal.limit_length(1.0) * 4.5
+	var acceleration := 14.0 if sees_player else 30.0
+	velocity.x = move_toward(velocity.x, speed.x, acceleration * delta)
+	velocity.z = clampf(
+		move_toward(velocity.z, speed.z, acceleration * delta),
+		minf(0.0, (arena_min_z - global_position.z) / delta),
+		maxf(0.0, (arena_max_z - global_position.z) / delta)
+	)
 	velocity.y = 0.0 if is_on_floor() else velocity.y - 18.0 * delta
 	move_and_slide()
-	if is_on_wall() and side_timer > 0.35:
+	if sees_player and is_on_wall() and side_timer > 0.35:
 		side_timer = 0.28
 		strafe_sign *= -1.0
 
@@ -258,36 +291,62 @@ func _physics_process(delta: float) -> void:
 	leg_right.rotation.x = -leg_left.rotation.x
 
 	cooldown = maxf(0, cooldown - delta)
-	if warning > 0.0:
+	var can_fire := sees_player and distance < 21.0 and _visible_target(destination)
+	if not can_fire:
+		warning = 0.0
+		visor.emission_energy_multiplier = 1.2
+	elif warning > 0.0:
 		warning -= delta
 		visor.emission_energy_multiplier = 3.2 + sin(phase * 4.0) * 0.9
 		if warning <= 0:
-			_shoot(_player_center())
+			_shoot(destination)
 			cooldown = attack_repeat_delay
-	elif cooldown <= 0.0 and distance < 21.0 and _visible_target(_player_center()):
+	elif cooldown <= 0.0:
 		warning = 0.44
 	else:
 		visor.emission_energy_multiplier = 1.2
 
+func _separate_guards() -> Vector3:
+	var separation := Vector3.ZERO
+	for other in get_tree().get_nodes_in_group("arena_enemy"):
+		if other == self or not other.enabled or not other.active:
+			continue
+		var away: Vector3 = global_position - other.global_position
+		if absf(away.y) > 1.5:
+			continue
+		away.y = 0.0
+		var gap := away.length()
+		if gap >= PERSONAL_SPACE:
+			continue
+		var direction := away / gap if gap > 0.01 else (Vector3.RIGHT if get_instance_id() < other.get_instance_id() else Vector3.LEFT)
+		separation += direction * (1.0 - gap / PERSONAL_SPACE)
+	return separation.limit_length(1.0)
+
 func _player_center() -> Vector3:
-	return player.global_position + Vector3.UP * 0.90
+	return player.global_position + Vector3.UP * (0.55 if player.get("is_crouched") == true else 0.90)
+
+func _ray_reaches_player(start: Vector3, destination: Vector3) -> bool:
+	var query := PhysicsRayQueryParameters3D.create(start, destination, SIGHT_MASK, [get_rid()])
+	query.hit_from_inside = true
+	return get_world_3d().direct_space_state.intersect_ray(query).get("collider") == player
 
 func _visible_target(destination: Vector3) -> bool:
-	var start := cannon.global_position - cannon.global_basis.z * 0.83
-	var query := PhysicsRayQueryParameters3D.create(start, destination, 1, [get_rid()])
-	var impact := get_world_3d().direct_space_state.intersect_ray(query)
-	return impact.is_empty() or impact.get("collider") == player
+	var muzzle := cannon.global_position - cannon.global_basis.z * 0.84
+	# The model can protrude around corners; validate both the body-to-muzzle and muzzle-to-target paths.
+	var mount := global_position + Vector3.UP * 0.98
+	var query := PhysicsRayQueryParameters3D.create(mount, muzzle, SIGHT_MASK, [get_rid()])
+	query.hit_from_inside = true
+	var obstruction := get_world_3d().direct_space_state.intersect_ray(query)
+	return (obstruction.is_empty() or obstruction.get("collider") == player) and _ray_reaches_player(muzzle, destination)
 
 func _shoot(destination: Vector3) -> void:
 	var start := cannon.global_position - cannon.global_basis.z * 0.84
-	var hit := _visible_target(destination)
-	if hit and player.has_method("take_damage"):
+	if player.has_method("take_damage"):
 		player.call("take_damage", attack_damage)
-	var end := destination if hit else start + (destination - start).normalized() * 2.5
-	trace.global_position = (start + end) * 0.5
-	if start.distance_squared_to(end) > 0.001:
-		trace.look_at(end, Vector3.UP)
-		trace.scale = Vector3(1.0, 1.0, start.distance_to(end))
+	trace.global_position = (start + destination) * 0.5
+	if start.distance_squared_to(destination) > 0.001:
+		trace.look_at(destination, Vector3.UP)
+		trace.scale = Vector3(1.0, 1.0, start.distance_to(destination))
 		trace.show()
 		trace_strength = 0.095
 	visor.emission_energy_multiplier = 1.2
