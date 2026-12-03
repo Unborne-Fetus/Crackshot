@@ -11,6 +11,7 @@ const CROUCH_SPEED := 4.15
 const SLIDE_MIN_SPEED := 8.8
 const SLIDE_ENTRY_SPEED := SPRINT_SPEED + 1.5
 const SLIDE_ACCELERATION := 5.2
+const SLIDE_SPEED_LIMIT := 20.1168 # 45 mph, applied only during a grounded slide.
 const SLIDE_OVERDRIVE_MULTIPLIER := 1.30
 const GROUND_ACCEL := 47.0
 const GROUND_BRAKE := 58.0
@@ -18,6 +19,10 @@ const AIR_ACCEL := 14.5
 const GRAVITY := 26.0
 const JUMP_SPEED := 9.35
 const AIR_JUMP_SPEED := 7.35
+const WALL_CLIMB_SPEED := 5.25
+const WALL_CLIMB_ACCELERATION := 22.0
+const WALL_CLIMB_PRESS := 3.6
+const WALL_CLIMB_REACH := 0.18
 const COYOTE_TIME := 0.115
 const JUMP_BUFFER_TIME := 0.12
 const BODY_RADIUS := 0.34
@@ -87,6 +92,24 @@ var movement_state := "READY"
 var is_sprinting := false
 var is_sliding := false
 var is_crouched := false
+var toggle_crouch_enabled := false
+var toggle_sprint_enabled := false
+var _crouch_latched := false
+var _sprint_latched := false
+
+func set_movement_toggle(mode: StringName,enabled: bool) -> void:
+	if mode==&"crouch":
+		toggle_crouch_enabled = enabled
+		_crouch_latched = false
+	elif mode==&"sprint":
+		toggle_sprint_enabled = enabled
+		_sprint_latched = false
+
+func clear_stance_input() -> void:
+	_crouch_latched = false
+	_sprint_latched = false
+var is_wall_climbing := false
+var _wall_climb_blocked := false
 
 var _head: Node3D
 var _body_shape: CollisionShape3D
@@ -355,8 +378,13 @@ func _physics_process(delta: float) -> void:
 	var wish := (facing.x * move_input.x + facing.z * move_input.y).limit_length()
 	var horizontal := Vector3(velocity.x, 0.0, velocity.z)
 	var speed_before := horizontal.length()
-	var crouch_held := Input.is_action_pressed("crouch")
-	var sprint_held := Input.is_action_pressed("sprint")
+	var crouch_edge := Input.is_action_just_pressed(&"crouch")
+	if toggle_crouch_enabled and crouch_edge:
+		_crouch_latched = not _crouch_latched
+	if toggle_sprint_enabled and Input.is_action_just_pressed(&"sprint"):
+		_sprint_latched = not _sprint_latched
+	var crouch_held := _crouch_latched if toggle_crouch_enabled else Input.is_action_pressed(&"crouch")
+	var sprint_held := _sprint_latched if toggle_sprint_enabled else Input.is_action_pressed(&"sprint")
 	var wants_forward := move_input.y < -0.24
 	var jump_pressed := Input.is_action_just_pressed("jump")
 	if not _dash_button_held():
@@ -377,7 +405,7 @@ func _physics_process(delta: float) -> void:
 	_jump_buffer = maxf(0.0, _jump_buffer - delta)
 	_coyote = COYOTE_TIME if was_grounded else maxf(0.0, _coyote - delta)
 
-	if _dash_remaining <= 0.0 and Input.is_action_just_pressed("crouch") and was_grounded and speed_before >= SLIDE_MIN_SPEED and (is_sprinting or sprint_held):
+	if _dash_remaining <= 0.0 and crouch_edge and crouch_held and was_grounded and speed_before >= SLIDE_MIN_SPEED and (is_sprinting or sprint_held):
 		is_sliding = true
 		horizontal = horizontal.normalized() * maxf(speed_before, SLIDE_ENTRY_SPEED)
 	if is_sliding and (not crouch_held or not was_grounded):
@@ -386,8 +414,8 @@ func _physics_process(delta: float) -> void:
 	_set_low(crouch_held or is_sliding)
 	is_sprinting = sprint_held and wants_forward and not is_crouched and not is_sliding and _sprint_recovery <= 0.0
 	if is_sliding:
-		# Steering changes direction, not earned speed. With no timer or
-		# velocity ceiling, the swept capsule still decides what can be crossed.
+		# Holding the slide carries momentum up to its own speed limit.
+		# This limit doesn't alter walking, dashes, rides, or airborne motion.
 		var direction := horizontal.normalized()
 		if speed_before < 0.01:
 			direction = wish.normalized() if wish.length_squared() > 0.0025 else -facing.z
@@ -396,7 +424,7 @@ func _physics_process(delta: float) -> void:
 			if blended.length_squared() > 0.004:
 				direction = blended.normalized()
 		var acceleration := SLIDE_ACCELERATION * (SLIDE_OVERDRIVE_MULTIPLIER if commander_perks.has(&"overdrive") else 1.0)
-		horizontal = direction * (horizontal.length() + acceleration * delta)
+		horizontal = direction * minf(SLIDE_SPEED_LIMIT,horizontal.length() + acceleration * delta)
 	elif was_grounded:
 		var target_speed := CROUCH_SPEED if is_crouched else (SPRINT_SPEED if is_sprinting else WALK_SPEED)
 		if motorcycle_active and not is_crouched:
@@ -411,7 +439,20 @@ func _physics_process(delta: float) -> void:
 		var target := wish * air_cap
 		horizontal = horizontal.move_toward(target, AIR_ACCEL * delta)
 
-	if _coyote > 0.0 and (jump_pressed or _jump_buffer > 0.0):
+	var climb_wall := Vector3.ZERO
+	var jump_held := Input.is_action_pressed(&"jump")
+	if not jump_held:
+		_wall_climb_blocked = false
+	if jump_held and not jump_pressed and not was_grounded and not _wall_climb_blocked and not is_crouched and _dash_remaining<=0.0 and _grapple_time<=0.0 and not motorcycle_active and move_input.y<0.38:
+		climb_wall = _wall_climb_normal(-facing.z)
+	is_wall_climbing = not climb_wall.is_zero_approx()
+	if is_wall_climbing:
+		# Push gently into the same real surface, preserving lateral steering.
+		horizontal = -climb_wall * WALL_CLIMB_PRESS + wish.slide(climb_wall)*2.1
+		velocity.y = move_toward(velocity.y, WALL_CLIMB_SPEED, WALL_CLIMB_ACCELERATION*delta)
+		_coyote = 0.0
+		_jump_buffer = 0.0
+	elif _coyote > 0.0 and (jump_pressed or _jump_buffer > 0.0):
 		velocity.y = JUMP_SPEED
 		_jump_buffer = 0.0
 		_coyote = 0.0
@@ -457,6 +498,10 @@ func _physics_process(delta: float) -> void:
 	if auto_stepped and not is_on_floor():
 		apply_floor_snap()
 	var grounded_now := is_on_floor()
+	if is_wall_climbing and (grounded_now or is_on_ceiling()):
+		is_wall_climbing = false
+		# Once obstructed overhead, release Space before grabbing again.
+		_wall_climb_blocked = is_on_ceiling()
 	if not grounded_now:
 		is_sliding = false
 	if dashed:
@@ -479,6 +524,19 @@ func _physics_process(delta: float) -> void:
 		# Do not blend a higher, pre-overhang height back into a low opening.
 		_camera_previous_position.y = minf(_camera_previous_position.y, _camera_current_position.y)
 	_update_movement_label(grounded_now)
+
+func _wall_climb_normal(heading: Vector3) -> Vector3:
+	# Check current capsule contact, not a stale collision or a distant ray.
+	var direction := Vector3(heading.x,0.0,heading.z).normalized()
+	var hit := KinematicCollision3D.new()
+	if not test_move(global_transform,direction*WALL_CLIMB_REACH,hit):
+		return Vector3.ZERO
+	for i in hit.get_collision_count():
+		var collider := hit.get_collider(i) as CollisionObject3D
+		var normal := hit.get_normal(i)
+		if is_instance_valid(collider) and (collider.collision_layer & 1)!=0 and absf(normal.y)<0.23 and normal.dot(direction)<-0.57:
+			return Vector3(normal.x,0.0,normal.z).normalized()
+	return Vector3.ZERO
 
 func _try_auto_step(direction: Vector3) -> bool:
 	# Do not cast every frame while walking. First confirm that the previous
@@ -668,6 +726,8 @@ func _make_footsteps() -> void:
 func _update_movement_label(grounded_now: bool) -> void:
 	if _dash_remaining > 0.0:
 		movement_state = "DASH"
+	elif is_wall_climbing:
+		movement_state = "CLIMB"
 	elif not grounded_now:
 		movement_state = "AIRBORNE"
 	elif is_sliding:
@@ -728,6 +788,9 @@ func _tick_health_regen(delta: float) -> void:
 	health_changed.emit(health)
 
 func reset_player(at: Vector3) -> void:
+	clear_stance_input()
+	is_wall_climbing = false
+	_wall_climb_blocked = false
 	set_traversal_mode(traversal_mode)
 	global_position = at
 	rotation = Vector3.ZERO
@@ -778,6 +841,9 @@ func reset_player(at: Vector3) -> void:
 	health_changed.emit(health)
 
 func relocate_player(at: Vector3) -> void:
+	clear_stance_input()
+	is_wall_climbing = false
+	_wall_climb_blocked = false
 	set_traversal_mode(traversal_mode)
 	# An evac does not refill health, magazines, or movement/shield resources.
 	global_position = at

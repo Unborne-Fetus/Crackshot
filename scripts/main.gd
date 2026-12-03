@@ -72,6 +72,10 @@ var volume_slider: HSlider
 var volume_value: Label
 var audio_settings_path := "user://audio_settings.cfg"
 var _master_volume := 100
+const TOGGLE_CONTROLS := [&"crouch",&"sprint",&"aim"]
+var _control_toggles := {&"crouch":false,&"sprint":false,&"aim":false}
+var _aim_latched := false
+var control_toggle_buttons: Dictionary = {}
 var crosshair: Control
 var hp: Label
 var shield_label: Label
@@ -142,9 +146,12 @@ func _sync_zone() -> void:
 		return
 	current_range = next_zone
 	var outside := current_range in [ARENA.RangeId.ATRIUM,ARENA.RangeId.EXTERIOR,ARENA.RangeId.WORLD]
-	player.camera.far = 2900.0 if outside else 200.0
+	player.camera.far = camera_clip_distance(outside,OS.has_feature("windows") and not OS.has_feature("web"))
 	arena.set_outdoor_view(outside)
 	_update_score()
+
+static func camera_clip_distance(outside: bool,native_windows: bool) -> float:
+	return (2900.0 if outside else 200.0)*(3.0 if native_windows else 1.0)
 
 func _load_rewards() -> void:
 	var settings := ConfigFile.new()
@@ -248,6 +255,10 @@ func _input(event: InputEvent) -> void:
 		return
 	if not playing or not capture_confirmed:
 		return
+	if _control_toggles[&"aim"] and event.is_action_pressed(&"aim") and not event.is_echo() and not wheel_open and not atlas.visible:
+		_aim_latched = not _aim_latched
+		get_viewport().set_input_as_handled()
+		return
 	if event.is_action_pressed(&"cycle_zoom") and not event.is_echo() and arsenal.slot==3 and not wheel_open and not atlas.visible:
 		_step_rifle_zoom(1)
 		get_viewport().set_input_as_handled()
@@ -298,7 +309,7 @@ func _input(event: InputEvent) -> void:
 					if wheel_open:
 						wheel_slot = posmod(wheel_slot + step, SLOT_LABELS.size())
 						wheel_motion = Vector2.ZERO
-					elif arsenal.slot==3 and Input.is_action_pressed(&"aim"):
+					elif arsenal.slot==3 and _wants_aim() and not player.is_sprinting:
 						_step_rifle_zoom(-step)
 					else:
 						arsenal.cycle_weapon(step)
@@ -358,6 +369,9 @@ func _paint_boss_bar() -> void:
 		_boss_ink = commander.commander_color
 		boss_title.modulate = _boss_ink.lightened(0.22)
 		boss_health.add_theme_stylebox_override("fill",_style(_boss_ink,Color.TRANSPARENT,2))
+
+func _wants_aim() -> bool:
+	return _aim_latched if _control_toggles[&"aim"] else Input.is_action_pressed(&"aim")
 
 func _set_aim(value: bool) -> void:
 	aimed = value
@@ -467,7 +481,7 @@ func _process(delta: float) -> void:
 			_update_score()
 	if wheel_open:
 		wheel_overlay.queue_redraw()
-	_set_aim(playing and capture_confirmed and arsenal.active and not wheel_open and not player.is_sprinting and not arsenal.is_melee_active() and not arsenal.is_super_handling() and not arsenal.is_grenade_prepared() and Input.is_action_pressed(&"aim"))
+	_set_aim(playing and capture_confirmed and arsenal.active and not wheel_open and not player.is_sprinting and not arsenal.is_melee_active() and not arsenal.is_super_handling() and not arsenal.is_grenade_prepared() and _wants_aim())
 	_optics_timer -= delta
 	if _optics_timer<=0.0:
 		_optics_timer = 0.11
@@ -686,6 +700,7 @@ func _reset() -> void:
 	_health_changed(player.health)
 
 func _prepare_relocation() -> void:
+	_aim_latched = false
 	_close_weapon_wheel(false)
 	atlas.hide()
 	arsenal.input_suspended = false
@@ -720,9 +735,11 @@ func _respawn_targets() -> void:
 
 func _range_respawn_pressed() -> void:
 	_respawn_targets()
-	subhead.text = ["TARGETS RESET", "DUMMIES RESET", "DRILLS RESET", "ENCOUNTERS RESET", "ENCOUNTERS RESET", "MERIDIAN ATRIUM"][current_range]
+	subhead.text = ["TARGETS RESET", "DUMMIES RESET", "DRILLS RESET", "ENCOUNTERS RESET", "ENCOUNTERS RESET", "MERIDIAN ATRIUM", "STEALTH RESET"][current_range]
 
 func _pause(on_death: bool) -> void:
+	_aim_latched = false
+	player.clear_stance_input()
 	_close_weapon_wheel(false)
 	atlas.hide()
 	arsenal.input_suspended = false
@@ -783,6 +800,10 @@ func _load_audio_settings() -> void:
 		var saved: Variant = config.get_value(&"audio",&"master",100)
 		if saved is float or saved is int:
 			_master_volume = clampi(roundi(float(saved)),0,100)
+		for action: StringName in TOGGLE_CONTROLS:
+			_control_toggles[action] = config.get_value(&"controls",action,false)==true
+			if action!=&"aim":
+				player.set_movement_toggle(action,_control_toggles[action])
 	_apply_master_volume()
 
 func _apply_master_volume() -> void:
@@ -796,8 +817,21 @@ func _master_volume_changed(value: float) -> void:
 	_master_volume = clampi(roundi(value),0,100)
 	volume_value.text = "%d%%" % _master_volume
 	_apply_master_volume()
+	_save_settings()
+
+func _toggle_control_changed(enabled: bool, action: StringName) -> void:
+	_control_toggles[action] = enabled
+	if action==&"aim":
+		_aim_latched = false
+	else:
+		player.set_movement_toggle(action,enabled)
+	_save_settings()
+
+func _save_settings() -> void:
 	var config := ConfigFile.new()
 	config.set_value(&"audio",&"master",_master_volume)
+	for action: StringName in TOGGLE_CONTROLS:
+		config.set_value(&"controls",action,_control_toggles[action])
 	config.save(audio_settings_path)
 
 func _open_options() -> void:
@@ -818,7 +852,7 @@ func _build_options() -> void:
 	options_card.name = "OptionsCard"
 	options_card.add_theme_stylebox_override("panel",_style(Color("#0b1a25f4"),Color("#33586a"),16))
 	menu.add_child(options_card)
-	_dock(options_card,Vector2(0.5,0.5),Vector2(-250,-131),Vector2(500,262))
+	_dock(options_card,Vector2(0.5,0.5),Vector2(-250,-199),Vector2(500,398))
 	_place(_label(options_card,"OPTIONS",44),Vector2(29,18),Vector2(442,57))
 	_place(_label(options_card,"MASTER VOLUME",14,AQUA),Vector2(31,99),Vector2(265,24))
 	volume_value = _label(options_card,"%d%%" % _master_volume,15,GOLD)
@@ -836,7 +870,20 @@ func _build_options() -> void:
 	options_card.add_child(volume_slider)
 	_place(volume_slider,Vector2(30,129),Vector2(440,32))
 	volume_slider.value_changed.connect(_master_volume_changed)
-	var back := _menu_button(options_card,"BACK",Vector2(29,190),Vector2(442,45),false)
+	for i in TOGGLE_CONTROLS.size():
+		var action: StringName = TOGGLE_CONTROLS[i]
+		var button := CheckButton.new()
+		button.name = "Toggle"+String(action).capitalize()
+		button.text = "TOGGLE "+String(action).to_upper()
+		button.accessibility_name = "Toggle "+String(action)
+		button.add_theme_font_size_override("font_size",15)
+		button.add_theme_color_override("font_color",PAPER)
+		button.button_pressed = _control_toggles[action]
+		options_card.add_child(button)
+		_place(button,Vector2(30,174+i*45),Vector2(440,37))
+		button.toggled.connect(_toggle_control_changed.bind(action))
+		control_toggle_buttons[action] = button
+	var back := _menu_button(options_card,"BACK",Vector2(29,333),Vector2(442,45),false)
 	back.name = "OptionsBack"
 	back.pressed.connect(_close_options)
 	options_card.hide()
@@ -959,7 +1006,7 @@ func _build_ui() -> void:
 	card.name = "MenuCard"
 	menu_card = card
 	_dock(card, Vector2(0.5, 0.5), Vector2(-250, -195), Vector2(500, 390))
-	_place(_label(card, "FIELD TEST 24    /    v%s" % version, 15, AQUA), Vector2(29, 26), Vector2(440, 25))
+	_place(_label(card, "FIELD TEST 25    /    v%s" % version, 15, AQUA), Vector2(29, 26), Vector2(440, 25))
 	title_label = _label(card, "CRACKSHOT", 58)
 	_place(title_label, Vector2(25, 65), Vector2(447, 73))
 	subhead = _label(card, "", 16, GOLD)

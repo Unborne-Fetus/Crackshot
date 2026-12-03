@@ -5,6 +5,7 @@ const SIGNAL_RADIUS := 91.44 # Exactly 300 feet.
 const BODY_GROUP := &"stealth_body"
 const BODY_LIMIT := 48
 const BODY_VIEW := 26.0
+const FINISHER_RETREAT_RADIUS := 8.5
 
 static func report_gunshot(actor: Node3D,origin: Vector3,reach: float,squad: StringName) -> void:
 	if squad==&"" or reach<=0.0:
@@ -38,6 +39,16 @@ static func report_body(witness: Node3D,corpse: Node3D) -> void:
 		if recipient.has_method(&"receive_body_report"):
 			recipient.call(&"receive_body_report",corpse.global_position)
 
+
+static func report_finisher(actor: Node3D,victim: Node3D,duration: float) -> void:
+	if not is_instance_valid(actor) or not is_instance_valid(victim) or duration<=0.0:
+		return
+	# Only this local presentation event carries the finisher's initial origin.
+	# Each enemy must still actually see the actor; this is not a team report.
+	var origin := actor.global_position
+	for recipient in _nearby_squad(victim,origin,FINISHER_RETREAT_RADIUS,_squad(victim)):
+		if recipient.has_method(&"notice_finisher"):
+			recipient.call(&"notice_finisher",actor,origin,duration)
 
 static func _squad(node: Node) -> StringName:
 	return StringName(node.get_meta(&"awareness_squad",&"wild" if node.get(&"exterior_creature")==true else &"training"))

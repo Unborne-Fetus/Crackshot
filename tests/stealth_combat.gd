@@ -100,7 +100,7 @@ func _run() -> void:
 	await ticks(42)
 	expect(target.get_meta(&"body_reported",false) and witness._reaction==Guard.Reaction.BODY and backup._reaction==Guard.Reaction.BODY,"only visual discovery alerts nearby guards to investigate")
 	expect(not witness.is_pursuing() and not witness.knows_player_whereabouts() and not backup.is_pursuing(),"body alert contains no player location")
-	await ticks(440)
+	await ticks(1470)
 	expect(not witness.has_combat_reaction() and not backup.has_combat_reaction(),"the same corpse doesn't endlessly retrigger a search")
 	target.reset_enemy()
 	expect(not target.is_in_group(Awareness.BODY_GROUP) and target.enabled,"range reset clears body evidence")

@@ -98,8 +98,9 @@ func check() -> void:
 	for i in 60:
 		await physics_frame
 	var later_speed: float = Vector2(p.velocity.x,p.velocity.z).length()
-	expect("held grounded slide accelerates across multiple seconds with no old timer or cap",
-		p.is_sliding and first_speed > entry_speed + 5.0 and later_speed > first_speed + 4.0)
+	expect("held grounded slide reaches 45 mph then stays capped without a timer",
+		p.is_sliding and first_speed > entry_speed + 3.0
+		and absf(first_speed * (3600.0/1609.344)-45.0)<0.025 and absf(later_speed-first_speed)<0.025)
 	Input.action_release("crouch")
 	await physics_frame
 	await physics_frame
@@ -120,9 +121,13 @@ func check() -> void:
 	for i in 3:
 		await physics_frame
 	p.velocity.z = -150.0
-	for i in 9:
+	await physics_frame
+	await physics_frame
+	expect("active grounded slides hard-limit even extreme pre-existing momentum",
+		p.is_sliding and Vector2(p.velocity.x,p.velocity.z).length()<=PLAYER.SLIDE_SPEED_LIMIT+0.025)
+	for i in 29:
 		await physics_frame
-	expect("fast accelerating slide still sweeps and stops against a thin wall",p.global_position.z > 1.54 and p.global_position.z < 1.78)
+	expect("capped slide still sweeps and stops against a thin wall",p.global_position.z > 1.54 and p.global_position.z < 1.78)
 	Input.action_release("crouch")
 	Input.action_release("move_forward")
 	Input.action_release("sprint")
@@ -160,6 +165,54 @@ func check() -> void:
 		p.global_position.z>6.27 and p.global_position.y<0.12)
 	Input.action_release("move_forward")
 
+	# Vertical surfaces hold while Space is down, with capsule collision and
+	# no automatic re-grab into an obstructing ceiling.
+	fixture(Vector3(33,4.0,11.0),Vector3(4,8,0.24))
+	fixture(Vector3(38,4.0,11.0),Vector3(4,8,0.24))
+	fixture(Vector3(38,3.56,12.03),Vector3(4,0.24,2.2))
+	p.reset_player(Vector3(33,0.1,11.55))
+	for i in 18:
+		await physics_frame
+	Input.action_press("jump")
+	for i in 56:
+		await physics_frame
+	expect("holding Space grips a solid wall and climbs beyond ordinary jump height",
+		p.global_position.y>3.5 and p.is_wall_climbing and p.movement_state=="CLIMB" and p.global_position.z>11.40
+		and p._air_jump_available)
+	Input.action_release("jump")
+	for i in 35:
+		await physics_frame
+	expect("releasing Space lets go and restores normal gravity",not p.is_wall_climbing and p.velocity.y<0.0)
+	p.reset_player(Vector3(38,0.1,11.55))
+	for i in 18:
+		await physics_frame
+	Input.action_press("jump")
+	var highest := 0.0
+	for i in 62:
+		await physics_frame
+		highest = maxf(highest,p.global_position.y)
+	expect("wall climbing stops at real overhead collision without repeated grabs",
+		highest>1.35 and highest<1.66 and not p.is_wall_climbing and p._wall_climb_blocked)
+	Input.action_release("jump")
+
+	fixture(Vector3(-18,2.1,18),Vector3(6,4.2,6))
+	p.reset_player(Vector3(-18,0.1,21.43))
+	for i in 18:
+		await physics_frame
+	Input.action_press("jump")
+	for i in 128:
+		await physics_frame
+	expect("climber can crest a finite wall onto its rooftop without a second key",
+		p.is_on_floor() and p.global_position.y>4.17 and p.global_position.z<21.0 and not p.is_wall_climbing)
+	Input.action_release("jump")
+
+	p.reset_player(Vector3(10,9,8))
+	for i in 3:
+		await physics_frame
+	p.velocity = Vector3(27,0,0)
+	await physics_frame
+	await physics_frame
+	expect("slide cap never reduces independent airborne velocity",p.velocity.x>26.5)
 	p.reset_player(Vector3(10,0.1,0))
 	for i in 25:
 		await physics_frame

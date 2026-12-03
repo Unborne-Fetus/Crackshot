@@ -74,7 +74,17 @@ func _run() -> void:
 	var sentinel := base.get_node("RampSentinelRight") as Node3D
 	var hit_emitter := _ray(base,sentinel.to_global(Vector3(0,.08,-1.83)),sentinel.to_global(Vector3(0,.08,-1.18)))
 	expect(sentinel.has_node("PulseReceiver") and sentinel.has_node("LuminousEmitter") and hit_emitter.get("collider")==sentinel.get_node("SentinelEmitterHousing"),"friendly pulse turret has a distinct receiver and a fitted colliding emitter")
-	expect(_ray(base,Vector3(10.4,11.09,-18.98),Vector3(10.4,11.09,-20.52)).size()>0, "window panes block the actual visible opening")
+	expect(_ray(base,Vector3(13.0,11.09,-18.98),Vector3(13.0,11.09,-20.52)).size()>0, "window panes block the actual visible opening")
+	# Check the user-reported south façade edges next to the intentional
+	# stealth doorway. Each segment must remain solid at standing/jump height.
+	for side: float in [-1.0,1.0]:
+		for x: float in [8.0,9.15,10.2,26.4]:
+			for y: float in [9.7,11.0,13.10,15.2,16.7,17.4]:
+				var at := Vector3(side*x,y,-19.95)
+				expect(not _ray(base,at+Vector3.BACK,at+Vector3.FORWARD).is_empty(),
+					"south façade stays sealed beside gap/corner at x %.2f y %.2f" % [side*x,y])
+	expect(_ray(base,Vector3(0,10.0,-18.8),Vector3(0,10.0,-21.0)).is_empty(),
+		"south stealth doorway center is deliberately open")
 	var underneath := _ray(base,Vector3(0,5.25,1),Vector3(0,0.1,1))
 	expect(underneath.is_empty(),"station underside is visibly and physically suspended")
 	for z: float in [12.0,21.0,31.0,43.0,52.7,55.0]:

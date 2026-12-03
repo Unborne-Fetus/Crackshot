@@ -4,6 +4,13 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 25 (v0.25.0)
+
+- Sealed the unwanted gaps beside the south atrium entrance and windows. The intended entrance to the Stealth Grounds stays open.
+- Discovering a body alerts nearby guards into a local patrol with heightened vision. Guards who can see a finisher back away while it plays. Chain follow-ups now require a target within roughly 16 feet.
+- Bullet reach is tripled on all four stock weapons; damage falloff, clear paths and cover still matter. Windows builds draw the distant terrain three times farther; other builds keep the existing viewing distance.
+- Options saves independent hold/toggle modes for crouch, sprint and aiming. Sliding tops out at 45 mph. Hold **Space** against a wall to climb; release it to drop.
+
 ## Field Test 24 (v0.24.0)
 
 - The new **Stealth Grounds** connects directly to the south side of the Meridian Atrium. Practice rear and aerial takedowns, suppressor work, and cover penetration, with its own **Reset Stealth** button.

@@ -142,7 +142,14 @@ func _build_deck() -> void:
 	_box(Vector3(0,15.92,-19.95),Vector3(10.65,1.02,0.6),&"trim",true)
 	_box(Vector3(0,16.81,-19.95),Vector3(14.68,0.76,0.6),&"steel",true)
 	for side: float in [-1.0,1.0]:
-		_box(Vector3(side*7.10,12.84,-19.95),Vector3(1.45,7.72,0.58),&"steel",true)
+		# Close the solid wing between the intentional stealth opening and
+		# the first window bay, and tie the outermost bay into the side shell.
+		# Skip the open center corridor; its passage width stays unchanged.
+		_box(Vector3(side*8.46,12.84,-19.95),Vector3(4.17,7.72,0.58),&"steel",true)
+		_box(Vector3(side*8.46,12.35,-19.62),Vector3(3.56,6.33,0.14),&"trim")
+		_box(Vector3(side*8.46,13.1,-19.53),Vector3(3.24,0.16,0.06),&"signal")
+		_box(Vector3(side*26.42,12.84,-19.95),Vector3(1.49,7.72,0.60),&"steel",true)
+		_box(Vector3(side*18.42,13.085,-19.95),Vector3(16.3,0.17,0.47),&"steel",true)
 	_box(Vector3(0,17.71,-19.95),Vector3(54.0,2.81,0.55),&"steel",true)
 	# Deck-height windows and roofed lintel frame the north surface opening.
 	_box(Vector3(0,17.60,19.95),Vector3(10.85,3.08,0.62),&"steel",true)

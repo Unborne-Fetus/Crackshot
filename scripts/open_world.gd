@@ -24,6 +24,7 @@ const WALK_RADIUS := 1
 const SHOT_RADIUS := 2
 const COARSE_GROUP_SIZE := 8
 const COARSE_RADIUS := 2
+const WINDOWS_COARSE_RADIUS := COARSE_RADIUS*3
 const COARSE_RESOLUTION := 2
 const COARSE_CELLS := 10
 const WATER_LEVEL := -3.2
@@ -1045,7 +1046,7 @@ func long_range_obstruction(start: Vector3,end: Vector3) -> Vector3:
 func warm_optics(at: Vector3, direction: Vector3, scoped: bool) -> void:
 	var wanted: Array[Vector2i] = []
 	if scoped and contains_position(at):
-		for distance: float in [240.0,340.0,440.0,540.0,640.0,740.0,840.0,940.0,1040.0,1140.0,1240.0,1340.0]:
+		for distance: float in [240.0,370.0,520.0,710.0,940.0,1200.0,1510.0,1840.0,2160.0,2550.0,2900.0,3300.0]:
 			var point := at+direction*distance
 			if not contains_position(point):
 				break
@@ -1097,18 +1098,22 @@ func _warm_far_garrison(key: Vector2i) -> void:
 func _coarse_key(cell: Vector2i) -> Vector2i:
 	return Vector2i(floori(float(cell.x)/COARSE_GROUP_SIZE),floori(float(cell.y)/COARSE_GROUP_SIZE))
 
+static func horizon_group_radius(native_windows: bool) -> int:
+	return WINDOWS_COARSE_RADIUS if native_windows else COARSE_RADIUS
+
 func _step_coarse(center: Vector2i) -> void:
+	var horizon_radius := horizon_group_radius(OS.has_feature("windows") and not OS.has_feature("web"))
 	var group := _coarse_key(center)
 	if group != _coarse_focus:
 		_coarse_focus = group
 		for key: Vector2i in _coarse.keys():
 			var d: Vector2i = (key-group).abs()
-			if maxi(d.x,d.y)>COARSE_RADIUS:
+			if maxi(d.x,d.y)>horizon_radius:
 				var old: MeshInstance3D = _coarse[key]
 				old.queue_free()
 				_coarse.erase(key)
 		_coarse_queue.clear()
-		for radius in range(COARSE_RADIUS+1):
+		for radius in range(horizon_radius+1):
 			for y in range(-radius,radius+1):
 				for x in range(-radius,radius+1):
 					var key := group + Vector2i(x,y)

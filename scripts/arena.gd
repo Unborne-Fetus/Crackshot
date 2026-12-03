@@ -432,7 +432,7 @@ func _lighting() -> void:
 	settings.fog_enabled = false
 	settings.fog_light_color = Color("#8e7a9f")
 	settings.fog_light_energy = 0.73
-	settings.fog_density = 0.00088
+	settings.fog_density = 0.00088/(3.0 if OS.has_feature("windows") and not OS.has_feature("web") else 1.0)
 	settings.fog_sky_affect = 0.0
 	settings.fog_aerial_perspective = 0.25
 	settings.background_mode = Environment.BG_SKY

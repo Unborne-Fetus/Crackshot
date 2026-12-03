@@ -48,7 +48,7 @@ const Awareness = preload("res://scripts/combat_awareness.gd")
 var awareness_squad: Callable
 const FALL_OFF_START := [3.8, 29.0, 12.0, 220.0]
 const FALL_OFF_FLOOR := [0.13, 0.50, 0.44, 0.97]
-const RIFLE_RANGE := 1000.0
+const RIFLE_RANGE := 3000.0
 const SHOTGUN_PAIR_INTERVAL := 0.105
 const SHOTGUN_PUMP_TIME := 0.32
 const AUTO_HEAT_PER_SHOT := 0.0435
@@ -68,10 +68,10 @@ const AUTO_PRESSURE_HITS := 3
 const MAX_PRESSURE_RECORDS := 64
 const Viewmodels = preload("res://scripts/arsenal_models.gd")
 const WEAPONS := [
-	{"name": "Breakbeam Shotgun", "super": "CLOSE COLLAPSE", "detail": "Two quick shots, then pump. Devastating on contact; super sweeps a close-range arc.", "capacity": 8, "reload": 0.88, "interval": SHOTGUN_PUMP_TIME, "damage": 35.0, "range": 15.5, "spread": 0.087, "pellets": 10, "auto": false, "accent": Color("#ffb36d")},
-	{"name": "Gridline Automatic", "super": "NEEDLE STREAM", "detail": "No reloads: burst fire to manage the heat. Three quick hits disrupt enemy windups.", "capacity": 40, "reload": 0.92, "interval": 0.064, "damage": 23.0, "range": 62.0, "spread": 0.018, "pellets": 1, "auto": true, "accent": Color("#64e9d0")},
-	{"name": "Pivot Pistol", "super": "DEADLOCK", "detail": "Suppressed shots stay quiet. Fires while sprinting; ease off to use Deadlock.", "capacity": 16, "reload": 0.63, "interval": 0.25, "damage": 31.0, "range": 32.0, "spread": 0.012, "pellets": 1, "auto": false, "accent": Color("#c09cff")},
-	{"name": "Farline Rifle", "super": "THROUGH LINE", "detail": "Near-flat damage out to 3,281 ft. Head hits instantly refill all six rounds.", "capacity": 6, "reload": 1.04, "interval": 0.82, "damage": 116.0, "range": RIFLE_RANGE, "spread": 0.0, "pellets": 1, "auto": false, "accent": Color("#8ab8ff")},
+	{"name": "Breakbeam Shotgun", "super": "CLOSE COLLAPSE", "detail": "Two quick shots, then pump. Devastating on contact; super sweeps a close-range arc.", "capacity": 8, "reload": 0.88, "interval": SHOTGUN_PUMP_TIME, "damage": 35.0, "range": 46.5, "spread": 0.087, "pellets": 10, "auto": false, "accent": Color("#ffb36d")},
+	{"name": "Gridline Automatic", "super": "NEEDLE STREAM", "detail": "No reloads: burst fire to manage the heat. Three quick hits disrupt enemy windups.", "capacity": 40, "reload": 0.92, "interval": 0.064, "damage": 23.0, "range": 186.0, "spread": 0.018, "pellets": 1, "auto": true, "accent": Color("#64e9d0")},
+	{"name": "Pivot Pistol", "super": "DEADLOCK", "detail": "Suppressed shots stay quiet. Fires while sprinting; ease off to use Deadlock.", "capacity": 16, "reload": 0.63, "interval": 0.25, "damage": 31.0, "range": 96.0, "spread": 0.012, "pellets": 1, "auto": false, "accent": Color("#c09cff")},
+	{"name": "Farline Rifle", "super": "THROUGH LINE", "detail": "Near-flat damage out to 9,843 ft. Head hits instantly refill all six rounds.", "capacity": 6, "reload": 1.04, "interval": 0.82, "damage": 116.0, "range": RIFLE_RANGE, "spread": 0.0, "pellets": 1, "auto": false, "accent": Color("#8ab8ff")},
 ]
 const WEAPON_ACTIONS := [&"weapon_1", &"weapon_2", &"weapon_3", &"weapon_4"]
 
@@ -100,7 +100,7 @@ var _melee_elapsed: float = MELEE_DURATION
 var _finisher_style: int = 0
 var _next_finisher: int = 0
 const MELEE_CHAIN_LIMIT := 3
-const MELEE_CHAIN_DISTANCE := 8.0
+const MELEE_CHAIN_DISTANCE := 4.75
 const MELEE_CHAIN_SPEED := 17.0
 var _melee_chain_count := 0
 var _melee_chain_queued := false
@@ -833,6 +833,7 @@ func _start_melee(target: CollisionObject3D,quiet: bool,landing: Vector3) -> boo
 		_actor.call(&"set_finisher_locked", true)
 	if _actor.has_method(&"set_melee_invulnerable"):
 		_actor.call(&"set_melee_invulnerable", true)
+	Awareness.report_finisher(_actor,target,MELEE_DURATION)
 	return true
 
 func _begin_melee_chain() -> bool:
@@ -1179,7 +1180,7 @@ func _damage_ray(origin: Vector3, direction: Vector3, shot_range: float, damage:
 		falloff_start: float = -1.0, falloff_floor: float = 1.0, destruction_tier: int = -1, breached_this_shot: Dictionary = {},
 		role: int = -1, role_super: bool = false, pressure_this_shot: Dictionary = {}, cues: Variant = null) -> Vector3:
 	var end: Vector3 = origin + direction * shot_range
-	if role==3 and long_range_obstruction.is_valid():
+	if role>=0 and long_range_obstruction.is_valid():
 		end = long_range_obstruction.call(origin,end)
 	var from: Vector3 = origin
 	var excluded: Array[RID] = _exclusions()

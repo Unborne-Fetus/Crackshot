@@ -9,6 +9,10 @@ const INVESTIGATE_SECONDS := 5.0
 const SCATTER_RANGE := 9.0
 const SCATTER_SECONDS := 2.3
 const SIGHTING_SECONDS := 8.0
+const BODY_SEARCH_RADIUS := 6.8
+const BODY_SEARCH_MAX_SECONDS := 24.0
+const BODY_ALERT_CONE := 0.19
+const FINISHER_RETREAT_MAX_TIME := 1.08
 enum Reaction { NONE, SCATTER, INVESTIGATE, SIGHTING, HEARD, GUNSHOT, BODY }
 const SUSPICION_FADE := 0.87
 const PURSUIT_MEMORY := 7.0
@@ -98,6 +102,11 @@ var _cached_aim := Vector3.ZERO
 var _suspicion := 0.0
 var _quiet_defeat := false
 var _body_scan := 0.0
+var _body_search_center := Vector3.ZERO
+var _body_search_step := 0
+var _body_search_dwell := 0.0
+var _finisher_retreat := 0.0
+var _finisher_retreat_origin := Vector3.ZERO
 var warning := 0.0
 var strafe_sign := 1.0
 var side_timer := 0.0
@@ -548,9 +557,37 @@ func hear_gunshot(origin: Vector3) -> void:
 		_begin_reaction(Reaction.GUNSHOT,origin,7.0,38.0)
 
 func receive_body_report(location: Vector3) -> void:
-	if not enabled or _finisher_held or knows_player_whereabouts():
+	if not enabled or _finisher_held or knows_player_whereabouts() or not location.is_finite():
 		return
-	_begin_reaction(Reaction.BODY,location,7.0,46.0)
+	if _reaction==Reaction.BODY and has_combat_reaction():
+		return
+	var travel := Vector2(location.x-global_position.x,location.z-global_position.z).length()
+	_begin_reaction(Reaction.BODY,location,clampf(7.0+travel/6.4,7.0,BODY_SEARCH_MAX_SECONDS),122.0)
+	_body_search_center = location
+	_body_search_step = 0
+	_body_search_dwell = 0.0
+
+func notice_finisher(actor: Node3D,origin: Vector3,duration: float) -> void:
+	if not is_instance_valid(actor) or not active or not enabled or _finisher_held or duration<=0.0:
+		return
+	var offset := origin-global_position
+	if absf(offset.y)>3.6 or offset.length_squared()>Awareness.FINISHER_RETREAT_RADIUS*Awareness.FINISHER_RETREAT_RADIUS:
+		return
+	# A melee animation is conspicuous, but never through actual scenery.
+	# Use the same physics mask as ordinary vision; keep its confirmed target
+	# identity distinct from the position that seeds a temporary backstep.
+	var heights: Array[float] = [0.82,1.38]
+	for y: float in heights:
+		var query := PhysicsRayQueryParameters3D.create(_sight_origin(),origin+Vector3.UP*y,SIGHT_MASK,[get_rid()])
+		query.hit_from_inside = true
+		if get_world_3d().direct_space_state.intersect_ray(query).get("collider")==actor:
+			_finisher_retreat = minf(duration,FINISHER_RETREAT_MAX_TIME)
+			_finisher_retreat_origin = origin
+			if not is_instance_valid(player):
+				player = actor
+			warning = 0.0
+			_steer_timer = 0.0
+			return
 
 func _look_for_bodies(delta: float) -> void:
 	_body_scan -= delta
@@ -616,12 +653,37 @@ func _begin_reaction(kind: Reaction, target: Vector3, seconds: float, reach: flo
 func _clear_reaction() -> void:
 	_reaction = Reaction.NONE
 	_reaction_remaining = 0.0
+	_body_search_step = 0
+	_body_search_dwell = 0.0
+
+func _body_patrol(delta: float) -> Vector3:
+	var offset := _reaction_goal-global_position
+	offset.y = 0.0
+	if offset.length_squared()>1.45:
+		return _route_step(offset.normalized(),delta)
+	_body_search_dwell += delta
+	if _body_search_dwell<0.33:
+		var sweep := sin(_body_search_dwell*PI/0.33)*0.78
+		var sign := 1.0 if _body_search_step%2==0 else -1.0
+		global_rotation.y += sign*sweep*delta*3.0
+		return Vector3.ZERO
+	_body_search_dwell = 0.0
+	_body_search_step += 1
+	var theta := fposmod(spawn_pos.x*0.23+spawn_pos.z*0.41+float(_body_search_step)*2.39996,TAU)
+	var reach := BODY_SEARCH_RADIUS*(0.57 if _body_search_step%2==0 else 1.0)
+	_reaction_goal = _body_search_center+Vector3(cos(theta)*reach,0.0,sin(theta)*reach)
+	_reaction_goal.y = global_position.y
+	_steer_timer = 0.0
+	return _route_step(Vector3(cos(theta),0.0,sin(theta)),delta)
+
 
 func _reaction_motion(delta: float) -> Vector3:
 	_reaction_remaining = maxf(0.0,_reaction_remaining-delta)
 	if _reaction_remaining<=0.0:
 		_clear_reaction()
 		return Vector3.ZERO
+	if _reaction==Reaction.BODY:
+		return _body_patrol(delta)
 	var offset := _reaction_goal-global_position
 	offset.y = 0.0
 	var traveled := Vector2(global_position.x-_reaction_start.x,global_position.z-_reaction_start.z).length()
@@ -714,6 +776,7 @@ func reset_enemy() -> void:
 	remove_meta(&"body_reported")
 	_quiet_defeat = false
 	_body_scan = 0.0
+	_finisher_retreat = 0.0
 	clear_pursuit()
 	_roam_goal = spawn_pos
 	_roam_wait = fposmod(spawn_pos.x*0.13+spawn_pos.z*0.27,1.3)
@@ -1009,9 +1072,13 @@ func _physics_process(delta: float) -> void:
 	var rushing: bool = player.get(&"is_sprinting")==true or player.get(&"is_sliding")==true
 	var forward := -global_basis.z
 	var alignment := Vector2(forward.x,forward.z).normalized().dot(Vector2(offset.x,offset.z).normalized())
+	var body_alerted := _reaction==Reaction.BODY and has_combat_reaction()
+	var cone := BODY_ALERT_CONE if body_alerted else CONE_EDGE
+	var visual_reach := notice_radius*(1.30 if body_alerted else 1.0)
 	var near_limit := 1.5 if low else 2.4
-	var inside_cone := alignment>=CONE_EDGE or distance_3d<=near_limit
-	var can_notice := distance_3d<=notice_radius*(0.66 if low and not _pursuing else 1.0) and inside_cone
+	var inside_cone := alignment>=cone or distance_3d<=near_limit
+	var crouch_scale := (0.82 if body_alerted else 0.66) if low and not _pursuing else 1.0
+	var can_notice := distance_3d<=visual_reach*crouch_scale and inside_cone
 	var fresh_sight := false
 	_sight_scan -= delta
 	# Keep attacks and meaningful close peeks current; stagger idle distant rays.
@@ -1032,9 +1099,10 @@ func _physics_process(delta: float) -> void:
 		destination = _cached_aim
 	if not _pursuing:
 		if _sight_cache:
-			var rate := lerpf(3.9,0.94,smoothstep(2.0,maxf(18.0,notice_radius),distance_3d))
+			var rate := lerpf(3.9,0.94,smoothstep(2.0,maxf(18.0,visual_reach),distance_3d))
 			rate *= 0.36 if low else (1.48 if rushing else 1.0)
-			rate *= lerpf(0.62,1.0,smoothstep(CONE_EDGE,0.9,alignment)) if distance_3d>near_limit else 1.0
+			rate *= (1.55 if body_alerted else 1.0)
+			rate *= lerpf(0.62,1.0,smoothstep(cone,0.9,alignment)) if distance_3d>near_limit else 1.0
 			_suspicion = minf(1.0,_suspicion+rate*delta)
 			if _suspicion>=1.0:
 				# Never report a sighting based only on the distant scan cache.
@@ -1065,7 +1133,18 @@ func _physics_process(delta: float) -> void:
 	var goal := Vector3.ZERO
 	var reaction_speed := 4.5
 	var reacting := has_combat_reaction()
-	if is_pursuing():
+	var retreating := _finisher_retreat>0.0
+	if retreating and "_finisher_locked" in player and player.get(&"_finisher_locked")!=true:
+		retreating = false
+		_finisher_retreat = 0.0
+	_finisher_retreat = maxf(0.0,_finisher_retreat-delta)
+	if retreating:
+		var away := global_position-_finisher_retreat_origin
+		away.y = 0.0
+		var backstep := away.normalized() if away.length_squared()>0.01 else global_basis.z
+		goal = _route_step(backstep,delta)+_separate_guards()*0.34
+		reaction_speed = 5.9
+	elif is_pursuing():
 		if sees_player and distance<=15.0:
 			side_timer -= delta
 			if side_timer<=0.0:
@@ -1091,7 +1170,7 @@ func _physics_process(delta: float) -> void:
 			goal *= 0.42
 		goal = _route_step(goal,delta)+_separate_guards()*0.88
 	elif reacting:
-		reaction_speed = (7.1 if _reaction==Reaction.SCATTER else (5.9 if _reaction==Reaction.SIGHTING else 4.5))
+		reaction_speed = (7.1 if _reaction==Reaction.SCATTER else (6.3 if _reaction==Reaction.BODY and _body_search_step==0 else (5.9 if _reaction==Reaction.SIGHTING else 4.5)))
 		goal = _reaction_motion(delta)
 		if goal.length_squared()>0.01:
 			goal += _separate_guards()*0.50
@@ -1108,12 +1187,12 @@ func _physics_process(delta: float) -> void:
 			var leash := smoothstep(GUARD_RADIUS*0.76,GUARD_RADIUS,home_distance)
 			goal -= outward*(maxf(0.0,goal.dot(outward))+0.55)*leash
 	var watching := _sight_cache and _suspicion>0.14
-	var facing := direction if sees_player or watching else goal
-	if facing.length_squared()>0.075 and not (_at_last_sighting and not sees_player) and (is_pursuing() or exterior_creature or reacting or watching):
+	var facing := -goal if retreating else (direction if sees_player or watching else goal)
+	if facing.length_squared()>0.075 and not (_at_last_sighting and not sees_player) and (retreating or is_pursuing() or exterior_creature or reacting or watching):
 		global_rotation.y = lerp_angle(global_rotation.y,atan2(-facing.x,-facing.z),1.0-exp(-13.0*delta))
 
 	var under_pressure := _pressure_time>0.0
-	var speed := goal.limit_length(1.0)*(pursuit_speed if is_pursuing() and (not sees_player or distance>15.0) else reaction_speed)
+	var speed := goal.limit_length(1.0)*(pursuit_speed if not retreating and is_pursuing() and (not sees_player or distance>15.0) else reaction_speed)
 	var acceleration := 17.0 if is_pursuing() else 22.0
 	if under_pressure:
 		speed = _pressure_push
@@ -1140,7 +1219,7 @@ func _physics_process(delta: float) -> void:
 	_pose_motion(stride)
 
 	cooldown = maxf(0, cooldown - delta)
-	var can_fire := not under_pressure and sees_player and distance_3d < attack_range and _visible_target(destination)
+	var can_fire := not retreating and not under_pressure and sees_player and distance_3d < attack_range and _visible_target(destination)
 	if not can_fire:
 		warning = 0.0
 		visor.emission_energy_multiplier = 1.2
