@@ -4,6 +4,7 @@ extends Node3D
 
 const SUPER_DURATION: float = 6.0
 const GRENADE_COOLDOWN: float = 3.0
+const FIRE_BUFFER_WINDOW: float = 0.14
 const REST_POSE := Vector3(0.31, -0.25, -0.54)
 const WEAPONS := [
 	{"name": "Breakbeam Shotgun", "super": "CLOSE COLLAPSE", "detail": "Wider, heavier burst. Less range.", "capacity": 6, "reload": 0.88, "interval": 0.55, "damage": 10.0, "range": 19.0, "spread": 0.094, "pellets": 8, "auto": false, "accent": Color("#ffb36d")},
@@ -14,7 +15,11 @@ const WEAPONS := [
 ]
 const WEAPON_ACTIONS := [&"weapon_1", &"weapon_2", &"weapon_3", &"weapon_4", &"weapon_5"]
 
-var active: bool = true
+var active: bool = true:
+	set(value):
+		active = value
+		if not value:
+			_pending_fire_remaining = 0.0
 var slot: int = 0
 var magazines: Array[int] = [6, 30, 12, 0, 4]
 var super_remaining: float = 0.0
@@ -24,6 +29,7 @@ var _shot_cooldown: float = 0.0
 var _reload_remaining: float = 0.0
 var _reload_slot: int = -1
 var _equip_remaining: float = 0.0
+var _pending_fire_remaining: float = 0.0
 var _shot_pose: float = 0.0
 var _empty_notice: float = 0.0
 var _actor: CharacterBody3D
@@ -56,8 +62,12 @@ func setup(player: CharacterBody3D, camera: Camera3D) -> void:
 
 func get_status() -> Dictionary:
 	var spec: Dictionary = WEAPONS[slot]
+	var reload_progress: float = 0.0
+	if _reload_slot >= 0 and _reload_remaining > 0.0:
+		reload_progress = 1.0 - _reload_remaining / float(WEAPONS[_reload_slot]["reload"])
 	return {"weapon": spec["name"], "magazine": magazines[slot], "capacity": spec["capacity"],
-		"reloading": _reload_remaining > 0.0, "super_remaining": super_remaining, "super_duration": SUPER_DURATION,
+		"reloading": _reload_remaining > 0.0, "reload_progress": reload_progress,
+		"super_remaining": super_remaining, "super_duration": SUPER_DURATION,
 		"grenade_remaining": grenade_remaining, "hit_flash": hit_flash, "super_name": spec["super"],
 		"detail": spec["detail"], "empty": _empty_notice > 0.0}
 
@@ -79,6 +89,7 @@ func reset_arsenal() -> void:
 	_reload_remaining = 0.0
 	_reload_slot = -1
 	_equip_remaining = 0.0
+	_pending_fire_remaining = 0.0
 	_empty_notice = 0.0
 	_shot_pose = 0.0
 	_show_slot()
@@ -91,6 +102,8 @@ func select_weapon(index: int) -> void:
 	_reload_remaining = 0.0
 	_reload_slot = -1
 	_shot_cooldown = 0.0
+	_pending_fire_remaining = 0.0
+	_shot_pose = 0.0
 	_empty_notice = 0.0
 	_show_slot()
 
@@ -131,25 +144,53 @@ func tick_timers(delta: float) -> void:
 			_empty_notice = 0.0
 	if was_super != (super_remaining > 0.0):
 		_show_slot()
+	if _pending_fire_remaining > 0.0:
+		var remaining: float = _pending_fire_remaining
+		_pending_fire_remaining = maxf(remaining - delta, 0.0)
+		if active and delta <= remaining + 0.0001 and _fire_lock_remaining() <= 0.0:
+			_pending_fire_remaining = 0.0
+			fire_weapon()
+
+func _fire_lock_remaining() -> float:
+	return maxf(_shot_cooldown, maxf(_equip_remaining, _reload_remaining))
+
+## Accept a quick trigger press near the end of a weapon lock, but never queue
+## a distant shot early in a reload. A false return means nothing fired yet.
+func request_fire() -> bool:
+	if not active or not is_instance_valid(_camera):
+		return false
+	var lock_time: float = _fire_lock_remaining()
+	if lock_time <= 0.0:
+		return fire_weapon()
+	if lock_time <= FIRE_BUFFER_WINDOW:
+		_pending_fire_remaining = FIRE_BUFFER_WINDOW
+	return false
 
 func _physics_process(delta: float) -> void:
 	_tick_effects(delta)
 	if not active:
 		return
+	var has_pointer: bool = is_instance_valid(_camera) and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	if has_pointer:
+		# Changing weapons wins over a pending trigger on the outgoing weapon.
+		for i: int in range(WEAPON_ACTIONS.size()):
+			if Input.is_action_just_pressed(WEAPON_ACTIONS[i]):
+				select_weapon(i)
+	else:
+		_pending_fire_remaining = 0.0
 	tick_timers(delta)
 	_tick_grenades(delta)
-	if not is_instance_valid(_camera) or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+	if not has_pointer:
 		return
-	for i: int in range(WEAPON_ACTIONS.size()):
-		if Input.is_action_just_pressed(WEAPON_ACTIONS[i]):
-			select_weapon(i)
 	if Input.is_action_just_pressed(&"special"):
 		activate_super()
 	if Input.is_action_just_pressed(&"reload"):
 		reload_weapon()
 	if Input.is_action_just_pressed(&"grenade"):
 		throw_grenade()
-	if Input.is_action_just_pressed(&"fire") or (bool(WEAPONS[slot]["auto"]) and Input.is_action_pressed(&"fire")):
+	if Input.is_action_just_pressed(&"fire"):
+		request_fire()
+	elif bool(WEAPONS[slot]["auto"]) and Input.is_action_pressed(&"fire"):
 		fire_weapon()
 
 func _process(delta: float) -> void:
@@ -169,8 +210,9 @@ func _process(delta: float) -> void:
 	_view.rotation = Vector3(_shot_pose * 0.12 + dip * 1.3, blade_swing, cos(t * 0.5) * bob_intensity * 0.55 - blade_swing)
 
 func fire_weapon() -> bool:
-	if not active or not is_instance_valid(_camera) or _shot_cooldown > 0.0 or _equip_remaining > 0.0 or _reload_remaining > 0.0:
+	if not active or not is_instance_valid(_camera) or _fire_lock_remaining() > 0.0:
 		return false
+	_pending_fire_remaining = 0.0
 	var spec: Dictionary = WEAPONS[slot]
 	var is_super: bool = super_remaining > 0.0
 	if slot != 3 and not is_super and magazines[slot] <= 0:

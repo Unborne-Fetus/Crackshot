@@ -9,6 +9,8 @@ const GOLD := Color("#ffcc73")
 const INK := Color("#0a1620")
 const PAPER := Color("#ecf5f7")
 const MUTED := Color("#a2bbc4")
+const CAPTURE_GRACE: float = 0.85
+const ARM_DELAY: float = 0.12
 
 var player
 var arsenal
@@ -17,6 +19,9 @@ var playing: bool = false
 var started: bool = false
 var dead: bool = false
 var arming_delay: float = 0.0
+var capture_wait: float = 0.0
+var capture_confirmed: bool = false
+var fire_release_needed: bool = false
 
 var hud: Control
 var menu: Control
@@ -101,10 +106,7 @@ func _process(delta: float) -> void:
 	if not is_instance_valid(arsenal):
 		return
 	if playing:
-		arming_delay = maxf(0.0, arming_delay - delta)
-		arsenal.active = arming_delay <= 0.0
-		if arming_delay <= 0.0 and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not DisplayServer.get_name() == "headless":
-			_pause(false)
+		_update_capture(delta)
 	var state: Dictionary = arsenal.get_status()
 	var remaining := float(state.get("super_remaining", 0.0))
 	var duration := maxf(0.01, float(state.get("super_duration", 6.0)))
@@ -113,13 +115,19 @@ func _process(delta: float) -> void:
 	weapon.modulate = GOLD if transformed else PAPER
 	var capacity := int(state.get("capacity", 0))
 	if bool(state.get("reloading", false)):
-		magazine.text = "RELOADING"
+		var reload_pct := roundi(clampf(float(state.get("reload_progress", 0.0)), 0.0, 1.0) * 100.0)
+		magazine.text = "RELOADING  %02d%%" % reload_pct if state.has("reload_progress") else "RELOADING"
+		magazine.modulate = GOLD
 	elif transformed:
 		magazine.text = "SUPER ACTIVE"
+		magazine.modulate = GOLD
 	elif capacity > 0:
-		magazine.text = "%02d / %02d   ∞ RESERVE" % [int(state.get("magazine", 0)), capacity]
+		var rounds := int(state.get("magazine", 0))
+		magazine.text = "%02d / %02d   ∞ RESERVE" % [rounds, capacity]
+		magazine.modulate = GOLD if rounds == 0 else PAPER
 	else:
 		magazine.text = "NO MAGAZINE"
+		magazine.modulate = MUTED
 	special.text = ("%s   %.1fs" % [str(state.get("super_name", "SUPER")).to_upper(), remaining]) if transformed else "Q   SUPER READY"
 	grenade.text = "G   GRENADE READY" if float(state.get("grenade_remaining", 0.0)) <= 0.0 else "G   GRENADE   %.1fs" % float(state.get("grenade_remaining", 0.0))
 	timer_bar.value = remaining / duration if transformed else 1.0
@@ -159,14 +167,43 @@ func _start() -> void:
 	started = true
 	dead = false
 	playing = true
-	arming_delay = 0.18
+	arming_delay = ARM_DELAY
+	capture_wait = CAPTURE_GRACE
+	capture_confirmed = false
+	fire_release_needed = Input.is_action_pressed(&"fire")
 	menu.hide()
 	hud.show()
-	player.active = true
-	arena.set_ai_active(true)
+	player.active = false
+	arena.set_ai_active(false)
 	arsenal.active = false
 	play_button.release_focus()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+func _update_capture(delta: float) -> void:
+	var captured: bool = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or DisplayServer.get_name() == "headless"
+	_apply_capture_state(delta, captured)
+
+func _apply_capture_state(delta: float, captured: bool) -> void:
+	if not captured:
+		capture_wait -= delta
+		if capture_confirmed or capture_wait <= 0.0:
+			var failed_to_capture := not capture_confirmed
+			_pause(false)
+			if failed_to_capture:
+				subhead.text = "Click Resume to give the game mouse control."
+		return
+	if not capture_confirmed:
+		capture_confirmed = true
+		player.active = true
+		arena.set_ai_active(true)
+	arming_delay = maxf(0.0, arming_delay - delta)
+	if fire_release_needed and not Input.is_action_pressed(&"fire"):
+		fire_release_needed = false
+	arsenal.active = arming_delay <= 0.0 and not fire_release_needed
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and playing:
+		_pause(false)
 
 func _reset() -> void:
 	arena.reset_arena()
@@ -185,6 +222,8 @@ func _restart_pressed() -> void:
 
 func _pause(on_death: bool) -> void:
 	playing = false
+	capture_confirmed = false
+	fire_release_needed = false
 	player.active = false
 	arsenal.active = false
 	arena.set_ai_active(false)

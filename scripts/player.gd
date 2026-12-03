@@ -27,7 +27,12 @@ const EYE_LOW := 0.93
 @export_range(55.0, 100.0, 1.0) var base_fov := 76.0
 @export var camera_motion := true
 
-var active := true
+var active := true:
+	set(value):
+		if active and not value:
+			# Buffered presses belong to the active input session, not the pause menu.
+			_jump_buffer = 0.0
+		active = value
 var health := 100.0
 var camera: Camera3D
 var movement_state := "READY"
@@ -173,7 +178,21 @@ func _update_camera(delta: float, grounded_now: bool) -> void:
 		gait_amount = sin(_step_phase) * minf(planar_speed / SPRINT_SPEED, 1.0) * (0.013 if is_crouched else 0.025)
 	_landing_dip = move_toward(_landing_dip, 0.0, delta * 0.51)
 	var eye_y := EYE_LOW if is_crouched else EYE_STANDING
-	_head.position.y = lerpf(_head.position.y, eye_y + gait_amount - (_landing_dip if camera_motion else 0.0), 1.0 - exp(-17.0 * delta))
+	var next_eye_y := lerpf(_head.position.y, eye_y + gait_amount - (_landing_dip if camera_motion else 0.0), 1.0 - exp(-17.0 * delta))
+	if is_crouched and next_eye_y > EYE_LOW + 0.06:
+		# The capsule lowers instantly; don't let the smoothing send the camera
+		# through a low overhang when we crouch or slide at the last moment.
+		var ceiling_ray := PhysicsRayQueryParameters3D.create(
+			global_position + Vector3.UP * EYE_LOW,
+			global_position + Vector3.UP * (next_eye_y + 0.07),
+			collision_mask,
+			[get_rid()]
+		)
+		var overhead := get_world_3d().direct_space_state.intersect_ray(ceiling_ray)
+		if not overhead.is_empty():
+			var ceiling_point: Vector3 = overhead["position"]
+			next_eye_y = maxf(EYE_LOW, ceiling_point.y - global_position.y - 0.07)
+	_head.position.y = next_eye_y
 	var target_fov := base_fov
 	if camera_motion:
 		if is_sliding:

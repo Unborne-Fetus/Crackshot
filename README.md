@@ -2,7 +2,7 @@
 
 An original first-person Godot prototype about carrying one super-weapon window across an entire arsenal. Made for desktop web play with mouse and keyboard.
 
-**[Play Crackshot](https://unborne-fetus.github.io/Crackshot/)** · **[Web build status](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**
+**[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
 ## Field Test 01
 
@@ -35,6 +35,7 @@ Open `project.godot` in Godot 4.7.2 with the Compatibility renderer and run the 
 ```sh
 godot --headless --path . --import
 godot --headless --path . --script res://tests/smoke.gd
+godot --headless --path . --script res://tests/movement.gd
 mkdir -p build/web
 godot --headless --path . --export-release Web build/web/index.html
 python3 -m http.server 8080 --directory build/web

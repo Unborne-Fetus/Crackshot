@@ -36,11 +36,15 @@ jobs:
           timeout 90s godot --headless --path . --script res://tests/smoke.gd 2>&1 | tee /tmp/crackshot-smoke.log
           ! grep -E 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-smoke.log
           grep -F 'CRACKSHOT SMOKE PASS' /tmp/crackshot-smoke.log
+          timeout 45s godot --headless --path . --script res://tests/movement.gd 2>&1 | tee /tmp/crackshot-movement.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-movement.log
+          grep -F 'CRACKSHOT MOVEMENT PASS' /tmp/crackshot-movement.log
       - name: Export single-threaded HTML and WebAssembly
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p build/web
+          touch build/.gdignore
           godot --headless --path . --export-release Web build/web/index.html
           test -s build/web/index.html && test -s build/web/index.js && test -s build/web/index.wasm && test -s build/web/index.pck
           ! grep -q '\$GODOT_CONFIG' build/web/index.html

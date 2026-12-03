@@ -22,7 +22,18 @@ func _run() -> void:
 	_expect(game.arena.get_child_count() > 5, "built arena has visible geometry")
 	_expect(is_equal_approx(game.player.health, 100.0), "starting health")
 	game._start()
-	await create_timer(0.25).timeout
+	game._apply_capture_state(0.30, false)
+	_expect(game.playing and not game.player.active and not game.arsenal.active, "no control or weapon input during pending pointer lock")
+	game._apply_capture_state(0.60, false)
+	_expect(not game.playing and game.menu.visible and "mouse control" in game.subhead.text, "failed pointer lock recovers to a clear resume prompt")
+	Input.action_press(&"fire")
+	game._start()
+	await create_timer(0.24).timeout
+	_expect(game.player.active and not game.arsenal.active, "click held during mouse capture cannot fire a weapon")
+	Input.action_release(&"fire")
+	await process_frame
+	await process_frame
+	_expect(game.arsenal.active, "fresh click after release is allowed")
 	game.arena.set_ai_active(false)
 	var a = game.arsenal
 	var names: Dictionary = {}
@@ -32,8 +43,26 @@ func _run() -> void:
 		names[s.get("weapon", "")] = true
 	_expect(names.size() == 5, "all five weapon roles are selectable")
 
+	a.select_weapon(2)
+	a.tick_timers(0.02)
+	var pistol_mag := int(a.get_status().get("magazine", -1))
+	_expect(not a.request_fire(), "shot pressed before equip waits")
+	a.tick_timers(0.12)
+	_expect(int(a.get_status().get("magazine", -1)) == pistol_mag - 1, "a click near equip finish survives")
+	a.tick_timers(0.30)
+	_expect(int(a.get_status().get("magazine", -1)) == pistol_mag - 1, "the buffered click fires only once")
+	_expect(a.reload_weapon(), "pistol can begin reload")
+	_expect(not a.request_fire(), "early reload input is not an immediate shot")
+	a.tick_timers(0.55)
+	_expect(float(a.get_status().get("reload_progress", 0.0)) > 0.75, "reload reports visible progress")
+	_expect(not a.request_fire(), "end-of-reload press waits until the magazine is ready")
+	a.tick_timers(0.09)
+	_expect(int(a.get_status().get("magazine", -1)) == pistol_mag - 1, "click near reload finish fires once after refill")
+	a.select_weapon(4)
+	a.request_fire()
 	a.select_weapon(0)
 	a.tick_timers(0.20)
+	_expect(int(a.get_status().get("magazine", -1)) == int(a.get_status().get("capacity", 0)), "a pending shot never leaks to a new weapon")
 	var initial: Dictionary = a.get_status()
 	var capacity := int(initial.get("capacity", 0))
 	_expect(capacity > 0, "shotgun magazine exists")
@@ -63,6 +92,14 @@ func _run() -> void:
 	a.tick_timers(8.0)
 	_expect(float(a.get_status().get("super_remaining", 1.0)) <= 0.0, "special expires")
 	_expect(a.activate_super(), "special is on-demand again after expiry")
+	game._apply_capture_state(0.01, false)
+	_expect(not game.playing and not a.active, "losing pointer lock pauses a running range")
+	var frozen := float(a.get_status().get("super_remaining", 0.0))
+	await create_timer(0.20).timeout
+	_expect(is_equal_approx(float(a.get_status().get("super_remaining", 0.0)), frozen), "paused game does not drain the super")
+	game._start()
+	await create_timer(0.20).timeout
+	game.arena.set_ai_active(false)
 	a.reset_arsenal()
 
 	_expect(a.throw_grenade(), "grenade can be thrown")
@@ -74,5 +111,5 @@ func _run() -> void:
 	game.queue_free()
 	await process_frame
 	if failures == 0:
-		print("CRACKSHOT SMOKE PASS: 5 roles, unlimited reserve reload, shared super timer, grenade, reset")
+		print("CRACKSHOT SMOKE PASS: roles, buffered fire/reload, pointer capture, shared super timer, grenade, reset")
 	quit(0 if failures == 0 else 1)
