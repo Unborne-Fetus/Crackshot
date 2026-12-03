@@ -661,8 +661,8 @@ BLAST THE ORANGE PANEL, THEN SLIDE THROUGH", -78.02, -4.32, "orange")
 	_tutorial_board("04  /  LIVE SCOUT", "CROUCH TO PEEK PAST THE BAFFLE
 DUCK BACK BEFORE THE DETECTION BAR FILLS
 SPRINTING NEAR GUARDS DRAWS ATTENTION", -87.25, -4.46, "orange")
-	_tutorial_board("05  /  COVER DRILL", "USE THE COVER TO ISOLATE A DUMMY
-SHOOT, RELOAD IN COVER, THEN REPOSITION\nF  FINISHER    5 KILLS CHARGE E SHIELD", -108.35, 4.36, "mint")
+	_tutorial_board("05  /  QUIET TAKEDOWN", "PIVOT PISTOL SHOTS STAY QUIET
+HOLD F BEHIND A GUARD OR AIM DOWN FROM ABOVE\nTAP F FOR MELEE    5 KILLS CHARGE E SHIELD", -108.35, 4.36, "mint")
 	# A physical dogleg keeps the first three drills safe, including jumps.
 	_tutorial_baffle("Scout outer safety baffle", -3.0, -89.5, "orange")
 	_tutorial_baffle("Scout inner safety baffle", 3.0, -94.3, "orange")

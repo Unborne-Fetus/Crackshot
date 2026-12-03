@@ -9,7 +9,7 @@ const INVESTIGATE_SECONDS := 5.0
 const SCATTER_RANGE := 9.0
 const SCATTER_SECONDS := 2.3
 const SIGHTING_SECONDS := 8.0
-enum Reaction { NONE, SCATTER, INVESTIGATE, SIGHTING, HEARD }
+enum Reaction { NONE, SCATTER, INVESTIGATE, SIGHTING, HEARD, GUNSHOT, BODY }
 const SUSPICION_FADE := 0.87
 const CONE_EDGE := 0.42 # About 65 degrees to either side of forward.
 
@@ -91,6 +91,8 @@ var _sight_scan := 0.0
 var _sight_cache := false
 var _cached_aim := Vector3.ZERO
 var _suspicion := 0.0
+var _quiet_defeat := false
+var _body_scan := 0.0
 var warning := 0.0
 var strafe_sign := 1.0
 var side_timer := 0.0
@@ -506,7 +508,7 @@ func is_pursuing() -> bool:
 func has_combat_reaction() -> bool:
 	return enabled and _reaction_remaining>0.0
 
-# Positive values are visual suspicion, -1 is a disturbance, 2 is confirmed.
+# Positive: visual suspicion. -1: noise. -2: body report. 2: confirmed.
 func stealth_status() -> float:
 	if not enabled or not active or not is_instance_valid(player) or not is_visible_in_tree():
 		return 0.0
@@ -515,7 +517,7 @@ func stealth_status() -> float:
 	if _suspicion>0.0:
 		return _suspicion
 	if has_combat_reaction() and _reaction!=Reaction.SCATTER:
-		return -1.0
+		return -2.0 if _reaction==Reaction.BODY else -1.0
 	return 0.0
 
 func hear_footstep(actor: Node3D,where: Vector3,reach: float) -> void:
@@ -533,6 +535,45 @@ func hear_footstep(actor: Node3D,where: Vector3,reach: float) -> void:
 		return
 	_begin_reaction(Reaction.HEARD,where,2.8,reach)
 
+func hear_gunshot(origin: Vector3) -> void:
+	if not enabled or _finisher_held or not active or knows_player_whereabouts() or absf(origin.y-global_position.y)>16.0:
+		return
+	# One local noise sample. Scatter and direct-hit reactions retain priority.
+	if not has_combat_reaction() or _reaction==Reaction.HEARD:
+		_begin_reaction(Reaction.GUNSHOT,origin,7.0,38.0)
+
+func receive_body_report(location: Vector3) -> void:
+	if not enabled or _finisher_held or knows_player_whereabouts():
+		return
+	_begin_reaction(Reaction.BODY,location,7.0,46.0)
+
+func _look_for_bodies(delta: float) -> void:
+	_body_scan -= delta
+	if _body_scan>0.0 or _pursuing:
+		return
+	_body_scan = 0.34 + fposmod(spawn_pos.x*0.037+spawn_pos.z*0.065,0.25)
+	if get_tree().get_node_count_in_group(Awareness.BODY_GROUP)==0:
+		return
+	var eye := _sight_origin()
+	var facing := -global_basis.z
+	var squad := Awareness._squad(self)
+	for corpse: Node3D in get_tree().get_nodes_in_group(Awareness.BODY_GROUP):
+		if not corpse.is_visible_in_tree() or corpse.get_meta(&"body_reported",false):
+			continue
+		var at := corpse.global_position + Vector3.UP*0.37
+		var delta_to_body := at-eye
+		var d2 := delta_to_body.length_squared()
+		if d2>Awareness.BODY_VIEW*Awareness.BODY_VIEW or Awareness._squad(corpse)!=squad:
+			continue
+		var planar := Vector3(delta_to_body.x,0,delta_to_body.z)
+		if planar.length_squared()>2.0 and facing.dot(planar.normalized())<CONE_EDGE:
+			continue
+		var query := PhysicsRayQueryParameters3D.create(eye,at,SIGHT_MASK,[get_rid()])
+		query.hit_from_inside = true
+		if get_world_3d().direct_space_state.intersect_ray(query).is_empty():
+			Awareness.report_body(self,corpse)
+			break
+
 func knows_player_whereabouts() -> bool:
 	return is_pursuing() or (has_combat_reaction() and _reaction==Reaction.SIGHTING)
 
@@ -542,7 +583,7 @@ func register_projectile_hit(origin: Vector3) -> void:
 	_begin_reaction(Reaction.INVESTIGATE,origin,INVESTIGATE_SECONDS,INVESTIGATE_RANGE)
 
 func scatter_from(impact: Vector3) -> void:
-	if not enabled or knows_player_whereabouts() or (has_combat_reaction() and _reaction!=Reaction.HEARD):
+	if not enabled or knows_player_whereabouts() or (has_combat_reaction() and _reaction not in [Reaction.HEARD,Reaction.GUNSHOT]):
 		return
 	var away := global_position-impact
 	away.y = 0.0
@@ -580,7 +621,7 @@ func _reaction_motion(delta: float) -> Vector3:
 	offset.y = 0.0
 	var traveled := Vector2(global_position.x-_reaction_start.x,global_position.z-_reaction_start.z).length()
 	if offset.length_squared()<0.72 or traveled>=_reaction_range-0.55:
-		if _reaction!=Reaction.SIGHTING:
+		if _reaction not in [Reaction.SIGHTING,Reaction.BODY,Reaction.GUNSHOT]:
 			_clear_reaction()
 		return Vector3.ZERO
 	return _route_step(offset.normalized(),delta)
@@ -647,6 +688,11 @@ func _route_step(desired: Vector3,delta: float) -> Vector3:
 	return _steering*desired.length()
 
 func reset_enemy() -> void:
+	if is_in_group(Awareness.BODY_GROUP):
+		remove_from_group(Awareness.BODY_GROUP)
+	remove_meta(&"body_reported")
+	_quiet_defeat = false
+	_body_scan = 0.0
 	clear_pursuit()
 	_roam_goal = spawn_pos
 	_roam_wait = fposmod(spawn_pos.x*0.13+spawn_pos.z*0.27,1.3)
@@ -691,6 +737,35 @@ func is_head_hit(physics_shape_index: int) -> bool:
 	if physics_shape_index < 0 or not enabled or not is_instance_valid(_head_collision):
 		return false
 	return shape_owner_get_owner(shape_find_owner(physics_shape_index)) == _head_collision
+
+func take_quiet_damage(amount: float) -> void:
+	if not enabled:
+		return
+	_quiet_defeat = true
+	take_damage(amount)
+	if enabled:
+		_quiet_defeat = false
+
+func finish_melee(quiet: bool = false) -> void:
+	if quiet:
+		take_quiet_damage(1000000.0)
+	else:
+		take_damage(1000000.0)
+
+func begin_stealth_finisher(actor_at: Vector3) -> void:
+	begin_finisher(actor_at)
+	_finisher_yaw = global_rotation.y
+
+func _leave_quiet_body() -> void:
+	_visual_root.scale = Vector3.ONE
+	_visual_root.position = Vector3(0.0,0.24,0.13)
+	_visual_root.rotation = Vector3(0,0,-1.48)
+	_finisher_torso.position = Vector3(0,0.76,0)
+	_finisher_torso.rotation = Vector3.ZERO
+	visor.emission_energy_multiplier = 0.08
+	# Quiet bodies remain readable, but don't collide, take hits or stay active.
+	Awareness.register_body(self)
+	show()
 
 func take_damage(amount: float) -> void:
 	if not enabled:
@@ -755,7 +830,11 @@ func _advance_shot_death(delta: float) -> void:
 	var turn := _shot_death_direction
 	var hit := sin(clampf(t / 0.29, 0.0, 1.0) * PI)
 	var settle := smoothstep(0.20, 0.85, t)
-	if exterior_creature:
+	if _quiet_defeat:
+		_visual_root.position = Vector3(0,0.24*settle,0.13*settle)
+		_visual_root.rotation = Vector3(0.12*hit,0,-1.48*settle)
+		visor.emission_energy_multiplier = 1.15*(1.0-settle)+0.08
+	elif exterior_creature:
 		var drift := smoothstep(0.07, 0.75, t)
 		var dissolve := smoothstep(0.58, 1.0, t)
 		match _shot_death_style:
@@ -815,7 +894,10 @@ func _advance_shot_death(delta: float) -> void:
 			_forearms[i].rotation.x = 0.48 - settle * 0.66
 	if t >= 1.0:
 		_shot_death_time = -1.0
-		hide()
+		if _quiet_defeat:
+			_leave_quiet_body()
+		else:
+			hide()
 		if _is_crowd():
 			set_physics_process(false)
 
@@ -858,7 +940,10 @@ func end_finisher() -> void:
 		return
 	_finisher_held = false
 	if not enabled:
-		hide()
+		if _quiet_defeat:
+			_leave_quiet_body()
+		else:
+			hide()
 		if _is_crowd():
 			set_physics_process(false)
 		return
@@ -892,6 +977,7 @@ func _physics_process(delta: float) -> void:
 	if player.get(&"active")==false:
 		return
 
+	_look_for_bodies(delta)
 	var offset := player.global_position - global_position
 	var distance_3d := offset.length()
 	offset.y = 0.0

@@ -1,0 +1,103 @@
+extends SceneTree
+
+const Guard = preload("res://scripts/enemy.gd")
+const Guns = preload("res://scripts/arsenal.gd")
+const Awareness = preload("res://scripts/combat_awareness.gd")
+var failures := 0
+
+class Actor extends CharacterBody3D:
+	var active := true
+	var is_crouched := false
+	var is_sprinting := false
+	var health := 100.0
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+func ticks(n: int) -> void:
+	for _i in n:
+		await physics_frame
+
+func expect(ok: bool,label: String) -> void:
+	if not ok:
+		failures += 1
+		printerr("STEALTH COMBAT FAIL: ",label)
+
+func block(at: Vector3,size: Vector3) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	var hit := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = size
+	hit.shape = shape
+	body.add_child(hit)
+	body.position = at
+	root.add_child(body)
+	return body
+
+func guard(at: Vector3,squad: StringName = &"training") -> CharacterBody3D:
+	var unit := Guard.new()
+	unit.notice_radius = 0.0 # Isolate alerts from seeing the shooter.
+	unit.position = at
+	unit.set_meta(&"awareness_squad",squad)
+	root.add_child(unit)
+	unit.active = true
+	return unit
+
+func _run() -> void:
+	block(Vector3(0,-0.5,0),Vector3(300,1,300))
+	var actor := Actor.new()
+	actor.position = Vector3(0,0,8)
+	actor.add_to_group(&"player")
+	root.add_child(actor)
+	var view := Camera3D.new()
+	view.position = Vector3(0,0.93,0)
+	actor.add_child(view)
+	var guns := Guns.new()
+	root.add_child(guns)
+	guns.setup(actor,view)
+	var hearing := guard(Vector3(33,0.04,8))
+	var other_team := guard(Vector3(18,0.04,8),&"other")
+	await ticks(5)
+	for slot: int in [0,1,3]:
+		guns.reset_arsenal()
+		guns.select_weapon(slot)
+		await ticks(40)
+		var shot := view.global_position
+		expect(guns.fire_weapon(),"loud weapon can discharge into empty space")
+		expect(hearing._reaction==Guard.Reaction.GUNSHOT and hearing._reaction_goal.distance_to(Vector3(shot.x,hearing.global_position.y,shot.z))<0.06 and not hearing.is_pursuing(),"loud missed shot investigates the muzzle position, slot %d"%slot)
+		expect(not other_team.has_combat_reaction(),"loud gunfire does not cross factions/rooms")
+		hearing.clear_pursuit()
+	guns.reset_arsenal()
+	guns.select_weapon(2)
+	await ticks(40)
+	expect(guns.fire_weapon() and not hearing.has_combat_reaction(),"suppressed pistol misses silently")
+	expect(view.find_child("PivotSuppressor",true,false)!=null,"pistol viewmodel visibly has a suppressor")
+	var wall := block(Vector3(4,1.55,0),Vector3(0.32,3.1,3.0))
+	var target := guard(Vector3(0,0.04,0))
+	target.health = 8.0
+	var witness := guard(Vector3(9,0.04,0))
+	witness.rotation.y = -PI*0.5 # Look away first, then turn into the occluder.
+	var backup := guard(Vector3(9,0.04,74.0))
+	await ticks(5)
+	guns.reset_arsenal()
+	guns.select_weapon(2)
+	await ticks(40)
+	expect(guns.fire_weapon() and not target.enabled,"real pistol shot from the viewmodel quietly downs target")
+	expect(not witness.has_combat_reaction() and not hearing.has_combat_reaction(),"quiet kill never panics or informs nearby guards by event")
+	await ticks(90)
+	expect(target.is_in_group(Awareness.BODY_GROUP) and target.visible and target.collision.disabled and not target.can_lock(),"quiet body remains visible and noncolliding")
+	expect(not witness.has_combat_reaction() and not backup.has_combat_reaction(),"a body behind a guard doesn't alert anyone")
+	witness.rotation.y = PI*0.5
+	await ticks(42)
+	expect(not target.get_meta(&"body_reported",false) and not backup.has_combat_reaction(),"solid wall prevents body discovery")
+	wall.position.y = 10.0
+	await ticks(42)
+	expect(target.get_meta(&"body_reported",false) and witness._reaction==Guard.Reaction.BODY and backup._reaction==Guard.Reaction.BODY,"only visual discovery alerts nearby guards to investigate")
+	expect(not witness.is_pursuing() and not witness.knows_player_whereabouts() and not backup.is_pursuing(),"body alert contains no player location")
+	await ticks(440)
+	expect(not witness.has_combat_reaction() and not backup.has_combat_reaction(),"the same corpse doesn't endlessly retrigger a search")
+	target.reset_enemy()
+	expect(not target.is_in_group(Awareness.BODY_GROUP) and target.enabled,"range reset clears body evidence")
+	if failures==0:
+		print("CRACKSHOT STEALTH COMBAT PASS: loud misses, suppressed hits, guarded body discovery and one alert")
+	quit(0 if failures==0 else 1)

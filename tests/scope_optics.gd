@@ -16,15 +16,24 @@ func _run() -> void:
 	game.arsenal.select_weapon(3)
 	game.playing = true
 	game.capture_confirmed = true
+	game.player.active = true
 	var base_plane: float = tan(deg_to_rad(game.player.base_fov*0.5))
-	for n in [2,4,6,8,10]:
+	for n in [2,4,6,8,10,15,20]:
 		game._set_aim(true)
-		game.player._update_camera(0.12)
+		game.player._update_camera(1.0)
+		game.player._process(2.0)
+		expect(absf(base_plane/tan(deg_to_rad(game.player.camera.fov*0.5))-float(n))<0.013,"rendered camera projection reaches %dx"%n)
 		expect(absf(base_plane/tan(deg_to_rad(game.player._camera_fov_target*0.5))-float(n))<0.013,"actual camera projection is %dx"%n)
+		var motion := InputEventMouseMotion.new()
+		motion.screen_relative = Vector2(10,0)
+		var previous_yaw: float = game.player.rotation.y
+		game.player._apply_mouse_motion(motion)
+		var expected_turn: float = game.player.look_sensitivity * 10.0 / float(n)
+		expect(absf(absf(angle_difference(previous_yaw,game.player.rotation.y))-expected_turn)<0.00001,"mouse scales to the focal plane at %dx"%n)
 		game._step_rifle_zoom(1)
-	expect(game.rifle_zoom_index==0,"fifth step wraps to 2x")
+	expect(game.rifle_zoom_index==0,"seventh step wraps to 2x")
 	game._step_rifle_zoom(-1)
-	expect(game.rifle_zoom_index==4,"reverse wheel cycles from 2x to 10x")
+	expect(game.rifle_zoom_index==6,"reverse wheel cycles from 2x to 20x")
 	game.arsenal.select_weapon(0)
 	game._set_aim(true)
 	expect(game.player.aim_fov==61.0,"other weapons keep their existing sights")
@@ -45,5 +54,5 @@ func _run() -> void:
 	game.queue_free()
 	await process_frame
 	if failures==0:
-		print("CRACKSHOT OPTICS PASS: five exact projection levels, wrap, bounded scope corridor and terrain obstruction")
+		print("CRACKSHOT OPTICS PASS: seven exact projection levels, wrap, scaled mouse, bounded scope corridor and terrain obstruction")
 	quit(1 if failures else 0)

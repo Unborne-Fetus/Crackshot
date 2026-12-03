@@ -99,10 +99,10 @@ jobs:
           timeout 90s godot --headless --fixed-fps 60 --path . --script res://tests/commander_rewards.gd 2>&1 | tee /tmp/crackshot-commander.log
           ! grep -E 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-commander.log
           grep -F 'CRACKSHOT COMMANDER PASS' /tmp/crackshot-commander.log
-          for suite in enemy_pursuit commander_fights scope_optics combat_awareness stealth; do
+          for suite in enemy_pursuit commander_fights scope_optics combat_awareness stealth stealth_combat stealth_finishers; do
             timeout 90s godot --headless --fixed-fps 60 --path . --script "res://tests/$suite.gd" 2>&1 | tee "/tmp/crackshot-$suite.log"
             ! grep -E 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' "/tmp/crackshot-$suite.log"
-            grep -E 'CRACKSHOT (PURSUIT|COMMANDER FIGHTS|OPTICS|AWARENESS|STEALTH) PASS' "/tmp/crackshot-$suite.log"
+            grep -E 'CRACKSHOT (PURSUIT|COMMANDER FIGHTS|OPTICS|AWARENESS|STEALTH|STEALTH COMBAT|STEALTH FINISHERS) PASS' "/tmp/crackshot-$suite.log"
           done
       - name: Export single-threaded HTML and WebAssembly
         shell: bash

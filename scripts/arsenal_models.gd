@@ -371,7 +371,14 @@ func _pistol(gun: Node3D) -> Dictionary:
 	_hull(feed, Vector3(0, 0.038, -0.012), Vector3(0.069, 0.113, 0.074), stainless, Vector3(-0.21, 0, 0))
 	_hull(feed, Vector3(0, -0.014, 0.0), Vector3(0.103, 0.026, 0.107), _black)
 	_hull(feed, Vector3(0, 0.093, -0.021), Vector3(0.060, 0.017, 0.061), _cartridge)
-	return _rig(Vector3(0, 0.038, -0.275), slide, action_home, feed, feed_home,
+	var quiet_module := _pivot(gun,Vector3(0,0.038,-0.257),"PivotSuppressor")
+	var sleeve := _material(Color("#485752"),0.37,0.57,_grain)
+	_cylinder(quiet_module,Vector3(0,0,-0.083),0.036,0.037,0.177,sleeve,BARREL_ROT,10)
+	for z: float in [-0.014,-0.148]:
+		_cylinder(quiet_module,Vector3(0,0,z),0.040,0.040,0.025,_black,BARREL_ROT,10)
+	_cylinder(quiet_module,Vector3(0,0,-0.175),0.032,0.036,0.025,_edge,BARREL_ROT,10)
+	_cylinder(quiet_module,Vector3(0,0,-0.189),0.020,0.021,0.004,_recess,BARREL_ROT,10)
+	return _rig(Vector3(0, 0.038, -0.450), slide, action_home, feed, feed_home,
 		Vector3(-0.088, -0.100, -0.005), Vector3(-0.084, 0.053, -0.025), false, false, 0.046, 0.105)
 
 func _rifle(gun: Node3D) -> Dictionary:

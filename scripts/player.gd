@@ -211,7 +211,7 @@ func _apply_mouse_motion(event: InputEventMouseMotion, guard_web_capture: bool =
 	if guard_web_capture and (absf(motion.x) >= WEB_CAPTURE_MAX_DELTA.x or absf(motion.y) >= WEB_CAPTURE_MAX_DELTA.y):
 		return
 	var focal_scale := tan(deg_to_rad(camera.fov * 0.5)) / tan(deg_to_rad(base_fov * 0.5))
-	var sensitivity := look_sensitivity * clampf(focal_scale, 0.08, 1.0)
+	var sensitivity := look_sensitivity * clampf(focal_scale, 0.04, 1.0)
 	var angles := motion * sensitivity
 	if guard_web_capture:
 		# Browsers may deliver several normal pointer-lock packets together.
@@ -529,7 +529,7 @@ func _update_camera(delta: float) -> void:
 			next_eye_y = maxf(EYE_LOW, ceiling_point.y - global_position.y - VIEW_CLEARANCE)
 			_hold_camera_below_ceiling = true
 	_head.position.y = next_eye_y
-	var target_fov := clampf(aim_fov, 7.0, base_fov) if aim_fov > 0.0 else base_fov
+	var target_fov := clampf(aim_fov, 2.0, base_fov) if aim_fov > 0.0 else base_fov
 	if animated_view:
 		target_fov += inverse_lerp(WALK_SPEED, SLIDE_ENTRY_SPEED, clampf(planar_speed, WALK_SPEED, SLIDE_ENTRY_SPEED)) * MAX_SPEED_FOV
 	_camera_roll_target = deg_to_rad(1.5) if is_sliding and animated_view else 0.0

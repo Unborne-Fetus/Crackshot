@@ -23,7 +23,7 @@ const ARM_DELAY: float = 0.12
 const SLOT_LABELS := ["SHOTGUN", "AUTOMATIC", "PISTOL", "RIFLE"]
 const ROLE_LABELS := ["CLOSE-RANGE IMPACT", "RAPID FIRE + STAGGER", "SPRINT FIRE", "PRECISION HEADSHOTS"]
 const AIM_FOV := [61.0, 53.0, 57.0, 36.0]
-const RIFLE_ZOOM := [2,4,6,8,10]
+const RIFLE_ZOOM := [2,4,6,8,10,15,20]
 var rifle_zoom_index := 0
 var _optics_timer := 0.0
 var boss_panel: Panel
@@ -115,6 +115,7 @@ func _ready() -> void:
 	arsenal = ARSENAL.new()
 	add_child(arsenal)
 	arsenal.setup(player, player.camera)
+	arsenal.awareness_squad = _stealth_squad
 	arsenal.set(&"long_range_obstruction",arena.open_world.long_range_obstruction)
 	arena.open_world.commander_down.connect(_commander_reward)
 	_load_rewards()
@@ -380,12 +381,14 @@ func _update_stealth(delta: float) -> void:
 	_stealth_tick = 0.10
 	var heat := 0.0
 	var checking := false
+	var body_found := false
 	for unit: Node in get_tree().get_nodes_in_group(&"arena_enemy"):
 		if AWARENESS._squad(unit)!=squad or not unit.has_method(&"stealth_status"):
 			continue
 		var status: float = unit.call(&"stealth_status")
 		heat = maxf(heat,status)
 		checking = checking or status<0.0
+		body_found = body_found or status==-2.0
 		if heat>=2.0:
 			break
 	var low: bool = player.is_crouched and not player.is_sliding
@@ -393,7 +396,7 @@ func _update_stealth(delta: float) -> void:
 	if not stealth_panel.visible:
 		return
 	stealth_meter.value = minf(1.0,heat)
-	stealth_text.text = "SPOTTED" if heat>=2.0 else ("BEING NOTICED" if heat>0.0 else ("GUARDS INVESTIGATING" if checking else "UNDETECTED"))
+	stealth_text.text = "SPOTTED" if heat>=2.0 else ("BEING NOTICED" if heat>0.0 else ("BODY DISCOVERED" if body_found else ("GUARDS INVESTIGATING" if checking else "UNDETECTED")))
 	stealth_text.modulate = Color("#ff826a") if heat>=2.0 else (GOLD if heat>0.0 or checking else AQUA)
 	stealth_meter.modulate = stealth_text.modulate
 
@@ -852,7 +855,7 @@ func _build_ui() -> void:
 	menu.add_child(card)
 	card.name = "MenuCard"
 	_dock(card, Vector2(0.5, 0.5), Vector2(-250, -190), Vector2(500, 380))
-	_place(_label(card, "FIELD TEST 19    /    v%s" % version, 15, AQUA), Vector2(29, 26), Vector2(440, 25))
+	_place(_label(card, "FIELD TEST 20    /    v%s" % version, 15, AQUA), Vector2(29, 26), Vector2(440, 25))
 	title_label = _label(card, "CRACKSHOT", 58)
 	_place(title_label, Vector2(25, 65), Vector2(447, 73))
 	subhead = _label(card, "", 16, GOLD)

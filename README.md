@@ -4,6 +4,13 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 20 (v0.20.0)
+
+- Loud weapons draw nearby enemies toward the firing position even on a miss. The Pivot's visible suppressor keeps normal and Deadlock shots quiet; it does not stop guards from seeing you.
+- **Hold F** behind an unaware enemy for a quiet takedown, or aim down and hold **F** while airborne up to about 33 feet above one for a distinct drop finisher. A quick **F** tap still does the normal melee finisher. Solid cover blocks both.
+- Quiet defeats do not trigger immediate panic. Bodies remain visible, and a guard who actually sees one alerts allies within 300 feet to investigate the body, not your location.
+- Farline now has true 15× and 20× zoom, in addition to the original five positions.
+
 ## Field Test 19 (v0.19.0)
 
 - **C / Ctrl** crouches for quieter movement and slower guard recognition. Guards have a forward field of view; fit behind real cover or get out of sight before the meter fills. Sprinting draws attention faster and nearby guards investigate loud footsteps.
@@ -60,8 +67,8 @@ Four rebuilt weapon silhouettes and animated reloads, distance-based footfalls, 
 | Space | Jump; press again in midair to double-jump |
 | Left click | Fire |
 | Right click (hold) | Aim down sights; scope on the rifle |
-| Z / wheel while scoped | Rifle zoom: 2×, 4×, 6×, 8× or 10× |
-| F | Fast close-range finisher, protected during the animation |
+| Z / wheel while scoped | Rifle zoom: 2×, 4×, 6×, 8×, 10×, 15× or 20× |
+| F tap / hold | Tap for a close combat finisher; hold for a quiet rear or aerial takedown |
 | Q | Dash in your input direction, or forward with no input |
 | M (hold) | Open the Ashfall Basin field atlas |
 | T | Fast travel back to Meridian Base (Basin only) |

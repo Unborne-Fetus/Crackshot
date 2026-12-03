@@ -2,6 +2,42 @@ extends RefCounted
 ## Separate a shot's disturbance from a witness's confirmed player position.
 const SCATTER_RADIUS := 25.0
 const SIGNAL_RADIUS := 91.44 # Exactly 300 feet.
+const BODY_GROUP := &"stealth_body"
+const BODY_LIMIT := 48
+const BODY_VIEW := 26.0
+
+static func report_gunshot(actor: Node3D,origin: Vector3,reach: float,squad: StringName) -> void:
+	if squad==&"" or reach<=0.0:
+		return
+	for recipient in _nearby_squad(actor,origin,reach,squad):
+		if recipient.has_method(&"hear_gunshot"):
+			recipient.call(&"hear_gunshot",origin)
+
+static func register_body(body: Node3D) -> void:
+	if not is_instance_valid(body) or not body.is_inside_tree():
+		return
+	body.remove_meta(&"body_reported")
+	body.add_to_group(BODY_GROUP)
+	var bodies := body.get_tree().get_nodes_in_group(BODY_GROUP)
+	if bodies.size()>BODY_LIMIT:
+		var oldest: Node3D
+		for other: Node3D in bodies:
+			if other!=body and (not is_instance_valid(oldest) or int(other.get_meta(&"body_order",0))<int(oldest.get_meta(&"body_order",0))):
+				oldest = other
+		if is_instance_valid(oldest):
+			oldest.remove_from_group(BODY_GROUP)
+			oldest.hide()
+	body.set_meta(&"body_order",Engine.get_physics_frames())
+
+static func report_body(witness: Node3D,corpse: Node3D) -> void:
+	if corpse.get_meta(&"body_reported",false):
+		return
+	corpse.set_meta(&"body_reported",true)
+	witness.call(&"receive_body_report",corpse.global_position)
+	for recipient in _nearby(witness,witness.global_position,SIGNAL_RADIUS):
+		if recipient.has_method(&"receive_body_report"):
+			recipient.call(&"receive_body_report",corpse.global_position)
+
 
 static func _squad(node: Node) -> StringName:
 	return StringName(node.get_meta(&"awareness_squad",&"wild" if node.get(&"exterior_creature")==true else &"training"))
