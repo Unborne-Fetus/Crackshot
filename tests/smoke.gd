@@ -19,7 +19,7 @@ func _run() -> void:
 	root.add_child(game)
 	await process_frame
 	_expect(is_instance_valid(game.player.camera), "first-person camera exists")
-	_expect(game.version == "0.20.0", "visible build version matches the project version")
+	_expect(game.version == "0.21.0", "visible build version matches the project version")
 	_expect(_bound_to(&"melee", KEY_F) and not _bound_to(&"melee", KEY_E), "F is melee and E is not")
 	_expect(_bound_to(&"dash", KEY_Q) and _bound_to(&"energy_shield", KEY_E), "Q dashes and E shields")
 	_expect(not InputMap.has_action(&"lean_left") and not InputMap.has_action(&"lean_right"), "leaning controls are removed")
@@ -46,11 +46,29 @@ func _run() -> void:
 	await physics_frame
 	game.current_range = game.arena.RangeId.TUTORIAL
 	game._update_stealth(1.0)
-	_expect(game.player.is_crouched and game.stealth_panel.visible and game.stealth_text.text=="UNDETECTED", "crouch in an enemy zone shows the stealth meter")
+	_expect(game.player.is_crouched and not game.stealth_icon.visible, "undetected crouch has no stealth indicator")
 	Input.action_release(&"crouch")
+	var scout = game.arena.tutorial_enemies[0]
+	scout.active = true
+	scout.player = game.player
+	scout._suspicion = 0.45
+	game._update_stealth(1.0)
+	_expect(game.stealth_icon.visible and game._stealth_mark==game.StealthMark.SUSPICIOUS
+		and game.stealth_icon.anchor_top==0.0 and game.stealth_icon.position.y<60.0
+		and game.stealth_icon.get_child_count()==0,"suspicion draws only a symbol at the top")
+	game.boss_panel.show()
+	game._update_stealth(1.0)
+	_expect(game.stealth_icon.position.y>game.boss_panel.position.y+game.boss_panel.size.y,"stealth symbol clears the active commander header")
+	game.boss_panel.hide()
+	scout._suspicion = 0.0
+	scout.receive_body_report(scout.global_position)
+	game._update_stealth(1.0)
+	_expect(game.stealth_icon.visible and game._stealth_mark==game.StealthMark.BODY,"body discovery has a distinct symbol")
 	game.atlas.show()
 	game._update_stealth(1.0)
-	_expect(not game.stealth_panel.visible,"field atlas suppresses the stealth meter")
+	_expect(not game.stealth_icon.visible,"field atlas suppresses the stealth symbol")
+	scout.clear_pursuit()
+	scout.active = false
 	game.atlas.hide()
 	game._sync_zone()
 	var shield_key := InputEventKey.new()

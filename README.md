@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 21 (v0.21.0)
+
+- Open **Options** from the title or pause menu to set master volume. The slider includes mute at 0% and saves automatically on this installation.
+- A small symbol at the top shows a search, a discovered body, suspicion, or a confirmed sighting. Nothing appears while undetected. The symbol moves below an active commander health bar.
+
 ## Field Test 20 (v0.20.0)
 
 - Loud weapons draw nearby enemies toward the firing position even on a miss. The Pivot's visible suppressor keeps normal and Deadlock shots quiet; it does not stop guards from seeing you.

@@ -30,9 +30,9 @@ var boss_panel: Panel
 var boss_title: Label
 var boss_ability: Label
 var boss_health: ProgressBar
-var stealth_panel: Panel
-var stealth_text: Label
-var stealth_meter: ProgressBar
+enum StealthMark { NONE, INVESTIGATING, BODY, SUSPICIOUS, SPOTTED }
+var stealth_icon: Control
+var _stealth_mark := StealthMark.NONE
 var _stealth_tick := 0.0
 var _boss_ink := Color.TRANSPARENT
 const WHEEL_ACCENT := [Color("#ffad66"), Color("#7de6df"), Color("#d2aaff"), Color("#92baff")]
@@ -65,6 +65,13 @@ var atlas: Control
 
 var hud: Control
 var menu: Control
+var menu_card: Panel
+var options_card: Panel
+var options_button: Button
+var volume_slider: HSlider
+var volume_value: Label
+var audio_settings_path := "user://audio_settings.cfg"
+var _master_volume := 100
 var crosshair: Control
 var hp: Label
 var shield_label: Label
@@ -119,6 +126,7 @@ func _ready() -> void:
 	arsenal.set(&"long_range_obstruction",arena.open_world.long_range_obstruction)
 	arena.open_world.commander_down.connect(_commander_reward)
 	_load_rewards()
+	_load_audio_settings()
 	_build_ui()
 	arena.open_world.warm_base()
 	var initial_range: int = arena.zone_at(player.global_position)
@@ -233,6 +241,11 @@ func _install_controls() -> void:
 	InputMap.action_add_event(&"aim", aim_button)
 
 func _input(event: InputEvent) -> void:
+	# Handle Escape before a focused slider can consume it as ui_cancel.
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_ESCAPE and is_instance_valid(options_card) and options_card.visible:
+		_close_options()
+		get_viewport().set_input_as_handled()
+		return
 	if not playing or not capture_confirmed:
 		return
 	if event.is_action_pressed(&"cycle_zoom") and not event.is_echo() and arsenal.slot==3 and not wheel_open and not atlas.visible:
@@ -372,9 +385,11 @@ func _report_footstep(gait: StringName) -> void:
 func _update_stealth(delta: float) -> void:
 	var squad := _stealth_squad()
 	if not playing or dead or atlas.visible or wheel_open or squad==&"":
-		stealth_panel.hide()
+		_set_stealth_mark(StealthMark.NONE)
 		_stealth_tick = 0.0
 		return
+	# Keep the alert just below an active commander header, never on top of it.
+	stealth_icon.position.y = 89.0 if boss_panel.visible else 14.0
 	_stealth_tick -= delta
 	if _stealth_tick>0.0:
 		return
@@ -391,14 +406,49 @@ func _update_stealth(delta: float) -> void:
 		body_found = body_found or status==-2.0
 		if heat>=2.0:
 			break
-	var low: bool = player.is_crouched and not player.is_sliding
-	stealth_panel.visible = low or heat>0.0 or checking
-	if not stealth_panel.visible:
+	var mark := StealthMark.NONE
+	if heat>=2.0:
+		mark = StealthMark.SPOTTED
+	elif heat>0.0:
+		mark = StealthMark.SUSPICIOUS
+	elif body_found:
+		mark = StealthMark.BODY
+	elif checking:
+		mark = StealthMark.INVESTIGATING
+	_set_stealth_mark(mark)
+
+func _set_stealth_mark(mark: StealthMark) -> void:
+	if _stealth_mark==mark:
 		return
-	stealth_meter.value = minf(1.0,heat)
-	stealth_text.text = "SPOTTED" if heat>=2.0 else ("BEING NOTICED" if heat>0.0 else ("BODY DISCOVERED" if body_found else ("GUARDS INVESTIGATING" if checking else "UNDETECTED")))
-	stealth_text.modulate = Color("#ff826a") if heat>=2.0 else (GOLD if heat>0.0 or checking else AQUA)
-	stealth_meter.modulate = stealth_text.modulate
+	_stealth_mark = mark
+	stealth_icon.visible = mark!=StealthMark.NONE
+	stealth_icon.queue_redraw()
+
+func _draw_stealth_icon() -> void:
+	if _stealth_mark==StealthMark.NONE:
+		return
+	var at := stealth_icon.size*0.5
+	var ink := Color("#ff8a76") if _stealth_mark==StealthMark.SPOTTED else GOLD
+	stealth_icon.draw_circle(at,18.5,Color("#0b1721ee"),true,-1.0,true)
+	stealth_icon.draw_arc(at,18.0,0.0,TAU,40,Color(ink,0.56),1.1,true)
+	match _stealth_mark:
+		StealthMark.INVESTIGATING:
+			# Search: magnifier.
+			stealth_icon.draw_arc(at+Vector2(-2,-2),5.6,0.0,TAU,28,ink,2.0,true)
+			stealth_icon.draw_line(at+Vector2(2,2),at+Vector2(8,8),ink,2.5,true)
+		StealthMark.BODY:
+			# Discovered body: a prone silhouette, not a direct sighting.
+			stealth_icon.draw_circle(at+Vector2(-8,1),2.2,ink,true,-1.0,true)
+			stealth_icon.draw_polyline(PackedVector2Array([at+Vector2(-4,2),at+Vector2(1,3),at+Vector2(5,0),at+Vector2(10,3)]),ink,2.5,true)
+			stealth_icon.draw_line(at+Vector2(-10,7),at+Vector2(10,7),ink,1.1,true)
+		StealthMark.SUSPICIOUS, StealthMark.SPOTTED:
+			# Outlined amber eye for suspicion, red eye and brackets for a sighting.
+			var eye := PackedVector2Array([at+Vector2(-11,0),at+Vector2(-6,-4.8),at+Vector2(0,-6.4),at+Vector2(6,-4.8),at+Vector2(11,0),at+Vector2(6,4.8),at+Vector2(0,6.4),at+Vector2(-6,4.8),at+Vector2(-11,0)])
+			stealth_icon.draw_polyline(eye,ink,1.7,true)
+			stealth_icon.draw_circle(at,3.2,ink,_stealth_mark==StealthMark.SPOTTED,1.5,true)
+			if _stealth_mark==StealthMark.SPOTTED:
+				for side: float in [-1.0,1.0]:
+					stealth_icon.draw_line(at+Vector2(side*14,-5),at+Vector2(side*14,5),ink,1.6,true)
 
 func _process(delta: float) -> void:
 	if not is_instance_valid(arsenal):
@@ -726,6 +776,70 @@ func _dock(node: Control, anchor: Vector2, offset: Vector2, extent: Vector2) -> 
 	node.offset_right = offset.x + extent.x
 	node.offset_bottom = offset.y + extent.y
 
+func _load_audio_settings() -> void:
+	var config := ConfigFile.new()
+	if config.load(audio_settings_path)==OK:
+		var saved: Variant = config.get_value(&"audio",&"master",100)
+		if saved is float or saved is int:
+			_master_volume = clampi(roundi(float(saved)),0,100)
+	_apply_master_volume()
+
+func _apply_master_volume() -> void:
+	var master := AudioServer.get_bus_index(&"Master")
+	if master<0:
+		return
+	AudioServer.set_bus_mute(master,_master_volume==0)
+	AudioServer.set_bus_volume_db(master,linear_to_db(maxf(float(_master_volume)/100.0,0.0001)))
+
+func _master_volume_changed(value: float) -> void:
+	_master_volume = clampi(roundi(value),0,100)
+	volume_value.text = "%d%%" % _master_volume
+	_apply_master_volume()
+	var config := ConfigFile.new()
+	config.set_value(&"audio",&"master",_master_volume)
+	config.save(audio_settings_path)
+
+func _open_options() -> void:
+	if playing or not menu.visible:
+		return
+	menu_card.hide()
+	options_card.show()
+	volume_slider.grab_focus()
+
+func _close_options() -> void:
+	options_card.hide()
+	menu_card.show()
+	if menu.visible:
+		options_button.grab_focus()
+
+func _build_options() -> void:
+	options_card = Panel.new()
+	options_card.name = "OptionsCard"
+	options_card.add_theme_stylebox_override("panel",_style(Color("#0b1a25f4"),Color("#33586a"),16))
+	menu.add_child(options_card)
+	_dock(options_card,Vector2(0.5,0.5),Vector2(-250,-131),Vector2(500,262))
+	_place(_label(options_card,"OPTIONS",44),Vector2(29,18),Vector2(442,57))
+	_place(_label(options_card,"MASTER VOLUME",14,AQUA),Vector2(31,99),Vector2(265,24))
+	volume_value = _label(options_card,"%d%%" % _master_volume,15,GOLD)
+	volume_value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_place(volume_value,Vector2(378,99),Vector2(91,24))
+	volume_slider = HSlider.new()
+	volume_slider.name = "MasterVolume"
+	volume_slider.accessibility_name = "Master volume"
+	volume_slider.max_value = 100
+	volume_slider.step = 1
+	volume_slider.value = _master_volume
+	volume_slider.add_theme_stylebox_override("slider",_style(Color("#1a2d3a"),Color("#34505a"),4))
+	volume_slider.add_theme_stylebox_override("grabber_area",_style(Color("#4b9b9d"),Color.TRANSPARENT,4))
+	volume_slider.add_theme_stylebox_override("grabber_area_highlight",_style(Color("#73bfc0"),Color.TRANSPARENT,4))
+	options_card.add_child(volume_slider)
+	_place(volume_slider,Vector2(30,129),Vector2(440,32))
+	volume_slider.value_changed.connect(_master_volume_changed)
+	var back := _menu_button(options_card,"BACK",Vector2(29,190),Vector2(442,45),false)
+	back.name = "OptionsBack"
+	back.pressed.connect(_close_options)
+	options_card.hide()
+
 func _build_ui() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
@@ -823,25 +937,13 @@ func _build_ui() -> void:
 	_place(boss_health,Vector2(10,45),Vector2(484,14))
 	boss_panel.hide()
 
-	stealth_panel = Panel.new()
-	stealth_panel.name = "StealthIndicator"
-	stealth_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	stealth_panel.add_theme_stylebox_override("panel",_style(Color("#0e1a26e0"),Color("#294856"),6))
-	hud.add_child(stealth_panel)
-	_dock(stealth_panel,Vector2(0.5,0.5),Vector2(-87,42),Vector2(174,32))
-	stealth_text = _label(stealth_panel,"UNDETECTED",11)
-	stealth_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_place(stealth_text,Vector2(6,2),Vector2(162,21))
-	stealth_meter = ProgressBar.new()
-	stealth_meter.max_value = 1.0
-	stealth_meter.step = 0.0
-	stealth_meter.show_percentage = false
-	stealth_meter.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	stealth_meter.add_theme_stylebox_override("background",_style(Color("#233743"),Color.TRANSPARENT,2))
-	stealth_meter.add_theme_stylebox_override("fill",_style(PAPER,Color.TRANSPARENT,2))
-	stealth_panel.add_child(stealth_meter)
-	_place(stealth_meter,Vector2(12,24),Vector2(150,4))
-	stealth_panel.hide()
+	stealth_icon = Control.new()
+	stealth_icon.name = "StealthIndicator"
+	stealth_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(stealth_icon)
+	_dock(stealth_icon,Vector2(0.5,0),Vector2(-20,14),Vector2(40,40))
+	stealth_icon.draw.connect(_draw_stealth_icon)
+	stealth_icon.hide()
 
 	menu = Control.new()
 	menu.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -854,8 +956,9 @@ func _build_ui() -> void:
 	card.add_theme_stylebox_override("panel", _style(Color("#0b1a25f4"), Color("#33586a"), 16))
 	menu.add_child(card)
 	card.name = "MenuCard"
-	_dock(card, Vector2(0.5, 0.5), Vector2(-250, -190), Vector2(500, 380))
-	_place(_label(card, "FIELD TEST 20    /    v%s" % version, 15, AQUA), Vector2(29, 26), Vector2(440, 25))
+	menu_card = card
+	_dock(card, Vector2(0.5, 0.5), Vector2(-250, -195), Vector2(500, 390))
+	_place(_label(card, "FIELD TEST 21    /    v%s" % version, 15, AQUA), Vector2(29, 26), Vector2(440, 25))
 	title_label = _label(card, "CRACKSHOT", 58)
 	_place(title_label, Vector2(25, 65), Vector2(447, 73))
 	subhead = _label(card, "", 16, GOLD)
@@ -868,14 +971,19 @@ func _build_ui() -> void:
 	respawn_range_button = _menu_button(card, "RESET TARGETS", Vector2(258, 255), Vector2(213, 44), false)
 	respawn_range_button.name = "RespawnRangeButton"
 	respawn_range_button.pressed.connect(_range_respawn_pressed)
-	var compass := _label(card, "WEST: RANGES   /   EAST: TUTORIAL   /   NORTH: EXIT", 13, AQUA)
-	_place(compass,Vector2(29,310),Vector2(442,34))
+	options_button = _menu_button(card,"OPTIONS",Vector2(29,311),Vector2(213,44),false)
+	options_button.name = "OpenOptions"
+	options_button.pressed.connect(_open_options)
 	if OS.has_feature("windows"):
-		compass.hide()
-		var update_button := _menu_button(card,"CHECK FOR UPDATES",Vector2(29,311),Vector2(442,38),false)
+		var update_button := _menu_button(card,"CHECK FOR UPDATES",Vector2(258,311),Vector2(213,44),false)
 		var updates := WINDOWS_UPDATES.new()
 		add_child(updates)
 		updates.bind_button(update_button,version)
+	else:
+		var compass := _label(card,"WEST: RANGES  /  EAST: TUTORIAL\nNORTH: EXIT",11,AQUA)
+		compass.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_place(compass,Vector2(258,311),Vector2(213,44))
+	_build_options()
 
 func _draw_energy_shield() -> void:
 	var extent: Vector2 = shield_overlay.size
