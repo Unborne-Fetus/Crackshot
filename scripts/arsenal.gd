@@ -36,8 +36,15 @@ const PISTOL_SLOT: int = 2
 const SUPER_DEPLOY_TIME: float = 0.72
 const SUPER_REVERT_TIME: float = 0.64
 const DESTRUCTION_TIERS := [3, 1, 0, 2]
-const FALL_OFF_START := [3.8, 29.0, 12.0, 100.0]
-const FALL_OFF_FLOOR := [0.13, 0.50, 0.44, 0.80]
+const FALL_OFF_START := [3.8, 29.0, 12.0, 220.0]
+const FALL_OFF_FLOOR := [0.13, 0.50, 0.44, 0.97]
+const RIFLE_RANGE := 1000.0
+const SHOTGUN_PAIR_INTERVAL := 0.105
+const SHOTGUN_PUMP_TIME := 0.32
+const AUTO_HEAT_PER_SHOT := 0.0435
+const AUTO_COOL_DELAY := 0.20
+const AUTO_COOL_RATE := 0.72
+const AUTO_RECOVERY_TEMP := 0.12
 const RIFLE_CRITICAL_MULTIPLIER := 3.4
 const VIEW_KICK := [1.50, 0.63, 1.0, 1.68]
 const VIEW_RETURN := [6.7, 13.0, 8.0, 5.8]
@@ -51,10 +58,10 @@ const AUTO_PRESSURE_HITS := 3
 const MAX_PRESSURE_RECORDS := 64
 const Viewmodels = preload("res://scripts/arsenal_models.gd")
 const WEAPONS := [
-	{"name": "Breakbeam Shotgun", "super": "CLOSE COLLAPSE", "detail": "Overwhelming point-blank impact. Super sweeps a wide close-range arc.", "capacity": 8, "reload": 0.88, "interval": 0.58, "damage": 35.0, "range": 15.5, "spread": 0.087, "pellets": 10, "auto": false, "accent": Color("#ffb36d")},
-	{"name": "Gridline Automatic", "super": "NEEDLE STREAM", "detail": "Rapid sustained fire. Three quick hits disrupt enemy windups.", "capacity": 40, "reload": 0.92, "interval": 0.064, "damage": 23.0, "range": 62.0, "spread": 0.018, "pellets": 1, "auto": true, "accent": Color("#64e9d0")},
+	{"name": "Breakbeam Shotgun", "super": "CLOSE COLLAPSE", "detail": "Two quick shots, then pump. Devastating on contact; super sweeps a close-range arc.", "capacity": 8, "reload": 0.88, "interval": SHOTGUN_PUMP_TIME, "damage": 35.0, "range": 15.5, "spread": 0.087, "pellets": 10, "auto": false, "accent": Color("#ffb36d")},
+	{"name": "Gridline Automatic", "super": "NEEDLE STREAM", "detail": "No reloads: burst fire to manage the heat. Three quick hits disrupt enemy windups.", "capacity": 40, "reload": 0.92, "interval": 0.064, "damage": 23.0, "range": 62.0, "spread": 0.018, "pellets": 1, "auto": true, "accent": Color("#64e9d0")},
 	{"name": "Pivot Pistol", "super": "DEADLOCK", "detail": "Fires on the run with wider spread. Deadlock: ease off sprint to lock up to three close targets.", "capacity": 16, "reload": 0.63, "interval": 0.25, "damage": 31.0, "range": 32.0, "spread": 0.012, "pellets": 1, "auto": false, "accent": Color("#c09cff")},
-	{"name": "Farline Rifle", "super": "THROUGH LINE", "detail": "Clean headshots drop heavy enemies. Pierce two targets, three in super.", "capacity": 6, "reload": 1.04, "interval": 0.82, "damage": 116.0, "range": 165.0, "spread": 0.0, "pellets": 1, "auto": false, "accent": Color("#8ab8ff")},
+	{"name": "Farline Rifle", "super": "THROUGH LINE", "detail": "Near-flat damage out to 3,281 ft. Head hits instantly refill all six rounds.", "capacity": 6, "reload": 1.04, "interval": 0.82, "damage": 116.0, "range": RIFLE_RANGE, "spread": 0.0, "pellets": 1, "auto": false, "accent": Color("#8ab8ff")},
 ]
 const WEAPON_ACTIONS := [&"weapon_1", &"weapon_2", &"weapon_3", &"weapon_4"]
 
@@ -106,6 +113,12 @@ var _reload_slot: int = -1
 var _equip_remaining: float = 0.0
 var _pending_fire_remaining: float = 0.0
 var _shot_pose: float = 0.0
+var _shotgun_pair_stage := 0
+var _shotgun_pump_remaining := 0.0
+var _auto_heat := 0.0
+var _auto_cooling_delay := 0.0
+var _auto_overheated := false
+var long_range_obstruction: Callable
 var _empty_notice: float = 0.0
 var _actor: CharacterBody3D
 var _camera: Camera3D
@@ -159,6 +172,9 @@ func _reward_active(id: StringName) -> bool:
 func _reward_form() -> float:
 	return 1.0 if _reward_active(&"minigun") or _reward_active(&"rocket") else _super_blend
 
+func _infinite_auto() -> bool:
+	return slot==1 and not _reward_active(&"minigun")
+
 func get_status() -> Dictionary:
 	var spec: Dictionary = WEAPONS[slot]
 	var reload_progress: float = 0.0
@@ -167,6 +183,8 @@ func get_status() -> Dictionary:
 	var reward: Variant = "Warden Minigun" if _reward_active(&"minigun") else ("Siege Rocket" if _reward_active(&"rocket") else null)
 	return {"weapon": spec["name"] if reward == null else reward, "reward_weapon": reward, "magazine": magazines[slot], "capacity": spec["capacity"],
 		"reloading": _reload_remaining > 0.0, "reload_progress": reload_progress,
+		"infinite_mag": _infinite_auto(), "heat": _auto_heat if _infinite_auto() else 0.0,
+		"overheated": _infinite_auto() and _auto_overheated,
 		"super_remaining": super_remaining, "super_duration": SUPER_DURATION,
 		"grenade_remaining": grenade_remaining, "grenade_aiming": _grenade_aiming,
 		"grenade_cooldown": GRENADE_COOLDOWN, "grenade_pending": _grenade_pending > 0.0,
@@ -203,6 +221,11 @@ func reset_arsenal() -> void:
 	grenade_remaining = 0.0
 	hit_flash = 0.0
 	_shot_cooldowns.fill(0.0)
+	_shotgun_pair_stage = 0
+	_shotgun_pump_remaining = 0.0
+	_auto_heat = 0.0
+	_auto_cooling_delay = 0.0
+	_auto_overheated = false
 	_reload_remaining = 0.0
 	_reload_slot = -1
 	_equip_remaining = 0.0
@@ -242,7 +265,7 @@ func activate_super() -> bool:
 
 func reload_weapon() -> bool:
 	var spec: Dictionary = WEAPONS[slot]
-	if not active or input_suspended or super_remaining > 0.0 or _reload_remaining > 0.0 or magazines[slot] >= int(spec["capacity"]) or is_melee_active():
+	if not active or input_suspended or _infinite_auto() or super_remaining > 0.0 or _reload_remaining > 0.0 or magazines[slot] >= int(spec["capacity"]) or is_melee_active():
 		return false
 	_reload_slot = slot
 	_reload_remaining = float(spec["reload"])
@@ -250,6 +273,15 @@ func reload_weapon() -> bool:
 	return true
 
 func tick_timers(delta: float) -> void:
+	var auto_cooling_time := maxf(0.0,delta-_auto_cooling_delay)
+	_auto_cooling_delay = maxf(0.0,_auto_cooling_delay-delta)
+	_auto_heat = maxf(0.0,_auto_heat-auto_cooling_time*AUTO_COOL_RATE)
+	if _auto_heat<=AUTO_RECOVERY_TEMP:
+		_auto_overheated = false
+	var prior_pump := _shotgun_pump_remaining
+	_shotgun_pump_remaining = maxf(0.0,_shotgun_pump_remaining-delta)
+	if slot==0 and not _reward_active(&"rocket") and prior_pump>SHOTGUN_PUMP_TIME*0.50 and _shotgun_pump_remaining<=SHOTGUN_PUMP_TIME*0.50:
+		_play_sound(&"pump",1.0,-14.0)
 	var was_super: bool = super_remaining > 0.0
 	super_remaining = maxf(super_remaining - delta, 0.0)
 	grenade_remaining = maxf(grenade_remaining - delta, 0.0)
@@ -273,6 +305,8 @@ func tick_timers(delta: float) -> void:
 		_reload_remaining = maxf(_reload_remaining - delta, 0.0)
 		if _reload_remaining == 0.0 and _reload_slot >= 0:
 			magazines[_reload_slot] = int(WEAPONS[_reload_slot]["capacity"])
+			if _reload_slot==0 and not _reward_active(&"rocket"):
+				_shotgun_pair_stage = 0
 			_reload_slot = -1
 			_empty_notice = 0.0
 	if was_super != (super_remaining > 0.0):
@@ -389,6 +423,8 @@ func _process(delta: float) -> void:
 		var rig: Dictionary = _viewmodel_rigs[slot]
 		_model_artist.apply_pose(rig, reload_fraction, loading, _shot_pose)
 		_barrel_end.position = _model_artist.apply_form(rig, _reward_form(), _shot_pose)
+		if slot==0 and not loading and not _reward_active(&"rocket") and not is_super_handling() and _shotgun_pump_remaining>0.0:
+			_model_artist.apply_pump(rig,1.0-_shotgun_pump_remaining/SHOTGUN_PUMP_TIME)
 		if _reward_active(&"minigun"):
 			_rotor_angle = fposmod(_rotor_angle + delta*24.0*_shot_pose,TAU)
 		_model_artist.update_reward_shell(rig,_reward_active(&"minigun") or _reward_active(&"rocket"),_rotor_angle)
@@ -614,6 +650,8 @@ func melee_attack() -> bool:
 	var target: CollisionObject3D
 	for candidate: Node in get_tree().get_nodes_in_group(&"arena_enemy"):
 		var body := candidate as CollisionObject3D
+		if is_instance_valid(body) and body.has_method(&"can_be_finished") and not body.call(&"can_be_finished"):
+			continue
 		var hit: Dictionary = _melee_contact(body, MELEE_REACH, true)
 		if hit.is_empty():
 			continue
@@ -691,12 +729,21 @@ func _fire_round(locked: Dictionary) -> bool:
 		return false
 	var spec: Dictionary = WEAPONS[slot]
 	var is_super: bool = super_remaining > 0.0
-	if not is_super and magazines[slot] <= 0:
+	var thermal := _infinite_auto()
+	if thermal and _auto_overheated:
+		return false
+	if not thermal and not is_super and magazines[slot] <= 0:
 		_empty_notice = 0.55
 		reload_weapon()
 		return false
-	if not is_super:
+	if not thermal and not is_super:
 		magazines[slot] -= 1
+	if thermal:
+		_auto_heat = minf(1.0,_auto_heat+AUTO_HEAT_PER_SHOT*(0.86 if is_super else 1.0))
+		_auto_cooling_delay = AUTO_COOL_DELAY
+		if _auto_heat>=1.0:
+			_auto_overheated = true
+			_play_sound(&"overheat",1.0,-12.0)
 	if _reward_active(&"rocket"):
 		return _fire_commander_rocket(is_super)
 	var interval: float = float(spec["interval"])
@@ -736,6 +783,14 @@ func _fire_round(locked: Dictionary) -> bool:
 		spread = SPRINT_PISTOL_SPREAD
 	elif aiming:
 		spread *= 0.72
+	if slot==0:
+		if _shotgun_pair_stage==0:
+			_shotgun_pair_stage = 1
+			interval = SHOTGUN_PAIR_INTERVAL
+		else:
+			_shotgun_pair_stage = 0
+			interval = SHOTGUN_PUMP_TIME
+			_shotgun_pump_remaining = SHOTGUN_PUMP_TIME
 	_shot_cooldowns[slot] = interval
 	_shot_pose = 1.0
 	_i += 1
@@ -832,6 +887,8 @@ func _damage_ray(origin: Vector3, direction: Vector3, shot_range: float, damage:
 		falloff_start: float = -1.0, falloff_floor: float = 1.0, destruction_tier: int = -1, breached_this_shot: Dictionary = {},
 		role: int = -1, role_super: bool = false, pressure_this_shot: Dictionary = {}) -> Vector3:
 	var end: Vector3 = origin + direction * shot_range
+	if role==3 and long_range_obstruction.is_valid():
+		end = long_range_obstruction.call(origin,end)
 	var from: Vector3 = origin
 	var excluded: Array[RID] = _exclusions()
 	for n: int in range(pierce):
@@ -870,6 +927,9 @@ func _damage_ray(origin: Vector3, direction: Vector3, shot_range: float, damage:
 				critical = collider.has_method(&"is_head_hit") and bool(collider.call(&"is_head_hit", int(found.get("shape",-1))))
 				if critical:
 					effective_damage *= RIFLE_CRITICAL_MULTIPLIER
+					if collider.is_in_group(&"arena_enemy") and "health" in collider and float(collider.get("health"))>0.0:
+						magazines[3] = int(WEAPONS[3]["capacity"])
+						_empty_notice = 0.0
 			var distance := origin.distance_to(point)
 			# Contact requires a real unobstructed pellet/body intersection,
 			# including an arm or head, never a radius kill or a proximity sweep.
@@ -877,6 +937,7 @@ func _damage_ray(origin: Vector3, direction: Vector3, shot_range: float, damage:
 			# and the narrow fitted hitboxes cannot turn a hit into a chip.
 			var contact := role==0 and distance <= SHOTGUN_CONTACT_LIM and collider is CharacterBody3D \
 				and collider.is_in_group(&"arena_enemy") and "health" in collider and float(collider.get("health"))>0.0
+			contact = contact and not ("is_commander" in collider and bool(collider.get(&"is_commander")))
 			if contact:
 				effective_damage = maxf(effective_damage,float(collider.get("health"))+1.0)
 			var heavy_impact := role==0 and distance<=SHOTGUN_PRESSURE_RANGE and not pressure_this_shot.has(collider.get_instance_id())
@@ -1434,6 +1495,8 @@ func _build_audio() -> void:
 		&"long": _sound_sample(0.32, 87.0, 4.4, 0.59, false, 3),
 		&"blast": _sound_sample(0.41, 68.0, 3.7, 0.32),
 		&"reload": _sound_sample(0.09, 375.0, 5.3, 0.64),
+		&"pump": _sound_sample(0.13, 180.0, 7.5, 0.63, false, 2),
+		&"overheat": _sound_sample(0.24, 370.0, 3.6, 0.19, true),
 		&"charge": _sound_sample(0.32, 420.0, 1.5, 0.05, true),
 		&"close_impact": _sound_sample(0.16,82.0,6.7,0.70,false,1),
 		&"critical": _sound_sample(0.19,510.0,7.6,0.24,false,2),

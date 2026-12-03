@@ -44,6 +44,9 @@ func _run() -> void:
 	_expect(arsenal.magazines == caps, "full initial magazines")
 	for slot: int in range(4):
 		arsenal.select_weapon(slot)
+		if slot==1:
+			_expect(arsenal.get_status()["infinite_mag"] and not arsenal.reload_weapon(),"stock automatic cools instead of reloading")
+			continue
 		arsenal.magazines[slot] = 0
 		_expect(arsenal.get_status()["capacity"] == caps[slot] and arsenal.reload_weapon(), "HUD and reload use each revised capacity")
 		arsenal.tick_timers(1.2)

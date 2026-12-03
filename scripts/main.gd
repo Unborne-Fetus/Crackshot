@@ -22,6 +22,14 @@ const ARM_DELAY: float = 0.12
 const SLOT_LABELS := ["SHOTGUN", "AUTOMATIC", "PISTOL", "RIFLE"]
 const ROLE_LABELS := ["CLOSE-RANGE IMPACT", "RAPID FIRE + STAGGER", "SPRINT FIRE", "PRECISION HEADSHOTS"]
 const AIM_FOV := [61.0, 53.0, 57.0, 36.0]
+const RIFLE_ZOOM := [2,4,6,8,10]
+var rifle_zoom_index := 0
+var _optics_timer := 0.0
+var boss_panel: Panel
+var boss_title: Label
+var boss_ability: Label
+var boss_health: ProgressBar
+var _boss_ink := Color.TRANSPARENT
 const WHEEL_ACCENT := [Color("#ffad66"), Color("#7de6df"), Color("#d2aaff"), Color("#92baff")]
 
 var player
@@ -95,6 +103,7 @@ func _ready() -> void:
 	arsenal = ARSENAL.new()
 	add_child(arsenal)
 	arsenal.setup(player, player.camera)
+	arsenal.set(&"long_range_obstruction",arena.open_world.long_range_obstruction)
 	arena.open_world.commander_down.connect(_commander_reward)
 	_load_rewards()
 	_build_ui()
@@ -190,6 +199,7 @@ func _install_controls() -> void:
 	_physical(&"atlas", KEY_M)
 	_physical(&"return_base", KEY_T)
 	_physical(&"dispatch_relay", KEY_X)
+	_physical(&"cycle_zoom",KEY_Z)
 	_physical(&"reward_cycle",KEY_B)
 	_physical(&"reward_use",KEY_V)
 	_physical(&"energy_shield", KEY_E)
@@ -211,6 +221,10 @@ func _install_controls() -> void:
 
 func _input(event: InputEvent) -> void:
 	if not playing or not capture_confirmed:
+		return
+	if event.is_action_pressed(&"cycle_zoom") and not event.is_echo() and arsenal.slot==3 and not wheel_open and not atlas.visible:
+		_step_rifle_zoom(1)
+		get_viewport().set_input_as_handled()
 		return
 	if event.is_action(&"return_base") and current_range in [ARENA.RangeId.WORLD,ARENA.RangeId.EXTERIOR]:
 		if event.is_action_pressed(&"return_base") and not event.is_echo():
@@ -258,6 +272,8 @@ func _input(event: InputEvent) -> void:
 					if wheel_open:
 						wheel_slot = posmod(wheel_slot + step, SLOT_LABELS.size())
 						wheel_motion = Vector2.ZERO
+					elif arsenal.slot==3 and Input.is_action_pressed(&"aim"):
+						_step_rifle_zoom(-step)
 					else:
 						arsenal.cycle_weapon(step)
 				get_viewport().set_input_as_handled()
@@ -294,10 +310,33 @@ func _close_weapon_wheel(equip: bool) -> void:
 	wheel_overlay.hide()
 	arsenal.input_suspended = false
 
+func _step_rifle_zoom(direction: int) -> void:
+	rifle_zoom_index = posmod(rifle_zoom_index+direction,RIFLE_ZOOM.size())
+	if aimed:
+		_set_aim(true)
+
+func _rifle_fov() -> float:
+	return rad_to_deg(2.0*atan(tan(deg_to_rad(player.base_fov*0.5))/float(RIFLE_ZOOM[rifle_zoom_index])))
+
+func _paint_boss_bar() -> void:
+	var commander: CharacterBody3D = arena.open_world.commander_in_combat(player.global_position)
+	if not playing or not current_range in [ARENA.RangeId.WORLD,ARENA.RangeId.EXTERIOR] or not is_instance_valid(commander) or not commander.call(&"commander_engaged") or atlas.visible:
+		boss_panel.hide()
+		return
+	boss_panel.show()
+	boss_title.text = "%s      %d / %d" % [commander.commander_title,ceili(commander.health),ceili(commander.max_health)]
+	boss_ability.text = commander.commander_ability if String(commander.commander_telegraph).is_empty() else commander.commander_telegraph
+	boss_health.max_value = commander.max_health
+	boss_health.value = commander.health
+	if commander.commander_color!=_boss_ink:
+		_boss_ink = commander.commander_color
+		boss_title.modulate = _boss_ink.lightened(0.22)
+		boss_health.add_theme_stylebox_override("fill",_style(_boss_ink,Color.TRANSPARENT,2))
+
 func _set_aim(value: bool) -> void:
 	aimed = value
 	arsenal.aiming = value
-	player.aim_fov = AIM_FOV[arsenal.slot] if value else 0.0
+	player.aim_fov = (_rifle_fov() if arsenal.slot==3 else AIM_FOV[arsenal.slot]) if value else 0.0
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_ESCAPE:
@@ -322,6 +361,12 @@ func _process(delta: float) -> void:
 	if wheel_open:
 		wheel_overlay.queue_redraw()
 	_set_aim(playing and capture_confirmed and arsenal.active and not wheel_open and not player.is_sprinting and not arsenal.is_melee_active() and not arsenal.is_super_handling() and not arsenal.is_grenade_prepared() and Input.is_action_pressed(&"aim"))
+	_optics_timer -= delta
+	if _optics_timer<=0.0:
+		_optics_timer = 0.11
+		var scope_active: bool = aimed and arsenal.slot==3 and current_range==ARENA.RangeId.WORLD
+		arena.open_world.warm_optics(player.camera.global_position,-player.camera.global_basis.z,scope_active)
+	_paint_boss_bar()
 	if _last_role_slot != arsenal.slot:
 		_last_role_slot = arsenal.slot
 		_role_tip_remaining = 1.5
@@ -340,6 +385,10 @@ func _process(delta: float) -> void:
 	elif bool(state.get("reloading", false)):
 		magazine.text = "RELOAD"
 		magazine.modulate = GOLD
+	elif bool(state.get("infinite_mag",false)):
+		var heat := float(state.get("heat",0.0))
+		magazine.text = "OVERHEAT" if bool(state.get("overheated",false)) else "HEAT %02d%%"%roundi(heat*100.0)
+		magazine.modulate = GOLD if heat>0.72 else PAPER
 	elif transformed:
 		magazine.text = "SUPER"
 		magazine.modulate = GOLD
@@ -355,8 +404,9 @@ func _process(delta: float) -> void:
 		grenade_charge = next_grenade_charge
 		grenade_live_hint = next_grenade_hint
 		grenade_icon.queue_redraw()
-	timer_bar.value = remaining / duration if transformed else 1.0
-	timer_bar.modulate = GOLD if transformed else AQUA
+	var heat_bar := bool(state.get("infinite_mag",false)) and not transformed
+	timer_bar.value = remaining/duration if transformed else (float(state.get("heat",0.0)) if heat_bar else 1.0)
+	timer_bar.modulate = GOLD if transformed or (heat_bar and timer_bar.value>0.72) else AQUA
 	_update_shield_ui()
 	crosshair.queue_redraw()
 
@@ -464,6 +514,7 @@ func _health_changed(value: float) -> void:
 		hp.modulate = GOLD if value < 35.0 else PAPER
 
 func _player_died() -> void:
+	arena.open_world.clear_pursuers()
 	dead = true
 	_pause(true)
 
@@ -695,6 +746,26 @@ func _build_ui() -> void:
 	atlas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	atlas.hide()
 
+	boss_panel = Panel.new()
+	boss_panel.name = "CommanderBossBar"
+	boss_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	boss_panel.add_theme_stylebox_override("panel",_style(Color("#100e1def"),Color("#6f5569"),8))
+	hud.add_child(boss_panel)
+	_dock(boss_panel,Vector2(0.5,0),Vector2(-252,16),Vector2(504,67))
+	boss_title = _label(boss_panel,"",19,PAPER)
+	boss_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_place(boss_title,Vector2(8,3),Vector2(488,25))
+	boss_ability = _label(boss_panel,"",11,MUTED)
+	boss_ability.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_place(boss_ability,Vector2(8,26),Vector2(488,15))
+	boss_health = ProgressBar.new()
+	boss_health.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	boss_health.show_percentage = false
+	boss_health.add_theme_stylebox_override("background",_style(Color("#292430"),Color.TRANSPARENT,2))
+	boss_panel.add_child(boss_health)
+	_place(boss_health,Vector2(10,45),Vector2(484,14))
+	boss_panel.hide()
+
 	menu = Control.new()
 	menu.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(menu)
@@ -707,7 +778,7 @@ func _build_ui() -> void:
 	menu.add_child(card)
 	card.name = "MenuCard"
 	_dock(card, Vector2(0.5, 0.5), Vector2(-250, -190), Vector2(500, 380))
-	_place(_label(card, "FIELD TEST 16    /    v%s" % version, 15, AQUA), Vector2(29, 26), Vector2(440, 25))
+	_place(_label(card, "FIELD TEST 17    /    v%s" % version, 15, AQUA), Vector2(29, 26), Vector2(440, 25))
 	title_label = _label(card, "CRACKSHOT", 58)
 	_place(title_label, Vector2(25, 65), Vector2(447, 73))
 	subhead = _label(card, "", 16, GOLD)
@@ -827,6 +898,8 @@ func _draw_crosshair() -> void:
 
 func _draw_rifle_scope(center: Vector2) -> void:
 	var radius := minf(center.x, center.y) * 0.81
+	var display := "%d×   Z / WHEEL"%RIFLE_ZOOM[rifle_zoom_index]
+	crosshair.draw_string(ThemeDB.fallback_font,center+Vector2(radius*0.38,radius*0.70),display,HORIZONTAL_ALIGNMENT_LEFT,-1,16,AQUA)
 	for segment in 80:
 		var a := TAU * float(segment) / 80.0
 		var b := TAU * float(segment + 1) / 80.0

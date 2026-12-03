@@ -226,7 +226,7 @@ func _run() -> void:
 	reach_heavy.queue_free()
 	await _settle()
 	var heavy := Guard.new()
-	heavy.position = Vector3(0, 0.04, -138.0)
+	heavy.position = Vector3(0, 0.04, -940.0)
 	heavy.exterior_creature = true
 	heavy.fortress_crowd = true
 	heavy.max_health = 230.0
@@ -238,7 +238,9 @@ func _run() -> void:
 	await _settle()
 	var body_ray := guns._ray(actor.camera.global_position,heavy.aim_point(),guns._exclusions())
 	expect(body_ray.get("collider")==heavy and not heavy.is_head_hit(int(body_ray.get("shape",-1))), "actual body hit does not classify as a headshot")
-	expect(guns.fire_weapon() and heavy.enabled and heavy.health > 0.0 and heavy.health < heavy.max_health, "one distant rifle body shot damages but does not kill a Heavy")
+	guns.magazines[3] = 3
+	expect(guns.fire_weapon() and heavy.enabled and absf(float(heavy.health)-230.0+116.0)<4.0 and guns.magazines[3]==2,
+		"rifle at 940 metres has less than 4 damage falloff and body hits do not refill")
 	guns.tick_timers(0.86)
 	var head: Vector3 = heavy._head_collision.global_position
 	actor.camera.look_at(head)
@@ -247,12 +249,18 @@ func _run() -> void:
 	var cover := _place(StaticBody3D.new(), Vector3(0.0,1.4,-70.0),Vector3(3,3,1))
 	await _settle()
 	var hp_before := heavy.health
-	expect(guns.fire_weapon() and heavy.health==hp_before, "cover stops even an exactly lined-up headshot")
+	expect(guns.fire_weapon() and heavy.health==hp_before and guns.magazines[3]==1, "cover stops both a lined-up headshot and its refill")
 	cover.queue_free()
 	guns.tick_timers(0.86)
 	heavy.reset_enemy()
 	await _settle()
-	expect(guns.fire_weapon() and not heavy.enabled and heavy.health==0.0 and guns.hit_flash>0.20, "a single clean long-range headshot kills an untouched 230-HP Heavy and gives distinct feedback")
+	guns.long_range_obstruction = func(origin: Vector3, end: Vector3) -> Vector3: return origin.lerp(end,0.60)
+	guns.magazines[3] = 2
+	expect(guns.fire_weapon() and heavy.health==230.0 and guns.magazines[3]==1, "terrain clip stops rifle before streamed body")
+	guns.long_range_obstruction = Callable()
+	guns.tick_timers(0.86)
+	expect(guns.fire_weapon() and not heavy.enabled and heavy.health==0.0 and guns.hit_flash>0.20 and guns.magazines[3]==6,
+		"a clean 940m head hit kills a fresh Heavy and refills the magazine on the final round")
 	heavy.queue_free()
 	floor.queue_free()
 	await _settle()
@@ -286,6 +294,39 @@ func _run() -> void:
 	guns.set_commander_reward(&"")
 	expect(guns.get_status()["reward_weapon"]==null and guns.get_status()["weapon"]==Arsenal.WEAPONS[0]["name"],"empty reward ID restores the regular shotgun")
 	rocket_target.queue_free()
+
+	guns.reset_arsenal()
+	expect(guns.fire_weapon() and not guns.fire_weapon(), "shotgun prevents two shots in one tick")
+	guns.tick_timers(0.11)
+	expect(guns.fire_weapon() and guns.magazines[0]==6 and guns._shotgun_pump_remaining>0.30,
+		"second shotgun shot fires within 110ms and starts full pump")
+	guns.tick_timers(0.16)
+	guns._process(0.01)
+	var pump_rig: Dictionary = guns._viewmodel_rigs[0]
+	var slider: Node3D = pump_rig["action"]
+	var hand: Node3D = pump_rig["offhand"]
+	expect(not guns.fire_weapon() and slider.position.z-Vector3(pump_rig["action_home"]).z>0.13 and hand.position.z-Vector3(pump_rig["hand_rest"]).z>0.13,"fore-end and offhand physically pump while third shot is locked")
+	guns.tick_timers(0.17)
+	expect(guns.fire_weapon(), "third shot returns at 330ms after second")
+	guns.reset_arsenal()
+	guns.select_weapon(1)
+	guns.tick_timers(0.16)
+	guns.magazines[1] = 0
+	expect(guns.get_status()["infinite_mag"] and not guns.reload_weapon(), "ordinary automatic has no magazine reload")
+	var shots := 0
+	for i in 40:
+		if not guns.fire_weapon():
+			break
+		shots += 1
+		guns.tick_timers(0.065)
+	expect(shots>=20 and shots<=25 and guns.get_status()["overheated"] and guns.magazines[1]==0,"automatic fires with zero stored ammo until reaching heat cap")
+	guns.tick_timers(0.40)
+	expect(not guns.fire_weapon(),"automatic locks until substantially cooled")
+	guns.select_weapon(2)
+	guns.tick_timers(1.30)
+	guns.select_weapon(1)
+	guns.tick_timers(0.14)
+	expect(guns.fire_weapon() and not guns.get_status()["overheated"],"automatic cools while holstered and resumes fire")
 
 	if failures == 0:
 		print("CRACKSHOT WEAPON ROLES PASS: shotgun lethal contact, shove and super flank arc, rapid automatic windup interruption, clean Heavy headshot and rifle penetration, pistol and Deadlock tradeoffs")

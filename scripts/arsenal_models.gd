@@ -138,6 +138,15 @@ func apply_pose(rig: Dictionary, progress: float, reloading: bool, shot_pose: fl
 		if t > 0.78:
 			hand.position = (contact + Vector3(0.0, 0.0, latch * float(rig["action_travel"]))).lerp(hand_rest, _interval(t, 0.89, 1.0))
 
+func apply_pump(rig: Dictionary, progress: float) -> void:
+	var draw := _interval(progress,0.12,0.47)-_interval(progress,0.51,0.91)
+	var travel := Vector3(0,0,draw*0.16)
+	var slider: Node3D = rig["action"]
+	var hand: Node3D = rig["offhand"]
+	slider.position += travel
+	hand.position += travel
+	hand.rotation.x += draw*0.16
+
 ## The support hand reaches, operates a fitted lever, then returns to grip.
 ## Playing the same rigid parts and hand path backward reverses the operation.
 func apply_form(rig: Dictionary, amount: float, shot_pose: float) -> Vector3:
@@ -287,6 +296,9 @@ func _shotgun(gun: Node3D) -> Dictionary:
 	_fasteners(gun, [-0.027, -0.201], -0.057, 0.074, brass)
 	var action_home := Vector3(0.0, -0.044, -0.415)
 	var pump := _pivot(gun, action_home, "ArticulatedForeEnd")
+	for rail: float in [-1.0,1.0]:
+		_hull(gun,Vector3(rail*0.062,-0.038,-0.303),Vector3(0.017,0.023,0.248),_black)
+	_hull(pump,Vector3(0,-0.039,-0.006),Vector3(0.173,0.048,0.217),_recess)
 	var walnut_grip := _pivot(pump, Vector3.ZERO, "WalnutGrip")
 	_hull(walnut_grip, Vector3.ZERO, Vector3(0.165, 0.111, 0.256), walnut)
 	for i: int in range(7):

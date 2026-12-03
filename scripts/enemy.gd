@@ -3,7 +3,8 @@ extends CharacterBody3D
 signal defeated
 
 const SIGHT_MASK := 1
-const GUARD_RADIUS := 10.0
+const GUARD_RADIUS := 13.0
+const CANDIDATE_TURNS := [0.0,0.55,1.00,1.52,2.13,2.79,-0.55,-1.00,-1.52,-2.13,-2.79]
 const PERSONAL_SPACE := 2.3
 
 @export var exterior_creature: bool = false
@@ -60,7 +61,17 @@ var cooldown := 1.2
 var spawn_delay := 1.2
 var attack_damage := 12.0
 var attack_repeat_delay := 1.65
-var notice_radius := 30.0
+var notice_radius := 90.0
+var attack_range := 46.0
+var pursuit_speed := 7.4
+var _pursuing := false
+var _roam_goal := Vector3.ZERO
+var _roam_wait := 0.0
+var _roam_step := 0
+var _steering := Vector3.ZERO
+var _steer_timer := 0.0
+var _detour_sign := 1.0
+var _sight_scan := 0.0
 var warning := 0.0
 var strafe_sign := 1.0
 var side_timer := 0.0
@@ -87,6 +98,9 @@ func _ready() -> void:
 	add_to_group("arena_enemy")
 	spawn_pos = global_position
 	_spawn_yaw = rotation.y
+	_roam_goal = spawn_pos
+	_roam_wait = fposmod(spawn_pos.x*0.13+spawn_pos.z*0.27,1.3)
+	_detour_sign = 1.0 if fposmod(spawn_pos.x*0.31+spawn_pos.z*0.18,2.0)<1.0 else -1.0
 	health = max_health
 	collision = CollisionShape3D.new()
 	var bounds := CapsuleShape3D.new()
@@ -463,7 +477,75 @@ func aim_point() -> Vector3:
 func can_lock() -> bool:
 	return enabled and visible
 
+func is_pursuing() -> bool:
+	if not _pursuing or not enabled or not is_instance_valid(player):
+		return false
+	var player_health: Variant = player.get(&"health")
+	return player_health==null or float(player_health)>0.0
+
+func clear_pursuit() -> void:
+	_pursuing = false
+	warning = 0.0
+	_steer_timer = 0.0
+	_steering = Vector3.ZERO
+	_sight_scan = 0.0
+
+func _sight_origin() -> Vector3:
+	return global_position + Vector3.UP * 1.34
+
+func _wander(delta: float) -> Vector3:
+	if not exterior_creature:
+		return Vector3.ZERO
+	var to_goal := _roam_goal-global_position
+	to_goal.y = 0.0
+	_roam_wait -= delta
+	if _roam_wait<=0.0:
+		_roam_step += 1
+		var angle := fposmod(spawn_pos.x*0.73+spawn_pos.z*0.43+float(_roam_step)*2.39996,TAU)
+		var radius := GUARD_RADIUS*(0.42+fposmod(float(_roam_step)*0.297,0.51))
+		_roam_goal = spawn_pos + Vector3(sin(angle)*radius,0.0,cos(angle)*radius)
+		_roam_wait = 4.0+fposmod(float(_roam_step)*0.719,2.0)
+		to_goal = _roam_goal-global_position
+		to_goal.y = 0.0
+	return to_goal.normalized()*0.56 if to_goal.length_squared()>0.85 else Vector3.ZERO
+
+func _route_step(desired: Vector3,delta: float) -> Vector3:
+	# Reuse a short-lived obstacle/ledge steering result.
+	if not exterior_creature or desired.length_squared()<0.01 or not is_on_floor():
+		return desired
+	_steer_timer -= delta
+	if _steer_timer>0.0:
+		return _steering*desired.length()
+	_steer_timer = 0.20
+	var success := Vector3.ZERO
+	var forward := desired.normalized()
+	var foot := global_position
+	var world := get_world_3d().direct_space_state
+	var ignored := [get_rid()] as Array[RID]
+	if is_instance_valid(player) and player is CollisionObject3D:
+		ignored.append((player as CollisionObject3D).get_rid())
+	for turn: float in CANDIDATE_TURNS:
+		var direction := forward.rotated(Vector3.UP,turn*_detour_sign)
+		var ahead := foot + direction*1.65
+		var body_ray := PhysicsRayQueryParameters3D.create(foot+Vector3.UP*0.68,ahead+Vector3.UP*0.68,SIGHT_MASK,ignored)
+		if not world.intersect_ray(body_ray).is_empty():
+			continue
+		var floor_ray := PhysicsRayQueryParameters3D.create(ahead+Vector3.UP*1.5,ahead-Vector3.UP*1.45,SIGHT_MASK,ignored)
+		var floor_hit := world.intersect_ray(floor_ray)
+		if floor_hit.is_empty() or floor_hit.normal.y<0.49 or floor_hit.position.y>foot.y+0.92:
+			continue
+		success = direction
+		if turn < -0.54:
+			_detour_sign *= -1.0
+		break
+	_steering = success
+	return _steering*desired.length()
+
 func reset_enemy() -> void:
+	clear_pursuit()
+	_roam_goal = spawn_pos
+	_roam_wait = fposmod(spawn_pos.x*0.13+spawn_pos.z*0.27,1.3)
+	_roam_step = 0
 	global_position = spawn_pos
 	rotation.y = _spawn_yaw
 	strafe_sign = 1.0
@@ -519,6 +601,7 @@ func take_damage(amount: float) -> void:
 		_hit_flash.tween_property(body_mat, "emission_energy_multiplier", 0.0, 0.20)
 		return
 	enabled = false
+	clear_pursuit()
 	if not _finisher_held:
 		_begin_shot_death()
 	trace.hide()
@@ -694,60 +777,73 @@ func _physics_process(delta: float) -> void:
 
 	if not is_instance_valid(player):
 		player = get_tree().get_first_node_in_group("player") as Node3D
-	if not is_instance_valid(player) or player.get("active") == false:
+	if not is_instance_valid(player):
+		clear_pursuit()
+		return
+	var player_health: Variant = player.get(&"health")
+	if player_health!=null and float(player_health)<=0.0:
+		clear_pursuit()
+		return
+	if player.get(&"active")==false:
 		return
 
 	var offset := player.global_position - global_position
+	var distance_3d := offset.length()
 	offset.y = 0.0
 	var distance := offset.length()
 	var destination := _player_center()
-	var eye := global_position + Vector3.UP * 1.34
-	var sees_player := distance <= notice_radius and _ray_reaches_player(eye, destination)
-	if not sees_player and distance <= notice_radius:
-		# A visible shoulder/head can alert a guard over low cover; shots still need their own ray.
-		var shoulder := player.global_position + Vector3.UP * (0.82 if player.get("is_crouched") == true else 1.40)
-		if _ray_reaches_player(eye, shoulder):
-			destination = shoulder
-			sees_player = true
+	var eye := _sight_origin()
+	var sees_player := false
+	_sight_scan -= delta
+	# Close combat scans live. Idle long-range queries are staggered.
+	if distance_3d<=attack_range+3.0 or _sight_scan<=0.0:
+		_sight_scan = 0.15 + fposmod(spawn_pos.x*0.14+spawn_pos.z*0.19,0.07)
+		if distance_3d<=notice_radius:
+			sees_player = _ray_reaches_player(eye,destination)
+			if not sees_player:
+				var shoulder := player.global_position + Vector3.UP * (0.82 if player.get("is_crouched") == true else 1.40)
+				if _ray_reaches_player(eye,shoulder):
+					destination = shoulder
+					sees_player = true
+	if sees_player:
+		_pursuing = true
 
 	var direction := offset.normalized()
 	var goal := Vector3.ZERO
-	if sees_player:
-		if distance > 0.1:
-			var yaw := atan2(-direction.x, -direction.z)
-			global_rotation.y = lerp_angle(global_rotation.y, yaw, 1.0 - exp(-13.0 * delta))
-		side_timer -= delta
-		if side_timer <= 0.0:
-			side_timer = 1.65
-			strafe_sign *= -1.0
-		var sideways := direction.cross(Vector3.UP) * strafe_sign
-		if distance > 8.0:
-			goal = direction + sideways * 0.44
-		elif distance < 4.3:
-			goal = -direction + sideways * 0.50
+	if is_pursuing():
+		if sees_player and distance<=15.0:
+			side_timer -= delta
+			if side_timer<=0.0:
+				side_timer = 1.65
+				strafe_sign *= -1.0
+			var sideways := direction.cross(Vector3.UP)*strafe_sign
+			if distance>8.0:
+				goal = direction+sideways*0.38
+			elif distance<4.3:
+				goal = -direction+sideways*0.47
+			else:
+				goal = sideways*0.72
 		else:
-			goal = sideways * 0.75
-		if distance > 29.0:
-			goal *= 0.35
-		if warning > 0:
+			goal = direction
+		if warning>0.0:
 			goal *= 0.42
-		goal += _separate_guards() * 1.1
+		goal = _route_step(goal,delta)+_separate_guards()*0.88
 	else:
-		# Never follow the live position of an unseen player or keep a shot charged.
-		warning = 0.0
-		goal = _separate_guards() * 0.55
+		goal = _route_step(_wander(delta),delta)+_separate_guards()*0.55
+		var from_home := global_position-spawn_pos
+		from_home.y = 0.0
+		var home_distance := from_home.length()
+		if home_distance>GUARD_RADIUS*0.76:
+			var outward := from_home/home_distance
+			var leash := smoothstep(GUARD_RADIUS*0.76,GUARD_RADIUS,home_distance)
+			goal -= outward*(maxf(0.0,goal.dot(outward))+0.55)*leash
+	var facing := direction if sees_player else goal
+	if facing.length_squared()>0.075 and (is_pursuing() or exterior_creature):
+		global_rotation.y = lerp_angle(global_rotation.y,atan2(-facing.x,-facing.z),1.0-exp(-13.0*delta))
 
-	var from_home := global_position - spawn_pos
-	from_home.y = 0.0
-	var home_distance := from_home.length()
-	if home_distance > GUARD_RADIUS * 0.72:
-		var outward := from_home / home_distance
-		var leash := smoothstep(GUARD_RADIUS * 0.72, GUARD_RADIUS, home_distance)
-		goal -= outward * (maxf(0.0, goal.dot(outward)) + 0.45) * leash
-
-	var under_pressure := _pressure_time > 0.0
-	var speed := goal.limit_length(1.0) * 4.5
-	var acceleration := 14.0 if sees_player else 30.0
+	var under_pressure := _pressure_time>0.0
+	var speed := goal.limit_length(1.0)*(pursuit_speed if is_pursuing() and (not sees_player or distance>15.0) else 4.5)
+	var acceleration := 17.0 if is_pursuing() else 22.0
 	if under_pressure:
 		speed = _pressure_push
 		acceleration = 65.0
@@ -773,7 +869,7 @@ func _physics_process(delta: float) -> void:
 	_pose_motion(stride)
 
 	cooldown = maxf(0, cooldown - delta)
-	var can_fire := not under_pressure and sees_player and distance < 21.0 and _visible_target(destination)
+	var can_fire := not under_pressure and sees_player and distance_3d < attack_range and _visible_target(destination)
 	if not can_fire:
 		warning = 0.0
 		visor.emission_energy_multiplier = 1.2
@@ -898,7 +994,7 @@ func _ray_reaches_player(start: Vector3, destination: Vector3) -> bool:
 func _visible_target(destination: Vector3) -> bool:
 	var muzzle := cannon.global_position
 	# The model can protrude around corners; validate both the body-to-muzzle and muzzle-to-target paths.
-	var mount := global_position + Vector3.UP * 0.98
+	var mount := _sight_origin()-Vector3.UP*0.36
 	var query := PhysicsRayQueryParameters3D.create(mount, muzzle, SIGHT_MASK, [get_rid()])
 	query.hit_from_inside = true
 	var obstruction := get_world_3d().direct_space_state.intersect_ray(query)

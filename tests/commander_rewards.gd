@@ -27,7 +27,7 @@ func _run() -> void:
 		var boss: CharacterBody3D = world._commander
 		expect(is_instance_valid(boss),"commander spawned at %d"%site)
 		if is_instance_valid(boss):
-			expect(boss.max_health>=600.0 and boss.get_node_or_null("CommanderInsignia")!=null,"armored commander has a distinct rank and health")
+			expect(boss.max_health>=1600.0 and boss.find_child("CommanderCrown",true,false)!=null,"armored commander has a distinct rank and health")
 			var ray := PhysicsRayQueryParameters3D.create(at+Vector3.UP*0.18,at+Vector3.UP*2.0,1,[boss.get_rid()])
 			ray.hit_from_inside = true
 			expect(world.get_world_3d().direct_space_state.intersect_ray(ray).is_empty(),"commander space is playable at %s"%WORLD.POIS[site][0])
@@ -38,9 +38,9 @@ func _run() -> void:
 			await physics_frame
 			world._stream_commander(at)
 			boss = world._commander
-			expect(is_instance_valid(boss) and boss.health==589.0,"wounds persist when the commander streams out")
+			expect(is_instance_valid(boss) and is_equal_approx(boss.health,boss.max_health-31.0),"wounds persist when the commander streams out")
 			if is_instance_valid(boss):
-				boss.take_damage(700.0)
+				boss.take_damage(boss.max_health+10.0)
 			world._stream_commander(Vector3(0,2,0))
 			await physics_frame
 			world._stream_commander(at)

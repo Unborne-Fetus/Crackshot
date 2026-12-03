@@ -1,0 +1,289 @@
+extends "res://scripts/enemy.gd"
+## Fictional elemental bosses. A maximum of five world-space telegraphs per volley.
+const PROFILES := [
+	["CINDER WARDEN","Shard Repeater / Raking Volley",Color("#ff985d"),1660.0,2.03,0.95],
+	["THE FAULTMAKER","Seismic Mortar / Fault Bloom",Color("#ffd061"),2090.0,2.25,1.85],
+	["VEIL MARSHAL","Phase Lance / Crossfire",Color("#c8a5ff"),1610.0,1.94,1.65],
+	["LACUNA REAVER","Ion Cleaver / Impact Rush",Color("#66f0d1"),2010.0,2.23,1.85],
+	["DROWNED SERAPH","Tidal Emitter / Double Surge",Color("#7bcdff"),1850.0,2.11,1.85],
+	["THE RED BASTION","Furnace Spitter / Aegis Ward",Color("#ff6576"),2320.0,2.45,1.65],
+	["GHOSTLIGHT JUSTICAR","Twin Foci / Flanking Shards",Color("#d3ffe0"),1830.0,2.10,1.55],
+	["SCOURGE OF THE CALDERA","Magma Array / Stepping Traps",Color("#ffa159"),2070.0,2.27,2.05],
+	["ASH-MOON REGENT","Coronal Spinner / Blood Moon",Color("#fcbcfd"),1940.0,2.17,1.5],
+	["THE NINEFOLD SANGUINE","Drain Harp / Siphon Seal",Color("#ff819a"),1850.0,2.10,1.75],
+	["NULL SOVEREIGN","Rift Needle / Slipstep",Color("#9ef1fe"),2220.0,2.33,1.6],
+]
+var is_commander := true
+var commander_title := "CINDER WARDEN"
+var commander_ability := "Shard Repeater / Raking Volley"
+var commander_color := Color("#ff985d")
+var commander_telegraph := ""
+var _profile := 0
+var _boss_size := 2.0
+var _boss_hud_hold := 0.0
+var _sequence := 0
+var _ward := 0.0
+var _ward_visual: MeshInstance3D
+var _events: Array[Dictionary] = []
+var _glow: StandardMaterial3D
+
+func configure_commander(profile: int) -> void:
+	_profile = clampi(profile,0,PROFILES.size()-1)
+	var data: Array = PROFILES[_profile]
+	commander_title = data[0]
+	commander_ability = data[1]
+	commander_color = data[2]
+	max_health = data[3]
+	_boss_size = data[4]
+	attack_repeat_delay = data[5]
+	attack_damage = 16.0
+	attack_range = 55.0
+	notice_radius = 124.0
+	pursuit_speed = 6.8
+	spawn_delay = 0.85
+	exterior_creature = true
+	fortress_crowd = false
+	arena_min_z = -INF
+	arena_max_z = INF
+
+func _ready() -> void:
+	super._ready()
+	_visual_root.scale = Vector3.ONE*_boss_size
+	var shapes: Array[CollisionShape3D] = [collision,_head_collision]
+	shapes.append_array(_arm_collisions)
+	for piece: CollisionShape3D in shapes:
+		var body := piece.shape as CapsuleShape3D
+		body.height *= _boss_size
+		body.radius *= _boss_size
+	collision.position.y *= _boss_size
+	_update_collision_pose()
+	_glow = _mat(commander_color,1.7,0.0)
+	var mantle := _mat(Color("#201f2b").lerp(commander_color,0.14),0.15,0.28)
+	var crest := _pivot(_head,"CommanderCrown",Vector3.ZERO)
+	for bit in range(3+_profile%3):
+		var angle := float(bit)*TAU/float(3+_profile%3)
+		var axis := Vector3(cos(angle),0,sin(angle))
+		_fracture(crest,Vector3(.09,.23+.08*(bit%3),.13),axis*.21+Vector3.UP*.33,mantle,Vector3(.23,angle,.27),40+bit)
+		_box(crest,Vector3(.04,.12,.045),axis*.23+Vector3.UP*(.41+.024*bit),_glow)
+	for side: float in [-1.0,1.0]:
+		var wing := _pivot(_finisher_torso,"CommanderMantle",Vector3(side*.31,.40,.15))
+		for j in 3:
+			_fracture(wing,Vector3(.20,.53-.075*j,.09),Vector3(side*.06*j,.15*j,.045*j),mantle,Vector3(.34,side*.29,side*(.43+.14*j)),_profile*3+j)
+			_box(wing,Vector3(.035,.19,.028),Vector3(side*.07*j,.17*j,.096),_glow)
+	var mount := _pivot(cannon,"CommanderProjector",Vector3(0.0,0.08,-0.06))
+	for j in range(1+_profile%4):
+		var spoke := float(j)*TAU/float(1+_profile%4)
+		_cylinder(mount,.035+.009*(_profile%3),.24+.053*(_profile%4),Vector3(cos(spoke)*.105,sin(spoke)*.105,-.14),mantle,Vector3(PI*.5,0,0))
+		_box(mount,Vector3(.04,.06,.026),Vector3(cos(spoke)*.105,sin(spoke)*.105,-.31),_glow)
+	_ward_visual = _make_ring(self,0.14,0.24,commander_color)
+	_ward_visual.position = Vector3.UP*(_boss_size*0.95)
+	_ward_visual.scale = Vector3(6,5,6)
+	_ward_visual.hide()
+
+func _sight_origin() -> Vector3:
+	return global_position+Vector3.UP*1.34*_boss_size
+
+func aim_point() -> Vector3:
+	return global_position+Vector3.UP*0.99*_boss_size
+
+func _fit_shape(hit: CollisionShape3D,pose: Transform3D) -> void:
+	super._fit_shape(hit,Transform3D(pose.basis,pose.origin*_boss_size))
+
+func commander_engaged() -> bool:
+	return enabled and active and visible and (is_pursuing() or _boss_hud_hold>0.0)
+
+func can_be_finished() -> bool:
+	return enabled and health<=max_health*0.15
+
+func reset_enemy() -> void:
+	_clear_patterns()
+	super.reset_enemy()
+	_visual_root.scale = Vector3.ONE*_boss_size
+	_sequence = 0
+	_boss_hud_hold = 0.0
+	attack_repeat_delay = PROFILES[_profile][5]
+
+func take_damage(amount: float) -> void:
+	if enabled and amount>0.0:
+		_boss_hud_hold = 10.0
+	super.take_damage(amount*(0.38 if _ward>0.0 else 1.0))
+	if not enabled:
+		_clear_patterns()
+
+func _advance_shot_death(delta: float) -> void:
+	if _shot_death_time<0.0:
+		return
+	super._advance_shot_death(delta)
+	_visual_root.scale *= _boss_size
+
+func apply_shot_pressure(direction: Vector3,duration: float,impulse: float) -> void:
+	super.apply_shot_pressure(direction,duration*0.42,impulse*0.35)
+
+func _physics_process(delta: float) -> void:
+	super._physics_process(delta)
+	if not enabled or not active or not _valid_target():
+		if not _events.is_empty() or _ward>0.0:
+			_clear_patterns()
+		return
+	_boss_hud_hold = maxf(0.0,_boss_hud_hold-delta)
+	_ward = maxf(0.0,_ward-delta)
+	_ward_visual.visible = _ward>0.0
+	if _ward>0.0:
+		_ward_visual.rotate_y(delta*1.4)
+	for i in range(_events.size()-1,-1,-1):
+		var wave := _events[i]
+		wave.time = float(wave.time)-delta
+		var marker: Node3D = wave.marker
+		if float(wave.time)<=0.0:
+			_events.remove_at(i)
+			_apply_pattern(wave)
+			marker.queue_free()
+		elif String(wave.kind) not in ["line","drain"]:
+			var ratio := clampf(float(wave.time)/float(wave.duration),0.0,1.0)
+			var size := float(wave.radius)*(0.86+0.14*sin((1.0-ratio)*PI))
+			marker.scale = Vector3(size,1,size)
+	if _events.is_empty():
+		commander_telegraph = "AEGIS ACTIVE" if _ward>0.0 else ""
+
+func _valid_target() -> bool:
+	return is_instance_valid(player) and player.get(&"active")==true and player.has_method(&"take_damage") and (not ("health" in player) or float(player.get(&"health"))>0.0)
+
+func _shoot(destination: Vector3) -> void:
+	if not _valid_target() or not _events.is_empty():
+		return
+	_sequence += 1
+	_boss_hud_hold = 10.0
+	_recoil = 1.0
+	var start := cannon.global_position
+	var feet := player.global_position
+	var forward := Vector3(feet.x-global_position.x,0,feet.z-global_position.z).normalized()
+	var across := forward.cross(Vector3.UP)
+	match _profile:
+		0:
+			commander_telegraph = "RAKING VOLLEY"
+			for j in 3:
+				_queue_line(start+across*(j-1)*0.65,destination+across*(j-1)*1.6,.20+.22*j,10.0,0.48)
+		1:
+			commander_telegraph = "FAULT BLOOM"
+			_queue_zone(feet,.94,5.8,43.0,"zone")
+		2:
+			commander_telegraph = "LANCE CROSSFIRE"
+			_queue_line(start-across*2.0,destination+across*1.5,.54,25.0,0.72)
+			_queue_line(start+across*2.0,destination-across*1.5,1.02,24.0,0.72)
+		3:
+			commander_telegraph = "IMPACT RUSH"
+			_queue_zone(global_position.lerp(feet,.82),.65,3.25,34.0,"rush")
+		4:
+			commander_telegraph = "DOUBLE SURGE / LEAVE THE RING"
+			_queue_zone(feet,.48,2.55,23.0,"zone")
+			_queue_zone(feet,.98,5.05,28.0,"ring")
+		5:
+			commander_telegraph = "FURNACE WARD"
+			_ward = 1.15
+			_queue_zone(feet,.84,4.0,38.0,"zone")
+		6:
+			commander_telegraph = "FLANKING SHARDS"
+			_queue_zone(feet-across*2.7,.56,2.95,24.0,"zone")
+			_queue_zone(feet+across*2.7,.76,2.95,24.0,"zone")
+			_queue_line(start,destination,1.15,28.0,.58)
+		7:
+			commander_telegraph = "MAGMA STEPPING TRAPS"
+			for j in 4:
+				_queue_zone(feet+forward*(j-1)*2.9,.45+.18*j,2.15,27.0,"zone")
+		8:
+			commander_telegraph = "BLOOD MOON" if health<max_health*0.5 else "CORONAL BURST"
+			attack_repeat_delay = 0.92 if health<max_health*0.5 else 1.5
+			for j in (5 if health<max_health*.5 else 3):
+				_queue_line(start,destination+across*(j-1)*0.80,.24+j*.12,12.0,.82)
+		9:
+			commander_telegraph = "SIPHON SEAL"
+			_queue_line(start,destination,.66,32.0,.75,"drain")
+			_queue_zone(feet+forward*2.0,.97,2.15,20.0,"zone")
+		10:
+			commander_telegraph = "RIFT SLIPSTEP"
+			_queue_line(start,destination,.28,15.0,.54)
+			_queue_zone(global_position+across*(4.4 if _sequence%2==0 else -4.4),.62,2.8,27.0,"blink")
+
+func _make_ring(holder: Node3D,inner: float,outer: float,tint: Color) -> MeshInstance3D:
+	var mark := MeshInstance3D.new()
+	var rings := TorusMesh.new()
+	rings.inner_radius = inner
+	rings.outer_radius = outer
+	rings.rings = 24
+	rings.ring_segments = 8
+	mark.mesh = rings
+	mark.material_override = _mat(tint,2.4,0.0)
+	mark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	holder.add_child(mark)
+	return mark
+
+func _queue_zone(at: Vector3, wait: float, radius: float, damage: float,kind: String) -> void:
+	var ignored: Array[RID] = [get_rid()]
+	if player is CollisionObject3D:
+		ignored.append((player as CollisionObject3D).get_rid())
+	var probe := PhysicsRayQueryParameters3D.create(at+Vector3.UP*0.38,at-Vector3.UP*4.0,1,ignored)
+	var floor_hit := get_world_3d().direct_space_state.intersect_ray(probe)
+	if floor_hit.is_empty():
+		return
+	var target: Vector3 = floor_hit.position
+	var mark := _make_ring(self,0.96,1.0,commander_color)
+	mark.top_level = true
+	mark.global_position = target+Vector3.UP*.075
+	mark.scale = Vector3(radius,1,radius)
+	_events.append({"marker":mark,"time":wait,"duration":wait,"target":target,"radius":radius,"damage":damage,"kind":kind})
+
+func _queue_line(start: Vector3,end: Vector3,wait: float,damage: float,radius: float,kind: String="line") -> void:
+	var line := end-start
+	if line.length_squared()<.01:
+		return
+	var mark := _box(self,Vector3(.052,.052,line.length()+.88),Vector3.ZERO,_glow)
+	mark.top_level = true
+	mark.global_transform = Transform3D(Basis(Quaternion(Vector3.BACK,line.normalized())),(start+end)*0.5)
+	_events.append({"marker":mark,"time":wait,"duration":wait,"start":start,"target":end,"radius":radius,"damage":damage,"kind":kind})
+
+func _apply_pattern(wave: Dictionary) -> void:
+	if not _valid_target():
+		return
+	var target: Vector3 = wave.target
+	var from: Vector3 = wave.get("start",global_position+Vector3.UP*0.9)
+	var radius: float = wave.radius
+	var kind: String = wave.kind
+	var aim := _player_center()
+	if kind in ["line","drain"]:
+		var direction := from.direction_to(target)
+		var nearest := Geometry3D.get_closest_point_to_segment(aim,from,target+direction*1.2)
+		if nearest.distance_squared_to(aim)>radius*radius or not _ray_reaches_player(from,aim):
+			return
+	else:
+		if kind in ["blink","rush"]:
+			var travel := target-global_position
+			travel.y = 0.0
+			travel = travel.limit_length(5.5 if kind=="blink" else 8.5)
+			if absf(target.y-global_position.y)<0.95 and not test_move(global_transform,travel):
+				global_position += travel
+				reset_physics_interpolation()
+			from = global_position+Vector3.UP*.8
+		else:
+			from = target+Vector3.UP*.25
+		var horizontal := Vector2(aim.x-target.x,aim.z-target.z).length()
+		if horizontal>radius or (kind=="ring" and horizontal<2.5) or absf(player.global_position.y-target.y)>1.40:
+			return
+		if not _ray_reaches_player(_sight_origin(),aim):
+			return
+		if from.distance_squared_to(aim)>0.01 and not _ray_reaches_player(from,aim):
+			return
+	var old_hp := float(player.get(&"health")) if "health" in player else -1.0
+	player.call(&"take_damage",float(wave.damage))
+	if kind=="drain" and (old_hp<0.0 or float(player.get(&"health"))<old_hp):
+		health = minf(max_health,health+120.0)
+
+func _clear_patterns() -> void:
+	for item: Dictionary in _events:
+		var mark: Node3D = item.marker
+		if is_instance_valid(mark):
+			mark.queue_free()
+	_events.clear()
+	commander_telegraph = ""
+	_ward = 0.0
+	if is_instance_valid(_ward_visual):
+		_ward_visual.hide()

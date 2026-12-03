@@ -4,7 +4,15 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
-## Field Test 16 (v0.16.0)
+## Field Test 17 (v0.17.0)
+
+- **Farline rifle:** 2×, 4×, 6×, 8×, or 10× optical zoom. Press **Z** to cycle or scroll while aiming to step both ways. Standard reach is 3,281 feet (4,593 in super), with at most 3% damage falloff. A confirmed head hit on a living enemy refills all six rounds, including if that shot used the last round. Terrain and hard cover still block it.
+- **Gridline automatic:** no magazine reload. Sustained fire builds heat until the weapon temporarily locks. Burst fire or switching weapons lets it cool. The separate commander Minigun still has its own behavior.
+- **Breakbeam shotgun:** two quick shots before a 0.32-second pump cycle. The support hand slides with the fore-end. Point-blank contact still drops common enemies in one shot; commanders don't use that instant-kill rule.
+- Remnants patrol until they spot you, then keep pursuing even after they lose sight. Their shots still require real visibility. Outdoor spotting reaches up to 410 feet; standard outdoor attacks reach 161 feet.
+- The eleven commanders have enlarged models and fitted hitboxes, individual boss bars, and different telegraphed attacks. Rewards, outpost locations, and respawn rules carry forward. A close-range finisher opens up at 15% boss health.
+
+## Field Test 16 foundation
 
 - Outposts now mix 4–25 playable stories and distribute defenders across both streets and floors. The perimeter is 164 feet tall. Local breaches keep their exact shape, but the runtime recycles old physical rubble and converts older damaged bays into static collision.
 - Each of the eleven forts has one commander with a distinct unlock. The first five are Minigun, Rocket Launcher, Grapple, Motorcycle, and Glider. Six other forts unlock permanent movement, defense, or recovery upgrades. Press **B** to cycle acquired gear and **V** to use traversal gear. Unlocks are stored in this installation; browser and Windows saves are separate.
@@ -40,6 +48,7 @@ Four rebuilt weapon silhouettes and animated reloads, distance-based footfalls, 
 | Space | Jump; press again in midair to double-jump |
 | Left click | Fire |
 | Right click (hold) | Aim down sights; scope on the rifle |
+| Z / wheel while scoped | Rifle zoom: 2×, 4×, 6×, 8× or 10× |
 | F | Fast close-range finisher, protected during the animation |
 | Q | Dash in your input direction, or forward with no input |
 | M (hold) | Open the Ashfall Basin field atlas |

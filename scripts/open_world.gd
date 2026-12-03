@@ -11,6 +11,7 @@ const FrontierLand = preload("res://scripts/frontier_landscape.gd")
 const FrontierOutposts = preload("res://scripts/frontier_outposts.gd")
 const GroundShader = preload("res://shaders/basin_ground.gdshader")
 const Guard = preload("res://scripts/enemy.gd")
+const Commander = preload("res://scripts/commander.gd")
 const SIDE_METERS := 1609.344 * sqrt(40.0)
 const HALF := SIDE_METERS * 0.5
 const NORTH := -191.5
@@ -34,8 +35,8 @@ const FORT_MARGIN := 108.0
 const FORT_DEFENDER_MULTIPLIER := 4
 const FORT_ACTIVE_MAX := 44
 const FORT_VISIBLE_MAX := 52
-const FORT_WAKE_RADIUS := 103.0
-const FORT_RELEASE_RADIUS := 131.0
+const FORT_WAKE_RADIUS := 147.0
+const FORT_RELEASE_RADIUS := 177.0
 const FORT_GUARD_ID_START := 40000
 const COMMANDER_ID := 900000
 const COMMANDER_REWARDS := [&"minigun",&"rocket",&"grapple",&"motorcycle",&"glider",&"aegis",&"impulse",&"trailblazer",&"overdrive",&"medweave",&"phase"]
@@ -156,6 +157,10 @@ var _stream_pace := 0
 var _commander: CharacterBody3D
 var _commander_site := -1
 var _commander_hp: Dictionary = {}
+var _optics_cells: Array[Vector2i] = []
+var _retained_pursuers: Dictionary = {}
+var _far_pursuit_clock := 0
+var _optics_fort_guard: Dictionary = {}
 var _site_cells: Dictionary = {}
 var _site_heights: PackedFloat32Array
 var _sign_links: Dictionary = {}
@@ -476,10 +481,62 @@ func _fort_slots(key: Vector2i,index: int) -> Array[Vector3]:
 		_fort_sockets[key] = FortDistrict.garrison_sockets(origin,extent,POIS[index][1],index,Callable(self,&"_rendered_height"))
 	return _fort_sockets[key]
 
-func _drop_fort_guard(id: String) -> void:
+func _keep_chase(guard: CharacterBody3D) -> bool:
+	if not is_instance_valid(guard) or not guard.is_pursuing():
+		return false
+	var id: String = guard.get_meta(&"encounter_id","")
+	if not id.is_empty():
+		_retained_pursuers[id] = guard
+	if guard.get_parent()!=self:
+		guard.reparent(self,true)
+	return true
+
+func clear_pursuers() -> void:
+	for enemy: CharacterBody3D in enemies:
+		if is_instance_valid(enemy):
+			enemy.clear_pursuit()
+
+func _step_far_pursuit(at: Vector3, enabled: bool) -> void:
+	_far_pursuit_clock = posmod(_far_pursuit_clock+1,15)
+	if not enabled or _far_pursuit_clock!=0:
+		return
+	for id: String in _retained_pursuers.keys():
+		var e: CharacterBody3D = _retained_pursuers[id]
+		if not is_instance_valid(e):
+			_retained_pursuers.erase(id)
+			continue
+		if not e.enabled and e.visible:
+			continue
+		if not e.enabled or not e.is_pursuing():
+			_retained_pursuers.erase(id)
+			if e!=_commander:
+				enemies.erase(e)
+				e.queue_free()
+			continue
+		var mapped := _map(e.global_position)
+		if colliders.has(_cell(mapped)):
+			continue
+		# Distant, unloaded wilderness pursuit advances at a low rate. Never
+		# jump elevations, cross fortress walls, or animate invisible actors.
+		var current := _rendered_height(mapped)
+		if absf(e.global_position.y-current)>3.0:
+			continue
+		var facing := (_map(at)-mapped).normalized()
+		for turn: float in [0.0,0.58,-0.58,1.12,-1.12]:
+			var next := mapped+facing.rotated(turn)*float(e.pursuit_speed)*0.24
+			if fort_index_at(next)!=fort_index_at(mapped):
+				continue
+			var h := _rendered_height(next)
+			if absf(h-current)<1.2 and h>WATER_LEVEL+0.5:
+				e.global_position = _world(next,h+0.10)
+				break
+
+func _drop_fort_guard(id: String, preserve: bool = true) -> void:
 	if not _fort_live.has(id):
 		return
 	var guard: CharacterBody3D = _fort_live[id]
+	if preserve and _keep_chase(guard):
+		return
 	_fort_live.erase(id)
 	enemies.erase(guard)
 	if is_instance_valid(guard):
@@ -502,11 +559,13 @@ func _stream_fort_garrison(at: Vector3,center: Vector2i) -> void:
 			_fort_live.erase(id)
 			continue
 		var d := guard.global_position.distance_squared_to(at)
-		if d>FORT_RELEASE_RADIUS*FORT_RELEASE_RADIUS:
+		if d>FORT_RELEASE_RADIUS*FORT_RELEASE_RADIUS and not guard.is_pursuing() and id not in _optics_fort_guard.values():
 			_drop_fort_guard(id)
 		elif guard.enabled:
+			if d>200.0*200.0:
+				continue
 			current_count += 1
-			if d>farthest_d:
+			if d>farthest_d and not guard.is_pursuing():
 				farthest_d = d
 				farthest_id = id
 		elif not guard.visible or _fort_live.size()>FORT_VISIBLE_MAX-3:
@@ -541,7 +600,7 @@ func _stream_fort_garrison(at: Vector3,center: Vector2i) -> void:
 	if current_count>=FORT_ACTIVE_MAX and not farthest_id.is_empty() and farthest_d>98.0*98.0 and farthest_d>float(candidates[0].distance)+22.0*22.0:
 		_drop_fort_guard(farthest_id)
 		current_count -= 1
-	for n in mini(5,mini(candidates.size(),mini(FORT_ACTIVE_MAX-current_count,FORT_VISIBLE_MAX-_fort_live.size()))):
+	for n in mini(5,mini(candidates.size(),mini(FORT_ACTIVE_MAX-current_count,FORT_VISIBLE_MAX-current_count))):
 		var c: Dictionary = candidates[n]
 		var key: Vector2i = c.key
 		var p: Vector3 = c.point
@@ -905,7 +964,7 @@ func update_view(player_position: Vector3, ai_enabled: bool) -> void:
 		_refresh_proxies(center)
 		for key: Vector2i in chunks.keys():
 			var diff: Vector2i = (key - center).abs()
-			if maxi(diff.x, diff.y) > VIEW_RADIUS + 1:
+			if maxi(diff.x, diff.y) > VIEW_RADIUS + 1 and key not in _optics_cells:
 				_forget_chunk(key)
 		# Make the walkable ring safe immediately, then stream distant ray
 		# blockers and guards as a separate budget. The 2-tile radius covers
@@ -927,7 +986,7 @@ func update_view(player_position: Vector3, ai_enabled: bool) -> void:
 				_drop_encounters(key)
 		for key: Vector2i in colliders.keys():
 			var diff: Vector2i = (key-center).abs()
-			if maxi(diff.x,diff.y)>SHOT_RADIUS:
+			if maxi(diff.x,diff.y)>SHOT_RADIUS and key not in _optics_cells:
 				_set_collision(key,false)
 		for radius in range(WALK_RADIUS+1,VIEW_RADIUS+1):
 			for y in range(-radius,radius+1):
@@ -949,13 +1008,88 @@ func update_view(player_position: Vector3, ai_enabled: bool) -> void:
 		_step_coarse(center)
 	_stream_fort_garrison(player_position,center)
 	_stream_commander(player_position)
+	_step_far_pursuit(player_position,ai_enabled)
 	var fort := fort_index_at(mapped)
 	_near_site = fort if fort>=0 else nearest_site(mapped,88.0)
 	for enemy: CharacterBody3D in enemies:
 		if is_instance_valid(enemy):
 			var dif := enemy.global_position - player_position
-			var radius := 75.0 if enemy==_commander else 62.0
-			enemy.active = ai_enabled and dif.length_squared() < radius*radius
+			var radius := 156.0 if enemy==_commander else 143.0
+			var chasing: bool = enemy.is_pursuing()
+			var has_footing := colliders.has(_cell(_map(enemy.global_position)))
+			enemy.active = ai_enabled and has_footing and (chasing or dif.length_squared()<radius*radius)
+			if chasing and not has_footing:
+				_keep_chase(enemy)
+
+func long_range_obstruction(start: Vector3,end: Vector3) -> Vector3:
+	if not contains_position(start):
+		return end
+	var run := start.distance_to(end)
+	var count := ceili(run/4.0)
+	for i in range(1,count+1):
+		var point := start.lerp(end,float(i)/count)
+		var p := _map(point)
+		if not contains_position(point):
+			return point
+		# Exact ray collision owns already loaded terrain, including tunnels.
+		if colliders.has(_cell(p)):
+			continue
+		var h := _rendered_height(p)
+		if point.y < h-0.12:
+			return point
+	return end
+
+func warm_optics(at: Vector3, direction: Vector3, scoped: bool) -> void:
+	var wanted: Array[Vector2i] = []
+	if scoped and contains_position(at):
+		for distance: float in [240.0,340.0,440.0,540.0,640.0,740.0,840.0,940.0,1040.0,1140.0,1240.0,1340.0]:
+			var point := at+direction*distance
+			if not contains_position(point):
+				break
+			var p := _map(point)
+			if point.y < _rendered_height(p)-1.0:
+				break
+			var key := _cell(p)
+			if key not in wanted:
+				wanted.append(key)
+	for key: Vector2i in _optics_cells:
+		if key in wanted:
+			continue
+		var d := (key-_focus).abs()
+		if chunks.has(key) and maxi(d.x,d.y)>VIEW_RADIUS:
+			_forget_chunk(key)
+		elif maxi(d.x,d.y)>SHOT_RADIUS:
+			_set_collision(key,false)
+		_optics_fort_guard.erase(key)
+	_optics_cells = wanted
+	# One cell per optics tick, even on a high overlook. Native fine collision
+	# and one slot from the real garrison allow distant scope kills.
+	for key: Vector2i in wanted:
+		if not colliders.has(key):
+			_ensure_chunk(key)
+			_set_collision(key,true)
+			_warm_far_garrison(key)
+			break
+
+func _warm_far_garrison(key: Vector2i) -> void:
+	var count := int(_fort_tile_counts.get(key,0))
+	if count<=0 or _optics_fort_guard.has(key):
+		return
+	var site: int = _fort_cells[key][0]
+	var unit := _fort_unit_id(site,key)
+	var positions := _fort_slots(key,site)
+	for slot in mini(count,positions.size()):
+		var id := "%d:%d"%[unit,slot]
+		if _fort_live.has(id) or _defeated.has(id):
+			continue
+		var p := positions[slot]
+		var loose: Array[CharacterBody3D] = []
+		var g := _spawn_guard(chunks[key],unit,slot,Vector2(p.x,p.z),_origin(key),loose,p.y)
+		if is_instance_valid(g):
+			g.health = float(_fort_wounds.get(id,g.max_health))
+			_fort_live[id] = g
+			_optics_fort_guard[key] = id
+			break
 
 func _coarse_key(cell: Vector2i) -> Vector2i:
 	return Vector2i(floori(float(cell.x)/COARSE_GROUP_SIZE),floori(float(cell.y)/COARSE_GROUP_SIZE))
@@ -1236,6 +1370,8 @@ func _drop_encounters(key: Vector2i) -> void:
 	if not _encounter_keys.has(key):
 		return
 	for enemy: CharacterBody3D in _encounter_keys[key]:
+		if _keep_chase(enemy):
+			continue
 		enemies.erase(enemy)
 		if is_instance_valid(enemy):
 			enemy.active = false
@@ -1626,7 +1762,13 @@ func _populate_encounters(key: Vector2i) -> void:
 func _stream_commander(at: Vector3) -> void:
 	var site := fort_index_at(_map(at))
 	if is_instance_valid(_commander):
-		var far := _commander.global_position.distance_squared_to(at)>175.0*175.0
+		if _keep_chase(_commander):
+			if site<0 or site==_commander_site:
+				return
+			_commander = null
+			_commander_site = -1
+	if is_instance_valid(_commander):
+		var far := _commander.global_position.distance_squared_to(at)>193.0*193.0
 		if _commander_site==site and not far:
 			return
 		if _commander.enabled:
@@ -1644,13 +1786,30 @@ func _stream_commander(at: Vector3) -> void:
 	if not colliders.has(key):
 		return
 	var y := _rendered_height(position_on_map)
-	if _world(position_on_map,y).distance_squared_to(at)>130.0*130.0:
+	if _world(position_on_map,y).distance_squared_to(at)>148.0*148.0:
 		return
+	var boss_id := "%d:0"%[COMMANDER_ID+site]
+	var existed := _retained_pursuers.has(boss_id)
 	var spawned: Array[CharacterBody3D] = []
-	_commander = _spawn_guard(chunks[key],COMMANDER_ID+site,0,position_on_map,_origin(key),spawned,y)
+	_commander = _spawn_guard(self,COMMANDER_ID+site,0,position_on_map,Vector2.ZERO,spawned,y)
 	_commander_site = site
-	if is_instance_valid(_commander):
+	if is_instance_valid(_commander) and not existed:
 		_commander.health = float(_commander_hp.get(site,_commander.max_health))
+
+func commander_in_combat(at: Vector3) -> CharacterBody3D:
+	var selected: CharacterBody3D
+	var best := 180.0*180.0
+	var candidates := [_commander]
+	for node: CharacterBody3D in _retained_pursuers.values():
+		if is_instance_valid(node) and node.has_method(&"commander_engaged"):
+			candidates.append(node)
+	for node: CharacterBody3D in candidates:
+		if is_instance_valid(node) and node.commander_engaged():
+			var d := at.distance_squared_to(node.global_position)
+			if d<best:
+				best = d
+				selected = node
+	return selected
 
 func _spawn_guard(holder: Node3D, id: int, index: int, pos: Vector2, cell_origin: Vector2, bucket: Array[CharacterBody3D], platform: float=INF) -> CharacterBody3D:
 	var h := _rendered_height(pos) if platform==INF else platform
@@ -1659,7 +1818,14 @@ func _spawn_guard(holder: Node3D, id: int, index: int, pos: Vector2, cell_origin
 	if h < WATER_LEVEL + 0.8 or (id>=10000 and not crowd and h>258.0):
 		return null
 	var guard_id := "%d:%d" % [id,index]
-	var e = Guard.new()
+	if _retained_pursuers.has(guard_id):
+		var linked: CharacterBody3D = _retained_pursuers[guard_id]
+		if is_instance_valid(linked) and linked.enabled:
+			return linked
+		_retained_pursuers.erase(guard_id)
+	if _defeated.has(guard_id):
+		return null
+	var e = Commander.new() if commander else Guard.new()
 	e.name = "WildRemnant_%d_%d" % [id,index]
 	e.exterior_creature = true
 	e.fortress_crowd = crowd
@@ -1670,23 +1836,13 @@ func _spawn_guard(holder: Node3D, id: int, index: int, pos: Vector2, cell_origin
 	e.attack_repeat_delay = 2.36 + (index%6 if crowd else index)*0.14
 	if commander:
 		e.name = "FortressCommander_%d"%(id-COMMANDER_ID)
-		e.max_health = 620.0
-		e.attack_damage = 22.0
-		e.attack_repeat_delay = 1.38
-		e.spawn_delay = 0.6
-		var mark := Label3D.new()
-		mark.name = "CommanderInsignia"
-		mark.position = Vector3.UP*2.9
-		mark.text = "◆  COMMANDER"
-		mark.font_size = 37
-		mark.pixel_size = 0.011
-		mark.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		mark.modulate = Color("#ffbb67")
-		e.add_child(mark)
-	e.notice_radius = 26.0
-	e.arena_min_z = NORTH-pos.y-16.0
-	e.arena_max_z = NORTH-pos.y+16.0
-	e.position = _world(pos-cell_origin, h+0.11) - Vector3(0,0,NORTH)
+		e.configure_commander(FORT_IDS.find(id-COMMANDER_ID))
+	else:
+		e.notice_radius = 125.0
+		e.attack_range = 49.0
+	e.position = _world(pos-cell_origin,h+0.11)
+	if holder!=self:
+		e.position.z -= NORTH
 	holder.add_child(e)
 	e.active = false
 	e.defeated.connect(func():
@@ -1712,13 +1868,19 @@ func reset_encounters() -> void:
 	_defeated.clear()
 	_commander_hp.clear()
 	if is_instance_valid(_commander):
+		_retained_pursuers.erase(_commander.get_meta(&"encounter_id",""))
 		enemies.erase(_commander)
 		_commander.queue_free()
 		_commander = null
 		_commander_site = -1
 	_secured.clear()
 	for id: String in _fort_live.keys():
-		_drop_fort_guard(id)
+		_drop_fort_guard(id,false)
+	for e: CharacterBody3D in _retained_pursuers.values():
+		if is_instance_valid(e):
+			enemies.erase(e)
+			e.queue_free()
+	_retained_pursuers.clear()
 	_fort_wounds.clear()
 	for enemy: CharacterBody3D in enemies:
 		if is_instance_valid(enemy):
