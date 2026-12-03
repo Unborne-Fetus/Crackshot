@@ -71,6 +71,8 @@ var _finisher_style: int = 0
 var _next_finisher: int = 0
 var _melee_target: CollisionObject3D
 var _glove: Node3D
+var _melee_boot: Node3D
+var _melee_palm: Node3D
 var _grab_glove: Node3D
 var _grab_fingers: Array[Node3D] = []
 var _finisher_basis := Basis.IDENTITY
@@ -324,7 +326,8 @@ func _process(delta: float) -> void:
 	if is_melee_active():
 		melee_lower = smoothstep(0.0, 0.085, _melee_elapsed) * (1.0 - smoothstep(MELEE_RECOVERY_START, MELEE_DURATION, _melee_elapsed))
 	_grenade_stow = move_toward(_grenade_stow, 1.0 if is_grenade_prepared() else 0.0, delta * 9.0)
-	var dip: float = _equip_remaining * 0.85 + melee_lower * 0.52 + smoothstep(0.0, 1.0, _grenade_stow) * 0.26
+	var stock_sweep := is_melee_active() and _finisher_style == FINISHERS.STOCK
+	var dip: float = (0.0 if stock_sweep else _equip_remaining * 0.85 + melee_lower * 0.52) + smoothstep(0.0, 1.0, _grenade_stow) * 0.26
 	var loading: bool = _reload_remaining > 0.0 and _reload_slot == slot
 	var reload_fraction: float = 1.0 - _reload_remaining / float(WEAPONS[slot]["reload"]) if loading else 0.0
 	var hands_working: float = sin(reload_fraction * PI) if loading else 0.0
@@ -348,9 +351,14 @@ func _process(delta: float) -> void:
 	rest = rest.lerp(CHEST_POSE, chest)
 	var changeover: float = sin(PI * _super_blend)
 	var target_pos := rest + Vector3(cos(t * 0.5) * bob_intensity - hands_working * 0.065, sin(t) * bob_intensity - dip - changeover * 0.047 + hands_working * 0.008, _shot_pose * 0.12 + changeover * 0.035)
-	_view.position = _view.position.lerp(target_pos, 1.0 - exp(-delta * 24.0))
+	var stock_pose: Dictionary = FINISHERS.hands(_finisher_style, _melee_elapsed / MELEE_DURATION) if stock_sweep else {}
+	if stock_sweep:
+		target_pos = REST_POSE + (stock_pose.weapon_pos as Vector3)
+	_view.position = _view.position.lerp(target_pos, 1.0 - exp(-delta * (44.0 if stock_sweep else 24.0)))
 	var rifle_tuck := Vector3(0.20, 0.91, -0.42) * chest
 	_view.rotation = Vector3(_shot_pose * 0.12 + dip * 1.3 - hands_working * 0.055 + changeover * 0.18, hands_working * 0.13, cos(t * 0.5) * bob_intensity * 0.55 - hands_working * 0.24 + changeover * 0.13) + rifle_tuck
+	if stock_sweep:
+		_view.rotation = stock_pose.weapon_rot
 	_apply_finisher_hands()
 
 func is_super_handling() -> bool:
@@ -362,15 +370,25 @@ func is_super_handling() -> bool:
 func _apply_finisher_hands() -> void:
 	if not is_instance_valid(_glove) or not is_instance_valid(_grab_glove):
 		return
-	_glove.visible = is_melee_active()
-	_grab_glove.visible = is_melee_active()
 	if not is_melee_active():
+		_glove.hide()
+		_grab_glove.hide()
+		_melee_boot.hide()
+		_melee_palm.hide()
 		return
 	var pose: Dictionary = FINISHERS.hands(_finisher_style, _melee_elapsed / MELEE_DURATION)
+	_glove.visible = pose.right_visible and not pose.right_palm
+	_grab_glove.visible = pose.left_visible
+	_melee_palm.visible = pose.right_palm
+	_melee_boot.visible = _finisher_style == FINISHERS.BOOT
 	_grab_glove.position = pose.left
 	_grab_glove.rotation = pose.left_rotation
 	_glove.position = pose.right
 	_glove.rotation = pose.right_rotation
+	_melee_palm.position = pose.right
+	_melee_palm.rotation = pose.right_rotation
+	_melee_boot.position = pose.boot
+	_melee_boot.rotation = pose.boot_rotation
 	for finger: Node3D in _grab_fingers:
 		finger.rotation.x = pose.finger_angle
 
@@ -389,9 +407,9 @@ func _tick_finisher(previous: float, delta: float) -> void:
 	if t >= MELEE_IMPACT:
 		var hit_time: float = t - MELEE_IMPACT
 		impact = smoothstep(0.0, 0.035, hit_time) * cos(hit_time * 20.0) * exp(-hit_time * 10.0)
-	# The first beat of Twin Tap staggers the shell without dealing damage.
+	# A visual feint can move the shell without dealing damage.
 	var early_beat := FINISHERS.preview_beat(_finisher_style, t / MELEE_DURATION)
-	var lowering := smoothstep(0.91, MELEE_DURATION, t)
+	var lowering := smoothstep(FINISHERS.shutdown_start(_finisher_style), MELEE_DURATION, t)
 	if is_instance_valid(_melee_target):
 		if _melee_target.has_method(&"pose_finisher"):
 			_melee_target.call(&"pose_finisher", brace * FINISHERS.brace_scale(_finisher_style), impact * FINISHERS.impact_scale(_finisher_style) + early_beat * 0.38, lowering)
@@ -401,8 +419,10 @@ func _tick_finisher(previous: float, delta: float) -> void:
 			var desired := Vector3(clampf(atan2(aim.y, depth), -0.46, 0.42), clampf(-atan2(aim.x, depth), -0.57, 0.57), 0.0)
 			_finisher_focus = _finisher_focus.lerp(desired, 1.0 - exp(-12.0 * delta))
 			var focus_weight := smoothstep(0.02, 0.24, t) * (1.0 - lowering)
-			var offset := Vector3(-0.033 * brace, -0.055 * brace + 0.026 * impact, 0.045 * impact)
-			_actor.call(&"set_finisher_camera", offset, _finisher_focus * focus_weight + FINISHERS.camera_angle(_finisher_style, brace, impact, early_beat))
+			var camera_scale := 0.23 if "camera_motion" in _actor and not bool(_actor.get("camera_motion")) else 1.0
+			var offset := FINISHERS.camera_offset(_finisher_style, brace, impact) * camera_scale
+			var accent := FINISHERS.camera_angle(_finisher_style, brace, impact, early_beat) * camera_scale
+			_actor.call(&"set_finisher_camera", offset, _finisher_focus * focus_weight + accent)
 
 func _aim_point(node: Node3D) -> Vector3:
 	if node.has_method(&"aim_point"):
@@ -500,6 +520,10 @@ func _finish_melee() -> void:
 		_glove.hide()
 	if is_instance_valid(_grab_glove):
 		_grab_glove.hide()
+	if is_instance_valid(_melee_boot):
+		_melee_boot.hide()
+	if is_instance_valid(_melee_palm):
+		_melee_palm.hide()
 
 func _exit_tree() -> void:
 	_finish_melee()
@@ -578,10 +602,13 @@ func _resolve_melee_hit() -> void:
 	_melee_target.call(&"take_damage", 1000000.0)
 	if alive_before and float(_melee_target.get("health")) <= 0.0 and _actor.has_method(&"add_melee_kill"):
 		_actor.call(&"add_melee_kill")
-	_play_sound(&"blade", 0.82, -8.0)
+	var weight: float = [0.82, 1.01, 0.62, 0.74, 1.12, 0.69][_finisher_style]
+	var tint: Color = [Color("#9fffd2"), Color("#c9f5ff"), Color("#ed9864"),
+		Color("#ffb771"), Color("#9ad9ff"), Color("#b4f5bc")][_finisher_style]
+	_play_sound(&"blade", weight, -8.0)
 	hit_flash = 0.28
 	_puff(contact, Color("#fff5ca"), 0.23, 0.14, 1.6)
-	_puff(contact, Color("#9fffd2"), 0.30, 0.27, 1.6)
+	_puff(contact, tint, 0.30, 0.27, 1.6)
 	for index: int in range(5):
 		var sparkle := contact + Vector3(cos(float(index) * TAU / 5.0), 0.4, sin(float(index) * TAU / 5.0)) * 0.16
 		_puff(sparkle, Color("#ffad69"), 0.07, 0.18, 1.8)
@@ -1034,6 +1061,31 @@ func _build_melee_glove() -> void:
 		_grab_fingers.append(finger_joint)
 	_box(_grab_glove, Vector3(0.10, -0.055, -0.04), Vector3(0.048, 0.064, 0.099), dark)
 	_grab_glove.hide()
+
+	_melee_palm = Node3D.new()
+	_melee_palm.name = "FinisherOpenPalm"
+	_camera.add_child(_melee_palm)
+	_box(_melee_palm, Vector3(0, -0.069, 0.102), Vector3(0.155, 0.136, 0.323), dark)
+	_box(_melee_palm, Vector3(0, -0.03, -0.049), Vector3(0.183, 0.109, 0.139), armor)
+	_box(_melee_palm, Vector3(0, 0.027, -0.057), Vector3(0.104, 0.009, 0.056), light)
+	for i: int in range(4):
+		_box(_melee_palm, Vector3(-0.063 + float(i) * 0.042, -0.026, -0.161), Vector3(0.032, 0.047, 0.096 - absf(1.5 - float(i)) * 0.014), armor)
+	_box(_melee_palm, Vector3(-0.103, -0.05, -0.041), Vector3(0.055, 0.063, 0.105), dark).rotation.y = -0.46
+	_melee_palm.hide()
+
+	_melee_boot = Node3D.new()
+	_melee_boot.name = "FinisherArmoredBoot"
+	_camera.add_child(_melee_boot)
+	var sole := _mat(Color("#172126"), 0.0, 0.86)
+	_box(_melee_boot, Vector3(0.004, -0.045, -0.019), Vector3(0.187, 0.093, 0.348), dark)
+	_box(_melee_boot, Vector3(0.006, -0.093, -0.032), Vector3(0.208, 0.037, 0.380), sole)
+	_box(_melee_boot, Vector3(0.005, -0.033, -0.165), Vector3(0.182, 0.073, 0.097), armor).rotation.x = -0.11
+	_box(_melee_boot, Vector3(0.003, 0.007, 0.078), Vector3(0.171, 0.136, 0.172), dark).rotation.x = 0.26
+	_box(_melee_boot, Vector3(0.001, -0.036, 0.186), Vector3(0.19, 0.158, 0.32), dark).rotation.x = -0.18
+	_box(_melee_boot, Vector3(0.002, 0.045, 0.211), Vector3(0.135, 0.044, 0.222), armor).rotation.x = -0.15
+	for i: int in range(5):
+		_box(_melee_boot, Vector3(0.005, -0.114, -0.164 + float(i) * 0.062), Vector3(0.204, 0.015, 0.023), sole)
+	_melee_boot.hide()
 
 func _explode(origin: Vector3) -> void:
 	_play_sound(&"blast", 1.0, -11.5)

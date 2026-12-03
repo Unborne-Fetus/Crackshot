@@ -3,6 +3,7 @@ extends Node3D
 const PLAYER = preload("res://scripts/player.gd")
 const ARSENAL = preload("res://scripts/arsenal.gd")
 const ARENA = preload("res://scripts/arena.gd")
+const ATLAS = preload("res://scripts/basin_atlas.gd")
 
 const AQUA := Color("#90f5ef")
 const GOLD := Color("#ffcc73")
@@ -19,7 +20,8 @@ var player
 var arsenal
 var arena
 var current_range: int = ARENA.RangeId.PLATES
-const RANGE_NAMES := ["PRESSURE HALL", "SENTRY FOUNDRY", "TUTORIAL", "ASHFALL YARD"]
+var _world_score_tick := 0.0
+const RANGE_NAMES := ["PRESSURE HALL", "SENTRY FOUNDRY", "TUTORIAL", "ASHFALL YARD", "ASHFALL BASIN"]
 var playing: bool = false
 var started: bool = false
 var dead: bool = false
@@ -32,6 +34,7 @@ var wheel_slot := 0
 var wheel_motion := Vector2.ZERO
 var aimed := false
 var wheel_overlay: Control
+var atlas: Control
 
 var hud: Control
 var menu: Control
@@ -88,6 +91,9 @@ func _sync_zone() -> void:
 	if next_zone == current_range:
 		return
 	current_range = next_zone
+	var outside := current_range >= ARENA.RangeId.EXTERIOR
+	player.camera.far = 2400.0 if outside else 160.0
+	arena.set_outdoor_view(outside)
 	_update_score()
 
 func _physical(action: StringName, key: Key) -> void:
@@ -115,6 +121,7 @@ func _install_controls() -> void:
 	_physical(&"grenade", KEY_G)
 	_physical(&"melee", KEY_F)
 	_physical(&"dash", KEY_Q)
+	_physical(&"atlas", KEY_M)
 	_physical(&"energy_shield", KEY_E)
 	_physical(&"weapon_1", KEY_1)
 	_physical(&"weapon_2", KEY_2)
@@ -135,6 +142,9 @@ func _install_controls() -> void:
 func _input(event: InputEvent) -> void:
 	if not playing or not capture_confirmed:
 		return
+	if event.is_action(&"atlas") and current_range == ARENA.RangeId.WORLD:
+		get_viewport().set_input_as_handled()
+		return
 	if event.is_action(&"special"):
 		get_viewport().set_input_as_handled()
 		return
@@ -146,13 +156,13 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		match event.button_index:
 			MOUSE_BUTTON_MIDDLE:
-				if event.pressed and not wheel_open and arsenal.active:
+				if event.pressed and not wheel_open and arsenal.active and not atlas.visible:
 					_open_weapon_wheel()
 				elif not event.pressed and wheel_open:
 					_close_weapon_wheel(true)
 				get_viewport().set_input_as_handled()
 			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
-				if event.pressed and arsenal.active:
+				if event.pressed and arsenal.active and not atlas.visible:
 					var step := 1 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1
 					if wheel_open:
 						wheel_slot = posmod(wheel_slot + step, SLOT_LABELS.size())
@@ -210,6 +220,12 @@ func _process(delta: float) -> void:
 	if playing:
 		_update_capture(delta)
 	_sync_zone()
+	_update_atlas()
+	if current_range == ARENA.RangeId.WORLD:
+		_world_score_tick -= delta
+		if _world_score_tick <= 0.0:
+			_world_score_tick = 0.3
+			_update_score()
 	if wheel_open:
 		wheel_overlay.queue_redraw()
 	_set_aim(playing and capture_confirmed and arsenal.active and not wheel_open and not player.is_sprinting and not arsenal.is_melee_active() and not arsenal.is_super_handling() and not arsenal.is_grenade_prepared() and Input.is_action_pressed(&"aim"))
@@ -246,6 +262,15 @@ func _process(delta: float) -> void:
 	timer_bar.modulate = GOLD if transformed else AQUA
 	_update_shield_ui()
 	crosshair.queue_redraw()
+
+func _update_atlas() -> void:
+	var show_atlas: bool = playing and capture_confirmed and current_range == ARENA.RangeId.WORLD and not wheel_open and not arsenal.is_melee_active() and Input.is_action_pressed(&"atlas")
+	if show_atlas != atlas.visible:
+		atlas.visible = show_atlas
+		arsenal.input_suspended = show_atlas or wheel_open
+		if not show_atlas and Input.is_action_pressed(&"fire"):
+			fire_release_needed = true
+			arsenal.active = false
 
 func _update_shield_ui() -> void:
 	var active_seconds: float = player.shield_remaining
@@ -288,8 +313,10 @@ func _update_score() -> void:
 		return
 	var zone_name: String = RANGE_NAMES[current_range]
 	var plates := "PLATES %d/%d" % [target_hits, nearby_targets.size()]
-	var threats := "%s %d/%d" % ["REMNANTS" if current_range == ARENA.RangeId.EXTERIOR else "DUMMIES", robot_hits, nearby_bots.size()]
-	if current_range == ARENA.RangeId.TUTORIAL:
+	var threats := "%s %d/%d" % ["REMNANTS" if current_range >= ARENA.RangeId.EXTERIOR else "DUMMIES", robot_hits, nearby_bots.size()]
+	if current_range == ARENA.RangeId.WORLD:
+		score_label.text = "%s  /  %s" % [zone_name, threats if not nearby_bots.is_empty() else "15 SQ MI"] + "\nHOLD M  /  FIELD ATLAS"
+	elif current_range == ARENA.RangeId.TUTORIAL:
 		score_label.text = "%s  /  %s\n%s" % [zone_name, plates, threats]
 	else:
 		score_label.text = "%s  /  %s" % [zone_name, plates if current_range == ARENA.RangeId.PLATES else threats]
@@ -355,6 +382,8 @@ func _reset() -> void:
 	arena.reset_arena()
 	player.reset_player(arena.spawn_point)
 	current_range = ARENA.RangeId.PLATES
+	player.camera.far = 160.0
+	arena.set_outdoor_view(false)
 	_update_score()
 	dead = false
 	_health_changed(player.health)
@@ -371,10 +400,12 @@ func _respawn_targets() -> void:
 
 func _range_respawn_pressed() -> void:
 	_respawn_targets()
-	subhead.text = ["TARGETS RESET", "DUMMIES RESET", "DRILLS RESET", "ENCOUNTERS RESET"][current_range]
+	subhead.text = ["TARGETS RESET", "DUMMIES RESET", "DRILLS RESET", "ENCOUNTERS RESET", "ENCOUNTERS RESET"][current_range]
 
 func _pause(on_death: bool) -> void:
 	_close_weapon_wheel(false)
+	atlas.hide()
+	arsenal.input_suspended = false
 	_set_aim(false)
 	playing = false
 	capture_confirmed = false
@@ -389,7 +420,7 @@ func _pause(on_death: bool) -> void:
 	_sync_zone()
 	subhead.text = RANGE_NAMES[current_range]
 	play_button.text = "REDEPLOY" if on_death else ("RESUME" if started else "ENTER")
-	respawn_range_button.text = ["RESET TARGETS", "RESPAWN DUMMIES", "RESET DRILLS", "RESET ENCOUNTERS"][current_range]
+	respawn_range_button.text = ["RESET TARGETS", "RESPAWN DUMMIES", "RESET DRILLS", "RESET ENCOUNTERS", "RESET ENCOUNTERS"][current_range]
 
 func _style(color: Color, border: Color, radius: int = 9) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
@@ -492,6 +523,13 @@ func _build_ui() -> void:
 	hud.add_child(wheel_overlay)
 	wheel_overlay.draw.connect(_draw_weapon_wheel)
 	wheel_overlay.hide()
+	atlas = ATLAS.new()
+	atlas.name = "BasinAtlas"
+	atlas.terrain = arena.open_world
+	atlas.actor = player
+	hud.add_child(atlas)
+	atlas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	atlas.hide()
 
 	menu = Control.new()
 	menu.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -505,7 +543,7 @@ func _build_ui() -> void:
 	menu.add_child(card)
 	card.name = "MenuCard"
 	_dock(card, Vector2(0.5, 0.5), Vector2(-250, -177), Vector2(500, 354))
-	_place(_label(card, "FIELD TEST 09    /    v%s" % version, 15, AQUA), Vector2(29, 26), Vector2(440, 25))
+	_place(_label(card, "FIELD TEST 10    /    v%s" % version, 15, AQUA), Vector2(29, 26), Vector2(440, 25))
 	title_label = _label(card, "CRACKSHOT", 58)
 	_place(title_label, Vector2(25, 65), Vector2(447, 73))
 	subhead = _label(card, "", 16, GOLD)

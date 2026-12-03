@@ -6,10 +6,10 @@ signal died
 signal footstep(gait: StringName)
 
 const WALK_SPEED := 8.2
-const SPRINT_SPEED := 12.2
+const SPRINT_SPEED := 13.4112 # 30 mph; 1 world unit = 1 metre.
 const CROUCH_SPEED := 4.15
 const SLIDE_MIN_SPEED := 8.8
-const SLIDE_ENTRY_SPEED := 13.7
+const SLIDE_ENTRY_SPEED := SPRINT_SPEED + 1.5
 const SLIDE_MAX_TIME := 0.77
 const GROUND_ACCEL := 47.0
 const GROUND_BRAKE := 58.0

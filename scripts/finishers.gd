@@ -1,66 +1,86 @@
 extends RefCounted
-## Camera-local choreography. Every move shares the same physical approach,
-## contact check, and single damage beat. Only timing/poses are authored here.
+## Original first-person game poses in camera space. Damage and motion clearance
+## are intentionally owned by the combat controller, not the visual tracks.
 
-const NAMES := ["Drive Punch", "Cross Hook", "Rising Strike", "Hammer Drop", "Twin Tap", "Palm Shove"]
+const NAMES := ["Drive Punch", "Slip Counter", "Boot Breaker", "Elbow Ram", "Stock Sweep", "Twin Palms"]
+const BOOT := 2
+const STOCK := 4
 const LEFT_HOME := Vector3(-0.48, -0.62, -0.44)
 const RIGHT_HOME := Vector3(0.51, -0.62, -0.41)
+const BOOT_HOME := Vector3(0.44, -0.85, -0.38)
+const WIND := [Vector3(0.01, 0.00, -0.046), Vector3(-0.018, 0.047, 0.102),
+	Vector3(-0.125, 0.012, -0.05), Vector3(0.034, -0.055, -0.081),
+	Vector3(0.009, -0.055, 0.051), Vector3(-0.016, 0.006, -0.011)]
+const IMPACT := [Vector3(0.036, 0.00, 0.034), Vector3(0.023, -0.11, -0.073),
+	Vector3(0.105, -0.007, 0.023), Vector3(-0.065, 0.085, 0.027),
+	Vector3(-0.032, 0.128, -0.068), Vector3(0.090, -0.013, 0.005)]
+const LEAN := [Vector3(-0.033, -0.055, 0), Vector3(-0.102, -0.060, 0.015),
+	Vector3(-0.037, -0.012, 0.057), Vector3(0.059, -0.056, -0.010),
+	Vector3(0.082, -0.081, 0.008), Vector3(0.0, -0.032, 0.025)]
+const KICK := [Vector3(0.0, 0.026, 0.045), Vector3(0.070, 0.025, -0.016),
+	Vector3(0.02, 0.08, 0.095), Vector3(-0.07, 0.020, 0.032),
+	Vector3(-0.074, 0.01, 0.036), Vector3(0, 0.041, 0.075)]
+const BRACE_SCALES := [1.0, -0.92, 0.70, 1.21, -0.68, 0.42]
+const IMPACT_SCALES := [1.0, -1.4, 1.62, 1.22, -1.78, 1.92]
+const RELEASE_START := [0.73, 0.76, 0.72, 0.70, 0.76, 0.81]
 
-const LOAD := [Vector3(0.37,-0.17,-0.40), Vector3(0.68,-0.05,-0.49),
-	Vector3(0.24,-0.53,-0.52), Vector3(0.29,0.41,-0.48),
-	Vector3(0.39,-0.14,-0.44), Vector3(0.31,-0.27,-0.57)]
-const CONTACT := [Vector3(0.04,-0.09,-1.01), Vector3(-0.22,-0.10,-0.96),
-	Vector3(0.10,0.24,-0.97), Vector3(0.06,-0.28,-0.99),
-	Vector3(-0.03,-0.04,-1.02), Vector3(0.17,-0.18,-0.92)]
-const CARRY := [Vector3(-0.10,-0.16,-1.06), Vector3(-0.47,-0.14,-0.79),
-	Vector3(0.02,0.45,-0.83), Vector3(-0.04,-0.46,-0.91),
-	Vector3(-0.14,-0.13,-1.03), Vector3(0.17,-0.14,-1.05)]
-const LOAD_ANGLES := [Vector3(0.61,-0.31,0.74), Vector3(0.06,-1.17,0.51),
-	Vector3(0.77,-0.17,1.14), Vector3(-0.94,0.17,-0.56),
-	Vector3(0.46,-0.33,0.63), Vector3(-0.46,-0.26,0.10)]
-const CONTACT_ANGLES := [Vector3(0.13,-0.02,0.17), Vector3(0.25,0.78,0.96),
-	Vector3(0.82,0.06,0.12), Vector3(0.95,0.11,-0.33),
-	Vector3(0.15,0.10,0.26), Vector3(-1.19,-0.13,-0.37)]
-const BRACE_SCALES := [1.0, -0.78, 0.51, 1.26, -0.57, 0.25]
-const IMPACT_SCALES := [1.0, -1.32, -0.72, 1.65, 0.95, -1.1]
-const CAMERA_WIND := [Vector3(0,0,-0.055), Vector3(0,0.08,-0.095),
-	Vector3(-0.085,0,0.04), Vector3(0.08,0,-0.045),
-	Vector3(0,0.045,0.06), Vector3(-0.03,0,-0.018)]
-const CAMERA_HIT := [Vector3(0.037,0,0.033), Vector3(0,0.11,-0.085),
-	Vector3(0.115,0,0.018), Vector3(-0.125,0,-0.035),
-	Vector3(0.052,-0.065,0.044), Vector3(0.075,0.015,0.012)]
+static func _track(start: Vector3, prep: Vector3, strike: Vector3, through: Vector3, t: float, gather: Vector2, release: float) -> Vector3:
+	return start.lerp(prep, smoothstep(gather.x, gather.y, t)).lerp(strike, smoothstep(gather.y, 0.567, t)).lerp(through, smoothstep(0.567, 0.71, t)).lerp(start, smoothstep(release, 1.0, t))
 
 static func hands(style: int, t: float) -> Dictionary:
-	var take_hold := smoothstep(0.04, 0.20, t)
-	var pull := smoothstep(0.20, 0.38, t)
-	var cock := smoothstep(0.18, 0.45, t)
-	var hit := smoothstep(0.41, 0.567, t)
-	var carry := smoothstep(0.567, 0.70, t)
-	var release := smoothstep(0.62, 0.83, t)
-	var reset := smoothstep(0.76, 1.0, t)
-	var l := LEFT_HOME.lerp(Vector3(-0.16,-0.175,-0.94), take_hold).lerp(Vector3(-0.27,-0.22,-0.77), pull)
-	var lr := Vector3(-0.24 + 0.37 * pull, -0.22 + 0.24 * release, -0.63 + take_hold * 0.40)
-	var finger := -0.20 + 1.03 * smoothstep(0.13, 0.25, t) * (1.0 - release)
-	var r := RIGHT_HOME.lerp(LOAD[style], cock).lerp(CONTACT[style], hit).lerp(CARRY[style], carry)
-	var rr := Vector3.ZERO.lerp(LOAD_ANGLES[style], cock).lerp(CONTACT_ANGLES[style], hit)
-	if style == 4:
-		var jab := preview_beat(style, t)
-		l = l.lerp(Vector3(-0.06,-0.06,-1.13), jab)
-		lr.z -= jab * 0.62
-	elif style == 5:
-		l = l.lerp(Vector3(-0.17,-0.15,-1.08), hit)
-		lr = lr.lerp(Vector3(-1.28, 0.12, 0.37), hit)
-		finger = lerpf(finger, -0.17, hit)
-		release = reset
-	elif style == 1:
-		l.x -= pull * 0.09
-	elif style == 3:
-		l.y -= pull * 0.11
-	return {"left": l.lerp(LEFT_HOME, release), "right": r.lerp(RIGHT_HOME, reset),
-		"left_rotation": lr * (1.0 - release), "right_rotation": rr * (1.0 - reset), "finger_angle": finger}
+	var l := LEFT_HOME
+	var r := RIGHT_HOME
+	var lr := Vector3.ZERO
+	var rr := Vector3.ZERO
+	var finger := -0.18
+	var left_visible := true
+	var right_visible := true
+	var boot := BOOT_HOME
+	var boot_rotation := Vector3.ZERO
+	var weapon_pos := Vector3.ZERO
+	var weapon_rot := Vector3.ZERO
+	var release: float = RELEASE_START[style]
+	match style:
+		0: # The only actual grab. Establish, pull, and drive.
+			l = LEFT_HOME.lerp(Vector3(-0.16, -0.175, -0.94), smoothstep(0.04, 0.20, t))
+			l = l.lerp(Vector3(-0.27, -0.22, -0.77), smoothstep(0.20, 0.38, t))
+			l = l.lerp(LEFT_HOME, smoothstep(0.62, 0.83, t))
+			lr = Vector3(-0.15, -0.22, -0.35) * smoothstep(0.04, 0.20, t) * (1.0 - smoothstep(0.62, 0.86, t))
+			finger += 1.05 * smoothstep(0.13, 0.25, t) * (1.0 - smoothstep(0.62, 0.83, t))
+			r = _track(RIGHT_HOME, Vector3(0.37,-0.17,-0.40), Vector3(0.04,-0.09,-1.01), Vector3(-0.10,-0.16,-1.06), t, Vector2(0.18, 0.45), release)
+			rr = _track(Vector3.ZERO, Vector3(0.61,-0.31,0.74), Vector3(0.13,-0.02,0.17), Vector3(-0.21,0.14,0.21), t, Vector2(0.18, 0.45), release)
+		1: # Guard high; slip the target, then sweep across from outside frame.
+			l = _track(LEFT_HOME, Vector3(-0.35,0.22,-0.49), Vector3(-0.65,0.12,-0.62), Vector3(-0.59,-0.20,-0.54), t, Vector2(0.04, 0.30), release)
+			lr = _track(Vector3.ZERO, Vector3(-0.68,-0.15,-0.98), Vector3(-0.60,-0.29,-1.14), Vector3(-0.35,0.11,-0.40), t, Vector2(0.04, 0.30), release)
+			r = _track(RIGHT_HOME, Vector3(0.88,0.02,-0.59), Vector3(-0.28,0.11,-0.83), Vector3(-0.57,-0.02,-0.74), t, Vector2(0.12, 0.41), release)
+			rr = _track(Vector3.ZERO, Vector3(0.16,-1.05,0.83), Vector3(0.15,1.20,1.12), Vector3(0.20,1.54,0.80), t, Vector2(0.12, 0.41), release)
+		2: # Separate boot mesh rises from below frame; neither hand strikes.
+			r = _track(RIGHT_HOME, Vector3(0.64,-0.29,-0.42), Vector3(0.54,-0.43,-0.55), Vector3(0.61,-0.54,-0.40), t, Vector2(0.09, 0.39), release)
+			l = _track(LEFT_HOME, Vector3(-0.56,-0.23,-0.46), Vector3(-0.57,-0.53,-0.55), Vector3(-0.66,-0.58,-0.39), t, Vector2(0.09, 0.39), release)
+			boot = _track(BOOT_HOME, Vector3(0.32,-0.32,-0.51), Vector3(0.03,-0.26,-1.06), Vector3(0.12,-0.40,-1.14), t, Vector2(0.19, 0.43), release)
+			boot_rotation = _track(Vector3.ZERO, Vector3(0.35,-0.08,0.34), Vector3(0.61,-0.07,0.13), Vector3(0.35,-0.07,0.25), t, Vector2(0.19, 0.43), release)
+		3: # Turn the forearm sideways; the armored elbow leads.
+			l = _track(LEFT_HOME, Vector3(-0.54,-0.35,-0.43), Vector3(-0.42,-0.55,-0.45), Vector3(-0.48,-0.52,-0.41), t, Vector2(0.10, 0.43), release)
+			r = _track(RIGHT_HOME, Vector3(0.29,0.30,-0.42), Vector3(-0.13,-0.19,-0.69), Vector3(-0.24,-0.27,-0.84), t, Vector2(0.06, 0.42), release)
+			rr = _track(Vector3.ZERO, Vector3(-0.78,-0.28,-1.26), Vector3(0.11,2.23,-0.73), Vector3(0.28,2.48,-1.01), t, Vector2(0.06, 0.42), release)
+		4: # The equipped in-game model sweeps back-end first; no separate fist.
+			left_visible = false
+			right_visible = false
+			weapon_pos = _track(Vector3.ZERO, Vector3(0.26,-0.02,0.05), Vector3(-0.16,0.11,-0.32), Vector3(-0.35,0.07,-0.14), t, Vector2(0.07, 0.39), release)
+			weapon_rot = _track(Vector3.ZERO, Vector3(0.22,-0.72,0.57), Vector3(-0.16,-1.96,-0.55), Vector3(0.12,-2.19,-0.64), t, Vector2(0.07, 0.39), release)
+		5: # Open palms strike together: no curl, pull, or closed fist.
+			l = _track(LEFT_HOME, Vector3(-0.26,-0.22,-0.42), Vector3(-0.20,-0.13,-1.05), Vector3(-0.26,-0.17,-1.14), t, Vector2(0.10, 0.42), release)
+			r = _track(RIGHT_HOME, Vector3(0.28,-0.22,-0.42), Vector3(0.20,-0.13,-1.05), Vector3(0.26,-0.17,-1.14), t, Vector2(0.10, 0.42), release)
+			lr = _track(Vector3.ZERO, Vector3(-1.03,0.15,0.12), Vector3(-1.32,0.10,0.29), Vector3(-1.24,0.10,0.24), t, Vector2(0.10, 0.42), release)
+			rr = _track(Vector3.ZERO, Vector3(-1.03,-0.15,-0.12), Vector3(-1.32,-0.10,-0.29), Vector3(-1.24,-0.10,-0.24), t, Vector2(0.10, 0.42), release)
+	return {"left": l, "right": r, "left_rotation": lr, "right_rotation": rr,
+		"finger_angle": finger, "left_visible": left_visible, "right_visible": right_visible,
+		"right_palm": style == 5, "boot": boot, "boot_rotation": boot_rotation,
+		"weapon_pos": weapon_pos, "weapon_rot": weapon_rot}
 
 static func preview_beat(style: int, t: float) -> float:
-	return smoothstep(0.22, 0.32, t) * (1.0 - smoothstep(0.32, 0.43, t)) if style == 4 else 0.0
+	# The counter's initial slip draws a small reaction, not an extra hit.
+	return smoothstep(0.17, 0.30, t) * (1.0 - smoothstep(0.31, 0.45, t)) if style == 1 else 0.0
 
 static func brace_scale(style: int) -> float:
 	return BRACE_SCALES[style]
@@ -69,4 +89,10 @@ static func impact_scale(style: int) -> float:
 	return IMPACT_SCALES[style]
 
 static func camera_angle(style: int, brace: float, impact: float, beat: float) -> Vector3:
-	return CAMERA_WIND[style] * brace + CAMERA_HIT[style] * impact + Vector3(0.016,-0.039,0.031) * beat
+	return WIND[style] * brace + IMPACT[style] * impact + Vector3(0.016,-0.039,0.031) * beat
+
+static func camera_offset(style: int, brace: float, impact: float) -> Vector3:
+	return LEAN[style] * brace + KICK[style] * impact
+
+static func shutdown_start(style: int) -> float:
+	return [0.91, 0.93, 0.78, 0.82, 0.87, 0.80][style]

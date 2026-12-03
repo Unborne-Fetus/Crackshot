@@ -30,13 +30,13 @@ func check() -> void:
 	Input.action_press("move_forward")
 	Input.action_press("sprint")
 	for i in 180:
-		if p.global_position.z <= -16.32:
+		if p.global_position.z <= -15.95:
 			break
 		await physics_frame
-	expect("sprint reaches the overhang fixture", p.global_position.z <= -16.32)
+	expect("sprint reaches the overhang fixture", p.global_position.z <= -15.95)
 	Input.action_press("crouch")
 	var tallest := 0.0
-	for i in 7:
+	for i in 12:
 		await physics_frame
 		if p.global_position.z < -16.8:
 			tallest = maxf(tallest, p.camera.global_position.y)
@@ -58,7 +58,7 @@ func check() -> void:
 		await physics_frame
 	var sprint_speed: float = Vector2(p.velocity.x, p.velocity.z).length()
 	var bob_before_slide: float = p._bob_strength
-	expect("sprint reaches a distinct higher speed", p.movement_state == "SPRINT" and sprint_speed > walk_speed)
+	expect("full sprint is exactly 30 mph at world scale", p.movement_state == "SPRINT" and absf(sprint_speed * (3600.0 / 1609.344) - 30.0) < 0.02 and sprint_speed > walk_speed)
 	Input.action_press("crouch")
 	await physics_frame
 	await physics_frame

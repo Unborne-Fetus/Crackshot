@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#07121c">
-<meta name="description" content="Crackshot: a fast first-person super weapon test range.">
-<title>Crackshot · Field Test 09 · v0.9.0</title>
+<meta name="description" content="Crackshot: a fast first-person shooter with an open wilderness beyond its training facility.">
+<title>Crackshot · Field Test 10 · v0.10.0</title>
 $GODOT_HEAD_INCLUDE
 <style>
 :root{color-scheme:dark;font-family:system-ui,sans-serif;background:#07121c;color:#ebf8fb}
@@ -27,9 +27,9 @@ a{color:#9bf6ef}
 <canvas id="canvas" tabindex="0" aria-label="Crackshot first-person game">This game needs a browser with WebGL 2 support.</canvas>
 <main id="loading" aria-live="polite">
 <section class="card">
-<div class="kicker">ORIGINAL PROTOTYPE / FIELD TEST 09 / v0.9.0</div>
+<div class="kicker">ORIGINAL PROTOTYPE / FIELD TEST 10 / v0.10.0</div>
 <h1>CRACKSHOT</h1>
-<p id="status">Loading the ranges…</p>
+<p id="status">Loading Crackshot…</p>
 <progress id="progress" max="100" aria-label="Loading progress"></progress>
 <p class="hint">Mouse and keyboard required. Use a desktop browser or a connected mouse and keyboard.</p>
 <noscript>Enable JavaScript to play.</noscript>
@@ -66,7 +66,7 @@ a{color:#9bf6ef}
       if (total > 0) {
         const percentage = Math.min(100, Math.floor(100 * loaded / total));
         bar.value = percentage;
-        status.textContent = percentage < 100 ? "Loading the ranges… " + percentage + "%" : "Starting Crackshot…";
+        status.textContent = percentage < 100 ? "Loading Crackshot… " + percentage + "%" : "Starting Crackshot…";
       }
     }
   }).then(() => {

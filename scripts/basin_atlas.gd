@@ -1,0 +1,105 @@
+extends Control
+## Hold-to-view field map, rendered from the actual basin's elevation sampler.
+const World = preload("res://scripts/open_world.gd")
+const MAP_SIZE := 96
+const INK := Color("#e0f4e5")
+const AQUA := Color("#8ef4de")
+const GRID := Color("#b1d4bf42")
+const AMBER := Color("#ffd575")
+
+var terrain: Node3D
+var actor: Node3D
+var _survey: Image
+var _texture: ImageTexture
+var _row := 0
+
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	_survey = Image.create_empty(MAP_SIZE, MAP_SIZE, false, Image.FORMAT_RGB8)
+	_survey.fill(Color("#243b44"))
+	_texture = ImageTexture.create_from_image(_survey)
+
+func _process(_delta: float) -> void:
+	if not visible or not is_instance_valid(terrain):
+		return
+	# The texture is small but generated in slices to avoid a Web frame spike.
+	if _row < MAP_SIZE:
+		for y in range(_row, mini(_row + 6, MAP_SIZE)):
+			for x in MAP_SIZE:
+				var p := Vector2((float(x) / (MAP_SIZE - 1) - 0.5) * World.SIDE_METERS, float(y) / (MAP_SIZE - 1) * World.SIDE_METERS)
+				var h: float = terrain.height_at(p)
+				var c := Color("#27443d").lerp(Color("#73917a"), smoothstep(-3.0, 140.0, h))
+				if h > 125.0:
+					c = c.lerp(Color("#d4e0d2"), smoothstep(125.0, 360.0, h))
+				if h < World.WATER_LEVEL - 0.10:
+					c = Color("#347f8a").lerp(Color("#295569"), smoothstep(3.0, 12.0, -h))
+				elif h > 13.0 and fposmod(h, 34.0) < 3.0:
+					c = c.darkened(0.14)
+				_survey.set_pixel(x, y, c)
+		_row += 6
+		_texture.update(_survey)
+	queue_redraw()
+
+func _screen(p: Vector2, map: Rect2) -> Vector2:
+	return map.position + Vector2(p.x / World.SIDE_METERS + 0.5, p.y / World.SIDE_METERS) * map.size
+
+func _draw() -> void:
+	if not is_instance_valid(terrain) or not is_instance_valid(actor) or size.y < 230.0:
+		return
+	var side := minf(size.y - 122.0, minf(size.x - 60.0, 575.0))
+	var map := Rect2(Vector2((size.x - side) * 0.5, (size.y - side) * 0.5 + 6.0), Vector2(side, side))
+	draw_rect(Rect2(Vector2.ZERO, size), Color("#09141d8e"))
+	draw_rect(map.grow(10), Color("#101f28"))
+	draw_texture_rect(_texture, map, false)
+	draw_rect(map, AQUA.darkened(0.4), false, 1.5)
+	var font := ThemeDB.fallback_font
+	draw_string(font, map.position + Vector2(-9,-22), "ASHFALL BASIN   /   FIELD ATLAS", HORIZONTAL_ALIGNMENT_LEFT, -1, 21, INK)
+	for i in range(1, 8):
+		var d := side * i / 8.0
+		draw_line(map.position + Vector2(d, 0), map.position + Vector2(d, side), GRID, 1.0)
+		draw_line(map.position + Vector2(0, d), map.position + Vector2(side, d), GRID, 1.0)
+	for edge: Array in World.LINKS:
+		var a: Vector2 = World.POIS[edge[0]][1]
+		var b: Vector2 = World.POIS[edge[1]][1]
+		var mid := a.lerp(b, 0.5) + (b-a).orthogonal().normalized() * minf(40.0, (b-a).length()*0.07)
+		draw_polyline(PackedVector2Array([_screen(a, map), _screen(mid, map), _screen(b, map)]), Color("#d9d4b497"), 1.4, true)
+	var nearest := ""
+	var nearest_distance := INF
+	var player_at := Vector2(actor.global_position.x, World.NORTH - actor.global_position.z)
+	for data: Array in World.POIS:
+		var at: Vector2 = data[1]
+		var center := _screen(at, map)
+		var is_village: bool = data[2] == "village"
+		draw_circle(center, 6.1, Color("#12212a"), true, -1, true)
+		if is_village:
+			draw_circle(center, 3.8, AQUA, true, -1, true)
+		else:
+			draw_set_transform(center, PI * 0.25)
+			draw_rect(Rect2(-3.0, -3.0, 6.0, 6.0), AMBER)
+			draw_set_transform(Vector2.ZERO)
+		if side >= 420.0:
+			var words: String = data[0].capitalize()
+			var right := center.x < map.end.x - 125.0
+			var name_width := font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+			var label_at := center + Vector2(8 if right else -name_width - 8.0, 5)
+			draw_string_outline(font, label_at, words, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 4, Color("#102128"))
+			draw_string(font, label_at, words, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, INK)
+		var distance := at.distance_to(player_at)
+		if distance < nearest_distance:
+			nearest_distance = distance
+			nearest = data[0].capitalize()
+	var at := _screen(player_at.clamp(Vector2(-World.HALF, 0), Vector2(World.HALF, World.SIDE_METERS)), map)
+	var forward := -actor.global_basis.z
+	var heading := Vector2(forward.x, -forward.z).normalized()
+	draw_circle(at, 8.3, Color("#102027"), true, -1, true)
+	draw_colored_polygon(PackedVector2Array([at + heading * 10.0, at - heading * 4.5 + heading.orthogonal() * 4.0, at - heading * 4.5 - heading.orthogonal() * 4.0]), Color.WHITE)
+	var bottom := map.end.y + 30.0
+	var distance_text := "%.0f ft" % (nearest_distance * 3.28084) if nearest_distance < 161.0 else "%.2f mi" % (nearest_distance / 1609.344)
+	draw_string(font, Vector2(map.position.x - 9.0, bottom), "Nearest: %s · %s" % [nearest, distance_text], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, INK)
+	draw_string(font, map.position + Vector2(side - 23.0, 26.0), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, INK)
+	var one_mile := side * 1609.344 / World.SIDE_METERS
+	var scale_at := Vector2(map.end.x - one_mile - 12.0, map.end.y - 15.0)
+	draw_line(scale_at, scale_at + Vector2(one_mile, 0.0), INK, 2.0)
+	draw_string_outline(font, scale_at + Vector2(one_mile * 0.5 - 12.0, -7.0), "1 MI", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 4, Color("#102128"))
+	draw_string(font, scale_at + Vector2(one_mile * 0.5 - 12.0, -7.0), "1 MI", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, INK)

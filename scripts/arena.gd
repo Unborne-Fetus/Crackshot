@@ -2,6 +2,7 @@ extends Node3D
 ## The Pressure Hall: collision is kept simple; repeated non-interactive dressing is batched.
 const Prop = preload("res://scripts/arena_prop.gd")
 const Guard = preload("res://scripts/enemy.gd")
+const World = preload("res://scripts/open_world.gd")
 
 const ROOF_UNDERSIDE := 12.8
 const FLOOR_WIDTH := 48.0
@@ -18,7 +19,7 @@ const EXTERIOR_THRESHOLD := -136.25
 const EXTERIOR_SQUAD_Z := -162.0
 const EXTERIOR_END_Z := -191.5
 
-enum RangeId { PLATES, ROBOTS, TUTORIAL, EXTERIOR }
+enum RangeId { PLATES, ROBOTS, TUTORIAL, EXTERIOR, WORLD }
 
 class LiftDoor:
 	var body: AnimatableBody3D
@@ -49,7 +50,7 @@ var tutorial_enemies: Array[CharacterBody3D] = []
 var foundry_door: AnimatableBody3D
 var tutorial_door: AnimatableBody3D
 var exterior_door: AnimatableBody3D
-var exterior_end: StaticBody3D
+var open_world: Node3D
 var exterior_enemies: Array[CharacterBody3D] = []
 var _doors: Array[LiftDoor] = []
 var _room_parent: Node3D
@@ -59,6 +60,7 @@ var _foundry_live := false
 var _tutorial_phase := 0
 var _exterior_phase := 0
 var _player: Node3D
+var _atmosphere: Environment
 var barriers: Array[StaticBody3D] = []
 var mats: Dictionary = {}
 var _box_batches: Dictionary = {}
@@ -75,6 +77,7 @@ func build() -> void:
 	_envelope()
 	_course()
 	_landmarks()
+	_spawn_dispatch()
 	_targets()
 	_connectors()
 	# Rotate the original layout half a turn behind the rear garage. Architectural
@@ -90,12 +93,22 @@ func build() -> void:
 	_room_transform = Transform3D.IDENTITY
 	_tutorial()
 	_exterior()
+	open_world = World.new()
+	open_world.name = "AshfallBasin"
+	add_child(open_world)
+	open_world.connect(&"enemy_down", func(): enemy_down.emit())
 	_flush_batches()
+
+func set_outdoor_view(value: bool) -> void:
+	if is_instance_valid(_atmosphere):
+		_atmosphere.fog_enabled = value
 
 func zone_at(world_position: Vector3) -> int:
 	var local_z := to_local(world_position).z
 	if local_z > FOUNDRY_THRESHOLD:
 		return RangeId.ROBOTS
+	if local_z < EXTERIOR_END_Z:
+		return RangeId.WORLD
 	if local_z < EXTERIOR_THRESHOLD:
 		return RangeId.EXTERIOR
 	if local_z < TUTORIAL_THRESHOLD:
@@ -116,6 +129,8 @@ func zone_enemies(zone: int) -> Array[CharacterBody3D]:
 		return tutorial_enemies
 	if zone == RangeId.EXTERIOR:
 		return exterior_enemies
+	if zone == RangeId.WORLD and is_instance_valid(open_world):
+		return open_world.enemies
 	return []
 
 func zone_barriers(zone: int) -> Array[StaticBody3D]:
@@ -163,12 +178,13 @@ func _physics_process(delta: float) -> void:
 		for i in tutorial_enemies.size():
 			tutorial_enemies[i].active = phase >= (1 if i == 0 else 2)
 	var exterior_phase := 0
-	if _ai_requested and local_z < EXTERIOR_THRESHOLD:
+	if _ai_requested and local_z < EXTERIOR_THRESHOLD and local_z >= EXTERIOR_END_Z:
 		exterior_phase = 2 if local_z < EXTERIOR_SQUAD_Z else 1
 	if exterior_phase != _exterior_phase:
 		_exterior_phase = exterior_phase
 		for i in exterior_enemies.size():
 			exterior_enemies[i].active = exterior_phase >= (1 if i < 2 else 2)
+	open_world.update_view(at, _ai_requested and local_z < EXTERIOR_END_Z)
 	for door in _doors:
 		var near_leaf := Vector2(at.x - door.body.global_position.x, at.z - door.body.global_position.z)
 		# A generous hold on both sides and the safety strip prevent closing on
@@ -212,6 +228,8 @@ func respawn_targets_and_enemies(zone: int = -1) -> void:
 	if zone == -1 or zone == RangeId.EXTERIOR:
 		for bot in exterior_enemies:
 			bot.call("reset_enemy")
+	if (zone == -1 or zone == RangeId.WORLD) and is_instance_valid(open_world):
+		open_world.reset_encounters()
 
 func set_ai_active(value: bool) -> void:
 	_ai_requested = value
@@ -251,6 +269,13 @@ func _materials() -> void:
 
 func _lighting() -> void:
 	var settings := Environment.new()
+	_atmosphere = settings
+	settings.fog_enabled = false
+	settings.fog_light_color = Color("#c8a698")
+	settings.fog_light_energy = 0.73
+	settings.fog_density = 0.00115
+	settings.fog_sky_affect = 0.0
+	settings.fog_aerial_perspective = 0.25
 	settings.background_mode = Environment.BG_SKY
 	var sky := Sky.new()
 	var dusk := ProceduralSkyMaterial.new()
@@ -331,6 +356,37 @@ func _framing(dir: float, z: float) -> void:
 	_trim(Vector3(0.33, 0.08, 0.72), Vector3(x - dir * 0.31, 3.11, z), "orange")
 	_beam(Vector3(x, 8.50, z), Vector3(dir * 19.5, 10.9, z), 0.54, "foundation")
 	_beam(Vector3(x - dir * 0.30, 8.58, z - 0.38), Vector3(dir * 19.5, 10.91, z - 0.38), 0.065, "rail")
+
+func _spawn_dispatch() -> void:
+	# Small, furnished side bays frame the view without obstructing the spawn,
+	# slide lane or rear shutter. Floor graphics sit above the original collider.
+	_trim(Vector3(16.0, 0.015, 12.2), Vector3(0, -0.026, 7.20), "foundation")
+	for dir: float in [-1.0, 1.0]:
+		_trim(Vector3(0.105, 0.019, 12.0), Vector3(dir * 3.15, -0.017, 7.24), "mint")
+		for j in 7:
+			_trim(Vector3(0.10, 0.020, 0.56), Vector3(dir * 3.45, -0.016, 2.30 + j * 1.46), "rail")
+			_trim(Vector3(0.59, 0.022, 0.085), Vector3(dir * 2.43, -0.014, 2.30 + j * 1.46), "slate")
+		var bx := dir * 17.0
+		_solid("Dispatch bay equipment wall", Vector3(7.20, 3.75, 0.35), Vector3(bx, 1.83, 5.9), "slate")
+		_trim(Vector3(7.26, 0.12, 0.51), Vector3(bx, 3.73, 5.89), "rail")
+		for j in 5:
+			var hatch_x := bx + (j - 2.0) * 1.31
+			_trim(Vector3(1.15, 1.28, 0.13), Vector3(hatch_x, 1.10, 6.10), "shell")
+			_trim(Vector3(0.71, 0.073, 0.06), Vector3(hatch_x, 1.39, 6.19), "dark")
+			_trim(Vector3(0.12, 0.049, 0.06), Vector3(hatch_x + 0.30, 1.33, 6.21), "mint" if j % 2 == 0 else "orange")
+		_trim(Vector3(5.80, 1.13, 0.08), Vector3(bx, 2.55, 6.12), "dark")
+		_label("LOADOUT SERVICE   /   01" if dir < 0.0 else "SURVEY OPERATIONS   /   02", Vector3(bx, 2.77, 6.18), "#defff4", 36, 0.009)
+		_label("TRAINING AND CALIBRATION" if dir < 0.0 else "ASHFALL BASIN FIELD OFFICE", Vector3(bx, 2.37, 6.18), "#97d3cd", 23, 0.009)
+		for end: float in [-1.0, 1.0]:
+			_solid("Bench support", Vector3(0.24, 0.47, 0.57), Vector3(bx + end * 2.18, 0.21, 9.64), "dark")
+		_solid("Ready-room bench", Vector3(5.0, 0.16, 0.72), Vector3(bx, 0.48, 9.64), "slate")
+		_trim(Vector3(4.97, 0.04, 0.68), Vector3(bx, 0.565, 9.64), "orange_paint" if dir > 0 else "teal_paint")
+		_trim(Vector3(6.78, 0.08, 0.17), Vector3(bx, 3.28, 6.23), "mint" if dir < 0.0 else "ember")
+		_omni(Vector3(bx, 4.95, 7.8), Color("#abebec") if dir < 0.0 else Color("#ffcb9d"), 0.42, 8.8)
+	_trim(Vector3(11.2, 1.73, 0.23), Vector3(0, 5.15, 2.65), "dark")
+	_trim(Vector3(11.3, 0.07, 0.34), Vector3(0, 6.05, 2.65), "mint")
+	_label("PRESSURE HALL  /  DISPATCH", Vector3(0, 5.43, 2.79), "#e7fff7", 63, 0.011)
+	_label("TARGET LANES   •   TRAINING LAB   •   ASHFALL BASIN", Vector3(0, 4.85, 2.79), "#a4d9d8", 28, 0.010)
 
 func _course() -> void:
 	# Keep the proven route and colliders near spawn, then extend into a deeper two-lane back range.
@@ -614,7 +670,7 @@ func _exterior() -> void:
 	var length := START - FINISH
 	var center := (START + FINISH) * 0.5
 	_solid("Exit apron seamless floor", Vector3(14.15, 0.36, 7.05), Vector3(0, -0.22, -137.30), "floor_alt")
-	_solid("Ashfall terrain", Vector3(48.0, 0.54, length + 4.10), Vector3(0, -0.31, center - 0.65), "ash")
+	_solid("Ashfall terrain", Vector3(48.0, 0.54, length + 0.80), Vector3(0, -0.31, center + 0.40), "ash")
 	for side: float in [-1.0, 1.0]:
 		_solid("Facility exterior retaining face", Vector3(15.68, 7.2, 0.82), Vector3(side * 14.82, 3.54, START), "basalt")
 		_solid("Yard perimeter sound rock", Vector3(1.92, 8.8, length), Vector3(side * 22.35, 4.30, center), "basalt", Vector3.ZERO, false)
@@ -643,13 +699,15 @@ func _exterior() -> void:
 	_trim(Vector3(5.48, 0.045, 0.65), Vector3(-1.95, 1.11, -170.9), "ember", Vector3(0, -0.54, 0.14))
 	_omni(Vector3(-6.8, 5.5, -147.8), Color("#ffbe89"), 0.53, 22.0)
 	_omni(Vector3(6.8, 7.0, -173.8), Color("#fcb182"), 0.70, 23.0)
-	exterior_end = _solid("Ashfall end retaining wall", Vector3(46.3, 7.5, 1.12), Vector3(0, 3.68, FINISH), "basalt")
-	for x: float in [-5.8, 5.8]:
-		_solid("Survey beacon column", Vector3(0.82, 5.3, 0.9), Vector3(x, 2.61, FINISH + 0.85), "slate")
-		_trim(Vector3(0.29, 2.55, 0.037), Vector3(x, 3.02, FINISH + 1.32), "ember")
-	_solid("Survey beacon backplate", Vector3(8.90, 2.4, 0.24), Vector3(0, 3.84, FINISH + 0.77), "dark")
-	_label("SURVEY BEACON  /  END OF ROUTE", Vector3(0, 4.36, FINISH + 0.92), "#ffe7bf", 36, 0.012)
-	_label("RETURN TO FACILITY", Vector3(0, 3.48, FINISH + 0.93), "#ffb985", 27, 0.011)
+	# Old exercise wall removed: the pass opens directly onto the basin terrain.
+	for x: float in [-8.0, 8.0]:
+		_solid("Basin gate column", Vector3(0.82, 5.3, 0.9), Vector3(x, 2.61, FINISH + 1.30), "slate")
+		_trim(Vector3(0.29, 2.55, 0.037), Vector3(x, 3.02, FINISH + 1.77), "ember")
+	_solid("Basin gate header", Vector3(16.82, 0.78, 0.29), Vector3(0, 5.19, FINISH + 1.30), "dark")
+	_label("ASHFALL BASIN", Vector3(0, 5.23, FINISH + 1.47), "#ffe7bf", 53, 0.013)
+	_label("15 SQ MI  /  OPEN COUNTRY", Vector3(0, 4.53, FINISH + 1.49), "#ffb985", 28, 0.011)
+	for side: float in [-1.0, 1.0]:
+		_trim(Vector3(0.17, 0.022, 5.0), Vector3(side * 5.5, -0.020, FINISH + 3.70), "ember")
 	_spawn_remnant(Vector3(0.0, 0.07, -148.2), 110, 7.0, -156.0, -142.7)
 	_spawn_remnant(Vector3(-8.4, 0.07, -153.5), 115, 7.0, -158.8, -142.7)
 	_spawn_remnant(Vector3(-8.6, 0.07, -169.6), 125, 7.0, -187.0, -162.8)

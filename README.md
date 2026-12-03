@@ -4,7 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
-## Field Test 09 (v0.9.0)
+## Field Test 10 (v0.10.0)
+
+- Sprint is **30 mph** at full speed on level ground. Pressure Hall opens in a furnished dispatch bay with equipment panels, benches, lighting and new wayfinding.
+- The tutorial shutter opens to Ashfall Yard, whose basin gate now leads straight into a continuous **15-square-mile** wilderness (about 3.87 miles per side). Follow trails between eight outposts and seven villages, with ridgelines, valleys, pine forests, lakes and a river along the way. Hold **M** outdoors in the Basin for the terrain atlas and nearest landmark.
+- Practice dummies carry separate training carbines. In the field, three nonliving Ash Remnant forms replace the dummies. Four dummy shot deaths and three spectral dispersals are distinct from melee finishers. Six close-range finishes now include kicks, checks, shoves and a sweep using the equipped weapon, not just grabs and punches.
 
 Four rebuilt weapon silhouettes and animated reloads, distance-based footfalls, movement camera bob (stronger while sprinting), directional dashing, and a lower impact grenade arc. The build version is shown in the pause menu. Range signage uses feet. Widescreen and ultrawide viewports expand the range without stretching the image or moving HUD elements away from their corners.
 
@@ -27,6 +31,7 @@ Four rebuilt weapon silhouettes and animated reloads, distance-based footfalls, 
 | Right click (hold) | Aim down sights; scope on the rifle |
 | F | Fast close-range finisher, protected during the animation |
 | Q | Dash in your input direction, or forward with no input |
+| M (hold) | Open the Ashfall Basin field atlas |
 | E | Spend five melee kills on a four-second shield you can fire through |
 | 1 / 2 / 3 / 4 | Shotgun / full-auto / pistol / rifle |
 | Wheel up/down | Cycle weapons |

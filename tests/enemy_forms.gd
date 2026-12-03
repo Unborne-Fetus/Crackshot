@@ -2,6 +2,7 @@ extends SceneTree
 
 const Enemy = preload("res://scripts/enemy.gd")
 var failures := 0
+var defeated_events := 0
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -11,10 +12,51 @@ func _expect(condition: bool, description: String) -> void:
 		failures += 1
 		printerr("CRACKSHOT ENEMY FORM FAIL: ", description)
 
+func _record_defeat() -> void:
+	defeated_events += 1
+
+func _ticks(count: int) -> void:
+	for i in count:
+		await physics_frame
+
+func _motion_set(foe: CharacterBody3D, count: int) -> void:
+	var samples: Array[Transform3D] = []
+	var styles := {}
+	foe.defeated.connect(_record_defeat)
+	for i in count:
+		foe.reset_enemy()
+		foe.active = false
+		await _ticks(2)
+		_expect(foe.visible and foe.enabled and not foe.collision.disabled and foe._visual_root.transform.is_equal_approx(Transform3D.IDENTITY),
+			"encounter reset restores the original pose and physical interaction")
+		var before := defeated_events
+		foe.take_damage(foe.max_health + 1.0)
+		_expect(foe.visible and not foe.enabled and not foe.can_lock() and defeated_events == before + 1,
+			"a shot defeats immediately but leaves a visible animation rig")
+		foe.take_damage(1000.0)
+		_expect(defeated_events == before + 1, "the visual corpse cannot be defeated twice")
+		styles[foe._shot_death_style] = true
+		await _ticks(23)
+		_expect(foe.collision.disabled and foe.visible, "the collision is gone while the landing/dispersal plays")
+		samples.append(foe._visual_root.transform)
+		await _ticks(68)
+		_expect(not foe.visible and foe._shot_death_time < 0.0, "finished death animation removes its rig")
+	_expect(styles.size() == count, "shot death animation cycles through every distinct result")
+	for i in samples.size():
+		_expect(not samples[i].is_equal_approx(Transform3D.IDENTITY), "shot death actually transforms the rig")
+		for j in range(i):
+			_expect(not samples[i].is_equal_approx(samples[j]), "shot death pose differs from earlier variants")
+
 func _run() -> void:
 	var dummy := Enemy.new()
 	dummy.max_health = 195.0
 	root.add_child(dummy)
+	_expect(dummy.carried_carbine != null and dummy.carried_carbine.get_parent() == dummy._forearms[1]
+		and dummy.carried_carbine.is_ancestor_of(dummy.cannon) and dummy.cannon.name == "Muzzle",
+		"dummy carries a separate carbine with its own attack muzzle")
+	_expect(dummy.carried_carbine.has_node("CarbineReceiver/InertRangeMagazine")
+		and dummy.cannon.global_position.distance_to(dummy.carried_carbine.global_position) > 0.40,
+		"training firearm has a visible receiver and magazine, not a hand-blaster origin")
 	var remnant := Enemy.new()
 	remnant.exterior_creature = true
 	remnant.max_health = 96.0
@@ -50,6 +92,20 @@ func _run() -> void:
 		foe.reset_enemy()
 		_expect(foe.visible and foe.health == foe.max_health and foe._finisher_torso.transform.is_equal_approx(initial),
 			"reset restores health and original pose")
+	var variant_beam: Array[Color] = []
+	for i in 3:
+		var variant := Enemy.new()
+		variant.exterior_creature = true
+		variant.remnant_archetype = i
+		root.add_child(variant)
+		_expect(variant.carried_carbine == null and variant.cannon.name == "AshFocus" and variant._ash_veils.size() == 6,
+			"nonliving Remnant has independent mantle and spectral focus, never a training gun")
+		variant_beam.append(variant.trace.material_override.albedo_color)
+		variant.free()
+	_expect(variant_beam[0] != variant_beam[1] and variant_beam[1] != variant_beam[2] and variant_beam[0] != variant_beam[2],
+		"three Remnant forms use differentiable color silhouettes")
+	await _motion_set(dummy, 4)
+	await _motion_set(remnant, 3)
 	if failures == 0:
-		print("CRACKSHOT ENEMY FORM PASS: articulated facility dummies, hovering remnants, shared target capsule and finishers")
+		print("CRACKSHOT ENEMY FORM PASS: articulated armed dummies, three remnant forms, seven distinct shot deaths, immediate collision removal, finishers and reset")
 	quit(0 if failures == 0 else 1)

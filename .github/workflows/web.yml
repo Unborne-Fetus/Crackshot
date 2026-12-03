@@ -69,6 +69,12 @@ jobs:
           timeout 45s godot --headless --path . --script res://tests/enemy_forms.gd 2>&1 | tee /tmp/crackshot-enemy-forms.log
           ! grep -E 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-enemy-forms.log
           grep -F 'CRACKSHOT ENEMY FORM PASS' /tmp/crackshot-enemy-forms.log
+          timeout 45s godot --headless --fixed-fps 60 --path . --script res://tests/finisher_choreography.gd 2>&1 | tee /tmp/crackshot-finisher-variants.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-finisher-variants.log
+          grep -F 'CRACKSHOT FINISHERS PASS' /tmp/crackshot-finisher-variants.log
+          timeout 45s godot --headless --fixed-fps 60 --path . --script res://tests/open_world.gd 2>&1 | tee /tmp/crackshot-open-world.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-open-world.log
+          grep -F 'CRACKSHOT OPEN WORLD PASS' /tmp/crackshot-open-world.log
       - name: Export single-threaded HTML and WebAssembly
         shell: bash
         run: |
