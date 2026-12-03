@@ -60,16 +60,17 @@ jobs:
           godot --headless --path . --export-release Web build/web/index.html
           test -s build/web/index.html && test -s build/web/index.js && test -s build/web/index.wasm && test -s build/web/index.pck
           ! grep -q '\$GODOT_CONFIG' build/web/index.html
-          touch build/web/.nojekyll
+          python web/package_export.py build/web build/publish
+          touch build/publish/.nojekyll
       - uses: actions/upload-artifact@v4
         with:
           name: crackshot-web
-          path: build/web
+          path: build/publish
           if-no-files-found: error
       - uses: actions/upload-pages-artifact@v3
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         with:
-          path: build/web
+          path: build/publish
   deploy:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: build

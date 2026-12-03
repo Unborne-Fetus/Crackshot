@@ -46,6 +46,7 @@ godot --headless --path . --script res://tests/movement.gd
 godot --headless --path . --script res://tests/foundation.gd
 godot --headless --path . --script res://tests/combat_controls.gd
 godot --headless --path . --script res://tests/visual_arena.gd
+godot --headless --path . --script res://tests/arsenal_models.gd
 mkdir -p build/web
 godot --headless --path . --export-release Web build/web/index.html
 python3 -m http.server 8080 --directory build/web
@@ -53,4 +54,4 @@ python3 -m http.server 8080 --directory build/web
 
 Open `http://localhost:8080`. Do not double-click the export HTML, as the runtime fetches its files over HTTP.
 
-The GitHub Actions workflow builds and tests Godot, exports the browser version, saves a `crackshot-web` artifact, and deploys to GitHub Pages when that source is enabled.
+The GitHub Actions workflow builds and tests Godot, packages the export with content-addressed asset names, saves a `crackshot-web` artifact, and deploys to GitHub Pages when that source is enabled. Run `python3 web/package_export.py build/web build/publish` for the same cache-safe package locally (use an empty destination).
