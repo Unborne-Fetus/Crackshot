@@ -3,6 +3,7 @@ extends SceneTree
 const Arsenal = preload("res://scripts/arsenal.gd")
 
 const Player = preload("res://scripts/player.gd")
+const Robot = preload("res://scripts/enemy.gd")
 
 class RecoilPlayer extends Player:
 	var kicks: Array[Vector2] = []
@@ -12,10 +13,11 @@ class RecoilPlayer extends Player:
 
 class Dummy extends StaticBody3D:
 	var received: float = 0.0
+	var limit: float = 140.0
 
 	func take_damage(amount: float) -> void:
 		received += amount
-		if received >= 140.0:
+		if received >= limit:
 			hide()
 			for child: Node in get_children():
 				if child is CollisionShape3D:
@@ -46,8 +48,9 @@ func _obstacle(body: StaticBody3D, at: Vector3, size: Vector3, center: Vector3 =
 	root.add_child(body)
 	return body
 
-func _robot(at: Vector3) -> Dummy:
+func _robot(at: Vector3, strength: float = 140.0) -> Dummy:
 	var robot := Dummy.new()
+	robot.limit = strength
 	robot.collision_layer = 2
 	_obstacle(robot, at, Vector3(0.92, 1.82, 0.70), Vector3.UP * 0.90)
 	robot.add_to_group(&"arena_enemy")
@@ -100,10 +103,14 @@ func _run() -> void:
 	_expect(arsenal.is_melee_active() and arsenal._glove.visible and close.received == 0.0, "windup shows fist but deals no early damage")
 	actor.take_damage(12.0)
 	_expect(actor.health == 100.0 and not arsenal.fire_weapon(), "windup blocks actual player damage and firing")
-	arsenal.tick_timers(0.06)
+	arsenal.tick_timers(0.68)
+	arsenal._process(0.01)
+	_expect(arsenal._grab_glove.visible and arsenal._grab_fingers[0].rotation.x > 0.5 and close.received == 0.0,
+		"support hand closes on the target before the punch")
+	arsenal.tick_timers(0.69)
 	arsenal._process(0.01)
 	var cocked: Vector3 = arsenal._glove.position
-	arsenal.tick_timers(Arsenal.MELEE_IMPACT - 0.06 + 0.001)
+	arsenal.tick_timers(Arsenal.MELEE_IMPACT - 1.37 + 0.001)
 	arsenal._process(0.01)
 	_expect(arsenal._glove.position.z < cocked.z - 0.15, "punch visibly extends from the windup")
 	_expect(close.received >= 140.0 and behind.received == 0.0 and covered.received == 0.0, "impact frame KOs one enemy")
@@ -112,10 +119,10 @@ func _run() -> void:
 	actor.take_damage(12.0)
 	_expect(is_equal_approx(close.received, applied) and actor.health == 100.0, "strike happens once and recovery animation is protected")
 	_expect(arsenal.slot == 3 and not arsenal.melee_attack(), "melee keeps the rifle equipped and cannot chain during recovery")
-	arsenal.tick_timers(0.20)
+	arsenal.tick_timers(Arsenal.MELEE_DURATION - Arsenal.MELEE_IMPACT - 0.138)
 	actor.take_damage(12.0)
 	_expect(not arsenal.is_melee_active() and not arsenal._glove.visible and actor.health == 88.0, "taking damage resumes at the end of the animation, before cooldown ends")
-	arsenal.tick_timers(0.20)
+	arsenal.tick_timers(Arsenal.MELEE_COOLDOWN - Arsenal.MELEE_DURATION)
 	var intercepted: Dummy = _robot(Vector3(0.0, 0.0, -1.75))
 	await physics_frame
 	await physics_frame
@@ -133,8 +140,8 @@ func _run() -> void:
 	await physics_frame
 	await physics_frame
 
-	var second: Dummy = _robot(Vector3(0.1, 0.0, -7.0))
-	var screened: Dummy = _robot(Vector3(3.9, 0.0, -9.0))
+	var second: Dummy = _robot(Vector3(0.1, 0.0, -7.0), 80.0)
+	var screened: Dummy = _robot(Vector3(3.9, 0.0, -9.0), 230.0)
 	await physics_frame
 	await physics_frame
 	arsenal.select_weapon(2)
@@ -148,8 +155,8 @@ func _run() -> void:
 	var old_basis: Basis = camera.global_basis
 	var kicks_before: int = actor.kicks.size()
 	_expect(arsenal.fire_weapon(), "one trigger starts a sequential multi-target burst")
-	_expect(second.received == 31.0 and clear.received == 0.0 and arsenal.get_status()["deadlock_active"],
-		"burst starts on one locked target using the ordinary per-shot damage")
+	_expect(second.received >= second.limit and not second.visible and clear.received == 0.0 and arsenal.get_status()["deadlock_active"],
+		"Deadlock KOs the scout with its first round without ending the multi-target burst")
 	_expect(camera.global_basis.is_equal_approx(old_basis), "lock direction never steers the camera")
 	var new_cover := _obstacle(StaticBody3D.new(), Vector3(1.95, 1.0, -4.5), Vector3(0.6, 2.0, 0.3))
 	await physics_frame
@@ -157,27 +164,36 @@ func _run() -> void:
 	for i: int in range(15):
 		arsenal.tick_timers(Arsenal.DEADLOCK_INTERVAL + 0.001)
 		await physics_frame
-	_expect(clear.received == 155.0 and second.received == 155.0 and not arsenal.get_status()["deadlock_active"],
-		"burst continues across targets until both are KO'd, then stops")
+	_expect(clear.received >= clear.limit and not clear.visible and not arsenal.get_status()["deadlock_active"],
+		"one follow-up round KOs the medium sentry and the burst stops")
 	_expect(covered.received == 0.0 and screened.received == 0.0 and outside.received == 0.0 and arsenal.magazines[2] == rounds,
 		"newly occluded target is skipped, other invalid targets are untouched, and normal ammo is preserved")
-	_expect(actor.kicks.size() - kicks_before == 10 and actor.kicks.back().x > 0.0,
-		"each of the ten actual burst shots kicks, with no recoil for skipped targets")
+	_expect(actor.kicks.size() - kicks_before == 2 and actor.kicks.back().x > 0.0,
+		"actual scout and sentry rounds each kick once; skips never kick")
 	new_cover.queue_free()
 	await physics_frame
 	await physics_frame
-	_expect(arsenal.fire_weapon() and screened.received == 31.0, "a newly available target needs a fresh trigger")
+	_expect(arsenal.fire_weapon() and screened.received > 140.0 and screened.received < screened.limit and screened.visible,
+		"newly available heavy needs a fresh trigger and survives its first shot")
+	var heavy_first: float = screened.received
 	var remaining: float = arsenal.super_remaining
 	arsenal.input_suspended = true
 	_expect(not arsenal.fire_weapon() and not arsenal.melee_attack(), "wheel suspension blocks combat")
 	arsenal.tick_timers(0.23)
 	arsenal.input_suspended = false
 	arsenal.tick_timers(0.23)
-	_expect(screened.received == 31.0 and not arsenal.get_status()["deadlock_active"], "opening the wheel cancels a burst rather than resuming it")
+	_expect(is_equal_approx(screened.received, heavy_first) and not arsenal.get_status()["deadlock_active"], "opening the wheel cancels a burst rather than resuming it")
 	_expect(is_equal_approx(arsenal.super_remaining, remaining - 0.46), "wheel does not stop the special clock")
-	_expect(arsenal.fire_weapon() and screened.received == 62.0, "fresh trigger reacquires after wheel")
+	_expect(arsenal.fire_weapon() and not screened.visible, "second round KOs the armored target after reacquiring")
+	var expiry := _robot(Vector3(3.0, 0.0, -27.8), 230.0)
+	await physics_frame
+	await physics_frame
+	arsenal.tick_timers(Arsenal.DEADLOCK_INTERVAL + 0.001)
+	_expect(arsenal.fire_weapon() and expiry.received > 140.0 and expiry.visible, "distant Deadlock remains strong enough for mid foes, but not armored")
+	var before_expiry: float = expiry.received
 	arsenal.tick_timers(arsenal.super_remaining + 0.01)
-	_expect(screened.received == 62.0 and not arsenal.get_status()["deadlock_active"], "expiry cancels remaining burst shots")
+	_expect(is_equal_approx(expiry.received, before_expiry) and not arsenal.get_status()["deadlock_active"], "expiry cancels remaining burst shots")
+	expiry.queue_free()
 	screened.queue_free()
 	second.queue_free()
 	clear.queue_free()
@@ -251,13 +267,53 @@ func _run() -> void:
 		"switching keeps the timer and reports the fitted mode without renaming the gun")
 	arsenal.tick_timers(0.20)
 	_expect(not arsenal.fire_weapon() and arsenal.magazines[0] == 6, "non-pistol supers also obey the sprint trigger restriction")
-	arsenal._process(0.28)
+	arsenal._process(Arsenal.SUPER_DEPLOY_TIME + 0.02)
 	_expect(arsenal._super_blend == 1.0, "the current chassis visibly finishes converting")
 	arsenal.tick_timers(6.1)
 	arsenal._process(0.07)
 	_expect(arsenal._super_blend > 0.0 and arsenal._super_blend < 1.0, "special expiry animates the revert")
-	arsenal._process(0.19)
+	arsenal._process(Arsenal.SUPER_REVERT_TIME + 0.02)
 	_expect(arsenal._super_blend == 0.0 and arsenal.super_remaining == 0.0, "the same gun returns to its standard form")
+
+	# Verify actual impacts at two distances, not just the falloff formula.
+	var short_target := _robot(Vector3(-4.4, 0.0, -5.9))
+	var long_target := _robot(Vector3(9.6, 0.0, -35.0))
+	var grenade_target := _robot(Vector3(7.0, 0.0, -22.0), 230.0)
+	await physics_frame
+	await physics_frame
+	var eye := camera.global_position
+	for adversary: Dummy in [short_target, long_target]:
+		var shot := (adversary.aim_point() - eye).normalized()
+		arsenal._damage_ray(eye, shot, 45.0, 60.0, 1, Color.WHITE, 9.0, 0.40)
+	_expect(is_equal_approx(short_target.received, 60.0) and long_target.received > 25.0 and long_target.received < 45.0,
+		"real short and long hits show weapon damage falling off")
+	arsenal._explode(grenade_target.aim_point() + Vector3(0.75, 0.0, 0.0))
+	_expect(grenade_target.received > 155.0, "a real grenade blast is substantially stronger up close")
+
+	# Exercise the actual animated robot, including its held and powered-down poses.
+	actor.reset_player(Vector3.ZERO)
+	arsenal.reset_arsenal()
+	var sentry := Robot.new()
+	sentry.position = Vector3(0.0, 0.0, -2.18)
+	sentry.max_health = 140.0
+	root.add_child(sentry)
+	sentry.active = false
+	await physics_frame
+	await physics_frame
+	_expect(arsenal.melee_attack() and sentry._finisher_held and actor._finisher_locked, "finisher grabs a real robot and locks input")
+	for tick: int in 39:
+		arsenal.tick_timers(0.02)
+		await physics_frame
+	_expect(actor.global_position.z < -0.8 and camera.global_position.z < -0.72
+		and absf(sentry._finisher_torso.rotation.z) > 0.12 and sentry.health == sentry.max_health,
+		"collision-safe approach carries the view and the robot physically braces")
+	arsenal.tick_timers(Arsenal.MELEE_IMPACT - 0.78 + 0.01)
+	_expect(sentry.health == 0.0 and sentry.visible and not sentry.enabled,
+		"punch KOs the actual robot on impact, but its shutdown animation stays visible")
+	arsenal.tick_timers(Arsenal.MELEE_DURATION - Arsenal.MELEE_IMPACT + 0.01)
+	_expect(not sentry.visible and not actor._finisher_locked and not arsenal.is_melee_active()
+		and absf(camera.global_position.z - actor.global_position.z) < 0.09,
+		"three-second finisher returns view and controls without a camera jump")
 
 	if failures == 0:
 		print("CRACKSHOT COMBAT PASS: gun slots, melee KO, visible multi-target burst, per-shot recoil, impact preview, sprint fire gating, evolving supers")

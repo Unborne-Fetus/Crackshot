@@ -374,12 +374,23 @@ func _robot_range() -> void:
 
 func _spawn_robot(at: Vector3) -> void:
 	var bot = Guard.new()
-	bot.name = "Sentry_%02d" % (enemies.size() + 1)
+	var index := enemies.size()
+	var kind := "Sentry"
+	bot.max_health = 140.0
+	bot.attack_damage = 7.0
+	if index in [0, 3, 6]:
+		kind = "Scout"
+		bot.max_health = 80.0
+		bot.attack_damage = 6.0
+	elif index in [5, 8]:
+		kind = "Heavy"
+		bot.max_health = 230.0
+		bot.attack_damage = 10.0
+	bot.name = "%s_%02d" % [kind, index + 1]
 	bot.position = at
 	# Stagger the attacks and limit simultaneous engagement to nearby bays.
-	bot.spawn_delay = 0.85 + fmod(float(enemies.size()) * 0.41, 1.89)
-	bot.attack_damage = 7.0
-	bot.attack_repeat_delay = 2.36 + fmod(float(enemies.size()) * 0.19, 0.76)
+	bot.spawn_delay = 0.85 + fmod(float(index) * 0.41, 1.89)
+	bot.attack_repeat_delay = 2.36 + fmod(float(index) * 0.19, 0.76)
 	bot.notice_radius = 20.5
 	add_child(bot)
 	bot.defeated.connect(func(): enemy_down.emit())

@@ -36,6 +36,11 @@ func _run() -> void:
 	_expect(game.current_range == ARENA.RangeId.ROBOTS and not plates.is_inside_tree() and robots.is_inside_tree(), "selector swaps the physical arena and keeps the pause menu open")
 	_expect(game.robot_range_button.button_pressed and not game.plate_range_button.button_pressed and game.menu.visible, "robot selector status follows the actual arena")
 	_expect(robots != plates and robots.target_count == 0 and robots.enemy_count == 10, "separate Foundry map has ten robots and no plates")
+	var strengths: Array[float] = []
+	for bot in robots.enemies:
+		strengths.append(bot.max_health)
+		_expect(bot.health == bot.max_health, "robot spawns at authored health")
+	_expect(strengths.count(80.0) == 3 and strengths.count(140.0) == 5 and strengths.count(230.0) == 2, "Foundry mixes scouts, regular sentries, and heavies")
 	_expect(get_nodes_in_group("crackshot_target").is_empty() and get_nodes_in_group("arena_enemy").size() == 10, "only the active range registers combat groups")
 	_expect("ROBOTS 0/10" in game.score_label.text and game.respawn_range_button.text == "RESPAWN ROBOTS", "live range HUD and respawn action match the Foundry")
 	var los := PhysicsRayQueryParameters3D.create(Vector3(-2.79, 1.15, -2.0), Vector3(-2.79, 1.15, -0.50), 1)

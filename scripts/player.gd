@@ -37,10 +37,11 @@ const SPRINT_BOB_HEIGHT := 0.065
 const CROUCH_BOB_HEIGHT := 0.012
 const BOB_BLEND_RATE := 12.0
 const ADS_BOB_SCALE := 0.22
+const HEALTH_REGEN_DELAY := 5.0
+const HEALTH_REGEN_RATE := 48.0
 const RECOIL_ADS_SCALE := 0.55
 const RECOIL_CROUCH_SCALE := 0.70
-const RECOIL_RISE_RATE := 44.0
-const RECOIL_RETURN_RATE := 11.5
+const RECOIL_APPLY_RATE := 42.0
 const RECOIL_PITCH_LIMIT := 0.24
 const RECOIL_YAW_LIMIT := 0.13
 # Browser pointer-lock/coordinate recentering can emit a viewport-sized mouse
@@ -60,11 +61,12 @@ var active := true:
 			# Buffered presses belong to the active input session, not the pause menu.
 			_jump_buffer = 0.0
 			clear_pending_mouse_look()
-			_recoil_target = Vector2.ZERO
+			_recoil_pending = Vector2.ZERO
 			if is_instance_valid(_step_audio):
 				_step_audio.stop()
 		active = value
 var health := 100.0
+var _regen_wait := 0.0
 var _melee_invulnerable := false
 var camera: Camera3D
 var aim_fov: float = 0.0
@@ -93,10 +95,14 @@ var _step_index := 0
 var _sprint_recovery := 0.0
 var _camera_previous_position: Vector3
 var _camera_current_position: Vector3
+var _rendered_eye_position: Vector3
 var _camera_roll := 0.0
 var _camera_roll_target := 0.0
-var _recoil_target := Vector2.ZERO
-var _weapon_kick := Vector2.ZERO
+var _recoil_pending := Vector2.ZERO
+var _finisher_locked := false
+var _finisher_physics_eye := Vector3.ZERO
+var _finisher_camera_offset := Vector3.ZERO
+var _finisher_camera_angles := Vector3.ZERO
 var _camera_fov_target := 76.0
 var _hold_camera_below_ceiling := false
 var _lean_direction := 0
@@ -138,13 +144,15 @@ func _ready() -> void:
 	_make_footsteps()
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not active or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+	if not active or _finisher_locked or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		return
 	if event is InputEventMouseMotion:
 		_apply_mouse_motion(event, OS.has_feature("web"))
 
 func _apply_mouse_motion(event: InputEventMouseMotion, guard_web_capture: bool = false) -> void:
 	# Pixel-space input is independent of the browser's stretched viewport.
+	if _finisher_locked:
+		return
 	var motion := event.screen_relative
 	if not motion.is_finite():
 		return
@@ -181,42 +189,90 @@ func clear_pending_mouse_look() -> void:
 
 func _process(delta: float) -> void:
 	if active:
-		_drain_pending_mouse_look(delta)
-		_update_weapon_recoil(delta)
-		_camera_roll = lerpf(_camera_roll, _camera_roll_target, 1.0 - exp(-12.0 * delta))
-		camera.fov = lerpf(camera.fov, _camera_fov_target, 1.0 - exp(-9.0 * delta))
+		if not _finisher_locked:
+			_drain_pending_mouse_look(delta)
+			_update_weapon_recoil(delta)
+			_camera_roll = lerpf(_camera_roll, _camera_roll_target, 1.0 - exp(-12.0 * delta))
+		# The scope overlay disappears during a finish; smoothly release the
+		# matching optical zoom without touching the locked camera orientation.
+		var view_fov := base_fov if _finisher_locked else _camera_fov_target
+		camera.fov = lerpf(camera.fov, view_fov, 1.0 - exp(-9.0 * delta))
 		_render_view()
 
 func _view_basis() -> Basis:
-	var view_pitch_limit := deg_to_rad(86.0)
-	var kick_pitch := clampf(_pitch + _weapon_kick.x, -view_pitch_limit, view_pitch_limit) - _pitch
-	# Recoil follows the camera's ray origin, but deliberately never rotates
-	# the body, alters mouse aim, changes camera position or adds momentum.
-	return Basis(Vector3.UP, _weapon_kick.y) * _head.global_basis * Basis(Vector3.RIGHT, kick_pitch) * Basis(Vector3.BACK, _camera_roll)
+	return _apply_finisher_angles(_base_view_basis())
+
+func _base_view_basis() -> Basis:
+	return _head.global_basis * Basis(Vector3.BACK, _camera_roll)
+
+func _apply_finisher_angles(base: Basis) -> Basis:
+	return base if _finisher_camera_angles.is_zero_approx() else base * Basis.from_euler(_finisher_camera_angles)
 
 func apply_weapon_recoil(pitch_radians: float, yaw_radians: float) -> void:
 	## Queue real shot recoil. Positive pitch is up; positive yaw turns left.
 	var incoming := Vector2(pitch_radians, yaw_radians)
-	if not active or not incoming.is_finite():
+	if not active or _finisher_locked or not incoming.is_finite():
 		return
 	var scale := RECOIL_ADS_SCALE if aim_fov > 0.0 else 1.0
 	if is_crouched:
 		scale *= RECOIL_CROUCH_SCALE
-	_recoil_target += incoming * scale
-	_recoil_target.x = clampf(_recoil_target.x, -RECOIL_PITCH_LIMIT, RECOIL_PITCH_LIMIT)
-	_recoil_target.y = clampf(_recoil_target.y, -RECOIL_YAW_LIMIT, RECOIL_YAW_LIMIT)
+	_recoil_pending += incoming * scale
+	_recoil_pending.x = clampf(_recoil_pending.x, -RECOIL_PITCH_LIMIT, RECOIL_PITCH_LIMIT)
+	_recoil_pending.y = clampf(_recoil_pending.y, -RECOIL_YAW_LIMIT, RECOIL_YAW_LIMIT)
 
 func _update_weapon_recoil(delta: float) -> void:
-	# Approach the kick responsively; its impulse decays toward the unaltered
-	# user aim. No hard reset between shots, and large frames cannot overshoot.
-	_weapon_kick = _weapon_kick.lerp(_recoil_target, 1.0 - exp(-RECOIL_RISE_RATE * delta))
-	_recoil_target *= exp(-RECOIL_RETURN_RATE * delta)
+	if _recoil_pending.is_zero_approx():
+		_recoil_pending = Vector2.ZERO
+		return
+	# Commit the impulse to aim in increments. A quiet gun never pulls the view
+	# back to its old aim, and manual look remains available during the kick.
+	var applied := _recoil_pending * (1.0 - exp(-RECOIL_APPLY_RATE * delta))
+	_recoil_pending -= applied
+	_apply_look_angles(Vector2(-applied.y, -applied.x))
+
+func set_finisher_locked(value: bool) -> void:
+	if _finisher_locked == value:
+		return
+	_finisher_locked = value
+	if not value:
+		return
+	# Freeze the last rendered camera anchor, not either end of a physics blend.
+	# From here the caller alone controls the optional cinematic offsets.
+	_finisher_physics_eye = _camera_current_position
+	_camera_previous_position = _rendered_eye_position
+	_camera_current_position = _rendered_eye_position
+	_camera_fov_target = base_fov
+	velocity = Vector3.ZERO
+	_jump_buffer = 0.0
+	_recoil_pending = Vector2.ZERO
+	clear_pending_mouse_look()
+	if is_instance_valid(_step_audio):
+		_step_audio.stop()
+
+func advance_finisher_camera(travel: Vector3) -> void:
+	## Report the actual body displacement from this cinematic physics tick.
+	if not _finisher_locked or not travel.is_finite():
+		return
+	_camera_previous_position = _camera_current_position
+	_finisher_physics_eye += travel
+	_camera_current_position = _finisher_physics_eye
+
+func set_finisher_camera(offset: Vector3, rotation_offset: Vector3) -> void:
+	## Caller animates and clears these view-local offsets, without steering the player.
+	if not offset.is_finite() or not rotation_offset.is_finite():
+		return
+	_finisher_camera_offset = offset
+	_finisher_camera_angles = rotation_offset
+	if is_instance_valid(camera):
+		_render_view()
 
 func _render_view() -> void:
 	# Interpolate translation only. Mouse look never waits for a physics sample.
 	var position_alpha := clampf(Engine.get_physics_interpolation_fraction(), 0.0, 1.0)
-	var eye_position := _camera_previous_position.lerp(_camera_current_position, position_alpha)
-	camera.global_transform = Transform3D(_view_basis(), eye_position)
+	_rendered_eye_position = _camera_previous_position.lerp(_camera_current_position, position_alpha)
+	var base := _base_view_basis()
+	var eye_position := _rendered_eye_position + base * _finisher_camera_offset
+	camera.global_transform = Transform3D(_apply_finisher_angles(base), eye_position)
 
 func _reset_view_samples() -> void:
 	_camera_previous_position = _head.global_position
@@ -225,6 +281,9 @@ func _reset_view_samples() -> void:
 
 func _physics_process(delta: float) -> void:
 	if not active:
+		return
+	_tick_health_regen(delta)
+	if _finisher_locked:
 		return
 	var was_grounded := is_on_floor()
 	var move_input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
@@ -486,22 +545,37 @@ func take_damage(amount: float) -> void:
 	if not active or health <= 0.0 or amount <= 0.0 or _melee_invulnerable:
 		return
 	health = maxf(0.0, health - amount)
+	_regen_wait = HEALTH_REGEN_DELAY
 	health_changed.emit(health)
 	if health <= 0.0:
 		active = false
 		velocity = Vector3.ZERO
 		died.emit()
 
+func _tick_health_regen(delta: float) -> void:
+	if not active or health <= 0.0 or health >= 100.0 or delta <= 0.0:
+		return
+	var time_to_heal := maxf(0.0, delta - _regen_wait)
+	_regen_wait = maxf(0.0, _regen_wait - delta)
+	if time_to_heal <= 0.0:
+		return
+	health = minf(100.0, health + time_to_heal * HEALTH_REGEN_RATE)
+	health_changed.emit(health)
+
 func reset_player(at: Vector3) -> void:
 	global_position = at
 	rotation = Vector3.ZERO
 	velocity = Vector3.ZERO
 	health = 100.0
+	_regen_wait = 0.0
 	_melee_invulnerable = false
+	_finisher_locked = false
+	_finisher_physics_eye = Vector3.ZERO
+	_finisher_camera_offset = Vector3.ZERO
+	_finisher_camera_angles = Vector3.ZERO
 	_pitch = 0.0
 	clear_pending_mouse_look()
-	_recoil_target = Vector2.ZERO
-	_weapon_kick = Vector2.ZERO
+	_recoil_pending = Vector2.ZERO
 	_slide_time = 0.0
 	_jump_buffer = 0.0
 	_coyote = 0.0

@@ -2,6 +2,7 @@ extends CharacterBody3D
 
 signal defeated
 
+var max_health := 140.0
 var health := 140.0
 var spawn_pos := Vector3.ZERO
 var enabled := true
@@ -28,12 +29,16 @@ var phase := 0.0
 var leg_left: Node3D
 var leg_right: Node3D
 var collision: CollisionShape3D
+var _finisher_torso: Node3D
+var _finisher_held := false
+var _finisher_yaw := 0.0
 
 func _ready() -> void:
 	collision_layer = 2
 	collision_mask = 3
 	add_to_group("arena_enemy")
 	spawn_pos = global_position
+	health = max_health
 	collision = CollisionShape3D.new()
 	var bounds := CapsuleShape3D.new()
 	bounds.height = 1.52
@@ -48,7 +53,12 @@ func _ready() -> void:
 	var porcelain := _mat(Color("#dfd6bf"), 0.0, 0.08)
 	var trim := _mat(Color("#c46237"), 0.02, 0.28)
 	var cold_led := _mat(Color("#6de9e0"), 0.64, 0.06)
-	visor = _mat(Color("#ff7842"), 1.22, 0.10)
+	var visor_color := Color("#80f3d0") if max_health < 100.0 else (Color("#fb5356") if max_health > 180.0 else Color("#ffaa56"))
+	visor = _mat(visor_color, 1.22, 0.10)
+	_finisher_torso = Node3D.new()
+	_finisher_torso.name = "SuspendedTorso"
+	_finisher_torso.position.y = 0.76
+	add_child(_finisher_torso)
 	# Model only; original capsule, navigation and timing remain intact.
 	_shell(self, Vector3(0.73, 0.40, 0.47), Vector3(0, 1.00, 0.0), body_mat, 0.085)
 	_shell(self, Vector3(0.71, 0.23, 0.12), Vector3(0, 1.08, -0.249), porcelain, 0.053)
@@ -71,6 +81,12 @@ func _ready() -> void:
 	var antenna := _box(self, Vector3(0.023, 0.26, 0.023), Vector3(0.21, 1.52, 0.124), kit)
 	antenna.rotation.z = -0.18
 	_shell(self, Vector3(0.076, 0.064, 0.090), Vector3(0.246, 1.655, 0.124), visor, 0.017)
+
+	if max_health > 180.0:
+		var heavy_plate := _mat(Color("#733e38"), 0.04, 0.37)
+		for side: float in [-1.0, 1.0]:
+			_shell(self, Vector3(0.31, 0.24, 0.41), Vector3(side * 0.51, 1.17, -0.016), heavy_plate, 0.054)
+		_shell(self, Vector3(0.48, 0.116, 0.067), Vector3(0.0, 1.196, -0.31), heavy_plate, 0.012)
 
 	leg_left = Node3D.new()
 	leg_right = Node3D.new()
@@ -96,6 +112,9 @@ func _ready() -> void:
 	_cylinder(cannon, 0.057, 0.365, Vector3(0, 0.0, -0.573), frame, Vector3(PI / 2.0, 0, 0))
 	_cylinder(cannon, 0.075, 0.083, Vector3(0, 0, -0.716), kit, Vector3(PI / 2.0, 0, 0))
 	_cylinder(cannon, 0.047, 0.012, Vector3(0, 0, -0.761), visor, Vector3(PI / 2.0, 0, 0))
+	for item: Node in get_children():
+		if item == cannon or item is MeshInstance3D:
+			item.reparent(_finisher_torso, true)
 	trace = _box(self, Vector3(0.039, 0.039, 1), Vector3.ZERO, _mat(Color(1.0, 0.30, 0.12), 1.8, 0.0))
 	trace.top_level = true
 	trace.hide()
@@ -111,7 +130,12 @@ func can_lock() -> bool:
 func reset_enemy() -> void:
 	global_position = spawn_pos
 	velocity = Vector3.ZERO
-	health = 140.0
+	health = max_health
+	_finisher_held = false
+	_finisher_torso.rotation = Vector3.ZERO
+	_finisher_torso.position = Vector3(0.0, 0.76, 0.0)
+	leg_left.rotation = Vector3.ZERO
+	leg_right.rotation = Vector3.ZERO
 	warning = 0.0
 	cooldown = spawn_delay
 	trace_strength = 0.0
@@ -131,13 +155,49 @@ func take_damage(amount: float) -> void:
 		create_tween().tween_property(body_mat, "emission_energy_multiplier", 0.0, 0.20)
 		return
 	enabled = false
-	hide()
+	if not _finisher_held:
+		hide()
 	trace.hide()
 	collision.set_deferred("disabled", true)
 	defeated.emit()
 
+func begin_finisher(actor_at: Vector3) -> void:
+	_finisher_held = true
+	velocity = Vector3.ZERO
+	warning = 0.0
+	trace_strength = 0.0
+	trace.hide()
+	visor.emission_energy_multiplier = 1.2
+	var face := actor_at - global_position
+	_finisher_yaw = atan2(-face.x, -face.z)
+
+func pose_finisher(brace: float, shock: float, drop: float) -> void:
+	if not _finisher_held:
+		return
+	var shutdown: float = drop if not enabled else 0.0
+	rotation.y = lerp_angle(rotation.y, _finisher_yaw, 0.16)
+	_finisher_torso.position = Vector3(-0.07 * brace - 0.19 * shutdown, 0.76 - 0.07 * brace - 0.58 * shutdown, -0.10 * brace + 0.15 * shutdown)
+	_finisher_torso.rotation = Vector3(0.35 * brace - 0.48 * shock - 0.63 * shutdown, 0.17 * brace, -0.27 * brace + 0.42 * shock - 0.49 * shutdown)
+	leg_left.rotation.x = 0.16 * brace + 0.32 * shutdown
+	leg_right.rotation.x = -0.18 * brace - 0.47 * shutdown
+	if not enabled:
+		visor.emission_energy_multiplier = maxf(0.0, 0.7 + 0.8 * shock - shutdown)
+
+func end_finisher() -> void:
+	if not _finisher_held:
+		return
+	_finisher_held = false
+	if not enabled:
+		hide()
+		return
+	_finisher_torso.rotation = Vector3.ZERO
+	_finisher_torso.position = Vector3(0, 0.76, 0)
+	leg_left.rotation = Vector3.ZERO
+	leg_right.rotation = Vector3.ZERO
+	cooldown = maxf(0.35, cooldown)
+
 func _physics_process(delta: float) -> void:
-	if not active or not enabled:
+	if not active or not enabled or _finisher_held:
 		return
 	if trace_strength > 0.0:
 		trace_strength -= delta

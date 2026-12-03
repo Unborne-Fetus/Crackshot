@@ -7,10 +7,10 @@ const GRENADE_COOLDOWN: float = 3.0
 const FIRE_BUFFER_WINDOW: float = 0.14
 ## Reach to the collider surface from the player chest, not the enemy center.
 const MELEE_REACH: float = 2.15
-const MELEE_COOLDOWN: float = 0.65
-const MELEE_DURATION: float = 0.43
-const MELEE_IMPACT: float = 0.145
-const MELEE_RECOVERY_START: float = 0.23
+const MELEE_COOLDOWN: float = 3.25
+const MELEE_DURATION: float = 3.0
+const MELEE_IMPACT: float = 1.66
+const MELEE_RECOVERY_START: float = 2.36
 const GRENADE_STEP: float = 1.0 / 60.0
 const GRENADE_STEPS: int = 180
 const GRENADE_GRAVITY := Vector3(0.0, -16.0, 0.0)
@@ -23,8 +23,12 @@ const DEADLOCK_INTERVAL: float = 0.12
 const RECOIL_PITCH := [0.035, 0.011, 0.023, 0.045]
 const RECOIL_YAW := [0.007, 0.005, 0.005, 0.006]
 const PISTOL_SLOT: int = 2
-const SUPER_DEPLOY_TIME: float = 0.23
-const SUPER_REVERT_TIME: float = 0.18
+const SUPER_DEPLOY_TIME: float = 0.72
+const SUPER_REVERT_TIME: float = 0.64
+const DESTRUCTION_TIERS := [3, 1, 0, 2]
+const FALL_OFF_START := [4.5, 16.0, 12.0, 42.0]
+const FALL_OFF_FLOOR := [0.25, 0.48, 0.44, 0.72]
+const DEADLOCK_DAMAGE := 180.0
 const Viewmodels = preload("res://scripts/arsenal_models.gd")
 const WEAPONS := [
 	{"name": "Breakbeam Shotgun", "super": "CLOSE COLLAPSE", "detail": "Wider, heavier burst. Less range.", "capacity": 6, "reload": 0.88, "interval": 0.55, "damage": 10.0, "range": 19.0, "spread": 0.094, "pellets": 8, "auto": false, "accent": Color("#ffb36d")},
@@ -57,6 +61,12 @@ var _melee_remaining: float = 0.0
 var _melee_elapsed: float = MELEE_DURATION
 var _melee_target: CollisionObject3D
 var _glove: Node3D
+var _grab_glove: Node3D
+var _grab_fingers: Array[Node3D] = []
+var _finisher_basis := Basis.IDENTITY
+var _finisher_direction := Vector3.ZERO
+var _finisher_approach: float = 0.0
+var _finisher_focus := Vector3.ZERO
 var _grenade_aiming: bool = false
 var _arc_dots: Array[MeshInstance3D] = []
 var _impact_marker: MeshInstance3D
@@ -187,6 +197,7 @@ func tick_timers(delta: float) -> void:
 	if is_melee_active():
 		var previous: float = _melee_elapsed
 		_melee_elapsed = minf(_melee_elapsed + delta, MELEE_DURATION)
+		_tick_finisher(previous, delta)
 		if previous < MELEE_IMPACT and _melee_elapsed >= MELEE_IMPACT:
 			_resolve_melee_hit()
 		if _melee_elapsed >= MELEE_DURATION:
@@ -293,14 +304,14 @@ func _process(delta: float) -> void:
 	var melee_lower: float = 0.0
 	if is_melee_active():
 		melee_lower = smoothstep(0.0, 0.085, _melee_elapsed) * (1.0 - smoothstep(MELEE_RECOVERY_START, MELEE_DURATION, _melee_elapsed))
-	var dip: float = _equip_remaining * 0.85 + melee_lower * 0.29
+	var dip: float = _equip_remaining * 0.85 + melee_lower * 0.52
 	var loading: bool = _reload_remaining > 0.0 and _reload_slot == slot
 	var reload_fraction: float = 1.0 - _reload_remaining / float(WEAPONS[slot]["reload"]) if loading else 0.0
 	var hands_working: float = sin(reload_fraction * PI) if loading else 0.0
 	var target_super: float = 1.0 if super_remaining > 0.0 else 0.0
 	var form_time: float = SUPER_DEPLOY_TIME if target_super > 0.0 else SUPER_REVERT_TIME
 	_super_blend = move_toward(_super_blend, target_super, delta / form_time)
-	var tucking: bool = active and _sprint_blocks_fire()
+	var tucking: bool = active and _sprint_blocks_fire() and not is_super_handling()
 	_sprint_blend = move_toward(_sprint_blend, 1.0 if tucking else 0.0, delta * (8.0 if tucking else 10.0))
 	var chest: float = smoothstep(0.0, 1.0, _sprint_blend)
 	if _viewmodel_rigs.size() > slot:
@@ -311,7 +322,7 @@ func _process(delta: float) -> void:
 	if is_instance_valid(_actor):
 		bob_intensity = clampf(Vector2(_actor.velocity.x, _actor.velocity.z).length() * 0.0019, 0.0, 0.020)
 	var t: float = Time.get_ticks_msec() * 0.012
-	_aim_blend = lerpf(_aim_blend, 1.0 if aiming and active and not input_suspended and not loading and not is_sprinting() and not is_melee_active() else 0.0, 1.0 - exp(-delta * 24.0))
+	_aim_blend = lerpf(_aim_blend, 1.0 if aiming and active and not input_suspended and not loading and not is_sprinting() and not is_melee_active() and not is_super_handling() else 0.0, 1.0 - exp(-delta * 24.0))
 	bob_intensity *= lerpf(1.0, 0.32, _aim_blend)
 	var rest: Vector3 = REST_POSE.lerp(Vector3(0.042, -0.163, -0.56) if slot != 3 else Vector3(0.042, -0.73, -0.58), _aim_blend)
 	rest = rest.lerp(CHEST_POSE, chest)
@@ -320,17 +331,71 @@ func _process(delta: float) -> void:
 	_view.position = _view.position.lerp(target_pos, 1.0 - exp(-delta * 24.0))
 	var rifle_tuck := Vector3(0.20, 0.91, -0.42) * chest
 	_view.rotation = Vector3(_shot_pose * 0.12 + dip * 1.3 - hands_working * 0.055 + changeover * 0.18, hands_working * 0.13, cos(t * 0.5) * bob_intensity * 0.55 - hands_working * 0.24 + changeover * 0.13) + rifle_tuck
-	if is_instance_valid(_glove):
-		_glove.visible = is_melee_active()
-		if _glove.visible:
-			var wind: float = smoothstep(0.0, 0.075, _melee_elapsed)
-			var punch: float = smoothstep(0.075, MELEE_IMPACT, _melee_elapsed)
-			var retract: float = smoothstep(MELEE_RECOVERY_START, MELEE_DURATION, _melee_elapsed)
-			var stance := Vector3(-0.53, -0.58, -0.39)
-			var cocked := Vector3(-0.36, -0.25, -0.49)
-			var extended := Vector3(-0.04, -0.095, -0.76)
-			_glove.position = stance.lerp(cocked, wind).lerp(extended, punch).lerp(stance, retract)
-			_glove.rotation = Vector3(0.32 * (wind - punch), 0.21 * (wind - punch), lerpf(-0.58, -0.12, punch) * (1.0 - retract))
+	_apply_finisher_hands()
+
+func is_super_handling() -> bool:
+	if is_melee_active():
+		return false
+	var destination := 1.0 if super_remaining > 0.0 else 0.0
+	return absf(_super_blend - destination) > 0.001
+
+func _apply_finisher_hands() -> void:
+	if not is_instance_valid(_glove) or not is_instance_valid(_grab_glove):
+		return
+	_glove.visible = is_melee_active()
+	_grab_glove.visible = is_melee_active()
+	if not is_melee_active():
+		return
+	var t := _melee_elapsed
+	var grab := smoothstep(0.12, 0.53, t)
+	var pull := smoothstep(0.57, 1.05, t)
+	var cock := smoothstep(0.78, 1.45, t)
+	var punch := smoothstep(1.46, MELEE_IMPACT, t)
+	var follow := smoothstep(MELEE_IMPACT, 1.92, t)
+	var release := smoothstep(1.68, 2.28, t)
+	var lower := smoothstep(MELEE_RECOVERY_START, MELEE_DURATION, t)
+	var left_home := Vector3(-0.48, -0.62, -0.44)
+	var left_clutch := Vector3(-0.16, -0.175, -0.94)
+	var left_pull := Vector3(-0.27, -0.22, -0.77)
+	_grab_glove.position = left_home.lerp(left_clutch, grab).lerp(left_pull, pull).lerp(left_home, maxf(lower, release))
+	_grab_glove.rotation = Vector3(-0.24 + 0.37 * pull, -0.22 + 0.24 * release, -0.63 + grab * 0.40)
+	var grip := smoothstep(0.39, 0.62, t) * (1.0 - release)
+	for finger: Node3D in _grab_fingers:
+		finger.rotation.x = -0.20 + grip * 1.03
+	var right_home := Vector3(0.51, -0.62, -0.41)
+	var right_loaded := Vector3(0.37, -0.17, -0.40)
+	var right_strike := Vector3(0.04, -0.09, -1.01)
+	var right_through := Vector3(-0.10, -0.16, -1.06)
+	_glove.position = right_home.lerp(right_loaded, cock).lerp(right_strike, punch).lerp(right_through, follow).lerp(right_home, lower)
+	_glove.rotation = Vector3((0.61 * cock - 0.48 * punch) * (1.0 - lower), (-0.31 * cock + 0.29 * punch) * (1.0 - lower), (0.74 * cock - 0.57 * punch) * (1.0 - lower))
+
+func _tick_finisher(previous: float, delta: float) -> void:
+	if not is_instance_valid(_actor):
+		return
+	var t := _melee_elapsed
+	var motion: float = smoothstep(0.0, 0.56, t) - smoothstep(0.0, 0.56, previous)
+	var feet_before: Vector3 = _actor.global_position
+	if _finisher_approach > 0.0 and motion > 0.0:
+		_actor.move_and_collide(_finisher_direction * _finisher_approach * motion)
+	if _finisher_approach > 0.0 and _actor.has_method(&"advance_finisher_camera"):
+		_actor.call(&"advance_finisher_camera", _actor.global_position - feet_before)
+	var brace := smoothstep(0.12, 0.68, t) * (1.0 - smoothstep(1.78, 2.31, t))
+	var impact := 0.0
+	if t >= MELEE_IMPACT:
+		var hit_time: float = t - MELEE_IMPACT
+		impact = sin(hit_time * 31.0) * exp(-hit_time * 11.0)
+	var lowering := smoothstep(2.10, MELEE_DURATION, t)
+	if is_instance_valid(_melee_target):
+		if _melee_target.has_method(&"pose_finisher"):
+			_melee_target.call(&"pose_finisher", brace, impact, lowering)
+		if _actor.has_method(&"set_finisher_camera"):
+			var aim: Vector3 = _finisher_basis.inverse() * (_aim_point(_melee_target) + Vector3.UP * 0.10 - _camera.global_position)
+			var depth: float = maxf(0.15, -aim.z)
+			var desired := Vector3(clampf(atan2(aim.y, depth), -0.46, 0.42), clampf(-atan2(aim.x, depth), -0.57, 0.57), 0.0)
+			_finisher_focus = _finisher_focus.lerp(desired, 1.0 - exp(-12.0 * delta))
+			var focus_weight := smoothstep(0.02, 0.42, t) * (1.0 - lowering)
+			var offset := Vector3(-0.033 * brace, -0.075 * brace + 0.026 * impact, 0.045 * impact)
+			_actor.call(&"set_finisher_camera", offset, _finisher_focus * focus_weight + Vector3(0.037 * impact, 0.0, -0.055 * brace + 0.033 * impact))
 
 func _aim_point(node: Node3D) -> Vector3:
 	if node.has_method(&"aim_point"):
@@ -414,14 +479,28 @@ func is_melee_active() -> bool:
 
 func _finish_melee() -> void:
 	_melee_elapsed = MELEE_DURATION
+	if is_instance_valid(_melee_target) and _melee_target.has_method(&"end_finisher"):
+		_melee_target.call(&"end_finisher")
 	_melee_target = null
-	if is_instance_valid(_actor) and _actor.has_method(&"set_melee_invulnerable"):
-		_actor.call(&"set_melee_invulnerable", false)
+	if is_instance_valid(_actor):
+		if _actor.has_method(&"set_melee_invulnerable"):
+			_actor.call(&"set_melee_invulnerable", false)
+		if _actor.has_method(&"set_finisher_camera"):
+			_actor.call(&"set_finisher_camera", Vector3.ZERO, Vector3.ZERO)
+		if _actor.has_method(&"set_finisher_locked"):
+			_actor.call(&"set_finisher_locked", false)
 	if is_instance_valid(_glove):
 		_glove.hide()
+	if is_instance_valid(_grab_glove):
+		_grab_glove.hide()
 
 func _exit_tree() -> void:
 	_finish_melee()
+
+func cancel_finisher() -> void:
+	if is_melee_active():
+		_finish_melee()
+		_melee_remaining = 0.0
 
 func _melee_contact(body: CollisionObject3D, reach: float, require_facing: bool) -> Dictionary:
 	if not is_instance_valid(body) or not body.is_visible_in_tree() or not body.has_method(&"take_damage"):
@@ -464,6 +543,17 @@ func melee_attack() -> bool:
 	_melee_target = target
 	_melee_remaining = MELEE_COOLDOWN
 	_melee_elapsed = 0.0
+	_finisher_basis = _camera.global_basis
+	_finisher_focus = Vector3.ZERO
+	_finisher_approach = 0.0
+	if target.has_method(&"begin_finisher"):
+		target.call(&"begin_finisher", _actor.global_position)
+		var flat := target.global_position - _actor.global_position
+		flat.y = 0.0
+		_finisher_direction = flat.normalized()
+		_finisher_approach = clampf(flat.length() - 1.0, 0.0, 1.35)
+	if _actor.has_method(&"set_finisher_locked"):
+		_actor.call(&"set_finisher_locked", true)
 	if _actor.has_method(&"set_melee_invulnerable"):
 		_actor.call(&"set_melee_invulnerable", true)
 	return true
@@ -477,9 +567,12 @@ func _resolve_melee_hit() -> void:
 	var contact: Vector3 = hit["position"]
 	_melee_target.call(&"take_damage", 1000000.0)
 	_play_sound(&"blade", 0.82, -8.0)
-	hit_flash = 0.20
-	_puff(contact, Color("#fff6cf"), 0.16, 0.12, 1.7)
-	_puff(contact, Color("#9fffd2"), 0.35, 0.22, 1.3)
+	hit_flash = 0.28
+	_puff(contact, Color("#fff5ca"), 0.23, 0.14, 1.6)
+	_puff(contact, Color("#9fffd2"), 0.30, 0.27, 1.6)
+	for index: int in range(5):
+		var sparkle := contact + Vector3(cos(float(index) * TAU / 5.0), 0.4, sin(float(index) * TAU / 5.0)) * 0.16
+		_puff(sparkle, Color("#ffad69"), 0.07, 0.18, 1.8)
 
 func fire_weapon() -> bool:
 	if _sprint_blocks_fire():
@@ -525,6 +618,7 @@ func _fire_round(locked: Dictionary) -> bool:
 				interval *= 0.55
 				damage *= 0.82
 			2:
+				damage = DEADLOCK_DAMAGE
 				spread = 0.0
 				interval = DEADLOCK_INTERVAL if not locked.is_empty() else interval * 0.84
 				shot_range = LOCK_RANGE
@@ -549,6 +643,9 @@ func _fire_round(locked: Dictionary) -> bool:
 	var forward: Vector3 = -basis.z
 	if not locked.is_empty():
 		forward = (Vector3(locked["point"]) - origin).normalized()
+	var breached_this_shot: Dictionary = {}
+	var falloff_start := float(FALL_OFF_START[slot]) * shot_range / float(spec["range"])
+	var falloff_floor := 0.80 if is_super and slot == PISTOL_SLOT else float(FALL_OFF_FLOOR[slot])
 	for i: int in range(pellets):
 		var offset := Vector2.ZERO
 		if pellets > 1 and i > 0:
@@ -558,7 +655,8 @@ func _fire_round(locked: Dictionary) -> bool:
 		elif pellets == 1 and spread > 0.0:
 			offset = Vector2(_rng.randf_range(-spread, spread), _rng.randf_range(-spread, spread))
 		var direction: Vector3 = (forward + basis.x * offset.x + basis.y * offset.y).normalized()
-		var end: Vector3 = _damage_ray(origin, direction, shot_range, damage, pierce, gun_color)
+		var end: Vector3 = _damage_ray(origin, direction, shot_range, damage, pierce, gun_color,
+			falloff_start, falloff_floor, int(DESTRUCTION_TIERS[slot]), breached_this_shot)
 		if i == 0 or is_super or i % 2 == 0:
 			_tracer(barrel, end, gun_color, 0.044 if is_super else 0.030, 0.018 if is_super else 0.009)
 	_puff(barrel, gun_color, 0.15 if is_super else 0.08, 0.065)
@@ -567,7 +665,8 @@ func _fire_round(locked: Dictionary) -> bool:
 		_actor.call(&"apply_weapon_recoil", float(RECOIL_PITCH[slot]), yaw_sign * float(RECOIL_YAW[slot]))
 	return true
 
-func _damage_ray(origin: Vector3, direction: Vector3, shot_range: float, damage: float, pierce: int, tint: Color) -> Vector3:
+func _damage_ray(origin: Vector3, direction: Vector3, shot_range: float, damage: float, pierce: int, tint: Color,
+		falloff_start: float = -1.0, falloff_floor: float = 1.0, destruction_tier: int = -1, breached_this_shot: Dictionary = {}) -> Vector3:
 	var end: Vector3 = origin + direction * shot_range
 	var from: Vector3 = origin
 	var excluded: Array[RID] = _exclusions()
@@ -579,15 +678,29 @@ func _damage_ray(origin: Vector3, direction: Vector3, shot_range: float, damage:
 		var point: Vector3 = found["position"]
 		if not is_instance_valid(collider):
 			return point
+		var effective_damage := damage
+		if falloff_start >= 0.0:
+			var fraction: float = clampf(inverse_lerp(falloff_start, shot_range, origin.distance_to(point)), 0.0, 1.0)
+			effective_damage *= lerpf(1.0, falloff_floor, fraction)
 		if collider.is_in_group(&"arena_breach") and collider.has_method(&"damage_at"):
-			# Fracture only the impact point and its immediate neighborhood.
-			var radius: float = clampf(0.06 + (damage - 10.0) * 0.0011, 0.06, 0.18)
-			if bool(collider.call(&"damage_at", damage, point, radius)):
+			var tier: int = destruction_tier
+			var key: int = collider.get_instance_id()
+			# A shotgun's first pellet on this panel creates the full-tier
+			# opening. Additional pellets stay local rather than overlapping big holes.
+			if tier == 3:
+				if breached_this_shot.has(key):
+					tier = 0
+				else:
+					breached_this_shot[key] = true
+			var radius: float = clampf(0.06 + (effective_damage - 10.0) * 0.0011, 0.06, 0.18)
+			if tier >= 0:
+				radius = float([0.055, 0.40, 0.70, 1.30][tier])
+			if bool(collider.call(&"damage_at", effective_damage, point, radius, tier)):
 				hit_flash = 0.13
 			_puff(point, Color("#e6bd90"), 0.060, 0.15)
 			return point
 		if collider.has_method(&"take_damage"):
-			collider.call(&"take_damage", damage)
+			collider.call(&"take_damage", effective_damage)
 			hit_flash = 0.13
 			_puff(point, tint, 0.055, 0.115)
 			if n + 1 < pierce:
@@ -771,6 +884,22 @@ func _build_melee_glove() -> void:
 	_box(_glove, Vector3(0.091, -0.072, -0.087), Vector3(0.045, 0.083, 0.085), dark)
 	_glove.hide()
 
+	_grab_glove = Node3D.new()
+	_grab_glove.name = "FinisherBraceHand"
+	_camera.add_child(_grab_glove)
+	_box(_grab_glove, Vector3(0, -0.069, 0.102), Vector3(0.155, 0.136, 0.323), dark)
+	_box(_grab_glove, Vector3(0, -0.030, -0.05), Vector3(0.185, 0.111, 0.137), armor)
+	_box(_grab_glove, Vector3(0, 0.027, -0.057), Vector3(0.104, 0.009, 0.056), light)
+	for finger: int in range(4):
+		var finger_joint := Node3D.new()
+		finger_joint.position = Vector3(-0.066 + float(finger) * 0.044, -0.034, -0.113)
+		_grab_glove.add_child(finger_joint)
+		_box(finger_joint, Vector3(0, 0, -0.035), Vector3(0.034, 0.051, 0.086), armor)
+		_box(finger_joint, Vector3(0, -0.026, -0.067), Vector3(0.030, 0.041, 0.028), dark)
+		_grab_fingers.append(finger_joint)
+	_box(_grab_glove, Vector3(0.10, -0.055, -0.04), Vector3(0.048, 0.064, 0.099), dark)
+	_grab_glove.hide()
+
 func _explode(origin: Vector3) -> void:
 	_play_sound(&"blast", 1.0, -11.5)
 	# Use the active range's damageable groups. A shape query could consume all
@@ -787,10 +916,10 @@ func _explode(origin: Vector3) -> void:
 			var blocked: Dictionary = _ray(origin, target, _exclusions())
 			if not blocked.is_empty() and blocked["collider"] != node:
 				continue
-			node.call(&"take_damage", lerpf(115.0, 48.0, distance / 4.4))
+			node.call(&"take_damage", lerpf(195.0, 76.0, distance / 4.4))
 			hit_flash = 0.17
 	for wall: Node in get_tree().get_nodes_in_group(&"arena_breach"):
-		if wall.has_method(&"blast_at") and int(wall.call(&"blast_at", origin, 1.30, 155.0)) > 0:
+		if wall.has_method(&"blast_at") and int(wall.call(&"blast_at", origin, 1.44, 190.0)) > 0:
 			hit_flash = 0.17
 	_puff(origin, Color("#ffb750"), 1.40, 0.40, 2.5)
 	_puff(origin, Color("#faedbd"), 0.68, 0.14, 1.1)

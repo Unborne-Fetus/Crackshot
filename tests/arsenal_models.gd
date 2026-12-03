@@ -66,12 +66,36 @@ func _run() -> void:
 			joints.append(joint)
 			rest.append(joint.transform)
 		conversion_names[joints.front().name] = true
+		var control: Node3D = rig["conversion_control"]
+		var control_home: Transform3D = control.transform
+		artist.apply_form(rig, 0.25, 0.0)
+		var reach: Vector3 = hand.position
+		var grip_at_rest: Vector3 = rig["hand_rest"]
+		_expect(control.transform.is_equal_approx(control_home) and reach.distance_to(grip_at_rest) > 0.035,
+			"support hand reaches to an unmoved control before the mechanism engages")
+		for t: float in [0.31, 0.48, 0.61, 0.72]:
+			artist.apply_form(rig, t, 0.0)
+			var contact: Vector3 = artist._model_space(control, model) * Vector3(-0.062, -0.033, 0.028)
+			_expect(hand.position.is_equal_approx(contact), "support hand stays attached to the rigid control throughout operation")
+		_expect(not control.transform.is_equal_approx(control_home) and hand.position.distance_to(reach) > 0.025,
+			"the visible control and grasp move together")
+		artist.apply_form(rig, 1.0, 0.0)
+		_expect(hand.position.is_equal_approx(Vector3(rig["conversion_hand"])) and model.transform.is_equal_approx(Transform3D.IDENTITY),
+			"operation releases into the powered ready stance")
+		artist.apply_form(rig, 0.72, 0.0)
+		var reverse_grab: Vector3 = artist._model_space(control, model) * Vector3(-0.062, -0.033, 0.028)
+		_expect(hand.position.is_equal_approx(reverse_grab), "reversion regrabs the same control")
+		artist.apply_form(rig, 0.0, 0.0)
+
 		for step: int in range(1, 101):
 			var animated_muzzle: Vector3 = artist.apply_form(rig, float(step) * 0.01, 0.0)
 			_expect(chassis.get_parent() == model and chassis.is_visible_in_tree() and receiver.is_visible_in_tree()
 				and receiver.get_parent() == chassis and receiver.transform.is_equal_approx(receiver_transform),
 				"same visible receiver stays on the same chassis throughout the super")
 			_expect(previous_muzzle.distance_to(animated_muzzle) < 0.03, "muzzle never jumps mid-transition")
+			_expect(model.scale.is_equal_approx(Vector3.ONE), "weapon never scales to signal a super")
+			for joint: Node3D in joints:
+				_expect(joint.scale.is_equal_approx(Vector3.ONE), "moving pieces are rigid with no scale morph")
 			previous_muzzle = animated_muzzle
 		for j: int in range(joints.size()):
 			_expect(joints[j].is_visible_in_tree() and not joints[j].transform.is_equal_approx(rest[j]),
@@ -87,8 +111,12 @@ func _run() -> void:
 		_expect(artist.apply_form(rig, 0.0, 0.0).is_equal_approx(normal_muzzle), "muzzle returns to the exact rest position")
 		for j: int in range(joints.size()):
 			_expect(joints[j].transform.is_equal_approx(rest[j]), "each fitted part returns to its exact resting pose")
+		artist.apply_pose(rig, 0.56, true, 0.0)
+		var reload_hand: Vector3 = hand.position
+		artist.apply_form(rig, 0.44, 0.0)
+		_expect(hand.position.is_equal_approx(reload_hand), "expiry cannot interrupt the actual reload hand animation")
 	_expect(action_names.size() == 4 and conversion_names.size() == 4, "four independently authored base and conversion rigs")
 	if failures == 0:
-		print("CRACKSHOT RELOAD POSE PASS: 4 distinct rigs, articulated reload, four in-place super transformations, continuous muzzle tracking")
+		print("CRACKSHOT RELOAD POSE PASS: 4 distinct rigs, articulated reload, four hand-operated rigid super conversions, continuous muzzle tracking")
 
 	quit(0 if failures == 0 else 1)

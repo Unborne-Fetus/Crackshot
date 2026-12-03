@@ -59,6 +59,7 @@ func build(index: int, weapon_name: String, accent: Color) -> Dictionary:
 
 ## Called each frame, always restoring rest transforms after interruption or swap.
 func apply_pose(rig: Dictionary, progress: float, reloading: bool, shot_pose: float) -> void:
+	rig["reload_pose"] = reloading
 	var moving: Node3D = rig["action"]
 	var hand: Node3D = rig["offhand"]
 	var feed: Node3D = rig["feed"]
@@ -124,94 +125,124 @@ func apply_pose(rig: Dictionary, progress: float, reloading: bool, shot_pose: fl
 		if t > 0.78:
 			hand.position = (contact + Vector3(0.0, 0.0, latch * float(rig["action_travel"]))).lerp(hand_rest, _interval(t, 0.89, 1.0))
 
-## Conversions articulate fitted parts on the same visible chassis and undo
-## by following the same path backward. Every pose derives from cached rests.
+## The support hand reaches, operates a fitted lever, then returns to grip.
+## Playing the same rigid parts and hand path backward reverses the operation.
 func apply_form(rig: Dictionary, amount: float, shot_pose: float) -> Vector3:
 	var t: float = clampf(amount, 0.0, 1.0)
-	var deploy: float = smoothstep(0.12, 0.90, t)
+	var work: float = smoothstep(0.02, 0.25, t) - smoothstep(0.75, 0.98, t)
+	var deploy: float = smoothstep(0.31, 0.72, t)
 	for part: Dictionary in rig["conversion"]:
 		var node: Node3D = part["node"]
-		var travel: Vector3 = part["travel"]
-		var turn: Vector3 = part["turn"]
-		var resize: Vector3 = part["resize"]
 		var phase: float = smoothstep(part["start"], part["end"], t)
-		node.position = Vector3(part["home"]) + travel * phase
-		node.rotation = turn * phase
-		node.scale = Vector3.ONE.lerp(resize, phase)
+		node.position = Vector3(part["home"]) + Vector3(part["travel"]) * phase
+		node.rotation = Vector3(part["turn"]) * phase
 		node.position.z += shot_pose * float(part["kick"]) * phase
+	var model: Node3D = rig["model"]
 	var hand: Node3D = rig["offhand"]
-	hand.position = hand.position.lerp(Vector3(rig["conversion_hand"]), deploy)
-	hand.position.y += sin(t * PI) * 0.027
-	hand.rotation.z -= sin(t * PI) * 0.24
+	var control: Node3D = rig["conversion_control"]
+	var is_reloading: bool = rig.get("reload_pose", false)
+	var show_work: float = work if not is_reloading else 0.0
+	# Roll toward the player so the left support hand and control stay in view.
+	model.rotation = Vector3(-0.09, 0.12, -0.25) * show_work
+	model.position = Vector3(-0.078, 0.041, -0.012) * show_work
+	if not is_reloading:
+		var rest: Vector3 = Vector3(rig["hand_rest"]).lerp(Vector3(rig["conversion_hand"]), deploy)
+		var handle_in_model: Transform3D = _model_space(control, model)
+		var contact: Vector3 = handle_in_model * Vector3(-0.062, -0.033, 0.028)
+		hand.position = rest.lerp(contact, work)
+		hand.rotation = Vector3(0.28, -0.06, -0.48).lerp(Vector3(0.65, -0.20, -1.04), work)
 	var muzzle: Node3D = rig["muzzle_mount"]
-	return muzzle.transform * Vector3(rig["muzzle_local"]) if muzzle != null else Vector3(rig["muzzle"]).lerp(Vector3(rig["powered_muzzle"]), deploy)
+	var end: Vector3 = _model_space(muzzle, model) * Vector3(rig["muzzle_local"]) if muzzle != null else rig["muzzle"]
+	return model.transform * end
 
-func _joint(node: Node3D, travel: Vector3, turn: Vector3, resize: Vector3,
-	start: float, end: float, kick: float = 0.0) -> Dictionary:
-	return {"node": node, "home": node.position, "travel": travel, "turn": turn, "resize": resize,
+func _model_space(node: Node3D, model: Node3D) -> Transform3D:
+	var pose: Transform3D = node.transform
+	var parent := node.get_parent() as Node3D
+	while parent != null and parent != model:
+		pose = parent.transform * pose
+		parent = parent.get_parent() as Node3D
+	return pose
+
+func _joint(node: Node3D, travel: Vector3, turn: Vector3,
+	start: float = 0.31, end: float = 0.72, kick: float = 0.0) -> Dictionary:
+	return {"node": node, "home": node.position, "travel": travel, "turn": turn,
 		"start": start, "end": end, "kick": kick}
 
 func _install_conversion(index: int, chassis: Node3D, hue: Color, light: Material, rig: Dictionary) -> Dictionary:
 	var alloy := _material(hue.darkened(0.46), 0.34, 0.47, _grain)
 	var parts: Array[Dictionary] = []
 	var hand: Vector3 = rig["hand_rest"]
-	var muzzle: Vector3 = rig["muzzle"]
+	var control: Node3D
 	var mount: Node3D = null
 	var local_muzzle := Vector3.ZERO
 	match index:
 		0:
-			mount = chassis.get_node("CollapsingForeTube")
-			local_muzzle = muzzle - mount.position
-			parts.append(_joint(mount, Vector3.ZERO, Vector3.ZERO, Vector3(1, 1, 0.30), 0.05, 0.74))
-			parts.append(_joint(chassis.get_node("FoldingStock"), Vector3(0, 0.014, -0.014), Vector3(0, -1.66, 0), Vector3.ONE, 0.18, 0.88))
+			control = _pivot(chassis, Vector3(-0.090, 0.020, -0.350), "CollapseLever")
+			_hull(control, Vector3.ZERO, Vector3(0.048, 0.036, 0.153), alloy)
+			_hull(control, Vector3(-0.023, 0.0, 0.018), Vector3(0.014, 0.026, 0.067), light)
+			parts.append(_joint(control, Vector3(0, 0, 0.103), Vector3(-0.48, 0, 0), 0.27, 0.73))
+			mount = chassis.get_node("SlidingMuzzle")
+			local_muzzle = Vector3(0, 0.057, -0.035)
+			parts.append(_joint(chassis.get_node("SlidingSleeve"), Vector3(0, 0, 0.176), Vector3.ZERO, 0.33, 0.71))
+			parts.append(_joint(mount, Vector3(0, 0, 0.355), Vector3.ZERO, 0.34, 0.71))
+			parts.append(_joint(chassis.get_node("FoldingStock"), Vector3(0, 0.014, -0.014), Vector3(0, -1.66, 0), 0.38, 0.73))
 			var pump: Node3D = rig["action"]
 			var grip: Node3D = pump.get_node("WalnutGrip")
-			parts.append(_joint(grip, Vector3(0, 0, 0.105), Vector3.ZERO, Vector3(1, 1, 0.52), 0.10, 0.78))
+			parts.append(_joint(grip, Vector3(0, 0, 0.105), Vector3.ZERO, 0.34, 0.72))
 			for side: float in [-1.0, 1.0]:
 				var jaw := _pivot(chassis, Vector3(side * 0.060, 0.051, -0.238), "CollapseJaw")
 				_hull(jaw, Vector3(0, 0, -0.055), Vector3(0.027, 0.047, 0.146), alloy)
 				_hull(jaw, Vector3(side * 0.016, 0.013, -0.067), Vector3(0.009, 0.016, 0.103), light)
-				parts.append(_joint(jaw, Vector3(side * 0.022, 0, -0.038), Vector3(0, -side * 0.33, 0), Vector3.ONE, 0.42, 1.0))
+				parts.append(_joint(jaw, Vector3(side * 0.022, 0, -0.038), Vector3(0, -side * 0.33, 0), 0.44, 0.72))
 			hand.z += 0.105
 		1:
+			control = _pivot(chassis, Vector3(-0.089, 0.065, -0.285), "NeedlePullTab")
+			_hull(control, Vector3.ZERO, Vector3(0.039, 0.040, 0.112), alloy)
+			_hull(control, Vector3(-0.020, 0, 0.010), Vector3(0.013, 0.025, 0.073), light)
+			parts.append(_joint(control, Vector3(0, 0.025, -0.106), Vector3(-0.46, 0, 0), 0.27, 0.73))
 			for side: float in [-1.0, 1.0]:
 				var lattice := _pivot(chassis, Vector3(side * 0.060, 0.036, -0.345), "NeedleLattice")
 				_hull(lattice, Vector3(0, 0.008, -0.069), Vector3(0.024, 0.041, 0.243), alloy)
 				_hull(lattice, Vector3(side * 0.010, 0.023, -0.070), Vector3(0.012, 0.013, 0.207), light)
 				for pin: int in range(3):
 					_hull(lattice, Vector3(-side * 0.007, 0.037, -0.010 - pin * 0.065), Vector3(0.025, 0.025, 0.020), alloy)
-				parts.append(_joint(lattice, Vector3(side * 0.032, 0.012, -0.192), Vector3(0, side * 0.09, side * 0.13), Vector3(1, 1, 1.50), 0.06, 0.91, 0.020))
+				parts.append(_joint(lattice, Vector3(side * 0.032, 0.012, -0.192), Vector3(0, side * 0.09, side * 0.13), 0.34, 0.72, 0.020))
 			var crown := _pivot(chassis, Vector3(0, 0.04, -0.636), "NeedleGuide")
 			_cylinder(crown, Vector3.ZERO, 0.025, 0.033, 0.084, alloy, BARREL_ROT, 8)
 			_cylinder(crown, Vector3(0, 0, -0.040), 0.019, 0.019, 0.009, light, BARREL_ROT, 8)
-			parts.append(_joint(crown, Vector3(0, 0, -0.143), Vector3.ZERO, Vector3.ONE, 0.16, 0.92))
+			parts.append(_joint(crown, Vector3(0, 0, -0.143), Vector3.ZERO, 0.35, 0.73))
 			mount = crown
 			local_muzzle = Vector3(0, 0, -0.078)
 			hand += Vector3(-0.018, 0.009, -0.038)
 		2:
+			control = _pivot(rig["action"], Vector3(-0.032, 0.072, 0.019), "DeadlockSelector")
+			_hull(control, Vector3.ZERO, Vector3(0.044, 0.034, 0.092), alloy)
+			_hull(control, Vector3(0, 0.019, -0.019), Vector3(0.038, 0.015, 0.033), light)
+			parts.append(_joint(control, Vector3(0, 0.021, -0.017), Vector3(0, -0.82, 0.36), 0.28, 0.73))
 			for side: float in [-1.0, 1.0]:
 				var wing := _pivot(rig["action"], Vector3(side * 0.052, 0.005, -0.031), "DeadlockSensor")
 				_hull(wing, Vector3(0, 0.019, -0.012), Vector3(0.019, 0.043, 0.132), alloy)
 				_hull(wing, Vector3(0, 0.043, -0.045), Vector3(0.014, 0.010, 0.057), light)
-				parts.append(_joint(wing, Vector3(side * 0.040, 0.060, -0.026), Vector3(0, side * 0.21, -side * 0.77), Vector3(1, 1, 1.20), 0.08, 0.93, 0.012))
+				parts.append(_joint(wing, Vector3(side * 0.040, 0.060, -0.026), Vector3(0, side * 0.21, -side * 0.77), 0.34, 0.72, 0.012))
 		_:
 			for side: float in [-1.0, 1.0]:
 				var rail := _pivot(chassis, Vector3(side * 0.057, 0.029, -0.420), "ThroughLineRail")
 				_hull(rail, Vector3(0, 0, -0.12), Vector3(0.028, 0.032, 0.286), alloy)
 				_hull(rail, Vector3(0, 0.021, -0.13), Vector3(0.014, 0.013, 0.244), light)
-				parts.append(_joint(rail, Vector3(side * 0.055, 0.031, -0.247), Vector3(0, side * 0.09, side * 0.04), Vector3(1, 1, 1.55), 0.1, 0.88))
+				parts.append(_joint(rail, Vector3(side * 0.055, 0.031, -0.247), Vector3(0, side * 0.09, side * 0.04), 0.35, 0.72))
 			var optic := _pivot(chassis, Vector3(0, 0.192, -0.228), "ThroughLineOptic")
 			_hull(optic, Vector3.ZERO, Vector3(0.094, 0.015, 0.109), alloy)
 			_hull(optic, Vector3(0, 0.011, 0), Vector3(0.074, 0.011, 0.077), light)
-			parts.append(_joint(optic, Vector3(0, 0.067, -0.038), Vector3(-0.42, 0, 0), Vector3.ONE, 0.32, 1.0))
+			control = optic
+			parts.append(_joint(optic, Vector3(0, 0.067, -0.038), Vector3(-0.42, 0, 0), 0.28, 0.73))
 			var crown := _pivot(chassis, Vector3(0, 0.039, -0.926), "ThroughLineCrown")
 			_cylinder(crown, Vector3.ZERO, 0.038, 0.038, 0.035, alloy, BARREL_ROT, 8)
 			_cylinder(crown, Vector3(0, 0, -0.018), 0.027, 0.027, 0.008, light, BARREL_ROT, 8)
-			parts.append(_joint(crown, Vector3(0, 0, -0.076), Vector3(0, 0, -0.35), Vector3(1.58, 1.58, 1.0), 0.16, 0.97))
+			parts.append(_joint(crown, Vector3(0, 0, -0.076), Vector3(0, 0, -0.35), 0.34, 0.72))
 			mount = crown
 			local_muzzle = Vector3(0, 0, -0.044)
 			hand += Vector3(-0.026, 0.007, -0.055)
-	return {"conversion": parts, "conversion_hand": hand, "powered_muzzle": muzzle,
+	return {"conversion": parts, "conversion_hand": hand, "conversion_control": control,
 		"muzzle_mount": mount, "muzzle_local": local_muzzle}
 
 func _shotgun(gun: Node3D) -> Dictionary:
@@ -226,13 +257,18 @@ func _shotgun(gun: Node3D) -> Dictionary:
 	_hull(stock, Vector3(0, -0.063, 0.232), Vector3(0.127, 0.165, 0.133), wood_edge, Vector3(0.15, 0, 0))
 	_hull(stock, Vector3(0, -0.058, 0.296), Vector3(0.128, 0.176, 0.028), _recess)
 	_guard(gun, Vector3(0, -0.076, -0.001), 0.106)
-	var tube := _pivot(gun, Vector3(0, 0, -0.219), "CollapsingForeTube")
-	_cylinder(tube, Vector3(0, 0.057, -0.248), 0.047, 0.047, 0.513, _black)
-	_cylinder(tube, Vector3(0, -0.034, -0.243), 0.036, 0.036, 0.459, blue)
-	_cylinder(tube, Vector3(0, 0.057, -0.495), 0.052, 0.052, 0.047, blue)
-	_cylinder(tube, Vector3(0, 0.057, -0.52), 0.036, 0.036, 0.007, _recess)
-	_cylinder(tube, Vector3(0, -0.034, -0.474), 0.041, 0.041, 0.035, _edge)
-	_hull(tube, Vector3(0, 0.111, -0.391), Vector3(0.018, 0.018, 0.086), brass)
+	# Three rigid telescoping visual sleeves; their geometry never grows or shrinks.
+	_cylinder(gun, Vector3(0, 0.057, -0.294), 0.061, 0.061, 0.188, blue)
+	_cylinder(gun, Vector3(0, -0.034, -0.294), 0.045, 0.045, 0.188, blue)
+	var sleeve := _pivot(gun, Vector3(0, 0, -0.435), "SlidingSleeve")
+	_cylinder(sleeve, Vector3(0, 0.057, 0.0), 0.047, 0.047, 0.184, _black)
+	_cylinder(sleeve, Vector3(0, -0.034, 0.0), 0.034, 0.034, 0.178, blue)
+	var muzzle := _pivot(gun, Vector3(0, 0, -0.717), "SlidingMuzzle")
+	_cylinder(muzzle, Vector3(0, 0.057, 0.105), 0.037, 0.037, 0.217, _black)
+	_cylinder(muzzle, Vector3(0, -0.034, 0.114), 0.028, 0.028, 0.179, blue)
+	_cylinder(muzzle, Vector3(0, 0.057, 0.004), 0.051, 0.051, 0.039, blue)
+	_cylinder(muzzle, Vector3(0, 0.057, -0.020), 0.036, 0.036, 0.011, _recess)
+	_hull(muzzle, Vector3(0, 0.099, 0.023), Vector3(0.019, 0.017, 0.051), brass)
 	_hull(gun, Vector3(-0.077, -0.004, -0.110), Vector3(0.007, 0.044, 0.144), _recess)
 	_hull(gun, Vector3(-0.081, -0.008, -0.143), Vector3(0.007, 0.021, 0.069), _edge)
 	_fasteners(gun, [-0.027, -0.201], -0.057, 0.074, brass)

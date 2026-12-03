@@ -386,22 +386,25 @@ func check() -> void:
 	expect("first shot is still aimed where the player aimed before the queued kick",
 		p.camera.global_basis.z.is_equal_approx(Vector3.BACK))
 	p._process(1.0 / 60.0)
-	var baseline_recoil: Vector2 = p._weapon_kick
+	var baseline_recoil := Vector2(p._pitch, p.rotation.y)
 	var shot_forward: Vector3 = -p.camera.global_basis.z
-	expect("real camera ray kicks up and left on positive pitch and yaw",
+	expect("real camera ray kicks up and left without moving the camera anchor",
 		shot_forward.y > 0.03 and shot_forward.x < -0.015
-		and p.rotation.is_zero_approx() and is_zero_approx(p._pitch)
 		and p.camera.global_position.is_equal_approx(stable_eye))
 	for i in 48:
 		p._process(1.0 / 60.0)
-	expect("kick returns toward unmodified aim without a manual correction",
-		p.camera.global_basis.z.distance_to(Vector3.BACK) < 0.0002)
+	var settled_aim: Vector3 = p.camera.global_basis.z
+	for i in 20:
+		p._process(1.0 / 60.0)
+	expect("recoil moves the real aim, settles, and never automatically recenters",
+		absf(p._pitch - impulse.x) < 0.0001 and absf(p.rotation.y - impulse.y) < 0.0001
+		and p.camera.global_basis.z.is_equal_approx(settled_aim) and p._recoil_pending.is_zero_approx())
 
 	p.reset_player(Vector3(-24,0.12,0))
 	p.aim_fov = 38.0
 	p.apply_weapon_recoil(impulse.x, impulse.y)
 	p._process(1.0 / 60.0)
-	expect("scoping reduces both axes of recoil", p._weapon_kick.is_equal_approx(baseline_recoil * 0.55))
+	expect("scoping reduces both axes of recoil", Vector2(p._pitch, p.rotation.y).is_equal_approx(baseline_recoil * 0.55))
 	p.reset_player(Vector3(-24,0.12,0))
 	Input.action_press("crouch")
 	for i in 3:
@@ -409,7 +412,7 @@ func check() -> void:
 	p.apply_weapon_recoil(impulse.x, -impulse.y)
 	p._process(1.0 / 60.0)
 	expect("crouching reduces both axes and negative yaw kicks right",
-		p.is_crouched and p._weapon_kick.is_equal_approx(baseline_recoil * Vector2(0.70, -0.70))
+		p.is_crouched and Vector2(p._pitch, p.rotation.y).is_equal_approx(baseline_recoil * Vector2(0.70, -0.70))
 		and (-p.camera.global_basis.z).x > 0.0)
 	p.reset_player(Vector3(-24,0.12,0))
 	for i in 3:
@@ -418,7 +421,7 @@ func check() -> void:
 	p.apply_weapon_recoil(impulse.x, impulse.y)
 	p._process(1.0 / 60.0)
 	expect("crouched scoping intentionally combines the two recoil reductions",
-		p._weapon_kick.is_equal_approx(baseline_recoil * (0.55 * 0.70)))
+		Vector2(p._pitch, p.rotation.y).is_equal_approx(baseline_recoil * (0.55 * 0.70)))
 	Input.action_release("crouch")
 
 	p.reset_player(Vector3(-24,0.12,0))
@@ -427,21 +430,121 @@ func check() -> void:
 		await physics_frame
 	var velocity_without_recoil: Vector3 = p.velocity
 	p.apply_weapon_recoil(impulse.x, impulse.y)
+	p._process(1.0 / 60.0)
+	expect("recoil itself never injects physical movement", p.velocity.is_equal_approx(velocity_without_recoil))
 	for i in 5:
 		await physics_frame
-	expect("recoil does not steer the player or interrupt walking",
-		p.movement_state == "WALK" and absf(p.velocity.x) < 0.001
-		and absf(p.velocity.z - velocity_without_recoil.z) < 0.001 and p._weapon_kick.length() > 0.001)
-	motion.screen_relative = Vector2(-36.0, -10.0)
+	expect("new aim leaves the player walking at normal speed",
+		p.movement_state == "WALK" and absf(p.velocity.length() - velocity_without_recoil.length()) < 0.2)
+	var pre_mouse_aim := Vector2(p._pitch, p.rotation.y)
+	motion.screen_relative = Vector2(36.0, 10.0)
 	p._apply_mouse_motion(motion)
-	expect("active kick does not change the raw yaw or pitch applied from mouse input",
-		absf(p.rotation.y - 36.0 * p.look_sensitivity) < 0.0001
-		and absf(p._pitch - 10.0 * p.look_sensitivity) < 0.0001)
+	expect("raw mouse input counters recoil in full, without waiting for the impulse",
+		absf(p.rotation.y - pre_mouse_aim.y + 36.0 * p.look_sensitivity) < 0.0001
+		and absf(p._pitch - pre_mouse_aim.x + 10.0 * p.look_sensitivity) < 0.0001)
 	Input.action_release("move_forward")
+	p.apply_weapon_recoil(impulse.x, impulse.y)
+	p._process(1.0 / 60.0)
+	var before_pause_recoil: Vector3 = p.camera.global_basis.z
+	p.active = false
+	p.active = true
+	for i in 10:
+		p._process(1.0 / 60.0)
+	expect("pause discards uncommitted recoil while preserving aim already applied",
+		p._recoil_pending.is_zero_approx() and p.camera.global_basis.z.is_equal_approx(before_pause_recoil))
+	p.reset_player(Vector3(-24,0.12,0))
+	p.rotation.y = PI - 0.015
+	p._render_view()
+	var recoil_wrap_before: Vector3 = p.camera.global_basis.z
+	p.apply_weapon_recoil(0.0, impulse.y)
+	for i in 20:
+		p._process(1.0 / 60.0)
+	expect("positive recoil crosses the yaw seam with a continuous camera angle",
+		p.rotation.y < -3.0 and p.camera.global_basis.z.dot(recoil_wrap_before) > 0.99)
 	p.reset_player(Vector3(-24,0.12,0))
 	expect("reset clears all remaining recoil and camera rotation",
-		p._recoil_target.is_zero_approx() and p._weapon_kick.is_zero_approx()
+		p._recoil_pending.is_zero_approx()
 		and p.camera.global_basis.z.is_equal_approx(Vector3.BACK))
+
+	p.take_damage(50.0)
+	for i in 290:
+		await physics_frame
+	expect("received damage delays healing until a full five active seconds", is_equal_approx(p.health, 50.0))
+	p.active = false
+	var regen_wait_before_pause: float = p._regen_wait
+	for i in 22:
+		await physics_frame
+	expect("pause freezes both the regen delay and health",
+		is_equal_approx(p._regen_wait, regen_wait_before_pause) and is_equal_approx(p.health, 50.0))
+	p.active = true
+	p.set_melee_invulnerable(true)
+	p.take_damage(20.0)
+	p.set_melee_invulnerable(false)
+	expect("blocked hits do not restart regeneration", is_equal_approx(p._regen_wait, regen_wait_before_pause))
+	for i in 17:
+		await physics_frame
+	expect("rapid regeneration starts after the active delay", p.health > 52.0 and p.health < 59.0)
+	p.take_damage(10.0)
+	var health_after_hit: float = p.health
+	for i in 15:
+		await physics_frame
+	expect("a later hit immediately postpones regen again", is_equal_approx(p.health, health_after_hit) and p._regen_wait > 4.70)
+	p._tick_health_regen(10.0)
+	expect("fast healing caps at full health", is_equal_approx(p.health, 100.0))
+	p.take_damage(500.0)
+	p._tick_health_regen(10.0)
+	expect("a dead player never regenerates", is_zero_approx(p.health) and not p.active)
+
+	p.reset_player(Vector3(-24,0.12,0))
+	p.aim_fov = 38.0
+	Input.action_press("move_forward")
+	for i in 20:
+		await physics_frame
+	var feet_before_finisher: Vector3 = p.global_position
+	var aim_before_finisher: Vector3 = p.camera.global_basis.z
+	var world_eye_before: Vector3 = p.camera.global_position
+	var scope_before_finisher: float = p.camera.fov
+	p.set_finisher_locked(true)
+	p._apply_mouse_motion(motion)
+	p.apply_weapon_recoil(impulse.x, impulse.y)
+	for i in 8:
+		await physics_frame
+	expect("finisher lock freezes feet and aim without an automatic camera move",
+		p.global_position.is_equal_approx(feet_before_finisher) and p.camera.global_position.is_equal_approx(world_eye_before)
+		and p.camera.global_basis.z.is_equal_approx(aim_before_finisher) and p._recoil_pending.is_zero_approx())
+	expect("a locked finisher smoothly releases scoped FOV without changing view angle",
+		scope_before_finisher < 44.0 and p.camera.fov > scope_before_finisher + 10.0 and p.camera.fov < p.base_fov)
+	p.set_finisher_camera(Vector3(0.09, -0.08, 0.05), Vector3(0.06, 0.04, 0.02))
+	expect("caller-supplied finisher offsets affect only the camera",
+		p.camera.global_position.distance_to(world_eye_before) > 0.09
+		and not p.camera.global_basis.z.is_equal_approx(aim_before_finisher)
+		and p.global_position.is_equal_approx(feet_before_finisher) and p.rotation.is_zero_approx())
+	p.set_finisher_camera(Vector3.ZERO, Vector3.ZERO)
+	p.move_and_collide(Vector3(0.13, 0.0, 0.0))
+	var externally_stepped: Vector3 = p.global_position - feet_before_finisher
+	p.advance_finisher_camera(externally_stepped)
+	expect("a scripted colliding finisher step creates an interpolated camera span",
+		externally_stepped.length() > 0.12
+		and absf(p._camera_current_position.x - p._camera_previous_position.x - externally_stepped.x) < 0.001)
+	p.advance_finisher_camera(Vector3.ZERO)
+	p.set_finisher_camera(Vector3.ZERO, Vector3.ZERO)
+	expect("finisher camera follows the displacement and zero travel settles the blend",
+		p._camera_previous_position.is_equal_approx(p._camera_current_position)
+		and absf(p.camera.global_position.x - world_eye_before.x - externally_stepped.x) < 0.001)
+	p.set_finisher_locked(false)
+	var unlocked_view_sample: Vector3 = p._camera_current_position
+	p.advance_finisher_camera(Vector3(4.0, 0.0, 0.0))
+	expect("unlocked view ignores cinematic travel", p._camera_current_position.is_equal_approx(unlocked_view_sample))
+	for i in 8:
+		await physics_frame
+	expect("unlock returns control", p.global_position.z < feet_before_finisher.z - 0.10)
+	Input.action_release("move_forward")
+	p.set_finisher_locked(true)
+	p.set_finisher_camera(Vector3(0.15, 0.0, 0.0), Vector3(0.0, 0.11, 0.0))
+	p.reset_player(Vector3(-24,0.12,0))
+	expect("restart clears camera offsets, lock and regeneration delay",
+		not p._finisher_locked and p._finisher_camera_offset.is_zero_approx() and p._finisher_camera_angles.is_zero_approx()
+		and is_zero_approx(p._regen_wait) and p.camera.global_basis.z.is_equal_approx(Vector3.BACK))
 	if failed == 0:
-		print("CRACKSHOT MOVEMENT PASS: movement, scope, browser look guard, lean, footsteps, smooth bob, and real aim recoil")
+		print("CRACKSHOT MOVEMENT PASS: movement, scope, browser look guard, lean, footsteps, smooth bob, permanent recoil, regeneration and finisher lock")
 	quit(0 if failed == 0 else 1)

@@ -99,29 +99,92 @@ func _breach_model(size: Vector3, surface: Material) -> void:
 	var slate := _material(Color("#294754"))
 	var dark := _material(Color("#192c36"))
 	var edges := _material(Color("#aa795d"))
-	var visual_size := _cell_size - Vector3(0.012, 0.012, 0.012)
-	var z := _cell_size.z * 0.5
+	var seeds := PackedVector2Array()
 	for row in CELL_ROWS:
 		for column in CELL_COLUMNS:
-			var at := Vector3((column + 0.5) * _cell_size.x - size.x * 0.5, (row + 0.5) * _cell_size.y - size.y * 0.5, 0.0)
-			var visual := Node3D.new()
-			visual.name = "FrangibleCell_%d_%d" % [column, row]
-			plate.add_child(visual)
-			visual.position = at
-			_box(visual, visual_size, Vector3.ZERO, surface)
-			var face := _box(visual, Vector3(visual_size.x * 0.91, visual_size.y * 0.88, 0.019), Vector3(0, 0, z), dark if (column + row) % 3 == 0 else slate)
-			_box(visual, Vector3(visual_size.x * 0.70, 0.023, 0.016), Vector3(0, visual_size.y * 0.36, z + 0.010), edges)
-			if row == 2:
-				var mark := _box(visual, Vector3(0.068, visual_size.y * 0.60, 0.012), Vector3(0, 0, z + 0.014), ring)
-				mark.rotation.z = -0.58
-			var collider := _plate_box(_cell_size, at)
-			cells.append({"at": at, "visual": visual, "face": face, "material": face.material_override, "collider": collider, "hp": capacity})
+			var idx := float(row * CELL_COLUMNS + column)
+			# Stable across reloads without affecting the game's random stream.
+			seeds.append(Vector2((column + 0.5 + sin(idx * 4.31 + 1.2) * 0.29) * _cell_size.x - size.x * 0.5,
+				(row + 0.5 + cos(idx * 3.17 + 0.8) * 0.30) * _cell_size.y - size.y * 0.5))
+	for i in seeds.size():
+		var contour := PackedVector2Array([Vector2(-size.x, -size.y), Vector2(size.x, -size.y), Vector2(size.x, size.y), Vector2(-size.x, size.y)])
+		for j in seeds.size():
+			if i != j:
+				contour = _clip_cell(contour, (seeds[i] + seeds[j]) * 0.5, seeds[j] - seeds[i])
+		# The outer frame stays rectangular; interior seams are irregular and interlocking.
+		for bound: Vector2 in [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN]:
+			contour = _clip_cell(contour, Vector2(size.x * bound.x, size.y * bound.y) * 0.5, bound)
+		var at := Vector3(seeds[i].x, seeds[i].y, 0.0)
+		for j in contour.size():
+			contour[j] -= seeds[i]
+		var visual := Node3D.new()
+		visual.name = "FractureShard_%02d" % i
+		plate.add_child(visual)
+		visual.position = at
+		_shard_mesh(visual, contour, size.z, edges)
+		var face := _shard_mesh(visual, _scaled_contour(contour, Vector2.ONE * 0.927), size.z + 0.005, dark if i % 3 == 0 else slate)
+		if i >= CELL_COLUMNS * 2 and i < CELL_COLUMNS * 3:
+			var mark := _box(visual, Vector3(0.054, _cell_size.y * 0.38, 0.010), Vector3(0, 0, size.z * 0.5 + 0.005), ring)
+			mark.rotation.z = -0.68
+		var collider := _collide(self, _shard_hull(contour, size.z), at)
+		_plate_parts.append(collider)
+		cells.append({"at": at, "contour": contour, "visual": visual, "face": face, "material": face.material_override, "collider": collider, "hp": capacity})
 	debris = Node3D.new()
 	debris.name = "PhysicalBreachDebris"
 	add_child(debris)
 
-## Only the struck cell and cells overlapping the fictional impact footprint take damage.
-func damage_at(amount: float, point: Vector3, impact_size: float = 0.0) -> bool:
+func _clip_cell(polygon: PackedVector2Array, midpoint: Vector2, normal: Vector2) -> PackedVector2Array:
+	var clipped := PackedVector2Array()
+	for i in polygon.size():
+		var a := polygon[i]
+		var b := polygon[(i + 1) % polygon.size()]
+		var from_edge := (a - midpoint).dot(normal)
+		var to_edge := (b - midpoint).dot(normal)
+		if from_edge <= 0.0:
+			clipped.append(a)
+		if (from_edge < 0.0 and to_edge > 0.0) or (from_edge > 0.0 and to_edge < 0.0):
+			clipped.append(a.lerp(b, from_edge / (from_edge - to_edge)))
+	return clipped
+
+func _scaled_contour(contour: PackedVector2Array, scale: Vector2) -> PackedVector2Array:
+	var result := PackedVector2Array()
+	for v in contour:
+		result.append(v * scale)
+	return result
+
+func _shard_hull(contour: PackedVector2Array, depth: float) -> ConvexPolygonShape3D:
+	var hull := ConvexPolygonShape3D.new()
+	var points := PackedVector3Array()
+	for v in contour:
+		points.append(Vector3(v.x, v.y, depth * 0.5))
+		points.append(Vector3(v.x, v.y, -depth * 0.5))
+	hull.points = points
+	return hull
+
+func _shard_mesh(parent: Node3D, contour: PackedVector2Array, depth: float, material: Material) -> MeshInstance3D:
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var z := depth * 0.5
+	for i in contour.size():
+		var a := contour[i]
+		var b := contour[(i + 1) % contour.size()]
+		var a_front := Vector3(a.x, a.y, z)
+		var b_front := Vector3(b.x, b.y, z)
+		var a_back := Vector3(a.x, a.y, -z)
+		var b_back := Vector3(b.x, b.y, -z)
+		surface.set_smooth_group(-1)
+		for vertex: Vector3 in [Vector3(0, 0, z), b_front, a_front, Vector3(0, 0, -z), a_back, b_back, a_front, b_front, b_back, a_front, b_back, a_back]:
+			surface.set_uv(Vector2(vertex.x, vertex.y) * 2.1)
+			surface.add_vertex(vertex)
+	surface.generate_normals()
+	var node := MeshInstance3D.new()
+	node.mesh = surface.commit()
+	node.material_override = material
+	parent.add_child(node)
+	return node
+
+## Low chips/punctures one shard; Mid, High and Full reach progressively further along the jagged seams.
+func damage_at(amount: float, point: Vector3, impact_size: float = 0.0, tier: int = -1) -> bool:
 	if not breakable:
 		take_damage(amount)
 		return false
@@ -131,24 +194,40 @@ func damage_at(amount: float, point: Vector3, impact_size: float = 0.0) -> bool:
 	var best := -1
 	var nearest := INF
 	for i in cells.size():
-		# Deferred collision changes may still report a just-removed cell for this shot.
-		var at: Vector3 = cells[i].at
-		var dist := Vector2(at.x - local.x, at.y - local.y).length_squared()
+		# A stale collision can still report a just-removed shard this frame.
+		var dist := _cell_gap(cells[i], local, false)
 		if dist < nearest:
 			nearest = dist
 			best = i
 	if best < 0:
 		return false
 	var before := broken_cell_count
-	# Keep the closest cell deterministic even when impact is on a shared seam.
-	for i in cells.size():
-		if cells[i].hp <= 0.0:
-			continue
-		var gap := _cell_gap(cells[i].at, local, false)
-		if i == best:
-			_damage_cell(i, amount, local)
-		elif impact_size > 0.0 and gap < impact_size:
-			_damage_cell(i, amount * 0.48 * (1.0 - gap / impact_size), local)
+	if tier >= 0:
+		var center := local
+		if tier >= 3:
+			center.y -= 0.12
+		var guaranteed := [0.0, 0.205, 0.375, 0.76]
+		var footprint := [0.0, 0.30, 0.50, 0.90]
+		var grade := clampi(tier, 0, 3)
+		for i in cells.size():
+			if cells[i].hp <= 0.0:
+				continue
+			var gap := _cell_gap(cells[i], center, false)
+			if i == best:
+				_damage_cell(i, maxf(amount, capacity), local)
+			elif grade > 0 and gap < guaranteed[grade]:
+				_damage_cell(i, capacity, local)
+			elif grade > 0 and gap < footprint[grade]:
+				_damage_cell(i, capacity * 0.48, local)
+	else:
+		for i in cells.size():
+			if cells[i].hp <= 0.0:
+				continue
+			var gap := _cell_gap(cells[i], local, false)
+			if i == best:
+				_damage_cell(i, amount, local)
+			elif impact_size > 0.0 and gap < impact_size:
+				_damage_cell(i, amount * 0.48 * (1.0 - gap / impact_size), local)
 	if broken_cell_count > before:
 		breach_changed.emit()
 	return broken_cell_count > before
@@ -169,11 +248,12 @@ func blast_at(origin: Vector3, radius: float = 1.30, amount: float = 155.0) -> i
 		if cells[i].hp <= 0.0:
 			continue
 		var at: Vector3 = cells[i].at
-		var gap := _cell_gap(at, local, true)
+		var gap := _cell_gap(cells[i], local, true)
 		if gap >= radius:
 			continue
-		var half := _cell_size * 0.46
-		var nearest := Vector3(clampf(local.x, at.x - half.x, at.x + half.x), clampf(local.y, at.y - half.y, at.y + half.y), face_z)
+		var relative := Vector2(local.x - at.x, local.y - at.y)
+		var near := _nearest_in_contour(relative, cells[i].contour) * 0.97
+		var nearest := Vector3(at.x + near.x, at.y + near.y, face_z)
 		var visible := false
 		# Check both the nearest exposed face and center so thin rails do not shield a whole tile.
 		for sample: Vector3 in [nearest, Vector3(at.x, at.y, face_z)]:
@@ -189,9 +269,24 @@ func blast_at(origin: Vector3, radius: float = 1.30, amount: float = 155.0) -> i
 		breach_changed.emit()
 	return broken_cell_count - before
 
-func _cell_gap(at: Vector3, point: Vector3, include_depth: bool) -> float:
-	var d := (point - at).abs() - _cell_size * 0.5
-	return Vector3(maxf(0.0, d.x), maxf(0.0, d.y), maxf(0.0, d.z) if include_depth else 0.0).length()
+func _nearest_in_contour(relative: Vector2, contour: PackedVector2Array) -> Vector2:
+	if Geometry2D.is_point_in_polygon(relative, contour):
+		return relative
+	var nearest := contour[0]
+	var best := INF
+	for i in contour.size():
+		var edge := Geometry2D.get_closest_point_to_segment(relative, contour[i], contour[(i + 1) % contour.size()])
+		var dist := edge.distance_squared_to(relative)
+		if dist < best:
+			nearest = edge
+			best = dist
+	return nearest
+
+func _cell_gap(cell: Dictionary, point: Vector3, include_depth: bool) -> float:
+	var at: Vector3 = cell.at
+	var relative := Vector2(point.x - at.x, point.y - at.y)
+	var gap := _nearest_in_contour(relative, cell.contour) - relative
+	return Vector3(gap.x, gap.y, maxf(0.0, absf(point.z - at.z) - _cell_size.z * 0.5) if include_depth else 0.0).length()
 
 func _damage_cell(index: int, amount: float, local_impact: Vector3) -> void:
 	var cell := cells[index]
@@ -213,25 +308,24 @@ func _damage_cell(index: int, amount: float, local_impact: Vector3) -> void:
 func _spawn_debris(index: int, at: Vector3, impact: Vector3) -> void:
 	# One persistent, small physical piece per lost cell: an authored maximum of 35.
 	var direction := -1.0 if impact.z >= at.z else 1.0
-	var size := _cell_size * Vector3(0.67, 0.59, 0.48)
+	var contour := _scaled_contour(cells[index].contour, Vector2(0.72, 0.68))
+	var depth := _cell_size.z * (0.43 + 0.13 * absf(sin(index * 1.71)))
 	var chunk := RigidBody3D.new()
 	chunk.name = "BreachFragment_%02d" % index
 	chunk.collision_layer = DEBRIS_LAYER
 	chunk.collision_mask = 1
-	chunk.position = at + Vector3(0, 0, direction * (_cell_size.z * 0.5 + size.z))
+	chunk.position = at + Vector3(0, 0, direction * (_cell_size.z * 0.5 + depth))
 	chunk.rotation.z = sin(index * 2.1) * 0.36
 	chunk.mass = 0.24
 	chunk.linear_damp = 1.25
 	chunk.angular_damp = 2.0
 	chunk.can_sleep = true
 	chunk.continuous_cd = true
-	var bounds := BoxShape3D.new()
-	bounds.size = size
 	var hitbox := CollisionShape3D.new()
-	hitbox.shape = bounds
+	hitbox.shape = _shard_hull(contour, depth)
 	chunk.add_child(hitbox)
-	_box(chunk, size, Vector3.ZERO, _debris_material)
-	_box(chunk, Vector3(size.x * 0.72, 0.018, 0.011), Vector3(0, size.y * 0.27, size.z * 0.5), _cracked_material)
+	_shard_mesh(chunk, contour, depth, _debris_material)
+	_shard_mesh(chunk, _scaled_contour(contour, Vector2.ONE * 0.86), depth + 0.003, _cracked_material)
 	debris.add_child(chunk)
 	chunk.linear_velocity = Vector3(clampf((at.x - impact.x) * 1.5, -1.8, 1.8), 0.9, direction * 2.1)
 	chunk.angular_velocity = Vector3(2.9, sin(index * 1.9) * 3.0, cos(index * 2.3) * 4.0)

@@ -238,7 +238,7 @@ func _process(delta: float) -> void:
 		_update_capture(delta)
 	if wheel_open:
 		wheel_overlay.queue_redraw()
-	_set_aim(playing and capture_confirmed and arsenal.active and not wheel_open and not player.is_sprinting and not arsenal.is_melee_active() and Input.is_action_pressed(&"aim"))
+	_set_aim(playing and capture_confirmed and arsenal.active and not wheel_open and not player.is_sprinting and not arsenal.is_melee_active() and not arsenal.is_super_handling() and Input.is_action_pressed(&"aim"))
 	var state: Dictionary = arsenal.get_status()
 	var remaining := float(state.get("super_remaining", 0.0))
 	var duration := maxf(0.01, float(state.get("super_duration", 6.0)))
@@ -248,7 +248,7 @@ func _process(delta: float) -> void:
 	weapon.modulate = GOLD if transformed else PAPER
 	var capacity := int(state.get("capacity", 0))
 	if bool(state.get("melee_active", false)):
-		magazine.text = "MELEE  /  INVULNERABLE"
+		magazine.text = "FINISHER  /  INVULNERABLE"
 		magazine.modulate = GOLD
 	elif player.is_sprinting and arsenal.slot != 2:
 		magazine.text = "SPRINTING  /  PISTOL ONLY"
@@ -379,6 +379,7 @@ func _restart_pressed() -> void:
 	_start()
 
 func _respawn_targets() -> void:
+	arsenal.cancel_finisher()
 	arena.respawn_targets_and_enemies()
 	_update_score()
 
@@ -531,7 +532,7 @@ func _build_ui() -> void:
 	menu.add_child(card)
 	card.name = "MenuCard"
 	_dock(card, Vector2(0.5, 0.5), Vector2(-354, -274), Vector2(708, 548))
-	_place(_label(card, "FIELD TEST 06     •     v%s     •     DESKTOP BUILD" % version, 15, AQUA), Vector2(35, 26), Vector2(611, 27))
+	_place(_label(card, "FIELD TEST 07     •     v%s     •     DESKTOP BUILD" % version, 15, AQUA), Vector2(35, 26), Vector2(611, 27))
 	title_label = _label(card, "CRACKSHOT", 70)
 	_place(title_label, Vector2(29, 52), Vector2(625, 96))
 	subhead = _label(card, "", 17, GOLD)
