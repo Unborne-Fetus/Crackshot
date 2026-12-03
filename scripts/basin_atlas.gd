@@ -66,7 +66,7 @@ func _draw() -> void:
 		var cb: Vector2 = World.POIS[edge[1]][1]
 		var a: Vector2 = terrain.route_endpoint(edge[0],cb)
 		var b: Vector2 = terrain.route_endpoint(edge[1],ca)
-		var mid := a.lerp(b, 0.5) + (b-a).orthogonal().normalized() * minf(40.0, (b-a).length()*0.07)
+		var mid: Vector2 = terrain.road_bend(edge[0],edge[1],a,b)
 		draw_polyline(PackedVector2Array([_screen(a, map), _screen(mid, map), _screen(b, map)]), Color("#d9d4b497"), 1.4, true)
 	for index: int in World.FORT_IDS:
 		var bounds: Rect2 = terrain.fort_bounds(index)
@@ -78,6 +78,12 @@ func _draw() -> void:
 		for gate: Vector2 in [Vector2(area.get_center().x,area.position.y),Vector2(area.get_center().x,area.end.y),
 			Vector2(area.position.x,area.get_center().y),Vector2(area.end.x,area.get_center().y)]:
 			draw_circle(gate,2.0,INK,true,-1,true)
+	for bore: Dictionary in terrain._tunnels:
+		var entrance := _screen(bore.a,map)
+		var exit := _screen(bore.b,map)
+		draw_dashed_line(entrance,exit,Color("#9de6e0"),2.0,3.0,true,true)
+		draw_circle(entrance,2.2,AQUA,true,-1,true)
+		draw_circle(exit,2.2,AQUA,true,-1,true)
 	var nearest := ""
 	var nearest_distance := INF
 	var player_at := Vector2(actor.global_position.x, World.NORTH - actor.global_position.z)

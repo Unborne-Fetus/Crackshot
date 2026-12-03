@@ -2,10 +2,16 @@ extends StaticBody3D
 ## Fictional pulse sentry. Presentation/damage state are streamed with the district.
 const MAX_HP := 145.0
 const LOCK_RANGE := 42.0
+const EMITTER_TIP := Vector3(0, 0.08, -1.67)
 const COLOR_METAL := Color("#332c35")
 const COLOR_TRIM := Color("#8d624b")
 const COLOR_PULSE := Color("#ff765e")
+const HEAD_COLLISION_PARTS := [
+	[Vector3(1.21,0.57,1.14),Vector3(0,0.05,0.24)],
+	[Vector3(0.57,0.45,1.42),Vector3(0,0.08,-0.83)]]
 static var _mat: Dictionary = {}
+static var _box_meshes: Dictionary = {}
+static var _tube_meshes: Dictionary = {}
 var health := MAX_HP
 var enabled := true
 var pulse_count := 0
@@ -15,7 +21,7 @@ var _player: Node3D
 var _head: Node3D
 var _rayfx: MeshInstance3D
 var _core: MeshInstance3D
-var _body_shape: CollisionShape3D
+var _head_shapes: Array[CollisionShape3D] = []
 var _battery := 0.0
 var _flash := 0.0
 var _charge := 0.0
@@ -29,21 +35,18 @@ func _ready() -> void:
 	collision_layer = 1
 	collision_mask = 0
 	add_to_group(&"crackshot_target")
-	_block(self,Vector3(1.7,0.35,1.7),Vector3(0,0.18,0),COLOR_METAL)
-	_block(self,Vector3(0.75,1.03,0.72),Vector3(0,0.69,0),COLOR_TRIM)
+	_tube(self,0.83,1.01,0.22,Vector3(0,0.11,0),COLOR_METAL)
+	_tube(self,0.68,0.72,0.20,Vector3(0,0.30,0),COLOR_TRIM)
+	_tube(self,0.44,0.54,0.78,Vector3(0,0.70,0),COLOR_METAL)
+	_tube(self,0.61,0.56,0.23,Vector3(0,1.11,0),COLOR_TRIM)
+	_box_collision(self,Vector3(1.41,0.40,1.41),Transform3D(Basis.IDENTITY,Vector3(0,0.20,0)))
+	_box_collision(self,Vector3(0.89,0.87,0.89),Transform3D(Basis.IDENTITY,Vector3(0,0.77,0)))
 	_head = Node3D.new()
+	_head.name = "TraversingPulseHead"
 	_head.position.y = 1.27
 	add_child(_head)
-	_block(_head,Vector3(1.42,0.76,1.23),Vector3(0,0.04,0),COLOR_METAL)
-	for side: float in [-1.0,1.0]:
-		_block(_head,Vector3(0.34,0.38,1.37),Vector3(side*0.47,0.03,-0.54),COLOR_TRIM)
-	_core = _block(_head,Vector3(0.68,0.24,0.07),Vector3(0,0.06,-0.65),COLOR_PULSE)
-	_body_shape = CollisionShape3D.new()
-	var box := BoxShape3D.new()
-	box.size = Vector3(1.47,1.62,1.43)
-	_body_shape.shape = box
-	_body_shape.position.y = 0.81
-	add_child(_body_shape)
+	_core = build_pulse_head(_head,COLOR_METAL,COLOR_TRIM,COLOR_PULSE)
+	_head_shapes = add_head_collision(self,_head.transform)
 	_rayfx = _block(self,Vector3.ONE,Vector3.ZERO,COLOR_PULSE)
 	_rayfx.top_level = true
 	_rayfx.hide()
@@ -91,6 +94,8 @@ func _physics_process(delta: float) -> void:
 	if absf(direction.dot(Vector3.UP))>0.995:
 		return
 	_head.look_at(target)
+	for i in _head_shapes.size():
+		_head_shapes[i].transform = _head.transform * Transform3D(Basis.IDENTITY,HEAD_COLLISION_PARTS[i][1])
 	_charge += delta
 	_core.scale = Vector3.ONE*(1.0+_charge*0.5)
 	if _charge<0.42:
@@ -98,24 +103,90 @@ func _physics_process(delta: float) -> void:
 	_charge = 0.0
 	_battery = 0.63
 	_flash = 0.09
-	_rayfx.global_transform = Transform3D(Basis(Quaternion(Vector3.UP,direction)).scaled_local(Vector3(0.046,diff.length(),0.046)),(origin+target)*0.5)
+	var muzzle := _head.to_global(EMITTER_TIP) if diff.length()>1.85 else origin
+	var segment := target-muzzle
+	if segment.length_squared()>0.001:
+		_rayfx.global_transform = Transform3D(Basis(Quaternion(Vector3.UP,segment.normalized())).scaled_local(Vector3(0.046,segment.length(),0.046)),(muzzle+target)*0.5)
 	_rayfx.show()
 	pulse_count += 1
 	_player.call(&"take_damage",8.0)
 
-func _block(parent: Node3D, size: Vector3, at: Vector3, color: Color) -> MeshInstance3D:
-	if not _mat.has(color):
-		var m := StandardMaterial3D.new()
-		m.albedo_color = color
-		m.roughness = 0.7
-		if color==COLOR_PULSE:
-			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_mat[color] = m
-	var node := MeshInstance3D.new()
-	var box := BoxMesh.new()
+static func build_pulse_head(holder: Node3D,hull: Color,trim: Color,pulse: Color,friendly: bool=false) -> MeshInstance3D:
+	var steel := hull.lightened(0.18)
+	var recess := hull.darkened(0.55)
+	_block(holder,Vector3(0.99,0.53,0.94),Vector3(0,0.06,0.23),hull).name = "PulseReceiver"
+	_block(holder,Vector3(0.74,0.09,0.68),Vector3(0,0.36,0.26),steel)
+	_block(holder,Vector3(0.61,0.26,0.33),Vector3(0,-0.08,0.76),recess)
+	var emitter_axis := Basis(Vector3.RIGHT,PI*0.5)
+	_tube(holder,0.29,0.25,0.33,Vector3(0,0.08,-0.36),trim).basis = emitter_axis
+	_tube(holder,0.16,0.19,1.02,Vector3(0,0.08,-0.91),steel).basis = emitter_axis
+	_tube(holder,0.24,0.20,0.27,Vector3(0,0.08,-1.47),trim).basis = emitter_axis
+	_tube(holder,0.18,0.19,0.12,Vector3(0,0.08,-1.62),recess).basis = emitter_axis
+	var core := _tube(holder,0.115,0.115,0.034,EMITTER_TIP,pulse,true)
+	core.name = "LuminousEmitter"
+	core.basis = emitter_axis
+	for side: float in [-1.0,1.0]:
+		_block(holder,Vector3(0.19,0.28,0.69),Vector3(side*0.52,0.02,0.32),trim)
+		_block(holder,Vector3(0.075,0.058,0.59),Vector3(side*0.62,0.11,0.31),pulse,true)
+		if friendly:
+			_block(holder,Vector3(0.13,0.17,0.87),Vector3(side*0.27,-0.02,-0.69),trim)
+		else:
+			_block(holder,Vector3(0.13,0.23,0.49),Vector3(side*0.27,0.09,-1.10),recess)
+	return core
+
+static func add_head_collision(body: CollisionObject3D,pose: Transform3D=Transform3D.IDENTITY) -> Array[CollisionShape3D]:
+	var parts: Array[CollisionShape3D] = []
+	for p: Array in HEAD_COLLISION_PARTS:
+		parts.append(_box_collision(body,p[0],pose*Transform3D(Basis.IDENTITY,p[1])))
+	return parts
+
+static func _box_collision(body: CollisionObject3D,size: Vector3,pose: Transform3D) -> CollisionShape3D:
+	var box := BoxShape3D.new()
 	box.size = size
-	box.material = _mat[color]
-	node.mesh = box
+	var cs := CollisionShape3D.new()
+	cs.shape = box
+	cs.transform = pose
+	body.add_child(cs)
+	return cs
+
+static func _paint(color: Color,glowing: bool=false) -> Material:
+	var key := Color(color,0.90) if glowing or color==COLOR_PULSE else color
+	if not _mat.has(key):
+		var material := StandardMaterial3D.new()
+		material.albedo_color = color
+		material.roughness = 0.68
+		if glowing or color==COLOR_PULSE:
+			material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_mat[key] = material
+	return _mat[key]
+
+static func _block(parent: Node3D,size: Vector3,at: Vector3,color: Color,glowing: bool=false) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	var key := [size,color,glowing]
+	if not _box_meshes.has(key):
+		var box := BoxMesh.new()
+		box.size = size
+		box.material = _paint(color,glowing)
+		_box_meshes[key] = box
+	node.mesh = _box_meshes[key]
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.position = at
+	parent.add_child(node)
+	return node
+
+static func _tube(parent: Node3D,upper: float,lower: float,height: float,at: Vector3,color: Color,glowing: bool=false) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	var key := [upper,lower,height,color,glowing]
+	if not _tube_meshes.has(key):
+		var tube := CylinderMesh.new()
+		tube.top_radius = upper
+		tube.bottom_radius = lower
+		tube.height = height
+		tube.radial_segments = 10
+		tube.rings = 1
+		tube.material = _paint(color,glowing)
+		_tube_meshes[key] = tube
+	node.mesh = _tube_meshes[key]
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.position = at
 	parent.add_child(node)

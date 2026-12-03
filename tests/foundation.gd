@@ -30,7 +30,7 @@ func _run() -> void:
 	arsenal.select_weapon(3)
 	arsenal.tick_timers(0.14)
 	expect(not arsenal.fire_weapon(), "swapping back cannot erase the rifle’s recovery")
-	arsenal.tick_timers(0.43)
+	arsenal.tick_timers(0.55)
 	expect(arsenal.fire_weapon(), "inactive slot cooldown keeps counting down")
 
 	# A thin wall inside the normal grenade release offset must still block it.

@@ -14,7 +14,7 @@ const MUTED := Color("#a2bbc4")
 const CAPTURE_GRACE: float = 0.85
 const ARM_DELAY: float = 0.12
 const SLOT_LABELS := ["SHOTGUN", "AUTOMATIC", "PISTOL", "RIFLE"]
-const ROLE_LABELS := ["BREACH + STAGGER", "BURST SUPPRESSION", "SPRINT FIRE", "LONG-RANGE PIERCE"]
+const ROLE_LABELS := ["CLOSE-RANGE IMPACT", "RAPID FIRE + STAGGER", "SPRINT FIRE", "PRECISION HEADSHOTS"]
 const AIM_FOV := [61.0, 53.0, 57.0, 36.0]
 const WHEEL_ACCENT := [Color("#ffad66"), Color("#7de6df"), Color("#d2aaff"), Color("#92baff")]
 
@@ -638,7 +638,7 @@ func _build_ui() -> void:
 	menu.add_child(card)
 	card.name = "MenuCard"
 	_dock(card, Vector2(0.5, 0.5), Vector2(-250, -190), Vector2(500, 380))
-	_place(_label(card, "FIELD TEST 14    /    v%s" % version, 15, AQUA), Vector2(29, 26), Vector2(440, 25))
+	_place(_label(card, "FIELD TEST 15    /    v%s" % version, 15, AQUA), Vector2(29, 26), Vector2(440, 25))
 	title_label = _label(card, "CRACKSHOT", 58)
 	_place(title_label, Vector2(25, 65), Vector2(447, 73))
 	subhead = _label(card, "", 16, GOLD)

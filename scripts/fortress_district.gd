@@ -1,7 +1,7 @@
 extends RefCounted
 ## Shieldworks districts are built in tile-sized blocks; all solid parts are
 ## generated from the same poses and dimensions as the instanced architecture.
-const SIDE: float = 1609.344 * sqrt(0.5)
+const SIDE: float = 1609.344 * sqrt(0.125)
 const EDGE: float = 5.0
 const CLEAR_AXIS := 11.5
 const STORY := 4.65
@@ -15,7 +15,11 @@ const STRIPE := 4
 const LAMP := 5
 const SERVICE := 6
 const NAMES := ["BARRACKS","MOTOR POOL","COMMAND","FIELD HOSPITAL","PUMP HOUSE","ORDNANCE LOCKER"]
-const COLORS := ["#535965","#795441","#202c36","#43535b","#e8b86d","#7ee7d9","#788675"]
+const BRICK := 7
+const CAST := 8
+const GLASS := 9
+const SIGNAGE := 10
+const COLORS := ["#536673","#735342","#202c36","#43535b","#e8b86d","#7ee7d9","#788675","#894f48","#a59a81","#30626e","#f78258"]
 
 static var _unit_meshes: Array[BoxMesh] = []
 static var _road_material: StandardMaterial3D
@@ -23,7 +27,7 @@ var _root: Node3D
 var _defer_solids := false
 var _origin: Vector2
 var _terrain: Callable
-var _parts: Array = [[],[],[],[],[],[],[]]
+var _parts: Array = [[],[],[],[],[],[],[],[],[],[],[]]
 var _colliders := []
 var _basis := Basis.IDENTITY
 var _at := Vector3.ZERO
@@ -65,11 +69,15 @@ static func _lots(area: Rect2,center: Vector2,plan: int) -> Array[Dictionary]:
 		if dims.x<18.0 or dims.y<27.0:
 			continue
 		var kind := posmod(plan*5+cell*3+int(dims.x),NAMES.size())
-		var stories := 3+posmod(plan+cell*2+kind,3)
-		var w := minf(dims.x-0.90,46.0+float(posmod(plan+cell,4))*2.5)
-		var depth := minf(dims.y-5.4,48.0+float(posmod(plan+cell,3))*3.2)
-		lots.append({"at":(lo+hi)*.5,"w":w,"d":depth,"yaw":PI if near_y else 0.0,
-			"kind":kind,"stories":stories,"plan":plan})
+		var style := posmod(plan*5+cell,6)
+		var tallest: int = [9,7,4,10,5,3][style]
+		var stories := clampi(tallest+posmod(plan+cell,3)-1,3,10) if dims.x>=30 and dims.y>=35 else 3+posmod(plan+cell,2)
+		var w := minf(dims.x-0.9,float([48,35,52,33,43,53][style])+posmod(plan+cell*2,3)*1.7)
+		var depth := minf(dims.y-4.2,float([42,53,32,48,48,37][style])-posmod(plan*2+cell,3)*1.2)
+		var bias := Vector2((1.0 if cell%2==0 else -1.0)*maxf(0.0,(dims.x-w)*.29),
+			(1.0 if near_y else -1.0)*maxf(0.0,(dims.y-depth)*.19))
+		lots.append({"at":(lo+hi)*.5+bias,"w":w,"d":depth,"yaw":PI if near_y else 0.0,
+			"kind":kind,"stories":stories,"plan":plan,"style":style})
 	return lots
 
 static func _plan(tile_origin: Vector2, site_index: int) -> int:
@@ -82,6 +90,49 @@ static func _deck_height(lot: Dictionary, ground: Callable) -> float:
 		for sy: float in [-1.0,1.0]:
 			h = maxf(h,float(ground.call(at+Vector2(sx*float(lot.w)*.49,sy*float(lot.d)*.49))))
 	return h+.045
+
+static func _tier(lot: Dictionary, deck: int) -> Vector2:
+	var shape := Vector2(lot.w,lot.d)
+	match int(lot.style):
+		0:
+			if deck>=5: shape *= Vector2(.78,.83)
+			if deck>=8: shape *= Vector2(.80,.81)
+		1:
+			if deck>=3: shape *= Vector2(.83,.68)
+		3:
+			if deck>=3: shape *= Vector2(.73,.88)
+			if deck>=7: shape *= Vector2(.80,.86)
+		4:
+			if deck>=2: shape *= Vector2(.88,.82)
+	return shape.max(Vector2(17.0,21.2))
+
+# Foundation and upper masses, exact footprints (one visual-only static
+# proxy per tier). x/z are map coordinates; y is actual deck height.
+static func skyline_layout(tile_origin: Vector2,tile_extent: Vector2,site_center: Vector2,
+		site_index: int,ground: Callable) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	var area := build_bounds(tile_origin,tile_extent,site_center)
+	for lot: Dictionary in _lots(area,site_center,_plan(tile_origin,site_index)):
+		var at: Vector2 = lot.at
+		var h := _deck_height(lot,ground)
+		var start := 0
+		var dims := _tier(lot,0)
+		for tier in range(1,int(lot.stories)+1):
+			if tier==int(lot.stories) or _tier(lot,tier)!=dims:
+				result.append({"at":Vector3(at.x,h+start*STORY,at.y),"size":Vector3(dims.x,(tier-start)*STORY,dims.y),
+					"color":Color(COLORS[_building_paint(int(lot.style),start)])})
+				start = tier
+				dims = _tier(lot,tier)
+	return result
+
+static func _building_paint(style: int,level: int) -> int:
+	match style:
+		0: return CAST if level<2 else HULL
+		1: return FRAME if level<2 else GLASS
+		2: return BRICK
+		3: return CAST if level<3 else GLASS
+		4: return PANEL if level<2 else HULL
+		_: return BRICK if level<2 else CAST
 
 static func skyline_boxes(tile_origin: Vector2,tile_extent: Vector2,site_center: Vector2,
 		site_index: int,ground: Callable) -> Array[Vector4]:
@@ -122,12 +173,15 @@ static func garrison_sockets(tile_origin: Vector2,tile_extent: Vector2,site_cent
 	for lot: Dictionary in _lots(area,site_center,_plan(tile_origin,site_index)):
 		var at: Vector2 = lot.at
 		var h := _deck_height(lot,ground)
-		var width: float = lot.w
-		var depth: float = lot.d
 		for deck in int(lot.stories)+1:
+			var dims := _tier(lot,maxi(0,deck-1)) if deck==int(lot.stories) else _tier(lot,deck)
+			var width := dims.x
+			var depth := dims.y
 			var y := h+float(deck)*STORY
-			for offset: Vector2 in [Vector2(-width*.32,0),Vector2(width*.32,0),Vector2(-width*.29,-depth*.28),
-				Vector2(width*.28,depth*.27),Vector2(-width*.29,depth*.28),Vector2(width*.28,-depth*.27)]:
+			for offset: Vector2 in [Vector2(-width*.33,0),Vector2(width*.33,0),Vector2(-width*.33,-depth*.26),
+				Vector2(width*.33,depth*.26),Vector2(-width*.33,depth*.26),Vector2(width*.33,-depth*.26),
+				Vector2(-width*.37,-depth*.37),Vector2(width*.37,depth*.37),Vector2(-width*.37,depth*.37),
+				Vector2(width*.37,-depth*.37)]:
 				var p := at+offset
 				var slot := Vector3(p.x,y,p.y)
 				if deck==0:
@@ -179,6 +233,7 @@ func build(holder: Node3D,tile_origin: Vector2,tile_extent: Vector2,site_center:
 	_pave(Vector2(maxf(area.position.x,site_center.x-7.3),area.position.y),Vector2(minf(area.end.x,site_center.x+7.3),area.end.y),Color("#4d4445"))
 	_pave(Vector2(area.position.x,maxf(area.position.y,site_center.y-7.3)),Vector2(area.end.x,minf(area.end.y,site_center.y+7.3)),Color("#4d4445"))
 	var lots := _lots(area,site_center,plan)
+	_street_details(area,site_center,plan)
 	var coverage := 0.0
 	var high := 0
 	var stairs: Array = []
@@ -189,16 +244,23 @@ func build(holder: Node3D,tile_origin: Vector2,tile_extent: Vector2,site_center:
 			var b: Dictionary = lots[j]
 			var pa: Vector2 = a.at
 			var pb: Vector2 = b.at
-			if absf(pa.y-pb.y)>0.01 or pb.x<=pa.x or posmod(i+plan,3)==2:
+			if absf(pa.y-pb.y)>15 or pb.x<=pa.x or posmod(i+plan,3)==2:
 				continue
-			var low: Vector2 = pa+Vector2(float(a.w)*.50,0)
-			var high_side: Vector2 = pb-Vector2(float(b.w)*.50,0)
+			var cap_a := _tier(a,int(a.stories)-1)
+			var cap_b := _tier(b,int(b.stories)-1)
+			var overlap_start := maxf(pa.y-cap_a.y*.5,pb.y-cap_b.y*.5)
+			var overlap_end := minf(pa.y+cap_a.y*.5,pb.y+cap_b.y*.5)
+			if overlap_end-overlap_start<9.0:
+				continue
+			var z := (overlap_start+overlap_end)*.5
+			var low := Vector2(pa.x+cap_a.x*.5,z)
+			var high_side := Vector2(pb.x-cap_b.x*.5,z)
 			var ay := _deck_height(a,ground)+float(a.stories)*STORY
 			var by := _deck_height(b,ground)+float(b.stories)*STORY
 			if high_side.x-low.x<5.0 or absf(by-ay)>(high_side.x-low.x)*.39:
 				continue
-			a["east_link"] = true
-			b["west_link"] = true
+			a["east_link"] = (pa.y-z)*cos(float(a.yaw))
+			b["west_link"] = (pb.y-z)*cos(float(b.yaw))
 			bridge_pairs.append([Vector3(low.x,ay,low.y),Vector3(high_side.x,by,high_side.y)])
 	for lot: Dictionary in lots:
 		_building(lot)
@@ -232,13 +294,13 @@ func _building(lot: Dictionary) -> void:
 	var kind: int = lot.kind
 	var variant: int = lot.plan
 	var wall_h := float(stories)*STORY
-	var paint := PANEL if kind in [0,4,5] else HULL
+	var style: int = lot.style
+	var paint := _building_paint(style,0)
 	_box(Vector3(0,-.82,0),Vector3(w,1.64,d),FLOOR)
 	for side: float in [-1.0,1.0]:
-		_box(Vector3(side*w*.5,wall_h*.5-.44,0),Vector3(.55,wall_h+.88,d),paint)
-		_box(Vector3(side*(w*.5+.055),wall_h*.46,0),Vector3(.22,wall_h*.92,d*.62),PANEL if paint==HULL else HULL,false)
+		_box(Vector3(side*w*.5,STORY*.5-.25,0),Vector3(.55,STORY+.50,d),paint)
 		for front: float in [-1.0,1.0]:
-			_box(Vector3(side*(w*.5-.56),wall_h*.5,front*(d*.5+.018)),Vector3(1.14,wall_h+.09,.81),FRAME,false)
+			_box(Vector3(side*(w*.5-.56),STORY*.5,front*(d*.5+.018)),Vector3(1.14,STORY+.08,.81),FRAME,false)
 	for front: float in [-1.0,1.0]:
 		var entrance_w := minf(5.4,w*.24)
 		var span := (w-entrance_w)*.5
@@ -251,22 +313,37 @@ func _building(lot: Dictionary) -> void:
 		_box(Vector3(0,3.40,front*(d*.5+.31)),Vector3(entrance_w*.90,.13,.32),LAMP,false)
 	for floor_number in range(1,stories+1):
 		var y := STORY*float(floor_number)
-		_platform(w,d,y)
-		# Glassless striped embrasures leave actual sightlines over a real sill.
-		if floor_number < stories:
-			for front: float in [-1.0,1.0]:
-				var z := front*d*.50
-				_box(Vector3(0,y+.67,z),Vector3(w,1.34,.52),paint)
-				_box(Vector3(0,y+3.89,z),Vector3(w,1.52,.52),paint)
-				for rib in 3:
-					var x := (float(rib)-1.0)*w*.27
-					_box(Vector3(x,y+2.42,z),Vector3(.88,2.24,.58),FRAME,false)
-				_box(Vector3(0,y+1.34,z+front*.15),Vector3(w*.97,.12,.58),STRIPE,false)
+		var below := _tier(lot,floor_number-1)
+		_platform(below.x,below.y,y)
+		if floor_number>=stories:
+			continue
+		var dims := _tier(lot,floor_number)
+		var finish := _building_paint(style,floor_number)
+		var fascia := CAST if style in [0,2,5] else FRAME
+		for front: float in [-1.0,1.0]:
+			var z := front*dims.y*.50
+			var offset := front*.22
+			_box(Vector3(0,y+.64,z),Vector3(dims.x,1.28,.50),finish)
+			_box(Vector3(0,y+4.03,z),Vector3(dims.x,1.24,.50),finish)
+			if style==1:
+				_box(Vector3(0,y+2.50,z),Vector3(dims.x,2.4,.29),GLASS,false)
+			else:
+				for rib in (7 if style in [0,2,5] else 4):
+					var x := (float(rib)/(6.0 if style in [0,2,5] else 3.0)-.5)*dims.x*.87
+					_box(Vector3(x,y+2.39,z),Vector3(.56 if style==2 else 1.08,2.30,.65),fascia,rib%3==1)
+			if (style+floor_number)%3==0:
+				_box(Vector3(0,y+1.23,z+offset),Vector3(dims.x*.99,.20,1.16 if style==2 else .78),fascia,false)
+			if style in [1,3]:
+				_box(Vector3(0,y+3.62,z+offset),Vector3(dims.x*.78,.09,.56),LAMP,false)
 		for side: float in [-1.0,1.0]:
-			_box(Vector3(side*(w*.5+.20),y,d*.01),Vector3(.6,.42,d+.40),FRAME,false)
-			_box(Vector3(side*(w*.5+.55),y-.04,d*.21),Vector3(.15,.13,d*.34),LAMP,false)
-		var sign_at := Vector3(-w*.29,y+.35,d*.20)
-		_box(sign_at,Vector3(1.12,.73,.75),SERVICE,false)
+			_box(Vector3(side*dims.x*.5,y+STORY*.5,0),Vector3(.54,STORY,dims.y),finish)
+			_box(Vector3(side*(dims.x*.5+.23),y,dims.y*.01),Vector3(.77,.30,dims.y+.44),fascia,false)
+			if style in [0,3] and floor_number%2==0:
+				_box(Vector3(side*(dims.x*.5+.39),y+2.2,0),Vector3(.25,4.24,dims.y*.19),GLASS,false)
+		if not below.is_equal_approx(dims):
+			for side: float in [-1.0,1.0]:
+				_box(Vector3(side*below.x*.496,y+.48,0),Vector3(.26,.96,below.y),fascia)
+				_box(Vector3(0,y+.48,side*below.y*.496),Vector3(below.x,.96,.26),fascia)
 	for n in stories:
 		var axis := 1.0 if n%2==0 else -1.0
 		var lane := -2.17 if n%2==0 else 2.17
@@ -277,15 +354,20 @@ func _building(lot: Dictionary) -> void:
 		# Paint each flight's leading edge; leave turn landings fully walkable.
 		_ramp_rail(a+Vector3(1.80,.85,0),b+Vector3(1.80,.85,0))
 		_box(Vector3(lane,y+.25,axis*(STAIR_END+.62)),Vector3(.20,.52,.20),LAMP,false)
+	var crown := _tier(lot,stories-1)
+	var podium_w := w
+	var podium_d := d
+	w = crown.x
+	d = crown.y
 	for front: float in [-1.0,1.0]:
 		_box(Vector3(0,wall_h+.65,front*d*.50),Vector3(w,1.30,.42),paint)
 	for side: float in [-1.0,1.0]:
 		var world_side := side*cos(float(lot.yaw))
-		var linked: bool = lot.get("east_link",false) if world_side>0.0 else lot.get("west_link",false)
-		if linked:
-			var cover := d*.5-2.30
+		var link_z: float = lot.get("east_link",INF) if world_side>0.0 else lot.get("west_link",INF)
+		if link_z!=INF:
 			for wing: float in [-1.0,1.0]:
-				_box(Vector3(side*w*.50,wall_h+.65,wing*(2.30+cover*.5)),Vector3(.43,1.30,cover),paint)
+				var cover := d*.5 - 2.30 - link_z*wing
+				_box(Vector3(side*w*.50,wall_h+.65,link_z+wing*(2.30+cover*.5)),Vector3(.43,1.30,cover),paint)
 		else:
 			_box(Vector3(side*w*.50,wall_h+.65,0),Vector3(.43,1.30,d),paint)
 		_box(Vector3(side*w*.46,wall_h+1.28,0),Vector3(.38,.14,d*.93),STRIPE,false)
@@ -304,10 +386,42 @@ func _building(lot: Dictionary) -> void:
 		_box(Vector3(-w*.40,wall_h+7.4,d*.39),Vector3(4.6,.26,.59),LAMP,false)
 		for i in 3:
 			_box(Vector3(-w*.4+(i-1)*2,wall_h+6.6,d*.39),Vector3(.17,1.64,.22),STRIPE,false)
-	if variant%2==0:
-		_box(Vector3(w*.25,1.6,d*.48),Vector3(3.4,3.2,1.44),FRAME)
-		_box(Vector3(w*.25,3.25,d*.54),Vector3(4.8,.32,2.85),PANEL,false)
-	_sign(Vector3(0,3.91,d*.5+.33),NAMES[kind]+"  /  "+str(stories),.018)
+	for street_side: float in [-1.0,1.0]:
+		var service_z := street_side*podium_d*.5
+		var awning_width := podium_w*(.39 if style in [1,3] else .23)
+		for section: float in [-1.0,1.0]:
+			_box(Vector3(section*podium_w*.29,3.05,service_z+street_side*1.04),
+				Vector3(awning_width,.38,2.36),SIGNAGE if style in [2,5] else FRAME,false)
+			_box(Vector3(section*podium_w*.29,2.84,service_z+street_side*1.94),
+				Vector3(awning_width*.84,.10,.20),LAMP,false)
+		if style in [0,3,4]:
+			_box(Vector3(podium_w*.36,5.65,service_z+street_side*.67),Vector3(1.8,6.9,.70),FRAME,false)
+			_box(Vector3(podium_w*.36,5.70,service_z+street_side*1.05),Vector3(.26,5.8,.12),SIGNAGE,false)
+	_sign(Vector3(0,3.91,podium_d*.5+.33),NAMES[kind]+"  /  "+str(stories),.018)
+
+func _street_details(area: Rect2,center: Vector2,plan: int) -> void:
+	var midpoint := area.get_center()
+	# Paired sidewalk utility posts and junction markings at the lot edges;
+	# never occupy the 23 m gate axis or the sampled garrison lanes.
+	for j in 7:
+		var row := (j+1)/8.0
+		for q: Vector2 in [Vector2(midpoint.x-4.02,lerpf(area.position.y,area.end.y,row)),
+			Vector2(lerpf(area.position.x,area.end.x,row),midpoint.y+4.02)]:
+			if absf(q.x-center.x)<CLEAR_AXIS+1.0 or absf(q.y-center.y)<CLEAR_AXIS+1.0:
+				continue
+			if posmod(j+plan,3)==0:
+				_set_pose(q,0.0,float(_terrain.call(q)))
+				_box(Vector3(0,1.7,0),Vector3(.20,3.4,.20),FRAME,false)
+				_box(Vector3(.31,3.31,0),Vector3(.72,.22,.25),LAMP,false)
+			elif posmod(j+plan,3)==1:
+				_set_pose(q,0.0,float(_terrain.call(q)))
+				_box(Vector3(0,.23,0),Vector3(.65,.46,.65),SERVICE,false)
+	_road_y = .21
+	if area.size.x>48 and area.size.y>48:
+		for street: float in [-1.0,1.0]:
+			for j in 5:
+				var q := midpoint + Vector2((j-2)*.95,street*4.6)
+				_pave(q-Vector2(.23,.62),q+Vector2(.23,.62),Color("#a08f70"))
 
 func _roof_link(a: Vector3,b: Vector3) -> void:
 	_set_pose(_origin,0.0,0.0)
@@ -388,7 +502,7 @@ func _flush() -> void:
 			var material := StandardMaterial3D.new()
 			material.albedo_color = Color(COLORS[i])
 			material.roughness = .83
-			if i==LAMP:
+			if i in [LAMP,SIGNAGE]:
 				material.emission_enabled = true
 				material.emission = material.albedo_color
 				material.emission_energy_multiplier = .64

@@ -2,6 +2,7 @@ extends Node3D
 ## Streamed exterior world. One Godot unit is one metre; the bounds enclose 40 mi².
 signal enemy_down
 
+const Tunnel = preload("res://scripts/frontier_tunnels.gd")
 const FortDistrict = preload("res://scripts/fortress_district.gd")
 const FortressWall = preload("res://scripts/fortress_wall.gd")
 const MeridianBase = preload("res://scripts/meridian_base.gd")
@@ -26,7 +27,7 @@ const COARSE_CELLS := 10
 const WATER_LEVEL := -3.2
 const HUB_SITE := 36
 const FORT13_SIDE := 1609.344
-const FORT_SIDE := FORT13_SIDE * sqrt(0.5)
+const FORT_SIDE := FORT13_SIDE * sqrt(0.125)
 const FORT_HALF := FORT_SIDE * 0.5
 const FORT_MARGIN := 108.0
 const FORT_DEFENDER_MULTIPLIER := 4
@@ -153,6 +154,10 @@ var _sign_links: Dictionary = {}
 var _empty: Array = []
 var _terrain_mat: ShaderMaterial
 var _roads: Dictionary = {}
+var _tunnels: Array[Dictionary] = []
+var _tunnel_bins: Dictionary = {}
+var _tunnel_segments: Dictionary = {}
+var _road_bends: Dictionary = {}
 var _route_bins: Dictionary = {}
 var _route_feature_bins: Dictionary = {}
 var _route_feature_positions: Array[Vector2] = []
@@ -319,6 +324,9 @@ func _index_landscape() -> void:
 		if a.distance_squared_to(b)<0.1:
 			continue
 		var bend := a.lerp(b,0.5)+(b-a).orthogonal().normalized()*minf(43.0,(b-a).length()*0.07)
+		if _plan_tunnel(a,b):
+			bend = a.lerp(b,0.5)
+		_road_bends[Vector2i(edge[0],edge[1])] = bend
 		_index_trail(a,bend)
 		_index_trail(bend,b)
 		_index_road(a,bend)
@@ -360,8 +368,10 @@ func _index_fort_skyline(index: int) -> void:
 		for x in range(lo.x,hi.x+1):
 			var origin := _origin(Vector2i(x,y))
 			var tile_size := Vector2(minf(CELL,HALF-origin.x),minf(CELL,SIDE_METERS-origin.y))
-			for silhouette: Vector4 in FortDistrict.skyline_boxes(origin,tile_size,center,index,ground):
-				_add_proxy(Vector2(silhouette.x,silhouette.z),index,7,Vector4(38.0,silhouette.w,40.0,0.0))
+			for silhouette: Dictionary in FortDistrict.skyline_layout(origin,tile_size,center,index,ground):
+				var at: Vector3 = silhouette.at
+				var size: Vector3 = silhouette.size
+				_add_proxy(Vector2(at.x,at.z),index,7,Vector4(size.x,size.y,size.z,0),silhouette.color,at.y)
 	# Tile-sized visual-only segments keep the walls recognizable from ridges.
 	# Cardinal gate gaps still show, and loaded chunks use the live fracture wall.
 	for axis: Vector2 in [Vector2.LEFT,Vector2.RIGHT,Vector2.UP,Vector2.DOWN]:
@@ -374,7 +384,7 @@ func _index_fort_skyline(index: int) -> void:
 		for half: float in [-1.0,1.0]:
 			for j in pieces:
 				var at := edge+direction*half*(8.6+length*(j+0.5))
-				_add_proxy(at,index,8,Vector4(length,11.6,1.08,yaw))
+				_add_proxy(at,index,8,Vector4(length,FortressWall.HEIGHT,1.08,yaw))
 
 func _fort_bounds_at(i: int,side: float,keepout: float=0.0) -> Rect2:
 	var center: Vector2 = POIS[i][1]
@@ -533,6 +543,143 @@ func _stream_fort_garrison(at: Vector3,center: Vector2i) -> void:
 			guard.health = float(_fort_wounds.get(c.id,guard.max_health))
 			_fort_live[c.id] = guard
 
+func road_bend(from_site: int,to_site: int,a: Vector2,b: Vector2) -> Vector2:
+	return _road_bends.get(Vector2i(from_site,to_site),a.lerp(b,0.5))
+
+func _raw_height(p: Vector2) -> float:
+	return _uncut_height(p,_cell(p))
+
+func _plan_tunnel(a: Vector2,b: Vector2) -> bool:
+	# A crossing is chosen by the road's actual profile, not placed on top
+	# of every decorative hill. Only low approaches on BOTH sides qualify.
+	var distance := a.distance_to(b)
+	if distance<152.0:
+		return false
+	var steps := ceili(distance/24.0)
+	var stride := distance/float(steps)
+	var heights := PackedFloat32Array()
+	for n in steps+1:
+		heights.append(_raw_height(a.lerp(b,float(n)/steps)))
+	var chosen := Vector2i(-1,-1)
+	var best := 34.0
+	for peak in range(3,steps-2):
+		if heights[peak]<64.0 or heights[peak]<heights[peak-1] or heights[peak]<heights[peak+1]:
+			continue
+		var left := peak-2
+		var right := peak+2
+		for n in range(maxi(1,peak-ceili(470.0/stride)),peak-1):
+			if heights[n]<heights[left]:
+				left = n
+		for n in range(peak+2,mini(steps,peak+ceili(470.0/stride))):
+			if heights[n]<heights[right]:
+				right = n
+		var length := float(right-left)*stride
+		if length<110.0 or length>950.0 or absf(heights[left]-heights[right])/length>0.18:
+			continue
+		var ridge := heights[peak]-maxf(heights[left],heights[right])
+		if ridge>best:
+			var safe := true
+			for n in range(left,right+1,2):
+				var p := a.lerp(b,float(n)/steps)
+				if fort_index_at(p)>=0 or p.distance_to(HUB_MAP)<210.0 or _in_tunnel(p,33.0):
+					safe = false
+					break
+			if safe:
+				chosen = Vector2i(left,right)
+				best = ridge
+	if chosen.x<0:
+		return false
+	var start := a.lerp(b,float(chosen.x)/steps)
+	var end := a.lerp(b,float(chosen.y)/steps)
+	var data := Tunnel.make(start,end,heights[chosen.x],heights[chosen.y],Callable(self,&"_raw_height"))
+	if data.is_empty():
+		return false
+	_register_tunnel(data)
+	return true
+
+func _in_tunnel(p: Vector2, half_width: float = 16.0) -> bool:
+	for id: int in _tunnel_bins.get(_cell(p),_empty):
+		var data := _tunnels[id]
+		var local := Tunnel.coordinates(data,p)
+		if absf(local.y)<half_width and local.x>-Tunnel.APRON and local.x<float(data.length)+Tunnel.APRON:
+			return true
+	return false
+
+func _register_tunnel(data: Dictionary) -> void:
+	var id := _tunnels.size()
+	_tunnels.append(data)
+	var points: PackedFloat32Array = PackedFloat32Array([-19.0,0.0,data.roof_first,data.roof_last,data.length,float(data.length)+19.0])
+	var ordinal := 0
+	var seen := {}
+	for zone in points.size()-1:
+		var length: float = points[zone+1]-points[zone]
+		var samples := maxi(1,ceili(length/Tunnel.STEP))
+		for j in samples:
+			var lo := lerpf(points[zone],points[zone+1],float(j)/samples)
+			var hi := lerpf(points[zone],points[zone+1],float(j+1)/samples)
+			var mid: Vector2 = data.a+data.dir*((lo+hi)*0.5)
+			var key := _cell(mid)
+			if not _tunnel_segments.has(key):
+				_tunnel_segments[key] = []
+			_tunnel_segments[key].append([id,lo,hi,ordinal])
+			ordinal += 1
+			var padding := Vector2.ONE*(Tunnel.CUT_EDGE+Tunnel.STEP)
+			var lower := _cell(mid-padding)
+			var upper := _cell(mid+padding)
+			for y in range(lower.y,upper.y+1):
+				for x in range(lower.x,upper.x+1):
+					var possible := Vector2i(x,y)
+					if not seen.has(possible):
+						seen[possible] = true
+						if not _tunnel_bins.has(possible):
+							_tunnel_bins[possible] = []
+						_tunnel_bins[possible].append(id)
+
+func _tunnel_works(holder: Node3D,key: Vector2i,origin: Vector2) -> void:
+	var runs: Array = _tunnel_segments.get(key,_empty)
+	if runs.is_empty():
+		return
+	var pieces := FrontierLand.new()
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var has_cap := false
+	for run: Array in runs:
+		var data := _tunnels[int(run[0])]
+		Tunnel.append_segment(pieces,surface,origin,data,run[1],run[2],Callable(self,&"_raw_height"),run[3])
+		has_cap = has_cap or (float(run[1])>=float(data.roof_first)-0.01 and float(run[2])<=float(data.roof_last)+0.01)
+		for mark: float in [float(data.roof_first),float(data.roof_last)]:
+			if is_equal_approx(float(run[1]),mark):
+				var p: Vector2 = data.a+data.dir*mark
+				var local := p-origin
+				var sign_y := Tunnel.deck(data,mark)+Tunnel.ROOF_HEIGHT-0.68
+				var sign := Label3D.new()
+				sign.text = "ASHFALL  /  TRANSIT BORE"
+				sign.font_size = 42
+				sign.pixel_size = 0.016
+				sign.modulate = Color("#b1fff0")
+				sign.outline_size = 7
+				sign.position = Vector3(local.x,sign_y,-local.y)
+				sign.rotation.y = atan2(-data.dir.x,data.dir.y)+(PI if mark==float(data.roof_last) else 0.0)
+				holder.add_child(sign)
+	_flush_landscape(holder,pieces,"MountainBore")
+	if not has_cap:
+		return
+	surface.generate_normals()
+	var mesh := surface.commit()
+	if is_instance_valid(mesh) and mesh.get_surface_count()>0:
+		var visual := MeshInstance3D.new()
+		visual.name = "BoreMountainCap"
+		visual.mesh = mesh
+		visual.material_override = _terrain_mat
+		visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		holder.add_child(visual)
+		var body := StaticBody3D.new()
+		body.name = "BoreMountainCollisions"
+		body.collision_layer = 1
+		body.collision_mask = 0
+		holder.add_child(body)
+		_add_prop_collider(body,mesh.create_trimesh_shape(),Vector3.ZERO)
+
 func _index_road(a: Vector2,b: Vector2) -> void:
 	# Individually indexed short ribbons, so only the visible tiles rebuild.
 	var n := maxi(1,ceili(a.distance_to(b)/16.0))
@@ -543,10 +690,11 @@ func _index_road(a: Vector2,b: Vector2) -> void:
 		var mid := (start+end)*0.5
 		var key := _cell(mid)
 		# Keep road paint out of outpost interiors and submerged routes.
-		if _water_depth(mid,key)>2.0 or fort_index_at(mid)>=0:
+		if _water_depth(mid,key)>2.0 or fort_index_at(mid)>=0 or _in_tunnel(mid):
 			continue
 		var at_h := _base_height(mid,key)
-		if at_h>230.0:
+		var grade := absf(_raw_height(mid+dir*6.0)-_raw_height(mid-dir*6.0))/12.0
+		if at_h>230.0 or grade>0.29:
 			continue
 		var blocked := false
 		for site_id: int in _site_bins.get(key,_empty):
@@ -566,7 +714,7 @@ func _index_features(a: Vector2,b: Vector2) -> void:
 	for i in n:
 		var at := a.lerp(b,(float(i)+0.52)/n)
 		var key := _cell(at)
-		if at.y<25.0 or _water_depth(at,key)>1.0 or _base_height(at,key)>125.0 or fort_index_at(at)>=0:
+		if at.y<25.0 or _water_depth(at,key)>1.0 or _base_height(at,key)>125.0 or fort_index_at(at)>=0 or _in_tunnel(at,38.0):
 			continue
 		var clash := false
 		for site_id: int in _site_bins.get(key,_empty):
@@ -588,11 +736,11 @@ func _index_features(a: Vector2,b: Vector2) -> void:
 		_index_item(_route_bins,at-Vector2.ONE*35.0,at+Vector2.ONE*35.0,at)
 		_add_proxy(at,id,kind+1)
 
-func _add_proxy(at: Vector2,index: int,kind: int, dimensions: Vector4=Vector4.ZERO) -> void:
+func _add_proxy(at: Vector2,index: int,kind: int, dimensions: Vector4=Vector4.ZERO, color: Color=Color.WHITE, y: float=INF) -> void:
 	var key := _coarse_key(_cell(at))
 	if not _proxy_bins.has(key):
 		_proxy_bins[key] = []
-	_proxy_bins[key].append([at,index,kind,dimensions])
+	_proxy_bins[key].append([at,index,kind,dimensions,color,y])
 
 func _index_trail(a: Vector2,b: Vector2) -> void:
 	# Walk the segment through the bins rather than indexing its entire
@@ -651,6 +799,12 @@ func height_at(p: Vector2) -> float:
 	return _height_sample(p,_cell(p))
 
 func _height_sample(p: Vector2,key: Vector2i) -> float:
+	var h := _uncut_height(p,key)
+	for id: int in _tunnel_bins.get(key,_empty):
+		h = Tunnel.cut(_tunnels[id],p,h)
+	return h
+
+func _uncut_height(p: Vector2,key: Vector2i) -> float:
 	var h := _base_height(p,key)
 	var depth := _water_depth(p,key)
 	if depth>0.0:
@@ -838,7 +992,7 @@ func _build_coarse(key: Vector2i) -> void:
 				for x in COARSE_RESOLUTION + 1:
 					var delta := Vector2(x,y)*step
 					var q := origin + delta
-					var h := maxf(height_at(q),WATER_LEVEL)
+					var h := maxf(_raw_height(q),WATER_LEVEL)
 					var tint := _ground_color(q,h,cell,false)
 					if h == WATER_LEVEL:
 						tint = Color("#895586")
@@ -863,7 +1017,7 @@ func _build_coarse(key: Vector2i) -> void:
 					var pair := PackedVector3Array()
 					for p: Vector2 in [a,b]:
 						var t := local + p*step
-						var h := maxf(height_at(start+t),WATER_LEVEL)-0.20
+						var h := maxf(_raw_height(start+t),WATER_LEVEL)-0.20
 						pair.append(Vector3(t.x,h,-t.y))
 					if absf(pair[0].y-pair[1].y)>0.3:
 						skirt_faces.append_array(PackedVector3Array([pair[0],pair[1],pair[0]-Vector3.UP*9,pair[1],pair[1]-Vector3.UP*9,pair[0]-Vector3.UP*9]))
@@ -875,6 +1029,8 @@ func _build_coarse(key: Vector2i) -> void:
 		var a: Vector2 = data[0]
 		var b: Vector2 = data[1]
 		var n: Vector2 = data[2] * 4.65
+		if _in_tunnel((a+b)*0.5):
+			continue
 		for q: Vector2 in [a-n,b-n,a+n,a+n,b-n,b+n]:
 			var local := q-start
 			surface.set_color(Color("#4a3c36"))
@@ -952,6 +1108,7 @@ func _ensure_chunk(key: Vector2i) -> void:
 	_terrain_samples[key] = tile_heights
 	_foliage(holder, key, p)
 	_build_corridor(holder,key,p)
+	_tunnel_works(holder,key,p)
 	var extent := Vector2(step_x,step_y)*SUBDIVISIONS
 	for fort: int in _fort_cells.get(key,_empty):
 		var center: Vector2 = POIS[fort][1]
@@ -1188,7 +1345,7 @@ func _foliage(holder: Node3D,key: Vector2i,p: Vector2) -> void:
 	for i in 28:
 		var t := Vector2(_rng.randf(),_rng.randf())*extent
 		var q := p+t
-		if (q.y<22.0 and absf(q.x)<29.0) or fort_index_at(q)>=0:
+		if (q.y<22.0 and absf(q.x)<29.0) or fort_index_at(q)>=0 or _in_tunnel(q,22.0):
 			continue
 		var qkey := _cell(q)
 		if _trail_distance(q,qkey)<13.8:
@@ -1417,6 +1574,8 @@ func _populate_encounters(key: Vector2i) -> void:
 			_spawn_guard(holder,i,j,landmark+offsets[j],cell_origin,local_enemies)
 	for data: Array in _route_feature_bins.get(key,_empty):
 		var at: Vector2 = data[0]
+		if _in_tunnel(at,38.0):
+			continue
 		var dir: Vector2 = data[1]
 		for j in (2 if int(data[3])%5==1 else 1):
 			_spawn_guard(holder,20000+int(data[3]),j,at+dir*(15.0+20.0*j)+dir.orthogonal()*8.5,cell_origin,local_enemies)
@@ -1527,29 +1686,36 @@ func _build_corridor(holder: Node3D,key: Vector2i,origin: Vector2) -> void:
 	if not ribbons.is_empty():
 		var road := SurfaceTool.new()
 		road.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var has_deck := false
 		for data: Array in ribbons:
 			var a: Vector2 = data[0]
 			var b: Vector2 = data[1]
 			var cross: Vector2 = data[2]
+			if _in_tunnel((a+b)*0.5):
+				continue
+			has_deck = true
 			# Road surfaces drape over the same triangles used for terrain
 			# collision; paint never looks like an elevated physical wall.
 			_ribbon(road,origin,a,b,cross,-4.1,4.1,Color("#4c4547"),0.105)
 			_ribbon(road,origin,a,b,cross,-4.95,-4.3,Color("#8e7360"),0.12)
 			_ribbon(road,origin,a,b,cross,4.3,4.95,Color("#8e7360"),0.12)
 			_ribbon(road,origin,a.lerp(b,0.17),a.lerp(b,0.56),cross,-0.16,0.16,Color("#d2a76e"),0.14)
-		road.generate_normals()
-		var mi := MeshInstance3D.new()
-		mi.name = "MaintenanceRoad"
-		mi.mesh = road.commit()
-		mi.material_override = _terrain_mat
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		holder.add_child(mi)
+		if has_deck:
+			road.generate_normals()
+			var mi := MeshInstance3D.new()
+			mi.name = "MaintenanceRoad"
+			mi.mesh = road.commit()
+			mi.material_override = _terrain_mat
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			holder.add_child(mi)
 	var sites: Array = _route_feature_bins.get(key,_empty)
 	if sites.is_empty():
 		return
 	var land := FrontierLand.new()
 	for data: Array in sites:
 		var loc: Vector2 = data[0]
+		if _in_tunnel(loc,38.0):
+			continue
 		var at := Vector3(loc.x-origin.x,_rendered_height(loc),origin.y-loc.y)
 		land.build_feature(at,data[1],data[2],data[3],
 			func(p: Vector3) -> float: return _rendered_height(origin+Vector2(p.x,-p.z)))
@@ -1574,8 +1740,7 @@ func _rendered_height(p: Vector2) -> float:
 	return _interpolated_height(p,SUBDIVISIONS,false)
 
 func _terrain_vertex(p: Vector2, coarse: bool) -> float:
-	var height := height_at(p)
-	return maxf(height,WATER_LEVEL) if coarse else height
+	return maxf(_raw_height(p),WATER_LEVEL) if coarse else height_at(p)
 
 func _interpolated_height(p: Vector2, resolution: int, coarse: bool) -> float:
 	var key := _cell(p)
@@ -1652,7 +1817,7 @@ func _refresh_proxies(center: Vector2i) -> void:
 				var data: Array = _proxy_bins[group][i]
 				var map_at: Vector2 = data[0]
 				var offset := map_at-group_origin
-				var h := height_at(map_at)
+				var h := height_at(map_at) if float(data[5])==INF else float(data[5])
 				var at := Vector3(offset.x,h,-offset.y)
 				var kind: int = data[2]
 				var id: int = data[1]
@@ -1667,7 +1832,7 @@ func _refresh_proxies(center: Vector2i) -> void:
 				elif kind>=7:
 					var spec: Vector4 = data[3]
 					var dims := Vector3(spec.x,spec.y,spec.z)
-					var metal := FrontierLand.SLATE if kind==7 else FrontierLand.STEEL
+					var metal: Color = data[4] if kind==7 else FrontierLand.STEEL
 					land.part(at+Vector3.UP*dims.y*0.5,dims,spec.w,metal)
 					if kind==7:
 						land.part(at+Vector3.UP*(dims.y+0.55),Vector3(dims.x*0.94,1.1,dims.z*0.92),0.0,FrontierLand.OXIDE)

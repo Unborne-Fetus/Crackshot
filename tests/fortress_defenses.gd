@@ -48,10 +48,10 @@ func _run() -> void:
 	var wall := _wall(holder,state)
 	await _settle(2)
 	var edge_z := -58.0
-	verdict(absf(pow(FortressWall.SIDE/1609.344,2)-0.5)<0.000001 and FortressWall.HEIGHT>12.0,
-		"half-square-mile sides and a 41-foot perimeter")
-	verdict(wall.cells.size()>200 and wall.activated_bays==0 and wall.get_child_count()<95,"intact shell batches hundreds of logical bays without spawning their fracture objects")
-	verdict(hit(holder,64,1.2)==null and hit(holder,40,1.2)==wall and hit(holder,40,11.9)==wall and hit(holder,40,12.7)==null,
+	verdict(absf(pow(FortressWall.SIDE/1609.344,2)-0.125)<0.000001 and FortressWall.HEIGHT>25.0,
+		"one-eighth-square-mile sides and an 82-foot perimeter")
+	verdict(wall.cells.size()>200 and wall.activated_bays==0 and wall.get_child_count()<155,"intact shell batches hundreds of logical bays without spawning their fracture objects")
+	verdict(hit(holder,64,1.2)==null and hit(holder,40,1.2)==wall and hit(holder,40,24.4)==wall and hit(holder,40,25.4)==null,
 		"17m gate and now much higher collision match visual wall")
 	var centers: Array[Vector3] = []
 	for cell: Dictionary in wall.cells:
@@ -149,6 +149,9 @@ func _run() -> void:
 	blocker.queue_free()
 	await _settle(44)
 	verdict(player.health<100.0 and turret.pulse_count>0,"open line lets sentry damage a nearby player")
+	var head := turret.get_node("TraversingPulseHead") as Node3D
+	var barrel_ray := PhysicsRayQueryParameters3D.create(head.to_global(Vector3(0,.08,-1.83)),head.to_global(Vector3(0,.08,-1.18)),1)
+	verdict(head.has_node("PulseReceiver") and head.has_node("LuminousEmitter") and holder.get_world_3d().direct_space_state.intersect_ray(barrel_ray).get("collider")==turret,"hostile emitter has a distinct receiver and collision updated with its aiming")
 	turret.take_damage(200.0)
 	var until: float = player.health
 	await _settle(49)

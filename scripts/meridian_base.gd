@@ -6,6 +6,7 @@ const RAMP_FOOT := Vector3(0.0,0.0,54.0)
 const RAMP_TOP := Vector3(0.0,9.0,20.0)
 const RAMP_WIDTH := 8.8
 const DECK_TOP := 9.0
+const PulseSentry := preload("res://scripts/fortress_turret.gd")
 const FIXED_TICK := 0.12
 const BLUE := Color("#67ddd8")
 const AMBER := Color("#ffb55e")
@@ -21,6 +22,7 @@ var _time := 0.0
 var _pulse_elapsed := 0.0
 var _signal_mesh: BoxMesh
 var _built := false
+var _wing_lift_built := false
 
 func build(enemy_provider: Callable) -> void:
 	if _built:
@@ -214,6 +216,80 @@ func _build_engines() -> void:
 			light.omni_range = 11.0
 			add_child(light)
 
+func add_wing_lift() -> void:
+	if not _built or _wing_lift_built:
+		return
+	_wing_lift_built = true
+	var scrim := Node3D.new()
+	scrim.name = "WingLiftExhaust"
+	add_child(scrim)
+	# Offsets are station-local, with the station turned to face north.
+	# Every wing has its own longitudinal load spine plus paired lift pods.
+	var spans := [
+		[30.4,7.3,5.2,3.9,1],  # west access
+		[65.5,64.2,20.1,16.1,3], # Pressure Hall
+		[100.9,4.5,5.3,4.0,1], # Foundry link
+		[129.8,46.1,18.2,14.8,3], # Sentry Foundry
+		[-30.4,7.3,5.2,3.9,1], # east access
+		[-73.7,79.0,6.5,4.45,4], # tutorial
+	]
+	var transforms: Array[Transform3D] = []
+	var bells := [[],[],[]]
+	for section: Array in spans:
+		var center: float = section[0]
+		var length: float = section[1]
+		var spread: float = section[2]
+		var pod_z: float = section[3]
+		var stations: int = section[4]
+		_box(Vector3(center,8.13,0),Vector3(length,0.96,spread*2.0),&"steel",true)
+		_box(Vector3(center,7.47,0),Vector3(length*0.96,0.57,spread*1.38),&"dark",true)
+		for side: float in [-1.0,1.0]:
+			_box(Vector3(center,7.83,side*spread*0.85),Vector3(length,0.83,0.58),&"trim",true)
+			_box(Vector3(center,7.79,side*(spread*0.85+0.31)),Vector3(length*0.97,0.14,0.08),&"signal")
+			for i in stations:
+				var x := center if stations==1 else center + lerpf(-length*0.38,length*0.38,float(i)/(stations-1))
+				var mount := Vector3(x,6.62,side*pod_z)
+				var radius := 1.75 if length>20.0 else 1.19
+				_box(mount+Vector3.UP*0.91,Vector3(radius*2.30,1.48,radius*2.30),&"oxide",true)
+				_box(mount+Vector3.UP*0.32,Vector3(radius*2.42,0.25,radius*2.42),&"trim",true)
+				for part in 3:
+					var scale := Vector3(radius,1.0,radius)
+					bells[part].append(Transform3D(Basis.IDENTITY.scaled_local(scale),mount+Vector3.DOWN*float([.12,.73,.96][part])))
+				var plume_height := 4.5 if stations>1 else 3.55
+				transforms.append(Transform3D(Basis.IDENTITY.scaled_local(Vector3(radius*.86,plume_height,radius*.86)),mount-Vector3.UP*(1.03+plume_height*.5)))
+	for part in 3:
+		var tube := CylinderMesh.new()
+		tube.top_radius = [1.11,.94,.80][part]
+		tube.bottom_radius = [.79,.82,.77][part]
+		tube.height = [.92,.30,.14][part]
+		tube.radial_segments = 12
+		tube.rings = 1
+		tube.material = _materials[[&"steel",&"trim",&"signal"][part]]
+		_lift_batch(scrim,"EngineBells%d"%part,tube,bells[part])
+	var flame := CylinderMesh.new()
+	flame.top_radius = 1.0
+	flame.bottom_radius = 0.14
+	flame.height = 1.0
+	flame.radial_segments = 12
+	flame.rings = 1
+	flame.material = _materials[&"flame"]
+	_lift_batch(scrim,"WingThrusterPlumes",flame,transforms)
+	scrim.set_meta(&"lift_world_offsets",transforms)
+	_flush_boxes()
+
+func _lift_batch(holder: Node3D,label: String,mesh: Mesh,poses: Array) -> void:
+	var multi := MultiMesh.new()
+	multi.transform_format = MultiMesh.TRANSFORM_3D
+	multi.mesh = mesh
+	multi.instance_count = poses.size()
+	for i in poses.size():
+		multi.set_instance_transform(i,poses[i])
+	var batch := MultiMeshInstance3D.new()
+	batch.name = label
+	batch.multimesh = multi
+	batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	holder.add_child(batch)
+
 func _build_guard(s: float) -> void:
 	var at := Vector3(s*7.09,6.35,25.1)
 	var footing := Vector3(at.x,0,at.z)
@@ -226,16 +302,19 @@ func _build_guard(s: float) -> void:
 	pivot.position = at
 	pivot.rotation.y = PI
 	add_child(pivot)
-	_dynamic_box(pivot,Vector3.ZERO,Vector3(1.1,0.69,0.75),&"trim")
-	_dynamic_box(pivot,Vector3(0,0,-0.37),Vector3(0.67,0.37,1.03),&"steel")
-	_dynamic_box(pivot,Vector3(0,0,-0.90),Vector3(0.42,0.24,0.08),&"signal")
-	_dynamic_box(pivot,Vector3(0,0.37,0.027),Vector3(0.69,0.069,0.52),&"amber")
+	PulseSentry.build_pulse_head(pivot,Color("#435766"),Color("#ad906e"),BLUE,true)
+	var casing := StaticBody3D.new()
+	casing.name = "SentinelEmitterHousing"
+	casing.collision_layer = 1
+	casing.collision_mask = 0
+	pivot.add_child(casing)
+	PulseSentry.add_head_collision(casing)
 	var beam := MeshInstance3D.new()
 	beam.mesh = _signal_mesh
 	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	beam.hide()
 	add_child(beam)
-	_turrets.append({"pivot":pivot,"beam":beam,"last":-1.05-float(_turrets.size())*0.22,"flash_to":0.0})
+	_turrets.append({"pivot":pivot,"beam":beam,"casing":casing,"last":-1.05-float(_turrets.size())*0.22,"flash_to":0.0})
 
 func _physics_process(delta: float) -> void:
 	if not _built:
@@ -275,7 +354,7 @@ func _physics_process(delta: float) -> void:
 			var d := pivot.global_position.distance_squared_to(aim)
 			if d >= d_best:
 				continue
-			var query := PhysicsRayQueryParameters3D.create(pivot.global_position+(aim-pivot.global_position).normalized()*0.93,aim,1)
+			var query := PhysicsRayQueryParameters3D.create(pivot.global_position+(aim-pivot.global_position).normalized()*0.93,aim,1,[turret["casing"].get_rid()])
 			if not state.intersect_ray(query).is_empty():
 				continue
 			nearest = candidate
@@ -287,7 +366,7 @@ func _physics_process(delta: float) -> void:
 		if absf(n.dot(Vector3.UP)) > 0.995:
 			continue
 		pivot.look_at(point)
-		var world_from := pivot.global_position+n*0.93
+		var world_from := pivot.to_global(PulseSentry.EMITTER_TIP)
 		var beam: MeshInstance3D = turret["beam"]
 		var v := point-world_from
 		if v.length_squared() <= 0.001:
@@ -333,16 +412,6 @@ func _tube(at: Vector3,upper: float,lower: float,height: float,paint: StringName
 	if solid:
 		_shape(tube.create_convex_shape(),at,Basis.IDENTITY)
 	return instance
-
-func _dynamic_box(parent: Node3D,at: Vector3,size: Vector3,paint: StringName) -> void:
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	mesh.material = _materials[paint]
-	var instance := MeshInstance3D.new()
-	instance.position = at
-	instance.mesh = mesh
-	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(instance)
 
 func _label(words: String,at: Vector3,yaw: float,font_px: int,scale_px: float,ink: Color) -> void:
 	var sign := Label3D.new()

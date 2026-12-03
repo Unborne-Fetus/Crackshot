@@ -500,6 +500,11 @@ func reset_enemy() -> void:
 		_crowd_separation = Vector3.ZERO
 		set_physics_process(active)
 
+func is_head_hit(physics_shape_index: int) -> bool:
+	if physics_shape_index < 0 or not enabled or not is_instance_valid(_head_collision):
+		return false
+	return shape_owner_get_owner(shape_find_owner(physics_shape_index)) == _head_collision
+
 func take_damage(amount: float) -> void:
 	if not enabled:
 		return

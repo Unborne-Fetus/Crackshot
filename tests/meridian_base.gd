@@ -61,7 +61,19 @@ func _run() -> void:
 	_box(Vector3(0,-1,23),Vector3(180,2,180))
 	var cover := _box(Vector3(0,3,62.5),Vector3(20,6,0.50))
 	base.build(func(): return [clear,shielded,dummy,distant])
+	base.add_wing_lift()
+	base.add_wing_lift()
 	await _ticks(3)
+	var engines := base.get_node("WingLiftExhaust/WingThrusterPlumes") as MultiMeshInstance3D
+	var coverage := {}
+	for pose: Transform3D in engines.get_parent().get_meta(&"lift_world_offsets"):
+		var offset := pose.origin.x
+		var region := 0 if offset< -36.0 else (1 if offset<0.0 else (2 if offset<34.5 else (3 if offset<98.5 else (4 if offset<103.1 else 5))))
+		coverage[region] = true
+	expect(engines.multimesh.instance_count==26 and coverage.size()==6,"batched powered thrusters reach both connectors, tutorial, both ranges, and Foundry link")
+	var sentinel := base.get_node("RampSentinelRight") as Node3D
+	var hit_emitter := _ray(base,sentinel.to_global(Vector3(0,.08,-1.83)),sentinel.to_global(Vector3(0,.08,-1.18)))
+	expect(sentinel.has_node("PulseReceiver") and sentinel.has_node("LuminousEmitter") and hit_emitter.get("collider")==sentinel.get_node("SentinelEmitterHousing"),"friendly pulse turret has a distinct receiver and a fitted colliding emitter")
 	expect(_ray(base,Vector3(0,11.09,-18.98),Vector3(0,11.09,-20.52)).size()>0, "window panes block the actual visible opening")
 	var underneath := _ray(base,Vector3(0,5.25,1),Vector3(0,0.1,1))
 	expect(underneath.is_empty(),"station underside is visibly and physically suspended")

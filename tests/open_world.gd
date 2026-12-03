@@ -64,7 +64,7 @@ func _run() -> void:
 		for other: int in WORLD.FORT_IDS:
 			if id != other:
 				expect(not bounds.intersects(world.fort_bounds(other)),"nonoverlapping mile-square fortress yards")
-	expect(absf(total_area_miles-5.5)<0.0001,"every fortress fills half a square mile")
+	expect(absf(total_area_miles-1.375)<0.0001,"every fortress fills one eighth square mile")
 	var center_chunk: Node3D = world.chunks[world._cell(fort)]
 	expect(center_chunk.get_node_or_null("FortressDistrict")!=null and world.fort_index_at(fort)==16,
 		"actual streamed district architecture present at the fortress command grid")
@@ -141,5 +141,5 @@ func _run() -> void:
 	var restored: CharacterBody3D = world._fort_live.get(encounter_id)
 	expect(is_instance_valid(restored) and restored.enabled and restored.health == restored.max_health, "manual encounter reset restores recorded fortress guard")
 	if failures == 0:
-		print("CRACKSHOT OPEN WORLD PASS: verified area, half-mile footprints, exact 4x forces, streamed crowd, floor spawns, and encounter persistence; initial stream %s ms" % initial_time)
+		print("CRACKSHOT OPEN WORLD PASS: verified area, one-eighth-mile footprints, exact 4x forces, streamed crowd, floor spawns, and encounter persistence; initial stream %s ms" % initial_time)
 	quit(0 if failures == 0 else 1)

@@ -30,14 +30,18 @@ signal grenade_detonated(point: Vector3)
 const REST_POSE := Vector3(0.31, -0.25, -0.54)
 const CHEST_POSE := Vector3(0.17, -0.402, -0.51)
 const DEADLOCK_INTERVAL: float = 0.22
-const RECOIL_PITCH := [0.035, 0.011, 0.023, 0.045]
-const RECOIL_YAW := [0.007, 0.005, 0.005, 0.006]
+const RECOIL_PITCH := [0.061, 0.009, 0.023, 0.076]
+const RECOIL_YAW := [0.011, 0.0045, 0.005, 0.009]
 const PISTOL_SLOT: int = 2
 const SUPER_DEPLOY_TIME: float = 0.72
 const SUPER_REVERT_TIME: float = 0.64
 const DESTRUCTION_TIERS := [3, 1, 0, 2]
-const FALL_OFF_START := [5.2, 23.0, 12.0, 75.0]
-const FALL_OFF_FLOOR := [0.25, 0.48, 0.44, 0.72]
+const FALL_OFF_START := [3.8, 29.0, 12.0, 100.0]
+const FALL_OFF_FLOOR := [0.13, 0.50, 0.44, 0.80]
+const RIFLE_CRITICAL_MULTIPLIER := 3.4
+const VIEW_KICK := [1.50, 0.63, 1.0, 1.68]
+const VIEW_RETURN := [6.7, 13.0, 8.0, 5.8]
+const REPORT_VOLUME := [-9.0, -13.5, -13.0, -8.5]
 const DEADLOCK_DAMAGE := 180.0
 const SHOTGUN_PRESSURE_RANGE := 9.0
 const COLLAPSE_ARC_COS := 0.62
@@ -46,10 +50,10 @@ const AUTO_PRESSURE_HITS := 3
 const MAX_PRESSURE_RECORDS := 64
 const Viewmodels = preload("res://scripts/arsenal_models.gd")
 const WEAPONS := [
-	{"name": "Breakbeam Shotgun", "super": "CLOSE COLLAPSE", "detail": "Knockback and breaching. Super sweeps a wide close-range arc.", "capacity": 8, "reload": 0.88, "interval": 0.55, "damage": 18.0, "range": 19.0, "spread": 0.094, "pellets": 8, "auto": false, "accent": Color("#ffb36d")},
-	{"name": "Gridline Automatic", "super": "NEEDLE STREAM", "detail": "Three quick hits disrupt enemy windups.", "capacity": 40, "reload": 0.92, "interval": 0.095, "damage": 17.5, "range": 62.0, "spread": 0.021, "pellets": 1, "auto": true, "accent": Color("#64e9d0")},
+	{"name": "Breakbeam Shotgun", "super": "CLOSE COLLAPSE", "detail": "Overwhelming point-blank impact. Super sweeps a wide close-range arc.", "capacity": 8, "reload": 0.88, "interval": 0.58, "damage": 35.0, "range": 15.5, "spread": 0.087, "pellets": 10, "auto": false, "accent": Color("#ffb36d")},
+	{"name": "Gridline Automatic", "super": "NEEDLE STREAM", "detail": "Rapid sustained fire. Three quick hits disrupt enemy windups.", "capacity": 40, "reload": 0.92, "interval": 0.064, "damage": 23.0, "range": 62.0, "spread": 0.018, "pellets": 1, "auto": true, "accent": Color("#64e9d0")},
 	{"name": "Pivot Pistol", "super": "DEADLOCK", "detail": "Fires on the run with wider spread. Deadlock: ease off sprint to lock up to three close targets.", "capacity": 16, "reload": 0.63, "interval": 0.25, "damage": 31.0, "range": 32.0, "spread": 0.012, "pellets": 1, "auto": false, "accent": Color("#c09cff")},
-	{"name": "Farline Rifle", "super": "THROUGH LINE", "detail": "Long-range precision. Pierce two targets, three in super.", "capacity": 6, "reload": 1.04, "interval": 0.70, "damage": 95.0, "range": 165.0, "spread": 0.0, "pellets": 1, "auto": false, "accent": Color("#8ab8ff")},
+	{"name": "Farline Rifle", "super": "THROUGH LINE", "detail": "Clean headshots drop heavy enemies. Pierce two targets, three in super.", "capacity": 6, "reload": 1.04, "interval": 0.82, "damage": 116.0, "range": 165.0, "spread": 0.0, "pellets": 1, "auto": false, "accent": Color("#8ab8ff")},
 ]
 const WEAPON_ACTIONS := [&"weapon_1", &"weapon_2", &"weapon_3", &"weapon_4"]
 
@@ -238,7 +242,7 @@ func tick_timers(delta: float) -> void:
 		_shot_cooldowns[index] = maxf(_shot_cooldowns[index] - delta, 0.0)
 	_equip_remaining = maxf(_equip_remaining - delta, 0.0)
 	_empty_notice = maxf(_empty_notice - delta, 0.0)
-	_shot_pose = maxf(_shot_pose - delta * 8.0, 0.0)
+	_shot_pose = maxf(_shot_pose - delta * float(VIEW_RETURN[slot]), 0.0)
 	if _reload_remaining > 0.0:
 		_reload_remaining = maxf(_reload_remaining - delta, 0.0)
 		if _reload_remaining == 0.0 and _reload_slot >= 0:
@@ -367,13 +371,13 @@ func _process(delta: float) -> void:
 	var rest: Vector3 = REST_POSE.lerp(Vector3(0.042, -0.163, -0.56) if slot != 3 else Vector3(0.042, -0.73, -0.58), _aim_blend)
 	rest = rest.lerp(CHEST_POSE, chest)
 	var changeover: float = sin(PI * _super_blend)
-	var target_pos := rest + Vector3(cos(t * 0.5) * bob_intensity - hands_working * 0.065, sin(t) * bob_intensity - dip - changeover * 0.047 + hands_working * 0.008, _shot_pose * 0.12 + changeover * 0.035)
+	var target_pos := rest + Vector3(cos(t * 0.5) * bob_intensity - hands_working * 0.065, sin(t) * bob_intensity - dip - changeover * 0.047 + hands_working * 0.008, _shot_pose * 0.12 * float(VIEW_KICK[slot]) + changeover * 0.035)
 	var stock_pose: Dictionary = FINISHERS.hands(_finisher_style, _melee_elapsed / MELEE_DURATION) if stock_sweep else {}
 	if stock_sweep:
 		target_pos = REST_POSE + (stock_pose.weapon_pos as Vector3)
 	_view.position = _view.position.lerp(target_pos, 1.0 - exp(-delta * (44.0 if stock_sweep else 24.0)))
 	var rifle_tuck := Vector3(0.20, 0.91, -0.42) * chest
-	_view.rotation = Vector3(_shot_pose * 0.12 + dip * 1.3 - hands_working * 0.055 + changeover * 0.18, hands_working * 0.13, cos(t * 0.5) * bob_intensity * 0.55 - hands_working * 0.24 + changeover * 0.13) + rifle_tuck
+	_view.rotation = Vector3(_shot_pose * 0.12 * float(VIEW_KICK[slot]) + dip * 1.3 - hands_working * 0.055 + changeover * 0.18, hands_working * 0.13, cos(t * 0.5) * bob_intensity * 0.55 - hands_working * 0.24 + changeover * 0.13) + rifle_tuck
 	if stock_sweep:
 		_view.rotation = stock_pose.weapon_rot
 	_apply_finisher_hands()
@@ -678,7 +682,7 @@ func _fire_round(locked: Dictionary) -> bool:
 				shot_range *= 0.70
 			1:
 				spread = 0.007
-				interval *= 0.55
+				interval *= 0.65
 				damage *= 0.82
 			2:
 				# Manual shots (including sprint shots) never inherit lock-on damage.
@@ -700,7 +704,8 @@ func _fire_round(locked: Dictionary) -> bool:
 	_shot_pose = 1.0
 	_i += 1
 	var report: StringName = [&"scatter", &"automatic", &"pistol", &"long"][slot]
-	_play_sound(report, 0.80 if is_super else 1.0, -10.0 if is_super else -13.0)
+	var report_gain := float(REPORT_VOLUME[slot])+(3.0 if is_super else 0.0)
+	_play_sound(report, 0.80 if is_super else 1.0, report_gain)
 	var gun_color: Color = spec["accent"]
 	if is_super:
 		gun_color = gun_color.lerp(Color.WHITE, 0.32)
@@ -726,10 +731,15 @@ func _fire_round(locked: Dictionary) -> bool:
 		var end: Vector3 = _damage_ray(origin, direction, shot_range, damage, pierce, gun_color,
 			falloff_start, falloff_floor, int(DESTRUCTION_TIERS[slot]), breached_this_shot, slot, is_super, pressure_this_shot)
 		if i == 0 or is_super or i % 2 == 0:
-			_tracer(barrel, end, gun_color, 0.044 if is_super else 0.030, 0.018 if is_super else 0.009)
+			var line_life := 0.078 if slot==3 else (0.044 if is_super else 0.030)
+			var line_width := 0.026 if slot==3 else (0.018 if is_super else 0.009)
+			_tracer(barrel, end, gun_color, line_life, line_width)
 	if is_super and slot == 0:
 		_collapse_arc(origin, forward, pressure_this_shot, gun_color)
-	_puff(barrel, gun_color, 0.15 if is_super else 0.08, 0.065)
+	var flare := float([0.19,0.071,0.08,0.17][slot])
+	_puff(barrel, gun_color, flare+(0.07 if is_super else 0.0), 0.065)
+	if slot in [0,3]:
+		_puff(barrel+forward*0.39, Color("#d4d4d1"), 0.074 if slot==3 else 0.10, 0.23, 2.0)
 	if is_instance_valid(_actor) and _actor.has_method(&"apply_weapon_recoil"):
 		var yaw_sign: float = -1.0 if _i % 2 == 0 else 1.0
 		_actor.call(&"apply_weapon_recoil", float(RECOIL_PITCH[slot]), yaw_sign * float(RECOIL_YAW[slot]))
@@ -771,12 +781,23 @@ func _damage_ray(origin: Vector3, direction: Vector3, shot_range: float, damage:
 			_puff(point, Color("#e6bd90"), 0.060, 0.15)
 			return point
 		if collider.has_method(&"take_damage"):
+			var critical := false
 			if role == 3:
 				effective_damage *= pow(0.84 if role_super else 0.72, n)
+				critical = collider.has_method(&"is_head_hit") and bool(collider.call(&"is_head_hit", int(found.get("shape",-1))))
+				if critical:
+					effective_damage *= RIFLE_CRITICAL_MULTIPLIER
+			var heavy_impact := role==0 and origin.distance_to(point)<=SHOTGUN_PRESSURE_RANGE and not pressure_this_shot.has(collider.get_instance_id())
 			collider.call(&"take_damage", effective_damage)
+			if critical or heavy_impact:
+				var impact_tint := Color("#ffe39b") if critical else tint.lightened(0.38)
+				_puff(point, impact_tint, 0.11 if critical else 0.14, 0.24, 2.15)
+				_play_sound(&"critical" if critical else &"close_impact", 1.0, -16.0)
+			if role in [0,1] and not collider.is_in_group(&"arena_enemy"):
+				pressure_this_shot[collider.get_instance_id()] = true
 			if role == 0 or role == 1:
 				_apply_weapon_pressure(collider, direction, origin.distance_to(point), role, role_super, pressure_this_shot)
-			hit_flash = 0.13
+			hit_flash = 0.24 if critical else maxf(hit_flash, 0.13)
 			_puff(point, tint, 0.055, 0.115)
 			if n + 1 < pierce and (role != 3 or collider.is_in_group(&"arena_enemy")):
 				excluded.append(found["rid"])
@@ -820,7 +841,7 @@ func _apply_weapon_pressure(body: Node, direction: Vector3, distance: float, rol
 	if role == 0:
 		if distance <= SHOTGUN_PRESSURE_RANGE:
 			var closeness := 1.0 - distance / SHOTGUN_PRESSURE_RANGE
-			body.call(&"apply_shot_pressure", direction, 0.42 + closeness * 0.24, (2.2 + closeness * 3.4) * (1.23 if enhanced else 1.0))
+			body.call(&"apply_shot_pressure", direction, 0.42 + closeness * 0.24, (2.4 + closeness * 4.7) * (1.23 if enhanced else 1.0))
 		return
 	# This is per target, never a debuff placed by the pistol or the shared super.
 	var entry: Vector2 = _auto_pressure.get(key, Vector2(0.0, -1.0))
@@ -1313,17 +1334,19 @@ func _build_audio() -> void:
 	_sound.max_polyphony = 8
 	add_child(_sound)
 	_audio = {
-		&"scatter": _sound_sample(0.24, 76.0, 5.4, 0.66),
-		&"automatic": _sound_sample(0.10, 131.0, 4.4, 0.58),
+		&"scatter": _sound_sample(0.24, 72.0, 5.4, 0.69, false, 1),
+		&"automatic": _sound_sample(0.10, 160.0, 8.4, 0.78, false, 2),
 		&"pistol": _sound_sample(0.13, 208.0, 5.3, 0.60),
 		&"blade": _sound_sample(0.18, 318.0, 2.6, 0.32, true),
-		&"long": _sound_sample(0.32, 93.0, 5.4, 0.53),
+		&"long": _sound_sample(0.32, 87.0, 4.4, 0.59, false, 3),
 		&"blast": _sound_sample(0.41, 68.0, 3.7, 0.32),
 		&"reload": _sound_sample(0.09, 375.0, 5.3, 0.64),
 		&"charge": _sound_sample(0.32, 420.0, 1.5, 0.05, true),
+		&"close_impact": _sound_sample(0.16,82.0,6.7,0.70,false,1),
+		&"critical": _sound_sample(0.19,510.0,7.6,0.24,false,2),
 	}
 
-func _sound_sample(seconds: float, pitch: float, decay: float, noise_mix: float, rising: bool = false) -> AudioStreamWAV:
+func _sound_sample(seconds: float, pitch: float, decay: float, noise_mix: float, rising: bool = false, character: int = 0) -> AudioStreamWAV:
 	var sample := AudioStreamWAV.new()
 	var rate: int = 22050
 	var count: int = int(seconds * rate)
@@ -1339,6 +1362,14 @@ func _sound_sample(seconds: float, pitch: float, decay: float, noise_mix: float,
 		phase += TAU * hz / float(rate)
 		var envelope: float = minf(t * 45.0, 1.0) * exp(-t * decay) * (1.0 - smoothstep(0.78, 1.0, t))
 		var wave: float = sin(phase) * (1.0 - noise_mix) + (noise * 0.65 + smoothed * 0.35) * noise_mix
+		if character!=0:
+			# Distinct synthetic transients and body. The compact repeater
+			# has almost no tail, while the large guns have low resonance.
+			var leading := (noise-smoothed)*exp(-t*(33.0 if character==2 else 60.0))
+			var body := sin(phase*0.51)*exp(-t*(8.0 if character==3 else 12.0))
+			var bounce := sin(phase*1.41) * exp(-maxf(0.0,t-0.14)*7.0) * smoothstep(0.14,0.20,t)
+			wave = wave*0.80 + leading*0.72 + body*(0.28 if character!=2 else 0.08) + bounce*(0.19 if character==3 else 0.04)
+			envelope = minf(t*210.0,1.0)*exp(-t*decay)*(1.0-smoothstep(0.78,1.0,t))
 		bytes.encode_s16(i * 2, int(clampf(wave * envelope * 0.90, -1.0, 1.0) * 32767.0))
 	sample.mix_rate = rate
 	sample.format = AudioStreamWAV.FORMAT_16_BITS

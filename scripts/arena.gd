@@ -89,6 +89,7 @@ func build() -> void:
 	# The base mesh is authored looking up its local +Z exit, then turned
 	# north to align it explicitly with the world and field atlas.
 	open_world.base.rotation.y = PI
+	open_world.base.add_wing_lift()
 	spawn_point = open_world.spawn_at_base()
 	var origin: Vector3 = to_local(open_world.base.global_position)
 	_deck_origin = origin + Vector3.UP * (open_world.base.DECK_TOP + 0.04)
@@ -832,7 +833,7 @@ func _plate(at: Vector3, color: Color, hp: float, support_y := -0.04, tutorial :
 	item.name = "Impact plate"
 	item.position = at
 	_room_parent.add_child(item)
-	item.setup(Vector3(0.76, 0.80, 0.16), mats["dark"], color, false, hp, support_y)
+	item.setup(Vector3(0.76, 0.80, 0.16), mats["dark"], color, false, hp, _room_parent.to_global(Vector3(0,support_y,0)).y)
 	item.disabled.connect(func(): target_down.emit())
 	if tutorial:
 		tutorial_targets.append(item)

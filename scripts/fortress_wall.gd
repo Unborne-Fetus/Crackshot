@@ -3,15 +3,15 @@ extends StaticBody3D
 ## Only an impacted bay instantiates the tutorial's actual fracture panel.
 const Turret = preload("res://scripts/fortress_turret.gd")
 const Prop = preload("res://scripts/arena_prop.gd")
-const SIDE := 1609.344 * sqrt(0.5)
+const SIDE := 1609.344 * sqrt(0.125)
 const HALF := SIDE * 0.5
 const GATE_HALF := 8.6
-const COUNT := 208
+const COUNT := 102 # Preserve the tutorial-sized impact bay as the perimeter shrinks.
 const STEP := (HALF - GATE_HALF) / COUNT
 const THICK := 0.19
 const HP := 46.0
 const ROW_HEIGHT := 1.79
-const ROWS := 7
+const ROWS := 14
 const HEIGHT := ROW_HEIGHT * ROWS
 const BAND_BAYS := 8
 static var _wall_mesh: BoxMesh

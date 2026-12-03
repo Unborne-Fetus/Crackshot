@@ -4,13 +4,13 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
-## Field Test 14 (v0.14.0)
+## Field Test 15 (v0.15.0)
 
-- **Meridian Atrium** is a single floating base in the center of the 40-square-mile Basin. Walk east to the optional tutorial, west to both shooting ranges, or straight north down the exterior ramp. Panoramic windows, thrusters and two friendly ramp sentinels remain. **T** recalls you to the atrium from outside without refilling health or ammo.
-- Each of the 11 rebuilt outposts occupies half a square mile, with tight streets and large, walkable multistory barracks, workshops, motor pools, hospitals and lookout posts. Their Remnant rosters are four times the Field Test 13 headcount, distributed through districts and upper floors; the game loads the nearby encounters instead of running the whole roster at once.
-- Higher perimeter walls use the same irregular local fracture, weapon tiers and physical debris as training. Enter through a gate or make a breach. Hostile turrets still need line of sight and can be destroyed. Wall and turret damage persists as you explore the Basin during a session.
-- Roads still connect settlements and field stations. Clear a command garrison and use **X** at the dispatch relay. **M** opens the field atlas with the fortress boundaries and gates.
-- Only the pistol can still shoot while sprinting, but with wider spread. The Deadlock super locks up to three unobstructed close targets per trigger, and only when you ease off sprint. The shotgun handles close groups and heavy breaches, the automatic interrupts a windup with three quick hits, and the rifle reaches 541 ft and pierces bodies but not solid cover.
+- **Meridian Atrium** is a single floating base in the center of the 40-square-mile Basin. Walk east to the optional tutorial, west to both shooting ranges, or straight north down the exterior ramp. Thrusters visibly support both wings and the connecting decks. **T** recalls you to the atrium from outside without refilling health or ammo.
+- All eleven city outposts are ⅛ square mile, one quarter of their previous area. Streets mix 3–10-story blocks with narrow alleys, differing architectural profiles, furnished floors, setbacks and rooftop links. The existing Remnant garrisons remain and stream by location.
+- The 82-foot walls still use the tutorial’s irregular local fractures, weapon tiers and physical debris. Enter through a gate or make a breach. Friendly and hostile pulse turrets have recognizable moving emitters and fitted hitboxes. Hostile turret and wall damage persists within your session.
+- Mountain roads cross major ridges in walkable, illuminated tunnels, with open portals, a solid roadbed, and preserved terrain above. The field atlas marks the bores. Clear a command garrison and use **X** at the relay.
+- Pivot keeps its sprint-fire and timed Deadlock. Breakbeam decisively wins close fights but falls off sharply. Gridline fires at 900 RPM and interrupts enemy windups. A clean Farline headshot can drop a full-health Heavy within rifle range; body hits and hard cover still matter.
 - Terrain, props and encounters stream in spatially. Distant infrastructure remains visible in simplified form, and the Web build can scale 3D resolution without softening the HUD or atlas.
 
 Four rebuilt weapon silhouettes and animated reloads, distance-based footfalls, movement camera bob (stronger while sprinting), directional dashing, and a lower impact grenade arc. The build version is shown in the pause menu. Range signage uses feet. Widescreen and ultrawide viewports expand the range without stretching the image or moving HUD elements away from their corners.

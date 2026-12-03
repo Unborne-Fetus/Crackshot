@@ -63,8 +63,13 @@ func _run() -> void:
 	var close := _target(Vector3(0, 1.2, -3.0))
 	await _settle()
 	expect(guns.fire_weapon(), "shotgun fires its ordinary round")
-	expect(close.damage >= 140.0 and close.reactions.size() == 1 and close.reactions.front().y > 3.0, "one close hit deals meaningful damage and one push, not eight stacked pushes")
+	expect(close.damage >= 265.0 and close.reactions.size() == 1 and close.reactions.front().y > 3.0, "point-blank hit exceeds armored health and applies one shove, not multiple stacked pushes")
 	close.queue_free()
+	var far_scatter := _target(Vector3(0,1.2,-13.0),2.6)
+	await _settle()
+	guns.tick_timers(0.61)
+	expect(guns.fire_weapon() and far_scatter.damage>22.0 and far_scatter.damage<145.0 and far_scatter.reactions.is_empty(),"shotgun's close damage and shove do not extend into rifle ranges")
+	far_scatter.queue_free()
 	var flank := _target(Vector3(3.0, 1.2, -4.6))
 	var behind_cover := _target(Vector3(-3.0, 1.2, -4.6))
 	var obstruction := _place(StaticBody3D.new(), Vector3(-1.5, 1.2, -2.3), Vector3(1.1, 4.0, 0.46))
@@ -82,11 +87,14 @@ func _run() -> void:
 
 	guns.select_weapon(1)
 	guns._equip_remaining = 0.0
+	expect(is_equal_approx(float(Arsenal.WEAPONS[1]["interval"]),0.064) and float(Arsenal.WEAPONS[1]["damage"])>20.0, "automatic has faster sustained cadence and competitive damage")
 	var mid := _target(Vector3(0, 1.2, -12.0), 1.4)
 	await _settle()
 	for hit in 2:
 		expect(guns.fire_weapon(), "automatic fires an ordinary round")
-		guns._physics_process(0.10)
+		guns._physics_process(0.043)
+		expect(not guns.fire_weapon(),"automatic cannot fire before its faster interval elapses")
+		guns._physics_process(0.024)
 	expect(mid.reactions.is_empty(), "isolated automatic hits cannot cancel windup")
 	expect(guns.fire_weapon() and mid.reactions.size() == 1 and mid.reactions[0].x > 0.36 and mid.reactions[0].y == 0.0, "three successive hits trigger a non-pushing stagger")
 	guns._physics_process(0.55)
@@ -124,11 +132,11 @@ func _run() -> void:
 	var c := _target(Vector3(0, 1.2, -170.0))
 	await _settle()
 	expect(guns.fire_weapon() and a.damage > 72.0 and b.damage > 45.0 and b.damage < a.damage and c.damage == 0.0, "rifle reaches beyond old cap and hits two lined-up opponents")
-	guns._physics_process(0.81)
+	guns._physics_process(0.86)
 	guns.super_remaining = 2.0
 	var left := guns.magazines[3]
 	expect(guns.fire_weapon() and c.damage > 55.0 and guns.magazines[3] == left, "Through Line hits a third opponent and consumes no magazine ammunition")
-	guns._physics_process(1.24)
+	guns._physics_process(1.32)
 	var wall := _place(StaticBody3D.new(), Vector3(0, 1.2, -135.0), Vector3(10, 10, 2))
 	await _settle()
 	var before := b.damage
@@ -170,8 +178,54 @@ func _run() -> void:
 	var fired := guns.fire_weapon()
 	expect(fired and guard.warning == 0.0 and guard._pressure_push == Vector3.ZERO, "the third real automatic hit cancels windup without knockback")
 	guard.queue_free()
+	await _settle()
+
+	# An actual heavy Remnant and native posed collision shapes, rather than
+	# classifying an aim ray by altitude or a guessed bounding box.
+	var close_heavy := Guard.new()
+	close_heavy.position = Vector3(0, 0.04, -2.3)
+	close_heavy.max_health = 230.0
+	close_heavy.active = false
+	root.add_child(close_heavy)
+	guns.select_weapon(0)
+	guns._equip_remaining = 0.0
+	actor.camera.look_at(close_heavy.aim_point())
+	guns.tick_timers(0.60)
+	await _settle()
+	expect(guns.fire_weapon() and not close_heavy.enabled, "centered point-blank shot actually drops a 230-HP Heavy")
+	close_heavy.queue_free()
+	await _settle()
+	var heavy := Guard.new()
+	heavy.position = Vector3(0, 0.04, -138.0)
+	heavy.exterior_creature = true
+	heavy.fortress_crowd = true
+	heavy.max_health = 230.0
+	heavy.active = false
+	root.add_child(heavy)
+	guns.select_weapon(3)
+	guns._equip_remaining = 0.0
+	actor.camera.look_at(heavy.aim_point())
+	await _settle()
+	var body_ray := guns._ray(actor.camera.global_position,heavy.aim_point(),guns._exclusions())
+	expect(body_ray.get("collider")==heavy and not heavy.is_head_hit(int(body_ray.get("shape",-1))), "actual body hit does not classify as a headshot")
+	expect(guns.fire_weapon() and heavy.enabled and heavy.health > 0.0 and heavy.health < heavy.max_health, "one distant rifle body shot damages but does not kill a Heavy")
+	guns.tick_timers(0.86)
+	var head: Vector3 = heavy._head_collision.global_position
+	actor.camera.look_at(head)
+	var head_ray := guns._ray(actor.camera.global_position,head,guns._exclusions())
+	expect(head_ray.get("collider")==heavy and heavy.is_head_hit(int(head_ray.get("shape",-1))), "native ray identifies the posed head capsule")
+	var cover := _place(StaticBody3D.new(), Vector3(0.0,1.4,-70.0),Vector3(3,3,1))
+	await _settle()
+	var hp_before := heavy.health
+	expect(guns.fire_weapon() and heavy.health==hp_before, "cover stops even an exactly lined-up headshot")
+	cover.queue_free()
+	guns.tick_timers(0.86)
+	heavy.reset_enemy()
+	await _settle()
+	expect(guns.fire_weapon() and not heavy.enabled and heavy.health==0.0 and guns.hit_flash>0.20, "a single clean long-range headshot kills an untouched 230-HP Heavy and gives distinct feedback")
+	heavy.queue_free()
 	floor.queue_free()
 
 	if failures == 0:
-		print("CRACKSHOT WEAPON ROLES PASS: shotgun shove and super flank arc, automatic windup interruption, rifle penetration, pistol and Deadlock tradeoffs")
+		print("CRACKSHOT WEAPON ROLES PASS: shotgun shove and super flank arc, rapid automatic windup interruption, clean Heavy headshot and rifle penetration, pistol and Deadlock tradeoffs")
 	quit(0 if failures == 0 else 1)
