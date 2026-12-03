@@ -496,7 +496,7 @@ func clear_pursuers() -> void:
 		if is_instance_valid(enemy):
 			enemy.clear_pursuit()
 
-func _step_far_pursuit(at: Vector3, enabled: bool) -> void:
+func _step_far_pursuit(enabled: bool) -> void:
 	_far_pursuit_clock = posmod(_far_pursuit_clock+1,15)
 	if not enabled or _far_pursuit_clock!=0:
 		return
@@ -507,29 +507,32 @@ func _step_far_pursuit(at: Vector3, enabled: bool) -> void:
 			continue
 		if not e.enabled and e.visible:
 			continue
-		if not e.enabled or not e.is_pursuing():
+		if e.enabled and not e.active:
+			# Unloaded guards have no world ray. Time still passes, but they
+			# never move toward coordinates they couldn't possibly have seen.
+			e.age_hidden_pursuit(15.0/float(Engine.physics_ticks_per_second))
+		if e.is_pursuing():
+			continue
+		if e==_commander or _fort_live.get(id)==e:
 			_retained_pursuers.erase(id)
-			if e!=_commander:
-				enemies.erase(e)
-				e.queue_free()
 			continue
-		var mapped := _map(e.global_position)
-		if colliders.has(_cell(mapped)):
+		var home := _cell(_map(e.spawn_pos))
+		if e.enabled and not e.has_method(&"commander_engaged") and chunks.has(home):
+			if not _encounter_keys.has(home):
+				_encounter_keys[home] = []
+			if e not in _encounter_keys[home]:
+				_encounter_keys[home].append(e)
+			e.reparent(chunks[home],true)
+			_retained_pursuers.erase(id)
 			continue
-		# Distant, unloaded wilderness pursuit advances at a low rate. Never
-		# jump elevations, cross fortress walls, or animate invisible actors.
-		var current := _rendered_height(mapped)
-		if absf(e.global_position.y-current)>3.0:
+		if e.enabled and colliders.has(_cell(_map(e.global_position))):
+			# Don't despawn a visible guard as the timer expires. Let it walk home.
 			continue
-		var facing := (_map(at)-mapped).normalized()
-		for turn: float in [0.0,0.58,-0.58,1.12,-1.12]:
-			var next := mapped+facing.rotated(turn)*float(e.pursuit_speed)*0.24
-			if fort_index_at(next)!=fort_index_at(mapped):
-				continue
-			var h := _rendered_height(next)
-			if absf(h-current)<1.2 and h>WATER_LEVEL+0.5:
-				e.global_position = _world(next,h+0.10)
-				break
+		if e.enabled and e.has_method(&"commander_engaged"):
+			_commander_hp[int(id.get_slice(":",0))-COMMANDER_ID] = e.health
+		_retained_pursuers.erase(id)
+		enemies.erase(e)
+		e.queue_free()
 
 func _drop_fort_guard(id: String, preserve: bool = true) -> void:
 	if not _fort_live.has(id):
@@ -1008,7 +1011,7 @@ func update_view(player_position: Vector3, ai_enabled: bool) -> void:
 		_step_coarse(center)
 	_stream_fort_garrison(player_position,center)
 	_stream_commander(player_position)
-	_step_far_pursuit(player_position,ai_enabled)
+	_step_far_pursuit(ai_enabled)
 	var fort := fort_index_at(mapped)
 	_near_site = fort if fort>=0 else nearest_site(mapped,88.0)
 	for enemy: CharacterBody3D in enemies:

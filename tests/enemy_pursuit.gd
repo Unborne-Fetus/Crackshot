@@ -63,16 +63,23 @@ func _run() -> void:
 	enemy.rotation.y = atan2(-toward.x,-toward.z)
 	await _ticks(125)
 	_expect(enemy.is_pursuing() and target.hits>0,"actual sight acquires and fires beyond 21m")
+	var last_seen: Vector3 = enemy._last_seen_player
 	screen.position.y = 2.5
-	target.position.z = -92.0
+	target.position = Vector3(29,0.03,-92)
 	var from := enemy.global_position
 	var before := target.hits
 	await _ticks(100)
-	_expect(enemy.is_pursuing() and enemy.global_position.z<from.z-4.0,"lost sight never erases chase")
+	_expect(enemy.is_pursuing() and enemy.global_position.z<from.z-2.0,"brief loss of sight keeps a search active")
+	_expect(enemy._last_seen_player.is_equal_approx(last_seen) and absf(enemy.global_position.x)<8.0,"hidden movement never changes the last seen position or pursuit heading")
 	_expect(target.hits==before,"chasing guard cannot fire through cover")
 	screen.position.y = 9.0
-	await _ticks(190)
-	_expect(enemy.global_position.distance_to(enemy.spawn_pos)>Guard.GUARD_RADIUS*1.8,"pursuit crosses former home leash")
+	target.position = Vector3(0,0.03,-46.0)
+	await _ticks(85)
+	_expect(enemy.is_pursuing() and enemy._last_seen_player.distance_to(target.global_position)<0.2 and enemy._pursuit_memory>6.5,"real reacquisition refreshes the search timer")
+	screen.position = Vector3(0,2.5,enemy.global_position.z-2.0)
+	target.position = Vector3(29,0.03,-92)
+	await _ticks(435)
+	_expect(not enemy.is_pursuing() and enemy._last_seen_player==Vector3.INF and enemy.stealth_status()<=0.0,"after seven seconds without sight the guard gives up")
 	target.health = 0.0
 	await _ticks(3)
 	_expect(not enemy.is_pursuing(),"avatar death ends pursuit")
@@ -92,6 +99,7 @@ func _run() -> void:
 	if is_instance_valid(scout):
 		scout.player = target
 		scout._pursuing = true
+		scout._remember_sighting(target.global_position)
 		scout.take_damage(19.0)
 		var hp: float = scout.health
 		var prior := scout.global_position
@@ -99,10 +107,13 @@ func _run() -> void:
 		world._forget_chunk(cell)
 		await _ticks(2)
 		_expect(is_instance_valid(scout) and scout.get_parent()==world and scout.is_pursuing() and scout.health==hp and scout.global_position.distance_to(prior)<0.25,"streaming preserves the same wounded pursuer and its world position")
+		for i in 15:
+			world._step_far_pursuit(true)
+		_expect(scout._pursuit_memory<Guard.PURSUIT_MEMORY and scout.global_position.distance_to(prior)<0.25,"offscreen pursuit ages without following live player coordinates")
 	else:
 		_expect(false,"streaming fixture spawns a guard")
 	world.queue_free()
 	await process_frame
 	if failures==0:
-		print("CRACKSHOT PURSUIT PASS: roaming, long-range sight, cover-safe chase and death")
+		print("CRACKSHOT PURSUIT PASS: roaming, real reacquisition, last-known search, timeout and streaming")
 	quit(0 if failures==0 else 1)

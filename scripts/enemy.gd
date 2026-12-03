@@ -11,6 +11,7 @@ const SCATTER_SECONDS := 2.3
 const SIGHTING_SECONDS := 8.0
 enum Reaction { NONE, SCATTER, INVESTIGATE, SIGHTING, HEARD, GUNSHOT, BODY }
 const SUSPICION_FADE := 0.87
+const PURSUIT_MEMORY := 7.0
 const CONE_EDGE := 0.42 # About 65 degrees to either side of forward.
 
 const SIGHT_MASK := 1
@@ -76,6 +77,10 @@ var notice_radius := 90.0
 var attack_range := 46.0
 var pursuit_speed := 7.4
 var _pursuing := false
+var _last_seen_player := Vector3.INF
+var _pursuit_memory := 0.0
+var _search_heading := 0.0
+var _at_last_sighting := false
 var _reaction := Reaction.NONE
 var _reaction_remaining := 0.0
 var _reaction_start := Vector3.ZERO
@@ -500,7 +505,7 @@ func can_lock() -> bool:
 	return enabled and visible
 
 func is_pursuing() -> bool:
-	if not _pursuing or not enabled or not is_instance_valid(player):
+	if not _pursuing or _pursuit_memory<=0.0 or not enabled or not is_instance_valid(player):
 		return false
 	var player_health: Variant = player.get(&"health")
 	return player_health==null or float(player_health)>0.0
@@ -513,7 +518,7 @@ func stealth_status() -> float:
 	if not enabled or not active or not is_instance_valid(player) or not is_visible_in_tree():
 		return 0.0
 	if is_pursuing():
-		return 2.0
+		return 2.0 if _sight_cache else -1.0
 	if _suspicion>0.0:
 		return _suspicion
 	if has_combat_reaction() and _reaction!=Reaction.SCATTER:
@@ -626,8 +631,24 @@ func _reaction_motion(delta: float) -> Vector3:
 		return Vector3.ZERO
 	return _route_step(offset.normalized(),delta)
 
+func _remember_sighting(point: Vector3) -> void:
+	if not _last_seen_player.is_finite() or _last_seen_player.distance_squared_to(point)>0.25:
+		_at_last_sighting = false
+	_last_seen_player = point
+	_pursuit_memory = PURSUIT_MEMORY
+
+func age_hidden_pursuit(delta: float) -> void:
+	if not _pursuing:
+		return
+	_pursuit_memory = maxf(0.0,_pursuit_memory-delta)
+	if _pursuit_memory<=0.0:
+		clear_pursuit()
+
 func clear_pursuit() -> void:
 	_pursuing = false
+	_pursuit_memory = 0.0
+	_last_seen_player = Vector3.INF
+	_at_last_sighting = false
 	_clear_reaction()
 	warning = 0.0
 	_steer_timer = 0.0
@@ -990,7 +1011,8 @@ func _physics_process(delta: float) -> void:
 	var alignment := Vector2(forward.x,forward.z).normalized().dot(Vector2(offset.x,offset.z).normalized())
 	var near_limit := 1.5 if low else 2.4
 	var inside_cone := alignment>=CONE_EDGE or distance_3d<=near_limit
-	var can_notice := distance_3d<=notice_radius*(0.66 if low and not _pursuing else 1.0) and (_pursuing or inside_cone)
+	var can_notice := distance_3d<=notice_radius*(0.66 if low and not _pursuing else 1.0) and inside_cone
+	var fresh_sight := false
 	_sight_scan -= delta
 	# Keep attacks and meaningful close peeks current; stagger idle distant rays.
 	if not can_notice:
@@ -1005,6 +1027,7 @@ func _physics_process(delta: float) -> void:
 				destination = shoulder
 				_sight_cache = true
 		_cached_aim = destination
+		fresh_sight = _sight_cache
 	if _sight_cache:
 		destination = _cached_aim
 	if not _pursuing:
@@ -1017,6 +1040,7 @@ func _physics_process(delta: float) -> void:
 				# Never report a sighting based only on the distant scan cache.
 				if _ray_reaches_player(eye,_player_center()) or _ray_reaches_player(eye,destination):
 					_pursuing = true
+					fresh_sight = true
 					_suspicion = 0.0
 					_clear_reaction()
 					_steer_timer = 0.0
@@ -1026,9 +1050,18 @@ func _physics_process(delta: float) -> void:
 					_suspicion = 0.90
 		else:
 			_suspicion = move_toward(_suspicion,0.0,SUSPICION_FADE*delta)
+	if _pursuing:
+		if fresh_sight:
+			_remember_sighting(player.global_position)
+		else:
+			age_hidden_pursuit(delta)
 	var sees_player := _sight_cache and _pursuing
 
 	var direction := offset.normalized()
+	if is_pursuing():
+		var track := _last_seen_player-global_position
+		track.y = 0.0
+		direction = track.normalized()
 	var goal := Vector3.ZERO
 	var reaction_speed := 4.5
 	var reacting := has_combat_reaction()
@@ -1045,6 +1078,13 @@ func _physics_process(delta: float) -> void:
 				goal = -direction+sideways*0.47
 			else:
 				goal = sideways*0.72
+		elif not sees_player and global_position.distance_squared_to(Vector3(_last_seen_player.x,global_position.y,_last_seen_player.z))<1.55:
+			# Stop where contact was lost and scan locally, not toward the live player.
+			if not _at_last_sighting:
+				_at_last_sighting = true
+				_search_heading = global_rotation.y
+			var sweep := sin((PURSUIT_MEMORY-_pursuit_memory)*2.6)*1.47
+			global_rotation.y = lerp_angle(global_rotation.y,_search_heading+sweep,1.0-exp(-7.0*delta))
 		else:
 			goal = direction
 		if warning>0.0:
@@ -1069,7 +1109,7 @@ func _physics_process(delta: float) -> void:
 			goal -= outward*(maxf(0.0,goal.dot(outward))+0.55)*leash
 	var watching := _sight_cache and _suspicion>0.14
 	var facing := direction if sees_player or watching else goal
-	if facing.length_squared()>0.075 and (is_pursuing() or exterior_creature or reacting or watching):
+	if facing.length_squared()>0.075 and not (_at_last_sighting and not sees_player) and (is_pursuing() or exterior_creature or reacting or watching):
 		global_rotation.y = lerp_angle(global_rotation.y,atan2(-facing.x,-facing.z),1.0-exp(-13.0*delta))
 
 	var under_pressure := _pressure_time>0.0

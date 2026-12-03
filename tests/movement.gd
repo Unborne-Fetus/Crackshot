@@ -80,6 +80,53 @@ func check() -> void:
 	Input.action_release("crouch")
 	Input.action_release("move_forward")
 
+	# Long flat track: keep accelerating past the old 0.77 s expiration.
+	p.reset_player(Vector3(35,0.1,30))
+	for i in 20:
+		await physics_frame
+	Input.action_press("move_forward")
+	Input.action_press("sprint")
+	for i in 25:
+		await physics_frame
+	Input.action_press("crouch")
+	for i in 8:
+		await physics_frame
+	var entry_speed: float = Vector2(p.velocity.x,p.velocity.z).length()
+	for i in 66:
+		await physics_frame
+	var first_speed: float = Vector2(p.velocity.x,p.velocity.z).length()
+	for i in 60:
+		await physics_frame
+	var later_speed: float = Vector2(p.velocity.x,p.velocity.z).length()
+	expect("held grounded slide accelerates across multiple seconds with no old timer or cap",
+		p.is_sliding and first_speed > entry_speed + 5.0 and later_speed > first_speed + 4.0)
+	Input.action_release("crouch")
+	await physics_frame
+	await physics_frame
+	expect("releasing crouch exits the sustained slide",not p.is_sliding)
+	Input.action_release("move_forward")
+	Input.action_release("sprint")
+
+	# A speed built up over a longer run still stops against a thin collider.
+	p.reset_player(Vector3(41,0.1,10))
+	fixture(Vector3(41,1.35,1.25),Vector3(4,2.7,0.12))
+	for i in 20:
+		await physics_frame
+	Input.action_press("move_forward")
+	Input.action_press("sprint")
+	for i in 25:
+		await physics_frame
+	Input.action_press("crouch")
+	for i in 3:
+		await physics_frame
+	p.velocity.z = -150.0
+	for i in 9:
+		await physics_frame
+	expect("fast accelerating slide still sweeps and stops against a thin wall",p.global_position.z > 1.54 and p.global_position.z < 1.78)
+	Input.action_release("crouch")
+	Input.action_release("move_forward")
+	Input.action_release("sprint")
+
 	p.reset_player(Vector3(10,0.1,0))
 	for i in 25:
 		await physics_frame

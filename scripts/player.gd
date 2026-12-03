@@ -10,7 +10,8 @@ const SPRINT_SPEED := 13.4112 # 30 mph; 1 world unit = 1 metre.
 const CROUCH_SPEED := 4.15
 const SLIDE_MIN_SPEED := 8.8
 const SLIDE_ENTRY_SPEED := SPRINT_SPEED + 1.5
-const SLIDE_MAX_TIME := 0.77
+const SLIDE_ACCELERATION := 5.2
+const SLIDE_OVERDRIVE_MULTIPLIER := 1.30
 const GROUND_ACCEL := 47.0
 const GROUND_BRAKE := 58.0
 const AIR_ACCEL := 14.5
@@ -89,7 +90,6 @@ var _capsule: CapsuleShape3D
 var _stand_probe: CapsuleShape3D
 var _pitch := 0.0
 var _web_look_pending := Vector2.ZERO
-var _slide_time := 0.0
 var _jump_buffer := 0.0
 var _coyote := 0.0
 var _air_jump_available := true
@@ -373,22 +373,24 @@ func _physics_process(delta: float) -> void:
 
 	if _dash_remaining <= 0.0 and Input.is_action_just_pressed("crouch") and was_grounded and speed_before >= SLIDE_MIN_SPEED and (is_sprinting or sprint_held):
 		is_sliding = true
-		_slide_time = SLIDE_MAX_TIME
 		horizontal = horizontal.normalized() * maxf(speed_before, SLIDE_ENTRY_SPEED)
-	if is_sliding:
-		_slide_time -= delta
-		if _slide_time <= 0.0 or not crouch_held or not was_grounded or speed_before < CROUCH_SPEED * 1.22:
-			is_sliding = false
+	if is_sliding and (not crouch_held or not was_grounded):
+		is_sliding = false
 
 	_set_low(crouch_held or is_sliding)
 	is_sprinting = sprint_held and wants_forward and not is_crouched and not is_sliding and _sprint_recovery <= 0.0
 	if is_sliding:
-		# Steer without replacing speed or snapping the camera to the slide direction.
-		if wish.length_squared() > 0.0025 and horizontal.normalized().dot(wish.normalized()) > -0.70:
-			var blended := horizontal.normalized().lerp(wish.normalized(), minf(delta * 3.6, 0.22))
+		# Steering changes direction, not earned speed. With no timer or
+		# velocity ceiling, the swept capsule still decides what can be crossed.
+		var direction := horizontal.normalized()
+		if speed_before < 0.01:
+			direction = wish.normalized() if wish.length_squared() > 0.0025 else -facing.z
+		elif wish.length_squared() > 0.0025 and direction.dot(wish.normalized()) > -0.70:
+			var blended := direction.lerp(wish.normalized(), minf(delta * 3.6, 0.22))
 			if blended.length_squared() > 0.004:
-				horizontal = blended.normalized() * horizontal.length()
-		horizontal = horizontal.move_toward(Vector3.ZERO, delta * (4.4 if commander_perks.has(&"overdrive") else 6.4))
+				direction = blended.normalized()
+		var acceleration := SLIDE_ACCELERATION * (SLIDE_OVERDRIVE_MULTIPLIER if commander_perks.has(&"overdrive") else 1.0)
+		horizontal = direction * (horizontal.length() + acceleration * delta)
 	elif was_grounded:
 		var target_speed := CROUCH_SPEED if is_crouched else (SPRINT_SPEED if is_sprinting else WALK_SPEED)
 		if motorcycle_active and not is_crouched:
@@ -444,6 +446,8 @@ func _physics_process(delta: float) -> void:
 	var feet_before := global_position
 	move_and_slide()
 	var grounded_now := is_on_floor()
+	if not grounded_now:
+		is_sliding = false
 	if dashed:
 		_dash_remaining = maxf(0.0, _dash_remaining - delta)
 		if is_on_wall() or _dash_remaining <= 0.0001:
@@ -668,7 +672,6 @@ func reset_player(at: Vector3) -> void:
 	_pitch = 0.0
 	clear_pending_mouse_look()
 	_recoil_pending = Vector2.ZERO
-	_slide_time = 0.0
 	_jump_buffer = 0.0
 	_coyote = 0.0
 	_air_jump_available = true
@@ -712,7 +715,6 @@ func relocate_player(at: Vector3) -> void:
 	velocity = Vector3.ZERO
 	_pitch = 0.0
 	_head.rotation = Vector3.ZERO
-	_slide_time = 0.0
 	_coyote = 0.0
 	_jump_buffer = 0.0
 	_end_dash(false)

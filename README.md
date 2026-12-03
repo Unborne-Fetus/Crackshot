@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 23 (v0.23.0)
+
+- Pursuers search your last visible position instead of tracking you through walls. Stay out of their sight for seven seconds and they give up. Being seen again resets the timer.
+- Start a slide while sprinting and keep holding crouch to accelerate without a speed cap while grounded. Release crouch to stop sliding, or jump to carry the speed into the air.
+
 ## Field Test 22 (v0.22.0)
 
 - A guard wounded by the suppressed Pivot investigates the firing position. Other guards do not hear the pistol or receive a callout from the hit alone.
