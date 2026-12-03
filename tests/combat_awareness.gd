@@ -89,7 +89,7 @@ func _run() -> void:
 	var team_other := guard(Vector3(105,0.04,20))
 	team_other.set_meta(&"awareness_squad",&"other_room")
 	var witness := guard(Vector3(100,0.04,0),60.0)
-	await ticks(20)
+	await ticks(38)
 	expect(near_signal.knows_player_whereabouts() and not near_signal.is_pursuing(),"confirmed contact alerts ally just inside 300 ft")
 	expect(not far_signal.knows_player_whereabouts() and not team_other.knows_player_whereabouts(),"call doesn't reach beyond 300 ft or a different squad")
 	expect(reports.size()==1 and reports[0].distance_to(target.global_position)<0.2 and witness.is_pursuing(),"direct sight broadcasts once, received sightings don't relay")

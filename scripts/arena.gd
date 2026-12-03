@@ -658,8 +658,9 @@ BLAST THE ORANGE PANEL, THEN SLIDE THROUGH", -78.02, -4.32, "orange")
 		_solid("Training breach jamb", Vector3(0.26, 2.14, 0.31), Vector3(side * 1.48, 1.03, -81.54), "slate")
 		_trim(Vector3(0.10, 1.51, 0.033), Vector3(side * 1.48, 1.00, -81.36), "orange")
 	_solid("Training breach lintel", Vector3(3.23, 0.24, 0.41), Vector3(0, 1.88, -81.54), "dark")
-	_tutorial_board("04  /  LIVE SCOUT", "PEEK PAST THE BAFFLE
-BREAK LINE OF SIGHT TO STOP INCOMING FIRE", -87.25, -4.46, "orange")
+	_tutorial_board("04  /  LIVE SCOUT", "CROUCH TO PEEK PAST THE BAFFLE
+DUCK BACK BEFORE THE DETECTION BAR FILLS
+SPRINTING NEAR GUARDS DRAWS ATTENTION", -87.25, -4.46, "orange")
 	_tutorial_board("05  /  COVER DRILL", "USE THE COVER TO ISOLATE A DUMMY
 SHOOT, RELOAD IN COVER, THEN REPOSITION\nF  FINISHER    5 KILLS CHARGE E SHIELD", -108.35, 4.36, "mint")
 	# A physical dogleg keeps the first three drills safe, including jumps.
@@ -717,6 +718,7 @@ func _spawn_tutorial_robot(at: Vector3, hp: float, hit: float, _min_z: float, _m
 	bot.set_meta(&"awareness_squad",&"tutorial")
 	bot.name = "TrainingRobot_%02d" % (tutorial_enemies.size() + 1)
 	bot.position = at
+	bot.rotation.y = PI + (0.28 if at.x<0.0 else -0.28)
 	bot.max_health = hp
 	bot.attack_damage = hit
 	# Keep the rotated corridor's world-Z bounds inside its flank walls.
@@ -816,6 +818,7 @@ func _spawn_robot(at: Vector3) -> void:
 	bot.set_meta(&"awareness_squad",&"foundry")
 	bot.name = "%s_%02d" % [kind, index + 1]
 	bot.position = at
+	bot.rotation.y = PI + (float(index%3)-1.0)*0.56
 	# Stagger the attacks and limit simultaneous engagement to nearby bays.
 	bot.spawn_delay = 0.85 + fmod(float(index) * 0.41, 1.89)
 	bot.attack_repeat_delay = 2.36 + fmod(float(index) * 0.19, 0.76)

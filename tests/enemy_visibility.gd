@@ -57,6 +57,7 @@ func _run() -> void:
 	for point: Vector3 in [Vector3(0, 0.04, 4), Vector3(0.92, 0.04, 4)]:
 		var guard := ENEMY.new()
 		guard.position = room.to_local(point)
+		guard.rotation.y = PI # Both instances face the shutter in world space.
 		guard.arena_min_z = 1.6
 		guard.spawn_delay = 0.10
 		room.add_child(guard)
@@ -68,7 +69,7 @@ func _run() -> void:
 	var initial_gap: float = first.global_position.distance_to(second.global_position)
 	await _ticks(150)
 	_expect(target.hits == 0 and first.warning == 0, "closed physical shutter occludes all attacks")
-	_expect(is_equal_approx(first.rotation.y, initial_yaw) and absf(first.global_position.z - 4.0) < 0.10,
+	_expect(absf(angle_difference(first.rotation.y, initial_yaw)) < 0.005 and absf(first.global_position.z - 4.0) < 0.10,
 		"occluded guards neither turn toward nor pursue hidden player")
 	_expect(first.global_position.distance_to(second.global_position) > initial_gap + 0.50,
 		"neighbor guards spread without chasing hidden player")

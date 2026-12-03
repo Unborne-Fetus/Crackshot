@@ -9,7 +9,9 @@ const INVESTIGATE_SECONDS := 5.0
 const SCATTER_RANGE := 9.0
 const SCATTER_SECONDS := 2.3
 const SIGHTING_SECONDS := 8.0
-enum Reaction { NONE, SCATTER, INVESTIGATE, SIGHTING }
+enum Reaction { NONE, SCATTER, INVESTIGATE, SIGHTING, HEARD }
+const SUSPICION_FADE := 0.87
+const CONE_EDGE := 0.42 # About 65 degrees to either side of forward.
 
 const SIGHT_MASK := 1
 const GUARD_RADIUS := 13.0
@@ -86,6 +88,9 @@ var _steering := Vector3.ZERO
 var _steer_timer := 0.0
 var _detour_sign := 1.0
 var _sight_scan := 0.0
+var _sight_cache := false
+var _cached_aim := Vector3.ZERO
+var _suspicion := 0.0
 var warning := 0.0
 var strafe_sign := 1.0
 var side_timer := 0.0
@@ -501,6 +506,33 @@ func is_pursuing() -> bool:
 func has_combat_reaction() -> bool:
 	return enabled and _reaction_remaining>0.0
 
+# Positive values are visual suspicion, -1 is a disturbance, 2 is confirmed.
+func stealth_status() -> float:
+	if not enabled or not active or not is_instance_valid(player) or not is_visible_in_tree():
+		return 0.0
+	if is_pursuing():
+		return 2.0
+	if _suspicion>0.0:
+		return _suspicion
+	if has_combat_reaction() and _reaction!=Reaction.SCATTER:
+		return -1.0
+	return 0.0
+
+func hear_footstep(actor: Node3D,where: Vector3,reach: float) -> void:
+	if not active or not enabled or _finisher_held or is_pursuing() or has_combat_reaction():
+		return
+	if not is_instance_valid(player):
+		player = actor
+	elif player!=actor:
+		return
+	var offset := where-global_position
+	if absf(offset.y)>3.5 or offset.length_squared()>reach*reach:
+		return
+	# A solid wall dulls noise, and a noise report never includes live tracking.
+	if offset.length_squared()>reach*reach*0.19 and not _ray_reaches_player(_sight_origin(),_player_center()):
+		return
+	_begin_reaction(Reaction.HEARD,where,2.8,reach)
+
 func knows_player_whereabouts() -> bool:
 	return is_pursuing() or (has_combat_reaction() and _reaction==Reaction.SIGHTING)
 
@@ -510,7 +542,7 @@ func register_projectile_hit(origin: Vector3) -> void:
 	_begin_reaction(Reaction.INVESTIGATE,origin,INVESTIGATE_SECONDS,INVESTIGATE_RANGE)
 
 func scatter_from(impact: Vector3) -> void:
-	if not enabled or knows_player_whereabouts() or has_combat_reaction():
+	if not enabled or knows_player_whereabouts() or (has_combat_reaction() and _reaction!=Reaction.HEARD):
 		return
 	var away := global_position-impact
 	away.y = 0.0
@@ -560,6 +592,8 @@ func clear_pursuit() -> void:
 	_steer_timer = 0.0
 	_steering = Vector3.ZERO
 	_sight_scan = 0.0
+	_sight_cache = false
+	_suspicion = 0.0
 
 func _sight_origin() -> Vector3:
 	return global_position + Vector3.UP * 1.34
@@ -864,23 +898,49 @@ func _physics_process(delta: float) -> void:
 	var distance := offset.length()
 	var destination := _player_center()
 	var eye := _sight_origin()
-	var sees_player := false
+	var low: bool = player.get(&"is_crouched")==true and player.get(&"is_sliding")!=true
+	var rushing: bool = player.get(&"is_sprinting")==true or player.get(&"is_sliding")==true
+	var forward := -global_basis.z
+	var alignment := Vector2(forward.x,forward.z).normalized().dot(Vector2(offset.x,offset.z).normalized())
+	var near_limit := 1.5 if low else 2.4
+	var inside_cone := alignment>=CONE_EDGE or distance_3d<=near_limit
+	var can_notice := distance_3d<=notice_radius*(0.66 if low and not _pursuing else 1.0) and (_pursuing or inside_cone)
 	_sight_scan -= delta
-	# Close combat scans live. Idle long-range queries are staggered.
-	if distance_3d<=attack_range+3.0 or _sight_scan<=0.0:
+	# Keep attacks and meaningful close peeks current; stagger idle distant rays.
+	if not can_notice:
+		_sight_cache = false
+		_sight_scan = 0.0
+	elif _sight_scan<=0.0 or (_pursuing and distance_3d<=attack_range+3.0) or distance_3d<=18.0:
 		_sight_scan = 0.15 + fposmod(spawn_pos.x*0.14+spawn_pos.z*0.19,0.07)
-		if distance_3d<=notice_radius:
-			sees_player = _ray_reaches_player(eye,destination)
-			if not sees_player:
-				var shoulder := player.global_position + Vector3.UP * (0.82 if player.get("is_crouched") == true else 1.40)
-				if _ray_reaches_player(eye,shoulder):
-					destination = shoulder
-					sees_player = true
-	if sees_player and not _pursuing:
-		_pursuing = true
-		_clear_reaction()
-		_steer_timer = 0.0
-		player_spotted.emit(self,player.global_position)
+		_sight_cache = _ray_reaches_player(eye,destination)
+		if not _sight_cache:
+			var shoulder := player.global_position + Vector3.UP * (0.82 if player.get(&"is_crouched")==true else 1.40)
+			if _ray_reaches_player(eye,shoulder):
+				destination = shoulder
+				_sight_cache = true
+		_cached_aim = destination
+	if _sight_cache:
+		destination = _cached_aim
+	if not _pursuing:
+		if _sight_cache:
+			var rate := lerpf(3.9,0.94,smoothstep(2.0,maxf(18.0,notice_radius),distance_3d))
+			rate *= 0.36 if low else (1.48 if rushing else 1.0)
+			rate *= lerpf(0.62,1.0,smoothstep(CONE_EDGE,0.9,alignment)) if distance_3d>near_limit else 1.0
+			_suspicion = minf(1.0,_suspicion+rate*delta)
+			if _suspicion>=1.0:
+				# Never report a sighting based only on the distant scan cache.
+				if _ray_reaches_player(eye,_player_center()) or _ray_reaches_player(eye,destination):
+					_pursuing = true
+					_suspicion = 0.0
+					_clear_reaction()
+					_steer_timer = 0.0
+					player_spotted.emit(self,player.global_position)
+				else:
+					_sight_cache = false
+					_suspicion = 0.90
+		else:
+			_suspicion = move_toward(_suspicion,0.0,SUSPICION_FADE*delta)
+	var sees_player := _sight_cache and _pursuing
 
 	var direction := offset.normalized()
 	var goal := Vector3.ZERO
@@ -909,6 +969,9 @@ func _physics_process(delta: float) -> void:
 		goal = _reaction_motion(delta)
 		if goal.length_squared()>0.01:
 			goal += _separate_guards()*0.50
+	elif _sight_cache and _suspicion>0.14:
+		# Stop and look at the visible movement without starting a chase.
+		goal = _separate_guards()*0.38
 	else:
 		goal = _route_step(_wander(delta),delta)+_separate_guards()*0.55
 		var from_home := global_position-spawn_pos
@@ -918,8 +981,9 @@ func _physics_process(delta: float) -> void:
 			var outward := from_home/home_distance
 			var leash := smoothstep(GUARD_RADIUS*0.76,GUARD_RADIUS,home_distance)
 			goal -= outward*(maxf(0.0,goal.dot(outward))+0.55)*leash
-	var facing := direction if sees_player else goal
-	if facing.length_squared()>0.075 and (is_pursuing() or exterior_creature or reacting):
+	var watching := _sight_cache and _suspicion>0.14
+	var facing := direction if sees_player or watching else goal
+	if facing.length_squared()>0.075 and (is_pursuing() or exterior_creature or reacting or watching):
 		global_rotation.y = lerp_angle(global_rotation.y,atan2(-facing.x,-facing.z),1.0-exp(-13.0*delta))
 
 	var under_pressure := _pressure_time>0.0

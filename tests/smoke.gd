@@ -19,7 +19,7 @@ func _run() -> void:
 	root.add_child(game)
 	await process_frame
 	_expect(is_instance_valid(game.player.camera), "first-person camera exists")
-	_expect(game.version == "0.18.0", "visible build version matches the project version")
+	_expect(game.version == "0.19.0", "visible build version matches the project version")
 	_expect(_bound_to(&"melee", KEY_F) and not _bound_to(&"melee", KEY_E), "F is melee and E is not")
 	_expect(_bound_to(&"dash", KEY_Q) and _bound_to(&"energy_shield", KEY_E), "Q dashes and E shields")
 	_expect(not InputMap.has_action(&"lean_left") and not InputMap.has_action(&"lean_right"), "leaning controls are removed")
@@ -39,6 +39,20 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 	_expect(game.arsenal.active, "fresh click after release is allowed")
+	# Exercise the real HUD and crouch input, not a detached UI sample.
+	game.current_range = game.arena.RangeId.TUTORIAL
+	Input.action_press(&"crouch")
+	await physics_frame
+	await physics_frame
+	game.current_range = game.arena.RangeId.TUTORIAL
+	game._update_stealth(1.0)
+	_expect(game.player.is_crouched and game.stealth_panel.visible and game.stealth_text.text=="UNDETECTED", "crouch in an enemy zone shows the stealth meter")
+	Input.action_release(&"crouch")
+	game.atlas.show()
+	game._update_stealth(1.0)
+	_expect(not game.stealth_panel.visible,"field atlas suppresses the stealth meter")
+	game.atlas.hide()
+	game._sync_zone()
 	var shield_key := InputEventKey.new()
 	shield_key.physical_keycode = KEY_E
 	shield_key.pressed = true

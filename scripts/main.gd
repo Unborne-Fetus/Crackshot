@@ -6,6 +6,7 @@ const ARENA = preload("res://scripts/arena.gd")
 const ATLAS = preload("res://scripts/basin_atlas.gd")
 const BROWSER_QUALITY = preload("res://scripts/browser_quality.gd")
 const WORLD = preload("res://scripts/open_world.gd")
+const AWARENESS = preload("res://scripts/combat_awareness.gd")
 const WINDOWS_UPDATES = preload("res://scripts/windows_updates.gd")
 const REWARD_SAVE := "user://commander_rewards.cfg"
 const SELECTABLE_REWARDS := [&"minigun",&"rocket",&"grapple",&"motorcycle",&"glider"]
@@ -29,6 +30,10 @@ var boss_panel: Panel
 var boss_title: Label
 var boss_ability: Label
 var boss_health: ProgressBar
+var stealth_panel: Panel
+var stealth_text: Label
+var stealth_meter: ProgressBar
+var _stealth_tick := 0.0
 var _boss_ink := Color.TRANSPARENT
 const WHEEL_ACCENT := [Color("#ffad66"), Color("#7de6df"), Color("#d2aaff"), Color("#92baff")]
 
@@ -105,6 +110,7 @@ func _ready() -> void:
 	player.position = arena.spawn_point
 	add_child(player)
 	player.health_changed.connect(_health_changed)
+	player.footstep.connect(_report_footstep)
 	player.died.connect(_player_died)
 	arsenal = ARSENAL.new()
 	add_child(arsenal)
@@ -350,6 +356,47 @@ func _unhandled_input(event: InputEvent) -> void:
 			_pause(false)
 			get_viewport().set_input_as_handled()
 
+func _stealth_squad() -> StringName:
+	match current_range:
+		ARENA.RangeId.ROBOTS: return &"foundry"
+		ARENA.RangeId.TUTORIAL: return &"tutorial"
+		ARENA.RangeId.WORLD, ARENA.RangeId.EXTERIOR: return &"wild"
+		_: return &""
+
+func _report_footstep(gait: StringName) -> void:
+	var squad := _stealth_squad()
+	if playing and squad!=&"" and not dead:
+		AWARENESS.report_footstep(player,gait,squad)
+
+func _update_stealth(delta: float) -> void:
+	var squad := _stealth_squad()
+	if not playing or dead or atlas.visible or wheel_open or squad==&"":
+		stealth_panel.hide()
+		_stealth_tick = 0.0
+		return
+	_stealth_tick -= delta
+	if _stealth_tick>0.0:
+		return
+	_stealth_tick = 0.10
+	var heat := 0.0
+	var checking := false
+	for unit: Node in get_tree().get_nodes_in_group(&"arena_enemy"):
+		if AWARENESS._squad(unit)!=squad or not unit.has_method(&"stealth_status"):
+			continue
+		var status: float = unit.call(&"stealth_status")
+		heat = maxf(heat,status)
+		checking = checking or status<0.0
+		if heat>=2.0:
+			break
+	var low: bool = player.is_crouched and not player.is_sliding
+	stealth_panel.visible = low or heat>0.0 or checking
+	if not stealth_panel.visible:
+		return
+	stealth_meter.value = minf(1.0,heat)
+	stealth_text.text = "SPOTTED" if heat>=2.0 else ("BEING NOTICED" if heat>0.0 else ("GUARDS INVESTIGATING" if checking else "UNDETECTED"))
+	stealth_text.modulate = Color("#ff826a") if heat>=2.0 else (GOLD if heat>0.0 or checking else AQUA)
+	stealth_meter.modulate = stealth_text.modulate
+
 func _process(delta: float) -> void:
 	if not is_instance_valid(arsenal):
 		return
@@ -373,6 +420,7 @@ func _process(delta: float) -> void:
 		var scope_active: bool = aimed and arsenal.slot==3 and current_range==ARENA.RangeId.WORLD
 		arena.open_world.warm_optics(player.camera.global_position,-player.camera.global_basis.z,scope_active)
 	_paint_boss_bar()
+	_update_stealth(delta)
 	if _last_role_slot != arsenal.slot:
 		_last_role_slot = arsenal.slot
 		_role_tip_remaining = 1.5
@@ -772,6 +820,26 @@ func _build_ui() -> void:
 	_place(boss_health,Vector2(10,45),Vector2(484,14))
 	boss_panel.hide()
 
+	stealth_panel = Panel.new()
+	stealth_panel.name = "StealthIndicator"
+	stealth_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stealth_panel.add_theme_stylebox_override("panel",_style(Color("#0e1a26e0"),Color("#294856"),6))
+	hud.add_child(stealth_panel)
+	_dock(stealth_panel,Vector2(0.5,0.5),Vector2(-87,42),Vector2(174,32))
+	stealth_text = _label(stealth_panel,"UNDETECTED",11)
+	stealth_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_place(stealth_text,Vector2(6,2),Vector2(162,21))
+	stealth_meter = ProgressBar.new()
+	stealth_meter.max_value = 1.0
+	stealth_meter.step = 0.0
+	stealth_meter.show_percentage = false
+	stealth_meter.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stealth_meter.add_theme_stylebox_override("background",_style(Color("#233743"),Color.TRANSPARENT,2))
+	stealth_meter.add_theme_stylebox_override("fill",_style(PAPER,Color.TRANSPARENT,2))
+	stealth_panel.add_child(stealth_meter)
+	_place(stealth_meter,Vector2(12,24),Vector2(150,4))
+	stealth_panel.hide()
+
 	menu = Control.new()
 	menu.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	layer.add_child(menu)
@@ -784,7 +852,7 @@ func _build_ui() -> void:
 	menu.add_child(card)
 	card.name = "MenuCard"
 	_dock(card, Vector2(0.5, 0.5), Vector2(-250, -190), Vector2(500, 380))
-	_place(_label(card, "FIELD TEST 18    /    v%s" % version, 15, AQUA), Vector2(29, 26), Vector2(440, 25))
+	_place(_label(card, "FIELD TEST 19    /    v%s" % version, 15, AQUA), Vector2(29, 26), Vector2(440, 25))
 	title_label = _label(card, "CRACKSHOT", 58)
 	_place(title_label, Vector2(25, 65), Vector2(447, 73))
 	subhead = _label(card, "", 16, GOLD)

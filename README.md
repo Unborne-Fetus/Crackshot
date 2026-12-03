@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 19 (v0.19.0)
+
+- **C / Ctrl** crouches for quieter movement and slower guard recognition. Guards have a forward field of view; fit behind real cover or get out of sight before the meter fills. Sprinting draws attention faster and nearby guards investigate loud footsteps.
+- A small reticle meter distinguishes **Undetected**, **Being Noticed**, **Guards Investigating**, and **Spotted**. Noise alone cannot trigger a squad alert. A confirmed sighting still starts persistent pursuit and the existing 300-foot callout.
+- Hostile mounted sentries still watch their radius, but take longer to lock onto a crouched player and aim at the crouched body's real height.
+
 ## Field Test 18 (v0.18.0)
 
 - A wounded Remnant checks the direction of the shot for up to 79 feet or five seconds, not indefinitely. Unaware nearby allies scatter when one is hit or killed; allies with a known player position don't panic.

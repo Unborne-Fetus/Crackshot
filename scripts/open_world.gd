@@ -1840,6 +1840,7 @@ func _spawn_guard(holder: Node3D, id: int, index: int, pos: Vector2, cell_origin
 	else:
 		e.notice_radius = 125.0
 		e.attack_range = 49.0
+	e.rotation.y = fposmod(pos.x*0.23+pos.y*0.51+float(index)*1.77,TAU)
 	e.position = _world(pos-cell_origin,h+0.11)
 	if holder!=self:
 		e.position.z -= NORTH

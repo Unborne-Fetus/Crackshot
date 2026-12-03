@@ -10,7 +10,12 @@ static func _nearby(source: Node3D, location: Vector3, radius: float) -> Array[N
 	var recipients: Array[Node3D] = []
 	if not is_instance_valid(source) or not source.is_inside_tree():
 		return recipients
-	var squad := _squad(source)
+	return _nearby_squad(source,location,radius,_squad(source))
+
+static func _nearby_squad(source: Node3D,location: Vector3,radius: float,squad: StringName) -> Array[Node3D]:
+	var recipients: Array[Node3D] = []
+	if not is_instance_valid(source) or not source.is_inside_tree():
+		return recipients
 	var limit := radius*radius
 	for member: Node in source.get_tree().get_nodes_in_group(&"arena_enemy"):
 		var actor := member as Node3D
@@ -24,6 +29,14 @@ static func broadcast_sighting(witness: CharacterBody3D,last_seen: Vector3) -> v
 	for recipient in _nearby(witness,witness.global_position,SIGNAL_RADIUS):
 		if recipient.has_method(&"receive_sighting"):
 			recipient.call(&"receive_sighting",last_seen)
+
+static func report_footstep(actor: Node3D,gait: StringName,squad: StringName) -> void:
+	if gait==&"crouch" or not is_instance_valid(actor):
+		return
+	var reach := 14.0 if gait==&"sprint" else 5.0
+	for recipient in _nearby_squad(actor,actor.global_position,reach,squad):
+		if recipient.has_method(&"hear_footstep"):
+			recipient.call(&"hear_footstep",actor,actor.global_position,reach)
 
 static func report_injury(victim: Node3D,where: Vector3,shooter: Vector3=Vector3.INF) -> void:
 	if not is_instance_valid(victim) or not victim.is_in_group(&"arena_enemy"):

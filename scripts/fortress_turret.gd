@@ -82,7 +82,8 @@ func _physics_process(delta: float) -> void:
 	if not is_instance_valid(_player) or not _player.get(&"active") or not _player.has_method(&"take_damage"):
 		_charge = 0.0
 		return
-	var target := _player.global_position+Vector3.UP*1.20
+	var low: bool = _player.get(&"is_crouched")==true
+	var target := _player.global_position+Vector3.UP*(0.72 if low else 1.20)
 	var origin := aim_point()
 	var diff := target-origin
 	if diff.length_squared()>LOCK_RANGE*LOCK_RANGE or diff.length_squared()<0.16:
@@ -103,7 +104,7 @@ func _physics_process(delta: float) -> void:
 		return
 	_charge += delta
 	_core.scale = Vector3.ONE*(1.0+_charge*0.5)
-	if _charge<0.42:
+	if _charge<(0.95 if low else 0.42):
 		return
 	_charge = 0.0
 	_battery = 0.63
