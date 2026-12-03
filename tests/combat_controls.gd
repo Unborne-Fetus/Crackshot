@@ -2,8 +2,7 @@ extends SceneTree
 
 const Arsenal = preload("res://scripts/arsenal.gd")
 
-class SprintActor extends CharacterBody3D:
-	var is_sprinting: bool = false
+const Player = preload("res://scripts/player.gd")
 
 class Dummy extends StaticBody3D:
 	var received: float = 0.0
@@ -49,16 +48,17 @@ func _robot(at: Vector3) -> Dummy:
 	return robot
 
 func _run() -> void:
-	var actor := SprintActor.new()
-	var camera := Camera3D.new()
+	var actor := Player.new()
 	var arsenal := Arsenal.new()
 	root.add_child(actor)
-	actor.add_child(camera)
-	camera.position = Vector3(0.0, 1.0, 0.0)
+	actor.set_physics_process(false)
+	actor.set_process(false)
+	var camera: Camera3D = actor.camera
+	camera.global_position = Vector3(0.0, 1.0, 0.0)
 	camera.current = true
 	root.add_child(arsenal)
 	arsenal.setup(actor, camera)
-	var far_touch: Dummy = _robot(Vector3(0.0, 0.0, -1.35))
+	var far_touch: Dummy = _robot(Vector3(0.0, 0.0, -2.75))
 	var behind: Dummy = _robot(Vector3(0.0, 0.0, 1.6))
 	var clear: Dummy = _robot(Vector3(1.8, 0.0, -12.0))
 	var covered: Dummy = _robot(Vector3(-2.0, 0.0, -8.0))
@@ -75,23 +75,54 @@ func _run() -> void:
 	_expect(arsenal.slot == 0, "scroll cycle wraps from rifle to shotgun")
 	arsenal.cycle_weapon(-1)
 	_expect(arsenal.slot == 3, "reverse cycle wraps from shotgun to rifle")
-	_expect(not arsenal.melee_attack(), "enemy outside touch reach does not start a swing")
+	_expect(not arsenal.melee_attack(), "enemy outside extended reach does not start a punch")
 	_expect(arsenal.get_status()["melee_remaining"] == 0 and far_touch.received == 0.0, "whiff does not play or consume melee")
 	far_touch.queue_free()
-	var close: Dummy = _robot(Vector3(0.0, 0.0, -0.93))
+	var close: Dummy = _robot(Vector3(0.0, 0.0, -2.25))
 	var divider := _obstacle(StaticBody3D.new(), Vector3(0.0, 0.9, -0.43), Vector3(1.0, 1.8, 0.08))
 	await physics_frame
 	await physics_frame
-	_expect(not arsenal.melee_attack() and close.received == 0.0, "touch range does not reach through cover")
+	_expect(not arsenal.melee_attack() and close.received == 0.0, "punch does not start through cover")
 	divider.queue_free()
 	await physics_frame
 	await physics_frame
 	arsenal.select_weapon(2)
 	arsenal.select_weapon(3)
-	_expect(arsenal.melee_attack(), "surface inside touch reach works immediately during equip")
-	_expect(close.received >= 140.0 and behind.received == 0.0 and covered.received == 0.0, "one strike defeats closest enemy, not behind or through cover")
-	_expect(arsenal.slot == 3, "melee does not replace the equipped rifle")
-	_expect(not arsenal.melee_attack(), "melee has a short swing recovery")
+	_expect(arsenal.melee_attack(), "punch starts on a visible enemy beyond the old touch reach, during equip")
+	arsenal._process(0.01)
+	_expect(arsenal.is_melee_active() and arsenal._glove.visible and close.received == 0.0, "windup shows fist but deals no early damage")
+	actor.take_damage(12.0)
+	_expect(actor.health == 100.0 and not arsenal.fire_weapon(), "windup blocks actual player damage and firing")
+	arsenal.tick_timers(0.06)
+	arsenal._process(0.01)
+	var cocked: Vector3 = arsenal._glove.position
+	arsenal.tick_timers(Arsenal.MELEE_IMPACT - 0.06 + 0.001)
+	arsenal._process(0.01)
+	_expect(arsenal._glove.position.z < cocked.z - 0.15, "punch visibly extends from the windup")
+	_expect(close.received >= 140.0 and behind.received == 0.0 and covered.received == 0.0, "impact frame KOs one enemy")
+	var applied: float = close.received
+	arsenal.tick_timers(0.14)
+	actor.take_damage(12.0)
+	_expect(is_equal_approx(close.received, applied) and actor.health == 100.0, "strike happens once and recovery animation is protected")
+	_expect(arsenal.slot == 3 and not arsenal.melee_attack(), "melee keeps the rifle equipped and cannot chain during recovery")
+	arsenal.tick_timers(0.20)
+	actor.take_damage(12.0)
+	_expect(not arsenal.is_melee_active() and not arsenal._glove.visible and actor.health == 88.0, "taking damage resumes at the end of the animation, before cooldown ends")
+	arsenal.tick_timers(0.20)
+	var intercepted: Dummy = _robot(Vector3(0.0, 0.0, -1.75))
+	await physics_frame
+	await physics_frame
+	_expect(arsenal.melee_attack(), "next valid target starts a new punch")
+	var late_cover := _obstacle(StaticBody3D.new(), Vector3(0.0, 0.9, -0.53), Vector3(1.0, 1.8, 0.08))
+	await physics_frame
+	await physics_frame
+	arsenal.tick_timers(Arsenal.MELEE_IMPACT + 0.001)
+	_expect(intercepted.received == 0.0, "punch cannot KO through new cover at impact")
+	arsenal.reset_arsenal()
+	actor.take_damage(7.0)
+	_expect(not arsenal.is_melee_active() and actor.health == 81.0, "reset clears the attack and invulnerability")
+	late_cover.queue_free()
+	intercepted.queue_free()
 	await physics_frame
 	await physics_frame
 
@@ -179,17 +210,17 @@ func _run() -> void:
 	_expect(arsenal.fire_weapon() and arsenal.magazines[2] == 11, "pistol super keeps firing while sprinting without normal ammo use")
 	var time_across_swap: float = arsenal.super_remaining
 	arsenal.select_weapon(0)
-	_expect(is_equal_approx(arsenal.super_remaining, time_across_swap) and arsenal.get_status()["super_weapon"] == "Breakbeam Shorty",
-		"switching keeps the same special timer and names the new gun form")
+	_expect(is_equal_approx(arsenal.super_remaining, time_across_swap) and arsenal.get_status()["weapon"] == "Breakbeam Shotgun" and arsenal.get_status()["super_name"] == "CLOSE COLLAPSE",
+		"switching keeps the timer and reports the fitted mode without renaming the gun")
 	arsenal.tick_timers(0.20)
 	_expect(not arsenal.fire_weapon() and arsenal.magazines[0] == 6, "non-pistol supers also obey the sprint trigger restriction")
 	arsenal._process(0.28)
-	_expect(arsenal._super_blend == 1.0, "the incoming alternate unfolds visibly")
+	_expect(arsenal._super_blend == 1.0, "the current chassis visibly finishes converting")
 	arsenal.tick_timers(6.1)
 	arsenal._process(0.07)
 	_expect(arsenal._super_blend > 0.0 and arsenal._super_blend < 1.0, "special expiry animates the revert")
 	arsenal._process(0.19)
-	_expect(arsenal._super_blend == 0.0 and arsenal.super_remaining == 0.0, "alternate returns to the standard weapon")
+	_expect(arsenal._super_blend == 0.0 and arsenal.super_remaining == 0.0, "the same gun returns to its standard form")
 
 	if failures == 0:
 		print("CRACKSHOT COMBAT PASS: gun slots, melee KO, visible lock, impact preview, sprint fire gating, evolving supers")

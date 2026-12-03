@@ -18,6 +18,9 @@ const WHEEL_ACCENT := [Color("#ffad66"), Color("#7de6df"), Color("#d2aaff"), Col
 var player
 var arsenal
 var arena
+var current_range: int = ARENA.RangeId.PLATES
+var _range_nodes: Dictionary = {}
+var _started_ranges: Dictionary = {}
 var playing: bool = false
 var started: bool = false
 var dead: bool = false
@@ -39,6 +42,7 @@ var movement: Label
 var score_label: Label
 var target_hits: int = 0
 var robot_down: bool = false
+var robot_hits: int = 0
 var breached: bool = false
 var weapon: Label
 var magazine: Label
@@ -48,6 +52,9 @@ var timer_bar: ProgressBar
 var title_label: Label
 var subhead: Label
 var play_button: Button
+var plate_range_button: Button
+var robot_range_button: Button
+var respawn_range_button: Button
 var version: String = str(ProjectSettings.get_setting("application/config/version", "dev"))
 
 func _ready() -> void:
@@ -55,12 +62,7 @@ func _ready() -> void:
 		# Keep pointer motion packets discrete instead of bundling them by render frame.
 		Input.use_accumulated_input = false
 	_install_controls()
-	arena = ARENA.new()
-	add_child(arena)
-	arena.build()
-	arena.target_down.connect(_target_down)
-	arena.enemy_down.connect(_robot_down)
-	arena.wall_opened.connect(_wall_opened)
+	_attach_range(current_range)
 	player = PLAYER.new()
 	player.position = arena.spawn_point
 	add_child(player)
@@ -73,6 +75,52 @@ func _ready() -> void:
 	_health_changed(player.health)
 	_update_score()
 	_pause(false)
+
+func _attach_range(mode: int) -> void:
+	var created := not _range_nodes.has(mode)
+	if created:
+		var stage = ARENA.new()
+		stage.name = "PressureHall" if mode == ARENA.RangeId.PLATES else "SentryFoundry"
+		_range_nodes[mode] = stage
+	arena = _range_nodes[mode]
+	add_child(arena)
+	if created:
+		arena.build(mode)
+		arena.target_down.connect(_target_down)
+		arena.enemy_down.connect(_robot_down)
+		arena.wall_opened.connect(_wall_opened)
+	arena.set_ai_active(false)
+
+func select_range(mode: int) -> bool:
+	if mode != ARENA.RangeId.PLATES and mode != ARENA.RangeId.ROBOTS:
+		return false
+	if mode == current_range:
+		return false
+	if playing:
+		_pause(false)
+	# Detaching the inactive range removes its world, bodies, and target groups
+	# from the active physics space without throwing away practice progress.
+	arena.set_ai_active(false)
+	remove_child(arena)
+	current_range = mode
+	_attach_range(mode)
+	var previous_slot: int = arsenal.slot
+	player.reset_player(arena.spawn_point)
+	arsenal.reset_arsenal()
+	arsenal.select_weapon(previous_slot)
+	started = bool(_started_ranges.get(current_range, false))
+	dead = false
+	_health_changed(player.health)
+	_update_score()
+	_pause(false)
+	return true
+
+func _exit_tree() -> void:
+	# A detached arena is no longer a child, so release it explicitly at teardown.
+	for stage in _range_nodes.values():
+		if is_instance_valid(stage) and stage.get_parent() == null:
+			stage.free()
+	_range_nodes.clear()
 
 func _physical(action: StringName, key: Key) -> void:
 	if not InputMap.has_action(action):
@@ -190,16 +238,19 @@ func _process(delta: float) -> void:
 		_update_capture(delta)
 	if wheel_open:
 		wheel_overlay.queue_redraw()
-	_set_aim(playing and capture_confirmed and arsenal.active and not wheel_open and not player.is_sprinting and Input.is_action_pressed(&"aim"))
+	_set_aim(playing and capture_confirmed and arsenal.active and not wheel_open and not player.is_sprinting and not arsenal.is_melee_active() and Input.is_action_pressed(&"aim"))
 	var state: Dictionary = arsenal.get_status()
 	var remaining := float(state.get("super_remaining", 0.0))
 	var duration := maxf(0.01, float(state.get("super_duration", 6.0)))
 	var transformed := remaining > 0.0
 	var display_name: String = str(state.get("weapon", "—"))
-	weapon.text = str(state.get("super_weapon", display_name) if transformed else display_name).to_upper()
+	weapon.text = display_name.to_upper()
 	weapon.modulate = GOLD if transformed else PAPER
 	var capacity := int(state.get("capacity", 0))
-	if player.is_sprinting and arsenal.slot != 2:
+	if bool(state.get("melee_active", false)):
+		magazine.text = "MELEE  /  INVULNERABLE"
+		magazine.modulate = GOLD
+	elif player.is_sprinting and arsenal.slot != 2:
 		magazine.text = "SPRINTING  /  PISTOL ONLY"
 		magazine.modulate = MUTED
 	elif bool(state.get("reloading", false)):
@@ -228,21 +279,34 @@ func _process(delta: float) -> void:
 	crosshair.queue_redraw()
 
 func _target_down() -> void:
-	target_hits += 1
 	_update_score()
 
 func _robot_down() -> void:
-	robot_down = true
 	_update_score()
 
 func _wall_opened() -> void:
-	breached = true
 	_update_score()
 
 func _update_score() -> void:
+	target_hits = 0
+	robot_hits = 0
+	breached = false
+	for plate in arena.targets:
+		if plate.gone:
+			target_hits += 1
+	for bot in arena.enemies:
+		if not bot.enabled:
+			robot_hits += 1
+	for wall in arena.barriers:
+		if wall.gone:
+			breached = true
+	robot_down = arena.enemy_count > 0 and robot_hits == arena.enemy_count
 	if not is_instance_valid(score_label):
 		return
-	score_label.text = "TARGETS %d/%d   •   ROBOT %s\n%s" % [target_hits, int(arena.target_count), "DOWN" if robot_down else "ACTIVE", "BREACH OPEN" if breached else "BREACH SEALED"]
+	if current_range == ARENA.RangeId.PLATES:
+		score_label.text = "PRESSURE HALL   •   PLATES %d/%d\n%s" % [target_hits, int(arena.target_count), "BREACH OPEN" if breached else "BREACH SEALED"]
+	else:
+		score_label.text = "SENTRY FOUNDRY   •   ROBOTS %d/%d\n%s" % [robot_hits, int(arena.enemy_count), "BREACH OPEN" if breached else "BREACH SEALED"]
 
 func _health_changed(value: float) -> void:
 	if is_instance_valid(hp):
@@ -257,6 +321,7 @@ func _start() -> void:
 	if dead:
 		_reset()
 	started = true
+	_started_ranges[current_range] = true
 	dead = false
 	playing = true
 	arming_delay = ARM_DELAY
@@ -301,9 +366,6 @@ func _reset() -> void:
 	arena.reset_arena()
 	player.reset_player(arena.spawn_point)
 	arsenal.reset_arsenal()
-	target_hits = 0
-	robot_down = false
-	breached = false
 	_update_score()
 	dead = false
 	_health_changed(player.health)
@@ -314,9 +376,19 @@ func _restart_pressed() -> void:
 
 func _respawn_targets() -> void:
 	arena.respawn_targets_and_enemies()
-	target_hits = 0
-	robot_down = false
 	_update_score()
+
+func _update_range_buttons() -> void:
+	if not is_instance_valid(plate_range_button):
+		return
+	var bots := current_range == ARENA.RangeId.ROBOTS
+	plate_range_button.set_pressed_no_signal(not bots)
+	robot_range_button.set_pressed_no_signal(bots)
+	respawn_range_button.text = "RESPAWN ROBOTS" if bots else "RESET TARGET PLATES"
+
+func _range_respawn_pressed() -> void:
+	_respawn_targets()
+	subhead.text = ("Sentries are back." if current_range == ARENA.RangeId.ROBOTS else "Target plates are back.") + " Your loadout is unchanged."
 
 func _pause(on_death: bool) -> void:
 	_close_weapon_wheel(false)
@@ -331,8 +403,11 @@ func _pause(on_death: bool) -> void:
 	hud.hide()
 	menu.show()
 	title_label.text = "SIGNAL LOST" if on_death else ("PAUSED" if started else "CRACKSHOT")
-	subhead.text = "Reset the range and run it again." if on_death else ("Ready when you are." if started else "A FIRST-PERSON SUPER WEAPON TEST RANGE")
-	play_button.text = "RESET + REDEPLOY" if on_death else ("RESUME" if started else "ENTER THE RANGE")
+	var bots := current_range == ARENA.RangeId.ROBOTS
+	var range_hint := "SENTRY FOUNDRY  /  10 LIVE ROBOTS" if bots else "PRESSURE HALL  /  PLATES ONLY"
+	subhead.text = ("REDEPLOY TO " + str(arena.range_name).to_upper() + " OR SWITCH RANGES.") if on_death else range_hint
+	play_button.text = "RESET + REDEPLOY" if on_death else ("RESUME RANGE" if started else ("ENTER ROBOT RANGE" if bots else "ENTER PLATE RANGE"))
+	_update_range_buttons()
 
 func _style(color: Color, border: Color, radius: int = 9) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
@@ -451,8 +526,8 @@ func _build_ui() -> void:
 	card.add_theme_stylebox_override("panel", _style(Color("#0b1a25f4"), Color("#33586a"), 16))
 	menu.add_child(card)
 	card.name = "MenuCard"
-	_dock(card, Vector2(0.5, 0.5), Vector2(-354, -244), Vector2(708, 484))
-	_place(_label(card, "FIELD TEST 04     •     v%s     •     DESKTOP BUILD" % version, 15, AQUA), Vector2(35, 26), Vector2(611, 27))
+	_dock(card, Vector2(0.5, 0.5), Vector2(-354, -274), Vector2(708, 548))
+	_place(_label(card, "FIELD TEST 05     •     v%s     •     DESKTOP BUILD" % version, 15, AQUA), Vector2(35, 26), Vector2(611, 27))
 	title_label = _label(card, "CRACKSHOT", 70)
 	_place(title_label, Vector2(29, 52), Vector2(625, 96))
 	subhead = _label(card, "", 17, GOLD)
@@ -461,15 +536,29 @@ func _build_ui() -> void:
 	_place(explanation, Vector2(35, 204), Vector2(605, 61))
 	var keyboard := _label(card, "WASD MOVE   /   SHIFT SPRINT   /   C SLIDE   /   SPACE DOUBLE JUMP\nLMB FIRE   /   RMB AIM   /   F MELEE   /   R RELOAD   /   HOLD G GRENADE\nQ / E TOGGLE LEAN   /   SCROLL SWAP   /   HOLD WHEEL TO SELECT\nSHIFT SPRINT  •  ONLY THE PISTOL CAN FIRE WHILE SPRINTING", 13, MUTED)
 	_place(keyboard, Vector2(35, 263), Vector2(632, 66))
-	play_button = _menu_button(card, "ENTER THE RANGE", Vector2(35, 356), Vector2(402, 52), true)
+	_place(_label(card, "SELECT RANGE", 11, AQUA), Vector2(35, 336), Vector2(250, 17))
+	var selector := ButtonGroup.new()
+	plate_range_button = _menu_button(card, "PLATE RANGE   /   NO ENEMIES", Vector2(35, 356), Vector2(311, 41), false)
+	plate_range_button.name = "PlateRangeButton"
+	plate_range_button.toggle_mode = true
+	plate_range_button.button_group = selector
+	plate_range_button.pressed.connect(func() -> void: select_range(ARENA.RangeId.PLATES))
+	robot_range_button = _menu_button(card, "ROBOT RANGE   /   LIVE TARGETS", Vector2(361, 356), Vector2(311, 41), false)
+	robot_range_button.name = "RobotRangeButton"
+	robot_range_button.toggle_mode = true
+	robot_range_button.button_group = selector
+	robot_range_button.pressed.connect(func() -> void: select_range(ARENA.RangeId.ROBOTS))
+	for button: Button in [plate_range_button, robot_range_button]:
+		button.add_theme_stylebox_override("pressed", _style(Color("#235553"), AQUA))
+	play_button = _menu_button(card, "ENTER PLATE RANGE", Vector2(35, 413), Vector2(402, 52), true)
+	play_button.name = "PlayRangeButton"
 	play_button.pressed.connect(_start)
-	var restart := _menu_button(card, "RESET RANGE", Vector2(452, 356), Vector2(220, 52), false)
+	var restart := _menu_button(card, "RESTART RANGE", Vector2(452, 413), Vector2(220, 52), false)
 	restart.pressed.connect(_restart_pressed)
-	var respawn := _menu_button(card, "RESPAWN TARGETS & ENEMIES", Vector2(35, 420), Vector2(637, 41), false)
-	respawn.pressed.connect(func() -> void:
-		_respawn_targets()
-		subhead.text = "Targets and enemies are back. Your loadout is unchanged."
-	)
+	respawn_range_button = _menu_button(card, "RESET TARGET PLATES", Vector2(35, 482), Vector2(637, 41), false)
+	respawn_range_button.name = "RespawnRangeButton"
+	respawn_range_button.pressed.connect(_range_respawn_pressed)
+	_update_range_buttons()
 
 func _menu_button(parent: Node, title: String, pos: Vector2, extent: Vector2, primary: bool) -> Button:
 	var b := Button.new()

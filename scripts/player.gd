@@ -32,6 +32,11 @@ const FOOTSTEP_SAMPLE_RATE := 22050
 const WALK_STRIDE := 2.60
 const SPRINT_STRIDE := 3.35
 const CROUCH_STRIDE := 2.15
+const WALK_BOB_HEIGHT := 0.026
+const SPRINT_BOB_HEIGHT := 0.065
+const CROUCH_BOB_HEIGHT := 0.012
+const BOB_BLEND_RATE := 12.0
+const ADS_BOB_SCALE := 0.22
 # Browser pointer-lock/coordinate recentering can emit a viewport-sized mouse
 # packet. Keep deliberate rapid mouse input, but never turn a full screen in
 # one underlying event. Desktop mouse handling is unmodified.
@@ -53,6 +58,7 @@ var active := true:
 				_step_audio.stop()
 		active = value
 var health := 100.0
+var _melee_invulnerable := false
 var camera: Camera3D
 var aim_fov: float = 0.0
 var movement_state := "READY"
@@ -71,6 +77,8 @@ var _jump_buffer := 0.0
 var _coyote := 0.0
 var _air_jump_available := true
 var _landing_dip := 0.0
+var _bob_phase := 0.0
+var _bob_strength := 0.0
 var _step_distance := 0.0
 var _step_audio: AudioStreamPlayer
 var _step_samples: Array[AudioStreamWAV] = []
@@ -257,7 +265,9 @@ func _physics_process(delta: float) -> void:
 		_air_jump_available = true
 	if grounded_now and not was_grounded:
 		_landing_dip = minf(0.071, absf(vertical_before) * 0.0042)
-	_update_footsteps(feet_before, was_grounded and grounded_now)
+	var steady_ground := was_grounded and grounded_now
+	_update_footsteps(feet_before, steady_ground)
+	_update_view_bob(delta, feet_before, steady_ground)
 	_update_camera(delta)
 	_update_lean(delta)
 	_camera_previous_position = _camera_current_position
@@ -292,12 +302,30 @@ func _ceiling_clear() -> bool:
 	query.exclude = [get_rid()]
 	return get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
 
+func _update_view_bob(delta: float, feet_before: Vector3, grounded: bool) -> void:
+	var target := 0.0
+	if grounded and not is_sliding:
+		var traveled := global_position - feet_before
+		var distance := Vector2(traveled.x, traveled.z).length()
+		if distance > 0.0001:
+			var stride := CROUCH_STRIDE if is_crouched else (SPRINT_STRIDE if is_sprinting else WALK_STRIDE)
+			var gait_speed := CROUCH_SPEED if is_crouched else (SPRINT_SPEED if is_sprinting else WALK_SPEED)
+			var gait_height := CROUCH_BOB_HEIGHT if is_crouched else (SPRINT_BOB_HEIGHT if is_sprinting else WALK_BOB_HEIGHT)
+			_bob_phase = fposmod(_bob_phase + TAU * distance / stride, TAU)
+			if camera_motion:
+				var pace := smoothstep(0.5, gait_speed, distance / maxf(0.0001, delta))
+				target = gait_height * pace * (ADS_BOB_SCALE if aim_fov > 0.0 else 1.0)
+	# Keep phase on stop, takeoff and slides. Fade the envelope instead of
+	# resetting to a different part of the stride or adding a camera rotation.
+	_bob_strength = lerpf(_bob_strength, target, 1.0 - exp(-BOB_BLEND_RATE * delta))
+
 func _update_camera(delta: float) -> void:
 	var planar_speed := Vector2(velocity.x, velocity.z).length()
 	var animated_view := camera_motion and aim_fov <= 0.0
 	_landing_dip = move_toward(_landing_dip, 0.0, delta * 0.51)
 	var eye_y := EYE_LOW if is_crouched else EYE_STANDING
-	var next_eye_y := lerpf(_head.position.y, eye_y - (_landing_dip if animated_view else 0.0), 1.0 - exp(-17.0 * delta))
+	var bob := -cos(_bob_phase) * _bob_strength
+	var next_eye_y := lerpf(_head.position.y, eye_y + bob - (_landing_dip if animated_view else 0.0), 1.0 - exp(-17.0 * delta))
 	_hold_camera_below_ceiling = false
 	if is_crouched and next_eye_y > EYE_LOW + 0.06:
 		# The capsule lowers instantly; don't let the smoothing send the camera
@@ -419,8 +447,11 @@ func interrupt_sprint(seconds: float = 0.28) -> void:
 	_sprint_recovery = maxf(_sprint_recovery, seconds)
 	is_sprinting = false
 
+func set_melee_invulnerable(value: bool) -> void:
+	_melee_invulnerable = value
+
 func take_damage(amount: float) -> void:
-	if not active or health <= 0.0 or amount <= 0.0:
+	if not active or health <= 0.0 or amount <= 0.0 or _melee_invulnerable:
 		return
 	health = maxf(0.0, health - amount)
 	health_changed.emit(health)
@@ -434,6 +465,7 @@ func reset_player(at: Vector3) -> void:
 	rotation = Vector3.ZERO
 	velocity = Vector3.ZERO
 	health = 100.0
+	_melee_invulnerable = false
 	_pitch = 0.0
 	clear_pending_mouse_look()
 	_slide_time = 0.0
@@ -441,6 +473,8 @@ func reset_player(at: Vector3) -> void:
 	_coyote = 0.0
 	_air_jump_available = true
 	_landing_dip = 0.0
+	_bob_phase = 0.0
+	_bob_strength = 0.0
 	_step_distance = 0.0
 	_step_index = 0
 	_lean_direction = 0

@@ -9,6 +9,8 @@ const FLOOR_LENGTH := 66.0
 const FLOOR_CENTER_Z := -19.5
 const SLIDE_UNDERSIDE := 1.09
 
+enum RangeId { PLATES, ROBOTS }
+
 class WorldSign:
 	var label: Label3D
 	var near_distance: float
@@ -22,7 +24,11 @@ signal wall_opened
 
 var spawn_point := Vector3(0.0, 0.08, 8.0)
 var built := false
-var enemy
+var range_id: int = RangeId.PLATES
+var range_name := "Pressure Hall"
+var enemy: CharacterBody3D
+var enemies: Array[CharacterBody3D] = []
+var enemy_count := 0
 var target_count := 0
 var targets: Array[StaticBody3D] = []
 var barriers: Array[StaticBody3D] = []
@@ -31,17 +37,21 @@ var _box_batches: Dictionary = {}
 var _pipe_batches: Dictionary = {}
 var _signs: Array[WorldSign] = []
 
-func build() -> void:
+func build(mode: int = RangeId.PLATES) -> void:
 	if built:
 		return
 	built = true
+	range_id = mode
 	_materials()
 	_lighting()
-	_envelope()
-	_course()
-	_landmarks()
-	_targets()
-	_arena_enemy()
+	if range_id == RangeId.ROBOTS:
+		range_name = "Sentry Foundry"
+		_robot_range()
+	else:
+		_envelope()
+		_course()
+		_landmarks()
+		_targets()
 	_flush_batches()
 
 func _process(_delta: float) -> void:
@@ -70,12 +80,12 @@ func reset_arena() -> void:
 func respawn_targets_and_enemies() -> void:
 	for plate in targets:
 		plate.call("restore")
-	if is_instance_valid(enemy):
-		enemy.call("reset_enemy")
+	for bot in enemies:
+		bot.call("reset_enemy")
 
 func set_ai_active(value: bool) -> void:
-	if is_instance_valid(enemy):
-		enemy.set("active", value)
+	for bot in enemies:
+		bot.set("active", value)
 
 func _materials() -> void:
 	mats["foundation"] = _tex("#273842", "ceramic", Vector3(0.40, 0.40, 0.40), 0.83, 0.05, 0.53)
@@ -300,12 +310,83 @@ func _targets() -> void:
 	_plate(Vector3(14.9, 1.66, -37.55), Color("#ffae65"), 100.0)
 	_plate(Vector3(16.9, 2.18, -37.55), Color("#ffae65"), 100.0)
 
-func _arena_enemy() -> void:
-	enemy = Guard.new()
-	enemy.name = "Sentry"
-	enemy.position = Vector3(7.0, 0.07, -10.7)
-	add_child(enemy)
-	enemy.defeated.connect(func(): enemy_down.emit())
+func _robot_range() -> void:
+	# Different room from Pressure Hall, with two long attack lanes flanking an open center.
+	const WIDTH := 41.0
+	const DEPTH := 51.0
+	const CENTRE_Z := -12.0
+	_solid("Foundry floor", Vector3(WIDTH, 0.36, DEPTH), Vector3(0, -0.22, CENTRE_Z), "floor_alt")
+	_solid("Foundry roof", Vector3(WIDTH, 0.30, DEPTH), Vector3(0, ROOF_UNDERSIDE + 0.15, CENTRE_Z), "dark", Vector3.ZERO, false)
+	for dir: float in [-1.0, 1.0]:
+		var x := dir * 20.12
+		_solid("Foundry side shell", Vector3(0.78, ROOF_UNDERSIDE, DEPTH), Vector3(x, ROOF_UNDERSIDE * 0.5, CENTRE_Z), "concrete", Vector3.ZERO, false)
+		_blocking_dressing("Foundry wall plinth", Vector3(0.21, 1.14, DEPTH - 0.21), Vector3(x - dir * 0.46, 0.52, CENTRE_Z), "foundation")
+		_trim(Vector3(0.22, 0.064, DEPTH - 0.21), Vector3(x - dir * 0.48, 1.11, CENTRE_Z), "orange")
+		for j in 7:
+			var z := 9.0 - j * 7.2
+			_blocking_dressing("Foundry frame", Vector3(0.51, 8.21, 0.74), Vector3(x - dir * 0.79, 4.10, z), "slate")
+			_beam(Vector3(x - dir * 0.82, 7.95, z), Vector3(dir * 15.43, 10.32, z), 0.41, "foundation")
+			_trim(Vector3(0.60, 3.20, 0.18), Vector3(x - dir * 1.04, 4.15, z), "orange")
+			for stripe in range(6):
+				_trim(Vector3(0.075, 0.027, 0.89), Vector3(dir * 10.6, -0.020, z - stripe * 0.90), "orange_paint")
+	_solid("Foundry entry wall", Vector3(WIDTH, ROOF_UNDERSIDE, 0.76), Vector3(0, ROOF_UNDERSIDE * 0.5, 13.0), "foundation", Vector3.ZERO, false)
+	_solid("Foundry end wall", Vector3(WIDTH, ROOF_UNDERSIDE, 0.76), Vector3(0, ROOF_UNDERSIDE * 0.5, -37.18), "foundation", Vector3.ZERO, false)
+	for z: float in [8.8, -5.5, -18.70, -32.0]:
+		_trim(Vector3(33.0, 0.34, 0.52), Vector3(0, 10.75, z), "slate")
+		for x: float in [-13.0, -4.3, 4.3, 13.0]:
+			_trim(Vector3(2.26, 0.17, 0.57), Vector3(x, 10.53, z), "dark")
+			_trim(Vector3(2.02, 0.035, 0.46), Vector3(x, 10.432, z), "lum")
+	for x: float in [-17.1, 17.1]:
+		_pipe(0.19, 47.9, Vector3(x, 8.85, -12.08), Vector3(PI * 0.5, 0, 0), "orange_paint")
+		_pipe(0.09, 47.9, Vector3(x * 1.018, 8.55, -12.08), Vector3(PI * 0.5, 0, 0), "rail")
+		_trim(Vector3(0.059, 0.025, 47), Vector3(x, -0.02, CENTRE_Z), "orange")
+	_blocking_dressing("Foundry end face", Vector3(18.5, 6.7, 0.36), Vector3(0, 3.7, -36.44), "slate")
+	_trim(Vector3(17.7, 0.11, 0.21), Vector3(0, 6.7, -36.18), "orange")
+	_label("SENTRY FOUNDRY", Vector3(0, 4.93, -36.20), "#f9d5ae", 86, 0.014)
+	_label("LIVE ROBOT RANGE  /  02", Vector3(0, 3.78, -36.19), "#a5c4ca", 30, 0.011)
+	_label("ROBOT RANGE", Vector3(0, 3.61, -3.53), "#ffcc93", 46, 0.009)
+	_label("SOUTH INGRESS", Vector3(-9.2, 2.48, 3.07), "#e3ffef", 30, 0.009)
+	_label("SENTRY BREACH", Vector3(-10.5, 2.41, -15.44), "#ffe0a6", 26, 0.008)
+	for dir: float in [-1.0, 1.0]:
+		_trim(Vector3(0.06, 0.031, 39.0), Vector3(dir * 2.2, -0.02, -10.0), "mint")
+		_cover(Vector3(2.82, 1.09, 1.61), Vector3(dir * 8.9, 0.545, 2.7), "orange")
+		_cover(Vector3(2.83, 1.28, 2.82), Vector3(dir * 3.8, 0.64, -8.4), "mint")
+		_cover(Vector3(2.49, 1.52, 3.61), Vector3(dir * 14.0, 0.76, -13.3), "orange")
+		_cover(Vector3(2.54, 1.23, 2.01), Vector3(dir * 10.2, 0.615, -28.6), "mint")
+	_solid("Foundry pad", Vector3(5.1, 0.33, 5.8), Vector3(0, 0.125, -16.9), "slate")
+	_trim(Vector3(4.95, 0.045, 0.10), Vector3(0, 0.302, -14.02), "orange")
+	_cover(Vector3(2.7, 1.22, 2.4), Vector3(0, 0.90, -17.1), "orange")
+	_cover(Vector3(2.9, 1.41, 2.2), Vector3(0, 0.705, -27.15), "orange")
+	_breakaway(Vector3(2.56, 1.78, 0.19), Vector3(-10.5, 0.89, -15.63))
+	for x: float in [-11.88, -9.12]:
+		_solid("Foundry breach frame", Vector3(0.25, 2.28, 0.25), Vector3(x, 1.14, -15.63), "slate")
+	_blocking_dressing("Foundry breach header", Vector3(2.97, 0.23, 0.28), Vector3(-10.50, 2.12, -15.63), "dark")
+	_omni(Vector3(0.0, 5.5, -16.3), Color("#ffbc84"), 0.70, 14.5)
+	var spawn_bays: Array[Vector3] = [
+		Vector3(-6.1, 0.07, -1.7), Vector3(6.5, 0.07, -2.85),
+		Vector3(-13.1, 0.07, -6.7), Vector3(13.7, 0.07, -8.7),
+		Vector3(-7.67, 0.07, -17.85), Vector3(8.3, 0.07, -17.45),
+		Vector3(-15.85, 0.07, -24.4), Vector3(16.15, 0.07, -24.6),
+		Vector3(-6.0, 0.07, -31.9), Vector3(6.8, 0.07, -32.0),
+	]
+	for at in spawn_bays:
+		_spawn_robot(at)
+
+func _spawn_robot(at: Vector3) -> void:
+	var bot = Guard.new()
+	bot.name = "Sentry_%02d" % (enemies.size() + 1)
+	bot.position = at
+	# Stagger the attacks and limit simultaneous engagement to nearby bays.
+	bot.spawn_delay = 0.85 + fmod(float(enemies.size()) * 0.41, 1.89)
+	bot.attack_damage = 7.0
+	bot.attack_repeat_delay = 2.36 + fmod(float(enemies.size()) * 0.19, 0.76)
+	bot.notice_radius = 20.5
+	add_child(bot)
+	bot.defeated.connect(func(): enemy_down.emit())
+	enemies.append(bot)
+	enemy_count = enemies.size()
+	if not is_instance_valid(enemy):
+		enemy = bot
 
 func _plate(at: Vector3, color: Color, hp: float, support_y := -0.04) -> void:
 	var item = Prop.new()

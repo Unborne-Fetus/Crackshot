@@ -57,12 +57,15 @@ func check() -> void:
 	for i in 25:
 		await physics_frame
 	var sprint_speed: float = Vector2(p.velocity.x, p.velocity.z).length()
+	var bob_before_slide: float = p._bob_strength
 	expect("sprint reaches a distinct higher speed", p.movement_state == "SPRINT" and sprint_speed > walk_speed)
 	Input.action_press("crouch")
 	await physics_frame
 	await physics_frame
 	var slide_speed: float = Vector2(p.velocity.x, p.velocity.z).length()
 	expect("sprint chains into a faster slide", p.is_sliding and slide_speed > sprint_speed)
+	expect("slide starts fading the gait bob without clearing it instantly",
+		p._bob_strength > 0.0 and p._bob_strength < bob_before_slide)
 	Input.action_press("jump")
 	await physics_frame
 	await physics_frame
@@ -319,21 +322,62 @@ func check() -> void:
 	Input.action_press("move_forward")
 	var minimum_eye: float = INF
 	var maximum_eye: float = -INF
+	var maximum_view_step := 0.0
+	var previous_eye: float = p._head.position.y
 	for i in 90:
 		await physics_frame
 		minimum_eye = minf(minimum_eye, p.camera.global_position.y)
 		maximum_eye = maxf(maximum_eye, p.camera.global_position.y)
-	expect("steady walk stays vertically smooth with distance-driven footstep playback",
-		maximum_eye - minimum_eye < 0.002 and steps.size() >= 3 and steps.count(&"walk") == steps.size())
+		maximum_view_step = maxf(maximum_view_step, absf(p._head.position.y - previous_eye))
+		previous_eye = p._head.position.y
+	var walk_bob_range := maximum_eye - minimum_eye
+	expect("walking has visible but smooth stride bob with footsteps (range %.3f, step %.3f, sounds %d)" % [
+		walk_bob_range, maximum_view_step, steps.size()],
+		walk_bob_range > 0.018 and walk_bob_range < 0.058 and maximum_view_step < 0.014
+		and p.camera.global_basis.z.is_equal_approx(Vector3.BACK)
+		and steps.size() >= 3 and steps.count(&"walk") == steps.size())
+	Input.action_press("sprint")
+	for i in 17:
+		await physics_frame
+	minimum_eye = INF
+	maximum_eye = -INF
+	maximum_view_step = 0.0
+	previous_eye = p._head.position.y
+	for i in 48:
+		await physics_frame
+		minimum_eye = minf(minimum_eye, p.camera.global_position.y)
+		maximum_eye = maxf(maximum_eye, p.camera.global_position.y)
+		maximum_view_step = maxf(maximum_view_step, absf(p._head.position.y - previous_eye))
+		previous_eye = p._head.position.y
+	expect("sprint bob is noticeably stronger without individual height snaps (range %.3f, step %.3f)" % [
+		maximum_eye - minimum_eye, maximum_view_step],
+		maximum_eye - minimum_eye > walk_bob_range * 1.7 and maximum_view_step < 0.026)
+	p.aim_fov = 38.0
+	for i in 33:
+		await physics_frame
+	expect("scoping damps rather than stuttering the sprint bob", p._bob_strength > 0.008 and p._bob_strength < 0.019)
+	Input.action_release("sprint")
+	p.aim_fov = 0.0
+	for i in 20:
+		await physics_frame
+	var before_jump_bob: float = p._bob_strength
 	var last_step_count := steps.size()
 	Input.action_press("jump")
-	for i in 30:
+	for i in 3:
 		await physics_frame
-	expect("in-air movement produces no grounded footsteps", steps.size() == last_step_count)
+	expect("jump fades existing bob instead of resetting or continuing the stride", p._bob_strength > 0.0 and p._bob_strength < before_jump_bob)
+	for i in 29:
+		await physics_frame
+	expect("airborne bob decays to neutral and produces no grounded footsteps",
+		p._bob_strength < 0.002 and steps.size() == last_step_count)
 	Input.action_release("jump")
 	Input.action_release("move_forward")
+	for i in 54:
+		await physics_frame
+	expect("a stationary player returns smoothly to its neutral eye height",
+		p._bob_strength < 0.001 and absf(p.camera.global_position.y - p.global_position.y - 1.65) < 0.005)
 	p.active = false
 	expect("pause immediately stops any footstep tail", not p._step_audio.playing)
 	if failed == 0:
-		print("CRACKSHOT MOVEMENT PASS: movement, scope, browser look guard, lean clearance, and footsteps")
+		print("CRACKSHOT MOVEMENT PASS: movement, scope, browser look guard, lean clearance, footsteps and smooth bob")
 	quit(0 if failed == 0 else 1)

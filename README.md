@@ -4,15 +4,15 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
-## Field Test 04 (v0.4.0)
+## Field Test 05 (v0.5.0)
 
-Four rebuilt weapon silhouettes and animated reloads, distance-based footfalls, lean controls, and a lower impact grenade arc. The active build version is shown in the top-left HUD. Widescreen and ultrawide viewports expand the range without stretching the image or moving HUD elements away from their corners.
+Four rebuilt weapon silhouettes and animated reloads, distance-based footfalls, movement camera bob (stronger while sprinting), lean controls, and a lower impact grenade arc. The active build version is shown in the top-left HUD. Widescreen and ultrawide viewports expand the range without stretching the image or moving HUD elements away from their corners.
 
 - Walk, sprint, crouch, slide and double-jump with aim independent of locomotion. Crouch while sprinting to slide; clear the low passage before standing.
-- Shotgun, full-auto, pistol, and long-range rifle. Reload magazines with unlimited reserve ammo. Press F for a one-hit melee KO from touching distance without unequipping your gun. The pistol super locks onto unobstructed targets in the field of view.
-- Activate an on-demand, timed super. A short animation transforms each gun into a distinct alternate model. Swap weapons to use a different enhanced form on the same countdown. There is no shot cap and neither swapping nor pressing the activation key again refreshes the active window. Supers emphasize their weapons' strengths with tradeoffs, rather than replacing normal gunplay.
+- Shotgun, full-auto, pistol, and long-range rifle. Reload magazines with unlimited reserve ammo. Press F to wind up a longer-reaching, one-hit punch on a visible enemy. You cannot take damage during the animation, and your gun stays equipped. The pistol super locks onto unobstructed targets in the field of view.
+- Activate an on-demand, timed super. A short animation moves or extends parts on the same gun; its frame stays in your hands. Swap weapons to use a different enhanced form on the same countdown. There is no shot cap and neither swapping nor pressing the activation key again refreshes the active window. Supers emphasize their weapons' strengths with tradeoffs, rather than replacing normal gunplay.
 - Hold G to preview the path, then release to throw an impact grenade. It can break specially marked arena pieces. Destruction is authored and limited, not a whole-map simulation.
-- The expanded range has near, middle and distant targets plus a basic robot adversary. The Pause menu can respawn targets and enemies without resetting your loadout or the breach. Models are original procedural Godot 3D geometry, not imported game assets.
+- Pressure Hall is a target-only range with near, middle and distant plates. Sentry Foundry is a separate robot-filled combat range. Pick a range from the opening or Esc menu, and respawn the active range’s targets or robots without resetting your loadout or the breach. Models are original procedural Godot 3D geometry, not imported game assets.
 
 ## Controls
 
@@ -25,7 +25,7 @@ Four rebuilt weapon silhouettes and animated reloads, distance-based footfalls, 
 | Space | Jump; press again in midair to double-jump |
 | Left click | Fire |
 | Right click (hold) | Aim down sights; scope on the rifle |
-| F | Touch-range melee KO |
+| F | Extended-reach one-hit punch, protected during the animation |
 | Q / E (toggle) | Lean left / right; tap the same key to center |
 | 1 / 2 / 3 / 4 | Shotgun / full-auto / pistol / rifle |
 | Wheel up/down | Cycle weapons |
@@ -48,6 +48,7 @@ godot --headless --path . --script res://tests/combat_controls.gd
 godot --headless --path . --script res://tests/visual_arena.gd
 godot --headless --path . --script res://tests/arsenal_models.gd
 godot --headless --path . --script res://tests/widescreen.gd
+godot --headless --path . --script res://tests/ranges.gd
 mkdir -p build/web
 godot --headless --path . --export-release Web build/web/index.html
 python3 -m http.server 8080 --directory build/web

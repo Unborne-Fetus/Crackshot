@@ -17,6 +17,10 @@ var cannon: Node3D
 var trace: MeshInstance3D
 var trace_strength := 0.0
 var cooldown := 1.2
+var spawn_delay := 1.2
+var attack_damage := 12.0
+var attack_repeat_delay := 1.65
+var notice_radius := 30.0
 var warning := 0.0
 var strafe_sign := 1.0
 var side_timer := 0.0
@@ -27,7 +31,7 @@ var collision: CollisionShape3D
 
 func _ready() -> void:
 	collision_layer = 2
-	collision_mask = 1
+	collision_mask = 3
 	add_to_group("arena_enemy")
 	spawn_pos = global_position
 	collision = CollisionShape3D.new()
@@ -95,6 +99,7 @@ func _ready() -> void:
 	trace = _box(self, Vector3(0.039, 0.039, 1), Vector3.ZERO, _mat(Color(1.0, 0.30, 0.12), 1.8, 0.0))
 	trace.top_level = true
 	trace.hide()
+	cooldown = spawn_delay
 	active = true
 
 func aim_point() -> Vector3:
@@ -108,7 +113,7 @@ func reset_enemy() -> void:
 	velocity = Vector3.ZERO
 	health = 140.0
 	warning = 0.0
-	cooldown = 1.2
+	cooldown = spawn_delay
 	trace_strength = 0.0
 	enabled = true
 	visible = true
@@ -147,6 +152,15 @@ func _physics_process(delta: float) -> void:
 	var offset := player.global_position - global_position
 	offset.y = 0.0
 	var distance := offset.length()
+	if distance > notice_radius:
+		# Keep outlying robots in their own bays rather than rushing the entrance at once.
+		warning = 0.0
+		visor.emission_energy_multiplier = 1.2
+		velocity.x = move_toward(velocity.x, 0.0, delta * 24.0)
+		velocity.z = move_toward(velocity.z, 0.0, delta * 24.0)
+		velocity.y = 0.0 if is_on_floor() else velocity.y - 18.0 * delta
+		move_and_slide()
+		return
 	var direction := offset.normalized()
 	if distance > 0.1:
 		var yaw := atan2(-direction.x, -direction.z)
@@ -189,7 +203,7 @@ func _physics_process(delta: float) -> void:
 		visor.emission_energy_multiplier = 3.2 + sin(phase * 4.0) * 0.9
 		if warning <= 0:
 			_shoot(_player_center())
-			cooldown = 1.65
+			cooldown = attack_repeat_delay
 	elif cooldown <= 0.0 and distance < 21.0 and _visible_target(_player_center()):
 		warning = 0.44
 	else:
@@ -208,7 +222,7 @@ func _shoot(destination: Vector3) -> void:
 	var start := cannon.global_position - cannon.global_basis.z * 0.84
 	var hit := _visible_target(destination)
 	if hit and player.has_method("take_damage"):
-		player.call("take_damage", 12.0)
+		player.call("take_damage", attack_damage)
 	var end := destination if hit else start + (destination - start).normalized() * 2.5
 	trace.global_position = (start + end) * 0.5
 	if start.distance_squared_to(end) > 0.001:

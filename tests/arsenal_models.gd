@@ -14,7 +14,7 @@ func _expect(condition: bool, description: String) -> void:
 func _run() -> void:
 	var artist = ART.new()
 	var action_names: Dictionary = {}
-	var alternate_names: Dictionary = {}
+	var conversion_names: Dictionary = {}
 	for index: int in range(4):
 		var rig: Dictionary = artist.build(index, "Pose probe", Color.SKY_BLUE)
 		root.add_child(rig["model"])
@@ -41,28 +41,43 @@ func _run() -> void:
 		_expect(feed.position.is_equal_approx(home), "weapon interruption resets the feed pose")
 		_expect(feed.visible == (index != 0), "weapon interruption restores feed visibility")
 		_expect(moving.position.is_equal_approx(action_home), "weapon interruption resets articulation")
-		var base_form: Node3D = rig["base"]
-		var super_form: Node3D = rig["super"]
-		var latch: Node3D = rig["super_latch"]
-		var settled: Vector3 = rig["super_latch_home"]
-		alternate_names[latch.name] = true
-		_expect(base_form.visible and not super_form.visible, "standard silhouette only at rest")
-		artist.apply_form(rig, 0.52, 0.0)
-		_expect(base_form.visible and super_form.visible, "super unfolds as standard form retracts")
-		_expect(base_form.scale.z < 0.94 and super_form.scale.z < 0.94 and not latch.position.is_equal_approx(settled),
-			"both model bodies and the alternate moving part animate")
-		var alternate_muzzle: Vector3 = artist.apply_form(rig, 1.0, 0.0)
-		_expect(not base_form.visible and super_form.visible and latch.position.is_equal_approx(settled),
-			"standard gun fully recessed and separate alternate silhouette is seated")
-		_expect(not alternate_muzzle.is_equal_approx(Vector3(rig["muzzle"])), "different muzzle on each alternate weapon")
+		var model: Node3D = rig["model"]
+		var chassis: Node3D = rig["chassis"]
+		var receiver: MeshInstance3D = chassis.get_child(0)
+		var receiver_transform: Transform3D = receiver.transform
+		var normal_muzzle: Vector3 = rig["muzzle"]
+		var previous_muzzle: Vector3 = normal_muzzle
+		var conversion: Array = rig["conversion"]
+		var joints: Array[Node3D] = []
+		var rest: Array[Transform3D] = []
+		for part: Dictionary in conversion:
+			var joint: Node3D = part["node"]
+			joints.append(joint)
+			rest.append(joint.transform)
+		conversion_names[joints.front().name] = true
+		for step: int in range(1, 101):
+			var animated_muzzle: Vector3 = artist.apply_form(rig, float(step) * 0.01, 0.0)
+			_expect(chassis.get_parent() == model and chassis.is_visible_in_tree() and receiver.is_visible_in_tree()
+				and receiver.get_parent() == chassis and receiver.transform.is_equal_approx(receiver_transform),
+				"same visible receiver stays on the same chassis throughout the super")
+			_expect(previous_muzzle.distance_to(animated_muzzle) < 0.03, "muzzle never jumps mid-transition")
+			previous_muzzle = animated_muzzle
+		for j: int in range(joints.size()):
+			_expect(joints[j].is_visible_in_tree() and not joints[j].transform.is_equal_approx(rest[j]),
+				"same installed part articulates during the super")
 		if index == 0:
-			_expect(alternate_muzzle.z - float(Vector3(rig["muzzle"]).z) > 0.30, "shotgun super genuinely has a short profile")
-		artist.apply_form(rig, 0.5, 0.0)
-		_expect(base_form.visible and super_form.visible, "revert interpolates through a composed transition")
-		artist.apply_form(rig, 0.0, 0.0)
-		_expect(base_form.visible and not super_form.visible and base_form.scale.is_equal_approx(Vector3.ONE),
-			"normal geometry restores exactly")
-	_expect(action_names.size() == 4 and alternate_names.size() == 4, "four independently authored base and super rigs")
+			_expect(previous_muzzle.z - normal_muzzle.z > 0.30, "same shotgun barrel visibly retracts")
+		elif index == 2:
+			_expect(previous_muzzle.is_equal_approx(normal_muzzle), "tracked pistol retains its original barrel")
+		else:
+			_expect(previous_muzzle.z < normal_muzzle.z, "mounted front end extends past the original barrel")
+		artist.apply_form(rig, 0.46, 0.0)
+		_expect(chassis.is_visible_in_tree() and receiver.is_visible_in_tree(), "revert never hides the original gun")
+		_expect(artist.apply_form(rig, 0.0, 0.0).is_equal_approx(normal_muzzle), "muzzle returns to the exact rest position")
+		for j: int in range(joints.size()):
+			_expect(joints[j].transform.is_equal_approx(rest[j]), "each fitted part returns to its exact resting pose")
+	_expect(action_names.size() == 4 and conversion_names.size() == 4, "four independently authored base and conversion rigs")
 	if failures == 0:
-		print("CRACKSHOT RELOAD POSE PASS: 4 distinct rigs, articulated reload, four super deploy/revert animations, short shotgun")
+		print("CRACKSHOT RELOAD POSE PASS: 4 distinct rigs, articulated reload, four in-place super transformations, continuous muzzle tracking")
+
 	quit(0 if failures == 0 else 1)

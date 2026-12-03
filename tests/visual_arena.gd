@@ -20,6 +20,7 @@ func _run() -> void:
 	level.build()
 	_expect(level.target_count == 12 and level.targets.size() == 12, "all 12 authored targets built")
 	_expect(get_nodes_in_group("crackshot_target").size() == 12, "all practice plates opt into target focus")
+	_expect(level.enemy_count == 0 and get_nodes_in_group("arena_enemy").is_empty(), "Pressure Hall contains no robots")
 	_expect(level.targets[8].global_position.distance_to(level.spawn_point) > 50.0, "expanded precision lane extends 50 m from spawn")
 	var batches := 0
 	var placed := 0
@@ -54,15 +55,14 @@ func _run() -> void:
 	var wall = level.barriers[0]
 	wall.blast_break()
 	level.targets[0].take_damage(500.0)
-	level.enemy.take_damage(500.0)
 	await physics_frame
-	_expect(wall.gone and level.targets[0].gone and not level.enemy.enabled, "breach, target and robot react independently")
+	_expect(wall.gone and level.targets[0].gone, "breach and target react independently")
 	var lowered := _cast(level, Vector3(-4.35, 1.16, -0.60), Vector3(-4.35, 1.16, 0.65))
 	var down_stand := _cast(level, Vector3(-4.35, 0.48, -0.60), Vector3(-4.35, 0.48, 0.65))
 	_expect(lowered.is_empty() and _hit_name(down_stand).begins_with("TargetStand"), "downing a plate removes its face collision but leaves its visible stand solid")
 	level.respawn_targets_and_enemies()
 	await physics_frame
-	_expect(not level.targets[0].gone and level.targets[0].can_lock() and level.enemy.enabled and level.enemy.can_lock(), "respawn restores plate and robot hitboxes/focus eligibility")
+	_expect(not level.targets[0].gone and level.targets[0].can_lock(), "respawn restores plate hitboxes/focus eligibility")
 	_expect(wall.gone and actor.position == Vector3(3.0, 0.05, -4.0), "partial respawn leaves breach and player position untouched")
 	level.reset_arena()
 	await physics_frame
