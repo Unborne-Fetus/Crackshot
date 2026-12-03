@@ -3,6 +3,7 @@ extends CharacterBody3D
 
 signal health_changed(value: float)
 signal died
+signal footstep(gait: StringName)
 
 const WALK_SPEED := 8.2
 const SPRINT_SPEED := 12.2
@@ -24,6 +25,17 @@ const CROUCH_HEIGHT := 1.08
 const EYE_STANDING := 1.65
 const EYE_LOW := 0.93
 const MAX_SPEED_FOV := 4.5
+const LEAN_DISTANCE := 0.52
+const LEAN_ROLL := 5.2
+const VIEW_CLEARANCE := 0.095
+const FOOTSTEP_SAMPLE_RATE := 22050
+const WALK_STRIDE := 2.60
+const SPRINT_STRIDE := 3.35
+const CROUCH_STRIDE := 2.15
+# Browser pointer-lock/coordinate recentering can emit a viewport-sized mouse
+# packet. Keep deliberate rapid mouse input, but never turn a full screen in
+# one underlying event. Desktop mouse handling is unmodified.
+const WEB_CAPTURE_MAX_DELTA := Vector2(700.0, 480.0)
 
 @export_range(0.0005, 0.008, 0.0001) var look_sensitivity := 0.00205
 @export_range(55.0, 100.0, 1.0) var base_fov := 76.0
@@ -34,6 +46,8 @@ var active := true:
 		if active and not value:
 			# Buffered presses belong to the active input session, not the pause menu.
 			_jump_buffer = 0.0
+			if is_instance_valid(_step_audio):
+				_step_audio.stop()
 		active = value
 var health := 100.0
 var camera: Camera3D
@@ -53,12 +67,19 @@ var _jump_buffer := 0.0
 var _coyote := 0.0
 var _air_jump_available := true
 var _landing_dip := 0.0
-var _step_phase := 0.0
+var _step_distance := 0.0
+var _step_audio: AudioStreamPlayer
+var _step_samples: Array[AudioStreamWAV] = []
+var _step_index := 0
 var _sprint_recovery := 0.0
 var _camera_previous_position: Vector3
 var _camera_current_position: Vector3
 var _camera_roll := 0.0
+var _camera_roll_target := 0.0
+var _camera_fov_target := 76.0
 var _hold_camera_below_ceiling := false
+var _lean_offset := Vector3.ZERO
+var _lean_probe: SphereShape3D
 
 func _ready() -> void:
 	add_to_group("player")
@@ -75,6 +96,8 @@ func _ready() -> void:
 	_stand_probe = CapsuleShape3D.new()
 	_stand_probe.radius = BODY_RADIUS - 0.016
 	_stand_probe.height = STAND_HEIGHT - 0.06
+	_lean_probe = SphereShape3D.new()
+	_lean_probe.radius = VIEW_CLEARANCE
 
 	_head = Node3D.new()
 	_head.name = "Eyes"
@@ -88,33 +111,46 @@ func _ready() -> void:
 	camera.top_level = true
 	_head.add_child(camera)
 	camera.current = true
+	_camera_fov_target = base_fov
 	_reset_view_samples()
+	_make_footsteps()
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not active or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		return
 	if event is InputEventMouseMotion:
-		_apply_mouse_motion(event)
+		_apply_mouse_motion(event, OS.has_feature("web"))
 
-func _apply_mouse_motion(event: InputEventMouseMotion) -> void:
+func _apply_mouse_motion(event: InputEventMouseMotion, guard_web_capture: bool = false) -> void:
 	# Pixel-space input is independent of the browser's stretched viewport.
 	var motion := event.screen_relative
+	if not motion.is_finite():
+		return
+	if guard_web_capture and (absf(motion.x) >= WEB_CAPTURE_MAX_DELTA.x or absf(motion.y) >= WEB_CAPTURE_MAX_DELTA.y):
+		return
 	var focal_scale := tan(deg_to_rad(camera.fov * 0.5)) / tan(deg_to_rad(base_fov * 0.5))
 	var sensitivity := look_sensitivity * clampf(focal_scale, 0.26, 1.0)
 	rotation.y = wrapf(rotation.y - motion.x * sensitivity, -PI, PI)
 	_pitch = clampf(_pitch - motion.y * sensitivity, deg_to_rad(-86.0), deg_to_rad(86.0))
 	_head.rotation.x = _pitch
-	_render_view()
+	# Do not resample translation at the mouse event rate: only the latest aim
+	# changes here; screen translation belongs to the render-frame path.
+	camera.global_basis = _view_basis()
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if active:
+		_camera_roll = lerpf(_camera_roll, _camera_roll_target, 1.0 - exp(-12.0 * delta))
+		camera.fov = lerpf(camera.fov, _camera_fov_target, 1.0 - exp(-9.0 * delta))
 		_render_view()
+
+func _view_basis() -> Basis:
+	return _head.global_basis * Basis(Vector3.BACK, _camera_roll)
 
 func _render_view() -> void:
 	# Interpolate translation only. Mouse look never waits for a physics sample.
 	var position_alpha := clampf(Engine.get_physics_interpolation_fraction(), 0.0, 1.0)
 	var eye_position := _camera_previous_position.lerp(_camera_current_position, position_alpha)
-	camera.global_transform = Transform3D(_head.global_basis * Basis(Vector3.BACK, _camera_roll), eye_position)
+	camera.global_transform = Transform3D(_view_basis(), eye_position)
 
 func _reset_view_samples() -> void:
 	_camera_previous_position = _head.global_position
@@ -188,15 +224,18 @@ func _physics_process(delta: float) -> void:
 	velocity.x = horizontal.x
 	velocity.z = horizontal.z
 	var vertical_before := velocity.y
+	var feet_before := global_position
 	move_and_slide()
 	var grounded_now := is_on_floor()
 	if grounded_now:
 		_air_jump_available = true
 	if grounded_now and not was_grounded:
 		_landing_dip = minf(0.071, absf(vertical_before) * 0.0042)
-	_update_camera(delta, grounded_now)
+	_update_footsteps(feet_before, was_grounded and grounded_now)
+	_update_camera(delta)
+	_update_lean(delta)
 	_camera_previous_position = _camera_current_position
-	_camera_current_position = _head.global_position
+	_camera_current_position = _head.global_position + _lean_offset
 	if _hold_camera_below_ceiling:
 		# Do not blend a higher, pre-overhang height back into a low opening.
 		_camera_previous_position.y = minf(_camera_previous_position.y, _camera_current_position.y)
@@ -227,38 +266,108 @@ func _ceiling_clear() -> bool:
 	query.exclude = [get_rid()]
 	return get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
 
-func _update_camera(delta: float, grounded_now: bool) -> void:
+func _update_camera(delta: float) -> void:
 	var planar_speed := Vector2(velocity.x, velocity.z).length()
-	var gait_amount := 0.0
 	var animated_view := camera_motion and aim_fov <= 0.0
-	if grounded_now and not is_sliding and animated_view:
-		_step_phase = fmod(_step_phase + planar_speed * 1.47 * delta, TAU)
-		gait_amount = sin(_step_phase) * minf(planar_speed / SPRINT_SPEED, 1.0) * (0.013 if is_crouched else 0.025)
 	_landing_dip = move_toward(_landing_dip, 0.0, delta * 0.51)
 	var eye_y := EYE_LOW if is_crouched else EYE_STANDING
-	var next_eye_y := lerpf(_head.position.y, eye_y + gait_amount - (_landing_dip if animated_view else 0.0), 1.0 - exp(-17.0 * delta))
+	var next_eye_y := lerpf(_head.position.y, eye_y - (_landing_dip if animated_view else 0.0), 1.0 - exp(-17.0 * delta))
 	_hold_camera_below_ceiling = false
 	if is_crouched and next_eye_y > EYE_LOW + 0.06:
 		# The capsule lowers instantly; don't let the smoothing send the camera
 		# through a low overhang when we crouch or slide at the last moment.
 		var ceiling_ray := PhysicsRayQueryParameters3D.create(
 			global_position + Vector3.UP * EYE_LOW,
-			global_position + Vector3.UP * (next_eye_y + 0.07),
+			global_position + Vector3.UP * (next_eye_y + VIEW_CLEARANCE),
 			collision_mask,
 			[get_rid()]
 		)
 		var overhead := get_world_3d().direct_space_state.intersect_ray(ceiling_ray)
 		if not overhead.is_empty():
 			var ceiling_point: Vector3 = overhead["position"]
-			next_eye_y = maxf(EYE_LOW, ceiling_point.y - global_position.y - 0.07)
+			next_eye_y = maxf(EYE_LOW, ceiling_point.y - global_position.y - VIEW_CLEARANCE)
 			_hold_camera_below_ceiling = true
 	_head.position.y = next_eye_y
 	var target_fov := clampf(aim_fov, 12.0, base_fov) if aim_fov > 0.0 else base_fov
 	if animated_view:
 		target_fov += inverse_lerp(WALK_SPEED, SLIDE_ENTRY_SPEED, clampf(planar_speed, WALK_SPEED, SLIDE_ENTRY_SPEED)) * MAX_SPEED_FOV
-	var roll_goal := deg_to_rad(1.5) if is_sliding and animated_view else 0.0
-	_camera_roll = lerpf(_camera_roll, roll_goal, 1.0 - exp(-10.0 * delta))
-	camera.fov = lerpf(camera.fov, target_fov, 1.0 - exp(-8.0 * delta))
+	_camera_roll_target = deg_to_rad(1.5) if is_sliding and animated_view else 0.0
+	_camera_fov_target = target_fov
+
+func _update_lean(delta: float) -> void:
+	var lean := 0.0
+	if InputMap.has_action("lean_left") and InputMap.has_action("lean_right"):
+		lean = Input.get_axis("lean_left", "lean_right")
+	var view_right := global_basis.x.normalized()
+	var wanted := view_right * lean * LEAN_DISTANCE
+	_lean_offset = _lean_offset.lerp(wanted, 1.0 - exp(-15.0 * delta))
+	if _lean_offset.length_squared() > 0.000001:
+		# A camera is smaller than the player but still has clearance. Sweeping
+		# the actual eased offset also handles turning while leaned beside a wall.
+		var query := PhysicsShapeQueryParameters3D.new()
+		query.shape = _lean_probe
+		query.transform = Transform3D(Basis.IDENTITY, _head.global_position)
+		query.motion = _lean_offset
+		query.collision_mask = collision_mask
+		query.exclude = [get_rid()]
+		var safe := get_world_3d().direct_space_state.cast_motion(query)
+		if not safe.is_empty():
+			_lean_offset *= safe[0]
+	else:
+		_lean_offset = Vector3.ZERO
+	var applied := _lean_offset.dot(view_right) / LEAN_DISTANCE
+	var lean_roll := deg_to_rad(-LEAN_ROLL) * applied
+	_camera_roll_target += lean_roll * (0.48 if aim_fov > 0.0 else 1.0)
+
+func _update_footsteps(feet_before: Vector3, grounded: bool) -> void:
+	if not grounded or is_sliding:
+		_step_distance = 0.0
+		return
+	var travel := global_position - feet_before
+	var distance := Vector2(travel.x, travel.z).length()
+	if distance < 0.009:
+		return
+	var stride := CROUCH_STRIDE if is_crouched else (SPRINT_STRIDE if is_sprinting else WALK_STRIDE)
+	_step_distance += distance
+	if _step_distance < stride:
+		return
+	_step_distance = fmod(_step_distance, stride)
+	var gait: StringName = &"crouch" if is_crouched else (&"sprint" if is_sprinting else &"walk")
+	_step_audio.stream = _step_samples[_step_index % _step_samples.size()]
+	_step_audio.volume_db = -21.0 if is_crouched else (-13.0 if is_sprinting else -16.0)
+	_step_audio.pitch_scale = 0.93 if is_crouched else (1.06 if is_sprinting else 1.0)
+	_step_index += 1
+	_step_audio.play()
+	footstep.emit(gait)
+
+func _make_footsteps() -> void:
+	_step_audio = AudioStreamPlayer.new()
+	_step_audio.name = "FootstepAudio"
+	add_child(_step_audio)
+	# Boot thud + rubbed concrete, synthesized from scratch and cached once.
+	var noise := RandomNumberGenerator.new()
+	noise.seed = 49275
+	var count := int(0.135 * FOOTSTEP_SAMPLE_RATE)
+	for take in 4:
+		var raw := PackedByteArray()
+		raw.resize(count * 2)
+		var filtered := 0.0
+		for i in count:
+			var t := float(i) / FOOTSTEP_SAMPLE_RATE
+			var attack := minf(1.0, t * 410.0)
+			var heel := sin(TAU * (66.0 + take * 3.0) * t) * exp(-t * 39.0)
+			filtered = lerpf(filtered, noise.randf_range(-1.0, 1.0), 0.39)
+			var scuff := filtered * exp(-t * 31.0)
+			var toe_time := maxf(0.0, t - 0.029 - take * 0.002)
+			var toe := sin(TAU * 118.0 * toe_time) * exp(-toe_time * 69.0)
+			var fade := clampf((0.135 - t) * 240.0, 0.0, 1.0)
+			var sample := attack * fade * (heel * 0.43 + scuff * 0.40 + toe * 0.14)
+			raw.encode_s16(i * 2, roundi(clampf(sample, -0.92, 0.92) * 32767.0))
+		var wav := AudioStreamWAV.new()
+		wav.format = AudioStreamWAV.FORMAT_16_BITS
+		wav.mix_rate = FOOTSTEP_SAMPLE_RATE
+		wav.data = raw
+		_step_samples.append(wav)
 
 func _update_movement_label(grounded_now: bool) -> void:
 	if not grounded_now:
@@ -299,7 +408,11 @@ func reset_player(at: Vector3) -> void:
 	_coyote = 0.0
 	_air_jump_available = true
 	_landing_dip = 0.0
-	_step_phase = 0.0
+	_step_distance = 0.0
+	_step_index = 0
+	_lean_offset = Vector3.ZERO
+	if is_instance_valid(_step_audio):
+		_step_audio.stop()
 	_sprint_recovery = 0.0
 	aim_fov = 0.0
 	is_sliding = false
@@ -312,6 +425,8 @@ func reset_player(at: Vector3) -> void:
 		_head.position.y = EYE_STANDING
 		_head.rotation = Vector3.ZERO
 		_camera_roll = 0.0
+		_camera_roll_target = 0.0
+		_camera_fov_target = base_fov
 		camera.fov = base_fov
 		_reset_view_samples()
 	active = true

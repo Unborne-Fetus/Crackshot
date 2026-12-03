@@ -19,6 +19,10 @@ func _run() -> void:
 	root.add_child(game)
 	await process_frame
 	_expect(is_instance_valid(game.player.camera), "first-person camera exists")
+	_expect(game.version == "0.3.0", "visible build version matches the project version")
+	_expect(_bound_to(&"melee", KEY_F) and not _bound_to(&"melee", KEY_E), "F is melee and E is not")
+	_expect(_bound_to(&"lean_left", KEY_Q) and _bound_to(&"lean_right", KEY_E), "Q and E lean")
+	_expect(_bound_to(&"special", KEY_TAB) and not _bound_to(&"special", KEY_Q), "Tab is the only keyboard super binding")
 	_expect(game.arena.get_child_count() > 5, "built arena has visible geometry")
 	_expect(is_equal_approx(game.player.health, 100.0), "starting health")
 	game._start()
@@ -106,7 +110,7 @@ func _run() -> void:
 	a.select_weapon(3)
 	_expect(is_equal_approx(float(a.get_status().get("super_remaining", 0.0)), partial), "weapon swap preserves time remaining")
 	_expect(previous_name != str(a.get_status().get("super_name", "")), "each weapon has its own special")
-	_expect(not a.activate_super(), "pressing Q during the special does not refill the clock")
+	_expect(not a.activate_super(), "pressing Tab during the special does not refill the clock")
 	a.tick_timers(0.15)
 	var old_magazine := int(a.get_status().get("magazine", -1))
 	_expect(a.fire_weapon(), "super fires after a mid-window swap")
@@ -141,3 +145,9 @@ func _mouse(button: MouseButton, down := true) -> InputEventMouseButton:
 	event.button_index = button
 	event.pressed = down
 	return event
+
+func _bound_to(action: StringName, key: Key) -> bool:
+	for event: InputEvent in InputMap.action_get_events(action):
+		if event is InputEventKey and event.physical_keycode == key:
+			return true
+	return false

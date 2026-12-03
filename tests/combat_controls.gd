@@ -55,7 +55,7 @@ func _run() -> void:
 	camera.current = true
 	root.add_child(arsenal)
 	arsenal.setup(actor, camera)
-	var close: Dummy = _robot(Vector3(0.0, 0.0, -1.7))
+	var far_touch: Dummy = _robot(Vector3(0.0, 0.0, -1.35))
 	var behind: Dummy = _robot(Vector3(0.0, 0.0, 1.6))
 	var clear: Dummy = _robot(Vector3(1.8, 0.0, -12.0))
 	var covered: Dummy = _robot(Vector3(-2.0, 0.0, -8.0))
@@ -72,7 +72,20 @@ func _run() -> void:
 	_expect(arsenal.slot == 0, "scroll cycle wraps from rifle to shotgun")
 	arsenal.cycle_weapon(-1)
 	_expect(arsenal.slot == 3, "reverse cycle wraps from shotgun to rifle")
-	_expect(arsenal.melee_attack(), "melee works immediately during equip")
+	_expect(not arsenal.melee_attack(), "enemy outside touch reach does not start a swing")
+	_expect(arsenal.get_status()["melee_remaining"] == 0 and far_touch.received == 0.0, "whiff does not play or consume melee")
+	far_touch.queue_free()
+	var close: Dummy = _robot(Vector3(0.0, 0.0, -0.93))
+	var divider := _obstacle(StaticBody3D.new(), Vector3(0.0, 0.9, -0.43), Vector3(1.0, 1.8, 0.08))
+	await physics_frame
+	await physics_frame
+	_expect(not arsenal.melee_attack() and close.received == 0.0, "touch range does not reach through cover")
+	divider.queue_free()
+	await physics_frame
+	await physics_frame
+	arsenal.select_weapon(2)
+	arsenal.select_weapon(3)
+	_expect(arsenal.melee_attack(), "surface inside touch reach works immediately during equip")
 	_expect(close.received >= 140.0 and behind.received == 0.0 and covered.received == 0.0, "one strike defeats closest enemy, not behind or through cover")
 	_expect(arsenal.slot == 3, "melee does not replace the equipped rifle")
 	_expect(not arsenal.melee_attack(), "melee has a short swing recovery")
@@ -102,7 +115,14 @@ func _run() -> void:
 
 	var prediction: Dictionary = arsenal.get_grenade_prediction()
 	var arc: PackedVector3Array = prediction.get("points", PackedVector3Array())
-	_expect(bool(prediction.get("has_impact", false)) and arc.size() > 20, "previews a curved route to a real collision")
+	_expect(bool(prediction.get("has_impact", false)) and arc.size() > 13, "previews a curved route to a real collision")
+
+	if not arc.is_empty():
+		var rise: float = 0.0
+		for point: Vector3 in arc:
+			rise = maxf(rise, point.y - arc[0].y)
+		var run: Vector3 = arc[arc.size() - 1] - arc[0]
+		_expect(Vector2(run.x, run.z).length() > 8.0 and rise < 0.2, "level throw travels downrange with a shallow arc")
 	_expect(arsenal.begin_grenade_aim(), "hold enters grenade aim")
 	_expect(arsenal.get_status()["grenade_aiming"] and arsenal.grenade_remaining == 0.0, "holding only previews, without throwing or spending cooldown")
 	arsenal.input_suspended = true

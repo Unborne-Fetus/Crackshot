@@ -9,6 +9,13 @@ const FLOOR_LENGTH := 66.0
 const FLOOR_CENTER_Z := -19.5
 const SLIDE_UNDERSIDE := 1.09
 
+class WorldSign:
+	var label: Label3D
+	var near_distance: float
+	var clear_distance: float
+	var ink: Color
+	var outline: Color
+
 signal target_down
 signal enemy_down
 signal wall_opened
@@ -22,6 +29,7 @@ var barriers: Array[StaticBody3D] = []
 var mats: Dictionary = {}
 var _box_batches: Dictionary = {}
 var _pipe_batches: Dictionary = {}
+var _signs: Array[WorldSign] = []
 
 func build() -> void:
 	if built:
@@ -35,6 +43,24 @@ func build() -> void:
 	_targets()
 	_arena_enemy()
 	_flush_batches()
+
+func _process(_delta: float) -> void:
+	# Label3D color alpha also works in the Compatibility renderer used by Web.
+	# Fade the rendering of the sign, never its mount or gameplay collision.
+	var camera := get_viewport().get_camera_3d()
+	for entry in _signs:
+		var sign := entry.label
+		if not is_instance_valid(sign):
+			continue
+		var opacity := 1.0
+		if is_instance_valid(camera):
+			var distance := camera.global_position.distance_to(sign.global_position)
+			opacity = smoothstep(entry.near_distance, entry.clear_distance, distance)
+		var ink_alpha := entry.ink.a * opacity
+		if not is_equal_approx(sign.modulate.a, ink_alpha):
+			sign.modulate = Color(entry.ink, ink_alpha)
+			sign.outline_modulate = Color(entry.outline, entry.outline.a * opacity)
+		sign.visible = opacity > 0.001
 
 func reset_arena() -> void:
 	respawn_targets_and_enemies()
@@ -115,7 +141,7 @@ func _envelope() -> void:
 		var x := dir * 23.55
 		_solid("Full height side shell", Vector3(0.85, ROOF_UNDERSIDE, FLOOR_LENGTH), Vector3(x, ROOF_UNDERSIDE * 0.5, FLOOR_CENTER_Z), "concrete", Vector3.ZERO, false)
 		var inside := x - dir * 0.46
-		_trim(Vector3(0.14, 1.42, FLOOR_LENGTH - 0.3), Vector3(inside, 0.69, FLOOR_CENTER_Z), "foundation")
+		_blocking_dressing("Side plinth", Vector3(0.14, 1.42, FLOOR_LENGTH - 0.3), Vector3(inside, 0.69, FLOOR_CENTER_Z), "foundation")
 		_trim(Vector3(0.16, 0.055, FLOOR_LENGTH - 0.3), Vector3(inside, 1.43, FLOOR_CENTER_Z), "mint")
 		_trim(Vector3(0.34, 0.38, FLOOR_LENGTH - 0.3), Vector3(inside, 8.85, FLOOR_CENTER_Z), "slate")
 		_trim(Vector3(0.09, 1.20, FLOOR_LENGTH - 0.36), Vector3(inside + dir * 0.024, 10.6, FLOOR_CENTER_Z), "window")
@@ -125,7 +151,7 @@ func _envelope() -> void:
 			_framing(dir, z)
 			if j < 8:
 				var bay := z - 3.75
-				_trim(Vector3(0.16, 1.46, 4.45), Vector3(inside - dir * 0.12, 2.41, bay), "shell")
+				_blocking_dressing("Side service panel", Vector3(0.16, 1.46, 4.45), Vector3(inside - dir * 0.12, 2.41, bay), "shell")
 				_trim(Vector3(0.19, 0.30, 4.48), Vector3(inside - dir * 0.13, 3.29, bay), "slate")
 				_trim(Vector3(0.23, 0.07, 3.91), Vector3(inside - dir * 0.18, 3.43, bay), "lum")
 				if j % 2 == 0:
@@ -136,9 +162,9 @@ func _envelope() -> void:
 
 func _framing(dir: float, z: float) -> void:
 	var x := dir * 22.87
-	_trim(Vector3(0.53, 8.92, 0.68), Vector3(x, 4.46, z), "foundation")
-	_trim(Vector3(0.57, 0.44, 0.90), Vector3(x - dir * 0.05, 0.22, z), "dark")
-	_trim(Vector3(0.32, 1.34, 0.70), Vector3(x - dir * 0.30, 2.50, z), "rail")
+	_blocking_dressing("Side support column", Vector3(0.53, 8.92, 0.68), Vector3(x, 4.46, z), "foundation")
+	_blocking_dressing("Column foot", Vector3(0.57, 0.44, 0.90), Vector3(x - dir * 0.05, 0.22, z), "dark")
+	_blocking_dressing("Column housing", Vector3(0.32, 1.34, 0.70), Vector3(x - dir * 0.30, 2.50, z), "rail")
 	_trim(Vector3(0.33, 0.08, 0.72), Vector3(x - dir * 0.31, 3.11, z), "orange")
 	_beam(Vector3(x, 8.50, z), Vector3(dir * 19.5, 10.9, z), 0.54, "foundation")
 	_beam(Vector3(x - dir * 0.30, 8.58, z - 0.38), Vector3(dir * 19.5, 10.91, z - 0.38), 0.065, "rail")
@@ -179,7 +205,7 @@ func _course() -> void:
 	for x: float in [11.4, 14.4]:
 		_solid("Breach frame", Vector3(0.31, 2.35, 0.26), Vector3(x, 1.175, -5.6), "slate")
 		_trim(Vector3(0.10, 1.95, 0.07), Vector3(x, 1.18, -5.442), "orange")
-	_trim(Vector3(3.33, 0.25, 0.33), Vector3(12.9, 2.35, -5.60), "dark")
+	_blocking_dressing("Breach header", Vector3(3.33, 0.25, 0.33), Vector3(12.9, 2.35, -5.60), "dark")
 	_label("BREACH  /  03", Vector3(12.9, 2.37, -5.42), "#ffdbc0", 25, 0.0065)
 
 func _landmarks() -> void:
@@ -219,12 +245,12 @@ func _landmarks() -> void:
 
 func _gate_facade(z: float, far_end: bool) -> void:
 	for x: float in [-18.8, -8.4, 8.4, 18.8]:
-		_trim(Vector3(2.10, 7.58, 0.60), Vector3(x, 4.18, z), "foundation")
-		_trim(Vector3(1.09, 6.4, 0.66), Vector3(x, 4.13, z + 0.24), "shell")
+		_blocking_dressing("Bulkhead pilaster", Vector3(2.10, 7.58, 0.60), Vector3(x, 4.18, z), "foundation")
+		_blocking_dressing("Bulkhead pilaster face", Vector3(1.09, 6.4, 0.66), Vector3(x, 4.13, z + 0.24), "shell")
 		_trim(Vector3(0.13, 4.50, 0.70), Vector3(x, 4.75, z + 0.28), "mint")
 	var face_z := z + (0.40 if far_end else -0.40)
-	_trim(Vector3(15.3, 7.7, 0.44), Vector3(0, 4.0, face_z), "dark")
-	_trim(Vector3(14.6, 6.85, 0.49), Vector3(0, 4.0, face_z + (0.08 if far_end else -0.08)), "slate")
+	_blocking_dressing("Shutter frame", Vector3(15.3, 7.7, 0.44), Vector3(0, 4.0, face_z), "dark")
+	_blocking_dressing("Precision shutter" if far_end else "Entry shutter", Vector3(14.6, 6.85, 0.49), Vector3(0, 4.0, face_z + (0.08 if far_end else -0.08)), "slate")
 	for x: float in [-6.83, 6.83]:
 		_trim(Vector3(0.30, 5.81, 0.48), Vector3(x, 4.0, face_z + (0.20 if far_end else -0.20)), "orange")
 	_trim(Vector3(13.55, 0.19, 0.50), Vector3(0, 7.40, face_z + (0.18 if far_end else -0.18)), "mint")
@@ -251,20 +277,22 @@ func _stencils() -> void:
 	_trim(Vector3(7.40, 0.017, 0.106), Vector3(0, -0.020, 6.22), "rail")
 
 func _far_backplates() -> void:
-	# Non-solid profile shields keep the target rims readable from the bright launch pad.
+	# Armored backplates and anchored cabinets under the far target banks.
 	for x: float in [-10.0, -8.7, 14.9, 16.9]:
 		var z := -43.70 if x < 0.0 else -37.75
-		_trim(Vector3(1.13, 1.48, 0.10), Vector3(x, 1.94, z), "dark")
+		_blocking_dressing("Target backplate", Vector3(1.13, 1.48, 0.10), Vector3(x, 1.94, z), "dark")
 		_trim(Vector3(0.05, 1.23, 0.12), Vector3(x - 0.49, 1.93, z + 0.07), "teal_paint" if x < 0.0 else "orange_paint")
-		_trim(Vector3(0.60, 0.18, 0.15), Vector3(x, 0.19, z), "slate")
+		_blocking_dressing("Target backplate control console", Vector3(0.62, 0.83, 0.35), Vector3(x, 0.41, z), "slate")
+		_blocking_dressing("Target backplate post", Vector3(0.22, 0.51, 0.15), Vector3(x, 1.05, z), "rail")
+		_trim(Vector3(0.31, 0.055, 0.037), Vector3(x, 0.64, z + 0.186), "mint")
 
 func _targets() -> void:
 	_plate(Vector3(-4.35, 1.16, 0.02), Color("#ff8e67"), 52.0)
 	_plate(Vector3(-2.79, 1.15, -1.15), Color("#ff8e67"), 52.0)
-	_plate(Vector3(3.60, 1.73, -7.46), Color("#5affdf"), 90.0)
-	_plate(Vector3(5.25, 1.68, -7.50), Color("#5affdf"), 90.0)
-	_plate(Vector3(-11.15, 3.05, -10.72), Color("#bc94ff"), 95.0)
-	_plate(Vector3(-12.15, 3.04, -13.00), Color("#bc94ff"), 95.0)
+	_plate(Vector3(3.60, 1.73, -7.46), Color("#5affdf"), 90.0, 1.07)
+	_plate(Vector3(5.25, 1.68, -7.50), Color("#5affdf"), 90.0, 1.07)
+	_plate(Vector3(-11.15, 3.05, -10.72), Color("#bc94ff"), 95.0, 2.10)
+	_plate(Vector3(-12.15, 3.04, -13.00), Color("#bc94ff"), 95.0, 2.10)
 	_plate(Vector3(-0.50, 1.82, -24.40), Color("#ffca75"), 100.0)
 	_plate(Vector3(0.95, 1.52, -24.88), Color("#ffca75"), 100.0)
 	_plate(Vector3(-10.0, 1.86, -43.50), Color("#73ebef"), 105.0)
@@ -279,12 +307,12 @@ func _arena_enemy() -> void:
 	add_child(enemy)
 	enemy.defeated.connect(func(): enemy_down.emit())
 
-func _plate(at: Vector3, color: Color, hp: float) -> void:
+func _plate(at: Vector3, color: Color, hp: float, support_y := -0.04) -> void:
 	var item = Prop.new()
 	item.name = "Impact plate"
 	item.position = at
 	add_child(item)
-	item.setup(Vector3(0.76, 0.80, 0.16), mats["dark"], color, false, hp)
+	item.setup(Vector3(0.76, 0.80, 0.16), mats["dark"], color, false, hp, support_y)
 	item.disabled.connect(func(): target_down.emit())
 	targets.append(item)
 	target_count += 1
@@ -302,7 +330,7 @@ func _cover(size: Vector3, at: Vector3, accent: String) -> void:
 	_solid("Reinforced cargo cube", size, at, "foundation")
 	var front := at.z + size.z * 0.5
 	_trim(Vector3(size.x + 0.035, 0.047, size.z + 0.033), at + Vector3.UP * (size.y / 2.0), "rail")
-	_trim(Vector3(size.x * 0.75, size.y * 0.54, 0.030), Vector3(at.x, at.y, front + 0.025), "shell")
+	_blocking_dressing("Cargo console face", Vector3(size.x * 0.75, size.y * 0.54, 0.030), Vector3(at.x, at.y, front + 0.025), "shell")
 	_trim(Vector3(size.x * 0.62, 0.075, 0.034), Vector3(at.x, at.y + size.y * 0.24, front + 0.052), accent)
 	for x: float in [-0.37, 0.37]:
 		_trim(Vector3(0.096, size.y * 0.81, size.z + 0.04), at + Vector3(size.x * x, 0, 0), "slate")
@@ -317,16 +345,7 @@ func _hazard(at: Vector3, span: float, height: float) -> void:
 		_trim(Vector3(0.092, height, 0.014), z_fixed, "slip", Vector3(0, 0, -0.43))
 
 func _solid(label_text: String, size: Vector3, at: Vector3, material: String, angles := Vector3.ZERO, shadows := true) -> StaticBody3D:
-	var body := StaticBody3D.new()
-	body.name = label_text
-	body.position = at
-	body.rotation = angles
-	var collider := CollisionShape3D.new()
-	var shape := BoxShape3D.new()
-	shape.size = size
-	collider.shape = shape
-	body.add_child(collider)
-	add_child(body)
+	var body := _collision_box(label_text, size, at, angles)
 	var visual := MeshInstance3D.new()
 	var box := BoxMesh.new()
 	box.size = size
@@ -335,6 +354,25 @@ func _solid(label_text: String, size: Vector3, at: Vector3, material: String, an
 	if not shadows:
 		visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	body.add_child(visual)
+	return body
+
+func _blocking_dressing(label_text: String, size: Vector3, at: Vector3, material: String) -> void:
+	# Keep web-friendly visual batching but make substantial, reachable volumes solid.
+	_collision_box(label_text, size, at, Vector3.ZERO)
+	_trim(size, at, material)
+
+func _collision_box(label_text: String, size: Vector3, at: Vector3, angles: Vector3) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.name = label_text
+	body.collision_layer = 1
+	body.position = at
+	body.rotation = angles
+	var collider := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = size
+	collider.shape = shape
+	body.add_child(collider)
+	add_child(body, true)
 	return body
 
 func _beam(from: Vector3, to: Vector3, width: float, material: String) -> void:
@@ -392,7 +430,18 @@ func _label(value: String, at: Vector3, color: String, font: int, unit: float) -
 	sign.modulate = Color(color)
 	sign.outline_modulate = Color("#13252f")
 	sign.outline_size = 3
+	sign.alpha_cut = Label3D.ALPHA_CUT_DISABLED
+	sign.double_sided = false
 	add_child(sign)
+	var entry := WorldSign.new()
+	entry.label = sign
+	entry.ink = sign.modulate
+	entry.outline = sign.outline_modulate
+	# Larger world signs take up more of the screen sooner, so start their fade farther out.
+	var projected_width := float(value.length() * font) * unit * 0.56
+	entry.near_distance = clampf(projected_width * 0.36, 1.2, 3.4)
+	entry.clear_distance = clampf(projected_width * 1.2, 4.4, 9.4)
+	_signs.append(entry)
 	return sign
 
 func _tex(tint: String, surface: String, scale: Vector3, rough: float, metal: float, bump: float) -> StandardMaterial3D:

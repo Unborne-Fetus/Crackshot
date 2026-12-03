@@ -48,8 +48,12 @@ var timer_bar: ProgressBar
 var title_label: Label
 var subhead: Label
 var play_button: Button
+var version: String = str(ProjectSettings.get_setting("application/config/version", "dev"))
 
 func _ready() -> void:
+	if OS.has_feature("web"):
+		# Keep pointer motion packets discrete instead of bundling them by render frame.
+		Input.use_accumulated_input = false
 	_install_controls()
 	arena = ARENA.new()
 	add_child(arena)
@@ -91,9 +95,11 @@ func _install_controls() -> void:
 	_physical(&"crouch", KEY_C)
 	_physical(&"jump", KEY_SPACE)
 	_physical(&"reload", KEY_R)
-	_physical(&"special", KEY_Q)
+	_physical(&"special", KEY_TAB)
 	_physical(&"grenade", KEY_G)
-	_physical(&"melee", KEY_E)
+	_physical(&"melee", KEY_F)
+	_physical(&"lean_left", KEY_Q)
+	_physical(&"lean_right", KEY_E)
 	_physical(&"weapon_1", KEY_1)
 	_physical(&"weapon_2", KEY_2)
 	_physical(&"weapon_3", KEY_3)
@@ -112,6 +118,9 @@ func _install_controls() -> void:
 
 func _input(event: InputEvent) -> void:
 	if not playing or not capture_confirmed:
+		return
+	if event.is_action(&"special"):
+		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventMouseButton:
 		match event.button_index:
@@ -202,7 +211,7 @@ func _process(delta: float) -> void:
 	else:
 		magazine.text = "NO MAGAZINE"
 		magazine.modulate = MUTED
-	special.text = ("%s   %.1fs" % [str(state.get("super_name", "SUPER")).to_upper(), remaining]) if transformed else "Q   SUPER READY"
+	special.text = ("%s   %.1fs" % [str(state.get("super_name", "SUPER")).to_upper(), remaining]) if transformed else "TAB   SUPER READY"
 	var grenade_wait := float(state.get("grenade_remaining", 0.0))
 	if bool(state.get("grenade_aiming", false)):
 		grenade.text = "RELEASE G  /  THROW"
@@ -353,7 +362,7 @@ func _build_ui() -> void:
 	panel.add_theme_stylebox_override("panel", _style(Color("#12222bed"), Color("#294856")))
 	hud.add_child(panel)
 	_place(panel, Vector2(24, 24), Vector2(250, 80))
-	_place(_label(panel, "CRACKSHOT / FIELD TEST 02", 15, AQUA), Vector2(15, 9), Vector2(225, 24))
+	_place(_label(panel, "CRACKSHOT   /   v%s" % version, 15, AQUA), Vector2(15, 9), Vector2(225, 24))
 	hp = _label(panel, "HP   100", 24)
 	_place(hp, Vector2(14, 36), Vector2(104, 34))
 	movement = _label(panel, "IDLE", 12, MUTED)
@@ -376,7 +385,7 @@ func _build_ui() -> void:
 	_place(weapon, Vector2(15, 4), Vector2(355, 37))
 	magazine = _label(bottom, "", 13, MUTED)
 	_place(magazine, Vector2(16, 40), Vector2(355, 22))
-	special = _label(bottom, "Q   SUPER READY", 14, AQUA)
+	special = _label(bottom, "TAB   SUPER READY", 14, AQUA)
 	_place(special, Vector2(16, 66), Vector2(355, 22))
 	timer_bar = ProgressBar.new()
 	timer_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -395,7 +404,9 @@ func _build_ui() -> void:
 	grenade = _label(controls, "HOLD G  /  GRENADE", 15, GOLD)
 	_place(grenade, Vector2(12, 7), Vector2(306, 25))
 	_place(_label(controls, "SCROLL SWAP  /  HOLD WHEEL SELECT", 12), Vector2(12, 31), Vector2(280, 20))
-	_place(_label(controls, "RMB AIM  /  E MELEE  /  R RELOAD", 12, MUTED), Vector2(12, 50), Vector2(281, 17))
+	_place(_label(controls, "RMB AIM  /  F MELEE  /  R RELOAD", 12, MUTED), Vector2(12, 50), Vector2(281, 17))
+
+	_place(_label(controls, "HOLD Q / E TO LEAN", 12, MUTED), Vector2(12, 71), Vector2(282, 17))
 
 	crosshair = Control.new()
 	crosshair.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -420,14 +431,14 @@ func _build_ui() -> void:
 	card.add_theme_stylebox_override("panel", _style(Color("#0b1a25f4"), Color("#33586a"), 16))
 	menu.add_child(card)
 	_place(card, Vector2(222, 80), Vector2(708, 484))
-	_place(_label(card, "FIELD TEST   /   02      •      DESKTOP BUILD", 15, AQUA), Vector2(35, 26), Vector2(611, 27))
+	_place(_label(card, "FIELD TEST 03     •     v%s     •     DESKTOP BUILD" % version, 15, AQUA), Vector2(35, 26), Vector2(611, 27))
 	title_label = _label(card, "CRACKSHOT", 70)
 	_place(title_label, Vector2(29, 52), Vector2(625, 96))
 	subhead = _label(card, "", 17, GOLD)
 	_place(subhead, Vector2(35, 160), Vector2(608, 26))
-	var explanation := _label(card, "Press Q to transform your weapon. Switch guns to carry the\nsame super window across all four guns.", 18, PAPER)
+	var explanation := _label(card, "Press Tab to transform your weapon. Switch guns to carry the\nsame super window across all four guns.", 18, PAPER)
 	_place(explanation, Vector2(35, 204), Vector2(605, 61))
-	var keyboard := _label(card, "WASD MOVE   /   SHIFT SPRINT   /   C SLIDE   /   SPACE DOUBLE JUMP\nLMB FIRE   /   RMB AIM   /   E MELEE   /   R RELOAD   /   HOLD G GRENADE\nSCROLL TO SWAP   /   HOLD MIDDLE MOUSE FOR THE WEAPON WHEEL", 13, MUTED)
+	var keyboard := _label(card, "WASD MOVE   /   SHIFT SPRINT   /   C SLIDE   /   SPACE DOUBLE JUMP\nLMB FIRE   /   RMB AIM   /   F MELEE   /   R RELOAD   /   HOLD G GRENADE\nQ / E LEAN   /   SCROLL SWAP   /   HOLD MIDDLE MOUSE FOR WEAPON WHEEL", 13, MUTED)
 	_place(keyboard, Vector2(35, 263), Vector2(632, 66))
 	play_button = _menu_button(card, "ENTER THE RANGE", Vector2(35, 356), Vector2(402, 52), true)
 	play_button.pressed.connect(_start)

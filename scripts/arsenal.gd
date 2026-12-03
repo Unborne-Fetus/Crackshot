@@ -5,15 +5,17 @@ extends Node3D
 const SUPER_DURATION: float = 6.0
 const GRENADE_COOLDOWN: float = 3.0
 const FIRE_BUFFER_WINDOW: float = 0.14
-const MELEE_RANGE: float = 2.35
+## Reach to the collider surface from the player chest, not the enemy center.
+const MELEE_REACH: float = 0.71
 const MELEE_COOLDOWN: float = 0.45
 const GRENADE_STEP: float = 1.0 / 60.0
 const GRENADE_STEPS: int = 180
-const GRENADE_GRAVITY := Vector3(0.0, -21.0, 0.0)
+const GRENADE_GRAVITY := Vector3(0.0, -16.0, 0.0)
 const LOCK_RANGE: float = 34.0
 
 signal grenade_detonated(point: Vector3)
 const REST_POSE := Vector3(0.31, -0.25, -0.54)
+const Viewmodels = preload("res://scripts/arsenal_models.gd")
 const WEAPONS := [
 	{"name": "Breakbeam Shotgun", "super": "CLOSE COLLAPSE", "detail": "Wider, heavier burst. Less range.", "capacity": 6, "reload": 0.88, "interval": 0.55, "damage": 10.0, "range": 19.0, "spread": 0.094, "pellets": 8, "auto": false, "accent": Color("#ffb36d")},
 	{"name": "Gridline Automatic", "super": "NEEDLE STREAM", "detail": "Tighter and faster sustained fire. Less damage per shot.", "capacity": 30, "reload": 0.92, "interval": 0.105, "damage": 16.0, "range": 54.0, "spread": 0.029, "pellets": 1, "auto": true, "accent": Color("#64e9d0")},
@@ -59,6 +61,8 @@ var _camera: Camera3D
 var _view: Node3D
 var _barrel_end: Node3D
 var _models: Array[Node3D] = []
+var _viewmodel_rigs: Array[Dictionary] = []
+var _model_artist: RefCounted
 var _muzzles: Array[Vector3] = []
 var _super_parts: Array[Node3D] = []
 var _effects: Array[Dictionary] = []
@@ -248,19 +252,21 @@ func _process(delta: float) -> void:
 	if not is_instance_valid(_view):
 		return
 	var dip: float = _equip_remaining * 0.85 + _melee_pose * 0.12
-	if _reload_remaining > 0.0 and _reload_slot >= 0:
-		var progress: float = 1.0 - _reload_remaining / float(WEAPONS[_reload_slot]["reload"])
-		dip += sin(progress * PI) * 0.19
+	var loading: bool = _reload_remaining > 0.0 and _reload_slot == slot
+	var reload_fraction: float = 1.0 - _reload_remaining / float(WEAPONS[slot]["reload"]) if loading else 0.0
+	var hands_working: float = sin(reload_fraction * PI) if loading else 0.0
+	if _viewmodel_rigs.size() > slot:
+		_model_artist.apply_pose(_viewmodel_rigs[slot], reload_fraction, loading, _shot_pose)
 	var bob_intensity: float = 0.0
 	if is_instance_valid(_actor):
 		bob_intensity = clampf(Vector2(_actor.velocity.x, _actor.velocity.z).length() * 0.0019, 0.0, 0.020)
 	var t: float = Time.get_ticks_msec() * 0.012
-	_aim_blend = lerpf(_aim_blend, 1.0 if aiming and active and not input_suspended else 0.0, 1.0 - exp(-delta * 24.0))
+	_aim_blend = lerpf(_aim_blend, 1.0 if aiming and active and not input_suspended and not loading else 0.0, 1.0 - exp(-delta * 24.0))
 	bob_intensity *= lerpf(1.0, 0.32, _aim_blend)
 	var rest: Vector3 = REST_POSE.lerp(Vector3(0.042, -0.163, -0.56) if slot != 3 else Vector3(0.042, -0.73, -0.58), _aim_blend)
-	var target_pos := rest + Vector3(cos(t * 0.5) * bob_intensity, sin(t) * bob_intensity - dip, _shot_pose * 0.12)
+	var target_pos := rest + Vector3(cos(t * 0.5) * bob_intensity - hands_working * 0.065, sin(t) * bob_intensity - dip + hands_working * 0.008, _shot_pose * 0.12)
 	_view.position = _view.position.lerp(target_pos, 1.0 - exp(-delta * 24.0))
-	_view.rotation = Vector3(_shot_pose * 0.12 + dip * 1.3, 0.0, cos(t * 0.5) * bob_intensity * 0.55)
+	_view.rotation = Vector3(_shot_pose * 0.12 + dip * 1.3 - hands_working * 0.055, hands_working * 0.13, cos(t * 0.5) * bob_intensity * 0.55 - hands_working * 0.24)
 	if is_instance_valid(_glove):
 		_glove.visible = _melee_pose > 0.0
 		var progress: float = 1.0 - _melee_pose
@@ -313,31 +319,44 @@ func get_lock_points() -> Array[Vector3]:
 	return points
 
 func melee_attack() -> bool:
-	if not active or input_suspended or not is_instance_valid(_camera) or _melee_remaining > 0.0:
+	if not active or input_suspended or not is_instance_valid(_camera) or not is_instance_valid(_actor) or _melee_remaining > 0.0:
 		return false
-	_melee_remaining = MELEE_COOLDOWN
-	_melee_pose = 1.0
-	_play_sound(&"blade", 0.92, -11.0)
-	var origin: Vector3 = _camera.global_position
-	var forward: Vector3 = -_camera.global_basis.z
-	var nearest: float = MELEE_RANGE
+	var eyes := _camera.global_position
+	var chest := _actor.global_position + Vector3.UP * clampf(eyes.y - _actor.global_position.y - 0.32, 0.64, 1.12)
+	var forward := -_camera.global_basis.z
+	var nearest := MELEE_REACH + 0.001
 	var target: CollisionObject3D
-	var contact := origin + forward * 0.83
+	var contact := Vector3.ZERO
 	for candidate: Node in get_tree().get_nodes_in_group(&"arena_enemy"):
 		var body := candidate as CollisionObject3D
 		if not is_instance_valid(body) or not body.is_visible_in_tree() or not body.has_method(&"take_damage"):
 			continue
-		var point: Vector3 = _aim_point(body)
-		var offset: Vector3 = point - origin
-		if offset.length() >= nearest or forward.dot(offset.normalized()) < 0.52 or not _clear_line(origin, point, body):
+		var point := _aim_point(body)
+		var sight := point - eyes
+		if sight.length_squared() < 0.0001 or forward.dot(sight.normalized()) < 0.62:
+			continue
+		# Find actual surface contact at chest height, then require clear sight from the eyes.
+		var direction := point - chest
+		direction.y = 0.0
+		if direction.length_squared() < 0.0001:
+			continue
+		var hit := _ray(chest, chest + direction.normalized() * MELEE_REACH, _exclusions())
+		if hit.is_empty() or hit.get("collider") != body:
+			continue
+		var surface: Vector3 = hit["position"]
+		if chest.distance_to(surface) >= nearest or not _clear_line(eyes, point, body):
 			continue
 		target = body
-		contact = point
-		nearest = offset.length()
-	if is_instance_valid(target):
-		target.call(&"take_damage", 1000000.0)
-		hit_flash = 0.20
-		_puff(contact, Color("#9fffd2"), 0.22, 0.17, 1.3)
+		contact = surface
+		nearest = chest.distance_to(surface)
+	if not is_instance_valid(target):
+		return false
+	_melee_remaining = MELEE_COOLDOWN
+	_melee_pose = 1.0
+	_play_sound(&"blade", 0.92, -11.0)
+	target.call(&"take_damage", 1000000.0)
+	hit_flash = 0.20
+	_puff(contact, Color("#9fffd2"), 0.22, 0.17, 1.3)
 	return true
 
 func fire_weapon() -> bool:
@@ -440,9 +459,9 @@ func _grenade_launch() -> Dictionary:
 	var wall: Dictionary = _ray(from, origin, _exclusions())
 	if not wall.is_empty():
 		origin = from
-	var motion: Vector3 = direction * 15.3 + Vector3.UP * 3.2
+	var motion: Vector3 = Vector3(direction.x * 22.5, direction.y * 16.0 + 1.25, direction.z * 22.5)
 	if is_instance_valid(_actor):
-		motion += _actor.velocity * 0.26
+		motion += _actor.velocity * Vector3(0.26, 0.10, 0.26)
 	return {"origin": origin, "velocity": motion}
 
 func _grenade_position(launch: Dictionary, step: int) -> Vector3:
@@ -735,75 +754,16 @@ func _show_slot() -> void:
 	_barrel_end.position = _muzzles[slot]
 
 func _build_viewmodels() -> void:
-	var gunmetal: StandardMaterial3D = _mat(Color("#2b3444"), 0.50, 0.46)
-	var plating: StandardMaterial3D = _mat(Color("#56667a"), 0.35, 0.42)
-	var black: StandardMaterial3D = _mat(Color("#131920"), 0.15, 0.68)
-	var armor: StandardMaterial3D = _mat(Color("#2c3a4b"), 0.25, 0.56)
-	var muzzle_hole: StandardMaterial3D = _mat(Color("#080a12"), 0.0, 0.88)
+	_model_artist = Viewmodels.new()
 	for index: int in range(WEAPONS.size()):
-		var model := Node3D.new()
-		model.name = String(WEAPONS[index]["name"]).replace(" ", "")
+		var spec: Dictionary = WEAPONS[index]
+		var rig: Dictionary = _model_artist.build(index, spec["name"], spec["accent"])
+		var model: Node3D = rig["model"]
 		_view.add_child(model)
 		_models.append(model)
-		var super_fx := Node3D.new()
-		super_fx.name = "SuperHousing"
-		model.add_child(super_fx)
-		_super_parts.append(super_fx)
-		var color: Color = WEAPONS[index]["accent"]
-		var bright: StandardMaterial3D = _mat(color, 0.33, 0.45, 0.52)
-		var overdrive: StandardMaterial3D = _mat(color.lightened(0.34), 0.15, 0.3, 2.6)
-		# Visible gloves create a consistent first-person grip; hardware is individually modeled.
-		_box(model, Vector3(0.034, -0.10, 0.035), Vector3(0.145, 0.090, 0.20), black, Vector3(-0.18, 0, 0.1))
-		_box(model, Vector3(0.062, -0.14, 0.13), Vector3(0.156, 0.105, 0.19), armor, Vector3(-0.16, 0, 0.10))
-		_box(model, Vector3(0.075, -0.091, 0.12), Vector3(0.085, 0.008, 0.092), plating)
-		match index:
-			0:
-				_box(model, Vector3(0, 0, -0.085), Vector3(0.187, 0.139, 0.29), plating)
-				_box(model, Vector3(0, -0.030, -0.22), Vector3(0.167, 0.105, 0.29), gunmetal)
-				for side: float in [-0.051, 0.051]:
-					_cylinder(model, Vector3(side, 0.019, -0.380), 0.051, 0.051, 0.39, black)
-					_cylinder(model, Vector3(side, 0.019, -0.570), 0.057, 0.057, 0.042, plating)
-					_cylinder(model, Vector3(side, 0.019, -0.593), 0.036, 0.036, 0.004, muzzle_hole)
-					_box(super_fx, Vector3(side * 2.2, 0.032, -0.31), Vector3(0.019, 0.06, 0.28), overdrive)
-				for band: int in range(6):
-					_box(model, Vector3(0, -0.053, -0.27 - band * 0.036), Vector3(0.181, 0.077, 0.015), gunmetal)
-				_box(model, Vector3(0, 0.078, -0.145), Vector3(0.042, 0.015, 0.17), bright)
-				_muzzles.append(Vector3(0, 0.018, -0.61))
-			1:
-				_box(model, Vector3(0, 0.018, -0.157), Vector3(0.117, 0.120, 0.47), gunmetal)
-				_box(model, Vector3(0, 0.092, -0.10), Vector3(0.085, 0.032, 0.33), plating)
-				_box(model, Vector3(0, -0.092, -0.174), Vector3(0.092, 0.201, 0.11), black, Vector3(-0.22, 0, 0))
-				_box(model, Vector3(0, 0.042, -0.388), Vector3(0.121, 0.094, 0.23), plating)
-				_cylinder(model, Vector3(0, 0.045, -0.547), 0.031, 0.028, 0.147, black)
-				_cylinder(model, Vector3(0, 0.045, -0.615), 0.048, 0.048, 0.039, bright, Vector3(PI * 0.5, 0, 0), 6)
-				for rib: int in range(5):
-					_box(model, Vector3(0.066, 0.048, -0.30 - rib * 0.035), Vector3(0.011, 0.016, 0.019), bright)
-					_box(model, Vector3(-0.066, 0.048, -0.30 - rib * 0.035), Vector3(0.011, 0.016, 0.019), bright)
-				_box(super_fx, Vector3(0, 0.126, -0.335), Vector3(0.112, 0.027, 0.36), overdrive)
-				_muzzles.append(Vector3(0, 0.045, -0.645))
-			2:
-				_box(model, Vector3(0, 0.025, -0.126), Vector3(0.113, 0.108, 0.302), plating)
-				_box(model, Vector3(0, -0.063, -0.015), Vector3(0.103, 0.157, 0.10), black, Vector3(-0.22, 0, 0))
-				_box(model, Vector3(0, 0.087, -0.11), Vector3(0.081, 0.028, 0.295), bright)
-				_cylinder(model, Vector3(0, 0.042, -0.278), 0.036, 0.038, 0.075, gunmetal)
-				for notch: int in range(4):
-					_box(model, Vector3(0.061, 0.041, -0.022 - notch * 0.019), Vector3(0.009, 0.067, 0.008), black, Vector3(0.25, 0, 0))
-				_cylinder(super_fx, Vector3(0, 0.036, -0.299), 0.061, 0.054, 0.116, overdrive, Vector3(PI * 0.5, 0, 0), 7)
-				_muzzles.append(Vector3(0, 0.042, -0.335))
-			3:
-				_box(model, Vector3(0, 0.023, -0.136), Vector3(0.159, 0.123, 0.33), gunmetal)
-				_box(model, Vector3(0, -0.068, -0.143), Vector3(0.106, 0.095, 0.105), black)
-				_box(model, Vector3(0, 0.035, -0.353), Vector3(0.098, 0.08, 0.25), plating)
-				_cylinder(model, Vector3(0, 0.045, -0.585), 0.029, 0.031, 0.39, black)
-				_cylinder(model, Vector3(0, 0.045, -0.767), 0.046, 0.041, 0.09, plating, Vector3(PI * 0.5, 0, 0), 6)
-				for q: float in [-0.072, 0.072]:
-					_box(model, Vector3(q, 0.051, -0.395), Vector3(0.018, 0.033, 0.329), bright)
-					_box(super_fx, Vector3(q * 1.4, 0.051, -0.56), Vector3(0.022, 0.034, 0.40), overdrive)
-				_box(model, Vector3(0, 0.107, -0.137), Vector3(0.09, 0.067, 0.123), black)
-				_cylinder(model, Vector3(0, 0.153, -0.139), 0.050, 0.050, 0.200, plating)
-				_cylinder(model, Vector3(0, 0.153, -0.029), 0.038, 0.039, 0.014, bright)
-				_muzzles.append(Vector3(0, 0.045, -0.825))
-
+		_super_parts.append(rig["super"])
+		_muzzles.append(rig["muzzle"])
+		_viewmodel_rigs.append(rig)
 
 # Original click, pulse and impact audio, synthesised once as short mono buffers.
 # No WebAudio autoplay call is made; playback happens only during gameplay.

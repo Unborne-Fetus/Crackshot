@@ -13,25 +13,29 @@ var ring: StandardMaterial3D
 var faceplate: StandardMaterial3D
 var gone := false
 var _hit_flash: Tween
+var _plate_parts: Array[CollisionShape3D] = []
 
-func setup(size: Vector3, surface: Material, accent: Color, is_breakable: bool, max_health: float) -> void:
+func setup(size: Vector3, surface: Material, accent: Color, is_breakable: bool, max_health: float, support_y: float = -0.04) -> void:
 	breakable = is_breakable
 	capacity = max_health
 	health = capacity
 	plate = Node3D.new()
 	plate.name = "Intact"
 	add_child(plate)
-	shape = CollisionShape3D.new()
-	var bounds := BoxShape3D.new()
-	bounds.size = size
-	shape.shape = bounds
-	add_child(shape)
 	ring = _material(accent, 0.75)
 	if breakable:
+		shape = _plate_box(size, Vector3.ZERO)
 		_breach_model(size, surface)
 	else:
 		add_to_group("crackshot_target")
-		_target_model(size, surface, accent)
+		# Cover the actual rounded body and the raised scoring rings.
+		var face := CylinderShape3D.new()
+		face.radius = size.x * 0.514
+		face.height = size.z + 0.144
+		shape = _collide(self, face, Vector3(0, 0, 0.072))
+		shape.rotation.x = PI * 0.5
+		_plate_parts.append(shape)
+		_target_model(size, surface, accent, support_y - global_position.y)
 
 func aim_point() -> Vector3:
 	return global_position
@@ -39,7 +43,7 @@ func aim_point() -> Vector3:
 func can_lock() -> bool:
 	return not breakable and not gone
 
-func _target_model(size: Vector3, surface: Material, accent: Color) -> void:
+func _target_model(size: Vector3, surface: Material, accent: Color, base_y: float) -> void:
 	var center_depth := size.z * 0.5
 	var metal := _material(Color("#657888"))
 	faceplate = _material(Color("#25333d"))
@@ -53,11 +57,30 @@ func _target_model(size: Vector3, surface: Material, accent: Color) -> void:
 	indicator = _disc(plate, size.x * 0.128, 0.031, Vector3(0, 0, center_depth + 0.102), ring, 12)
 	_disc(plate, size.x * 0.055, 0.020, Vector3(0, 0, center_depth + 0.132), porcelain, 12)
 	for sign_x: float in [-1.0, 1.0]:
-		_box(plate, Vector3(0.09, 0.235, 0.11), Vector3(sign_x * size.x * 0.485, 0, 0.005), surface)
+		var edge_at := Vector3(sign_x * size.x * 0.485, 0, 0.005)
+		var edge_size := Vector3(0.09, 0.235, 0.11)
+		_box(plate, edge_size, edge_at, surface)
+		_plate_box(edge_size, edge_at)
 		_box(plate, Vector3(0.043, 0.085, 0.12), Vector3(sign_x * size.x * 0.503, 0, 0.021), ring)
-	_box(plate, Vector3(0.105, size.y * 0.72, 0.089), Vector3(0, -size.y * 0.69, -0.049), metal)
-	_box(plate, Vector3(size.x * 0.42, 0.06, 0.28), Vector3(0, -size.y * 1.04, -0.028), surface)
+	_target_stand(size, base_y, surface, metal)
 	ring.emission = accent
+
+func _target_stand(size: Vector3, base_y: float, surface: Material, metal: Material) -> void:
+	var post_cap := -size.y * 0.30
+	var post_height := maxf(0.0, post_cap - (base_y + 0.03))
+	if post_height <= 0.04:
+		return
+	# Fixed mount remains visible and solid even when the movable scoring plate drops.
+	var stand := StaticBody3D.new()
+	stand.name = "TargetStand"
+	stand.collision_layer = 1
+	add_child(stand)
+	var post_size := Vector3(0.138, post_height, 0.105)
+	var post_at := Vector3(0, post_cap - post_height * 0.5, -0.049)
+	var foot_size := Vector3(size.x * 0.46, 0.06, 0.31)
+	var foot_at := Vector3(0, base_y + 0.03, -0.028)
+	_solid_box(stand, post_size, post_at, metal)
+	_solid_box(stand, foot_size, foot_at, surface)
 
 func _breach_model(size: Vector3, surface: Material) -> void:
 	var dark := _material(Color("#1b333e"))
@@ -137,7 +160,8 @@ func restore() -> void:
 	gone = false
 	health = capacity
 	plate.show()
-	shape.set_deferred("disabled", false)
+	for collider in _plate_parts:
+		collider.set_deferred("disabled", false)
 	if is_instance_valid(debris):
 		debris.hide()
 
@@ -146,10 +170,31 @@ func _down() -> void:
 		return
 	gone = true
 	plate.hide()
-	shape.set_deferred("disabled", true)
+	for collider in _plate_parts:
+		collider.set_deferred("disabled", true)
 	if is_instance_valid(debris):
 		debris.show()
 	disabled.emit()
+
+func _plate_box(size: Vector3, at: Vector3) -> CollisionShape3D:
+	var bounds := BoxShape3D.new()
+	bounds.size = size
+	var collider := _collide(self, bounds, at)
+	_plate_parts.append(collider)
+	return collider
+
+func _solid_box(body: StaticBody3D, size: Vector3, at: Vector3, material: Material) -> void:
+	var bounds := BoxShape3D.new()
+	bounds.size = size
+	_collide(body, bounds, at)
+	_box(body, size, at, material)
+
+func _collide(body: StaticBody3D, bounds: Shape3D, at: Vector3) -> CollisionShape3D:
+	var collider := CollisionShape3D.new()
+	collider.shape = bounds
+	collider.position = at
+	body.add_child(collider)
+	return collider
 
 func _box(parent: Node3D, size: Vector3, at: Vector3, mat: Material) -> MeshInstance3D:
 	var model := MeshInstance3D.new()

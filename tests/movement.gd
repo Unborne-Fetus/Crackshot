@@ -17,7 +17,7 @@ func expect(report: String, yes: bool) -> void:
 	if not yes:
 		failed += 1
 func check() -> void:
-	for a in ["move_left", "move_right", "move_forward", "move_back", "crouch", "jump", "sprint"]:
+	for a in ["move_left", "move_right", "move_forward", "move_back", "crouch", "jump", "sprint", "lean_left", "lean_right"]:
 		InputMap.add_action(a)
 	fixture(Vector3(0,-0.5,0), Vector3(100,1,100))
 	# Closet begins just ahead of initial position but within a short slide step.
@@ -220,6 +220,89 @@ func check() -> void:
 	Input.action_release("move_forward")
 	Engine.max_fps = old_fps_limit
 	expect("the rendered camera advances between fixed player physics updates", translated_between_ticks)
+
+	p.reset_player(Vector3(-29,0.12,0))
+	motion.screen_relative = Vector2(255.0, -132.0)
+	p._apply_mouse_motion(motion, true)
+	expect("a deliberate quick Web flick still changes yaw and pitch immediately",
+		p.rotation.y < -0.5 and -p.camera.global_basis.z.y > 0.20)
+	var aim_before_warp: Vector3 = p.camera.global_basis.z
+	var eye_before_warp: Vector3 = p.camera.global_position
+	motion.screen_relative = Vector2(1498.0, 561.0)
+	p._apply_mouse_motion(motion, true)
+	motion.screen_relative = Vector2(-1502.0, -574.0)
+	p._apply_mouse_motion(motion, true)
+	expect("Web viewport-sized input and reciprocal snapback leave aim and eye unchanged",
+		p.camera.global_basis.z.is_equal_approx(aim_before_warp) and p.camera.global_position.is_equal_approx(eye_before_warp))
+	motion.screen_relative = Vector2(1498.0, 0.0)
+	p._apply_mouse_motion(motion)
+	expect("without the Web guard, the injected packet reproduces a near-half-turn",
+		p.camera.global_basis.z.dot(aim_before_warp) < -0.75)
+	p.reset_player(Vector3(-29,0.12,0))
+	p.rotation.y = PI - 0.018
+	motion.screen_relative = Vector2.ZERO
+	p._apply_mouse_motion(motion)
+	var aim_before_wrap: Vector3 = p.camera.global_basis.z
+	motion.screen_relative = Vector2(-21.0, 0.0)
+	p._apply_mouse_motion(motion)
+	expect("crossing the +pi/-pi yaw seam keeps the camera angle continuous",
+		p.rotation.y < -3.0 and p.camera.global_basis.z.dot(aim_before_wrap) > 0.99)
+
+	p.reset_player(Vector3(-30,0.12,0))
+	for i in 24:
+		await physics_frame
+	var unleaned_eye: Vector3 = p.camera.global_position
+	var feet_at_lean: Vector3 = p.global_position
+	Input.action_press("lean_left")
+	for i in 34:
+		await physics_frame
+	expect("holding lean left shifts only the view", p.camera.global_position.x < unleaned_eye.x - 0.48
+		and p.global_position.is_equal_approx(feet_at_lean) and p.camera.global_basis.y.x < -0.03)
+	Input.action_release("lean_left")
+	for i in 34:
+		await physics_frame
+	expect("releasing lean smoothly returns to center", absf(p.camera.global_position.x - unleaned_eye.x) < 0.01)
+	fixture(Vector3(-29.50,1.35,0), Vector3(0.12,2.7,3))
+	for i in 4:
+		await physics_frame
+	Input.action_press("lean_right")
+	for i in 34:
+		await physics_frame
+	expect("the view leans beside a wall without crossing it or moving the body",
+		p.camera.global_position.x > -29.75 and p.camera.global_position.x < -29.64
+		and p.global_position.is_equal_approx(feet_at_lean))
+	Input.action_press("lean_left")
+	for i in 31:
+		await physics_frame
+	expect("holding both lean buttons centers the view", absf(p.camera.global_position.x - unleaned_eye.x) < 0.01)
+	Input.action_release("lean_left")
+	Input.action_release("lean_right")
+
+	p.reset_player(Vector3(-36,0.12,0))
+	var steps: Array[StringName] = []
+	p.footstep.connect(func(gait: StringName) -> void: steps.append(gait))
+	for i in 20:
+		await physics_frame
+	expect("idle creates no steps and four original WAVs are ready",
+		steps.is_empty() and p._step_samples.size() == 4 and p._step_samples[0].data.size() > 1000)
+	Input.action_press("move_forward")
+	var minimum_eye: float = INF
+	var maximum_eye: float = -INF
+	for i in 90:
+		await physics_frame
+		minimum_eye = minf(minimum_eye, p.camera.global_position.y)
+		maximum_eye = maxf(maximum_eye, p.camera.global_position.y)
+	expect("steady walk stays vertically smooth with distance-driven footstep playback",
+		maximum_eye - minimum_eye < 0.002 and steps.size() >= 3 and steps.count(&"walk") == steps.size())
+	var last_step_count := steps.size()
+	Input.action_press("jump")
+	for i in 30:
+		await physics_frame
+	expect("in-air movement produces no grounded footsteps", steps.size() == last_step_count)
+	Input.action_release("jump")
+	Input.action_release("move_forward")
+	p.active = false
+	expect("pause immediately stops any footstep tail", not p._step_audio.playing)
 	if failed == 0:
-		print("CRACKSHOT MOVEMENT PASS: states, slide-jump, double-jump, ceiling, pause, raw look, and scope")
+		print("CRACKSHOT MOVEMENT PASS: movement, scope, browser look guard, lean clearance, and footsteps")
 	quit(0 if failed == 0 else 1)
