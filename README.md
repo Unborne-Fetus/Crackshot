@@ -4,11 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
-## Field Test 10 (v0.10.0)
+## Field Test 11 (v0.11.0)
 
-- Sprint is **30 mph** at full speed on level ground. Pressure Hall opens in a furnished dispatch bay with equipment panels, benches, lighting and new wayfinding.
-- The tutorial shutter opens to Ashfall Yard, whose basin gate now leads straight into a continuous **15-square-mile** wilderness (about 3.87 miles per side). Follow trails between eight outposts and seven villages, with ridgelines, valleys, pine forests, lakes and a river along the way. Hold **M** outdoors in the Basin for the terrain atlas and nearest landmark.
-- Practice dummies carry separate training carbines. In the field, three nonliving Ash Remnant forms replace the dummies. Four dummy shot deaths and three spectral dispersals are distinct from melee finishers. Six close-range finishes now include kicks, checks, shoves and a sweep using the equipped weapon, not just grabs and punches.
+- Sprint remains **30 mph**. The tutorial and Ashfall Yard lead to a continuous **40-square-mile** alien Basin. Follow surveyed routes across glass plains, violet uplands, chitin reefs, brine and crystal anomalies under a ringed giant. Hold **M** for the biome atlas and nearest settlement, post or anomaly.
+- The armed training dummies now follow the familiar safety-test mannequin silhouette: molded orange face and limbs, yellow/black calibration circles, mechanical neck and ribbed waist. They retain separate training carbines. Six melee finishers and seven shot-death animations are unchanged.
+- The pistol and Deadlock keep their prior strengths. The shotgun handles close groups and heavy breaches; the automatic interrupts an enemy's windup with three quick hits; the rifle reaches 165 m (about 541 ft) and pierces lined-up targets but not solid cover.
+- Terrain, props and encounters stream in spatially; the Web build can reduce 3D render resolution under sustained load without lowering HUD or atlas sharpness.
 
 Four rebuilt weapon silhouettes and animated reloads, distance-based footfalls, movement camera bob (stronger while sprinting), directional dashing, and a lower impact grenade arc. The build version is shown in the pause menu. Range signage uses feet. Widescreen and ultrawide viewports expand the range without stretching the image or moving HUD elements away from their corners.
 

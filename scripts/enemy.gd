@@ -38,6 +38,8 @@ var _shot_death_style := 0
 var _shot_death_direction := 1.0
 var _shot_death_duration := 0.9
 var _hit_flash: Tween
+var _pressure_time := 0.0
+var _pressure_push := Vector3.ZERO
 var trace: MeshInstance3D
 var trace_strength := 0.0
 var cooldown := 1.2
@@ -93,49 +95,110 @@ func _ready() -> void:
 	active = true
 
 func _build_dummy() -> void:
-	var rubber := _mat(Color("#242724"), 0.0, 0.04)
-	var elastomer := _mat(Color("#45423a"), 0.0, 0.0)
-	var ochre := _mat(Color("#db9a3d"), 0.0, 0.0)
-	ochre.roughness = 0.49
-	var edge := _mat(Color("#b97831"), 0.0, 0.02)
-	var hazard := _mat(Color("#ffdb57"), 0.16, 0.03)
-	var color := Color("#79e5bd") if max_health < 100.0 else (Color("#ff694c") if max_health > 180.0 else Color("#ffe08e"))
-	visor = _mat(color, 1.2, 0.02)
-	body_mat = ochre
+	# Molded orange impact-test shells over gray articulated hardware, not armor.
+	var orange := _mat(Color("#ef861f"), 0.0, 0.0)
+	orange.roughness = 0.38
+	var seams := _mat(Color("#a85419"), 0.0, 0.0)
+	var bellows := _mat(Color("#333535"), 0.0, 0.03)
+	var gray := _mat(Color("#697478"), 0.0, 0.13)
+	var chrome := _mat(Color("#a3acaf"), 0.0, 0.20)
+	chrome.roughness = 0.35
+	var black := _mat(Color("#191b19"), 0.0, 0.0)
+	var yellow := _mat(Color("#f8ef59"), 0.05, 0.0)
+	var lamp := Color("#79e5bd") if max_health < 100.0 else (Color("#ff694c") if max_health > 180.0 else Color("#ffe08e"))
+	visor = _mat(lamp, 1.2, 0.02)
+	body_mat = orange
 	var torso := _finisher_torso
-	_sphere(torso, Vector3(0.57, 0.44, 0.36), Vector3(0, 0.28, 0.0), ochre)
-	_shell(torso, Vector3(0.485, 0.274, 0.092), Vector3(0, 0.28, -0.133), ochre, 0.059)
-	_shell(torso, Vector3(0.329, 0.241, 0.055), Vector3(0, 0.26, 0.151), elastomer, 0.052)
-	for rib in 3:
-		_shell(torso, Vector3(0.278, 0.022, 0.032), Vector3(0, 0.185 + rib * 0.061, 0.179), rubber, 0.009)
-	_shell(torso, Vector3(0.31, 0.044, 0.022), Vector3(0, 0.155, -0.177), rubber, 0.019)
-	_label(torso, "D–%02d  //  TEST" % roundi(max_health / 10.0), Vector3(0.00, 0.153, -0.191), Color("#f3d8a0"), 0.0015)
-	for side: float in [-1.0, 1.0]:
-		_shell(torso, Vector3(0.12, 0.043, 0.037), Vector3(0.165 * side, 0.427, -0.111), edge, 0.014)
-		_cylinder(torso, 0.019, 0.008, Vector3(side * 0.187, 0.224, -0.178), elastomer, Vector3(PI * 0.5, 0, 0))
-	_shell(torso, Vector3(0.43, 0.17, 0.28), Vector3(0, -0.055, 0), edge, 0.048)
-	for ring: int in range(3):
-		_cylinder(torso, 0.13 + ring * 0.014, 0.026, Vector3(0, 0.045 + ring * 0.041, 0), rubber, Vector3.ZERO)
-	_cylinder(torso, 0.069, 0.145, Vector3(0, 0.487, 0), rubber, Vector3.ZERO)
-	_head = _pivot(torso, "MoldedTestHead", Vector3(0, 0.581, 0))
-	_sphere(_head, Vector3(0.314, 0.365, 0.304), Vector3(0, 0.01, 0.009), ochre)
-	_shell(_head, Vector3(0.202, 0.114, 0.048), Vector3(0, 0.011, -0.131), ochre, 0.029)
-	_shell(_head, Vector3(0.175, 0.018, 0.026), Vector3(0, -0.078, -0.175), edge, 0.007)
-	_shell(_head, Vector3(0.189, 0.023, 0.02), Vector3(0, 0.083, -0.133), rubber, 0.007)
-	_sphere(_head, Vector3(0.238, 0.18, 0.22), Vector3(0, -0.072, -0.077), ochre)
-	_sphere(_head, Vector3(0.066, 0.086, 0.073), Vector3(0, -0.010, -0.157), edge)
-	for side: float in [-1.0, 1.0]:
-		_sphere(_head, Vector3(0.060, 0.086, 0.049), Vector3(side * 0.086, 0.050, -0.120), edge)
-		_cylinder(_head, 0.057, 0.033, Vector3(side * 0.148, 0.025, 0), rubber, Vector3(0, 0, PI * 0.5))
-		_cylinder(_head, 0.028, 0.038, Vector3(side * 0.151, 0.025, 0), elastomer, Vector3(0, 0, PI * 0.5))
-		_test_disc(_head, Vector3(side * 0.113, 0.092, -0.096), 0.032, rubber, hazard)
-		_make_dummy_limb(side, ochre, rubber, hazard)
-	_box(_head, Vector3(0.183, 0.019, 0.027), Vector3(0, 0.160, -0.096), rubber)
-	_box(_head, Vector3(0.095, 0.016, 0.028), Vector3(0, 0.162, -0.111), hazard)
-	_test_disc(torso, Vector3(-0.112, 0.310, -0.183), 0.084, rubber, hazard)
-	_test_disc(torso, Vector3(0.0, 0.298, 0.189), 0.091, rubber, hazard, true)
-	_test_disc(_head, Vector3(0.0, 0.125, -0.126), 0.043, rubber, hazard)
+	_loft(torso, "TaperedThorax", Vector3.ZERO, [
+		Vector4(0.235, 0.148, 0.080, 0.008), Vector4(0.275, 0.174, 0.113, -0.004),
+		Vector4(0.356, 0.186, 0.132, 0.001), Vector4(0.472, 0.219, 0.154, 0.002),
+		Vector4(0.537, 0.235, 0.122, 0.007), Vector4(0.575, 0.182, 0.098, 0.010),
+		Vector4(0.619, 0.076, 0.060, 0.013)], orange, 24, 1)
+	var waist := _pivot(torso, "RibbedRubberWaist", Vector3(0, 0.146, 0.013))
+	_loft(waist, "FlexCore", Vector3.ZERO, [
+		Vector4(-0.080, 0.152, 0.104, 0.006), Vector4(-0.036, 0.145, 0.101, 0.005),
+		Vector4(0.050, 0.139, 0.093, 0.004), Vector4(0.110, 0.150, 0.080, 0.003)], bellows, 20)
+	for rib in 8:
+		var edge := _pivot(waist, "BellowsRib", Vector3(0, -0.064 + rib * 0.023, 0))
+		_loft(edge, "", Vector3.ZERO, [
+			Vector4(-0.007, 0.143, 0.087, 0.0), Vector4(-0.003, 0.153, 0.102, 0.0),
+			Vector4(0.004, 0.152, 0.101, 0.0), Vector4(0.009, 0.142, 0.087, 0.0)], gray if rib % 3 == 0 else bellows, 20)
+	_loft(torso, "MoldedPelvicShield", Vector3.ZERO, [
+		Vector4(-0.135, 0.049, 0.057, -0.028), Vector4(-0.094, 0.094, 0.090, -0.016),
+		Vector4(-0.030, 0.168, 0.126, 0.002), Vector4(0.047, 0.166, 0.122, 0.003),
+		Vector4(0.076, 0.151, 0.103, 0.005)], orange, 24, 1)
+	var neck := _pivot(torso, "ExposedInstrumentedNeck", Vector3(0, 0.651, 0.013))
+	_cylinder(neck, 0.042, 0.104, Vector3.ZERO, gray, Vector3.ZERO)
+	for ring in 4:
+		_cylinder(neck, 0.052 - ring * 0.001, 0.013, Vector3(0, -0.044 + ring * 0.029, 0), chrome, Vector3.ZERO)
+	_head = _pivot(torso, "MoldedTestHead", Vector3(0, 0.711, 0.013))
+	_loft(_head, "SculptedOrangeFace", Vector3.ZERO, [
+		Vector4(-0.033, 0.040, 0.042, -0.036), Vector4(-0.015, 0.058, 0.052, -0.028),
+		Vector4(0.013, 0.068, 0.067, -0.013), Vector4(0.047, 0.078, 0.085, 0.0),
+		Vector4(0.082, 0.092, 0.093, 0.012), Vector4(0.119, 0.093, 0.091, 0.014),
+		Vector4(0.155, 0.084, 0.086, 0.016), Vector4(0.187, 0.051, 0.058, 0.015),
+		Vector4(0.194, 0.015, 0.019, 0.015)], orange, 36, 2)
+	# Subtle molded mouth line and sockets: no painted eyes, no visor or faceplate.
+	_sphere(_head, Vector3(0.046, 0.006, 0.005), Vector3(0, 0.010, -0.081), seams)
+	for side: float in [-1., 1.]:
+		var temple := _pivot(_head, "CalibrationTempleL" if side < 0.0 else "CalibrationTempleR", Vector3(side * 0.090, 0.113, -0.007))
+		temple.rotation.y = -side * PI * 0.5
+		_test_disc(temple, Vector3.ZERO, 0.034, black, yellow)
+		_make_dummy_limb(side, orange, seams, bellows, gray, chrome, black, yellow)
+	var chest_mark := _pivot(torso, "CalibrationChest", Vector3(0.0, 0.475, -0.154))
+	_test_disc(chest_mark, Vector3.ZERO, 0.046, black, yellow)
+	var back_mark := _pivot(torso, "CalibrationBack", Vector3(0.0, 0.474, 0.154))
+	_test_disc(back_mark, Vector3.ZERO, 0.039, black, yellow, true)
 	_build_training_carbine()
+
+func _loft(parent: Node3D, part_name: String, at: Vector3, bands: Array[Vector4], paint: Material, sides: int, profile: int = 0) -> void:
+	# Data per level: elevation, half-width, half-depth, fore/aft shift.
+	# A continuous skin keeps the vinyl forms smooth apart from actual hinge gaps.
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	surface.set_smooth_group(0)
+	var levels: Array[PackedVector3Array] = []
+	for band in bands:
+		var loop := PackedVector3Array()
+		for i in sides:
+			var angle := TAU * i / sides
+			var cos_a := cos(angle)
+			var sin_a := sin(angle)
+			var x := cos_a * band.y
+			var z := sin_a * band.z + band.w
+			var y := band.x
+			if profile == 2 and sin_a < -0.50:
+				var nose := exp(-pow(x / 0.018, 2.0)) * exp(-pow((y - 0.050) / 0.029, 2.0))
+				var sockets := exp(-pow((absf(x) - 0.038) / 0.021, 2.0)) * exp(-pow((y - 0.090) / 0.019, 2.0))
+				z -= 0.035 * nose - 0.011 * sockets
+			elif profile == 1:
+				# Flatten the frontal panel, round the edge, and scallop the thorax at the waist.
+				z = signf(sin_a) * pow(absf(sin_a), 0.68) * band.z + band.w
+				if sin_a < -0.35 and y > 0.22 and y < 0.28:
+					y += 0.029 * exp(-pow(x / 0.068, 2.0))
+			loop.append(Vector3(x, y, z))
+		levels.append(loop)
+	for row in range(levels.size() - 1):
+		for i in sides:
+			var j := (i + 1) % sides
+			var a := levels[row][i]
+			var b := levels[row][j]
+			var c := levels[row + 1][j]
+			var d := levels[row + 1][i]
+			for vertex in [a, b, c, a, c, d]:
+				surface.add_vertex(vertex)
+	var first := levels[0]
+	var last := levels[levels.size() - 1]
+	var bottom := Vector3(0, bands[0].x, bands[0].w)
+	var top := Vector3(0, bands[bands.size() - 1].x, bands[bands.size() - 1].w)
+	for i in sides:
+		var j := (i + 1) % sides
+		for vertex in [bottom, first[j], first[i], top, last[i], last[j]]:
+			surface.add_vertex(vertex)
+	surface.generate_normals()
+	var shell := _sized_mesh(parent, surface.commit(), Vector3.ONE, at, paint)
+	if not part_name.is_empty():
+		shell.name = part_name
 
 func _build_training_carbine() -> void:
 	# A removable range prop, carried at the right glove's grip rather than
@@ -144,7 +207,7 @@ func _build_training_carbine() -> void:
 	var blue := _mat(Color("#44718b"), 0.0, 0.1)
 	var orange := _mat(Color("#fc7333"), 0.18, 0.0)
 	var rubber := _mat(Color("#151817"), 0.0, 0.0)
-	carried_carbine = _pivot(_forearms[1], "CarriedPracticeCarbine", Vector3(0.00, -0.249, -0.002))
+	carried_carbine = _pivot(_forearms[1], "CarriedPracticeCarbine", Vector3(0.00, -0.271, -0.009))
 	carried_carbine.rotation.x = -1.51
 	var receiver := _pivot(carried_carbine, "CarbineReceiver", Vector3(0, 0.092, -0.034))
 	_shell(receiver, Vector3(0.126, 0.126, 0.265), Vector3.ZERO, graphite, 0.023)
@@ -166,33 +229,66 @@ func _build_training_carbine() -> void:
 	cannon = _pivot(receiver, "Muzzle", Vector3(0, 0.018, -0.422))
 	_label(receiver, "SIM", Vector3(0.066, 0.014, -0.078), Color("#deeff2"), 0.0011, Vector3(0, PI * 0.5, 0))
 
-func _make_dummy_limb(side: float, ochre: Material, rubber: Material, hazard: Material) -> void:
-	var arm := _pivot(_finisher_torso, "HingedShoulderL" if side < 0 else "HingedShoulderR", Vector3(side * 0.265, 0.378, 0))
+func _make_dummy_limb(side: float, orange: Material, seams: Material, bellows: Material, gray: Material, chrome: Material, black: Material, yellow: Material) -> void:
+	var arm := _pivot(_finisher_torso, "HingedShoulderL" if side < 0 else "HingedShoulderR", Vector3(side * 0.254, 0.523, 0.013))
 	_arms.append(arm)
-	_sphere(arm, Vector3(0.162, 0.156, 0.165), Vector3.ZERO, rubber)
-	_sphere(arm, Vector3(0.196, 0.149, 0.180), Vector3(side * 0.012, -0.036, -0.004), ochre)
-	_shell(arm, Vector3(0.157, 0.216, 0.162), Vector3(0, -0.130, 0), ochre, 0.027)
-	_test_disc(arm, Vector3(0, -0.103, -0.085), 0.042, rubber, hazard)
-	var elbow := _pivot(arm, "HingedElbow", Vector3(0, -0.232, 0))
+	_sphere(arm, Vector3(0.115, 0.105, 0.110), Vector3.ZERO, chrome)
+	_cylinder(arm, 0.030, 0.074, Vector3(-side * 0.041, 0, 0), gray, Vector3(0, 0, PI * 0.5))
+	_loft(arm, "MoldedUpperArm", Vector3.ZERO, [
+		Vector4(-0.246, 0.039, 0.044, 0.0), Vector4(-0.218, 0.048, 0.061, 0.002),
+		Vector4(-0.105, 0.062, 0.065, 0.007), Vector4(-0.042, 0.057, 0.057, 0.006),
+		Vector4(-0.021, 0.043, 0.045, 0.003)], orange, 16)
+	var elbow := _pivot(arm, "HingedElbow", Vector3(0, -0.252, 0))
 	_forearms.append(elbow)
-	_cylinder(elbow, 0.071, 0.143, Vector3.ZERO, rubber, Vector3(0, 0, PI * 0.5))
-	_shell(elbow, Vector3(0.128, 0.205, 0.132), Vector3(0, -0.133, 0), ochre, 0.028)
-	_shell(elbow, Vector3(0.114, 0.111, 0.128), Vector3(0, -0.252, -0.013), rubber, 0.023)
-	for i in 3:
-		_shell(elbow, Vector3(0.095, 0.016, 0.028), Vector3(0, -0.234 - i * 0.021, -0.069), ochre, 0.005)
-	var leg := _pivot(_visual_root, "HingedHipL" if side < 0 else "HingedHipR", Vector3(side * 0.139, 0.641, 0))
+	_cylinder(elbow, 0.035, 0.114, Vector3.ZERO, gray, Vector3(0, 0, PI * 0.5))
+	_cylinder(elbow, 0.020, 0.120, Vector3.ZERO, chrome, Vector3(0, 0, PI * 0.5))
+	_loft(elbow, "MoldedForearm", Vector3.ZERO, [
+		Vector4(-0.218, 0.027, 0.031, -0.003), Vector4(-0.175, 0.036, 0.040, 0.003),
+		Vector4(-0.096, 0.052, 0.056, 0.006), Vector4(-0.047, 0.049, 0.051, 0.003),
+		Vector4(-0.021, 0.035, 0.039, 0.0)], orange, 16)
+	_sphere(elbow, Vector3(0.055, 0.048, 0.060), Vector3(0, -0.228, 0), chrome)
+	var hand := _pivot(elbow, "MoldedHand", Vector3(0, -0.247, -0.009))
+	_sphere(hand, Vector3(0.066, 0.083, 0.057), Vector3(0, -0.019, -0.005), orange)
+	for digit in 4:
+		var finger := _sized_mesh(hand, _unit_sphere(), Vector3(0.014, 0.064 - absf(digit - 1.4) * 0.009, 0.017), Vector3((digit - 1.5) * 0.014, -0.062, -0.014 if side > 0 else -0.004), orange)
+		finger.rotation.x = -0.74 if side > 0.0 else -0.18
+	_sphere(hand, Vector3(0.022, 0.046, 0.028), Vector3(-side * 0.034, -0.019, -0.011), seams)
+	var leg := _pivot(_visual_root, "HingedHipL" if side < 0 else "HingedHipR", Vector3(side * 0.111, 0.724, 0.011))
 	if side < 0.0:
 		leg_left = leg
 	else:
 		leg_right = leg
-	_shell(leg, Vector3(0.169, 0.257, 0.181), Vector3(0, -0.124, 0), ochre, 0.042)
-	var knee := _pivot(leg, "HingedKnee", Vector3(0, -0.258, 0))
+	_sphere(leg, Vector3(0.154, 0.145, 0.154), Vector3.ZERO, bellows)
+	_loft(leg, "MoldedUpperLeg", Vector3.ZERO, [
+		Vector4(-0.338, 0.048, 0.058, 0.002), Vector4(-0.302, 0.063, 0.067, 0.000),
+		Vector4(-0.204, 0.074, 0.085, -0.001), Vector4(-0.083, 0.087, 0.093, 0.005),
+		Vector4(-0.038, 0.076, 0.077, 0.005)], orange, 18)
+	var hip_stamp := _pivot(leg, "CalibrationHip", Vector3(side * 0.086, -0.082, 0))
+	hip_stamp.rotation.y = -side * PI * 0.5
+	_test_disc(hip_stamp, Vector3.ZERO, 0.031, black, yellow)
+	var knee := _pivot(leg, "HingedKnee", Vector3(0, -0.340, 0.004))
 	_knees.append(knee)
-	_cylinder(knee, 0.083, 0.171, Vector3.ZERO, rubber, Vector3(0, 0, PI * 0.5))
-	_sphere(knee, Vector3(0.122, 0.171, 0.039), Vector3(0, -0.043, -0.087), hazard)
-	_shell(knee, Vector3(0.136, 0.240, 0.139), Vector3(0, -0.160, 0), ochre, 0.031)
-	_shell(knee, Vector3(0.174, 0.107, 0.253), Vector3(0, -0.298, -0.048), ochre, 0.031)
-	_shell(knee, Vector3(0.184, 0.050, 0.263), Vector3(0, -0.343, -0.054), rubber, 0.019)
+	_cylinder(knee, 0.043, 0.132, Vector3.ZERO, gray, Vector3(0, 0, PI * 0.5))
+	_cylinder(knee, 0.023, 0.135, Vector3.ZERO, chrome, Vector3(0, 0, PI * 0.5))
+	_shell(knee, Vector3(0.055, 0.097, 0.026), Vector3(0, 0.002, -0.045), bellows, 0.018)
+	_loft(knee, "MoldedLowerLeg", Vector3.ZERO, [
+		Vector4(-0.294, 0.031, 0.038, 0.012), Vector4(-0.233, 0.039, 0.055, 0.007),
+		Vector4(-0.132, 0.055, 0.068, 0.007), Vector4(-0.053, 0.061, 0.060, 0.004),
+		Vector4(-0.026, 0.047, 0.051, 0.004)], orange, 18)
+	_cylinder(knee, 0.029, 0.088, Vector3(0, -0.306, 0.013), chrome, Vector3(0, 0, PI * 0.5))
+	_loft(knee, "MoldedFoot", Vector3(0, -0.355, -0.048), [
+		Vector4(-0.024, 0.062, 0.104, -0.007), Vector4(-0.012, 0.068, 0.108, -0.007),
+		Vector4(0.015, 0.058, 0.105, -0.006), Vector4(0.031, 0.037, 0.064, 0.019),
+		Vector4(0.044, 0.030, 0.040, 0.045)], orange, 16)
+	_shell(knee, Vector3(0.119, 0.012, 0.184), Vector3(0, -0.380, -0.054), seams, 0.004)
+
+func _unit_sphere() -> SphereMesh:
+	var mesh := SphereMesh.new()
+	mesh.radius = 0.50
+	mesh.height = 1.0
+	mesh.radial_segments = 10
+	mesh.rings = 6
+	return mesh
 
 func _build_remnant() -> void:
 	var shape := remnant_archetype
@@ -273,6 +369,8 @@ func reset_enemy() -> void:
 	strafe_sign = 1.0
 	side_timer = 0.0
 	phase = 0.0
+	_pressure_time = 0.0
+	_pressure_push = Vector3.ZERO
 	_shot_death_time = -1.0
 	_visual_root.transform = Transform3D.IDENTITY
 	_finisher_torso.scale = Vector3.ONE
@@ -331,7 +429,21 @@ func _begin_shot_death() -> void:
 	_shot_death_duration = (0.66 + float(_shot_death_style) * 0.12) if exterior_creature else (0.78 + float(_shot_death_style) * 0.13)
 	_warning_off_for_death()
 
+func apply_shot_pressure(direction: Vector3, duration: float, impulse: float) -> void:
+	# These are fictional game balance effects. The body's normal movement
+	# solve handles contact and zone limits; this never teleports a target.
+	if not enabled or _finisher_held or duration <= 0.0:
+		return
+	_pressure_time = maxf(_pressure_time, minf(duration, 0.66))
+	var planar := Vector3(direction.x, 0.0, direction.z)
+	if planar.length_squared() > 0.0001 and impulse > 0.0:
+		_pressure_push = (planar.normalized() * impulse).limit_length(7.0)
+	warning = 0.0
+	visor.emission_energy_multiplier = 1.2
+
 func _warning_off_for_death() -> void:
+	_pressure_time = 0.0
+	_pressure_push = Vector3.ZERO
 	warning = 0.0
 	_recoil = 0.0
 	velocity = Vector3.ZERO
@@ -409,6 +521,8 @@ func _advance_shot_death(delta: float) -> void:
 
 func begin_finisher(actor_at: Vector3) -> void:
 	_finisher_held = true
+	_pressure_time = 0.0
+	_pressure_push = Vector3.ZERO
 	velocity = Vector3.ZERO
 	warning = 0.0
 	_recoil = 0.0
@@ -515,8 +629,16 @@ func _physics_process(delta: float) -> void:
 		var leash := smoothstep(GUARD_RADIUS * 0.72, GUARD_RADIUS, home_distance)
 		goal -= outward * (maxf(0.0, goal.dot(outward)) + 0.45) * leash
 
+	var under_pressure := _pressure_time > 0.0
 	var speed := goal.limit_length(1.0) * 4.5
 	var acceleration := 14.0 if sees_player else 30.0
+	if under_pressure:
+		speed = _pressure_push
+		acceleration = 65.0
+		_pressure_time = maxf(0.0, _pressure_time - delta)
+		_pressure_push = _pressure_push.move_toward(Vector3.ZERO, 10.0 * delta)
+		if _pressure_time <= 0.0:
+			_pressure_push = Vector3.ZERO
 	velocity.x = move_toward(velocity.x, speed.x, acceleration * delta)
 	velocity.z = clampf(
 		move_toward(velocity.z, speed.z, acceleration * delta),
@@ -535,7 +657,7 @@ func _physics_process(delta: float) -> void:
 	_pose_motion(stride)
 
 	cooldown = maxf(0, cooldown - delta)
-	var can_fire := sees_player and distance < 21.0 and _visible_target(destination)
+	var can_fire := not under_pressure and sees_player and distance < 21.0 and _visible_target(destination)
 	if not can_fire:
 		warning = 0.0
 		visor.emission_energy_multiplier = 1.2
@@ -578,6 +700,7 @@ func _pose_motion(stride: float) -> void:
 		leg_right.rotation.x = -leg_left.rotation.x
 		for i: int in range(_knees.size()):
 			_knees[i].rotation.x = maxf(0.0, beat * (-1.0 if i == 0 else 1.0)) * stride * 0.46
+	_finisher_torso.rotation.x -= minf(_pressure_time, 0.3) * 0.86
 	for i: int in range(_arms.size()):
 		var side: float = -1.0 if i == 0 else 1.0
 		var raised: float = 0.63 if exterior_creature else 1.02

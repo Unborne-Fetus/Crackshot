@@ -2,10 +2,11 @@ extends Control
 ## Hold-to-view field map, rendered from the actual basin's elevation sampler.
 const World = preload("res://scripts/open_world.gd")
 const MAP_SIZE := 96
-const INK := Color("#e0f4e5")
+const INK := Color("#ece9fd")
 const AQUA := Color("#8ef4de")
-const GRID := Color("#b1d4bf42")
+const GRID := Color("#cfbddf37")
 const AMBER := Color("#ffd575")
+const ANOMALY := Color("#ef9dfa")
 
 var terrain: Node3D
 var actor: Node3D
@@ -17,7 +18,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_survey = Image.create_empty(MAP_SIZE, MAP_SIZE, false, Image.FORMAT_RGB8)
-	_survey.fill(Color("#243b44"))
+	_survey.fill(Color("#292539"))
 	_texture = ImageTexture.create_from_image(_survey)
 
 func _process(_delta: float) -> void:
@@ -29,11 +30,12 @@ func _process(_delta: float) -> void:
 			for x in MAP_SIZE:
 				var p := Vector2((float(x) / (MAP_SIZE - 1) - 0.5) * World.SIDE_METERS, float(y) / (MAP_SIZE - 1) * World.SIDE_METERS)
 				var h: float = terrain.height_at(p)
-				var c := Color("#27443d").lerp(Color("#73917a"), smoothstep(-3.0, 140.0, h))
+				var biome: int = terrain.biome_at(p)
+				var c: Color = World.BIOME_BASE[biome].lerp(World.BIOME_HIGH[biome], smoothstep(-3.0, 140.0, h))
 				if h > 125.0:
-					c = c.lerp(Color("#d4e0d2"), smoothstep(125.0, 360.0, h))
+					c = c.lerp(Color("#ead5d0"), smoothstep(125.0, 360.0, h))
 				if h < World.WATER_LEVEL - 0.10:
-					c = Color("#347f8a").lerp(Color("#295569"), smoothstep(3.0, 12.0, -h))
+					c = Color("#4bb6c2").lerp(Color("#263d85"), smoothstep(3.0, 12.0, -h))
 				elif h > 13.0 and fposmod(h, 34.0) < 3.0:
 					c = c.darkened(0.14)
 				_survey.set_pixel(x, y, c)
@@ -67,18 +69,24 @@ func _draw() -> void:
 	var nearest := ""
 	var nearest_distance := INF
 	var player_at := Vector2(actor.global_position.x, World.NORTH - actor.global_position.z)
+	if side >= 420.0:
+		var region: String = World.REGION_NAMES[int(terrain.biome_at(player_at))]
+		draw_string(font, Vector2(map.end.x - 155.0, map.position.y - 20.0), region, HORIZONTAL_ALIGNMENT_RIGHT, 159, 12, ANOMALY)
 	for data: Array in World.POIS:
 		var at: Vector2 = data[1]
 		var center := _screen(at, map)
 		var is_village: bool = data[2] == "village"
+		var is_anomaly: bool = data[2] == "anomaly"
 		draw_circle(center, 6.1, Color("#12212a"), true, -1, true)
 		if is_village:
 			draw_circle(center, 3.8, AQUA, true, -1, true)
+		elif is_anomaly:
+			draw_colored_polygon(PackedVector2Array([center+Vector2(0,-4),center+Vector2(-4,3),center+Vector2(4,3)]), ANOMALY)
 		else:
 			draw_set_transform(center, PI * 0.25)
 			draw_rect(Rect2(-3.0, -3.0, 6.0, 6.0), AMBER)
 			draw_set_transform(Vector2.ZERO)
-		if side >= 420.0:
+		if side >= 500.0 and (is_village or at.distance_to(player_at) < 1300.0):
 			var words: String = data[0].capitalize()
 			var right := center.x < map.end.x - 125.0
 			var name_width := font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
@@ -97,6 +105,11 @@ func _draw() -> void:
 	var bottom := map.end.y + 30.0
 	var distance_text := "%.0f ft" % (nearest_distance * 3.28084) if nearest_distance < 161.0 else "%.2f mi" % (nearest_distance / 1609.344)
 	draw_string(font, Vector2(map.position.x - 9.0, bottom), "Nearest: %s · %s" % [nearest, distance_text], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, INK)
+	if side > 430.0:
+		var legend := Vector2(map.end.x - 188.0, bottom)
+		draw_string(font, legend, "●  Settlement", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, AQUA)
+		draw_string(font, legend + Vector2(81,0), "◆  Post", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, AMBER)
+		draw_string(font, legend + Vector2(133,0), "▲  Anomaly", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ANOMALY)
 	draw_string(font, map.position + Vector2(side - 23.0, 26.0), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, INK)
 	var one_mile := side * 1609.344 / World.SIDE_METERS
 	var scale_at := Vector2(map.end.x - one_mile - 12.0, map.end.y - 15.0)

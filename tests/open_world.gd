@@ -24,10 +24,15 @@ func _run() -> void:
 	var world := WORLD.new()
 	root.add_child(world)
 	var world_area: float = pow(WORLD.SIDE_METERS / 1609.344, 2)
-	expect(absf(world_area-15.0)<0.0001,"world contains fifteen square miles")
+	expect(absf(world_area-40.0)<0.0001,"world contains forty square miles")
 	expect(world.contains_position(Vector3(WORLD.HALF-1,0,WORLD.NORTH-WORLD.SIDE_METERS+1)) and not world.contains_position(Vector3(WORLD.HALF+1,0,WORLD.NORTH-2)), "width and base traversal anchors span full world")
 	expect(is_equal_approx(world.height_at(Vector2.ZERO), WORLD.ENTRY_HEIGHT), "elevation meets the garage exit")
 	expect(world.height_at(Vector2(120,745)) < WORLD.WATER_LEVEL and world.height_at(Vector2(2440,3020)) > 130.0, "lake terrain lower than water; skyline has genuine mountain elevation")
+	expect(WORLD.POIS.size()==36 and WORLD.BASINS.size()==8, "authored settlements, anomalies and brine occupy the expanded world")
+	var palette: Dictionary = {}
+	for offset: float in [0.0,760.0,3000.0,4600.0,7300.0,9400.0]:
+		palette[world.biome_at(Vector2(0,offset))] = true
+	expect(palette.size()==6,"six distinct region palettes across the playfield")
 	var stamp := Time.get_ticks_msec()
 	world.update_view(Vector3(0,0.1,WORLD.NORTH-0.5),false)
 	var initial_time := Time.get_ticks_msec()-stamp
@@ -56,8 +61,10 @@ func _run() -> void:
 	var coarse_has_mesh := false
 	for tile: MeshInstance3D in world._coarse.values():
 		coarse_has_mesh = coarse_has_mesh or tile.mesh != null
-	expect(coarse_has_mesh and world._coarse.size() <= 81, "coarse horizon covers beyond detail with a bounded visual-only mesh budget")
-	var terrain_windows := [Vector2(250,360), Vector2(120,745), Vector2(890,1615), Vector2(-920,3400), Vector2(1540,5650), Vector2(WORLD.HALF-4, WORLD.SIDE_METERS-4)]
+	expect(coarse_has_mesh and world._coarse.size() <= 25, "coarse horizon covers beyond detail with a bounded visual-only mesh budget")
+	var distant_ray := _ray(world,Vector3(0,world.height_at(Vector2(0,240.0)),WORLD.NORTH-240.0))
+	expect(not distant_ray.is_empty(),"terrain past normal close range still blocks long rifle shots")
+	var terrain_windows := [Vector2(242,352), Vector2(120,745), Vector2(890,1615), Vector2(-920,3400), Vector2(1540,5650), Vector2(-2900,7290), Vector2(3960,9300), Vector2(WORLD.HALF-4,WORLD.SIDE_METERS-4)]
 	for p: Vector2 in terrain_windows:
 		var height := world.height_at(p)
 		var at := Vector3(p.x,height,WORLD.NORTH-p.y)
@@ -65,7 +72,7 @@ func _run() -> void:
 		await _settle()
 		var hit := _ray(world,at)
 		expect(not hit.is_empty() and absf(hit["position"].y-height)<13.0, "terrain has real loaded collisions near %s" % str(p))
-		expect(world.colliders.size()<=9 and world.chunks.size()<=121,"active streaming budgets remain bounded")
+		expect(world.colliders.size()<=25 and world._flora_collision.size()<=9 and world.chunks.size()<=81,"active streaming budgets remain bounded")
 	world.update_view(Vector3(0,0.1,WORLD.NORTH-0.5),false)
 	var restored: CharacterBody3D
 	for e: CharacterBody3D in world.enemies:

@@ -57,6 +57,21 @@ func _run() -> void:
 	_expect(dummy.carried_carbine.has_node("CarbineReceiver/InertRangeMagazine")
 		and dummy.cannon.global_position.distance_to(dummy.carried_carbine.global_position) > 0.40,
 		"training firearm has a visible receiver and magazine, not a hand-blaster origin")
+	_expect(dummy._head.has_node("SculptedOrangeFace")
+		and dummy._head.find_children("CalibrationTemple*", "", true, false).size() == 2
+		and dummy._finisher_torso.has_node("RibbedRubberWaist")
+		and dummy._finisher_torso.has_node("ExposedInstrumentedNeck")
+		and dummy._finisher_torso.has_node("CalibrationChest")
+		and dummy.leg_left.has_node("CalibrationHip") and dummy.leg_right.has_node("CalibrationHip"),
+		"mannequin has sculpted face, belt bellows, exposed rings, and side/chest crash-test marks")
+	dummy.warning = 0.3
+	dummy.apply_shot_pressure(Vector3(1, 5, 0), 0.24, 5.0)
+	_expect(dummy.warning == 0.0 and dummy._pressure_time > 0.0
+		and dummy._pressure_push.is_equal_approx(Vector3.RIGHT * 5.0),
+		"impact pressure cancels the windup and applies planar-only knockback")
+	dummy.begin_finisher(Vector3(0, 0, -2.0))
+	_expect(dummy._pressure_time == 0.0 and dummy._pressure_push == Vector3.ZERO, "finisher clears shot pressure")
+	dummy.end_finisher()
 	var remnant := Enemy.new()
 	remnant.exterior_creature = true
 	remnant.max_health = 96.0

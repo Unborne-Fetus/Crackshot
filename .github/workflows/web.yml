@@ -75,6 +75,12 @@ jobs:
           timeout 45s godot --headless --fixed-fps 60 --path . --script res://tests/open_world.gd 2>&1 | tee /tmp/crackshot-open-world.log
           ! grep -E 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-open-world.log
           grep -F 'CRACKSHOT OPEN WORLD PASS' /tmp/crackshot-open-world.log
+          timeout 45s godot --headless --fixed-fps 60 --path . --script res://tests/weapon_roles.gd 2>&1 | tee /tmp/crackshot-weapon-roles.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-weapon-roles.log
+          grep -F 'CRACKSHOT WEAPON ROLES PASS' /tmp/crackshot-weapon-roles.log
+          timeout 45s godot --headless --fixed-fps 60 --path . --script res://tests/browser_quality.gd 2>&1 | tee /tmp/crackshot-browser-quality.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-browser-quality.log
+          grep -F 'CRACKSHOT BROWSER QUALITY PASS' /tmp/crackshot-browser-quality.log
       - name: Export single-threaded HTML and WebAssembly
         shell: bash
         run: |

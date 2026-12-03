@@ -18,6 +18,12 @@ func _run() -> void:
 	var level = load("res://scripts/arena.gd").new()
 	root.add_child(level)
 	level.build()
+	var interior: Sky = level._atmosphere.sky
+	level.set_outdoor_view(true)
+	var outside: Sky = level._atmosphere.sky
+	_expect(is_instance_valid(outside) and outside != interior and outside.sky_material is ShaderMaterial and level._atmosphere.fog_enabled, "outdoors switches to the authored extra-planetary sky and haze")
+	level.set_outdoor_view(false)
+	_expect(level._atmosphere.sky == interior and not level._atmosphere.fog_enabled, "facility lighting restores on return")
 	_expect(level.target_count == 12 and level.targets.size() == 12, "all 12 authored targets built")
 	_expect(get_nodes_in_group("crackshot_target").size() == 14, "all practice plates opt into target focus")
 	_expect(level.enemy_count == 10 and get_nodes_in_group("arena_enemy").size() == 21, "connected facility and Ashfall Yard preserve their separate enemy populations")

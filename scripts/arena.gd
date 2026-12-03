@@ -3,6 +3,7 @@ extends Node3D
 const Prop = preload("res://scripts/arena_prop.gd")
 const Guard = preload("res://scripts/enemy.gd")
 const World = preload("res://scripts/open_world.gd")
+const BASIN_SKY_SHADER = preload("res://shaders/basin_sky.gdshader")
 
 const ROOF_UNDERSIDE := 12.8
 const FLOOR_WIDTH := 48.0
@@ -61,6 +62,9 @@ var _tutorial_phase := 0
 var _exterior_phase := 0
 var _player: Node3D
 var _atmosphere: Environment
+var _interior_sky: Sky
+var _basin_sky: Sky
+var _signs_suspended := false
 var barriers: Array[StaticBody3D] = []
 var mats: Dictionary = {}
 var _box_batches: Dictionary = {}
@@ -100,8 +104,11 @@ func build() -> void:
 	_flush_batches()
 
 func set_outdoor_view(value: bool) -> void:
-	if is_instance_valid(_atmosphere):
-		_atmosphere.fog_enabled = value
+	if not is_instance_valid(_atmosphere) or _atmosphere.fog_enabled == value:
+		return
+	_atmosphere.fog_enabled = value
+	_atmosphere.sky = _basin_sky if value else _interior_sky
+	_atmosphere.ambient_light_color = Color("#bdc6ff") if value else Color("#b6c9d8")
 
 func zone_at(world_position: Vector3) -> int:
 	var local_z := to_local(world_position).z
@@ -144,6 +151,15 @@ func _process(_delta: float) -> void:
 	# Label3D color alpha also works in the Compatibility renderer used by Web.
 	# Fade the rendering of the sign, never its mount or gameplay collision.
 	var camera := get_viewport().get_camera_3d()
+	var far_from_facility := is_instance_valid(camera) and camera.global_position.z < EXTERIOR_END_Z - 100.0
+	if far_from_facility:
+		if not _signs_suspended:
+			for entry in _signs:
+				if is_instance_valid(entry.label):
+					entry.label.hide()
+			_signs_suspended = true
+		return
+	_signs_suspended = false
 	for entry in _signs:
 		var sign := entry.label
 		if not is_instance_valid(sign):
@@ -271,9 +287,9 @@ func _lighting() -> void:
 	var settings := Environment.new()
 	_atmosphere = settings
 	settings.fog_enabled = false
-	settings.fog_light_color = Color("#c8a698")
+	settings.fog_light_color = Color("#8e7a9f")
 	settings.fog_light_energy = 0.73
-	settings.fog_density = 0.00115
+	settings.fog_density = 0.00088
 	settings.fog_sky_affect = 0.0
 	settings.fog_aerial_perspective = 0.25
 	settings.background_mode = Environment.BG_SKY
@@ -287,7 +303,14 @@ func _lighting() -> void:
 	dusk.sun_angle_max = 19.0
 	dusk.sun_curve = 0.17
 	sky.sky_material = dusk
+	_interior_sky = sky
 	settings.sky = sky
+	var material := ShaderMaterial.new()
+	material.shader = BASIN_SKY_SHADER
+	_basin_sky = Sky.new()
+	_basin_sky.process_mode = Sky.PROCESS_MODE_QUALITY
+	_basin_sky.radiance_size = Sky.RADIANCE_SIZE_64
+	_basin_sky.sky_material = material
 	settings.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	settings.ambient_light_color = Color("#b6c9d8")
 	settings.ambient_light_energy = 0.63
@@ -318,6 +341,9 @@ func _omni(at: Vector3, color: Color, energy: float, reach: float) -> void:
 	lamp.light_energy = energy
 	lamp.omni_range = reach
 	lamp.shadow_enabled = false
+	lamp.distance_fade_enabled = true
+	lamp.distance_fade_begin = maxf(20.0, reach * 1.2)
+	lamp.distance_fade_length = 12.0
 	_room_parent.add_child(lamp)
 
 func _envelope() -> void:
@@ -377,6 +403,12 @@ func _spawn_dispatch() -> void:
 		_trim(Vector3(5.80, 1.13, 0.08), Vector3(bx, 2.55, 6.12), "dark")
 		_label("LOADOUT SERVICE   /   01" if dir < 0.0 else "SURVEY OPERATIONS   /   02", Vector3(bx, 2.77, 6.18), "#defff4", 36, 0.009)
 		_label("TRAINING AND CALIBRATION" if dir < 0.0 else "ASHFALL BASIN FIELD OFFICE", Vector3(bx, 2.37, 6.18), "#97d3cd", 23, 0.009)
+		var tips := ["01  SHOTGUN / BREACH", "02  AUTOMATIC / SUPPRESS", "04  RIFLE / LINE SHOTS"]
+		var intel := ["VITREOUS FLATS", "SPOREFIELDS", "RINGED MOON OVERWATCH"]
+		for j in 3:
+			var tx := bx + (j - 1.0) * 1.84
+			_trim(Vector3(1.71, 0.41, 0.06), Vector3(tx, 1.90, 6.13), "dark")
+			_label(tips[j] if dir < 0.0 else intel[j], Vector3(tx, 1.90, 6.17), "#e9f6ff", 15, 0.0044)
 		for end: float in [-1.0, 1.0]:
 			_solid("Bench support", Vector3(0.24, 0.47, 0.57), Vector3(bx + end * 2.18, 0.21, 9.64), "dark")
 		_solid("Ready-room bench", Vector3(5.0, 0.16, 0.72), Vector3(bx, 0.48, 9.64), "slate")
@@ -705,7 +737,7 @@ func _exterior() -> void:
 		_trim(Vector3(0.29, 2.55, 0.037), Vector3(x, 3.02, FINISH + 1.77), "ember")
 	_solid("Basin gate header", Vector3(16.82, 0.78, 0.29), Vector3(0, 5.19, FINISH + 1.30), "dark")
 	_label("ASHFALL BASIN", Vector3(0, 5.23, FINISH + 1.47), "#ffe7bf", 53, 0.013)
-	_label("15 SQ MI  /  OPEN COUNTRY", Vector3(0, 4.53, FINISH + 1.49), "#ffb985", 28, 0.011)
+	_label("40 SQ MI  /  SURVEY EXPANSE", Vector3(0, 4.53, FINISH + 1.49), "#ffb985", 28, 0.011)
 	for side: float in [-1.0, 1.0]:
 		_trim(Vector3(0.17, 0.022, 5.0), Vector3(side * 5.5, -0.020, FINISH + 3.70), "ember")
 	_spawn_remnant(Vector3(0.0, 0.07, -148.2), 110, 7.0, -156.0, -142.7)

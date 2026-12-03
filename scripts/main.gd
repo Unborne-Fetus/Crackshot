@@ -4,6 +4,7 @@ const PLAYER = preload("res://scripts/player.gd")
 const ARSENAL = preload("res://scripts/arsenal.gd")
 const ARENA = preload("res://scripts/arena.gd")
 const ATLAS = preload("res://scripts/basin_atlas.gd")
+const BROWSER_QUALITY = preload("res://scripts/browser_quality.gd")
 
 const AQUA := Color("#90f5ef")
 const GOLD := Color("#ffcc73")
@@ -13,6 +14,7 @@ const MUTED := Color("#a2bbc4")
 const CAPTURE_GRACE: float = 0.85
 const ARM_DELAY: float = 0.12
 const SLOT_LABELS := ["SHOTGUN", "AUTOMATIC", "PISTOL", "RIFLE"]
+const ROLE_LABELS := ["BREACH + STAGGER", "BURST SUPPRESSION", "SPRINT FIRE", "LONG-RANGE PIERCE"]
 const AIM_FOV := [61.0, 53.0, 57.0, 36.0]
 const WHEEL_ACCENT := [Color("#ffad66"), Color("#7de6df"), Color("#d2aaff"), Color("#92baff")]
 
@@ -21,6 +23,10 @@ var arsenal
 var arena
 var current_range: int = ARENA.RangeId.PLATES
 var _world_score_tick := 0.0
+var _browser_timer := 0.0
+var _last_role_slot := -1
+var _role_tip_remaining := 0.0
+var _browser_quality := BROWSER_QUALITY.new()
 const RANGE_NAMES := ["PRESSURE HALL", "SENTRY FOUNDRY", "TUTORIAL", "ASHFALL YARD", "ASHFALL BASIN"]
 var playing: bool = false
 var started: bool = false
@@ -220,6 +226,7 @@ func _process(delta: float) -> void:
 	if playing:
 		_update_capture(delta)
 	_sync_zone()
+	_update_browser_quality(delta)
 	_update_atlas()
 	if current_range == ARENA.RangeId.WORLD:
 		_world_score_tick -= delta
@@ -229,6 +236,10 @@ func _process(delta: float) -> void:
 	if wheel_open:
 		wheel_overlay.queue_redraw()
 	_set_aim(playing and capture_confirmed and arsenal.active and not wheel_open and not player.is_sprinting and not arsenal.is_melee_active() and not arsenal.is_super_handling() and not arsenal.is_grenade_prepared() and Input.is_action_pressed(&"aim"))
+	if _last_role_slot != arsenal.slot:
+		_last_role_slot = arsenal.slot
+		_role_tip_remaining = 1.5
+	_role_tip_remaining = maxf(0.0, _role_tip_remaining - delta)
 	var state: Dictionary = arsenal.get_status()
 	var remaining := float(state.get("super_remaining", 0.0))
 	var duration := maxf(0.01, float(state.get("super_duration", 6.0)))
@@ -249,7 +260,7 @@ func _process(delta: float) -> void:
 	else:
 		magazine.text = "%02d / %02d" % [rounds, capacity]
 		magazine.modulate = GOLD if rounds == 0 else PAPER
-	special.text = ("%s  %.1fs" % [str(state.get("super_name", "SUPER")), remaining]) if transformed else "SUPER READY"
+	special.text = ("%s  %.1fs" % [str(state.get("super_name", "SUPER")), remaining]) if transformed else (ROLE_LABELS[arsenal.slot] if _role_tip_remaining > 0.0 else "SUPER READY")
 	var grenade_wait := float(state.get("grenade_remaining", 0.0))
 	var cooldown := maxf(0.01, float(state.get("grenade_cooldown", 3.0)))
 	var next_grenade_charge: float = clampf(1.0 - grenade_wait / cooldown, 0.0, 1.0)
@@ -262,6 +273,28 @@ func _process(delta: float) -> void:
 	timer_bar.modulate = GOLD if transformed else AQUA
 	_update_shield_ui()
 	crosshair.queue_redraw()
+
+func _update_browser_quality(delta: float) -> void:
+	if not OS.has_feature("web"):
+		return
+	var view := get_viewport()
+	if current_range < ARENA.RangeId.WORLD:
+		if not is_equal_approx(view.scaling_3d_scale, 1.0):
+			view.scaling_3d_scale = 1.0
+			_browser_quality.suspend()
+		_browser_timer = 0.0
+		return
+	if not playing or not capture_confirmed or atlas.visible:
+		_browser_quality.suspend()
+		_browser_timer = 0.0
+		return
+	_browser_timer += delta
+	var scale_target := _browser_quality.scale()
+	if _browser_timer >= 1.0:
+		_browser_timer = 0.0
+		scale_target = _browser_quality.submit(float(Engine.get_frames_per_second()))
+	if not is_equal_approx(view.scaling_3d_scale, scale_target):
+		view.scaling_3d_scale = scale_target
 
 func _update_atlas() -> void:
 	var show_atlas: bool = playing and capture_confirmed and current_range == ARENA.RangeId.WORLD and not wheel_open and not arsenal.is_melee_active() and Input.is_action_pressed(&"atlas")
@@ -315,7 +348,7 @@ func _update_score() -> void:
 	var plates := "PLATES %d/%d" % [target_hits, nearby_targets.size()]
 	var threats := "%s %d/%d" % ["REMNANTS" if current_range >= ARENA.RangeId.EXTERIOR else "DUMMIES", robot_hits, nearby_bots.size()]
 	if current_range == ARENA.RangeId.WORLD:
-		score_label.text = "%s  /  %s" % [zone_name, threats if not nearby_bots.is_empty() else "15 SQ MI"] + "\nHOLD M  /  FIELD ATLAS"
+		score_label.text = "%s  /  %s" % [zone_name, threats if not nearby_bots.is_empty() else "40 SQ MI"] + "\nHOLD M  /  FIELD ATLAS"
 	elif current_range == ARENA.RangeId.TUTORIAL:
 		score_label.text = "%s  /  %s\n%s" % [zone_name, plates, threats]
 	else:
@@ -543,7 +576,7 @@ func _build_ui() -> void:
 	menu.add_child(card)
 	card.name = "MenuCard"
 	_dock(card, Vector2(0.5, 0.5), Vector2(-250, -177), Vector2(500, 354))
-	_place(_label(card, "FIELD TEST 10    /    v%s" % version, 15, AQUA), Vector2(29, 26), Vector2(440, 25))
+	_place(_label(card, "FIELD TEST 11    /    v%s" % version, 15, AQUA), Vector2(29, 26), Vector2(440, 25))
 	title_label = _label(card, "CRACKSHOT", 58)
 	_place(title_label, Vector2(25, 65), Vector2(447, 73))
 	subhead = _label(card, "", 16, GOLD)

@@ -33,15 +33,20 @@ const PISTOL_SLOT: int = 2
 const SUPER_DEPLOY_TIME: float = 0.72
 const SUPER_REVERT_TIME: float = 0.64
 const DESTRUCTION_TIERS := [3, 1, 0, 2]
-const FALL_OFF_START := [4.5, 16.0, 12.0, 42.0]
+const FALL_OFF_START := [5.2, 23.0, 12.0, 75.0]
 const FALL_OFF_FLOOR := [0.25, 0.48, 0.44, 0.72]
 const DEADLOCK_DAMAGE := 180.0
+const SHOTGUN_PRESSURE_RANGE := 9.0
+const COLLAPSE_ARC_COS := 0.62
+const AUTO_PRESSURE_WINDOW := 0.40
+const AUTO_PRESSURE_HITS := 3
+const MAX_PRESSURE_RECORDS := 64
 const Viewmodels = preload("res://scripts/arsenal_models.gd")
 const WEAPONS := [
-	{"name": "Breakbeam Shotgun", "super": "CLOSE COLLAPSE", "detail": "Wider, heavier burst. Less range.", "capacity": 8, "reload": 0.88, "interval": 0.55, "damage": 10.0, "range": 19.0, "spread": 0.094, "pellets": 8, "auto": false, "accent": Color("#ffb36d")},
-	{"name": "Gridline Automatic", "super": "NEEDLE STREAM", "detail": "Tighter and faster sustained fire. Less damage per shot.", "capacity": 40, "reload": 0.92, "interval": 0.105, "damage": 16.0, "range": 54.0, "spread": 0.029, "pellets": 1, "auto": true, "accent": Color("#64e9d0")},
+	{"name": "Breakbeam Shotgun", "super": "CLOSE COLLAPSE", "detail": "Knockback and breaching. Super sweeps a wide close-range arc.", "capacity": 8, "reload": 0.88, "interval": 0.55, "damage": 18.0, "range": 19.0, "spread": 0.094, "pellets": 8, "auto": false, "accent": Color("#ffb36d")},
+	{"name": "Gridline Automatic", "super": "NEEDLE STREAM", "detail": "Three quick hits disrupt enemy windups.", "capacity": 40, "reload": 0.92, "interval": 0.095, "damage": 17.5, "range": 62.0, "spread": 0.021, "pellets": 1, "auto": true, "accent": Color("#64e9d0")},
 	{"name": "Pivot Pistol", "super": "DEADLOCK", "detail": "One press clears visible locked targets. Shorter range.", "capacity": 16, "reload": 0.63, "interval": 0.25, "damage": 31.0, "range": 42.0, "spread": 0.012, "pellets": 1, "auto": false, "accent": Color("#c09cff")},
-	{"name": "Farline Rifle", "super": "THROUGH LINE", "detail": "Pierces three targets. Longer recovery.", "capacity": 6, "reload": 1.04, "interval": 0.70, "damage": 76.0, "range": 115.0, "spread": 0.0, "pellets": 1, "auto": false, "accent": Color("#8ab8ff")},
+	{"name": "Farline Rifle", "super": "THROUGH LINE", "detail": "Long-range precision. Pierce two targets, three in super.", "capacity": 6, "reload": 1.04, "interval": 0.70, "damage": 95.0, "range": 165.0, "spread": 0.0, "pellets": 1, "auto": false, "accent": Color("#8ab8ff")},
 ]
 const WEAPON_ACTIONS := [&"weapon_1", &"weapon_2", &"weapon_3", &"weapon_4"]
 
@@ -104,6 +109,8 @@ var _model_artist: RefCounted
 var _effects: Array[Dictionary] = []
 var _grenades: Array[Dictionary] = []
 var _i: int = 0
+var _role_clock := 0.0
+var _auto_pressure: Dictionary = {}
 var _rng := RandomNumberGenerator.new()
 var _sound: AudioStreamPlayer
 var _audio: Dictionary = {}
@@ -148,6 +155,8 @@ func reset_arsenal() -> void:
 			g["mesh"].queue_free()
 	_effects.clear()
 	_grenades.clear()
+	_auto_pressure.clear()
+	_role_clock = 0.0
 	_cancel_input()
 	_melee_remaining = 0.0
 	_finish_melee()
@@ -281,6 +290,7 @@ func _physics_process(delta: float) -> void:
 	_tick_effects(delta)
 	if not active:
 		return
+	_role_clock += delta
 	var has_pointer: bool = is_instance_valid(_camera) and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not input_suspended
 	if has_pointer:
 		# Changing weapons wins over a pending trigger on the outgoing weapon.
@@ -646,14 +656,14 @@ func _fire_round(locked: Dictionary) -> bool:
 	var shot_range: float = float(spec["range"])
 	var spread: float = float(spec["spread"])
 	var pellets: int = int(spec["pellets"])
-	var pierce: int = 1
+	var pierce: int = 2 if slot == 3 else 1
 	if is_super:
 		match slot:
 			0:
 				pellets = 13
-				spread = 0.18
+				spread = 0.144
 				damage *= 1.35
-				shot_range *= 0.62
+				shot_range *= 0.70
 			1:
 				spread = 0.007
 				interval *= 0.55
@@ -685,6 +695,7 @@ func _fire_round(locked: Dictionary) -> bool:
 	if not locked.is_empty():
 		forward = (Vector3(locked["point"]) - origin).normalized()
 	var breached_this_shot: Dictionary = {}
+	var pressure_this_shot: Dictionary = {}
 	var falloff_start := float(FALL_OFF_START[slot]) * shot_range / float(spec["range"])
 	var falloff_floor := 0.80 if is_super and slot == PISTOL_SLOT else float(FALL_OFF_FLOOR[slot])
 	for i: int in range(pellets):
@@ -697,9 +708,11 @@ func _fire_round(locked: Dictionary) -> bool:
 			offset = Vector2(_rng.randf_range(-spread, spread), _rng.randf_range(-spread, spread))
 		var direction: Vector3 = (forward + basis.x * offset.x + basis.y * offset.y).normalized()
 		var end: Vector3 = _damage_ray(origin, direction, shot_range, damage, pierce, gun_color,
-			falloff_start, falloff_floor, int(DESTRUCTION_TIERS[slot]), breached_this_shot)
+			falloff_start, falloff_floor, int(DESTRUCTION_TIERS[slot]), breached_this_shot, slot, is_super, pressure_this_shot)
 		if i == 0 or is_super or i % 2 == 0:
 			_tracer(barrel, end, gun_color, 0.044 if is_super else 0.030, 0.018 if is_super else 0.009)
+	if is_super and slot == 0:
+		_collapse_arc(origin, forward, pressure_this_shot, gun_color)
 	_puff(barrel, gun_color, 0.15 if is_super else 0.08, 0.065)
 	if is_instance_valid(_actor) and _actor.has_method(&"apply_weapon_recoil"):
 		var yaw_sign: float = -1.0 if _i % 2 == 0 else 1.0
@@ -707,7 +720,8 @@ func _fire_round(locked: Dictionary) -> bool:
 	return true
 
 func _damage_ray(origin: Vector3, direction: Vector3, shot_range: float, damage: float, pierce: int, tint: Color,
-		falloff_start: float = -1.0, falloff_floor: float = 1.0, destruction_tier: int = -1, breached_this_shot: Dictionary = {}) -> Vector3:
+		falloff_start: float = -1.0, falloff_floor: float = 1.0, destruction_tier: int = -1, breached_this_shot: Dictionary = {},
+		role: int = -1, role_super: bool = false, pressure_this_shot: Dictionary = {}) -> Vector3:
 	var end: Vector3 = origin + direction * shot_range
 	var from: Vector3 = origin
 	var excluded: Array[RID] = _exclusions()
@@ -741,10 +755,14 @@ func _damage_ray(origin: Vector3, direction: Vector3, shot_range: float, damage:
 			_puff(point, Color("#e6bd90"), 0.060, 0.15)
 			return point
 		if collider.has_method(&"take_damage"):
+			if role == 3:
+				effective_damage *= pow(0.84 if role_super else 0.72, n)
 			collider.call(&"take_damage", effective_damage)
+			if role == 0 or role == 1:
+				_apply_weapon_pressure(collider, direction, origin.distance_to(point), role, role_super, pressure_this_shot)
 			hit_flash = 0.13
 			_puff(point, tint, 0.055, 0.115)
-			if n + 1 < pierce:
+			if n + 1 < pierce and (role != 3 or collider.is_in_group(&"arena_enemy")):
 				excluded.append(found["rid"])
 				from = point + direction * 0.018
 				continue
@@ -752,6 +770,52 @@ func _damage_ray(origin: Vector3, direction: Vector3, shot_range: float, damage:
 			_puff(point, Color("#e6bd90"), 0.042, 0.10)
 		return point
 	return end
+
+func _collapse_arc(origin: Vector3, forward: Vector3, direct_hits: Dictionary, tint: Color) -> void:
+	# The fictional super's shock wave splashes the flanks, not targets already
+	# struck by the pellets. Scene solids and other bodies still occlude it.
+	for node: Node in get_tree().get_nodes_in_group(&"arena_enemy"):
+		var body := node as CollisionObject3D
+		if not is_instance_valid(body) or body.is_queued_for_deletion() or not body.is_visible_in_tree() or not body.has_method(&"take_damage") or direct_hits.has(body.get_instance_id()):
+			continue
+		if "health" in body and float(body.get("health")) <= 0.0:
+			continue
+		var point := _aim_point(body)
+		var offset := point - origin
+		var distance := offset.length()
+		if distance <= 0.02 or distance > SHOTGUN_PRESSURE_RANGE:
+			continue
+		var outward := offset / distance
+		if forward.dot(outward) < COLLAPSE_ARC_COS or not _clear_line(origin, point, body):
+			continue
+		var damage := lerpf(90.0, 42.0, distance / SHOTGUN_PRESSURE_RANGE)
+		body.call(&"take_damage", damage)
+		_apply_weapon_pressure(body, outward, distance, 0, true, direct_hits)
+		_puff(point, tint, 0.085, 0.20)
+		hit_flash = 0.13
+
+func _apply_weapon_pressure(body: Node, direction: Vector3, distance: float, role: int, enhanced: bool, hit_this_round: Dictionary) -> void:
+	if not body.is_in_group(&"arena_enemy") or not body.has_method(&"apply_shot_pressure"):
+		return
+	var key := body.get_instance_id()
+	if hit_this_round.has(key):
+		return
+	hit_this_round[key] = true
+	if role == 0:
+		if distance <= SHOTGUN_PRESSURE_RANGE:
+			var closeness := 1.0 - distance / SHOTGUN_PRESSURE_RANGE
+			body.call(&"apply_shot_pressure", direction, 0.42 + closeness * 0.24, (2.2 + closeness * 3.4) * (1.23 if enhanced else 1.0))
+		return
+	# This is per target, never a debuff placed by the pistol or the shared super.
+	var entry: Vector2 = _auto_pressure.get(key, Vector2(0.0, -1.0))
+	var hits := int(entry.x) + 1 if _role_clock <= entry.y else 1
+	if hits >= AUTO_PRESSURE_HITS:
+		_auto_pressure.erase(key)
+		body.call(&"apply_shot_pressure", direction, 0.46 if enhanced else 0.39, 0.0)
+		return
+	if _auto_pressure.size() >= MAX_PRESSURE_RECORDS and not _auto_pressure.has(key):
+		_auto_pressure.erase(_auto_pressure.keys()[0])
+	_auto_pressure[key] = Vector2(float(hits), _role_clock + AUTO_PRESSURE_WINDOW)
 
 func _grenade_launch() -> Dictionary:
 	var direction: Vector3 = -_camera.global_basis.z

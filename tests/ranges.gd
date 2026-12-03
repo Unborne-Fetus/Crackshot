@@ -175,7 +175,11 @@ func _run() -> void:
 	_expect(game.atlas.visible and game.arsenal.input_suspended, "hold M shows the working atlas and blocks firing")
 	for i in 16:
 		game.atlas._process(0.0)
-	_expect(game.atlas._row >= game.atlas.MAP_SIZE and game.atlas._survey.get_pixel(49, 11) != game.atlas._survey.get_pixel(85, 46), "atlas renders real sampled elevation across the full bounds")
+	var map_colors := {}
+	for yy in range(0, game.atlas.MAP_SIZE, 12):
+		for xx in range(0, game.atlas.MAP_SIZE, 12):
+			map_colors[game.atlas._survey.get_pixel(xx, yy)] = true
+	_expect(game.atlas._row >= game.atlas.MAP_SIZE and map_colors.size() > 4, "atlas renders real sampled elevation across the full bounds")
 	Input.action_release(&"atlas")
 	game._update_atlas()
 	_expect(not game.atlas.visible and not game.arsenal.input_suspended, "release M restores weapon input")
