@@ -163,11 +163,19 @@ func _run() -> void:
 	_expect(await _walk(actor, 108, Vector3(0, 0, -0.22)), "actual actor reaches the beacon end without special traversal")
 	game._respawn_targets()
 	_expect(remnants[0].enabled and remnants[5].enabled and game.robot_hits == 0 and not tutorial_bots[0].enabled and not level.enemies[0].enabled, "exterior reset restores only the creatures")
-	_expect(await _walk(actor, 68, Vector3(0, 0, -0.22)), "actual hull walks beyond former wall into the open country")
-	_expect(game.current_range == ARENA.RangeId.WORLD and game.arena == level and "ASHFALL BASIN" in game.score_label.text, "seamless traversal changes HUD without loading another scene")
+	for step in 68:
+		if game.current_range == ARENA.RangeId.WORLD:
+			break
+		actor.move_and_collide(Vector3(0,0,-0.22))
+		await process_frame
+		await physics_frame
+	var landing: Vector3 = level.open_world.spawn_at_base()
+	_expect(actor.global_position.distance_to(landing)<1.0, "walking out of training transfers to the central base deck")
+	_expect(game.current_range == ARENA.RangeId.WORLD and game.arena == level and "MERIDIAN EXCHANGE" in game.score_label.text, "transfer changes HUD without replacing the scene")
 	_expect(actor.camera.far > 1000.0 and level.open_world.contains_position(actor.global_position), "world bounds and exterior view distance are active")
-	var world_floor := _cast(level, Vector3(0, 4.0, -204.5), Vector3(0, -3.0, -204.5))
-	_expect(not world_floor.is_empty() and absf(world_floor.position.y) < 0.3, "real streamed collision continues beyond the facility")
+	var ground: Vector3 = level.open_world.base.global_position + Vector3(0,0,56)
+	var world_floor := _cast(level,ground+Vector3.UP*4.0,ground-Vector3.UP*3.0)
+	_expect(not world_floor.is_empty() and absf(world_floor.position.y-ground.y) < 0.3, "real streamed collision continues below the ramp")
 	game.playing = true
 	game.capture_confirmed = true
 	Input.action_press(&"atlas")

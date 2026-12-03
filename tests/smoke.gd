@@ -19,20 +19,20 @@ func _run() -> void:
 	root.add_child(game)
 	await process_frame
 	_expect(is_instance_valid(game.player.camera), "first-person camera exists")
-	_expect(game.version == "0.11.0", "visible build version matches the project version")
+	_expect(game.version == "0.12.0", "visible build version matches the project version")
 	_expect(_bound_to(&"melee", KEY_F) and not _bound_to(&"melee", KEY_E), "F is melee and E is not")
 	_expect(_bound_to(&"dash", KEY_Q) and _bound_to(&"energy_shield", KEY_E), "Q dashes and E shields")
 	_expect(not InputMap.has_action(&"lean_left") and not InputMap.has_action(&"lean_right"), "leaning controls are removed")
 	_expect(_bound_to(&"special", KEY_TAB) and not _bound_to(&"special", KEY_Q), "Tab is the only keyboard super binding")
 	_expect(game.arena.get_child_count() > 5, "built arena has visible geometry")
 	_expect(is_equal_approx(game.player.health, 100.0), "starting health")
-	game._start()
+	game._start(false)
 	game._apply_capture_state(0.30, false)
 	_expect(game.playing and not game.player.active and not game.arsenal.active, "no control or weapon input during pending pointer lock")
 	game._apply_capture_state(0.60, false)
 	_expect(not game.playing and game.menu.visible and "mouse control" in game.subhead.text, "failed pointer lock recovers to a clear resume prompt")
 	Input.action_press(&"fire")
-	game._start()
+	game._start(false)
 	await create_timer(0.24).timeout
 	_expect(game.player.active and not game.arsenal.active, "click held during mouse capture cannot fire a weapon")
 	Input.action_release(&"fire")
@@ -141,7 +141,7 @@ func _run() -> void:
 	var frozen := float(a.get_status().get("super_remaining", 0.0))
 	await create_timer(0.20).timeout
 	_expect(is_equal_approx(float(a.get_status().get("super_remaining", 0.0)), frozen), "paused game does not drain the super")
-	game._start()
+	game._start(false)
 	await create_timer(0.20).timeout
 	game.arena.set_ai_active(false)
 	a.reset_arsenal()
@@ -152,6 +152,24 @@ func _run() -> void:
 	_expect(is_equal_approx(game.player.health, 80.0), "player can take enemy damage")
 	game._reset()
 	_expect(is_equal_approx(game.player.health, 100.0), "range reset restores player")
+	var center_game = packed.instantiate()
+	root.add_child(center_game)
+	center_game.play_button.pressed.emit()
+	var dispatch: Vector3 = center_game.arena.open_world.spawn_at_base()
+	_expect(center_game.player.global_position.distance_to(dispatch)<0.15, "default Start deploys directly on the floating station")
+	center_game._apply_capture_state(1.0,true)
+	center_game.player.global_position = dispatch+Vector3(38.0,-8.9,70.0)
+	center_game.player.health = 61.0
+	center_game.arsenal.magazines[center_game.arsenal.slot] = 2
+	var fast_travel := InputEventKey.new()
+	fast_travel.physical_keycode = KEY_T
+	fast_travel.pressed = true
+	center_game._input(fast_travel)
+	_expect(center_game.player.global_position.distance_to(dispatch)<0.15 and center_game.player.health==61.0 and center_game.arsenal.magazines[center_game.arsenal.slot]==2, "T fast travel returns to deck without refilling health or ammunition")
+	center_game._pause(false)
+	center_game.training_button.pressed.emit()
+	_expect(center_game.player.global_position.distance_to(center_game.arena.spawn_point)<0.15, "optional Training button reaches the facility normally")
+	center_game.queue_free()
 	game.queue_free()
 	await process_frame
 	if failures == 0:

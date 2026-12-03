@@ -141,7 +141,10 @@ func _run() -> void:
 	await physics_frame
 
 	var second: Dummy = _robot(Vector3(0.1, 0.0, -7.0), 80.0)
-	var screened: Dummy = _robot(Vector3(3.9, 0.0, -9.0), 230.0)
+	var screened: Dummy = _robot(Vector3(2.6, 0.0, -9.0), 230.0)
+	var fourth: Dummy = _robot(Vector3(0.0, 5.2, -17.0), 80.0)
+	var off_center: Dummy = _robot(Vector3(-5.0, 0.0, -11.0), 80.0)
+	var far_lock: Dummy = _robot(Vector3(-1.0, 0.0, -26.0), 80.0)
 	await physics_frame
 	await physics_frame
 	arsenal.select_weapon(2)
@@ -150,7 +153,14 @@ func _run() -> void:
 	arsenal.refresh_pistol_lock()
 	var locks: Array[Vector3] = arsenal.get_lock_points()
 	_expect(locks.size() == 3 and locks.has(clear.aim_point()) and locks.has(second.aim_point()) and locks.has(screened.aim_point()),
-		"every visible enemy acquires a lock; covered, behind, and offscreen enemies do not")
+		"only the three highest-scoring enemies acquire a lock")
+	_expect(not arsenal._valid_lock(fourth).is_empty() and arsenal._valid_lock(off_center).is_empty()
+		and arsenal._valid_lock(far_lock).is_empty(), "fourth is capped, visible flank is outside the cone, and far enemy is out of reach")
+	fourth.queue_free()
+	off_center.queue_free()
+	far_lock.queue_free()
+	await physics_frame
+	await physics_frame
 	var rounds: int = arsenal.magazines[2]
 	var old_basis: Basis = camera.global_basis
 	var kicks_before: int = actor.kicks.size()
@@ -158,10 +168,10 @@ func _run() -> void:
 	_expect(second.received >= second.limit and not second.visible and clear.received == 0.0 and arsenal.get_status()["deadlock_active"],
 		"Deadlock KOs the scout with its first round without ending the multi-target burst")
 	_expect(camera.global_basis.is_equal_approx(old_basis), "lock direction never steers the camera")
-	var new_cover := _obstacle(StaticBody3D.new(), Vector3(1.95, 1.0, -4.5), Vector3(0.6, 2.0, 0.3))
+	var new_cover := _obstacle(StaticBody3D.new(), Vector3(1.3, 1.0, -4.5), Vector3(0.6, 2.0, 0.3))
 	await physics_frame
 	await physics_frame
-	for i: int in range(15):
+	for i: int in range(6):
 		arsenal.tick_timers(Arsenal.DEADLOCK_INTERVAL + 0.001)
 		await physics_frame
 	_expect(clear.received >= clear.limit and not clear.visible and not arsenal.get_status()["deadlock_active"],
@@ -185,11 +195,20 @@ func _run() -> void:
 	_expect(is_equal_approx(screened.received, heavy_first) and not arsenal.get_status()["deadlock_active"], "opening the wheel cancels a burst rather than resuming it")
 	_expect(is_equal_approx(arsenal.super_remaining, remaining - 0.46), "wheel does not stop the special clock")
 	_expect(arsenal.fire_weapon() and not screened.visible, "second round KOs the armored target after reacquiring")
-	var expiry := _robot(Vector3(3.0, 0.0, -27.8), 230.0)
+	var expiry := _robot(Vector3(2.4, 0.0, -21.8), 480.0)
 	await physics_frame
 	await physics_frame
 	arsenal.tick_timers(Arsenal.DEADLOCK_INTERVAL + 0.001)
 	_expect(arsenal.fire_weapon() and expiry.received > 140.0 and expiry.visible, "distant Deadlock remains strong enough for mid foes, but not armored")
+	var before_sprint: float = expiry.received
+	actor.is_sprinting = true
+	arsenal.tick_timers(0.01)
+	arsenal.refresh_pistol_lock()
+	_expect(arsenal.get_lock_points().is_empty() and not arsenal.get_status()["deadlock_active"], "sprinting drops an existing Deadlock burst and suppresses acquisition")
+	actor.is_sprinting = false
+	arsenal.tick_timers(Arsenal.DEADLOCK_INTERVAL)
+	_expect(is_equal_approx(expiry.received, before_sprint) and arsenal.fire_weapon() and arsenal.get_status()["deadlock_active"],
+		"stopping cannot resume a dropped burst but permits a fresh trigger")
 	var before_expiry: float = expiry.received
 	arsenal.tick_timers(arsenal.super_remaining + 0.01)
 	_expect(is_equal_approx(expiry.received, before_expiry) and not arsenal.get_status()["deadlock_active"], "expiry cancels remaining burst shots")

@@ -412,10 +412,10 @@ func _spawn_dispatch() -> void:
 		for end: float in [-1.0, 1.0]:
 			_solid("Bench support", Vector3(0.24, 0.47, 0.57), Vector3(bx + end * 2.18, 0.21, 9.64), "dark")
 		_solid("Ready-room bench", Vector3(5.0, 0.16, 0.72), Vector3(bx, 0.48, 9.64), "slate")
-		_trim(Vector3(4.97, 0.04, 0.68), Vector3(bx, 0.565, 9.64), "orange_paint" if dir > 0 else "teal_paint")
+		_blocking_dressing("Bench seat pad", Vector3(4.97, 0.04, 0.68), Vector3(bx, 0.565, 9.64), "orange_paint" if dir > 0 else "teal_paint")
 		_trim(Vector3(6.78, 0.08, 0.17), Vector3(bx, 3.28, 6.23), "mint" if dir < 0.0 else "ember")
 		_omni(Vector3(bx, 4.95, 7.8), Color("#abebec") if dir < 0.0 else Color("#ffcb9d"), 0.42, 8.8)
-	_trim(Vector3(11.2, 1.73, 0.23), Vector3(0, 5.15, 2.65), "dark")
+	_blocking_dressing("Dispatch overhead sign", Vector3(11.2, 1.73, 0.23), Vector3(0, 5.15, 2.65), "dark")
 	_trim(Vector3(11.3, 0.07, 0.34), Vector3(0, 6.05, 2.65), "mint")
 	_label("PRESSURE HALL  /  DISPATCH", Vector3(0, 5.43, 2.79), "#e7fff7", 63, 0.011)
 	_label("TARGET LANES   •   TRAINING LAB   •   ASHFALL BASIN", Vector3(0, 4.85, 2.79), "#a4d9d8", 28, 0.010)
@@ -424,9 +424,9 @@ func _course() -> void:
 	# Keep the proven route and colliders near spawn, then extend into a deeper two-lane back range.
 	for x: float in [-12.0, -7.30]:
 		_solid("Vault block", Vector3(2.8, 0.82, 3.3), Vector3(x, 0.41, 4.2), "slate")
-		_trim(Vector3(2.84, 0.07, 3.32), Vector3(x, 0.84, 4.2), "rail")
+		_blocking_dressing("Vault block cap", Vector3(2.84, 0.07, 3.32), Vector3(x, 0.84, 4.2), "rail")
 	_solid("Raised firing deck", Vector3(4.4, 2.1, 10.7), Vector3(-11.20, 1.05, -10.7), "foundation")
-	_trim(Vector3(4.42, 0.065, 10.73), Vector3(-11.20, 2.11, -10.7), "rail")
+	_blocking_dressing("Raised firing deck cap", Vector3(4.42, 0.065, 10.73), Vector3(-11.20, 2.11, -10.7), "rail")
 	_solid("Firing deck ramp", Vector3(3.2, 0.19, 6.4), Vector3(-11.20, 1.01, -2.48), "floor_alt", Vector3(0.334, 0, 0))
 	for x: float in [-12.72, -9.68]:
 		_trim(Vector3(0.055, 0.035, 6.38), Vector3(x, 1.123, -2.52), "mint", Vector3(0.334, 0, 0))
@@ -710,7 +710,9 @@ func _exterior() -> void:
 			var z := START - 2.85 - 5.6 * i
 			var rise := 6.5 + 8.4 * absf(sin(i * 2.63 + side))
 			var x := side * (20.35 + 1.25 * absf(cos(i * 2.36)))
-			_outcrop(Vector3(x, rise * 0.5 - 0.08, z), 2.55 + 0.6 * sin(i * 3.77), rise, 1.26, i * 1.11, false)
+			# Much of a boundary outcrop extends into the walkable area; use
+			# its actual tapered geometry rather than only the retaining wall.
+			_outcrop(Vector3(x, rise * 0.5 - 0.08, z), 2.55 + 0.6 * sin(i * 3.77), rise, 1.26, i * 1.11, true)
 		for i in 22:
 			var z := START - 3.2 - i * 2.36
 			var x := side * (6.4 + 9.9 * absf(sin(i * 3.17 + side)))
@@ -731,13 +733,13 @@ func _exterior() -> void:
 	_trim(Vector3(5.48, 0.045, 0.65), Vector3(-1.95, 1.11, -170.9), "ember", Vector3(0, -0.54, 0.14))
 	_omni(Vector3(-6.8, 5.5, -147.8), Color("#ffbe89"), 0.53, 22.0)
 	_omni(Vector3(6.8, 7.0, -173.8), Color("#fcb182"), 0.70, 23.0)
-	# Old exercise wall removed: the pass opens directly onto the basin terrain.
+	# The exit apron links to the central airborne dispatch station.
 	for x: float in [-8.0, 8.0]:
 		_solid("Basin gate column", Vector3(0.82, 5.3, 0.9), Vector3(x, 2.61, FINISH + 1.30), "slate")
 		_trim(Vector3(0.29, 2.55, 0.037), Vector3(x, 3.02, FINISH + 1.77), "ember")
 	_solid("Basin gate header", Vector3(16.82, 0.78, 0.29), Vector3(0, 5.19, FINISH + 1.30), "dark")
 	_label("ASHFALL BASIN", Vector3(0, 5.23, FINISH + 1.47), "#ffe7bf", 53, 0.013)
-	_label("40 SQ MI  /  SURVEY EXPANSE", Vector3(0, 4.53, FINISH + 1.49), "#ffb985", 28, 0.011)
+	_label("TRANSFER  /  MERIDIAN EXCHANGE", Vector3(0, 4.53, FINISH + 1.49), "#ffb985", 28, 0.011)
 	for side: float in [-1.0, 1.0]:
 		_trim(Vector3(0.17, 0.022, 5.0), Vector3(side * 5.5, -0.020, FINISH + 3.70), "ember")
 	_spawn_remnant(Vector3(0.0, 0.07, -148.2), 110, 7.0, -156.0, -142.7)
@@ -936,8 +938,10 @@ func _breakaway(size: Vector3, at: Vector3) -> void:
 func _cover(size: Vector3, at: Vector3, accent: String) -> void:
 	_solid("Reinforced cargo cube", size, at, "foundation")
 	var front := at.z + size.z * 0.5
-	_trim(Vector3(size.x + 0.035, 0.047, size.z + 0.033), at + Vector3.UP * (size.y / 2.0), "rail")
-	_blocking_dressing("Cargo console face", Vector3(size.x * 0.75, size.y * 0.54, 0.030), Vector3(at.x, at.y, front + 0.025), "shell")
+	_blocking_dressing("Cargo cube lid", Vector3(size.x + 0.035, 0.047, size.z + 0.033), at + Vector3.UP * (size.y / 2.0), "rail")
+	# Seat the face flush with the case instead of leaving a narrow gap
+	# between decorative collision and the actual cargo cover.
+	_blocking_dressing("Cargo console face", Vector3(size.x * 0.75, size.y * 0.54, 0.045), Vector3(at.x, at.y, front + 0.018), "shell")
 	_trim(Vector3(size.x * 0.62, 0.075, 0.034), Vector3(at.x, at.y + size.y * 0.24, front + 0.052), accent)
 	for x: float in [-0.37, 0.37]:
 		_trim(Vector3(0.096, size.y * 0.81, size.z + 0.04), at + Vector3(size.x * x, 0, 0), "slate")

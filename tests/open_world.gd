@@ -28,7 +28,7 @@ func _run() -> void:
 	expect(world.contains_position(Vector3(WORLD.HALF-1,0,WORLD.NORTH-WORLD.SIDE_METERS+1)) and not world.contains_position(Vector3(WORLD.HALF+1,0,WORLD.NORTH-2)), "width and base traversal anchors span full world")
 	expect(is_equal_approx(world.height_at(Vector2.ZERO), WORLD.ENTRY_HEIGHT), "elevation meets the garage exit")
 	expect(world.height_at(Vector2(120,745)) < WORLD.WATER_LEVEL and world.height_at(Vector2(2440,3020)) > 130.0, "lake terrain lower than water; skyline has genuine mountain elevation")
-	expect(WORLD.POIS.size()==36 and WORLD.BASINS.size()==8, "authored settlements, anomalies and brine occupy the expanded world")
+	expect(WORLD.POIS.size()==37 and WORLD.BASINS.size()==8, "authored settlements, anomalies and brine occupy the expanded world")
 	var palette: Dictionary = {}
 	for offset: float in [0.0,760.0,3000.0,4600.0,7300.0,9400.0]:
 		palette[world.biome_at(Vector2(0,offset))] = true
@@ -64,6 +64,21 @@ func _run() -> void:
 	expect(coarse_has_mesh and world._coarse.size() <= 25, "coarse horizon covers beyond detail with a bounded visual-only mesh budget")
 	var distant_ray := _ray(world,Vector3(0,world.height_at(Vector2(0,240.0)),WORLD.NORTH-240.0))
 	expect(not distant_ray.is_empty(),"terrain past normal close range still blocks long rifle shots")
+	var origin: Vector3 = world.spawn_at_base()
+	expect(absf(origin.x)<30.0 and absf((WORLD.NORTH-origin.z)-WORLD.SIDE_METERS/2.0)<30.0, "default spawn deck is central rather than on edge")
+	expect(world._route_feature_positions.size()>=90 and world._roads.size()>=300, "authored roads and four interstitial feature types bridge distant settlements")
+	var post: Vector2 = WORLD.POIS[11][1]
+	var post_center := Vector3(post.x,world.height_at(post),WORLD.NORTH-post.y)
+	world.update_view(post_center,false)
+	await _settle()
+	var post_node := root.find_child("CINDER_NEST",true,false) as Node3D
+	expect(is_instance_valid(post_node) and post_node.has_meta(&"frontier_spawn_offsets"), "nearby settlement has the traversable dense compound, not the old huts")
+	var console := post_center+Vector3(0,0,30)
+	expect(not world.try_survey(console), "living guards prevent bringing the dispatch relay online")
+	for e in world.enemies:
+		if e.get_meta(&"encounter_id","").begins_with("11:"):
+			e.take_damage(10000.0)
+	expect(world.try_survey(console) and world.is_secured(11), "clear the compound and activate the dispatch relay")
 	var terrain_windows := [Vector2(242,352), Vector2(120,745), Vector2(890,1615), Vector2(-920,3400), Vector2(1540,5650), Vector2(-2900,7290), Vector2(3960,9300), Vector2(WORLD.HALF-4,WORLD.SIDE_METERS-4)]
 	for p: Vector2 in terrain_windows:
 		var height := world.height_at(p)
@@ -72,7 +87,7 @@ func _run() -> void:
 		await _settle()
 		var hit := _ray(world,at)
 		expect(not hit.is_empty() and absf(hit["position"].y-height)<13.0, "terrain has real loaded collisions near %s" % str(p))
-		expect(world.colliders.size()<=25 and world._flora_collision.size()<=9 and world.chunks.size()<=81,"active streaming budgets remain bounded")
+		expect(world.colliders.size()<=25 and world._flora_collision.size()<=9 and world.chunks.size()<=81 and world._proxy_nodes.size()<=25,"active streaming budgets remain bounded")
 	world.update_view(Vector3(0,0.1,WORLD.NORTH-0.5),false)
 	var restored: CharacterBody3D
 	for e: CharacterBody3D in world.enemies:

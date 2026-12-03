@@ -109,6 +109,18 @@ func _hit_name(hit: Dictionary) -> String:
 func _check_reachable_colliders(level: Node3D) -> void:
 	var plate := _cast(level, Vector3(-2.79, 1.15, -2.0), Vector3(-2.79, 1.15, -0.50))
 	_expect(plate.get("collider") == level.targets[1], "round target disk blocks approach from the back")
+	var target_origin: Vector3 = level.targets[1].global_position
+	var ghost_side := _cast(level, target_origin + Vector3(0.369, 0.0, 0.11), target_origin + Vector3(0.369, 0.0, 0.24))
+	var octagon_corner := _cast(level, target_origin + Vector3(0.350, 0.145, -0.20), target_origin + Vector3(0.350, 0.145, 0.21))
+	var center_button := _cast(level, target_origin + Vector3(0.0, 0.0, 0.4), target_origin)
+	_expect(ghost_side.is_empty() and octagon_corner.is_empty(), "air next to raised rings and outside the octagonal rim no longer blocks shots")
+	_expect(center_button.get("collider") == level.targets[1] and absf(center_button.get("position", Vector3.ZERO).z - target_origin.z - 0.222) < 0.005, "frontmost target button takes a shot at its visible depth")
+	var bench_pad := _cast(level, Vector3(-17, 1.0, 9.64), Vector3(-17, 0.44, 9.64))
+	_expect(_hit_name(bench_pad).contains("Bench seat pad"), "raised bench seat, not buried furniture geometry, stops a descending object")
+	var lid := _cast(level, Vector3(-3.7, 1.5, 0.45), Vector3(-3.7, 0.55, 0.45))
+	_expect(_hit_name(lid).contains("Cargo cube lid"), "container top collision follows its visible metal lid")
+	var perimeter_rock := _cast(level, Vector3(17.0, 1.0, -137.9), Vector3(21.25, 1.0, -137.9))
+	_expect(_hit_name(perimeter_rock).contains("Basalt cover"), "walkable side of a yard rock blocks before the perimeter wall")
 	var stand := _cast(level, Vector3(-4.35, 0.48, -0.60), Vector3(-4.35, 0.48, 0.65))
 	_expect(_hit_name(stand).begins_with("TargetStand"), "visible target stand has collision below the disk")
 	var near_console := _cast(level, Vector3(-3.7, 0.40, 1.5), Vector3(-3.7, 0.40, 0.7))

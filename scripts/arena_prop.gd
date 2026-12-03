@@ -19,6 +19,7 @@ var faceplate: StandardMaterial3D
 var gone := false
 var _hit_flash: Tween
 var _plate_parts: Array[CollisionShape3D] = []
+static var _disc_shapes: Dictionary = {}
 var cells: Array[Dictionary] = []
 var broken_cell_count := 0
 var _cell_size: Vector3
@@ -38,13 +39,6 @@ func setup(size: Vector3, surface: Material, accent: Color, is_breakable: bool, 
 		_breach_model(size, surface)
 	else:
 		add_to_group("crackshot_target")
-		# Cover the actual rounded body and the raised scoring rings.
-		var face := CylinderShape3D.new()
-		face.radius = size.x * 0.514
-		face.height = size.z + 0.144
-		shape = _collide(self, face, Vector3(0, 0, 0.072))
-		shape.rotation.x = PI * 0.5
-		_plate_parts.append(shape)
 		_target_model(size, surface, accent, support_y - global_position.y)
 
 func aim_point() -> Vector3:
@@ -71,7 +65,10 @@ func _target_model(size: Vector3, surface: Material, accent: Color, base_y: floa
 		var edge_size := Vector3(0.09, 0.235, 0.11)
 		_box(plate, edge_size, edge_at, surface)
 		_plate_box(edge_size, edge_at)
-		_box(plate, Vector3(0.043, 0.085, 0.12), Vector3(sign_x * size.x * 0.503, 0, 0.021), ring)
+		var lug_size := Vector3(0.043, 0.085, 0.12)
+		var lug_at := Vector3(sign_x * size.x * 0.503, 0, 0.021)
+		_box(plate, lug_size, lug_at, ring)
+		_plate_box(lug_size, lug_at)
 	_target_stand(size, base_y, surface, metal)
 	ring.emission = accent
 
@@ -352,6 +349,17 @@ func _disc(parent: Node3D, radius: float, width: float, at: Vector3, mat: Materi
 	model.rotation.x = PI * 0.5
 	model.position = at
 	parent.add_child(model)
+	# Use the actual polygon and finite depth of each stacked disc. The old
+	# radius/total-depth cylinder blocked space beyond the rear and beside
+	# the raised rings despite there being no plate at those positions.
+	var key := Vector3(radius, width, float(faces))
+	if not _disc_shapes.has(key):
+		_disc_shapes[key] = disc.create_convex_shape(true, false)
+	var hit := _collide(self, _disc_shapes[key] as Shape3D, at)
+	hit.rotation.x = model.rotation.x
+	_plate_parts.append(hit)
+	if not is_instance_valid(shape):
+		shape = hit
 	return model
 
 func take_damage(amount: float) -> void:

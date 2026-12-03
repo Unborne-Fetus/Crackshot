@@ -37,7 +37,8 @@ func _motion_set(foe: CharacterBody3D, count: int) -> void:
 		_expect(defeated_events == before + 1, "the visual corpse cannot be defeated twice")
 		styles[foe._shot_death_style] = true
 		await _ticks(23)
-		_expect(foe.collision.disabled and foe.visible, "the collision is gone while the landing/dispersal plays")
+		_expect(foe.collision.disabled and foe._head_collision.disabled and foe._arm_collisions[0].disabled and foe.visible,
+			"fitted body, head and limb collision are gone while the landing/dispersal plays")
 		samples.append(foe._visual_root.transform)
 		await _ticks(68)
 		_expect(not foe.visible and foe._shot_death_time < 0.0, "finished death animation removes its rig")
@@ -46,6 +47,11 @@ func _motion_set(foe: CharacterBody3D, count: int) -> void:
 		_expect(not samples[i].is_equal_approx(Transform3D.IDENTITY), "shot death actually transforms the rig")
 		for j in range(i):
 			_expect(not samples[i].is_equal_approx(samples[j]), "shot death pose differs from earlier variants")
+
+func _body_cast(foe: Enemy, offset: Vector3, depth: float) -> Dictionary:
+	var query := PhysicsRayQueryParameters3D.create(foe.global_position + offset + Vector3.FORWARD * depth,
+		foe.global_position + offset + Vector3.BACK * depth, 2)
+	return foe.get_world_3d().direct_space_state.intersect_ray(query)
 
 func _run() -> void:
 	var dummy := Enemy.new()
@@ -86,7 +92,7 @@ func _run() -> void:
 		"attack color visually identifies the threat form")
 	for foe in [dummy, remnant]:
 		_expect(foe.aim_point().is_equal_approx(foe.global_position + Vector3.UP * 0.97)
-			and foe.collision.shape.height == dummy.collision.shape.height and foe.can_lock(), "model and special do not change the shared target capsule")
+			and foe.collision.shape.radius < 0.30 and foe.can_lock(), "combat keeps its center aim point without a broad phantom body radius")
 		var initial: Transform3D = foe._finisher_torso.transform
 		foe.phase = PI / 2.0
 		foe.warning = 0.20
@@ -119,6 +125,17 @@ func _run() -> void:
 		variant.free()
 	_expect(variant_beam[0] != variant_beam[1] and variant_beam[1] != variant_beam[2] and variant_beam[0] != variant_beam[2],
 		"three Remnant forms use differentiable color silhouettes")
+	await _ticks(2)
+	_expect(_body_cast(dummy, Vector3(0.0, 1.62, 0.0), 1.3).get("collider") == dummy,
+		"a shot through the mannequin's visible upper head hits")
+	_expect(_body_cast(dummy, Vector3(0, 1.405, 0), 1.3).get("collider") == dummy,
+		"the instrumented mannequin neck is solid between torso and head")
+	_expect(_body_cast(dummy, Vector3(0.265, 1.26, 0), 1.3).get("collider") == dummy,
+		"a posed upper arm wider than the torso can take a hit")
+	_expect(_body_cast(dummy, Vector3(0.31, 1.01, 0.0), 1.3).is_empty(),
+		"a ray beside the narrow mannequin waist no longer hits phantom capsule")
+	_expect(_body_cast(remnant, Vector3(0.0, 1.54, 0.0), 1.3).get("collider") == remnant,
+		"shot reaches the visible upper portion of the Remnant hood")
 	await _motion_set(dummy, 4)
 	await _motion_set(remnant, 3)
 	if failures == 0:

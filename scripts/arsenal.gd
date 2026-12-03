@@ -21,12 +21,15 @@ const FINISHERS := preload("res://scripts/finishers.gd")
 const GRENADE_STEP: float = 1.0 / 60.0
 const GRENADE_STEPS: int = 180
 const GRENADE_GRAVITY := Vector3(0.0, -16.0, 0.0)
-const LOCK_RANGE: float = 34.0
+const LOCK_RANGE: float = 23.0
+const LOCK_CONE_COS: float = 0.945 # About 19 degrees off center.
+const DEADLOCK_MAX_TARGETS: int = 3
+const SPRINT_PISTOL_SPREAD: float = 0.048
 
 signal grenade_detonated(point: Vector3)
 const REST_POSE := Vector3(0.31, -0.25, -0.54)
 const CHEST_POSE := Vector3(0.17, -0.402, -0.51)
-const DEADLOCK_INTERVAL: float = 0.12
+const DEADLOCK_INTERVAL: float = 0.22
 const RECOIL_PITCH := [0.035, 0.011, 0.023, 0.045]
 const RECOIL_YAW := [0.007, 0.005, 0.005, 0.006]
 const PISTOL_SLOT: int = 2
@@ -45,7 +48,7 @@ const Viewmodels = preload("res://scripts/arsenal_models.gd")
 const WEAPONS := [
 	{"name": "Breakbeam Shotgun", "super": "CLOSE COLLAPSE", "detail": "Knockback and breaching. Super sweeps a wide close-range arc.", "capacity": 8, "reload": 0.88, "interval": 0.55, "damage": 18.0, "range": 19.0, "spread": 0.094, "pellets": 8, "auto": false, "accent": Color("#ffb36d")},
 	{"name": "Gridline Automatic", "super": "NEEDLE STREAM", "detail": "Three quick hits disrupt enemy windups.", "capacity": 40, "reload": 0.92, "interval": 0.095, "damage": 17.5, "range": 62.0, "spread": 0.021, "pellets": 1, "auto": true, "accent": Color("#64e9d0")},
-	{"name": "Pivot Pistol", "super": "DEADLOCK", "detail": "One press clears visible locked targets. Shorter range.", "capacity": 16, "reload": 0.63, "interval": 0.25, "damage": 31.0, "range": 42.0, "spread": 0.012, "pellets": 1, "auto": false, "accent": Color("#c09cff")},
+	{"name": "Pivot Pistol", "super": "DEADLOCK", "detail": "Fires on the run with wider spread. Deadlock: ease off sprint to lock up to three close targets.", "capacity": 16, "reload": 0.63, "interval": 0.25, "damage": 31.0, "range": 32.0, "spread": 0.012, "pellets": 1, "auto": false, "accent": Color("#c09cff")},
 	{"name": "Farline Rifle", "super": "THROUGH LINE", "detail": "Long-range precision. Pierce two targets, three in super.", "capacity": 6, "reload": 1.04, "interval": 0.70, "damage": 95.0, "range": 165.0, "spread": 0.0, "pellets": 1, "auto": false, "accent": Color("#8ab8ff")},
 ]
 const WEAPON_ACTIONS := [&"weapon_1", &"weapon_2", &"weapon_3", &"weapon_4"]
@@ -143,6 +146,7 @@ func get_status() -> Dictionary:
 		"grenade_cooldown": GRENADE_COOLDOWN, "grenade_pending": _grenade_pending > 0.0,
 		"melee_remaining": _melee_remaining, "melee_active": is_melee_active(), "hit_flash": hit_flash, "super_name": spec["super"],
 		"sprint_fire_blocked": _sprint_blocks_fire(), "deadlock_active": not _deadlock_queue.is_empty(),
+		"sprint_pistol_spread": slot == PISTOL_SLOT and is_sprinting(),
 		"detail": spec["detail"], "empty": _empty_notice > 0.0}
 
 func reset_arsenal() -> void:
@@ -253,8 +257,11 @@ func tick_timers(delta: float) -> void:
 		if active and not input_suspended and delta <= remaining + 0.0001 and _fire_lock_remaining() <= 0.0:
 			_pending_fire_remaining = 0.0
 			fire_weapon()
-	elif not _deadlock_queue.is_empty() and _fire_lock_remaining() <= 0.0:
-		_fire_next_deadlock_shot()
+	elif not _deadlock_queue.is_empty():
+		if not _lock_eligible():
+			_deadlock_queue.clear()
+		elif _fire_lock_remaining() <= 0.0:
+			_fire_next_deadlock_shot()
 
 func is_sprinting() -> bool:
 	return is_instance_valid(_actor) and "is_sprinting" in _actor and bool(_actor.get("is_sprinting"))
@@ -444,7 +451,7 @@ func _clear_line(origin: Vector3, point: Vector3, collider: CollisionObject3D) -
 	return not test.is_empty() and test.get("collider") == collider
 
 func _lock_eligible() -> bool:
-	return active and not input_suspended and not is_melee_active() and not is_grenade_prepared() and slot == PISTOL_SLOT and super_remaining > 0.0 and is_instance_valid(_camera)
+	return active and not input_suspended and not is_melee_active() and not is_grenade_prepared() and slot == PISTOL_SLOT and super_remaining > 0.0 and not is_sprinting() and is_instance_valid(_camera)
 
 func _valid_lock(body: CollisionObject3D) -> Dictionary:
 	if not is_instance_valid(body) or body.is_queued_for_deletion() or not body.is_visible_in_tree() or not body.has_method(&"take_damage"):
@@ -456,10 +463,13 @@ func _valid_lock(body: CollisionObject3D) -> Dictionary:
 	var distance: float = offset.length()
 	if distance < 0.05 or distance > LOCK_RANGE or _camera.is_position_behind(point):
 		return {}
+	var alignment: float = -_camera.global_basis.z.dot(offset / distance)
+	if alignment < LOCK_CONE_COS:
+		return {}
 	var screen: Rect2 = _camera.get_viewport().get_visible_rect().grow(-10.0)
 	if not screen.has_point(_camera.unproject_position(point)) or not _clear_line(_camera.global_position, point, body):
 		return {}
-	var score: float = -_camera.global_basis.z.dot(offset / distance) - distance * 0.0012
+	var score: float = alignment - distance * 0.0012
 	return {"body": body, "point": point, "score": score}
 
 func refresh_pistol_lock() -> void:
@@ -480,6 +490,8 @@ func refresh_pistol_lock() -> void:
 				_locks.append(lock)
 		if not _locks.is_empty():
 			_locks.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["score"] > b["score"])
+			if _locks.size() > DEADLOCK_MAX_TARGETS:
+				_locks.resize(DEADLOCK_MAX_TARGETS)
 			return
 
 func get_lock_points() -> Array[Vector3]:
@@ -669,16 +681,20 @@ func _fire_round(locked: Dictionary) -> bool:
 				interval *= 0.55
 				damage *= 0.82
 			2:
-				damage = DEADLOCK_DAMAGE
-				spread = 0.0
-				interval = DEADLOCK_INTERVAL if not locked.is_empty() else interval * 0.84
-				shot_range = LOCK_RANGE
+				# Manual shots (including sprint shots) never inherit lock-on damage.
+				if not locked.is_empty():
+					damage = DEADLOCK_DAMAGE
+					spread = 0.0
+					interval = DEADLOCK_INTERVAL
+					shot_range = LOCK_RANGE
 			3:
 				pierce = 3
 				damage *= 1.48
 				shot_range *= 1.40
 				interval *= 1.54
-	if aiming and not is_sprinting():
+	if slot == PISTOL_SLOT and is_sprinting():
+		spread = SPRINT_PISTOL_SPREAD
+	elif aiming:
 		spread *= 0.72
 	_shot_cooldowns[slot] = interval
 	_shot_pose = 1.0
@@ -697,7 +713,7 @@ func _fire_round(locked: Dictionary) -> bool:
 	var breached_this_shot: Dictionary = {}
 	var pressure_this_shot: Dictionary = {}
 	var falloff_start := float(FALL_OFF_START[slot]) * shot_range / float(spec["range"])
-	var falloff_floor := 0.80 if is_super and slot == PISTOL_SLOT else float(FALL_OFF_FLOOR[slot])
+	var falloff_floor := 0.80 if not locked.is_empty() else float(FALL_OFF_FLOOR[slot])
 	for i: int in range(pellets):
 		var offset := Vector2.ZERO
 		if pellets > 1 and i > 0:

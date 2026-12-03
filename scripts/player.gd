@@ -642,3 +642,22 @@ func reset_player(at: Vector3) -> void:
 		_reset_view_samples()
 	active = true
 	health_changed.emit(health)
+
+func relocate_player(at: Vector3) -> void:
+	# An evac does not refill health, magazines, or movement/shield resources.
+	global_position = at
+	rotation = Vector3.ZERO
+	velocity = Vector3.ZERO
+	_pitch = 0.0
+	_head.rotation = Vector3.ZERO
+	_slide_time = 0.0
+	_coyote = 0.0
+	_jump_buffer = 0.0
+	_end_dash(false)
+	_bob_strength = 0.0
+	_landing_dip = 0.0
+	_recoil_pending = Vector2.ZERO
+	is_sprinting = false
+	is_sliding = false
+	clear_pending_mouse_look()
+	_reset_view_samples()

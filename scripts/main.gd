@@ -23,6 +23,8 @@ var arsenal
 var arena
 var current_range: int = ARENA.RangeId.PLATES
 var _world_score_tick := 0.0
+var _world_message := ""
+var _world_message_time := 0.0
 var _browser_timer := 0.0
 var _last_role_slot := -1
 var _role_tip_remaining := 0.0
@@ -64,6 +66,7 @@ var title_label: Label
 var subhead: Label
 var play_button: Button
 var respawn_range_button: Button
+var training_button: Button
 var version: String = str(ProjectSettings.get_setting("application/config/version", "dev"))
 
 func _ready() -> void:
@@ -94,11 +97,13 @@ func _ready() -> void:
 
 func _sync_zone() -> void:
 	var next_zone: int = arena.zone_at(player.global_position)
+	if current_range == ARENA.RangeId.EXTERIOR and next_zone == ARENA.RangeId.WORLD and player.global_position.z > ARENA.EXTERIOR_END_Z-2.0:
+		_deploy_base(false)
 	if next_zone == current_range:
 		return
 	current_range = next_zone
 	var outside := current_range >= ARENA.RangeId.EXTERIOR
-	player.camera.far = 2400.0 if outside else 160.0
+	player.camera.far = 2900.0 if outside else 160.0
 	arena.set_outdoor_view(outside)
 	_update_score()
 
@@ -128,6 +133,8 @@ func _install_controls() -> void:
 	_physical(&"melee", KEY_F)
 	_physical(&"dash", KEY_Q)
 	_physical(&"atlas", KEY_M)
+	_physical(&"return_base", KEY_T)
+	_physical(&"dispatch_relay", KEY_X)
 	_physical(&"energy_shield", KEY_E)
 	_physical(&"weapon_1", KEY_1)
 	_physical(&"weapon_2", KEY_2)
@@ -147,6 +154,19 @@ func _install_controls() -> void:
 
 func _input(event: InputEvent) -> void:
 	if not playing or not capture_confirmed:
+		return
+	if event.is_action(&"return_base") and current_range == ARENA.RangeId.WORLD:
+		if event.is_action_pressed(&"return_base") and not event.is_echo():
+			_deploy_base(false)
+		get_viewport().set_input_as_handled()
+		return
+	if event.is_action(&"dispatch_relay") and current_range == ARENA.RangeId.WORLD:
+		if event.is_action_pressed(&"dispatch_relay") and not event.is_echo() and not atlas.visible and not wheel_open:
+			if arena.open_world.try_survey(player.global_position):
+				_world_message = "DISPATCH RELAY ONLINE"
+				_world_message_time = 3.0
+				_update_score()
+		get_viewport().set_input_as_handled()
 		return
 	if event.is_action(&"atlas") and current_range == ARENA.RangeId.WORLD:
 		get_viewport().set_input_as_handled()
@@ -229,6 +249,7 @@ func _process(delta: float) -> void:
 	_update_browser_quality(delta)
 	_update_atlas()
 	if current_range == ARENA.RangeId.WORLD:
+		_world_message_time = maxf(0.0,_world_message_time-delta)
 		_world_score_tick -= delta
 		if _world_score_tick <= 0.0:
 			_world_score_tick = 0.3
@@ -348,7 +369,14 @@ func _update_score() -> void:
 	var plates := "PLATES %d/%d" % [target_hits, nearby_targets.size()]
 	var threats := "%s %d/%d" % ["REMNANTS" if current_range >= ARENA.RangeId.EXTERIOR else "DUMMIES", robot_hits, nearby_bots.size()]
 	if current_range == ARENA.RangeId.WORLD:
-		score_label.text = "%s  /  %s" % [zone_name, threats if not nearby_bots.is_empty() else "40 SQ MI"] + "\nHOLD M  /  FIELD ATLAS"
+		var site_name: String = arena.open_world.current_site_title()
+		var relay: String = arena.open_world.survey_at(player.global_position)
+		var status := threats if not nearby_bots.is_empty() and site_name != "MERIDIAN EXCHANGE" else "40 SQ MI"
+		if not relay.is_empty():
+			status = relay
+		if _world_message_time>0.0:
+			status = _world_message
+		score_label.text = site_name + "  /  " + status + "\nHOLD M  /  ATLAS     T  /  BASE"
 	elif current_range == ARENA.RangeId.TUTORIAL:
 		score_label.text = "%s  /  %s\n%s" % [zone_name, plates, threats]
 	else:
@@ -366,9 +394,14 @@ func _player_died() -> void:
 	dead = true
 	_pause(true)
 
-func _start() -> void:
+func _start(use_world_entry: bool = true) -> void:
 	if dead:
-		_reset()
+		if current_range == ARENA.RangeId.WORLD and use_world_entry:
+			_deploy_base(true)
+		else:
+			_reset()
+	elif not started and use_world_entry:
+		_deploy_base(true)
 	started = true
 	dead = false
 	playing = true
@@ -421,9 +454,36 @@ func _reset() -> void:
 	dead = false
 	_health_changed(player.health)
 
+func _prepare_relocation() -> void:
+	_close_weapon_wheel(false)
+	atlas.hide()
+	arsenal.input_suspended = false
+	arsenal.cancel_finisher()
+	arsenal._cancel_input()
+	_set_aim(false)
+
+func _deploy_base(restock: bool) -> void:
+	_prepare_relocation()
+	if restock:
+		arsenal.reset_arsenal()
+	arena.open_world.warm_base()
+	var landing: Vector3 = arena.open_world.spawn_at_base()
+	if restock:
+		player.reset_player(landing)
+	else:
+		player.relocate_player(landing)
+	_world_message = "BASE ARRIVAL"
+	_world_message_time = 2.0
+	_sync_zone()
+
 func _restart_pressed() -> void:
 	_reset()
+	started = false
 	_start()
+
+func _training_pressed() -> void:
+	_reset()
+	_start(false)
 
 func _respawn_targets() -> void:
 	arsenal.cancel_finisher()
@@ -452,7 +512,9 @@ func _pause(on_death: bool) -> void:
 	title_label.text = "SIGNAL LOST" if on_death else ("PAUSED" if started else "CRACKSHOT")
 	_sync_zone()
 	subhead.text = RANGE_NAMES[current_range]
-	play_button.text = "REDEPLOY" if on_death else ("RESUME" if started else "ENTER")
+	play_button.text = "REDEPLOY" if on_death else ("RESUME" if started else "DEPLOY AT BASE")
+	if not started and not on_death:
+		subhead.text = "MERIDIAN EXCHANGE  /  OPEN WORLD"
 	respawn_range_button.text = ["RESET TARGETS", "RESPAWN DUMMIES", "RESET DRILLS", "RESET ENCOUNTERS", "RESET ENCOUNTERS"][current_range]
 
 func _style(color: Color, border: Color, radius: int = 9) -> StyleBoxFlat:
@@ -575,8 +637,8 @@ func _build_ui() -> void:
 	card.add_theme_stylebox_override("panel", _style(Color("#0b1a25f4"), Color("#33586a"), 16))
 	menu.add_child(card)
 	card.name = "MenuCard"
-	_dock(card, Vector2(0.5, 0.5), Vector2(-250, -177), Vector2(500, 354))
-	_place(_label(card, "FIELD TEST 11    /    v%s" % version, 15, AQUA), Vector2(29, 26), Vector2(440, 25))
+	_dock(card, Vector2(0.5, 0.5), Vector2(-250, -190), Vector2(500, 380))
+	_place(_label(card, "FIELD TEST 12    /    v%s" % version, 15, AQUA), Vector2(29, 26), Vector2(440, 25))
 	title_label = _label(card, "CRACKSHOT", 58)
 	_place(title_label, Vector2(25, 65), Vector2(447, 73))
 	subhead = _label(card, "", 16, GOLD)
@@ -584,11 +646,14 @@ func _build_ui() -> void:
 	play_button = _menu_button(card, "ENTER", Vector2(29, 190), Vector2(442, 52), true)
 	play_button.name = "PlayRangeButton"
 	play_button.pressed.connect(_start)
-	var restart := _menu_button(card, "RESTART", Vector2(29, 255), Vector2(213, 44), false)
+	var restart := _menu_button(card, "RESTART AT BASE", Vector2(29, 255), Vector2(213, 44), false)
 	restart.pressed.connect(_restart_pressed)
 	respawn_range_button = _menu_button(card, "RESET TARGETS", Vector2(258, 255), Vector2(213, 44), false)
 	respawn_range_button.name = "RespawnRangeButton"
 	respawn_range_button.pressed.connect(_range_respawn_pressed)
+	training_button = _menu_button(card, "TRAINING RANGE + TUTORIAL", Vector2(29,310), Vector2(442,44), false)
+	training_button.name = "TrainingButton"
+	training_button.pressed.connect(_training_pressed)
 
 func _draw_energy_shield() -> void:
 	var extent: Vector2 = shield_overlay.size
@@ -676,8 +741,14 @@ func _draw_crosshair() -> void:
 			crosshair.draw_line(center + v * 5.0, center + v * 10.0, GOLD, 2.0, true)
 	if aimed and arsenal.slot == 3:
 		return
+	var inner: float = 5.0
+	if bool(state.get("sprint_pistol_spread", false)):
+		# Show the actual sprint spread in screen space instead of suggesting
+		# the same precision as a settled pistol. The Camera3D keeps height.
+		var focal_pixels: float = center.y / maxf(tan(deg_to_rad(player.camera.fov * 0.5)), 0.01)
+		inner = maxf(12.0, focal_pixels * ARSENAL.SPRINT_PISTOL_SPREAD)
 	for v in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
-		crosshair.draw_line(center + v * 5.0, center + v * 10.0, color, 1.5, true)
+		crosshair.draw_line(center + v * inner, center + v * (inner + 5.0), color, 1.5, true)
 	crosshair.draw_circle(center, 1.45, color)
 
 func _draw_rifle_scope(center: Vector2) -> void:

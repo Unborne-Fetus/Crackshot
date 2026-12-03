@@ -61,7 +61,7 @@ func _draw() -> void:
 		var d := side * i / 8.0
 		draw_line(map.position + Vector2(d, 0), map.position + Vector2(d, side), GRID, 1.0)
 		draw_line(map.position + Vector2(0, d), map.position + Vector2(side, d), GRID, 1.0)
-	for edge: Array in World.LINKS:
+	for edge: Array in World.LINKS + World.HUB_LINKS:
 		var a: Vector2 = World.POIS[edge[0]][1]
 		var b: Vector2 = World.POIS[edge[1]][1]
 		var mid := a.lerp(b, 0.5) + (b-a).orthogonal().normalized() * minf(40.0, (b-a).length()*0.07)
@@ -72,13 +72,21 @@ func _draw() -> void:
 	if side >= 420.0:
 		var region: String = World.REGION_NAMES[int(terrain.biome_at(player_at))]
 		draw_string(font, Vector2(map.end.x - 155.0, map.position.y - 20.0), region, HORIZONTAL_ALIGNMENT_RIGHT, 159, 12, ANOMALY)
-	for data: Array in World.POIS:
+	for index in World.POIS.size():
+		var data: Array = World.POIS[index]
 		var at: Vector2 = data[1]
 		var center := _screen(at, map)
 		var is_village: bool = data[2] == "village"
 		var is_anomaly: bool = data[2] == "anomaly"
 		draw_circle(center, 6.1, Color("#12212a"), true, -1, true)
-		if is_village:
+		if index == World.HUB_SITE:
+			draw_circle(center,8.4,Color("#142229"),true,-1,true)
+			draw_arc(center,7.0,0,TAU,24,AQUA,1.5,true)
+			draw_line(center+Vector2(-3,0),center+Vector2(3,0),AQUA,1.5,true)
+			draw_line(center+Vector2(0,-3),center+Vector2(0,3),AQUA,1.5,true)
+		elif terrain.is_secured(index):
+			draw_circle(center,4.0,Color("#b1facc"),true,-1,true)
+		elif is_village:
 			draw_circle(center, 3.8, AQUA, true, -1, true)
 		elif is_anomaly:
 			draw_colored_polygon(PackedVector2Array([center+Vector2(0,-4),center+Vector2(-4,3),center+Vector2(4,3)]), ANOMALY)
@@ -86,7 +94,7 @@ func _draw() -> void:
 			draw_set_transform(center, PI * 0.25)
 			draw_rect(Rect2(-3.0, -3.0, 6.0, 6.0), AMBER)
 			draw_set_transform(Vector2.ZERO)
-		if side >= 500.0 and (is_village or at.distance_to(player_at) < 1300.0):
+		if side >= 500.0 and (index==World.HUB_SITE or is_village or at.distance_to(player_at) < 1300.0):
 			var words: String = data[0].capitalize()
 			var right := center.x < map.end.x - 125.0
 			var name_width := font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x

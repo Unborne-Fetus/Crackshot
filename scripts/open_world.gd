@@ -2,6 +2,10 @@ extends Node3D
 ## Streamed exterior world. One Godot unit is one metre; the bounds enclose 40 mi².
 signal enemy_down
 
+const MeridianBase = preload("res://scripts/meridian_base.gd")
+const FrontierLand = preload("res://scripts/frontier_landscape.gd")
+const FrontierOutposts = preload("res://scripts/frontier_outposts.gd")
+const GroundShader = preload("res://shaders/basin_ground.gdshader")
 const Guard = preload("res://scripts/enemy.gd")
 const SIDE_METERS := 1609.344 * sqrt(40.0)
 const HALF := SIDE_METERS * 0.5
@@ -18,6 +22,11 @@ const COARSE_RADIUS := 2
 const COARSE_RESOLUTION := 2
 const COARSE_CELLS := 10
 const WATER_LEVEL := -3.2
+const HUB_SITE := 36
+const HUB_MAP := Vector2(0, SIDE_METERS * 0.5)
+const SITE_SPAWNS := [Vector2(0,-25),Vector2(-6,-13),Vector2(7,13),Vector2(-8,24)]
+const EXCHANGE_STREET := Vector2(0,-118)
+const HUB_LINKS := [[36,9],[36,11],[36,12],[36,34],[36,14],[36,13],[36,10]]
 const POIS := [
 	["HOLLOW OUTPOST", Vector2(0, 78), "outpost"],
 	["VESPER HIVE", Vector2(242, 352), "village"],
@@ -55,6 +64,7 @@ const POIS := [
 	["PULSE SHRINE", Vector2(430, 3090), "anomaly"],
 	["TWIN VESICLES", Vector2(85, 6300), "village"],
 	["CROWN OF SILT", Vector2(-2740, 8700), "anomaly"],
+	["MERIDIAN EXCHANGE", HUB_MAP, "base"],
 ]
 const LINKS := [
 	[0,1],[0,2],[1,2],[1,3],[2,4],[3,5],[4,6],[6,7],[5,8],[7,9],[8,10],[9,11],[10,11],[11,12],
@@ -82,10 +92,10 @@ const PEAKS := [
 ]
 const REGION_NAMES := ["HOLLOW PASS","PRISM BASIN","THE CHITIN REEF","AUBERGINE SHELF","THE BLISTERED SEA","BLACK HALO"]
 const BIOME_BASE := [
-	Color("#503747"), Color("#43294d"), Color("#263e59"), Color("#542c53"), Color("#6e4339"), Color("#3e3147"),
+	Color("#554235"), Color("#372939"), Color("#203d46"), Color("#42404d"), Color("#6c342e"), Color("#2c2735"),
 ]
 const BIOME_HIGH := [
-	Color("#b18469"), Color("#9673a5"), Color("#628ba9"), Color("#b179b0"), Color("#bc775c"), Color("#9e87b3"),
+	Color("#a39066"), Color("#916b7b"), Color("#668c91"), Color("#a19c7c"), Color("#bd8151"), Color("#6e719c"),
 ]
 const BIOME_GLOW := [
 	Color("#ffb876"), Color("#c486ff"), Color("#7deafb"), Color("#ff8bd4"), Color("#ffc768"), Color("#c8a8ff"),
@@ -99,6 +109,7 @@ const ENTRY_LANDMARKS := [
 var enemies: Array[CharacterBody3D] = []
 var chunks: Dictionary = {}
 var colliders: Dictionary = {}
+var _terrain_samples: Dictionary = {}
 var _flora_collision: Dictionary = {}
 var _stream_queue: Array[Vector2i] = []
 var _coarse: Dictionary = {}
@@ -117,7 +128,18 @@ var _site_cells: Dictionary = {}
 var _site_heights: PackedFloat32Array
 var _sign_links: Dictionary = {}
 var _empty: Array = []
-var _terrain_mat: StandardMaterial3D
+var _terrain_mat: ShaderMaterial
+var _roads: Dictionary = {}
+var _route_bins: Dictionary = {}
+var _route_feature_bins: Dictionary = {}
+var _route_feature_positions: Array[Vector2] = []
+var _proxy_bins: Dictionary = {}
+var _proxy_nodes: Dictionary = {}
+var _proxy_exclusions: Dictionary = {}
+var _near_site: int = -1
+var _secured: Dictionary = {}
+var _land_meshes: Array[Mesh] = []
+var base: Node3D
 var _water_mat: ShaderMaterial
 var _wood: StandardMaterial3D
 var _stone: StandardMaterial3D
@@ -126,6 +148,7 @@ var _trim: StandardMaterial3D
 var _lamp: StandardMaterial3D
 var _trail_mat: StandardMaterial3D
 var _growth_mesh: Array[Mesh] = []
+var _growth_faces: Array[PackedVector3Array] = []
 var _growth_mat: StandardMaterial3D
 var _growth_glow: StandardMaterial3D
 var _glow_pin_mesh: Mesh
@@ -133,16 +156,22 @@ var _rng := RandomNumberGenerator.new()
 var _structure_groups: Dictionary = {}
 var _structure_bits: Array = []
 var _building: Node3D
-var _roof_units: Array[Mesh] = []
 
 func _ready() -> void:
 	_noise.seed = 427129
 	_noise.frequency = 0.0068
 	_noise.fractal_octaves = 3
 	_index_landscape()
-	_terrain_mat = _mat(Color.WHITE, 1.0)
-	_terrain_mat.vertex_color_use_as_albedo = true
-	_terrain_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_terrain_mat = ShaderMaterial.new()
+	_terrain_mat.shader = GroundShader
+	for i in 2:
+		var mesh := BoxMesh.new()
+		var material := _mat(Color.WHITE,0.77)
+		material.vertex_color_use_as_albedo = true
+		if i == 1:
+			material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mesh.material = material
+		_land_meshes.append(mesh)
 	_water_mat = ShaderMaterial.new()
 	var water_shader := Shader.new()
 	water_shader.code = """
@@ -174,8 +203,19 @@ void fragment() {
 	_lamp.emission_energy_multiplier = 0.76
 	_trail_mat = _mat(Color("#7f5876"),1.0)
 	_create_growth_meshes()
-	_create_roof_meshes()
+	for mesh: Mesh in _growth_mesh:
+		_growth_faces.append(mesh.get_faces())
 	_build_boundaries()
+	base = MeridianBase.new()
+	base.position = _world(HUB_MAP,height_at(HUB_MAP))
+	add_child(base)
+	base.build(func() -> Array: return enemies)
+
+func spawn_at_base() -> Vector3:
+	return base.global_position + MeridianBase.SPAWN_OFFSET
+
+func warm_base() -> void:
+	update_view(spawn_at_base(),false)
 
 func _mat(color: Color, rough: float) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -226,18 +266,86 @@ func _index_landscape() -> void:
 		if not _site_cells.has(key):
 			_site_cells[key] = []
 		_site_cells[key].append(i)
-		_site_heights.append(_base_height(at,key))
-		_index_item(_site_bins, at-Vector2.ONE*78.0, at+Vector2.ONE*78.0, i)
+		_site_heights.append(maxf(WATER_LEVEL+2.0,_base_height(at,key)))
+		var edge_radius := 223.0 if i == HUB_SITE else 111.0
+		_index_item(_site_bins, at-Vector2.ONE*edge_radius, at+Vector2.ONE*edge_radius, i)
 		_sign_links[i] = []
+		_add_proxy(at,i,0)
 	_index_trail(Vector2.ZERO,Vector2(0,78))
-	for edge: Array in LINKS:
+	_index_trail(HUB_MAP,HUB_MAP+EXCHANGE_STREET)
+	for edge: Array in LINKS + HUB_LINKS:
 		var a: Vector2 = POIS[edge[0]][1]
 		var b: Vector2 = POIS[edge[1]][1]
 		var bend := a.lerp(b,0.5)+(b-a).orthogonal().normalized()*minf(43.0,(b-a).length()*0.07)
 		_index_trail(a,bend)
 		_index_trail(bend,b)
+		_index_road(a,bend)
+		_index_road(bend,b)
+		_index_features(a,bend)
+		_index_features(bend,b)
 		_sign_links[edge[0]].append(edge[1])
 		_sign_links[edge[1]].append(edge[0])
+
+func _index_road(a: Vector2,b: Vector2) -> void:
+	# Individually indexed short ribbons, so only the visible tiles rebuild.
+	var n := maxi(1,ceili(a.distance_to(b)/16.0))
+	var dir := (b-a).normalized()
+	for i in n:
+		var start := a.lerp(b,float(i)/n)
+		var end := a.lerp(b,float(i+1)/n)
+		var mid := (start+end)*0.5
+		var key := _cell(mid)
+		# Keep road paint out of outpost interiors and submerged routes.
+		if _water_depth(mid,key)>2.0:
+			continue
+		var at_h := _base_height(mid,key)
+		if at_h>230.0:
+			continue
+		var blocked := false
+		for site_id: int in _site_bins.get(key,_empty):
+			var center: Vector2 = POIS[site_id][1]
+			if mid.distance_squared_to(center)<pow(104.0 if site_id==HUB_SITE else 55.0,2):
+				blocked = true
+				break
+		if not blocked:
+			if not _roads.has(key):
+				_roads[key] = []
+			_roads[key].append([start,end,dir.orthogonal()])
+
+func _index_features(a: Vector2,b: Vector2) -> void:
+	var length := a.distance_to(b)
+	var n := floori(length/225.0)
+	var dir := (b-a).normalized()
+	for i in n:
+		var at := a.lerp(b,(float(i)+0.52)/n)
+		var key := _cell(at)
+		if at.y<25.0 or _water_depth(at,key)>1.0 or _base_height(at,key)>125.0:
+			continue
+		var clash := false
+		for site_id: int in _site_bins.get(key,_empty):
+			var center: Vector2 = POIS[site_id][1]
+			if center.distance_squared_to(at)<pow(180.0 if site_id==HUB_SITE else 118.0,2):
+				clash = true
+		for p: Vector2 in _route_feature_positions:
+			if p.distance_squared_to(at)<112.0*112.0:
+				clash = true
+				break
+		if clash:
+			continue
+		var id := _route_feature_positions.size()
+		var kind := posmod(id+key.x*7+key.y*3,4)
+		_route_feature_positions.append(at)
+		if not _route_feature_bins.has(key):
+			_route_feature_bins[key] = []
+		_route_feature_bins[key].append([at,dir,kind,id])
+		_index_item(_route_bins,at-Vector2.ONE*35.0,at+Vector2.ONE*35.0,at)
+		_add_proxy(at,id,kind+1)
+
+func _add_proxy(at: Vector2,index: int,kind: int) -> void:
+	var key := _coarse_key(_cell(at))
+	if not _proxy_bins.has(key):
+		_proxy_bins[key] = []
+	_proxy_bins[key].append([at,index,kind])
 
 func _index_trail(a: Vector2,b: Vector2) -> void:
 	# Walk the segment through the bins rather than indexing its entire
@@ -287,8 +395,10 @@ func _base_height(p: Vector2,key: Vector2i) -> float:
 	var broad := _noise.get_noise_2d(p.x*0.34,p.y*0.34)
 	var grit := _noise.get_noise_2d(p.x,p.y)
 	var wear := 0.74 + broad*0.32 + absf(grit)*0.19
-	var ribbing := sin(p.x*0.027 + p.y*0.010 + broad*4.3) * absf(grit) * 4.8
-	return peaks*wear+broad*38.0+grit*8.0+ribbing+11.0
+	var ribbing := sin(p.x*0.027 + p.y*0.010 + broad*4.3) * absf(grit) * 6.8
+	var plate := _noise.get_noise_2d(p.x*0.49+310.0,p.y*0.47-740.0)
+	var escarp := smoothstep(0.19,0.38,plate) * (18.0+8.0*grit)
+	return peaks*wear+broad*41.0+grit*10.0+ribbing+11.0+escarp
 
 func height_at(p: Vector2) -> float:
 	return _height_sample(p,_cell(p))
@@ -301,15 +411,15 @@ func _height_sample(p: Vector2,key: Vector2i) -> float:
 	for i: int in _site_bins.get(key,_empty):
 		var poi: Array = POIS[i]
 		var q: Vector2 = poi[1]
-		var radius := 39.0 if poi[2]=="village" else (20.0 if poi[2]=="anomaly" else 25.0)
+		var radius := 190.0 if i == HUB_SITE else (21.0 if poi[2]=="anomaly" else 57.0)
 		var distance := p.distance_to(q)
 		if distance < radius+35.0:
 			h = lerpf(_site_heights[i],h,smoothstep(radius,radius+35.0,distance))
 	if p.y<145.0:
 		var near_entry := 1.0-smoothstep(30.0,118.0,absf(p.x))
 		var entry_blend := (1.0-smoothstep(108.0,145.0,p.y))*near_entry
-		var approach := ENTRY_HEIGHT + 3.4*smoothstep(20.0,102.0,p.y)
-		h = lerpf(h,approach,entry_blend)
+		var approach := ENTRY_HEIGHT + 3.4*smoothstep(20.0,55.0,p.y)
+		h = lerpf(h,approach,entry_blend*(1.0-smoothstep(20.0,54.0,p.y)))
 	return h
 
 func biome_at(p: Vector2) -> int:
@@ -338,12 +448,19 @@ func _ground_color(p: Vector2, h: float, key: Vector2i, near: bool=true) -> Colo
 		shade += smoothstep(98.0,320.0,h)*0.16
 	if h<WATER_LEVEL+2.4 and _water_depth(p,key)>0.0:
 		return BIOME_BASE[biome].lerp(BIOME_GLOW[biome],0.18+0.20*mottled)
-	if near and _trail_distance(p,key)<11.6:
-		return BIOME_HIGH[biome].lerp(Color("#e1afa5"),mottled*0.30)
-	return BIOME_BASE[biome].lerp(BIOME_HIGH[biome],clampf(shade,0.0,1.0))
+	if near:
+		var dist := _trail_distance(p,key)
+		if dist<10.5:
+			return BIOME_BASE[biome].lerp(Color("#9b8372"),(1.0-smoothstep(4,10.5,dist))*0.42)
+	var base: Color = BIOME_BASE[biome].lerp(BIOME_HIGH[biome],clampf(shade,0.0,1.0))
+	var mineral := _noise.get_noise_2d(p.x*1.42-77.0,p.y*1.17+85.0)
+	return base.lerp(Color("#282931"),smoothstep(0.12,0.45,mineral)*0.50)
 
 func update_view(player_position: Vector3, ai_enabled: bool) -> void:
 	var mapped := _map(player_position)
+	if is_instance_valid(base):
+		base.visible = mapped.distance_squared_to(HUB_MAP) < 1700.0*1700.0
+		base.set_defense_active(ai_enabled and mapped.distance_squared_to(HUB_MAP) < 135.0*135.0)
 	if mapped.y < -15.0:
 		for enemy: CharacterBody3D in enemies:
 			if is_instance_valid(enemy):
@@ -353,6 +470,7 @@ func update_view(player_position: Vector3, ai_enabled: bool) -> void:
 	if center != _focus:
 		_focus = center
 		_stream_queue.clear()
+		_refresh_proxies(center)
 		for key: Vector2i in chunks.keys():
 			var diff: Vector2i = (key - center).abs()
 			if maxi(diff.x, diff.y) > VIEW_RADIUS + 1:
@@ -388,6 +506,7 @@ func update_view(player_position: Vector3, ai_enabled: bool) -> void:
 		if maxi(diff.x,diff.y)<=SHOT_RADIUS:
 			_set_collision(key,true)
 	_step_coarse(center)
+	_near_site = nearest_site(mapped, 88.0)
 	for enemy: CharacterBody3D in enemies:
 		if is_instance_valid(enemy):
 			var dif := enemy.global_position - player_position
@@ -440,6 +559,7 @@ func _build_coarse(key: Vector2i) -> void:
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var vertex_count := 0
 	var skirt_faces := PackedVector3Array()
+	var horizon_roads := []
 	for ky in COARSE_GROUP_SIZE:
 		for kx in COARSE_GROUP_SIZE:
 			var cell := key*COARSE_GROUP_SIZE + Vector2i(kx,ky)
@@ -482,6 +602,19 @@ func _build_coarse(key: Vector2i) -> void:
 					if absf(pair[0].y-pair[1].y)>0.3:
 						skirt_faces.append_array(PackedVector3Array([pair[0],pair[1],pair[0]-Vector3.UP*9,pair[1],pair[1]-Vector3.UP*9,pair[0]-Vector3.UP*9]))
 			vertex_count += (COARSE_RESOLUTION + 1)*(COARSE_RESOLUTION + 1)
+			horizon_roads.append_array(_roads.get(cell,_empty))
+	# Paint recognizable connected corridors from overlooks, not only near
+	# the avatar. Coarse ribbons sit on the coarse terrain approximation.
+	for data: Array in horizon_roads:
+		var a: Vector2 = data[0]
+		var b: Vector2 = data[1]
+		var n: Vector2 = data[2] * 4.65
+		for q: Vector2 in [a-n,b-n,a+n,a+n,b-n,b+n]:
+			var local := q-start
+			surface.set_color(Color("#4a3c36"))
+			surface.add_vertex(Vector3(local.x,_interpolated_height(q,COARSE_RESOLUTION,true)+0.95,-local.y))
+			surface.add_index(vertex_count)
+			vertex_count += 1
 	for corner: Vector3 in skirt_faces:
 		surface.set_color(Color("#745970"))
 		surface.add_vertex(corner)
@@ -509,11 +642,14 @@ func _ensure_chunk(key: Vector2i) -> void:
 	var step_x := minf(CELL, HALF - p.x) / SUBDIVISIONS
 	var step_y := minf(CELL, SIDE_METERS - p.y) / SUBDIVISIONS
 	var contains_water := false
+	var tile_heights := PackedFloat32Array()
+	tile_heights.resize(r*r)
 	for y in r:
 		for x in r:
 			var delta := Vector2(x * step_x, y * step_y)
 			var q := p + delta
 			var h := _height_sample(q,_cell(q))
+			tile_heights[y*r+x] = h
 			if h < WATER_LEVEL and _water_depth(q,key) > 0.0:
 				contains_water = true
 			surface.set_color(_ground_color(q,h,key))
@@ -547,7 +683,9 @@ func _ensure_chunk(key: Vector2i) -> void:
 		water.material_override = _water_mat
 		water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		holder.add_child(water)
+	_terrain_samples[key] = tile_heights
 	_foliage(holder, key, p)
+	_build_corridor(holder,key,p)
 	for i: int in _site_cells.get(key,_empty):
 		_landmark(holder,p,i)
 
@@ -596,11 +734,21 @@ func _set_flora_collision(key: Vector2i,enabled: bool) -> void:
 	body.name = "GrowthCollision"
 	body.collision_layer = 1
 	body.collision_mask = 0
-	for data: Vector4 in data_list:
-		var support := CylinderShape3D.new()
-		support.radius = data.w
-		support.height = maxf(2.1,data.w*4.2)
-		_add_prop_collider(body,support,Vector3(data.x,data.y,data.z))
+	var growth_world_faces := PackedVector3Array()
+	for data: Array in data_list:
+		var form: int = data[0]
+		var placement: Transform3D = data[1]
+		var dims: Vector3 = data[2]
+		# Scale the precomputed mesh vertices, not the CollisionShape node.
+		# One concave shape per tile provides the actual geometry for both
+		# thrown projectiles and the player's capsule, including irregular fins.
+		var faces: PackedVector3Array = _growth_faces[form]
+		for face: Vector3 in faces:
+			growth_world_faces.append(placement * (face*dims))
+	var fitted := ConcavePolygonShape3D.new()
+	fitted.set_faces(growth_world_faces)
+	fitted.backface_collision = true
+	_add_prop_collider(body,fitted,Vector3.ZERO)
 	holder.add_child(body)
 	_flora_collision[key] = body
 
@@ -619,6 +767,7 @@ func _forget_chunk(key: Vector2i) -> void:
 		_encounter_keys.erase(key)
 	colliders.erase(key)
 	_flora_collision.erase(key)
+	_terrain_samples.erase(key)
 	chunks.erase(key)
 	holder.queue_free()
 
@@ -694,6 +843,24 @@ func _create_growth_meshes() -> void:
 		var off := Vector3(side*0.22,0,0.09)
 		_growth_rings(bloom,[off,off+Vector3.UP*0.25,off*1.4+Vector3.UP*0.42,off*1.5+Vector3.UP*0.53],[0.10,0.17,0.14,0.010],[dark,stem,plate,ridge],5,0.09)
 	_growth_mesh.append(_finish_growth(bloom,_growth_mat))
+	# Eroded tilted basalt fins and rounded copper pillows read as large
+	# geology rather than a repeating set of plants from a ridge viewpoint.
+	var fins := SurfaceTool.new()
+	fins.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var basalt := Color("#3b4144")
+	var rust := Color("#9a6855")
+	for j in 3:
+		var x := (j-1)*0.30
+		var peak := 1.0-float(j)*0.18
+		_growth_rings(fins,[Vector3(x,0,0),Vector3(x-0.08,peak*0.34,0),Vector3(x-0.18,peak*0.76,0.02),Vector3(x-0.23,peak,0.04)],[0.26,0.26,0.20,0.08],[basalt,basalt,rust,rust],5,0.21)
+	_growth_mesh.append(_finish_growth(fins,_growth_mat))
+	var pumice := SurfaceTool.new()
+	pumice.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var ochre := Color("#b28255")
+	for j in 3:
+		var shift := Vector3((j-1)*0.47,0,-0.085*j)
+		_growth_rings(pumice,[shift-Vector3.UP*0.08,shift+Vector3.UP*0.16,shift+Vector3.UP*(0.36+0.12*j),shift+Vector3.UP*(0.52+0.12*j)],[0.36,0.49,0.43,0.06],[basalt,rust,ochre,rust],6,0.31+0.14*j)
+	_growth_mesh.append(_finish_growth(pumice,_growth_mat))
 	var pin := SphereMesh.new()
 	pin.radial_segments = 6
 	pin.rings = 2
@@ -720,15 +887,15 @@ func _batch(holder: Node3D, label: String, mesh: Mesh, instances: Array, colors:
 
 func _foliage(holder: Node3D,key: Vector2i,p: Vector2) -> void:
 	_rng.seed = 9373 + key.x*741191 + key.y*18017
-	var variants := [[],[],[],[]]
-	var colors := [[],[],[],[]]
+	var variants := [[],[],[],[],[],[]]
+	var colors := [[],[],[],[],[],[]]
 	var pins := []
 	var pin_colors := []
 	var solids := []
 	var extent := Vector2(minf(CELL,HALF-p.x),minf(CELL,SIDE_METERS-p.y))
 	# Density is deterministic; approaching a prefetched tile never makes
 	# its biosphere pop, nor does revisiting create a new set of collisions.
-	for i in 36:
+	for i in 28:
 		var t := Vector2(_rng.randf(),_rng.randf())*extent
 		var q := p+t
 		if q.y<22.0 and absf(q.x)<29.0:
@@ -739,16 +906,27 @@ func _foliage(holder: Node3D,key: Vector2i,p: Vector2) -> void:
 		var occupied := false
 		for index: int in _site_bins.get(qkey,_empty):
 			var site: Vector2 = POIS[index][1]
-			if site.distance_squared_to(q)<42.0*42.0:
+			var exclusion := 192.0 if index==HUB_SITE else (33.0 if POIS[index][2]=="anomaly" else 58.0)
+			if site.distance_squared_to(q)<exclusion*exclusion:
 				occupied=true
 				break
 		if occupied:
 			continue
-		var h := _height_sample(q,qkey)
+		for worksite: Vector2 in _route_bins.get(qkey,_empty):
+			if q.distance_squared_to(worksite)<35.0*35.0:
+				occupied = true
+				break
+		if occupied:
+			continue
+		var h := _rendered_height(q)
 		if h<WATER_LEVEL+0.8 or h>660.0:
 			continue
 		var colony := _noise.get_noise_2d(q.x*0.54+36.0,q.y*0.54-64.0)
-		var index := posmod(biome_at(q)+key.x+floori(key.y/3.0)+(0 if colony>0.06 else i%3),4)
+		var biome := biome_at(q)
+		if colony<-0.07 and i%4!=0:
+			continue
+		var preferred: int = [4,5,1,4,5,3][biome]
+		var index := preferred if i%5!=0 else (0 if biome==2 else (2 if biome==1 else 3))
 		var height := _rng.randf_range(2.5,9.4)
 		var width := _rng.randf_range(0.50,0.96)*height
 		if i%4==0 or colony>0.16:
@@ -773,13 +951,12 @@ func _add_growth(q: Vector2,p: Vector2,h: float,form: int,width: float,height: f
 	var basis := Basis(Vector3.UP,yaw).scaled(Vector3(width,height,width))
 	variants[form].append(Transform3D(basis,base))
 	colors[form].append(tint)
-	if height>5.5 and form!=2:
+	if height>5.5 and form in [0,1,3]:
 		var scale := Vector3(width*0.078,height*0.10,width*0.078)
 		pins.append(Transform3D(Basis().scaled(scale),base+Vector3.UP*height*0.66))
 		pin_colors.append(BIOME_GLOW[biome])
-	if height>4.0:
-		var radius := width*(0.16 if form==0 else 0.23)
-		solids.append(Vector4(base.x,base.y+height*0.28,base.z,radius))
+	if height>3.2:
+		solids.append([form,Transform3D(Basis(Vector3.UP,yaw),base),Vector3(width,height,width)])
 func _box_group(holder: Node3D,size: Vector3,at: Vector3,material: Material,solid: bool,rotation_basis: Basis) -> void:
 	var at_in_site := _building.to_local(holder.to_global(at))
 	var orientation := (_building.global_basis.inverse()*holder.global_basis*rotation_basis).orthonormalized()
@@ -848,48 +1025,33 @@ func _landmark(holder: Node3D,cell_origin: Vector2,index: int) -> void:
 	var pos: Vector2 = poi[1]
 	var off := pos-cell_origin
 	var center := Vector3(off.x,height_at(pos),-off.y)
-	var is_village: bool = poi[2]=="village"
-	var anomaly: bool = poi[2]=="anomaly"
 	var place := Node3D.new()
 	place.name = String(poi[0]).replace(" ","_").replace("'","")
 	place.position = center
 	holder.add_child(place)
 	_building = place
-	if anomaly:
+	if index == HUB_SITE:
+		var land := FrontierLand.new()
+		land.build_hub(Vector3(0,0,118.0))
+		_flush_landscape(place,land,"MeridianPromenade")
+		_sign(place,Vector3(0,6.7,184.42),"MERIDIAN  /  EXCHANGE",Color("#ddfff8"))
+	elif poi[2] == "anomaly":
 		_anomaly(place,index)
+		_sign(place,Vector3(0,3.1,-10.7),poi[0],Color("#ffdbb7"))
 	else:
-		var row := [Vector2(-13,-12),Vector2(13,-13),Vector2(-15,7),Vector2(16,9),Vector2(0,24)] if is_village else [Vector2(-9,1),Vector2(11,8),Vector2(1,15)]
-		var roofs := [[],[]]
-		for i in row.size():
-			var b: Vector2 = row[i]
-			var y := height_at(pos+Vector2(b.x,-b.y))-center.y
-			var tall := not is_village and i==0
-			_hut(place,Vector3(b.x,y,b.y),6.7+float((index+i)%3),5.6+float(i%3),tall,i,roofs)
-		for j in roofs.size():
-			_batch(place,"ShellCarapace%d"%j,_roof_units[j],roofs[j])
-		if is_village:
-			_block(place,Vector3(18,0.065,11),Vector3(0,0.10,0),_trail_mat,false)
-			for side: float in [-1.0,1.0]:
-				_beam(place,Vector3(side*5.1,0,-6.0),Vector3(side*3.6,4.2,-6.0),0.32,_wood)
-				_beam(place,Vector3(side*4.4,2.3,-6.0),Vector3(side*3.63,4.18,-6.0),0.17,_lamp,false)
-			_block(place,Vector3(3.4,0.83,3.4),Vector3(0,0.42,2.8),_stone)
-			_block(place,Vector3(2.2,0.13,2.2),Vector3(0,0.86,2.8),_water_mat,false)
-		else:
-			for side: float in [-1.0,1.0]:
-				_block(place,Vector3(1.2,1.63,9.0),Vector3(side*7.7,0.82,-9),_stone)
-				_beam(place,Vector3(side*8.5,0.0,-13),Vector3(side*6.2,4.9,-13),0.61,_stone)
-				_beam(place,Vector3(side*6.2,4.9,-13),Vector3(side*1.7,6.1,-13),0.53,_trim,false)
-				_beam(place,Vector3(side*6.2,4.88,-13.34),Vector3(side*1.7,6.06,-13.34),0.095,_lamp,false)
-			_beam(place,Vector3(12.5,0,9.8),Vector3(11.1,8.4,9.8),0.46,_trim)
-			_beam(place,Vector3(10.9,8.1,9.8),Vector3(13.5,9.6,9.8),0.22,_lamp,false)
-	_sign(place,Vector3(0,3.1,-10.7),poi[0],Color("#ffdbb7"))
+		FrontierOutposts.new().build(place,index,String(poi[0]),String(poi[2]),BIOME_GLOW[biome_at(pos)],
+			func(offset: Vector2) -> float: return height_at(pos+Vector2(offset.x,-offset.y))-center.y)
+		var relay := Vector3(0,0,30.0)
+		_block(place,Vector3(0.85,1.10,0.50),relay+Vector3(0.90,0.55,0),_stone)
+		_block(place,Vector3(0.55,0.18,0.43),relay+Vector3(0.90,1.10,-0.015),_lamp,false)
+		_sign(place,relay+Vector3(0.90,1.64,0),"DISPATCH RELAY",Color("#c6f1eb"))
 	for next: int in _sign_links[index]:
 		var waypoint: Vector2 = POIS[next][1]
 		var direction := (waypoint-pos).normalized()
-		var offset := direction*18.0
+		var offset := direction*(123.0 if index==HUB_SITE else (22.0 if poi[2]=="anomaly" else 45.0))
 		var board := Node3D.new()
 		board.rotation.y = -atan2(direction.x,direction.y)
-		board.position = Vector3(offset.x,0,-offset.y)
+		board.position = Vector3(offset.x,height_at(pos+offset)-center.y,-offset.y)
 		place.add_child(board)
 		_block(board,Vector3(0.24,2.75,0.24),Vector3(0,1.375,0),_wood)
 		_sign(board,Vector3(0,2.25,0.12),"%s / %.1f MI" % [POIS[next][0],pos.distance_to(waypoint)/1609.344],Color("#f9d2f0"))
@@ -931,33 +1093,6 @@ func _sign(holder: Node3D, at: Vector3, title: String, ink: Color) -> void:
 	text.position = at
 	holder.add_child(text)
 
-func _create_roof_meshes() -> void:
-	for style in 2:
-		var shell := SurfaceTool.new()
-		shell.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var body := Vector3(0.05,0.7+style*0.11,0)
-		_growth_rings(shell,[Vector3(0,-0.29,0),Vector3(0,0.02,0),body,Vector3(0.19,0.95,0)],[0.51,0.53,0.32,0.025],[Color("#392944"),Color("#84536c"),Color("#9d749e"),Color("#f4b292")],8,0.19)
-		_roof_units.append(_finish_growth(shell,_growth_mat))
-
-func _hut(holder: Node3D,at: Vector3,width: float,depth: float,tall: bool,index: int,roofs: Array) -> void:
-	var wall := 5.75 if tall else 2.78
-	var body := _stone if index%2==0 else _wood
-	_block(holder,Vector3(width,0.28,depth),at+Vector3(0,0.14,0),_stone)
-	for side: float in [-1.0,1.0]:
-		_block(holder,Vector3(0.35,wall,depth),at+Vector3(side*width*0.49,wall*0.5,0),body)
-		_beam(holder,at+Vector3(side*width*0.52,0,depth*0.47),at+Vector3(side*width*0.40,wall*1.17,depth*0.39),0.34,_trim)
-		_beam(holder,at+Vector3(side*width*0.50,0.62,depth*0.49),at+Vector3(side*width*0.40,wall*1.20,depth*0.40),0.078,_lamp,false)
-	_block(holder,Vector3(width,wall,0.34),at+Vector3(0,wall*0.5,-depth*0.49),body)
-	var opening := 1.78
-	for side: float in [-1.0,1.0]:
-		var wing := (width-opening)*0.5
-		_block(holder,Vector3(wing,wall,0.34),at+Vector3(side*(opening+wing)*0.5,wall*0.5,depth*0.49),body)
-		_box_group(holder,Vector3(0.29,0.78,0.06),at+Vector3(side*width*0.28,1.61,depth*0.49+0.19),_lamp,false,Basis(Vector3.BACK,side*0.31))
-	_block(holder,Vector3(opening,wall-2.27,0.35),at+Vector3(0,(wall+2.27)*0.5,depth*0.49),body)
-	_block(holder,Vector3(width+0.6,0.20,depth+0.54),at+Vector3(0,wall,0),_roof)
-	var scale := Vector3(width+1.0,wall*0.89,depth+1.0)
-	roofs[index%2].append(Transform3D(Basis().scaled(scale),at+Vector3.UP*(wall+0.9)))
-
 func _populate_encounters(key: Vector2i) -> void:
 	var sites: Array = _site_cells.get(key,_empty)
 	var difference := (_focus-key).abs()
@@ -969,9 +1104,21 @@ func _populate_encounters(key: Vector2i) -> void:
 	_encounter_keys[key] = local_enemies
 	for i: int in sites:
 		var landmark: Vector2 = POIS[i][1]
-		for j in (4 if POIS[i][2] == "outpost" else 2):
-			var offsets := [Vector2(0,-15),Vector2(-22,17),Vector2(21,18),Vector2(0,28)]
-			_spawn_guard(holder, i, j, landmark + offsets[j], cell_origin, local_enemies)
+		if i==HUB_SITE:
+			continue
+		var post: bool = POIS[i][2] == "outpost"
+		var anomaly: bool = POIS[i][2] == "anomaly"
+		var offsets: Array = [Vector2(0,-15),Vector2(-22,17)] if anomaly else SITE_SPAWNS
+		for j in (4 if post else (2 if anomaly else 3)):
+			_spawn_guard(holder,i,j,landmark+offsets[j],cell_origin,local_enemies)
+	for data: Array in _route_feature_bins.get(key,_empty):
+		var at: Vector2 = data[0]
+		var dir: Vector2 = data[1]
+		for j in (2 if int(data[3])%5==1 else 1):
+			_spawn_guard(holder,20000+int(data[3]),j,at+dir*(15.0+20.0*j)+dir.orthogonal()*8.5,cell_origin,local_enemies)
+	if _cell(HUB_MAP)==key:
+		for j in 3:
+			_spawn_guard(holder,30000,j,HUB_MAP+Vector2(-18+j*18,-62.0-j*3),cell_origin,local_enemies)
 	# Small roving groups beyond the villages. Spawn deterministically but avoid
 	# the entrance, deep water, settlement pads and steep high peaks.
 	if local_enemies.is_empty() and key.y > 1 and posmod(key.x*29+key.y*47,9) == 2:
@@ -980,8 +1127,8 @@ func _populate_encounters(key: Vector2i) -> void:
 			_spawn_guard(holder,10000+key.x*CELLS+key.y,j,pos,cell_origin,local_enemies)
 
 func _spawn_guard(holder: Node3D, id: int, index: int, pos: Vector2, cell_origin: Vector2, bucket: Array[CharacterBody3D]) -> void:
-	var h := height_at(pos)
-	if h < WATER_LEVEL + 0.8 or h > 258.0:
+	var h := _rendered_height(pos)
+	if h < WATER_LEVEL + 0.8 or (id>=10000 and h>258.0):
 		return
 	var guard_id := "%d:%d" % [id,index]
 	var e = Guard.new()
@@ -1014,3 +1161,203 @@ func reset_encounters() -> void:
 	for enemy: CharacterBody3D in enemies:
 		if is_instance_valid(enemy):
 			enemy.call("reset_enemy")
+
+func nearest_site(p: Vector2, limit: float) -> int:
+	var nearest := -1
+	var best := limit*limit
+	for i in POIS.size():
+		var position_on_map: Vector2 = POIS[i][1]
+		var d := position_on_map.distance_squared_to(p)
+		if d < best:
+			best = d
+			nearest = i
+	return nearest
+
+func current_site_title() -> String:
+	return String(POIS[_near_site][0]) if _near_site>=0 else String(REGION_NAMES[biome_at(_origin(_focus)+Vector2.ONE*CELL*0.5)])
+
+func survey_at(pos: Vector3) -> String:
+	var i := nearest_site(_map(pos),66.0)
+	if i < 0 or POIS[i][2] in ["base","anomaly"]:
+		return ""
+	if _secured.has(i):
+		return "RELAY ONLINE"
+	var poi: Vector2 = POIS[i][1]
+	# Visitors claim the dispatch terminal after clearing its guards.
+	var console_point := _world(poi+Vector2(0,-30.0),height_at(poi))
+	if pos.distance_to(console_point)>9.0:
+		return ""
+	var alive := 0
+	for e: CharacterBody3D in enemies:
+		if is_instance_valid(e) and e.get_meta(&"encounter_id","").begins_with("%d:"%i) and e.enabled:
+			alive += 1
+	return "RELAY OFFLINE / %d REMNANTS" % alive if alive>0 else "X / BRING RELAY ONLINE"
+
+func try_survey(pos: Vector3) -> bool:
+	if survey_at(pos)!="X / BRING RELAY ONLINE":
+		return false
+	var i := nearest_site(_map(pos),66.0)
+	_secured[i] = true
+	return true
+
+func is_secured(index: int) -> bool:
+	return _secured.has(index)
+
+func _build_corridor(holder: Node3D,key: Vector2i,origin: Vector2) -> void:
+	var ribbons: Array = _roads.get(key,_empty)
+	if not ribbons.is_empty():
+		var road := SurfaceTool.new()
+		road.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for data: Array in ribbons:
+			var a: Vector2 = data[0]
+			var b: Vector2 = data[1]
+			var cross: Vector2 = data[2]
+			# Road surfaces drape over the same triangles used for terrain
+			# collision; paint never looks like an elevated physical wall.
+			_ribbon(road,origin,a,b,cross,-4.1,4.1,Color("#4c4547"),0.105)
+			_ribbon(road,origin,a,b,cross,-4.95,-4.3,Color("#8e7360"),0.12)
+			_ribbon(road,origin,a,b,cross,4.3,4.95,Color("#8e7360"),0.12)
+			_ribbon(road,origin,a.lerp(b,0.17),a.lerp(b,0.56),cross,-0.16,0.16,Color("#d2a76e"),0.14)
+		road.generate_normals()
+		var mi := MeshInstance3D.new()
+		mi.name = "MaintenanceRoad"
+		mi.mesh = road.commit()
+		mi.material_override = _terrain_mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		holder.add_child(mi)
+	var sites: Array = _route_feature_bins.get(key,_empty)
+	if sites.is_empty():
+		return
+	var land := FrontierLand.new()
+	for data: Array in sites:
+		var loc: Vector2 = data[0]
+		var at := Vector3(loc.x-origin.x,_rendered_height(loc),origin.y-loc.y)
+		land.build_feature(at,data[1],data[2],data[3],
+			func(p: Vector3) -> float: return _rendered_height(origin+Vector2(p.x,-p.z)))
+		var feature_name := String(FrontierLand.TYPE_NAMES[int(data[2])])
+		var direction: Vector2 = data[1]
+		var kiosk := Vector2(at.x,-at.z)+direction.orthogonal()*6.7
+		var y := _rendered_height(origin+kiosk)
+		land.part(Vector3(kiosk.x,y+0.92,-kiosk.y),Vector3(0.14,1.85,0.18),0.0,FrontierLand.SLATE,true)
+		_sign(holder,Vector3(kiosk.x,y+1.97,-kiosk.y),feature_name,Color("#e0dbc6"))
+	_flush_landscape(holder,land,"CorridorInfrastructure")
+
+func _ribbon(surface: SurfaceTool,origin: Vector2,a: Vector2,b: Vector2,cross: Vector2,lo: float,hi: float,tint: Color,lift: float) -> void:
+	for n in 4:
+		var start := a.lerp(b,n*0.25)
+		var end := a.lerp(b,(n+1)*0.25)
+		for p: Vector2 in [start+cross*lo,end+cross*lo,start+cross*hi,start+cross*hi,end+cross*lo,end+cross*hi]:
+			var ofs := p-origin
+			surface.set_color(tint)
+			surface.add_vertex(Vector3(ofs.x,_rendered_height(p)+lift,-ofs.y))
+
+func _rendered_height(p: Vector2) -> float:
+	return _interpolated_height(p,SUBDIVISIONS,false)
+
+func _terrain_vertex(p: Vector2, coarse: bool) -> float:
+	var height := height_at(p)
+	return maxf(height,WATER_LEVEL) if coarse else height
+
+func _interpolated_height(p: Vector2, resolution: int, coarse: bool) -> float:
+	var key := _cell(p)
+	var origin := _origin(key)
+	var step := Vector2(minf(CELL, HALF-origin.x),minf(CELL, SIDE_METERS-origin.y))/resolution
+	if step.x<=0.0001 or step.y<=0.0001:
+		return height_at(p)
+	var relative := (p-origin)/step
+	var uv := relative.floor().clamp(Vector2.ZERO,Vector2.ONE*(resolution-1))
+	var frac := (relative-uv).clamp(Vector2.ZERO,Vector2.ONE)
+	if not coarse and _terrain_samples.has(key):
+		var grid: PackedFloat32Array = _terrain_samples[key]
+		var stride := resolution+1
+		var index := int(uv.y)*stride+int(uv.x)
+		if frac.x+frac.y<=1.0:
+			return grid[index]*(1.0-frac.x-frac.y)+grid[index+1]*frac.x+grid[index+stride]*frac.y
+		return grid[index+stride+1]*(frac.x+frac.y-1.0)+grid[index+1]*(1.0-frac.y)+grid[index+stride]*(1.0-frac.x)
+	var a := origin+uv*step
+	var b := a+Vector2(step.x,0)
+	var c := a+Vector2(0,step.y)
+	var d := a+step
+	var hb := _terrain_vertex(b,coarse)
+	var hc := _terrain_vertex(c,coarse)
+	if frac.x+frac.y<=1.0:
+		return _terrain_vertex(a,coarse)*(1.0-frac.x-frac.y)+hb*frac.x+hc*frac.y
+	return _terrain_vertex(d,coarse)*(frac.x+frac.y-1.0)+hb*(1.0-frac.y)+hc*(1.0-frac.x)
+
+func _flush_landscape(holder: Node3D,land: RefCounted,label: String) -> void:
+	for i in _land_meshes.size():
+		_batch(holder,label+str(i),_land_meshes[i],land.groups[i],land.tints[i])
+	if land.solids.is_empty():
+		return
+	var body := StaticBody3D.new()
+	body.name = label + "Collision"
+	body.collision_layer = 1
+	body.collision_mask = 0
+	holder.add_child(body)
+	for data: Array in land.solids:
+		var shape := BoxShape3D.new()
+		shape.size = data[2]
+		var cs := CollisionShape3D.new()
+		cs.shape = shape
+		cs.transform = Transform3D(data[0], data[1])
+		body.add_child(cs)
+
+func _refresh_proxies(center: Vector2i) -> void:
+	var coarse := _coarse_key(center)
+	for group: Vector2i in _proxy_nodes.keys():
+		if maxi(absi(group.x-coarse.x),absi(group.y-coarse.y))>COARSE_RADIUS:
+			_proxy_nodes[group].queue_free()
+			_proxy_nodes.erase(group)
+			_proxy_exclusions.erase(group)
+	for y in range(-COARSE_RADIUS,COARSE_RADIUS+1):
+		for x in range(-COARSE_RADIUS,COARSE_RADIUS+1):
+			var group := coarse+Vector2i(x,y)
+			if not _proxy_bins.has(group):
+				continue
+			var excluded: Array[int] = []
+			for i in _proxy_bins[group].size():
+				var p: Vector2 = _proxy_bins[group][i][0]
+				var diff := (_cell(p)-center).abs()
+				if maxi(diff.x,diff.y)<=VIEW_RADIUS:
+					excluded.append(i)
+			if _proxy_nodes.has(group):
+				if _proxy_exclusions[group]==excluded:
+					continue
+				_proxy_nodes[group].hide()
+				_proxy_nodes[group].queue_free()
+			var land := FrontierLand.new()
+			var group_origin := _origin(group*COARSE_GROUP_SIZE)
+			for i in _proxy_bins[group].size():
+				if i in excluded:
+					continue
+				var data: Array = _proxy_bins[group][i]
+				var map_at: Vector2 = data[0]
+				var offset := map_at-group_origin
+				var h := height_at(map_at)
+				var at := Vector3(offset.x,h,-offset.y)
+				var kind: int = data[2]
+				var id: int = data[1]
+				if kind==0:
+					var is_hub := id==HUB_SITE
+					var d := 25.0 if is_hub else 10.0
+					var rise := 52.0 if is_hub else (17.0 if POIS[id][2]!="anomaly" else 23.0)
+					land.part(at+Vector3(0,rise*0.40,0),Vector3(d,rise*0.80,d),0.31,FrontierLand.STEEL)
+					land.part(at+Vector3(0,rise*0.91,0),Vector3(d*0.25,rise*0.24,d*0.25),0.31,FrontierLand.TEAL,false,true)
+					for wing: float in [-1.0,1.0]:
+						land.part(at+Vector3(wing*d*1.45,3.4,-wing*8.0),Vector3(d*1.5,6.8,d),wing*0.3,FrontierLand.OXIDE)
+				else:
+					land.part(at+Vector3(0,2.6,0),Vector3(14,5.2,8),id%5*0.6,FrontierLand.OXIDE)
+					land.part(at+Vector3(0,7.8,0),Vector3(3.4,8.7,3.4),0,FrontierLand.STEEL)
+					land.part(at+Vector3(0,12.1,0),Vector3(1.1,0.7,1.3),0,FrontierLand.AMBER,false,true)
+			var holder := Node3D.new()
+			holder.name = "DistantInfrastructure_%s_%s"%[group.x,group.y]
+			holder.position = _world(group_origin)
+			add_child(holder)
+			_flush_landscape(holder,land,"Skyline")
+			for visual: MultiMeshInstance3D in holder.get_children():
+				# The detailed cells are selected by camera-centred square. The
+				# coarse district is only enabled for cells outside that square.
+				visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_proxy_nodes[group]=holder
+
+			_proxy_exclusions[group] = excluded

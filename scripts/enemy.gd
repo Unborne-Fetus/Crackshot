@@ -54,6 +54,9 @@ var phase := 0.0
 var leg_left: Node3D
 var leg_right: Node3D
 var collision: CollisionShape3D
+var _head_collision: CollisionShape3D
+var _neck_collision: CollisionShape3D
+var _arm_collisions: Array[CollisionShape3D] = []
 var _finisher_torso: Node3D
 var _finisher_held := false
 var _finisher_yaw := 0.0
@@ -73,9 +76,11 @@ func _ready() -> void:
 	health = max_health
 	collision = CollisionShape3D.new()
 	var bounds := CapsuleShape3D.new()
-	bounds.height = 1.52
-	bounds.radius = 0.42
-	collision.position.y = 0.80
+	# The movement core stays smooth but no longer fills a wide invisible
+	# jacket around the narrow mannequin or uses an oversized head cap.
+	bounds.height = 1.34 if not exterior_creature else 1.35
+	bounds.radius = 0.245 if not exterior_creature else 0.28
+	collision.position.y = 0.71
 	collision.shape = bounds
 	add_child(collision)
 
@@ -86,6 +91,11 @@ func _ready() -> void:
 	else:
 		_build_dummy()
 	_batch_details(_visual_root)
+	_head_collision = _fitted_capsule("PosedHeadCollision", 0.095 if not exterior_creature else 0.195, 0.232 if not exterior_creature else 0.415)
+	if not exterior_creature:
+		_neck_collision = _fitted_capsule("TestNeckCollision", 0.051, 0.130)
+	for arm_index in _arms.size():
+		_arm_collisions.append(_fitted_capsule("PosedArmCollision%d" % arm_index, 0.055 if not exterior_creature else 0.092, 0.327 if not exterior_creature else 0.304))
 	var beam := _type_tint if exterior_creature else Color("#ff8141")
 	trace = _box(self, Vector3(0.057 if exterior_creature else 0.039, 0.046, 1), Vector3.ZERO, _mat(beam, 1.8, 0.0))
 	trace.top_level = true
@@ -93,6 +103,24 @@ func _ready() -> void:
 	cooldown = spawn_delay
 	_pose_motion(0.0)
 	active = true
+
+func _fitted_capsule(label: String, radius: float, height: float) -> CollisionShape3D:
+	var hit := CollisionShape3D.new()
+	hit.name = label
+	var bounds := CapsuleShape3D.new()
+	bounds.radius = radius
+	bounds.height = height
+	hit.shape = bounds
+	add_child(hit)
+	return hit
+
+func _set_collision_enabled(value: bool) -> void:
+	collision.set_deferred("disabled", not value)
+	_head_collision.set_deferred("disabled", not value)
+	if is_instance_valid(_neck_collision):
+		_neck_collision.set_deferred("disabled", not value)
+	for limb in _arm_collisions:
+		limb.set_deferred("disabled", not value)
 
 func _build_dummy() -> void:
 	# Molded orange impact-test shells over gray articulated hardware, not armor.
@@ -395,7 +423,7 @@ func reset_enemy() -> void:
 	enabled = true
 	visible = true
 	trace.hide()
-	collision.set_deferred("disabled", false)
+	_set_collision_enabled(true)
 
 func take_damage(amount: float) -> void:
 	if not enabled:
@@ -414,7 +442,7 @@ func take_damage(amount: float) -> void:
 	if not _finisher_held:
 		_begin_shot_death()
 	trace.hide()
-	collision.set_deferred("disabled", true)
+	_set_collision_enabled(false)
 	defeated.emit()
 
 
@@ -550,6 +578,8 @@ func pose_finisher(brace: float, shock: float, drop: float) -> void:
 		knee.rotation.x = 0.24 * brace + 0.76 * shutdown
 	if not enabled:
 		visor.emission_energy_multiplier = maxf(0.0, 0.7 + 0.8 * shock - shutdown)
+	else:
+		_update_collision_pose()
 
 func end_finisher() -> void:
 	if not _finisher_held:
@@ -706,6 +736,25 @@ func _pose_motion(stride: float) -> void:
 		var raised: float = 0.63 if exterior_creature else 1.02
 		_arms[i].rotation = Vector3(beat * side * stride * 0.19 + (raised + charge * 0.25 if i == 1 else 0.12), 0.0, side * (0.31 if exterior_creature else 0.105))
 		_forearms[i].rotation.x = 0.18 + (0.40 if i == 1 else 0.10) + beat * side * stride * 0.04
+
+	_update_collision_pose()
+
+func _update_collision_pose() -> void:
+	var torso := _finisher_torso.transform
+	var head_offset := Vector3(0, 0.086, 0.012) if not exterior_creature else Vector3(0, 0.074, 0)
+	_fit_shape(_head_collision, torso * _head.transform * Transform3D(Basis.IDENTITY, head_offset))
+	if is_instance_valid(_neck_collision):
+		_fit_shape(_neck_collision, torso * Transform3D(Basis.IDENTITY, Vector3(0, 0.651, 0.013)))
+	for i in _arm_collisions.size():
+		var side := -1.0 if i == 0 else 1.0
+		var local := Transform3D(Basis.IDENTITY, Vector3(0, -0.109, 0.006))
+		if exterior_creature:
+			local = Transform3D(Basis.from_euler(Vector3(0.28, 0, -side * 0.52)), Vector3(side * 0.049, 0.015, 0))
+		_fit_shape(_arm_collisions[i], torso * _arms[i].transform * local)
+
+func _fit_shape(hit: CollisionShape3D, pose: Transform3D) -> void:
+	if not hit.transform.is_equal_approx(pose):
+		hit.transform = pose
 
 func _separate_guards() -> Vector3:
 	var separation := Vector3.ZERO
