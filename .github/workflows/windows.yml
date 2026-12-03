@@ -35,9 +35,15 @@ jobs:
         run: |
           New-Item -ItemType Directory -Path build/windows -Force | Out-Null
           New-Item -ItemType File -Path build/.gdignore -Force | Out-Null
-          godot --headless --path . --import --log-file build/windows/import.log
-          if ($LASTEXITCODE -ne 0) { throw "Godot import failed" }
-          godot --headless --path . --export-release "Windows Desktop" build/windows/Crackshot-Windows-x64.exe --log-file build/windows/export.log
+          $installation = Join-Path $HOME "godot"
+          $console = Get-ChildItem -LiteralPath $installation -Filter "*_win64_console.exe" | Select-Object -First 1
+          if (-not $console) { throw "Godot's Windows console launcher was not installed" }
+          "CRACKSHOT_GODOT_CONSOLE=$($console.FullName)" >> $env:GITHUB_ENV
+          $output = (Resolve-Path build/windows).Path
+          $root = (Get-Location).Path
+          & $console.FullName --headless --path $root --editor --import --quit --log-file (Join-Path $output "import.log")
+          if ($LASTEXITCODE -ne 0) { throw "Godot import failed (exit $LASTEXITCODE)" }
+          & $console.FullName --headless --path $root --export-release "Windows Desktop" (Join-Path $output "Crackshot-Windows-x64.exe") --log-file (Join-Path $output "export.log")
           if ($LASTEXITCODE -ne 0) { throw "The Windows export failed" }
           foreach ($log in @("import", "export")) {
             if (-not (Test-Path "build/windows/$log.log")) { throw "Missing $log log" }
@@ -46,7 +52,7 @@ jobs:
       - name: Test update metadata validation and version comparison
         shell: pwsh
         run: |
-          godot --headless --path . --script res://tests/windows_updates.gd --log-file build/windows/updater.log
+          & $env:CRACKSHOT_GODOT_CONSOLE --headless --path (Get-Location).Path --script res://tests/windows_updates.gd --log-file (Join-Path (Resolve-Path build/windows).Path "updater.log")
           if ($LASTEXITCODE -ne 0 -or -not (Select-String -Path build/windows/updater.log -SimpleMatch "CRACKSHOT WINDOWS UPDATES PASS")) { throw "Windows update tests failed" }
       - name: Smoke-test the shipped executable on Windows
         shell: pwsh
