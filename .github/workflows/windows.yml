@@ -14,8 +14,8 @@ permissions:
 
 jobs:
   build:
-    runs-on: windows-latest
-    timeout-minutes: 25
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
     outputs:
       version: ${{ steps.package.outputs.version }}
     steps:
@@ -30,54 +30,24 @@ jobs:
           version: 4.7.2
           use-dotnet: false
           include-templates: true
-      - name: Import and export the Windows standalone executable
-        shell: pwsh
+      - name: Cross-export the Windows executable and test update metadata
+        shell: bash
         run: |
-          New-Item -ItemType Directory -Path build/windows -Force | Out-Null
-          New-Item -ItemType File -Path build/.gdignore -Force | Out-Null
-          $installation = Join-Path $HOME "godot"
-          $console = Get-ChildItem -LiteralPath $installation -Filter "*_win64_console.exe" | Select-Object -First 1
-          if (-not $console) { throw "Godot's Windows console launcher was not installed" }
-          "CRACKSHOT_GODOT_CONSOLE=$($console.FullName)" >> $env:GITHUB_ENV
-          $output = (Resolve-Path build/windows).Path
-          $root = (Get-Location).Path
-          & $console.FullName --headless --path $root --editor --import --quit --log-file (Join-Path $output "import.log")
-          if ($LASTEXITCODE -ne 0) { throw "Godot import failed (exit $LASTEXITCODE)" }
-          & $console.FullName --headless --path $root --export-release "Windows Desktop" (Join-Path $output "Crackshot-Windows-x64.exe") --log-file (Join-Path $output "export.log")
-          if ($LASTEXITCODE -ne 0) { throw "The Windows export failed" }
-          foreach ($log in @("import", "export")) {
-            if (-not (Test-Path "build/windows/$log.log")) { throw "Missing $log log" }
-            if (Select-String -Path "build/windows/$log.log" -Pattern 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load') { throw "Godot logged a $log failure" }
-          }
-      - name: Test update metadata validation and version comparison
-        shell: pwsh
-        run: |
-          & $env:CRACKSHOT_GODOT_CONSOLE --headless --path (Get-Location).Path --script res://tests/windows_updates.gd --log-file (Join-Path (Resolve-Path build/windows).Path "updater.log")
-          if ($LASTEXITCODE -ne 0 -or -not (Select-String -Path build/windows/updater.log -SimpleMatch "CRACKSHOT WINDOWS UPDATES PASS")) { throw "Windows update tests failed" }
-      - name: Smoke-test the shipped executable on Windows
-        shell: pwsh
-        run: |
-          $output = (Resolve-Path build/windows).Path
-          $log = Join-Path $output "runtime.log"
-          $exe = Join-Path $output "Crackshot-Windows-x64.exe"
-          $quotedLog = [char]34 + $log + [char]34
-          $run = Start-Process -FilePath $exe -ArgumentList @("--headless", "--quit-after", "120", "--log-file", $quotedLog) -WorkingDirectory $output -PassThru
-          if (-not $run.WaitForExit(90000)) {
-            $run.Kill()
-            throw "The Windows executable did not complete its startup smoke test"
-          }
-          if ($run.ExitCode -ne 0 -or -not (Test-Path $log)) { throw "Windows executable failed to boot" }
-          if (-not (Select-String -Path $log -SimpleMatch "Godot Engine")) { throw "The game never started" }
-          if (Select-String -Path $log -Pattern 'SCRIPT ERROR:|Parse Error:|ERROR:') { throw "The Windows executable logged a startup error" }
+          set -euo pipefail
+          mkdir -p build/windows
+          touch build/.gdignore
+          godot --headless --path . --editor --import --quit 2>&1 | tee build/windows/import.log
+          godot --headless --path . --export-release "Windows Desktop" build/windows/Crackshot-Windows-x64.exe 2>&1 | tee build/windows/export.log
+          godot --headless --path . --script res://tests/windows_updates.gd 2>&1 | tee build/windows/updater.log
+          if grep -E 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' build/windows/*.log; then exit 1; fi
+          grep -F 'CRACKSHOT WINDOWS UPDATES PASS' build/windows/updater.log
       - name: Check PE and embedded game resources; package release files
         id: package
-        shell: pwsh
+        shell: bash
         run: |
-          python tools/package_windows.py --exe build/windows/Crackshot-Windows-x64.exe --output build/windows-release --commit $env:GITHUB_SHA
-          if ($LASTEXITCODE -ne 0) { throw "Windows package verification failed" }
-          $version = python tools/package_windows.py --print-version
-          if ($LASTEXITCODE -ne 0) { throw "No valid release version" }
-          "version=$version" >> $env:GITHUB_OUTPUT
+          set -euo pipefail
+          python3 tools/package_windows.py --exe build/windows/Crackshot-Windows-x64.exe --output build/windows-release --commit "$GITHUB_SHA"
+          echo "version=$(python3 tools/package_windows.py --print-version)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
           name: crackshot-windows-x64
@@ -86,13 +56,48 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: crackshot-windows-logs
+          name: crackshot-windows-build-logs
           path: build/windows/*.log
+          if-no-files-found: ignore
+
+  smoke-windows:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: crackshot-windows-x64
+          path: windows-release
+      - name: Verify and boot the standalone executable on Windows
+        shell: pwsh
+        run: |
+          $output = (Resolve-Path windows-release).Path
+          $log = Join-Path $output "runtime.log"
+          $exe = Join-Path $output "Crackshot-Windows-x64.exe"
+          $manifest = Get-Content (Join-Path $output "windows-release.json") -Raw | ConvertFrom-Json
+          $expected = ((Get-Content (Join-Path $output "SHA256SUMS-windows.txt") | Select-String 'Crackshot-Windows-x64.exe').Line -split ' ')[0]
+          if ($manifest.commit -ne $env:GITHUB_SHA -or (Get-FileHash $exe -Algorithm SHA256).Hash -ne $expected) { throw "Artifact provenance mismatch" }
+          $quotedLog = '"' + $log + '"'
+          $run = Start-Process -FilePath $exe -ArgumentList @("--headless", "--quit-after", "120", "--log-file", $quotedLog) -WorkingDirectory $output -PassThru
+          if (-not $run.WaitForExit(90000)) {
+            $run.Kill()
+            throw "The Windows executable did not complete its startup smoke test"
+          }
+          if (Test-Path $log) { Get-Content $log }
+          if ($run.ExitCode -ne 0 -or -not (Test-Path $log)) { throw "Windows executable failed to boot (exit $($run.ExitCode))" }
+          if (-not (Select-String -Path $log -SimpleMatch "Godot Engine")) { throw "The game never started" }
+          if (Select-String -Path $log -Pattern 'SCRIPT ERROR:|Parse Error:|ERROR:') { throw "The Windows executable logged a startup error" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: crackshot-windows-runtime-log
+          path: windows-release/runtime.log
           if-no-files-found: ignore
 
   publish:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: build
+    needs: [build, smoke-windows]
     runs-on: ubuntu-latest
     timeout-minutes: 8
     permissions:
