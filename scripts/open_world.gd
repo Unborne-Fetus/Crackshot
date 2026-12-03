@@ -1017,7 +1017,7 @@ func update_view(player_position: Vector3, ai_enabled: bool) -> void:
 			var radius := 156.0 if enemy==_commander else 143.0
 			var chasing: bool = enemy.is_pursuing()
 			var has_footing := colliders.has(_cell(_map(enemy.global_position)))
-			enemy.active = ai_enabled and has_footing and (chasing or dif.length_squared()<radius*radius)
+			enemy.active = ai_enabled and has_footing and (chasing or enemy.has_combat_reaction() or dif.length_squared()<radius*radius)
 			if chasing and not has_footing:
 				_keep_chase(enemy)
 

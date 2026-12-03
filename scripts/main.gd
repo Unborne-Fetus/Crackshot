@@ -83,6 +83,12 @@ var respawn_range_button: Button
 var version: String = str(ProjectSettings.get_setting("application/config/version", "dev"))
 
 func _ready() -> void:
+	if WINDOWS_UPDATES.handle_startup(get_tree()):
+		set_process(false)
+		set_physics_process(false)
+		set_process_input(false)
+		set_process_unhandled_input(false)
+		return
 	if OS.has_feature("web"):
 		# Keep pointer motion packets discrete instead of bundling them by render frame.
 		Input.use_accumulated_input = false
@@ -778,7 +784,7 @@ func _build_ui() -> void:
 	menu.add_child(card)
 	card.name = "MenuCard"
 	_dock(card, Vector2(0.5, 0.5), Vector2(-250, -190), Vector2(500, 380))
-	_place(_label(card, "FIELD TEST 17    /    v%s" % version, 15, AQUA), Vector2(29, 26), Vector2(440, 25))
+	_place(_label(card, "FIELD TEST 18    /    v%s" % version, 15, AQUA), Vector2(29, 26), Vector2(440, 25))
 	title_label = _label(card, "CRACKSHOT", 58)
 	_place(title_label, Vector2(25, 65), Vector2(447, 73))
 	subhead = _label(card, "", 16, GOLD)

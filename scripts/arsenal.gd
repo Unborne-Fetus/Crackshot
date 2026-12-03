@@ -36,6 +36,7 @@ const PISTOL_SLOT: int = 2
 const SUPER_DEPLOY_TIME: float = 0.72
 const SUPER_REVERT_TIME: float = 0.64
 const DESTRUCTION_TIERS := [3, 1, 0, 2]
+const Awareness = preload("res://scripts/combat_awareness.gd")
 const FALL_OFF_START := [3.8, 29.0, 12.0, 220.0]
 const FALL_OFF_FLOOR := [0.13, 0.50, 0.44, 0.97]
 const RIFLE_RANGE := 1000.0
@@ -694,6 +695,7 @@ func _resolve_melee_hit() -> void:
 	var contact: Vector3 = hit["position"]
 	var alive_before: bool = "health" in _melee_target and float(_melee_target.get("health")) > 0.0
 	_melee_target.call(&"take_damage", 1000000.0)
+	Awareness.report_injury(_melee_target,contact)
 	if alive_before and float(_melee_target.get("health")) <= 0.0 and _actor.has_method(&"add_melee_kill"):
 		_actor.call(&"add_melee_kill")
 	var weight: float = [0.82, 1.01, 0.62, 0.74, 1.12, 0.69][_finisher_style]
@@ -810,6 +812,7 @@ func _fire_round(locked: Dictionary) -> bool:
 		forward = (Vector3(locked["point"]) - origin).normalized()
 	var breached_this_shot: Dictionary = {}
 	var pressure_this_shot: Dictionary = {}
+	var cues: Dictionary = {}
 	var falloff_start := float(FALL_OFF_START[slot]) * shot_range / float(spec["range"])
 	var falloff_floor := 0.80 if not locked.is_empty() else float(FALL_OFF_FLOOR[slot])
 	for i: int in range(pellets):
@@ -822,13 +825,14 @@ func _fire_round(locked: Dictionary) -> bool:
 			offset = Vector2(_rng.randf_range(-spread, spread), _rng.randf_range(-spread, spread))
 		var direction: Vector3 = (forward + basis.x * offset.x + basis.y * offset.y).normalized()
 		var end: Vector3 = _damage_ray(origin, direction, shot_range, damage, pierce, gun_color,
-			falloff_start, falloff_floor, int(DESTRUCTION_TIERS[slot]), breached_this_shot, slot, is_super, pressure_this_shot)
+			falloff_start, falloff_floor, int(DESTRUCTION_TIERS[slot]), breached_this_shot, slot, is_super, pressure_this_shot, cues)
 		if i == 0 or is_super or i % 2 == 0:
 			var line_life := 0.078 if slot==3 else (0.044 if is_super else 0.030)
 			var line_width := 0.026 if slot==3 else (0.018 if is_super else 0.009)
 			_tracer(barrel, end, gun_color, line_life, line_width)
 	if is_super and slot == 0:
-		_collapse_arc(origin, forward, pressure_this_shot, gun_color)
+		_collapse_arc(origin, forward, pressure_this_shot, gun_color, cues)
+	_flush_combat_cues(cues,origin)
 	var flare := float([0.19,0.071,0.08,0.17][slot])
 	_puff(barrel, gun_color, flare+(0.07 if is_super else 0.0), 0.065)
 	if slot in [0,3]:
@@ -852,7 +856,7 @@ func _fire_commander_rocket(enhanced: bool) -> bool:
 	_cylinder(projectile,Vector3.ZERO,0.092,0.092,0.50,casing,Vector3(PI*0.5,0,0),8)
 	_cylinder(projectile,Vector3(0,0,-0.245),0.001,0.089,0.19,core,Vector3(PI*0.5,0,0),8)
 	_cylinder(projectile,Vector3(0,0,0.26),0.10,0.10,0.065,core,Vector3(PI*0.5,0,0),8)
-	_commander_rockets.append({"mesh":projectile,"dir":direction,"remaining":1.95,"enhanced":enhanced})
+	_commander_rockets.append({"mesh":projectile,"dir":direction,"remaining":1.95,"enhanced":enhanced,"origin":origin})
 	_shot_cooldowns[slot] = 0.84 if enhanced else 1.02
 	_shot_pose = 1.0
 	_play_sound(&"long",0.66,-7.5)
@@ -874,9 +878,11 @@ func _tick_commander_rockets(delta: float) -> void:
 		r["remaining"] = float(r["remaining"])-delta
 		if not hit.is_empty():
 			var collider := hit["collider"] as Node
+			var cues: Dictionary = {}
 			if is_instance_valid(collider) and collider.has_method(&"take_damage"):
+				_record_combat_cue(collider,hit["position"],cues)
 				collider.call(&"take_damage",254.0 if bool(r["enhanced"]) else 220.0)
-			_explode(Vector3(hit["position"])+Vector3(hit["normal"])*0.055)
+			_explode(Vector3(hit["position"])+Vector3(hit["normal"])*0.055,cues,r.origin)
 		elif float(r["remaining"])>0.0:
 			projectile.global_position = finish
 			continue
@@ -885,7 +891,7 @@ func _tick_commander_rockets(delta: float) -> void:
 
 func _damage_ray(origin: Vector3, direction: Vector3, shot_range: float, damage: float, pierce: int, tint: Color,
 		falloff_start: float = -1.0, falloff_floor: float = 1.0, destruction_tier: int = -1, breached_this_shot: Dictionary = {},
-		role: int = -1, role_super: bool = false, pressure_this_shot: Dictionary = {}) -> Vector3:
+		role: int = -1, role_super: bool = false, pressure_this_shot: Dictionary = {}, cues: Variant = null) -> Vector3:
 	var end: Vector3 = origin + direction * shot_range
 	if role==3 and long_range_obstruction.is_valid():
 		end = long_range_obstruction.call(origin,end)
@@ -941,7 +947,13 @@ func _damage_ray(origin: Vector3, direction: Vector3, shot_range: float, damage:
 			if contact:
 				effective_damage = maxf(effective_damage,float(collider.get("health"))+1.0)
 			var heavy_impact := role==0 and distance<=SHOTGUN_PRESSURE_RANGE and not pressure_this_shot.has(collider.get_instance_id())
+			var was_alive := collider.is_in_group(&"arena_enemy") and "health" in collider and float(collider.get("health"))>0.0
 			collider.call(&"take_damage", effective_damage)
+			if was_alive:
+				if cues is Dictionary:
+					cues[collider.get_instance_id()] = [collider,point]
+				else:
+					Awareness.report_injury(collider as Node3D,point,origin)
 			if critical or heavy_impact:
 				var impact_tint := Color("#ffe39b") if critical or contact else tint.lightened(0.38)
 				_puff(point, impact_tint, 0.18 if contact else (0.11 if critical else 0.14), 0.24, 2.15)
@@ -961,7 +973,22 @@ func _damage_ray(origin: Vector3, direction: Vector3, shot_range: float, damage:
 		return point
 	return end
 
-func _collapse_arc(origin: Vector3, forward: Vector3, direct_hits: Dictionary, tint: Color) -> void:
+func _record_combat_cue(node: Node, point: Vector3, cues: Dictionary) -> void:
+	if node.is_in_group(&"arena_enemy") and "health" in node and float(node.get("health"))>0.0:
+		cues[node.get_instance_id()] = [node,point]
+
+func _flush_combat_cues(cues: Dictionary, shooter: Vector3) -> void:
+	# Resolve the wounded survivors first, so another pellet's explosion or
+	# injury doesn't scatter a guard who was hit by this very same shot.
+	if shooter.is_finite():
+		for cue: Array in cues.values():
+			var body: Node = cue[0]
+			if is_instance_valid(body) and body.has_method(&"register_projectile_hit"):
+				body.call(&"register_projectile_hit",shooter)
+	for cue: Array in cues.values():
+		Awareness.report_injury(cue[0] as Node3D,cue[1])
+
+func _collapse_arc(origin: Vector3, forward: Vector3, direct_hits: Dictionary, tint: Color, cues: Dictionary={}) -> void:
 	# The fictional super's shock wave splashes the flanks, not targets already
 	# struck by the pellets. Scene solids and other bodies still occlude it.
 	for node: Node in get_tree().get_nodes_in_group(&"arena_enemy"):
@@ -979,6 +1006,7 @@ func _collapse_arc(origin: Vector3, forward: Vector3, direct_hits: Dictionary, t
 		if forward.dot(outward) < COLLAPSE_ARC_COS or not _clear_line(origin, point, body):
 			continue
 		var damage := lerpf(90.0, 42.0, distance / SHOTGUN_PRESSURE_RANGE)
+		_record_combat_cue(body,point,cues)
 		body.call(&"take_damage", damage)
 		_apply_weapon_pressure(body, outward, distance, 0, true, direct_hits)
 		_puff(point, tint, 0.085, 0.20)
@@ -1341,7 +1369,7 @@ func _build_melee_glove() -> void:
 		_box(_melee_boot, Vector3(0.005, -0.114, -0.164 + float(i) * 0.062), Vector3(0.204, 0.015, 0.023), sole)
 	_melee_boot.hide()
 
-func _explode(origin: Vector3) -> void:
+func _explode(origin: Vector3,cues: Dictionary={},shooter: Vector3=Vector3.INF) -> void:
 	_play_sound(&"blast", 1.0, -11.5)
 	# Use the active range's damageable groups. A shape query could consume all
 	# its results on individual wall cells or debris before considering a robot.
@@ -1357,8 +1385,10 @@ func _explode(origin: Vector3) -> void:
 			var blocked: Dictionary = _ray(origin, target, _exclusions())
 			if not blocked.is_empty() and blocked["collider"] != node:
 				continue
+			_record_combat_cue(node,target,cues)
 			node.call(&"take_damage", lerpf(195.0, 76.0, distance / 4.4))
 			hit_flash = 0.17
+	_flush_combat_cues(cues,shooter)
 	for wall: Node in get_tree().get_nodes_in_group(&"arena_breach"):
 		if wall.has_method(&"blast_at") and int(wall.call(&"blast_at", origin, 1.44, 190.0)) > 0:
 			hit_flash = 0.17

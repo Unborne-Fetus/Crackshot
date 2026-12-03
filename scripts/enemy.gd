@@ -1,6 +1,15 @@
 extends CharacterBody3D
 
 signal defeated
+signal player_spotted(witness: CharacterBody3D, last_seen: Vector3)
+
+const Awareness = preload("res://scripts/combat_awareness.gd")
+const INVESTIGATE_RANGE := 24.0
+const INVESTIGATE_SECONDS := 5.0
+const SCATTER_RANGE := 9.0
+const SCATTER_SECONDS := 2.3
+const SIGHTING_SECONDS := 8.0
+enum Reaction { NONE, SCATTER, INVESTIGATE, SIGHTING }
 
 const SIGHT_MASK := 1
 const GUARD_RADIUS := 13.0
@@ -65,6 +74,11 @@ var notice_radius := 90.0
 var attack_range := 46.0
 var pursuit_speed := 7.4
 var _pursuing := false
+var _reaction := Reaction.NONE
+var _reaction_remaining := 0.0
+var _reaction_start := Vector3.ZERO
+var _reaction_goal := Vector3.ZERO
+var _reaction_range := 0.0
 var _roam_goal := Vector3.ZERO
 var _roam_wait := 0.0
 var _roam_step := 0
@@ -96,6 +110,7 @@ func _ready() -> void:
 	collision_layer = 2
 	collision_mask = 3
 	add_to_group("arena_enemy")
+	player_spotted.connect(Awareness.broadcast_sighting)
 	spawn_pos = global_position
 	_spawn_yaw = rotation.y
 	_roam_goal = spawn_pos
@@ -483,8 +498,64 @@ func is_pursuing() -> bool:
 	var player_health: Variant = player.get(&"health")
 	return player_health==null or float(player_health)>0.0
 
+func has_combat_reaction() -> bool:
+	return enabled and _reaction_remaining>0.0
+
+func knows_player_whereabouts() -> bool:
+	return is_pursuing() or (has_combat_reaction() and _reaction==Reaction.SIGHTING)
+
+func register_projectile_hit(origin: Vector3) -> void:
+	if not enabled or knows_player_whereabouts() or (_reaction==Reaction.INVESTIGATE and has_combat_reaction()):
+		return
+	_begin_reaction(Reaction.INVESTIGATE,origin,INVESTIGATE_SECONDS,INVESTIGATE_RANGE)
+
+func scatter_from(impact: Vector3) -> void:
+	if not enabled or knows_player_whereabouts() or has_combat_reaction():
+		return
+	var away := global_position-impact
+	away.y = 0.0
+	if away.length_squared()<0.01:
+		away = -global_basis.z
+	var spread := fposmod(spawn_pos.x*0.31+spawn_pos.z*0.53,0.76)-0.38
+	_begin_reaction(Reaction.SCATTER,global_position+away.normalized().rotated(Vector3.UP,spread)*SCATTER_RANGE,SCATTER_SECONDS,SCATTER_RANGE)
+
+func receive_sighting(last_seen: Vector3) -> void:
+	if not enabled or is_pursuing():
+		return
+	# The call contains one position, not a live player reference.
+	_begin_reaction(Reaction.SIGHTING,last_seen,SIGHTING_SECONDS,102.0)
+
+func _begin_reaction(kind: Reaction, target: Vector3, seconds: float, reach: float) -> void:
+	var displacement := target-global_position
+	displacement.y = 0.0
+	_reaction = kind
+	_reaction_remaining = seconds
+	_reaction_start = global_position
+	_reaction_goal = global_position+displacement.limit_length(reach)
+	_reaction_range = reach
+	_steer_timer = 0.0
+
+func _clear_reaction() -> void:
+	_reaction = Reaction.NONE
+	_reaction_remaining = 0.0
+
+func _reaction_motion(delta: float) -> Vector3:
+	_reaction_remaining = maxf(0.0,_reaction_remaining-delta)
+	if _reaction_remaining<=0.0:
+		_clear_reaction()
+		return Vector3.ZERO
+	var offset := _reaction_goal-global_position
+	offset.y = 0.0
+	var traveled := Vector2(global_position.x-_reaction_start.x,global_position.z-_reaction_start.z).length()
+	if offset.length_squared()<0.72 or traveled>=_reaction_range-0.55:
+		if _reaction!=Reaction.SIGHTING:
+			_clear_reaction()
+		return Vector3.ZERO
+	return _route_step(offset.normalized(),delta)
+
 func clear_pursuit() -> void:
 	_pursuing = false
+	_clear_reaction()
 	warning = 0.0
 	_steer_timer = 0.0
 	_steering = Vector3.ZERO
@@ -805,11 +876,16 @@ func _physics_process(delta: float) -> void:
 				if _ray_reaches_player(eye,shoulder):
 					destination = shoulder
 					sees_player = true
-	if sees_player:
+	if sees_player and not _pursuing:
 		_pursuing = true
+		_clear_reaction()
+		_steer_timer = 0.0
+		player_spotted.emit(self,player.global_position)
 
 	var direction := offset.normalized()
 	var goal := Vector3.ZERO
+	var reaction_speed := 4.5
+	var reacting := has_combat_reaction()
 	if is_pursuing():
 		if sees_player and distance<=15.0:
 			side_timer -= delta
@@ -828,6 +904,11 @@ func _physics_process(delta: float) -> void:
 		if warning>0.0:
 			goal *= 0.42
 		goal = _route_step(goal,delta)+_separate_guards()*0.88
+	elif reacting:
+		reaction_speed = (7.1 if _reaction==Reaction.SCATTER else (5.9 if _reaction==Reaction.SIGHTING else 4.5))
+		goal = _reaction_motion(delta)
+		if goal.length_squared()>0.01:
+			goal += _separate_guards()*0.50
 	else:
 		goal = _route_step(_wander(delta),delta)+_separate_guards()*0.55
 		var from_home := global_position-spawn_pos
@@ -838,11 +919,11 @@ func _physics_process(delta: float) -> void:
 			var leash := smoothstep(GUARD_RADIUS*0.76,GUARD_RADIUS,home_distance)
 			goal -= outward*(maxf(0.0,goal.dot(outward))+0.55)*leash
 	var facing := direction if sees_player else goal
-	if facing.length_squared()>0.075 and (is_pursuing() or exterior_creature):
+	if facing.length_squared()>0.075 and (is_pursuing() or exterior_creature or reacting):
 		global_rotation.y = lerp_angle(global_rotation.y,atan2(-facing.x,-facing.z),1.0-exp(-13.0*delta))
 
 	var under_pressure := _pressure_time>0.0
-	var speed := goal.limit_length(1.0)*(pursuit_speed if is_pursuing() and (not sees_player or distance>15.0) else 4.5)
+	var speed := goal.limit_length(1.0)*(pursuit_speed if is_pursuing() and (not sees_player or distance>15.0) else reaction_speed)
 	var acceleration := 17.0 if is_pursuing() else 22.0
 	if under_pressure:
 		speed = _pressure_push

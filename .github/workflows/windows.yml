@@ -88,11 +88,65 @@ jobs:
           if ($run.ExitCode -ne 0 -or -not (Test-Path $log)) { throw "Windows executable failed to boot (exit $($run.ExitCode))" }
           if (-not (Select-String -Path $log -SimpleMatch "Godot Engine")) { throw "The game never started" }
           if (Select-String -Path $log -Pattern 'SCRIPT ERROR:|Parse Error:|ERROR:') { throw "The Windows executable logged a startup error" }
+      - name: Exercise the in-game updater's real executable swap
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $output = (Resolve-Path windows-release).Path
+          $candidate = Join-Path $output "Crackshot-Windows-x64.exe"
+          $manifest = Get-Content (Join-Path $output "windows-release.json") -Raw | ConvertFrom-Json
+          $temp = Join-Path $env:RUNNER_TEMP ("Crackshot isolated updater "+[guid]::NewGuid().ToString("N"))
+          $env:APPDATA = Join-Path $temp "AppData"
+          $installed = Join-Path $temp "My Crackshot.exe"
+          $token = [guid]::NewGuid().ToString("N")
+          $stage = Join-Path $env:APPDATA ("Godot/app_userdata/Crackshot/windows-updates/"+$token)
+          New-Item -Path $stage -ItemType Directory -Force | Out-Null
+          $runner = Join-Path $stage "Crackshot-Windows-x64.exe"
+          $pending = $installed+".pending-"+$token
+          $backup = Join-Path $temp ("My Crackshot.previous-"+$token+".exe")
+          $digest = (Get-FileHash $candidate -Algorithm SHA256).Hash.ToLowerInvariant()
+          $previous = '06706f8c0d636112642ba770e369d9e8f50fb99d9ba0271c9092594f323a0bea'
+          Invoke-WebRequest -Uri 'https://github.com/Unborne-Fetus/Crackshot/releases/download/v0.17.0/Crackshot-Windows-x64.exe' -OutFile $installed
+          if ((Get-FileHash $installed -Algorithm SHA256).Hash.ToLowerInvariant() -ne $previous) { throw "Previous fixture failed verification" }
+          Copy-Item -LiteralPath $candidate -Destination $runner
+          Copy-Item -LiteralPath $candidate -Destination $pending
+          $old = Start-Process -FilePath $installed -ArgumentList @("--headless") -WorkingDirectory $temp -PassThru
+          try {
+            $ticket = @{
+              installed = $installed.Replace([char]92,[char]47)
+              old_version = "0.17.0"
+              version = $manifest.version
+              size = (Get-Item -LiteralPath $candidate).Length
+              sha = $digest
+              old_sha = $previous
+              pid = $old.Id
+              relaunch_headless = $true
+            }
+            $ticket | ConvertTo-Json -Compress | Set-Content -Path (Join-Path $stage "ticket.json") -Encoding utf8NoBOM
+            $log = Join-Path $output "updater-runtime.log"
+            $helper = Start-Process -FilePath $runner -ArgumentList @("--headless", "--log-file", ('"'+$log+'"'), "--", "--crackshot-apply-update", $token) -WorkingDirectory $temp -PassThru
+            for ($i=0; $i -lt 80 -and -not (Test-Path (Join-Path $stage "ready")) -and -not $helper.HasExited; $i++) {
+              Start-Sleep -Milliseconds 250
+            }
+            if (-not (Test-Path (Join-Path $stage "ready"))) { throw "Updater helper never confirmed the verified candidate" }
+            Start-Sleep -Milliseconds 600
+            if ($old.HasExited -or (Test-Path $backup)) { throw "Updater did not wait for the previous process" }
+            $old.Kill()
+            $old.WaitForExit()
+            if (-not $helper.WaitForExit(60000)) { $helper.Kill(); throw "Updater timed out" }
+            if (Test-Path $log) { Get-Content $log }
+            if ($helper.ExitCode -ne 0) { throw "Updater didn't confirm relaunch: exit $($helper.ExitCode)" }
+            if ((Get-FileHash $installed -Algorithm SHA256).Hash.ToLowerInvariant() -ne $digest) { throw "Updated install did not match release artifact" }
+            if ((Get-FileHash $backup -Algorithm SHA256).Hash.ToLowerInvariant() -ne $previous) { throw "Previous executable wasn't preserved" }
+            Write-Host "CRACKSHOT WINDOWS IN-APP SWAP PASS"
+          } finally {
+            if (-not $old.HasExited) { $old.Kill() }
+          }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: crackshot-windows-runtime-log
-          path: windows-release/runtime.log
+          path: windows-release/*runtime.log
           if-no-files-found: ignore
 
   publish:
@@ -136,4 +190,4 @@ jobs:
           fi
           gh release create "$tag" Crackshot-Windows-x64.exe Crackshot-Windows-x64.zip SHA256SUMS-windows.txt windows-release.json \
             --target "$GITHUB_SHA" --latest --title "Crackshot $tag · Windows x64" \
-            --notes "Portable, unsigned Windows x64 build. Quit any running copy before replacing it. Use only the official repository's build and compare its SHA-256 with the attached checksums."
+            --notes "Portable, unsigned Windows x64 build. Version 0.18.0 and later can update through the pause menu. Older versions need one manual replacement. Compare its SHA-256 with the attached checksums."

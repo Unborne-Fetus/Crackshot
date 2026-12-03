@@ -4,7 +4,13 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
-## Field Test 17 (v0.17.0)
+## Field Test 18 (v0.18.0)
+
+- A wounded Remnant checks the direction of the shot for up to 79 feet or five seconds, not indefinitely. Unaware nearby allies scatter when one is hit or killed; allies with a known player position don't panic.
+- A guard who actually spots you calls out your last known position to allies within 300 feet. They investigate that report, not a live marker. Only fresh direct sightings start a persistent chase or send another call.
+- Windows now downloads, verifies and applies updates inside the game. Choose **Check for Updates**, **Download in Game**, then **Apply & Restart**. Older copies need one final manual replacement.
+
+## Field Test 17 foundation
 
 - **Farline rifle:** 2×, 4×, 6×, 8×, or 10× optical zoom. Press **Z** to cycle or scroll while aiming to step both ways. Standard reach is 3,281 feet (4,593 in super), with at most 3% damage falloff. A confirmed head hit on a living enemy refills all six rounds, including if that shot used the last round. Terrain and hard cover still block it.
 - **Gridline automatic:** no magazine reload. Sustained fire builds heat until the weapon temporarily locks. Burst fire or switching weapons lets it cool. The separate commander Minigun still has its own behavior.

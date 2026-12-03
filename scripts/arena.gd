@@ -714,6 +714,7 @@ func _tutorial_baffle(name_text: String, x: float, z: float, hue: String) -> voi
 
 func _spawn_tutorial_robot(at: Vector3, hp: float, hit: float, _min_z: float, _max_z: float, reach: float) -> void:
 	var bot = Guard.new()
+	bot.set_meta(&"awareness_squad",&"tutorial")
 	bot.name = "TrainingRobot_%02d" % (tutorial_enemies.size() + 1)
 	bot.position = at
 	bot.max_health = hp
@@ -812,6 +813,7 @@ func _spawn_robot(at: Vector3) -> void:
 		kind = "Heavy"
 		bot.max_health = 230.0
 		bot.attack_damage = 10.0
+	bot.set_meta(&"awareness_squad",&"foundry")
 	bot.name = "%s_%02d" % [kind, index + 1]
 	bot.position = at
 	# Stagger the attacks and limit simultaneous engagement to nearby bays.
