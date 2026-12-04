@@ -1,0 +1,79 @@
+extends SceneTree
+
+const Arena := preload("res://scripts/arena.gd")
+const World := preload("res://scripts/open_world.gd")
+const Geology := preload("res://scripts/basin_geology.gd")
+const Tunnels := preload("res://scripts/frontier_tunnels.gd")
+const Landscape := preload("res://scripts/frontier_landscape.gd")
+var failures := 0
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+func _check(value: bool, error: String) -> void:
+	if not value:
+		failures += 1
+		printerr("CRACKSHOT FIELD ART FAIL: ",error)
+
+func _run() -> void:
+	var level := Arena.new()
+	root.add_child(level)
+	level.build()
+	level.set_outdoor_view(true)
+	_check(level._key_light.light_energy > 0.9 and level._atmosphere.fog_height_density > 0.0,
+		"exterior applies separate sun and low elevation haze")
+	level.set_outdoor_view(false)
+	_check(is_equal_approx(level._key_light.light_energy, 0.76) and not level._atmosphere.fog_enabled,
+		"interior restores trusted light and fog settings")
+	var world: Node3D = level.open_world
+	var mesh := Geology.arch(108.0,86.0,23.0,0.0,0.0,7393,Color("#aa825e"))
+	var data := mesh.surface_get_arrays(0)
+	_check(mesh.get_faces().size() == 1080 and mesh.get_aabb().size.y > 85.0,
+		"authored arch has enough relief, with strictly bounded triangle count")
+	var high_at := -INF
+	var best := -1
+	for i: int in data[Mesh.ARRAY_VERTEX].size():
+		if data[Mesh.ARRAY_VERTEX][i].y > high_at:
+			high_at = data[Mesh.ARRAY_VERTEX][i].y
+			best = i
+	_check(best>=0 and data[Mesh.ARRAY_NORMAL][best].y > 0.3, "summit normals face the sun, not the rock interior")
+	for i in World.EROSION_LANDMARKS.size():
+		var p: Vector2 = World.EROSION_LANDMARKS[i][0]
+		if i==0:
+			p+=World.HUB_MAP
+		var key: Vector2i = world._cell(p)
+		world._ensure_chunk(key)
+		var node := (world.chunks[key] as Node3D).get_node_or_null("ErosionArch%02d"%i) as StaticBody3D
+		_check(is_instance_valid(node), "arch %d is streamed at its intended site"%i)
+		if not is_instance_valid(node):
+			continue
+		var geometry := node.get_child(0) as MeshInstance3D
+		var collision := node.get_child(1) as CollisionShape3D
+		_check(geometry.material_override == world._terrain_mat and collision.shape is ConcavePolygonShape3D,
+			"arch uses the world finish and exact triangle collisions")
+		if i==0:
+			await physics_frame
+			var center := node.global_position
+			var inside := center + Vector3.UP*36.0
+			var forward := node.global_basis.z*42.0
+			var through := PhysicsRayQueryParameters3D.create(inside-forward,inside+forward,1)
+			through.hit_back_faces = true
+			var gap := world.get_world_3d().direct_space_state.intersect_ray(through)
+			_check(gap.is_empty() or gap.collider != node,"arch leaves a genuine opening")
+			var up := PhysicsRayQueryParameters3D.create(inside,center+Vector3.UP*130.0,1)
+			up.hit_back_faces = true
+			var ceiling := world.get_world_3d().direct_space_state.intersect_ray(up)
+			_check(not ceiling.is_empty() and ceiling.collider == node,"arch crown has fitted collision")
+	# Additional tunnel details remain instanced and don't add invisible constraints.
+	var land := Landscape.new()
+	var rock := SurfaceTool.new()
+	rock.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var tunnel := Tunnels.make(Vector2.ZERO,Vector2(0,160.0),0.0,0.0,func(_p: Vector2) -> float: return 73.0)
+	Tunnels.append_segment(land,rock,Vector2.ZERO,tunnel,30.0,45.0,func(_p: Vector2) -> float: return 73.0,4)
+	_check(land.groups[0].size() >= 20 and land.groups[1].size() >= 6 and land.solids.size() == 9,
+		"tunnel dressing stays batched and leaves the original collision count unchanged")
+	level.queue_free()
+	await process_frame
+	if failures==0:
+		print("CRACKSHOT FIELD ART PASS: six fitted landforms, near haze, restored indoor light, and batched tunnel detail")
+	quit(0 if failures==0 else 1)

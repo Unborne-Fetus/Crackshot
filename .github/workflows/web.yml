@@ -99,11 +99,27 @@ jobs:
           timeout 90s godot --headless --fixed-fps 60 --path . --script res://tests/commander_rewards.gd 2>&1 | tee /tmp/crackshot-commander.log
           ! grep -E 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-commander.log
           grep -F 'CRACKSHOT COMMANDER PASS' /tmp/crackshot-commander.log
-          for suite in enemy_pursuit commander_fights scope_optics combat_awareness stealth stealth_combat stealth_finishers audio_options headshots breach_combat body_patrol range_tuning guard_vision weapon_wheel waypoint_atlas waypoint_towers campaign_save basin_flora basin_fauna_actor basin_wildlife wildlife_combat; do
+          for suite in enemy_pursuit commander_fights scope_optics combat_awareness stealth stealth_combat stealth_finishers audio_options headshots breach_combat body_patrol range_tuning guard_vision weapon_wheel waypoint_atlas waypoint_towers campaign_save basin_flora basin_fauna_actor basin_wildlife wildlife_combat field_art field_animations remnant_sculpt; do
             timeout 90s godot --headless --fixed-fps 60 --path . --script "res://tests/$suite.gd" 2>&1 | tee "/tmp/crackshot-$suite.log"
             ! grep -E 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' "/tmp/crackshot-$suite.log"
-            grep -E 'CRACKSHOT (PURSUIT|COMMANDER FIGHTS|OPTICS|AWARENESS|STEALTH|STEALTH COMBAT|STEALTH FINISHERS|AUDIO OPTIONS|HEADSHOTS|BREACH COMBAT|BODY PATROL|RANGE TUNING|GUARD VISION|WEAPON WHEEL|WAYPOINT ATLAS|WAYPOINT TOWERS|CAMPAIGN SAVE|BASIN FLORA|FAUNA ACTOR|WILDLIFE|WILDLIFE COMBAT) PASS' "/tmp/crackshot-$suite.log"
+            grep -E 'CRACKSHOT (PURSUIT|COMMANDER FIGHTS|OPTICS|AWARENESS|STEALTH|STEALTH COMBAT|STEALTH FINISHERS|AUDIO OPTIONS|HEADSHOTS|BREACH COMBAT|BODY PATROL|RANGE TUNING|GUARD VISION|WEAPON WHEEL|WAYPOINT ATLAS|WAYPOINT TOWERS|CAMPAIGN SAVE|BASIN FLORA|FAUNA ACTOR|WILDLIFE|WILDLIFE COMBAT|FIELD ART|FIELD ANIMATIONS|REMNANT SCULPT) PASS' "/tmp/crackshot-$suite.log"
           done
+      - name: Render field scenes in Godot Compatibility mode
+        shell: bash
+        env:
+          LIBGL_ALWAYS_SOFTWARE: 1
+        run: |
+          set -euo pipefail
+          command -v xvfb-run || (sudo apt-get update && sudo apt-get install -y xvfb xauth)
+          timeout 100s xvfb-run -a godot --path . --rendering-method gl_compatibility --resolution 960x540 --max-fps 25 --script res://tests/field_render.gd 2>&1 | tee /tmp/crackshot-field-render.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|Shader compilation failed|SHADER ERROR:|ERROR: Failed to load' /tmp/crackshot-field-render.log
+          grep -F 'CRACKSHOT FIELD RENDER PASS' /tmp/crackshot-field-render.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: crackshot-field-render
+          path: build/field-render/*.png
+          if-no-files-found: ignore
       - name: Export single-threaded HTML and WebAssembly
         shell: bash
         run: |

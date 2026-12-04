@@ -491,7 +491,7 @@ func _process(delta: float) -> void:
 	if is_melee_active():
 		melee_lower = smoothstep(0.0, 0.085, _melee_elapsed) * (1.0 - smoothstep(MELEE_RECOVERY_START, MELEE_DURATION, _melee_elapsed))
 	_grenade_stow = move_toward(_grenade_stow, 1.0 if is_grenade_prepared() else 0.0, delta * 9.0)
-	var stock_sweep := _melee_elapsed<MELEE_DURATION and _finisher_style == FINISHERS.STOCK
+	var stock_sweep := _melee_elapsed<MELEE_DURATION and _finisher_style in [FINISHERS.STOCK, FINISHERS.RAIL_SHOVE]
 	var equip := 1.0-smoothstep(0.0,1.0,1.0-clampf(_equip_remaining/0.13,0.0,1.0))
 	var dip: float = (0.0 if stock_sweep else equip*0.24 + melee_lower * 0.52) + smoothstep(0.0, 1.0, _grenade_stow) * 0.26
 	var loading: bool = _reload_remaining > 0.0 and _reload_slot == slot
@@ -980,9 +980,8 @@ func _resolve_melee_hit() -> void:
 		_play_sound(&"blade",0.67 if _finisher_style==FINISHERS.AERIAL else 0.79,-27.0)
 		hit_flash = 0.13
 		return
-	var weight: float = [0.82,1.01,0.62,0.74,1.12,0.69,0.80,0.80,0.64,1.04][_finisher_style]
-	var tint: Color = [Color("#9fffd2"), Color("#c9f5ff"), Color("#ed9864"),
-		Color("#ffb771"),Color("#9ad9ff"),Color("#b4f5bc"),Color.WHITE,Color.WHITE,Color("#ffcc90"),Color("#cee2ff")][_finisher_style]
+	var weight := FINISHERS.impact_pitch(_finisher_style)
+	var tint := FINISHERS.impact_tint(_finisher_style)
 	_play_sound(&"blade", weight, -8.0)
 	hit_flash = 0.28
 	_puff(contact, Color("#fff5ca"), 0.23, 0.14, 1.6)

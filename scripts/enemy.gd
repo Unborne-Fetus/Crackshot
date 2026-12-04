@@ -3,6 +3,8 @@ extends CharacterBody3D
 signal defeated
 signal player_spotted(witness: CharacterBody3D, last_seen: Vector3)
 
+const Choreo = preload("res://scripts/enemy_choreography.gd")
+const RemnantSculpt = preload("res://scripts/remnant_sculpt.gd")
 const Awareness = preload("res://scripts/combat_awareness.gd")
 const INVESTIGATE_RANGE := 24.0
 const INVESTIGATE_SECONDS := 5.0
@@ -30,8 +32,6 @@ const PERSONAL_SPACE := 2.3
 @export var exterior_creature: bool = false
 @export_range(-1, 2) var remnant_archetype := -1
 @export var fortress_crowd := false
-static var _crowd_shapes: Dictionary[int, ArrayMesh] = {}
-static var _crowd_paints: Dictionary[int, StandardMaterial3D] = {}
 var _crowd_separation := Vector3.ZERO
 var _crowd_probe: PhysicsShapeQueryParameters3D
 
@@ -64,6 +64,8 @@ var cannon: Node3D
 var carried_carbine: Node3D
 var _charge_light: MeshInstance3D
 var _type_tint := Color("#5de8ff")
+var _gesture := -1
+var _gesture_time := 0.0
 var _recoil := 0.0
 var _ash_veils: Array[Node3D] = []
 var _visual_root: Node3D
@@ -393,42 +395,7 @@ func _is_crowd() -> bool:
 	return exterior_creature and fortress_crowd
 
 func _build_crowd_remnant() -> void:
-	# Keep the silhouette, glowing mask and animated spectral mantle;
-	# don't allocate individual face plates, claws or seven orbiting wisps.
-	var shape := remnant_archetype if remnant_archetype >= 0 else (2 if max_health >= 150.0 else (1 if max_health >= 120.0 else 0))
-	var accents := [Color("#5de8ff"), Color("#ff914e"), Color("#cb94ff")]
-	_type_tint = accents[shape]
-	body_mat = _mat(Color("#465065").lerp(_type_tint, 0.25), 0.08, 0.14)
-	visor = _mat(_type_tint.lightened(0.35), 1.20, 0)
-	if not _crowd_paints.has(shape):
-		_crowd_paints[shape] = _mat(Color("#303444").lerp(_type_tint, 0.13), 0.0, 0.02)
-	var soot: Material = _crowd_paints[shape]
-	var torso := _finisher_torso
-	_crowd_fracture(torso,Vector3(0.56,0.67,0.45),Vector3(0,0.19,0),body_mat,Vector3(0.07,0,PI),shape+3)
-	_crowd_fracture(torso,Vector3(0.22,0.34,0.10),Vector3(0,0.26,-0.183),visor,Vector3(0,0,0.15),19)
-	_head = _pivot(torso,"CrowdFracturedHood",Vector3(0,0.546,0))
-	_crowd_fracture(_head,Vector3(0.423,0.43,0.398),Vector3(0,0.074,0),soot,Vector3(0.03,0,0.11),8+shape)
-	_crowd_fracture(_head,Vector3(0.23,0.10,0.08),Vector3(0,0.058,-0.183),visor,Vector3(0,0,PI*0.5),16)
-	for side: float in [-1.0,1.0]:
-		var arm := _pivot(torso,"CrowdShoulder",Vector3(side*0.254,0.371,0))
-		_arms.append(arm)
-		_crowd_fracture(arm,Vector3(0.261,0.32,0.27),Vector3(side*0.049,0.015,0),body_mat,Vector3(0.28,0,-side*0.52),17)
-		var elbow := _pivot(arm,"CrowdForearm",Vector3(side*0.070,-0.177,0))
-		_forearms.append(elbow)
-		_crowd_fracture(elbow,Vector3(0.16,0.40,0.14),Vector3(side*0.025,-0.144,-0.015),soot,Vector3(0,0.10,side*0.21),21)
-		var mantle := _pivot(_visual_root,"CrowdMantle",Vector3(side*0.115,0.662,0.11))
-		if side<0.0:
-			leg_left = mantle
-		else:
-			leg_right = mantle
-		_crowd_fracture(mantle,Vector3(0.27,0.72,0.27),Vector3(side*0.032,-0.23,0.075),body_mat,Vector3(-0.39,0.07,side*0.24),28+shape)
-	cannon = _pivot(_forearms[1],"AshFocus",Vector3(0,-0.262,-0.147))
-	_charge_light = _crowd_fracture(cannon,Vector3(0.17,0.175,0.17),Vector3.ZERO,visor,Vector3(0.52,0.65,0.38),23)
-	var mote_at := Vector3(-0.24,-0.13,-0.16)
-	var mote := _pivot(torso,"CrowdEmber",mote_at)
-	_wisps.append(mote)
-	_wisp_rest.append(mote_at)
-	_crowd_fracture(mote,Vector3(0.077,0.144,0.070),Vector3.ZERO,visor,Vector3(0.23,0,-0.31),24)
+	_sculpt_remnant(true)
 	_crowd_probe = PhysicsShapeQueryParameters3D.new()
 	var reach := SphereShape3D.new()
 	reach.radius = PERSONAL_SPACE
@@ -436,80 +403,66 @@ func _build_crowd_remnant() -> void:
 	_crowd_probe.collision_mask = 2
 	_crowd_probe.exclude = [get_rid()]
 
-func _crowd_fracture(parent: Node3D,size: Vector3,at: Vector3,paint: Material,angles: Vector3,salt: int) -> MeshInstance3D:
-	if not _crowd_shapes.has(salt):
-		_crowd_shapes[salt] = _fracture_mesh(salt)
-	var mesh := _sized_mesh(parent,_crowd_shapes[salt],size,at,paint)
-	mesh.rotation = angles
-	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	return mesh
-
 func _build_remnant() -> void:
+	_sculpt_remnant(false)
+
+func _sculpt_remnant(crowd: bool) -> void:
 	var shape := remnant_archetype
 	if shape < 0:
-		shape = 2 if max_health >= 150 else (1 if max_health >= 120 else 0)
-	var ash_colors: Array[Color] = [Color("#5de8ff"), Color("#ff914e"), Color("#cb94ff")]
-	_type_tint = ash_colors[shape]
-	var soot := _mat(Color("#242938").lerp(_type_tint, 0.03), 0.0, 0.02)
-	var slate := _mat(Color("#465065").lerp(_type_tint, 0.20), 0.12, 0.14)
-	var mica := _mat(Color("#6d7488").lerp(_type_tint, 0.30), 0.08, 0.20)
-	var frost := _mat(_type_tint, 0.85, 0.0)
-	visor = _mat(_type_tint.lightened(0.40), 1.2, 0.0)
-	body_mat = slate
+		shape = 2 if max_health >= 150.0 else (1 if max_health >= 120.0 else 0)
+	var accents := [Color("#8de2dd"),Color("#edab71"),Color("#c7a6ec")]
+	_type_tint = accents[shape]
+	body_mat = _mat(Color("#f2e3d8"),0.0,0.05)
+	body_mat.roughness = .88
+	body_mat.vertex_color_use_as_albedo = true
+	body_mat.vertex_color_is_srgb = true
+	visor = _mat(_type_tint.lightened(.19),1.20,0.0)
+	visor.vertex_color_use_as_albedo = true
+	visor.vertex_color_is_srgb = true
 	var torso := _finisher_torso
-	_fracture(torso, Vector3(0.53, 0.64, 0.37), Vector3(0, 0.19, 0), body_mat, Vector3(0.07, 0, PI), shape + 3)
-	_fracture(torso, Vector3(0.31, 0.40, 0.18), Vector3(0, 0.22, 0.187), soot, Vector3(0.16, 0, PI - 0.19), 9)
-	for side: float in [-1.0, 1.0]:
-		for i in 3:
-			var rib := _box(torso, Vector3(0.135 + i * 0.024, 0.021, 0.037), Vector3(side * (0.079 + i * 0.019), 0.145 + i * 0.080, -0.182 + i * -0.006), frost)
-			rib.rotation.z = side * (0.41 + 0.17 * i)
-	_sphere(torso, Vector3(0.137, 0.187, 0.062), Vector3(0, 0.262, -0.159), frost)
-	_shard(torso, Vector3(0.16, 0.35, 0.02), Vector3(0, 0.266, -0.199), visor, Vector3(0.13, 0.0, -0.13))
-	_head = _pivot(torso, "FracturedHood", Vector3(0, 0.546, 0))
-	_fracture(_head, Vector3(0.423, 0.43, 0.398), Vector3(0, 0.074, 0), soot, Vector3(0.03, 0, 0.11), 8 + shape)
-	_fracture(_head, Vector3(0.236, 0.25, 0.127), Vector3(0, 0.028, -0.152), mica, Vector3(0.04, 0, PI), 16)
-	_fracture(_head, Vector3(0.05, 0.113, 0.06), Vector3(0.028, 0.128, -0.198), frost, Vector3(0.08, 0, -0.29), 30)
-	_shell(_head, Vector3(0.204, 0.080, 0.026), Vector3(0, 0.048, -0.208), soot, 0.022)
-	for side: float in [-1.0, 1.0]:
-		_shard(_head, Vector3(0.076, 0.039, 0.022), Vector3(side * 0.053, 0.056, -0.225), visor, Vector3(0, 0, side * 0.31))
-		if shape == 2:
-			_fracture(_head, Vector3(0.116, 0.38, 0.11), Vector3(side * 0.159, 0.191, 0.016), body_mat, Vector3(-0.51, 0, -side * 0.41), 14)
-			_fracture(_head, Vector3(0.042, 0.12, 0.049), Vector3(side * 0.230, 0.375, 0.092), frost, Vector3(-0.5, 0, -side * 0.58), 13)
-		var arm := _pivot(torso, "CinderReachL" if side < 0 else "CinderReachR", Vector3(side * 0.254, 0.371, 0))
+	RemnantSculpt.part(torso,"ThoraxCarapace",shape,0,body_mat,crowd)
+	if not crowd:
+		RemnantSculpt.part(torso,"AshSeam",shape,0,visor)
+	_head = _pivot(torso,"CrowdFracturedHood" if crowd else "FracturedHood",Vector3(0,.546,0))
+	RemnantSculpt.part(_head,"BuriedMask",shape,0,body_mat,crowd)
+	RemnantSculpt.part(_head,"VeiledEyes",shape,0,visor)
+	for side: float in [-1.0,1.0]:
+		var arm := _pivot(torso,"CrowdShoulder" if crowd else ("CinderReachL" if side<0 else "CinderReachR"),
+			Vector3(side*.254,.371,0))
 		_arms.append(arm)
-		_fracture(arm, Vector3(0.261, 0.32, 0.27), Vector3(side * 0.049, 0.015, 0), soot, Vector3(0.28, 0, -side * 0.52), 17)
-		_fracture(arm, Vector3(0.175, 0.24, 0.137), Vector3(side * 0.115, 0.043, -0.069), mica, Vector3(0.23, 0, -side * 0.86), 23)
-		if shape == 1:
-			_fracture(arm, Vector3(0.078, 0.20, 0.07), Vector3(side * 0.183, 0.113, -0.026), frost, Vector3(-0.30, 0, -side * 0.85), 19)
-		var elbow := _pivot(arm, "ScatteredForearm", Vector3(side * 0.070, -0.177, 0.0))
+		RemnantSculpt.part(arm,"ShoulderSaddle",shape,side,body_mat,crowd)
+		var elbow := _pivot(arm,"CrowdForearm" if crowd else "ScatteredForearm",Vector3(side*.070,-.177,0))
 		_forearms.append(elbow)
-		_fracture(elbow, Vector3(0.158, 0.35, 0.117), Vector3(side * 0.025, -0.123, -0.015), body_mat, Vector3(0.0, 0.10, side * 0.21), 21)
-		for digit in 3:
-			_fracture(elbow, Vector3(0.031, 0.122 - absf(digit - 1) * 0.018, 0.038), Vector3((digit - 1) * 0.038, -0.291, -0.044), soot, Vector3(0.4, 0, (digit - 1) * -0.21), 24 + digit)
-		_shard(elbow, Vector3(0.048, 0.144, 0.046), Vector3(0, -0.173, -0.076), frost, Vector3(0.13, 0.0, side * 0.13))
-		var skirt := _pivot(_visual_root, "FloatingMantleL" if side < 0 else "FloatingMantleR", Vector3(side * 0.111, 0.662, 0.11))
-		if side < 0.0:
-			leg_left = skirt
+		RemnantSculpt.part(elbow,"FoldedReach",shape,side,body_mat,crowd)
+		var mantle := _pivot(_visual_root,"CrowdMantle" if crowd else ("FloatingMantleL" if side<0 else "FloatingMantleR"),
+			Vector3(side*.113,.662,.105))
+		if side<0:
+			leg_left = mantle
 		else:
-			leg_right = skirt
-		for ribbon in 3:
-			var veil := _pivot(skirt, "CinderMantle", Vector3(side * (0.032 + ribbon * 0.061), -0.055 - ribbon * 0.029, 0.055 + ribbon * 0.060))
-			_ash_veils.append(veil)
-			_fracture(veil, Vector3(0.204 - ribbon * 0.039, 0.548 - ribbon * 0.052, 0.122), Vector3(0, -0.219 + ribbon * 0.032, 0), soot if ribbon % 2 == 0 else body_mat, Vector3(-0.36, 0.07, side * 0.25), 28 + ribbon)
-			_fracture(veil, Vector3(0.025, 0.151, 0.046), Vector3(side * 0.029, -0.182, -0.061), frost, Vector3(0.10, 0, side * 0.21), 32 + ribbon)
-	for i: int in range(7):
-		var angle: float = float(i) * TAU / 7.0
-		var rest := Vector3(sin(angle) * 0.28, -0.15 - 0.06 * float(i % 3), cos(angle) * 0.29)
-		var mote := _pivot(torso, "EmberShard", rest)
+			leg_right = mantle
+		RemnantSculpt.part(mantle,"SplitMantle",shape,side,body_mat,crowd)
+		if not crowd:
+			for ribbon in 3:
+				var veil := _pivot(mantle,"CinderMantle",Vector3(side*(.026+ribbon*.039),-.070-ribbon*.032,.042+ribbon*.039))
+				_ash_veils.append(veil)
+				var folded := RemnantSculpt.part(veil,"ShedMantle",shape,side,body_mat,crowd)
+				folded.scale = Vector3.ONE*(1.03-ribbon*.17)
+	for i in (1 if crowd else 7):
+		var angle := TAU*float(i)/7.0
+		var rest := Vector3(sin(angle)*.215,-.124-.043*float(i%3),cos(angle)*.21)
+		if crowd:
+			rest = Vector3(-.21,-.117,.091)
+		var mote := _pivot(torso,"CrowdEmber" if crowd else "EmberShard",rest)
 		_wisps.append(mote)
 		_wisp_rest.append(rest)
-		_shard(mote, Vector3(0.030 + float(i % 3) * 0.019, 0.084 + float(i % 3) * 0.037, 0.043), Vector3.ZERO, frost if i % 3 == 0 else body_mat, Vector3(0, angle, -0.25))
-	cannon = _pivot(_forearms[1], "AshFocus", Vector3(0.0, -0.262, -0.147))
-	_charge_light = _box(cannon, Vector3(0.068, 0.076, 0.076), Vector3.ZERO, visor)
-	_charge_light.rotation = Vector3(0.52, 0.65, 0.38)
-	for i in 3:
-		var arc := float(i) * TAU / 3.0
-		_fracture(cannon, Vector3(0.028, 0.071, 0.028), Vector3(sin(arc) * 0.083, cos(arc) * 0.083, 0.012), mica, Vector3(0.1, 0, -arc), 25 + i)
+		_shard(mote,Vector3(.017+float(i%3)*.009,.042+float(i%2)*.025,.018),Vector3.ZERO,
+			visor if i%3==0 else body_mat,Vector3(0,angle,-.25))
+		(mote.get_child(0) as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	cannon = _pivot(_forearms[1],"AshFocus",Vector3(0,-.262,-.147))
+	_charge_light = _sized_mesh(cannon,_unit_sphere(),Vector3(.077,.067,.082),Vector3.ZERO,visor)
+	_charge_light.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if not crowd:
+		RemnantSculpt.part(cannon,"GlandShell",shape,0,body_mat)
 
 func aim_point() -> Vector3:
 	return global_position + Vector3.UP * 0.97
@@ -587,6 +540,7 @@ func notice_finisher(actor: Node3D,origin: Vector3,duration: float) -> void:
 		if get_world_3d().direct_space_state.intersect_ray(query).get("collider")==actor:
 			_finisher_retreat = minf(duration,FINISHER_RETREAT_MAX_TIME)
 			_finisher_retreat_origin = origin
+			_cue_visual(Choreo.Cue.RETREAT)
 			if not is_instance_valid(player):
 				player = actor
 			warning = 0.0
@@ -644,7 +598,23 @@ func receive_sighting(last_seen: Vector3) -> void:
 	# The call contains one position, not a live player reference.
 	_begin_reaction(Reaction.SIGHTING,last_seen,SIGHTING_SECONDS,102.0)
 
+func _cue_visual(cue: int) -> void:
+	if not enabled or _finisher_held:
+		return
+	_gesture = cue
+	_gesture_time = 0.0
+
+func _tick_gesture(delta: float) -> void:
+	if _gesture < 0:
+		return
+	_gesture_time += delta
+	if _gesture_time >= float(Choreo.LENGTH[_gesture]):
+		_gesture = -1
+
 func _begin_reaction(kind: Reaction, target: Vector3, seconds: float, reach: float) -> void:
+	# Enum order matches the first six cue sheets; NONE is never a cue.
+	if kind!=Reaction.NONE:
+		_cue_visual(int(kind)-1)
 	var displacement := target-global_position
 	displacement.y = 0.0
 	_reaction = kind
@@ -803,6 +773,7 @@ func reset_enemy() -> void:
 	_pressure_time = 0.0
 	_pressure_push = Vector3.ZERO
 	_shot_death_time = -1.0
+	_gesture = -1
 	_visual_root.transform = Transform3D.IDENTITY
 	_finisher_torso.scale = Vector3.ONE
 	if _hit_flash and _hit_flash.is_valid():
@@ -870,6 +841,7 @@ func take_damage(amount: float) -> void:
 		return
 	health = maxf(0.0, health - maxf(amount, 0.0))
 	if health > 0:
+		_cue_visual(Choreo.Cue.HIT)
 		body_mat.emission_enabled = true
 		body_mat.emission = Color(0.85, 0.22, 0.1)
 		body_mat.emission_energy_multiplier = 0.45
@@ -892,12 +864,16 @@ func _begin_shot_death() -> void:
 	_shot_death_time = 0.0
 	if _is_crowd():
 		set_physics_process(true)
-	var variation := 3 if exterior_creature else 4
+	var legacy_count := 3 if exterior_creature else 4
+	var new_durations: Array = Choreo.REMNANT_LENGTH if exterior_creature else Choreo.DUMMY_LENGTH
+	var variation := legacy_count+new_durations.size()
 	var spawn_salt := absi(roundi(spawn_pos.x * 13.0 + spawn_pos.z * 11.0))
 	_shot_death_style = (spawn_salt + _shot_death_count) % variation
 	_shot_death_direction = 1.0 if (spawn_salt + _shot_death_count) % 2 == 0 else -1.0
 	_shot_death_count += 1
 	_shot_death_duration = (0.66 + float(_shot_death_style) * 0.12) if exterior_creature else (0.78 + float(_shot_death_style) * 0.13)
+	if _shot_death_style >= legacy_count:
+		_shot_death_duration = float(new_durations[_shot_death_style-legacy_count])
 	_warning_off_for_death()
 
 func apply_shot_pressure(direction: Vector3, duration: float, impulse: float) -> void:
@@ -932,6 +908,10 @@ func _advance_shot_death(delta: float) -> void:
 		_visual_root.position = Vector3(0,0.24*settle,0.13*settle)
 		_visual_root.rotation = Vector3(0.12*hit,0,-1.48*settle)
 		visor.emission_energy_multiplier = 1.15*(1.0-settle)+0.08
+	elif exterior_creature and _shot_death_style >= 3:
+		Choreo.remnant_defeat(self,_shot_death_style-3,t,turn)
+	elif not exterior_creature and _shot_death_style >= 4:
+		Choreo.dummy_defeat(self,_shot_death_style-4,t,turn)
 	elif exterior_creature:
 		var drift := smoothstep(0.07, 0.75, t)
 		var dissolve := smoothstep(0.58, 1.0, t)
@@ -1000,6 +980,7 @@ func _advance_shot_death(delta: float) -> void:
 			set_physics_process(false)
 
 func begin_finisher(actor_at: Vector3) -> void:
+	_gesture = -1
 	_finisher_held = true
 	_pressure_time = 0.0
 	_pressure_push = Vector3.ZERO
@@ -1126,6 +1107,7 @@ func _physics_process(delta: float) -> void:
 					_suspicion = 0.0
 					_clear_reaction()
 					_steer_timer = 0.0
+					_cue_visual(Choreo.Cue.SPOTTED)
 					player_spotted.emit(self,player.global_position)
 				else:
 					_sight_cache = false
@@ -1175,6 +1157,7 @@ func _physics_process(delta: float) -> void:
 			# Stop where contact was lost and scan locally, not toward the live player.
 			if not _at_last_sighting:
 				_at_last_sighting = true
+				_cue_visual(Choreo.Cue.LOST)
 				_search_heading = global_rotation.y
 			var sweep := sin((PURSUIT_MEMORY-_pursuit_memory)*2.6)*1.47
 			global_rotation.y = lerp_angle(global_rotation.y,_search_heading+sweep,1.0-exp(-7.0*delta))
@@ -1232,11 +1215,14 @@ func _physics_process(delta: float) -> void:
 	var stride := Vector2(velocity.x, velocity.z).length() / 4.5
 	_recoil = move_toward(_recoil, 0.0, delta * 4.0)
 	phase += delta * 12.0
-	_pose_motion(stride)
+	_tick_gesture(delta)
+	_pose_motion(stride,false)
 
 	cooldown = maxf(0, cooldown - delta)
 	var can_fire := not retreating and not under_pressure and sees_player and distance_3d < attack_range and _visible_target(destination)
 	if not can_fire:
+		if warning > 0.0 and _gesture < 0:
+			_cue_visual(Choreo.Cue.ABORT)
 		warning = 0.0
 		visor.emission_energy_multiplier = 1.2
 	elif warning > 0.0:
@@ -1249,8 +1235,13 @@ func _physics_process(delta: float) -> void:
 		warning = 0.44
 	else:
 		visor.emission_energy_multiplier = 1.2
+	# Preserve the original shot obstruction and muzzle check; the visual
+	# cue overlays joints only after attack resolution and never mid-windup.
+	if _gesture>=0 and warning<=0.0:
+		Choreo.gesture(self,_gesture,_gesture_time/float(Choreo.LENGTH[_gesture]))
+	_update_collision_pose()
 
-func _pose_motion(stride: float) -> void:
+func _pose_motion(stride: float, apply_hitboxes: bool=true) -> void:
 	var beat: float = sin(phase)
 	var charge: float = 1.0 - smoothstep(0.0, 0.44, warning) if warning > 0.0 else 0.0
 	if exterior_creature:
@@ -1285,7 +1276,8 @@ func _pose_motion(stride: float) -> void:
 		_arms[i].rotation = Vector3(beat * side * stride * 0.19 + (raised + charge * 0.25 if i == 1 else 0.12), 0.0, side * (0.31 if exterior_creature else 0.105))
 		_forearms[i].rotation.x = 0.18 + (0.40 if i == 1 else 0.10) + beat * side * stride * 0.04
 
-	_update_collision_pose()
+	if apply_hitboxes:
+		_update_collision_pose()
 
 func _update_collision_pose() -> void:
 	var torso := _finisher_torso.transform

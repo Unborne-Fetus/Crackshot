@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 28 (v0.28.0)
+
+- First visual makeover: a daylight sky with clouds and a ringed world, low basin haze, layered rock and shoreline materials, six naturally eroded arch landmarks, and rippling water. Outpost surfaces get concrete, panel seams, and window lighting; transit bores get liner panels, conduits, fixtures, and reflectors.
+- Emberback, Glasshorn, and Lumawing have new models and motion, with fitted collision. All three Remnant shapes get new silhouettes and a lower-cost crowd version. First-person weapons use beveled receivers, finer surface texture, and less accent glare.
+- **31 new combat animations:** eight first-person finishers, six additional training-dummy deaths, six additional Remnant deaths, and eleven guard reactions to live events. This count excludes visual revisions and the redesigned wildlife motion.
+
 ## Field Test 27 (v0.27.0)
 
 - The Basin has biome-specific canopy groves, shoreline reeds and filter chimneys, ribbonwood, scrub, and dense understory patches instead of repeating the same silhouettes. Plants stream in groups and keep roads, tunnels, and built areas clear.

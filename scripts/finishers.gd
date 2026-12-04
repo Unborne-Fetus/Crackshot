@@ -2,6 +2,7 @@ extends RefCounted
 ## Original first-person game poses in camera space. Damage and motion clearance
 ## are intentionally owned by the combat controller, not the visual tracks.
 
+const Extra := preload("res://scripts/finisher_additions.gd")
 const NAMES := ["Drive Punch", "Slip Counter", "Boot Breaker", "Elbow Ram", "Stock Sweep", "Twin Palms"]
 const BOOT := 2
 const STEALTH := 6
@@ -9,7 +10,8 @@ const AERIAL := 7
 const STOCK := 4
 const HAMMER := 8
 const CROSSCHECK := 9
-const NORMAL_STYLES := [0,1,2,3,4,5,HAMMER,CROSSCHECK]
+const RAIL_SHOVE := 14
+const NORMAL_STYLES := [0,1,2,3,4,5,HAMMER,CROSSCHECK,10,11,12,13,RAIL_SHOVE,15,16,17]
 const LEFT_HOME := Vector3(-0.48, -0.62, -0.44)
 const RIGHT_HOME := Vector3(0.51, -0.62, -0.41)
 const BOOT_HOME := Vector3(0.44, -0.85, -0.38)
@@ -44,6 +46,18 @@ static func hands(style: int, t: float) -> Dictionary:
 	var boot_rotation := Vector3.ZERO
 	var weapon_pos := Vector3.ZERO
 	var weapon_rot := Vector3.ZERO
+	if style >= 10:
+		var new_style := style-10
+		var shove := new_style == 4
+		l += Extra.track(new_style,0,t)
+		r += Extra.track(new_style,1,t) if not shove else Vector3.ZERO
+		lr = Extra.track(new_style,2,t)
+		rr = Extra.track(new_style,3,t) if not shove else Vector3.ZERO
+		return {"left":l,"right":r,"left_rotation":lr,"right_rotation":rr,
+			"finger_angle":finger,"left_visible":not shove,"right_visible":not shove,
+			"right_palm":false,"boot":boot,"boot_rotation":boot_rotation,
+			"weapon_pos":Extra.track(new_style,1,t) if shove else Vector3.ZERO,
+			"weapon_rot":Extra.track(new_style,3,t) if shove else Vector3.ZERO}
 	var release: float = RELEASE_START[style]
 	match style:
 		0: # The only actual grab. Establish, pull, and drive.
@@ -111,16 +125,32 @@ static func preview_beat(style: int, t: float) -> float:
 	return smoothstep(0.17, 0.30, t) * (1.0 - smoothstep(0.31, 0.45, t)) if style == 1 else 0.0
 
 static func brace_scale(style: int) -> float:
-	return BRACE_SCALES[style]
+	return BRACE_SCALES[style] if style<10 else [1.03,-0.67,0.70,1.49,-0.34,-1.20,1.32,0.22][style-10]
 
 static func impact_scale(style: int) -> float:
-	return IMPACT_SCALES[style]
+	return IMPACT_SCALES[style] if style<10 else [-1.1,1.5,-1.8,2.6,2.0,-2.2,1.8,-1.5][style-10]
 
 static func camera_angle(style: int, brace: float, impact: float, beat: float) -> Vector3:
+	if style>=10:
+		return (Extra.CAMERA[style-10][2] as Vector3)*(impact-brace*0.27)
 	return WIND[style] * brace + IMPACT[style] * impact + Vector3(0.016,-0.039,0.031) * beat
 
 static func camera_offset(style: int, brace: float, impact: float) -> Vector3:
+	if style>=10:
+		return (Extra.CAMERA[style-10][0] as Vector3)*brace+(Extra.CAMERA[style-10][1] as Vector3)*impact
 	return LEAN[style] * brace + KICK[style] * impact
 
 static func shutdown_start(style: int) -> float:
+	if style>=10:
+		return [0.79,0.85,0.83,0.75,0.82,0.89,0.79,0.85][style-10]
 	return [0.91, 0.93, 0.78, 0.82, 0.87, 0.80, 0.79, 0.75, 0.79, 0.84][style]
+
+static func impact_pitch(style: int) -> float:
+	return [0.82,1.01,0.62,0.74,1.12,0.69,0.80,0.80,0.64,1.04,
+		0.87,0.73,0.99,0.61,1.11,0.90,0.76,1.03][style]
+
+static func impact_tint(style: int) -> Color:
+	return [Color("#9fffd2"),Color("#c9f5ff"),Color("#ed9864"),Color("#ffb771"),
+		Color("#9ad9ff"),Color("#b4f5bc"),Color.WHITE,Color.WHITE,Color("#ffcc90"),Color("#cee2ff"),
+		Color("#ffcfaa"),Color("#b6d9f8"),Color("#cfffa4"),Color("#ff9c73"),
+		Color("#8ed4e8"),Color("#f1c0ff"),Color("#b2e4c6"),Color("#f8d990")][style]

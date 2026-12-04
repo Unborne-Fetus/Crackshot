@@ -72,6 +72,8 @@ var _player: Node3D
 var _atmosphere: Environment
 var _interior_sky: Sky
 var _basin_sky: Sky
+var _key_light: DirectionalLight3D
+var _fill_light: DirectionalLight3D
 var _signs_suspended := false
 var barriers: Array[StaticBody3D] = []
 var mats: Dictionary = {}
@@ -245,7 +247,13 @@ func set_outdoor_view(value: bool) -> void:
 		return
 	_atmosphere.fog_enabled = value
 	_atmosphere.sky = _basin_sky if value else _interior_sky
-	_atmosphere.ambient_light_color = Color("#bdc6ff") if value else Color("#b6c9d8")
+	_atmosphere.ambient_light_color = Color("#a5c4d1") if value else Color("#b6c9d8")
+	_atmosphere.ambient_light_energy = 0.49 if value else 0.67
+	_key_light.light_color = Color("#ffe4c6") if value else Color("#d9efff")
+	_key_light.light_energy = 1.01 if value else 0.76
+	_key_light.rotation_degrees = Vector3(-40,22,0) if value else Vector3(-53,-30,0)
+	_fill_light.light_color = Color("#8cb9e0") if value else Color("#ffe1b6")
+	_fill_light.light_energy = 0.19 if value else 0.31
 
 func zone_at(world_position: Vector3) -> int:
 	var offset := to_local(world_position)-_deck_origin
@@ -477,11 +485,13 @@ func _lighting() -> void:
 	var settings := Environment.new()
 	_atmosphere = settings
 	settings.fog_enabled = false
-	settings.fog_light_color = Color("#8e7a9f")
-	settings.fog_light_energy = 0.73
-	settings.fog_density = 0.00088/(3.0 if OS.has_feature("windows") and not OS.has_feature("web") else 1.0)
+	settings.fog_light_color = Color("#96b9c3")
+	settings.fog_light_energy = 0.88
+	settings.fog_density = 0.00069/(3.0 if OS.has_feature("windows") and not OS.has_feature("web") else 1.0)
 	settings.fog_sky_affect = 0.0
-	settings.fog_aerial_perspective = 0.25
+	settings.fog_aerial_perspective = 0.0
+	settings.fog_height = 8.0
+	settings.fog_height_density = 0.011
 	settings.background_mode = Environment.BG_SKY
 	var sky := Sky.new()
 	var dusk := ProceduralSkyMaterial.new()
@@ -507,19 +517,20 @@ func _lighting() -> void:
 	var world_env := WorldEnvironment.new()
 	world_env.environment = settings
 	add_child(world_env)
-	_directional(Vector3(-53, -30, 0), Color("#d9efff"), 0.76, true)
-	_directional(Vector3(-26, 151, 0), Color("#ffe1b6"), 0.31, false)
+	_key_light = _directional(Vector3(-53, -30, 0), Color("#d9efff"), 0.76, true)
+	_fill_light = _directional(Vector3(-26, 151, 0), Color("#ffe1b6"), 0.31, false)
 	# Local fixture lights are placed in their actual rotated rooms.
 
-func _directional(angles: Vector3, color: Color, energy: float, shadows: bool) -> void:
+func _directional(angles: Vector3, color: Color, energy: float, shadows: bool) -> DirectionalLight3D:
 	var lamp := DirectionalLight3D.new()
 	lamp.rotation_degrees = angles
 	lamp.light_color = color
 	lamp.light_energy = energy
 	lamp.shadow_enabled = shadows
-	lamp.directional_shadow_max_distance = 44.0
+	lamp.directional_shadow_max_distance = 67.0
 	lamp.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	add_child(lamp)
+	return lamp
 
 func _omni(at: Vector3, color: Color, energy: float, reach: float) -> void:
 	var lamp := OmniLight3D.new()

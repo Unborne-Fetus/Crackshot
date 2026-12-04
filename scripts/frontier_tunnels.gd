@@ -10,7 +10,10 @@ const APRON := 26.0
 const STEP := 15.0
 const ROCK := Color("#605969")
 const ROAD := Color("#44434a")
-const STEEL := Color("#434958")
+const STEEL := Color("#515859")
+const CONDUIT := Color("#26343a")
+const REFLECTOR := Color("#ffd49e")
+const MINERAL := Color("#686e63")
 const OXIDE := Color("#835246")
 const SIGNAL := Color("#73ddd0")
 const LANE := Color("#f0b16b")
@@ -72,13 +75,25 @@ static func append_segment(land: RefCounted, rock: SurfaceTool, origin: Vector2,
 		return
 	for side: float in [-1.0,1.0]:
 		land.put(middle+right*side*6.60+up*(ROOF_HEIGHT*0.5),Vector3(0.83,ROOF_HEIGHT,length),frame,STEEL,true,false)
+		land.put(middle+right*side*6.16+up*.42,Vector3(.11,.72,length),frame,CONDUIT,false,false)
+		land.put(middle+right*side*6.12+up*.84,Vector3(.12,.10,length),frame,MINERAL,false,false)
+		land.put(middle+right*side*6.09+up*4.81,Vector3(.15,.16,length),frame,CONDUIT,false,false)
+		land.put(middle+right*side*6.19+up*5.06,Vector3(.12,.14,length),frame,OXIDE,false,false)
+		land.put(middle+right*side*5.94+up*.64,Vector3(.11,.10,minf(length*.18,.85)),frame,REFLECTOR,false,true)
 	land.put(middle+up*(ROOF_HEIGHT+0.26),Vector3(14.0,0.52,length),frame,STEEL,true,false)
 	if ordinal%2==0 or absf(lo-float(data.roof_first))<0.05 or absf(hi-float(data.roof_last))<0.05:
 		var rib := from if absf(lo-float(data.roof_first))<0.05 else (to if absf(hi-float(data.roof_last))<0.05 else middle)
 		land.put(rib+up*(ROOF_HEIGHT-0.19),Vector3(14.2,0.46,1.15),frame,OXIDE,true,false)
 		for side: float in [-1.0,1.0]:
 			land.put(rib+right*side*6.18+up*3.25,Vector3(0.25,6.50,0.58),frame,OXIDE,true,false)
-			land.put(rib+right*side*3.61+up*(ROOF_HEIGHT-0.44),Vector3(2.33,0.065,0.29),frame,SIGNAL,false,true)
+			land.put(rib+right*side*3.61+up*(ROOF_HEIGHT-0.43),Vector3(2.57,0.12,0.43),frame,CONDUIT,false,false)
+			land.put(rib+right*side*3.61+up*(ROOF_HEIGHT-0.505),Vector3(2.22,0.034,0.21),frame,SIGNAL,false,true)
+			var brace := frame*Basis(Vector3(0,0,1),side*0.649)
+			land.put(rib+right*side*5.72+up*(ROOF_HEIGHT-0.68),Vector3(.32,1.52,.92),brace,MINERAL,false,false)
+			if ordinal%4==0:
+				# Brass service point: tight to the liner, outside the traffic lane.
+				land.put(rib+right*side*5.97+up*1.28+axis*1.65,Vector3(.34,1.40,1.25),frame,OXIDE,false,false)
+				land.put(rib+right*side*5.79+up*1.68+axis*1.65,Vector3(.07,.16,.76),frame,REFLECTOR,false,true)
 	# Resume the original, irregular mountain surface over the enclosed gallery.
 	# This is visual-only; the lined ceiling below is solid from either side.
 	var offsets := [-28.0,-18.5,-8.2,0.0,8.2,18.5,28.0]

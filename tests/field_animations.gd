@@ -1,0 +1,192 @@
+extends SceneTree
+
+const Enemy = preload("res://scripts/enemy.gd")
+const Arsenal = preload("res://scripts/arsenal.gd")
+const Player = preload("res://scripts/player.gd")
+const Choreo = preload("res://scripts/enemy_choreography.gd")
+const Finishers = preload("res://scripts/finishers.gd")
+const Extras = preload("res://scripts/finisher_additions.gd")
+var failures := 0
+
+class Target extends CharacterBody3D:
+	var active := true
+	var is_crouched := false
+	var is_sliding := false
+	var is_sprinting := false
+	var _finisher_locked := true
+	var health := 500.0
+	func take_damage(amount: float) -> void:
+		health -= amount
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+func expect(ok: bool, label: String) -> void:
+	if not ok:
+		failures += 1
+		printerr("FIELD ANIMATION FAIL: ",label)
+
+func ticks(n: int) -> void:
+	for _i in n:
+		await physics_frame
+
+func guard(at: Vector3, exterior: bool=false, crowd: bool=false) -> CharacterBody3D:
+	var foe := Enemy.new()
+	foe.position = at
+	foe.exterior_creature = exterior
+	foe.fortress_crowd = crowd
+	foe.spawn_delay = 4.0
+	root.add_child(foe)
+	return foe
+
+func assert_unique(fingerprints: Array,label: String) -> void:
+	for i in fingerprints.size():
+		for j in range(i):
+			expect(fingerprints[i]!=fingerprints[j],"%s: animation %d and %d have identical poses"%[label,i,j])
+
+func finishers() -> void:
+	var player := Player.new()
+	player.position = Vector3(0,.01,20)
+	root.add_child(player)
+	player.set_physics_process(false)
+	var arsenal := Arsenal.new()
+	root.add_child(arsenal)
+	arsenal.setup(player,player.camera)
+	arsenal.set_physics_process(false)
+	arsenal.set_process(false)
+	var foe := guard(Vector3(0,.03,18.36))
+	foe.active = false
+	await ticks(3)
+	var signatures := []
+	arsenal._next_finisher = 8
+	for i in Extras.NAMES.size():
+		arsenal._melee_remaining = 0
+		foe.reset_enemy()
+		player.relocate_player(Vector3(0,.01,20))
+		await ticks(2)
+		expect(arsenal.melee_attack(),"regular input dispatch: "+Extras.NAMES[i])
+		expect(arsenal._finisher_style==10+i,"new finisher rotates into normal melee: "+Extras.NAMES[i])
+		var frames := []
+		for sample: float in [.30,.56,.72]:
+			arsenal._melee_elapsed = Arsenal.MELEE_DURATION*sample
+			for _j in 10:
+				arsenal._process(1.0/60.0)
+			frames.append([arsenal._glove.transform,arsenal._grab_glove.transform,arsenal._view.transform])
+		expect(arsenal._glove.visible or arsenal._finisher_style==Finishers.RAIL_SHOVE,"striking prop visible")
+		if arsenal._finisher_style==Finishers.RAIL_SHOVE:
+			expect(arsenal._view.rotation.z>1.3 and not arsenal._glove.visible,"rail shove actually advances the weapon model")
+		arsenal._melee_elapsed = Arsenal.MELEE_IMPACT-.01
+		arsenal._physics_process(.02)
+		expect(not foe.enabled,"new finisher deals damage at original contact beat")
+		arsenal.cancel_finisher()
+		expect(not arsenal._glove.visible and not arsenal._grab_glove.visible and not player._finisher_locked,"cancel restores camera and props")
+		signatures.append(frames)
+	assert_unique(signatures,"first-person finishers")
+	foe.free()
+	arsenal.free()
+	player.free()
+
+func deaths(foe: CharacterBody3D, legacy: int, total: int) -> void:
+	var names: Array = Choreo.REMNANT_NAMES if foe.exterior_creature else Choreo.DUMMY_NAMES
+	var signatures := []
+	var seen := {}
+	for i in total:
+		foe.reset_enemy()
+		foe.active = false
+		await ticks(2)
+		foe.take_damage(foe.max_health)
+		var style: int = foe._shot_death_style
+		expect(foe.visible and not foe.can_lock(),"death visible but never targetable")
+		await ticks(22)
+		expect(foe.visible and foe.collision.disabled and foe._head_collision.disabled,"animated enemy has no blocking hitboxes")
+		if style>=legacy:
+			seen[style] = true
+			signatures.append([foe._visual_root.transform,foe._arms[0].rotation,foe._arms[1].rotation])
+		await ticks(62)
+		expect(not foe.visible and foe._shot_death_time<0.0,"death animation ends cleanly")
+	expect(seen.size()==names.size(),"dispatch cycles all authored deaths")
+	assert_unique(signatures,"shot deaths")
+	foe.free()
+
+func gestures() -> void:
+	var target := Target.new()
+	target.position = Vector3(0,0,-5)
+	var hit := CollisionShape3D.new()
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = .30
+	capsule.height = 1.80
+	hit.position.y = .90
+	hit.shape = capsule
+	target.add_child(hit)
+	target.add_to_group(&"player")
+	root.add_child(target)
+	var signatures := []
+	for cue in Choreo.CUE_NAMES.size():
+		var foe := guard(Vector3(0,.03,0))
+		foe.notice_radius = 0.0 if cue<Choreo.Cue.SPOTTED else 16.0
+		await ticks(3)
+		var at := target.global_position
+		match cue:
+			Choreo.Cue.SCATTER:
+				foe.scatter_from(at)
+			Choreo.Cue.INVESTIGATE:
+				foe.register_projectile_hit(at)
+			Choreo.Cue.RELAY:
+				foe.receive_sighting(at)
+			Choreo.Cue.FOOTSTEP:
+				foe.hear_footstep(target,Vector3(0,0,-2),16.0)
+			Choreo.Cue.GUNSHOT:
+				foe.hear_gunshot(at)
+			Choreo.Cue.BODY:
+				foe.receive_body_report(at)
+			Choreo.Cue.RETREAT:
+				foe.notice_finisher(target,at,1.34)
+			Choreo.Cue.SPOTTED:
+				foe._suspicion = .99
+				await ticks(3)
+			Choreo.Cue.HIT:
+				foe.take_damage(1.0)
+			Choreo.Cue.LOST:
+				foe._pursuing = true
+				foe._last_seen_player = Vector3(.02,0,.20)
+				foe._pursuit_memory = 5.0
+				foe.rotation.y = PI
+				await ticks(2)
+				foe.notice_radius = 0.0
+			Choreo.Cue.ABORT:
+				foe.warning = .28
+				foe.rotation.y = PI
+				await ticks(2)
+				foe.notice_radius = 0.0
+		expect(foe._gesture==cue,"actual AI event selects "+Choreo.CUE_NAMES[cue])
+		await ticks(11)
+		var posed := [foe._head.rotation,foe._finisher_torso.rotation,foe._arms[0].rotation,foe._arms[1].rotation]
+		var logical := foe.global_transform
+		var stride := Vector2(foe.velocity.x,foe.velocity.z).length()/4.5
+		foe._pose_motion(stride,false)
+		expect(foe.global_transform.is_equal_approx(logical),"gesture never moves collision capsule")
+		expect(posed!=[foe._head.rotation,foe._finisher_torso.rotation,foe._arms[0].rotation,foe._arms[1].rotation],"real rig played "+Choreo.CUE_NAMES[cue])
+		signatures.append(posed)
+		await ticks(73)
+		expect(foe._gesture!=cue,"gesture expires instead of sticking: "+Choreo.CUE_NAMES[cue])
+		foe.free()
+	assert_unique(signatures,"enemy gestures")
+	target.free()
+
+func _run() -> void:
+	var ground := StaticBody3D.new()
+	var collider := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(180,1,180)
+	collider.shape = box
+	ground.position.y = -.5
+	ground.add_child(collider)
+	root.add_child(ground)
+	await finishers()
+	await deaths(guard(Vector3(7,.04,0)),4,10)
+	await deaths(guard(Vector3(7,.04,0),true),3,9)
+	await deaths(guard(Vector3(7,.04,0),true,true),3,9)
+	await gestures()
+	if failures==0:
+		print("CRACKSHOT FIELD ANIMATIONS PASS: 8 dispatch-tested finishers, 12 new deaths (including crowd compatibility), 11 contextual guard gestures")
+	quit(1 if failures else 0)

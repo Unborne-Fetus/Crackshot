@@ -9,6 +9,8 @@ const FortressWall = preload("res://scripts/fortress_wall.gd")
 const MeridianBase = preload("res://scripts/meridian_base.gd")
 const FrontierLand = preload("res://scripts/frontier_landscape.gd")
 const FrontierOutposts = preload("res://scripts/frontier_outposts.gd")
+const FIELD_FINISH = preload("res://shaders/field_surfaces.gdshader")
+const GEOLOGY = preload("res://scripts/basin_geology.gd")
 const GroundShader = preload("res://shaders/basin_ground.gdshader")
 const Guard = preload("res://scripts/enemy.gd")
 const Commander = preload("res://scripts/commander.gd")
@@ -112,16 +114,25 @@ const PEAKS := [
 ]
 const REGION_NAMES := ["HOLLOW PASS","PRISM BASIN","THE CHITIN REEF","AUBERGINE SHELF","THE BLISTERED SEA","BLACK HALO"]
 const BIOME_BASE := [
-	Color("#554235"), Color("#372939"), Color("#203d46"), Color("#42404d"), Color("#6c342e"), Color("#2c2735"),
+	Color("#655046"), Color("#4f3343"), Color("#254d56"), Color("#4b4653"), Color("#7f3c31"), Color("#383045"),
 ]
 const BIOME_HIGH := [
-	Color("#a39066"), Color("#916b7b"), Color("#668c91"), Color("#a19c7c"), Color("#bd8151"), Color("#6e719c"),
+	Color("#bb9a66"), Color("#b77b7c"), Color("#63a39f"), Color("#a5947c"), Color("#d78f53"), Color("#776c92"),
 ]
 const BIOME_GLOW := [
 	Color("#ffb876"), Color("#c486ff"), Color("#7deafb"), Color("#ff8bd4"), Color("#ffc768"), Color("#c8a8ff"),
 ]
 # Rocky profiles authored in [x, south, width, height]. Preserve the y=-0.04 entrance
 # floor while making the first exploration direction visibly unlike an Earth biome.
+# [east/north map offset, arch span/metres, rise, alignment, depth]
+const EROSION_LANDMARKS := [
+	[Vector2(246,291), 108.0, 86.0, -0.19, 23.0],
+	[Vector2(-847,1122), 157.0, 137.0, 0.81, 36.0],
+	[Vector2(783,2870), 170.0, 99.0, -0.74, 38.0],
+	[Vector2(-1174,5588), 178.0, 125.0, 0.42, 42.0],
+	[Vector2(1023,7838), 148.0, 148.0, -0.54, 31.0],
+	[Vector2(4125,9136), 132.0, 113.0, 0.64, 33.0],
+]
 const ENTRY_LANDMARKS := [
 	Vector4(-18, 29, 3.9, 11),Vector4(13, 43, 2.9, 8),Vector4(-22, 88, 6.3, 14),
 	Vector4(22, 109, 3.8, 12),Vector4(31, 56, 4.1, 10),Vector4(-38, 128, 4.7, 15),
@@ -181,6 +192,7 @@ var _proxy_exclusions: Dictionary = {}
 var _near_site: int = -1
 var _secured: Dictionary = {}
 var _land_meshes: Array[Mesh] = []
+var _liner_mesh: BoxMesh
 var base: Node3D
 var _water_mat: ShaderMaterial
 var _wood: StandardMaterial3D
@@ -216,6 +228,13 @@ func _ready() -> void:
 			material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		mesh.material = material
 		_land_meshes.append(mesh)
+	var liner := ShaderMaterial.new()
+	liner.shader = FIELD_FINISH
+	liner.set_shader_parameter(&"finish",2)
+	liner.set_shader_parameter(&"instanced_color",true)
+	_liner_mesh = BoxMesh.new()
+	_liner_mesh.size = Vector3.ONE
+	_liner_mesh.material = liner
 	_water_mat = ShaderMaterial.new()
 	var water_shader := Shader.new()
 	water_shader.code = """
@@ -226,14 +245,17 @@ void vertex() {
 	water_pos = (MODEL_MATRIX * vec4(VERTEX,1.0)).xz;
 }
 void fragment() {
-	float a = sin(water_pos.x * 1.38 + water_pos.y * 0.72 + TIME * 1.63);
-	float b = cos(water_pos.x * -0.63 + water_pos.y * 2.41 + TIME * 1.12);
+	float swells = sin(dot(water_pos,vec2(0.095,0.14)) + TIME * 0.54);
+	float a = sin(dot(water_pos,vec2(0.49,0.71)) + TIME * 1.03 + swells);
+	float b = cos(dot(water_pos,vec2(-0.64,1.12)) + TIME * 1.39);
 	float ripples = a * b * 0.5 + 0.5;
-	ALBEDO = mix(vec3(0.22,0.075,0.26),vec3(0.60,0.27,0.57),ripples*0.72);
-	EMISSION = vec3(0.095,0.014,0.086) * ripples;
-	ROUGHNESS = 0.29 + ripples*0.17;
-	SPECULAR = 0.46;
-	NORMAL = normalize(NORMAL + vec3(a * 0.029, b * 0.024, 0.0));
+	float fresnel = pow(1.0 - abs(dot(normalize(NORMAL), normalize(VIEW))), 4.4);
+	float streak = pow(0.5+0.5*sin(dot(water_pos,vec2(0.18,-0.25)) + a * 0.62 + b * 0.56), 4.1);
+	ALBEDO = mix(vec3(0.035,0.205,0.223),vec3(0.20,0.48,0.51),fresnel*0.74 + swells*0.072 + 0.075);
+	EMISSION = vec3(0.029,0.092,0.095) * (streak*0.56 + fresnel*0.54);
+	ROUGHNESS = 0.21 + (1.0-ripples)*0.18;
+	SPECULAR = 0.62;
+	NORMAL = normalize(NORMAL + vec3(a * 0.044, b * 0.036, 0.0));
 }
 """
 	_water_mat.shader = water_shader
@@ -743,7 +765,7 @@ func _tunnel_works(holder: Node3D,key: Vector2i,origin: Vector2) -> void:
 				sign.position = Vector3(local.x,sign_y,-local.y)
 				sign.rotation.y = atan2(-data.dir.x,data.dir.y)+(PI if mark==float(data.roof_last) else 0.0)
 				holder.add_child(sign)
-	_flush_landscape(holder,pieces,"MountainBore")
+	_flush_landscape(holder,pieces,"MountainBore",true)
 	if not has_cap:
 		return
 	surface.generate_normals()
@@ -941,7 +963,8 @@ func _ground_color(p: Vector2, h: float, key: Vector2i, near: bool=true) -> Colo
 		shade += smoothstep(-0.26,0.72,stratum)*0.27
 		shade += smoothstep(98.0,320.0,h)*0.16
 	if h<WATER_LEVEL+2.4 and _water_depth(p,key)>0.0:
-		return BIOME_BASE[biome].lerp(BIOME_GLOW[biome],0.18+0.20*mottled)
+		var wet := Color("#497579").lerp(Color("#aac7ac"),mottled*0.52)
+		return wet.lerp(Color("#be9b70"),smoothstep(WATER_LEVEL-0.3,WATER_LEVEL+2.4,h)*0.68)
 	if near:
 		var dist := _trail_distance(p,key)
 		if dist<10.5:
@@ -1286,6 +1309,42 @@ func _ensure_chunk(key: Vector2i) -> void:
 		FortressWall.new().build(holder,p,extent,center,fort,ground,_fort_damage)
 	for i: int in _site_cells.get(key,_empty):
 		_landmark(holder,p,i)
+
+	_stream_erosion(holder,key,p)
+
+func _stream_erosion(holder: Node3D,key: Vector2i,origin: Vector2) -> void:
+	for i in EROSION_LANDMARKS.size():
+		var data: Array = EROSION_LANDMARKS[i]
+		var at: Vector2 = data[0]
+		if i==0:
+			at += HUB_MAP
+		if _cell(at)!=key:
+			continue
+		var span: float = data[1]
+		var bearing: float = data[3]
+		var axis := Vector2(cos(bearing),sin(bearing))
+		var floor_height := _rendered_height(at)
+		var left := _rendered_height(at-axis*span*.50)-floor_height-float(data[4])*.27
+		var right := _rendered_height(at+axis*span*.50)-floor_height-float(data[4])*.27
+		var strata: Color = BIOME_HIGH[biome_at(at)].lerp(Color("#bd8d71"),0.61)
+		var mesh := GEOLOGY.arch(span,data[2],data[4],left,right,7393+i*97,strata)
+		var body := StaticBody3D.new()
+		body.name = "ErosionArch%02d"%i
+		body.position = Vector3(at.x-origin.x,floor_height,origin.y-at.y)
+		body.rotation.y = bearing
+		body.collision_layer = 1
+		body.collision_mask = 0
+		holder.add_child(body)
+		var view := MeshInstance3D.new()
+		view.mesh = mesh
+		view.material_override = _terrain_mat
+		body.add_child(view)
+		var collision := CollisionShape3D.new()
+		var fitted := mesh.create_trimesh_shape()
+		# Thin detail is baked into both tracks; no box across the opening.
+		fitted.backface_collision = true
+		collision.shape = fitted
+		body.add_child(collision)
 
 func _set_collision(key: Vector2i, enabled: bool) -> void:
 	if chunks.has(key) and _fort_cells.has(key):
@@ -2092,9 +2151,9 @@ func _interpolated_height(p: Vector2, resolution: int, coarse: bool) -> float:
 		return _terrain_vertex(a,coarse)*(1.0-frac.x-frac.y)+hb*frac.x+hc*frac.y
 	return _terrain_vertex(d,coarse)*(frac.x+frac.y-1.0)+hb*(1.0-frac.y)+hc*(1.0-frac.x)
 
-func _flush_landscape(holder: Node3D,land: RefCounted,label: String) -> void:
+func _flush_landscape(holder: Node3D,land: RefCounted,label: String,bore: bool=false) -> void:
 	for i in _land_meshes.size():
-		_batch(holder,label+str(i),_land_meshes[i],land.groups[i],land.tints[i])
+		_batch(holder,label+str(i),_liner_mesh if bore and i==0 else _land_meshes[i],land.groups[i],land.tints[i])
 	if land.solids.is_empty():
 		return
 	var body := StaticBody3D.new()

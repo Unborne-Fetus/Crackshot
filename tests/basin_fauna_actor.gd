@@ -80,6 +80,22 @@ func _run() -> void:
 		mesh_sizes[mesh.get_aabb().size] = true
 		expect(animal.is_in_group(&"basin_fauna") and not animal.is_in_group(&"arena_enemy") and not animal.is_in_group(&"crackshot_target") and rig.get_child_count()<=6,"fauna is gun-damageable, low cost and not an enemy reward/lock")
 	expect(mesh_sizes.size()==3,"all three species have distinct body silhouette geometry")
+	var ember_body := ember.get_node("FaunaSilhouette/Body") as MeshInstance3D
+	var grazer_body := grazer.get_node("FaunaSilhouette/Body") as MeshInstance3D
+	var wing_body := wing.get_node("FaunaSilhouette/Body") as MeshInstance3D
+	expect(ember_body.mesh.get_aabb().size.z>1.9 and grazer_body.mesh.get_aabb().size.z>2.5 and wing_body.mesh.get_aabb().size.x<.55,"sculpted bodies read as a lanky arachnid, heavy grazer and narrow flying insect")
+	for mesh in [ember_body,grazer_body,wing_body]:
+		expect(mesh.material_override is ShaderMaterial and mesh.mesh.get_surface_count()==1 and mesh.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_ON,"all bodies use one textured adaptive-detail surface and one grounding shadow")
+	for animal: CharacterBody3D in [ember,grazer,wing]:
+		var faces := 0
+		for component: MeshInstance3D in animal.get_node("FaunaSilhouette").get_children():
+			faces += component.mesh.get_faces().size() / 3
+		expect(faces>1000 and faces<4350,"articulated sculpt stays within its capped triangle budget")
+	await frames(3)
+	var snout: Vector3 = grazer.to_global(Vector3(0,.67,-.96))
+	var right: Vector3 = grazer.global_basis.x
+	var muzzle := PhysicsRayQueryParameters3D.create(snout+right*3.0,snout-right*3.0,2)
+	expect(grazer.get_world_3d().direct_space_state.intersect_ray(muzzle).get("collider")==grazer,"projecting grazer face has a real hit shape outside the movement core")
 	await frames(98)
 	expect(ember.behavior_state!=Fauna.State.CHASE and ember.behavior_state!=Fauna.State.WINDUP and actor.hits==0,"terrain occludes the territorial animal")
 	blocker.queue_free()

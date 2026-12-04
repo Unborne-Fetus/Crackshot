@@ -38,7 +38,7 @@ func build(index: int, weapon_name: String, accent: Color) -> Dictionary:
 	var gun := Node3D.new()
 	gun.name = weapon_name.replace(" ", "")
 	var chassis := _pivot(gun, Vector3.ZERO, "PersistentChassis")
-	var accent_mat := _material(accent.lightened(0.2), 0.26, 0.40, null, 1.45)
+	var accent_mat := _material(accent.darkened(0.08), 0.26, 0.40, null, 0.78)
 	var rig: Dictionary
 	match index:
 		0: rig = _shotgun(chassis)
@@ -328,7 +328,7 @@ func _shotgun(gun: Node3D) -> Dictionary:
 		Vector3(-0.079, -0.108, -0.420), Vector3.ZERO, true, true, 0.015, 0.125)
 
 func _automatic(gun: Node3D) -> Dictionary:
-	var tan := _material(Color("#a89d81"), 0.23, 0.58, _grain)
+	var tan := _material(Color("#82776a"), 0.34, 0.49, _grain)
 	var grey := _material(Color("#526066"), 0.32, 0.45, _grain)
 	var olive_dark := _material(Color("#353d35"), 0.13, 0.71, _grip)
 	_hull(gun, Vector3(0, 0.022, -0.144), Vector3(0.131, 0.125, 0.336), tan)
@@ -364,7 +364,7 @@ func _automatic(gun: Node3D) -> Dictionary:
 		Vector3(-0.078, -0.058, -0.356), Vector3(-0.135, 0.020, -0.080), false, true, 0.012, 0.105)
 
 func _pistol(gun: Node3D) -> Dictionary:
-	var stainless := _material(Color("#a6a8a0"), 0.39, 0.41, _grain)
+	var stainless := _material(Color("#4c5658"), 0.48, 0.35, _grain)
 	var polymer := _material(Color("#394345"), 0.13, 0.67, _grip)
 	_hull(gun, Vector3(0, -0.017, -0.090), Vector3(0.112, 0.060, 0.206), polymer)
 	_hull(gun, Vector3(0, -0.094, 0.016), Vector3(0.098, 0.159, 0.116), polymer, Vector3(-0.23, 0, 0))
@@ -581,16 +581,29 @@ func _hull(parent: Node3D, at: Vector3, size: Vector3, material: Material, rotat
 	])
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var edge_depth := minf(minf(size.x,size.y)*0.083,h.z*0.39)
 	for i: int in range(8):
 		var a: Vector2 = cross_section[i]
 		var b: Vector2 = cross_section[(i + 1) % 8]
-		var af := Vector3(a.x, a.y, h.z)
-		var bf := Vector3(b.x, b.y, h.z)
-		var ab := Vector3(a.x, a.y, -h.z)
-		var bb := Vector3(b.x, b.y, -h.z)
-		_tri(st, Vector3(0, 0, h.z), af, bf, Vector3.BACK, size)
-		_tri(st, Vector3(0, 0, -h.z), bb, ab, Vector3.FORWARD, size)
+		var af := Vector3(a.x, a.y, h.z-edge_depth)
+		var bf := Vector3(b.x, b.y, h.z-edge_depth)
+		var ab := Vector3(a.x, a.y, -h.z+edge_depth)
+		var bb := Vector3(b.x, b.y, -h.z+edge_depth)
+		var tip_a := a * 0.91
+		var tip_b := b * 0.91
+		var a_front := Vector3(tip_a.x,tip_a.y,h.z)
+		var b_front := Vector3(tip_b.x,tip_b.y,h.z)
+		var a_back := Vector3(tip_a.x,tip_a.y,-h.z)
+		var b_back := Vector3(tip_b.x,tip_b.y,-h.z)
+		_tri(st, Vector3(0, 0, h.z), a_front, b_front, Vector3.BACK, size)
+		_tri(st, Vector3(0, 0, -h.z), b_back, a_back, Vector3.FORWARD, size)
 		var normal := Vector3(b.y - a.y, a.x - b.x, 0).normalized()
+		var front := (normal + Vector3.BACK*0.72).normalized()
+		var back := (normal + Vector3.FORWARD*0.72).normalized()
+		_tri(st, a_front, af, bf, front, size)
+		_tri(st, a_front, bf, b_front, front, size)
+		_tri(st, ab, a_back, b_back, back, size)
+		_tri(st, ab, b_back, bb, back, size)
 		_tri(st, af, ab, bb, normal, size)
 		_tri(st, af, bb, bf, normal, size)
 	return _mesh(parent, at, st.commit(), material, rotation)
@@ -600,6 +613,8 @@ func _tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, normal: Vector3, 
 		st.set_normal(normal)
 		if absf(normal.z) > 0.6:
 			st.set_uv(Vector2(vertex.x / size.x + 0.5, vertex.y / size.y + 0.5))
+		elif absf(normal.y) > absf(normal.x):
+			st.set_uv(Vector2(vertex.x / size.x + 0.5, vertex.z / size.z + 0.5))
 		else:
 			st.set_uv(Vector2(vertex.y / size.y + 0.5, vertex.z / size.z + 0.5))
 		st.add_vertex(vertex)
@@ -629,7 +644,7 @@ func _material(tint: Color, metal: float, rough: float, texture: Texture2D = nul
 	mat.metallic = metal
 	mat.roughness = rough
 	mat.albedo_texture = texture
-	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	if glow > 0.0:
 		mat.emission_enabled = true
 		mat.emission = tint
@@ -648,14 +663,15 @@ func _pattern(kind: int) -> ImageTexture:
 					var line: float = sin(x * 0.40 + sin(y * 0.08 + x * 0.06) * 2.8) * 0.5 + 0.5
 					value = 0.66 + line * 0.28 + rng.randf() * 0.07
 				2:
-					value = 0.67 + 0.26 * float((px(x) + px(y)) % 2) + rng.randf() * 0.07
+					var twill := sin(float(x+y)*PI*.47) * sin(float(y)*PI*.50)
+					value = 0.80 + twill*.052 + rng.randf()*.048
 				_:
-					value = 0.78 + rng.randf() * 0.22
+					var strokes := sin(float(y)*2.57+sin(float(x)*0.096)*0.73)
+					var handling := sin(float(x)*0.13)*sin(float(y)*0.092)
+					value = 0.91 + strokes*.037 + handling*.030 + rng.randf()*.019
 			image.set_pixel(x, y, Color(value, value, value, 1.0))
+	image.generate_mipmaps()
 	return ImageTexture.create_from_image(image)
-
-func px(value: int) -> int:
-	return value / 2
 
 func _interval(value: float, start: float, end: float) -> float:
 	return smoothstep(start, end, value)

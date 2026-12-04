@@ -1,6 +1,7 @@
 extends RefCounted
 ## Shieldworks districts are built in tile-sized blocks; all solid parts are
 ## generated from the same poses and dimensions as the instanced architecture.
+const FIELD_FINISH = preload("res://shaders/field_surfaces.gdshader")
 const SIDE: float = 1609.344 * sqrt(0.125)
 const EDGE: float = 5.0
 const CLEAR_AXIS := 11.5
@@ -23,7 +24,7 @@ const SIGNAGE := 10
 const COLORS := ["#536673","#735342","#202c36","#43535b","#e8b86d","#7ee7d9","#788675","#894f48","#a59a81","#30626e","#f78258"]
 
 static var _unit_meshes: Array[BoxMesh] = []
-static var _road_material: StandardMaterial3D
+static var _road_material: ShaderMaterial
 var _root: Node3D
 var _defer_solids := false
 var _origin: Vector2
@@ -537,21 +538,27 @@ func _box(p: Vector3,dims: Vector3,type: int,solid: bool=true,basis: Basis=Basis
 func _flush() -> void:
 	if _unit_meshes.is_empty():
 		for i in COLORS.size():
-			var material := StandardMaterial3D.new()
-			material.albedo_color = Color(COLORS[i])
-			material.roughness = .83
-			if i in [LAMP,SIGNAGE]:
-				material.emission_enabled = true
-				material.emission = material.albedo_color
-				material.emission_energy_multiplier = .64
 			var asset := BoxMesh.new()
 			asset.size = Vector3.ONE
-			asset.material = material
+			if i in [LAMP,SIGNAGE,STRIPE]:
+				var light := StandardMaterial3D.new()
+				light.albedo_color = Color(COLORS[i])
+				light.roughness = 0.63
+				light.emission_enabled = i != STRIPE
+				light.emission = light.albedo_color
+				light.emission_energy_multiplier = 0.61
+				asset.material = light
+			else:
+				var finish := ShaderMaterial.new()
+				finish.shader = FIELD_FINISH
+				finish.set_shader_parameter(&"paint",Color(COLORS[i]))
+				finish.set_shader_parameter(&"finish", 3 if i==GLASS else (4 if i==FLOOR else (1 if i in [CAST,BRICK] else 0)))
+				asset.material = finish
 			_unit_meshes.append(asset)
-		_road_material = StandardMaterial3D.new()
-		_road_material.vertex_color_use_as_albedo = true
-		_road_material.roughness = 1.0
-		_road_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_road_material = ShaderMaterial.new()
+		_road_material.shader = FIELD_FINISH
+		_road_material.set_shader_parameter(&"finish",4)
+		_road_material.set_shader_parameter(&"instanced_color",true)
 	if _road_faces>0:
 		_road.generate_normals()
 		var deck := MeshInstance3D.new()

@@ -3,6 +3,7 @@ extends CharacterBody3D
 ## enemies, score targets, squad members or valid finisher/Deadlock locks.
 signal defeated
 
+const Art = preload("res://scripts/basin_fauna_meshes.gd")
 const TERRITORIAL := 0
 const DEFENSIVE := 1
 const PASSIVE := 2
@@ -21,8 +22,8 @@ const WATER_CUTOFF := -2.62
 const ROOF_GUARD_MASK := 16
 const SCAN_DIRECTIONS := [0.0, .45, -.45, .94, -.94, 1.55, -1.55, 2.45, -2.45]
 static var _meshes: Dictionary = {}
-static var _paint: StandardMaterial3D
-static var _emitter: StandardMaterial3D
+static var _paint: Material
+static var _emitter: Material
 var species := TERRITORIAL
 var species_name := "EMBERBACK"
 var home := Vector3.ZERO
@@ -86,10 +87,28 @@ func _assemble() -> void:
 	fit.shape = hull
 	fit.position = Vector3.UP*(hull.height*.5)
 	add_child(fit)
+	# Match the projecting head and rump to the lofted anatomy. Do not put a
+	# single oversized box across empty spaces between legs, tail or wings.
+	if species == TERRITORIAL:
+		_add_body_lobe(Vector3(0,.60,-.58),.26)
+		_add_body_lobe(Vector3(0,.81,.59),.32)
+	elif species == DEFENSIVE:
+		_add_body_lobe(Vector3(0,.66,-.89),.35)
+		_add_body_lobe(Vector3(0,.78,.68),.37)
+	else:
+		_add_body_lobe(Vector3(0,.65,-.36),.13)
 	_build_visual()
 	# These groups exist only for fauna-specific queries, not ordinary squad logic.
 	add_to_group(&"basin_fauna")
 	set_physics_process(enabled and _simulating)
+
+func _add_body_lobe(at: Vector3, radius: float) -> void:
+	var fit := CollisionShape3D.new()
+	var sphere := SphereShape3D.new()
+	sphere.radius = radius
+	fit.shape = sphere
+	fit.position = at
+	add_child(fit)
 
 func set_simulating(value: bool) -> void:
 	if _simulating==value:
@@ -301,28 +320,47 @@ func _update_rig(delta: float) -> void:
 	var intensity := smoothstep(.10,4.3,velocity_2d)
 	var warn := 1.0 if behavior_state==State.WINDUP else 0.0
 	_rig.position.y = float(BODY_HEAVE[species])*sin(_phase*(1.0 if species==PASSIVE else 2.0))*(.32+.68*intensity)
-	_rig.rotation.x = -.15*warn + .04*intensity
-	if is_instance_valid(_signal_mesh):
-		_signal_mesh.scale = Vector3.ONE*(1.0+warn*(.25+.10*sin(_phase*1.6)))
+	var strike := (1.0 - _windup/(.42 if species==TERRITORIAL else .55))*warn
+	match species:
+		TERRITORIAL:
+			_rig.rotation.x = -.16 * warn + .31 * pow(strike,4.0)
+			_rig.position.z = -.29 * pow(strike,5.0)
+		DEFENSIVE:
+			_rig.rotation.x = .23 * warn - .34 * pow(strike,6.0)
+			_rig.position.z = -.24 * pow(strike,5.0)
+		PASSIVE:
+			_rig.rotation.x = -.11 * intensity - .035 * cos(_phase*1.35)
+			_rig.position.y += .29 * smoothstep(.22,.95,intensity)
 	for i in _limbs.size():
 		var side := -1.0 if i%2==0 else 1.0
+		var row := float(i >> 1)
+		var cycle := _phase + float(i%2)*PI + row*PI
 		if species==PASSIVE:
-			_limbs[i].rotation.z = side*(.12+sin(_phase*1.38)*(.24+.21*intensity))
+			var flutter := sin(_phase*(1.38+row*.09) - row*.85)
+			_limbs[i].rotation.z = side*(.14 + flutter*(.25+.39*intensity))
+			_limbs[i].rotation.y = side*(.09*flutter - row*.16)
+		elif species==TERRITORIAL:
+			_limbs[i].rotation.x = sin(cycle)*.30*intensity - (.15 if row==1.0 else -.08)*warn
+			_limbs[i].rotation.z = side*(.10*intensity*cos(cycle)+warn*.095)
 		else:
-			_limbs[i].rotation.x = sin(_phase+float(i%2)*PI+float(i/2)*1.8)*.42*intensity+.09*warn
+			_limbs[i].rotation.x = sin(cycle)*.21*intensity + (.17 if row==1.0 else -.05)*warn
+			_limbs[i].position.y = (.60 + row*.05) + maxf(0.0,cos(cycle))*.11*intensity
 
 func _build_visual() -> void:
 	_rig = Node3D.new()
 	_rig.name = "FaunaSilhouette"
 	add_child(_rig)
+	if _paint==null:
+		var materials := Art.palette()
+		_paint = materials[0]
+		_emitter = materials[1]
 	if not _meshes.has(species):
-		_meshes[species] = _design(species)
+		_meshes[species] = Art.build(species)
 	var art: Dictionary = _meshes[species]
 	var torso := MeshInstance3D.new()
 	torso.name = "Body"
 	torso.mesh = art.body
 	torso.material_override = _paint
-	torso.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_rig.add_child(torso)
 	_signal_mesh = MeshInstance3D.new()
 	_signal_mesh.name = "Bioluminescence"
@@ -338,105 +376,3 @@ func _build_visual() -> void:
 		limb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_limbs.append(limb)
 		_rig.add_child(limb)
-
-static func _design(kind: int) -> Dictionary:
-	if _paint==null:
-		_paint = StandardMaterial3D.new()
-		_paint.vertex_color_use_as_albedo = true
-		_paint.roughness = .80
-		_emitter = StandardMaterial3D.new()
-		_emitter.vertex_color_use_as_albedo = true
-		_emitter.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	var sphere := SphereMesh.new()
-	sphere.radius = .5
-	sphere.height = 1.0
-	sphere.radial_segments = 9
-	sphere.rings = 4
-	var bevel := PrismMesh.new()
-	bevel.size = Vector3.ONE
-	var box := BoxMesh.new()
-	box.size = Vector3.ONE
-	var spike := CylinderMesh.new()
-	spike.top_radius = .025
-	spike.bottom_radius = .50
-	spike.height = 1.0
-	spike.radial_segments = 5
-	spike.rings = 1
-	var body := []
-	var light := []
-	var limbs := []
-	if kind==TERRITORIAL:
-		var ash := Color("#392b3b")
-		var oxblood := Color("#844a48")
-		var bronze := Color("#b97a4f")
-		body.append([sphere,Vector3(.93,.75,1.70),Vector3(0,.76,.10),ash])
-		body.append([sphere,Vector3(.80,.61,.69),Vector3(0,.75,-.81),oxblood])
-		body.append([box,Vector3(.66,.26,.62),Vector3(0,.59,-1.13),ash])
-		for i in 4:
-			body.append([bevel,Vector3(.58-.070*i,.31,.37),Vector3(0,1.13-.041*i,-.46+.34*i),bronze,Vector3(.36,0,0)])
-		body.append([spike,Vector3(.25,.77,.23),Vector3(0,.66,1.13),oxblood,Vector3(PI*.5,0,-.31)])
-		for side: float in [-1.0,1.0]:
-			body.append([spike,Vector3(.14,.49,.14),Vector3(side*.34,.55,-1.28),bronze,Vector3(-.65,0,side*.51)])
-			light.append([sphere,Vector3(.10,.08,.11),Vector3(side*.29,.83,-1.07),Color("#ff783f")])
-		for fore: float in [-1.0,1.0]:
-			for side: float in [-1.0,1.0]:
-				var shape := _fuse([[sphere,Vector3(.27,.55,.37),Vector3(0,-.18,0),ash],
-					[box,Vector3(.24,.13,.34),Vector3(0,-.52,-.09),oxblood]])
-				limbs.append([shape,Vector3(side*.37,.57,fore*.56)])
-	elif kind==DEFENSIVE:
-		var shell := Color("#4f5779")
-		var iris := Color("#896da4")
-		var flute := Color("#537d8c")
-		body.append([sphere,Vector3(1.22,.86,1.14),Vector3(0,.76,.06),shell])
-		body.append([sphere,Vector3(1.05,.41,1.09),Vector3(0,1.12,.08),iris])
-		body.append([sphere,Vector3(.55,.49,.56),Vector3(0,.75,-.55),flute])
-		body.append([bevel,Vector3(.61,.15,.42),Vector3(0,.55,-.71),shell])
-		for side: float in [-1.0,1.0]:
-			for j in 2:
-				body.append([spike,Vector3(.15,.68-.13*j,.16),Vector3(side*(.23+.18*j),1.24,.18-.30*j),iris,Vector3(.34+j*.19,0,side*-.75)])
-				light.append([sphere,Vector3(.08,.22,.10),Vector3(side*(.30+.17*j),1.23,-.02-.27*j),Color("#69fae8"),Vector3(.25,0,side*-.65)])
-			light.append([sphere,Vector3(.08,.075,.08),Vector3(side*.16,.81,-.79),Color("#a6ffdd")])
-		for fore: float in [-1.0,1.0]:
-			for side: float in [-1.0,1.0]:
-				var leg := _fuse([[spike,Vector3(.27,.61,.25),Vector3(side*.10,-.17,.04),iris,Vector3(.18,0,side*.60)],
-					[box,Vector3(.22,.12,.37),Vector3(side*.19,-.43,-.02),flute]])
-				limbs.append([leg,Vector3(side*.42,.49,fore*.32)])
-	else:
-		var pearl := Color("#bde9a8")
-		var moss := Color("#44827e")
-		var mist := Color("#78c6a7")
-		body.append([sphere,Vector3(.37,.42,.89),Vector3(0,.58,0),moss])
-		body.append([sphere,Vector3(.39,.35,.43),Vector3(0,.65,-.38),pearl])
-		body.append([spike,Vector3(.12,.79,.12),Vector3(0,.57,.56),moss,Vector3(PI*.5,0,0)])
-		body.append([bevel,Vector3(.25,.36,.22),Vector3(0,.74,.42),mist,Vector3(.03,0,.18)])
-		for side: float in [-1.0,1.0]:
-			light.append([sphere,Vector3(.097,.10,.097),Vector3(side*.12,.71,-.55),Color("#fcffba")])
-			for i in 3:
-				light.append([sphere,Vector3(.059,.035,.063),Vector3(side*.11,.746,.18-.11*i),Color("#93ffbf")])
-			var wing := _fuse([[bevel,Vector3(.61,.075,.78),Vector3(side*.30,0,.03),mist,Vector3(.06,side*.24,0)],
-				[bevel,Vector3(.53,.044,.54),Vector3(side*.63,.02,.10),pearl,Vector3(0,side*.39,side*.08)],
-				[bevel,Vector3(.31,.045,.47),Vector3(side*.28,-.03,.27),moss,Vector3(.10,side*.12,0)]])
-			limbs.append([wing,Vector3(side*.14,.67,-.03)])
-	return {"body":_fuse(body),"light":_fuse(light),"limbs":limbs}
-
-static func _fuse(parts: Array) -> ArrayMesh:
-	var tool := SurfaceTool.new()
-	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for row: Array in parts:
-		var piece: PrimitiveMesh = row[0]
-		var dims: Vector3 = row[1]
-		var offset: Vector3 = row[2]
-		var tint: Color = row[3]
-		var rot := Basis.from_euler(row[4]) if row.size()>4 else Basis.IDENTITY
-		var arrays := piece.surface_get_arrays(0)
-		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-		var normal: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
-		var ix: Variant = arrays[Mesh.ARRAY_INDEX]
-		var ordered: bool = ix is PackedInt32Array and not ix.is_empty()
-		var count: int = ix.size() if ordered else vertices.size()
-		for i in count:
-			var at: int = ix[i] if ordered else i
-			tool.set_color(tint)
-			tool.set_normal((rot*(normal[at]/dims)).normalized())
-			tool.add_vertex(offset+rot*(vertices[at]*dims))
-	return tool.commit()
