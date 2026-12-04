@@ -44,7 +44,8 @@ static func _vertex(surface: SurfaceTool,point: Vector3,normal: Vector3,tint: Co
 ## differ at each rib. A controlled offset lets the plates look eroded,
 ## rather than a row of identical cones.
 static func _loft(surface: SurfaceTool,points: Array, widths: Array, heights: Array,
-		top: Color, underside: Color,sides: int=10,distort: float=.10,seed: int=0,bind: Array=[]) -> void:
+		top: Color, underside: Color,sides: int=10,distort: float=.10,seed: int=0,bind: Array=[],
+		rib_pigments: Array[Color]=[]) -> void:
 	var rings: Array[PackedVector3Array] = []
 	for i in points.size():
 		var a: Vector3 = points[maxi(0,i-1)]
@@ -76,7 +77,8 @@ static func _loft(surface: SurfaceTool,points: Array, widths: Array, heights: Ar
 				normal = -normal
 			nn.append(normal)
 			var shade := .47 + .34*normal.y + .048*sin(float(i)*1.14+float(j)*.62+float(seed))
-			cc.append(underside.lerp(top,clampf(shade,.05,.95)))
+			var rib_top := rib_pigments[i] if i<rib_pigments.size() else top
+			cc.append(underside.lerp(rib_top,clampf(shade,.05,.95)))
 		normals.append(nn)
 		pigments.append(cc)
 	for i in rings.size()-1:
@@ -174,10 +176,15 @@ static func _glasshorn() -> Dictionary:
 	var jade := Color("#465b53")
 	_loft(body,[Vector3(0,.59,1.24),Vector3(0,.79,.93),Vector3(0,.81,.42),Vector3(0,.82,-.26),Vector3(0,.73,-.59)],
 		[.06,.39,.62,.58,.34],[.05,.27,.50,.43,.31],moss,throat,14,.08,32)
-	_loft(body,[Vector3(0,.76,-.24),Vector3(0,.78,-.62),Vector3(0,.63,-.92),Vector3(0,.50,-1.26),Vector3(0,.53,-1.36)],
-		[.22,.42,.37,.26,.16],[.23,.34,.26,.17,.12],slate,throat,13,.08,2)
-	_loft(body,[Vector3(0,.61,-.85),Vector3(0,.47,-1.06),Vector3(0,.43,-1.32)],
-		[.24,.29,.16],[.075,.112,.036],jade,throat,11,.13,32)
+	# The muzzle narrows into the padded nose instead of meeting a
+	# flat disk. Darker outer ribs tuck the nostril seams into the mask.
+	var muzzle := Color("#354d49")
+	_loft(body,[Vector3(0,.76,-.24),Vector3(0,.78,-.62),Vector3(0,.63,-.92),
+		Vector3(0,.548,-1.19),Vector3(0,.532,-1.34),Vector3(0,.522,-1.405)],
+		[.22,.42,.37,.263,.144,.037],[.23,.34,.26,.165,.089,.031],slate,throat,11,.045,2,[],
+		[slate,slate,slate,slate.lerp(muzzle,.42),muzzle,muzzle])
+	_loft(body,[Vector3(0,.61,-.85),Vector3(0,.45,-1.058),Vector3(0,.43,-1.25),Vector3(0,.466,-1.365)],
+		[.24,.235,.159,.047],[.075,.102,.065,.022],jade,throat,8,.049,32)
 	# A few overlapping armor saddles and an exposed flank. Electric-glass
 	# prongs frame the snout; the silhouette is not a generic rock rhino.
 	for index in 4:
@@ -194,20 +201,33 @@ static func _glasshorn() -> Dictionary:
 			_loft(body,[Vector3(side*.35,1.12,z-.11),Vector3(side*.56,.98,z),
 				Vector3(side*.64,.89,z-.16),Vector3(side*.61,.77,z-.26)],
 				[.085,.19,.145,.025],[.10,.105,.09,.025],slate.lerp(limestone,.29),jade,10,.079,index+4)
-		_loft(body,[Vector3(side*.16,.72,-1.01),Vector3(side*.27,.83,-1.15),
-			Vector3(side*.36,1.025,-1.31),Vector3(side*.38,1.22+side*.06,-1.39)],
-			[.135,.103,.070,.006],[.115,.098,.067,.008],horn.lerp(Color("#aac1ad"),.47),jade,10,.095,31+int(side))
-		var glint := Vector3(side*.379,1.124+side*.062,-1.345)
-		_loft(lum,[glint,glint+Vector3(side*.01,.051,-.021)],[.015,.008],[.012,.006],
-			Color("#a0cab4"),Color("#799e8c"),6,.052,41)
+		# A stepped chalcedony prong grows out of a dark collar, following
+		# the original reach. Use the original horn and light triangle
+		# budgets, but let the glass read by its layered cross section.
+		var rise := side*.06
+		var collar := Color("#37605a")
+		var celadon := Color("#80b19b")
+		var pale_glass := Color("#d5e8c6")
+		var stained := Color("#668a82")
+		_loft(body,[Vector3(side*.16,.72,-1.01),Vector3(side*.248,.826,-1.123),
+			Vector3(side*.326,.954+rise*.44,-1.259),Vector3(side*.378,1.099+rise*.76,-1.343),
+			Vector3(side*.39,1.22+rise,-1.415)],
+			[.137,.108,.076,.049,.007],[.112,.086,.080,.053,.008],
+			pale_glass,Color("#304743"),8,.031,31+int(side),[],
+			[collar,stained,pale_glass,celadon,pale_glass])
+		var glint := Vector3(side*.405,1.057+rise*.68,-1.302)
+		_loft(lum,[glint,glint+Vector3(side*.014,.087,-.065)],[.015,.006],[.013,.007],
+			Color("#bbdfb6"),Color("#789f90"),6,.031,41)
 
 	for side: float in [-1.0,1.0]:
 		_loft(body,[Vector3(side*.32,.77,-.74),Vector3(side*.46,.76,-.85),Vector3(side*.45,.54,-1.03)],
 			[.15,.11,.013],[.19,.105,.017],horn,slate,9,.13,69)
 		_ellipsoid(body,Vector3(side*.331,.776,-.942),Vector3(.08,.082,.108),throat,throat,8)
 		_ellipsoid(lum,Vector3(side*.374,.790,-.981),Vector3(.022,.023,.034),Color("#baddb0"),Color("#86ab9a"),8)
-		for j in 3:
-			_ellipsoid(body,Vector3(side*(.16+.032*j),.532+.021*j,-1.327+.022*j),Vector3(.05,.030,.032),throat,throat,j)
+		var nostril := Vector3(side*.206,.603,-1.219)
+		_loft(body,[nostril+Vector3(-side*.026,.017,.042),nostril,
+			nostril+Vector3(-side*.025,-.013,-.044),nostril+Vector3(-side*.064,-.020,-.081)],
+			[.010,.036,.030,.006],[.007,.018,.013,.004],Color("#283d38"),throat,9,.032,57)
 		for fold in 3:
 			var y := .63+.066*fold
 			_loft(body,[Vector3(side*.40,y+.064,-.51-.019*fold),Vector3(side*.485,y,-.534),

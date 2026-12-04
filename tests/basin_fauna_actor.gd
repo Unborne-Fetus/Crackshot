@@ -144,6 +144,12 @@ func _run() -> void:
 	var ember_body := ember.get_node("FaunaSilhouette/Body") as MeshInstance3D
 	var grazer_body := grazer.get_node("FaunaSilhouette/Body") as MeshInstance3D
 	var wing_body := wing.get_node("FaunaSilhouette/Body") as MeshInstance3D
+	var grazer_body_arrays := grazer_body.mesh.surface_get_arrays(0)
+	var grazer_solid := grazer.get_child(0) as CollisionShape3D
+	expect(grazer_body_arrays[Mesh.ARRAY_INDEX].size()<=6200 and grazer_solid.shape is CapsuleShape3D
+		and is_equal_approx(grazer_solid.shape.height,Fauna.HEIGHTS[Fauna.DEFENSIVE])
+		and is_equal_approx(grazer_solid.shape.radius,Fauna.RADII[Fauna.DEFENSIVE]),
+		"Glasshorn's new face fits a smaller body budget without changing its movement hull")
 	expect(ember_body.mesh.get_aabb().size.z>1.9 and grazer_body.mesh.get_aabb().size.z>2.5 and wing_body.mesh.get_aabb().size.x<.55,"sculpted bodies read as a lanky arachnid, heavy grazer and narrow flying insect")
 	for mesh in [ember_body,grazer_body,wing_body]:
 		expect(mesh.material_override is ShaderMaterial and mesh.mesh.get_surface_count()==1 and mesh.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_ON,"all bodies use one textured adaptive-detail surface and one grounding shadow")
