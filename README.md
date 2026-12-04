@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 86 (v0.86.0)
+
+- Set the two elevated Vermillion Chapel platforms on solid piers fitted to the actual slope. The original decks, stairs, and access paths stay in place.
+- Western coastal water shows mineral shoals fading into deeper water, with broad moving swells. The shoreline, water level, and swimming physics are unchanged.
+
 ## Field Test 85 (v0.85.0)
 
 - Cleared 36 more roadside fixtures from shoulders and pavement edges without removing them. The Basin-wide regression also checks fixture clearance against the paved-road index.

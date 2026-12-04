@@ -40,12 +40,16 @@ var _rounds: Array = []
 var _colliders: Array = []
 var _roof_guards: Array = []
 var _height: Callable
+var _geometry_height: Callable
+var _foundation_boxes: Array[Array] = []
 var _tint: Color
 var _oxide_chapel := false
 
-func build(place: Node3D, index: int, title: String, kind: String, tint: Color, height_at_offset: Callable) -> void:
+func build(place: Node3D, index: int, title: String, kind: String, tint: Color, height_at_offset: Callable,
+		geometry_height_at_offset := Callable()) -> void:
 	_place = place
 	_height = height_at_offset
+	_geometry_height = geometry_height_at_offset if geometry_height_at_offset.is_valid() else height_at_offset
 	_tint = tint
 	_oxide_chapel = title=="VERMILLION CHAPEL"
 	for i in 8:
@@ -63,7 +67,7 @@ func build(place: Node3D, index: int, title: String, kind: String, tint: Color, 
 	var extraction := variant == 1
 	_bay(Vector3(-22,0,10), Vector2(15,17), 5.6 if not extraction else 6.1, "REPAIR / 01" if not village else "COMMONS / 01", 1, true)
 	_bay(Vector3(20,0,15), Vector2(13,12), 4.3 if not research else 5.7, "AIRLOCK / 02" if not village else "QUARTERS / 02", -1, false)
-	_bay(Vector3(-20,0,-18), Vector2(15,15), 5.0 if not extraction else 6.7, "FREIGHT / 03" if not village else "MESS / 03", 1, extraction)
+	_bay(Vector3(-20,0,-18), Vector2(15,15), 5.0 if not extraction else 6.7, "FREIGHT / 03" if not village else "MESS / 03", 1, extraction, _oxide_chapel)
 	# Leave the eastbound arrival track through the gap, not ending at the
 	# side of the lab one bike length after the old perimeter.
 	_bay(Vector3(22,0,-33 if farlight else -18), Vector2(15,13), 4.5 if not research else 6.7, "LAB / 04" if village else "CONTROL / 04", -1, true)
@@ -91,6 +95,7 @@ func build(place: Node3D, index: int, title: String, kind: String, tint: Color, 
 	_rounds.clear()
 	_colliders.clear()
 	_roof_guards.clear()
+	_foundation_boxes.clear()
 
 func _roadwork(variant: int) -> void:
 	# Tile at true terrain elevation: painted lanes never create invisible walls.
@@ -185,12 +190,15 @@ func _farlight_wall(horizontal: bool,center: float,axis: float,width: float,heig
 		_box(cap_size,base+Vector3.UP*height,FRAME,false)
 	return true
 
-func _bay(anchor: Vector3, extent: Vector2, h: float, use: String, entry_side: float, through: bool) -> void:
+func _bay(anchor: Vector3, extent: Vector2, h: float, use: String, entry_side: float, through: bool,
+		foundation := false) -> void:
 	var a := anchor
 	a.y = _surface(a.x,a.z) + 0.16
 	var w := extent.x
 	var d := extent.y
 	_box(Vector3(w,0.36,d),a+Vector3.DOWN*0.12,DECK)
+	if foundation:
+		_slope_footings(a,w,d,a.y-.30)
 	_box(Vector3(w+0.6,0.34,d+0.42),a+Vector3.UP*h,SHELL)
 	_roof_guards.append([Vector3(w+0.6,3.10,d+0.42),a+Vector3.UP*(h+1.75)])
 	_box(Vector3(w+0.55,0.24,0.55),a+Vector3(0,h+0.23,d*0.5),FRAME,false)
@@ -340,6 +348,37 @@ func _landmark(a: Vector3, variant: int, village: bool) -> void:
 			_rotor(p+Vector3(5.6,7.0,0),1.41,false)
 			_sign(p+Vector3(0,2.56,3.9),"HARBOR CRANE" if village else "HAULER GANTRY",0.012)
 	_box(Vector3(10.5,0.26,7.8),p+Vector3.DOWN*0.10,DECK)
+	if _oxide_chapel:
+		_slope_footings(p,10.5,7.8,p.y-.23)
+
+func _slope_footings(anchor: Vector3, width: float, depth: float, underside: float) -> void:
+	# Preserve the existing deck level and the passable space below it.
+	# Corner sockets sit outside the central approach. Sample the actual
+	# triangle terrain for each footprint so supports do not hang too.
+	const PAD := .94
+	for side: float in [-1.0,1.0]:
+		for end: float in [-1.0,1.0]:
+			var point := Vector2(anchor.x+side*width*.37,anchor.z+end*depth*.38)
+			var ground: float = _geometry_height.call(point)
+			if underside-ground<.55:
+				continue
+			var lowest := ground
+			for x: float in [-1.0,1.0]:
+				for z: float in [-1.0,1.0]:
+					lowest = minf(lowest,_geometry_height.call(point+Vector2(x,z)*PAD*.5))
+			var foot := lowest-.20
+			var top := underside+.055
+			var height := top-foot
+			_foundation_box(Vector3(.56,height,.56),Vector3(point.x,foot+height*.5,point.y),FRAME)
+			_foundation_box(Vector3(PAD,.24,PAD),Vector3(point.x,top-.12,point.y),SERVICE)
+			# A sloped shoulder can bury the uphill face of the footing.
+			# This solid plinth reaches below the lowest corner by design.
+			var plinth := ground+.18-foot
+			_foundation_box(Vector3(PAD,plinth,PAD),Vector3(point.x,foot+plinth*.5,point.y),FRAME)
+
+func _foundation_box(size: Vector3, at: Vector3, category: int) -> void:
+	_box(size,at,category,false)
+	_foundation_boxes.append([size,at])
 
 func _upper_route(variant: int) -> void:
 	# One continuous route from the yard into a second-floor crossing. Ramps
@@ -550,6 +589,19 @@ func _visibility() -> void:
 		collider.shape = shape
 		collider.transform = item[2]
 		body.add_child(collider)
+	if not _foundation_boxes.is_empty():
+		var foundation := StaticBody3D.new()
+		foundation.name = "ChapelFoundations"
+		foundation.collision_layer = 1
+		foundation.collision_mask = 0
+		for item: Array in _foundation_boxes:
+			var solid := CollisionShape3D.new()
+			var box := BoxShape3D.new()
+			box.size = item[0]
+			solid.shape = box
+			solid.position = item[1]
+			foundation.add_child(solid)
+		_place.add_child(foundation)
 	if not _roof_guards.is_empty():
 		var exclusion := StaticBody3D.new()
 		exclusion.name = "FrontierGuardRoofBounds"

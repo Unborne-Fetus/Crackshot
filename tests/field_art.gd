@@ -32,6 +32,7 @@ func _run() -> void:
 		and is_equal_approx(level._atmosphere.tonemap_exposure,interior_exposure)
 		and not level._atmosphere.fog_enabled,"interior restores the shared room lighting and exposure")
 	var world: Node3D = level.open_world
+	await _check_chapel_foundations(world)
 	var finish := level.mats["floor"] as ShaderMaterial
 	var station_finish := world.base._materials[&"deck"] as ShaderMaterial
 	_check(finish != null and station_finish != null and finish.shader==station_finish.shader and
@@ -114,6 +115,70 @@ func _run() -> void:
 	if failures==0:
 		print("CRACKSHOT FIELD ART PASS: fitted landforms, near haze, restored indoor light, flush road throats and batched tunnel detail")
 	quit(0 if failures==0 else 1)
+
+func _check_chapel_foundations(world: World) -> void:
+	var at: Vector2 = World.POIS[7][1]
+	var key := world._cell(at)
+	world.update_view(world._world(at,world._rendered_height(at)),false)
+	await physics_frame
+	await physics_frame
+	var site := (world.chunks[key] as Node3D).get_node_or_null("VERMILLION_CHAPEL") as Node3D
+	_check(is_instance_valid(site),"Vermillion Chapel is loaded for a physical support check")
+	if not is_instance_valid(site):
+		return
+	var old := site.get_node_or_null("FrontierCollision") as StaticBody3D
+	var roof := site.get_node_or_null("FrontierGuardRoofBounds") as StaticBody3D
+	var footings := site.get_node_or_null("ChapelFoundations") as StaticBody3D
+	_check(is_instance_valid(old) and is_instance_valid(roof) and old.get_child_count()+roof.get_child_count()==181,
+		"the foundry's original deck, wall, and roof collision still exists")
+	_check(is_instance_valid(footings) and footings.get_child_count()==12,"four fitted Chapel piers have exactly three solid parts each")
+	if not is_instance_valid(footings) or footings.get_child_count()!=12:
+		return
+	var space := world.get_world_3d().direct_space_state
+	var long := 0
+	for i in range(0,footings.get_child_count(),3):
+		var shaft := footings.get_child(i) as CollisionShape3D
+		var shoe := footings.get_child(i+2) as CollisionShape3D
+		var shaft_size := (shaft.shape as BoxShape3D).size
+		var shoe_size := (shoe.shape as BoxShape3D).size
+		var bottom := shoe.global_position.y-shoe_size.y*.5
+		var top := shaft.global_position.y+shaft_size.y*.5
+		for x: float in [-1.0,1.0]:
+			for z: float in [-1.0,1.0]:
+				var edge := shoe.global_position+Vector3(x*shoe_size.x*.5,0,z*shoe_size.z*.5)
+				_check(bottom<=world._rendered_height(world._map(edge))-.16,"each footing is embedded at all four corners")
+		long += int(shaft_size.y>5.0)
+		var probe := SphereShape3D.new()
+		probe.radius = .12
+		var at_pier := PhysicsShapeQueryParameters3D.new()
+		at_pier.shape = probe
+		at_pier.transform = Transform3D(Basis.IDENTITY,shaft.global_position)
+		at_pier.collision_mask = 1
+		var hit_foundation := false
+		for body: Dictionary in space.intersect_shape(at_pier):
+			hit_foundation = hit_foundation or body.collider==footings
+		_check(hit_foundation,"new pier is physically solid, not decorative")
+		var ray := PhysicsRayQueryParameters3D.create(Vector3(shaft.global_position.x,top+.7,shaft.global_position.z),
+			Vector3(shaft.global_position.x,top+.08,shaft.global_position.z),1)
+		var deck_hit := space.intersect_ray(ray)
+		_check(not deck_hit.is_empty() and deck_hit.collider==old,"the pier head meets the original deck collider")
+	_check(long>=2,"supports span the two measured downhill gaps")
+	for z in range(24,49):
+		for x: float in [-2.7,0.0,2.7]:
+			var q := site.to_global(Vector3(x,0,z))
+			var ground := world._rendered_height(world._map(q))
+			var road_ray := PhysicsRayQueryParameters3D.create(Vector3(q.x,ground+4.25,q.z),
+				Vector3(q.x,ground-.52,q.z),1)
+			var hit := space.intersect_ray(road_ray)
+			_check(not hit.is_empty() and absf(hit.position.y-ground)<.15,"original gate lane remains clear")
+	for paths: Array in [[0.0,-37,-28],[-20.0,-24,-11]]:
+		var route_x: float = paths[0]
+		for z in range(paths[1],paths[2]+1):
+			var q := site.to_global(Vector3(route_x,0,z))
+			var floor_y := world._rendered_height(world._map(q))
+			var path_ray := PhysicsRayQueryParameters3D.create(Vector3(q.x,floor_y+2.0,q.z),Vector3(q.x,floor_y+.25,q.z),1)
+			var contact := space.intersect_ray(path_ray)
+			_check(contact.is_empty() or contact.collider!=footings,"center undercroft isn't filled with a solid curtain")
 
 func _check_soft_ground_transitions(world: Node3D) -> void:
 	for border: float in [600.0,2290.0,4240.0,6500.0,8500.0]:
