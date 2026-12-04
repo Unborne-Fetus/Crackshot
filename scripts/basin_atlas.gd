@@ -47,6 +47,9 @@ var _route_preview_drawn_revision := -1
 var road_preview_revision := 0
 var _world_route_preview: Array[PackedVector2Array] = []
 var _route_preview_count := -1
+var _road_network: Dictionary = {}
+var _road_network_terrain: Node3D
+var _road_network_count := -1
 var _route_preview_near := false
 var _route_preview: Array[PackedVector2Array] = []
 var travel_loading := false
@@ -401,6 +404,10 @@ func _rebuild_routes(map: Rect2) -> void:
 func road_preview_for(player_at: Vector2) -> Array[PackedVector2Array]:
 	var count: int = terrain._road_courseways.size()
 	var near := player_at.distance_squared_to(navigation_pin)<30.0*30.0
+	if _road_network_terrain!=terrain:
+		_road_network_terrain = terrain
+		_road_network_count = -1
+		_route_preview_site = -2
 	if _route_preview_site==_pinned_site and _route_preview_count==count and near==_route_preview_near \
 			and (_pinned_site<0 or player_at.distance_squared_to(_route_preview_origin)<65.0*65.0):
 		return _world_route_preview
@@ -412,7 +419,10 @@ func road_preview_for(player_at: Vector2) -> Array[PackedVector2Array]:
 	if _pinned_site<0 or near:
 		_world_route_preview = []
 	else:
-		_world_route_preview = RoadRoute.suggest(terrain._road_courseways,player_at,_pinned_site,World.POIS.size())
+		if _road_network_count!=count:
+			_road_network = RoadRoute.build_network(terrain._road_courseways,World.POIS.size())
+			_road_network_count = count
+		_world_route_preview = RoadRoute.suggest_network(_road_network,player_at,_pinned_site)
 	return _world_route_preview
 
 func _update_route_preview(player_at: Vector2,map: Rect2) -> void:

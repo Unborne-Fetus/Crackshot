@@ -360,6 +360,35 @@ func check() -> void:
 		await physics_frame
 	expect("unscoping returns smoothly to base FOV", absf(p.camera.fov - p.base_fov) < 0.3)
 
+
+	# Releasing crouch below a slab only 1 cm shorter than the standing
+	# capsule used to overlap the roof. Walking out must still stand up.
+	fixture(Vector3(120,-.5,-120),Vector3(18,1,12))
+	fixture(Vector3(120,1.86,-120),Vector3(2,.10,2))
+	p.reset_player(Vector3(117.75,.025,-120))
+	Input.action_press(&"crouch")
+	for i in 12:
+		await physics_frame
+	Input.action_press(&"move_right")
+	for i in 34:
+		await physics_frame
+	Input.action_release(&"move_right")
+	for i in 8:
+		await physics_frame
+	expect("crouch traversal reaches the center of the marginal overhang",
+		p.is_crouched and absf(p.global_position.x-120.0)<.75)
+	Input.action_release(&"crouch")
+	for i in 15:
+		await physics_frame
+	expect("crouch release under a marginal overhang never expands into collision",
+		p.is_crouched and is_equal_approx(p._capsule.height,PLAYER.CROUCH_HEIGHT))
+	Input.action_press(&"move_right")
+	for i in 35:
+		await physics_frame
+	Input.action_release(&"move_right")
+	expect("clearing a marginal overhang restores standing on the same floor",
+		not p.is_crouched and is_equal_approx(p._capsule.height,PLAYER.STAND_HEIGHT) and p.global_position.x>121.4)
+
 	fixture(Vector3(36,3.20,0), Vector3(4,0.16,4))
 	p.reset_player(Vector3(36,0.12,0))
 	for i in 20:

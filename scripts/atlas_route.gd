@@ -6,10 +6,7 @@ const HUD_SCAN_METERS := 104.0
 const HUD_LOOKAHEAD_METERS := 22.0
 const SAME_ENDPOINT_SQ := .000001
 
-static func suggest(roads: Dictionary,origin: Vector2,goal: int,site_count: int) -> Array[PackedVector2Array]:
-	var none: Array[PackedVector2Array] = []
-	if goal<0 or goal>=site_count or not origin.is_finite():
-		return none
+static func build_network(roads: Dictionary,site_count: int) -> Dictionary:
 	var edges: Array[Dictionary] = []
 	var links := []
 	for i in site_count:
@@ -21,13 +18,30 @@ static func suggest(roads: Dictionary,origin: Vector2,goal: int,site_count: int)
 		if points.size()<2:
 			continue
 		var length := 0.0
+		var lo := points[0]
+		var hi := points[0]
 		for j in range(1,points.size()):
-			length += points[j-1].distance_to(points[j])
+			var point := points[j]
+			length += points[j-1].distance_to(point)
+			lo = lo.min(point)
+			hi = hi.max(point)
 		if length<=.01:
 			continue
 		links[pair.x].append(edges.size())
 		links[pair.y].append(edges.size())
-		edges.append({"sites":pair,"points":points,"length":length})
+		edges.append({"sites":pair,"points":points,"length":length,"lo":lo,"hi":hi})
+	return {"edges":edges,"links":links}
+
+static func suggest(roads: Dictionary,origin: Vector2,goal: int,site_count: int) -> Array[PackedVector2Array]:
+	return suggest_network(build_network(roads,site_count),origin,goal)
+
+static func suggest_network(network: Dictionary,origin: Vector2,goal: int) -> Array[PackedVector2Array]:
+	var none: Array[PackedVector2Array] = []
+	var edges: Array[Dictionary] = network.edges
+	var links: Array = network.links
+	var site_count := links.size()
+	if goal<0 or goal>=site_count or not origin.is_finite():
+		return none
 	var costs := PackedFloat64Array()
 	var next_edge := PackedInt32Array()
 	var seen := PackedByteArray()
@@ -67,6 +81,12 @@ static func suggest(roads: Dictionary,origin: Vector2,goal: int,site_count: int)
 		var edge := edges[e]
 		var pair: Vector2i = edge.sites
 		if is_inf(costs[pair.x]) and is_inf(costs[pair.y]):
+			continue
+		# The nearest point of the containing rectangle is a safe lower
+		# bound, including the existing 1 cm route tie-break tolerance.
+		var bounds: Vector2 = origin.clamp(edge.lo,edge.hi)
+		var distance_limit := nearest+.011
+		if origin.distance_squared_to(bounds)>distance_limit*distance_limit:
 			continue
 		var points: PackedVector2Array = edge.points
 		var station := 0.0

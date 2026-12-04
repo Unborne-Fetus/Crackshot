@@ -297,7 +297,7 @@ func _ready() -> void:
 	_body_shape.position.y = STAND_HEIGHT * 0.5
 	add_child(_body_shape)
 	_stand_probe = CapsuleShape3D.new()
-	_stand_probe.radius = BODY_RADIUS - 0.016
+	_stand_probe.radius = BODY_RADIUS
 	_stand_probe.height = STAND_HEIGHT - 0.06
 
 	_head = Node3D.new()
@@ -1204,7 +1204,10 @@ func _set_low(low: bool) -> void:
 func _ceiling_clear() -> bool:
 	var query := PhysicsShapeQueryParameters3D.new()
 	query.shape = _stand_probe
-	query.transform = Transform3D(Basis.IDENTITY, global_position + Vector3(0.0, STAND_HEIGHT * 0.5 + 0.006, 0.0))
+	# Trim the bottom of the probe so its clearance check does not hit the
+	# supporting floor, but keep the height and radius of the standing head.
+	var probe_center := STAND_HEIGHT - _stand_probe.height * 0.5 + 0.006
+	query.transform = Transform3D(Basis.IDENTITY, global_position + Vector3.UP * probe_center)
 	query.collision_mask = collision_mask
 	query.exclude = [get_rid()]
 	return get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()

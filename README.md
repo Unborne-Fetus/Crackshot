@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 104 (v0.104.0)
+
+- Releasing crouch no longer lets the player stand inside a marginally low ceiling. The player stands normally after moving clear.
+- Field Atlas and minimap route previews reuse the static road network and skip distant road segments when recalculating. Route selection and driveable roads are unchanged.
+
 ## Field Test 103 (v0.103.0)
 
 - The desktop Graphics menu includes optional 30, 60 and 120 FPS limits, saved independently of quality presets and campaign progress. Default keeps existing display pacing; web pacing is unchanged.

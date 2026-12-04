@@ -147,6 +147,10 @@ func _run() -> void:
 	game.minimap._cache_route(sample+Vector2.ONE)
 	check(game.atlas.road_preview_revision==revision and game.minimap._route_lines==local,
 		"opening or resizing Atlas and small motion do not recompute routing")
+	var graph: Dictionary = game.atlas._road_network
+	game.minimap._cache_route(sample+Vector2(72,0))
+	check(game.atlas.road_preview_revision>revision and not graph.is_empty() and is_same(graph,game.atlas._road_network),
+		"moving far enough refreshes routing without rebuilding the static road graph")
 	game.minimap._cache_route(colony+Vector2(10,0))
 	check(game.minimap._route_lines.is_empty(),"arrival stops highlighting the route")
 	game.minimap._cache_route(sample)

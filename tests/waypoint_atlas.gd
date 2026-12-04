@@ -45,6 +45,15 @@ func _run() -> void:
 	expect(toward_start.size()==1 and toward_start[0]==PackedVector2Array([Vector2(45,10),Vector2(22,10),Vector2(0,0)]),
 		"the same course can be previewed backwards toward the closer destination")
 	expect(Route.suggest(roads,Vector2(45,13),3,4).is_empty(),"an isolated landmark does not generate a bogus road route")
+	var near_tie := {Vector2i(0,1):PackedVector2Array([Vector2.ZERO,Vector2(100,0)]),
+		Vector2i(2,1):PackedVector2Array([Vector2(0,.009),Vector2(1,.009)])}
+	var pruned := Route.suggest_network(Route.build_network(near_tie,3),Vector2.ZERO,1)
+	expect(pruned.size()==1 and pruned[0][0].is_equal_approx(Vector2(0,.009)),
+		"culling preserves the shorter route when the nearest roads are within one cm")
+	near_tie[Vector2i(2,1)] = PackedVector2Array([Vector2(0,.02),Vector2(1,.02)])
+	pruned = Route.suggest_network(Route.build_network(near_tie,3),Vector2.ZERO,1)
+	expect(pruned.size()==1 and pruned[0][0].is_zero_approx(),
+		"culling keeps the nearest road when the shorter route lies outside the tie tolerance")
 	var bent: Array[PackedVector2Array] = [PackedVector2Array([Vector2(0,0),Vector2(0,32),Vector2(32,32)]),
 		PackedVector2Array([Vector2(74,54),Vector2(74,0)])]
 	expect(Route.local_bearing(bent,Vector2.ZERO).is_equal_approx(Vector2(0,22)),
