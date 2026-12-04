@@ -140,6 +140,15 @@ var _playtest_stream_error := ""
 var _playtest_stream_open: Button
 var _playtest_marker_hint: Label
 var _playtest_marker_until := 0
+const MARKER_HOLD_MS := 425
+var _playtest_marker_pressed := -1
+var _playtest_marker_editor_started := -1
+var _playtest_marker_editor_closed := -1000
+var _playtest_marker_editor: Panel
+var _playtest_marker_text: LineEdit
+var _playtest_marker_was_active := false
+var _playtest_marker_open_key_pending := false
+var _playtest_marker_ai := false
 var volume_slider: HSlider
 var volume_value: Label
 var audio_settings_path := "user://audio_settings.cfg"
@@ -490,6 +499,17 @@ func _install_controls() -> void:
 	InputMap.action_add_event(&"aim", aim_button)
 
 func _input(event: InputEvent) -> void:
+	if is_instance_valid(_playtest_marker_editor) and _playtest_marker_editor.visible:
+		if _playtest_marker_open_key_pending and event is InputEventKey and event.physical_keycode==KEY_N:
+			if not event.pressed:
+				_playtest_marker_open_key_pending = false
+			get_viewport().set_input_as_handled()
+			return
+		if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_ESCAPE:
+			_finish_playtest_marker("",true)
+			get_viewport().set_input_as_handled()
+		# Other keys are left to the focused text box, not gameplay.
+		return
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_ESCAPE and is_instance_valid(_playtest_stream_card) and _playtest_stream_card.visible:
 		_close_playtest_stream()
 		get_viewport().set_input_as_handled()
@@ -512,11 +532,13 @@ func _input(event: InputEvent) -> void:
 	if atlas.travel_loading:
 		get_viewport().set_input_as_handled()
 		return
-	if not OS.has_feature("web") and event is InputEventKey and event.physical_keycode==KEY_N and event.pressed and not event.echo:
-		if not atlas.visible and not wheel_open and not gear_wheel.visible:
-			_mark_playtest_moment()
-			get_viewport().set_input_as_handled()
-			return
+	if not OS.has_feature("web") and event is InputEventKey and event.physical_keycode==KEY_N and not event.echo:
+		if not event.pressed:
+			_end_playtest_marker_hold()
+		elif not atlas.visible and not wheel_open and not gear_wheel.visible:
+			_begin_playtest_marker()
+		get_viewport().set_input_as_handled()
+		return
 	if event.is_action(&"reward_cycle"):
 		if event.is_action_pressed(&"reward_cycle") and not event.is_echo():
 			_begin_gear_press()
@@ -811,6 +833,9 @@ func _draw_stealth_icon() -> void:
 
 func _process(delta: float) -> void:
 	if not is_instance_valid(arsenal):
+		return
+	_tick_playtest_marker_hold()
+	if is_instance_valid(_playtest_marker_editor) and _playtest_marker_editor.visible:
 		return
 	if playing:
 		_update_capture(delta)
@@ -1418,9 +1443,14 @@ func _replace_cleared_scene(fresh: PackedScene) -> void:
 	get_tree().change_scene_to_node(next)
 
 func _pause(on_death: bool) -> void:
+	if is_instance_valid(_playtest_marker_editor) and _playtest_marker_editor.visible:
+		_finish_playtest_marker("",false)
+	else:
+		_end_playtest_marker_hold()
 	_close_gear_wheel(false)
-	if playing and capture_confirmed and not atlas.visible and not wheel_open:
-		_playtest.capture(get_viewport(),Time.get_ticks_msec())
+	var now := Time.get_ticks_msec()
+	if playing and capture_confirmed and not atlas.visible and not wheel_open and now-_playtest_marker_editor_closed>=200:
+		_playtest.capture(get_viewport(),now)
 	_playtest.inactive()
 	if playing and capture_confirmed and not on_death and not dead:
 		_tick_autosave(0.0)
@@ -1574,7 +1604,9 @@ func _export_playtest() -> void:
 	if not str(exported.folder).is_empty() and DisplayServer.get_name()!="headless":
 		OS.shell_open(exported.folder)
 
-func _mark_playtest_moment() -> void:
+func _begin_playtest_marker() -> void:
+	if _playtest_marker_pressed>=0:
+		return
 	var ms := Time.get_ticks_msec()
 	var fps := Engine.get_frames_per_second()
 	var zone: String = RANGE_NAMES[current_range]
@@ -1582,11 +1614,71 @@ func _mark_playtest_moment() -> void:
 	var streamed := false
 	if is_instance_valid(_playtest_stream):
 		streamed = _playtest_stream.mark_important(player,zone,ms,fps)
-	if not (manual or streamed) and ms<_playtest_marker_until:
+		if streamed:
+			_playtest_stream.hold_marker_draft(true)
+	if manual or streamed:
+		_playtest_marker_pressed = ms
+	elif ms<_playtest_marker_until:
 		return
-	_playtest_marker_hint.text = "IMPORTANT MOMENT MARKED" if (manual or streamed) else "NO ACTIVE PLAYTEST RECORDING"
-	_playtest_marker_until = ms+1800
+	_show_playtest_marker_hint("IMPORTANT MOMENT MARKED" if (manual or streamed) else "NO ACTIVE PLAYTEST RECORDING")
+
+func _show_playtest_marker_hint(message: String) -> void:
+	_playtest_marker_hint.text = message
+	_playtest_marker_until = Time.get_ticks_msec()+1800
 	_playtest_marker_hint.show()
+
+func _end_playtest_marker_hold() -> void:
+	_playtest_marker_pressed = -1
+	if is_instance_valid(_playtest_stream):
+		_playtest_stream.hold_marker_draft(false)
+
+func _tick_playtest_marker_hold(now_ms: int = -1) -> void:
+	if _playtest_marker_pressed<0 or _playtest_marker_editor.visible:
+		return
+	if not playing or not capture_confirmed or dead or atlas.visible or wheel_open or gear_wheel.visible or _lift_in_transit():
+		_end_playtest_marker_hold()
+		return
+	var now := Time.get_ticks_msec() if now_ms<0 else now_ms
+	if now-_playtest_marker_pressed<MARKER_HOLD_MS:
+		return
+	_playtest_marker_editor_started = Time.get_ticks_msec()
+	_playtest_marker_was_active = player.active
+	_playtest_marker_ai = arena._ai_requested
+	player.active = false
+	arena.set_ai_active(false)
+	arsenal.input_suspended = true
+	arsenal.active = false
+	_set_aim(false)
+	player.clear_pending_mouse_look()
+	_playtest_marker_hint.hide()
+	_playtest_marker_editor.show()
+	_playtest_marker_open_key_pending = true
+	_playtest_marker_text.clear()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_playtest_marker_text.grab_focus()
+
+func _finish_playtest_marker(description: String, resume: bool) -> void:
+	if not _playtest_marker_editor.visible:
+		return
+	var described := _playtest.describe_important(_playtest_marker_pressed,description)
+	if is_instance_valid(_playtest_stream):
+		described = _playtest_stream.describe_important(_playtest_marker_pressed,description) or described
+	_playtest.skip_editor_time(Time.get_ticks_msec()-_playtest_marker_editor_started)
+	_end_playtest_marker_hold()
+	if is_instance_valid(_playtest_stream):
+		# Persist the original chunk before later gameplay changes its window.
+		_playtest_stream.inactive()
+	_playtest_marker_text.release_focus()
+	_playtest_marker_editor.hide()
+	_playtest_marker_editor_closed = Time.get_ticks_msec()
+	_playtest_marker_text.clear()
+	arsenal.input_suspended = false
+	if resume and playing and not dead:
+		player.active = _playtest_marker_was_active
+		arena.set_ai_active(_playtest_marker_ai)
+		fire_release_needed = true
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if touch_mode else Input.MOUSE_MODE_CAPTURED
+		_show_playtest_marker_hint("DESCRIPTION SAVED" if described else "IMPORTANT MOMENT MARKED")
 
 func _install_playtest_stream() -> void:
 	_playtest_stream = PLAYTEST_STREAM.new()
@@ -1871,6 +1963,25 @@ func _build_ui() -> void:
 	_playtest_marker_hint.add_theme_color_override("font_outline_color",Color("#101d26"))
 	_dock(_playtest_marker_hint,Vector2(.5,0),Vector2(-190,115),Vector2(380,23))
 	_playtest_marker_hint.hide()
+	_playtest_marker_editor = Panel.new()
+	_playtest_marker_editor.name = "PlaytestMarkerDescription"
+	_playtest_marker_editor.add_theme_stylebox_override("panel",_style(Color("#0e1a26f8"),Color("#986f9f"),9))
+	hud.add_child(_playtest_marker_editor)
+	_dock(_playtest_marker_editor,Vector2(.5,.5),Vector2(-215,-94),Vector2(430,188))
+	_place(_label(_playtest_marker_editor,"DESCRIBE THIS MOMENT",20),Vector2(18,11),Vector2(390,30))
+	_place(_label(_playtest_marker_editor,"Included in your playtest report if you save.",12,MUTED),Vector2(18,43),Vector2(390,23))
+	_playtest_marker_text = LineEdit.new()
+	_playtest_marker_text.name = "MarkerText"
+	_playtest_marker_text.max_length = PLAYTEST_REPORT.IMPORTANT_DESCRIPTION_LIMIT
+	_playtest_marker_text.placeholder_text = "What happened?"
+	_playtest_marker_editor.add_child(_playtest_marker_text)
+	_place(_playtest_marker_text,Vector2(18,75),Vector2(394,38))
+	_playtest_marker_text.text_submitted.connect(func(value: String): _finish_playtest_marker(value,true))
+	var marker_skip := _menu_button(_playtest_marker_editor,"SKIP",Vector2(18,129),Vector2(118,42),false)
+	var marker_save := _menu_button(_playtest_marker_editor,"SAVE DESCRIPTION",Vector2(197,129),Vector2(215,42),true)
+	marker_skip.pressed.connect(func(): _finish_playtest_marker("",true))
+	marker_save.pressed.connect(func(): _finish_playtest_marker(_playtest_marker_text.text,true))
+	_playtest_marker_editor.hide()
 
 	boss_panel = Panel.new()
 	boss_panel.name = "CommanderBossBar"

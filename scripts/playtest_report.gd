@@ -5,6 +5,7 @@ const SAMPLE_MS := 200
 const MAX_SAMPLES := 176
 const MAX_IMPORTANT := 12
 const IMPORTANT_DEBOUNCE_MS := 450
+const IMPORTANT_DESCRIPTION_LIMIT := 160
 const MAX_JPEG_BYTES := 350000
 const FOLDER := "user://playtest_reports"
 var enabled := false
@@ -13,6 +14,7 @@ var _last_frame := -1
 var _peak_frame_ms := 0
 var _samples: Array[Dictionary] = []
 var _important: Array[int] = []
+var _important_notes: Dictionary[int,String] = {}
 var _view := PackedByteArray()
 var _view_time := -1
 
@@ -21,6 +23,7 @@ func set_enabled(value: bool) -> void:
 	if not enabled:
 		_samples.clear()
 		_important.clear()
+		_important_notes.clear()
 		_view.clear()
 		_view_time = -1
 	inactive()
@@ -72,9 +75,44 @@ func mark_important(actor: CharacterBody3D,zone: String,ms: int,fps: int) -> boo
 		_next_sample = ms
 		tick(actor,zone,ms,fps)
 	while not _important.is_empty() and (_important.size()>=MAX_IMPORTANT or _important[0]<ms-WINDOW_MS):
-		_important.pop_front()
+		_important_notes.erase(_important.pop_front())
 	_important.append(ms)
 	return true
+
+func describe_important(ms: int, description: String) -> bool:
+	if not enabled or not _important.has(ms):
+		return false
+	var clean := ""
+	for i in description.length():
+		var ch := description.unicode_at(i)
+		if ch>=32 and not (ch>=127 and ch<=159):
+			clean += description[i]
+		if clean.length()>=IMPORTANT_DESCRIPTION_LIMIT:
+			break
+	clean = clean.strip_edges()
+	if clean.is_empty():
+		return false
+	_important_notes[ms] = clean
+	return true
+
+# Time paused in the description editor is not active play. Keep the manual
+# rolling window and this marker intact even if composing takes over 35 s.
+func skip_editor_time(elapsed: int) -> void:
+	if elapsed<=0:
+		return
+	for sample in _samples:
+		sample.ms = int(sample.ms)+elapsed
+	var shifted: Dictionary[int,String] = {}
+	for i in _important.size():
+		var original := _important[i]
+		_important[i] += elapsed
+		if _important_notes.has(original):
+			shifted[_important[i]] = _important_notes[original]
+	_important_notes = shifted
+	if _view_time>=0:
+		_view_time += elapsed
+	_next_sample += elapsed
+	inactive()
 
 func capture(viewport: Viewport, ms: int) -> void:
 	if not enabled or _samples.is_empty() or DisplayServer.get_name()=="headless":
@@ -113,11 +151,17 @@ func contents(version: String, note: String = "") -> PackedByteArray:
 		"units":"Game coordinates in meters; facing in degrees; sampled active play only.",
 		"timeline":timeline}
 	var points: Array[float] = []
+	var descriptions: Array[Dictionary] = []
 	for ms in _important:
 		if ms>=int(_samples.front().ms) and ms<=reference:
-			points.append((reference-ms)/1000.0)
+			var offset := (reference-ms)/1000.0
+			points.append(offset)
+			if _important_notes.has(ms):
+				descriptions.append({"seconds_before_end":offset,"description":_important_notes[ms]})
 	if not points.is_empty():
 		report["important"] = points
+	if not descriptions.is_empty():
+		report["important_notes"] = descriptions
 	if not _view.is_empty() and _view_time>=reference-WINDOW_MS:
 		report["frame"] = {"mime":"image/jpeg","encoding":"base64",
 			"seconds_relative_to_end":(_view_time-reference)/1000.0,"data":Marshalls.raw_to_base64(_view)}

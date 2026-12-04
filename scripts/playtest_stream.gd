@@ -34,6 +34,7 @@ var _retry_delay := 2000
 var _blocked := false
 var _next_capacity_probe := 0
 var _next_scan := 0
+var _marker_draft := false
 
 func _ready() -> void:
 	_request = HTTPRequest.new()
@@ -83,6 +84,7 @@ func configure(value: bool, endpoint: String, token: String) -> bool:
 		return false
 	if value==enabled and (not enabled or (endpoint==_endpoint and token==_token)):
 		return true
+	_marker_draft = false
 	if enabled:
 		inactive()
 	if is_instance_valid(_request) and not _inflight_path.is_empty():
@@ -121,6 +123,12 @@ func mark_important(actor: CharacterBody3D,zone: String,ms: int,fps: int) -> boo
 	_last_ms = ms
 	return true
 
+func hold_marker_draft(value: bool) -> void:
+	_marker_draft = value
+
+func describe_important(ms: int, description: String) -> bool:
+	return _report.describe_important(ms,description)
+
 func tick(actor: CharacterBody3D, zone: String, ms: int, fps: int, viewport: Viewport) -> void:
 	# A frame gap that spans the boundary still belongs to this chunk.
 	if not _begin_recording(ms):
@@ -132,7 +140,7 @@ func tick(actor: CharacterBody3D, zone: String, ms: int, fps: int, viewport: Vie
 		var texture := viewport.get_texture()
 		if is_instance_valid(texture):
 			store_image(texture.get_image(),ms)
-	if ms-_start>=CHUNK_MS:
+	if ms-_start>=CHUNK_MS and not _marker_draft:
 		_seal()
 
 func store_image(frame: Image, ms: int) -> void:
@@ -146,11 +154,12 @@ func store_image(frame: Image, ms: int) -> void:
 		_frames.append({"mime":"image/jpeg","encoding":"base64","ms":ms,"data":Marshalls.raw_to_base64(jpg)})
 
 func inactive() -> void:
-	if enabled and _start>=0:
+	if enabled and _start>=0 and not _marker_draft:
 		_seal()
 	_report.inactive()
 
 func _exit_tree() -> void:
+	_marker_draft = false
 	inactive()
 
 func _seal() -> void:

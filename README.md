@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 56 (v0.56.0)
+
+- Tap N for a quick playtest marker, or hold N to add a description. Enter saves it; Escape skips the description but keeps the marker. The report uses the moment N was first pressed.
+
 ## Field Test 55 (v0.55.0)
 
 - The invisible Basin map limits still block movement, but no longer act as climbable walls. Normal climbing on real walls is unchanged.

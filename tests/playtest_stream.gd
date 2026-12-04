@@ -36,12 +36,19 @@ func _run() -> void:
 		if i in [45,120]:
 			check(recorder.mark_important(rider,"world",i*100+20,60),"mark forces a full, exact-position sample")
 			check(not recorder.mark_important(rider,"world",i*100+50,60),"repeated key presses are debounced")
+		if i==299:
+			check(recorder.mark_important(rider,"world",29950,60),"mark immediately before chunk boundary")
+			recorder.hold_marker_draft(true)
 		if i in [45,120,220]:
 			var picture := Image.create_empty(640,480,false,Image.FORMAT_RGB8)
 			picture.fill(Color.CORAL)
 			recorder.store_image(picture,i*100)
+	check(recorder._queued().is_empty(),"a pending description keeps a boundary-crossing report open")
+	check(recorder.describe_important(29950,"Boundary marker"),"description attaches to the old chunk")
+	recorder.hold_marker_draft(false)
+	recorder.inactive()
 	var queue := recorder._queued()
-	check(queue.size()==1,"30 second trace is sealed to one file")
+	check(queue.size()==1,"30 second trace is sealed to one file after the draft closes")
 	if queue.size()!=1:
 		quit(1)
 		return
@@ -53,8 +60,11 @@ func _run() -> void:
 	check(parsed.format=="crackshot-playtest-stream-v1" and parsed.duration_ms==30000 and parsed.timeline.size()>100,"bounded chunk schema includes real player trace")
 	check(parsed.frames.size()==3 and not raw.contains(TOKEN) and not raw.contains(ENDPOINT),"timestamped game frames, no endpoint creds")
 	var points: Array = parsed.get("important",[])
-	check((points.size()==2 and float(points[0])>float(points[1]) and parsed.timeline.any(func(sample: Dictionary): return is_equal_approx(sample.seconds_before_end,float(points[0]))) and parsed.timeline.any(func(sample: Dictionary): return is_equal_approx(sample.seconds_before_end,float(points[1])))),
-		"spool preserves two distinct marked samples alongside the full report")
+	check((points.size()==3 and float(points[0])>float(points[1]) and parsed.timeline.any(func(sample: Dictionary): return is_equal_approx(sample.seconds_before_end,float(points[0]))) and parsed.timeline.any(func(sample: Dictionary): return is_equal_approx(sample.seconds_before_end,float(points[1])))),
+		 "spool preserves distinct marked samples alongside the full report")
+	var marker_notes: Array = parsed.get("important_notes",[])
+	check(marker_notes.size()==1 and marker_notes[0].description=="Boundary marker" and is_equal_approx(marker_notes[0].seconds_before_end,points[-1]),
+		"saved description remains attached to its exact sample after crossing the chunk boundary")
 	var thumb := Image.new()
 	check(thumb.load_jpg_from_buffer(Marshalls.base64_to_raw(parsed.frames[0].data))==OK and thumb.get_width()==480,"bounded JPEG frame decodes")
 	receipt(recorder,path,parsed.id,digest,true,406,digest)
