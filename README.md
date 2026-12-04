@@ -4,6 +4,9 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 120 (v0.120.0)
+- Road clearance and grade repairs smooth steep approaches and keep arches, signs and a settlement pillar off paved lanes without removing off-road collision.
+
 ## Field Test 119 (v0.119.0)
 - The Breakbeam shotgun stock and pump use sharp tigerwood grain, paired with satin gunmetal. No other weapon, controls, or stats changed.
 

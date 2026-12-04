@@ -222,6 +222,12 @@ func build_hub(at: Vector3) -> void:
 	for h: float in [9,17,26,38,45]:
 		part(spindle+Vector3.UP*h,Vector3(2.25,0.42,2.25),PI*0.25,AMBER,false,true)
 	for side: float in [-1.0,1.0]:
+		# This is a two-way promenade, not a drag strip through the rotor.
+		# Widen the usable surface on both shoulders around the spindle;
+		# the edge meets the main slab and does not stand proud of terrain.
+		part(at+Vector3(side*7.1,PAVEMENT_CENTER_Y,-21.0),Vector3(3.37,.24,25.0),0,TARMAC,true)
+		for z: float in [-31.5,-26.2,-21.0,-15.8,-10.5]:
+			part(at+Vector3(side*8.29,PAVEMENT_MARK_Y,z),Vector3(.12,.025,2.2),0,AMBER,false,true)
 		part(at+Vector3(side*11.9,PAVEMENT_CENTER_Y,14.0),Vector3(13.0,0.24,4.8),0,TARMAC,true)
 		part(at+Vector3(side*11.9,PAVEMENT_CENTER_Y,-36.0),Vector3(13.0,0.24,4.8),0,TARMAC,true)
 	# Visible arrival frame on the open end facing the tower.

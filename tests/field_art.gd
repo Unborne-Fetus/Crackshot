@@ -209,7 +209,7 @@ func _check_surveyed_outpost_foundations(world: World) -> void:
 		[3,2,182,[Vector2(22,-18)]],
 		[5,3,169,[Vector2(-22,10),Vector2(-20,-18)]],
 		[11,2,168,[Vector2(-22,10)]],
-		[34,6,181,[Vector2(-22,10),Vector2(20,15),Vector2(-20,-18),Vector2(22,-18)]],
+		[34,6,180,[Vector2(-22,10),Vector2(20,15),Vector2(-20,-18),Vector2(22,-18)]],
 		[23,0,169,[]], # Farlight is deliberately untouched.
 	]:
 		var index: int = row[0]
@@ -228,7 +228,7 @@ func _check_surveyed_outpost_foundations(world: World) -> void:
 		var old := site.get_node_or_null("FrontierCollision") as StaticBody3D
 		var roof := site.get_node_or_null("FrontierGuardRoofBounds") as StaticBody3D
 		_check(is_instance_valid(old) and is_instance_valid(roof) and old.get_child_count()+roof.get_child_count()==row[2],
-			"%s retains all its original structural shapes"%title)
+			"%s retains its expected structural shapes after surveyed road openings"%title)
 		var footings := site.get_node_or_null("OutpostFoundations") as StaticBody3D
 		if count==0:
 			_check(not is_instance_valid(footings),"%s gets no unneeded collision changes"%title)

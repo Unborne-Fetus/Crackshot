@@ -72,7 +72,7 @@ func build(place: Node3D, index: int, title: String, kind: String, tint: Color, 
 	var variant := index % 3
 	var farlight := title=="FARLIGHT COLONY"
 	_roadwork(variant)
-	_outline(village,farlight,title=="CINDER NEST")
+	_outline(village,farlight,title in ["CINDER NEST","TWIN VESICLES"])
 	if _oxide_chapel:
 		_chapel_gable()
 	# Open yards and connected interiors rather than a ring of identical huts.
@@ -128,7 +128,7 @@ func _roadwork(variant: int) -> void:
 		var y := _surface(x,1)
 		_box(Vector3(4.94,0.08,7.5),Vector3(x,y+0.14,1),DECK,false)
 
-func _outline(village: bool,farlight: bool,cinder: bool) -> void:
+func _outline(village: bool,farlight: bool,southwest_access: bool) -> void:
 	var z := 38.0
 	var y := _surface(0,z)
 	for side: float in [-1,1]:
@@ -136,9 +136,10 @@ func _outline(village: bool,farlight: bool,cinder: bool) -> void:
 		_box(Vector3(1.02,5.97,1.68),Vector3(side*5.52,y+3.0,z),FRAME)
 		_box(Vector3(0.13,4.72,0.08),Vector3(side*4.73,y+2.55,z+0.86),SIGNAL,false)
 		for j in 3:
-			# This one section crossed the end of Cinder's southwest asphalt.
-			# Keep the adjacent fence and its real collision.
-			if cinder and side<0.0 and j==2:
+			# This one section sits where the southwest road arrives in Cinder
+			# and Twin Vesicles. Leave an actual opening and keep the adjacent
+			# fence and its matching collision.
+			if southwest_access and side<0.0 and j==2:
 				continue
 			var p := Vector3(side*(12.0+j*9.0),0,z)
 			p.y = _surface(p.x,p.z) + 1.0

@@ -219,10 +219,12 @@ const BIOME_GLOW := [
 # [east/north map offset, arch span/metres, rise, alignment, depth]
 const EROSION_LANDMARKS := [
 	[Vector2(246,291), 108.0, 86.0, -0.19, 23.0],
-	[Vector2(-847,1122), 157.0, 137.0, 0.81, 36.0],
+	# The left column used to stand in the Hollow–Prism asphalt. Span the
+	# lane squarely with both fitted supports on the natural shoulders.
+	[Vector2(-847,1081), 157.0, 137.0, PI*.5, 36.0],
 	[Vector2(783,2870), 170.0, 99.0, -0.74, 38.0],
 	[Vector2(-1174,5588), 178.0, 125.0, 0.42, 42.0],
-	[Vector2(1023,7838), 148.0, 148.0, -0.54, 31.0],
+	[Vector2(1059,7792.5), 148.0, 148.0, -0.904, 31.0],
 	[Vector2(4125,9136), 132.0, 113.0, 0.64, 33.0],
 ]
 const ENTRY_LANDMARKS := [
@@ -1740,6 +1742,19 @@ func _roadbed_height(p: Vector2,h: float) -> float:
 	if approach>0.0:
 		var deck := float(_site_heights[HUB_SITE])+5.0+maxf(0.0,local.y-261.0)*.14+maxf(0.0,local.x-13.0)*.33
 		road_height = lerpf(road_height,deck,approach)
+	# The three Molten Observatory approaches share a narrow southern
+	# throat. Preserve the fort terrace at the gate and ease the climb
+	# along their common approach; the overlapping raw grades otherwise
+	# put a near-vertical lip immediately outside the wall.
+	var molten: Vector2 = POIS[19][1]
+	var distance_from_gate := molten.y-FORT_HALF-p.y
+	if distance_from_gate>0.0 and distance_from_gate<340.0 and absf(p.x-molten.x)<130.0:
+		var gate := Vector2(molten.x,molten.y-FORT_HALF)
+		var run := distance_from_gate-8.0
+		var start := .5*(run+sqrt(run*run+10.0))
+		var deck := _raw_height(gate)+.43*start
+		var join := smoothstep(162.0,340.0,distance_from_gate)
+		road_height = lerpf(deck,road_height,join)
 	var grade := lerpf(road_height,h,smoothstep(ROAD_GRADE_CORE,ROAD_GRADE_EDGE,nearest))
 	# The three closely spaced Meridian legs have different elevations.
 	# Share a shallow plane at the merge, feathering into each existing
@@ -1771,7 +1786,72 @@ func _height_sample(p: Vector2,key: Vector2i) -> float:
 			strength=cut
 			sample=q
 			best=bore
-	return Tunnel.cut_sample(best,sample,h,strength) if strength>0.0 else h
+	var ground := Tunnel.cut_sample(best,sample,h,strength) if strength>0.0 else h
+	return _surveyed_approach_grade(p,ground)
+
+func _surveyed_approach_grade(p: Vector2, h: float) -> float:
+	# Axiom's two neighboring grades used to blend together while they
+	# still overlapped. Share a shelf through the fork, then let the uphill
+	# east road climb gradually toward its original elevation.
+	var y := p.y-7596.0
+	if y>-95.0 and y<275.0 and p.x>3160.0 and p.x<3520.0:
+		var middle := 3244.0+y*.212
+		var lateral := p.x-middle
+		var footprint := smoothstep(-36.0,-9.0,lateral)*(1.0-smoothstep(162.0,245.0,lateral))
+		var influence := smoothstep(-95.0,-46.0,y)*(1.0-smoothstep(140.0,275.0,y))*footprint
+		if influence>0.0:
+			var ramp := 86.8+y*.171+maxf(0.0,lateral-2.0)*.54
+			h = lerpf(h,ramp,influence)
+	# Glass Eye: the cut used to release a nearly level bore into a
+	# lowered roadbed in just 20m. Grade away from the actual deck plane
+	# after its weld, with a long, confined cut to the anomaly approach.
+	var dist := p.y-7478.571
+	if dist>19.0 and dist<130.0 and p.x>804.0 and p.x<891.0:
+		var center := 855.5357-dist*.10984
+		var crossfall := 1.0-smoothstep(13.0,36.0,absf(p.x-center))
+		var influence := smoothstep(29.0,35.0,dist)*(1.0-smoothstep(99.0,130.0,dist))*crossfall
+		if influence>0.0:
+			var lead := maxf(0.0,dist-27.0)
+			var descent := .466*(lead-4.0*(1.0-exp(-lead*.25)))
+			h = lerpf(h,59.83717-descent,influence)
+	return _cinder_crossing_grade(p,h)
+
+func _cinder_crossing_grade(p: Vector2, h: float) -> float:
+	# The Breathing Stones road descends from the village plateau. Blend
+	# that descent over the actual approach, not the one cell where road
+	# grades change ownership outside the raised terrain.
+	if p.x>-355.0 and p.x<-36.0 and p.y>4870.0 and p.y<5130.0:
+		var west := p-Vector2(-161.34,4983.15)
+		var axis := Vector2(-.845803,.533496)
+		var along := west.dot(axis)
+		var across := absf(west.cross(axis))
+		var influence := (1.0-smoothstep(16.0,46.0,across)) * smoothstep(-131.0,-80.0,along) \
+			* (1.0-smoothstep(64.0,134.0,along))
+		if influence>0.0:
+			var terrace := 87.95-clampf(along+80.0,0.0,130.0)*.26-maxf(0.0,along-50.0)*.17
+			h = lerpf(h,terrace,influence)
+	# A separate eastern crossing used the high Shivering Gate shelf
+	# immediately at a low Red Perch junction. Keep the intersection on
+	# one datum and earn the climb only after the roads have split apart.
+	if p.x>430.0 and p.x<820.0 and p.y>4770.0 and p.y<5240.0:
+		var local := p-Vector2(637.0,4944.0)
+		var east := Vector2(.880382,.474266)
+		var north := Vector2(-.5402,.84155)
+		var e := local.dot(east)
+		var n := local.dot(north)
+		var e_side := absf(local.cross(east))
+		var n_side := absf(local.cross(north))
+		var red := (1.0-smoothstep(13.0,37.0,e_side))*smoothstep(-105.0,-57.0,e)*(1.0-smoothstep(56.0,115.0,e))
+		var steep := (1.0-smoothstep(19.0,46.0,n_side))*smoothstep(-114.0,-57.0,n)*(1.0-smoothstep(156.0,217.0,n))
+		var blend := maxf(red,steep)
+		if blend>0.0:
+			var east_grade := 34.0-.105*e
+			var north_grade := 34.0+n*.171+maxf(0.0,n)*.24*smoothstep(0.0,38.0,n)
+			var red_w := red*(1.0-smoothstep(0.0,18.0,e_side-n_side))
+			var north_w := steep*(1.0-smoothstep(0.0,18.0,n_side-e_side))
+			var terrace := (east_grade*red_w+north_grade*north_w)/maxf(red_w+north_w,.00001)
+			h = lerpf(h,terrace,blend)
+	return h
 
 func _uncut_height(p: Vector2,key: Vector2i) -> float:
 	var h := _base_height(p,key)
@@ -3087,6 +3167,9 @@ func _landmark(holder: Node3D,cell_origin: Vector2,index: int) -> void:
 		var waypoint: Vector2 = POIS[next][1]
 		var direction := (waypoint-pos).normalized()
 		var offset := direction*(34.0 if index in FORT_IDS else (123.0 if index==HUB_SITE else (22.0 if poi[2]=="anomaly" else 45.0)))
+		# Wayfinding poles stand beside their own approach. An axial sign
+		# previously stood on the Red Perch municipal centerline.
+		offset = _road_sign_shoulder(index,pos,offset,direction)
 		var board := Node3D.new()
 		board.rotation.y = -atan2(direction.x,direction.y)
 		board.position = Vector3(offset.x,height_at(pos+offset)-center.y,-offset.y)
@@ -3094,6 +3177,34 @@ func _landmark(holder: Node3D,cell_origin: Vector2,index: int) -> void:
 		_block(board,Vector3(0.24,2.75,0.24),Vector3(0,1.375,0),_wood)
 		_sign(board,Vector3(0,2.25,0.12),"%s / %.1f MI" % [POIS[next][0],pos.distance_to(waypoint)/1609.344],Color("#f9d2f0"))
 	_flush_structure(place)
+
+func _road_sign_shoulder(index: int, center: Vector2, offset: Vector2, face: Vector2) -> Vector2:
+	for side: float in [1.0,-1.0,1.5,-1.5,2.0,-2.0]:
+		var shifted := offset+face.orthogonal()*side*7.3
+		var point := center+shifted
+		if index in FORT_IDS and minf(absf(shifted.x),absf(shifted.y))<Road.HALF_WIDTH+1.0:
+			continue
+		if _road_sign_clear(point):
+			return shifted
+	return offset+face.orthogonal()*15.0
+
+func _road_sign_clear(point: Vector2) -> bool:
+	var lo := _cell(point-Vector2.ONE*1.2)
+	var hi := _cell(point+Vector2.ONE*1.2)
+	var margin := (Road.HALF_WIDTH+1.0)*(Road.HALF_WIDTH+1.0)
+	for x in range(lo.x,hi.x+1):
+		for y in range(lo.y,hi.y+1):
+			for line: Array in _roads.get(Vector2i(x,y),_empty):
+				var a: Vector2 = line[0]
+				var b: Vector2 = line[1]
+				if point.distance_squared_to(Geometry2D.get_closest_point_to_segment(point,a,b))<margin:
+					return false
+	return true
+
+func _anomaly_pillar_angle(index: int,slot: int) -> float:
+	# The Riven Scar pillar overlapped the baked Lattice Temple terminus.
+	# Shift stone, footing and beams clear while preserving their silhouette.
+	return float(slot)*TAU/7.0+(.34 if index==26 and slot==4 else 0.0)
 
 func _anomaly(place: Node3D,index: int) -> void:
 	var style := index%3
@@ -3103,7 +3214,7 @@ func _anomaly(place: Node3D,index: int) -> void:
 	var lights := []
 	var tint: Color = BIOME_GLOW[biome_at(POIS[index][1])]
 	for i in 7:
-		var theta := float(i)*TAU/7.0
+		var theta := _anomaly_pillar_angle(index,i)
 		var width := 4.8+float(i%3)*1.6
 		var tall := elevated*(0.66+0.12*i)
 		var foot := Vector3(cos(theta)*radius,0,sin(theta)*radius)
@@ -3116,7 +3227,7 @@ func _anomaly(place: Node3D,index: int) -> void:
 		var x := foot*0.60+Vector3.UP*(tall*0.65+2.1)
 		lights.append(Transform3D(Basis().scaled(Vector3.ONE*(0.95+i%2*0.45)),x))
 		if style!=1:
-			var next := theta+TAU/7.0
+			var next := _anomaly_pillar_angle(index,(i+1)%7)
 			_beam(place,foot+Vector3.UP*tall*0.72,Vector3(cos(next),0,sin(next))*radius*0.65 + Vector3.UP*(tall*0.68+3.9),0.28,_lamp,false)
 	_batch(place,"AnomalyPillars",_growth_mesh[style+1],stones,[tint,tint,tint,tint,tint,tint,tint])
 	var heart := Transform3D(Basis().scaled(Vector3.ONE*(4.0+style)),Vector3.UP*(elevated+3.2))
@@ -3424,6 +3535,11 @@ func _build_corridor(holder: Node3D,key: Vector2i,origin: Vector2) -> void:
 		var feature_name := String(FrontierLand.TYPE_NAMES[int(data[2])])
 		var direction: Vector2 = data[1]
 		var kiosk := Vector2(at.x,-at.z)+direction.orthogonal()*6.7
+		# Legacy worksite directions predate the graded road. Move only the
+		# sign pole, not the worksite; its intended shoulder can now be the
+		# paved center of a different branch (e.g. Cinder-to-Red Perch).
+		if not _road_sign_clear(origin+kiosk):
+			kiosk += _road_sign_shoulder(-1,origin+kiosk,Vector2.ZERO,direction)
 		var y := _rendered_height(origin+kiosk)
 		land.part(Vector3(kiosk.x,y+0.92,-kiosk.y),Vector3(0.14,1.85,0.18),0.0,FrontierLand.SLATE,true)
 		_sign(holder,Vector3(kiosk.x,y+1.97,-kiosk.y),feature_name,Color("#e0dbc6"))
@@ -3569,7 +3685,7 @@ func _rendered_height(p: Vector2) -> float:
 	return _interpolated_height(p,SUBDIVISIONS,false)
 
 func _terrain_vertex(p: Vector2, coarse: bool) -> float:
-	return maxf(_roadbed_height(p,_raw_height(p)),WATER_LEVEL) if coarse else height_at(p)
+	return maxf(_surveyed_approach_grade(p,_roadbed_height(p,_raw_height(p))),WATER_LEVEL) if coarse else height_at(p)
 
 func _interpolated_height(p: Vector2, resolution: int, coarse: bool, sample_cache: Variant=null) -> float:
 	var key := _cell(p)
