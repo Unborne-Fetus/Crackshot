@@ -188,6 +188,8 @@ var motorcycle_active := false
 var _grapple_time := 0.0
 var _grapple_point := Vector3.ZERO
 var _motorcycle_added_enemy_mask := false
+var _frontier_ground: Node3D
+var _pavement_snap_remaining := 0.0
 
 func set_traversal_mode(mode: StringName) -> void:
 	traversal_mode = mode
@@ -198,6 +200,10 @@ func _set_motorcycle_active(riding: bool) -> void:
 	if motorcycle_active == riding:
 		return
 	motorcycle_active = riding
+	_pavement_snap_remaining = 0.0
+	if not riding:
+		floor_snap_length = .32
+		floor_constant_speed = false
 	velocity = Vector3.ZERO
 	if riding:
 		_motorcycle_added_enemy_mask = not get_collision_mask_value(MOTORCYCLE_ENEMY_LAYER)
@@ -617,6 +623,15 @@ func _physics_process(delta: float) -> void:
 
 func _tick_motorcycle(delta: float, grounded: bool) -> void:
 	var flat := Vector3(velocity.x, 0.0, velocity.z)
+	if not is_instance_valid(_frontier_ground):
+		_frontier_ground = get_tree().get_first_node_in_group(&"frontier_ground") as Node3D
+	var road := is_instance_valid(_frontier_ground) and bool(_frontier_ground.call(&"road_supports_travel",global_position))
+	_pavement_snap_remaining = .14 if road and grounded else maxf(0.0,_pavement_snap_remaining-delta)
+	floor_snap_length = 1.12 if road and _pavement_snap_remaining>.0 else .32
+	floor_constant_speed = road
+	if road and not grounded and _pavement_snap_remaining>.0 and velocity.y<=.0:
+		apply_floor_snap()
+		grounded = is_on_floor()
 	if grounded:
 		# Read the axes separately: a steering input must not reduce throttle.
 		var throttle := Input.get_axis(&"move_back", &"move_forward")

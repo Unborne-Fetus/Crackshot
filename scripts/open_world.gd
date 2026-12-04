@@ -5,6 +5,7 @@ signal commander_down(title: String, reward: StringName)
 
 const Tunnel = preload("res://scripts/frontier_tunnels.gd")
 const Road = preload("res://scripts/frontier_road.gd")
+const LegacyRoadside = preload("res://scripts/frontier_service_locations.gd")
 const FortDistrict = preload("res://scripts/fortress_district.gd")
 const FortressWall = preload("res://scripts/fortress_wall.gd")
 const MeridianBase = preload("res://scripts/meridian_base.gd")
@@ -12,11 +13,11 @@ const FrontierLand = preload("res://scripts/frontier_landscape.gd")
 const FrontierOutposts = preload("res://scripts/frontier_outposts.gd")
 const FIELD_FINISH = preload("res://shaders/field_surfaces.gdshader")
 const WEB_INDEX_PATH := "res://generated/basin_index.bin"
-const WEB_INDEX_MAGIC := 0x42415333
+const WEB_INDEX_MAGIC := 0x42415334
 const WEB_INDEX_FIELDS := [&"_peak_bins",&"_basin_bins",&"_trail_bins",&"_site_bins",
 	&"_fort_cells",&"_fort_grade_bins",&"_fort_counts",&"_fort_tile_counts",&"_fort_original_counts",
 	&"_site_cells",&"_site_heights",&"_sign_links",&"_roads",&"_tunnels",&"_tunnel_bins",&"_tunnel_segments",
-	&"_road_bends",&"_route_bins",&"_route_feature_bins",&"_route_feature_positions",&"_proxy_bins"]
+	&"_road_bends",&"_road_courseways",&"_road_grades",&"_route_bins",&"_route_feature_bins",&"_route_feature_positions",&"_proxy_bins"]
 const GEOLOGY = preload("res://scripts/basin_geology.gd")
 const GroundShader = preload("res://shaders/basin_ground.gdshader")
 const STONE_ALBEDO = preload("res://art/ashfall_basalt.png")
@@ -41,6 +42,11 @@ const WINDOWS_COARSE_RADIUS := COARSE_RADIUS*3
 const COARSE_RESOLUTION := 4
 const COARSE_CELLS := 10
 const WATER_LEVEL := -3.2
+const ROAD_GRADE_BIN := 48.0
+const ROAD_GRADE_CORE := 17.0
+const ROAD_GRADE_EDGE := 38.0
+const ROAD_MAX_GRADE := .17
+const HUB_ROAD_OUTLET := Vector2(0.0,187.0)
 const HUB_SITE := 36
 const FORT13_SIDE := 1609.344
 const FORT_SIDE := FORT13_SIDE * sqrt(0.125)
@@ -197,6 +203,10 @@ var _empty: Array = []
 var _terrain_mat: ShaderMaterial
 var _roads: Dictionary = {}
 var _road_join_index: Dictionary = {}
+var _road_grades: Dictionary = {}
+var _road_courseways: Dictionary = {}
+var _bore_keepouts: Dictionary = {}
+var _bore_course_id := -1
 var _tunnels: Array[Dictionary] = []
 var _tunnel_bins: Dictionary = {}
 var _tunnel_segments: Dictionary = {}
@@ -235,6 +245,7 @@ var defer_initialization := false
 var initialized := false
 
 func _ready() -> void:
+	add_to_group(&"frontier_ground")
 	if not defer_initialization:
 		initialize()
 
@@ -443,30 +454,86 @@ func _index_landscape(yield_frames: bool=false) -> void:
 		_add_proxy(at,i,0)
 	_index_trail(Vector2.ZERO,Vector2(0,78))
 	_index_trail(HUB_MAP,HUB_MAP+EXCHANGE_STREET)
-	for edge: Array in LINKS + HUB_LINKS:
+	# The floating station's ramp exits into a single ground boulevard.
+	# Branch only beyond the promenade instead of painting lanes under its
+	# columns or sending riders up the side of the hill beneath the deck.
+	var hub_end := HUB_MAP+HUB_ROAD_OUTLET
+	var hub_split := hub_end+Vector2(0.0,72.0)
+	_index_route_road([HUB_MAP+Vector2(0,58),HUB_MAP+Vector2(0,67)],false,false)
+	_index_route_road([hub_end,hub_split],false,false)
+	var route_rows: Array = []
+	for edge: Array in LINKS+HUB_LINKS:
 		var site_a: Vector2 = POIS[edge[0]][1]
 		var site_b: Vector2 = POIS[edge[1]][1]
 		var a := route_endpoint(edge[0],site_b)
 		var b := route_endpoint(edge[1],site_a)
 		if a.distance_squared_to(b)<0.1:
 			continue
-		# Give fort gates a straight, correctly aligned throat before the
-		# landscape route bends; the fort's own trunk continues that section.
 		var lead_a := _route_throat(edge[0],a)
 		var lead_b := _route_throat(edge[1],b)
-		var middle := lead_a.lerp(lead_b,0.5)
-		var bend := middle+(lead_b-lead_a).orthogonal().normalized()*minf(43.0,(lead_b-lead_a).length()*0.07)
-		if _plan_route_tunnels(lead_a,lead_b,edge[0]==HUB_SITE or edge[1]==HUB_SITE):
-			bend = middle
+		var hub_corner: Array = []
+		if edge[0]==HUB_SITE:
+			if site_b.y>hub_split.y+500.0 and absf(site_b.x)<123.0:
+				a = hub_split
+				lead_a = a+Vector2(0.0,100.0)
+			else:
+				a = hub_end
+				var side := signf(site_b.x)
+				if is_zero_approx(side):
+					side = 1.0
+				hub_corner.append(hub_split)
+				if site_b.y<hub_split.y:
+					hub_corner.append(hub_split+Vector2(side*195.0,94.0))
+					lead_a = hub_split+Vector2(side*270.0,-12.0)
+				else:
+					lead_a = hub_split+Vector2(side*135.0,102.0)
+		var leg := _avoid_road_forts(lead_a,lead_b,edge)
+		var bend := lead_a.lerp(lead_b,0.5)+(lead_b-lead_a).orthogonal().normalized()*minf(43.0,(lead_b-lead_a).length()*0.07)
+		var before: Array = [a]+hub_corner
+		var after: Array = [b]
+		if edge[0] in FORT_IDS:
+			before.append(a+a.direction_to(lead_a)*31.0)
+		if edge[1] in FORT_IDS:
+			after.push_front(b+b.direction_to(lead_b)*31.0)
+		var id := route_rows.size()
+		route_rows.append([edge,a,b,before,after,leg,bend])
+		var outer: Array = before+leg+after
+		for i in outer.size()-1:
+			_index_bore_keepout(outer[i],outer[i+1],id)
+	for i in route_rows.size():
+		var row: Array = route_rows[i]
+		var edge: Array = row[0]
+		var leg: Array = row[5]
+		var bend: Vector2 = row[6]
+		_bore_course_id = i
+		var bored := false
+		for k in leg.size()-1:
+			bored = _plan_route_tunnels(leg[k],leg[k+1],edge[0]==HUB_SITE or edge[1]==HUB_SITE) or bored
+		if leg.size()==2:
+			if bored:
+				bend = leg[0].lerp(leg[1],.5)
+			leg.insert(1,bend)
+		var points: Array = row[3]+leg+row[4]
+		points = _round_road(points) if not bored else points
 		_road_bends[Vector2i(edge[0],edge[1])] = bend
-		_index_route_road([a,lead_a,bend,lead_b,b],edge[0] in FORT_IDS,edge[1] in FORT_IDS)
-		_index_features(a,bend)
-		_index_features(bend,b)
+		_road_courseways[Vector2i(edge[0],edge[1])] = PackedVector2Array(points)
+		row.append(points)
 		_sign_links[edge[0]].append(edge[1])
 		_sign_links[edge[1]].append(edge[0])
 		if yield_frames and Time.get_ticks_msec()-slice_start>9:
 			await get_tree().process_frame
 			slice_start = Time.get_ticks_msec()
+	_bore_keepouts.clear()
+	for i in route_rows.size():
+		var points: Array = route_rows[i][7]
+		for j in points.size()-1:
+			_index_bore_keepout(points[j],points[j+1],i)
+	for i in route_rows.size():
+		_bore_course_id = i
+		var row: Array = route_rows[i]
+		_index_route_road(row[7],row[0][0] in FORT_IDS,row[0][1] in FORT_IDS)
+	_bore_keepouts.clear()
+	_index_legacy_roadside()
 	_road_join_index.clear()
 	for index: int in FORT_IDS:
 		_index_fort_garrison(index)
@@ -494,7 +561,7 @@ func _route_throat(site: int, gate: Vector2) -> Vector2:
 	if not site in FORT_IDS:
 		return gate
 	var center: Vector2 = POIS[site][1]
-	return gate+(gate-center).normalized()*31.0
+	return gate+(gate-center).normalized()*81.0
 
 func fort_bounds(index: int) -> Rect2:
 	var at: Vector2 = POIS[index][1]
@@ -750,6 +817,82 @@ func road_bend(from_site: int,to_site: int,a: Vector2,b: Vector2) -> Vector2:
 func _raw_height(p: Vector2) -> float:
 	return _uncut_height(p,_cell(p))
 
+func _segment_enters_box(a: Vector2,b: Vector2,box: Rect2) -> bool:
+	if box.has_point(a) or box.has_point(b):
+		return true
+	var corners := [box.position,Vector2(box.end.x,box.position.y),box.end,Vector2(box.position.x,box.end.y)]
+	for j in 4:
+		if Geometry2D.segment_intersects_segment(a,b,corners[j],corners[(j+1)%4])!=null:
+			return true
+	return false
+
+func _avoid_road_forts(a: Vector2,b: Vector2,endpoints: Array) -> Array:
+	var path: Array = [a,b]
+	for site: int in FORT_IDS:
+		if site in endpoints:
+			continue
+		var avoidance := fort_bounds(site).grow(83.0)
+		for n in range(path.size()-2,-1,-1):
+			var p: Vector2 = path[n]
+			var q: Vector2 = path[n+1]
+			if not _segment_enters_box(p,q,avoidance) or avoidance.has_point(p) or avoidance.has_point(q):
+				continue
+			var ends := avoidance.grow(19.0)
+			var options: Array = [[Vector2(ends.position.x,ends.position.y),Vector2(ends.end.x,ends.position.y)],
+				[Vector2(ends.position.x,ends.end.y),Vector2(ends.end.x,ends.end.y)],
+				[Vector2(ends.position.x,ends.position.y),Vector2(ends.position.x,ends.end.y)],
+				[Vector2(ends.end.x,ends.position.y),Vector2(ends.end.x,ends.end.y)]]
+			var chosen: Array = []
+			var best := INF
+			for pair: Array in options:
+				for reverse: int in 2:
+					var c: Vector2 = pair[reverse]
+					var d: Vector2 = pair[1-reverse]
+					if _segment_enters_box(p,c,avoidance) or _segment_enters_box(d,q,avoidance):
+						continue
+					var length := p.distance_to(c)+c.distance_to(d)+d.distance_to(q)
+					if length<best:
+						chosen = [c,d]
+						best = length
+			if not chosen.is_empty():
+				path.insert(n+1,chosen[1])
+				path.insert(n+1,chosen[0])
+	return path
+
+func _index_bore_keepout(a: Vector2,b: Vector2,course: int) -> void:
+	if a.distance_squared_to(b)<.01:
+		return
+	var steps := maxi(1,ceili(a.distance_to(b)/48.0))
+	var record := [course,a,b]
+	var visited := {}
+	for i in steps+1:
+		var p := a.lerp(b,float(i)/steps)
+		var lo := _cell(p-Vector2.ONE*106.0)
+		var hi := _cell(p+Vector2.ONE*106.0)
+		for y in range(lo.y,hi.y+1):
+			for x in range(lo.x,hi.x+1):
+				var key := Vector2i(x,y)
+				if not visited.has(key):
+					visited[key] = true
+					var entries: Array = _bore_keepouts.get_or_add(key,[])
+					entries.append(record)
+
+func _bore_interferes_with_road(p: Vector2,axis: Vector2) -> bool:
+	for line: Array in _bore_keepouts.get(_cell(p),_empty):
+		if line[0]==_bore_course_id:
+			continue
+		var a: Vector2 = line[1]
+		var b: Vector2 = line[2]
+		var heading := a.direction_to(b)
+		var distance := p.distance_squared_to(Geometry2D.get_closest_point_to_segment(p,a,b))
+		# A shared tangent may reuse a straight bore, but no other corridor
+		# may intersect its approach cut or cross the raised mountain liner.
+		if absf(heading.dot(axis))>.9999 and absf((p-a).cross(axis))<.10:
+			continue
+		if distance<74.0*74.0:
+			return true
+	return false
+
 func _plan_route_tunnels(a: Vector2,b: Vector2,hub_route: bool) -> bool:
 	var built := false
 	# Align the actual road to every bored segment, not just one summit.
@@ -784,14 +927,14 @@ func _plan_tunnel(a: Vector2,b: Vector2,min_relief: float=25.0) -> bool:
 			if heights[n]<heights[right]:
 				right = n
 		var length := float(right-left)*stride
-		if length<110.0 or length>950.0 or absf(heights[left]-heights[right])/length>0.18:
+		if length<110.0 or length>950.0 or minf(heights[left],heights[right])<WATER_LEVEL+1.1 or absf(heights[left]-heights[right])/length>0.18:
 			continue
 		var ridge := heights[peak]-maxf(heights[left],heights[right])
 		if ridge>best:
 			var safe := true
-			for n in range(left,right+1):
+			for n in range(maxi(0,left-2),mini(steps,right+2)+1):
 				var p := a.lerp(b,float(n)/steps)
-				if fort_index_at(p)>=0 or p.distance_to(HUB_MAP)<167.0 or _in_tunnel(p,42.0):
+				if fort_index_at(p)>=0 or p.distance_to(HUB_MAP)<167.0 or _in_tunnel(p,42.0) or _bore_interferes_with_road(p,a.direction_to(b)):
 					safe = false
 					break
 			if safe:
@@ -916,6 +1059,31 @@ func _tunnel_works(holder: Node3D,key: Vector2i,origin: Vector2) -> void:
 		fitted.backface_collision = true
 		_add_prop_collider(body,fitted,Vector3.ZERO)
 
+func _round_road(raw: Array) -> Array:
+	var points: Array[Vector2] = []
+	for p: Vector2 in raw:
+		if points.is_empty() or not p.is_equal_approx(points[-1]):
+			points.append(p)
+	if points.size()<3:
+		return points
+	var result: Array[Vector2] = [points[0]]
+	for i in range(1,points.size()-1):
+		var p := points[i]
+		var into := points[i-1].direction_to(p)
+		var out := p.direction_to(points[i+1])
+		if into.dot(out)>.999:
+			result.append(p)
+			continue
+		var trim := minf(77.0,minf(p.distance_to(points[i-1]),p.distance_to(points[i+1]))*.43)
+		var a := p-into*trim
+		var b := p+out*trim
+		var steps := maxi(4,ceili(trim*.24))
+		for j in steps+1:
+			var t := float(j)/steps
+			result.append(a.lerp(p,t).lerp(p.lerp(b,t),t))
+	result.append(points[-1])
+	return result
+
 func _index_route_road(raw_points: Array,starts_at_fort: bool=false,ends_at_fort: bool=false) -> void:
 	var points: Array[Vector2] = []
 	for p: Vector2 in raw_points:
@@ -937,15 +1105,17 @@ func _index_route_road(raw_points: Array,starts_at_fort: bool=false,ends_at_fort
 		var end_phase := points[-1].dot(points[-2].direction_to(points[-1]))
 		var adjust := fposmod(end_phase-station-total+Road.PAINT_PERIOD*.5,Road.PAINT_PERIOD)-Road.PAINT_PERIOD*.5
 		scale = (total+adjust)/maxf(total,.001)
+	var pieces: Array = []
 	for i in normals.size():
 		var n0 := Road.miter(normals[i],normals[i-1]) if i>0 else normals[i]
 		var n1 := Road.miter(normals[i],normals[i+1]) if i+1<normals.size() else normals[i]
 		_index_trail(points[i],points[i+1])
 		var at_gate := (starts_at_fort and i==0) or (ends_at_fort and i==normals.size()-1)
-		_index_road(points[i],points[i+1],n0,n1,station,scale,at_gate)
+		pieces.append_array(_road_pieces(points[i],points[i+1],n0,n1,station,scale,at_gate))
 		station += points[i].distance_to(points[i+1])*scale
+	_grade_and_store_road(pieces)
 
-func _index_road(a: Vector2,b: Vector2,start_cross: Vector2,end_cross: Vector2,station: float,scale: float,at_gate: bool) -> void:
+func _road_pieces(a: Vector2,b: Vector2,start_cross: Vector2,end_cross: Vector2,station: float,scale: float,at_gate: bool) -> Array:
 	var length := a.distance_to(b)
 	var n := maxi(1,ceili(length/16.0))
 	var direction := (b-a)/length
@@ -966,11 +1136,11 @@ func _index_road(a: Vector2,b: Vector2,start_cross: Vector2,end_cross: Vector2,s
 		data["road_station"] = station+(Vector2(data.a)-a).dot(direction)*scale
 		data["road_sign"] = signf(tunnel_dir.dot(direction))*scale
 		bores.append(limits)
-		for cursor: float in [limits.x,limits.y]:
+		for cursor: float in [limits.x-(32.0-Tunnel.DECK_EXTENSION),limits.x,limits.y,limits.y+(32.0-Tunnel.DECK_EXTENSION)]:
 			if cursor>0.0 and cursor<length:
 				splits.append(cursor)
 	splits.sort()
-	var run: Array = []
+	var pieces: Array = []
 	for i in splits.size()-1:
 		var d0 := splits[i]
 		var d1 := splits[i+1]
@@ -980,43 +1150,113 @@ func _index_road(a: Vector2,b: Vector2,start_cross: Vector2,end_cross: Vector2,s
 		var end := a+direction*d1
 		var mid_d := (d0+d1)*.5
 		var mid := a+direction*mid_d
-		var key := _cell(mid)
 		var inside := false
-		var is_apron := at_gate
 		for limits: Vector2 in bores:
 			inside = inside or (mid_d>limits.x and mid_d<limits.y)
-			is_apron = is_apron or absf(mid_d-limits.x)<39.0 or absf(mid_d-limits.y)<39.0
-		# The deck owns its precise chainage interval, not a set of
-		# nearest sample points. Approach paint lands on its exact edge.
-		var clear := not inside and _water_depth(mid,key)<=2.0 and fort_index_at(mid)<0
-		clear = clear and (is_apron or (_base_height(mid,key)<=230.0 and absf(_raw_height(mid+direction*6.0)-_raw_height(mid-direction*6.0))/12.0<=0.29))
-		if clear and not is_apron:
-			for site_id: int in _site_bins.get(key,_empty):
+		# A boring deck takes ownership only at its exact welded ends.
+		# Elsewhere the engineered surface stays continuous across water
+		# and side slopes rather than dropping the pavement on steep spans.
+		var visible := not inside and fort_index_at(mid)<0
+		if visible and not at_gate:
+			for site_id: int in _site_bins.get(_cell(mid),_empty):
 				var center: Vector2 = POIS[site_id][1]
-				if mid.distance_squared_to(center)<pow(104.0 if site_id==HUB_SITE else 55.0,2):
-					clear = false
+				var buffer := 42.0 if POIS[site_id][2]=="village" else 19.0
+				if site_id!=HUB_SITE and not site_id in FORT_IDS and mid.distance_squared_to(center)<buffer*buffer:
+					visible = false
 					break
-		if clear:
-			run.append([start,end,start_cross if i==0 else cross,end_cross if i==splits.size()-2 else cross,station+d0*scale,is_apron,scale])
-		else:
-			_store_road_run(run)
-			run.clear()
+		pieces.append([[start,end,start_cross if i==0 else cross,end_cross if i==splits.size()-2 else cross,station+d0*scale,at_gate,scale],visible])
+	return pieces
+
+func _road_crossing_distance(p: Vector2) -> float:
+	var nearest := 112.0*112.0
+	for line: Array in _bore_keepouts.get(_cell(p),_empty):
+		if line[0]==_bore_course_id:
+			continue
+		var a: Vector2 = line[1]
+		var b: Vector2 = line[2]
+		nearest = minf(nearest,p.distance_squared_to(Geometry2D.get_closest_point_to_segment(p,a,b)))
+	return sqrt(nearest)
+
+func _junction_datum(p: Vector2) -> float:
+	# A common world-space grade around overlapping corridors. It uses
+	# a broad cross instead of the direction of whichever route was baked
+	# first; different axes meet the same smooth ground at a junction.
+	var height := _raw_height(p)*.1
+	for offset: Vector2 in [Vector2(-43,0),Vector2(43,0),Vector2(0,-43),Vector2(0,43),
+			Vector2(-50,-50),Vector2(50,-50),Vector2(-50,50),Vector2(50,50)]:
+		height += _raw_height(p+offset)*.1125
+	return maxf(WATER_LEVEL+1.1,height)
+
+func _road_anchor(p: Vector2) -> Vector2:
+	var h := _raw_height(p)
+	for id: int in _tunnel_bins.get(_cell(p),_empty):
+		var data: Dictionary = _tunnels[id]
+		var at := Tunnel.coordinates(data,p)
+		if absf(at.y)<0.12 and at.x>=-32.05 and at.x<=float(data.length)+32.05:
+			return Vector2(Tunnel.deck(data,at.x),1.0)
+	if p.distance_squared_to(HUB_MAP)<190.0*190.0:
+		return Vector2(maxf(WATER_LEVEL+1.1,h),1.0)
+	return Vector2(maxf(WATER_LEVEL+1.1,h),0.0)
+
+func _grade_and_store_road(pieces: Array) -> void:
+	if pieces.is_empty():
+		return
+	var samples: Array[Vector2] = []
+	for item: Array in pieces:
+		samples.append(item[0][0])
+	samples.append(pieces[-1][0][1])
+	var grades := PackedFloat32Array()
+	var locked := PackedByteArray()
+	for i in samples.size():
+		var anchor := _road_anchor(samples[i])
+		var gate: bool = pieces[mini(i,pieces.size()-1)][0][5] or (i>0 and pieces[i-1][0][5])
+		grades.append(anchor.x)
+		locked.append(int(anchor.y>0.5 or gate or i==0 or i==samples.size()-1))
+	# Dampen short terrain ripples before solving long grades. The tube
+	# floors and axial gate throat retain their authored entry elevations.
+	for iteration in 3:
+		var filtered := grades.duplicate()
+		for i in range(1,grades.size()-1):
+			if locked[i]:
+				continue
+			var left := samples[i].distance_to(samples[i-1])
+			var right := samples[i].distance_to(samples[i+1])
+			var projected := lerpf(grades[i-1],grades[i+1],left/maxf(left+right,.001))
+			filtered[i] = maxf(WATER_LEVEL+1.1,lerpf(grades[i],projected,.70))
+		grades = filtered
+	# Intersecting cuts use the same datum instead of letting a low
+	# engineered grade cross a high bank at a near-vertical seam.
+	for i in samples.size():
+		if locked[i]:
+			continue
+		var distance := _road_crossing_distance(samples[i])
+		if distance<82.0:
+			var pull := 1.0-smoothstep(9.0,82.0,distance)
+			var shared := _junction_datum(samples[i])
+			grades[i] = lerpf(grades[i],shared,pull)
+			if distance<5.0:
+				locked[i] = 1
+	# Limit road grade in both directions, retaining immovable bore/site
+	# heights and cutting the land around the roadway itself.
+	for iteration in 3:
+		for direction: int in [1,-1]:
+			for step in range(1,samples.size()):
+				var i := step if direction>0 else samples.size()-1-step
+				var neighbor := i-direction
+				if not locked[i]:
+					var grade_range := samples[i].distance_to(samples[neighbor])*ROAD_MAX_GRADE
+					grades[i] = clampf(grades[i],grades[neighbor]-grade_range,grades[neighbor]+grade_range)
+	var run: Array = []
+	for i in pieces.size():
+		if not pieces[i][1]:
+			continue
+		var line: Array = pieces[i][0]
+		line.append(grades[i])
+		line.append(grades[i+1])
+		run.append(line)
 	_store_road_run(run)
 
 func _store_road_run(run: Array) -> void:
-	if run.is_empty():
-		return
-	var first: Vector2 = run[0][0]
-	var last: Vector2 = run[-1][1]
-	var attached := bool(run[0][5]) or bool(run[-1][5])
-	# Keep small stretches that weld to a gate or an engineered bore.
-	for point: Vector2 in [first,last]:
-		for site: int in FORT_IDS:
-			var center: Vector2 = POIS[site][1]
-			var d := (point-center).abs()
-			attached = attached or (absf(maxf(d.x,d.y)-FORT_HALF)<.21 and minf(d.x,d.y)<1.0)
-	if first.distance_to(last)<30.0 and not attached:
-		return
 	for line: Array in run:
 		var a: Vector2 = line[0]
 		var b: Vector2 = line[1]
@@ -1039,33 +1279,29 @@ func _store_road_run(run: Array) -> void:
 		_road_join_index[signature] = frames
 		var strip := Road.footprint(line)
 		_index_item(_roads,Vector2(strip.lower)-Vector2.ONE*.02,Vector2(strip.upper)+Vector2.ONE*.02,line)
+		var lo := Vector2i(((a.min(b)-Vector2.ONE*ROAD_GRADE_EDGE)/ROAD_GRADE_BIN).floor())
+		var hi := Vector2i(((a.max(b)+Vector2.ONE*ROAD_GRADE_EDGE)/ROAD_GRADE_BIN).floor())
+		# Compact sample records keep a nearest-segment query local.
+		var slope := Vector4(a.x,a.y,b.x,b.y)
+		var levels := Vector2(line[7],line[8])
+		for y in range(lo.y,hi.y+1):
+			for x in range(lo.x,hi.x+1):
+				var key := Vector2i(x,y)
+				var local: Array = _road_grades.get_or_add(key,[])
+				local.append([slope,levels])
 
-func _index_features(a: Vector2,b: Vector2) -> void:
-	var length := a.distance_to(b)
-	var n := floori(length/225.0)
-	var dir := (b-a).normalized()
-	for i in n:
-		var at := a.lerp(b,(float(i)+0.52)/n)
-		var key := _cell(at)
-		if at.y<25.0 or _water_depth(at,key)>1.0 or _base_height(at,key)>125.0 or fort_index_at(at)>=0 or _in_tunnel(at,38.0):
-			continue
-		var clash := false
-		for site_id: int in _site_bins.get(key,_empty):
-			var center: Vector2 = POIS[site_id][1]
-			if center.distance_squared_to(at)<pow(180.0 if site_id==HUB_SITE else 118.0,2):
-				clash = true
-		for p: Vector2 in _route_feature_positions:
-			if p.distance_squared_to(at)<112.0*112.0:
-				clash = true
-				break
-		if clash:
-			continue
+func _index_legacy_roadside() -> void:
+	# The old route index used the list ordinal in stable guard IDs.
+	# Preserve those IDs and landmarks when engineering the new roadbed.
+	for row: Array in LegacyRoadside.ROWS:
+		var at := Vector2(row[0],row[1])
+		var dir := Vector2(row[2],row[3])
+		var kind: int = row[4]
 		var id := _route_feature_positions.size()
-		var kind := posmod(id+key.x*7+key.y*3,4)
+		var key := _cell(at)
 		_route_feature_positions.append(at)
-		if not _route_feature_bins.has(key):
-			_route_feature_bins[key] = []
-		_route_feature_bins[key].append([at,dir,kind,id])
+		var bin: Array = _route_feature_bins.get_or_add(key,[])
+		bin.append([at,dir,kind,id])
 		_index_item(_route_bins,at-Vector2.ONE*35.0,at+Vector2.ONE*35.0,at)
 		_add_proxy(at,id,kind+1)
 
@@ -1131,8 +1367,57 @@ func _base_height(p: Vector2,key: Vector2i) -> float:
 func height_at(p: Vector2) -> float:
 	return _height_sample(p,_cell(p))
 
+func road_supports_travel(at: Vector3) -> bool:
+	if not initialized or not contains_position(at):
+		return false
+	var p := _map(at)
+	var radius := Road.HALF_WIDTH+.40
+	for record: Array in _road_grades.get(Vector2i((p/ROAD_GRADE_BIN).floor()),_empty):
+		var span: Vector4 = record[0]
+		if p.distance_squared_to(Geometry2D.get_closest_point_to_segment(p,Vector2(span.x,span.y),Vector2(span.z,span.w)))<radius*radius:
+			return true
+	for id: int in _tunnel_bins.get(_cell(p),_empty):
+		var data: Dictionary = _tunnels[id]
+		var q := Tunnel.coordinates(data,p)
+		if absf(q.y)<=radius and q.x>=-Tunnel.DECK_EXTENSION and q.x<=float(data.length)+Tunnel.DECK_EXTENSION:
+			return true
+	return false
+
+func _roadbed_height(p: Vector2,h: float) -> float:
+	var records: Array = _road_grades.get(Vector2i((p/ROAD_GRADE_BIN).floor()),_empty)
+	if records.is_empty():
+		return h
+	var samples := PackedVector2Array()
+	var best := ROAD_GRADE_EDGE*ROAD_GRADE_EDGE
+	for record: Array in records:
+		var span: Vector4 = record[0]
+		var a := Vector2(span.x,span.y)
+		var delta := Vector2(span.z,span.w)-a
+		var t := clampf((p-a).dot(delta)/maxf(delta.length_squared(),.00001),0.0,1.0)
+		var dist := p.distance_squared_to(a+delta*t)
+		if dist>=ROAD_GRADE_EDGE*ROAD_GRADE_EDGE:
+			continue
+		var heights: Vector2 = record[1]
+		samples.append(Vector2(sqrt(dist),lerpf(heights.x,heights.y,t)))
+		best = minf(best,dist)
+	if samples.is_empty():
+		return h
+	var nearest := sqrt(best)
+	var sum := 0.0
+	var levels := 0.0
+	for item: Vector2 in samples:
+		# Crossroads may share a graded pad; blending neighboring profiles
+		# avoids a discontinuity wherever their nearest segments exchange.
+		var weight := (1.0-smoothstep(0.0,20.0,item.x-nearest))*(1.0-smoothstep(ROAD_GRADE_CORE,ROAD_GRADE_EDGE,item.x))
+		sum += weight
+		levels += item.y*weight
+	var road_height := levels/maxf(sum,.00001)
+	return lerpf(road_height,h,smoothstep(ROAD_GRADE_CORE,ROAD_GRADE_EDGE,nearest))
+
 func _height_sample(p: Vector2,key: Vector2i) -> float:
 	var h := _uncut_height(p,key)
+	if fort_index_at(p)<0:
+		h = _roadbed_height(p,h)
 	var strength := 0.0
 	var best: Dictionary = {}
 	var sample := Vector2.ZERO
@@ -1654,7 +1939,7 @@ func _horizon_shared(q: Vector2) -> bool:
 	return false
 
 func _horizon_height(q: Vector2) -> float:
-	return height_at(q) if _horizon_shared(q) else maxf(_raw_height(q),WATER_LEVEL)
+	return height_at(q) if _horizon_shared(q) else maxf(_roadbed_height(q,_raw_height(q)),WATER_LEVEL)
 
 func _ensure_chunk(key: Vector2i) -> void:
 	if chunks.has(key):
@@ -2596,7 +2881,7 @@ func _rendered_height(p: Vector2) -> float:
 	return _interpolated_height(p,SUBDIVISIONS,false)
 
 func _terrain_vertex(p: Vector2, coarse: bool) -> float:
-	return maxf(_raw_height(p),WATER_LEVEL) if coarse else height_at(p)
+	return maxf(_roadbed_height(p,_raw_height(p)),WATER_LEVEL) if coarse else height_at(p)
 
 func _interpolated_height(p: Vector2, resolution: int, coarse: bool, sample_cache: Variant=null) -> float:
 	var key := _cell(p)

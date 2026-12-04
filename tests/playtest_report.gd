@@ -24,6 +24,10 @@ func _escape() -> void:
 
 func _test() -> void:
 	var game := MainScene.instantiate()
+	var profile := "user://test-playtest-"+str(OS.get_process_id())+"-"+str(Time.get_ticks_usec())
+	game._playtest_folder = profile.path_join("reports")
+	game.campaign_save_path = profile.path_join("campaign.cfg")
+	DirAccess.make_dir_recursive_absolute(profile)
 	root.add_child(game)
 	await process_frame
 	check(not game._playtest.enabled and game._playtest.contents(game.version).is_empty(),"no opt-in or data at startup")
@@ -46,14 +50,14 @@ func _test() -> void:
 	if DisplayServer.get_name()!="headless":
 		check(live.has("frame"),"actual edit run grabs gameplay frame before menu appears")
 	game._playtest_button.pressed.emit()
-	check(not game._playtest_export.disabled and not DirAccess.dir_exists_absolute(Report.FOLDER),"no report file before user export")
+	check(not game._playtest_export.disabled and not DirAccess.dir_exists_absolute(game._playtest_folder),"no report file before user export")
 	if DisplayServer.get_name()=="headless":
 		game._playtest_export.pressed.emit()
-		var files := DirAccess.get_files_at(Report.FOLDER)
+		var files := DirAccess.get_files_at(game._playtest_folder)
 		check(files.size()==1 and files[0].ends_with(".json"),"actual export button writes one attachable file")
 		for name: String in files:
-			DirAccess.remove_absolute(Report.FOLDER.path_join(name))
-		DirAccess.remove_absolute(Report.FOLDER)
+			DirAccess.remove_absolute(game._playtest_folder.path_join(name))
+		DirAccess.remove_absolute(game._playtest_folder)
 	game._playtest_opt_in.button_pressed = false
 	check(game._playtest.contents(game.version).is_empty() and game._playtest_export.disabled,"disabling clears all evidence")
 	var ring := Report.new()
@@ -71,6 +75,11 @@ func _test() -> void:
 	var thumb := Image.new()
 	var decoded := Marshalls.base64_to_raw(report.frame.data)
 	check(thumb.load_jpg_from_buffer(decoded)==OK and thumb.get_width()==720 and decoded.size()<=Report.MAX_JPEG_BYTES,"single view is decodable and size bounded")
+	for suffix: String in ["",".previous",".pending"]:
+		var file: String = game.campaign_save_path+suffix
+		if FileAccess.file_exists(file):
+			DirAccess.remove_absolute(file)
+	DirAccess.remove_absolute(profile)
 	if failures==0:
 		print("CRACKSHOT PLAYTEST REPORT PASS: consent, real menu/trace, local export, 35-second ring, bounded frame")
 	quit(0 if failures==0 else 1)

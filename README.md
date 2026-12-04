@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 46 (v0.46.0)
+
+- Basin roads use graded roadbeds, rounder bends, and better connections at tunnels, gates, and Meridian.
+
 ## Field Test 45 (v0.45.0)
 
 - Playtest Report records the last 35 seconds of opted-in diagnostic gameplay and one paused game frame. Export a local JSON to share with a bug report; no automatic upload.

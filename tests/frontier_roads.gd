@@ -1,0 +1,123 @@
+extends SceneTree
+## A real motorcycle, real streamed tile colliders, and recorded route geometry.
+const World = preload("res://scripts/open_world.gd")
+const Player = preload("res://scripts/player.gd")
+const Road = preload("res://scripts/frontier_road.gd")
+const Tunnel = preload("res://scripts/frontier_tunnels.gd")
+var failures := 0
+var world: Node3D
+
+func _initialize() -> void:
+	call_deferred(&"_run")
+
+func check(value: bool, label: String) -> void:
+	if not value:
+		failures += 1
+		printerr("FRONTIER ROADS FAIL: ",label)
+
+func _run() -> void:
+	for action: StringName in [&"move_left",&"move_right",&"move_forward",&"move_back",&"sprint",&"crouch",&"jump",&"dash"]:
+		if not InputMap.has_action(action):
+			InputMap.add_action(action)
+	world = World.new()
+	root.add_child(world)
+	var sections: Array = [[36,16,360.0],[36,12,360.0],[8,10,460.0],[36,34,260.0],[36,10,260.0]]
+	for row: Array in sections:
+		var points: PackedVector2Array = world._road_courseways[Vector2i(row[0],row[1])]
+		var passed := await _ride(points,14.0,row[2])
+		check(passed,"live 160 mph ride on route %d → %d" % [row[0],row[1]])
+	var chosen: Dictionary = {}
+	for data: Dictionary in world._tunnels:
+		if absf(float(data.hb)-float(data.ha))/float(data.length)<.075 and data.roof_first<65.0:
+			chosen = data
+			break
+	check(not chosen.is_empty(),"a real straight bore allows a controlled physical traversal")
+	if not chosen.is_empty():
+		var axis: Vector2 = chosen.dir
+		var a: Vector2 = chosen.a-axis*42.0
+		var end: Vector2 = chosen.b+axis*42.0
+		var covered := await _ride(PackedVector2Array([a,end]),0.0,minf(a.distance_to(end)-1.0,float(chosen.roof_first)+105.0))
+		check(covered,"real physical ride crosses flush bore apron into mountain liner")
+	if failures==0:
+		print("CRACKSHOT FRONTIER ROADS PASS: continuous graded routes, live mounted steering and flush tunnel approach")
+	quit(int(failures>0))
+
+func _ride(points: PackedVector2Array,start_distance: float,length: float) -> bool:
+	var chain := PackedFloat32Array([0.0])
+	for i in range(1,points.size()):
+		chain.append(chain[-1]+points[i-1].distance_to(points[i]))
+	var start := _point(points,chain,start_distance)
+	var heading := start.direction_to(_point(points,chain,start_distance+5.0))
+	var h := _road_height(start)
+	var player := Player.new()
+	player.position = world._world(start,h+.075)
+	player.rotation.y = atan2(-heading.x,heading.y)
+	root.add_child(player)
+	player.set_traversal_mode(&"motorcycle")
+	world.update_view(player.global_position,false)
+	for tick in 18:
+		await physics_frame
+	if not player.use_traversal():
+		player.queue_free()
+		await physics_frame
+		return false
+	player.velocity = -player.global_basis.z*Player.MOTORCYCLE_SPEED
+	var focus: Vector2i = world._cell(start)
+	Input.action_press(&"move_forward")
+	var far_distance := start_distance
+	var stalled := 0
+	var grounded_frames := 0
+	var count := 0
+	for i in ceili(length*1.55):
+		var p: Vector2 = world._map(player.global_position)
+		var cell: Vector2i = world._cell(p)
+		if cell!=focus or i%45==0:
+			world.update_view(player.global_position,false)
+			focus = cell
+		var progress := start_distance
+		var error := INF
+		for n in points.size()-1:
+			if chain[n+1]<far_distance-28.0 or chain[n]>far_distance+60.0:
+				continue
+			if points[n].distance_squared_to(points[n+1])<.00001:
+				continue
+			var near := Geometry2D.get_closest_point_to_segment(p,points[n],points[n+1])
+			var distance := p.distance_squared_to(near)
+			if distance<error:
+				error = distance
+				progress = chain[n]+points[n].distance_to(near)
+		far_distance = maxf(progress,far_distance)
+		if progress>=start_distance+length:
+			break
+		var target := _point(points,chain,minf(chain[-1],progress+12.5))
+		var steer := p.direction_to(target)
+		var yaw := atan2(-steer.x,steer.y)
+		var input := clampf(wrapf(yaw-player.rotation.y,-PI,PI)*4.2,-1.0,1.0)
+		Input.action_press(&"move_left",maxf(0.0,input))
+		Input.action_press(&"move_right",maxf(0.0,-input))
+		stalled += int(player.motorcycle_speed()<.62*Player.MOTORCYCLE_SPEED)
+		grounded_frames += int(player.is_on_floor())
+		count += 1
+		await physics_frame
+	Input.action_release(&"move_left")
+	Input.action_release(&"move_right")
+	Input.action_release(&"move_forward")
+	print("Road route progress %.1f / %.1f m; %d stalled and %d grounded of %d frames; at %s" % [far_distance-start_distance,length,stalled,grounded_frames,count,world._map(player.global_position)])
+	player.queue_free()
+	await physics_frame
+	return far_distance>=start_distance+length and stalled<maxi(5,ceilf(count*.12)) and grounded_frames>count*.67
+
+func _point(path: PackedVector2Array, chain: PackedFloat32Array, position: float) -> Vector2:
+	for i in path.size()-1:
+		if position<=chain[i+1] and chain[i+1]-chain[i]>.001:
+			return path[i].lerp(path[i+1],clampf((position-chain[i])/(chain[i+1]-chain[i]),0.0,1.0))
+	return path[-1]
+
+func _road_height(p: Vector2) -> float:
+	var h: float = world._rendered_height(p)
+	for id: int in world._tunnel_bins.get(world._cell(p),[]):
+		var data: Dictionary = world._tunnels[id]
+		var local := Tunnel.coordinates(data,p)
+		if absf(local.y)<Road.HALF_WIDTH and local.x>-Tunnel.DECK_EXTENSION and local.x<float(data.length)+Tunnel.DECK_EXTENSION:
+			h = maxf(h,Tunnel.deck(data,local.x))
+	return h

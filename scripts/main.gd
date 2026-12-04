@@ -113,6 +113,7 @@ var menu_card: Panel
 var options_card: Panel
 var options_button: Button
 var _playtest := PLAYTEST_REPORT.new()
+var _playtest_folder := PLAYTEST_REPORT.FOLDER
 var _playtest_button: Button
 var _playtest_card: Panel
 var _playtest_opt_in: CheckButton
@@ -1395,7 +1396,7 @@ func _playtest_opt_toggled(enabled: bool) -> void:
 	_playtest_feedback.text = "Resume and reproduce the issue, then pause to export." if enabled else "Recording off. In-memory evidence cleared."
 
 func _export_playtest() -> void:
-	var exported := _playtest.export_file(version,_playtest_note.text)
+	var exported := _playtest.export_file(version,_playtest_note.text,_playtest_folder)
 	if exported.is_empty():
 		_playtest_feedback.text = "No report saved. Record gameplay first, or retry."
 		return
