@@ -69,6 +69,7 @@ func _run() -> void:
 			var ceiling := world.get_world_3d().direct_space_state.intersect_ray(up)
 			_check(not ceiling.is_empty() and ceiling.collider == node,"arch crown has fitted collision")
 	await _check_terrain_stitch(world)
+	_check_optic_proxy_and_road(world)
 	# Additional tunnel details remain instanced and don't add invisible constraints.
 	var land := Landscape.new()
 	var rock := SurfaceTool.new()
@@ -112,3 +113,36 @@ func _check_terrain_stitch(world: Node3D) -> void:
 				found = true
 				break
 		_check(found,"horizon transition meets fine vertex %d exactly"%i)
+
+func _check_optic_proxy_and_road(world: Node3D) -> void:
+	var key: Vector2i = world._cell(World.HUB_MAP+Vector2(-960.0,-58.0))
+	var center := key-Vector2i(World.VIEW_RADIUS+1,0)
+	var group: Vector2i = world._coarse_key(key)
+	var origin: Vector2 = world._origin(key)
+	var map_point := origin+Vector2(79.0,60.0)
+	world._add_proxy(map_point,0,8,Vector4(23.0,9.0,1.04,0.0))
+	var index: int = world._proxy_bins[group].size()-1
+	world._refresh_proxies(center)
+	_check(not index in world._proxy_exclusions[group],"remote wall proxy exists prior to scoped detail")
+	world._ensure_chunk(key)
+	world._refresh_proxies(center,world._dirty_proxy_groups)
+	_check(index in world._proxy_exclusions[group],"fine scoped wall suppresses its overlapping proxy")
+	world._forget_chunk(key)
+	world._refresh_proxies(center,world._dirty_proxy_groups)
+	_check(not index in world._proxy_exclusions[group],"proxy returns after scoped detail unload")
+	var ribbon := SurfaceTool.new()
+	ribbon.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var start := origin+Vector2(-3.0,35.0)
+	var finish := origin+Vector2(15.0,52.0)
+	world._ribbon(ribbon,origin,start,finish,(finish-start).normalized().orthogonal(),-4.1,4.1,Color.WHITE,0.105)
+	var mesh := ribbon.commit()
+	_check(mesh != null,"a road across a cell boundary yields a clipped surface")
+	if mesh == null:
+		return
+	var faces := mesh.get_faces()
+	_check(faces.size()>6,"ribbon tessellates against the actual triangulated hill")
+	for i in range(0,faces.size(),3):
+		var mid := (faces[i]+faces[i+1]+faces[i+2])/3.0
+		var map := origin+Vector2(mid.x,-mid.z)
+		_check(mid.x>=-.002 and absf(mid.y-world._rendered_height(map)-.105)<.017,
+			"road stays on top of the triangulated terrain without hovering")

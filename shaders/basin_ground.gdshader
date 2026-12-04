@@ -40,24 +40,34 @@ void fragment() {
 	vec2 xz = ground_pos.xz;
 	vec2 rotated = turn_tile(xz);
 	float slope = 1.0-abs(n.y);
-	float wash = field(rotated*0.012 + vec2(29.3,12.5));
-	float pocket = field(xz*0.049 + vec2(13.0,-24.0));
-	float stone = smoothstep(0.41,0.71,slope*0.88 + pocket*0.38 + wash*0.23);
+	// Island-shaped weathering and slope exposure, not elevation stripes.
+	// Project the fractured plate texture at a scale large enough to read
+	// on the side of a rock outcrop, not only as ground-scale grit.
+	float province = field(rotated*0.0071 + vec2(29.3,12.5));
+	float pocket = field(rotated*vec2(.038,.026)+vec2(13.0,-24.0)+province*2.5);
+	float facet = field(rotated*0.084 + vec2(31.7,-6.0) + pocket*0.85);
+	float erosion = pocket*0.54+province*0.29+facet*0.17;
+	float stone = smoothstep(0.38,0.70,slope*0.93 + erosion*0.68);
 	float distance_at = length(VERTEX);
-	float close = 1.0-smoothstep(37.0,145.0,distance_at);
-	float material_scale = 0.165;
+	float close = 1.0-smoothstep(35.0,172.0,distance_at);
+	float material_scale = 0.097;
 	float rock_x = texture(stone_albedo,turn_tile(ground_pos.zy)*material_scale + vec2(0.61,0.27)).r;
 	float rock_y = texture(stone_albedo,rotated*material_scale + vec2(0.17,0.89)).r;
 	float rock_z = texture(stone_albedo,turn_tile(ground_pos.xy)*material_scale + vec2(0.42,0.16)).r;
 	float rock_grain = dot(vec3(rock_x,rock_y,rock_z),weights)-stone_center;
 	float soil_grain = texture(ash_albedo,rotated*0.44 + vec2(0.19,0.33)).r-ash_center;
 	float grain = mix(soil_grain,rock_grain,stone);
-	// Slow variation controls hue across regions, never a contour map. Rock and
-	// ash retain the same world scale on slopes, paths and LOD transitions.
-	vec3 weathered = mix(vec3(0.93,0.97,1.02),vec3(1.07,1.01,0.94),wash);
-	vec3 dust = mix(vec3(0.98,1.01,1.02),vec3(1.06,1.02,0.95),pocket);
+	// Soil and cliffs have different chroma and structure at terrain
+	// scale. A broken mineral tint reads on skyline ridges even after
+	// texture mip filtering has removed small crevices.
+	float oxidation = smoothstep(.42,.67,province*.60+pocket*.40);
+	float fracture = smoothstep(-.19,.13,rock_grain);
+	vec3 cool_bedrock = vec3(.69,.84,.94);
+	vec3 iron_faces = vec3(1.15,.91,.77);
+	vec3 weathered = mix(cool_bedrock,iron_faces,oxidation) * (0.81 + fracture*.24);
+	vec3 dust = mix(vec3(1.04,.91,.80),vec3(1.13,1.07,.91),facet);
 	vec3 surface = COLOR.rgb * mix(dust,weathered,stone);
-	ALBEDO = surface * (0.96 + (wash-0.5)*0.13 + clamp(grain,-0.35,0.35)*(0.40 + close*0.43));
+	ALBEDO = surface * (0.92 + (province-0.5)*0.20 + clamp(grain,-0.35,0.35)*(0.49 + close*0.47));
 	// Height from the same material, reconstructed tangentially in view space.
 	// It is subtle and fades before distant texels can produce sheen.
 	vec3 dx = dFdx(VERTEX);
@@ -67,7 +77,7 @@ void fragment() {
 	float determinant = dot(dx,b1);
 	vec3 gradient = sign(determinant)*(dFdx(grain)*b1+dFdy(grain)*b2) / max(abs(determinant),0.000004);
 	float magnitude = max(length(gradient),0.001);
-	NORMAL = normalize(NORMAL - gradient*min(0.022,0.21/magnitude)*close);
+	NORMAL = normalize(NORMAL - gradient*min(mix(0.016,0.062,stone),0.29/magnitude)*close);
 	ROUGHNESS = mix(0.97,0.83,stone);
 	SPECULAR = 0.19;
 }

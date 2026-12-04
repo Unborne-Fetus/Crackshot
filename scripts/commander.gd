@@ -273,7 +273,10 @@ func _apply_pattern(wave: Dictionary) -> void:
 		if from.distance_squared_to(aim)>0.01 and not _ray_reaches_player(from,aim):
 			return
 	var old_hp := float(player.get(&"health")) if "health" in player else -1.0
-	player.call(&"take_damage",float(wave.damage))
+	if player.has_method(&"take_damage_from"):
+		player.call(&"take_damage_from",float(wave.damage),from)
+	else:
+		player.call(&"take_damage",float(wave.damage))
 	if kind=="drain" and (old_hp<0.0 or float(player.get(&"health"))<old_hp):
 		health = minf(max_health,health+120.0)
 

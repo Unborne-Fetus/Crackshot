@@ -17,6 +17,11 @@ const BODY_ALERT_CONE := 0.57 # ~55 degrees either side while searching a body
 const FINISHER_RETREAT_MAX_TIME := 1.08
 enum Reaction { NONE, SCATTER, INVESTIGATE, SIGHTING, HEARD, GUNSHOT, BODY }
 const SUSPICION_FADE := 0.87
+const REMNANT_SUSPICION_FADE := 1.50
+const INITIAL_CONTACT_DELAY := 0.26
+const REACQUIRE_DELAY := 0.32
+const FIRST_FIRE_TELL := 0.65
+const LATER_FIRE_TELL := 0.48
 const PURSUIT_MEMORY := 7.0
 const CONE_EDGE := 0.70710678 # 45 degrees either side of forward.
 const MAX_SIGHT_RISE := 6.25
@@ -49,6 +54,7 @@ var active := false:
 			return
 		active = value
 		if not active:
+			_cancel_fire_tell()
 			velocity = Vector3.ZERO
 			if _is_crowd():
 				_crowd_separation = Vector3.ZERO
@@ -114,6 +120,10 @@ var _body_search_dwell := 0.0
 var _finisher_retreat := 0.0
 var _finisher_retreat_origin := Vector3.ZERO
 var warning := 0.0
+var _shared_fire := false
+var _first_shot := true
+var _had_firing_sight := false
+var _fire_lane := false
 var strafe_sign := 1.0
 var side_timer := 0.0
 var phase := 0.0
@@ -138,6 +148,7 @@ func _ready() -> void:
 	collision_mask = 3 | ROOF_GUARD_MASK
 	add_to_group("arena_enemy")
 	player_spotted.connect(Awareness.broadcast_sighting)
+	_shared_fire = exterior_creature and not has_method(&"commander_engaged")
 	spawn_pos = global_position
 	_spawn_yaw = rotation.y
 	_roam_goal = spawn_pos
@@ -543,7 +554,7 @@ func notice_finisher(actor: Node3D,origin: Vector3,duration: float) -> void:
 			_cue_visual(Choreo.Cue.RETREAT)
 			if not is_instance_valid(player):
 				player = actor
-			warning = 0.0
+			_cancel_fire_tell()
 			_steer_timer = 0.0
 			return
 
@@ -594,6 +605,11 @@ func scatter_from(impact: Vector3) -> void:
 
 func receive_sighting(last_seen: Vector3) -> void:
 	if not enabled or is_pursuing():
+		return
+	var move_of_report := Vector2(_reaction_goal.x-last_seen.x,_reaction_goal.z-last_seen.z)
+	if _shared_fire and _reaction==Reaction.SIGHTING and has_combat_reaction() and move_of_report.length_squared()<81.0:
+		# Other witnesses can update a genuinely new last-seen location, but the
+		# same chatter does not indefinitely restart the local search timer.
 		return
 	# The call contains one position, not a live player reference.
 	_begin_reaction(Reaction.SIGHTING,last_seen,SIGHTING_SECONDS,102.0)
@@ -686,7 +702,9 @@ func clear_pursuit() -> void:
 	_last_seen_player = Vector3.INF
 	_at_last_sighting = false
 	_clear_reaction()
-	warning = 0.0
+	_cancel_fire_tell()
+	_had_firing_sight = false
+	_first_shot = true
 	_steer_timer = 0.0
 	_steering = Vector3.ZERO
 	_sight_scan = 0.0
@@ -885,13 +903,13 @@ func apply_shot_pressure(direction: Vector3, duration: float, impulse: float) ->
 	var planar := Vector3(direction.x, 0.0, direction.z)
 	if planar.length_squared() > 0.0001 and impulse > 0.0:
 		_pressure_push = (planar.normalized() * impulse).limit_length(7.0)
-	warning = 0.0
+	_cancel_fire_tell()
 	visor.emission_energy_multiplier = 1.2
 
 func _warning_off_for_death() -> void:
 	_pressure_time = 0.0
 	_pressure_push = Vector3.ZERO
-	warning = 0.0
+	_cancel_fire_tell()
 	_recoil = 0.0
 	velocity = Vector3.ZERO
 	visor.emission_energy_multiplier = 1.8 if exterior_creature else 0.20
@@ -985,7 +1003,7 @@ func begin_finisher(actor_at: Vector3) -> void:
 	_pressure_time = 0.0
 	_pressure_push = Vector3.ZERO
 	velocity = Vector3.ZERO
-	warning = 0.0
+	_cancel_fire_tell()
 	_recoil = 0.0
 	trace_strength = 0.0
 	trace.hide()
@@ -1054,6 +1072,8 @@ func _physics_process(delta: float) -> void:
 		clear_pursuit()
 		return
 	if player.get(&"active")==false:
+		_cancel_fire_tell()
+		_had_firing_sight = false
 		return
 
 	_look_for_bodies(delta)
@@ -1095,7 +1115,8 @@ func _physics_process(delta: float) -> void:
 	if not _pursuing:
 		if _sight_cache:
 			var rate := lerpf(3.9,0.94,smoothstep(2.0,maxf(18.0,visual_reach),distance_3d))
-			rate *= 0.36 if low else (1.48 if rushing else 1.0)
+			var crouch_recognition := 0.28 if _shared_fire else 0.36
+			rate *= crouch_recognition if low else (1.48 if rushing else 1.0)
 			rate *= (1.55 if body_alerted else 1.0)
 			rate *= lerpf(0.62,1.0,smoothstep(cone,0.9,alignment)) if distance_3d>near_limit else 1.0
 			_suspicion = minf(1.0,_suspicion+rate*delta)
@@ -1103,6 +1124,8 @@ func _physics_process(delta: float) -> void:
 				# Never report a sighting based only on the distant scan cache.
 				if _ray_reaches_player(eye,_player_center()) or _ray_reaches_player(eye,destination):
 					_pursuing = true
+					if _shared_fire:
+						cooldown = maxf(cooldown,INITIAL_CONTACT_DELAY)
 					fresh_sight = true
 					_suspicion = 0.0
 					_clear_reaction()
@@ -1113,7 +1136,7 @@ func _physics_process(delta: float) -> void:
 					_sight_cache = false
 					_suspicion = 0.90
 		else:
-			_suspicion = move_toward(_suspicion,0.0,SUSPICION_FADE*delta)
+			_suspicion = move_toward(_suspicion,0.0,(REMNANT_SUSPICION_FADE if _shared_fire else SUSPICION_FADE)*delta)
 	if _pursuing:
 		if fresh_sight:
 			_remember_sighting(player.global_position)
@@ -1223,17 +1246,39 @@ func _physics_process(delta: float) -> void:
 	if not can_fire:
 		if warning > 0.0 and _gesture < 0:
 			_cue_visual(Choreo.Cue.ABORT)
-		warning = 0.0
+		if _shared_fire and _had_firing_sight:
+			cooldown = maxf(cooldown,REACQUIRE_DELAY)
+		_had_firing_sight = false
+		_cancel_fire_tell()
 		visor.emission_energy_multiplier = 1.2
 	elif warning > 0.0:
+		_had_firing_sight = true
 		warning -= delta
 		visor.emission_energy_multiplier = 3.2 + sin(phase * 4.0) * 0.9
 		if warning <= 0:
-			_shoot(destination)
-			cooldown = attack_repeat_delay
+			if not _shared_fire or Awareness.consume_fire_lane(self,player):
+				_fire_lane = false
+				_first_shot = false
+				_shoot(destination)
+				cooldown = attack_repeat_delay
+			else:
+				# Hold a readable tell while another charge gets its shot;
+				# next frame rechecks range and physical muzzle visibility.
+				warning = 0.001
+				if not Awareness.reserve_fire_lane(self,player):
+					_cancel_fire_tell()
+		elif _shared_fire and not _fire_lane:
+			# Interrupted externally, or a fixture set a warning manually.
+			_cancel_fire_tell()
 	elif cooldown <= 0.0:
-		warning = 0.44
+		_had_firing_sight = true
+		if not _shared_fire or Awareness.reserve_fire_lane(self,player):
+			_fire_lane = _shared_fire
+			warning = (FIRST_FIRE_TELL if _first_shot else LATER_FIRE_TELL) if _shared_fire else 0.44
+		else:
+			visor.emission_energy_multiplier = 1.2
 	else:
+		_had_firing_sight = true
 		visor.emission_energy_multiplier = 1.2
 	# Preserve the original shot obstruction and muzzle check; the visual
 	# cue overlays joints only after attack resolution and never mid-windup.
@@ -1245,7 +1290,7 @@ func _pose_motion(stride: float, apply_hitboxes: bool=true) -> void:
 	var beat: float = sin(phase)
 	var charge: float = 1.0 - smoothstep(0.0, 0.44, warning) if warning > 0.0 else 0.0
 	if exterior_creature:
-		_charge_light.scale = Vector3.ONE * (0.67 + 0.56 * charge)
+		_charge_light.scale = Vector3(.077,.067,.082) * (0.67 + 0.56 * charge)
 		_charge_light.rotation.y = 0.65 + phase * 0.35
 		for i in _ash_veils.size():
 			_ash_veils[i].rotation.x = sin(phase * 0.40 + i * 0.6) * 0.11 - stride * 0.17
@@ -1358,11 +1403,19 @@ func _visible_target(destination: Vector3) -> bool:
 	var obstruction := get_world_3d().direct_space_state.intersect_ray(query)
 	return (obstruction.is_empty() or obstruction.get("collider") == player) and _ray_reaches_player(muzzle, destination)
 
+func _cancel_fire_tell() -> void:
+	if _fire_lane:
+		Awareness.release_fire_lane(self,player)
+		_fire_lane = false
+	warning = 0.0
+
 func _shoot(destination: Vector3) -> void:
 	var start := cannon.global_position
 	_recoil = 1.0
-	if player.has_method("take_damage"):
-		player.call("take_damage", attack_damage)
+	if player.has_method(&"take_damage_from"):
+		player.call(&"take_damage_from",attack_damage,global_position)
+	elif player.has_method(&"take_damage"):
+		player.call(&"take_damage",attack_damage)
 	trace.global_position = (start + destination) * 0.5
 	if start.distance_squared_to(destination) > 0.001:
 		trace.look_at(destination, Vector3.UP)

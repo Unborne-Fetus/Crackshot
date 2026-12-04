@@ -13,7 +13,8 @@ const HEALTH := [105.0, 79.0, 34.0]
 const MOVE_SPEED := [5.55, 4.55, 6.3]
 const HEIGHTS := [1.42, 1.53, 1.03]
 const RADII := [.53, .49, .35]
-const BODY_HEAVE := [.055, .038, .105]
+const BODY_HEAVE := [.054, .047, .094]
+const STRIDE := [1.01,1.30]
 const ROAM_RADIUS := 13.0
 const TERRITORY_RADIUS := 27.0
 const LEASH := 34.0
@@ -46,6 +47,12 @@ var _roam_pick := 0
 var _roam_at := 0.0
 var _roam_target := Vector3.ZERO
 var _phase := 0.0
+var _stride_phase := 0.0
+var _moving_mix := 0.0
+var _alert_mix := 0.0
+var _glide := 0.0
+var _leg_chains: Array = []
+var _skeleton: Skeleton3D
 var _rig: Node3D
 var _signal_mesh: MeshInstance3D
 var _limbs: Array[MeshInstance3D] = []
@@ -75,6 +82,8 @@ func _assemble() -> void:
 		return
 	global_position = home
 	global_rotation.y = fposmod(home.x*.17+home.z*.39,TAU)
+	_phase = fposmod(home.x*.21+home.z*.55,TAU)
+	_stride_phase = _phase/TAU
 	_roam_target = home
 	_roam_at = 0.1+fposmod(home.x*.13+home.z*.25,1.2)
 	_sense_at = fposmod(home.x*.037+home.z*.052,.21)
@@ -220,8 +229,12 @@ func _physics_process(delta: float) -> void:
 			_windup = maxf(0.0,_windup-delta)
 			if _windup<=0.0:
 				# The target may dodge or duck behind real cover during a telegraph.
-				if distance<=reach and vertical<1.2 and _sees_target() and player.has_method(&"take_damage"):
-					player.call(&"take_damage",12.0 if species==TERRITORIAL else 8.0)
+				if distance<=reach and vertical<1.2 and _sees_target():
+					var damage := 12.0 if species==TERRITORIAL else 8.0
+					if player.has_method(&"take_damage_from"):
+						player.call(&"take_damage_from",damage,global_position)
+					elif player.has_method(&"take_damage"):
+						player.call(&"take_damage",damage)
 				_cooldown = 1.45 if species==TERRITORIAL else 1.85
 		elif distance<reach*.93 and vertical<1.05 and _cooldown<=0.0:
 			behavior_state = State.WINDUP
@@ -276,7 +289,8 @@ func _physics_process(delta: float) -> void:
 			_steer_at = 0.0
 	velocity.y = -.22 if is_on_floor() else maxf(-21.0,velocity.y-18.0*delta)
 	move_and_slide()
-	_update_rig(delta)
+	var traveled := get_position_delta()
+	_update_rig(delta,Vector2(traveled.x,traveled.z).length()/maxf(0.001,delta))
 
 func _safe_step(wanted: Vector3,delta: float) -> Vector3:
 	if not is_on_floor():
@@ -314,37 +328,91 @@ func _has_footing(point: Vector3) -> bool:
 	var rise := float(floor_hit.position.y)-global_position.y
 	return rise>=-.72 and rise<=.84
 
-func _update_rig(delta: float) -> void:
-	var velocity_2d := Vector2(velocity.x,velocity.z).length()
-	_phase += delta*(4.0+velocity_2d*2.05)
-	var intensity := smoothstep(.10,4.3,velocity_2d)
+func _update_rig(delta: float, actual_speed: float) -> void:
+	# Use successful movement, not pursuit intent, to avoid running in place.
+	var intensity := smoothstep(.07,1.13,actual_speed)
+	_moving_mix = lerpf(_moving_mix,intensity,1.0-exp(-delta*10.0))
 	var warn := 1.0 if behavior_state==State.WINDUP else 0.0
-	_rig.position.y = float(BODY_HEAVE[species])*sin(_phase*(1.0 if species==PASSIVE else 2.0))*(.32+.68*intensity)
-	var strike := (1.0 - _windup/(.42 if species==TERRITORIAL else .55))*warn
-	match species:
-		TERRITORIAL:
-			_rig.rotation.x = -.16 * warn + .31 * pow(strike,4.0)
-			_rig.position.z = -.29 * pow(strike,5.0)
-		DEFENSIVE:
-			_rig.rotation.x = .23 * warn - .34 * pow(strike,6.0)
-			_rig.position.z = -.24 * pow(strike,5.0)
-		PASSIVE:
-			_rig.rotation.x = -.11 * intensity - .035 * cos(_phase*1.35)
-			_rig.position.y += .29 * smoothstep(.22,.95,intensity)
-	for i in _limbs.size():
-		var side := -1.0 if i%2==0 else 1.0
-		var row := float(i >> 1)
-		var cycle := _phase + float(i%2)*PI + row*PI
-		if species==PASSIVE:
-			var flutter := sin(_phase*(1.38+row*.09) - row*.85)
-			_limbs[i].rotation.z = side*(.14 + flutter*(.25+.39*intensity))
-			_limbs[i].rotation.y = side*(.09*flutter - row*.16)
-		elif species==TERRITORIAL:
-			_limbs[i].rotation.x = sin(cycle)*.30*intensity - (.15 if row==1.0 else -.08)*warn
-			_limbs[i].rotation.z = side*(.10*intensity*cos(cycle)+warn*.095)
-		else:
-			_limbs[i].rotation.x = sin(cycle)*.21*intensity + (.17 if row==1.0 else -.05)*warn
-			_limbs[i].position.y = (.60 + row*.05) + maxf(0.0,cos(cycle))*.11*intensity
+	_alert_mix = lerpf(_alert_mix,warn,1.0-exp(-delta*12.0))
+	_phase = fposmod(_phase + delta * (4.1 + actual_speed*1.65),TAU*128.0)
+	var strike := clampf(1.0 - _windup/(.42 if species==TERRITORIAL else .55),0.0,1.0)*warn
+	if species==PASSIVE:
+		var glide_target := 1.0 if _moving_mix>.54 and sin(_phase*.117+home.x*.17)>.15 else 0.0
+		_glide = lerpf(_glide,glide_target,1.0-exp(-delta*4.3))
+		var beat := sin(_phase*1.42)
+		_rig.position = Vector3(0,.085+ .41*_moving_mix +.079*beat*(1.0-_glide)+.053*sin(_phase*.43)*_glide,0)
+		_rig.rotation.x = -.10*_moving_mix +.046*cos(_phase*.58)
+		_rig.rotation.z = .105*sin(_phase*.38)*_moving_mix
+		for i in _limbs.size():
+			var side := -1.0 if i%2==0 else 1.0
+			var row := float(i >> 1)
+			var cycle := _phase*(1.42+row*.037)-row*.70
+			var flex := sin(cycle) + .20*sin(cycle*2.0)
+			var flight := lerpf(.43+.43*_moving_mix,.10,_glide)
+			_limbs[i].rotation.z = side*(.14+flight*flex)
+			_limbs[i].rotation.y = side*(.13*cos(cycle)*(1.0-_glide)-row*.18-.08*_glide)
+			_limbs[i].rotation.x = .14*cos(cycle)*flight
+		return
+	var stride: float = STRIDE[species]*lerpf(.63,1.08,smoothstep(1.4,5.2,actual_speed))
+	_stride_phase = fposmod(_stride_phase + actual_speed*delta/stride,1.0)
+	var gait := TAU*_stride_phase
+	var charge := pow(strike,4.0)
+	var lean := -.13*_alert_mix + .27*charge if species==TERRITORIAL else .19*_alert_mix - .30*charge
+	var sway := sin(gait)*_moving_mix
+	_rig.position = Vector3(sway*(.036 if species==DEFENSIVE else .026),
+		.009*sin(_phase*.62)*(1.0-_moving_mix)+float(BODY_HEAVE[species])*sin(gait*2.0)*_moving_mix,
+		-(.20 if species==DEFENSIVE else .25)*pow(strike,5.0))
+	_rig.rotation.x = lean + .027*cos(gait*2.0)*_moving_mix
+	_rig.rotation.z = sway*(.087 if species==DEFENSIVE else .059)
+	var floor_normal := global_basis.inverse()*get_floor_normal() if is_on_floor() else Vector3.UP
+	var undo_body := _rig.transform.affine_inverse()
+	for i in _leg_chains.size():
+		var chain: Array = _leg_chains[i]
+		var side: float = chain[3]
+		var row: int = chain[4]
+		var trotting := smoothstep(2.25,4.5,actual_speed)
+		var phase_offset := .50*posmod(row+int(side>0.0),2) + .036*row
+		if species==DEFENSIVE:
+			var stagger := [.06,.63,.37,.88]
+			var diagonal := [.02,.52,.52,.02]
+			phase_offset = lerpf(float(stagger[i]),float(diagonal[i]),trotting)
+		var phase := fposmod(_stride_phase+phase_offset,1.0)
+		var duty := lerpf(.70,.58,trotting) if species==DEFENSIVE else .64
+		var swing := clampf((phase-duty)/(1.0-duty),0.0,1.0)
+		var stance_z := (phase-duty*.5)*stride
+		var swing_z := lerpf(duty*stride*.5,-duty*stride*.5,smoothstep(0.0,1.0,swing))
+		var lift := pow(sin(PI*swing),1.32)*(.25 if species==DEFENSIVE else .33)
+		var contact: Vector3 = chain[2]
+		contact.z += (stance_z if phase<duty else swing_z)*_moving_mix
+		contact.x += side*(lift*.19*_moving_mix + .075*_alert_mix)
+		# Project onto the engine's current support plane so plant feet
+		# follow the slope without 8 extra physics raycasts per actor.
+		contact.y -= clampf((floor_normal.x*contact.x+floor_normal.z*contact.z)/maxf(.69,floor_normal.y),-.36,.36)
+		contact.y += lift*_moving_mix
+		_pose_leg(i,undo_body*contact)
+
+func _pose_leg(index: int,target: Vector3) -> void:
+	var chain: Array = _leg_chains[index]
+	var hip: Vector3 = chain[0]
+	var knee: Vector3 = chain[1]
+	var toe: Vector3 = chain[2]
+	var a := hip.distance_to(knee)
+	var b := knee.distance_to(toe)
+	var axis := hip.direction_to(target)
+	if axis.length_squared()<.01:
+		axis = hip.direction_to(toe)
+	var length := clampf(hip.distance_to(target),absf(a-b)+.015,a+b-.015)
+	var rest_axis := hip.direction_to(toe)
+	var bend := ((knee-hip) - rest_axis*rest_axis.dot(knee-hip)).normalized()
+	bend = (bend - axis*axis.dot(bend)).normalized()
+	if bend.is_zero_approx():
+		bend = axis.cross(Vector3.RIGHT).normalized()
+	var along := (a*a+length*length-b*b)/(2.0*length)
+	var socket := hip + axis*along + bend*sqrt(maxf(0.0,a*a-along*along))
+	var upper := Quaternion(hip.direction_to(knee),hip.direction_to(socket))
+	var shin := Quaternion(knee.direction_to(toe),socket.direction_to(hip+axis*length))
+	_skeleton.set_bone_pose_rotation(index*2,upper)
+	_skeleton.set_bone_pose_rotation(index*2+1,upper.inverse()*shin)
 
 func _build_visual() -> void:
 	_rig = Node3D.new()
@@ -368,6 +436,23 @@ func _build_visual() -> void:
 	_signal_mesh.material_override = _emitter
 	_signal_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_rig.add_child(_signal_mesh)
+	if art.has("chains"):
+		_leg_chains = art.chains
+		_skeleton = Skeleton3D.new()
+		_skeleton.name = "Gait"
+		_rig.add_child(_skeleton)
+		for i in _leg_chains.size():
+			var chain: Array = _leg_chains[i]
+			var hip: Vector3 = chain[0]
+			var knee: Vector3 = chain[1]
+			var joint := i*2
+			_skeleton.add_bone("Hip_%d"%i)
+			_skeleton.add_bone("Knee_%d"%i)
+			_skeleton.set_bone_parent(joint+1,joint)
+			_skeleton.set_bone_rest(joint,Transform3D(Basis.IDENTITY,hip))
+			_skeleton.set_bone_rest(joint+1,Transform3D(Basis.IDENTITY,knee-hip))
+			_skeleton.reset_bone_pose(joint)
+			_skeleton.reset_bone_pose(joint+1)
 	for component: Array in art.limbs:
 		var limb := MeshInstance3D.new()
 		limb.mesh = component[0]
@@ -376,3 +461,7 @@ func _build_visual() -> void:
 		limb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_limbs.append(limb)
 		_rig.add_child(limb)
+		if is_instance_valid(_skeleton):
+			limb.skeleton = limb.get_path_to(_skeleton)
+			limb.skin = _skeleton.create_skin_from_rest_transforms()
+			limb.custom_aabb = art.bounds

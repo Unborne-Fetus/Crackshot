@@ -3,10 +3,10 @@ extends RefCounted
 ## six distinct understories. Each vegetation surface carries its own color.
 const LARGE_NAMES := ["Amber Veilwoods","Iris Fans","Brine Chimneys","Ribbonwood Groves","Cinder Censers","Moonspindle Orchards"]
 const GROUND_NAMES := ["Citrine Bladegrass","Prism Sedge","Tide Reeds","Wine Fronds","Ember Scrub","Ghost Lamps"]
-const BARK := [Color("#635039"),Color("#514664"),Color("#2e5960"),Color("#57343e"),Color("#6c3f30"),Color("#474054")]
-const STEM := [Color("#aa723a"),Color("#896b9e"),Color("#3a8789"),Color("#af5d65"),Color("#bd7541"),Color("#755ea8")]
-const LEAF := [Color("#c89636"),Color("#9d76a7"),Color("#51b3a7"),Color("#be476c"),Color("#d1884c"),Color("#857dc2")]
-const TIP := [Color("#f4d57a"),Color("#e19ace"),Color("#a4e2bc"),Color("#f28fa4"),Color("#f7bd65"),Color("#b9c4fb")]
+const BARK := [Color("#635039"),Color("#514664"),Color("#2e5960"),Color("#4e3d45"),Color("#6c3f30"),Color("#474054")]
+const STEM := [Color("#aa723a"),Color("#896b9e"),Color("#3a8789"),Color("#86616d"),Color("#bd7541"),Color("#755ea8")]
+const LEAF := [Color("#c89636"),Color("#9d76a7"),Color("#51b3a7"),Color("#a75673"),Color("#d1884c"),Color("#857dc2")]
+const TIP := [Color("#f4d57a"),Color("#e19ace"),Color("#a4e2bc"),Color("#ca889b"),Color("#f7bd65"),Color("#b9c4fb")]
 const HEIGHTS := [Vector2(11,20),Vector2(6,13),Vector2(6.5,14),Vector2(13,23),Vector2(5,11),Vector2(8,18)]
 const WIDTH_RATIO := [Vector2(.50,.80),Vector2(.56,.81),Vector2(.31,.57),Vector2(.56,.91),Vector2(.55,.90),Vector2(.41,.69)]
 
@@ -48,15 +48,21 @@ func canopy(kind: int, material: Material) -> Mesh:
 				_tube(mesh,a,top,.10,.041,BARK[kind],STEM[kind],6)
 				_bell(mesh,top,top+Vector3.UP*.11+d*.08,.095,.20,kind)
 			_bell(mesh,Vector3(.01,.72,.03),Vector3(.04,.97,.06),.13,.32,kind)
-		3: # Airy grove of upright trunks and long curved red ribbon sails.
+		3: # Ribbonwoods: layered banners on curved branchlets, with an open trunk.
 			_trunk(mesh,proxy,Vector3(-.02,.35,.03),Vector3(.08,.82,.03),.075,kind)
 			for i in 6:
-				var d := _radial(i,6,.37)
+				var d := _radial(i,6,.37+float(i%3)*.06)
+				var lean := d.cross(Vector3.UP)
 				var joint := trunk+Vector3.UP*(.03+float(i%3)*.105)
-				var tip := joint+d*.42+Vector3.UP*(.17+float(i%3)*.033)
-				_tube(mesh,joint,tip,.027,.012,BARK[kind],LEAF[kind],5)
-				_frond(mesh,joint,tip,d.cross(Vector3.UP),.108,STEM[kind],TIP[kind],true)
-				_frond(mesh,tip,tip+d*.17+Vector3.DOWN*.21,d.cross(Vector3.UP),.085,LEAF[kind],TIP[kind],true)
+				var bend := joint+d*.22+Vector3.UP*(.14+float(i%3)*.033)
+				var tip := bend+d*(.22+.045*float(i%2))+lean*.078+Vector3.UP*.055
+				_tube(mesh,joint,bend,.036,.023,BARK[kind],STEM[kind],6)
+				_tube(mesh,bend,tip,.024,.009,STEM[kind],LEAF[kind],5)
+				_sail(mesh,bend-d*.02,tip+d*.13+Vector3.DOWN*.19,lean,.145,i,kind)
+				var twig := bend+d*.095-lean*.12
+				_tube(mesh,bend,twig,.016,.008,STEM[kind],STEM[kind],4)
+				_sail(mesh,twig,twig+d*.15-lean*.085+Vector3.DOWN*.23,lean,.092,i+1,kind)
+
 		4: # Heat-twisted wax blades and narrow brass seed spires.
 			_trunk(mesh,proxy,Vector3(0,.27,0),Vector3(.04,.53,0),.090,kind)
 			for i in 7:
@@ -127,9 +133,51 @@ func _radial(i: int,count: int,yaw: float) -> Vector3:
 	return Vector3(cos(a),0,sin(a))
 
 func _trunk(mesh: SurfaceTool, proxy: SurfaceTool, middle: Vector3, end: Vector3, radius: float, kind: int) -> void:
+	# A shared middle ring removes the old open seam between two differently
+	# oriented tubes. The fitted trunk proxy uses identical joined surfaces.
+	var rings: Array[PackedVector3Array] = []
+	var centers := [Vector3.ZERO,middle,end]
+	var widths := [radius,radius*.79,radius*.39]
+	var alignment := [middle.normalized(),end.normalized(),(end-middle).normalized()]
+	for j in 3:
+		var frame := Basis(Quaternion(Vector3.UP,alignment[j]))
+		var ring := PackedVector3Array()
+		for i in 7:
+			ring.append((centers[j] as Vector3)+frame*_radial(i,7,0.0)*float(widths[j]))
+		rings.append(ring)
 	for surface: SurfaceTool in [mesh,proxy]:
-		_tube(surface,Vector3.ZERO,middle,radius,radius*.79,BARK[kind],STEM[kind],6)
-		_tube(surface,middle,end,radius*.79,radius*.39,STEM[kind],BARK[kind],6)
+		for j in 2:
+			for i in 7:
+				var n := (i+1)%7
+				var low: Color = BARK[kind].lerp(STEM[kind],.16+float(i%3)*.11+float(j)*.15)
+				var high: Color = BARK[kind].lerp(STEM[kind],.31+float(i%2)*.13)
+				_triangle(surface,rings[j][i],rings[j][n],rings[j+1][i],low,low,high)
+				_triangle(surface,rings[j][n],rings[j+1][n],rings[j+1][i],low,high,high)
+
+func _sail(s: SurfaceTool,a: Vector3,b: Vector3,across: Vector3,width: float,roll: int,kind: int) -> void:
+	var rows: Array[PackedVector3Array] = []
+	var spread := [0.10,.76,1.0,.82,.29,0.022]
+	for j in spread.size():
+		var f := float(j)/float(spread.size()-1)
+		var anchor := a.lerp(b,f)+Vector3.UP*sin(f*PI)*width*.42
+		var span: float = spread[j]*width
+		var flare := across.rotated((b-a).normalized(),.35*sin(f*PI*.91+float(roll)*.8))
+		var left := anchor+flare*span
+		var right := anchor-flare*span*.89
+		rows.append(PackedVector3Array([left,anchor+Vector3.UP*(span*.19),right]))
+	for i in rows.size()-1:
+		var f := float(i)/float(rows.size()-2)
+		var contour: Color = LEAF[kind].lerp(TIP[kind],.23+f*.23+float(roll%3)*.09)
+		var rib: Color = LEAF[kind].darkened(.20-f*.08)
+		for j in 2:
+			var a1 := rows[i][j]
+			var a2 := rows[i][j+1]
+			var b1 := rows[i+1][j]
+			var b2 := rows[i+1][j+1]
+			var tone1 := rib if j==1 else contour
+			var tone2 := contour if j==1 else rib
+			_triangle(s,a1,a2,b1,tone1,tone2,tone1)
+			_triangle(s,a2,b2,b1,tone2,tone2,tone1)
 
 func _triangle(s: SurfaceTool,a: Vector3,b: Vector3,c: Vector3,ta: Color,tb: Color,tc: Color) -> void:
 	s.set_color(ta)

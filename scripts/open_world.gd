@@ -11,7 +11,7 @@ const FrontierLand = preload("res://scripts/frontier_landscape.gd")
 const FrontierOutposts = preload("res://scripts/frontier_outposts.gd")
 const FIELD_FINISH = preload("res://shaders/field_surfaces.gdshader")
 const WEB_INDEX_PATH := "res://generated/basin_index.bin"
-const WEB_INDEX_MAGIC := 0x42415331
+const WEB_INDEX_MAGIC := 0x42415332
 const WEB_INDEX_FIELDS := [&"_peak_bins",&"_basin_bins",&"_trail_bins",&"_site_bins",
 	&"_fort_cells",&"_fort_grade_bins",&"_fort_counts",&"_fort_tile_counts",&"_fort_original_counts",
 	&"_site_cells",&"_site_heights",&"_sign_links",&"_roads",&"_tunnels",&"_tunnel_bins",&"_tunnel_segments",
@@ -154,6 +154,7 @@ var _stream_queue: Array[Vector2i] = []
 var _coarse: Dictionary = {}
 var _coarse_queue: Array[Vector2i] = []
 var _dirty_coarse: Dictionary = {}
+var _dirty_proxy_groups: Dictionary = {}
 var _coarse_focus := Vector2i(-999,-999)
 var _encounter_keys: Dictionary = {}
 var _defeated: Dictionary = {}
@@ -898,31 +899,46 @@ func _tunnel_works(holder: Node3D,key: Vector2i,origin: Vector2) -> void:
 		_add_prop_collider(body,mesh.create_trimesh_shape(),Vector3.ZERO)
 
 func _index_road(a: Vector2,b: Vector2) -> void:
-	# Individually indexed short ribbons, so only the visible tiles rebuild.
 	var n := maxi(1,ceili(a.distance_to(b)/16.0))
 	var dir := (b-a).normalized()
+	var cross := dir.orthogonal()
+	var run: Array = []
 	for i in n:
 		var start := a.lerp(b,float(i)/n)
 		var end := a.lerp(b,float(i+1)/n)
 		var mid := (start+end)*0.5
 		var key := _cell(mid)
-		# Keep road paint out of outpost interiors and submerged routes.
-		if _water_depth(mid,key)>2.0 or fort_index_at(mid)>=0 or _in_tunnel(mid):
-			continue
-		var at_h := _base_height(mid,key)
-		var grade := absf(_raw_height(mid+dir*6.0)-_raw_height(mid-dir*6.0))/12.0
-		if at_h>230.0 or grade>0.29:
-			continue
-		var blocked := false
-		for site_id: int in _site_bins.get(key,_empty):
-			var center: Vector2 = POIS[site_id][1]
-			if mid.distance_squared_to(center)<pow(104.0 if site_id==HUB_SITE else 55.0,2):
-				blocked = true
-				break
-		if not blocked:
-			if not _roads.has(key):
-				_roads[key] = []
-			_roads[key].append([start,end,dir.orthogonal()])
+		# Mountain bores draw their own road deck. Suppress isolated slices
+		# where route clearance rejects most of a steep or submerged span.
+		var clear := _water_depth(mid,key)<=2.0 and fort_index_at(mid)<0 and not _in_tunnel(mid)
+		clear = clear and _base_height(mid,key)<=230.0 and absf(_raw_height(mid+dir*6.0)-_raw_height(mid-dir*6.0))/12.0<=0.29
+		if clear:
+			for site_id: int in _site_bins.get(key,_empty):
+				var center: Vector2 = POIS[site_id][1]
+				if mid.distance_squared_to(center)<pow(104.0 if site_id==HUB_SITE else 55.0,2):
+					clear = false
+					break
+		if clear:
+			run.append([start,end,cross])
+		else:
+			_store_road_run(run)
+			run.clear()
+	_store_road_run(run)
+
+func _store_road_run(run: Array) -> void:
+	if run.is_empty():
+		return
+	var first: Vector2 = run[0][0]
+	var last: Vector2 = run[-1][1]
+	var length := first.distance_to(last)
+	if length<37.0 and not (_in_tunnel(first) or _in_tunnel(last)):
+		return
+	for line: Array in run:
+		var a: Vector2 = line[0]
+		var b: Vector2 = line[1]
+		# Index by footprint, not midpoint; cell mesh clipping ensures only
+		# the owning tile draws that piece even while fine and coarse swap.
+		_index_item(_roads,a.min(b)-Vector2.ONE*5.05,a.max(b)+Vector2.ONE*5.05,line)
 
 func _index_features(a: Vector2,b: Vector2) -> void:
 	var length := a.distance_to(b)
@@ -1098,7 +1114,6 @@ func update_view(player_position: Vector3, ai_enabled: bool) -> void:
 	if center != _focus:
 		_focus = center
 		_stream_queue.clear()
-		_refresh_proxies(center)
 		for key: Vector2i in chunks.keys():
 			var diff: Vector2i = (key - center).abs()
 			if maxi(diff.x, diff.y) > VIEW_RADIUS + 1 and key not in _optics_cells:
@@ -1131,6 +1146,8 @@ func update_view(player_position: Vector3, ai_enabled: bool) -> void:
 					var key := center+Vector2i(x,y)
 					if maxi(absi(x),absi(y))==radius and _valid_cell(key) and (not chunks.has(key) or (radius<=SHOT_RADIUS and not colliders.has(key))):
 						_stream_queue.append(key)
+		_refresh_proxies(center)
+		_dirty_proxy_groups.clear()
 	# Web workloads share one main thread. Keep collision synchronous
 	# only for the immediate walk ring; spend one distant job at most.
 	var web := OS.has_feature("web")
@@ -1149,6 +1166,9 @@ func update_view(player_position: Vector3, ai_enabled: bool) -> void:
 		if web:
 			_web_next_coarse = now+135
 		_step_coarse(center)
+		if not _dirty_proxy_groups.is_empty():
+			_refresh_proxies(center,_dirty_proxy_groups)
+			_dirty_proxy_groups.clear()
 	_stream_fort_garrison(player_position,center)
 	_stream_commander(player_position)
 	_step_far_pursuit(ai_enabled)
@@ -1209,10 +1229,20 @@ func warm_optics(at: Vector3, direction: Vector3, scoped: bool) -> void:
 	# and one slot from the real garrison allow distant scope kills.
 	for key: Vector2i in wanted:
 		if not colliders.has(key):
+			var added_detail := not chunks.has(key)
 			_ensure_chunk(key)
 			_set_collision(key,true)
 			_warm_far_garrison(key)
+			var group := _coarse_key(key)
+			if added_detail and _coarse.has(group):
+				# Scoped tiles are isolated and can overlap the existing
+				# coarse mesh well away from the usual paced update ring.
+				_dirty_coarse.erase(group)
+				_build_coarse(group)
 			break
+	if _valid_cell(_focus) and not _dirty_proxy_groups.is_empty():
+		_refresh_proxies(_focus,_dirty_proxy_groups)
+		_dirty_proxy_groups.clear()
 
 func _warm_far_garrison(key: Vector2i) -> void:
 	var count := int(_fort_tile_counts.get(key,0))
@@ -1297,18 +1327,19 @@ func _build_coarse(key: Vector2i) -> void:
 				chunks.has(cell+Vector2i(0,-1)),chunks.has(cell+Vector2i(0,1))]
 			if true in borders:
 				vertex_count += _stitch_coarse_cell(surface,origin,start,step,borders,vertex_count)
-				horizon_roads.append_array(_roads.get(cell,_empty))
+				for road: Array in _roads.get(cell,_empty):
+					horizon_roads.append([road,origin,step*COARSE_RESOLUTION])
 				continue
 			for y in COARSE_RESOLUTION + 1:
 				for x in COARSE_RESOLUTION + 1:
 					var delta := Vector2(x,y)*step
 					var q := origin + delta
-					var h := maxf(_raw_height(q),WATER_LEVEL)
+					var h := _horizon_height(q)
 					var tint := _ground_color(q,h,cell,false)
 					if h == WATER_LEVEL:
 						tint = Color("#895586")
 					surface.set_color(tint)
-					surface.add_vertex(Vector3(local.x+delta.x,h-0.20,-local.y-delta.y))
+					surface.add_vertex(Vector3(local.x+delta.x,h,-local.y-delta.y))
 			for y in COARSE_RESOLUTION:
 				for x in COARSE_RESOLUTION:
 					var a := vertex_count+y * (COARSE_RESOLUTION + 1)+x
@@ -1317,19 +1348,22 @@ func _build_coarse(key: Vector2i) -> void:
 						surface.add_index(a+index)
 
 			vertex_count += (COARSE_RESOLUTION + 1)*(COARSE_RESOLUTION + 1)
-			horizon_roads.append_array(_roads.get(cell,_empty))
+			for road: Array in _roads.get(cell,_empty):
+				horizon_roads.append([road,origin,step*COARSE_RESOLUTION])
 	# Paint recognizable connected corridors from overlooks, not only near
 	# the avatar. Coarse ribbons sit on the coarse terrain approximation.
-	for data: Array in horizon_roads:
+	for entry: Array in horizon_roads:
+		var data: Array = entry[0]
 		var a: Vector2 = data[0]
 		var b: Vector2 = data[1]
 		var n: Vector2 = data[2] * 4.65
-		if _in_tunnel((a+b)*0.5):
-			continue
+		var origin: Vector2 = entry[1]
+		var extent: Vector2 = entry[2]
 		for q: Vector2 in [a-n,b-n,a+n,a+n,b-n,b+n]:
-			var local := q-start
+			var clamped := q.clamp(origin,origin+extent)
+			var local := clamped-start
 			surface.set_color(Color("#4a3c36"))
-			surface.add_vertex(Vector3(local.x,_interpolated_height(q,COARSE_RESOLUTION,true)+0.95,-local.y))
+			surface.add_vertex(Vector3(local.x,_interpolated_height(clamped,COARSE_RESOLUTION,true)+0.32,-local.y))
 			surface.add_index(vertex_count)
 			vertex_count += 1
 	if vertex_count > 0:
@@ -1363,7 +1397,7 @@ func _stitch_coarse_cell(surface: SurfaceTool,origin: Vector2,start: Vector2,ste
 						or (is_zero_approx(p.y) and borders[2]) or (is_equal_approx(p.y,extent) and borders[3])
 					var q := origin+p*step
 					var cell := _cell(q)
-					var h := _height_sample(q,cell) if shared else maxf(_raw_height(q),WATER_LEVEL)-0.20
+					var h := _height_sample(q,cell) if shared else _horizon_height(q)
 					var offset := q-start
 					surface.set_color(_ground_color(q,h,cell,shared))
 					surface.add_vertex(Vector3(offset.x,h,-offset.y))
@@ -1371,10 +1405,31 @@ func _stitch_coarse_cell(surface: SurfaceTool,origin: Vector2,start: Vector2,ste
 					emitted += 1
 	return emitted
 
+# A chunk can affect the T-junctions in a neighboring coarse group,
+# especially when optics asks for one remote tile outside the walking ring.
+func _invalidate_detail_lod(key: Vector2i) -> void:
+	for y in range(-1,2):
+		for x in range(-1,2):
+			var group := _coarse_key(key+Vector2i(x,y))
+			if _coarse.has(group):
+				_dirty_coarse[group] = true
+	var own := _coarse_key(key)
+	if _proxy_bins.has(own):
+		_dirty_proxy_groups[own] = true
+
+func _horizon_shared(q: Vector2) -> bool:
+	for offset: Vector2 in [Vector2(-.14,-.14),Vector2(-.14,.14),Vector2(.14,-.14),Vector2(.14,.14)]:
+		if chunks.has(_cell(q+offset)):
+			return true
+	return false
+
+func _horizon_height(q: Vector2) -> float:
+	return height_at(q) if _horizon_shared(q) else maxf(_raw_height(q),WATER_LEVEL)
+
 func _ensure_chunk(key: Vector2i) -> void:
 	if chunks.has(key):
 		return
-	_dirty_coarse[_coarse_key(key)] = true
+	_invalidate_detail_lod(key)
 	var holder := Node3D.new()
 	holder.name = "Frontier_%d_%d" % [key.x, key.y]
 	add_child(holder)
@@ -1565,7 +1620,7 @@ func _add_prop_collider(body: StaticBody3D, bounds: Shape3D, at: Vector3) -> voi
 	body.add_child(collision)
 
 func _forget_chunk(key: Vector2i) -> void:
-	_dirty_coarse[_coarse_key(key)] = true
+	_invalidate_detail_lod(key)
 	var holder: Node3D = chunks[key]
 	_drop_encounters(key)
 	_fort_sockets.erase(key)
@@ -1577,6 +1632,7 @@ func _forget_chunk(key: Vector2i) -> void:
 	_flora_collision.erase(key)
 	_terrain_samples.erase(key)
 	chunks.erase(key)
+	holder.hide()
 	holder.queue_free()
 
 func _drop_encounters(key: Vector2i) -> void:
@@ -2255,13 +2311,60 @@ func _build_corridor(holder: Node3D,key: Vector2i,origin: Vector2) -> void:
 	_flush_landscape(holder,land,"CorridorInfrastructure")
 
 func _ribbon(surface: SurfaceTool,origin: Vector2,a: Vector2,b: Vector2,cross: Vector2,lo: float,hi: float,tint: Color,lift: float) -> void:
-	for n in 4:
-		var start := a.lerp(b,n*0.25)
-		var end := a.lerp(b,(n+1)*0.25)
-		for p: Vector2 in [start+cross*lo,end+cross*lo,start+cross*hi,start+cross*hi,end+cross*lo,end+cross*hi]:
-			var ofs := p-origin
+	var extent := Vector2(minf(CELL,HALF-origin.x),minf(CELL,SIDE_METERS-origin.y))
+	var step := extent/SUBDIVISIONS
+	if step.x<.001 or step.y<.001:
+		return
+	var outline := PackedVector2Array([a+cross*lo,b+cross*lo,b+cross*hi,a+cross*hi])
+	var lower := outline[0]
+	var upper := lower
+	for q in outline:
+		lower = lower.min(q)
+		upper = upper.max(q)
+	var first := Vector2i(((lower-origin)/step).floor()).clamp(Vector2i.ZERO,Vector2i.ONE*(SUBDIVISIONS-1))
+	var last := Vector2i(((upper-origin)/step).floor()).clamp(Vector2i.ZERO,Vector2i.ONE*(SUBDIVISIONS-1))
+	for y in range(first.y,last.y+1):
+		for x in range(first.x,last.x+1):
+			var p := origin+Vector2(x,y)*step
+			var u := p+Vector2(step.x,0)
+			var v := p+Vector2(0,step.y)
+			var far := p+step
+			# Match the diagonal used by TerrainCollision instead of
+			# interpolating a wide road quad over it (which cuts into slopes).
+			_road_triangle(surface,outline,[p,v,u],origin,tint,lift)
+			_road_triangle(surface,outline,[v,far,u],origin,tint,lift)
+
+func _road_triangle(surface: SurfaceTool,outline: PackedVector2Array,tri: Array,origin: Vector2,tint: Color,lift: float) -> void:
+	var polygon := outline
+	for i in 3:
+		var a: Vector2 = tri[i]
+		var b: Vector2 = tri[(i+1)%3]
+		var dir := b-a
+		var clipped := PackedVector2Array()
+		for j in polygon.size():
+			var u := polygon[j]
+			var v := polygon[(j+1)%polygon.size()]
+			var ku := dir.cross(u-a)
+			var kv := dir.cross(v-a)
+			if ku<=0.0001:
+				clipped.append(u)
+			if (ku < 0.0) != (kv < 0.0):
+				clipped.append(u.lerp(v,ku/(ku-kv)))
+		polygon=clipped
+		if polygon.size()<3:
+			return
+	for i in range(1,polygon.size()-1):
+		var pa := polygon[0]
+		var pb := polygon[i]
+		var pc := polygon[i+1]
+		var turn := (pb-pa).cross(pc-pa)
+		if absf(turn)<0.00007:
+			continue
+		var points := [pa,pb,pc] if turn<0.0 else [pa,pc,pb]
+		for q: Vector2 in points:
+			var ofs := q-origin
 			surface.set_color(tint)
-			surface.add_vertex(Vector3(ofs.x,_rendered_height(p)+lift,-ofs.y))
+			surface.add_vertex(Vector3(ofs.x,_rendered_height(q)+lift,-ofs.y))
 
 func _rendered_height(p: Vector2) -> float:
 	return _interpolated_height(p,SUBDIVISIONS,false)
@@ -2313,7 +2416,7 @@ func _flush_landscape(holder: Node3D,land: RefCounted,label: String,bore: bool=f
 		cs.transform = Transform3D(data[0], data[1])
 		body.add_child(cs)
 
-func _refresh_proxies(center: Vector2i) -> void:
+func _refresh_proxies(center: Vector2i,only: Dictionary = {}) -> void:
 	var coarse := _coarse_key(center)
 	for group: Vector2i in _proxy_nodes.keys():
 		if maxi(absi(group.x-coarse.x),absi(group.y-coarse.y))>COARSE_RADIUS:
@@ -2323,13 +2426,13 @@ func _refresh_proxies(center: Vector2i) -> void:
 	for y in range(-COARSE_RADIUS,COARSE_RADIUS+1):
 		for x in range(-COARSE_RADIUS,COARSE_RADIUS+1):
 			var group := coarse+Vector2i(x,y)
-			if not _proxy_bins.has(group):
+			if not _proxy_bins.has(group) or (not only.is_empty() and not only.has(group)):
 				continue
 			var excluded: Array[int] = []
 			for i in _proxy_bins[group].size():
 				var p: Vector2 = _proxy_bins[group][i][0]
 				var diff := (_cell(p)-center).abs()
-				if maxi(diff.x,diff.y)<=VIEW_RADIUS:
+				if maxi(diff.x,diff.y)<=VIEW_RADIUS or chunks.has(_cell(p)):
 					excluded.append(i)
 			if _proxy_nodes.has(group):
 				if _proxy_exclusions[group]==excluded:

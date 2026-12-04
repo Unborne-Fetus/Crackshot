@@ -1,5 +1,6 @@
 extends StaticBody3D
 ## Fictional pulse sentry. Presentation/damage state are streamed with the district.
+const Awareness = preload("res://scripts/combat_awareness.gd")
 const MAX_HP := 145.0
 const LOCK_RANGE := 42.0
 const EMITTER_TIP := Vector3(0, 0.08, -1.67)
@@ -102,9 +103,12 @@ func _physics_process(delta: float) -> void:
 	if _battery>0.0:
 		_charge = 0.0
 		return
-	_charge += delta
+	var tell := 0.95 if low else 0.63
+	_charge = minf(tell,_charge+delta)
 	_core.scale = Vector3.ONE*(1.0+_charge*0.5)
-	if _charge<(0.95 if low else 0.42):
+	if _charge<tell or not Awareness.consume_turret_pulse(_player):
+		# A capped, visible charge keeps tracking while the shared cadence
+		# clears; the next tick still has to verify the actual sight line.
 		return
 	_charge = 0.0
 	_battery = 0.63
@@ -115,7 +119,10 @@ func _physics_process(delta: float) -> void:
 		_rayfx.global_transform = Transform3D(Basis(Quaternion(Vector3.UP,segment.normalized())).scaled_local(Vector3(0.046,segment.length(),0.046)),(muzzle+target)*0.5)
 	_rayfx.show()
 	pulse_count += 1
-	_player.call(&"take_damage",8.0)
+	if _player.has_method(&"take_damage_from"):
+		_player.call(&"take_damage_from",8.0,muzzle)
+	else:
+		_player.call(&"take_damage",8.0)
 
 static func build_pulse_head(holder: Node3D,hull: Color,trim: Color,pulse: Color,friendly: bool=false) -> MeshInstance3D:
 	var steel := hull.lightened(0.18)

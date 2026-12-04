@@ -9,6 +9,10 @@ class Actor extends CharacterBody3D:
 	var health := 1000.0
 	var is_crouched := false
 	var hits := 0
+	var damage_source := Vector3.INF
+	func take_damage_from(amount: float, origin: Vector3) -> void:
+		damage_source = origin
+		take_damage(amount)
 	func take_damage(amount: float) -> void:
 		health -= amount
 		hits += 1
@@ -44,6 +48,63 @@ func spawn(kind: int,at: Vector3,actor: Node3D) -> CharacterBody3D:
 	result.configure(kind,at,actor)
 	tile.add_child(result)
 	return result
+
+func check_gait(animal: Node3D,limbs: int) -> void:
+	var rig: Node3D = animal._rig
+	var skeleton: Skeleton3D = animal._skeleton
+	var leg_mesh: MeshInstance3D = animal._limbs[0]
+	expect(skeleton.get_bone_count()==limbs*2 and leg_mesh.skin.get_bind_count()==limbs*2
+		and leg_mesh.get_node(leg_mesh.skeleton)==skeleton, "each hip and knee drives one skinned mesh, not many draw calls")
+	var arrays := leg_mesh.mesh.surface_get_arrays(0)
+	var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+	expect(Array(weights).any(func(w: float) -> bool: return w>.40 and w<.57),"joint seam has blended weights rather than a split")
+	var raised := PackedFloat32Array()
+	raised.resize(limbs)
+	var asymmetry := 0.0
+	var contact_error := 0.0
+	var lower_twist := 0.0
+	var low_roll := 1.0
+	var high_roll := -1.0
+	var source_phase: float = animal._phase
+	for frame in 160:
+		animal._update_rig(1.0/60.0,2.3)
+		low_roll = minf(low_roll,rig.rotation.z)
+		high_roll = maxf(high_roll,rig.rotation.z)
+		var heights := []
+		for j in limbs:
+			var chain: Array = animal._leg_chains[j]
+			var tip := rig.transform * (skeleton.get_bone_global_pose(j*2+1) * (Vector3(chain[2])-Vector3(chain[1])))
+			var delta_y := tip.y-Vector3(chain[2]).y
+			heights.append(delta_y)
+			raised[j]=maxf(raised[j],delta_y)
+			contact_error=maxf(contact_error,-delta_y)
+			lower_twist=maxf(lower_twist,absf(skeleton.get_bone_pose_rotation(j*2+1).get_angle()))
+		asymmetry=maxf(asymmetry,absf(float(heights[0])-float(heights[1])))
+	expect(asymmetry>.13 and contact_error<.072 and lower_twist>.18,
+		"feet have alternating swing and a planted lower envelope with genuine knee bend %f %f %f"%[asymmetry,contact_error,lower_twist])
+	for lift: float in raised:
+		expect(lift>.17,"every individual foot lifts clearly during a stride")
+	expect(high_roll-low_roll>.075,"walking transfers visible mass side to side")
+	var eventual: float = animal._stride_phase
+	for frame in 140:
+		animal._update_rig(1.0/60.0,0.0)
+	expect(animal._moving_mix<.005 and is_equal_approx(eventual,animal._stride_phase) and animal._phase>source_phase,
+		"stopping a body blends to breathing idle without walking in place")
+
+func check_wings(animal: Node3D) -> void:
+	var minimum := 2.0
+	var maximum := -2.0
+	var glided := false
+	var flapped := false
+	for frame in 420:
+		animal._update_rig(1.0/60.0,5.6)
+		var rotation: float = animal._limbs[0].rotation.z
+		minimum=minf(minimum,rotation)
+		maximum=maxf(maximum,rotation)
+		glided = glided or animal._glide>.85
+		flapped = flapped or animal._glide<.15
+	expect(maximum-minimum>1.15 and glided and flapped and animal._rig.position.y>.31,
+		"Lumawing alternates obvious wingbeats and glides above its collider")
 
 func _run() -> void:
 	block(Vector3(0,-.5,0),Vector3(520,1,410))
@@ -98,9 +159,13 @@ func _run() -> void:
 		expect(valid,"capped lofts resolve finite unit shading normals")
 	for animal: CharacterBody3D in [ember,grazer,wing]:
 		var faces := 0
-		for component: MeshInstance3D in animal.get_node("FaunaSilhouette").get_children():
-			faces += component.mesh.get_faces().size() / 3
+		for component in animal.get_node("FaunaSilhouette").get_children():
+			if component is MeshInstance3D:
+				faces += component.mesh.get_faces().size() / 3
 		expect(faces>1000 and faces<4350,"articulated sculpt stays within its capped triangle budget")
+	check_gait(ember,8)
+	check_gait(grazer,4)
+	check_wings(wing)
 	await frames(3)
 	var snout: Vector3 = grazer.to_global(Vector3(0,.67,-.96))
 	var right: Vector3 = grazer.global_basis.x
@@ -109,8 +174,18 @@ func _run() -> void:
 	await frames(98)
 	expect(ember.behavior_state!=Fauna.State.CHASE and ember.behavior_state!=Fauna.State.WINDUP and actor.hits==0,"terrain occludes the territorial animal")
 	blocker.queue_free()
-	await frames(125)
-	expect(actor.hits>0,"Emberback approaches and attacks an exposed target through real physics")
+	var advanced := false
+	var matching_stride := false
+	var start: Vector3 = ember.global_position
+	var last_phase: float = ember._stride_phase
+	for i in 125:
+		await physics_frame
+		var moved := ember.global_position.distance_to(start)>.32
+		advanced = advanced or moved
+		matching_stride = matching_stride or (moved and ember._moving_mix>.77 and not is_equal_approx(last_phase,ember._stride_phase))
+		last_phase = ember._stride_phase
+	expect(advanced and matching_stride,"actual movement through physics advances the visible gait")
+	expect(actor.hits>0 and actor.damage_source.is_finite(),"real Emberback attack reports its damage origin")
 	ember.set_simulating(false)
 	actor.position = Vector3(80,0,2.1)
 	var counter := actor.hits

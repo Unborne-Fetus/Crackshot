@@ -26,21 +26,25 @@ static func _finish(surface: SurfaceTool) -> ArrayMesh:
 	surface.index()
 	return surface.commit()
 
-static func _tri(surface: SurfaceTool,a: Vector3,b: Vector3,c: Vector3,tint: Color) -> void:
+static func _tri(surface: SurfaceTool,a: Vector3,b: Vector3,c: Vector3,tint: Color,bind: Array=[],mix_weight: float=0.0) -> void:
 	var normal := (c-a).cross(b-a).normalized()
 	for p: Vector3 in [a,b,c]:
-		_vertex(surface,p,normal,tint)
+		_vertex(surface,p,normal,tint,bind,mix_weight)
 
-static func _vertex(surface: SurfaceTool,point: Vector3,normal: Vector3,tint: Color) -> void:
+static func _vertex(surface: SurfaceTool,point: Vector3,normal: Vector3,tint: Color,bind: Array=[],mix_weight: float=0.0) -> void:
+	if not bind.is_empty():
+		var bone: int = bind[0]
+		surface.set_bones(PackedInt32Array([bone,bone+1,0,0]))
+		surface.set_weights(PackedFloat32Array([1.0-mix_weight,mix_weight,0.0,0.0]))
 	surface.set_color(tint)
 	surface.set_normal(normal)
-	surface.add_vertex(point)
+	surface.add_vertex(point if bind.is_empty() else point+Vector3(bind[2]))
 
 ## Capped, closed taper along a bent spine. Broad and tall profiles can
 ## differ at each rib. A controlled offset lets the plates look eroded,
 ## rather than a row of identical cones.
 static func _loft(surface: SurfaceTool,points: Array, widths: Array, heights: Array,
-		top: Color, underside: Color,sides: int=10,distort: float=.10,seed: int=0) -> void:
+		top: Color, underside: Color,sides: int=10,distort: float=.10,seed: int=0,bind: Array=[]) -> void:
 	var rings: Array[PackedVector3Array] = []
 	for i in points.size():
 		var a: Vector3 = points[maxi(0,i-1)]
@@ -80,11 +84,11 @@ static func _loft(surface: SurfaceTool,points: Array, widths: Array, heights: Ar
 			var nxt := (j+1)%sides
 			for id: Vector2i in [Vector2i(i,j),Vector2i(i+1,j),Vector2i(i+1,nxt),
 				Vector2i(i,j),Vector2i(i+1,nxt),Vector2i(i,nxt)]:
-				_vertex(surface,rings[id.x][id.y],normals[id.x][id.y],pigments[id.x][id.y])
+				_vertex(surface,rings[id.x][id.y],normals[id.x][id.y],pigments[id.x][id.y],bind,0.0 if bind.is_empty() else float(bind[1][id.x]))
 	for j in sides:
 		var nxt := (j+1)%sides
-		_tri(surface,points[0],rings[0][j],rings[0][nxt],underside)
-		_tri(surface,points[-1],rings[-1][nxt],rings[-1][j],top)
+		_tri(surface,points[0],rings[0][j],rings[0][nxt],underside,bind,0.0 if bind.is_empty() else float(bind[1][0]))
+		_tri(surface,points[-1],rings[-1][nxt],rings[-1][j],top,bind,0.0 if bind.is_empty() else float(bind[1][-1]))
 
 static func _ellipsoid(surface: SurfaceTool,center: Vector3,dim: Vector3,top: Color,bottom: Color,seed: int=0) -> void:
 	var rings: Array = []
@@ -129,11 +133,11 @@ static func _emberback() -> Dictionary:
 				[.094,.19,.14,.012],[.065,.13,.08,.010],shell.lerp(copper,.16+.07*n),underside,11,.10,n)
 			var vent := Vector3(side*.30,bank-.092,z-.13)
 			_loft(lum,[vent,vent+Vector3(side*.087,-.026,-.038)],[.009,.005],[.016,.004],hot,Color("#b75d3d"),6,.04,n)
-	var limbs := []
+	var chains := []
+	var limb := _surface()
 	for row in 2:
 		for side: float in [-1.0,1.0]:
 			var pivot := Vector3(side*.25,.70,.44-.70*row)
-			var limb := _surface()
 			for pair in 2:
 				var z := .22-.44*pair
 				var front := row==1
@@ -142,16 +146,17 @@ static func _emberback() -> Dictionary:
 				var heel := Vector3(reach*1.20,-.29,z*2.05 + (.11 if not front else -.11))
 				var origin := Vector3(-side*.06,.02,z)
 				var front_tip := heel+Vector3(side*.108,-.395,-.13)
+				var bone := chains.size()*2
+				chains.append([pivot+origin,pivot+knee,pivot+front_tip,side,row*2+pair])
 				_loft(limb,[origin,origin.lerp(knee,.34),knee,heel.lerp(knee,.4),heel,front_tip],
-					[.137,.156,.111,.109,.067,.017],[.12,.118,.105,.073,.047,.019],shell,underside,10,.066,row*7+pair)
+					[.137,.156,.111,.109,.067,.017],[.12,.118,.105,.073,.047,.019],shell,underside,10,.066,row*7+pair,[bone,[0.0,0.0,.46,1.0,1.0,1.0],pivot])
 				_loft(limb,[origin.lerp(knee,.30),knee+Vector3(-side*.033,.075,0),
 					knee+Vector3(side*.042,-.02,z*.29),heel.lerp(knee,.53)],
-					[.086,.112,.089,.015],[.050,.067,.053,.017],copper.lerp(shell,.35),tissue,8,.06,pair)
+					[.086,.112,.089,.015],[.050,.067,.053,.017],copper.lerp(shell,.35),tissue,8,.06,pair,[bone,[0.0,.33,.60,1.0],pivot])
 				_loft(limb,[heel,front_tip+Vector3(-side*.031,.01,.028),front_tip+Vector3(-side*.10,-.008,-.015)],
-					[.040,.032,.008],[.032,.021,.008],shell,underside,7,.08,pair)
+					[.040,.032,.008],[.032,.021,.008],shell,underside,7,.08,pair,[bone,[1.0,1.0,1.0],pivot])
 
-			limbs.append([_finish(limb),pivot])
-	return {"body":_finish(body),"light":_finish(lum),"limbs":limbs}
+	return {"body":_finish(body),"light":_finish(lum),"limbs":[[_finish(limb),Vector3.ZERO]],"chains":chains,"bounds":AABB(Vector3(-1.8,-.35,-1.63),Vector3(3.6,2.04,3.48))}
 
 static func _glasshorn() -> Dictionary:
 	var body := _surface()
@@ -198,22 +203,23 @@ static func _glasshorn() -> Dictionary:
 		_ellipsoid(lum,Vector3(side*.374,.790,-.981),Vector3(.022,.023,.034),Color("#baddb0"),Color("#86ab9a"),8)
 		for j in 3:
 			_ellipsoid(body,Vector3(side*(.16+.032*j),.532+.021*j,-1.327+.022*j),Vector3(.05,.030,.032),throat,throat,j)
-	var limbs := []
+	var chains := []
+	var limb := _surface()
 	for row in 2:
 		for side: float in [-1.0,1.0]:
-			var limb := _surface()
 			var crouch := .05*float(row)
 			var hip := Vector3(side*.38,.60+crouch,.59-.99*row)
 			var knee := Vector3(side*.085,-.27,.08*(1.0-2.0*row))
 			var toe := Vector3(side*.103,-.54-crouch,-.13)
+			var bone := chains.size()*2
+			chains.append([hip,hip+knee,hip+toe,side,row])
 			_loft(limb,[Vector3(0,.22,0),Vector3(side*.034,.005,.013),knee,toe],
-				[.17,.21,.143,.129],[.19,.26,.16,.091],moss,throat,11,.10,row)
+				[.17,.21,.143,.129],[.19,.26,.16,.091],moss,throat,11,.10,row,[bone,[0.0,0.0,.47,1.0],hip])
 			for dig in 3:
 				var x := (float(dig)-1.0)*.10
 				_loft(limb,[toe+Vector3(x,.035,.096),toe+Vector3(x,0,-.07),toe+Vector3(x,-.017,-.15)],
-					[.047,.051,.017],[.048,.052,.015],horn,slate,7,.08,dig)
-			limbs.append([_finish(limb),hip])
-	return {"body":_finish(body),"light":_finish(lum),"limbs":limbs}
+					[.047,.051,.017],[.048,.052,.015],horn,slate,7,.08,dig,[bone,[1.0,1.0,1.0],hip])
+	return {"body":_finish(body),"light":_finish(lum),"limbs":[[_finish(limb),Vector3.ZERO]],"chains":chains,"bounds":AABB(Vector3(-.98,-.31,-1.55),Vector3(1.96,1.70,3.07))}
 
 static func _lumawing() -> Dictionary:
 	var body := _surface()

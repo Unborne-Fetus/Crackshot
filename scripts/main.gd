@@ -4,6 +4,11 @@ const MOBILE_TOUCH = preload("res://scripts/mobile_touch.gd")
 var touch_mode := false
 var touch_controls: CanvasLayer
 
+const DAMAGE_FEEDBACK = preload("res://scripts/damage_feedback.gd")
+var damage_feedback: Control
+var health_bar: ProgressBar
+var _last_wound_sound := -1000
+
 const PLAYER = preload("res://scripts/player.gd")
 const ARSENAL = preload("res://scripts/arsenal.gd")
 const ARENA = preload("res://scripts/arena.gd")
@@ -157,6 +162,7 @@ func _ready() -> void:
 	player.position = arena.spawn_point
 	add_child(player)
 	player.health_changed.connect(_health_changed)
+	player.damage_received.connect(_damage_received)
 	player.footstep.connect(_report_footstep)
 	player.died.connect(_player_died)
 	arsenal = ARSENAL.new()
@@ -885,7 +891,20 @@ W RANGES   E TUTORIAL   S STEALTH   N EXIT"
 func _health_changed(value: float) -> void:
 	if is_instance_valid(hp):
 		hp.text = "HP %03d" % ceili(maxf(0.0, value))
-		hp.modulate = GOLD if value < 35.0 else PAPER
+		hp.modulate = Color("#ff8873") if value < 35.0 else PAPER
+	if is_instance_valid(health_bar):
+		health_bar.value = value
+		health_bar.modulate = Color("#ff6655") if value<35.0 else Color("#91e5c8")
+	if is_instance_valid(damage_feedback):
+		damage_feedback.set_life(value)
+
+func _damage_received(amount: float, bearing: Vector2) -> void:
+	if is_instance_valid(damage_feedback):
+		damage_feedback.impact(amount,bearing)
+	var now := Time.get_ticks_msec()
+	if is_instance_valid(arsenal) and now-_last_wound_sound>=155:
+		_last_wound_sound = now
+		arsenal.play_player_wound(player.health<35.0)
 
 func _player_died() -> void:
 	arena.open_world.clear_pursuers()
@@ -893,6 +912,8 @@ func _player_died() -> void:
 	_pause(true)
 
 func _start(use_world_entry: bool = true) -> void:
+	if is_instance_valid(damage_feedback):
+		damage_feedback.clear_impacts()
 	if dead:
 		if use_world_entry:
 			_deploy_base(true)
@@ -1162,6 +1183,10 @@ func _build_ui() -> void:
 	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(hud)
+	damage_feedback = DAMAGE_FEEDBACK.new()
+	damage_feedback.name = "IncomingDamage"
+	hud.add_child(damage_feedback)
+	damage_feedback.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	shield_overlay = Control.new()
 	shield_overlay.name = "ShieldOverlay"
 	shield_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1190,7 +1215,16 @@ func _build_ui() -> void:
 	magazine.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_place(magazine, Vector2(142, 7), Vector2(99, 25))
 	hp = _label(bottom, "HP 100", 12)
-	_place(hp, Vector2(12, 35), Vector2(53, 19))
+	_place(hp, Vector2(12, 34), Vector2(53, 17))
+	health_bar = ProgressBar.new()
+	health_bar.name = "HealthMeter"
+	health_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	health_bar.max_value = 100.0
+	health_bar.show_percentage = false
+	health_bar.add_theme_stylebox_override("background",_style(Color("#314452"),Color.TRANSPARENT,2))
+	health_bar.add_theme_stylebox_override("fill",_style(Color.WHITE,Color.TRANSPARENT,2))
+	bottom.add_child(health_bar)
+	_place(health_bar,Vector2(12,51),Vector2(55,4))
 	shield_label = _label(bottom, "E 0/5", 11, MUTED)
 	shield_label.name = "ShieldCharge"
 	_place(shield_label, Vector2(66, 35), Vector2(60, 19))
@@ -1275,7 +1309,7 @@ func _build_ui() -> void:
 	card.name = "MenuCard"
 	menu_card = card
 	_dock(card, Vector2(0.5, 0.5), Vector2(-250, -216), Vector2(500, 432))
-	_place(_label(card, "FIELD TEST 29    /    v%s" % version, 15, AQUA), Vector2(29, 26), Vector2(440, 25))
+	_place(_label(card, "FIELD TEST 30    /    v%s" % version, 15, AQUA), Vector2(29, 26), Vector2(440, 25))
 	title_label = _label(card, "CRACKSHOT", 58)
 	_place(title_label, Vector2(25, 65), Vector2(447, 73))
 	subhead = _label(card, "", 16, GOLD)

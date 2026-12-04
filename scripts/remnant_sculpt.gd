@@ -1,13 +1,13 @@
 extends RefCounted
 ## Reusable low-poly lofts follow the combat rig. Every solid part is batched
 ## in its owning joint. Per-enemy materials remain independent for damage cues.
-const HIDE := Color("#3b3034")
-const BONE := Color("#ad9381")
-const EDGE := Color("#716052")
-const RIM := Color("#c89470")
+const HIDE := Color("#362b35")
+const BONE := Color("#bb9b73")
+const EDGE := Color("#69534e")
+const RIM := Color("#d3a77b")
 const SHAFT := Color("#181d27")
-const CREST := Color("#b8ada0")
-const ROLES := [Color("#85aeb0"), Color("#bd7854"), Color("#9586a4")]
+const CREST := Color("#c3b2a0")
+const ROLES := [Color("#648a94"), Color("#af6758"), Color("#7a6990")]
 static var _cache: Dictionary = {}
 
 static func part(parent: Node3D, key: String, shape: int, side: float, paint: Material, coarse := false) -> MeshInstance3D:
@@ -31,66 +31,112 @@ static func _draw(s: SurfaceTool, key: String, shape: int, side: float, coarse: 
 	var dye: Color = ROLES[shape]
 	match key:
 		"ThoraxCarapace":
-			# Narrow waist, leather flank, shield-shaped mineral slab and dorsal sockets.
-			var breadth: float = [0.88,1.06,1.15][shape]
-			_loft(s,[Vector4(-.16,.19,.097,.028),Vector4(-.06,.136,.101,.015),Vector4(.09,.188,.129,.001),Vector4(.27,.247,.15,.002),Vector4(.39,.215,.134,.017),Vector4(.46,.095,.082,.031)],Vector3.ZERO,Vector3(breadth,1,1),Vector3.ZERO,HIDE,12,11)
-			_loft(s,[Vector4(-.11,.035,.033,.0),Vector4(-.04,.116,.073,.025),Vector4(.085,.171,.096,.018),Vector4(.209,.210,.083,.035),Vector4(.269,.117,.050,.047),Vector4(.319,.042,.029,.06)],Vector3(0,.075,-.095),Vector3(breadth,1,1.03),Vector3(-.13,0,0),dye.darkened(.32),10,32)
+			# These are predatory floaters, not armored bipeds. The upper mantle is
+			# a single broad shield suspended over a tapered, flexible underbody.
+			var breadth: float = [0.91,1.04,1.20][shape]
+			_loft(s,[Vector4(-.23,.082,.058,.119),Vector4(-.15,.142,.098,.093),Vector4(-.045,.184,.126,.053),Vector4(.11,.235,.164,.031),Vector4(.255,.286,.179,.001),Vector4(.385,.247,.162,.008),Vector4(.448,.104,.103,.052)],Vector3.ZERO,Vector3(breadth,1,1),Vector3(-.075,0,0),HIDE,12,11)
+			_loft(s,[Vector4(-.12,.038,.045,.0),Vector4(-.065,.122,.069,.026),Vector4(.055,.183,.077,.031),Vector4(.16,.228,.092,.039),Vector4(.26,.150,.056,.046),Vector4(.317,.053,.030,.049)],Vector3(0,.091,-.144),Vector3(breadth,1,1.03),Vector3(-.13,0,0),dye.darkened(.23),10,32)
+			# Joined gill folds, interrupted by the colored armor rather than
+			# stacked decor. The low-detail mesh retains the larger folds.
 			for flank: float in [-1, 1]:
-				for i in (2 if coarse else (3 if shape==0 else 4)):
-					_shell(s,Vector3(flank*(.137+i*.022),.017+i*.085,-.105),Vector3(.091,.031,.057),Vector3(.30,0,flank*(.44+i*.06)),BONE.lerp(dye,i*.11),34+i)
-			_shell(s,Vector3(0,.293,.119),Vector3(.13,.163,.104),Vector3(-.20,0,0),EDGE.lerp(dye,.20),9)
-			for r in (1 if coarse else 3):
-				_shell(s,Vector3(0,.162+.066*r,.192+.025*r),Vector3(.058,.055,.053),Vector3(-.35,0,0),CREST.lerp(dye,.35),39+r)
+				for i in (2 if coarse else 4):
+					var y := .019+i*(.101 if coarse else .060)
+					_shell(s,Vector3(flank*(.136+i*.028),y,-.111),Vector3(.095,.022,.052),Vector3(.51,0,flank*(.48+i*.13)),EDGE.lerp(RIM,.51-i*.07),36+i)
+				var crest_extent: float = [.065,.103,.143][shape]
+				_keel(s,Vector3(flank*.064,.282,.11),Vector3(flank*.185,.350,.151),
+					Vector3(flank*(.25+crest_extent),.274+crest_extent,.226),Vector3(.010,-.09,.066),.028,dye.lerp(EDGE,.31),31+int(flank))
+			_shell(s,Vector3(0,.307,.161),Vector3(.148,.153,.119),Vector3(-.35,0,0),dye.lerp(SHAFT,.26),9)
 		"BuriedMask":
-			# Sloped occiput and jaw tucked under an angular protective brow.
-			_loft(s,[Vector4(-.072,.020,.046,-.057),Vector4(-.035,.091,.096,-.029),Vector4(.036,.116,.133,.003),Vector4(.121,.145,.142,.030),Vector4(.194,.127,.107,.058),Vector4(.249,.046,.042,.101)],Vector3.ZERO,Vector3(1.0+(shape-1)*.08,1,1),Vector3(-.19,.012,0),HIDE.lerp(dye,.22),12,45)
-			# The orbit is recessed under a hood with three distinct brows; the
-			# scout's fork, the seer's sharp center and the bulwark's low visor.
-			var arch: float = [.042,.050,.036][shape]
-			_shell(s,Vector3(0,.109,-.115),Vector3(.139+.013*shape,arch,.059),
-				Vector3(.11+.12*shape,0,0),BONE.lerp(dye,.16),55)
-			if shape==1 and not coarse:
-				_hook(s,Vector3(0,.150,-.112),Vector3(0,.202,-.132),Vector3(0,.231,-.119),
-					.042,dye.lerp(CREST,.31),69)
+			# Exposed ivory prow below a recessed horizontal sensory organ.
+			# The prow bridges the visible head joint all the way to the chest.
+			var crown: float = [.218,.260,.298][shape]
+			_loft(s,[Vector4(-.13,.060,.069,.029),Vector4(-.070,.092,.106,-.003),Vector4(.005,.128,.145,-.020),Vector4(.085,.153,.156,.016),Vector4(.164,.146,.134,.054),Vector4(crown,.043,.052,.094)],Vector3.ZERO,Vector3(1.0+(shape-1)*.07,1,1),Vector3(-.19,.012,0),dye.darkened(.23),12,45)
+			_loft(s,[Vector4(-.082,.014,.023,-.035),Vector4(-.045,.077,.043,-.012),Vector4(.019,.128,.052,.014),Vector4(.067,.122,.046,.024),Vector4(.118,.062,.025,.052)],Vector3(0,-.038,-.134),Vector3(1.0,1.0,1.0),Vector3(-.58,0,0),BONE.darkened(.10),10,55)
+			_shell(s,Vector3(0,.133,-.093),Vector3(.151,.043,.097),Vector3(.22,0,0),dye.lerp(CREST,.27),54)
 			for flank: float in [-1,1]:
-				_shell(s,Vector3(flank*.089,.013,-.115),Vector3(.042,.067,.046),Vector3(-.27,flank*.19,flank*.31),BONE.lerp(dye,.24),47+int(flank))
-				_shell(s,Vector3(flank*.107,.168,.052),Vector3(.041,.091,.114),Vector3(-.40,flank*.14,flank*-.36),EDGE.lerp(dye,.35),51)
-				if shape==2:
-					_hook(s,Vector3(flank*.113,.166,.074),Vector3(flank*.151,.232,.129),Vector3(flank*.169,.291,.142),.044,BONE.lerp(dye,.23),77)
-				elif shape==0:
-					_hook(s,Vector3(flank*.09,.167,.095),Vector3(flank*.105,.203,.166),Vector3(flank*.095,.212,.204),.028,EDGE.lerp(dye,.44),88)
+				var lift: float = [.010,.171,.068][shape]
+				var spread: float = [.155,.089,.243][shape]
+				_keel(s,Vector3(flank*.075,.070,.059),Vector3(flank*.144,.138,.056),
+					Vector3(flank*spread,.168+lift,.226-shape*.022),Vector3(-flank*.032,-.077,.075),.036,BONE.lerp(dye,.42),55+shape)
+				_shell(s,Vector3(flank*.11,.015,-.09),Vector3(.028,.066,.047),Vector3(.10,flank*.21,flank*.46),EDGE,39)
+				# Split feeding plates sweep back under the bright upper snout.
+				# Seen in silhouette from the side, this is a predatory mouth,
+				# not a helmet with a human jaw strapped into it.
+				_hook(s, Vector3(flank*.079,-.015,-.107),Vector3(flank*.115,-.078,-.176),
+					Vector3(flank*.032,-.112,-.220+shape*.016),.040,RIM.lerp(dye,.20),63+int(flank))
+				if not coarse:
+					_hook(s, Vector3(flank*.092,-.027,-.099),Vector3(flank*.145,-.044,-.13),
+						Vector3(flank*.129,-.078,-.190),.021,BONE.lerp(dye,.23),67+int(flank))
 		"ShoulderSaddle":
-			var volume := 1.0+(shape-1)*.13
-			_loft(s,[Vector4(-.181,.042,.044,.009),Vector4(-.119,.058,.064,.018),Vector4(-.044,.07,.079,.004),Vector4(.038,.107,.107,.016),Vector4(.092,.069,.063,.005)],Vector3(side*.041,0,0),Vector3(volume,1,1),Vector3(-.08,0,side*.27),HIDE.lerp(dye,.20),10,15)
-			_shell(s,Vector3(side*.090,.021,-.021),Vector3(.084*volume,.108*volume,.113),Vector3(.25,side*.19,side*.67),dye.darkened(.16),25)
-			if shape==1:
-				_hook(s,Vector3(side*.096,.053,.035),Vector3(side*.126,.127,.085),Vector3(side*.174,.142,.143),.042,RIM,76)
-			elif shape==2:
-				_shell(s,Vector3(side*.135,.016,.012),Vector3(.041,.137,.081),Vector3(.17,0,side*.19),BONE.lerp(dye,.48),57)
+			# The scout is shaped like one swept wing. The heavy fan has a
+			# visibly different tall/blunt shield, even when using the crowd LOD.
+			var volume: float = [1.0,1.04,1.17][shape]
+			_loft(s,[Vector4(-.205,.040,.047,.018),Vector4(-.146,.065,.075,.036),Vector4(-.056,.089,.098,.020),Vector4(.032,.119,.126,.018),Vector4(.105,.067,.067,.021)],Vector3(-side*.016,0,0),Vector3(volume,1,1),Vector3(-.22,0,side*.24),HIDE.lerp(dye,.13),10,15)
+			if shape==0:
+				_keel(s,Vector3(-side*.056,.029,-.103),Vector3(side*.102,.086,.015),Vector3(side*.290,.034,.242),
+					Vector3(-side*.04,-.125,.076),.034,dye.lerp(CREST,.05),72)
+			else:
+				_keel(s,Vector3(-side*.071,.039,-.110),Vector3(side*.108,.105,.005),Vector3(side*(.105+shape*.070),.165+shape*.012,.137),
+					Vector3(-side*.029,-.117-shape*.044,.098),.036+shape*.017,dye.lerp(CREST,.15),72+shape)
+				if shape==2:
+					_keel(s,Vector3(side*.022,.039,-.101),Vector3(side*.168,.067,-.071),Vector3(side*.215,-.024,.110),
+						Vector3(-side*.052,-.121,.060),.034,BONE.lerp(dye,.33),84)
+			if not coarse:
+				_keel(s,Vector3(side*.023,.057,-.105),Vector3(side*.127,.071,-.009),Vector3(side*.164,.055,.089),
+					Vector3(-side*.019,-.047,.008),.020,BONE.lerp(dye,.20),75)
 		"FoldedReach":
-			_loft(s,[Vector4(-.276,.033,.035,-.037),Vector4(-.222,.035,.052,-.029),Vector4(-.129,.063,.066,-.014),Vector4(-.063,.069,.055,-.013),Vector4(.010,.040,.046,.012)],Vector3(side*.022,0,0),Vector3.ONE,Vector3(-.07,0,side*.14),HIDE.lerp(dye,.13),10,62)
-			_shell(s,Vector3(side*.036,-.11,-.054),Vector3(.054,.122,.046),Vector3(.20,0,side*.15),dye.darkened(.15),71)
-			for n in (1 if coarse else 3):
-				var x := (n-1)*.036
-				_hook(s,Vector3(x,-.244,-.040),Vector3(x,-.292,-.053),Vector3(x*.90,-.308-absf(x)*.19,-.087),.018,CREST.darkened(.27),66+n)
+			_loft(s,[Vector4(-.291,.034,.035,-.049),Vector4(-.237,.059,.059,-.037),Vector4(-.147,.076,.068,-.019),Vector4(-.066,.069,.066,-.014),Vector4(.023,.041,.040,.012)],Vector3(side*.013,0,0),Vector3.ONE,Vector3(-.15,0,side*.11),HIDE.lerp(dye,.16),10,62)
+			_keel(s,Vector3(-side*.017,-.061,-.082),Vector3(side*.066,-.081,-.049),Vector3(side*.059,-.273,-.097),
+				Vector3(-side*.047,-.098,-.017),.046,dye.darkened(.14),71)
+			for n in (2 if coarse else 3):
+				var x := (float(n)-.86)*.040
+				_hook(s,Vector3(x,-.247,-.046),Vector3(x*1.16,-.298,-.092),Vector3(x*.74,-.321-absf(x)*.23,-.130),.021,BONE.darkened(.12),66+n)
 		"SplitMantle":
-			# Low, folded lower half; closer silhouette suggests biological tendon
-			# but never reads as the training mannequin's upright walking legs.
-			_loft(s,[Vector4(-.502,.018,.032,.105),Vector4(-.405,.058,.058,.098),Vector4(-.291,.101,.092,.025),Vector4(-.171,.089,.102,-.034),Vector4(-.067,.094,.079,.010),Vector4(.013,.061,.067,.051)],Vector3(side*.023,0,0),Vector3(1.0+shape*.08,1,1),Vector3(-.20,0,side*.13),HIDE.lerp(dye,.10),10,81)
-			for i in (1 if coarse else 3):
-				_shell(s,Vector3(side*(.054+i*.011),-.111-.106*i,.012+.018*i),Vector3(.081-i*.012,.101-i*.012,.078-i*.008),Vector3(-.4,side*.20,side*.28),dye.lerp(EDGE,.35),91+i)
+			# Thick upper lobe mates with the body. The broader membrane has
+			# real folded volume and tapers backward, rather than dangling sticks.
+			_loft(s,[Vector4(-.55,.010,.022,.162),Vector4(-.43,.048,.057,.145),Vector4(-.291,.088,.106,.082),Vector4(-.182,.108,.113,.024),Vector4(-.049,.104,.096,-.029),Vector4(.075,.071,.074,-.036)], Vector3(-side*.020,0,-.028),Vector3(1.0+shape*.07,1,1),Vector3(-.075,0,side*.04),HIDE.lerp(dye,.29),10,81)
+			_keel(s,Vector3(-side*.059,-.02,-.048),Vector3(side*.094,-.201,.040),Vector3(side*.069,-.467,.200),
+				Vector3(-side*.102,-.239,.110),.049,dye.lerp(EDGE,.28),89)
+			for i in (1 if coarse else 2):
+				_shell(s,Vector3(side*(.066+i*.007),-.106-.131*i,.037+.073*i),Vector3(.062-i*.009,.097-i*.013,.058-i*.006),Vector3(-.43,side*.25,side*.12),dye.darkened(.17),91+i)
 		"ShedMantle":
-			_hook(s,Vector3.ZERO,Vector3(side*.037,-.156,.053),Vector3(side*.053,-.315,.14),.063,HIDE.lerp(dye,.28),97+shape)
+			_keel(s,Vector3.ZERO,Vector3(side*.056,-.094,.067),Vector3(side*.079,-.230,.249),Vector3(-side*.065,-.106,.114),.026,HIDE.lerp(dye,.30),97+shape)
 		"VeiledEyes":
+			# Amber or ice breaks through a dark recessed seam. Readable at
+			# range but deliberately much smaller than the actual skull.
 			for flank: float in [-1,1]:
-				_shell(s,Vector3(flank*.058,.075,-.139),Vector3(.039,.010,.014),Vector3(.10,0,flank*.20),dye,108)
+				_keel(s,Vector3(flank*.023,.073,-.157),Vector3(flank*.080,.095,-.157),Vector3(flank*.129,.094,-.122),
+					Vector3(flank*.004,-.020,-.006),.008,dye.lerp(CREST,.66),108)
 		"AshSeam":
 			for i in (2 if shape==0 else 3):
-				var y := .135+i*.045
-				_shell(s,Vector3(.011-.006*i,y,-.186+(i-1)*.013),Vector3(.017,.028,.015),Vector3(-.14,0,.17),dye,115+i)
+				_shell(s,Vector3(.005-i*.003,.118+i*.046,-.197+(i-1)*.012),Vector3(.013,.023,.017),Vector3(-.14,0,.12),dye.lerp(RIM,.30),115+i)
 		"GlandShell":
 			for flank: float in [-1,1]:
-				_hook(s,Vector3(flank*.026,.042,.075),Vector3(flank*.071,.025,.017),Vector3(flank*.055,.015,-.035),.030,BONE.lerp(dye,.33),121)
+				_hook(s,Vector3(flank*.031,.058,.090),Vector3(flank*.074,.031,.017),Vector3(flank*.047,.009,-.060),.036,BONE.lerp(dye,.33),121)
+
+# The bones have explicitly shaped faces and rounded bevels rather than edge-thin
+# billboards. This creates a calm large shape plus a bright directional edge.
+static func _keel(s: SurfaceTool,a: Vector3,b: Vector3,tip: Vector3,span: Vector3,
+		thick: float,ink: Color,seed_value: int) -> void:
+	var axis := (tip-a).normalized()
+	var out := axis.cross(span).normalized()
+	var across := span.normalized()
+	var rings: Array[PackedVector3Array] = []
+	for i in 5:
+		var u := float(i)/4.0
+		var p := a.lerp(b,u).lerp(b.lerp(tip,u),u)
+		var sheet := sin(PI*u)*.38+.62*(1.0-u)
+		var width := span.length()*sheet+.003
+		var roundness := thick*(sin(PI*u)*.75 + (1.0-u)*.55)+.002
+		var ring := PackedVector3Array()
+		for j in 8:
+			var t := TAU*float(j)/8.0
+			ring.append(p+across*(cos(t)*width)+out*(sin(t)*roundness))
+		# _faces expects the same ring orientation as the upright loft.
+		if across.cross(out).dot(axis)>0.0:
+			ring.reverse()
+		rings.append(ring)
+	_faces(s,rings,ink,seed_value)
 
 static func _shell(s: SurfaceTool,at: Vector3,size: Vector3,angles: Vector3,ink: Color,seed_value: int) -> void:
 	_loft(s,[Vector4(-.92,.23,.45,.04),Vector4(-.58,.83,.86,-.04),Vector4(.08,1.0,.95,.0),Vector4(.57,.75,.66,.0),Vector4(.92,.30,.31,.14)],at,size,angles,ink,8,seed_value)
@@ -119,7 +165,9 @@ static func _loft(s: SurfaceTool,bands: Array[Vector4],at: Vector3,stretch: Vect
 		var ring := PackedVector3Array()
 		for j in sides:
 			var t := TAU*float(j)/sides
-			var r := .97+.08*sin(float(j)*53.0+float(k)*23.0+seed_value*.71)
+			# Favor coherent growth shaping between loft rings; one noisy offset
+			# per vertex used to leave striped, arbitrarily pinched normals.
+			var r := .983+.041*sin(t*3.0+seed_value*.69)+.016*cos(t*5.0+float(k)*.68)
 			var local := Vector3(cos(t)*band.y*r,band.x+(r-.97)*band.y*.17,sin(t)*band.z*r+band.w)
 			ring.append(at+basis*(local*stretch))
 		rings.append(ring)
@@ -135,8 +183,8 @@ static func _faces(s: SurfaceTool,rings: Array[PackedVector3Array],ink: Color,se
 		for j in sides:
 			var theta := TAU * j / float(sides)
 			var progression := float(i)/float(steps)
-			var wear := .5+.5*sin(theta*2.0 + progression*2.7 + float(seed_value)*.36)
-			var pigment := shade.lerp(ink,.41+.39*progression).lerp(CREST,wear*.06)
+			var wear := .5+.5*sin(theta + progression*.87 + float(seed_value)*.36)
+			var pigment := shade.lerp(ink,.54+.31*progression).lerp(CREST,wear*.09)
 			pigment.a=1.0
 			row.append(pigment)
 		pigments.append(row)

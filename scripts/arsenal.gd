@@ -125,6 +125,10 @@ var _melee_input_retry := 0.0
 var _aerial_start := Vector3.ZERO
 var _aerial_landing := Vector3.ZERO
 var _aerial_blocked := false
+const CLIMB_POSE = preload("res://scripts/climb_pose.gd")
+var _climb_phase := .24
+var _climb_blend := 0.0
+var _climb_contact := -1
 var _glove: Node3D
 var _melee_boot: Node3D
 var _melee_palm: Node3D
@@ -416,6 +420,8 @@ func _physics_process(delta: float) -> void:
 		return
 	_role_clock += delta
 	var has_pointer: bool = is_instance_valid(_camera) and (touch_input or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED) and not input_suspended
+	if _climb_active():
+		has_pointer = false
 	if has_pointer:
 		# Changing weapons wins over a pending trigger on the outgoing weapon.
 		for i: int in range(WEAPON_ACTIONS.size()):
@@ -533,6 +539,41 @@ func _process(delta: float) -> void:
 		_view.rotation = stock_pose.weapon_rot
 	_apply_finisher_hands()
 	_update_utility_hand(delta)
+	_apply_climb_hands(delta)
+
+func _climb_active() -> bool:
+	return is_instance_valid(_actor) and ((("is_wall_climbing" in _actor) and _actor.get(&"is_wall_climbing"))
+		or (("is_ladder_climbing" in _actor) and _actor.get(&"is_ladder_climbing")))
+
+func _apply_climb_hands(delta: float) -> void:
+	if not is_instance_valid(_grab_glove) or not is_instance_valid(_melee_palm):
+		return
+	var climbing := _climb_active() and active and not input_suspended and not is_melee_active() and _breach_hand_time<=0.0
+	var ladder := climbing and ("is_ladder_climbing" in _actor) and bool(_actor.get(&"is_ladder_climbing"))
+	var axis := float(_actor.get(&"ladder_climb_axis")) if ladder and "ladder_climb_axis" in _actor else 1.0
+	_climb_blend = move_toward(_climb_blend,1.0 if climbing else 0.0,delta*(12.0 if climbing else 9.0))
+	_view.visible = _climb_blend<.92
+	if _climb_blend<=0.0 or is_melee_active() or _breach_hand_time>0.0:
+		return
+	_view.position += Vector3(.03,-.63,.14)*smoothstep(0.0,1.0,_climb_blend)
+	if climbing and absf(axis)>.04:
+		_climb_phase = fposmod(_climb_phase + delta*(1.68 if ladder else 1.91)*absf(axis),1.0)
+		var contact := floori(_climb_phase*2.0)
+		if contact!=_climb_contact:
+			_climb_contact = contact
+			_play_sound(&"rung" if ladder else &"wall_grip",1.0,-23.0)
+	var left := CLIMB_POSE.sample(-1.0,_climb_phase,ladder,axis<0.0)
+	var right := CLIMB_POSE.sample(1.0,_climb_phase,ladder,axis<0.0)
+	_grab_glove.position = Vector3(-.36,-.82,-.41).lerp(left.at,smoothstep(0.0,1.0,_climb_blend))
+	_melee_palm.position = Vector3(.36,-.82,-.41).lerp(right.at,smoothstep(0.0,1.0,_climb_blend))
+	_grab_glove.rotation = left.rot
+	_melee_palm.rotation = right.rot
+	for i in _grab_fingers.size():
+		_grab_fingers[i].rotation.x = float(left.curl)*(.85+.05*i)
+	_grab_glove.show()
+	_melee_palm.show()
+	_glove.hide()
+	_utility_hand.hide()
 
 static func _handling_reload(index: int,t: float) -> Vector3:
 	var seat := smoothstep(0.05,0.31,t)*(1.0-smoothstep(0.69,1.0,t))
@@ -992,6 +1033,8 @@ func _resolve_melee_hit() -> void:
 		_puff(sparkle, Color("#ffad69"), 0.07, 0.18, 1.8)
 
 func fire_weapon() -> bool:
+	if _climb_active():
+		return false
 	if _sprint_blocks_fire() or is_grenade_prepared():
 		_pending_fire_remaining = 0.0
 		return false
@@ -1937,7 +1980,13 @@ func _build_audio() -> void:
 		&"charge": _sound_sample(0.32, 420.0, 1.5, 0.05, true),
 		&"close_impact": _sound_sample(0.16,82.0,6.7,0.70,false,1),
 		&"critical": _sound_sample(0.19,510.0,7.6,0.24,false,2),
+		&"wound": _sound_sample(0.19,57.0,6.1,0.38,false,1),
+		&"rung": _sound_sample(0.10,225.0,7.1,0.58,false,2),
+		&"wall_grip": _sound_sample(0.12,94.0,8.5,0.76,false,1),
 	}
+
+func play_player_wound(critical_health: bool) -> void:
+	_play_sound(&"wound",.76 if critical_health else .98,-7.0)
 
 func _sound_sample(seconds: float, pitch: float, decay: float, noise_mix: float, rising: bool = false, character: int = 0) -> AudioStreamWAV:
 	var sample := AudioStreamWAV.new()

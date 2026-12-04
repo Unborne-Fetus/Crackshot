@@ -24,7 +24,9 @@ const EXIT_RANGE := 625.0
 const USE_RANGE := 12.0
 const SITE_IDS := [1,6,12,16,34,23]
 const PROFILE_IDS := [0,1,2,6,4,8]
-const SUMMIT_Y := 15.52
+const FLOOR_HEIGHT := 3.5
+const FLOOR_COUNTS := [12,16,20,24,27,30]
+const LADDER_Z := 10.0
 const MINT := Color("#75ffe5")
 const AMBER := Color("#ffa256")
 const PAD_TOP := 0.16
@@ -55,14 +57,14 @@ func setup(terrain: Node3D) -> void:
 		# terrain moves. Use a saved ID, never an approximate map coordinate.
 		var id := StringName("basin_relay_%02d"%index)
 		var title := String(poi[0]).capitalize()+" Relay"
-		var record := {"id":id,"title":title,"map":candidate.map,"ground":candidate.ground,"site":index}
+		var record := {"id":id,"title":title,"map":candidate.map,"ground":candidate.ground,"site":index,"floors":FLOOR_COUNTS[SITE_IDS.find(index)]}
 		_records.append(record)
 		_items[id]=record
 
 func records() -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
 	for row in _records:
-		result.append({"id":row.id,"title":row.title,"map":row.map,"unlocked":_unlocked.has(row.id)})
+		result.append({"id":row.id,"title":row.title,"map":row.map,"floors":row.floors,"unlocked":_unlocked.has(row.id)})
 	return result
 
 func get_title(id: StringName) -> String:
@@ -189,7 +191,7 @@ func _physics_process(delta: float) -> void:
 		for id: StringName in _bosses:
 			var boss: RelayCommander = _bosses[id]
 			var relative := player.global_position-boss.summit_center
-			boss.active = boss.enabled and bool(player.get("active")) and relative.y>=-0.24 and relative.y<12.0 and absf(relative.x)<8.0 and absf(relative.z)<12.7
+			boss.active = boss.enabled and bool(player.get("active")) and relative.y>=-0.24 and relative.y<12.0 and absf(relative.x-1.92)<5.0 and absf(relative.z-2.0)<9.1
 
 func update_view(at: Vector3,force: bool=false) -> void:
 	if not force and _focus!=Vector3.INF and at.distance_squared_to(_focus)<=16.0*16.0:
@@ -241,6 +243,23 @@ func _part(parent: Node3D,key: String,size: Vector3,at: Vector3,tint: Color,soli
 		parent.add_child(fixture)
 	return visual
 
+func summit_height(row: Dictionary) -> float:
+	return PAD_TOP + FLOOR_HEIGHT*int(row.floors)
+
+func _repeat_boxes(parent: Node3D, label: String, size: Vector3, tint: Color,
+		poses: Array[Transform3D], energy: float=0.0) -> void:
+	var batch := MultiMesh.new()
+	batch.transform_format = MultiMesh.TRANSFORM_3D
+	batch.mesh = _mesh(size,tint,energy)
+	batch.instance_count = poses.size()
+	for i in poses.size():
+		batch.set_instance_transform(i,poses[i])
+	var part := MultiMeshInstance3D.new()
+	part.name = label
+	part.multimesh = batch
+	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(part)
+
 func _build_tower(row: Dictionary) -> void:
 	var hub := StaticBody3D.new()
 	hub.name = "Waypoint_%s"%row.id
@@ -253,38 +272,59 @@ func _build_tower(row: Dictionary) -> void:
 	_part(hub,"LandingStripe",Vector3(2.2,.028,2.0),Vector3(-3.3,PAD_TOP+.013,10.30),Color("#3c6967"))
 	var pad_map: Vector2 = row.map
 	var toe: float = _world._rendered_height(pad_map+Vector2(-3.03,-16.9))-float(row.ground)
-	_ramp(hub,Vector3(-3.03,toe+.06,16.9),Vector3(-3.03,PAD_TOP,12.0),-1)
+	# Stagger short ground treads to the travel apron; no sloped approach.
+	var tread_rise := absf(PAD_TOP-toe)
+	var step_count := maxi(6,ceili(tread_rise/.24))
+	for step in step_count:
+		var y := lerpf(toe+.10,PAD_TOP,float(step+1)/step_count)
+		var depth := 5.1/step_count
+		_part(hub,"ApronTread",Vector3(3.4,1.3,depth+.02),
+			Vector3(-3.03,y-.65,17.20-(step+.5)*depth),TRACE_TINT,true)
+	var summit := summit_height(row)
+	var floors: int = row.floors
 	var paint := Color("#3e5060")
 	for side: float in [-1,1]:
 		for z: float in [-8.3,8.3]:
-			_part(hub,"Leg",Vector3(.62,15.7,.62),Vector3(side*5.06,7.9,z),paint,true)
-			_part(hub,"LegStripe",Vector3(.135,13.7,.11),Vector3(side*5.43,7.9,z+.31),AMBER,false,.20)
-	_part(hub,"Mast",Vector3(.76,SUMMIT_Y,.76),Vector3(0,SUMMIT_Y*.5,-.25),paint,true)
-	for i in 4:
-		var x := -3.03 if i%2==0 else 3.03
-		var z := 8.10 if i%2==0 else -8.10
-		var bottom := Vector3(x,PAD_TOP+3.84*i,z)
-		var top := Vector3(x,PAD_TOP+3.84*(i+1),-z)
-		_ramp(hub,bottom,top,i)
-		if i<3:
-			_part(hub,"Switchback",Vector3(10.3,.44,3.61),Vector3(0,top.y-.22,top.z+signf(top.z)*1.52),paint,true)
-			_part(hub,"TurnRail",Vector3(10.1,1.15,.15),Vector3(0,top.y+.56,top.z+signf(top.z)*3.30),TRACE_TINT,true)
-	# Leave a real stairwell above the last flight. The south lip links
-	# the stair exit to the rooftop arena without blocking headroom.
-	_part(hub,"SummitDeck",Vector3(6.79,.82,18.66),Vector3(-1.97,SUMMIT_Y-.41,-.12),TRACE_TINT,true)
-	_part(hub,"SummitLanding",Vector3(4.03,.57,2.20),Vector3(3.42,SUMMIT_Y-.285,9.05),TRACE_TINT,true)
-	_part(hub,"SummitInnerRail",Vector3(.17,1.56,14.78),Vector3(1.44,SUMMIT_Y+.77,-1.92),paint,true)
-	_part(hub,"SummitExitRail",Vector3(10.8,1.66,.18),Vector3(0,SUMMIT_Y+.83,10.13),paint,true)
-	# Left and right parapets do not cross the stair exit at +Z.
+			_part(hub,"ContinuousTowerLeg",Vector3(.71,summit,.71),Vector3(side*5.06,summit*.5,z),paint,true)
+	_part(hub,"CentralMast",Vector3(.90,summit,.90),Vector3(0,summit*.5,-.25),paint,true)
+	# Offset the shaft outside the floor fronts. Travel stays clear even with
+	# full floors; side openings every five levels lead to physical rest bays.
+	_part(hub,"LadderLeft",Vector3(.12,summit+1.10,.15),Vector3(-.79,(summit+1.10)*.5,LADDER_Z),AMBER)
+	_part(hub,"LadderRight",Vector3(.12,summit+1.10,.15),Vector3(.79,(summit+1.10)*.5,LADDER_Z),AMBER)
+	var ladder := Marker3D.new()
+	ladder.name = "RelayLadder"
+	ladder.position = Vector3(0,PAD_TOP,LADDER_Z+.31)
+	ladder.set_meta(&"rise",summit-PAD_TOP)
+	hub.add_child(ladder)
+	ladder.add_to_group(&"relay_ladder")
+	var rungs: Array[Transform3D] = []
+	for i in ceili((summit+.6)/.43):
+		rungs.append(Transform3D(Basis.IDENTITY,Vector3(0,.24+i*.43,LADDER_Z)))
+	_repeat_boxes(hub,"LadderRungs",Vector3(1.53,.074,.10),Color("#c6ab81"),rungs)
+	var bands: Array[Transform3D] = []
+	var beacons: Array[Transform3D] = []
+	for floor in range(1,floors):
+		var y := PAD_TOP+floor*FLOOR_HEIGHT
+		_part(hub,"ServiceFloor_%02d"%floor,Vector3(10.1,.30,15.8),Vector3(0,y-.15,-.15),TRACE_TINT,true)
+		bands.append(Transform3D(Basis.IDENTITY,Vector3(0,y+.06,7.80)))
+		beacons.append(Transform3D(Basis.IDENTITY,Vector3(-1.06,y+.40,LADDER_Z+.04)))
+		if floor%5==0:
+			_part(hub,"LadderRest_%02d"%floor,Vector3(3.84,.34,3.05),Vector3(2.86,y-.17,9.48),TRACE_TINT,true)
+			_part(hub,"LadderRestRail",Vector3(.14,1.1,3.03),Vector3(4.80,y+.52,9.48),paint,true)
+			_part(hub,"LadderRestRail",Vector3(3.45,1.1,.13),Vector3(3.02,y+.52,11.01),paint,true)
+	_repeat_boxes(hub,"FloorFascias",Vector3(10.32,.14,.12),paint,bands)
+	_repeat_boxes(hub,"LadderMarkers",Vector3(.17,.15,.16),AMBER,beacons,.35)
+	# The only opening in the summit rail is aligned with the real ladder.
+	_part(hub,"SummitDeck",Vector3(10.50,.70,18.58),Vector3(0,summit-.35,-.09),TRACE_TINT,true)
 	for side: float in [-1,1]:
-		_part(hub,"SummitRailing",Vector3(.21,1.68,18.2),Vector3(side*5.26,SUMMIT_Y+.83,-.10),paint,true)
-	_part(hub,"SummitRailing",Vector3(10.55,1.68,.21),Vector3(0,SUMMIT_Y+.83,-9.44),paint,true)
-	_part(hub,"SummitRailing",Vector3(6.0,1.68,.21),Vector3(-2.27,SUMMIT_Y+.83,9.21),paint,true)
-	_part(hub,"SummitEdging",Vector3(10.44,.25,.165),Vector3(0,SUMMIT_Y-.06,9.335),MINT,false,.65)
+		_part(hub,"SummitSideRail",Vector3(.21,1.42,18.45),Vector3(side*5.27,summit+.71,-.09),paint,true)
+		_part(hub,"SummitFrontRail",Vector3(4.12,1.42,.20),Vector3(side*3.19,summit+.71,9.20),paint,true)
+	_part(hub,"SummitRearRail",Vector3(10.55,1.42,.21),Vector3(0,summit+.71,-9.41),paint,true)
+	_part(hub,"SummitEdging",Vector3(10.44,.16,.16),Vector3(0,summit-.08,9.21),MINT,false,.65)
 	# Tall lens clearly reads from an approach, without covering the arena.
-	_part(hub,"BeaconSpine",Vector3(.55,6.3,.56),Vector3(0,SUMMIT_Y+2.58,-9.40),paint,true)
-	_part(hub,"Crown",Vector3(3.4,.75,2.37),Vector3(0,SUMMIT_Y+5.72,-9.40),TRACE_TINT,true)
-	_part(hub,"BeaconLens",Vector3(2.46,.69,1.28),Vector3(0,SUMMIT_Y+6.28,-9.40),AMBER,false,1.65)
+	_part(hub,"BeaconSpine",Vector3(.55,6.3,.56),Vector3(0,summit+2.58,-9.40),paint,true)
+	_part(hub,"Crown",Vector3(3.4,.75,2.37),Vector3(0,summit+5.72,-9.40),TRACE_TINT,true)
+	_part(hub,"BeaconLens",Vector3(2.46,.69,1.28),Vector3(0,summit+6.28,-9.40),AMBER,false,1.65)
 	_part(hub,"ConsoleLamp",Vector3(1.31,.073,.43),Vector3(0,1.47,8.13),AMBER,false,.8,Basis(Vector3.RIGHT,-0.25))
 	var sign := Label3D.new()
 	sign.name = "RelaySign"
@@ -298,16 +338,6 @@ func _build_tower(row: Dictionary) -> void:
 		_build_commander(row,hub)
 	_refresh_light(row.id)
 
-func _ramp(hub: StaticBody3D,a: Vector3,b: Vector3,i: int) -> void:
-	var direction := (b-a).normalized()
-	var tilt := Basis.looking_at(direction,Vector3.UP)
-	var middle := (a+b)*0.5
-	var length := a.distance_to(b)
-	_part(hub,"Ramp%d"%i,Vector3(3.48,.36,length+.08),middle-tilt.y*.18,TRACE_TINT,true,0.0,tilt)
-	for side: float in [-1,1]:
-		_part(hub,"RampRail",Vector3(.13,1.05,length-.42),middle+Vector3(side*1.70,.54,0),Color("#65747f"),true,0.0,tilt)
-		_part(hub,"RampEdge",Vector3(.088,.042,length-.30),middle+Vector3(side*1.49,.06,0),MINT,false,.24,tilt)
-
 func _build_commander(row: Dictionary,hub: Node3D) -> void:
 	var guard := RelayCommander.new()
 	var index: int = SITE_IDS.find(row.site)
@@ -315,7 +345,7 @@ func _build_commander(row: Dictionary,hub: Node3D) -> void:
 	guard.configure_commander(PROFILE_IDS[index])
 	guard.commander_title = "%s // RELAY GUARD"%guard.commander_title
 	guard.max_health = 760.0+float(index%3)*115.0
-	guard.position = Vector3(-1.92,SUMMIT_Y+.09,-2.0)
+	guard.position = Vector3(-1.92,summit_height(row)+.09,-2.0)
 	guard.summit_center = hub.global_position+guard.position
 	guard.active = false
 	hub.add_child(guard)
@@ -332,5 +362,5 @@ func _refresh_light(id: StringName) -> void:
 	var plate := hub.get_node("ConsoleLamp") as MeshInstance3D
 	plate.mesh = _mesh(Vector3(1.31,.073,.43),tint,.8)
 	var sign := hub.get_node("RelaySign") as Label3D
-	sign.text = "%s\n%s"%[get_title(id),"RELAY ONLINE" if lit else "ASCEND  /  DEFEAT COMMANDER"]
+	sign.text = "%s  /  %02d FLOORS\n%s"%[get_title(id),_items[id].floors,"RELAY ONLINE" if lit else "LADDER: MOVE FORWARD TO CLIMB"]
 	sign.modulate = Color("#b3fff2") if lit else Color("#ffce9c")

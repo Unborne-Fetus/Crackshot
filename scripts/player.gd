@@ -2,6 +2,7 @@ extends CharacterBody3D
 ## First-person locomotion with feet-local collision, steerable slides, and no weapon-driven movement.
 
 signal health_changed(value: float)
+signal damage_received(amount: float, bearing: Vector2)
 signal died
 signal footstep(gait: StringName)
 
@@ -108,6 +109,14 @@ func set_movement_toggle(mode: StringName,enabled: bool) -> void:
 func clear_stance_input() -> void:
 	_crouch_latched = false
 	_sprint_latched = false
+const LADDER_SPEED := 9.1
+const LADDER_MOUNT_RANGE := 1.45
+var is_ladder_climbing := false
+var ladder_climb_axis := 0.0
+var _relay_ladder: Marker3D
+var _ladder_regrab := 0.0
+var _ladder_dismounting := false
+
 var is_wall_climbing := false
 var _wall_climb_blocked := false
 
@@ -376,6 +385,12 @@ func _physics_process(delta: float) -> void:
 	var move_input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var facing := transform.basis
 	var wish := (facing.x * move_input.x + facing.z * move_input.y).limit_length()
+	if _tick_relay_ladder(delta,move_input,wish):
+		_update_camera(delta)
+		_camera_previous_position = _camera_current_position
+		_camera_current_position = _head.global_position
+		_update_movement_label(false)
+		return
 	var horizontal := Vector3(velocity.x, 0.0, velocity.z)
 	var speed_before := horizontal.length()
 	var crouch_edge := Input.is_action_just_pressed(&"crouch")
@@ -524,6 +539,87 @@ func _physics_process(delta: float) -> void:
 		# Do not blend a higher, pre-overhang height back into a low opening.
 		_camera_previous_position.y = minf(_camera_previous_position.y, _camera_current_position.y)
 	_update_movement_label(grounded_now)
+
+func _tick_relay_ladder(delta: float, axes: Vector2, wish: Vector3) -> bool:
+	_ladder_regrab = maxf(0.0,_ladder_regrab-delta)
+	ladder_climb_axis = 0.0
+	if not is_instance_valid(_relay_ladder):
+		is_ladder_climbing = false
+		_ladder_dismounting = false
+		if _ladder_regrab>0.0 or absf(axes.y)<.21 or motorcycle_active or _dash_remaining>0.0 or _grapple_time>0.0:
+			return false
+		var best := LADDER_MOUNT_RANGE*LADDER_MOUNT_RANGE
+		for marker: Node in get_tree().get_nodes_in_group(&"relay_ladder"):
+			var ladder := marker as Marker3D
+			if not is_instance_valid(ladder) or ladder.is_queued_for_deletion():
+				continue
+			var offset := global_position-ladder.global_position
+			var rise: float = ladder.get_meta(&"rise")
+			var distance := Vector2(offset.x,offset.z).length_squared()
+			if distance>best or offset.y<-.34 or offset.y>rise+.72:
+				continue
+			var toward := Vector3(-offset.x,0,-offset.z)
+			if toward.length_squared()>.05 and wish.dot(toward.normalized())<.18 and offset.y<rise-.8:
+				continue
+			if offset.z<-.25 and (offset.y<rise-.8 or wish.z<.21):
+				continue
+			# Don't pull a player back off the summit while they move into it.
+			if offset.y>rise-.34 and axes.y<-.21:
+				continue
+			_relay_ladder = ladder
+			best = distance
+		if not is_instance_valid(_relay_ladder):
+			return false
+		is_ladder_climbing = true
+	if _relay_ladder.is_queued_for_deletion() or Vector2(global_position.x-_relay_ladder.global_position.x,global_position.z-_relay_ladder.global_position.z).length_squared()>2.6*2.6:
+		_leave_relay_ladder()
+		return false
+	if Input.is_action_just_pressed(&"jump") or (absf(axes.x)>.62 and absf(axes.y)<.32):
+		var launch := wish*3.5
+		_leave_relay_ladder()
+		velocity = launch if not Input.is_action_just_pressed(&"jump") else launch+Vector3(0,4.7,2.0)
+		if not launch.is_zero_approx():
+			move_and_slide()
+		return true
+	is_wall_climbing = false
+	is_sliding = false
+	is_sprinting = false
+	_set_low(false)
+	velocity = Vector3.ZERO
+	var base := _relay_ladder.global_position
+	var top := base.y+float(_relay_ladder.get_meta(&"rise"))
+	if _ladder_dismounting:
+		var exit := Vector3(base.x,top+.18,base.z-1.74)
+		var remaining := exit-global_position
+		if remaining.length()<=.08:
+			_leave_relay_ladder()
+			velocity = Vector3(0,-.65,-2.2)
+		else:
+			move_and_collide(remaining.limit_length(4.0*delta))
+		return true
+	var align := Vector3(base.x-global_position.x,0,base.z-global_position.z)
+	var up := -axes.y*LADDER_SPEED
+	# Mounting from the summit must clear the deck before moving down.
+	if align.length()>.24 and global_position.y>=top-.08 and up<0.0:
+		up=0.0
+	if up<0.0 and global_position.y<=base.y+.025:
+		_leave_relay_ladder()
+		velocity = wish*2.6
+		return false
+	if up>0.0 and global_position.y>=top+.17:
+		_ladder_dismounting = true
+		return true
+	var previous_y := global_position.y
+	move_and_collide(align.limit_length(7.3*delta)+Vector3.UP*up*delta)
+	ladder_climb_axis = clampf((global_position.y-previous_y)/maxf(delta*LADDER_SPEED,0.001),-1.0,1.0)
+	return true
+
+func _leave_relay_ladder() -> void:
+	_relay_ladder = null
+	is_ladder_climbing = false
+	ladder_climb_axis = 0.0
+	_ladder_dismounting = false
+	_ladder_regrab = .48
 
 func _wall_climb_normal(heading: Vector3) -> Vector3:
 	# Check current capsule contact, not a stale collision or a distant ray.
@@ -726,6 +822,8 @@ func _make_footsteps() -> void:
 func _update_movement_label(grounded_now: bool) -> void:
 	if _dash_remaining > 0.0:
 		movement_state = "DASH"
+	elif is_ladder_climbing:
+		movement_state = "LADDER"
 	elif is_wall_climbing:
 		movement_state = "CLIMB"
 	elif not grounded_now:
@@ -767,11 +865,22 @@ func activate_energy_shield() -> bool:
 	return true
 
 func take_damage(amount: float) -> void:
+	take_damage_from(amount,Vector3.INF)
+
+func take_damage_from(amount: float, source: Vector3) -> void:
 	if not active or health <= 0.0 or amount <= 0.0 or _melee_invulnerable or shield_remaining > 0.0:
 		return
+	var previous := health
 	health = maxf(0.0, health - amount)
 	_regen_wait = HEALTH_REGEN_DELAY-(1.5 if commander_perks.has(&"medweave") else 0.0)
+	var bearing := Vector2.ZERO
+	if source.is_finite():
+		var offset := source-global_position
+		offset.y = 0.0
+		var basis := global_basis.orthonormalized()
+		bearing = Vector2(basis.x.dot(offset),basis.z.dot(offset)).normalized()
 	health_changed.emit(health)
+	damage_received.emit(previous-health,bearing)
 	if health <= 0.0:
 		active = false
 		velocity = Vector3.ZERO
@@ -788,6 +897,8 @@ func _tick_health_regen(delta: float) -> void:
 	health_changed.emit(health)
 
 func reset_player(at: Vector3) -> void:
+	_leave_relay_ladder()
+	_ladder_regrab = 0.0
 	clear_stance_input()
 	is_wall_climbing = false
 	_wall_climb_blocked = false
@@ -841,6 +952,8 @@ func reset_player(at: Vector3) -> void:
 	health_changed.emit(health)
 
 func relocate_player(at: Vector3) -> void:
+	_leave_relay_ladder()
+	_ladder_regrab = 0.0
 	clear_stance_input()
 	is_wall_climbing = false
 	_wall_climb_blocked = false

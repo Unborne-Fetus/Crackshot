@@ -7,6 +7,58 @@ const BODY_LIMIT := 48
 const BODY_VIEW := 26.0
 const FINISHER_RETREAT_RADIUS := 8.5
 
+# Ordinary outdoor shooters share per-target lanes. They may all pursue,
+# but only two can charge and no more than one shot lands per third of a second.
+# Physics-frame leases are bounded even when a guard streams out or dies.
+const FIRE_LANE_META := &"remnant_fire_lanes"
+const MAX_FIRE_TELLS := 2
+const FIRE_SPACING_SECONDS := 0.33
+const TURRET_SPACING_SECONDS := 0.62
+
+static func reserve_fire_lane(attacker: Node3D, target: Node3D) -> bool:
+	var frame := Engine.get_physics_frames()
+	var state: Dictionary = target.get_meta(FIRE_LANE_META, {"lanes": {}, "next_shot": 0})
+	var lanes: Dictionary = state.lanes
+	var id := attacker.get_instance_id()
+	for peer in lanes.keys():
+		if int(lanes[peer])<=frame or not is_instance_id_valid(peer):
+			lanes.erase(peer)
+	if not lanes.has(id) and lanes.size()>=MAX_FIRE_TELLS:
+		return false
+	lanes[id] = frame+ceili(1.6*Engine.physics_ticks_per_second)
+	target.set_meta(FIRE_LANE_META,state)
+	return true
+
+static func release_fire_lane(attacker: Node3D, target: Node3D) -> void:
+	if not is_instance_valid(target) or not target.has_meta(FIRE_LANE_META):
+		return
+	var state: Dictionary = target.get_meta(FIRE_LANE_META)
+	var lanes: Dictionary = state.lanes
+	lanes.erase(attacker.get_instance_id())
+
+static func consume_fire_lane(attacker: Node3D, target: Node3D) -> bool:
+	if not target.has_meta(FIRE_LANE_META):
+		return false
+	var state: Dictionary = target.get_meta(FIRE_LANE_META)
+	var lanes: Dictionary = state.lanes
+	var frame := Engine.get_physics_frames()
+	var id := attacker.get_instance_id()
+	if not lanes.has(id) or int(lanes[id])<=frame or int(state.next_shot)>frame:
+		return false
+	lanes.erase(id)
+	state.next_shot = frame+ceili(FIRE_SPACING_SECONDS*Engine.physics_ticks_per_second)
+	return true
+
+static func consume_turret_pulse(target: Node3D) -> bool:
+	var frame := Engine.get_physics_frames()
+	var state: Dictionary = target.get_meta(FIRE_LANE_META, {"lanes": {}, "next_shot": 0})
+	if int(state.next_shot)>frame or int(state.get("next_turret",0))>frame:
+		return false
+	state.next_shot = frame+ceili(FIRE_SPACING_SECONDS*Engine.physics_ticks_per_second)
+	state.next_turret = frame+ceili(TURRET_SPACING_SECONDS*Engine.physics_ticks_per_second)
+	target.set_meta(FIRE_LANE_META,state)
+	return true
+
 static func report_gunshot(actor: Node3D,origin: Vector3,reach: float,squad: StringName) -> void:
 	if squad==&"" or reach<=0.0:
 		return

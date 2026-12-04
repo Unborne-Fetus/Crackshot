@@ -4,6 +4,13 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 30 (v0.30.0)
+
+- Read incoming hits from the red screen edge, bright directional chevron, impact sound and health meter. Outdoor guards share a firing cadence, show a longer warning, and cancel charged attacks when blocked by cover. Crouched detection takes longer and suspicion clears faster when you break sight.
+- Six waypoint towers now have 12–30 floors, ladders instead of ramps and rest platforms on long climbs. Move toward a ladder to mount, up/down with forward/back, and jump to dismount. Summit commanders still unlock fast travel.
+- Wall climbing and ladders have distinct visible hand cycles. Ground wildlife now articulates its hips, knees and planted feet, while Lumawings flap and glide.
+- Refined rock/soil contrast and ribbonwood shapes, rebuilt Remnant silhouettes and attack-glow scale, and fixed scoped terrain/proxy overlaps, long-range joins, and road fragments.
+
 ## Field Test 29 (v0.29.0)
 
 - Replaced the Basin’s high-contrast procedural stripes with original basalt and ash-grit textures. Slopes use world-space mapping, and distant terrain now joins the same edge vertices as playable terrain instead of using overlapping skirts.
