@@ -6,6 +6,8 @@ Once the Windows release has published, download [the current standalone EXE](ht
 
 **One-time upgrade from an older build:** For v0.18.0–v0.31.0, open **Check for Updates**, then choose **Download in Game** and **Apply & Restart**. For v0.17.0 and earlier, replace the EXE manually. Updates leave saves in Godot's per-user app data.
 
+**Continuous Playtest (v0.64.0 and later):** In **Playtest Report → Continuous Playtest**, select **Keep Auto Report on after restart**, enter your inbox and pairing token, and press **Start**. This explicit choice saves the pairing protected for your Windows account and resumes game-only reporting after restart. Older versions kept the key in memory, so they cannot migrate it: enter it once on the new build. Press **Stop** to stop recording and clear the saved pairing. Reports already queued are not deleted or reassigned.
+
 This build is unsigned, so Windows may show a reputation warning. Do not run it if it came from a different source or its SHA-256 differs from the release's SHA256SUMS-windows.txt. In PowerShell:
 
     Get-FileHash -Algorithm SHA256 .\Crackshot-Windows-x64.exe

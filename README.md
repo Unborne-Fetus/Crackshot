@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 64 (v0.64.0)
+
+- Windows: Continuous Playtest can resume after restarting or updating. Choose **Keep Auto Report on after restart** and Start once to save the pairing with Windows account protection. Stop clears that saved consent.
+- Corrected the Pressure Hall roof lighting boundary, stopped blocked slides from restarting themselves, and made nearby guards investigate thrown or rolled grenade detonations without revealing the player.
+- Moved the marked streetlights farther off the shoulder and cleared a service island and relay gate from two travel lanes.
+
 ## Field Test 63 (v0.63.0)
 
 - Regraded both roads at the separate eastern ledge intersection to remove the near-vertical approach.

@@ -51,7 +51,25 @@ func _run() -> void:
 	_expect(_apply(game,ramp)==ARENA.RangeId.EXTERIOR and a._atmosphere.fog_enabled
 		and a._atmosphere.sky==a._basin_sky and _rig(a)!=rig,"only the actual exterior turns on the Basin atmospheric rig")
 	var outside_rig := _rig(a)
+	# The marked roof crossing moves less than a meter across a single
+	# Atrium collider, entirely above the lower west connector canopy.
+	var marked_roof: Vector3 = a._deck_origin+Vector3(-26.94,10.5065,3.4424)
+	var near_roof: Vector3 = marked_roof+Vector3(.92,0,-.08)
+	var space: PhysicsDirectSpaceState3D = a.get_world_3d().direct_space_state
+	var contact := space.intersect_ray(PhysicsRayQueryParameters3D.create(marked_roof+Vector3.UP*.12,marked_roof-Vector3.UP*.12))
+	var near_contact := space.intersect_ray(PhysicsRayQueryParameters3D.create(near_roof+Vector3.UP*.12,near_roof-Vector3.UP*.12))
+	_expect(not contact.is_empty() and not near_contact.is_empty()
+		and contact.collider==near_contact.collider and contact.shape==near_contact.shape
+		and absf(contact.position.y-near_contact.position.y)<.01,
+		"the marked coordinates stand on one continuous Atrium roof collider")
+	var bridge: Vector3 = a._deck_origin+Vector3(-30.0,.10,3.44)
+	_expect(_apply(game,bridge)==ARENA.RangeId.PLATES and _rig(a)==rig,
+		"under the west connector canopy retains the exact indoor rig")
+	_expect(_apply(game,bridge+Vector3.UP*7.0)==ARENA.RangeId.WORLD and _rig(a)==outside_rig,
+		"the exterior above the west connector canopy does not inherit the Hall rig")
 	var roof_cases: Array[Vector3] = [
+		near_roof,
+		marked_roof,
 		a._deck_origin+Vector3(-20.5,11.08,-13.17),
 		a._deck_origin+Vector3(-34.76,13.14,-.72),
 		a._deck_origin+Vector3(-115.45,13.14,0.0),

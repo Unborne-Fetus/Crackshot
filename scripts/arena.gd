@@ -16,6 +16,12 @@ const STEALTH_ROOF_THICKNESS := 0.39
 const FLOOR_WIDTH := 48.0
 const FLOOR_LENGTH := 66.0
 const FLOOR_CENTER_Z := -19.5
+const PRESSURE_HALL_X := -47.0
+const WEST_LINK_HALL_X := -34.1
+const WEST_LINK_ATRIUM_X := -26.65
+const LINK_CANOPY_Y := 6.69
+const LINK_CANOPY_THICKNESS := 0.37
+const LINK_CANOPY_WIDTH := 13.8
 const SLIDE_UNDERSIDE := 1.09
 
 const FOUNDRY_THRESHOLD := 14.5
@@ -118,7 +124,7 @@ func build(yield_frames: bool=false) -> void:
 	_deck_origin = origin + Vector3.UP * (open_world.base.DECK_TOP + 0.04)
 	if yield_frames:
 		await get_tree().process_frame
-	hall_room = _section("PressureHall",PI*0.5, _deck_origin+Vector3(-47,0,0))
+	hall_room = _section("PressureHall",PI*0.5, _deck_origin+Vector3(PRESSURE_HALL_X,0,0))
 	_envelope()
 	_course()
 	_landmarks()
@@ -140,7 +146,7 @@ func build(yield_frames: bool=false) -> void:
 		await get_tree().process_frame
 	_room_parent = self
 	_room_transform = Transform3D.IDENTITY
-	_join_deck(_deck_origin.x-34.1,_deck_origin.x-26.65,_deck_origin, "WEST / SHOOTING RANGES")
+	_join_deck(_deck_origin.x+WEST_LINK_HALL_X,_deck_origin.x+WEST_LINK_ATRIUM_X,_deck_origin, "WEST / SHOOTING RANGES")
 	_join_deck(_deck_origin.x-103.1,_deck_origin.x-98.5,_deck_origin, "")
 	_join_deck(_deck_origin.x+26.65,_deck_origin.x+34.1,_deck_origin, "EAST / TUTORIAL")
 	stealth_room = _section("StealthTraining",0.0,_deck_origin)
@@ -167,7 +173,7 @@ func _join_deck(a: float,b: float,deck: Vector3,label_text: String) -> void:
 	var z := deck.z
 	var y := deck.y
 	_solid("Pressurized link deck",Vector3(span,0.38,13.5),Vector3(x,y-0.23,z),"floor_alt")
-	_solid("Pressurized link canopy",Vector3(span,0.37,13.8),Vector3(x,y+6.69,z),"slate")
+	_solid("Pressurized link canopy",Vector3(span,LINK_CANOPY_THICKNESS,LINK_CANOPY_WIDTH),Vector3(x,y+LINK_CANOPY_Y,z),"slate")
 	for side: float in [-1.0,1.0]:
 		_solid("Pressurized link outer frame",Vector3(span,0.92,0.36),Vector3(x,y+0.46,z+side*6.7),"slate")
 		_solid("Pressurized link upper frame",Vector3(span,0.46,0.36),Vector3(x,y+6.37,z+side*6.7),"slate")
@@ -301,7 +307,14 @@ func zone_at(world_position: Vector3) -> int:
 			return RangeId.STEALTH
 		if offset.y<LAB_ROOF_Y-LAB_ROOF_THICKNESS*.5 and absf(offset.z)<7.15 and offset.x>=26.4 and offset.x<114.8:
 			return RangeId.TUTORIAL
-		if offset.y<ROOF_UNDERSIDE and absf(offset.z)<23.9 and offset.x<=-26.4 and offset.x>-100.5:
+		# The Pressure Hall ceiling does not extend to the Atrium edge.
+		# Its first few meters are a narrower, lower connector and must not
+		# borrow the taller room footprint over the exterior roof.
+		var hall_east := PRESSURE_HALL_X+FLOOR_CENTER_Z+FLOOR_LENGTH*.5
+		var in_hall := offset.y<ROOF_UNDERSIDE and absf(offset.z)<23.9 and offset.x<=hall_east and offset.x>-100.5
+		var in_west_link := offset.x>=WEST_LINK_HALL_X and offset.x<=WEST_LINK_ATRIUM_X+.25 \
+			and offset.y<LINK_CANOPY_Y-LINK_CANOPY_THICKNESS*.5 and absf(offset.z)<LINK_CANOPY_WIDTH*.5
+		if in_hall or in_west_link:
 			return RangeId.PLATES
 		if offset.y<ROOF_UNDERSIDE and absf(offset.z)<20.6 and offset.x<=-100.5 and offset.x>-153.2:
 			return RangeId.ROBOTS

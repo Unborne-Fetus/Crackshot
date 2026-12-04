@@ -128,12 +128,19 @@ func check() -> void:
 	await physics_frame
 	expect("active grounded slides hard-limit even extreme pre-existing momentum",
 		p.is_sliding and Vector2(p.velocity.x,p.velocity.z).length()<=PLAYER.SLIDE_SPEED_LIMIT+0.025)
+	Input.action_release("move_forward")
+	Input.action_release("sprint")
 	for i in 29:
 		await physics_frame
 	expect("capped slide still sweeps and stops against a thin wall",p.global_position.z > 1.54 and p.global_position.z < 1.78)
+	var rest: Vector3 = p.global_position
+	p.rotation.y += PI * 0.5
+	for i in 36:
+		await physics_frame
+	expect("crouch held after a blocked slide never reaccelerates along the new camera heading",
+		p.is_crouched and not p.is_sliding and p.global_position.distance_to(rest)<0.05)
 	Input.action_release("crouch")
-	Input.action_release("move_forward")
-	Input.action_release("sprint")
+	p.rotation.y = 0.0
 
 	# The feet climb the lip, not through it; a tall face or overhead
 	# obstruction must still require the normal movement controls.

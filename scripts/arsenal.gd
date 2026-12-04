@@ -27,6 +27,7 @@ const WeaponInspect := preload("res://scripts/weapon_inspect.gd")
 const SuitSleeve := preload("res://scripts/suit_sleeve.gd")
 const FINISHERS := preload("res://scripts/finishers.gd")
 const BLAST_RADIUS := 4.4
+const GRENADE_HEARING_RADIUS := 30.0
 const BLAST_CORE_DAMAGE := 195.0
 const BLAST_EDGE_DAMAGE := 76.0
 const BLAST_COVER_LAYER := 1 # Solid level geometry, not crowd bodies or cosmetic debris.
@@ -1417,8 +1418,10 @@ func _fire_round(locked: Dictionary) -> bool:
 	return true
 
 func _report_fire(origin: Vector3,reach: float) -> void:
-	var squad: StringName = awareness_squad.call() if awareness_squad.is_valid() else &"training"
-	Awareness.report_gunshot(_actor,origin,reach,squad)
+	Awareness.report_gunshot(_actor,origin,reach,_current_awareness_squad())
+
+func _current_awareness_squad() -> StringName:
+	return awareness_squad.call() if awareness_squad.is_valid() else &"training"
 
 func _fire_commander_rocket(enhanced: bool) -> bool:
 	var origin := _camera.global_position
@@ -1853,7 +1856,7 @@ func _spawn_grenade(launch: Dictionary) -> bool:
 	_cylinder(shell, Vector3(0, -0.074, 0), 0.102, 0.102, 0.038, glow, Vector3.ZERO, 8)
 	_cylinder(shell, Vector3(0, 0.070, 0), 0.102, 0.102, 0.035, glow, Vector3.ZERO, 8)
 	_box(shell, Vector3(0, 0.123, 0), Vector3(0.073, 0.047, 0.068), glow)
-	launch.merge({"mesh": shell, "step": 0, "accumulated": 0.0})
+	launch.merge({"mesh": shell, "step": 0, "accumulated": 0.0, "awareness_squad": _current_awareness_squad()})
 	_grenades.append(launch)
 	_play_sound(&"reload", 1.31, -20.0)
 	return true
@@ -1882,8 +1885,7 @@ func _tick_grenades(delta: float) -> void:
 			if not hit.is_empty():
 				var point: Vector3 = hit["position"]
 				var normal: Vector3 = hit["normal"]
-				_explode(point + normal * 0.04)
-				grenade_detonated.emit(point)
+				_detonate_grenade(item,point,normal)
 				detonated = true
 				break
 			visual.global_position = finish
@@ -1928,19 +1930,24 @@ func _tick_roll(item: Dictionary, visual: Node3D, delta: float) -> bool:
 			var hit: Dictionary = _ray(previous + edge, next + edge + direction * 0.094, exclude)
 			if not hit.is_empty():
 				var point: Vector3 = hit["position"]
-				_explode(point + Vector3(hit["normal"]) * 0.04)
-				grenade_detonated.emit(point)
+				_detonate_grenade(item,point,hit["normal"])
 				return true
 		visual.global_position = next
 		visual.global_rotate(right, -distance / GRENADE_ROLL_HEIGHT)
 		if float(step) * GRENADE_STEP >= GRENADE_ROLL_FUSE:
-			_explode(next)
-			grenade_detonated.emit(next)
+			_detonate_grenade(item,next)
 			return true
 		remaining -= GRENADE_STEP
 	item["step"] = step
 	item["accumulated"] = maxf(remaining, 0.0)
 	return false
+
+func _detonate_grenade(item: Dictionary,point: Vector3,normal: Vector3=Vector3.ZERO) -> void:
+	_explode(point+normal*0.04)
+	# A missed blast is still a noise cue, not a sighting. Use the launch
+	# room's squad even if the player crosses a doorway before detonation.
+	Awareness.report_gunshot(_actor,point,GRENADE_HEARING_RADIUS,StringName(item.get("awareness_squad",&"")))
+	grenade_detonated.emit(point)
 
 func _build_arc() -> void:
 	var glow: StandardMaterial3D = _mat(Color("#ffc782"), 0.0, 0.60, 1.9)

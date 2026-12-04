@@ -14,7 +14,7 @@ var groups: Array = [[], []]
 var tints: Array = [[], []]
 var solids: Array = []
 
-func build_feature(at: Vector3, forward: Vector2, kind: int, seed: int, sample: Callable) -> void:
+func build_feature(at: Vector3, forward: Vector2, kind: int, seed: int, sample: Callable, marker_shoulder: float = 6.3) -> void:
 	var axis := Vector3(forward.x,0,-forward.y)
 	var cross := axis.cross(Vector3.UP)
 	var yaw := atan2(-axis.z,axis.x)
@@ -75,7 +75,7 @@ func build_feature(at: Vector3, forward: Vector2, kind: int, seed: int, sample: 
 			bar(mast,mast+Vector3.UP*9.0,0.34,STEEL,true)
 			part(mast+Vector3.UP*8.1,Vector3(3.1,0.68,1.0),yaw,tint,false,true)
 	for i in 4:
-		var marker := at+axis*float(i*9-14)-cross*6.3
+		var marker := at+axis*float(i*9-14)-cross*marker_shoulder
 		marker.y = sample.call(marker)
 		part(marker+Vector3.UP*0.28,Vector3(0.18,0.68,0.20),yaw,STEEL)
 		part(marker+Vector3.UP*0.64,Vector3(0.17,0.12,0.20),yaw,tint,false,true)

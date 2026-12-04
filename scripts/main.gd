@@ -23,6 +23,7 @@ const WILDLIFE = preload("res://scripts/basin_wildlife.gd")
 const SAVE = preload("res://scripts/campaign_save.gd")
 const PLAYTEST_REPORT = preload("res://scripts/playtest_report.gd")
 const PLAYTEST_STREAM = preload("res://scripts/playtest_stream.gd")
+const PLAYTEST_PAIRING = preload("res://scripts/playtest_pairing_store.gd")
 const PLAYTEST_INBOX := "https://crackshot-playtest-inbox.r4f86c2gzg.chatgpt.site"
 const MERIDIAN_WAYPOINT := &"meridian"
 var waypoint_towers
@@ -132,9 +133,11 @@ var _playtest_export: Button
 var _playtest_feedback: Label
 var _playtest_note: LineEdit
 var _playtest_stream: Node
+var _playtest_pairing: Node
 var _playtest_stream_card: Panel
 var _playtest_stream_url: LineEdit
 var _playtest_stream_key: LineEdit
+var _playtest_stream_remember: CheckButton
 var _playtest_stream_status: Label
 var _playtest_stream_error := ""
 var _playtest_stream_open: Button
@@ -1689,6 +1692,22 @@ func _install_playtest_stream() -> void:
 	_playtest_stream = PLAYTEST_STREAM.new()
 	_playtest_stream.version = version
 	add_child(_playtest_stream)
+	_playtest_pairing = PLAYTEST_PAIRING.new()
+	add_child(_playtest_pairing)
+	_playtest_pairing.restored.connect(_resume_playtest_stream)
+	_playtest_pairing.status_changed.connect(func(_note: String):
+		if is_instance_valid(_playtest_stream_status):
+			_refresh_playtest_stream_status()
+	)
+	_playtest_pairing.restore()
+
+func _resume_playtest_stream(url: String,key: String) -> void:
+	if not _playtest_stream.configure(true,url,key):
+		return
+	if is_instance_valid(_playtest_stream_url):
+		_playtest_stream_url.text = url
+		_playtest_stream_remember.set_pressed_no_signal(true)
+		_refresh_playtest_stream_status()
 
 func _open_playtest_stream() -> void:
 	_playtest_card.hide()
@@ -1706,9 +1725,15 @@ func _close_playtest_stream() -> void:
 func _enable_playtest_stream() -> void:
 	var url := _playtest_stream_url.text.strip_edges()
 	var key := _playtest_stream_key.text.strip_edges()
+	if key.is_empty() and not url.is_empty():
+		key = _playtest_stream.current_pairing_token(url)
 	if _playtest_stream.configure(true,url,key):
 		_playtest_stream_key.clear()
 		_playtest_stream_error = ""
+		if _playtest_stream_remember.button_pressed:
+			_playtest_pairing.remember(url,key)
+		else:
+			_playtest_pairing.forget()
 	else:
 		_playtest_stream_error = "Enter a valid HTTPS inbox and token, or leave both blank."
 	_refresh_playtest_stream_status()
@@ -1717,10 +1742,14 @@ func _disable_playtest_stream() -> void:
 	_playtest_stream.configure(false,"","")
 	_playtest_stream_error = ""
 	_playtest_stream_key.clear()
+	_playtest_stream_remember.set_pressed_no_signal(false)
+	_playtest_pairing.forget()
 	_refresh_playtest_stream_status()
 
 func _refresh_playtest_stream_status() -> void:
 	var label: String = _playtest_stream_error if not _playtest_stream_error.is_empty() else _playtest_stream.status_text()
+	if _playtest_stream_error.is_empty() and not _playtest_pairing.note.is_empty():
+		label += "\n"+_playtest_pairing.note
 	if _playtest_stream_status.text!=label:
 		_playtest_stream_status.text = label
 
@@ -1729,9 +1758,9 @@ func _build_playtest_stream() -> void:
 	_playtest_stream_card.name = "ContinuousPlaytestCard"
 	_playtest_stream_card.add_theme_stylebox_override("panel",_style(Color("#0b1a25f4"),Color("#33586a"),16))
 	menu.add_child(_playtest_stream_card)
-	_dock(_playtest_stream_card,Vector2(.5,.5),Vector2(-250,-210),Vector2(500,420))
+	_dock(_playtest_stream_card,Vector2(.5,.5),Vector2(-250,-233),Vector2(500,466))
 	_place(_label(_playtest_stream_card,"CONTINUOUS PLAYTEST",31),Vector2(29,21),Vector2(442,47))
-	_place(_label(_playtest_stream_card,"Opt in for this session. Captures game data and images only.\nA confirmed receipt removes that local chunk.",13,AQUA),Vector2(29,76),Vector2(442,48))
+	_place(_label(_playtest_stream_card,"Captures game data and images only. A confirmed receipt\nremoves the matching local chunk.",13,AQUA),Vector2(29,76),Vector2(442,48))
 	_playtest_stream_url = LineEdit.new()
 	_playtest_stream_url.name = "PlaytestInbox"
 	_playtest_stream_url.placeholder_text = "HTTPS upload address"
@@ -1747,15 +1776,25 @@ func _build_playtest_stream() -> void:
 	_playtest_stream_card.add_child(_playtest_stream_key)
 	_place(_playtest_stream_key,Vector2(29,185),Vector2(442,41))
 	_playtest_stream_status = _label(_playtest_stream_card,"Automatic reports off",14,GOLD)
-	_place(_playtest_stream_status,Vector2(29,236),Vector2(442,28))
-	_place(_label(_playtest_stream_card,"Clear both fields for local-only recording.",13,AQUA),Vector2(29,267),Vector2(442,24))
-	var pairing := _menu_button(_playtest_stream_card,"GET PAIRING TOKEN",Vector2(29,296),Vector2(442,38),false)
+	_place(_playtest_stream_status,Vector2(29,236),Vector2(442,46))
+	_playtest_stream_remember = CheckButton.new()
+	_playtest_stream_remember.name = "RememberAutoReport"
+	_playtest_stream_remember.text = "KEEP AUTO REPORT ON AFTER RESTART"
+	_playtest_stream_remember.add_theme_font_size_override("font_size",13)
+	_playtest_stream_card.add_child(_playtest_stream_remember)
+	_place(_playtest_stream_remember,Vector2(29,284),Vector2(442,32))
+	_playtest_stream_remember.toggled.connect(func(keep: bool):
+		if not keep:
+			_playtest_pairing.forget()
+	)
+	_place(_label(_playtest_stream_card,"Clear both fields for local-only recording.",13,AQUA),Vector2(29,319),Vector2(442,24))
+	var pairing := _menu_button(_playtest_stream_card,"GET PAIRING TOKEN",Vector2(29,349),Vector2(442,38),false)
 	pairing.pressed.connect(func(): OS.shell_open(PLAYTEST_INBOX+"/pair"))
-	var back := _menu_button(_playtest_stream_card,"BACK",Vector2(29,346),Vector2(137,44),false)
+	var back := _menu_button(_playtest_stream_card,"BACK",Vector2(29,397),Vector2(137,44),false)
 	back.pressed.connect(_close_playtest_stream)
-	var stop := _menu_button(_playtest_stream_card,"STOP",Vector2(178,346),Vector2(137,44),false)
+	var stop := _menu_button(_playtest_stream_card,"STOP",Vector2(178,397),Vector2(137,44),false)
 	stop.pressed.connect(_disable_playtest_stream)
-	var start := _menu_button(_playtest_stream_card,"START",Vector2(327,346),Vector2(144,44),true)
+	var start := _menu_button(_playtest_stream_card,"START",Vector2(327,397),Vector2(144,44),true)
 	start.pressed.connect(_enable_playtest_stream)
 	_playtest_stream_card.hide()
 

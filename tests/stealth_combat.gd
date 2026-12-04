@@ -104,6 +104,37 @@ func _run() -> void:
 	expect(not witness.has_combat_reaction() and not backup.has_combat_reaction(),"the same corpse doesn't endlessly retrigger a search")
 	target.reset_enemy()
 	expect(not target.is_in_group(Awareness.BODY_GROUP) and target.enabled,"range reset clears body evidence")
+	# Real thrown and rolled grenades outside damage range still make nearby
+	# guards investigate the impact, not reveal the player's position.
+	actor.global_position = Vector3(80,0,30)
+	view.rotation = Vector3.ZERO
+	var blast_near := guard(Vector3(90,0.04,20),&"blast_test")
+	var blast_other := guard(Vector3(74,0.04,20),&"other")
+	var blast_far := guard(Vector3(120,0.04,20),&"blast_test")
+	var blast_inactive := guard(Vector3(92,0.04,20),&"blast_test")
+	blast_inactive.active = false
+	var impacts: Array[Vector3] = []
+	guns.grenade_detonated.connect(func(pos: Vector3): impacts.append(pos))
+	var scope: Array[StringName] = [&"blast_test"]
+	guns.awareness_squad = func() -> StringName: return scope[0]
+	await ticks(5)
+	for rolled in [false,true]:
+		guns.reset_arsenal()
+		blast_near.reset_enemy()
+		blast_other.reset_enemy()
+		impacts.clear()
+		scope[0] = &"blast_test"
+		expect(guns.roll_grenade() if rolled else guns.throw_grenade(),"grenade launches (rolled=%s)"%rolled)
+		expect(not blast_near.has_combat_reaction(),"grenade launch stays quiet until detonation")
+		scope[0] = &"other" # Crossing a zone boundary must not retarget a grenade in flight.
+		await ticks(90)
+		expect(impacts.size()==1,"actual grenade detonates once (rolled=%s)"%rolled)
+		if not impacts.is_empty():
+			var blast := Vector2(impacts[0].x,impacts[0].z)
+			var goal := Vector2(blast_near._reaction_goal.x,blast_near._reaction_goal.z)
+			expect(blast_near.health==blast_near.max_health and blast_near._reaction==Guard.Reaction.GUNSHOT and blast.distance_to(goal)<0.08,"missed grenade is heard at impact without damage (rolled=%s)"%rolled)
+		expect(not blast_near.knows_player_whereabouts() and not blast_near.is_pursuing(),"blast investigation never reveals player position")
+		expect(not blast_other.has_combat_reaction() and not blast_far.has_combat_reaction() and not blast_inactive.has_combat_reaction(),"blast noise remains local to active guards in scope")
 	if failures==0:
-		print("CRACKSHOT STEALTH COMBAT PASS: loud misses, suppressed hits, guarded body discovery and one alert")
+		print("CRACKSHOT STEALTH COMBAT PASS: loud misses, suppressed hits, guarded body discovery, and local grenade hearing")
 	quit(0 if failures==0 else 1)

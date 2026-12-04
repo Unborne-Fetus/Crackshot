@@ -13,7 +13,7 @@ const FrontierLand = preload("res://scripts/frontier_landscape.gd")
 const FrontierOutposts = preload("res://scripts/frontier_outposts.gd")
 const FIELD_FINISH = preload("res://shaders/field_surfaces.gdshader")
 const WEB_INDEX_PATH := "res://generated/basin_index.bin"
-const WEB_INDEX_MAGIC := 0x42415339
+const WEB_INDEX_MAGIC := 0x42415340
 const WEB_INDEX_FIELDS := [&"_peak_bins",&"_basin_bins",&"_trail_bins",&"_site_bins",
 	&"_fort_cells",&"_fort_grade_bins",&"_fort_counts",&"_fort_tile_counts",&"_fort_original_counts",
 	&"_site_cells",&"_site_heights",&"_sign_links",&"_roads",&"_tunnels",&"_tunnel_bins",&"_tunnel_segments",
@@ -48,7 +48,8 @@ const ROAD_GRADE_EDGE := 38.0
 const ROAD_MAX_GRADE := .17
 # The road regrade displaced these legacy fixtures from their pavement.
 # Keep stable encounter ordinals; do not move unrelated service locations.
-const REALIGNED_ROADSIDE_IDS := [173,182,205,206]
+const REALIGNED_ROADSIDE_IDS := [5,9,11,173,182,205,206]
+const BASIN_PUMP_WIDER_SHOULDER_ID := 5
 const ROADSIDE_ALIGNMENT_LIMIT := 40.0
 const HUB_ROAD_OUTLET := Vector2(0.0,187.0)
 # The close-spaced Cinder/Drowned split shares one engineered shelf.
@@ -1379,6 +1380,11 @@ func _index_legacy_roadside() -> void:
 		bin.append([at,dir,kind,id])
 		_index_item(_route_bins,at-Vector2.ONE*35.0,at+Vector2.ONE*35.0,at)
 		_add_proxy(at,id,kind+1)
+
+static func _roadside_marker_shoulder(id: int) -> float:
+	# The marker lights at the east/low Basin pump sit farther off the
+	# pavement than the standard shoulder bollards.
+	return 9.0 if id==BASIN_PUMP_WIDER_SHOULDER_ID else 6.3
 
 func _realign_roadside(at: Vector2,dir: Vector2) -> Vector4:
 	var center := _cell(at)
@@ -2935,7 +2941,8 @@ func _build_corridor(holder: Node3D,key: Vector2i,origin: Vector2) -> void:
 			continue
 		var at := Vector3(loc.x-origin.x,_rendered_height(loc),origin.y-loc.y)
 		land.build_feature(at,data[1],data[2],data[3],
-			func(p: Vector3) -> float: return _rendered_height(origin+Vector2(p.x,-p.z)))
+			func(p: Vector3) -> float: return _rendered_height(origin+Vector2(p.x,-p.z)),
+			_roadside_marker_shoulder(data[3]))
 		var feature_name := String(FrontierLand.TYPE_NAMES[int(data[2])])
 		var direction: Vector2 = data[1]
 		var kiosk := Vector2(at.x,-at.z)+direction.orthogonal()*6.7

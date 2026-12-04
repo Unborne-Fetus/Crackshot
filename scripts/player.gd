@@ -603,6 +603,14 @@ func _physics_process(delta: float) -> void:
 	if auto_stepped and not is_on_floor():
 		apply_floor_snap()
 	var grounded_now := is_on_floor()
+	if is_sliding and grounded_now and is_on_wall():
+		var resolved := Vector3(velocity.x,0.0,velocity.z)
+		if resolved.dot(horizontal.normalized())<1.2:
+			# The wall spent the slide's momentum. Leave the player crouched,
+			# rather than letting a held crouch relaunch toward the camera.
+			is_sliding = false
+			velocity.x = 0.0
+			velocity.z = 0.0
 	if is_wall_climbing and (grounded_now or is_on_ceiling()):
 		is_wall_climbing = false
 		# Once obstructed overhead, release Space before grabbing again.

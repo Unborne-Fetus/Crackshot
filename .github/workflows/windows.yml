@@ -67,6 +67,25 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 12
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: chickensoft-games/setup-godot@v2
+        with:
+          version: 4.7.2
+          use-dotnet: false
+          include-templates: false
+      - name: Verify Windows playtest pairing persistence
+        shell: pwsh
+        run: |
+          $env:APPDATA = Join-Path $env:RUNNER_TEMP ("Crackshot pairing "+[guid]::NewGuid().ToString("N"))
+          New-Item -ItemType Directory -Path $env:APPDATA -Force | Out-Null
+          $output = godot --headless --path . --script res://tests/playtest_pairing_store.gd 2>&1
+          $status = $LASTEXITCODE
+          $output | Write-Output
+          if ($status -ne 0 -or -not ($output -match "CRACKSHOT PLAYTEST PAIRING PASS")) {
+            throw "Windows playtest pairing did not survive restart and Stop"
+          }
       - uses: actions/download-artifact@v4
         with:
           name: crackshot-windows-x64

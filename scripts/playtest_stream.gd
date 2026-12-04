@@ -71,6 +71,9 @@ static func _safe_endpoint(value: String) -> bool:
 			return false
 	return not value.substr(slash).contains("/../") and not value.ends_with("/..")
 
+func current_pairing_token(endpoint: String) -> String:
+	return _token if enabled and endpoint==_endpoint else ""
+
 ## No writer is contacted until the user turns reporting on and pairs a URL.
 ## Either both pairing fields are set or both are empty (local-only queue).
 func configure(value: bool, endpoint: String, token: String) -> bool:
