@@ -1,5 +1,9 @@
 extends SceneTree
 const FortressWall = preload("res://scripts/fortress_wall.gd")
+# X=40 intersects the recessed climb bay's apron above the perimeter.
+# Sample the unmodified shell separately from that intentional overlap.
+const SHELL_X := 39.0
+const CLIMB_BAY_X := 40.0
 const Prop = preload("res://scripts/arena_prop.gd")
 const Player = preload("res://scripts/player.gd")
 const Turret = preload("res://scripts/fortress_turret.gd")
@@ -52,8 +56,12 @@ func _run() -> void:
 	verdict(absf(pow(FortressWall.SIDE/1609.344,2)-0.125)<0.000001 and FortressWall.HEIGHT>50.0,
 		"one-eighth-square-mile sides and a 164-foot perimeter")
 	verdict(wall.cells.size()>200 and wall.activated_bays==0 and wall.get_child_count()<155,"intact shell batches hundreds of logical bays without spawning their fracture objects")
-	verdict(hit(holder,64,1.2) is AnimatableBody3D and hit(holder,40,1.2)==wall and hit(holder,40,49.4)==wall and hit(holder,40,50.4)==null,
+	verdict(hit(holder,64,1.2) is AnimatableBody3D and hit(holder,SHELL_X,1.2)==wall and hit(holder,SHELL_X,49.4)==wall and hit(holder,SHELL_X,50.4)==null,
 		"closed lift shutter and full-height wall collision match the geometry")
+	var apron := hit(holder,CLIMB_BAY_X,50.4)
+	verdict(hit(holder,CLIMB_BAY_X,1.2)==wall and is_instance_valid(apron)
+		and apron.name==&"FortressCatwalk" and hit(holder,CLIMB_BAY_X,51.15)==null,
+		"climb bay has a solid upper apron and a clear crest rather than a phantom wall")
 	var centers: Array[Vector3] = []
 	for cell: Dictionary in wall.cells:
 		if cell.row==0 and float(cell.at.x)<52.0:
@@ -165,7 +173,7 @@ func _run() -> void:
 		if is_instance_valid(ref.get_ref()):
 			live_fragments += 1
 	verdict(stress>=55 and wall.activated_bays<=8 and live_fragments<=48,"repeatedly shooting 60 distinct bays retains a strict budget")
-	verdict(hit(holder,point.x,point.y)==null and hit(holder,40,49.4)==wall,"evicting first fracture preserves exact hole and untouched upper wall")
+	verdict(hit(holder,point.x,point.y)==null and hit(holder,SHELL_X,49.4)==wall,"evicting first fracture preserves exact hole and untouched upper wall")
 	wall.queue_free()
 	await _settle(3)
 	for turret in get_nodes_in_group(&"crackshot_target"):

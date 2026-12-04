@@ -13,7 +13,7 @@ const FrontierLand = preload("res://scripts/frontier_landscape.gd")
 const FrontierOutposts = preload("res://scripts/frontier_outposts.gd")
 const FIELD_FINISH = preload("res://shaders/field_surfaces.gdshader")
 const WEB_INDEX_PATH := "res://generated/basin_index.bin"
-const WEB_INDEX_MAGIC := 0x42415340
+const WEB_INDEX_MAGIC := 0x42415341
 const WEB_INDEX_FIELDS := [&"_peak_bins",&"_basin_bins",&"_trail_bins",&"_site_bins",
 	&"_fort_cells",&"_fort_grade_bins",&"_fort_counts",&"_fort_tile_counts",&"_fort_original_counts",
 	&"_site_cells",&"_site_heights",&"_sign_links",&"_roads",&"_tunnels",&"_tunnel_bins",&"_tunnel_segments",
@@ -47,13 +47,14 @@ const ROAD_GRADE_BIN := 48.0
 const ROAD_GRADE_CORE := 17.0
 const ROAD_GRADE_EDGE := 38.0
 const ROAD_MAX_GRADE := .17
-# The two recorded paint convergences. Do not run polygon partitioning
+# Recorded paint convergences. Do not run polygon partitioning
 # across the whole world when only these small corridors need this repair.
-const ROAD_PAINT_JUNCTIONS := [Vector2(1.54,5922.17),Vector2(-2953.38,1101.92)]
+const ROAD_PAINT_JUNCTIONS := [Vector2(1.54,5922.17),Vector2(-2953.38,1101.92),
+	Vector2(5.08,5360.65),Vector2(1667.40,5504.42)]
 const ROAD_PAINT_JUNCTION_RADIUS := 90.0
 # The road regrade displaced these legacy fixtures from their pavement.
 # Keep stable encounter ordinals; do not move unrelated service locations.
-const REALIGNED_ROADSIDE_IDS := [5,9,11,173,182,205,206]
+const REALIGNED_ROADSIDE_IDS := [5,9,11,76,122,173,182,205,206]
 const BASIN_PUMP_WIDER_SHOULDER_ID := 5
 const ROADSIDE_ALIGNMENT_LIMIT := 40.0
 const HUB_ROAD_OUTLET := Vector2(0.0,187.0)
@@ -2967,7 +2968,8 @@ func _build_corridor(holder: Node3D,key: Vector2i,origin: Vector2) -> void:
 	_flush_landscape(holder,land,"CorridorInfrastructure")
 
 func _road_strips(key: Vector2i,include_forts: bool=false) -> Array[Dictionary]:
-	var resolve := _is_paint_junction_cell(key)
+	var junction := _paint_junction_for_cell(key)
+	var resolve := junction>=0
 	var cache_key := Vector3i(key.x,key.y,int(include_forts))
 	if resolve and _paint_junction_cells.has(cache_key):
 		return _paint_junction_cells[cache_key]
@@ -2985,16 +2987,24 @@ func _road_strips(key: Vector2i,include_forts: bool=false) -> Array[Dictionary]:
 					strips.append(strip)
 	if resolve:
 		strips = Road.disjoint_pavement(strips)
+		if junction==0:
+			# The broad Basin merge had no lateral markings at all after
+			# overlap removal. Retain the winning lane's guidance stripe,
+			# not its internal shoulder or the competing lane's paint.
+			for piece: Dictionary in strips:
+				if piece.get("junction",false):
+					piece["junction_center"] = true
 		_paint_junction_cells[cache_key] = strips
 	return strips
 
-func _is_paint_junction_cell(key: Vector2i) -> bool:
+func _paint_junction_for_cell(key: Vector2i) -> int:
 	var start := _origin(key)
 	var end := start+Vector2.ONE*CELL
-	for junction: Vector2 in ROAD_PAINT_JUNCTIONS:
+	for i in ROAD_PAINT_JUNCTIONS.size():
+		var junction: Vector2 = ROAD_PAINT_JUNCTIONS[i]
 		if junction.distance_squared_to(junction.clamp(start,end))<=ROAD_PAINT_JUNCTION_RADIUS*ROAD_PAINT_JUNCTION_RADIUS:
-			return true
-	return false
+			return i
+	return -1
 
 func _road_on_regular_cell(surface: SurfaceTool,key: Vector2i,origin: Vector2,mesh_origin: Vector2,
 		strips: Array[Dictionary],resolution: int,coarse: bool) -> int:

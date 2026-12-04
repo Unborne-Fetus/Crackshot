@@ -757,6 +757,45 @@ func _tick_motorcycle(delta: float, grounded: bool) -> void:
 				velocity.z *= MOTORCYCLE_IMPACT_RETENTION
 			return
 
+	_retain_bike_road_speed(flat,before,delta,road,grounded)
+
+## A trimesh edge can report both a walkable face and its underside.
+## The solver sometimes zeroes velocity despite advancing the full tick.
+## Keep only the forward speed already proven by the actual safe sweep.
+func _retain_bike_road_speed(command: Vector3,before: Vector3,delta: float,road: bool,grounded: bool) -> void:
+	if not road or not is_on_floor() or delta<=0.0 or not is_instance_valid(_frontier_ground):
+		return
+	var speed := command.length()
+	if speed<16.0 or Vector2(velocity.x,velocity.z).length()>speed*.67:
+		return
+	var direction := command/speed
+	var moved := global_position-before
+	# The prior tick can briefly miss contact at the same seam. Allow
+	# recontact after a shallow drop, but not on a genuine jump landing.
+	if not grounded and absf(moved.y)>.18:
+		return
+	moved.y = 0.0
+	var forward := moved.dot(direction)
+	if forward<speed*delta*.92 or (moved-direction*forward).length_squared()>pow(speed*delta*.16,2.0):
+		return
+	var had_floor := false
+	var had_backface := false
+	for i in get_slide_collision_count():
+		var hit := get_slide_collision(i)
+		for j in hit.get_collision_count():
+			var other := hit.get_collider(j) as Node
+			if not is_instance_valid(other) or other.name!=&"TerrainCollision" or not _frontier_ground.is_ancestor_of(other):
+				return
+			var normal_y := hit.get_normal(j).y
+			if absf(normal_y)<.72:
+				return
+			had_floor = had_floor or normal_y>.72
+			had_backface = had_backface or normal_y<-.72
+	if had_floor and had_backface:
+		var kept := direction*minf(speed,forward/delta)
+		velocity.x = kept.x
+		velocity.z = kept.z
+
 func _restore_motorcycle_footing(before: Vector3,away: Vector3) -> Vector3:
 	if not away.is_zero_approx():
 		var query := PhysicsShapeQueryParameters3D.new()

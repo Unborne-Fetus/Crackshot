@@ -1,9 +1,10 @@
 extends SceneTree
-## Check both marked Basin convergences on the actual generated roads and
+## Check all four marked Basin convergences on the actual generated roads and
 ## the mesh submitted to the renderer. Preserve the whole asphalt footprint.
 const World := preload("res://scripts/open_world.gd")
 const Road := preload("res://scripts/frontier_road.gd")
-const REPORTS := [Vector3(1.54,11.28,-6113.67),Vector3(-2953.38,15.27,-1293.42)]
+const REPORTS := [Vector3(1.54,11.28,-6113.67),Vector3(-2953.38,15.27,-1293.42),
+	Vector3(5.08,94.15,-5552.15),Vector3(1667.40,12.11,-5695.92)]
 var _failures := 0
 
 func _initialize() -> void:
@@ -12,13 +13,14 @@ func _initialize() -> void:
 func _run() -> void:
 	var world := World.new()
 	root.add_child(world)
-	for at: Vector3 in REPORTS:
-		_verify_convergence(world,world._map(at))
+	for i in REPORTS.size():
+		_verify_convergence(world,world._map(REPORTS[i]),i==0)
+	_check_marked_blank_lane(world)
 	if _failures==0:
-		print("CRACKSHOT ROAD JUNCTIONS PASS: both marked convergences are disjoint and preserve the entire paved footprint")
+		print("CRACKSHOT ROAD JUNCTIONS PASS: all four marked convergences are disjoint and preserve the entire paved footprint")
 	quit(int(_failures>0))
 
-func _verify_convergence(world: World,at: Vector2) -> void:
+func _verify_convergence(world: World,at: Vector2,has_centerline: bool) -> void:
 	var raw := {}
 	var resolved := {}
 	var shared_points := {}
@@ -99,11 +101,29 @@ func _verify_convergence(world: World,at: Vector2) -> void:
 				if _convex_inside(p-cell,points)!=1:
 					continue
 				n += 1
-				neutral += int(colors[i].r<.01 and colors[i].g>.99)
+				neutral += int(absf(colors[i].r-float(has_centerline))<.01 and colors[i].g>.99)
 			if n>0:
 				tested += 1
 				bad += int(n!=1 or neutral!=1)
-	_check(tested>=10 and bad==0,"emitted mesh is one unpainted layer at %s (%d sampled, %d bad)"%[at,tested,bad])
+	_check(tested>=10 and bad==0,"emitted mesh uses one layer and suppresses internal shoulder paint at %s (%d sampled, %d bad)"%[at,tested,bad])
+
+func _check_marked_blank_lane(world: World) -> void:
+	var at := world._map(Vector3(.45,11.48,-6141.85))
+	var dashes := 0
+	var support := 0
+	# Sample the actual middle of the paved approach in the rider's view.
+	# The active layer is already unique; its paint must guide the rider.
+	for distance in range(1,20):
+		var p := Vector2(0.03,at.y-float(distance)-.04)
+		for strip: Dictionary in world._road_strips(world._cell(p)):
+			if not Road.overlaps(strip,p,p) or _convex_inside(p,strip.outline)!=1:
+				continue
+			var uv := Road.uv_at(strip.line,p)
+			var dash := absf(fposmod(uv.y+Road.PAINT_PERIOD*.5,Road.PAINT_PERIOD)-Road.PAINT_PERIOD*.5)
+			if strip.get("junction",false) and strip.get("junction_center",false) and absf(uv.x)<.08 and dash<1.66:
+				dashes += 1
+		support += int(world.road_supports_travel(world._world(p,world._rendered_height(p))))
+	_check(support==19 and dashes>=3,"the marked bare lane keeps full road support and has center dashes (%d supported, %d painted)"%[support,dashes])
 
 func _same_axis(a: Dictionary,b: Dictionary) -> bool:
 	var anchor: Vector2 = a.line[0]

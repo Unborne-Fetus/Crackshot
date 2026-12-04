@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 66 (v0.66.0)
+
+- Moved the marked Ashfall Basin gate supports and cargo wreck clear of the paved driving lanes.
+- Removed stacked pavement and conflicting lane paint at two newly reported convergences, without changing terrain or driving grades. Restored center dashes at the marked bare merge.
+- Fixed three recorded downhill motorcycle stalls caused by opposing road-mesh contacts. Real obstacles still stop the rider.
+
 ## Field Test 65 (v0.65.0)
 
 - Blended the lighting on the Meridian entrance ramp and made the empty Skyway lift hold above an occupied landing.

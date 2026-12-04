@@ -10,8 +10,10 @@ const PUMPS := [
 	[173,Vector2(-2470.158,8585.451),Vector2(.254606,.967045),6.3],
 ]
 const SERVICE_ISLAND := [9,Vector2(-1421.146,801.3322),Vector2(-.982399,.186794)]
+const CARGO_WRECK := [76,Vector2(2015.697,5709.724),Vector2(.854295,.519789)]
 const GATES := [
 	[11,Vector2(-1876.102,887.838),Vector2(-.982399,.186796)],
+	[122,Vector2(1228.868,5772.571),Vector2(.853361,-.521321)],
 	[182,Vector2(-1231.247,8774.530),Vector2(.991223,.132204)],
 	[205,Vector2(-1140.874,7659.246),Vector2(.842500,-.538696)],
 	[206,Vector2(-937.0682,7528.936),Vector2(.842500,-.538696)],
@@ -31,17 +33,18 @@ func _run() -> void:
 	root.add_child(world)
 	check(world._route_feature_positions.size()==Legacy.ROWS.size(),"legacy encounter IDs were retained")
 	for id in Legacy.ROWS.size():
-		if id not in [5,9,11,173,182,205,206]:
+		if id not in [5,9,11,76,122,173,182,205,206]:
 			var original: Array = Legacy.ROWS[id]
 			check(world._route_feature_positions[id].is_equal_approx(Vector2(original[0],original[1])),
 				"unrelated fixture %d stayed in place"%id)
 	for pump: Array in PUMPS:
 		await _check_pump(world,pump)
-	await _check_service_island(world)
+	await _check_roadside_structure(world,SERVICE_ISLAND,3,"service island",16)
+	await _check_roadside_structure(world,CARGO_WRECK,1,"cargo wreck",22)
 	for gate: Array in GATES:
 		await _check_gate(world,gate)
 	if failures==0:
-		print("CRACKSHOT FRONTIER ROADSIDE PASS: two marked bollard groups, the service island, and four physical relay spans clear")
+		print("CRACKSHOT FRONTIER ROADSIDE PASS: two marked bollard groups, two roadside structures, and five physical relay spans clear")
 	quit(int(failures>0))
 
 func _check_pump(world: World,pump: Array) -> void:
@@ -73,27 +76,27 @@ func _check_pump(world: World,pump: Array) -> void:
 		check(absf(pose.origin.y-world._rendered_height(map_at)-.64)<.01,"bollard %d matches local terrain"%lamps)
 	check(lamps==4,"pump %d still has four shoulder bollards"%id)
 
-func _check_service_island(world: World) -> void:
-	var id: int = SERVICE_ISLAND[0]
-	var center: Vector2 = SERVICE_ISLAND[1]
-	var heading: Vector2 = SERVICE_ISLAND[2]
+func _check_roadside_structure(world: World,fixture: Array,kind: int,label: String,extent: int) -> void:
+	var id: int = fixture[0]
+	var center: Vector2 = fixture[1]
+	var heading: Vector2 = fixture[2]
 	var indexed: Vector2 = world._route_feature_positions[id]
 	world.update_view(world._world(indexed,world._rendered_height(indexed)),false)
 	await physics_frame
 	await physics_frame
 	var tile: Node3D = world.chunks[world._cell(indexed)]
 	var body := tile.get_node_or_null("CorridorInfrastructureCollision") as StaticBody3D
-	check(_fixture(world,id)[2]==3 and is_instance_valid(body) and body.get_child_count()>=6,
-		"the marked service island retains its shelter and physical colliders")
+	check(_fixture(world,id)[2]==kind and is_instance_valid(body) and body.get_child_count()>=6,
+		"the marked %s retains its structure and physical colliders"%label)
 	var across := Vector2(heading.y,-heading.x)
 	var blocked := 0
-	for station in range(-16,17):
+	for station in range(-extent,extent+1):
 		for offset: float in [-Road.HALF_WIDTH,-2.7,0.0,2.7,Road.HALF_WIDTH]:
 			var point := center+heading*station+across*offset
 			var ground := world._rendered_height(point)
 			var query := PhysicsRayQueryParameters3D.create(world._world(point,ground+4.0),world._world(point,ground+.15),1)
 			blocked += int(not world.get_world_3d().direct_space_state.intersect_ray(query).is_empty())
-	check(blocked==0,"the service island clears the entire marked roadway (%d blocked rays)"%blocked)
+	check(blocked==0,"the %s clears the entire marked roadway (%d blocked rays)"%[label,blocked])
 
 func _check_gate(world: World,gate: Array) -> void:
 	var id := int(gate[0])

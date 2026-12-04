@@ -43,7 +43,9 @@ void fragment() {
 	float track = divided * (exp(-track_near * track_near) + exp(-track_far * track_far));
 	vec3 base = mix(deck.rgb, shoulder.rgb, verge) * (0.985 + patch * 0.025 + grains * 0.16 - track * 0.052 - rim * 0.06);
 
-	float edge = (1.0 - smoothstep(0.055, 0.055 + feather, abs(section - 4.21)));
+	// Shared pavement may retain the owning lane's center dashes, but no
+	// shoulder stripe can cross another branch of the intersection.
+	float edge = divided * (1.0 - smoothstep(0.055, 0.055 + feather, abs(section - 4.21)));
 	float axispaint = 1.0 - smoothstep(0.082, 0.082 + feather, section);
 	float cadence = abs(mod(UV.y + paint_period * 0.5, paint_period) - paint_period * 0.5);
 	float dash = 1.0 - smoothstep(1.66, 1.66 + downroad, cadence);

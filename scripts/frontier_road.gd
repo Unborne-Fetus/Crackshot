@@ -159,6 +159,7 @@ static func emit_triangle(surface: SurfaceTool,strip: Dictionary,triangle: Packe
 		heights: Vector3,origin: Vector2,lift: float=DRAW_BIAS,markings: bool=true) -> int:
 	var points: PackedVector2Array = strip.outline
 	var junction: bool = strip.get("junction",false)
+	var center_only: bool = strip.get("junction_center",false)
 	for i in 3:
 		var a := triangle[i]
 		var edge := triangle[(i+1)%3]-a
@@ -194,7 +195,7 @@ static func emit_triangle(surface: SurfaceTool,strip: Dictionary,triangle: Packe
 			var u := relative.cross(ca)/cross
 			var v := ba.cross(relative)/cross
 			var h := heights.x+(heights.y-heights.x)*u+(heights.z-heights.x)*v
-			_vertex(surface,p,h+lift,origin,uv_at(strip.line,p),markings and not junction,junction)
+			_vertex(surface,p,h+lift,origin,uv_at(strip.line,p),markings and (not junction or center_only),junction)
 			count += 1
 	return count
 
