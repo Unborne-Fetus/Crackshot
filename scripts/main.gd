@@ -1183,7 +1183,7 @@ func _tick_autosave(delta: float) -> void:
 	if not playing or not capture_confirmed or dead or _clearing_save or _lift_in_transit():
 		return
 	_autosave_elapsed = minf(AUTOSAVE_INTERVAL,_autosave_elapsed+delta)
-	if not player.is_on_floor() or arsenal.is_melee_active():
+	if not player.is_on_floor() or player.is_swimming or player.global_position.y<-4.0 or arsenal.is_melee_active():
 		return
 	_last_saveable_spawn = player.global_position
 	if _autosave_elapsed>=AUTOSAVE_INTERVAL:

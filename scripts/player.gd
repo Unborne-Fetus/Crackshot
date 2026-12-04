@@ -24,6 +24,9 @@ const MOTORCYCLE_LOOK_LIMIT := PI * 0.43
 const MOTORCYCLE_ENEMY_LAYER := 2
 const MOTORCYCLE_IMPACT_RETENTION := 0.75
 const CROUCH_SPEED := 4.15
+const SWIM_SPEED := 4.45
+const SWIM_EYE_CLEARANCE := .23
+const SWIM_MAX_RISE := 5.7
 const SLIDE_MIN_SPEED := 8.8
 const SLIDE_ENTRY_SPEED := SPRINT_SPEED + 1.5
 const SLIDE_ACCELERATION := 5.2
@@ -118,6 +121,7 @@ var movement_state := "READY"
 var is_sprinting := false
 var is_sliding := false
 var is_crouched := false
+var is_swimming := false
 var toggle_crouch_enabled := false
 var toggle_sprint_enabled := false
 var _crouch_latched := false
@@ -211,6 +215,8 @@ func _set_motorcycle_active(riding: bool) -> void:
 	if motorcycle_active == riding:
 		return
 	motorcycle_active = riding
+	if riding:
+		is_swimming = false
 	_pavement_snap_remaining = 0.0
 	_bike_contact_normal = Vector3.ZERO
 	_bike_contact_age = 1.0
@@ -255,7 +261,7 @@ func approaching_gate(gate_basis: Basis, gate_space: Vector3, half_width: float)
 	return crossing>0.0 and crossing<.38 and absf(gate_space.x+crossing*travel.x)<half_width
 
 func use_traversal() -> bool:
-	if not active or _finisher_locked:
+	if not active or _finisher_locked or is_swimming:
 		return false
 	if traversal_mode==&"motorcycle":
 		if not motorcycle_active:
@@ -378,7 +384,7 @@ func _process(delta: float) -> void:
 func _update_lower_suit(delta: float) -> void:
 	if not is_instance_valid(_lower_suit):
 		return
-	if not active or motorcycle_active or _finisher_locked or is_wall_climbing or is_ladder_climbing or is_mantling:
+	if not active or motorcycle_active or is_swimming or _finisher_locked or is_wall_climbing or is_ladder_climbing or is_mantling:
 		_lower_suit.hide_for_action()
 		return
 	var yaw_frame := global_basis.orthonormalized()
@@ -503,6 +509,8 @@ func _physics_process(delta: float) -> void:
 			movement_state = "MOTORCYCLE"
 		else:
 			_update_movement_label(is_on_floor())
+		return
+	if _tick_swim(delta,wish):
 		return
 	if _tick_relay_ladder(delta,move_input,wish):
 		_sample_lower_suit_feet()
@@ -669,6 +677,45 @@ func _physics_process(delta: float) -> void:
 	_update_view_bob(delta, feet_before, steady_ground)
 	_update_view_samples_after_motion(delta)
 	_update_movement_label(grounded_now)
+
+func _tick_swim(delta: float,wish: Vector3) -> bool:
+	var surface := INF
+	if global_position.y<0.0:
+		if not is_instance_valid(_frontier_ground):
+			_frontier_ground = get_tree().get_first_node_in_group(&"frontier_ground") as Node3D
+		if is_instance_valid(_frontier_ground) and _frontier_ground.has_method(&"pedestrian_water_surface_at"):
+			surface = float(_frontier_ground.call(&"pedestrian_water_surface_at",global_position,is_swimming))
+	if not is_finite(surface):
+		if is_swimming:
+			is_swimming = false
+			floor_snap_length = .32
+		return false
+	if not is_swimming:
+		_set_low(false)
+		is_swimming = true
+		_leave_relay_ladder()
+		_end_dash(true)
+		_grapple_time = 0.0
+		_coyote = 0.0
+		_jump_buffer = 0.0
+		if is_instance_valid(_step_audio):
+			_step_audio.stop()
+	is_sprinting = false
+	is_sliding = false
+	is_wall_climbing = false
+	# Use the physical capsule for movement. The buoyancy aims for a
+	# readable surface view rather than letting feet run on the lakebed.
+	floor_snap_length = 0.0
+	var planar := Vector3(velocity.x,0,velocity.z).move_toward(wish*SWIM_SPEED,delta*16.0)
+	var eye_height := EYE_LOW if is_crouched else EYE_STANDING
+	var target_feet := surface-eye_height+SWIM_EYE_CLEARANCE
+	var vertical := clampf((target_feet-global_position.y)*4.5,-2.10,SWIM_MAX_RISE)
+	velocity = Vector3(planar.x,move_toward(velocity.y,vertical,delta*33.0),planar.z)
+	move_and_slide()
+	_update_view_bob(delta,global_position,false)
+	_update_view_samples_after_motion(delta)
+	movement_state = "SWIM"
+	return true
 
 func _motorcycle_in_deep_water(at: Vector3) -> bool:
 	if not is_instance_valid(_frontier_ground):
@@ -1354,6 +1401,8 @@ func reset_player(at: Vector3) -> void:
 	is_sprinting = false
 	is_crouched = false
 	movement_state = "READY"
+	is_swimming = false
+	floor_snap_length = .32
 	if is_instance_valid(_capsule):
 		_capsule.height = STAND_HEIGHT
 		_body_shape.position.y = STAND_HEIGHT * 0.5
@@ -1375,6 +1424,8 @@ func relocate_player(at: Vector3) -> void:
 	is_wall_climbing = false
 	_wall_climb_blocked = false
 	set_traversal_mode(traversal_mode)
+	is_swimming = false
+	floor_snap_length = .32
 	# An evac does not refill health, magazines, or movement/shield resources.
 	global_position = at
 	rotation = Vector3.ZERO

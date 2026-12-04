@@ -1533,6 +1533,18 @@ func motorcycle_deep_water_at(feet: Vector3) -> bool:
 	return _water_depth(p,_cell(p))>0.0 and _rendered_height(p)<WATER_LEVEL-MOTORCYCLE_WADING_DEPTH \
 		and not _in_tunnel(p,18.0)
 
+## Authoritative pedestrian waterline. A dry below-sea valley, elevated
+## bridge or tunnel is not water, even when its numeric height is low.
+func pedestrian_water_surface_at(feet: Vector3,swimming: bool=false) -> float:
+	if not initialized or not feet.is_finite() or feet.y>WATER_LEVEL-(.08 if swimming else .31) or not contains_position(feet):
+		return INF
+	var p := _map(feet)
+	var cell := _cell(p)
+	if _water_depth(p,cell)<=0.0 or _in_tunnel(p,18.0):
+		return INF
+	var minimum_depth := .88 if swimming else 1.22
+	return WATER_LEVEL if WATER_LEVEL-_rendered_height(p)>=minimum_depth else INF
+
 func road_supports_travel(at: Vector3) -> bool:
 	if not initialized or not contains_position(at):
 		return false

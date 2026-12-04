@@ -56,7 +56,7 @@ func _run() -> void:
 	await settle(12)
 	game._sync_zone()
 	check(game.current_range==Arena.RangeId.RACETRACK,"upper floor maps to the racetrack HUD")
-	check(game.arena.zone_enemies(Arena.RangeId.RACETRACK).size()>=10,"racetrack has separate ram targets")
+	check(game.arena.zone_enemies(Arena.RangeId.RACETRACK).size()==8,"racetrack keeps eight separate spaced ramming stations")
 	game.commander_rewards[&"motorcycle"]=true
 	game._select_reward(&"motorcycle")
 	tap(game,KEY_V)

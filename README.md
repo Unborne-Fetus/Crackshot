@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 70 (v0.70.0)
+
+- Shallows remain walkable, while deep water supports real surface swimming. The player rises off the lakebed, can swim out to shore, and cannot jump off the submerged floor or queue traversal gear.
+- Meridian Skyway has an approximately 1,834-foot circuit, 98-foot lane width, eight spaced practice targets, and a gentler exit from the marked bend. The pit, rails and working elevator remain.
+
 ## Field Test 69 (v0.69.0)
 
 - The marked western edge now curves into shallow coast and open water rather than running abruptly into the dry world limit.

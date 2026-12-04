@@ -5,8 +5,9 @@ const Dummy := preload("res://scripts/enemy.gd")
 const LOWER := Vector3(14.0,9.0,-12.0)
 const UPPER := Vector3(14.0,37.0,-12.0)
 const HALF_STRAIGHT := 44.0
-const TURN := 54.0
-const HALF_LANE := 11.0
+const TURN := 60.0
+const HALF_LANE := 15.0
+const PRACTICE_DUMMY_COUNT := 8
 const STRAIGHT_SAMPLES := 22
 const TURN_SAMPLES := 42
 const COUNT := 2 * (STRAIGHT_SAMPLES + TURN_SAMPLES)
@@ -65,7 +66,7 @@ func _finish(material: StandardMaterial3D, tint: Color, rough: float, metal: flo
 		material.emission = tint
 		material.emission_energy_multiplier = glow
 
-# Stadium oval: each half joins a straight to a tangent 177-ft radius turn.
+# Stadium oval: each half joins a straight to a tangent 197-ft radius turn.
 # Shape the grade using the same function across the oval; keep the entrance
 # and staging straight level for docking and aligning with the first lane.
 func _point(index: int, lateral: float = 0.0) -> Vector3:
@@ -84,7 +85,9 @@ func _point(index: int, lateral: float = 0.0) -> Vector3:
 		return Vector3(x * direction, y, -radial * direction)
 	var t := float(offset - STRAIGHT_SAMPLES) / TURN_SAMPLES
 	var angle := PI * t
-	y += (6.8 if direction > 0.0 else -5.2) * pow(sin(angle), 2.0)
+	# Keep the far turn climb, but take the edge off the marked low turn
+	# and its uphill exit. The opposite straight still has its rise/dip.
+	y += (6.8 if direction > 0.0 else -2.45) * pow(sin(angle), 2.0)
 	return Vector3((HALF_STRAIGHT + radial * sin(angle)) * direction, y, -radial * cos(angle) * direction)
 
 func _batch_surface() -> SurfaceTool:
@@ -151,7 +154,7 @@ func _build_lane() -> void:
 		if i%2 == 0:
 			_ribbon(dashes,i,0.085,-0.085,0.023)
 		if i == 2 or i == 3:
-			for check in 11:
+			for check in int(HALF_LANE):
 				if (i+check)%2 == 0:
 					_ribbon(start_grid,i,HALF_LANE-2.0*check,HALF_LANE-2.0*(check+1),0.025)
 	_mesh(lane,"ElevatedTrackSurface",_road,true)
@@ -226,7 +229,7 @@ func _build_pit() -> void:
 	_box(self,"ApronGuard",Vector3((east+west)*0.5,y+0.55,front),Vector3(east-west,1.10,.46),_hull,true)
 	_box(self,"FrontRailLight",Vector3((east+west)*0.5,y+1.11,front),Vector3(east-west,.04,.26),_signal)
 	_build_support_pack()
-	_label(self,"MERIDIAN SKYWAY   /   PIT LANE",Vector3((west+east)*0.5,y+2.62,-43.4),.017,Color("#a8ede5"))
+	_label(self,"MERIDIAN SKYWAY   /   PIT LANE",Vector3((west+east)*0.5,y+2.62,road_edge-.40),.017,Color("#a8ede5"))
 
 func _build_support_pack() -> void:
 	# One instanced draw for each part across the entire circuit.
@@ -241,9 +244,9 @@ func _build_support_pack() -> void:
 		var crossbeam := Transform3D(Basis(Vector3.UP,atan2(-axis.z,axis.x)),at)
 		beams.append(crossbeam)
 		for side: float in [-1.0,1.0]:
-			pods.append(crossbeam.translated_local(Vector3(side*9.44,-1.03,0)))
-			lights.append(crossbeam.translated_local(Vector3(side*9.44,-1.92,0)))
-	_batch_boxes("LoadCrossbeams",Vector3(23.5,.92,.49),_hull,beams)
+			pods.append(crossbeam.translated_local(Vector3(side*(HALF_LANE-1.56),-1.03,0)))
+			lights.append(crossbeam.translated_local(Vector3(side*(HALF_LANE-1.56),-1.92,0)))
+	_batch_boxes("LoadCrossbeams",Vector3(HALF_LANE*2.0+1.5,.92,.49),_hull,beams)
 	_batch_boxes("SuspensionPods",Vector3(3.9,1.74,2.9),_hull,pods)
 	_batch_boxes("SuspensionFields",Vector3(3.15,.16,2.24),_signal,lights)
 
@@ -414,12 +417,11 @@ func _physics_process(delta: float) -> void:
 func ensure_targets() -> void:
 	if not dummies.is_empty():
 		return
-	# Lane alternates solo dummies with short offset pairs; fixed AI lets
-	# players see and repeat the same driving line without being ganged up on.
-	var places := [[5,0.0],[14,3.8],[20,-4.0],[27,2.2],[32,-4.7],
-		[43,-0.7],[52,3.7],[63,-4.5],[69,1.9],[80,4.0],[88,-2.9],
-		[99,1.75],[106,-3.9],[114,3.5],[122,0.0]]
-	for index in places.size():
+	# Sparse solo stations alternate sides. Wide outside paths remain free
+	# for timed laps even with every breakable dummy enabled.
+	var places := [[5,0.0],[24,5.5],[40,-6.2],[55,5.5],[70,-6.5],
+		[86,6.0],[102,-5.8],[117,6.25]]
+	for index in PRACTICE_DUMMY_COUNT:
 		var entry: Array = places[index]
 		var step: int = entry[0]
 		var dummy := Dummy.new()

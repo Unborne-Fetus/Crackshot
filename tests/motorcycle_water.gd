@@ -62,15 +62,16 @@ func _run() -> void:
 	submerged.set_traversal_mode(&"motorcycle")
 	for i in 12:
 		await physics_frame
-	check(submerged.is_on_floor() and submerged.position.y<LIMIT and not submerged.use_traversal(),
-		"actual lakebed is solid but the rider cannot mount at the reported position")
+	check(submerged.is_swimming and submerged.position.y<LIMIT and not submerged.use_traversal(),
+		"a submerged player swims instead of mounting at the reported position")
 	# An old submerged save/mounted state must not keep driving.
+	var legacy_at := submerged.position
 	submerged._set_motorcycle_active(true)
 	Input.action_press(&"move_forward")
 	await physics_frame
 	await physics_frame
 	Input.action_release(&"move_forward")
-	check(not submerged.motorcycle_active and submerged.position.distance_to(INCIDENT)<.50,
+	check(not submerged.motorcycle_active and submerged.position.distance_to(legacy_at)<.50,
 		"legacy submerged bike dismounts in place rather than teleporting")
 	submerged.queue_free()
 	await physics_frame

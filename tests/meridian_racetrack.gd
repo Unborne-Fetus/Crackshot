@@ -46,7 +46,7 @@ func _run() -> void:
 		length += center.distance_to(next_point)
 		lo = minf(center.y,lo)
 		hi = maxf(center.y,hi)
-		for band: float in [-9.0,0.0,9.0]:
+		for band: float in [-13.2,-7.0,0.0,7.0,13.2]:
 			var sample: Vector3 = track._point(index,band).lerp(track._point(index+1,band),.5)
 			var impact := ray(base,sample+Vector3.UP,sample-Vector3.UP)
 			check(not impact.is_empty() and absf(base.to_local(impact.get("position",Vector3.ZERO)).y-sample.y)<.1,
@@ -54,12 +54,28 @@ func _run() -> void:
 	var visible_mesh := track.get_node("ElevatedTrackSurface") as MeshInstance3D
 	var mesh_normals: PackedVector3Array = visible_mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_NORMAL]
 	check(mesh_normals[0].y>.96,"road front-face and lighting point upward")
-	check(length>510.0 and hi-lo>12.0,"loop keeps its full length and meaningful grade changes")
-	check(not ray(base,Vector3(4,upper.y+.4,-64),Vector3(4,upper.y+.4,-67)).is_empty(),"guard rail stops driving off the deck")
-	check(ray(base,Vector3(14,upper.y+.4,-44),Vector3(14,upper.y+.4,-42)).is_empty(),"pit opening has no hidden blocker")
+	check(length>552.0 and hi-lo>12.0,"larger loop keeps meaningful rises and dips")
+	var outside := Skyway.TURN+Skyway.HALF_LANE
+	var pit_edge := -(Skyway.TURN-Skyway.HALF_LANE)
+	check(Skyway.HALF_LANE*2.0>=29.5 and not ray(base,Vector3(4,upper.y+.4,-outside+1),Vector3(4,upper.y+.4,-outside-2)).is_empty(),
+		"wider track retains a solid guard rail beyond the wider lane")
+	check(ray(base,Vector3(14,upper.y+.4,pit_edge-1),Vector3(14,upper.y+.4,pit_edge+1)).is_empty(),"pit opening has no hidden blocker")
+	var low_turn_mid := Skyway.COUNT-Skyway.TURN_SAMPLES/2
+	var low_turn: Vector3 = track._point(low_turn_mid)
+	check(low_turn.y>upper.y-2.6 and low_turn.y<upper.y-1.8,
+		"the marked bend is gentler without flattening the dip")
+	var exit_grade := 0.0
+	for step in range(low_turn_mid,Skyway.COUNT):
+		var a: Vector3 = track._point(step,7.0)
+		var b: Vector3 = track._point(step+1,7.0)
+		exit_grade = maxf(exit_grade,absf(b.y-a.y)/Vector2(b.x-a.x,b.z-a.z).length())
+	check(exit_grade<.045,"the marked uphill exit grades back to the straight without a hard rise")
 	check(not ray(base,Vector3(14,upper.y+1,-30),Vector3(14,upper.y-1,-30)).is_empty(),"pit apron joins main lane")
 	check(ray(base,lower+Vector3.UP*8,lower+Vector3.UP*12).is_empty(),"atrium roof has a shaft opening")
 	check(not base.is_racetrack_at(base.to_global(lower)) and base.is_racetrack_at(base.to_global(upper)),"elevated zone does not replace atrium")
+	var gate_a := upper+Vector3(0,.60,1.88)
+	var gate_b := upper+Vector3(0,.60,2.55)
+	check(ray(base,gate_a,gate_b).get("collider")==track._upper_gate,"upper shaft gate stays physically closed without the car")
 
 	var actor := Player.new()
 	root.add_child(actor)
@@ -75,14 +91,19 @@ func _run() -> void:
 	check(actor.camera.global_position.distance_to(actor.global_position)<2.3,"camera travels in the elevator with the body")
 	await ticks(170)
 	check(not base.racetrack_lift_in_transit() and actor.active and absf(base.to_local(actor.global_position).y-upper.y)<.2,"lift reconnects control at upper deck")
+	check(ray(base,gate_a,gate_b).is_empty(),"docked upper car removes the gate collision")
 	var dummies: Array = base.racetrack_enemies()
-	check(dummies.size()>=12,"loop has actual collision enemies spaced for ramming")
-	for item in dummies:
+	check(dummies.size()==8,"practice loop keeps eight spaced, colliding ramming stations, not fifteen")
+	for index in dummies.size():
+		var item: CharacterBody3D = dummies[index]
+		var adjacent: CharacterBody3D = dummies[(index+1)%dummies.size()]
+		check(item.global_position.distance_to(adjacent.global_position)>35.0,
+			"neighboring dummies are far enough apart to take another line")
 		check(item is CharacterBody3D and item.is_in_group("arena_enemy") and item.enabled and not item.active,"dummy can be rammed but does not aggro")
 		var dummy_at := base.to_local(item.global_position)
 		check(ray(base,dummy_at+Vector3.UP*0.6+Vector3.RIGHT,dummy_at+Vector3.UP*.60-Vector3.RIGHT,2).get("collider")==item,"dummy has actual body collision")
 	# Enter the real east bend at speed on the outside lane, away from the dummies.
-	actor.reset_player(base.to_global(Vector3(38.0,upper.y+.07,-60.0)))
+	actor.reset_player(base.to_global(Vector3(38.0,upper.y+.07,-Skyway.TURN-7.0)))
 	actor.rotation.y = base.rotation.y-PI*0.5
 	actor.set_traversal_mode(&"motorcycle")
 	await ticks(12)
@@ -96,10 +117,31 @@ func _run() -> void:
 	Input.action_release(&"move_forward")
 	var bend := base.to_local(actor.global_position)
 	var radius := Vector2(bend.x-Skyway.HALF_STRAIGHT,bend.z).length()
-	check(bend.x>80.0 and bend.z>-43.0 and radius>52.0 and radius<66.0
+	check(bend.x>80.0 and bend.z>-Skyway.TURN+11.0
+		and radius>Skyway.TURN-2.0 and radius<Skyway.TURN+Skyway.HALF_LANE-1.0
 		and actor.is_on_floor() and actor.motorcycle_speed()>68.0,
 		"the motorcycle steers through the Skyway bend at highway speed: %s / %.1f" % [bend,actor.motorcycle_speed()])
 	check(actor.use_traversal(),"motorcycle dismounts on the high-speed lane")
+	# Real marked line: the caller coasted clockwise out of the low bend
+	# at 139.8 mph and clipped its outside rail, shedding about half its speed.
+	# Replay the marked XYZ projected onto the new physical pavement.
+	var marked_xz := Vector3(-99.37,upper.y,6.19)
+	var marked_floor := ray(base,marked_xz+Vector3.UP*10.0,marked_xz-Vector3.UP*10.0)
+	check(not marked_floor.is_empty(),"the marked fast line has physical pavement")
+	var marked_y: float = base.to_local(marked_floor.get("position",base.to_global(marked_xz))).y
+	actor.reset_player(base.to_global(Vector3(marked_xz.x,marked_y+.07,marked_xz.z)))
+	actor.rotation.y = deg_to_rad(-166.2)
+	actor.set_traversal_mode(&"motorcycle")
+	await ticks(12)
+	check(actor.use_traversal(),"motorcycle mounts at the recorded low-turn entry")
+	actor.velocity = -actor.global_basis.z*(Player.MOTORCYCLE_SPEED*(139.8/160.0))
+	await ticks(28)
+	var marked_exit := base.to_local(actor.global_position)
+	var exit_mph := actor.motorcycle_speed()*2.23693629
+	check(marked_exit.z<-16.5 and exit_mph>104.0 and actor.is_on_floor(),
+		"recorded coast clears the wider bend without a rail stop: %s at %.1f mph" % [marked_exit,exit_mph])
+	print("SKYWAY MARKED COAST: %.1f mph after approaching at 139.8 mph" % exit_mph)
+	check(actor.use_traversal(),"motorcycle can dismount after the recorded bend")
 	var first_at := base.to_local(dummies[0].global_position)
 	actor.global_position = base.to_global(first_at+Vector3.LEFT*8.5)
 	actor.rotation.y = base.rotation.y-PI*0.5

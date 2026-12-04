@@ -1,0 +1,78 @@
+extends SceneTree
+const World := preload("res://scripts/open_world.gd")
+const Player := preload("res://scripts/player.gd")
+const SHORE := Vector3(1341.43,0,-935.94)
+const DIRECTION := Vector3(-.70710678,0,-.70710678)
+const OLD_LAKEBED := Vector3(1121.43,-10.20,-877.94)
+var failures := 0
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+func check(ok: bool, label: String) -> void:
+	if not ok:
+		failures += 1
+		printerr("CRACKSHOT PEDESTRIAN WATER FAIL: ",label)
+
+func _ticks(n: int) -> void:
+	for i in n:
+		await physics_frame
+
+func _run() -> void:
+	for action in [&"move_left",&"move_right",&"move_forward",&"move_back",&"sprint",&"crouch",&"dash",&"jump"]:
+		if not InputMap.has_action(action):
+			InputMap.add_action(action)
+	var w := World.new()
+	root.add_child(w)
+	w.update_view(SHORE,false)
+	var shore := SHORE+DIRECTION*17.0
+	shore.y = w._rendered_height(w._map(shore))+.032
+	var p := Player.new()
+	p.position = shore
+	p.rotation.y = PI*.25
+	root.add_child(p)
+	await _ticks(15)
+	check(p.is_on_floor() and not p.is_swimming and p.position.y<World.WATER_LEVEL,
+		"dry movement wades in the actual shallow bank")
+	var near := false
+	Input.action_press(&"move_forward")
+	for frame in 175:
+		await physics_frame
+		near = near or p.is_swimming
+	Input.action_release(&"move_forward")
+	await _ticks(50)
+	var lakebed := w._rendered_height(w._map(p.position))
+	check(near and p.is_swimming and p.movement_state=="SWIM" and not p.is_on_floor()
+		and p.position.y>lakebed+.65,"walking into deeper water transitions to genuine supported surface swim (%.2f versus %.2f)"%[p.position.y,lakebed])
+	check(absf(p.camera.position.y-World.WATER_LEVEL-Player.SWIM_EYE_CLEARANCE)<.07,
+		"surface swimming settles the camera above the real waterline")
+	p.set_traversal_mode(&"grapple")
+	check(not p.use_traversal() and p._grapple_time==0.0,"gear cannot queue a hidden boost while swimming")
+	var held_health := p.health
+	Input.action_press(&"jump")
+	Input.action_press(&"sprint")
+	await _ticks(18)
+	Input.action_release(&"jump")
+	Input.action_release(&"sprint")
+	check(p.is_swimming and not p.is_sprinting and absf(p.velocity.y)<.12 and p.health==held_health,
+		"no ground jumps, sprint mode or invented drowning while floating")
+	Input.action_press(&"move_back")
+	await _ticks(275)
+	Input.action_release(&"move_back")
+	await _ticks(14)
+	check(not p.is_swimming and p.is_on_floor() and p.position.y>World.WATER_LEVEL-.75,
+		"shoreward movement exits swimming without teleport or latch (%.2f)"%p.position.y)
+	w.update_view(OLD_LAKEBED,false)
+	p.relocate_player(OLD_LAKEBED+Vector3.UP*.06)
+	await _ticks(175)
+	check(p.is_swimming and p.position.y>OLD_LAKEBED.y+3.0 and p.health==held_health,
+		"an old underwater pose rises locally rather than continuing to walk underwater")
+	var over := OLD_LAKEBED
+	over.y = World.WATER_LEVEL+2.0
+	check(not is_finite(w.pedestrian_water_surface_at(over)),
+		"a ledge above the lake is not misclassified as water")
+	p.queue_free()
+	await process_frame
+	if failures==0:
+		print("CRACKSHOT PEDESTRIAN WATER PASS: real lake, shallow shore, surface travel, local buoyancy, and dry exit")
+	quit(int(failures>0))
