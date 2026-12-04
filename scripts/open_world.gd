@@ -53,6 +53,7 @@ const ROAD_GRADE_BIN := 48.0
 const ROAD_GRADE_CORE := 17.0
 const ROAD_GRADE_EDGE := 38.0
 const ROAD_MAX_GRADE := .17
+const MERIDIAN_SPLIT_GRADE := Vector2(0.0,5355.43)
 # Recorded paint convergences. Do not run polygon partitioning
 # across the whole world when only these small corridors need this repair.
 const ROAD_PAINT_JUNCTIONS := [Vector2(1.54,5922.17),Vector2(-2953.38,1101.92),
@@ -1662,7 +1663,18 @@ func _roadbed_height(p: Vector2,h: float) -> float:
 	if approach>0.0:
 		var deck := float(_site_heights[HUB_SITE])+5.0+maxf(0.0,local.y-261.0)*.14+maxf(0.0,local.x-13.0)*.33
 		road_height = lerpf(road_height,deck,approach)
-	return lerpf(road_height,h,smoothstep(ROAD_GRADE_CORE,ROAD_GRADE_EDGE,nearest))
+	var grade := lerpf(road_height,h,smoothstep(ROAD_GRADE_CORE,ROAD_GRADE_EDGE,nearest))
+	# The three closely spaced Meridian legs have different elevations.
+	# Share a shallow plane at the merge, feathering into each existing
+	# approach before reaching its independent grade. This is sampled by
+	# the existing pavement, terrain and collision without changing lanes.
+	if absf(p.x)<72.0 and p.y>5302.0 and p.y<5450.0:
+		var blend := (1.0-smoothstep(20.0,72.0,absf(p.x))) * smoothstep(5302.0,5341.0,p.y) \
+			* (1.0-smoothstep(5389.0,5450.0,p.y))
+		var local_split := p-MERIDIAN_SPLIT_GRADE
+		var deck := 93.3+.075*local_split.y+.032*local_split.x
+		grade = lerpf(grade,deck,blend)
+	return grade
 
 func _height_sample(p: Vector2,key: Vector2i) -> float:
 	var h := _uncut_height(p,key)

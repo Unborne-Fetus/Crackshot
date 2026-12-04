@@ -35,6 +35,8 @@ const TUTORIAL_THRESHOLD := -52.4
 const TUTORIAL_SCOUT_WAKE_Z := -92.35
 const TUTORIAL_SQUAD_WAKE_Z := -112.35
 const TUTORIAL_END_Z := -134.80
+const TUTORIAL_RETURN_HALF_WIDTH := 3.2
+const TUTORIAL_RETURN_FRONT := 6.5
 const EXTERIOR_THRESHOLD := -136.25
 const EXTERIOR_SQUAD_Z := -162.0
 const EXTERIOR_END_Z := -191.5
@@ -352,6 +354,16 @@ func at_tutorial_return(world_position: Vector3) -> bool:
 	var at := tutorial_room.to_local(world_position)
 	return absf(at.x)<6.68 and at.y>=-.20 and at.y<LAB_ROOF_Y-LAB_ROOF_THICKNESS*.5 \
 		and at.z>=TUTORIAL_END_Z+.55 and at.z<TUTORIAL_END_Z+10.0
+
+# The signed floor lane at the tutorial exit is the only automatic
+# return. The nearby briefing area and roof are outside the trigger.
+func at_tutorial_return_pad(world_position: Vector3) -> bool:
+	if not at_tutorial_return(world_position):
+		return false
+	var at := tutorial_room.to_local(world_position)
+	return absf(at.x)<TUTORIAL_RETURN_HALF_WIDTH and at.y<0.55 \
+		and at.z<=TUTORIAL_END_Z+TUTORIAL_RETURN_FRONT
+
 
 func zone_targets(zone: int) -> Array[StaticBody3D]:
 	if zone == RangeId.PLATES:
@@ -947,8 +959,12 @@ HOLD F BEHIND A GUARD OR AIM DOWN FROM ABOVE\nTAP F FOR MELEE    5 KILLS CHARGE 
 	_label("DRILLS COMPLETE",Vector3(0,3.55,END+0.59),"#defff3",47,0.012)
 	var return_sign := _label("RETURN TO MERIDIAN ATRIUM",Vector3(0,2.65,END+0.59),"#9dffeb",45,0.012)
 	return_sign.name = "TutorialReturnSign"
-	_label("OPEN FIELD MAP [M]  /  SELECT MERIDIAN ATRIUM",Vector3(0,1.94,END+0.59),"#ffe0a8",31,0.011)
-	_label("PRESS ENTER OR SELECT THE MARKER",Vector3(0,1.33,END+0.59),"#defff3",27,0.010)
+	_label("STEP INTO THE LIT RETURN LANE",Vector3(0,1.94,END+0.59),"#ffe0a8",32,0.011)
+	for side: float in [-1.0,1.0]:
+		_trim(Vector3(.16,.023,TUTORIAL_RETURN_FRONT-.7),
+			Vector3(side*(TUTORIAL_RETURN_HALF_WIDTH-.08),-.019,END+(TUTORIAL_RETURN_FRONT+.7)*.5),"mint")
+	_trim(Vector3(2.5,.023,.14),Vector3(0,-.019,END+TUTORIAL_RETURN_FRONT-.08),"mint")
+
 
 func _tutorial_entry_shutter(z: float) -> void:
 	for side: float in [-1.0,1.0]:

@@ -3,6 +3,7 @@ extends SceneTree
 const GAME := preload("res://main.tscn")
 const Arena := preload("res://scripts/arena.gd")
 const Track := preload("res://scripts/meridian_racetrack.gd")
+const Save := preload("res://scripts/campaign_save.gd")
 var failures := 0
 
 func _initialize() -> void:
@@ -83,6 +84,34 @@ func _run() -> void:
 		"hall targets, Foundry, tutorial and racetrack all restore only after exit")
 	check(world._defeated.get("9130:0",false) and world._secured.get("fixture",false),
 		"room reset never clears campaign encounters or secured sites")
+	# The automatic return is a marked standing lane, not a trigger
+	# covering the whole tutorial or an implicit global fast-travel key.
+	arena.set_ai_active(false)
+	var end: Node3D = arena.tutorial_room
+	var side := end.to_global(Vector3(4.8,.05,Arena.TUTORIAL_END_Z+4.9))
+	var lane := end.to_global(Vector3(1.45,.05,Arena.TUTORIAL_END_Z+5.2))
+	player.relocate_player(side)
+	await ticks(40)
+	check(game.current_range==Arena.RangeId.TUTORIAL and not arena.at_tutorial_return_pad(side),
+		"waiting beside the lane never returns the player")
+	player.relocate_player(lane)
+	await ticks(9)
+	check(game.current_range==Arena.RangeId.TUTORIAL,"a brief step onto the pad does not relocate")
+	player.relocate_player(side)
+	await ticks(8)
+	check(game._tutorial_return_elapsed==0.0,"stepping off the marked lane clears the dwell")
+	player.health = 42.0
+	player._regen_wait = 4.0 # Isolate the return from ordinary passive healing.
+	game.arsenal.magazines[0] = 4
+	player.relocate_player(lane)
+	await ticks(40)
+	var check_save := Save.read(game.campaign_save_path)
+	check(game.current_range==Arena.RangeId.ATRIUM and not game.atlas.visible and game.playing,
+		"standing in the signed lane returns to Meridian without opening the map")
+	check(player.global_position.distance_to(atrium)<.20 and Vector3(check_save.position).distance_to(atrium)<.20,
+		"return lands and autosaves in the Atrium")
+	check(player.health==42.0 and game.arsenal.magazines[0]==4 and world._secured.get("fixture",false),
+		"tutorial return leaves health, equipment, and campaign progress intact")
 	if failures==0:
 		print("CRACKSHOT TRAINING RESET PASS: all five rooms restore after an unpaused exit, not a doorway glance")
 	quit(int(failures>0))

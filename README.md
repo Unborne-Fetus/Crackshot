@@ -4,6 +4,13 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 100 (v0.100.0)
+
+- Windows Auto Report gives its same-account secure storage more time on a slow startup. Pairing remains encrypted and Stop still clears it.
+- Smoothed the sharp Meridian road split and its side slope, without changing the junction's paving or lane paint.
+- The marked return lane at the end of the tutorial now brings you back to Meridian automatically. It keeps your health, equipment and campaign progress, and leaves ordinary map travel unchanged.
+- The hip-held pistol sits farther from the camera and takes up less screen space. Both grips, aimed view and projectile behavior are unchanged.
+
 ## Field Test 99 (v0.99.0)
 
 - Ghostlight defenders stay put when a closer spawn socket becomes available. Distant guards still stream out, and defenders who spot the player still pursue.

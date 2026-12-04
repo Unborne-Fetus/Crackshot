@@ -59,7 +59,7 @@ func _run() -> void:
 	quit(int(failures>0))
 
 func _settle(store: Node) -> void:
-	for i in 270:
+	for i in ceili(float(Store.DPAPI_DEADLINE_MS+2500)/20.0):
 		if store._job==null:
 			return
 		await create_timer(.02).timeout

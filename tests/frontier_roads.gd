@@ -123,9 +123,33 @@ func _run() -> void:
 		var end: Vector2 = chosen.b+axis*42.0
 		var covered := await _ride(PackedVector2Array([a,end]),0.0,minf(a.distance_to(end)-1.0,float(chosen.roof_first)+105.0))
 		check(covered,"real physical ride crosses flush bore apron into mountain liner")
+	await _verify_meridian_split()
 	if failures==0:
 		print("CRACKSHOT FRONTIER ROADS PASS: continuous graded routes, live mounted steering and flush tunnel approach")
 	quit(int(failures>0))
+
+func _verify_meridian_split() -> void:
+	var marks := [Vector2(-1.02,5355.43),Vector2(-.36,5360.39),Vector2(.30,5365.34),
+		Vector2(-4.84,5365.72),Vector2(-3.84,5365.72)]
+	for p: Vector2 in marks:
+		var key: Vector2i = world._cell(p)
+		world._ensure_chunk(key)
+		world._set_collision(key,true)
+	await physics_frame
+	await physics_frame
+	var heights := PackedFloat32Array()
+	var space := world.get_world_3d().direct_space_state
+	for p: Vector2 in marks:
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(world._world(p,135.0),world._world(p,65.0),1))
+		check(not hit.is_empty() and hit.collider.name=="TerrainCollision","reported Meridian lane owns the physical ground at %s"%p)
+		var surface: float = hit.position.y if not hit.is_empty() else INF
+		heights.append(surface)
+		check(world.road_supports_travel(world._world(p,surface)),"reported Meridian sample stays paved at %s"%p)
+	var longitudinal := absf(heights[2]-heights[1])/5.0
+	var banking := absf(heights[4]-heights[3])
+	check(longitudinal<.12 and banking<.08,"smooth marked approach and crossfall (%.1f%% and %.1f%%)"%[longitudinal*100.0,banking*100.0])
+	var center := PackedVector2Array([Vector2(0,5323),Vector2(0,5410)])
+	check(await _ride(center,0.0,72.0),"motorcycle stays grounded following the reported center approach")
 
 func _ride(points: PackedVector2Array,start_distance: float,length: float) -> bool:
 	var chain := PackedFloat32Array([0.0])

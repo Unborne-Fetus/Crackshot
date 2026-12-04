@@ -42,8 +42,9 @@ const SPRINT_PISTOL_SPREAD: float = 0.048
 signal grenade_detonated(point: Vector3)
 const REST_POSE := Vector3(0.31, -0.25, -0.54)
 # Hip-only framing; aim optics and authored stock finishers keep their own alignment.
+# Keep the pistol and both hands together, slightly farther along their viewing ray.
 const HAND_HELD_NUDGE := [Vector3(-.035,.021,-.096),Vector3(-.023,.020,-.070),
-	Vector3(-.025,.019,-.076),Vector3(-.018,.015,-.100)]
+	Vector3(.015,-.013,-.162),Vector3(-.018,.015,-.100)]
 const HAND_HELD_ROLL := [Vector3(-.035,.055,-.04),Vector3(-.025,.035,-.03),
 	Vector3(-.020,.005,-.036),Vector3(-.025,.042,-.031)]
 const CHEST_POSE := Vector3(0.17, -0.402, -0.51)

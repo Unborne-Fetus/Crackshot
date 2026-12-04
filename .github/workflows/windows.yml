@@ -90,7 +90,7 @@ jobs:
             $options.ArgumentList.Add($arg)
           }
           $test = [System.Diagnostics.Process]::Start($options)
-          if (-not $test.WaitForExit(35000)) { $test.Kill(); throw "Windows playtest pairing smoke timed out" }
+          if (-not $test.WaitForExit(55000)) { $test.Kill(); throw "Windows playtest pairing smoke timed out" }
           if (Test-Path $log) { Get-Content $log }
           if ($test.ExitCode -ne 0 -or -not (Test-Path $log) -or -not (Select-String -Path $log -SimpleMatch "CRACKSHOT PLAYTEST PAIRING PASS")) {
             throw "Windows playtest pairing did not survive restart and Stop"

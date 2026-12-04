@@ -7,6 +7,10 @@ signal status_changed(note: String)
 const STREAM = preload("res://scripts/playtest_stream.gd")
 const PATH := "user://playtest-pairing.dpapi"
 const MAX_BYTES := 4096
+# Windows can cold-start the helper and its crypto provider slowly.
+# Keep the existing in-memory pipe and same-account protection, but
+# don't treat a busy process as unavailable after only 4.5 seconds.
+const DPAPI_DEADLINE_MS := 9000
 const DPAPI := """
 $ErrorActionPreference = 'Stop'
 try {
@@ -167,7 +171,7 @@ static func _through_pipe(executable: String, args: PackedStringArray, input: St
 	var error_stream: FileAccess = pipe.stderr
 	var output := PackedByteArray()
 	if io.store_string(input+"\n"):
-		var deadline := Time.get_ticks_msec()+4500
+		var deadline := Time.get_ticks_msec()+DPAPI_DEADLINE_MS
 		while Time.get_ticks_msec()<deadline and output.size()<MAX_BYTES*2:
 			output.append_array(io.get_buffer(512))
 			if output.has(10):

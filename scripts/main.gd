@@ -88,6 +88,8 @@ var current_range: int = ARENA.RangeId.ATRIUM
 # world encounter reset for this: the Basin and campaign are persistent.
 const TRAINING_ROOMS := [ARENA.RangeId.PLATES,ARENA.RangeId.ROBOTS,ARENA.RangeId.TUTORIAL,ARENA.RangeId.STEALTH,ARENA.RangeId.RACETRACK]
 const TRAINING_EXIT_GRACE := 1.10
+const TUTORIAL_RETURN_DWELL := 0.42
+var _tutorial_return_elapsed := 0.0
 var _last_training_room := -1
 var _training_exit_timers: Dictionary = {}
 var _world_score_tick := 0.0
@@ -355,6 +357,26 @@ func _tick_training_room_exits(delta: float) -> void:
 				dummy.call(&"reset_enemy")
 		else:
 			arena.reset_zone(departed)
+
+func _tick_tutorial_return(delta: float) -> void:
+	if not playing or not capture_confirmed or dead or not player.active or current_range!=ARENA.RangeId.TUTORIAL \
+			or atlas.visible or atlas.travel_loading or wheel_open or gear_wheel.visible or _lift_in_transit() \
+			or arsenal.is_melee_active() or player.motorcycle_active or not player.is_on_floor() \
+			or not arena.at_tutorial_return_pad(player.global_position):
+		_tutorial_return_elapsed = 0.0
+		return
+	_tutorial_return_elapsed += delta
+	if _tutorial_return_elapsed<TUTORIAL_RETURN_DWELL:
+		return
+	_tutorial_return_elapsed = 0.0
+	# The Atrium is already part of the loaded station. Unlike a remote
+	# Atlas destination, this relocation needs neither a map or pointer swap.
+	_deploy_base(false)
+	fire_release_needed = true
+	arsenal.active = false
+	_update_score()
+	_save_campaign(false)
+
 
 static func camera_clip_distance(outside: bool,native_windows: bool) -> float:
 	return (2900.0 if outside else 200.0)*(3.0 if native_windows else 1.0)
@@ -916,6 +938,7 @@ func _process(delta: float) -> void:
 	_update_gear_hold()
 	_sync_zone()
 	_tick_training_room_exits(delta)
+	_tick_tutorial_return(delta)
 	var playtest_active := playing and capture_confirmed and not dead and not atlas.visible and not wheel_open and not gear_wheel.visible and not _lift_in_transit()
 	if playtest_active:
 		var now := Time.get_ticks_msec()
@@ -1442,6 +1465,7 @@ func _notification(what: int) -> void:
 		_save_campaign(false)
 
 func _reset() -> void:
+	_tutorial_return_elapsed = 0.0
 	_last_training_room = -1
 	_training_exit_timers.clear()
 	arsenal.reset_arsenal()

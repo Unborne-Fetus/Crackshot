@@ -1,5 +1,7 @@
 extends SceneTree
 const Models = preload("res://scripts/arsenal_models.gd")
+const Arsenal = preload("res://scripts/arsenal.gd")
+const Player = preload("res://scripts/player.gd")
 var failures := 0
 
 func _initialize() -> void:
@@ -30,6 +32,65 @@ func fingerprints(hand: Node3D,dir: float,label: String) -> void:
 	check(thumb.position.x*dir>0.0,"thumb opposes on the correct hand: "+label)
 	check(padded.has_node("Finger0") and padded.has_node("Finger2"),"all four finger paths are present: "+label)
 
+func _project_mesh(node: Node3D,camera: Camera3D,points: PackedVector2Array) -> void:
+	if not node.is_visible_in_tree():
+		return
+	if node is MeshInstance3D and node.mesh!=null:
+		for vertex: Vector3 in node.mesh.get_faces():
+			points.append(camera.unproject_position(node.to_global(vertex)))
+	for child in node.get_children():
+		if child is Node3D:
+			_project_mesh(child,camera,points)
+
+func _frame(node: Node3D,camera: Camera3D) -> Rect2:
+	var points := PackedVector2Array()
+	_project_mesh(node,camera,points)
+	if points.is_empty():
+		return Rect2()
+	var result := Rect2(points[0],Vector2.ZERO)
+	for point: Vector2 in points:
+		result = result.expand(point)
+	return result
+
+func _check_pistol_framing() -> void:
+	var actor := Player.new()
+	root.add_child(actor)
+	actor.set_physics_process(false)
+	actor.set_process(false)
+	var armory := Arsenal.new()
+	root.add_child(armory)
+	armory.setup(actor,actor.camera)
+	armory.set_physics_process(false)
+	armory.set_process(false)
+	armory.select_weapon(2)
+	armory.tick_timers(.24)
+	armory._process(.50)
+	var view: Node3D = armory._view
+	var rig: Dictionary = armory._viewmodel_rigs[2]
+	var model: Node3D = rig.model
+	var camera: Camera3D = actor.camera
+	var current := view.position
+	var slim := _frame(model,camera)
+	view.position = Arsenal.REST_POSE+Vector3(-.025,.019,-.076)
+	var prior := _frame(model,camera)
+	view.position = current
+	print("Pistol projected dimensions old=",prior.size," revised=",slim.size)
+	check(slim.size.x<prior.size.x*.93 and slim.size.y<prior.size.y*.93,
+		"hip pistol and attached hands occupy less of the frame than the old hold")
+	check(slim.get_center().distance_to(prior.get_center())<prior.size.y*.10,
+		"smaller hip view keeps the pistol in the same part of the screen")
+	check(rig.firing.visible and rig.offhand.visible and rig.chassis.has_node("PivotSuppressor"),
+		"smaller framing preserves both hands and the suppressor")
+	var source := camera.global_transform
+	armory.aiming = true
+	armory._process(.80)
+	check(view.position.is_equal_approx(Vector3(.042,-.163,-.56))
+		and camera.global_transform.is_equal_approx(source),
+		"the role-specific hip adjustment does not move the real aim or aligned view")
+	armory.queue_free()
+	actor.queue_free()
+
+
 func _run() -> void:
 	var artist := Models.new()
 	var stage := Node3D.new()
@@ -58,6 +119,7 @@ func _run() -> void:
 	var vertices: PackedVector3Array = surface.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 	check(absf(vertices[0].x)>absf(vertices[vertices.size()-15].x)+.004,"sleeve narrows toward a fitted wrist")
 	check(sleeve.get_child_count()==1,"forearm silhouette uses continuous cloth, not hard prongs")
+	_check_pistol_framing()
 	if failures==0:
 		print("CRACKSHOT HAND SILHOUETTE PASS: rounded human palms, uneven digits, mirrored thumbs and tapered sleeves")
 	quit(1 if failures else 0)
