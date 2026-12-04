@@ -382,6 +382,9 @@ func _check_horizon_ownership(world: Node3D) -> void:
 	world._coarse_pending_steps.erase(group)
 	world._build_coarse(group)
 	_check(_horizon_faces_at(world._coarse[group].mesh,offset), "unloaded tile is painted by the horizon")
+	var terrain_before: Array = world._coarse[group].mesh.surface_get_arrays(0)
+	var road_before_node := world._coarse[group].get_node_or_null("HorizonRoadways") as MeshInstance3D
+	var road_before := road_before_node.mesh.surface_get_arrays(0) if is_instance_valid(road_before_node) else []
 	var unaffected := group*World.COARSE_GROUP_SIZE
 	if maxi(absi(unaffected.x-cell.x),absi(unaffected.y-cell.y))<2:
 		unaffected += Vector2i(World.COARSE_GROUP_SIZE-2,World.COARSE_GROUP_SIZE-2)
@@ -395,6 +398,10 @@ func _check_horizon_ownership(world: Node3D) -> void:
 	world._forget_chunk(cell)
 	world._flush_detail_transitions()
 	_check(_horizon_faces_at(world._coarse[group].mesh,offset), "unloading detail immediately restores the horizon")
+	var road_after_node := world._coarse[group].get_node_or_null("HorizonRoadways") as MeshInstance3D
+	var road_after := road_after_node.mesh.surface_get_arrays(0) if is_instance_valid(road_after_node) else []
+	_check(world._coarse[group].mesh.surface_get_arrays(0)==terrain_before and road_after==road_before,
+		"coarse terrain and road arrays round-trip exactly after cached fine handoff")
 
 func _horizon_faces_at(mesh: Mesh, offset: Vector2) -> bool:
 	if mesh==null:

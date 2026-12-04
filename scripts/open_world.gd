@@ -1968,13 +1968,13 @@ func _prepare_coarse(key: Vector2i) -> bool:
 	var base_cell := key*COARSE_GROUP_SIZE
 	var start := _origin(base_cell)
 	var cache: Dictionary = _coarse_cell_cache.get_or_add(key,{})
-	var normal_cache: Dictionary = {}
+	var bake_cache: Dictionary = {}
 	var begin := Time.get_ticks_usec()
 	for batch in COARSE_BAKE_CELLS_PER_STEP:
 		@warning_ignore("integer_division")
 		var cell := base_cell+Vector2i(cursor%COARSE_GROUP_SIZE,cursor/COARSE_GROUP_SIZE)
 		if _valid_cell(cell) and not chunks.has(cell):
-			_cached_coarse_cell(cache,cell,start,normal_cache)
+			_cached_coarse_cell(cache,cell,start,bake_cache)
 		cursor += 1
 		if cursor>=COARSE_GROUP_SIZE*COARSE_GROUP_SIZE:
 			return true
@@ -1984,13 +1984,18 @@ func _prepare_coarse(key: Vector2i) -> bool:
 	return false
 
 func _flush_detail_transitions() -> void:
+	if _dirty_coarse.is_empty():
+		return
 	var keys := _dirty_coarse.keys()
 	_dirty_coarse.clear()
+	# All groups here share the same detailed-cell ownership snapshot.
+	# Drop the samples after this swap, before the next frame can move it.
+	var bake_cache: Dictionary = {}
 	for key: Vector2i in keys:
 		if _coarse.has(key):
-			_build_coarse(key)
+			_build_coarse(key,bake_cache)
 
-func _build_coarse(key: Vector2i) -> void:
+func _build_coarse(key: Vector2i,bake_cache: Dictionary={}) -> void:
 	var node: MeshInstance3D
 	if _coarse.has(key):
 		node = _coarse[key]
@@ -2004,7 +2009,6 @@ func _build_coarse(key: Vector2i) -> void:
 	var start := _origin(key*COARSE_GROUP_SIZE)
 	node.position = _world(start)
 	var cache: Dictionary = _coarse_cell_cache.get_or_add(key,{})
-	var normal_cache: Dictionary = {}
 	var terrain := [PackedVector3Array(),PackedVector3Array(),PackedColorArray(),PackedInt32Array()]
 	var decks := [PackedVector3Array(),PackedVector3Array(),PackedColorArray(),PackedVector2Array()]
 	for ky in COARSE_GROUP_SIZE:
@@ -2012,7 +2016,7 @@ func _build_coarse(key: Vector2i) -> void:
 			var cell := key*COARSE_GROUP_SIZE + Vector2i(kx,ky)
 			if not _valid_cell(cell) or chunks.has(cell):
 				continue
-			var entry := _cached_coarse_cell(cache,cell,start,normal_cache)
+			var entry := _cached_coarse_cell(cache,cell,start,bake_cache)
 			var data: Array = entry[1]
 			var vertex_base: int = terrain[0].size()
 			terrain[0].append_array(data[Mesh.ARRAY_VERTEX])
@@ -2041,7 +2045,7 @@ func _build_coarse(key: Vector2i) -> void:
 		deck.mesh = _coarse_mesh(decks,true)
 	node.mesh = null if terrain[0].is_empty() else _coarse_mesh(terrain,false)
 
-func _cached_coarse_cell(cache: Dictionary,cell: Vector2i,start: Vector2,normal_cache: Dictionary) -> Array:
+func _cached_coarse_cell(cache: Dictionary,cell: Vector2i,start: Vector2,bake_cache: Dictionary) -> Array:
 	# Base terrain is immutable. Only a nearby detail ownership change
 	# can alter a coarse cell's samples, contours or road clipping.
 	var mask := 0
@@ -2051,7 +2055,7 @@ func _cached_coarse_cell(cache: Dictionary,cell: Vector2i,start: Vector2,normal_
 				mask |= 1 << ((y+1)*3+x+1)
 	var entry: Array = cache.get(cell,[])
 	if entry.is_empty() or entry[0]!=mask:
-		entry = _bake_coarse_cell(cell,start,mask,normal_cache)
+		entry = _bake_coarse_cell(cell,start,mask,bake_cache)
 		cache[cell] = entry
 	return entry
 
@@ -2066,7 +2070,7 @@ func _coarse_mesh(data: Array, road: bool) -> ArrayMesh:
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 	return mesh
 
-func _bake_coarse_cell(cell: Vector2i,start: Vector2,mask: int,normal_cache: Dictionary) -> Array:
+func _bake_coarse_cell(cell: Vector2i,start: Vector2,mask: int,bake_cache: Dictionary) -> Array:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var roads := SurfaceTool.new()
@@ -2083,19 +2087,19 @@ func _bake_coarse_cell(cell: Vector2i,start: Vector2,mask: int,normal_cache: Dic
 		if not strips.is_empty():
 			emit_road = func(points: PackedVector2Array,levels: Vector3) -> void:
 				road_count[0] += _stitch_road_triangle(roads,strips,points,levels,start)
-		_stitch_coarse_cell(surface,origin,start,step,borders,0,normal_cache,emit_road)
+		_stitch_coarse_cell(surface,origin,start,step,borders,0,bake_cache,emit_road)
 	else:
 		for y in COARSE_RESOLUTION + 1:
 			for x in COARSE_RESOLUTION + 1:
 				var delta := Vector2(x,y)*step
 				var q := origin + delta
-				var h := _horizon_height(q)
+				var h := _baked_height(q,bake_cache)
 				var tint := _ground_color(q,h,cell,false)
 				if h <= WATER_LEVEL:
 					var water := smoothstep(0.03,2.80,WATER_LEVEL-_raw_height(q))
 					tint = tint.lerp(Color("#487b88"),water*.70)
 				surface.set_color(tint)
-				surface.set_normal(_horizon_normal(q,normal_cache))
+				surface.set_normal(_horizon_normal(q,bake_cache))
 				surface.add_vertex(Vector3(local.x+delta.x,h,-local.y-delta.y))
 		var stride := COARSE_RESOLUTION + 1
 		for y in COARSE_RESOLUTION:
@@ -2104,7 +2108,7 @@ func _bake_coarse_cell(cell: Vector2i,start: Vector2,mask: int,normal_cache: Dic
 				for index: int in [0,stride,1,stride,stride+1,1]:
 					surface.add_index(a+index)
 		if not strips.is_empty():
-			road_count[0] = _road_on_regular_cell(roads,cell,origin,start,strips,COARSE_RESOLUTION,true)
+			road_count[0] = _road_on_regular_cell(roads,cell,origin,start,strips,COARSE_RESOLUTION,true,bake_cache)
 	var road_arrays := []
 	if road_count[0]>0:
 		roads.generate_normals()
@@ -2115,7 +2119,7 @@ func _bake_coarse_cell(cell: Vector2i,start: Vector2,mask: int,normal_cache: Dic
 # covering gaps with a vertical curtain. Shared positions use the real terrain,
 # including road/tunnel cuts, never interpolation through the fine shoreline.
 func _stitch_coarse_cell(surface: SurfaceTool,origin: Vector2,start: Vector2,step: Vector2,
-		borders: Array,first: int,normal_cache: Dictionary={},emit_road: Callable=Callable()) -> int:
+		borders: Array,first: int,bake_cache: Dictionary={},emit_road: Callable=Callable()) -> int:
 	var emitted := 0
 	# Adjacent triangles reuse the exact same terrain samples; only their
 	# indices differ. Keep road clipping in its original triangle order.
@@ -2148,10 +2152,10 @@ func _stitch_coarse_cell(surface: SurfaceTool,origin: Vector2,start: Vector2,ste
 					var shared: bool = (is_zero_approx(p.x) and borders[0]) or (is_equal_approx(p.x,extent) and borders[1]) \
 							or (is_zero_approx(p.y) and borders[2]) or (is_equal_approx(p.y,extent) and borders[3])
 					var cell := _cell(q)
-					var h := _height_sample(q,cell) if shared else _horizon_height(q)
+					var h := _baked_height(q,bake_cache,shared)
 					var offset := q-start
 					surface.set_color(_ground_color(q,h,cell,shared))
-					surface.set_normal(_horizon_normal(q,normal_cache,shared))
+					surface.set_normal(_horizon_normal(q,bake_cache,shared))
 					surface.add_vertex(Vector3(offset.x,h,-offset.y))
 					vertex_by_point[p] = first+emitted
 					height_by_point[p] = h
@@ -2174,14 +2178,22 @@ func _horizon_normal(p: Vector2, cache: Dictionary, fine := false) -> Vector3:
 	var d := CELL/SUBDIVISIONS if fine else CELL/COARSE_RESOLUTION
 	var x := Vector2(d,0)
 	var z := Vector2(0,d)
-	var dx := (height_at(p+x)-height_at(p-x)) if fine else (_horizon_height(p+x)-_horizon_height(p-x))
-	var dz := (height_at(p+z)-height_at(p-z)) if fine else (_horizon_height(p+z)-_horizon_height(p-z))
+	var dx := _baked_height(p+x,cache,fine)-_baked_height(p-x,cache,fine)
+	var dz := _baked_height(p+z,cache,fine)-_baked_height(p-z,cache,fine)
 	var normal := Vector3(-dx,2.0*d,dz).normalized()
 	cache[sample_key] = normal
 	return normal
 
 # A chunk can affect the T-junctions in a neighboring coarse group,
 # especially when optics asks for one remote tile outside the walking ring.
+func _baked_height(p: Vector2,cache: Dictionary,fine := false) -> float:
+	# 0/1 belong to normals; 2/3 distinguish coarse and exact fine heights.
+	# Positions and source sampling are identical to the uncached path.
+	var sample_key := Vector3(p.x,p.y,3.0 if fine else 2.0)
+	if not cache.has(sample_key):
+		cache[sample_key] = height_at(p) if fine else _horizon_height(p)
+	return cache[sample_key]
+
 func _invalidate_detail_lod(key: Vector2i) -> void:
 	for y in range(-1,2):
 		for x in range(-1,2):
@@ -3242,7 +3254,7 @@ func _paint_junction_for_cell(key: Vector2i) -> int:
 	return -1
 
 func _road_on_regular_cell(surface: SurfaceTool,key: Vector2i,origin: Vector2,mesh_origin: Vector2,
-		strips: Array[Dictionary],resolution: int,coarse: bool) -> int:
+		strips: Array[Dictionary],resolution: int,coarse: bool,bake_cache: Dictionary={}) -> int:
 	var extent := Vector2(minf(CELL,HALF-origin.x),minf(CELL,SIDE_METERS-origin.y))
 	var step := extent/resolution
 	if step.x<.001 or step.y<.001:
@@ -3267,7 +3279,7 @@ func _road_on_regular_cell(surface: SurfaceTool,key: Vector2i,origin: Vector2,me
 				else:
 					for point: Vector2 in [from,right,rear,far]:
 						if not cached.has(point):
-							cached[point] = _horizon_height(point) if coarse else height_at(point)
+							cached[point] = _baked_height(point,bake_cache) if coarse else height_at(point)
 					levels = Vector4(cached[from],cached[right],cached[rear],cached[far])
 				var marking: bool = strip.get("markings",true)
 				count += Road.emit_triangle(surface,strip,PackedVector2Array([from,rear,right]),Vector3(levels.x,levels.z,levels.y),mesh_origin,Road.DRAW_BIAS,marking)

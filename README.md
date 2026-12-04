@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 92 (v0.92.0)
+
+- Reused height samples during terrain streaming so nearby and distant terrain can join with less repeated work. Road grades, terrain meshes and collision are unchanged.
+
 ## Field Test 91 (v0.91.0)
 
 - High-magnification scopes retain fine stone detail on distant cliffs where the screen can resolve it. Normal views, terrain geometry and streaming are unchanged.
