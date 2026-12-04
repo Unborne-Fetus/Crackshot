@@ -64,6 +64,22 @@ func _run() -> void:
 	base.add_wing_lift()
 	base.add_wing_lift()
 	await _ticks(3)
+	# The atrium art pass is a layered ceiling, not a new obstacle.
+	var nav_faces := 0
+	for name in ["NavigationCanopyFrame","NavigationCanopyBevel","NavigationCanopyDiffuser","NavigationCanopyGuide"]:
+		var layer := base.get_node_or_null(name) as MeshInstance3D
+		expect(layer!=null and layer.mesh.get_surface_count()==1 and layer.mesh.get_aabb().position.y>16.0
+			and layer.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
+			"one high, non-shadowing canopy batch for "+name)
+		if layer:
+			nav_faces += int(layer.mesh.surface_get_array_len(0)/3.0)
+	expect(nav_faces>1000 and nav_faces<1350,"the continuous canopy profiles remain bounded in four visual draws")
+	expect(_ray(base,Vector3(0,10.0,-17),Vector3(0,10.0,20.15)).is_empty(),
+		"canopy work leaves the main aisle open")
+	expect(_ray(base,Vector3(0,11.0,0),Vector3(0,17.8,0)).is_empty(),
+		"the new baffles and navigation ring add no collision")
+	expect(_ray(base,Vector3(14,17,-12),Vector3(14,21,-12)).is_empty(),
+		"the elevator shaft remains clear above the atrium")
 	var engines := base.get_node("WingLiftExhaust/WingThrusterPlumes") as MultiMeshInstance3D
 	var coverage := {}
 	for pose: Transform3D in engines.get_parent().get_meta(&"lift_world_offsets"):

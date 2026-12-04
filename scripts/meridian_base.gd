@@ -100,6 +100,7 @@ func _set_materials() -> void:
 	_paint(&"signal", BLUE,0.52,0.04,0.72)
 	_paint(&"amber", AMBER,0.48,0.03,0.75)
 	_paint(&"white_lamp",Color("#d9fff5"),0.42,0.01,1.15)
+	_paint(&"canopy_lamp",Color("#b4e2e5"),0.60,0.02,0.56)
 	_paint(&"violet_lamp",Color("#c79cfe"),0.50,0.04,0.70)
 	_paint(&"beam", Color("#9affee"),0.45,0.04,1.28)
 	_paint(&"glass", Color("#96dce732"),0.13,0.14)
@@ -151,21 +152,71 @@ func _atrium_key(at: Vector3,color: Color,energy: float,radius: float) -> void:
 	lamp.distance_fade_length = 20.0
 	add_child(lamp)
 
+func _canopy_point(angle: float, edge: Vector2) -> Vector3:
+	return Vector3(sin(angle)*(9.3+edge.x),edge.y,cos(angle)*(6.8+edge.x))
+
+func _canopy_ribbon(surface: SurfaceTool,a: float,b: float,inner: Vector2,outer: Vector2) -> void:
+	var a0 := _canopy_point(a,inner)
+	var a1 := _canopy_point(a,outer)
+	var b0 := _canopy_point(b,inner)
+	var b1 := _canopy_point(b,outer)
+	for point: Vector3 in [a0,a1,b1,a0,b1,b0]:
+		surface.add_vertex(point)
+
+func _build_navigation_canopy() -> void:
+	# A welded annular profile replaces twelve square bars and their broken
+	# corner highlights. Its dark edge, inset diffuser and quiet guide ticks
+	# are three readable layers instead of parallel floating neon loops.
+	const BAYS := 64
+	var profile := PackedVector2Array([
+		Vector2(-.52,16.59),Vector2(-.49,16.28),Vector2(-.31,16.13),
+		Vector2(.31,16.13),Vector2(.53,16.32),Vector2(.56,16.56),
+		Vector2(.34,16.76),Vector2(-.32,16.76),
+	])
+	var passes: Array[SurfaceTool] = []
+	for i in 4:
+		var surface := SurfaceTool.new()
+		surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+		passes.append(surface)
+	for i in BAYS:
+		var a := TAU*float(i)/BAYS
+		var b := TAU*float(i+1)/BAYS
+		for band in profile.size():
+			var index := 1 if band in [1,3] else 0
+			_canopy_ribbon(passes[index],a,b,profile[band],profile[(band+1)%profile.size()])
+		_canopy_ribbon(passes[2],a,b,Vector2(-.205,16.12),Vector2(.185,16.12))
+		# Short guide inlays identify the quadrants without a second ring.
+		if i%16 in [0,1,2,3]:
+			_canopy_ribbon(passes[3],a,b,Vector2(.242,16.116),Vector2(.277,16.116))
+	var labels := ["NavigationCanopyFrame","NavigationCanopyBevel","NavigationCanopyDiffuser","NavigationCanopyGuide"]
+	var paints: Array[StringName] = [&"dark",&"trim",&"canopy_lamp",&"signal"]
+	for i in passes.size():
+		var surface := passes[i]
+		surface.generate_normals()
+		var layer := MeshInstance3D.new()
+		layer.name = labels[i]
+		layer.mesh = surface.commit()
+		layer.material_override = _materials[paints[i]]
+		layer.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(layer)
+	# The raised island gives the atrium a ceiling within the shell. Vary
+	# its baffle span with the oval, leaving open pockets behind each piece.
+	for z: float in [-4.40,-2.93,-1.47,0.0,1.47,2.93,4.40]:
+		var width := 15.4*sqrt(maxf(.0,1.0-pow(z/5.6,2.0)))
+		_box(Vector3(0,17.67,z),Vector3(width+.24,.34,.94),&"dark")
+		_round(Vector3(0,17.48,z),Vector3(width,.25,.83),&"cladding",.10,false)
+		for side: float in [-1.0,1.0]:
+			_box(Vector3(side*(width*.5-.64),17.347,z),Vector3(.35,.018,.10),&"porcelain")
+	# The four drop arms meet the outer shoulder, not the open center.
+	for side: float in [-1.0,1.0]:
+		for edge: float in [-1.0,1.0]:
+			var from := Vector3(side*7.00,16.72,edge*4.83)
+			var to := Vector3(side*7.63,19.05,edge*5.30)
+			_shaft(from,to,.16,&"trim")
+			_box(to-Vector3.UP*.075,Vector3(.74,.14,.47),&"dark")
+
 func _build_atrium_finish() -> void:
-	# A single suspended navigation ring frames the view. The doorway scan
-	# colors continue through the shell without placing any prop in a route.
-	for i in 12:
-		var a := float(i) * TAU / 12.0
-		var b := float(i+1) * TAU / 12.0
-		var start := Vector3(sin(a)*9.3,16.50,cos(a)*6.8)
-		var end := Vector3(sin(b)*9.3,16.50,cos(b)*6.8)
-		_shaft(start,end,0.49,&"dark")
-		_shaft(start-Vector3.UP*0.29,end-Vector3.UP*0.29,0.115,&"white_lamp")
-		if i % 2 == 0:
-			_shaft(start,Vector3(start.x*1.40,19.12,start.z*1.34),0.205,&"trim")
-		var smaller_a := Vector3(start.x*0.94,16.02,start.z*0.93)
-		var smaller_b := Vector3(end.x*0.94,16.02,end.z*0.93)
-		_shaft(smaller_a,smaller_b,0.066,&"signal")
+	_build_navigation_canopy()
 	_atrium_key(Vector3(0,14.5,0),Color("#d7f9ff"),1.32,19)
 	_atrium_key(Vector3(11.6,13.2,0),Color("#ffc285"),0.82,15.6)
 	_atrium_key(Vector3(-11.6,13.2,0),Color("#9bdae7"),0.88,15.6)
@@ -269,7 +320,11 @@ func _build_deck() -> void:
 				continue  # Keep the elevator shaft visually open.
 			_box(Vector3(side*16.2,19.0,z),Vector3(8.2,0.22,4.20),&"cladding")
 			_box(Vector3(side*16.2,18.86,z),Vector3(7.9,0.12,4.00),&"porcelain")
-		_box(Vector3(0,18.79,z),Vector3(12.1,0.037,0.095),&"signal")
+		if absf(z)>1.0:
+			_box(Vector3(0,18.79,z),Vector3(12.1,0.037,0.095),&"signal")
+		else:
+			for side: float in [-1.0,1.0]:
+				_box(Vector3(side*17.9,18.79,z),Vector3(7.6,0.037,0.095),&"signal")
 		if absf(z)>1.0:
 			var glow := OmniLight3D.new()
 			glow.position = Vector3(0,15.94,z)

@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 72 (v0.72.0)
+
+- The Field Atlas follows real curves and detours, including Meridian's approach. Fortress outlines draw upright, and waypoint labels fit smaller screens.
+- Frontier roads use matte rolled basalt and softer ash shoulders. Lane markings, grades and collision are unchanged.
+- The Meridian Atrium has a continuous bevelled navigation canopy with recessed lighting and acoustic baffles in place of the squared overhead pieces.
+
 ## Field Test 71 (v0.71.0)
 
 - Options → Graphics lets you choose 3D resolution, terrain distance, sun shadows, live mirrors, and camera motion. Preferences persist separately from save progress. Windows retains its extended horizon option.

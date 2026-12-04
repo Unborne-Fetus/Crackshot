@@ -62,8 +62,34 @@ func _run() -> void:
 	expect(not atlas.handle_atlas_input(key(KEY_M)) and not atlas.handle_atlas_input(key(KEY_ESCAPE)),"root owns toggle and Escape")
 	atlas.size = Vector2(1550,720)
 	expect(atlas._waypoint_at(atlas._waypoint_screen(locked,atlas._map_rect()))==1,"marker hit regions track resized map")
+	var terrain := World.new()
+	root.add_child(terrain)
+	atlas.terrain = terrain
+	var desktop := atlas._map_rect()
+	atlas._rebuild_routes(desktop)
+	var points: PackedVector2Array = terrain._road_courseways[Vector2i(World.HUB_SITE,16)]
+	var track := PackedVector2Array()
+	for point: Vector2 in points:
+		track.append(atlas._screen(point,desktop))
+	expect(track.size()>3 and track in atlas._route_paths,"atlas follows actual Meridian curves instead of the old three straight points")
+	for index: int in World.FORT_IDS:
+		var bounds := terrain.fort_bounds(index)
+		var area := atlas._screen_area(bounds,desktop)
+		expect(area.has_area() and area.size.x>0.0 and area.size.y>0.0 and area.has_point(atlas._screen(bounds.get_center(),desktop)),
+			"north-up transformed fortress has positive, correctly centered bounds")
+	atlas.size = Vector2(320,568)
+	var portrait := atlas._map_rect()
+	atlas._rebuild_routes(portrait)
+	expect(atlas._route_rect==portrait and track not in atlas._route_paths,"road projection follows portrait resize")
+	atlas.size = Vector2(1152,2045)
+	expect(atlas._map_rect().size.x>atlas.size.x*.85 and atlas._ui_scale()>2.5,
+		"mobile width fills the logical portrait canvas instead of only half of it")
+	var plain := "A very long display name for a station jutting into the Western Sea"
+	var fitted := atlas._fit_text(ThemeDB.fallback_font,plain,128.0,13)
+	expect(fitted.ends_with("…") and ThemeDB.fallback_font.get_string_size(fitted,HORIZONTAL_ALIGNMENT_LEFT,-1,13).x<=128.0,
+		"small-screen labels fit without extending off screen")
 	atlas.hide()
 	expect(not click_at(atlas) and travels.size()==2,"hidden atlas does not consume click")
 	if failures==0:
-		print("CRACKSHOT WAYPOINT ATLAS PASS: locked and active markers, captured pointer, keyboard and resize")
+		print("CRACKSHOT WAYPOINT ATLAS PASS: accurate courses, fortress footprints, responsive labels and input")
 	quit(0 if failures==0 else 1)
