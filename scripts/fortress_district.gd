@@ -433,16 +433,46 @@ func _building(lot: Dictionary) -> void:
 			_box(Vector3(-w*.4+(i-1)*2,wall_h+6.6,d*.39),Vector3(.17,1.64,.22),STRIPE,false)
 	for street_side: float in [-1.0,1.0]:
 		var service_z := street_side*podium_d*.5
-		var awning_width := podium_w*(.39 if style in [1,3] else .23)
-		for section: float in [-1.0,1.0]:
-			_box(Vector3(section*podium_w*.29,3.05,service_z+street_side*1.04),
-				Vector3(awning_width,.38,2.36),SIGNAGE if style in [2,5] else FRAME,false)
-			_box(Vector3(section*podium_w*.29,2.84,service_z+street_side*1.94),
-				Vector3(awning_width*.84,.10,.20),LAMP,false)
+		_street_frontage(podium_w,service_z,street_side,style)
 		if style in [0,3,4]:
 			_box(Vector3(podium_w*.36,5.65,service_z+street_side*.67),Vector3(1.8,6.9,.70),FRAME,false)
 			_box(Vector3(podium_w*.36,5.70,service_z+street_side*1.05),Vector3(.26,5.8,.12),SIGNAGE,false)
 	_sign(Vector3(0,3.91,podium_d*.5+.33),NAMES[kind]+"  /  "+str(stories),.018)
+
+## Street-level dressing is backed by existing masonry. The two sides of
+## each actual entrance read as one occupied address: a clerk's window, a
+## service shutter or field utility panels, not another set of open doors.
+func _street_frontage(w: float,z: float,front: float,style: int) -> void:
+	var civic := style in [0,1,3]
+	var freight := style in [2,5]
+	var awning_width := w*(.34 if civic else .28)
+	var awning_depth := 2.20 if civic else 1.62
+	var roof_color := FLOOR if civic or freight else FRAME
+	var face_color := GLASS if civic else (FLOOR if freight else PANEL)
+	var tilt := Basis(Vector3.RIGHT,front*(.13 if civic else .21))
+	for side: float in [-1.0,1.0]:
+		var lane := side*w*.306
+		var face_w := awning_width*(.79 if civic else .87)
+		var face_h := 1.20 if civic else (1.73 if freight else 1.45)
+		var mid_y := 1.55 if civic else 1.42
+		# Shallow bronze/black framing against the opaque wall. The backing
+		# and brushed face stay within reach of the actual collider face.
+		_box(Vector3(lane,mid_y,z+front*.241),Vector3(face_w+.19,face_h+.20,.13),FRAME,false)
+		_box(Vector3(lane,mid_y,z+front*.32),Vector3(face_w,face_h,.055),face_color,false)
+		if civic:
+			_box(Vector3(lane,mid_y-face_h*.46,z+front*.35),Vector3(face_w+.15,.09,.13),STRIPE,false)
+			_box(Vector3(lane-side*face_w*.18,mid_y,z+front*.357),Vector3(.086,face_h,.08),FRAME,false)
+		elif freight:
+			for rail: float in [-.31,0.0,.31]:
+				_box(Vector3(lane,mid_y+rail*face_h,z+front*.355),Vector3(face_w*.962,.052,.052),FRAME,false)
+		else:
+			_box(Vector3(lane-side*face_w*.27,mid_y,z+front*.374),Vector3(.13,face_h*.82,.10),STRIPE,false)
+			_box(Vector3(lane+side*face_w*.19,mid_y+.15,z+front*.356),Vector3(face_w*.30,.10,.08),SIGNAGE,false)
+		var canopy_at := Vector3(lane,3.31,z+front*awning_depth*.45)
+		_box(canopy_at,Vector3(awning_width,.19,awning_depth),roof_color,false,tilt)
+		var edge := canopy_at+tilt*Vector3(0,0,front*awning_depth*.48)
+		_box(edge,Vector3(awning_width,.22,.16),FRAME,false)
+		_box(edge+Vector3(side*awning_width*.30,-.116,0),Vector3(awning_width*.31,.043,.075),STRIPE,false)
 
 ## Long panels anchor the height of the occupied towers to their podiums.
 ## Each ends at a real setback. Flanking strips sit against the solid side

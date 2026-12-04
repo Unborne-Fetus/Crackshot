@@ -24,7 +24,34 @@ func _frames(frames: int) -> void:
 func _ground(_q: Vector2) -> float:
 	return 0.0
 
+func _check_street_frontage() -> void:
+	for style in 6:
+		var frontage := District.new()
+		frontage._street_frontage(17.0,12.0,1.0,style)
+		var clad_faces := 0
+		var sloped := 0
+		var elements := 0
+		for batch: Array in frontage._parts:
+			for pose: Transform3D in batch:
+				var span := pose.basis.get_scale()
+				elements += 1
+				_expect(absf(pose.origin.x)-span.x*.5>17.0*.24*.5,
+					"detail leaves the through-lane clear at the narrowest frontage")
+				if pose.origin.y<2.4:
+					_expect(pose.origin.z+span.z*.5<12.45,
+						"ground-level trim never masquerades as a protruding solid")
+					clad_faces += int(span.y>1.0 and span.z<.10 and span.x>3.0)
+				else:
+					_expect(pose.origin.y-span.y*.5-absf(pose.basis.z.y)*.5>2.86,
+						"sloped canopies leave the entire pedestrian space overhead")
+				sloped += int(absf(pose.basis.z.y)>.12)
+		_expect(frontage._colliders.is_empty() and frontage._roof_guards.is_empty(),
+			"new street-level cladding doesn't change terrain collision or AI")
+		_expect(clad_faces==2 and sloped==2 and elements<=16,
+			"both bays have an inlaid face and sloped canopy within a bounded visual tally")
+
 func _run() -> void:
+	_check_street_frontage()
 	var profile := Chamfer.make()
 	_expect(profile.get_faces().size()==44*3 and profile.get_aabb().size.is_equal_approx(Vector3.ONE),
 		"softened profile keeps bounded 44-triangle geometry and full collider bounds")

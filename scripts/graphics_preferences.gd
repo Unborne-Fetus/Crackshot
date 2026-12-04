@@ -4,6 +4,30 @@ const KEYS := [&"resolution",&"distance",&"shadows",&"mirrors",&"camera_motion"]
 const DEFAULTS := {&"resolution":0,&"distance":0,&"shadows":0,&"mirrors":1,&"camera_motion":1}
 const LIMITS := {&"resolution":4,&"distance":3,&"shadows":2,&"mirrors":1,&"camera_motion":1}
 const SCALES := [1.0,.60,.75,.90,1.0]
+const PROFILE_NAMES := ["Automatic","Performance","Balanced","Detail","Custom"]
+const CUSTOM_PROFILE := 4
+const RENDER_KEYS := [&"resolution",&"distance",&"shadows",&"mirrors"]
+
+static func profile(id: int,native_windows: bool) -> Dictionary:
+	# Camera motion is an accessibility preference, not a quality setting.
+	match id:
+		0: return {&"resolution":0,&"distance":0,&"shadows":0,&"mirrors":1}
+		1: return {&"resolution":2,&"distance":1,&"shadows":1,&"mirrors":0}
+		2: return {&"resolution":3,&"distance":2,&"shadows":0,&"mirrors":1}
+		3: return {&"resolution":4,&"distance":3 if native_windows else 2,&"shadows":2,&"mirrors":1}
+	return {}
+
+static func matching_profile(options: Dictionary,native_windows: bool) -> int:
+	for i in CUSTOM_PROFILE:
+		var values := profile(i,native_windows)
+		var matched := true
+		for key: StringName in RENDER_KEYS:
+			if normalize(key,options.get(key,DEFAULTS[key]))!=int(values[key]):
+				matched = false
+				break
+		if matched:
+			return i
+	return CUSTOM_PROFILE
 
 static func normalize(key: StringName,value: Variant) -> int:
 	var fallback := int(DEFAULTS.get(key,0))

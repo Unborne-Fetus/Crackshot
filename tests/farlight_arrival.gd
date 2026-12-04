@@ -1,0 +1,84 @@
+extends SceneTree
+## Farlight's pavement end is deliberate. Stream the route arrivals and
+## verify they explain it without adding road geometry or obstacles.
+const World := preload("res://scripts/open_world.gd")
+const APPROACHES := [
+	[Vector2(2292.178,8862.913),Vector2(-.87871,-.47735)],
+	[Vector2(2215.187,8806.954),Vector2(.72527,.68846)],
+]
+var failures := 0
+
+func _initialize() -> void:
+	call_deferred(&"_run")
+
+func _run() -> void:
+	var world := World.new()
+	root.add_child(world)
+	for i in APPROACHES.size():
+		await _check_approach(world,i)
+	if failures==0:
+		print("CRACKSHOT FARLIGHT ARRIVAL PASS: both active approaches are signed, grounded and clear")
+	quit(int(failures>0))
+
+func _check_approach(world: World,i: int) -> void:
+	var at: Vector2 = APPROACHES[i][0]
+	var dir: Vector2 = APPROACHES[i][1]
+	var key := world._cell(at)
+	world.update_view(world._world(at,world._rendered_height(at)),false)
+	await physics_frame
+	await physics_frame
+	var holder: Node3D = world.chunks[key]
+	var arrive := holder.get_node_or_null("FarlightArrival_%d"%i) as Node3D
+	_check(world.road_supports_travel(world._world(at-dir*12.0,world._rendered_height(at-dir*12.0)))
+		and not world.road_supports_travel(world._world(at+dir*12.0,world._rendered_height(at+dir*12.0))),
+		"approach %d retains a real paved end and unpaved village pad"%i)
+	var across := dir.orthogonal()
+	var blocked := 0
+	for station in range(0,25):
+		for offset: float in [-4.0,-2.6,0.0,2.6,4.0]:
+			var p := at-dir*float(station)+across*offset
+			var ground := world._rendered_height(p)
+			var cast := PhysicsRayQueryParameters3D.create(world._world(p,ground+4.2),world._world(p,ground+.12),1)
+			blocked += int(not world.get_world_3d().direct_space_state.intersect_ray(cast).is_empty())
+	_check(blocked==0,"approach %d still has clear roadway (%d blocked rays)"%[i,blocked])
+	_check(is_instance_valid(arrive),"approach %d streams a wayfinding station before the cutoff"%i)
+	if not is_instance_valid(arrive):
+		return
+	var outward := Vector3(-dir.x,0,dir.y).normalized()
+	_check(arrive.global_basis.z.dot(outward)>.9998,"signs face the approaching driver")
+	_check(arrive.find_children("*","CollisionObject3D",true,false).is_empty(),"arrival scenery adds no collision")
+	for row: Array in [["ColonyName","FARLIGHT COLONY"],["PavementEnd","END OF PAVED ROAD"],["TrackDirection","SETTLEMENT TRACK AHEAD"]]:
+		var label := arrive.get_node_or_null(row[0]) as Label3D
+		_check(is_instance_valid(label) and label.text==row[1] and not label.double_sided,
+			"arrival panel identifies %s for the approach"%row[0])
+		if is_instance_valid(label):
+			var width := ThemeDB.fallback_font.get_string_size(label.text,HORIZONTAL_ALIGNMENT_LEFT,-1,label.font_size).x*label.pixel_size
+			_check(width<4.92,"the full %s legend fits its sign face"%row[0])
+	var metal := arrive.get_node_or_null("FarlightWayfinding0") as MultiMeshInstance3D
+	var emit := arrive.get_node_or_null("FarlightWayfinding1") as MultiMeshInstance3D
+	_check(is_instance_valid(metal) and is_instance_valid(emit)
+		and metal.multimesh.instance_count==17 and emit.multimesh.instance_count==6,
+		"exact approach model is two bounded draw batches")
+	# Use the source builder because GPU transforms are unavailable to
+	# dummy headless. Check all boxes, including the boards and lamps.
+	var layout: Script = load("res://scripts/farlight_arrival.gd")
+	var sample := func(p: Vector3) -> float:
+		return world._rendered_height(world._map(arrive.to_global(p)))-arrive.global_position.y
+	var duplicate := Node3D.new()
+	var parts: RefCounted = layout.build(duplicate,sample)
+	duplicate.free()
+	for group: Array in parts.groups:
+		for t: Transform3D in group:
+			var reach := (absf(t.basis.x.x)+absf(t.basis.y.x)+absf(t.basis.z.x))*.5
+			_check(absf(t.origin.x)-reach>=layout.INNER_CLEARANCE,"visible parts don't intrude into a lane")
+	for index: int in [0,6]:
+		var pad: Transform3D = parts.groups[0][index]
+		_check(absf(pad.origin.y-sample.call(pad.origin)-.18)<.01,"pier feet sit on actual terrain")
+	world._forget_chunk(key)
+	world._ensure_chunk(key)
+	_check(world.chunks[key].has_node("FarlightArrival_%d"%i),"arrival rebuilds when the scenery tile returns")
+
+func _check(ok: bool,message: String) -> void:
+	if not ok:
+		failures += 1
+		printerr("FARLIGHT ARRIVAL FAIL: "+message)

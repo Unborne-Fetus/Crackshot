@@ -133,6 +133,7 @@ var options_card: Panel
 var options_button: Button
 var graphics_card: Panel
 var graphics_open: Button
+var graphics_profile: OptionButton
 var graphics_controls: Dictionary = {}
 var graphics_feedback: Label
 var _graphics_labels: Dictionary = {}
@@ -1668,11 +1669,32 @@ func _graphics_changed(index: int,key: StringName) -> void:
 	if _graphics.get(key)==value:
 		return
 	_graphics[key] = value
+	_sync_graphics_choices()
+	_commit_graphics("Graphics applied and saved.")
+
+func _sync_graphics_choices() -> void:
+	var native := _windows_graphics()
+	for key: StringName in graphics_controls:
+		var shown := int(_graphics[key])
+		if key==&"distance" and shown==3 and not native:
+			shown = 2
+		graphics_controls[key].select(shown)
+	graphics_profile.select(GRAPHICS.matching_profile(_graphics,native))
+
+func _apply_graphics_profile(id: int) -> void:
+	var values := GRAPHICS.profile(id,_windows_graphics())
+	if values.is_empty():
+		return
+	_graphics.merge(values,true)
+	_sync_graphics_choices()
+	_commit_graphics("%s graphics saved."%GRAPHICS.PROFILE_NAMES[id])
+
+func _commit_graphics(success: String) -> void:
 	_apply_graphics()
 	var ok := GRAPHICS.write(graphics_settings_path,_graphics)
 	if ok:
 		_flush_web_save()
-	graphics_feedback.text = "Applied and saved." if ok else "Applied for this session. Could not save."
+	graphics_feedback.text = success if ok else "Applied for this session. Could not save."
 
 func _open_graphics() -> void:
 	if not options_card.visible:
@@ -1680,7 +1702,7 @@ func _open_graphics() -> void:
 	options_card.hide()
 	graphics_feedback.text = "3D quality only. Menus and the HUD stay sharp."
 	graphics_card.show()
-	graphics_controls[&"resolution"].grab_focus()
+	graphics_profile.grab_focus()
 
 func _close_graphics() -> void:
 	graphics_card.hide()
@@ -1689,13 +1711,8 @@ func _close_graphics() -> void:
 
 func _reset_graphics() -> void:
 	_graphics = GRAPHICS.DEFAULTS.duplicate()
-	for key: StringName in graphics_controls:
-		graphics_controls[key].select(int(_graphics[key]))
-	_apply_graphics()
-	var ok := GRAPHICS.write(graphics_settings_path,_graphics)
-	if ok:
-		_flush_web_save()
-	graphics_feedback.text = "Graphics defaults restored." if ok else "Defaults restored for this session."
+	_sync_graphics_choices()
+	_commit_graphics("Graphics defaults restored.")
 
 func _open_options() -> void:
 	if playing or not menu.visible:
@@ -2016,7 +2033,16 @@ func _build_graphics_options() -> void:
 	graphics_card.add_theme_stylebox_override("panel",_style(Color("#0b1a25f4"),Color("#33586a"),16))
 	menu.add_child(graphics_card)
 	_dock(graphics_card,Vector2(.5,.5),Vector2(-250,-199),Vector2(500,398))
-	_place(_label(graphics_card,"GRAPHICS",42),Vector2(29,18),Vector2(442,57))
+	_place(_label(graphics_card,"GRAPHICS",42),Vector2(29,18),Vector2(206,57))
+	graphics_profile = OptionButton.new()
+	graphics_profile.name = "GraphicsProfile"
+	graphics_profile.accessibility_name = "Graphics quality preset"
+	graphics_profile.tooltip_text = "Change rendering quality together. Camera motion is kept."
+	graphics_card.add_child(graphics_profile)
+	for title: String in GRAPHICS.PROFILE_NAMES:
+		graphics_profile.add_item(title)
+	graphics_profile.set_item_disabled(GRAPHICS.CUSTOM_PROFILE,true)
+	graphics_profile.item_selected.connect(_apply_graphics_profile)
 	var items := [
 		["3D RESOLUTION",["Auto (recommended)","60%","75%","90%","100%"]],
 		["TERRAIN DISTANCE",["Default","Short","Standard","Extended"]],
@@ -2040,14 +2066,11 @@ func _build_graphics_options() -> void:
 		if key==&"distance" and not _windows_graphics():
 			button.set_item_disabled(3,true)
 			button.set_item_tooltip(3,"Extended terrain is for the Windows executable.")
-		var shown := int(_graphics[key])
-		if key==&"distance" and shown==3 and not _windows_graphics():
-			shown = 2
-		button.select(shown)
 		graphics_card.add_child(button)
 		_place(button,Vector2(245,y),Vector2(223,34))
 		button.item_selected.connect(_graphics_changed.bind(key))
 		graphics_controls[key] = button
+	_sync_graphics_choices()
 	graphics_feedback = _label(graphics_card,"3D quality only. Menus and the HUD stay sharp.",13,MUTED)
 	_place(graphics_feedback,Vector2(30,300),Vector2(440,25))
 	var reset := _menu_button(graphics_card,"RESET DEFAULTS",Vector2(29,333),Vector2(211,43),false)
@@ -2079,18 +2102,15 @@ func _layout_graphics_for(visible_size: Vector2) -> void:
 	for panel: Panel in [options_card,menu_card]:
 		panel.pivot_offset = panel.size*.5
 		panel.scale = Vector2.ONE*factor
+	_place(graphics_profile,Vector2(245,17 if portrait else 29),Vector2(223,row_height))
+	_style_graphics_selector(graphics_profile,portrait)
 	for i in GRAPHICS.KEYS.size():
 		var key: StringName = GRAPHICS.KEYS[i]
 		var y := 88.0+i*stride
 		var label: Label = _graphics_labels[key]
 		var control: OptionButton = graphics_controls[key]
 		label.add_theme_font_size_override("font_size",18 if portrait else 14)
-		control.add_theme_font_size_override("font_size",20 if portrait else 15)
-		control.get_popup().add_theme_font_size_override("font_size",20 if portrait else 15)
-		if portrait:
-			control.get_popup().add_theme_constant_override("v_separation",24)
-		else:
-			control.get_popup().remove_theme_constant_override("v_separation")
+		_style_graphics_selector(control,portrait)
 		_place(label,Vector2(30,y+(16 if portrait else 6)),Vector2(206,28))
 		_place(control,Vector2(245,y),Vector2(223,row_height))
 	graphics_feedback.add_theme_font_size_override("font_size",16 if portrait else 13)
@@ -2100,6 +2120,14 @@ func _layout_graphics_for(visible_size: Vector2) -> void:
 	var foot_height := 61 if portrait else 43
 	_place(graphics_card.get_node("GraphicsDefaults"),Vector2(29,foot),Vector2(211,foot_height))
 	_place(graphics_card.get_node("GraphicsBack"),Vector2(257,foot),Vector2(212,foot_height))
+
+func _style_graphics_selector(control: OptionButton,portrait: bool) -> void:
+	control.add_theme_font_size_override("font_size",20 if portrait else 15)
+	control.get_popup().add_theme_font_size_override("font_size",20 if portrait else 15)
+	if portrait:
+		control.get_popup().add_theme_constant_override("v_separation",24)
+	else:
+		control.get_popup().remove_theme_constant_override("v_separation")
 
 func _build_ui() -> void:
 	var layer := CanvasLayer.new()

@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 74 (v0.74.0)
+
+- Outpost streets have distinct service windows, freight shutters, utility panels and shallower entry awnings; doorways and ramps remain clear.
+- Both paved approaches to Farlight Colony are signed so the change to a settlement track reads as intentional. Road clearance is unchanged.
+- Options → Graphics now has Automatic, Performance, Balanced and Detail presets. You can still tune each option, and switching presets leaves camera motion alone.
+
 ## Field Test 73 (v0.73.0)
 
 - Outpost towers have recessed vertical detail, grouped architectural bands, and calmer glass and masonry. Collision, roof access, and streaming limits are unchanged.

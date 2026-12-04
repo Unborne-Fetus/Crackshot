@@ -11,6 +11,7 @@ const FortressWall = preload("res://scripts/fortress_wall.gd")
 const MeridianBase = preload("res://scripts/meridian_base.gd")
 const FrontierLand = preload("res://scripts/frontier_landscape.gd")
 const FrontierOutposts = preload("res://scripts/frontier_outposts.gd")
+const FarlightArrival = preload("res://scripts/farlight_arrival.gd")
 const FIELD_FINISH = preload("res://shaders/field_surfaces.gdshader")
 const WEB_INDEX_PATH := "res://generated/basin_index.bin"
 const WEB_INDEX_MAGIC := 0x42415342
@@ -2230,6 +2231,7 @@ func _ensure_chunk(key: Vector2i) -> void:
 	_terrain_samples[key] = tile_heights
 	_foliage(holder, key, p)
 	_build_corridor(holder,key,p)
+	_build_farlight_arrival(holder,key,p)
 	_tunnel_works(holder,key,p)
 	var extent := Vector2(step_x,step_y)*SUBDIVISIONS
 	for fort: int in _fort_cells.get(key,_empty):
@@ -3103,6 +3105,23 @@ func _build_corridor(holder: Node3D,key: Vector2i,origin: Vector2) -> void:
 		land.part(Vector3(kiosk.x,y+0.92,-kiosk.y),Vector3(0.14,1.85,0.18),0.0,FrontierLand.SLATE,true)
 		_sign(holder,Vector3(kiosk.x,y+1.97,-kiosk.y),feature_name,Color("#e0dbc6"))
 	_flush_landscape(holder,land,"CorridorInfrastructure")
+
+func _build_farlight_arrival(holder: Node3D,key: Vector2i,origin: Vector2) -> void:
+	for i in FarlightArrival.APPROACHES.size():
+		var at: Vector2 = FarlightArrival.APPROACHES[i][0]
+		if _cell(at)!=key:
+			continue
+		var forward: Vector2 = FarlightArrival.APPROACHES[i][1]
+		var root := Node3D.new()
+		root.name = "FarlightArrival_%d"%i
+		root.position = Vector3(at.x-origin.x,_rendered_height(at),origin.y-at.y)
+		# The sign face (+Z) reads from outside the village.
+		root.rotation.y = atan2(-forward.x,forward.y)
+		holder.add_child(root)
+		var ground := func(offset: Vector3) -> float:
+			return _rendered_height(_map(root.to_global(offset)))-root.global_position.y
+		_flush_landscape(root,FarlightArrival.build(root,ground),"FarlightWayfinding")
+
 
 func _road_strips(key: Vector2i,include_forts: bool=false) -> Array[Dictionary]:
 	var junction := _paint_junction_for_cell(key)
