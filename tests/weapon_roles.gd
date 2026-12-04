@@ -70,14 +70,26 @@ func _run() -> void:
 	guns.tick_timers(0.61)
 	expect(guns.fire_weapon() and far_scatter.damage>22.0 and far_scatter.damage<145.0 and far_scatter.reactions.is_empty(),"shotgun's close damage and shove do not extend into rifle ranges")
 	far_scatter.queue_free()
+	var straight := _target(Vector3(0.0, 1.2, -6.0),2.0)
 	var flank := _target(Vector3(3.0, 1.2, -4.6))
 	var behind_cover := _target(Vector3(-3.0, 1.2, -4.6))
 	var obstruction := _place(StaticBody3D.new(), Vector3(-1.5, 1.2, -2.3), Vector3(1.1, 4.0, 0.46))
 	var behind := _target(Vector3(0, 1.2, 3.0))
 	await _settle()
 	guns._physics_process(0.61)
-	guns.super_remaining = 0.80
-	expect(guns.fire_weapon() and flank.damage >= 55.0 and flank.reactions.size() == 1, "Close Collapse reaches a flank far outside the usual pellet burst")
+	expect(guns.fire_weapon(),"normal shotgun fires before comparison")
+	var stock_scatter := straight.damage
+	expect(stock_scatter>300.0,"center target catches all ordinary pellets")
+	guns._physics_process(0.61)
+	expect(guns.activate_super() and not guns.request_fire() and guns._pending_fire_remaining>0.0,
+		"shotgun trigger buffers once while the actual saw is in hand")
+	var saw_window := Arsenal.HEAVY_CONVERSION_TIME*Arsenal.SAW_FIRE_READY
+	guns.tick_timers(saw_window-.012)
+	expect(is_equal_approx(straight.damage,stock_scatter) and not guns.fire_weapon(),"no shotgun projectile leaves before completing the cut")
+	guns.tick_timers(.013)
+	expect(is_equal_approx(straight.damage-stock_scatter,stock_scatter*2.0)
+		and flank.damage==0.0 and flank.reactions.is_empty(),"buffered converted shotgun doubles only intersecting pellets as soon as the saw is put away")
+	straight.queue_free()
 	expect(behind_cover.damage == 0.0 and behind.damage == 0.0, "shotgun super respects walls and cannot hit behind the player")
 	flank.queue_free()
 	behind_cover.queue_free()
@@ -135,7 +147,10 @@ func _run() -> void:
 	guns._physics_process(0.86)
 	guns.super_remaining = 2.0
 	var left := guns.magazines[3]
-	expect(guns.fire_weapon() and c.damage > 55.0 and guns.magazines[3] == left, "Through Line hits a third opponent and consumes no magazine ammunition")
+	var lead_damage := a.damage
+	expect(guns.fire_weapon() and is_equal_approx(a.damage-lead_damage,lead_damage*1.5) and c.damage==0.0
+		and guns.magazines[3] == left and guns.get_status().magazine==11,
+		"converted Farline hits 50% harder and uses only its temporary magazine")
 	guns._physics_process(1.32)
 	var wall := _place(StaticBody3D.new(), Vector3(0, 1.2, -135.0), Vector3(10, 10, 2))
 	await _settle()
@@ -337,7 +352,7 @@ func _run() -> void:
 
 	await _exercise_live_muzzle()
 	if failures == 0:
-		print("CRACKSHOT WEAPON ROLES PASS: shotgun lethal contact, shove and super flank arc, rapid automatic windup interruption, clean Heavy headshot and rifle penetration, pistol and Deadlock tradeoffs")
+		print("CRACKSHOT WEAPON ROLES PASS: shotgun lethal contact, shove and doubled super pellet damage, rapid automatic windup interruption, clean Heavy headshot and rifle penetration, pistol and Deadlock tradeoffs")
 	quit(0 if failures == 0 else 1)
 
 

@@ -83,9 +83,11 @@ func build_feature(at: Vector3, forward: Vector2, kind: int, seed: int, sample: 
 func build_hub(at: Vector3) -> void:
 	# Meridian Exchange: an arrival promenade, three walkable ways around
 	# the central spindle, an elevated gantry, and asymmetric side yards.
+	# One main slab keeps the old footprint without overlapping identical tops
+	# at every paved module seam. Wings abut the main slab's outside edge.
+	part(at+Vector3(0,0.075,9.0),Vector3(10.8,0.24,120.02),0,TARMAC,true)
 	for i in 12:
 		var z := 64.0-float(i)*10.0
-		part(at+Vector3(0,0.075,z),Vector3(10.8,0.24,10.02),0,TARMAC,true)
 		part(at+Vector3(-4.7,0.2,z),Vector3(0.11,0.025,9.2),0,AMBER,false,true)
 		part(at+Vector3(4.7,0.2,z),Vector3(0.11,0.025,9.2),0,AMBER,false,true)
 	for side: float in [-1.0,1.0]:
@@ -95,11 +97,20 @@ func build_hub(at: Vector3) -> void:
 			part(at+Vector3(side*6.03,3.03,z),Vector3(1.10,0.16,0.32),0,TEAL,false,true)
 			var wing_size := Vector3(12,5.0,8.0) if side == -1 else Vector3(10,4.0,11.0)
 			var center := at+Vector3(side*(14.8+3.0*(i%2)),0,z-2.0)
-			# Open bays, not meshes with invisible walls across the entrance.
-			part(center+Vector3.UP*(wing_size.y-0.25),Vector3(wing_size.x,0.5,wing_size.z),0,STEEL,true)
-			part(center+Vector3(side*(wing_size.x*0.5-0.2),wing_size.y/2.0,0),Vector3(0.4,wing_size.y,wing_size.z),0,OXIDE,true)
+			# The roof owns the exposed top plane. Previously both wall caps
+			# shared its top plane, so red/blue bands appeared and vanished
+			# with angle. The roof now overhangs and captures the walls with
+			# a buried joint; end walls butt into the long wall in plan.
+			const ROOF_DEPTH := 0.5
+			const WALL_THICKNESS := 0.4
+			var wall_height := wing_size.y-ROOF_DEPTH+0.045
+			part(center+Vector3.UP*(wing_size.y-ROOF_DEPTH*0.5),
+				Vector3(wing_size.x+0.28,ROOF_DEPTH,wing_size.z+0.28),0,STEEL,true)
+			part(center+Vector3(side*(wing_size.x*0.5-WALL_THICKNESS*0.5),wall_height*0.5,0),
+				Vector3(WALL_THICKNESS,wall_height,wing_size.z),0,OXIDE,true)
 			for edge: float in [-1.0,1.0]:
-				part(center+Vector3(0,wing_size.y/2.0,edge*(wing_size.z*0.5-0.18)),Vector3(wing_size.x,wing_size.y,0.36),0,SLATE,true)
+				part(center+Vector3(-side*WALL_THICKNESS*0.5,wall_height*0.5,edge*(wing_size.z*0.5-0.18)),
+					Vector3(wing_size.x-WALL_THICKNESS,wall_height,0.36),0,SLATE,true)
 			part(center+Vector3(-side*(wing_size.x*0.5-0.15),wing_size.y-0.53,0),Vector3(0.19,0.13,wing_size.z*0.85),0,TEAL,false,true)
 			part(center+Vector3(side*1.5,0.68,-1.75),Vector3(2.4,1.35,1.3),0,BONE,true)
 			part(center+Vector3(side*2.8,1.34,-1.75),Vector3(0.35,2.5,2.4),0,STEEL,true)
@@ -125,8 +136,8 @@ func build_hub(at: Vector3) -> void:
 	for h: float in [9,17,26,38,45]:
 		part(spindle+Vector3.UP*h,Vector3(2.25,0.42,2.25),PI*0.25,AMBER,false,true)
 	for side: float in [-1.0,1.0]:
-		part(at+Vector3(side*11.4,0.075,14.0),Vector3(14,0.24,4.8),0,TARMAC,true)
-		part(at+Vector3(side*11.4,0.075,-36.0),Vector3(14,0.24,4.8),0,TARMAC,true)
+		part(at+Vector3(side*11.9,0.075,14.0),Vector3(13.0,0.24,4.8),0,TARMAC,true)
+		part(at+Vector3(side*11.9,0.075,-36.0),Vector3(13.0,0.24,4.8),0,TARMAC,true)
 	# Visible arrival frame on the open end facing the tower.
 	for side: float in [-1.0,1.0]:
 		bar(at+Vector3(side*5.6,0,66),at+Vector3(side*4.3,6.2,66),0.7,STEEL,true)

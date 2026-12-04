@@ -75,6 +75,7 @@ func _run() -> void:
 			_check(not ceiling.is_empty() and ceiling.collider == node,"arch crown has fitted collision")
 	await _check_terrain_stitch(world)
 	_check_horizon_ownership(world)
+	_check_promenade_mesh()
 	_check_optic_proxy_and_road(world)
 	# Additional tunnel details remain instanced and don't add invisible constraints.
 	var land := Landscape.new()
@@ -121,6 +122,37 @@ func _check_terrain_stitch(world: Node3D) -> void:
 				found = normals[sample].dot(right_mesh[Mesh.ARRAY_NORMAL][i*width])>.999
 				break
 		_check(found,"horizon transition meets fine vertex and shading %d exactly"%i)
+
+func _check_promenade_mesh() -> void:
+	var promenade := Landscape.new()
+	promenade.build_hub(Vector3.ZERO)
+	var roof_count := 0
+	var checked_joints := 0
+	for roof_id in promenade.groups[0].size():
+		var roof: Transform3D = promenade.groups[0][roof_id]
+		var dimensions := roof.basis.get_scale()
+		if absf(dimensions.y-.5)>.001 or dimensions.x<9.9 or dimensions.z<7.8:
+			continue
+		roof_count += 1
+		var total_top := roof.origin.y+dimensions.y*.5
+		var underside := roof.origin.y-dimensions.y*.5
+		var roof_rect := Rect2(Vector2(roof.origin.x,roof.origin.z)-Vector2(dimensions.x,dimensions.z)*.5,
+			Vector2(dimensions.x,dimensions.z))
+		for wall_id in promenade.groups[0].size():
+			if wall_id==roof_id or not promenade.tints[0][wall_id] in [Landscape.OXIDE,Landscape.SLATE]:
+				continue
+			var wall: Transform3D = promenade.groups[0][wall_id]
+			var size := wall.basis.get_scale()
+			var wall_plan := Vector2(size.x,size.z)
+			if not roof_rect.encloses(Rect2(Vector2(wall.origin.x,wall.origin.z)-wall_plan*.5,wall_plan)):
+				continue
+			var wall_top := wall.origin.y+size.y*.5
+			if wall_top < underside-.25:
+				continue
+			checked_joints += 1
+			_check(wall_top>underside and wall_top<total_top-.25,
+				"promenade wall seats into its roof without owning an overlapping visible cap")
+	_check(roof_count==10 and checked_joints==30,"all roofs at Meridian's exterior service bays have covered wall joints")
 
 func _check_horizon_ownership(world: Node3D) -> void:
 	var cell: Vector2i = world._cell(World.HUB_MAP+Vector2(2540.0,815.0))

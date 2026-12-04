@@ -1,6 +1,7 @@
 extends RefCounted
 
 const Handling := preload("res://scripts/viewmodel_choreography.gd")
+const SuperView := preload("res://scripts/super_view_choreography.gd")
 ## Original first-person art rig. Parts are visual only and have no collisions or gameplay dimensions.
 
 const BARREL_ROT := Vector3(PI * 0.5, 0.0, 0.0)
@@ -114,125 +115,104 @@ func apply_pump(rig: Dictionary, progress: float) -> void:
 	var firing: Node3D = rig["firing"]
 	firing.rotation += Vector3(-.055,.05,.068)*draw
 
-## The support hand reaches, operates a fitted lever, then returns to grip.
-## Playing the same rigid parts and hand path backward reverses the operation.
-func apply_form(rig: Dictionary, amount: float, shot_pose: float) -> Vector3:
-	var t: float = clampf(amount, 0.0, 1.0)
-	var work: float = smoothstep(0.02, 0.25, t) - smoothstep(0.75, 0.98, t)
-	var deploy: float = smoothstep(0.31, 0.72, t)
-	for part: Dictionary in rig["conversion"]:
-		var node: Node3D = part["node"]
-		var phase: float = smoothstep(part["start"], part["end"], t)
-		node.position = Vector3(part["home"]) + Vector3(part["travel"]) * phase
-		node.rotation = Vector3(part["turn"]) * phase
-		node.position.z += shot_pose * float(part["kick"]) * phase
-	var model: Node3D = rig["model"]
-	var hand: Node3D = rig["offhand"]
-	var control: Node3D = rig["conversion_control"]
-	var is_reloading: bool = rig.get("reload_pose", false)
-	var show_work: float = work if not is_reloading else 0.0
-	# Roll toward the player so the left support hand and control stay in view.
-	model.rotation = (rig["handling_rot"] as Vector3) + Vector3(-0.09,0.12,-0.25)*show_work
-	model.position = (rig["handling_at"] as Vector3) + Vector3(-0.078,0.041,-0.012)*show_work
-	if not is_reloading:
-		var rest: Vector3 = Vector3(rig["hand_rest"]).lerp(Vector3(rig["conversion_hand"]), deploy)
-		var handle_in_model: Transform3D = _model_space(control, model)
-		var contact: Vector3 = handle_in_model * Vector3(-0.062, -0.033, 0.028)
-		hand.position = rest.lerp(contact, work)
-		hand.rotation = Vector3(0.28, -0.06, -0.48).lerp(Vector3(0.65, -0.20, -1.04), work)
-	var muzzle: Node3D = rig["muzzle_mount"]
-	var end: Vector3 = _model_space(muzzle, model) * Vector3(rig["muzzle_local"]) if muzzle != null else rig["muzzle"]
-	return model.transform * end
+## Model-space shot origin stays separate from gameplay ballistics. The
+## second pistol has its own bore and slide, not a mirrored muzzle effect.
+func apply_form(rig: Dictionary,amount: float,shot_pose: float,shot_side: int=0,rewarded: bool=false) -> Vector3:
+	var model: Node3D = rig.model
+	var t := clampf(amount,0.0,1.0) if not rewarded else 0.0
+	var prior: float = rig.get("form_progress",0.0)
+	var returning: bool = rig.get("form_returning",false)
+	if not is_equal_approx(t,prior):
+		returning = t<prior
+	rig["form_progress"] = t
+	rig["form_returning"] = returning
+	SuperView.solve(rig,t,shot_pose,shot_side,returning,rig.get("reload_pose",false))
+	if rewarded and int(rig.role)==0:
+		# The reward tube is its own fitted bore. Don't let a restored
+		# shotgun barrel stick through it when the super kit is suppressed.
+		rig.extension.hide()
+		rig.short_grip.position.z = .096
+		if not bool(rig.get("reload_pose",false)):
+			rig.offhand.position.z += .096
+	var end: Vector3 = rig.muzzle
+	if rig.get("short_active",false):
+		end = rig.short_muzzle
+	return model.transform*end
 
-func _model_space(node: Node3D, model: Node3D) -> Transform3D:
-	var pose: Transform3D = node.transform
-	var parent := node.get_parent() as Node3D
-	while parent != null and parent != model:
-		pose = parent.transform * pose
-		parent = parent.get_parent() as Node3D
-	return pose
+func secondary_muzzle(rig: Dictionary) -> Vector3:
+	var model: Node3D = rig.model
+	var left := rig.get("secondary") as Node3D
+	if not is_instance_valid(left):
+		return model.transform*Vector3(rig.muzzle)
+	return model.transform*(left.transform*Vector3(rig.second_muzzle))
 
-func _joint(node: Node3D, travel: Vector3, turn: Vector3,
-	start: float = 0.31, end: float = 0.72, kick: float = 0.0) -> Dictionary:
-	return {"node": node, "home": node.position, "travel": travel, "turn": turn,
-		"start": start, "end": end, "kick": kick}
-
-func _install_conversion(index: int, chassis: Node3D, hue: Color, light: Material, rig: Dictionary) -> Dictionary:
-	var alloy := _material(hue.darkened(0.46), 0.34, 0.47, _grain)
-	var parts: Array[Dictionary] = []
-	var hand: Vector3 = rig["hand_rest"]
-	var control: Node3D
-	var mount: Node3D = null
-	var local_muzzle := Vector3.ZERO
+func _install_conversion(index: int,chassis: Node3D,hue: Color,light: Material,rig: Dictionary) -> Dictionary:
+	var alloy := _material(hue.darkened(.56),.31,.47,_grain)
 	match index:
 		0:
-			control = _pivot(chassis, Vector3(-0.090, 0.020, -0.350), "CollapseLever")
-			_hull(control, Vector3.ZERO, Vector3(0.048, 0.036, 0.153), alloy)
-			_hull(control, Vector3(-0.023, 0.0, 0.018), Vector3(0.014, 0.026, 0.067), light)
-			parts.append(_joint(control, Vector3(0, 0, 0.103), Vector3(-0.48, 0, 0), 0.27, 0.73))
-			mount = chassis.get_node("SlidingMuzzle")
-			local_muzzle = Vector3(0, 0.057, -0.035)
-			parts.append(_joint(chassis.get_node("SlidingSleeve"), Vector3(0, 0, 0.176), Vector3.ZERO, 0.33, 0.71))
-			parts.append(_joint(mount, Vector3(0, 0, 0.355), Vector3.ZERO, 0.34, 0.71))
-			parts.append(_joint(chassis.get_node("FoldingStock"), Vector3(0, 0.014, -0.014), Vector3(0, -1.66, 0), 0.38, 0.73))
-			var pump: Node3D = rig["action"]
-			var grip: Node3D = pump.get_node("WalnutGrip")
-			parts.append(_joint(grip, Vector3(0, 0, 0.105), Vector3.ZERO, 0.34, 0.72))
-			for side: float in [-1.0, 1.0]:
-				var jaw := _pivot(chassis, Vector3(side * 0.060, 0.051, -0.238), "CollapseJaw")
-				_hull(jaw, Vector3(0, 0, -0.055), Vector3(0.027, 0.047, 0.146), alloy)
-				_hull(jaw, Vector3(side * 0.016, 0.013, -0.067), Vector3(0.009, 0.016, 0.103), light)
-				parts.append(_joint(jaw, Vector3(side * 0.022, 0, -0.038), Vector3(0, -side * 0.33, 0), 0.44, 0.72))
-			hand.z += 0.105
+			var extension := _pivot(chassis,Vector3.ZERO,"SeverableForepiece")
+			# The original front geometry is retained on one rigid parent so it
+			# can drop out of frame as a piece and be re-seated on expiry.
+			for label: String in ["SlidingMuzzle","SlidingSleeve"]:
+				var fragment := chassis.get_node(label) as Node3D
+				var pose := fragment.transform
+				chassis.remove_child(fragment)
+				extension.add_child(fragment)
+				fragment.transform = pose
+			var collar := _pivot(chassis,Vector3(0,.052,-.438),"ShortBore")
+			_cylinder(collar,Vector3.ZERO,.058,.055,.040,alloy,BARREL_ROT,10)
+			_cylinder(collar,Vector3(0,0,-.022),.045,.045,.006,_recess,BARREL_ROT,10)
+			_cylinder(collar,Vector3(0,0,-.023),.033,.033,.006,_black,BARREL_ROT,10)
+			_cylinder(collar,Vector3(0,-.087,.015),.039,.036,.028,_edge,BARREL_ROT,10)
+			var cutter := _pivot(chassis,Vector3.ZERO,"ArcCutTool")
+			_hull(cutter,Vector3(-.067,0,.054),Vector3(.083,.089,.19),alloy,Vector3(.10,0,-.12))
+			_hull(cutter,Vector3(-.06,-.051,.065),Vector3(.043,.139,.053),_gasket)
+			_hull(cutter,Vector3(.046,0,0),Vector3(.165,.039,.092),_black)
+			var blade := _pivot(cutter,Vector3(.075,.004,-.031),"ArcWheel")
+			_cylinder(blade,Vector3.ZERO,.072,.072,.012,_edge,Vector3(PI*.5,0,0),13)
+			_cylinder(blade,Vector3(0,0,-.009),.054,.054,.009,light,Vector3(PI*.5,0,0),10)
+			for i in 10:
+				var angle := TAU*float(i)/10.0
+				_hull(blade,Vector3(cos(angle)*.069,sin(angle)*.069,0),Vector3(.018,.014,.012),light,Vector3(0,0,angle))
+			var flash := _pivot(chassis,Vector3.ZERO,"ArcSparks")
+			for i in 6:
+				var angle := TAU*float(i)/6.0
+				_hull(flash,Vector3(cos(angle)*.074,sin(angle)*.074,0),Vector3(.077,.009,.008),light,Vector3(0,0,angle))
+			var pump: Node3D = rig.action
+			return {"extension":extension,"short_bore":collar,"short_muzzle":Vector3(0,.052,-.464),
+				"short_grip":pump.get_node("WalnutGrip"),"cutter":cutter,"cut_wheel":blade,"sparks":flash}
 		1:
-			control = _pivot(chassis, Vector3(-0.089, 0.065, -0.285), "NeedlePullTab")
-			_hull(control, Vector3.ZERO, Vector3(0.039, 0.040, 0.112), alloy)
-			_hull(control, Vector3(-0.020, 0, 0.010), Vector3(0.013, 0.025, 0.073), light)
-			parts.append(_joint(control, Vector3(0, 0.025, -0.106), Vector3(-0.46, 0, 0), 0.27, 0.73))
-			for side: float in [-1.0, 1.0]:
-				var lattice := _pivot(chassis, Vector3(side * 0.060, 0.036, -0.345), "NeedleLattice")
-				_hull(lattice, Vector3(0, 0.008, -0.069), Vector3(0.024, 0.041, 0.243), alloy)
-				_hull(lattice, Vector3(side * 0.010, 0.023, -0.070), Vector3(0.012, 0.013, 0.207), light)
-				for pin: int in range(3):
-					_hull(lattice, Vector3(-side * 0.007, 0.037, -0.010 - pin * 0.065), Vector3(0.025, 0.025, 0.020), alloy)
-				parts.append(_joint(lattice, Vector3(side * 0.032, 0.012, -0.192), Vector3(0, side * 0.09, side * 0.13), 0.34, 0.72, 0.020))
-			var crown := _pivot(chassis, Vector3(0, 0.04, -0.636), "NeedleGuide")
-			_cylinder(crown, Vector3.ZERO, 0.025, 0.033, 0.084, alloy, BARREL_ROT, 8)
-			_cylinder(crown, Vector3(0, 0, -0.040), 0.019, 0.019, 0.009, light, BARREL_ROT, 8)
-			parts.append(_joint(crown, Vector3(0, 0, -0.143), Vector3.ZERO, 0.35, 0.73))
-			mount = crown
-			local_muzzle = Vector3(0, 0, -0.078)
-			hand += Vector3(-0.018, 0.009, -0.038)
+			var fitted := Vector3(-.108,.059,-.318)
+			var socket := _pivot(chassis,fitted+Vector3(.017,.007,.030),"CoolantDock")
+			_hull(socket,Vector3.ZERO,Vector3(.046,.076,.058),alloy)
+			_hull(socket,Vector3(-.019,.027,.007),Vector3(.028,.020,.066),_edge)
+			var coolant := _pivot(chassis,fitted,"CoolantModule")
+			_hull(coolant,Vector3(.004,0,0),Vector3(.072,.089,.253),alloy)
+			_cylinder(coolant,Vector3(-.023,.004,.002),.035,.035,.228,light,BARREL_ROT,10)
+			for z: float in [-.116,-.040,.043,.112]:
+				_cylinder(coolant,Vector3(-.023,.004,z),.043,.043,.024,_black,BARREL_ROT,10)
+			for z: float in [-.121,.115]:
+				_hull(coolant,Vector3(.017,-.015,z),Vector3(.057,.064,.039),_edge)
+			_hull(coolant,Vector3(-.030,.056,.021),Vector3(.045,.015,.075),light)
+			return {"coolant":coolant,"coolant_home":fitted,"coolant_socket":socket}
 		2:
-			control = _pivot(rig["action"], Vector3(-0.032, 0.072, 0.019), "DeadlockSelector")
-			_hull(control, Vector3.ZERO, Vector3(0.044, 0.034, 0.092), alloy)
-			_hull(control, Vector3(0, 0.019, -0.019), Vector3(0.038, 0.015, 0.033), light)
-			parts.append(_joint(control, Vector3(0, 0.021, -0.017), Vector3(0, -0.82, 0.36), 0.28, 0.73))
-			for side: float in [-1.0, 1.0]:
-				var wing := _pivot(rig["action"], Vector3(side * 0.052, 0.005, -0.031), "DeadlockSensor")
-				_hull(wing, Vector3(0, 0.019, -0.012), Vector3(0.019, 0.043, 0.132), alloy)
-				_hull(wing, Vector3(0, 0.043, -0.045), Vector3(0.014, 0.010, 0.057), light)
-				parts.append(_joint(wing, Vector3(side * 0.040, 0.060, -0.026), Vector3(0, side * 0.21, -side * 0.77), 0.34, 0.72, 0.012))
+			var second := _pivot(chassis,Vector3.ZERO,"OffhandSidearm")
+			var second_rig := _pistol(second)
+			var crown := _pivot(second,Vector3(0,.067,-.105),"OffhandCrown")
+			_hull(crown,Vector3.ZERO,Vector3(.075,.018,.080),alloy)
+			_hull(crown,Vector3(-.020,.013,.005),Vector3(.019,.012,.039),light)
+			return {"secondary":second,"second_slide":second_rig.action,"second_slide_home":second_rig.action_home,
+				"second_muzzle":second_rig.muzzle,"second_grip":Vector3(-.037,-.103,.077)}
 		_:
-			for side: float in [-1.0, 1.0]:
-				var rail := _pivot(chassis, Vector3(side * 0.057, 0.029, -0.420), "ThroughLineRail")
-				_hull(rail, Vector3(0, 0, -0.12), Vector3(0.028, 0.032, 0.286), alloy)
-				_hull(rail, Vector3(0, 0.021, -0.13), Vector3(0.014, 0.013, 0.244), light)
-				parts.append(_joint(rail, Vector3(side * 0.055, 0.031, -0.247), Vector3(0, side * 0.09, side * 0.04), 0.35, 0.72))
-			var optic := _pivot(chassis, Vector3(0, 0.192, -0.228), "ThroughLineOptic")
-			_hull(optic, Vector3.ZERO, Vector3(0.094, 0.015, 0.109), alloy)
-			_hull(optic, Vector3(0, 0.011, 0), Vector3(0.074, 0.011, 0.077), light)
-			control = optic
-			parts.append(_joint(optic, Vector3(0, 0.067, -0.038), Vector3(-0.42, 0, 0), 0.28, 0.73))
-			var crown := _pivot(chassis, Vector3(0, 0.039, -0.926), "ThroughLineCrown")
-			_cylinder(crown, Vector3.ZERO, 0.038, 0.038, 0.035, alloy, BARREL_ROT, 8)
-			_cylinder(crown, Vector3(0, 0, -0.018), 0.027, 0.027, 0.008, light, BARREL_ROT, 8)
-			parts.append(_joint(crown, Vector3(0, 0, -0.076), Vector3(0, 0, -0.35), 0.34, 0.72))
-			mount = crown
-			local_muzzle = Vector3(0, 0, -0.044)
-			hand += Vector3(-0.026, 0.007, -0.055)
-	return {"conversion": parts, "conversion_hand": hand, "conversion_control": control,
-		"muzzle_mount": mount, "muzzle_local": local_muzzle}
+			var mag := _pivot(chassis,rig.feed_home,"SleekChargeMagazine")
+			_hull(mag,Vector3(0,-.055,0),Vector3(.089,.113,.132),alloy,Vector3(.09,0,0))
+			_hull(mag,Vector3(0,-.111,.003),Vector3(.105,.023,.138),_edge)
+			_hull(mag,Vector3(-.047,-.048,-.008),Vector3(.008,.080,.107),_recess)
+			for i in 4:
+				_hull(mag,Vector3(-.053,-.073+.016*i,-.010),Vector3(.008,.010,.085),light)
+				_hull(mag,Vector3(-.053,-.073+.016*i,-.049),Vector3(.008,.007,.023),_edge,Vector3(.18,0,0))
+			_hull(mag,Vector3(0,.005,0),Vector3(.035,.015,.094),light)
+			return {"sleek_mag":mag}
 
 func _shotgun(gun: Node3D) -> Dictionary:
 	var walnut := _material(Color("#865638"), 0.05, 0.67, _wood)

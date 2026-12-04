@@ -317,6 +317,7 @@ func _install_controls() -> void:
 	_physical(&"crouch", KEY_C)
 	_physical(&"jump", KEY_SPACE)
 	_physical(&"reload", KEY_R)
+	_physical(&"inspect", KEY_I)
 	_physical(&"special", KEY_TAB)
 	_physical(&"grenade", KEY_G)
 	_physical(&"melee", KEY_F)
@@ -672,6 +673,12 @@ func _process(delta: float) -> void:
 		magazine.modulate = GOLD
 	elif bool(state.get("reloading", false)):
 		magazine.text = "RELOAD"
+		magazine.modulate = GOLD
+	elif bool(state.get("temporary_mag",false)):
+		magazine.text = "%02d / %02d" % [rounds, capacity]
+		magazine.modulate = GOLD
+	elif bool(state.get("coolant",false)):
+		magazine.text = "COOLANT"
 		magazine.modulate = GOLD
 	elif bool(state.get("infinite_mag",false)):
 		var heat := float(state.get("heat",0.0))
@@ -1326,7 +1333,7 @@ func _build_ui() -> void:
 	card.name = "MenuCard"
 	menu_card = card
 	_dock(card, Vector2(0.5, 0.5), Vector2(-250, -216), Vector2(500, 432))
-	_place(_label(card, "FIELD TEST 33    /    v%s" % version, 15, AQUA), Vector2(29, 26), Vector2(440, 25))
+	_place(_label(card, "FIELD TEST 34    /    v%s" % version, 15, AQUA), Vector2(29, 26), Vector2(440, 25))
 	title_label = _label(card, "CRACKSHOT", 58)
 	_place(title_label, Vector2(25, 65), Vector2(447, 73))
 	subhead = _label(card, "", 16, GOLD)

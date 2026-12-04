@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 34 (v0.34.0)
+
+- One temporary super window still follows weapon swaps. The Pivot becomes dual-wield, Breakbeam converts to the **Super Shorty** with double damage, and Gridline attaches a coolant unit to prevent overheating. Farline swaps to a separate 12-round magazine with twice its normal fire rate and 1.5× normal shot damage.
+- Press **I** to inspect the equipped weapon or its currently active super form. Start another action to put it back into combat position.
+- Meridian exterior service bays have clean roof-to-wall joints: the competing red and blue faces no longer overlap the roof.
+
 ## Field Test 33 (v0.33.0)
 
 - Meridian's rooms and ranges share an architectural finish shader. The Basin has smoother near-to-far terrain, fixed overlap when detailed tiles appear, less grainy ground, and closed, planted flora geometry. Remnants and wildlife have more distinct profiles and smoother contours.

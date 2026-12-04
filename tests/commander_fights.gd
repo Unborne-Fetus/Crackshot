@@ -115,10 +115,10 @@ func _run() -> void:
 	check(boss.enabled and boss.health>boss.max_health*.55 and boss.health<first_hp-500.0,
 		"three perfect ten-pellet contact volleys are survivable but still hurt (%.0f / %.0f HP)"%[boss.health,boss.max_health])
 	boss.health = boss.max_health
-	for pellet in 26:
-		guns._damage_ray(origin,origin.direction_to(aim),2.0,35.0*1.35,1,Color.WHITE,-1.0,1.0,-1,{},0,true,{}, {})
-	check(boss.enabled and boss.health>boss.max_health*.5,
-		"even two full enhanced contact volleys do not erase a commander health phase")
+	for pellet in 20:
+		guns._damage_ray(origin,origin.direction_to(aim),2.0,35.0*2.0,1,Color.WHITE,-1.0,1.0,-1,{},0,true,{}, {})
+	check(boss.enabled and boss.health>boss.max_health*.4,
+		"even two full doubled contact volleys do not erase a commander health phase")
 	var before_rifle: float = boss.health
 	guns._damage_ray(origin,origin.direction_to(aim),2.0,116.0,1,Color.WHITE,-1.0,1.0,-1,{},3,false,{}, {})
 	check(is_equal_approx(before_rifle-boss.health,313.2) and boss.enabled,

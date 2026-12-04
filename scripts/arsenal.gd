@@ -23,6 +23,7 @@ const MELEE_IMPACT: float = 0.76
 const MELEE_RECOVERY_START: float = 1.02
 const FIELD_AUDIO := preload("res://scripts/field_audio.gd")
 const WeaponHandling := preload("res://scripts/viewmodel_choreography.gd")
+const WeaponInspect := preload("res://scripts/weapon_inspect.gd")
 const FINISHERS := preload("res://scripts/finishers.gd")
 const BLAST_RADIUS := 4.4
 const BLAST_CORE_DAMAGE := 195.0
@@ -68,16 +69,21 @@ const REPORT_VOLUME := [-9.0, -13.5, -13.0, -8.5]
 const DEADLOCK_DAMAGE := 180.0
 const SHOTGUN_PRESSURE_RANGE := 9.0
 const SHOTGUN_CONTACT_LIM := 2.65
-const COLLAPSE_ARC_COS := 0.62
+const HEAVY_CONVERSION_TIME := 0.60
+const SAW_FIRE_READY := 0.84
+const RIFLE_FIRE_READY := 0.83
+const CONVERSION_REVERT_READY := 0.20
+const RIFLE_SUPER_CAPACITY := 12
+const DUAL_PISTOL_INTERVAL := 0.16
 const AUTO_PRESSURE_WINDOW := 0.40
 const AUTO_PRESSURE_HITS := 3
 const MAX_PRESSURE_RECORDS := 64
 const Viewmodels = preload("res://scripts/arsenal_models.gd")
 const WEAPONS := [
-	{"name": "Breakbeam Shotgun", "super": "CLOSE COLLAPSE", "detail": "Two quick shots, then pump. Devastating on contact; super sweeps a close-range arc.", "capacity": 8, "reload": 0.88, "interval": SHOTGUN_PUMP_TIME, "damage": 35.0, "range": 46.5, "spread": 0.087, "pellets": 10, "auto": false, "accent": Color("#ffb36d")},
-	{"name": "Gridline Automatic", "super": "NEEDLE STREAM", "detail": "No reloads: burst fire to manage the heat. Three quick hits disrupt enemy windups.", "capacity": 40, "reload": 0.92, "interval": 0.064, "damage": 23.0, "range": 186.0, "spread": 0.018, "pellets": 1, "auto": true, "accent": Color("#64e9d0")},
-	{"name": "Pivot Pistol", "super": "DEADLOCK", "detail": "Suppressed shots stay quiet. Fires while sprinting; ease off to use Deadlock.", "capacity": 16, "reload": 0.63, "interval": 0.25, "damage": 31.0, "range": 96.0, "spread": 0.012, "pellets": 1, "auto": false, "accent": Color("#c09cff")},
-	{"name": "Farline Rifle", "super": "THROUGH LINE", "detail": "Near-flat damage out to 9,843 ft. Head hits instantly refill all six rounds.", "capacity": 6, "reload": 1.04, "interval": 0.82, "damage": 116.0, "range": RIFLE_RANGE, "spread": 0.0, "pellets": 1, "auto": false, "accent": Color("#8ab8ff")},
+	{"name": "Breakbeam Shotgun", "super": "CLOSE COLLAPSE", "detail": "Two quick shots, then pump. The converted shotgun doubles pellet damage.", "capacity": 8, "reload": 0.88, "interval": SHOTGUN_PUMP_TIME, "damage": 35.0, "range": 46.5, "spread": 0.087, "pellets": 10, "auto": false, "accent": Color("#ffb36d")},
+	{"name": "Gridline Automatic", "super": "COLD CIRCUIT", "detail": "Burst fire to manage heat. Coolant prevents overheating until the conversion ends.", "capacity": 40, "reload": 0.92, "interval": 0.064, "damage": 23.0, "range": 186.0, "spread": 0.018, "pellets": 1, "auto": true, "accent": Color("#64e9d0")},
+	{"name": "Pivot Pistol", "super": "DEADLOCK", "detail": "Suppressed, sprint-ready pistol. Deadlock readies a second pistol and alternates shots.", "capacity": 16, "reload": 0.63, "interval": 0.25, "damage": 31.0, "range": 96.0, "spread": 0.012, "pellets": 1, "auto": false, "accent": Color("#c09cff")},
+	{"name": "Farline Rifle", "super": "THROUGH LINE", "detail": "Head hits refill the magazine. Super: 12 rounds, twice the rate, 50% more damage.", "capacity": 6, "reload": 1.04, "interval": 0.82, "damage": 116.0, "range": RIFLE_RANGE, "spread": 0.0, "pellets": 1, "auto": false, "accent": Color("#8ab8ff")},
 ]
 const WEAPON_ACTIONS := [&"weapon_1", &"weapon_2", &"weapon_3", &"weapon_4"]
 
@@ -88,6 +94,9 @@ var active: bool = true:
 			_cancel_input()
 var aiming: bool = false
 var _aim_blend: float = 0.0
+var _inspect_elapsed := -1.0
+var _inspect_enhanced := false
+var _inspect_last_offset := Vector3.ZERO
 var _sprint_blend: float = 0.0
 var _super_blend: float = 0.0
 var _grenade_stow: float = 0.0
@@ -109,6 +118,11 @@ var slot: int = 0
 var last_weapon_slot := -1
 var magazines: Array[int] = [8, 40, 16, 6]
 var super_remaining: float = 0.0
+var _temporary_rifle_mag := RIFLE_SUPER_CAPACITY
+var _reloading_temporary := false
+var _pistol_shot_side := 0
+var _next_pistol_side := 0
+var _conversion_fire_remaining := 0.0
 var grenade_remaining: float = 0.0
 var hit_flash: float = 0.0
 var _melee_remaining: float = 0.0
@@ -179,6 +193,7 @@ var _actor: CharacterBody3D
 var _camera: Camera3D
 var _view: Node3D
 var _barrel_end: Node3D
+var _second_barrel_end: Node3D
 var _models: Array[Node3D] = []
 var _viewmodel_rigs: Array[Dictionary] = []
 var _model_artist: RefCounted
@@ -209,6 +224,9 @@ func setup(player: CharacterBody3D, camera: Camera3D) -> void:
 	_view.position = REST_POSE
 	_barrel_end = Node3D.new()
 	_view.add_child(_barrel_end)
+	_second_barrel_end = Node3D.new()
+	_second_barrel_end.name = "SecondaryMuzzle"
+	_view.add_child(_second_barrel_end)
 	_build_viewmodels()
 	_build_melee_glove()
 	_build_utility_hand()
@@ -236,16 +254,24 @@ func _reward_form() -> float:
 func _infinite_auto() -> bool:
 	return slot==1 and not _reward_active(&"minigun")
 
+func _coolant_active() -> bool:
+	return _infinite_auto() and super_remaining>0.0
+
+func _temporary_mag_active() -> bool:
+	return slot==3 and super_remaining>0.0
+
 func get_status() -> Dictionary:
 	var spec: Dictionary = WEAPONS[slot]
 	var reload_progress: float = 0.0
 	if _reload_slot >= 0 and _reload_remaining > 0.0:
 		reload_progress = 1.0 - _reload_remaining / _reload_duration
 	var reward: Variant = "Warden Minigun" if _reward_active(&"minigun") else ("Siege Rocket" if _reward_active(&"rocket") else null)
-	return {"weapon": spec["name"] if reward == null else reward, "reward_weapon": reward, "magazine": magazines[slot], "capacity": spec["capacity"],
+	return {"weapon": spec["name"] if reward == null else reward, "reward_weapon": reward, "magazine": _temporary_rifle_mag if _temporary_mag_active() else magazines[slot],
+		"capacity": RIFLE_SUPER_CAPACITY if _temporary_mag_active() else spec["capacity"],
+		"temporary_mag": _temporary_mag_active(), "coolant": _coolant_active(),
 		"reloading": _reload_remaining > 0.0, "reload_progress": reload_progress,
 		"infinite_mag": _infinite_auto(), "heat": _auto_heat if _infinite_auto() else 0.0,
-		"overheated": _infinite_auto() and _auto_overheated,
+		"overheated": _infinite_auto() and not _coolant_active() and _auto_overheated,
 		"super_remaining": super_remaining, "super_duration": SUPER_DURATION,
 		"grenade_remaining": grenade_remaining, "grenade_aiming": _grenade_aiming,
 		"grenade_cooldown": GRENADE_COOLDOWN, "grenade_pending": _grenade_pending > 0.0,
@@ -257,6 +283,11 @@ func get_status() -> Dictionary:
 func reset_arsenal() -> void:
 	_breach_hand_time = 0.0
 	magazines.assign([8, 40, 16, 6])
+	_temporary_rifle_mag = RIFLE_SUPER_CAPACITY
+	_reloading_temporary = false
+	_pistol_shot_side = 0
+	_next_pistol_side = 0
+	_conversion_fire_remaining = 0.0
 	for e: Dictionary in _effects:
 		if is_instance_valid(e["mesh"]):
 			e["mesh"].queue_free()
@@ -308,9 +339,12 @@ func swap_last_weapon() -> void:
 func select_weapon(index: int) -> void:
 	if index < 0 or index >= WEAPONS.size() or index == slot or is_melee_active():
 		return
+	_cancel_inspect()
 	last_weapon_slot = slot
+	_reloading_temporary = false
 	slot = index
 	_super_blend = 0.0
+	_start_conversion_fire_wait()
 	_locks.clear()
 	_deadlock_queue.clear()
 	_equip_remaining = 0.13
@@ -329,18 +363,33 @@ func cycle_weapon(step: int) -> void:
 func activate_super() -> bool:
 	if not active or input_suspended or super_remaining > 0.0 or is_melee_active():
 		return false
+	_cancel_inspect()
 	super_remaining = SUPER_DURATION
+	_temporary_rifle_mag = RIFLE_SUPER_CAPACITY
+	_reloading_temporary = false
+	_pistol_shot_side = 0
+	_next_pistol_side = 0
+	_auto_heat = 0.0
+	_auto_cooling_delay = 0.0
+	_auto_overheated = false
 	_reload_remaining = 0.0
 	_reload_slot = -1
+	_pending_fire_remaining = 0.0
+	_start_conversion_fire_wait()
 	_empty_notice = 0.0
 	_show_slot()
 	_play_sound(&"charge", 1.0, -18.0)
 	return true
 
 func reload_weapon() -> bool:
+	_cancel_inspect()
 	var spec: Dictionary = WEAPONS[slot]
-	if not active or input_suspended or _infinite_auto() or super_remaining > 0.0 or _reload_remaining > 0.0 or magazines[slot] >= int(spec["capacity"]) or is_melee_active():
+	var temporary := _temporary_mag_active()
+	if not active or input_suspended or _infinite_auto() or (super_remaining > 0.0 and not temporary) or _reload_remaining > 0.0 or is_melee_active():
 		return false
+	if (temporary and _temporary_rifle_mag>=RIFLE_SUPER_CAPACITY) or (not temporary and magazines[slot]>=int(spec["capacity"])):
+		return false
+	_reloading_temporary = temporary
 	_reload_slot = slot
 	_reload_shell_count = int(spec["capacity"])-magazines[slot] if slot==0 and not _reward_active(&"rocket") else 0
 	_reload_duration = float(spec["reload"])+float(maxi(0,_reload_shell_count-2))*.22
@@ -361,6 +410,15 @@ func tick_timers(delta: float) -> void:
 		_play_sound(&"pump",1.0,-14.0)
 	var was_super: bool = super_remaining > 0.0
 	super_remaining = maxf(super_remaining - delta, 0.0)
+	_conversion_fire_remaining = maxf(0.0,_conversion_fire_remaining-delta)
+	if was_super and super_remaining<=0.0:
+		if _reloading_temporary:
+			_reload_remaining = 0.0
+			_reload_slot = -1
+			_reloading_temporary = false
+		if _is_heavy_conversion():
+			_conversion_fire_remaining = maxf(0.0,_super_blend-CONVERSION_REVERT_READY)*SUPER_REVERT_TIME
+			_pending_fire_remaining = 0.0
 	grenade_remaining = maxf(grenade_remaining - delta, 0.0)
 	_tick_grenade_input(delta)
 	_melee_remaining = maxf(_melee_remaining - delta, 0.0)
@@ -403,12 +461,17 @@ func tick_timers(delta: float) -> void:
 			if before_reload>close and _reload_remaining<=close:
 				_play_sound(&"close_action",0.82 if _reload_slot==3 else 1.03,-18.0)
 		if _reload_remaining == 0.0 and _reload_slot >= 0:
-			magazines[_reload_slot] = int(WEAPONS[_reload_slot]["capacity"])
+			if _reloading_temporary:
+				_temporary_rifle_mag = RIFLE_SUPER_CAPACITY
+				_reloading_temporary = false
+			else:
+				magazines[_reload_slot] = int(WEAPONS[_reload_slot]["capacity"])
 			if _reload_slot==0 and not _reward_active(&"rocket"):
 				_shotgun_pair_stage = 0
 			_reload_slot = -1
 			_empty_notice = 0.0
 	if was_super != (super_remaining > 0.0):
+		_cancel_inspect()
 		_locks.clear()
 		_deadlock_queue.clear()
 		_show_slot()
@@ -436,12 +499,23 @@ func _sprint_blocks_fire() -> bool:
 func is_grenade_prepared() -> bool:
 	return _grenade_aiming or _grenade_pressed or _grenade_pending > 0.0
 
+func _is_heavy_conversion() -> bool:
+	return slot==3 or (slot==0 and not _reward_active(&"rocket"))
+
+func _start_conversion_fire_wait() -> void:
+	var ready_fraction := RIFLE_FIRE_READY if slot==3 else SAW_FIRE_READY
+	_conversion_fire_remaining = HEAVY_CONVERSION_TIME*ready_fraction if super_remaining>0.0 and _is_heavy_conversion() else 0.0
+
+func _ordinary_fire_lock() -> float:
+	return maxf(_breach_hand_time,maxf(_shot_cooldowns[slot], maxf(_equip_remaining,_reload_remaining)))
+
 func _fire_lock_remaining() -> float:
-	return maxf(_breach_hand_time,maxf(_shot_cooldowns[slot], maxf(_equip_remaining, _reload_remaining)))
+	return maxf(_conversion_fire_remaining,_ordinary_fire_lock())
 
 ## Accept a quick trigger press near the end of a weapon lock, but never queue
 ## a distant shot early in a reload. A false return means nothing fired yet.
 func request_fire() -> bool:
+	_cancel_inspect()
 	if not _deadlock_queue.is_empty():
 		return false
 	if _sprint_blocks_fire() or is_grenade_prepared():
@@ -452,7 +526,11 @@ func request_fire() -> bool:
 	var lock_time: float = _fire_lock_remaining()
 	if lock_time <= 0.0:
 		return fire_weapon()
-	if lock_time <= FIRE_BUFFER_WINDOW:
+	if _conversion_fire_remaining>0.0 and _ordinary_fire_lock()<=_conversion_fire_remaining+FIRE_BUFFER_WINDOW:
+		# Remember one trigger through the brief receiver work. Swap/reload,
+		# grenade prep, pause, or loss of the super can still cancel the intent.
+		_pending_fire_remaining = lock_time+FIRE_BUFFER_WINDOW
+	elif lock_time <= FIRE_BUFFER_WINDOW:
 		_pending_fire_remaining = FIRE_BUFFER_WINDOW
 	return false
 
@@ -485,6 +563,8 @@ func _physics_process(delta: float) -> void:
 	if Input.is_action_just_pressed(&"reload"):
 		reload_weapon()
 	_tick_melee_input(delta)
+	if InputMap.has_action(&"inspect") and Input.is_action_just_pressed(&"inspect"):
+		inspect_weapon()
 	if Input.is_action_just_released(&"grenade"):
 		release_grenade_input()
 	elif _grenade_aiming and Input.is_action_pressed(&"grenade"):
@@ -496,6 +576,7 @@ func _physics_process(delta: float) -> void:
 		fire_weapon()
 
 func _cancel_input() -> void:
+	_cancel_inspect()
 	_pending_fire_remaining = 0.0
 	_locks.clear()
 	_deadlock_queue.clear()
@@ -510,6 +591,7 @@ func _reset_melee_input() -> void:
 
 func _tick_melee_input(delta: float) -> void:
 	if Input.is_action_just_pressed(&"melee"):
+		_cancel_inspect()
 		if is_melee_active():
 			queue_melee_followup()
 			return
@@ -547,15 +629,17 @@ func _process(delta: float) -> void:
 	var reload_fraction: float = 1.0 - _reload_remaining / _reload_duration if loading else 0.0
 	var hands_working := _handling_reload(slot,reload_fraction) if loading else Vector3.ZERO
 	var target_super: float = 1.0 if super_remaining > 0.0 else 0.0
-	var form_time: float = SUPER_DEPLOY_TIME if target_super > 0.0 else SUPER_REVERT_TIME
+	var deploy_time := HEAVY_CONVERSION_TIME if _is_heavy_conversion() else SUPER_DEPLOY_TIME
+	var form_time: float = deploy_time if target_super > 0.0 else SUPER_REVERT_TIME
 	_super_blend = move_toward(_super_blend, target_super, delta / form_time)
 	var tucking: bool = active and (_melee_chain_time>0.0 or (_sprint_blocks_fire() and not is_super_handling()))
 	_sprint_blend = move_toward(_sprint_blend, 1.0 if tucking else 0.0, delta * (8.0 if tucking else 10.0))
 	var chest: float = smoothstep(0.0, 1.0, _sprint_blend)
 	if _viewmodel_rigs.size() > slot:
 		var rig: Dictionary = _viewmodel_rigs[slot]
+		rig["temporary_reload"] = _reloading_temporary
 		_model_artist.apply_pose(rig,reload_fraction,loading,_shot_pose,1.0-clampf(_equip_remaining/0.13,0.0,1.0),maxi(1,_reload_shell_count))
-		_barrel_end.position = _model_artist.apply_form(rig, _reward_form(), _shot_pose)
+		_pose_super_form(rig)
 		if slot==0 and not loading and not _reward_active(&"rocket") and not is_super_handling() and _shotgun_pump_remaining>0.0:
 			_model_artist.apply_pump(rig,1.0-_shotgun_pump_remaining/SHOTGUN_PUMP_TIME)
 		if _reward_active(&"minigun"):
@@ -583,13 +667,19 @@ func _process(delta: float) -> void:
 		target_pos = REST_POSE + (stock_pose.weapon_pos as Vector3)
 	else:
 		target_pos += (movement.pos as Vector3)+Vector3(.03,-.63,.14)*smoothstep(0.0,1.0,_climb_blend)
-	_view.position = _view.position.lerp(target_pos, 1.0 - exp(-delta * (44.0 if stock_sweep else 24.0)))
+	# Smooth the ordinary grip pose independently; don't feed last frame's
+	# inspection offset back into movement/draw/cancel recovery.
+	_view.position = (_view.position-_inspect_last_offset).lerp(target_pos, 1.0 - exp(-delta * (44.0 if stock_sweep else 24.0)))
 	var rifle_tuck := Vector3(0.20, 0.91, -0.42) * chest
 	_view.rotation = Vector3(_shot_pose * 0.12 * float(VIEW_KICK[slot]) + dip*1.3-hands_working.x*0.15+changeover*0.18, hands_working.y*0.24-equip*0.23, sin(t)*bob_intensity*0.55-hands_working.z*0.33+changeover*0.13-equip*0.25) + rifle_tuck
 	if stock_sweep:
 		_view.rotation = stock_pose.weapon_rot
 	else:
 		_view.rotation += movement.rot as Vector3
+	var inspection := _tick_inspect(delta)
+	_inspect_last_offset = inspection.origin
+	_view.position += _inspect_last_offset
+	_view.basis = _view.basis*inspection.basis
 	_apply_finisher_hands()
 	_update_utility_hand(delta)
 	_apply_climb_hands(delta)
@@ -604,6 +694,8 @@ func _weapon_visible() -> bool:
 	return _breach_hand_time<=0.0 and _climb_blend<.92
 
 func _play_traversal_motion(beat: StringName, strength: float, lean: float) -> void:
+	if beat==&"dash":
+		_cancel_inspect()
 	if not active or input_suspended or is_melee_active():
 		return
 	_motion_beat = beat
@@ -674,6 +766,38 @@ static func _handling_reload(index: int,t: float) -> Vector3:
 		2: return Vector3(cycle*0.92,seat*0.42,seat*1.24+snap*0.17)
 		3: return Vector3(cycle*0.73,seat*0.91+cycle*0.36,seat*0.74)
 		_: return Vector3(cycle*0.57,seat*0.73,seat*0.91+snap*0.32)
+
+func is_inspecting() -> bool:
+	return _inspect_elapsed>=0.0
+
+func inspect_weapon() -> bool:
+	if is_inspecting() or not _inspection_available():
+		return false
+	_inspect_elapsed = 0.0
+	_inspect_enhanced = super_remaining>0.0
+	return true
+
+func _inspection_available() -> bool:
+	if not active or input_suspended or not is_instance_valid(_view) or aiming or is_melee_active() or is_super_handling():
+		return false
+	if is_sprinting() or _climb_active() or is_grenade_prepared() or _fire_lock_remaining()>0.0:
+		return false
+	return not is_instance_valid(_actor) or not ("movement_state" in _actor) or _actor.get(&"movement_state")!="DASH"
+
+func _cancel_inspect() -> void:
+	_inspect_elapsed = -1.0
+
+func _tick_inspect(delta: float) -> Transform3D:
+	if not is_inspecting():
+		return Transform3D.IDENTITY
+	if not _inspection_available():
+		_cancel_inspect()
+		return Transform3D.IDENTITY
+	_inspect_elapsed += delta
+	if _inspect_elapsed>=WeaponInspect.duration(slot,_inspect_enhanced):
+		_cancel_inspect()
+		return Transform3D.IDENTITY
+	return WeaponInspect.sample(slot,_inspect_elapsed,_inspect_enhanced)
 
 func is_super_handling() -> bool:
 	if is_melee_active():
@@ -933,6 +1057,7 @@ func _can_stealth_finish(body: CollisionObject3D) -> bool:
 	return not body.has_method(&"knows_player_whereabouts") or not body.call(&"knows_player_whereabouts")
 
 func melee_attack(quiet: bool=false) -> bool:
+	_cancel_inspect()
 	if not active or input_suspended or not is_instance_valid(_camera) or not is_instance_valid(_actor) or _melee_remaining > 0.0:
 		return false
 	var nearest: float = INF
@@ -1127,6 +1252,7 @@ func _resolve_melee_hit() -> void:
 		_puff(sparkle, Color("#ffad69"), 0.07, 0.18, 1.8)
 
 func fire_weapon() -> bool:
+	_cancel_inspect()
 	if _climb_active():
 		return false
 	if _sprint_blocks_fire() or is_grenade_prepared():
@@ -1151,16 +1277,20 @@ func _fire_round(locked: Dictionary) -> bool:
 	var spec: Dictionary = WEAPONS[slot]
 	var is_super: bool = super_remaining > 0.0
 	var thermal := _infinite_auto()
-	if thermal and _auto_overheated:
+	var coolant := _coolant_active()
+	var temporary := _temporary_mag_active()
+	if thermal and not coolant and _auto_overheated:
 		return false
-	if not thermal and not is_super and magazines[slot] <= 0:
+	if (temporary and _temporary_rifle_mag<=0) or (not thermal and not is_super and magazines[slot]<=0):
 		_empty_notice = 0.55
 		reload_weapon()
 		return false
-	if not thermal and not is_super:
+	if temporary:
+		_temporary_rifle_mag -= 1
+	elif not thermal and not is_super:
 		magazines[slot] -= 1
-	if thermal:
-		_auto_heat = minf(1.0,_auto_heat+AUTO_HEAT_PER_SHOT*(0.86 if is_super else 1.0))
+	if thermal and not coolant:
+		_auto_heat = minf(1.0,_auto_heat+AUTO_HEAT_PER_SHOT)
 		_auto_cooling_delay = AUTO_COOL_DELAY
 		if _auto_heat>=1.0:
 			_auto_overheated = true
@@ -1176,26 +1306,18 @@ func _fire_round(locked: Dictionary) -> bool:
 	if is_super:
 		match slot:
 			0:
-				pellets = 13
-				spread = 0.144
-				damage *= 1.35
-				shot_range *= 0.70
-			1:
-				spread = 0.007
-				interval *= 0.65
-				damage *= 0.82
+				damage *= 2.0
 			2:
-				# Manual shots (including sprint shots) never inherit lock-on damage.
+				interval = DUAL_PISTOL_INTERVAL
+				# Alternating pistols still produce one round per manual shot or lock beat.
 				if not locked.is_empty():
 					damage = DEADLOCK_DAMAGE
 					spread = 0.0
 					interval = DEADLOCK_INTERVAL
 					shot_range = LOCK_RANGE
 			3:
-				pierce = 3
-				damage *= 1.48
-				shot_range *= 1.40
-				interval *= 1.54
+				damage *= 1.5
+				interval *= 0.5
 	if _reward_active(&"minigun"):
 		interval = 0.033 if is_super else 0.045
 		damage = 20.0
@@ -1214,6 +1336,10 @@ func _fire_round(locked: Dictionary) -> bool:
 			_shotgun_pump_remaining = SHOTGUN_PUMP_TIME
 	_shot_cooldowns[slot] = interval
 	_shot_pose = 1.0
+	_pistol_shot_side = 0
+	if slot==PISTOL_SLOT and is_super:
+		_pistol_shot_side = _next_pistol_side
+		_next_pistol_side = 1-_next_pistol_side
 	_i += 1
 	var report: StringName = [&"scatter", &"automatic", &"pistol", &"long"][slot]
 	var report_gain := (-21.0 if slot==PISTOL_SLOT else float(REPORT_VOLUME[slot]))+(2.0 if is_super else 0.0)
@@ -1250,14 +1376,12 @@ func _fire_round(locked: Dictionary) -> bool:
 			var line_life := 0.078 if slot==3 else (0.044 if is_super else 0.030)
 			var line_width := 0.026 if slot==3 else (0.018 if is_super else 0.009)
 			visuals.append({"end":end,"life":line_life,"radius":line_width})
-	if is_super and slot == 0:
-		_collapse_arc(origin, forward, pressure_this_shot, gun_color, cues)
 	if slot!=PISTOL_SLOT:
 		_flush_combat_cues(cues,origin)
 		_report_fire(origin,float([70.0,59.0,0.0,105.0][slot]))
 	var flare := float([0.19,0.071,0.026,0.17][slot])
 	_queue_shot_visual(origin,forward,gun_color,flare+(0.07 if is_super and slot!=PISTOL_SLOT else 0.0),visuals,
-		0.074 if slot==3 else (0.10 if slot==0 else 0.0))
+		0.074 if slot==3 else (0.10 if slot==0 else 0.0),{},_pistol_shot_side)
 	if is_instance_valid(_actor) and _actor.has_method(&"apply_weapon_recoil"):
 		var yaw_sign: float = -1.0 if _i % 2 == 0 else 1.0
 		_actor.call(&"apply_weapon_recoil", float(RECOIL_PITCH[slot]), yaw_sign * float(RECOIL_YAW[slot]))
@@ -1420,9 +1544,12 @@ func _damage_ray(origin: Vector3, direction: Vector3, shot_range: float, damage:
 			var distance := origin.distance_to(point)
 			var critical := not cover_crossed and role in [0,1,2,3] and (role!=0 or distance<=SHOTGUN_CONTACT_LIM) and _is_enemy_head(collider,int(found.get("shape",-1)))
 			if role == 3:
-				effective_damage *= pow(0.84 if role_super else 0.72, n)
+				effective_damage *= pow(0.72, n)
 				if critical:
-					magazines[3] = int(WEAPONS[3]["capacity"])
+					if _temporary_mag_active():
+						_temporary_rifle_mag = RIFLE_SUPER_CAPACITY
+					else:
+						magazines[3] = int(WEAPONS[3]["capacity"])
 					_empty_notice = 0.0
 			if collider.has_method(&"scale_projectile_hit"):
 				effective_damage = float(collider.call(&"scale_projectile_hit",effective_damage,role,critical))
@@ -1504,30 +1631,6 @@ func _flush_combat_cues(cues: Dictionary, shooter: Vector3) -> void:
 				body.call(&"register_projectile_hit",shooter)
 	for cue: Array in cues.values():
 		Awareness.report_injury(cue[0] as Node3D,cue[1])
-
-func _collapse_arc(origin: Vector3, forward: Vector3, direct_hits: Dictionary, tint: Color, cues: Dictionary={}) -> void:
-	# The fictional super's shock wave splashes the flanks, not targets already
-	# struck by the pellets. Scene solids and other bodies still occlude it.
-	for node: Node in get_tree().get_nodes_in_group(&"arena_enemy"):
-		var body := node as CollisionObject3D
-		if not is_instance_valid(body) or body.is_queued_for_deletion() or not body.is_visible_in_tree() or not body.has_method(&"take_damage") or direct_hits.has(body.get_instance_id()):
-			continue
-		if "health" in body and float(body.get("health")) <= 0.0:
-			continue
-		var point := _aim_point(body)
-		var offset := point - origin
-		var distance := offset.length()
-		if distance <= 0.02 or distance > SHOTGUN_PRESSURE_RANGE:
-			continue
-		var outward := offset / distance
-		if forward.dot(outward) < COLLAPSE_ARC_COS or not _clear_line(origin, point, body):
-			continue
-		var damage := lerpf(90.0, 42.0, distance / SHOTGUN_PRESSURE_RANGE)
-		_record_combat_cue(body,point,cues)
-		body.call(&"take_damage", damage)
-		_apply_weapon_pressure(body, outward, distance, 0, true, direct_hits)
-		_puff(point, tint, 0.085, 0.20)
-		hit_flash = 0.13
 
 func _apply_weapon_pressure(body: Node, direction: Vector3, distance: float, role: int, enhanced: bool, hit_this_round: Dictionary) -> void:
 	if not body.is_in_group(&"arena_enemy") or not body.has_method(&"apply_shot_pressure"):
@@ -2002,20 +2105,21 @@ func _align_reward_muzzle() -> void:
 	_barrel_end.position = _view.to_local(shell.to_global(bore))
 
 func _queue_shot_visual(origin: Vector3, aim: Vector3, tint: Color, flare: float,
-		lines: Array[Dictionary], smoke: float, rocket: Dictionary = {}) -> void:
+		lines: Array[Dictionary], smoke: float, rocket: Dictionary = {}, side: int=0) -> void:
+	var barrel := _second_barrel_end if side==1 else _barrel_end
 	_shot_visuals.append({"aim":aim,"tint":tint,"flare":flare,"lines":lines,
-		"smoke":smoke,"rocket":rocket,"slot":slot,"reward":_commander_reward,
-		"fallback":_barrel_end.global_position if is_instance_valid(_barrel_end) else origin})
+		"smoke":smoke,"rocket":rocket,"slot":slot,"reward":_commander_reward,"side":side,
+		"fallback":barrel.global_position if is_instance_valid(barrel) else origin})
 
 func _flush_shot_visuals() -> void:
 	if _shot_visuals.is_empty() or not is_instance_valid(_barrel_end):
 		return
-	var muzzle := _barrel_end.global_position
 	for shot: Dictionary in _shot_visuals:
+		var barrel := _second_barrel_end if int(shot["side"])==1 else _barrel_end
 		# A gun swapped between the physics tick and this rendered frame
 		# shouldn't flash from the incoming weapon.
 		var same_weapon: bool = int(shot["slot"])==slot and shot["reward"]==_commander_reward
-		var at: Vector3 = muzzle if same_weapon else shot["fallback"]
+		var at: Vector3 = barrel.global_position if same_weapon else shot["fallback"]
 		var aim: Vector3 = shot["aim"]
 		for line: Dictionary in shot["lines"]:
 			var end: Vector3 = line["end"]
@@ -2031,7 +2135,7 @@ func _flush_shot_visuals() -> void:
 				_update_rocket_draw(flight)
 				mesh.show()
 		if same_weapon:
-			_puff(Vector3.ZERO,shot["tint"],shot["flare"],.058,0.0,_barrel_end)
+			_puff(Vector3.ZERO,shot["tint"],shot["flare"],.058,0.0,barrel)
 		if float(shot["smoke"])>0.0:
 			_puff(at+aim*.39,Color("#d4d4d1"),shot["smoke"],.23,2.0)
 	_shot_visuals.clear()
@@ -2129,8 +2233,14 @@ func _show_slot() -> void:
 	for idx: int in range(_models.size()):
 		_models[idx].visible = idx == slot
 	if _viewmodel_rigs.size() > slot:
-		_barrel_end.position = _model_artist.apply_form(_viewmodel_rigs[slot], _reward_form(), _shot_pose)
+		_pose_super_form(_viewmodel_rigs[slot])
 		_align_reward_muzzle()
+
+func _pose_super_form(rig: Dictionary) -> void:
+	var rewarded := _reward_active(&"minigun") or _reward_active(&"rocket")
+	_barrel_end.position = _model_artist.apply_form(rig,_reward_form(),_shot_pose,_pistol_shot_side,rewarded)
+	if slot==PISTOL_SLOT:
+		_second_barrel_end.position = _model_artist.secondary_muzzle(rig)
 
 func _build_viewmodels() -> void:
 	_model_artist = Viewmodels.new()

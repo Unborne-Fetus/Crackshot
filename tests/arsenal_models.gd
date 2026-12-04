@@ -14,7 +14,6 @@ func _expect(condition: bool, description: String) -> void:
 func _run() -> void:
 	var artist = ART.new()
 	var action_names: Dictionary = {}
-	var conversion_names: Dictionary = {}
 	for index: int in range(4):
 		var rig: Dictionary = artist.build(index, "Pose probe", Color.SKY_BLUE)
 		root.add_child(rig["model"])
@@ -50,9 +49,6 @@ func _run() -> void:
 			var firing: Node3D = model.get_node("FiringGlove")
 			_expect(hand.visible and hand.position.distance_to(firing.position) < 0.09,
 				"pistol support glove cradles the firing hand in the ready stance")
-			artist.apply_form(rig, 1.0, 0.0)
-			_expect(hand.visible and hand.position.distance_to(firing.position) < 0.09,
-				"the pistol stays two-handed in powered stance")
 			artist.apply_pose(rig, 0.56, true, 0.0)
 			_expect(hand.position.distance_to(firing.position) > 0.14, "support hand releases to handle magazine")
 			artist.apply_pose(rig, 0.0, false, 0.0)
@@ -67,66 +63,51 @@ func _run() -> void:
 		var receiver: MeshInstance3D = chassis.get_child(0)
 		var receiver_transform: Transform3D = receiver.transform
 		var normal_muzzle: Vector3 = rig["muzzle"]
-		var previous_muzzle: Vector3 = normal_muzzle
-		var conversion: Array = rig["conversion"]
-		var joints: Array[Node3D] = []
-		var rest: Array[Transform3D] = []
-		for part: Dictionary in conversion:
-			var joint: Node3D = part["node"]
-			joints.append(joint)
-			rest.append(joint.transform)
-		conversion_names[joints.front().name] = true
-		var control: Node3D = rig["conversion_control"]
-		var control_home: Transform3D = control.transform
-		artist.apply_form(rig, 0.25, 0.0)
-		var reach: Vector3 = hand.position
-		var grip_at_rest: Vector3 = rig["hand_rest"]
-		_expect(control.transform.is_equal_approx(control_home) and reach.distance_to(grip_at_rest) > 0.035,
-			"support hand reaches to an unmoved control before the mechanism engages")
-		for t: float in [0.31, 0.48, 0.61, 0.72]:
-			artist.apply_form(rig, t, 0.0)
-			var contact: Vector3 = artist._model_space(control, model) * Vector3(-0.062, -0.033, 0.028)
-			_expect(hand.position.is_equal_approx(contact), "support hand stays attached to the rigid control throughout operation")
-		_expect(not control.transform.is_equal_approx(control_home) and hand.position.distance_to(reach) > 0.025,
-			"the visible control and grasp move together")
-		artist.apply_form(rig, 1.0, 0.0)
-		_expect(hand.position.is_equal_approx(Vector3(rig["conversion_hand"])) and model.transform.is_equal_approx(Transform3D.IDENTITY),
-			"operation releases into the powered ready stance")
-		artist.apply_form(rig, 0.72, 0.0)
-		var reverse_grab: Vector3 = artist._model_space(control, model) * Vector3(-0.062, -0.033, 0.028)
-		_expect(hand.position.is_equal_approx(reverse_grab), "reversion regrabs the same control")
-		artist.apply_form(rig, 0.0, 0.0)
-
-		for step: int in range(1, 101):
-			var animated_muzzle: Vector3 = artist.apply_form(rig, float(step) * 0.01, 0.0)
-			_expect(chassis.get_parent() == model and chassis.is_visible_in_tree() and receiver.is_visible_in_tree()
-				and receiver.get_parent() == chassis and receiver.transform.is_equal_approx(receiver_transform),
+		for step: int in range(1,101):
+			artist.apply_pose(rig,0.0,false,0.0)
+			artist.apply_form(rig,float(step)*.01,0.0)
+			_expect(chassis.get_parent()==model and chassis.is_visible_in_tree() and receiver.is_visible_in_tree()
+				and receiver.get_parent()==chassis and receiver.transform.is_equal_approx(receiver_transform),
 				"same visible receiver stays on the same chassis throughout the super")
-			_expect(previous_muzzle.distance_to(animated_muzzle) < 0.03, "muzzle never jumps mid-transition")
-			_expect(model.scale.is_equal_approx(Vector3.ONE), "weapon never scales to signal a super")
-			for joint: Node3D in joints:
-				_expect(joint.scale.is_equal_approx(Vector3.ONE), "moving pieces are rigid with no scale morph")
-			previous_muzzle = animated_muzzle
-		for j: int in range(joints.size()):
-			_expect(joints[j].is_visible_in_tree() and not joints[j].transform.is_equal_approx(rest[j]),
-				"same installed part articulates during the super")
-		if index == 0:
-			_expect(previous_muzzle.z - normal_muzzle.z > 0.30, "same shotgun barrel visibly retracts")
-		elif index == 2:
-			_expect(previous_muzzle.is_equal_approx(normal_muzzle), "tracked pistol retains its original barrel")
-		else:
-			_expect(previous_muzzle.z < normal_muzzle.z, "mounted front end extends past the original barrel")
-		artist.apply_form(rig, 0.46, 0.0)
-		_expect(chassis.is_visible_in_tree() and receiver.is_visible_in_tree(), "revert never hides the original gun")
-		_expect(artist.apply_form(rig, 0.0, 0.0).is_equal_approx(normal_muzzle), "muzzle returns to the exact rest position")
-		for j: int in range(joints.size()):
-			_expect(joints[j].transform.is_equal_approx(rest[j]), "each fitted part returns to its exact resting pose")
-		artist.apply_pose(rig, 0.56, true, 0.0)
+			_expect(model.scale.is_equal_approx(Vector3.ONE),"weapon never scales to signal a super")
+		match index:
+			0:
+				_expect(rig.short_bore.visible and not rig.extension.visible and not rig.cutter.visible,"shotgun drops cut section and retains compact bore")
+				_expect(artist.apply_form(rig,1.0,0.0).z-normal_muzzle.z>.27,"shortened form has a new physical bore")
+				artist.apply_form(rig,.54,0.0)
+				_expect(not rig.cutter.visible and rig.extension.visible,"expiry reseats spare front rather than sawing in reverse")
+				artist.apply_form(rig,0.0,0.0)
+				artist.apply_form(rig,.41,0.0)
+				_expect(rig.cutter.visible and rig.sparks.visible and is_equal_approx(rig.cut_wheel.rotation.z,18.45),"the left hand works an actual spinning cutter with sparks")
+				_expect(hand.position.is_equal_approx(rig.cutter.transform*Vector3(-.012,-.056,.081)),"cutter grip and hand move together")
+			1:
+				_expect(rig.coolant.visible and rig.coolant.position.is_equal_approx(Vector3(rig.coolant_home)),"fully deployed coolant snaps to fixed socket")
+				artist.apply_form(rig,.47,0.0)
+				_expect(rig.coolant.visible and not rig.coolant.position.is_equal_approx(Vector3(rig.coolant_home))
+					and hand.position.is_equal_approx(rig.coolant.transform*Vector3(-.021,-.055,.039)),"glove follows the actual traveling coolant module")
+			2:
+				var left_origin: Vector3 = artist.secondary_muzzle(rig)
+				_expect(rig.secondary.visible and left_origin.x<normal_muzzle.x-.50,"distinct left sidearm and bore")
+				_expect(hand.position.is_equal_approx(rig.secondary.transform*Vector3(rig.second_grip)),"support hand now holds the second pistol")
+				artist.apply_pose(rig,0.0,false,1.0)
+				artist.apply_form(rig,1.0,1.0,1)
+				_expect(is_equal_approx(rig.action.position.z,action_home.z)
+					and rig.second_slide.position.z>float(rig.second_slide_home.z)+.04,"offhand fires with its own slide")
+				artist.apply_pose(rig,0.0,false,0.0)
+			3:
+				_expect(rig.sleek_mag.visible and not rig.feed.visible and rig.sleek_mag.position.is_equal_approx(home),"special magazine sits in the same unchanged rifle")
+				artist.apply_form(rig,.20,0.0)
+				_expect(rig.feed.visible and not rig.sleek_mag.visible and rig.feed.position.y<home.y,"original magazine pulled down before discard")
+				artist.apply_form(rig,.57,0.0)
+				_expect(rig.sleek_mag.visible and not rig.feed.visible and rig.sleek_mag.position.y<home.y,"distinct loaded magazine is visibly inserted")
+		artist.apply_pose(rig,0.0,false,0.0)
+		_expect(artist.apply_form(rig,0.0,0.0).is_equal_approx(normal_muzzle),"muzzle returns to exact stock position")
+		_expect(hand.position.is_equal_approx(Vector3(rig.hand_rest)),"normal supporting stance returns on expiry")
+		artist.apply_pose(rig,.56,true,0.0)
 		var reload_hand: Vector3 = hand.position
-		artist.apply_form(rig, 0.44, 0.0)
-		_expect(hand.position.is_equal_approx(reload_hand), "expiry cannot interrupt the actual reload hand animation")
-	_expect(action_names.size() == 4 and conversion_names.size() == 4, "four independently authored base and conversion rigs")
-	if failures == 0:
-		print("CRACKSHOT RELOAD POSE PASS: 4 distinct rigs, articulated reload, four hand-operated rigid super conversions, continuous muzzle tracking")
-
-	quit(0 if failures == 0 else 1)
+		artist.apply_form(rig,.44,0.0)
+		_expect(hand.position.is_equal_approx(reload_hand),"super expiry cannot interrupt real reload hand animation")
+	_expect(action_names.size()==4,"four independently authored base rigs")
+	if failures==0:
+		print("CRACKSHOT RELOAD POSE PASS: hand-operated cutter, coolant, dual pistols and sleek magazine on persistent chassis")
+	quit(0 if failures==0 else 1)
