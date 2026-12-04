@@ -16,6 +16,26 @@ func _check(value: bool, error: String) -> void:
 		failures += 1
 		printerr("CRACKSHOT FIELD ART FAIL: ",error)
 
+func _check_prom_enclosure_pair() -> void:
+	var land := Landscape.new()
+	land.build_hub(Vector3.ZERO)
+	var nearby_shells := 0
+	var farther_shells := 0
+	var lights := 0
+	for piece: Array in land.solids:
+		var at: Vector3 = piece[1]
+		var dims: Vector3 = piece[2]
+		if absf(at.x)>9.0 and dims.x>=9.0 and dims.z>=.35 and dims.z<12.0:
+			if at.z< -13.0 and at.z> -30.0:
+				nearby_shells += 1
+			else:
+				farther_shells += 1
+		if absf(absf(at.x)-6.4)<.01 and is_equal_approx(at.z,-18.0):
+			lights += 1
+	_check(nearby_shells==0 and farther_shells>=16 and lights==2,
+		"only the two closest kiosk shells are gone; other yards and lane supports stay")
+
+
 func _run() -> void:
 	var level := Arena.new()
 	root.add_child(level)
@@ -32,6 +52,7 @@ func _run() -> void:
 		and is_equal_approx(level._atmosphere.tonemap_exposure,interior_exposure)
 		and not level._atmosphere.fog_enabled,"interior restores the shared room lighting and exposure")
 	var world: Node3D = level.open_world
+	_check_prom_enclosure_pair()
 	await _check_chapel_foundations(world)
 	await _check_surveyed_outpost_foundations(world)
 	var finish := level.mats["floor"] as ShaderMaterial
@@ -362,7 +383,7 @@ func _check_promenade_mesh() -> void:
 			checked_joints += 1
 			_check(wall_top>underside and wall_top<total_top-.25,
 				"promenade wall seats into its roof without owning an overlapping visible cap")
-	_check(roof_count==10 and checked_joints==30,"all roofs at Meridian's exterior service bays have covered wall joints")
+	_check(roof_count==8 and checked_joints==24,"eight remaining roofs at Meridian’s exterior service bays have covered wall joints")
 
 func _check_horizon_ownership(world: Node3D) -> void:
 	var cell: Vector2i = world._cell(World.HUB_MAP+Vector2(2540.0,815.0))

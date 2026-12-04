@@ -836,13 +836,13 @@ func _tick_motorcycle(delta: float, grounded: bool) -> void:
 				velocity.z *= MOTORCYCLE_IMPACT_RETENTION
 			return
 
-	_retain_bike_road_speed(flat,before,delta,road,grounded)
+	_retain_bike_ground_speed(flat,before,delta,grounded)
 
 ## A trimesh edge can report both a walkable face and its underside.
-## The solver sometimes zeroes velocity despite advancing the full tick.
-## Keep only the forward speed already proven by the actual safe sweep.
-func _retain_bike_road_speed(command: Vector3,before: Vector3,delta: float,road: bool,grounded: bool) -> void:
-	if not road or not is_on_floor() or delta<=0.0 or not is_instance_valid(_frontier_ground):
+## The solver sometimes zeroes velocity on paved or natural terrain.
+## Preserve only speed justified by the sweep or an independently clear path.
+func _retain_bike_ground_speed(command: Vector3,before: Vector3,delta: float,grounded: bool) -> void:
+	if not is_on_floor() or delta<=0.0 or not is_instance_valid(_frontier_ground):
 		return
 	var speed := command.length()
 	if speed<16.0 or Vector2(velocity.x,velocity.z).length()>speed*.67:
@@ -855,7 +855,8 @@ func _retain_bike_road_speed(command: Vector3,before: Vector3,delta: float,road:
 		return
 	moved.y = 0.0
 	var forward := moved.dot(direction)
-	if forward<speed*delta*.92 or (moved-direction*forward).length_squared()>pow(speed*delta*.16,2.0):
+	var target_run := speed*delta
+	if forward<target_run*.12 or (moved-direction*forward).length_squared()>pow(target_run*.16,2.0):
 		return
 	var had_floor := false
 	var had_backface := false
@@ -870,10 +871,38 @@ func _retain_bike_road_speed(command: Vector3,before: Vector3,delta: float,road:
 				return
 			had_floor = had_floor or normal_y>.72
 			had_backface = had_backface or normal_y<-.72
-	if had_floor and had_backface:
-		var kept := direction*minf(speed,forward/delta)
-		velocity.x = kept.x
-		velocity.z = kept.z
+	if not had_floor or not had_backface:
+		return
+	var verified_run := forward
+	if forward<target_run*.92:
+		if not grounded or not _bike_seam_clearance(direction*(target_run-forward)):
+			return
+		verified_run = target_run
+	var kept := direction*minf(speed,verified_run/delta)
+	velocity.x = kept.x
+	velocity.z = kept.z
+
+## For a seam that cut the sweep short, verify the untraveled part without
+## moving the rider. A floor ray checks slope/contact type; a lifted capsule
+## sweep vetoes obstacles even when the original contacts were all terrain.
+func _bike_seam_clearance(planar: Vector3) -> bool:
+	var destination := global_position+planar
+	var state := get_world_3d().direct_space_state
+	var query := PhysicsRayQueryParameters3D.create(destination+Vector3.UP*.60,
+		destination-Vector3.UP*.60,collision_mask,[get_rid()])
+	var hit := state.intersect_ray(query)
+	if hit.is_empty():
+		return false
+	var other := hit.collider as Node
+	var normal: Vector3 = hit.normal
+	var floor: Vector3 = hit.position
+	var rise := floor.y-global_position.y
+	if not is_instance_valid(other) or other.name!=&"TerrainCollision" or not _frontier_ground.is_ancestor_of(other) \
+			or normal.y<.85 or absf(rise)>.12+planar.length()*.45 or _motorcycle_in_deep_water(floor):
+		return false
+	var raised := global_transform
+	raised.origin.y += .14
+	return not test_move(raised,planar+Vector3.UP*rise,null,safe_margin)
 
 func _restore_motorcycle_footing(before: Vector3,away: Vector3) -> Vector3:
 	if not away.is_zero_approx():

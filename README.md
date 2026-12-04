@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 101 (v0.101.0)
+
+- The motorcycle no longer loses all momentum on the marked dry terrain seam when its path is clear. Real blockers and the deep-water limit still stop it.
+- The marked north edge has a rocky drop beyond the existing map limit rather than a bare cutoff. The new scenery is not playable and does not change collision.
+- Cleared the closest pair of Meridian promenade kiosks while keeping the lane lights, pavement and remaining side bays.
+
 ## Field Test 100 (v0.100.0)
 
 - Windows Auto Report gives its same-account secure storage more time on a slow startup. Pairing remains encrypted and Stop still clears it.

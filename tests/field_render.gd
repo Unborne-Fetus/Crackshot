@@ -54,6 +54,39 @@ func _check_rendered_bookmark(player: CharacterBody3D) -> void:
 	stream.free()
 
 
+func _capture_north_apron(camera: Camera3D,world: Node3D) -> void:
+	var at := Vector3(758.29,17.27,-192.04)
+	var yaw := deg_to_rad(105.6)
+	var target := at+Vector3(-sin(yaw),-.055,-cos(yaw))*240.0
+	camera.fov = 66.0
+	for _i in 10:
+		world.update_view(at,false)
+	var aprons: Array[MeshInstance3D] = []
+	for tile: Node3D in world.chunks.values():
+		var apron := tile.get_node_or_null("NorthCliffApron") as MeshInstance3D
+		if is_instance_valid(apron):
+			aprons.append(apron)
+			apron.hide()
+	await _capture(camera,at,target,"15-north-boundary-before")
+	var before := root.get_texture().get_image()
+	for apron: MeshInstance3D in aprons:
+		apron.show()
+	await _capture(camera,at,target,"16-north-boundary-after")
+	var after := root.get_texture().get_image()
+	var fills := 0
+	if before!=null and after!=null and before.get_size()==after.get_size():
+		for y in range(roundi(after.get_height()*.49),after.get_height()-6,5):
+			for x in range(8,after.get_width()-8,5):
+				var a := before.get_pixel(x,y)
+				var b := after.get_pixel(x,y)
+				fills+=int(absf(a.r-b.r)+absf(a.g-b.g)+absf(a.b-b.b)>.09)
+	if fills<20:
+		failures+=1
+		printerr("FIELD RENDER FAIL: north apron is not visible from the marked yaw")
+	else:
+		print("NORTH APRON changed samples ",fills)
+
+
 func _run() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://build/field-render"))
 	var level := Arena.new()
@@ -221,6 +254,7 @@ func _run() -> void:
 	motorcycle.global_basis=Basis.looking_at((course_ahead-course_point)*Vector3(1,0,1))
 	motorcycle.set_mounted(true,false)
 	await _capture(camera,course_point+Vector3.UP*1.67,course_ahead+Vector3.UP*1.55,"13-skyway-motorcycle")
+	await _capture_north_apron(camera,world)
 	if failures==0:
 		print("CRACKSHOT FIELD RENDER PASS: native Compatibility captures of roads, gates, terrain and hands")
 	quit(0 if failures==0 else 1)

@@ -17,6 +17,7 @@ func _run() -> void:
 			InputMap.add_action(key)
 	var world := World.new()
 	root.add_child(world)
+	await _verify_north_apron(world)
 	var edge := World.NORTH-World.SIDE_METERS
 	var at := Vector3(-1384.06,0,edge+1.15)
 	world.update_view(at,false)
@@ -45,3 +46,40 @@ func _run() -> void:
 	if failures==0:
 		print("CRACKSHOT BASIN BOUNDARY PASS: the marked map edge blocks movement without becoming a climbable wall")
 	quit(0 if failures==0 else 1)
+
+func _verify_north_apron(world: World) -> void:
+	var feet := Vector3(758.29,15.59,-192.04)
+	var key := world._cell(world._map(feet))
+	var next := key+Vector2i.RIGHT
+	world._ensure_chunk(key)
+	world._ensure_chunk(next)
+	var source := world.chunks[key].get_node("Terrain") as MeshInstance3D
+	var apron := world.chunks[key].get_node_or_null("NorthCliffApron") as MeshInstance3D
+	var adjacent := world.chunks[next].get_node_or_null("NorthCliffApron") as MeshInstance3D
+	expect(is_instance_valid(apron) and is_instance_valid(adjacent),"marked north view loads contiguous cliff geometry")
+	if not is_instance_valid(apron) or not is_instance_valid(adjacent):
+		return
+	var base := source.mesh.surface_get_arrays(0)
+	var mesh := apron.mesh.surface_get_arrays(0)
+	var neighbor := adjacent.mesh.surface_get_arrays(0)
+	var origin: PackedVector3Array = base[Mesh.ARRAY_VERTEX]
+	var cliff: PackedVector3Array = mesh[Mesh.ARRAY_VERTEX]
+	var side_edge: PackedVector3Array = neighbor[Mesh.ARRAY_VERTEX]
+	var stride := World.SUBDIVISIONS+1
+	var weld := true
+	for i in stride:
+		weld = weld and cliff[i].is_equal_approx(origin[i])
+		weld = weld and cliff[stride+i].z>0.0 and cliff[stride+i].y<origin[i].y-12.0
+		weld = weld and mesh[Mesh.ARRAY_NORMAL][i].dot(base[Mesh.ARRAY_NORMAL][i])>.9999
+		weld = weld and mesh[Mesh.ARRAY_COLOR][i].is_equal_approx(base[Mesh.ARRAY_COLOR][i])
+	for row in 5:
+		weld = weld and apron.to_global(cliff[row*stride+stride-1]).distance_to(adjacent.to_global(side_edge[row*stride]))<.002
+	expect(weld,"all north rim points weld to terrain and adjacent cliffs before an immediate drop")
+	expect(apron.mesh.get_surface_count()==1 and mesh[Mesh.ARRAY_INDEX].size()==128*3 and apron.get_child_count()==0,
+		"single lightweight mesh and no apron collider")
+	await physics_frame
+	await physics_frame
+	var sample := Vector3(feet.x,0.0,World.NORTH+15.0)
+	var ray := PhysicsRayQueryParameters3D.create(sample+Vector3.UP*60.0,sample-Vector3.UP*65.0,1)
+	expect(not world.contains_position(sample) and world.get_world_3d().direct_space_state.intersect_ray(ray).is_empty(),
+		"outside cliff has no support and does not expand the playable world")

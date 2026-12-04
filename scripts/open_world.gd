@@ -2305,6 +2305,8 @@ func _ensure_chunk(key: Vector2i) -> void:
 	visual.material_override = _terrain_mat
 	visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	holder.add_child(visual)
+	if key.y==0:
+		_add_north_cliff_apron(holder,visual.mesh as ArrayMesh)
 	if contains_water:
 		var water := MeshInstance3D.new()
 		water.name = "WaterSurface"
@@ -2373,6 +2375,48 @@ func _stream_erosion(holder: Node3D,key: Vector2i,origin: Vector2) -> void:
 			crown.material_override = GEOLOGY.crown_finish()
 			crown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			body.add_child(crown)
+
+
+# Preserve the real terrain and impassable boundary. Beyond the exact
+# rim, render a geological drop without creating playable terrain.
+func _add_north_cliff_apron(holder: Node3D,terrain_mesh: ArrayMesh) -> void:
+	const REACH := [0.0,12.0,39.0,105.0,255.0]
+	const FALL := [0.0,15.5,26.0,38.0,51.0]
+	const FOLD := [0.0,1.8,4.4,8.2,11.6]
+	const ROCK := Color("#65727b")
+	var data := terrain_mesh.surface_get_arrays(0)
+	var vertices: PackedVector3Array = data[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = data[Mesh.ARRAY_NORMAL]
+	var colors: PackedColorArray = data[Mesh.ARRAY_COLOR]
+	var stride := SUBDIVISIONS+1
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for row in REACH.size():
+		for i in stride:
+			# The near mesh emits its exact north rim as the first row.
+			var at := vertices[i]
+			var easting := holder.position.x+at.x
+			var strata := sin(easting*.016)+.39*sin(easting*.041+1.7)
+			at.z = REACH[row]
+			at.y += strata*FOLD[row]-FALL[row]
+			var rim := normals[i]
+			var n := rim if row==0 else Vector3(rim.x,.80,1.16/(.56+float(row))).normalized()
+			var tint := colors[i] if row==0 else colors[i].lerp(ROCK,.26+float(row)*.085)
+			surface.set_normal(n)
+			surface.set_color(tint)
+			surface.add_vertex(at)
+	for row in REACH.size()-1:
+		for i in SUBDIVISIONS:
+			var a := row*stride+i
+			var b := a+stride
+			for idx: int in [a,a+1,b,b,a+1,b+1]:
+				surface.add_index(idx)
+	var apron := MeshInstance3D.new()
+	apron.name = "NorthCliffApron"
+	apron.mesh = surface.commit()
+	apron.material_override = _terrain_mat
+	apron.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	holder.add_child(apron)
 
 
 func _set_collision(key: Vector2i, enabled: bool) -> void:
