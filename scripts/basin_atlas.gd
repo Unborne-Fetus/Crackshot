@@ -178,19 +178,20 @@ func _pointer_action(pointer: Vector2, pin_only: bool) -> void:
 		_pin_at(pointer,target.x,target.y)
 
 
-func navigation_hint(world_position: Vector3, forward: Vector3) -> String:
+func navigation_hint(world_position: Vector3,forward: Vector3,show_pin_label := true) -> String:
 	if not navigation_pin.is_finite():
 		return ""
 	var offset := navigation_pin-Vector2(world_position.x,World.NORTH-world_position.z)
 	var distance := offset.length()
+	var prefix := "PIN  /  " if show_pin_label else ""
 	if distance<10.0:
-		return "PIN  /  ARRIVED"
+		return prefix+"ARRIVED"
 	var heading := Vector2(forward.x,-forward.z).normalized()
 	var bearing := atan2(-heading.cross(offset),heading.dot(offset))
 	var sector := posmod(roundi(bearing/(PI/4.0)),8)
 	const DIRECTIONS := ["AHEAD","AHEAD RIGHT","RIGHT","BEHIND RIGHT","BEHIND","BEHIND LEFT","LEFT","AHEAD LEFT"]
 	var extent := "%.0f FT" % (distance*3.28084) if distance<161.0 else "%.2f MI" % (distance/1609.344)
-	return "PIN  /  %s  /  %s" % [DIRECTIONS[sector],extent]
+	return prefix+"%s  /  %s" % [DIRECTIONS[sector],extent]
 
 
 func _gui_input(event: InputEvent) -> void:

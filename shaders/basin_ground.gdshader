@@ -28,6 +28,37 @@ vec2 turn_tile(vec2 p) {
 	return mat2(vec2(0.922,0.387),vec2(-0.387,0.922))*p;
 }
 
+// Two evaporite shelves in the Chitin Reef, aligned to the long axes
+// of the authored brine basins. Units in the same surface world coordinates.
+// Shelves are not painted onto the rest of the open world or road meshes.
+vec2 brine_stratum(vec2 pos, float deposit, float bowls, float mill, float slope) {
+	// OpenWorld.BASINS[2,4], with world z = NORTH - map y.
+	vec2 shelf_at = pos.x > 0.0 ? vec2(930.0,-3541.5) : vec2(-1900.0,-4051.5);
+	vec2 stretch = pos.x > 0.0 ? vec2(428.0,730.0) : vec2(530.0,740.0);
+	vec2 q = (pos-shelf_at) / stretch;
+	float radius_sq = dot(q,q);
+	if (radius_sq > 1.95 || radius_sq < .34) {
+		return vec2(0.0);
+	}
+	float radius = sqrt(radius_sq);
+	float lower_shelf = smoothstep(.60,.79,radius);
+	float wedge = 1.0-smoothstep(1.11,1.39,radius);
+	float patches = smoothstep(.27,.68,bowls*.58+deposit*.34+mill*.08);
+	// Wash lines bend with the shore, while wind and rock cut gaps in them.
+	// Their world widths run over metres, not pixels.
+	float phase = radius*44.0 + (deposit-.5)*1.36 + (bowls-.5)*.58
+		+ q.x*q.y*4.8 + q.y*q.y*2.4;
+	float edge = sin(phase);
+	float gully = 1.0-smoothstep(.06,.27,slope);
+	float shelf = lower_shelf*wedge*gully;
+	// A raised-looking chalk rind follows the higher banks. Inset wash
+	// lines stay faint; darker, oxidized margins break the wide patches.
+	float rind = smoothstep(.56,.88,edge);
+	float crust = shelf*patches*(smoothstep(-.60,.16,edge)*.61+rind*.39);
+	float dark = shelf*patches*smoothstep(.10,.52,-edge);
+	return vec2(crust,dark);
+}
+
 void vertex() {
 	ground_pos = (MODEL_MATRIX * vec4(VERTEX,1.0)).xyz;
 	ground_normal = MODEL_NORMAL_MATRIX * NORMAL;
@@ -140,6 +171,13 @@ void fragment() {
 		* smoothstep(42.0,115.0,ground_pos.y);
 	float far_strength = rock_face * (1.0-smoothstep(.36,9.0,footprint_sq));
 	float ridge_relief = ((bowls-.5)*1.42 + (mineral_beds-.5)*.87 + (mill-.5)*.61) * horizon_depth;
+	// Oxide flats alternate with contour-following chalk banks; at walk height
+	// these read as broad patches and at a distance join into distinct bends.
+	vec2 salinity = brine_stratum(ground_pos.xz,deposit,bowls,mill,1.0-axis.y);
+	float exposed_bank = smoothstep(-3.6,.2,ground_pos.y) * (1.0-smoothstep(28.0,90.0,ground_pos.y));
+	salinity *= exposed_bank;
+	base *= mix(vec3(1.0),vec3(1.64,1.30,1.14),salinity.x*.84);
+	base *= mix(vec3(1.0),vec3(.52,.72,.79),salinity.y*.78);
 	ALBEDO = base * undertone * mineral * (value + ridge_relief*far_strength*.046);
 
 	// Preserve the original near texture perturbation. Distant relief

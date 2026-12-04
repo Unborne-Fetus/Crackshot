@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 77 (v0.77.0)
+
+- The navigation HUD shows the pinned place's name and scales up in portrait. On a bike, directions follow the bike's heading rather than free look.
+- Two Chitin Reef basins now have pale mineral banks and darker runoff channels. No new vegetation, collision, or geometry was added.
+
 ## Field Test 76 (v0.76.0)
 
 - Select a settlement, fortress, or anomaly in the Field Atlas to pin its exact named location. Nearby relays are still separately selectable, and map symbols are easier to see in portrait.

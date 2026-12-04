@@ -125,6 +125,7 @@ var _gear_motion := Vector2.ZERO
 var atlas: Control
 var minimap: Control
 var navigation_hint: Label
+var navigation_title: Label
 
 var hud: Control
 var menu: Control
@@ -1083,14 +1084,38 @@ func _update_atlas() -> void:
 		_set_atlas_open(false)
 	if not is_instance_valid(navigation_hint):
 		return
-	var hint: String = atlas.navigation_hint(player.global_position,-player.camera.global_basis.z) \
-		if playing and capture_confirmed and not dead and not atlas.visible and not wheel_open and current_range==ARENA.RangeId.WORLD else ""
+	var hud_clear := playing and capture_confirmed and not dead and not atlas.visible and not wheel_open and not gear_wheel.visible
+	var show_pin: bool = hud_clear and current_range==ARENA.RangeId.WORLD and atlas.navigation_pin.is_finite()
+	var destination: String = atlas.navigation_pin_title.to_upper() if show_pin else ""
+	var hint := ""
+	if show_pin:
+		var forward: Vector3 = -player.camera.global_basis.z
+		# A rider can look away from the road. Turn advice follows the
+		# handlebars, not free look (or a nearly vertical first-person view).
+		if player.motorcycle_active or Vector2(forward.x,forward.z).length_squared()<.01:
+			forward = -player.global_basis.z
+		hint = atlas.navigation_hint(player.global_position,forward,destination.is_empty())
 	if navigation_hint.text!=hint:
 		navigation_hint.text = hint
 	navigation_hint.visible = not hint.is_empty()
+	if navigation_title.text!=destination:
+		navigation_title.text = destination
+	navigation_title.visible = not destination.is_empty()
 	if is_instance_valid(minimap):
-		minimap.visible = playing and capture_confirmed and not dead and not atlas.visible and not wheel_open and not gear_wheel.visible \
+		minimap.visible = hud_clear \
 			and current_range in [ARENA.RangeId.WORLD, ARENA.RangeId.EXTERIOR, ARENA.RangeId.ATRIUM]
+
+func _update_navigation_layout() -> void:
+	_layout_navigation_for(get_viewport().get_visible_rect().size)
+
+func _layout_navigation_for(visible_size: Vector2) -> void:
+	# The logical canvas stays wide on portrait phones. Enlarge the
+	# labels rather than asking players to read four-pixel turn directions.
+	var scale := clampf(visible_size.x/440.0,1.0,3.0) if visible_size.y>visible_size.x else 1.0
+	navigation_title.add_theme_font_size_override("font_size",roundi(13.0*scale))
+	navigation_hint.add_theme_font_size_override("font_size",roundi(14.0*scale))
+	_dock(navigation_title,Vector2(.5,0),Vector2(-180,70)*scale,Vector2(360,20)*scale)
+	_dock(navigation_hint,Vector2(.5,0),Vector2(-180,89)*scale,Vector2(360,23)*scale)
 
 func _set_atlas_open(value: bool) -> void:
 	if atlas.visible==value or atlas.travel_loading or (value and gear_wheel.visible):
@@ -2233,14 +2258,23 @@ func _build_ui() -> void:
 	atlas.travel_requested.connect(_atlas_travel)
 	atlas.hide()
 	_update_atlas_waypoints()
+	navigation_title = _label(hud,"",13,Color("#fa8fea"))
+	navigation_title.name = "NavigationPinDestination"
+	navigation_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	navigation_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	navigation_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	navigation_title.add_theme_constant_override("outline_size",5)
+	navigation_title.add_theme_color_override("font_outline_color",Color("#101d26"))
+	navigation_title.hide()
 	navigation_hint = _label(hud,"",14,Color("#fa8fea"))
 	navigation_hint.name = "NavigationPinHint"
 	navigation_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	navigation_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	navigation_hint.add_theme_constant_override("outline_size",5)
 	navigation_hint.add_theme_color_override("font_outline_color",Color("#101d26"))
-	_dock(navigation_hint,Vector2(.5,0),Vector2(-180,89),Vector2(360,23))
 	navigation_hint.hide()
+	get_viewport().size_changed.connect(_update_navigation_layout)
+	_update_navigation_layout()
 	minimap = MINIMAP.new()
 	minimap.name = "BasinMinimap"
 	minimap.terrain = arena.open_world
