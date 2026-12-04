@@ -1,0 +1,109 @@
+extends SceneTree
+## Real PhysicsServer contacts on a flat training pad.
+const Rider := preload("res://scripts/player.gd")
+var failures := 0
+
+class Blocker extends StaticBody3D:
+	var enabled := true
+	var health := 50.0
+	var wall_hits := 0
+	func take_damage(amount: float) -> void:
+		health -= amount
+		enabled = health > 0.0
+	func motorcycle_breach(_at: Vector3, _direction: Vector3, _height: float) -> bool:
+		wall_hits += 1
+		return true
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+func _check(ok: bool, label: String) -> void:
+	if not ok:
+		failures += 1
+		printerr("MOTORCYCLE REVERSE FAIL: ",label)
+
+func _block(at: Vector3, size: Vector3, target := false) -> Blocker:
+	var body := Blocker.new()
+	var fit := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	fit.shape = box
+	body.add_child(fit)
+	body.position = at
+	if target:
+		body.collision_layer = 2
+		body.add_to_group(&"arena_enemy")
+		body.add_to_group(&"arena_breach")
+	root.add_child(body)
+	return body
+
+func _ticks(count: int) -> void:
+	for _tick in count:
+		await physics_frame
+
+func _signed_speed(rider: Rider) -> float:
+	return rider.velocity.dot(-rider.global_basis.z)
+
+func _run() -> void:
+	for action: StringName in [&"move_forward",&"move_back",&"move_left",&"move_right",&"sprint",&"crouch",&"jump",&"dash"]:
+		if not InputMap.has_action(action):
+			InputMap.add_action(action)
+	_block(Vector3(0,-0.5,0),Vector3(400,1,400))
+	var rider := Rider.new()
+	root.add_child(rider)
+	rider.active = true
+	await _ticks(5)
+	rider._set_motorcycle_active(true)
+	Input.action_press(&"move_forward")
+	await _ticks(50)
+	_check(_signed_speed(rider)>10.0 and rider.position.z<-3.0,"W moves forward")
+	Input.action_release(&"move_forward")
+	Input.action_press(&"move_back")
+	await _ticks(1)
+	_check(_signed_speed(rider)>0.0,"S brakes before direction changes")
+	var stopped := false
+	var reversed := false
+	for tick in 135:
+		await physics_frame
+		var speed := _signed_speed(rider)
+		stopped = stopped or absf(speed)<.001
+		reversed = reversed or speed<-.10
+		if speed<-.10:
+			_check(stopped,"momentum crossed a complete stop before reverse")
+			break
+	_check(reversed,"continued S eventually reverses")
+	var before := rider.position.z
+	await _ticks(80)
+	_check(rider.position.z>before+3.0 and absf(_signed_speed(rider)+Rider.MOTORCYCLE_REVERSE_SPEED)<.10,"reverse moves away at its slow speed cap")
+	var yaw := rider.rotation.y
+	Input.action_press(&"move_right")
+	await _ticks(14)
+	Input.action_release(&"move_right")
+	_check(rider.rotation.y>yaw+.15,"rearward steering turns the frame the opposite way")
+	Input.action_release(&"move_back")
+	Input.action_press(&"move_forward")
+	await _ticks(1)
+	_check(_signed_speed(rider)<0.0,"W brakes reverse momentum first")
+	stopped = false
+	for tick in 65:
+		await physics_frame
+		var speed := _signed_speed(rider)
+		stopped = stopped or absf(speed)<.001
+		if speed>.10:
+			_check(stopped,"W reaches zero before driving forward")
+			break
+	_check(_signed_speed(rider)>.10,"held W drives forward after a stop")
+	Input.action_release(&"move_forward")
+	rider.relocate_player(Vector3(30,0,0))
+	rider.rotation.y = 0.0
+	await _ticks(6)
+	rider._set_motorcycle_active(true)
+	var obstacle := _block(Vector3(30,1,2.8),Vector3(1.5,2,1),true)
+	Input.action_press(&"move_back")
+	await _ticks(115)
+	Input.action_release(&"move_back")
+	_check(rider.position.z>1.2 and rider.position.z<2.5,"a solid target blocks the back of the bike")
+	_check(obstacle.health==50.0 and obstacle.wall_hits==0,"backing into a target cannot kill or breach")
+	if failures==0:
+		print("CRACKSHOT MOTORCYCLE REVERSE PASS: braking through zero, cap, steering, forward recovery, and solid rear impacts")
+	quit(1 if failures else 0)

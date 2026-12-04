@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 51 (v0.51.0)
+
+- Hold S on the motorcycle to brake to a stop and then reverse at up to 16 mph. Backing up does not ram enemies or breach walls.
+- Tap B to cycle unlocked commander rewards, or hold B to open their separate gear wheel and release it to equip. On touch, hold KIT and drag to a choice.
+- Atlas travel prepares landing terrain across multiple frames and shows a clear loading state. The player stays put until the landing is safe.
+
 ## Field Test 50 (v0.50.0)
 
 - Pin any location in the field atlas and continue exploring with an on-screen direction and distance. Click an empty spot or a locked tower to pin it; click the same spot to clear. Right-click or use P to pin an unlocked destination without fast travelling.

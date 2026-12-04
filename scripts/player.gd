@@ -16,6 +16,8 @@ const MOTORCYCLE_SPEED := 71.5264 # 160 mph; separate from on-foot sprint speed.
 const MOTORCYCLE_ACCEL := 17.0
 const MOTORCYCLE_BRAKE := 24.0
 const MOTORCYCLE_HIGH_SPEED_BRAKE := 40.0
+const MOTORCYCLE_REVERSE_SPEED := 7.15264 # 16 mph, for maneuvering rather than ramming.
+const MOTORCYCLE_REVERSE_ACCEL := 10.0
 const MOTORCYCLE_STEERING := 2.1
 const MOTORCYCLE_LOOK_LIMIT := PI * 0.43
 const MOTORCYCLE_ENEMY_LAYER := 2
@@ -637,15 +639,24 @@ func _tick_motorcycle(delta: float, grounded: bool) -> void:
 		var throttle := Input.get_axis(&"move_back", &"move_forward")
 		var steering := Input.get_axis(&"move_left", &"move_right")
 		var speed := flat.length()
-		if speed > 0.05 or throttle > 0.05:
-			var turn_rate := lerpf(MOTORCYCLE_STEERING, 1.42, clampf(speed / MOTORCYCLE_SPEED, 0.0, 1.0))
-			rotation.y = wrapf(rotation.y - steering * turn_rate * delta, -PI, PI)
-		var target := maxf(throttle, 0.0) * MOTORCYCLE_SPEED
+		if flat.dot(-global_basis.z) < 0.0:
+			speed = -speed
+		if absf(speed) > 0.05 or absf(throttle) > 0.05:
+			var reversing := speed < -0.05 or (absf(speed) <= 0.05 and throttle < 0.0)
+			var turn_rate := lerpf(MOTORCYCLE_STEERING, 1.42, clampf(absf(speed) / MOTORCYCLE_SPEED, 0.0, 1.0))
+			rotation.y = wrapf(rotation.y - steering * turn_rate * delta * (-1.0 if reversing else 1.0), -PI, PI)
+		var target := throttle * (MOTORCYCLE_REVERSE_SPEED if throttle < 0.0 else MOTORCYCLE_SPEED)
+		# Stop at zero first when swapping direction, even with a large frame delta.
+		if speed * target < 0.0:
+			target = 0.0
 		var brake := MOTORCYCLE_BRAKE
-		if throttle < 0.0:
+		if throttle < 0.0 and speed > 0.0:
 			var fast := smoothstep(40.2336, MOTORCYCLE_SPEED, speed)
 			brake = lerpf(brake, MOTORCYCLE_HIGH_SPEED_BRAKE, fast) * (1.0 - throttle * 0.55)
-		speed = move_toward(speed, target, (MOTORCYCLE_ACCEL if target > speed else brake) * delta)
+		var rate := brake
+		if absf(target) > absf(speed):
+			rate = MOTORCYCLE_REVERSE_ACCEL if target < 0.0 else MOTORCYCLE_ACCEL
+		speed = move_toward(speed, target, rate * delta)
 		flat = -global_basis.z * speed
 		velocity.y = -0.2
 	else:
@@ -658,6 +669,7 @@ func _tick_motorcycle(delta: float, grounded: bool) -> void:
 	if flat.length_squared() <= 0.01:
 		return
 	var direction := flat.normalized()
+	var forward_impact := direction.dot(-global_basis.z) > 0.0
 	for i in get_slide_collision_count():
 		var contact := get_slide_collision(i)
 		for j in contact.get_collision_count():
@@ -666,9 +678,9 @@ func _tick_motorcycle(delta: float, grounded: bool) -> void:
 			if not is_instance_valid(other) or absf(normal.y) > .52 or direction.dot(normal) >= -.09:
 				continue
 			var breached := false
-			if direction.dot(normal) < -.23 and other.is_in_group(&"arena_breach") and other.has_method(&"motorcycle_breach"):
+			if forward_impact and direction.dot(normal) < -.23 and other.is_in_group(&"arena_breach") and other.has_method(&"motorcycle_breach"):
 				breached = bool(other.call(&"motorcycle_breach", contact.get_position(j), direction, global_position.y))
-			if not breached and other.is_in_group(&"arena_enemy") and other.has_method(&"take_damage") and other.get(&"enabled"):
+			if forward_impact and not breached and other.is_in_group(&"arena_enemy") and other.has_method(&"take_damage") and other.get(&"enabled"):
 				if other.has_method(&"take_motorcycle_hit"):
 					var closing := -flat.dot(normal)/MOTORCYCLE_SPEED
 					var hit := bool(other.call(&"take_motorcycle_hit",closing))

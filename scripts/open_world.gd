@@ -339,6 +339,36 @@ func warm_web_spawn(at: Vector3) -> void:
 	_web_next_coarse = Time.get_ticks_msec()+220
 	update_view(at,false)
 
+## Prebuild the destination walking ring while the atlas is still visible.
+## The ordinary update immediately before relocation remains the authority
+## for ownership, collision, and guards. Never move the rider onto an empty tile.
+func prepare_travel_ground(at: Vector3, keep_going: Callable) -> bool:
+	var center := _cell(_map(at))
+	var pending: Array[Vector2i] = []
+	for y in range(-WALK_RADIUS,WALK_RADIUS+1):
+		for x in range(-WALK_RADIUS,WALK_RADIUS+1):
+			var key := center+Vector2i(x,y)
+			if _valid_cell(key) and (not chunks.has(key) or not colliders.has(key) or
+				(not _flora_collision.has(key) and not chunks[key].get_meta(&"growth_collision",[]).is_empty())):
+				pending.append(key)
+	# Build the landing tile first, followed by the neighboring walk ring.
+	pending.sort_custom(func(a: Vector2i,b: Vector2i) -> bool: return (a-center).length_squared()<(b-center).length_squared())
+	var staged: Array[Vector2i] = []
+	for key: Vector2i in pending:
+		await get_tree().process_frame
+		if not keep_going.call():
+			# If the player loses focus, don't leave an abandoned destination
+			# loaded outside the old view. Keep pre-existing nearby chunks.
+			for added: Vector2i in staged:
+				_forget_chunk(added)
+			return false
+		if not chunks.has(key):
+			staged.append(key)
+		_ensure_chunk(key)
+		_set_collision(key,true)
+		_set_flora_collision(key,true)
+	return true
+
 func _mat(color: Color, rough: float) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = color
@@ -1517,7 +1547,7 @@ func _ground_color(p: Vector2, h: float, key: Vector2i, _near: bool=true) -> Col
 	var mineral := _noise.get_noise_2d(p.x*1.19-77.0,p.y*1.07+85.0)
 	return color.lerp(Color("#3e4648"),smoothstep(0.21,0.52,mineral)*.12)
 
-func update_view(player_position: Vector3, ai_enabled: bool) -> void:
+func update_view(player_position: Vector3, ai_enabled: bool, landing_only := false) -> void:
 	var mapped := _map(player_position)
 	if is_instance_valid(base):
 		base.visible = mapped.distance_squared_to(HUB_MAP) < 1700.0*1700.0
@@ -1533,6 +1563,8 @@ func update_view(player_position: Vector3, ai_enabled: bool) -> void:
 	var center := _cell(mapped)
 	if center != _focus:
 		_focus = center
+		if landing_only:
+			_prune_coarse(_coarse_key(center),horizon_group_radius(OS.has_feature("windows") and not OS.has_feature("web")))
 		_stream_queue.clear()
 		for key: Vector2i in chunks.keys():
 			var diff: Vector2i = (key - center).abs()
@@ -1572,7 +1604,7 @@ func update_view(player_position: Vector3, ai_enabled: bool) -> void:
 	# only for the immediate walk ring; spend one distant job at most.
 	var web := OS.has_feature("web")
 	var now := Time.get_ticks_msec()
-	if not _stream_queue.is_empty() and (not web or now >= _web_next_chunk):
+	if not landing_only and not _stream_queue.is_empty() and (not web or now >= _web_next_chunk):
 		if web:
 			_web_next_chunk = now+85
 		var key: Vector2i = _stream_queue.pop_front()
@@ -1591,11 +1623,12 @@ func update_view(player_position: Vector3, ai_enabled: bool) -> void:
 	if not _dirty_proxy_groups.is_empty():
 		_refresh_proxies(center,_dirty_proxy_groups)
 		_dirty_proxy_groups.clear()
-	if not web or now >= _web_next_coarse:
+	if not landing_only and (not web or now >= _web_next_coarse):
 		if web:
 			_web_next_coarse = now+36
 		_step_coarse(center)
-	_stream_fort_garrison(player_position,center)
+	if not landing_only:
+		_stream_fort_garrison(player_position,center)
 	_stream_commander(player_position)
 	_step_far_pursuit(ai_enabled)
 	var fort := fort_index_at(mapped)
@@ -1690,23 +1723,26 @@ func _coarse_key(cell: Vector2i) -> Vector2i:
 static func horizon_group_radius(native_windows: bool) -> int:
 	return WINDOWS_COARSE_RADIUS if native_windows else COARSE_RADIUS
 
+func _prune_coarse(group: Vector2i,horizon_radius: int) -> void:
+	for key: Vector2i in _coarse.keys():
+		var d: Vector2i = (key-group).abs()
+		if maxi(d.x,d.y)>horizon_radius:
+			var old: MeshInstance3D = _coarse[key]
+			old.queue_free()
+			_coarse.erase(key)
+			_coarse_cell_cache.erase(key)
+	for key: Vector2i in _coarse_pending_steps.keys():
+		var d: Vector2i = (key-group).abs()
+		if maxi(d.x,d.y)>horizon_radius:
+			_coarse_cell_cache.erase(key)
+			_coarse_pending_steps.erase(key)
+
 func _step_coarse(center: Vector2i) -> void:
 	var horizon_radius := horizon_group_radius(OS.has_feature("windows") and not OS.has_feature("web"))
 	var group := _coarse_key(center)
 	if group != _coarse_focus:
 		_coarse_focus = group
-		for key: Vector2i in _coarse.keys():
-			var d: Vector2i = (key-group).abs()
-			if maxi(d.x,d.y)>horizon_radius:
-				var old: MeshInstance3D = _coarse[key]
-				old.queue_free()
-				_coarse.erase(key)
-				_coarse_cell_cache.erase(key)
-		for key: Vector2i in _coarse_pending_steps.keys():
-			var d: Vector2i = (key-group).abs()
-			if maxi(d.x,d.y)>horizon_radius:
-				_coarse_cell_cache.erase(key)
-				_coarse_pending_steps.erase(key)
+		_prune_coarse(group,horizon_radius)
 		_coarse_queue.clear()
 		for radius in range(horizon_radius+1):
 			for y in range(-radius,radius+1):

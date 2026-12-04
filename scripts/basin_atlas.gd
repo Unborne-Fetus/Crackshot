@@ -24,6 +24,7 @@ var _cursor := Vector2.ZERO
 var _keyboard_selection := -1
 var _use_virtual_cursor := false
 var navigation_pin := Vector2.INF
+var travel_loading := false
 
 
 func set_waypoints(points: Array) -> void:
@@ -126,6 +127,9 @@ func navigation_hint(world_position: Vector3, forward: Vector3) -> String:
 func _gui_input(event: InputEvent) -> void:
 	if not is_visible_in_tree():
 		return
+	if travel_loading:
+		accept_event()
+		return
 	if event is InputEventMouseMotion:
 		_use_virtual_cursor = false
 		_keyboard_selection = -1
@@ -139,6 +143,8 @@ func _gui_input(event: InputEvent) -> void:
 func handle_atlas_input(event: InputEvent) -> bool:
 	if not is_visible_in_tree():
 		return false
+	if travel_loading:
+		return true
 	# Relative motion moves an in-game pointer without disrupting Web pointer lock.
 	if event is InputEventMouseMotion:
 		_use_virtual_cursor = true
@@ -308,6 +314,11 @@ func _draw() -> void:
 		draw_circle(pin_at,2.1,PIN,true,-1,true)
 		draw_string_outline(font,pin_at+Vector2(9,-6),"PIN",HORIZONTAL_ALIGNMENT_LEFT,-1,11,4,Color("#131b29"))
 		draw_string(font,pin_at+Vector2(9,-6),"PIN",HORIZONTAL_ALIGNMENT_LEFT,-1,11,PIN)
+	if travel_loading:
+		var card := Rect2(map.get_center()-Vector2(117,23),Vector2(234,46))
+		draw_rect(card,Color("#101f28"))
+		draw_rect(card,AQUA,false,1.4)
+		draw_string(font,card.position+Vector2(0,29),"PREPARING LANDING",HORIZONTAL_ALIGNMENT_CENTER,card.size.x,15,INK)
 
 
 func _draw_waypoints(map: Rect2,font: Font) -> void:

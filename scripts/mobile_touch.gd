@@ -48,14 +48,16 @@ var _input_epoch := 0
 var _draw_slot := -1
 var _riding := false
 var _has_kit := false
+var _gear_drag: Callable
 
 static func detect() -> bool:
 	if OS.has_feature("web"):
 		return bool(JavaScriptBridge.eval(DEVICE_PROBE))
 	return OS.has_feature("android") or OS.has_feature("ios") or OS.has_feature("mobile")
 
-func setup(actor: Node,menu: Callable,atlas: Callable,arsenal: Node=null) -> void:
+func setup(actor: Node,menu: Callable,atlas: Callable,arsenal: Node=null,gear_drag: Callable=Callable()) -> void:
 	_actor = actor
+	_gear_drag = gear_drag
 	_arsenal = arsenal
 	_menu = menu
 	_atlas = atlas
@@ -264,6 +266,9 @@ func button_touch(id: int,p: Vector2,down: bool,canceled: bool=false) -> bool:
 func drag_touch(id: int,p: Vector2,relative: Vector2) -> bool:
 	if not _gameplay:
 		return false
+	if _captured.get(id,&"")==&"reward_cycle" and _gear_drag.is_valid():
+		_gear_drag.call(relative)
+		return true
 	if id==_stick_id:
 		_move_stick((p-_stick_center)/_stick_radius)
 		return true

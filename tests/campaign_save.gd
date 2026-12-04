@@ -62,7 +62,7 @@ func _run() -> void:
 	world._secured[3] = true
 	world._defeated["910:4"] = true
 	game.wildlife.set_defeated([&"fauna_52_40_06"])
-	game._atlas_travel(earned)
+	await game._atlas_travel(earned)
 	var landing: Vector3 = game.waypoint_towers.landing(earned)
 	expect(not game.atlas.visible and game.player.global_position.is_equal_approx(landing),"unlocked marker travels to its base and closes map")
 	expect(game.player.health==66.0 and game.arsenal.magazines[2]==7,"travel does not refill health or ammunition")
@@ -87,7 +87,20 @@ func _run() -> void:
 	expect(&"fauna_52_40_06" in game.wildlife.defeated_ids(),"wildlife state survives the same checkpoint")
 	game._apply_capture_state(1.0,true)
 	game._set_atlas_open(true)
+	var before_cancel: Vector3 = game.player.global_position
+	var starting_chunks: int = game.arena.open_world.chunks.size()
 	game._atlas_travel(&"meridian")
+	expect(game.atlas.travel_loading and game.player.global_position.is_equal_approx(before_cancel),"cold travel holds current location while preparing landing")
+	await process_frame
+	game._pause(false)
+	await process_frame
+	await process_frame
+	expect(not game.atlas.travel_loading and game.player.global_position.is_equal_approx(before_cancel),"pausing during preparation cancels without moving player")
+	expect(game.arena.open_world.chunks.size()<=starting_chunks,"canceled landing does not keep remote tiles resident")
+	game._start(true)
+	game._apply_capture_state(1.0,true)
+	game._set_atlas_open(true)
+	await game._atlas_travel(&"meridian")
 	expect(game.player.global_position.is_equal_approx(game.arena.open_world.spawn_at_base()),"Meridian return works through the map")
 	for i in 16:
 		await physics_frame

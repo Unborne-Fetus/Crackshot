@@ -107,6 +107,12 @@ var wheel_slot := 0
 var wheel_motion := Vector2.ZERO
 var aimed := false
 var wheel_overlay: Control
+var gear_wheel: Control
+var _gear_held_since := -1
+var _gear_choices: Array[StringName] = []
+var _gear_index := 0
+var _gear_motion := Vector2.ZERO
+
 var atlas: Control
 var navigation_hint: Label
 
@@ -237,7 +243,7 @@ func _ready() -> void:
 	if touch_mode:
 		touch_controls = MOBILE_TOUCH.new()
 		add_child(touch_controls)
-		touch_controls.setup(player,func(): _pause(false),func(): _set_atlas_open(not atlas.visible),arsenal)
+		touch_controls.setup(player,func(): _pause(false),func(): _set_atlas_open(not atlas.visible),arsenal,_move_gear_wheel)
 	if web_start:
 		_browser_startup("Streaming the landing area")
 		var landing: Vector3 = arena.open_world.spawn_at_base()
@@ -342,16 +348,94 @@ func _select_reward(id: StringName) -> void:
 	if arsenal.has_method(&"set_commander_reward"):
 		arsenal.call(&"set_commander_reward",id if id in [&"minigun",&"rocket"] else &"")
 
-func _cycle_reward() -> void:
+func _unlocked_gear() -> Array[StringName]:
 	var choices: Array[StringName] = [&""]
 	for id: StringName in SELECTABLE_REWARDS:
 		if commander_rewards.has(id):
 			choices.append(id)
-	_select_reward(choices[posmod(choices.find(reward_mode)+1,choices.size())])
+	return choices
+
+func _gear_name(id: StringName) -> String:
+	var index := WORLD.COMMANDER_REWARDS.find(id)
+	return "Stock Loadout" if index<0 else WORLD.REWARD_NAMES[index]
+
+func _equip_gear(id: StringName) -> void:
+	if id==reward_mode:
+		return
+	_select_reward(id)
 	_save_rewards()
-	var index := WORLD.COMMANDER_REWARDS.find(reward_mode)
-	_world_message = "STOCK LOADOUT" if index<0 else "EQUIPPED: "+WORLD.REWARD_NAMES[index].to_upper()
+	_world_message = "STOCK LOADOUT" if id==&"" else "EQUIPPED: "+_gear_name(id).to_upper()
 	_world_message_time = 3.0
+
+func _cycle_reward() -> void:
+	var choices := _unlocked_gear()
+	_equip_gear(choices[posmod(choices.find(reward_mode)+1,choices.size())])
+
+func _can_use_gear_wheel() -> bool:
+	return playing and capture_confirmed and not dead and not wheel_open and not atlas.visible and not _lift_in_transit() and not arsenal.is_melee_active() and not arsenal.is_grenade_prepared() and _unlocked_gear().size()>1
+
+func _begin_gear_press(now_ms: int = -1) -> void:
+	if _gear_held_since<0 and not gear_wheel.visible and _can_use_gear_wheel():
+		_gear_held_since = Time.get_ticks_msec() if now_ms<0 else now_ms
+
+func _update_gear_hold(now_ms: int = -1) -> void:
+	if not gear_wheel.visible and _gear_held_since<0:
+		return
+	if not _can_use_gear_wheel():
+		_close_gear_wheel(false)
+		return
+	if gear_wheel.visible:
+		return
+	var now := Time.get_ticks_msec() if now_ms<0 else now_ms
+	if now-_gear_held_since<WHEEL_HOLD_MS:
+		return
+	_gear_held_since = -1
+	_gear_choices = _unlocked_gear()
+	_gear_index = maxi(0,_gear_choices.find(reward_mode))
+	_gear_motion = Vector2.ZERO
+	_wheel_pressed_at = -1
+	player.clear_pending_mouse_look()
+	arsenal.input_suspended = true
+	_set_aim(false)
+	gear_wheel.show()
+	gear_wheel.queue_redraw()
+
+func _release_gear_press(now_ms: int = -1) -> void:
+	_update_gear_hold(now_ms)
+	if gear_wheel.visible:
+		_close_gear_wheel(true)
+	elif _gear_held_since>=0:
+		_gear_held_since = -1
+		_cycle_reward()
+
+func _close_gear_wheel(equip: bool) -> void:
+	_gear_held_since = -1
+	if not is_instance_valid(gear_wheel) or not gear_wheel.visible:
+		return
+	var id := _gear_choices[_gear_index]
+	gear_wheel.hide()
+	_gear_choices.clear()
+	_gear_motion = Vector2.ZERO
+	arsenal.input_suspended = atlas.visible or wheel_open
+	if equip and _can_use_gear_wheel() and (id==&"" or commander_rewards.has(id)):
+		_equip_gear(id)
+	fire_release_needed = Input.is_action_pressed(&"fire")
+	if fire_release_needed:
+		arsenal.active = false
+
+func _move_gear_wheel(relative: Vector2) -> bool:
+	if not gear_wheel.visible or not relative.is_finite():
+		return false
+	_gear_motion = (_gear_motion+relative).limit_length(160.0)
+	if _gear_motion.length_squared()>=22.0*22.0:
+		_gear_index = posmod(roundi((_gear_motion.angle()+PI*0.5)/TAU*_gear_choices.size()),_gear_choices.size())
+	gear_wheel.queue_redraw()
+	return true
+
+func _step_gear_wheel(step: int) -> void:
+	_gear_index = posmod(_gear_index+step,_gear_choices.size())
+	_gear_motion = Vector2.ZERO
+	gear_wheel.queue_redraw()
 
 func _physical(action: StringName, key: Key) -> void:
 	if not InputMap.has_action(action):
@@ -421,6 +505,33 @@ func _input(event: InputEvent) -> void:
 		return
 	if not playing or not capture_confirmed or _lift_in_transit():
 		return
+	if atlas.travel_loading:
+		get_viewport().set_input_as_handled()
+		return
+	if event.is_action(&"reward_cycle"):
+		if event.is_action_pressed(&"reward_cycle") and not event.is_echo():
+			_begin_gear_press()
+		elif event.is_action_released(&"reward_cycle"):
+			_release_gear_press()
+		get_viewport().set_input_as_handled()
+		return
+	if gear_wheel.visible:
+		if touch_mode and (event is InputEventScreenTouch or event is InputEventScreenDrag):
+			return
+		if event is InputEventMouseMotion:
+			_move_gear_wheel(event.relative)
+		elif event is InputEventMouseButton and event.pressed:
+			if event.button_index==MOUSE_BUTTON_WHEEL_UP:
+				_step_gear_wheel(-1)
+			elif event.button_index==MOUSE_BUTTON_WHEEL_DOWN:
+				_step_gear_wheel(1)
+		elif event is InputEventKey and event.pressed and not event.echo:
+			match event.physical_keycode:
+				KEY_LEFT,KEY_UP: _step_gear_wheel(-1)
+				KEY_RIGHT,KEY_DOWN: _step_gear_wheel(1)
+				KEY_ESCAPE: _close_gear_wheel(false)
+		get_viewport().set_input_as_handled()
+		return
 	if not player.motorcycle_active and _control_toggles[&"aim"] and event.is_action_pressed(&"aim") and not event.is_echo() and not wheel_open and not atlas.visible:
 		_aim_latched = not _aim_latched
 		get_viewport().set_input_as_handled()
@@ -444,10 +555,6 @@ func _input(event: InputEvent) -> void:
 			atlas.handle_atlas_input(event)
 		if event is InputEventMouse or event is InputEventKey:
 			get_viewport().set_input_as_handled()
-		return
-	if event.is_action_pressed(&"reward_cycle") and not event.is_echo() and not atlas.visible and not wheel_open and not commander_rewards.is_empty():
-		_cycle_reward()
-		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed(&"reward_use") and not event.is_echo() and not wheel_open and not atlas.visible:
 		if current_range==ARENA.RangeId.WORLD or player.motorcycle_active or (current_range==ARENA.RangeId.RACETRACK and reward_mode==&"motorcycle"):
@@ -627,7 +734,7 @@ func _report_footstep(gait: StringName) -> void:
 
 func _update_stealth(delta: float) -> void:
 	var squad := _stealth_squad()
-	if not playing or dead or atlas.visible or wheel_open or squad==&"":
+	if not playing or dead or atlas.visible or wheel_open or gear_wheel.visible or squad==&"":
 		_set_stealth_mark(StealthMark.NONE)
 		_stealth_tick = 0.0
 		return
@@ -710,8 +817,9 @@ func _process(delta: float) -> void:
 	if is_instance_valid(touch_controls):
 		touch_controls.set_mode(playing and capture_confirmed and not dead and not wheel_open,atlas.visible)
 	_update_wheel_hold()
+	_update_gear_hold()
 	_sync_zone()
-	var playtest_active := playing and capture_confirmed and not dead and not atlas.visible and not wheel_open and not _lift_in_transit()
+	var playtest_active := playing and capture_confirmed and not dead and not atlas.visible and not wheel_open and not gear_wheel.visible and not _lift_in_transit()
 	if playtest_active:
 		var now := Time.get_ticks_msec()
 		var fps := Engine.get_frames_per_second()
@@ -736,7 +844,7 @@ func _process(delta: float) -> void:
 	if wheel_open:
 		_wheel_reveal = minf(1.0,_wheel_reveal+delta*8.6/maxf(Engine.time_scale,0.01))
 		wheel_overlay.queue_redraw()
-	_set_aim(playing and capture_confirmed and arsenal.active and not wheel_open and not player.is_sprinting and not player.motorcycle_active and not arsenal.is_melee_active() and not arsenal.is_super_handling() and not arsenal.is_grenade_prepared() and _wants_aim())
+	_set_aim(playing and capture_confirmed and arsenal.active and not wheel_open and not gear_wheel.visible and not player.is_sprinting and not player.motorcycle_active and not arsenal.is_melee_active() and not arsenal.is_super_handling() and not arsenal.is_grenade_prepared() and _wants_aim())
 	_optics_timer -= delta
 	if _optics_timer<=0.0:
 		_optics_timer = 0.11
@@ -885,7 +993,7 @@ func _update_atlas() -> void:
 	navigation_hint.visible = not hint.is_empty()
 
 func _set_atlas_open(value: bool) -> void:
-	if atlas.visible==value:
+	if atlas.visible==value or atlas.travel_loading or (value and gear_wheel.visible):
 		return
 	atlas.visible = value
 	if is_instance_valid(touch_controls):
@@ -912,13 +1020,27 @@ func _waypoint_unlocked(id: StringName) -> void:
 	_save_campaign(false)
 
 func _atlas_travel(id: StringName) -> void:
-	if not playing or dead or not atlas.visible or wheel_open or arsenal.is_melee_active():
+	if not playing or dead or not atlas.visible or atlas.travel_loading or wheel_open or arsenal.is_melee_active():
 		return
 	var landing: Vector3 = arena.open_world.spawn_at_base() if id==MERIDIAN_WAYPOINT else waypoint_towers.landing(id)
 	if not landing.is_finite():
 		return
+	atlas.travel_loading = true
+	atlas.queue_redraw()
+	var arena_was_streaming: bool = arena.is_physics_processing()
+	var player_was_active: bool = player.active
+	arena.set_physics_process(false)
+	player.active = false
+	arsenal.active = false
+	var prepared: bool = await arena.open_world.prepare_travel_ground(landing,func() -> bool: return playing and atlas.visible and not dead)
+	atlas.travel_loading = false
+	arena.set_physics_process(arena_was_streaming and (playing or not OS.has_feature("web")))
+	if playing and capture_confirmed and not dead:
+		player.active = player_was_active
+	if not prepared or not playing or dead:
+		return
 	_prepare_relocation()
-	arena.open_world.update_view(landing,false)
+	arena.open_world.update_view(landing,false,true)
 	player.relocate_player(landing)
 	_last_saveable_spawn = landing
 	fire_release_needed = true
@@ -928,6 +1050,7 @@ func _atlas_travel(id: StringName) -> void:
 	_world_message_time = 3.0
 	_update_score()
 	_save_campaign(false)
+
 
 func _restore_campaign_world() -> void:
 	if _campaign.is_empty():
@@ -1070,7 +1193,7 @@ func _update_score() -> void:
 				status = "RELAY LOCKED / DEFEAT SUMMIT COMMANDER"
 		var controls := "M  /  ATLAS"
 		if not commander_rewards.is_empty():
-			controls += "   B / GEAR"
+			controls += "   HOLD B / GEAR WHEEL" if not touch_mode else "   HOLD KIT / GEAR WHEEL"
 		if reward_mode in [&"grapple",&"motorcycle",&"glider"]:
 			controls += "   V / USE"
 		score_label.text = site_name + "  /  " + status + "\n" + controls
@@ -1079,7 +1202,7 @@ func _update_score() -> void:
 	elif current_range == ARENA.RangeId.RACETRACK:
 		var instructions := ("KIT / EQUIP   GEAR / RIDE" if touch_mode else "B / EQUIP BIKE   V / RIDE") if commander_rewards.has(&"motorcycle") else "MOTORCYCLE: GHOSTLIGHT STOOP"
 		if player.motorcycle_active:
-			instructions = "STICK / THROTTLE, TURN, BRAKE" if touch_mode else "W / THROTTLE  A D / TURN  S / BRAKE"
+			instructions = "STICK / UP: THROTTLE  DOWN: BRAKE, THEN REVERSE" if touch_mode else "W / THROTTLE  A D / TURN  S / BRAKE, THEN REVERSE"
 		score_label.text = "MERIDIAN TRACK  /  %s
 %s"%[threats,instructions]
 	elif current_range == ARENA.RangeId.ATRIUM:
@@ -1281,6 +1404,7 @@ func _replace_cleared_scene(fresh: PackedScene) -> void:
 	get_tree().change_scene_to_node(next)
 
 func _pause(on_death: bool) -> void:
+	_close_gear_wheel(false)
 	if playing and capture_confirmed and not atlas.visible and not wheel_open:
 		_playtest.capture(get_viewport(),Time.get_ticks_msec())
 	_playtest.inactive()
@@ -1676,6 +1800,13 @@ func _build_ui() -> void:
 	hud.add_child(wheel_overlay)
 	wheel_overlay.draw.connect(_draw_weapon_wheel)
 	wheel_overlay.hide()
+	gear_wheel = Control.new()
+	gear_wheel.name = "CommanderGearWheel"
+	gear_wheel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gear_wheel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	hud.add_child(gear_wheel)
+	gear_wheel.draw.connect(_draw_gear_wheel)
+	gear_wheel.hide()
 	atlas = ATLAS.new()
 	atlas.name = "BasinAtlas"
 	atlas.terrain = arena.open_world
@@ -1865,7 +1996,7 @@ func _menu_button(parent: Node, title: String, pos: Vector2, extent: Vector2, pr
 	return b
 
 func _draw_crosshair() -> void:
-	if wheel_open or player.motorcycle_active:
+	if wheel_open or gear_wheel.visible or player.motorcycle_active:
 		return
 	var center := crosshair.size * 0.5
 	if aimed:
@@ -1983,3 +2114,41 @@ func _draw_weapon_wheel() -> void:
 	wheel_overlay.draw_string(font,center+Vector2(-50,-4),"SLOW TIME",HORIZONTAL_ALIGNMENT_CENTER,100,11,accent)
 	wheel_overlay.draw_string(font,center+Vector2(-45,13),"%02d / 04"%(wheel_slot+1),HORIZONTAL_ALIGNMENT_CENTER,90,14,PAPER)
 	wheel_overlay.draw_string(font,center+Vector2(-162,radius+35.0),"RELEASE TO EQUIP    /    QUICK TAP: LAST WEAPON",HORIZONTAL_ALIGNMENT_CENTER,324,12,PAPER)
+
+func _draw_gear_wheel() -> void:
+	if _gear_choices.is_empty():
+		return
+	var size := gear_wheel.size
+	var center := size*.5
+	var radius := clampf(minf(size.x,size.y)*.34,50.0,204.0)
+	var ink := Color("#f0d0a7")
+	var font := ThemeDB.fallback_font
+	gear_wheel.draw_rect(Rect2(Vector2.ZERO,size),Color("#101521ac"))
+	gear_wheel.draw_circle(center,radius,Color("#131922f5"),true,-1,true)
+	gear_wheel.draw_arc(center,radius+5.0,0.0,TAU,96,Color("#cea96b99"),1.5,true)
+	var sector := TAU/float(_gear_choices.size())
+	for i in _gear_choices.size():
+		var angle := i*sector-PI*.5
+		var selected := i==_gear_index
+		var outer := radius-3.0
+		var inner := radius*.40
+		var arc := sector*.44
+		var points := PackedVector2Array()
+		for j in 25:
+			points.append(center+Vector2.from_angle(angle+lerpf(-arc,arc,float(j)/24.0))*outer)
+		for j in range(24,-1,-1):
+			points.append(center+Vector2.from_angle(angle+lerpf(-arc,arc,float(j)/24.0))*inner)
+		gear_wheel.draw_colored_polygon(points,Color("#7a4e35") if selected else Color("#26303d"))
+		gear_wheel.draw_arc(center,outer-2.0,angle-arc,angle+arc,32,ink if selected else Color("#677685"),2.5 if selected else 1.1,true)
+		var at := center+Vector2.from_angle(angle)*radius*.70
+		var label := _gear_name(_gear_choices[i])
+		var parts := label.split(" ")
+		var px := 13 if radius>153 else 10
+		for line in parts.size():
+			gear_wheel.draw_string(font,at+Vector2(-54,px*(line-(parts.size()-1)*.5)+4),parts[line].to_upper(),HORIZONTAL_ALIGNMENT_CENTER,108,px,PAPER if selected else MUTED)
+		if _gear_choices[i]==reward_mode:
+			gear_wheel.draw_circle(at+Vector2(0,px*parts.size()+5),2.2,AQUA,true,-1,true)
+	gear_wheel.draw_string(font,center+Vector2(-80,1),"GEAR",HORIZONTAL_ALIGNMENT_CENTER,160,18,ink)
+	gear_wheel.draw_string(font,center+Vector2(-80,20),"COMMANDER KIT",HORIZONTAL_ALIGNMENT_CENTER,160,9,MUTED)
+	var hint := "DRAG  /  RELEASE KIT TO EQUIP" if touch_mode else "MOVE MOUSE OR USE ARROWS  /  RELEASE B TO EQUIP"
+	gear_wheel.draw_string(font,center+Vector2(-255,radius+28),hint,HORIZONTAL_ALIGNMENT_CENTER,510,11,PAPER)
