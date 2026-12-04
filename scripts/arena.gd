@@ -81,16 +81,25 @@ var _box_batches: Dictionary = {}
 var _pipe_batches: Dictionary = {}
 var _signs: Array[WorldSign] = []
 
-func build() -> void:
+func build(yield_frames: bool=false) -> void:
 	if built:
 		return
 	built = true
 	_room_parent = self
 	_materials()
 	_lighting()
+	if yield_frames:
+		print("CRACKSHOT WEB BOOT: mapped facility surfaces")
+		await get_tree().process_frame
 	open_world = World.new()
 	open_world.name = "AshfallBasin"
+	open_world.defer_initialization = yield_frames
 	add_child(open_world)
+	if yield_frames:
+		print("CRACKSHOT WEB BOOT: indexing the Basin")
+		await open_world.initialize(true)
+		print("CRACKSHOT WEB BOOT: Basin indexed")
+		await get_tree().process_frame
 	open_world.connect(&"enemy_down", func(): enemy_down.emit())
 	# The base mesh is authored looking up its local +Z exit, then turned
 	# north to align it explicitly with the world and field atlas.
@@ -99,6 +108,8 @@ func build() -> void:
 	spawn_point = open_world.spawn_at_base()
 	var origin: Vector3 = to_local(open_world.base.global_position)
 	_deck_origin = origin + Vector3.UP * (open_world.base.DECK_TOP + 0.04)
+	if yield_frames:
+		await get_tree().process_frame
 	hall_room = _section("PressureHall",PI*0.5, _deck_origin+Vector3(-47,0,0))
 	_envelope()
 	_course()
@@ -106,13 +117,19 @@ func build() -> void:
 	_range_ready_bays()
 	_art_range(0)
 	_targets()
+	if yield_frames:
+		await get_tree().process_frame
 	foundry_room = _section("SentryFoundry",PI*0.5,_deck_origin+Vector3(-115.45,0,0))
 	_robot_range()
 	_art_range(1)
+	if yield_frames:
+		await get_tree().process_frame
 	tutorial_room = _section("EastTutorial",-PI*0.5,_deck_origin+Vector3(-21.1,0,0))
 	_tutorial()
 	_art_training(false)
 	_tutorial_entry_shutter(-54.91)
+	if yield_frames:
+		await get_tree().process_frame
 	_room_parent = self
 	_room_transform = Transform3D.IDENTITY
 	_join_deck(_deck_origin.x-34.1,_deck_origin.x-26.65,_deck_origin, "WEST / SHOOTING RANGES")
@@ -121,6 +138,8 @@ func build() -> void:
 	stealth_room = _section("StealthTraining",0.0,_deck_origin)
 	_build_stealth_course()
 	_art_training(true)
+	if yield_frames:
+		await get_tree().process_frame
 	_room_parent = self
 	_room_transform = Transform3D.IDENTITY
 	_flush_batches()
@@ -526,7 +545,7 @@ func _directional(angles: Vector3, color: Color, energy: float, shadows: bool) -
 	lamp.rotation_degrees = angles
 	lamp.light_color = color
 	lamp.light_energy = energy
-	lamp.shadow_enabled = shadows
+	lamp.shadow_enabled = shadows and not OS.has_feature("web")
 	lamp.directional_shadow_max_distance = 67.0
 	lamp.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	add_child(lamp)

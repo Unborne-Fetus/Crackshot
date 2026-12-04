@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 28 browser update (v0.28.1)
+
+- Web starts in stages and loads the same prebuilt road, tunnel, and fort index as desktop, before activating the 3D view on Deploy. The loader reports slow starts and lost graphics contexts instead of silently leaving a black canvas.
+- Phones and tablets get a movement stick, drag-to-look, and on-screen combat and map controls without mouse capture. Desktop controls are unchanged.
+
 ## Field Test 28 (v0.28.0)
 
 - First visual makeover: a daylight sky with clouds and a ringed world, low basin haze, layered rock and shoreline materials, six naturally eroded arch landmarks, and rippling water. Outpost surfaces get concrete, panel seams, and window lighting; transit bores get liner panels, conduits, fixtures, and reflectors.

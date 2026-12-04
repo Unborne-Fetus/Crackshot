@@ -1,5 +1,9 @@
 extends Node3D
 
+const MOBILE_TOUCH = preload("res://scripts/mobile_touch.gd")
+var touch_mode := false
+var touch_controls: CanvasLayer
+
 const PLAYER = preload("res://scripts/player.gd")
 const ARSENAL = preload("res://scripts/arsenal.gd")
 const ARENA = preload("res://scripts/arena.gd")
@@ -121,14 +125,30 @@ func _ready() -> void:
 		set_process_input(false)
 		set_process_unhandled_input(false)
 		return
-	if OS.has_feature("web"):
-		# Keep pointer motion packets discrete instead of bundling them by render frame.
+	var web_start := OS.has_feature("web")
+	touch_mode = MOBILE_TOUCH.detect()
+	if web_start:
+		# The title is 2D. Avoid rendering every hub shader and shadow at first
+		# paint while WebAssembly is still building the procedural scene.
+		get_viewport().disable_3d = true
+		set_process(false)
+		set_process_input(false)
+		set_process_unhandled_input(false)
 		Input.use_accumulated_input = false
+		_browser_startup("Preparing the game")
+		await get_tree().process_frame
 	_install_controls()
 	arena = ARENA.new()
 	arena.name = "PressureHall"
 	add_child(arena)
-	arena.build()
+	if web_start:
+		arena.set_physics_process(false)
+		_browser_startup("Building Meridian")
+		await arena.build(true)
+		_browser_startup("Setting up controls and equipment")
+		await get_tree().process_frame
+	else:
+		arena.build()
 	arena.target_down.connect(_target_down)
 	arena.enemy_down.connect(_robot_down)
 	arena.wall_opened.connect(_wall_opened)
@@ -142,8 +162,12 @@ func _ready() -> void:
 	arsenal = ARSENAL.new()
 	add_child(arsenal)
 	arsenal.setup(player, player.camera)
+	arsenal.touch_input = touch_mode
 	arsenal.awareness_squad = _stealth_squad
 	arsenal.set(&"long_range_obstruction",arena.open_world.long_range_obstruction)
+	if web_start:
+		_browser_startup("Preparing saves and atlas")
+		await get_tree().process_frame
 	waypoint_towers = TOWERS.new()
 	add_child(waypoint_towers)
 	waypoint_towers.setup(arena.open_world)
@@ -157,13 +181,44 @@ func _ready() -> void:
 	_load_rewards()
 	_load_audio_settings()
 	_build_ui()
-	arena.open_world.warm_base()
+	if touch_mode:
+		touch_controls = MOBILE_TOUCH.new()
+		add_child(touch_controls)
+		touch_controls.setup(player,func(): _pause(false),func(): _set_atlas_open(not atlas.visible),arsenal)
+	if web_start:
+		_browser_startup("Streaming the landing area")
+		var landing: Vector3 = arena.open_world.spawn_at_base()
+		if not _campaign.is_empty():
+			var resume: Vector3 = _campaign.position
+			if arena.open_world.contains_position(resume) and resume.y>=-4.0 and absf(resume.y)<=1400.0:
+				landing = resume
+		await arena.open_world.warm_web_spawn(landing)
+		if touch_mode:
+			_browser_quality.step = 3
+		else:
+			_browser_quality.step = 2
+		get_viewport().scaling_3d_scale = _browser_quality.scale()
+	else:
+		arena.open_world.warm_base()
 	var initial_range: int = arena.zone_at(player.global_position)
 	current_range = -1 if initial_range>=0 else ARENA.RangeId.ATRIUM
 	_sync_zone()
 	_health_changed(player.health)
 	_update_score()
 	_pause(false)
+	if web_start:
+		set_process(true)
+		set_process_input(true)
+		set_process_unhandled_input(true)
+		_browser_startup("ready")
+
+func _browser_startup(stage: String) -> void:
+	if not OS.has_feature("web"):
+		return
+	print("CRACKSHOT WEB BOOT: ",stage)
+	var page := JavaScriptBridge.get_interface("window")
+	if page != null:
+		page.crackshotStage(stage)
 
 func _sync_zone() -> void:
 	var next_zone: int = arena.zone_at(player.global_position)
@@ -294,6 +349,9 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if atlas.visible:
+		if touch_mode and event is InputEventMouse:
+			# Let the map receive true screen positions through normal GUI dispatch.
+			return
 		if event is InputEventKey and event.pressed and event.physical_keycode==KEY_ESCAPE:
 			_set_atlas_open(false)
 		else:
@@ -549,6 +607,8 @@ func _process(delta: float) -> void:
 		return
 	if playing:
 		_update_capture(delta)
+	if is_instance_valid(touch_controls):
+		touch_controls.set_mode(playing and capture_confirmed and not dead and not wheel_open,atlas.visible)
 	_update_wheel_hold()
 	_sync_zone()
 	_update_browser_quality(delta)
@@ -645,6 +705,8 @@ func _set_atlas_open(value: bool) -> void:
 	if atlas.visible==value:
 		return
 	atlas.visible = value
+	if is_instance_valid(touch_controls):
+		touch_controls.set_mode(playing and capture_confirmed and not dead,value)
 	player.clear_pending_mouse_look()
 	arsenal.input_suspended = value or wheel_open
 	if value:
@@ -852,10 +914,15 @@ func _start(use_world_entry: bool = true) -> void:
 	arena.set_ai_active(false)
 	arsenal.active = false
 	play_button.release_focus()
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if touch_mode:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	else:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if OS.has_feature("web"):
+		get_viewport().disable_3d = false
 
 func _update_capture(delta: float) -> void:
-	var captured: bool = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or DisplayServer.get_name() == "headless"
+	var captured: bool = touch_mode or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or DisplayServer.get_name() == "headless"
 	_apply_capture_state(delta, captured)
 
 func _apply_capture_state(delta: float, captured: bool) -> void:
@@ -870,6 +937,9 @@ func _apply_capture_state(delta: float, captured: bool) -> void:
 	if not capture_confirmed:
 		capture_confirmed = true
 		player.active = true
+		if OS.has_feature("web"):
+			arena.set_physics_process(true)
+			print("CRACKSHOT WEB BOOT: deployed into ", RANGE_NAMES[current_range])
 		arena.set_ai_active(true)
 	arming_delay = maxf(0.0, arming_delay - delta)
 	if fire_release_needed and not Input.is_action_pressed(&"fire"):
@@ -930,6 +1000,8 @@ func _range_respawn_pressed() -> void:
 	subhead.text = ["TARGETS RESET", "DUMMIES RESET", "DRILLS RESET", "ENCOUNTERS RESET", "ENCOUNTERS RESET", "MERIDIAN ATRIUM", "STEALTH RESET"][current_range]
 
 func _pause(on_death: bool) -> void:
+	if is_instance_valid(touch_controls):
+		touch_controls.set_mode(false,false)
 	_aim_latched = false
 	player.clear_stance_input()
 	_close_weapon_wheel(false)
@@ -942,6 +1014,8 @@ func _pause(on_death: bool) -> void:
 	player.active = false
 	arsenal.active = false
 	arena.set_ai_active(false)
+	if OS.has_feature("web"):
+		arena.set_physics_process(false)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	hud.hide()
 	menu.show()

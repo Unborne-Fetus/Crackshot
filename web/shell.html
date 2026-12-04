@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#07121c">
 <meta name="description" content="Crackshot: a fast first-person shooter with the Meridian Atrium and eleven dense fortress cities and mountain tunnels in a forty-square-mile alien frontier.">
-<title>Crackshot · Field Test 28 · v0.28.0</title>
+<title>Crackshot · Field Test 28 · v0.28.1</title>
 $GODOT_HEAD_INCLUDE
 <style>
 :root{color-scheme:dark;font-family:system-ui,sans-serif;background:#07121c;color:#ebf8fb}
 *{box-sizing:border-box}
 html,body,canvas{width:100%;height:100%;margin:0;overflow:hidden}
-canvas{display:block;outline:0}
+canvas{display:block;outline:0;touch-action:none;-webkit-user-select:none;user-select:none}
+html,body{overscroll-behavior:none}
 #loading{position:fixed;inset:0;display:grid;place-items:center;padding:20px;background:radial-gradient(ellipse at 70% 5%,#18384b,#07121c 63%)}
 #loading[hidden]{display:none}
 .card{width:min(100%,620px);padding:clamp(23px,6vw,50px);border-radius:18px;border:1px solid #345568;background:#0b1b28;box-shadow:0 24px 100px #040a13aa}
@@ -21,17 +22,19 @@ h1{font-size:clamp(2.8rem,10vw,5.4rem);line-height:1;margin:.26em 0 .16em;letter
 progress{width:100%;height:8px;accent-color:#9bf6ef;border:0}
 .hint{color:#92aeba;font-size:.85rem;margin:18px 0 0;line-height:1.4}
 a{color:#9bf6ef}
+#retry{margin-top:14px;padding:8px 12px;border-radius:7px;border:1px solid #629f9e;background:#13303d;color:#f2ffff;font:inherit;cursor:pointer}
 </style>
 </head>
 <body>
 <canvas id="canvas" tabindex="0" aria-label="Crackshot first-person game">This game needs a browser with WebGL 2 support.</canvas>
 <main id="loading" aria-live="polite">
 <section class="card">
-<div class="kicker">ORIGINAL PROTOTYPE / FIELD TEST 28 / v0.28.0</div>
+<div class="kicker">ORIGINAL PROTOTYPE / FIELD TEST 28 / v0.28.1</div>
 <h1>CRACKSHOT</h1>
 <p id="status">Loading Crackshot…</p>
 <progress id="progress" max="100" aria-label="Loading progress"></progress>
-<p class="hint">Mouse and keyboard required. Use a desktop browser or a connected mouse and keyboard.</p>
+<button id="retry" hidden type="button">Reload game</button>
+<p class="hint">Use mouse and keyboard on desktop, or on-screen controls on phones and tablets.</p>
 <noscript>Enable JavaScript to play.</noscript>
 </section>
 </main>
@@ -51,11 +54,43 @@ a{color:#9bf6ef}
   const loading = document.querySelector("#loading");
   const status = document.querySelector("#status");
   const bar = document.querySelector("#progress");
+  const retry = document.querySelector("#retry");
+  retry.addEventListener("click", () => location.reload());
+  let watchdog;
+  const showWaiting = () => {
+    clearTimeout(watchdog);
+    watchdog = setTimeout(() => {
+      if (document.body.dataset.crackshot === "ready") return;
+      status.textContent = "The game is taking longer than expected. You can wait or reload.";
+      retry.hidden = false;
+    }, 30000);
+  };
   const fail = err => {
-    status.textContent = "Couldn’t start the range: " + (err?.message || err);
+    clearTimeout(watchdog);
+    loading.hidden = false;
+    status.textContent = "Couldn’t start Crackshot: " + (err?.message || err);
     bar.hidden = true;
+    retry.hidden = false;
     document.body.dataset.crackshot = "failed";
   };
+  window.crackshotStage = stage => {
+    if (stage === "ready") {
+      clearTimeout(watchdog);
+      document.body.dataset.crackshot = "ready";
+      loading.hidden = true;
+      canvas.focus({preventScroll:true});
+    } else {
+      document.body.dataset.crackshot = "building";
+      retry.hidden = true;
+      status.textContent = stage + "…";
+      showWaiting();
+    }
+  };
+  canvas.addEventListener("webglcontextlost", () => {
+    fail("the browser lost graphics access. Reload to try again.");
+  });
+  document.body.dataset.crackshot = "loading";
+  showWaiting();
   if (typeof Engine === "undefined") { fail("the game files did not load"); return; }
   const missing = Engine.getMissingFeatures({threads:false});
   if (missing.length) { fail(missing.join(", ")); return; }
@@ -63,16 +98,13 @@ a{color:#9bf6ef}
   engine.startGame({
     canvas,
     onProgress: (loaded, total) => {
-      if (total > 0) {
+      if (document.body.dataset.crackshot === "loading" && total > 0) {
+        showWaiting();
         const percentage = Math.min(100, Math.floor(100 * loaded / total));
         bar.value = percentage;
         status.textContent = percentage < 100 ? "Loading Crackshot… " + percentage + "%" : "Starting Crackshot…";
       }
     }
-  }).then(() => {
-    loading.hidden = true;
-    document.body.dataset.crackshot = "ready";
-    canvas.focus();
   }).catch(fail);
 })();
 </script>

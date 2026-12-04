@@ -10,6 +10,12 @@ const MeridianBase = preload("res://scripts/meridian_base.gd")
 const FrontierLand = preload("res://scripts/frontier_landscape.gd")
 const FrontierOutposts = preload("res://scripts/frontier_outposts.gd")
 const FIELD_FINISH = preload("res://shaders/field_surfaces.gdshader")
+const WEB_INDEX_PATH := "res://generated/basin_index.bin"
+const WEB_INDEX_MAGIC := 0x42415331
+const WEB_INDEX_FIELDS := [&"_peak_bins",&"_basin_bins",&"_trail_bins",&"_site_bins",
+	&"_fort_cells",&"_fort_grade_bins",&"_fort_counts",&"_fort_tile_counts",&"_fort_original_counts",
+	&"_site_cells",&"_site_heights",&"_sign_links",&"_roads",&"_tunnels",&"_tunnel_bins",&"_tunnel_segments",
+	&"_road_bends",&"_route_bins",&"_route_feature_bins",&"_route_feature_positions",&"_proxy_bins"]
 const GEOLOGY = preload("res://scripts/basin_geology.gd")
 const GroundShader = preload("res://shaders/basin_ground.gdshader")
 const Guard = preload("res://scripts/enemy.gd")
@@ -165,7 +171,8 @@ var _fort_live: Dictionary = {}
 var _fort_wounds: Dictionary = {}
 var _fort_original_counts: Dictionary = {}
 var _fort_spawn_tick := 0
-var _stream_pace := 0
+var _web_next_chunk := 0
+var _web_next_coarse := 0
 var _commander: CharacterBody3D
 var _commander_site := -1
 var _commander_hp: Dictionary = {}
@@ -213,11 +220,27 @@ var _structure_groups: Dictionary = {}
 var _structure_bits: Array = []
 var _building: Node3D
 
+var defer_initialization := false
+var initialized := false
+
 func _ready() -> void:
+	if not defer_initialization:
+		initialize()
+
+func initialize(yield_frames: bool=false) -> void:
+	if initialized:
+		return
 	_noise.seed = 427129
 	_noise.frequency = 0.0068
 	_noise.fractal_octaves = 3
-	_index_landscape()
+	if yield_frames:
+		if load_web_index():
+			print("CRACKSHOT WEB BOOT: loaded baked Basin index")
+		else:
+			await _index_landscape(true)
+		await get_tree().process_frame
+	else:
+		_index_landscape()
 	_terrain_mat = ShaderMaterial.new()
 	_terrain_mat.shader = GroundShader
 	for i in 2:
@@ -268,7 +291,13 @@ void fragment() {
 	_lamp.emission = Color("#ffab74")
 	_lamp.emission_energy_multiplier = 0.76
 	_trail_mat = _mat(Color("#7f5876"),1.0)
+	if yield_frames:
+		print("CRACKSHOT WEB BOOT: Basin materials ready")
+		await get_tree().process_frame
 	_create_growth_meshes()
+	if yield_frames:
+		print("CRACKSHOT WEB BOOT: Basin plant meshes ready")
+		await get_tree().process_frame
 	for i in _growth_mesh.size():
 		_growth_faces.append(_growth_mesh[i].get_faces() if i<6 else _flora_species.trunks[i-6])
 	_build_boundaries()
@@ -276,12 +305,33 @@ void fragment() {
 	base.position = _world(HUB_MAP,height_at(HUB_MAP))
 	add_child(base)
 	base.build(func() -> Array: return enemies)
+	initialized = true
+	if yield_frames:
+		print("CRACKSHOT WEB BOOT: Meridian base assembled")
 
 func spawn_at_base() -> Vector3:
 	return base.to_global(MeridianBase.SPAWN_OFFSET)
 
 func warm_base() -> void:
-	update_view(spawn_at_base(),false)
+	if not OS.has_feature("web") or _focus!=_cell(_map(spawn_at_base())):
+		update_view(spawn_at_base(),false)
+
+func warm_web_spawn(at: Vector3) -> void:
+	var center := _cell(_map(at))
+	for y in range(-WALK_RADIUS,WALK_RADIUS+1):
+		for x in range(-WALK_RADIUS,WALK_RADIUS+1):
+			var key := center+Vector2i(x,y)
+			if not _valid_cell(key):
+				continue
+			_ensure_chunk(key)
+			_set_collision(key,true)
+			_set_flora_collision(key,true)
+			await get_tree().process_frame
+	# The walking ring is already installed. Enqueue the rest without
+	# streaming extra outside work ahead of the interactive title.
+	_web_next_chunk = Time.get_ticks_msec()+150
+	_web_next_coarse = Time.get_ticks_msec()+220
+	update_view(at,false)
 
 func _mat(color: Color, rough: float) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -318,7 +368,55 @@ func _index_item(bins: Dictionary, lower: Vector2, upper: Vector2, value: Varian
 				bins[key] = []
 			bins[key].append(value)
 
-func _index_landscape() -> void:
+## The static road/fort index is identical to the native generator and
+## contains no live enemies or save data. Runtime generation is a safe fallback
+## for local editor launches where no browser package has been baked yet.
+func bake_web_index(path: String) -> bool:
+	var fields := {}
+	for key: StringName in WEB_INDEX_FIELDS:
+		fields[String(key)] = get(key)
+	var bytes := var_to_bytes(fields)
+	var packed := bytes.compress(FileAccess.COMPRESSION_DEFLATE)
+	var out := FileAccess.open(path,FileAccess.WRITE)
+	if out == null or packed.is_empty():
+		return false
+	out.store_32(WEB_INDEX_MAGIC)
+	out.store_32(bytes.size())
+	out.store_buffer(packed)
+	out.flush()
+	return out.get_error()==OK
+
+func load_web_index(path: String=WEB_INDEX_PATH) -> bool:
+	if not FileAccess.file_exists(path):
+		return false
+	var file := FileAccess.open(path,FileAccess.READ)
+	if file == null or file.get_32()!=WEB_INDEX_MAGIC:
+		return false
+	var length := file.get_32()
+	if length<1 or length>24*1024*1024:
+		return false
+	var packed := file.get_buffer(file.get_length()-8)
+	var raw := packed.decompress(length,FileAccess.COMPRESSION_DEFLATE)
+	if raw.size()!=length:
+		return false
+	var fields: Variant = bytes_to_var(raw)
+	if not fields is Dictionary:
+		return false
+	for key: StringName in WEB_INDEX_FIELDS:
+		if not fields.has(String(key)) or typeof(fields[String(key)])!=typeof(get(key)):
+			return false
+	if (fields["_site_heights"] as PackedFloat32Array).size()!=POIS.size():
+		return false
+	for key: StringName in WEB_INDEX_FIELDS:
+		var value: Variant = fields[String(key)]
+		match key:
+			&"_tunnels": _tunnels.assign(value)
+			&"_route_feature_positions": _route_feature_positions.assign(value)
+			_: set(key,value)
+	return true
+
+func _index_landscape(yield_frames: bool=false) -> void:
+	var slice_start := Time.get_ticks_msec()
 	for peak: Vector4 in PEAKS:
 		var at := Vector2(peak.x, peak.y)
 		_index_item(_peak_bins, at-Vector2.ONE*peak.z, at+Vector2.ONE*peak.z, peak)
@@ -373,9 +471,15 @@ func _index_landscape() -> void:
 		_index_features(bend,b)
 		_sign_links[edge[0]].append(edge[1])
 		_sign_links[edge[1]].append(edge[0])
+		if yield_frames and Time.get_ticks_msec()-slice_start>9:
+			await get_tree().process_frame
+			slice_start = Time.get_ticks_msec()
 	for index: int in FORT_IDS:
 		_index_fort_garrison(index)
 		_index_fort_skyline(index)
+		if yield_frames and Time.get_ticks_msec()-slice_start>9:
+			await get_tree().process_frame
+			slice_start = Time.get_ticks_msec()
 
 func fort_index_at(p: Vector2) -> int:
 	for i: int in _fort_cells.get(_cell(p),_empty):
@@ -1025,15 +1129,21 @@ func update_view(player_position: Vector3, ai_enabled: bool) -> void:
 						_stream_queue.append(key)
 	# Web workloads share one main thread. Keep collision synchronous
 	# only for the immediate walk ring; spend one distant job at most.
-	_stream_pace = posmod(_stream_pace+1,3)
 	var web := OS.has_feature("web")
-	if not _stream_queue.is_empty() and (not web or _stream_pace!=0):
+	var now := Time.get_ticks_msec()
+	if not _stream_queue.is_empty() and (not web or now >= _web_next_chunk):
+		if web:
+			_web_next_chunk = now+85
 		var key: Vector2i = _stream_queue.pop_front()
 		_ensure_chunk(key)
 		var diff: Vector2i = (key-center).abs()
 		if maxi(diff.x,diff.y)<=SHOT_RADIUS:
 			_set_collision(key,true)
-	if not web or _stream_pace==0:
+		if web:
+			_web_next_coarse = maxi(_web_next_coarse,now+35)
+	if not web or now >= _web_next_coarse:
+		if web:
+			_web_next_coarse = now+135
 		_step_coarse(center)
 	_stream_fort_garrison(player_position,center)
 	_stream_commander(player_position)

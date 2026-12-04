@@ -1,3 +1,6 @@
 .godot/
 build/
 .DS_Store
+
+# Generated Web land index. Rebuilt from the current world for each export.
+/generated/

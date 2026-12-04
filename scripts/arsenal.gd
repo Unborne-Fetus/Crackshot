@@ -93,6 +93,7 @@ var _grenade_release_visual := 0.0
 var _grenade_rolled_visual := false
 var _last_shield_visual := 0.0
 var _shield_raise_visual := 0.0
+var touch_input := false
 var input_suspended: bool = false:
 	set(value):
 		input_suspended = value
@@ -414,7 +415,7 @@ func _physics_process(delta: float) -> void:
 	if not active:
 		return
 	_role_clock += delta
-	var has_pointer: bool = is_instance_valid(_camera) and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not input_suspended
+	var has_pointer: bool = is_instance_valid(_camera) and (touch_input or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED) and not input_suspended
 	if has_pointer:
 		# Changing weapons wins over a pending trigger on the outgoing weapon.
 		for i: int in range(WEAPON_ACTIONS.size()):

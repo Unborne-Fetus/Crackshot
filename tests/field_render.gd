@@ -45,10 +45,14 @@ func _run() -> void:
 	root.add_child(camera)
 	camera.make_current()
 	var arch: Vector2 = World.HUB_MAP+World.EROSION_LANDMARKS[0][0]
-	var survey := world._world(arch-Vector2(128,165),94.0) as Vector3
-	for i in 10:
+	var lookout: Vector2 = arch-Vector2(139,209)
+	var ridge := 0.0
+	for i in 12:
+		ridge=maxf(ridge,world.height_at(lookout.lerp(arch,float(i)/12.0)))
+	var survey: Vector3 = world._world(lookout,ridge+65.0)
+	for i in 15:
 		world.update_view(survey,false)
-	await _capture(camera,survey,world._world(arch,72.0),"01-basin-lookout")
+	await _capture(camera,survey,world._world(arch,world.height_at(arch)+65.0),"01-basin-lookout")
 	var site: Vector2 = World.POIS[0][1]
 	var city_view: Vector3 = world._world(site+Vector2(91.0,-238.0),world.height_at(site)+141.0)
 	for i in 9:
@@ -64,24 +68,37 @@ func _run() -> void:
 	await _capture(camera,underground,world._world(entry+run.dir*40.0,Bore.deck(run,distance+40.0)+2.8),"03-transit-bore")
 	# Isolate actors on existing terrain so the capture shows the real game meshes and shaders.
 	var point: Vector2 = World.HUB_MAP + Vector2(82.0,247.0)
-	var tape: Vector3 = world._world(point,world.height_at(point))
+	var platform_y: float = world.height_at(point)
+	for ix in [-16.0,0.0,16.0]:
+		for iy in [-16.0,0.0,16.0]:
+			platform_y = maxf(platform_y,world.height_at(point+Vector2(ix,iy)))
+	var tape: Vector3 = world._world(point,platform_y+12.0)
 	for i in 10:
 		world.update_view(tape,false)
+	var platform := MeshInstance3D.new()
+	var deck := BoxMesh.new()
+	deck.size = Vector3(11.5,.4,7.2)
+	var matte := StandardMaterial3D.new()
+	matte.albedo_color = Color("#564f44")
+	deck.material = matte
+	platform.mesh = deck
+	platform.position = tape+Vector3(0,-.20,1.55)
+	world.add_child(platform)
 	var facing := Vector3(0,0,-1)
 	for kind in 3:
 		var actor := Fauna.new()
-		actor.position = tape + Vector3(-3.4+kind*3.2,0.43,0)
+		actor.position = tape + Vector3(-3.4+kind*3.2,0.08,0)
 		actor.configure(kind,actor.position,null)
 		world.add_child(actor)
-		actor.rotation.y = 2.53
+		actor.rotation.y = .46
 		actor.set_physics_process(false)
 		var guard := Guard.new()
 		guard.exterior_creature = true
 		guard.remnant_archetype = kind
 		guard.set_meta(&"encounter_id","17001:%d"%kind)
-		guard.position = tape + Vector3(-3.4+kind*3.2,0.65,3.1)
+		guard.position = tape + Vector3(-3.4+kind*3.2,0.08,2.85)
 		world.add_child(guard)
-		guard.rotation.y = 2.82
+		guard.rotation.y = .28
 		guard.set_physics_process(false)
 	await _capture(camera,tape+facing*12.2+Vector3.UP*3.2,tape+Vector3.UP*1.53,"04-fauna-and-remnants")
 	if failures==0:
