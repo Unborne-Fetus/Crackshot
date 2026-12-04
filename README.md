@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 42 (v0.42.0)
+
+- Outpost and hub shutters lift in about a fifth of a second and start early for an approaching motorcycle.
+
 ## Field Test 41 (v0.41.0)
 
 - Motorcycle rams carve a local opening through breakable walls and retain 75% of approach speed after breaching or defeating an enemy. Solid scenery still blocks the bike.

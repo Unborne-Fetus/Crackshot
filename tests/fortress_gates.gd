@@ -57,9 +57,9 @@ func _run() -> void:
 		expect(gate.find_children("*","MultiMeshInstance3D",true,false).size()==3,
 			"side %d gate art and indicators use three batches"%i)
 		probe.global_position=gate.to_global(Vector3(0,1,sign_dir*(GATE.OPEN_DEPTH-1.0)))
-		await _settle(45)
+		await _settle(13)
 		expect(_cross(gate,1.4).is_empty() and _cross(gate,6.0).is_empty() and gate._light_state==2,
-			"side %d approach raises actual shutter collider above road"%i)
+			"side %d approach raises actual shutter collider in under a quarter second"%i)
 		probe.global_position=gate.to_global(Vector3(11.1,1,0))
 		probe.active=false
 		await _settle(205)
@@ -107,6 +107,21 @@ func _run() -> void:
 	Input.action_release(&"sprint")
 	expect(agent.position.z<hall-6.0 and absf(agent.position.y)<.2,
 		"actual player sprints from the road through the automatic shutter and onto the inner road")
+	agent.reset_player(Vector3(0,.08,hall+36.0))
+	agent.set_traversal_mode(&"motorcycle")
+	await _settle(210)
+	expect(agent.use_traversal(),"actual motorcycle mounts before the approach")
+	agent.velocity = Vector3.FORWARD*PLAYER.MOTORCYCLE_SPEED
+	Input.action_press(&"move_forward")
+	var slowest := PLAYER.MOTORCYCLE_SPEED
+	for i in 44:
+		await _settle(1)
+		slowest = minf(slowest,agent.motorcycle_speed())
+		if agent.position.z<hall-6.0:
+			break
+	Input.action_release(&"move_forward")
+	expect(agent.position.z<hall-6.0 and slowest>PLAYER.MOTORCYCLE_SPEED*.98,
+		"full-speed motorcycle crosses the initially closed shutter without losing speed: %.1f m/s at %.2f" % [slowest,agent.position.z-hall])
 	if misses==0:
 		print("FORTRESS GATES PASS: four streamed shutters, solid lintels, bidirectional sensors, occupancy safety, real sprint traversal")
 	quit(int(misses>0))

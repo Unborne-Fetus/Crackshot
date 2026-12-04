@@ -9,7 +9,7 @@ const HOLD := 1.65
 const LEAF_BOTTOM := -0.74
 const HEAD_CLEAR := 8.25
 const LIFT_TRAVEL := HEAD_CLEAR-LEAF_BOTTOM+.38
-const OPEN_RATE := 1.86
+const OPEN_RATE := 5.5
 const CLOSE_RATE := .76
 const PORTAL := "PRESSURE ENTRY"
 
@@ -30,11 +30,13 @@ var _lights_mesh: MultiMeshInstance3D
 var _player: Node3D
 var _sweep: Area3D
 var _extension := 0.0
+var _drive_half_width := 0.0
 var _hold := 0.0
 var _light_state := -1
 var _struct: Array = [[],[]]
 
 func build(half_width:float,wall_height:float,sector:String) -> void:
+	_drive_half_width = half_width-.85
 	_frame=StaticBody3D.new()
 	_frame.name="GateArmoredFrame"
 	_frame.collision_layer=1
@@ -133,6 +135,8 @@ func _physics_process(delta: float) -> void:
 		var p := to_local(_player.global_position)
 		var inside_height := p.y>-2.2 and p.y<HEAD_CLEAR+.4
 		var approaching := inside_height and absf(p.x)<=OPEN_HALF_WIDTH and absf(p.z)<OPEN_DEPTH
+		if inside_height and not approaching and _player.has_method(&"approaching_gate"):
+			approaching = bool(_player.call(&"approaching_gate",global_basis,p,_drive_half_width))
 		clear=not (inside_height and absf(p.x)<OPEN_HALF_WIDTH-.33 and absf(p.z)<2.35)
 		sensor=approaching and (_player.get("active")!=false or not clear)
 	if _extension>.005 and is_instance_valid(_sweep) and _sweep.has_overlapping_bodies():

@@ -225,6 +225,16 @@ func _set_motorcycle_active(riding: bool) -> void:
 func motorcycle_speed() -> float:
 	return Vector2(velocity.x, velocity.z).length() if motorcycle_active else 0.0
 
+## Earlier, directional request for a gate in the path of a fast bike.
+func approaching_gate(gate_basis: Basis, gate_space: Vector3, half_width: float) -> bool:
+	if not active or not motorcycle_active:
+		return false
+	var travel := gate_basis.inverse()*Vector3(velocity.x,0.0,velocity.z)
+	if absf(travel.z)<9.0:
+		return false
+	var crossing := -gate_space.z/travel.z
+	return crossing>0.0 and crossing<.38 and absf(gate_space.x+crossing*travel.x)<half_width
+
 func use_traversal() -> bool:
 	if not active or _finisher_locked:
 		return false

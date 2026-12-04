@@ -387,13 +387,16 @@ func _physics_process(delta: float) -> void:
 	open_world.update_view(at, _ai_requested and zone!=RangeId.RACETRACK)
 	for door in _doors:
 		var local := door.body.to_local(at)
-		if absf(local.x) < 7.6 and absf(local.z) < 4.75 and absf(local.y) < 9.0:
+		var close := absf(local.x) < 7.6 and absf(local.z) < 6.5
+		var bike_approaching := absf(local.y) < 9.0 and not close and _player.has_method(&"approaching_gate") \
+			and bool(_player.call(&"approaching_gate",door.body.global_basis,local,4.9))
+		if absf(local.y) < 9.0 and (close or bike_approaching):
 			door.hold = 1.15
 		else:
 			door.hold = maxf(0.0, door.hold - delta)
 		var desired := 1.0 if door.hold > 0.0 else 0.0
 		if not is_equal_approx(door.open_amount, desired):
-			door.open_amount = move_toward(door.open_amount, desired, delta * (1.64 if desired > 0.0 else 0.93))
+			door.open_amount = move_toward(door.open_amount, desired, delta * (4.8 if desired > 0.0 else 0.93))
 			door.body.position.y = door.closed_y + smoothstep(0.0, 1.0, door.open_amount) * 5.25
 
 func reset_arena() -> void:
