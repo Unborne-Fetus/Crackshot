@@ -9,6 +9,11 @@ const MPS_TO_MPH := 2.23693629
 const MOTION_LAYER := 20
 const MIRROR_INTERVAL := .16
 const MIRROR_GLASS := preload("res://shaders/motorcycle_mirror.gdshader")
+const CHASSIS_FINISH := preload("res://shaders/motorcycle_body_finish.gdshader")
+# These anchor only the cosmetic wheel nodes. Player physics retain their
+# own fixed root, ground contacts, steering solution and camera.
+const FRONT_VISUAL_AXLE := Vector3(0,.333,-1.57)
+const REAR_VISUAL_AXLE := Vector3(0,.334,.81)
 
 var _assembly: Node3D
 var _fork: Node3D
@@ -48,6 +53,8 @@ var _impact_dip := 0.0
 var _back_angle := 0.0
 var _front_angle := 0.0
 var _mesh_cache: Dictionary = {}
+# Allows the comparison fixture to instantiate the byte-exact original art.
+var use_sugilite_finish := true
 
 func _ready() -> void:
 	name = "MotorcyclePresentation"
@@ -156,76 +163,56 @@ func _start_loop(node: AudioStreamPlayer,key: StringName) -> void:
 
 func _build_chassis() -> void:
 	_assembly = _joint(self,"Chassis",Vector3.ZERO)
-	var lacquer := _paint("#45786e",.36,.36)
-	var lacquer_dark := _paint("#324f50",.52,.42)
-	var anodized := _paint("#a6bdb5",.64,.36)
-	var rim := _paint("#586366",.68,.49)
-	var gunmetal := _paint("#242d31",.48,.61)
+	var factory_lacquer := _paint("#45786e",.36,.36)
+	var factory_dark := _paint("#324f50",.52,.42)
+	var dial_trim := _paint("#a6bdb5",.64,.36)
+	var factory_rim := _paint("#586366",.68,.49)
+	var dial_housing := _paint("#242d31",.48,.61)
+	var lacquer: Material = _chassis_finish(true,1.0,.222) if use_sugilite_finish else factory_lacquer
+	var lacquer_dark: Material = _chassis_finish(true,.76,.243) if use_sugilite_finish else factory_dark
+	var anodized: Material = _chassis_finish(false,1.0,.269) if use_sugilite_finish else dial_trim
+	var rim: Material = _chassis_finish(false,.81,.342) if use_sugilite_finish else factory_rim
+	var gunmetal: Material = _chassis_finish(false,.51,.414) if use_sugilite_finish else dial_housing
 	var rubber := _paint("#222629",.02,.89)
 	var tread := _paint("#30383b",.02,.79)
 	var hide := _paint("#242b31",.01,.86)
 	var stitch := _paint("#697677",.02,.90)
 	var flightcloth := _paint("#303e3d",.03,.89)
 	var brass := _paint("#c29456",.60,.49)
+	var exterior_trim: Material = anodized if use_sugilite_finish else brass
 	var glow := _paint("#962d39",.14,.46,Color("#ff5968"),.42)
 	var lens := _paint("#c1d6c2",.28,.30,Color("#e3ffd2"),.44)
 	var cyan := _paint("#69a8a2",.29,.45,Color("#8af9e6"),.42)
-	# Curved tapered tank and saddle. X/Y half-extents retain the shoulder
-	# shape as the body narrows towards the front triple clamp.
-	_loft(_assembly,"FuelTank",[
-		Vector4(-.21,1.035,.113,.089),
-		Vector4(-.32,1.071,.205,.142),
-		Vector4(-.50,1.131,.245,.144),
-		Vector4(-.72,1.131,.232,.133),
-		Vector4(-.91,1.101,.157,.100),
-		Vector4(-1.00,1.078,.088,.070)],lacquer)
-	_loft(_assembly,"RiderSaddle",[
-		Vector4(-.29,.922,.093,.055),
-		Vector4(-.12,.910,.135,.055),
-		Vector4(.21,.936,.158,.052),
-		Vector4(.48,.973,.135,.056),
-		Vector4(.67,1.012,.078,.038)],hide)
-	_loft(_assembly,"TailFairing",[
-		Vector4(.18,.847,.110,.086),Vector4(.38,.868,.147,.094),
-		Vector4(.66,.921,.099,.064),Vector4(.77,.928,.068,.043)],lacquer_dark)
-	_rod(_assembly,"TankCap",Vector3(0,1.253,-.59),Vector3(0,1.294,-.59),.058,.053,anodized)
-	_rod(_assembly,"TankCapInset",Vector3(0,1.288,-.59),Vector3(0,1.301,-.59),.038,.037,gunmetal)
-	_box(_assembly,"TailLamp",Vector3(0,.932,.763),Vector3(.132,.048,.039),glow)
-	# Cradle and two finned engine cylinders.
-	for side: float in [-1.0,1.0]:
-		var mid := Vector3(side*.193,.545,-.22)
-		_rod(_assembly,"Trellis",Vector3(side*.19,.90,-.71),mid,.038,.033,lacquer_dark)
-		_rod(_assembly,"TrellisLower",mid,Vector3(side*.14,.72,.39),.036,.031,lacquer_dark)
-		_rod(_assembly,"UpperFrame",Vector3(side*.14,.81,.37),Vector3(side*.16,1.00,-.72),.032,.034,gunmetal)
-		_rod(_assembly,"RearSwingArm",Vector3(side*.14,.57,-.04),Vector3(side*.136,.334,.65),.042,.040,rim)
-		_rod(_assembly,"RearDamper",Vector3(side*.124,.84,.34),Vector3(side*.127,.48,.50),.046,.032,anodized)
-		_rod(_assembly,"FootPeg",Vector3(side*.165,.53,.13),Vector3(side*.284,.53,.13),.026,.024,rubber)
-		_box(_assembly,"TankGraphics",Vector3(side*.213,1.153,-.604),Vector3(.019,.013,.290),brass,Vector3(0,side*-.13,0))
-		_box(_assembly,"SaddleStitch",Vector3(side*.127,.948,-.01),Vector3(.009,.008,.21),stitch)
-	_box(_assembly,"Crankcase",Vector3(0,.535,-.27),Vector3(.304,.23,.46),gunmetal,Vector3(-.08,0,0))
-	for idx in 5:
-		var y := .622+idx*.030
-		_box(_assembly,"CylinderCoolingFin",Vector3(0,y,-.290+float(idx)*-.019),Vector3(.287-float(idx)*.008,.014,.27),rim)
-	_rod(_assembly,"ExhaustHeader",Vector3(.182,.68,-.40),Vector3(.216,.51,-.09),.039,.038,rim)
-	_rod(_assembly,"ExhaustPipe",Vector3(.215,.51,-.10),Vector3(.218,.527,.36),.039,.039,rim)
-	_rod(_assembly,"ExhaustMuffler",Vector3(.218,.525,.30),Vector3(.224,.642,.72),.063,.059,gunmetal)
-	_rod(_assembly,"ExhaustOutlet",Vector3(.224,.635,.698),Vector3(.226,.651,.75),.044,.047,rubber)
-	_rear_rim=_wheel(_assembly,"RearWheel",Vector3(0,.334,.65),.334,.168,rubber,tread,rim,anodized)
-	var front := Vector3(0,.333,-1.27)
+	var smoked_steel: Material = _chassis_finish(false,.26,.46) if use_sugilite_finish else dial_housing
+	var saddle := _paint("#674734",.01,.77)
+	_build_bobber_body(lacquer,lacquer_dark,saddle,smoked_steel,gunmetal,rim,anodized,
+		rubber,stitch,glow,exterior_trim)
+	_rear_rim=_wheel(_assembly,"RearWheel",REAR_VISUAL_AXLE,.334,.253,rubber,tread,rim,anodized)
+	var front := FRONT_VISUAL_AXLE
 	_fork = _joint(_assembly,"SteerableFront",Vector3(0,1.06,-.90))
 	var axle := front-_fork.position
-	_front_rim=_wheel(_fork,"FrontWheel",axle,.333,.115,rubber,tread,rim,anodized)
+	_front_rim=_wheel(_fork,"FrontWheel",axle,.333,.204,rubber,tread,rim,anodized)
 	for side: float in [-1,1]:
-		var up := Vector3(side*.13,.088,-.026)
-		var low := axle+Vector3(side*.118,0,0)
-		_rod(_fork,"ForkOuter",up,low.lerp(up,.38),.042,.044,anodized)
-		_rod(_fork,"ForkInner",low.lerp(up,.42),low,.027,.031,brass)
-	_rod(_fork,"ForkCrown",Vector3(-.155,.062,-.035),Vector3(.155,.062,-.035),.047,.047,gunmetal)
+		var up := Vector3(side*.168,.103,.026)
+		var low := axle+Vector3(side*.150,0,0)
+		_rod(_fork,"ForkOuter",up,low.lerp(up,.39),.062,.063,smoked_steel)
+		_rod(_fork,"ForkInner",low.lerp(up,.44),low,.043,.045,anodized)
+	# Longer raked stanchions stay linked to the original steerable pivot.
+	# A modest lower bridge ties the wider reach together visibly.
+	var bridge_y := axle.y*.55+.036
+	var bridge_z := axle.z*.55+.045
+	_rod(_fork,"RakeBridge",Vector3(-.141,bridge_y,bridge_z),Vector3(.141,bridge_y,bridge_z),
+		.031,.031,gunmetal)
+	_rod(_fork,"ForkCrown",Vector3(-.201,.080,.012),Vector3(.201,.080,.012),.055,.055,smoked_steel)
 	# Real front mudguard follows the arc of the wheel.
-	_fender(_fork,axle+.008*Vector3.UP,.363,.165,lacquer)
-	_fender(_assembly,Vector3(0,.357,.65),.359,.18,lacquer_dark)
-	_rod(_fork,"HeadlampHousing",Vector3(0,.094,-.224),Vector3(0,.124,-.362),.114,.095,gunmetal)
-	_rod(_fork,"HeadlampLens",Vector3(0,.123,-.345),Vector3(0,.127,-.375),.087,.081,lens)
+	_fender(_fork,axle+.006*Vector3.UP,.371,.239,lacquer,-1.01,1.10,.048)
+	_fender(_assembly,REAR_VISUAL_AXLE+.001*Vector3.UP,.374,.286,lacquer_dark,-.93,1.15,.056)
+	# Between the crown and headlamp shell so the cutaway side view
+	# shows an actual mounted lamp rather than a floating cylinder.
+	for side: float in [-1.0,1.0]:
+		_rod(_fork,"HeadlampStay",Vector3(side*.103,.077,.004),Vector3(side*.061,.109,-.255),.021,.017,smoked_steel)
+	_rod(_fork,"HeadlampHousing",Vector3(0,.104,-.230),Vector3(0,.124,-.355),.100,.090,smoked_steel)
+	_rod(_fork,"HeadlampLens",Vector3(0,.123,-.349),Vector3(0,.127,-.375),.078,.075,lens)
 	_rod(_fork,"HandlebarCross",Vector3(-.189,.171,.024),Vector3(.189,.171,.024),.027,.027,gunmetal)
 	for side: float in [-1.0,1.0]:
 		var wrist := Vector3(side*.29,.196,.073)
@@ -252,8 +239,8 @@ func _build_chassis() -> void:
 	# looking away along the fender. Black recess and monochrome type keep
 	# the number readable in daylight, shade, and tunnel lighting.
 	cluster.rotation.x = .93
-	_rod(cluster,"DialHousing",Vector3(0,-.024,0),Vector3(0,.027,0),.121,.125,gunmetal)
-	_rod(cluster,"DialBezel",Vector3(0,.024,0),Vector3(0,.034,0),.124,.121,anodized)
+	_rod(cluster,"DialHousing",Vector3(0,-.024,0),Vector3(0,.027,0),.121,.125,dial_housing)
+	_rod(cluster,"DialBezel",Vector3(0,.024,0),Vector3(0,.034,0),.124,.121,dial_trim)
 	_rod(cluster,"DialFace",Vector3(0,.034,0),Vector3(0,.038,0),.113,.113,rubber)
 	for i in 9:
 		var at := float(i)/8.0
@@ -268,6 +255,103 @@ func _build_chassis() -> void:
 	_cluster_text(cluster,"SpeedUnits","MPH",Vector3(0,.044,.086),.00082,30,Color("#9bbbb0"))
 	_mark_bike_visuals(_assembly)
 	_pose_rider_arms()
+
+func _build_bobber_body(stone: Material,shade: Material,saddle: Material,
+		dark_steel: Material,block: Material,milled: Material,bright: Material,
+		rubber: Material,seam: Material,red_light: Material,badge: Material) -> void:
+	# A high teardrop crown falls toward the open steering head. Rear
+	# lower edge and short pinched nose let the frame read beside the tank.
+	_loft(_assembly,"FuelTank",[
+		Vector4(-.104,1.022,.088,.073),
+		Vector4(-.286,1.081,.187,.126),
+		Vector4(-.464,1.157,.268,.169),
+		Vector4(-.665,1.190,.306,.174),
+		Vector4(-.828,1.156,.245,.137),
+		Vector4(-.970,1.111,.137,.092),
+		Vector4(-1.120,1.047,.042,.047)],stone)
+	_rod(_assembly,"TankCap",Vector3(0,1.343,-.658),Vector3(0,1.383,-.658),.060,.056,bright)
+	_rod(_assembly,"TankCapInset",Vector3(0,1.381,-.658),Vector3(0,1.393,-.658),.041,.041,dark_steel)
+	# The original rider's pelvis remains seated at y=.915-.985 and the
+	# short saddle kicks up only at the tail; it never moves the rider rig.
+	_loft(_assembly,"SaddleSubframe",[
+		Vector4(-.21,.901,.073,.036),Vector4(-.1,.894,.140,.040),
+		Vector4(.10,.890,.172,.040),Vector4(.27,.935,.150,.041),
+		Vector4(.36,.961,.089,.038)],dark_steel)
+	_loft(_assembly,"RiderSaddle",[
+		Vector4(-.217,.922,.065,.027),Vector4(-.11,.924,.125,.035),
+		Vector4(.05,.927,.155,.034),Vector4(.20,.943,.153,.034),
+		Vector4(.304,.974,.123,.028),Vector4(.363,.986,.059,.021)],saddle)
+	_loft(_assembly,"TailFairing",[
+		Vector4(.34,.820,.113,.063),Vector4(.49,.804,.145,.054),
+		Vector4(.67,.783,.109,.052),Vector4(.782,.749,.068,.033)],shade)
+	_box(_assembly,"TailLamp",Vector3(0,.755,.784),Vector3(.127,.032,.031),red_light)
+	for side: float in [-1.0,1.0]:
+		_side_panel(side,stone)
+		var mid := Vector3(side*.198,.452,-.336)
+		_rod(_assembly,"CradleFront",Vector3(side*.165,1.033,-.973),mid,.061,.053,dark_steel)
+		_rod(_assembly,"CradleLower",mid,Vector3(side*.168,.486,.311),.053,.045,dark_steel)
+		_rod(_assembly,"UpperFrame",Vector3(side*.146,.854,.491),Vector3(side*.184,1.028,-.864),.046,.048,dark_steel)
+		_rod(_assembly,"RearSwingArm",Vector3(side*.184,.483,.118),REAR_VISUAL_AXLE+Vector3(side*.179,0,0),.063,.055,dark_steel)
+		_rod(_assembly,"RearDamper",Vector3(side*.152,.777,.392),Vector3(side*.153,.442,.682),.047,.034,block)
+		_rod(_assembly,"FenderStay",Vector3(side*.209,.414,.749),Vector3(side*.136,.659,.704),.020,.018,dark_steel)
+		_rod(_assembly,"FootPeg",Vector3(side*.165,.53,.13),Vector3(side*.284,.53,.13),.026,.024,rubber)
+		_box(_assembly,"TankGraphics",Vector3(side*.295,1.189,-.695),Vector3(.016,.012,.159),badge,Vector3(0,side*-.18,0))
+		_rod(_assembly,"SaddleStitch",Vector3(side*.112,.938,-.053),Vector3(side*.142,.957,.199),.0045,.0045,seam)
+	_engine_block(dark_steel,block,milled)
+
+func _side_panel(side:float,stone: Material) -> void:
+	## One low-poly sculpted cover per side with an angular leading edge.
+	var shape := SurfaceTool.new()
+	shape.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var points := [
+		Vector3(side*.172,.885,-.148),Vector3(side*.186,.879,.290),
+		Vector3(side*.194,.659,.105),Vector3(side*.194,.700,-.114)]
+	var dome := Vector3(side*.247,.809,.089)
+	for i in 4:
+		var next := (i+1)%4
+		var tri := [points[i],dome,points[next]] if side>0.0 else [points[i],points[next],dome]
+		for vertex: Vector3 in tri:
+			shape.add_vertex(vertex)
+	shape.generate_normals()
+	_part(_assembly,"SugiliteSideCover",shape.commit(),stone,Vector3.ZERO)
+
+func _engine_block(dark_steel: Material,body:Material,edge:Material) -> void:
+	# Stylized V silhouette in profile, independent of the player's movement.
+	# Layered finishes give the fin edges and round center a separate read.
+	var pivot := Vector3(0,.531,-.304)
+	_rod(_assembly,"LowerEngineCase",Vector3(-.204,.525,-.288),Vector3(.204,.525,-.288),
+		.181,.176,dark_steel)
+	for lobe in 2:
+		var sign_z := -1.0 if lobe==0 else 1.0
+		var direction := Vector3(0,.875,sign_z*.49).normalized()
+		var length := .317
+		var hub := pivot+direction*.081+Vector3(0,0,sign_z*.023)
+		_rod(_assembly,"VeeCylinderBarrel",hub,hub+direction*length,.128,.104,body)
+		var roll := atan2(direction.z,direction.y)
+		for k in 5:
+			var t := .060 + float(k)*.043
+			var w := .336 - float(k)*.012
+			_box(_assembly,"VeeCoolingFin",hub+direction*t,Vector3(w,.023,.228),edge,Vector3(roll,0,0))
+		_box(_assembly,"RockerCover",hub+direction*.319,Vector3(.348,.082,.183),dark_steel,Vector3(roll,0,0))
+		_box(_assembly,"RockerCap",hub+direction*.357,Vector3(.292,.025,.151),edge,Vector3(roll,0,0))
+	for side: float in [-1.0,1.0]:
+		_rod(_assembly,"VeeCenterCover",Vector3(side*.156,.657,-.332),Vector3(side*.248,.657,-.332),.171,.165,dark_steel)
+		_rod(_assembly,"VeeCoverBand",Vector3(side*.248,.657,-.332),Vector3(side*.267,.657,-.332),.165,.157,edge)
+		_rod(_assembly,"VeeCoverFace",Vector3(side*.263,.657,-.332),Vector3(side*.281,.657,-.332),.139,.137,body)
+		_rod(_assembly,"VeeCoverCenter",Vector3(side*.279,.657,-.332),Vector3(side*.289,.657,-.332),.049,.046,dark_steel)
+	# Paired low sweeps read clearly past the case, then terminate near the
+	# same rear axle position. All elements are draw meshes, not colliders.
+	for route in 2:
+		var height := .307+float(route)*.119
+		var inlet := Vector3(.149,.703,-.549+float(route)*.383)
+		var knee := Vector3(.286,height+.088,-.455+float(route)*.420)
+		var sweep := Vector3(.318,height,-.195+float(route)*.368)
+		var outlet := Vector3(.340,height+.014,.788+float(route)*.020)
+		_rod(_assembly,"SweepHeader",inlet,knee,.038,.035,body)
+		_rod(_assembly,"SweepBend",knee,sweep,.043,.049,body)
+		_rod(_assembly,"TwinExhaust",sweep,outlet,.059,.061,dark_steel)
+		_rod(_assembly,"TwinExhaustRing",outlet-Vector3.BACK*.031,outlet+Vector3.BACK*.015,.061,.061,edge)
+		_rod(_assembly,"TwinExhaustOutlet",outlet+Vector3.BACK*.012,outlet+Vector3.BACK*.023,.047,.047,dark_steel)
 
 func _cluster_text(parent: Node3D,label: String,copy: String,at: Vector3,size: float,points: int,ink: Color) -> Label3D:
 	var glyph := Label3D.new()
@@ -501,8 +585,8 @@ func _wheel(parent: Node3D,label: String,at: Vector3,radius: float,width: float,
 	tread.scale.y=width/(rubber.outer_radius-rubber.inner_radius)
 	for side: float in [-1,1]:
 		var flange := TorusMesh.new()
-		flange.inner_radius=radius*.715
-		flange.outer_radius=radius*.802
+		flange.inner_radius=radius*.701
+		flange.outer_radius=radius*.822
 		flange.rings=24
 		flange.ring_segments=6
 		_part(pivot,"AlloyRimFlange",flange,metal,Vector3(side*width*.36,0,0)).rotation.z=PI*.5
@@ -512,7 +596,10 @@ func _wheel(parent: Node3D,label: String,at: Vector3,radius: float,width: float,
 		var a := TAU*float(i)/7.0
 		var at_edge := Vector3(0,sin(a)*radius*.74,cos(a)*radius*.74)
 		var at_hub := Vector3(0,sin(a+.31)*.049,cos(a+.31)*.049)
-		_rod(pivot,"CastSpoke",at_hub,at_edge,.023,.010,metal)
+		var fork_at := at_hub.lerp(at_edge,.60)
+		var partner := Vector3(0,sin(a+.17)*radius*.74,cos(a+.17)*radius*.74)
+		_rod(pivot,"CastSpoke",at_hub,at_edge,.029,.017,metal)
+		_rod(pivot,"CastSpokeFork",fork_at,partner,.018,.013,metal)
 	# Radial tread blocks are one multimesh draw instead of dozens of nodes.
 	var mesh := BoxMesh.new()
 	mesh.size=Vector3(width*.73,.013,.044)
@@ -532,17 +619,17 @@ func _wheel(parent: Node3D,label: String,at: Vector3,radius: float,width: float,
 	pivot.add_child(pattern)
 	return pivot
 
-func _fender(parent: Node3D,center: Vector3,radius: float,width: float,paint: Material) -> void:
+func _fender(parent: Node3D,center: Vector3,radius: float,width: float,paint: Material,begin: float,end: float,edge_drop: float) -> void:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in 12:
-		var a := lerpf(-.93,1.23,float(i)/12.0)
-		var b := lerpf(-.93,1.23,float(i+1)/12.0)
+		var a := lerpf(begin,end,float(i)/12.0)
+		var b := lerpf(begin,end,float(i+1)/12.0)
 		for side: float in [-1,1]:
 			var pa := center+Vector3(0,cos(a)*radius,sin(a)*radius)
 			var pb := center+Vector3(0,cos(b)*radius,sin(b)*radius)
-			var qa := pa+Vector3(side*width*.5,-.034,0)
-			var qb := pb+Vector3(side*width*.5,-.034,0)
+			var qa := pa+Vector3(side*width*.5,-edge_drop,0)
+			var qb := pb+Vector3(side*width*.5,-edge_drop,0)
 			var points := [pa,pb,qa,pb,qb,qa] if side<0 else [pa,qa,pb,pb,qa,qb]
 			for p: Vector3 in points:
 				surface.add_vertex(p)
@@ -610,6 +697,14 @@ func _rod(parent: Node3D,label: String,a: Vector3,b: Vector3,r1: float,r2: float
 	var d := b-a
 	var node := _part(parent,label,_mesh_cache[key],material,(a+b)*.5)
 	node.basis=Basis(Quaternion(Vector3.UP,d.normalized())).scaled_local(Vector3(1.0,d.length(),1.0))
+
+func _chassis_finish(stone: bool,value: float,rough: float) -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader=CHASSIS_FINISH
+	material.set_shader_parameter(&"sugilite",stone)
+	material.set_shader_parameter(&"finish_value",value)
+	material.set_shader_parameter(&"polish_roughness",rough)
+	return material
 
 func _paint(html: String,metal: float,rough: float,emission := Color.BLACK,energy := 0.0) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()

@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 121 (v0.121.0)
+- The motorcycle gets a longer low cruiser silhouette with wider tires, a broad stretched tank, an exposed V-twin, and thicker twin exhausts. The tank, side panels and fenders are polished violet sugilite over a copper-finished steel chassis.
+- Steering, ground contacts, camera, readouts and riding physics are unchanged. The longer wheelbase is visual.
+
 ## Field Test 120 (v0.120.0)
 - Road clearance and grade repairs smooth steep approaches and keep arches, signs and a settlement pillar off paved lanes without removing off-road collision.
 
