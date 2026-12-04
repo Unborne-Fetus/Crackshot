@@ -194,8 +194,18 @@ func _trunk(mesh: SurfaceTool, proxy: SurfaceTool, middle: Vector3, end: Vector3
 				var n := (i+1)%SIDES
 				var low: Color = BARK[kind].lerp(STEM[kind],.17+.09*sin(float(i)*.73)+float(j)*.13)
 				var high: Color = BARK[kind].lerp(STEM[kind],.30+.08*sin(float(i)*.97)+float(j)*.11)
-				_triangle(surface,rings[j][i],rings[j][n],rings[j+1][i],low,low,high)
-				_triangle(surface,rings[j][n],rings[j+1][n],rings[j+1][i],low,high,high)
+				if surface==mesh:
+					var u := float(i)*2.0/SIDES
+					var next_u := float(i+1)*2.0/SIDES
+					var v := (float((centers[j] as Vector3).y)+.072)*3.5
+					var next_v := (float((centers[j+1] as Vector3).y)+.072)*3.5
+					_triangle(surface,rings[j][i],rings[j][n],rings[j+1][i],low,low,high,
+						Vector2(u,v),Vector2(next_u,v),Vector2(u,next_v))
+					_triangle(surface,rings[j][n],rings[j+1][n],rings[j+1][i],low,high,high,
+						Vector2(next_u,v),Vector2(next_u,next_v),Vector2(u,next_v))
+				else:
+					_triangle(surface,rings[j][i],rings[j][n],rings[j+1][i],low,low,high)
+					_triangle(surface,rings[j][n],rings[j+1][n],rings[j+1][i],low,high,high)
 		var top := rings.size()-1
 		for i in SIDES:
 			var n := (i+1)%SIDES
@@ -241,12 +251,16 @@ func _blade(surface: SurfaceTool,a: Vector3,b: Vector3,across: Vector3,width: fl
 			_triangle(surface,a1,a2,b1,ta,tb,tc)
 			_triangle(surface,a2,b2,b1,tb,td,tc)
 
-func _triangle(s: SurfaceTool,a: Vector3,b: Vector3,c: Vector3,ta: Color,tb: Color,tc: Color) -> void:
+func _triangle(s: SurfaceTool,a: Vector3,b: Vector3,c: Vector3,ta: Color,tb: Color,tc: Color,
+		uva: Vector2=Vector2(-2,-2),uvb: Vector2=Vector2(-2,-2),uvc: Vector2=Vector2(-2,-2)) -> void:
 	s.set_color(ta)
+	s.set_uv(uva)
 	s.add_vertex(a)
 	s.set_color(tb)
+	s.set_uv(uvb)
 	s.add_vertex(b)
 	s.set_color(tc)
+	s.set_uv(uvc)
 	s.add_vertex(c)
 
 func _tube(s: SurfaceTool,a: Vector3,b: Vector3,from_width: float,to_width: float,lo: Color,hi: Color,sides: int) -> void:

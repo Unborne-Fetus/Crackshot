@@ -24,14 +24,37 @@ const BRICK := 7
 const CAST := 8
 const GLASS := 9
 const SIGNAGE := 10
-const COLORS := ["#57666c","#60594c","#303940","#495255","#a79675","#a9d1c8","#6c796e","#72574d","#88867a","#34545f","#a97557"]
+const FIRED := 11
+const SOOTED := 12
+const TERRA := 13
+const SLATE := 14
+const SOLAR := 15
+const CANVAS := 16
+const FLUTED := 17
+const COLORS := ["#57666c","#60594c","#303940","#495255","#a79675","#a9d1c8","#6c796e","#72574d","#88867a","#34545f","#a97557",
+	"#845e50","#614e49","#79534b","#465464","#415364","#897359","#4d6b71"]
+const MATERIAL_KEYS := {
+	GLASS:&"glass_weathered", FLOOR:&"road_aggregate", CAST:&"cinder_block",
+	BRICK:&"brick_mineral", FRAME:&"galvanized", SERVICE:&"verdigris_copper",
+	FIRED:&"brick_fired", SOOTED:&"brick_sooted", TERRA:&"terracotta_roof",
+	SLATE:&"slate_shingles", SOLAR:&"solar_cell_grid", CANVAS:&"woven_canvas", FLUTED:&"fluted_glass"
+}
 
+# Decorative alternatives travel in the existing facade, awning and glass
+# draws. INSTANCE_CUSTOM selects the scan without allocating extra batches.
+const VARIANTS := {BRICK:[FIRED,SOOTED], PANEL:[TERRA,SLATE,SOLAR,CANVAS], GLASS:[FLUTED]}
 static var _unit_meshes: Array[Mesh] = []
 var _root: Node3D
 var _defer_solids := false
 var _origin: Vector2
 var _terrain: Callable
-var _parts: Array = [[],[],[],[],[],[],[],[],[],[],[]]
+var _parts: Array = _empty_buckets()
+
+static func _empty_buckets() -> Array:
+	var buckets: Array = []
+	for _i in COLORS.size():
+		buckets.append([])
+	return buckets
 var _colliders := []
 var _roof_guards := []
 var _basis := Basis.IDENTITY
@@ -327,7 +350,7 @@ func _building(lot: Dictionary) -> void:
 	var variant: int = lot.plan
 	var wall_h := float(stories)*STORY
 	var style: int = lot.style
-	var paint := _building_paint(style,0)
+	var paint: int = {0:FIRED,2:SOOTED}.get(style,_building_paint(style,0))
 	_box(Vector3(0,-.82,0),Vector3(w,1.64,d),FLOOR)
 	for side: float in [-1.0,1.0]:
 		_box(Vector3(side*w*.5,STORY*.5-.25,0),Vector3(.55,STORY+.50,d),paint)
@@ -448,8 +471,8 @@ func _street_frontage(w: float,z: float,front: float,style: int) -> void:
 	var freight := style in [2,5]
 	var awning_width := w*(.34 if civic else .28)
 	var awning_depth := 2.20 if civic else 1.62
-	var roof_color := FLOOR if civic or freight else FRAME
-	var face_color := GLASS if civic else (FLOOR if freight else PANEL)
+	var roof_color: int = [TERRA,SOLAR,SLATE,CANVAS,SLATE,SOLAR][style]
+	var face_color := (FLUTED if style==3 else GLASS) if civic else (FLOOR if freight else PANEL)
 	var tilt := Basis(Vector3.RIGHT,front*(.13 if civic else .21))
 	for side: float in [-1.0,1.0]:
 		var lane := side*w*.306
@@ -650,7 +673,7 @@ func _box(p: Vector3,dims: Vector3,type: int,solid: bool=true,basis: Basis=Basis
 
 func _flush() -> void:
 	if _unit_meshes.is_empty():
-		for i in COLORS.size():
+		for i in range(FIRED):
 			var asset: Mesh = CHAMFER.make(0.013 if i==FRAME else 0.009) if i in [HULL,PANEL,FRAME,CAST,BRICK] else BoxMesh.new()
 			if asset is BoxMesh:
 				asset.size = Vector3.ONE
@@ -665,9 +688,11 @@ func _flush() -> void:
 			else:
 				var finish := ShaderMaterial.new()
 				finish.shader = FIELD_FINISH
-				var key: StringName = {GLASS:&"glass_weathered",FLOOR:&"road_aggregate",CAST:&"cinder_block",BRICK:&"brick_mineral",FRAME:&"galvanized"}.get(i,&"chipped_enamel")
-				SURFACES.finish(finish,key,.45,.36)
-				finish.set_shader_parameter(&"paint",Color(COLORS[i]))
+				var key: StringName = MATERIAL_KEYS.get(i,&"chipped_enamel")
+				SURFACES.finish(finish,key,.45,.41 if VARIANTS.has(i) else .36)
+				finish.set_shader_parameter(&"paint",Color.WHITE if VARIANTS.has(i) else Color(COLORS[i]))
+				finish.set_shader_parameter(&"district_variants",VARIANTS.has(i))
+				finish.set_shader_parameter(&"instanced_color",VARIANTS.has(i))
 				finish.set_shader_parameter(&"architectural_scale",.32 if i in [HULL,PANEL,FRAME,CAST,BRICK] else (.45 if i==GLASS else 1.0))
 				finish.set_shader_parameter(&"finish", 3 if i==GLASS else (4 if i==FLOOR else (1 if i in [CAST,BRICK] else 0)))
 				asset.surface_set_material(0,finish)
@@ -680,15 +705,29 @@ func _flush() -> void:
 		deck.material_override = Road.material()
 		deck.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_root.add_child(deck)
-	for i in COLORS.size():
-		if _parts[i].is_empty():
+	for i in range(FIRED):
+		var types: Array = [i]
+		types.append_array(VARIANTS.get(i,[]))
+		var instances := 0
+		for style: int in types:
+			instances+=_parts[style].size()
+		if instances==0:
 			continue
 		var mesh := MultiMesh.new()
 		mesh.transform_format = MultiMesh.TRANSFORM_3D
 		mesh.mesh = _unit_meshes[i]
-		mesh.instance_count = _parts[i].size()
-		for n in _parts[i].size():
-			mesh.set_instance_transform(n,_parts[i][n])
+		mesh.use_colors = VARIANTS.has(i)
+		mesh.use_custom_data = VARIANTS.has(i)
+		mesh.instance_count = instances
+		var n := 0
+		for style: int in types:
+			var id: int = SURFACES.id(MATERIAL_KEYS.get(style,&"chipped_enamel"))
+			for pose: Transform3D in _parts[style]:
+				mesh.set_instance_transform(n,pose)
+				if mesh.use_custom_data:
+					mesh.set_instance_custom_data(n,Color(float(id+1)/255.0,1.0 if style!=i else 0.0,0.0,1.0))
+					mesh.set_instance_color(n,Color(COLORS[style]))
+				n+=1
 		var batch := MultiMeshInstance3D.new()
 		batch.multimesh = mesh
 		batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

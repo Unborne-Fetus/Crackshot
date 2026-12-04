@@ -14,6 +14,11 @@ const PALETTE := {
 	"ceramic": ["#a2adad","ceramic",.53,.68,.10,.32],
 	"recess": ["#343d45","brushed",.61,.77,.17,.23],
 }
+const KIT_SURFACES := {
+	"deck": &"terrazzo", "tread": &"ribbed_rubber", "cladding": &"ceramic_tile",
+	"chassis": &"meridian_enamel", "rail": &"milled_steel", "trim": &"aluminum",
+	"ceramic": &"porcelain_tile", "recess": &"carbon_laminate"
+}
 static var _kit: Dictionary = {}
 static var _atlas: Dictionary = {}
 static var _normal: Dictionary = {}
@@ -21,7 +26,9 @@ static var _normal: Dictionary = {}
 static func kit(slot:String) -> ShaderMaterial:
 	if not _kit.has(slot):
 		var key: Array = PALETTE[slot]
-		_kit[slot] = finish(Color(key[0]),key[1],key[2],key[3],key[4],key[5])
+		var mat := finish(Color(key[0]),key[1],key[2],key[3],key[4],key[5])
+		SURFACES.finish(mat,KIT_SURFACES[slot],.55,.50)
+		_kit[slot] = mat
 	return _kit[slot]
 
 static func fixture(requested:Color) -> Color:

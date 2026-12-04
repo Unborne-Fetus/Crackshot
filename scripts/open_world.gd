@@ -350,6 +350,16 @@ func initialize(yield_frames: bool=false) -> void:
 	_terrain_mat.shader = GroundShader
 	SURFACES.finish(_terrain_mat,&"fractured_rock",.35,.26)
 	_terrain_mat.set_shader_parameter(&"surface_ash_material_id",SURFACES.id(&"dry_clay"))
+	_terrain_mat.set_shader_parameter(&"surface_dry_sand_id",SURFACES.id(&"rippled_sand"))
+	_terrain_mat.set_shader_parameter(&"surface_wet_sand_id",SURFACES.id(&"wet_tidal_sand"))
+	var region_slots := PackedInt32Array()
+	# One flat and one rocky texture per existing ecological province.
+	for key: StringName in [&"dry_clay", &"layered_rock", &"puddled_clay", &"sheared_sandstone",
+		&"salt_pan", &"mud_rock", &"swamp_silt", &"shale_gravel",
+		&"tar_shale", &"volcanic_scoria", &"wind_snow", &"snowy_rock"]:
+		region_slots.append(SURFACES.id(key))
+	_terrain_mat.set_shader_parameter(&"region_surface_ids",region_slots)
+	_terrain_mat.set_shader_parameter(&"use_region_surfaces",true)
 	_terrain_mat.set_shader_parameter(&"stone_albedo",STONE_ALBEDO)
 	_terrain_mat.set_shader_parameter(&"ash_albedo",ASH_ALBEDO)
 	for i in 2:
@@ -1813,7 +1823,8 @@ func _ground_color(p: Vector2, h: float, key: Vector2i, _near: bool=true) -> Col
 		var delta: Vector2 = (p-Vector2(POIS[fort][1])).abs()
 		var falloff := 1.0-smoothstep(FORT_HALF-14.0,FORT_HALF+64.0,maxf(delta.x,delta.y))
 		color = color.lerp(Color("#77746d"),falloff*.42)
-	var water_strength := smoothstep(0.0,3.0,_water_depth(p,key))*(1.0-smoothstep(WATER_LEVEL+0.22,WATER_LEVEL+3.0,h))
+	var water_influence := smoothstep(0.0,3.0,_water_depth(p,key))
+	var water_strength := water_influence*(1.0-smoothstep(WATER_LEVEL+0.22,WATER_LEVEL+3.0,h))
 	var wet: Color = Color("#497579").lerp(Color("#8d9b8a"),mottled*.36)
 	color = color.lerp(wet,water_strength*.74)
 	var shoulder := 1.0-smoothstep(3.6,13.0,_trail_distance(p,key))
@@ -1822,7 +1833,8 @@ func _ground_color(p: Vector2, h: float, key: Vector2i, _near: bool=true) -> Col
 	var finish := color.lerp(Color("#3e4648"),smoothstep(0.21,0.52,mineral)*.12)
 	# Basin ground shader consumes alpha only as a wet optical mask. It
 	# never writes fragment transparency on the terrain pass.
-	finish.a = water_strength if h<WATER_LEVEL and water_strength>0.0 and not _in_tunnel(p,18.0) else 0.0
+	var sediment_bank := water_influence*(1.0-smoothstep(WATER_LEVEL+.35,WATER_LEVEL+6.2,h))
+	finish.a = sediment_bank if sediment_bank>0.0 and not _in_tunnel(p,18.0) else 0.0
 	return finish
 
 func update_view(player_position: Vector3, ai_enabled: bool, landing_only := false) -> void:
@@ -2727,8 +2739,12 @@ func _create_growth_meshes() -> void:
 		var shift := Vector3((j-1)*0.47,0,-0.085*j)
 		_growth_rings(pumice,[shift-Vector3.UP*0.08,shift+Vector3.UP*0.16,shift+Vector3.UP*(0.36+0.12*j),shift+Vector3.UP*(0.52+0.12*j)],[0.36,0.49,0.43,0.06],[basalt,rust,ochre,rust],6,0.31+0.14*j)
 	_growth_mesh.append(_finish_growth(pumice,_growth_mat))
+	const BARKS: Array[StringName] = [&"oiled_wood",&"knotty_timber",&"wet_wood",&"painted_wood",&"charred_wood",&"oiled_wood"]
 	for biome in BIOME_BASE.size():
-		_growth_mesh.append(_flora_species.canopy(biome,_growth_mat))
+		var bark := ShaderMaterial.new()
+		bark.shader = preload("res://shaders/canopy_bark.gdshader")
+		bark.set_shader_parameter(&"bark_material_id",SURFACES.id(BARKS[biome]))
+		_growth_mesh.append(_flora_species.canopy(biome,bark))
 		_undergrowth_mesh.append(_flora_species.understory(biome,_growth_mat))
 	var glow_mat := _mat(Color.WHITE,0.47)
 	glow_mat.vertex_color_use_as_albedo = true

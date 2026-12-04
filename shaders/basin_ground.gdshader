@@ -16,6 +16,10 @@ uniform int surface_material_id = -1;
 uniform float surface_material_mix : hint_range(0.0, 1.0) = .75;
 uniform float surface_material_scale : hint_range(.015, 16.0) = .43;
 uniform int surface_ash_material_id = -1;
+uniform int surface_dry_sand_id = -1;
+uniform int surface_wet_sand_id = -1;
+uniform bool use_region_surfaces = false;
+uniform int region_surface_ids[12];
 
 #include "res://shaders/world_surface_wear.gdshaderinc"
 #include "res://shaders/surface_library.gdshaderinc"
@@ -284,6 +288,7 @@ void fragment() {
 		float strength = near_detail > 0.0 ? mix(.025,.008,ash_coverage) : far_strength;
 		NORMAL = normalize(n-bump*min(strength,.135/magnitude));
 	}
+	AO = 1.0;
 	ROUGHNESS = mix(.88,.97,ash_coverage);
 	SPECULAR = 0.14;
 
@@ -293,14 +298,36 @@ void fragment() {
 	vec2 substrate_uv = map_plane * surface_material_scale;
 	vec2 substrate_dx = dFdx(substrate_uv);
 	vec2 substrate_dy = dFdy(substrate_uv);
-	float substrate_visibility = (surface_book_planar(axis) * near_detail) * surface_material_mix;
+	// Banks are tied to the baked water influence, not global sea level.
+	// Modulate by terrain slope and sediment fields so rock/clay can cut
+	// through instead of drawing an identical stripe around every basin.
+	float beach_edge = mix(.14,.34,deposit);
+	float sand_bank = smoothstep(beach_edge,.57,COLOR.a)
+		* smoothstep(.83,.965,axis.y)
+		* (1.0-smoothstep(1.65+bowls*1.6,5.8,ground_pos.y+3.2))
+		* (1.0-smoothstep(3.9,7.1,drop));
+	float damp_band = smoothstep(-.83-bowls*.63,-.14,drop);
+	bool sand_active = surface_dry_sand_id >= 0 && surface_wet_sand_id >= 0;
+	float sand_weight = sand_active ? sand_bank : 0.0;
+	float substrate_visibility = (surface_book_planar(axis) * near_detail) * surface_material_mix *
+		(1.0-smoothstep(.53,.98,sand_weight));
 	int substrate_id = (surface_ash_material_id >= 0 && ash_coverage >= .85) ? surface_ash_material_id : surface_material_id;
+	bool regional = use_region_surfaces && surface_material_id >= 0 && surface_ash_material_id >= 0;
+	if (regional) {
+		float zone = -191.5-ground_pos.z+sin(ground_pos.x*.0022)*240.0;
+		int region = zone>8500.0 ? 5 : (zone>6500.0 ? 4 : (zone>4240.0 ? 3 : (zone>2290.0 ? 2 : (zone>600.0 ? 1 : 0))));
+		float edge = min(min(abs(zone-600.0),abs(zone-2290.0)),min(abs(zone-4240.0),min(abs(zone-6500.0),abs(zone-8500.0))));
+		// Feather around province boundaries and irregular slope bands.
+		float seam = 1.0-axis.y+(.5-deposit)*.14;
+		substrate_visibility *= smoothstep(0.0,130.0,edge)*mix(.48,1.0,smoothstep(.0,.10,abs(seam-.22)));
+		substrate_id = region_surface_ids[region*2 + (seam>.22 ? 1 : 0)];
+	}
 	SurfaceFinish substrate = surface_book_sample(substrate_visibility > .001 ? substrate_id : -1,
 		substrate_uv,substrate_dx,substrate_dy);
 	float cover = substrate.coverage * substrate_visibility;
 	// A second asset is fetched only in real ash/rock transitions; the
 	// two fades use the existing terrain classification and world UVs.
-	if (surface_ash_material_id >= 0 && substrate_visibility > .001 && ash_coverage > .12 && ash_coverage < .85) {
+	if (!regional && surface_ash_material_id >= 0 && substrate_visibility > .001 && ash_coverage > .12 && ash_coverage < .85) {
 		SurfaceFinish ash_finish = surface_book_sample(surface_ash_material_id,
 			substrate_uv,substrate_dx,substrate_dy);
 		float ash_weight = smoothstep(.12,.85,ash_coverage);
@@ -314,6 +341,33 @@ void fragment() {
 		ROUGHNESS = mix(ROUGHNESS,min(1.0,substrate.orm.g + settling*.10),cover*.45);
 		AO = mix(1.0,substrate.orm.r,cover*.60);
 		NORMAL = surface_book_projected_normal(NORMAL,VIEW_MATRIX,surface_top,surface_side,substrate.normal_xy,cover*.27);
+	}
+	if (sand_weight > .001) {
+		// Preserve local hue in the distant silhouette but let the actual
+		// gold/tidal finish dominate its resolved texture, not dry clay.
+		vec3 bank_tone = mix(vec3(.565,.407,.240),vec3(.300,.273,.187),damp_band);
+		ALBEDO = mix(ALBEDO,bank_tone,sand_weight*.31);
+		vec2 sand_uv = turn_tile(material_pos.xz)*.84;
+		vec2 sand_dx = turn_tile(dx_p*.70);
+		vec2 sand_dy = turn_tile(dy_p*.70);
+		if (wide_detail > .001) {
+			int sand_id = damp_band < .92 ? surface_dry_sand_id : surface_wet_sand_id;
+			SurfaceFinish sand = surface_book_sample(sand_id,sand_uv,sand_dx,sand_dy);
+			if (damp_band > .08 && damp_band < .92 && sand.coverage > .001) {
+				SurfaceFinish tidal = surface_book_sample(surface_wet_sand_id,sand_uv,sand_dx,sand_dy);
+				float tide = smoothstep(.08,.92,damp_band);
+				sand.tint = mix(sand.tint,tidal.tint,tide);
+				sand.orm = mix(sand.orm,tidal.orm,tide);
+				sand.normal_xy = mix(sand.normal_xy,tidal.normal_xy,tide);
+			}
+			float sand_detail = sand.coverage * sand_weight * wide_detail;
+			ALBEDO = mix(ALBEDO,sand.tint*mix(.79,.89,deposit),sand_detail*.86);
+			ROUGHNESS = mix(ROUGHNESS,mix(sand.orm.g,.94,.21),sand_detail*.81);
+			AO = mix(AO,sand.orm.r,sand_detail*.69);
+			vec3 sand_u = (VIEW_MATRIX*vec4(.922,0.0,-.387,0.0)).xyz;
+			vec3 sand_v = (VIEW_MATRIX*vec4(.387,0.0,.922,0.0)).xyz;
+			NORMAL = surface_book_normal(NORMAL,sand_u,sand_v,sand.normal_xy,sand_detail*.46);
+		}
 	}
 	ALBEDO *= vec3(1.0)+focusing*vec3(.88,1.10,1.15);
 }

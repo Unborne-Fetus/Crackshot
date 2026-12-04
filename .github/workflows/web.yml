@@ -87,6 +87,31 @@ jobs:
           name: crackshot-water-render
           path: build/water-render/*.png
           if-no-files-found: ignore
+      - name: Verify catalog finishes on the live terrain and canopy meshes
+        shell: bash
+        env:
+          LIBGL_ALWAYS_SOFTWARE: 1
+        run: |
+          set -euo pipefail
+          for suite in sand_render canopy_bark_render; do
+            log="/tmp/crackshot-${suite}.log"
+            timeout 100s xvfb-run -a godot --path . --rendering-method gl_compatibility --audio-driver Dummy --resolution 900x608 --max-fps 25 --script "res://tests/$suite.gd" 2>&1 | tee "$log"
+            bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|Shader compilation failed|SHADER ERROR:|ERROR: Failed to load' "$log"
+          done
+          grep -F 'CRACKSHOT SAND RENDER PASS' /tmp/crackshot-sand_render.log
+          grep -F 'CRACKSHOT TEXTURE COVERAGE PASS' /tmp/crackshot-canopy_bark_render.log
+          grep -F 'CRACKSHOT BARK RENDER PASS' /tmp/crackshot-canopy_bark_render.log
+          for shot in sand-render/01-lake-without-sand sand-render/02-lake-with-library-sand bark-render/01-trunk-before bark-render/02-trunk-library-wood bark-render/03-meridian-finishes; do
+            test -s "build/$shot.png"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: crackshot-world-materials-render
+          path: |
+            build/sand-render/*.png
+            build/bark-render/*.png
+          if-no-files-found: ignore
       - name: Run the simulation and game smoke tests
         shell: bash
         run: |

@@ -4,6 +4,8 @@ render_mode diffuse_burley, specular_schlick_ggx;
 uniform vec4 paint : source_color = vec4(1.0);
 uniform int finish = 0; // 0 painted metal, 1 cast masonry, 2 tunnel liner, 3 glass, 4 paving.
 uniform bool instanced_color = false;
+uniform bool district_variants = false;
+varying flat vec2 district_atlas;
 uniform float architectural_scale : hint_range(0.0, 1.0) = 1.0;
 varying vec3 world_at;
 varying vec3 world_normal;
@@ -31,6 +33,7 @@ float field_mottle(vec2 p) {
 }
 
 void vertex() {
+	district_atlas = INSTANCE_CUSTOM.rg;
 	world_at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	world_normal = normalize(MODEL_NORMAL_MATRIX * NORMAL);
 	if (finish == 2) {
@@ -169,8 +172,10 @@ void fragment() {
 	vec2 structure_uv = surface_plane * surface_material_scale;
 	vec2 structure_dx = dFdx(structure_uv);
 	vec2 structure_dy = dFdy(structure_uv);
-	float structure_visibility = (surface_book_planar(surface_axis) * (1.0-smoothstep(46.0,130.0,length(VERTEX)))) * surface_material_mix;
-	SurfaceFinish structure = surface_book_sample(structure_visibility > .001 ? surface_material_id : -1,
+	float strength = district_variants ? mix(surface_material_mix,.63,district_atlas.y) : surface_material_mix;
+	int atlas_id = district_variants ? int(round(district_atlas.x*255.0))-1 : surface_material_id;
+	float structure_visibility = (surface_book_planar(surface_axis) * (1.0-smoothstep(46.0,130.0,length(VERTEX)))) * strength;
+	SurfaceFinish structure = surface_book_sample(structure_visibility > .001 ? atlas_id : -1,
 		structure_uv,structure_dx,structure_dy);
 	float cover = structure.coverage * structure_visibility;
 	if (cover > .001) {
