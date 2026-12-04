@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 118 (v0.118.0)
+- Meridian’s floor guides sit inside steel channels. Amber guides are off in daylight and fade in at dusk; blue atrium guides fade out.
+- Pressure Hall, Sentry Foundry, the tutorial and Stealth Training share the hub’s steel palette and follow the same dusk and dawn transition. Objective markers and original movement remain unchanged.
+- Steel has copper, gold, silver, adamantine bronze, brass, cobalt, palladium, bismuth and carbon-fiber treatments. No new gameplay material or collision type is introduced.
+
 ## Field Test 117 (v0.117.0)
 - Meridian keeps the same steel everywhere but adds directional brush marks, polished contact edges, traffic-worn machined lanes, micro-peened housings and cross-honed cladding. Lighting, glass, footsteps and collision are unchanged.
 

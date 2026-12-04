@@ -15,6 +15,8 @@ const ATRIUM_ROOF_THICKNESS := 0.57
 const ATRIUM_CEILING := ATRIUM_ROOF_Y-ATRIUM_ROOF_THICKNESS*.5
 const CANOPY_LIP_Y := 16.13
 const CANOPY_DIFFUSER_Y := 16.213
+const FLOOR_GUIDE_LIP_Y := 9.042
+const FLOOR_GUIDE_LENS_Y := 9.017
 const PulseSentry := preload("res://scripts/fortress_turret.gd")
 const FIXED_TICK := 0.12
 const BLUE := Color("#67ddd8")
@@ -153,7 +155,22 @@ void fragment(){
 	var glow := ShaderMaterial.new()
 	glow.shader = flame
 	_materials[&"flame"] = glow
+	_materials[&"atrium_gold_trim"] = _materials[&"trim"].duplicate()
+	_materials[&"atrium_copper_panels"] = _materials[&"trim"].duplicate()
+	# Finishes piggyback the existing role's surface ID and geometry.
+	for variant: Array in [
+		[&"atrium_adamantine",&"dark"],[&"atrium_brass",&"trim"],
+		[&"atrium_cobalt",&"trim"],[&"atrium_palladium",&"porcelain"],
+		[&"atrium_bismuth",&"atrium_resin"],[&"atrium_carbon",&"steel"]]:
+		_materials[variant[0]] = _materials[variant[1]].duplicate()
+	_materials[&"floor_guide_lip"] = _materials[&"exposed_rail"].duplicate()
 	_bind_atrium_steel()
+	# Alias the current guide materials so the new lenses still follow the
+	# same dimming and color curves as the navigation lines.
+	_materials[&"floor_guide_cyan"] = _materials[&"atrium_signal"]
+	_paint(&"floor_guide_amber",Color("#323b43"),.47,.03,0.75)
+	_materials[&"floor_guide_amber"].emission_energy_multiplier = 0.0
+	set_atrium_night(0.0)
 	_signal_mesh = BoxMesh.new()
 	_signal_mesh.material = _materials[&"beam"]
 
@@ -166,7 +183,7 @@ func _bind_atrium_steel() -> void:
 		var mat := source.duplicate() as ShaderMaterial
 		# Third channel identifies the surface process, never a new alloy.
 		var finish := Vector3(.23,.83,1.0) # straight brushed structural panels
-		if key in [&"exposed_rail",&"trim",&"atrium_bronze"]:
+		if key in [&"exposed_rail",&"trim",&"atrium_bronze",&"atrium_gold_trim",&"floor_guide_lip"]:
 			finish = Vector3(.105,.14,2.0) # buffed metal on contact edges
 		elif key in [&"deck",&"tread"]:
 			finish = Vector3(.32,.46,3.0) # long machined grain and softer traffic lanes
@@ -178,6 +195,35 @@ func _bind_atrium_steel() -> void:
 		mat.set_shader_parameter(&"station_shared_steel_id",SURFACES.id(&"meridian_steel"))
 		mat.set_shader_parameter(&"station_steel_finish",finish)
 		mat.set_shader_parameter(&"station_finish_detail",true)
+		var treatment := Color(1.0,1.0,1.0,0.0)
+		if key in [&"oxide",&"atrium_resin",&"atrium_copper_panels"]:
+			treatment = Color(.96,.62,.43,.79)
+		elif key in [&"atrium_bronze",&"atrium_gold_trim"]:
+			treatment = Color(1.0,.79,.39,.77)
+		elif key in [&"wall_steel",&"cladding",&"porcelain",&"exposed_support",&"floor_guide_lip"]:
+			treatment = Color(.91,.95,.99,.61)
+		var effect := 0
+		match key:
+			&"atrium_adamantine":
+				treatment = Color(.71,.49,.29,.85)
+				effect = 1
+			&"atrium_brass":
+				treatment = Color(.89,.72,.34,.83)
+				effect = 2
+			&"atrium_cobalt":
+				treatment = Color(.32,.52,.90,.88)
+				effect = 3
+			&"atrium_palladium":
+				treatment = Color(.94,.91,.88,.78)
+				effect = 4
+			&"atrium_bismuth":
+				treatment = Color(.56,.84,.87,.82)
+				effect = 5
+			&"atrium_carbon":
+				treatment = Color(.36,.39,.44,.82)
+				effect = 6
+		mat.set_shader_parameter(&"station_steel_coating",effect)
+		mat.set_shader_parameter(&"station_treatment_tint",treatment)
 		mat.set_shader_parameter(&"station_meridian_origin",global_position)
 		_materials[key] = mat
 		_atrium_steel_materials.append(mat)
@@ -225,6 +271,14 @@ func set_atrium_night(amount: float) -> void:
 	if blue_strip!=null:
 		blue_strip.albedo_color = BLUE.lerp(Color("#26333b"),amount)
 		blue_strip.emission_energy_multiplier = 0.72*(1.0-amount)
+	var floor_amber: StandardMaterial3D = _materials.get(&"floor_guide_amber")
+	if floor_amber!=null:
+		floor_amber.albedo_color = Color("#323b43").lerp(amber,amount)
+		floor_amber.emission = amber
+		floor_amber.emission_energy_multiplier = .75*amount
+	var architectural_amber: StandardMaterial3D = _materials.get(&"amber")
+	if architectural_amber!=null:
+		architectural_amber.emission_energy_multiplier = .75*amount
 	var diffuser: StandardMaterial3D = _materials.get(&"canopy_lamp")
 	if diffuser!=null:
 		var tint := Color("#b4e2e5").lerp(amber,amount)
@@ -278,7 +332,7 @@ func _build_navigation_canopy() -> void:
 		if i%16 in [0,1,2,3]:
 			_canopy_ribbon(passes[3],a,b,Vector2(.227,16.158),Vector2(.201,16.199))
 	var labels := ["NavigationCanopyFrame","NavigationCanopyBevel","NavigationCanopyDiffuser","NavigationCanopyGuide"]
-	var paints: Array[StringName] = [&"dark",&"trim",&"canopy_lamp",&"atrium_signal"]
+	var paints: Array[StringName] = [&"atrium_adamantine",&"atrium_gold_trim",&"canopy_lamp",&"atrium_signal"]
 	for i in passes.size():
 		var surface := passes[i]
 		surface.generate_normals()
@@ -318,9 +372,9 @@ func _build_atrium_finish() -> void:
 			# The two front faces flank a narrow recessed lens.
 			_box(Vector3(u*5.03,13.64,z+s*.075),Vector3(.41,8.83,.57),&"dark")
 			for side: float in [-1.0,1.0]:
-				_box(Vector3(u*5.03+side*.127,13.64,z-s*.285),Vector3(.156,8.83,.15),&"trim")
+				_box(Vector3(u*5.03+side*.127,13.64,z-s*.285),Vector3(.156,8.83,.15),&"atrium_brass")
 			_box(Vector3(u*5.03,13.64,z-s*.258),Vector3(.076,7.67,.038),guide)
-			_box(Vector3(u*5.03,16.0,z),Vector3(0.65,0.21,0.90),&"porcelain")
+			_box(Vector3(u*5.03,16.0,z),Vector3(0.65,0.21,0.90),&"atrium_palladium")
 		_box(Vector3(0,15.43,z+s*0.86),Vector3(9.65,1.57,.22),&"dark")
 		_box(Vector3(0,14.70,z+s*0.72),Vector3(9.23,0.045,0.08),guide)
 		# Details on tall side tables and behind the lower view rails.
@@ -334,12 +388,30 @@ func _build_atrium_finish() -> void:
 		for n in 7:
 			var b := s*(10.6+float(n)*2.14)
 			for t: float in [-1.0,1.0]:
-				_box(Vector3(b,9.43,t*19.64),Vector3(1.74,0.498,0.18),&"atrium_resin")
+				_box(Vector3(b,9.43,t*19.64),Vector3(1.74,0.498,0.18),&"atrium_bismuth" if n%3==1 else &"atrium_resin")
 				_box(Vector3(b,9.66,t*19.52),Vector3(1.55,0.042,0.110),&"atrium_signal")
 		# Truss framing merges the heavy modules into one visually continuous hull.
 		for z_offset: float in [-9.0,9.0]:
 			_shaft(Vector3(s*7.2,6.47,z_offset),Vector3(s*24.6,7.84,z_offset*1.52),0.39,&"steel")
 			_shaft(Vector3(s*7.2,6.49,z_offset-0.2),Vector3(s*24.6,7.86,z_offset*1.52-0.2),0.068,&"amber")
+
+func _build_floor_lights() -> void:
+	# The unbroken load-bearing deck remains below this split visual veneer.
+	# The cross-shaped walking surface leaves a real slot between its edges.
+	_box(Vector3(0,9.025,0),Vector3(8.76,.029,9.00),&"tread")
+	for side: float in [-1.0,1.0]:
+		_box(Vector3(side*15.50,9.025,0),Vector3(22.0,.029,9.00),&"tread")
+		_box(Vector3(0,9.025,side*12.081),Vector3(8.76,.029,14.838),&"tread")
+		# The warmer transverse line continues all the way across the junction.
+		for edge: float in [-1.0,1.0]:
+			_box(Vector3(0,FLOOR_GUIDE_LIP_Y-.010,side*4.60+edge*.071),Vector3(53.0,.020,.035),&"floor_guide_lip")
+		_box(Vector3(0,FLOOR_GUIDE_LENS_Y,side*4.60),Vector3(53.0,.010,.097),&"floor_guide_amber")
+		for run: Vector2 in [Vector2(-19.8,-4.694),Vector2(-4.507,4.507),Vector2(4.694,19.8)]:
+			var midpoint := (run.x+run.y)*.5
+			var span := run.y-run.x
+			for edge: float in [-1.0,1.0]:
+				_box(Vector3(side*4.44+edge*.072,FLOOR_GUIDE_LIP_Y-.010,midpoint),Vector3(.035,.020,span),&"floor_guide_lip")
+			_box(Vector3(side*4.44,FLOOR_GUIDE_LENS_Y,midpoint),Vector3(.099,.010,span),&"floor_guide_cyan")
 
 func _build_deck() -> void:
 	# Main atrium: a tall, unobstructed sightline across all three branches.
@@ -348,11 +420,8 @@ func _build_deck() -> void:
 	_box(Vector3(0,6.60,0),Vector3(44.80,0.54,36.20),&"trim",true)
 	_roof_with_lift_cut(Vector2(54.4,40.4),ATRIUM_ROOF_Y,ATRIUM_ROOF_THICKNESS,&"cladding")
 	_roof_with_lift_cut(Vector2(45.90,35.10),19.83,0.58,&"dark")
-	_box(Vector3(0,9.018,0),Vector3(8.95,0.024,39.0),&"tread")
-	_box(Vector3(0,9.025,0),Vector3(53.0,0.029,9.15),&"tread")
+	_build_floor_lights()
 	for s: float in [-1.0,1.0]:
-		_box(Vector3(s*4.44,9.041,0.0),Vector3(0.074,0.023,39.6),&"atrium_signal")
-		_box(Vector3(0,9.045,s*4.60),Vector3(53.0,0.025,0.076),&"amber")
 		# True openings at center of each east/west wall. Steel never crosses
 		# the connector in either silhouette, movement, or shot collision.
 		for n: float in [-1.0,1.0]:
@@ -373,9 +442,9 @@ func _build_deck() -> void:
 				# clear of the old seating (including its fitted colliders).
 				if absf(z-Skyway.LOWER.z)<2.0 and absf(x-Skyway.LOWER.x)<4.90:
 					continue
-				_round(Vector3(x,9.37,z),Vector3(4.6,0.72,1.98),&"steel",.104,true)
+				_round(Vector3(x,9.37,z),Vector3(4.6,0.72,1.98),&"atrium_carbon",.104,true)
 				_round(Vector3(x,9.78,z),Vector3(4.12,.126,1.80),&"oxide",.060,true)
-				_round(Vector3(x,10.17,z-signf(z)*.72),Vector3(4.65,.94,.19),&"trim",.076,true)
+				_round(Vector3(x,10.17,z-signf(z)*.72),Vector3(4.65,.94,.19),&"atrium_cobalt" if m%2==1 else &"atrium_copper_panels",.076,true)
 		for i in 15:
 			var z := -18.75+float(i)*2.62
 			var edge := Vector3(s*27.09,8.12,z)
@@ -694,7 +763,9 @@ func _box(at: Vector3, size: Vector3, paint: StringName, solid: bool=false, basi
 		_shape(block,at,basis,paint)
 
 func _round(at: Vector3,size: Vector3,paint: StringName,edge: float,solid: bool) -> void:
-	var key := Vector4(size.x,size.y,size.z,edge)
+	# Equal rounded shapes may be different finishes (for example adjacent
+	# copper and cobalt backs). Preserve both without making them nodes per seat.
+	var key := [paint,size,edge]
 	if not _round_cache.has(key):
 		var shell := Chamfer.make_sized(size,edge)
 		shell.surface_set_material(0,_materials[paint])
@@ -777,6 +848,10 @@ func _flush_boxes() -> void:
 		var group := MultiMeshInstance3D.new()
 		group.name = "Station_%s" % paint
 		group.multimesh = mult
+		if String(paint).begins_with("floor_guide_"):
+			# Retain the authored placements for CPU-only structural checks;
+			# the dummy renderer cannot read instance buffers back.
+			group.set_meta(&"floor_guide_placements",transforms.duplicate())
 		group.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(group)
 	_box_cache.clear()

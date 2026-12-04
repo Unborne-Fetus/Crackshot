@@ -126,7 +126,7 @@ func _run() -> void:
 		var mat := a.mats[key] as ShaderMaterial
 		var station: ShaderMaterial = roof._materials[ties[key]]
 		_expect(mat != station and mat.shader==LOOK.FINISH and station.shader==LOOK.FINISH
-			and mat.get_shader_parameter(&"station_all_steel")!=true
+			and mat.get_shader_parameter(&"station_training_steel")==true
 			and station.get_shader_parameter(&"station_all_steel")==true
 			and mat.get_shader_parameter(&"surface_atlas")==station.get_shader_parameter(&"surface_atlas")
 			and mat.get_shader_parameter(&"detail_normal")==station.get_shader_parameter(&"detail_normal")

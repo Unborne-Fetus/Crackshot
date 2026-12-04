@@ -14,11 +14,15 @@ uniform float surf_scale = 0.40;
 uniform float surf_weight = 0.0;
 
 uniform bool station_all_steel = false;
+uniform bool station_training_steel = false;
 uniform int station_shared_steel_id = -1;
 uniform vec3 station_steel_finish = vec3(.23,.65,.0);
 uniform vec3 station_meridian_origin = vec3(0.0);
 uniform float station_steel_night = 0.0;
 uniform bool station_finish_detail = false;
+// An optical tint over the same steel base; alpha is the tint strength.
+uniform vec4 station_treatment_tint : source_color = vec4(1.0,1.0,1.0,0.0);
+uniform int station_steel_coating = 0;
 varying vec3 hull_pos;
 varying vec3 hull_normal;
 varying vec2 ramp_metres;
@@ -123,8 +127,10 @@ void fragment() {
 	vec2 hub_finish_dx = dFdx(hub_finish_uv);
 	vec2 hub_finish_dy = dFdy(hub_finish_uv);
 	vec3 local_station = hull_pos-station_meridian_origin;
-	bool station_steel = station_all_steel && abs(local_station.x)<27.45
+	bool atrium_steel = station_all_steel && abs(local_station.x)<27.45
 		&& abs(local_station.z)<20.5 && local_station.y>=8.30 && local_station.y<19.43;
+	bool training_steel = station_training_steel && local_station.y>=-.86 && local_station.y<=13.5;
+	bool station_steel = atrium_steel || training_steel;
 	int finish_id = station_steel ? station_shared_steel_id : surface_material_id;
 	float hub_finish_visibility = (surface_book_planar(axis) * (1.0-smoothstep(27.0,80.0,length(VERTEX)))) * surface_material_mix;
 	SurfaceFinish hub_finish = surface_book_sample(hub_finish_visibility > .001 ? finish_id : -1,
@@ -173,7 +179,12 @@ void fragment() {
 	}
 	if (station_steel) {
 		vec3 n = normalize((INV_VIEW_MATRIX * vec4(normalize(NORMAL),0.0)).xyz);
-		vec3 q = hull_pos-station_meridian_origin;
+		vec3 q = local_station;
+		if (training_steel) {
+			// Repeated local fixture bays, not the Atrium canopy reflection
+			// stretched across connected wings.
+			q = vec3(mod(q.x+8.0,16.0)-8.0,q.y+9.0,mod(q.z+7.0,14.0)-7.0);
+		}
 		vec3 eye = normalize(CAMERA_POSITION_WORLD-hull_pos);
 		vec3 r = reflect(-eye,n);
 		// Same alloy, metallic response and color on all parts.
@@ -226,9 +237,40 @@ void fragment() {
 				lobe_skew = .85;
 			}
 		}
-		ALBEDO = clamp(vec3(.78,.87,.97)*value*character,vec3(.0),vec3(1.0));
+		vec3 tint = mix(vec3(.78,.87,.97),station_treatment_tint.rgb,station_treatment_tint.a);
+		int coating = station_steel_coating;
+		float coat_metal = .90;
+		if (coating==1) {
+			float patina = smoothstep(.54,.78,cloud(plane*.89))*(.29+.32*age);
+			tint = mix(tint,vec3(.33,.46,.31),patina);
+			finish_rough = .26 + .09*patina;
+		} else if (coating==2) {
+			finish_rough = .19 + .048*cloud(plane*vec2(2.2,19.0));
+		} else if (coating==3) {
+			finish_rough = .27 + .033*cloud(plane*2.0);
+		} else if (coating==4) {
+			finish_rough = .135 + .027*cloud(plane*3.0);
+		} else if (coating==5) {
+			// View-stable thin-film bands on only the small bismuth fittings.
+			float angle = 1.0-max(0.0,dot(eye,n));
+			float hue_phase = 4.2*angle + .83*cloud(plane*3.0);
+			vec3 film = .61 + .31*cos(vec3(.6,2.63,4.78)+hue_phase);
+			tint = mix(tint,film,.68);
+			finish_rough = .21;
+		} else if (coating==6) {
+			vec2 axis_uv = vec2(plane.x+plane.y,plane.x-plane.y)*18.0;
+			vec2 weave = fract(axis_uv);
+			float interlace = mod(floor(axis_uv.x)+floor(axis_uv.y),2.0);
+			float direction = mix(weave.x,weave.y,interlace);
+			float strand = smoothstep(.08,.39,direction)*(1.0-smoothstep(.61,.94,direction));
+			float aa = 1.0-smoothstep(.15,.67,length(fwidth(axis_uv)));
+			tint *= mix(1.0,.63+.63*strand,aa);
+			finish_rough = .28 + (.075-.133*strand)*aa;
+			coat_metal = .39; // visible laminated finish over the steel core
+		}
+		ALBEDO = clamp(tint*value*character,vec3(.0),vec3(1.0));
 		ROUGHNESS = clamp(finish_rough + .20*age + abs(physical_wear)*.30,.10,.54);
-		METALLIC = .90;
+		METALLIC = coat_metal;
 		SPECULAR = .68;
 		// Mirror the main canopy and window banks through the local probe,
 		// using only the existing fixtures' layout, not new visible lights.
@@ -237,19 +279,24 @@ void fragment() {
 		if (travel>.0) {
 			vec2 hit = q.xz+r.xz*travel;
 			float d = abs(length(hit/vec2(9.3,6.8))-1.0)*7.0;
-			pool += exp(-pow(d/(.24+ROUGHNESS*1.25),2.0))*.42;
+			if (!training_steel) {
+				pool += exp(-pow(d/(.24+ROUGHNESS*1.25),2.0))*.42;
+			}
 			pool += exp(-pow((abs(hit.x)-16.2)/(.45+ROUGHNESS*2.1),2.0))*.23*(1.0-smoothstep(10.0,15.0,abs(hit.y)));
 		}
-		vec3 glint_a = normalize(vec3(14.0,12.8,7.0)-q);
-		vec3 glint_b = normalize(vec3(-18.0,12.8,-3.0)-q);
+		vec3 glint_a = normalize((training_steel ? vec3(3.9,14.7,1.2) : vec3(14.0,12.8,7.0))-q);
+		vec3 glint_b = normalize((training_steel ? vec3(-3.7,14.2,-3.0) : vec3(-18.0,12.8,-3.0))-q);
 		float lobe = pow(max(0.0,dot(r,glint_a)),mix(84.0,14.0,clamp(ROUGHNESS*2.3,0.0,1.0))*lobe_skew) +
 			pow(max(0.0,dot(r,glint_b)),mix(115.0,23.0,clamp(ROUGHNESS*2.3,0.0,1.0))*lobe_skew)*.68;
 		float window = smoothstep(.26,.88,abs(r.z))*(1.0-smoothstep(.14,.93,abs(r.y)));
 		float fresnel = .43+.57*pow(1.0-max(0.0,dot(eye,n)),3.0);
 		vec3 lamps = mix(vec3(.73,.85,.99),vec3(1.0,.49,.14),station_steel_night);
 		vec3 window_tint = mix(vec3(.73,.85,.99),vec3(.18,.25,.41),station_steel_night);
-		vec3 reflected = (lamps*(pool+.29*lobe)+window_tint*.125*window)*fresnel;
-		EMISSION += reflected + mix(vec3(.049,.059,.071),vec3(.021,.020,.027),station_steel_night)*value;
+		vec3 reflected = (lamps*(pool+.29*lobe)+window_tint*.125*window)*fresnel*(training_steel ? .59 : 1.0);
+		// Local fixture reflections inherit the colored finish, not the light's wavelength.
+		vec3 reflection_tint = mix(vec3(1.0),normalize(tint)*1.59,station_treatment_tint.a*.85);
+		EMISSION += reflected*reflection_tint + mix(vec3(.049,.059,.071),vec3(.021,.020,.027),station_steel_night)*value*reflection_tint;
+		EMISSION += tint*.043*station_treatment_tint.a*mix(1.0,.27,station_steel_night);
 	}
 
 }

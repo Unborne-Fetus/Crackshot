@@ -5,6 +5,7 @@ const Prop = preload("res://scripts/arena_prop.gd")
 const Guard = preload("res://scripts/enemy.gd")
 const World = preload("res://scripts/open_world.gd")
 const ROOM_LOOK = preload("res://scripts/meridian_look.gd")
+const SURFACE_BOOK = preload("res://scripts/surface_catalog.gd")
 const BASIN_SKY_SHADER = preload("res://shaders/basin_sky.gdshader")
 const BASIN_CLOUD_PROJECTION = preload("res://art/basin_cloud_projection.png")
 const MERIDIAN_BASE = preload("res://scripts/meridian_base.gd")
@@ -111,6 +112,7 @@ var _meridian_night := 0.0
 var _interior_lights: Array[OmniLight3D] = []
 var _interior_light_colors := PackedColorArray()
 var _interior_light_energies := PackedFloat32Array()
+var _training_steel_materials: Array[ShaderMaterial] = []
 var _signs_suspended := false
 var barriers: Array[StaticBody3D] = []
 var mats: Dictionary = {}
@@ -147,6 +149,7 @@ func build(yield_frames: bool=false) -> void:
 	spawn_point = open_world.spawn_at_base()
 	var origin: Vector3 = to_local(open_world.base.global_position)
 	_deck_origin = origin + Vector3.UP * (open_world.base.DECK_TOP + 0.04)
+	_bind_training_steel()
 	if yield_frames:
 		await get_tree().process_frame
 	hall_room = _section("PressureHall",PI*0.5, _deck_origin+Vector3(PRESSURE_HALL_X,0,0))
@@ -397,7 +400,23 @@ func _sync_basin_sky() -> void:
 		_apply_basin_illumination(clampf(_applied_outdoor_mix,0.0,1.0))
 
 func _update_meridian_fixtures() -> void:
+	for mat: ShaderMaterial in _training_steel_materials:
+		mat.set_shader_parameter(&"station_steel_night",_meridian_night)
 	var amber := Color("#ffaf69")
+	# The same authored light cycle drives enclosed teaching spaces, even
+	# when no Basin sky is visible. Leave hazard panels orange as paint.
+	var room_lens: StandardMaterial3D = mats.get("lum")
+	if room_lens!=null:
+		var active_tint := Color("#d9ffee").lerp(amber,_meridian_night)
+		room_lens.albedo_color = active_tint
+		room_lens.emission = active_tint
+		room_lens.emission_energy_multiplier = lerpf(.92,.60,_meridian_night)
+	var hazard_paint: StandardMaterial3D = mats.get("orange")
+	if hazard_paint!=null:
+		hazard_paint.emission_energy_multiplier = .31*_meridian_night
+	var warm_guides: StandardMaterial3D = mats.get("ember")
+	if warm_guides!=null:
+		warm_guides.emission_energy_multiplier = .60*_meridian_night
 	for i in _interior_lights.size():
 		var lamp := _interior_lights[i]
 		lamp.light_color = _interior_light_colors[i].lerp(amber,_meridian_night)
@@ -602,6 +621,38 @@ func set_ai_active(value: bool) -> void:
 		for bot in exterior_enemies:
 			bot.active = false
 
+func _bind_training_steel() -> void:
+	# Use the Atrium alloy and coating recipes on the actual teaching-room
+	# structures, not on ghosts, targets, labels, or instructions.
+	mats["training_bismuth"] = mats["slate"]
+	mats["training_copper"] = mats["foundation"]
+	mats["training_gold"] = mats["rail"]
+	var finishes := {
+		"training_bismuth":[Vector3(.21,.31,1.0),Color(.56,.84,.87,.80),5],
+		"training_copper":[Vector3(.25,.64,1.0),Color(.96,.62,.43,.75),0],
+		"training_gold":[Vector3(.13,.23,2.0),Color(1.0,.79,.39,.73),0],
+		"floor":[Vector3(.34,.46,3.0),Color(.91,.95,.99,.38),0],
+		"floor_alt":[Vector3(.39,.18,4.0),Color(.34,.38,.43,.49),6],
+		"concrete":[Vector3(.24,.73,1.0),Color(.91,.95,.99,.43),0],
+		"foundation":[Vector3(.30,.60,1.0),Color(.69,.51,.31,.54),1],
+		"slate":[Vector3(.26,.69,1.0),Color(.41,.56,.89,.51),3],
+		"rail":[Vector3(.14,.22,2.0),Color(.89,.72,.34,.65),2],
+		"shell":[Vector3(.22,.24,5.0),Color(.94,.91,.88,.61),4],
+		"dark":[Vector3(.41,.22,4.0),Color(.37,.41,.46,.60),6]
+	}
+	for key: String in finishes:
+		var recipe: Array = finishes[key]
+		var mat := mats[key].duplicate() as ShaderMaterial
+		mat.set_shader_parameter(&"station_training_steel",true)
+		mat.set_shader_parameter(&"station_shared_steel_id",SURFACE_BOOK.id(&"meridian_steel"))
+		mat.set_shader_parameter(&"station_steel_finish",recipe[0])
+		mat.set_shader_parameter(&"station_finish_detail",true)
+		mat.set_shader_parameter(&"station_treatment_tint",recipe[1])
+		mat.set_shader_parameter(&"station_steel_coating",recipe[2])
+		mat.set_shader_parameter(&"station_meridian_origin",to_global(_deck_origin))
+		mats[key]=mat
+		_training_steel_materials.append(mat)
+
 func _materials() -> void:
 	mats["foundation"] = ROOM_LOOK.kit("chassis")
 	mats["floor"] = ROOM_LOOK.kit("deck")
@@ -611,6 +662,7 @@ func _materials() -> void:
 	mats["rail"] = ROOM_LOOK.kit("rail")
 	mats["shell"] = ROOM_LOOK.kit("ceramic")
 	mats["orange"] = _mat("#ec8958", 0.31)
+	mats["orange"].emission_energy_multiplier = 0.0
 	mats["mint"] = _mat("#74f4d9", 0.54)
 	mats["lum"] = _mat("#d9ffee", 0.92)
 	mats["slip"] = _mat("#cf9e42", 0.08)
@@ -624,6 +676,7 @@ func _materials() -> void:
 	mats["basalt"] = _tex("#49454a", "ceramic", Vector3(0.54, 0.54, 0.54), 0.94, 0.0, 0.42)
 	mats["dust"] = _mat("#8c7868")
 	mats["ember"] = _mat("#ff9e54", 0.60)
+	mats["ember"].emission_energy_multiplier = 0.0
 
 func _art_range(kind: int) -> void:
 	# Each room has a lower key light, overhead baffles and luminous services
@@ -636,7 +689,7 @@ func _art_range(kind: int) -> void:
 		_trim(Vector3(max_x * 2.03,0.30,1.27),Vector3(0,10.94,z),"dark")
 		_trim(Vector3(max_x * 1.87,0.135,0.51),Vector3(0,10.71,z),"slate")
 		for x: float in [-max_x*0.59,max_x*0.59]:
-			_trim(Vector3(5.97,0.16,0.53),Vector3(x,10.75,z-0.22),"rail")
+			_trim(Vector3(5.97,0.16,0.53),Vector3(x,10.75,z-0.22),"training_gold")
 			_trim(Vector3(5.76,0.046,0.26),Vector3(x,10.65,z-0.22),"lum")
 			_trim(Vector3(2.0,0.027,0.074),Vector3(x,10.623,z+0.47),accent)
 			_omni(Vector3(x,8.48,z-0.43),lamp_color,0.76,13.0)
@@ -645,10 +698,10 @@ func _art_range(kind: int) -> void:
 		_pipe(0.163,43.0,Vector3(x,7.13,-13.35),Vector3(PI*0.5,0,0),"slate")
 		_pipe(0.081,43.0,Vector3(x-d*0.19,7.39,-13.35),Vector3(PI*0.5,0,0),"rail")
 		for z in z_values:
-			_trim(Vector3(0.39,0.79,0.64),Vector3(x,7.13,z),"foundation")
+			_trim(Vector3(0.39,0.79,0.64),Vector3(x,7.13,z),"training_copper")
 			_trim(Vector3(0.41,0.071,0.62),Vector3(x,7.48,z),accent)
 			for i in 3:
-				_trim(Vector3(0.087,0.083,0.50),Vector3(x-d*0.23,5.02+float(i)*0.18,z-0.19),"slate")
+				_trim(Vector3(0.087,0.083,0.50),Vector3(x-d*0.23,5.02+float(i)*0.18,z-0.19),"training_bismuth")
 			_trim(Vector3(0.34,1.17,0.93),Vector3(x,4.73,z-1.0),"foundation")
 			_trim(Vector3(0.065,0.84,0.11),Vector3(x-d*0.171,4.73,z-0.71),accent)
 
@@ -660,10 +713,10 @@ func _art_training(stealth: bool) -> void:
 	for z: float in shell:
 		for side: float in [-1.0,1.0]:
 			var x := side * reach
-			_trim(Vector3(0.25,2.21,1.3),Vector3(x,4.21,z),"foundation")
-			_trim(Vector3(0.041,1.77,1.11),Vector3(x-side*0.133,4.21,z),"rail")
+			_trim(Vector3(0.25,2.21,1.3),Vector3(x,4.21,z),"training_copper")
+			_trim(Vector3(0.041,1.77,1.11),Vector3(x-side*0.133,4.21,z),"training_gold")
 			for i in 5:
-				_trim(Vector3(0.032,0.048,0.87),Vector3(x-side*0.16,4.72-float(i)*0.24,z),"slate")
+				_trim(Vector3(0.032,0.048,0.87),Vector3(x-side*0.16,4.72-float(i)*0.24,z),"training_bismuth")
 			_trim(Vector3(0.06,0.084,0.93),Vector3(x-side*0.16,3.43,z),accent)
 			_trim(Vector3(0.075,0.115,1.86),Vector3(x-side*0.12,5.68,z),"lum")
 			_omni(Vector3(x-side*0.65,5.27,z),tint,0.45,7.0)
