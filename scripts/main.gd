@@ -240,6 +240,7 @@ func _ready() -> void:
 	wildlife = WILDLIFE.new()
 	add_child(wildlife)
 	wildlife.setup(arena.open_world,player,waypoint_towers)
+	wildlife.set_habitat_paused(true)
 	wildlife.wildlife_defeated.connect(func(_id): _save_campaign(false))
 	_campaign = SAVE.read(campaign_save_path)
 	_restore_campaign_world()
@@ -1332,6 +1333,7 @@ func _apply_capture_state(delta: float, captured: bool) -> void:
 			arena.set_physics_process(true)
 			print("CRACKSHOT WEB BOOT: deployed into ", RANGE_NAMES[current_range])
 		arena.set_ai_active(true)
+		wildlife.set_habitat_paused(false)
 	arming_delay = maxf(0.0, arming_delay - delta)
 	if fire_release_needed and not Input.is_action_pressed(&"fire"):
 		fire_release_needed = false
@@ -1469,6 +1471,7 @@ func _pause(on_death: bool) -> void:
 	player.active = false
 	arsenal.active = false
 	arena.set_ai_active(false)
+	wildlife.set_habitat_paused(true)
 	if OS.has_feature("web"):
 		arena.set_physics_process(false)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -1646,6 +1649,7 @@ func _tick_playtest_marker_hold(now_ms: int = -1) -> void:
 	_playtest_marker_ai = arena._ai_requested
 	player.active = false
 	arena.set_ai_active(false)
+	wildlife.set_habitat_paused(true)
 	arsenal.input_suspended = true
 	arsenal.active = false
 	_set_aim(false)
@@ -1676,6 +1680,7 @@ func _finish_playtest_marker(description: String, resume: bool) -> void:
 	if resume and playing and not dead:
 		player.active = _playtest_marker_was_active
 		arena.set_ai_active(_playtest_marker_ai)
+		wildlife.set_habitat_paused(not capture_confirmed)
 		fire_release_needed = true
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if touch_mode else Input.MOUSE_MODE_CAPTURED
 		_show_playtest_marker_hint("DESCRIPTION SAVED" if described else "IMPORTANT MOMENT MARKED")

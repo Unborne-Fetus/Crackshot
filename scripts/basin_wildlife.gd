@@ -24,6 +24,7 @@ var _waypoint_map: Array[Vector2] = []
 var _probe_shape: SphereShape3D = SphereShape3D.new()
 var _terrain_rejections: Dictionary = {}
 var _clock := 0.05
+var habitat_paused := false
 
 func setup(world: Node3D,player: Node3D,waypoint_towers: Node3D) -> void:
 	_world = world
@@ -67,6 +68,15 @@ func _remember_defeat(id: StringName) -> void:
 	_defeated[id]=true
 	wildlife_defeated.emit(id)
 
+func set_habitat_paused(value: bool) -> void:
+	if habitat_paused==value:
+		return
+	habitat_paused = value
+	set_physics_process(not value)
+	for actor: Node3D in _live.values():
+		if is_instance_valid(actor):
+			actor.set_habitat_paused(value)
+
 func _physics_process(delta: float) -> void:
 	_clock -= delta
 	if _clock>0.0 or not is_instance_valid(_player):
@@ -75,7 +85,7 @@ func _physics_process(delta: float) -> void:
 	update_view(_player.global_position)
 
 func update_view(at: Vector3) -> void:
-	if not is_instance_valid(_world) or not is_instance_valid(_player) or not at.is_finite():
+	if habitat_paused or not is_instance_valid(_world) or not is_instance_valid(_player) or not at.is_finite():
 		return
 	var locals: Vector3 = _world.to_local(at)
 	var place := Vector2(locals.x,Terrain.NORTH-locals.z)
@@ -225,6 +235,7 @@ func _spawn(row: Dictionary,at: Vector3) -> void:
 	critter.name = "BasinCritter_"+String(id)
 	critter.set_meta(&"habitat_id",id)
 	critter.configure(row.species,at,_player)
+	critter.set_habitat_paused(habitat_paused)
 	add_child(critter)
 	critter.global_position = at
 	critter.defeated.connect(_remember_defeat.bind(id),CONNECT_ONE_SHOT)

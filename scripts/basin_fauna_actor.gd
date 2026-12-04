@@ -35,6 +35,8 @@ var behavior_state := State.ROAM
 var player: Node3D
 var _is_configured := false
 var _simulating := true
+var _habitat_paused := false
+var _defeat_tween: Tween
 var _provoked := 0.0
 var _flee := 0.0
 var _windup := 0.0
@@ -109,7 +111,7 @@ func _assemble() -> void:
 	_build_visual()
 	# These groups exist only for fauna-specific queries, not ordinary squad logic.
 	add_to_group(&"basin_fauna")
-	set_physics_process(enabled and _simulating)
+	set_physics_process(enabled and _simulating and not _habitat_paused)
 
 func _add_body_lobe(at: Vector3, radius: float) -> void:
 	var fit := CollisionShape3D.new()
@@ -124,18 +126,30 @@ func set_simulating(value: bool) -> void:
 		return
 	_simulating = value
 	if is_node_ready() and _is_configured:
-		set_physics_process(enabled and value)
+		set_physics_process(enabled and value and not _habitat_paused)
 	if not value:
 		velocity = Vector3.ZERO
 		_windup = 0.0
 		_visible = false
 		_sense_at = 0.0
 
+func set_habitat_paused(value: bool) -> void:
+	if _habitat_paused==value:
+		return
+	_habitat_paused = value
+	if is_node_ready() and _is_configured:
+		set_physics_process(enabled and _simulating and not value)
+	if _defeat_tween!=null and _defeat_tween.is_valid():
+		if value:
+			_defeat_tween.pause()
+		else:
+			_defeat_tween.play()
+
 func aim_point() -> Vector3:
 	return global_position+Vector3.UP*(float(HEIGHTS[species])*.62)
 
 func take_damage(amount: float) -> void:
-	if not enabled or not _is_configured or amount<=0.0:
+	if not enabled or not _is_configured or _habitat_paused or amount<=0.0:
 		return
 	health = maxf(0.0,health-amount)
 	if health<=0.0:
@@ -147,10 +161,10 @@ func take_damage(amount: float) -> void:
 		set_physics_process(false)
 		defeated.emit()
 		if is_instance_valid(_rig) and not is_queued_for_deletion():
-			var defeat := create_tween().set_parallel(true)
-			defeat.tween_property(_rig,"rotation:z",1.31,.34).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-			defeat.tween_property(_rig,"position:y",-.19,.42)
-			defeat.chain().tween_callback(hide).set_delay(.80)
+			_defeat_tween = create_tween().set_parallel(true)
+			_defeat_tween.tween_property(_rig,"rotation:z",1.31,.34).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+			_defeat_tween.tween_property(_rig,"position:y",-.19,.42)
+			_defeat_tween.chain().tween_callback(hide).set_delay(.80)
 		return
 	match species:
 		DEFENSIVE:
