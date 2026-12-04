@@ -4,6 +4,14 @@ extends RefCounted
 const WIDTH := 5.2
 const INSET := 1.65
 const FREEBOARD := 0.77
+const CLIMB_BAY_SPACING := 44.0
+const CLIMB_BAY_OFFSET := 22.0
+const CLIMB_BAY_HALF := 2.15
+# The outer face of a destructible perimeter slab is 0.095 m out.
+const CLIMB_FACE := 0.095
+const CLIMB_FASCIA_THICKNESS := 0.224
+const CLIMB_FASCIA_DEPTH := 2.90
+const CLIMB_MARK := Color("#f2bd6f")
 const ACCESS_BOTTOM := 134.0
 const ACCESS_TOP := 36.0
 const ACCESS_INSET := 5.75
@@ -93,6 +101,15 @@ func _deck_run(wall:Vector2,edge:Vector2,dir:Vector2,out:Vector2,span:Vector2) -
 	for mark: float in [-_half+5.4,-8.6,8.6,ACCESS_TOP-2.6,ACCESS_TOP+2.6,_half-5.4]:
 		if mark>span.x and mark<span.y:
 			cuts.append(mark)
+	# A few marked openings let players crest the wall without making
+	# the overhanging deck or the continuous safety rails non-solid.
+	var bay := floorf((span.x-CLIMB_BAY_OFFSET)/CLIMB_BAY_SPACING)*CLIMB_BAY_SPACING+CLIMB_BAY_OFFSET
+	while bay-CLIMB_BAY_HALF<span.y:
+		if _has_climb_bay(bay):
+			for boundary: float in [bay-CLIMB_BAY_HALF,bay+CLIMB_BAY_HALF]:
+				if boundary>span.x+.01 and boundary<span.y-.01:
+					cuts.append(boundary)
+		bay+=CLIMB_BAY_SPACING
 	var mark := ceilf(span.x/22.0)*22.0
 	while mark<span.y:
 		if mark>span.x+0.06:
@@ -109,12 +126,28 @@ func _deck_run(wall:Vector2,edge:Vector2,dir:Vector2,out:Vector2,span:Vector2) -
 		var be := clampf(b,-_half,_half)
 		var p := _at(edge+dir*a,top(_ground,wall+dir*ae,_height))
 		var q := _at(edge+dir*b,top(_ground,wall+dir*be,_height))
-		_beam(p,q,WIDTH,0.25,DECK,true)
-		_beam(p+shifted*INSET-Vector3.UP*.20,q+shifted*INSET-Vector3.UP*.20,.51,1.55,RIM,false)
-		var gate := absf((a+b)*0.5)<8.6
-		_markers(p,q,shifted,WIDTH,Color("#e1a568") if gate else LIGHT)
-		_railing(p+shifted*(WIDTH*.5-0.08),q+shifted*(WIDTH*.5-0.08),RIM)
 		var mid := (a+b)*0.5
+		var nearest_bay := roundf((mid-CLIMB_BAY_OFFSET)/CLIMB_BAY_SPACING)*CLIMB_BAY_SPACING+CLIMB_BAY_OFFSET
+		var climb_bay := _has_climb_bay(nearest_bay) and absf(mid-nearest_bay)<CLIMB_BAY_HALF
+		var gate := absf(mid)<8.6
+		if climb_bay:
+			# Recess the deck to the wall face here, then close the gap
+			# between the wall cap and deck with a flush structural apron.
+			# There is no collision exception: the usual mantle sweeps
+			# reach an unobstructed standing surface behind this face.
+			var trim := WIDTH*.5-INSET-CLIMB_FACE
+			var surface_adjust := shifted*trim*.5
+			var front := shifted*(INSET+CLIMB_FACE)
+			_beam(p-surface_adjust,q-surface_adjust,WIDTH-trim,0.25,DECK,true)
+			var fascia_center := front-shifted*CLIMB_FASCIA_THICKNESS*.5
+			_beam(p+fascia_center,q+fascia_center,CLIMB_FASCIA_THICKNESS,CLIMB_FASCIA_DEPTH,RIM,true)
+			_beam(p+front+Vector3.UP*.022,q+front+Vector3.UP*.022,.14,.034,CLIMB_MARK,false)
+			_markers(p-surface_adjust,q-surface_adjust,shifted,WIDTH-trim,CLIMB_MARK)
+		else:
+			_beam(p,q,WIDTH,0.25,DECK,true)
+			_beam(p+shifted*INSET-Vector3.UP*.20,q+shifted*INSET-Vector3.UP*.20,.51,1.55,RIM,false)
+			_markers(p,q,shifted,WIDTH,Color("#e1a568") if gate else LIGHT)
+			_railing(p+shifted*(WIDTH*.5-0.08),q+shifted*(WIDTH*.5-0.08),RIM)
 		# Allow turns along the inner edge at vertical/horizontal joins.
 		if absf(mid)<_half-5.4 and absf(mid-ACCESS_TOP)>2.6:
 			_railing(p-shifted*(WIDTH*.5-0.08),q-shifted*(WIDTH*.5-0.08),RIM)
@@ -128,6 +161,10 @@ func _deck_run(wall:Vector2,edge:Vector2,dir:Vector2,out:Vector2,span:Vector2) -
 				continue
 			var p := _at(edge+dir*lane,top(_ground,wall+dir*(sign_dir*_half),_height))
 			_railing(p-shifted*(WIDTH*.5-.08),p+shifted*(WIDTH*.5-.08),RIM)
+
+func _has_climb_bay(at: float) -> bool:
+	return absf(at)<_half-CLIMB_BAY_HALF-5.4 and absf(at)>8.6+CLIMB_BAY_HALF \
+		and absf(at-ACCESS_TOP)>CLIMB_BAY_HALF+3.2
 
 func _access(wall:Vector2,edge:Vector2,dir:Vector2,out:Vector2) -> void:
 	# Four broad, supported ramps start inside the gate wings and climb

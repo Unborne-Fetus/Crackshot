@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 59 (v0.59.0)
+
+- Smoothed the sharp grade on the marked east branch leaving Meridian. The bike can ride its full approach without the previous steep kink.
+- Added marked climbing bays to fortress catwalks. They give players room to mantle onto the walkway without phasing through normal overhangs.
+
 ## Field Test 58 (v0.58.0)
 
 - Meridian's playable roofs now consistently use the outdoor lighting. The rooms below keep their shared indoor look, and the actual ramp still transitions to the Basin sky and haze.

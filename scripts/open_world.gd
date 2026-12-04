@@ -13,7 +13,7 @@ const FrontierLand = preload("res://scripts/frontier_landscape.gd")
 const FrontierOutposts = preload("res://scripts/frontier_outposts.gd")
 const FIELD_FINISH = preload("res://shaders/field_surfaces.gdshader")
 const WEB_INDEX_PATH := "res://generated/basin_index.bin"
-const WEB_INDEX_MAGIC := 0x42415335
+const WEB_INDEX_MAGIC := 0x42415336
 const WEB_INDEX_FIELDS := [&"_peak_bins",&"_basin_bins",&"_trail_bins",&"_site_bins",
 	&"_fort_cells",&"_fort_grade_bins",&"_fort_counts",&"_fort_tile_counts",&"_fort_original_counts",
 	&"_site_cells",&"_site_heights",&"_sign_links",&"_roads",&"_tunnels",&"_tunnel_bins",&"_tunnel_segments",
@@ -1455,6 +1455,15 @@ func _roadbed_height(p: Vector2,h: float) -> float:
 		sum += weight
 		levels += item.y*weight
 	var road_height := levels/maxf(sum,.00001)
+	# Several routes share the station's junction before splitting. Sample
+	# the same engineered surface at the actual terrain mesh vertex rather
+	# than averaging mismatched route profiles in this small junction.
+	var local := p-HUB_MAP
+	var bank := smoothstep(9.0,38.0,local.x)*(1.0-smoothstep(110.0,225.0,local.x))
+	var approach := smoothstep(176.0,189.0,local.y)*(1.0-smoothstep(318.0,453.0,local.y))*bank
+	if approach>0.0:
+		var deck := float(_site_heights[HUB_SITE])+5.0+maxf(0.0,local.y-261.0)*.14+maxf(0.0,local.x-13.0)*.33
+		road_height = lerpf(road_height,deck,approach)
 	return lerpf(road_height,h,smoothstep(ROAD_GRADE_CORE,ROAD_GRADE_EDGE,nearest))
 
 func _height_sample(p: Vector2,key: Vector2i) -> float:

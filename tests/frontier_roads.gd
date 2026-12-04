@@ -43,6 +43,22 @@ func _run() -> void:
 			worst = maxf(worst,absf(_road_height(hi)-_road_height(lo))/lo.distance_to(hi))
 	check(worst<.44,"lower eastern hairpin stays drivable at the reported stall (peak grade %.1f%%)" % (worst*100.0))
 	check(await _ride(cairn,0.0,31.0),"live mounted rider clears the actual eastern hairpin stall")
+	# The marked approach north of Meridian used to hit a 75% grade on
+	# the east branch. Inspect the actual sampled road mesh and ride it.
+	var marked_branch: PackedVector2Array = world._road_courseways[Vector2i(World.HUB_SITE,11)]
+	var marked_grade := 0.0
+	for segment in range(1,marked_branch.size()):
+		var a := marked_branch[segment-1]
+		var b := marked_branch[segment]
+		for k in 8:
+			var from := a.lerp(b,k/8.0)
+			var to := a.lerp(b,(k+1)/8.0)
+			if from.x<58.0 or from.x>108.0 or from.distance_to(to)<.01:
+				continue
+			marked_grade = maxf(marked_grade,absf(_road_height(to)-_road_height(from))/from.distance_to(to))
+	check(marked_grade>0.0 and marked_grade<.46,"marked Meridian east approach grade is passable (peak %.1f%%)"%(marked_grade*100.0))
+	check(await _ride(marked_branch,14.0,185.0),"physical rider clears the marked Meridian east approach")
+
 	var chosen: Dictionary = {}
 	for data: Dictionary in world._tunnels:
 		if absf(float(data.hb)-float(data.ha))/float(data.length)<.075 and data.roof_first<65.0:
