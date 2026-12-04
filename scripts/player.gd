@@ -192,6 +192,8 @@ var _grapple_point := Vector3.ZERO
 var _motorcycle_added_enemy_mask := false
 var _frontier_ground: Node3D
 var _pavement_snap_remaining := 0.0
+var _bike_contact_normal := Vector3.ZERO
+var _bike_contact_age := 1.0
 
 func set_traversal_mode(mode: StringName) -> void:
 	traversal_mode = mode
@@ -203,6 +205,8 @@ func _set_motorcycle_active(riding: bool) -> void:
 		return
 	motorcycle_active = riding
 	_pavement_snap_remaining = 0.0
+	_bike_contact_normal = Vector3.ZERO
+	_bike_contact_age = 1.0
 	if not riding:
 		floor_snap_length = .32
 		floor_constant_speed = false
@@ -624,6 +628,7 @@ func _physics_process(delta: float) -> void:
 	_update_movement_label(grounded_now)
 
 func _tick_motorcycle(delta: float, grounded: bool) -> void:
+	_bike_contact_age += delta
 	var flat := Vector3(velocity.x, 0.0, velocity.z)
 	if not is_instance_valid(_frontier_ground):
 		_frontier_ground = get_tree().get_first_node_in_group(&"frontier_ground") as Node3D
@@ -663,7 +668,19 @@ func _tick_motorcycle(delta: float, grounded: bool) -> void:
 		velocity.y -= GRAVITY * delta
 	velocity.x = flat.x
 	velocity.z = flat.z
+	var before := global_position
+	var expected_drop := maxf(0.0,-velocity.y*delta)
 	move_and_slide()
+	# A close plant/ground contact can make the physics solver depenetrate
+	# downwards by over a metre while reporting no such downward velocity.
+	# Keep the prior safe pose only for that impossible motion through terrain.
+	if before.y-global_position.y>expected_drop+.30 and is_instance_valid(_frontier_ground) \
+			and bool(_frontier_ground.call(&"crossed_solid_ground",before,global_position)):
+		var away := _bike_contact_normal if _bike_contact_age<.35 else -flat.normalized()
+		global_position = _restore_motorcycle_footing(before,away)
+		velocity = Vector3.ZERO
+		apply_floor_snap()
+		return
 	# Resolve real blocking contacts in order; a floor or a ramp does not count.
 	# Destroyed collision shapes are removed before the following physics tick.
 	if flat.length_squared() <= 0.01:
@@ -677,6 +694,9 @@ func _tick_motorcycle(delta: float, grounded: bool) -> void:
 			var normal := contact.get_normal(j)
 			if not is_instance_valid(other) or absf(normal.y) > .52 or direction.dot(normal) >= -.09:
 				continue
+			if other.name==&"GrowthCollision":
+				_bike_contact_normal = Vector3(normal.x,0,normal.z).normalized()
+				_bike_contact_age = 0.0
 			var breached := false
 			if forward_impact and direction.dot(normal) < -.23 and other.is_in_group(&"arena_breach") and other.has_method(&"motorcycle_breach"):
 				breached = bool(other.call(&"motorcycle_breach", contact.get_position(j), direction, global_position.y))
@@ -702,6 +722,21 @@ func _tick_motorcycle(delta: float, grounded: bool) -> void:
 				velocity.x *= MOTORCYCLE_IMPACT_RETENTION
 				velocity.z *= MOTORCYCLE_IMPACT_RETENTION
 			return
+
+func _restore_motorcycle_footing(before: Vector3,away: Vector3) -> Vector3:
+	if not away.is_zero_approx():
+		var query := PhysicsShapeQueryParameters3D.new()
+		query.shape = _capsule
+		query.collision_mask = collision_mask
+		query.exclude = [get_rid()]
+		for distance: float in [.40,.65,.90]:
+			var candidate: Vector3 = _frontier_ground.call(&"nearby_recovery_ground",before+away*distance)
+			if not candidate.is_finite():
+				continue
+			query.transform = Transform3D(Basis.IDENTITY,candidate+_body_shape.position)
+			if get_world_3d().direct_space_state.intersect_shape(query,1).is_empty():
+				return candidate
+	return before+Vector3.UP*.035
 
 func _update_view_samples_after_motion(delta: float) -> void:
 	_update_camera(delta)

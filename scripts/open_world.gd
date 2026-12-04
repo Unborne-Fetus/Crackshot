@@ -2933,6 +2933,32 @@ func _stitch_road_triangle(surface: SurfaceTool,strips: Array[Dictionary],points
 			count += Road.emit_triangle(surface,strip,points,levels,origin,Road.DRAW_BIAS,strip.get("markings",true))
 	return count
 
+# Reject a collision-solver correction through solid terrain. Height data
+# is the same triangle mesh used for collision, not the coarse horizon.
+func crossed_solid_ground(before: Vector3,after: Vector3) -> bool:
+	var start := _map(before)
+	var finish := _map(after)
+	if not contains_position(before) or not contains_position(after) or not _terrain_samples.has(_cell(start)) \
+			or not _terrain_samples.has(_cell(finish)):
+		return false
+	var floor_before := _rendered_height(start)
+	if before.y<floor_before-.08 or before.y>floor_before+1.30:
+		return false
+	var floor_after := _rendered_height(finish)
+	if after.y>=floor_after-.26 or before.y<floor_after-.08:
+		return false
+	# Below-surface travel inside a bored road is intentionally possible.
+	return not _in_tunnel(finish,18.0)
+
+func nearby_recovery_ground(at: Vector3) -> Vector3:
+	var map_at := _map(at)
+	if not contains_position(at) or not _terrain_samples.has(_cell(map_at)) or _in_tunnel(map_at,18.0):
+		return Vector3.INF
+	var floor := _rendered_height(map_at)
+	if absf(floor-at.y)>.50:
+		return Vector3.INF
+	return Vector3(at.x,floor+.10,at.z)
+
 func _rendered_height(p: Vector2) -> float:
 	return _interpolated_height(p,SUBDIVISIONS,false)
 
