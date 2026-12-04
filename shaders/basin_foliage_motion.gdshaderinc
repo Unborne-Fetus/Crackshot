@@ -1,0 +1,50 @@
+// Shared by rigid-trunk canopy and soft understory. Foliage receives
+// waves only where the placement code put roots in an authored waterbody.
+// Instance tint alpha is a non-transparency channel: 1 land, 0 fully wet.
+#include "res://shaders/basin_ripple_field.gdshaderinc"
+
+void basin_bend_foliage(inout vec3 p, inout vec3 n, mat4 model, float wet,
+		float canopy, float authored_flex, float seconds) {
+	// Both displacement and its vertical derivative are zero at the roots.
+	// The unanimated canopy trunk is also used as the player collision proxy.
+	float crown = clamp((p.y-.075)/.66,0.0,1.0);
+	if (crown <= 0.0 || authored_flex <= 0.0) {
+		return;
+	}
+	float envelope = mix(1.0,smoothstep(.17,.45,length(p.xz)),canopy);
+	float local_flex = authored_flex*envelope;
+	if (local_flex <= .0001) {
+		return;
+	}
+	float flexibility = crown*crown*(3.0-2.0*crown)*local_flex;
+	float lift_slope = 6.0*crown*(1.0-crown)*local_flex/.66;
+	vec2 root = model[3].xz;
+	vec2 x_basis = model[0].xz;
+	vec2 z_basis = model[2].xz;
+	float x_size_sq = max(dot(x_basis,x_basis),.0001);
+	float z_size_sq = max(dot(z_basis,z_basis),.0001);
+	float size = sqrt(max(x_size_sq,z_size_sq));
+	// Wind fronts remain coherent across tiles and random yaw; small local
+	// oscillations keep all tips from moving like a single rubber sheet.
+	float flow = .64*sin(dot(root,vec2(.014,-.009))-seconds*.89)
+		+.29*sin(dot(root,vec2(.083,.073))+seconds*1.41+.61*p.y);
+	float side = .39*sin(dot(root,vec2(.061,-.073))-seconds*1.14+1.7*p.y);
+	float amplitude = mix(clamp(size*.23,.075,.31),clamp(size*.042,.14,.61),canopy);
+	vec2 drift = (vec2(.89,.456)*flow + vec2(-.456,.89)*side)*amplitude;
+	float surface_bob = 0.0;
+	if (wet > .001) {
+		// Exactly the phase/position used by the already visible ripple
+		// field. The weak slow cross-current never opens gaps at the root.
+		vec4 waves = basin_ripple_field(root,seconds);
+		vec2 wave_drift = waves.xy*3.75 + vec2(.57,.82)*((waves.z-.5)*.072+waves.w*.018);
+		drift = mix(drift,wave_drift*mix(1.0,1.55,canopy),wet);
+		surface_bob = wet*(waves.z-.5)*.025/(max(length(model[1].xyz),.01));
+	}
+	// X/Z basis is orthogonal for existing flora transforms, including the
+	// non-uniform height scale. Preserve actual metres and existing yaw.
+	vec2 bend = vec2(dot(drift,x_basis)/x_size_sq,dot(drift,z_basis)/z_size_sq);
+	p.xz += bend*flexibility;
+	p.y += surface_bob*flexibility;
+	n.y -= dot(bend,n.xz)*lift_slope;
+	n = normalize(n);
+}

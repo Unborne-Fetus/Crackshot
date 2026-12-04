@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 112 (v0.112.0)
+- Sand and regional terrain use irregular world-space variation instead of identical repeating patches. Rejected plank finishes have been removed from canopy trunks.
+- The Basin has two moving cloud layers and a continuous outdoor day–night cycle. The ringed planet stays in place, the sun and exterior light travel together, and indoor lighting keeps its original profile.
+- Wind bends land foliage, while the shallows move plants rooted in the water. Player and motorcycle contacts create short-lived local ripples. This does not change climbing, plant collision, water depth, swimming or riding physics.
+
 ## Field Test 111 (v0.111.0)
 - Atlas materials are assigned to playable scenery, not just the Surface Workshop. Meridian has separate deck, treads, rail, wall, and trim finishes; outposts use different brick, awning, glass and service fittings; the six terrain regions use distinct paired rock and soil scans.
 - Look for rippled dry sand and wet tidal sand at shallow banks. Tree trunks use a shared bark shader with five assigned atlas finishes by species, while leaves retain their original material colors. Existing collision geometry and sky are unchanged.

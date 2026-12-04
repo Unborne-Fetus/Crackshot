@@ -200,17 +200,19 @@ func _trunk(mesh: SurfaceTool, proxy: SurfaceTool, middle: Vector3, end: Vector3
 					var v := (float((centers[j] as Vector3).y)+.072)*3.5
 					var next_v := (float((centers[j+1] as Vector3).y)+.072)*3.5
 					_triangle(surface,rings[j][i],rings[j][n],rings[j+1][i],low,low,high,
-						Vector2(u,v),Vector2(next_u,v),Vector2(u,next_v))
+						Vector2(u,v),Vector2(next_u,v),Vector2(u,next_v),0.0)
 					_triangle(surface,rings[j][n],rings[j+1][n],rings[j+1][i],low,high,high,
-						Vector2(next_u,v),Vector2(next_u,next_v),Vector2(u,next_v))
+						Vector2(next_u,v),Vector2(next_u,next_v),Vector2(u,next_v),0.0)
 				else:
-					_triangle(surface,rings[j][i],rings[j][n],rings[j+1][i],low,low,high)
-					_triangle(surface,rings[j][n],rings[j+1][n],rings[j+1][i],low,high,high)
+					_triangle(surface,rings[j][i],rings[j][n],rings[j+1][i],low,low,high,Vector2(-2,-2),Vector2(-2,-2),Vector2(-2,-2),0.0)
+					_triangle(surface,rings[j][n],rings[j+1][n],rings[j+1][i],low,high,high,Vector2(-2,-2),Vector2(-2,-2),Vector2(-2,-2),0.0)
 		var top := rings.size()-1
 		for i in SIDES:
 			var n := (i+1)%SIDES
-			_triangle(surface,centers[0],rings[0][n],rings[0][i],BARK[kind],BARK[kind],BARK[kind])
-			_triangle(surface,centers[top],rings[top][i],rings[top][n],STEM[kind],STEM[kind],STEM[kind])
+			_triangle(surface,centers[0],rings[0][n],rings[0][i],BARK[kind],BARK[kind],BARK[kind],
+				Vector2(-2,-2),Vector2(-2,-2),Vector2(-2,-2),0.0)
+			_triangle(surface,centers[top],rings[top][i],rings[top][n],STEM[kind],STEM[kind],STEM[kind],
+				Vector2(-2,-2),Vector2(-2,-2),Vector2(-2,-2),0.0)
 
 func _blade(surface: SurfaceTool,a: Vector3,b: Vector3,across: Vector3,width: float,
 		low: Color,high: Color,bow: float,roll: float,segments: int=5) -> void:
@@ -252,15 +254,18 @@ func _blade(surface: SurfaceTool,a: Vector3,b: Vector3,across: Vector3,width: fl
 			_triangle(surface,a2,b2,b1,tb,td,tc)
 
 func _triangle(s: SurfaceTool,a: Vector3,b: Vector3,c: Vector3,ta: Color,tb: Color,tc: Color,
-		uva: Vector2=Vector2(-2,-2),uvb: Vector2=Vector2(-2,-2),uvc: Vector2=Vector2(-2,-2)) -> void:
+		uva: Vector2=Vector2(-2,-2),uvb: Vector2=Vector2(-2,-2),uvc: Vector2=Vector2(-2,-2),flex: float=1.0) -> void:
 	s.set_color(ta)
 	s.set_uv(uva)
+	s.set_uv2(Vector2(flex,0.))
 	s.add_vertex(a)
 	s.set_color(tb)
 	s.set_uv(uvb)
+	s.set_uv2(Vector2(flex,0.))
 	s.add_vertex(b)
 	s.set_color(tc)
 	s.set_uv(uvc)
+	s.set_uv2(Vector2(flex,0.))
 	s.add_vertex(c)
 
 func _tube(s: SurfaceTool,a: Vector3,b: Vector3,from_width: float,to_width: float,lo: Color,hi: Color,sides: int) -> void:

@@ -90,7 +90,7 @@ jobs:
             $options.ArgumentList.Add($arg)
           }
           $test = [System.Diagnostics.Process]::Start($options)
-          if (-not $test.WaitForExit(55000)) { $test.Kill(); throw "Windows playtest pairing smoke timed out" }
+          if (-not $test.WaitForExit(75000)) { $test.Kill(); throw "Windows playtest pairing smoke timed out" }
           if (Test-Path $log) { Get-Content $log }
           if ($test.ExitCode -ne 0 -or -not (Test-Path $log) -or -not (Select-String -Path $log -SimpleMatch "CRACKSHOT PLAYTEST PAIRING PASS")) {
             throw "Windows playtest pairing did not survive restart and Stop"
@@ -282,23 +282,21 @@ jobs:
           for shot in 01-basin-v109 02-basin-clear 03-depth-witness 04-ripple-a 05-ripple-b 06-western-coast; do
             test -s "build/water-render/$shot.png"
           done
-      - name: Verify catalog finishes on the live terrain and canopy meshes
+      - name: Verify catalog finishes on the live terrain
         shell: bash
         env:
           LIBGL_ALWAYS_SOFTWARE: 1
         run: |
           set -euo pipefail
           result=0
-          for suite in sand_render canopy_bark_render; do
+          for suite in sand_render; do
             log="/tmp/crackshot-${suite}.log"
             timeout 100s xvfb-run -a godot --path . --rendering-method gl_compatibility --audio-driver Dummy --resolution 900x608 --max-fps 25 --script "res://tests/$suite.gd" 2>&1 | tee "$log" || result=1
             bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|Shader compilation failed|SHADER ERROR:|ERROR: Failed to load' "$log" || result=1
           done
           test "$result" -eq 0
           grep -F 'CRACKSHOT SAND RENDER PASS' /tmp/crackshot-sand_render.log
-          grep -F 'CRACKSHOT TEXTURE COVERAGE PASS' /tmp/crackshot-canopy_bark_render.log
-          grep -F 'CRACKSHOT BARK RENDER PASS' /tmp/crackshot-canopy_bark_render.log
-          for shot in sand-render/01-lake-without-sand sand-render/02-lake-with-library-sand bark-render/01-trunk-before bark-render/02-trunk-library-wood bark-render/03-meridian-finishes; do
+          for shot in sand-render/01-lake-without-sand sand-render/02-lake-with-library-sand sand-render/03-lake-with-repeating-pattern sand-render/04-lake-with-varied-pattern; do
             test -s "build/$shot.png"
           done
       - uses: actions/upload-artifact@v4
@@ -307,7 +305,32 @@ jobs:
           name: crackshot-world-materials-render
           path: |
             build/sand-render/*.png
-            build/bark-render/*.png
+          if-no-files-found: ignore
+      - name: Verify moving sky, wave plants, and contact ripples
+        shell: bash
+        env:
+          LIBGL_ALWAYS_SOFTWARE: 1
+        run: |
+          set -euo pipefail
+          result=0
+          for suite in basin_sky_cycle_render basin_foliage_motion water_disturbance; do
+            log="/tmp/crackshot-${suite}.log"
+            timeout 95s xvfb-run -a godot --path . --rendering-method gl_compatibility --audio-driver Dummy --resolution 900x608 --max-fps 25 --script "res://tests/$suite.gd" 2>&1 | tee "$log" || result=1
+            bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|Shader compilation failed|SHADER ERROR:|ERROR: Failed to load' "$log" || result=1
+          done
+          test "$result" -eq 0
+          grep -F 'CRACKSHOT BASIN SKY CYCLE PASS' /tmp/crackshot-basin_sky_cycle_render.log
+          grep -F 'CRACKSHOT WATER DISTURBANCE PASS' /tmp/crackshot-water_disturbance.log
+          grep -F 'FOLIAGE MOTION PASS' /tmp/crackshot-basin_foliage_motion.log
+          test "$(grep -Fc 'FOLIAGE MOTION RENDER' /tmp/crackshot-basin_foliage_motion.log)" -ge 3
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: crackshot-outdoor-motion-render
+          path: |
+            build/basin-sky-cycle/*.png
+            build/foliage-render/*.png
+            build/water-disturbance/*.png
           if-no-files-found: ignore
 
   publish:

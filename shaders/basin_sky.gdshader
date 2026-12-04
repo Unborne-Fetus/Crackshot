@@ -2,7 +2,12 @@ shader_type sky;
 
 // Packed scalar optical fields: bank mass, billow fringe, edge erosion,
 // and an independent cirrus layer. No color-space conversion.
-uniform sampler2D cloud_projection : filter_linear_mipmap, repeat_disable;
+uniform sampler2D cloud_projection : filter_linear_mipmap, repeat_enable;
+// Normalized shared Basin clock (0 = midnight). Keep uniforms controllable
+// by Arena so captures are deterministic and radiance is not rebuilt per frame.
+uniform float cycle_phase : hint_range(0.0, 1.0) = 0.5208333333;
+uniform float cloud_phase : hint_range(0.0, 1.0) = 0.0;
+uniform float ring_body_shadow : hint_range(0.0, 1.0) = 1.0;
 
 
 float sky_hash(vec2 p) {
@@ -39,20 +44,40 @@ float crater(vec2 p, vec2 center, float size, vec2 light_dir) {
 
 void sky() {
 	vec3 d = normalize(EYEDIR);
-	float upper = smoothstep(-0.02, 0.89, d.y);
-	vec3 sun_vector = normalize(vec3(-0.30, 0.64, -0.73));
+	float upper = smoothstep(-0.014, 0.83, d.y);
+	const float orbit = 6.28318530718;
+	float theta = (cycle_phase - 0.25) * orbit;
+	// An inclined orbit with sunrise in the Basin's west-facing panorama
+	// and sunset on its opposite shoulder. Arena uses exactly this same vector.
+	vec3 sun_vector = normalize(vec3(0.18 * sin(theta) - 0.93 * cos(theta), sin(theta) * 0.78, 0.81 * sin(theta) + 0.37 * cos(theta)));
 	float sunward = max(0.0, dot(d, sun_vector));
-	vec3 rim = mix(vec3(0.39, 0.60, 0.65), vec3(0.91, 0.63, 0.39), pow(sunward, 4.0));
-	vec3 sky = mix(rim, vec3(0.065, 0.20, 0.36), upper);
-	sky += pow(sunward, 14.0) * vec3(0.19, 0.102, 0.046);
-	sky += pow(sunward, 96.0) * vec3(0.31, 0.22, 0.13);
+	float solar_height = sun_vector.y;
+	float daylight = smoothstep(-0.085, 0.32, solar_height);
+	float twilight = exp(-abs(solar_height) * 6.9);
+	float evening = smoothstep(-0.38, 0.38, -cos(theta));
+	vec3 blue_top = mix(vec3(0.018, 0.035, 0.100), vec3(0.075, 0.35, 0.69), daylight);
+	vec3 blue_base = mix(vec3(0.062, 0.105, 0.20), vec3(0.48, 0.70, 0.89), daylight);
+	vec3 sky = mix(blue_base, blue_top, upper);
+	float horizon = exp(-abs(d.y - 0.026) * 6.5);
+	float scattering_tint = twilight * horizon * (0.46 + 0.54 * pow(sunward, 1.8));
+	vec3 horizon_glow = mix(vec3(0.84, 0.55, 0.64), vec3(0.97, 0.50, 0.30), evening);
+	sky = mix(sky, horizon_glow, scattering_tint * 0.78);
+	sky = mix(sky, mix(vec3(0.024, 0.039, 0.081), vec3(0.28, 0.45, 0.60), daylight),
+		smoothstep(0.012, 0.63, -d.y));
 	float sun_dist = length(d-sun_vector);
-	sky += disc(sun_dist, 0.0105) * vec3(0.95, 0.71, 0.43);
-	sky += exp(-sun_dist * 18.0) * vec3(0.058, 0.039, 0.021);
-	// A very broad dusty sea-glass layer gives distant silhouettes air
-	// depth. Its weight falls off rapidly above the first ridge line.
-	float dusk_haze = exp(-abs(d.y - 0.024) * 17.0) * (0.08 + 0.09 * pow(sunward, 3.0));
-	sky = mix(sky, mix(vec3(0.53, 0.70, 0.69), vec3(0.91, 0.68, 0.48), sunward), dusk_haze);
+	float sun_visible = smoothstep(-0.055, 0.023, solar_height);
+	vec3 solar_glow = mix(vec3(1.0, 0.53, 0.29), vec3(1.0, 0.96, 0.77), daylight);
+	sky += solar_glow * sun_visible * (disc(sun_dist, 0.0105) * 0.82 + exp(-sun_dist * 15.0) * 0.19);
+	if (daylight < 0.42 && d.y > 0.035) {
+		vec2 star_grid = SKY_COORDS * vec2(368.0, 183.0);
+		vec2 cell = floor(star_grid);
+		float star_seed = sky_hash(cell);
+		vec2 place = vec2(sky_hash(cell + 38.0), sky_hash(cell + 87.0)) * 0.56 + 0.22;
+		vec2 star_at = fract(star_grid) - place;
+		float star = step(0.976, star_seed) * (1.0 - smoothstep(0.035, 0.18, length(star_at)));
+		sky += vec3(0.63, 0.77, 1.0) * star * (1.0 - smoothstep(0.01, 0.42, daylight))
+			* smoothstep(0.035, 0.25, d.y) * (0.58 + 0.32 * sky_hash(cell - 73.0));
+	}
 
 	vec3 primary = normalize(vec3(0.40, 0.37, -0.82));
 	vec3 axis = normalize(vec3(0.33, 0.92, 0.18));
@@ -107,9 +132,9 @@ void sky() {
 		// without adding fine contrast to the rest of the sky.
 		float ice_band = smoothstep(0.128, 0.145, ice_radius) * (1.0 - smoothstep(0.169, 0.183, ice_radius));
 		float ice_shadow = (0.28 * ice_band) * smoothstep(0.0, 0.012, path_to_ice);
-		outer *= 1.0 - ice_shadow * phase;
+		outer *= 1.0 - ice_shadow * phase * ring_body_shadow;
 	}
-	sky = mix(sky, outer, moon * 0.84);
+	sky = mix(sky, outer * mix(0.68, 1.0, daylight), moon * 0.84);
 	vec3 ice = mix(vec3(0.48, 0.61, 0.73), vec3(0.85, 0.63, 0.71), smoothstep(0.162, 0.216, ring_distance));
 	float ring_shadow = smoothstep(0.014, 0.060, arc) * smoothstep(0.114, 0.17, ring_distance)
 		* (1.0 - smoothstep(0.181, 0.215, ring_distance));
@@ -134,39 +159,41 @@ void sky() {
 		sky = mix(sky, terracotta*(1.0+relief), smaller);
 	}
 
-	// A sparse upper sheet is independent of the lower cloud banks. Its
-	// stretched, broken filaments are intentionally softer toward the horizon.
-	vec2 cloud_at = d.xz / max(0.11, d.y + 0.11);
-	vec2 cloud_uv = cloud_at * vec2(1.31, 1.02) + vec2(5.8, 1.2);
-	vec4 density_sample = cloud_packet(cloud_uv);
-	float cirrus = smoothstep(0.55, 0.77, density_sample.a);
-	cirrus *= smoothstep(0.05, 0.30, d.y);
-	vec3 cirrus_ink = mix(vec3(0.57, 0.71, 0.74), vec3(0.97, 0.74, 0.57), sunward);
-	sky = mix(sky, cirrus_ink, cirrus * 0.22);
+	// Lower billows advect primarily east; high filaments travel along a
+	// separate northbound pressure front. Integer tile periods guarantee
+	// cyclic continuity without reversing the winds or shifting the horizon.
+	vec2 plane = d.xz / max(0.11, d.y + 0.10);
+	vec2 lower_uv = plane * vec2(1.31, 1.02) + vec2(5.8, 1.2);
+	vec2 upper_uv = plane * vec2(1.68, 1.94) + vec2(1.6, 7.8);
+	vec2 bank_drift = cloud_phase * vec2(44.0, 0.0);
+	vec2 cirrus_drift = cloud_phase * vec2(-22.0, 17.2);
+	float cirrus = smoothstep(0.52, 0.76, cloud_packet(upper_uv - cirrus_drift).a);
+	cirrus *= smoothstep(0.055, 0.32, d.y) * (1.0 - smoothstep(0.93, 0.995, d.y) * 0.40);
+	vec3 cirrus_ink = mix(vec3(0.12, 0.18, 0.31), vec3(0.87, 0.92, 0.96), daylight);
+	cirrus_ink = mix(cirrus_ink, horizon_glow, twilight * (0.40 + 0.34 * sunward));
+	sky = mix(sky, cirrus_ink, cirrus * 0.40);
 
-	// Lower, heavier banks remain in their authored arrangement. The
-	// packed field replaces five separate fBm samples, leaving a sample
-	// to shade windward shoulders and a higher filament layer.
-	float fade = smoothstep(0.07, 0.23, d.y);
+	float fade = smoothstep(0.045, 0.23, d.y);
+	vec4 density_sample = cloud_packet(lower_uv - bank_drift);
 	float broad_mass = density_sample.r;
-	float feather = smoothstep(0.44,0.49,broad_mass) * (1.0 - smoothstep(0.61,0.70,broad_mass));
-	float cloud = broad_mass + (density_sample.b - 0.5) * fade * mix(0.07,0.23,feather);
-	float opacity = smoothstep(0.465, 0.647, cloud) * smoothstep(0.015, 0.22, d.y);
-	// Dim overhead sun-near flow gradually; normalizing a near-zero vector
-	// would snap to a dark rotating spur right around the solar disc.
+	float feather = smoothstep(0.41,0.49,broad_mass) * (1.0 - smoothstep(0.61,0.70,broad_mass));
+	float cloud = broad_mass + (density_sample.b - 0.5) * fade * mix(0.07,0.22,feather);
+	float opacity = smoothstep(0.435, 0.665, cloud) * smoothstep(0.018, 0.16, d.y);
 	vec2 toward = sun_vector.xz - d.xz;
-	vec2 light_step = toward / max(0.22, length(toward)) * 0.21;
-	vec4 upwind = cloud_packet(cloud_uv + light_step);
+	vec2 light_step = toward / max(0.22, length(toward)) * 0.23;
+	vec4 upwind = cloud_packet(lower_uv - bank_drift + light_step);
 	float slope = (density_sample.r - upwind.r) * 0.77 + (density_sample.g - upwind.g) * 0.21;
-	float density = smoothstep(0.47, 0.78, cloud);
+	float density = smoothstep(0.455, 0.75, cloud);
 	float relief = clamp(0.31 + density * 0.40 + slope * 5.2 +
 		(density_sample.g-0.5)*0.18 + (density_sample.b-0.5)*fade*0.11, 0.0, 1.0);
-	vec3 shadow = mix(vec3(0.27, 0.40, 0.53), vec3(0.60, 0.46, 0.44), sunward);
-	vec3 lit = mix(vec3(0.76, 0.84, 0.86), vec3(0.97, 0.79, 0.62), sunward);
-	float rim_shell = smoothstep(0.465, 0.53, cloud) * (1.0 - smoothstep(0.53, 0.60, cloud));
-	float scattering = max(slope,0.0) * 1.02 + rim_shell * (0.12 + fade*density_sample.b*0.17);
+	vec3 shadow = mix(vec3(0.039, 0.072, 0.145), vec3(0.36, 0.52, 0.70), daylight);
+	vec3 lit = mix(vec3(0.19, 0.25, 0.38), vec3(0.94, 0.965, 0.99), daylight);
+	shadow = mix(shadow, vec3(0.24, 0.25, 0.39), twilight * 0.53);
+	lit = mix(lit, horizon_glow, twilight * (0.23 + 0.64 * sunward));
+	float rim_shell = smoothstep(0.442, 0.52, cloud) * (1.0 - smoothstep(0.52, 0.62, cloud));
+	float scattering = max(slope,0.0) * 0.76 + rim_shell * (0.07 + fade*density_sample.b*0.11);
 	vec3 cloud_ink = mix(shadow, lit, relief);
-	cloud_ink += scattering * mix(vec3(0.076,0.124,0.133),vec3(0.22,0.115,0.050),pow(sunward,3.0));
-	sky = mix(sky, cloud_ink, opacity * 0.94);
+	cloud_ink += scattering * mix(vec3(0.056,0.08,0.13), solar_glow, max(daylight * 0.36, twilight * sunward * 0.64));
+	sky = mix(sky, cloud_ink, opacity * 0.89);
 	COLOR = max(sky,vec3(0.0));
 }

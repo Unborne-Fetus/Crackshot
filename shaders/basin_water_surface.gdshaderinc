@@ -7,6 +7,9 @@ uniform vec4 offshore_bounds;
 uniform float coast_edge_x = -5089.273;
 uniform float water_time = -1.0; // Negative uses normal engine time; deterministic captures can lock it.
 uniform float optical_clarity : hint_range(0.0,1.0) = 1.0;
+uniform vec4 disturbance_events[6];
+uniform float disturbance_clock = 0.0;
+uniform float disturbance_until = -1.0;
 varying vec2 surface_at;
 
 #include "res://shaders/basin_ripple_field.gdshaderinc"
@@ -17,6 +20,38 @@ float coast_bottom_depth(vec2 p) {
 	float taper = smoothstep(0.0,184.0,lat)*(1.0-smoothstep(1050.0,1450.0,lat));
 	float width = (101.0+sin((lat-505.0)*.015)*15.0+sin(lat*.042)*4.4)*taper;
 	return max(0.0,width*.1596*taper);
+}
+
+// xy = slope, z = narrowly highlighted crest. A compact wave packet
+// expands in world space and decays before its ring buffer slot can roll.
+vec3 basin_contact_waves(vec2 p) {
+	vec3 combined = vec3(0.0);
+	for (int i = 0; i < 6; i++) {
+		vec4 contact = disturbance_events[i];
+		float age = disturbance_clock - contact.z;
+		if (contact.w < .01 || age < 0.0 || age >= 1.95) {
+			continue;
+		}
+		vec2 radial = p-contact.xy;
+		float speed = mix(1.80,3.05,smoothstep(.55,1.30,contact.w));
+		float radius = .11 + age*speed;
+		float width = .39 + age*.33;
+		float radius_hi = radius+width;
+		float distance2 = dot(radial,radial);
+		float radius_lo = max(0.0,radius-width);
+		if (distance2 > radius_hi*radius_hi || distance2 < radius_lo*radius_lo) {
+			continue;
+		}
+		float distance_at = sqrt(distance2);
+		float phase = (distance_at-radius)/width;
+		float envelope = 1.0-phase*phase;
+		float decay = (1.0-smoothstep(.48,1.95,age))*smoothstep(0.0,.075,age);
+		float wave = sin(phase*6.70);
+		float height = envelope*envelope*decay*contact.w;
+		combined.xy += radial/max(distance_at,.11)*wave*height*.36;
+		combined.z += pow(max(0.0,1.0-abs(phase)),5.0)*height;
+	}
+	return combined;
 }
 
 void vertex() {
@@ -48,6 +83,13 @@ void fragment() {
 	}
 	vec3 eye = normalize(mat3(INV_VIEW_MATRIX)*normalize(VIEW));
 	vec2 slope = ripple.xy * resolved;
+	float ring = 0.0;
+	if (disturbance_clock < disturbance_until && distance_view < 68.0 && depth_here > .008 && resolved > .05) {
+		vec3 contact = basin_contact_waves(p);
+		float contact_visibility = resolved*(1.0-smoothstep(33.0,68.0,distance_view));
+		slope += clamp(contact.xy,vec2(-.70),vec2(.70))*contact_visibility;
+		ring = min(1.0,contact.z)*contact_visibility;
+	}
 	vec3 face = normalize(vec3(-slope.x,1.0,-slope.y));
 	float angle_cos = max(0.0,dot(face,eye));
 	// Permit seeing the undersurface while swimming. Geometry is still
@@ -79,9 +121,10 @@ void fragment() {
 	float transmittance = exp(-travel*.086)*optical_clarity;
 	vec3 scatter = mix(vec3(.125,.195,.220),vec3(.057,.110,.137),smoothstep(1.25,15.0,depth_here));
 	float transmitted = transmittance*(1.0-fresnel);
-	float alpha = clamp(1.0-transmitted+glint*.09, .003, 1.0);
+	float alpha = clamp(1.0-transmitted+glint*.09+ring*.055, .003, 1.0);
 	vec3 fluid = scatter*(1.0-transmittance)*(1.0-fresnel)
-		+ reflection*fresnel + vec3(1.23,.97,.70)*glint*.55;
+		+ reflection*fresnel + vec3(1.23,.97,.70)*glint*.55
+		+ vec3(.39,.49,.53)*ring*.073;
 	ALBEDO = fluid/max(alpha,.018);
 	// Land occludes the flat surface normally. The last centimetres
 	// feather only the optical response to prevent a drawn shoreline.

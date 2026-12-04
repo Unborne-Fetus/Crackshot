@@ -19,6 +19,7 @@ uniform int surface_ash_material_id = -1;
 uniform int surface_dry_sand_id = -1;
 uniform int surface_wet_sand_id = -1;
 uniform bool use_region_surfaces = false;
+uniform float surface_variation : hint_range(0.0,1.0) = 1.0;
 uniform int region_surface_ids[12];
 
 #include "res://shaders/world_surface_wear.gdshaderinc"
@@ -295,9 +296,29 @@ void fragment() {
 	bool surface_top = axis.y > max(axis.x,axis.z);
 	bool surface_side = !surface_top && axis.x > axis.z;
 	vec2 map_plane = surface_top ? material_pos.xz : (surface_side ? material_pos.zy : material_pos.xy);
-	vec2 substrate_uv = map_plane * surface_material_scale;
+	// Irregular swales are anchored to metres, not to chunks, tile UVs
+	// or the viewpoint. Vary tile phase/scale without adding atlas taps.
+	vec2 p0 = ground_pos.xz;
+	vec2 substrate_warp = vec2(bowls + deposit*.35, mill + deposit*.27)-.67;
+	vec2 substrate_uv = map_plane * surface_material_scale
+		+ surface_variation * substrate_warp * vec2(.84,1.05);
 	vec2 substrate_dx = dFdx(substrate_uv);
 	vec2 substrate_dy = dFdy(substrate_uv);
+	vec2 sand_uv = turn_tile(material_pos.xz)*.84;
+	float sand_drift = 0.0;
+	if (surface_variation>.001 && COLOR.a>.06 && wide_detail>.001) {
+		float swell = field(turn_tile(p0)*.079+vec2(8.1,29.5));
+		float channel = field(p0*vec2(.16,.09)+vec2(-6.2,-2.3));
+		sand_drift = swell*.63 + channel*.37 - .50;
+		vec2 phase_warp = vec2((swell-.5)*2.12 + (channel-.5)*.78,
+			(channel-.5)*2.65 - (swell-.5)*.92);
+		sand_uv += phase_warp*surface_variation;
+	}
+	// Choose the atlas mip using the ordinary planar derivatives, not a
+	// jump across the water-mask or distance guard. Sand never samples
+	// where those gates are in transition to the untextured terrain.
+	vec2 sand_dx = turn_tile(dx_p*.70);
+	vec2 sand_dy = turn_tile(dy_p*.70);
 	// Banks are tied to the baked water influence, not global sea level.
 	// Modulate by terrain slope and sediment fields so rock/clay can cut
 	// through instead of drawing an identical stripe around every basin.
@@ -338,6 +359,7 @@ void fragment() {
 	}
 	if (cover > .001) {
 		ALBEDO = surface_book_tint(ALBEDO,substrate.tint,cover*.71);
+		ALBEDO *= 1.0 + surface_variation*(bowls-.5)*cover*.19;
 		ROUGHNESS = mix(ROUGHNESS,min(1.0,substrate.orm.g + settling*.10),cover*.45);
 		AO = mix(1.0,substrate.orm.r,cover*.60);
 		NORMAL = surface_book_projected_normal(NORMAL,VIEW_MATRIX,surface_top,surface_side,substrate.normal_xy,cover*.27);
@@ -347,9 +369,6 @@ void fragment() {
 		// gold/tidal finish dominate its resolved texture, not dry clay.
 		vec3 bank_tone = mix(vec3(.565,.407,.240),vec3(.300,.273,.187),damp_band);
 		ALBEDO = mix(ALBEDO,bank_tone,sand_weight*.31);
-		vec2 sand_uv = turn_tile(material_pos.xz)*.84;
-		vec2 sand_dx = turn_tile(dx_p*.70);
-		vec2 sand_dy = turn_tile(dy_p*.70);
 		if (wide_detail > .001) {
 			int sand_id = damp_band < .92 ? surface_dry_sand_id : surface_wet_sand_id;
 			SurfaceFinish sand = surface_book_sample(sand_id,sand_uv,sand_dx,sand_dy);
@@ -361,7 +380,9 @@ void fragment() {
 				sand.normal_xy = mix(sand.normal_xy,tidal.normal_xy,tide);
 			}
 			float sand_detail = sand.coverage * sand_weight * wide_detail;
-			ALBEDO = mix(ALBEDO,sand.tint*mix(.79,.89,deposit),sand_detail*.86);
+			float sheen = mix(.79,.89,deposit) + sand_drift*surface_variation*.25;
+			vec3 sediment_tint = vec3(1.0) + surface_variation*sand_drift*vec3(.10,.049,-.053);
+			ALBEDO = mix(ALBEDO,sand.tint*sediment_tint*sheen,sand_detail*.86);
 			ROUGHNESS = mix(ROUGHNESS,mix(sand.orm.g,.94,.21),sand_detail*.81);
 			AO = mix(AO,sand.orm.r,sand_detail*.69);
 			vec3 sand_u = (VIEW_MATRIX*vec4(.922,0.0,-.387,0.0)).xyz;

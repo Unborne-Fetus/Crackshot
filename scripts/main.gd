@@ -238,6 +238,7 @@ func _ready() -> void:
 		await get_tree().process_frame
 	_install_controls()
 	arena = ARENA.new()
+	arena.sky_cycle_enabled = true
 	arena.name = "PressureHall"
 	add_child(arena)
 	if web_start:

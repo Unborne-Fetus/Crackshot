@@ -102,12 +102,13 @@ func _capture_north_apron(camera: Camera3D,world: Node3D) -> void:
 func _capture_ring_shadow() -> void:
 	# Use the production shader and texture in an isolated sky camera so
 	# terrain streaming, actor movement and reflections cannot skew the A/B.
-	# The reference shader is kept only in tests, excluded from all builds.
-	const Baseline := preload("res://tests/fixtures/basin_sky_without_ring_shadow.gdshader")
+	# A/B only the atmospheric ring shadow, using the same phase,
+	# cloud deck and production shader on both sides of the comparison.
 	const BasinSky := preload("res://shaders/basin_sky.gdshader")
 	const Clouds := preload("res://art/basin_cloud_projection.png")
 	var material := ShaderMaterial.new()
-	material.shader = Baseline
+	material.shader = BasinSky
+	material.set_shader_parameter(&"ring_body_shadow",0.0)
 	material.set_shader_parameter(&"cloud_projection",Clouds)
 	var sky := Sky.new()
 	sky.process_mode = Sky.PROCESS_MODE_QUALITY
@@ -125,8 +126,7 @@ func _capture_ring_shadow() -> void:
 	var center := Vector3(.40,.37,-.82).normalized()
 	await _capture(camera,Vector3.ZERO,center,"17-ringed-sky-before")
 	var before := root.get_texture().get_image()
-	material.shader = BasinSky
-	material.set_shader_parameter(&"cloud_projection",Clouds)
+	material.set_shader_parameter(&"ring_body_shadow",1.0)
 	await _capture(camera,Vector3.ZERO,center,"18-ringed-sky-after")
 	var after := root.get_texture().get_image()
 	if before==null or after==null or before.get_size()!=after.get_size():

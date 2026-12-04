@@ -22,6 +22,8 @@ const WEB_INDEX_FIELDS := [&"_peak_bins",&"_basin_bins",&"_trail_bins",&"_site_b
 	&"_road_bends",&"_road_courseways",&"_road_grades",&"_route_bins",&"_route_feature_bins",&"_route_feature_positions",&"_proxy_bins"]
 const GEOLOGY = preload("res://scripts/basin_geology.gd")
 const GroundShader = preload("res://shaders/basin_ground.gdshader")
+const UNDERSTORY_SHADER = preload("res://shaders/basin_understory.gdshader")
+const FOLIAGE_VIEW_BEND_MARGIN := .74
 const STONE_ALBEDO = preload("res://art/ashfall_basalt.png")
 const ASH_ALBEDO = preload("res://art/ashfall_grit.png")
 const Guard = preload("res://scripts/enemy.gd")
@@ -298,6 +300,7 @@ var _land_meshes: Array[Mesh] = []
 var _liner_mesh: BoxMesh
 var base: Node3D
 var _water_mat: ShaderMaterial
+var _water_disturbance := preload("res://scripts/basin_disturbance.gd").new()
 var _wood: StandardMaterial3D
 var _stone: StandardMaterial3D
 var _roof: StandardMaterial3D
@@ -1656,6 +1659,17 @@ func pedestrian_water_surface_at(feet: Vector3,swimming: bool=false) -> float:
 	var minimum_depth := .88 if swimming else 1.22
 	return WATER_LEVEL if WATER_LEVEL-_rendered_height(p)>=minimum_depth else INF
 
+func update_water_disturbance(delta: float, feet: Vector3, riding: bool, active: bool) -> void:
+	if initialized:
+		_water_disturbance.wake(self,delta,feet,riding,active)
+
+func water_disturbance_contact_at(feet: Vector3) -> bool:
+	if not contains_position(feet) or feet.y>WATER_LEVEL+.12:
+		return false
+	var q := _map(feet)
+	return _water_depth(q,_cell(q))>0.0 and _rendered_height(q)<WATER_LEVEL-.018 \
+		and not _in_tunnel(q,18.0)
+
 func road_supports_travel(at: Vector3) -> bool:
 	if not initialized or not contains_position(at):
 		return false
@@ -2739,13 +2753,13 @@ func _create_growth_meshes() -> void:
 		var shift := Vector3((j-1)*0.47,0,-0.085*j)
 		_growth_rings(pumice,[shift-Vector3.UP*0.08,shift+Vector3.UP*0.16,shift+Vector3.UP*(0.36+0.12*j),shift+Vector3.UP*(0.52+0.12*j)],[0.36,0.49,0.43,0.06],[basalt,rust,ochre,rust],6,0.31+0.14*j)
 	_growth_mesh.append(_finish_growth(pumice,_growth_mat))
-	const BARKS: Array[StringName] = [&"oiled_wood",&"knotty_timber",&"wet_wood",&"painted_wood",&"charred_wood",&"oiled_wood"]
+	var understory := ShaderMaterial.new()
+	understory.shader = UNDERSTORY_SHADER
+	var canopy_motion := ShaderMaterial.new()
+	canopy_motion.shader = preload("res://shaders/canopy_bark.gdshader")
 	for biome in BIOME_BASE.size():
-		var bark := ShaderMaterial.new()
-		bark.shader = preload("res://shaders/canopy_bark.gdshader")
-		bark.set_shader_parameter(&"bark_material_id",SURFACES.id(BARKS[biome]))
-		_growth_mesh.append(_flora_species.canopy(biome,bark))
-		_undergrowth_mesh.append(_flora_species.understory(biome,_growth_mat))
+		_growth_mesh.append(_flora_species.canopy(biome,canopy_motion))
+		_undergrowth_mesh.append(_flora_species.understory(biome,understory))
 	var glow_mat := _mat(Color.WHITE,0.47)
 	glow_mat.vertex_color_use_as_albedo = true
 	glow_mat.emission_enabled = true
@@ -2848,6 +2862,9 @@ func _foliage(holder: Node3D,key: Vector2i,p: Vector2) -> void:
 			var wet := h<WATER_LEVEL+.65
 			if wet and _water_depth(q,key)<.2:
 				continue
+			# This can only be nonzero on the authored littoral; an entirely
+			# dry valley below the nominal waterline failed the depth check.
+			var ripple_contact := (1.0-smoothstep(WATER_LEVEL-.24,WATER_LEVEL+.08,h)) if wet else 0.0
 			if not _growth_clearance(q,9.5):
 				continue
 			# Shore thickets grow taller and occur in repeated contour patches.
@@ -2858,7 +2875,9 @@ func _foliage(holder: Node3D,key: Vector2i,p: Vector2) -> void:
 				var offset := q-p
 				var placed := Vector3(offset.x,h-0.04,-offset.y)
 				ground[drift_kind].append(Transform3D(Basis(Vector3.UP,yaw).scaled(Vector3(drift_width,scale,drift_width)),placed))
-				ground_tint[drift_kind].append(Color.WHITE.lerp(BasinFlora.WEATHER[drift_kind],_rng.randf_range(0.10,0.39)))
+				var pigment := Color.WHITE.lerp(BasinFlora.WEATHER[drift_kind],_rng.randf_range(0.10,0.39))
+				pigment.a = 1.0-ripple_contact
+				ground_tint[drift_kind].append(pigment)
 				understory_count += 1
 			if major_count>=10 or attempt not in [0,3,7,11] or h>365.0 or coverage<-.24:
 				continue
@@ -2880,7 +2899,7 @@ func _foliage(holder: Node3D,key: Vector2i,p: Vector2) -> void:
 			var width := height*_rng.randf_range(weight.x,weight.y)
 			if absf(_rendered_height(q+Vector2(2.9,0))-h)>height*.34:
 				continue
-			_add_growth(q,p,h,6+biome,width,height,variants,colors,solids)
+			_add_growth(q,p,h,6+biome,width,height,variants,colors,solids,ripple_contact)
 			major_count += 1
 			canopy_positions.append(q)
 	# Keep geological landmarks rare instead of making crystals the dominant
@@ -2897,6 +2916,9 @@ func _foliage(holder: Node3D,key: Vector2i,p: Vector2) -> void:
 	for i in _growth_mesh.size():
 		var title: String = "AlienFormation%d"%i if i<6 else BasinFlora.LARGE_NAMES[i-6].replace(" ","")
 		_batch(holder,title,_growth_mesh[i],variants[i],colors[i])
+		if i>=6 and not variants[i].is_empty():
+			var canopy := holder.get_node(title) as MultiMeshInstance3D
+			canopy.extra_cull_margin = FOLIAGE_VIEW_BEND_MARGIN
 	for i in _undergrowth_mesh.size():
 		if ground[i].is_empty():
 			continue
@@ -2904,12 +2926,13 @@ func _foliage(holder: Node3D,key: Vector2i,p: Vector2) -> void:
 		_batch(holder,title,_undergrowth_mesh[i],ground[i],ground_tint[i])
 		var cluster := holder.get_node_or_null(title) as MultiMeshInstance3D
 		if cluster != null:
+			cluster.extra_cull_margin = FOLIAGE_VIEW_BEND_MARGIN
 			_style_ground_foliage(cluster)
 	holder.set_meta(&"growth_collision",solids)
 	holder.set_meta(&"flora_canopy_count",major_count)
 	holder.set_meta(&"flora_understory_count",understory_count)
 
-func _add_growth(q: Vector2,p: Vector2,h: float,form: int,width: float,height: float,variants: Array, colors: Array,solids: Array) -> void:
+func _add_growth(q: Vector2,p: Vector2,h: float,form: int,width: float,height: float,variants: Array,colors: Array,solids: Array,ripple_contact: float=0.0) -> void:
 	var biome := biome_at(q)
 	var tint := BasinFlora.canopy_tint(biome,_rng.randf()) if form>=6 else Color.WHITE.lerp(BIOME_GLOW[biome],_rng.randf_range(0.30,0.70))
 	var yaw := _rng.randf_range(-PI,PI)
@@ -2925,6 +2948,7 @@ func _add_growth(q: Vector2,p: Vector2,h: float,form: int,width: float,height: f
 	var base := Vector3(delta.x,maxf(base_y,h-height*0.35),-delta.y)
 	var basis := Basis(Vector3.UP,yaw).scaled(Vector3(width,height,width))
 	variants[form].append(Transform3D(basis,base))
+	tint.a = 1.0-ripple_contact
 	colors[form].append(tint)
 	if height>3.2:
 		solids.append([form,Transform3D(Basis(Vector3.UP,yaw),base),Vector3(width,height,width)])
@@ -2991,6 +3015,7 @@ func _build_offshore_water() -> void:
 	offshore.set_shader_parameter(&"offshore_bounds",Vector4(-HALF-OFFSHORE_WIDTH,-HALF,
 		NORTH-WEST_SHELF_CENTER-OFFSHORE_SPAN*.5,NORTH-WEST_SHELF_CENTER+OFFSHORE_SPAN*.5))
 	ocean.material_override = offshore
+	_water_disturbance.set_materials(_water_mat,offshore)
 	ocean.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(ocean)
 

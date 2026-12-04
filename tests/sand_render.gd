@@ -66,6 +66,16 @@ func _run() -> void:
 	world._water_mat.set_shader_parameter(&"water_time",.7)
 	material.set_shader_parameter(&"wet_optics_time",.7)
 	var shipped := await _frame()
+	material.set_shader_parameter(&"surface_variation",0.0)
+	var tiled := await _frame()
+	_save(tiled,"03-lake-with-repeating-pattern")
+	_save(shipped,"04-lake-with-varied-pattern")
+	var varied_count := 0
+	for y in range(90,shipped.get_height()-90,5):
+		for x in range(90,shipped.get_width()-90,5):
+			varied_count+=int(_delta(shipped.get_pixel(x,y),tiled.get_pixel(x,y))>.053)
+	_check(varied_count>190,"phase warp visibly breaks up the repeating pattern: %d" % varied_count)
+	material.set_shader_parameter(&"surface_variation",1.0)
 	material.set_shader_parameter(DRY,-1)
 	material.set_shader_parameter(WET,-1)
 	var before := await _frame()

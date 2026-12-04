@@ -29,6 +29,10 @@ const SLIDE_UNDERSIDE := 1.09
 const SURFACE_PORTAL_INNER := 16.4
 const SURFACE_PORTAL_OUTER := 27.0
 const BASIN_FOG_HEIGHT_DENSITY := 0.011
+# Twenty minutes per Basin day. Presentation only; no combat schedule depends on this.
+const BASIN_DAY_SECONDS := 1200.0
+const BASIN_INITIAL_PHASE := 12.5 / 24.0
+const BASIN_SKY_UPDATE := 0.25
 
 const FOUNDRY_THRESHOLD := 14.5
 const TUTORIAL_THRESHOLD := -52.4
@@ -95,6 +99,12 @@ var _applied_outdoor_mix := -1.0
 var _basin_fog_density := 0.0
 var _interior_sky: Sky
 var _basin_sky: Sky
+# Opt-in for the actual game; test Arenas remain frozen and reproducible.
+var sky_cycle_enabled := false
+var _basin_sky_material: ShaderMaterial
+var _basin_clock := 0.0
+var _basin_clock_tick := 0.0
+var _basin_cycle_phase := BASIN_INITIAL_PHASE
 var _key_light: DirectionalLight3D
 var _fill_light: DirectionalLight3D
 var _signs_suspended := false
@@ -303,8 +313,11 @@ func set_outdoor_view(value: bool, atrium_windows := false, portal_mix: float = 
 	var mix := clampf(portal_mix,0.0,1.0) if portal_mix>=0.0 else (1.0 if value else 0.0)
 	if _atmosphere.sky==sky and is_equal_approx(_applied_outdoor_mix,mix):
 		return
+	var entering_basin := _atmosphere.sky!=_basin_sky and sky==_basin_sky
 	_applied_outdoor_mix = mix
 	_atmosphere.sky = sky
+	if entering_basin and sky_cycle_enabled:
+		_sync_basin_sky()
 	_atmosphere.fog_enabled = mix>0.0001
 	_atmosphere.fog_density = _basin_fog_density*mix
 	_atmosphere.fog_height_density = BASIN_FOG_HEIGHT_DENSITY*mix
@@ -312,13 +325,63 @@ func set_outdoor_view(value: bool, atrium_windows := false, portal_mix: float = 
 	# restore the outdoor source only once clear of the entire transition.
 	_atmosphere.reflected_light_source = (Environment.REFLECTION_SOURCE_SKY if mix>=1.0
 		else Environment.REFLECTION_SOURCE_DISABLED)
-	_atmosphere.ambient_light_color = Color("#c1cdda").lerp(Color("#a5c4d1"),mix)
-	_atmosphere.ambient_light_energy = lerpf(0.67,0.49,mix)
-	_key_light.light_color = Color("#daeaf0").lerp(Color("#ffe4c6"),mix)
-	_key_light.light_energy = lerpf(0.72,1.01,mix)
-	_key_light.rotation_degrees = Vector3(-53,-30,0).lerp(Vector3(-40,22,0),mix)
-	_fill_light.light_color = Color("#e6e4da").lerp(Color("#8cb9e0"),mix)
-	_fill_light.light_energy = lerpf(0.22,0.19,mix)
+	_apply_basin_illumination(mix)
+
+func _apply_basin_illumination(mix: float) -> void:
+	var ambient := Color("#a5c4d1")
+	var sunlight := Color("#ffe4c6")
+	var fog := Color("#96b9c3")
+	var fill := Color("#8cb9e0")
+	var ambient_energy := 0.49
+	var key_energy := 1.01
+	var fill_energy := 0.19
+	var indoor_basis := Basis.from_euler(Vector3(-53,-30,0)*PI/180.0)
+	var solar_basis := Basis.from_euler(Vector3(-40,22,0)*PI/180.0)
+	if sky_cycle_enabled and mix>0.0001:
+		# Keep the same apparent light travel as the visual sun. When the
+		# sun has set, retain a separate soft, fixed moon key so exterior
+		# collision and navigation remain legible rather than black.
+		var angle := (_basin_cycle_phase-0.25)*TAU
+		var sun := Vector3(0.18*sin(angle)-0.93*cos(angle),sin(angle)*0.78,0.81*sin(angle)+0.37*cos(angle)).normalized()
+		var daylight := smoothstep(-0.085,0.32,sun.y)
+		var twilight := exp(-absf(sun.y)*6.9)
+		var warm := Color("#f2a792").lerp(Color("#f2a872"),smoothstep(-0.38,0.38,-cos(angle)))
+		ambient = Color("#8493c4").lerp(ambient,daylight).lerp(warm,twilight*0.29)
+		fog = Color("#65729e").lerp(fog,daylight).lerp(warm,twilight*0.45)
+		sunlight = Color("#8299cf").lerp(sunlight,daylight).lerp(warm,twilight*0.63)
+		fill = Color("#7887bd").lerp(fill,daylight)
+		ambient_energy = lerpf(0.36,0.49,daylight)
+		key_energy = lerpf(0.22,1.01,daylight)
+		fill_energy = lerpf(0.15,0.19,daylight)
+		var incoming := Vector3(-0.42,0.42,-0.79).normalized().lerp(sun,smoothstep(-0.085,0.055,sun.y)).normalized()
+		solar_basis = Basis.looking_at(-incoming,Vector3.UP)
+	_atmosphere.ambient_light_color = Color("#c1cdda").lerp(ambient,mix)
+	_atmosphere.ambient_light_energy = lerpf(0.67,ambient_energy,mix)
+	_atmosphere.fog_light_color = Color("#96b9c3").lerp(fog,mix)
+	_key_light.light_color = Color("#daeaf0").lerp(sunlight,mix)
+	_key_light.light_energy = lerpf(0.72,key_energy,mix)
+	# Preserve the authored portal light rotation for static fixtures.
+	_key_light.basis = indoor_basis.slerp(solar_basis,mix) if sky_cycle_enabled else Basis.from_euler(
+		Vector3(-53,-30,0).lerp(Vector3(-40,22,0),mix)*PI/180.0)
+	_fill_light.light_color = Color("#e6e4da").lerp(fill,mix)
+	_fill_light.light_energy = lerpf(0.22,fill_energy,mix)
+
+func _advance_basin_sky(delta: float) -> void:
+	if not sky_cycle_enabled or not is_instance_valid(_basin_sky_material):
+		return
+	_basin_clock = fposmod(_basin_clock+delta,BASIN_DAY_SECONDS)
+	_basin_clock_tick += delta
+	if _basin_clock_tick<BASIN_SKY_UPDATE or _atmosphere.sky!=_basin_sky:
+		return
+	_basin_clock_tick = fmod(_basin_clock_tick,BASIN_SKY_UPDATE)
+	_sync_basin_sky()
+
+func _sync_basin_sky() -> void:
+	_basin_cycle_phase = fposmod(BASIN_INITIAL_PHASE+_basin_clock/BASIN_DAY_SECONDS,1.0)
+	_basin_sky_material.set_shader_parameter(&"cycle_phase",_basin_cycle_phase)
+	_basin_sky_material.set_shader_parameter(&"cloud_phase",_basin_clock/BASIN_DAY_SECONDS)
+	if _applied_outdoor_mix>0.0001:
+		_apply_basin_illumination(_applied_outdoor_mix)
 
 func zone_at(world_position: Vector3) -> int:
 	if is_instance_valid(open_world) and is_instance_valid(open_world.base) and open_world.base.has_method(&"is_racetrack_at") and open_world.base.is_racetrack_at(world_position):
@@ -395,7 +458,8 @@ func zone_barriers(zone: int) -> Array[StaticBody3D]:
 			result.append(barrier)
 	return result
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_advance_basin_sky(delta)
 	# Label3D color alpha also works in the Compatibility renderer used by Web.
 	# Fade the rendering of the sign, never its mount or gameplay collision.
 	var camera := get_viewport().get_camera_3d()
@@ -428,6 +492,8 @@ func _physics_process(delta: float) -> void:
 	if not is_instance_valid(_player):
 		return
 	var at := _player.global_position
+	if _player is CharacterBody3D and "motorcycle_active" in _player and "active" in _player:
+		open_world.update_water_disturbance(delta,at,_player.motorcycle_active,_player.active)
 	var foundry_active := _ai_requested and zone_at(at) == RangeId.ROBOTS
 	if foundry_active != _foundry_live:
 		_foundry_live = foundry_active
@@ -609,9 +675,12 @@ func _lighting() -> void:
 	material.shader = BASIN_SKY_SHADER
 	material.set_shader_parameter(&"cloud_projection",BASIN_CLOUD_PROJECTION)
 	_basin_sky = Sky.new()
-	_basin_sky.process_mode = Sky.PROCESS_MODE_QUALITY
+	# Incremental specular convolution outside; the static fixture path
+	# keeps the old single-shot quality and no radiance refreshes.
+	_basin_sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL if sky_cycle_enabled else Sky.PROCESS_MODE_QUALITY
 	_basin_sky.radiance_size = Sky.RADIANCE_SIZE_64
 	_basin_sky.sky_material = material
+	_basin_sky_material = material
 	settings.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	settings.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	settings.ambient_light_color = Color("#c1cdda")

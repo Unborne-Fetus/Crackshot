@@ -7,10 +7,10 @@ signal status_changed(note: String)
 const STREAM = preload("res://scripts/playtest_stream.gd")
 const PATH := "user://playtest-pairing.dpapi"
 const MAX_BYTES := 4096
-# Windows can cold-start the helper and its crypto provider slowly.
-# Keep the existing in-memory pipe and same-account protection, but
-# don't treat a busy process as unavailable after only 4.5 seconds.
-const DPAPI_DEADLINE_MS := 9000
+# A cold Windows runner can take more than nine seconds to start
+# PowerShell and its crypto provider. This is a bounded worker wait;
+# the in-memory pipe and same-account protection stay unchanged.
+const DPAPI_DEADLINE_MS := 16000
 const DPAPI := """
 $ErrorActionPreference = 'Stop'
 try {
