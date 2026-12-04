@@ -80,9 +80,16 @@ jobs:
         run: |
           $env:APPDATA = Join-Path $env:RUNNER_TEMP ("Crackshot pairing "+[guid]::NewGuid().ToString("N"))
           New-Item -ItemType Directory -Path $env:APPDATA -Force | Out-Null
-          $exe = (Get-Command godot -CommandType Application -ErrorAction Stop).Source
+          $exe = Join-Path $env:USERPROFILE "godot/Godot_v4.7.2-stable_win64.exe"
+          if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw "Windows Godot executable missing" }
           $log = Join-Path (Get-Location) "pairing-runtime.log"
-          $test = Start-Process -FilePath $exe -ArgumentList @("--headless", "--log-file", ('"'+$log+'"'), "--script", "res://tests/playtest_pairing_store.gd") -WorkingDirectory (Get-Location).Path -PassThru
+          $options = [System.Diagnostics.ProcessStartInfo]::new($exe)
+          $options.WorkingDirectory = (Get-Location).Path
+          $options.UseShellExecute = $false
+          foreach ($arg in @("--headless", "--log-file", $log, "--script", "res://tests/playtest_pairing_store.gd")) {
+            $options.ArgumentList.Add($arg)
+          }
+          $test = [System.Diagnostics.Process]::Start($options)
           if (-not $test.WaitForExit(35000)) { $test.Kill(); throw "Windows playtest pairing smoke timed out" }
           if (Test-Path $log) { Get-Content $log }
           if ($test.ExitCode -ne 0 -or -not (Test-Path $log) -or -not (Select-String -Path $log -SimpleMatch "CRACKSHOT PLAYTEST PAIRING PASS")) {
