@@ -38,7 +38,45 @@ const RECOVERED_LANES := [
 	[133,3,Vector2(3240.992, 4368.392),Vector2(-0.37802, 0.925797)],
 	[188,1,Vector2(-2028.419, 6751.898),Vector2(-0.585424, 0.810727)],
 ]
-const RECOVERED_JUNCTIONS := [[0,1],[31,1],[72,0],[81,1]]
+const RECOVERED_SHOULDERS := [
+	[2,0,Vector2(-2773.619, 1112.625),Vector2(-0.999953, -0.009693)],
+	[13,1,Vector2(-2318.634, 971.9816),Vector2(-0.9824, 0.18679)],
+	[18,0,Vector2(-2108.119, 1989.148),Vector2(-0.751502, 0.659731)],
+	[51,2,Vector2(2831.374, 3681.458),Vector2(0.854927, -0.518748)],
+	[54,2,Vector2(1562.082, 4216.161),Vector2(-0.932079, 0.362256)],
+	[55,0,Vector2(1324.187, 4308.621),Vector2(-0.932079, 0.362256)],
+	[60,3,Vector2(130.3734, 4799.148),Vector2(-0.845804, 0.533494)],
+	[79,0,Vector2(2632.609, 6085.061),Vector2(0.854308, 0.519767)],
+	[80,2,Vector2(2837.935, 6209.983),Vector2(0.854312, 0.51976)],
+	[90,1,Vector2(423.054, 1868.896),Vector2(0.915291, -0.402793)],
+	[108,0,Vector2(-3222.075, 5455.561),Vector2(-0.444674, 0.895693)],
+	[114,3,Vector2(2618.443, 1975.797),Vector2(-0.879149, 0.476546)],
+	[117,2,Vector2(1304.403, 3902.504),Vector2(-0.540204, 0.841534)],
+	[127,3,Vector2(3275.917, 4566.897),Vector2(0.87192, -0.489649)],
+	[130,0,Vector2(3897.27, 4217.948),Vector2(0.87192, -0.489649)],
+	[137,3,Vector2(2898.105, 5184.132),Vector2(0.20508, 0.978745)],
+	[154,0,Vector2(2746.198, 6364.179),Vector2(-0.999924, 0.012354)],
+	[158,1,Vector2(1644.071, 6345.875),Vector2(-0.997586, -0.069443)],
+	[179,1,Vector2(-4216.112, 9267.17),Vector2(-0.999691, 0.024856)],
+	[180,3,Vector2(-2304.55, 8706.788),Vector2(0.998747, 0.050038)],
+	[186,3,Vector2(-1741.566, 6354.643),Vector2(-0.585415, 0.810734)],
+	[189,1,Vector2(-2169.22, 6946.892),Vector2(-0.585419, 0.810731)],
+	[196,1,Vector2(-3045.218, 7586.127),Vector2(0.440298, -0.897852)],
+	[201,2,Vector2(-1962.637, 8184.667),Vector2(0.842512, -0.538677)],
+	[220,3,Vector2(-1164.88, 2488.717),Vector2(-0.862531, 0.506004)],
+]
+const RECOVERED_PAVEMENT_EDGES := [
+	[20,2,Vector2(-2460.053, 2298.11),Vector2(-0.751499, 0.659734)],
+	[56,2,Vector2(1078.064, 4404.279),Vector2(-0.932068, 0.362282)],
+	[77,3,Vector2(2217.78, 5832.674),Vector2(0.854308, 0.519767)],
+	[96,1,Vector2(-2805.729, 1867.24),Vector2(0.479863, -0.877343)],
+	[97,3,Vector2(-2677.043, 1631.966),Vector2(0.479875, -0.877337)],
+	[132,3,Vector2(3328.03, 4155.228),Vector2(-0.37802, 0.925797)],
+	[163,0,Vector2(-4244.642, 5846.947),Vector2(-0.908534, 0.417811)],
+	[183,3,Vector2(-962.6945, 8810.349),Vector2(0.991222, 0.132205)],
+	[229,0,Vector2(1835.491, 2007.81),Vector2(0.792341, -0.610078)],
+]
+const RECOVERED_JUNCTIONS := [[0,1],[31,1],[70,2],[72,0],[81,1],[221,3]]
 var failures := 0
 
 func _initialize() -> void:
@@ -54,7 +92,7 @@ func _run() -> void:
 	root.add_child(world)
 	check(world._route_feature_positions.size()==Legacy.ROWS.size(),"legacy encounter IDs were retained")
 	var moved := [5,9,11,64,76,122,173,182,205,206]
-	for fixture: Array in RECOVERED_LANES:
+	for fixture: Array in RECOVERED_LANES + RECOVERED_SHOULDERS + RECOVERED_PAVEMENT_EDGES:
 		moved.append(fixture[0])
 	for fixture: Array in RECOVERED_JUNCTIONS:
 		moved.append(fixture[0])
@@ -71,12 +109,13 @@ func _run() -> void:
 	for gate: Array in GATES:
 		await _check_gate(world,gate)
 	_check_wind_relay_art(world)
-	for fixture: Array in RECOVERED_LANES:
+	_check_fixture_road_envelopes(world)
+	for fixture: Array in RECOVERED_LANES + RECOVERED_SHOULDERS + RECOVERED_PAVEMENT_EDGES:
 		await _check_recovered_lane(world,fixture)
 	for fixture: Array in RECOVERED_JUNCTIONS:
 		await _check_recovered_junction(world,fixture)
 	if failures==0:
-		print("CRACKSHOT FRONTIER ROADSIDE PASS: two marked bollard groups, three roadside structures, five relay spans, 15 carriageways and four junctions clear")
+		print("CRACKSHOT FRONTIER ROADSIDE PASS: two marked bollard groups, three roadside structures, five relay spans, 15 carriageways, six junctions and 34 shoulders clear")
 	quit(int(failures>0))
 
 func _check_wind_relay_art(world: World) -> void:
@@ -205,7 +244,7 @@ func _check_recovered_lane(world: World,fixture: Array) -> void:
 	var tile: Node3D = world.chunks[key]
 	var body := tile.get_node_or_null("CorridorInfrastructureCollision") as StaticBody3D
 	check(_fixture(world,id)[2]==kind and is_instance_valid(body)
-		and body.get_child_count()>=(13 if kind==1 else 8),
+		and body.get_child_count()>=[8,13,14,8][kind],
 		"fixture %d retains its original roadside collision pieces"%id)
 	check(world.road_supports_travel(world._world(center,world._rendered_height(center))),"fixture %d retained its paved centerline"%id)
 	var hits := 0
@@ -231,7 +270,7 @@ func _check_recovered_junction(world: World,fixture: Array) -> void:
 	var tile: Node3D = world.chunks[key]
 	var body := tile.get_node_or_null("CorridorInfrastructureCollision") as StaticBody3D
 	check(_fixture(world,id)[2]==kind and is_instance_valid(body)
-		and body.get_child_count()==(13 if kind==1 else 8),
+		and body.get_child_count()==[8,13,14,8][kind],
 		"junction fixture %d retains all original solid pieces"%id)
 	check(original.distance_to(base)<40.0 and world.road_supports_travel(world._world(base,world._rendered_height(base))),
 		"junction fixture %d stays at a nearby real road"%id)
@@ -267,6 +306,96 @@ func _check_recovered_junction(world: World,fixture: Array) -> void:
 						hits += int(not contact.is_empty() and contact.collider==body)
 	check(headings.size()>=2 and seen.size()>=1900 and hits==0,
 		"junction fixture %d clears the mapped approaches (%d samples, %d hits)"%[id,seen.size(),hits])
+
+# Broad, renderer-independent guard for future road grading changes.
+# The targeted tests above also confirm real streamed collision bodies.
+func _check_fixture_road_envelopes(world: World) -> void:
+	var fixtures := 0
+	var sampled := 0
+	var faults: Array[int] = []
+	for id in world._route_feature_positions.size():
+		var at: Vector2 = world._route_feature_positions[id]
+		if world._in_tunnel(at,38.0):
+			continue
+		fixtures += 1
+		var cell := world._cell(at)
+		var origin := world._origin(cell)
+		var tile_origin := world._world(origin,0.0)
+		var data := _fixture(world,id)
+		var land := Land.new()
+		var local := world._world(at,world._rendered_height(at))-tile_origin
+		var heading: Vector2 = data[1]
+		land.build_feature(local,heading,data[2],id,
+			func(p: Vector3) -> float: return world._rendered_height(origin+Vector2(p.x,-p.z)),
+			world._roadside_marker_shoulder(id))
+		# Include the sign's little solid post, built beside the main feature.
+		var sign := Vector2(local.x,-local.z)+heading.orthogonal()*6.7
+		land.part(Vector3(sign.x,world._rendered_height(origin+sign)+.92,-sign.y),
+			Vector3(.14,1.85,.18),0,Land.SLATE,true)
+		var boxes: Array[Array] = []
+		for solid: Array in land.solids:
+			var shape: Vector3 = solid[2]
+			var marker: Vector3 = solid[1]
+			boxes.append([Basis(solid[0]).inverse(),marker,shape*.5,
+				origin+Vector2(marker.x,-marker.z),shape.length_squared()*.25])
+		var points := {}
+		var blocked := false
+		for x in range(-1,2):
+			for y in range(-1,2):
+				for road: Array in world._roads.get(cell+Vector2i(x,y),[]):
+					var a: Vector2 = road[0]
+					var b: Vector2 = road[1]
+					var length := a.distance_to(b)
+					if length<.01 or at.distance_to(Geometry2D.get_closest_point_to_segment(at,a,b))>53.0:
+						continue
+					var across := a.direction_to(b).orthogonal()
+					for station in ceili(length):
+						var center := a.lerp(b,float(station)/length)
+						if center.distance_squared_to(at)>43.0*43.0:
+							continue
+						for side: float in [-Road.HALF_WIDTH,-4.0,-3.0,-1.5,0.0,1.5,3.0,4.0,Road.HALF_WIDTH]:
+							var q := center+across*side
+							var key := Vector2i((q*20.0).round())
+							if points.has(key):
+								continue
+							points[key] = true
+							sampled += 1
+							# Evaluate pavement height only near a solid.
+							var checked_height := false
+							var ground := Vector3.ZERO
+							for box: Array in boxes:
+								if q.distance_squared_to(box[3])>float(box[4]):
+									continue
+								if not checked_height:
+									ground = world._world(q,world._rendered_height(q))-tile_origin
+									checked_height = true
+								if _box_intersects_clearance(box,ground):
+									blocked = true
+									break
+		if blocked:
+			faults.append(id)
+	check(fixtures>=250 and sampled>=155000,"whole-Basin survey sampled existing roadside features on real pavement")
+	check(faults.is_empty(),"legacy fixture boxes clear the paved road envelope; obstructing IDs: %s"%[faults])
+
+func _box_intersects_clearance(box: Array,ground: Vector3) -> bool:
+	var inv: Basis = box[0]
+	var start := inv*(ground-Vector3(box[1]))
+	var ray := inv*Vector3.UP
+	var half: Vector3 = box[2]
+	var lo := .21
+	var hi := 3.3
+	for axis in 3:
+		if absf(ray[axis])<.00001:
+			if absf(start[axis])>half[axis]:
+				return false
+		else:
+			var near := (-half[axis]-start[axis])/ray[axis]
+			var far := (half[axis]-start[axis])/ray[axis]
+			lo = maxf(lo,minf(near,far))
+			hi = minf(hi,maxf(near,far))
+			if lo>hi:
+				return false
+	return true
 
 func _fixture(world: World,id: int) -> Array:
 	for row: Array in world._route_feature_bins[world._cell(world._route_feature_positions[id])]:

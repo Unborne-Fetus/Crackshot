@@ -64,15 +64,20 @@ const ROAD_PAINT_JUNCTION_RADIUS := 90.0
 # Measured roadside blockers only: shift their fixture anchor onto the
 # nearest aligned paved frame, keeping the original model and encounter ID.
 const REALIGNED_ROADSIDE_IDS := [
-	5,9,11,30,53,63,64,76,88,89,94,95,105,122,124,125,126,128,129,133,173,182,188,205,206,
+	2,5,9,11,13,18,20,30,51,53,54,55,56,60,63,64,76,77,79,
+	80,88,89,90,94,95,96,97,105,108,114,117,122,124,125,126,127,128,129,
+	130,132,133,137,154,158,163,173,179,180,182,183,186,188,189,196,201,205,206,
+	220,229,
 ]
 # At these splits the closest legacy-aligned centerline still fouls an
 # intersecting approach. Surveyed poses retain the fixture on a real road.
 const JUNCTION_ROADSIDE_POSES := {
 	0: Vector4(-1116.584,1090.956,.998516,-.054452), # Prism Watch approach: opposite shoulder.
 	31: Vector4(2963.358,1113.076,.968842,-.247679), # Lacuna: keep it on the Umber approach.
+	70: Vector4(-2385.627,4974.313,-.978142,-.207940), # Keep the pump off the neighboring road.
 	72: Vector4(773.3687,5017.328,.880381,.474266), # Cinder split: beyond the crossing.
 	81: Vector4(3063.505,6304.114,0.0,1.0), # Chromatic Well: face the local north-south spur.
+	221: Vector4(-2061.817,2987.22,-.890158,.455653), # Past the service split.
 }
 const BASIN_PUMP_WIDER_SHOULDER_ID := 5
 const ROADSIDE_ALIGNMENT_LIMIT := 40.0

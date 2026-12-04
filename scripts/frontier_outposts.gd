@@ -11,6 +11,10 @@ const SIGNAL := 4
 const SERVICE := 5
 const HAZARD := 6
 const CABLE := 7
+const FOUNDRY_PALETTE := {
+	SHELL: Color("#693b38"), PANEL: Color("#9d4d43"), FRAME: Color("#282530"),
+	SERVICE: Color("#a66d57"), HAZARD: Color("#e1ba84"),
+}
 const ROOF_GUARD_MASK := preload("res://scripts/fortress_district.gd").ROOF_GUARD_MASK
 const FarlightArrival := preload("res://scripts/farlight_arrival.gd")
 
@@ -37,11 +41,13 @@ var _colliders: Array = []
 var _roof_guards: Array = []
 var _height: Callable
 var _tint: Color
+var _oxide_chapel := false
 
 func build(place: Node3D, index: int, title: String, kind: String, tint: Color, height_at_offset: Callable) -> void:
 	_place = place
 	_height = height_at_offset
 	_tint = tint
+	_oxide_chapel = title=="VERMILLION CHAPEL"
 	for i in 8:
 		_boxes.append([])
 		_rounds.append([])
@@ -50,6 +56,8 @@ func build(place: Node3D, index: int, title: String, kind: String, tint: Color, 
 	var farlight := title=="FARLIGHT COLONY"
 	_roadwork(variant)
 	_outline(village,farlight,title=="CINDER NEST")
+	if _oxide_chapel:
+		_chapel_gable()
 	# Open yards and connected interiors rather than a ring of identical huts.
 	var research := variant == 0
 	var extraction := variant == 1
@@ -136,6 +144,19 @@ func _outline(village: bool,farlight: bool,cinder: bool) -> void:
 	_box(Vector3(10.7,1.4,2.0),Vector3(0,y+5.43,z),PANEL)
 	_box(Vector3(8.2,0.1,0.1),Vector3(0,y+5.8,z+1.02),SIGNAL,false)
 
+func _chapel_gable() -> void:
+	# The pitched enamel lintel is a small part of the village-wide
+	# foundry palette. It sits on the old gate beam, never in the opening.
+	var at := Vector3(0,_surface(0,38.0),38.0)
+	for side: float in [-1.0,1.0]:
+		var frame := Basis(Vector3.BACK,-side*.405)
+		_box(Vector3(5.52,1.17,1.52),at+Vector3(side*2.53,7.065,-.24),PANEL,false,frame)
+		_box(Vector3(5.56,.15,1.66),at+Vector3(side*2.53,7.72,-.24),HAZARD,false,frame)
+		_box(Vector3(5.41,.14,1.70),at+Vector3(side*2.53,6.45,-.24),FRAME,false,frame)
+		_box(Vector3(.42,1.86,.31),at+Vector3(side*4.75,6.36,.93),SERVICE,false)
+	_box(Vector3(1.38,.67,1.78),at+Vector3(0,8.43,-.24),FRAME,false)
+	_box(Vector3(.68,.71,.21),at+Vector3(0,7.75,.67),SIGNAL,false)
+
 func _farlight_wall(horizontal: bool,center: float,axis: float,width: float,height: float,depth: float,finish: int) -> bool:
 	var original := Vector2(center-width*.5,center+width*.5)
 	var spans: Array[Vector2] = [original]
@@ -221,6 +242,15 @@ func _bay(anchor: Vector3, extent: Vector2, h: float, use: String, entry_side: f
 	_cylinder(Vector3(0.30,0.87,0.30),a+Vector3(-w*0.5+1.3,0.44,d*0.24),SERVICE)
 	_box(Vector3(0.46,1.31,0.80),a+Vector3(w*0.5-0.55,1.30,-d*0.38),FRAME,false)
 	_box(Vector3(0.07,0.37,0.66),a+Vector3(w*0.5-0.82,1.54,-d*0.38),SIGNAL,false)
+	if _oxide_chapel:
+		# Thin fired-clay fascias sit on the original eave faces. Tie all
+		# four different buildings to the gate without adding roof geometry
+		# above the player's walkable plane or covering any entrance.
+		for face: float in [-1.0,1.0]:
+			_box(Vector3(w+.48,.44,.23),a+Vector3(0,h-.08,face*(d*.5+.24)),SERVICE,false)
+			_box(Vector3(w+.43,.067,.12),a+Vector3(0,h-.32,face*(d*.5+.21)),HAZARD,false)
+		for side: float in [-1.0,1.0]:
+			_box(Vector3(.14,.44,d+.54),a+Vector3(side*(w*.5+.30),h-.08,0),SERVICE,false)
 	# High-frequency trim doesn't get a collider. Full-height walls and cargo do.
 	for i in 5:
 		_box(Vector3(w*0.09,0.20,0.07),a+Vector3((i-2)*w*0.14,1.82,d*0.5+0.21),FRAME,false)
@@ -292,6 +322,11 @@ func _landmark(a: Vector3, variant: int, village: bool) -> void:
 				var h := 12.8 + (i%2)*4.5
 				_cylinder(Vector3(1.65,h,1.65),v+Vector3.UP*h*0.5,FRAME,true)
 				_cylinder(Vector3(1.83,0.45,1.83),v+Vector3.UP*(h-0.28),HAZARD,false)
+				if _oxide_chapel:
+					# Painted jackets leave the original, solid pressure tube
+					# in place. Each flue gains a narrow matching eave collar.
+					_cylinder(Vector3(1.71,h*.71,1.71),v+Vector3.UP*(h*.44),PANEL,false)
+					_cylinder(Vector3(1.87,.22,1.87),v+Vector3.UP*(h*.81),SERVICE,false)
 				for j in 8:
 					var theta := TAU*float(j)/8
 					_box(Vector3(0.14,1.14,0.12),v+Vector3(cos(theta)*1.62,h-1.18,sin(theta)*1.62),SIGNAL,false)
@@ -444,7 +479,8 @@ func _mesh(cylinder: bool, category: int) -> Mesh:
 	# Share meshes and palettes across all loaded locations; use one of five
 	# tint buckets instead of producing unique material state each instance.
 	var tint_key := _tint.to_html(false) if category == SIGNAL else "-"
-	var key := "%s/%d/%s" % [cylinder,category,tint_key]
+	var oxide := _oxide_chapel and FOUNDRY_PALETTE.has(category)
+	var key := "%s/%d/%s%s" % [cylinder,category,tint_key,"/chapel" if oxide else ""]
 	if _materials.has(key):
 		return _materials[key]
 	var mesh: PrimitiveMesh
@@ -466,7 +502,7 @@ func _mesh(cylinder: bool, category: int) -> Mesh:
 	else:
 		var colors := [Color("#334052"),Color("#6a435e"),Color("#414959"),Color("#192831"),Color.WHITE,Color("#bf7460"),Color("#e7bf86"),Color("#4f666b")]
 		var material := StandardMaterial3D.new()
-		material.albedo_color = colors[category]
+		material.albedo_color = FOUNDRY_PALETTE[category] if oxide else colors[category]
 		material.roughness = 0.69
 		material.metallic = 0.22
 		mesh.material = material

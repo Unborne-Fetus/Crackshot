@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 85 (v0.85.0)
+
+- Cleared 36 more roadside fixtures from shoulders and pavement edges without removing them. The Basin-wide regression also checks fixture clearance against the paved-road index.
+- Vermillion Chapel now reads as a foundry, with fired-clay frontage, copper flues and a pitched gate. Its original collision remains intact.
+
 ## Field Test 84 (v0.84.0)
 
 - Cleared four additional road junctions by moving or turning fixtures onto safe shoulders. All adjoining lanes and their paving remain intact.
