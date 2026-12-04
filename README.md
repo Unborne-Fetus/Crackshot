@@ -4,6 +4,13 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 35 (v0.35.0)
+
+- Mountain roads have fitted tunnel crowns and physical portal returns. The stone caps taper into the surrounding terrain, and the portals keep their original driving clearance. Slope material has subdued mineral bands and distant water no longer goes pink.
+- Meridian's atrium and indoor rooms now share exposure, key light, ambient color and surface textures. Outdoor lighting starts outside, while the atrium keeps its view of the Basin sky.
+- Keep the full outpost roster, but only a small frontline pursues; reserves hold ground and rotate in. Firing waves leave longer openings to move or recover behind cover.
+- Rounded gloves, separately shaped fingers and a thumb that closes into the grip replace the angular gauntlets. Farline's rifle shot is a single crack with a short irregular tail, not a sequence of pitched echoes.
+
 ## Field Test 34 (v0.34.0)
 
 - One temporary super window still follows weapon swaps. The Pivot becomes dual-wield, Breakbeam converts to the **Super Shorty** with double damage, and Gridline attaches a coolant unit to prevent overheating. Farline swaps to a separate 12-round magazine with twice its normal fire rate and 1.5× normal shot damage.

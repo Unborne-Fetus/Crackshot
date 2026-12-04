@@ -3,7 +3,7 @@ extends RefCounted
 ## and mechanical layers. Small, deterministic mono clips, cached on demand.
 const RATE := 24000
 const LENGTH := {
-	&"scatter": .24, &"automatic": .13, &"pistol": .095, &"long": .47,
+	&"scatter": .24, &"automatic": .13, &"pistol": .095, &"long": .32,
 	&"minigun": .115, &"rocket": .49, &"blast": .66, &"blade": .22, &"swing": .22,
 	&"reload": .19, &"equip": .21, &"seat": .11, &"shell_seat": .11,
 	&"close_action": .14, &"pump": .27, &"overheat": .47, &"charge": .49,
@@ -45,12 +45,74 @@ static func pressure_crack(age: float, width: float) -> float:
 		return lerpf(1.0,-.46,(p-.08)/.67)
 	return -.46*(1.0-p)/.25
 
+# Farline is one acoustic event: an asymmetric muzzle transient, a rapidly
+# damped stock/action response, then one diffuse space tail. No oscillators,
+# swept tones or repeated pitched notes anywhere in this clip.
+static func _rifle_report(take: int) -> AudioStreamWAV:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 314964 + take*1873
+	var count := roundi(RATE*float(LENGTH[&"long"]))
+	var direct := PackedFloat32Array()
+	direct.resize(roundi(RATE*.075))
+	var near := 0.0
+	var slow := 0.0
+	var middle := 0.0
+	var fast := 0.0
+	for i in direct.size():
+		var t := float(i)/RATE
+		var n := rng.randf_range(-1.0,1.0)
+		near += (n-near)*.072
+		slow += (near-slow)*.064
+		middle += (n-middle)*.28
+		fast += (n-fast)*.61
+		var shock := pressure_crack(t,.00083)*.87-pressure_crack(t-.00031,.00176)*.34
+		shock += pressure_crack(t-.00142,.00054)*.31
+		var body := pressure_crack(t-.0013,.0069)*.66-pressure_crack(t-.0051,.011)*.29
+		body += (near-slow)*when(t,.005,.0015,.009)*.83
+		var air := (fast-middle)*when(t,.0005,.0003,.0025)*.36
+		var action := pressure_crack(t-.018,.00092)*.19-pressure_crack(t-.0203,.00112)*.14
+		action += (middle-near)*when(t,.016,.001,.0037)*.33
+		direct[i] = shock+body+air+action
+	var output := PackedFloat32Array()
+	output.resize(count)
+	for i in direct.size():
+		output[i] = direct[i]
+	# Dense, irregular overlapping taps with different polarity and bandwidth.
+	# No pair of conspicuous echoes, no period, no repeated high-frequency crack.
+	for k in 35:
+		var sec := .015 + pow(float(k)/34.0,1.33)*.19 + rng.randf_range(-.002,.004)
+		var start := int(float(RATE)*sec)
+		var gain := rng.randf_range(.32,.88)*.26*exp(-sec*14.0)
+		if k%3==1:
+			gain = -gain
+		var lowpass := 0.0
+		var cushion := 0.022 + rng.randf()*0.07
+		var cap := mini(direct.size(),count-start)
+		for i in cap:
+			lowpass += (direct[i]-lowpass)*cushion
+			output[start+i] += lowpass*gain
+	var bytes := PackedByteArray()
+	bytes.resize(count*2)
+	for i in count:
+		var t := float(i)/RATE
+		var value := output[i]*minf(t*4000.0,1.0)*(1.0-smoothstep(.25,.32,t))
+		bytes.encode_s16(i*2,roundi(clampf(value,-.94,.94)*32767.0))
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = RATE
+	wav.data = bytes
+	return wav
+
 static func sample(cue: StringName, take: int=0) -> AudioStreamWAV:
 	if not LENGTH.has(cue):
 		return null
 	var key := "%s:%d" % [cue,take]
 	if _clips.has(key):
 		return _clips[key]
+	if cue==&"long":
+		var rifle := _rifle_report(take)
+		_clips[key] = rifle
+		return rifle
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 494363 + 33883*take + absi(String(cue).hash())
 	var duration: float = LENGTH[cue]
@@ -92,15 +154,6 @@ static func sample(cue: StringName, take: int=0) -> AudioStreamWAV:
 				out = (warm*.88+air*.27)*when(t,0.0,.0015,.013)
 				out += (snap*.64+middle*.39)*when(t,.012,.0005,.006)
 				out += chime(t,.031,772.0+shift*6.0,.008)*.19+snap*.51*when(t,.035,.0007,.007)
-			&"long":
-				# Farline leads with a short pressure crack, followed by a distinct
-				# upper-mid steel resonance and two separated distant reflections.
-				out = pressure_crack(t,.00235)*.95 + pressure_crack(t-.0036,.0016)*.30
-				out += chime(t,.0028,2067.0+shift*4.0,.013)*.32
-				out += chime(t,.0075,814.0+shift,.041)*.36 + chime(t,.0054,1193.0,.025)*.15
-				out += air*.24*when(t,0.0,.0007,.004)
-				out += pressure_crack(t-.138,.0085)*.32 + chime(t,.139,630.0,.041)*.23
-				out += pressure_crack(t-.259,.012)*.19 + chime(t,.26,423.0,.055)*.18
 			&"minigun":
 				out = (air*.66+snap*.59)*when(t,0.0,.0004,.019)
 				out += sweep(t,276.0+shift,-1080.0)*when(t,.004,.001,.023)*.32

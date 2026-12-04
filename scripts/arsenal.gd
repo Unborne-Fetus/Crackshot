@@ -2038,7 +2038,10 @@ func _update_suit_links() -> void:
 		var rig: Dictionary = _viewmodel_rigs[slot]
 		left = rig.offhand
 		right = rig.firing
-	_connect_suit_limb(0,left,Vector3(-.28,-.64,.12),Vector3(-.14,-.13,-.040),wrist)
+	# Keep the animated brace/reach, but let a holding arm rise from a
+	# neutral shoulder so the elbow doesn't kink sideways into the view.
+	_connect_suit_limb(0,left,Vector3(-.28,-.64,.12) if left==_grab_glove else Vector3(-.19,-.78,.12),
+		Vector3(-.14,-.13,-.040) if left==_grab_glove else Vector3(-.035,-.073,-.045),wrist)
 	_connect_suit_limb(2,right,Vector3(.32,-.65,.14),Vector3(.12,-.13,-.055),wrist)
 	_connect_suit_limb(4,_melee_boot,Vector3(.22,-.89,.10),Vector3(.16,-.20,-.03),Vector3(0,.036,.082))
 

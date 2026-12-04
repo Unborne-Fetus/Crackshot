@@ -50,7 +50,7 @@ void fragment() {
 	float stone = smoothstep(0.38,0.70,slope*0.93 + erosion*0.68);
 	float distance_at = length(VERTEX);
 	float close = 1.0-smoothstep(35.0,172.0,distance_at);
-	float material_scale = 0.097;
+	float material_scale = mix(0.077,0.103,province);
 	float rock_x = texture(stone_albedo,turn_tile(ground_pos.zy)*material_scale + vec2(0.61,0.27)).r;
 	float rock_y = texture(stone_albedo,rotated*material_scale + vec2(0.17,0.89)).r;
 	float rock_z = texture(stone_albedo,turn_tile(ground_pos.xy)*material_scale + vec2(0.42,0.16)).r;
@@ -62,10 +62,20 @@ void fragment() {
 	// texture mip filtering has removed small crevices.
 	float oxidation = smoothstep(.42,.67,province*.60+pocket*.40);
 	float fracture = smoothstep(-.19,.13,rock_grain);
-	vec3 cool_bedrock = vec3(.69,.84,.94);
-	vec3 iron_faces = vec3(1.15,.91,.77);
-	vec3 weathered = mix(cool_bedrock,iron_faces,oxidation) * (0.81 + fracture*.24);
-	vec3 dust = mix(vec3(1.04,.91,.80),vec3(1.13,1.07,.91),facet);
+	// Geological laminae break up rock slopes. Warp the bands by erosion
+	// so ridges show long irregular mineral outcrops, not stripes on the floor.
+	float layer_at = ground_pos.y*.078 + rotated.x*.018 + rotated.y*.011 + pocket*1.72 + province*.50;
+	float phase = abs(fract(layer_at)-0.50);
+	float band_aa = max(fwidth(layer_at),0.009);
+	float strata = 1.0-smoothstep(0.11,0.17+band_aa,phase);
+	strata *= smoothstep(0.21,0.53,slope) * smoothstep(0.25,0.62,pocket);
+	strata *= 1.0-smoothstep(0.15,0.60,band_aa);
+	vec3 cool_bedrock = vec3(.74,.88,.99);
+	vec3 iron_faces = vec3(1.16,.86,.73);
+	vec3 weathered = mix(cool_bedrock,iron_faces,oxidation) * (0.83 + fracture*.19);
+	weathered = mix(weathered,weathered * vec3(.80,.91,1.06),strata*.66);
+	vec3 drift = mix(vec3(.91,.87,.86),vec3(1.12,1.01,.88),pocket);
+	vec3 dust = drift * (0.96 + facet*.09);
 	vec3 surface = COLOR.rgb * mix(dust,weathered,stone);
 	ALBEDO = surface * (0.92 + (province-0.5)*0.20 + clamp(grain,-0.35,0.35)*(0.22 + close*0.26));
 	// Height from the same material, reconstructed tangentially in view space.

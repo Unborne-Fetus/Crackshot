@@ -100,8 +100,9 @@ func _physics_process(delta: float) -> void:
 	_head.look_at(target)
 	for i in _head_shapes.size():
 		_head_shapes[i].transform = _head.transform * Transform3D(Basis.IDENTITY,HEAD_COLLISION_PARTS[i][1])
-	if _battery>0.0:
+	if _battery>0.0 or Awareness.fire_wave_recovering(_player):
 		_charge = 0.0
+		_core.scale = Vector3.ONE
 		return
 	var tell := 0.95 if low else 0.63
 	_charge = minf(tell,_charge+delta)

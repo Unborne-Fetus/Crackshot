@@ -15,6 +15,47 @@ const MAX_FIRE_TELLS := 2
 const FIRE_SPACING_SECONDS := 0.52
 const TURRET_SPACING_SECONDS := 0.78
 
+const PUSH_META := &"fortress_push_team"
+const MAX_FORTRESS_PURSUERS := 4
+const FIRE_WAVE_ROUNDS := 3
+const FIRE_WAVE_RESET := 2.7
+const FIRE_WAVE_BREAK := 2.45
+
+static func reserve_pursuit(attacker: Node3D,target: Node3D) -> bool:
+	var frame := Engine.get_physics_frames()
+	var leases: Dictionary = target.get_meta(PUSH_META,{})
+	var id := attacker.get_instance_id()
+	for peer in leases.keys():
+		if int(leases[peer])<=frame or not is_instance_id_valid(peer):
+			leases.erase(peer)
+	if not leases.has(id) and leases.size()>=MAX_FORTRESS_PURSUERS:
+		return false
+	leases[id] = frame+ceili(.52*Engine.physics_ticks_per_second)
+	target.set_meta(PUSH_META,leases)
+	return true
+
+static func release_pursuit(attacker: Node3D,target: Node3D) -> void:
+	if not is_instance_valid(target) or not target.has_meta(PUSH_META):
+		return
+	var leases: Dictionary = target.get_meta(PUSH_META)
+	leases.erase(attacker.get_instance_id())
+
+static func _advance_fire_wave(state: Dictionary,frame: int) -> void:
+	var rounds: int = int(state.get("wave_rounds",0))
+	if frame-int(state.get("wave_last",-9999))>=ceili(FIRE_WAVE_RESET*Engine.physics_ticks_per_second):
+		rounds = 0
+	rounds += 1
+	state.wave_last = frame
+	state.wave_rounds = 0 if rounds>=FIRE_WAVE_ROUNDS else rounds
+	var spacing := FIRE_WAVE_BREAK if rounds>=FIRE_WAVE_ROUNDS else FIRE_SPACING_SECONDS
+	state.next_shot = frame+ceili(spacing*Engine.physics_ticks_per_second)
+
+static func fire_wave_recovering(target: Node3D) -> bool:
+	if not target.has_meta(FIRE_LANE_META):
+		return false
+	var state: Dictionary = target.get_meta(FIRE_LANE_META)
+	return int(state.next_shot)-Engine.get_physics_frames()>ceili(.65*Engine.physics_ticks_per_second)
+
 static func reserve_commander_impact(target: Node3D, seconds_until: float) -> void:
 	# Keep guard fire from hiding a committed boss beat. One short interval
 	# covers the end of this volley, not the entire commander engagement.
@@ -31,7 +72,8 @@ static func reserve_fire_lane(attacker: Node3D, target: Node3D) -> bool:
 	for peer in lanes.keys():
 		if int(lanes[peer])<=frame or not is_instance_id_valid(peer):
 			lanes.erase(peer)
-	if not lanes.has(id) and lanes.size()>=MAX_FIRE_TELLS:
+	if not lanes.has(id) and (lanes.size()>=MAX_FIRE_TELLS
+		or int(state.next_shot)-frame>ceili(.65*Engine.physics_ticks_per_second)):
 		return false
 	lanes[id] = frame+ceili(1.6*Engine.physics_ticks_per_second)
 	target.set_meta(FIRE_LANE_META,state)
@@ -54,7 +96,7 @@ static func consume_fire_lane(attacker: Node3D, target: Node3D) -> bool:
 	if not lanes.has(id) or int(lanes[id])<=frame or int(state.next_shot)>frame:
 		return false
 	lanes.erase(id)
-	state.next_shot = frame+ceili(FIRE_SPACING_SECONDS*Engine.physics_ticks_per_second)
+	_advance_fire_wave(state,frame)
 	return true
 
 static func consume_turret_pulse(target: Node3D) -> bool:
@@ -62,7 +104,7 @@ static func consume_turret_pulse(target: Node3D) -> bool:
 	var state: Dictionary = target.get_meta(FIRE_LANE_META, {"lanes": {}, "next_shot": 0})
 	if int(state.next_shot)>frame or int(state.get("next_turret",0))>frame:
 		return false
-	state.next_shot = frame+ceili(FIRE_SPACING_SECONDS*Engine.physics_ticks_per_second)
+	_advance_fire_wave(state,frame)
 	state.next_turret = frame+ceili(TURRET_SPACING_SECONDS*Engine.physics_ticks_per_second)
 	target.set_meta(FIRE_LANE_META,state)
 	return true
@@ -97,7 +139,7 @@ static func report_body(witness: Node3D,corpse: Node3D) -> void:
 	witness.call(&"receive_body_report",corpse.global_position)
 	for recipient in _nearby(witness,witness.global_position,SIGNAL_RADIUS):
 		if recipient.has_method(&"receive_body_report"):
-			recipient.call(&"receive_body_report",corpse.global_position)
+			recipient.call(&"receive_body_report",corpse.global_position,false)
 
 
 static func report_finisher(actor: Node3D,victim: Node3D,duration: float) -> void:

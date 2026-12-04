@@ -14,6 +14,11 @@ const SCATTER_SECONDS := 2.3
 const SIGHTING_SECONDS := 8.0
 const FORTRESS_LOCAL_RESPONSE := 38.0
 const FORTRESS_SEARCH_DISTANCE := 16.0
+const FORTRESS_CONTACT_RANGE := 46.0
+const FORTRESS_VISUAL_RANGE := 65.0
+const FORTRESS_FIRE_RANGE := 31.0
+const FORTRESS_HOME_LEASH := 48.0
+const FORTRESS_COVER_RELEASE := 3.8
 const BODY_SEARCH_RADIUS := 6.8
 const BODY_SEARCH_MAX_SECONDS := 24.0
 const BODY_ALERT_CONE := 0.57 # ~55 degrees either side while searching a body
@@ -58,6 +63,8 @@ var active := false:
 		active = value
 		if not active:
 			_cancel_fire_tell()
+			if _is_crowd():
+				Awareness.release_pursuit(self,player)
 			velocity = Vector3.ZERO
 			if _is_crowd():
 				_crowd_separation = Vector3.ZERO
@@ -529,18 +536,19 @@ func hear_gunshot(origin: Vector3) -> void:
 	if not has_combat_reaction() or _reaction==Reaction.HEARD:
 		if _screen_local_block(origin):
 			return
-		_begin_reaction(Reaction.GUNSHOT,origin,7.0,38.0)
+		_begin_reaction(Reaction.GUNSHOT,_fortress_perimeter(origin) if _is_crowd() else origin,7.0,38.0)
 
-func receive_body_report(location: Vector3) -> void:
+func receive_body_report(location: Vector3, witnessed: bool = true) -> void:
 	if not enabled or _finisher_held or knows_player_whereabouts() or not location.is_finite():
 		return
 	if _reaction==Reaction.BODY and has_combat_reaction():
 		return
 	if _screen_local_block(location):
 		return
-	var travel := Vector2(location.x-global_position.x,location.z-global_position.z).length()
-	_begin_reaction(Reaction.BODY,location,clampf(7.0+travel/6.4,7.0,BODY_SEARCH_MAX_SECONDS),122.0)
-	_body_search_center = location
+	var search_center := _fortress_perimeter(location) if _is_crowd() and not witnessed else location
+	var travel := Vector2(search_center.x-global_position.x,search_center.z-global_position.z).length()
+	_begin_reaction(Reaction.BODY,search_center,clampf(7.0+travel/6.4,7.0,BODY_SEARCH_MAX_SECONDS),122.0)
+	_body_search_center = search_center
 	_body_search_step = 0
 	_body_search_dwell = 0.0
 
@@ -626,16 +634,21 @@ func receive_sighting(last_seen: Vector3) -> void:
 	if _screen_local_block(last_seen):
 		return
 	if _shared_fire and _is_crowd():
-		var bearing := last_seen-global_position
-		bearing.y = 0.0
-		if bearing.length_squared()>25.0:
-			var toward := bearing.normalized()
-			var side := (toward.cross(Vector3.UP))*strafe_sign
-			var flank := last_seen-toward*4.0+side*(3.0+fposmod(spawn_pos.x*0.61+spawn_pos.z*0.53,4.0))
-			_begin_reaction(Reaction.SIGHTING,flank,SIGHTING_SECONDS,FORTRESS_LOCAL_RESPONSE)
-			return
+		_begin_reaction(Reaction.SIGHTING,_fortress_perimeter(last_seen),SIGHTING_SECONDS,FORTRESS_LOCAL_RESPONSE)
+		return
 	# A direct physical sighting still starts a normal independent pursuit.
 	_begin_reaction(Reaction.SIGHTING,last_seen,SIGHTING_SECONDS,102.0)
+
+func _fortress_perimeter(point: Vector3) -> Vector3:
+	var bearing := point-spawn_pos
+	bearing.y = 0.0
+	if bearing.length_squared()<1.0:
+		return spawn_pos
+	var toward := bearing.normalized()
+	var seed := fposmod(spawn_pos.x*.61+spawn_pos.z*.53,1.0)
+	var side := toward.cross(Vector3.UP)*(1.0 if seed>.5 else -1.0)
+	# Non-pushers hold an offset firing arc; they never all run to the report pin.
+	return spawn_pos+toward*clampf(bearing.length()-19.0,0.0,15.0)+side*(3.0+3.0*seed)
 
 func _screen_local_block(point: Vector3) -> bool:
 	if not _shared_fire or not _is_crowd():
@@ -650,7 +663,10 @@ func _screen_local_block(point: Vector3) -> bool:
 	# Do not stack patrols on the same stairwell or keep pulling a distant
 	# squad closer with repeated alerts. Direct vision always supersedes this.
 	_reaction_report = point
-	_begin_reaction(Reaction.SIGHTING,point,5.0,5.0 if different_floor else FORTRESS_SEARCH_DISTANCE)
+	var home_to_report := Vector3(point.x-spawn_pos.x,0,point.z-spawn_pos.z)
+	var limit := 5.0 if different_floor else FORTRESS_SEARCH_DISTANCE
+	var anchor := spawn_pos+home_to_report.limit_length(limit)
+	_begin_reaction(Reaction.SIGHTING,anchor,5.0,limit)
 	return true
 
 func _cue_visual(cue: int) -> void:
@@ -726,7 +742,7 @@ func _remember_sighting(point: Vector3) -> void:
 	if not _last_seen_player.is_finite() or _last_seen_player.distance_squared_to(point)>0.25:
 		_at_last_sighting = false
 	_last_seen_player = point
-	_pursuit_memory = PURSUIT_MEMORY
+	_pursuit_memory = FORTRESS_COVER_RELEASE if _is_crowd() else PURSUIT_MEMORY
 
 func age_hidden_pursuit(delta: float) -> void:
 	if not _pursuing:
@@ -736,6 +752,8 @@ func age_hidden_pursuit(delta: float) -> void:
 		clear_pursuit()
 
 func clear_pursuit() -> void:
+	if _is_crowd():
+		Awareness.release_pursuit(self,player)
 	_pursuing = false
 	_pursuit_memory = 0.0
 	_last_seen_player = Vector3.INF
@@ -1116,6 +1134,7 @@ func _physics_process(delta: float) -> void:
 		return
 
 	_look_for_bodies(delta)
+	var crowd := _is_crowd()
 	var offset := player.global_position - global_position
 	var distance_3d := offset.length()
 	offset.y = 0.0
@@ -1128,7 +1147,13 @@ func _physics_process(delta: float) -> void:
 	var alignment := Vector2(forward.x,forward.z).normalized().dot(Vector2(offset.x,offset.z).normalized())
 	var body_alerted := _reaction==Reaction.BODY and has_combat_reaction()
 	var cone := BODY_ALERT_CONE if body_alerted else CONE_EDGE
-	var visual_reach := notice_radius*(1.30 if body_alerted else 1.0)
+	var home_gap := Vector2(player.global_position.x-spawn_pos.x,player.global_position.z-spawn_pos.z)
+	var can_push := not crowd or (distance<=FORTRESS_CONTACT_RANGE and home_gap.length_squared()<=FORTRESS_HOME_LEASH*FORTRESS_HOME_LEASH
+		and absf(player.global_position.y-global_position.y)<6.0)
+	if crowd and _pursuing and (not can_push or not Awareness.reserve_pursuit(self,player)):
+		clear_pursuit()
+	var effective_range := minf(attack_range,FORTRESS_FIRE_RANGE) if crowd else attack_range
+	var visual_reach := (minf(notice_radius,FORTRESS_VISUAL_RANGE) if crowd else notice_radius)*(1.30 if body_alerted else 1.0)
 	var near_limit := 1.5 if low else 2.4
 	var inside_cone := alignment>=cone or distance_3d<=near_limit
 	var crouch_scale := (0.82 if body_alerted else 0.66) if low and not _pursuing else 1.0
@@ -1139,7 +1164,7 @@ func _physics_process(delta: float) -> void:
 	if not can_notice:
 		_sight_cache = false
 		_sight_scan = 0.0
-	elif _sight_scan<=0.0 or (_pursuing and distance_3d<=attack_range+3.0) or distance_3d<=18.0:
+	elif _sight_scan<=0.0 or (_pursuing and distance_3d<=effective_range+3.0) or distance_3d<=18.0:
 		_sight_scan = 0.15 + fposmod(spawn_pos.x*0.14+spawn_pos.z*0.19,0.07)
 		_sight_cache = _ray_reaches_player(eye,destination)
 		if not _sight_cache:
@@ -1162,15 +1187,20 @@ func _physics_process(delta: float) -> void:
 			if _suspicion>=1.0:
 				# Never report a sighting based only on the distant scan cache.
 				if _ray_reaches_player(eye,_player_center()) or _ray_reaches_player(eye,destination):
-					_pursuing = true
-					if _shared_fire:
-						cooldown = maxf(cooldown,INITIAL_CONTACT_DELAY)
-					fresh_sight = true
-					_suspicion = 0.0
-					_clear_reaction()
-					_steer_timer = 0.0
-					_cue_visual(Choreo.Cue.SPOTTED)
-					player_spotted.emit(self,player.global_position)
+					if can_push and (not crowd or Awareness.reserve_pursuit(self,player)):
+						_pursuing = true
+						if _shared_fire:
+							cooldown = maxf(cooldown,INITIAL_CONTACT_DELAY)
+						fresh_sight = true
+						_suspicion = 0.0
+						_clear_reaction()
+						_steer_timer = 0.0
+						_cue_visual(Choreo.Cue.SPOTTED)
+						player_spotted.emit(self,player.global_position)
+					else:
+						_suspicion = .77
+						if not has_combat_reaction() and can_push:
+							receive_sighting(player.global_position)
 				else:
 					_sight_cache = false
 					_suspicion = 0.90
@@ -1203,15 +1233,15 @@ func _physics_process(delta: float) -> void:
 		goal = _route_step(backstep,delta)+_separate_guards()*0.34
 		reaction_speed = 5.9
 	elif is_pursuing():
-		if sees_player and distance<=15.0:
+		if sees_player and distance<=(20.0 if crowd else 15.0):
 			side_timer -= delta
 			if side_timer<=0.0:
 				side_timer = 1.65
 				strafe_sign *= -1.0
 			var sideways := direction.cross(Vector3.UP)*strafe_sign
-			if distance>8.0:
+			if distance>(15.0 if crowd else 8.0):
 				goal = direction+sideways*0.38
-			elif distance<4.3:
+			elif distance<(10.0 if crowd else 4.3):
 				goal = -direction+sideways*0.47
 			else:
 				goal = sideways*0.72
@@ -1281,7 +1311,10 @@ func _physics_process(delta: float) -> void:
 	_pose_motion(stride,false)
 
 	cooldown = maxf(0, cooldown - delta)
-	var can_fire := not retreating and not under_pressure and sees_player and distance_3d < attack_range and _visible_target(destination)
+	var can_fire := (
+		not retreating and not under_pressure and sees_player and distance_3d<effective_range
+		and (not _shared_fire or not Awareness.fire_wave_recovering(player)) and _visible_target(destination)
+	)
 	if not can_fire:
 		if warning > 0.0 and _gesture < 0:
 			_cue_visual(Choreo.Cue.ABORT)

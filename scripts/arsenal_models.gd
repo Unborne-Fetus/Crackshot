@@ -1,5 +1,6 @@
 extends RefCounted
 
+const SoftLimb := preload("res://scripts/soft_limb_mesh.gd")
 const Handling := preload("res://scripts/viewmodel_choreography.gd")
 const SuperView := preload("res://scripts/super_view_choreography.gd")
 ## Original first-person art rig. Parts are visual only and have no collisions or gameplay dimensions.
@@ -21,6 +22,7 @@ var _gasket: StandardMaterial3D
 var _suit_ink: StandardMaterial3D
 var _weave: StandardMaterial3D
 var _field_ink: StandardMaterial3D
+var _soft_meshes: Dictionary = {}
 
 func _init() -> void:
 	_grain = _pattern(0)
@@ -29,15 +31,15 @@ func _init() -> void:
 	_black = _material(Color("#252a2c"), 0.32, 0.54, _grain)
 	_edge = _material(Color("#858e8a"), 0.50, 0.49, _grain)
 	_recess = _material(Color("#111619"), 0.13, 0.78)
-	_glove = _material(Color("#4b554b"), 0.12, 0.76, _grip)
-	_sleeve = _material(Color("#363e38"), 0.08, 0.85, _grip)
+	_glove = _material(Color("#414543"), 0.02, 0.84, _grip)
+	_sleeve = _material(Color("#393d3d"), 0.0, 0.91, _grip)
 	_cartridge = _material(Color("#daa74f"), 0.45, 0.48, _grain)
 	_bolt = _material(Color("#b1bab7"), 0.47, 0.47, _grain)
-	_gauntlet = _material(Color("#3a5366"), 0.34, 0.47, _grain)
+	_gauntlet = _material(Color("#41484a"), 0.04, 0.73, _grain)
 	_gasket = _material(Color("#1a252c"), 0.13, 0.83, _grip)
 	_suit_ink = _material(Color("#c6d5c5"), 0.20, 0.69)
-	_weave = _material(Color("#222e39"), 0.05, 0.86, _grip)
-	_field_ink = _material(Color("#86c6bb"), .13, .59, null, .26)
+	_weave = _material(Color("#353a3b"), 0.0, 0.92, _grip)
+	_field_ink = _material(Color("#5b6056"), 0.0, .90)
 
 func build(index: int, weapon_name: String, accent: Color) -> Dictionary:
 	var gun := Node3D.new()
@@ -54,7 +56,7 @@ func build(index: int, weapon_name: String, accent: Color) -> Dictionary:
 	var right_hand := _pivot(gun, Vector3(0.04, -0.103, 0.11), "FiringGlove")
 	if index == 2:
 		right_hand.position = Vector3(0.046, -0.105, 0.073)
-	_hand_shape(right_hand, false)
+	_tailored_hand(right_hand,false,"trigger")
 	_add_suit_cuff(right_hand,false,_field_ink)
 	var left_hand := _pivot(gun, rig["hand_rest"], "SupportGlove")
 	if index == 2:
@@ -63,9 +65,13 @@ func build(index: int, weapon_name: String, accent: Color) -> Dictionary:
 		left_hand.position = Vector3(-0.018, -0.148, 0.076)
 		rig["hand_rest"] = left_hand.position
 		rig["foregrip"] = true
-		_pistol_support_shape(left_hand)
+		_tailored_hand(left_hand,true,"pistol_cup")
+		var dual_skin := _pivot(left_hand,Vector3.ZERO,"OffhandGripProfile")
+		_tailored_hand(dual_skin,true,"trigger")
+		dual_skin.hide()
+		rig["offhand_skin"] = dual_skin
 	else:
-		_hand_shape(left_hand, true)
+		_tailored_hand(left_hand,true,"support")
 	_add_suit_cuff(left_hand,true,_field_ink)
 	rig.merge(_install_conversion(index, chassis, accent, accent_mat, rig))
 	rig.merge({"model":gun,"chassis":chassis,"offhand":left_hand,"role":index,
@@ -127,6 +133,10 @@ func apply_form(rig: Dictionary,amount: float,shot_pose: float,shot_side: int=0,
 	rig["form_progress"] = t
 	rig["form_returning"] = returning
 	SuperView.solve(rig,t,shot_pose,shot_side,returning,rig.get("reload_pose",false))
+	if int(rig.role)==2:
+		var offhand_skin: Node3D = rig.offhand_skin
+		offhand_skin.visible = rig.secondary.visible
+		rig.offhand.get_node("PaddedGlove").visible = not offhand_skin.visible
 	if rewarded and int(rig.role)==0:
 		# The reward tube is its own fitted bore. Don't let a restored
 		# shotgun barrel stick through it when the super kit is suppressed.
@@ -405,27 +415,20 @@ func update_reward_shell(rig: Dictionary,enabled: bool,spin: float=0.0) -> void:
 		shell.rotation.z = spin
 
 func _add_suit_cuff(hand: Node3D,left: bool,ink: Material) -> void:
-	# Gear follows the hand pivots through reload, sprint and conversion. It
-	# extends into the bottom of the frame instead of ending in a bare cube.
-	var side := -1.0 if left else 1.0
-	var arm := _pivot(hand,Vector3(side*0.023,-0.026,0.094),"SegmentedFlightSleeve")
-	arm.rotation = Vector3(-0.19,0,side*0.15)
-	_hull(arm,Vector3(side*0.009,-0.015,0.085),Vector3(0.106,0.102,0.219),_weave)
-	_hull(arm,Vector3(side*0.013,-0.009,0.176),Vector3(0.126,0.112,0.104),_weave)
-	for i in 3:
-		_hull(arm,Vector3(0,0.039,-0.018+i*0.020),Vector3(0.111,0.023,0.014),_gasket)
-	var cuff := _hull(arm,Vector3(0,0.042,0.069),Vector3(0.113,0.035,0.107),_gauntlet)
-	cuff.name = "CeramicWristGuard"
-	_hull(arm,Vector3(side*0.031,0.056,0.122),Vector3(0.052,0.031,0.036),_gauntlet,Vector3(0.22,0,side*0.21))
-	_hull(arm,Vector3(-side*0.037,0.054,0.116),Vector3(0.034,0.021,0.042),_gauntlet)
-	for s: float in [-1.0,1.0]:
-		_hull(arm,Vector3(s*0.059,0.013,0.156),Vector3(0.009,0.046,0.094),_suit_ink)
-		_hull(arm,Vector3(s*0.056,0.013,0.063),Vector3(0.013,0.066,0.021),_gasket)
-	_hull(arm,Vector3(side*0.018,0.061,0.049),Vector3(0.042,0.008,0.018),_gasket)
-	_hull(arm,Vector3(side*0.018,0.066,0.048),Vector3(0.022,0.005,0.008),ink)
-	if not left:
-		for i in 3:
-			_hull(hand,Vector3(-0.025+0.024*i,0.038,-0.031),Vector3(0.016,0.020,0.025),_gauntlet)
+	# The fitted stretch cuff carries no stacking or hard luminous tabs. It
+	# overlaps the tracked forearm exactly at the neutral adult wrist.
+	var arm := _pivot(hand,Vector3(0,-.011,.026),"SegmentedFlightSleeve")
+	_soft(arm,"cuff",Vector3.ZERO,[
+		[Vector3(0,0,-.001),.026,.020],[Vector3(0,0,.015),.031,.023],
+		[Vector3(0,-.003,.046),.034,.025],[Vector3(0,-.009,.116),.034,.027],
+		[Vector3(0,-.014,.157),.036,.028],[Vector3(0,-.016,.177),.030,.024]],_sleeve)
+	var strap := _soft(arm,"strap",Vector3(0,0,.040),[
+		[Vector3(0,0,-.008),.031,.024],[Vector3(0,-.001,0),.034,.027],
+		[Vector3(0,-.001,.012),.035,.027],[Vector3(0,-.002,.020),.033,.025]],_gasket)
+	strap.name = "CeramicWristGuard" # Legacy rig node; now a flush woven retention strap.
+	_soft(arm,"tab",Vector3(.009 if left else -.009,.024,.049),[
+		[Vector3(0,0,-.010),.009,.0015],[Vector3(0,0,-.007),.012,.002],
+		[Vector3(0,0,.009),.012,.002],[Vector3(0,0,.011),.008,.001]],ink)
 
 func _add_weapon_trim(chassis: Node3D,index: int,ink: Material) -> void:
 	# Unique top silhouettes and chipped ceramic plates visible at hip or
@@ -462,20 +465,7 @@ func _add_weapon_trim(chassis: Node3D,index: int,ink: Material) -> void:
 ## the same suit. Keep the actual glove, armor, textile, and ink shared.
 func build_field_glove(parent: Node3D,label: String,left: bool,open: bool) -> Dictionary:
 	var glove := _pivot(parent,Vector3.ZERO,label)
-	var fingers: Array[Node3D] = []
-	if open:
-		var side := -1.0 if left else 1.0
-		_hull(glove,Vector3(side*.017,-.011,.093),Vector3(.125,.110,.204),_sleeve,Vector3(-.20,0,side*.17))
-		_hull(glove,Vector3.ZERO,Vector3(.110,.094,.122),_glove)
-		_hull(glove,Vector3(0,.047,.009),Vector3(.093,.015,.082),_black)
-		for i in 4:
-			var finger := _pivot(glove,Vector3(-.039+.026*i,.003,-.052),"Finger%d"%i)
-			_hull(finger,Vector3(0,0,-.035),Vector3(.023,.030,.076-absf(float(i)-1.5)*.009),_glove)
-			_hull(finger,Vector3(0,.004,-.068),Vector3(.022,.027,.024),_gasket)
-			fingers.append(finger)
-		_hull(glove,Vector3(side*.057,.007,-.018),Vector3(.038,.040,.066),_glove,Vector3(.28,side*.36,0))
-	else:
-		_hand_shape(glove,left)
+	var fingers := _tailored_hand(glove,left,"open" if open else "fist")
 	_add_suit_cuff(glove,left,_field_ink)
 	glove.hide()
 	return {"node":glove,"fingers":fingers}
@@ -494,31 +484,72 @@ func build_field_boot(parent: Node3D) -> Node3D:
 
 func build_suit_link(parent: Node3D,label: String,lower: bool,leg: bool) -> Node3D:
 	var link := _pivot(parent,Vector3.ZERO,label)
-	var width := .128 if leg else .089
-	# Unit-length skin; posing changes only its span between joints.
-	_hull(link,Vector3.ZERO,Vector3(width,1.07,width*.90),_weave)
-	_hull(link,Vector3(0,-.15,0),Vector3(width*1.03,.095,width*.91),_gasket)
-	_hull(link,Vector3(0,.17,-width*.38),Vector3(width*.73,.47,width*.29),_gauntlet,Vector3(0,.08,0))
-	if lower:
-		_hull(link,Vector3(0,.32,-width*.41),Vector3(width*.42,.084,width*.19),_suit_ink)
+	var width := .064 if leg else .040
+	var start := width*(1.0 if lower else 1.28)
+	var end := width*(.80 if lower else 1.04)
+	_soft(link,"link_%s_%s"%[lower,leg],Vector3.ZERO,[
+		[Vector3(0,-.535,0),start*.93,start*.89],
+		[Vector3(0,-.45,0),start,start*.92],
+		[Vector3(0,-.19,0),lerpf(start,end,.21)*1.06,lerpf(start,end,.21)*.86],
+		[Vector3(0,.14,0),lerpf(start,end,.62),lerpf(start,end,.62)*.92],
+		[Vector3(0,.47,0),end,end*.91],[Vector3(0,.535,0),end*.96,end*.88]],_weave)
 	link.hide()
 	return link
 
-func _pistol_support_shape(hand: Node3D) -> void:
-	_hull(hand, Vector3(-0.026, -0.015, 0.089), Vector3(0.102, 0.092, 0.181), _sleeve, Vector3(-0.18, 0, -0.22))
-	_hull(hand, Vector3(0, 0.017, 0.01), Vector3(0.091, 0.065, 0.104), _glove)
-	for digit: int in range(4):
-		_hull(hand, Vector3(0.018 + digit * 0.016, 0.044, -0.046), Vector3(0.020, 0.029, 0.065), _glove, Vector3(0.27, 0.18, 0.22))
-	_hull(hand, Vector3(-0.035, 0.062, -0.026), Vector3(0.031, 0.029, 0.089), _glove, Vector3(0.42, 0.10, -0.28))
+func _soft(parent: Node3D,key: String,at: Vector3,rows: Array,paint: Material,spokes: int=12) -> MeshInstance3D:
+	if not _soft_meshes.has(key):
+		_soft_meshes[key] = SoftLimb.sweep(rows,spokes)
+	return _mesh(parent,at,_soft_meshes[key],paint,Vector3.ZERO)
 
-func _hand_shape(hand: Node3D, left: bool) -> void:
-	var side: float = -1.0 if left else 1.0
-	_hull(hand, Vector3(side * 0.017, -0.011, 0.093), Vector3(0.125, 0.110, 0.204), _sleeve, Vector3(-0.20, 0, side * 0.17))
-	_hull(hand, Vector3.ZERO, Vector3(0.110, 0.094, 0.122), _glove)
-	_hull(hand, Vector3(0.0, 0.047, 0.009), Vector3(0.093, 0.015, 0.082), _black)
-	for i: int in range(4):
-		_hull(hand, Vector3(-0.039 + 0.026 * i, 0.005, -0.058), Vector3(0.024, 0.031, 0.076), _glove, Vector3(0.58, 0, 0))
-	_hull(hand, Vector3(side * 0.057, 0.007, -0.018), Vector3(0.038, 0.040, 0.066), _glove, Vector3(0.28, side * 0.36, 0))
+func _tailored_hand(hand: Node3D,left: bool,style: String) -> Array[Node3D]:
+	var side := -1.0 if left else 1.0
+	var fitted := _pivot(hand,Vector3.ZERO,"PaddedGlove")
+	var broadside := style=="support" or style=="pistol_cup"
+	if broadside:
+		# Foregrip palms are cupped around the rail rather than pointing a
+		# spread fan down the barrel. Separate finger lengths stay readable.
+		fitted.rotation.z = -1.06 if style=="support" else -.87
+		fitted.rotation.y = -.21 if style=="support" else -.11
+		fitted.position = Vector3(.006,.011,.005)
+	var palm := _soft(fitted,"palm",Vector3.ZERO,[
+		[Vector3(0,-.010,.053),.029,.019],[Vector3(0,-.008,.039),.033,.022],
+		[Vector3(0,-.005,.016),.041,.026],[Vector3(0,-.003,-.010),.046,.027],
+		[Vector3(0,.001,-.036),.043,.023],[Vector3(0,-.001,-.054),.035,.017]],_glove)
+	palm.name = "PaddedPalm"
+	var panel := _soft(fitted,"back_pad",Vector3(0,.022,0),[
+		[Vector3(0,0,.026),.025,.003],[Vector3(0,.002,.012),.032,.006],
+		[Vector3(0,.003,-.012),.036,.006],[Vector3(0,.000,-.037),.031,.004],
+		[Vector3(0,-.001,-.042),.024,.002]],_gauntlet)
+	panel.name = "SoftKnucklePad"
+	var thumb_dir := -side
+	var fingers: Array[Node3D] = []
+	for i in 4:
+		var x := thumb_dir*(.031-.0205*i)
+		var z: float = [-.038,-.047,-.046,-.039][i]
+		var finger := _pivot(fitted,Vector3(x,-.001,z),"Finger%d"%i)
+		var length: float = [.069,.080,.075,.058][i]
+		var reach := 1.0 if style=="open" else (.92 if style=="trigger" and i==0 else .61)
+		var curl := .073 if style=="fist" else (.017 if style=="open" else (.026 if style=="trigger" and i==0 else .052))
+		var fold_x := -side*.017 if broadside else thumb_dir*.012
+		var radius: float = [.0106,.0110,.0101,.0087][i]
+		var spread: float = thumb_dir*[.006,.002,-.001,-.007][i] if style=="open" else 0.0
+		_soft(finger,"finger_%s_%s_%d"%[left,style,i],Vector3.ZERO,[
+			[Vector3(0,0,.008),radius*.88,radius*.93],
+			[Vector3(0,0,-length*.18),radius,radius*.98],
+			[Vector3(spread*.25,-curl*.17,-length*.40*reach),radius*.96,radius*.99],
+			[Vector3(spread*.63+fold_x*.32,-curl*.52,-length*.68*reach),radius*.86,radius*.95],
+			[Vector3(spread+fold_x*.60,-curl*.86,-length*.92*reach),radius*.81,radius*.82],
+			[Vector3(spread+fold_x*.65,-curl*.93,-length*reach),.0014,.0016]],_glove,10)
+		fingers.append(finger)
+	var thumb := _pivot(fitted,Vector3(thumb_dir*.028,-.005,.018),"OpposedThumb")
+	var pressed := style!="open"
+	_soft(thumb,"thumb_%s_%s"%[left,pressed],Vector3.ZERO,[
+		[Vector3(0,0,.015),.015,.013],[Vector3(thumb_dir*.013,-.001,0),.0156,.0150],
+		[Vector3(thumb_dir*.024,-.013,-.019),.0136,.0135],
+		[Vector3(thumb_dir*(.019 if pressed else .039),-.028,-.035),.0115,.0110],
+		[Vector3(thumb_dir*(.005 if pressed else .046),-.035,-.047),.009,.0084],
+		[Vector3(thumb_dir*(.000 if pressed else .048),-.036,-.052),.0017,.0014]],_glove,11)
+	return fingers
 
 func _sight(gun: Node3D, z: float, y: float, w: float) -> void:
 	_hull(gun, Vector3(0, y, z), Vector3(w, 0.022, 0.036), _black)

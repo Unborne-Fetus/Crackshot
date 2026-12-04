@@ -55,6 +55,33 @@ func _run() -> void:
 		for _i in 3:
 			await physics_frame
 		expect(_hit(world,a,b).is_empty(),"mountain cut leaves portal open on %s"%edge)
+		var crest := _point(data,edge,TUNNEL.ROOF_HEIGHT+0.55)
+		var out := Vector3(data.dir.x,0,-data.dir.y)*direction
+		var skip: Array[RID] = []
+		var fitted := false
+		for attempt in 4:
+			var lip := _hit(world,crest-out*1.25,crest+out*1.25,skip)
+			if lip.is_empty():
+				break
+			if "BoreMountainCollisions" in String(lip.collider.name):
+				fitted = true
+				break
+			# The sloped liner occasionally meets this ray just before the
+			# fitted rock, so look past its separate collision body.
+			skip.append(lip.rid)
+		expect(fitted,"exposed portal return is physically sealed above the travel lane")
+	# Check both visible side joins against the same triangulated ground
+	# underfoot, not an uncut-height approximation.
+	for sign: float in [-1.0,1.0]:
+		for j in 7:
+			var along := lerpf(t0,t1,float(j)/6.0)
+			var lateral := sign*TUNNEL.CUT_EDGE
+			var map_at: Vector2 = data.a+data.dir*along+data.cross*lateral
+			var raw := Callable(world,&"_raw_height")
+			var floor := Callable(world,&"_rendered_height")
+			var edge_y := TUNNEL.cap_height(data,along,lateral,raw,floor)
+			expect(is_equal_approx(edge_y,world._rendered_height(map_at)-0.34),
+				"cap rim sinks below real collision terrain at both sides of the tunnel")
 	# Run through the actual generated ridge with ordinary player input and collision.
 	for action: String in ["move_left","move_right","move_forward","move_back","sprint","crouch","jump","dash"]:
 		if not InputMap.has_action(action):
@@ -80,7 +107,7 @@ func _run() -> void:
 	Input.action_release("sprint")
 	expect(advanced>=float(data.length)+6.0,"player walks through both open portals without teleport: %.1f/%.1fm"%[advanced,data.length])
 	if failures==0:
-		print("CRACKSHOT TUNNEL PASS: playable mountain crossing, portals, blocking roof, firm deck and preserved mountain")
+		print("CRACKSHOT TUNNEL PASS: playable mountain crossing, portals, blocking roof, firm deck, fitted portal returns and grounded cap rims")
 	player.queue_free()
 	world.queue_free()
 	await process_frame

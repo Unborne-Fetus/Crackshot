@@ -1,7 +1,7 @@
 extends Node3D
 ## Meridian's airborne dispatch station. All station elements share the Basin
 ## ground datum; the ramp has a continuous walkable surface from deck to plaza.
-const FINISH_SHADER = preload("res://assets/meridian_finish.gdshader")
+const ROOM_LOOK = preload("res://scripts/meridian_look.gd")
 const SPAWN_OFFSET := Vector3(0.0,9.16,0.0)
 const RAMP_FOOT := Vector3(0.0,0.0,54.0)
 const RAMP_TOP := Vector3(0.0,9.0,20.0)
@@ -51,14 +51,15 @@ func set_defense_active(enabled: bool) -> void:
 			turret["beam"].hide()
 
 func _set_materials() -> void:
-	_finish(&"steel", Color("#344755"),0.55,0.36)
-	_finish(&"deck", Color("#57717a"),0.58,0.27,true)
-	_finish(&"tread", Color("#263a43"),0.73,0.11,true)
-	_finish(&"dark", Color("#172731"),0.73,0.33)
-	_finish(&"trim", Color("#607e89"),0.38,0.55)
-	_finish(&"oxide", Color("#b9693c"),0.55,0.16)
-	_finish(&"bone", Color("#dfc5a3"),0.52,0.17)
-	_finish(&"porcelain",Color("#b6cbd1"),0.40,0.14)
+	_materials[&"steel"] = ROOM_LOOK.kit("chassis")
+	_materials[&"deck"] = ROOM_LOOK.kit("deck")
+	_materials[&"tread"] = ROOM_LOOK.kit("tread")
+	_materials[&"dark"] = ROOM_LOOK.kit("recess")
+	_materials[&"trim"] = ROOM_LOOK.kit("rail")
+	_materials[&"porcelain"] = ROOM_LOOK.kit("ceramic")
+	_materials[&"cladding"] = ROOM_LOOK.kit("cladding")
+	_materials[&"oxide"] = ROOM_LOOK.finish(Color("#b9693c"),"brushed",.66,.55,.16,.29)
+	_materials[&"bone"] = ROOM_LOOK.kit("ceramic")
 	_paint(&"signal", BLUE,0.52,0.04,0.72)
 	_paint(&"amber", AMBER,0.48,0.03,0.75)
 	_paint(&"white_lamp",Color("#d9fff5"),0.42,0.01,1.15)
@@ -101,19 +102,10 @@ func _paint(key: StringName, tint: Color, rough: float, metal: float, emission: 
 	material.emission_energy_multiplier = emission
 	_materials[key] = material
 
-func _finish(key: StringName,tint: Color,roughness: float,metallic: float,deck_tile := false) -> void:
-	var mat := ShaderMaterial.new()
-	mat.shader = FINISH_SHADER
-	mat.set_shader_parameter(&"finish_color",tint)
-	mat.set_shader_parameter(&"finish_roughness",roughness)
-	mat.set_shader_parameter(&"finish_metallic",metallic)
-	mat.set_shader_parameter(&"deck_tile",deck_tile)
-	_materials[key] = mat
-
 func _atrium_key(at: Vector3,color: Color,energy: float,radius: float) -> void:
 	var lamp := OmniLight3D.new()
 	lamp.position = at
-	lamp.light_color = color
+	lamp.light_color = ROOM_LOOK.fixture(color)
 	lamp.light_energy = energy
 	lamp.omni_range = radius
 	lamp.omni_attenuation = 1.14
@@ -174,7 +166,7 @@ func _build_deck() -> void:
 	_box(Vector3(0,8.67,0),Vector3(54.1,0.66,40.30),&"deck",true)
 	_box(Vector3(0,7.60,0),Vector3(52.1,1.50,38.75),&"dark",true)
 	_box(Vector3(0,6.60,0),Vector3(44.80,0.54,36.20),&"trim",true)
-	_box(Vector3(0,19.26,0),Vector3(54.4,0.57,40.4),&"steel",true)
+	_box(Vector3(0,19.26,0),Vector3(54.4,0.57,40.4),&"cladding",true)
 	_box(Vector3(0,19.83,0),Vector3(45.90,0.58,35.10),&"dark",true)
 	_box(Vector3(0,9.018,0),Vector3(8.95,0.024,39.0),&"tread")
 	_box(Vector3(0,9.025,0),Vector3(53.0,0.029,9.15),&"tread")
@@ -231,11 +223,14 @@ func _build_deck() -> void:
 	_box(Vector3(0,15.99,19.67),Vector3(10.47,0.16,0.27),&"signal")
 	for z: float in [-15,-7.6,0,7.6,15.0]:
 		_box(Vector3(0,18.91,z),Vector3(52.0,0.24,0.38),&"trim",true)
+		for side: float in [-1.0,1.0]:
+			_box(Vector3(side*16.2,19.0,z),Vector3(8.2,0.22,4.20),&"cladding")
+			_box(Vector3(side*16.2,18.86,z),Vector3(7.9,0.12,4.00),&"porcelain")
 		_box(Vector3(0,18.79,z),Vector3(12.1,0.037,0.095),&"signal")
 		if absf(z)>1.0:
 			var glow := OmniLight3D.new()
 			glow.position = Vector3(0,15.94,z)
-			glow.light_color = BLUE
+			glow.light_color = ROOM_LOOK.fixture(BLUE)
 			glow.light_energy = 0.77
 			glow.omni_range = 16.0
 			add_child(glow)

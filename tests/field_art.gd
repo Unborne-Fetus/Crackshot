@@ -19,12 +19,17 @@ func _run() -> void:
 	var level := Arena.new()
 	root.add_child(level)
 	level.build()
+	var interior_key := level._key_light.light_energy
+	var interior_fill := level._fill_light.light_energy
+	var interior_exposure := level._atmosphere.tonemap_exposure
 	level.set_outdoor_view(true)
 	_check(level._key_light.light_energy > 0.9 and level._atmosphere.fog_height_density > 0.0,
 		"exterior applies separate sun and low elevation haze")
 	level.set_outdoor_view(false)
-	_check(is_equal_approx(level._key_light.light_energy, 0.76) and not level._atmosphere.fog_enabled,
-		"interior restores trusted light and fog settings")
+	_check(is_equal_approx(level._key_light.light_energy,interior_key)
+		and is_equal_approx(level._fill_light.light_energy,interior_fill)
+		and is_equal_approx(level._atmosphere.tonemap_exposure,interior_exposure)
+		and not level._atmosphere.fog_enabled,"interior restores the shared room lighting and exposure")
 	var world: Node3D = level.open_world
 	var finish := level.mats["floor"] as ShaderMaterial
 	var station_finish := world.base._materials[&"deck"] as ShaderMaterial

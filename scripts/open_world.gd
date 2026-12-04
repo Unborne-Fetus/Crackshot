@@ -863,7 +863,7 @@ func _tunnel_works(holder: Node3D,key: Vector2i,origin: Vector2) -> void:
 	var has_cap := false
 	for run: Array in runs:
 		var data := _tunnels[int(run[0])]
-		Tunnel.append_segment(pieces,surface,origin,data,run[1],run[2],Callable(self,&"_raw_height"),run[3])
+		Tunnel.append_segment(pieces,surface,origin,data,run[1],run[2],Callable(self,&"_raw_height"),run[3],Callable(self,&"_rendered_height"))
 		has_cap = has_cap or (float(run[1])>=float(data.roof_first)-0.01 and float(run[2])<=float(data.roof_last)+0.01)
 		for mark: float in [float(data.roof_first),float(data.roof_last)]:
 			if is_equal_approx(float(run[1]),mark):
@@ -896,7 +896,9 @@ func _tunnel_works(holder: Node3D,key: Vector2i,origin: Vector2) -> void:
 		body.collision_layer = 1
 		body.collision_mask = 0
 		holder.add_child(body)
-		_add_prop_collider(body,mesh.create_trimesh_shape(),Vector3.ZERO)
+		var fitted := mesh.create_trimesh_shape()
+		fitted.backface_collision = true
+		_add_prop_collider(body,fitted,Vector3.ZERO)
 
 func _index_road(a: Vector2,b: Vector2) -> void:
 	var n := maxi(1,ceili(a.distance_to(b)/16.0))
@@ -1337,7 +1339,7 @@ func _build_coarse(key: Vector2i) -> void:
 					var h := _horizon_height(q)
 					var tint := _ground_color(q,h,cell,false)
 					if h == WATER_LEVEL:
-						tint = Color("#895586")
+						tint = Color("#4b777b")
 					surface.set_color(tint)
 					surface.set_normal(_horizon_normal(q,normal_cache))
 					surface.add_vertex(Vector3(local.x+delta.x,h,-local.y-delta.y))

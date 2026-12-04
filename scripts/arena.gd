@@ -3,7 +3,7 @@ extends Node3D
 const Prop = preload("res://scripts/arena_prop.gd")
 const Guard = preload("res://scripts/enemy.gd")
 const World = preload("res://scripts/open_world.gd")
-const ROOM_FINISH_SHADER = preload("res://assets/meridian_finish.gdshader")
+const ROOM_LOOK = preload("res://scripts/meridian_look.gd")
 const BASIN_SKY_SHADER = preload("res://shaders/basin_sky.gdshader")
 
 const ROOF_UNDERSIDE := 12.8
@@ -262,18 +262,25 @@ func _spawn_stealth_guard(at: Vector3) -> void:
 	bot.defeated.connect(func(): enemy_down.emit())
 	stealth_enemies.append(bot)
 
-func set_outdoor_view(value: bool) -> void:
-	if not is_instance_valid(_atmosphere) or _atmosphere.fog_enabled == value:
+func set_outdoor_view(value: bool, atrium_windows := false) -> void:
+	if not is_instance_valid(_atmosphere):
+		return
+	# An atrium window shows the planet, but the *interior* surrounding it
+	# stays in the same lighting/fog/reflectance profile as the corridors.
+	var sky := _basin_sky if value or atrium_windows else _interior_sky
+	if _atmosphere.fog_enabled==value and _atmosphere.sky==sky:
 		return
 	_atmosphere.fog_enabled = value
-	_atmosphere.sky = _basin_sky if value else _interior_sky
-	_atmosphere.ambient_light_color = Color("#a5c4d1") if value else Color("#b6c9d8")
+	_atmosphere.sky = sky
+	_atmosphere.reflected_light_source = (Environment.REFLECTION_SOURCE_SKY if value
+		else Environment.REFLECTION_SOURCE_DISABLED)
+	_atmosphere.ambient_light_color = Color("#a5c4d1") if value else Color("#c1cdda")
 	_atmosphere.ambient_light_energy = 0.49 if value else 0.67
-	_key_light.light_color = Color("#ffe4c6") if value else Color("#d9efff")
-	_key_light.light_energy = 1.01 if value else 0.76
+	_key_light.light_color = Color("#ffe4c6") if value else Color("#daeaf0")
+	_key_light.light_energy = 1.01 if value else 0.72
 	_key_light.rotation_degrees = Vector3(-40,22,0) if value else Vector3(-53,-30,0)
-	_fill_light.light_color = Color("#8cb9e0") if value else Color("#ffe1b6")
-	_fill_light.light_energy = 0.19 if value else 0.31
+	_fill_light.light_color = Color("#8cb9e0") if value else Color("#e6e4da")
+	_fill_light.light_energy = 0.19 if value else 0.22
 
 func zone_at(world_position: Vector3) -> int:
 	var offset := to_local(world_position)-_deck_origin
@@ -436,18 +443,18 @@ func set_ai_active(value: bool) -> void:
 			bot.active = false
 
 func _materials() -> void:
-	mats["foundation"] = _tex("#273842", "ceramic", Vector3(0.40, 0.40, 0.40), 0.83, 0.05, 0.53)
-	mats["floor"] = _tex("#647a7d", "slab", Vector3(0.37, 0.37, 0.37), 0.70, 0.10, 0.58)
-	mats["floor_alt"] = _tex("#414d56", "slab", Vector3(0.40, 0.40, 0.40), 0.82, 0.04, 0.49)
-	mats["concrete"] = _tex("#a3a5a1", "ceramic", Vector3(0.27, 0.27, 0.27), 0.86, 0.0, 0.35)
-	mats["slate"] = _tex("#425965", "brushed", Vector3(0.77, 0.77, 0.77), 0.55, 0.31, 0.27)
-	mats["rail"] = _tex("#99a9ae", "brushed", Vector3(1.4, 1.4, 1.4), 0.61, 0.34, 0.18)
-	mats["shell"] = _tex("#ded9c6", "ceramic", Vector3(0.75, 0.75, 0.75), 0.82, 0.0, 0.26)
+	mats["foundation"] = ROOM_LOOK.kit("chassis")
+	mats["floor"] = ROOM_LOOK.kit("deck")
+	mats["floor_alt"] = ROOM_LOOK.kit("tread")
+	mats["concrete"] = ROOM_LOOK.kit("cladding")
+	mats["slate"] = ROOM_LOOK.kit("chassis")
+	mats["rail"] = ROOM_LOOK.kit("rail")
+	mats["shell"] = ROOM_LOOK.kit("ceramic")
 	mats["orange"] = _mat("#ec8958", 0.31)
 	mats["mint"] = _mat("#74f4d9", 0.54)
 	mats["lum"] = _mat("#d9ffee", 0.92)
 	mats["slip"] = _mat("#cf9e42", 0.08)
-	mats["dark"] = _mat("#17272e", 0.0, 0.10)
+	mats["dark"] = ROOM_LOOK.kit("recess")
 	mats["violet"] = _mat("#c09afa", 0.23)
 	mats["window"] = _mat("#254756", 0.13, 0.10)
 	mats["void"] = _mat("#111d23")
@@ -532,13 +539,14 @@ func _lighting() -> void:
 	_basin_sky.radiance_size = Sky.RADIANCE_SIZE_64
 	_basin_sky.sky_material = material
 	settings.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	settings.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	settings.ambient_light_color = Color("#c1cdda")
 	settings.ambient_light_energy = 0.67
 	var world_env := WorldEnvironment.new()
 	world_env.environment = settings
 	add_child(world_env)
-	_key_light = _directional(Vector3(-53, -30, 0), Color("#d9efff"), 0.76, true)
-	_fill_light = _directional(Vector3(-26, 151, 0), Color("#ffe1b6"), 0.31, false)
+	_key_light = _directional(Vector3(-53, -30, 0), Color("#daeaf0"), 0.72, true)
+	_fill_light = _directional(Vector3(-26, 151, 0), Color("#e6e4da"), 0.22, false)
 	# Local fixture lights are placed in their actual rotated rooms.
 
 func _directional(angles: Vector3, color: Color, energy: float, shadows: bool) -> DirectionalLight3D:
@@ -555,8 +563,9 @@ func _directional(angles: Vector3, color: Color, energy: float, shadows: bool) -
 func _omni(at: Vector3, color: Color, energy: float, reach: float) -> void:
 	var lamp := OmniLight3D.new()
 	lamp.position = at
-	lamp.light_color = color
+	lamp.light_color = ROOM_LOOK.fixture(color)
 	lamp.light_energy = energy
+	lamp.omni_attenuation = 1.14
 	lamp.omni_range = reach
 	lamp.shadow_enabled = false
 	lamp.distance_fade_enabled = true
@@ -1166,24 +1175,7 @@ func _label(value: String, at: Vector3, color: String, font: int, unit: float) -
 	return sign
 
 func _tex(tint: String, surface: String, scale: Vector3, rough: float, metal: float, bump: float) -> ShaderMaterial:
-	# The atrium, connecting rooms, tutorial and range architecture share
-	# Meridian's material pipeline. Material/fixture choices still convey use.
-	var mat := ShaderMaterial.new()
-	mat.shader = ROOM_FINISH_SHADER
-	mat.set_shader_parameter(&"finish_color",Color(tint))
-	mat.set_shader_parameter(&"finish_roughness",rough)
-	mat.set_shader_parameter(&"finish_metallic",metal)
-	mat.set_shader_parameter(&"deck_tile",surface=="slab")
-	mat.set_shader_parameter(&"surf_scale",scale.x)
-	mat.set_shader_parameter(&"surf_weight",bump*.77)
-	var color_path := "res://art/arena_%s.png" % surface
-	var normal_path := "res://art/arena_%s_normal.png" % surface
-	if ResourceLoader.exists(color_path) and ResourceLoader.exists(normal_path):
-		mat.set_shader_parameter(&"surface_atlas",load(color_path))
-		mat.set_shader_parameter(&"detail_normal",load(normal_path))
-	else:
-		mat.set_shader_parameter(&"surf_weight",0.0)
-	return mat
+	return ROOM_LOOK.finish(Color(tint),surface,scale.x,rough,metal,bump*.77)
 
 func _mat(color: String, emission: float = 0.0, metal: float = 0.0) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()

@@ -55,7 +55,7 @@ static func cut(data: Dictionary,p: Vector2,original: float) -> float:
 	strength *= 1.0-smoothstep(float(data.length)+7.0,float(data.length)+APRON,pair.x)
 	return lerpf(original,deck(data,pair.x)-0.32,strength)
 
-static func append_segment(land: RefCounted, rock: SurfaceTool, origin: Vector2, data: Dictionary, lo: float, hi: float, raw: Callable, ordinal: int) -> void:
+static func append_segment(land: RefCounted, rock: SurfaceTool, origin: Vector2, data: Dictionary, lo: float, hi: float, raw: Callable, ordinal: int, ground: Callable=Callable()) -> void:
 	var a: Vector2 = data.a + data.dir*lo
 	var b: Vector2 = data.a + data.dir*hi
 	var from := Vector3(a.x-origin.x,deck(data,lo),origin.y-a.y)
@@ -94,19 +94,90 @@ static func append_segment(land: RefCounted, rock: SurfaceTool, origin: Vector2,
 				# Brass service point: tight to the liner, outside the traffic lane.
 				land.put(rib+right*side*5.97+up*1.28+axis*1.65,Vector3(.34,1.40,1.25),frame,OXIDE,false,false)
 				land.put(rib+right*side*5.79+up*1.68+axis*1.65,Vector3(.07,.16,.76),frame,REFLECTOR,false,true)
-	# Resume the original, irregular mountain surface over the enclosed gallery.
-	# This is visual-only; the lined ceiling below is solid from either side.
-	var offsets := [-28.0,-18.5,-8.2,0.0,8.2,18.5,28.0]
-	for k in offsets.size()-1:
-		var u: float = offsets[k]
-		var v: float = offsets[k+1]
-		var points: Array[Vector2] = [a+data.cross*u,b+data.cross*u,a+data.cross*v,a+data.cross*v,b+data.cross*u,b+data.cross*v]
-		for p: Vector2 in points:
-			var pair := coordinates(data,p)
-			var relief: float = float(raw.call(p))
-			var mound := deck(data,pair.x)+ROOF_HEIGHT+0.62
-			var blend := 1.0-smoothstep(8.0,25.0,absf(pair.y))
-			var h := lerpf(relief,maxf(relief,mound),blend)
-			var loc := p-origin
-			rock.set_color(ROCK.lerp(Color("#777582"),clampf(h/310.0,0.0,0.38)))
-			rock.add_vertex(Vector3(loc.x,h+0.065,-loc.y))
+	# Put back the mountain, but weld the outside edges to the live
+	# terrain. The denser strip cannot span an entire slope as one giant
+	# triangle, and the end retaining faces land above the real liner.
+	_append_mountain_cap(rock,origin,data,lo,hi,raw,ground)
+
+static func cap_height(data: Dictionary, distance: float, lateral: float, raw: Callable, ground: Callable) -> float:
+	var p: Vector2 = data.a+data.dir*distance+data.cross*lateral
+	var restored: float = float(raw.call(p))
+	var contour: float = float(ground.call(p)) if ground.is_valid() else restored
+	var width := absf(lateral)
+	var crown := deck(data,distance)+ROOF_HEIGHT+0.58
+	var near_portal := 1.0-smoothstep(0.0,20.0,minf(distance-float(data.roof_first),float(data.roof_last)-distance))
+	# Match an engineered portal crown near each mouth rather than ending
+	# an arbitrarily high black cliff immediately above the door.
+	var natural := lerpf(restored,minf(restored,crown+3.6),near_portal)
+	var center := maxf(natural,crown)
+	var weight := 1.0-smoothstep(7.8,CUT_EDGE,width)
+	# Edge is sunk just below the actual top triangles. There is no visible
+	# coplanar overlap and the terrain owns collision immediately outside.
+	return lerpf(contour-0.34,center,weight)
+
+static func _append_mountain_cap(surface: SurfaceTool,origin: Vector2,data: Dictionary,lo: float,hi: float,
+		raw: Callable,ground: Callable) -> void:
+	var offsets := [-CUT_EDGE,-22.0,-18.0,-13.0,-8.0,-4.0,0.0,4.0,8.0,13.0,18.0,22.0,CUT_EDGE]
+	var steps := maxi(1,ceili((hi-lo)/4.0))
+	var rows: Array[PackedVector3Array] = []
+	for i in steps+1:
+		var d := lerpf(lo,hi,float(i)/float(steps))
+		var row := PackedVector3Array()
+		for lateral: float in offsets:
+			var p: Vector2 = data.a+data.dir*d+data.cross*lateral-origin
+			row.append(Vector3(p.x,cap_height(data,d,lateral,raw,ground),-p.y))
+		rows.append(row)
+	for i in steps:
+		for j in offsets.size()-1:
+			_top_face(surface,rows[i][j],rows[i+1][j],rows[i][j+1])
+			_top_face(surface,rows[i][j+1],rows[i+1][j],rows[i+1][j+1])
+		# Short buried return along the rim covers the worst case where
+		# our diagonal crosses two differently sloped terrain triangles.
+		for rim in [0,offsets.size()-1]:
+			var a: Vector3 = rows[i][rim]
+			var b: Vector3 = rows[i+1][rim]
+			var d := -1.0 if rim==0 else 1.0
+			var outward := Vector3(data.cross.x,0,-data.cross.y)*d
+			var lowest := minf(a.y,b.y)-0.7
+			if ground.is_valid():
+				var between := (a+b)*.5
+				lowest = minf(lowest,float(ground.call(origin+Vector2(between.x,-between.z)))-.36)
+			var lower_a := Vector3(a.x,lowest,a.z)
+			var lower_b := Vector3(b.x,lowest,b.z)
+			_facing(surface,a,b,lower_a,outward)
+			_facing(surface,b,lower_b,lower_a,outward)
+	for element in [[0,lo,data.roof_first,-1],[steps,hi,data.roof_last,1]]:
+		var end: float = element[1]
+		if absf(end-float(element[2]))>0.012:
+			continue
+		var lip: PackedVector3Array = rows[int(element[0])]
+		var outward := Vector3(data.dir.x,0.0,-data.dir.y)*float(element[3])
+		for j in offsets.size()-1:
+			var a := lip[j]
+			var b := lip[j+1]
+			var bottom_a := a
+			var bottom_b := b
+			bottom_a.y = _return_height(data,end,float(offsets[j]),a.y,ground,origin,a)
+			bottom_b.y = _return_height(data,end,float(offsets[j+1]),b.y,ground,origin,b)
+			_facing(surface,a,b,bottom_a,outward)
+			_facing(surface,b,bottom_b,bottom_a,outward)
+
+static func _return_height(data: Dictionary,end: float,lateral: float,top_y: float,ground: Callable,origin: Vector2,local: Vector3) -> float:
+	# Only the span above the driving lane closes at roof height. Shoulders
+	# tie back to terrain, while the carriageway and its full clearance stay open.
+	var from_ground := float(ground.call(origin+Vector2(local.x,-local.z))) if ground.is_valid() else deck(data,end)-0.32
+	var shoulder := smoothstep(7.3,15.5,absf(lateral))
+	var bottom := lerpf(deck(data,end)+ROOF_HEIGHT+0.40,from_ground-0.11,shoulder)
+	return minf(bottom,top_y-.025)
+
+static func _top_face(surface: SurfaceTool,a: Vector3,b: Vector3,c: Vector3) -> void:
+	_facing(surface,a,b,c,Vector3.UP)
+
+static func _facing(surface: SurfaceTool,a: Vector3,b: Vector3,c: Vector3,normal: Vector3) -> void:
+	var cross := (b-a).cross(c-a)
+	if cross.length_squared()<0.000001:
+		return
+	var vertices := PackedVector3Array([a,c,b] if cross.dot(normal)>0.0 else [a,b,c])
+	for p in vertices:
+		surface.set_color(ROCK.lerp(Color("#777582"),clampf(p.y/310.0,0.0,0.38)))
+		surface.add_vertex(p)
