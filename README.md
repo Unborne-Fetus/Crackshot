@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 79 (v0.79.0)
+
+- Windows release checks now continue two isolated saved checkpoints in a fresh process and ride a Basin route using the exact exported game data. That expands coverage; it does not establish a fix for the previously reported crash.
+- Tunnel walls now read as cast mineral panels, with staggered joints, tie holes, and subtle seep marks. Conduits, pavement, and collisions are unchanged.
+
 ## Field Test 78 (v0.78.0)
 
 - Pin a named landmark to preview a route along the mapped road connections from your nearest approach. No new pavement or fast travel is implied.

@@ -887,8 +887,9 @@ func _draw_stealth_icon() -> void:
 			# Outlined amber eye for suspicion, red eye and brackets for a sighting.
 			var eye := PackedVector2Array([at+Vector2(-11,0),at+Vector2(-6,-4.8),at+Vector2(0,-6.4),at+Vector2(6,-4.8),at+Vector2(11,0),at+Vector2(6,4.8),at+Vector2(0,6.4),at+Vector2(-6,4.8),at+Vector2(-11,0)])
 			stealth_icon.draw_polyline(eye,ink,1.7,true)
-			stealth_icon.draw_circle(at,3.2,ink,_stealth_mark==StealthMark.SPOTTED,1.5,true)
-			if _stealth_mark==StealthMark.SPOTTED:
+			var spotted := _stealth_mark==StealthMark.SPOTTED
+			stealth_icon.draw_circle(at,3.2,ink,spotted,-1.0 if spotted else 1.5,true)
+			if spotted:
 				for side: float in [-1.0,1.0]:
 					stealth_icon.draw_line(at+Vector2(side*14,-5),at+Vector2(side*14,5),ink,1.6,true)
 

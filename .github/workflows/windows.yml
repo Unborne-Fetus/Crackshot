@@ -118,6 +118,50 @@ jobs:
           if ($run.ExitCode -ne 0 -or -not (Test-Path $log)) { throw "Windows executable failed to boot (exit $($run.ExitCode))" }
           if (-not (Select-String -Path $log -SimpleMatch "Godot Engine")) { throw "The game never started" }
           if (Select-String -Path $log -Pattern 'SCRIPT ERROR:|Parse Error:|ERROR:') { throw "The Windows executable logged a startup error" }
+      - name: Continue a saved ride in the native Windows engine
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $output = (Resolve-Path windows-release).Path
+          $candidate = Join-Path $output "Crackshot-Windows-x64.exe"
+          $manifest = Get-Content (Join-Path $output "windows-release.json") -Raw | ConvertFrom-Json
+          $engine = Join-Path $env:USERPROFILE "godot/Godot_v4.7.2-stable_win64.exe"
+          $fixture = (Resolve-Path tests/windows_basin_ride.gd).Path
+          $sandbox = Join-Path $env:RUNNER_TEMP ("Crackshot isolated riding "+[guid]::NewGuid().ToString("N"))
+          $env:APPDATA = Join-Path $sandbox "AppData"
+          # No project tree is present here: the game comes from the exact
+          # embedded pack whose checksum was verified by the preceding step.
+          $empty = Join-Path $sandbox "empty"
+          New-Item -ItemType Directory -Force -Path $env:APPDATA, $empty | Out-Null
+          foreach ($phase in @("seed", "continue")) {
+            $log = Join-Path $output ("cold-ride-"+$phase+"-runtime.log")
+            $marker = if ($phase -eq "seed") { "CRACKSHOT RIDING CHECKPOINT SEEDED" } else { "CRACKSHOT COLD RIDING PASS" }
+            $options = [System.Diagnostics.ProcessStartInfo]::new($engine)
+            $options.WorkingDirectory = $empty
+            $options.UseShellExecute = $false
+            foreach ($arg in @("--headless", "--fixed-fps", "60", "--main-pack", $candidate, "--log-file", $log, "--script", $fixture, "--", ("--expected-version="+$manifest.version))) {
+              $options.ArgumentList.Add($arg)
+            }
+            if ($phase -eq "seed") { $options.ArgumentList.Add("--seed-riding-checkpoint") }
+            $run = [System.Diagnostics.Process]::Start($options)
+            try {
+              if (-not $run.WaitForExit(150000)) {
+                $run.Kill()
+                $run.WaitForExit()
+                if (Test-Path $log) { Get-Content $log -Tail 100 }
+                throw "Native cold riding $phase timed out"
+              }
+              if (Test-Path $log) { Get-Content $log -Tail 100 }
+              if ($run.ExitCode -ne 0 -or -not (Test-Path $log) -or -not (Select-String -Path $log -SimpleMatch $marker)) {
+                throw "Native cold riding $phase failed (exit $($run.ExitCode))"
+              }
+              if (Select-String -Path $log -Pattern 'SCRIPT ERROR:|Parse Error:|ERROR:') {
+                throw "Native cold riding $phase logged an error"
+              }
+            } finally {
+              $run.Dispose()
+            }
+          }
       - name: Exercise Windows updates with explicit restart and normal exit
         shell: pwsh
         run: |
