@@ -152,7 +152,7 @@ static func _local_continuous_strip(paths: Array[PackedVector2Array]) -> PackedV
 
 ## The small HUD points along a physically continuous part of the route.
 ## Do not bridge disconnected spans or jump across close-looking hairpins.
-static func local_bearing(paths: Array[PackedVector2Array],at: Vector2) -> Vector2:
+static func local_bearing(paths: Array[PackedVector2Array],at: Vector2,same_level: Callable=Callable()) -> Vector2:
 	if paths.is_empty() or paths[0].size()<2:
 		return Vector2.ZERO
 	var line := _local_continuous_strip(paths)
@@ -176,7 +176,7 @@ static func local_bearing(paths: Array[PackedVector2Array],at: Vector2) -> Vecto
 		walked += length
 		if walked>HUD_SCAN_METERS:
 			break
-	if segment<0:
+	if segment<0 or (same_level.is_valid() and not same_level.call(projection)):
 		return Vector2.ZERO
 	# A shoulder or parking area gets a connector to the approach, not a
 	# fictional continuous route farther away than this local road cue.

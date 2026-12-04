@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 95 (v0.95.0)
+
+- Road arrows now respect elevation: a tunnel route guides riders on its deck, not on the rock or platform above. The destination pin remains available at every height.
+
 ## Field Test 94 (v0.94.0)
 
 - Road guidance now follows a turn when two route spans share the same junction. It still falls back to the pin when the road actually ends or has a gap.

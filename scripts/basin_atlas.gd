@@ -243,7 +243,9 @@ func navigation_hint(world_position: Vector3,forward: Vector3,show_pin_label := 
 	if distance<10.0:
 		return prefix+"ARRIVED"
 	if _pinned_site>=0 and is_instance_valid(terrain):
-		var road := RoadRoute.local_bearing(road_preview_for(at),at)
+		var on_same_level := func(on_route: Vector2) -> bool:
+			return terrain.road_guidance_matches_height(on_route,world_position.y)
+		var road := RoadRoute.local_bearing(road_preview_for(at),at,on_same_level)
 		if road.length_squared()>1.0:
 			offset = road
 			prefix = "ROAD  /  "

@@ -4,6 +4,7 @@ const Atlas := preload("res://scripts/basin_atlas.gd")
 const World := preload("res://scripts/open_world.gd")
 const Route := preload("res://scripts/atlas_route.gd")
 const Towers := preload("res://scripts/waypoint_towers.gd")
+const Tunnel := preload("res://scripts/frontier_tunnels.gd")
 var failures := 0
 var travels: Array[StringName] = []
 
@@ -180,11 +181,32 @@ func _run() -> void:
 	atlas.size = Vector2(1152,2045)
 	var local_road_hint := false
 	for station: Vector2 in points:
-		var route_at := Vector3(station.x,0,World.NORTH-station.y)
+		var route_at := terrain._world(station,terrain._rendered_height(station)+.05)
 		if atlas.navigation_hint(route_at,Vector3.FORWARD,false).begins_with("ROAD  /  "):
 			local_road_hint = true
+			expect(not atlas.navigation_hint(route_at+Vector3.UP*12.0,Vector3.FORWARD,false).begins_with("ROAD"),
+				"an elevated player does not get turn guidance for the surface road below")
 			break
 	expect(local_road_hint,"a real Basin route drives the road-specific HUD bearing")
+	var bore_probe := Atlas.new()
+	bore_probe.terrain = terrain
+	root.add_child(bore_probe)
+	bore_probe.restore_pin({"map":World.POIS[22][1],"site":22,"waypoint":&""})
+	var matched_bores := 0
+	for bore: Dictionary in terrain._tunnels:
+		var middle := lerpf(bore.roof_first,bore.roof_last,.5)
+		var deck := Tunnel.deck(bore,middle)
+		var p: Vector2 = bore.a+bore.dir*middle
+		var forward := Vector3(bore.dir.x,0,-bore.dir.y)
+		if not bore_probe.navigation_hint(terrain._world(p,deck+.2),forward).begins_with("ROAD"):
+			continue
+		matched_bores += 1
+		expect(bore_probe.navigation_hint(terrain._world(p,deck+2.0),forward).begins_with("ROAD")
+			and bore_probe.navigation_hint(terrain._world(p,deck+Tunnel.ROOF_HEIGHT+.7),forward).begins_with("PIN")
+			and bore_probe.navigation_hint(terrain._world(p,deck-9.0),forward).begins_with("PIN"),
+			"a real bore keeps guidance on its floor or in a small jump, not on another level")
+	expect(matched_bores>=8,"test exercises the authored routes through every Basin road bore")
+	bore_probe.free()
 	atlas._update_route_preview(colony+Vector2(12,0),atlas._map_rect())
 	expect(atlas._route_preview.is_empty(),"arrival stops highlighting an unnecessary route")
 	atlas._update_route_preview(World.HUB_MAP,atlas._map_rect())

@@ -1606,6 +1606,20 @@ func road_supports_travel(at: Vector3) -> bool:
 			return absf(at.y-Tunnel.deck(data,q.x))<=1.7
 	return false
 
+# Atlas routes are two-dimensional; their on-screen local guidance is not.
+# A tube's centerline belongs to its deck, not the roof at the same X/Z.
+func road_guidance_matches_height(p: Vector2,feet_y: float) -> bool:
+	if not initialized or not p.is_finite() or not is_finite(feet_y) or not contains_position(_world(p)):
+		return false
+	for id: int in _tunnel_bins.get(_cell(p),_empty):
+		var bore: Dictionary = _tunnels[id]
+		var at := Tunnel.coordinates(bore,p)
+		if absf(at.y)<=Tunnel.WIDTH*.5 and at.x>=-Tunnel.DECK_EXTENSION and at.x<=float(bore.length)+Tunnel.DECK_EXTENSION:
+			return absf(feet_y-Tunnel.deck(bore,at.x))<=4.5
+	# Keep the cue through normal jumps and uneven shoulders, not across
+	# an entire storey or canyon wall above/below the road projection.
+	return absf(feet_y-_rendered_height(p))<=8.0
+
 func _roadbed_height(p: Vector2,h: float) -> float:
 	var records: Array = _road_grades.get(Vector2i((p/ROAD_GRADE_BIN).floor()),_empty)
 	if records.is_empty():
