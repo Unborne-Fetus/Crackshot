@@ -1,5 +1,5 @@
 extends RefCounted
-## Stable alphabetical material IDs for rendering, workshops and contact audio.
+## Stable append-only material IDs for rendering, workshops and contact audio.
 const IDS: Array[StringName] = [
 	&"alien_sod",
 	&"aluminum",
@@ -70,6 +70,17 @@ const IDS: Array[StringName] = [
 	&"wet_wood",
 	&"wind_snow",
 	&"woven_canvas",
+	&"braided_indigo_insulation",
+	&"celadon_enamel_tile",
+	&"cracked_iron_clay",
+	&"emberglass_aggregate",
+	&"hammered_nickel",
+	&"iridescent_prismite",
+	&"layered_amber_resin",
+	&"orchid_vein_slate",
+	&"patinated_bronze",
+	&"rose_ash_terrazite",
+	&"verdigris_pumice",
 ]
 const NAMES: Array[String] = [
 	"Dense alien sod",
@@ -141,6 +152,17 @@ const NAMES: Array[String] = [
 	"Rain-darkened planks",
 	"Wind-packed snow",
 	"Coarse woven canvas",
+	"Braided indigo insulation",
+	"Celadon enamel tile",
+	"Cracked iron clay",
+	"Emberglass aggregate",
+	"Hammered nickel",
+	"Iridescent prismite",
+	"Layered amber resin",
+	"Orchid-vein slate",
+	"Patinated bronze",
+	"Rose-ash terrazite",
+	"Verdigris pumice",
 ]
 const FAMILIES: Array[String] = [
 	"Ground cover",
@@ -212,6 +234,17 @@ const FAMILIES: Array[String] = [
 	"Wood",
 	"Terrain",
 	"Fabric",
+	"Fabric",
+	"Architecture",
+	"Ground",
+	"Volcanic",
+	"Metals",
+	"Terrain",
+	"Fabrication",
+	"Terrain",
+	"Metals",
+	"Architecture",
+	"Terrain",
 ]
 const ATLAS_PATH := "res://art/surface_library/"
 static var _atlas_bound := false

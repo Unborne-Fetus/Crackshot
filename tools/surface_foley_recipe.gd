@@ -24,12 +24,16 @@ const RESPONSES := {
 static func _family(key: StringName) -> StringName:
 	match key:
 		&"carbon_laminate", &"rubber", &"ribbed_rubber": return &"rubber"
-		&"indigo_twill", &"woven_canvas": return &"fiber"
+		&"indigo_twill", &"woven_canvas", &"braided_indigo_insulation": return &"fiber"
+		&"hammered_nickel", &"patinated_bronze": return &"metal"
+		&"layered_amber_resin": return &"rubber"
+		&"emberglass_aggregate": return &"lava"
+		&"celadon_enamel_tile", &"rose_ash_terrazite", &"iridescent_prismite": return &"glass"
 		&"alien_sod", &"dry_thatch": return &"leaves"
 		&"slate_shingles", &"terracotta_roof": return &"roof"
 		&"glass_clean", &"glass_weathered", &"fluted_glass", &"solar_cell_grid", &"ceramic_tile", &"porcelain_tile", &"tile_ceramic", &"tile_porcelain", &"terrazzo": return &"glass"
 		&"asphalt_dry", &"asphalt_wet", &"road_aggregate", &"concrete", &"cast_concrete", &"streaked_slabs": return &"paving"
-		&"dry_clay", &"rippled_sand", &"shale_gravel", &"salt_pan": return &"dry_earth"
+		&"dry_clay", &"cracked_iron_clay", &"rippled_sand", &"shale_gravel", &"salt_pan": return &"dry_earth"
 		&"wet_wood": return &"wood"
 		&"puddled_clay", &"swamp_silt", &"wet_tidal_sand", &"rutted_mud", &"tar_shale", &"mud_rock": return &"wet_earth"
 		&"glacial_frost", &"frozen_mud": return &"ice"

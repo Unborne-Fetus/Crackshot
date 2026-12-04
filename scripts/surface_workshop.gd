@@ -6,9 +6,12 @@ const SHADER_PATH := "res://shaders/surface_workshop.gdshader"
 const SITE_ORIGIN := Vector3(0.0,720.0,320.0)
 const ENTRY := Vector3(0.0,0.15,26.4)
 const HALF_X := 23.4
-const HALF_Z := 29.4
+const NEAR_END := 29.4
+const FAR_END := -35.8
+const ROOM_DEPTH := NEAR_END-FAR_END
+const ROOM_CENTER_Z := (NEAR_END+FAR_END)*.5
 const SHELL_TOP := 6.35
-const ROW_COUNTS := [11,12,11,12,11,12]
+const ROW_COUNTS := [11,12,11,12,11,12,11]
 const STEP_X := 3.63
 const STEP_Z := 8.35
 const FIRST_Z := 20.44
@@ -19,7 +22,7 @@ const FAMILY_TRIM := {
 	"metals": Color("#61bde2"),"wood": Color("#d7a46b"),"terrain": Color("#93c8c7"),
 	"ground": Color("#a9bd79"),"ground cover": Color("#a9bd79"),"architecture": Color("#94a9d5"),
 	"roof and utility": Color("#e4bda1"),"fabric": Color("#b4a7eb"),"glass": Color("#87dad7"),
-	"volcanic": Color("#ea9068"),
+	"volcanic": Color("#ea9068"),"fabrication": Color("#e4b276"),
 }
 
 var _built := false
@@ -38,7 +41,7 @@ func entry_position() -> Vector3:
 
 func contains_position(world_position: Vector3) -> bool:
 	var p := to_local(world_position)
-	return absf(p.x)<HALF_X and absf(p.z)<HALF_Z and p.y>=-.15 and p.y<SHELL_TOP
+	return absf(p.x)<HALF_X and p.z>FAR_END and p.z<NEAR_END and p.y>=-.15 and p.y<SHELL_TOP
 
 func surface_id_at(world_position: Vector3) -> int:
 	var p := to_local(world_position)
@@ -162,15 +165,15 @@ func _finish_hall_frame() -> void:
 	emit.emission_enabled = true
 	emit.emission = Color("#94c9d7")
 	emit.emission_energy_multiplier = .7
-	_box(Vector3(0.,-.30,0.),Vector3(HALF_X*2.,.60,HALF_Z*2.),ground,"Deck",true)
-	_box(Vector3(0.,SHELL_TOP+.17,0.),Vector3(HALF_X*2.,.34,HALF_Z*2.),ceiling,"Ceiling",true)
+	_box(Vector3(0.,-.30,ROOM_CENTER_Z),Vector3(HALF_X*2.,.60,ROOM_DEPTH),ground,"Deck",true)
+	_box(Vector3(0.,SHELL_TOP+.17,ROOM_CENTER_Z),Vector3(HALF_X*2.,.34,ROOM_DEPTH),ceiling,"Ceiling",true)
 	for sign_side: int in [-1,1]:
 		var flange_x := sign_side*(HALF_X+.18)
-		var flange_z := sign_side*(HALF_Z+.18)
-		_box(Vector3(flange_x,SHELL_TOP*.5,0.),Vector3(.36,SHELL_TOP,HALF_Z*2.+.72),shell,"SideShell"+str(sign_side),true)
+		var flange_z := NEAR_END+.18 if sign_side>0 else FAR_END-.18
+		_box(Vector3(flange_x,SHELL_TOP*.5,ROOM_CENTER_Z),Vector3(.36,SHELL_TOP,ROOM_DEPTH+.72),shell,"SideShell"+str(sign_side),true)
 		_box(Vector3(0.,SHELL_TOP*.5,flange_z),Vector3(HALF_X*2.,SHELL_TOP,.36),shell,"EndShell"+str(sign_side),true)
-		_box(Vector3(sign_side*(HALF_X-.04),.16,0.),Vector3(.08,.21,HALF_Z*2.),rail,"SafetyLine"+str(sign_side))
-	for i in range(6):
+		_box(Vector3(sign_side*(HALF_X-.04),.16,ROOM_CENTER_Z),Vector3(.08,.21,ROOM_DEPTH),rail,"SafetyLine"+str(sign_side))
+	for i in range(ROW_COUNTS.size()):
 		var rail_z := FIRST_Z-float(i)*STEP_Z+.80
 		_box(Vector3(0.,SHELL_TOP-.36,rail_z),Vector3(HALF_X*2.,.19,.26),rib,"UtilityTruss"+str(i))
 		_box(Vector3(0.,SHELL_TOP-.49,rail_z),Vector3(HALF_X*1.84,.052,.085),emit,"LumenStrip"+str(i))
@@ -179,7 +182,7 @@ func _finish_hall_frame() -> void:
 			_box(Vector3(at_x,2.6,rail_z),Vector3(.44,5.14,.58),rib,"BankPost"+str(i)+"_"+str(side),true)
 			_box(Vector3(at_x,1.25,rail_z+.304),Vector3(.15,1.48,.029),emit,"BankMarker"+str(i)+"_"+str(side))
 			_cloth_label("BANK %02d" % (i+1),Vector3(at_x,3.43,rail_z+.318),Color("#edc17c"),.005,13.)
-		if i in [0,2,3,5]:
+		if i in [0,2,3,5,6]:
 			var lamp := OmniLight3D.new()
 			lamp.position = Vector3(((-1.) if i%2==0 else 1.)*6.,SHELL_TOP-1.1,rail_z)
 			lamp.omni_range = 25.
@@ -227,10 +230,10 @@ func build() -> void:
 			var wall := Vector3(x,WALL_SIZE.y*.5,zz-2.28)
 			var key: StringName = ids[id]
 			var family: String = families[id]
-			var volcanic := String(key).begins_with("lava_")
+			var luminous := String(key).begins_with("lava_") or key==&"emberglass_aggregate"
 			_body_with_box(pad,PAD_SIZE,"Step%02d"%id,id,key)
 			_body_with_box(wall,WALL_SIZE,"Climb%02d"%id,id,key)
-			if volcanic:
+			if luminous:
 				hot_pads.append({"at":pad,"id":id})
 				hot_walls.append({"at":wall,"id":id})
 			else:

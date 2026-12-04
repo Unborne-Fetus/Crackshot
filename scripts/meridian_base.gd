@@ -31,6 +31,10 @@ var _pulse_elapsed := 0.0
 var _signal_mesh: BoxMesh
 var _built := false
 var _wing_lift_built := false
+var _atrium_night_lights: Array[OmniLight3D] = []
+var _atrium_day_colors := PackedColorArray()
+var _atrium_day_energies := PackedFloat32Array()
+
 var _racetrack: Node3D
 var racetrack_can_reactivate: Callable
 
@@ -107,8 +111,15 @@ func _set_materials() -> void:
 	_materials[&"cladding"] = ROOM_LOOK.kit("cladding")
 	_materials[&"oxide"] = ROOM_LOOK.finish(Color("#b9693c"),"brushed",.66,.55,.16,.29)
 	SURFACES.finish(_materials[&"oxide"],&"meridian_oxide",.54,.59)
+	_materials[&"atrium_celadon"] = ROOM_LOOK.finish(Color("#9fbbac"),"brushed",.15,.52,.24,.27)
+	_materials[&"atrium_resin"] = ROOM_LOOK.finish(Color("#a16a43"),"brushed",.17,.56,.19,.29)
+	_materials[&"atrium_bronze"] = ROOM_LOOK.finish(Color("#a1836b"),"brushed",.48,.50,.24,.32)
+	SURFACES.finish(_materials[&"atrium_celadon"],&"celadon_enamel_tile",.58,.69)
+	SURFACES.finish(_materials[&"atrium_resin"],&"layered_amber_resin",.63,.78)
+	SURFACES.finish(_materials[&"atrium_bronze"],&"patinated_bronze",.61,.59)
 	_materials[&"bone"] = ROOM_LOOK.kit("ceramic")
 	_paint(&"signal", BLUE,0.52,0.04,0.72)
+	_paint(&"atrium_signal", BLUE,0.52,0.04,0.72)
 	_paint(&"amber", AMBER,0.48,0.03,0.75)
 	_paint(&"white_lamp",Color("#d9fff5"),0.42,0.01,1.15)
 	_paint(&"canopy_lamp",Color("#b4e2e5"),0.60,0.02,0.56)
@@ -161,7 +172,33 @@ func _atrium_key(at: Vector3,color: Color,energy: float,radius: float) -> void:
 	lamp.distance_fade_enabled = true
 	lamp.distance_fade_begin = 30.0
 	lamp.distance_fade_length = 20.0
+	_track_atrium_light(lamp)
+
+func _track_atrium_light(lamp: OmniLight3D) -> void:
+	_atrium_night_lights.append(lamp)
+	_atrium_day_colors.append(lamp.light_color)
+	_atrium_day_energies.append(lamp.light_energy)
 	add_child(lamp)
+
+func set_atrium_night(amount: float) -> void:
+	var amber := Color("#ffad62")
+	for i in _atrium_night_lights.size():
+		var lamp := _atrium_night_lights[i]
+		var day_energy := _atrium_day_energies[i]
+		# Horizontal paths retain distinct pools rather than a uniform orange wash.
+		var scale_at_night := 0.56 if Vector2(lamp.position.x,lamp.position.z).length_squared()<64.0 else 0.78
+		lamp.light_color = _atrium_day_colors[i].lerp(amber,amount)
+		lamp.light_energy = lerpf(day_energy,day_energy*scale_at_night,amount)
+	var blue_strip: StandardMaterial3D = _materials.get(&"atrium_signal")
+	if blue_strip!=null:
+		blue_strip.albedo_color = BLUE.lerp(Color("#26333b"),amount)
+		blue_strip.emission_energy_multiplier = 0.72*(1.0-amount)
+	var diffuser: StandardMaterial3D = _materials.get(&"canopy_lamp")
+	if diffuser!=null:
+		var tint := Color("#b4e2e5").lerp(amber,amount)
+		diffuser.albedo_color = tint
+		diffuser.emission = tint
+		diffuser.emission_energy_multiplier = lerpf(0.56,0.43,amount)
 
 func _canopy_point(angle: float, edge: Vector2) -> Vector3:
 	return Vector3(sin(angle)*(9.3+edge.x),edge.y,cos(angle)*(6.8+edge.x))
@@ -200,7 +237,7 @@ func _build_navigation_canopy() -> void:
 		if i%16 in [0,1,2,3]:
 			_canopy_ribbon(passes[3],a,b,Vector2(.242,16.116),Vector2(.277,16.116))
 	var labels := ["NavigationCanopyFrame","NavigationCanopyBevel","NavigationCanopyDiffuser","NavigationCanopyGuide"]
-	var paints: Array[StringName] = [&"dark",&"trim",&"canopy_lamp",&"signal"]
+	var paints: Array[StringName] = [&"dark",&"trim",&"canopy_lamp",&"atrium_signal"]
 	for i in passes.size():
 		var surface := passes[i]
 		surface.generate_normals()
@@ -224,7 +261,7 @@ func _build_navigation_canopy() -> void:
 			var from := Vector3(side*7.00,16.72,edge*4.83)
 			var to := Vector3(side*7.63,19.05,edge*5.30)
 			_shaft(from,to,.16,&"trim")
-			_box(to-Vector3.UP*.075,Vector3(.74,.14,.47),&"dark")
+			_box(to-Vector3.UP*.075,Vector3(.74,.14,.47),&"atrium_bronze")
 
 func _build_atrium_finish() -> void:
 	_build_navigation_canopy()
@@ -247,14 +284,14 @@ func _build_atrium_finish() -> void:
 			var x := s*(7.9+float(i)*2.67)
 			for half: float in [-1.0,1.0]:
 				_box(Vector3(x,9.41,half*17.63),Vector3(2.53,0.69,0.43),&"dark",true)
-				_box(Vector3(x,9.78,half*17.63),Vector3(2.47,0.08,0.52),&"porcelain")
+				_box(Vector3(x,9.78,half*17.63),Vector3(2.47,0.08,0.52),&"atrium_celadon")
 				for j in 4:
-					_box(Vector3(x+(j-1.5)*0.42,9.47,half*17.38),Vector3(0.25,0.083,0.035),&"amber" if i%3==0 else &"signal")
+					_box(Vector3(x+(j-1.5)*0.42,9.47,half*17.38),Vector3(0.25,0.083,0.035),&"amber" if i%3==0 else &"atrium_signal")
 		for n in 7:
 			var b := s*(10.6+float(n)*2.14)
 			for t: float in [-1.0,1.0]:
-				_box(Vector3(b,9.43,t*19.64),Vector3(1.74,0.498,0.18),&"trim")
-				_box(Vector3(b,9.66,t*19.52),Vector3(1.55,0.042,0.110),&"signal")
+				_box(Vector3(b,9.43,t*19.64),Vector3(1.74,0.498,0.18),&"atrium_resin")
+				_box(Vector3(b,9.66,t*19.52),Vector3(1.55,0.042,0.110),&"atrium_signal")
 		# Truss framing merges the heavy modules into one visually continuous hull.
 		for z_offset: float in [-9.0,9.0]:
 			_shaft(Vector3(s*7.2,6.47,z_offset),Vector3(s*24.6,7.84,z_offset*1.52),0.39,&"steel")
@@ -270,7 +307,7 @@ func _build_deck() -> void:
 	_box(Vector3(0,9.018,0),Vector3(8.95,0.024,39.0),&"tread")
 	_box(Vector3(0,9.025,0),Vector3(53.0,0.029,9.15),&"tread")
 	for s: float in [-1.0,1.0]:
-		_box(Vector3(s*4.44,9.041,0.0),Vector3(0.074,0.023,39.6),&"signal")
+		_box(Vector3(s*4.44,9.041,0.0),Vector3(0.074,0.023,39.6),&"atrium_signal")
 		_box(Vector3(0,9.045,s*4.60),Vector3(53.0,0.025,0.076),&"amber")
 		# True openings at center of each east/west wall. Steel never crosses
 		# the connector in either silhouette, movement, or shot collision.
@@ -281,7 +318,7 @@ func _build_deck() -> void:
 			_box(Vector3(s*26.91,15.53,n*6.85),Vector3(0.72,13.15,0.52),&"wall_steel",true)
 			_box(Vector3(s*26.98,17.68,n*13.0),Vector3(0.61,2.72,14.4),&"wall_steel",true)
 		_box(Vector3(s*26.92,17.75,0),Vector3(0.69,3.36,13.42),&"trim",true)
-		_box(Vector3(s*26.55,16.12,0),Vector3(0.29,0.148,12.93),&"signal")
+		_box(Vector3(s*26.55,16.12,0),Vector3(0.29,0.148,12.93),&"atrium_signal")
 		for m in 4:
 			var x := s*(7.27+float(m)*5.62)
 			for h: float in [11.02,15.09]:
@@ -301,8 +338,8 @@ func _build_deck() -> void:
 			var paint: StringName = &"oxide" if i%4==1 else &"trim"
 			_box(edge,Vector3(0.31,0.89,2.47),paint)
 			_box(edge+Vector3(s*0.18,0,0),Vector3(0.11,0.30,1.65),&"dark")
-			_box(edge+Vector3(s*0.25,0,0.63),Vector3(0.056,0.19,0.18),&"signal")
-		_shaft(Vector3(s*22.9,7.0,-16.7),Vector3(s*22.9,7.0,16.7),0.19,&"signal")
+			_box(edge+Vector3(s*0.25,0,0.63),Vector3(0.056,0.19,0.18),&"atrium_signal")
+		_shaft(Vector3(s*22.9,7.0,-16.7),Vector3(s*22.9,7.0,16.7),0.19,&"atrium_signal")
 	for i in 10:
 		var x := -23.4+float(i)*5.2
 		if absf(x)<7.85:
@@ -317,13 +354,13 @@ func _build_deck() -> void:
 		# Skip the open center corridor; its passage width stays unchanged.
 		_box(Vector3(side*8.46,12.84,-19.95),Vector3(4.17,7.72,0.58),&"wall_steel",true)
 		_box(Vector3(side*8.46,12.35,-19.62),Vector3(3.56,6.33,0.14),&"trim")
-		_box(Vector3(side*8.46,13.1,-19.53),Vector3(3.24,0.16,0.06),&"signal")
+		_box(Vector3(side*8.46,13.1,-19.53),Vector3(3.24,0.16,0.06),&"atrium_signal")
 		_box(Vector3(side*26.42,12.84,-19.95),Vector3(1.49,7.72,0.60),&"wall_steel",true)
 		_box(Vector3(side*18.42,13.085,-19.95),Vector3(16.3,0.17,0.47),&"wall_steel",true)
 	_box(Vector3(0,17.71,-19.95),Vector3(54.0,2.81,0.55),&"wall_steel",true)
 	# Deck-height windows and roofed lintel frame the north surface opening.
 	_box(Vector3(0,17.60,19.95),Vector3(10.85,3.08,0.62),&"wall_steel",true)
-	_box(Vector3(0,15.99,19.67),Vector3(10.47,0.16,0.27),&"signal")
+	_box(Vector3(0,15.99,19.67),Vector3(10.47,0.16,0.27),&"atrium_signal")
 	for z: float in [-15,-7.6,0,7.6,15.0]:
 		_box(Vector3(0,18.91,z),Vector3(52.0,0.24,0.38),&"exposed_support",true)
 		for side: float in [-1.0,1.0]:
@@ -332,23 +369,23 @@ func _build_deck() -> void:
 			_box(Vector3(side*16.2,19.0,z),Vector3(8.2,0.22,4.20),&"cladding")
 			_box(Vector3(side*16.2,18.86,z),Vector3(7.9,0.12,4.00),&"porcelain")
 		if absf(z)>1.0:
-			_box(Vector3(0,18.79,z),Vector3(12.1,0.037,0.095),&"signal")
+			_box(Vector3(0,18.79,z),Vector3(12.1,0.037,0.095),&"atrium_signal")
 		else:
 			for side: float in [-1.0,1.0]:
-				_box(Vector3(side*17.9,18.79,z),Vector3(7.6,0.037,0.095),&"signal")
+				_box(Vector3(side*17.9,18.79,z),Vector3(7.6,0.037,0.095),&"atrium_signal")
 		if absf(z)>1.0:
 			var glow := OmniLight3D.new()
 			glow.position = Vector3(0,15.94,z)
 			glow.light_color = ROOM_LOOK.fixture(BLUE)
 			glow.light_energy = 0.77
 			glow.omni_range = 16.0
-			add_child(glow)
+			_track_atrium_light(glow)
 	for z: float in [9.8,13.7,17.23]:
 		for s: float in [-1.0,1.0]:
 			_shaft(Vector3(s*1.3,9.052,z-0.55),Vector3(0,9.052,z+0.61),0.105,&"amber")
 	_label("SOUTH  /  STEALTH TRAINING",Vector3(0,15.87,-19.56),0.0,47,0.015,INK)
 	_label("MERIDIAN ATRIUM",Vector3(0,17.48,-19.55),0.0,61,0.017,INK)
-	_box(Vector3(0,9.035,-10),Vector3(4.6,0.034,0.18),&"signal")
+	_box(Vector3(0,9.035,-10),Vector3(4.6,0.034,0.18),&"atrium_signal")
 	_label("NORTH  /  SURFACE EXIT",Vector3(0,15.62,19.48),PI,49,.012,INK)
 	_label("ASHFALL BASIN  /  DIRECT ACCESS",Vector3(0,15.04,19.48),PI,32,.0105,AMBER)
 	# Rotation turns local -X into world east and +X into world west.
@@ -376,7 +413,7 @@ func _frame(at: Vector3, width: float, yaw: float) -> void:
 	for s: float in [-1.0,1.0]:
 		_box(at+flat*Vector3(s*width*0.5,0,0),Vector3(0.25,3.56,0.43),&"steel",true,flat)
 	_box(at,Vector3(width-0.19,3.23,0.095),&"glass",true,flat)
-	_box(at+flat*Vector3(0,-1.285,-0.24),Vector3(width,0.082,0.22),&"signal",false,flat)
+	_box(at+flat*Vector3(0,-1.285,-0.24),Vector3(width,0.082,0.22),&"atrium_signal",false,flat)
 	_box(at+flat*Vector3(0,1.28,0.21),Vector3(width-0.72,0.065,0.08),&"trim",false,flat)
 
 func _build_ramp() -> void:

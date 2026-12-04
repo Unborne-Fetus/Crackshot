@@ -27,6 +27,51 @@ func _count(left: Image, right: Image, center: float) -> int:
 			count += int(absf(a.r-b.r)+absf(a.g-b.g)+absf(a.b-b.b)>.07)
 	return count
 
+# The free atlas tail holds eleven approved studies. A single screenshot
+# covers every new slot, including the last column of the last row.
+func _capture_studies(plates: MultiMesh, mats: ShaderMaterial, cam: Camera3D) -> bool:
+	const FIRST_STUDY := 69
+	const STUDY_COUNT := 11
+	if Catalog.IDS.size()!=FIRST_STUDY+STUDY_COUNT:
+		return false
+	plates.instance_count=STUDY_COUNT
+	for i in range(STUDY_COUNT):
+		var row := floorf(float(i)/6.0)
+		var column := float(i%6)
+		var x := (column-2.5)*1.54
+		var y := (0.5-row)*1.85
+		var id := FIRST_STUDY+i
+		plates.set_instance_transform(i,Transform3D(Basis.IDENTITY,Vector3(x,y,0.)))
+		plates.set_instance_custom_data(i,Color((float(id)+.5)/128.0,0.,0.,0.))
+	cam.size=6.55
+	mats.set_shader_parameter(&"surface_instanced_id",false)
+	mats.set_shader_parameter(&"surface_emissive",false)
+	var before := await _frame()
+	mats.set_shader_parameter(&"surface_instanced_id",true)
+	var after := await _frame()
+	mats.set_shader_parameter(&"surface_emissive",true)
+	var lit := await _frame()
+	if before == null or after == null or lit == null or before.is_empty() or after.is_empty() or lit.is_empty():
+		return false
+	for i in range(STUDY_COUNT):
+		var id := FIRST_STUDY+i
+		var x := roundi((.5+(float(i%6)-2.5)*1.54/(6.55*1.5))*after.get_width())
+		var y := roundi((.5-(.5-floorf(float(i)/6.0))*1.85/6.55)*after.get_height())
+		var mapped := 0
+		var glow := 0
+		for yy in range(y-20,y+21,2):
+			for xx in range(x-20,x+21,2):
+				if not before.get_pixel(xx,yy).is_equal_approx(after.get_pixel(xx,yy)):
+					mapped += 1
+				if not lit.get_pixel(xx,yy).is_equal_approx(after.get_pixel(xx,yy)):
+					glow += 1
+		var luminous := Catalog.IDS[id]==&"emberglass_aggregate"
+		if mapped<70 or (glow<20 if luminous else glow!=0):
+			printerr("New finish rendered incorrectly: ",Catalog.IDS[id]," mapped=",mapped," emission=",glow)
+			return false
+	return lit.save_png(Out+"05-new-studies.png")==OK
+
+
 func _capture_world(camera: Camera3D, at: Vector3, toward: Vector3,
 		material: ShaderMaterial, title: String) -> bool:
 	camera.global_position = at
@@ -156,6 +201,8 @@ func _run() -> void:
 			fail="failed to write shader artifacts"
 		else:
 			print("CRACKSHOT WORKSHOP SURFACE: metal=",metal," solar=",solar," basalt=",rock," heat=",heat," no glow leak=",leak)
+	if fail.is_empty() and not await _capture_studies(plates,mats,cam):
+		fail="new material atlas slots or emission bindings failed"
 	stage.free()
 	if fail.is_empty() and not await _capture_authored_world():
 		fail = "existing road or terrain failed the atlas comparison"

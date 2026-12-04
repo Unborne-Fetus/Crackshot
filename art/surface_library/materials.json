@@ -481,5 +481,82 @@
     "name": "Coarse woven canvas",
     "family": "Fabric",
     "emission": false
+  },
+  {
+    "id": 69,
+    "key": "braided_indigo_insulation",
+    "name": "Braided indigo insulation",
+    "family": "Fabric",
+    "emission": false
+  },
+  {
+    "id": 70,
+    "key": "celadon_enamel_tile",
+    "name": "Celadon enamel tile",
+    "family": "Architecture",
+    "emission": false
+  },
+  {
+    "id": 71,
+    "key": "cracked_iron_clay",
+    "name": "Cracked iron clay",
+    "family": "Ground",
+    "emission": false
+  },
+  {
+    "id": 72,
+    "key": "emberglass_aggregate",
+    "name": "Emberglass aggregate",
+    "family": "Volcanic",
+    "emission": true
+  },
+  {
+    "id": 73,
+    "key": "hammered_nickel",
+    "name": "Hammered nickel",
+    "family": "Metals",
+    "emission": false
+  },
+  {
+    "id": 74,
+    "key": "iridescent_prismite",
+    "name": "Iridescent prismite",
+    "family": "Terrain",
+    "emission": false
+  },
+  {
+    "id": 75,
+    "key": "layered_amber_resin",
+    "name": "Layered amber resin",
+    "family": "Fabrication",
+    "emission": false
+  },
+  {
+    "id": 76,
+    "key": "orchid_vein_slate",
+    "name": "Orchid-vein slate",
+    "family": "Terrain",
+    "emission": false
+  },
+  {
+    "id": 77,
+    "key": "patinated_bronze",
+    "name": "Patinated bronze",
+    "family": "Metals",
+    "emission": false
+  },
+  {
+    "id": 78,
+    "key": "rose_ash_terrazite",
+    "name": "Rose-ash terrazite",
+    "family": "Architecture",
+    "emission": false
+  },
+  {
+    "id": 79,
+    "key": "verdigris_pumice",
+    "name": "Verdigris pumice",
+    "family": "Terrain",
+    "emission": false
   }
 ]

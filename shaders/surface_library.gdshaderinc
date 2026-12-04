@@ -1,4 +1,4 @@
-// World finishes share one bounded asset, not 69 resident texture sets.
+// World finishes share one bounded asset, not 80 resident texture sets.
 // 8 columns × 10 rows; 128 texels per slot, 112 texels of repeated content.
 global uniform sampler2D crackshot_surface_albedo : source_color, filter_linear_mipmap, repeat_disable;
 global uniform sampler2D crackshot_surface_orm : filter_linear_mipmap, repeat_disable;
@@ -9,7 +9,7 @@ const vec2 SURFACE_BOOK_PIXELS = vec2(1024.0, 1280.0);
 const float SURFACE_BOOK_CELL = 128.0;
 const float SURFACE_BOOK_INTERIOR = 112.0;
 const float SURFACE_BOOK_GUTTER = 8.0;
-const int SURFACE_BOOK_COUNT = 69;
+const int SURFACE_BOOK_COUNT = 80;
 
 struct SurfaceFinish {
 	vec3 tint;

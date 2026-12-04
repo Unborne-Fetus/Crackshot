@@ -2410,6 +2410,10 @@ func _ensure_chunk(key: Vector2i) -> void:
 		water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		holder.add_child(water)
 	_terrain_samples[key] = tile_heights
+	# Authored shore dressing, not a replacement for the existing clear water.
+	var brine := preload("res://scripts/shore_brine_ice.gd")
+	if key==_cell(brine.ANCHOR):
+		brine.build(holder,p,Callable(self,&"_rendered_height"))
 	_foliage(holder, key, p)
 	_build_corridor(holder,key,p)
 	_build_farlight_arrival(holder,key,p)

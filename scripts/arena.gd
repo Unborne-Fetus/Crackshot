@@ -107,6 +107,10 @@ var _basin_clock_tick := 0.0
 var _basin_cycle_phase := BASIN_INITIAL_PHASE
 var _key_light: DirectionalLight3D
 var _fill_light: DirectionalLight3D
+var _meridian_night := 0.0
+var _interior_lights: Array[OmniLight3D] = []
+var _interior_light_colors := PackedColorArray()
+var _interior_light_energies := PackedFloat32Array()
 var _signs_suspended := false
 var barriers: Array[StaticBody3D] = []
 var mats: Dictionary = {}
@@ -355,33 +359,51 @@ func _apply_basin_illumination(mix: float) -> void:
 		fill_energy = lerpf(0.15,0.19,daylight)
 		var incoming := Vector3(-0.42,0.42,-0.79).normalized().lerp(sun,smoothstep(-0.085,0.055,sun.y)).normalized()
 		solar_basis = Basis.looking_at(-incoming,Vector3.UP)
-	_atmosphere.ambient_light_color = Color("#c1cdda").lerp(ambient,mix)
-	_atmosphere.ambient_light_energy = lerpf(0.67,ambient_energy,mix)
+	_atmosphere.ambient_light_color = Color("#c1cdda").lerp(Color("#cdb5a2"),_meridian_night).lerp(ambient,mix)
+	_atmosphere.ambient_light_energy = lerpf(lerpf(0.67,0.23,_meridian_night),ambient_energy,mix)
 	_atmosphere.fog_light_color = Color("#96b9c3").lerp(fog,mix)
-	_key_light.light_color = Color("#daeaf0").lerp(sunlight,mix)
-	_key_light.light_energy = lerpf(0.72,key_energy,mix)
+	_key_light.light_color = Color("#daeaf0").lerp(Color("#c9b4a5"),_meridian_night).lerp(sunlight,mix)
+	_key_light.light_energy = lerpf(lerpf(0.72,0.17,_meridian_night),key_energy,mix)
 	# Preserve the authored portal light rotation for static fixtures.
 	_key_light.basis = indoor_basis.slerp(solar_basis,mix) if sky_cycle_enabled else Basis.from_euler(
 		Vector3(-53,-30,0).lerp(Vector3(-40,22,0),mix)*PI/180.0)
-	_fill_light.light_color = Color("#e6e4da").lerp(fill,mix)
-	_fill_light.light_energy = lerpf(0.22,fill_energy,mix)
+	_fill_light.light_color = Color("#e6e4da").lerp(Color("#ffbf8e"),_meridian_night).lerp(fill,mix)
+	_fill_light.light_energy = lerpf(lerpf(0.22,0.10,_meridian_night),fill_energy,mix)
 
 func _advance_basin_sky(delta: float) -> void:
 	if not sky_cycle_enabled or not is_instance_valid(_basin_sky_material):
 		return
 	_basin_clock = fposmod(_basin_clock+delta,BASIN_DAY_SECONDS)
 	_basin_clock_tick += delta
-	if _basin_clock_tick<BASIN_SKY_UPDATE or _atmosphere.sky!=_basin_sky:
+	if _basin_clock_tick<BASIN_SKY_UPDATE:
 		return
 	_basin_clock_tick = fmod(_basin_clock_tick,BASIN_SKY_UPDATE)
 	_sync_basin_sky()
 
 func _sync_basin_sky() -> void:
 	_basin_cycle_phase = fposmod(BASIN_INITIAL_PHASE+_basin_clock/BASIN_DAY_SECONDS,1.0)
-	_basin_sky_material.set_shader_parameter(&"cycle_phase",_basin_cycle_phase)
-	_basin_sky_material.set_shader_parameter(&"cloud_phase",_basin_clock/BASIN_DAY_SECONDS)
-	if _applied_outdoor_mix>0.0001:
-		_apply_basin_illumination(_applied_outdoor_mix)
+	# Interior fixtures keep following the clock even in windowless wings.
+	var angle := (_basin_cycle_phase-0.25)*TAU
+	var sun := Vector3(0.18*sin(angle)-0.93*cos(angle),sin(angle)*0.78,0.81*sin(angle)+0.37*cos(angle)).normalized()
+	var night := 1.0-smoothstep(-0.19,0.07,sun.y)
+	var changed := not is_equal_approx(night,_meridian_night)
+	if changed:
+		_meridian_night = night
+		_update_meridian_fixtures()
+	if _atmosphere.sky==_basin_sky:
+		_basin_sky_material.set_shader_parameter(&"cycle_phase",_basin_cycle_phase)
+		_basin_sky_material.set_shader_parameter(&"cloud_phase",_basin_clock/BASIN_DAY_SECONDS)
+	if changed or _applied_outdoor_mix>0.0001:
+		_apply_basin_illumination(clampf(_applied_outdoor_mix,0.0,1.0))
+
+func _update_meridian_fixtures() -> void:
+	var amber := Color("#ffaf69")
+	for i in _interior_lights.size():
+		var lamp := _interior_lights[i]
+		lamp.light_color = _interior_light_colors[i].lerp(amber,_meridian_night)
+		lamp.light_energy = lerpf(_interior_light_energies[i],_interior_light_energies[i]*0.79,_meridian_night)
+	if is_instance_valid(open_world) and is_instance_valid(open_world.base):
+		open_world.base.set_atrium_night(_meridian_night)
 
 func zone_at(world_position: Vector3) -> int:
 	if is_instance_valid(open_world) and is_instance_valid(open_world.base) and open_world.base.has_method(&"is_racetrack_at") and open_world.base.is_racetrack_at(world_position):
@@ -718,6 +740,9 @@ func _omni(at: Vector3, color: Color, energy: float, reach: float) -> void:
 	lamp.distance_fade_enabled = true
 	lamp.distance_fade_begin = maxf(20.0, reach * 1.2)
 	lamp.distance_fade_length = 12.0
+	_interior_lights.append(lamp)
+	_interior_light_colors.append(lamp.light_color)
+	_interior_light_energies.append(energy)
 	_room_parent.add_child(lamp)
 
 func _envelope() -> void:

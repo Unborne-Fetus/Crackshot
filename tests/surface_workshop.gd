@@ -23,15 +23,15 @@ func _run() -> void:
 	await physics_frame
 	await physics_frame
 	expect(room._built,"workshop built from the live catalog")
-	expect(room._physical_count==138,"exactly two physical contacts per finish")
-	expect(room._stations.size()==CATALOG.IDS.size() and CATALOG.IDS.size()==69,"all 69 original finishes")
+	expect(room._physical_count==160,"exactly two physical contacts per finish")
+	expect(room._stations.size()==CATALOG.IDS.size() and CATALOG.IDS.size()==80,"all 80 approved finishes")
 	expect(room._visual_batches.size()==4,"two visual batches plus two emissive batches")
 	var count := 0
 	for batch: MultiMeshInstance3D in room._visual_batches:
 		count += batch.multimesh.instance_count
 		expect(batch.multimesh.use_custom_data and batch.multimesh.mesh.material.get_shader_parameter(&"surface_instanced_id")==true,
 			"atlas and collider IDs are selected together")
-	expect(count==138,"all physical contacts get an atlas specimen")
+	expect(count==160,"all physical contacts get an atlas specimen")
 	expect(room.contains_position(room.entry_position()),"spawn is inside the local shell")
 	expect(not room.contains_position(room.to_global(Vector3(0.,7.,0.))),"ceiling is the room limit")
 	var entrance_scope := hit(room,WORKSHOP.ENTRY+Vector3.UP,WORKSHOP.ENTRY-Vector3.UP)
@@ -40,7 +40,7 @@ func _run() -> void:
 		[Vector3(23.,2.25,0.),Vector3(24.,2.25,0.)],
 		[Vector3(-23.,2.25,0.),Vector3(-24.,2.25,0.)],
 		[Vector3(0.,2.25,29.),Vector3(0.,2.25,30.)],
-		[Vector3(0.,2.25,-29.),Vector3(0.,2.25,-30.)],
+		[Vector3(0.,2.25,WORKSHOP.FAR_END+.2),Vector3(0.,2.25,WORKSHOP.FAR_END-.6)],
 		[Vector3(0.,6.15,0.),Vector3(0.,6.8,0.)],
 	]
 	for checks: Array in corners:
@@ -103,5 +103,5 @@ func _run() -> void:
 	pl.queue_free()
 	room.queue_free()
 	if errors==0:
-		print("CRACKSHOT SURFACE WORKSHOP PASS: 69 actual floor, wall, and summit contacts; enclosed shell and four atlas batches")
+		print("CRACKSHOT SURFACE WORKSHOP PASS: 80 actual floor, wall, and summit contacts; enclosed shell and four atlas batches")
 	quit(1 if errors>0 else 0)

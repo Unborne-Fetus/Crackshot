@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 114 (v0.114.0)
+- Meridian eases from its original daylight rig into a darker amber night mode. Blue atrium guides switch off while the warm fixtures, exits, and outdoor lights stay on.
+- Short-cracked, translucent Brine Ice is embedded into one northern Basin shore, without changing collision, vehicle behavior, or water.
+- Surface Workshop has 80 original materials, including 11 new named finishes with separate walking and climbing sounds. Meridian adds celadon, layered resin, and patinated bronze to selected architectural accents.
+
 ## Field Test 113 (v0.113.0)
 - Meridian uses directional brushed steel on its main wall panels and exposed beams. Its terrazzo decking, rubber treads, and ceramic cladding still give the steel contrast.
 
