@@ -104,6 +104,7 @@ func _set_materials() -> void:
 	for slot: StringName in [&"exposed_rail",&"exposed_support"]:
 		_materials[slot].set_shader_parameter(&"exposed_bare_metal",true)
 	_materials[&"deck"] = ROOM_LOOK.kit("deck")
+	_materials[&"ramp"] = ROOM_LOOK.kit("ramp")
 	_materials[&"tread"] = ROOM_LOOK.kit("tread")
 	_materials[&"dark"] = ROOM_LOOK.kit("recess")
 	_materials[&"trim"] = ROOM_LOOK.kit("rail")
@@ -422,7 +423,7 @@ func _build_ramp() -> void:
 	var ramp_up := ramp_forward.cross(Vector3.RIGHT)
 	var incline := Basis(Vector3.RIGHT,ramp_up,ramp_forward)
 	var center := (RAMP_TOP+RAMP_FOOT)*0.5
-	_box(center-ramp_up*0.268,Vector3(RAMP_WIDTH,0.54,span.length()+0.16),&"deck",true,incline)
+	_box(center-ramp_up*0.268,Vector3(RAMP_WIDTH,0.54,span.length()+0.16),&"ramp",true,incline)
 	for i in 16:
 		var t := (float(i)+0.5)/16.0
 		var station := RAMP_TOP.lerp(RAMP_FOOT,t)

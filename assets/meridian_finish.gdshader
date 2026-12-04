@@ -5,6 +5,7 @@ uniform vec4 finish_color : source_color = vec4(0.32, 0.43, 0.48, 1.0);
 uniform float finish_roughness = 0.49;
 uniform float finish_metallic = 0.34;
 uniform bool deck_tile = false;
+uniform bool ramp_plating = false;
 uniform bool exposed_bare_metal = false;
 uniform int surface_family = 0; // 0 painted hardware, 1 ceramic cladding, 2 resilient deck.
 uniform sampler2D surface_atlas : source_color, hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -14,6 +15,7 @@ uniform float surf_weight = 0.0;
 
 varying vec3 hull_pos;
 varying vec3 hull_normal;
+varying vec2 ramp_metres;
 
 uniform int surface_material_id = -1;
 uniform float surface_material_mix : hint_range(0.0, 1.0) = .85;
@@ -25,6 +27,10 @@ uniform float surface_material_scale : hint_range(.015, 16.0) = .75;
 void vertex() {
 	hull_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	hull_normal = normalize(MODEL_NORMAL_MATRIX * NORMAL);
+	// The ramp is a normalized box instanced with its real dimensions.
+	// Work in sloped local metres rather than projecting lanes over a seam.
+	ramp_metres = ramp_plating ? vec2(VERTEX.x*length(MODEL_MATRIX[0].xyz),
+		VERTEX.z*length(MODEL_MATRIX[2].xyz)) : vec2(0.0);
 }
 
 float lattice_hash(vec2 p) {
@@ -63,7 +69,20 @@ void fragment() {
 	float tone = 0.967 + weather * 0.086 + (wear - 0.5) * 0.033 + tiny * 0.027;
 	tone *= 1.0 + (atlas - 0.41) * surf_weight * 0.38;
 	float physical_wear = (wear - 0.5) * 0.065;
-	if (deck_face || cladding) {
+	if (ramp_plating && deck_face) {
+		// Low-contrast molded lanes on the slope alone, not the atrium
+		// expansion joints. No per-pixel extra texture lookup.
+		float lane_distance = abs(abs(ramp_metres.x)-1.41);
+		float packed = 1.0-smoothstep(.36,1.09,lane_distance);
+		float recess = smoothstep(3.04,3.57,abs(ramp_metres.x));
+		float pixel = max(fwidth(ramp_metres.x),.003);
+		float marks = stripe(abs(abs(ramp_metres.x)-3.44),.022,pixel)
+			* (1.0-smoothstep(.04,.16,pixel));
+		float brushed = cloud(ramp_metres*vec2(.24,.069)+vec2(1.9,6.1));
+		tone *= (1.0-recess*.14)*(1.0+packed*(.080+.058*brushed));
+		tone += marks*.018;
+		physical_wear += recess*.055-packed*.075;
+	} else if (deck_face || cladding) {
 		// Larger plates with staggered joins on the walls and narrow
 		// graphite relief around the walking panels. A seam's edge cannot
 		// become a bright stripe when several pixels collapse together.

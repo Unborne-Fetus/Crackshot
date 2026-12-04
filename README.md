@@ -4,6 +4,9 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 115 (v0.115.0)
+- Meridian’s exterior access ramp uses slope-aligned graphite traction strips instead of the atrium’s square floor finish. Ramp shape, controls, rails and checkpoints are unchanged.
+
 ## Field Test 114 (v0.114.0)
 - Meridian eases from its original daylight rig into a darker amber night mode. Blue atrium guides switch off while the warm fixtures, exits, and outdoor lights stay on.
 - Short-cracked, translucent Brine Ice is embedded into one northern Basin shore, without changing collision, vehicle behavior, or water.

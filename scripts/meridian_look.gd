@@ -7,6 +7,7 @@ const FIXTURE_WHITE := Color("#e2eaeb")
 const PALETTE := {
 	"deck": ["#59666c","slab",.37,.73,.12,.37],
 	"tread": ["#454f54","slab",.37,.82,.08,.31],
+	"ramp": ["#496067","slab",.29,.84,.07,.31],
 	"cladding": ["#68747a","ceramic",.36,.73,.15,.38],
 	"chassis": ["#48545d","brushed",.54,.66,.25,.29],
 	"rail": ["#879499","brushed",.68,.52,.35,.28],
@@ -15,7 +16,7 @@ const PALETTE := {
 	"recess": ["#343d45","brushed",.61,.77,.17,.23],
 }
 const KIT_SURFACES := {
-	"deck": &"terrazzo", "tread": &"ribbed_rubber", "cladding": &"ceramic_tile",
+	"deck": &"terrazzo", "tread": &"ribbed_rubber", "ramp": &"ribbed_rubber", "cladding": &"ceramic_tile",
 	"chassis": &"meridian_enamel", "rail": &"milled_steel", "trim": &"aluminum",
 	"ceramic": &"porcelain_tile", "recess": &"carbon_laminate"
 }
@@ -27,7 +28,11 @@ static func kit(slot:String) -> ShaderMaterial:
 	if not _kit.has(slot):
 		var key: Array = PALETTE[slot]
 		var mat := finish(Color(key[0]),key[1],key[2],key[3],key[4],key[5])
-		SURFACES.finish(mat,KIT_SURFACES[slot],.55,.50)
+		if slot=="ramp":
+			mat.set_shader_parameter(&"ramp_plating",true)
+			SURFACES.finish(mat,KIT_SURFACES[slot],.26,.37)
+		else:
+			SURFACES.finish(mat,KIT_SURFACES[slot],.55,.50)
 		_kit[slot] = mat
 	return _kit[slot]
 

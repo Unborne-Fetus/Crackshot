@@ -1,0 +1,99 @@
+extends SceneTree
+## A structural check headless; real Compatibility displays also compare the
+## authored surface from two ordinary rider heights on the real station.
+const Arena := preload("res://scripts/arena.gd")
+const Base := preload("res://scripts/meridian_base.gd")
+const Look := preload("res://scripts/meridian_look.gd")
+const Catalog := preload("res://scripts/surface_catalog.gd")
+const FRAME_SIZE := Vector2i(960,540)
+const OUT := "res://build/meridian-ramp-render/"
+var failures := 0
+
+func _initialize() -> void:
+	call_deferred("_verify")
+
+func _check(passed:bool, reason:String) -> void:
+	if not passed:
+		failures+=1
+		printerr("CRACKSHOT MERIDIAN RAMP FINISH FAIL: ",reason)
+
+func _verify() -> void:
+	var headless := DisplayServer.get_name()=="headless"
+	if not headless:
+		root.size=FRAME_SIZE
+		_check(DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT))==OK,"capture directory")
+	var arena := Arena.new()
+	root.add_child(arena)
+	arena.build()
+	arena.set_process(false)
+	arena.set_physics_process(false)
+	arena.set_outdoor_view(true)
+	var base: Node3D = arena.open_world.base
+	base.set_physics_process(false)
+	var fixture := base.get_node_or_null("Station_ramp") as MultiMeshInstance3D
+	_check(fixture!=null and fixture.multimesh.instance_count==1,"exactly one exterior ramp slab uses the finish")
+	_check(fixture!=null and fixture.multimesh.mesh.surface_get_material(0)==Look.kit("ramp"),"real visual batch owns the candidate shader")
+	_check(Look.kit("ramp").get_shader_parameter(&"ramp_plating")==true,"ramp uses modeled traction finish")
+	for stable: String in ["deck","tread","cladding","rail","trim"]:
+		_check(Look.kit(stable).get_shader_parameter(&"ramp_plating")!=true,stable+" does not inherit traction finish")
+	_check(Look.kit("ramp").get_shader_parameter(&"surface_atlas")==Look.kit("deck").get_shader_parameter(&"surface_atlas"),"same original texture")
+	_check(Look.kit("ramp").get_shader_parameter(&"detail_normal")==Look.kit("deck").get_shader_parameter(&"detail_normal"),"same original relief texture")
+	_check(Look.kit("ramp").get_shader_parameter(&"surface_material_id")==Catalog.id(&"ribbed_rubber"),"ramp reuses existing shared atlas and rubber detail")
+	await physics_frame
+	await physics_frame
+	var space := base.get_world_3d().direct_space_state
+	for t: float in [.15,.29,.41,.56,.68,.78,.90]:
+		for x: float in [-3.40,-1.80,0.0,1.80,3.40]:
+			var center: Vector3 = base.to_global(Base.RAMP_TOP.lerp(Base.RAMP_FOOT,t)+Vector3(x,0,0))
+			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(center+Vector3.UP*.25,center-Vector3.UP*.25,1))
+			_check(not hit.is_empty() and hit.collider.name=="HoverStationCollision" and
+				absf((hit.position as Vector3).y-center.y)<.025 and (hit.normal as Vector3).y>.96,
+				"collision still follows the original slope at %.2f / %.1f" % [t,x])
+	if not headless and failures==0:
+		var camera := Camera3D.new()
+		camera.fov=61.0
+		camera.far=2800.0
+		root.add_child(camera)
+		camera.make_current()
+		for sample: Array in [[.26,1.68,"foot"],[.60,1.33,"bike"]]:
+			var start: Vector3 = Base.RAMP_TOP.lerp(Base.RAMP_FOOT,float(sample[0]))
+			camera.global_position=base.to_global(start+Vector3(0,float(sample[1]),0))
+			camera.look_at(base.to_global(Base.RAMP_FOOT+Vector3(0,.32,7.0)))
+			await _pair(fixture,sample[2])
+		camera.free()
+	arena.free()
+	if failures==0:
+		print("CRACKSHOT MERIDIAN RAMP FINISH SETUP PASS" if headless else "CRACKSHOT MERIDIAN RAMP FINISH RENDER PASS")
+	quit(int(failures>0))
+
+func _pair(fixture: MultiMeshInstance3D, label: String) -> void:
+	fixture.material_override=null
+	var initial := await _capture()
+	fixture.material_override=Look.kit("deck")
+	var before := await _capture()
+	fixture.material_override=null
+	var after := await _capture()
+	if before==null or after==null or initial==null or before.get_size()!=FRAME_SIZE or after.get_size()!=FRAME_SIZE or initial.get_size()!=FRAME_SIZE:
+		_check(false,label+" requires three real same-size frames")
+		return
+	_check(before.save_png(OUT+label+"-before.png")==OK and after.save_png(OUT+label+"-after.png")==OK,label+" saves real viewport frames")
+	var visible := 0
+	var unchanged := 0
+	for y in range(14,FRAME_SIZE.y-12,4):
+		for x in range(16,FRAME_SIZE.x-16,4):
+			var a := after.get_pixel(x,y)
+			var b := before.get_pixel(x,y)
+			var c := initial.get_pixel(x,y)
+			var change := absf(a.r-b.r)+absf(a.g-b.g)+absf(a.b-b.b)
+			var drift := absf(a.r-c.r)+absf(a.g-c.g)+absf(a.b-c.b)
+			if change>.024 and change>2.1*drift+.004:
+				visible+=1
+			elif change<.009:
+				unchanged+=1
+	print("MERIDIAN RAMP ",label,": ",visible," confirmed samples, ",unchanged," unchanged")
+	_check(visible>=60 and unchanged>=1000,label+" must improve a clearly visible surface while preserving the surroundings")
+
+func _capture() -> Image:
+	for _i in range(4):
+		await RenderingServer.frame_post_draw
+	return root.get_texture().get_image()

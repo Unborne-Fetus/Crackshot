@@ -342,6 +342,22 @@ jobs:
           timeout 100s xvfb-run -a godot --path . --rendering-method gl_compatibility --audio-driver Dummy --resolution 960x540 --max-fps 25 --script res://tests/meridian_steel_render.gd 2>&1 | tee "$log"
           bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|Shader compilation failed|SHADER ERROR:|ERROR: Failed to load' "$log"
           grep -F 'CRACKSHOT MERIDIAN STEEL RENDER PASS' "$log"
+      - name: Verify Meridian access ramp traction sheen
+        shell: bash
+        env:
+          LIBGL_ALWAYS_SOFTWARE: 1
+        run: |
+          set -euo pipefail
+          log=/tmp/crackshot-meridian-ramp.log
+          timeout 100s xvfb-run -a godot --path . --rendering-method gl_compatibility --audio-driver Dummy --resolution 960x540 --max-fps 25 --script res://tests/meridian_ramp_finish.gd 2>&1 | tee "$log"
+          bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|Shader compilation failed|SHADER ERROR:|ERROR: Failed to load' "$log"
+          grep -F 'CRACKSHOT MERIDIAN RAMP FINISH RENDER PASS' "$log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: crackshot-meridian-ramp-render
+          path: build/meridian-ramp-render/*.png
+          if-no-files-found: ignore
       - name: Verify the Basin shoreline ice and Meridian night mode
         shell: bash
         env:
