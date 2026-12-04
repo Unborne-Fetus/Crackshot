@@ -75,7 +75,10 @@ func _run() -> void:
 			through.hit_back_faces = true
 			var gap := world.get_world_3d().direct_space_state.intersect_ray(through)
 			_check(gap.is_empty() or gap.collider != node,"arch leaves a genuine opening")
-			var up := PhysicsRayQueryParameters3D.create(inside,center+Vector3.UP*130.0,1)
+			# The road can lower the opening without moving the rock crown.
+			# Probe above the actual fitted mesh, not an arbitrary 130 m ceiling.
+			var top_y := geometry.mesh.get_aabb().end.y+3.0
+			var up := PhysicsRayQueryParameters3D.create(inside,center+Vector3.UP*top_y,1)
 			up.hit_back_faces = true
 			var ceiling := world.get_world_3d().direct_space_state.intersect_ray(up)
 			_check(not ceiling.is_empty() and ceiling.collider == node,"arch crown has fitted collision")

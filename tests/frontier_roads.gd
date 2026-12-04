@@ -26,6 +26,23 @@ func _run() -> void:
 		var points: PackedVector2Array = world._road_courseways[Vector2i(row[0],row[1])]
 		var passed := await _ride(points,14.0,row[2])
 		check(passed,"live 160 mph ride on route %d → %d" % [row[0],row[1]])
+	# Captured Windows routes: the fairly low plaza slab had a sheer side
+	# that trapped a bike, and a high parallel hairpin contaminated the low lane.
+	var plaza_center := World.HUB_MAP+Vector2(0,87.49)
+	var sideways := PackedVector2Array([plaza_center+Vector2(8.7,0),plaza_center+Vector2(1.3,0)])
+	check(await _ride(sideways,0.0,6.0),"real rider crosses onto the Meridian promenade at the reported side seam")
+	var cairn := PackedVector2Array([Vector2(261.56,5319.34),Vector2(260.66,5326.66),Vector2(259.32,5333.88),
+		Vector2(257.55,5341.00),Vector2(255.34,5348.03),Vector2(252.69,5354.97)])
+	var worst := 0.0
+	for j in cairn.size()-1:
+		var a: Vector2 = cairn[j]
+		var b: Vector2 = cairn[j+1]
+		for i in 4:
+			var lo := a.lerp(b,float(i)*.25)
+			var hi := a.lerp(b,float(i+1)*.25)
+			worst = maxf(worst,absf(_road_height(hi)-_road_height(lo))/lo.distance_to(hi))
+	check(worst<.44,"lower eastern hairpin stays drivable at the reported stall (peak grade %.1f%%)" % (worst*100.0))
+	check(await _ride(cairn,0.0,31.0),"live mounted rider clears the actual eastern hairpin stall")
 	var chosen: Dictionary = {}
 	for data: Dictionary in world._tunnels:
 		if absf(float(data.hb)-float(data.ha))/float(data.length)<.075 and data.roof_first<65.0:

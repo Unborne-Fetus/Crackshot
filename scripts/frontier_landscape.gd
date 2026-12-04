@@ -85,11 +85,15 @@ func build_hub(at: Vector3) -> void:
 	# the central spindle, an elevated gantry, and asymmetric side yards.
 	# One main slab keeps the old footprint without overlapping identical tops
 	# at every paved module seam. Wings abut the main slab's outside edge.
-	part(at+Vector3(0,0.075,9.0),Vector3(10.8,0.24,120.02),0,TARMAC,true)
+	# Recess the drive surface into the graded plaza. A 19.5 cm vertical
+	# rim used to snag the motorcycle when entering from either side.
+	const PAVEMENT_CENTER_Y := -0.110
+	const PAVEMENT_MARK_Y := 0.024
+	part(at+Vector3(0,PAVEMENT_CENTER_Y,9.0),Vector3(10.8,0.24,120.02),0,TARMAC,true)
 	for i in 12:
 		var z := 64.0-float(i)*10.0
-		part(at+Vector3(-4.7,0.2,z),Vector3(0.11,0.025,9.2),0,AMBER,false,true)
-		part(at+Vector3(4.7,0.2,z),Vector3(0.11,0.025,9.2),0,AMBER,false,true)
+		part(at+Vector3(-4.7,PAVEMENT_MARK_Y,z),Vector3(0.11,0.025,9.2),0,AMBER,false,true)
+		part(at+Vector3(4.7,PAVEMENT_MARK_Y,z),Vector3(0.11,0.025,9.2),0,AMBER,false,true)
 	for side: float in [-1.0,1.0]:
 		for i in 5:
 			var z := 54.0-float(i)*18.0
@@ -136,8 +140,8 @@ func build_hub(at: Vector3) -> void:
 	for h: float in [9,17,26,38,45]:
 		part(spindle+Vector3.UP*h,Vector3(2.25,0.42,2.25),PI*0.25,AMBER,false,true)
 	for side: float in [-1.0,1.0]:
-		part(at+Vector3(side*11.9,0.075,14.0),Vector3(13.0,0.24,4.8),0,TARMAC,true)
-		part(at+Vector3(side*11.9,0.075,-36.0),Vector3(13.0,0.24,4.8),0,TARMAC,true)
+		part(at+Vector3(side*11.9,PAVEMENT_CENTER_Y,14.0),Vector3(13.0,0.24,4.8),0,TARMAC,true)
+		part(at+Vector3(side*11.9,PAVEMENT_CENTER_Y,-36.0),Vector3(13.0,0.24,4.8),0,TARMAC,true)
 	# Visible arrival frame on the open end facing the tower.
 	for side: float in [-1.0,1.0]:
 		bar(at+Vector3(side*5.6,0,66),at+Vector3(side*4.3,6.2,66),0.7,STEEL,true)
