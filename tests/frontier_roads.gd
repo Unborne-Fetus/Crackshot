@@ -75,6 +75,37 @@ func _run() -> void:
 		check(await _ride(PackedVector2Array([crossing-axis*39,crossing+axis*39]),0.0,68.0),
 			"real mounted rider clears both sides of the marked Basin crossing")
 
+	# The next two reports identify a different intersection at the eastern
+	# ledge, where one old 16m span dropped over 70m into the lower lane.
+	var ledge := Vector2(248.04,5548.11)
+	for route_id: Vector2i in [Vector2i(36,34),Vector2i(27,16)]:
+		var route: PackedVector2Array = world._road_courseways[route_id]
+		var distances := PackedFloat32Array([0.0])
+		var best := INF
+		var station := 0.0
+		for i in route.size()-1:
+			var a := route[i]
+			var b := route[i+1]
+			var q := Geometry2D.get_closest_point_to_segment(ledge,a,b)
+			if q.distance_to(ledge)<best:
+				best = q.distance_to(ledge)
+				station = distances[-1]+a.distance_to(q)
+			distances.append(distances[-1]+a.distance_to(b))
+		var grade := 0.0
+		var junction_grade := 0.0
+		for j in range(-112,80,2):
+			var a := _point(route,distances,station+j)
+			var b := _point(route,distances,station+j+2)
+			var slope := absf(_road_height(a)-_road_height(b))/maxf(.001,a.distance_to(b))
+			grade = maxf(grade,slope)
+			if absi(j)<45:
+				junction_grade = maxf(junction_grade,slope)
+		# The approach is still a mountain road. Bound it separately from
+		# the formerly near-vertical grade right at the junction.
+		check(best<10.0 and junction_grade<.35 and grade<.53,
+			"eastern ledge route %s joins smoothly (junction %.1f%%, approach %.1f%%)"%[route_id,junction_grade*100.0,grade*100.0])
+		check(await _ride(route,station-112.0,190.0),"physical rider stays on pavement at the eastern ledge route %s"%route_id)
+
 	var chosen: Dictionary = {}
 	for data: Dictionary in world._tunnels:
 		if absf(float(data.hb)-float(data.ha))/float(data.length)<.075 and data.roof_first<65.0:

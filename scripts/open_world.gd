@@ -13,7 +13,7 @@ const FrontierLand = preload("res://scripts/frontier_landscape.gd")
 const FrontierOutposts = preload("res://scripts/frontier_outposts.gd")
 const FIELD_FINISH = preload("res://shaders/field_surfaces.gdshader")
 const WEB_INDEX_PATH := "res://generated/basin_index.bin"
-const WEB_INDEX_MAGIC := 0x42415338
+const WEB_INDEX_MAGIC := 0x42415339
 const WEB_INDEX_FIELDS := [&"_peak_bins",&"_basin_bins",&"_trail_bins",&"_site_bins",
 	&"_fort_cells",&"_fort_grade_bins",&"_fort_counts",&"_fort_tile_counts",&"_fort_original_counts",
 	&"_site_cells",&"_site_heights",&"_sign_links",&"_roads",&"_tunnels",&"_tunnel_bins",&"_tunnel_segments",
@@ -59,6 +59,11 @@ const BASIN_CROSSING := Vector2(770.55,6052.55)
 const BASIN_CROSSING_PAD := 32.0
 const BASIN_CROSSING_BLEND := 140.0
 const BASIN_CROSSING_HEIGHT := 22.0
+const EAST_LEDGE_CROSSING := Vector2(248.04,5548.11)
+const EAST_LEDGE_PAD := 38.0
+const EAST_LEDGE_BLEND := 200.0
+const EAST_LEDGE_HEIGHT := 106.0
+const EAST_LEDGE_MAX_GRADE := .30
 const HUB_SITE := 36
 const FORT13_SIDE := 1609.344
 const FORT_SIDE := FORT13_SIDE * sqrt(0.125)
@@ -1243,6 +1248,12 @@ func _road_anchor(p: Vector2) -> Vector2:
 	if crossing_dist<BASIN_CROSSING_BLEND:
 		var blend := smoothstep(BASIN_CROSSING_PAD,BASIN_CROSSING_BLEND,crossing_dist)
 		return Vector2(lerpf(BASIN_CROSSING_HEIGHT,h,blend),1.0 if crossing_dist<=BASIN_CROSSING_PAD else 0.0)
+	var ledge_dist := p.distance_to(EAST_LEDGE_CROSSING)
+	if ledge_dist<EAST_LEDGE_BLEND:
+		# Keep the eastern fork's two routes level where they meet, then grade
+		# the descent over the approach instead of a single road segment.
+		var blend := smoothstep(EAST_LEDGE_PAD,EAST_LEDGE_BLEND,ledge_dist)
+		return Vector2(lerpf(EAST_LEDGE_HEIGHT,h,blend),1.0 if ledge_dist<=EAST_LEDGE_PAD else 0.0)
 	var fork_dist := p.distance_to(MERIDIAN_EAST_FORK)
 	if fork_dist<EAST_FORK_GRADE_ZONE:
 		# Both legs must start on the same plane; otherwise the high leg can
@@ -1284,7 +1295,8 @@ func _grade_and_store_road(pieces: Array) -> void:
 	# engineered grade cross a high bank at a near-vertical seam.
 	for i in samples.size():
 		if locked[i] or samples[i].distance_squared_to(MERIDIAN_EAST_FORK)<EAST_FORK_GRADE_ZONE*EAST_FORK_GRADE_ZONE \
-				or samples[i].distance_squared_to(BASIN_CROSSING)<BASIN_CROSSING_BLEND*BASIN_CROSSING_BLEND:
+				or samples[i].distance_squared_to(BASIN_CROSSING)<BASIN_CROSSING_BLEND*BASIN_CROSSING_BLEND \
+				or samples[i].distance_squared_to(EAST_LEDGE_CROSSING)<EAST_LEDGE_BLEND*EAST_LEDGE_BLEND:
 			continue
 		var distance := _road_crossing_distance(samples[i])
 		if distance<82.0:
@@ -1301,7 +1313,9 @@ func _grade_and_store_road(pieces: Array) -> void:
 				var i := step if direction>0 else samples.size()-1-step
 				var neighbor := i-direction
 				if not locked[i]:
-					var grade_range := samples[i].distance_to(samples[neighbor])*ROAD_MAX_GRADE
+					var center := samples[i].lerp(samples[neighbor],.5)
+					var local_grade := EAST_LEDGE_MAX_GRADE if center.distance_squared_to(EAST_LEDGE_CROSSING)<EAST_LEDGE_BLEND*EAST_LEDGE_BLEND else ROAD_MAX_GRADE
+					var grade_range := samples[i].distance_to(samples[neighbor])*local_grade
 					grades[i] = clampf(grades[i],grades[neighbor]-grade_range,grades[neighbor]+grade_range)
 	var run: Array = []
 	for i in pieces.size():
