@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 44 (v0.44.0)
+
+- Frontier streaming reuses distant terrain and road geometry and spreads new horizon work across frames, reducing stalls during fast travel across the Basin.
+
 ## Field Test 43 (v0.43.0)
 
 - Windows can download only changed blocks when a matching update patch is available. It verifies the rebuilt EXE before a manual restart and falls back to the full download otherwise.

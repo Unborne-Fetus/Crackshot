@@ -34,6 +34,8 @@ const VIEW_RADIUS := 3
 const WALK_RADIUS := 1
 const SHOT_RADIUS := 2
 const COARSE_GROUP_SIZE := 8
+const COARSE_BAKE_BUDGET_USEC := 3700
+const COARSE_BAKE_CELLS_PER_STEP := 18
 const COARSE_RADIUS := 2
 const WINDOWS_COARSE_RADIUS := COARSE_RADIUS*3
 const COARSE_RESOLUTION := 4
@@ -156,6 +158,8 @@ var _flora_collision: Dictionary = {}
 var _stream_queue: Array[Vector2i] = []
 var _coarse: Dictionary = {}
 var _coarse_queue: Array[Vector2i] = []
+var _coarse_cell_cache: Dictionary = {}
+var _coarse_pending_steps: Dictionary = {}
 var _dirty_coarse: Dictionary = {}
 var _dirty_proxy_groups: Dictionary = {}
 var _coarse_focus := Vector2i(-999,-999)
@@ -1291,7 +1295,7 @@ func update_view(player_position: Vector3, ai_enabled: bool) -> void:
 		_dirty_proxy_groups.clear()
 	if not web or now >= _web_next_coarse:
 		if web:
-			_web_next_coarse = now+135
+			_web_next_coarse = now+36
 		_step_coarse(center)
 	_stream_fort_garrison(player_position,center)
 	_stream_commander(player_position)
@@ -1399,6 +1403,12 @@ func _step_coarse(center: Vector2i) -> void:
 				var old: MeshInstance3D = _coarse[key]
 				old.queue_free()
 				_coarse.erase(key)
+				_coarse_cell_cache.erase(key)
+		for key: Vector2i in _coarse_pending_steps.keys():
+			var d: Vector2i = (key-group).abs()
+			if maxi(d.x,d.y)>horizon_radius:
+				_coarse_cell_cache.erase(key)
+				_coarse_pending_steps.erase(key)
 		_coarse_queue.clear()
 		for radius in range(horizon_radius+1):
 			for y in range(-radius,radius+1):
@@ -1406,10 +1416,34 @@ func _step_coarse(center: Vector2i) -> void:
 					var key := group + Vector2i(x,y)
 					if maxi(absi(x),absi(y)) == radius and key.x >= 0 and key.x < COARSE_CELLS and key.y >= 0 and key.y < COARSE_CELLS and not _coarse.has(key):
 						_coarse_queue.append(key)
-	# One distant group per update. Detail changes are atomic and handled
-	# separately from generation of never-before-visible horizon groups.
+	# Bake distant horizon cells first and publish the whole draw batch only
+	# when ready. Existing fine/coarse ownership swaps below stay atomic.
 	if not _coarse_queue.is_empty():
-		_build_coarse(_coarse_queue.pop_front())
+		var pending: Vector2i = _coarse_queue.front()
+		if _prepare_coarse(pending):
+			_coarse_queue.pop_front()
+			_coarse_pending_steps.erase(pending)
+			_build_coarse(pending)
+
+func _prepare_coarse(key: Vector2i) -> bool:
+	var cursor := int(_coarse_pending_steps.get(key,0))
+	var base_cell := key*COARSE_GROUP_SIZE
+	var start := _origin(base_cell)
+	var cache: Dictionary = _coarse_cell_cache.get_or_add(key,{})
+	var normal_cache: Dictionary = {}
+	var begin := Time.get_ticks_usec()
+	for batch in COARSE_BAKE_CELLS_PER_STEP:
+		@warning_ignore("integer_division")
+		var cell := base_cell+Vector2i(cursor%COARSE_GROUP_SIZE,cursor/COARSE_GROUP_SIZE)
+		if _valid_cell(cell) and not chunks.has(cell):
+			_cached_coarse_cell(cache,cell,start,normal_cache)
+		cursor += 1
+		if cursor>=COARSE_GROUP_SIZE*COARSE_GROUP_SIZE:
+			return true
+		if Time.get_ticks_usec()-begin>=COARSE_BAKE_BUDGET_USEC:
+			break
+	_coarse_pending_steps[key] = cursor
+	return false
 
 func _flush_detail_transitions() -> void:
 	var keys := _dirty_coarse.keys()
@@ -1431,69 +1465,113 @@ func _build_coarse(key: Vector2i) -> void:
 		_coarse[key] = node
 	var start := _origin(key*COARSE_GROUP_SIZE)
 	node.position = _world(start)
-	var surface := SurfaceTool.new()
-	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var vertex_count := 0
+	var cache: Dictionary = _coarse_cell_cache.get_or_add(key,{})
 	var normal_cache: Dictionary = {}
-	var roads := SurfaceTool.new()
-	roads.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var road_count := 0
-	var stitched := [0]
+	var terrain := [PackedVector3Array(),PackedVector3Array(),PackedColorArray(),PackedInt32Array()]
+	var decks := [PackedVector3Array(),PackedVector3Array(),PackedColorArray(),PackedVector2Array()]
 	for ky in COARSE_GROUP_SIZE:
 		for kx in COARSE_GROUP_SIZE:
 			var cell := key*COARSE_GROUP_SIZE + Vector2i(kx,ky)
 			if not _valid_cell(cell) or chunks.has(cell):
 				continue
-			var origin := _origin(cell)
-			var local := origin-start
-			var step := Vector2(minf(CELL,HALF-origin.x),minf(CELL,SIDE_METERS-origin.y))/COARSE_RESOLUTION
-			var borders := [chunks.has(cell+Vector2i(-1,0)),chunks.has(cell+Vector2i(1,0)),
-				chunks.has(cell+Vector2i(0,-1)),chunks.has(cell+Vector2i(0,1))]
-			var strips := _road_strips(cell,true)
-			if true in borders:
-				var emit_road := Callable()
-				if not strips.is_empty():
-					emit_road = func(points: PackedVector2Array,levels: Vector3) -> void:
-						stitched[0] += _stitch_road_triangle(roads,strips,points,levels,start)
-				vertex_count += _stitch_coarse_cell(surface,origin,start,step,borders,vertex_count,normal_cache,emit_road)
-				continue
-			for y in COARSE_RESOLUTION + 1:
-				for x in COARSE_RESOLUTION + 1:
-					var delta := Vector2(x,y)*step
-					var q := origin + delta
-					var h := _horizon_height(q)
-					var tint := _ground_color(q,h,cell,false)
-					if h <= WATER_LEVEL:
-						var water := smoothstep(0.03,2.80,WATER_LEVEL-_raw_height(q))
-						tint = tint.lerp(Color("#487b88"),water*.70)
-					surface.set_color(tint)
-					surface.set_normal(_horizon_normal(q,normal_cache))
-					surface.add_vertex(Vector3(local.x+delta.x,h,-local.y-delta.y))
-			for y in COARSE_RESOLUTION:
-				for x in COARSE_RESOLUTION:
-					var a := vertex_count+y * (COARSE_RESOLUTION + 1)+x
-					var stride := COARSE_RESOLUTION + 1
-					for index: int in [0,stride,1,stride,stride+1,1]:
-						surface.add_index(a+index)
-
-			vertex_count += (COARSE_RESOLUTION + 1)*(COARSE_RESOLUTION + 1)
-			if not strips.is_empty():
-				road_count += _road_on_regular_cell(roads,cell,origin,start,strips,COARSE_RESOLUTION,true)
-	var old := node.get_node_or_null(^"HorizonRoadways")
-	if is_instance_valid(old):
-		node.remove_child(old)
-		old.queue_free()
-	if road_count+int(stitched[0])>0:
-		var deck := Road.mesh_instance(roads,"HorizonRoadways")
-		if is_instance_valid(deck.mesh) and deck.mesh.get_surface_count()>0:
-			node.add_child(deck)
-		else:
-			deck.free()
-
-	if vertex_count > 0:
-		node.mesh = surface.commit()
+			var entry := _cached_coarse_cell(cache,cell,start,normal_cache)
+			var data: Array = entry[1]
+			var vertex_base: int = terrain[0].size()
+			terrain[0].append_array(data[Mesh.ARRAY_VERTEX])
+			terrain[1].append_array(data[Mesh.ARRAY_NORMAL])
+			terrain[2].append_array(data[Mesh.ARRAY_COLOR])
+			for index: int in data[Mesh.ARRAY_INDEX]:
+				terrain[3].append(vertex_base+index)
+			var road: Array = entry[2]
+			if not road.is_empty():
+				decks[0].append_array(road[Mesh.ARRAY_VERTEX])
+				decks[1].append_array(road[Mesh.ARRAY_NORMAL])
+				decks[2].append_array(road[Mesh.ARRAY_COLOR])
+				decks[3].append_array(road[Mesh.ARRAY_TEX_UV])
+	var deck := node.get_node_or_null(^"HorizonRoadways") as MeshInstance3D
+	if decks[0].is_empty():
+		if is_instance_valid(deck):
+			node.remove_child(deck)
+			deck.queue_free()
 	else:
-		node.mesh = null
+		if not is_instance_valid(deck):
+			deck = MeshInstance3D.new()
+			deck.name = "HorizonRoadways"
+			deck.material_override = Road.material()
+			deck.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			node.add_child(deck)
+		deck.mesh = _coarse_mesh(decks,true)
+	node.mesh = null if terrain[0].is_empty() else _coarse_mesh(terrain,false)
+
+func _cached_coarse_cell(cache: Dictionary,cell: Vector2i,start: Vector2,normal_cache: Dictionary) -> Array:
+	# Base terrain is immutable. Only a nearby detail ownership change
+	# can alter a coarse cell's samples, contours or road clipping.
+	var mask := 0
+	for y in range(-1,2):
+		for x in range(-1,2):
+			if chunks.has(cell+Vector2i(x,y)):
+				mask |= 1 << ((y+1)*3+x+1)
+	var entry: Array = cache.get(cell,[])
+	if entry.is_empty() or entry[0]!=mask:
+		entry = _bake_coarse_cell(cell,start,mask,normal_cache)
+		cache[cell] = entry
+	return entry
+
+func _coarse_mesh(data: Array, road: bool) -> ArrayMesh:
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = data[0]
+	arrays[Mesh.ARRAY_NORMAL] = data[1]
+	arrays[Mesh.ARRAY_COLOR] = data[2]
+	arrays[Mesh.ARRAY_TEX_UV if road else Mesh.ARRAY_INDEX] = data[3]
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	return mesh
+
+func _bake_coarse_cell(cell: Vector2i,start: Vector2,mask: int,normal_cache: Dictionary) -> Array:
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var roads := SurfaceTool.new()
+	roads.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var road_count := [0]
+	var origin := _origin(cell)
+	var local := origin-start
+	var step := Vector2(minf(CELL,HALF-origin.x),minf(CELL,SIDE_METERS-origin.y))/COARSE_RESOLUTION
+	var borders := [bool(mask & (1 << 3)),bool(mask & (1 << 5)),
+		bool(mask & (1 << 1)),bool(mask & (1 << 7))]
+	var strips := _road_strips(cell,true)
+	if true in borders:
+		var emit_road := Callable()
+		if not strips.is_empty():
+			emit_road = func(points: PackedVector2Array,levels: Vector3) -> void:
+				road_count[0] += _stitch_road_triangle(roads,strips,points,levels,start)
+		_stitch_coarse_cell(surface,origin,start,step,borders,0,normal_cache,emit_road)
+	else:
+		for y in COARSE_RESOLUTION + 1:
+			for x in COARSE_RESOLUTION + 1:
+				var delta := Vector2(x,y)*step
+				var q := origin + delta
+				var h := _horizon_height(q)
+				var tint := _ground_color(q,h,cell,false)
+				if h <= WATER_LEVEL:
+					var water := smoothstep(0.03,2.80,WATER_LEVEL-_raw_height(q))
+					tint = tint.lerp(Color("#487b88"),water*.70)
+				surface.set_color(tint)
+				surface.set_normal(_horizon_normal(q,normal_cache))
+				surface.add_vertex(Vector3(local.x+delta.x,h,-local.y-delta.y))
+		var stride := COARSE_RESOLUTION + 1
+		for y in COARSE_RESOLUTION:
+			for x in COARSE_RESOLUTION:
+				var a := y*stride+x
+				for index: int in [0,stride,1,stride,stride+1,1]:
+					surface.add_index(a+index)
+		if not strips.is_empty():
+			road_count[0] = _road_on_regular_cell(roads,cell,origin,start,strips,COARSE_RESOLUTION,true)
+	var road_arrays := []
+	if road_count[0]>0:
+		roads.generate_normals()
+		road_arrays = roads.commit_to_arrays()
+	return [mask,surface.commit_to_arrays(),road_arrays]
 
 # Stitch the full fine edge into the adjacent coarse tile instead of
 # covering gaps with a vertical curtain. Shared positions use the real terrain,

@@ -192,12 +192,29 @@ func _check_horizon_ownership(world: Node3D) -> void:
 	var group: Vector2i = world._coarse_key(cell)
 	var start: Vector2 = world._origin(group*World.COARSE_GROUP_SIZE)
 	var offset: Vector2 = world._origin(cell)-start
+	_check(not world._prepare_coarse(group) and not world._coarse.has(group),
+		"new horizon group bakes in slices without publishing a partial mesh")
+	var passes := 1
+	var prepared := false
+	for attempt in World.COARSE_GROUP_SIZE*World.COARSE_GROUP_SIZE:
+		passes += 1
+		prepared = world._prepare_coarse(group)
+		if prepared:
+			break
+	_check(prepared and passes>1,"every cold horizon tile finishes preparing")
+	world._coarse_pending_steps.erase(group)
 	world._build_coarse(group)
 	_check(_horizon_faces_at(world._coarse[group].mesh,offset), "unloaded tile is painted by the horizon")
+	var unaffected := group*World.COARSE_GROUP_SIZE
+	if maxi(absi(unaffected.x-cell.x),absi(unaffected.y-cell.y))<2:
+		unaffected += Vector2i(World.COARSE_GROUP_SIZE-2,World.COARSE_GROUP_SIZE-2)
+	var unmoved: Array = world._coarse_cell_cache[group][unaffected]
 	world._ensure_chunk(cell)
 	world._flush_detail_transitions()
 	_check(not _horizon_faces_at(world._coarse[group].mesh,offset),
 		"scope/detailed tile and horizon never own the same ground after the transition")
+	_check(is_same(unmoved,world._coarse_cell_cache[group][unaffected]),
+		"the ownership switch keeps immutable far terrain geometry cached")
 	world._forget_chunk(cell)
 	world._flush_detail_transitions()
 	_check(_horizon_faces_at(world._coarse[group].mesh,offset), "unloading detail immediately restores the horizon")
