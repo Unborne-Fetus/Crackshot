@@ -20,6 +20,7 @@ const ATLAS = preload("res://scripts/basin_atlas.gd")
 const TOWERS = preload("res://scripts/waypoint_towers.gd")
 const WILDLIFE = preload("res://scripts/basin_wildlife.gd")
 const SAVE = preload("res://scripts/campaign_save.gd")
+const PLAYTEST_REPORT = preload("res://scripts/playtest_report.gd")
 const MERIDIAN_WAYPOINT := &"meridian"
 var waypoint_towers
 var wildlife
@@ -111,6 +112,13 @@ var menu: Control
 var menu_card: Panel
 var options_card: Panel
 var options_button: Button
+var _playtest := PLAYTEST_REPORT.new()
+var _playtest_button: Button
+var _playtest_card: Panel
+var _playtest_opt_in: CheckButton
+var _playtest_export: Button
+var _playtest_feedback: Label
+var _playtest_note: LineEdit
 var volume_slider: HSlider
 var volume_value: Label
 var audio_settings_path := "user://audio_settings.cfg"
@@ -381,6 +389,10 @@ func _install_controls() -> void:
 	InputMap.action_add_event(&"aim", aim_button)
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_ESCAPE and is_instance_valid(_playtest_card) and _playtest_card.visible:
+		_close_playtest()
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_ESCAPE and is_instance_valid(clear_card) and clear_card.visible:
 		_close_clear_save()
 		get_viewport().set_input_as_handled()
@@ -682,6 +694,10 @@ func _process(delta: float) -> void:
 		touch_controls.set_mode(playing and capture_confirmed and not dead and not wheel_open,atlas.visible)
 	_update_wheel_hold()
 	_sync_zone()
+	if playing and capture_confirmed and not dead and not atlas.visible and not wheel_open and not _lift_in_transit():
+		_playtest.tick(player,RANGE_NAMES[current_range],Time.get_ticks_msec(),Engine.get_frames_per_second())
+	else:
+		_playtest.inactive()
 	_update_browser_quality(delta)
 	_update_atlas()
 	_tick_autosave(delta)
@@ -1232,6 +1248,9 @@ func _replace_cleared_scene(fresh: PackedScene) -> void:
 	get_tree().change_scene_to_node(next)
 
 func _pause(on_death: bool) -> void:
+	if playing and capture_confirmed and not atlas.visible and not wheel_open:
+		_playtest.capture(get_viewport(),Time.get_ticks_msec())
+	_playtest.inactive()
 	if playing and capture_confirmed and not on_death and not dead:
 		_tick_autosave(0.0)
 		_save_campaign(false)
@@ -1353,6 +1372,68 @@ func _close_options() -> void:
 	menu_card.show()
 	if menu.visible:
 		options_button.grab_focus()
+
+func _open_playtest() -> void:
+	if playing or not menu.visible:
+		return
+	menu_card.hide()
+	_playtest_card.show()
+	_playtest_note.clear()
+	_playtest_feedback.text = ""
+	_playtest_export.disabled = not _playtest.has_recording()
+	_playtest_opt_in.grab_focus()
+
+func _close_playtest() -> void:
+	_playtest_card.hide()
+	menu_card.show()
+	if menu.visible:
+		_playtest_button.grab_focus()
+
+func _playtest_opt_toggled(enabled: bool) -> void:
+	_playtest.set_enabled(enabled)
+	_playtest_export.disabled = not _playtest.has_recording()
+	_playtest_feedback.text = "Resume and reproduce the issue, then pause to export." if enabled else "Recording off. In-memory evidence cleared."
+
+func _export_playtest() -> void:
+	var exported := _playtest.export_file(version,_playtest_note.text)
+	if exported.is_empty():
+		_playtest_feedback.text = "No report saved. Record gameplay first, or retry."
+		return
+	_playtest_feedback.text = "Attach the Crackshot-playtest JSON in your ChatGPT chat."
+	if not str(exported.folder).is_empty() and DisplayServer.get_name()!="headless":
+		OS.shell_open(exported.folder)
+
+func _build_playtest() -> void:
+	_playtest_card = Panel.new()
+	_playtest_card.name = "PlaytestReportCard"
+	_playtest_card.add_theme_stylebox_override("panel",_style(Color("#0b1a25f4"),Color("#33586a"),16))
+	menu.add_child(_playtest_card)
+	_dock(_playtest_card,Vector2(.5,.5),Vector2(-250,-185),Vector2(500,370))
+	_place(_label(_playtest_card,"PLAYTEST REPORT",32),Vector2(29,22),Vector2(442,45))
+	_place(_label(_playtest_card,"Keep the last 35 seconds in memory and capture one\ngame frame when you pause. No audio or desktop capture.",13,AQUA),
+		Vector2(29,77),Vector2(442,51))
+	_playtest_opt_in = CheckButton.new()
+	_playtest_opt_in.name = "RecordPlaytest"
+	_playtest_opt_in.text = "RECORD GAMEPLAY DIAGNOSTICS (THIS SESSION)"
+	_playtest_opt_in.add_theme_font_size_override("font_size",13)
+	_playtest_card.add_child(_playtest_opt_in)
+	_place(_playtest_opt_in,Vector2(29,130),Vector2(442,44))
+	_playtest_opt_in.toggled.connect(_playtest_opt_toggled)
+	_playtest_note = LineEdit.new()
+	_playtest_note.name = "ReportNote"
+	_playtest_note.placeholder_text = "What went wrong? (optional)"
+	_playtest_note.max_length = 300
+	_playtest_card.add_child(_playtest_note)
+	_place(_playtest_note,Vector2(29,183),Vector2(442,43))
+	_place(_label(_playtest_card,"Exports locally. Nothing is sent until you attach the file.",13,AQUA),Vector2(29,236),Vector2(442,24))
+	_playtest_feedback = _label(_playtest_card,"",13,GOLD)
+	_place(_playtest_feedback,Vector2(29,263),Vector2(442,28))
+	var back := _menu_button(_playtest_card,"BACK",Vector2(29,305),Vector2(148,44),false)
+	back.pressed.connect(_close_playtest)
+	_playtest_export = _menu_button(_playtest_card,"EXPORT REPORT",Vector2(188,305),Vector2(283,44),true)
+	_playtest_export.name = "ExportPlaytest"
+	_playtest_export.pressed.connect(_export_playtest)
+	_playtest_card.hide()
 
 func _build_options() -> void:
 	options_card = Panel.new()
@@ -1534,7 +1615,9 @@ func _build_ui() -> void:
 	card.name = "MenuCard"
 	menu_card = card
 	_dock(card, Vector2(0.5, 0.5), Vector2(-250, -216), Vector2(500, 432))
-	_place(_label(card, "FIELD TEST 39    /    v%s" % version, 15, AQUA), Vector2(29, 26), Vector2(440, 25))
+	var field_test := version.get_slice(".",1)
+	var build_label := "FIELD TEST %s    /    v%s" % [field_test,version] if field_test.is_valid_int() else "BUILD    /    %s" % version
+	_place(_label(card,build_label,15,AQUA), Vector2(29,26), Vector2(440,25))
 	title_label = _label(card, "CRACKSHOT", 58)
 	_place(title_label, Vector2(25, 65), Vector2(447, 73))
 	subhead = _label(card, "", 16, GOLD)
@@ -1571,10 +1654,14 @@ func _build_ui() -> void:
 		var compass := _label(card,"WEST: RANGES  /  EAST: TUTORIAL\nNORTH: EXIT",11,AQUA)
 		compass.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_place(compass,Vector2(258,311),Vector2(213,44))
-	save_button = _menu_button(card,"SAVE NOW",Vector2(29,365),Vector2(442,44),false)
+	save_button = _menu_button(card,"SAVE NOW",Vector2(29,365),Vector2(213,44),false)
 	save_button.name = "SaveCheckpoint"
 	save_button.pressed.connect(_manual_save_pressed)
+	_playtest_button = _menu_button(card,"PLAYTEST REPORT",Vector2(258,365),Vector2(213,44),false)
+	_playtest_button.name = "OpenPlaytestReport"
+	_playtest_button.pressed.connect(_open_playtest)
 	_build_options()
+	_build_playtest()
 	clear_card=Panel.new()
 	clear_card.name="ClearSaveConfirmation"
 	clear_card.add_theme_stylebox_override("panel",_style(Color("#0b1a25f4"),Color("#a4615c"),16))

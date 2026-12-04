@@ -1,0 +1,76 @@
+extends SceneTree
+const Report = preload("res://scripts/playtest_report.gd")
+const MainScene = preload("res://main.tscn")
+var failures := 0
+
+func _initialize() -> void:
+	call_deferred(&"_test")
+
+func check(result: bool, message: String) -> void:
+	if not result:
+		failures += 1
+		printerr("PLAYTEST REPORT FAIL: ",message)
+
+func _escape() -> void:
+	var escape := InputEventKey.new()
+	escape.physical_keycode = KEY_ESCAPE
+	escape.pressed = true
+	Input.parse_input_event(escape)
+	await process_frame
+	var up := InputEventKey.new()
+	up.physical_keycode = KEY_ESCAPE
+	Input.parse_input_event(up)
+	await process_frame
+
+func _test() -> void:
+	var game := MainScene.instantiate()
+	root.add_child(game)
+	await process_frame
+	check(not game._playtest.enabled and game._playtest.contents(game.version).is_empty(),"no opt-in or data at startup")
+	game._playtest_button.pressed.emit()
+	check(game._playtest_card.visible and game._playtest_export.disabled,"real menu opens, no empty export")
+	game._playtest_opt_in.button_pressed = true
+	check(game._playtest.enabled,"opt-in control enables local recording")
+	await _escape()
+	check(not game._playtest_card.visible and game.menu_card.visible,"Escape closes the report panel")
+	game._start(false)
+	for i in 10:
+		await process_frame
+	check(game._playtest.has_recording(),"live scene records the actual player after entering gameplay")
+	if DisplayServer.get_name()!="headless":
+		await RenderingServer.frame_post_draw
+	await _escape()
+	check(not game.playing and game.menu.visible,"Escape pauses real gameplay before report export")
+	var live: Dictionary = JSON.parse_string(game._playtest.contents(game.version).get_string_from_utf8())
+	check(live.timeline[0].zone != "" and live.timeline[0].position_m.size()==3,"live report includes current zone and position")
+	if DisplayServer.get_name()!="headless":
+		check(live.has("frame"),"actual edit run grabs gameplay frame before menu appears")
+	game._playtest_button.pressed.emit()
+	check(not game._playtest_export.disabled and not DirAccess.dir_exists_absolute(Report.FOLDER),"no report file before user export")
+	if DisplayServer.get_name()=="headless":
+		game._playtest_export.pressed.emit()
+		var files := DirAccess.get_files_at(Report.FOLDER)
+		check(files.size()==1 and files[0].ends_with(".json"),"actual export button writes one attachable file")
+		for name: String in files:
+			DirAccess.remove_absolute(Report.FOLDER.path_join(name))
+		DirAccess.remove_absolute(Report.FOLDER)
+	game._playtest_opt_in.button_pressed = false
+	check(game._playtest.contents(game.version).is_empty() and game._playtest_export.disabled,"disabling clears all evidence")
+	var ring := Report.new()
+	ring.set_enabled(true)
+	for i in 240:
+		ring.tick(game.player,"TEST",i*Report.SAMPLE_MS,60)
+	var frame := Image.create_empty(1000,720,false,Image.FORMAT_RGB8)
+	frame.fill(Color.SKY_BLUE)
+	ring.store_image(frame,239*Report.SAMPLE_MS)
+	var content := ring.contents(game.version,"test").get_string_from_utf8()
+	var report: Dictionary = JSON.parse_string(content)
+	check(content.to_utf8_buffer().size()<1024*1024,"single report stays below mobile upload limit")
+	check(report.format=="crackshot-playtest-v1" and report.note=="test","versioned portable JSON plus optional user note")
+	check(report.timeline.size()==176 and is_equal_approx(float(report.timeline[0].seconds_before_end),35.0),"rolling history bounded to 35 seconds")
+	var thumb := Image.new()
+	var decoded := Marshalls.base64_to_raw(report.frame.data)
+	check(thumb.load_jpg_from_buffer(decoded)==OK and thumb.get_width()==720 and decoded.size()<=Report.MAX_JPEG_BYTES,"single view is decodable and size bounded")
+	if failures==0:
+		print("CRACKSHOT PLAYTEST REPORT PASS: consent, real menu/trace, local export, 35-second ring, bounded frame")
+	quit(0 if failures==0 else 1)
