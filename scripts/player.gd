@@ -12,9 +12,10 @@ const FIELD_AUDIO = preload("res://scripts/field_audio.gd")
 
 const WALK_SPEED := 8.2
 const SPRINT_SPEED := 13.4112 # 30 mph; 1 world unit = 1 metre.
-const MOTORCYCLE_SPEED := 3.0 * SPRINT_SPEED # 90 mph.
+const MOTORCYCLE_SPEED := 71.5264 # 160 mph; separate from on-foot sprint speed.
 const MOTORCYCLE_ACCEL := 17.0
 const MOTORCYCLE_BRAKE := 24.0
+const MOTORCYCLE_HIGH_SPEED_BRAKE := 40.0
 const MOTORCYCLE_STEERING := 2.1
 const MOTORCYCLE_LOOK_LIMIT := PI * 0.43
 const MOTORCYCLE_ENEMY_LAYER := 2
@@ -611,10 +612,13 @@ func _tick_motorcycle(delta: float, grounded: bool) -> void:
 		var steering := Input.get_axis(&"move_left", &"move_right")
 		var speed := flat.length()
 		if speed > 0.05 or throttle > 0.05:
-			var turn_rate := lerpf(MOTORCYCLE_STEERING, MOTORCYCLE_STEERING * 0.56, speed / MOTORCYCLE_SPEED)
+			var turn_rate := lerpf(MOTORCYCLE_STEERING, 1.42, clampf(speed / MOTORCYCLE_SPEED, 0.0, 1.0))
 			rotation.y = wrapf(rotation.y - steering * turn_rate * delta, -PI, PI)
 		var target := maxf(throttle, 0.0) * MOTORCYCLE_SPEED
-		var brake := MOTORCYCLE_BRAKE * (1.0 - minf(throttle, 0.0) * 0.55)
+		var brake := MOTORCYCLE_BRAKE
+		if throttle < 0.0:
+			var fast := smoothstep(40.2336, MOTORCYCLE_SPEED, speed)
+			brake = lerpf(brake, MOTORCYCLE_HIGH_SPEED_BRAKE, fast) * (1.0 - throttle * 0.55)
 		speed = move_toward(speed, target, (MOTORCYCLE_ACCEL if target > speed else brake) * delta)
 		flat = -global_basis.z * speed
 		velocity.y = -0.2

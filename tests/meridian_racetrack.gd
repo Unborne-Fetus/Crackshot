@@ -54,7 +54,7 @@ func _run() -> void:
 	var visible_mesh := track.get_node("ElevatedTrackSurface") as MeshInstance3D
 	var mesh_normals: PackedVector3Array = visible_mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_NORMAL]
 	check(mesh_normals[0].y>.96,"road front-face and lighting point upward")
-	check(length>510.0 and hi-lo>12.0,"loop has room for 90 mph and meaningful grade changes")
+	check(length>510.0 and hi-lo>12.0,"loop keeps its full length and meaningful grade changes")
 	check(not ray(base,Vector3(4,upper.y+.4,-64),Vector3(4,upper.y+.4,-67)).is_empty(),"guard rail stops driving off the deck")
 	check(ray(base,Vector3(14,upper.y+.4,-44),Vector3(14,upper.y+.4,-42)).is_empty(),"pit opening has no hidden blocker")
 	check(not ray(base,Vector3(14,upper.y+1,-30),Vector3(14,upper.y-1,-30)).is_empty(),"pit apron joins main lane")
@@ -81,6 +81,25 @@ func _run() -> void:
 		check(item is CharacterBody3D and item.is_in_group("arena_enemy") and item.enabled and not item.active,"dummy can be rammed but does not aggro")
 		var dummy_at := base.to_local(item.global_position)
 		check(ray(base,dummy_at+Vector3.UP*0.6+Vector3.RIGHT,dummy_at+Vector3.UP*.60-Vector3.RIGHT,2).get("collider")==item,"dummy has actual body collision")
+	# Enter the real east bend at speed on the outside lane, away from the dummies.
+	actor.reset_player(base.to_global(Vector3(38.0,upper.y+.07,-60.0)))
+	actor.rotation.y = base.rotation.y-PI*0.5
+	actor.set_traversal_mode(&"motorcycle")
+	await ticks(12)
+	check(actor.use_traversal(),"motorcycle mounts on the high-speed lane")
+	actor.velocity = -actor.global_basis.z*Player.MOTORCYCLE_SPEED
+	Input.action_press(&"move_forward")
+	await ticks(6)
+	Input.action_press(&"move_right",.84)
+	await ticks(50)
+	Input.action_release(&"move_right")
+	Input.action_release(&"move_forward")
+	var bend := base.to_local(actor.global_position)
+	var radius := Vector2(bend.x-Skyway.HALF_STRAIGHT,bend.z).length()
+	check(bend.x>80.0 and bend.z>-43.0 and radius>52.0 and radius<66.0
+		and actor.is_on_floor() and actor.motorcycle_speed()>68.0,
+		"the motorcycle steers through the Skyway bend at highway speed: %s / %.1f" % [bend,actor.motorcycle_speed()])
+	check(actor.use_traversal(),"motorcycle dismounts on the high-speed lane")
 	var first_at := base.to_local(dummies[0].global_position)
 	actor.global_position = base.to_global(first_at+Vector3.LEFT*8.5)
 	actor.rotation.y = base.rotation.y-PI*0.5
@@ -98,6 +117,8 @@ func _run() -> void:
 		"live motorcycle sweep defeats a target and comes to a stop")
 	check(actor.use_traversal(),"motorcycle dismounts after a ram")
 	actor.global_position = base.to_global(upper+Vector3.UP*.1)
+	actor.health = 73.0
+	actor._regen_wait = 100.0
 	await ticks(2)
 	base.racetrack_can_reactivate = func(): return false
 	check(base.call_racetrack_lift(actor),"ride can return to atrium")

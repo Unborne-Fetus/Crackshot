@@ -828,6 +828,8 @@ func _check_impulse_boots(p: PLAYER) -> void:
 
 
 func _check_motorcycle(p: PLAYER) -> void:
+	# Isolated runway for the real full-throttle physics test.
+	fixture(Vector3(46, -.5, -120), Vector3(45, 1, 140))
 	p.reset_player(Vector3(46, .1, 43))
 	p.set_traversal_mode(&"motorcycle")
 	for i in 14:
@@ -865,9 +867,10 @@ func _check_motorcycle(p: PLAYER) -> void:
 	Input.action_release(&"jump")
 	Input.action_release(&"crouch")
 	Input.action_release(&"sprint")
-	for i in 150:
+	for i in 250:
 		await physics_frame
-	expect("motorcycle tops out at exactly 90 mph", absf(p.motorcycle_speed() * (3600.0 / 1609.344) - 90.0) < .025)
+	expect("motorcycle tops out at exactly 160 mph on real ground",
+		p.is_on_floor() and absf(p.motorcycle_speed() * (3600.0 / 1609.344) - 160.0) < .025)
 	Input.action_press(&"move_left")
 	for i in 12:
 		await physics_frame
@@ -879,6 +882,12 @@ func _check_motorcycle(p: PLAYER) -> void:
 	p._apply_look_angles(Vector2(.35, .15))
 	expect("mounted camera can look around without rotating the chassis", p._head.rotation.y < -.3 and (-p.global_basis.z).dot(heading) > .999)
 	Input.action_release(&"move_forward")
+	Input.action_press(&"move_back")
+	for i in 30:
+		await physics_frame
+	Input.action_release(&"move_back")
+	expect("full-speed braking sheds speed without an instant stop (%f)" % p.motorcycle_speed(),
+		p.motorcycle_speed() > 20.0 and p.motorcycle_speed() < 50.0)
 	expect("dismount clears momentum and restores the player mask", p.use_traversal() and p.velocity.is_zero_approx() and p.collision_mask == mask)
 	expect("dismounted weapon again accepts firing", weapon.fire_weapon())
 	weapon.queue_free()

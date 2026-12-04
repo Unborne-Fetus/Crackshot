@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 40 (v0.40.0)
+
+- The motorcycle now builds speed to 160 mph, with stronger braking at high speed and steering tuned for the higher cap.
+
 ## Field Test 39 (v0.39.0)
 
 - The motorcycle builds speed gradually to 90 mph. Use W to accelerate, A/D to turn, S to brake and V to dismount. While riding, jumping, crouching, sprinting, sliding and shooting are disabled. A direct ram defeats an enemy and stops the bike. The motorcycle has a new model and original engine, ignition and impact sounds.
