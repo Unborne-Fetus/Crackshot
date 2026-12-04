@@ -21,6 +21,8 @@ const TOWERS = preload("res://scripts/waypoint_towers.gd")
 const WILDLIFE = preload("res://scripts/basin_wildlife.gd")
 const SAVE = preload("res://scripts/campaign_save.gd")
 const PLAYTEST_REPORT = preload("res://scripts/playtest_report.gd")
+const PLAYTEST_STREAM = preload("res://scripts/playtest_stream.gd")
+const PLAYTEST_INBOX := "https://crackshot-playtest-inbox.r4f86c2gzg.chatgpt.site"
 const MERIDIAN_WAYPOINT := &"meridian"
 var waypoint_towers
 var wildlife
@@ -120,6 +122,13 @@ var _playtest_opt_in: CheckButton
 var _playtest_export: Button
 var _playtest_feedback: Label
 var _playtest_note: LineEdit
+var _playtest_stream: Node
+var _playtest_stream_card: Panel
+var _playtest_stream_url: LineEdit
+var _playtest_stream_key: LineEdit
+var _playtest_stream_status: Label
+var _playtest_stream_error := ""
+var _playtest_stream_open: Button
 var volume_slider: HSlider
 var volume_value: Label
 var audio_settings_path := "user://audio_settings.cfg"
@@ -217,6 +226,8 @@ func _ready() -> void:
 	arena.open_world.commander_down.connect(_commander_reward)
 	_load_rewards()
 	_load_audio_settings()
+	if OS.has_feature("windows") and not OS.has_feature("editor"):
+		_install_playtest_stream()
 	_build_ui()
 	if DisplayServer.get_name()!="headless":
 		ambience = WORLD_AMBIENCE.new()
@@ -390,6 +401,10 @@ func _install_controls() -> void:
 	InputMap.action_add_event(&"aim", aim_button)
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_ESCAPE and is_instance_valid(_playtest_stream_card) and _playtest_stream_card.visible:
+		_close_playtest_stream()
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_ESCAPE and is_instance_valid(_playtest_card) and _playtest_card.visible:
 		_close_playtest()
 		get_viewport().set_input_as_handled()
@@ -695,10 +710,19 @@ func _process(delta: float) -> void:
 		touch_controls.set_mode(playing and capture_confirmed and not dead and not wheel_open,atlas.visible)
 	_update_wheel_hold()
 	_sync_zone()
-	if playing and capture_confirmed and not dead and not atlas.visible and not wheel_open and not _lift_in_transit():
-		_playtest.tick(player,RANGE_NAMES[current_range],Time.get_ticks_msec(),Engine.get_frames_per_second())
+	var playtest_active := playing and capture_confirmed and not dead and not atlas.visible and not wheel_open and not _lift_in_transit()
+	if playtest_active:
+		var now := Time.get_ticks_msec()
+		var fps := Engine.get_frames_per_second()
+		_playtest.tick(player,RANGE_NAMES[current_range],now,fps)
+		if is_instance_valid(_playtest_stream) and _playtest_stream.enabled:
+			_playtest_stream.tick(player,RANGE_NAMES[current_range],now,fps,get_viewport())
 	else:
 		_playtest.inactive()
+		if is_instance_valid(_playtest_stream) and _playtest_stream.enabled:
+			_playtest_stream.inactive()
+	if is_instance_valid(_playtest_stream_card) and _playtest_stream_card.visible:
+		_refresh_playtest_stream_status()
 	_update_browser_quality(delta)
 	_update_atlas()
 	_tick_autosave(delta)
@@ -1404,6 +1428,80 @@ func _export_playtest() -> void:
 	if not str(exported.folder).is_empty() and DisplayServer.get_name()!="headless":
 		OS.shell_open(exported.folder)
 
+func _install_playtest_stream() -> void:
+	_playtest_stream = PLAYTEST_STREAM.new()
+	_playtest_stream.version = version
+	add_child(_playtest_stream)
+
+func _open_playtest_stream() -> void:
+	_playtest_card.hide()
+	_playtest_stream_card.show()
+	_playtest_stream_error = ""
+	_refresh_playtest_stream_status()
+	_playtest_stream_url.grab_focus()
+
+func _close_playtest_stream() -> void:
+	_playtest_stream_key.clear()
+	_playtest_stream_card.hide()
+	_playtest_card.show()
+	_playtest_stream_open.grab_focus()
+
+func _enable_playtest_stream() -> void:
+	var url := _playtest_stream_url.text.strip_edges()
+	var key := _playtest_stream_key.text.strip_edges()
+	if _playtest_stream.configure(true,url,key):
+		_playtest_stream_key.clear()
+		_playtest_stream_error = ""
+	else:
+		_playtest_stream_error = "Enter a valid HTTPS inbox and token, or leave both blank."
+	_refresh_playtest_stream_status()
+
+func _disable_playtest_stream() -> void:
+	_playtest_stream.configure(false,"","")
+	_playtest_stream_error = ""
+	_playtest_stream_key.clear()
+	_refresh_playtest_stream_status()
+
+func _refresh_playtest_stream_status() -> void:
+	var label: String = _playtest_stream_error if not _playtest_stream_error.is_empty() else _playtest_stream.status_text()
+	if _playtest_stream_status.text!=label:
+		_playtest_stream_status.text = label
+
+func _build_playtest_stream() -> void:
+	_playtest_stream_card = Panel.new()
+	_playtest_stream_card.name = "ContinuousPlaytestCard"
+	_playtest_stream_card.add_theme_stylebox_override("panel",_style(Color("#0b1a25f4"),Color("#33586a"),16))
+	menu.add_child(_playtest_stream_card)
+	_dock(_playtest_stream_card,Vector2(.5,.5),Vector2(-250,-210),Vector2(500,420))
+	_place(_label(_playtest_stream_card,"CONTINUOUS PLAYTEST",31),Vector2(29,21),Vector2(442,47))
+	_place(_label(_playtest_stream_card,"Opt in for this session. Captures game data and images only.\nA confirmed receipt removes that local chunk.",13,AQUA),Vector2(29,76),Vector2(442,48))
+	_playtest_stream_url = LineEdit.new()
+	_playtest_stream_url.name = "PlaytestInbox"
+	_playtest_stream_url.placeholder_text = "HTTPS upload address"
+	_playtest_stream_url.text = PLAYTEST_INBOX+"/v1/chunks"
+	_playtest_stream_url.max_length = 512
+	_playtest_stream_card.add_child(_playtest_stream_url)
+	_place(_playtest_stream_url,Vector2(29,133),Vector2(442,41))
+	_playtest_stream_key = LineEdit.new()
+	_playtest_stream_key.name = "PlaytestPairingToken"
+	_playtest_stream_key.placeholder_text = "Upload pairing token (optional for local-only recording)"
+	_playtest_stream_key.max_length = 192
+	_playtest_stream_key.secret = true
+	_playtest_stream_card.add_child(_playtest_stream_key)
+	_place(_playtest_stream_key,Vector2(29,185),Vector2(442,41))
+	_playtest_stream_status = _label(_playtest_stream_card,"Automatic reports off",14,GOLD)
+	_place(_playtest_stream_status,Vector2(29,236),Vector2(442,28))
+	_place(_label(_playtest_stream_card,"Clear both fields for local-only recording.",13,AQUA),Vector2(29,267),Vector2(442,24))
+	var pairing := _menu_button(_playtest_stream_card,"GET PAIRING TOKEN",Vector2(29,296),Vector2(442,38),false)
+	pairing.pressed.connect(func(): OS.shell_open(PLAYTEST_INBOX+"/pair"))
+	var back := _menu_button(_playtest_stream_card,"BACK",Vector2(29,346),Vector2(137,44),false)
+	back.pressed.connect(_close_playtest_stream)
+	var stop := _menu_button(_playtest_stream_card,"STOP",Vector2(178,346),Vector2(137,44),false)
+	stop.pressed.connect(_disable_playtest_stream)
+	var start := _menu_button(_playtest_stream_card,"START",Vector2(327,346),Vector2(144,44),true)
+	start.pressed.connect(_enable_playtest_stream)
+	_playtest_stream_card.hide()
+
 func _build_playtest() -> void:
 	_playtest_card = Panel.new()
 	_playtest_card.name = "PlaytestReportCard"
@@ -1434,6 +1532,11 @@ func _build_playtest() -> void:
 	_playtest_export = _menu_button(_playtest_card,"EXPORT REPORT",Vector2(188,305),Vector2(283,44),true)
 	_playtest_export.name = "ExportPlaytest"
 	_playtest_export.pressed.connect(_export_playtest)
+	if is_instance_valid(_playtest_stream):
+		_dock(_playtest_card,Vector2(.5,.5),Vector2(-250,-209),Vector2(500,418))
+		_playtest_stream_open = _menu_button(_playtest_card,"CONTINUOUS PLAYTEST…",Vector2(29,359),Vector2(442,42),false)
+		_playtest_stream_open.pressed.connect(_open_playtest_stream)
+		_build_playtest_stream()
 	_playtest_card.hide()
 
 func _build_options() -> void:

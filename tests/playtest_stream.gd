@@ -1,0 +1,93 @@
+extends SceneTree
+const Stream = preload("res://scripts/playtest_stream.gd")
+const Player = preload("res://scripts/player.gd")
+const ENDPOINT := "https://testing.example/api/v1/chunks"
+const OTHER := "https://other.example/v1/chunks"
+const TOKEN := "test-only-upload-aaaaaaaaaaaaaaaa"
+var errors := 0
+
+func _initialize() -> void:
+	call_deferred(&"_run")
+
+func check(ok: bool, label: String) -> void:
+	if not ok:
+		errors += 1
+		printerr("PLAYTEST STREAM FAIL: ",label)
+
+func _run() -> void:
+	for action: StringName in [&"move_left",&"move_right",&"move_forward",&"move_back"]:
+		if not InputMap.has_action(action):
+			InputMap.add_action(action)
+	var recorder := Stream.new()
+	recorder.spool_directory = "user://test-stream-"+str(OS.get_process_id())+"-"+str(Time.get_ticks_usec())
+	recorder.version = "0.99.0"
+	root.add_child(recorder)
+	recorder.set_process(false) # Never transmit from this fixture.
+	var rider := Player.new()
+	root.add_child(rider)
+	recorder.tick(rider,"test",0,60,null)
+	check(recorder._queued(true).is_empty(),"disabled never captures or writes")
+	check(not recorder.configure(true,"http://testing.example/v1/chunks",TOKEN),"unsecured destinations disallowed")
+	check(not recorder.configure(true,"https://test@example.com/v1/chunks",TOKEN),"URL credential injection rejected")
+	check(not recorder.configure(true,ENDPOINT,TOKEN+"\r\nX: a"),"token header injection rejected")
+	check(recorder.configure(true,ENDPOINT,TOKEN),"example configuration is structurally accepted")
+	for i in range(301):
+		recorder.tick(rider,"world",i*100,60,null)
+		if i in [45,120,220]:
+			var picture := Image.create_empty(640,480,false,Image.FORMAT_RGB8)
+			picture.fill(Color.CORAL)
+			recorder.store_image(picture,i*100)
+	var queue := recorder._queued()
+	check(queue.size()==1,"30 second trace is sealed to one file")
+	if queue.size()!=1:
+		quit(1)
+		return
+	var name := queue[0]
+	var path := recorder.spool_directory.path_join(name)
+	var raw := FileAccess.get_file_as_string(path)
+	var digest := FileAccess.get_sha256(path)
+	var parsed: Dictionary = JSON.parse_string(raw)
+	check(parsed.format=="crackshot-playtest-stream-v1" and parsed.duration_ms==30000 and parsed.timeline.size()>100,"bounded chunk schema includes real player trace")
+	check(parsed.frames.size()==3 and not raw.contains(TOKEN) and not raw.contains(ENDPOINT),"timestamped game frames, no endpoint creds")
+	var thumb := Image.new()
+	check(thumb.load_jpg_from_buffer(Marshalls.base64_to_raw(parsed.frames[0].data))==OK and thumb.get_width()==480,"bounded JPEG frame decodes")
+	receipt(recorder,path,parsed.id,digest,true,406,digest)
+	check(FileAccess.file_exists(path),"HTTP failure retains unsent file")
+	receipt(recorder,path,parsed.id,digest,true,202,digest)
+	check(FileAccess.file_exists(path),"asynchronous acceptance is not a durable receipt")
+	receipt(recorder,path,parsed.id,digest,true,201,"0".repeat(64))
+	check(FileAccess.file_exists(path),"mismatched digest retains unsent file")
+	receipt(recorder,path,parsed.id,digest,false,201,digest)
+	check(FileAccess.file_exists(path),"transport failure retains unsent file")
+	check(recorder.configure(true,OTHER,TOKEN) and recorder._queued().is_empty() and recorder._queued(true).size()==1,"changing endpoint cannot forward a prior recipient's report")
+	receipt(recorder,path,parsed.id,digest,true,201,digest)
+	check(FileAccess.file_exists(path),"a prior receiver receipt cannot delete a differently selected queue")
+	check(recorder.configure(true,ENDPOINT,TOKEN+"-different") and recorder._queued().is_empty(),"a different pairing at the same URL cannot forward another pairing's chunks")
+	check(recorder.configure(true,ENDPOINT,TOKEN),"original endpoint can resume")
+	var unrelated := recorder.spool_directory.path_join("personal-save.json")
+	var notes := FileAccess.open(unrelated,FileAccess.WRITE)
+	notes.store_string("safe")
+	notes.close()
+	receipt(recorder,path,parsed.id,digest,true,201,digest)
+	check(not FileAccess.file_exists(path) and FileAccess.file_exists(unrelated),"confirmed receipt removes exactly the matching chunk")
+	for i in Stream.MAX_SPOOL_FILES:
+		recorder.tick(rider,"world",32000+i*1000,60,null)
+		recorder.inactive()
+	check(recorder._queued().size()==Stream.MAX_SPOOL_FILES,"queue reaches a bounded file count")
+	recorder.tick(rider,"world",70000,60,null)
+	check(recorder._blocked and recorder._queued().size()==Stream.MAX_SPOOL_FILES,"full queue pauses and preserves unsent data")
+	check(recorder.configure(false,"","") and not recorder.enabled and recorder._queued(true).size()==Stream.MAX_SPOOL_FILES,"consent withdrawal always disables recorder without dropping unsent chunks")
+	for chunk in recorder._queued(true):
+		DirAccess.remove_absolute(recorder.spool_directory.path_join(chunk))
+	DirAccess.remove_absolute(unrelated)
+	DirAccess.remove_absolute(recorder.spool_directory)
+	if errors==0:
+		print("CRACKSHOT PLAYTEST STREAM PASS: explicit consent, chunking, frame bounds, destination affinity, backpressure and verified acknowledgement")
+	quit(0 if errors==0 else 1)
+
+func receipt(recorder, path: String, id: String, digest: String, transport: bool, code: int, response_hash: String) -> void:
+	recorder._inflight_path = path
+	recorder._inflight_id = id
+	recorder._inflight_digest = digest
+	recorder._finish_request(HTTPRequest.RESULT_SUCCESS if transport else HTTPRequest.RESULT_CANT_CONNECT,
+		code,PackedStringArray(),JSON.stringify({"id":id,"sha256":response_hash}).to_utf8_buffer())

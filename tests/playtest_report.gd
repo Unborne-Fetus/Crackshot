@@ -27,6 +27,9 @@ func _test() -> void:
 	var profile := "user://test-playtest-"+str(OS.get_process_id())+"-"+str(Time.get_ticks_usec())
 	game._playtest_folder = profile.path_join("reports")
 	game.campaign_save_path = profile.path_join("campaign.cfg")
+	if not OS.has_feature("windows"):
+		game._install_playtest_stream()
+		game._playtest_stream.spool_directory = profile.path_join("stream")
 	DirAccess.make_dir_recursive_absolute(profile)
 	root.add_child(game)
 	await process_frame
@@ -35,6 +38,17 @@ func _test() -> void:
 	check(game._playtest_card.visible and game._playtest_export.disabled,"real menu opens, no empty export")
 	game._playtest_opt_in.button_pressed = true
 	check(game._playtest.enabled,"opt-in control enables local recording")
+	if not OS.has_feature("windows"):
+		game._playtest_stream_open.pressed.emit()
+		check(game._playtest_stream_card.visible and not game._playtest_stream.enabled,"continuous upload is explicitly off by default")
+		game._playtest_stream_url.text = "http://example.test/data"
+		game._enable_playtest_stream()
+		check(not game._playtest_stream.enabled and not game._playtest_stream_error.is_empty(),"malformed pairing never enables a request")
+		game._playtest_stream_url.clear()
+		game._enable_playtest_stream()
+		check(game._playtest_stream.enabled,"explicit local-only continuous opt-in")
+		await _escape()
+		check(game._playtest_card.visible and not game._playtest_stream_card.visible,"Escape returns to the report menu")
 	await _escape()
 	check(not game._playtest_card.visible and game.menu_card.visible,"Escape closes the report panel")
 	game._start(false)
@@ -58,6 +72,13 @@ func _test() -> void:
 		for name: String in files:
 			DirAccess.remove_absolute(game._playtest_folder.path_join(name))
 		DirAccess.remove_absolute(game._playtest_folder)
+	if not OS.has_feature("windows"):
+		var spool: String = game._playtest_stream.spool_directory
+		game._disable_playtest_stream()
+		check(not game._playtest_stream.enabled and DirAccess.get_files_at(spool).size()==1,"pausing saves a local chunk and disabling stops without deleting it")
+		for file: String in DirAccess.get_files_at(spool):
+			DirAccess.remove_absolute(spool.path_join(file))
+		DirAccess.remove_absolute(spool)
 	game._playtest_opt_in.button_pressed = false
 	check(game._playtest.contents(game.version).is_empty() and game._playtest_export.disabled,"disabling clears all evidence")
 	var ring := Report.new()

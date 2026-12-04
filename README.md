@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 47 (v0.47.0)
+
+- The Windows EXE adds opt-in Continuous Playtest reporting. A paired inbox receives game-only timing, movement, collisions and periodic game images. The game keeps unsent chunks and removes its local copy only after a verified receipt.
+
 ## Field Test 46 hotfix (v0.46.1)
 
 - Motorcycle pavement traction checks elevation, so being above a tunnel or road does not count as being on it.
