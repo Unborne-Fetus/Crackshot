@@ -1,6 +1,7 @@
 extends Node3D
 ## Meridian's airborne dispatch station. All station elements share the Basin
 ## ground datum; the ramp has a continuous walkable surface from deck to plaza.
+const FINISH_SHADER = preload("res://assets/meridian_finish.gdshader")
 const SPAWN_OFFSET := Vector3(0.0,9.16,0.0)
 const RAMP_FOOT := Vector3(0.0,0.0,54.0)
 const RAMP_TOP := Vector3(0.0,9.0,20.0)
@@ -36,6 +37,7 @@ func build(enemy_provider: Callable) -> void:
 	_body.collision_mask = 0
 	add_child(_body)
 	_build_deck()
+	_build_atrium_finish()
 	_build_ramp()
 	_build_engines()
 	_build_guard(1.0)
@@ -49,15 +51,20 @@ func set_defense_active(enabled: bool) -> void:
 			turret["beam"].hide()
 
 func _set_materials() -> void:
-	_paint(&"steel", Color("#263c4c"),0.65,0.3)
-	_paint(&"dark", Color("#17232f"),0.81,0.25)
-	_paint(&"trim", Color("#537383"),0.58,0.37)
-	_paint(&"oxide", Color("#a75436"),0.79,0.13)
-	_paint(&"bone", Color("#e3c79a"),0.75,0.14)
+	_finish(&"steel", Color("#344755"),0.55,0.36)
+	_finish(&"deck", Color("#57717a"),0.58,0.27,true)
+	_finish(&"tread", Color("#263a43"),0.73,0.11,true)
+	_finish(&"dark", Color("#172731"),0.73,0.33)
+	_finish(&"trim", Color("#607e89"),0.38,0.55)
+	_finish(&"oxide", Color("#b9693c"),0.55,0.16)
+	_finish(&"bone", Color("#dfc5a3"),0.52,0.17)
+	_finish(&"porcelain",Color("#b6cbd1"),0.40,0.14)
 	_paint(&"signal", BLUE,0.52,0.04,0.72)
-	_paint(&"amber", AMBER,0.64,0.03,0.48)
+	_paint(&"amber", AMBER,0.48,0.03,0.75)
+	_paint(&"white_lamp",Color("#d9fff5"),0.42,0.01,1.15)
+	_paint(&"violet_lamp",Color("#c79cfe"),0.50,0.04,0.70)
 	_paint(&"beam", Color("#9affee"),0.45,0.04,1.28)
-	_paint(&"glass", Color("#9cebe547"),0.08,0.28)
+	_paint(&"glass", Color("#96dce732"),0.13,0.14)
 	_materials[&"glass"].transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_materials[&"glass"].cull_mode = BaseMaterial3D.CULL_DISABLED
 	# Smooth-tapered flame volumes with a shared world-time shader; no particles
@@ -94,15 +101,83 @@ func _paint(key: StringName, tint: Color, rough: float, metal: float, emission: 
 	material.emission_energy_multiplier = emission
 	_materials[key] = material
 
+func _finish(key: StringName,tint: Color,roughness: float,metallic: float,deck_tile := false) -> void:
+	var mat := ShaderMaterial.new()
+	mat.shader = FINISH_SHADER
+	mat.set_shader_parameter(&"finish_color",tint)
+	mat.set_shader_parameter(&"finish_roughness",roughness)
+	mat.set_shader_parameter(&"finish_metallic",metallic)
+	mat.set_shader_parameter(&"deck_tile",deck_tile)
+	_materials[key] = mat
+
+func _atrium_key(at: Vector3,color: Color,energy: float,radius: float) -> void:
+	var lamp := OmniLight3D.new()
+	lamp.position = at
+	lamp.light_color = color
+	lamp.light_energy = energy
+	lamp.omni_range = radius
+	lamp.omni_attenuation = 1.14
+	lamp.distance_fade_enabled = true
+	lamp.distance_fade_begin = 30.0
+	lamp.distance_fade_length = 20.0
+	add_child(lamp)
+
+func _build_atrium_finish() -> void:
+	# A single suspended navigation ring frames the view. The doorway scan
+	# colors continue through the shell without placing any prop in a route.
+	for i in 12:
+		var a := float(i) * TAU / 12.0
+		var b := float(i+1) * TAU / 12.0
+		var start := Vector3(sin(a)*9.3,16.50,cos(a)*6.8)
+		var end := Vector3(sin(b)*9.3,16.50,cos(b)*6.8)
+		_shaft(start,end,0.49,&"dark")
+		_shaft(start-Vector3.UP*0.29,end-Vector3.UP*0.29,0.115,&"white_lamp")
+		if i % 2 == 0:
+			_shaft(start,Vector3(start.x*1.40,19.12,start.z*1.34),0.205,&"trim")
+		var smaller_a := Vector3(start.x*0.94,16.02,start.z*0.93)
+		var smaller_b := Vector3(end.x*0.94,16.02,end.z*0.93)
+		_shaft(smaller_a,smaller_b,0.066,&"signal")
+	_atrium_key(Vector3(0,14.5,0),Color("#d7f9ff"),1.32,19)
+	_atrium_key(Vector3(11.6,13.2,0),Color("#ffc285"),0.82,15.6)
+	_atrium_key(Vector3(-11.6,13.2,0),Color("#9bdae7"),0.88,15.6)
+	_atrium_key(Vector3(0,13.1,-13.15),Color("#caa9ff"),0.75,12.2)
+	_atrium_key(Vector3(0,13.8,13.25),Color("#ffe0a8"),0.83,13.4)
+	for s: float in [-1.0,1.0]:
+		var z := s*18.80
+		var guide: StringName = &"amber" if s>0.0 else &"violet_lamp"
+		for u: float in [-1.0,1.0]:
+			_box(Vector3(u*5.03,13.64,z),Vector3(0.41,8.83,0.72),&"dark")
+			_box(Vector3(u*4.89,13.64,z-s*0.40),Vector3(0.084,7.67,0.09),guide)
+			_box(Vector3(u*5.03,16.0,z),Vector3(0.65,0.21,0.90),&"porcelain")
+		_box(Vector3(0,15.54,z+s*0.86),Vector3(9.65,1.02,0.22),&"dark")
+		_box(Vector3(0,15.05,z+s*0.72),Vector3(9.23,0.070,0.08),guide)
+		# Details on tall side tables and behind the lower view rails.
+		for i in 6:
+			var x := s*(7.9+float(i)*2.67)
+			for half: float in [-1.0,1.0]:
+				_box(Vector3(x,9.41,half*17.63),Vector3(2.53,0.69,0.43),&"dark",true)
+				_box(Vector3(x,9.78,half*17.63),Vector3(2.47,0.08,0.52),&"porcelain")
+				for j in 4:
+					_box(Vector3(x+(j-1.5)*0.42,9.47,half*17.38),Vector3(0.25,0.083,0.035),&"amber" if i%3==0 else &"signal")
+		for n in 7:
+			var b := s*(10.6+float(n)*2.14)
+			for t: float in [-1.0,1.0]:
+				_box(Vector3(b,9.43,t*19.64),Vector3(1.74,0.498,0.18),&"trim")
+				_box(Vector3(b,9.66,t*19.52),Vector3(1.55,0.042,0.110),&"signal")
+		# Truss framing merges the heavy modules into one visually continuous hull.
+		for z_offset: float in [-9.0,9.0]:
+			_shaft(Vector3(s*7.2,6.47,z_offset),Vector3(s*24.6,7.84,z_offset*1.52),0.39,&"steel")
+			_shaft(Vector3(s*7.2,6.49,z_offset-0.2),Vector3(s*24.6,7.86,z_offset*1.52-0.2),0.068,&"amber")
+
 func _build_deck() -> void:
 	# Main atrium: a tall, unobstructed sightline across all three branches.
-	_box(Vector3(0,8.67,0),Vector3(54.1,0.66,40.30),&"steel",true)
+	_box(Vector3(0,8.67,0),Vector3(54.1,0.66,40.30),&"deck",true)
 	_box(Vector3(0,7.60,0),Vector3(52.1,1.50,38.75),&"dark",true)
 	_box(Vector3(0,6.60,0),Vector3(44.80,0.54,36.20),&"trim",true)
 	_box(Vector3(0,19.26,0),Vector3(54.4,0.57,40.4),&"steel",true)
 	_box(Vector3(0,19.83,0),Vector3(45.90,0.58,35.10),&"dark",true)
-	_box(Vector3(0,9.018,0),Vector3(8.95,0.024,39.0),&"dark")
-	_box(Vector3(0,9.025,0),Vector3(53.0,0.029,9.15),&"dark")
+	_box(Vector3(0,9.018,0),Vector3(8.95,0.024,39.0),&"tread")
+	_box(Vector3(0,9.025,0),Vector3(53.0,0.029,9.15),&"tread")
 	for s: float in [-1.0,1.0]:
 		_box(Vector3(s*4.44,9.041,0.0),Vector3(0.102,0.023,39.6),&"signal")
 		_box(Vector3(0,9.045,s*4.60),Vector3(53.0,0.025,0.103),&"amber")
@@ -192,7 +267,7 @@ func _build_ramp() -> void:
 	var ramp_up := ramp_forward.cross(Vector3.RIGHT)
 	var incline := Basis(Vector3.RIGHT,ramp_up,ramp_forward)
 	var center := (RAMP_TOP+RAMP_FOOT)*0.5
-	_box(center-ramp_up*0.268,Vector3(RAMP_WIDTH,0.54,span.length()+0.16),&"steel",true,incline)
+	_box(center-ramp_up*0.268,Vector3(RAMP_WIDTH,0.54,span.length()+0.16),&"deck",true,incline)
 	for i in 16:
 		var t := (float(i)+0.5)/16.0
 		var station := RAMP_TOP.lerp(RAMP_FOOT,t)

@@ -2,6 +2,7 @@ extends SceneTree
 
 const District = preload("res://scripts/fortress_district.gd")
 const Player = preload("res://scripts/player.gd")
+const Guard = preload("res://scripts/enemy.gd")
 var failures := 0
 
 func _initialize() -> void:
@@ -54,6 +55,23 @@ func _run() -> void:
 	var spawn := District.garrison_sockets(tile,extent,center,0,_ground)
 	var elevated := 0
 	var distinct := {}
+	var roof_mask := District.ROOF_GUARD_MASK
+	var roof_bounds := district.get_node_or_null("FortressGuardRoofBounds") as StaticBody3D
+	_expect(is_instance_valid(roof_bounds) and roof_bounds.collision_layer==roof_mask and Guard.ROOF_GUARD_MASK==roof_mask,"AI exclusion is separate from player and world sight collision")
+	var tested_roof := 0
+	for lot: Dictionary in District._lots(District.build_bounds(tile,extent,center),center,District._plan(tile,0)):
+		var at: Vector2 = lot.at
+		var crown := District._tier(lot,int(lot.stories)-1)
+		var y := District._deck_height(lot,_ground)+float(lot.stories)*District.STORY
+		var before := Vector3(at.x-tile.x+crown.x*.31,y+4,tile.y-at.y)
+		var end := before-Vector3.UP*4.15
+		var ai := holder.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(before,end,roof_mask))
+		_expect(ai.get("collider")==roof_bounds and not _ray(before,end,holder).is_empty(),"real rendered roof has separately filtered guard exclusion and solid player deck")
+		for socket: Vector3 in spawn:
+			if absf(socket.x-at.x)<=crown.x*.5 and absf(socket.z-at.y)<=crown.y*.5:
+				_expect(absf(socket.y-y)>.20,"no normal or distant-stream socket on a rendered crown")
+		tested_roof += 1
+	_expect(tested_roof>=3,"multiple rooftop forms checked against the live garrison list")
 	for p: Vector3 in spawn:
 		distinct[p] = true
 		elevated += int(p.y>3)
@@ -76,6 +94,26 @@ func _run() -> void:
 	var anchor := Vector3(map.x-tile.x,stair[1],tile.y-map.y)
 	var rot := Basis(Vector3.UP,stair[2])
 	var level_count: int = stair[3]
+	var enemy := Guard.new()
+	enemy.exterior_creature = true
+	holder.add_child(enemy)
+	enemy.active = false
+	for level: int in [level_count-2,level_count-1]:
+		var axis := 1.0 if level%2==0 else -1.0
+		var lane := -2.17 if level%2==0 else 2.17
+		var a_local := Vector3(lane,float(level)*District.STORY,axis*(District.STAIR_END+.11))
+		var b_local := Vector3(lane,float(level+1)*District.STORY,-axis*(District.STAIR_END+.11))
+		enemy.global_position = anchor+rot*(a_local.lerp(b_local,.60)+Vector3.UP*.18)
+		await _frames(2)
+		var finish := anchor+rot*(b_local+Vector3.UP*.18)
+		var contact := KinematicCollision3D.new()
+		var stopped: bool = enemy.test_move(enemy.global_transform,finish-enemy.global_position,contact)
+		if level==level_count-1:
+			_expect(stopped and contact.get_collider()==roof_bounds,"actual enemy capsule cannot cross the final ramp into the playable roof")
+		else:
+			_expect(not stopped or contact.get_collider()!=roof_bounds,"same capsule retains access through interior upper-floor ramps")
+	enemy.queue_free()
+	await _frames(2)
 	var lot := District._lots(District.build_bounds(tile,extent,center),center,District._plan(tile,0))[stair_idx]
 	var local_x := float(lot.w)*.30
 	var front := float(lot.d)*.5
@@ -141,6 +179,19 @@ func _run() -> void:
 		_expect(_ray(Vector3(0,.9,-32.4+offset),Vector3(128,.9,-32.4+offset),cross).is_empty(),"east-west fortress gate axis is clear")
 	_expect(District.build_bounds(Vector2(-2100,590),Vector2(128,128),Vector2.ZERO).size==Vector2.ZERO,"unrelated terrain does not build fortress geometry")
 	cross.queue_free()
+	await process_frame
+	var frontier := Node3D.new()
+	root.add_child(frontier)
+	preload("res://scripts/frontier_outposts.gd").new().build(frontier,0,"ROOF PROBE","village",Color.WHITE,_ground)
+	await _frames(2)
+	var village_bay := Vector3(22,6.86,-18)
+	var village_span := Vector3(7.0,6.75,-9.0)
+	var village_space := frontier.get_world_3d().direct_space_state
+	for probe: Vector3 in [village_bay,village_span]:
+		var guard_hit := village_space.intersect_ray(PhysicsRayQueryParameters3D.create(probe+Vector3.UP*5,probe-Vector3.UP*.05,roof_mask))
+		_expect((not guard_hit.is_empty())==(probe==village_bay),"service-bay rooftop denies guards but central upper span remains open")
+		_expect(not _ray(probe+Vector3.UP*.9,probe-Vector3.UP*.06,frontier).is_empty(),"frontier roof and upper span keep physical player decks")
+	frontier.queue_free()
 	await process_frame
 	var shape_signatures := {}
 	var roof_steps := 0

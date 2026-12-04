@@ -7,6 +7,7 @@ const CLEAR_AXIS := 11.5
 const STORY := 4.65
 const STAIR_RADIUS_X := 4.35
 const STAIR_END := 8.10
+const ROOF_GUARD_MASK := 16 # Gameplay-only; player/projectile/sight masks exclude it.
 const HULL := 0
 const PANEL := 1
 const FRAME := 2
@@ -29,6 +30,7 @@ var _origin: Vector2
 var _terrain: Callable
 var _parts: Array = [[],[],[],[],[],[],[],[],[],[],[]]
 var _colliders := []
+var _roof_guards := []
 var _basis := Basis.IDENTITY
 var _at := Vector3.ZERO
 var _road: SurfaceTool
@@ -153,7 +155,6 @@ static func garrison_sockets(tile_origin: Vector2,tile_extent: Vector2,site_cent
 	var mid := area.get_center()
 	var indoor: Array[Vector3] = []
 	var upper: Array[Vector3] = []
-	var roof: Array[Vector3] = []
 	var deck_pools: Array[Array] = []
 	# Combat from both sides of each service alley. Avoid all rectangle lots
 	# and the gate/relay blocking objects by holding near the through lanes.
@@ -176,9 +177,9 @@ static func garrison_sockets(tile_origin: Vector2,tile_extent: Vector2,site_cent
 		var at: Vector2 = lot.at
 		var h := _deck_height(lot,ground)
 		var levels: Array[Array] = []
-		for deck in int(lot.stories)+1:
+		for deck in int(lot.stories):
 			var level_points: Array[Vector3] = []
-			var dims := _tier(lot,maxi(0,deck-1)) if deck==int(lot.stories) else _tier(lot,deck)
+			var dims := _tier(lot,deck)
 			var width := dims.x
 			var depth := dims.y
 			var y := h+float(deck)*STORY
@@ -190,8 +191,6 @@ static func garrison_sockets(tile_origin: Vector2,tile_extent: Vector2,site_cent
 				var slot := Vector3(p.x,y,p.y)
 				if deck==0:
 					indoor.append(slot)
-				elif deck==int(lot.stories):
-					roof.append(slot)
 				else:
 					level_points.append(slot)
 			if not level_points.is_empty():
@@ -220,14 +219,13 @@ static func garrison_sockets(tile_origin: Vector2,tile_extent: Vector2,site_cent
 	var street := result.duplicate()
 	result.clear()
 	var shifting := posmod(site_index*13+floori(tile_origin.x/128.0)*11+floori(tile_origin.y/128.0)*17,87)
-	for sockets: Array in [indoor,roof]:
-		if not sockets.is_empty():
-			var offset := posmod(shifting,sockets.size())
-			for k in offset:
-				sockets.append(sockets.pop_front())
-	var max_count := maxi(maxi(street.size(),indoor.size()),maxi(upper.size(),roof.size()))
+	if not indoor.is_empty():
+		var offset := posmod(shifting,indoor.size())
+		for k in offset:
+			indoor.append(indoor.pop_front())
+	var max_count := maxi(maxi(street.size(),indoor.size()),upper.size())
 	for j in max_count:
-		for sockets: Array in [street,upper,indoor,roof]:
+		for sockets: Array in [street,upper,indoor]:
 			if j<sockets.size():
 				result.append(sockets[j])
 	return result
@@ -366,6 +364,15 @@ func _building(lot: Dictionary) -> void:
 			if style in [0,3] and floor_number%2==0:
 				_box(Vector3(side*(dims.x*.5+.39),y+2.2,0),Vector3(.25,4.24,dims.y*.19),GLASS,false)
 		if not below.is_equal_approx(dims):
+			# The narrower tier leaves the previous exterior ledges open to
+			# players. Clip guards on just those strips, not the whole floor.
+			var dw := (below.x-dims.x)*.5
+			var dd := (below.y-dims.y)*.5
+			for side: float in [-1.0,1.0]:
+				if dw>0.18:
+					_guard_roof(Vector3(side*(dims.x*.5+dw*.5),y+.03,0),Vector3(dw,2.6,below.y))
+				if dd>0.18:
+					_guard_roof(Vector3(0,y+.03,side*(dims.y*.5+dd*.5)),Vector3(dims.x,2.6,dd))
 			for side: float in [-1.0,1.0]:
 				_box(Vector3(side*below.x*.496,y+.48,0),Vector3(.26,.96,below.y),fascia)
 				_box(Vector3(0,y+.48,side*below.y*.496),Vector3(below.x,.96,.26),fascia)
@@ -384,6 +391,7 @@ func _building(lot: Dictionary) -> void:
 	var podium_d := d
 	w = crown.x
 	d = crown.y
+	_guard_roof(Vector3(0,wall_h+.03,0),Vector3(w,3.5,d))
 	for front: float in [-1.0,1.0]:
 		_box(Vector3(0,wall_h+.65,front*d*.50),Vector3(w,1.30,.42),paint)
 	for side: float in [-1.0,1.0]:
@@ -457,6 +465,7 @@ func _roof_link(a: Vector3,b: Vector3) -> void:
 	var distance := from.distance_to(to)
 	var center := (from+to)*.5
 	_box(center-axis.y*.21,Vector3(distance+.18,.42,4.35),FLOOR,true,axis)
+	_guard_roof(center+axis.y*.03,Vector3(distance+.18,3.1,4.35),axis)
 	for s: float in [-1.0,1.0]:
 		_box(center+Vector3(0,.68,s*2.12),Vector3(distance+.17,1.30,.25),FRAME,true,axis)
 		_box(center+Vector3(0,1.31,s*2.11),Vector3(distance+.19,.12,.26),LAMP,false,axis)
@@ -514,6 +523,10 @@ func _sign(at: Vector3,words: String,pixel: float) -> void:
 	sign.visibility_range_end = 65.0
 	_root.add_child(sign)
 
+func _guard_roof(deck: Vector3,size: Vector3,orientation: Basis=Basis.IDENTITY) -> void:
+	var pose := Transform3D(_basis*orientation,_at+_basis*(deck+orientation.y*size.y*.5))
+	_roof_guards.append([size,pose])
+
 func _box(p: Vector3,dims: Vector3,type: int,solid: bool=true,basis: Basis=Basis.IDENTITY) -> void:
 	var rotated := _basis*basis
 	var aligned := _at+_basis*p
@@ -562,6 +575,7 @@ func _flush() -> void:
 		_root.add_child(batch)
 	_root.set_meta(&"fortress_shape_count",_colliders.size())
 	_root.set_meta(&"fortress_shapes",_colliders)
+	_root.set_meta(&"fortress_guard_roof_shapes",_roof_guards)
 	if not _defer_solids:
 		set_solid(_root,true)
 
@@ -569,6 +583,9 @@ static func set_solid(district: Node3D,enabled: bool) -> void:
 	var existing := district.get_node_or_null("FortressArchitecture") as StaticBody3D
 	if is_instance_valid(existing):
 		existing.collision_layer = 1 if enabled else 0
+		var roof := district.get_node_or_null("FortressGuardRoofBounds") as StaticBody3D
+		if is_instance_valid(roof):
+			roof.collision_layer = ROOF_GUARD_MASK if enabled else 0
 		return
 	if not enabled:
 		return
@@ -602,3 +619,17 @@ static func set_solid(district: Node3D,enabled: bool) -> void:
 	shape.shape = mesh
 	solid.add_child(shape)
 	district.add_child(solid)
+	var marked: Array = district.get_meta(&"fortress_guard_roof_shapes",[])
+	if not marked.is_empty():
+		var barrier := StaticBody3D.new()
+		barrier.name = "FortressGuardRoofBounds"
+		barrier.collision_layer = ROOF_GUARD_MASK
+		barrier.collision_mask = 0
+		for part: Array in marked:
+			var fit := CollisionShape3D.new()
+			var box := BoxShape3D.new()
+			box.size = part[0]
+			fit.shape = box
+			fit.transform = part[1]
+			barrier.add_child(fit)
+		district.add_child(barrier)

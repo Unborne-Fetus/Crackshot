@@ -11,12 +11,16 @@ const SCATTER_SECONDS := 2.3
 const SIGHTING_SECONDS := 8.0
 const BODY_SEARCH_RADIUS := 6.8
 const BODY_SEARCH_MAX_SECONDS := 24.0
-const BODY_ALERT_CONE := 0.19
+const BODY_ALERT_CONE := 0.57 # ~55 degrees either side while searching a body
 const FINISHER_RETREAT_MAX_TIME := 1.08
 enum Reaction { NONE, SCATTER, INVESTIGATE, SIGHTING, HEARD, GUNSHOT, BODY }
 const SUSPICION_FADE := 0.87
 const PURSUIT_MEMORY := 7.0
-const CONE_EDGE := 0.42 # About 65 degrees to either side of forward.
+const CONE_EDGE := 0.70710678 # 45 degrees either side of forward.
+const MAX_SIGHT_RISE := 6.25
+const UPWARD_SIGHT_SLOPE := 0.51
+const UPWARD_NEAR_PAD := 1.2
+const ROOF_GUARD_MASK := 16
 
 const SIGHT_MASK := 1
 const GUARD_RADIUS := 13.0
@@ -129,7 +133,7 @@ var _wisp_rest: Array[Vector3] = []
 
 func _ready() -> void:
 	collision_layer = 2
-	collision_mask = 3
+	collision_mask = 3 | ROOF_GUARD_MASK
 	add_to_group("arena_enemy")
 	player_spotted.connect(Awareness.broadcast_sighting)
 	spawn_pos = global_position
@@ -608,7 +612,7 @@ func _look_for_bodies(delta: float) -> void:
 		if d2>Awareness.BODY_VIEW*Awareness.BODY_VIEW or Awareness._squad(corpse)!=squad:
 			continue
 		var planar := Vector3(delta_to_body.x,0,delta_to_body.z)
-		if planar.length_squared()>2.0 and facing.dot(planar.normalized())<CONE_EDGE:
+		if not _can_look_up_to(eye,at) or (planar.length_squared()>2.0 and facing.dot(planar.normalized())<CONE_EDGE):
 			continue
 		var query := PhysicsRayQueryParameters3D.create(eye,at,SIGHT_MASK,[get_rid()])
 		query.hit_from_inside = true
@@ -722,6 +726,16 @@ func clear_pursuit() -> void:
 func _sight_origin() -> Vector3:
 	return global_position + Vector3.UP * 1.34
 
+func _can_look_up_to(eye: Vector3, at: Vector3) -> bool:
+	# Keep point-blank overhead snapshots out of the close-range yaw
+	# exception. Farther targets can be roughly one floor above the guard.
+	var offset := at-eye
+	if offset.y<=0.0:
+		return true
+	var ground_range := Vector2(offset.x,offset.z).length()
+	return offset.y<=minf(MAX_SIGHT_RISE,UPWARD_NEAR_PAD+ground_range*UPWARD_SIGHT_SLOPE)
+
+
 func _wander(delta: float) -> Vector3:
 	if not exterior_creature:
 		return Vector3.ZERO
@@ -756,7 +770,7 @@ func _route_step(desired: Vector3,delta: float) -> Vector3:
 	for turn: float in CANDIDATE_TURNS:
 		var direction := forward.rotated(Vector3.UP,turn*_detour_sign)
 		var ahead := foot + direction*1.65
-		var body_ray := PhysicsRayQueryParameters3D.create(foot+Vector3.UP*0.68,ahead+Vector3.UP*0.68,SIGHT_MASK,ignored)
+		var body_ray := PhysicsRayQueryParameters3D.create(foot+Vector3.UP*0.68,ahead+Vector3.UP*0.68,SIGHT_MASK|ROOF_GUARD_MASK,ignored)
 		if not world.intersect_ray(body_ray).is_empty():
 			continue
 		var floor_ray := PhysicsRayQueryParameters3D.create(ahead+Vector3.UP*1.5,ahead-Vector3.UP*1.45,SIGHT_MASK,ignored)
@@ -1078,7 +1092,7 @@ func _physics_process(delta: float) -> void:
 	var near_limit := 1.5 if low else 2.4
 	var inside_cone := alignment>=cone or distance_3d<=near_limit
 	var crouch_scale := (0.82 if body_alerted else 0.66) if low and not _pursuing else 1.0
-	var can_notice := distance_3d<=visual_reach*crouch_scale and inside_cone
+	var can_notice := distance_3d<=visual_reach*crouch_scale and inside_cone and _can_look_up_to(eye,destination)
 	var fresh_sight := false
 	_sight_scan -= delta
 	# Keep attacks and meaningful close peeks current; stagger idle distant rays.
@@ -1090,7 +1104,7 @@ func _physics_process(delta: float) -> void:
 		_sight_cache = _ray_reaches_player(eye,destination)
 		if not _sight_cache:
 			var shoulder := player.global_position + Vector3.UP * (0.82 if player.get(&"is_crouched")==true else 1.40)
-			if _ray_reaches_player(eye,shoulder):
+			if _can_look_up_to(eye,shoulder) and _ray_reaches_player(eye,shoulder):
 				destination = shoulder
 				_sight_cache = true
 		_cached_aim = destination
@@ -1174,7 +1188,7 @@ func _physics_process(delta: float) -> void:
 		goal = _reaction_motion(delta)
 		if goal.length_squared()>0.01:
 			goal += _separate_guards()*0.50
-	elif _sight_cache and _suspicion>0.14:
+	elif _sight_cache and _suspicion>0.0:
 		# Stop and look at the visible movement without starting a chase.
 		goal = _separate_guards()*0.38
 	else:
@@ -1186,8 +1200,10 @@ func _physics_process(delta: float) -> void:
 			var outward := from_home/home_distance
 			var leash := smoothstep(GUARD_RADIUS*0.76,GUARD_RADIUS,home_distance)
 			goal -= outward*(maxf(0.0,goal.dot(outward))+0.55)*leash
-	var watching := _sight_cache and _suspicion>0.14
-	var facing := -goal if retreating else (direction if sees_player or watching else goal)
+	var watching := _sight_cache and _suspicion>0.0
+	var glance := _cached_aim-global_position
+	glance.y = 0.0
+	var facing := -goal if retreating else (direction if sees_player else (glance.normalized() if watching else goal))
 	if facing.length_squared()>0.075 and not (_at_last_sighting and not sees_player) and (retreating or is_pursuing() or exterior_creature or reacting or watching):
 		global_rotation.y = lerp_angle(global_rotation.y,atan2(-facing.x,-facing.z),1.0-exp(-13.0*delta))
 

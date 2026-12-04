@@ -7,24 +7,27 @@ const BOOT := 2
 const STEALTH := 6
 const AERIAL := 7
 const STOCK := 4
+const HAMMER := 8
+const CROSSCHECK := 9
+const NORMAL_STYLES := [0,1,2,3,4,5,HAMMER,CROSSCHECK]
 const LEFT_HOME := Vector3(-0.48, -0.62, -0.44)
 const RIGHT_HOME := Vector3(0.51, -0.62, -0.41)
 const BOOT_HOME := Vector3(0.44, -0.85, -0.38)
 const WIND := [Vector3(0.01, 0.00, -0.046), Vector3(-0.018, 0.047, 0.102),
 	Vector3(-0.125, 0.012, -0.05), Vector3(0.034, -0.055, -0.081),
-	Vector3(0.009, -0.055, 0.051), Vector3(-0.016, 0.006, -0.011), Vector3(0.03,-0.03,-0.08), Vector3(-0.12,0.00,0.015)]
+	Vector3(0.009, -0.055, 0.051), Vector3(-0.016, 0.006, -0.011), Vector3(0.03,-0.03,-0.08), Vector3(-0.12,0.00,0.015),Vector3(-0.10,0.015,0.04),Vector3(0.016,0.12,0.10)]
 const IMPACT := [Vector3(0.036, 0.00, 0.034), Vector3(0.023, -0.11, -0.073),
 	Vector3(0.105, -0.007, 0.023), Vector3(-0.065, 0.085, 0.027),
-	Vector3(-0.032, 0.128, -0.068), Vector3(0.090, -0.013, 0.005), Vector3(-0.06,0.06,-0.08), Vector3(0.16,-0.02,0.13)]
+	Vector3(-0.032, 0.128, -0.068), Vector3(0.090, -0.013, 0.005), Vector3(-0.06,0.06,-0.08), Vector3(0.16,-0.02,0.13),Vector3(0.19,-0.03,0.02),Vector3(-0.03,-0.17,-0.11)]
 const LEAN := [Vector3(-0.033, -0.055, 0), Vector3(-0.102, -0.060, 0.015),
 	Vector3(-0.037, -0.012, 0.057), Vector3(0.059, -0.056, -0.010),
-	Vector3(0.082, -0.081, 0.008), Vector3(0.0, -0.032, 0.025), Vector3(-0.08,-0.04,-0.04), Vector3(0.0,0.05,-0.015)]
+	Vector3(0.082, -0.081, 0.008), Vector3(0.0, -0.032, 0.025), Vector3(-0.08,-0.04,-0.04), Vector3(0.0,0.05,-0.015),Vector3(-0.02,0.02,0.05),Vector3(-0.11,-0.02,0.02)]
 const KICK := [Vector3(0.0, 0.026, 0.045), Vector3(0.070, 0.025, -0.016),
 	Vector3(0.02, 0.08, 0.095), Vector3(-0.07, 0.020, 0.032),
-	Vector3(-0.074, 0.01, 0.036), Vector3(0, 0.041, 0.075), Vector3(0.02,-0.02,-0.05), Vector3(0.0,-0.16,0.12)]
-const BRACE_SCALES := [1.0, -0.92, 0.70, 1.21, -0.68, 0.42, 0.45, 0.72]
-const IMPACT_SCALES := [1.0, -1.4, 1.62, 1.22, -1.78, 1.92, -0.86, 2.20]
-const RELEASE_START := [0.73, 0.76, 0.72, 0.70, 0.76, 0.81, 0.82, 0.76]
+	Vector3(-0.074, 0.01, 0.036), Vector3(0, 0.041, 0.075), Vector3(0.02,-0.02,-0.05), Vector3(0.0,-0.16,0.12),Vector3(0.0,-0.07,0.10),Vector3(0.11,0.035,0.06)]
+const BRACE_SCALES := [1.0, -0.92, 0.70, 1.21, -0.68, 0.42, 0.45, 0.72, 1.17, -1.42]
+const IMPACT_SCALES := [1.0, -1.4, 1.62, 1.22, -1.78, 1.92, -0.86, 2.20, 2.13, -1.65]
+const RELEASE_START := [0.73, 0.76, 0.72, 0.70, 0.76, 0.81, 0.82, 0.76, 0.83, 0.77]
 
 static func _track(start: Vector3, prep: Vector3, strike: Vector3, through: Vector3, t: float, gather: Vector2, release: float) -> Vector3:
 	return start.lerp(prep, smoothstep(gather.x, gather.y, t)).lerp(strike, smoothstep(gather.y, 0.567, t)).lerp(through, smoothstep(0.567, 0.71, t)).lerp(start, smoothstep(release, 1.0, t))
@@ -88,6 +91,16 @@ static func hands(style: int, t: float) -> Dictionary:
 			rr = _track(Vector3.ZERO,Vector3(-0.9,-0.35,0.3),Vector3(-1.30,-0.32,0.14),Vector3(-0.8,-0.17,0.4),t,Vector2(0.02,0.34),release)
 			boot = _track(BOOT_HOME,Vector3(0.36,-0.17,-0.49),Vector3(0.07,-0.62,-1.05),Vector3(0.21,-0.78,-0.83),t,Vector2(0.14,0.43),release)
 			boot_rotation = _track(Vector3.ZERO,Vector3(1.25,-0.11,-0.18),Vector3(-0.32,-0.06,0.04),Vector3(-0.39,-0.04,0.10),t,Vector2(0.14,0.43),release)
+		HAMMER: # Wind up far overhead, then arc down into a vertical strike.
+			l = _track(LEFT_HOME,Vector3(-0.29,0.13,-0.71),Vector3(-0.51,0.18,-0.73),Vector3(-0.57,-0.23,-0.68),t,Vector2(0.07,0.41),release)
+			lr = _track(Vector3.ZERO,Vector3(0.42,-0.2,-0.21),Vector3(-0.27,-0.23,-0.81),Vector3(-0.51,-0.12,-0.34),t,Vector2(0.07,0.41),release)
+			r = _track(RIGHT_HOME,Vector3(0.30,0.58,-0.42),Vector3(0.22,0.09,-1.07),Vector3(0.19,-0.41,-0.99),t,Vector2(0.12,0.43),release)
+			rr = _track(Vector3.ZERO,Vector3(-1.08,0.32,-0.17),Vector3(1.43,-0.29,-0.31),Vector3(1.90,-0.35,-0.49),t,Vector2(0.12,0.43),release)
+		CROSSCHECK: # Left arm checks the target; right arm sweeps out from a crossed guard.
+			l = _track(LEFT_HOME,Vector3(0.14,0.17,-0.58),Vector3(0.19,0.04,-0.91),Vector3(0.37,-0.26,-0.72),t,Vector2(0.07,0.40),release)
+			lr = _track(Vector3.ZERO,Vector3(0.22,0.34,1.02),Vector3(-0.70,0.51,1.32),Vector3(-0.17,0.71,0.63),t,Vector2(0.07,0.40),release)
+			r = _track(RIGHT_HOME,Vector3(-0.25,-0.23,-0.48),Vector3(0.63,-0.06,-0.90),Vector3(0.81,-0.16,-0.70),t,Vector2(0.10,0.44),release)
+			rr = _track(Vector3.ZERO,Vector3(0.38,0.54,-0.94),Vector3(-0.38,-1.61,-0.85),Vector3(-0.12,-2.02,-0.63),t,Vector2(0.10,0.44),release)
 	return {"left": l, "right": r, "left_rotation": lr, "right_rotation": rr,
 		"finger_angle": finger, "left_visible": left_visible, "right_visible": right_visible,
 		"right_palm": style in [5,STEALTH,AERIAL], "boot": boot, "boot_rotation": boot_rotation,
@@ -110,4 +123,4 @@ static func camera_offset(style: int, brace: float, impact: float) -> Vector3:
 	return LEAN[style] * brace + KICK[style] * impact
 
 static func shutdown_start(style: int) -> float:
-	return [0.91, 0.93, 0.78, 0.82, 0.87, 0.80, 0.79, 0.75][style]
+	return [0.91, 0.93, 0.78, 0.82, 0.87, 0.80, 0.79, 0.75, 0.79, 0.84][style]

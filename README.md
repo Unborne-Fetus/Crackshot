@@ -4,6 +4,14 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 26 (v0.26.0)
+
+- **Tap middle mouse** to swap to your previous weapon. **Hold** it to open the redesigned slow-motion wheel, then release to equip. Normal speed returns as soon as you close it.
+- Guards have a narrower forward view and can spot you on a modest rise, but not far overhead. They no longer spawn or patrol on roofs, while still using upper interior floors.
+- Meridian gets new layered materials, room lighting and a suspended navigation ring. Refinements include distinct reload hand paths, animated weapon changes, separate grenade actions, a shield gesture and two new melee finishers.
+- **M** opens the atlas. Click an unlocked marker to travel, including the return to Meridian. Each landmark tower unlocks only after you beat the commander at the summit. The **T** shortcut is gone.
+- **Pause → Save Game** saves a local checkpoint, loadout, health, and progress. Use **Continue** on the title screen. Tower victories and atlas travel also save automatically. Web and Windows saves are separate.
+
 ## Field Test 25 (v0.25.0)
 
 - Sealed the unwanted gaps beside the south atrium entrance and windows. The intended entrance to the Stealth Grounds stays open.
@@ -99,15 +107,15 @@ Four rebuilt weapon silhouettes and animated reloads, distance-based footfalls, 
 | Z / wheel while scoped | Rifle zoom: 2×, 4×, 6×, 8×, 10×, 15× or 20× |
 | F tap / hold | Tap for a close combat finisher; hold for a quiet rear or aerial takedown |
 | Q | Dash in your input direction, or forward with no input |
-| M (hold) | Open the Ashfall Basin field atlas |
-| T | Fast travel back to Meridian Base (Basin only) |
+| M | Open or close the Ashfall Basin field atlas |
+| M, then click an unlocked marker | Fast travel, including Meridian Base |
 | X | Bring a cleared compound’s dispatch relay online |
 | B | Cycle unlocked commander gear |
 | V | Grapple, toggle motorcycle, or hold to glide |
 | E | Spend five melee kills on a four-second shield you can fire through |
 | 1 / 2 / 3 / 4 | Shotgun / full-auto / pistol / rifle |
 | Wheel up/down | Cycle weapons |
-| Middle mouse (hold) | Open weapon wheel; point or scroll and release to equip |
+| Middle mouse (tap / hold) | Tap for the last weapon, or hold for the slow-motion wheel and release to equip |
 | R | Reload |
 | Tab | Activate or carry a super (switch weapons with scroll or 1–4) |
 | G (hold / release) | Preview / throw impact grenade |

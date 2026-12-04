@@ -314,7 +314,7 @@ func _run() -> void:
 	arsenal.reset_arsenal()
 	var styles: Array[int] = []
 	var impact_poses: Array[Vector3] = []
-	for attempt: int in range(7):
+	for attempt: int in range(9):
 		actor.global_position = Vector3.ZERO
 		actor._reset_view_samples()
 		var sentry := Robot.new()
@@ -345,11 +345,11 @@ func _run() -> void:
 			"the fast finisher returns view and controls without a camera jump")
 		arsenal.tick_timers(Arsenal.MELEE_COOLDOWN - Arsenal.MELEE_DURATION)
 		sentry.queue_free()
-	_expect(Arsenal.MELEE_DURATION < 1.5 and styles[0] == styles[-1], "six quick variants rotate without immediate repeats")
-	for i: int in range(6):
-		for j: int in range(i + 1, 6):
+	_expect(Arsenal.MELEE_DURATION < 1.5 and styles[0] == styles[-1], "eight quick variants rotate without immediate repeats")
+	for i: int in range(8):
+		for j: int in range(i + 1, 8):
 			_expect(styles[i] != styles[j] and impact_poses[i].distance_to(impact_poses[j]) > 0.045,
-				"each of the six strikes has a distinct style and contact pose")
+				"each of the eight strikes has a distinct style and contact pose")
 
 	_expect(actor.activate_energy_shield() and actor.shield_kills == 0, "five actual melee knockouts buy one shield")
 	actor.take_damage(21.0)

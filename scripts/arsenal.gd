@@ -85,12 +85,21 @@ var _aim_blend: float = 0.0
 var _sprint_blend: float = 0.0
 var _super_blend: float = 0.0
 var _grenade_stow: float = 0.0
+const UTILITY_RELEASE_TIME := 0.30
+var _utility_hand: Node3D
+var _utility_canister: Node3D
+var _utility_emitter: MeshInstance3D
+var _grenade_release_visual := 0.0
+var _grenade_rolled_visual := false
+var _last_shield_visual := 0.0
+var _shield_raise_visual := 0.0
 var input_suspended: bool = false:
 	set(value):
 		input_suspended = value
 		if value:
 			_cancel_input()
 var slot: int = 0
+var last_weapon_slot := -1
 var magazines: Array[int] = [8, 40, 16, 6]
 var super_remaining: float = 0.0
 var grenade_remaining: float = 0.0
@@ -176,6 +185,7 @@ func setup(player: CharacterBody3D, camera: Camera3D) -> void:
 	_view.add_child(_barrel_end)
 	_build_viewmodels()
 	_build_melee_glove()
+	_build_utility_hand()
 	_build_arc()
 	_build_audio()
 	_show_slot()
@@ -241,8 +251,12 @@ func reset_arsenal() -> void:
 	_aim_blend = 0.0
 	_sprint_blend = 0.0
 	_grenade_stow = 0.0
+	_grenade_release_visual = 0.0
+	_shield_raise_visual = 0.0
+	_last_shield_visual = 0.0
 	_super_blend = 0.0
 	slot = 0
+	last_weapon_slot = -1
 	super_remaining = 0.0
 	grenade_remaining = 0.0
 	hit_flash = 0.0
@@ -260,9 +274,14 @@ func reset_arsenal() -> void:
 	_shot_pose = 0.0
 	_show_slot()
 
+func swap_last_weapon() -> void:
+	if last_weapon_slot>=0:
+		select_weapon(last_weapon_slot)
+
 func select_weapon(index: int) -> void:
 	if index < 0 or index >= WEAPONS.size() or index == slot or is_melee_active():
 		return
+	last_weapon_slot = slot
 	slot = index
 	_super_blend = 0.0
 	_locks.clear()
@@ -473,10 +492,11 @@ func _process(delta: float) -> void:
 		melee_lower = smoothstep(0.0, 0.085, _melee_elapsed) * (1.0 - smoothstep(MELEE_RECOVERY_START, MELEE_DURATION, _melee_elapsed))
 	_grenade_stow = move_toward(_grenade_stow, 1.0 if is_grenade_prepared() else 0.0, delta * 9.0)
 	var stock_sweep := _melee_elapsed<MELEE_DURATION and _finisher_style == FINISHERS.STOCK
-	var dip: float = (0.0 if stock_sweep else _equip_remaining * 0.85 + melee_lower * 0.52) + smoothstep(0.0, 1.0, _grenade_stow) * 0.26
+	var equip := 1.0-smoothstep(0.0,1.0,1.0-clampf(_equip_remaining/0.13,0.0,1.0))
+	var dip: float = (0.0 if stock_sweep else equip*0.24 + melee_lower * 0.52) + smoothstep(0.0, 1.0, _grenade_stow) * 0.26
 	var loading: bool = _reload_remaining > 0.0 and _reload_slot == slot
 	var reload_fraction: float = 1.0 - _reload_remaining / float(WEAPONS[slot]["reload"]) if loading else 0.0
-	var hands_working: float = sin(reload_fraction * PI) if loading else 0.0
+	var hands_working := _handling_reload(slot,reload_fraction) if loading else Vector3.ZERO
 	var target_super: float = 1.0 if super_remaining > 0.0 else 0.0
 	var form_time: float = SUPER_DEPLOY_TIME if target_super > 0.0 else SUPER_REVERT_TIME
 	_super_blend = move_toward(_super_blend, target_super, delta / form_time)
@@ -501,16 +521,27 @@ func _process(delta: float) -> void:
 	var rest: Vector3 = REST_POSE.lerp(Vector3(0.042, -0.163, -0.56) if slot != 3 else Vector3(0.042, -0.73, -0.58), _aim_blend)
 	rest = rest.lerp(CHEST_POSE, chest)
 	var changeover: float = sin(PI * _super_blend)
-	var target_pos := rest + Vector3(cos(t * 0.5) * bob_intensity - hands_working * 0.065, sin(t) * bob_intensity - dip - changeover * 0.047 + hands_working * 0.008, _shot_pose * 0.12 * float(VIEW_KICK[slot]) + changeover * 0.035)
+	var target_pos := rest + Vector3(cos(t*0.5)*bob_intensity-hands_working.y*0.065+equip*0.14,sin(t)*bob_intensity-dip-changeover*0.047+hands_working.z*0.025,_shot_pose*0.12*float(VIEW_KICK[slot])+changeover*0.035+equip*0.07)
 	var stock_pose: Dictionary = FINISHERS.hands(_finisher_style, _melee_elapsed / MELEE_DURATION) if stock_sweep else {}
 	if stock_sweep:
 		target_pos = REST_POSE + (stock_pose.weapon_pos as Vector3)
 	_view.position = _view.position.lerp(target_pos, 1.0 - exp(-delta * (44.0 if stock_sweep else 24.0)))
 	var rifle_tuck := Vector3(0.20, 0.91, -0.42) * chest
-	_view.rotation = Vector3(_shot_pose * 0.12 * float(VIEW_KICK[slot]) + dip * 1.3 - hands_working * 0.055 + changeover * 0.18, hands_working * 0.13, cos(t * 0.5) * bob_intensity * 0.55 - hands_working * 0.24 + changeover * 0.13) + rifle_tuck
+	_view.rotation = Vector3(_shot_pose * 0.12 * float(VIEW_KICK[slot]) + dip*1.3-hands_working.x*0.15+changeover*0.18, hands_working.y*0.24-equip*0.23, cos(t*0.5)*bob_intensity*0.55-hands_working.z*0.33+changeover*0.13-equip*0.25) + rifle_tuck
 	if stock_sweep:
 		_view.rotation = stock_pose.weapon_rot
 	_apply_finisher_hands()
+	_update_utility_hand(delta)
+
+static func _handling_reload(index: int,t: float) -> Vector3:
+	var seat := smoothstep(0.05,0.31,t)*(1.0-smoothstep(0.69,1.0,t))
+	var cycle := smoothstep(0.66,0.80,t)*(1.0-smoothstep(0.83,1.0,t))
+	var snap := smoothstep(0.58,0.65,t)*(1.0-smoothstep(0.66,0.77,t))
+	match index:
+		0: return Vector3(cycle*1.2,seat*0.35,seat*0.59)
+		2: return Vector3(cycle*0.92,seat*0.42,seat*1.24+snap*0.17)
+		3: return Vector3(cycle*0.73,seat*0.91+cycle*0.36,seat*0.74)
+		_: return Vector3(cycle*0.57,seat*0.73,seat*0.91+snap*0.32)
 
 func is_super_handling() -> bool:
 	if is_melee_active():
@@ -521,7 +552,7 @@ func is_super_handling() -> bool:
 func _apply_finisher_hands() -> void:
 	if not is_instance_valid(_glove) or not is_instance_valid(_grab_glove):
 		return
-	if not is_melee_active():
+	if not is_melee_active() or _melee_chain_time>0.0:
 		_glove.visible = _breach_hand_time>0.0
 		if _glove.visible:
 			var phase := 1.0-_breach_hand_time/BREACH_PUNCH_DURATION
@@ -809,9 +840,9 @@ func _start_melee(target: CollisionObject3D,quiet: bool,landing: Vector3) -> boo
 	_reload_remaining = 0.0
 	_reload_slot = -1
 	_melee_target = target
-	_finisher_style = (FINISHERS.AERIAL if landing.is_finite() else FINISHERS.STEALTH) if quiet else _next_finisher
+	_finisher_style = (FINISHERS.AERIAL if landing.is_finite() else FINISHERS.STEALTH) if quiet else int(FINISHERS.NORMAL_STYLES[_next_finisher])
 	if not quiet:
-		_next_finisher = (_next_finisher + 1) % FINISHERS.NAMES.size()
+		_next_finisher = (_next_finisher + 1) % FINISHERS.NORMAL_STYLES.size()
 	_aerial_start = _actor.global_position
 	_aerial_landing = landing
 	_aerial_blocked = false
@@ -949,9 +980,9 @@ func _resolve_melee_hit() -> void:
 		_play_sound(&"blade",0.67 if _finisher_style==FINISHERS.AERIAL else 0.79,-27.0)
 		hit_flash = 0.13
 		return
-	var weight: float = [0.82, 1.01, 0.62, 0.74, 1.12, 0.69][_finisher_style]
+	var weight: float = [0.82,1.01,0.62,0.74,1.12,0.69,0.80,0.80,0.64,1.04][_finisher_style]
 	var tint: Color = [Color("#9fffd2"), Color("#c9f5ff"), Color("#ed9864"),
-		Color("#ffb771"), Color("#9ad9ff"), Color("#b4f5bc")][_finisher_style]
+		Color("#ffb771"),Color("#9ad9ff"),Color("#b4f5bc"),Color.WHITE,Color.WHITE,Color("#ffcc90"),Color("#cee2ff")][_finisher_style]
 	_play_sound(&"blade", weight, -8.0)
 	hit_flash = 0.28
 	_puff(contact, Color("#fff5ca"), 0.23, 0.14, 1.6)
@@ -1503,6 +1534,8 @@ func _can_launch_grenade() -> bool:
 
 func _spawn_grenade(launch: Dictionary) -> bool:
 	_cancel_grenade_input()
+	_grenade_release_visual = UTILITY_RELEASE_TIME
+	_grenade_rolled_visual = bool(launch.get("roll",false))
 	grenade_remaining = GRENADE_COOLDOWN
 	var shell := Node3D.new()
 	shell.name = "PulseGrenade"
@@ -1621,6 +1654,68 @@ func _build_arc() -> void:
 	ring.ring_segments = 8
 	_impact_marker = _part(self, Vector3.ZERO, ring, glow, Vector3.ZERO)
 	_impact_marker.hide()
+
+func _build_utility_hand() -> void:
+	_utility_hand = Node3D.new()
+	_utility_hand.name = "UtilityHand"
+	_camera.add_child(_utility_hand)
+	var charcoal := _mat(Color("#203343"),0.30,0.58)
+	var plating := _mat(Color("#67808e"),0.35,0.52)
+	var amber := _mat(Color("#ffd087"),0.58,0.39,1.15)
+	var energy := _mat(Color("#7ef6ea"),0.42,0.41,1.4)
+	_box(_utility_hand,Vector3(0,-0.09,0.13),Vector3(0.15,0.14,0.36),charcoal)
+	_box(_utility_hand,Vector3(0,-0.035,-0.025),Vector3(0.17,0.10,0.15),plating)
+	for j in 4:
+		_box(_utility_hand,Vector3((float(j)-1.5)*0.039,-0.025,-0.114),Vector3(0.030,0.062,0.078),charcoal)
+	_utility_emitter = _box(_utility_hand,Vector3(0,0.018,0.074),Vector3(0.093,0.019,0.13),energy)
+	_utility_canister = Node3D.new()
+	_utility_canister.name = "RackedPulseCanister"
+	_utility_hand.add_child(_utility_canister)
+	_utility_canister.position = Vector3(0.055,0.042,-0.101)
+	_utility_canister.rotation.z = -0.38
+	_cylinder(_utility_canister,Vector3.ZERO,0.059,0.059,0.138,charcoal,Vector3.ZERO,8)
+	for end: float in [-0.049,0.049]:
+		_cylinder(_utility_canister,Vector3(0,end,0),0.063,0.063,0.019,amber,Vector3.ZERO,8)
+	_utility_hand.hide()
+
+func _update_utility_hand(delta: float) -> void:
+	if not is_instance_valid(_utility_hand):
+		return
+	var shield: float = float(_actor.get(&"shield_remaining")) if is_instance_valid(_actor) and "shield_remaining" in _actor else 0.0
+	if shield>_last_shield_visual+0.05:
+		_shield_raise_visual = 0.34
+	_last_shield_visual = shield
+	if not active or input_suspended or is_melee_active() or _breach_hand_time>0.0:
+		_utility_hand.hide()
+		_grenade_release_visual = 0.0
+		_shield_raise_visual = 0.0
+		return
+	_grenade_release_visual = maxf(0.0,_grenade_release_visual-delta)
+	_shield_raise_visual = maxf(0.0,_shield_raise_visual-delta)
+	_utility_canister.visible = is_grenade_prepared()
+	_utility_emitter.visible = false
+	if _utility_canister.visible:
+		var rise := smoothstep(0.0,1.0,_grenade_stow)
+		_utility_hand.position = Vector3(-0.48,-0.68,-0.39).lerp(Vector3(-0.29,-0.28,-0.56),rise)
+		_utility_hand.rotation = Vector3(-0.2,0.37,0.21).lerp(Vector3(-0.68,-0.21,-0.29),rise)
+	elif _grenade_release_visual>0.0:
+		var t := 1.0-_grenade_release_visual/UTILITY_RELEASE_TIME
+		var snap := smoothstep(0.0,0.19,t)
+		var drop := smoothstep(0.32,1.0,t)
+		var reach := Vector3(-0.04,-0.41,-0.83) if _grenade_rolled_visual else Vector3(-0.11,0.06,-0.86)
+		_utility_hand.position = Vector3(-0.29,-0.28,-0.56).lerp(reach,snap).lerp(Vector3(-0.54,-0.68,-0.36),drop)
+		var ending := Vector3(0.84,0.15,0.11) if _grenade_rolled_visual else Vector3(-1.44,-0.23,-0.29)
+		_utility_hand.rotation = Vector3(-0.68,-0.21,-0.29).lerp(ending,snap).lerp(Vector3.ZERO,drop)
+	elif _shield_raise_visual>0.0:
+		var t := 1.0-_shield_raise_visual/0.34
+		var lift := smoothstep(0.0,0.27,t)*(1.0-smoothstep(0.58,1.0,t))
+		_utility_emitter.visible = true
+		_utility_hand.position = Vector3(-0.54,-0.64,-0.38).lerp(Vector3(-0.30,-0.25,-0.62),lift)
+		_utility_hand.rotation = Vector3(-1.3*lift,-0.17,-0.62*lift)
+	else:
+		_utility_hand.hide()
+		return
+	_utility_hand.show()
 
 func _build_melee_glove() -> void:
 	_glove = Node3D.new()

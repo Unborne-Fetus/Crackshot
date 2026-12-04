@@ -4,6 +4,14 @@ const PLAYER = preload("res://scripts/player.gd")
 const ARSENAL = preload("res://scripts/arsenal.gd")
 const ARENA = preload("res://scripts/arena.gd")
 const ATLAS = preload("res://scripts/basin_atlas.gd")
+const TOWERS = preload("res://scripts/waypoint_towers.gd")
+const SAVE = preload("res://scripts/campaign_save.gd")
+const MERIDIAN_WAYPOINT := &"meridian"
+var waypoint_towers
+var campaign_save_path := "user://crackshot_run_v1.cfg"
+var _campaign: Dictionary = {}
+var _last_saveable_spawn := Vector3.INF
+var save_button: Button
 const BROWSER_QUALITY = preload("res://scripts/browser_quality.gd")
 const WORLD = preload("res://scripts/open_world.gd")
 const AWARENESS = preload("res://scripts/combat_awareness.gd")
@@ -56,6 +64,12 @@ var arming_delay: float = 0.0
 var capture_wait: float = 0.0
 var capture_confirmed: bool = false
 var fire_release_needed: bool = false
+const WHEEL_HOLD_MS := 175
+const WHEEL_TIME_FACTOR := 0.24
+var _wheel_pressed_at := -1
+var _wheel_previous_time := 1.0
+var _wheel_owns_time := false
+var _wheel_reveal := 0.0
 var wheel_open := false
 var wheel_slot := 0
 var wheel_motion := Vector2.ZERO
@@ -128,6 +142,12 @@ func _ready() -> void:
 	arsenal.setup(player, player.camera)
 	arsenal.awareness_squad = _stealth_squad
 	arsenal.set(&"long_range_obstruction",arena.open_world.long_range_obstruction)
+	waypoint_towers = TOWERS.new()
+	add_child(waypoint_towers)
+	waypoint_towers.setup(arena.open_world)
+	waypoint_towers.unlocked.connect(_waypoint_unlocked)
+	_campaign = SAVE.read(campaign_save_path)
+	_restore_campaign_world()
 	arena.open_world.commander_down.connect(_commander_reward)
 	_load_rewards()
 	_load_audio_settings()
@@ -181,6 +201,7 @@ func _commander_reward(title: String,id: StringName) -> void:
 	_save_rewards()
 	_world_message = ("UNLOCKED: " if first else "COMMANDER DOWN / ")+title.to_upper()
 	_world_message_time = 5.0
+	_save_campaign(false)
 
 func _select_reward(id: StringName) -> void:
 	reward_mode = id
@@ -225,7 +246,6 @@ func _install_controls() -> void:
 	_physical(&"melee", KEY_F)
 	_physical(&"dash", KEY_Q)
 	_physical(&"atlas", KEY_M)
-	_physical(&"return_base", KEY_T)
 	_physical(&"dispatch_relay", KEY_X)
 	_physical(&"cycle_zoom",KEY_Z)
 	_physical(&"reward_cycle",KEY_B)
@@ -263,10 +283,18 @@ func _input(event: InputEvent) -> void:
 		_step_rifle_zoom(1)
 		get_viewport().set_input_as_handled()
 		return
-	if event.is_action(&"return_base") and current_range in [ARENA.RangeId.WORLD,ARENA.RangeId.EXTERIOR]:
-		if event.is_action_pressed(&"return_base") and not event.is_echo():
-			_deploy_base(false)
+	if event.is_action_pressed(&"atlas") and not event.is_echo():
+		if not wheel_open and not arsenal.is_melee_active():
+			_set_atlas_open(not atlas.visible)
 		get_viewport().set_input_as_handled()
+		return
+	if atlas.visible:
+		if event is InputEventKey and event.pressed and event.physical_keycode==KEY_ESCAPE:
+			_set_atlas_open(false)
+		else:
+			atlas.handle_atlas_input(event)
+		if event is InputEventMouse or event is InputEventKey:
+			get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed(&"reward_cycle") and not event.is_echo() and not atlas.visible and not wheel_open and not commander_rewards.is_empty():
 		_cycle_reward()
@@ -282,9 +310,7 @@ func _input(event: InputEvent) -> void:
 				_world_message = "DISPATCH RELAY ONLINE"
 				_world_message_time = 3.0
 				_update_score()
-		get_viewport().set_input_as_handled()
-		return
-	if event.is_action(&"atlas") and current_range == ARENA.RangeId.WORLD:
+				_save_campaign(false)
 		get_viewport().set_input_as_handled()
 		return
 	if event.is_action(&"special"):
@@ -298,10 +324,10 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		match event.button_index:
 			MOUSE_BUTTON_MIDDLE:
-				if event.pressed and not wheel_open and arsenal.active and not atlas.visible:
-					_open_weapon_wheel()
-				elif not event.pressed and wheel_open:
-					_close_weapon_wheel(true)
+				if event.pressed:
+					_begin_wheel_press()
+				else:
+					_release_wheel_press()
 				get_viewport().set_input_as_handled()
 			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
 				if event.pressed and arsenal.active and not atlas.visible:
@@ -318,7 +344,48 @@ func _input(event: InputEvent) -> void:
 		_move_weapon_wheel(event.relative)
 		get_viewport().set_input_as_handled()
 
+func _can_use_wheel() -> bool:
+	return playing and capture_confirmed and not dead and arsenal.active and not atlas.visible and not arsenal.is_melee_active() and not arsenal.is_grenade_prepared()
+
+func _begin_wheel_press(now_ms: int = -1) -> void:
+	if _wheel_pressed_at<0 and not wheel_open and _can_use_wheel():
+		_wheel_pressed_at = Time.get_ticks_msec() if now_ms<0 else now_ms
+
+func _update_wheel_hold(now_ms: int = -1) -> void:
+	if wheel_open:
+		if not _can_use_wheel():
+			_close_weapon_wheel(false)
+		return
+	if _wheel_pressed_at<0:
+		return
+	if not _can_use_wheel():
+		_wheel_pressed_at = -1
+		return
+	var now := Time.get_ticks_msec() if now_ms<0 else now_ms
+	if now-_wheel_pressed_at>=WHEEL_HOLD_MS:
+		_wheel_pressed_at = -1
+		_open_weapon_wheel()
+
+func _release_wheel_press(now_ms: int = -1) -> void:
+	_update_wheel_hold(now_ms)
+	if wheel_open:
+		_close_weapon_wheel(true)
+	elif _wheel_pressed_at>=0:
+		_wheel_pressed_at = -1
+		arsenal.swap_last_weapon()
+
+func _restore_wheel_time() -> void:
+	if _wheel_owns_time:
+		Engine.time_scale = _wheel_previous_time
+		_wheel_owns_time = false
+
 func _open_weapon_wheel() -> void:
+	if wheel_open:
+		return
+	_wheel_previous_time = Engine.time_scale
+	_wheel_owns_time = true
+	Engine.time_scale = _wheel_previous_time*WHEEL_TIME_FACTOR
+	_wheel_reveal = 0.0
 	wheel_open = true
 	player.clear_pending_mouse_look()
 	wheel_slot = arsenal.slot
@@ -335,6 +402,8 @@ func _move_weapon_wheel(relative: Vector2) -> void:
 	wheel_overlay.queue_redraw()
 
 func _close_weapon_wheel(equip: bool) -> void:
+	_wheel_pressed_at = -1
+	_restore_wheel_time()
 	if not wheel_open:
 		return
 	if equip:
@@ -347,6 +416,9 @@ func _close_weapon_wheel(equip: bool) -> void:
 	wheel_overlay.hide()
 	arsenal.input_suspended = false
 
+func _exit_tree() -> void:
+	_restore_wheel_time()
+
 func _step_rifle_zoom(direction: int) -> void:
 	rifle_zoom_index = posmod(rifle_zoom_index+direction,RIFLE_ZOOM.size())
 	if aimed:
@@ -356,7 +428,9 @@ func _rifle_fov() -> float:
 	return rad_to_deg(2.0*atan(tan(deg_to_rad(player.base_fov*0.5))/float(RIFLE_ZOOM[rifle_zoom_index])))
 
 func _paint_boss_bar() -> void:
-	var commander: CharacterBody3D = arena.open_world.commander_in_combat(player.global_position)
+	var commander: CharacterBody3D = waypoint_towers.commander_in_combat(player.global_position)
+	if not is_instance_valid(commander):
+		commander = arena.open_world.commander_in_combat(player.global_position)
 	if not playing or not current_range in [ARENA.RangeId.WORLD,ARENA.RangeId.EXTERIOR] or not is_instance_valid(commander) or not commander.call(&"commander_engaged") or atlas.visible:
 		boss_panel.hide()
 		return
@@ -470,9 +544,12 @@ func _process(delta: float) -> void:
 		return
 	if playing:
 		_update_capture(delta)
+	_update_wheel_hold()
 	_sync_zone()
 	_update_browser_quality(delta)
 	_update_atlas()
+	if playing and capture_confirmed and player.is_on_floor() and not arsenal.is_melee_active():
+		_last_saveable_spawn = player.global_position
 	if current_range == ARENA.RangeId.WORLD:
 		_world_message_time = maxf(0.0,_world_message_time-delta)
 		_world_score_tick -= delta
@@ -480,6 +557,7 @@ func _process(delta: float) -> void:
 			_world_score_tick = 0.3
 			_update_score()
 	if wheel_open:
+		_wheel_reveal = minf(1.0,_wheel_reveal+delta*8.6/maxf(Engine.time_scale,0.01))
 		wheel_overlay.queue_redraw()
 	_set_aim(playing and capture_confirmed and arsenal.active and not wheel_open and not player.is_sprinting and not arsenal.is_melee_active() and not arsenal.is_super_handling() and not arsenal.is_grenade_prepared() and _wants_aim())
 	_optics_timer -= delta
@@ -555,13 +633,113 @@ func _update_browser_quality(delta: float) -> void:
 		view.scaling_3d_scale = scale_target
 
 func _update_atlas() -> void:
-	var show_atlas: bool = playing and capture_confirmed and current_range == ARENA.RangeId.WORLD and not wheel_open and not arsenal.is_melee_active() and Input.is_action_pressed(&"atlas")
-	if show_atlas != atlas.visible:
-		atlas.visible = show_atlas
-		arsenal.input_suspended = show_atlas or wheel_open
-		if not show_atlas and Input.is_action_pressed(&"fire"):
-			fire_release_needed = true
-			arsenal.active = false
+	if atlas.visible and (not playing or not capture_confirmed or dead or arsenal.is_melee_active()):
+		_set_atlas_open(false)
+
+func _set_atlas_open(value: bool) -> void:
+	if atlas.visible==value:
+		return
+	atlas.visible = value
+	player.clear_pending_mouse_look()
+	arsenal.input_suspended = value or wheel_open
+	if value:
+		_update_atlas_waypoints()
+	elif Input.is_action_pressed(&"fire"):
+		fire_release_needed = true
+		arsenal.active = false
+
+func _update_atlas_waypoints() -> void:
+	var origin: Vector3 = arena.open_world.spawn_at_base()
+	var points: Array = [{"id":MERIDIAN_WAYPOINT,"title":"MERIDIAN ATRIUM","map":arena.open_world._map(origin),"unlocked":true}]
+	points.append_array(waypoint_towers.records())
+	atlas.set_waypoints(points)
+
+func _waypoint_unlocked(id: StringName) -> void:
+	_world_message = "WAYPOINT UNLOCKED / "+waypoint_towers.get_title(id)
+	_world_message_time = 5.0
+	_update_atlas_waypoints()
+	_update_score()
+	_save_campaign(false)
+
+func _atlas_travel(id: StringName) -> void:
+	if not playing or dead or not atlas.visible or wheel_open or arsenal.is_melee_active():
+		return
+	var landing: Vector3 = arena.open_world.spawn_at_base() if id==MERIDIAN_WAYPOINT else waypoint_towers.landing(id)
+	if not landing.is_finite():
+		return
+	_prepare_relocation()
+	arena.open_world.update_view(landing,false)
+	player.relocate_player(landing)
+	_last_saveable_spawn = landing
+	fire_release_needed = true
+	arsenal.active = false
+	_sync_zone()
+	_world_message = "WAYPOINT ARRIVAL"
+	_world_message_time = 3.0
+	_update_score()
+	_save_campaign(false)
+
+func _restore_campaign_world() -> void:
+	if _campaign.is_empty():
+		return
+	var world = arena.open_world
+	world._defeated.merge(SAVE.as_dictionary(_campaign.get("defeated",{})),true)
+	world._secured.merge(SAVE.as_dictionary(_campaign.get("secured",{})),true)
+	world._fort_wounds.merge(SAVE.as_dictionary(_campaign.get("wounded",{})),true)
+	world._commander_hp.merge(SAVE.as_dictionary(_campaign.get("boss_health",{})),true)
+	world._fort_damage.merge(SAVE.as_dictionary(_campaign.get("damage",{})),true)
+	var unlocked: Variant = _campaign.get("waypoints",[])
+	if unlocked is Array:
+		waypoint_towers.set_unlocked(unlocked)
+
+func _load_campaign_player() -> bool:
+	if _campaign.is_empty():
+		return false
+	_prepare_relocation()
+	var landing: Vector3 = _campaign.position
+	var fallback: Vector3 = arena.open_world.spawn_at_base()
+	if not arena.open_world.contains_position(landing) or absf(landing.y)>1400.0 or landing.y<-4.0:
+		landing = fallback
+	arena.open_world.update_view(landing,false)
+	waypoint_towers.update_view(landing,true)
+	player.relocate_player(landing+Vector3.UP*0.06)
+	_last_saveable_spawn = landing
+	player.health = clampf(SAVE.number(_campaign.get("health",100.0),100.0),1.0,100.0)
+	player.shield_kills = clampi(int(SAVE.number(_campaign.get("shield_kills",0),0)),0,PLAYER.SHIELD_KILL_COST)
+	var ammo: Variant = _campaign.get("ammo",[])
+	if ammo is Array:
+		for i in mini(ammo.size(),arsenal.magazines.size()):
+			arsenal.magazines[i] = clampi(int(SAVE.number(ammo[i],0)),0,int(ARSENAL.WEAPONS[i].capacity))
+	arsenal.select_weapon(clampi(int(SAVE.number(_campaign.get("weapon",0),0)),0,3))
+	_health_changed(player.health)
+	_sync_zone()
+	return true
+
+func _save_campaign(manual: bool) -> bool:
+	if not started or dead:
+		if manual:
+			subhead.text = "DEPLOY BEFORE SAVING"
+		return false
+	var world = arena.open_world
+	var checkpoint: Vector3 = _last_saveable_spawn if _last_saveable_spawn.is_finite() else world.spawn_at_base()
+	var bosses: Dictionary = world._commander_hp.duplicate()
+	if is_instance_valid(world._commander) and world._commander.enabled:
+		bosses[world._commander_site] = world._commander.health
+	var data := {
+		"position":checkpoint,"health":player.health,"shield_kills":player.shield_kills,
+		"weapon":arsenal.slot,"ammo":arsenal.magazines.duplicate(),
+		"waypoints":waypoint_towers.unlocked_ids(),"defeated":world._defeated.duplicate(),
+		"secured":world._secured.duplicate(),"wounded":world._fort_wounds.duplicate(),
+		"boss_health":bosses,"damage":world._fort_damage.duplicate(true)}
+	var ok := SAVE.write(campaign_save_path,data)
+	if ok:
+		_campaign = data
+	if manual:
+		subhead.text = "CHECKPOINT SAVED" if ok else "SAVE FAILED"
+	return ok
+
+func _manual_save_pressed() -> void:
+	_save_campaign(true)
 
 func _update_shield_ui() -> void:
 	var active_seconds: float = player.shield_remaining
@@ -613,7 +791,11 @@ func _update_score() -> void:
 			status = relay
 		if _world_message_time>0.0:
 			status = _world_message
-		var controls := "HOLD M  /  ATLAS     T  /  BASE"
+		else:
+			var relay_id: StringName = waypoint_towers.nearest_locked(player.global_position)
+			if relay_id!=&"":
+				status = "RELAY LOCKED / DEFEAT SUMMIT COMMANDER"
+		var controls := "M  /  ATLAS"
 		if not commander_rewards.is_empty():
 			controls += "   B / GEAR"
 		if reward_mode in [&"grapple",&"motorcycle",&"glider"]:
@@ -647,7 +829,8 @@ func _start(use_world_entry: bool = true) -> void:
 		else:
 			_reset()
 	elif not started and use_world_entry:
-		_deploy_base(true)
+		if not _load_campaign_player():
+			_deploy_base(true)
 	started = true
 	dead = false
 	playing = true
@@ -714,6 +897,7 @@ func _deploy_base(restock: bool) -> void:
 		arsenal.reset_arsenal()
 	arena.open_world.warm_base()
 	var landing: Vector3 = arena.open_world.spawn_at_base()
+	_last_saveable_spawn = landing
 	if restock:
 		player.reset_player(landing)
 	else:
@@ -756,9 +940,10 @@ func _pause(on_death: bool) -> void:
 	title_label.text = "SIGNAL LOST" if on_death else ("PAUSED" if started else "CRACKSHOT")
 	_sync_zone()
 	subhead.text = RANGE_NAMES[current_range]
-	play_button.text = "REDEPLOY" if on_death else ("RESUME" if started else "DEPLOY AT BASE")
+	play_button.text = "REDEPLOY" if on_death else ("RESUME" if started else ("CONTINUE" if not _campaign.is_empty() else "DEPLOY AT BASE"))
+	save_button.disabled = not started or dead
 	if not started and not on_death:
-		subhead.text = "MERIDIAN ATRIUM  /  ASHFALL BASIN"
+		subhead.text = "CHECKPOINT AVAILABLE" if not _campaign.is_empty() else "MERIDIAN ATRIUM  /  ASHFALL BASIN"
 	respawn_range_button.text = ["RESET TARGETS", "RESPAWN DUMMIES", "RESET DRILLS", "RESET ENCOUNTERS", "RESET ENCOUNTERS", "NO TARGETS HERE", "RESET STEALTH"][current_range]
 	respawn_range_button.disabled = current_range == ARENA.RangeId.ATRIUM
 
@@ -963,7 +1148,9 @@ func _build_ui() -> void:
 	atlas.actor = player
 	hud.add_child(atlas)
 	atlas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	atlas.travel_requested.connect(_atlas_travel)
 	atlas.hide()
+	_update_atlas_waypoints()
 
 	boss_panel = Panel.new()
 	boss_panel.name = "CommanderBossBar"
@@ -1005,8 +1192,8 @@ func _build_ui() -> void:
 	menu.add_child(card)
 	card.name = "MenuCard"
 	menu_card = card
-	_dock(card, Vector2(0.5, 0.5), Vector2(-250, -195), Vector2(500, 390))
-	_place(_label(card, "FIELD TEST 25    /    v%s" % version, 15, AQUA), Vector2(29, 26), Vector2(440, 25))
+	_dock(card, Vector2(0.5, 0.5), Vector2(-250, -216), Vector2(500, 432))
+	_place(_label(card, "FIELD TEST 26    /    v%s" % version, 15, AQUA), Vector2(29, 26), Vector2(440, 25))
 	title_label = _label(card, "CRACKSHOT", 58)
 	_place(title_label, Vector2(25, 65), Vector2(447, 73))
 	subhead = _label(card, "", 16, GOLD)
@@ -1031,6 +1218,9 @@ func _build_ui() -> void:
 		var compass := _label(card,"WEST: RANGES  /  EAST: TUTORIAL\nNORTH: EXIT",11,AQUA)
 		compass.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_place(compass,Vector2(258,311),Vector2(213,44))
+	save_button = _menu_button(card,"SAVE GAME",Vector2(29,365),Vector2(442,44),false)
+	save_button.name = "SaveCheckpoint"
+	save_button.pressed.connect(_manual_save_pressed)
 	_build_options()
 
 func _draw_energy_shield() -> void:
@@ -1156,29 +1346,60 @@ func _draw_lock_brackets(at: Vector2) -> void:
 			crosshair.draw_line(corner, corner - Vector2(0, y * 7), GOLD, 2, true)
 	crosshair.draw_circle(at, 2.5, GOLD, true, -1.0, true)
 
+func _wheel_glyph(slot_idx: int,origin: Vector2,ink: Color,scale_factor: float) -> void:
+	# Four original schematic silhouettes; a shape cue still works without color.
+	var profile := PackedVector2Array()
+	match slot_idx:
+		0:
+			profile = PackedVector2Array([Vector2(-26,-3),Vector2(-12,-3),Vector2(-7,-8),Vector2(23,-8),Vector2(23,-1),Vector2(7,-1),Vector2(7,4),Vector2(-5,4),Vector2(-9,10),Vector2(-16,10),Vector2(-16,3),Vector2(-26,4)])
+		1:
+			profile = PackedVector2Array([Vector2(-28,-6),Vector2(-17,-6),Vector2(-12,-11),Vector2(10,-11),Vector2(10,-7),Vector2(26,-7),Vector2(26,-3),Vector2(13,-3),Vector2(10,1),Vector2(7,1),Vector2(5,11),Vector2(-1,10),Vector2(0,1),Vector2(-6,1),Vector2(-9,10),Vector2(-14,10),Vector2(-12,0),Vector2(-28,5)])
+		2:
+			profile = PackedVector2Array([Vector2(-15,-9),Vector2(4,-9),Vector2(4,-7),Vector2(24,-7),Vector2(24,-1),Vector2(3,-1),Vector2(0,2),Vector2(-4,2),Vector2(-7,11),Vector2(-15,11),Vector2(-13,0),Vector2(-17,0)])
+		_:
+			profile = PackedVector2Array([Vector2(-33,-4),Vector2(-19,-4),Vector2(-13,-8),Vector2(6,-8),Vector2(10,-5),Vector2(32,-5),Vector2(32,-2),Vector2(8,-2),Vector2(1,2),Vector2(-7,2),Vector2(-10,9),Vector2(-15,9),Vector2(-13,0),Vector2(-33,5)])
+	for i in profile.size():
+		profile[i] = origin+profile[i]*scale_factor
+	wheel_overlay.draw_colored_polygon(profile,ink)
+	if slot_idx==3:
+		wheel_overlay.draw_line(origin+Vector2(-13,-13)*scale_factor,origin+Vector2(9,-13)*scale_factor,ink,3.0*scale_factor,true)
+
 func _draw_weapon_wheel() -> void:
-	var center := wheel_overlay.size * 0.5
-	wheel_overlay.draw_rect(Rect2(Vector2.ZERO, wheel_overlay.size), Color("#050d18bd"))
-	wheel_overlay.draw_circle(center, 151.0, Color("#0b1728ec"), true, -1.0, true)
-	wheel_overlay.draw_arc(center, 154.0, 0.0, TAU, 64, Color("#526b8f"), 1.5, true)
+	var center := wheel_overlay.size*0.5
+	var reveal := smoothstep(0.0,1.0,_wheel_reveal)
+	var ui_scale := minf(1.0,wheel_overlay.size.y/480.0)
+	var radius := lerpf(158.0,173.0,reveal)*ui_scale
+	wheel_overlay.draw_rect(Rect2(Vector2.ZERO,wheel_overlay.size),Color(0.018,0.032,0.045,reveal*0.53))
+	wheel_overlay.draw_circle(center,radius,Color("#081521f6"),true,-1.0,true)
+	wheel_overlay.draw_arc(center,radius+5.0,0.0,TAU,96,Color("#588195a6"),1.2,true)
+	for tick in 48:
+		var way := Vector2.from_angle(float(tick)*TAU/48.0)
+		var length := 8.0 if tick%6==0 else 3.0
+		wheel_overlay.draw_line(center+way*(radius+8.0),center+way*(radius+8.0+length),Color("#75a3b17b"),1.0,true)
 	var font := ThemeDB.fallback_font
 	for slot_idx in SLOT_LABELS.size():
-		var direction := -PI * 0.5 + slot_idx * PI * 0.5
-		var poly := PackedVector2Array()
-		for step in range(13):
-			var angle := direction + lerpf(-0.73, 0.73, float(step) / 12.0)
-			poly.append(center + Vector2.from_angle(angle) * 148.0)
-		for step in range(12, -1, -1):
-			var angle := direction + lerpf(-0.73, 0.73, float(step) / 12.0)
-			poly.append(center + Vector2.from_angle(angle) * 49.0)
+		var angle := -PI*0.5+slot_idx*PI*0.5
+		var selected := slot_idx==wheel_slot
 		var accent: Color = WHEEL_ACCENT[slot_idx]
-		var selected := slot_idx == wheel_slot
-		wheel_overlay.draw_colored_polygon(poly, accent.darkened(0.64) if selected else Color("#162638"))
-		wheel_overlay.draw_arc(center, 147.0, direction - 0.73, direction + 0.73, 16, accent if selected else Color("#2c4056"), 3.0 if selected else 1.0, true)
-		var label_pos := center + Vector2.from_angle(direction) * 100.0
-		var signum := "0%d" % (slot_idx + 1)
-		var name: String = SLOT_LABELS[slot_idx]
-		wheel_overlay.draw_string(font, label_pos + Vector2(-32, -5), signum, HORIZONTAL_ALIGNMENT_CENTER, 64, 11, accent)
-		wheel_overlay.draw_string(font, label_pos + Vector2(-51, 15), name, HORIZONTAL_ALIGNMENT_CENTER, 102, 12, PAPER)
-	wheel_overlay.draw_string(font, center + Vector2(-35, 4), "SELECT", HORIZONTAL_ALIGNMENT_CENTER, 70, 11, MUTED)
-	wheel_overlay.draw_string(font, center + Vector2(-170, 183), "MOVE MOUSE OR SCROLL   /   RELEASE TO EQUIP", HORIZONTAL_ALIGNMENT_CENTER, 340, 13, PAPER)
+		var inner := radius*0.37
+		var outer := radius-3.0
+		var poly := PackedVector2Array()
+		for step in range(17):
+			poly.append(center+Vector2.from_angle(angle+lerpf(-0.73,0.73,float(step)/16.0))*outer)
+		for step in range(16,-1,-1):
+			poly.append(center+Vector2.from_angle(angle+lerpf(-0.73,0.73,float(step)/16.0))*inner)
+		wheel_overlay.draw_colored_polygon(poly,Color("#142634").lerp(accent,0.23 if selected else 0.035))
+		wheel_overlay.draw_arc(center,outer-2.0,angle-0.70,angle+0.70,28,accent if selected else Color("#375563"),3.3 if selected else 1.3,true)
+		wheel_overlay.draw_arc(center,inner+2.0,angle-0.65,angle+0.65,24,Color(accent,0.72 if selected else 0.19),1.2,true)
+		var label_at := center+Vector2.from_angle(angle)*radius*0.67
+		_wheel_glyph(slot_idx,label_at+Vector2(0,-13),accent if selected else Color("#87a1ad"),ui_scale*0.92)
+		wheel_overlay.draw_string(font,label_at+Vector2(-54,13),SLOT_LABELS[slot_idx],HORIZONTAL_ALIGNMENT_CENTER,108,12,PAPER if selected else MUTED)
+		if slot_idx==arsenal.slot:
+			wheel_overlay.draw_circle(label_at+Vector2(0,24),2.4,AQUA,true,-1.0,true)
+	var accent: Color = WHEEL_ACCENT[wheel_slot]
+	wheel_overlay.draw_circle(center,radius*0.34,Color("#102332"),true,-1.0,true)
+	wheel_overlay.draw_arc(center,radius*0.30,-2.4,-0.73,18,Color(accent,0.64),1.4,true)
+	wheel_overlay.draw_arc(center,radius*0.30,0.73,2.4,18,Color(accent,0.64),1.4,true)
+	wheel_overlay.draw_string(font,center+Vector2(-50,-4),"SLOW TIME",HORIZONTAL_ALIGNMENT_CENTER,100,11,accent)
+	wheel_overlay.draw_string(font,center+Vector2(-45,13),"%02d / 04"%(wheel_slot+1),HORIZONTAL_ALIGNMENT_CENTER,90,14,PAPER)
+	wheel_overlay.draw_string(font,center+Vector2(-162,radius+35.0),"RELEASE TO EQUIP    /    QUICK TAP: LAST WEAPON",HORIZONTAL_ALIGNMENT_CENTER,324,12,PAPER)

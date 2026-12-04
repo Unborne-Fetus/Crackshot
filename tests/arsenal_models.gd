@@ -37,6 +37,10 @@ func _run() -> void:
 		artist.apply_pose(rig, 0.81, true, 0.0)
 		_expect(not moving.position.is_equal_approx(action_home), "slide, bolt or fore-end moves late in reload")
 		_expect(not hand.position.is_equal_approx(Vector3(rig["hand_rest"])), "support glove follows animation")
+		if index==3:
+			_expect(moving.rotation.x < -0.70 and hand.rotation.x < -0.55,"rifle bolt unlock rotates with the glove")
+		elif index==2:
+			_expect(moving.rotation.is_zero_approx() and hand.rotation.x < -0.90,"pistol slide stays linear under the overhand grip")
 		artist.apply_pose(rig, 0.0, false, 0.0)
 		_expect(feed.position.is_equal_approx(home), "weapon interruption resets the feed pose")
 		_expect(feed.visible == (index != 0), "weapon interruption restores feed visibility")

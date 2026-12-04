@@ -1,5 +1,7 @@
 extends Control
-## Hold-to-view field map, rendered from the actual basin's elevation sampler.
+## Interactive field map rendered from the actual basin's elevation sampler.
+
+signal travel_requested(id: StringName)
 const World = preload("res://scripts/open_world.gd")
 const MAP_SIZE := 96
 const INK := Color("#ece9fd")
@@ -7,19 +9,123 @@ const AQUA := Color("#8ef4de")
 const GRID := Color("#cfbddf37")
 const AMBER := Color("#ffd575")
 const ANOMALY := Color("#ef9dfa")
+const TOWER_LOCKED := Color("#d5c6aa")
+const TOWER_ONLINE := Color("#96ffe9")
+const WAYPOINT_RADIUS := 15.0
 
 var terrain: Node3D
 var actor: Node3D
 var _survey: Image
 var _texture: ImageTexture
 var _row := 0
+var _waypoints: Array[Dictionary] = []
+var _cursor := Vector2.ZERO
+var _keyboard_selection := -1
+var _use_virtual_cursor := false
+
+
+func set_waypoints(points: Array) -> void:
+	var selected_id: StringName = _waypoints[_keyboard_selection]["id"] if _keyboard_selection>=0 and _keyboard_selection<_waypoints.size() else &""
+	_waypoints.clear()
+	_keyboard_selection = -1
+	for raw: Variant in points:
+		if not raw is Dictionary or not raw.get("map") is Vector2:
+			continue
+		var id := StringName(raw.get("id",&""))
+		var position_on_map: Vector2 = raw["map"]
+		if id==&"" or not position_on_map.is_finite():
+			continue
+		if id==selected_id:
+			_keyboard_selection = _waypoints.size()
+		_waypoints.append({"id":id,"map":position_on_map,"title":str(raw.get("title",id)),"unlocked":bool(raw.get("unlocked",false))})
+	queue_redraw()
+
 
 func _ready() -> void:
-	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	visibility_changed.connect(_reset_pointer)
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_survey = Image.create_empty(MAP_SIZE, MAP_SIZE, false, Image.FORMAT_RGB8)
 	_survey.fill(Color("#292539"))
 	_texture = ImageTexture.create_from_image(_survey)
+
+func _reset_pointer() -> void:
+	_keyboard_selection = -1
+	_use_virtual_cursor = true
+	_cursor = _map_rect().get_center()
+
+
+func _map_rect() -> Rect2:
+	var side := maxf(0.0,minf(size.y - 150.0,minf(size.x - 52.0,575.0)))
+	return Rect2(Vector2((size.x-side)*0.5,(size.y-side)*0.5-3.0),Vector2.ONE*side)
+
+
+func _waypoint_screen(point: Dictionary,map: Rect2) -> Vector2:
+	var at: Vector2 = point["map"]
+	return _screen(at.clamp(Vector2(-World.HALF,0),Vector2(World.HALF,World.SIDE_METERS)),map)
+
+
+func _waypoint_at(position_in_overlay: Vector2) -> int:
+	var map := _map_rect()
+	if map.size.x<=0.0 or not map.grow(WAYPOINT_RADIUS).has_point(position_in_overlay):
+		return -1
+	var distance := WAYPOINT_RADIUS*WAYPOINT_RADIUS
+	var nearest := -1
+	for index in _waypoints.size():
+		var d := position_in_overlay.distance_squared_to(_waypoint_screen(_waypoints[index],map))
+		if d<distance:
+			nearest = index
+			distance = d
+	return nearest
+
+
+func _activate_waypoint(index: int) -> void:
+	if index>=0 and index<_waypoints.size() and _waypoints[index]["unlocked"]:
+		travel_requested.emit(_waypoints[index]["id"])
+
+
+func _gui_input(event: InputEvent) -> void:
+	if not is_visible_in_tree():
+		return
+	if event is InputEventMouseMotion:
+		_use_virtual_cursor = false
+		_keyboard_selection = -1
+		queue_redraw()
+	elif event is InputEventMouseButton:
+		accept_event()
+		if event.button_index==MOUSE_BUTTON_LEFT and event.pressed:
+			_activate_waypoint(_waypoint_at(event.position))
+
+
+func handle_atlas_input(event: InputEvent) -> bool:
+	if not is_visible_in_tree():
+		return false
+	# Relative motion moves an in-game pointer without disrupting Web pointer lock.
+	if event is InputEventMouseMotion:
+		_use_virtual_cursor = true
+		if event.relative.is_finite() and absf(event.relative.x)<360 and absf(event.relative.y)<240:
+			_cursor = (_cursor+event.relative).clamp(Vector2.ZERO,size)
+		_keyboard_selection = -1
+		queue_redraw()
+		return true
+	if event is InputEventMouseButton:
+		if event.button_index==MOUSE_BUTTON_LEFT and event.pressed:
+			_activate_waypoint(_waypoint_at(_cursor))
+		return true
+	if event is InputEventKey and event.pressed and not event.echo and not _waypoints.is_empty():
+		match event.physical_keycode:
+			KEY_LEFT,KEY_UP:
+				_keyboard_selection = _waypoints.size()-1 if _keyboard_selection<0 else posmod(_keyboard_selection-1,_waypoints.size())
+			KEY_RIGHT,KEY_DOWN:
+				_keyboard_selection = posmod(_keyboard_selection+1,_waypoints.size())
+			KEY_ENTER,KEY_KP_ENTER:
+				_activate_waypoint(_keyboard_selection)
+			_:
+				return false
+		queue_redraw()
+		return true
+	return false
+
 
 func _process(_delta: float) -> void:
 	if not visible or not is_instance_valid(terrain):
@@ -49,8 +155,8 @@ func _screen(p: Vector2, map: Rect2) -> Vector2:
 func _draw() -> void:
 	if not is_instance_valid(terrain) or not is_instance_valid(actor) or size.y < 230.0:
 		return
-	var side := minf(size.y - 122.0, minf(size.x - 60.0, 575.0))
-	var map := Rect2(Vector2((size.x - side) * 0.5, (size.y - side) * 0.5 + 6.0), Vector2(side, side))
+	var map := _map_rect()
+	var side := map.size.x
 	draw_rect(Rect2(Vector2.ZERO, size), Color("#09141d8e"))
 	draw_rect(map.grow(10), Color("#101f28"))
 	draw_texture_rect(_texture, map, false)
@@ -146,3 +252,39 @@ func _draw() -> void:
 	draw_line(scale_at, scale_at + Vector2(one_mile, 0.0), INK, 2.0)
 	draw_string_outline(font, scale_at + Vector2(one_mile * 0.5 - 12.0, -7.0), "1 MI", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 4, Color("#102128"))
 	draw_string(font, scale_at + Vector2(one_mile * 0.5 - 12.0, -7.0), "1 MI", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, INK)
+
+	_draw_waypoints(map,font)
+
+
+func _draw_waypoints(map: Rect2,font: Font) -> void:
+	var captured := _use_virtual_cursor
+	var pointer := _cursor if captured else get_local_mouse_position()
+	var hover := _keyboard_selection if _keyboard_selection>=0 else _waypoint_at(pointer)
+	for index in _waypoints.size():
+		var point: Dictionary = _waypoints[index]
+		var center := _waypoint_screen(point,map)
+		var edge := TOWER_ONLINE if point["unlocked"] else TOWER_LOCKED
+		var active := index==hover
+		draw_circle(center,10.5 if active else 8.3,Color("#131b29"),true,-1,true)
+		draw_arc(center,10.0 if active else 7.8,0,TAU,28,edge,2.1 if active else 1.25,true)
+		if point["unlocked"]:
+			# Lit pylon and signal arcs.
+			draw_polyline(PackedVector2Array([center+Vector2(-3.5,4),center+Vector2(0,-3.7),center+Vector2(3.5,4)]),edge,1.35,true)
+			draw_line(center+Vector2(-2,1.5),center+Vector2(2,1.5),edge,1.1,true)
+			draw_circle(center+Vector2(0,-4.7),1.15,edge,true,-1,true)
+		else:
+			# A padlock makes state legible without depending on color.
+			draw_arc(center+Vector2(0,-0.8),2.6,PI,TAU,12,edge,1.05,true)
+			draw_rect(Rect2(center+Vector2(-3,-0.7),Vector2(6,4.6)),edge)
+	if hover>=0 and hover<_waypoints.size():
+		var chosen: Dictionary = _waypoints[hover]
+		var legend := "CLICK OR ENTER TO FAST TRAVEL" if chosen["unlocked"] else "LOCKED · ACTIVATE THE TOWER IN PERSON"
+		var ink := TOWER_ONLINE if chosen["unlocked"] else TOWER_LOCKED
+		var label := "%s    /    %s" % [str(chosen["title"]).to_upper(),legend]
+		draw_string(font,Vector2(map.position.x-9,map.end.y+53),label,HORIZONTAL_ALIGNMENT_LEFT,-1,12,ink)
+	elif not _waypoints.is_empty():
+		draw_string(font,Vector2(map.position.x-9,map.end.y+53),"WAYPOINT TOWERS   /   POINT OR USE ARROWS TO SELECT",HORIZONTAL_ALIGNMENT_LEFT,-1,12,TOWER_ONLINE)
+	if captured and not _waypoints.is_empty():
+		var trail := PackedVector2Array([pointer,pointer+Vector2(2,13),pointer+Vector2(5,8),pointer+Vector2(11,8)])
+		draw_colored_polygon(trail,Color("#f5f5eb"))
+		draw_polyline(PackedVector2Array([trail[0],trail[1],trail[2],trail[3],trail[0]]),Color("#14212a"),1.3,true)

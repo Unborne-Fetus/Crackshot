@@ -59,8 +59,10 @@ func _run() -> void:
 	_expect(walked>1.6 and walked<Guard.GUARD_RADIUS+2.0,"undetected exterior Remnant roams")
 	_expect(not enemy.is_pursuing() and target.hits==0,"solid facade prevents initial detection/fire")
 	screen.position.y = 9.0
+	await _ticks(2)
 	var toward := enemy.global_position.direction_to(target.global_position)
 	enemy.rotation.y = atan2(-toward.x,-toward.z)
+	enemy._sight_scan = 0.0
 	await _ticks(125)
 	_expect(enemy.is_pursuing() and target.hits>0,"actual sight acquires and fires beyond 21m")
 	var last_seen: Vector3 = enemy._last_seen_player

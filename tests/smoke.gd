@@ -19,7 +19,7 @@ func _run() -> void:
 	root.add_child(game)
 	await process_frame
 	_expect(is_instance_valid(game.player.camera), "first-person camera exists")
-	_expect(game.version == "0.25.0", "visible build version matches the project version")
+	_expect(game.version == "0.26.0", "visible build version matches the project version")
 	_expect(_bound_to(&"melee", KEY_F) and not _bound_to(&"melee", KEY_E), "F is melee and E is not")
 	_expect(_bound_to(&"dash", KEY_Q) and _bound_to(&"energy_shield", KEY_E), "Q dashes and E shields")
 	_expect(not InputMap.has_action(&"lean_left") and not InputMap.has_action(&"lean_right"), "leaning controls are removed")
@@ -100,7 +100,9 @@ func _run() -> void:
 	game._input(_mouse(MOUSE_BUTTON_WHEEL_DOWN))
 	_expect(a.slot == 0, "weapon scroll wraps across the four guns")
 	game._input(_mouse(MOUSE_BUTTON_MIDDLE))
-	_expect(game.wheel_open and a.input_suspended, "middle mouse opens the radial selector and suspends combat")
+	_expect(not game.wheel_open, "middle mouse tap stays out of the weapon wheel")
+	game._update_wheel_hold(game._wheel_pressed_at+game.WHEEL_HOLD_MS)
+	_expect(game.wheel_open and a.input_suspended and Engine.time_scale<1.0, "holding middle mouse opens the slow-motion radial selector")
 	var camera_yaw: float = game.player.rotation.y
 	var pointer := InputEventMouseMotion.new()
 	pointer.relative = Vector2(67, 0)
@@ -185,6 +187,8 @@ func _run() -> void:
 	game._reset()
 	_expect(is_equal_approx(game.player.health, 100.0), "range reset restores player")
 	var center_game = packed.instantiate()
+	center_game.campaign_save_path = "user://qa_smoke_campaign_26.cfg"
+	DirAccess.remove_absolute(center_game.campaign_save_path)
 	root.add_child(center_game)
 	center_game.play_button.pressed.emit()
 	var dispatch: Vector3 = center_game.arena.open_world.spawn_at_base()
@@ -194,11 +198,13 @@ func _run() -> void:
 	center_game._sync_zone()
 	center_game.player.health = 61.0
 	center_game.arsenal.magazines[center_game.arsenal.slot] = 2
-	var fast_travel := InputEventKey.new()
-	fast_travel.physical_keycode = KEY_T
-	fast_travel.pressed = true
-	center_game._input(fast_travel)
-	_expect(center_game.player.global_position.distance_to(dispatch)<0.15 and center_game.player.health==61.0 and center_game.arsenal.magazines[center_game.arsenal.slot]==2, "T fast travel returns to deck without refilling health or ammunition")
+	var atlas_key := InputEventKey.new()
+	atlas_key.physical_keycode = KEY_M
+	atlas_key.pressed = true
+	center_game._input(atlas_key)
+	center_game.atlas.travel_requested.emit(&"meridian")
+	_expect(center_game.player.global_position.distance_to(dispatch)<0.15 and center_game.player.health==61.0 and center_game.arsenal.magazines[center_game.arsenal.slot]==2, "atlas travel returns to deck without refilling health or ammunition")
+	DirAccess.remove_absolute(center_game.campaign_save_path)
 	var deck: Vector3 = center_game.arena.open_world.base.global_position
 	deck.y += 9.1
 	_expect(center_game.arena.zone_at(deck+Vector3(38,0,0)) == center_game.arena.RangeId.TUTORIAL

@@ -63,7 +63,7 @@ func build(index: int, weapon_name: String, accent: Color) -> Dictionary:
 		_hand_shape(left_hand, true)
 	_add_suit_cuff(left_hand,true,accent_mat)
 	rig.merge(_install_conversion(index, chassis, accent, accent_mat, rig))
-	rig.merge({"model": gun, "chassis": chassis, "offhand": left_hand})
+	rig.merge({"model": gun, "chassis": chassis, "offhand": left_hand, "role": index})
 	if index in [0,1]:
 		rig["reward_shell"] = _build_reward_shell(chassis,index,accent_mat)
 	apply_pose(rig, 0.0, false, 0.0)
@@ -106,15 +106,23 @@ func apply_pose(rig: Dictionary, progress: float, reloading: bool, shot_pose: fl
 			feed.visible = pulse < 0.77
 			feed.position = lower.lerp(feed_home, bring)
 			feed.rotation.x = lerpf(0.70, 0.0, bring)
-			hand.position = lower.lerp(feed_home + Vector3(-0.047, -0.035, 0.025), bring)
+			hand.position = lower.lerp(feed_home + Vector3(-0.047,-0.035,0.025),bring)
+			hand.rotation = Vector3(0.48+bring*0.61,0.10,-0.48-bring*0.40)
 		elif t >= 0.68:
 			hand.position = lower.lerp(hand_rest + Vector3(0.0, 0.0, pump * 0.125), _interval(t, 0.68, 0.87))
 		return
 
 	# Pick up a new visible magazine from below camera after the old one has
 	# cleared frame; the hand then follows the visible bolt/slide motion.
-	var out := Vector3(-0.18, -0.31, 0.055)
-	var incoming := Vector3(-0.27, -0.36, 0.10)
+	var profile := int(rig.get("role",1))
+	var out := Vector3(-0.18,-0.31,0.055)
+	var incoming := Vector3(-0.27,-0.36,0.10)
+	if profile==2: # The sidearm sheds its shorter magazine almost straight down.
+		out = Vector3(-0.072,-0.34,0.11)
+		incoming = Vector3(-0.17,-0.30,0.16)
+	elif profile==3: # The rifle support hand reaches further forward under the receiver.
+		out = Vector3(-0.20,-0.28,-0.10)
+		incoming = Vector3(-0.25,-0.31,-0.16)
 	var touch: Vector3 = feed_home + Vector3(-0.053, -0.045, 0.044)
 	if t < 0.17:
 		hand.position = hand_rest.lerp(touch, _interval(t, 0.0, 0.17))
@@ -137,6 +145,14 @@ func apply_pose(rig: Dictionary, progress: float, reloading: bool, shot_pose: fl
 		hand.position = touch.lerp(contact, _interval(t, 0.68, 0.77))
 		if t > 0.78:
 			hand.position = (contact + Vector3(0.0, 0.0, latch * float(rig["action_travel"]))).lerp(hand_rest, _interval(t, 0.89, 1.0))
+		if profile==3:
+			var unlock := _interval(t,0.71,0.79)-_interval(t,0.88,0.98)
+			moving.rotation.x = -0.94*unlock
+			hand.rotation.x = 0.28-0.91*unlock
+			hand.position.y += 0.036*unlock
+		elif profile==2:
+			var grasp := _interval(t,0.71,0.78)-_interval(t,0.87,0.98)
+			hand.rotation = Vector3(0.28-1.34*grasp,0.36*grasp,-0.48-0.30*grasp)
 
 func apply_pump(rig: Dictionary, progress: float) -> void:
 	var draw := _interval(progress,0.12,0.47)-_interval(progress,0.51,0.91)

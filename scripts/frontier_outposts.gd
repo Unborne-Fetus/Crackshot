@@ -11,6 +11,7 @@ const SIGNAL := 4
 const SERVICE := 5
 const HAZARD := 6
 const CABLE := 7
+const ROOF_GUARD_MASK := preload("res://scripts/fortress_district.gd").ROOF_GUARD_MASK
 
 const INDICATOR_CODE := """
 shader_type spatial;
@@ -32,6 +33,7 @@ var _place: Node3D
 var _boxes: Array = []
 var _rounds: Array = []
 var _colliders: Array = []
+var _roof_guards: Array = []
 var _height: Callable
 var _tint: Color
 
@@ -76,6 +78,7 @@ func build(place: Node3D, index: int, title: String, kind: String, tint: Color, 
 	_boxes.clear()
 	_rounds.clear()
 	_colliders.clear()
+	_roof_guards.clear()
 
 func _roadwork(variant: int) -> void:
 	# Tile at true terrain elevation: painted lanes never create invisible walls.
@@ -128,6 +131,7 @@ func _bay(anchor: Vector3, extent: Vector2, h: float, use: String, entry_side: f
 	var d := extent.y
 	_box(Vector3(w,0.36,d),a+Vector3.DOWN*0.12,DECK)
 	_box(Vector3(w+0.6,0.34,d+0.42),a+Vector3.UP*h,SHELL)
+	_roof_guards.append([Vector3(w+0.6,3.10,d+0.42),a+Vector3.UP*(h+1.75)])
 	_box(Vector3(w+0.55,0.24,0.55),a+Vector3(0,h+0.23,d*0.5),FRAME,false)
 	for i in 3:
 		var x := (i-1)*w*0.31
@@ -138,6 +142,7 @@ func _bay(anchor: Vector3, extent: Vector2, h: float, use: String, entry_side: f
 		# break in the rail rather than a decorative ledge to phase through.
 		var near_side := -signf(a.x)
 		_box(Vector3(3.2,0.34,2.7),a+Vector3(near_side*(w*0.5+1.05),h, d*0.5),DECK)
+		_roof_guards.append([Vector3(3.2,3.10,2.7),a+Vector3(near_side*(w*0.5+1.05),h+1.75,d*0.5)])
 		_box(Vector3(w,0.7,0.16),a+Vector3(0,h+0.52,-d*0.48),FRAME)
 		_box(Vector3(0.16,0.7,d*0.91),a+Vector3(-near_side*w*0.48,h+0.52,0),FRAME)
 		_box(Vector3(1.65,0.76,2.16),a+Vector3(-near_side*w*0.30,h+0.55,-d*0.20),SERVICE)
@@ -296,6 +301,9 @@ func _upper_route(variant: int) -> void:
 	if variant != 2:
 		var x := 15.38 if variant == 0 else -13.2
 		_box(Vector3(3.3,0.32,4.4),Vector3(x,h,-11.1),DECK)
+		# This spur leads outside onto a bay roof; the upper circulation
+		# deck itself stays usable by guards and players.
+		_roof_guards.append([Vector3(3.3,3.1,2.25),Vector3(x,h+1.72,-12.2)])
 		for side: float in [-1,1]:
 			_box(Vector3(0.11,0.56,3.7),Vector3(x+side*1.55,h+0.42,-11.36),FRAME)
 	_sign(Vector3(0,h+1.26,-8.7),"UPPER SPAN / %02d" % (variant+1),0.012)
@@ -466,3 +474,16 @@ func _visibility() -> void:
 		collider.shape = shape
 		collider.transform = item[2]
 		body.add_child(collider)
+	if not _roof_guards.is_empty():
+		var exclusion := StaticBody3D.new()
+		exclusion.name = "FrontierGuardRoofBounds"
+		exclusion.collision_layer = ROOF_GUARD_MASK
+		exclusion.collision_mask = 0
+		for item: Array in _roof_guards:
+			var bounds := BoxShape3D.new()
+			bounds.size = item[0]
+			var shape := CollisionShape3D.new()
+			shape.shape = bounds
+			shape.position = item[1]
+			exclusion.add_child(shape)
+		_place.add_child(exclusion)

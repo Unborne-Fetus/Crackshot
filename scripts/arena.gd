@@ -102,11 +102,14 @@ func build() -> void:
 	_course()
 	_landmarks()
 	_range_ready_bays()
+	_art_range(0)
 	_targets()
 	foundry_room = _section("SentryFoundry",PI*0.5,_deck_origin+Vector3(-115.45,0,0))
 	_robot_range()
+	_art_range(1)
 	tutorial_room = _section("EastTutorial",-PI*0.5,_deck_origin+Vector3(-21.1,0,0))
 	_tutorial()
+	_art_training(false)
 	_tutorial_entry_shutter(-54.91)
 	_room_parent = self
 	_room_transform = Transform3D.IDENTITY
@@ -115,6 +118,7 @@ func build() -> void:
 	_join_deck(_deck_origin.x+26.65,_deck_origin.x+34.1,_deck_origin, "EAST / TUTORIAL")
 	stealth_room = _section("StealthTraining",0.0,_deck_origin)
 	_build_stealth_course()
+	_art_training(true)
 	_room_parent = self
 	_room_transform = Transform3D.IDENTITY
 	_flush_batches()
@@ -405,10 +409,10 @@ func set_ai_active(value: bool) -> void:
 
 func _materials() -> void:
 	mats["foundation"] = _tex("#273842", "ceramic", Vector3(0.40, 0.40, 0.40), 0.83, 0.05, 0.53)
-	mats["floor"] = _tex("#5e6e70", "slab", Vector3(0.24, 0.24, 0.24), 0.81, 0.02, 0.72)
+	mats["floor"] = _tex("#647a7d", "slab", Vector3(0.37, 0.37, 0.37), 0.70, 0.10, 0.58)
 	mats["floor_alt"] = _tex("#414d56", "slab", Vector3(0.40, 0.40, 0.40), 0.82, 0.04, 0.49)
 	mats["concrete"] = _tex("#a3a5a1", "ceramic", Vector3(0.27, 0.27, 0.27), 0.86, 0.0, 0.35)
-	mats["slate"] = _tex("#344e59", "brushed", Vector3(1.0, 1.0, 1.0), 0.69, 0.22, 0.27)
+	mats["slate"] = _tex("#425965", "brushed", Vector3(0.77, 0.77, 0.77), 0.55, 0.31, 0.27)
 	mats["rail"] = _tex("#99a9ae", "brushed", Vector3(1.4, 1.4, 1.4), 0.61, 0.34, 0.18)
 	mats["shell"] = _tex("#ded9c6", "ceramic", Vector3(0.75, 0.75, 0.75), 0.82, 0.0, 0.26)
 	mats["orange"] = _mat("#ec8958", 0.31)
@@ -425,6 +429,49 @@ func _materials() -> void:
 	mats["basalt"] = _tex("#49454a", "ceramic", Vector3(0.54, 0.54, 0.54), 0.94, 0.0, 0.42)
 	mats["dust"] = _mat("#8c7868")
 	mats["ember"] = _mat("#ff9e54", 0.60)
+
+func _art_range(kind: int) -> void:
+	# Each room has a lower key light, overhead baffles and luminous services
+	# in the right transformed room (the old lamps were left at world origin).
+	var max_x := 22.53 if kind==0 else 19.0
+	var accent := "mint" if kind==0 else "ember"
+	var lamp_color := Color("#c7faff") if kind==0 else Color("#ffbc88")
+	var z_values := PackedFloat32Array([-44,-33,-22,-11,0.0] if kind==0 else [-31,-21,-11,-1,8])
+	for z in z_values:
+		_trim(Vector3(max_x * 2.03,0.30,1.27),Vector3(0,10.94,z),"dark")
+		_trim(Vector3(max_x * 1.87,0.135,0.51),Vector3(0,10.71,z),"slate")
+		for x: float in [-max_x*0.59,max_x*0.59]:
+			_trim(Vector3(5.97,0.16,0.53),Vector3(x,10.75,z-0.22),"rail")
+			_trim(Vector3(5.76,0.046,0.26),Vector3(x,10.65,z-0.22),"lum")
+			_trim(Vector3(2.0,0.027,0.074),Vector3(x,10.623,z+0.47),accent)
+			_omni(Vector3(x,8.48,z-0.43),lamp_color,0.76,13.0)
+	for d: float in [-1.0,1.0]:
+		var x := d*max_x
+		_pipe(0.163,43.0,Vector3(x,7.13,-13.35),Vector3(PI*0.5,0,0),"slate")
+		_pipe(0.081,43.0,Vector3(x-d*0.19,7.39,-13.35),Vector3(PI*0.5,0,0),"rail")
+		for z in z_values:
+			_trim(Vector3(0.39,0.79,0.64),Vector3(x,7.13,z),"foundation")
+			_trim(Vector3(0.41,0.071,0.62),Vector3(x,7.48,z),accent)
+			for i in 3:
+				_trim(Vector3(0.087,0.083,0.50),Vector3(x-d*0.23,5.02+float(i)*0.18,z-0.19),"slate")
+			_trim(Vector3(0.34,1.17,0.93),Vector3(x,4.73,z-1.0),"foundation")
+			_trim(Vector3(0.065,0.84,0.11),Vector3(x-d*0.171,4.73,z-0.71),accent)
+
+func _art_training(stealth: bool) -> void:
+	var reach := 13.47 if stealth else 6.58
+	var accent := "violet" if stealth else "mint"
+	var shell := PackedFloat32Array([33,44,55,66,77] if stealth else [-60,-74,-88,-102,-116,-129])
+	var tint := Color("#c1a8ff") if stealth else Color("#a8eee8")
+	for z: float in shell:
+		for side: float in [-1.0,1.0]:
+			var x := side * reach
+			_trim(Vector3(0.25,2.21,1.3),Vector3(x,4.21,z),"foundation")
+			_trim(Vector3(0.041,1.77,1.11),Vector3(x-side*0.133,4.21,z),"rail")
+			for i in 5:
+				_trim(Vector3(0.032,0.048,0.87),Vector3(x-side*0.16,4.72-float(i)*0.24,z),"slate")
+			_trim(Vector3(0.06,0.084,0.93),Vector3(x-side*0.16,3.43,z),accent)
+			_trim(Vector3(0.075,0.115,1.86),Vector3(x-side*0.12,5.68,z),"lum")
+			_omni(Vector3(x-side*0.65,5.27,z),tint,0.45,7.0)
 
 func _lighting() -> void:
 	var settings := Environment.new()
@@ -455,17 +502,14 @@ func _lighting() -> void:
 	_basin_sky.radiance_size = Sky.RADIANCE_SIZE_64
 	_basin_sky.sky_material = material
 	settings.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	settings.ambient_light_color = Color("#b6c9d8")
-	settings.ambient_light_energy = 0.63
+	settings.ambient_light_color = Color("#c1cdda")
+	settings.ambient_light_energy = 0.67
 	var world_env := WorldEnvironment.new()
 	world_env.environment = settings
 	add_child(world_env)
 	_directional(Vector3(-53, -30, 0), Color("#d9efff"), 0.76, true)
 	_directional(Vector3(-26, 151, 0), Color("#ffe1b6"), 0.31, false)
-	_omni(Vector3(1, 8.2, 2.0), Color("#d7fff5"), 0.69, 20.0)
-	_omni(Vector3(-13.4, 4.5, -12.2), Color("#b7caff"), 0.63, 14.5)
-	_omni(Vector3(11.2, 4.8, -21.4), Color("#ffbf94"), 0.53, 15.5)
-	_omni(Vector3(-2.7, 7.8, -41.0), Color("#a9e8fc"), 0.85, 22.0)
+	# Local fixture lights are placed in their actual rotated rooms.
 
 func _directional(angles: Vector3, color: Color, energy: float, shadows: bool) -> void:
 	var lamp := DirectionalLight3D.new()
