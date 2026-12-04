@@ -84,6 +84,25 @@ func _run() -> void:
 	atlas.size = Vector2(1152,2045)
 	expect(atlas._map_rect().size.x>atlas.size.x*.85 and atlas._ui_scale()>2.5,
 		"mobile width fills the logical portrait canvas instead of only half of it")
+	var colony: Vector2 = World.POIS[23][1]
+	var nearby := {"id":&"nearby","title":"Farlight Relay","map":colony+Vector2(70,0),"unlocked":true}
+	atlas.set_waypoints([online,nearby])
+	var site_px := atlas._screen(colony,atlas._map_rect())
+	var relay_px := atlas._waypoint_screen(nearby,atlas._map_rect())
+	expect(atlas._pointer_target(site_px)==Vector2i(-1,23) and atlas._pointer_target(relay_px)==Vector2i(1,-1),
+		"portrait landmark and relay remain individually selectable when their hit areas overlap")
+	var tap := InputEventMouseButton.new()
+	tap.button_index = MOUSE_BUTTON_LEFT
+	tap.pressed = true
+	tap.position = site_px+Vector2(2,3)
+	atlas._gui_input(tap)
+	expect(atlas.navigation_pin.is_equal_approx(colony) and atlas.navigation_pin_title=="Farlight Colony"
+		and atlas._cursor==tap.position and travels.size()==2,"a first tap snaps a named landmark pin, never an accidental fast travel")
+	atlas._gui_input(tap)
+	expect(not atlas.navigation_pin.is_finite() and atlas.navigation_pin_title.is_empty(),"tapping the landmark again clears its name and pin")
+	tap.position = relay_px
+	atlas._gui_input(tap)
+	expect(travels==[&"online",&"online",&"nearby"],"tapping the exact unlocked relay still travels")
 	var wet := 0
 	var false_pond := 0
 	for batch in Atlas.MAP_SIZE:
@@ -112,7 +131,7 @@ func _run() -> void:
 	expect(fitted.ends_with("…") and ThemeDB.fallback_font.get_string_size(fitted,HORIZONTAL_ALIGNMENT_LEFT,-1,13).x<=128.0,
 		"small-screen labels fit without extending off screen")
 	atlas.hide()
-	expect(not click_at(atlas) and travels.size()==2,"hidden atlas does not consume click")
+	expect(not click_at(atlas) and travels.size()==3,"hidden atlas does not consume click")
 	if failures==0:
 		print("CRACKSHOT WAYPOINT ATLAS PASS: accurate courses, fortress footprints, responsive labels and input")
 	quit(0 if failures==0 else 1)

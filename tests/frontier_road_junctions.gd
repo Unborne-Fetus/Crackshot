@@ -17,6 +17,7 @@ func _run() -> void:
 	for i in REPORTS.size():
 		_verify_convergence(world,world._map(REPORTS[i]),i==0,1.0 if i==4 else 2.0)
 	_check_marked_blank_lane(world)
+	_check_streamed_road_handoff(world)
 	if _failures==0:
 		print("CRACKSHOT ROAD JUNCTIONS PASS: all five marked convergences are disjoint and preserve the entire paved footprint")
 	quit(int(_failures>0))
@@ -125,6 +126,60 @@ func _check_marked_blank_lane(world: World) -> void:
 				dashes += 1
 		support += int(world.road_supports_travel(world._world(p,world._rendered_height(p))))
 	_check(support==19 and dashes>=3,"the marked bare lane keeps full road support and has center dashes (%d supported, %d painted)"%[support,dashes])
+
+func _check_streamed_road_handoff(world: World) -> void:
+	# Representative true pavement points from the two recorded sightlines.
+	# The west set straddles the streamed cell edge; the hub set verifies
+	# its shared road never vanishes when the detailed tile takes over.
+	for points: Array in [
+		[Vector2(-357.7772,5102.183),Vector2(-354.9609,5102.444),
+			Vector2(-351.8833,5099.889),Vector2(-350.6057,5101.427)],
+		[Vector2(4.151192,5341.511),Vector2(3.968668,5338.688),Vector2(1.146136,5338.871)],
+	]:
+		var first: Vector2i = world._cell(points[0])
+		var group: Vector2i = world._coarse_key(first)
+		world._build_coarse(group)
+		for pass_number in 3:
+			if pass_number==1:
+				world._ensure_chunk(first)
+				world._flush_detail_transitions()
+			elif pass_number==2:
+				world._forget_chunk(first)
+				world._flush_detail_transitions()
+			var horizon: MeshInstance3D = world._coarse[group]
+			for p: Vector2 in points:
+				var at := world._world(p)
+				var rock := _visible_road_heights(horizon,at)
+				var asphalt := _visible_road_heights(horizon.get_node_or_null("HorizonRoadways"),at)
+				var tile: Node3D = world.chunks.get(world._cell(p))
+				if is_instance_valid(tile):
+					rock.append_array(_visible_road_heights(tile.get_node_or_null("Terrain"),at))
+					asphalt.append_array(_visible_road_heights(tile.get_node_or_null("MaintenanceRoad"),at))
+				_check(rock.size()==1 and asphalt.size()==1 and absf(asphalt[0]-rock[0]-Road.DRAW_BIAS)<.002,
+					"streaming phase %d at %s shows one flush paved layer"%[pass_number,p])
+
+func _visible_road_heights(surface: MeshInstance3D,at: Vector3) -> Array[float]:
+	var heights: Array[float] = []
+	if not is_instance_valid(surface) or not is_instance_valid(surface.mesh):
+		return heights
+	var local := surface.to_local(at)
+	var p := Vector2(local.x,-local.z)
+	var faces := surface.mesh.get_faces()
+	for i in range(0,faces.size(),3):
+		var a := faces[i]
+		var b := faces[i+1]
+		var c := faces[i+2]
+		var sample := p-Vector2(a.x,-a.z)
+		var u := Vector2(b.x-a.x,a.z-b.z)
+		var v := Vector2(c.x-a.x,a.z-c.z)
+		var d := u.cross(v)
+		if absf(d)<.00005:
+			continue
+		var s := sample.cross(v)/d
+		var t := u.cross(sample)/d
+		if s>.00008 and t>.00008 and s+t<.99992:
+			heights.append(surface.global_position.y+a.y+s*(b.y-a.y)+t*(c.y-a.y))
+	return heights
 
 func _same_axis(a: Dictionary,b: Dictionary) -> bool:
 	var anchor: Vector2 = a.line[0]

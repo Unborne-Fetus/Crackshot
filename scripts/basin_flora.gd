@@ -65,15 +65,19 @@ func canopy(kind: int, material: Material) -> Mesh:
 					var lip := pivot+d*.05
 					_blade(mesh,lip,lip+d*.295+Vector3.UP*(.335+.065*sin(i)),side,
 						.084,LEAF[kind],TIP[kind],.084,-.38*cos(i),4)
-		2: # Saltwater filter towers with branching cupped fins.
+		2: # Brine chimneys: bent filter pipes and one torn, ribbed tidal crown.
 			_trunk(mesh,proxy,Vector3(-.04,.34,.04),Vector3(.01,.73,.03),.13,kind)
 			for i in 5:
-				var d := _radial(i,5,.08)
-				var a := d*.075+Vector3.UP*(.08+float(i%2)*.08)
-				var top := d*(.37+.03*(i%3))+Vector3.UP*(.61+float(i%3)*.12)
-				_tube(mesh,a,top,.10,.041,BARK[kind],STEM[kind],6)
-				_bell(mesh,top,top+Vector3.UP*.11+d*.08,.095,.20,kind)
-			_bell(mesh,Vector3(.01,.72,.03),Vector3(.04,.97,.06),.13,.32,kind)
+				var d := _radial(i,5,.20+.14*sin(i*2.3))
+				var side := d.cross(Vector3.UP)
+				var a := d*.061+Vector3.UP*(.09+.065*(i%2))
+				var top := d*float([.27,.34,.31,.35,.29][i])+Vector3.UP*float([.55,.68,.61,.51,.73][i])
+				var elbow := a.lerp(top,.48)-side*.049
+				var axis := (Vector3.UP+d*.68+side*.20).normalized()
+				_filter_stalk(mesh,a,elbow,top,axis,i*.79)
+				_filter_crown(mesh,top,axis,.047,.128+.022*(i%3),.19+.035*(i%2),i*.79,false)
+			_filter_crown(mesh,Vector3(.01,.70,.03),Vector3(-.42,1.0,.21).normalized(),
+				.108,.312,.24,.3,true)
 		3: # Ribbonwoods: layered banners on curved branchlets, with an open trunk.
 			_trunk(mesh,proxy,Vector3(-.02,.35,.03),Vector3(.08,.82,.03),.075,kind)
 			for i in 5:
@@ -260,11 +264,61 @@ func _frond(s: SurfaceTool,a: Vector3,b: Vector3,across: Vector3,width: float,lo
 	_triangle(s,left,b,ridge,hi,hi,lo)
 	_triangle(s,ridge,b,right,lo,hi,hi)
 
-func _bell(s: SurfaceTool,a: Vector3,b: Vector3,small: float,big: float,kind: int) -> void:
-	var ring := b-Vector3.UP*.025
-	_tube(s,a,ring,small,big*.89,STEM[kind],LEAF[kind],8)
-	_tube(s,ring,b,big*.89,big,TIP[kind],TIP[kind],8)
-	_tube(s,b,a+Vector3.UP*.045,big,small*.72,TIP[kind],BARK[kind],8)
+func _filter_stalk(s: SurfaceTool,root: Vector3,elbow: Vector3,tip: Vector3,
+		axis: Vector3,phase: float) -> void:
+	# Shared elbow vertices prevent gaps where independently tilted tubes meet.
+	var frames := [Basis(Quaternion(Vector3.UP,(elbow-root).normalized())),
+		Basis(Quaternion(Vector3.UP,(tip-root).normalized())),
+		Basis(Quaternion(Vector3.UP,axis))]
+	var centers := [root,elbow,tip]
+	var widths := [.094,.063,.047]
+	var pigments := [BARK[2],STEM[2],Color("#44636c")]
+	for row in 2:
+		for i in 4:
+			var a := _radial(i,4,phase)
+			var b := _radial(i+1,4,phase)
+			var a0: Vector3 = centers[row]+frames[row]*a*widths[row]
+			var b0: Vector3 = centers[row]+frames[row]*b*widths[row]
+			var a1: Vector3 = centers[row+1]+frames[row+1]*a*widths[row+1]
+			var b1: Vector3 = centers[row+1]+frames[row+1]*b*widths[row+1]
+			_triangle(s,a0,b0,a1,pigments[row],pigments[row],pigments[row+1])
+			_triangle(s,b0,b1,a1,pigments[row],pigments[row+1],pigments[row+1])
+
+func _filter_crown(s: SurfaceTool,origin: Vector3,axis: Vector3,foot: float,
+		lip: float,rise: float,phase: float,flagship: bool) -> void:
+	# Skin rises into asymmetric gills rather than nested straight cones.
+	# Individual flutes lean away from the shared stalk, with deep tinted cavities.
+	const SIDES := 8
+	var rings: Array[PackedVector3Array] = [PackedVector3Array(),PackedVector3Array(),
+		PackedVector3Array(),PackedVector3Array()]
+	var frame := Basis(Quaternion(Vector3.UP,axis))
+	for i in SIDES:
+		var ray := _radial(i,SIDES,phase)
+		var scallop := 1.0 if i%2==0 else .76
+		var wave := sin(float(i)*TAU/float(SIDES)+phase)
+		rings[0].append(origin+frame*(ray*foot))
+		rings[1].append(origin+frame*(ray*lerpf(foot,lip,.53)+Vector3.UP*(rise*.54)))
+		rings[2].append(origin+frame*(ray*lip*scallop+Vector3.UP*(rise*(1.0+wave*.29+
+			(.14 if i%2==0 else -.17)))))
+		rings[3].append(origin+frame*(ray*foot*.53+Vector3.UP*(rise*.18)))
+	var oxide := Color("#44636c")
+	var wax := Color("#89b5b3")
+	var rim := Color("#bfdbce")
+	var throat := Color("#253f52")
+	for i in SIDES:
+		var n := (i+1)%SIDES
+		var high := rim if i%2==0 else wax
+		var next_high := wax if i%2==0 else rim
+		_triangle(s,rings[0][i],rings[0][n],rings[1][i],oxide,oxide,wax)
+		_triangle(s,rings[0][n],rings[1][n],rings[1][i],oxide,LEAF[2],wax)
+		# Leave narrow gaps in the upper crown, especially the broad top sail.
+		# Real silhouettes and shadows, not alpha-cut materials.
+		if i==5 or (flagship and i==1):
+			continue
+		_triangle(s,rings[1][i],rings[1][n],rings[2][i],LEAF[2],wax,high)
+		_triangle(s,rings[1][n],rings[2][n],rings[2][i],wax,next_high,high)
+		_triangle(s,rings[2][n],rings[3][i],rings[2][i],next_high,throat,high)
+		_triangle(s,rings[2][n],rings[3][n],rings[3][i],next_high,throat,throat)
 
 func _pod(s: SurfaceTool,at: Vector3,radius: float,height: float,kind: int) -> void:
 	_tube(s,at-Vector3.UP*height*.55,at,radius*.20,radius,BARK[kind],LEAF[kind],6)

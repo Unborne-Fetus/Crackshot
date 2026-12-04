@@ -13,6 +13,7 @@ const ANOMALY := Color("#ef9dfa")
 const TOWER_LOCKED := Color("#d5c6aa")
 const TOWER_ONLINE := Color("#96ffe9")
 const WAYPOINT_RADIUS := 15.0
+const SITE_RADIUS := 10.0
 const PIN := Color("#fa8fea")
 
 var terrain: Node3D
@@ -34,6 +35,7 @@ var _route_paths: Array[PackedVector2Array] = []
 var _last_draw_position := Vector3.INF
 var _last_draw_forward := Vector3.INF
 var navigation_pin := Vector2.INF
+var navigation_pin_title := ""
 var travel_loading := false
 
 
@@ -118,27 +120,62 @@ func _activate_waypoint(index: int) -> void:
 	if index>=0 and index<_waypoints.size() and _waypoints[index]["unlocked"]:
 		travel_requested.emit(_waypoints[index]["id"])
 
+func _pointer_target(pointer: Vector2) -> Vector2i:
+	var map := _map_rect()
+	var waypoint := _waypoint_at(pointer)
+	if map.size.x<=0.0 or not map.has_point(pointer):
+		return Vector2i(waypoint,-1)
+	var radius := _ui_scale()*SITE_RADIUS
+	var nearest_at := radius*radius
+	if waypoint>=0:
+		nearest_at = minf(nearest_at,pointer.distance_squared_to(_waypoint_screen(_waypoints[waypoint],map))-.01)
+	var site := -1
+	for i in World.POIS.size():
+		var distance := pointer.distance_squared_to(_screen(World.POIS[i][1],map))
+		if distance<nearest_at:
+			site = i
+			nearest_at = distance
+	# A visually closer site must not activate an overlapping relay by
+	# accident. Ties still go to the explicitly drawn travel marker.
+	return Vector2i(-1,site) if site>=0 else Vector2i(waypoint,-1)
+
 
 func _map_point(screen_position: Vector2, map: Rect2) -> Vector2:
 	var uv := (screen_position-map.position)/map.size
 	return Vector2(uv.x-0.5,1.0-uv.y)*World.SIDE_METERS
 
 
-func _pin_at(pointer: Vector2, waypoint := -1) -> void:
+func _pin_at(pointer: Vector2,waypoint := -1,site := -1) -> void:
 	var map := _map_rect()
-	if not map.has_point(pointer) and waypoint<0:
+	if map.size.x<=0.0 or (not map.has_point(pointer) and waypoint<0 and site<0):
 		return
-	var destination: Vector2 = _waypoints[waypoint]["map"] if waypoint>=0 else _map_point(pointer,map)
-	navigation_pin = Vector2.INF if navigation_pin.distance_to(destination)<World.SIDE_METERS/maxf(map.size.x,1.0)*8.0 else destination
+	var destination := _map_point(pointer,map)
+	var title := ""
+	if waypoint>=0:
+		destination = _waypoints[waypoint]["map"]
+		title = str(_waypoints[waypoint]["title"])
+	elif site>=0:
+		destination = World.POIS[site][1]
+		title = str(World.POIS[site][0]).capitalize()
+	var clear_radius := 1.0 if not title.is_empty() else World.SIDE_METERS/map.size.x*8.0*_ui_scale()
+	if navigation_pin.distance_to(destination)<clear_radius:
+		_clear_pin()
+	else:
+		navigation_pin = destination
+		navigation_pin_title = title
 	queue_redraw()
+
+func _clear_pin() -> void:
+	navigation_pin = Vector2.INF
+	navigation_pin_title = ""
 
 
 func _pointer_action(pointer: Vector2, pin_only: bool) -> void:
-	var waypoint := _waypoint_at(pointer)
-	if not pin_only and waypoint>=0 and _waypoints[waypoint]["unlocked"]:
-		_activate_waypoint(waypoint)
+	var target := _pointer_target(pointer)
+	if not pin_only and target.x>=0 and _waypoints[target.x]["unlocked"]:
+		_activate_waypoint(target.x)
 	else:
-		_pin_at(pointer,waypoint)
+		_pin_at(pointer,target.x,target.y)
 
 
 func navigation_hint(world_position: Vector3, forward: Vector3) -> String:
@@ -164,11 +201,15 @@ func _gui_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseMotion:
 		_use_virtual_cursor = false
+		_cursor = event.position
 		_keyboard_selection = -1
 		queue_redraw()
 	elif event is InputEventMouseButton:
 		accept_event()
 		if event.pressed and event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:
+			_use_virtual_cursor = false
+			_keyboard_selection = -1
+			_cursor = event.position
 			_pointer_action(event.position,event.button_index==MOUSE_BUTTON_RIGHT)
 
 
@@ -202,9 +243,12 @@ func handle_atlas_input(event: InputEvent) -> bool:
 					else:
 						_pin_at(_cursor,_keyboard_selection)
 			KEY_P:
-				_pin_at(_cursor,_keyboard_selection)
+				if _keyboard_selection>=0:
+					_pin_at(_cursor,_keyboard_selection)
+				else:
+					_pointer_action(_cursor,true)
 			KEY_BACKSPACE:
-				navigation_pin = Vector2.INF
+				_clear_pin()
 			_:
 				return false
 		queue_redraw()
@@ -309,6 +353,7 @@ func _draw() -> void:
 	var map := _map_rect()
 	var side := map.size.x
 	var ui := _ui_scale()
+	var target := Vector2i(_keyboard_selection,-1) if _keyboard_selection>=0 else _pointer_target(_cursor)
 	draw_rect(Rect2(Vector2.ZERO, size), Color("#09141d8e"))
 	draw_rect(map.grow(10), Color("#101f28"))
 	draw_texture_rect(_texture, map, false)
@@ -352,20 +397,22 @@ func _draw() -> void:
 		var center := _screen(at, map)
 		var is_village: bool = data[2] == "village"
 		var is_anomaly: bool = data[2] == "anomaly"
-		draw_circle(center, 6.1, Color("#12212a"), true, -1, true)
+		if index==target.y:
+			draw_arc(center,8.5*ui,0,TAU,24,INK,1.4*ui,true)
+		draw_circle(center,6.1*ui,Color("#12212a"),true,-1,true)
 		if index == World.HUB_SITE:
-			draw_circle(center,8.4,Color("#142229"),true,-1,true)
-			draw_arc(center,7.0,0,TAU,24,AQUA,1.5,true)
-			draw_line(center+Vector2(-3,0),center+Vector2(3,0),AQUA,1.5,true)
-			draw_line(center+Vector2(0,-3),center+Vector2(0,3),AQUA,1.5,true)
+			draw_circle(center,8.4*ui,Color("#142229"),true,-1,true)
+			draw_arc(center,7.0*ui,0,TAU,24,AQUA,1.5*ui,true)
+			draw_line(center+Vector2(-3,0)*ui,center+Vector2(3,0)*ui,AQUA,1.5*ui,true)
+			draw_line(center+Vector2(0,-3)*ui,center+Vector2(0,3)*ui,AQUA,1.5*ui,true)
 		elif terrain.is_secured(index):
-			draw_circle(center,4.0,Color("#b1facc"),true,-1,true)
+			draw_circle(center,4.0*ui,Color("#b1facc"),true,-1,true)
 		elif is_village:
-			draw_circle(center, 3.8, AQUA, true, -1, true)
+			draw_circle(center,3.8*ui,AQUA,true,-1,true)
 		elif is_anomaly:
-			draw_colored_polygon(PackedVector2Array([center+Vector2(0,-4),center+Vector2(-4,3),center+Vector2(4,3)]), ANOMALY)
+			draw_colored_polygon(PackedVector2Array([center+Vector2(0,-4)*ui,center+Vector2(-4,3)*ui,center+Vector2(4,3)*ui]),ANOMALY)
 		else:
-			draw_set_transform(center, PI * 0.25)
+			draw_set_transform(center,PI*.25,Vector2.ONE*ui)
 			draw_rect(Rect2(-3.0, -3.0, 6.0, 6.0), AMBER)
 			draw_set_transform(Vector2.ZERO)
 		if side/ui >= 500.0 and (index==World.HUB_SITE or is_village or at.distance_to(player_at) < 1300.0):
@@ -386,8 +433,9 @@ func _draw() -> void:
 	var at := _screen(player_at.clamp(Vector2(-World.HALF, 0), Vector2(World.HALF, World.SIDE_METERS)), map)
 	var forward := -actor.global_basis.z
 	var heading := Vector2(forward.x, forward.z).normalized()
-	draw_circle(at, 8.3, Color("#102027"), true, -1, true)
-	draw_colored_polygon(PackedVector2Array([at + heading * 10.0, at - heading * 4.5 + heading.orthogonal() * 4.0, at - heading * 4.5 - heading.orthogonal() * 4.0]), Color.WHITE)
+	draw_circle(at,8.3*ui,Color("#102027"),true,-1,true)
+	draw_colored_polygon(PackedVector2Array([at+heading*10.0*ui,at+(-heading*4.5+heading.orthogonal()*4.0)*ui,
+		at+(-heading*4.5-heading.orthogonal()*4.0)*ui]),Color.WHITE)
 	var bottom := map.end.y + 30.0*ui
 	var distance_text := "%.0f ft" % (nearest_distance * 3.28084) if nearest_distance < 161.0 else "%.2f mi" % (nearest_distance / 1609.344)
 	var has_legend := side>460.0 and ui==1.0
@@ -408,14 +456,15 @@ func _draw() -> void:
 	draw_string_outline(font,scale_label,"1 MI",HORIZONTAL_ALIGNMENT_LEFT,-1,scale_size,roundi(4.0*ui),Color("#102128"))
 	draw_string(font,scale_label,"1 MI",HORIZONTAL_ALIGNMENT_LEFT,-1,scale_size,INK)
 
-	_draw_waypoints(map,font)
+	_draw_waypoints(map,font,target)
 	if navigation_pin.is_finite():
 		var pin_at := _screen(navigation_pin,map)
-		draw_circle(pin_at,7.0,Color("#131b29"),true,-1,true)
-		draw_arc(pin_at,6.0,0,TAU,24,PIN,2,true)
-		draw_circle(pin_at,2.1,PIN,true,-1,true)
-		draw_string_outline(font,pin_at+Vector2(9,-6),"PIN",HORIZONTAL_ALIGNMENT_LEFT,-1,11,4,Color("#131b29"))
-		draw_string(font,pin_at+Vector2(9,-6),"PIN",HORIZONTAL_ALIGNMENT_LEFT,-1,11,PIN)
+		draw_circle(pin_at,7.0*ui,Color("#131b29"),true,-1,true)
+		draw_arc(pin_at,6.0*ui,0,TAU,24,PIN,2*ui,true)
+		draw_circle(pin_at,2.1*ui,PIN,true,-1,true)
+		var label_at := pin_at+Vector2(9 if pin_at.x<map.end.x-34*ui else -29,-6)*ui
+		draw_string_outline(font,label_at,"PIN",HORIZONTAL_ALIGNMENT_LEFT,-1,roundi(11*ui),roundi(4*ui),Color("#131b29"))
+		draw_string(font,label_at,"PIN",HORIZONTAL_ALIGNMENT_LEFT,-1,roundi(11*ui),PIN)
 	if travel_loading:
 		var card := Rect2(map.get_center()-Vector2(117,23),Vector2(234,46))
 		draw_rect(card,Color("#101f28"))
@@ -423,11 +472,19 @@ func _draw() -> void:
 		draw_string(font,card.position+Vector2(0,29),"PREPARING LANDING",HORIZONTAL_ALIGNMENT_CENTER,card.size.x,15,INK)
 
 
-func _draw_waypoints(map: Rect2,font: Font) -> void:
+func _draw_target_card(map: Rect2,font: Font,title: String,help: String,ink: Color) -> void:
+	var ui := _ui_scale()
+	var left := maxf(8.0,map.position.x-9.0)
+	var width := size.x-left-8.0
+	var heading_size := roundi(13*ui)
+	var help_size := roundi(11*ui)
+	draw_string(font,Vector2(left,map.end.y+51*ui),_fit_text(font,title.to_upper(),width,heading_size),HORIZONTAL_ALIGNMENT_LEFT,-1,heading_size,ink)
+	draw_string(font,Vector2(left,map.end.y+66*ui),_fit_text(font,help,width,help_size),HORIZONTAL_ALIGNMENT_LEFT,-1,help_size,ink)
+
+func _draw_waypoints(map: Rect2,font: Font,target: Vector2i) -> void:
 	var ui := _ui_scale()
 	var captured := _use_virtual_cursor
-	var pointer := _cursor if captured else get_local_mouse_position()
-	var hover := _keyboard_selection if _keyboard_selection>=0 else _waypoint_at(pointer)
+	var hover := target.x
 	for index in _waypoints.size():
 		var point: Dictionary = _waypoints[index]
 		var center := _waypoint_screen(point,map)
@@ -450,20 +507,21 @@ func _draw_waypoints(map: Rect2,font: Font) -> void:
 	if hover>=0 and hover<_waypoints.size():
 		var chosen: Dictionary = _waypoints[hover]
 		var ink := TOWER_ONLINE if chosen["unlocked"] else TOWER_LOCKED
-		var left := maxf(8.0,map.position.x-9.0)
-		var width := size.x-left-8.0
-		var legend := "SELECT TO FAST TRAVEL" if chosen["unlocked"] else "DEFEAT COMMANDER TO UNLOCK · SELECT TO PIN"
-		if width/ui<360.0 and not chosen["unlocked"]:
-			legend = "DEFEAT COMMANDER · SELECT TO PIN"
-		var heading_size := roundi(13*ui)
-		var help_size := roundi(11*ui)
-		draw_string(font,Vector2(left,map.end.y+51*ui),_fit_text(font,str(chosen["title"]).to_upper(),width,heading_size),HORIZONTAL_ALIGNMENT_LEFT,-1,heading_size,ink)
-		draw_string(font,Vector2(left,map.end.y+66*ui),_fit_text(font,legend,width,help_size),HORIZONTAL_ALIGNMENT_LEFT,-1,help_size,ink)
+		var legend := "SELECT TO FAST TRAVEL" if chosen["unlocked"] else "DEFEAT COMMANDER · SELECT TO PIN"
+		_draw_target_card(map,font,str(chosen["title"]),legend,ink)
+	elif target.y>=0:
+		var site: Array = World.POIS[target.y]
+		var kind := "FORTRESS" if target.y in World.FORT_IDS else ("SETTLEMENT" if site[2]=="village" else str(site[2]).to_upper())
+		var pinned := navigation_pin.distance_to(site[1])<1.0
+		_draw_target_card(map,font,str(site[0]),kind+(" · SELECT AGAIN TO CLEAR" if pinned else " · SELECT TO PIN"),PIN if pinned else INK)
+	elif not navigation_pin_title.is_empty():
+		_draw_target_card(map,font,navigation_pin_title,"PINNED · SELECT PIN AGAIN TO CLEAR",PIN)
 	elif not _waypoints.is_empty():
 		var left := maxf(8.0,map.position.x-9.0)
 		var help_size := roundi(12*ui)
 		draw_string(font,Vector2(left,map.end.y+53*ui),_fit_text(font,"SELECT MAP TO PIN · SELECT AGAIN TO CLEAR",size.x-left-8.0,help_size),HORIZONTAL_ALIGNMENT_LEFT,-1,help_size,TOWER_ONLINE)
 	if captured and not _waypoints.is_empty():
+		var pointer := _cursor
 		var trail := PackedVector2Array([pointer,pointer+Vector2(2,13),pointer+Vector2(5,8),pointer+Vector2(11,8)])
 		draw_colored_polygon(trail,Color("#f5f5eb"))
 		draw_polyline(PackedVector2Array([trail[0],trail[1],trail[2],trail[3],trail[0]]),Color("#14212a"),1.3,true)
