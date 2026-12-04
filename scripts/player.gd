@@ -837,7 +837,8 @@ func _wall_climb_normal(heading: Vector3) -> Vector3:
 	for i in hit.get_collision_count():
 		var collider := hit.get_collider(i) as CollisionObject3D
 		var normal := hit.get_normal(i)
-		if is_instance_valid(collider) and (collider.collision_layer & 1)!=0 and absf(normal.y)<0.23 and normal.dot(direction)<-0.57:
+		if is_instance_valid(collider) and not collider.is_in_group(&"basin_boundary") \
+				and (collider.collision_layer & 1)!=0 and absf(normal.y)<0.23 and normal.dot(direction)<-0.57:
 			return Vector3(normal.x,0.0,normal.z).normalized()
 	return Vector3.ZERO
 

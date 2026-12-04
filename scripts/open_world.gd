@@ -2538,6 +2538,7 @@ func _build_boundaries() -> void:
 		[Vector3(0, 210, NORTH),Vector3(SIDE_METERS, 960, 0.4)],
 	]:
 		var body := StaticBody3D.new()
+		body.add_to_group(&"basin_boundary")
 		body.collision_layer = 1
 		body.collision_mask = 0
 		body.position = data[0]

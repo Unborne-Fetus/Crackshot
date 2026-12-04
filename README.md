@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 55 (v0.55.0)
+
+- The invisible Basin map limits still block movement, but no longer act as climbable walls. Normal climbing on real walls is unchanged.
+
 ## Field Test 54 (v0.54.0)
 
 - Prevented a motorcycle fall through solid Basin terrain after a tight foliage collision. A short, capsule-checked recovery keeps the bike on the surface without resetting the player. Normal drops and tunnel routes remain unchanged.
