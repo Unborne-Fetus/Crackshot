@@ -86,6 +86,16 @@ func _run() -> void:
 	expect(ember_body.mesh.get_aabb().size.z>1.9 and grazer_body.mesh.get_aabb().size.z>2.5 and wing_body.mesh.get_aabb().size.x<.55,"sculpted bodies read as a lanky arachnid, heavy grazer and narrow flying insect")
 	for mesh in [ember_body,grazer_body,wing_body]:
 		expect(mesh.material_override is ShaderMaterial and mesh.mesh.get_surface_count()==1 and mesh.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_ON,"all bodies use one textured adaptive-detail surface and one grounding shadow")
+		var arrays: Array = mesh.mesh.surface_get_arrays(0)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		expect(vertices.size()*2<indices.size() and normals.size()==vertices.size(),
+			"sculpts reuse continuous normals and pigment at ring edges instead of per-face stripes")
+		var valid := true
+		for n: Vector3 in normals:
+			valid = valid and n.is_finite() and n.length_squared()>0.98
+		expect(valid,"capped lofts resolve finite unit shading normals")
 	for animal: CharacterBody3D in [ember,grazer,wing]:
 		var faces := 0
 		for component: MeshInstance3D in animal.get_node("FaunaSilhouette").get_children():

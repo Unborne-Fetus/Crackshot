@@ -26,6 +26,10 @@ func _run() -> void:
 	_check(is_equal_approx(level._key_light.light_energy, 0.76) and not level._atmosphere.fog_enabled,
 		"interior restores trusted light and fog settings")
 	var world: Node3D = level.open_world
+	for key in [&"stone_albedo",&"ash_albedo"]:
+		var art := world._terrain_mat.get_shader_parameter(key) as Texture2D
+		_check(art != null and art.get_width()==512 and art.get_image().has_mipmaps(),
+			"terrain uses authored mipmapped %s at fixed Web budget"%key)
 	var mesh := Geology.arch(108.0,86.0,23.0,0.0,0.0,7393,Color("#aa825e"))
 	var data := mesh.surface_get_arrays(0)
 	_check(mesh.get_faces().size() == 1080 and mesh.get_aabb().size.y > 85.0,
@@ -64,6 +68,7 @@ func _run() -> void:
 			up.hit_back_faces = true
 			var ceiling := world.get_world_3d().direct_space_state.intersect_ray(up)
 			_check(not ceiling.is_empty() and ceiling.collider == node,"arch crown has fitted collision")
+	await _check_terrain_stitch(world)
 	# Additional tunnel details remain instanced and don't add invisible constraints.
 	var land := Landscape.new()
 	var rock := SurfaceTool.new()
@@ -77,3 +82,33 @@ func _run() -> void:
 	if failures==0:
 		print("CRACKSHOT FIELD ART PASS: six fitted landforms, near haze, restored indoor light, and batched tunnel detail")
 	quit(0 if failures==0 else 1)
+
+func _check_terrain_stitch(world: Node3D) -> void:
+	var key: Vector2i = world._cell(World.HUB_MAP+Vector2(-415,214))
+	var right := key+Vector2i(1,0)
+	world._ensure_chunk(key)
+	world._ensure_chunk(right)
+	var left_mesh: Array = world.chunks[key].get_node("Terrain").mesh.surface_get_arrays(0)
+	var right_mesh: Array = world.chunks[right].get_node("Terrain").mesh.surface_get_arrays(0)
+	var width := World.SUBDIVISIONS+1
+	for i in width:
+		var lv: Vector3 = left_mesh[Mesh.ARRAY_VERTEX][i*width+width-1]
+		var rv: Vector3 = right_mesh[Mesh.ARRAY_VERTEX][i*width]
+		var ln: Vector3 = left_mesh[Mesh.ARRAY_NORMAL][i*width+width-1]
+		var rn: Vector3 = right_mesh[Mesh.ARRAY_NORMAL][i*width]
+		_check(absf(lv.y-rv.y)<.0007 and ln.dot(rn)>.9997,"fine terrain slope is seamless at shared sample %d"%i)
+	var start: Vector2 = world._origin(right)
+	var stitch := SurfaceTool.new()
+	stitch.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var count: int = world._stitch_coarse_cell(stitch,start,start,Vector2.ONE*World.CELL/World.COARSE_RESOLUTION,
+		[true,false,false,false],0)
+	var rim: PackedVector3Array = stitch.commit().surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	_check(count>24 and count<140,"stitched horizon costs only a bounded strip of triangles")
+	for i in width:
+		var expected: Vector3 = right_mesh[Mesh.ARRAY_VERTEX][i*width]
+		var found := false
+		for v: Vector3 in rim:
+			if v.distance_to(expected)<.001:
+				found = true
+				break
+		_check(found,"horizon transition meets fine vertex %d exactly"%i)

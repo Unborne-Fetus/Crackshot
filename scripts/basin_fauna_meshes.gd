@@ -23,14 +23,18 @@ static func _surface() -> SurfaceTool:
 	return surface
 
 static func _finish(surface: SurfaceTool) -> ArrayMesh:
-	surface.generate_normals()
 	surface.index()
 	return surface.commit()
 
 static func _tri(surface: SurfaceTool,a: Vector3,b: Vector3,c: Vector3,tint: Color) -> void:
-	surface.set_color(tint)
+	var normal := (c-a).cross(b-a).normalized()
 	for p: Vector3 in [a,b,c]:
-		surface.add_vertex(p)
+		_vertex(surface,p,normal,tint)
+
+static func _vertex(surface: SurfaceTool,point: Vector3,normal: Vector3,tint: Color) -> void:
+	surface.set_color(tint)
+	surface.set_normal(normal)
+	surface.add_vertex(point)
 
 ## Capped, closed taper along a bent spine. Broad and tall profiles can
 ## differ at each rib. A controlled offset lets the plates look eroded,
@@ -51,13 +55,32 @@ static func _loft(surface: SurfaceTool,points: Array, widths: Array, heights: Ar
 			var wear := 1.0 + distort * (cos(float(i*79 + j*139 + seed*83))*.74 + sin(float(j*270+i*43))*.26)
 			vertices.append(Vector3(points[i]) + right*cos(t)*float(widths[i])*wear + up*sin(t)*float(heights[i])*wear)
 		rings.append(vertices)
+	# Author smooth attributes once per profile vertex. Varying the color on
+	# each triangle before SurfaceTool generated normals split the vertices
+	# into stripes. Reuse the same color and normal even on the wrap seam.
+	var normals: Array[PackedVector3Array] = []
+	var pigments: Array[PackedColorArray] = []
+	for i in rings.size():
+		var nn := PackedVector3Array()
+		var cc := PackedColorArray()
+		for j in sides:
+			var around := rings[i][(j+1)%sides]-rings[i][posmod(j-1,sides)]
+			var along := rings[mini(i+1,rings.size()-1)][j]-rings[maxi(0,i-1)][j]
+			var radial := rings[i][j]-Vector3(points[i])
+			var normal := around.cross(along).normalized()
+			if normal.dot(radial)<0:
+				normal = -normal
+			nn.append(normal)
+			var shade := .47 + .34*normal.y + .048*sin(float(i)*1.14+float(j)*.62+float(seed))
+			cc.append(underside.lerp(top,clampf(shade,.05,.95)))
+		normals.append(nn)
+		pigments.append(cc)
 	for i in rings.size()-1:
 		for j in sides:
 			var nxt := (j+1)%sides
-			var shade := (.5+.5*sin(TAU*float(j+1)/float(sides)))*(.90+.10*sin(float(i)*3.31))
-			var tint := underside.lerp(top,shade)
-			_tri(surface,rings[i][j],rings[i+1][j],rings[i+1][nxt],tint)
-			_tri(surface,rings[i][j],rings[i+1][nxt],rings[i][nxt],tint)
+			for id: Vector2i in [Vector2i(i,j),Vector2i(i+1,j),Vector2i(i+1,nxt),
+				Vector2i(i,j),Vector2i(i+1,nxt),Vector2i(i,nxt)]:
+				_vertex(surface,rings[id.x][id.y],normals[id.x][id.y],pigments[id.x][id.y])
 	for j in sides:
 		var nxt := (j+1)%sides
 		_tri(surface,points[0],rings[0][j],rings[0][nxt],underside)
@@ -78,26 +101,34 @@ static func _ellipsoid(surface: SurfaceTool,center: Vector3,dim: Vector3,top: Co
 static func _emberback() -> Dictionary:
 	var body := _surface()
 	var lum := _surface()
-	var shell := Color("#4a3935")
-	var underside := Color("#261e19")
-	var tissue := Color("#825044")
-	var copper := Color("#a68265")
+	var shell := Color("#63584b")
+	var underside := Color("#2b2b29")
+	var tissue := Color("#653e35")
+	var copper := Color("#b17a59")
 	var hot := Color("#f9b25d")
 	_loft(body,[Vector3(0,.76,1.02),Vector3(0,.88,.68),Vector3(0,.92,.27),Vector3(0,.77,-.16),Vector3(0,.63,-.45)],
 		[.06,.43,.46,.32,.22],[.04,.30,.41,.26,.19],shell,underside,14,.08,19)
 	_loft(body,[Vector3(0,.73,-.10),Vector3(0,.66,-.40),Vector3(0,.55,-.69),Vector3(0,.48,-.82)],
 		[.16,.33,.25,.08],[.14,.28,.20,.08],tissue,underside,13,.13,22)
-	# Wet radial jaw, longer segmented pincers under an armored brow.
+	# Meridian field name is Emberback: a transverse heat vent and broad
+	# heat shield crown, not a spider with a literal row of conventional eyes.
+	_loft(body,[Vector3(0,.67,-.37),Vector3(0,.75,-.58),Vector3(0,.71,-.76),Vector3(0,.62,-.87)],
+		[.21,.42,.35,.12],[.12,.13,.10,.026],shell.lerp(copper,.38),underside,12,.062,92)
 	for side: float in [-1.0,1.0]:
-		_loft(body,[Vector3(side*.25,.51,-.56),Vector3(side*.32,.44,-.78),Vector3(side*.28,.32,-.94),Vector3(side*.13,.31,-1.02)],
-			[.12,.08,.052,.004],[.12,.074,.035,.004],copper,tissue,8,.13,5)
+		_loft(body,[Vector3(side*.25,.51,-.56),Vector3(side*.35,.48,-.72),Vector3(side*.34,.38,-.89),Vector3(side*.19,.34,-1.02)],
+			[.12,.106,.077,.006],[.106,.09,.05,.005],copper,tissue,9,.08,5)
 		for n in 3:
-			_ellipsoid(lum,Vector3(side*(.20+.034*n),.679-.045*n,-.734+.074*n),Vector3(.036-.004*n,.025,.047-.005*n),hot,Color("#b14725"),n)
-		for n in 5:
-			var z := .82-.195*float(n)
-			_loft(body,[Vector3(side*.16,.94,z+.10),Vector3(side*.26,1.16+.05*n,z),
-				Vector3(side*.08,1.25+.043*n,z-.06),Vector3(side*.018,1.34+.035*n,z-.02)],
-				[.13,.22,.12,.008],[.065,.12,.08,.009],shell.lerp(copper,.16+.05*n),underside,8,.16,n)
+			var at := Vector3(side*(.13+.071*n),.626+.012*n,-.825+.047*n)
+			_loft(lum,[at,at+Vector3(side*.043,.005,.009)],[.012,.009],[.014,.008],hot,Color("#be6334"),6,.04,n)
+		for n in 3:
+			var z: float = [.72,.37,.03][n]
+			var bank := 1.06+float(n)*.05
+			var fragment := .035*side*(float(n)-1.0)
+			_loft(body,[Vector3(side*.29,.76,z+.22),Vector3(side*.31,bank,z+.055),
+				Vector3(side*.22,bank+.16+fragment,z-.033),Vector3(side*.03,bank+.20+fragment,z-.16)],
+				[.094,.19,.14,.012],[.065,.13,.08,.010],shell.lerp(copper,.16+.07*n),underside,11,.10,n)
+			var vent := Vector3(side*.30,bank-.092,z-.13)
+			_loft(lum,[vent,vent+Vector3(side*.087,-.026,-.038)],[.009,.005],[.016,.004],hot,Color("#b75d3d"),6,.04,n)
 	var limbs := []
 	for row in 2:
 		for side: float in [-1.0,1.0]:
@@ -107,14 +138,18 @@ static func _emberback() -> Dictionary:
 				var z := .22-.44*pair
 				var front := row==1
 				var reach := (.62+.095*pair)*side
-				var knee := Vector3(reach,.60+.11*float(front),z*(1.2 if front else 1.4))
-				var ankle := Vector3(reach*1.30,-.40,z*2.1 + (.10 if not front else -.10))
+				var knee := Vector3(reach,.49+.085*float(front),z*(1.30 if front else 1.46))
+				var heel := Vector3(reach*1.20,-.29,z*2.05 + (.11 if not front else -.11))
 				var origin := Vector3(-side*.06,.02,z)
-				var tip := ankle+Vector3(side*.064,-.278,-.08)
-				_loft(limb,[origin,origin.lerp(knee,.31),knee,ankle,tip],
-					[.14,.12,.082,.041,.007],[.13,.097,.095,.048,.008],shell,underside,9,.11,row*7+pair)
-				_loft(limb,[knee+Vector3(side*.015,-.092,0),knee+Vector3(side*.018,.028,0),knee+Vector3(side*.02,.14,z*.38)],
-					[.051,.105,.007],[.045,.093,.008],copper,tissue,7,.10,pair)
+				var front_tip := heel+Vector3(side*.108,-.395,-.13)
+				_loft(limb,[origin,origin.lerp(knee,.34),knee,heel.lerp(knee,.4),heel,front_tip],
+					[.137,.156,.111,.109,.067,.017],[.12,.118,.105,.073,.047,.019],shell,underside,10,.066,row*7+pair)
+				_loft(limb,[origin.lerp(knee,.30),knee+Vector3(-side*.033,.075,0),
+					knee+Vector3(side*.042,-.02,z*.29),heel.lerp(knee,.53)],
+					[.086,.112,.089,.015],[.050,.067,.053,.017],copper.lerp(shell,.35),tissue,8,.06,pair)
+				_loft(limb,[heel,front_tip+Vector3(-side*.031,.01,.028),front_tip+Vector3(-side*.10,-.008,-.015)],
+					[.040,.032,.008],[.032,.021,.008],shell,underside,7,.08,pair)
+
 			limbs.append([_finish(limb),pivot])
 	return {"body":_finish(body),"light":_finish(lum),"limbs":limbs}
 
@@ -133,19 +168,29 @@ static func _glasshorn() -> Dictionary:
 		[.22,.42,.37,.26,.16],[.23,.34,.26,.17,.12],slate,throat,13,.08,2)
 	_loft(body,[Vector3(0,.61,-.85),Vector3(0,.47,-1.06),Vector3(0,.43,-1.32)],
 		[.24,.29,.16],[.075,.112,.036],jade,throat,11,.13,32)
-	# Very broad rock scutes, sloped toward the coat like eroded shale.
-	for index in 6:
-		var z := .92-.235*float(index)
-		var peak := .98 + .46*sin(float(index+1)*PI/8.0)
-		_loft(body,[Vector3(-.13,peak-.29,z+.21),Vector3(0,peak-.15,z+.03),Vector3(.03,peak,z-.09),
-			Vector3(-.025,peak-.16,z-.24)],[.20,.42,.32,.13],[.15,.24,.17,.08],
-			limestone.lerp(slate,float(index%3)*.18),throat,8,.17,index*24)
-		for side: float in [-1.0,1.0]:
-			_loft(body,[Vector3(side*.30,peak-.23,z+.1),Vector3(side*.51,peak-.36,z),
-				Vector3(side*.59,peak-.48,z-.14)],[.12,.19,.047],[.12,.17,.061],
-				slate.lerp(limestone,.28),jade,9,.11,index+2)
-	_loft(body,[Vector3(0,.71,-.96),Vector3(0,.89,-1.14),Vector3(0,1.17,-1.33),Vector3(.035,1.42,-1.37)],
-		[.21,.16,.086,.009],[.22,.14,.072,.009],horn,slate,10,.19,31)
+	# A few overlapping armor saddles and an exposed flank. Electric-glass
+	# prongs frame the snout; the silhouette is not a generic rock rhino.
+	for index in 4:
+		var z: float = [.81,.44,.04,-.34][index]
+		var peak: float = [1.17,1.37,1.36,1.22][index]
+		var shift: float = [-.037,.018,-.06,.027][index]
+		_loft(body,[Vector3(shift-.12,peak-.27,z+.24),Vector3(shift,peak-.13,z+.08),
+			Vector3(shift+.02,peak,z-.08),Vector3(shift-.02,peak-.17,z-.26)],
+			[.24,.50-absf(shift),.34,.08],[.13,.17,.16,.04],
+			limestone.lerp(slate,.36+.09*float(index%3)),jade,11,.085,21+index*24)
+	for side: float in [-1.0,1.0]:
+		for index in 2:
+			var z: float = [.60,-.29][index]+side*.044
+			_loft(body,[Vector3(side*.35,1.12,z-.11),Vector3(side*.56,.98,z),
+				Vector3(side*.64,.89,z-.16),Vector3(side*.61,.77,z-.26)],
+				[.085,.19,.145,.025],[.10,.105,.09,.025],slate.lerp(limestone,.29),jade,10,.079,index+4)
+		_loft(body,[Vector3(side*.16,.72,-1.01),Vector3(side*.27,.83,-1.15),
+			Vector3(side*.36,1.025,-1.31),Vector3(side*.38,1.22+side*.06,-1.39)],
+			[.135,.103,.070,.006],[.115,.098,.067,.008],horn.lerp(Color("#aac1ad"),.47),jade,10,.095,31+int(side))
+		var glint := Vector3(side*.379,1.124+side*.062,-1.345)
+		_loft(lum,[glint,glint+Vector3(side*.01,.051,-.021)],[.015,.008],[.012,.006],
+			Color("#a0cab4"),Color("#799e8c"),6,.052,41)
+
 	for side: float in [-1.0,1.0]:
 		_loft(body,[Vector3(side*.32,.77,-.74),Vector3(side*.46,.76,-.85),Vector3(side*.45,.54,-1.03)],
 			[.15,.11,.013],[.19,.105,.017],horn,slate,9,.13,69)

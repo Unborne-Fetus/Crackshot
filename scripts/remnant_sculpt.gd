@@ -44,7 +44,14 @@ static func _draw(s: SurfaceTool, key: String, shape: int, side: float, coarse: 
 		"BuriedMask":
 			# Sloped occiput and jaw tucked under an angular protective brow.
 			_loft(s,[Vector4(-.072,.020,.046,-.057),Vector4(-.035,.091,.096,-.029),Vector4(.036,.116,.133,.003),Vector4(.121,.145,.142,.030),Vector4(.194,.127,.107,.058),Vector4(.249,.046,.042,.101)],Vector3.ZERO,Vector3(1.0+(shape-1)*.08,1,1),Vector3(-.19,.012,0),HIDE.lerp(dye,.22),12,45)
-			_shell(s,Vector3(0,.108,-.115),Vector3(.137,.040,.053),Vector3(.11,0,0),BONE.lerp(dye,.16),55)
+			# The orbit is recessed under a hood with three distinct brows; the
+			# scout's fork, the seer's sharp center and the bulwark's low visor.
+			var arch: float = [.042,.050,.036][shape]
+			_shell(s,Vector3(0,.109,-.115),Vector3(.139+.013*shape,arch,.059),
+				Vector3(.11+.12*shape,0,0),BONE.lerp(dye,.16),55)
+			if shape==1 and not coarse:
+				_hook(s,Vector3(0,.150,-.112),Vector3(0,.202,-.132),Vector3(0,.231,-.119),
+					.042,dye.lerp(CREST,.31),69)
 			for flank: float in [-1,1]:
 				_shell(s,Vector3(flank*.089,.013,-.115),Vector3(.042,.067,.046),Vector3(-.27,flank*.19,flank*.31),BONE.lerp(dye,.24),47+int(flank))
 				_shell(s,Vector3(flank*.107,.168,.052),Vector3(.041,.091,.114),Vector3(-.40,flank*.14,flank*-.36),EDGE.lerp(dye,.35),51)
@@ -121,18 +128,27 @@ static func _loft(s: SurfaceTool,bands: Array[Vector4],at: Vector3,stretch: Vect
 static func _faces(s: SurfaceTool,rings: Array[PackedVector3Array],ink: Color,seed_value: int) -> void:
 	var sides := rings[0].size()
 	var steps := rings.size()-1
+	var pigments: Array[PackedColorArray] = []
+	var shade := ink.darkened(.16).lerp(SHAFT,.22)
+	for i in rings.size():
+		var row := PackedColorArray()
+		for j in sides:
+			var theta := TAU * j / float(sides)
+			var progression := float(i)/float(steps)
+			var wear := .5+.5*sin(theta*2.0 + progression*2.7 + float(seed_value)*.36)
+			var pigment := shade.lerp(ink,.41+.39*progression).lerp(CREST,wear*.06)
+			pigment.a=1.0
+			row.append(pigment)
+		pigments.append(row)
 	for i in steps:
 		for j in sides:
 			var nxt := (j+1)%sides
-			var variation := .87 + (.5+.5*sin(float((i+3)*(j+1)+seed_value)*10.73))*.23
-			var dirt := ink.darkened(.19).lerp(SHAFT,.25)
-			var upper := dirt.lerp(ink, float(i+1)/float(steps)*.64).lerp(CREST,(variation-.86)*.38)
-			for vertex: Vector3 in [rings[i][j],rings[i][nxt],rings[i+1][nxt],rings[i][j],rings[i+1][nxt],rings[i+1][j]]:
-				var pigment := upper * variation
-				pigment.a = 1.0
-				s.set_color(pigment)
+			for vertex: Vector2i in [Vector2i(i,j),Vector2i(i,nxt),Vector2i(i+1,nxt),
+				Vector2i(i,j),Vector2i(i+1,nxt),Vector2i(i+1,j)]:
+				s.set_color(pigments[vertex.x][vertex.y])
 				s.set_smooth_group(0)
-				s.add_vertex(vertex)
+				s.add_vertex(rings[vertex.x][vertex.y])
+
 	for i in [0,steps]:
 		var avg := Vector3.ZERO
 		for v in rings[i]:

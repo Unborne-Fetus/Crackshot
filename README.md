@@ -4,6 +4,13 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 29 (v0.29.0)
+
+- Replaced the Basin’s high-contrast procedural stripes with original basalt and ash-grit textures. Slopes use world-space mapping, and distant terrain now joins the same edge vertices as playable terrain instead of using overlapping skirts.
+- Kept the ringed sky and teal/copper light. Added wispy high clouds, more distinct cloud shading, and finer detail in the planet and rings.
+- Reshaped Emberback and Glasshorn, and refined the three Remnant masks. Creature collision and encounter behavior are unchanged.
+- Terrain source assets: `art/ashfall_basalt.png` (weathered iron basalt with shallow chips) and `art/ashfall_grit.png` (compacted ash with embedded graphite and oxide grains), generated with the built-in image tool and prepared as 512-pixel mipmapped material maps.
+
 ## Field Test 28 browser update (v0.28.1)
 
 - Web starts in stages and loads the same prebuilt road, tunnel, and fort index as desktop, before activating the 3D view on Deploy. The loader reports slow starts and lost graphics contexts instead of silently leaving a black canvas.

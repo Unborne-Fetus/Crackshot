@@ -18,6 +18,8 @@ const WEB_INDEX_FIELDS := [&"_peak_bins",&"_basin_bins",&"_trail_bins",&"_site_b
 	&"_road_bends",&"_route_bins",&"_route_feature_bins",&"_route_feature_positions",&"_proxy_bins"]
 const GEOLOGY = preload("res://scripts/basin_geology.gd")
 const GroundShader = preload("res://shaders/basin_ground.gdshader")
+const STONE_ALBEDO = preload("res://art/ashfall_basalt.png")
+const ASH_ALBEDO = preload("res://art/ashfall_grit.png")
 const Guard = preload("res://scripts/enemy.gd")
 const Commander = preload("res://scripts/commander.gd")
 const SIDE_METERS := 1609.344 * sqrt(40.0)
@@ -120,10 +122,10 @@ const PEAKS := [
 ]
 const REGION_NAMES := ["HOLLOW PASS","PRISM BASIN","THE CHITIN REEF","AUBERGINE SHELF","THE BLISTERED SEA","BLACK HALO"]
 const BIOME_BASE := [
-	Color("#655046"), Color("#4f3343"), Color("#254d56"), Color("#4b4653"), Color("#7f3c31"), Color("#383045"),
+	Color("#625a52"), Color("#4a4048"), Color("#334f58"), Color("#4f4b54"), Color("#70443a"), Color("#3c3846"),
 ]
 const BIOME_HIGH := [
-	Color("#bb9a66"), Color("#b77b7c"), Color("#63a39f"), Color("#a5947c"), Color("#d78f53"), Color("#776c92"),
+	Color("#a49784"), Color("#9e7479"), Color("#659499"), Color("#938886"), Color("#b78366"), Color("#797891"),
 ]
 const BIOME_GLOW := [
 	Color("#ffb876"), Color("#c486ff"), Color("#7deafb"), Color("#ff8bd4"), Color("#ffc768"), Color("#c8a8ff"),
@@ -185,6 +187,7 @@ var _site_heights: PackedFloat32Array
 var _sign_links: Dictionary = {}
 var _empty: Array = []
 var _terrain_mat: ShaderMaterial
+var _roadbed_mat: ShaderMaterial
 var _roads: Dictionary = {}
 var _tunnels: Array[Dictionary] = []
 var _tunnel_bins: Dictionary = {}
@@ -243,6 +246,12 @@ func initialize(yield_frames: bool=false) -> void:
 		_index_landscape()
 	_terrain_mat = ShaderMaterial.new()
 	_terrain_mat.shader = GroundShader
+	_terrain_mat.set_shader_parameter(&"stone_albedo",STONE_ALBEDO)
+	_terrain_mat.set_shader_parameter(&"ash_albedo",ASH_ALBEDO)
+	_roadbed_mat = ShaderMaterial.new()
+	_roadbed_mat.shader = FIELD_FINISH
+	_roadbed_mat.set_shader_parameter(&"finish",4)
+	_roadbed_mat.set_shader_parameter(&"instanced_color",true)
 	for i in 2:
 		var mesh := BoxMesh.new()
 		var material := _mat(Color.WHITE,0.77)
@@ -1059,13 +1068,8 @@ func _ground_color(p: Vector2, h: float, key: Vector2i, near: bool=true) -> Colo
 	var fort := fort_index_at(p)
 	if fort>=0:
 		return BIOME_BASE[biome].lerp(Color("#76716a"),0.52+mottled*0.16)
-	var shade := 0.22+mottled*0.45
-	if h > 70.0:
-		# Tilted mineral bands lend cliffs a visible cross-section instead
-		# of a single texture stretched over every elevation.
-		var stratum := sin(h*0.28+p.x*0.011+p.y*0.0027)
-		shade += smoothstep(-0.26,0.72,stratum)*0.27
-		shade += smoothstep(98.0,320.0,h)*0.16
+	var drift := _noise.get_noise_2d(p.x*0.32+37.0,p.y*0.37-148.0)*0.5+0.5
+	var shade := 0.34+drift*0.27+mottled*0.12+smoothstep(95.0,420.0,h)*0.11
 	if h<WATER_LEVEL+2.4 and _water_depth(p,key)>0.0:
 		var wet := Color("#497579").lerp(Color("#aac7ac"),mottled*0.52)
 		return wet.lerp(Color("#be9b70"),smoothstep(WATER_LEVEL-0.3,WATER_LEVEL+2.4,h)*0.68)
@@ -1075,7 +1079,7 @@ func _ground_color(p: Vector2, h: float, key: Vector2i, near: bool=true) -> Colo
 			return BIOME_BASE[biome].lerp(Color("#9b8372"),(1.0-smoothstep(4,10.5,dist))*0.42)
 	var base: Color = BIOME_BASE[biome].lerp(BIOME_HIGH[biome],clampf(shade,0.0,1.0))
 	var mineral := _noise.get_noise_2d(p.x*1.42-77.0,p.y*1.17+85.0)
-	return base.lerp(Color("#282931"),smoothstep(0.12,0.45,mineral)*0.50)
+	return base.lerp(Color("#3e4245"),smoothstep(0.16,0.48,mineral)*0.17)
 
 func update_view(player_position: Vector3, ai_enabled: bool) -> void:
 	var mapped := _map(player_position)
@@ -1280,7 +1284,6 @@ func _build_coarse(key: Vector2i) -> void:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var vertex_count := 0
-	var skirt_faces := PackedVector3Array()
 	var horizon_roads := []
 	for ky in COARSE_GROUP_SIZE:
 		for kx in COARSE_GROUP_SIZE:
@@ -1290,6 +1293,12 @@ func _build_coarse(key: Vector2i) -> void:
 			var origin := _origin(cell)
 			var local := origin-start
 			var step := Vector2(minf(CELL,HALF-origin.x),minf(CELL,SIDE_METERS-origin.y))/COARSE_RESOLUTION
+			var borders := [chunks.has(cell+Vector2i(-1,0)),chunks.has(cell+Vector2i(1,0)),
+				chunks.has(cell+Vector2i(0,-1)),chunks.has(cell+Vector2i(0,1))]
+			if true in borders:
+				vertex_count += _stitch_coarse_cell(surface,origin,start,step,borders,vertex_count)
+				horizon_roads.append_array(_roads.get(cell,_empty))
+				continue
 			for y in COARSE_RESOLUTION + 1:
 				for x in COARSE_RESOLUTION + 1:
 					var delta := Vector2(x,y)*step
@@ -1306,23 +1315,7 @@ func _build_coarse(key: Vector2i) -> void:
 					var stride := COARSE_RESOLUTION + 1
 					for index: int in [0,stride,1,stride,stride+1,1]:
 						surface.add_index(a+index)
-			# The skirt smooths a narrow resolution gap next to an authored
-			# hillside or a newly streamed high-resolution chunk.
-			for edge in 4:
-				var neighbor: Vector2i = [Vector2i(-1,0),Vector2i(1,0),Vector2i(0,-1),Vector2i(0,1)][edge]
-				var outside := cell + neighbor
-				if not chunks.has(outside):
-					continue
-				for k in COARSE_RESOLUTION:
-					var a := Vector2(k, 0 if edge==2 else COARSE_RESOLUTION) if edge>=2 else Vector2(0 if edge==0 else COARSE_RESOLUTION,k)
-					var b := a + (Vector2.RIGHT if edge>=2 else Vector2.DOWN)
-					var pair := PackedVector3Array()
-					for p: Vector2 in [a,b]:
-						var t := local + p*step
-						var h := maxf(_raw_height(start+t),WATER_LEVEL)-0.20
-						pair.append(Vector3(t.x,h,-t.y))
-					if absf(pair[0].y-pair[1].y)>0.3:
-						skirt_faces.append_array(PackedVector3Array([pair[0],pair[1],pair[0]-Vector3.UP*9,pair[1],pair[1]-Vector3.UP*9,pair[0]-Vector3.UP*9]))
+
 			vertex_count += (COARSE_RESOLUTION + 1)*(COARSE_RESOLUTION + 1)
 			horizon_roads.append_array(_roads.get(cell,_empty))
 	# Paint recognizable connected corridors from overlooks, not only near
@@ -1339,16 +1332,44 @@ func _build_coarse(key: Vector2i) -> void:
 			surface.add_vertex(Vector3(local.x,_interpolated_height(q,COARSE_RESOLUTION,true)+0.95,-local.y))
 			surface.add_index(vertex_count)
 			vertex_count += 1
-	for corner: Vector3 in skirt_faces:
-		surface.set_color(Color("#745970"))
-		surface.add_vertex(corner)
-		surface.add_index(vertex_count)
-		vertex_count += 1
 	if vertex_count > 0:
 		surface.generate_normals()
 		node.mesh = surface.commit()
 	else:
 		node.mesh = null
+
+# Stitch the full fine edge into the adjacent coarse tile instead of
+# covering gaps with a vertical curtain. Shared positions use the real terrain,
+# including road/tunnel cuts, never interpolation through the fine shoreline.
+func _stitch_coarse_cell(surface: SurfaceTool,origin: Vector2,start: Vector2,step: Vector2,
+		borders: Array,first: int) -> int:
+	var emitted := 0
+	var ratio := SUBDIVISIONS / COARSE_RESOLUTION
+	var extent := float(COARSE_RESOLUTION)
+	for y in COARSE_RESOLUTION:
+		for x in COARSE_RESOLUTION:
+			var tile := Vector2(x,y)
+			var corners := [tile,tile+Vector2.DOWN,tile+Vector2.ONE,tile+Vector2.RIGHT]
+			var rim: Array[Vector2] = []
+			var shares := [borders[0] and x==0,borders[3] and y==COARSE_RESOLUTION-1,
+				borders[1] and x==COARSE_RESOLUTION-1,borders[2] and y==0]
+			for i in 4:
+				var count: int = ratio if shares[i] else 1
+				for j in count:
+					rim.append((corners[i] as Vector2).lerp(corners[(i+1)%4],float(j)/float(count)))
+			for i in rim.size():
+				for p: Vector2 in [tile+Vector2(0.5,0.5),rim[i],rim[(i+1)%rim.size()]]:
+					var shared: bool = (is_zero_approx(p.x) and borders[0]) or (is_equal_approx(p.x,extent) and borders[1]) \
+						or (is_zero_approx(p.y) and borders[2]) or (is_equal_approx(p.y,extent) and borders[3])
+					var q := origin+p*step
+					var cell := _cell(q)
+					var h := _height_sample(q,cell) if shared else maxf(_raw_height(q),WATER_LEVEL)-0.20
+					var offset := q-start
+					surface.set_color(_ground_color(q,h,cell,shared))
+					surface.add_vertex(Vector3(offset.x,h,-offset.y))
+					surface.add_index(first+emitted)
+					emitted += 1
+	return emitted
 
 func _ensure_chunk(key: Vector2i) -> void:
 	if chunks.has(key):
@@ -1368,15 +1389,29 @@ func _ensure_chunk(key: Vector2i) -> void:
 	var contains_water := false
 	var tile_heights := PackedFloat32Array()
 	tile_heights.resize(r*r)
+	# Include one sample beyond the border, so normals agree when adjacent
+	# chunks are generated at different times or in different order.
+	var padded_width := r+2
+	var padded := PackedFloat32Array()
+	padded.resize(padded_width*padded_width)
+	for z in padded_width:
+		for x in padded_width:
+			var sample := p+Vector2((x-1)*step_x,(z-1)*step_y)
+			padded[z*padded_width+x] = _height_sample(sample,_cell(sample))
 	for y in r:
 		for x in r:
 			var delta := Vector2(x * step_x, y * step_y)
 			var q := p + delta
-			var h := _height_sample(q,_cell(q))
+			var center := (y+1)*padded_width+x+1
+			var h := padded[center]
 			tile_heights[y*r+x] = h
-			if h < WATER_LEVEL and _water_depth(q,key) > 0.0:
+			var cell := _cell(q)
+			if h < WATER_LEVEL and _water_depth(q,cell) > 0.0:
 				contains_water = true
-			surface.set_color(_ground_color(q,h,key))
+			var dx := (padded[center+1]-padded[center-1])/maxf(step_x*2.0,0.001)
+			var dy := (padded[center+padded_width]-padded[center-padded_width])/maxf(step_y*2.0,0.001)
+			surface.set_normal(Vector3(-dx,1.0,dy).normalized())
+			surface.set_color(_ground_color(q,h,cell))
 			surface.add_vertex(Vector3(delta.x, h, -delta.y))
 	for y in SUBDIVISIONS:
 		for x in SUBDIVISIONS:
@@ -1390,7 +1425,6 @@ func _ensure_chunk(key: Vector2i) -> void:
 			surface.add_index(c)
 			surface.add_index(d)
 			surface.add_index(b)
-	surface.generate_normals()
 	var visual := MeshInstance3D.new()
 	visual.name = "Terrain"
 	visual.mesh = surface.commit()
@@ -2198,7 +2232,7 @@ func _build_corridor(holder: Node3D,key: Vector2i,origin: Vector2) -> void:
 			var mi := MeshInstance3D.new()
 			mi.name = "MaintenanceRoad"
 			mi.mesh = road.commit()
-			mi.material_override = _terrain_mat
+			mi.material_override = _roadbed_mat
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			holder.add_child(mi)
 	var sites: Array = _route_feature_bins.get(key,_empty)

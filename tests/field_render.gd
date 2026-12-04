@@ -101,6 +101,17 @@ func _run() -> void:
 		guard.rotation.y = .28
 		guard.set_physics_process(false)
 	await _capture(camera,tape+facing*12.2+Vector3.UP*3.2,tape+Vector3.UP*1.53,"04-fauna-and-remnants")
+	var patch := World.HUB_MAP+Vector2(-251.0,233.0)
+	var foot: Vector3 = world._world(patch,world.height_at(patch))
+	for i in 12:
+		world.update_view(foot,false)
+	var next := patch + Vector2(-3.0,6.5)
+	var low_view: Vector3 = foot+Vector3.UP*2.45
+	var nearby: Vector3 = world._world(next,world._rendered_height(next)+.07)
+	await _capture(camera,low_view,nearby,"05-basalt-and-grit")
+	var clear_view := survey+Vector3.UP*276.0
+	camera.fov = 49.0
+	await _capture(camera,clear_view,clear_view+Vector3(0.40,0.37,-0.82)*500.0,"06-ringed-sky")
 	if failures==0:
-		print("CRACKSHOT FIELD RENDER PASS: compatibility surface compilation and four in-engine frames")
+		print("CRACKSHOT FIELD RENDER PASS: compatibility surface compilation and six in-engine frames")
 	quit(0 if failures==0 else 1)
