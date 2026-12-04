@@ -13,7 +13,7 @@ const FrontierLand = preload("res://scripts/frontier_landscape.gd")
 const FrontierOutposts = preload("res://scripts/frontier_outposts.gd")
 const FIELD_FINISH = preload("res://shaders/field_surfaces.gdshader")
 const WEB_INDEX_PATH := "res://generated/basin_index.bin"
-const WEB_INDEX_MAGIC := 0x42415336
+const WEB_INDEX_MAGIC := 0x42415337
 const WEB_INDEX_FIELDS := [&"_peak_bins",&"_basin_bins",&"_trail_bins",&"_site_bins",
 	&"_fort_cells",&"_fort_grade_bins",&"_fort_counts",&"_fort_tile_counts",&"_fort_original_counts",
 	&"_site_cells",&"_site_heights",&"_sign_links",&"_roads",&"_tunnels",&"_tunnel_bins",&"_tunnel_segments",
@@ -46,6 +46,10 @@ const ROAD_GRADE_BIN := 48.0
 const ROAD_GRADE_CORE := 17.0
 const ROAD_GRADE_EDGE := 38.0
 const ROAD_MAX_GRADE := .17
+# The road regrade displaced these legacy fixtures from their pavement.
+# Keep stable encounter ordinals; do not move unrelated service locations.
+const REALIGNED_ROADSIDE_IDS := [173,182,205,206]
+const ROADSIDE_ALIGNMENT_LIMIT := 40.0
 const HUB_ROAD_OUTLET := Vector2(0.0,187.0)
 # The close-spaced Cinder/Drowned split shares one engineered shelf.
 const MERIDIAN_EAST_FORK := Vector2(255.0,5350.0)
@@ -1339,12 +1343,41 @@ func _index_legacy_roadside() -> void:
 		var dir := Vector2(row[2],row[3])
 		var kind: int = row[4]
 		var id := _route_feature_positions.size()
+		if id in REALIGNED_ROADSIDE_IDS:
+			var pose := _realign_roadside(at,dir)
+			at = Vector2(pose.x,pose.y)
+			dir = Vector2(pose.z,pose.w)
 		var key := _cell(at)
 		_route_feature_positions.append(at)
 		var bin: Array = _route_feature_bins.get_or_add(key,[])
 		bin.append([at,dir,kind,id])
 		_index_item(_route_bins,at-Vector2.ONE*35.0,at+Vector2.ONE*35.0,at)
 		_add_proxy(at,id,kind+1)
+
+func _realign_roadside(at: Vector2,dir: Vector2) -> Vector4:
+	var center := _cell(at)
+	var nearest := ROADSIDE_ALIGNMENT_LIMIT*ROADSIDE_ALIGNMENT_LIMIT
+	var aligned := Vector4(at.x,at.y,dir.x,dir.y)
+	for y in range(-1,2):
+		for x in range(-1,2):
+			# Only published pavement spans, not raw route centerlines that
+			# continue through tunnels, villages or fortress interiors.
+			for line: Array in _roads.get(center+Vector2i(x,y),_empty):
+				var a: Vector2 = line[0]
+				var b: Vector2 = line[1]
+				var tangent := a.direction_to(b)
+				var heading := tangent.dot(dir)
+				if absf(heading)<.90:
+					continue
+				var point := Geometry2D.get_closest_point_to_segment(at,a,b)
+				var distance := at.distance_squared_to(point)
+				if distance>=nearest or _in_tunnel(point,38.0):
+					continue
+				nearest = distance
+				if heading<0.0:
+					tangent = -tangent
+				aligned = Vector4(point.x,point.y,tangent.x,tangent.y)
+	return aligned
 
 func _add_proxy(at: Vector2,index: int,kind: int, dimensions: Vector4=Vector4.ZERO, color: Color=Color.WHITE, y: float=INF) -> void:
 	var key := _coarse_key(_cell(at))
