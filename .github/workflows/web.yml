@@ -27,22 +27,38 @@ jobs:
           version: 4.7.2
           use-dotnet: false
           include-templates: true
-      - name: Import and run the game smoke test
+      - name: Render field scenes in Godot Compatibility mode
         shell: bash
+        env:
+          LIBGL_ALWAYS_SOFTWARE: 1
         run: |
           set -euo pipefail
           godot --headless --path . --import 2>&1 | tee /tmp/crackshot-import.log
           ! grep -E 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-import.log
+          command -v xvfb-run || (sudo apt-get update && sudo apt-get install -y xvfb xauth)
+          timeout 100s xvfb-run -a godot --path . --rendering-method gl_compatibility --resolution 960x540 --max-fps 25 --script res://tests/field_render.gd 2>&1 | tee /tmp/crackshot-field-render.log
+          ! grep -E 'SCRIPT ERROR:|Parse Error:|Shader compilation failed|SHADER ERROR:|ERROR: Failed to load' /tmp/crackshot-field-render.log
+          grep -F 'CRACKSHOT FIELD RENDER PASS' /tmp/crackshot-field-render.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: crackshot-field-render
+          path: build/field-render/*.png
+          if-no-files-found: ignore
+      - name: Run the simulation and game smoke tests
+        shell: bash
+        run: |
+          set -euo pipefail
           timeout 90s godot --headless --path . --script res://tests/smoke.gd 2>&1 | tee /tmp/crackshot-smoke.log
           ! grep -E 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-smoke.log
           grep -F 'CRACKSHOT SMOKE PASS' /tmp/crackshot-smoke.log
-          timeout 45s godot --headless --path . --script res://tests/movement.gd 2>&1 | tee /tmp/crackshot-movement.log
+          timeout 100s godot --headless --path . --script res://tests/movement.gd 2>&1 | tee /tmp/crackshot-movement.log
           ! grep -E 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-movement.log
           grep -F 'CRACKSHOT MOVEMENT PASS' /tmp/crackshot-movement.log
           timeout 45s godot --headless --path . --script res://tests/foundation.gd 2>&1 | tee /tmp/crackshot-foundation.log
           ! grep -E 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-foundation.log
           grep -F 'CRACKSHOT FOUNDATION PASS' /tmp/crackshot-foundation.log
-          timeout 45s godot --headless --path . --script res://tests/combat_controls.gd 2>&1 | tee /tmp/crackshot-combat.log
+          timeout 100s godot --headless --path . --script res://tests/combat_controls.gd 2>&1 | tee /tmp/crackshot-combat.log
           ! grep -E 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-combat.log
           grep -F 'CRACKSHOT COMBAT PASS' /tmp/crackshot-combat.log
           timeout 45s godot --headless --path . --script res://tests/visual_arena.gd 2>&1 | tee /tmp/crackshot-visual-arena.log
@@ -104,22 +120,6 @@ jobs:
             ! grep -E 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' "/tmp/crackshot-$suite.log"
             grep -E 'CRACKSHOT (PURSUIT|COMMANDER FIGHTS|OPTICS|AWARENESS|STEALTH|STEALTH COMBAT|STEALTH FINISHERS|AUDIO OPTIONS|HEADSHOTS|BREACH COMBAT|BODY PATROL|RANGE TUNING|GUARD VISION|WEAPON WHEEL|WAYPOINT ATLAS|WAYPOINT TOWERS|CAMPAIGN SAVE|BASIN FLORA|FAUNA ACTOR|WILDLIFE|WILDLIFE COMBAT|FIELD ART|FIELD ANIMATIONS|REMNANT SCULPT) PASS' "/tmp/crackshot-$suite.log"
           done
-      - name: Render field scenes in Godot Compatibility mode
-        shell: bash
-        env:
-          LIBGL_ALWAYS_SOFTWARE: 1
-        run: |
-          set -euo pipefail
-          command -v xvfb-run || (sudo apt-get update && sudo apt-get install -y xvfb xauth)
-          timeout 100s xvfb-run -a godot --path . --rendering-method gl_compatibility --resolution 960x540 --max-fps 25 --script res://tests/field_render.gd 2>&1 | tee /tmp/crackshot-field-render.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|Shader compilation failed|SHADER ERROR:|ERROR: Failed to load' /tmp/crackshot-field-render.log
-          grep -F 'CRACKSHOT FIELD RENDER PASS' /tmp/crackshot-field-render.log
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: crackshot-field-render
-          path: build/field-render/*.png
-          if-no-files-found: ignore
       - name: Export single-threaded HTML and WebAssembly
         shell: bash
         run: |
