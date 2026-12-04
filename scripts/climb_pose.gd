@@ -18,3 +18,20 @@ static func sample(side: float, cycle: float, ladder: bool, descending: bool) ->
 	var pitch := lerpf(-.71,-1.28,reach*(1.0-pull))
 	var rot := Vector3(pitch,side*(.08 if ladder else -.14),side*(.13 if ladder else .34)+release*.08*side)
 	return {"at":at,"rot":rot,"curl":lerpf(-.10,1.03 if ladder else .56,plant),"planted":plant}
+
+
+static func pull_up(side: float, progress: float, entry: Dictionary) -> Dictionary:
+	# Both hands plant on the lip, then press down as the torso comes over.
+	# A slight stagger keeps the two reaching hands visually distinct.
+	var delay := .055 if side>0.0 else 0.0
+	var reach := smoothstep(delay,.27+delay,progress)
+	var press := smoothstep(.36,.81,progress)
+	var release := smoothstep(.78,1.0,progress)
+	var lip := Vector3(side*.33,.14,-.65)
+	var push := Vector3(side*.42,-.41,-.66)
+	var rest := Vector3(side*.38,-.64,-.48)
+	return {
+		"at": (entry.at as Vector3).lerp(lip,reach).lerp(push,press).lerp(rest,release),
+		"rot": (entry.rot as Vector3).lerp(Vector3(-1.45,side*.10,side*.20),reach).lerp(Vector3(-.35,side*.18,side*.44),press),
+		"curl": lerpf(float(entry.curl),.64,reach)*(1.0-release)
+	}

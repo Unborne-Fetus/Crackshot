@@ -1,18 +1,26 @@
 extends Node
-## User-initiated portable updates. Official HTTPS distribution, with no browser
-## or shell and no elevation. Never replace the running executable in place.
+## Windows updates check, download, and verify in the background.
+## The running portable executable is swapped only after the player closes it.
+signal update_staged(version: String)
+
+enum State { IDLE, CHECKING, DOWNLOADING, VERIFYING, READY, APPLYING }
 const API := "https://api.github.com/repos/Unborne-Fetus/Crackshot/releases/latest"
 const CHANNEL := "https://github.com/Unborne-Fetus/Crackshot/releases/download/"
 const ASSET := "Crackshot-Windows-x64.exe"
 const APPLY := "--crackshot-apply-update"
 const CLEAN := "--crackshot-clean-update"
 const RESULT := "user://windows-update-result.txt"
+const DEFERRED_CLEAN := "user://windows-update-cleanup.txt"
 const MAX_BYTES := 400*1024*1024
 const MIN_BYTES := 1000000
+const REFRESH_SECONDS := 15.0*60.0
 var _request: HTTPRequest
 var _button: Button
 var _current := ""
-var _state := 0 # Idle, checking, offered, downloading, verified, restarting.
+var _state := State.IDLE
+var _verifier: Thread
+var _quit_after_failure := false
+var _auto_canceled := false
 var _offer: Dictionary = {}
 var _token := ""
 var _redirected := false
@@ -31,58 +39,124 @@ func bind_button(button: Button,current_version: String) -> void:
 	add_child(_request)
 	_request.request_completed.connect(_complete)
 	_button.pressed.connect(_press)
+	get_tree().root.close_requested.connect(_on_close_requested)
+	var args := OS.get_cmdline_user_args()
+	var display_name := DisplayServer.get_name()
+	if should_auto_check(display_name, args):
+		_check.call_deferred(true)
+	elif args.has(CLEAN):
+		# The existing bootstrap helper publishes its receipt after this app boots.
+		get_tree().create_timer(1.0).timeout.connect(_show_result, CONNECT_ONE_SHOT)
+	if display_name!="headless":
+		var refresh := Timer.new()
+		refresh.wait_time = REFRESH_SECONDS
+		refresh.ignore_time_scale = true
+		refresh.timeout.connect(_refresh)
+		add_child(refresh)
+		refresh.start()
+
+static func should_auto_check(display_name: String, args: PackedStringArray) -> bool:
+	# CI/headless testing and an updater child/rollback must not start another update.
+	return display_name!="headless" and not args.has(APPLY) and not args.has(CLEAN)
 
 func _press() -> void:
 	match _state:
-		0:
-			_state = 1
-			_status("CHECKING…",true)
-			_request.timeout = 20.0
-			_request.body_size_limit = 256*1024
-			_request.download_file = ""
-			if _request.request(API,["User-Agent: Crackshot-Windows/"+_current,"Accept: application/vnd.github+json","Accept-Encoding: identity"])!=OK:
-				_fail("CHECK FAILED / RETRY")
-		2:
-			_token = Crypto.new().generate_random_bytes(16).hex_encode()
-			if not valid_hex(_token,32) or DirAccess.make_dir_recursive_absolute(_stage(_token))!=OK:
-				_fail("CANNOT STAGE UPDATE / RETRY")
-				return
-			_state = 3
-			_redirected = false
-			_request.timeout = 480.0
-			_request.body_size_limit = _offer.size
-			_download(_offer.url)
-		3:
+		State.IDLE:
+			_auto_canceled = false
+			_check(false)
+		State.DOWNLOADING:
+			_auto_canceled = true
 			_request.cancel_request()
 			_fail("DOWNLOAD CANCELED / RETRY")
-		4:
-			_apply()
+		State.READY:
+			_apply(true)
+
+func _on_close_requested() -> void:
+	if _state==State.READY:
+		_apply(false)
+
+func _refresh() -> void:
+	if not _auto_canceled:
+		_check(false)
+
+func _exit_tree() -> void:
+	if _verifier!=null and _verifier.is_started():
+		_verifier.wait_to_finish()
+	# Do not remove the executing helper's files after handing off the swap.
+	if _state!=State.APPLYING and valid_hex(_token,32):
+		_cleanup(_token)
+
+func _check(at_launch: bool) -> void:
+	if _state!=State.IDLE:
+		return
+	if at_launch:
+		_collect_deferred_stage()
+		if _consume_result()=="failed":
+			_status("UPDATE FAILED / RETRY")
+			return
+	_state = State.CHECKING
+	_status("CHECKING FOR UPDATES…",true)
+	_request.timeout = 7.0 if at_launch else 20.0
+	_request.body_size_limit = 256*1024
+	_request.download_file = ""
+	if _request.request(API,["User-Agent: Crackshot-Windows/"+_current,"Accept: application/vnd.github+json","Accept-Encoding: identity"])!=OK:
+		_fail("CHECK FAILED / RETRY")
+
+func _consume_result() -> String:
+	if not FileAccess.file_exists(RESULT):
+		return ""
+	var result := FileAccess.get_file_as_string(RESULT)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(RESULT))
+	return result
+
+func _collect_deferred_stage() -> void:
+	var token := FileAccess.get_file_as_string(DEFERRED_CLEAN) if FileAccess.file_exists(DEFERRED_CLEAN) else ""
+	if not valid_hex(token,32):
+		return
+	_cleanup(token)
+	if not DirAccess.dir_exists_absolute(_stage(token)):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(DEFERRED_CLEAN))
 
 func _process(_delta: float) -> void:
-	if _state==3 and is_instance_valid(_request):
+	if _state==State.DOWNLOADING and is_instance_valid(_request):
 		var percentage := clampi(floori(100.0*_request.get_downloaded_bytes()/float(_offer.size)),0,100)
-		var label := "DOWNLOADING %d%% / CLICK TO CANCEL"%percentage
+		var label := "UPDATE %d%% / CANCEL"%percentage
 		if _button.text!=label:
 			_status(label)
-	if _state==0 and is_instance_valid(_button) and _button.visible and FileAccess.file_exists(RESULT):
-		var result := FileAccess.get_file_as_string(RESULT)
+	if _state==State.VERIFYING and _verifier!=null and not _verifier.is_alive():
+		var verified: bool = _verifier.wait_to_finish()
+		_verifier = null
+		if verified:
+			_mark_staged()
+		else:
+			_fail("DOWNLOAD NOT VERIFIED / RETRY")
+
+func _show_result() -> void:
+	if _state!=State.IDLE:
+		return
+	var result := _consume_result()
+	if not result.is_empty():
 		_status("UPDATE FAILED / RETRY" if result=="failed" else "UPDATED / CHECK AGAIN")
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(RESULT))
+
+func _mark_staged() -> void:
+	_state = State.READY
+	_status("RESTART TO UPDATE")
+	get_tree().auto_accept_quit = false
+	update_staged.emit(_offer.version)
 
 func _complete(result: int,code: int,headers: PackedStringArray,body: PackedByteArray) -> void:
-	if _state==1:
+	if _state==State.CHECKING:
 		if result!=HTTPRequest.RESULT_SUCCESS or code!=200:
 			_fail("CHECK FAILED / RETRY")
 			return
 		_offer = release_asset(JSON.parse_string(body.get_string_from_utf8()))
 		if _offer.is_empty():
-			_fail("NO VERIFIED WINDOWS RELEASE / RETRY")
+			_fail("NO VERIFIED RELEASE / RETRY")
 		elif not is_newer(_offer.version,_current):
 			_fail("UP TO DATE / RECHECK")
 		else:
-			_state = 2
-			_status("DOWNLOAD v%s IN GAME"%_offer.version)
-	elif _state==3:
+			_begin_download()
+	elif _state==State.DOWNLOADING:
 		if code in [301,302,303,307,308] and not _redirected:
 			var location := ""
 			for header: String in headers:
@@ -92,17 +166,32 @@ func _complete(result: int,code: int,headers: PackedStringArray,body: PackedByte
 				_redirected = true
 				_download.call_deferred(location)
 				return
-		if result!=HTTPRequest.RESULT_SUCCESS or code!=200 or not verified_binary(_stage(_token).path_join(ASSET),_offer.size,_offer.sha):
-			_fail("DOWNLOAD NOT VERIFIED / RETRY")
+		if result!=HTTPRequest.RESULT_SUCCESS or code!=200:
+			_fail("DOWNLOAD FAILED / RETRY")
 			return
-		_state = 4
-		_status("APPLY v%s & RESTART"%_offer.version)
+		_state = State.VERIFYING
+		_status("VERIFYING UPDATE…",true)
+		_verifier = Thread.new()
+		if _verifier.start(verified_binary.bind(_stage(_token).path_join(ASSET),_offer.size,_offer.sha))!=OK:
+			_verifier = null
+			_fail("CANNOT VERIFY UPDATE / RETRY")
+
+func _begin_download() -> void:
+	_token = Crypto.new().generate_random_bytes(16).hex_encode()
+	if not valid_hex(_token,32) or DirAccess.make_dir_recursive_absolute(_stage(_token))!=OK:
+		_fail("CANNOT STAGE UPDATE / RETRY")
+		return
+	_state = State.DOWNLOADING
+	_redirected = false
+	_request.timeout = 480.0
+	_request.body_size_limit = _offer.size
+	_download(_offer.url)
 
 func _download(url: String) -> void:
-	if _state!=3:
+	if _state!=State.DOWNLOADING:
 		return
 	_request.download_file = _stage(_token).path_join(ASSET)
-	_status("DOWNLOADING / CLICK TO CANCEL")
+	_status("DOWNLOADING / CANCEL")
 	if _request.request(url,["User-Agent: Crackshot-Windows/"+_current,"Accept-Encoding: identity"])!=OK:
 		_fail("DOWNLOAD FAILED / RETRY")
 
@@ -115,8 +204,11 @@ func _fail(label: String) -> void:
 	if valid_hex(_token,32):
 		_cleanup(_token)
 	_token = ""
-	_state = 0
+	_state = State.IDLE
 	_status(label)
+	get_tree().auto_accept_quit = true
+	if _quit_after_failure:
+		get_tree().quit()
 
 static func official_redirect(url: String) -> bool:
 	if url.length()>4096 or url.contains("\\"):
@@ -223,7 +315,10 @@ static func verified_binary(path: String,size: int,digest: String) -> bool:
 	f.close()
 	return FileAccess.get_sha256(path)==digest
 
-func _apply() -> void:
+func _apply(relaunch: bool) -> void:
+	if _state!=State.READY:
+		return
+	_quit_after_failure = not relaunch
 	var installed := OS.get_executable_path().replace("\\","/")
 	var stage := _stage(_token)
 	var runner := stage.path_join(ASSET)
@@ -239,13 +334,13 @@ func _apply() -> void:
 		DirAccess.remove_absolute(pending)
 		_fail("GAME FOLDER NOT WRITABLE / RETRY")
 		return
-	var ticket := {"installed":installed,"version":_offer.version,"old_version":_current,"old_sha":old_sha,"size":_offer.size,"sha":_offer.sha,"pid":OS.get_process_id(),"relaunch_headless":DisplayServer.get_name()=="headless"}
+	var ticket := {"installed":installed,"version":_offer.version,"old_version":_current,"old_sha":old_sha,"size":_offer.size,"sha":_offer.sha,"pid":OS.get_process_id(),"relaunch":relaunch,"relaunch_headless":DisplayServer.get_name()=="headless"}
 	if not _write(stage.path_join("ticket.json"),JSON.stringify(ticket)):
 		DirAccess.remove_absolute(pending)
 		_fail("CANNOT STAGE UPDATE / RETRY")
 		return
-	_state = 5
-	_status("PREPARING RESTART…",true)
+	_state = State.APPLYING
+	_status("INSTALLING UPDATE…",true)
 	var helper_pid := OS.create_process(runner,PackedStringArray(["--headless","--",APPLY,_token]))
 	if helper_pid>0:
 		for i in 90:
@@ -254,7 +349,7 @@ func _apply() -> void:
 				return
 			if not OS.is_process_running(helper_pid):
 				break
-			await get_tree().create_timer(0.2).timeout
+			await get_tree().create_timer(0.2,true,false,true).timeout
 		if OS.is_process_running(helper_pid):
 			OS.kill(helper_pid)
 	DirAccess.remove_absolute(pending)
@@ -320,6 +415,7 @@ func _install_helper(token: String) -> void:
 				moved = true
 				break
 			await get_tree().create_timer(0.2).timeout
+	var relaunch: bool = ticket.get("relaunch",true)==true
 	var launch: PackedStringArray = ["--",CLEAN,token]
 	if ticket.get("relaunch_headless",false)==true:
 		launch = PackedStringArray(["--headless","--quit-after","180","--",CLEAN,token])
@@ -328,9 +424,16 @@ func _install_helper(token: String) -> void:
 			DirAccess.rename_absolute(backup,installed)
 		DirAccess.remove_absolute(pending)
 		_write(RESULT,"failed")
-		if FileAccess.file_exists(installed):
+		if relaunch and FileAccess.file_exists(installed):
 			OS.create_process(installed,launch)
 		get_tree().quit(4)
+		return
+	if not relaunch:
+		# A regular window close must never open a new game process.
+		# The backup is kept and the next normal launch clears the staged copy.
+		_write(DEFERRED_CLEAN,token)
+		_write(RESULT,"installed")
+		get_tree().quit()
 		return
 	var child := OS.create_process(installed,launch)
 	if child>0:

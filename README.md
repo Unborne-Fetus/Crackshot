@@ -4,6 +4,13 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 32 (v0.32.0)
+
+- Keep holding **Space** at the top of a wall climb to pull yourself over onto a clear surface. A blocked landing does not pull you through geometry.
+- Windows downloads and verifies updates in the background, including during a run. Restart only when you choose. [Upgrade instructions for older builds](docs/windows.md).
+- Replaced the shared synthetic hit sound with distinct weapon reports, material impacts, footsteps, controls, and creature cues. Steel rings, grit scatters, and the suppressed pistol has a short, dry sound.
+- Grenades apply distance-based splash to every exposed enemy, including tightly packed groups. Bodies no longer shield one another; solid walls still block damage.
+
 ## Field Test 31 (v0.31.0)
 
 - Different footsteps on steel, concrete and Basin ground, impact-scaled landings, and positional hostile charge and discharge cues. Equipment has its own draw and reload beats, with separate room, deck and Basin sound beds that fade between areas.

@@ -27,6 +27,11 @@ const WALL_CLIMB_SPEED := 5.25
 const WALL_CLIMB_ACCELERATION := 22.0
 const WALL_CLIMB_PRESS := 3.6
 const WALL_CLIMB_REACH := 0.18
+const MANTLE_RISE := 0.62
+const MANTLE_CLEARANCE := 0.045
+const MANTLE_DISTANCE := 0.92
+const MANTLE_SUPPORT_SIDE := 0.20
+const MANTLE_DURATION := 0.30
 const COYOTE_TIME := 0.115
 const JUMP_BUFFER_TIME := 0.12
 const BODY_RADIUS := 0.34
@@ -45,7 +50,6 @@ const DASH_COOLDOWN := 0.85
 const SHIELD_KILL_COST := 5
 const SHIELD_DURATION := 4.0
 const VIEW_CLEARANCE := 0.095
-const FOOTSTEP_SAMPLE_RATE := 22050
 const WALK_STRIDE := 2.60
 const SPRINT_STRIDE := 3.35
 const CROUCH_STRIDE := 2.15
@@ -78,6 +82,7 @@ var active := true:
 			# Buffered presses belong to the active input session, not the pause menu.
 			_jump_buffer = 0.0
 			_end_dash(true)
+			_end_mantle()
 			clear_pending_mouse_look()
 			_recoil_pending = Vector2.ZERO
 			if is_instance_valid(_step_audio):
@@ -123,6 +128,11 @@ var _ladder_regrab := 0.0
 var _ladder_dismounting := false
 
 var is_wall_climbing := false
+var is_mantling := false
+var mantle_progress := 0.0
+var _mantle_origin := Vector3.ZERO
+var _mantle_lift := Vector3.ZERO
+var _mantle_cross := Vector3.ZERO
 var _wall_climb_blocked := false
 
 var _head: Node3D
@@ -140,7 +150,6 @@ var _bob_strength := 0.0
 var _step_distance := 0.0
 var _step_audio: AudioStreamPlayer
 var _landing_audio: AudioStreamPlayer
-var _step_samples: Array[AudioStreamWAV] = []
 var _step_index := 0
 var _sprint_recovery := 0.0
 var _step_view_offset := Vector3.ZERO
@@ -338,6 +347,7 @@ func set_finisher_locked(value: bool) -> void:
 	_camera_previous_position = _rendered_eye_position
 	_camera_current_position = _rendered_eye_position
 	_camera_fov_target = base_fov
+	_end_mantle()
 	_end_dash(true)
 	velocity = Vector3.ZERO
 	_jump_buffer = 0.0
@@ -386,6 +396,9 @@ func _physics_process(delta: float) -> void:
 	if _finisher_locked:
 		if _dash_button_held():
 			_dash_needs_release = true
+		return
+	if is_mantling:
+		_tick_mantle(delta)
 		return
 	var was_grounded := is_on_floor()
 	var move_input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
@@ -468,6 +481,9 @@ func _physics_process(delta: float) -> void:
 		_wall_climb_blocked = false
 	if jump_held and not jump_pressed and not was_grounded and not _wall_climb_blocked and not is_crouched and _dash_remaining<=0.0 and _grapple_time<=0.0 and not motorcycle_active and move_input.y<0.38:
 		climb_wall = _wall_climb_normal(-facing.z)
+	if is_wall_climbing and not climb_wall.is_zero_approx() and _try_begin_mantle(-climb_wall):
+		_tick_mantle(delta)
+		return
 	is_wall_climbing = not climb_wall.is_zero_approx()
 	if is_wall_climbing:
 		# Push gently into the same real surface, preserving lateral steering.
@@ -647,6 +663,86 @@ func _wall_climb_normal(heading: Vector3) -> Vector3:
 			return Vector3(normal.x,0.0,normal.z).normalized()
 	return Vector3.ZERO
 
+func _try_begin_mantle(inward: Vector3) -> bool:
+	# Probe the top only after a real wall-climbing contact. Forward, rear
+	# and side samples reject rails and corners with no room to stand.
+	var from := global_transform
+	var feet := from.origin
+	var cross := inward*MANTLE_DISTANCE
+	var landing := feet+cross
+	var strafe := inward.cross(Vector3.UP)*MANTLE_SUPPORT_SIDE
+	var surface_ray := PhysicsRayQueryParameters3D.create(
+		landing+Vector3.UP*(MANTLE_RISE+MANTLE_CLEARANCE),landing+Vector3.DOWN*.12,
+		1,[get_rid()])
+	var world := get_world_3d().direct_space_state
+	var walkable := cos(floor_max_angle)
+	var top := world.intersect_ray(surface_ray)
+	if top.is_empty() or Vector3(top.normal).y<walkable:
+		return false
+	var top_y := Vector3(top.position).y
+	var rise := top_y-feet.y
+	if rise<-.06 or rise>MANTLE_RISE:
+		return false
+	var lift := Vector3.UP*maxf(.008,rise+MANTLE_CLEARANCE)
+	var lifted := Transform3D(from.basis,feet+lift)
+	# Check the full standing capsule, including the approach and overhead,
+	# before beginning the animation. Actual movement is also swept every tick.
+	if test_move(from,lift) or test_move(lifted,cross):
+		return false
+	for spot: Vector3 in [landing+strafe,landing-strafe,landing-inward*.20,landing+inward*.20]:
+		surface_ray.from = Vector3(spot.x,top_y+.12,spot.z)
+		surface_ray.to = Vector3(spot.x,top_y-.12,spot.z)
+		var support := world.intersect_ray(surface_ray)
+		if support.is_empty() or Vector3(support.normal).y<walkable or absf(Vector3(support.position).y-top_y)>.105:
+			return false
+	_mantle_origin = feet
+	_mantle_lift = lift
+	_mantle_cross = cross
+	mantle_progress = 0.0
+	is_mantling = true
+	is_wall_climbing = false
+	is_sprinting = false
+	is_sliding = false
+	_jump_buffer = 0.0
+	_coyote = 0.0
+	return true
+
+func _tick_mantle(delta: float) -> void:
+	if _dash_button_held():
+		_dash_needs_release = true
+	mantle_progress = minf(1.0,mantle_progress+delta/MANTLE_DURATION)
+	var at := _mantle_origin+_mantle_lift*smoothstep(0.0,.43,mantle_progress) \
+		+_mantle_cross*smoothstep(.43,1.0,mantle_progress)
+	# Do not cross even diagonally until the lift is complete. A physics
+	# tick can straddle the bend, so finish lifting as a separate sweep.
+	var vertical := Vector3.UP*(at.y-global_position.y)
+	var planar := Vector3(at.x-global_position.x,0.0,at.z-global_position.z)
+	velocity = Vector3.ZERO
+	if (vertical.length_squared()>0.00000001 and move_and_collide(vertical)!=null) or (planar.length_squared()>0.00000001 and move_and_collide(planar)!=null):
+		_wall_climb_blocked = true
+		_end_mantle()
+	elif mantle_progress>=1.0:
+		_end_mantle()
+		# Settle gently on the actual geometry; a destroyed ledge remains
+		# fallable and never grants an extra jump until a floor is reached.
+		velocity.y = -0.5
+		move_and_slide()
+		if not is_on_floor():
+			apply_floor_snap()
+		if is_on_floor():
+			_air_jump_available = true
+			_air_dash_available = true
+	_update_view_bob(delta,global_position,false)
+	_update_camera(delta)
+	_camera_previous_position = _camera_current_position
+	_step_view_offset *= exp(-17.0*delta)
+	_camera_current_position = _head.global_position+_step_view_offset
+	_update_movement_label(not is_mantling and is_on_floor())
+
+func _end_mantle() -> void:
+	is_mantling = false
+	mantle_progress = 0.0
+
 func _try_auto_step(direction: Vector3) -> bool:
 	# Do not cast every frame while walking. First confirm that the previous
 	# swept motion met an actual face in the direction the player is holding.
@@ -798,9 +894,9 @@ func _update_footsteps(feet_before: Vector3, grounded: bool) -> void:
 		return
 	_step_distance = fmod(_step_distance, stride)
 	var gait: StringName = &"crouch" if is_crouched else (&"sprint" if is_sprinting else &"walk")
-	var take := _step_index % _step_samples.size()
+	var take := _step_index % 4
 	var surface := _underfoot_surface()
-	_step_audio.stream = _step_samples[take] if surface==&"stone" else FIELD_AUDIO.sample(surface,take)
+	_step_audio.stream = FIELD_AUDIO.sample(surface,take)
 	_step_audio.volume_db = -21.0 if is_crouched else (-13.0 if is_sprinting else -16.0)
 	_step_audio.pitch_scale = 0.93 if is_crouched else (1.06 if is_sprinting else 1.0)
 	_step_index += 1
@@ -831,41 +927,14 @@ func _make_footsteps() -> void:
 	_landing_audio = AudioStreamPlayer.new()
 	_landing_audio.name = "LandingAudio"
 	add_child(_landing_audio)
-	for take in 4:
-		FIELD_AUDIO.sample(&"grit",take)
-		FIELD_AUDIO.sample(&"metal",take)
-	for take in 3:
-		FIELD_AUDIO.sample(&"land",take)
-	# Boot thud + rubbed concrete, synthesized from scratch and cached once.
-	var noise := RandomNumberGenerator.new()
-	noise.seed = 49275
-	var count := int(0.135 * FOOTSTEP_SAMPLE_RATE)
-	for take in 4:
-		var raw := PackedByteArray()
-		raw.resize(count * 2)
-		var filtered := 0.0
-		for i in count:
-			var t := float(i) / FOOTSTEP_SAMPLE_RATE
-			var attack := minf(1.0, t * 410.0)
-			var heel := sin(TAU * (66.0 + take * 3.0) * t) * exp(-t * 39.0)
-			filtered = lerpf(filtered, noise.randf_range(-1.0, 1.0), 0.39)
-			var scuff := filtered * exp(-t * 31.0)
-			var toe_time := maxf(0.0, t - 0.029 - take * 0.002)
-			var toe := sin(TAU * 118.0 * toe_time) * exp(-toe_time * 69.0)
-			var fade := clampf((0.135 - t) * 240.0, 0.0, 1.0)
-			var sample := attack * fade * (heel * 0.43 + scuff * 0.40 + toe * 0.14)
-			raw.encode_s16(i * 2, roundi(clampf(sample, -0.92, 0.92) * 32767.0))
-		var wav := AudioStreamWAV.new()
-		wav.format = AudioStreamWAV.FORMAT_16_BITS
-		wav.mix_rate = FOOTSTEP_SAMPLE_RATE
-		wav.data = raw
-		_step_samples.append(wav)
 
 func _update_movement_label(grounded_now: bool) -> void:
 	if _dash_remaining > 0.0:
 		movement_state = "DASH"
 	elif is_ladder_climbing:
 		movement_state = "LADDER"
+	elif is_mantling:
+		movement_state = "MANTLE"
 	elif is_wall_climbing:
 		movement_state = "CLIMB"
 	elif not grounded_now:
@@ -942,6 +1011,7 @@ func reset_player(at: Vector3) -> void:
 	_leave_relay_ladder()
 	_ladder_regrab = 0.0
 	clear_stance_input()
+	_end_mantle()
 	is_wall_climbing = false
 	_wall_climb_blocked = false
 	set_traversal_mode(traversal_mode)
@@ -997,6 +1067,7 @@ func relocate_player(at: Vector3) -> void:
 	_leave_relay_ladder()
 	_ladder_regrab = 0.0
 	clear_stance_input()
+	_end_mantle()
 	is_wall_climbing = false
 	_wall_climb_blocked = false
 	set_traversal_mode(traversal_mode)

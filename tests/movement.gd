@@ -200,11 +200,42 @@ func check() -> void:
 	for i in 18:
 		await physics_frame
 	Input.action_press("jump")
+	var mantle_frames := 0
+	var detached_early := false
+	var last_feet: Vector3 = p.global_position
+	var largest_mantle_shift := 0.0
 	for i in 128:
 		await physics_frame
+		if p.is_mantling:
+			mantle_frames += 1
+			largest_mantle_shift = maxf(largest_mantle_shift,last_feet.distance_to(p.global_position))
+			detached_early = detached_early or (p.global_position.z<21.0 and p.global_position.y<4.2)
+		last_feet = p.global_position
 	expect("climber can crest a finite wall onto its rooftop without a second key",
-		p.is_on_floor() and p.global_position.y>4.17 and p.global_position.z<21.0 and not p.is_wall_climbing)
+		p.is_on_floor() and absf(p.global_position.y-4.2)<.06 and p.global_position.z<20.7 and not p.is_wall_climbing)
+	expect("mantle sweeps the body up and over instead of snapping through the ledge",
+		mantle_frames>10 and largest_mantle_shift<.17 and not detached_early)
 	Input.action_release("jump")
+
+	# A narrow divider isn't a rooftop; a proper roof with low headroom
+	# must also fail even though there is visible horizontal support.
+	fixture(Vector3(-26,2.1,18),Vector3(4,4.2,.3))
+	fixture(Vector3(-34,2.1,18),Vector3(6,4.2,6))
+	fixture(Vector3(-34,6.05,18.35),Vector3(6,.34,6.7))
+	for ledge: Vector2 in [Vector2(-26,18.55),Vector2(-34,21.43)]:
+		p.reset_player(Vector3(ledge.x,.1,ledge.y))
+		for i in 18:
+			await physics_frame
+		Input.action_press("jump")
+		var climbed := false
+		var mantled := false
+		for i in 110:
+			await physics_frame
+			climbed = climbed or p.is_wall_climbing
+			mantled = mantled or p.is_mantling
+		expect("mantle rejects bad support or headroom (%.0f)" % ledge.x,
+			climbed and not mantled and (ledge.x==-26 or p.global_position.z>=ledge.y-.13))
+		Input.action_release("jump")
 
 	p.reset_player(Vector3(10,9,8))
 	for i in 3:
@@ -475,8 +506,8 @@ func check() -> void:
 	p.footstep.connect(func(gait: StringName) -> void: steps.append(gait))
 	for i in 20:
 		await physics_frame
-	expect("idle creates no steps and four original WAVs are ready",
-		steps.is_empty() and p._step_samples.size() == 4 and p._step_samples[0].data.size() > 1000)
+	expect("idle creates no steps and the stone clip can be loaded",
+		steps.is_empty() and p.FIELD_AUDIO.sample(&"stone").data.size() > 1000)
 	Input.action_press("move_forward")
 	var minimum_eye: float = INF
 	var maximum_eye: float = -INF

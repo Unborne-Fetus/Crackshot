@@ -1,0 +1,192 @@
+extends RefCounted
+## Original sound recipes: shaped air shocks, resonant materials, moving fabric
+## and mechanical layers. Small, deterministic mono clips, cached on demand.
+const RATE := 24000
+const LENGTH := {
+	&"scatter": .39, &"automatic": .13, &"pistol": .095, &"long": .57,
+	&"minigun": .115, &"rocket": .49, &"blast": .66, &"blade": .22, &"swing": .22,
+	&"reload": .19, &"equip": .21, &"seat": .11, &"shell_seat": .11,
+	&"close_action": .14, &"pump": .27, &"overheat": .47, &"charge": .49,
+	&"close_impact": .22, &"critical": .29, &"wound": .34, &"rung": .28, &"wall_grip": .19,
+	&"stone": .17, &"grit": .23, &"metal": .24, &"land": .29,
+	&"tell": .42, &"hostile": .32, &"hit_metal": .32, &"hit_grit": .23,
+	&"hit_stone": .24, &"hit_panel": .27, &"hit_body": .17, &"menu": .13,
+}
+# Ordered so the first local shots, common footfalls, and impacts are
+# already cached by deployment, without building the bank on one frame.
+const WARM_CUES: Array[StringName] = [
+	&"menu",&"scatter",&"automatic",&"pistol",&"long",&"stone",&"metal",&"grit",
+	&"hit_stone",&"hit_metal",&"hit_grit",&"hit_panel",&"hit_body",&"tell",&"hostile",
+	&"land",&"equip",&"reload",&"seat",&"shell_seat",&"close_action",&"pump",
+	&"critical",&"wound",&"blade",&"swing",&"blast",&"charge",&"overheat",&"minigun",
+	&"rocket",&"rung",&"wall_grip",
+]
+static var _clips: Dictionary = {}
+
+static func when(t: float, at: float, attack: float, tail: float) -> float:
+	var age := t-at
+	return 0.0 if age<=0.0 else minf(age/attack,1.0)*exp(-age/tail)
+
+static func sweep(t: float, hz: float, change: float) -> float:
+	return sin(TAU*t*(hz+change*t))
+
+static func chime(t: float, at: float, hz: float, tail: float) -> float:
+	return when(t,at,.0025,tail)*(sin(TAU*hz*(t-at)) + .28*sin(TAU*hz*1.496*(t-at)))
+
+static func sample(cue: StringName, take: int=0) -> AudioStreamWAV:
+	if not LENGTH.has(cue):
+		return null
+	var key := "%s:%d" % [cue,take]
+	if _clips.has(key):
+		return _clips[key]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 494363 + 33883*take + absi(String(cue).hash())
+	var duration: float = LENGTH[cue]
+	var count := roundi(RATE*duration)
+	var data := PackedByteArray()
+	data.resize(count*2)
+	var slow := 0.0
+	var lower := 0.0
+	var middle := 0.0
+	var fast := 0.0
+	var shift := float(take)*2.8
+	for i in count:
+		var t := float(i)/RATE
+		var raw := rng.randf_range(-1.0,1.0)
+		slow += (raw-slow)*.029
+		lower += (raw-lower)*.105
+		middle += (raw-middle)*.29
+		fast += (raw-fast)*.63
+		var warm := (lower-slow)*2.5
+		var air := fast-lower
+		var snap := raw-fast
+		var out := 0.0
+		match cue:
+			&"scatter":
+				# Wide bass bloom with rolling reflections and loose action rattle.
+				out = .70*sweep(t,82.0+shift,-63.0)*when(t,0.0,.004,.068)
+				out += (warm*.64+air*.27+snap*.24)*when(t,0.0,.0006,.038)
+				out += (warm*.33+air*.26)*when(t,.069,.012,.056)+warm*.37*when(t,.144,.017,.067)
+				out += chime(t,.096,515.0,.019)*.075+air*.17*when(t,.113,.003,.023)
+			&"automatic":
+				# Hard narrow rifle bark: very fast crack and short metal cycling, no bloom.
+				out = (air*.81+snap*.53)*when(t,0.0,.0004,.015)+warm*.46*when(t,.002,.001,.023)
+				out += sweep(t,224.0+shift,-460.0)*when(t,0.0,.0015,.017)*.26
+				out += chime(t,.023,1180.0+shift*11.0,.015)*.104+snap*.22*when(t,.043,.0006,.009)
+			&"pistol":
+				# Suppressed air puff, slide clack, and a completely dry tail.
+				out = (warm*.88+air*.27)*when(t,0.0,.0015,.013)
+				out += (snap*.64+middle*.39)*when(t,.012,.0005,.006)
+				out += chime(t,.031,772.0+shift*6.0,.008)*.19+snap*.51*when(t,.035,.0007,.007)
+			&"long":
+				# Sharp dry leading edge followed by low chamber slam and two distant echoes.
+				out = (air*.99+snap*.78)*when(t,0.0,.0005,.018)
+				out += sweep(t,142.0+shift,-195.0)*when(t,.004,.002,.068)*.61 + warm*.72*when(t,.01,.008,.098)
+				out += warm*.42*when(t,.13,.013,.063)+air*.28*when(t,.137,.002,.028)
+				out += warm*.36*when(t,.258,.013,.095)+air*.16*when(t,.326,.01,.082)
+			&"minigun":
+				out = (air*.66+snap*.59)*when(t,0.0,.0004,.019)
+				out += sweep(t,276.0+shift,-1080.0)*when(t,.004,.001,.023)*.32
+				out += chime(t,.027,1810.0+shift*3.0,.017)*.10 + warm*.52*when(t,.016,.005,.025)
+			&"rocket":
+				out = warm*.67*when(t,0.0,.008,.12)+sweep(t,96.0,760.0)*when(t,.017,.024,.095)*.29
+				out += air*.67*when(t,.024,.041,.103) + air*.24*when(t,.17,.041,.081)
+			&"blast":
+				out = sweep(t,49.0,-19.0)*when(t,0.0,.006,.14)*.63+(warm*.73+air*.27)*when(t,0.0,.003,.16)
+				out += air*.48*when(t,.011,.003,.033)
+				out += (warm*.57+snap*.22)*when(t,.126,.012,.097)*(.68+.32*sin(TAU*23.0*t))
+				out += air*.26*when(t,.284,.015,.13)
+			&"blade":
+				out = (warm*.68+air*.25)*when(t,.01,.002,.051)+sweep(t,99.0,-119.0)*when(t,.014,.003,.05)*.55
+				out += snap*.23*when(t,.007,.002,.007)+warm*.42*when(t,.079,.011,.046)
+			&"swing":
+				var p := t/duration
+				out = (warm*.50+air*.92)*pow(sin(PI*p),3.0)*(.75+.25*sin(TAU*17.0*t))
+			&"reload":
+				out = air*.35*when(t,0.0,.01,.075)+snap*.48*when(t,.016,.001,.009)
+				out += chime(t,.031,653.0,.018)*.23+chime(t,.061,1132.0,.026)*.09+warm*.42*when(t,.095,.01,.032)
+			&"equip":
+				out = (warm*.46+air*.76)*when(t,0.0,.035,.056) + warm*.60*when(t,.088,.01,.033)
+				out += snap*.37*when(t,.134,.001,.013)+chime(t,.132,958.0,.019)*.064
+			&"seat":
+				out = (snap*.64+warm*.58)*when(t,.013,.001,.014)
+				out += chime(t,.014,526.0,.028)*.24+chime(t,.046,1040.0,.019)*.071
+			&"shell_seat":
+				out = air*.36*when(t,0.0,.012,.05)+snap*.82*when(t,.035,.0006,.01)
+				out += chime(t,.035,1515.0,.028)*.17
+			&"close_action":
+				out = air*.44*when(t,0.0,.007,.034)+warm*.49*when(t,.027,.002,.028)+snap*.52*when(t,.025,.001,.012)
+				out += chime(t,.027,371.0,.029)*.28 + chime(t,.049,878.0,.035)*.114
+			&"pump":
+				out = air*.72*when(t,.004,.022,.054)+chime(t,.04,508.0,.033)*.26+snap*.44*when(t,.04,.001,.018)
+				out += air*.58*when(t,.11,.016,.05)+chime(t,.151,827.0,.043)*.19+warm*.63*when(t,.153,.002,.034)
+			&"overheat":
+				out = air*(.92+.08*sin(TAU*33.0*t))*when(t,0.0,.025,.16)
+				out += sweep(t,1210.0,-1470.0)*when(t,.043,.043,.11)*.16+warm*.24*when(t,.239,.038,.092)
+			&"charge":
+				out = (sweep(t,164.0,344.0)+sweep(t,243.0,521.0)*.38)*when(t,0.0,.19,.17)*.40
+				out += air*.27*when(t,.143,.125,.097)+chime(t,.28,859.0,.104)*.24+chime(t,.331,1321.0,.085)*.10
+			&"close_impact", &"hit_body":
+				var weight := .66 if cue==&"close_impact" else .40
+				out = sweep(t,112.0+shift,-150.0)*when(t,0.0,.005,.053)*weight+warm*.73*when(t,0.0,.002,.061)
+				out += air*.27*when(t,.035,.003,.021)
+			&"critical":
+				out = chime(t,0.0,630.0,.084)*.35+chime(t,.04,1012.0,.069)*.23+air*.49*when(t,0.0,.001,.014)
+				out += chime(t,.088,1484.0,.049)*.105
+			&"wound":
+				out = sweep(t,95.0,-78.0)*when(t,0.0,.011,.105)*.61+warm*.41*when(t,.028,.018,.09)
+				out += sweep(t-.106,75.0,-67.0)*when(t,.106,.014,.066)*.30
+			&"rung":
+				out = (warm*.60+snap*.31)*when(t,0.0,.002,.043) + chime(t,.005,420.0,.078)*.31
+				out += chime(t,.008,1147.0,.059)*.14+chime(t,.039,853.0,.060)*.08
+			&"wall_grip":
+				out = (warm*.59+air*.72)*when(t,0.0,.034,.048)+air*.58*when(t,.075,.011,.044)
+			&"stone":
+				out = sweep(t,103.0+shift,-71.0)*when(t,0.0,.004,.037)*.45+warm*.62*when(t,0.0,.002,.034)
+				out += air*.56*when(t,.036+shift*.001,.010,.038)+warm*.14*when(t,.074,.003,.028)
+			&"metal":
+				out = warm*.48*when(t,0.0,.002,.044)+chime(t,0.0,144.0+shift,.060)*.43
+				out += chime(t,.004,611.0+shift*7.0,.09)*.21+chime(t,.008,1140.0+shift*9.0,.071)*.12
+				out += air*.46*when(t,.047+shift*.001,.004,.048)
+			&"grit":
+				out = sweep(t,77.0+shift,-70.0)*when(t,0.0,.009,.051)*.26+warm*.62*when(t,0.0,.007,.066)
+				for j in 5:
+					var at := .022+float(j)*.028+(shift*.001 if j%2==0 else 0.0)
+					out += (air*.62+snap*.19)*when(t,at,.003,.012)*(.86-.12*float(j))
+			&"land":
+				out = sweep(t,68.0,-62.0)*when(t,0.0,.007,.077)*.58+warm*.61*when(t,.005,.007,.073)
+				if take==1:
+					out += chime(t,.007,259.0,.114)*.31+chime(t,.032,671.0,.078)*.17
+				elif take==2:
+					out += air*.64*when(t,.023,.025,.054)+snap*.29*when(t,.113,.004,.027)
+				else:
+					out += sweep(t-.043,104.0,-81.0)*when(t,.043,.005,.062)*.23+air*.23*when(t,.062,.008,.054)
+			&"tell":
+				out = (sweep(t,282.0,637.0)+sweep(t,414.0,960.0)*.38)*when(t,.0,.054,.22)*.30
+				out *= .71+.29*sin(TAU*(10.0+44.0*t)*t)
+				out += air*.31*when(t,.076,.14,.1)
+			&"hostile":
+				out = (sweep(t,459.0,-760.0) + .38*sweep(t,741.0,-1230.0))*when(t,0.0,.002,.062)*.34
+				out += air*.66*when(t,.004,.003,.028)+warm*.40*when(t,.018,.006,.073)
+			&"hit_metal":
+				out = snap*.57*when(t,0.0,.001,.011)+chime(t,.001,1429.0+shift*12.0,.094)*.39
+				out += chime(t,.021,2410.0,.078)*.14+chime(t,.031,425.0,.082)*.16
+			&"hit_stone", &"hit_panel":
+				var panel := cue==&"hit_panel"
+				out = snap*(.87 if panel else .62)*when(t,0.0,.001,.017)+warm*.59*when(t,0.0,.003,.029)
+				out += air*.35*when(t,.032,.001,.019)+snap*.31*when(t,.067,.003,.017)
+				if panel:
+					out += chime(t,.004,528.0,.048)*.27+warm*.53*when(t,.096,.004,.034)
+			&"hit_grit":
+				out = warm*.63*when(t,0.0,.006,.051)+air*.77*when(t,.014,.011,.046)
+				out += snap*.26*when(t,.063,.004,.021)+air*.27*when(t,.106,.007,.030)
+			&"menu":
+				out = chime(t,0.0,588.0,.056)*.48+chime(t,.019,933.0,.049)*.23
+		var fade := minf(t*1400.0,1.0)*(1.0-smoothstep(duration-.025,duration,t))
+		data.encode_s16(i*2,roundi(32767.0*clampf(out*fade,-.94,.94)))
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = RATE
+	wav.data = data
+	_clips[key] = wav
+	return wav

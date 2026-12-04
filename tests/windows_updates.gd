@@ -57,5 +57,48 @@ func _initialize() -> void:
 	passed = passed and Updates.release_version(response).is_empty()
 	response["tag_name"] = "v0.19.1/other"
 	passed = passed and Updates.release_version(response).is_empty()
+	passed = passed and Updates.should_auto_check("Windows", PackedStringArray())
+	passed = passed and not Updates.should_auto_check("headless", PackedStringArray())
+	passed = passed and not Updates.should_auto_check("Windows", PackedStringArray([Updates.CLEAN,"0".repeat(32)]))
+	passed = passed and not Updates.should_auto_check("Windows", PackedStringArray([Updates.APPLY,"0".repeat(32)]))
+	_test_staging.call_deferred(passed,bytes,digest)
+
+func _test_staging(passed: bool, bytes: PackedByteArray, digest: String) -> void:
+	var update: Node = Updates.new()
+	root.add_child(update)
+	var observed: Array[String] = []
+	update.update_staged.connect(func(version: String): observed.append(version))
+	# Simulate the downloader's successful response using a known local PE fixture.
+	# Only a completed worker verification can stage it, and it must not quit.
+	update._token = Crypto.new().generate_random_bytes(16).hex_encode()
+	var stage := Updates._stage(update._token)
+	if DirAccess.make_dir_recursive_absolute(stage)!=OK:
+		print("CRACKSHOT WINDOWS UPDATES FAIL: cannot stage fixture")
+		quit(1)
+		return
+	var download := FileAccess.open(stage.path_join(Updates.ASSET),FileAccess.WRITE)
+	if download==null:
+		print("CRACKSHOT WINDOWS UPDATES FAIL: cannot write fixture")
+		quit(1)
+		return
+	download.store_buffer(bytes)
+	download.close()
+	update._offer = {"version": "0.32.0", "size": bytes.size(), "sha": digest}
+	update._state = Updates.State.DOWNLOADING
+	update._complete(HTTPRequest.RESULT_SUCCESS,200,PackedStringArray(),PackedByteArray())
+	passed = passed and update._state==Updates.State.VERIFYING and observed.is_empty()
+	for attempt in 60:
+		if update._state!=Updates.State.VERIFYING:
+			break
+		await create_timer(0.02).timeout
+	passed = passed and update._state==Updates.State.READY and observed==["0.32.0"]
+	passed = passed and not auto_accept_quit
+	update._fail("TEST FAILURE")
+	passed = passed and update._state==Updates.State.IDLE and auto_accept_quit and not DirAccess.dir_exists_absolute(stage)
+	# A canceled automatic download must not try again on the idle refresh.
+	update._auto_canceled = true
+	update._refresh()
+	passed = passed and update._state==Updates.State.IDLE
+	update.free()
 	print("CRACKSHOT WINDOWS UPDATES PASS" if passed else "CRACKSHOT WINDOWS UPDATES FAIL")
 	quit(0 if passed else 1)

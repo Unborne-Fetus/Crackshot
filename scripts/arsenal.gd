@@ -21,7 +21,12 @@ const MELEE_COOLDOWN: float = 1.47
 const MELEE_DURATION: float = 1.34
 const MELEE_IMPACT: float = 0.76
 const MELEE_RECOVERY_START: float = 1.02
+const FIELD_AUDIO := preload("res://scripts/field_audio.gd")
 const FINISHERS := preload("res://scripts/finishers.gd")
+const BLAST_RADIUS := 4.4
+const BLAST_CORE_DAMAGE := 195.0
+const BLAST_EDGE_DAMAGE := 76.0
+const BLAST_COVER_LAYER := 1 # Solid level geometry, not crowd bodies or cosmetic debris.
 const GRENADE_STEP: float = 1.0 / 60.0
 const GRENADE_STEPS: int = 180
 const GRENADE_GRAVITY := Vector3(0.0, -16.0, 0.0)
@@ -133,6 +138,7 @@ var _motion_lean := 0.0
 var _gait_clock := 0.0
 const CLIMB_POSE = preload("res://scripts/climb_pose.gd")
 var _climb_phase := .24
+var _mantle_pose := 0.0
 var _climb_blend := 0.0
 var _climb_contact := -1
 var _glove: Node3D
@@ -182,7 +188,6 @@ var _role_clock := 0.0
 var _auto_pressure: Dictionary = {}
 var _rng := RandomNumberGenerator.new()
 var _sound: AudioStreamPlayer
-var _audio: Dictionary = {}
 var _sound_random := RandomNumberGenerator.new()
 
 func setup(player: CharacterBody3D, camera: Camera3D) -> void:
@@ -594,7 +599,8 @@ func _tick_traversal_motion(delta: float, handling: bool) -> Dictionary:
 
 func _climb_active() -> bool:
 	return is_instance_valid(_actor) and ((("is_wall_climbing" in _actor) and _actor.get(&"is_wall_climbing"))
-		or (("is_ladder_climbing" in _actor) and _actor.get(&"is_ladder_climbing")))
+		or (("is_ladder_climbing" in _actor) and _actor.get(&"is_ladder_climbing"))
+		or (("is_mantling" in _actor) and _actor.get(&"is_mantling")))
 
 func _apply_climb_hands(delta: float) -> void:
 	if not is_instance_valid(_grab_glove) or not is_instance_valid(_melee_palm):
@@ -605,8 +611,14 @@ func _apply_climb_hands(delta: float) -> void:
 	_climb_blend = move_toward(_climb_blend,1.0 if climbing else 0.0,delta*(12.0 if climbing else 9.0))
 	_view.visible = _climb_blend<.92
 	if _climb_blend<=0.0 or is_melee_active() or _breach_hand_time>0.0:
+		_mantle_pose = 0.0
 		return
-	if climbing and absf(axis)>.04:
+	if climbing:
+		_mantle_pose = float(_actor.get(&"mantle_progress")) if "mantle_progress" in _actor and bool(_actor.get(&"is_mantling")) else 0.0
+	elif _mantle_pose>0.0:
+		# Keep the palms at the end of the push while the weapon draws again.
+		_mantle_pose = move_toward(_mantle_pose,1.0,delta*14.0)
+	if climbing and _mantle_pose<=0.0 and absf(axis)>.04:
 		_climb_phase = fposmod(_climb_phase + delta*(1.68 if ladder else 1.91)*absf(axis),1.0)
 		var contact := floori(_climb_phase*2.0)
 		if contact!=_climb_contact:
@@ -614,6 +626,9 @@ func _apply_climb_hands(delta: float) -> void:
 			_play_sound(&"rung" if ladder else &"wall_grip",1.0,-23.0)
 	var left := CLIMB_POSE.sample(-1.0,_climb_phase,ladder,axis<0.0)
 	var right := CLIMB_POSE.sample(1.0,_climb_phase,ladder,axis<0.0)
+	if _mantle_pose>0.0:
+		left = CLIMB_POSE.pull_up(-1.0,_mantle_pose,left)
+		right = CLIMB_POSE.pull_up(1.0,_mantle_pose,right)
 	_grab_glove.position = Vector3(-.36,-.82,-.41).lerp(left.at,smoothstep(0.0,1.0,_climb_blend))
 	_melee_palm.position = Vector3(.36,-.82,-.41).lerp(right.at,smoothstep(0.0,1.0,_climb_blend))
 	_grab_glove.rotation = left.rot
@@ -1069,7 +1084,7 @@ func _resolve_melee_hit() -> void:
 		if quiet and _actor.has_method(&"restore_stealth_health"):
 			_actor.call(&"restore_stealth_health")
 	if quiet:
-		_play_sound(&"blade",0.67 if _finisher_style==FINISHERS.AERIAL else 0.79,-27.0)
+		_play_sound(&"swing",0.67 if _finisher_style==FINISHERS.AERIAL else 0.79,-21.0)
 		hit_flash = 0.13
 		return
 	var weight := FINISHERS.impact_pitch(_finisher_style)
@@ -1174,6 +1189,7 @@ func _fire_round(locked: Dictionary) -> bool:
 	var report: StringName = [&"scatter", &"automatic", &"pistol", &"long"][slot]
 	var report_gain := (-21.0 if slot==PISTOL_SLOT else float(REPORT_VOLUME[slot]))+(2.0 if is_super else 0.0)
 	if _reward_active(&"minigun"):
+		report = &"minigun"
 		report_gain -= 1.5
 	_play_sound(report, 0.80 if is_super else 1.0, report_gain)
 	var gun_color: Color = spec["accent"]
@@ -1240,7 +1256,7 @@ func _fire_commander_rocket(enhanced: bool) -> bool:
 	_commander_rockets.append({"mesh":projectile,"dir":direction,"remaining":1.95,"enhanced":enhanced,"origin":origin})
 	_shot_cooldowns[slot] = 0.84 if enhanced else 1.02
 	_shot_pose = 1.0
-	_play_sound(&"long",0.66,-7.5)
+	_play_sound(&"rocket",0.91,-9.0)
 	_report_fire(origin,88.0)
 	_puff(barrel_at,Color("#ffc882"),0.19,0.19,2.25)
 	if _actor.has_method(&"apply_weapon_recoil"):
@@ -1341,6 +1357,7 @@ func _damage_ray(origin: Vector3, direction: Vector3, shot_range: float, damage:
 				radius = float([0.055, 0.40, 0.70, 1.30][tier])
 			if bool(collider.call(&"damage_at", effective_damage, point, radius, tier)):
 				hit_flash = 0.13
+			_surface_report(breached_this_shot, collider, point, true)
 			_puff(point, Color("#e6bd90"), 0.060, 0.15)
 			if exit.is_finite() and origin.distance_squared_to(exit)<origin.distance_squared_to(end):
 				var check := excluded.duplicate()
@@ -1392,7 +1409,12 @@ func _damage_ray(origin: Vector3, direction: Vector3, shot_range: float, damage:
 			if critical or heavy_impact:
 				var impact_tint := Color("#ffe39b") if critical or contact else tint.lightened(0.38)
 				_puff(point, impact_tint, 0.18 if contact else (0.11 if critical else 0.14), 0.24, 2.15)
-				_play_sound(&"critical" if critical else &"close_impact", 1.0, -16.0)
+				if not breached_this_shot.has(&"body_audio"):
+					breached_this_shot[&"body_audio"] = true
+					_play_sound(&"critical" if critical else &"close_impact", 1.0, -16.0)
+			elif not breached_this_shot.has(&"body_audio") and is_instance_valid(_camera) and _camera.global_position.distance_squared_to(point)<38.0*38.0:
+				breached_this_shot[&"body_audio"] = true
+				FIELD_AUDIO.spatial(self,&"hit_body",point,-15.5,38.0)
 			if role in [0,1] and not collider.is_in_group(&"arena_enemy"):
 				pressure_this_shot[collider.get_instance_id()] = true
 			if role == 0 or role == 1:
@@ -1405,9 +1427,22 @@ func _damage_ray(origin: Vector3, direction: Vector3, shot_range: float, damage:
 				n += 1
 				continue
 		else:
+			_surface_report(breached_this_shot, collider, point)
 			_puff(point, Color("#e6bd90"), 0.042, 0.10)
 		return point
 	return end
+
+func _surface_report(shot: Dictionary, collider: Node, point: Vector3, breach: bool = false) -> void:
+	if not is_instance_valid(_camera) or _camera.global_position.distance_squared_to(point)>58.0*58.0:
+		return
+	var cue := FIELD_AUDIO.impact(collider,breach)
+	var bank: Dictionary = shot.get(&"surface_audio",{})
+	# Suppress rapid overlapping pellets on the same material and bound mixed surfaces.
+	if bank.size()>=2 or bank.has(cue):
+		return
+	bank[cue] = true
+	shot[&"surface_audio"] = bank
+	FIELD_AUDIO.spatial(self,cue,point,-14.0 if breach else -17.5,58.0)
 
 func _record_combat_cue(node: Node, point: Vector3, cues: Dictionary) -> void:
 	if node.is_in_group(&"arena_enemy") and "health" in node and float(node.get("health"))>0.0:
@@ -1871,22 +1906,25 @@ func _build_melee_glove() -> void:
 
 func _explode(origin: Vector3,cues: Dictionary={},shooter: Vector3=Vector3.INF) -> void:
 	_play_sound(&"blast", 1.0, -11.5)
-	# Use the active range's damageable groups. A shape query could consume all
-	# its results on individual wall cells or debris before considering a robot.
+	# Damage is sampled per target. Other enemies never absorb someone else's
+	# splash; only level cover blocks the blast, not bodies or loose debris.
+	var visited: Dictionary = {}
+	var excluded := _exclusions()
 	for group: StringName in [&"arena_enemy", &"crackshot_target", &"basin_fauna"]:
 		for candidate: Node in get_tree().get_nodes_in_group(group):
 			var node := candidate as Node3D
 			if not is_instance_valid(node) or not node.is_visible_in_tree() or not node.has_method(&"take_damage"):
 				continue
-			var target: Vector3 = _aim_point(node)
-			var distance: float = origin.distance_to(target)
-			if distance > 4.4:
+			var id := node.get_instance_id()
+			if visited.has(id):
 				continue
-			var blocked: Dictionary = _ray(origin, target, _exclusions())
-			if not blocked.is_empty() and blocked["collider"] != node:
+			visited[id] = true
+			var target: Vector3 = _aim_point(node)
+			var distance := origin.distance_to(target)
+			if distance > BLAST_RADIUS or _blast_has_cover(origin,target,node,excluded):
 				continue
 			_record_combat_cue(node,target,cues)
-			node.call(&"take_damage", lerpf(195.0, 76.0, distance / 4.4))
+			node.call(&"take_damage",lerpf(BLAST_CORE_DAMAGE,BLAST_EDGE_DAMAGE,distance/BLAST_RADIUS))
 			hit_flash = 0.17
 	_flush_combat_cues(cues,shooter)
 	for wall: Node in get_tree().get_nodes_in_group(&"arena_breach"):
@@ -1895,6 +1933,13 @@ func _explode(origin: Vector3,cues: Dictionary={},shooter: Vector3=Vector3.INF) 
 	_puff(origin, Color("#ffb750"), 1.40, 0.40, 2.5)
 	_puff(origin, Color("#faedbd"), 0.68, 0.14, 1.1)
 	_puff(origin, Color("#f4684e"), 1.92, 0.33, 2.6)
+
+func _blast_has_cover(origin: Vector3, target: Vector3, candidate: Node3D, excluded: Array[RID]) -> bool:
+	if origin.is_equal_approx(target):
+		return false
+	var query := PhysicsRayQueryParameters3D.create(origin,target,BLAST_COVER_LAYER,excluded)
+	var solid := get_world_3d().direct_space_state.intersect_ray(query)
+	return not solid.is_empty() and solid.get("collider")!=candidate
 
 func _exclusions() -> Array[RID]:
 	var result: Array[RID] = []
@@ -2008,80 +2053,53 @@ func _build_viewmodels() -> void:
 		_models.append(model)
 		_viewmodel_rigs.append(rig)
 
-# Original click, pulse and impact audio, synthesised once as short mono buffers.
-# No WebAudio autoplay call is made; playback happens only during gameplay.
+# Bounded playback; samples are authored in the shared palette and cached.
 func _build_audio(allow_headless: bool = false) -> void:
-	if DisplayServer.get_name() == "headless" and not allow_headless:
+	if is_instance_valid(_sound) or (DisplayServer.get_name()=="headless" and not allow_headless):
 		return
 	_sound_random.seed = 60421
 	_sound = AudioStreamPlayer.new()
-	_sound.max_polyphony = 8
+	_sound.name = "WeaponAudio"
 	add_child(_sound)
-	_audio = {
-		&"scatter": _sound_sample(0.24, 72.0, 5.4, 0.69, false, 1),
-		&"automatic": _sound_sample(0.10, 160.0, 8.4, 0.78, false, 2),
-		&"pistol": _sound_sample(0.081, 265.0, 8.2, 0.28, false, 2),
-		&"blade": _sound_sample(0.18, 318.0, 2.6, 0.32, true),
-		&"long": _sound_sample(0.32, 87.0, 4.4, 0.59, false, 3),
-		&"blast": _sound_sample(0.41, 68.0, 3.7, 0.32),
-		&"reload": _sound_sample(0.09, 375.0, 5.3, 0.64),
-		&"equip": _sound_sample(0.13, 125.0, 6.0, 0.46, false, 2),
-		&"seat": _sound_sample(0.075, 148.0, 7.5, 0.56, false, 1),
-		&"shell_seat": _sound_sample(0.064, 271.0, 8.1, 0.51, false, 2),
-		&"close_action": _sound_sample(0.090, 295.0, 8.5, 0.65, false, 2),
-		&"pump": _sound_sample(0.13, 180.0, 7.5, 0.63, false, 2),
-		&"overheat": _sound_sample(0.24, 370.0, 3.6, 0.19, true),
-		&"charge": _sound_sample(0.32, 420.0, 1.5, 0.05, true),
-		&"close_impact": _sound_sample(0.16,82.0,6.7,0.70,false,1),
-		&"critical": _sound_sample(0.19,510.0,7.6,0.24,false,2),
-		&"wound": _sound_sample(0.19,57.0,6.1,0.38,false,1),
-		&"rung": _sound_sample(0.10,225.0,7.1,0.58,false,2),
-		&"wall_grip": _sound_sample(0.12,94.0,8.5,0.76,false,1),
-	}
+	if DisplayServer.get_name()!="headless":
+		_warm_sounds.call_deferred()
+
+func _warm_sounds() -> void:
+	for cue in FIELD_AUDIO.Palette.WARM_CUES:
+		await get_tree().process_frame
+		FIELD_AUDIO.sample(cue)
+	for take in range(1,4):
+		for cue in [&"stone",&"metal",&"grit",&"land"]:
+			await get_tree().process_frame
+			FIELD_AUDIO.sample(cue,take)
+
+func play_menu_tone() -> void:
+	_play_sound(&"menu",1.0,-24.0)
 
 func play_player_wound(critical_health: bool) -> void:
 	_play_sound(&"wound",.76 if critical_health else .98,-7.0)
 
-func _sound_sample(seconds: float, pitch: float, decay: float, noise_mix: float, rising: bool = false, character: int = 0) -> AudioStreamWAV:
-	var sample := AudioStreamWAV.new()
-	var rate: int = 22050
-	var count: int = int(seconds * rate)
-	var bytes := PackedByteArray()
-	bytes.resize(count * 2)
-	var phase: float = 0.0
-	var smoothed: float = 0.0
-	for i: int in range(count):
-		var t: float = float(i) / float(count)
-		var hz: float = pitch * (lerpf(0.60, 1.9, t) if rising else (0.58 + 1.60 * exp(-t * 8.0)))
-		var noise: float = _sound_random.randf_range(-1.0, 1.0)
-		smoothed = lerpf(smoothed, noise, 0.23)
-		phase += TAU * hz / float(rate)
-		var envelope: float = minf(t * 45.0, 1.0) * exp(-t * decay) * (1.0 - smoothstep(0.78, 1.0, t))
-		var wave: float = sin(phase) * (1.0 - noise_mix) + (noise * 0.65 + smoothed * 0.35) * noise_mix
-		if character!=0:
-			# Distinct synthetic transients and body. The compact repeater
-			# has almost no tail, while the large guns have low resonance.
-			var leading := (noise-smoothed)*exp(-t*(33.0 if character==2 else 60.0))
-			var body := sin(phase*0.51)*exp(-t*(8.0 if character==3 else 12.0))
-			var bounce := sin(phase*1.41) * exp(-maxf(0.0,t-0.14)*7.0) * smoothstep(0.14,0.20,t)
-			wave = wave*0.80 + leading*0.72 + body*(0.28 if character!=2 else 0.08) + bounce*(0.19 if character==3 else 0.04)
-			envelope = minf(t*210.0,1.0)*exp(-t*decay)*(1.0-smoothstep(0.78,1.0,t))
-		bytes.encode_s16(i * 2, int(clampf(wave * envelope * 0.90, -1.0, 1.0) * 32767.0))
-	sample.mix_rate = rate
-	sample.format = AudioStreamWAV.FORMAT_16_BITS
-	sample.data = bytes
-	return sample
-
 func _play_sound(key: StringName, rate: float, loudness: float) -> void:
 	if not is_instance_valid(_sound):
 		return
-	# A separate short-lived player per shot permits a reload and a super sound
-	# to ring out independently when the weapon changes. Never call play before input.
+	var clip := FIELD_AUDIO.sample(key)
+	if not is_instance_valid(clip):
+		return
+	# A shared hard voice cap also covers sustained minigun fire on mobile.
+	if _sound.get_child_count()>=8:
+		var oldest := _sound.get_child(0)
+		_sound.remove_child(oldest)
+		oldest.queue_free()
 	var voice := AudioStreamPlayer.new()
 	voice.name = String(key)
-	voice.stream = _audio.get(key)
+	voice.stream = clip
 	voice.pitch_scale = rate * _sound_random.randf_range(0.97, 1.04)
 	voice.volume_db = loudness
 	_sound.add_child(voice)
 	voice.finished.connect(voice.queue_free)
+	var purge := Timer.new()
+	purge.one_shot = true
+	voice.add_child(purge)
+	purge.timeout.connect(voice.queue_free)
+	purge.start(clip.get_length()/voice.pitch_scale+.18)
 	voice.play()

@@ -5,6 +5,27 @@ const Arsenal = preload("res://scripts/arsenal.gd")
 var failures := 0
 var detonations: Array[Vector3] = []
 
+class BlastDummy extends StaticBody3D:
+	var damage_received := 0.0
+	func take_damage(amount: float) -> void:
+		damage_received += amount
+
+	func aim_point() -> Vector3:
+		return global_position
+
+func _blast_dummy(at: Vector3) -> BlastDummy:
+	var dummy := BlastDummy.new()
+	dummy.collision_layer = 2 # Same layer as live enemy bodies.
+	dummy.position = at
+	var collision := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(.62,1.24,.62)
+	collision.shape = shape
+	dummy.add_child(collision)
+	dummy.add_to_group(&"arena_enemy")
+	root.add_child(dummy)
+	return dummy
+
 func _initialize() -> void:
 	call_deferred("_run")
 
@@ -164,6 +185,33 @@ func _run() -> void:
 	_expect(arsenal._grenades.size() == 1 and not arsenal._grenades[0].get("roll", false),
 		"single quick tap throws after its double-tap window")
 	_expect(not arsenal.is_grenade_prepared() and arsenal.fire_weapon(), "single tap restores fire only once its delayed throw actually happens")
+	# The outer enemy is in a straight line behind two live enemy bodies.
+	# Compare with its solo damage, an equal-radius neighbor and solid cover.
+	var blast := Vector3(0,1.0,-20)
+	var back := _blast_dummy(blast+Vector3(0,0,-3.3))
+	await physics_frame
+	await physics_frame
+	arsenal._explode(blast)
+	var solo_damage := back.damage_received
+	back.damage_received = 0.0
+	var front := _blast_dummy(blast+Vector3(0,0,-1.1))
+	var middle := _blast_dummy(blast+Vector3(0,0,-2.2))
+	var side := _blast_dummy(blast+Vector3(3.3,0,0))
+	side.add_to_group(&"basin_fauna") # A duplicated group member still receives one hit.
+	var covered := _blast_dummy(blast+Vector3(-3.3,0,0))
+	var outside := _blast_dummy(blast+Vector3(0,0,4.8))
+	_box(blast+Vector3(-1.25,0,0),Vector3(.28,2,1.45))
+	await physics_frame
+	await physics_frame
+	arsenal._explode(blast)
+	_expect(is_equal_approx(solo_damage,105.75) and is_equal_approx(back.damage_received,solo_damage)
+		and is_equal_approx(side.damage_received,solo_damage),
+		"splash at equal distance is unchanged when enemies line up; each receives one full independent hit")
+	_expect(front.damage_received>middle.damage_received and middle.damage_received>back.damage_received,
+		"distance falloff applies independently to every in-range enemy")
+	_expect(covered.damage_received==0.0 and outside.damage_received==0.0,
+		"solid cover and the edge of the blast still protect enemies")
+
 	if failures == 0:
-		print("CRACKSHOT GRENADE PASS: new magazines, extended preview, momentum-preserving rolls, fire lock before release, wall impact and cancellation")
+		print("CRACKSHOT GRENADE PASS: new magazines, extended preview, momentum-preserving rolls, fire lock before release, wall impact, cancellation, and independent crowd damage")
 	quit(0 if failures == 0 else 1)

@@ -824,7 +824,8 @@ func _tutorial() -> void:
 	_label("TRAINING LAB  /  03", Vector3(0, 4.24, -56.55), "#def8ee", 57, 0.012)
 	_label("FIVE DRILLS  /  BASICS TO LIVE FIRE", Vector3(0, 3.50, -56.53), "#ffc78e", 25, 0.010)
 	_tutorial_board("01  /  MOVE", "WASD  MOVE    SHIFT  SPRINT    Q  DASH
-SPACE  JUMP AGAIN IN AIR
+SPACE  JUMP / DOUBLE JUMP
+HOLD SPACE  WALL CLIMB / MANTLE
 CTRL  CROUCH OR SLIDE WHILE RUNNING", -61.55, -4.45, "violet")
 	_tutorial_board("02  /  SHOOT", "LEFT MOUSE  FIRE    RIGHT MOUSE  AIM
 R  RELOAD    1-4  CHANGE WEAPON", -69.30, 4.35, "mint")

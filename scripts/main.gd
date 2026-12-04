@@ -1323,7 +1323,7 @@ func _build_ui() -> void:
 	card.name = "MenuCard"
 	menu_card = card
 	_dock(card, Vector2(0.5, 0.5), Vector2(-250, -216), Vector2(500, 432))
-	_place(_label(card, "FIELD TEST 31    /    v%s" % version, 15, AQUA), Vector2(29, 26), Vector2(440, 25))
+	_place(_label(card, "FIELD TEST 32    /    v%s" % version, 15, AQUA), Vector2(29, 26), Vector2(440, 25))
 	title_label = _label(card, "CRACKSHOT", 58)
 	_place(title_label, Vector2(25, 65), Vector2(447, 73))
 	subhead = _label(card, "", 16, GOLD)
@@ -1339,10 +1339,20 @@ func _build_ui() -> void:
 	options_button = _menu_button(card,"OPTIONS",Vector2(29,311),Vector2(213,44),false)
 	options_button.name = "OpenOptions"
 	options_button.pressed.connect(_open_options)
-	if OS.has_feature("windows"):
+	if OS.has_feature("windows") and not OS.has_feature("editor"):
 		var update_button := _menu_button(card,"CHECK FOR UPDATES",Vector2(258,311),Vector2(213,44),false)
 		var updates := WINDOWS_UPDATES.new()
 		add_child(updates)
+		var update_notice := _label(hud, "UPDATE READY   /   RESTART WHEN READY", 13, AQUA)
+		update_notice.name = "WindowsUpdateNotice"
+		update_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		_dock(update_notice,Vector2(1,0),Vector2(-350,18),Vector2(332,28))
+		update_notice.hide()
+		updates.update_staged.connect(func(_version: String):
+			if playing:
+				update_notice.show()
+				get_tree().create_timer(6.0,true,false,true).timeout.connect(update_notice.hide,CONNECT_ONE_SHOT)
+		)
 		updates.bind_button(update_button,version)
 	else:
 		var compass := _label(card,"WEST: RANGES  /  EAST: TUTORIAL\nNORTH: EXIT",11,AQUA)
@@ -1411,6 +1421,9 @@ func _menu_button(parent: Node, title: String, pos: Vector2, extent: Vector2, pr
 	b.add_theme_stylebox_override("hover", _style(Color("#d1fffa") if primary else Color("#25485c"), AQUA))
 	b.add_theme_stylebox_override("pressed", _style(Color("#68d6cf") if primary else Color("#142530"), AQUA))
 	parent.add_child(b)
+	b.pressed.connect(func():
+		if is_instance_valid(arsenal):
+			arsenal.play_menu_tone())
 	_place(b, pos, extent)
 	return b
 

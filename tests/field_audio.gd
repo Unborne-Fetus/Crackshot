@@ -37,6 +37,84 @@ func walk(player: CharacterBody3D, at: Vector3) -> void:
 	await ticks(28)
 	Input.action_release(&"move_forward")
 
+func power(clip: AudioStreamWAV, from_seconds: float, until_seconds: float) -> float:
+	var step := 5 # broad energy measure; no fragile exact waveform hash
+	var start := floori(from_seconds*clip.mix_rate)
+	var end := mini(floori(until_seconds*clip.mix_rate),clip.data.size()/2)
+	var energy := 0.0
+	var count := 0
+	for i in range(start,end,step):
+		var value := clip.data.decode_s16(i*2)/32768.0
+		energy += value*value
+		count += 1
+	return energy/maxi(1,count)
+
+func color_ratio(clip: AudioStreamWAV) -> float:
+	var level := 0.0
+	var derivative := 0.0
+	var previous := 0.0
+	for i in range(mini(clip.data.size()/2,3000)):
+		var value := clip.data.decode_s16(i*2)/32768.0
+		level += value*value
+		derivative += pow(value-previous,2.0)
+		previous = value
+	return derivative/maxf(0.00001,level)
+
+func wall_fixture(at: Vector3, material_name: String) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.name = material_name
+	body.position = at
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(9,5,0.5)
+	shape.shape = box
+	body.add_child(shape)
+	root.add_child(body)
+	return body
+
+func materials() -> Array[StringName]:
+	var found: Array[StringName] = []
+	for node in get_nodes_in_group(&"field_audio_material_voice"):
+		if not found.has(node.name):
+			found.append(node.name)
+	return found
+
+func _listen_to_fired_rounds() -> void:
+	# Steady fire fixture uses the real Arsenal route and real collision, not
+	# direct sample calls masquerading as functionality.
+	var shooter := Player.new()
+	shooter.position = Vector3(44,0,0)
+	root.add_child(shooter)
+	shooter.set_physics_process(false)
+	shooter.set_process(false)
+	shooter.camera.global_position = Vector3(44,1.5,0)
+	var gun := Guns.new()
+	root.add_child(gun)
+	gun.setup(shooter,shooter.camera)
+	gun._build_audio(true)
+	var wall := wall_fixture(Vector3(44,1.4,-9),"SteelTrialPanel")
+	await ticks(4)
+	check(gun.fire_weapon(),"real Breakbeam fire accepted")
+	var shot: AudioStreamPlayer = gun._sound.get_node_or_null("scatter")
+	check(shot!=null and shot.stream==Sounds.sample(&"scatter"),"shotgun renders its heavy report from the real fire path")
+	check(get_node_count_in_group(&"field_audio_material_voice")==1 and materials()==[&"hit_metal"],"a close shotgun hitting steel plays one positional steel ring, not one per pellet")
+	wall.queue_free()
+	# Clear prior steel voice to inspect the replacement material clearly.
+	for voice in get_nodes_in_group(&"field_audio_material_voice"):
+		voice.queue_free()
+	var grit_wall := wall_fixture(Vector3(44,1.4,-9),"TerrainFace")
+	await ticks(4)
+	gun.select_weapon(2)
+	gun._equip_remaining=0.0
+	check(gun.fire_weapon(),"real suppressed Pivot fire accepted")
+	var pivot: AudioStreamPlayer = gun._sound.get_node_or_null("pistol")
+	check(pivot!=null and shot!=null and pivot.stream!=shot.stream and pivot.volume_db<shot.volume_db,"suppressed pistol has its own quiet audio, not a pitched shotgun")
+	check(materials()==[&"hit_grit"],"terrain impact replaces steel ring with a dust cue")
+	grit_wall.queue_free()
+	gun.play_menu_tone()
+	var menu: AudioStreamPlayer = gun._sound.get_node_or_null("menu")
+	check(menu!=null and menu.stream==Sounds.sample(&"menu"),"buttons use a tonal interface cue rather than a percussion asset")
+
 func _run() -> void:
 	Sounds.allow_headless_preview = true
 	for action in [&"move_left",&"move_right",&"move_forward",&"move_back",&"crouch",&"jump",&"sprint",&"dash"]:
@@ -84,8 +162,29 @@ func _run() -> void:
 		if windup and pulse:
 			break
 	check(windup and pulse,"a guard gaining sight sounds a positional windup and distinct actual discharge")
+	var long: AudioStreamWAV = Sounds.sample(&"long")
+	var scatter: AudioStreamWAV = Sounds.sample(&"scatter")
+	var auto: AudioStreamWAV = Sounds.sample(&"automatic")
+	var pistol: AudioStreamWAV = Sounds.sample(&"pistol")
+	var metallic: AudioStreamWAV = Sounds.sample(&"hit_metal")
+	var sandy: AudioStreamWAV = Sounds.sample(&"hit_grit")
+	check(power(long,.19,.33)>0.0004 and is_zero_approx(power(pistol,.19,.33)),"Farline echoes out into the field; the suppressed pistol ends dry")
+	check(color_ratio(auto)>color_ratio(scatter)*1.4,"Gridline has a crisp transient and Breakbeam a lower, heavier body")
+	check(power(metallic,.15,.24)>power(sandy,.15,.24)*4.0,"metal rings after the analogous dust burst has faded")
+	check(Sounds.sample(&"grit",2)==Sounds.sample(&"grit",2) and Sounds.sample(&"grit",1).data!=Sounds.sample(&"grit",2).data,"material takes are cached and have independent textures")
+	var bytes := 0
+	var cost_usec := 0
+	for cue in Sounds.Palette.WARM_CUES:
+		var start := Time.get_ticks_usec()
+		var clip: AudioStreamWAV = Sounds.sample(cue)
+		cost_usec = maxi(cost_usec,Time.get_ticks_usec()-start)
+		bytes += clip.data.size()
+		check(power(clip,0.0,clip.get_length())>0.00015 and clip.data.decode_s16(0)==0,"audible, cleanly faded authored voice: %s"%cue)
+	check(bytes<470000,"stock effects bank stays below 470KB decoded PCM")
+	print("FIELD AUDIO PALETTE: ",bytes," bytes decoded, slowest cold clip ",cost_usec," us")
+	await _listen_to_fired_rounds()
 	if failed==0:
-		print("CRACKSHOT FIELD AUDIO PASS: actual surface steps, landing, reload beats and spatial warning/fire")
+		print("CRACKSHOT FIELD AUDIO PASS: physical steps and reloads, positional enemy and material sounds, distinct actual weapon reports and tone")
 	for child in root.get_children():
 		child.queue_free()
 	await ticks(20)

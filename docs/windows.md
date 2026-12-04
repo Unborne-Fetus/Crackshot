@@ -2,7 +2,9 @@
 
 Once the Windows release has published, download [the current standalone EXE](https://github.com/Unborne-Fetus/Crackshot/releases/latest/download/Crackshot-Windows-x64.exe) from the [official release page](https://github.com/Unborne-Fetus/Crackshot/releases/latest). Choose the ZIP on that page if you prefer an archive. This portable x64 build contains the game resources in the EXE and does not need an installer or a separate PCK.
 
-**To update:** starting with v0.18.0, pause and choose **Check for Updates**, **Download in Game**, then **Apply & Restart**. The game downloads the official release in the app, checks its executable size and SHA-256, and keeps the previous executable beside the active copy as a `.previous-…exe` backup. Put the EXE in a folder your Windows account can write to. v0.17.0 and earlier need one last manual replacement to get this updater. Saves stay separate in Godot's per-user app data.
+**Automatic updates (v0.32.0 and later):** Crackshot checks for official releases and downloads and verifies them in the background while you play. It never forces a restart. When an update is ready, save your progress and restart when you're ready. The running version remains active until it closes. The updater checks the executable's size and SHA-256 and keeps a previous executable as a `.previous-…exe` backup. Keep the EXE in a folder your Windows account can write to.
+
+**One-time upgrade from an older build:** For v0.18.0–v0.31.0, open **Check for Updates**, then choose **Download in Game** and **Apply & Restart**. For v0.17.0 and earlier, replace the EXE manually. Updates leave saves in Godot's per-user app data.
 
 This build is unsigned, so Windows may show a reputation warning. Do not run it if it came from a different source or its SHA-256 differs from the release's SHA256SUMS-windows.txt. In PowerShell:
 
