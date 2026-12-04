@@ -19,6 +19,19 @@ func key(code: Key,down: bool=true) -> InputEventKey:
 	event.pressed = down
 	return event
 
+func _hold_arrow(code: Key,down: bool) -> void:
+	# Passing an actual bound event matters: direct _input calls don't
+	# update the Input singleton sampled by the traversal physics.
+	Input.parse_input_event(key(code,down))
+	Input.flush_buffered_events()
+
+func _ticks(count: int) -> void:
+	for i in count:
+		await physics_frame
+
+func _distance(a: Vector3,b: Vector3) -> float:
+	return Vector2(a.x-b.x,a.z-b.z).length()
+
 func _run() -> void:
 	var game := Game.instantiate()
 	game.campaign_save_path = "user://gear_wheel_test_campaign.cfg"
@@ -27,6 +40,18 @@ func _run() -> void:
 	await process_frame
 	game._start()
 	game._apply_capture_state(1.0,true)
+	await _ticks(24)
+	game._set_atlas_open(true)
+	var stop: Vector3 = game.player.global_position
+	_hold_arrow(KEY_RIGHT,true)
+	await _ticks(30)
+	check(game.atlas._keyboard_selection>=0 and _distance(stop,game.player.global_position)<.03,
+		"Atlas arrows select a waypoint without walking the physical player")
+	game._set_atlas_open(false)
+	await _ticks(18)
+	_hold_arrow(KEY_RIGHT,false)
+	check(_distance(stop,game.player.global_position)>.4,
+		"closing Atlas restores physical arrows with no stuck movement latch")
 	game._begin_gear_press(100)
 	game._update_gear_hold(400)
 	check(not game.gear_wheel.visible,"no empty wheel without an unlocked selectable reward")
@@ -69,6 +94,22 @@ func _run() -> void:
 	check(game.current_range==Arena.RangeId.RACETRACK and game.player.is_on_floor(),"fixture rests on the actual racetrack floor")
 	game._input(key(KEY_V))
 	check(game.player.motorcycle_active,"V keeps using equipped traversal gear")
+	game._begin_gear_press(3000)
+	game._update_gear_hold(3250)
+	var old_index: int = game._gear_index
+	var before_bike: Vector3 = game.player.global_position
+	_hold_arrow(KEY_UP,true)
+	await _ticks(24)
+	_hold_arrow(KEY_UP,false)
+	check(game.gear_wheel.visible and game._gear_index!=old_index
+		and game.player.motorcycle_speed()<.1 and _distance(before_bike,game.player.global_position)<.03,
+		"gear arrows select a reward without giving the motorcycle throttle")
+	game._close_gear_wheel(false)
+	_hold_arrow(KEY_UP,true)
+	await _ticks(14)
+	_hold_arrow(KEY_UP,false)
+	check(game.player.motorcycle_speed()>.5,"closing gear selection restores bike input")
+
 	game._input(key(KEY_V))
 	check(not game.player.motorcycle_active,"V still dismounts")
 	var touch := Mobile.new()

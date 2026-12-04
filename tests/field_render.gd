@@ -99,6 +99,67 @@ func _capture_north_apron(camera: Camera3D,world: Node3D) -> void:
 		print("NORTH APRON changed samples ",fills)
 
 
+func _capture_ring_shadow() -> void:
+	# Use the production shader and texture in an isolated sky camera so
+	# terrain streaming, actor movement and reflections cannot skew the A/B.
+	# Keep the candidate under tests/ so neither player build can ship it
+	# until this real-render gate has supplied before/after evidence.
+	const Baseline := preload("res://shaders/basin_sky.gdshader")
+	const BasinSky := preload("res://tests/fixtures/basin_sky_ring_shadow.gdshader")
+	const Clouds := preload("res://art/basin_cloud_projection.png")
+	var material := ShaderMaterial.new()
+	material.shader = Baseline
+	material.set_shader_parameter(&"cloud_projection",Clouds)
+	var sky := Sky.new()
+	sky.process_mode = Sky.PROCESS_MODE_QUALITY
+	sky.radiance_size = Sky.RADIANCE_SIZE_64
+	sky.sky_material = material
+	var atmosphere := Environment.new()
+	atmosphere.background_mode = Environment.BG_SKY
+	atmosphere.sky = sky
+	var camera := Camera3D.new()
+	camera.environment = atmosphere
+	camera.cull_mask = 0
+	camera.fov = 49.0
+	root.add_child(camera)
+	camera.make_current()
+	var center := Vector3(.40,.37,-.82).normalized()
+	await _capture(camera,Vector3.ZERO,center,"17-ringed-sky-before")
+	var before := root.get_texture().get_image()
+	material.shader = BasinSky
+	material.set_shader_parameter(&"cloud_projection",Clouds)
+	await _capture(camera,Vector3.ZERO,center,"18-ringed-sky-after")
+	var after := root.get_texture().get_image()
+	if before==null or after==null or before.get_size()!=after.get_size():
+		failures+=1
+		printerr("FIELD RENDER FAIL: missing ring shadow image pair")
+		camera.queue_free()
+		return
+	var shadow_pixels := 0
+	var outliers := 0
+	var view_rect := camera.get_viewport().get_visible_rect()
+	var pixel_to_view := view_rect.size/Vector2(after.get_size())
+	for y in range(2,after.get_height()-2,5):
+		for x in range(2,after.get_width()-2,5):
+			var a := before.get_pixel(x,y)
+			var b := after.get_pixel(x,y)
+			var delta := absf(a.r-b.r)+absf(a.g-b.g)+absf(a.b-b.b)
+			if delta<=.030:
+				continue
+			var sample := view_rect.position+Vector2(x+.5,y+.5)*pixel_to_view
+			var in_disc := camera.project_ray_normal(sample).dot(center)>sqrt(1.0-.148*.148)
+			if in_disc and b.get_luminance()<a.get_luminance():
+				shadow_pixels+=1
+			else:
+				outliers+=1
+	if shadow_pixels<20 or outliers>3:
+		failures+=1
+		printerr("FIELD RENDER FAIL: ring shadow missing or affects unrelated pixels: ",shadow_pixels," / ",outliers)
+	else:
+		print("RING SHADOW changed planet samples ",shadow_pixels,"; outliers ",outliers)
+	camera.queue_free()
+
+
 func _run() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://build/field-render"))
 	var level := Arena.new()
@@ -270,6 +331,7 @@ func _run() -> void:
 	# Freeze it for this A/B so both images use the same manually loaded tiles.
 	level.set_physics_process(false)
 	await _capture_north_apron(camera,world)
+	await _capture_ring_shadow()
 	if failures==0:
 		print("CRACKSHOT FIELD RENDER PASS: native Compatibility captures of roads, gates, terrain and hands")
 	quit(0 if failures==0 else 1)

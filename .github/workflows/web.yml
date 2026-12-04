@@ -42,6 +42,9 @@ jobs:
           grep -F 'NORTH APRON changed samples' /tmp/crackshot-field-render.log
           test -s build/field-render/15-north-boundary-before.png
           test -s build/field-render/16-north-boundary-after.png
+          grep -F 'RING SHADOW changed planet samples' /tmp/crackshot-field-render.log
+          test -s build/field-render/17-ringed-sky-before.png
+          test -s build/field-render/18-ringed-sky-after.png
       - uses: actions/upload-artifact@v4
         if: always()
         with:

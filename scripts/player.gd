@@ -120,6 +120,8 @@ var aim_fov: float = 0.0
 var movement_state := "READY"
 var is_sprinting := false
 var is_sliding := false
+# Modal navigation can claim arrows without freezing collisions or gravity.
+var directional_input_suspended := false
 var is_crouched := false
 var is_swimming := false
 var toggle_crouch_enabled := false
@@ -507,7 +509,7 @@ func _physics_process(delta: float) -> void:
 		_tick_mantle(delta)
 		return
 	var was_grounded := is_on_floor()
-	var move_input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var move_input := Vector2.ZERO if directional_input_suspended else Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var facing := transform.basis
 	var wish := (facing.x * move_input.x + facing.z * move_input.y).limit_length()
 	if motorcycle_active:
@@ -749,8 +751,8 @@ func _tick_motorcycle(delta: float, grounded: bool) -> void:
 		grounded = is_on_floor()
 	if grounded:
 		# Read the axes separately: a steering input must not reduce throttle.
-		var throttle := Input.get_axis(&"move_back", &"move_forward")
-		var steering := Input.get_axis(&"move_left", &"move_right")
+		var throttle := 0.0 if directional_input_suspended else Input.get_axis(&"move_back", &"move_forward")
+		var steering := 0.0 if directional_input_suspended else Input.get_axis(&"move_left", &"move_right")
 		var speed := flat.length()
 		if flat.dot(-global_basis.z) < 0.0:
 			speed = -speed

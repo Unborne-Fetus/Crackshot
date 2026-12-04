@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 106 (v0.106.0)
+
+- Arrow keys now navigate the Field Atlas and gear wheel without also moving the player or steering or accelerating the motorcycle. Moving and riding work normally once the menu closes.
+- The proposed ring shadow gets a real same-camera art test. It is excluded from the game builds until the comparison can be reviewed.
+
 ## Field Test 105 (v0.105.0)
 
 - The visual build check keeps the same terrain loaded for both north rim comparison images and rejects missing frames or script errors instead of reporting a false pass.

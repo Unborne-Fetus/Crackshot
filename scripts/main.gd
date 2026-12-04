@@ -1073,7 +1073,7 @@ func _tick_bike_view(delta: float) -> void:
 			_set_aim(false)
 		_update_score()
 	if mounted:
-		var throttle:=maxf(0.0,Input.get_axis(&"move_back",&"move_forward")) if audible else 0.0
+		var throttle:=maxf(0.0,Input.get_axis(&"move_back",&"move_forward")) if audible and not player.directional_input_suspended else 0.0
 		var steering:=Input.get_axis(&"move_left",&"move_right") if audible else 0.0
 		bike_view.update_ride(delta,player.motorcycle_speed()/PLAYER.MOTORCYCLE_SPEED,throttle,steering,audible)
 
@@ -1141,6 +1141,10 @@ func _layout_navigation_for(visible_size: Vector2) -> void:
 	navigation_hint.add_theme_font_size_override("font_size",roundi(14.0*scale))
 	_dock(navigation_title,Vector2(.5,0),Vector2(-180,70)*scale,Vector2(360,20)*scale)
 	_dock(navigation_hint,Vector2(.5,0),Vector2(-180,89)*scale,Vector2(360,23)*scale)
+
+func _sync_modal_directional_input() -> void:
+	if is_instance_valid(player):
+		player.directional_input_suspended = atlas.is_visible_in_tree() or gear_wheel.is_visible_in_tree()
 
 func _set_atlas_open(value: bool) -> void:
 	if atlas.visible==value or atlas.travel_loading or (value and gear_wheel.visible):
@@ -2313,6 +2317,8 @@ func _build_ui() -> void:
 	atlas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	atlas.travel_requested.connect(_atlas_travel)
 	atlas.hide()
+	atlas.visibility_changed.connect(_sync_modal_directional_input)
+	gear_wheel.visibility_changed.connect(_sync_modal_directional_input)
 	_update_atlas_waypoints()
 	atlas.restore_pin(_campaign.get("atlas_pin",{}))
 	atlas.pin_changed.connect(func(): _save_campaign(false))
