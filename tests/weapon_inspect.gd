@@ -52,6 +52,7 @@ func _run() -> void:
 	key.physical_keycode = KEY_I
 	key.pressed = true
 	Input.parse_input_event(key)
+	Input.flush_buffered_events()
 	await physics_frame
 	await physics_frame
 	expect(arsenal.is_inspecting(),"physical I key reaches the actual arsenal binding")
@@ -59,6 +60,7 @@ func _run() -> void:
 	key.physical_keycode = KEY_I
 	key.pressed = false
 	Input.parse_input_event(key)
+	Input.flush_buffered_events()
 	arsenal.set_physics_process(false)
 	arsenal._process(.40)
 	var mag := arsenal.magazines[3]
@@ -107,6 +109,85 @@ func _run() -> void:
 			"inspection presents role %d live form without folding it or owning the super timer"%role)
 		arsenal.tick_timers(time+.01)
 		expect(not arsenal.is_inspecting(),"super expiry interrupts inspection for role %d"%role)
+	_check_finger_twirl(arsenal)
+	_check_magazine(arsenal,actor,false)
+	_check_magazine(arsenal,actor,true)
 	if failed == 0:
-		print("CRACKSHOT WEAPON INSPECT PASS: physical I key, four timed roles, live super forms, and action priority")
+		print("CRACKSHOT WEAPON INSPECT PASS: finger twirl, stock/converted magazine check, physical I key, and action priority")
 	quit(1 if failed else 0)
+
+
+func _check_finger_twirl(arsenal: Node3D) -> void:
+	for enhanced: bool in [false,true]:
+		arsenal.reset_arsenal()
+		arsenal.select_weapon(2)
+		arsenal.tick_timers(.20)
+		if enhanced:
+			arsenal.activate_super()
+			arsenal.tick_timers(.75)
+		arsenal._process(.75)
+		var rig: Dictionary = arsenal._viewmodel_rigs[2]
+		var chassis: Node3D = rig.chassis
+		var second: Node3D = rig.secondary
+		var resting: Transform3D = chassis.transform*second.transform
+		var finger := Vector3(.021,-.075,-.051)
+		var initial_mag: Array = arsenal.magazines.duplicate()
+		expect(arsenal.inspect_weapon(),"pistol starts its finger twirl")
+		var last := chassis.basis.z
+		var angle := 0.0
+		var anchored := true
+		var second_stays := true
+		for frame in 83:
+			arsenal._process(Inspect.duration(2,enhanced)/80.0)
+			var now := chassis.basis.z
+			angle += atan2(last.cross(now).dot(Vector3.RIGHT),last.dot(now))
+			last = now
+			anchored = anchored and (chassis.transform*finger).distance_to(finger)<.0001
+			second_stays = second_stays and (not enhanced or (chassis.transform*second.transform).is_equal_approx(resting))
+		expect(absf(angle-TAU)<.02 and anchored,"pistol completes a full anchored turn in either form")
+		expect(second_stays and chassis.transform.is_equal_approx(Transform3D.IDENTITY),"only the right pistol turns; its chassis resets exactly")
+		expect(arsenal.magazines==initial_mag,"pistol twirl never changes ammo")
+
+func _check_magazine(arsenal: Node3D,actor: Node3D,enhanced: bool) -> void:
+	arsenal.reset_arsenal()
+	arsenal.select_weapon(3)
+	arsenal.tick_timers(.20)
+	arsenal.magazines[3] = 2
+	if enhanced:
+		arsenal.activate_super()
+		arsenal.tick_timers(1.10)
+		arsenal._temporary_rifle_mag = 9
+	arsenal._process(.92)
+	var rig: Dictionary = arsenal._viewmodel_rigs[3]
+	var magazine: Node3D = rig.sleek_mag if enhanced else rig.feed
+	var bolt: Node3D = rig.action
+	var original := magazine.transform
+	var original_bolt := bolt.transform
+	var initial_rounds: Array = arsenal.magazines.duplicate()
+	var initial_charge: int = arsenal._temporary_rifle_mag
+	var camera_before: Transform3D = actor.camera.global_transform
+	expect(arsenal.inspect_weapon(),"rifle starts an inspection on its current magazine")
+	arsenal._process(Inspect.duration(3,enhanced)*.56)
+	var label := rig.get("inspect_readout") as Label3D
+	expect(magazine.visible and magazine.position.distance_to(original.origin)>.19,
+		"support hand has removed the current magazine from its well")
+	expect(not enhanced or not bool(rig.feed.visible),"converted inspection never presents a second magazine")
+	expect(is_instance_valid(label) and label.visible and label.text==("9 / 12" if enhanced else "2 / 6"),
+		"readout checks live rounds and capacity for the magazine being held")
+	var camera: Camera3D = actor.camera
+	expect(is_instance_valid(label) and not camera.is_position_behind(label.global_position)
+		and camera.get_viewport().get_visible_rect().has_point(camera.unproject_position(label.global_position)),
+		"magazine readout stays in the first-person view")
+	expect(rig.offhand.position.distance_to(magazine.transform*Vector3(-.046,-.044,.034))<.015,
+		"the actual support glove stays on the magazine")
+	expect(bolt.transform.is_equal_approx(original_bolt) and actor.camera.global_transform.is_equal_approx(camera_before),
+		"checking the magazine neither cycles the bolt nor changes aim")
+	expect(arsenal.magazines==initial_rounds and arsenal._temporary_rifle_mag==initial_charge and arsenal._reload_remaining==0.0,
+		"check does not reload, add ammo, or consume a round")
+	if enhanced:
+		arsenal.input_suspended = true
+	else:
+		arsenal._process(Inspect.duration(3,enhanced))
+	expect(not arsenal.is_inspecting() and magazine.transform.is_equal_approx(original) and (not is_instance_valid(label) or not label.visible),
+		"elapsed or interrupted check returns the exact carried magazine and clears the readout")
+	arsenal.input_suspended = false

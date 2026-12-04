@@ -267,21 +267,25 @@ func _ready() -> void:
 		touch_controls = MOBILE_TOUCH.new()
 		add_child(touch_controls)
 		touch_controls.setup(player,func(): _pause(false),func(): _set_atlas_open(not atlas.visible),arsenal,_move_gear_wheel)
+	var landing := _campaign_landing()
 	if web_start:
 		_browser_startup("Streaming the landing area")
-		var landing: Vector3 = arena.open_world.spawn_at_base()
-		if not _campaign.is_empty():
-			var resume: Vector3 = _campaign.position
-			if arena.open_world.contains_position(resume) and resume.y>=-4.0 and absf(resume.y)<=1400.0:
-				landing = resume
 		await arena.open_world.warm_web_spawn(landing)
 		if touch_mode:
 			_browser_quality.step = 3
 		else:
 			_browser_quality.step = 2
 		get_viewport().scaling_3d_scale = _browser_quality.scale()
-	else:
+	elif landing.is_equal_approx(arena.open_world.spawn_at_base()):
 		arena.open_world.warm_base()
+	else:
+		# The title still views Meridian, but Continue will deploy outside.
+		# Keep the saved collision ring warm instead of loading both sites.
+		arena.set_physics_process(false)
+		arena.open_world.update_view(landing,false,true)
+		# Keep the title's Meridian backdrop visible while the rider is
+		# inactive, even if this checkpoint is outside its draw radius.
+		arena.open_world.base.show()
 	var initial_range: int = arena.zone_at(player.global_position)
 	current_range = -1 if initial_range>=0 else ARENA.RangeId.ATRIUM
 	_sync_zone()
@@ -1143,15 +1147,20 @@ func _restore_campaign_world() -> void:
 	if removed_fauna is Array:
 		wildlife.set_defeated(removed_fauna)
 
+func _campaign_landing() -> Vector3:
+	var world = arena.open_world
+	if not _campaign.is_empty():
+		var position: Vector3 = _campaign.position
+		if world.contains_position(position) and position.y>=-4.0 and absf(position.y)<=1400.0:
+			return position
+	return world.spawn_at_base()
+
 func _load_campaign_player() -> bool:
 	if _campaign.is_empty():
 		return false
 	_prepare_relocation()
-	var landing: Vector3 = _campaign.position
-	var fallback: Vector3 = arena.open_world.spawn_at_base()
-	if not arena.open_world.contains_position(landing) or absf(landing.y)>1400.0 or landing.y<-4.0:
-		landing = fallback
-	arena.open_world.update_view(landing,false)
+	var landing := _campaign_landing()
+	arena.open_world.update_view(landing,false,true)
 	waypoint_towers.update_view(landing,true)
 	player.relocate_player(landing+Vector3.UP*0.06)
 	_last_saveable_spawn = landing
@@ -1364,8 +1373,8 @@ func _apply_capture_state(delta: float, captured: bool) -> void:
 	if not capture_confirmed:
 		capture_confirmed = true
 		player.active = not _lift_in_transit()
+		arena.set_physics_process(true)
 		if OS.has_feature("web"):
-			arena.set_physics_process(true)
 			print("CRACKSHOT WEB BOOT: deployed into ", RANGE_NAMES[current_range])
 		arena.set_ai_active(true)
 		wildlife.set_habitat_paused(false)

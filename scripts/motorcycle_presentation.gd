@@ -2,12 +2,23 @@ extends Node3D
 ## Player-foot mounted art. Local −Z is forward. Presentation alone never
 ## steers, accelerates, changes collision masks, or applies damage.
 const BIKESOUND := preload("res://scripts/motorcycle_audio.gd")
+const PLAYER := preload("res://scripts/player.gd")
+const MPS_TO_MPH := 2.23693629
+const MOTION_LAYER := 20
+const MIRROR_INTERVAL := .16
+const MIRROR_GLASS := preload("res://shaders/motorcycle_mirror.gdshader")
 
 var _assembly: Node3D
 var _fork: Node3D
 var _front_rim: Node3D
 var _rear_rim: Node3D
 var _needle: Node3D
+var _speed_display: Label3D
+var _last_mph := -1
+var _mirrors: Array[MeshInstance3D] = []
+var _rear_view: SubViewport
+var _rear_camera: Camera3D
+var _mirror_countdown := 0.0
 var _rider_wrists: Array[Node3D] = []
 var _rider_forearms: Array[MeshInstance3D] = []
 var _rider_upper_arms: Array[MeshInstance3D] = []
@@ -44,8 +55,14 @@ func set_mounted(enabled: bool,audible: bool=true) -> void:
 	_assembly.rotation.z=0.0
 	_assembly.position=Vector3.ZERO
 	_fork.rotation.y=0.0
-	_needle.rotation.y=-1.22
+	_needle.rotation.y=-.96
+	_set_speed_readout(0.0)
 	_pose_rider_arms()
+	if enabled:
+		_setup_rear_view()
+		_mirror_countdown=0.0
+	elif is_instance_valid(_rear_view):
+		_rear_view.render_target_update_mode=SubViewport.UPDATE_DISABLED
 	_transition.stop()
 	_impacts.stop()
 	if not enabled:
@@ -68,6 +85,8 @@ func update_ride(delta: float,speed_fraction: float,throttle: float,steering: fl
 	var load := clampf(throttle,0.0,1.0)
 	var turn := clampf(steering,-1.0,1.0)
 	_speed=lerpf(_speed,speed,1.0-exp(-11.0*delta))
+	_set_speed_readout(speed)
+	_tick_mirrors(delta,audio_enabled)
 	_impact_dip=maxf(0.0,_impact_dip-delta*2.8)
 	# The rider sees the tank and bars bank without forcing camera motion.
 	_assembly.rotation.z = lerpf(_assembly.rotation.z,turn*.24*smoothstep(.08,.74,_speed),1.0-exp(-8.8*delta))
@@ -75,8 +94,8 @@ func update_ride(delta: float,speed_fraction: float,throttle: float,steering: fl
 	_fork.rotation.y = lerpf(_fork.rotation.y,-turn*lerpf(.42,.21,_speed),1.0-exp(-10.0*delta))
 	_pose_rider_arms()
 	_needle.rotation.y = -.96+_speed*2.40
-	_front_angle=fposmod(_front_angle+speed*40.2336*delta/.333,TAU)
-	_back_angle=fposmod(_back_angle+speed*40.2336*delta/.334,TAU)
+	_front_angle=fposmod(_front_angle+speed*PLAYER.MOTORCYCLE_SPEED*delta/.333,TAU)
+	_back_angle=fposmod(_back_angle+speed*PLAYER.MOTORCYCLE_SPEED*delta/.334,TAU)
 	_front_rim.rotation.x=_front_angle
 	_rear_rim.rotation.x=_back_angle
 	if _audio:
@@ -204,21 +223,119 @@ func _build_chassis() -> void:
 		_rider_wrists.append(_gloved_grip(guide,side,hide,stitch))
 		_rider_forearms.append(_sleeve("RiderForearm",flightcloth,.071,.050))
 		_rider_upper_arms.append(_sleeve("RiderUpperArm",flightcloth,.080,.069))
-	var cluster := _joint(_fork,"InstrumentCluster",Vector3(0,.182,-.122))
-	cluster.rotation.x = -.39
-	_rod(cluster,"DialHousing",Vector3(0,-.024,0),Vector3(0,.026,0),.099,.108,gunmetal)
-	_rod(cluster,"DialBezel",Vector3(0,.022,0),Vector3(0,.034,0),.099,.096,anodized)
-	_rod(cluster,"DialFace",Vector3(0,.034,0),Vector3(0,.036,0),.090,.090,rubber)
-	for i in 11:
-		var at := float(i)/10.0
-		var bearing := lerpf(-2.34,2.34,at)
-		var radial := Vector3(sin(bearing),0,-cos(bearing))
-		_rod(cluster,"GaugeGraduation",radial*.071+Vector3.UP*.041,radial*(.084 if i%2==0 else .077)+Vector3.UP*.041,.003,.003,lens)
-	_needle = _joint(cluster,"SpeedNeedle",Vector3(0,.044,0))
-	_box(_needle,"Needle",Vector3(0,0,-.034),Vector3(.008,.005,.069),glow)
-	_rod(cluster,"NeedleHub",Vector3(0,.041,0),Vector3(0,.049,0),.012,.012,brass)
-	_box(cluster,"DashStatus",Vector3(0,.040,.062),Vector3(.029,.003,.010),cyan)
+	_add_mirror(-1.0,gunmetal,anodized)
+	_add_mirror(1.0,gunmetal,anodized)
+	var cluster := _joint(_fork,"InstrumentCluster",Vector3(0,.224,-.070))
+	# Positive tilt points the face up and back at the rider instead of
+	# looking away along the fender. Black recess and monochrome type keep
+	# the number readable in daylight, shade, and tunnel lighting.
+	cluster.rotation.x = .93
+	_rod(cluster,"DialHousing",Vector3(0,-.024,0),Vector3(0,.027,0),.121,.125,gunmetal)
+	_rod(cluster,"DialBezel",Vector3(0,.024,0),Vector3(0,.034,0),.124,.121,anodized)
+	_rod(cluster,"DialFace",Vector3(0,.034,0),Vector3(0,.038,0),.113,.113,rubber)
+	for i in 9:
+		var at := float(i)/8.0
+		var bearing := lerpf(-.96,1.44,at)
+		var radial := Vector3(-sin(bearing),0,-cos(bearing))
+		_rod(cluster,"GaugeGraduation",radial*.087+Vector3.UP*.041,radial*(.103 if i%2==0 else .096)+Vector3.UP*.041,.003,.003,lens)
+	_needle = _joint(cluster,"SpeedNeedle",Vector3(0,.047,-.011))
+	_needle.rotation.y=-.96
+	_box(_needle,"Needle",Vector3(0,0,-.043),Vector3(.006,.004,.064),glow)
+	_rod(cluster,"NeedleHub",Vector3(0,.042,-.011),Vector3(0,.052,-.011),.010,.010,brass)
+	_speed_display = _cluster_text(cluster,"SpeedReadout","000",Vector3(0,.045,.050),.00174,38,Color("#d1ffed"))
+	_cluster_text(cluster,"SpeedUnits","MPH",Vector3(0,.044,.086),.00082,30,Color("#9bbbb0"))
+	_mark_bike_visuals(_assembly)
 	_pose_rider_arms()
+
+func _cluster_text(parent: Node3D,label: String,copy: String,at: Vector3,size: float,points: int,ink: Color) -> Label3D:
+	var glyph := Label3D.new()
+	glyph.name=label
+	glyph.text=copy
+	glyph.position=at
+	glyph.rotation.x=-PI*.5
+	glyph.pixel_size=size
+	glyph.font_size=points
+	glyph.modulate=ink
+	glyph.outline_size=0
+	glyph.no_depth_test=false
+	parent.add_child(glyph)
+	return glyph
+
+func _set_speed_readout(fraction: float) -> void:
+	var mph := roundi(fraction*PLAYER.MOTORCYCLE_SPEED*MPS_TO_MPH)
+	if mph!=_last_mph:
+		_last_mph=mph
+		_speed_display.text="%03d"%mph
+
+func _add_mirror(side: float,metal: Material,trim: Material) -> void:
+	var base := Vector3(side*.245,.177,.043)
+	var joint := Vector3(side*.433,.402,.038)
+	_rod(_fork,"MirrorStay",base,joint,.012,.010,trim)
+	var pod := _joint(_fork,"LeftMirror" if side<0 else "RightMirror",joint+Vector3(side*.064,.016,0))
+	pod.rotation=Vector3(-.31,-side*.18,side*.11)
+	_part(pod,"MirrorHousing",_mirror_profile(Vector2(.124,.071),.015),metal,Vector3(0,0,-.009))
+	_part(pod,"MirrorTrim",_mirror_profile(Vector2(.116,.062),.011),trim,Vector3.ZERO)
+	var face := _part(pod,"RearViewGlass",_mirror_profile(Vector2(.106,.052),.0085),null,Vector3(0,0,.001))
+	var glass := ShaderMaterial.new()
+	glass.shader=MIRROR_GLASS
+	glass.set_shader_parameter("side_offset",side*.24)
+	face.material_override=glass
+	_mirrors.append(face)
+
+func _mirror_profile(half: Vector2,z: float) -> Mesh:
+	var canvas := SurfaceTool.new()
+	canvas.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var outline := [Vector2(-.87,-1),Vector2(.81,-1),Vector2(1,-.62),Vector2(1,.56),
+		Vector2(.79,1),Vector2(-.78,1),Vector2(-1,.58),Vector2(-1,-.58)]
+	for i in outline.size():
+		for point: Vector2 in [Vector2.ZERO,outline[(i+1)%outline.size()],outline[i]]:
+			canvas.set_uv(point*.5+Vector2(.5,.5))
+			canvas.set_normal(Vector3.BACK)
+			canvas.add_vertex(Vector3(point.x*half.x,point.y*half.y,z))
+	return canvas.commit()
+
+func _mark_bike_visuals(branch: Node) -> void:
+	if branch is VisualInstance3D:
+		(branch as VisualInstance3D).layers=1<<(MOTION_LAYER-1)
+	for child: Node in branch.get_children():
+		_mark_bike_visuals(child)
+
+func _setup_rear_view() -> void:
+	if is_instance_valid(_rear_view):
+		return
+	# Two crops of one rear-facing camera: one small render pass instead of
+	# rendering the entire world twice. Ignore the bike/reflective surfaces.
+	_rear_view=SubViewport.new()
+	_rear_view.name="RearViewFeed"
+	_rear_view.size=Vector2i(248,84)
+	_rear_view.disable_3d=false
+	_rear_view.render_target_update_mode=SubViewport.UPDATE_DISABLED
+	_rear_view.world_3d=get_viewport().world_3d
+	add_child(_rear_view)
+	_rear_camera=Camera3D.new()
+	_rear_camera.name="RearViewCamera"
+	_rear_camera.keep_aspect=Camera3D.KEEP_WIDTH
+	_rear_camera.fov=105.0
+	_rear_camera.near=.14
+	_rear_camera.far=132.0
+	_rear_camera.set_cull_mask_value(MOTION_LAYER,false)
+	_rear_view.add_child(_rear_camera)
+	_rear_camera.make_current()
+	for face: MeshInstance3D in _mirrors:
+		(face.material_override as ShaderMaterial).set_shader_parameter("rear_view",_rear_view.get_texture())
+
+func _tick_mirrors(delta: float,enabled: bool) -> void:
+	if not is_instance_valid(_rear_view) or not enabled:
+		if is_instance_valid(_rear_view):
+			_rear_view.render_target_update_mode=SubViewport.UPDATE_DISABLED
+		return
+	_mirror_countdown-=delta
+	if _mirror_countdown>0.0:
+		return
+	_mirror_countdown=MIRROR_INTERVAL
+	var at := to_global(Vector3(0,1.48,.53))
+	_rear_camera.look_at_from_position(at,at+global_basis.z*9.0+Vector3.DOWN*.36,Vector3.UP)
+	_rear_view.render_target_update_mode=SubViewport.UPDATE_ONCE
 
 func _gloved_grip(parent: Node3D,side: float,paint: Material,pad: Material) -> Node3D:
 	var palm := _joint(parent,"RiderGlove",Vector3(0,.034,.008))

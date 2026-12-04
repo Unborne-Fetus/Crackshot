@@ -894,6 +894,12 @@ func _tick_relay_ladder(delta: float, axes: Vector2, wish: Vector3) -> bool:
 	ladder_climb_axis = clampf((global_position.y-previous_y)/maxf(delta*LADDER_SPEED,0.001),-1.0,1.0)
 	return true
 
+func relay_ladder_for_pose() -> Marker3D:
+	# During the summit walk-off the visible hands fade back to the weapon.
+	if not is_ladder_climbing or _ladder_dismounting or not is_instance_valid(_relay_ladder):
+		return null
+	return _relay_ladder
+
 func _leave_relay_ladder() -> void:
 	_relay_ladder = null
 	is_ladder_climbing = false

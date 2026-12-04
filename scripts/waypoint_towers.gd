@@ -336,11 +336,19 @@ func _build_tower(row: Dictionary) -> void:
 	ladder.name = "RelayLadder"
 	ladder.position = Vector3(0,PAD_TOP,LADDER_Z+.31)
 	ladder.set_meta(&"rise",summit-PAD_TOP)
+	const STEP := .43
+	const FIRST_RUNG := .24
+	var rung_count := ceili((summit+.6)/STEP)
+	# Presentation reads the same authored rung geometry without adding
+	# collisions or searching for render meshes near the camera.
+	ladder.set_meta(&"rung_origin",Vector3(0,FIRST_RUNG-PAD_TOP,-.31))
+	ladder.set_meta(&"rung_spacing",STEP)
+	ladder.set_meta(&"rung_count",rung_count)
 	hub.add_child(ladder)
 	ladder.add_to_group(&"relay_ladder")
 	var rungs: Array[Transform3D] = []
-	for i in ceili((summit+.6)/.43):
-		rungs.append(Transform3D(Basis.IDENTITY,Vector3(0,.24+i*.43,LADDER_Z)))
+	for i in rung_count:
+		rungs.append(Transform3D(Basis.IDENTITY,Vector3(0,FIRST_RUNG+i*STEP,LADDER_Z)))
 	_repeat_boxes(hub,"LadderRungs",Vector3(1.53,.074,.10),Color("#c6ab81"),rungs)
 	var bands: Array[Transform3D] = []
 	var beacons: Array[Transform3D] = []

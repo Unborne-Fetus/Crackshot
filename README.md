@@ -4,6 +4,13 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 67 (v0.67.0)
+
+- Continue prepares the saved area at the title screen instead of loading the hub and then immediately rebuilding nearby terrain.
+- The motorcycle now has a readable live MPH dial and rear-view mirrors.
+- Relay ladder hands now grip the actual rungs and release cleanly when dismounting.
+- The automatic turns red with heat and has a distinct hot inspection. The pistol twirls, the scoped rifle checks its current magazine, and the shotgun examines a randomly marked live round through a cracked loupe. These poses do not change aim or ammunition.
+
 ## Field Test 66 (v0.66.0)
 
 - Moved the marked Ashfall Basin gate supports and cargo wreck clear of the paved driving lanes.

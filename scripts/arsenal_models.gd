@@ -6,6 +6,7 @@ const Handling := preload("res://scripts/viewmodel_choreography.gd")
 const SuperView := preload("res://scripts/super_view_choreography.gd")
 ## Original first-person art rig. Parts are visual only and have no collisions or gameplay dimensions.
 
+const INSPECT_SHELL_CASES := [Color("#d94d35"),Color("#d69348"),Color("#a95a64"),Color("#bc7b39")]
 const BARREL_ROT := Vector3(PI * 0.5, 0.0, 0.0)
 const SIDE_ROT := Vector3(0.0, 0.0, PI * 0.5)
 var _grain: ImageTexture
@@ -88,6 +89,8 @@ func build(index: int, weapon_name: String, accent: Color) -> Dictionary:
 	rig.merge(_install_conversion(index, chassis, accent, accent_mat, rig))
 	rig.merge({"model":gun,"chassis":chassis,"offhand":left_hand,"role":index,
 		"firing":right_hand,"firing_rest":right_hand.position,"fitted_firing":fitted_right,"fitted_support":fitted_left})
+	if index==0:
+		rig.merge(_shotgun_inspection_props(gun))
 	if index in [0,1]:
 		rig["reward_shell"] = _build_reward_shell(chassis,index,accent_mat)
 	apply_pose(rig, 0.0, false, 0.0)
@@ -97,6 +100,12 @@ func build(index: int, weapon_name: String, accent: Color) -> Dictionary:
 ## Called each frame, always restoring rest transforms after interruption or swap.
 func apply_pose(rig: Dictionary, progress: float, reloading: bool, shot_pose: float, equip_progress: float=1.0,shell_count: int=2) -> void:
 	rig["reload_pose"] = reloading
+	if int(rig.role) in [0,1]:
+		# These inspections move only the visual chassis.
+		rig.chassis.transform = Transform3D.IDENTITY
+	if rig.has("inspect_lens"):
+		rig.inspect_lens.hide()
+		rig.inspect_round.hide()
 	var moving: Node3D = rig["action"]
 	var hand: Node3D = rig["offhand"]
 	var feed: Node3D = rig["feed"]
@@ -242,6 +251,53 @@ func _install_conversion(index: int,chassis: Node3D,hue: Color,light: Material,r
 			_hull(mag,Vector3(0,.005,0),Vector3(.035,.015,.094),light)
 			return {"sleek_mag":mag}
 
+## Original cracked inspection loupe and display-only live round.
+func _shotgun_inspection_props(model: Node3D) -> Dictionary:
+	var loupe := _pivot(model,Vector3.ZERO,"CrackedInspectionLoupe")
+	for i in range(10):
+		if i in [2,3]:
+			continue
+		var a := TAU*(float(i)+.5)/10.0
+		_hull(loupe,Vector3(cos(a)*.068,sin(a)*.068,0),Vector3(.019,.046,.015),_edge,Vector3(0,0,a))
+	_hull(loupe,Vector3(0,-.11,0),Vector3(.029,.094,.018),_black)
+	var shard := _material(Color("#729ca3"),.25,.24,null,.16)
+	_hull(loupe,Vector3(-.022,.019,-.005),Vector3(.009,.102,.006),shard,Vector3(0,0,-.47))
+	_hull(loupe,Vector3(.008,-.023,-.005),Vector3(.008,.062,.006),shard,Vector3(0,0,.84))
+	var round := _pivot(model,Vector3.ZERO,"InspectDisplayLiveRound")
+	var finish := _material(INSPECT_SHELL_CASES[0],.09,.56,_grain)
+	_cylinder(round,Vector3.ZERO,.025,.025,.114,finish)
+	_cylinder(round,Vector3(0,0,.043),.028,.028,.032,_cartridge)
+	_cylinder(round,Vector3(0,0,.062),.012,.012,.007,_bolt)
+	_hull(round,Vector3(0,.026,-.014),Vector3(.022,.005,.040),_cartridge)
+	loupe.hide()
+	round.hide()
+	return {"inspect_lens":loupe,"inspect_round":round,"inspect_case":finish}
+
+func apply_shotgun_inspection(rig: Dictionary, phase: float, mark: int) -> void:
+	var present := smoothstep(.06,.24,phase)*(1.0-smoothstep(.74,.94,phase))
+	if present<.01:
+		return
+	var chassis: Node3D = rig.chassis
+	var loupe: Node3D = rig.inspect_lens
+	var round: Node3D = rig.inspect_round
+	var left: Node3D = rig.offhand
+	var right: Node3D = rig.firing
+	var finish: StandardMaterial3D = rig.inspect_case
+	finish.albedo_color = INSPECT_SHELL_CASES[clampi(mark,0,INSPECT_SHELL_CASES.size()-1)]
+	chassis.position = Vector3(.12,-.30,.020)*present
+	chassis.rotation = Vector3(.21,.07,-.26)*present
+	var examine := smoothstep(.25,.64,phase)
+	loupe.position = Vector3(-.23,-.27,-.39).lerp(Vector3(-.082,.088,-.54),present)
+	loupe.rotation = Vector3(.10,.19,-.33+examine*.31)
+	round.position = Vector3(.09,-.23,-.34).lerp(Vector3(-.057,.101,-.625),present)
+	round.rotation = Vector3(-.40,1.13-examine*1.67,-.32+examine*.53)
+	left.position = left.position.lerp(loupe.transform*Vector3(0,-.113,.042),present)
+	left.rotation = left.rotation.lerp(Vector3(.17,-.15,-.42),present)
+	right.position = right.position.lerp(round.transform*Vector3(.041,-.035,.072),present)
+	right.rotation = right.rotation.lerp(Vector3(-.15,.33,.46),present)
+	loupe.show()
+	round.show()
+
 func _shotgun(gun: Node3D) -> Dictionary:
 	var walnut := _material(Color("#865638"), 0.05, 0.67, _wood)
 	var wood_edge := _material(Color("#a57452"), 0.06, 0.58, _wood)
@@ -292,9 +348,49 @@ func _shotgun(gun: Node3D) -> Dictionary:
 	return _rig(Vector3(0, 0.057, -0.752), pump, action_home, shell, feed_home,
 		Vector3(-0.079, -0.108, -0.420), Vector3.ZERO, true, true, 0.015, 0.125)
 
+## Only the automatic's exposed factory parts own these materials. The
+## base texture, black trim, hands, and earned replacement stay untouched.
+func apply_automatic_heat(rig: Dictionary, heat: float) -> void:
+	if not rig.has("heat_materials"):
+		return
+	var value := clampf(heat,0.0,1.0)
+	if is_equal_approx(value,float(rig.get("drawn_heat",-1.0))):
+		return
+	rig["drawn_heat"] = value
+	var materials: Array = rig["heat_materials"]
+	var cold: Array = rig["heat_cold"]
+	var warmth := smoothstep(.06,1.0,value)
+	var bloom := smoothstep(.43,1.0,value)
+	for i in materials.size():
+		var material: StandardMaterial3D = materials[i]
+		material.albedo_color = Color(cold[i]).lerp(Color("#dd3826") if i==0 else Color("#bd2017"),warmth)
+		material.emission_enabled = bloom>.001
+		material.emission = Color("#f44920")
+		material.emission_energy_multiplier = bloom*(.56 if i==0 else .82)
+
+## Cartoon hot-potato flourish: check the handguard, recoil the hands,
+## and make two small catches without touching aim, timers, or the real gun.
+func apply_automatic_fumble(rig: Dictionary, phase: float) -> void:
+	var chassis: Node3D = rig.chassis
+	var left: Node3D = rig.offhand
+	var right: Node3D = rig.firing
+	var near := smoothstep(.05,.19,phase)*(1.0-smoothstep(.26,.32,phase))
+	var recoil := smoothstep(.25,.32,phase)*(1.0-smoothstep(.62,.91,phase))
+	var one := sin(PI*clampf((phase-.32)/.29,0.0,1.0))
+	var two := sin(PI*clampf((phase-.62)/.25,0.0,1.0))
+	var hang := one+two
+	left.position += Vector3(.03,.119,-.032)*near+Vector3(-.13,-.07,.074)*recoil
+	left.rotation += Vector3(-.22,.15,.42)*near+Vector3(.20,-.27,-.58)*recoil
+	right.position += Vector3(.095,-.075,.030)*hang
+	right.rotation += Vector3(.29,.12,.41)*hang
+	chassis.position = Vector3(-.120*one+.082*two,.223*one+.135*two,-.075*hang)
+	chassis.rotation = Vector3(-.32*one+.24*two,.15*one-.28*two,-.69*one+.57*two)
+
 func _automatic(gun: Node3D) -> Dictionary:
 	var tan := _material(Color("#82776a"), 0.34, 0.49, _grain)
 	var grey := _material(Color("#526066"), 0.32, 0.45, _grain)
+	var shroud := _material(tan.albedo_color,0.34,0.49,_grain)
+	var crown := _material(grey.albedo_color,0.32,0.45,_grain)
 	var olive_dark := _material(Color("#353d35"), 0.13, 0.71, _grip)
 	_hull(gun, Vector3(0, 0.022, -0.144), Vector3(0.131, 0.125, 0.336), tan)
 	_hull(gun, Vector3(0, -0.035, -0.147), Vector3(0.130, 0.060, 0.326), grey)
@@ -303,7 +399,7 @@ func _automatic(gun: Node3D) -> Dictionary:
 	_cylinder(gun, Vector3(0, 0.045, 0.155), 0.043, 0.041, 0.22, _black)
 	_hull(gun, Vector3(0, 0.010, 0.239), Vector3(0.127, 0.099, 0.137), olive_dark)
 	_hull(gun, Vector3(0, -0.030, 0.291), Vector3(0.096, 0.172, 0.027), olive_dark)
-	_hull(gun, Vector3(0, 0.021, -0.392), Vector3(0.133, 0.107, 0.261), tan)
+	_hull(gun, Vector3(0, 0.021, -0.392), Vector3(0.133, 0.107, 0.261), shroud)
 	for side: float in [-1.0, 1.0]:
 		for i: int in range(6):
 			_hull(gun, Vector3(side * 0.067, 0.011, -0.300 - i * 0.032), Vector3(0.011, 0.020, 0.025), _recess)
@@ -311,7 +407,7 @@ func _automatic(gun: Node3D) -> Dictionary:
 	_sight(gun, -0.112, 0.121, 0.069)
 	_sight(gun, -0.466, 0.118, 0.047)
 	_cylinder(gun, Vector3(0, 0.040, -0.579), 0.024, 0.024, 0.165, _black)
-	_cylinder(gun, Vector3(0, 0.040, -0.653), 0.034, 0.035, 0.073, grey, BARREL_ROT, 8)
+	_cylinder(gun, Vector3(0, 0.040, -0.653), 0.034, 0.035, 0.073, crown, BARREL_ROT, 8)
 	_cylinder(gun, Vector3(0, 0.040, -0.691), 0.020, 0.020, 0.007, _recess)
 	_hull(gun, Vector3(-0.068, 0.043, -0.082), Vector3(0.008, 0.033, 0.130), _recess)
 	_fasteners(gun, [-0.019, -0.207], -0.017, 0.067, _bolt)
@@ -325,8 +421,11 @@ func _automatic(gun: Node3D) -> Dictionary:
 	_hull(mag, Vector3(0, -0.168, -0.033), Vector3(0.081, 0.087, 0.099), _black, Vector3(0.29, 0, 0))
 	_hull(mag, Vector3(0, -0.202, -0.049), Vector3(0.094, 0.026, 0.110), grey, Vector3(0.29, 0, 0))
 	_mag_ribs(mag, 0.044, -0.126, -0.020, 4)
-	return _rig(Vector3(0, 0.040, -0.714), charging, action_home, mag, feed_home,
+	var rig := _rig(Vector3(0, 0.040, -0.714), charging, action_home, mag, feed_home,
 		Vector3(-0.078, -0.058, -0.356), Vector3(-0.135, 0.020, -0.080), false, true, 0.012, 0.105)
+	rig["heat_materials"] = [shroud,crown]
+	rig["heat_cold"] = [shroud.albedo_color,crown.albedo_color]
+	return rig
 
 func _pistol(gun: Node3D) -> Dictionary:
 	var stainless := _material(Color("#4c5658"), 0.48, 0.35, _grain)

@@ -27,9 +27,13 @@ func _run() -> void:
 	eye.fov = 76.0
 	root.add_child(eye)
 	eye.position.y=1.65
-	for part: String in ["TankCap","HandlebarCross","InstrumentCluster"]:
+	for part: String in ["TankCap","HandlebarCross","InstrumentCluster","LeftMirror","RightMirror"]:
 		var visual := bike.find_child(part,true,false) as Node3D
 		_expect(visual!=null and eye.is_position_in_frustum(visual.global_position),"first-person reads "+part+" at default FOV")
+	var gauge := bike.find_child("SpeedReadout",true,false) as Label3D
+	_expect(gauge.global_basis.z.dot(gauge.global_position.direction_to(eye.global_position))>.86,
+		"digital gauge faces the body-mounted rider rather than the road")
+	_expect(gauge.text=="000" and bike._rear_view==null,"gauge starts at zero; rear feed is not allocated while on foot")
 	eye.queue_free()
 
 	var clips: Array[AudioStreamWAV] = []
@@ -54,6 +58,18 @@ func _run() -> void:
 	for _i in 20:
 		bike.update_ride(1.0/60.0,.95,.90,.80)
 	_expect(bike._needle.rotation.y>initial+1.0,"speedometer follows wheel speed")
+	_expect(gauge.text=="152","on-bike digital speed uses active MPH, not engine RPM or outdated 90 MPH gearing")
+	_expect(bike._mirrors.size()==2 and bike._rear_view.size==Vector2i(248,84)
+		and not bike._rear_camera.get_cull_mask_value(ART.MOTION_LAYER),
+		"both mirrors share one bounded viewport which excludes its own bike and glass")
+	_expect((-bike._rear_camera.global_basis.z).dot(bike.global_basis.z)>.98,
+		"mirror camera genuinely faces back down the road")
+	for i in 2:
+		var mirror: MeshInstance3D = bike._mirrors[i]
+		var glass := mirror.material_override as ShaderMaterial
+		_expect(glass.get_shader_parameter("rear_view")==bike._rear_view.get_texture()
+			and is_equal_approx(float(glass.get_shader_parameter("side_offset")),-.24 if i==0 else .24),
+			"distinct crops reflect each side behind the rider")
 	_expect(absf(bike._assembly.rotation.z)>.05 and absf(bike._fork.rotation.y)>.05,"chassis leans and fork responds")
 	_expect(absf(bike._front_rim.rotation.x)>.05 and absf(bike._rear_rim.rotation.x)>.05,"both tires rotate")
 	_expect(bike._idle.stream==clips[0] and bike._drive.stream==clips[1] and bike._drive.pitch_scale>1.1,"engine changes pitch with load")
@@ -65,9 +81,11 @@ func _run() -> void:
 	_expect(bike._impacts.stream==clips[4] and is_equal_approx(bike._impact_dip,1.0),"ram has unique audio and bite")
 	bike.update_ride(1.0/60.0,0,0,0,false)
 	_expect(not bike._idle.playing and not bike._drive.playing and not bike._impacts.playing,"pause stops loops and transients")
+	_expect(bike._rear_view.render_target_update_mode==SubViewport.UPDATE_DISABLED,"pause also stops reflection renders")
 	bike.update_ride(1.0/60.0,0,0,0)
 	bike.set_mounted(false)
 	_expect(not bike.visible and not bike._idle.playing and not bike._drive.playing and bike._transition.stream==clips[3],"dismount hides bike with cutoff cue")
+	_expect(gauge.text=="000" and bike._rear_view.render_target_update_mode==SubViewport.UPDATE_DISABLED,"dismount resets gauge and idles shared feed")
 	bike.queue_free()
 	await create_timer(.20).timeout
 	await process_frame

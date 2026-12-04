@@ -103,6 +103,9 @@ var aiming: bool = false
 var _aim_blend: float = 0.0
 var _inspect_elapsed := -1.0
 var _inspect_enhanced := false
+var _inspect_hot_auto := false
+var _inspect_shell_mark := -1
+var _inspect_rng := RandomNumberGenerator.new()
 var _inspect_last_offset := Vector3.ZERO
 var _sprint_blend: float = 0.0
 var _super_blend: float = 0.0
@@ -168,6 +171,10 @@ var _melee_boot: Node3D
 var _melee_palm: Node3D
 var _grab_glove: Node3D
 var _grab_fingers: Array[Node3D] = []
+var _palm_fingers: Array[Node3D] = []
+var _ladder_rest_blend := 0.0
+var _left_hold_pose: Dictionary = {}
+var _right_hold_pose: Dictionary = {}
 var _suit_links: Array[Node3D] = []
 var _continuous_sleeves: Array[MeshInstance3D] = []
 var _finisher_basis := Basis.IDENTITY
@@ -648,6 +655,8 @@ func _process(delta: float) -> void:
 	var chest: float = smoothstep(0.0, 1.0, _sprint_blend)
 	if _viewmodel_rigs.size() > slot:
 		var rig: Dictionary = _viewmodel_rigs[slot]
+		if rig.has("inspect_restore"):
+			WeaponInspect.clear_parts(rig)
 		rig["temporary_reload"] = _reloading_temporary
 		_model_artist.apply_pose(rig,reload_fraction,loading,_shot_pose,1.0-clampf(_equip_remaining/0.13,0.0,1.0),maxi(1,_reload_shell_count))
 		_pose_super_form(rig)
@@ -656,6 +665,8 @@ func _process(delta: float) -> void:
 		if _reward_active(&"minigun"):
 			_rotor_angle = fposmod(_rotor_angle + delta*24.0*_shot_pose,TAU)
 		_model_artist.update_reward_shell(rig,_reward_active(&"minigun") or _reward_active(&"rocket"),_rotor_angle)
+		if slot==1:
+			_model_artist.apply_automatic_heat(rig,_auto_heat if _infinite_auto() else 0.0)
 	var bob_intensity: float = 0.0
 	if is_instance_valid(_actor):
 		bob_intensity = clampf(Vector2(_actor.velocity.x, _actor.velocity.z).length() * 0.0019, 0.0, 0.020)
@@ -689,6 +700,15 @@ func _process(delta: float) -> void:
 	else:
 		_view.rotation += (movement.rot as Vector3)+Vector3(HAND_HELD_ROLL[slot])*(1.0-_aim_blend)*(1.0-chest)
 	var inspection := _tick_inspect(delta)
+	if _inspect_hot_auto and is_inspecting() and _viewmodel_rigs.size()>slot:
+		_model_artist.apply_automatic_fumble(_viewmodel_rigs[slot],_inspect_elapsed/WeaponInspect.duration(slot,false))
+	if _inspect_shell_mark>=0 and is_inspecting() and slot==0 and _viewmodel_rigs.size()>slot:
+		_model_artist.apply_shotgun_inspection(_viewmodel_rigs[slot],_inspect_elapsed/WeaponInspect.duration(slot,false),_inspect_shell_mark)
+	if is_inspecting() and slot in [PISTOL_SLOT,3] and _viewmodel_rigs.size()>slot:
+		var temporary := _temporary_mag_active()
+		WeaponInspect.pose_parts(_viewmodel_rigs[slot],slot,_inspect_elapsed,_inspect_enhanced,
+			_temporary_rifle_mag if temporary else magazines[slot],
+			RIFLE_SUPER_CAPACITY if temporary else int(WEAPONS[slot]["capacity"]))
 	_inspect_last_offset = inspection.origin
 	_view.position += _inspect_last_offset
 	_view.basis = _view.basis*inspection.basis
@@ -738,11 +758,21 @@ func _apply_climb_hands(delta: float) -> void:
 		return
 	var climbing := _climb_active() and active and not input_suspended and not is_melee_active() and _breach_hand_time<=0.0
 	var ladder := climbing and ("is_ladder_climbing" in _actor) and bool(_actor.get(&"is_ladder_climbing"))
+	var relay: Marker3D
+	if ladder and _actor.has_method(&"relay_ladder_for_pose"):
+		relay = _actor.call(&"relay_ladder_for_pose") as Marker3D
+		# Do not keep animated ladder hands grabbing air while the body
+		# steps forward onto the summit and the weapon can return.
+		if not is_instance_valid(relay):
+			climbing = false
 	var axis := float(_actor.get(&"ladder_climb_axis")) if ladder and "ladder_climb_axis" in _actor else 1.0
 	_climb_blend = move_toward(_climb_blend,1.0 if climbing else 0.0,delta*(12.0 if climbing else 9.0))
 	_view.visible = _climb_blend<.92
 	if _climb_blend<=0.0 or is_melee_active() or _breach_hand_time>0.0:
 		_mantle_pose = 0.0
+		_ladder_rest_blend = 0.0
+		_left_hold_pose.clear()
+		_right_hold_pose.clear()
 		return
 	if climbing:
 		_mantle_pose = float(_actor.get(&"mantle_progress")) if "mantle_progress" in _actor and bool(_actor.get(&"is_mantling")) else 0.0
@@ -757,6 +787,21 @@ func _apply_climb_hands(delta: float) -> void:
 			_play_sound(&"rung" if ladder else &"wall_grip",1.0,-23.0)
 	var left := CLIMB_POSE.sample(-1.0,_climb_phase,ladder,axis<0.0)
 	var right := CLIMB_POSE.sample(1.0,_climb_phase,ladder,axis<0.0)
+	if is_instance_valid(relay):
+		var resting := absf(axis)<.045
+		_ladder_rest_blend = move_toward(_ladder_rest_blend,1.0 if resting else 0.0,delta*8.0)
+		var eye := _camera.global_transform
+		left = CLIMB_POSE.relay(-1.0,eye,relay,left,_ladder_rest_blend)
+		right = CLIMB_POSE.relay(1.0,eye,relay,right,_ladder_rest_blend)
+		_left_hold_pose = left
+		_right_hold_pose = right
+	elif not climbing and not _left_hold_pose.is_empty():
+		left = _left_hold_pose
+		right = _right_hold_pose
+	else:
+		_ladder_rest_blend = 0.0
+		_left_hold_pose.clear()
+		_right_hold_pose.clear()
 	if _mantle_pose>0.0:
 		left = CLIMB_POSE.pull_up(-1.0,_mantle_pose,left)
 		right = CLIMB_POSE.pull_up(1.0,_mantle_pose,right)
@@ -766,8 +811,10 @@ func _apply_climb_hands(delta: float) -> void:
 	_melee_palm.rotation = right.rot
 	for i in _grab_fingers.size():
 		_grab_fingers[i].rotation.x = float(left.curl)*(.85+.05*i)
-	_grab_glove.show()
-	_melee_palm.show()
+	for i in _palm_fingers.size():
+		_palm_fingers[i].rotation.x = float(right.curl)*(.85+.05*i)
+	_grab_glove.visible = bool(left.get("visible",true))
+	_melee_palm.visible = bool(right.get("visible",true))
 	_glove.hide()
 	_utility_hand.hide()
 
@@ -789,6 +836,8 @@ func inspect_weapon() -> bool:
 		return false
 	_inspect_elapsed = 0.0
 	_inspect_enhanced = super_remaining>0.0
+	_inspect_hot_auto = _infinite_auto() and not _inspect_enhanced and _auto_heat>=.36
+	_inspect_shell_mark = _inspect_rng.randi_range(0,Viewmodels.INSPECT_SHELL_CASES.size()-1) if slot==0 and not _inspect_enhanced and not _reward_active(&"rocket") else -1
 	return true
 
 func _inspection_available() -> bool:
@@ -799,7 +848,11 @@ func _inspection_available() -> bool:
 	return not is_instance_valid(_actor) or not ("movement_state" in _actor) or _actor.get(&"movement_state")!="DASH"
 
 func _cancel_inspect() -> void:
+	if is_inspecting() and _viewmodel_rigs.size()>slot:
+		WeaponInspect.clear_parts(_viewmodel_rigs[slot])
 	_inspect_elapsed = -1.0
+	_inspect_hot_auto = false
+	_inspect_shell_mark = -1
 
 func _tick_inspect(delta: float) -> Transform3D:
 	if not is_inspecting():
@@ -848,6 +901,8 @@ func _apply_finisher_hands() -> void:
 	_melee_boot.rotation = pose.boot_rotation
 	for finger: Node3D in _grab_fingers:
 		finger.rotation.x = pose.finger_angle
+	for finger: Node3D in _palm_fingers:
+		finger.rotation.x = -.10
 
 # Keep longer authored windups distinct, but do not render a stretched
 # overhead elbow across the center of the fight at narrow or wide FOV.
@@ -2035,7 +2090,9 @@ func _build_melee_glove() -> void:
 	var grab: Dictionary = _model_artist.build_field_glove(_camera,"FinisherBraceHand",true,true)
 	_grab_glove = grab.node
 	_grab_fingers.assign(grab.fingers)
-	_melee_palm = _model_artist.build_field_glove(_camera,"FinisherOpenPalm",false,true).node
+	var palm: Dictionary = _model_artist.build_field_glove(_camera,"FinisherOpenPalm",false,true)
+	_melee_palm = palm.node
+	_palm_fingers.assign(palm.fingers)
 	_melee_boot = _model_artist.build_field_boot(_camera)
 	for name: String in ["LeftUpperSleeve","LeftForearm","RightUpperSleeve","RightForearm","KickThigh","KickShin"]:
 		_suit_links.append(_model_artist.build_suit_link(_camera,name,_suit_links.size()%2==1,_suit_links.size()>=4))

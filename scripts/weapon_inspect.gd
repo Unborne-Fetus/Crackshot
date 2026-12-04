@@ -1,8 +1,9 @@
 extends RefCounted
-## Additive presentation poses for the held assembly; no camera, ammo,
-## animation timers, transformed parts, muzzle offsets or hit logic are owned here.
+## Cosmetic held-assembly and rig poses. Inspection never owns the camera,
+## gameplay ammo, action timers, or hit logic.
 
-const TIMES := [1.48,1.62,1.34,1.73]
+const TIMES := [1.48,1.62,1.53,1.96]
+const FINGER_PIVOT := Vector3(.021,-.075,-.051)
 const ZERO := Transform3D.IDENTITY
 # Each sequence is a separate reveal, glance, and return. Values stay in
 # view space so the actual hands and live conversion travel as one assembly.
@@ -23,23 +24,89 @@ const TRACKS := [
 		[1.00,Vector3.ZERO,Vector3.ZERO],
 	], [
 		[.00,Vector3.ZERO,Vector3.ZERO],
-		[.17,Vector3(-.20,.102,-.056),Vector3(.34,.36,-.20)],
-		[.37,Vector3(-.24,.107,-.054),Vector3(.21,.83,-.44)],
-		[.62,Vector3(-.26,.094,-.044),Vector3(.29,-.31,.61)],
-		[.82,Vector3(-.15,.04,-.03),Vector3(.11,-.17,.27)],
+		[.17,Vector3(-.17,.10,-.14),Vector3(.12,.24,-.20)],
+		[.38,Vector3(-.20,.135,-.23),Vector3(.07,.36,-.34)],
+		[.63,Vector3(-.20,.13,-.23),Vector3(.05,.34,-.25)],
+		[.83,Vector3(-.13,.062,-.11),Vector3(.18,.15,.11)],
 		[1.00,Vector3.ZERO,Vector3.ZERO],
 	], [
 		[.00,Vector3.ZERO,Vector3.ZERO],
-		[.20,Vector3(-.14,-.040,-.16),Vector3(.22,.54,.16)],
-		[.46,Vector3(-.18,.035,-.23),Vector3(.26,.79,.40)],
-		[.70,Vector3(-.21,.076,-.18),Vector3(.12,.63,.55)],
-		[.85,Vector3(-.12,.049,-.10),Vector3(.06,.31,.23)],
+		[.21,Vector3(-.13,.067,-.17),Vector3(.15,.32,-.07)],
+		[.42,Vector3(-.18,.123,-.24),Vector3(.18,.51,-.18)],
+		[.62,Vector3(-.18,.134,-.23),Vector3(.13,.55,-.13)],
+		[.82,Vector3(-.12,.077,-.12),Vector3(.10,.30,-.065)],
 		[1.00,Vector3.ZERO,Vector3.ZERO],
 	]
 ]
 
 static func duration(role: int, enhanced: bool) -> float:
 	return float(TIMES[clampi(role,0,TIMES.size()-1)]) + (.15 if enhanced else 0.0)
+
+static func clear_parts(rig: Dictionary) -> void:
+	for part: Array in rig.get("inspect_restore",[]):
+		if is_instance_valid(part[0]):
+			part[0].transform = part[1]
+			part[0].visible = part[2]
+	rig.erase("inspect_restore")
+	var label := rig.get("inspect_readout") as Label3D
+	if is_instance_valid(label):
+		label.hide()
+
+static func pose_parts(rig: Dictionary,role: int,time: float,enhanced: bool,rounds: int,capacity: int) -> void:
+	if role not in [2,3]:
+		return
+	var t := clampf(time/duration(role,enhanced),0.0,1.0)
+	var hand: Node3D = rig.offhand
+	if role==2:
+		var chassis: Node3D = rig.chassis
+		var secondary: Node3D = rig.secondary
+		rig["inspect_restore"] = [[chassis,chassis.transform,chassis.visible],
+			[secondary,secondary.transform,secondary.visible],[hand,hand.transform,hand.visible]]
+		var twist := Basis(Vector3.RIGHT,TAU*smoothstep(.215,.75,t))
+		chassis.transform = Transform3D(twist,FINGER_PIVOT-twist*FINGER_PIVOT)
+		# The pivot rides the right index finger. Don't drag the deployed
+		# offhand weapon along with the right-hand twirl.
+		secondary.transform = chassis.transform.affine_inverse()*secondary.transform
+		if not enhanced:
+			var peel := smoothstep(.12,.26,t)*(1.0-smoothstep(.73,.91,t))
+			hand.position += Vector3(-.17,-.11,.072)*peel
+			hand.rotation += Vector3(-.31,.28,-.18)*peel
+		return
+
+	var magazine: Node3D = rig.sleek_mag if enhanced else rig.feed
+	var fitted: Node3D = rig.fitted_support
+	var padded: Node3D = hand.get_node("PaddedGlove")
+	rig["inspect_restore"] = [[magazine,magazine.transform,magazine.visible],
+		[hand,hand.transform,hand.visible],[fitted,fitted.transform,fitted.visible],
+		[padded,padded.transform,padded.visible]]
+	var grip := smoothstep(.10,.28,t)*(1.0-smoothstep(.81,.96,t))
+	var clear := smoothstep(.28,.39,t)*(1.0-smoothstep(.72,.81,t))
+	var lift := smoothstep(.39,.51,t)*(1.0-smoothstep(.62,.72,t))
+	# Lower the magazine clear of its well before bringing its top up to
+	# eye level. The same magazine follows this path back without a reload.
+	magazine.position += Vector3(0,-.146,.014)*clear+Vector3(-.169,.080,.156)*lift
+	magazine.rotation += Vector3(.42,-.26,-.24)*lift
+	hand.position = hand.position.lerp(magazine.transform*Vector3(-.046,-.044,.034),grip)
+	hand.rotation = hand.rotation.lerp(Vector3(.60,.15,-.87)+magazine.rotation*.53,grip)
+	fitted.visible = grip<.20
+	padded.visible = not fitted.visible
+
+	var label := rig.get("inspect_readout") as Label3D
+	if not is_instance_valid(label):
+		label = Label3D.new()
+		label.name = "InspectMagazineReadout"
+		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		label.no_depth_test = true
+		label.font_size = 28
+		label.outline_size = 7
+		label.pixel_size = .00165
+		label.modulate = Color("#c7fef1")
+		label.outline_modulate = Color("#121e29")
+		rig.model.add_child(label)
+		rig["inspect_readout"] = label
+	label.position = magazine.transform*Vector3(-.022,.067,.015)
+	label.text = "%d / %d"%[rounds,capacity]
+	label.visible = lift>.73
 
 static func sample(role: int, time: float, enhanced: bool) -> Transform3D:
 	var elapsed := time/duration(role,enhanced)
