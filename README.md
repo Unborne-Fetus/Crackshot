@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 87 (v0.87.0)
+
+- Installed real foundations under nine elevated floors at Vesper Hive, Brine Vault, Umber Harvest, Cinder Nest and Twin Vesicles. Existing floors and road approaches are unchanged.
+- Cinder Censers now have open seed cups and folded wax leaves, with their original placement, collision and mesh budget.
+
 ## Field Test 86 (v0.86.0)
 
 - Set the two elevated Vermillion Chapel platforms on solid piers fitted to the actual slope. The original decks, stairs, and access paths stay in place.

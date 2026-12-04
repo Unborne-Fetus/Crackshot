@@ -95,20 +95,23 @@ func canopy(kind: int, material: Material) -> Mesh:
 				_blade(mesh,twig,twig+d*.115-lean*.094+Vector3.DOWN*(.30+.034*float(i%2)),lean,
 					.074,LEAF[kind],TIP[kind],.086,-.30+.20*float(i%3),4)
 
-		4: # Heat-twisted wax blades and narrow brass seed spires.
+		4: # Folded heat-wax skirts around three open ceramic seed cups.
 			_trunk(mesh,proxy,Vector3(0,.27,0),Vector3(.04,.53,0),.090,kind)
-			for i in 7:
-				var d := _radial(i,7,.21)
-				var origin := d*.038+Vector3.UP*(.07+.05*float(i%2))
-				var tip := d*(.42+.065*(i%3))+Vector3.UP*(.48+float(i%3)*.14)
-				_blade(mesh,origin,tip,d.cross(Vector3.UP),.089,BARK[kind],LEAF[kind],.112,.47*sin(float(i)*1.55))
-				if i%2==0:
-					_blade(mesh,origin,origin+d*.38+Vector3.UP*(.47+.085*float(i%3)),d.cross(Vector3.UP),.056,STEM[kind],TIP[kind],.057,-.24,4)
+			for i in 4:
+				var d := _radial(i,4,.21+.14*sin(float(i)*2.8))
+				var origin := d*.038+Vector3.UP*(.075+.035*float(i%2))
+				var tip := d*(.38+.035*float(i%2))+Vector3.UP*(.29+.045*float(i%3))
+				_blade(mesh,origin,tip,d.cross(Vector3.UP),.105+.018*float(i%2),
+					BARK[kind],LEAF[kind],.12,.27*sin(float(i)*2.1),4)
 			for j in 3:
-				var d := _radial(j,3,0.3)
-				var end := d*.105+Vector3.UP*(.74+float(j)*.09)
-				_tube(mesh,d*.04+Vector3.UP*.19,end,.021,.010,STEM[kind],TIP[kind],5)
-				_tube(mesh,end-Vector3.UP*.045,end+Vector3.UP*.08,.045,.013,LEAF[kind],TIP[kind],5)
+				var d := _radial(j,3,.44)
+				var socket := Vector3(.026,.46,.01)+d*.035
+				var elbow := d*.14+Vector3.UP*(.56+.065*j)
+				var neck := d*(.19+.016*j)+Vector3.UP*(.65+.08*j)
+				var axis := (Vector3.UP+d*.44).normalized()
+				_tube(mesh,socket,elbow,.044,.031,BARK[kind],STEM[kind],6)
+				_tube(mesh,elbow,neck,.031,.035,STEM[kind],LEAF[kind],6)
+				_censer_cup(mesh,neck,axis,.078+.012*j)
 		5: # Moonspindles carry pendulous, open seed cages like hanging astrolabes.
 			_trunk(mesh,proxy,Vector3(.08,.30,.04),Vector3(-.07,.77,.03),.078,kind)
 			for i in 5:
@@ -257,6 +260,33 @@ func _tube(s: SurfaceTool,a: Vector3,b: Vector3,from_width: float,to_width: floa
 		var b2 := b+f*to_width
 		_triangle(s,a1,a2,b1,lo,lo,hi)
 		_triangle(s,a2,b2,b1,lo,hi,hi)
+
+func _censer_cup(mesh: SurfaceTool, neck: Vector3, axis: Vector3, aperture: float) -> void:
+	const SIDES := 6
+	var basis := Basis(Quaternion(Vector3.UP,axis))
+	var mouth := neck+axis*.125
+	var basin := neck+axis*.039
+	var rim := TIP[4].lerp(WEATHER[4],.65)
+	var wax := STEM[4]
+	var inner := BARK[4].darkened(.18)
+	for j in SIDES:
+		var u := basis*_radial(j,SIDES,0.0)
+		var v := basis*_radial(j+1,SIDES,0.0)
+		var a := neck+u*.035
+		var b := neck+v*.035
+		var c := mouth+u*aperture
+		var d := mouth+v*aperture
+		var e := mouth+u*(aperture-.013)
+		var f := mouth+v*(aperture-.013)
+		var g := basin+u*.023
+		var h := basin+v*.023
+		_triangle(mesh,a,b,c,wax,wax,rim)
+		_triangle(mesh,b,d,c,wax,rim,rim)
+		_triangle(mesh,c,d,e,rim,rim,rim)
+		_triangle(mesh,d,f,e,rim,rim,rim)
+		_triangle(mesh,e,f,g,rim,rim,inner)
+		_triangle(mesh,f,h,g,rim,inner,inner)
+		_triangle(mesh,g,h,basin,inner,inner,inner)
 
 func _frond(s: SurfaceTool,a: Vector3,b: Vector3,across: Vector3,width: float,lo: Color,hi: Color,pleated := false) -> void:
 	var mid := a.lerp(b,.48)

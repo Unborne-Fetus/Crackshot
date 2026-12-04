@@ -2804,7 +2804,10 @@ func _landmark(holder: Node3D,cell_origin: Vector2,index: int) -> void:
 	else:
 		FrontierOutposts.new().build(place,index,String(poi[0]),String(poi[2]),BIOME_GLOW[biome_at(pos)],
 			func(offset: Vector2) -> float: return height_at(pos+Vector2(offset.x,-offset.y))-center.y,
-			func(offset: Vector2) -> float: return _rendered_height(pos+Vector2(offset.x,-offset.y))-center.y)
+			func(offset: Vector2) -> float: return _rendered_height(pos+Vector2(offset.x,-offset.y))-center.y,
+			func(offset: Vector2) -> bool:
+				var map_at := pos+Vector2(offset.x,-offset.y)
+				return road_supports_travel(_world(map_at,_rendered_height(map_at))))
 		var relay := Vector3(0,0,30.0)
 		_block(place,Vector3(0.85,1.10,0.50),relay+Vector3(0.90,0.55,0),_stone)
 		_block(place,Vector3(0.55,0.18,0.43),relay+Vector3(0.90,1.10,-0.015),_lamp,false)

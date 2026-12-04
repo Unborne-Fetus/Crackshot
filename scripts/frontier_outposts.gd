@@ -15,6 +15,15 @@ const FOUNDRY_PALETTE := {
 	SHELL: Color("#693b38"), PANEL: Color("#9d4d43"), FRAME: Color("#282530"),
 	SERVICE: Color("#a66d57"), HAZARD: Color("#e1ba84"),
 }
+# Only the nine bays whose actual downhill corners were surveyed.
+# Bit order: commons, quarters, mess, lab. Chapel stays on its own plan.
+const SURVEYED_FOUNDATION_BAYS := {
+	"VESPER HIVE": 0b0100,
+	"BRINE VAULT": 0b1000,
+	"UMBER HARVEST": 0b0101,
+	"CINDER NEST": 0b0001,
+	"TWIN VESICLES": 0b1111,
+}
 const ROOF_GUARD_MASK := preload("res://scripts/fortress_district.gd").ROOF_GUARD_MASK
 const FarlightArrival := preload("res://scripts/farlight_arrival.gd")
 
@@ -41,17 +50,21 @@ var _colliders: Array = []
 var _roof_guards: Array = []
 var _height: Callable
 var _geometry_height: Callable
+var _road_clearance: Callable
+var _surveyed_bays := 0
 var _foundation_boxes: Array[Array] = []
 var _tint: Color
 var _oxide_chapel := false
 
 func build(place: Node3D, index: int, title: String, kind: String, tint: Color, height_at_offset: Callable,
-		geometry_height_at_offset := Callable()) -> void:
+		geometry_height_at_offset := Callable(), road_at_offset := Callable()) -> void:
 	_place = place
 	_height = height_at_offset
 	_geometry_height = geometry_height_at_offset if geometry_height_at_offset.is_valid() else height_at_offset
 	_tint = tint
 	_oxide_chapel = title=="VERMILLION CHAPEL"
+	_surveyed_bays = SURVEYED_FOUNDATION_BAYS.get(title,0)
+	_road_clearance = road_at_offset
 	for i in 8:
 		_boxes.append([])
 		_rounds.append([])
@@ -65,12 +78,12 @@ func build(place: Node3D, index: int, title: String, kind: String, tint: Color, 
 	# Open yards and connected interiors rather than a ring of identical huts.
 	var research := variant == 0
 	var extraction := variant == 1
-	_bay(Vector3(-22,0,10), Vector2(15,17), 5.6 if not extraction else 6.1, "REPAIR / 01" if not village else "COMMONS / 01", 1, true)
-	_bay(Vector3(20,0,15), Vector2(13,12), 4.3 if not research else 5.7, "AIRLOCK / 02" if not village else "QUARTERS / 02", -1, false)
-	_bay(Vector3(-20,0,-18), Vector2(15,15), 5.0 if not extraction else 6.7, "FREIGHT / 03" if not village else "MESS / 03", 1, extraction, _oxide_chapel)
+	_bay(Vector3(-22,0,10), Vector2(15,17), 5.6 if not extraction else 6.1, "REPAIR / 01" if not village else "COMMONS / 01", 1, true, (_surveyed_bays & 1)!=0)
+	_bay(Vector3(20,0,15), Vector2(13,12), 4.3 if not research else 5.7, "AIRLOCK / 02" if not village else "QUARTERS / 02", -1, false, (_surveyed_bays & 2)!=0)
+	_bay(Vector3(-20,0,-18), Vector2(15,15), 5.0 if not extraction else 6.7, "FREIGHT / 03" if not village else "MESS / 03", 1, extraction, _oxide_chapel or (_surveyed_bays & 4)!=0)
 	# Leave the eastbound arrival track through the gap, not ending at the
 	# side of the lab one bike length after the old perimeter.
-	_bay(Vector3(22,0,-33 if farlight else -18), Vector2(15,13), 4.5 if not research else 6.7, "LAB / 04" if village else "CONTROL / 04", -1, true)
+	_bay(Vector3(22,0,-33 if farlight else -18), Vector2(15,13), 4.5 if not research else 6.7, "LAB / 04" if village else "CONTROL / 04", -1, true, (_surveyed_bays & 8)!=0)
 	var service_center := Vector3(-14,0,-4)
 	var stalls_center := Vector3(16,0,-3)
 	if not research:
@@ -359,6 +372,18 @@ func _slope_footings(anchor: Vector3, width: float, depth: float, underside: flo
 	for side: float in [-1.0,1.0]:
 		for end: float in [-1.0,1.0]:
 			var point := Vector2(anchor.x+side*width*.37,anchor.z+end*depth*.38)
+			if not _oxide_chapel:
+				# Move inward along the side of the same floor when the
+				# nominal corner touches the site cross lane.
+				var chosen := Vector2.INF
+				for inset: float in [0.0,.75,1.50,2.25,3.0]:
+					var probe := point-Vector2(0.0,inset*end)
+					if _safe_foundation_pad(probe,PAD*.5):
+						chosen = probe
+						break
+				if not chosen.is_finite():
+					continue
+				point = chosen
 			var ground: float = _geometry_height.call(point)
 			if underside-ground<.55:
 				continue
@@ -375,6 +400,17 @@ func _slope_footings(anchor: Vector3, width: float, depth: float, underside: flo
 			# This solid plinth reaches below the lowest corner by design.
 			var plinth := ground+.18-foot
 			_foundation_box(Vector3(PAD,plinth,PAD),Vector3(point.x,foot+plinth*.5,point.y),FRAME)
+
+func _safe_foundation_pad(p: Vector2, half: float) -> bool:
+	# The two authored yard lanes have no collision of their own.
+	if absf(p.x)<3.2+half+.15 or (absf(p.x)<33.0 and absf(p.y-1.0)<3.75+half+.15):
+		return false
+	if _road_clearance.is_valid():
+		for x: float in [-1.0,0.0,1.0]:
+			for z: float in [-1.0,0.0,1.0]:
+				if _road_clearance.call(p+Vector2(x,z)*(half+.08)):
+					return false
+	return true
 
 func _foundation_box(size: Vector3, at: Vector3, category: int) -> void:
 	_box(size,at,category,false)
@@ -591,7 +627,7 @@ func _visibility() -> void:
 		body.add_child(collider)
 	if not _foundation_boxes.is_empty():
 		var foundation := StaticBody3D.new()
-		foundation.name = "ChapelFoundations"
+		foundation.name = "ChapelFoundations" if _oxide_chapel else "OutpostFoundations"
 		foundation.collision_layer = 1
 		foundation.collision_mask = 0
 		for item: Array in _foundation_boxes:

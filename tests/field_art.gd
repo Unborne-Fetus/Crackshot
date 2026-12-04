@@ -33,6 +33,7 @@ func _run() -> void:
 		and not level._atmosphere.fog_enabled,"interior restores the shared room lighting and exposure")
 	var world: Node3D = level.open_world
 	await _check_chapel_foundations(world)
+	await _check_surveyed_outpost_foundations(world)
 	var finish := level.mats["floor"] as ShaderMaterial
 	var station_finish := world.base._materials[&"deck"] as ShaderMaterial
 	_check(finish != null and station_finish != null and finish.shader==station_finish.shader and
@@ -179,6 +180,99 @@ func _check_chapel_foundations(world: World) -> void:
 			var path_ray := PhysicsRayQueryParameters3D.create(Vector3(q.x,floor_y+2.0,q.z),Vector3(q.x,floor_y+.25,q.z),1)
 			var contact := space.intersect_ray(path_ray)
 			_check(contact.is_empty() or contact.collider!=footings,"center undercroft isn't filled with a solid curtain")
+
+func _check_surveyed_outpost_foundations(world: World) -> void:
+	for row: Array in [
+		[1,2,181,[Vector2(-20,-18)]],
+		[3,2,182,[Vector2(22,-18)]],
+		[5,3,169,[Vector2(-22,10),Vector2(-20,-18)]],
+		[11,2,168,[Vector2(-22,10)]],
+		[34,6,181,[Vector2(-22,10),Vector2(20,15),Vector2(-20,-18),Vector2(22,-18)]],
+		[23,0,169,[]], # Farlight is deliberately untouched.
+	]:
+		var index: int = row[0]
+		var count: int = row[1]
+		var at: Vector2 = World.POIS[index][1]
+		var title: String = World.POIS[index][0]
+		var key := world._cell(at)
+		world.update_view(world._world(at,world._rendered_height(at)),false)
+		await physics_frame
+		await physics_frame
+		var site_name := title.replace(" ","_").replace("'","")
+		var site := (world.chunks[key] as Node3D).get_node_or_null(site_name) as Node3D
+		_check(is_instance_valid(site),"%s is loaded for its foundation regression"%title)
+		if not is_instance_valid(site):
+			continue
+		var old := site.get_node_or_null("FrontierCollision") as StaticBody3D
+		var roof := site.get_node_or_null("FrontierGuardRoofBounds") as StaticBody3D
+		_check(is_instance_valid(old) and is_instance_valid(roof) and old.get_child_count()+roof.get_child_count()==row[2],
+			"%s retains all its original structural shapes"%title)
+		var footings := site.get_node_or_null("OutpostFoundations") as StaticBody3D
+		if count==0:
+			_check(not is_instance_valid(footings),"%s gets no unneeded collision changes"%title)
+			continue
+		_check(is_instance_valid(footings) and footings.get_child_count()==count*3,
+			"%s has only the surveyed solid piers"%title)
+		if not is_instance_valid(footings) or footings.get_child_count()!=count*3:
+			continue
+		var space := world.get_world_3d().direct_space_state
+		var bays: Array = row[3]
+		var supported := {}
+		for j in range(0,footings.get_child_count(),3):
+			var pier := footings.get_child(j) as CollisionShape3D
+			var pad := footings.get_child(j+2) as CollisionShape3D
+			var size := (pad.shape as BoxShape3D).size
+			var foot := pad.global_position.y-size.y*.5
+			var local := pier.position
+			var served := -1
+			for k in bays.size():
+				var c: Vector2 = bays[k]
+				if absf(local.x-c.x)<7.5 and absf(local.z-c.y)<8.5:
+					served = k
+					supported[k] = true
+			_check(served>=0,"%s pier sits directly beneath a known bay"%title)
+			for x: float in [-1.0,0.0,1.0]:
+				for z: float in [-1.0,0.0,1.0]:
+					var q := pad.global_position+Vector3(x*size.x*.5,0,z*size.z*.5)
+					q.y = world._rendered_height(world._map(q))
+					_check(foot<=q.y-.15 and not world.road_supports_travel(q),
+						"%s footing meets terrain without overlapping paved roads"%title)
+			var below_deck := pier.global_position
+			var top := below_deck.y+(pier.shape as BoxShape3D).size.y*.5
+			var roof_ray := PhysicsRayQueryParameters3D.create(Vector3(below_deck.x,top+.7,below_deck.z),
+				Vector3(below_deck.x,top+.08,below_deck.z),1)
+			var deck_hit := space.intersect_ray(roof_ray)
+			_check(not deck_hit.is_empty() and deck_hit.collider==old,"%s pier meets the original deck"%title)
+			var probe := SphereShape3D.new()
+			probe.radius = .11
+			var at_pier := PhysicsShapeQueryParameters3D.new()
+			at_pier.shape = probe
+			at_pier.transform = Transform3D(Basis.IDENTITY,pier.global_position)
+			at_pier.collision_mask = 1
+			var live := false
+			for contact: Dictionary in space.intersect_shape(at_pier):
+				live = live or contact.collider==footings
+			_check(live,"%s footing is real collision"%title)
+		_check(supported.size()==bays.size(),"%s addresses each measured unsupported floor"%title)
+		# Two old gate shoulder samples at Cinder and Twin are already
+		# above the flat clearance band; preserve the exact old count.
+		var clear_gate := 0
+		for z in range(24,49):
+			for x: float in [-2.7,0.0,2.7]:
+				var q := site.to_global(Vector3(x,0,z))
+				var ground := world._rendered_height(world._map(q))
+				var ray := PhysicsRayQueryParameters3D.create(Vector3(q.x,ground+4.25,q.z),Vector3(q.x,ground-.52,q.z),1)
+				var hit := space.intersect_ray(ray)
+				clear_gate += int(not hit.is_empty() and absf(hit.position.y-ground)<.15)
+				_check(hit.is_empty() or hit.collider!=footings,"%s gate has no new support obstruction"%title)
+		_check(clear_gate==(73 if index in [11,34] else 75),"%s gate retains its established ground clearance"%title)
+		for x in range(-28,29):
+			for z: float in [-1.7,1.0,3.7]:
+				var q := site.to_global(Vector3(x,0,z))
+				var ground := world._rendered_height(world._map(q))
+				var ray := PhysicsRayQueryParameters3D.create(Vector3(q.x,ground+2.1,q.z),Vector3(q.x,ground+.15,q.z),1)
+				var hit := space.intersect_ray(ray)
+				_check(hit.is_empty() or hit.collider!=footings,"%s cross-yard lane has no new foundation obstacles"%title)
 
 func _check_soft_ground_transitions(world: Node3D) -> void:
 	for border: float in [600.0,2290.0,4240.0,6500.0,8500.0]:

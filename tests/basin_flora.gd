@@ -33,7 +33,11 @@ func _run() -> void:
 	var samples := 0
 	var all_canopy := 0
 	var all_understory := 0
-	var failed := false
+	# The three open cups should not cost more than the former needle
+	# mesh. Only the unchanged stalk is allowed to drive collision.
+	var censer: Mesh = world._growth_mesh[10]
+	var stalk: PackedVector3Array = world._flora_species.trunks[4]
+	var failed := censer.get_faces().size()>360*3 or stalk.size()!=96*3 or censer.get_aabb().end.y>1.02
 	for y: float in [300.0,1430.0,2930.0,4850.0,7260.0,9100.0]:
 		for x: float in [-3350.0,-2650.0,3020.0]:
 			var q := Vector2(x,y)
