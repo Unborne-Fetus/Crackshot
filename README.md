@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 58 (v0.58.0)
+
+- Meridian's playable roofs now consistently use the outdoor lighting. The rooms below keep their shared indoor look, and the actual ramp still transitions to the Basin sky and haze.
+
 ## Field Test 57 (v0.57.0)
 
 - Wildlife holds its position and pose while the pause menu or playtest description editor is open. Resuming continues from the same state.

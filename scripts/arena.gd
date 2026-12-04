@@ -6,8 +6,13 @@ const Guard = preload("res://scripts/enemy.gd")
 const World = preload("res://scripts/open_world.gd")
 const ROOM_LOOK = preload("res://scripts/meridian_look.gd")
 const BASIN_SKY_SHADER = preload("res://shaders/basin_sky.gdshader")
+const MERIDIAN_BASE = preload("res://scripts/meridian_base.gd")
 
 const ROOF_UNDERSIDE := 12.8
+const LAB_ROOF_Y := 6.75
+const LAB_ROOF_THICKNESS := 0.36
+const STEALTH_ROOF_Y := 7.87
+const STEALTH_ROOF_THICKNESS := 0.39
 const FLOOR_WIDTH := 48.0
 const FLOOR_LENGTH := 66.0
 const FLOOR_CENTER_Z := -19.5
@@ -184,7 +189,7 @@ func _build_stealth_course() -> void:
 		_solid("South connector pressure side",Vector3(0.40,6.6,8.9),Vector3(side*6.43,3.27,24.25),"concrete")
 		_trim(Vector3(0.08,0.023,8.7),Vector3(side*3.1,-0.019,24.25),"violet")
 	_solid("Stealth course deck",Vector3(29.0,0.42,54.1),Vector3(0,-0.25,55.55),"floor")
-	_solid("Stealth enclosure roof",Vector3(29.1,0.39,54.1),Vector3(0,7.87,55.55),"dark",Vector3.ZERO,false)
+	_solid("Stealth enclosure roof",Vector3(29.1,STEALTH_ROOF_THICKNESS,54.1),Vector3(0,STEALTH_ROOF_Y,55.55),"dark",Vector3.ZERO,false)
 	for side: float in [-1.0,1.0]:
 		_solid("South lab side shell",Vector3(0.56,7.7,54.1),Vector3(side*14.25,3.81,55.55),"concrete")
 		_solid("South lab entrance jamb",Vector3(8.45,7.70,0.46),Vector3(side*10.28,3.81,28.86),"concrete")
@@ -288,16 +293,19 @@ func zone_at(world_position: Vector3) -> int:
 	if is_instance_valid(open_world) and is_instance_valid(open_world.base) and open_world.base.has_method(&"is_racetrack_at") and open_world.base.is_racetrack_at(world_position):
 		return RangeId.RACETRACK
 	var offset := to_local(world_position)-_deck_origin
-	if offset.y >= -0.85 and offset.y <= 16.0:
-		if offset.z>=20.0 and offset.z<82.9 and absf(offset.x) < (6.68 if offset.z<28.6 else 14.6):
+	# Zone footprints also cover the playable roofs. Use each built ceiling
+	# instead of one tall slab, or the outdoor lighting follows room outlines
+	# even while the player is standing above them.
+	if offset.y >= -0.85:
+		if offset.y<STEALTH_ROOF_Y-STEALTH_ROOF_THICKNESS*.5 and offset.z>=20.0 and offset.z<82.9 and absf(offset.x)<(6.68 if offset.z<28.6 else 14.6):
 			return RangeId.STEALTH
-		if absf(offset.z)<7.15 and offset.x>=26.4 and offset.x<114.8:
+		if offset.y<LAB_ROOF_Y-LAB_ROOF_THICKNESS*.5 and absf(offset.z)<7.15 and offset.x>=26.4 and offset.x<114.8:
 			return RangeId.TUTORIAL
-		if absf(offset.z)<23.9 and offset.x<=-26.4 and offset.x>-100.5:
+		if offset.y<ROOF_UNDERSIDE and absf(offset.z)<23.9 and offset.x<=-26.4 and offset.x>-100.5:
 			return RangeId.PLATES
-		if absf(offset.z)<20.6 and offset.x<=-100.5 and offset.x>-153.2:
+		if offset.y<ROOF_UNDERSIDE and absf(offset.z)<20.6 and offset.x<=-100.5 and offset.x>-153.2:
 			return RangeId.ROBOTS
-		if absf(offset.x)<27.35 and offset.z>-20.3 and offset.z<21.6:
+		if offset.y<MERIDIAN_BASE.ATRIUM_CEILING-MERIDIAN_BASE.DECK_TOP and absf(offset.x)<27.35 and offset.z>-20.3 and offset.z<21.6:
 			return RangeId.ATRIUM
 	if absf(offset.x)<7.1 and offset.z<=-19.7 and offset.z>-55.6 and offset.y>-9.3:
 		return RangeId.EXTERIOR
@@ -830,7 +838,7 @@ func _tutorial() -> void:
 	var length := START - END + 0.12
 	var middle := (START + END) * 0.5
 	_solid("Training lab foundation", Vector3(14.16, 0.36, length), Vector3(0, -0.22, middle), "floor_alt")
-	_solid("Training lab roof", Vector3(14.18, 0.36, length), Vector3(0, 6.75, middle), "dark", Vector3.ZERO, false)
+	_solid("Training lab roof", Vector3(14.18, LAB_ROOF_THICKNESS, length), Vector3(0, LAB_ROOF_Y, middle), "dark", Vector3.ZERO, false)
 	for side: float in [-1.0, 1.0]:
 		_solid("Training lab side shell", Vector3(0.48, 6.63, length), Vector3(side * 6.94, 3.29, middle), "concrete")
 		_trim(Vector3(0.15, 0.13, length - 0.10), Vector3(side * 6.66, 0.48, middle), "mint")

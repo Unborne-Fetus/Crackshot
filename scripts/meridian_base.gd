@@ -9,6 +9,9 @@ const RAMP_FOOT := Vector3(0.0,0.0,54.0)
 const RAMP_TOP := Vector3(0.0,9.0,20.0)
 const RAMP_WIDTH := 8.8
 const DECK_TOP := 9.0
+const ATRIUM_ROOF_Y := 19.26
+const ATRIUM_ROOF_THICKNESS := 0.57
+const ATRIUM_CEILING := ATRIUM_ROOF_Y-ATRIUM_ROOF_THICKNESS*.5
 const PulseSentry := preload("res://scripts/fortress_turret.gd")
 const FIXED_TICK := 0.12
 const BLUE := Color("#67ddd8")
@@ -200,7 +203,7 @@ func _build_deck() -> void:
 	_box(Vector3(0,8.67,0),Vector3(54.1,0.66,40.30),&"deck",true)
 	_box(Vector3(0,7.60,0),Vector3(52.1,1.50,38.75),&"dark",true)
 	_box(Vector3(0,6.60,0),Vector3(44.80,0.54,36.20),&"trim",true)
-	_roof_with_lift_cut(Vector2(54.4,40.4),19.26,0.57,&"cladding")
+	_roof_with_lift_cut(Vector2(54.4,40.4),ATRIUM_ROOF_Y,ATRIUM_ROOF_THICKNESS,&"cladding")
 	_roof_with_lift_cut(Vector2(45.90,35.10),19.83,0.58,&"dark")
 	_box(Vector3(0,9.018,0),Vector3(8.95,0.024,39.0),&"tread")
 	_box(Vector3(0,9.025,0),Vector3(53.0,0.029,9.15),&"tread")

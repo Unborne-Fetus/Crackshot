@@ -50,6 +50,17 @@ func _run() -> void:
 	var ramp: Vector3 = a._deck_origin+Vector3(0,-3.4,-34.0)
 	_expect(_apply(game,ramp)==ARENA.RangeId.EXTERIOR and a._atmosphere.fog_enabled
 		and a._atmosphere.sky==a._basin_sky and _rig(a)!=rig,"only the actual exterior turns on the Basin atmospheric rig")
+	var outside_rig := _rig(a)
+	var roof_cases: Array[Vector3] = [
+		a._deck_origin+Vector3(-20.5,11.08,-13.17),
+		a._deck_origin+Vector3(-34.76,13.14,-.72),
+		a._deck_origin+Vector3(-115.45,13.14,0.0),
+		a._deck_origin+Vector3(45,6.80,0.0),
+		a._deck_origin+Vector3(0,8.08,48.0),
+	]
+	for position_on_roof: Vector3 in roof_cases:
+		_expect(_apply(game,position_on_roof)==ARENA.RangeId.WORLD and _rig(a)==outside_rig,
+			"physical roofs stay in outdoor lighting: %s"%str(position_on_roof-a._deck_origin))
 	_apply(game,atrium)
 	_expect(_rig(a)==rig,"returning from the exterior restores the exact indoor rig")
 	var roof: Node3D = a.open_world.base
