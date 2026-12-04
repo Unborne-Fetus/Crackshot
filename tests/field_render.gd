@@ -9,6 +9,7 @@ const Guard := preload("res://scripts/enemy.gd")
 const PlayerRig := preload("res://scripts/player.gd")
 const Moves := preload("res://scripts/finishers.gd")
 const Arsenal := preload("res://scripts/arsenal.gd")
+const BIKE := preload("res://scripts/motorcycle_presentation.gd")
 var failures := 0
 
 func _initialize() -> void:
@@ -183,6 +184,18 @@ func _run() -> void:
 	else:
 		failures+=1
 		printerr("FIELD RENDER FAIL: did not stage the live finisher")
+	level.set_outdoor_view(true)
+	camera.make_current()
+	var skyway: Node3D = world.base._racetrack
+	skyway.ensure_targets()
+	var course_point: Vector3 = skyway.to_global(skyway._point(4,-4.0))
+	var course_ahead: Vector3 = skyway.to_global(skyway._point(12,-4.0))
+	var motorcycle := BIKE.new()
+	root.add_child(motorcycle)
+	motorcycle.global_position=course_point
+	motorcycle.global_basis=Basis.looking_at((course_ahead-course_point)*Vector3(1,0,1))
+	motorcycle.set_mounted(true,false)
+	await _capture(camera,course_point+Vector3.UP*1.67,course_ahead+Vector3.UP*1.55,"13-skyway-motorcycle")
 	if failures==0:
 		print("CRACKSHOT FIELD RENDER PASS: native Compatibility captures of roads, gates, terrain and hands")
 	quit(0 if failures==0 else 1)

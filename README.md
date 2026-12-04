@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 39 (v0.39.0)
+
+- The motorcycle builds speed gradually to 90 mph. Use W to accelerate, A/D to turn, S to brake and V to dismount. While riding, jumping, crouching, sprinting, sliding and shooting are disabled. A direct ram defeats an enemy and stops the bike. The motorcycle has a new model and original engine, ignition and impact sounds.
+- Take the marked elevator in Meridian Atrium to the **Meridian Skyway**, a 1,713-foot circuit with climbs, dips, a pit lane and 15 training dummies. Use X at the elevator (USE on touch) to ride up or return. Motorcycle ownership is still a Ghostlight Stoop reward. On touch, KIT cycles equipped rewards, GEAR/OFF mounts or dismounts, and the movement stick drives and steers.
+
 ## Field Test 38 (v0.38.0)
 
 - The start menu offers New Game or Continue, Options, and a confirmed Clear Save. Pause offers Resume, Main Menu, and optional Save Now instead of Restart at Base or encounter reset buttons.

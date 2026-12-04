@@ -6,11 +6,18 @@ signal traversal_motion(kind: StringName, strength: float, lean: float)
 signal damage_received(amount: float, bearing: Vector2)
 signal died
 signal footstep(gait: StringName)
+signal motorcycle_impact(speed: float)
 
 const FIELD_AUDIO = preload("res://scripts/field_audio.gd")
 
 const WALK_SPEED := 8.2
 const SPRINT_SPEED := 13.4112 # 30 mph; 1 world unit = 1 metre.
+const MOTORCYCLE_SPEED := 3.0 * SPRINT_SPEED # 90 mph.
+const MOTORCYCLE_ACCEL := 17.0
+const MOTORCYCLE_BRAKE := 24.0
+const MOTORCYCLE_STEERING := 2.1
+const MOTORCYCLE_LOOK_LIMIT := PI * 0.43
+const MOTORCYCLE_ENEMY_LAYER := 2
 const CROUCH_SPEED := 4.15
 const SLIDE_MIN_SPEED := 8.8
 const SLIDE_ENTRY_SPEED := SPRINT_SPEED + 1.5
@@ -178,34 +185,56 @@ var traversal_mode: StringName
 var motorcycle_active := false
 var _grapple_time := 0.0
 var _grapple_point := Vector3.ZERO
-var _motorcycle_cowl: MeshInstance3D
+var _motorcycle_added_enemy_mask := false
 
 func set_traversal_mode(mode: StringName) -> void:
 	traversal_mode = mode
-	motorcycle_active = false
+	_set_motorcycle_active(false)
 	_grapple_time = 0.0
-	if is_instance_valid(_motorcycle_cowl):
-		_motorcycle_cowl.hide()
+
+func _set_motorcycle_active(riding: bool) -> void:
+	if motorcycle_active == riding:
+		return
+	motorcycle_active = riding
+	velocity = Vector3.ZERO
+	if riding:
+		_motorcycle_added_enemy_mask = not get_collision_mask_value(MOTORCYCLE_ENEMY_LAYER)
+		set_collision_mask_value(MOTORCYCLE_ENEMY_LAYER, true)
+		clear_stance_input()
+		_leave_relay_ladder()
+		_end_dash(true)
+		_grapple_time = 0.0
+		is_wall_climbing = false
+		is_sprinting = false
+		is_sliding = false
+		_jump_buffer = 0.0
+		_coyote = 0.0
+		_step_distance = 0.0
+		if is_instance_valid(_step_audio):
+			_step_audio.stop()
+	else:
+		if _motorcycle_added_enemy_mask:
+			set_collision_mask_value(MOTORCYCLE_ENEMY_LAYER, false)
+			_motorcycle_added_enemy_mask = false
+		if is_instance_valid(_head):
+			rotation.y = wrapf(rotation.y + _head.rotation.y, -PI, PI)
+			_head.rotation.y = 0.0
+
+func motorcycle_speed() -> float:
+	return Vector2(velocity.x, velocity.z).length() if motorcycle_active else 0.0
 
 func use_traversal() -> bool:
 	if not active or _finisher_locked:
 		return false
 	if traversal_mode==&"motorcycle":
-		if not is_on_floor():
-			return false
-		motorcycle_active = not motorcycle_active
-		if not is_instance_valid(_motorcycle_cowl):
-			_motorcycle_cowl = MeshInstance3D.new()
-			var cowl := PrismMesh.new()
-			cowl.size = Vector3(0.43,0.24,0.65)
-			var finish := StandardMaterial3D.new()
-			finish.albedo_color = Color("#638e90")
-			finish.metallic = 0.58
-			cowl.material = finish
-			_motorcycle_cowl.mesh = cowl
-			add_child(_motorcycle_cowl)
-			_motorcycle_cowl.position = Vector3(0,0.94,-0.83)
-		_motorcycle_cowl.visible = motorcycle_active
+		if not motorcycle_active:
+			if not is_on_floor() or is_mantling or is_ladder_climbing:
+				return false
+			_set_low(false)
+			if is_crouched:
+				# A bike cannot be mounted in a crawlspace.
+				return false
+		_set_motorcycle_active(not motorcycle_active)
 		return true
 	if traversal_mode!=&"grapple" or _grapple_time>0.0:
 		return false
@@ -276,7 +305,11 @@ func _apply_mouse_motion(event: InputEventMouseMotion, guard_web_capture: bool =
 		_apply_look_angles(angles)
 
 func _apply_look_angles(angles: Vector2) -> void:
-	rotation.y = wrapf(rotation.y - angles.x, -PI, PI)
+	if motorcycle_active:
+		# Free look works without changing the steering angle or traction.
+		_head.rotation.y = clampf(_head.rotation.y - angles.x, -MOTORCYCLE_LOOK_LIMIT, MOTORCYCLE_LOOK_LIMIT)
+	else:
+		rotation.y = wrapf(rotation.y - angles.x, -PI, PI)
 	_pitch = clampf(_pitch - angles.y, deg_to_rad(-86.0), deg_to_rad(86.0))
 	_head.rotation.x = _pitch
 	# Do not resample translation at the mouse event rate: only the latest aim
@@ -407,6 +440,12 @@ func _physics_process(delta: float) -> void:
 	var move_input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	var facing := transform.basis
 	var wish := (facing.x * move_input.x + facing.z * move_input.y).limit_length()
+	if motorcycle_active:
+		_tick_motorcycle(delta, was_grounded)
+		_update_view_bob(delta, global_position, false)
+		_update_view_samples_after_motion(delta)
+		movement_state = "MOTORCYCLE"
+		return
 	if _tick_relay_ladder(delta,move_input,wish):
 		_update_camera(delta)
 		_camera_previous_position = _camera_current_position
@@ -466,9 +505,7 @@ func _physics_process(delta: float) -> void:
 		horizontal = direction * minf(SLIDE_SPEED_LIMIT,horizontal.length() + acceleration * delta)
 	elif was_grounded:
 		var target_speed := CROUCH_SPEED if is_crouched else (SPRINT_SPEED if is_sprinting else WALK_SPEED)
-		if motorcycle_active and not is_crouched:
-			target_speed = 25.0
-		elif commander_perks.has(&"trailblazer") and is_sprinting:
+		if commander_perks.has(&"trailblazer") and is_sprinting:
 			target_speed *= 1.09
 		var accel := GROUND_ACCEL if wish.length_squared() > 0.0001 else GROUND_BRAKE
 		horizontal = horizontal.move_toward(wish * target_speed, delta * accel)
@@ -563,6 +600,49 @@ func _physics_process(delta: float) -> void:
 	var steady_ground := was_grounded and grounded_now and not dashed
 	_update_footsteps(feet_before, steady_ground)
 	_update_view_bob(delta, feet_before, steady_ground)
+	_update_view_samples_after_motion(delta)
+	_update_movement_label(grounded_now)
+
+func _tick_motorcycle(delta: float, grounded: bool) -> void:
+	var flat := Vector3(velocity.x, 0.0, velocity.z)
+	if grounded:
+		# Read the axes separately: a steering input must not reduce throttle.
+		var throttle := Input.get_axis(&"move_back", &"move_forward")
+		var steering := Input.get_axis(&"move_left", &"move_right")
+		var speed := flat.length()
+		if speed > 0.05 or throttle > 0.05:
+			var turn_rate := lerpf(MOTORCYCLE_STEERING, MOTORCYCLE_STEERING * 0.56, speed / MOTORCYCLE_SPEED)
+			rotation.y = wrapf(rotation.y - steering * turn_rate * delta, -PI, PI)
+		var target := maxf(throttle, 0.0) * MOTORCYCLE_SPEED
+		var brake := MOTORCYCLE_BRAKE * (1.0 - minf(throttle, 0.0) * 0.55)
+		speed = move_toward(speed, target, (MOTORCYCLE_ACCEL if target > speed else brake) * delta)
+		flat = -global_basis.z * speed
+		velocity.y = -0.2
+	else:
+		velocity.y -= GRAVITY * delta
+	velocity.x = flat.x
+	velocity.z = flat.z
+	move_and_slide()
+	# Resolve the swept physical contacts in order. No radius hit through scenery,
+	# no damage from standing beside a target, and one enemy at most per impact.
+	if flat.length_squared() <= 0.01:
+		return
+	for i in get_slide_collision_count():
+		var contact := get_slide_collision(i)
+		for j in contact.get_collision_count():
+			var other := contact.get_collider(j) as Node
+			if not is_instance_valid(other) or flat.dot(contact.get_normal(j)) >= -0.10:
+				continue
+			if not other.is_in_group(&"arena_enemy") or not other.has_method(&"take_damage") or not other.get(&"enabled"):
+				continue
+			# Normal defeat pathways drive death animation, commander rewards and saves.
+			# Include headroom for the strongest commander protection.
+			other.call(&"take_damage", float(other.get(&"health")) * 4.0)
+			velocity = Vector3.ZERO
+			motorcycle_impact.emit(flat.length())
+			return
+
+func _update_view_samples_after_motion(delta: float) -> void:
 	_update_camera(delta)
 	_camera_previous_position = _camera_current_position
 	_step_view_offset *= exp(-17.0*delta)
@@ -570,7 +650,6 @@ func _physics_process(delta: float) -> void:
 	if _hold_camera_below_ceiling:
 		# Do not blend a higher, pre-overhang height back into a low opening.
 		_camera_previous_position.y = minf(_camera_previous_position.y, _camera_current_position.y)
-	_update_movement_label(grounded_now)
 
 func _tick_relay_ladder(delta: float, axes: Vector2, wish: Vector3) -> bool:
 	_ladder_regrab = maxf(0.0,_ladder_regrab-delta)
@@ -997,6 +1076,7 @@ func take_damage_from(amount: float, source: Vector3) -> void:
 	damage_received.emit(previous-health,bearing)
 	if health <= 0.0:
 		active = false
+		_set_motorcycle_active(false)
 		velocity = Vector3.ZERO
 		died.emit()
 

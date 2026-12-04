@@ -1,0 +1,354 @@
+extends Node3D
+## Player-foot mounted art. Local −Z is forward. Presentation alone never
+## steers, accelerates, changes collision masks, or applies damage.
+const BIKESOUND := preload("res://scripts/motorcycle_audio.gd")
+
+var _assembly: Node3D
+var _fork: Node3D
+var _front_rim: Node3D
+var _rear_rim: Node3D
+var _needle: Node3D
+var _idle: AudioStreamPlayer
+var _drive: AudioStreamPlayer
+var _transition: AudioStreamPlayer
+var _impacts: AudioStreamPlayer
+var _mounted := false
+var _audio := true
+var _speed := 0.0
+var _rpm := 0.0
+var _impact_dip := 0.0
+var _back_angle := 0.0
+var _front_angle := 0.0
+var _mesh_cache: Dictionary = {}
+
+func _ready() -> void:
+	name = "MotorcyclePresentation"
+	_build_chassis()
+	_idle = _audio_player("EngineIdle")
+	_drive = _audio_player("EngineLoad")
+	_transition = _audio_player("IgnitionAndStop")
+	_impacts = _audio_player("ImpactAudio")
+	hide()
+
+func set_mounted(enabled: bool,audible: bool=true) -> void:
+	if _mounted==enabled:
+		return
+	_mounted=enabled
+	visible=enabled
+	_speed=0.0
+	_rpm=0.0
+	_impact_dip=0.0
+	_assembly.rotation.z=0.0
+	_assembly.position=Vector3.ZERO
+	_fork.rotation.y=0.0
+	_needle.rotation.y=-1.22
+	_transition.stop()
+	_impacts.stop()
+	if not enabled:
+		_idle.stop()
+		_drive.stop()
+	if audible and _audio:
+		_one_shot(_transition,&"start" if enabled else &"stop",-12.0)
+
+func update_ride(delta: float,speed_fraction: float,throttle: float,steering: float,audio_enabled: bool=true) -> void:
+	_audio=audio_enabled
+	if not _audio:
+		_idle.stop()
+		_drive.stop()
+		_transition.stop()
+		_impacts.stop()
+	if not _mounted:
+		return
+	delta=maxf(0.0,delta)
+	var speed := clampf(speed_fraction,0.0,1.0)
+	var load := clampf(throttle,0.0,1.0)
+	var turn := clampf(steering,-1.0,1.0)
+	_speed=lerpf(_speed,speed,1.0-exp(-11.0*delta))
+	_impact_dip=maxf(0.0,_impact_dip-delta*2.8)
+	# The rider sees the tank and bars bank without forcing camera motion.
+	_assembly.rotation.z = lerpf(_assembly.rotation.z,turn*.24*smoothstep(.08,.74,_speed),1.0-exp(-8.8*delta))
+	_assembly.position.z = -.064*_impact_dip
+	_fork.rotation.y = lerpf(_fork.rotation.y,-turn*lerpf(.42,.21,_speed),1.0-exp(-10.0*delta))
+	_needle.rotation.y = -.96+_speed*2.40
+	_front_angle=fposmod(_front_angle+speed*40.2336*delta/.333,TAU)
+	_back_angle=fposmod(_back_angle+speed*40.2336*delta/.334,TAU)
+	_front_rim.rotation.x=_front_angle
+	_rear_rim.rotation.x=_back_angle
+	if _audio:
+		_start_loop(_idle,&"idle")
+		_start_loop(_drive,&"drive")
+		var load_mix := clampf(_speed*.72+load*.37,0.0,1.0)
+		_rpm=lerpf(_rpm,load_mix,1.0-exp(-5.8*delta))
+		var duck := .48*_impact_dip
+		_idle.pitch_scale=.91+_rpm*.54
+		_drive.pitch_scale=.82+_rpm*.74
+		_idle.volume_db=lerpf(-14.5,-25.0,_rpm)-duck*16.0
+		_drive.volume_db=lerpf(-51.0,-15.0,_rpm)-duck*12.0
+
+func ram_impact() -> void:
+	if not _mounted:
+		return
+	_impact_dip=1.0
+	if _audio:
+		_one_shot(_impacts,&"ram",-7.0)
+
+func _audio_player(label: String) -> AudioStreamPlayer:
+	var node := AudioStreamPlayer.new()
+	node.name = label
+	add_child(node)
+	return node
+
+func _one_shot(node: AudioStreamPlayer,key: StringName,level: float) -> void:
+	node.stream=BIKESOUND.clip(key)
+	node.volume_db=level
+	node.play()
+
+func _start_loop(node: AudioStreamPlayer,key: StringName) -> void:
+	if not node.playing:
+		node.stream=BIKESOUND.clip(key)
+		node.volume_db=-52.0
+		node.play()
+
+func _build_chassis() -> void:
+	_assembly = _joint(self,"Chassis",Vector3.ZERO)
+	var lacquer := _paint("#45786e",.36,.36)
+	var lacquer_dark := _paint("#324f50",.52,.42)
+	var anodized := _paint("#a6bdb5",.64,.36)
+	var rim := _paint("#586366",.68,.49)
+	var gunmetal := _paint("#242d31",.48,.61)
+	var rubber := _paint("#222629",.02,.89)
+	var tread := _paint("#30383b",.02,.79)
+	var hide := _paint("#242b31",.01,.86)
+	var stitch := _paint("#697677",.02,.90)
+	var brass := _paint("#c29456",.60,.49)
+	var glow := _paint("#962d39",.14,.46,Color("#ff5968"),.42)
+	var lens := _paint("#c1d6c2",.28,.30,Color("#e3ffd2"),.44)
+	var cyan := _paint("#69a8a2",.29,.45,Color("#8af9e6"),.42)
+	# Curved tapered tank and saddle. X/Y half-extents retain the shoulder
+	# shape as the body narrows towards the front triple clamp.
+	_loft(_assembly,"FuelTank",[
+		Vector4(-.21,1.035,.113,.089),
+		Vector4(-.32,1.071,.205,.142),
+		Vector4(-.50,1.131,.245,.144),
+		Vector4(-.72,1.131,.232,.133),
+		Vector4(-.91,1.101,.157,.100),
+		Vector4(-1.00,1.078,.088,.070)],lacquer)
+	_loft(_assembly,"RiderSaddle",[
+		Vector4(-.29,.922,.093,.055),
+		Vector4(-.12,.910,.135,.055),
+		Vector4(.21,.936,.158,.052),
+		Vector4(.48,.973,.135,.056),
+		Vector4(.67,1.012,.078,.038)],hide)
+	_loft(_assembly,"TailFairing",[
+		Vector4(.18,.847,.110,.086),Vector4(.38,.868,.147,.094),
+		Vector4(.66,.921,.099,.064),Vector4(.77,.928,.068,.043)],lacquer_dark)
+	_rod(_assembly,"TankCap",Vector3(0,1.253,-.59),Vector3(0,1.294,-.59),.058,.053,anodized)
+	_rod(_assembly,"TankCapInset",Vector3(0,1.288,-.59),Vector3(0,1.301,-.59),.038,.037,gunmetal)
+	_box(_assembly,"TailLamp",Vector3(0,.932,.763),Vector3(.132,.048,.039),glow)
+	# Cradle and two finned engine cylinders.
+	for side: float in [-1.0,1.0]:
+		var mid := Vector3(side*.193,.545,-.22)
+		_rod(_assembly,"Trellis",Vector3(side*.19,.90,-.71),mid,.038,.033,lacquer_dark)
+		_rod(_assembly,"TrellisLower",mid,Vector3(side*.14,.72,.39),.036,.031,lacquer_dark)
+		_rod(_assembly,"UpperFrame",Vector3(side*.14,.81,.37),Vector3(side*.16,1.00,-.72),.032,.034,gunmetal)
+		_rod(_assembly,"RearSwingArm",Vector3(side*.14,.57,-.04),Vector3(side*.136,.334,.65),.042,.040,rim)
+		_rod(_assembly,"RearDamper",Vector3(side*.124,.84,.34),Vector3(side*.127,.48,.50),.046,.032,anodized)
+		_rod(_assembly,"FootPeg",Vector3(side*.165,.53,.13),Vector3(side*.284,.53,.13),.026,.024,rubber)
+		_box(_assembly,"TankGraphics",Vector3(side*.213,1.153,-.604),Vector3(.019,.013,.290),brass,Vector3(0,side*-.13,0))
+		_box(_assembly,"SaddleStitch",Vector3(side*.127,.948,-.01),Vector3(.009,.008,.21),stitch)
+	_box(_assembly,"Crankcase",Vector3(0,.535,-.27),Vector3(.304,.23,.46),gunmetal,Vector3(-.08,0,0))
+	for idx in 5:
+		var y := .622+idx*.030
+		_box(_assembly,"CylinderCoolingFin",Vector3(0,y,-.290+float(idx)*-.019),Vector3(.287-float(idx)*.008,.014,.27),rim)
+	_rod(_assembly,"ExhaustHeader",Vector3(.182,.68,-.40),Vector3(.216,.51,-.09),.039,.038,rim)
+	_rod(_assembly,"ExhaustPipe",Vector3(.215,.51,-.10),Vector3(.218,.527,.36),.039,.039,rim)
+	_rod(_assembly,"ExhaustMuffler",Vector3(.218,.525,.30),Vector3(.224,.642,.72),.063,.059,gunmetal)
+	_rod(_assembly,"ExhaustOutlet",Vector3(.224,.635,.698),Vector3(.226,.651,.75),.044,.047,rubber)
+	_rear_rim=_wheel(_assembly,"RearWheel",Vector3(0,.334,.65),.334,.168,rubber,tread,rim,anodized)
+	var front := Vector3(0,.333,-1.27)
+	_fork = _joint(_assembly,"SteerableFront",Vector3(0,1.06,-.90))
+	var axle := front-_fork.position
+	_front_rim=_wheel(_fork,"FrontWheel",axle,.333,.115,rubber,tread,rim,anodized)
+	for side: float in [-1,1]:
+		var up := Vector3(side*.13,.088,-.026)
+		var low := axle+Vector3(side*.118,0,0)
+		_rod(_fork,"ForkOuter",up,low.lerp(up,.38),.042,.044,anodized)
+		_rod(_fork,"ForkInner",low.lerp(up,.42),low,.027,.031,brass)
+	_rod(_fork,"ForkCrown",Vector3(-.155,.062,-.035),Vector3(.155,.062,-.035),.047,.047,gunmetal)
+	# Real front mudguard follows the arc of the wheel.
+	_fender(_fork,axle+.008*Vector3.UP,.363,.165,lacquer)
+	_fender(_assembly,Vector3(0,.357,.65),.359,.18,lacquer_dark)
+	_rod(_fork,"HeadlampHousing",Vector3(0,.094,-.224),Vector3(0,.124,-.362),.114,.095,gunmetal)
+	_rod(_fork,"HeadlampLens",Vector3(0,.123,-.345),Vector3(0,.127,-.375),.087,.081,lens)
+	_rod(_fork,"HandlebarCross",Vector3(-.189,.171,.024),Vector3(.189,.171,.024),.027,.027,gunmetal)
+	for side: float in [-1.0,1.0]:
+		var wrist := Vector3(side*.29,.196,.073)
+		var tip := Vector3(side*.486,.208,.155)
+		_rod(_fork,"HandlebarRise",Vector3(side*.107,.151,-.008),wrist,.025,.025,anodized)
+		_rod(_fork,"HandlebarGrip",wrist,tip,.035,.036,rubber)
+		_rod(_fork,"BarEndWeight",tip.lerp(wrist,.06),tip+(tip-wrist)*.11,.037,.034,anodized)
+		# The brake/clutch lever is a separate silhouette beyond the grip.
+		_rod(_fork,"LeverHinge",wrist+Vector3(0,.010,-.010),wrist+Vector3(0,.004,-.076),.020,.015,gunmetal)
+		_rod(_fork,"LeverBlade",wrist+Vector3(0,.003,-.072),tip+Vector3(-side*.025,-.002,-.087),.010,.009,anodized)
+		_gloved_grip(_fork,wrist.lerp(tip,.55),side,hide,stitch)
+	var cluster := _joint(_fork,"InstrumentCluster",Vector3(0,.182,-.122))
+	cluster.rotation.x = -.39
+	_rod(cluster,"DialHousing",Vector3(0,-.024,0),Vector3(0,.026,0),.099,.108,gunmetal)
+	_rod(cluster,"DialBezel",Vector3(0,.022,0),Vector3(0,.034,0),.099,.096,anodized)
+	_rod(cluster,"DialFace",Vector3(0,.034,0),Vector3(0,.036,0),.090,.090,rubber)
+	for i in 11:
+		var at := float(i)/10.0
+		var bearing := lerpf(-2.34,2.34,at)
+		var radial := Vector3(sin(bearing),0,-cos(bearing))
+		_rod(cluster,"GaugeGraduation",radial*.071+Vector3.UP*.041,radial*(.084 if i%2==0 else .077)+Vector3.UP*.041,.003,.003,lens)
+	_needle = _joint(cluster,"SpeedNeedle",Vector3(0,.044,0))
+	_box(_needle,"Needle",Vector3(0,0,-.034),Vector3(.008,.005,.069),glow)
+	_rod(cluster,"NeedleHub",Vector3(0,.041,0),Vector3(0,.049,0),.012,.012,brass)
+	_box(cluster,"DashStatus",Vector3(0,.040,.062),Vector3(.029,.003,.010),cyan)
+
+func _gloved_grip(parent: Node3D,at: Vector3,side: float,paint: Material,pad: Material) -> void:
+	var palm := _joint(parent,"RiderGlove",at+Vector3(0,.034,.018))
+	palm.rotation.y=side*-.35
+	var glove := SphereMesh.new()
+	glove.radial_segments=14
+	glove.rings=7
+	_part(palm,"Palm",glove,paint,Vector3.ZERO).scale=Vector3(.102,.060,.116)
+	_box(palm,"KnucklePad",Vector3(0,.026,-.015),Vector3(.080,.018,.057),pad,Vector3(-.24,0,0))
+	for digit in 4:
+		var x := (float(digit)-1.5)*.023
+		_rod(palm,"FlexedFinger",Vector3(x,.005,-.026),Vector3(x,-.018,-.059),.011,.010,paint)
+		_rod(palm,"CurledFinger",Vector3(x,-.016,-.057),Vector3(x,-.043,-.046),.010,.008,paint)
+	_rod(palm,"HookedThumb",Vector3(side*.037,-.020,.028),Vector3(side*.065,-.049,-.015),.018,.013,paint)
+
+func _wheel(parent: Node3D,label: String,at: Vector3,radius: float,width: float,tire: Material,blocks: Material,metal: Material,hub: Material) -> Node3D:
+	var pivot := _joint(parent,label,at)
+	var rubber := TorusMesh.new()
+	rubber.inner_radius=radius-width*.59
+	rubber.outer_radius=radius
+	rubber.rings=28
+	rubber.ring_segments=12
+	var tread := _part(pivot,"RubberTire",rubber,tire,Vector3.ZERO)
+	tread.rotation.z=PI*.5
+	tread.scale.y=width/(rubber.outer_radius-rubber.inner_radius)
+	for side: float in [-1,1]:
+		var flange := TorusMesh.new()
+		flange.inner_radius=radius*.715
+		flange.outer_radius=radius*.802
+		flange.rings=24
+		flange.ring_segments=6
+		_part(pivot,"AlloyRimFlange",flange,metal,Vector3(side*width*.36,0,0)).rotation.z=PI*.5
+	_rod(pivot,"Axle",Vector3(-.14,0,0),Vector3(.14,0,0),.066,.066,hub)
+	_rod(pivot,"BrakingDisc",Vector3(-width*.65,0,0),Vector3(-width*.50,0,0),.142,.142,metal)
+	for i in 7:
+		var a := TAU*float(i)/7.0
+		var at_edge := Vector3(0,sin(a)*radius*.74,cos(a)*radius*.74)
+		var at_hub := Vector3(0,sin(a+.31)*.049,cos(a+.31)*.049)
+		_rod(pivot,"CastSpoke",at_hub,at_edge,.023,.010,metal)
+	# Radial tread blocks are one multimesh draw instead of dozens of nodes.
+	var mesh := BoxMesh.new()
+	mesh.size=Vector3(width*.73,.013,.044)
+	mesh.material=blocks
+	var tread_blocks := MultiMesh.new()
+	tread_blocks.transform_format=MultiMesh.TRANSFORM_3D
+	tread_blocks.mesh=mesh
+	tread_blocks.instance_count=22
+	for i in 22:
+		var a := TAU*float(i)/22.0
+		var basis := Basis(Vector3.RIGHT,a)*Basis(Vector3.UP,(1.0 if i%2==0 else -1.0)*.34)
+		tread_blocks.set_instance_transform(i,Transform3D(basis,Vector3(0,cos(a),sin(a))*(radius-.002)))
+	var pattern := MultiMeshInstance3D.new()
+	pattern.name="TrailTread"
+	pattern.multimesh=tread_blocks
+	pattern.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	pivot.add_child(pattern)
+	return pivot
+
+func _fender(parent: Node3D,center: Vector3,radius: float,width: float,paint: Material) -> void:
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 12:
+		var a := lerpf(-.93,1.23,float(i)/12.0)
+		var b := lerpf(-.93,1.23,float(i+1)/12.0)
+		for side: float in [-1,1]:
+			var pa := center+Vector3(0,cos(a)*radius,sin(a)*radius)
+			var pb := center+Vector3(0,cos(b)*radius,sin(b)*radius)
+			var qa := pa+Vector3(side*width*.5,-.034,0)
+			var qb := pb+Vector3(side*width*.5,-.034,0)
+			var points := [pa,pb,qa,pb,qb,qa] if side<0 else [pa,qa,pb,pb,qa,qb]
+			for p: Vector3 in points:
+				surface.add_vertex(p)
+	surface.generate_normals()
+	_part(parent,"ContouredMudguard",surface.commit(),paint,Vector3.ZERO)
+
+func _loft(parent: Node3D,label: String,rings: Array,paint: Material) -> MeshInstance3D:
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	const N := 14
+	for i in range(-1,rings.size()):
+		var a: Vector4=rings[maxi(i,0)]
+		var b: Vector4=rings[mini(i+1,rings.size()-1)]
+		if i<0: a=Vector4(b.x,b.y,0.0,0.0)
+		if i==rings.size()-1: b=Vector4(a.x,a.y,0.0,0.0)
+		for j in N:
+			var t := TAU*float(j)/float(N)
+			var u := TAU*float(j+1)/float(N)
+			var q := [_ellipse(a,t),_ellipse(a,u),_ellipse(b,t),_ellipse(b,u)]
+			var indices := [0,1,2,2,1,3] if float(rings[-1].x)<float(rings[0].x) else [0,2,1,2,3,1]
+			for idx: int in indices:
+				surface.add_vertex(q[idx])
+	surface.generate_normals()
+	surface.index()
+	return _part(parent,label,surface.commit(),paint,Vector3.ZERO)
+
+func _ellipse(r: Vector4,angle: float) -> Vector3:
+	return Vector3(cos(angle)*r.z,r.y+sin(angle)*r.w,r.x)
+
+func _joint(parent: Node3D,label: String,at: Vector3) -> Node3D:
+	var node := Node3D.new()
+	node.name=label
+	node.position=at
+	parent.add_child(node)
+	return node
+
+func _part(parent: Node3D,label: String,mesh: Mesh,material: Material,at: Vector3) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	node.name=label
+	node.mesh=mesh
+	node.material_override=material
+	node.position=at
+	node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(node,true)
+	return node
+
+func _box(parent: Node3D,label: String,at: Vector3,size: Vector3,material: Material,rot := Vector3.ZERO) -> void:
+	var key := Vector4(size.x,size.y,size.z,1.0)
+	if not _mesh_cache.has(key):
+		var mesh := BoxMesh.new()
+		mesh.size=size
+		_mesh_cache[key]=mesh
+	_part(parent,label,_mesh_cache[key],material,at).rotation=rot
+
+func _rod(parent: Node3D,label: String,a: Vector3,b: Vector3,r1: float,r2: float,material: Material) -> void:
+	var key := Vector4(r1,r2,0,2)
+	if not _mesh_cache.has(key):
+		var mesh := CylinderMesh.new()
+		mesh.bottom_radius=r1
+		mesh.top_radius=r2
+		mesh.height=1.0
+		mesh.radial_segments=10
+		mesh.rings=1
+		_mesh_cache[key]=mesh
+	var d := b-a
+	var node := _part(parent,label,_mesh_cache[key],material,(a+b)*.5)
+	node.basis=Basis(Quaternion(Vector3.UP,d.normalized())).scaled_local(Vector3(1.0,d.length(),1.0))
+
+func _paint(html: String,metal: float,rough: float,emission := Color.BLACK,energy := 0.0) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color=Color(html)
+	mat.metallic=metal
+	mat.roughness=rough
+	if energy>0.0:
+		mat.emission_enabled=true
+		mat.emission=emission
+		mat.emission_energy_multiplier=energy
+	return mat

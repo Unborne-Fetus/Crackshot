@@ -1,0 +1,72 @@
+extends SceneTree
+
+const ART := preload("res://scripts/motorcycle_presentation.gd")
+const SOUND := preload("res://scripts/motorcycle_audio.gd")
+var _faults := 0
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+func _expect(ok: bool,label: String) -> void:
+	if not ok:
+		_faults += 1
+		printerr("Motorcycle presentation: "+label)
+
+func _run() -> void:
+	var bike := ART.new()
+	root.add_child(bike)
+	_expect(not bike.visible,"hidden when on foot")
+	_expect(bike._front_rim != bike._rear_rim and bike._front_rim.global_position.z < bike._rear_rim.global_position.z - 1.0,"two tires at a motorcycle wheelbase")
+	for tire in [bike._front_rim,bike._rear_rim]:
+		_expect(tire.get_node("RubberTire").mesh is TorusMesh,"rounded tire silhouette")
+		_expect(tire.get_node("TrailTread").multimesh.instance_count==22,"batched trails")
+	_expect(bike._assembly.get_node("FuelTank").mesh is ArrayMesh,"curved fuel tank")
+	_expect(bike.find_children("*","CollisionObject3D",true,false).is_empty(),"art cannot interfere with gameplay collision")
+
+	var eye := Camera3D.new()
+	eye.fov = 76.0
+	root.add_child(eye)
+	eye.position.y=1.65
+	for part: String in ["TankCap","HandlebarCross","InstrumentCluster"]:
+		var visual := bike.find_child(part,true,false) as Node3D
+		_expect(visual!=null and eye.is_position_in_frustum(visual.global_position),"first-person reads "+part+" at default FOV")
+	eye.queue_free()
+
+	var clips: Array[AudioStreamWAV] = []
+	for cue: StringName in [&"idle",&"drive",&"start",&"stop",&"ram"]:
+		var clip := SOUND.clip(cue)
+		_expect(clip.mix_rate==22050 and clip.data.size()>1000,"nonempty "+String(cue)+" PCM")
+		_expect(SOUND.clip(cue)==clip,"cached "+String(cue))
+		for other in clips:
+			_expect(clip.data!=other.data,"distinct "+String(cue)+" PCM")
+		clips.append(clip)
+	for i in clips.size():
+		var clip := clips[i]
+		if i < 2:
+			_expect(clip.loop_mode==AudioStreamWAV.LOOP_FORWARD and clip.loop_end==(clip.data.size()>>1),"continuous engine loop")
+			_expect(absi(clip.data.decode_s16(0)-clip.data.decode_s16(clip.data.size()-2))<1200,"loop edges near each other")
+		else:
+			_expect(clip.loop_mode==AudioStreamWAV.LOOP_DISABLED,"transients aren't looped")
+
+	bike.set_mounted(true)
+	_expect(bike.visible and bike._transition.stream==clips[2],"mount reveals bike and ignition plays")
+	var initial := bike._needle.rotation.y
+	for _i in 20:
+		bike.update_ride(1.0/60.0,.95,.90,.80)
+	_expect(bike._needle.rotation.y>initial+1.0,"speedometer follows wheel speed")
+	_expect(absf(bike._assembly.rotation.z)>.05 and absf(bike._fork.rotation.y)>.05,"chassis leans and fork responds")
+	_expect(absf(bike._front_rim.rotation.x)>.05 and absf(bike._rear_rim.rotation.x)>.05,"both tires rotate")
+	_expect(bike._idle.stream==clips[0] and bike._drive.stream==clips[1] and bike._drive.pitch_scale>1.1,"engine changes pitch with load")
+	bike.ram_impact()
+	_expect(bike._impacts.stream==clips[4] and is_equal_approx(bike._impact_dip,1.0),"ram has unique audio and bite")
+	bike.update_ride(1.0/60.0,0,0,0,false)
+	_expect(not bike._idle.playing and not bike._drive.playing and not bike._impacts.playing,"pause stops loops and transients")
+	bike.update_ride(1.0/60.0,0,0,0)
+	bike.set_mounted(false)
+	_expect(not bike.visible and not bike._idle.playing and not bike._drive.playing and bike._transition.stream==clips[3],"dismount hides bike with cutoff cue")
+	bike.queue_free()
+	await create_timer(.20).timeout
+	await process_frame
+	if _faults==0:
+		print("Motorcycle presentation: PASS")
+	quit(int(_faults!=0))

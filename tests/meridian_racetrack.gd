@@ -1,0 +1,111 @@
+extends SceneTree
+
+const Base := preload("res://scripts/meridian_base.gd")
+const Skyway := preload("res://scripts/meridian_racetrack.gd")
+const Player := preload("res://scripts/player.gd")
+
+var failed := 0
+var ram_speed := 0.0
+
+func _initialize() -> void:
+	call_deferred(&"_run")
+
+func check(condition: bool, message: String) -> void:
+	if not condition:
+		failed += 1
+		printerr("SKYWAY FAIL: ",message)
+
+func ticks(n: int) -> void:
+	for i in n:
+		await physics_frame
+
+func ray(base: Node3D, at: Vector3, to: Vector3, mask: int = 1) -> Dictionary:
+	return base.get_world_3d().direct_space_state.intersect_ray(
+		PhysicsRayQueryParameters3D.create(base.to_global(at),base.to_global(to),mask))
+
+func _run() -> void:
+	for action: StringName in [&"move_forward",&"move_back",&"move_left",&"move_right",&"sprint",&"crouch",&"dash",&"jump"]:
+		if not InputMap.has_action(action):
+			InputMap.add_action(action)
+	var base := Base.new()
+	base.position = Vector3(312,16,-95)
+	base.rotation.y = PI
+	root.add_child(base)
+	base.build(func(): return [])
+	var track := base.get_node("MeridianSkyway")
+	await ticks(2)
+
+	var upper := Skyway.UPPER
+	var lower := Skyway.LOWER
+	var length := 0.0
+	var lo := INF
+	var hi := -INF
+	for index in Skyway.COUNT:
+		var center: Vector3 = track._point(index)
+		var next_point: Vector3 = track._point(index+1)
+		length += center.distance_to(next_point)
+		lo = minf(center.y,lo)
+		hi = maxf(center.y,hi)
+		for band: float in [-9.0,0.0,9.0]:
+			var sample: Vector3 = track._point(index,band).lerp(track._point(index+1,band),.5)
+			var impact := ray(base,sample+Vector3.UP,sample-Vector3.UP)
+			check(not impact.is_empty() and absf(base.to_local(impact.get("position",Vector3.ZERO)).y-sample.y)<.1,
+				"each lane triangle is solid (segment %d, lane %.1f)" % [index,band])
+	var visible_mesh := track.get_node("ElevatedTrackSurface") as MeshInstance3D
+	var mesh_normals: PackedVector3Array = visible_mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_NORMAL]
+	check(mesh_normals[0].y>.96,"road front-face and lighting point upward")
+	check(length>510.0 and hi-lo>12.0,"loop has room for 90 mph and meaningful grade changes")
+	check(not ray(base,Vector3(4,upper.y+.4,-64),Vector3(4,upper.y+.4,-67)).is_empty(),"guard rail stops driving off the deck")
+	check(ray(base,Vector3(14,upper.y+.4,-44),Vector3(14,upper.y+.4,-42)).is_empty(),"pit opening has no hidden blocker")
+	check(not ray(base,Vector3(14,upper.y+1,-30),Vector3(14,upper.y-1,-30)).is_empty(),"pit apron joins main lane")
+	check(ray(base,lower+Vector3.UP*8,lower+Vector3.UP*12).is_empty(),"atrium roof has a shaft opening")
+	check(not base.is_racetrack_at(base.to_global(lower)) and base.is_racetrack_at(base.to_global(upper)),"elevated zone does not replace atrium")
+
+	var actor := Player.new()
+	root.add_child(actor)
+	actor.global_position = base.to_global(lower+Vector3.UP*.1)
+	actor.health = 73.0
+	actor._regen_wait = 100.0
+	# Allow gravity to actually settle the actor onto the clean carriage.
+	await ticks(14)
+	check(actor.is_on_floor(),"elevator floor supports a live player")
+	check(base.call_racetrack_lift(actor) and base.racetrack_lift_in_transit() and not actor.active,"boarding closes player controls and starts the ascent")
+	await ticks(140)
+	check(base.to_local(actor.global_position).y > lower.y+10.0 and base.to_local(actor.global_position).y < upper.y-4.0 and not actor.active,"player visibly travels mid shaft, not teleporting")
+	check(actor.camera.global_position.distance_to(actor.global_position)<2.3,"camera travels in the elevator with the body")
+	await ticks(170)
+	check(not base.racetrack_lift_in_transit() and actor.active and absf(base.to_local(actor.global_position).y-upper.y)<.2,"lift reconnects control at upper deck")
+	var dummies: Array = base.racetrack_enemies()
+	check(dummies.size()>=12,"loop has actual collision enemies spaced for ramming")
+	for item in dummies:
+		check(item is CharacterBody3D and item.is_in_group("arena_enemy") and item.enabled and not item.active,"dummy can be rammed but does not aggro")
+		var dummy_at := base.to_local(item.global_position)
+		check(ray(base,dummy_at+Vector3.UP*0.6+Vector3.RIGHT,dummy_at+Vector3.UP*.60-Vector3.RIGHT,2).get("collider")==item,"dummy has actual body collision")
+	var first_at := base.to_local(dummies[0].global_position)
+	actor.global_position = base.to_global(first_at+Vector3.LEFT*8.5)
+	actor.rotation.y = base.rotation.y-PI*0.5
+	actor.set_traversal_mode(&"motorcycle")
+	actor.motorcycle_impact.connect(func(speed: float): ram_speed = speed)
+	await ticks(4)
+	check(actor.use_traversal(),"motorcycle mounts on the course")
+	Input.action_press(&"move_forward")
+	for frame in 160:
+		await ticks(1)
+		if ram_speed > 0.0:
+			break
+	Input.action_release(&"move_forward")
+	check(ram_speed>2.0 and not dummies[0].enabled and actor.motorcycle_speed()<.25,
+		"live motorcycle sweep defeats a target and comes to a stop")
+	check(actor.use_traversal(),"motorcycle dismounts after a ram")
+	actor.global_position = base.to_global(upper+Vector3.UP*.1)
+	await ticks(2)
+	base.racetrack_can_reactivate = func(): return false
+	check(base.call_racetrack_lift(actor),"ride can return to atrium")
+	await ticks(310)
+	check(not actor.active and absf(base.to_local(actor.global_position).y-lower.y)<.2 and is_equal_approx(actor.health,73.0),
+		"rides down without healing or overriding menu/focus lock")
+	base.reset_racetrack()
+	check(dummies[0].enabled,"killed dummies can be reset")
+	if failed == 0:
+		print("MERIDIAN SKYWAY PASS: %.0f m circuit, %.1f m relief, %d colliding practice dummies, and reversible carriage." % [length,hi-lo,dummies.size()])
+	quit(failed)

@@ -33,7 +33,7 @@ func _send_drag(id: int,at: Vector2,delta: Vector2) -> void:
 
 func _run() -> void:
 	root.size = Vector2i(1152,648)
-	for key: StringName in Mobile.DIRECTIONS + Mobile.SELECT + [&"fire",&"aim",&"jump",&"grenade",&"special",&"reload",&"sprint",&"melee",&"crouch"]:
+	for key: StringName in Mobile.DIRECTIONS + Mobile.SELECT + [&"fire",&"aim",&"jump",&"grenade",&"special",&"reload",&"sprint",&"melee",&"crouch",&"reward_cycle",&"reward_use"]:
 		if not InputMap.has_action(key):
 			InputMap.add_action(key)
 	var deadzone := InputMap.action_get_deadzone(&"move_forward")
@@ -101,6 +101,21 @@ func _run() -> void:
 	check(pad._surface.size.y > pad._surface.size.x
 		and pad._regions[&"fire"][0].x < pad._surface.size.x
 		and pad._stick_center.y < pad._surface.size.y,"portrait controls use live viewport layout")
+	player.commander_perks[&"motorcycle"]=true
+	pad.set_mode(true,false)
+	var kit: Vector2=pad._regions[&"reward_cycle"][0]
+	_send_touch(31,true,kit)
+	check(Input.is_action_pressed(&"reward_cycle"),"touch Kit can equip a migrated motorcycle without keyboard")
+	_send_touch(31,false,kit)
+	var now_trigger: Vector2=pad._regions[&"fire"][0]
+	_send_touch(32,true,now_trigger)
+	player.motorcycle_active=true
+	pad.set_mode(true,false)
+	check(not Input.is_action_pressed(&"fire") and pad._hit(now_trigger)!=&"fire","mounting releases an existing touch trigger and hides fire")
+	var gear_use: Vector2=pad._regions[&"reward_use"][0]
+	_send_touch(33,true,gear_use)
+	check(Input.is_action_pressed(&"reward_use"),"the dismount control remains tappable")
+	_send_touch(33,false,gear_use)
 	pad.queue_free()
 	await process_frame
 	check(Input.emulate_mouse_from_touch,"touch layer restores title mouse emulation on disposal")

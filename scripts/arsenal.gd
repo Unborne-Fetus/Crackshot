@@ -283,7 +283,7 @@ func get_status() -> Dictionary:
 		"grenade_remaining": grenade_remaining, "grenade_aiming": _grenade_aiming,
 		"grenade_cooldown": GRENADE_COOLDOWN, "grenade_pending": _grenade_pending > 0.0,
 		"melee_remaining": _melee_remaining, "melee_active": is_melee_active(), "hit_flash": hit_flash, "super_name": spec["super"],
-		"sprint_fire_blocked": _sprint_blocks_fire(), "deadlock_active": not _deadlock_queue.is_empty(),
+		"sprint_fire_blocked": _stance_blocks_fire(), "deadlock_active": not _deadlock_queue.is_empty(),
 		"sprint_pistol_spread": slot == PISTOL_SLOT and is_sprinting(),
 		"detail": spec["detail"], "empty": _empty_notice > 0.0}
 
@@ -482,7 +482,7 @@ func tick_timers(delta: float) -> void:
 		_locks.clear()
 		_deadlock_queue.clear()
 		_show_slot()
-	if _sprint_blocks_fire():
+	if _stance_blocks_fire():
 		_pending_fire_remaining = 0.0
 	if _pending_fire_remaining > 0.0:
 		var remaining: float = _pending_fire_remaining
@@ -499,8 +499,11 @@ func tick_timers(delta: float) -> void:
 func is_sprinting() -> bool:
 	return is_instance_valid(_actor) and "is_sprinting" in _actor and bool(_actor.get("is_sprinting"))
 
-func _sprint_blocks_fire() -> bool:
-	return slot != PISTOL_SLOT and is_sprinting()
+func _motorcycle_active() -> bool:
+	return is_instance_valid(_actor) and "motorcycle_active" in _actor and bool(_actor.get("motorcycle_active"))
+
+func _stance_blocks_fire() -> bool:
+	return _motorcycle_active() or (slot != PISTOL_SLOT and is_sprinting())
 
 ## Includes the short double-tap decision window: the grenade is still in hand.
 func is_grenade_prepared() -> bool:
@@ -525,7 +528,7 @@ func request_fire() -> bool:
 	_cancel_inspect()
 	if not _deadlock_queue.is_empty():
 		return false
-	if _sprint_blocks_fire() or is_grenade_prepared():
+	if _stance_blocks_fire() or is_grenade_prepared():
 		_pending_fire_remaining = 0.0
 		return false
 	if not active or input_suspended or not is_instance_valid(_camera) or is_melee_active():
@@ -547,7 +550,7 @@ func _physics_process(delta: float) -> void:
 		return
 	_role_clock += delta
 	var has_pointer: bool = is_instance_valid(_camera) and (touch_input or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED) and not input_suspended
-	if _climb_active():
+	if _climb_active() or _motorcycle_active():
 		has_pointer = false
 	if has_pointer:
 		# Changing weapons wins over a pending trigger on the outgoing weapon.
@@ -639,7 +642,7 @@ func _process(delta: float) -> void:
 	var deploy_time := HEAVY_CONVERSION_TIME if _is_heavy_conversion() else SUPER_DEPLOY_TIME
 	var form_time: float = deploy_time if target_super > 0.0 else SUPER_REVERT_TIME
 	_super_blend = move_toward(_super_blend, target_super, delta / form_time)
-	var tucking: bool = active and (_melee_chain_time>0.0 or (_sprint_blocks_fire() and not is_super_handling()))
+	var tucking: bool = active and (_melee_chain_time>0.0 or (_stance_blocks_fire() and not is_super_handling()))
 	_sprint_blend = move_toward(_sprint_blend, 1.0 if tucking else 0.0, delta * (8.0 if tucking else 10.0))
 	var chest: float = smoothstep(0.0, 1.0, _sprint_blend)
 	if _viewmodel_rigs.size() > slot:
@@ -697,6 +700,8 @@ func _process(delta: float) -> void:
 	_update_suit_links()
 
 func _weapon_visible() -> bool:
+	if _motorcycle_active():
+		return false
 	if is_melee_active():
 		return _melee_chain_time<=0.0 and FINISHERS.uses_weapon(_finisher_style)
 	return _breach_hand_time<=0.0 and _climb_blend<.92
@@ -905,7 +910,7 @@ func _clear_line(origin: Vector3, point: Vector3, collider: CollisionObject3D) -
 	return not test.is_empty() and test.get("collider") == collider
 
 func _lock_eligible() -> bool:
-	return active and not input_suspended and not is_melee_active() and not is_grenade_prepared() and slot == PISTOL_SLOT and super_remaining > 0.0 and not is_sprinting() and is_instance_valid(_camera)
+	return active and not input_suspended and not _motorcycle_active() and not is_melee_active() and not is_grenade_prepared() and slot == PISTOL_SLOT and super_remaining > 0.0 and not is_sprinting() and is_instance_valid(_camera)
 
 func _valid_lock(body: CollisionObject3D) -> Dictionary:
 	if not is_instance_valid(body) or body.is_queued_for_deletion() or not body.is_visible_in_tree() or not body.has_method(&"take_damage"):
@@ -1279,7 +1284,7 @@ func fire_weapon() -> bool:
 	_cancel_inspect()
 	if _climb_active():
 		return false
-	if _sprint_blocks_fire() or is_grenade_prepared():
+	if _stance_blocks_fire() or is_grenade_prepared():
 		_pending_fire_remaining = 0.0
 		return false
 	if not active or input_suspended or not is_instance_valid(_camera) or _fire_lock_remaining() > 0.0 or is_melee_active():
@@ -1296,7 +1301,7 @@ func fire_weapon() -> bool:
 
 func _fire_round(locked: Dictionary) -> bool:
 	_pending_fire_remaining = 0.0
-	if is_grenade_prepared():
+	if _motorcycle_active() or is_grenade_prepared():
 		return false
 	var spec: Dictionary = WEAPONS[slot]
 	var is_super: bool = super_remaining > 0.0

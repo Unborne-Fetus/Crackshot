@@ -46,6 +46,8 @@ var _pressed_actions := {}
 var _direction_deadzones := {}
 var _input_epoch := 0
 var _draw_slot := -1
+var _riding := false
+var _has_kit := false
 
 static func detect() -> bool:
 	if OS.has_feature("web"):
@@ -72,6 +74,20 @@ func setup(actor: Node,menu: Callable,atlas: Callable,arsenal: Node=null) -> voi
 
 func set_mode(gameplay: bool,map: bool) -> void:
 	gameplay = gameplay and not map
+	var riding := is_instance_valid(_actor) and bool(_actor.get(&"motorcycle_active"))
+	var perks: Variant = _actor.get(&"commander_perks") if is_instance_valid(_actor) else null
+	var kit: bool = perks is Dictionary and (&"minigun" in perks or &"rocket" in perks or &"grapple" in perks or &"motorcycle" in perks or &"glider" in perks)
+	if riding!=_riding or kit!=_has_kit:
+		_riding=riding
+		_has_kit=kit
+		for id: int in _captured.keys():
+			var key: StringName = _captured[id]
+			if key in [&"stick",&"look",&"close_map"] or _region_allowed(key):
+				continue
+			_captured.erase(id)
+			if _pressed_actions.has(key):
+				_press(key,false)
+		_surface.queue_redraw()
 	var slot := int(_arsenal.get("slot")) if is_instance_valid(_arsenal) else -1
 	if slot != _draw_slot:
 		_draw_slot = slot
@@ -130,6 +146,7 @@ func _layout() -> void:
 	_region(&"sprint","RUN",Vector2(inset+u*.51,base-u*2.75),r)
 	_region(&"dash","DASH",Vector2(inset+u*1.51,base-u*2.75),r)
 	_region(&"reward_use","GEAR",Vector2(inset+u*.51,base-u*.43),u*.37)
+	_region(&"reward_cycle","KIT",Vector2(inset+u*.51,base-u*3.73),u*.37)
 	_region(&"cycle_weapon","SWAP",Vector2(w*.50-u*.52,base-u*.43),r)
 	_region(&"reload","LOAD",Vector2(w*.50+u*.49,base-u*.43),r)
 	_region(&"fire","FIRE",Vector2(far-u*.63,base-u*1.74),u*.59)
@@ -152,12 +169,23 @@ func _hit(at: Vector2) -> StringName:
 		var close: Array = _regions.get(&"close_map",[])
 		return &"close_map" if not close.is_empty() and at.distance_to(close[0])<=float(close[1]) else &""
 	for key: StringName in _regions:
-		if key==&"close_map" or (key==&"cycle_zoom" and not _has_scope()):
+		if not _region_allowed(key):
 			continue
 		var item: Array = _regions[key]
 		if at.distance_to(item[0])<=float(item[1]):
 			return key
 	return &""
+
+func _region_allowed(key: StringName) -> bool:
+	if key==&"close_map":
+		return false
+	if key==&"reward_cycle":
+		return _has_kit and not _riding
+	if key==&"cycle_zoom":
+		return _has_scope() and not _riding
+	if _riding:
+		return key in [&"pause",&"atlas",&"reward_use",&"dispatch_relay",&"energy_shield"]
+	return true
 
 func _has_scope() -> bool:
 	return is_instance_valid(_arsenal) and int(_arsenal.get("slot"))==3
@@ -314,7 +342,7 @@ func paint(surface: Control) -> void:
 	surface.draw_circle(_stick_center+_stick_axis*_stick_radius*.63,_unit*.33,
 		PRESS if _stick_id!=-1 else Color("#274754d7"),true,-1.0,true)
 	for key: StringName in _regions:
-		if key!=&"close_map" and (key!=&"cycle_zoom" or _has_scope()):
+		if _region_allowed(key):
 			_draw_key(surface,key)
 
 func _draw_key(surface: Control,key: StringName) -> void:
@@ -323,7 +351,7 @@ func _draw_key(surface: Control,key: StringName) -> void:
 	var item: Array = _regions[key]
 	var center: Vector2 = item[0]
 	var radius: float = item[1]
-	var label: String = item[2]
+	var label: String = "OFF" if key==&"reward_use" and _riding else item[2]
 	var marked := _captured.values().has(key)
 	var accent := AMBER if key==&"fire" or key==&"grenade" else MINT
 	surface.draw_circle(center,radius,PRESS if marked else GLASS,true,-1.0,true)

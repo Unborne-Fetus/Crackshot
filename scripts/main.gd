@@ -13,6 +13,7 @@ var health_bar: ProgressBar
 var _last_wound_sound := -1000
 
 const PLAYER = preload("res://scripts/player.gd")
+const BIKE_VIEW := preload("res://scripts/motorcycle_presentation.gd")
 const ARSENAL = preload("res://scripts/arsenal.gd")
 const ARENA = preload("res://scripts/arena.gd")
 const ATLAS = preload("res://scripts/basin_atlas.gd")
@@ -69,6 +70,11 @@ var _boss_ink := Color.TRANSPARENT
 const WHEEL_ACCENT := [Color("#ffad66"), Color("#7de6df"), Color("#d2aaff"), Color("#92baff")]
 
 var player
+var bike_view: Node3D
+var lift_hint: Label
+var _bike_visual_active := false
+var _lift_poll := 0.0
+var _lift_hint_text := ""
 var arsenal
 var arena
 var current_range: int = ARENA.RangeId.ATRIUM
@@ -79,7 +85,7 @@ var _browser_timer := 0.0
 var _last_role_slot := -1
 var _role_tip_remaining := 0.0
 var _browser_quality := BROWSER_QUALITY.new()
-const RANGE_NAMES := ["PRESSURE HALL", "SENTRY FOUNDRY", "TUTORIAL", "NORTH RAMP", "ASHFALL BASIN", "MERIDIAN ATRIUM", "STEALTH GROUNDS"]
+const RANGE_NAMES := ["PRESSURE HALL", "SENTRY FOUNDRY", "TUTORIAL", "NORTH RAMP", "ASHFALL BASIN", "MERIDIAN ATRIUM", "STEALTH GROUNDS", "MERIDIAN RACETRACK"]
 var playing: bool = false
 var started: bool = false
 var dead: bool = false
@@ -169,6 +175,7 @@ func _ready() -> void:
 	arena.enemy_down.connect(_robot_down)
 	arena.wall_opened.connect(_wall_opened)
 	arena.set_ai_active(false)
+	arena.open_world.base.racetrack_can_reactivate=func() -> bool: return playing and capture_confirmed and not dead
 	player = PLAYER.new()
 	player.position = arena.spawn_point
 	add_child(player)
@@ -176,6 +183,9 @@ func _ready() -> void:
 	player.damage_received.connect(_damage_received)
 	player.footstep.connect(_report_footstep)
 	player.died.connect(_player_died)
+	bike_view=BIKE_VIEW.new()
+	player.add_child(bike_view)
+	player.motorcycle_impact.connect(_motorcycle_hit)
 	arsenal = ARSENAL.new()
 	add_child(arsenal)
 	arsenal.setup(player, player.camera)
@@ -247,12 +257,12 @@ func _sync_zone() -> void:
 	if next_zone == current_range:
 		return
 	current_range = next_zone
-	var outside := current_range in [ARENA.RangeId.ATRIUM,ARENA.RangeId.EXTERIOR,ARENA.RangeId.WORLD]
+	var outside := current_range in [ARENA.RangeId.ATRIUM,ARENA.RangeId.EXTERIOR,ARENA.RangeId.WORLD,ARENA.RangeId.RACETRACK]
 	player.camera.far = camera_clip_distance(outside,OS.has_feature("windows") and not OS.has_feature("web"))
 	# Better depth precision at long optical ranges; preserve close indoor
 	# clearance for the first-person weapon and hands.
 	player.camera.near = 0.095 if outside else 0.045
-	arena.set_outdoor_view(current_range in [ARENA.RangeId.EXTERIOR,ARENA.RangeId.WORLD], current_range==ARENA.RangeId.ATRIUM)
+	arena.set_outdoor_view(current_range in [ARENA.RangeId.EXTERIOR,ARENA.RangeId.WORLD,ARENA.RangeId.RACETRACK], current_range==ARENA.RangeId.ATRIUM)
 	_update_score()
 
 static func camera_clip_distance(outside: bool,native_windows: bool) -> float:
@@ -380,13 +390,13 @@ func _input(event: InputEvent) -> void:
 		_close_options()
 		get_viewport().set_input_as_handled()
 		return
-	if not playing or not capture_confirmed:
+	if not playing or not capture_confirmed or _lift_in_transit():
 		return
-	if _control_toggles[&"aim"] and event.is_action_pressed(&"aim") and not event.is_echo() and not wheel_open and not atlas.visible:
+	if not player.motorcycle_active and _control_toggles[&"aim"] and event.is_action_pressed(&"aim") and not event.is_echo() and not wheel_open and not atlas.visible:
 		_aim_latched = not _aim_latched
 		get_viewport().set_input_as_handled()
 		return
-	if event.is_action_pressed(&"cycle_zoom") and not event.is_echo() and arsenal.slot==3 and not wheel_open and not atlas.visible:
+	if event.is_action_pressed(&"cycle_zoom") and not event.is_echo() and arsenal.slot==3 and not wheel_open and not atlas.visible and not player.motorcycle_active:
 		_step_rifle_zoom(1)
 		get_viewport().set_input_as_handled()
 		return
@@ -410,13 +420,18 @@ func _input(event: InputEvent) -> void:
 		_cycle_reward()
 		get_viewport().set_input_as_handled()
 		return
-	if event.is_action_pressed(&"reward_use") and not event.is_echo() and not wheel_open and not atlas.visible and current_range==ARENA.RangeId.WORLD:
-		player.use_traversal()
-		get_viewport().set_input_as_handled()
-		return
-	if event.is_action(&"dispatch_relay") and current_range == ARENA.RangeId.WORLD:
+	if event.is_action_pressed(&"reward_use") and not event.is_echo() and not wheel_open and not atlas.visible:
+		if current_range==ARENA.RangeId.WORLD or player.motorcycle_active or (current_range==ARENA.RangeId.RACETRACK and reward_mode==&"motorcycle"):
+			player.use_traversal()
+			get_viewport().set_input_as_handled()
+			return
+	if event.is_action(&"dispatch_relay"):
 		if event.is_action_pressed(&"dispatch_relay") and not event.is_echo() and not atlas.visible and not wheel_open:
-			if arena.open_world.try_survey(player.global_position):
+			if _at_lift_station() and arena.open_world.base.call_racetrack_lift(player):
+				_prepare_relocation()
+				get_viewport().set_input_as_handled()
+				return
+			if current_range==ARENA.RangeId.WORLD and arena.open_world.try_survey(player.global_position):
 				_world_message = "DISPATCH RELAY ONLINE"
 				_world_message_time = 3.0
 				_update_score()
@@ -440,7 +455,7 @@ func _input(event: InputEvent) -> void:
 					_release_wheel_press()
 				get_viewport().set_input_as_handled()
 			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
-				if event.pressed and arsenal.active and not atlas.visible:
+				if event.pressed and arsenal.active and not atlas.visible and not player.motorcycle_active:
 					var step := 1 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1
 					if wheel_open:
 						wheel_slot = posmod(wheel_slot + step, SLOT_LABELS.size())
@@ -455,7 +470,7 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 func _can_use_wheel() -> bool:
-	return playing and capture_confirmed and not dead and arsenal.active and not atlas.visible and not arsenal.is_melee_active() and not arsenal.is_grenade_prepared()
+	return playing and capture_confirmed and not dead and arsenal.active and not player.motorcycle_active and not atlas.visible and not arsenal.is_melee_active() and not arsenal.is_grenade_prepared()
 
 func _begin_wheel_press(now_ms: int = -1) -> void:
 	if _wheel_pressed_at<0 and not wheel_open and _can_use_wheel():
@@ -654,11 +669,13 @@ func _process(delta: float) -> void:
 		return
 	if playing:
 		_update_capture(delta)
+	_tick_bike_view(delta)
+	_tick_lift_hint(delta)
 	if is_instance_valid(ambience):
 		var bed := WORLD_AMBIENCE.Zone.INTERIOR
 		if current_range==ARENA.RangeId.ATRIUM:
 			bed = WORLD_AMBIENCE.Zone.DECK
-		elif current_range in [ARENA.RangeId.EXTERIOR,ARENA.RangeId.WORLD]:
+		elif current_range in [ARENA.RangeId.EXTERIOR,ARENA.RangeId.WORLD,ARENA.RangeId.RACETRACK]:
 			bed = WORLD_AMBIENCE.Zone.BASIN
 		ambience.set_scene(bed,playing and capture_confirmed and not dead)
 	if is_instance_valid(touch_controls):
@@ -668,7 +685,7 @@ func _process(delta: float) -> void:
 	_update_browser_quality(delta)
 	_update_atlas()
 	_tick_autosave(delta)
-	if current_range == ARENA.RangeId.WORLD:
+	if current_range in [ARENA.RangeId.WORLD,ARENA.RangeId.RACETRACK]:
 		_world_message_time = maxf(0.0,_world_message_time-delta)
 		_world_score_tick -= delta
 		if _world_score_tick <= 0.0:
@@ -677,7 +694,7 @@ func _process(delta: float) -> void:
 	if wheel_open:
 		_wheel_reveal = minf(1.0,_wheel_reveal+delta*8.6/maxf(Engine.time_scale,0.01))
 		wheel_overlay.queue_redraw()
-	_set_aim(playing and capture_confirmed and arsenal.active and not wheel_open and not player.is_sprinting and not arsenal.is_melee_active() and not arsenal.is_super_handling() and not arsenal.is_grenade_prepared() and _wants_aim())
+	_set_aim(playing and capture_confirmed and arsenal.active and not wheel_open and not player.is_sprinting and not player.motorcycle_active and not arsenal.is_melee_active() and not arsenal.is_super_handling() and not arsenal.is_grenade_prepared() and _wants_aim())
 	_optics_timer -= delta
 	if _optics_timer<=0.0:
 		_optics_timer = 0.11
@@ -732,13 +749,71 @@ func _process(delta: float) -> void:
 	timer_bar.value = remaining/duration if transformed else (float(state.get("heat",0.0)) if heat_bar else 1.0)
 	timer_bar.modulate = GOLD if transformed or (heat_bar and timer_bar.value>0.72) else AQUA
 	_update_shield_ui()
+	grenade_icon.visible=not player.motorcycle_active
+	if player.motorcycle_active:
+		weapon.text="MOTORCYCLE"
+		weapon.modulate=PAPER
+		magazine.text="%02d MPH"%roundi(player.motorcycle_speed()*2.23693629)
+		magazine.modulate=AQUA
+		special.text="OFF / DISMOUNT" if touch_mode else "V / DISMOUNT"
+		timer_bar.value=clampf(player.motorcycle_speed()/PLAYER.MOTORCYCLE_SPEED,0.0,1.0)
+		timer_bar.modulate=AQUA
 	crosshair.queue_redraw()
+
+func _lift_in_transit() -> bool:
+	var base: Node3D = arena.open_world.base
+	return is_instance_valid(base) and base.has_method(&"racetrack_lift_in_transit") and bool(base.call(&"racetrack_lift_in_transit"))
+
+func _at_lift_station() -> bool:
+	var base: Node3D = arena.open_world.base
+	return is_instance_valid(base) and base.has_method(&"racetrack_lift_prompt") and not String(base.call(&"racetrack_lift_prompt",player.global_position)).is_empty()
+
+func _tick_lift_hint(delta: float) -> void:
+	_lift_poll-=delta
+	if not is_instance_valid(lift_hint) or _lift_poll>0.0:
+		return
+	_lift_poll=.18
+	if main_menu_button.visible:
+		main_menu_button.disabled = _lift_in_transit()
+	var prompt := ""
+	var base: Node3D=arena.open_world.base
+	if playing and capture_confirmed and not atlas.visible and base.has_method(&"racetrack_lift_prompt"):
+		prompt=String(base.call(&"racetrack_lift_prompt",player.global_position))
+		if prompt.begins_with("Ride ") or prompt.begins_with("Call "):
+			prompt=("USE / " if touch_mode else "X / ")+prompt
+	if _lift_hint_text!=prompt:
+		_lift_hint_text=prompt
+		lift_hint.text=prompt
+		lift_hint.visible=not prompt.is_empty()
+
+func _tick_bike_view(delta: float) -> void:
+	if not is_instance_valid(bike_view):
+		return
+	var mounted: bool=player.motorcycle_active
+	var audible:=playing and capture_confirmed and not dead
+	if _bike_visual_active!=mounted:
+		_bike_visual_active=mounted
+		bike_view.set_mounted(mounted,audible)
+		if mounted:
+			_close_weapon_wheel(false)
+			_aim_latched=false
+			_set_aim(false)
+		_update_score()
+	if mounted:
+		var throttle:=maxf(0.0,Input.get_axis(&"move_back",&"move_forward")) if audible else 0.0
+		var steering:=Input.get_axis(&"move_left",&"move_right") if audible else 0.0
+		bike_view.update_ride(delta,player.motorcycle_speed()/PLAYER.MOTORCYCLE_SPEED,throttle,steering,audible)
+
+func _motorcycle_hit(_speed: float) -> void:
+	if is_instance_valid(bike_view):
+		bike_view.ram_impact()
+	_update_score()
 
 func _update_browser_quality(delta: float) -> void:
 	if not OS.has_feature("web"):
 		return
 	var view := get_viewport()
-	if current_range not in [ARENA.RangeId.WORLD,ARENA.RangeId.EXTERIOR,ARENA.RangeId.ATRIUM]:
+	if current_range not in [ARENA.RangeId.WORLD,ARENA.RangeId.EXTERIOR,ARENA.RangeId.ATRIUM,ARENA.RangeId.RACETRACK]:
 		if not is_equal_approx(view.scaling_3d_scale, 1.0):
 			view.scaling_3d_scale = 1.0
 			_browser_quality.suspend()
@@ -845,7 +920,7 @@ func _load_campaign_player() -> bool:
 	return true
 
 func _tick_autosave(delta: float) -> void:
-	if not playing or not capture_confirmed or dead or _clearing_save:
+	if not playing or not capture_confirmed or dead or _clearing_save or _lift_in_transit():
 		return
 	_autosave_elapsed = minf(AUTOSAVE_INTERVAL,_autosave_elapsed+delta)
 	if not player.is_on_floor() or arsenal.is_melee_active():
@@ -952,6 +1027,12 @@ func _update_score() -> void:
 		score_label.text = site_name + "  /  " + status + "\n" + controls
 	elif current_range == ARENA.RangeId.TUTORIAL:
 		score_label.text = "%s  /  %s\n%s" % [zone_name, plates, threats]
+	elif current_range == ARENA.RangeId.RACETRACK:
+		var instructions := ("KIT / EQUIP   GEAR / RIDE" if touch_mode else "B / EQUIP BIKE   V / RIDE") if commander_rewards.has(&"motorcycle") else "MOTORCYCLE: GHOSTLIGHT STOOP"
+		if player.motorcycle_active:
+			instructions = "STICK / THROTTLE, TURN, BRAKE" if touch_mode else "W / THROTTLE  A D / TURN  S / BRAKE"
+		score_label.text = "MERIDIAN TRACK  /  %s
+%s"%[threats,instructions]
 	elif current_range == ARENA.RangeId.ATRIUM:
 		score_label.text = "MERIDIAN ATRIUM
 W RANGE  E TUTORIAL  S STEALTH  N EXIT"
@@ -1035,7 +1116,7 @@ func _apply_capture_state(delta: float, captured: bool) -> void:
 		return
 	if not capture_confirmed:
 		capture_confirmed = true
-		player.active = true
+		player.active = not _lift_in_transit()
 		if OS.has_feature("web"):
 			arena.set_physics_process(true)
 			print("CRACKSHOT WEB BOOT: deployed into ", RANGE_NAMES[current_range])
@@ -1043,7 +1124,7 @@ func _apply_capture_state(delta: float, captured: bool) -> void:
 	arming_delay = maxf(0.0, arming_delay - delta)
 	if fire_release_needed and not Input.is_action_pressed(&"fire"):
 		fire_release_needed = false
-	arsenal.active = arming_delay <= 0.0 and not fire_release_needed
+	arsenal.active = arming_delay <= 0.0 and not fire_release_needed and not player.motorcycle_active and not _lift_in_transit()
 
 func _notification(what: int) -> void:
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED] and playing:
@@ -1092,6 +1173,8 @@ func _respawn_targets() -> void:
 	_update_score()
 
 func _return_to_title() -> void:
+	if _lift_in_transit():
+		return
 	if started and not dead and not _save_campaign(false):
 		subhead.text = "AUTOSAVE FAILED. TRY SAVE NOW."
 		return
@@ -1178,6 +1261,7 @@ func _pause(on_death: bool) -> void:
 	save_button.visible = started
 	save_button.disabled = dead
 	main_menu_button.visible = started
+	main_menu_button.disabled = _lift_in_transit()
 	clear_save_button.visible = not started
 	clear_save_button.disabled = not _has_local_save()
 	if not started and not on_death:
@@ -1387,6 +1471,12 @@ func _build_ui() -> void:
 	crosshair.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hud.add_child(crosshair)
 	crosshair.draw.connect(_draw_crosshair)
+	lift_hint = _label(hud,"",17,AQUA)
+	lift_hint.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	lift_hint.add_theme_constant_override("outline_size",6)
+	lift_hint.add_theme_color_override("font_outline_color",Color("#101d26"))
+	_dock(lift_hint,Vector2(.5,.5),Vector2(-280,110),Vector2(560,29))
+	lift_hint.hide()
 	wheel_overlay = Control.new()
 	wheel_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	wheel_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -1444,7 +1534,7 @@ func _build_ui() -> void:
 	card.name = "MenuCard"
 	menu_card = card
 	_dock(card, Vector2(0.5, 0.5), Vector2(-250, -216), Vector2(500, 432))
-	_place(_label(card, "FIELD TEST 38    /    v%s" % version, 15, AQUA), Vector2(29, 26), Vector2(440, 25))
+	_place(_label(card, "FIELD TEST 39    /    v%s" % version, 15, AQUA), Vector2(29, 26), Vector2(440, 25))
 	title_label = _label(card, "CRACKSHOT", 58)
 	_place(title_label, Vector2(25, 65), Vector2(447, 73))
 	subhead = _label(card, "", 16, GOLD)
@@ -1568,7 +1658,7 @@ func _menu_button(parent: Node, title: String, pos: Vector2, extent: Vector2, pr
 	return b
 
 func _draw_crosshair() -> void:
-	if wheel_open:
+	if wheel_open or player.motorcycle_active:
 		return
 	var center := crosshair.size * 0.5
 	if aimed:

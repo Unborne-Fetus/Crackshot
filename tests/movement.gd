@@ -1,5 +1,7 @@
 extends SceneTree
 const PLAYER = preload("res://scripts/player.gd")
+const ARSENAL = preload("res://scripts/arsenal.gd")
+const ENEMY = preload("res://scripts/enemy.gd")
 var failed := 0
 func _initialize() -> void:
 	call_deferred("check")
@@ -17,7 +19,7 @@ func expect(report: String, yes: bool) -> void:
 	if not yes:
 		failed += 1
 func check() -> void:
-	for a in ["move_left", "move_right", "move_forward", "move_back", "crouch", "jump", "sprint", "dash"]:
+	for a in ["move_left", "move_right", "move_forward", "move_back", "crouch", "jump", "sprint", "dash", "fire", "grenade", "special", "reload", "melee", "weapon_1", "weapon_2", "weapon_3", "weapon_4"]:
 		InputMap.add_action(a)
 	fixture(Vector3(0,-0.5,0), Vector3(100,1,100))
 	# Closet begins just ahead of initial position but within a short slide step.
@@ -773,6 +775,7 @@ func check() -> void:
 	expect("restart clears camera offsets, lock and regeneration delay",
 		not p._finisher_locked and p._finisher_camera_offset.is_zero_approx() and p._finisher_camera_angles.is_zero_approx()
 		and is_zero_approx(p._regen_wait) and p.camera.global_basis.z.is_equal_approx(Vector3.BACK))
+	await _check_motorcycle(p)
 	if failed == 0:
 		print("CRACKSHOT MOVEMENT PASS: movement, scope, browser look guard, dash, shield, footsteps, smooth bob, permanent recoil, regeneration and finisher lock")
 	quit(0 if failed == 0 else 1)
@@ -822,3 +825,97 @@ func _check_impulse_boots(p: PLAYER) -> void:
 		await physics_frame
 	expect("A real landing refills all three air jumps",p.is_on_floor() and p._air_jumps_used==0)
 	p.commander_perks.erase(&"impulse")
+
+
+func _check_motorcycle(p: PLAYER) -> void:
+	p.reset_player(Vector3(46, .1, 43))
+	p.set_traversal_mode(&"motorcycle")
+	for i in 14:
+		await physics_frame
+	var mask := p.collision_mask
+	expect("motorcycle mounts from rest", p.use_traversal() and is_zero_approx(p.motorcycle_speed()))
+	var weapon := ARSENAL.new()
+	root.add_child(weapon)
+	weapon.setup(p, p.camera)
+	weapon.touch_input = true
+	weapon.select_weapon(ARSENAL.PISTOL_SLOT)
+	weapon.tick_timers(.3)
+	expect("mounted pistol rejects both trigger paths", not weapon.request_fire() and not weapon.fire_weapon())
+	weapon._pending_fire_remaining = .07
+	weapon._deadlock_queue.append(weakref(p))
+	weapon.tick_timers(.03)
+	expect("motorcycle cancels trigger buffers and the queued pistol burst",
+		is_zero_approx(weapon._pending_fire_remaining) and weapon._deadlock_queue.is_empty())
+	weapon.select_weapon(1)
+	weapon.tick_timers(.3)
+	var heat: float = weapon._auto_heat
+	Input.action_press(&"fire")
+	Input.action_press(&"move_forward")
+	Input.action_press(&"jump")
+	Input.action_press(&"crouch")
+	Input.action_press(&"sprint")
+	for i in 12:
+		await physics_frame
+	var early_speed := p.motorcycle_speed()
+	expect("motorcycle builds speed without jump, crouch, sprint, slide or shooting",
+		early_speed > 0.0 and early_speed < PLAYER.SPRINT_SPEED and p.is_on_floor()
+		and not p.is_crouched and not p.is_sprinting and not p.is_sliding and p._air_jumps_used == 0
+		and is_equal_approx(weapon._auto_heat, heat))
+	Input.action_release(&"fire")
+	Input.action_release(&"jump")
+	Input.action_release(&"crouch")
+	Input.action_release(&"sprint")
+	for i in 150:
+		await physics_frame
+	expect("motorcycle tops out at exactly 90 mph", absf(p.motorcycle_speed() * (3600.0 / 1609.344) - 90.0) < .025)
+	Input.action_press(&"move_left")
+	for i in 12:
+		await physics_frame
+	Input.action_release(&"move_left")
+	var heading := -p.global_basis.z
+	var motion := Vector3(p.velocity.x, 0.0, p.velocity.z).normalized()
+	expect("steering rotates the chassis and travels forward rather than strafing",
+		heading.x < -.12 and heading.dot(motion) > .995)
+	p._apply_look_angles(Vector2(.35, .15))
+	expect("mounted camera can look around without rotating the chassis", p._head.rotation.y < -.3 and (-p.global_basis.z).dot(heading) > .999)
+	Input.action_release(&"move_forward")
+	expect("dismount clears momentum and restores the player mask", p.use_traversal() and p.velocity.is_zero_approx() and p.collision_mask == mask)
+	expect("dismounted weapon again accepts firing", weapon.fire_weapon())
+	weapon.queue_free()
+
+	p.reset_player(Vector3(46, .1, 22))
+	var enemy := ENEMY.new()
+	enemy.position = Vector3(46, .02, 10)
+	root.add_child(enemy)
+	enemy.set_physics_process(false)
+	var speeds: Array[float] = []
+	p.motorcycle_impact.connect(func(speed: float) -> void: speeds.append(speed))
+	for i in 14:
+		await physics_frame
+	p.use_traversal()
+	Input.action_press(&"move_forward")
+	for i in 125:
+		await physics_frame
+		if not enemy.enabled:
+			break
+	expect("actual enemy capsule impact defeats enemy and zeroes all velocity",
+		not enemy.enabled and p.velocity.is_zero_approx() and speeds.size() == 1 and speeds[0] > PLAYER.SPRINT_SPEED)
+	Input.action_release(&"move_forward")
+	enemy.queue_free()
+
+	p.reset_player(Vector3(46, .1, 22))
+	fixture(Vector3(46, 1.5, 11.0), Vector3(4, 3, .28))
+	var shielded := ENEMY.new()
+	shielded.position = Vector3(46, .02, 10)
+	root.add_child(shielded)
+	shielded.set_physics_process(false)
+	for i in 14:
+		await physics_frame
+	p.use_traversal()
+	Input.action_press(&"move_forward")
+	for i in 125:
+		await physics_frame
+	expect("solid scenery stops the bike and protects the enemy behind it",
+		shielded.enabled and p.global_position.z > 11.2 and speeds.size() == 1)
+	Input.action_release(&"move_forward")
+	shielded.queue_free()

@@ -22,7 +22,7 @@ const EXTERIOR_THRESHOLD := -136.25
 const EXTERIOR_SQUAD_Z := -162.0
 const EXTERIOR_END_Z := -191.5
 
-enum RangeId { PLATES, ROBOTS, TUTORIAL, EXTERIOR, WORLD, ATRIUM, STEALTH }
+enum RangeId { PLATES, ROBOTS, TUTORIAL, EXTERIOR, WORLD, ATRIUM, STEALTH, RACETRACK }
 
 class LiftDoor:
 	var body: AnimatableBody3D
@@ -285,6 +285,8 @@ func set_outdoor_view(value: bool, atrium_windows := false) -> void:
 	_fill_light.light_energy = 0.19 if value else 0.22
 
 func zone_at(world_position: Vector3) -> int:
+	if is_instance_valid(open_world) and is_instance_valid(open_world.base) and open_world.base.has_method(&"is_racetrack_at") and open_world.base.is_racetrack_at(world_position):
+		return RangeId.RACETRACK
 	var offset := to_local(world_position)-_deck_origin
 	if offset.y >= -0.85 and offset.y <= 16.0:
 		if offset.z>=20.0 and offset.z<82.9 and absf(offset.x) < (6.68 if offset.z<28.6 else 14.6):
@@ -317,6 +319,8 @@ func zone_enemies(zone: int) -> Array[CharacterBody3D]:
 		return stealth_enemies
 	if zone == RangeId.EXTERIOR:
 		return exterior_enemies
+	if zone==RangeId.RACETRACK and is_instance_valid(open_world.base):
+		return open_world.base.racetrack_enemies()
 	if zone == RangeId.WORLD and is_instance_valid(open_world):
 		return open_world.enemies
 	return []
@@ -380,7 +384,7 @@ func _physics_process(delta: float) -> void:
 		_tutorial_phase = phase
 		for i in tutorial_enemies.size():
 			tutorial_enemies[i].active = phase >= (1 if i == 0 else 2)
-	open_world.update_view(at, _ai_requested)
+	open_world.update_view(at, _ai_requested and zone!=RangeId.RACETRACK)
 	for door in _doors:
 		var local := door.body.to_local(at)
 		if absf(local.x) < 7.6 and absf(local.z) < 4.75 and absf(local.y) < 9.0:

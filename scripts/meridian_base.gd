@@ -2,6 +2,7 @@ extends Node3D
 ## Meridian's airborne dispatch station. All station elements share the Basin
 ## ground datum; the ramp has a continuous walkable surface from deck to plaza.
 const Chamfer := preload("res://scripts/field_chamfer.gd")
+const Skyway := preload("res://scripts/meridian_racetrack.gd")
 const ROOM_LOOK = preload("res://scripts/meridian_look.gd")
 const SPAWN_OFFSET := Vector3(0.0,9.16,0.0)
 const RAMP_FOOT := Vector3(0.0,0.0,54.0)
@@ -26,6 +27,8 @@ var _pulse_elapsed := 0.0
 var _signal_mesh: BoxMesh
 var _built := false
 var _wing_lift_built := false
+var _racetrack: Node3D
+var racetrack_can_reactivate: Callable
 
 func build(enemy_provider: Callable) -> void:
 	if _built:
@@ -45,6 +48,35 @@ func build(enemy_provider: Callable) -> void:
 	_build_guard(1.0)
 	_build_guard(-1.0)
 	_flush_boxes()
+	_racetrack = Skyway.new()
+	_racetrack.name = "MeridianSkyway"
+	add_child(_racetrack)
+	_racetrack.build()
+
+func racetrack_lift_prompt(world_position: Vector3) -> String:
+	return _racetrack.prompt(world_position) if is_instance_valid(_racetrack) else ""
+
+func call_racetrack_lift(player: CharacterBody3D) -> bool:
+	if not is_instance_valid(_racetrack):
+		return false
+	_racetrack.can_reactivate = racetrack_can_reactivate
+	return _racetrack.call_lift(player)
+
+func racetrack_lift_in_transit() -> bool:
+	return is_instance_valid(_racetrack) and _racetrack.in_transit()
+
+func is_racetrack_at(world_position: Vector3) -> bool:
+	return is_instance_valid(_racetrack) and _racetrack.contains_world(world_position)
+
+func racetrack_enemies() -> Array[CharacterBody3D]:
+	if not is_instance_valid(_racetrack):
+		return []
+	_racetrack.ensure_targets()
+	return _racetrack.dummies
+
+func reset_racetrack() -> void:
+	if is_instance_valid(_racetrack):
+		_racetrack.reset_targets()
 
 func set_defense_active(enabled: bool) -> void:
 	_active = enabled
@@ -168,8 +200,8 @@ func _build_deck() -> void:
 	_box(Vector3(0,8.67,0),Vector3(54.1,0.66,40.30),&"deck",true)
 	_box(Vector3(0,7.60,0),Vector3(52.1,1.50,38.75),&"dark",true)
 	_box(Vector3(0,6.60,0),Vector3(44.80,0.54,36.20),&"trim",true)
-	_box(Vector3(0,19.26,0),Vector3(54.4,0.57,40.4),&"cladding",true)
-	_box(Vector3(0,19.83,0),Vector3(45.90,0.58,35.10),&"dark",true)
+	_roof_with_lift_cut(Vector2(54.4,40.4),19.26,0.57,&"cladding")
+	_roof_with_lift_cut(Vector2(45.90,35.10),19.83,0.58,&"dark")
 	_box(Vector3(0,9.018,0),Vector3(8.95,0.024,39.0),&"tread")
 	_box(Vector3(0,9.025,0),Vector3(53.0,0.029,9.15),&"tread")
 	for s: float in [-1.0,1.0]:
@@ -191,6 +223,10 @@ func _build_deck() -> void:
 				_frame(Vector3(x,h,19.95),5.63,0)
 			_box(Vector3(x,17.70,19.95),Vector3(5.80,2.77,0.55),&"steel",true)
 			for z: float in [-12.5,12.5]:
+				# Leave the entire lower Skyway carriage and its approach
+				# clear of the old seating (including its fitted colliders).
+				if absf(z-Skyway.LOWER.z)<2.0 and absf(x-Skyway.LOWER.x)<4.90:
+					continue
 				_round(Vector3(x,9.37,z),Vector3(4.6,0.72,1.98),&"steel",.104,true)
 				_round(Vector3(x,9.78,z),Vector3(4.12,.126,1.80),&"oxide",.060,true)
 				_round(Vector3(x,10.17,z-signf(z)*.72),Vector3(4.65,.94,.19),&"trim",.076,true)
@@ -226,6 +262,8 @@ func _build_deck() -> void:
 	for z: float in [-15,-7.6,0,7.6,15.0]:
 		_box(Vector3(0,18.91,z),Vector3(52.0,0.24,0.38),&"trim",true)
 		for side: float in [-1.0,1.0]:
+			if side > 0.0 and z < -14.9:
+				continue  # Keep the elevator shaft visually open.
 			_box(Vector3(side*16.2,19.0,z),Vector3(8.2,0.22,4.20),&"cladding")
 			_box(Vector3(side*16.2,18.86,z),Vector3(7.9,0.12,4.00),&"porcelain")
 		_box(Vector3(0,18.79,z),Vector3(12.1,0.037,0.095),&"signal")
@@ -247,6 +285,20 @@ func _build_deck() -> void:
 	# Rotation turns local -X into world east and +X into world west.
 	_label("EAST  /  TUTORIAL",Vector3(-26.45,15.36,0),PI*0.5,54,0.017,INK)
 	_label("WEST  /  SHOOTING RANGES",Vector3(26.45,15.36,0),-PI*0.5,54,0.017,INK)
+
+func _roof_with_lift_cut(size: Vector2, y: float, depth: float, paint: StringName) -> void:
+	var shaft := Vector2(Skyway.LOWER.x,Skyway.LOWER.z)
+	var clearance := 2.57
+	var left := shaft.x-clearance
+	var right := shaft.x+clearance
+	var back := shaft.y-clearance
+	var front := shaft.y+clearance
+	var rx := size.x*0.5
+	var rz := size.y*0.5
+	for cut: Rect2 in [Rect2(-rx,-rz,left+rx,size.y),Rect2(right,-rz,rx-right,size.y),
+		Rect2(left,-rz,right-left,back+rz),Rect2(left,front,right-left,rz-front)]:
+		var center := cut.get_center()
+		_box(Vector3(center.x,y,center.y),Vector3(cut.size.x,depth,cut.size.y),paint,true)
 
 func _frame(at: Vector3, width: float, yaw: float) -> void:
 	var flat := Basis(Vector3.UP,yaw)
