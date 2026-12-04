@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 122 (v0.122.0)
+- The cruiser has East Indian rosewood beneath its leather saddle and in two sculpted side inlays. Copper-finished steel, sugilite, grips and riding behavior are unchanged.
+- The Meridian hub gets satin mahogany entrance inlays and console hand caps. Steel, floor guides, training rooms, and collisions are unchanged.
+
 ## Field Test 121 (v0.121.0)
 - The motorcycle gets a longer low cruiser silhouette with wider tires, a broad stretched tank, an exposed V-twin, and thicker twin exhausts. The tank, side panels and fenders are polished violet sugilite over a copper-finished steel chassis.
 - Steering, ground contacts, camera, readouts and riding physics are unchanged. The longer wheelbase is visual.

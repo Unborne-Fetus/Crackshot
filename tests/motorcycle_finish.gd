@@ -30,6 +30,7 @@ func _run() -> void:
 	_check(a.size()==b.size(),"no geometry nodes added or removed")
 	var stone:=0
 	var copper:=0
+	var wood:=0
 	for i in mini(a.size(),b.size()):
 		var old:=a[i];var preview:=b[i]
 		var label:=String(preview.name)
@@ -48,12 +49,17 @@ func _run() -> void:
 				copper+=1
 				_check(label!="RearViewGlass" and not label.begins_with("Dial"),
 					"mirror glass and the gauge face stay readable")
+		elif mat!=null and mat.shader==Bike.ROSEWOOD:
+			wood+=1
+			_check(label=="RosewoodSaddlePan" or label.begins_with("RosewoodSideInlay"),
+				"rosewood covers pan and inset geometry only, never the seat upholstery")
 		elif prior!=null:
 			var after:=preview.material_override as StandardMaterial3D
 			_check(after!=null and after.albedo_color.is_equal_approx(prior.albedo_color)
 				and after.emission.is_equal_approx(prior.emission)
 				and is_equal_approx(after.emission_energy_multiplier,prior.emission_energy_multiplier),
 				"all remaining nonmetal surfaces including tire, tread, rider, lights and gauge remain original")
+	_check(wood==3,"one wood pan and two compact side inlays")
 	_check(stone==6 and copper>=80,"exact six bobber panels and exposed copper steel (%d/%d)" % [stone,copper])
 	_check(dressed.find_children("*","CollisionObject3D",true,false).is_empty(),"presentation adds no physical elements")
 	_check(dressed._front_rim.global_position.is_equal_approx(Vector3(0,.333,-1.57)) and
@@ -71,6 +77,11 @@ func _run() -> void:
 		"two distinct finned cylinders and twin axle-length exhausts")
 	var tank: MeshInstance3D = dressed._assembly.get_node("FuelTank")
 	var seat: MeshInstance3D = dressed._assembly.get_node("RiderSaddle")
+	var support: MeshInstance3D = dressed._assembly.get_node("RosewoodSaddlePan")
+	_check(seat.material_override is StandardMaterial3D and
+		support.material_override.shader==Bike.ROSEWOOD and
+		support.mesh.get_aabb().end.y<seat.mesh.get_aabb().end.y,
+		"original leather is still the rider contact surface over the wooden pan")
 	_check(tank.mesh.get_aabb().end.y>=1.35 and seat.mesh.get_aabb().end.y<=1.012,
 		"bulked teardrop tank reads clearly above the low solo seat")
 	_check(tank.mesh.get_aabb().size.x>=.60 and tank.mesh.get_aabb().size.z>=1.01,

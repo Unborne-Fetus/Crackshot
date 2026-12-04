@@ -10,6 +10,7 @@ const MOTION_LAYER := 20
 const MIRROR_INTERVAL := .16
 const MIRROR_GLASS := preload("res://shaders/motorcycle_mirror.gdshader")
 const CHASSIS_FINISH := preload("res://shaders/motorcycle_body_finish.gdshader")
+const ROSEWOOD := preload("res://shaders/motorcycle_rosewood.gdshader")
 # These anchor only the cosmetic wheel nodes. Player physics retain their
 # own fixed root, ground contacts, steering solution and camera.
 const FRONT_VISUAL_AXLE := Vector3(0,.333,-1.57)
@@ -277,6 +278,13 @@ func _build_bobber_body(stone: Material,shade: Material,saddle: Material,
 		Vector4(-.21,.901,.073,.036),Vector4(-.1,.894,.140,.040),
 		Vector4(.10,.890,.172,.040),Vector4(.27,.935,.150,.041),
 		Vector4(.36,.961,.089,.038)],dark_steel)
+	# Keep the rider on the original leather and chassis below it. This
+	# shallow shaped wooden pan is separate, visible under the leather edge.
+	var rosewood := _rosewood_finish(1.0)
+	_loft(_assembly,"RosewoodSaddlePan",[
+		Vector4(-.213,.909,.075,.013),Vector4(-.115,.910,.150,.016),
+		Vector4(.04,.909,.181,.018),Vector4(.204,.929,.175,.018),
+		Vector4(.302,.957,.137,.017),Vector4(.359,.972,.075,.014)],rosewood)
 	_loft(_assembly,"RiderSaddle",[
 		Vector4(-.217,.922,.065,.027),Vector4(-.11,.924,.125,.035),
 		Vector4(.05,.927,.155,.034),Vector4(.20,.943,.153,.034),
@@ -286,7 +294,7 @@ func _build_bobber_body(stone: Material,shade: Material,saddle: Material,
 		Vector4(.67,.783,.109,.052),Vector4(.782,.749,.068,.033)],shade)
 	_box(_assembly,"TailLamp",Vector3(0,.755,.784),Vector3(.127,.032,.031),red_light)
 	for side: float in [-1.0,1.0]:
-		_side_panel(side,stone)
+		_side_panel(side,stone,rosewood)
 		var mid := Vector3(side*.198,.452,-.336)
 		_rod(_assembly,"CradleFront",Vector3(side*.165,1.033,-.973),mid,.061,.053,dark_steel)
 		_rod(_assembly,"CradleLower",mid,Vector3(side*.168,.486,.311),.053,.045,dark_steel)
@@ -299,7 +307,7 @@ func _build_bobber_body(stone: Material,shade: Material,saddle: Material,
 		_rod(_assembly,"SaddleStitch",Vector3(side*.112,.938,-.053),Vector3(side*.142,.957,.199),.0045,.0045,seam)
 	_engine_block(dark_steel,block,milled)
 
-func _side_panel(side:float,stone: Material) -> void:
+func _side_panel(side:float,stone: Material,wood: Material) -> void:
 	## One low-poly sculpted cover per side with an angular leading edge.
 	var shape := SurfaceTool.new()
 	shape.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -314,6 +322,22 @@ func _side_panel(side:float,stone: Material) -> void:
 			shape.add_vertex(vertex)
 	shape.generate_normals()
 	_part(_assembly,"SugiliteSideCover",shape.commit(),stone,Vector3.ZERO)
+	# Route the small inlay inside the existing top facet, not through its
+	# chamfer or out across the painted hide. It hugs the actual triangle.
+	var anchor_a: Vector3 = points[0]
+	var anchor_b: Vector3 = points[1]
+	var feature: Array[Vector3]=[]
+	for param: Vector2 in [Vector2(.12,.40),Vector2(.20,.22),Vector2(.79,.22),Vector2(.88,.47),Vector2(.78,.68),Vector2(.21,.67)]:
+		feature.append(anchor_a.lerp(anchor_b,param.x).lerp(dome,param.y)+Vector3(side*.003,0,0))
+	var stripe := SurfaceTool.new()
+	stripe.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for idx in range(1,feature.size()-1):
+		var face := [feature[0],feature[idx+1],feature[idx]] if side>0.0 else [feature[0],feature[idx],feature[idx+1]]
+		for point: Vector3 in face:
+			stripe.add_vertex(point)
+	stripe.generate_normals()
+	_part(_assembly,"RosewoodSideInlay",stripe.commit(),wood,Vector3.ZERO)
+
 
 func _engine_block(dark_steel: Material,body:Material,edge:Material) -> void:
 	# Stylized V silhouette in profile, independent of the player's movement.
@@ -697,6 +721,12 @@ func _rod(parent: Node3D,label: String,a: Vector3,b: Vector3,r1: float,r2: float
 	var d := b-a
 	var node := _part(parent,label,_mesh_cache[key],material,(a+b)*.5)
 	node.basis=Basis(Quaternion(Vector3.UP,d.normalized())).scaled_local(Vector3(1.0,d.length(),1.0))
+
+func _rosewood_finish(value:float) -> ShaderMaterial:
+	var material:=ShaderMaterial.new()
+	material.shader=ROSEWOOD
+	material.set_shader_parameter(&"finish_value",value)
+	return material
 
 func _chassis_finish(stone: bool,value: float,rough: float) -> ShaderMaterial:
 	var material := ShaderMaterial.new()

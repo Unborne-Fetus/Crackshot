@@ -4,6 +4,7 @@ extends Node3D
 const Chamfer := preload("res://scripts/field_chamfer.gd")
 const Skyway := preload("res://scripts/meridian_racetrack.gd")
 const ROOM_LOOK = preload("res://scripts/meridian_look.gd")
+const MAHOGANY := preload("res://shaders/meridian_mahogany.gdshader")
 const SURFACES := preload("res://scripts/surface_catalog.gd")
 const SPAWN_OFFSET := Vector3(0.0,9.16,0.0)
 const RAMP_FOOT := Vector3(0.0,0.0,54.0)
@@ -101,6 +102,9 @@ func _set_materials() -> void:
 	_materials[&"steel"] = ROOM_LOOK.kit("chassis")
 	# Satin steel reads under the existing indoor fill without making the
 	# atrium a mirror. Keep ceramics on the canopy and ceiling insets.
+	var wood := ShaderMaterial.new()
+	wood.shader = MAHOGANY
+	_materials[&"atrium_mahogany"] = wood
 	_materials[&"wall_steel"] = ROOM_LOOK.finish(Color("#a0adb4"),"brushed",.64,.37,.63,.46)
 	_materials[&"wall_steel"].set_shader_parameter(&"exposed_bare_metal",true)
 	SURFACES.finish(_materials[&"wall_steel"],&"meridian_steel",.73,.56)
@@ -373,6 +377,9 @@ func _build_atrium_finish() -> void:
 			_box(Vector3(u*5.03,13.64,z+s*.075),Vector3(.41,8.83,.57),&"dark")
 			for side: float in [-1.0,1.0]:
 				_box(Vector3(u*5.03+side*.127,13.64,z-s*.285),Vector3(.156,8.83,.15),&"atrium_brass")
+			# Inlay on the outer brass flank, clear of the navigation lens.
+			# No walking surface or door width changes.
+			_box(Vector3(u*5.157,12.66,z-s*.363),Vector3(.105,6.45,.042),&"atrium_mahogany")
 			_box(Vector3(u*5.03,13.64,z-s*.258),Vector3(.076,7.67,.038),guide)
 			_box(Vector3(u*5.03,16.0,z),Vector3(0.65,0.21,0.90),&"atrium_palladium")
 		_box(Vector3(0,15.43,z+s*0.86),Vector3(9.65,1.57,.22),&"dark")
@@ -382,7 +389,7 @@ func _build_atrium_finish() -> void:
 			var x := s*(7.9+float(i)*2.67)
 			for half: float in [-1.0,1.0]:
 				_box(Vector3(x,9.41,half*17.63),Vector3(2.53,0.69,0.43),&"dark",true)
-				_box(Vector3(x,9.78,half*17.63),Vector3(2.47,0.08,0.52),&"atrium_celadon")
+				_box(Vector3(x,9.78,half*17.63),Vector3(2.47,0.08,0.52),&"atrium_mahogany")
 				for j in 4:
 					_box(Vector3(x+(j-1.5)*0.42,9.47,half*17.38),Vector3(0.25,0.083,0.035),&"amber" if i%3==0 else &"atrium_signal")
 		for n in 7:
@@ -394,6 +401,13 @@ func _build_atrium_finish() -> void:
 		for z_offset: float in [-9.0,9.0]:
 			_shaft(Vector3(s*7.2,6.47,z_offset),Vector3(s*24.6,7.84,z_offset*1.52),0.39,&"steel")
 			_shaft(Vector3(s*7.2,6.49,z_offset-0.2),Vector3(s*24.6,7.86,z_offset*1.52-0.2),0.068,&"amber")
+
+	# Side portal liners sit on the atrium face of the existing steel
+	# stakes; they never bridge into the training-room openings.
+	for x_side: float in [-1.0,1.0]:
+		for z_side: float in [-1.0,1.0]:
+			_box(Vector3(x_side*26.534,12.39,z_side*6.85),
+				Vector3(.052,6.32,.245),&"atrium_mahogany")
 
 func _build_floor_lights() -> void:
 	# The unbroken load-bearing deck remains below this split visual veneer.
@@ -848,6 +862,8 @@ func _flush_boxes() -> void:
 		var group := MultiMeshInstance3D.new()
 		group.name = "Station_%s" % paint
 		group.multimesh = mult
+		if paint==&"atrium_mahogany":
+			group.set_meta(&"mahogany_placements",transforms.duplicate())
 		if String(paint).begins_with("floor_guide_"):
 			# Retain the authored placements for CPU-only structural checks;
 			# the dummy renderer cannot read instance buffers back.
