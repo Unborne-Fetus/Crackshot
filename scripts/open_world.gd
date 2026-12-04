@@ -13,7 +13,7 @@ const FrontierLand = preload("res://scripts/frontier_landscape.gd")
 const FrontierOutposts = preload("res://scripts/frontier_outposts.gd")
 const FIELD_FINISH = preload("res://shaders/field_surfaces.gdshader")
 const WEB_INDEX_PATH := "res://generated/basin_index.bin"
-const WEB_INDEX_MAGIC := 0x42415337
+const WEB_INDEX_MAGIC := 0x42415338
 const WEB_INDEX_FIELDS := [&"_peak_bins",&"_basin_bins",&"_trail_bins",&"_site_bins",
 	&"_fort_cells",&"_fort_grade_bins",&"_fort_counts",&"_fort_tile_counts",&"_fort_original_counts",
 	&"_site_cells",&"_site_heights",&"_sign_links",&"_roads",&"_tunnels",&"_tunnel_bins",&"_tunnel_segments",
@@ -55,6 +55,10 @@ const HUB_ROAD_OUTLET := Vector2(0.0,187.0)
 const MERIDIAN_EAST_FORK := Vector2(255.0,5350.0)
 const EAST_FORK_GRADE_ZONE := 170.0
 const EAST_FORK_SHELF_RADIUS := 85.0
+const BASIN_CROSSING := Vector2(770.55,6052.55)
+const BASIN_CROSSING_PAD := 32.0
+const BASIN_CROSSING_BLEND := 140.0
+const BASIN_CROSSING_HEIGHT := 22.0
 const HUB_SITE := 36
 const FORT13_SIDE := 1609.344
 const FORT_SIDE := FORT13_SIDE * sqrt(0.125)
@@ -1232,6 +1236,13 @@ func _road_anchor(p: Vector2) -> Vector2:
 		var at := Tunnel.coordinates(data,p)
 		if absf(at.y)<0.12 and at.x>=-32.05 and at.x<=float(data.length)+32.05:
 			return Vector2(Tunnel.deck(data,at.x),1.0)
+	# The two marked Basin roads used independent heights at their crossing,
+	# so the meshed lane abruptly dropped from the high leg to the low one.
+	# Give both routes the same local datum and grade back into each approach.
+	var crossing_dist := p.distance_to(BASIN_CROSSING)
+	if crossing_dist<BASIN_CROSSING_BLEND:
+		var blend := smoothstep(BASIN_CROSSING_PAD,BASIN_CROSSING_BLEND,crossing_dist)
+		return Vector2(lerpf(BASIN_CROSSING_HEIGHT,h,blend),1.0 if crossing_dist<=BASIN_CROSSING_PAD else 0.0)
 	var fork_dist := p.distance_to(MERIDIAN_EAST_FORK)
 	if fork_dist<EAST_FORK_GRADE_ZONE:
 		# Both legs must start on the same plane; otherwise the high leg can
@@ -1272,7 +1283,8 @@ func _grade_and_store_road(pieces: Array) -> void:
 	# Intersecting cuts use the same datum instead of letting a low
 	# engineered grade cross a high bank at a near-vertical seam.
 	for i in samples.size():
-		if locked[i] or samples[i].distance_squared_to(MERIDIAN_EAST_FORK)<EAST_FORK_GRADE_ZONE*EAST_FORK_GRADE_ZONE:
+		if locked[i] or samples[i].distance_squared_to(MERIDIAN_EAST_FORK)<EAST_FORK_GRADE_ZONE*EAST_FORK_GRADE_ZONE \
+				or samples[i].distance_squared_to(BASIN_CROSSING)<BASIN_CROSSING_BLEND*BASIN_CROSSING_BLEND:
 			continue
 		var distance := _road_crossing_distance(samples[i])
 		if distance<82.0:

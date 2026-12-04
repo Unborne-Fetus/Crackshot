@@ -59,6 +59,22 @@ func _run() -> void:
 	check(marked_grade>0.0 and marked_grade<.46,"marked Meridian east approach grade is passable (peak %.1f%%)"%(marked_grade*100.0))
 	check(await _ride(marked_branch,14.0,185.0),"physical rider clears the marked Meridian east approach")
 
+	# The v0.56 and v0.61 clips return to the same Basin crossing.
+	# Replay the latest marked line through both grades, inside the paved area.
+	var crossing := Vector2(770.55,6052.55)
+	var marked_curve := PackedVector2Array([Vector2(783.6,6066.33),Vector2(782.0,6061.14),
+		Vector2(781.97,6058.7),Vector2(782.74,6051.01),Vector2(783.91,6046.84)])
+	var highest_grade := 0.0
+	for i in range(1,marked_curve.size()):
+		for j in 6:
+			var a := marked_curve[i-1].lerp(marked_curve[i],j/6.0)
+			var b := marked_curve[i-1].lerp(marked_curve[i],(j+1)/6.0)
+			highest_grade = maxf(highest_grade,absf(_road_height(b)-_road_height(a))/a.distance_to(b))
+	check(highest_grade<.30,"marked Basin lane no longer drops across the crossing (peak %.1f%%)"%(highest_grade*100.0))
+	for axis: Vector2 in [Vector2(10.4294,12.0346).normalized(),Vector2(13.5765,-8.2940).normalized()]:
+		check(await _ride(PackedVector2Array([crossing-axis*39,crossing+axis*39]),0.0,68.0),
+			"real mounted rider clears both sides of the marked Basin crossing")
+
 	var chosen: Dictionary = {}
 	for data: Dictionary in world._tunnels:
 		if absf(float(data.hb)-float(data.ha))/float(data.length)<.075 and data.roof_first<65.0:

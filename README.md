@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 62 (v0.62.0)
+
+- Regraded the marked Ashfall Basin crossing so its two roads agree on a shared elevation. Both approaches now join the crossing without the steep drop inside the traveled lane.
+
 ## Field Test 61 (v0.61.0)
 
 - Windows can refresh a staged update and skip directly to the latest release with one manual restart. A failed refresh leaves the existing verified download ready.
