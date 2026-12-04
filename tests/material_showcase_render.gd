@@ -116,7 +116,7 @@ func _pair(label: String, knobs: Array) -> void:
 			stable += int(delta<.008)
 	print("CRACKSHOT MATERIAL SHOWCASE PAIR ",label,": ",hits," atlas-difference / ",stable," stable samples")
 	if hits<28:
-		printerr("CRACKSHOT MATERIAL SHOWCASE LOW DELTA ",label,": inspect capture; atlas not demonstrated by this threshold")
+		_check(false,label+" atlas response below threshold: "+str(hits))
 
 func _frontage() -> Array:
 	var site: Vector2=World.POIS[0][1]
@@ -191,7 +191,7 @@ func _run() -> void:
 	var ground_off:=_mix_for([terrain])
 	for item: Array in [
 		["05-western-prism-dry-wash",Vector2(-2380,933),Vector2(-4.8,6.2)],
-		["06-perihelion-southern-mineral-slope",Vector2(3216,8335),Vector2(4.2,-6.0)],
+		["06-meridian-foothills-clay-and-rock",World.HUB_MAP+Vector2(-251.0,233.0),Vector2(-3.0,6.5)],
 	]:
 		var location: Vector2=item[1]
 		var aim: Vector2=location+item[2]

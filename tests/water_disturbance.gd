@@ -34,6 +34,13 @@ func _visible_test(world: Node3D, center: Vector3) -> void:
 		world.update_view(camera.global_position,false)
 	world._water_mat.set_shader_parameter(&"water_time",.7)
 	world._terrain_mat.set_shader_parameter(&"wet_optics_time",.7)
+	# Pin unrelated plants just as the ambient surface waves are pinned.
+	# Otherwise reed motion beneath transparent water is counted as a
+	# never-expiring contact wake, even after that shader branch is off.
+	for mesh: Mesh in world._undergrowth_mesh:
+		mesh.surface_get_material(0).set_shader_parameter(&"flora_time",.7)
+	for i in range(6,world._growth_mesh.size()):
+		world._growth_mesh[i].surface_get_material(0).set_shader_parameter(&"flora_time",.7)
 	var wind := await _frame()
 	world.update_water_disturbance(.016,center+Vector3(-.2,.4,0.0),false,true)
 	world.update_water_disturbance(.016,center+Vector3(0.0,-.1,0.0),false,true)
