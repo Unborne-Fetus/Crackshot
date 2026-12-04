@@ -136,8 +136,48 @@ func _test_staging(passed: bool, bytes: PackedByteArray, digest: String) -> void
 		await create_timer(0.02).timeout
 	passed = passed and update._state==Updates.State.READY and observed==["0.32.0"]
 	passed = passed and not auto_accept_quit
+	var old_token: String = update._token
+	var old_offer: Dictionary = update._offer
+	update._current = "0.29.0"
+	# Refresh while waiting for a manual restart. An older release, a failed
+	# check, or a failed candidate must not cost us the verified package.
+	var request := HTTPRequest.new()
+	update.add_child(request)
+	update._request = request
+	update._check(false)
+	request.cancel_request()
+	passed = passed and update._state==Updates.State.CHECKING and update._newest_available_version()=="0.32.0"
+	update._complete(HTTPRequest.RESULT_CANT_CONNECT,0,PackedStringArray(),PackedByteArray())
+	passed = passed and update._state==Updates.State.READY and update._token==old_token and FileAccess.file_exists(stage.path_join(Updates.ASSET))
+	update._check(false)
+	request.cancel_request()
+	update._complete(HTTPRequest.RESULT_SUCCESS,200,PackedStringArray(),_release_bytes("0.31.0",bytes.size(),digest))
+	passed = passed and update._state==Updates.State.READY and update._token==old_token and update._offer==old_offer
+	# Route a version that skips several missed releases through verification.
+	# Substitute a fixture for the network transfer, not for the verification.
+	update._check(false)
+	request.cancel_request()
+	update._complete(HTTPRequest.RESULT_SUCCESS,200,PackedStringArray(),_release_bytes("0.40.0",bytes.size(),digest))
+	request.cancel_request()
+	var failed_stage := Updates._stage(update._token)
+	update._complete(HTTPRequest.RESULT_CANT_CONNECT,0,PackedStringArray(),PackedByteArray())
+	passed = passed and update._state==Updates.State.READY and update._token==old_token and not DirAccess.dir_exists_absolute(failed_stage)
+	update._check(false)
+	request.cancel_request()
+	update._complete(HTTPRequest.RESULT_SUCCESS,200,PackedStringArray(),_release_bytes("0.40.0",bytes.size(),digest))
+	request.cancel_request()
+	var new_stage := Updates._stage(update._token)
+	passed = passed and update._state==Updates.State.DOWNLOADING and not update._using_patch and new_stage!=stage and FileAccess.file_exists(stage.path_join(Updates.ASSET))
+	passed = DirAccess.copy_absolute(stage.path_join(Updates.ASSET),new_stage.path_join(Updates.ASSET))==OK and passed
+	update._complete(HTTPRequest.RESULT_SUCCESS,200,PackedStringArray(),PackedByteArray())
+	for attempt in 60:
+		if update._state!=Updates.State.VERIFYING:
+			break
+		await create_timer(0.02).timeout
+	passed = passed and update._state==Updates.State.READY and observed==["0.32.0","0.40.0"]
+	passed = passed and not DirAccess.dir_exists_absolute(stage) and not auto_accept_quit
 	update._fail("TEST FAILURE")
-	passed = passed and update._state==Updates.State.IDLE and auto_accept_quit and not DirAccess.dir_exists_absolute(stage)
+	passed = passed and update._state==Updates.State.IDLE and auto_accept_quit and not DirAccess.dir_exists_absolute(new_stage)
 	# A canceled automatic download must not try again on the idle refresh.
 	update._auto_canceled = true
 	update._refresh()
@@ -145,3 +185,9 @@ func _test_staging(passed: bool, bytes: PackedByteArray, digest: String) -> void
 	update.free()
 	print("CRACKSHOT WINDOWS UPDATES PASS" if passed else "CRACKSHOT WINDOWS UPDATES FAIL")
 	quit(0 if passed else 1)
+
+func _release_bytes(version: String,size: int,digest: String) -> PackedByteArray:
+	return JSON.stringify({"tag_name":"v"+version,"draft":false,"prerelease":false,"assets":[{
+		"name":Updates.ASSET,"state":"uploaded","digest":"sha256:"+digest,"size":size,
+		"browser_download_url":Updates.CHANNEL+"v"+version+"/"+Updates.ASSET,
+	}]}).to_utf8_buffer()

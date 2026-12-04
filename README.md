@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 61 (v0.61.0)
+
+- Windows can refresh a staged update and skip directly to the latest release with one manual restart. A failed refresh leaves the existing verified download ready.
+- Windows releases can include direct changes-only packages for up to three recent builds, with a full-download fallback.
+
 ## Field Test 60 (v0.60.0)
 
 - Moved the marked Pump Terrace bollards back to the actual road shoulder and centered three Relay Crossing gates over the current roadway. Their collision stays clear of the traveled lanes.

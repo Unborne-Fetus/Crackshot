@@ -214,16 +214,18 @@ jobs:
             exit 1
           fi
           delta_assets=()
-          if previous="$(gh api "repos/$GH_REPO/releases/latest")"; then
-            base_tag="$(jq -r '.tag_name // ""' <<< "$previous")"
-            base_digest="$(jq -r '.assets[] | select(.name=="Crackshot-Windows-x64.exe" and .state=="uploaded") | .digest // ""' <<< "$previous")"
-            if [[ "$base_tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$base_digest" =~ ^sha256:[a-f0-9]{64}$ && "$base_tag" != "$tag" ]]; then
+          # Build direct patches from up to three recent releases to this one.
+          # Every patch is optional: unsupported or older builds still get the full EXE.
+          # Do not key this on consecutive version numbers; releases can be skipped.
+          if recent="$(gh api "repos/$GH_REPO/releases?per_page=10")"; then
+            while IFS=$'\t' read -r base_tag base_digest; do
+              [[ -n "$base_tag" && "$base_tag" != "$tag" ]] || continue
               base_dir="$(mktemp -d)"
-              if gh release download "$base_tag" --repo "$GH_REPO" --pattern 'Crackshot-Windows-x64.exe' --dir "$base_dir" &&
+              if timeout 55s gh release download "$base_tag" --repo "$GH_REPO" --pattern 'Crackshot-Windows-x64.exe' --dir "$base_dir" &&
                  printf '%s  %s\n' "${base_digest#sha256:}" "$base_dir/Crackshot-Windows-x64.exe" | sha256sum --check --status; then
                 delta="Crackshot-Windows-x64-from-$base_tag.patch"
-                python3 ../tools/windows_delta.py "$base_dir/Crackshot-Windows-x64.exe" Crackshot-Windows-x64.exe "$delta"
-                if [[ -s "$delta" ]]; then
+                if python3 ../tools/windows_delta.py "$base_dir/Crackshot-Windows-x64.exe" Crackshot-Windows-x64.exe "$delta" &&
+                   [[ -s "$delta" ]]; then
                   delta_assets+=("$delta")
                   sha256sum "$delta" >> SHA256SUMS-windows.txt
                   jq --arg file "$delta" --argjson bytes "$(stat -c%s "$delta")" --arg digest "$(sha256sum "$delta" | cut -d' ' -f1)" \
@@ -231,10 +233,19 @@ jobs:
                   mv windows-release-with-delta.json windows-release.json
                 fi
               else
-                echo "::warning::Could not verify the previous official EXE; publishing the full update only."
+                echo "::warning::Could not verify the official $base_tag EXE; skipping its optional delta."
               fi
-            fi
+              rm -rf -- "$base_dir"
+            done < <(jq -r '
+              [.[] | select(.draft == false and .prerelease == false) |
+                select(.tag_name | test("^v[0-9]+\\.[0-9]+\\.[0-9]+$")) |
+                .tag_name as $tag | .assets[] |
+                select(.name == "Crackshot-Windows-x64.exe" and .state == "uploaded") |
+                select((.digest // "") | test("^sha256:[a-f0-9]{64}$")) |
+                [$tag,.digest]] | unique_by(.[0]) |
+                sort_by(.[0] | ltrimstr("v") | split(".") | map(tonumber)) |
+                reverse | .[:3][] | @tsv' <<< "$recent")
           fi
           gh release create "$tag" Crackshot-Windows-x64.exe Crackshot-Windows-x64.zip SHA256SUMS-windows.txt windows-release.json "${delta_assets[@]}" \
             --target "$GITHUB_SHA" --latest --title "Crackshot $tag · Windows x64" \
-            --notes "Portable, unsigned Windows x64 build. Starting with v0.32.0, updates download and verify in the background on Windows and take effect after you restart. Versions 0.43.0 and newer can use the smaller changes-only asset when available. Use the in-game update button once on v0.18.0–v0.31.x, or manually replace an older portable executable. Compare its SHA-256 with the attached checksums."
+            --notes "Portable, unsigned Windows x64 build. Starting with v0.32.0, updates download and verify in the background on Windows and take effect after you restart. Versions 0.43.0 and newer can download only the changes from their installed version when a direct patch is available, or skip straight to this version using the full EXE. Use the in-game update button once on v0.18.0–v0.31.x, or manually replace an older portable executable. Compare its SHA-256 with the attached checksums."

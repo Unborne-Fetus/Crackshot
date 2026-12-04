@@ -29,6 +29,8 @@ var _token := ""
 var _redirected := false
 var _patch: Dictionary = {}
 var _using_patch := false
+var _previous_stage: Dictionary = {}
+var _close_after_verify := false
 
 func bind_button(button: Button,current_version: String) -> void:
 	_button = button
@@ -85,6 +87,14 @@ func _press() -> void:
 func _on_close_requested() -> void:
 	if _state==State.READY:
 		_apply(false)
+	elif not _previous_stage.is_empty():
+		if _state==State.VERIFYING:
+			_close_after_verify = true
+			_status("FINISHING UPDATE CHECK…",true)
+		else:
+			_request.cancel_request()
+			_fail("UPDATE CHECK INTERRUPTED")
+			_apply(false)
 
 func _refresh() -> void:
 	if not _auto_canceled:
@@ -96,10 +106,15 @@ func _exit_tree() -> void:
 	# Do not remove the executing helper's files after handing off the swap.
 	if _state!=State.APPLYING and valid_hex(_token,32):
 		_cleanup(_token)
+	if not _previous_stage.is_empty():
+		_cleanup(_previous_stage.token)
 
 func _check(at_launch: bool) -> void:
-	if _state!=State.IDLE:
+	if _state!=State.IDLE and _state!=State.READY:
 		return
+	if _state==State.READY:
+		_previous_stage = {"token":_token,"offer":_offer}
+		_token = ""
 	if at_launch:
 		if _consume_result()=="failed":
 			_status("UPDATE FAILED / RETRY")
@@ -183,10 +198,19 @@ func _show_result() -> void:
 		_status("UPDATE FAILED / RETRY" if result=="failed" else "UPDATED / CHECK AGAIN")
 
 func _mark_staged() -> void:
-	_state = State.READY
-	_status("RESTART TO UPDATE")
-	get_tree().auto_accept_quit = false
+	if not _previous_stage.is_empty():
+		_cleanup(_previous_stage.token)
+		_previous_stage.clear()
+	_show_staged()
 	update_staged.emit(_offer.version)
+	if _close_after_verify:
+		_close_after_verify = false
+		_apply(false)
+
+func _show_staged() -> void:
+	_state = State.READY
+	_status("RESTART TO UPDATE · v"+str(_offer.version))
+	get_tree().auto_accept_quit = false
 
 func _complete(result: int,code: int,headers: PackedStringArray,body: PackedByteArray) -> void:
 	if _state==State.CHECKING:
@@ -198,7 +222,7 @@ func _complete(result: int,code: int,headers: PackedStringArray,body: PackedByte
 		_patch = delta_asset(release,_current,_offer)
 		if _offer.is_empty():
 			_fail("NO VERIFIED RELEASE / RETRY")
-		elif not is_newer(_offer.version,_current):
+		elif not is_newer(_offer.version,_newest_available_version()):
 			_fail("UP TO DATE / RECHECK")
 		else:
 			_begin_download()
@@ -244,7 +268,7 @@ func _start_asset() -> void:
 	_download(_patch.url if _using_patch else _offer.url)
 
 func _download_fallback(label: String) -> void:
-	if not _using_patch:
+	if not _using_patch or _close_after_verify:
 		_fail(label)
 		return
 	_using_patch = false
@@ -283,11 +307,23 @@ func _fail(label: String) -> void:
 	if valid_hex(_token,32):
 		_cleanup(_token)
 	_token = ""
+	if not _previous_stage.is_empty():
+		_token = _previous_stage.token
+		_offer = _previous_stage.offer
+		_previous_stage.clear()
+		_show_staged()
+		if _close_after_verify:
+			_close_after_verify = false
+			_apply(false)
+		return
 	_state = State.IDLE
 	_status(label)
 	get_tree().auto_accept_quit = true
 	if _quit_after_failure:
 		get_tree().quit()
+
+func _newest_available_version() -> String:
+	return _current if _previous_stage.is_empty() else str(_previous_stage.offer.version)
 
 static func official_redirect(url: String) -> bool:
 	if url.length()>4096 or url.contains("\\"):
