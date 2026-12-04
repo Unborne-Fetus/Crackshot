@@ -1,5 +1,10 @@
 shader_type sky;
 
+// Packed scalar optical fields: bank mass, billow fringe, edge erosion,
+// and an independent cirrus layer. No color-space conversion.
+uniform sampler2D cloud_projection : filter_linear_mipmap, repeat_disable;
+
+
 float sky_hash(vec2 p) {
 	p = fract(p * vec2(0.1031, 0.11369));
 	p += dot(p, p.yx + 19.19);
@@ -18,6 +23,20 @@ float disc(float d, float r) {
 	return 1.0 - smoothstep(r - 0.0015, r + 0.0015, d);
 }
 
+vec4 cloud_packet(vec2 at) {
+	return texture(cloud_projection, (at + vec2(5.0, 7.4)) / vec2(22.0, 17.2));
+}
+
+// Oblong depressions with warm rims and gray floors. Ratios are
+// expressed in normalized small-moon coordinates, not in pixels.
+float crater(vec2 p, vec2 center, float size, vec2 light_dir) {
+	vec2 v = (p - center) / size;
+	float r = length(v);
+	float floor_ink = (1.0 - smoothstep(0.58, 0.95, r)) * -0.125;
+	float ring = smoothstep(0.73, 0.87, r) * (1.0 - smoothstep(0.89, 1.04, r));
+	return floor_ink + ring * (0.08 - dot(v, light_dir) * 0.15);
+}
+
 void sky() {
 	vec3 d = normalize(EYEDIR);
 	float upper = smoothstep(-0.02, 0.89, d.y);
@@ -27,7 +46,13 @@ void sky() {
 	vec3 sky = mix(rim, vec3(0.065, 0.20, 0.36), upper);
 	sky += pow(sunward, 14.0) * vec3(0.19, 0.102, 0.046);
 	sky += pow(sunward, 96.0) * vec3(0.31, 0.22, 0.13);
-	sky += disc(length(d-sun_vector), 0.0105) * vec3(0.95, 0.71, 0.43);
+	float sun_dist = length(d-sun_vector);
+	sky += disc(sun_dist, 0.0105) * vec3(0.95, 0.71, 0.43);
+	sky += exp(-sun_dist * 18.0) * vec3(0.058, 0.039, 0.021);
+	// A very broad dusty sea-glass layer gives distant silhouettes air
+	// depth. Its weight falls off rapidly above the first ridge line.
+	float dusk_haze = exp(-abs(d.y - 0.024) * 17.0) * (0.08 + 0.09 * pow(sunward, 3.0));
+	sky = mix(sky, mix(vec3(0.53, 0.70, 0.69), vec3(0.91, 0.68, 0.48), sunward), dusk_haze);
 
 	vec3 primary = normalize(vec3(0.40, 0.37, -0.82));
 	vec3 axis = normalize(vec3(0.33, 0.92, 0.18));
@@ -44,7 +69,10 @@ void sky() {
 	float outer_belt = smoothstep(0.179, 0.189, ring_distance) * (1.0 - smoothstep(0.214, 0.225, ring_distance));
 	float division = smoothstep(0.177, 0.181, ring_distance) * (1.0 - smoothstep(0.184, 0.190, ring_distance));
 	float bands = 0.25 + 0.35 * inner_belt + 0.43 * outer_belt - 0.16 * division;
-	bands += sin(ring_distance * 332.0) * 0.045 + sin(ring_distance * 173.0) * 0.08;
+	float arc = (p.x * 0.65 - p.y * 0.64);
+	// Broad lane widths survive browser downscaling. The far ice
+	// scatters cool light; the near section catches the warm terminator.
+	bands += sin(ring_distance * 254.0 + arc * 2.6) * 0.037 + sin(ring_distance * 155.0) * 0.062;
 	float forward = smoothstep(-0.009, 0.009, p.x * 0.65 - p.y * 0.64);
 	float rings = annulus * (1.0 - moon + moon * forward) * bands;
 	float globe = sqrt(max(0.0, 1.0 - dot(p, p) / (0.143 * 0.143)));
@@ -54,52 +82,75 @@ void sky() {
 		// Wind-sheared atmospheric ribbons follow the sphere toward its limb.
 		vec2 sphere_uv = vec2(p.x + 0.038 * globe, p.y + p.x * 0.26);
 		float storms = sky_noise(sphere_uv * vec2(24.0, 66.0) + vec2(8.3, 7.7));
-		float turbulence = sin(sphere_uv.x * 52.0 + globe * 2.2);
-		float belts = sin(sphere_uv.y * 113.0 + 0.68 * turbulence + storms * 1.35);
-		outer *= 0.83 + 0.10 * belts + (storms - 0.5) * 0.085;
-		float limb = pow(1.0 - globe, 1.85) * phase;
-		outer += vec3(0.10, 0.17, 0.28) * limb * 0.62;
+		vec2 eddy = (sphere_uv - vec2(-0.014, 0.011)) * vec2(22.0, 38.0);
+		float vortex = exp(-dot(eddy, eddy) * 1.95);
+		float turbulence = sin(sphere_uv.x * 46.0 + globe * 2.2);
+		float latitude = sphere_uv.y * 118.0 + 0.72 * turbulence + storms * 1.45 + vortex * 2.6;
+		float belts = sin(latitude);
+		float stratum = sin(latitude * 2.11 + 0.40 * turbulence);
+		outer *= 0.84 + 0.093 * belts + 0.036 * stratum + (storms - 0.5) * 0.090;
+		outer += vec3(0.20, 0.084, 0.058) * vortex * phase * (0.67 + 0.33 * belts);
+		float limb = pow(1.0 - globe, 1.95) * phase;
+		outer += vec3(0.10, 0.17, 0.28) * limb * 0.67;
 	}
-	sky = mix(sky, outer, moon * 0.78);
+	sky = mix(sky, outer, moon * 0.84);
 	vec3 ice = mix(vec3(0.48, 0.61, 0.73), vec3(0.85, 0.63, 0.71), smoothstep(0.162, 0.216, ring_distance));
-	sky = mix(sky, ice, rings * 0.53);
+	float ring_shadow = smoothstep(0.014, 0.060, arc) * smoothstep(0.114, 0.17, ring_distance)
+		* (1.0 - smoothstep(0.181, 0.215, ring_distance));
+	sky = mix(sky, ice * (1.0 - 0.24 * ring_shadow), rings * (0.53 + 0.09 * forward));
 
 	vec3 satellite = normalize(vec3(-0.63, 0.41, -0.70));
 	float small_d = length(d - satellite);
 	float smaller = disc(small_d, 0.037);
 	sky += exp(-small_d * 47.0) * vec3(0.25, 0.10, 0.04);
-	sky = mix(sky, vec3(0.91, 0.56, 0.43) * (0.68 + clamp((d.x - satellite.x) * 10.0, -0.30, 0.30)), smaller);
+	if (smaller > 0.0) {
+		vec3 moon_x = normalize(cross(vec3(0.0,1.0,0.0), satellite));
+		vec3 moon_y = normalize(cross(satellite, moon_x));
+		vec2 q = vec2(dot(d, moon_x), dot(d, moon_y)) / 0.037;
+		float face_z = sqrt(max(0.0, 1.0-dot(q,q)));
+		vec2 moon_light = normalize(vec2(-0.91,0.28));
+		float sunlight = max(0.0, dot(vec3(q,face_z),normalize(vec3(moon_light*0.64,0.73))));
+		float relief = crater(q,vec2(-0.32,0.18),0.29,moon_light);
+		relief += crater(q,vec2(0.34,0.41),0.21,moon_light);
+		relief += crater(q,vec2(0.37,-0.28),0.31,moon_light);
+		relief += crater(q,vec2(-0.47,-0.40),0.17,moon_light);
+		vec3 terracotta = mix(vec3(0.47,0.27,0.25),vec3(0.88,0.56,0.40),0.24+0.76*sunlight);
+		sky = mix(sky, terracotta*(1.0+relief), smaller);
+	}
 
 	// A sparse upper sheet is independent of the lower cloud banks. Its
 	// stretched, broken filaments are intentionally softer toward the horizon.
 	vec2 cloud_at = d.xz / max(0.11, d.y + 0.11);
-	vec2 high_at = mat2(vec2(0.91, 0.42), vec2(-0.42, 0.91)) * cloud_at;
-	float fiber = sky_noise(high_at * vec2(1.08, 7.1) + vec2(2.9, -3.7));
-	float veil = sky_noise(high_at * 0.89 - vec2(9.1, 13.3));
-	float cirrus = smoothstep(0.55, 0.77, fiber * 0.62 + veil * 0.38);
+	vec2 cloud_uv = cloud_at * vec2(1.31, 1.02) + vec2(5.8, 1.2);
+	vec4 density_sample = cloud_packet(cloud_uv);
+	float cirrus = smoothstep(0.55, 0.77, density_sample.a);
 	cirrus *= smoothstep(0.05, 0.30, d.y);
 	vec3 cirrus_ink = mix(vec3(0.57, 0.71, 0.74), vec3(0.97, 0.74, 0.57), sunward);
 	sky = mix(sky, cirrus_ink, cirrus * 0.22);
 
-	// Broad lower banks keep their original placement and copper light. The
-	// billow-edge erosion fades before the projected pattern can alias.
-	vec2 cloud_uv = cloud_at * vec2(1.31, 1.02) + vec2(5.8, 1.2);
-	float bank = sky_noise(cloud_uv);
-	float billow = sky_noise(cloud_uv * 2.42 + 3.1);
-	float wisps = sky_noise(cloud_uv * 5.25 - 6.0);
+	// Lower, heavier banks remain in their authored arrangement. The
+	// packed field replaces five separate fBm samples, leaving a sample
+	// to shade windward shoulders and a higher filament layer.
 	float fade = smoothstep(0.07, 0.23, d.y);
-	float fines = sky_noise(cloud_uv * 9.45 + vec2(17.1, 3.2) + vec2(billow, bank) * 0.62);
-	float cloud = bank * 0.50 + billow * 0.28 + wisps * 0.17 + mix(0.5, fines, fade) * 0.05;
-	float opacity = smoothstep(0.475, 0.67, cloud) * smoothstep(0.015, 0.22, d.y);
-	vec2 light_step = normalize(sun_vector.xz - d.xz + vec2(0.001)) * 0.18;
-	float lit_side = cloud - sky_noise((cloud_uv + light_step) * 2.42 + 3.1) * 0.32 - bank * 0.55;
-	float density = smoothstep(0.48, 0.76, cloud);
-	float relief = clamp(0.27 + density * 0.37 + lit_side * 2.75 + (wisps - 0.5) * 0.15, 0.0, 1.0);
-	vec3 shadow = mix(vec3(0.28, 0.40, 0.54), vec3(0.61, 0.47, 0.44), sunward);
-	vec3 lit = mix(vec3(0.77, 0.84, 0.86), vec3(0.97, 0.82, 0.65), sunward);
-	float silver = smoothstep(0.47, 0.54, cloud) * (1.0 - smoothstep(0.54, 0.62, cloud));
+	float broad_mass = density_sample.r;
+	float feather = smoothstep(0.44,0.49,broad_mass) * (1.0 - smoothstep(0.61,0.70,broad_mass));
+	float cloud = broad_mass + (density_sample.b - 0.5) * fade * mix(0.07,0.23,feather);
+	float opacity = smoothstep(0.465, 0.647, cloud) * smoothstep(0.015, 0.22, d.y);
+	// Dim overhead sun-near flow gradually; normalizing a near-zero vector
+	// would snap to a dark rotating spur right around the solar disc.
+	vec2 toward = sun_vector.xz - d.xz;
+	vec2 light_step = toward / max(0.22, length(toward)) * 0.21;
+	vec4 upwind = cloud_packet(cloud_uv + light_step);
+	float slope = (density_sample.r - upwind.r) * 0.77 + (density_sample.g - upwind.g) * 0.21;
+	float density = smoothstep(0.47, 0.78, cloud);
+	float relief = clamp(0.31 + density * 0.40 + slope * 5.2 +
+		(density_sample.g-0.5)*0.18 + (density_sample.b-0.5)*fade*0.11, 0.0, 1.0);
+	vec3 shadow = mix(vec3(0.27, 0.40, 0.53), vec3(0.60, 0.46, 0.44), sunward);
+	vec3 lit = mix(vec3(0.76, 0.84, 0.86), vec3(0.97, 0.79, 0.62), sunward);
+	float rim_shell = smoothstep(0.465, 0.53, cloud) * (1.0 - smoothstep(0.53, 0.60, cloud));
+	float scattering = max(slope,0.0) * 1.02 + rim_shell * (0.12 + fade*density_sample.b*0.17);
 	vec3 cloud_ink = mix(shadow, lit, relief);
-	cloud_ink += vec3(0.14, 0.09, 0.04) * silver * pow(sunward, 4.0);
+	cloud_ink += scattering * mix(vec3(0.076,0.124,0.133),vec3(0.22,0.115,0.050),pow(sunward,3.0));
 	sky = mix(sky, cloud_ink, opacity * 0.94);
-	COLOR = sky;
+	COLOR = max(sky,vec3(0.0));
 }

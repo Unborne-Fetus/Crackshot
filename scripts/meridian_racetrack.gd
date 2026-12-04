@@ -18,6 +18,10 @@ const FLOOR_SLOP := 0.074
 const LIFT_HALF_WIDTH := 2.18
 const NOSE_CLEARANCE := 2.22
 const LANDING_BODY_MARGIN := .44
+const FLIGHT_DECK_CLEARANCE := 9.2
+const FLIGHT_DECK_WALL_OFFSET := .55
+const WINDOW_SILL := 1.76
+const WINDOW_HEAD := 7.08
 
 var dummies: Array[CharacterBody3D] = []
 var can_reactivate: Callable
@@ -36,6 +40,8 @@ var _hull := StandardMaterial3D.new()
 var _signal := StandardMaterial3D.new()
 var _amber := StandardMaterial3D.new()
 var _light := StandardMaterial3D.new()
+var _deck_panel := StandardMaterial3D.new()
+var _deck_glass := StandardMaterial3D.new()
 var _road_collision: StaticBody3D
 var _built := false
 
@@ -48,12 +54,20 @@ func build() -> void:
 	_finish(_signal, Color("#3bbab3"), 0.55, 0.4, 0.45)
 	_finish(_amber, Color("#ffaf4c"), 0.57, 0.22, 0.36)
 	_finish(_light, Color("#d4f1ee"), 0.65, 0.24, 0.24)
+	# Match the Atrium's cladding tint/roughness and its blue translucent
+	# panes. The double-sided roof reads correctly from the lane and sky.
+	_finish(_deck_panel, Color("#68747a"),.73,.15)
+	_deck_panel.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_finish(_deck_glass, Color("#96dce732"),.13,.14)
+	_deck_glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_deck_glass.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_road_collision = StaticBody3D.new()
 	_road_collision.name = "SkywayCollision"
 	_road_collision.collision_mask = 0
 	add_child(_road_collision)
 	_build_lane()
 	_build_pit()
+	_enclose_flight_deck()
 	_build_lift()
 	set_physics_process(false)
 
@@ -165,6 +179,62 @@ func _build_lane() -> void:
 	_mesh(edge_lights,"EdgeMarkers",_signal)
 	_mesh(dashes,"CenterDashes",_light)
 	_mesh(start_grid,"StartFinishGrid",_light)
+
+func _wall_strip(surface: SurfaceTool, a: Vector3, b: Vector3, low: float, high: float) -> void:
+	_quad(surface,a+Vector3.UP*low,b+Vector3.UP*low,b+Vector3.UP*high,a+Vector3.UP*high)
+
+func _glazed_wall_span(panels: SurfaceTool, windows: SurfaceTool, a: Vector3, b: Vector3, post: bool) -> void:
+	_wall_strip(panels,a,b,0.0,WINDOW_SILL)
+	_wall_strip(panels,a,b,WINDOW_HEAD,FLIGHT_DECK_CLEARANCE)
+	var pane_start := a
+	if post:
+		pane_start = a.lerp(b,minf(.46,.29/a.distance_to(b)))
+		_wall_strip(panels,a,pane_start,WINDOW_SILL,WINDOW_HEAD)
+	_wall_strip(windows,pane_start,b,WINDOW_SILL,WINDOW_HEAD)
+
+func _straight_glazing(panels: SurfaceTool, windows: SurfaceTool, from: Vector3, to: Vector3) -> void:
+	var bays := maxi(1,ceili(from.distance_to(to)/5.0))
+	for i in bays:
+		_glazed_wall_span(panels,windows,from.lerp(to,float(i)/bays),from.lerp(to,float(i+1)/bays),true)
+
+func _enclose_flight_deck() -> void:
+	# Only cap the track ribbon, not the entire oval: the large open center
+	# still exposes the base beneath it, while racing is indoors all the way.
+	var roof := _batch_surface()
+	var panels := _batch_surface()
+	var windows := _batch_surface()
+	var lamps := _batch_surface()
+	var wall := HALF_LANE+FLIGHT_DECK_WALL_OFFSET
+	for i in COUNT:
+		_ribbon(roof,i,-wall,wall,FLIGHT_DECK_CLEARANCE)
+		for side: float in [-1.0,1.0]:
+			var pit_opening := side<0.0 and i>=PIT_INLET_FIRST and i<PIT_INLET_LAST
+			if not pit_opening:
+				_glazed_wall_span(panels,windows,_point(i,wall*side),_point(i+1,wall*side),i%3==0 or i==PIT_INLET_LAST)
+			if i%4!=3:
+				var bar := side*HALF_LANE*.54
+				_ribbon(lamps,i,bar-.11,bar+.11,FLIGHT_DECK_CLEARANCE-.028)
+	# Seamless pit branch: join the ring's open inner wall directly to the
+	# existing elevator apron, without adding any volume across the doorway.
+	var west_road := _point(PIT_INLET_FIRST,-wall)
+	var east_road := _point(PIT_INLET_LAST,-wall)
+	var west_front := Vector3(west_road.x,UPPER.y,-4.25)
+	var east_front := Vector3(east_road.x,UPPER.y,-4.25)
+	var raised := Vector3.UP*FLIGHT_DECK_CLEARANCE
+	_quad(roof,west_road+raised,west_front+raised,east_front+raised,east_road+raised)
+	_straight_glazing(panels,windows,west_road,west_front)
+	_straight_glazing(panels,windows,west_front,east_front)
+	_straight_glazing(panels,windows,east_front,east_road)
+	var lamp_y := UPPER.y+FLIGHT_DECK_CLEARANCE-.028
+	for at: float in [west_road.x+4.5,east_road.x-4.5]:
+		_quad(lamps,Vector3(at-.11,lamp_y,west_road.z),Vector3(at-.11,lamp_y,west_front.z),
+			Vector3(at+.11,lamp_y,west_front.z),Vector3(at+.11,lamp_y,west_road.z))
+	# Four shared draws, three fitted collision surfaces; no dynamic lamps,
+	# no per-bay nodes, and the roof/window silhouettes match their colliders.
+	_mesh(roof,"FlightDeckCanopy",_deck_panel,true)
+	_mesh(panels,"FlightDeckWindowFrames",_deck_panel,true)
+	_mesh(windows,"FlightDeckGlazing",_deck_glass,true)
+	_mesh(lamps,"FlightDeckCeilingGuide",_signal)
 
 func _box(parent: Node3D, title: String, at: Vector3, size: Vector3, material: Material, solid: bool = false) -> void:
 	var mesh := BoxMesh.new()

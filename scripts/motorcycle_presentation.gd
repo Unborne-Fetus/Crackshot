@@ -21,6 +21,7 @@ var _mirrors: Array[MeshInstance3D] = []
 var _rear_view: SubViewport
 var _rear_camera: Camera3D
 var _mirror_countdown := 0.0
+var _mirrors_enabled := true
 var _rider_wrists: Array[Node3D] = []
 var _rider_forearms: Array[Node3D] = []
 var _rider_upper_arms: Array[Node3D] = []
@@ -72,7 +73,7 @@ func set_mounted(enabled: bool,audible: bool=true) -> void:
 	_needle.rotation.y=-.96
 	_set_speed_readout(0.0)
 	_pose_rider_arms()
-	if enabled:
+	if enabled and _mirrors_enabled:
 		_setup_rear_view()
 		_mirror_countdown=0.0
 	elif is_instance_valid(_rear_view):
@@ -339,9 +340,22 @@ func _setup_rear_view() -> void:
 	_rear_camera.make_current()
 	for face: MeshInstance3D in _mirrors:
 		(face.material_override as ShaderMaterial).set_shader_parameter("rear_view",_rear_view.get_texture())
+		face.material_override.set_shader_parameter("feed_enabled",true)
+
+func set_mirrors_enabled(enabled: bool) -> void:
+	if enabled==_mirrors_enabled:
+		return
+	_mirrors_enabled = enabled
+	_mirror_countdown = 0.0
+	if not enabled and is_instance_valid(_rear_view):
+		_rear_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	for face: MeshInstance3D in _mirrors:
+		face.material_override.set_shader_parameter("feed_enabled",enabled and is_instance_valid(_rear_view))
 
 func _tick_mirrors(delta: float,enabled: bool) -> void:
-	if not is_instance_valid(_rear_view) or not enabled:
+	if _mirrors_enabled and enabled and not is_instance_valid(_rear_view):
+		_setup_rear_view()
+	if not is_instance_valid(_rear_view) or not enabled or not _mirrors_enabled:
 		if is_instance_valid(_rear_view):
 			_rear_view.render_target_update_mode=SubViewport.UPDATE_DISABLED
 		return

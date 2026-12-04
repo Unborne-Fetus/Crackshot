@@ -6,6 +6,7 @@ const Guard = preload("res://scripts/enemy.gd")
 const World = preload("res://scripts/open_world.gd")
 const ROOM_LOOK = preload("res://scripts/meridian_look.gd")
 const BASIN_SKY_SHADER = preload("res://shaders/basin_sky.gdshader")
+const BASIN_CLOUD_PROJECTION = preload("res://art/basin_cloud_projection.png")
 const MERIDIAN_BASE = preload("res://scripts/meridian_base.gd")
 
 const ROOF_UNDERSIDE := 12.8
@@ -593,6 +594,7 @@ func _lighting() -> void:
 	settings.sky = sky
 	var material := ShaderMaterial.new()
 	material.shader = BASIN_SKY_SHADER
+	material.set_shader_parameter(&"cloud_projection",BASIN_CLOUD_PROJECTION)
 	_basin_sky = Sky.new()
 	_basin_sky.process_mode = Sky.PROCESS_MODE_QUALITY
 	_basin_sky.radiance_size = Sky.RADIANCE_SIZE_64
@@ -607,6 +609,10 @@ func _lighting() -> void:
 	_key_light = _directional(Vector3(-53, -30, 0), Color("#daeaf0"), 0.72, true)
 	_fill_light = _directional(Vector3(-26, 151, 0), Color("#e6e4da"), 0.22, false)
 	# Local fixture lights are placed in their actual rotated rooms.
+
+func set_sun_shadow_enabled(enabled: bool) -> void:
+	if is_instance_valid(_key_light):
+		_key_light.shadow_enabled = enabled
 
 func _directional(angles: Vector3, color: Color, energy: float, shadows: bool) -> DirectionalLight3D:
 	var lamp := DirectionalLight3D.new()

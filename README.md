@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 71 (v0.71.0)
+
+- Options → Graphics lets you choose 3D resolution, terrain distance, sun shadows, live mirrors, and camera motion. Preferences persist separately from save progress. Windows retains its extended horizon option.
+- The Skyway and its pit are now enclosed under a tall fitted canopy with windowed walls. The open center over Meridian, track clearance and elevator access remain.
+- Refined the Basin daylight sky with cloud layers, clearer rings and moon details, plus subtle distant rock relief under zoom without raising the terrain streaming budget.
+
 ## Field Test 70 (v0.70.0)
 
 - Shallows remain walkable, while deep water supports real surface swimming. The player rises off the lakebed, can swim out to shore, and cannot jump off the submerged floor or queue traversal gear.

@@ -77,6 +77,53 @@ func _run() -> void:
 	var gate_b := upper+Vector3(0,.60,2.55)
 	check(ray(base,gate_a,gate_b).get("collider")==track._upper_gate,"upper shaft gate stays physically closed without the car")
 
+	# The new enclosure follows each road grade instead of filling the
+	# giant infield. Confirm room for jumps, walls at window height, and the
+	# full-width pit opening all the way from its apron to the track.
+	const COVER := 9.2
+	var outer_wall := Skyway.HALF_LANE+.55
+	for i in [4,16,32,48,65,78,96,111,125]:
+		for band: float in [-13.0,0.0,13.0]:
+			var lane: Vector3 = track._point(i,band).lerp(track._point(i+1,band),.5)
+			var overhead := ray(base,lane+Vector3.UP*11,lane+Vector3.UP*4)
+			check(overhead.get("collider")==track._road_collision
+				and absf(base.to_local(overhead.position).y-lane.y-COVER)<.12,
+				"continuous canopy stands more than nine meters clear at track segment %d" % i)
+		var inner: Vector3 = track._point(i,outer_wall-.8).lerp(track._point(i+1,outer_wall-.8),.5)+Vector3.UP*4.2
+		var beyond: Vector3 = track._point(i,outer_wall+.8).lerp(track._point(i+1,outer_wall+.8),.5)+Vector3.UP*4.2
+		check(ray(base,inner,beyond).get("collider")==track._road_collision,
+			"glazed outer walls are continuous and physical at track segment %d" % i)
+	check(ray(base,Vector3(14,upper.y+4,pit_edge-2),Vector3(14,upper.y+4,pit_edge+3)).is_empty(),
+		"the tall enclosed pit doorway remains unobstructed")
+	var lift_cover := ray(base,upper+Vector3.UP*11,upper+Vector3.UP*5)
+	check(lift_cover.get("collider")==track._road_collision and absf(base.to_local(lift_cover.position).y-upper.y-COVER)<.02,
+		"the pit and elevator arrival are enclosed too")
+	var pit_wall := ray(base,Vector3(14,upper.y+4,-5),Vector3(14,upper.y+4,-3))
+	check(pit_wall.get("collider")==track._road_collision,"pit facade closes the full flight deck")
+	check(ray(base,Vector3(-20,upper.y+12,0),Vector3(-20,upper.y+4,0)).is_empty(),
+		"no giant opaque canopy over the central Meridian opening")
+	var canopy_mesh := track.get_node_or_null("FlightDeckCanopy") as MeshInstance3D
+	var frame_mesh := track.get_node_or_null("FlightDeckWindowFrames") as MeshInstance3D
+	var glass_mesh := track.get_node_or_null("FlightDeckGlazing") as MeshInstance3D
+	var pane := glass_mesh.material_override as StandardMaterial3D if glass_mesh else null
+	var panel := canopy_mesh.material_override as StandardMaterial3D if canopy_mesh else null
+	var original_glass := base._materials[&"glass"] as StandardMaterial3D
+	check(pane!=null and pane.transparency==BaseMaterial3D.TRANSPARENCY_ALPHA
+		and pane.cull_mode==BaseMaterial3D.CULL_DISABLED
+		and pane.albedo_color==original_glass.albedo_color and pane.albedo_color.a<.25,
+		"actual glazing matches the Atrium window tint and is visibly transparent, not opaque")
+	check(panel!=null and frame_mesh!=null and panel==frame_mesh.material_override
+		and panel.albedo_color==Color("#68747a") and is_equal_approx(panel.roughness,.73)
+		and panel.cull_mode==BaseMaterial3D.CULL_DISABLED,
+		"double-sided canopy and mullions share Meridian cladding tint and finish")
+	var enclosure_vertices := 0
+	for name in ["FlightDeckCanopy","FlightDeckWindowFrames","FlightDeckGlazing","FlightDeckCeilingGuide"]:
+		var cover := track.get_node_or_null(name) as MeshInstance3D
+		check(cover!=null and cover.mesh.get_surface_count()==1,"enclosure uses one bounded draw for "+name)
+		if cover!=null:
+			enclosure_vertices += cover.mesh.surface_get_array_len(0)
+	check(enclosure_vertices>0 and enclosure_vertices<8500,"outlining the entire track stays below the enclosure vertex budget")
+
 	var actor := Player.new()
 	root.add_child(actor)
 	actor.global_position = base.to_global(lower+Vector3.UP*.1)

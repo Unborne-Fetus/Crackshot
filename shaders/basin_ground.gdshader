@@ -128,21 +128,34 @@ void fragment() {
 	// each underlying biome. The difference is small enough to stay cohesive.
 	vec3 base = biomes * mix(vec3(.963,.979,.998),vec3(1.042,1.038,1.033),ash_coverage);
 	base *= mix(vec3(1.0),vec3(1.075,1.030,.986),weathered_mineral);
-	ALBEDO = base * undertone * mineral * value;
-
-	// Both height channels are centered around the same neutral value.
-	// The tightly capped short-range perturbation won't create long seams.
-	vec3 n = normalize(NORMAL);
 	vec3 dx = dFdx(VERTEX);
 	vec3 dy = dFdy(VERTEX);
-	vec2 screen_bump = vec2(dFdx(relief_height),dFdy(relief_height));
-	if (near_detail > 0.0) {
+	// At the distances where the photo scans are disabled, scopes can
+	// still resolve 32 m horizon triangles. Reuse the same world-space
+	// mineral fields for subtle broad relief instead of adding mesh or
+	// texture work. Suppress relief below the screen sampling frequency,
+	// on flat ground and near the water. No camera/LOD branch can move it.
+	float horizon_depth = smoothstep(120.0,280.0,depth_at);
+	float footprint_sq = max(dot(dx,dx),dot(dy,dy));
+	float rock_face = smoothstep(.12,.42,1.0-axis.y)
+		* smoothstep(42.0,115.0,ground_pos.y);
+	float far_strength = rock_face * (1.0-smoothstep(.36,9.0,footprint_sq));
+	float ridge_relief = ((bowls-.5)*1.42 + (mineral_beds-.5)*.87 + (mill-.5)*.61) * horizon_depth;
+	ALBEDO = base * undertone * mineral * (value + ridge_relief*far_strength*.046);
+
+	// Preserve the original near texture perturbation. Distant relief
+	// uses the same derivative frame and maximum 7.7 degree slope change.
+	vec3 n = normalize(NORMAL);
+	float surface_relief = relief_height + ridge_relief;
+	vec2 screen_bump = vec2(dFdx(surface_relief),dFdy(surface_relief));
+	if (near_detail > 0.0 || (horizon_depth > 0.0 && far_strength > 0.0)) {
 		vec3 b1 = cross(dy,n);
 		vec3 b2 = cross(n,dx);
 		float determinant = dot(dx,b1);
 		vec3 bump = sign(determinant)*(screen_bump.x*b1 + screen_bump.y*b2) / max(abs(determinant),0.000015);
 		float magnitude = max(length(bump),0.001);
-		NORMAL = normalize(n-bump*min(mix(.031,.010,ash_coverage),.135/magnitude));
+		float strength = near_detail > 0.0 ? mix(.031,.010,ash_coverage) : far_strength;
+		NORMAL = normalize(n-bump*min(strength,.135/magnitude));
 	}
 	ROUGHNESS = mix(.88,.97,ash_coverage);
 	SPECULAR = 0.14;

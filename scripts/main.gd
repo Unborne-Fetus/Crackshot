@@ -40,6 +40,7 @@ var clear_save_button: Button
 var clear_card: Panel
 var _clear_cancel: Button
 const BROWSER_QUALITY = preload("res://scripts/browser_quality.gd")
+const GRAPHICS = preload("res://scripts/graphics_preferences.gd")
 const WORLD = preload("res://scripts/open_world.gd")
 const AWARENESS = preload("res://scripts/combat_awareness.gd")
 const WINDOWS_UPDATES = preload("res://scripts/windows_updates.gd")
@@ -130,6 +131,13 @@ var menu: Control
 var menu_card: Panel
 var options_card: Panel
 var options_button: Button
+var graphics_card: Panel
+var graphics_open: Button
+var graphics_controls: Dictionary = {}
+var graphics_feedback: Label
+var _graphics_labels: Dictionary = {}
+var graphics_settings_path := "user://graphics_settings.cfg"
+var _graphics := GRAPHICS.DEFAULTS.duplicate()
 var _playtest := PLAYTEST_REPORT.new()
 var _playtest_folder := PLAYTEST_REPORT.FOLDER
 var _playtest_button: Button
@@ -256,6 +264,8 @@ func _ready() -> void:
 	arena.open_world.commander_down.connect(_commander_reward)
 	_load_rewards()
 	_load_audio_settings()
+	_graphics = GRAPHICS.read(graphics_settings_path)
+	_apply_graphics()
 	if OS.has_feature("windows") and not OS.has_feature("editor"):
 		_install_playtest_stream()
 	_build_ui()
@@ -275,7 +285,7 @@ func _ready() -> void:
 			_browser_quality.step = 3
 		else:
 			_browser_quality.step = 2
-		get_viewport().scaling_3d_scale = _browser_quality.scale()
+		_apply_render_scale()
 	elif landing.is_equal_approx(arena.open_world.spawn_at_base()):
 		arena.open_world.warm_base()
 	else:
@@ -315,7 +325,7 @@ func _sync_zone() -> void:
 		return
 	current_range = next_zone
 	var outside := current_range in [ARENA.RangeId.ATRIUM,ARENA.RangeId.EXTERIOR,ARENA.RangeId.WORLD,ARENA.RangeId.RACETRACK]
-	player.camera.far = camera_clip_distance(outside,OS.has_feature("windows") and not OS.has_feature("web"))
+	_apply_camera_graphics(outside)
 	# Better depth precision at long optical ranges; preserve close indoor
 	# clearance for the first-person weapon and hands.
 	player.camera.near = 0.095 if outside else 0.045
@@ -559,6 +569,16 @@ func _input(event: InputEvent) -> void:
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_ESCAPE and is_instance_valid(clear_card) and clear_card.visible:
 		_close_clear_save()
+		get_viewport().set_input_as_handled()
+		return
+	# Retain the native Escape-to-close behavior of an open choice popup.
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_ESCAPE and is_instance_valid(graphics_card) and graphics_card.visible:
+		for option: OptionButton in graphics_controls.values():
+			if option.get_popup().visible:
+				option.get_popup().hide()
+				get_viewport().set_input_as_handled()
+				return
+		_close_graphics()
 		get_viewport().set_input_as_handled()
 		return
 	# Handle Escape before a focused slider can consume it as ui_cancel.
@@ -1036,7 +1056,7 @@ func _motorcycle_hit(_speed: float) -> void:
 	_update_score()
 
 func _update_browser_quality(delta: float) -> void:
-	if not OS.has_feature("web"):
+	if not OS.has_feature("web") or int(_graphics[&"resolution"])!=0:
 		return
 	var view := get_viewport()
 	if current_range not in [ARENA.RangeId.WORLD,ARENA.RangeId.EXTERIOR,ARENA.RangeId.ATRIUM,ARENA.RangeId.RACETRACK]:
@@ -1492,6 +1512,7 @@ func _replace_cleared_scene(fresh: PackedScene) -> void:
 	next.campaign_save_path=campaign_save_path
 	next.reward_save_path=reward_save_path
 	next.audio_settings_path=audio_settings_path
+	next.graphics_settings_path=graphics_settings_path
 	get_tree().change_scene_to_node(next)
 
 func _pause(on_death: bool) -> void:
@@ -1613,6 +1634,68 @@ func _save_settings() -> void:
 	for action: StringName in TOGGLE_CONTROLS:
 		config.set_value(&"controls",action,_control_toggles[action])
 	config.save(audio_settings_path)
+
+func _windows_graphics() -> bool:
+	return OS.has_feature("windows") and not OS.has_feature("web")
+
+func _apply_camera_graphics(outside: bool) -> void:
+	player.camera.far = GRAPHICS.outdoor_clip(int(_graphics[&"distance"]),_windows_graphics()) \
+		if outside else camera_clip_distance(false,_windows_graphics())
+
+func _apply_render_scale() -> void:
+	var choice := int(_graphics[&"resolution"])
+	if choice==0:
+		get_viewport().scaling_3d_scale = _browser_quality.scale() if OS.has_feature("web") else 1.0
+	else:
+		get_viewport().scaling_3d_scale = GRAPHICS.SCALES[choice]
+
+func _apply_graphics() -> void:
+	var native := _windows_graphics()
+	var distance := int(_graphics[&"distance"])
+	arena.open_world.set_graphics_horizon(GRAPHICS.horizon_radius(distance,native))
+	var shadow := int(_graphics[&"shadows"])
+	arena.set_sun_shadow_enabled(shadow==2 or (shadow==0 and not OS.has_feature("web")))
+	player.camera_motion = int(_graphics[&"camera_motion"])==1
+	if is_instance_valid(bike_view):
+		bike_view.set_mirrors_enabled(int(_graphics[&"mirrors"])==1)
+	_apply_camera_graphics(current_range in [ARENA.RangeId.ATRIUM,ARENA.RangeId.EXTERIOR,ARENA.RangeId.WORLD,ARENA.RangeId.RACETRACK])
+	_browser_quality.suspend()
+	_browser_timer = 0.0
+	_apply_render_scale()
+
+func _graphics_changed(index: int,key: StringName) -> void:
+	var value := GRAPHICS.normalize(key,index)
+	if _graphics.get(key)==value:
+		return
+	_graphics[key] = value
+	_apply_graphics()
+	var ok := GRAPHICS.write(graphics_settings_path,_graphics)
+	if ok:
+		_flush_web_save()
+	graphics_feedback.text = "Applied and saved." if ok else "Applied for this session. Could not save."
+
+func _open_graphics() -> void:
+	if not options_card.visible:
+		return
+	options_card.hide()
+	graphics_feedback.text = "3D quality only. Menus and the HUD stay sharp."
+	graphics_card.show()
+	graphics_controls[&"resolution"].grab_focus()
+
+func _close_graphics() -> void:
+	graphics_card.hide()
+	options_card.show()
+	graphics_open.grab_focus()
+
+func _reset_graphics() -> void:
+	_graphics = GRAPHICS.DEFAULTS.duplicate()
+	for key: StringName in graphics_controls:
+		graphics_controls[key].select(int(_graphics[key]))
+	_apply_graphics()
+	var ok := GRAPHICS.write(graphics_settings_path,_graphics)
+	if ok:
+		_flush_web_save()
+	graphics_feedback.text = "Graphics defaults restored." if ok else "Defaults restored for this session."
 
 func _open_options() -> void:
 	if playing or not menu.visible:
@@ -1888,7 +1971,10 @@ func _build_options() -> void:
 	options_card.add_theme_stylebox_override("panel",_style(Color("#0b1a25f4"),Color("#33586a"),16))
 	menu.add_child(options_card)
 	_dock(options_card,Vector2(0.5,0.5),Vector2(-250,-199),Vector2(500,398))
-	_place(_label(options_card,"OPTIONS",44),Vector2(29,18),Vector2(442,57))
+	_place(_label(options_card,"OPTIONS",44),Vector2(29,18),Vector2(280,57))
+	graphics_open = _menu_button(options_card,"GRAPHICS ›",Vector2(303,26),Vector2(166,43),false)
+	graphics_open.name = "OpenGraphics"
+	graphics_open.pressed.connect(_open_graphics)
 	_place(_label(options_card,"MASTER VOLUME",14,AQUA),Vector2(31,99),Vector2(265,24))
 	volume_value = _label(options_card,"%d%%" % _master_volume,15,GOLD)
 	volume_value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -1922,6 +2008,98 @@ func _build_options() -> void:
 	back.name = "OptionsBack"
 	back.pressed.connect(_close_options)
 	options_card.hide()
+	_build_graphics_options()
+
+func _build_graphics_options() -> void:
+	graphics_card = Panel.new()
+	graphics_card.name = "GraphicsOptions"
+	graphics_card.add_theme_stylebox_override("panel",_style(Color("#0b1a25f4"),Color("#33586a"),16))
+	menu.add_child(graphics_card)
+	_dock(graphics_card,Vector2(.5,.5),Vector2(-250,-199),Vector2(500,398))
+	_place(_label(graphics_card,"GRAPHICS",42),Vector2(29,18),Vector2(442,57))
+	var items := [
+		["3D RESOLUTION",["Auto (recommended)","60%","75%","90%","100%"]],
+		["TERRAIN DISTANCE",["Default","Short","Standard","Extended"]],
+		["SUN SHADOWS",["Platform default","Off","On"]],
+		["BIKE MIRRORS",["Off","Live"]],
+		["CAMERA MOTION",["Reduced","Standard"]],
+	]
+	for i in GRAPHICS.KEYS.size():
+		var key: StringName = GRAPHICS.KEYS[i]
+		var y := 88.0+float(i)*42.0
+		var label: String = items[i][0]
+		var title_label := _label(graphics_card,label,14,AQUA)
+		_graphics_labels[key] = title_label
+		_place(title_label,Vector2(30,y+6),Vector2(206,24))
+		var button := OptionButton.new()
+		button.name = "Graphics_"+String(key)
+		button.accessibility_name = label.to_lower().capitalize()
+		button.add_theme_font_size_override("font_size",15)
+		for title: String in items[i][1]:
+			button.add_item(title)
+		if key==&"distance" and not _windows_graphics():
+			button.set_item_disabled(3,true)
+			button.set_item_tooltip(3,"Extended terrain is for the Windows executable.")
+		var shown := int(_graphics[key])
+		if key==&"distance" and shown==3 and not _windows_graphics():
+			shown = 2
+		button.select(shown)
+		graphics_card.add_child(button)
+		_place(button,Vector2(245,y),Vector2(223,34))
+		button.item_selected.connect(_graphics_changed.bind(key))
+		graphics_controls[key] = button
+	graphics_feedback = _label(graphics_card,"3D quality only. Menus and the HUD stay sharp.",13,MUTED)
+	_place(graphics_feedback,Vector2(30,300),Vector2(440,25))
+	var reset := _menu_button(graphics_card,"RESET DEFAULTS",Vector2(29,333),Vector2(211,43),false)
+	reset.name = "GraphicsDefaults"
+	reset.pressed.connect(_reset_graphics)
+	var back := _menu_button(graphics_card,"BACK",Vector2(257,333),Vector2(212,43),false)
+	back.name = "GraphicsBack"
+	back.pressed.connect(_close_graphics)
+	graphics_card.hide()
+	get_viewport().size_changed.connect(_update_graphics_layout)
+	_update_graphics_layout()
+
+func _update_graphics_layout() -> void:
+	_layout_graphics_for(get_viewport().get_visible_rect().size)
+
+func _layout_graphics_for(visible_size: Vector2) -> void:
+	if not is_instance_valid(graphics_card):
+		return
+	var portrait := visible_size.y>visible_size.x
+	var height := 548.0 if portrait else 398.0
+	var stride := 64.0 if portrait else 42.0
+	var row_height := 61.0 if portrait else 34.0
+	var factor := clampf(visible_size.x*.92/500.0,1.0,2.15) if portrait else 1.0
+	_dock(graphics_card,Vector2(.5,.5),Vector2(-250,-height*.5),Vector2(500,height))
+	graphics_card.pivot_offset = Vector2(250,height*.5)
+	graphics_card.scale = Vector2.ONE*factor
+	# Scale the entry points as well; an oversized child menu alone is
+	# not usable on a tall touch screen.
+	for panel: Panel in [options_card,menu_card]:
+		panel.pivot_offset = panel.size*.5
+		panel.scale = Vector2.ONE*factor
+	for i in GRAPHICS.KEYS.size():
+		var key: StringName = GRAPHICS.KEYS[i]
+		var y := 88.0+i*stride
+		var label: Label = _graphics_labels[key]
+		var control: OptionButton = graphics_controls[key]
+		label.add_theme_font_size_override("font_size",18 if portrait else 14)
+		control.add_theme_font_size_override("font_size",20 if portrait else 15)
+		control.get_popup().add_theme_font_size_override("font_size",20 if portrait else 15)
+		if portrait:
+			control.get_popup().add_theme_constant_override("v_separation",24)
+		else:
+			control.get_popup().remove_theme_constant_override("v_separation")
+		_place(label,Vector2(30,y+(16 if portrait else 6)),Vector2(206,28))
+		_place(control,Vector2(245,y),Vector2(223,row_height))
+	graphics_feedback.add_theme_font_size_override("font_size",16 if portrait else 13)
+	var feedback_y := 423 if portrait else 300
+	_place(graphics_feedback,Vector2(30,feedback_y),Vector2(440,31))
+	var foot := 471 if portrait else 333
+	var foot_height := 61 if portrait else 43
+	_place(graphics_card.get_node("GraphicsDefaults"),Vector2(29,foot),Vector2(211,foot_height))
+	_place(graphics_card.get_node("GraphicsBack"),Vector2(257,foot),Vector2(212,foot_height))
 
 func _build_ui() -> void:
 	var layer := CanvasLayer.new()

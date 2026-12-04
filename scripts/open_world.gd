@@ -213,6 +213,7 @@ var _coarse_pending_steps: Dictionary = {}
 var _dirty_coarse: Dictionary = {}
 var _dirty_proxy_groups: Dictionary = {}
 var _coarse_focus := Vector2i(-999,-999)
+var _graphics_horizon := -1
 var _encounter_keys: Dictionary = {}
 var _frontier_patrol_seed := -1
 var _defeated: Dictionary = {}
@@ -1710,7 +1711,7 @@ func update_view(player_position: Vector3, ai_enabled: bool, landing_only := fal
 	if center != _focus:
 		_focus = center
 		if landing_only:
-			_prune_coarse(_coarse_key(center),horizon_group_radius(OS.has_feature("windows") and not OS.has_feature("web")))
+			_prune_coarse(_coarse_key(center),_effective_horizon_radius())
 		_stream_queue.clear()
 		for key: Vector2i in chunks.keys():
 			var diff: Vector2i = (key - center).abs()
@@ -1869,6 +1870,19 @@ func _coarse_key(cell: Vector2i) -> Vector2i:
 static func horizon_group_radius(native_windows: bool) -> int:
 	return WINDOWS_COARSE_RADIUS if native_windows else COARSE_RADIUS
 
+func _effective_horizon_radius() -> int:
+	return _graphics_horizon if _graphics_horizon>0 else horizon_group_radius(OS.has_feature("windows") and not OS.has_feature("web"))
+
+func set_graphics_horizon(groups: int) -> void:
+	var next := clampi(groups,1,WINDOWS_COARSE_RADIUS)
+	if next==_graphics_horizon:
+		return
+	_graphics_horizon = next
+	if _focus!=Vector2i(-999,-999):
+		_prune_coarse(_coarse_key(_focus),_graphics_horizon)
+	_coarse_queue.clear()
+	_coarse_focus = Vector2i(-999,-999)
+
 func _prune_coarse(group: Vector2i,horizon_radius: int) -> void:
 	for key: Vector2i in _coarse.keys():
 		var d: Vector2i = (key-group).abs()
@@ -1884,7 +1898,7 @@ func _prune_coarse(group: Vector2i,horizon_radius: int) -> void:
 			_coarse_pending_steps.erase(key)
 
 func _step_coarse(center: Vector2i) -> void:
-	var horizon_radius := horizon_group_radius(OS.has_feature("windows") and not OS.has_feature("web"))
+	var horizon_radius := _effective_horizon_radius()
 	var group := _coarse_key(center)
 	if group != _coarse_focus:
 		_coarse_focus = group
