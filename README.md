@@ -4,6 +4,13 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 69 (v0.69.0)
+
+- The marked western edge now curves into shallow coast and open water rather than running abruptly into the dry world limit.
+- The tutorial exit points to safe map travel back to Meridian, and Relay 24 no longer consumes the ladder grab when you back across its foot.
+- Fixed overlapping asphalt and lane paint at the old west Meridian merge without changing the road surface area or collision.
+- Trail ambience prepares in small slices instead of generating its whole loop during the first playable frame.
+
 ## Field Test 68 (v0.68.0)
 
 - Added an animated first-person torso and legs on foot, and a seated rider with sleeves connected to both the shoulders and handlebar grips.

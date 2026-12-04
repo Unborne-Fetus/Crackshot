@@ -1081,6 +1081,10 @@ func _set_atlas_open(value: bool) -> void:
 	arsenal.input_suspended = value or wheel_open
 	if value:
 		_update_atlas_waypoints()
+		# The signed tutorial return uses the ordinary Atlas travel route.
+		# Opening the map still never travels without a selection.
+		if arena.at_tutorial_return(player.global_position):
+			atlas.focus_unlocked_waypoint(MERIDIAN_WAYPOINT)
 	elif Input.is_action_pressed(&"fire"):
 		fire_release_needed = true
 		arsenal.active = false

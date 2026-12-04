@@ -109,6 +109,37 @@ func _run() -> void:
 	expect(game.player.global_position.is_equal_approx(game.arena.open_world.spawn_at_base()),"Meridian return works through the map")
 	for i in 16:
 		await physics_frame
+	# Reproduce the marked dead end of the east tutorial. M then Enter
+	# should use the unlocked Atlas waypoint instead of a new shortcut.
+	var mark := Vector3(107.44,96.95,-5280.19)
+	game.player.relocate_player(mark)
+	game._sync_zone()
+	game._apply_capture_state(1.0,true)
+	var original_shutter: Node3D = game.arena.tutorial_door
+	var sign: Label3D = game.arena.tutorial_room.get_node_or_null("TutorialReturnSign") as Label3D
+	expect(sign!=null and sign.text.contains("MERIDIAN ATRIUM"),"the marked end has a clear map return sign")
+	game.player.health = 63.0
+	game.player._regen_wait = 90.0
+	game._input(map_key)
+	expect(game.atlas.visible and game.player.global_position.is_equal_approx(mark),
+		"opening the end-of-tutorial map alone cannot move the player")
+	var confirm := InputEventKey.new()
+	confirm.physical_keycode = KEY_ENTER
+	confirm.pressed = true
+	game._input(confirm)
+	for frame in 90:
+		if not game.atlas.visible and not game.atlas.travel_loading:
+			break
+		await process_frame
+	expect(not game.atlas.visible and game.player.global_position.distance_to(game.arena.open_world.spawn_at_base())<.25,
+		"from the marked end M then Enter uses the real Meridian map return")
+	expect(is_equal_approx(game.player.health,63.0) and game.arsenal.magazines[2]==7
+		and game.arena.open_world.is_secured(3) and original_shutter==game.arena.tutorial_door,
+		"the tutorial map return preserves health, magazines and campaign progress, without replacing its gate")
+	game._input(map_key)
+	expect(game.atlas.visible and game.atlas._keyboard_selection<0,
+		"the ordinary Atlas still opens without a selected waypoint elsewhere")
+	game._set_atlas_open(false)
 	game.player.health=73.0
 	game._tick_autosave(game.AUTOSAVE_INTERVAL+.01)
 	expect(Save.read(FILE).health==73.0,"elapsed active time autosaves without pausing or pressing a button")

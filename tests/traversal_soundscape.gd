@@ -66,16 +66,28 @@ func _run() -> void:
 	root.add_child(bed)
 	bed.set_process(false)
 	bed.set_scene(AMBIENCE.Zone.INTERIOR,false)
-	check(bed._clips.is_empty(),"ambience is not started or rendered before gameplay")
+	check(not bed._lanes[0].voice.playing and not bed._lanes[1].voice.playing, "title preparation never starts ambience")
 	bed.set_scene(AMBIENCE.Zone.INTERIOR,true)
+	for i in 30:
+		bed._process(.016)
+		if bed._clips.has(AMBIENCE.Zone.INTERIOR):
+			break
 	bed._process(.7)
 	bed.set_scene(AMBIENCE.Zone.BASIN,true)
+	bed._process(.016)
+	check(bed._audible_scene==AMBIENCE.Zone.INTERIOR,"old ambience stays audible while the next zone prepares")
+	for i in 30:
+		bed._process(.016)
+		if bed._clips.has(AMBIENCE.Zone.BASIN):
+			break
 	bed._process(.15)
-	check(bed._clips.size()==2 and float(bed._lanes[0].gain)>0 and float(bed._lanes[1].gain)>0,"moving between areas crossfades both voices")
-	var indoor: AudioStreamWAV = bed._clips[AMBIENCE.Zone.INTERIOR]
-	var outdoor: AudioStreamWAV = bed._clips[AMBIENCE.Zone.BASIN]
-	check(indoor.data!=outdoor.data and indoor.loop_mode==AudioStreamWAV.LOOP_FORWARD,"the world beds are distinct seamless loop assets")
-	check(absi(outdoor.data.decode_s16(0)-outdoor.data.decode_s16(outdoor.data.size()-2))<2600,"loop endpoints transition without a sharp discontinuity")
+	var indoor := bed._clips.get(AMBIENCE.Zone.INTERIOR) as AudioStreamWAV
+	var outdoor := bed._clips.get(AMBIENCE.Zone.BASIN) as AudioStreamWAV
+	check(indoor!=null and outdoor!=null and float(bed._lanes[0].gain)>0 and float(bed._lanes[1].gain)>0,
+		"moving between areas crossfades both voices as soon as the next loop is ready")
+	if indoor!=null and outdoor!=null:
+		check(indoor.data!=outdoor.data and indoor.loop_mode==AudioStreamWAV.LOOP_FORWARD,"the world beds are distinct seamless loop assets")
+		check(absi(outdoor.data.decode_s16(0)-outdoor.data.decode_s16(outdoor.data.size()-2))<2600,"loop endpoints transition without a sharp discontinuity")
 	bed.set_scene(AMBIENCE.Zone.BASIN,false)
 	bed._process(.75)
 	check(is_zero_approx(float(bed._lanes[0].gain)) and is_zero_approx(float(bed._lanes[1].gain)),"pause ends both environmental voices")

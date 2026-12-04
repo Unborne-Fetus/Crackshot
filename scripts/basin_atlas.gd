@@ -44,6 +44,17 @@ func set_waypoints(points: Array) -> void:
 	queue_redraw()
 
 
+func focus_unlocked_waypoint(id: StringName) -> void:
+	for index in _waypoints.size():
+		var point := _waypoints[index]
+		if point.id==id and point.unlocked:
+			_keyboard_selection = index
+			_use_virtual_cursor = true
+			_cursor = _waypoint_screen(point,_map_rect())
+			queue_redraw()
+			return
+
+
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	visibility_changed.connect(_reset_pointer)

@@ -13,7 +13,7 @@ const FrontierLand = preload("res://scripts/frontier_landscape.gd")
 const FrontierOutposts = preload("res://scripts/frontier_outposts.gd")
 const FIELD_FINISH = preload("res://shaders/field_surfaces.gdshader")
 const WEB_INDEX_PATH := "res://generated/basin_index.bin"
-const WEB_INDEX_MAGIC := 0x42415341
+const WEB_INDEX_MAGIC := 0x42415342
 const WEB_INDEX_FIELDS := [&"_peak_bins",&"_basin_bins",&"_trail_bins",&"_site_bins",
 	&"_fort_cells",&"_fort_grade_bins",&"_fort_counts",&"_fort_tile_counts",&"_fort_original_counts",
 	&"_site_cells",&"_site_heights",&"_sign_links",&"_roads",&"_tunnels",&"_tunnel_bins",&"_tunnel_segments",
@@ -42,6 +42,11 @@ const WINDOWS_COARSE_RADIUS := COARSE_RADIUS*3
 const COARSE_RESOLUTION := 4
 const COARSE_CELLS := 10
 const WATER_LEVEL := -3.2
+const WEST_SHELF_CENTER := 505.0
+const WEST_SHELF_DEPTH_RANGE := 162.0
+const WEST_SHELF_END := 1450.0
+const OFFSHORE_WIDTH := 6400.0
+const OFFSHORE_SPAN := 2200.0
 const MOTORCYCLE_WADING_DEPTH := .75
 const ROAD_GRADE_BIN := 48.0
 const ROAD_GRADE_CORE := 17.0
@@ -50,7 +55,8 @@ const ROAD_MAX_GRADE := .17
 # Recorded paint convergences. Do not run polygon partitioning
 # across the whole world when only these small corridors need this repair.
 const ROAD_PAINT_JUNCTIONS := [Vector2(1.54,5922.17),Vector2(-2953.38,1101.92),
-	Vector2(5.08,5360.65),Vector2(1667.40,5504.42)]
+	Vector2(5.08,5360.65),Vector2(1667.40,5504.42),
+	Vector2(-365.03,5105.20)]
 const ROAD_PAINT_JUNCTION_RADIUS := 90.0
 # The road regrade displaced these legacy fixtures from their pavement.
 # Keep stable encounter ordinals; do not move unrelated service locations.
@@ -347,6 +353,7 @@ func initialize(yield_frames: bool=false) -> void:
 	for i in _growth_mesh.size():
 		_growth_faces.append(_growth_mesh[i].get_faces() if i<6 else _flora_species.trunks[i-6])
 	_build_boundaries()
+	_build_offshore_water()
 	base = MeridianBase.new()
 	base.position = _world(HUB_MAP,height_at(HUB_MAP))
 	add_child(base)
@@ -1480,8 +1487,18 @@ func _trail_distance(p: Vector2, key: Vector2i) -> float:
 		distance_sq = minf(distance_sq,p.distance_squared_to(nearest))
 	return sqrt(distance_sq)
 
+func _west_shelf_depth(p: Vector2) -> float:
+	var shore_distance := p.x+HALF
+	if shore_distance>WEST_SHELF_DEPTH_RANGE or p.y<0.0 or p.y>WEST_SHELF_END:
+		return 0.0
+	# Retain the authored island size and collision fail-safe. The reported
+	# stretch approaches a curved shore and deep water, not a dry dead end.
+	var taper := smoothstep(0.0,184.0,p.y)*(1.0-smoothstep(1050.0,WEST_SHELF_END,p.y))
+	var coast := (101.0 + sin((p.y-WEST_SHELF_CENTER)*.015)*15.0 + sin(p.y*.042)*4.4)*taper
+	return maxf(0.0,(coast-maxf(0.0,shore_distance))*.42)*taper
+
 func _water_depth(p: Vector2, key: Vector2i) -> float:
-	var depth := 0.0
+	var depth := _west_shelf_depth(p)
 	for basin: Vector4 in _basin_bins.get(key,_empty):
 		var q := (p-Vector2(basin.x,basin.y))/Vector2(basin.z,basin.w)
 		var r := q.length()+_noise.get_noise_2d(p.x*1.24+81.0,p.y*1.24)*0.12
@@ -2645,6 +2662,19 @@ func _add_box(body: StaticBody3D, size: Vector3) -> void:
 	bounds.size = size
 	s.shape = bounds
 	body.add_child(s)
+
+func _build_offshore_water() -> void:
+	# Decorative horizon starts exactly beyond the playable terrain. It is
+	# one flat, noncolliding surface with the same ocean shader as shore tiles.
+	var ocean := MeshInstance3D.new()
+	ocean.name = "WesternOffshoreWater"
+	var span := PlaneMesh.new()
+	span.size = Vector2(OFFSHORE_WIDTH,OFFSHORE_SPAN)
+	ocean.mesh = span
+	ocean.position = _world(Vector2(-HALF-OFFSHORE_WIDTH*.5,WEST_SHELF_CENTER),WATER_LEVEL)
+	ocean.material_override = _water_mat
+	ocean.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(ocean)
 
 func _build_boundaries() -> void:
 	# The four outer map limits are independent of the central base.

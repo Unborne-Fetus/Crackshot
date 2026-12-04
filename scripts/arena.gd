@@ -345,6 +345,13 @@ func zone_at(world_position: Vector3) -> int:
 		return RangeId.EXTERIOR
 	return RangeId.WORLD
 
+func at_tutorial_return(world_position: Vector3) -> bool:
+	if not is_instance_valid(tutorial_room):
+		return false
+	var at := tutorial_room.to_local(world_position)
+	return absf(at.x)<6.68 and at.y>=-.20 and at.y<LAB_ROOF_Y-LAB_ROOF_THICKNESS*.5 \
+		and at.z>=TUTORIAL_END_Z+.55 and at.z<TUTORIAL_END_Z+10.0
+
 func zone_targets(zone: int) -> Array[StaticBody3D]:
 	if zone == RangeId.PLATES:
 		return targets
@@ -931,7 +938,11 @@ HOLD F BEHIND A GUARD OR AIM DOWN FROM ABOVE\nTAP F FOR MELEE    5 KILLS CHARGE 
 	_spawn_tutorial_robot(Vector3(-4.32, 0.07, -130.6), 115, 6.0, -132.0, -117.0, 15.2)
 	_spawn_tutorial_robot(Vector3(3.45, 0.07, -131.2), 145, 7.0, -132.0, -117.0, 15.5)
 	_solid("Tutorial end pressure bulkhead",Vector3(14.15,6.7,0.62),Vector3(0,3.29,END+0.24),"slate")
-	_label("DRILLS COMPLETE  /  RETURN TO ATRIUM",Vector3(0,4.49,END+0.57),"#defff3",40,0.011)
+	_label("DRILLS COMPLETE",Vector3(0,3.55,END+0.59),"#defff3",47,0.012)
+	var return_sign := _label("RETURN TO MERIDIAN ATRIUM",Vector3(0,2.65,END+0.59),"#9dffeb",45,0.012)
+	return_sign.name = "TutorialReturnSign"
+	_label("OPEN FIELD MAP [M]  /  SELECT MERIDIAN ATRIUM",Vector3(0,1.94,END+0.59),"#ffe0a8",31,0.011)
+	_label("PRESS ENTER OR SELECT THE MARKER",Vector3(0,1.33,END+0.59),"#defff3",27,0.010)
 
 func _tutorial_entry_shutter(z: float) -> void:
 	for side: float in [-1.0,1.0]:

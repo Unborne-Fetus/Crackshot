@@ -136,6 +136,7 @@ func clear_stance_input() -> void:
 	_sprint_latched = false
 const LADDER_SPEED := 9.1
 const LADDER_MOUNT_RANGE := 1.45
+const LADDER_FOOT_CLEARANCE := .025
 var is_ladder_climbing := false
 var ladder_climb_axis := 0.0
 var _relay_ladder: Marker3D
@@ -874,6 +875,10 @@ func _tick_relay_ladder(delta: float, axes: Vector2, wish: Vector3) -> bool:
 			var distance := Vector2(offset.x,offset.z).length_squared()
 			if distance>best or offset.y<-.34 or offset.y>rise+.72:
 				continue
+			# Backing past the bottom is just walking. Mounting to descend
+			# here would immediately dismount and lock out the next climb.
+			if axes.y>0.0 and offset.y<=LADDER_FOOT_CLEARANCE:
+				continue
 			var toward := Vector3(-offset.x,0,-offset.z)
 			if toward.length_squared()>.05 and wish.dot(toward.normalized())<.18 and offset.y<rise-.8:
 				continue
@@ -918,7 +923,7 @@ func _tick_relay_ladder(delta: float, axes: Vector2, wish: Vector3) -> bool:
 	# Mounting from the summit must clear the deck before moving down.
 	if align.length()>.24 and global_position.y>=top-.08 and up<0.0:
 		up=0.0
-	if up<0.0 and global_position.y<=base.y+.025:
+	if up<0.0 and global_position.y<=base.y+LADDER_FOOT_CLEARANCE:
 		_leave_relay_ladder()
 		velocity = wish*2.6
 		return false
