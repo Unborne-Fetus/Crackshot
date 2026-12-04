@@ -437,6 +437,66 @@ func _fit_text(font: Font, label: String, width: float, point_size: int) -> Stri
 			return candidate
 	return ""
 
+func _label_obstacles(map: Rect2,player_at: Vector2,ui: float) -> Array[Rect2]:
+	var blocked: Array[Rect2] = []
+	for site: Array in World.POIS:
+		blocked.append(Rect2(_screen(site[1],map)-Vector2.ONE*9.0*ui,Vector2.ONE*18.0*ui))
+	for point: Dictionary in _waypoints:
+		blocked.append(Rect2(_waypoint_screen(point,map)-Vector2.ONE*11.5*ui,Vector2.ONE*23.0*ui))
+	var player := player_at.clamp(Vector2(-World.HALF,0),Vector2(World.HALF,World.SIDE_METERS))
+	blocked.append(Rect2(_screen(player,map)-Vector2.ONE*11.0*ui,Vector2.ONE*22.0*ui))
+	if navigation_pin.is_finite():
+		var pin := _screen(navigation_pin,map)
+		blocked.append(Rect2(pin+Vector2(-8,-17)*ui,Vector2(46,26)*ui) if pin.x<map.end.x-34*ui
+			else Rect2(pin+Vector2(-34,-17)*ui,Vector2(43,26)*ui))
+	# North indicator and imperial scale stay readable, including coastal labels.
+	blocked.append(Rect2(map.end.x-28.0*ui,map.position.y+8.0*ui,25.0*ui,23.0*ui))
+	var mile := map.size.x*1609.344/World.SIDE_METERS
+	blocked.append(Rect2(map.end.x-mile-16.0*ui,map.end.y-40.0*ui,mile+9.0*ui,31.0*ui))
+	return blocked
+
+
+func _site_labels(map: Rect2,player_at: Vector2,font: Font,ui: float) -> Array[Dictionary]:
+	var labels: Array[Dictionary] = []
+	if map.size.x/ui<500.0:
+		return labels
+	var usable := map.grow(-4.0)
+	var blocked := _label_obstacles(map,player_at,ui)
+	var sources: Array[int] = []
+	for index in World.POIS.size():
+		var data: Array = World.POIS[index]
+		if index==World.HUB_SITE or data[2]=="village" or player_at.distance_squared_to(data[1])<1300.0*1300.0:
+			sources.append(index)
+	sources.sort_custom(func(a: int,b: int) -> bool:
+		if a==World.HUB_SITE or b==World.HUB_SITE:
+			return a==World.HUB_SITE and b!=World.HUB_SITE
+		var first := player_at.distance_squared_to(World.POIS[a][1])
+		var second := player_at.distance_squared_to(World.POIS[b][1])
+		return a<b if first==second else first<second)
+	var ascent := font.get_ascent(11)
+	var height := font.get_height(11)
+	for index: int in sources:
+		var site: Array = World.POIS[index]
+		var center := _screen(site[1],map)
+		var caption := str(site[0]).capitalize()
+		var w := font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,11).x
+		var right := Vector2(15,-height*.5)
+		var left := Vector2(-w-15,-height*.5)
+		var prefer_right := center.x<map.get_center().x
+		var offsets: Array[Vector2] = [right if prefer_right else left,left if prefer_right else right]
+		offsets.append_array([Vector2(-w*.5,-height-15),Vector2(-w*.5,15),
+			Vector2(11,-height-12),Vector2(-w-11,-height-12),Vector2(11,12),Vector2(-w-11,12),
+			Vector2(-w*.5,-height-29),Vector2(-w*.5,29),Vector2(-w*.28,-height-34),Vector2(-w*.75,31)])
+		for offset in offsets:
+			var caption_box := Rect2(center+offset,Vector2(w,height)).grow(3.0)
+			if not usable.encloses(caption_box) or blocked.any(func(zone: Rect2) -> bool: return zone.intersects(caption_box)):
+				continue
+			labels.append({"site":index,"text":caption,"point":center+offset+Vector2(0,ascent),"box":caption_box,"center":center})
+			blocked.append(caption_box)
+			break
+	return labels
+
+
 func _draw() -> void:
 	if not is_instance_valid(terrain) or not is_instance_valid(actor) or size.y < 230.0 or size.x < 80.0:
 		return
@@ -511,17 +571,19 @@ func _draw() -> void:
 			draw_set_transform(center,PI*.25,Vector2.ONE*ui)
 			draw_rect(Rect2(-3.0, -3.0, 6.0, 6.0), AMBER)
 			draw_set_transform(Vector2.ZERO)
-		if side/ui >= 500.0 and (index==World.HUB_SITE or is_village or at.distance_to(player_at) < 1300.0):
-			var words: String = data[0].capitalize()
-			var right := center.x < map.end.x - 125.0
-			var name_width := font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
-			var label_at := center + Vector2(8 if right else -name_width - 8.0, 5)
-			draw_string_outline(font, label_at, words, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 4, Color("#102128"))
-			draw_string(font, label_at, words, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, INK)
 		var distance := at.distance_to(player_at)
 		if distance < nearest_distance:
 			nearest_distance = distance
 			nearest = data[0].capitalize()
+	for label: Dictionary in _site_labels(map,player_at,font,ui):
+		var anchor: Vector2 = label.center
+		var box: Rect2 = label.box
+		var end := anchor.clamp(box.position,box.end)
+		if end.distance_squared_to(anchor)>22.0*22.0:
+			var begin := anchor+anchor.direction_to(end)*9.0
+			draw_dashed_line(begin,end,Color("#b9c5ceaa"),1.0,3.0,true,true)
+		draw_string_outline(font,label.point,label.text,HORIZONTAL_ALIGNMENT_LEFT,-1,11,4,Color("#102128"))
+		draw_string(font,label.point,label.text,HORIZONTAL_ALIGNMENT_LEFT,-1,11,INK)
 	var fort: int = terrain.fort_index_at(player_at)
 	if fort>=0:
 		nearest = String(World.POIS[fort][0]).capitalize()+" / Fortress"

@@ -3,6 +3,7 @@ extends SceneTree
 const Atlas := preload("res://scripts/basin_atlas.gd")
 const World := preload("res://scripts/open_world.gd")
 const Route := preload("res://scripts/atlas_route.gd")
+const Towers := preload("res://scripts/waypoint_towers.gd")
 var failures := 0
 var travels: Array[StringName] = []
 
@@ -135,6 +136,30 @@ func _run() -> void:
 		and atlas._cursor==tap.position and travels.size()==2,"a first tap snaps a named landmark pin, never an accidental fast travel")
 	atlas._update_route_preview(World.HUB_MAP,atlas._map_rect())
 	expect(atlas._route_preview.size()>1,"a real Farlight pin previews actual Basin road spans from Meridian")
+	# At desktop scale the old two-way label placement allowed Farlight's
+	# caption to cover Molten Observatory's icon, and vice versa.
+	atlas.size = Vector2(1152,750)
+	var towers := Towers.new()
+	towers.setup(terrain)
+	atlas.set_waypoints(towers.records())
+	var label_map := atlas._map_rect()
+	var font := ThemeDB.fallback_font
+	var coverage := atlas._label_obstacles(label_map,colony,1.0)
+	var labels := atlas._site_labels(label_map,colony,font,1.0)
+	var named: Array[int] = []
+	for label: Dictionary in labels:
+		var place: Rect2 = label["box"]
+		named.append(label["site"])
+		expect(label_map.encloses(place) and not coverage.any(func(zone: Rect2) -> bool: return zone.intersects(place)),
+			"map label stays inside the map and clears markers, scale, and prior captions")
+		coverage.append(place)
+	expect(19 in named and 23 in named and World.HUB_SITE in named,
+		"both formerly overlapping landmarks and Meridian still get captions")
+	expect(atlas._pointer_target(atlas._screen(colony,label_map)).y==23,
+		"relocating a printed name does not move its landmark hit test")
+	atlas.set_waypoints([online,nearby])
+	towers.free()
+	atlas.size = Vector2(1152,2045)
 	var local_road_hint := false
 	for station: Vector2 in points:
 		var route_at := Vector3(station.x,0,World.NORTH-station.y)
