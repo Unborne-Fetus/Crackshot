@@ -1681,6 +1681,7 @@ func _apply_graphics() -> void:
 	var native := _windows_graphics()
 	var distance := int(_graphics[&"distance"])
 	arena.open_world.set_graphics_horizon(GRAPHICS.horizon_radius(distance,native))
+	arena.open_world.set_graphics_ground_foliage(int(_graphics[&"ground_foliage"]))
 	var shadow := int(_graphics[&"shadows"])
 	arena.set_sun_shadow_enabled(shadow==2 or (shadow==0 and not OS.has_feature("web")))
 	player.camera_motion = int(_graphics[&"camera_motion"])==1
@@ -2014,7 +2015,7 @@ func _build_options() -> void:
 	options_card.name = "OptionsCard"
 	options_card.add_theme_stylebox_override("panel",_style(Color("#0b1a25f4"),Color("#33586a"),16))
 	menu.add_child(options_card)
-	_dock(options_card,Vector2(0.5,0.5),Vector2(-250,-199),Vector2(500,398))
+	_dock(options_card,Vector2(0.5,0.5),Vector2(-250,-220),Vector2(500,440))
 	_place(_label(options_card,"OPTIONS",44),Vector2(29,18),Vector2(280,57))
 	graphics_open = _menu_button(options_card,"GRAPHICS ›",Vector2(303,26),Vector2(166,43),false)
 	graphics_open.name = "OpenGraphics"
@@ -2075,6 +2076,7 @@ func _build_graphics_options() -> void:
 		["TERRAIN DISTANCE",["Default","Short","Standard","Extended"]],
 		["SUN SHADOWS",["Platform default","Off","On"]],
 		["BIKE MIRRORS",["Off","Live"]],
+		["GROUND FOLIAGE",["Full","Reduced","Sparse"]],
 		["CAMERA MOTION",["Reduced","Standard"]],
 	]
 	for i in GRAPHICS.KEYS.size():
@@ -2093,17 +2095,19 @@ func _build_graphics_options() -> void:
 		if key==&"distance" and not _windows_graphics():
 			button.set_item_disabled(3,true)
 			button.set_item_tooltip(3,"Extended terrain is for the Windows executable.")
+		if key==&"ground_foliage":
+			button.tooltip_text = "Draw fewer small plants without changing solid trees or the map."
 		graphics_card.add_child(button)
 		_place(button,Vector2(245,y),Vector2(223,34))
 		button.item_selected.connect(_graphics_changed.bind(key))
 		graphics_controls[key] = button
 	_sync_graphics_choices()
 	graphics_feedback = _label(graphics_card,"3D quality only. Menus and the HUD stay sharp.",13,MUTED)
-	_place(graphics_feedback,Vector2(30,300),Vector2(440,25))
-	var reset := _menu_button(graphics_card,"RESET DEFAULTS",Vector2(29,333),Vector2(211,43),false)
+	_place(graphics_feedback,Vector2(30,342),Vector2(440,25))
+	var reset := _menu_button(graphics_card,"RESET DEFAULTS",Vector2(29,375),Vector2(211,43),false)
 	reset.name = "GraphicsDefaults"
 	reset.pressed.connect(_reset_graphics)
-	var back := _menu_button(graphics_card,"BACK",Vector2(257,333),Vector2(212,43),false)
+	var back := _menu_button(graphics_card,"BACK",Vector2(257,375),Vector2(212,43),false)
 	back.name = "GraphicsBack"
 	back.pressed.connect(_close_graphics)
 	graphics_card.hide()
@@ -2117,10 +2121,10 @@ func _layout_graphics_for(visible_size: Vector2) -> void:
 	if not is_instance_valid(graphics_card):
 		return
 	var portrait := visible_size.y>visible_size.x
-	var height := 548.0 if portrait else 398.0
+	var height := 612.0 if portrait else 440.0
 	var stride := 64.0 if portrait else 42.0
 	var row_height := 61.0 if portrait else 34.0
-	var factor := clampf(visible_size.x*.92/500.0,1.0,2.15) if portrait else 1.0
+	var factor := clampf(minf(visible_size.x*.92/500.0,visible_size.y*.92/height),1.0,2.15) if portrait else 1.0
 	_dock(graphics_card,Vector2(.5,.5),Vector2(-250,-height*.5),Vector2(500,height))
 	graphics_card.pivot_offset = Vector2(250,height*.5)
 	graphics_card.scale = Vector2.ONE*factor
@@ -2141,9 +2145,9 @@ func _layout_graphics_for(visible_size: Vector2) -> void:
 		_place(label,Vector2(30,y+(16 if portrait else 6)),Vector2(206,28))
 		_place(control,Vector2(245,y),Vector2(223,row_height))
 	graphics_feedback.add_theme_font_size_override("font_size",16 if portrait else 13)
-	var feedback_y := 423 if portrait else 300
+	var feedback_y := 487 if portrait else 342
 	_place(graphics_feedback,Vector2(30,feedback_y),Vector2(440,31))
-	var foot := 471 if portrait else 333
+	var foot := 535 if portrait else 375
 	var foot_height := 61 if portrait else 43
 	_place(graphics_card.get_node("GraphicsDefaults"),Vector2(29,foot),Vector2(211,foot_height))
 	_place(graphics_card.get_node("GraphicsBack"),Vector2(257,foot),Vector2(212,foot_height))

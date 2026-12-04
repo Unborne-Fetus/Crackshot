@@ -1,6 +1,8 @@
 extends SceneTree
 const Game := preload("res://main.tscn")
 const Graphics := preload("res://scripts/graphics_preferences.gd")
+const World := preload("res://scripts/open_world.gd")
+const Flora := preload("res://scripts/basin_flora.gd")
 var failures := 0
 
 func _initialize() -> void:
@@ -25,10 +27,30 @@ func _fixture(stub: String) -> Node:
 	root.add_child(game)
 	return game
 
+func _ground_batches(tile: Node3D) -> Array[MultiMeshInstance3D]:
+	var all: Array[MultiMeshInstance3D] = []
+	for title: String in Flora.GROUND_NAMES:
+		var node := tile.get_node_or_null(title.replace(" ","")) as MultiMeshInstance3D
+		if is_instance_valid(node):
+			all.append(node)
+	return all
+
 func _run() -> void:
 	var stub := "user://test-graphics-%d"%Time.get_ticks_usec()
 	var g := _fixture(stub)
 	check(g._graphics==Graphics.DEFAULTS,"a new profile preserves existing defaults")
+	var world: World = g.arena.open_world
+	var sample := world._cell(Vector2(-3350,1430))
+	world._ensure_chunk(sample)
+	var tile: Node3D = world.chunks[sample]
+	var existing := _ground_batches(tile)
+	check(not existing.is_empty(),"the ground foliage setting is tested on a populated Basin tile")
+	var initial := 0
+	var collision: Array = tile.get_meta(&"growth_collision",[]).duplicate(true)
+	for batch in existing:
+		initial += batch.multimesh.instance_count
+		check(batch.multimesh.visible_instance_count==-1 and batch.visibility_range_end==184.0,
+			"old/default settings keep the full appearance")
 	g.options_button.pressed.emit()
 	g.graphics_open.pressed.emit()
 	check(g.graphics_card.visible and not g.options_card.visible and not g.playing,
@@ -40,6 +62,8 @@ func _run() -> void:
 	var resolution: OptionButton = g.graphics_controls[&"resolution"]
 	check(g.graphics_card.scale.x>2.0 and resolution.size.y>=60.0 and g.graphics_profile.size.y>=60.0
 		and g.options_card.scale.x==g.graphics_card.scale.x,"portrait options enlarge the entry point, choices and touch rows")
+	g._layout_graphics_for(Vector2(1152,1180))
+	check(g.graphics_card.size.y*g.graphics_card.scale.y<=1180.0,"short portrait keeps the added setting and Back button on-screen")
 	g._layout_graphics_for(Vector2(1280,720))
 	check(g.graphics_card.scale.is_equal_approx(Vector2.ONE) and is_equal_approx(resolution.size.y,34.0),
 		"rotating back restores ordinary desktop layout")
@@ -47,8 +71,28 @@ func _run() -> void:
 	choose(g,&"distance",1)
 	choose(g,&"shadows",1)
 	choose(g,&"mirrors",0)
+	choose(g,&"ground_foliage",2)
 	choose(g,&"camera_motion",0)
 	check(g.graphics_profile.selected==1,"matching manual renderer choices show the performance preset despite reduced motion")
+	var visible := 0
+	for batch in existing:
+		visible += batch.multimesh.visible_instance_count
+		check(batch.visibility_range_end==105.0,"Sparse shrinks the draw radius for loaded plants")
+	check(initial>12 and visible<initial*.55 and world.chunks[sample]==tile
+		and tile.get_meta(&"growth_collision")==collision,
+		"Sparse reduces instances in place and leaves terrain and solid growth unchanged")
+	var another := world._cell(Vector2(3020,2930))
+	world._ensure_chunk(another)
+	var newly_loaded := _ground_batches(world.chunks[another])
+	check(not newly_loaded.is_empty(),"another populated terrain tile streams with the existing setting")
+	for batch in newly_loaded:
+		check(batch.visibility_range_end==105.0 and batch.multimesh.visible_instance_count>0,
+			"new chunks inherit the saved foliage density")
+	choose(g,&"ground_foliage",0)
+	for batch in existing:
+		check(batch.multimesh.visible_instance_count==-1 and batch.visibility_range_end==184.0,
+			"switching back reveals the same original placements without a reload")
+	choose(g,&"ground_foliage",2)
 	choose(g,&"resolution",1)
 	check(g.graphics_profile.selected==Graphics.CUSTOM_PROFILE,"unmatched individual choices show Custom")
 	g.graphics_profile.select(1)
@@ -68,7 +112,7 @@ func _run() -> void:
 	check(Graphics.profile(3,true)[&"distance"]==3 and Graphics.profile(3,false)[&"distance"]==2,
 		"the Detail preset requests extended terrain only on native Windows")
 	var saved := Graphics.read(stub+".graphics")
-	check(saved[&"resolution"]==2 and saved[&"distance"]==1 and saved[&"mirrors"]==0
+	check(saved[&"resolution"]==2 and saved[&"distance"]==1 and saved[&"mirrors"]==0 and saved[&"ground_foliage"]==2
 		and not FileAccess.file_exists(stub+".run"),"graphics save is separate from the campaign")
 	var esc := InputEventKey.new()
 	esc.physical_keycode = KEY_ESCAPE
@@ -85,7 +129,7 @@ func _run() -> void:
 	g.graphics_profile.select(2)
 	g.graphics_profile.item_selected.emit(2)
 	check(g._graphics[&"distance"]==2 and is_equal_approx(root.scaling_3d_scale,.90)
-		and not g.player.camera_motion and Graphics.read(stub+".graphics")[&"camera_motion"]==0,
+		and g._graphics[&"ground_foliage"]==1 and not g.player.camera_motion and Graphics.read(stub+".graphics")[&"camera_motion"]==0,
 		"Balanced applies and saves together without resetting reduced camera motion")
 	g.graphics_card.get_node("GraphicsDefaults").pressed.emit()
 	check(g._graphics==Graphics.DEFAULTS and Graphics.read(stub+".graphics")==Graphics.DEFAULTS

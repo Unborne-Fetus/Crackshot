@@ -296,6 +296,10 @@ var _lamp: StandardMaterial3D
 var _trail_mat: StandardMaterial3D
 const BasinFlora = preload("res://scripts/basin_flora.gd")
 var _flora_species := BasinFlora.new()
+const UNDERGROWTH_RATIOS := [1.0,.66,.38]
+const UNDERGROWTH_RANGES := [184.0,145.0,105.0]
+var _undergrowth_quality := 0
+
 var _undergrowth_mesh: Array[Mesh] = []
 var _growth_mesh: Array[Mesh] = []
 var _growth_faces: Array[PackedVector3Array] = []
@@ -353,6 +357,7 @@ func initialize(yield_frames: bool=false) -> void:
 	_liner_mesh.material = liner
 	_water_mat = ShaderMaterial.new()
 	_water_mat.shader = preload("res://shaders/basin_water.gdshader")
+
 	_wood = _mat(Color("#6f5265"),0.95)
 	_stone = _mat(Color("#55425b"),0.95)
 	_roof = _mat(Color("#382c50"),0.84)
@@ -2575,6 +2580,25 @@ func _growth_clearance(q: Vector2, clearance: float) -> bool:
 			return false
 	return true
 
+func set_graphics_ground_foliage(level: int) -> void:
+	var next := clampi(level,0,UNDERGROWTH_RATIOS.size()-1)
+	if _undergrowth_quality==next:
+		return
+	_undergrowth_quality = next
+	for tile: Node3D in chunks.values():
+		for label: String in BasinFlora.GROUND_NAMES:
+			var batch := tile.get_node_or_null(label.replace(" ","")) as MultiMeshInstance3D
+			if is_instance_valid(batch):
+				_style_ground_foliage(batch)
+
+func _style_ground_foliage(batch: MultiMeshInstance3D) -> void:
+	# Never regenerate tiles or touch solid canopy transforms. Only
+	# noncolliding understory budgets change, including in loaded chunks.
+	var instances := batch.multimesh.instance_count
+	batch.multimesh.visible_instance_count = -1 if _undergrowth_quality==0 else mini(instances,ceili(instances*UNDERGROWTH_RATIOS[_undergrowth_quality]))
+	batch.visibility_range_end = UNDERGROWTH_RANGES[_undergrowth_quality]
+	batch.visibility_range_end_margin = 22.0
+
 func _foliage(holder: Node3D,key: Vector2i,p: Vector2) -> void:
 	_rng.seed = 9373 + key.x*741191 + key.y*18017
 	var variants: Array = []
@@ -2667,8 +2691,7 @@ func _foliage(holder: Node3D,key: Vector2i,p: Vector2) -> void:
 		_batch(holder,title,_undergrowth_mesh[i],ground[i],ground_tint[i])
 		var cluster := holder.get_node_or_null(title) as MultiMeshInstance3D
 		if cluster != null:
-			cluster.visibility_range_end = 184.0
-			cluster.visibility_range_end_margin = 22.0
+			_style_ground_foliage(cluster)
 	holder.set_meta(&"growth_collision",solids)
 	holder.set_meta(&"flora_canopy_count",major_count)
 	holder.set_meta(&"flora_understory_count",understory_count)
@@ -2741,14 +2764,18 @@ func _add_box(body: StaticBody3D, size: Vector3) -> void:
 
 func _build_offshore_water() -> void:
 	# Decorative horizon starts exactly beyond the playable terrain. It is
-	# one flat, noncolliding surface with the same ocean shader as shore tiles.
+	# one flat, noncolliding surface with the same waves and near color as shore tiles.
 	var ocean := MeshInstance3D.new()
 	ocean.name = "WesternOffshoreWater"
 	var span := PlaneMesh.new()
 	span.size = Vector2(OFFSHORE_WIDTH,OFFSHORE_SPAN)
 	ocean.mesh = span
 	ocean.position = _world(Vector2(-HALF-OFFSHORE_WIDTH*.5,WEST_SHELF_CENTER),WATER_LEVEL)
-	ocean.material_override = _water_mat
+	var offshore := ShaderMaterial.new()
+	offshore.shader = preload("res://shaders/basin_offshore_water.gdshader")
+	offshore.set_shader_parameter(&"offshore_bounds",Vector4(-HALF-OFFSHORE_WIDTH,-HALF,
+		NORTH-WEST_SHELF_CENTER-OFFSHORE_SPAN*.5,NORTH-WEST_SHELF_CENTER+OFFSHORE_SPAN*.5))
+	ocean.material_override = offshore
 	ocean.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(ocean)
 

@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 88 (v0.88.0)
+
+- Options → Graphics includes Full, Reduced and Sparse ground foliage. Only small decorative plants change; terrain, solid trees, and progress are unaffected.
+- The western offshore horizon fades into the sky instead of stopping at a bright, stepped edge. The shoreline and playable water keep their existing look and collision.
+
 ## Field Test 87 (v0.87.0)
 
 - Installed real foundations under nine elevated floors at Vesper Hive, Brine Vault, Umber Harvest, Cinder Nest and Twin Vesicles. Existing floors and road approaches are unchanged.
