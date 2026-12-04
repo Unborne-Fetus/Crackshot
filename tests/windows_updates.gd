@@ -12,6 +12,22 @@ func _initialize() -> void:
 	}
 	var response := {"tag_name": "v0.19.1", "draft": false, "prerelease": false, "assets": [asset]}
 	var passed := Updates.release_version(response) == "0.19.1"
+	var change := {
+		"name":"Crackshot-Windows-x64-from-v0.19.0.patch",
+		"state":"uploaded","digest":"sha256:"+"b".repeat(64),"size":65536,
+		"browser_download_url":"https://github.com/Unborne-Fetus/Crackshot/releases/download/v0.19.1/Crackshot-Windows-x64-from-v0.19.0.patch"
+	}
+	response.assets.append(change)
+	var full := Updates.release_asset(response)
+	passed = passed and Updates.delta_asset(response,"0.19.0",full).get("size")==65536
+	passed = passed and Updates.delta_asset(response,"0.18.0",full).is_empty()
+	change.size = full.size
+	passed = passed and Updates.delta_asset(response,"0.19.0",full).is_empty()
+	change.size = 65536
+	change.browser_download_url = "https://example.org/not-the-verified-release"
+	passed = passed and Updates.delta_asset(response,"0.19.0",full).is_empty()
+	response.assets.pop_back()
+
 	passed = passed and Updates.is_newer("0.19.0", "0.9.0")
 	passed = passed and Updates.is_newer("1.0.0", "0.500.70")
 	passed = passed and not Updates.is_newer("0.19.1", "0.19.1")

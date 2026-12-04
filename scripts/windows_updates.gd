@@ -3,10 +3,13 @@ extends Node
 ## The running portable executable is swapped only after the player closes it.
 signal update_staged(version: String)
 
+const Delta := preload("res://scripts/windows_delta.gd")
+
 enum State { IDLE, CHECKING, DOWNLOADING, VERIFYING, READY, APPLYING }
 const API := "https://api.github.com/repos/Unborne-Fetus/Crackshot/releases/latest"
 const CHANNEL := "https://github.com/Unborne-Fetus/Crackshot/releases/download/"
 const ASSET := "Crackshot-Windows-x64.exe"
+const PATCH_FILE := "delta.patch"
 const APPLY := "--crackshot-apply-update"
 const CLEAN := "--crackshot-clean-update"
 const RESULT := "user://windows-update-result.txt"
@@ -24,6 +27,8 @@ var _auto_canceled := false
 var _offer: Dictionary = {}
 var _token := ""
 var _redirected := false
+var _patch: Dictionary = {}
+var _using_patch := false
 
 func bind_button(button: Button,current_version: String) -> void:
 	_button = button
@@ -158,7 +163,7 @@ static func _remove_verified_previous(installed: String,token: String,old_sha: S
 
 func _process(_delta: float) -> void:
 	if _state==State.DOWNLOADING and is_instance_valid(_request):
-		var percentage := clampi(floori(100.0*_request.get_downloaded_bytes()/float(_offer.size)),0,100)
+		var percentage := clampi(floori(100.0*_request.get_downloaded_bytes()/float(_patch.size if _using_patch else _offer.size)),0,100)
 		var label := "UPDATE %d%% / CANCEL"%percentage
 		if _button.text!=label:
 			_status(label)
@@ -168,7 +173,7 @@ func _process(_delta: float) -> void:
 		if verified:
 			_mark_staged()
 		else:
-			_fail("DOWNLOAD NOT VERIFIED / RETRY")
+			_download_fallback("DOWNLOAD NOT VERIFIED / RETRY")
 
 func _show_result() -> void:
 	if _state!=State.IDLE:
@@ -188,7 +193,9 @@ func _complete(result: int,code: int,headers: PackedStringArray,body: PackedByte
 		if result!=HTTPRequest.RESULT_SUCCESS or code!=200:
 			_fail("CHECK FAILED / RETRY")
 			return
-		_offer = release_asset(JSON.parse_string(body.get_string_from_utf8()))
+		var release: Variant = JSON.parse_string(body.get_string_from_utf8())
+		_offer = release_asset(release)
+		_patch = delta_asset(release,_current,_offer)
 		if _offer.is_empty():
 			_fail("NO VERIFIED RELEASE / RETRY")
 		elif not is_newer(_offer.version,_current):
@@ -206,33 +213,66 @@ func _complete(result: int,code: int,headers: PackedStringArray,body: PackedByte
 				_download.call_deferred(location)
 				return
 		if result!=HTTPRequest.RESULT_SUCCESS or code!=200:
-			_fail("DOWNLOAD FAILED / RETRY")
+			_download_fallback("DOWNLOAD FAILED / RETRY")
 			return
 		_state = State.VERIFYING
 		_status("VERIFYING UPDATE…",true)
 		_verifier = Thread.new()
-		if _verifier.start(verified_binary.bind(_stage(_token).path_join(ASSET),_offer.size,_offer.sha))!=OK:
+		var stage := _stage(_token)
+		var verify := verified_binary.bind(stage.path_join(ASSET),_offer.size,_offer.sha)
+		if _using_patch:
+			verify = _verify_delta.bind(OS.get_executable_path(),stage,_patch.size,_patch.sha,_offer.size,_offer.sha)
+		if _verifier.start(verify)!=OK:
 			_verifier = null
-			_fail("CANNOT VERIFY UPDATE / RETRY")
+			_download_fallback("CANNOT VERIFY UPDATE / RETRY")
 
 func _begin_download() -> void:
 	_token = Crypto.new().generate_random_bytes(16).hex_encode()
 	if not valid_hex(_token,32) or DirAccess.make_dir_recursive_absolute(_stage(_token))!=OK:
 		_fail("CANNOT STAGE UPDATE / RETRY")
 		return
+	_using_patch = not _patch.is_empty()
+	_request.timeout = 480.0
+	_start_asset()
+
+func _start_asset() -> void:
+	if not valid_hex(_token,32):
+		return
 	_state = State.DOWNLOADING
 	_redirected = false
-	_request.timeout = 480.0
-	_request.body_size_limit = _offer.size
-	_download(_offer.url)
+	_request.body_size_limit = _patch.size if _using_patch else _offer.size
+	_download(_patch.url if _using_patch else _offer.url)
+
+func _download_fallback(label: String) -> void:
+	if not _using_patch:
+		_fail(label)
+		return
+	_using_patch = false
+	DirAccess.remove_absolute(_stage(_token).path_join(PATCH_FILE))
+	DirAccess.remove_absolute(_stage(_token).path_join(ASSET))
+	_state = State.DOWNLOADING
+	_start_asset.call_deferred()
+
+static func _verify_delta(base: String,stage: String,patch_size: int,patch_sha: String,target_size: int,target_sha: String) -> bool:
+	var patch := stage.path_join(PATCH_FILE)
+	var output := stage.path_join(ASSET)
+	var input := FileAccess.open(patch,FileAccess.READ)
+	if input==null or input.get_length()!=patch_size:
+		return false
+	input.close()
+	if FileAccess.get_sha256(patch)!=patch_sha:
+		return false
+	if not Delta.reconstruct(base,patch,output,target_size,MAX_BYTES):
+		return false
+	return verified_binary(output,target_size,target_sha)
 
 func _download(url: String) -> void:
 	if _state!=State.DOWNLOADING:
 		return
-	_request.download_file = _stage(_token).path_join(ASSET)
-	_status("DOWNLOADING / CANCEL")
+	_request.download_file = _stage(_token).path_join(PATCH_FILE if _using_patch else ASSET)
+	_status("DOWNLOADING CHANGES / CANCEL" if _using_patch else "DOWNLOADING / CANCEL")
 	if _request.request(url,["User-Agent: Crackshot-Windows/"+_current,"Accept-Encoding: identity"])!=OK:
-		_fail("DOWNLOAD FAILED / RETRY")
+		_download_fallback("DOWNLOAD FAILED / RETRY")
 
 func _status(label: String,disabled: bool=false) -> void:
 	if is_instance_valid(_button):
@@ -282,6 +322,26 @@ static func release_asset(release: Variant) -> Dictionary:
 		return {"version":tag.substr(1),"size":size,"sha":digest.substr(7),"url":expected}
 	return {}
 
+static func delta_asset(release: Variant,base_version: String,full: Dictionary) -> Dictionary:
+	if full.is_empty() or not release is Dictionary or _version_parts(base_version).is_empty():
+		return {}
+	var name := "Crackshot-Windows-x64-from-v"+base_version+".patch"
+	var expected := CHANNEL+"v"+str(full.version)+"/"+name
+	var assets: Variant = release.get("assets",[])
+	if not assets is Array:
+		return {}
+	for asset: Variant in assets:
+		if not asset is Dictionary or asset.get("name","")!=name or asset.get("state","")!="uploaded" or asset.get("browser_download_url","")!=expected:
+			continue
+		var digest := str(asset.get("digest",""))
+		var raw_size: Variant = asset.get("size",0)
+		if not digest.begins_with("sha256:") or not valid_hex(digest.substr(7),64) or not (raw_size is int or raw_size is float):
+			return {}
+		if float(raw_size)<80.0 or float(raw_size)>float(full.size)*.75 or float(int(raw_size))!=float(raw_size):
+			return {}
+		return {"size":int(raw_size),"sha":digest.substr(7),"url":expected}
+	return {}
+
 static func release_version(release: Variant) -> String:
 	return str(release_asset(release).get("version",""))
 
@@ -324,7 +384,7 @@ static func _cleanup(token: String) -> void:
 	if not valid_hex(token,32):
 		return
 	var stage := _stage(token)
-	for file_name: String in [ASSET,"ticket.json","ready","booted"]:
+	for file_name: String in [ASSET,PATCH_FILE,"ticket.json","ready","booted"]:
 		DirAccess.remove_absolute(stage.path_join(file_name))
 	DirAccess.remove_absolute(stage)
 

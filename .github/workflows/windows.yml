@@ -41,6 +41,8 @@ jobs:
           godot --headless --path . --script res://tests/windows_updates.gd 2>&1 | tee build/windows/updater.log
           if grep -E 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' build/windows/*.log; then exit 1; fi
           grep -F 'CRACKSHOT WINDOWS UPDATES PASS' build/windows/updater.log
+          python3 tools/check_windows_delta.py build/windows/Crackshot-Windows-x64.exe 2>&1 | tee build/windows/delta.log
+          grep -F 'CRACKSHOT WINDOWS DELTA PASS' build/windows/delta.log
       - name: Check PE and embedded game resources; package release files
         id: package
         shell: bash
@@ -177,6 +179,9 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           name: crackshot-windows-x64
@@ -208,6 +213,28 @@ jobs:
             echo "Tag $tag already exists; refusing to replace it." >&2
             exit 1
           fi
-          gh release create "$tag" Crackshot-Windows-x64.exe Crackshot-Windows-x64.zip SHA256SUMS-windows.txt windows-release.json \
+          delta_assets=()
+          if previous="$(gh api "repos/$GH_REPO/releases/latest")"; then
+            base_tag="$(jq -r '.tag_name // ""' <<< "$previous")"
+            base_digest="$(jq -r '.assets[] | select(.name=="Crackshot-Windows-x64.exe" and .state=="uploaded") | .digest // ""' <<< "$previous")"
+            if [[ "$base_tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$base_digest" =~ ^sha256:[a-f0-9]{64}$ && "$base_tag" != "$tag" ]]; then
+              base_dir="$(mktemp -d)"
+              if gh release download "$base_tag" --repo "$GH_REPO" --pattern 'Crackshot-Windows-x64.exe' --dir "$base_dir" &&
+                 printf '%s  %s\n' "${base_digest#sha256:}" "$base_dir/Crackshot-Windows-x64.exe" | sha256sum --check --status; then
+                delta="Crackshot-Windows-x64-from-$base_tag.patch"
+                python3 ../tools/windows_delta.py "$base_dir/Crackshot-Windows-x64.exe" Crackshot-Windows-x64.exe "$delta"
+                if [[ -s "$delta" ]]; then
+                  delta_assets+=("$delta")
+                  sha256sum "$delta" >> SHA256SUMS-windows.txt
+                  jq --arg file "$delta" --argjson bytes "$(stat -c%s "$delta")" --arg digest "$(sha256sum "$delta" | cut -d' ' -f1)" \
+                    '.assets += [{name:$file,size:$bytes,sha256:$digest}]' windows-release.json > windows-release-with-delta.json
+                  mv windows-release-with-delta.json windows-release.json
+                fi
+              else
+                echo "::warning::Could not verify the previous official EXE; publishing the full update only."
+              fi
+            fi
+          fi
+          gh release create "$tag" Crackshot-Windows-x64.exe Crackshot-Windows-x64.zip SHA256SUMS-windows.txt windows-release.json "${delta_assets[@]}" \
             --target "$GITHUB_SHA" --latest --title "Crackshot $tag · Windows x64" \
-            --notes "Portable, unsigned Windows x64 build. Starting with v0.32.0, updates download and verify in the background on Windows and take effect after you restart. Use the in-game update button once on v0.18.0–v0.31.x, or manually replace an older portable executable. Compare its SHA-256 with the attached checksums."
+            --notes "Portable, unsigned Windows x64 build. Starting with v0.32.0, updates download and verify in the background on Windows and take effect after you restart. Versions 0.43.0 and newer can use the smaller changes-only asset when available. Use the in-game update button once on v0.18.0–v0.31.x, or manually replace an older portable executable. Compare its SHA-256 with the attached checksums."
