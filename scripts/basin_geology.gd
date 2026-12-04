@@ -16,6 +16,35 @@ static func crown_finish() -> StandardMaterial3D:
 		_crown_finish.roughness = .83
 	return _crown_finish
 
+# Obsidian toe and pale cinder apron beneath the Black Halo ridge.
+# Color only: exact same sample positions feed both terrain mesh LODs.
+static func halo_apron_tone(base: Color, at: Vector2, height: float, drift: float) -> Color:
+	var delta := at - Vector2(4320.0,9150.0)
+	if absf(delta.x)>1080.0 or absf(delta.y)>1070.0:
+		return base
+	var along := delta.y*.900 + delta.x*.436
+	var across := delta.x*.900 - delta.y*.436
+	var warped := across + along*along*.00023 - (drift-.5)*30.0
+	var extent := (1.0-smoothstep(695.0,1020.0,absf(along))) * (1.0-smoothstep(550.0,890.0,absf(warped)))
+	extent *= (1.0-smoothstep(865.0,1080.0,absf(delta.x))) * (1.0-smoothstep(840.0,1070.0,absf(delta.y)))
+	if extent<=0.0:
+		return base
+	var axis := warped+along*.14
+	var lip := height+(drift-.5)*7.2+axis*.14
+	var cool := smoothstep(-455.0,246.0,axis)
+	var dust_mid := smoothstep(68.0,120.0,lip) * (1.0-smoothstep(169.0,285.0,lip))
+	var crown := smoothstep(165.0,440.0,height)
+	# One diagonal bench divides two materials; broad top and toe fade
+	# back into unaltered province color. Avoid regular altitude stripes.
+	var glass := base.lerp(Color("#25233d"),.74).lerp(Color("#52415d"),cool*.33)
+	var dust := base.lerp(Color("#ad8982"),.68)
+	# Faded scree spilling across the higher exposure below the ridge.
+	var flow := axis+234.0+(height-70.0)*.22
+	var chute := (1.0-smoothstep(46.0,147.0,absf(flow))) * dust_mid
+	dust = dust.lerp(Color("#d7bd99"),chute*.38)
+	var color := glass.lerp(dust,dust_mid*.82).lerp(base.lightened(.16),crown*.48)
+	return base.lerp(color,extent*.90*smoothstep(-2.0,8.0,height))
+
 static func finish() -> ShaderMaterial:
 	if _finish == null:
 		_finish = ShaderMaterial.new()

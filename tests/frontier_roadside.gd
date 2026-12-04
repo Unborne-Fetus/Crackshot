@@ -38,6 +38,7 @@ const RECOVERED_LANES := [
 	[133,3,Vector2(3240.992, 4368.392),Vector2(-0.37802, 0.925797)],
 	[188,1,Vector2(-2028.419, 6751.898),Vector2(-0.585424, 0.810727)],
 ]
+const RECOVERED_JUNCTIONS := [[0,1],[31,1],[72,0],[81,1]]
 var failures := 0
 
 func _initialize() -> void:
@@ -55,6 +56,8 @@ func _run() -> void:
 	var moved := [5,9,11,64,76,122,173,182,205,206]
 	for fixture: Array in RECOVERED_LANES:
 		moved.append(fixture[0])
+	for fixture: Array in RECOVERED_JUNCTIONS:
+		moved.append(fixture[0])
 	for id in Legacy.ROWS.size():
 		if id not in moved:
 			var original: Array = Legacy.ROWS[id]
@@ -70,8 +73,10 @@ func _run() -> void:
 	_check_wind_relay_art(world)
 	for fixture: Array in RECOVERED_LANES:
 		await _check_recovered_lane(world,fixture)
+	for fixture: Array in RECOVERED_JUNCTIONS:
+		await _check_recovered_junction(world,fixture)
 	if failures==0:
-		print("CRACKSHOT FRONTIER ROADSIDE PASS: two marked bollard groups, three roadside structures, five relay spans and 15 more carriageways clear")
+		print("CRACKSHOT FRONTIER ROADSIDE PASS: two marked bollard groups, three roadside structures, five relay spans, 15 carriageways and four junctions clear")
 	quit(int(failures>0))
 
 func _check_wind_relay_art(world: World) -> void:
@@ -212,6 +217,56 @@ func _check_recovered_lane(world: World,fixture: Array) -> void:
 			var contact := world.get_world_3d().direct_space_state.intersect_ray(query)
 			hits += int(not contact.is_empty() and contact.collider==body)
 	check(hits==0,"fixture %d clears 261 sampled lane positions (%d collisions)"%[id,hits])
+
+func _check_recovered_junction(world: World,fixture: Array) -> void:
+	var id: int = fixture[0]
+	var kind: int = fixture[1]
+	var original := Vector2(Legacy.ROWS[id][0],Legacy.ROWS[id][1])
+	var base: Vector2 = world._route_feature_positions[id]
+	var old_cell := world._cell(original)
+	var key := world._cell(base)
+	world.update_view(world._world(base,world._rendered_height(base)),false)
+	await physics_frame
+	await physics_frame
+	var tile: Node3D = world.chunks[key]
+	var body := tile.get_node_or_null("CorridorInfrastructureCollision") as StaticBody3D
+	check(_fixture(world,id)[2]==kind and is_instance_valid(body)
+		and body.get_child_count()==(13 if kind==1 else 8),
+		"junction fixture %d retains all original solid pieces"%id)
+	check(original.distance_to(base)<40.0 and world.road_supports_travel(world._world(base,world._rendered_height(base))),
+		"junction fixture %d stays at a nearby real road"%id)
+	# Check overlapping road strips, not merely the nearest straight line;
+	# a good-looking placement on one shoulder can obstruct another leg.
+	var seen := {}
+	var headings := {}
+	var hits := 0
+	for x in range(-1,2):
+		for y in range(-1,2):
+			for line: Array in world._roads.get(old_cell+Vector2i(x,y),[]):
+				var a: Vector2 = line[0]
+				var b: Vector2 = line[1]
+				var length := a.distance_to(b)
+				if length<.01 or original.distance_to(Geometry2D.get_closest_point_to_segment(original,a,b))>70.0:
+					continue
+				var axis := a.direction_to(b)
+				var cross := axis.orthogonal()
+				for j in ceili(length):
+					var center := a.lerp(b,float(j)/length)
+					if original.distance_squared_to(center)>64.0*64.0:
+						continue
+					headings[roundi(absf(axis.x)*20.0)] = true
+					for side: float in [-Road.HALF_WIDTH,-4.0,-3.0,-1.5,0.0,1.5,3.0,4.0,Road.HALF_WIDTH]:
+						var p := center+cross*side
+						var sample := Vector2i((p*20.0).round())
+						if seen.has(sample):
+							continue
+						seen[sample] = true
+						var h := world._rendered_height(p)
+						var q := PhysicsRayQueryParameters3D.create(world._world(p,h+3.3),world._world(p,h+.21),1)
+						var contact := world.get_world_3d().direct_space_state.intersect_ray(q)
+						hits += int(not contact.is_empty() and contact.collider==body)
+	check(headings.size()>=2 and seen.size()>=1900 and hits==0,
+		"junction fixture %d clears the mapped approaches (%d samples, %d hits)"%[id,seen.size(),hits])
 
 func _fixture(world: World,id: int) -> Array:
 	for row: Array in world._route_feature_bins[world._cell(world._route_feature_positions[id])]:

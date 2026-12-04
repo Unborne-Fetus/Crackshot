@@ -66,6 +66,14 @@ const ROAD_PAINT_JUNCTION_RADIUS := 90.0
 const REALIGNED_ROADSIDE_IDS := [
 	5,9,11,30,53,63,64,76,88,89,94,95,105,122,124,125,126,128,129,133,173,182,188,205,206,
 ]
+# At these splits the closest legacy-aligned centerline still fouls an
+# intersecting approach. Surveyed poses retain the fixture on a real road.
+const JUNCTION_ROADSIDE_POSES := {
+	0: Vector4(-1116.584,1090.956,.998516,-.054452), # Prism Watch approach: opposite shoulder.
+	31: Vector4(2963.358,1113.076,.968842,-.247679), # Lacuna: keep it on the Umber approach.
+	72: Vector4(773.3687,5017.328,.880381,.474266), # Cinder split: beyond the crossing.
+	81: Vector4(3063.505,6304.114,0.0,1.0), # Chromatic Well: face the local north-south spur.
+}
 const BASIN_PUMP_WIDER_SHOULDER_ID := 5
 const ROADSIDE_ALIGNMENT_LIMIT := 40.0
 const HUB_ROAD_OUTLET := Vector2(0.0,187.0)
@@ -1432,7 +1440,11 @@ func _index_legacy_roadside() -> void:
 		var dir := Vector2(row[2],row[3])
 		var kind: int = row[4]
 		var id := _route_feature_positions.size()
-		if id in REALIGNED_ROADSIDE_IDS:
+		if JUNCTION_ROADSIDE_POSES.has(id):
+			var pose: Vector4 = JUNCTION_ROADSIDE_POSES[id]
+			at = Vector2(pose.x,pose.y)
+			dir = Vector2(pose.z,pose.w).normalized()
+		elif id in REALIGNED_ROADSIDE_IDS:
 			var pose := _realign_roadside(at,dir)
 			at = Vector2(pose.x,pose.y)
 			dir = Vector2(pose.z,pose.w)
@@ -1702,6 +1714,8 @@ func _ground_color(p: Vector2, h: float, key: Vector2i, _near: bool=true) -> Col
 			var high: Color = BIOME_BASE[j+1].lerp(BIOME_HIGH[j+1],shade)
 			color = low.lerp(high,smoothstep(EDGES[j]-185.0,EDGES[j]+185.0,warped_y))
 			break
+	if p.x>3240.0 and p.y>8080.0:
+		color = GEOLOGY.halo_apron_tone(color,p,h,drift)
 	for fort: int in _fort_grade_bins.get(key,_empty):
 		var delta: Vector2 = (p-Vector2(POIS[fort][1])).abs()
 		var falloff := 1.0-smoothstep(FORT_HALF-14.0,FORT_HALF+64.0,maxf(delta.x,delta.y))

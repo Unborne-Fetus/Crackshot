@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 84 (v0.84.0)
+
+- Cleared four additional road junctions by moving or turning fixtures onto safe shoulders. All adjoining lanes and their paving remain intact.
+- Black Halo's foothills now have dark obsidian flats and a pale ash band across the existing ridgeline. Geometry and collision are unchanged.
+
 ## Field Test 83 (v0.83.0)
 
 - Cleared 15 road obstructions caused by misplaced cargo wrecks, posts, and field stations. The fixtures and paving are still there, but the carriageways are clear.
