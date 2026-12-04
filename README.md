@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 105 (v0.105.0)
+
+- The visual build check keeps the same terrain loaded for both north rim comparison images and rejects missing frames or script errors instead of reporting a false pass.
+- Relay 24 testing now verifies the entire climb and a grounded summit dismount, not just mounting the ladder.
+
 ## Field Test 104 (v0.104.0)
 
 - Releasing crouch no longer lets the player stand inside a marginally low ceiling. The player stands normally after moving clear.

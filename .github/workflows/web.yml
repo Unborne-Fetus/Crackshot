@@ -34,11 +34,14 @@ jobs:
         run: |
           set -euo pipefail
           godot --headless --path . --import 2>&1 | tee /tmp/crackshot-import.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-import.log
+          bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-import.log
           command -v xvfb-run || (sudo apt-get update && sudo apt-get install -y xvfb xauth)
-          timeout 100s xvfb-run -a godot --path . --rendering-method gl_compatibility --resolution 960x540 --max-fps 25 --script res://tests/field_render.gd 2>&1 | tee /tmp/crackshot-field-render.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|Shader compilation failed|SHADER ERROR:|ERROR: Failed to load' /tmp/crackshot-field-render.log
+          timeout 100s xvfb-run -a godot --path . --rendering-method gl_compatibility --audio-driver Dummy --resolution 960x540 --max-fps 25 --script res://tests/field_render.gd 2>&1 | tee /tmp/crackshot-field-render.log
+          bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|Shader compilation failed|SHADER ERROR:|ERROR: Failed to load|ERROR: The InputMap action' /tmp/crackshot-field-render.log
           grep -F 'CRACKSHOT FIELD RENDER PASS' /tmp/crackshot-field-render.log
+          grep -F 'NORTH APRON changed samples' /tmp/crackshot-field-render.log
+          test -s build/field-render/15-north-boundary-before.png
+          test -s build/field-render/16-north-boundary-after.png
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -50,77 +53,77 @@ jobs:
         run: |
           set -euo pipefail
           timeout 90s godot --headless --path . --script res://tests/smoke.gd 2>&1 | tee /tmp/crackshot-smoke.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-smoke.log
+          bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-smoke.log
           grep -F 'CRACKSHOT SMOKE PASS' /tmp/crackshot-smoke.log
           timeout 100s godot --headless --path . --script res://tests/movement.gd 2>&1 | tee /tmp/crackshot-movement.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-movement.log
+          bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-movement.log
           grep -F 'CRACKSHOT MOVEMENT PASS' /tmp/crackshot-movement.log
           timeout 45s godot --headless --path . --script res://tests/foundation.gd 2>&1 | tee /tmp/crackshot-foundation.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-foundation.log
+          bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-foundation.log
           grep -F 'CRACKSHOT FOUNDATION PASS' /tmp/crackshot-foundation.log
           timeout 100s godot --headless --path . --script res://tests/combat_controls.gd 2>&1 | tee /tmp/crackshot-combat.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-combat.log
+          bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-combat.log
           grep -F 'CRACKSHOT COMBAT PASS' /tmp/crackshot-combat.log
           timeout 45s godot --headless --path . --script res://tests/visual_arena.gd 2>&1 | tee /tmp/crackshot-visual-arena.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-visual-arena.log
+          bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-visual-arena.log
           grep -F 'CRACKSHOT VISUAL ARENA PASS' /tmp/crackshot-visual-arena.log
           timeout 45s godot --headless --path . --script res://tests/arsenal_models.gd 2>&1 | tee /tmp/crackshot-reload-pose.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-reload-pose.log
+          bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-reload-pose.log
           grep -F 'CRACKSHOT RELOAD POSE PASS' /tmp/crackshot-reload-pose.log
           timeout 45s godot --headless --path . --script res://tests/widescreen.gd 2>&1 | tee /tmp/crackshot-widescreen.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-widescreen.log
+          bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-widescreen.log
           grep -F 'CRACKSHOT WIDESCREEN PASS' /tmp/crackshot-widescreen.log
           timeout 45s godot --headless --path . --script res://tests/ranges.gd 2>&1 | tee /tmp/crackshot-ranges.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-ranges.log
+          bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-ranges.log
           grep -F 'CRACKSHOT RANGES PASS' /tmp/crackshot-ranges.log
           timeout 45s godot --headless --path . --script res://tests/destruction.gd 2>&1 | tee /tmp/crackshot-destruction.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-destruction.log
+          bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-destruction.log
           grep -F 'CRACKSHOT DESTRUCTION PASS' /tmp/crackshot-destruction.log
           timeout 45s godot --headless --path . --script res://tests/grenades.gd 2>&1 | tee /tmp/crackshot-grenade.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-grenade.log
+          bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-grenade.log
           grep -F 'CRACKSHOT GRENADE PASS' /tmp/crackshot-grenade.log
           timeout 45s godot --headless --path . --script res://tests/enemy_visibility.gd 2>&1 | tee /tmp/crackshot-enemy-visibility.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-enemy-visibility.log
+          bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-enemy-visibility.log
           grep -F 'CRACKSHOT ENEMY VISIBILITY PASS' /tmp/crackshot-enemy-visibility.log
           timeout 45s godot --headless --path . --script res://tests/enemy_forms.gd 2>&1 | tee /tmp/crackshot-enemy-forms.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-enemy-forms.log
+          bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-enemy-forms.log
           grep -F 'CRACKSHOT ENEMY FORM PASS' /tmp/crackshot-enemy-forms.log
           timeout 45s godot --headless --fixed-fps 60 --path . --script res://tests/finisher_choreography.gd 2>&1 | tee /tmp/crackshot-finisher-variants.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-finisher-variants.log
+          bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-finisher-variants.log
           grep -F 'CRACKSHOT FINISHERS PASS' /tmp/crackshot-finisher-variants.log
           timeout 45s godot --headless --fixed-fps 60 --path . --script res://tests/open_world.gd 2>&1 | tee /tmp/crackshot-open-world.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-open-world.log
+          bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-open-world.log
           grep -F 'CRACKSHOT OPEN WORLD PASS' /tmp/crackshot-open-world.log
           timeout 45s godot --headless --fixed-fps 60 --path . --script res://tests/weapon_roles.gd 2>&1 | tee /tmp/crackshot-weapon-roles.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-weapon-roles.log
+          bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-weapon-roles.log
           grep -F 'CRACKSHOT WEAPON ROLES PASS' /tmp/crackshot-weapon-roles.log
           timeout 45s godot --headless --fixed-fps 60 --path . --script res://tests/browser_quality.gd 2>&1 | tee /tmp/crackshot-browser-quality.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-browser-quality.log
+          bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-browser-quality.log
           grep -F 'CRACKSHOT BROWSER QUALITY PASS' /tmp/crackshot-browser-quality.log
           timeout 60s godot --headless --fixed-fps 60 --path . --script res://tests/meridian_base.gd 2>&1 | tee /tmp/crackshot-base.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-base.log
+          bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-base.log
           grep -F 'CRACKSHOT MERIDIAN PASS' /tmp/crackshot-base.log
           timeout 75s godot --headless --fixed-fps 60 --path . --script res://tests/fortress_defenses.gd 2>&1 | tee /tmp/crackshot-fortress-defenses.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-fortress-defenses.log
+          bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-fortress-defenses.log
           grep -F 'FORTRESS DEFENSES PASS' /tmp/crackshot-fortress-defenses.log
           timeout 75s godot --headless --fixed-fps 60 --path . --script res://tests/fortress_district.gd 2>&1 | tee /tmp/crackshot-fortress-district.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-fortress-district.log
+          bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-fortress-district.log
           grep -F 'CRACKSHOT DISTRICT PASS' /tmp/crackshot-fortress-district.log
           timeout 60s godot --headless --fixed-fps 60 --path . --script res://tests/fortress_crowd.gd 2>&1 | tee /tmp/crackshot-fortress-crowd.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-fortress-crowd.log
+          bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-fortress-crowd.log
           grep -F 'CRACKSHOT CROWD PASS' /tmp/crackshot-fortress-crowd.log
           timeout 100s godot --headless --fixed-fps 60 --path . --script res://tests/frontier_tunnels.gd 2>&1 | tee /tmp/crackshot-frontier-tunnels.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-frontier-tunnels.log
+          bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-frontier-tunnels.log
           grep -F 'CRACKSHOT TUNNEL PASS' /tmp/crackshot-frontier-tunnels.log
           timeout 90s godot --headless --fixed-fps 60 --path . --script res://tests/commander_rewards.gd 2>&1 | tee /tmp/crackshot-commander.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-commander.log
+          bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-commander.log
           grep -F 'CRACKSHOT COMMANDER PASS' /tmp/crackshot-commander.log
           timeout 90s godot --headless --fixed-fps 120 --path . --script res://tests/motorcycle_rider_anchor.gd 2>&1 | tee /tmp/crackshot-rider-anchor.log
-          ! grep -E 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-rider-anchor.log
+          bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-rider-anchor.log
           grep -F 'CRACKSHOT MOTORCYCLE RIDER ANCHOR PASS' /tmp/crackshot-rider-anchor.log
           for suite in frontier_roads frontier_roadside farlight_arrival cinder_nest_road_clearance frontier_road_junctions western_shoreline basin_boundary_climb motorcycle_road_seams motorcycle_dry_ground_seams motorcycle_water pedestrian_water frontier_patrols fortress_streaming training_reset playtest_report playtest_stream enemy_pursuit commander_fights scope_optics combat_awareness stealth stealth_combat stealth_finishers audio_options graphics_options headshots breach_combat body_patrol range_tuning guard_vision weapon_wheel waypoint_atlas hud_minimap waypoint_towers waypoint_combat relay_climb_hands relay_ladder_entry campaign_save checkpoint_boot basin_flora basin_fauna_actor basin_wildlife wildlife_combat meridian_racetrack motorcycle_presentation racetrack_integration field_art field_animations remnant_sculpt mobile_touch field_survivability player_feedback_motion first_person_body field_audio world_ambience_warmup traversal_soundscape weapon_handling weapon_inspect automatic_heat_visual shotgun_inspection_props super_conversions super_visuals fortress_walkway fortress_mantle suit_continuity fortress_pressure meridian_look hand_silhouette fortress_gates hands_presentation; do
             timeout 90s godot --headless --fixed-fps 60 --path . --script "res://tests/$suite.gd" 2>&1 | tee "/tmp/crackshot-$suite.log"
-            ! grep -E 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' "/tmp/crackshot-$suite.log"
+            bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' "/tmp/crackshot-$suite.log"
             grep -E 'CRACKSHOT (FRONTIER ROADS|FRONTIER ROADSIDE|FARLIGHT ARRIVAL|CINDER NEST ROAD CLEARANCE|ROAD JUNCTIONS|WESTERN SHORELINE|BASIN BOUNDARY|MOTORCYCLE ROAD SEAM|MOTORCYCLE DRY SEAM|MOTORCYCLE WATER|PEDESTRIAN WATER|FRONTIER PATROLS|FORTRESS STREAMING|TRAINING RESET|PLAYTEST REPORT|PLAYTEST STREAM|RACETRACK GAME|PURSUIT|COMMANDER FIGHTS|OPTICS|AWARENESS|STEALTH|STEALTH COMBAT|STEALTH FINISHERS|AUDIO OPTIONS|GRAPHICS OPTIONS|HEADSHOTS|BREACH COMBAT|BODY PATROL|RANGE TUNING|GUARD VISION|WEAPON WHEEL|WAYPOINT ATLAS|MINIMAP|WAYPOINT TOWERS|WAYPOINT COMBAT|RELAY CLIMB HANDS|RELAY LADDER ENTRY|CAMPAIGN SAVE|BASIN FLORA|FAUNA ACTOR|WILDLIFE|WILDLIFE COMBAT|FIELD ART|FIELD ANIMATIONS|REMNANT SCULPT|MOBILE TOUCH|FIELD SURVIVABILITY|PLAYER FEEL|FIRST PERSON BODY|FIELD AUDIO|AMBIENCE WARMUP|TRAVERSAL SOUNDSCAPE|WEAPON HANDLING|WEAPON INSPECT|AUTOMATIC HEAT VISUAL|SHOTGUN INSPECTION|CHECKPOINT BOOT|SUPER CONVERSIONS|SUPER VISUAL|SUIT CONTINUITY|FORTRESS PRESSURE|MERIDIAN LOOK|HAND SILHOUETTE|HANDS PRESENTATION) PASS|FORTRESS (CATWALK|GATES|MANTLE) PASS|MERIDIAN SKYWAY PASS|Motorcycle presentation: PASS' "/tmp/crackshot-$suite.log"
           done
       - name: Export single-threaded HTML and WebAssembly
@@ -132,7 +135,7 @@ jobs:
           godot --headless --path . --script res://tools/bake_web_index.gd
           godot --headless --path . --export-release Web build/web/index.html
           test -s build/web/index.html && test -s build/web/index.js && test -s build/web/index.wasm && test -s build/web/index.pck
-          ! grep -q '\$GODOT_CONFIG' build/web/index.html
+          bash tools/check_forbidden_log.sh '\$GODOT_CONFIG' build/web/index.html
           python web/package_export.py build/web build/publish
           touch build/publish/.nojekyll
       - uses: actions/upload-artifact@v4

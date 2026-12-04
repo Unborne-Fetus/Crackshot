@@ -38,6 +38,10 @@ func _capture(camera: Camera3D, at: Vector3, target: Vector3, fixture: String) -
 		failures += 1
 
 func _check_rendered_bookmark(player: CharacterBody3D) -> void:
+	# Unlike the full game, this isolated render fixture has no input setup.
+	for action: StringName in [&"move_left",&"move_right",&"move_forward",&"move_back"]:
+		if not InputMap.has_action(action):
+			InputMap.add_action(action)
 	var stream := PlaytestStream.new()
 	stream.spool_directory = "user://field-render-bookmark-"+str(OS.get_process_id())
 	root.add_child(stream)
@@ -64,12 +68,20 @@ func _capture_north_apron(camera: Camera3D,world: Node3D) -> void:
 	var aprons: Array[MeshInstance3D] = []
 	for tile: Node3D in world.chunks.values():
 		var apron := tile.get_node_or_null("NorthCliffApron") as MeshInstance3D
-		if is_instance_valid(apron):
+		if is_instance_valid(apron) and not apron.is_queued_for_deletion():
 			aprons.append(apron)
 			apron.hide()
+	if aprons.is_empty():
+		failures+=1
+		printerr("FIELD RENDER FAIL: no north aprons at the comparison camera")
+		return
 	await _capture(camera,at,target,"15-north-boundary-before")
 	var before := root.get_texture().get_image()
 	for apron: MeshInstance3D in aprons:
+		if not is_instance_valid(apron) or apron.is_queued_for_deletion():
+			failures+=1
+			printerr("FIELD RENDER FAIL: north geometry was unloaded mid-comparison")
+			return
 		apron.show()
 	await _capture(camera,at,target,"16-north-boundary-after")
 	var after := root.get_texture().get_image()
@@ -254,6 +266,9 @@ func _run() -> void:
 	motorcycle.global_basis=Basis.looking_at((course_ahead-course_point)*Vector3(1,0,1))
 	motorcycle.set_mounted(true,false)
 	await _capture(camera,course_point+Vector3.UP*1.67,course_ahead+Vector3.UP*1.55,"13-skyway-motorcycle")
+	# Arena streaming normally follows the player, not the fixture camera.
+	# Freeze it for this A/B so both images use the same manually loaded tiles.
+	level.set_physics_process(false)
 	await _capture_north_apron(camera,world)
 	if failures==0:
 		print("CRACKSHOT FIELD RENDER PASS: native Compatibility captures of roads, gates, terrain and hands")

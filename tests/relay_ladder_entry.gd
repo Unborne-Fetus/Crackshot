@@ -61,6 +61,19 @@ func _run() -> void:
 	_expect(actor.global_position.y>ladder.global_position.y+3.0
 		and absf(actor.global_position.x-ladder.global_position.x)<.08 and absf(actor.global_position.z-ladder.global_position.z)<.08,
 		"the fit still sweeps onto the actual ladder and climbs its center")
+	var seen_release := false
+	var saw_exit := false
+	Input.action_press(&"move_forward")
+	for i in 1200:
+		await physics_frame
+		saw_exit = saw_exit or actor.is_relay_ladder_exiting()
+		if saw_exit and not actor.is_ladder_climbing and actor.is_on_floor():
+			seen_release = true
+			break
+	Input.action_release(&"move_forward")
+	var rel := actor.global_position-ladder.global_position
+	_expect(seen_release and rel.z<-1.2 and absf(rel.y-float(ladder.get_meta(&"rise")))<.4,
+		"holding forward throughout mounts, ascends and steps fully onto the Relay 24 summit")
 	if failures==0:
-		print("CRACKSHOT RELAY LADDER ENTRY PASS: recorded back-then-forward ground approach mounts at Relay 24 without jumping")
+		print("CRACKSHOT RELAY LADDER ENTRY PASS: recorded Relay 24 approach, climb, and solid summit dismount")
 	quit(int(failures>0))
