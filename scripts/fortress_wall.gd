@@ -1,7 +1,9 @@
 extends StaticBody3D
 ## Untouched sections stream as joined slab colliders and one draw batch.
 ## Only an impacted bay instantiates the tutorial's actual fracture panel.
+const CAST_SHADER := preload("res://shaders/fortress_cast.gdshader")
 const Walkway = preload("res://scripts/fortress_walkway.gd")
+const Gate = preload("res://scripts/fortress_gate.gd")
 const Turret = preload("res://scripts/fortress_turret.gd")
 const Prop = preload("res://scripts/arena_prop.gd")
 const SIDE := 1609.344 * sqrt(0.125)
@@ -28,6 +30,7 @@ var groups: Array[Dictionary] = []
 var _group_ids: Dictionary = {}
 var _persist: Dictionary
 var _rendered: MultiMesh
+var _trim_by_cell := PackedInt32Array()
 var _min := Vector3(INF,INF,INF)
 var _max := Vector3(-INF,-INF,-INF)
 var activated_bays := 0
@@ -42,6 +45,7 @@ func build(holder: Node3D, tile_origin: Vector2, tile_extent: Vector2, site_cent
 		var bound: float = tile_origin.y if horizontal else tile_origin.x
 		var limit: float = tile_extent.y if horizontal else tile_extent.x
 		var variable: float = site_center.x if horizontal else site_center.y
+		_gate(holder,tile_origin,tile_extent,ground,_map_point(horizontal,variable,fixed),horizontal,site_index,side)
 		for wing: float in [-1.0,1.0]:
 			var gate := _map_point(horizontal,variable+wing*(GATE_HALF+1.6),fixed-sign_dir*2.9)
 			_turret(holder,tile_origin,tile_extent,gate,ground,state,"%d/gate/%d/%d"%[site_index,side,int(wing)],-INF)
@@ -76,7 +80,7 @@ func build(holder: Node3D, tile_origin: Vector2, tile_extent: Vector2, site_cent
 					var group_key := Vector4i(side,int(half_sign),band,0)
 					var id := "%d/breach/%d/%d/%d/%d"%[site_index,side,int(half_sign),i,row]
 					var at := Vector3(local.x,h+(float(row)+0.5)*ROW_HEIGHT,-local.y)
-					_add_cell(group_key,id,at,rot,row)
+					_add_cell(group_key,id,at,rot,row,i)
 				if i>20 and i%47==18:
 					_turret(holder,tile_origin,tile_extent,p,ground,state,"%d/turret/%d/%d/%d"%[site_index,side,int(half_sign),i],Walkway.top(ground,p,HEIGHT))
 	if cells.is_empty():
@@ -102,6 +106,21 @@ func _map_point(horizontal: bool, variable: float, fixed: float) -> Vector2:
 
 func _owns(tile: Vector2, extent: Vector2,p: Vector2) -> bool:
 	return p.x>=tile.x and p.y>=tile.y and p.x<tile.x+extent.x and p.y<tile.y+extent.y
+
+func _gate(holder:Node3D,tile:Vector2,extent:Vector2,ground:Callable,p:Vector2,horizontal:bool,site:int,side:int) -> void:
+	if not _owns(tile,extent,p):
+		return
+	var along := Vector2.RIGHT if horizontal else Vector2.DOWN
+	var y := float(ground.call(p))
+	for n in 9:
+		y = minf(y,float(ground.call(p+along*lerpf(-GATE_HALF,GATE_HALF,float(n)/8.0))))
+	var gate := Gate.new()
+	gate.name = "FortressGate_%s_%s"%[site,side]
+	gate.rotation.y = 0.0 if horizontal else PI*.5
+	var local := p-tile
+	gate.position = Vector3(local.x,y,-local.y)
+	holder.add_child(gate)
+	gate.build(GATE_HALF,HEIGHT,["SOUTH","NORTH","WEST","EAST"][side])
 
 func _turret(holder: Node3D,tile: Vector2, extent: Vector2,p: Vector2,ground: Callable,state: Dictionary,id: String,elevation: float) -> void:
 	if not _owns(tile,extent,p):
@@ -134,7 +153,7 @@ func _turret(holder: Node3D,tile: Vector2, extent: Vector2,p: Vector2,ground: Ca
 	turret.position = Vector3(q.x,y,-q.y)
 	holder.add_child(turret)
 
-func _add_cell(group_key: Vector4i,id: String,at: Vector3,basis: Basis,row: int) -> void:
+func _add_cell(group_key: Vector4i,id: String,at: Vector3,basis: Basis,row: int,bay: int) -> void:
 	if not _group_ids.has(group_key):
 		_group_ids[group_key] = groups.size()
 		groups.append({"indices":[],"shapes":[],"basis":basis})
@@ -144,7 +163,7 @@ func _add_cell(group_key: Vector4i,id: String,at: Vector3,basis: Basis,row: int)
 	if not _cell_bins.has(bin):
 		_cell_bins[bin] = []
 	_cell_bins[bin].append(cells.size())
-	cells.append({"id":id,"at":at,"basis":basis,"group":group_index,"row":row,"panel":null})
+	cells.append({"id":id,"at":at,"basis":basis,"group":group_index,"row":row,"bay":bay,"panel":null})
 	var ext := Vector3.ONE * STEP * 0.51
 	_min = _min.min(at-ext)
 	_max = _max.max(at+ext)
@@ -152,30 +171,41 @@ func _add_cell(group_key: Vector4i,id: String,at: Vector3,basis: Basis,row: int)
 func _flush() -> void:
 	if _wall_mesh==null:
 		_wall_mesh = BoxMesh.new()
-		var paint := StandardMaterial3D.new()
-		paint.albedo_color = Color.WHITE
-		paint.vertex_color_use_as_albedo = true
-		paint.roughness = 0.88
+		var paint := ShaderMaterial.new()
+		paint.shader = CAST_SHADER
 		_wall_mesh.material = paint
 		_fracture_mat = StandardMaterial3D.new()
-		_fracture_mat.albedo_color = Color("#546478")
-		_fracture_mat.roughness = 0.87
+		_fracture_mat.albedo_color = Color("#555f65")
+		_fracture_mat.roughness = 0.89
 	_rendered = MultiMesh.new()
 	_rendered.transform_format = MultiMesh.TRANSFORM_3D
 	_rendered.use_colors = true
+	_rendered.use_custom_data = true
 	_rendered.mesh = _wall_mesh
-	_rendered.instance_count = cells.size()*2
-	for i in cells.size():
+	var count := cells.size()
+	_trim_by_cell.resize(count)
+	_trim_by_cell.fill(-1)
+	var strip := count
+	for i in count:
+		# A thick cap and plinth. Interior bands are baked into the cast
+		# finish so no pair of parallel faces shimmers from a distance.
+		if int(cells[i].row) in [1,ROWS-1]:
+			_trim_by_cell[i] = strip
+			strip += 1
+	_rendered.instance_count = strip
+	for i in count:
 		var cell := cells[i]
-		var basis: Basis = cell.basis
-		var center: Vector3 = cell.at
-		_rendered.set_instance_transform(i,Transform3D(basis.scaled_local(Vector3(STEP,ROW_HEIGHT,THICK)),center))
-		_rendered.set_instance_transform(i+cells.size(),Transform3D(basis.scaled_local(Vector3(STEP*0.961,0.095,THICK+0.024)),center+Vector3.UP*0.67))
-		var tint := Color("#4a4659") if int(cell.row)%2==0 else Color("#59546b")
-		if i%19 < 3:
-			tint = tint.lerp(Color("#86654f"),0.48)
+		var p: Vector3 = cell.at+get_parent().global_position
+		var old_weather := .5+.5*sin(p.x*.13+p.z*.079+p.y*.18)
+		var tint := Color("#4d575d").lerp(Color("#667071"),old_weather*.53)
 		_rendered.set_instance_color(i,tint)
-		_rendered.set_instance_color(i+cells.size(),Color("#37808d") if int(cell.row)==ROWS-1 else Color("#755f59"))
+		_rendered.set_instance_custom_data(i,Color(float(int(cell.bay)%BAND_BAYS)/float(BAND_BAYS),
+			float(int(cell.row))/float(ROWS-1),1.0,0.0))
+		var trim: int = _trim_by_cell[i]
+		if trim>=0:
+			_rendered.set_instance_color(trim,Color("#60878b") if int(cell.row)==ROWS-1 else Color("#56636a"))
+			_rendered.set_instance_custom_data(trim,Color(0.0,0.0,0.0,0.0))
+		_paint_bay(i,true)
 	var vis := MultiMeshInstance3D.new()
 	vis.name = "IntactBastionBatch"
 	vis.multimesh = _rendered
@@ -296,12 +326,16 @@ func _paint_bay(index: int,show_shell: bool) -> void:
 	var cell := cells[index]
 	var basis: Basis = cell.basis
 	var center: Vector3 = cell.at
+	var trim: int = _trim_by_cell[index]
+	var gone := Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*0.0001),center)
 	if show_shell:
 		_rendered.set_instance_transform(index,Transform3D(basis.scaled_local(Vector3(STEP,ROW_HEIGHT,THICK)),center))
-		_rendered.set_instance_transform(index+cells.size(),Transform3D(basis.scaled_local(Vector3(STEP*0.961,0.095,THICK+0.024)),center+Vector3.UP*0.67))
+		if trim>=0:
+			_rendered.set_instance_transform(trim,Transform3D(basis.scaled_local(Vector3(STEP*.991,.215,THICK+.102)),center+Vector3.UP*.67))
 	else:
-		for item: int in [index,index+cells.size()]:
-			_rendered.set_instance_transform(item,Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*0.0001),center))
+		_rendered.set_instance_transform(index,gone)
+		if trim>=0:
+			_rendered.set_instance_transform(trim,gone)
 
 func _clear_baked(cell: Dictionary) -> void:
 	for node: Node in cell.get("baked",[]):

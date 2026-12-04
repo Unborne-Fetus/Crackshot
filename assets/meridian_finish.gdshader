@@ -5,6 +5,7 @@ uniform vec4 finish_color : source_color = vec4(0.32, 0.43, 0.48, 1.0);
 uniform float finish_roughness = 0.49;
 uniform float finish_metallic = 0.34;
 uniform bool deck_tile = false;
+uniform int surface_family = 0; // 0 painted hardware, 1 ceramic cladding, 2 resilient deck.
 uniform sampler2D surface_atlas : source_color, hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D detail_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float surf_scale = 0.40;
@@ -24,8 +25,17 @@ float lattice_hash(vec2 p) {
 	return fract((v.x + v.y) * v.z);
 }
 
-float stripe(float distance_to_seam, float width, float aa) {
-	return 1.0 - smoothstep(width, width + aa, distance_to_seam);
+float cloud(vec2 p) {
+	vec2 cell = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	float a = mix(lattice_hash(cell), lattice_hash(cell + vec2(1.0, 0.0)), f.x);
+	float b = mix(lattice_hash(cell + vec2(0.0, 1.0)), lattice_hash(cell + vec2(1.0)), f.x);
+	return mix(a, b, f.y);
+}
+
+float stripe(float d, float width, float px) {
+	return 1.0 - smoothstep(width, width + px, d);
 }
 
 void fragment() {
@@ -33,46 +43,59 @@ void fragment() {
 	bool floor_face = axis.y > max(axis.x, axis.z);
 	bool side_face = !floor_face && axis.x > axis.z;
 	vec2 plane = floor_face ? hull_pos.xz : (side_face ? hull_pos.zy : hull_pos.xy);
-	vec2 tile_uv = plane / vec2(2.30, 2.30);
-	vec2 local = fract(tile_uv);
-	vec2 cells = floor(tile_uv);
-	vec2 near_edge = min(local, 1.0 - local);
-	float aa = max(max(fwidth(tile_uv.x), fwidth(tile_uv.y)) * 0.78, 0.0005);
-	float edge = min(near_edge.x, near_edge.y);
-	float seams = stripe(edge, 0.010, aa) * (1.0 - smoothstep(0.05, 0.13, aa));
-	float bevel = stripe(abs(edge - 0.020), 0.0028, aa) * (1.0 - smoothstep(0.04, 0.11, aa));
-	vec2 bolt = near_edge - vec2(0.075, 0.075);
-	float fastener = stripe(length(bolt), 0.013, aa) * (1.0 - smoothstep(0.025, 0.08, aa));
-	float brush_freq = plane.y * 283.0 + sin(plane.x * 1.85) * 0.60;
-	float brush_aa = fwidth(brush_freq);
-	float brushed = 0.5 + 0.5 * sin(brush_freq);
-	brushed = mix(brushed, 0.5, smoothstep(0.30, 3.0, brush_aa));
-	float grain = lattice_hash(floor(plane * 91.0)) - 0.5;
-	grain *= 1.0 - smoothstep(0.10, 0.72, length(fwidth(plane * 91.0)));
-	float patch = lattice_hash(cells);
-	float grease = 0.5 + 0.5 * sin(plane.x * 1.45 + cos(plane.y * 2.26) * 1.6) * sin(plane.y * 1.19);
-	float atlas_tone = texture(surface_atlas, plane * surf_scale).r;
-	float tone = mix(0.87, 1.06, grease) + grain * 0.065 + (brushed - 0.5) * 0.065;
-	tone *= mix(1.0, 0.72 + atlas_tone * 0.58, surf_weight);
-	if (deck_tile && axis.y > 0.75) {
-		tone *= mix(0.83, 1.13, patch);
-		tone = (tone * (1.0 - seams * 0.65) + bevel * 0.19) * (1.0 - fastener * 0.30);
-		ROUGHNESS = clamp(finish_roughness + fastener * 0.2 + patch * 0.12, 0.0, 1.0);
-	} else {
-		ROUGHNESS = clamp(finish_roughness + (brushed - 0.5) * 0.17 + grease * 0.07, 0.0, 1.0);
+	bool deck_face = deck_tile && axis.y > 0.75;
+	bool cladding = surface_family == 1 && !floor_face;
+	// Soft baked-in character, not a repeating machine-brush sine streak.
+	// Fine aggregate is isotropic and disappears before pixel Nyquist.
+	float weather = cloud(plane * 0.38 + vec2(4.7, 12.5));
+	float wear = cloud(plane * 2.95 + vec2(17.2, 2.1));
+	float tiny = (lattice_hash(floor(plane * 47.0)) - 0.5)
+		* (1.0 - smoothstep(0.10, 0.67, length(fwidth(plane * 47.0))));
+	float atlas = texture(surface_atlas, plane * surf_scale).r;
+	float tone = 0.967 + weather * 0.086 + (wear - 0.5) * 0.033 + tiny * 0.027;
+	tone *= 1.0 + (atlas - 0.41) * surf_weight * 0.38;
+	float physical_wear = (wear - 0.5) * 0.065;
+	if (deck_face || cladding) {
+		// Larger plates with staggered joins on the walls and narrow
+		// graphite relief around the walking panels. A seam's edge cannot
+		// become a bright stripe when several pixels collapse together.
+		vec2 panel_size = deck_face ? vec2(2.85, 2.85) : vec2(3.80, 2.10);
+		vec2 grid = plane / panel_size;
+		if (cladding) {
+			grid.x += mod(floor(grid.y), 2.0) * 0.5;
+		}
+		vec2 cell = floor(grid);
+		vec2 local = fract(grid);
+		float px = clamp(length(fwidth(plane / panel_size)) * 0.74, 0.00025, 0.16);
+		float lod = 1.0 - smoothstep(0.021, 0.105, px);
+		vec2 edge2 = min(local, 1.0 - local);
+		float edge = min(edge2.x, edge2.y);
+		float groove = stripe(edge, deck_face ? 0.0060 : 0.0045, px) * lod;
+		float satin_line = stripe(abs(edge - 0.014), 0.0025, px) * lod;
+		float screw = stripe(length(edge2 - vec2(0.043)), 0.009, px)
+			* (1.0 - smoothstep(0.012, 0.06, px));
+		float variation = lattice_hash(cell);
+		tone *= 1.0 + (variation - 0.5) * (deck_face ? 0.079 : 0.084);
+		tone *= (1.0 - groove * (deck_face ? 0.23 : 0.31)) * (1.0 - screw * 0.15);
+		tone += satin_line * 0.047;
+		physical_wear += groove * 0.10 + screw * 0.065 + (variation - 0.5) * 0.065;
 	}
-	ALBEDO = finish_color.rgb * tone;
+	ALBEDO = clamp(finish_color.rgb * tone, vec3(0.0), vec3(1.0));
+	ROUGHNESS = clamp(finish_roughness + physical_wear, 0.0, 1.0);
+	// The original normal atlas now gives close-up texture rather than
+	// throwing bright graphed lines across the whole corridor at a glance.
 	if (surf_weight > 0.0) {
 		vec2 detail = texture(detail_normal, plane * surf_scale).xy * 2.0 - 1.0;
-		vec3 local_u = side_face ? vec3(0.0,0.0,1.0) : vec3(1.0,0.0,0.0);
-		vec3 local_v = floor_face ? vec3(0.0,0.0,1.0) : vec3(0.0,1.0,0.0);
-		vec3 u = (VIEW_MATRIX * vec4(local_u,0.0)).xyz;
-		vec3 v = (VIEW_MATRIX * vec4(local_v,0.0)).xyz;
+		vec3 local_u = side_face ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+		vec3 local_v = floor_face ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
+		vec3 u = (VIEW_MATRIX * vec4(local_u, 0.0)).xyz;
+		vec3 v = (VIEW_MATRIX * vec4(local_v, 0.0)).xyz;
 		vec3 normal = normalize(NORMAL);
-		u -= normal * dot(u,normal);
-		v -= normal * dot(v,normal);
-		NORMAL = normalize(normal + (u*detail.x-v*detail.y)*surf_weight*0.43);
+		u -= normal * dot(u, normal);
+		v -= normal * dot(v, normal);
+		float detail_lod = 1.0 - smoothstep(0.025, 0.105, length(fwidth(plane * surf_scale)));
+		NORMAL = normalize(normal + (u * detail.x - v * detail.y) * surf_weight * 0.30 * detail_lod);
 	}
 	METALLIC = finish_metallic;
-	SPECULAR = 0.53;
+	SPECULAR = surface_family == 0 ? 0.39 : 0.30;
 }

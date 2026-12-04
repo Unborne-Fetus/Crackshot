@@ -3,14 +3,26 @@ extends RefCounted
 ## six distinct understories. Each vegetation surface carries its own color.
 const LARGE_NAMES := ["Amber Veilwoods","Iris Fans","Brine Chimneys","Ribbonwood Groves","Cinder Censers","Moonspindle Orchards"]
 const GROUND_NAMES := ["Citrine Bladegrass","Prism Sedge","Tide Reeds","Wine Fronds","Ember Scrub","Ghost Lamps"]
-const BARK := [Color("#635039"),Color("#514664"),Color("#2e5960"),Color("#4e3d45"),Color("#6c3f30"),Color("#474054")]
-const STEM := [Color("#aa723a"),Color("#896b9e"),Color("#3a8789"),Color("#86616d"),Color("#bd7541"),Color("#755ea8")]
-const LEAF := [Color("#c89636"),Color("#9d76a7"),Color("#51b3a7"),Color("#a75673"),Color("#d1884c"),Color("#857dc2")]
-const TIP := [Color("#f4d57a"),Color("#e19ace"),Color("#a4e2bc"),Color("#ca889b"),Color("#f7bd65"),Color("#b9c4fb")]
+# Weathered alien ecosystems: straw brass, lavender-grey iris, blue
+# brineweed, muted iron-red cloth, oxidized copper, chalk-blue spindle.
+# Keep pigment and exterior light separate so plants are not all neon paint.
+const BARK := [Color("#4d483c"),Color("#53505c"),Color("#344d56"),Color("#4b3e3d"),Color("#614537"),Color("#3f4352")]
+const STEM := [Color("#88714d"),Color("#827b92"),Color("#567a82"),Color("#77595b"),Color("#9b6849"),Color("#585c78")]
+const LEAF := [Color("#af9560"),Color("#9388a8"),Color("#72a5af"),Color("#a0746e"),Color("#b87f57"),Color("#7f87a6")]
+const TIP := [Color("#d8c398"),Color("#c3b4ce"),Color("#a6cbd1"),Color("#c49a86"),Color("#d3a375"),Color("#aeb9d0")]
+const WEATHER := [Color("#ead5b0"),Color("#c5bdcc"),Color("#b6d0d9"),Color("#d7b5a8"),Color("#e0bc98"),Color("#bcc9dd")]
+const DRY_CAST := [Color("#fff1d4"),Color("#f8e6ce"),Color("#eef1ef"),Color("#ffe4d1"),Color("#ffe9ce"),Color("#eee3d8")]
+const WET_CAST := [Color("#c2c8ba"),Color("#afc5fa"),Color("#b6d1f2"),Color("#c0c1cf"),Color("#eee2b5"),Color("#bae0f9")]
 const HEIGHTS := [Vector2(11,20),Vector2(6,13),Vector2(6.5,14),Vector2(13,23),Vector2(5,11),Vector2(8,18)]
 const WIDTH_RATIO := [Vector2(.50,.80),Vector2(.56,.81),Vector2(.31,.57),Vector2(.56,.91),Vector2(.55,.90),Vector2(.41,.69)]
 
 var trunks: Array[PackedVector3Array] = []
+
+static func canopy_tint(biome: int, roll: float) -> Color:
+	# Variations within the same species: different plants carry either a
+	# dusty pale cast or a cooler wax. Tint remains multiplicative for batches.
+	var cast: Color = DRY_CAST[biome].lerp(WET_CAST[biome],smoothstep(.22,.78,roll))
+	return Color.WHITE.lerp(cast,.66)
 
 func canopy(kind: int, material: Material) -> Mesh:
 	var mesh := SurfaceTool.new()
@@ -19,26 +31,40 @@ func canopy(kind: int, material: Material) -> Mesh:
 	proxy.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var trunk := Vector3(0,0.52,0)
 	match kind:
-		0: # Wide branching silhouette with hanging combs and a clear stem.
+		0: # Veilwoods: a tilted open candelabra with split, drooping vanes.
 			_trunk(mesh,proxy,Vector3(0.03,0.31,0.02),Vector3(-0.10,0.68,0),0.095,kind)
 			for i in 5:
-				var d := _radial(i,5,0.14)
-				var socket := Vector3(-.095,0.63+float(i%2)*.06,0)
-				var crown := socket+d*(.31+.06*(i%2))+Vector3.UP*(.18+float(i%3)*.044)
-				_tube(mesh,socket,crown,.040,.017,BARK[kind],STEM[kind],5)
-				_frond(mesh,crown-d*.12,crown+d*.27+Vector3.DOWN*.04,d.cross(Vector3.UP),.16,LEAF[kind],TIP[kind],true)
-				for j in 3:
-					var p := crown+d*(.02+j*.075)
-					_frond(mesh,p,p+d*.08+Vector3.DOWN*(.135-.022*j),d.cross(Vector3.UP),.035,LEAF[kind],TIP[kind])
-		1: # Standing fan of pleated petals, not a mushroom cap.
+				# Branch heights and sweeps differ. From above this isn't a
+				# wheel of flat kite-shaped blades radiating out from a hub.
+				var d := _radial(i,5,.14+.12*sin(i*2.4))
+				var socket := Vector3(-.078,.545+float(i%3)*.071,0)
+				var reach: float = [.30,.43,.29,.39,.24][i]
+				var rise: float = [.11,.27,.18,.31,.27][i]
+				var crown := socket+d*reach+Vector3.UP*rise
+				var hinge := socket.lerp(crown,.50)+Vector3.UP*.036
+				_tube(mesh,socket,hinge,.042,.027,BARK[kind],STEM[kind],5)
+				_tube(mesh,hinge,crown,.028,.014,STEM[kind],LEAF[kind],5)
+				var side := d.cross(Vector3.UP)
+				var lit: Color = LEAF[kind].lerp(TIP[kind],.31+.12*float(i%3))
+				_blade(mesh,hinge,crown+d*(.17+.037*(i%2))+Vector3.DOWN*.04,
+					side,.108,LEAF[kind],lit,.079,.26 if i%2==0 else -.23)
+				for j in 2:
+					var root := hinge.lerp(crown,.55+.36*j)
+					var end := root+d*(.108+.026*j)+side*(.052 if j==0 else -.033)+Vector3.DOWN*(.182-.037*j)
+					_blade(mesh,root,end,side,.036 if j==0 else .051,STEM[kind],lit,.045,(-.3 if j==0 else .22),3)
+		1: # Iris fans: unequal upright sails with outer petals unrolling.
 			_trunk(mesh,proxy,Vector3(0.07,0.24,0.02),Vector3(0.07,0.49,-0.02),0.10,kind)
 			for i in 7:
-				var d := _radial(i,7,0.52)
-				var pivot := Vector3(.06,.37,-.02)
-				var bend := pivot+d*(.24+.035*(i%3))+Vector3.UP*(.29+float(i%3)*.071)
-				var out := bend+d*.20+Vector3.UP*(.12-float(i%2)*.09)
-				_frond(mesh,pivot,bend,d.cross(Vector3.UP),.145,STEM[kind],TIP[kind],true)
-				_frond(mesh,bend,out,d.cross(Vector3.UP),.12,LEAF[kind],TIP[kind],true)
+				var d := _radial(i,7,.46+.15*sin(i*3.1))
+				var pivot := Vector3(.06,.39+float(i%2)*.039,-.02)
+				var outer: float = [1.0,.68,1.0,.71,.87,.65,.92][i]
+				var side := d.cross(Vector3.UP)
+				var tip := pivot+d*outer*(.27+.023*(i%3))+Vector3.UP*(.42+.089*(1.0-outer))+side*.054*sin(i*1.7)
+				_blade(mesh,pivot,tip,side,.115+.022*float(i%3),STEM[kind],TIP[kind],.128+.022*float(i%3),.27*sin(i*2.4))
+				if i in [0,2,4,6]:
+					var lip := pivot+d*.05
+					_blade(mesh,lip,lip+d*.295+Vector3.UP*(.335+.065*sin(i)),side,
+						.084,LEAF[kind],TIP[kind],.084,-.38*cos(i),4)
 		2: # Saltwater filter towers with branching cupped fins.
 			_trunk(mesh,proxy,Vector3(-.04,.34,.04),Vector3(.01,.73,.03),.13,kind)
 			for i in 5:
@@ -50,26 +76,30 @@ func canopy(kind: int, material: Material) -> Mesh:
 			_bell(mesh,Vector3(.01,.72,.03),Vector3(.04,.97,.06),.13,.32,kind)
 		3: # Ribbonwoods: layered banners on curved branchlets, with an open trunk.
 			_trunk(mesh,proxy,Vector3(-.02,.35,.03),Vector3(.08,.82,.03),.075,kind)
-			for i in 6:
-				var d := _radial(i,6,.37+float(i%3)*.06)
+			for i in 5:
+				var d := _radial(i,5,.37+.13*sin(i*2.2))
 				var lean := d.cross(Vector3.UP)
-				var joint := trunk+Vector3.UP*(.03+float(i%3)*.105)
-				var bend := joint+d*.22+Vector3.UP*(.14+float(i%3)*.033)
-				var tip := bend+d*(.22+.045*float(i%2))+lean*.078+Vector3.UP*.055
+				var joint := trunk+Vector3.UP*(-.065+float(i%3)*.140)
+				var bend := joint+d*(.16+.033*float(i%2))+Vector3.UP*(.105+float(i%3)*.054)
+				var tip := bend+d*(.167+.068*float(i%2))+lean*(.034+.052*float(i%3))+Vector3.UP*.064
 				_tube(mesh,joint,bend,.036,.023,BARK[kind],STEM[kind],6)
 				_tube(mesh,bend,tip,.024,.009,STEM[kind],LEAF[kind],5)
-				_sail(mesh,bend-d*.02,tip+d*.13+Vector3.DOWN*.19,lean,.145,i,kind)
-				var twig := bend+d*.095-lean*.12
+				_blade(mesh,bend-d*.02,tip+d*.092+Vector3.DOWN*(.21+.046*float(i%3)),lean,
+					.114,STEM[kind],TIP[kind],.090,.47-.18*float(i%3))
+				var twig := bend+d*.047-lean*.116
 				_tube(mesh,bend,twig,.016,.008,STEM[kind],STEM[kind],4)
-				_sail(mesh,twig,twig+d*.15-lean*.085+Vector3.DOWN*.23,lean,.092,i+1,kind)
+				_blade(mesh,twig,twig+d*.115-lean*.094+Vector3.DOWN*(.30+.034*float(i%2)),lean,
+					.074,LEAF[kind],TIP[kind],.086,-.30+.20*float(i%3),4)
 
 		4: # Heat-twisted wax blades and narrow brass seed spires.
 			_trunk(mesh,proxy,Vector3(0,.27,0),Vector3(.04,.53,0),.090,kind)
 			for i in 7:
 				var d := _radial(i,7,.21)
-				var bend := d*.22+Vector3.UP*(.53+float(i%3)*.07)
-				_frond(mesh,d*.04+Vector3.UP*.04,bend,d.cross(Vector3.UP),.10,BARK[kind],LEAF[kind],true)
-				_frond(mesh,bend,d*(.48+.035*(i%3))+Vector3.UP*(.45+float(i%3)*.08),d.cross(Vector3.UP),.073,STEM[kind],TIP[kind])
+				var origin := d*.038+Vector3.UP*(.07+.05*float(i%2))
+				var tip := d*(.42+.065*(i%3))+Vector3.UP*(.48+float(i%3)*.14)
+				_blade(mesh,origin,tip,d.cross(Vector3.UP),.089,BARK[kind],LEAF[kind],.112,.47*sin(float(i)*1.55))
+				if i%2==0:
+					_blade(mesh,origin,origin+d*.38+Vector3.UP*(.47+.085*float(i%3)),d.cross(Vector3.UP),.056,STEM[kind],TIP[kind],.057,-.24,4)
 			for j in 3:
 				var d := _radial(j,3,0.3)
 				var end := d*.105+Vector3.UP*(.74+float(j)*.09)
@@ -102,9 +132,9 @@ func understory(kind: int, material: Material) -> Mesh:
 		var top := root+d*fan+Vector3.UP*h
 		match kind:
 			0:
-				_frond(mesh,root,top,side,.059,STEM[kind],TIP[kind],true)
+				_blade(mesh,root,top,side,.059,STEM[kind],TIP[kind],.073,.37*sin(i*2.2),3)
 			1:
-				_frond(mesh,root,top,side,.118,BARK[kind],LEAF[kind],true)
+				_blade(mesh,root,top,side,.118,BARK[kind],LEAF[kind],.087,.32*sin(i*2.1),3)
 				_frond(mesh,top-d*.09-Vector3.UP*.19,top+Vector3.UP*.12,side,.055,LEAF[kind],TIP[kind])
 			2:
 				_tube(mesh,root,top,.026,.019,STEM[kind],LEAF[kind],5)
@@ -112,10 +142,10 @@ func understory(kind: int, material: Material) -> Mesh:
 				if i%2==0:
 					_pod(mesh,top,.040,.098,kind)
 			3:
-				_frond(mesh,root,top+Vector3.UP*.13,side,.115,STEM[kind],TIP[kind],true)
+				_blade(mesh,root,top+Vector3.UP*.13,side,.115,STEM[kind],TIP[kind],.092,.42*sin(i*2.5),3)
 				_frond(mesh,top+Vector3.UP*.13,top+d*.20-Vector3.UP*.16,side,.091,LEAF[kind],TIP[kind])
 			4:
-				_frond(mesh,root,top,side,.14,BARK[kind],TIP[kind],true)
+				_blade(mesh,root,top,side,.14,BARK[kind],TIP[kind],.088,.32*sin(i*2.0),3)
 			5:
 				_tube(mesh,root,top,.019,.012,BARK[kind],LEAF[kind],5)
 				if i%2==0:
@@ -161,30 +191,44 @@ func _trunk(mesh: SurfaceTool, proxy: SurfaceTool, middle: Vector3, end: Vector3
 			_triangle(surface,centers[0],rings[0][n],rings[0][i],BARK[kind],BARK[kind],BARK[kind])
 			_triangle(surface,centers[top],rings[top][i],rings[top][n],STEM[kind],STEM[kind],STEM[kind])
 
-func _sail(s: SurfaceTool,a: Vector3,b: Vector3,across: Vector3,width: float,roll: int,kind: int) -> void:
+func _blade(surface: SurfaceTool,a: Vector3,b: Vector3,across: Vector3,width: float,
+		low: Color,high: Color,bow: float,roll: float,segments: int=5) -> void:
+	# A gently bowed spine, a blade edge that narrows to both attachments,
+	# and shared vertex pigments. The shape and normals carry the folds;
+	# a solid white border just makes every plant look outlined and hard.
 	var rows: Array[PackedVector3Array] = []
-	var spread := [0.10,.76,1.0,.82,.29,0.022]
-	for j in spread.size():
-		var f := float(j)/float(spread.size()-1)
-		var anchor := a.lerp(b,f)+Vector3.UP*sin(f*PI)*width*.42
-		var span: float = spread[j]*width
-		var flare := across.rotated((b-a).normalized(),.35*sin(f*PI*.91+float(roll)*.8))
-		var left := anchor+flare*span
-		var right := anchor-flare*span*.89
-		rows.append(PackedVector3Array([left,anchor+Vector3.UP*(span*.19),right]))
-	for i in rows.size()-1:
-		var f := float(i)/float(rows.size()-2)
-		var contour: Color = LEAF[kind].lerp(TIP[kind],.23+f*.23+float(roll%3)*.09)
-		var rib: Color = LEAF[kind].darkened(.20-f*.08)
+	var pigments: Array[PackedColorArray] = []
+	var tangent := (b-a).normalized()
+	var span_axis := across.slide(tangent).normalized()
+	var bend_axis := tangent.cross(span_axis).normalized()
+	if bend_axis.y < 0.0:
+		bend_axis = -bend_axis
+	for j in range(segments+1):
+		var f := float(j)/float(segments)
+		var belly := sin(PI*pow(f,.89))
+		var center := a.lerp(b,f)+bend_axis*(bow*belly)+span_axis*width*.24*sin(TAU*f)
+		var span := span_axis.rotated(tangent,roll*(.13+.87*f))
+		var edge := maxf(width*.039,width*belly*(.87+.10*sin(f*8.1)))
+		var rib := center+bend_axis*(edge*.18)
+		var l := center+span*edge
+		var r := center-span*edge*(.886+.070*sin(f*7.0))
+		rows.append(PackedVector3Array([l,rib,r]))
+		var blade := low.lerp(high, .16+f*.66)
+		var left := blade.lerp(high,.17+belly*.14)
+		var right := blade.lerp(low,.15+belly*.07)
+		pigments.append(PackedColorArray([left,blade,right]))
+	for i in segments:
 		for j in 2:
 			var a1 := rows[i][j]
 			var a2 := rows[i][j+1]
 			var b1 := rows[i+1][j]
 			var b2 := rows[i+1][j+1]
-			var tone1 := rib if j==1 else contour
-			var tone2 := contour if j==1 else rib
-			_triangle(s,a1,a2,b1,tone1,tone2,tone1)
-			_triangle(s,a2,b2,b1,tone2,tone2,tone1)
+			var ta := pigments[i][j]
+			var tb := pigments[i][j+1]
+			var tc := pigments[i+1][j]
+			var td := pigments[i+1][j+1]
+			_triangle(surface,a1,a2,b1,ta,tb,tc)
+			_triangle(surface,a2,b2,b1,tb,td,tc)
 
 func _triangle(s: SurfaceTool,a: Vector3,b: Vector3,c: Vector3,ta: Color,tb: Color,tc: Color) -> void:
 	s.set_color(ta)

@@ -51,8 +51,8 @@ func _run() -> void:
 	verdict(absf(pow(FortressWall.SIDE/1609.344,2)-0.125)<0.000001 and FortressWall.HEIGHT>50.0,
 		"one-eighth-square-mile sides and a 164-foot perimeter")
 	verdict(wall.cells.size()>200 and wall.activated_bays==0 and wall.get_child_count()<155,"intact shell batches hundreds of logical bays without spawning their fracture objects")
-	verdict(hit(holder,64,1.2)==null and hit(holder,40,1.2)==wall and hit(holder,40,49.4)==wall and hit(holder,40,50.4)==null,
-		"17m gate and now much higher collision match visual wall")
+	verdict(hit(holder,64,1.2) is AnimatableBody3D and hit(holder,40,1.2)==wall and hit(holder,40,49.4)==wall and hit(holder,40,50.4)==null,
+		"closed lift shutter and full-height wall collision match the geometry")
 	var centers: Array[Vector3] = []
 	for cell: Dictionary in wall.cells:
 		if cell.row==0 and float(cell.at.x)<52.0:

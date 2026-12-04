@@ -4,6 +4,14 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 36 (v0.36.0)
+
+- Outpost entrances use approach-activated shutters with obstruction protection and closed-door collision.
+- A continuous road surface and edge marking runs through tunnel mouths, open terrain, and outpost approaches. The terrain apron joins the road grade and has a rounded, buried outer edge.
+- Reworked basin, tunnel, fortress, and Meridian shaders use quieter surfaces and lower-contrast seams. Fortress edges, range props, and atrium seating have fitted bevels, biome boundaries blend gradually, water reflects the muted sky, and flora silhouettes are more varied.
+- First-person grip and sleeve geometry is fitted per weapon; finisher contacts use smaller effects that obscure less of the view.
+- Health regeneration starts 2.5 seconds after taking damage (1.75 seconds with Medweave); the recovery rate is unchanged.
+
 ## Field Test 35 (v0.35.0)
 
 - Mountain roads have fitted tunnel crowns and physical portal returns. The stone caps taper into the surrounding terrain, and the portals keep their original driving clearance. Slope material has subdued mineral bands and distant water no longer goes pink.
@@ -151,7 +159,7 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 Four rebuilt weapon silhouettes and animated reloads, distance-based footfalls, movement camera bob (stronger while sprinting), directional dashing, and a lower impact grenade arc. The build version is shown in the pause menu. Range signage uses feet. Widescreen and ultrawide viewports expand the range without stretching the image or moving HUD elements away from their corners.
 
-- Walk, sprint, crouch, slide and double-jump with aim independent of locomotion. Crouch while sprinting to slide; clear the low passage before standing. Shots kick the view up and sideways; crouching and aiming down sights both steady it. Aim stays where recoil moves it until you correct it. Health rapidly recovers after five seconds without a hit. Q dashes; five melee knockouts charge E for a four-second energy shield. The shield blocks damage while leaving your gun usable.
+- Walk, sprint, crouch, slide and double-jump with aim independent of locomotion. Crouch while sprinting to slide; clear the low passage before standing. Shots kick the view up and sideways; crouching and aiming down sights both steady it. Aim stays where recoil moves it until you correct it. Health rapidly recovers after 2.5 seconds without a hit. Q dashes; five melee knockouts charge E for a four-second energy shield. The shield blocks damage while leaving your gun usable.
 - Shotgun, full-auto, pistol, and long-range rifle. Magazines hold 8 shotgun shells, 40 automatic rounds, 16 pistol rounds, or 6 rifle rounds, with unlimited reserve. Press F near a visible enemy for one of six fast finishers. You cannot take damage during the animation, and your gun stays equipped. The pistol uses a two-handed grip. In its super mode, one trigger press queues a burst across up to three close targets, taking down Scouts and Sentries in one shot, while armored Heavies take more. Guns deal less damage across longer distances.
 - Activate an on-demand, timed super. Your support hand grabs and operates controls to physically alter the same weapon, then reverses the operation when the super ends. Swap weapons to use a different enhanced form on the same countdown. There is no shot cap and neither swapping nor pressing the activation key again refreshes the active window. Supers emphasize their weapons' strengths with tradeoffs, rather than replacing normal gunplay.
 - Hold G to preview the longer throw arc, then release to throw. Quickly tap G twice to roll the grenade along the floor. It carries your sprint, slide, or strafe momentum without slowing you, and firearms wait until the grenade leaves your hand. The small grenade icon gains color as it becomes ready. Shots and grenades break only irregular shards near an impact on marked panels. Pistol is low, automatic mid, rifle high, shotgun and grenade full. Untouched sections stay solid, and irregular pieces fall as debris. Grenades also do more damage to nearby enemies. Restart the range to rebuild its walls.

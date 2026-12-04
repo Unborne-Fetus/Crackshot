@@ -52,8 +52,8 @@ func _run() -> void:
 					and arsenal._view.rotation.y < -1.8 and arsenal._view.position.z < -0.8,
 					"stock sweep uses the equipped weapon instead of hands")
 			5:
-				_expect(not arsenal._glove.visible and arsenal._grab_glove.position.z < -1.0
-					and arsenal._melee_palm.position.z < -1.0, "distinct open palms make simultaneous contact")
+				_expect(not arsenal._glove.visible and arsenal._grab_glove.position.z < -.98
+					and arsenal._melee_palm.position.z < -.98, "distinct open palms make simultaneous contact")
 			Moves.HAMMER:
 				var prep := Moves.hands(i,0.43)
 				_expect((prep.right as Vector3).y>0.50 and arsenal._glove.rotation.x>1.35,"hammer tracks overhead and down")

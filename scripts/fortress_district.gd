@@ -1,7 +1,9 @@
 extends RefCounted
 ## Shieldworks districts are built in tile-sized blocks; all solid parts are
 ## generated from the same poses and dimensions as the instanced architecture.
+const CHAMFER := preload("res://scripts/field_chamfer.gd")
 const FIELD_FINISH = preload("res://shaders/field_surfaces.gdshader")
+const Road := preload("res://scripts/frontier_road.gd")
 const SIDE: float = 1609.344 * sqrt(0.125)
 const EDGE: float = 5.0
 const CLEAR_AXIS := 11.5
@@ -21,10 +23,9 @@ const BRICK := 7
 const CAST := 8
 const GLASS := 9
 const SIGNAGE := 10
-const COLORS := ["#536673","#735342","#202c36","#43535b","#e8b86d","#7ee7d9","#788675","#894f48","#a59a81","#30626e","#f78258"]
+const COLORS := ["#536572","#685951","#263442","#49545a","#d7b57a","#96e7df","#76837b","#7a5750","#9d9b8c","#385c67","#df8d67"]
 
-static var _unit_meshes: Array[BoxMesh] = []
-static var _road_material: ShaderMaterial
+static var _unit_meshes: Array[Mesh] = []
 var _root: Node3D
 var _defer_solids := false
 var _origin: Vector2
@@ -36,7 +37,8 @@ var _basis := Basis.IDENTITY
 var _at := Vector3.ZERO
 var _road: SurfaceTool
 var _road_faces := 0
-var _road_y := .11
+var _road_y := .045
+var _arterial: MeshInstance3D
 
 static func build_bounds(tile_origin: Vector2, tile_extent: Vector2, center: Vector2) -> Rect2:
 	var min_p := center - Vector2.ONE * (SIDE * 0.5 - EDGE)
@@ -239,23 +241,28 @@ static func spawn_points(tile_origin: Vector2,tile_extent: Vector2,center: Vecto
 
 func build(holder: Node3D,tile_origin: Vector2,tile_extent: Vector2,site_center: Vector2,site_index: int,ground: Callable,defer_solids: bool=false) -> void:
 	var area := build_bounds(tile_origin,tile_extent,site_center)
-	if area.size.x<16.0 or area.size.y<16.0:
-		return
 	_origin = tile_origin
 	_terrain = ground
 	_defer_solids = defer_solids
+	var lots_fit := area.size.x>=16.0 and area.size.y>=16.0
+	_arterial = _through_roads(Rect2(tile_origin,tile_extent),site_center)
+	if not lots_fit and not is_instance_valid(_arterial):
+		return
 	_root = Node3D.new()
 	_root.name = "FortressDistrict"
 	holder.add_child(_root)
+	if is_instance_valid(_arterial):
+		_root.add_child(_arterial)
+	if not lots_fit:
+		return
 	var plan := _plan(tile_origin,site_index)
 	var focus := area.get_center()
 	_road = SurfaceTool.new()
 	_road.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_pave(Vector2(focus.x-3.7,area.position.y),Vector2(focus.x+3.7,area.end.y),Color("#49484c"))
-	_pave(Vector2(area.position.x,focus.y-3.7),Vector2(area.end.x,focus.y+3.7),Color("#49484c"))
-	_road_y = .17
-	_pave(Vector2(maxf(area.position.x,site_center.x-7.3),area.position.y),Vector2(minf(area.end.x,site_center.x+7.3),area.end.y),Color("#4d4445"))
-	_pave(Vector2(area.position.x,maxf(area.position.y,site_center.y-7.3)),Vector2(area.end.x,minf(area.end.y,site_center.y+7.3)),Color("#4d4445"))
+	# The gate approaches are through roads, not visibly wider lots or
+	# loose paving. Service alleys remain an unmarked, narrower surface.
+	_service_paving(Rect2(Vector2(focus.x-3.7,area.position.y),Vector2(7.4,area.size.y)),site_center)
+	_service_paving(Rect2(Vector2(area.position.x,focus.y-3.7),Vector2(area.size.x,7.4)),site_center)
 	var lots := _lots(area,site_center,plan)
 	_street_details(area,site_center,plan)
 	var coverage := 0.0
@@ -495,11 +502,53 @@ func _ramp_rail(a: Vector3,b: Vector3) -> void:
 	var angle := -atan2(delta.y,absf(delta.z))*signf(delta.z)
 	_box((a+b)*.5,Vector3(.24,.26,delta.length()),FRAME,true,Basis(Vector3.RIGHT,angle))
 
+func _service_paving(area: Rect2, center: Vector2) -> void:
+	# The carrier keeps the same elevation/material through intersections;
+	# alleys meet its shoulder, rather than overlap it coplanarly.
+	var half := Road.HALF_WIDTH
+	for x: Vector2 in [Vector2(area.position.x,minf(area.end.x,center.x-half)),Vector2(maxf(area.position.x,center.x+half),area.end.x)]:
+		for y: Vector2 in [Vector2(area.position.y,minf(area.end.y,center.y-half)),Vector2(maxf(area.position.y,center.y+half),area.end.y)]:
+			_pave(Vector2(x.x,y.x),Vector2(x.y,y.y),Color("#424646"))
+
+func _through_roads(tile: Rect2,center: Vector2) -> MeshInstance3D:
+	var road := SurfaceTool.new()
+	road.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var count := 0
+	var step := tile.size/16.0
+	if step.x<=.0001 or step.y<=.0001:
+		return null
+	var ground_cache: Dictionary = {}
+	for line: Array in Road.fort_arterials(center,SIDE):
+		var mark: bool = line[5]
+		var stripe := Road.footprint(line)
+		if not Road.overlaps(stripe,tile.position,tile.end):
+			continue
+		var lo := Vector2i(((Vector2(stripe.lower)-tile.position)/step).floor()).clamp(Vector2i.ZERO,Vector2i.ONE*15)
+		var hi := Vector2i(((Vector2(stripe.upper)-tile.position)/step).floor()).clamp(Vector2i.ZERO,Vector2i.ONE*15)
+		for y in range(lo.y,hi.y+1):
+			for x in range(lo.x,hi.x+1):
+				var start := tile.position+Vector2(x,y)*step
+				var right := start+Vector2(step.x,0)
+				var rear := start+Vector2(0,step.y)
+				var far := start+step
+				for point: Vector2 in [start,right,rear,far]:
+					if not ground_cache.has(point):
+						ground_cache[point] = float(_terrain.call(point))
+				count += Road.emit_triangle(road,stripe,PackedVector2Array([start,rear,right]),
+					Vector3(ground_cache[start],ground_cache[rear],ground_cache[right]),_origin,Road.DRAW_BIAS,mark)
+				count += Road.emit_triangle(road,stripe,PackedVector2Array([rear,far,right]),
+					Vector3(ground_cache[rear],ground_cache[far],ground_cache[right]),_origin,Road.DRAW_BIAS,mark)
+	return Road.mesh_instance(road,"DistrictThroughRoad") if count>0 else null
+
 func _pave(a: Vector2,b: Vector2,c: Color) -> void:
 	if a.x>=b.x or a.y>=b.y:
 		return
-	var seg_x := maxi(1,ceili((b.x-a.x)/9.0))
-	var seg_y := maxi(1,ceili((b.y-a.y)/9.0))
+	var size := b-a
+	var seg_x := maxi(1,ceili(size.x/8.0))
+	var seg_y := maxi(1,ceili(size.y/8.0))
+	var along := Vector2.DOWN if size.y>=size.x else Vector2.RIGHT
+	var center := (a+b)*.5
+	var coating := Color(0.0,0.0,1.0) if c.r>0.50 else Color.BLACK
 	for j in seg_y:
 		for i in seg_x:
 			var nw := a+Vector2((b.x-a.x)*i/seg_x,(b.y-a.y)*j/seg_y)
@@ -508,7 +557,8 @@ func _pave(a: Vector2,b: Vector2,c: Color) -> void:
 			var sw := Vector2(nw.x,se.y)
 			for p: Vector2 in [nw,sw,ne,sw,se,ne]:
 				var local := p-_origin
-				_road.set_color(c)
+				_road.set_uv(Vector2((p-center).dot(along.orthogonal()),p.dot(along)))
+				_road.set_color(coating)
 				_road.add_vertex(Vector3(local.x,float(_terrain.call(p))+_road_y,-local.y))
 				_road_faces += 1
 
@@ -538,8 +588,9 @@ func _box(p: Vector3,dims: Vector3,type: int,solid: bool=true,basis: Basis=Basis
 func _flush() -> void:
 	if _unit_meshes.is_empty():
 		for i in COLORS.size():
-			var asset := BoxMesh.new()
-			asset.size = Vector3.ONE
+			var asset: Mesh = CHAMFER.make(0.013 if i==FRAME else 0.009) if i in [HULL,PANEL,FRAME,CAST,BRICK] else BoxMesh.new()
+			if asset is BoxMesh:
+				asset.size = Vector3.ONE
 			if i in [LAMP,SIGNAGE,STRIPE]:
 				var light := StandardMaterial3D.new()
 				light.albedo_color = Color(COLORS[i])
@@ -547,24 +598,20 @@ func _flush() -> void:
 				light.emission_enabled = i != STRIPE
 				light.emission = light.albedo_color
 				light.emission_energy_multiplier = 0.61
-				asset.material = light
+				asset.surface_set_material(0,light)
 			else:
 				var finish := ShaderMaterial.new()
 				finish.shader = FIELD_FINISH
 				finish.set_shader_parameter(&"paint",Color(COLORS[i]))
 				finish.set_shader_parameter(&"finish", 3 if i==GLASS else (4 if i==FLOOR else (1 if i in [CAST,BRICK] else 0)))
-				asset.material = finish
+				asset.surface_set_material(0,finish)
 			_unit_meshes.append(asset)
-		_road_material = ShaderMaterial.new()
-		_road_material.shader = FIELD_FINISH
-		_road_material.set_shader_parameter(&"finish",4)
-		_road_material.set_shader_parameter(&"instanced_color",true)
 	if _road_faces>0:
 		_road.generate_normals()
 		var deck := MeshInstance3D.new()
 		deck.name = "DistrictPaving"
 		deck.mesh = _road.commit()
-		deck.material_override = _road_material
+		deck.material_override = Road.material()
 		deck.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_root.add_child(deck)
 	for i in COLORS.size():

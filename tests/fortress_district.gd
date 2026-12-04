@@ -1,5 +1,6 @@
 extends SceneTree
 
+const Chamfer = preload("res://scripts/field_chamfer.gd")
 const District = preload("res://scripts/fortress_district.gd")
 const Player = preload("res://scripts/player.gd")
 const Guard = preload("res://scripts/enemy.gd")
@@ -24,6 +25,14 @@ func _ground(_q: Vector2) -> float:
 	return 0.0
 
 func _run() -> void:
+	var profile := Chamfer.make()
+	_expect(profile.get_faces().size()==44*3 and profile.get_aabb().size.is_equal_approx(Vector3.ONE),
+		"softened profile keeps bounded 44-triangle geometry and full collider bounds")
+	var normals: PackedVector3Array = profile.surface_get_arrays(0)[Mesh.ARRAY_NORMAL]
+	var angled := 0
+	for n: Vector3 in normals:
+		angled += int(absf(n.x)>.12 and absf(n.y)>.12)
+	_expect(angled>=6,"visible bevels have genuine diagonal normals, not just flat-colored faces")
 	var holder := Node3D.new()
 	root.add_child(holder)
 	var tile := Vector2(-1728,384)

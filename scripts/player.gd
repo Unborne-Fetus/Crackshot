@@ -58,7 +58,8 @@ const SPRINT_BOB_HEIGHT := 0.065
 const CROUCH_BOB_HEIGHT := 0.012
 const BOB_BLEND_RATE := 12.0
 const ADS_BOB_SCALE := 0.22
-const HEALTH_REGEN_DELAY := 5.0
+const HEALTH_REGEN_DELAY := 2.5
+const MEDWEAVE_DELAY_BONUS := 0.75
 const HEALTH_REGEN_RATE := 48.0
 const RECOIL_ADS_SCALE := 0.55
 const RECOIL_CROUCH_SCALE := 0.70
@@ -983,7 +984,7 @@ func take_damage_from(amount: float, source: Vector3) -> void:
 		return
 	var previous := health
 	health = maxf(0.0, health - amount)
-	_regen_wait = HEALTH_REGEN_DELAY-(1.5 if commander_perks.has(&"medweave") else 0.0)
+	_regen_wait = HEALTH_REGEN_DELAY-(MEDWEAVE_DELAY_BONUS if commander_perks.has(&"medweave") else 0.0)
 	var bearing := Vector2.ZERO
 	if source.is_finite():
 		var offset := source-global_position

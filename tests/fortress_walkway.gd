@@ -54,7 +54,7 @@ func _run() -> void:
 			have_deck = have_deck and absf(d.position.y-deck_y)<0.16
 	expect(have_deck,"solid deck remains continuous over gates, between chunks and at the corner")
 	var gate := _ray(Vector3(0,1.5,wall_z-2),Vector3(0,1.5,wall_z+2))
-	expect(gate.is_empty(),"the high gate bridge does not block the ground-level road")
+	expect(gate.get("collider") is AnimatableBody3D,"gate uses its own movable shutter beneath the independent bridge")
 	var across := Vector3(WALL.HALF-WALK.INSET,deck_y,wall_z-6)
 	var d := _ray(across+Vector3.UP*2,across-Vector3.UP)
 	expect(not d.is_empty() and "FortressCatwalk" in String(d.collider.name),"east wing reaches the north turn without a gap")
@@ -78,5 +78,5 @@ func _run() -> void:
 	Input.action_release(&"move_back")
 	expect(player.position.z>edge_z-1.3 and absf(player.position.y-deck_y)<0.32,"raised landing connects ramp to the actual wall deck without jumping")
 	if failures==0:
-		print("FORTRESS CATWALK PASS: connected gate and corner spans, open roadway, and walkable ramp access")
+		print("FORTRESS CATWALK PASS: connected gate and corner spans, separate lift shutter, and walkable ramp access")
 	quit(int(failures>0))

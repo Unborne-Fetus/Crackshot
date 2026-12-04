@@ -1,6 +1,7 @@
 extends Node3D
 ## Meridian's airborne dispatch station. All station elements share the Basin
 ## ground datum; the ramp has a continuous walkable surface from deck to plaza.
+const Chamfer := preload("res://scripts/field_chamfer.gd")
 const ROOM_LOOK = preload("res://scripts/meridian_look.gd")
 const SPAWN_OFFSET := Vector3(0.0,9.16,0.0)
 const RAMP_FOOT := Vector3(0.0,0.0,54.0)
@@ -15,6 +16,7 @@ const INK := Color("#b5f4e8")
 
 var _materials: Dictionary = {}
 var _box_cache: Dictionary = {}
+var _round_cache: Dictionary = {}
 var _body: StaticBody3D
 var _enemy_provider: Callable
 var _turrets: Array[Dictionary] = []
@@ -141,8 +143,8 @@ func _build_atrium_finish() -> void:
 			_box(Vector3(u*5.03,13.64,z),Vector3(0.41,8.83,0.72),&"dark")
 			_box(Vector3(u*4.89,13.64,z-s*0.40),Vector3(0.084,7.67,0.09),guide)
 			_box(Vector3(u*5.03,16.0,z),Vector3(0.65,0.21,0.90),&"porcelain")
-		_box(Vector3(0,15.54,z+s*0.86),Vector3(9.65,1.02,0.22),&"dark")
-		_box(Vector3(0,15.05,z+s*0.72),Vector3(9.23,0.070,0.08),guide)
+		_box(Vector3(0,15.43,z+s*0.86),Vector3(9.65,1.57,.22),&"dark")
+		_box(Vector3(0,14.70,z+s*0.72),Vector3(9.23,0.045,0.08),guide)
 		# Details on tall side tables and behind the lower view rails.
 		for i in 6:
 			var x := s*(7.9+float(i)*2.67)
@@ -171,8 +173,8 @@ func _build_deck() -> void:
 	_box(Vector3(0,9.018,0),Vector3(8.95,0.024,39.0),&"tread")
 	_box(Vector3(0,9.025,0),Vector3(53.0,0.029,9.15),&"tread")
 	for s: float in [-1.0,1.0]:
-		_box(Vector3(s*4.44,9.041,0.0),Vector3(0.102,0.023,39.6),&"signal")
-		_box(Vector3(0,9.045,s*4.60),Vector3(53.0,0.025,0.103),&"amber")
+		_box(Vector3(s*4.44,9.041,0.0),Vector3(0.074,0.023,39.6),&"signal")
+		_box(Vector3(0,9.045,s*4.60),Vector3(53.0,0.025,0.076),&"amber")
 		# True openings at center of each east/west wall. Steel never crosses
 		# the connector in either silhouette, movement, or shot collision.
 		for n: float in [-1.0,1.0]:
@@ -189,9 +191,9 @@ func _build_deck() -> void:
 				_frame(Vector3(x,h,19.95),5.63,0)
 			_box(Vector3(x,17.70,19.95),Vector3(5.80,2.77,0.55),&"steel",true)
 			for z: float in [-12.5,12.5]:
-				_box(Vector3(x,9.37,z),Vector3(4.6,0.72,1.98),&"steel",true)
-				_box(Vector3(x,9.78,z),Vector3(4.12,0.126,1.80),&"oxide")
-				_box(Vector3(x,10.17,z-signf(z)*0.72),Vector3(4.65,0.94,0.19),&"trim",true)
+				_round(Vector3(x,9.37,z),Vector3(4.6,0.72,1.98),&"steel",.104,true)
+				_round(Vector3(x,9.78,z),Vector3(4.12,.126,1.80),&"oxide",.060,true)
+				_round(Vector3(x,10.17,z-signf(z)*.72),Vector3(4.65,.94,.19),&"trim",.076,true)
 		for i in 15:
 			var z := -18.75+float(i)*2.62
 			var edge := Vector3(s*27.09,8.12,z)
@@ -240,8 +242,8 @@ func _build_deck() -> void:
 	_label("SOUTH  /  STEALTH TRAINING",Vector3(0,15.87,-19.56),0.0,47,0.015,INK)
 	_label("MERIDIAN ATRIUM",Vector3(0,17.48,-19.55),0.0,61,0.017,INK)
 	_box(Vector3(0,9.035,-10),Vector3(4.6,0.034,0.18),&"signal")
-	_label("NORTH  /  SURFACE EXIT",Vector3(0,15.30,19.48),PI,55,0.017,INK)
-	_label("DIRECT ACCESS  /  NO DRILL REQUIRED",Vector3(0,14.42,19.49),PI,30,0.013,AMBER)
+	_label("NORTH  /  SURFACE EXIT",Vector3(0,15.62,19.48),PI,49,.012,INK)
+	_label("ASHFALL BASIN  /  DIRECT ACCESS",Vector3(0,15.04,19.48),PI,32,.0105,AMBER)
 	# Rotation turns local -X into world east and +X into world west.
 	_label("EAST  /  TUTORIAL",Vector3(-26.45,15.36,0),PI*0.5,54,0.017,INK)
 	_label("WEST  /  SHOOTING RANGES",Vector3(26.45,15.36,0),-PI*0.5,54,0.017,INK)
@@ -477,6 +479,18 @@ func _box(at: Vector3, size: Vector3, paint: StringName, solid: bool=false, basi
 		block.size = size
 		_shape(block,at,basis)
 
+func _round(at: Vector3,size: Vector3,paint: StringName,edge: float,solid: bool) -> void:
+	var key := Vector4(size.x,size.y,size.z,edge)
+	if not _round_cache.has(key):
+		var shell := Chamfer.make_sized(size,edge)
+		shell.surface_set_material(0,_materials[paint])
+		var fitted := shell.create_convex_shape(true,false)
+		fitted.margin=.002
+		_round_cache[key]=[shell,fitted,[]]
+	_round_cache[key][2].append(Transform3D(Basis.IDENTITY,at))
+	if solid:
+		_shape(_round_cache[key][1],at,Basis.IDENTITY)
+
 func _shaft(a: Vector3,b: Vector3,width: float,paint: StringName,solid: bool=false) -> void:
 	var v := b-a
 	_box((a+b)*0.5,Vector3(width,v.length(),width),paint,solid,Basis(Quaternion(Vector3.UP,v.normalized())))
@@ -512,6 +526,19 @@ func _label(words: String,at: Vector3,yaw: float,font_px: int,scale_px: float,in
 	add_child(sign)
 
 func _flush_boxes() -> void:
+	for row: Array in _round_cache.values():
+		var set_of_seats := MultiMesh.new()
+		set_of_seats.transform_format=MultiMesh.TRANSFORM_3D
+		set_of_seats.mesh=row[0]
+		set_of_seats.instance_count=row[2].size()
+		for i in row[2].size():
+			set_of_seats.set_instance_transform(i,row[2][i])
+		var view := MultiMeshInstance3D.new()
+		view.name="AtriumFittedSeating"
+		view.multimesh=set_of_seats
+		view.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(view,true)
+	_round_cache.clear()
 	for paint: StringName in _box_cache:
 		var transforms: Array = _box_cache[paint]
 		# Independent glass panes avoid sorting the entire building as one quad.

@@ -122,6 +122,14 @@ func _check_reachable_colliders(level: Node3D) -> void:
 	_expect(_hit_name(bench_pad).contains("Bench seat pad"), "raised bench seat, not buried furniture geometry, stops a descending object")
 	var lid := _cast(level, Vector3(-3.7, 1.5, 0.45), Vector3(-3.7, 0.55, 0.45))
 	_expect(_hit_name(lid).contains("Cargo cube lid"), "container top collision follows its visible metal lid")
+	var case_front := _cast(level,Vector3(-4.18,0.28,-1.0),Vector3(-4.18,0.28,0.45))
+	var case_corner := _cast(level,Vector3(-4.299,0.04,-0.149),Vector3(-4.299,0.64,-0.149))
+	var case_node := case_front.get("collider") as StaticBody3D
+	_expect(is_instance_valid(case_node) and case_node.name.begins_with("Reinforced cargo cube")
+		and case_node.get_child(0).shape is ConvexPolygonShape3D and case_node.get_child(1).mesh is ArrayMesh,
+		"cargo cover uses physically fitted beveled geometry instead of a box")
+	_expect(case_corner.is_empty(),"air at a clipped cargo corner stays clear of collision")
+
 	var stand := _cast(level, Vector3(-4.35, 0.48, -0.60), Vector3(-4.35, 0.48, 0.65))
 	_expect(_hit_name(stand).begins_with("TargetStand"), "visible target stand has collision below the disk")
 	var near_console := _cast(level, Vector3(-3.7, 0.40, 1.5), Vector3(-3.7, 0.40, 0.7))

@@ -2,6 +2,7 @@ extends SceneTree
 
 const WORLD = preload("res://scripts/open_world.gd")
 const TUNNEL = preload("res://scripts/frontier_tunnels.gd")
+const ROAD = preload("res://scripts/frontier_road.gd")
 const PLAYER = preload("res://scripts/player.gd")
 var failures := 0
 
@@ -20,6 +21,56 @@ func _point(data: Dictionary,t: float,vertical: float=0.0) -> Vector3:
 func _hit(world: Node3D,from: Vector3,to: Vector3,skip: Array[RID]=[]) -> Dictionary:
 	return world.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from,to,1,skip))
 
+func _verify_road_welds(world: Node3D) -> void:
+	var joins := 0
+	for data: Dictionary in world._tunnels:
+		for end: float in [-TUNNEL.DECK_EXTENSION,float(data.length)+TUNNEL.DECK_EXTENSION]:
+			var center: Vector2 = data.a+data.dir*end
+			var threshold := TUNNEL.deck(data,end)
+			var candidates: Array = world._roads.get(world._cell(center),[])
+			var matched: Array = []
+			for line: Array in candidates:
+				var a: Vector2 = line[0]
+				var b: Vector2 = line[1]
+				if absf(a.direction_to(b).dot(data.dir))>.9998 and minf(a.distance_to(center),b.distance_to(center))<.015:
+					matched = line
+					break
+			expect(not matched.is_empty(),"road reaches the exact solid approach threshold, not the nearest sampled span")
+			if matched.is_empty():
+				continue
+			var phase: float = float(data.get("road_station",INF)) + end*float(data.get("road_sign",1.0))
+			var flush := true
+			for lateral: float in [-ROAD.HALF_WIDTH,0.0,ROAD.HALF_WIDTH]:
+				var edge: Vector2 = center+data.cross*lateral
+				var uv := ROAD.uv_at(matched,edge)
+				flush = flush and absf(absf(uv.x)-absf(lateral))<.012 and absf(uv.y-phase)<.03
+				flush = flush and absf(world._rendered_height(edge)-threshold)<.045
+			expect(flush,"deck matches ground height, shoulder width, and paint phase across the full weld")
+			joins += int(flush)
+	print("ASPHALT WELDS ",joins," / ",world._tunnels.size()*2)
+
+func _verify_road_grade(world: Node3D) -> void:
+	# A welded endpoint does not exercise a convex grade break inside the
+	# asphalt or a second approach's feather overlapping the alignment.
+	var highest := -INF
+	var samples := 0
+	var cache := {}
+	for data: Dictionary in world._tunnels:
+		var length := float(data.length)
+		var stations: Array[float] = [0.0,length,-8.0,-4.0,4.0,8.0,
+			length-8.0,length-4.0,length+4.0,length+8.0]
+		var spans := maxi(1,ceili(length/7.0))
+		for i in spans:
+			stations.append(length*float(i)/float(spans))
+		for distance: float in stations:
+			for lateral: float in [-5.04,-2.52,0.0,2.52,5.04]:
+				var at: Vector2 = data.a+data.dir*distance+data.cross*lateral
+				var ground: float = world._interpolated_height(at,WORLD.SUBDIVISIONS,false,cache)
+				highest = maxf(highest,ground-TUNNEL.deck(data,distance))
+				samples+=1
+	expect(highest<ROAD.DRAW_BIAS-.018,"the terrain stays below the road at grade breaks and overlapping cuts")
+	print("ASPHALT GRADE ",samples," samples; peak protrusion ",highest," m")
+
 func _run() -> void:
 	var world := WORLD.new()
 	root.add_child(world)
@@ -28,6 +79,8 @@ func _run() -> void:
 	if world._tunnels.is_empty():
 		quit(1)
 		return
+	_verify_road_welds(world)
+	_verify_road_grade(world)
 	var data: Dictionary = world._tunnels[0]
 	for t: Dictionary in world._tunnels:
 		print("BORE ",t.a," to ",t.b," length ",t.length)
@@ -41,6 +94,12 @@ func _run() -> void:
 	for _i in 7:
 		await physics_frame
 		world.update_view(inside,false)
+	var shared_finish := false
+	for holder: Node3D in world.chunks.values():
+		var paved := holder.get_node_or_null(^"BoreRoadway") as MeshInstance3D
+		if is_instance_valid(paved):
+			shared_finish = shared_finish or paved.material_override==ROAD.material()
+	expect(shared_finish,"visible tunnel surface uses canonical service road material, not liner shading")
 	var floor_hit := _hit(world,inside,inside-Vector3.UP*3)
 	expect(not floor_hit.is_empty() and "MountainBore" in String(floor_hit.collider.name),"tunnel has a continuous solid roadbed")
 	var ceiling := _hit(world,inside,inside+Vector3.UP*10)
@@ -107,7 +166,7 @@ func _run() -> void:
 	Input.action_release("sprint")
 	expect(advanced>=float(data.length)+6.0,"player walks through both open portals without teleport: %.1f/%.1fm"%[advanced,data.length])
 	if failures==0:
-		print("CRACKSHOT TUNNEL PASS: playable mountain crossing, portals, blocking roof, firm deck, fitted portal returns and grounded cap rims")
+		print("CRACKSHOT TUNNEL PASS: playable mountain crossing, portals, blocking roof, firm deck, flush road welds and paint, fitted portal returns and grounded cap rims")
 	player.queue_free()
 	world.queue_free()
 	await process_frame

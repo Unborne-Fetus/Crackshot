@@ -905,7 +905,7 @@ func _update_score() -> void:
 		score_label.text = "%s  /  %s\n%s" % [zone_name, plates, threats]
 	elif current_range == ARENA.RangeId.ATRIUM:
 		score_label.text = "MERIDIAN ATRIUM
-W RANGES   E TUTORIAL   S STEALTH   N EXIT"
+W RANGE  E TUTORIAL  S STEALTH  N EXIT"
 	else:
 		score_label.text = "%s  /  %s" % [zone_name, plates if current_range == ARENA.RangeId.PLATES else threats]
 	if breached:
@@ -1333,7 +1333,7 @@ func _build_ui() -> void:
 	card.name = "MenuCard"
 	menu_card = card
 	_dock(card, Vector2(0.5, 0.5), Vector2(-250, -216), Vector2(500, 432))
-	_place(_label(card, "FIELD TEST 35    /    v%s" % version, 15, AQUA), Vector2(29, 26), Vector2(440, 25))
+	_place(_label(card, "FIELD TEST 36    /    v%s" % version, 15, AQUA), Vector2(29, 26), Vector2(440, 25))
 	title_label = _label(card, "CRACKSHOT", 58)
 	_place(title_label, Vector2(25, 65), Vector2(447, 73))
 	subhead = _label(card, "", 16, GOLD)

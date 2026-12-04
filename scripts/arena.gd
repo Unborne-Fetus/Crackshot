@@ -1,5 +1,6 @@
 extends Node3D
 ## The Pressure Hall: collision is kept simple; repeated non-interactive dressing is batched.
+const Chamfer := preload("res://scripts/field_chamfer.gd")
 const Prop = preload("res://scripts/arena_prop.gd")
 const Guard = preload("res://scripts/enemy.gd")
 const World = preload("res://scripts/open_world.gd")
@@ -80,6 +81,7 @@ var barriers: Array[StaticBody3D] = []
 var mats: Dictionary = {}
 var _box_batches: Dictionary = {}
 var _pipe_batches: Dictionary = {}
+var _bevel_cache: Dictionary = {}
 var _signs: Array[WorldSign] = []
 
 func build(yield_frames: bool=false) -> void:
@@ -650,24 +652,24 @@ func _range_ready_bays() -> void:
 func _course() -> void:
 	# Keep the proven route and colliders near spawn, then extend into a deeper two-lane back range.
 	for x: float in [-12.0, -7.30]:
-		_solid("Vault block", Vector3(2.8, 0.82, 3.3), Vector3(x, 0.41, 4.2), "slate")
+		_solid("Vault block", Vector3(2.8, 0.82, 3.3), Vector3(x, 0.41, 4.2), "slate",Vector3.ZERO,true,.073)
 		_blocking_dressing("Vault block cap", Vector3(2.84, 0.07, 3.32), Vector3(x, 0.84, 4.2), "rail")
-	_solid("Raised firing deck", Vector3(4.4, 2.1, 10.7), Vector3(-11.20, 1.05, -10.7), "foundation")
+	_solid("Raised firing deck", Vector3(4.4, 2.1, 10.7), Vector3(-11.20, 1.05, -10.7), "foundation",Vector3.ZERO,true,.091)
 	_blocking_dressing("Raised firing deck cap", Vector3(4.42, 0.065, 10.73), Vector3(-11.20, 2.11, -10.7), "rail")
 	_solid("Firing deck ramp", Vector3(3.2, 0.19, 6.4), Vector3(-11.20, 1.01, -2.48), "floor_alt", Vector3(0.334, 0, 0))
 	for x: float in [-12.72, -9.68]:
 		_trim(Vector3(0.055, 0.035, 6.38), Vector3(x, 1.123, -2.52), "mint", Vector3(0.334, 0, 0))
-	_solid("Deck return high", Vector3(4.4, 0.96, 2.0), Vector3(-11.2, 0.48, -17.02), "slate")
-	_solid("Deck return low", Vector3(4.4, 0.48, 1.35), Vector3(-11.2, 0.24, -18.66), "foundation")
+	_solid("Deck return high", Vector3(4.4, 0.96, 2.0), Vector3(-11.2, 0.48, -17.02), "slate",Vector3.ZERO,true,.072)
+	_solid("Deck return low", Vector3(4.4, 0.48, 1.35), Vector3(-11.2, 0.24, -18.66), "foundation",Vector3.ZERO,true,.056)
 	for i in 13:
 		var z := -15.6 + i * 0.80
 		_trim(Vector3(0.055, 0.051, 0.55), Vector3(-8.98, 1.98, z), "violet")
 	_trim(Vector3(0.12, 0.22, 10.8), Vector3(-8.97, 1.83, -10.7), "rail")
 	for x: float in [5.0, 8.1]:
-		_solid("Slide gate post", Vector3(0.31, 2.0, 1.25), Vector3(x, 1.0, 1.2), "foundation")
+		_solid("Slide gate post", Vector3(0.31, 2.0, 1.25), Vector3(x, 1.0, 1.2), "foundation",Vector3.ZERO,true,.045)
 		_trim(Vector3(0.055, 1.78, 1.29), Vector3(x, 1.0, 1.2), "mint")
 		_trim(Vector3(0.37, 0.15, 1.32), Vector3(x, 0.15, 1.2), "orange_paint")
-	_solid("Slide gate roof", Vector3(3.4, 0.39, 1.27), Vector3(6.55, SLIDE_UNDERSIDE + 0.195, 1.20), "dark")
+	_solid("Slide gate roof", Vector3(3.4, 0.39, 1.27), Vector3(6.55, SLIDE_UNDERSIDE + 0.195, 1.20), "dark",Vector3.ZERO,true,.045)
 	_trim(Vector3(3.41, 0.043, 1.29), Vector3(6.55, 1.504, 1.20), "slip")
 	_hazard(Vector3(6.55, 1.32, 1.849), 3.15, 0.19)
 	_label("02  /  LOW CLEARANCE", Vector3(6.55, 1.61, 1.87), "#f2dcc4", 24, 0.0065)
@@ -1055,9 +1057,9 @@ func _breakaway(size: Vector3, at: Vector3) -> void:
 	barriers.append(panel)
 
 func _cover(size: Vector3, at: Vector3, accent: String) -> void:
-	_solid("Reinforced cargo cube", size, at, "foundation")
+	_solid("Reinforced cargo cube", size, at, "foundation",Vector3.ZERO,true,.086)
 	var front := at.z + size.z * 0.5
-	_blocking_dressing("Cargo cube lid", Vector3(size.x + 0.035, 0.047, size.z + 0.033), at + Vector3.UP * (size.y / 2.0), "rail")
+	_blocking_dressing("Cargo cube lid", Vector3(size.x + 0.035, 0.047, size.z + 0.033), at + Vector3.UP * (size.y / 2.0), "rail",.022)
 	# Seat the face flush with the case instead of leaving a narrow gap
 	# between decorative collision and the actual cargo cover.
 	_blocking_dressing("Cargo console face", Vector3(size.x * 0.75, size.y * 0.54, 0.045), Vector3(at.x, at.y, front + 0.018), "shell")
@@ -1074,19 +1076,35 @@ func _hazard(at: Vector3, span: float, height: float) -> void:
 		var z_fixed := at + Vector3(-span * 0.5 + (float(i) + 0.5) * span / stripes, 0, 0)
 		_trim(Vector3(0.092, height, 0.014), z_fixed, "slip", Vector3(0, 0, -0.43))
 
-func _solid(label_text: String, size: Vector3, at: Vector3, material: String, angles := Vector3.ZERO, shadows := true) -> StaticBody3D:
+func _solid(label_text: String, size: Vector3, at: Vector3, material: String, angles := Vector3.ZERO,
+		shadows := true, bevel := 0.0) -> StaticBody3D:
 	var body := _collision_box(label_text, size, at, angles)
 	var visual := MeshInstance3D.new()
-	var box := BoxMesh.new()
-	box.size = size
-	visual.mesh = box
+	if bevel>0.0:
+		# Real world-space edge width rather than scaling a unit bevel across
+		# wide props. The reachable shape matches the silhouette at corners.
+		var key := Vector4(size.x,size.y,size.z,bevel)
+		if not _bevel_cache.has(key):
+			var panel := Chamfer.make_sized(size,bevel)
+			var fitted := panel.create_convex_shape(true,false)
+			fitted.margin = 0.002
+			_bevel_cache[key] = [panel,fitted]
+		visual.mesh = _bevel_cache[key][0]
+		(body.get_child(0) as CollisionShape3D).shape = _bevel_cache[key][1]
+	else:
+		var box := BoxMesh.new()
+		box.size = size
+		visual.mesh = box
 	visual.material_override = mats[material]
 	if not shadows:
 		visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	body.add_child(visual)
 	return body
 
-func _blocking_dressing(label_text: String, size: Vector3, at: Vector3, material: String) -> void:
+func _blocking_dressing(label_text: String, size: Vector3, at: Vector3, material: String, bevel := 0.0) -> void:
+	if bevel>0.0:
+		_solid(label_text,size,at,material,Vector3.ZERO,false,bevel)
+		return
 	# Keep web-friendly visual batching but make substantial, reachable volumes solid.
 	_collision_box(label_text, size, at, Vector3.ZERO)
 	_trim(size, at, material)

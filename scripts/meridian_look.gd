@@ -2,16 +2,16 @@ extends RefCounted
 ## One material kit across all connected Meridian rooms. Safety accents are
 ## paint/emitter trims, not a different ambient or direct-lighting preset.
 const FINISH = preload("res://assets/meridian_finish.gdshader")
-const FIXTURE_WHITE := Color("#d6ebef")
+const FIXTURE_WHITE := Color("#e2eaeb")
 const PALETTE := {
-	"deck": ["#586a72","slab",.38,.66,.18,.44],
-	"tread": ["#46555d","slab",.38,.71,.14,.43],
-	"cladding": ["#617079","ceramic",.45,.65,.21,.36],
-	"chassis": ["#3e505b","brushed",.66,.58,.31,.34],
-	"rail": ["#81969f","brushed",.81,.48,.38,.32],
-	"trim": ["#616d71","brushed",.75,.53,.38,.24],
-	"ceramic": ["#a2aeb2","ceramic",.60,.63,.15,.39],
-	"recess": ["#2d3b44","brushed",.72,.70,.20,.22],
+	"deck": ["#59666c","slab",.37,.73,.12,.37],
+	"tread": ["#454f54","slab",.37,.82,.08,.31],
+	"cladding": ["#68747a","ceramic",.36,.73,.15,.38],
+	"chassis": ["#48545d","brushed",.54,.66,.25,.29],
+	"rail": ["#879499","brushed",.68,.52,.35,.28],
+	"trim": ["#717876","brushed",.58,.61,.29,.25],
+	"ceramic": ["#a2adad","ceramic",.53,.68,.10,.32],
+	"recess": ["#343d45","brushed",.61,.77,.17,.23],
 }
 static var _kit: Dictionary = {}
 static var _atlas: Dictionary = {}
@@ -33,6 +33,7 @@ static func finish(tint:Color,surface:String,scale:float,rough:float,metal:float
 	mat.set_shader_parameter(&"finish_roughness",rough)
 	mat.set_shader_parameter(&"finish_metallic",metal)
 	mat.set_shader_parameter(&"deck_tile",surface=="slab")
+	mat.set_shader_parameter(&"surface_family",2 if surface=="slab" else (1 if surface=="ceramic" else 0))
 	mat.set_shader_parameter(&"surf_scale",scale)
 	mat.set_shader_parameter(&"surf_weight",weight)
 	if not _atlas.has(surface):

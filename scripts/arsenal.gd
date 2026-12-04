@@ -24,6 +24,7 @@ const MELEE_RECOVERY_START: float = 1.02
 const FIELD_AUDIO := preload("res://scripts/field_audio.gd")
 const WeaponHandling := preload("res://scripts/viewmodel_choreography.gd")
 const WeaponInspect := preload("res://scripts/weapon_inspect.gd")
+const SuitSleeve := preload("res://scripts/suit_sleeve.gd")
 const FINISHERS := preload("res://scripts/finishers.gd")
 const BLAST_RADIUS := 4.4
 const BLAST_CORE_DAMAGE := 195.0
@@ -39,6 +40,11 @@ const SPRINT_PISTOL_SPREAD: float = 0.048
 
 signal grenade_detonated(point: Vector3)
 const REST_POSE := Vector3(0.31, -0.25, -0.54)
+# Hip-only framing; aim optics and authored stock finishers keep their own alignment.
+const HAND_HELD_NUDGE := [Vector3(-.035,.021,-.096),Vector3(-.023,.020,-.070),
+	Vector3(-.025,.019,-.076),Vector3(-.018,.015,-.100)]
+const HAND_HELD_ROLL := [Vector3(-.035,.055,-.04),Vector3(-.025,.035,-.03),
+	Vector3(-.020,.005,-.036),Vector3(-.025,.042,-.031)]
 const CHEST_POSE := Vector3(0.17, -0.402, -0.51)
 const DEADLOCK_INTERVAL: float = 0.22
 const RECOIL_PITCH := [0.061, 0.009, 0.023, 0.076]
@@ -162,6 +168,7 @@ var _melee_palm: Node3D
 var _grab_glove: Node3D
 var _grab_fingers: Array[Node3D] = []
 var _suit_links: Array[Node3D] = []
+var _continuous_sleeves: Array[MeshInstance3D] = []
 var _finisher_basis := Basis.IDENTITY
 var _finisher_direction := Vector3.ZERO
 var _finisher_approach: float = 0.0
@@ -657,7 +664,8 @@ func _process(delta: float) -> void:
 	var t := _gait_clock
 	_aim_blend = lerpf(_aim_blend, 1.0 if aiming and active and not input_suspended and not loading and not is_sprinting() and not is_melee_active() and not is_super_handling() and not is_grenade_prepared() else 0.0, 1.0 - exp(-delta * 24.0))
 	bob_intensity *= lerpf(1.0, 0.32, _aim_blend)
-	var rest: Vector3 = REST_POSE.lerp(Vector3(0.042, -0.163, -0.56) if slot != 3 else Vector3(0.042, -0.73, -0.58), _aim_blend)
+	var hip := REST_POSE+Vector3(HAND_HELD_NUDGE[slot])
+	var rest: Vector3 = hip.lerp(Vector3(0.042, -0.163, -0.56) if slot != 3 else Vector3(0.042, -0.73, -0.58), _aim_blend)
 	rest = rest.lerp(CHEST_POSE, chest)
 	var changeover: float = sin(PI * _super_blend)
 	var target_pos := rest + Vector3(sin(t)*bob_intensity-hands_working.y*0.065+equip*0.14,(.5-absf(cos(t)))*bob_intensity-dip-changeover*0.047+hands_working.z*0.025,_shot_pose*0.12*float(VIEW_KICK[slot])+changeover*0.035+equip*0.07)
@@ -675,7 +683,7 @@ func _process(delta: float) -> void:
 	if stock_sweep:
 		_view.rotation = stock_pose.weapon_rot
 	else:
-		_view.rotation += movement.rot as Vector3
+		_view.rotation += (movement.rot as Vector3)+Vector3(HAND_HELD_ROLL[slot])*(1.0-_aim_blend)*(1.0-chest)
 	var inspection := _tick_inspect(delta)
 	_inspect_last_offset = inspection.origin
 	_view.position += _inspect_last_offset
@@ -824,16 +832,27 @@ func _apply_finisher_hands() -> void:
 	_grab_glove.visible = pose.left_visible
 	_melee_palm.visible = pose.right_palm
 	_melee_boot.visible = _finisher_style in [FINISHERS.BOOT, FINISHERS.AERIAL]
-	_grab_glove.position = pose.left
+	_grab_glove.position = _frame_finisher_hand(pose.left)
 	_grab_glove.rotation = pose.left_rotation
-	_glove.position = pose.right
+	_glove.position = _frame_finisher_hand(pose.right)
 	_glove.rotation = pose.right_rotation
-	_melee_palm.position = pose.right
+	_melee_palm.position = _glove.position
 	_melee_palm.rotation = pose.right_rotation
 	_melee_boot.position = pose.boot
 	_melee_boot.rotation = pose.boot_rotation
 	for finger: Node3D in _grab_fingers:
 		finger.rotation.x = pose.finger_angle
+
+# Keep longer authored windups distinct, but do not render a stretched
+# overhead elbow across the center of the fight at narrow or wide FOV.
+func _frame_finisher_hand(at: Vector3) -> Vector3:
+	# Lower very high reaches without shifting ordinary contact off target.
+	var high := maxf(0.0,at.y+.02)
+	at.y -= high*(1.0-.46/(1.0+high*3.8))
+	at.y -= smoothstep(-.44,.03,at.y)*.112
+	at.z = lerpf(at.z,-.72,.17)
+	at.x = clampf(at.x,-.71,.71)
+	return at
 
 func _tick_finisher(previous: float, delta: float) -> void:
 	if not is_instance_valid(_actor):
@@ -1245,11 +1264,16 @@ func _resolve_melee_hit() -> void:
 	var tint := FINISHERS.impact_tint(_finisher_style)
 	_play_sound(&"blade", weight, -8.0)
 	hit_flash = 0.28
-	_puff(contact, Color("#fff5ca"), 0.23, 0.14, 1.6)
-	_puff(contact, tint, 0.30, 0.27, 1.6)
-	for index: int in range(5):
-		var sparkle := contact + Vector3(cos(float(index) * TAU / 5.0), 0.4, sin(float(index) * TAU / 5.0)) * 0.16
-		_puff(sparkle, Color("#ffad69"), 0.07, 0.18, 1.8)
+	# A soft contact flash plus short flecks exposes the target instead of
+	# covering it with two giant opaque polygons at punching distance.
+	_puff(contact,tint,.061,.09,.39,null,.28)
+	var basis := _camera.global_basis
+	for index in 5:
+		var azimuth := TAU*float(index)/5.0+.13
+		var along := (basis.x*cos(azimuth)+basis.y*sin(azimuth))
+		var distance := .048+float(index%3)*.016
+		_puff(contact+along*distance,Color("#ebbf91"),.009+float(index%2)*.003,.10+.01*index,.22,null,.61)
+
 
 func fire_weapon() -> bool:
 	_cancel_inspect()
@@ -2003,6 +2027,14 @@ func _build_melee_glove() -> void:
 	_melee_boot = _model_artist.build_field_boot(_camera)
 	for name: String in ["LeftUpperSleeve","LeftForearm","RightUpperSleeve","RightForearm","KickThigh","KickShin"]:
 		_suit_links.append(_model_artist.build_suit_link(_camera,name,_suit_links.size()%2==1,_suit_links.size()>=4))
+	for side in ["LeftContinuousSleeve","RightContinuousSleeve"]:
+		var sleeve := SuitSleeve.new()
+		sleeve.name = side
+		_camera.add_child(sleeve)
+		_continuous_sleeves.append(sleeve)
+	for i in 4:
+		(_suit_links[i].get_child(0) as MeshInstance3D).hide()
+
 
 func _fit_suit_link(link: Node3D,from: Vector3,to: Vector3) -> void:
 	var span := to-from
@@ -2038,12 +2070,33 @@ func _update_suit_links() -> void:
 		var rig: Dictionary = _viewmodel_rigs[slot]
 		left = rig.offhand
 		right = rig.firing
-	# Keep the animated brace/reach, but let a holding arm rise from a
-	# neutral shoulder so the elbow doesn't kink sideways into the view.
-	_connect_suit_limb(0,left,Vector3(-.28,-.64,.12) if left==_grab_glove else Vector3(-.19,-.78,.12),
-		Vector3(-.14,-.13,-.040) if left==_grab_glove else Vector3(-.035,-.073,-.045),wrist)
-	_connect_suit_limb(2,right,Vector3(.32,-.65,.14),Vector3(.12,-.13,-.055),wrist)
+	var staged := right==_glove or right==_melee_palm or left==_grab_glove
+	_connect_suit_limb(0,left,Vector3(-.28,-.64,.12),Vector3(-.05,-.09,-.04),wrist)
+	_connect_suit_limb(2,right,Vector3(.32,-.65,.14),Vector3(.05,-.09,-.055),wrist)
+	_draw_sleeve(0,left,staged)
+	_draw_sleeve(1,right,staged)
 	_connect_suit_limb(4,_melee_boot,Vector3(.22,-.89,.10),Vector3(.16,-.20,-.03),Vector3(0,.036,.082))
+
+func _draw_sleeve(index: int,hand: Node3D,staged: bool) -> void:
+	var sleeve := _continuous_sleeves[index]
+	if not is_instance_valid(hand) or not hand.is_visible_in_tree():
+		sleeve.hide()
+		return
+	var side := -1.0 if index==0 else 1.0
+	# Weapon elbows collect below the frame; battle/climb reaches use wider
+	# shoulder anchors. The outer sleeve never starts as a detached cuff.
+	var tip := _camera.to_local(hand.to_global(Vector3(0,-.016,.058)))
+	var shoulder := (Vector3(side*.35+tip.x*.22,-.83,-.14) if staged
+		else Vector3(.16 if index==0 else .44,-.83,-.15))
+	var upper := shoulder+Vector3(side*.068 if staged else .106,-.034,-.16)
+	var hand_run := _camera.to_local(hand.to_global(Vector3(0,-.016,.170)))-tip
+	var natural := (shoulder-tip).normalized()
+	# Follow the wrist as it straightens, but do not run the whole arm
+	# backwards into an extreme hooked palm.
+	var follow := smoothstep(-.27,.79,natural.dot(hand_run.normalized()))
+	var toward_shoulder := natural.lerp(hand_run.normalized(),.55*follow).normalized()
+	var lower := tip+toward_shoulder*.155+Vector3(side*.023,-.022,0.0)
+	sleeve.pose(shoulder,upper,lower,tip,.062 if index==0 else .071)
 
 func _explode(origin: Vector3,cues: Dictionary={},shooter: Vector3=Vector3.INF) -> void:
 	_play_sound(&"blast", 1.0, -11.5)
@@ -2162,7 +2215,7 @@ func _tracer(from: Vector3, end: Vector3, tint: Color, life: float, radius: floa
 	mesh_instance.global_transform = Transform3D(basis, (end + from) * 0.5)
 	_effects.append({"mesh": mesh_instance, "life": life, "total": life, "grow": 0.0})
 
-func _puff(at: Vector3, tint: Color, radius: float, life: float, grow: float = 1.0, mount: Node3D = null) -> void:
+func _puff(at: Vector3, tint: Color, radius: float, life: float, grow: float = 1.0, mount: Node3D = null, opacity: float=1.0) -> void:
 	var mesh_instance := MeshInstance3D.new()
 	var geometry := SphereMesh.new()
 	geometry.radius = radius
@@ -2170,7 +2223,13 @@ func _puff(at: Vector3, tint: Color, radius: float, life: float, grow: float = 1
 	geometry.radial_segments = 8
 	geometry.rings = 4
 	mesh_instance.mesh = geometry
-	mesh_instance.material_override = _mat(tint, 0.0, 0.8, 1.8)
+	var material := _mat(tint,0.0,.8,1.8*opacity)
+	if opacity < 1.0:
+		# Material alpha, not GeometryInstance transparency, works in the
+		# compatibility renderer used by the Web build.
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		material.albedo_color.a = opacity
+	mesh_instance.material_override = material
 	mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if is_instance_valid(mount):
 		mesh_instance.name = "MuzzleFlash"
@@ -2179,7 +2238,7 @@ func _puff(at: Vector3, tint: Color, radius: float, life: float, grow: float = 1
 	else:
 		add_child(mesh_instance)
 		mesh_instance.global_position = at
-	_effects.append({"mesh": mesh_instance, "life": life, "total": life, "grow": grow})
+	_effects.append({"mesh": mesh_instance, "life": life, "total": life, "grow":grow,"opacity":opacity})
 
 func _tick_effects(delta: float) -> void:
 	for index: int in range(_effects.size() - 1, -1, -1):
@@ -2194,7 +2253,12 @@ func _tick_effects(delta: float) -> void:
 		var progress: float = 1.0 - float(e["life"]) / float(e["total"])
 		if float(e["grow"]) > 0.0:
 			model.scale = Vector3.ONE * (0.25 + progress * float(e["grow"]))
-		model.transparency = progress * progress
+		var opacity: float = e.get("opacity",1.0)
+		if opacity<1.0:
+			var material := model.material_override as StandardMaterial3D
+			material.albedo_color.a = opacity*(1.0-progress*progress)
+		else:
+			model.transparency = progress*progress
 
 func _mat(tint: Color, metallic: float, roughness: float, emissive: float = 0.0) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()

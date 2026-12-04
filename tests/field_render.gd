@@ -6,6 +6,9 @@ const World := preload("res://scripts/open_world.gd")
 const Bore := preload("res://scripts/frontier_tunnels.gd")
 const Fauna := preload("res://scripts/basin_fauna_actor.gd")
 const Guard := preload("res://scripts/enemy.gd")
+const PlayerRig := preload("res://scripts/player.gd")
+const Moves := preload("res://scripts/finishers.gd")
+const Arsenal := preload("res://scripts/arsenal.gd")
 var failures := 0
 
 func _initialize() -> void:
@@ -66,6 +69,17 @@ func _run() -> void:
 	for i in 10:
 		world.update_view(underground,false)
 	await _capture(camera,underground,world._world(entry+run.dir*40.0,Bore.deck(run,distance+40.0)+2.8),"03-transit-bore")
+	# Keep the seam inside the close foreground, looking across the exact
+	# natural-to-structure splice and through the actual cut toward the bore.
+	var seam := -Bore.DECK_EXTENSION
+	var approach := seam-7.0
+	var shoulder: Vector2 = run.a+run.dir*approach+run.cross*2.55
+	var traffic_view: Vector3 = world._world(shoulder,world._rendered_height(shoulder)+2.65)
+	for i in 8:
+		world.update_view(traffic_view,false)
+	var aim_d := maxf(18.0,run.roof_first+5.0)
+	var aiming_at: Vector2 = run.a+run.dir*aim_d
+	await _capture(camera,traffic_view,world._world(aiming_at,Bore.deck(run,aim_d)+1.35),"07-bore-road-weld")
 	# Isolate actors on existing terrain so the capture shows the real game meshes and shaders.
 	var point: Vector2 = World.HUB_MAP + Vector2(82.0,247.0)
 	var platform_y: float = world.height_at(point)
@@ -112,6 +126,63 @@ func _run() -> void:
 	var clear_view := survey+Vector3.UP*276.0
 	camera.fov = 49.0
 	await _capture(camera,clear_view,clear_view+Vector3(0.40,0.37,-0.82)*500.0,"06-ringed-sky")
+	var gate: Vector2 = site+Vector2(World.FORT_HALF,0)
+	var gate_view: Vector3 = world._world(gate+Vector2(28.0,17.0),world.height_at(gate)+6.0)
+	camera.fov=66.0
+	for i in 12:
+		world.update_view(gate_view,false)
+	await _capture(camera,gate_view,world._world(gate,world.height_at(gate)+7.0),"08-gate-and-bastion")
+
+	var lake: Vector2 = Vector2(World.BASINS[0].x,World.BASINS[0].y)
+	var shore := lake+Vector2(-218.0,26.0)
+	var shore_view: Vector3 = world._world(shore,maxf(world.height_at(shore)+9.0,10.0))
+	for i in 10:
+		world.update_view(shore_view,false)
+	await _capture(camera,shore_view,world._world(lake+Vector2(-65.0,10.0),-.9),"11-mineral-lake")
+
+	level.set_outdoor_view(false)
+	var shooter := PlayerRig.new()
+	root.add_child(shooter)
+	shooter.set_process(false)
+	shooter.set_physics_process(false)
+	var eye: Vector3 = level.hall_room.to_global(Vector3(0,1.66,11.0))
+	shooter.global_position=eye-Vector3.UP*1.66
+	shooter.camera.make_current()
+	var equipment := Arsenal.new()
+	root.add_child(equipment)
+	equipment.setup(shooter,shooter.camera)
+	equipment.set_process(false)
+	equipment.set_physics_process(false)
+	equipment.select_weapon(0)
+	equipment.tick_timers(.20)
+	equipment._process(.19)
+	var target_at: Vector3 = level.hall_room.to_global(Vector3(0,1.66,-23.0))
+	await _capture(shooter.camera,eye,target_at,"09-shotgun-hold")
+	equipment.inspect_weapon()
+	equipment._process(.52)
+	await _capture(shooter.camera,eye,target_at,"10-shotgun-inspect")
+	equipment._cancel_inspect()
+	shooter.global_basis = Basis.looking_at(target_at-eye)
+	shooter._reset_view_samples()
+	var dummy := Guard.new()
+	dummy.position = shooter.global_position + Vector3.UP*.05 - shooter.global_basis.z*1.48
+	dummy.active = false
+	root.add_child(dummy)
+	await physics_frame
+	await physics_frame
+	equipment._next_finisher=Moves.NORMAL_STYLES.find(Moves.HAMMER)
+	if equipment.melee_attack():
+		equipment._melee_elapsed=Arsenal.MELEE_IMPACT-.01
+		equipment.tick_timers(.02)
+		equipment._process(.015)
+		if dummy.enabled or equipment._effects.is_empty():
+			failures+=1
+			printerr("FIELD RENDER FAIL: finisher did not resolve contact")
+		var frame_eye := shooter.camera.global_position
+		await _capture(shooter.camera,frame_eye,frame_eye-shooter.camera.global_basis.z*10.0,"12-finisher-contact")
+	else:
+		failures+=1
+		printerr("FIELD RENDER FAIL: did not stage the live finisher")
 	if failures==0:
-		print("CRACKSHOT FIELD RENDER PASS: compatibility surface compilation and six in-engine frames")
+		print("CRACKSHOT FIELD RENDER PASS: native Compatibility captures of roads, gates, terrain and hands")
 	quit(0 if failures==0 else 1)

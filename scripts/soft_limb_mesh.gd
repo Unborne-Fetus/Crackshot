@@ -1,7 +1,7 @@
 extends RefCounted
 ## Smooth, weighted oval sections for padded gloves and textile sleeves.
 ## Each row is (local centre, half width, half depth); units are metres.
-static func sweep(rows: Array, spokes: int=12) -> ArrayMesh:
+static func sweep(rows: Array, spokes: int=12,closed: bool=true) -> ArrayMesh:
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var uvs := PackedVector2Array()
@@ -35,6 +35,22 @@ static func sweep(rows: Array, spokes: int=12) -> ArrayMesh:
 			var b := a+1
 			var c := a+ring
 			indices.append_array(PackedInt32Array([a,c,b,b,c,c+1]))
+	# Cap glove cuffs at both ends. Joint rotation can otherwise expose
+	# a hollow black hole where a padded sleeve should meet the hand.
+	if closed and rows.size()>1:
+		var start_cap := vertices.size()
+		var start := Vector3(rows[0][0])
+		vertices.append(start)
+		normals.append((start-Vector3(rows[1][0])).normalized())
+		uvs.append(Vector2(.5,0.0))
+		var end_cap := vertices.size()
+		var end := Vector3(rows[rows.size()-1][0])
+		vertices.append(end)
+		normals.append((end-Vector3(rows[rows.size()-2][0])).normalized())
+		uvs.append(Vector2(.5,1.0))
+		var last_ring := (rows.size()-1)*ring
+		for j in spokes:
+			indices.append_array(PackedInt32Array([start_cap,j,j+1,end_cap,last_ring+j+1,last_ring+j]))
 	var data := []
 	data.resize(Mesh.ARRAY_MAX)
 	data[Mesh.ARRAY_VERTEX] = vertices

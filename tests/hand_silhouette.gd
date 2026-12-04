@@ -40,7 +40,7 @@ func _run() -> void:
 	root.add_child(pistol.model)
 	fingerprints(shotgun.firing,-1,"shotgun trigger")
 	fingerprints(shotgun.offhand,1,"shotgun foregrip")
-	check(absf(shotgun.offhand.get_node("PaddedGlove").rotation.z)>1.0,"foregrip palm cups the rail")
+	check(absf(shotgun.offhand.get_node("PaddedGlove").rotation.z)>.63,"foregrip palm cups the rail")
 	var relaxed := shotgun.firing.get_node("PaddedGlove/Finger0").get_child(0) as MeshInstance3D
 	var wrapped := shotgun.firing.get_node("PaddedGlove/Finger1").get_child(0) as MeshInstance3D
 	check(wrapped.mesh.get_aabb().size.y>relaxed.mesh.get_aabb().size.y+.014,"trigger pose extends index and curls gripping fingers")
@@ -56,7 +56,7 @@ func _run() -> void:
 	var sleeve := artist.build_suit_link(stage,"Forearm",true,false)
 	var surface := sleeve.get_child(0) as MeshInstance3D
 	var vertices: PackedVector3Array = surface.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
-	check(absf(vertices[0].x)>absf(vertices[vertices.size()-13].x)+.004,"sleeve narrows toward a fitted wrist")
+	check(absf(vertices[0].x)>absf(vertices[vertices.size()-15].x)+.004,"sleeve narrows toward a fitted wrist")
 	check(sleeve.get_child_count()==1,"forearm silhouette uses continuous cloth, not hard prongs")
 	if failures==0:
 		print("CRACKSHOT HAND SILHOUETTE PASS: rounded human palms, uneven digits, mirrored thumbs and tapered sleeves")

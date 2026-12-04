@@ -690,9 +690,9 @@ func check() -> void:
 	p.reset_player(Vector3(0, 0.12, 0))
 	expect("restart clears shield progress and duration", p.shield_remaining == 0.0 and p.shield_kills == 0)
 	p.take_damage(50.0)
-	for i in 290:
+	for i in 140:
 		await physics_frame
-	expect("received damage delays healing until a full five active seconds", is_equal_approx(p.health, 50.0))
+	expect("received damage delays healing until a full 2.5 active seconds", is_equal_approx(p.health, 50.0))
 	p.active = false
 	var regen_wait_before_pause: float = p._regen_wait
 	for i in 22:
@@ -711,9 +711,13 @@ func check() -> void:
 	var health_after_hit: float = p.health
 	for i in 15:
 		await physics_frame
-	expect("a later hit immediately postpones regen again", is_equal_approx(p.health, health_after_hit) and p._regen_wait > 4.70)
+	expect("a later hit immediately postpones regen again", is_equal_approx(p.health, health_after_hit) and p._regen_wait > 2.20)
 	p._tick_health_regen(10.0)
 	expect("fast healing caps at full health", is_equal_approx(p.health, 100.0))
+	p.commander_perks[&"medweave"] = true
+	p.take_damage(20.0)
+	_expect_exact_regen_bonus(p)
+	p.commander_perks.erase(&"medweave")
 	p.take_damage(500.0)
 	p._tick_health_regen(10.0)
 	expect("a dead player never regenerates", is_zero_approx(p.health) and not p.active)
@@ -771,3 +775,11 @@ func check() -> void:
 	if failed == 0:
 		print("CRACKSHOT MOVEMENT PASS: movement, scope, browser look guard, dash, shield, footsteps, smooth bob, permanent recoil, regeneration and finisher lock")
 	quit(0 if failed == 0 else 1)
+
+
+func _expect_exact_regen_bonus(p: CharacterBody3D) -> void:
+	expect("Medweave's faster wait is proportionally halved too",is_equal_approx(p._regen_wait,1.75))
+	p._tick_health_regen(1.74)
+	expect("Medweave does not skip its damage-free interval",is_equal_approx(p.health,80.0))
+	p._tick_health_regen(.02)
+	expect("Medweave starts recovering after 1.75 seconds",p.health>80.0)

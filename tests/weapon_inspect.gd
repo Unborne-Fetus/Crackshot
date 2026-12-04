@@ -31,7 +31,7 @@ func _run() -> void:
 	for role in [0,1,2,3]:
 		arsenal.select_weapon(role)
 		arsenal.tick_timers(.19)
-		arsenal._process(.19)
+		arsenal._process(.60)
 		var rest: Transform3D = arsenal._view.transform
 		var camera_before := actor.camera.global_transform
 		var rounds := arsenal.magazines.duplicate()

@@ -149,10 +149,10 @@ func _run() -> void:
 	for frame in 390:
 		await physics_frame
 		survivor._tick_health_regen(1.0/60.0)
-		if frame==238:
+		if frame==138:
 			wait_before_heal = survivor.health
 	expect(is_equal_approx(wait_before_heal,48.0) and is_equal_approx(survivor.health,100.0),
-		"hard cover breaks the pressure and permits the real five-second recovery window")
+		"hard cover breaks the pressure and permits the real 2.5-second recovery window")
 	if failures==0:
 		print("CRACKSHOT FORTRESS PRESSURE PASS: phased 24-guard push, real range, reserve relief and hard-cover recovery")
 	quit(0 if failures==0 else 1)

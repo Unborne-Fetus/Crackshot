@@ -4,6 +4,7 @@ const Arena := preload("res://scripts/arena.gd")
 const World := preload("res://scripts/open_world.gd")
 const Geology := preload("res://scripts/basin_geology.gd")
 const Tunnels := preload("res://scripts/frontier_tunnels.gd")
+const Roadway := preload("res://scripts/frontier_road.gd")
 const Landscape := preload("res://scripts/frontier_landscape.gd")
 var failures := 0
 
@@ -79,9 +80,11 @@ func _run() -> void:
 			var ceiling := world.get_world_3d().direct_space_state.intersect_ray(up)
 			_check(not ceiling.is_empty() and ceiling.collider == node,"arch crown has fitted collision")
 	await _check_terrain_stitch(world)
+	_check_soft_ground_transitions(world)
 	_check_horizon_ownership(world)
 	_check_promenade_mesh()
 	_check_optic_proxy_and_road(world)
+	_check_fort_road_throats(world)
 	# Additional tunnel details remain instanced and don't add invisible constraints.
 	var land := Landscape.new()
 	var rock := SurfaceTool.new()
@@ -90,11 +93,36 @@ func _run() -> void:
 	Tunnels.append_segment(land,rock,Vector2.ZERO,tunnel,30.0,45.0,func(_p: Vector2) -> float: return 73.0,4)
 	_check(land.groups[0].size() >= 20 and land.groups[1].size() >= 6 and land.solids.size() == 9,
 		"tunnel dressing stays batched and leaves the original collision count unchanged")
+	var bare := Landscape.new()
+	var paving := SurfaceTool.new()
+	paving.begin(Mesh.PRIMITIVE_TRIANGLES)
+	Tunnels.append_segment(bare,rock,Vector2.ZERO,tunnel,-Tunnels.DECK_EXTENSION,-8.0,func(_p: Vector2) -> float: return 0.0,0,Callable(),paving)
+	var under := Vector3(bare.solids[0][2]) if bare.solids.size()==1 else Vector3.ZERO
+	_check(bare.groups[0].is_empty() and bare.groups[1].is_empty() and absf(under.x-Roadway.HALF_WIDTH*2.0)<.001
+		and paving.commit().get_faces().size()==6,"exposed approach has only the common surface and no old raised shoulders")
 	level.queue_free()
 	await process_frame
 	if failures==0:
-		print("CRACKSHOT FIELD ART PASS: six fitted landforms, near haze, restored indoor light, and batched tunnel detail")
+		print("CRACKSHOT FIELD ART PASS: fitted landforms, near haze, restored indoor light, flush road throats and batched tunnel detail")
 	quit(0 if failures==0 else 1)
+
+func _check_soft_ground_transitions(world: Node3D) -> void:
+	for border: float in [600.0,2290.0,4240.0,6500.0,8500.0]:
+		# X=0 has no warp, so this pair crosses each former hard color stop.
+		var left := Vector2(0,border-.17)
+		var right := Vector2(0,border+.17)
+		var a: Color = world._ground_color(left,130.0,world._cell(left),true)
+		var b: Color = world._ground_color(right,130.0,world._cell(right),false)
+		_check(Vector3(a.r,a.g,a.b).distance_to(Vector3(b.r,b.g,b.b))<.035,"adjacent biomes feather at %0.1f m"%border)
+		_check(a.is_equal_approx(world._ground_color(left,130.0,world._cell(left),false)),
+			"the loaded and horizon meshes sample the same tint at a shared point")
+	var fort: Vector2 = World.POIS[World.FORT_IDS[0]][1]
+	var near_edge := fort+Vector2(World.FORT_HALF-.22,0)
+	var beyond := fort+Vector2(World.FORT_HALF+.22,0)
+	var wall_side: Color = world._ground_color(near_edge,100.0,world._cell(near_edge))
+	var outer: Color = world._ground_color(beyond,100.0,world._cell(beyond))
+	_check(Vector3(wall_side.r,wall_side.g,wall_side.b).distance_to(Vector3(outer.r,outer.g,outer.b))<.04,
+		"the garrison's ground tint does not jump at its wall")
 
 func _check_terrain_stitch(world: Node3D) -> void:
 	var key: Vector2i = world._cell(World.HUB_MAP+Vector2(-415,214))
@@ -193,6 +221,8 @@ func _check_optic_proxy_and_road(world: Node3D) -> void:
 	var index: int = world._proxy_bins[group].size()-1
 	world._refresh_proxies(center)
 	_check(not index in world._proxy_exclusions[group],"remote wall proxy exists prior to scoped detail")
+	world._refresh_proxies(key-Vector2i(1,0))
+	_check(not index in world._proxy_exclusions[group],"a queued-but-unloaded near block retains its intact skyline")
 	world._ensure_chunk(key)
 	world._refresh_proxies(center,world._dirty_proxy_groups)
 	_check(index in world._proxy_exclusions[group],"fine scoped wall suppresses its overlapping proxy")
@@ -203,7 +233,10 @@ func _check_optic_proxy_and_road(world: Node3D) -> void:
 	ribbon.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var start := origin+Vector2(-3.0,35.0)
 	var finish := origin+Vector2(15.0,52.0)
-	world._ribbon(ribbon,origin,start,finish,(finish-start).normalized().orthogonal(),-4.1,4.1,Color.WHITE,0.105)
+	var cross := start.direction_to(finish).orthogonal()
+	var strips: Array[Dictionary] = [Roadway.footprint([start,finish,cross,cross,0.0])]
+	var emitted: int = world._road_on_regular_cell(ribbon,key,origin,origin,strips,World.SUBDIVISIONS,false)
+	_check(emitted>6,"canonical road clips into the real terrain triangles")
 	var mesh := ribbon.commit()
 	_check(mesh != null,"a road across a cell boundary yields a clipped surface")
 	if mesh == null:
@@ -213,5 +246,33 @@ func _check_optic_proxy_and_road(world: Node3D) -> void:
 	for i in range(0,faces.size(),3):
 		var mid := (faces[i]+faces[i+1]+faces[i+2])/3.0
 		var map := origin+Vector2(mid.x,-mid.z)
-		_check(mid.x>=-.002 and absf(mid.y-world._rendered_height(map)-.105)<.017,
+		_check(mid.x>=-.002 and absf(mid.y-world._rendered_height(map)-Roadway.DRAW_BIAS)<.017,
 			"road stays on top of the triangulated terrain without hovering")
+
+
+func _dash_phase(t: float) -> float:
+	return absf(fposmod(t+Roadway.PAINT_PERIOD*.5,Roadway.PAINT_PERIOD)-Roadway.PAINT_PERIOD*.5)
+
+func _check_fort_road_throats(world: Node3D) -> void:
+	var gates := {}
+	for route: Array in World.LINKS+World.HUB_LINKS:
+		for end in 2:
+			var site: int = route[end]
+			if site in World.FORT_IDS:
+				var neighbor: Vector2 = World.POIS[route[1-end]][1]
+				var throat: Vector2 = world.route_endpoint(site,neighbor)
+				gates[throat] = true
+	_check(gates.size()>=20,"linked roads provision the fortress gate network")
+	for gate: Vector2 in gates:
+		var touching := 0
+		var flush := false
+		for line: Array in world._roads.get(world._cell(gate),[]):
+			var a: Vector2 = line[0]
+			var b: Vector2 = line[1]
+			if minf(gate.distance_to(a),gate.distance_to(b))>.025:
+				continue
+			touching += 1
+			var heading := a.direction_to(b)
+			var edge := Roadway.uv_at(line,gate+heading.orthogonal()*Roadway.HALF_WIDTH)
+			flush = absf(absf(edge.x)-Roadway.HALF_WIDTH)<.02 and absf(_dash_phase(edge.y)-_dash_phase(gate.dot(heading)))<.03
+		_check(touching==1 and flush,"gate %s has one matching open-road throat even when several feeder roads branch nearby"%gate)

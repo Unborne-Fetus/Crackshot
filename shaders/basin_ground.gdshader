@@ -1,12 +1,12 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley;
 
-// Keep the texture small enough for the web. Use actual mipmapped source
-// material for the close view and neutralize its contrast out at the skyline.
-uniform sampler2D stone_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D ash_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform float stone_center = 0.44;
-uniform float ash_center = 0.46;
+// Two small, mipmapped, linear data scans: diffuse value, relief, mineral.
+// This uses world-space coordinates across all terrain LOD and bore pieces.
+// Surface character should come from porous stone and soft ash beds, not
+// directional noise, hard zoning, or a repeating altitude stripe.
+uniform sampler2D stone_albedo : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D ash_albedo : filter_linear_mipmap_anisotropic, repeat_enable;
 varying vec3 ground_pos;
 varying vec3 ground_normal;
 
@@ -19,13 +19,13 @@ float hash_cell(vec2 p) {
 float field(vec2 p) {
 	vec2 i = floor(p);
 	vec2 f = fract(p);
-	vec2 u = f*f*(3.0-2.0*f);
+	vec2 u = f*f*f*(f*(f*6.0-15.0)+10.0);
 	return mix(mix(hash_cell(i),hash_cell(i+vec2(1.0,0.0)),u.x),
 		mix(hash_cell(i+vec2(0.0,1.0)),hash_cell(i+1.0),u.x),u.y);
 }
 
 vec2 turn_tile(vec2 p) {
-	return vec2(dot(p,vec2(0.9239,-0.3827)),dot(p,vec2(0.3827,0.9239)));
+	return mat2(vec2(0.922,0.387),vec2(-0.387,0.922))*p;
 }
 
 void vertex() {
@@ -34,60 +34,116 @@ void vertex() {
 }
 
 void fragment() {
-	vec3 n = normalize(ground_normal);
-	vec3 weights = pow(max(abs(n),vec3(0.001)),vec3(3.5));
-	weights /= weights.x+weights.y+weights.z;
-	vec2 xz = ground_pos.xz;
-	vec2 rotated = turn_tile(xz);
-	float slope = 1.0-abs(n.y);
-	// Island-shaped weathering and slope exposure, not elevation stripes.
-	// Project the fractured plate texture at a scale large enough to read
-	// on the side of a rock outcrop, not only as ground-scale grit.
-	float province = field(rotated*0.0071 + vec2(29.3,12.5));
-	float pocket = field(rotated*vec2(.038,.026)+vec2(13.0,-24.0)+province*2.5);
-	float facet = field(rotated*0.084 + vec2(31.7,-6.0) + pocket*0.85);
-	float erosion = pocket*0.54+province*0.29+facet*0.17;
-	float stone = smoothstep(0.38,0.70,slope*0.93 + erosion*0.68);
-	float distance_at = length(VERTEX);
-	float close = 1.0-smoothstep(35.0,172.0,distance_at);
-	float material_scale = mix(0.077,0.103,province);
-	float rock_x = texture(stone_albedo,turn_tile(ground_pos.zy)*material_scale + vec2(0.61,0.27)).r;
-	float rock_y = texture(stone_albedo,rotated*material_scale + vec2(0.17,0.89)).r;
-	float rock_z = texture(stone_albedo,turn_tile(ground_pos.xy)*material_scale + vec2(0.42,0.16)).r;
-	float rock_grain = dot(vec3(rock_x,rock_y,rock_z),weights)-stone_center;
-	float soil_grain = texture(ash_albedo,rotated*0.31 + vec2(0.19,0.33)).r-ash_center;
-	float grain = mix(soil_grain,rock_grain,stone);
-	// Soil and cliffs have different chroma and structure at terrain
-	// scale. A broken mineral tint reads on skyline ridges even after
-	// texture mip filtering has removed small crevices.
-	float oxidation = smoothstep(.42,.67,province*.60+pocket*.40);
-	float fracture = smoothstep(-.19,.13,rock_grain);
-	// Geological laminae break up rock slopes. Warp the bands by erosion
-	// so ridges show long irregular mineral outcrops, not stripes on the floor.
-	float layer_at = ground_pos.y*.078 + rotated.x*.018 + rotated.y*.011 + pocket*1.72 + province*.50;
-	float phase = abs(fract(layer_at)-0.50);
-	float band_aa = max(fwidth(layer_at),0.009);
-	float strata = 1.0-smoothstep(0.11,0.17+band_aa,phase);
-	strata *= smoothstep(0.21,0.53,slope) * smoothstep(0.25,0.62,pocket);
-	strata *= 1.0-smoothstep(0.15,0.60,band_aa);
-	vec3 cool_bedrock = vec3(.74,.88,.99);
-	vec3 iron_faces = vec3(1.16,.86,.73);
-	vec3 weathered = mix(cool_bedrock,iron_faces,oxidation) * (0.83 + fracture*.19);
-	weathered = mix(weathered,weathered * vec3(.80,.91,1.06),strata*.66);
-	vec3 drift = mix(vec3(.91,.87,.86),vec3(1.12,1.01,.88),pocket);
-	vec3 dust = drift * (0.96 + facet*.09);
-	vec3 surface = COLOR.rgb * mix(dust,weathered,stone);
-	ALBEDO = surface * (0.92 + (province-0.5)*0.20 + clamp(grain,-0.35,0.35)*(0.22 + close*0.26));
-	// Height from the same material, reconstructed tangentially in view space.
-	// It is subtle and fades before distant texels can produce sheen.
+	vec3 axis = abs(normalize(ground_normal));
+	// Continuous, shallow triplanar weights. The three projections use the
+	// same scale, so carving a wall deeper cannot smear pixels across it.
+	vec3 weights = axis * axis;
+	weights /= max(dot(weights,vec3(1.0)),0.001);
+	vec2 terrain = turn_tile(ground_pos.xz);
+	float deposit = field(terrain*0.0107+vec2(7.7,22.3));
+	float bowls = field(terrain*0.038+vec2(-11.5,31.2)+deposit*0.93);
+	float mill = field(terrain*0.113+vec2(57.2,-30.4));
+	float blend = (1.0-axis.y)*0.46 + deposit*0.29 + bowls*0.20 + mill*0.12;
+	float stone = smoothstep(0.26,0.70,blend);
+
+	float depth_at = length(VERTEX);
+	float near_detail = 1.0-smoothstep(19.0,82.0,depth_at);
+	float wide_detail = 1.0-smoothstep(22.0,121.0,depth_at);
+	// The planar soil scan only applies where it can remain legible. On
+	// steep faces even lighter deposits use tri-planar stone.
+	float ash_coverage = (1.0-stone)*smoothstep(0.56,0.87,axis.y);
+
+	vec2 rock_shift = vec2(bowls-.5,mill-.5)*0.26;
+	vec2 sx = turn_tile(ground_pos.zy*0.117)+vec2(.63,.17)+rock_shift;
+	vec2 sy = terrain*0.117+vec2(.08,.83)+rock_shift;
+	vec2 sz = turn_tile(ground_pos.xy*0.117)+vec2(.41,.29)+rock_shift;
+	vec2 ash_uv = terrain*0.337+vec2(.11,.43);
+	float interleave = abs(mill-deposit);
+	vec2 ash_drift = vec2(mill-.5,bowls-.5)*1.11;
+	vec2 ax = ash_uv+ash_drift;
+	vec2 ay = turn_tile(ash_uv*2.13)+vec2(.44,.26)-ash_drift*.53;
+	// Explicit derivatives keep mip levels defined even when neighboring
+	// pixels select different projections. Drop negligible normal axes with
+	// a continuous blend, and avoid all texture fetches beyond detail range.
+	vec2 dx_p = dFdx(ground_pos.xz);
+	vec2 dy_p = dFdy(ground_pos.xz);
+	vec2 dx_v = dFdx(ground_pos.xy);
+	vec2 dy_v = dFdy(ground_pos.xy);
+	float relief_height = 0.0;
+	vec3 material_scan = vec3(.52,.5,.5);
+	if (wide_detail > 0.0) {
+		vec3 tri = max(weights-vec3(.055),vec3(0.0));
+		tri /= max(dot(tri,vec3(1.0)),.001);
+		vec3 rock = vec3(0.0);
+		if (tri.x > 0.0) {
+			rock += textureGrad(stone_albedo,sx,turn_tile(vec2(dx_p.y,dx_v.y)*0.117),turn_tile(vec2(dy_p.y,dy_v.y)*0.117)).rgb * tri.x;
+		}
+		if (tri.y > 0.0) {
+			rock += textureGrad(stone_albedo,sy,turn_tile(dx_p*0.117),turn_tile(dy_p*0.117)).rgb * tri.y;
+		}
+		if (tri.z > 0.0) {
+			rock += textureGrad(stone_albedo,sz,turn_tile(dx_v*0.117),turn_tile(dy_v*0.117)).rgb * tri.z;
+		}
+		vec3 ash = rock;
+		if (ash_coverage > 0.0) {
+			vec2 da = turn_tile(dx_p*0.337);
+			vec2 db = turn_tile(dy_p*0.337);
+			vec3 a = textureGrad(ash_albedo,ax,da,db).rgb;
+			ash = a;
+			float alternate = smoothstep(.12,.42,interleave)*.49;
+			if (alternate > 0.0) {
+				vec3 b = textureGrad(ash_albedo,ay,turn_tile(da*2.13),turn_tile(db*2.13)).rgb;
+				ash = mix(ash,b,alternate);
+			}
+		}
+		material_scan = mix(rock,ash,ash_coverage);
+		relief_height = (material_scan.g-.5)*near_detail;
+	}
+
+	// Vertex colors still describe the six regions. Share a faint mineral
+	// undertone across rock and ash so a deposit reads as a gradual transition
+	// in grain/relief rather than as unrelated pink paint on top of a mesh.
+	// Broad slanted seams emerge as faint tuff mineral blooms. These are
+	// irregular and porous, not contours marching by altitude.
+	float mineral_beds = field(vec2(terrain.x*.038+terrain.y*.012,
+		ground_pos.y*.081+terrain.y*.011+bowls*.85)+vec2(-31.74,11.65));
+	float exposed = stone * smoothstep(.145,.44,1.0-axis.y);
+	float oxidized = smoothstep(0.23,0.81,deposit*0.63+bowls*0.37);
+	oxidized = mix(oxidized,mineral_beds,exposed*.30);
+	vec3 neutral = vec3(dot(COLOR.rgb,vec3(.262,.621,.117)));
+	vec3 biomes = mix(neutral,COLOR.rgb,0.84);
+	vec3 slate = vec3(.961,1.008,1.065);
+	vec3 feldspar = vec3(1.11,1.018,.920);
+	vec3 undertone = mix(slate,feldspar,oxidized*0.90+0.05);
+	float inclusions = (material_scan.b-.50)*wide_detail;
+	vec3 mineral = mix(vec3(.999,1.004,1.017),vec3(1.035,1.017,.979),.50+inclusions*.70);
+	float close_pores = (material_scan.r-.52)*mix(1.58,1.16,ash_coverage);
+	float relief_tone = close_pores*wide_detail;
+	// Light is born in light (mica and calcite) or swallowed by the pits,
+	// so the fine shape stays legible without adding overall saturation.
+	float weathered_mineral = smoothstep(.010,.074,inclusions)*exposed;
+	float deposit_shadow = (deposit-.5)*.094 + (bowls-.5)*.049 + (mineral_beds-.5)*exposed*.13;
+	float value = .991 + deposit_shadow + relief_tone;
+	// The powder catches pale sky, while the stone carries a little more of
+	// each underlying biome. The difference is small enough to stay cohesive.
+	vec3 base = biomes * mix(vec3(.963,.979,.998),vec3(1.042,1.038,1.033),ash_coverage);
+	base *= mix(vec3(1.0),vec3(1.075,1.030,.986),weathered_mineral);
+	ALBEDO = base * undertone * mineral * value;
+
+	// Both height channels are centered around the same neutral value.
+	// The tightly capped short-range perturbation won't create long seams.
+	vec3 n = normalize(NORMAL);
 	vec3 dx = dFdx(VERTEX);
 	vec3 dy = dFdy(VERTEX);
-	vec3 b1 = cross(dy,normalize(NORMAL));
-	vec3 b2 = cross(normalize(NORMAL),dx);
-	float determinant = dot(dx,b1);
-	vec3 gradient = sign(determinant)*(dFdx(grain)*b1+dFdy(grain)*b2) / max(abs(determinant),0.000004);
-	float magnitude = max(length(gradient),0.001);
-	NORMAL = normalize(NORMAL - gradient*min(mix(0.009,0.038,stone),0.16/magnitude)*close);
-	ROUGHNESS = mix(0.97,0.83,stone);
-	SPECULAR = 0.19;
+	vec2 screen_bump = vec2(dFdx(relief_height),dFdy(relief_height));
+	if (near_detail > 0.0) {
+		vec3 b1 = cross(dy,n);
+		vec3 b2 = cross(n,dx);
+		float determinant = dot(dx,b1);
+		vec3 bump = sign(determinant)*(screen_bump.x*b1 + screen_bump.y*b2) / max(abs(determinant),0.000015);
+		float magnitude = max(length(bump),0.001);
+		NORMAL = normalize(n-bump*min(mix(.031,.010,ash_coverage),.135/magnitude));
+	}
+	ROUGHNESS = mix(.88,.97,ash_coverage);
+	SPECULAR = 0.14;
 }
