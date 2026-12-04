@@ -26,6 +26,18 @@ const SITE_IDS := [1,6,12,16,34,23]
 const PROFILE_IDS := [0,1,2,6,4,8]
 const FLOOR_HEIGHT := 3.5
 const FLOOR_COUNTS := [12,16,20,24,27,30]
+# Keep the original six placements and summit profiles untouched. Extra
+# relays fill the long stretches between them, including the outer rim.
+# Each entry is [canonical POI, floors, commander profile].
+const ADDITIONAL_RELAYS := [
+	[24,18,9],[25,22,10],[35,10,2],[31,26,10],
+	[14,21,5],[28,18,9],[10,17,4],[9,11,0],
+	[8,21,3],[2,16,1],[3,12,4],[0,20,0],
+	[29,14,7],[21,13,2],[22,24,8],[26,13,1],
+	[32,11,3],[20,9,7],
+]
+const INFILL_MIN_SPACING := 680.0
+const INFILL_FOOTPRINT := 19.0
 const LADDER_Z := 10.0
 const MINT := Color("#75ffe5")
 const AMBER := Color("#ffa256")
@@ -47,19 +59,29 @@ func setup(terrain: Node3D) -> void:
 		return
 	_world = terrain
 	name = "WaypointTowers"
-	for index: int in SITE_IDS:
-		var poi: Array = World.POIS[index]
-		var center: Vector2 = poi[1]
-		var candidate := _choose_position(index,center,poi[2]=="outpost")
-		if candidate.is_empty():
-			continue
-		# Its canonical POI index is permanent across UI sort, translation or
-		# terrain moves. Use a saved ID, never an approximate map coordinate.
-		var id := StringName("basin_relay_%02d"%index)
-		var title := String(poi[0]).capitalize()+" Relay"
-		var record := {"id":id,"title":title,"map":candidate.map,"ground":candidate.ground,"site":index,"floors":FLOOR_COUNTS[SITE_IDS.find(index)]}
-		_records.append(record)
-		_items[id]=record
+	for i in SITE_IDS.size():
+		_register(SITE_IDS[i],FLOOR_COUNTS[i],PROFILE_IDS[i],760.0+float(i%3)*115.0,false)
+	var placement_grid: Dictionary = {}
+	for i in ADDITIONAL_RELAYS.size():
+		var spec: Array = ADDITIONAL_RELAYS[i]
+		_register(spec[0],spec[1],spec[2],760.0+float(i%3)*115.0,true,placement_grid)
+
+func _register(index: int,floors: int,profile: int,health: float,infill: bool,placement_grid: Variant=null) -> void:
+	var poi: Array = World.POIS[index]
+	var center: Vector2 = poi[1]
+	var candidate := _choose_position(index,center,poi[2]=="outpost",infill,placement_grid)
+	if candidate.is_empty():
+		return
+	# IDs use the permanent POI index, never ordering or map coordinates.
+	var id := StringName("basin_relay_%02d"%index)
+	var landmark := String(poi[0]).capitalize()
+	var title := landmark+(" Tower" if infill else " Relay")
+	if infill and landmark.ends_with(" Relay"):
+		title = landmark.trim_suffix(" Relay")+" Waypoint Tower"
+	var record := {"id":id,"title":title,"map":candidate.map,
+		"ground":candidate.ground,"site":index,"floors":floors,"profile":profile,"health":health,"infill":infill}
+	_records.append(record)
+	_items[id]=record
 
 func records() -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
@@ -133,12 +155,16 @@ func _center(row: Dictionary) -> Vector3:
 func _access_point(row: Dictionary) -> Vector3:
 	return _center(row)+Vector3(-3.3,PAD_TOP,10.3)
 
-func _choose_position(index: int,center: Vector2,fort: bool) -> Dictionary:
+func _choose_position(index: int,center: Vector2,fort: bool,infill: bool=false,placement_grid: Variant=null) -> Dictionary:
 	var best := INF
 	var result := {}
-	for ring in 4:
+	for ring in (9 if infill else 4):
+		# Every other term in the score is nonnegative. No more distant
+		# ring can improve the result once its base score passes the best.
+		if infill and float(ring)*3.2>=best:
+			break
 		var radius := (World.FORT_HALF+62.0 if fort else 75.0)+36.0*ring
-		var directions := 8 if fort else 12
+		var directions := (12 if fort else 16) if infill else (8 if fort else 12)
 		for i in directions:
 			var a := TAU*float(posmod(i+index,directions))/directions
 			var dir := Vector2(cos(a),sin(a))
@@ -148,12 +174,13 @@ func _choose_position(index: int,center: Vector2,fort: bool) -> Dictionary:
 				continue
 			if p.distance_squared_to(World.HUB_MAP)<245.0*245.0 or _world.fort_index_at(p)>=0 or _world._in_tunnel(p,28.0):
 				continue
-			if _world._trail_distance(p,_world._cell(p))<12.0:
+			if _world._trail_distance(p,_world._cell(p))<(INFILL_FOOTPRINT if infill else 12.0):
 				continue
 			var blocked := false
 			for row in _records:
 				var previous: Vector2 = row.map
-				if previous.distance_squared_to(p)<90.0*90.0:
+				var separation := INFILL_MIN_SPACING if infill else 90.0
+				if previous.distance_squared_to(p)<separation*separation:
 					blocked = true
 					break
 			for j in World.POIS.size():
@@ -169,12 +196,26 @@ func _choose_position(index: int,center: Vector2,fort: bool) -> Dictionary:
 			var max_y := -INF
 			for x: float in [-6.0,0.0,6.0]:
 				for z: float in [-11.0,0.0,11.0]:
-					var spot: float = _world._rendered_height(p+Vector2(x,z))
+					var spot: float = _world._interpolated_height(p+Vector2(x,z),World.SUBDIVISIONS,false,placement_grid)
 					min_y = minf(min_y,spot)
 					max_y = maxf(max_y,spot)
 			if min_y<World.WATER_LEVEL+2.0 or max_y>270.0 or max_y-min_y>3.3:
 				continue
-			var score := (max_y-min_y)*3.0+float(ring)*3.2+float(i)*0.06
+			var walk_cost := 0.0
+			if infill:
+				# Sample the south steps, their landing, and the route onto
+				# natural ground, not merely the flat tower footprint.
+				var toe: Vector2 = p+Vector2(-3.03,-16.9)
+				var outer_toe: Vector2 = p+Vector2(-3.03,-20.2)
+				if _world.fort_index_at(toe)>=0 or _world._in_tunnel(toe,22.0) or _world._trail_distance(toe,_world._cell(toe))<5.6:
+					continue
+				var approach_height: float = _world._interpolated_height(toe,World.SUBDIVISIONS,false,placement_grid)
+				var outer_height: float = _world._interpolated_height(outer_toe,World.SUBDIVISIONS,false,placement_grid)
+				var rise := max_y+PAD_TOP-approach_height
+				if minf(approach_height,outer_height)<World.WATER_LEVEL+1.5 or rise<-.17 or rise>1.9 or absf(approach_height-outer_height)>.96:
+					continue
+				walk_cost = absf(rise)*2.0+absf(approach_height-outer_height)*2.8
+			var score := (max_y-min_y)*3.0+float(ring)*3.2+float(i)*0.06+walk_cost
 			if score < best:
 				best = score
 				result = {"map":p,"ground":max_y}
@@ -340,11 +381,12 @@ func _build_tower(row: Dictionary) -> void:
 
 func _build_commander(row: Dictionary,hub: Node3D) -> void:
 	var guard := RelayCommander.new()
-	var index: int = SITE_IDS.find(row.site)
 	guard.name = "RelayCommander"
-	guard.configure_commander(PROFILE_IDS[index])
-	guard.commander_title = "%s // RELAY GUARD"%guard.commander_title
-	guard.max_health = 760.0+float(index%3)*115.0
+	guard.configure_commander(int(row.profile))
+	# The regional commander grants gear; the summit guard only activates
+	# its own waypoint. Give new summit guards a distinct display title.
+	guard.commander_title = ("%s // GUARD"%String(row.title).to_upper()) if row.infill else ("%s // RELAY GUARD"%guard.commander_title)
+	guard.max_health = float(row.health)
 	guard.position = Vector3(-1.92,summit_height(row)+.09,-2.0)
 	guard.summit_center = hub.global_position+guard.position
 	guard.active = false

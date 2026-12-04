@@ -31,6 +31,8 @@ const WORLD = preload("res://scripts/open_world.gd")
 const AWARENESS = preload("res://scripts/combat_awareness.gd")
 const WINDOWS_UPDATES = preload("res://scripts/windows_updates.gd")
 const REWARD_SAVE := "user://commander_rewards.cfg"
+const REWARD_LAYOUT := 2
+var reward_save_path := REWARD_SAVE
 const SELECTABLE_REWARDS := [&"minigun",&"rocket",&"grapple",&"motorcycle",&"glider"]
 var commander_rewards: Dictionary = {}
 var reward_mode: StringName
@@ -251,22 +253,38 @@ static func camera_clip_distance(outside: bool,native_windows: bool) -> float:
 
 func _load_rewards() -> void:
 	var settings := ConfigFile.new()
-	if settings.load(REWARD_SAVE)!=OK:
-		return
+	var has_file := settings.load(reward_save_path)==OK
+	var legacy := has_file and int(settings.get_value("meta","layout",1))<REWARD_LAYOUT
 	for id: StringName in WORLD.COMMANDER_REWARDS:
-		if bool(settings.get_value("unlock",String(id),false)):
+		var source := id
+		# The old unlock follows the commander it was earned from.
+		if legacy and id==&"motorcycle":
+			source=&"impulse"
+		elif legacy and id==&"impulse":
+			source=&"motorcycle"
+		if bool(settings.get_value("unlock",String(source),false)):
 			commander_rewards[id] = true
+	var defeated := SAVE.as_dictionary(_campaign.get("defeated",{}))
+	var recovered := false
+	for site: int in [WORLD.LACUNA_SITE,WORLD.GHOSTLIGHT_SITE]:
+		var id: StringName = WORLD.COMMANDER_REWARDS[WORLD.FORT_IDS.find(site)]
+		if defeated.get("%d:0"%[WORLD.COMMANDER_ID+site],false) and not commander_rewards.has(id):
+			commander_rewards[id]=true
+			recovered=true
 	player.commander_perks = commander_rewards
 	var last := StringName(settings.get_value("loadout","reward",""))
-	if commander_rewards.has(last):
+	if last in SELECTABLE_REWARDS and commander_rewards.has(last):
 		_select_reward(last)
+	if legacy or recovered:
+		_save_rewards()
 
 func _save_rewards() -> void:
 	var settings := ConfigFile.new()
+	settings.set_value("meta","layout",REWARD_LAYOUT)
 	for id: StringName in commander_rewards:
 		settings.set_value("unlock",String(id),true)
 	settings.set_value("loadout","reward",String(reward_mode))
-	settings.save(REWARD_SAVE)
+	settings.save(reward_save_path)
 
 func _commander_reward(title: String,id: StringName) -> void:
 	var first := not commander_rewards.has(id)
@@ -1333,7 +1351,7 @@ func _build_ui() -> void:
 	card.name = "MenuCard"
 	menu_card = card
 	_dock(card, Vector2(0.5, 0.5), Vector2(-250, -216), Vector2(500, 432))
-	_place(_label(card, "FIELD TEST 36    /    v%s" % version, 15, AQUA), Vector2(29, 26), Vector2(440, 25))
+	_place(_label(card, "FIELD TEST 37    /    v%s" % version, 15, AQUA), Vector2(29, 26), Vector2(440, 25))
 	title_label = _label(card, "CRACKSHOT", 58)
 	_place(title_label, Vector2(25, 65), Vector2(447, 73))
 	subhead = _label(card, "", 16, GOLD)

@@ -144,7 +144,9 @@ var _pitch := 0.0
 var _web_look_pending := Vector2.ZERO
 var _jump_buffer := 0.0
 var _coyote := 0.0
-var _air_jump_available := true
+var _air_jumps_used := 0
+var _air_jump_available: bool:
+	get: return _air_jumps_used < (3 if commander_perks.has(&"impulse") else 1)
 var _landing_dip := 0.0
 var _bob_phase := 0.0
 var _bob_strength := 0.0
@@ -499,10 +501,10 @@ func _physics_process(delta: float) -> void:
 		_coyote = 0.0
 		is_sliding = false
 	elif jump_pressed and _air_jump_available and not _landing_within_buffer():
-		# Only a fresh airborne press can spend the second jump; a stored
+		# Only a fresh airborne press can spend an air jump; a stored
 		# landing press never qualifies. Do not alter planar momentum.
 		velocity.y = maxf(AIR_JUMP_SPEED+(1.7 if commander_perks.has(&"impulse") else 0.0), minf(velocity.y + 1.2, JUMP_SPEED + 0.4))
-		_air_jump_available = false
+		_air_jumps_used += 1
 		traversal_motion.emit(&"air_jump",1.0,0.0)
 		_jump_buffer = 0.0
 	else:
@@ -551,7 +553,7 @@ func _physics_process(delta: float) -> void:
 		if is_on_wall() or _dash_remaining <= 0.0001:
 			_end_dash(false)
 	if grounded_now:
-		_air_jump_available = true
+		_air_jumps_used = 0
 		_air_dash_available = true
 	if grounded_now and not was_grounded:
 		_landing_dip = minf(0.071, absf(vertical_before) * 0.0042)
@@ -731,7 +733,7 @@ func _tick_mantle(delta: float) -> void:
 		if not is_on_floor():
 			apply_floor_snap()
 		if is_on_floor():
-			_air_jump_available = true
+			_air_jumps_used = 0
 			_air_dash_available = true
 	_update_view_bob(delta,global_position,false)
 	_update_camera(delta)
@@ -1031,7 +1033,7 @@ func reset_player(at: Vector3) -> void:
 	_recoil_pending = Vector2.ZERO
 	_jump_buffer = 0.0
 	_coyote = 0.0
-	_air_jump_available = true
+	_air_jumps_used = 0
 	_landing_dip = 0.0
 	_bob_phase = 0.0
 	_bob_strength = 0.0

@@ -41,20 +41,54 @@ func _run() -> void:
 	towers.setup(world)
 	towers.unlocked.connect(func(id: StringName): claimed.append(id))
 	var records := towers.records()
-	_check(records.size()==6,"six discoverable tower sites: %s"%str(records))
-	var seen := {}
-	for row in records:
-		var p: Vector2 = row.map
-		_check(world.fort_index_at(p)<0 and world.height_at(p)>World.WATER_LEVEL+1.0 and not seen.has(row.id) and not row.unlocked,"dry distinct stable locked point")
-		seen[row.id]=true
-	if records.is_empty():
+	var legacy: Array[StringName] = [&"basin_relay_01",&"basin_relay_06",&"basin_relay_12",
+		&"basin_relay_16",&"basin_relay_34",&"basin_relay_23"]
+	_check(records.size()==24 and towers._live.is_empty(),"24 mapped relays; no physical towers built at setup")
+	if records.size()<legacy.size():
 		quit(1)
 		return
-	var floors: Array[int] = []
-	for row in records:
-		floors.append(row.floors)
-	_check(floors == [12,16,20,24,27,30],"six varied floor counts, tallest 30")
-	var id: StringName = records[-1].id
+	var seen := {}
+	var coordinates: Array[Vector2] = []
+	var legacy_ids: Array[StringName] = []
+	var legacy_floors: Array[int] = []
+	var bands := {}
+	for i in records.size():
+		var row: Dictionary = records[i]
+		var spot: Vector2 = row.map
+		_check(world.fort_index_at(spot)<0 and world.height_at(spot)>World.WATER_LEVEL+1.0
+			and not world._in_tunnel(spot,22.0) and not seen.has(row.id) and not row.unlocked,
+			"dry distinct stable locked point " + str(row.id))
+		if i<legacy.size():
+			legacy_ids.append(row.id)
+			legacy_floors.append(row.floors)
+		else:
+			for previous: Vector2 in coordinates:
+				_check(spot.distance_to(previous)>=Towers.INFILL_MIN_SPACING-.01,"new relays do not crowd the atlas")
+			var rec: Dictionary = towers._items[row.id]
+			var toe: Vector2 = spot+Vector2(-3.03,-16.9)
+			var departure: Vector2 = spot+Vector2(-3.03,-20.2)
+			var terrain_y: float = world._rendered_height(toe)
+			var rise: float = rec.ground+Towers.PAD_TOP-terrain_y
+			_check(rise>=-.17 and rise<=1.9 and absf(terrain_y-world._rendered_height(departure))<=.96,
+				"new relay apron is connected to natural ground " + str(row.id))
+			bands[clampi(int(spot.y/(World.SIDE_METERS*.25)),0,3)]=true
+		coordinates.append(spot)
+		seen[row.id]=true
+	_check(bands.size()==4,"new relays are interspersed in all four north/south bands")
+	_check(towers.get_title(&"basin_relay_08")=="Lacuna Waypoint Tower","Lacuna tower is labelled separately from the outpost")
+	_check(legacy_ids==legacy and legacy_floors==[12,16,20,24,27,30],"existing saved IDs and floor counts are unchanged")
+	towers.set_unlocked([&"basin_relay_23",&"basin_relay_25",&"nonexistent"])
+	_check(towers.unlocked_ids()==[&"basin_relay_23",&"basin_relay_25"],"legacy and new travel IDs restore together")
+	towers.set_unlocked([])
+	var added_id := &"basin_relay_25"
+	var added_apron := towers._access_point(towers._items[added_id])
+	towers.update_view(added_apron,true)
+	_check(towers._live.has(added_id) and towers._bosses.has(added_id) and towers._live.size()<=3,
+		"only the nearby added towers stream in, each with a summit commander")
+	var added_boss: Node3D = towers._bosses[added_id]
+	_check(not added_boss.active and added_boss.global_position.y>added_apron.y+50.0,
+		"new tower commander sits dormant on the summit")
+	var id := &"basin_relay_23"
 	var rec: Dictionary = towers._items[id]
 	var c := towers._center(rec)
 	var apron := towers._access_point(rec)

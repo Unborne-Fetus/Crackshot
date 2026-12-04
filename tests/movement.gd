@@ -307,6 +307,7 @@ func check() -> void:
 	for i in 90:
 		await physics_frame
 	expect("landing restores the second jump", p.is_on_floor() and p._air_jump_available)
+	await _check_impulse_boots(p)
 
 	fixture(Vector3(30,4.5,0), Vector3(4,1,4))
 	p.reset_player(Vector3(30,5.12,0))
@@ -783,3 +784,41 @@ func _expect_exact_regen_bonus(p: CharacterBody3D) -> void:
 	expect("Medweave does not skip its damage-free interval",is_equal_approx(p.health,80.0))
 	p._tick_health_regen(.02)
 	expect("Medweave starts recovering after 1.75 seconds",p.health>80.0)
+
+func _check_impulse_boots(p: PLAYER) -> void:
+	p.reset_player(Vector3(18,.12,0))
+	p.commander_perks[&"impulse"] = true
+	for i in 20:
+		await physics_frame
+	Input.action_press("move_forward")
+	for i in 18:
+		await physics_frame
+	Input.action_press("jump")
+	for i in 20:
+		await physics_frame
+	expect("Impulse Boots wait for fresh taps",p._air_jumps_used==0)
+	for i in 3:
+		Input.action_release("jump")
+		for j in 10:
+			await physics_frame
+		var flat := Vector2(p.velocity.x,p.velocity.z).length()
+		Input.action_press("jump")
+		await physics_frame
+		await physics_frame
+		expect("Impulse Boots airborne tap %d adds lift without losing planar speed"%[i+1],
+			p._air_jumps_used==i+1 and p.velocity.y>6.0
+			and Vector2(p.velocity.x,p.velocity.z).length()>=flat*.98)
+	Input.action_release("jump")
+	for i in 10:
+		await physics_frame
+	var before: float = p.velocity.y
+	Input.action_press("jump")
+	await physics_frame
+	await physics_frame
+	expect("Four jumps total, fifth press doesn't lift",p._air_jumps_used==3 and p.velocity.y<before)
+	Input.action_release("jump")
+	Input.action_release("move_forward")
+	for i in 150:
+		await physics_frame
+	expect("A real landing refills all three air jumps",p.is_on_floor() and p._air_jumps_used==0)
+	p.commander_perks.erase(&"impulse")

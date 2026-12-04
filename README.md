@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 37 (v0.37.0)
+
+- Ghostlight Justicar at Ghostlight Stoop unlocks the Motorcycle; Lacuna Reaver at Lacuna Relay unlocks Impulse Boots. Prior wins carry over to the new rewards on launch.
+- Impulse Boots are passive: one ground jump and three fresh airborne jumps, with no change to planar momentum or landing reset behavior.
+- 18 new waypoint towers (24 total) fill gaps between routes and landmarks. Defeat the summit commander to unlock fast travel from the atlas.
+
 ## Field Test 36 (v0.36.0)
 
 - Outpost entrances use approach-activated shutters with obstruction protection and closed-door collision.
