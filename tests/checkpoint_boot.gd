@@ -1,6 +1,7 @@
 extends SceneTree
 const Game := preload("res://main.tscn")
 const Save := preload("res://scripts/campaign_save.gd")
+const BURIED_CHECKPOINT := Vector3(-12.89,95.62,-5269.21)
 const FAR_CHECKPOINT := Vector3(1517.74,9.13,-5789.66)
 var failures := 0
 var file := ""
@@ -66,6 +67,22 @@ func _run() -> void:
 		"unusable checkpoint prewarms the same Meridian fallback as Continue")
 	game.play_button.pressed.emit()
 	check(game.player.global_position.distance_to(world.spawn_at_base())<.08,"invalid save relocates safely to Meridian")
+	game.free()
+	check(Save.clear([file,rewards]),"clear invalid checkpoint fixture")
+	check(Save.write(file,{"position":BURIED_CHECKPOINT,"health":64.0,"ammo":[7,9,1,2]}),"create isolated embedded Meridian save")
+	game = _fixture()
+	for frame in 20:
+		await physics_frame
+	var safe: Vector3 = game.arena.open_world.spawn_at_base()
+	check(game._checkpoint_in_meridian_hull(BURIED_CHECKPOINT),"fixture overlaps Meridian hull")
+	check(not game._checkpoint_in_meridian_hull(safe),"legal Atrium checkpoint is not rejected")
+	game.play_button.pressed.emit()
+	check(game.player.global_position.distance_to(safe)<.08,"embedded checkpoint recovers to the Atrium")
+	check(game.player.health==64.0 and game.arsenal.magazines[0]==7,"recovery preserves saved health and magazine")
+	game._apply_capture_state(1.0,true)
+	for frame in 25:
+		await physics_frame
+	check(game.player.is_on_floor(),"recovered player stands on real Atrium collision")
 	game.free()
 	Save.clear([file,rewards])
 	if failures==0:

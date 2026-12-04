@@ -102,10 +102,9 @@ func _capture_north_apron(camera: Camera3D,world: Node3D) -> void:
 func _capture_ring_shadow() -> void:
 	# Use the production shader and texture in an isolated sky camera so
 	# terrain streaming, actor movement and reflections cannot skew the A/B.
-	# Keep the candidate under tests/ so neither player build can ship it
-	# until this real-render gate has supplied before/after evidence.
-	const Baseline := preload("res://shaders/basin_sky.gdshader")
-	const BasinSky := preload("res://tests/fixtures/basin_sky_ring_shadow.gdshader")
+	# The reference shader is kept only in tests, excluded from all builds.
+	const Baseline := preload("res://tests/fixtures/basin_sky_without_ring_shadow.gdshader")
+	const BasinSky := preload("res://shaders/basin_sky.gdshader")
 	const Clouds := preload("res://art/basin_cloud_projection.png")
 	var material := ShaderMaterial.new()
 	material.shader = Baseline

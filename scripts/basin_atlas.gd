@@ -351,7 +351,9 @@ func _process(_delta: float) -> void:
 				var s := _ground_elevation(x,y+1,h)
 				var e := _ground_elevation(x+1,y,h)
 				var w := _ground_elevation(x-1,y,h)
-				_survey.set_pixel(x,y,_survey_ink(h,_biomes[pixel],_water[pixel]>0,n,s,e,w))
+				var adjacent_n := _biomes[maxi(y-1,0)*MAP_SIZE+x]
+				var adjacent_s := _biomes[mini(y+1,MAP_SIZE-1)*MAP_SIZE+x]
+				_survey.set_pixel(x,y,_survey_ink(h,_biomes[pixel],_water[pixel]>0,n,s,e,w,adjacent_n,adjacent_s))
 		_shaded_row = shade_through
 		_texture.update(_survey)
 		queue_redraw()
@@ -364,17 +366,36 @@ func _ground_elevation(x: int,y: int,fallback: float) -> float:
 	var pixel := clampi(y,0,MAP_SIZE-1)*MAP_SIZE+clampi(x,0,MAP_SIZE-1)
 	return fallback if _water[pixel]>0 else _elevation[pixel]
 
-static func _survey_ink(h: float,biome: int,water: bool,north: float,south: float,east: float,west: float) -> Color:
+static func _survey_ink(h: float,biome: int,water: bool,north: float,south: float,east: float,west: float,above: int=-1,below: int=-1) -> Color:
 	if water:
-		return Color("#4c7781").lerp(Color("#243e56"),smoothstep(0.0,9.0,World.WATER_LEVEL-h))
-	var terrain_color: Color = World.BIOME_BASE[biome].lerp(World.BIOME_HIGH[biome],smoothstep(0.0,190.0,h))
+		# A narrow lighter shelf in the actual sampled shoreline depth. Keep
+		# the deepest water dark so road and waypoint inks remain separate.
+		var depth := maxf(0.0,World.WATER_LEVEL-h)
+		var water_ink := Color("#4c7781").lerp(Color("#243e56"),smoothstep(0.0,9.0,depth))
+		return water_ink.lerp(Color("#8fc7be"),(1.0-smoothstep(0.0,3.6,depth))*.42)
+	var elevation_mix := smoothstep(0.0,190.0,h)
+	var terrain_color: Color = World.BIOME_BASE[biome].lerp(World.BIOME_HIGH[biome],elevation_mix)
+	# Landscape province labels still use the precise region, but the
+	# color at the joining pixels blends instead of looking like a stripe.
+	if above>=0 and above!=biome:
+		terrain_color = terrain_color.lerp(World.BIOME_BASE[above].lerp(World.BIOME_HIGH[above],elevation_mix),.26)
+	if below>=0 and below!=biome:
+		terrain_color = terrain_color.lerp(World.BIOME_BASE[below].lerp(World.BIOME_HIGH[below],elevation_mix),.26)
 	var tone := terrain_color.get_luminance()
 	terrain_color = Color(tone,tone,tone).lerp(terrain_color,.55)
 	terrain_color = terrain_color.lerp(Color("#aba39e"),smoothstep(140.0,390.0,h)*.57)
-	# NW faces lighter, SE faces darker. Soft saturation protects the
-	# labels/roads from sharp noise in the old altitude stipple.
-	var relief := clampf((south-north+east-west)/230.0,-.28,.30)
-	return terrain_color.darkened(-relief) if relief<0.0 else terrain_color.lightened(relief*.32)
+	# Tinted northwestern relief rather than a gray brightness change.
+	# The existing four samples are enough; no additional terrain lookups.
+	var relief := clampf((south-north+east-west)/185.0,-.38,.38)
+	var ink := terrain_color.lerp(Color("#233048"),-relief*.74) if relief<0.0 else terrain_color.lerp(Color("#dbc7a7"),relief*.42)
+	# Low-contrast elevation contours are a wash, never hard isolines at
+	# this scale. Fade away on flats and undersampled cliff walls.
+	if h>=70.0:
+		var slope := maxf(absf(east-west),absf(south-north))*.5
+		var band := absf(fposmod(h+46.0,92.0)-46.0)
+		var coverage := (1.0-smoothstep(3.0,14.0,band))*smoothstep(7.0,26.0,slope)*(1.0-smoothstep(28.0,65.0,slope))
+		ink = ink.lerp(Color("#dbbb96"),coverage*.17)
+	return ink
 
 func _screen(p: Vector2, map: Rect2) -> Vector2:
 	return map.position + Vector2(p.x / World.SIDE_METERS + 0.5, 1.0 - p.y / World.SIDE_METERS) * map.size

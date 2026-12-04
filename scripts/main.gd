@@ -1234,11 +1234,38 @@ func _campaign_landing() -> Vector3:
 			return position
 	return world.spawn_at_base()
 
+# Repair only a checkpoint embedded in Meridian's solid hull. A small
+# crouched probe avoids misclassifying a valid low-clearance or deck save.
+func _checkpoint_in_meridian_hull(feet: Vector3) -> bool:
+	var base: Node3D = arena.open_world.base
+	if not is_instance_valid(base):
+		return false
+	var local := base.to_local(feet)
+	if absf(local.x)>64.0 or absf(local.z)>41.0 or local.y<5.0 or local.y>24.0:
+		return false
+	var hull := base.get_node_or_null("HoverStationCollision") as StaticBody3D
+	if not is_instance_valid(hull):
+		return false
+	var shape := CapsuleShape3D.new()
+	shape.radius = PLAYER.BODY_RADIUS*.92
+	shape.height = PLAYER.CROUCH_HEIGHT-.04
+	var probe := PhysicsShapeQueryParameters3D.new()
+	probe.shape=shape
+	probe.transform=Transform3D(Basis.IDENTITY,feet+Vector3.UP*(.07+shape.height*.5))
+	probe.collision_mask=hull.collision_layer
+	probe.exclude=[player.get_rid()]
+	for hit: Dictionary in player.get_world_3d().direct_space_state.intersect_shape(probe,16):
+		if hit.get("collider")==hull:
+			return true
+	return false
+
 func _load_campaign_player() -> bool:
 	if _campaign.is_empty():
 		return false
 	_prepare_relocation()
 	var landing := _campaign_landing()
+	if _checkpoint_in_meridian_hull(landing):
+		landing = arena.open_world.spawn_at_base()
 	arena.open_world.update_view(landing,false,true)
 	waypoint_towers.update_view(landing,true)
 	player.relocate_player(landing+Vector3.UP*0.06)

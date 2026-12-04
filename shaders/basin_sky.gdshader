@@ -92,6 +92,22 @@ void sky() {
 		outer += vec3(0.20, 0.084, 0.058) * vortex * phase * (0.67 + 0.33 * belts);
 		float limb = pow(1.0 - globe, 1.95) * phase;
 		outer += vec3(0.10, 0.17, 0.28) * limb * 0.67;
+
+		// Let the inner ice lane cast a shadow onto the illuminated atmosphere.
+		// Coordinates use the same ellipse as ring_distance above: the
+		// projected ring minor axis is (0.65, -0.64), with 1/2.95 tilt.
+		// The art-directed light agrees with this planet's existing phase.
+		const vec3 ring_normal = vec3(-0.67038, 0.66006, 0.33898);
+		const vec3 planet_light = vec3(-0.73390, 0.21480, 0.64440);
+		const float inverse_light_angle = 1.17341766;
+		vec3 surface = vec3(p, 0.143 * globe);
+		float path_to_ice = -dot(surface, ring_normal) * inverse_light_angle;
+		float ice_radius = length(surface + max(0.0, path_to_ice) * planet_light) * 0.91220;
+		// A broad penumbra keeps the shadow legible at low resolution
+		// without adding fine contrast to the rest of the sky.
+		float ice_band = smoothstep(0.128, 0.145, ice_radius) * (1.0 - smoothstep(0.169, 0.183, ice_radius));
+		float ice_shadow = (0.28 * ice_band) * smoothstep(0.0, 0.012, path_to_ice);
+		outer *= 1.0 - ice_shadow * phase;
 	}
 	sky = mix(sky, outer, moon * 0.84);
 	vec3 ice = mix(vec3(0.48, 0.61, 0.73), vec3(0.85, 0.63, 0.71), smoothstep(0.162, 0.216, ring_distance));
