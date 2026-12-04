@@ -63,6 +63,8 @@ func set_mounted(enabled: bool,audible: bool=true) -> void:
 		return
 	_mounted=enabled
 	visible=enabled
+	if not enabled and get_parent() is PLAYER:
+		position = Vector3.ZERO
 	_speed=0.0
 	_pose_tuck=0.0
 	_rpm=0.0
@@ -95,6 +97,9 @@ func update_ride(delta: float,speed_fraction: float,throttle: float,steering: fl
 		_impacts.stop()
 	if not _mounted:
 		return
+	var rider := get_parent() as PLAYER
+	if is_instance_valid(rider):
+		position = rider.motorcycle_presentation_offset()
 	delta=maxf(0.0,delta)
 	var speed := clampf(speed_fraction,0.0,1.0)
 	var load := clampf(throttle,0.0,1.0)

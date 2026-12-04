@@ -13,6 +13,9 @@ const PROFILES := [
 	["THE NINEFOLD SANGUINE","Drain Harp / Siphon Seal",Color("#ff819a"),1850.0,2.10,1.75],
 	["NULL SOVEREIGN","Rift Needle / Slipstep",Color("#9ef1fe"),2220.0,2.33,1.6],
 ]
+const GHOSTLIGHT_PROFILE := 6
+const GHOSTLIGHT_WARD_WINDOW := 1.05
+const WARD_DAMAGE_FACTOR := 0.38
 var is_commander := true
 var commander_title := "CINDER WARDEN"
 var commander_ability := "Shard Repeater / Raking Volley"
@@ -23,6 +26,7 @@ var _boss_size := 2.0
 var _boss_hud_hold := 0.0
 var _sequence := 0
 var _ward := 0.0
+var _ghostlight_ward_used := false
 var _ward_visual: MeshInstance3D
 var _events: Array[Dictionary] = []
 var _glow: StandardMaterial3D
@@ -101,6 +105,7 @@ func reset_enemy() -> void:
 	_visual_root.scale = Vector3.ONE*_boss_size
 	_sequence = 0
 	_boss_hud_hold = 0.0
+	_ghostlight_ward_used = false
 	attack_repeat_delay = PROFILES[_profile][5]
 
 # Fitted armor catches a substantial part of every shotgun pellet. Head hits
@@ -117,9 +122,34 @@ func scale_projectile_hit(amount: float, role: int, critical: bool) -> float:
 func take_damage(amount: float) -> void:
 	if enabled and amount>0.0:
 		_boss_hud_hold = 10.0
-	super.take_damage(amount*(0.38 if _ward>0.0 else 1.0))
+	var applied := amount*(WARD_DAMAGE_FACTOR if _ward>0.0 else 1.0)
+	var halfway := max_health*0.5
+	# Preserve the first half of the fight, and don't keep a distant player
+	# waiting on a ward that can't deliver an attack from that far away.
+	if _profile==GHOSTLIGHT_PROFILE and not _ghostlight_ward_used and enabled and active and visible \
+			and health>halfway and health-applied<=halfway and _valid_target() \
+			and global_position.distance_squared_to(player.global_position)<=attack_range*attack_range \
+			and _begin_ghostlight_ward():
+		applied = health-halfway
+	super.take_damage(applied)
 	if not enabled:
 		_clear_patterns()
+
+func _begin_ghostlight_ward() -> bool:
+	var before := _events.size()
+	_queue_zone(player.global_position,GHOSTLIGHT_WARD_WINDOW,4.2,30.0,"zone")
+	if _events.size()==before:
+		return false # No readable ground marker, no mitigation.
+	var pulse: Dictionary = _events.pop_back()
+	_clear_patterns()
+	_events.append(pulse)
+	_ghostlight_ward_used = true
+	_cancel_fire_tell()
+	cooldown = maxf(cooldown,GHOSTLIGHT_WARD_WINDOW+0.30)
+	_ward = GHOSTLIGHT_WARD_WINDOW
+	_ward_visual.show()
+	commander_telegraph = "GHOSTLIGHT WARD / LEAVE THE RING"
+	return true
 
 ## Keep the collision solid while the commander is alive. A straight,
 ## full-speed ram is worth roughly one strong attack, not a full encounter.
@@ -203,7 +233,7 @@ func _shoot(destination: Vector3) -> void:
 			commander_telegraph = "FURNACE WARD"
 			_ward = 1.15
 			_queue_zone(feet,.84,4.0,38.0,"zone")
-		6:
+		GHOSTLIGHT_PROFILE:
 			commander_telegraph = "FLANKING SHARDS"
 			_queue_zone(feet-across*2.7,.56,2.95,24.0,"zone")
 			_queue_zone(feet+across*2.7,.76,2.95,24.0,"zone")

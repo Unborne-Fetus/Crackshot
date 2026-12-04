@@ -124,9 +124,44 @@ func _run() -> void:
 		var covered := await _ride(PackedVector2Array([a,end]),0.0,minf(a.distance_to(end)-1.0,float(chosen.roof_first)+105.0))
 		check(covered,"real physical ride crosses flush bore apron into mountain liner")
 	await _verify_meridian_split()
+	await _verify_east_ridge()
 	if failures==0:
 		print("CRACKSHOT FRONTIER ROADS PASS: continuous graded routes, live mounted steering and flush tunnel approach")
 	quit(int(failures>0))
+
+func _verify_east_ridge() -> void:
+	# One lane used to lose about 90 m over a single 16 m span. These
+	# axes reproduce both differently graded approaches through the mesh.
+	var center := World.EAST_RIDGE_CROSSING
+	var axes := [Vector2(-.540,.842).normalized(),Vector2(.827,-.562).normalized()]
+	for axis: Vector2 in axes:
+		var start := center-axis*81.0
+		var finish := center+axis*81.0
+		var other_grade := 0.0
+		var peak_banking := 0.0
+		for dist in range(-66,67):
+			var at := center+axis*float(dist)
+			var next := at+axis
+			var side := axis.orthogonal()
+			for offset: float in [-2.5,0.0,2.5]:
+				var prior_h := _road_height(at+side*offset)
+				var next_h := _road_height(next+side*offset)
+				other_grade = maxf(other_grade,absf(prior_h-next_h))
+			var height_left := _road_height(at-side*2.5)
+			var height_right := _road_height(at+side*2.5)
+			peak_banking = maxf(peak_banking,absf(height_left-height_right)/5.0)
+		check(other_grade<.45 and peak_banking<.27,
+			"reported east ridge lanes have one passable grade and crossfall (%.1f%% / %.1f%%)"%[other_grade*100.0,peak_banking*100.0])
+		var key: Vector2i = world._cell(center)
+		world._ensure_chunk(key)
+		world._set_collision(key,true)
+		await physics_frame
+		await physics_frame
+		var space := world.get_world_3d().direct_space_state
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(world._world(center,180.0),world._world(center,90.0),1))
+		check(not hit.is_empty() and hit.collider.name=="TerrainCollision" and absf(hit.position.y-_road_height(center))<.025,
+			"east ridge render grade has matching collision at the actual crossing")
+		check(await _ride(PackedVector2Array([start,finish]),0.0,157.0),"motorcycle crosses the repaired eastern ridge lane")
 
 func _verify_meridian_split() -> void:
 	var marks := [Vector2(-1.02,5355.43),Vector2(-.36,5360.39),Vector2(.30,5365.34),

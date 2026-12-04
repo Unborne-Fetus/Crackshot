@@ -1,0 +1,77 @@
+extends SceneTree
+## The mounted camera and headless rider art should agree at fractional
+## render frames, especially while steering and looking away from the bike.
+const World := preload("res://scripts/open_world.gd")
+const Rider := preload("res://scripts/player.gd")
+const Bike := preload("res://scripts/motorcycle_presentation.gd")
+
+const MARK := Vector3(11.70,92.72,-5542.75)
+const MARK_HEADING := -26.8
+const MARK_SPEED := 142.5 * .44704
+
+var faults := 0
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+func check(ok: bool, label: String) -> void:
+	if not ok:
+		faults += 1
+		printerr("MOTORCYCLE RIDER ANCHOR FAIL: ", label)
+
+func _flat(v: Vector3) -> Vector2:
+	return Vector2(v.x,v.z)
+
+func _run() -> void:
+	for action: StringName in [&"move_left",&"move_right",&"move_forward",&"move_back",&"jump",&"crouch",&"dash",&"sprint"]:
+		if not InputMap.has_action(action):
+			InputMap.add_action(action)
+	var world := World.new()
+	root.add_child(world)
+	world.update_view(MARK,false)
+	var player := Rider.new()
+	root.add_child(player)
+	var bike := Bike.new()
+	player.add_child(bike)
+	bike.set_mirrors_enabled(false)
+	player.relocate_player(MARK)
+	player.rotation.y = deg_to_rad(MARK_HEADING)
+	for i in 5:
+		await physics_frame
+	player._set_motorcycle_active(true)
+	bike.set_mounted(true,false)
+	player.velocity = -player.global_basis.z * MARK_SPEED
+	Input.action_press(&"move_forward")
+	var fractional_frames := 0
+	var peak_error := 0.0
+	var peak_actual_motion := 0.0
+	for frame in 72:
+		await process_frame
+		# Use both steering directions, and free look well away from the yoke.
+		var steer_right := frame < 24 or frame >= 48
+		Input.action_release(&"move_left" if steer_right else &"move_right")
+		Input.action_press(&"move_right" if steer_right else &"move_left")
+		player._apply_look_angles(Vector2(.062 if steer_right else -.086, .014 if frame < 38 else -.020))
+		player._process(player.get_process_delta_time())
+		bike.update_ride(player.get_process_delta_time(),player.motorcycle_speed()/Rider.MOTORCYCLE_SPEED,
+			1.0,1.0 if steer_right else -1.0,false)
+		var physics_eye_motion := _flat(player._camera_current_position-player._camera_previous_position).length()
+		if physics_eye_motion < .5:
+			continue
+		var alpha := Engine.get_physics_interpolation_fraction()
+		if alpha<.9:
+			fractional_frames += 1
+		peak_actual_motion = maxf(peak_actual_motion, physics_eye_motion)
+		peak_error = maxf(peak_error,_flat(player.camera.global_position-bike.global_position).length())
+	Input.action_release(&"move_forward")
+	Input.action_release(&"move_left")
+	Input.action_release(&"move_right")
+	check(fractional_frames>=8 and peak_actual_motion>.8,
+		"replay exercised fractional sampling at recorded speed (%d frames, %.3fm per physics tick)"%[fractional_frames,peak_actual_motion])
+	check(peak_error<.017,
+		"camera and seated-rider root stay together laterally during free look (%.3fm peak error)" % peak_error)
+	bike.set_mounted(false,false)
+	check(bike.position.is_zero_approx() and not bike.visible, "dismount clears its visual offset")
+	if faults==0:
+		print("CRACKSHOT MOTORCYCLE RIDER ANCHOR PASS: %.3fm peak eye/root displacement" %peak_error)
+	quit(int(faults>0))

@@ -395,6 +395,15 @@ func _update_lower_suit(delta: float) -> void:
 	_lower_suit.pose(Transform3D(yaw_frame,feet),yaw_frame.inverse()*velocity,
 		_bob_phase,is_on_floor(),is_crouched,is_sliding,is_sprinting,delta)
 
+func motorcycle_presentation_offset() -> Vector3:
+	# Bike art otherwise inherits the latest collision-body transform, a
+	# whole simulation tick ahead of the first-person camera at high speed.
+	if not motorcycle_active:
+		return Vector3.ZERO
+	var alpha := clampf(Engine.get_physics_interpolation_fraction(),0.0,1.0)
+	var feet := _suit_feet_previous.lerp(_suit_feet_current,alpha)
+	return global_basis.inverse() * (feet - global_position)
+
 func first_person_shoulder(side: float) -> Vector3:
 	return _lower_suit.shoulder_anchor(side) if is_instance_valid(_lower_suit) and _lower_suit.visible else Vector3.INF
 

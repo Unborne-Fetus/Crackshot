@@ -58,7 +58,7 @@ const MERIDIAN_SPLIT_GRADE := Vector2(0.0,5355.43)
 # across the whole world when only these small corridors need this repair.
 const ROAD_PAINT_JUNCTIONS := [Vector2(1.54,5922.17),Vector2(-2953.38,1101.92),
 	Vector2(5.08,5360.65),Vector2(1667.40,5504.42),
-	Vector2(-365.03,5105.20)]
+	Vector2(-365.03,5105.20),Vector2(474.0,5197.0)]
 const ROAD_PAINT_JUNCTION_RADIUS := 90.0
 # The road regrade displaced these legacy fixtures from their pavement.
 # Keep stable encounter ordinals; do not move unrelated service locations.
@@ -87,6 +87,10 @@ const HUB_ROAD_OUTLET := Vector2(0.0,187.0)
 const MERIDIAN_EAST_FORK := Vector2(255.0,5350.0)
 const EAST_FORK_GRADE_ZONE := 170.0
 const EAST_FORK_SHELF_RADIUS := 85.0
+const EAST_RIDGE_CROSSING := Vector2(474.0,5197.0)
+const EAST_RIDGE_PAD := 34.0
+const EAST_RIDGE_BLEND := 260.0
+const EAST_RIDGE_LINKS := [Vector2i(27,16),Vector2i(36,10)]
 const BASIN_CROSSING := Vector2(770.55,6052.55)
 const BASIN_CROSSING_PAD := 32.0
 const BASIN_CROSSING_BLEND := 140.0
@@ -641,7 +645,7 @@ func _index_landscape(yield_frames: bool=false) -> void:
 	for i in route_rows.size():
 		_bore_course_id = i
 		var row: Array = route_rows[i]
-		_index_route_road(row[7],row[0][0] in FORT_IDS,row[0][1] in FORT_IDS)
+		_index_route_road(row[7],row[0][0] in FORT_IDS,row[0][1] in FORT_IDS,Vector2i(row[0][0],row[0][1]) in EAST_RIDGE_LINKS)
 	_bore_keepouts.clear()
 	_index_legacy_roadside()
 	_road_join_index.clear()
@@ -1217,7 +1221,7 @@ func _round_road(raw: Array) -> Array:
 	result.append(points[-1])
 	return result
 
-func _index_route_road(raw_points: Array,starts_at_fort: bool=false,ends_at_fort: bool=false) -> void:
+func _index_route_road(raw_points: Array,starts_at_fort: bool=false,ends_at_fort: bool=false,east_ridge: bool=false) -> void:
 	var points: Array[Vector2] = []
 	for p: Vector2 in raw_points:
 		if points.is_empty() or not p.is_equal_approx(points[-1]):
@@ -1246,7 +1250,7 @@ func _index_route_road(raw_points: Array,starts_at_fort: bool=false,ends_at_fort
 		var at_gate := (starts_at_fort and i==0) or (ends_at_fort and i==normals.size()-1)
 		pieces.append_array(_road_pieces(points[i],points[i+1],n0,n1,station,scale,at_gate))
 		station += points[i].distance_to(points[i+1])*scale
-	_grade_and_store_road(pieces)
+	_grade_and_store_road(pieces,east_ridge)
 
 func _road_pieces(a: Vector2,b: Vector2,start_cross: Vector2,end_cross: Vector2,station: float,scale: float,at_gate: bool) -> Array:
 	var length := a.distance_to(b)
@@ -1351,7 +1355,7 @@ func _road_anchor(p: Vector2) -> Vector2:
 		return Vector2(maxf(WATER_LEVEL+1.1,h),1.0)
 	return Vector2(maxf(WATER_LEVEL+1.1,h),0.0)
 
-func _grade_and_store_road(pieces: Array) -> void:
+func _grade_and_store_road(pieces: Array,east_ridge: bool) -> void:
 	if pieces.is_empty():
 		return
 	var samples: Array[Vector2] = []
@@ -1403,6 +1407,8 @@ func _grade_and_store_road(pieces: Array) -> void:
 					var local_grade := EAST_LEDGE_MAX_GRADE if center.distance_squared_to(EAST_LEDGE_CROSSING)<EAST_LEDGE_BLEND*EAST_LEDGE_BLEND else ROAD_MAX_GRADE
 					var grade_range := samples[i].distance_to(samples[neighbor])*local_grade
 					grades[i] = clampf(grades[i],grades[neighbor]-grade_range,grades[neighbor]+grade_range)
+	if east_ridge:
+		_grade_east_ridge(samples,grades)
 	var run: Array = []
 	for i in pieces.size():
 		if not pieces[i][1]:
@@ -1412,6 +1418,47 @@ func _grade_and_store_road(pieces: Array) -> void:
 		line.append(grades[i+1])
 		run.append(line)
 	_store_road_run(run)
+
+func _east_ridge_deck(p: Vector2) -> float:
+	var offset := p-EAST_RIDGE_CROSSING
+	return 121.0-.17*offset.x+.14*offset.y
+
+func _grade_east_ridge(samples: Array[Vector2],grades: PackedFloat32Array) -> void:
+	# Two crossing centerlines used independently locked elevations.
+	# Share one datum and taper to the original lane elevations at the
+	# ends of the cut. Other road links, ends and gate grades stay fixed.
+	var start := -1
+	var end := -1
+	var first_pad := -1
+	var last_pad := -1
+	var station := PackedFloat32Array([0.0])
+	for i in samples.size():
+		if i>0:
+			station.append(station[-1]+samples[i-1].distance_to(samples[i]))
+		var d2 := samples[i].distance_squared_to(EAST_RIDGE_CROSSING)
+		if d2<EAST_RIDGE_BLEND*EAST_RIDGE_BLEND:
+			if start<0:
+				start=i
+			end=i
+		if d2<EAST_RIDGE_PAD*EAST_RIDGE_PAD:
+			if first_pad<0:
+				first_pad=i
+			last_pad=i
+	if start<=0 or end>=samples.size()-1 or first_pad<0:
+		return
+	var before := start-1
+	var after := end+1
+	var base_before := grades[before]
+	var base_after := grades[after]
+	var deck_before := _east_ridge_deck(samples[first_pad])
+	var deck_after := _east_ridge_deck(samples[last_pad])
+	for i in range(start,end+1):
+		if i<first_pad:
+			grades[i] = lerpf(base_before,deck_before,(station[i]-station[before])/maxf(.01,station[first_pad]-station[before]))
+		elif i>last_pad:
+			grades[i] = lerpf(deck_after,base_after,(station[i]-station[last_pad])/maxf(.01,station[after]-station[last_pad]))
+		else:
+			grades[i] = _east_ridge_deck(samples[i])
 
 func _store_road_run(run: Array) -> void:
 	for line: Array in run:

@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 102 (v0.102.0)
+
+- Regraded the steep eastern Meridian ridge crossing so the two lanes meet without the cliff-like drop or doubled asphalt.
+- First-person motorcycle and rider visuals now stay with the interpolated camera during fast turns and free look. Actual steering and collision are unchanged.
+- Ghostlight Justicar now telegraphs a dodgeable ward pulse when first knocked to half health within attack range. It still takes damage while warded and keeps its existing health and rewards.
+
 ## Field Test 101 (v0.101.0)
 
 - The motorcycle no longer loses all momentum on the marked dry terrain seam when its path is clear. Real blockers and the deep-water limit still stop it.

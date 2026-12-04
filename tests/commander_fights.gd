@@ -126,6 +126,7 @@ func _run() -> void:
 		"precise rifle weak-point shot is substantially stronger but never executes a healthy commander")
 	boss.queue_free()
 	await physics_frame
+	await _check_ghostlight_burst()
 	await _check_ram(false)
 	await _check_ram(true)
 	await _check_ram(true,true)
@@ -135,7 +136,7 @@ func _run() -> void:
 	floor.queue_free()
 	await physics_frame
 	if failures==0:
-		print("CRACKSHOT COMMANDER FIGHTS PASS: eleven telegraphs, real hitboxes, cover and dodge, armored contact-gauge and rifle weak-point damage")
+		print("CRACKSHOT COMMANDER FIGHTS PASS: eleven telegraphs, real hitboxes, cover and dodge, armored contact-gauge, rifle weak-point damage, and Ghostlight ward turn")
 	quit(1 if failures else 0)
 
 func _check_ram(commander: bool, weakened := false) -> void:
@@ -170,4 +171,80 @@ func _check_ram(commander: bool, weakened := false) -> void:
 		check(rider.velocity.z<-Player.MOTORCYCLE_SPEED*.7,"a regular kill still carries bike momentum through")
 	enemy.queue_free()
 	rider.queue_free()
+	await physics_frame
+
+
+func _check_ghostlight_burst() -> void:
+	var shooter := Player.new()
+	shooter.position = Vector3(0,0,-12)
+	root.add_child(shooter)
+	shooter.set_physics_process(false)
+	shooter.set_process(false)
+	var guns := Arsenal.new()
+	root.add_child(guns)
+	guns.setup(shooter,shooter.camera)
+	guns.set_physics_process(false)
+	guns.slot = 3
+	guns.super_remaining = Arsenal.SUPER_DURATION
+	guns._super_blend = 1.0
+	var boss := BOSS.new()
+	boss.configure_commander(6)
+	boss.active = true
+	root.add_child(boss)
+	boss.player = shooter
+	boss.cooldown = 50.0
+	await physics_frame
+	await physics_frame
+	var cadence := 1.0/60.0
+	var starting_health: float = shooter.health
+	var shots: Array[float] = []
+	var hp_trace: Array[float] = []
+	var ward_starts := 0
+	var previously_warded := false
+	var dodged := false
+	for frame in 240:
+		await physics_frame
+		guns.tick_timers(cadence)
+		if boss.enabled:
+			var warded: bool = boss._ward_visual.visible
+			if warded and not previously_warded:
+				ward_starts += 1
+				check(boss._events.size()==1 and boss.commander_telegraph.begins_with("GHOSTLIGHT WARD"),"ward and dodge marker are visible together")
+			previously_warded = warded
+			if shots.size()==4 and warded and not dodged:
+				check(boss.health>0.0,"Ghostlight survives the opening burst long enough to telegraph")
+				shooter.position.x += 7.0
+				dodged = true
+			var aim: Vector3 = boss._head_collision.global_position
+			shooter.camera.look_at_from_position(shooter.global_position+Vector3.UP*1.64,aim)
+			if guns.fire_weapon():
+				shots.append(frame*cadence)
+				hp_trace.append(boss.health)
+		else:
+			break
+	print("Ghostlight scoped super trace, time and HP: ",shots," / ",hp_trace)
+	check(hp_trace.size()>2 and is_equal_approx(hp_trace[0],1360.2) and is_equal_approx(hp_trace[1],915.0)
+		and (is_equal_approx(hp_trace[1]-hp_trace[2],174.0*BOSS.WARD_DAMAGE_FACTOR)
+			or is_equal_approx(hp_trace[1]-hp_trace[2],469.8*BOSS.WARD_DAMAGE_FACTOR)),
+		"first headshot is unchanged; ward transition stops overflow, but shots still do damage")
+	check(ward_starts==1 and dodged and shooter.health==starting_health and not boss.enabled and not boss._ward_visual.visible
+		and shots.back()>1.50,"one ward turn, marked area is dodgeable, and boss can be defeated normally after it")
+	boss.reset_enemy()
+	check(is_equal_approx(boss.health,1830.0) and not boss._ghostlight_ward_used and boss._events.is_empty(),"reset restores normal health and readies a fresh ward")
+	boss.cooldown = 50.0
+	shooter.position = Vector3(0,0,-12)
+	await physics_frame
+	await physics_frame
+	boss.take_damage(1000.0)
+	check(boss._events.size()==1,"new encounter can re-create the ward pulse")
+	for frame in 68:
+		await physics_frame
+	check(is_equal_approx(starting_health-shooter.health,30.0) and boss._events.is_empty() and not boss._ward_visual.visible,
+		"remaining in the marked area lands exactly one pulse, and the ward expires")
+	var exposed_hp: float = boss.health
+	boss.take_damage(100.0)
+	check(is_equal_approx(exposed_hp-boss.health,100.0),"ordinary damage is restored when the ward expires")
+	boss.queue_free()
+	guns.queue_free()
+	shooter.queue_free()
 	await physics_frame
