@@ -2269,7 +2269,7 @@ func _stream_erosion(holder: Node3D,key: Vector2i,origin: Vector2) -> void:
 		holder.add_child(body)
 		var view := MeshInstance3D.new()
 		view.mesh = mesh
-		view.material_override = _terrain_mat
+		view.material_override = GEOLOGY.finish()
 		body.add_child(view)
 		var collision := CollisionShape3D.new()
 		var fitted := mesh.create_trimesh_shape()

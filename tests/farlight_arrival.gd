@@ -2,6 +2,7 @@ extends SceneTree
 ## Farlight's pavement end is deliberate. Stream the route arrivals and
 ## verify they explain it without adding road geometry or obstacles.
 const World := preload("res://scripts/open_world.gd")
+const Player := preload("res://scripts/player.gd")
 const APPROACHES := [
 	[Vector2(2292.178,8862.913),Vector2(-.87871,-.47735)],
 	[Vector2(2215.187,8806.954),Vector2(.72527,.68846)],
@@ -12,8 +13,16 @@ func _initialize() -> void:
 	call_deferred(&"_run")
 
 func _run() -> void:
+	for action: StringName in [&"move_left",&"move_right",&"move_forward",&"move_back",&"sprint",&"crouch",&"jump",&"dash"]:
+		if not InputMap.has_action(action):
+			InputMap.add_action(action)
 	var world := World.new()
 	root.add_child(world)
+	for i in APPROACHES.size():
+		for lateral: float in [-3.8,0.0,3.8,4.8]:
+			for speed: float in [16.0,27.0]:
+				await _ride_approach(world,i,lateral,speed)
+	# Deliberately unload a tile only after the live rides have completed.
 	for i in APPROACHES.size():
 		await _check_approach(world,i)
 	if failures==0:
@@ -77,6 +86,43 @@ func _check_approach(world: World,i: int) -> void:
 	world._forget_chunk(key)
 	world._ensure_chunk(key)
 	_check(world.chunks[key].has_node("FarlightArrival_%d"%i),"arrival rebuilds when the scenery tile returns")
+
+func _ride_approach(world: World,i: int,lateral: float,speed: float) -> void:
+	# Vertical lane rays before the pavement cutoff could not catch a fence
+	# deeper into the arrival. Ride the actual player past the old barrier.
+	var end: Vector2 = APPROACHES[i][0]
+	var heading: Vector2 = APPROACHES[i][1]
+	var start := end-heading*22.0+heading.orthogonal()*lateral
+	var rider := Player.new()
+	rider.position = world._world(start,world._rendered_height(start)+.075)
+	rider.rotation.y = atan2(-heading.x,heading.y)
+	root.add_child(rider)
+	rider.set_traversal_mode(&"motorcycle")
+	world.update_view(rider.global_position,false)
+	for tick in 18:
+		await physics_frame
+	var mounted := rider.use_traversal()
+	_check(mounted,"rider mounts on paved approach %d"%i)
+	if mounted:
+		rider.velocity = -rider.global_basis.z*speed
+		Input.action_press(&"move_forward",speed/Player.MOTORCYCLE_SPEED)
+		var progress := -22.0
+		var lowest := speed
+		var grounded := 0
+		var samples := 0
+		for tick in 180:
+			await physics_frame
+			progress = (world._map(rider.global_position)-end).dot(heading)
+			lowest = minf(lowest,rider.motorcycle_speed())
+			grounded += int(rider.is_on_floor())
+			samples += 1
+			if progress>=14.0:
+				break
+		Input.action_release(&"move_forward")
+		_check(progress>=14.0 and lowest>=speed*.90 and grounded>=samples*.92,
+			"mounted approach %d at %.1f m offset keeps speed beyond the cutoff (%.1f m/s, %.1f m beyond)"%[i,lateral,lowest,progress])
+	rider.queue_free()
+	await physics_frame
 
 func _check(ok: bool,message: String) -> void:
 	if not ok:

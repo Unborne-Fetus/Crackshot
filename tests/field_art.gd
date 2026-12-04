@@ -43,6 +43,10 @@ func _run() -> void:
 			"terrain uses authored mipmapped %s at fixed Web budget"%key)
 	var mesh := Geology.arch(108.0,86.0,23.0,0.0,0.0,7393,Color("#aa825e"))
 	var data := mesh.surface_get_arrays(0)
+	var arch_finish := Geology.finish()
+	_check(arch_finish.shader==Geology.EROSION_FINISH and
+		arch_finish.get_shader_parameter(&"mineral_scan")==world._terrain_mat.get_shader_parameter(&"stone_albedo"),
+		"landmark strata reuse the existing mipmapped basalt art")
 	_check(mesh.get_faces().size() == 1080 and mesh.get_aabb().size.y > 85.0,
 		"authored arch has enough relief, with strictly bounded triangle count")
 	var high_at := -INF
@@ -64,8 +68,10 @@ func _run() -> void:
 			continue
 		var geometry := node.get_child(0) as MeshInstance3D
 		var collision := node.get_child(1) as CollisionShape3D
-		_check(geometry.material_override == world._terrain_mat and collision.shape is ConcavePolygonShape3D,
-			"arch uses the world finish and exact triangle collisions")
+		var fitted := collision.shape as ConcavePolygonShape3D
+		_check(geometry.material_override==arch_finish and fitted!=null and fitted.backface_collision
+			and fitted.get_faces()==geometry.mesh.get_faces(),
+			"arch shares its mineral finish and both mesh surfaces keep exact triangle collisions")
 		if i==0:
 			await physics_frame
 			var center := node.global_position

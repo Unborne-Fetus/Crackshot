@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 75 (v0.75.0)
+
+- Opened both signed Farlight approaches and moved the lab back from the east track. Cleared the section of Cinder Nest's fence that crossed its actual paved exit.
+- Added motorcycle regression rides at both locations without changing general handling or removing the neighboring fences.
+- Ashfall's rock arches now have weathered mineral layers and softer fine detail. Shapes and collision are unchanged.
+
 ## Field Test 74 (v0.74.0)
 
 - Outpost streets have distinct service windows, freight shutters, utility panels and shallower entry awnings; doorways and ramps remain clear.

@@ -2,6 +2,17 @@ extends RefCounted
 ## Landmarks replace the repeated crystal silhouettes with irregular erosion shapes.
 const SIDES := 10
 const RINGS := 19
+const EROSION_FINISH = preload("res://shaders/basin_erosion.gdshader")
+const BASALT_SCAN = preload("res://art/ashfall_basalt.png")
+static var _finish: ShaderMaterial
+
+static func finish() -> ShaderMaterial:
+	if _finish == null:
+		_finish = ShaderMaterial.new()
+		_finish.shader = EROSION_FINISH
+		_finish.set_shader_parameter(&"mineral_scan",BASALT_SCAN)
+	return _finish
+
 
 static func arch(span: float, rise: float, depth: float, left: float, right: float,
 		seed_value: int, palette: Color) -> ArrayMesh:

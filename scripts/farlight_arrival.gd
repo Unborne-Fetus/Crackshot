@@ -2,6 +2,7 @@ extends RefCounted
 ## The paved service roads terminate outside Farlight's village pad.
 ## A matched pair of shoulder assemblies marks each authored approach.
 const Land := preload("res://scripts/frontier_landscape.gd")
+const SITE := Vector2(2250,8840)
 const APPROACHES := [
 	[Vector2(2292.178,8862.913),Vector2(-.87871,-.47735)],
 	[Vector2(2215.187,8806.954),Vector2(.72527,.68846)],
@@ -11,6 +12,26 @@ const INNER_CLEARANCE := 7.2
 const COAL := Color("#2c343d")
 const PANEL := Color("#35424b")
 const IVORY := Color("#f1e5c6")
+const TRACK_CLEARANCE := 5.55
+
+## Remove only the span where the two signed approach corridors cross an
+## outer fence. The projected cut includes oblique approaches and a bike's
+## width; the remaining wall sections still use their matching colliders.
+static func approach_openings(horizontal: bool,constant: float) -> Array[Vector2]:
+	var openings: Array[Vector2] = []
+	for entry: Array in APPROACHES:
+		var offset: Vector2 = entry[0]-SITE
+		var dir: Vector2 = entry[1]
+		offset.y = -offset.y
+		dir.y = -dir.y
+		var cross := dir.y if horizontal else dir.x
+		var station := (constant-(offset.y if horizontal else offset.x))/cross
+		if station < -16.0 or station > 21.0:
+			continue
+		var center := (offset+dir*station).x if horizontal else (offset+dir*station).y
+		var reach := TRACK_CLEARANCE/absf(cross)
+		openings.append(Vector2(center-reach,center+reach))
+	return openings
 
 static func build(place: Node3D,ground: Callable) -> RefCounted:
 	var land := Land.new()

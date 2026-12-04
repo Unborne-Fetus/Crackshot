@@ -12,6 +12,7 @@ const SERVICE := 5
 const HAZARD := 6
 const CABLE := 7
 const ROOF_GUARD_MASK := preload("res://scripts/fortress_district.gd").ROOF_GUARD_MASK
+const FarlightArrival := preload("res://scripts/farlight_arrival.gd")
 
 const INDICATOR_CODE := """
 shader_type spatial;
@@ -46,15 +47,18 @@ func build(place: Node3D, index: int, title: String, kind: String, tint: Color, 
 		_rounds.append([])
 	var village := kind == "village"
 	var variant := index % 3
+	var farlight := title=="FARLIGHT COLONY"
 	_roadwork(variant)
-	_outline(village)
+	_outline(village,farlight,title=="CINDER NEST")
 	# Open yards and connected interiors rather than a ring of identical huts.
 	var research := variant == 0
 	var extraction := variant == 1
 	_bay(Vector3(-22,0,10), Vector2(15,17), 5.6 if not extraction else 6.1, "REPAIR / 01" if not village else "COMMONS / 01", 1, true)
 	_bay(Vector3(20,0,15), Vector2(13,12), 4.3 if not research else 5.7, "AIRLOCK / 02" if not village else "QUARTERS / 02", -1, false)
 	_bay(Vector3(-20,0,-18), Vector2(15,15), 5.0 if not extraction else 6.7, "FREIGHT / 03" if not village else "MESS / 03", 1, extraction)
-	_bay(Vector3(22,0,-18), Vector2(15,13), 4.5 if not research else 6.7, "LAB / 04" if village else "CONTROL / 04", -1, true)
+	# Leave the eastbound arrival track through the gap, not ending at the
+	# side of the lab one bike length after the old perimeter.
+	_bay(Vector3(22,0,-33 if farlight else -18), Vector2(15,13), 4.5 if not research else 6.7, "LAB / 04" if village else "CONTROL / 04", -1, true)
 	var service_center := Vector3(-14,0,-4)
 	var stalls_center := Vector3(16,0,-3)
 	if not research:
@@ -98,7 +102,7 @@ func _roadwork(variant: int) -> void:
 		var y := _surface(x,1)
 		_box(Vector3(4.94,0.08,7.5),Vector3(x,y+0.14,1),DECK,false)
 
-func _outline(village: bool) -> void:
+func _outline(village: bool,farlight: bool,cinder: bool) -> void:
 	var z := 38.0
 	var y := _surface(0,z)
 	for side: float in [-1,1]:
@@ -106,8 +110,14 @@ func _outline(village: bool) -> void:
 		_box(Vector3(1.02,5.97,1.68),Vector3(side*5.52,y+3.0,z),FRAME)
 		_box(Vector3(0.13,4.72,0.08),Vector3(side*4.73,y+2.55,z+0.86),SIGNAL,false)
 		for j in 3:
+			# This one section crossed the end of Cinder's southwest asphalt.
+			# Keep the adjacent fence and its real collision.
+			if cinder and side<0.0 and j==2:
+				continue
 			var p := Vector3(side*(12.0+j*9.0),0,z)
 			p.y = _surface(p.x,p.z) + 1.0
+			if farlight and _farlight_wall(true,p.x,p.z,7.55,2.0,.84,SHELL):
+				continue
 			_box(Vector3(7.55,2.0,0.84),p,SHELL if village else PANEL)
 			_box(Vector3(7.7,0.16,1.08),p+Vector3.UP,FRAME,false)
 			for n in 2:
@@ -118,11 +128,41 @@ func _outline(village: bool) -> void:
 			if j == 2:
 				continue # Side gate.
 			var wall_h := 1.52 if village else 2.4
+			if farlight and _farlight_wall(false,p.z,p.x,11.4,wall_h,.63,SHELL):
+				continue
 			_box(Vector3(0.63,wall_h,11.4),p+Vector3.UP*wall_h*0.5,SHELL)
 			_box(Vector3(0.92,0.14,11.7),p+Vector3.UP*wall_h,FRAME,false)
 			_box(Vector3(0.21,0.31,0.71),p+Vector3.UP*(wall_h+0.15),SIGNAL,false)
 	_box(Vector3(10.7,1.4,2.0),Vector3(0,y+5.43,z),PANEL)
 	_box(Vector3(8.2,0.1,0.1),Vector3(0,y+5.8,z+1.02),SIGNAL,false)
+
+func _farlight_wall(horizontal: bool,center: float,axis: float,width: float,height: float,depth: float,finish: int) -> bool:
+	var original := Vector2(center-width*.5,center+width*.5)
+	var spans: Array[Vector2] = [original]
+	for cut: Vector2 in FarlightArrival.approach_openings(horizontal,axis):
+		var parts: Array[Vector2] = []
+		for span: Vector2 in spans:
+			if cut.x>=span.y or cut.y<=span.x:
+				parts.append(span)
+			else:
+				if cut.x-span.x>.45:
+					parts.append(Vector2(span.x,cut.x))
+				if span.y-cut.y>.45:
+					parts.append(Vector2(cut.y,span.y))
+		spans = parts
+	if spans==[original]:
+		return false
+	for span: Vector2 in spans:
+		var middle := (span.x+span.y)*.5
+		var length := span.y-span.x
+		var x := middle if horizontal else axis
+		var z := axis if horizontal else middle
+		var base := Vector3(x,_surface(x,z),z)
+		var wall_size := Vector3(length,height,depth) if horizontal else Vector3(depth,height,length)
+		var cap_size := Vector3(length,.15,depth+.25) if horizontal else Vector3(depth+.25,.15,length)
+		_box(wall_size,base+Vector3.UP*height*.5,finish)
+		_box(cap_size,base+Vector3.UP*height,FRAME,false)
+	return true
 
 func _bay(anchor: Vector3, extent: Vector2, h: float, use: String, entry_side: float, through: bool) -> void:
 	var a := anchor
