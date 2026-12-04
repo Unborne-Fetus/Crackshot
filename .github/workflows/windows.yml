@@ -109,6 +109,8 @@ jobs:
             $runner = Join-Path $stage "Crackshot-Windows-x64.exe"
             $pending = $installed+".pending-"+$token
             $backup = Join-Path $temp ("My Crackshot.previous-"+$token+".exe")
+            $separate = Join-Path $temp "Separate Crackshot copy.exe"
+            Copy-Item -LiteralPath $fixture -Destination $separate
             $digest = (Get-FileHash $candidate -Algorithm SHA256).Hash.ToLowerInvariant()
             Copy-Item -LiteralPath $fixture -Destination $installed
             Copy-Item -LiteralPath $candidate -Destination $runner
@@ -141,14 +143,20 @@ jobs:
               if (Test-Path $log) { Get-Content $log }
               if ($helper.ExitCode -ne 0) { throw "Updater helper failed: exit $($helper.ExitCode)" }
               if ((Get-FileHash $installed -Algorithm SHA256).Hash.ToLowerInvariant() -ne $digest) { throw "Updated install did not match release artifact" }
-              if ((Get-FileHash $backup -Algorithm SHA256).Hash.ToLowerInvariant() -ne $previous) { throw "Previous executable wasn't preserved" }
               if (-not $relaunch) {
+                if ((Get-FileHash $backup -Algorithm SHA256).Hash.ToLowerInvariant() -ne $previous) { throw "Rollback executable wasn't preserved before first launch" }
                 $appData = Split-Path (Split-Path $stage -Parent) -Parent
                 $receipt = Get-Content (Join-Path $appData "windows-update-cleanup.txt") -Raw
                 if ($receipt -ne $token) { throw "Normal close did not record a completed deferred install" }
                 $runningInstall = Get-CimInstance Win32_Process -Filter "Name='My Crackshot.exe'" | Where-Object { $_.ExecutablePath -eq $installed }
                 if ($runningInstall -or (Test-Path (Join-Path $stage "booted"))) { throw "Normal close unexpectedly reopened the game" }
+                $firstBoot = Start-Process -FilePath $installed -ArgumentList @("--headless", "--quit-after", "180") -WorkingDirectory $temp -PassThru
+                if (-not $firstBoot.WaitForExit(45000)) { $firstBoot.Kill(); throw "First normal launch timed out" }
+                if ($firstBoot.ExitCode -ne 0) { throw "First normal launch failed" }
               }
+              if (Test-Path $backup) { throw "Previous executable was left behind after verified startup" }
+              if ((Get-FileHash $separate -Algorithm SHA256).Hash.ToLowerInvariant() -ne $previous) { throw "Unrelated executable was changed" }
+              if ((Get-FileHash $installed -Algorithm SHA256).Hash.ToLowerInvariant() -ne $digest) { throw "Updated executable was changed during cleanup" }
               Write-Host "CRACKSHOT WINDOWS IN-APP SWAP PASS (manual relaunch=$relaunch)"
             } finally {
               if (-not $old.HasExited) { $old.Kill() }

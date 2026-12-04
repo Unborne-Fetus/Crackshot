@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 42 hotfix (v0.42.1)
+
+- On Windows, verified updates remove their own previous executable after a successful launch. Failed updates retain the rollback copy; saves and separate downloads are untouched.
+
 ## Field Test 42 (v0.42.0)
 
 - Outpost and hub shutters lift in about a fifth of a second and start early for an approaching motorcycle.

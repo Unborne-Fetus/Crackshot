@@ -52,6 +52,7 @@ func _initialize() -> void:
 	passed = passed and Updates.verified_binary(test_bin,bytes.size(),digest)
 	passed = passed and not Updates.verified_binary(test_bin,bytes.size()+1,digest)
 	passed = passed and not Updates.verified_binary(test_bin,bytes.size(),"f".repeat(64))
+	passed = _test_previous_cleanup(bytes,digest) and passed
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(test_bin))
 	asset["browser_download_url"] = "https://github.com.evil.invalid/Unborne-Fetus/Crackshot/releases/download/v0.19.1/Crackshot-Windows-x64.exe"
 	passed = passed and Updates.release_version(response).is_empty()
@@ -62,6 +63,32 @@ func _initialize() -> void:
 	passed = passed and not Updates.should_auto_check("Windows", PackedStringArray([Updates.CLEAN,"0".repeat(32)]))
 	passed = passed and not Updates.should_auto_check("Windows", PackedStringArray([Updates.APPLY,"0".repeat(32)]))
 	_test_staging.call_deferred(passed,bytes,digest)
+
+func _test_previous_cleanup(bytes: PackedByteArray,digest: String) -> bool:
+	var id := Crypto.new().generate_random_bytes(16).hex_encode()
+	var directory := ProjectSettings.globalize_path("user://updater-cleanup-"+id)
+	if DirAccess.make_dir_recursive_absolute(directory)!=OK:
+		return false
+	var install := directory.path_join("My Crackshot.exe")
+	var previous := Updates._previous_executable(install,id)
+	var unrelated := directory.path_join("Separate Crackshot copy.exe")
+	var download := FileAccess.open(install,FileAccess.WRITE)
+	if download==null:
+		return false
+	download.store_buffer(bytes)
+	download.close()
+	var ok := DirAccess.copy_absolute(install,previous)==OK and DirAccess.copy_absolute(install,unrelated)==OK
+	var ticket := {"installed":install,"size":bytes.size(),"sha":digest,"version":"0.40.0","old_version":"0.39.0"}
+	ok = Updates._is_updated_install(ticket,install,"0.40.0") and ok
+	ok = not Updates._is_updated_install(ticket,install,"0.39.0") and ok
+	ok = not Updates._is_updated_install(ticket,unrelated,"0.40.0") and ok
+	ok = not Updates._remove_verified_previous(install,id,"b".repeat(64)) and FileAccess.file_exists(previous) and ok
+	ok = Updates._remove_verified_previous(install,id,digest) and not FileAccess.file_exists(previous) and ok
+	ok = FileAccess.get_sha256(install)==digest and FileAccess.get_sha256(unrelated)==digest and ok
+	for path: String in [install,previous,unrelated]:
+		DirAccess.remove_absolute(path)
+	DirAccess.remove_absolute(directory)
+	return ok
 
 func _test_staging(passed: bool, bytes: PackedByteArray, digest: String) -> void:
 	var update: Node = Updates.new()

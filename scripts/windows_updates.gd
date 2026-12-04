@@ -42,6 +42,12 @@ func bind_button(button: Button,current_version: String) -> void:
 	get_tree().root.close_requested.connect(_on_close_requested)
 	var args := OS.get_cmdline_user_args()
 	var display_name := DisplayServer.get_name()
+	# A deferred install keeps its rollback copy until a normal game startup.
+	# This is local-only and also runs for headless Windows smoke tests.
+	if not args.has(APPLY) and not args.has(CLEAN):
+		_collect_deferred_stage.call_deferred()
+		if FileAccess.file_exists(DEFERRED_CLEAN):
+			get_tree().create_timer(1.0,true,false,true).timeout.connect(_collect_deferred_stage, CONNECT_ONE_SHOT)
 	if should_auto_check(display_name, args):
 		_check.call_deferred(true)
 	elif args.has(CLEAN):
@@ -90,7 +96,6 @@ func _check(at_launch: bool) -> void:
 	if _state!=State.IDLE:
 		return
 	if at_launch:
-		_collect_deferred_stage()
 		if _consume_result()=="failed":
 			_status("UPDATE FAILED / RETRY")
 			return
@@ -113,9 +118,43 @@ func _collect_deferred_stage() -> void:
 	var token := FileAccess.get_file_as_string(DEFERRED_CLEAN) if FileAccess.file_exists(DEFERRED_CLEAN) else ""
 	if not valid_hex(token,32):
 		return
+	var stage := _stage(token)
+	var ticket: Variant = JSON.parse_string(FileAccess.get_file_as_string(stage.path_join("ticket.json")))
+	var actual := OS.get_executable_path().replace("\\","/")
+	var version := str(ProjectSettings.get_setting("application/config/version",""))
+	if not FileAccess.file_exists(stage.path_join("ready")) or not _is_updated_install(ticket,actual,version):
+		return
+	# The helper's executable remains locked until it exits. Check it first:
+	# the relaunch receipt must stay alive until the helper has observed it.
+	var runner := stage.path_join(ASSET)
+	if FileAccess.file_exists(runner) and DirAccess.remove_absolute(runner)!=OK:
+		return
+	if not _remove_verified_previous(actual,token,str(ticket.get("old_sha",""))):
+		return
 	_cleanup(token)
-	if not DirAccess.dir_exists_absolute(_stage(token)):
+	if not DirAccess.dir_exists_absolute(stage) and FileAccess.get_file_as_string(DEFERRED_CLEAN)==token:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(DEFERRED_CLEAN))
+
+static func _is_updated_install(ticket: Variant,actual: String,version: String) -> bool:
+	if not ticket is Dictionary or str(ticket.get("installed","")).nocasecmp_to(actual)!=0:
+		return false
+	if version!=str(ticket.get("version","")) or not is_newer(version,str(ticket.get("old_version",""))):
+		return false
+	var raw_size: Variant = ticket.get("size",0)
+	return (raw_size is int or raw_size is float) and verified_binary(actual,int(raw_size),str(ticket.get("sha","")))
+
+static func _previous_executable(installed: String,token: String) -> String:
+	return installed.get_basename()+".previous-"+token+".exe"
+
+static func _remove_verified_previous(installed: String,token: String,old_sha: String) -> bool:
+	if not valid_hex(token,32) or not valid_hex(old_sha,64) or not installed.is_absolute_path() or installed.simplify_path()!=installed or installed.get_extension().to_lower()!="exe":
+		return false
+	var backup := _previous_executable(installed,token)
+	if not FileAccess.file_exists(backup):
+		return true
+	# Don't use a filename pattern: only remove this transaction's exact
+	# rollback copy, and leave it if somebody replaced it with another file.
+	return FileAccess.get_sha256(backup)==old_sha and DirAccess.remove_absolute(backup)==OK
 
 func _process(_delta: float) -> void:
 	if _state==State.DOWNLOADING and is_instance_valid(_request):
@@ -407,7 +446,7 @@ func _install_helper(token: String) -> void:
 		_write(RESULT,"failed")
 		get_tree().quit(3)
 		return
-	var backup := installed.get_basename()+".previous-"+token+".exe"
+	var backup := _previous_executable(installed,token)
 	var moved := false
 	if not FileAccess.file_exists(backup) and FileAccess.get_sha256(installed)==old_sha:
 		for attempt in 25:
@@ -428,17 +467,21 @@ func _install_helper(token: String) -> void:
 			OS.create_process(installed,launch)
 		get_tree().quit(4)
 		return
+	# Both modes leave a cleanup record so a locked backup or a slow launch
+	# can be handled on a later successful startup.
+	_write(DEFERRED_CLEAN,token)
 	if not relaunch:
-		# A regular window close must never open a new game process.
-		# The backup is kept and the next normal launch clears the staged copy.
-		_write(DEFERRED_CLEAN,token)
+		# A regular window close must never open a new game process. The next
+		# normal launch confirms the new game before deleting the rollback.
 		_write(RESULT,"installed")
 		get_tree().quit()
 		return
 	var child := OS.create_process(installed,launch)
 	if child>0:
+		var booted := stage.path_join("booted")
 		for i in 125:
-			if FileAccess.file_exists(stage.path_join("booted")):
+			if FileAccess.file_exists(booted) and FileAccess.get_file_as_string(booted)=="booted":
+				_remove_verified_previous(installed,token,old_sha)
 				_write(RESULT,"installed")
 				get_tree().quit()
 				return
@@ -449,8 +492,9 @@ func _install_helper(token: String) -> void:
 		if OS.is_process_running(child):
 			get_tree().quit(6)
 			return
-	if DirAccess.rename_absolute(installed,pending)==OK:
-		DirAccess.rename_absolute(backup,installed)
+	if DirAccess.rename_absolute(installed,pending)==OK and DirAccess.rename_absolute(backup,installed)==OK:
+		if FileAccess.file_exists(DEFERRED_CLEAN) and FileAccess.get_file_as_string(DEFERRED_CLEAN)==token:
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(DEFERRED_CLEAN))
 	DirAccess.remove_absolute(pending)
 	_write(RESULT,"failed")
 	if FileAccess.file_exists(installed):
@@ -471,20 +515,19 @@ static func _parent_alive(pid: int) -> bool:
 
 func _clean_after_launch(token: String) -> void:
 	var stage := _stage(token)
-	# This callback can only run after main's synchronous startup has finished.
+	# Runs after the game's synchronous startup. A rollback or the wrong
+	# binary must never acknowledge/commit this transaction.
 	var ticket: Variant = JSON.parse_string(FileAccess.get_file_as_string(stage.path_join("ticket.json")))
 	var actual := OS.get_executable_path().replace("\\","/")
-	if ticket is Dictionary and str(ticket.get("installed","")).nocasecmp_to(actual)==0 and FileAccess.file_exists(stage.path_join("ready")):
-		_write(stage.path_join("booted"),"booted")
-	else:
+	var version := str(ProjectSettings.get_setting("application/config/version",""))
+	if not FileAccess.file_exists(stage.path_join("ready")) or not _is_updated_install(ticket,actual,version):
 		queue_free()
 		return
+	_write(stage.path_join("booted"),"booted")
 	for i in 30:
 		await get_tree().create_timer(0.2).timeout
-		if not FileAccess.file_exists(stage.path_join(ASSET)):
+		if not FileAccess.file_exists(DEFERRED_CLEAN):
 			break
-		# Don't delete the receipt before the helper can observe it.
-		if i>=2 and DirAccess.remove_absolute(stage.path_join(ASSET))==OK:
-			_cleanup(token)
-			break
+		if i>=2:
+			_collect_deferred_stage()
 	queue_free()
