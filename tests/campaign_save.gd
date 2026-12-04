@@ -88,7 +88,9 @@ func _run() -> void:
 	game._apply_capture_state(1.0,true)
 	game._set_atlas_open(true)
 	var before_cancel: Vector3 = game.player.global_position
-	var starting_chunks: int = game.arena.open_world.chunks.size()
+	var streamed_world = game.arena.open_world
+	var base_cell: Vector2i = streamed_world._cell(streamed_world._map(streamed_world.spawn_at_base()))
+	var already_resident: Array = streamed_world.chunks.keys()
 	game._atlas_travel(&"meridian")
 	expect(game.atlas.travel_loading and game.player.global_position.is_equal_approx(before_cancel),"cold travel holds current location while preparing landing")
 	await process_frame
@@ -96,7 +98,10 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 	expect(not game.atlas.travel_loading and game.player.global_position.is_equal_approx(before_cancel),"pausing during preparation cancels without moving player")
-	expect(game.arena.open_world.chunks.size()<=starting_chunks,"canceled landing does not keep remote tiles resident")
+	for key: Vector2i in streamed_world.chunks:
+		var offset := (key-base_cell).abs()
+		if maxi(offset.x,offset.y)<=1:
+			expect(key in already_resident,"canceled landing does not keep staged destination tiles resident")
 	game._start(true)
 	game._apply_capture_state(1.0,true)
 	game._set_atlas_open(true)

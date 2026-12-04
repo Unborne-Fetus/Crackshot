@@ -17,6 +17,7 @@ const BIKE_VIEW := preload("res://scripts/motorcycle_presentation.gd")
 const ARSENAL = preload("res://scripts/arsenal.gd")
 const ARENA = preload("res://scripts/arena.gd")
 const ATLAS = preload("res://scripts/basin_atlas.gd")
+const MINIMAP = preload("res://scripts/hud_minimap.gd")
 const TOWERS = preload("res://scripts/waypoint_towers.gd")
 const WILDLIFE = preload("res://scripts/basin_wildlife.gd")
 const SAVE = preload("res://scripts/campaign_save.gd")
@@ -114,6 +115,7 @@ var _gear_index := 0
 var _gear_motion := Vector2.ZERO
 
 var atlas: Control
+var minimap: Control
 var navigation_hint: Label
 
 var hud: Control
@@ -991,6 +993,9 @@ func _update_atlas() -> void:
 	if navigation_hint.text!=hint:
 		navigation_hint.text = hint
 	navigation_hint.visible = not hint.is_empty()
+	if is_instance_valid(minimap):
+		minimap.visible = playing and capture_confirmed and not dead and not atlas.visible and not wheel_open and not gear_wheel.visible \
+			and current_range in [ARENA.RangeId.WORLD, ARENA.RangeId.EXTERIOR, ARENA.RangeId.ATRIUM]
 
 func _set_atlas_open(value: bool) -> void:
 	if atlas.visible==value or atlas.travel_loading or (value and gear_wheel.visible):
@@ -1824,6 +1829,17 @@ func _build_ui() -> void:
 	navigation_hint.add_theme_color_override("font_outline_color",Color("#101d26"))
 	_dock(navigation_hint,Vector2(.5,0),Vector2(-180,89),Vector2(360,23))
 	navigation_hint.hide()
+	minimap = MINIMAP.new()
+	minimap.name = "BasinMinimap"
+	minimap.terrain = arena.open_world
+	minimap.actor = player
+	minimap.atlas = atlas
+	hud.add_child(minimap)
+	if touch_mode:
+		_dock(minimap,Vector2.ZERO,Vector2(16,74),Vector2(112,112))
+	else:
+		_dock(minimap,Vector2(1,0),Vector2(-180,79),Vector2(160,160))
+	minimap.hide()
 
 	boss_panel = Panel.new()
 	boss_panel.name = "CommanderBossBar"

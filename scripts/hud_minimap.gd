@@ -1,0 +1,133 @@
+extends Control
+## Local, north-up navigation using pre-baked Basin data. No second 3D view
+## and no terrain sampling in the HUD.
+const World = preload("res://scripts/open_world.gd")
+const Road = preload("res://scripts/frontier_road.gd")
+const RANGE_M := 240.0
+const ROAD_CACHE_M := 28.0
+const INK := Color("#eef7f8")
+const ROAD_INK := Color("#b8c4ae")
+const AQUA := Color("#91f0dc")
+const AMBER := Color("#ffcf80")
+const PIN := Color("#fa8fea")
+const GRID := Color("#709b9c36")
+const DRAW_INTERVAL_MS := 48
+
+var terrain: Node3D
+var actor: Node3D
+var atlas: Control
+var _road_center := Vector2.INF
+var _road_lines := PackedVector2Array()
+var _redraw_after := 0
+
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+func _process(_delta: float) -> void:
+	if not is_visible_in_tree():
+		return
+	var now := Time.get_ticks_msec()
+	if now >= _redraw_after:
+		_redraw_after = now+DRAW_INTERVAL_MS
+		queue_redraw()
+
+static func map_offset(point: Vector2, origin: Vector2, radius: float) -> Vector2:
+	var delta := point-origin
+	return Vector2(delta.x,-delta.y)*(radius/RANGE_M)
+
+static func clip_line(a: Vector2,b: Vector2,radius: float) -> PackedVector2Array:
+	var ray := b-a
+	var length := ray.length_squared()
+	if length<0.0001:
+		return PackedVector2Array()
+	var middle := -a.dot(ray)/length
+	var gap := radius*radius-(a+ray*middle).length_squared()
+	if gap<=0.0:
+		return PackedVector2Array()
+	var half_width := sqrt(gap/length)
+	var entry := maxf(0.0,middle-half_width)
+	var exit := minf(1.0,middle+half_width)
+	if entry>=exit:
+		return PackedVector2Array()
+	return PackedVector2Array([a+ray*entry,a+ray*exit])
+
+func _cache_roads(at: Vector2) -> void:
+	if _road_center.distance_squared_to(at)<ROAD_CACHE_M*ROAD_CACHE_M:
+		return
+	_road_center = at
+	_road_lines.clear()
+	var extent := Vector2.ONE*(RANGE_M+ROAD_CACHE_M)
+	var first: Vector2i = terrain._cell(at-extent)
+	var last: Vector2i = terrain._cell(at+extent)
+	var seen := {}
+	var forts := {}
+	for y in range(first.y,last.y+1):
+		for x in range(first.x,last.x+1):
+			var key := Vector2i(x,y)
+			for line: Array in terrain._roads.get(key,[]):
+				var a: Vector2 = line[0]
+				var b: Vector2 = line[1]
+				var id := Vector4(a.x,a.y,b.x,b.y)
+				if not seen.has(id):
+					seen[id] = true
+					_road_lines.append(a)
+					_road_lines.append(b)
+			for fort: int in terrain._fort_cells.get(key,[]):
+				forts[fort] = true
+	for fort: int in forts:
+		for line: Array in Road.fort_arterials(World.POIS[fort][1],World.FORT_SIDE):
+			_road_lines.append(line[0])
+			_road_lines.append(line[1])
+
+func _draw() -> void:
+	if not is_instance_valid(terrain) or not is_instance_valid(actor) or not is_instance_valid(atlas):
+		return
+	var radius := minf(size.x,size.y)*0.5-6.0
+	if radius<24.0:
+		return
+	var center := size*0.5
+	var at: Vector2 = terrain._map(actor.global_position)
+	_cache_roads(at)
+	draw_circle(center,radius+4,Color("#09141de8"),true,-1,true)
+	draw_circle(center,radius,Color("#182831"),true,-1,true)
+	draw_arc(center,radius*.5,0,TAU,44,GRID,1.0,true)
+	for axis: Vector2 in [Vector2.RIGHT,Vector2.UP]:
+		draw_line(center-axis*(radius-1.0),center+axis*(radius-1.0),GRID,1.0,true)
+	var batch := PackedVector2Array()
+	for i in range(0,_road_lines.size(),2):
+		var line := clip_line(map_offset(_road_lines[i],at,radius),map_offset(_road_lines[i+1],at,radius),radius-2.5)
+		if line.size()==2:
+			batch.append(center+line[0])
+			batch.append(center+line[1])
+	if batch.size()>=2:
+		draw_multiline(batch,ROAD_INK,1.6,true)
+	for bore: Dictionary in terrain._tunnels:
+		var line := clip_line(map_offset(bore.a,at,radius),map_offset(bore.b,at,radius),radius-2.5)
+		if line.size()==2:
+			draw_dashed_line(center+line[0],center+line[1],AQUA,1.8,3.8,true,true)
+	for site: Array in World.POIS:
+		var offset := map_offset(site[1],at,radius)
+		if offset.length_squared()<pow(radius-6.0,2.0):
+			draw_circle(center+offset,3.1,AMBER,true,-1,true)
+	for waypoint: Dictionary in atlas._waypoints:
+		var offset := map_offset(waypoint.map,at,radius)
+		if offset.length_squared()<pow(radius-6.0,2.0):
+			var ink := AQUA if waypoint.unlocked else Color("#d5c6aa")
+			draw_arc(center+offset,4.0,0,TAU,16,ink,1.2,true)
+	if atlas.navigation_pin.is_finite():
+		var offset := map_offset(atlas.navigation_pin,at,radius)
+		var pin_at := center+offset.limit_length(radius-7.0)
+		draw_circle(pin_at,6.0,Color("#131b29"),true,-1,true)
+		draw_arc(pin_at,4.9,0,TAU,20,PIN,1.7,true)
+		draw_circle(pin_at,1.6,PIN,true,-1,true)
+	var world_forward: Vector3 = -actor.global_basis.z
+	var heading := Vector2(world_forward.x,world_forward.z).normalized()
+	if heading.is_zero_approx():
+		heading = Vector2.UP
+	draw_circle(center,8.9,Color("#131b29"),true,-1,true)
+	draw_colored_polygon(PackedVector2Array([center+heading*8.1,center-heading*4.8+heading.orthogonal()*4.3,
+		center-heading*3.2,center-heading*4.8-heading.orthogonal()*4.3]),INK)
+	draw_arc(center,radius,0,TAU,64,Color("#63878c"),1.2,true)
+	var north := center+Vector2(0,-radius+4.0)
+	draw_circle(north,8.5,Color("#131b29"),true,-1,true)
+	draw_string(ThemeDB.fallback_font,north+Vector2(-8,4),"N",HORIZONTAL_ALIGNMENT_CENTER,16,11,INK)

@@ -1,0 +1,54 @@
+extends SceneTree
+const Map = preload("res://scripts/hud_minimap.gd")
+const World = preload("res://scripts/open_world.gd")
+const Game = preload("res://main.tscn")
+var failures := 0
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+func check(ok: bool, topic: String) -> void:
+	if not ok:
+		failures += 1
+		printerr("MINIMAP FAIL: ",topic)
+
+func _run() -> void:
+	check(Map.map_offset(Vector2(0,240),Vector2.ZERO,74).is_equal_approx(Vector2(0,-74)),"north stays at the top")
+	check(Map.map_offset(Vector2(120,0),Vector2.ZERO,74).is_equal_approx(Vector2(37,0)),"east stays right at the correct scale")
+	var crossing := Map.clip_line(Vector2(-100,0),Vector2(100,0),74)
+	check(crossing.size()==2 and crossing[0].is_equal_approx(Vector2(-74,0)) and crossing[1].is_equal_approx(Vector2(74,0)),
+		"a crossing road is clipped exactly at the rim")
+	check(Map.clip_line(Vector2(-100,80),Vector2(100,80),74).is_empty(),"out-of-range roads never get drawn")
+	var game := Game.instantiate()
+	game.campaign_save_path = "user://minimap-test-campaign.cfg"
+	game.reward_save_path = "user://minimap-test-rewards.cfg"
+	root.add_child(game)
+	await process_frame
+	check(not game.minimap.visible,"title screen hides minimap")
+	game._start(true)
+	game._apply_capture_state(1.0,true)
+	game._update_atlas()
+	check(game.minimap.visible and game.minimap.mouse_filter==Control.MOUSE_FILTER_IGNORE,"minimap appears in Meridian without blocking controls")
+	await process_frame
+	await process_frame
+	var world = game.arena.open_world
+	var route: PackedVector2Array = world._road_courseways[Vector2i(World.HUB_SITE,16)]
+	var sample: Vector2 = route[route.size()/2]
+	game.minimap._cache_roads(sample)
+	var cached: PackedVector2Array = game.minimap._road_lines
+	check(cached.size()>=2 and cached.size()%2==0,"minimap loads real road segments near the world position")
+	game.minimap._cache_roads(sample+Vector2.ONE)
+	check(game.minimap._road_center.is_equal_approx(sample) and game.minimap._road_lines==cached,"small movement does not rebuild road cache")
+	game._set_atlas_open(true)
+	game._update_atlas()
+	check(not game.minimap.visible,"full atlas suppresses the duplicate HUD map")
+	game._set_atlas_open(false)
+	game._update_atlas()
+	check(game.minimap.visible,"closing the atlas restores the HUD map")
+	game._pause(false)
+	game._update_atlas()
+	check(not game.minimap.is_visible_in_tree(),"pausing hides minimap")
+	game.queue_free()
+	if failures==0:
+		print("CRACKSHOT MINIMAP PASS: round clipping, north-up scale, cached real road segments, and HUD mode integration")
+	quit(0 if failures==0 else 1)

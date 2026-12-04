@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 52 (v0.52.0)
+
+- A north-up HUD minimap shows your heading, nearby roads and tunnels, waypoints, and your atlas pin. An off-screen pin stays on the rim to point you in the right direction.
+
 ## Field Test 51 (v0.51.0)
 
 - Hold S on the motorcycle to brake to a stop and then reverse at up to 16 mph. Backing up does not ram enemies or breach walls.
