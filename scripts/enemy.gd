@@ -1305,10 +1305,19 @@ func _physics_process(delta: float) -> void:
 		strafe_sign *= -1.0
 
 	var stride := Vector2(velocity.x, velocity.z).length() / 4.5
+	var gait := Vector2(0.0,-1.0)
+	if not exterior_creature:
+		# After collision, use actual horizontal displacement in body space.
+		# The head and carbine can track the player while the feet step sideways.
+		var local := global_basis.inverse()*get_real_velocity()
+		var planar := Vector2(local.x,local.z)
+		stride = planar.length()/4.5
+		if planar.length_squared()>.01:
+			gait = planar.normalized()
 	_recoil = move_toward(_recoil, 0.0, delta * 4.0)
 	phase += delta * 12.0
 	_tick_gesture(delta)
-	_pose_motion(stride,false)
+	_pose_motion(stride,false,gait)
 
 	cooldown = maxf(0, cooldown - delta)
 	var can_fire := (
@@ -1359,7 +1368,7 @@ func _physics_process(delta: float) -> void:
 		Choreo.gesture(self,_gesture,_gesture_time/float(Choreo.LENGTH[_gesture]))
 	_update_collision_pose()
 
-func _pose_motion(stride: float, apply_hitboxes: bool=true) -> void:
+func _pose_motion(stride: float, apply_hitboxes: bool=true, gait: Vector2=Vector2(0.0,-1.0)) -> void:
 	var beat: float = sin(phase)
 	var charge: float = 1.0 - smoothstep(0.0, 0.44, warning) if warning > 0.0 else 0.0
 	if exterior_creature:
@@ -1381,10 +1390,14 @@ func _pose_motion(stride: float, apply_hitboxes: bool=true) -> void:
 			_wisps[i].rotation.y = phase * 0.14 + i
 	else:
 		_finisher_torso.position.y = 0.76 + absf(beat) * stride * 0.025
-		_finisher_torso.rotation = Vector3(-0.07 * stride, beat * stride * 0.076, 0.0)
-		_head.rotation = Vector3(0, -beat * stride * 0.052, 0)
-		leg_left.rotation.x = beat * stride * 0.42
-		leg_right.rotation.x = -leg_left.rotation.x
+		var side := gait.x*stride
+		var roll := beat*side*0.33
+		var pitch := -gait.y*beat*stride*0.42
+		_finisher_torso.rotation = Vector3(-0.07 * stride, beat * stride * 0.076, -side*0.11)
+		_head.rotation = Vector3(0, -beat * stride * 0.052, side*0.07)
+		# Weight transfer follows travel; alternate which foot reaches sideways.
+		leg_left.rotation = Vector3(pitch,0.0,side*0.12+roll)
+		leg_right.rotation = Vector3(-pitch,0.0,side*0.12-roll)
 		for i: int in range(_knees.size()):
 			_knees[i].rotation.x = maxf(0.0, beat * (-1.0 if i == 0 else 1.0)) * stride * 0.46
 	_finisher_torso.rotation.x -= minf(_pressure_time, 0.3) * 0.86

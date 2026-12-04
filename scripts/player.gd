@@ -252,7 +252,7 @@ func use_traversal() -> bool:
 		return false
 	if traversal_mode==&"motorcycle":
 		if not motorcycle_active:
-			if not is_on_floor() or is_mantling or is_ladder_climbing:
+			if not is_on_floor() or is_mantling or is_ladder_climbing or _motorcycle_in_deep_water(global_position):
 				return false
 			_set_low(false)
 			if is_crouched:
@@ -468,7 +468,10 @@ func _physics_process(delta: float) -> void:
 		_tick_motorcycle(delta, was_grounded)
 		_update_view_bob(delta, global_position, false)
 		_update_view_samples_after_motion(delta)
-		movement_state = "MOTORCYCLE"
+		if motorcycle_active:
+			movement_state = "MOTORCYCLE"
+		else:
+			_update_movement_label(is_on_floor())
 		return
 	if _tick_relay_ladder(delta,move_input,wish):
 		_update_camera(delta)
@@ -635,11 +638,20 @@ func _physics_process(delta: float) -> void:
 	_update_view_samples_after_motion(delta)
 	_update_movement_label(grounded_now)
 
+func _motorcycle_in_deep_water(at: Vector3) -> bool:
+	if not is_instance_valid(_frontier_ground):
+		_frontier_ground = get_tree().get_first_node_in_group(&"frontier_ground") as Node3D
+	return is_instance_valid(_frontier_ground) and bool(_frontier_ground.call(&"motorcycle_deep_water_at",at))
+
 func _tick_motorcycle(delta: float, grounded: bool) -> void:
 	_bike_contact_age += delta
 	var flat := Vector3(velocity.x, 0.0, velocity.z)
-	if not is_instance_valid(_frontier_ground):
-		_frontier_ground = get_tree().get_first_node_in_group(&"frontier_ground") as Node3D
+	if _motorcycle_in_deep_water(global_position):
+		# An old submerged pose cannot start a submerged ride.
+		_set_motorcycle_active(false)
+		velocity.x = 0.0
+		velocity.z = 0.0
+		return
 	var road := is_instance_valid(_frontier_ground) and bool(_frontier_ground.call(&"road_supports_travel",global_position))
 	_pavement_snap_remaining = .14 if road and grounded else maxf(0.0,_pavement_snap_remaining-delta)
 	floor_snap_length = 1.12 if road and _pavement_snap_remaining>.0 else .32
@@ -688,6 +700,20 @@ func _tick_motorcycle(delta: float, grounded: bool) -> void:
 		global_position = _restore_motorcycle_footing(before,away)
 		velocity = Vector3.ZERO
 		apply_floor_snap()
+		return
+	if _motorcycle_in_deep_water(global_position):
+		if grounded:
+			# Stop at the usable ford edge. Undo at most this physics tick;
+			# keep the bike mounted so the rider can steer or reverse away.
+			global_position = before
+			velocity = Vector3.ZERO
+			apply_floor_snap()
+		else:
+			# If the rider jumps/falls directly into deep water, dismount
+			# locally. Preserve fall velocity and ordinary on-foot physics.
+			_set_motorcycle_active(false)
+			velocity.x = 0.0
+			velocity.z = 0.0
 		return
 	# Resolve real blocking contacts in order; a floor or a ramp does not count.
 	# Destroyed collision shapes are removed before the following physics tick.

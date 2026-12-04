@@ -23,6 +23,11 @@ const LINK_CANOPY_Y := 6.69
 const LINK_CANOPY_THICKNESS := 0.37
 const LINK_CANOPY_WIDTH := 13.8
 const SLIDE_UNDERSIDE := 1.09
+# The open north ramp is visible from both sides of the room threshold.
+# Blend its environment over the approach, not at the HUD zone boundary.
+const SURFACE_PORTAL_INNER := 16.4
+const SURFACE_PORTAL_OUTER := 27.0
+const BASIN_FOG_HEIGHT_DENSITY := 0.011
 
 const FOUNDRY_THRESHOLD := 14.5
 const TUTORIAL_THRESHOLD := -52.4
@@ -83,6 +88,8 @@ var _tutorial_phase := 0
 var _exterior_phase := 0
 var _player: Node3D
 var _atmosphere: Environment
+var _applied_outdoor_mix := -1.0
+var _basin_fog_density := 0.0
 var _interior_sky: Sky
 var _basin_sky: Sky
 var _key_light: DirectionalLight3D
@@ -275,25 +282,39 @@ func _spawn_stealth_guard(at: Vector3) -> void:
 	bot.defeated.connect(func(): enemy_down.emit())
 	stealth_enemies.append(bot)
 
-func set_outdoor_view(value: bool, atrium_windows := false) -> void:
+func surface_portal_light_mix(world_position: Vector3, zone: int) -> float:
+	if zone!=RangeId.ATRIUM and zone!=RangeId.EXTERIOR:
+		return -1.0
+	var offset := to_local(world_position)-_deck_origin
+	if absf(offset.x)>MERIDIAN_BASE.RAMP_WIDTH*.5+.8 or offset.y< -4.0 or offset.y>6.6:
+		return -1.0
+	return smoothstep(SURFACE_PORTAL_INNER,SURFACE_PORTAL_OUTER,-offset.z)
+
+func set_outdoor_view(value: bool, atrium_windows := false, portal_mix: float = -1.0) -> void:
 	if not is_instance_valid(_atmosphere):
 		return
-	# An atrium window shows the planet, but the *interior* surrounding it
-	# stays in the same lighting/fog/reflectance profile as the corridors.
+	# Both ends of the ramp already share the Basin sky. Inside every other
+	# wing, keep the same indoor profile regardless of visible sky.
 	var sky := _basin_sky if value or atrium_windows else _interior_sky
-	if _atmosphere.fog_enabled==value and _atmosphere.sky==sky:
+	var mix := clampf(portal_mix,0.0,1.0) if portal_mix>=0.0 else (1.0 if value else 0.0)
+	if _atmosphere.sky==sky and is_equal_approx(_applied_outdoor_mix,mix):
 		return
-	_atmosphere.fog_enabled = value
+	_applied_outdoor_mix = mix
 	_atmosphere.sky = sky
-	_atmosphere.reflected_light_source = (Environment.REFLECTION_SOURCE_SKY if value
+	_atmosphere.fog_enabled = mix>0.0001
+	_atmosphere.fog_density = _basin_fog_density*mix
+	_atmosphere.fog_height_density = BASIN_FOG_HEIGHT_DENSITY*mix
+	# Reflection source is discrete; keep it stable across the doorway and
+	# restore the outdoor source only once clear of the entire transition.
+	_atmosphere.reflected_light_source = (Environment.REFLECTION_SOURCE_SKY if mix>=1.0
 		else Environment.REFLECTION_SOURCE_DISABLED)
-	_atmosphere.ambient_light_color = Color("#a5c4d1") if value else Color("#c1cdda")
-	_atmosphere.ambient_light_energy = 0.49 if value else 0.67
-	_key_light.light_color = Color("#ffe4c6") if value else Color("#daeaf0")
-	_key_light.light_energy = 1.01 if value else 0.72
-	_key_light.rotation_degrees = Vector3(-40,22,0) if value else Vector3(-53,-30,0)
-	_fill_light.light_color = Color("#8cb9e0") if value else Color("#e6e4da")
-	_fill_light.light_energy = 0.19 if value else 0.22
+	_atmosphere.ambient_light_color = Color("#c1cdda").lerp(Color("#a5c4d1"),mix)
+	_atmosphere.ambient_light_energy = lerpf(0.67,0.49,mix)
+	_key_light.light_color = Color("#daeaf0").lerp(Color("#ffe4c6"),mix)
+	_key_light.light_energy = lerpf(0.72,1.01,mix)
+	_key_light.rotation_degrees = Vector3(-53,-30,0).lerp(Vector3(-40,22,0),mix)
+	_fill_light.light_color = Color("#e6e4da").lerp(Color("#8cb9e0"),mix)
+	_fill_light.light_energy = lerpf(0.22,0.19,mix)
 
 func zone_at(world_position: Vector3) -> int:
 	if is_instance_valid(open_world) and is_instance_valid(open_world.base) and open_world.base.has_method(&"is_racetrack_at") and open_world.base.is_racetrack_at(world_position):
@@ -544,11 +565,12 @@ func _lighting() -> void:
 	settings.fog_enabled = false
 	settings.fog_light_color = Color("#96b9c3")
 	settings.fog_light_energy = 0.88
-	settings.fog_density = 0.00069/(3.0 if OS.has_feature("windows") and not OS.has_feature("web") else 1.0)
+	_basin_fog_density = 0.00069/(3.0 if OS.has_feature("windows") and not OS.has_feature("web") else 1.0)
+	settings.fog_density = 0.0
 	settings.fog_sky_affect = 0.0
 	settings.fog_aerial_perspective = 0.0
 	settings.fog_height = 8.0
-	settings.fog_height_density = 0.011
+	settings.fog_height_density = 0.0
 	settings.background_mode = Environment.BG_SKY
 	var sky := Sky.new()
 	var dusk := ProceduralSkyMaterial.new()

@@ -83,6 +83,12 @@ var _lift_hint_text := ""
 var arsenal
 var arena
 var current_range: int = ARENA.RangeId.ATRIUM
+# Leaving a local drill resets it after a brief grace period. Never use a
+# world encounter reset for this: the Basin and campaign are persistent.
+const TRAINING_ROOMS := [ARENA.RangeId.PLATES,ARENA.RangeId.ROBOTS,ARENA.RangeId.TUTORIAL,ARENA.RangeId.STEALTH,ARENA.RangeId.RACETRACK]
+const TRAINING_EXIT_GRACE := 1.10
+var _last_training_room := -1
+var _training_exit_timers: Dictionary = {}
 var _world_score_tick := 0.0
 var _world_message := ""
 var _world_message_time := 0.0
@@ -297,7 +303,10 @@ func _browser_startup(stage: String) -> void:
 		page.crackshotStage(stage)
 
 func _sync_zone() -> void:
-	var next_zone: int = arena.zone_at(player.global_position)
+	var at: Vector3 = player.global_position
+	var next_zone: int = arena.zone_at(at)
+	var outdoor_light := next_zone in [ARENA.RangeId.EXTERIOR,ARENA.RangeId.WORLD,ARENA.RangeId.RACETRACK]
+	arena.set_outdoor_view(outdoor_light,next_zone==ARENA.RangeId.ATRIUM,arena.surface_portal_light_mix(at,next_zone))
 	if next_zone == current_range:
 		return
 	current_range = next_zone
@@ -306,8 +315,30 @@ func _sync_zone() -> void:
 	# Better depth precision at long optical ranges; preserve close indoor
 	# clearance for the first-person weapon and hands.
 	player.camera.near = 0.095 if outside else 0.045
-	arena.set_outdoor_view(current_range in [ARENA.RangeId.EXTERIOR,ARENA.RangeId.WORLD,ARENA.RangeId.RACETRACK], current_range==ARENA.RangeId.ATRIUM)
 	_update_score()
+
+func _tick_training_room_exits(delta: float) -> void:
+	if not playing or not capture_confirmed or dead or atlas.visible or wheel_open or gear_wheel.visible or _lift_in_transit() or arsenal.is_melee_active():
+		return
+	var room := current_range if current_range in TRAINING_ROOMS else -1
+	if room!=_last_training_room:
+		if _last_training_room>=0:
+			_training_exit_timers[_last_training_room] = TRAINING_EXIT_GRACE
+		# Returning immediately (including across a doorway threshold) is
+		# still the same visit, so don't remove targets in front of the player.
+		_training_exit_timers.erase(room)
+		_last_training_room = room
+	for departed: int in _training_exit_timers.keys():
+		var remaining := float(_training_exit_timers[departed])-delta
+		if remaining>0.0:
+			_training_exit_timers[departed] = remaining
+			continue
+		_training_exit_timers.erase(departed)
+		if departed==ARENA.RangeId.RACETRACK:
+			for dummy: CharacterBody3D in arena.zone_enemies(departed):
+				dummy.call(&"reset_enemy")
+		else:
+			arena.reset_zone(departed)
 
 static func camera_clip_distance(outside: bool,native_windows: bool) -> float:
 	return (2900.0 if outside else 200.0)*(3.0 if native_windows else 1.0)
@@ -857,6 +888,7 @@ func _process(delta: float) -> void:
 	_update_wheel_hold()
 	_update_gear_hold()
 	_sync_zone()
+	_tick_training_room_exits(delta)
 	var playtest_active := playing and capture_confirmed and not dead and not atlas.visible and not wheel_open and not gear_wheel.visible and not _lift_in_transit()
 	if playtest_active:
 		var now := Time.get_ticks_msec()
@@ -1349,6 +1381,8 @@ func _notification(what: int) -> void:
 		_save_campaign(false)
 
 func _reset() -> void:
+	_last_training_room = -1
+	_training_exit_timers.clear()
 	arsenal.reset_arsenal()
 	arena.reset_arena()
 	player.reset_player(arena.spawn_point)

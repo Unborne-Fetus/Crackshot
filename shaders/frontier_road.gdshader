@@ -33,13 +33,14 @@ void fragment() {
 	float section = abs(UV.x);
 	float feather = max(fwidth(UV.x), 0.003);
 	float downroad = max(fwidth(UV.y), 0.005);
-	float rim = smoothstep(road_half_width - 0.16, road_half_width, section);
-	float verge = smoothstep(shoulder_start - 0.16, shoulder_start + 0.42, section);
+	float divided = 1.0 - clamp(COLOR.g, 0.0, 1.0);
+	float rim = divided * smoothstep(road_half_width - 0.16, road_half_width, section);
+	float verge = divided * smoothstep(shoulder_start - 0.16, shoulder_start + 0.42, section);
 	float patch = (wear(world_xz*.53)-.5)*1.5 + (wear(world_xz*.092+vec2(18.7,22.1))-.5)*.50;
 	float grains = (fleck(floor(world_xz * 41.0)) - 0.5) * (1.0 - smoothstep(0.16, 0.78, length(fwidth(world_xz * 41.0))));
 	float track_near = (section - 1.55) * 1.95;
 	float track_far = (section - 3.03) * 1.95;
-	float track = exp(-track_near * track_near) + exp(-track_far * track_far);
+	float track = divided * (exp(-track_near * track_near) + exp(-track_far * track_far));
 	vec3 base = mix(deck.rgb, shoulder.rgb, verge) * (0.985 + patch * 0.025 + grains * 0.16 - track * 0.052 - rim * 0.06);
 
 	float edge = (1.0 - smoothstep(0.055, 0.055 + feather, abs(section - 4.21)));

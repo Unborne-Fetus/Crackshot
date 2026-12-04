@@ -15,12 +15,16 @@ const PIT_INLET_FIRST := 11
 const PIT_INLET_LAST := 20
 const FLOOR_SLOP := 0.074
 const LIFT_HALF_WIDTH := 2.18
+const NOSE_CLEARANCE := 2.22
+const LANDING_BODY_MARGIN := .44
 
 var dummies: Array[CharacterBody3D] = []
 var can_reactivate: Callable
 var _upper_gate: StaticBody3D
 var _lift: AnimatableBody3D
 var _rider: CharacterBody3D
+var _lower_caller: CharacterBody3D
+var _waiting_for_clearance := false
 var _rider_offset: Vector3
 var _lift_from := LOWER
 var _lift_to := LOWER
@@ -320,7 +324,7 @@ func prompt(world_position: Vector3) -> String:
 	if not _near_station(at, station):
 		return ""
 	if in_transit():
-		return "Skyway elevator moving"
+		return "Step clear of the lower lift bay" if _waiting_for_clearance else "Skyway elevator moving"
 	if not _lift.position.is_equal_approx(station):
 		return "Step outside the marked lift bay" if _on_carriage(at,station) else "Call the Skyway elevator"
 	if not _on_carriage(at, station):
@@ -338,10 +342,12 @@ func call_lift(actor: CharacterBody3D) -> bool:
 		return true
 	if not _lift.position.is_equal_approx(station):
 		if not _on_carriage(actor_at,station):
+			_lower_caller = actor if station==LOWER else null
 			_move_to(station)
 		return true
 	if not _on_carriage(actor_at, station):
 		return true
+	_lower_caller = null
 	_rider = actor
 	_rider_offset = actor_at - station
 	_rider_offset.y = maxf(FLOOR_SLOP, _rider_offset.y)
@@ -359,6 +365,7 @@ func _move_to(to: Vector3) -> void:
 	_lift_from = _lift.position
 	_lift_to = to
 	_lift_elapsed = 0.0
+	_waiting_for_clearance = false
 	_set_upper_gate(true)
 	set_physics_process(true)
 	if to == UPPER:
@@ -370,10 +377,27 @@ func _set_upper_gate(closed: bool) -> void:
 	_upper_gate.visible = closed
 	_upper_gate.set_deferred(&"collision_layer",1 if closed else 0)
 
+func _lower_landing_occupied(next_y: float) -> bool:
+	if _lift_to!=LOWER or is_instance_valid(_rider) or not is_instance_valid(_lower_caller):
+		return false
+	var feet := to_local(_lower_caller.global_position)
+	var offset := feet-LOWER
+	var half_width := LIFT_HALF_WIDTH+LANDING_BODY_MARGIN
+	# Never drive the underside of the empty car through a player already
+	# standing on the solid Atrium deck. The extra height covers the car
+	# floor thickness and a standing capsule, even if the caller crouches.
+	return absf(offset.x)<half_width and absf(offset.z)<half_width and offset.y>=-.35 \
+		and offset.y<4.2 and next_y<feet.y+NOSE_CLEARANCE
+
 func _physics_process(delta: float) -> void:
-	_lift_elapsed = minf(LIFT_SECONDS, _lift_elapsed + delta)
-	var t := smoothstep(0.0, 1.0, _lift_elapsed/LIFT_SECONDS)
-	_lift.position = _lift_from.lerp(_lift_to,t)
+	var next_elapsed := minf(LIFT_SECONDS, _lift_elapsed + delta)
+	var t := smoothstep(0.0, 1.0, next_elapsed/LIFT_SECONDS)
+	var next := _lift_from.lerp(_lift_to,t)
+	_waiting_for_clearance = _lower_landing_occupied(next.y)
+	if _waiting_for_clearance:
+		return
+	_lift_elapsed = next_elapsed
+	_lift.position = next
 	if is_instance_valid(_rider):
 		_rider.global_position = to_global(_lift.position + _rider_offset)
 		_rider.velocity = Vector3.ZERO
@@ -384,6 +408,7 @@ func _physics_process(delta: float) -> void:
 		if is_instance_valid(_rider) and _was_active and (not can_reactivate.is_valid() or can_reactivate.call()):
 			_rider.set(&"active",true)
 		_rider = null
+		_lower_caller = null
 		set_physics_process(false)
 
 func ensure_targets() -> void:

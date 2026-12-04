@@ -125,6 +125,39 @@ func _run() -> void:
 	await ticks(310)
 	check(not actor.active and absf(base.to_local(actor.global_position).y-lower.y)<.2 and is_equal_approx(actor.health,73.0),
 		"rides down without healing or overriding menu/focus lock")
+	# Replay the marked lower-bay approach after leaving the car on the
+	# Skyway, then summon it from outside and step underneath it.
+	track._move_to(upper)
+	await ticks(315)
+	actor.reset_player(base.to_global(lower+Vector3(-1.11,.07,4.01)))
+	actor.rotation.y = base.rotation.y
+	await ticks(10)
+	check(base.call_racetrack_lift(actor), "empty Skyway car can be called down from the marked approach")
+	Input.action_press(&"move_forward")
+	for physics in 90:
+		await ticks(1)
+		if base.to_local(actor.global_position).z<lower.z+.56:
+			break
+	Input.action_release(&"move_forward")
+	await ticks(310)
+	var occupied_at := base.to_local(actor.global_position)
+	check(absf(occupied_at.x-lower.x)<1.3 and absf(occupied_at.z-lower.z)<.65
+		and occupied_at.y>=lower.y-.05 and actor.is_on_floor(),
+		"descending car cannot press the caller through the Atrium floor")
+	check(base.racetrack_lift_in_transit() and actor.active
+		and base.racetrack_lift_prompt(actor.global_position)=="Step clear of the lower lift bay",
+		"empty lift pauses safely above the bay and tells the player how to clear it")
+	Input.action_press(&"crouch")
+	await ticks(15)
+	Input.action_release(&"crouch")
+	check(base.to_local(actor.global_position).y>=lower.y-.05,
+		"crouching in the marked spot still cannot clip through the deck")
+	Input.action_press(&"move_back")
+	await ticks(80)
+	Input.action_release(&"move_back")
+	await ticks(145)
+	check(not base.racetrack_lift_in_transit() and track._lift.position.is_equal_approx(lower)
+		and actor.active and actor.is_on_floor(),"backing out resumes the empty lift's normal arrival")
 	base.reset_racetrack()
 	check(dummies[0].enabled,"killed dummies can be reset")
 	if failed == 0:

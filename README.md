@@ -4,6 +4,13 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 65 (v0.65.0)
+
+- Blended the lighting on the Meridian entrance ramp and made the empty Skyway lift hold above an occupied landing.
+- Training rooms now reset after a real exit, without resetting campaign progress. Training dummies animate sideways movement instead of appearing to slide.
+- A motorcycle can cross shallow water but stops at the deep-water edge. Rider gloves stay connected to the bars while steering.
+- Removed overlapping asphalt on the two marked road convergences without changing terrain collision or other road tiles.
+
 ## Field Test 64 (v0.64.0)
 
 - Windows: Continuous Playtest can resume after restarting or updating. Choose **Keep Auto Report on after restart** and Start once to save the pairing with Windows account protection. Stop clears that saved consent.

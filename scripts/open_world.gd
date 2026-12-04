@@ -42,10 +42,15 @@ const WINDOWS_COARSE_RADIUS := COARSE_RADIUS*3
 const COARSE_RESOLUTION := 4
 const COARSE_CELLS := 10
 const WATER_LEVEL := -3.2
+const MOTORCYCLE_WADING_DEPTH := .75
 const ROAD_GRADE_BIN := 48.0
 const ROAD_GRADE_CORE := 17.0
 const ROAD_GRADE_EDGE := 38.0
 const ROAD_MAX_GRADE := .17
+# The two recorded paint convergences. Do not run polygon partitioning
+# across the whole world when only these small corridors need this repair.
+const ROAD_PAINT_JUNCTIONS := [Vector2(1.54,5922.17),Vector2(-2953.38,1101.92)]
+const ROAD_PAINT_JUNCTION_RADIUS := 90.0
 # The road regrade displaced these legacy fixtures from their pavement.
 # Keep stable encounter ordinals; do not move unrelated service locations.
 const REALIGNED_ROADSIDE_IDS := [5,9,11,173,182,205,206]
@@ -220,6 +225,7 @@ var _sign_links: Dictionary = {}
 var _empty: Array = []
 var _terrain_mat: ShaderMaterial
 var _roads: Dictionary = {}
+var _paint_junction_cells: Dictionary = {}
 var _road_join_index: Dictionary = {}
 var _road_grades: Dictionary = {}
 var _road_courseways: Dictionary = {}
@@ -1472,6 +1478,15 @@ func _base_height(p: Vector2,key: Vector2i) -> float:
 
 func height_at(p: Vector2) -> float:
 	return _height_sample(p,_cell(p))
+
+# Use the same basin and waterline as the visible game water. A shallow
+# ford, dry valley below sea level, or a deck above the lake isn't deep.
+func motorcycle_deep_water_at(feet: Vector3) -> bool:
+	if not initialized or not feet.is_finite() or feet.y>=WATER_LEVEL-MOTORCYCLE_WADING_DEPTH or not contains_position(feet):
+		return false
+	var p := _map(feet)
+	return _water_depth(p,_cell(p))>0.0 and _rendered_height(p)<WATER_LEVEL-MOTORCYCLE_WADING_DEPTH \
+		and not _in_tunnel(p,18.0)
 
 func road_supports_travel(at: Vector3) -> bool:
 	if not initialized or not contains_position(at):
@@ -2952,6 +2967,10 @@ func _build_corridor(holder: Node3D,key: Vector2i,origin: Vector2) -> void:
 	_flush_landscape(holder,land,"CorridorInfrastructure")
 
 func _road_strips(key: Vector2i,include_forts: bool=false) -> Array[Dictionary]:
+	var resolve := _is_paint_junction_cell(key)
+	var cache_key := Vector3i(key.x,key.y,int(include_forts))
+	if resolve and _paint_junction_cells.has(cache_key):
+		return _paint_junction_cells[cache_key]
 	var strips: Array[Dictionary] = []
 	for line: Array in _roads.get(key,_empty):
 		strips.append(Road.footprint(line))
@@ -2964,7 +2983,18 @@ func _road_strips(key: Vector2i,include_forts: bool=false) -> Array[Dictionary]:
 				if Road.overlaps(strip,at,at+Vector2.ONE*CELL):
 					strip["markings"] = line[5]
 					strips.append(strip)
+	if resolve:
+		strips = Road.disjoint_pavement(strips)
+		_paint_junction_cells[cache_key] = strips
 	return strips
+
+func _is_paint_junction_cell(key: Vector2i) -> bool:
+	var start := _origin(key)
+	var end := start+Vector2.ONE*CELL
+	for junction: Vector2 in ROAD_PAINT_JUNCTIONS:
+		if junction.distance_squared_to(junction.clamp(start,end))<=ROAD_PAINT_JUNCTION_RADIUS*ROAD_PAINT_JUNCTION_RADIUS:
+			return true
+	return false
 
 func _road_on_regular_cell(surface: SurfaceTool,key: Vector2i,origin: Vector2,mesh_origin: Vector2,
 		strips: Array[Dictionary],resolution: int,coarse: bool) -> int:

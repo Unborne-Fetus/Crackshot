@@ -173,6 +173,42 @@ func gestures() -> void:
 	assert_unique(signatures,"enemy gestures")
 	target.free()
 
+func strafe_gait() -> void:
+	var target := Target.new()
+	target.position = Vector3(0,0.02,-6.3)
+	var hit := CollisionShape3D.new()
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = .30
+	capsule.height = 1.80
+	hit.position.y = .90
+	hit.shape = capsule
+	target.add_child(hit)
+	target.add_to_group(&"player")
+	root.add_child(target)
+	var foe := guard(Vector3(0,.03,0))
+	foe.notice_radius = 20.0
+	foe.active = true
+	var lateral_ticks := PackedInt32Array([0,0])
+	var posed_ticks := PackedInt32Array([0,0])
+	for i in 300:
+		await physics_frame
+		var local := foe.global_basis.inverse()*foe.get_real_velocity()
+		if not foe.is_pursuing() or not foe.is_on_floor() or absf(local.x)<1.6 or absf(local.z)>absf(local.x)*.36:
+			continue
+		var direction := int(local.x>0.0)
+		lateral_ticks[direction] += 1
+		var side_support: float = foe.leg_left.rotation.z+foe.leg_right.rotation.z
+		var side_step := absf(foe.leg_left.rotation.z-foe.leg_right.rotation.z)
+		if side_support*local.x>0.06 and side_step>.08:
+			posed_ticks[direction] += 1
+	expect(lateral_ticks[0]>6 and lateral_ticks[1]>6,"normal dummy tactics still strafe both ways")
+	expect(posed_ticks[0]>5 and posed_ticks[1]>5,"lateral movement makes real side steps and weight transfer instead of sliding")
+	foe.reset_enemy()
+	expect(is_zero_approx(foe.leg_left.rotation.z) and is_zero_approx(foe.leg_right.rotation.z),
+		"reset does not leave a sideways step frozen")
+	foe.free()
+	target.free()
+
 func _run() -> void:
 	var ground := StaticBody3D.new()
 	var collider := CollisionShape3D.new()
@@ -187,6 +223,7 @@ func _run() -> void:
 	await deaths(guard(Vector3(7,.04,0),true),3,9)
 	await deaths(guard(Vector3(7,.04,0),true,true),3,9)
 	await gestures()
+	await strafe_gait()
 	if failures==0:
-		print("CRACKSHOT FIELD ANIMATIONS PASS: 8 dispatch-tested finishers, 12 new deaths (including crowd compatibility), 11 contextual guard gestures")
+		print("CRACKSHOT FIELD ANIMATIONS PASS: 8 dispatch-tested finishers, 12 new deaths (including crowd compatibility), 11 contextual guard gestures and two-way strafe gait")
 	quit(1 if failures else 0)

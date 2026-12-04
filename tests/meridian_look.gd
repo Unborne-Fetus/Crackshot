@@ -81,6 +81,44 @@ func _run() -> void:
 			"physical roofs stay in outdoor lighting: %s"%str(position_on_roof-a._deck_origin))
 	_apply(game,atrium)
 	_expect(_rig(a)==rig,"returning from the exterior restores the exact indoor rig")
+	# The front-door mark traverses the physically joined ramp/deck. Probe
+	# the exact zone threshold and step within each zone in both directions.
+	var outside_start: Vector3 = a._deck_origin+Vector3(.4,-.70,-27.2)
+	var first: Vector3 = a._deck_origin+Vector3(.4,-.48,-21.73)
+	var before: Vector3 = a._deck_origin+Vector3(.4,-.05,-20.31)
+	var after: Vector3 = a._deck_origin+Vector3(.4,-.04,-20.29)
+	var last: Vector3 = a._deck_origin+Vector3(.4,-.04,-17.74)
+	var inside_end: Vector3 = a._deck_origin+Vector3(.4,-.04,-16.3)
+	_expect(_apply(game,outside_start)==ARENA.RangeId.EXTERIOR and _rig(a)==outside_rig,
+		"the ramp outside the visible mouth retains the full exterior rig")
+	var portal_sky: Sky = a._atmosphere.sky
+	_apply(game,first)
+	var first_ambient: float = a._atmosphere.ambient_light_energy
+	var first_fog: float = a._atmosphere.fog_density
+	var clip: Vector2 = Vector2(game.player.camera.near,game.player.camera.far)
+	_expect(_apply(game,before)==ARENA.RangeId.EXTERIOR,"outside half of the portal stays in exterior HUD zone")
+	var before_ambient: float = a._atmosphere.ambient_light_energy
+	var before_fog: float = a._atmosphere.fog_density
+	var before_sun: Vector3 = a._key_light.rotation_degrees
+	var before_reflection: int = a._atmosphere.reflected_light_source
+	_expect(first_ambient<before_ambient and first_fog>before_fog,
+		"ambient and fog blend even without a HUD zone change")
+	_expect(_apply(game,after)==ARENA.RangeId.ATRIUM,"inside half of the portal stays in Atrium HUD zone")
+	_expect(absf(a._atmosphere.ambient_light_energy-before_ambient)<.003
+		and absf(a._atmosphere.fog_density-before_fog)<.000006
+		and a._key_light.rotation_degrees.distance_to(before_sun)<.3
+		and a._atmosphere.reflected_light_source==before_reflection and a._atmosphere.sky==portal_sky
+		and Vector2(game.player.camera.near,game.player.camera.far)==clip,
+		"crossing the marked threshold does not jump light, fog, sunlight, reflections, sky or camera clipping")
+	_apply(game,last)
+	_expect(a._atmosphere.ambient_light_energy>before_ambient and a._atmosphere.fog_density<before_fog,
+		"the Atrium side continues smoothly towards the indoor rig")
+	_expect(_apply(game,inside_end)==ARENA.RangeId.ATRIUM and _rig(a)==rig,
+		"well inside the atrium the ordinary indoor rig is unchanged")
+	_apply(game,before)
+	_expect(is_equal_approx(a._atmosphere.ambient_light_energy,before_ambient)
+		and is_equal_approx(a._atmosphere.fog_density,before_fog),
+		"exiting reaches the same ramp lighting at the same position")
 	var roof: Node3D = a.open_world.base
 	var ties := {"floor":&"deck","floor_alt":&"tread","concrete":&"cladding","foundation":&"steel",
 		"rail":&"trim","shell":&"porcelain","dark":&"dark"}

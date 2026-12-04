@@ -57,6 +57,10 @@ func _run() -> void:
 	_expect(absf(bike._assembly.rotation.z)>.05 and absf(bike._fork.rotation.y)>.05,"chassis leans and fork responds")
 	_expect(absf(bike._front_rim.rotation.x)>.05 and absf(bike._rear_rim.rotation.x)>.05,"both tires rotate")
 	_expect(bike._idle.stream==clips[0] and bike._drive.stream==clips[1] and bike._drive.pitch_scale>1.1,"engine changes pitch with load")
+	for turn: float in [.95,-.95,0.0]:
+		for i in 28:
+			bike.update_ride(1.0/60.0,.92,.90,turn)
+		_check_hands_on_grips(bike)
 	bike.ram_impact()
 	_expect(bike._impacts.stream==clips[4] and is_equal_approx(bike._impact_dip,1.0),"ram has unique audio and bite")
 	bike.update_ride(1.0/60.0,0,0,0,false)
@@ -70,3 +74,20 @@ func _run() -> void:
 	if _faults==0:
 		print("Motorcycle presentation: PASS")
 	quit(int(_faults!=0))
+
+func _check_hands_on_grips(bike: Node3D) -> void:
+	var wrists: Array = bike._rider_wrists
+	var sleeves: Array = bike._rider_forearms
+	var grips: Array[Node] = bike.find_children("HandlebarGrip*","MeshInstance3D",true,false)
+	_expect(wrists.size()==2 and sleeves.size()==2 and grips.size()==2,"both forearms stay connected to the two grips")
+	if wrists.size()!=2 or sleeves.size()!=2 or grips.size()!=2:
+		return
+	for i in 2:
+		var wrist := wrists[i] as Node3D
+		var sleeve := sleeves[i] as Node3D
+		var grip := grips[i] as Node3D
+		var palm := wrist.get_parent() as Node3D
+		_expect(palm.global_position.distance_to(grip.global_position)<.048,"gloved palm stays on the rubber grip while steering")
+		_expect(sleeve.to_global(Vector3.UP*.5).distance_to(wrist.global_position)<.003,"forearm cuff ends at the wrist through steer and bank")
+		var thumb := palm.get_node("HookedThumb") as Node3D
+		_expect(absf(bike._fork.to_local(thumb.global_position).x)<absf(bike._fork.to_local(palm.global_position).x),"each thumb is on the inner hand edge")

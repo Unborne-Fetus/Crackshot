@@ -50,6 +50,91 @@ static func footprint(line: Array, half_width: float=HALF_WIDTH) -> Dictionary:
 		upper = upper.max(point)
 	return {"line":line,"outline":points,"lower":lower,"upper":upper,"half_width":half_width}
 
+static func _piece(strip: Dictionary,points: PackedVector2Array,junction: bool=false) -> Dictionary:
+	var lower := points[0]
+	var upper := lower
+	for point: Vector2 in points:
+		lower = lower.min(point)
+		upper = upper.max(point)
+	return {"line":strip.line,"outline":points,"lower":lower,"upper":upper,
+		"half_width":strip.half_width,"markings":strip.get("markings",true),"junction":junction or strip.get("junction",false)}
+
+# Each live terrain triangle has a single asphalt layer. Stable road-index
+# order owns overlaps; neutral pavement in genuinely shared areas suppresses
+# the old zebra flicker and markings cutting through another lane.
+static func disjoint_pavement(strips: Array[Dictionary]) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for i in strips.size():
+		var strip: Dictionary = strips[i]
+		var pieces: Array[Dictionary] = [strip]
+		for j in strips.size():
+			if j==i or pieces.is_empty():
+				continue
+			var other: Dictionary = strips[j]
+			if not overlaps(strip,other.lower,other.upper):
+				continue
+			var shared := j>i and not _same_lane(strip,other)
+			if j>i and not shared:
+				continue
+			var next: Array[Dictionary] = []
+			for piece: Dictionary in pieces:
+				if (shared and piece.get("junction",false)) or not overlaps(piece,other.lower,other.upper):
+					next.append(piece)
+					continue
+				var split := _partition(piece.outline,other.outline)
+				var meeting: PackedVector2Array = split[1]
+				if _area_twice(meeting)<.0003:
+					next.append(piece)
+					continue
+				for outside: PackedVector2Array in split[0]:
+					next.append(_piece(piece,outside))
+				if shared:
+					next.append(_piece(piece,meeting,true))
+			pieces = next
+		result.append_array(pieces)
+	return result
+
+static func _same_lane(a: Dictionary,b: Dictionary) -> bool:
+	var anchor: Vector2 = a.line[0]
+	var heading := anchor.direction_to(a.line[1])
+	var other_a: Vector2 = b.line[0]
+	var other_b: Vector2 = b.line[1]
+	return absf((other_a-anchor).cross(heading))<.12 and absf((other_b-anchor).cross(heading))<.12
+
+static func _partition(subject: PackedVector2Array,mask: PackedVector2Array) -> Array:
+	var outside: Array[PackedVector2Array] = []
+	var remainder := subject
+	var winding := -1.0 if (mask[1]-mask[0]).cross(mask[2]-mask[0])>0.0 else 1.0
+	for i in mask.size():
+		var start := mask[i]
+		var edge := (mask[(i+1)%mask.size()]-start)*winding
+		var piece := _half_plane(remainder,start,-edge)
+		if _area_twice(piece)>.0003:
+			outside.append(piece)
+		remainder = _half_plane(remainder,start,edge)
+		if remainder.size()<3:
+			break
+	return [outside,remainder]
+
+static func _half_plane(points: PackedVector2Array,start: Vector2,edge: Vector2) -> PackedVector2Array:
+	var clipped := PackedVector2Array()
+	for i in points.size():
+		var p := points[i]
+		var q := points[(i+1)%points.size()]
+		var a := edge.cross(p-start)
+		var b := edge.cross(q-start)
+		if a<=0.0:
+			clipped.append(p)
+		if (a<0.0 and b>0.0) or (a>0.0 and b<0.0):
+			clipped.append(p.lerp(q,a/(a-b)))
+	return clipped
+
+static func _area_twice(points: PackedVector2Array) -> float:
+	var area := 0.0
+	for i in range(1,points.size()-1):
+		area += (points[i]-points[0]).cross(points[i+1]-points[0])
+	return absf(area)
+
 static func uv_at(line: Array,p: Vector2) -> Vector2:
 	var a: Vector2 = line[0]
 	var b: Vector2 = line[1]
@@ -73,6 +158,7 @@ static func overlaps(strip: Dictionary, lo: Vector2, hi: Vector2) -> bool:
 static func emit_triangle(surface: SurfaceTool,strip: Dictionary,triangle: PackedVector2Array,
 		heights: Vector3,origin: Vector2,lift: float=DRAW_BIAS,markings: bool=true) -> int:
 	var points: PackedVector2Array = strip.outline
+	var junction: bool = strip.get("junction",false)
 	for i in 3:
 		var a := triangle[i]
 		var edge := triangle[(i+1)%3]-a
@@ -108,7 +194,7 @@ static func emit_triangle(surface: SurfaceTool,strip: Dictionary,triangle: Packe
 			var u := relative.cross(ca)/cross
 			var v := ba.cross(relative)/cross
 			var h := heights.x+(heights.y-heights.x)*u+(heights.z-heights.x)*v
-			_vertex(surface,p,h+lift,origin,uv_at(strip.line,p),markings)
+			_vertex(surface,p,h+lift,origin,uv_at(strip.line,p),markings and not junction,junction)
 			count += 1
 	return count
 
@@ -131,8 +217,8 @@ static func mesh_instance(surface: SurfaceTool,instance_name: String) -> MeshIns
 	deck.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return deck
 
-static func _vertex(surface: SurfaceTool,p: Vector2,y: float,origin: Vector2,uv: Vector2,markings: bool) -> void:
+static func _vertex(surface: SurfaceTool,p: Vector2,y: float,origin: Vector2,uv: Vector2,markings: bool,junction: bool=false) -> void:
 	var at := p-origin
 	surface.set_uv(uv)
-	surface.set_color(Color(1.0,0.0,0.0) if markings else Color.BLACK)
+	surface.set_color(Color(float(markings),float(junction),0.0))
 	surface.add_vertex(Vector3(at.x,y,-at.y))
