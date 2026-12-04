@@ -1114,20 +1114,12 @@ func _tunnel_works(holder: Node3D,key: Vector2i,origin: Vector2) -> void:
 		var data := _tunnels[int(run[0])]
 		Tunnel.append_segment(pieces,surface,origin,data,run[1],run[2],raw,run[3],ground,road,tint)
 		has_cap = has_cap or (float(run[1])>=float(data.roof_first)-0.01 and float(run[2])<=float(data.roof_last)+0.01)
-		for mark: float in [float(data.roof_first),float(data.roof_last)]:
-			if is_equal_approx(float(run[1]),mark):
-				var p: Vector2 = data.a+data.dir*mark
-				var local := p-origin
-				var sign_y := Tunnel.deck(data,mark)+Tunnel.ROOF_HEIGHT-0.68
-				var sign := Label3D.new()
-				sign.text = "ASHFALL  /  TRANSIT BORE"
-				sign.font_size = 42
-				sign.pixel_size = 0.016
-				sign.modulate = Color("#b1fff0")
-				sign.outline_size = 7
-				sign.position = Vector3(local.x,sign_y,-local.y)
-				sign.rotation.y = atan2(-data.dir.x,data.dir.y)+(PI if mark==float(data.roof_last) else 0.0)
-				holder.add_child(sign)
+		# Each sign belongs to the same covered span as its steel fascia,
+		# including when the final portal lies on a detail-tile boundary.
+		if is_equal_approx(float(run[1]),float(data.roof_first)):
+			_tunnel_sign(holder,pieces,origin,data,float(data.roof_first),1.0)
+		if is_equal_approx(float(run[2]),float(data.roof_last)):
+			_tunnel_sign(holder,pieces,origin,data,float(data.roof_last),-1.0)
 	_flush_landscape(holder,pieces,"MountainBore",true)
 	holder.add_child(Road.mesh_instance(road,"BoreRoadway"))
 	if not has_cap:
@@ -1149,6 +1141,29 @@ func _tunnel_works(holder: Node3D,key: Vector2i,origin: Vector2) -> void:
 		var fitted := mesh.create_trimesh_shape()
 		fitted.backface_collision = true
 		_add_prop_collider(body,fitted,Vector3.ZERO)
+
+func _tunnel_sign(holder: Node3D, pieces: RefCounted, origin: Vector2, data: Dictionary, mark: float, facing: float) -> void:
+	var p: Vector2 = data.a+data.dir*mark-origin
+	var center := Vector3(p.x,Tunnel.deck(data,mark)+Tunnel.ROOF_HEIGHT-.68,-p.y)
+	var yaw := atan2(-data.dir.x,data.dir.y)+(PI if facing<0.0 else 0.0)
+	var face := Basis(Vector3.UP,yaw)
+	var outward := face.z
+	var sign := Label3D.new()
+	sign.name = "TransitBoreSign"
+	sign.text = "ASHFALL  /  TRANSIT BORE"
+	sign.font_size = 42
+	sign.pixel_size = 0.016
+	sign.modulate = Color("#b1fff0")
+	sign.outline_size = 7
+	sign.rotation.y = yaw
+	# The header rib projects .575 m past the mouth and used to crop
+	# the lettering's top edge. Mount the face ahead of it, with a
+	# thin backplate tied into the rib; do not hang physics in the lane.
+	sign.position = center+outward*.81
+	var width := ThemeDB.fallback_font.get_string_size(sign.text,HORIZONTAL_ALIGNMENT_LEFT,-1,sign.font_size).x*sign.pixel_size
+	pieces.put(center+outward*.61,Vector3(width+.50,.94,.36),face,Color("#26343a"),false,false)
+	holder.add_child(sign,true)
+
 
 func _round_road(raw: Array) -> Array:
 	var points: Array[Vector2] = []

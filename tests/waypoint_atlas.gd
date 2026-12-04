@@ -2,6 +2,7 @@ extends SceneTree
 
 const Atlas := preload("res://scripts/basin_atlas.gd")
 const World := preload("res://scripts/open_world.gd")
+const Route := preload("res://scripts/atlas_route.gd")
 var failures := 0
 var travels: Array[StringName] = []
 
@@ -31,6 +32,17 @@ func click_at(atlas: Control, button := MOUSE_BUTTON_LEFT) -> bool:
 	return atlas.handle_atlas_input(event)
 
 func _run() -> void:
+	var first := PackedVector2Array([Vector2(0,0),Vector2(22,10),Vector2(100,10)])
+	var last := PackedVector2Array([Vector2(105,15),Vector2(155,15),Vector2(180,25)])
+	var roads := {Vector2i(0,1):first,Vector2i(1,2):last,
+		Vector2i(0,2):PackedVector2Array([Vector2(0,0),Vector2(-90,-90),Vector2(180,25)])}
+	var suggestion := Route.suggest(roads,Vector2(45,13),2,3)
+	expect(suggestion.size()==2 and suggestion[0]==PackedVector2Array([Vector2(45,10),Vector2(100,10)])
+		and suggestion[1]==last,"route joins at the nearest course and follows shorter authored road spans without drawing an invented connector")
+	var toward_start := Route.suggest(roads,Vector2(45,13),0,3)
+	expect(toward_start.size()==1 and toward_start[0]==PackedVector2Array([Vector2(45,10),Vector2(22,10),Vector2(0,0)]),
+		"the same course can be previewed backwards toward the closer destination")
+	expect(Route.suggest(roads,Vector2(45,13),3,4).is_empty(),"an isolated landmark does not generate a bogus road route")
 	var atlas := Atlas.new()
 	atlas.size = Vector2(1152,648)
 	root.add_child(atlas)
@@ -98,8 +110,15 @@ func _run() -> void:
 	atlas._gui_input(tap)
 	expect(atlas.navigation_pin.is_equal_approx(colony) and atlas.navigation_pin_title=="Farlight Colony"
 		and atlas._cursor==tap.position and travels.size()==2,"a first tap snaps a named landmark pin, never an accidental fast travel")
+	atlas._update_route_preview(World.HUB_MAP,atlas._map_rect())
+	expect(atlas._route_preview.size()>1,"a real Farlight pin previews actual Basin road spans from Meridian")
+	atlas._update_route_preview(colony+Vector2(12,0),atlas._map_rect())
+	expect(atlas._route_preview.is_empty(),"arrival stops highlighting an unnecessary route")
+	atlas._update_route_preview(World.HUB_MAP,atlas._map_rect())
 	atlas._gui_input(tap)
 	expect(not atlas.navigation_pin.is_finite() and atlas.navigation_pin_title.is_empty(),"tapping the landmark again clears its name and pin")
+	atlas._update_route_preview(World.HUB_MAP,atlas._map_rect())
+	expect(atlas._route_preview.is_empty(),"clearing the landmark removes its road preview")
 	tap.position = relay_px
 	atlas._gui_input(tap)
 	expect(travels==[&"online",&"online",&"nearby"],"tapping the exact unlocked relay still travels")

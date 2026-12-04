@@ -3,6 +3,7 @@ extends Control
 
 signal travel_requested(id: StringName)
 const World = preload("res://scripts/open_world.gd")
+const RoadRoute = preload("res://scripts/atlas_route.gd")
 const MAP_SIZE := 96
 const MAP_SAMPLE_BUDGET_US := 2600
 const INK := Color("#ece9fd")
@@ -36,6 +37,13 @@ var _last_draw_position := Vector3.INF
 var _last_draw_forward := Vector3.INF
 var navigation_pin := Vector2.INF
 var navigation_pin_title := ""
+var _pinned_site := -1
+var _route_preview_site := -2
+var _route_preview_origin := Vector2.INF
+var _route_preview_rect := Rect2()
+var _route_preview_count := -1
+var _route_preview_near := false
+var _route_preview: Array[PackedVector2Array] = []
 var travel_loading := false
 
 
@@ -163,11 +171,13 @@ func _pin_at(pointer: Vector2,waypoint := -1,site := -1) -> void:
 	else:
 		navigation_pin = destination
 		navigation_pin_title = title
+		_pinned_site = site
 	queue_redraw()
 
 func _clear_pin() -> void:
 	navigation_pin = Vector2.INF
 	navigation_pin_title = ""
+	_pinned_site = -1
 
 
 func _pointer_action(pointer: Vector2, pin_only: bool) -> void:
@@ -335,6 +345,26 @@ func _rebuild_routes(map: Rect2) -> void:
 	var outlet := World.HUB_MAP+World.HUB_ROAD_OUTLET
 	_route_paths.append(PackedVector2Array([_screen(outlet,map),_screen(outlet+Vector2(0.0,72.0),map)]))
 
+func _update_route_preview(player_at: Vector2,map: Rect2) -> void:
+	var count: int = terrain._road_courseways.size()
+	var near := player_at.distance_squared_to(navigation_pin)<30.0*30.0
+	if _route_preview_site==_pinned_site and _route_preview_rect==map and _route_preview_count==count \
+			and near==_route_preview_near and (_pinned_site<0 or player_at.distance_squared_to(_route_preview_origin)<65.0*65.0):
+		return
+	_route_preview.clear()
+	_route_preview_site = _pinned_site
+	_route_preview_origin = player_at
+	_route_preview_rect = map
+	_route_preview_count = count
+	_route_preview_near = near
+	if _pinned_site<0 or near:
+		return
+	for route: PackedVector2Array in RoadRoute.suggest(terrain._road_courseways,player_at,_pinned_site,World.POIS.size()):
+		var line := PackedVector2Array()
+		for p: Vector2 in route:
+			line.append(_screen(p,map))
+		_route_preview.append(line)
+
 func _fit_text(font: Font, label: String, width: float, point_size: int) -> String:
 	if font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,point_size).x<=width:
 		return label
@@ -354,6 +384,7 @@ func _draw() -> void:
 	var map := _map_rect()
 	var side := map.size.x
 	var ui := _ui_scale()
+	var player_at := Vector2(actor.global_position.x,World.NORTH-actor.global_position.z)
 	var target := Vector2i(_keyboard_selection,-1) if _keyboard_selection>=0 else _pointer_target(_cursor)
 	draw_rect(Rect2(Vector2.ZERO, size), Color("#09141d8e"))
 	draw_rect(map.grow(10), Color("#101f28"))
@@ -373,6 +404,10 @@ func _draw() -> void:
 		_rebuild_routes(map)
 	for line: PackedVector2Array in _route_paths:
 		draw_polyline(line,Color("#d9d4b4ab"),1.4*ui,true)
+	_update_route_preview(player_at,map)
+	for line: PackedVector2Array in _route_preview:
+		draw_polyline(line,Color("#342147d8"),5.0*ui,true)
+		draw_polyline(line,PIN,2.25*ui,true)
 	for index: int in World.FORT_IDS:
 		var area := _screen_area(terrain.fort_bounds(index),map)
 		draw_rect(area,Color("#9b654a41"))
@@ -388,7 +423,6 @@ func _draw() -> void:
 		draw_circle(exit,2.2*ui,AQUA,true,-1,true)
 	var nearest := ""
 	var nearest_distance := INF
-	var player_at := Vector2(actor.global_position.x, World.NORTH - actor.global_position.z)
 	if side/ui >= 420.0:
 		var region: String = World.REGION_NAMES[int(terrain.biome_at(player_at))]
 		draw_string(font, Vector2(map.end.x - 155.0, map.position.y - 20.0), region, HORIZONTAL_ALIGNMENT_RIGHT, 159, 12, ANOMALY)
@@ -514,9 +548,11 @@ func _draw_waypoints(map: Rect2,font: Font,target: Vector2i) -> void:
 		var site: Array = World.POIS[target.y]
 		var kind := "FORTRESS" if target.y in World.FORT_IDS else ("SETTLEMENT" if site[2]=="village" else str(site[2]).to_upper())
 		var pinned := navigation_pin.distance_to(site[1])<1.0
-		_draw_target_card(map,font,str(site[0]),kind+(" · SELECT AGAIN TO CLEAR" if pinned else " · SELECT TO PIN"),PIN if pinned else INK)
+		var help := (("ROAD ROUTE" if not _route_preview.is_empty() else "PINNED")+" · SELECT AGAIN TO CLEAR") if pinned else kind+" · SELECT TO PIN"
+		_draw_target_card(map,font,str(site[0]),help,PIN if pinned else INK)
 	elif not navigation_pin_title.is_empty():
-		_draw_target_card(map,font,navigation_pin_title,"PINNED · SELECT PIN AGAIN TO CLEAR",PIN)
+		_draw_target_card(map,font,navigation_pin_title,
+			"ROAD ROUTE · SELECT AGAIN TO CLEAR" if not _route_preview.is_empty() else "PINNED · SELECT PIN AGAIN TO CLEAR",PIN)
 	elif not _waypoints.is_empty():
 		var left := maxf(8.0,map.position.x-9.0)
 		var help_size := roundi(12*ui)

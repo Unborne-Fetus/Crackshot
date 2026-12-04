@@ -1,0 +1,120 @@
+extends RefCounted
+## A map preview, not a promise about currently open gates or off-road ground.
+## Use the indexed courseways as separate spans; never invent short lines
+## through a village or fortress to join two road ends.
+
+static func suggest(roads: Dictionary,origin: Vector2,goal: int,site_count: int) -> Array[PackedVector2Array]:
+	var none: Array[PackedVector2Array] = []
+	if goal<0 or goal>=site_count or not origin.is_finite():
+		return none
+	var edges: Array[Dictionary] = []
+	var links := []
+	for i in site_count:
+		links.append([])
+	for pair: Vector2i in roads:
+		if mini(pair.x,pair.y)<0 or maxi(pair.x,pair.y)>=site_count:
+			continue
+		var points: PackedVector2Array = roads[pair]
+		if points.size()<2:
+			continue
+		var length := 0.0
+		for j in range(1,points.size()):
+			length += points[j-1].distance_to(points[j])
+		if length<=.01:
+			continue
+		links[pair.x].append(edges.size())
+		links[pair.y].append(edges.size())
+		edges.append({"sites":pair,"points":points,"length":length})
+	var costs := PackedFloat64Array()
+	var next_edge := PackedInt32Array()
+	var seen := PackedByteArray()
+	costs.resize(site_count)
+	next_edge.resize(site_count)
+	seen.resize(site_count)
+	costs.fill(INF)
+	next_edge.fill(-1)
+	costs[goal] = 0.0
+	for step in site_count:
+		var from := -1
+		var best := INF
+		for i in site_count:
+			if seen[i]==0 and costs[i]<best:
+				best = costs[i]
+				from = i
+		if from<0:
+			break
+		seen[from] = 1
+		for edge_id: int in links[from]:
+			var edge := edges[edge_id]
+			var pair: Vector2i = edge.sites
+			var to := pair.y if pair.x==from else pair.x
+			var cost: float = best+edge.length
+			if cost<costs[to]:
+				costs[to] = cost
+				next_edge[to] = edge_id
+	# Start where the player can enter the nearest usable connection, not
+	# at the nearest named town (which could be behind them on the road).
+	var nearest := INF
+	var remaining := INF
+	var ingress_edge := -1
+	var ingress_segment := 0
+	var ingress_at := Vector2.ZERO
+	var ingress_to := -1
+	for e in edges.size():
+		var edge := edges[e]
+		var pair: Vector2i = edge.sites
+		if is_inf(costs[pair.x]) and is_inf(costs[pair.y]):
+			continue
+		var points: PackedVector2Array = edge.points
+		var station := 0.0
+		for j in range(1,points.size()):
+			var a := points[j-1]
+			var b := points[j]
+			var length := a.distance_to(b)
+			if length<=.001:
+				continue
+			var on_road := Geometry2D.get_closest_point_to_segment(origin,a,b)
+			var distance := origin.distance_to(on_road)
+			var along := station+a.distance_to(on_road)
+			station += length
+			var toward_a := costs[pair.x]+along
+			var toward_b: float = costs[pair.y]+edge.length-along
+			var cost := minf(toward_a,toward_b)
+			if distance<nearest-.01 or (absf(distance-nearest)<=.01 and cost<remaining):
+				nearest = distance
+				remaining = cost
+				ingress_edge = e
+				ingress_segment = j
+				ingress_at = on_road
+				ingress_to = pair.x if toward_a<toward_b else pair.y
+	if ingress_edge<0:
+		return none
+	var result: Array[PackedVector2Array] = []
+	var initial: Dictionary = edges[ingress_edge]
+	var initial_sites: Vector2i = initial.sites
+	var initial_points: PackedVector2Array = initial.points
+	var start := PackedVector2Array([ingress_at])
+	if ingress_to==initial_sites.x:
+		for j in range(ingress_segment-1,-1,-1):
+			_append_distinct(start,initial_points[j])
+	else:
+		for j in range(ingress_segment,initial_points.size()):
+			_append_distinct(start,initial_points[j])
+	if start.size()>1:
+		result.append(start)
+	var at := ingress_to
+	for step in site_count:
+		if at==goal or next_edge[at]<0:
+			break
+		var edge := edges[next_edge[at]]
+		var pair: Vector2i = edge.sites
+		var points: PackedVector2Array = edge.points.duplicate()
+		if at==pair.y:
+			points.reverse()
+		result.append(points)
+		at = pair.y if at==pair.x else pair.x
+	return result
+
+static func _append_distinct(path: PackedVector2Array,point: Vector2) -> void:
+	if path[-1].distance_squared_to(point)>.000001:
+		path.append(point)

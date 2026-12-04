@@ -71,6 +71,49 @@ func _verify_road_grade(world: Node3D) -> void:
 	expect(highest<ROAD.DRAW_BIAS-.018,"the terrain stays below the road at grade breaks and overlapping cuts")
 	print("ASPHALT GRADE ",samples," samples; peak protrusion ",highest," m")
 
+func _verify_portal_signs(world: Node3D) -> void:
+	var clear := 0
+	var probes := 0
+	var portals := 0
+	for data: Dictionary in world._tunnels:
+		for end: float in [float(data.roof_first),float(data.roof_last)]:
+			var dir := 1.0 if end==float(data.roof_first) else -1.0
+			var outward := Vector3(-data.dir.x,0.0,data.dir.y)*dir
+			var side := Vector3(data.cross.x,0.0,-data.cross.y)
+			var mouth := _point(data,end,TUNNEL.ROOF_HEIGHT-.68)
+			var sign: Label3D
+			# An exact portal can fall in a neighboring tile from its first
+			# or last covered span; stream that actual owner.
+			for offset: float in [-8.0,0.0,8.0,12.0,25.0,40.0]:
+				var at := mouth+outward*offset
+				world._ensure_chunk(world._cell(Vector2(at.x,WORLD.NORTH-at.z)))
+			for holder: Node3D in world.chunks.values():
+				for child: Node in holder.get_children():
+					if child is Label3D and child.text=="ASHFALL  /  TRANSIT BORE" and child.global_position.distance_to(mouth)<1.2:
+						sign = child
+						break
+			expect(is_instance_valid(sign),"each visible bore fascia owns a real approach sign")
+			if not is_instance_valid(sign):
+				continue
+			portals+=1
+			expect(sign.global_basis.z.dot(outward)>.999,"both signs face approaching vehicles")
+			await physics_frame
+			await physics_frame
+			var bounds := sign.get_aabb()
+			expect(bounds.size.x>5.0 and bounds.size.y>.5,"real sign glyph AABB is available")
+			var ink := bounds.get_center()
+			for distance: float in [12.0,25.0,40.0]:
+				for lateral: float in [-2.4,0.0,2.4]:
+					var eye := mouth+outward*distance+side*lateral
+					eye.y = world._rendered_height(Vector2(eye.x,WORLD.NORTH-eye.z))+1.65
+					for y: float in [-.44,0.0,.44]:
+						for x: float in [-.40,0.0,.40]:
+							var glyph := ink+Vector3(bounds.size.x*x,bounds.size.y*y,0.0)
+							probes+=1
+							clear += int(_hit(world,eye,sign.to_global(glyph)).is_empty())
+	expect(clear==probes and portals==world._tunnels.size()*2,"the fascia must not mask any letter height from either lane on the approach")
+	print("PORTAL SIGN SIGHTLINES ",clear," / ",probes," across ",portals," mouths")
+
 func _run() -> void:
 	var world := WORLD.new()
 	root.add_child(world)
@@ -165,6 +208,7 @@ func _run() -> void:
 	Input.action_release("move_forward")
 	Input.action_release("sprint")
 	expect(advanced>=float(data.length)+6.0,"player walks through both open portals without teleport: %.1f/%.1fm"%[advanced,data.length])
+	await _verify_portal_signs(world)
 	if failures==0:
 		print("CRACKSHOT TUNNEL PASS: playable mountain crossing, portals, blocking roof, firm deck, flush road welds and paint, fitted portal returns and grounded cap rims")
 	player.queue_free()

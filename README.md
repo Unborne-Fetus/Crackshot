@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 78 (v0.78.0)
+
+- Pin a named landmark to preview a route along the mapped road connections from your nearest approach. No new pavement or fast travel is implied.
+- Tunnel labels sit in front of the structural lip so they stay visible on approach. Grades, pavement and collision are unchanged.
+- Black Halo's Moonspindle trees have arched branches and open lantern-like seed cages, with fewer triangles and the same trunk collision.
+
 ## Field Test 77 (v0.77.0)
 
 - The navigation HUD shows the pinned place's name and scales up in portrait. On a bike, directions follow the bike's heading rather than free look.

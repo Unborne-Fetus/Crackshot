@@ -109,17 +109,21 @@ func canopy(kind: int, material: Material) -> Mesh:
 				var end := d*.105+Vector3.UP*(.74+float(j)*.09)
 				_tube(mesh,d*.04+Vector3.UP*.19,end,.021,.010,STEM[kind],TIP[kind],5)
 				_tube(mesh,end-Vector3.UP*.045,end+Vector3.UP*.08,.045,.013,LEAF[kind],TIP[kind],5)
-		5: # Spindle stalks with bowed branches carrying three tiers of pods.
+		5: # Moonspindles carry pendulous, open seed cages like hanging astrolabes.
 			_trunk(mesh,proxy,Vector3(.08,.30,.04),Vector3(-.07,.77,.03),.078,kind)
 			for i in 5:
-				var d := _radial(i,5,.27)
-				var joint := Vector3(.00,.36+float(i%3)*.12,.025)
-				var elbow := joint+d*.23+Vector3.UP*.22
-				var tip := elbow+d*.16-Vector3.UP*.025
-				_tube(mesh,joint,elbow,.035,.018,BARK[kind],STEM[kind],5)
-				_tube(mesh,elbow,tip,.018,.012,STEM[kind],TIP[kind],5)
-				_pod(mesh,tip,.105+float(i%2)*.025,.15,kind)
-			_pod(mesh,Vector3(-.07,.92,.03),.13,.18,kind)
+				var d := _radial(i,5,.33+.14*sin(i*3.9))
+				var side := d.cross(Vector3.UP)
+				var y: float = [.36,.60,.49,.69,.43][i]
+				var joint := Vector3(lerpf(.07,-.04,(y-.30)/.47),y,.035)
+				var elbow := joint+d*(.15+.031*(i%2))+Vector3.UP*.14
+				var tip := elbow+d*(.14+.05*float(i%3))+Vector3.UP*.055+side*(.04*sin(i*2.7))
+				_spindle_arm(mesh,joint,elbow,tip)
+				var length: float = [.30,.33,.23,.34,.27][i]
+				_seed_cage(mesh,tip,tip+Vector3.DOWN*length+d*.044,
+					.109+.018*float(i%3),side,true)
+			_seed_cage(mesh,Vector3(-.074,.76,.031),Vector3(-.132,1.02,.028),.135,
+				Vector3(.72,0,.69),false)
 	var fixture := proxy.commit()
 	trunks.append(fixture.get_faces())
 	return _finish(mesh,material)
@@ -319,6 +323,55 @@ func _filter_crown(s: SurfaceTool,origin: Vector3,axis: Vector3,foot: float,
 		_triangle(s,rings[1][n],rings[2][n],rings[2][i],wax,next_high,high)
 		_triangle(s,rings[2][n],rings[3][i],rings[2][i],next_high,throat,high)
 		_triangle(s,rings[2][n],rings[3][n],rings[3][i],next_high,throat,throat)
+
+func _spindle_arm(s: SurfaceTool,base: Vector3,elbow: Vector3,tip: Vector3) -> void:
+	var dirs := [(elbow-base).normalized(),(tip-base).normalized(),(tip-elbow).normalized()]
+	var centers := [base,elbow,tip]
+	var radii := [.042,.029,.012]
+	var shades := [BARK[5],STEM[5],LEAF[5]]
+	var rings: Array[PackedVector3Array] = []
+	for row in 3:
+		var basis := Basis(Quaternion(Vector3.UP,dirs[row]))
+		var ring := PackedVector3Array()
+		for i in 4:
+			ring.append((centers[row] as Vector3)+basis*_radial(i,4,.28)*float(radii[row]))
+		rings.append(ring)
+	for row in 2:
+		for i in 4:
+			var n := (i+1)%4
+			_triangle(s,rings[row][i],rings[row][n],rings[row+1][i],shades[row],shades[row],shades[row+1])
+			_triangle(s,rings[row][n],rings[row+1][n],rings[row+1][i],shades[row],shades[row+1],shades[row+1])
+
+func _seed_cage(s: SurfaceTool,hinge: Vector3,tail: Vector3,width: float,
+		span: Vector3,has_seed: bool) -> void:
+	# Crossed ribs leave real negative space even in silhouette. Four ribs
+	# share tiny welds at either end: no alpha tests or transparent draw passes.
+	var axis := (tail-hinge).normalized()
+	var across := span.slide(axis).normalized()
+	var away := axis.cross(across).normalized()
+	var mid := hinge.lerp(tail,.47)
+	var root_oxide := Color("#5d647d")
+	var rind := Color("#a3aac6")
+	var umber := Color("#7f698d")
+	for ray: Vector3 in [across,away,-across,-away]:
+		var normal := ray.cross(axis)
+		var shoulder := hinge.lerp(tail,.28)+ray*width*.84
+		var hip := hinge.lerp(tail,.64)+ray*width*.96
+		var a := shoulder-normal*width*.15
+		var b := shoulder+normal*width*.15+ray*width*.22
+		var c := hip-normal*width*.10
+		var d := hip+normal*width*.10+ray*width*.16
+		_triangle(s,hinge,a,b,root_oxide,umber,rind)
+		_triangle(s,a,c,b,umber,root_oxide,rind)
+		_triangle(s,b,c,d,rind,root_oxide,rind)
+		_triangle(s,c,tail,d,root_oxide,umber,rind)
+	if has_seed:
+		# Internal seed is shaped as two crossed nacre slivers.
+		var a := hinge.lerp(tail,.14)
+		var b := hinge.lerp(tail,.83)
+		for ray: Vector3 in [across,away]:
+			_triangle(s,a,mid-ray*width*.29,b,TIP[5],rind,umber)
+			_triangle(s,a,b,mid+ray*width*.32,TIP[5],umber,rind)
 
 func _pod(s: SurfaceTool,at: Vector3,radius: float,height: float,kind: int) -> void:
 	_tube(s,at-Vector3.UP*height*.55,at,radius*.20,radius,BARK[kind],LEAF[kind],6)
