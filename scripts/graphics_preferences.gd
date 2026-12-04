@@ -1,15 +1,15 @@
 extends RefCounted
 ## Only presentation settings, persisted independently from campaign data.
-const KEYS := [&"resolution",&"distance",&"shadows",&"mirrors",&"ground_foliage",&"camera_motion"]
-const DEFAULTS := {&"resolution":0,&"distance":0,&"shadows":0,&"mirrors":1,&"ground_foliage":0,&"camera_motion":1}
-const LIMITS := {&"resolution":4,&"distance":3,&"shadows":2,&"mirrors":1,&"ground_foliage":2,&"camera_motion":1}
+const KEYS := [&"resolution",&"distance",&"shadows",&"mirrors",&"ground_foliage",&"edge_smoothing",&"camera_motion"]
+const DEFAULTS := {&"resolution":0,&"distance":0,&"shadows":0,&"mirrors":1,&"ground_foliage":0,&"edge_smoothing":0,&"camera_motion":1}
+const LIMITS := {&"resolution":4,&"distance":3,&"shadows":2,&"mirrors":1,&"ground_foliage":2,&"edge_smoothing":1,&"camera_motion":1}
 const SCALES := [1.0,.60,.75,.90,1.0]
 const PROFILE_NAMES := ["Automatic","Performance","Balanced","Detail","Custom"]
 const CUSTOM_PROFILE := 4
 const RENDER_KEYS := [&"resolution",&"distance",&"shadows",&"mirrors",&"ground_foliage"]
 
 static func profile(id: int,native_windows: bool) -> Dictionary:
-	# Camera motion is an accessibility preference, not a quality setting.
+	# Keep camera motion and the optional desktop anti-aliasing pass independent.
 	match id:
 		0: return {&"resolution":0,&"distance":0,&"shadows":0,&"mirrors":1,&"ground_foliage":0}
 		1: return {&"resolution":2,&"distance":1,&"shadows":1,&"mirrors":0,&"ground_foliage":2}

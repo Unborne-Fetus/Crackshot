@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 89 (v0.89.0)
+
+- The desktop Graphics menu offers optional 4× edge smoothing for 3D silhouettes. Existing settings stay off unless enabled; quality presets leave the choice alone. The HUD and web rendering are unchanged.
+
 ## Field Test 88 (v0.88.0)
 
 - Options → Graphics includes Full, Reduced and Sparse ground foliage. Only small decorative plants change; terrain, solid trees, and progress are unaffected.

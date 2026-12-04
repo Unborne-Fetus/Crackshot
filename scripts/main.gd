@@ -1677,6 +1677,14 @@ func _apply_render_scale() -> void:
 	else:
 		get_viewport().scaling_3d_scale = GRAPHICS.SCALES[choice]
 
+func _apply_edge_smoothing() -> void:
+	# Leave the web renderer and the 2D HUD on their existing paths.
+	var viewport := get_viewport()
+	var selected := int(_graphics[&"edge_smoothing"])==1 and not OS.has_feature("web")
+	var quality := Viewport.MSAA_4X if selected else Viewport.MSAA_DISABLED
+	if viewport.msaa_3d!=quality:
+		viewport.msaa_3d = quality
+
 func _apply_graphics() -> void:
 	var native := _windows_graphics()
 	var distance := int(_graphics[&"distance"])
@@ -1691,9 +1699,12 @@ func _apply_graphics() -> void:
 	_browser_quality.suspend()
 	_browser_timer = 0.0
 	_apply_render_scale()
+	_apply_edge_smoothing()
 
 func _graphics_changed(index: int,key: StringName) -> void:
 	var value := GRAPHICS.normalize(key,index)
+	if key==&"edge_smoothing" and OS.has_feature("web"):
+		return
 	if _graphics.get(key)==value:
 		return
 	_graphics[key] = value
@@ -1706,6 +1717,8 @@ func _sync_graphics_choices() -> void:
 		var shown := int(_graphics[key])
 		if key==&"distance" and shown==3 and not native:
 			shown = 2
+		if key==&"edge_smoothing" and OS.has_feature("web"):
+			shown = 0
 		graphics_controls[key].select(shown)
 	graphics_profile.select(GRAPHICS.matching_profile(_graphics,native))
 
@@ -2065,7 +2078,7 @@ func _build_graphics_options() -> void:
 	graphics_profile = OptionButton.new()
 	graphics_profile.name = "GraphicsProfile"
 	graphics_profile.accessibility_name = "Graphics quality preset"
-	graphics_profile.tooltip_text = "Change rendering quality together. Camera motion is kept."
+	graphics_profile.tooltip_text = "Change rendering quality together. Camera motion and edge smoothing are kept."
 	graphics_card.add_child(graphics_profile)
 	for title: String in GRAPHICS.PROFILE_NAMES:
 		graphics_profile.add_item(title)
@@ -2077,6 +2090,7 @@ func _build_graphics_options() -> void:
 		["SUN SHADOWS",["Platform default","Off","On"]],
 		["BIKE MIRRORS",["Off","Live"]],
 		["GROUND FOLIAGE",["Full","Reduced","Sparse"]],
+		["EDGE SMOOTHING",["Off","4× MSAA"]],
 		["CAMERA MOTION",["Reduced","Standard"]],
 	]
 	for i in GRAPHICS.KEYS.size():
@@ -2097,6 +2111,9 @@ func _build_graphics_options() -> void:
 			button.set_item_tooltip(3,"Extended terrain is for the Windows executable.")
 		if key==&"ground_foliage":
 			button.tooltip_text = "Draw fewer small plants without changing solid trees or the map."
+		if key==&"edge_smoothing":
+			button.disabled = OS.has_feature("web")
+			button.tooltip_text = "Available in the desktop build." if button.disabled else "Smooth jagged 3D outlines. Uses more GPU power; turn off if frames drop."
 		graphics_card.add_child(button)
 		_place(button,Vector2(245,y),Vector2(223,34))
 		button.item_selected.connect(_graphics_changed.bind(key))
@@ -2121,8 +2138,9 @@ func _layout_graphics_for(visible_size: Vector2) -> void:
 	if not is_instance_valid(graphics_card):
 		return
 	var portrait := visible_size.y>visible_size.x
-	var height := 612.0 if portrait else 440.0
 	var stride := 64.0 if portrait else 42.0
+	var extra := stride*maxi(0,GRAPHICS.KEYS.size()-6)
+	var height := (612.0 if portrait else 440.0)+extra
 	var row_height := 61.0 if portrait else 34.0
 	var factor := clampf(minf(visible_size.x*.92/500.0,visible_size.y*.92/height),1.0,2.15) if portrait else 1.0
 	_dock(graphics_card,Vector2(.5,.5),Vector2(-250,-height*.5),Vector2(500,height))
@@ -2145,9 +2163,9 @@ func _layout_graphics_for(visible_size: Vector2) -> void:
 		_place(label,Vector2(30,y+(16 if portrait else 6)),Vector2(206,28))
 		_place(control,Vector2(245,y),Vector2(223,row_height))
 	graphics_feedback.add_theme_font_size_override("font_size",16 if portrait else 13)
-	var feedback_y := 487 if portrait else 342
+	var feedback_y := (487.0 if portrait else 342.0)+extra
 	_place(graphics_feedback,Vector2(30,feedback_y),Vector2(440,31))
-	var foot := 535 if portrait else 375
+	var foot := (535.0 if portrait else 375.0)+extra
 	var foot_height := 61 if portrait else 43
 	_place(graphics_card.get_node("GraphicsDefaults"),Vector2(29,foot),Vector2(211,foot_height))
 	_place(graphics_card.get_node("GraphicsBack"),Vector2(257,foot),Vector2(212,foot_height))

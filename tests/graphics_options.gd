@@ -73,6 +73,9 @@ func _run() -> void:
 	choose(g,&"mirrors",0)
 	choose(g,&"ground_foliage",2)
 	choose(g,&"camera_motion",0)
+	choose(g,&"edge_smoothing",1)
+	check(root.msaa_3d==Viewport.MSAA_4X and root.msaa_2d==Viewport.MSAA_DISABLED,
+		"desktop smoothing affects only the 3D viewport")
 	check(g.graphics_profile.selected==1,"matching manual renderer choices show the performance preset despite reduced motion")
 	var visible := 0
 	for batch in existing:
@@ -124,20 +127,23 @@ func _run() -> void:
 	check(g._graphics==saved and is_equal_approx(root.scaling_3d_scale,.75)
 		and g.graphics_profile.selected==1 and not g.bike_view._mirrors_enabled and not g.arena._key_light.shadow_enabled,
 		"fresh scene instance restores the chosen effects")
+	check(saved[&"edge_smoothing"]==1 and root.msaa_3d==Viewport.MSAA_4X,
+		"smoothing persists independently on a fresh launch")
 	g.options_button.pressed.emit()
 	g.graphics_open.pressed.emit()
 	g.graphics_profile.select(2)
 	g.graphics_profile.item_selected.emit(2)
 	check(g._graphics[&"distance"]==2 and is_equal_approx(root.scaling_3d_scale,.90)
-		and g._graphics[&"ground_foliage"]==1 and not g.player.camera_motion and Graphics.read(stub+".graphics")[&"camera_motion"]==0,
+		and g._graphics[&"ground_foliage"]==1 and root.msaa_3d==Viewport.MSAA_4X and not g.player.camera_motion and Graphics.read(stub+".graphics")[&"camera_motion"]==0,
 		"Balanced applies and saves together without resetting reduced camera motion")
 	g.graphics_card.get_node("GraphicsDefaults").pressed.emit()
 	check(g._graphics==Graphics.DEFAULTS and Graphics.read(stub+".graphics")==Graphics.DEFAULTS
-		and is_equal_approx(root.scaling_3d_scale,1.0),"reset restores and saves platform defaults")
+		and is_equal_approx(root.scaling_3d_scale,1.0) and root.msaa_3d==Viewport.MSAA_DISABLED,"reset restores and saves platform defaults")
 	g.free()
 	var junk := ConfigFile.new()
 	junk.set_value(&"graphics",&"distance",99)
 	junk.set_value(&"graphics",&"shadows","on")
+	junk.set_value(&"graphics",&"edge_smoothing",99)
 	junk.save(stub+".graphics")
 	check(Graphics.read(stub+".graphics")==Graphics.DEFAULTS,"malformed preference cannot increase rendering cost unexpectedly")
 	DirAccess.remove_absolute(stub+".graphics")
