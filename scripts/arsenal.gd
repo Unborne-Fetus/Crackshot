@@ -125,6 +125,12 @@ var _melee_input_retry := 0.0
 var _aerial_start := Vector3.ZERO
 var _aerial_landing := Vector3.ZERO
 var _aerial_blocked := false
+const TRAVERSAL_VIEW = preload("res://scripts/traversal_view.gd")
+var _motion_beat: StringName = &""
+var _motion_time := 0.0
+var _motion_force := 0.0
+var _motion_lean := 0.0
+var _gait_clock := 0.0
 const CLIMB_POSE = preload("res://scripts/climb_pose.gd")
 var _climb_phase := .24
 var _climb_blend := 0.0
@@ -181,6 +187,8 @@ var _sound_random := RandomNumberGenerator.new()
 
 func setup(player: CharacterBody3D, camera: Camera3D) -> void:
 	_actor = player
+	if player.has_signal(&"traversal_motion"):
+		player.connect(&"traversal_motion",_play_traversal_motion)
 	_camera = camera
 	_view = Node3D.new()
 	_view.name = "WeaponHands"
@@ -298,6 +306,8 @@ func select_weapon(index: int) -> void:
 	_shot_pose = 0.0
 	_empty_notice = 0.0
 	_show_slot()
+	if active and not input_suspended and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED:
+		_play_sound(&"equip",1.03 if index==PISTOL_SLOT else 0.87,-24.0)
 
 func cycle_weapon(step: int) -> void:
 	select_weapon(posmod(slot + step, WEAPONS.size()))
@@ -359,7 +369,18 @@ func tick_timers(delta: float) -> void:
 	_empty_notice = maxf(_empty_notice - delta, 0.0)
 	_shot_pose = maxf(_shot_pose - delta * float(VIEW_RETURN[slot]), 0.0)
 	if _reload_remaining > 0.0:
+		var before_reload := _reload_remaining
 		_reload_remaining = maxf(_reload_remaining - delta, 0.0)
+		if _reload_slot>=0:
+			var full := float(WEAPONS[_reload_slot]["reload"])
+			if _reload_slot==0 and before_reload>full*0.648 and _reload_remaining<=full*0.648:
+				_play_sound(&"shell_seat",1.06,-18.0)
+			var seat := full*float([0.43,0.34,0.37,0.31][_reload_slot])
+			if before_reload>seat and _reload_remaining<=seat:
+				_play_sound(&"seat",1.20 if _reload_slot==PISTOL_SLOT else 0.90,-16.0)
+			var close := full*float([0.05,0.085,0.105,0.062][_reload_slot])
+			if before_reload>close and _reload_remaining<=close:
+				_play_sound(&"close_action",0.82 if _reload_slot==3 else 1.03,-18.0)
 		if _reload_remaining == 0.0 and _reload_slot >= 0:
 			magazines[_reload_slot] = int(WEAPONS[_reload_slot]["capacity"])
 			if _reload_slot==0 and not _reward_active(&"rocket"):
@@ -512,7 +533,7 @@ func _process(delta: float) -> void:
 	var chest: float = smoothstep(0.0, 1.0, _sprint_blend)
 	if _viewmodel_rigs.size() > slot:
 		var rig: Dictionary = _viewmodel_rigs[slot]
-		_model_artist.apply_pose(rig, reload_fraction, loading, _shot_pose)
+		_model_artist.apply_pose(rig,reload_fraction,loading,_shot_pose,1.0-clampf(_equip_remaining/0.13,0.0,1.0))
 		_barrel_end.position = _model_artist.apply_form(rig, _reward_form(), _shot_pose)
 		if slot==0 and not loading and not _reward_active(&"rocket") and not is_super_handling() and _shotgun_pump_remaining>0.0:
 			_model_artist.apply_pump(rig,1.0-_shotgun_pump_remaining/SHOTGUN_PUMP_TIME)
@@ -522,24 +543,54 @@ func _process(delta: float) -> void:
 	var bob_intensity: float = 0.0
 	if is_instance_valid(_actor):
 		bob_intensity = clampf(Vector2(_actor.velocity.x, _actor.velocity.z).length() * 0.0019, 0.0, 0.020)
-	var t: float = Time.get_ticks_msec() * 0.012
+	# Distance-driven gear sway uses the feet's cycle. Holding still, pause,
+	# and airborne movement do not advance a walking loop.
+	if active and not input_suspended and is_instance_valid(_actor) and _actor.is_on_floor():
+		var horizontal_speed := Vector2(_actor.velocity.x,_actor.velocity.z).length()
+		var stride := 2.30 if is_sprinting() else 1.40
+		_gait_clock = fposmod(_gait_clock+delta*TAU*horizontal_speed/stride,TAU)
+	var t := _gait_clock
 	_aim_blend = lerpf(_aim_blend, 1.0 if aiming and active and not input_suspended and not loading and not is_sprinting() and not is_melee_active() and not is_super_handling() and not is_grenade_prepared() else 0.0, 1.0 - exp(-delta * 24.0))
 	bob_intensity *= lerpf(1.0, 0.32, _aim_blend)
 	var rest: Vector3 = REST_POSE.lerp(Vector3(0.042, -0.163, -0.56) if slot != 3 else Vector3(0.042, -0.73, -0.58), _aim_blend)
 	rest = rest.lerp(CHEST_POSE, chest)
 	var changeover: float = sin(PI * _super_blend)
-	var target_pos := rest + Vector3(cos(t*0.5)*bob_intensity-hands_working.y*0.065+equip*0.14,sin(t)*bob_intensity-dip-changeover*0.047+hands_working.z*0.025,_shot_pose*0.12*float(VIEW_KICK[slot])+changeover*0.035+equip*0.07)
+	var target_pos := rest + Vector3(sin(t)*bob_intensity-hands_working.y*0.065+equip*0.14,(.5-absf(cos(t)))*bob_intensity-dip-changeover*0.047+hands_working.z*0.025,_shot_pose*0.12*float(VIEW_KICK[slot])+changeover*0.035+equip*0.07)
 	var stock_pose: Dictionary = FINISHERS.hands(_finisher_style, _melee_elapsed / MELEE_DURATION) if stock_sweep else {}
+	var movement := _tick_traversal_motion(delta,loading)
 	if stock_sweep:
 		target_pos = REST_POSE + (stock_pose.weapon_pos as Vector3)
+	else:
+		target_pos += (movement.pos as Vector3)+Vector3(.03,-.63,.14)*smoothstep(0.0,1.0,_climb_blend)
 	_view.position = _view.position.lerp(target_pos, 1.0 - exp(-delta * (44.0 if stock_sweep else 24.0)))
 	var rifle_tuck := Vector3(0.20, 0.91, -0.42) * chest
-	_view.rotation = Vector3(_shot_pose * 0.12 * float(VIEW_KICK[slot]) + dip*1.3-hands_working.x*0.15+changeover*0.18, hands_working.y*0.24-equip*0.23, cos(t*0.5)*bob_intensity*0.55-hands_working.z*0.33+changeover*0.13-equip*0.25) + rifle_tuck
+	_view.rotation = Vector3(_shot_pose * 0.12 * float(VIEW_KICK[slot]) + dip*1.3-hands_working.x*0.15+changeover*0.18, hands_working.y*0.24-equip*0.23, sin(t)*bob_intensity*0.55-hands_working.z*0.33+changeover*0.13-equip*0.25) + rifle_tuck
 	if stock_sweep:
 		_view.rotation = stock_pose.weapon_rot
+	else:
+		_view.rotation += movement.rot as Vector3
 	_apply_finisher_hands()
 	_update_utility_hand(delta)
 	_apply_climb_hands(delta)
+
+func _play_traversal_motion(beat: StringName, strength: float, lean: float) -> void:
+	if not active or input_suspended or is_melee_active():
+		return
+	_motion_beat = beat
+	_motion_time = 0.0
+	_motion_force = strength
+	_motion_lean = lean
+
+func _tick_traversal_motion(delta: float, handling: bool) -> Dictionary:
+	if not active or input_suspended or TRAVERSAL_VIEW.duration(_motion_beat)<=0.0 or _climb_active() or is_melee_active():
+		_motion_beat = &""
+		return {"pos":Vector3.ZERO,"rot":Vector3.ZERO}
+	_motion_time += delta
+	if _motion_time >= TRAVERSAL_VIEW.duration(_motion_beat):
+		_motion_beat = &""
+		return {"pos":Vector3.ZERO,"rot":Vector3.ZERO}
+	var emphasis := lerpf(1.0,.22,_aim_blend)*(.47 if handling or is_grenade_prepared() else 1.0)
+	return TRAVERSAL_VIEW.response(_motion_beat,_motion_time,_motion_force*emphasis,_motion_lean)
 
 func _climb_active() -> bool:
 	return is_instance_valid(_actor) and ((("is_wall_climbing" in _actor) and _actor.get(&"is_wall_climbing"))
@@ -555,7 +606,6 @@ func _apply_climb_hands(delta: float) -> void:
 	_view.visible = _climb_blend<.92
 	if _climb_blend<=0.0 or is_melee_active() or _breach_hand_time>0.0:
 		return
-	_view.position += Vector3(.03,-.63,.14)*smoothstep(0.0,1.0,_climb_blend)
 	if climbing and absf(axis)>.04:
 		_climb_phase = fposmod(_climb_phase + delta*(1.68 if ladder else 1.91)*absf(axis),1.0)
 		var contact := floori(_climb_phase*2.0)
@@ -1960,8 +2010,8 @@ func _build_viewmodels() -> void:
 
 # Original click, pulse and impact audio, synthesised once as short mono buffers.
 # No WebAudio autoplay call is made; playback happens only during gameplay.
-func _build_audio() -> void:
-	if DisplayServer.get_name() == "headless":
+func _build_audio(allow_headless: bool = false) -> void:
+	if DisplayServer.get_name() == "headless" and not allow_headless:
 		return
 	_sound_random.seed = 60421
 	_sound = AudioStreamPlayer.new()
@@ -1975,6 +2025,10 @@ func _build_audio() -> void:
 		&"long": _sound_sample(0.32, 87.0, 4.4, 0.59, false, 3),
 		&"blast": _sound_sample(0.41, 68.0, 3.7, 0.32),
 		&"reload": _sound_sample(0.09, 375.0, 5.3, 0.64),
+		&"equip": _sound_sample(0.13, 125.0, 6.0, 0.46, false, 2),
+		&"seat": _sound_sample(0.075, 148.0, 7.5, 0.56, false, 1),
+		&"shell_seat": _sound_sample(0.064, 271.0, 8.1, 0.51, false, 2),
+		&"close_action": _sound_sample(0.090, 295.0, 8.5, 0.65, false, 2),
 		&"pump": _sound_sample(0.13, 180.0, 7.5, 0.63, false, 2),
 		&"overheat": _sound_sample(0.24, 370.0, 3.6, 0.19, true),
 		&"charge": _sound_sample(0.32, 420.0, 1.5, 0.05, true),
@@ -2024,6 +2078,7 @@ func _play_sound(key: StringName, rate: float, loudness: float) -> void:
 	# A separate short-lived player per shot permits a reload and a super sound
 	# to ring out independently when the weapon changes. Never call play before input.
 	var voice := AudioStreamPlayer.new()
+	voice.name = String(key)
 	voice.stream = _audio.get(key)
 	voice.pitch_scale = rate * _sound_random.randf_range(0.97, 1.04)
 	voice.volume_db = loudness

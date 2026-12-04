@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 31 (v0.31.0)
+
+- Different footsteps on steel, concrete and Basin ground, impact-scaled landings, and positional hostile charge and discharge cues. Equipment has its own draw and reload beats, with separate room, deck and Basin sound beds that fade between areas.
+- Reloads show shotgun shells entering before the pump, pistol hand-over-slide, and the rifle magazine rocking into place before the bolt cycles. The four weapons have distinct first-shot and draw poses.
+- Dashes, slides, takeoffs, landings and ledge steps drive distinct first-person gear motions. The gear also settles cleanly after climbing; camera aim and gameplay timing are unchanged.
+
 ## Field Test 30 (v0.30.0)
 
 - Read incoming hits from the red screen edge, bright directional chevron, impact sound and health meter. Outdoor guards share a firing cadence, show a longer warning, and cancel charged attacks when blocked by cover. Crouched detection takes longer and suspicion clears faster when you break sight.

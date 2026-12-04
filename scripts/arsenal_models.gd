@@ -1,4 +1,6 @@
 extends RefCounted
+
+const Handling := preload("res://scripts/viewmodel_choreography.gd")
 ## Original first-person art rig. Parts are visual only and have no collisions or gameplay dimensions.
 
 const BARREL_ROT := Vector3(PI * 0.5, 0.0, 0.0)
@@ -63,7 +65,8 @@ func build(index: int, weapon_name: String, accent: Color) -> Dictionary:
 		_hand_shape(left_hand, true)
 	_add_suit_cuff(left_hand,true,accent_mat)
 	rig.merge(_install_conversion(index, chassis, accent, accent_mat, rig))
-	rig.merge({"model": gun, "chassis": chassis, "offhand": left_hand, "role": index})
+	rig.merge({"model":gun,"chassis":chassis,"offhand":left_hand,"role":index,
+		"firing":right_hand,"firing_rest":right_hand.position})
 	if index in [0,1]:
 		rig["reward_shell"] = _build_reward_shell(chassis,index,accent_mat)
 	apply_pose(rig, 0.0, false, 0.0)
@@ -71,7 +74,7 @@ func build(index: int, weapon_name: String, accent: Color) -> Dictionary:
 	return rig
 
 ## Called each frame, always restoring rest transforms after interruption or swap.
-func apply_pose(rig: Dictionary, progress: float, reloading: bool, shot_pose: float) -> void:
+func apply_pose(rig: Dictionary, progress: float, reloading: bool, shot_pose: float, equip_progress: float=1.0) -> void:
 	rig["reload_pose"] = reloading
 	var moving: Node3D = rig["action"]
 	var hand: Node3D = rig["offhand"]
@@ -79,7 +82,6 @@ func apply_pose(rig: Dictionary, progress: float, reloading: bool, shot_pose: fl
 	var action_home: Vector3 = rig["action_home"]
 	var feed_home: Vector3 = rig["feed_home"]
 	var hand_rest: Vector3 = rig["hand_rest"]
-	var contact: Vector3 = rig["contact"]
 	moving.position = action_home
 	moving.rotation = Vector3.ZERO
 	feed.position = feed_home
@@ -88,80 +90,27 @@ func apply_pose(rig: Dictionary, progress: float, reloading: bool, shot_pose: fl
 	hand.position = hand_rest
 	hand.rotation = Vector3(0.28, -0.06, -0.48)
 	hand.visible = reloading or bool(rig["foregrip"])
+	var t := clampf(progress,0.0,1.0)
+	Handling.settle_rig(rig,t,equip_progress,shot_pose,reloading)
 	if not reloading:
-		moving.position.z += shot_pose * float(rig["recoil_move"])
+		moving.position.z += pow(clampf(shot_pose,0.0,1.0),1.7)*float(rig["recoil_move"])
 		return
-	var t: float = clampf(progress, 0.0, 1.0)
 	if bool(rig["shell"]):
-		# Stage two visible feed insertions, then return the support hand and
-		# articulate the fore-end. This conveys reloading even with the HUD off.
-		var lower := Vector3(-0.16, -0.26, 0.025)
-		var raise: float = _interval(t, 0.03, 0.20)
-		var pump: float = _interval(t, 0.70, 0.79) - _interval(t, 0.79, 0.92)
-		moving.position.z += pump * 0.125
-		hand.position = hand_rest.lerp(lower, raise)
-		if t >= 0.2 and t < 0.68:
-			var pulse: float = fmod((t - 0.20) / 0.24, 1.0)
-			var bring: float = smoothstep(0.05, 0.72, pulse)
-			feed.visible = pulse < 0.77
-			feed.position = lower.lerp(feed_home, bring)
-			feed.rotation.x = lerpf(0.70, 0.0, bring)
-			hand.position = lower.lerp(feed_home + Vector3(-0.047,-0.035,0.025),bring)
-			hand.rotation = Vector3(0.48+bring*0.61,0.10,-0.48-bring*0.40)
-		elif t >= 0.68:
-			hand.position = lower.lerp(hand_rest + Vector3(0.0, 0.0, pump * 0.125), _interval(t, 0.68, 0.87))
-		return
-
-	# Pick up a new visible magazine from below camera after the old one has
-	# cleared frame; the hand then follows the visible bolt/slide motion.
-	var profile := int(rig.get("role",1))
-	var out := Vector3(-0.18,-0.31,0.055)
-	var incoming := Vector3(-0.27,-0.36,0.10)
-	if profile==2: # The sidearm sheds its shorter magazine almost straight down.
-		out = Vector3(-0.072,-0.34,0.11)
-		incoming = Vector3(-0.17,-0.30,0.16)
-	elif profile==3: # The rifle support hand reaches further forward under the receiver.
-		out = Vector3(-0.20,-0.28,-0.10)
-		incoming = Vector3(-0.25,-0.31,-0.16)
-	var touch: Vector3 = feed_home + Vector3(-0.053, -0.045, 0.044)
-	if t < 0.17:
-		hand.position = hand_rest.lerp(touch, _interval(t, 0.0, 0.17))
-	elif t < 0.38:
-		var extract: float = _interval(t, 0.17, 0.36)
-		feed.position = feed_home + out * extract
-		feed.rotation.z = -0.40 * extract
-		feed.visible = t < 0.35
-		hand.position = touch + out * extract
-		hand.rotation.z = -0.60 - extract * 0.35
-	elif t < 0.69:
-		var seat: float = _interval(t, 0.39, 0.66)
-		feed.position = feed_home + incoming * (1.0 - seat)
-		feed.rotation.z = -0.47 * (1.0 - seat)
-		hand.position = touch + incoming * (1.0 - seat)
-		hand.rotation.z = -0.60 - (1.0 - seat) * 0.30
+		Handling.shell_feed(rig,t)
 	else:
-		var latch: float = _interval(t, 0.74, 0.81) - _interval(t, 0.81, 0.91)
-		moving.position.z += latch * float(rig["action_travel"])
-		hand.position = touch.lerp(contact, _interval(t, 0.68, 0.77))
-		if t > 0.78:
-			hand.position = (contact + Vector3(0.0, 0.0, latch * float(rig["action_travel"]))).lerp(hand_rest, _interval(t, 0.89, 1.0))
-		if profile==3:
-			var unlock := _interval(t,0.71,0.79)-_interval(t,0.88,0.98)
-			moving.rotation.x = -0.94*unlock
-			hand.rotation.x = 0.28-0.91*unlock
-			hand.position.y += 0.036*unlock
-		elif profile==2:
-			var grasp := _interval(t,0.71,0.78)-_interval(t,0.87,0.98)
-			hand.rotation = Vector3(0.28-1.34*grasp,0.36*grasp,-0.48-0.30*grasp)
+		Handling.sweep(rig,t)
 
 func apply_pump(rig: Dictionary, progress: float) -> void:
-	var draw := _interval(progress,0.12,0.47)-_interval(progress,0.51,0.91)
+	var draw := Handling.window(progress,0.075,0.42,0.55,0.89)
 	var travel := Vector3(0,0,draw*0.16)
 	var slider: Node3D = rig["action"]
 	var hand: Node3D = rig["offhand"]
 	slider.position += travel
 	hand.position += travel
-	hand.rotation.x += draw*0.16
+	var settle := Handling.window(progress,.80,.89,.925,1.0)
+	hand.rotation += Vector3(.21,.07,-.11)*draw-Vector3(.12,0,-.055)*settle
+	var firing: Node3D = rig["firing"]
+	firing.rotation += Vector3(-.055,.05,.068)*draw
 
 ## The support hand reaches, operates a fitted lever, then returns to grip.
 ## Playing the same rigid parts and hand path backward reverses the operation.
@@ -181,8 +130,8 @@ func apply_form(rig: Dictionary, amount: float, shot_pose: float) -> Vector3:
 	var is_reloading: bool = rig.get("reload_pose", false)
 	var show_work: float = work if not is_reloading else 0.0
 	# Roll toward the player so the left support hand and control stay in view.
-	model.rotation = Vector3(-0.09, 0.12, -0.25) * show_work
-	model.position = Vector3(-0.078, 0.041, -0.012) * show_work
+	model.rotation = (rig["handling_rot"] as Vector3) + Vector3(-0.09,0.12,-0.25)*show_work
+	model.position = (rig["handling_at"] as Vector3) + Vector3(-0.078,0.041,-0.012)*show_work
 	if not is_reloading:
 		var rest: Vector3 = Vector3(rig["hand_rest"]).lerp(Vector3(rig["conversion_hand"]), deploy)
 		var handle_in_model: Transform3D = _model_space(control, model)

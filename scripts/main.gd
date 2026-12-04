@@ -4,6 +4,9 @@ const MOBILE_TOUCH = preload("res://scripts/mobile_touch.gd")
 var touch_mode := false
 var touch_controls: CanvasLayer
 
+const WORLD_AMBIENCE = preload("res://scripts/world_ambience.gd")
+var ambience: Node
+
 const DAMAGE_FEEDBACK = preload("res://scripts/damage_feedback.gd")
 var damage_feedback: Control
 var health_bar: ProgressBar
@@ -187,6 +190,10 @@ func _ready() -> void:
 	_load_rewards()
 	_load_audio_settings()
 	_build_ui()
+	if DisplayServer.get_name()!="headless":
+		ambience = WORLD_AMBIENCE.new()
+		ambience.name = "WorldAmbience"
+		add_child(ambience)
 	if touch_mode:
 		touch_controls = MOBILE_TOUCH.new()
 		add_child(touch_controls)
@@ -613,6 +620,13 @@ func _process(delta: float) -> void:
 		return
 	if playing:
 		_update_capture(delta)
+	if is_instance_valid(ambience):
+		var bed := WORLD_AMBIENCE.Zone.INTERIOR
+		if current_range==ARENA.RangeId.ATRIUM:
+			bed = WORLD_AMBIENCE.Zone.DECK
+		elif current_range in [ARENA.RangeId.EXTERIOR,ARENA.RangeId.WORLD]:
+			bed = WORLD_AMBIENCE.Zone.BASIN
+		ambience.set_scene(bed,playing and capture_confirmed and not dead)
 	if is_instance_valid(touch_controls):
 		touch_controls.set_mode(playing and capture_confirmed and not dead and not wheel_open,atlas.visible)
 	_update_wheel_hold()
@@ -1309,7 +1323,7 @@ func _build_ui() -> void:
 	card.name = "MenuCard"
 	menu_card = card
 	_dock(card, Vector2(0.5, 0.5), Vector2(-250, -216), Vector2(500, 432))
-	_place(_label(card, "FIELD TEST 30    /    v%s" % version, 15, AQUA), Vector2(29, 26), Vector2(440, 25))
+	_place(_label(card, "FIELD TEST 31    /    v%s" % version, 15, AQUA), Vector2(29, 26), Vector2(440, 25))
 	title_label = _label(card, "CRACKSHOT", 58)
 	_place(title_label, Vector2(25, 65), Vector2(447, 73))
 	subhead = _label(card, "", 16, GOLD)

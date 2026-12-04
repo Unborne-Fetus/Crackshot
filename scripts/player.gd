@@ -2,9 +2,12 @@ extends CharacterBody3D
 ## First-person locomotion with feet-local collision, steerable slides, and no weapon-driven movement.
 
 signal health_changed(value: float)
+signal traversal_motion(kind: StringName, strength: float, lean: float)
 signal damage_received(amount: float, bearing: Vector2)
 signal died
 signal footstep(gait: StringName)
+
+const FIELD_AUDIO = preload("res://scripts/field_audio.gd")
 
 const WALK_SPEED := 8.2
 const SPRINT_SPEED := 13.4112 # 30 mph; 1 world unit = 1 metre.
@@ -79,6 +82,8 @@ var active := true:
 			_recoil_pending = Vector2.ZERO
 			if is_instance_valid(_step_audio):
 				_step_audio.stop()
+			if is_instance_valid(_landing_audio):
+				_landing_audio.stop()
 		if not active and value and _dash_button_held():
 			_dash_needs_release = true
 		active = value
@@ -134,6 +139,7 @@ var _bob_phase := 0.0
 var _bob_strength := 0.0
 var _step_distance := 0.0
 var _step_audio: AudioStreamPlayer
+var _landing_audio: AudioStreamPlayer
 var _step_samples: Array[AudioStreamWAV] = []
 var _step_index := 0
 var _sprint_recovery := 0.0
@@ -411,6 +417,7 @@ func _physics_process(delta: float) -> void:
 			_dash_direction.y = 0.0
 			_dash_direction = _dash_direction.normalized()
 			_dash_remaining = DASH_DURATION
+			traversal_motion.emit(&"dash",1.0,facing.x.dot(_dash_direction))
 			_dash_cooldown = DASH_COOLDOWN*(0.65 if commander_perks.has(&"phase") else 1.0)
 			# A simultaneous jump/dash is an air burst, not a second free air charge.
 			if not was_grounded or jump_pressed:
@@ -422,6 +429,7 @@ func _physics_process(delta: float) -> void:
 
 	if _dash_remaining <= 0.0 and crouch_edge and crouch_held and was_grounded and speed_before >= SLIDE_MIN_SPEED and (is_sprinting or sprint_held):
 		is_sliding = true
+		traversal_motion.emit(&"slide",.75+.25*clampf(speed_before/SPRINT_SPEED,0.0,1.0),0.0)
 		horizontal = horizontal.normalized() * maxf(speed_before, SLIDE_ENTRY_SPEED)
 	if is_sliding and (not crouch_held or not was_grounded):
 		is_sliding = false
@@ -469,6 +477,7 @@ func _physics_process(delta: float) -> void:
 		_jump_buffer = 0.0
 	elif _coyote > 0.0 and (jump_pressed or _jump_buffer > 0.0):
 		velocity.y = JUMP_SPEED
+		traversal_motion.emit(&"jump",.84,0.0)
 		_jump_buffer = 0.0
 		_coyote = 0.0
 		is_sliding = false
@@ -477,6 +486,7 @@ func _physics_process(delta: float) -> void:
 		# landing press never qualifies. Do not alter planar momentum.
 		velocity.y = maxf(AIR_JUMP_SPEED+(1.7 if commander_perks.has(&"impulse") else 0.0), minf(velocity.y + 1.2, JUMP_SPEED + 0.4))
 		_air_jump_available = false
+		traversal_motion.emit(&"air_jump",1.0,0.0)
 		_jump_buffer = 0.0
 	else:
 		if jump_pressed:
@@ -528,6 +538,9 @@ func _physics_process(delta: float) -> void:
 		_air_dash_available = true
 	if grounded_now and not was_grounded:
 		_landing_dip = minf(0.071, absf(vertical_before) * 0.0042)
+		if vertical_before < -3.1:
+			traversal_motion.emit(&"land",smoothstep(2.6,14.0,absf(vertical_before)),0.0)
+		_play_landing(absf(vertical_before))
 	var steady_ground := was_grounded and grounded_now and not dashed
 	_update_footsteps(feet_before, steady_ground)
 	_update_view_bob(delta, feet_before, steady_ground)
@@ -683,6 +696,8 @@ func _try_auto_step(direction: Vector3) -> bool:
 	# Ease the eye onto the ledge rather than snapping after the capsule.
 	_head.position.y -= travel.y
 	_step_view_offset -= Vector3(travel.x,0.0,travel.z)
+	if travel.y > .18:
+		traversal_motion.emit(&"step",clampf(travel.y/.57,.28,1.0),0.0)
 	return travel.y>=AUTO_STEP_MIN
 
 func _landing_within_buffer() -> bool:
@@ -783,17 +798,44 @@ func _update_footsteps(feet_before: Vector3, grounded: bool) -> void:
 		return
 	_step_distance = fmod(_step_distance, stride)
 	var gait: StringName = &"crouch" if is_crouched else (&"sprint" if is_sprinting else &"walk")
-	_step_audio.stream = _step_samples[_step_index % _step_samples.size()]
+	var take := _step_index % _step_samples.size()
+	var surface := _underfoot_surface()
+	_step_audio.stream = _step_samples[take] if surface==&"stone" else FIELD_AUDIO.sample(surface,take)
 	_step_audio.volume_db = -21.0 if is_crouched else (-13.0 if is_sprinting else -16.0)
 	_step_audio.pitch_scale = 0.93 if is_crouched else (1.06 if is_sprinting else 1.0)
 	_step_index += 1
 	_step_audio.play()
 	footstep.emit(gait)
 
+func _underfoot_surface() -> StringName:
+	for i in get_slide_collision_count():
+		var contact := get_slide_collision(i)
+		if contact.get_normal().dot(up_direction)>0.55:
+			return FIELD_AUDIO.surface(contact.get_collider())
+	return &"stone"
+
+func _play_landing(speed: float) -> void:
+	if speed<3.8 or not is_instance_valid(_landing_audio):
+		return
+	var force := smoothstep(3.8,17.0,speed)
+	var surface := _underfoot_surface()
+	_landing_audio.stream = FIELD_AUDIO.sample(&"land",(1 if surface==&"metal" else (2 if surface==&"grit" else 0)))
+	_landing_audio.volume_db = lerpf(-24.0,-12.0,force)
+	_landing_audio.pitch_scale = lerpf(1.16,0.83,force)
+	_landing_audio.play()
+
 func _make_footsteps() -> void:
 	_step_audio = AudioStreamPlayer.new()
 	_step_audio.name = "FootstepAudio"
 	add_child(_step_audio)
+	_landing_audio = AudioStreamPlayer.new()
+	_landing_audio.name = "LandingAudio"
+	add_child(_landing_audio)
+	for take in 4:
+		FIELD_AUDIO.sample(&"grit",take)
+		FIELD_AUDIO.sample(&"metal",take)
+	for take in 3:
+		FIELD_AUDIO.sample(&"land",take)
 	# Boot thud + rubbed concrete, synthesized from scratch and cached once.
 	var noise := RandomNumberGenerator.new()
 	noise.seed = 49275

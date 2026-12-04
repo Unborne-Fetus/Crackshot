@@ -5,6 +5,7 @@ signal player_spotted(witness: CharacterBody3D, last_seen: Vector3)
 
 const Choreo = preload("res://scripts/enemy_choreography.gd")
 const RemnantSculpt = preload("res://scripts/remnant_sculpt.gd")
+const FIELD_AUDIO = preload("res://scripts/field_audio.gd")
 const Awareness = preload("res://scripts/combat_awareness.gd")
 const INVESTIGATE_RANGE := 24.0
 const INVESTIGATE_SECONDS := 5.0
@@ -120,6 +121,7 @@ var _body_search_dwell := 0.0
 var _finisher_retreat := 0.0
 var _finisher_retreat_origin := Vector3.ZERO
 var warning := 0.0
+var _audio_windup: AudioStreamPlayer3D
 var _shared_fire := false
 var _first_shot := true
 var _had_firing_sight := false
@@ -1275,6 +1277,7 @@ func _physics_process(delta: float) -> void:
 		if not _shared_fire or Awareness.reserve_fire_lane(self,player):
 			_fire_lane = _shared_fire
 			warning = (FIRST_FIRE_TELL if _first_shot else LATER_FIRE_TELL) if _shared_fire else 0.44
+			_audio_windup = FIELD_AUDIO.spatial(self,&"tell",cannon.global_position,-14.0,attack_range+3.0)
 		else:
 			visor.emission_energy_multiplier = 1.2
 	else:
@@ -1404,6 +1407,10 @@ func _visible_target(destination: Vector3) -> bool:
 	return (obstruction.is_empty() or obstruction.get("collider") == player) and _ray_reaches_player(muzzle, destination)
 
 func _cancel_fire_tell() -> void:
+	if is_instance_valid(_audio_windup):
+		_audio_windup.stop()
+		_audio_windup.queue_free()
+	_audio_windup = null
 	if _fire_lane:
 		Awareness.release_fire_lane(self,player)
 		_fire_lane = false
@@ -1411,6 +1418,7 @@ func _cancel_fire_tell() -> void:
 
 func _shoot(destination: Vector3) -> void:
 	var start := cannon.global_position
+	FIELD_AUDIO.spatial(self,&"hostile",start,-16.0,attack_range+10.0)
 	_recoil = 1.0
 	if player.has_method(&"take_damage_from"):
 		player.call(&"take_damage_from",attack_damage,global_position)
