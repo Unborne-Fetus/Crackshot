@@ -1,6 +1,7 @@
 extends SceneTree
 const FortressWall = preload("res://scripts/fortress_wall.gd")
 const Prop = preload("res://scripts/arena_prop.gd")
+const Player = preload("res://scripts/player.gd")
 const Turret = preload("res://scripts/fortress_turret.gd")
 var errors := 0
 
@@ -120,6 +121,35 @@ func _run() -> void:
 	var exposed := _blast(Vector3(blast_x,0.73,edge_z+0.43),1.44,190.0)
 	verdict(blocked==0 and exposed>=3 and exposed<60,"tutorial grenade occlusion and localized convex fragments applied to exterior wall")
 	verdict(hit(holder,47,11.2)==wall,"blast does not erase the perimeter")
+	# Impact the join between untouched bays: both sides have to clear, but
+	# the upper wall and adjacent face must keep their normal collision.
+	var seam := 64.0-FortressWall.GATE_HALF-FortressWall.STEP*16.0
+	verdict(hit(holder,seam-.28,.9)==wall and hit(holder,seam+.28,.9)==wall,
+		"assault lane begins with solid untouched bays")
+	for action: StringName in [&"move_forward",&"move_back",&"move_left",&"move_right",&"jump",&"crouch",&"sprint",&"dash"]:
+		if not InputMap.has_action(action):
+			InputMap.add_action(action)
+	var rider := Player.new()
+	root.add_child(rider)
+	rider.reset_player(Vector3(seam,.08,edge_z+8.0))
+	rider.set_traversal_mode(&"motorcycle")
+	var impacts: Array[float] = []
+	rider.motorcycle_impact.connect(func(speed: float) -> void: impacts.append(speed))
+	await _settle(15)
+	verdict(rider.use_traversal(),"rider mounts outside the perimeter")
+	Input.action_press(&"move_forward")
+	for i in 115:
+		await _settle(1)
+		if rider.global_position.z<edge_z-1.0:
+			break
+	Input.action_release(&"move_forward")
+	verdict(rider.global_position.z<edge_z-1.0 and impacts.size()==1,
+		"real rider crosses two streamed bays in one impact: %s / %s" % [rider.global_position,impacts])
+	rider.queue_free()
+	await _settle(2)
+	verdict(hit(holder,seam-.28,.9)==null and hit(holder,seam+.28,1.75)==null
+		and hit(holder,seam+4.0,1.0)==wall and hit(holder,seam+.30,4.0)==wall,
+		"seam aperture clears a rider while adjoining and overhead armor stays solid: %s %s %s %s" % [hit(holder,seam-.28,.9),hit(holder,seam+.28,1.75),hit(holder,seam+4.0,1.0),hit(holder,seam+.30,4.0)])
 	var stress := 0
 	for cell: Dictionary in wall.cells:
 		if cell.row>=3 and cell.row<=13 and int(cell.row)%2==1 and float(cell.at.x)>8.0 and float(cell.at.x)<44.0:

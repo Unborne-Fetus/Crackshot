@@ -113,8 +113,8 @@ func _run() -> void:
 		if ram_speed > 0.0:
 			break
 	Input.action_release(&"move_forward")
-	check(ram_speed>2.0 and not dummies[0].enabled and actor.motorcycle_speed()<.25,
-		"live motorcycle sweep defeats a target and comes to a stop")
+	check(ram_speed>2.0 and not dummies[0].enabled and is_equal_approx(actor.motorcycle_speed(),ram_speed*.75),
+		"live motorcycle sweep defeats a target and retains 75% of speed")
 	check(actor.use_traversal(),"motorcycle dismounts after a ram")
 	actor.global_position = base.to_global(upper+Vector3.UP*.1)
 	actor.health = 73.0

@@ -417,6 +417,35 @@ func damage_at(amount: float,point: Vector3,impact_size: float=0.0,tier: int=-1)
 	var pane := _promote(closest)
 	return pane.damage_at(amount,point,impact_size,tier)
 
+func motorcycle_breach(point: Vector3, direction: Vector3, feet_y: float) -> bool:
+	var local := to_local(point)
+	var ground_y := to_local(Vector3(point.x,feet_y,point.z)).y
+	var approach := global_basis.inverse()*direction
+	var changed := false
+	var changed_groups: Dictionary = {}
+	for i in _near_cells(local,3.1):
+		var cell := cells[i]
+		var axis: Basis = cell.basis
+		var at: Vector3 = cell.at
+		if at.y + ROW_HEIGHT*.5 <= ground_y-.24 or at.y - ROW_HEIGHT*.5 >= ground_y+2.04:
+			continue
+		var face := axis.transposed()*(local-at)
+		var heading := axis.transposed()*approach
+		if absf(heading.z)<.22 or absf(face.z)>THICK*.5+.13:
+			continue
+		var half_width := .57/absf(heading.z)+absf(heading.x/heading.z)*THICK
+		if absf(face.x)>=STEP*.5+half_width:
+			continue
+		var fresh := not is_instance_valid(cell.panel)
+		var pane := _promote(i,false)
+		if fresh:
+			changed_groups[cell.group] = true
+		if pane.clear_motorcycle_aperture(point,direction,feet_y):
+			changed = true
+	for group_index: int in changed_groups:
+		_rebuild_group(group_index)
+	return changed
+
 func blast_at(point: Vector3,radius: float,amount: float) -> int:
 	var local := to_local(point)
 	if radius<=0.0 or amount<=0.0 or not AABB(_min,_max-_min).grow(radius).has_point(local):

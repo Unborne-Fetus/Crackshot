@@ -19,6 +19,7 @@ const MOTORCYCLE_HIGH_SPEED_BRAKE := 40.0
 const MOTORCYCLE_STEERING := 2.1
 const MOTORCYCLE_LOOK_LIMIT := PI * 0.43
 const MOTORCYCLE_ENEMY_LAYER := 2
+const MOTORCYCLE_IMPACT_RETENTION := 0.75
 const CROUCH_SPEED := 4.15
 const SLIDE_MIN_SPEED := 8.8
 const SLIDE_ENTRY_SPEED := SPRINT_SPEED + 1.5
@@ -627,23 +628,35 @@ func _tick_motorcycle(delta: float, grounded: bool) -> void:
 	velocity.x = flat.x
 	velocity.z = flat.z
 	move_and_slide()
-	# Resolve the swept physical contacts in order. No radius hit through scenery,
-	# no damage from standing beside a target, and one enemy at most per impact.
+	# Resolve real blocking contacts in order; a floor or a ramp does not count.
+	# Destroyed collision shapes are removed before the following physics tick.
 	if flat.length_squared() <= 0.01:
 		return
+	var direction := flat.normalized()
 	for i in get_slide_collision_count():
 		var contact := get_slide_collision(i)
 		for j in contact.get_collision_count():
 			var other := contact.get_collider(j) as Node
-			if not is_instance_valid(other) or flat.dot(contact.get_normal(j)) >= -0.10:
+			var normal := contact.get_normal(j)
+			if not is_instance_valid(other) or absf(normal.y) > .52 or direction.dot(normal) >= -.09:
 				continue
-			if not other.is_in_group(&"arena_enemy") or not other.has_method(&"take_damage") or not other.get(&"enabled"):
-				continue
-			# Normal defeat pathways drive death animation, commander rewards and saves.
-			# Include headroom for the strongest commander protection.
-			other.call(&"take_damage", float(other.get(&"health")) * 4.0)
-			velocity = Vector3.ZERO
-			motorcycle_impact.emit(flat.length())
+			var breached := false
+			if direction.dot(normal) < -.23 and other.is_in_group(&"arena_breach") and other.has_method(&"motorcycle_breach"):
+				breached = bool(other.call(&"motorcycle_breach", contact.get_position(j), direction, global_position.y))
+			if not breached and other.is_in_group(&"arena_enemy") and other.has_method(&"take_damage") and other.get(&"enabled"):
+				other.call(&"take_damage", float(other.get(&"health")) * 4.0)
+				breached = true
+			if breached:
+				# Keep the approach direction across the breach rather than inheriting
+				# the zero or sideways velocity returned by the physics solver.
+				velocity.x = flat.x * MOTORCYCLE_IMPACT_RETENTION
+				velocity.z = flat.z * MOTORCYCLE_IMPACT_RETENTION
+				motorcycle_impact.emit(flat.length())
+			else:
+				# An indestructible surface may redirect the bike but never lets it
+				# pass into cover. Retain 75% of the tangential component only.
+				velocity.x *= MOTORCYCLE_IMPACT_RETENTION
+				velocity.z *= MOTORCYCLE_IMPACT_RETENTION
 			return
 
 func _update_view_samples_after_motion(delta: float) -> void:

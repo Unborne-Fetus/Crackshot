@@ -2,6 +2,7 @@ extends SceneTree
 const PLAYER = preload("res://scripts/player.gd")
 const ARSENAL = preload("res://scripts/arsenal.gd")
 const ENEMY = preload("res://scripts/enemy.gd")
+const BREACH_PANEL = preload("res://scripts/arena_prop.gd")
 var failed := 0
 func _initialize() -> void:
 	call_deferred("check")
@@ -907,8 +908,9 @@ func _check_motorcycle(p: PLAYER) -> void:
 		await physics_frame
 		if not enemy.enabled:
 			break
-	expect("actual enemy capsule impact defeats enemy and zeroes all velocity",
-		not enemy.enabled and p.velocity.is_zero_approx() and speeds.size() == 1 and speeds[0] > PLAYER.SPRINT_SPEED)
+	expect("actual enemy capsule impact defeats enemy and retains 75% of approach speed",
+		not enemy.enabled and speeds.size() == 1 and speeds[0] > PLAYER.SPRINT_SPEED
+		and is_equal_approx(p.motorcycle_speed(),speeds[0]*.75))
 	Input.action_release(&"move_forward")
 	enemy.queue_free()
 
@@ -928,3 +930,38 @@ func _check_motorcycle(p: PLAYER) -> void:
 		shielded.enabled and p.global_position.z > 11.2 and speeds.size() == 1)
 	Input.action_release(&"move_forward")
 	shielded.queue_free()
+
+
+	p.reset_player(Vector3(-43,.1,20))
+	speeds.clear()
+	var walls: Array[StaticBody3D] = []
+	for depth: float in [8.0,2.0]:
+		var panel := BREACH_PANEL.new()
+		panel.position = Vector3(-43,1.68,depth)
+		root.add_child(panel)
+		panel.setup(Vector3(5.4,3.4,.19),StandardMaterial3D.new(),Color.WHITE,true,46.0)
+		walls.append(panel)
+	await _motorcycle_frames(14)
+	p.use_traversal()
+	Input.action_press(&"move_forward")
+	var losses_ok := true
+	var impacts := 0
+	for i in 145:
+		await physics_frame
+		if speeds.size()>impacts:
+			impacts = speeds.size()
+			losses_ok = losses_ok and is_equal_approx(p.motorcycle_speed(),speeds[-1]*.75)
+		if p.global_position.z<1.1:
+			break
+	Input.action_release(&"move_forward")
+	expect("bike drives straight through two breakable walls with one 25%% loss apiece (%s, %s, %s)" % [p.global_position,speeds,p.motorcycle_active],
+		p.global_position.z<1.1 and losses_ok and impacts==2)
+	for panel in walls:
+		expect("bike leaves a local hole, persistent shards, and untouched wall",
+			panel.broken_cell_count>1 and panel.broken_cell_count<panel.cells.size()
+			and panel.debris.get_child_count()==panel.broken_cell_count)
+		panel.queue_free()
+
+func _motorcycle_frames(count: int) -> void:
+	for i in count:
+		await physics_frame

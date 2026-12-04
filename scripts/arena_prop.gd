@@ -284,6 +284,42 @@ func damage_at(amount: float, point: Vector3, impact_size: float = 0.0, tier: in
 		breach_state_changed.emit()
 	return broken_cell_count > before
 
+## Open only the shards intersecting the rider's clearance, not the whole wall.
+## Streamed bays forward to their owner so a seam can clear neighboring bays too.
+func motorcycle_breach(point: Vector3, direction: Vector3, feet_y: float) -> bool:
+	if streamed_breach and is_instance_valid(get_parent()) and get_parent().has_method(&"motorcycle_breach"):
+		return bool(get_parent().call(&"motorcycle_breach", point, direction, feet_y))
+	return clear_motorcycle_aperture(point,direction,feet_y)
+
+func clear_motorcycle_aperture(point: Vector3, direction: Vector3, feet_y: float) -> bool:
+	if not breakable or gone or is_queued_for_deletion():
+		return false
+	var face := to_local(point)
+	var approach := global_basis.inverse()*direction
+	if absf(approach.z)<.22 or absf(face.z)>_wall_size.z*.5+.13:
+		return false
+	var local_feet := to_local(Vector3(point.x,feet_y,point.z)).y
+	var half_width := .57/absf(approach.z)+absf(approach.x/approach.z)*_wall_size.z
+	var cut := PackedVector2Array([
+		Vector2(face.x-half_width,local_feet-.24),Vector2(face.x+half_width,local_feet-.24),
+		Vector2(face.x+half_width,local_feet+2.04),Vector2(face.x-half_width,local_feet+2.04)])
+	var before := broken_cell_count
+	for i in cells.size():
+		var cell := cells[i]
+		if cell.hp <= 0.0:
+			continue
+		var outline := PackedVector2Array()
+		var at: Vector3 = cell.at
+		for vertex: Vector2 in cell.contour:
+			outline.append(vertex+Vector2(at.x,at.y))
+		if not Geometry2D.intersect_polygons(cut,outline).is_empty():
+			_damage_cell(i,capacity,face)
+	if broken_cell_count==before:
+		return false
+	breach_changed.emit()
+	breach_state_changed.emit()
+	return true
+
 ## Walls occluded by opaque geometry do not receive the blast.
 func blast_at(origin: Vector3, radius: float = 1.30, amount: float = 155.0) -> int:
 	if is_queued_for_deletion():
