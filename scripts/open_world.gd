@@ -189,10 +189,12 @@ var _roof: StandardMaterial3D
 var _trim: StandardMaterial3D
 var _lamp: StandardMaterial3D
 var _trail_mat: StandardMaterial3D
+const BasinFlora = preload("res://scripts/basin_flora.gd")
+var _flora_species := BasinFlora.new()
+var _undergrowth_mesh: Array[Mesh] = []
 var _growth_mesh: Array[Mesh] = []
 var _growth_faces: Array[PackedVector3Array] = []
 var _growth_mat: StandardMaterial3D
-var _growth_glow: StandardMaterial3D
 var _glow_pin_mesh: Mesh
 var _rng := RandomNumberGenerator.new()
 var _structure_groups: Dictionary = {}
@@ -245,8 +247,8 @@ void fragment() {
 	_lamp.emission_energy_multiplier = 0.76
 	_trail_mat = _mat(Color("#7f5876"),1.0)
 	_create_growth_meshes()
-	for mesh: Mesh in _growth_mesh:
-		_growth_faces.append(mesh.get_faces())
+	for i in _growth_mesh.size():
+		_growth_faces.append(_growth_mesh[i].get_faces() if i<6 else _flora_species.trunks[i-6])
 	_build_boundaries()
 	base = MeridianBase.new()
 	base.position = _world(HUB_MAP,height_at(HUB_MAP))
@@ -1412,12 +1414,6 @@ func _create_growth_meshes() -> void:
 	_growth_mat = _mat(Color.WHITE,0.88)
 	_growth_mat.vertex_color_use_as_albedo = true
 	_growth_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_growth_glow = _mat(Color.WHITE,0.47)
-	_growth_glow.vertex_color_use_as_albedo = true
-	_growth_glow.emission_enabled = true
-	_growth_glow.emission = Color("#d2a4f3")
-	_growth_glow.emission_energy_multiplier = 0.34
-	_growth_glow.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var stem := Color("#63476b")
 	var plate := Color("#a684a9")
 	var fleshy := Color("#c4a4c1")
@@ -1477,11 +1473,21 @@ func _create_growth_meshes() -> void:
 		var shift := Vector3((j-1)*0.47,0,-0.085*j)
 		_growth_rings(pumice,[shift-Vector3.UP*0.08,shift+Vector3.UP*0.16,shift+Vector3.UP*(0.36+0.12*j),shift+Vector3.UP*(0.52+0.12*j)],[0.36,0.49,0.43,0.06],[basalt,rust,ochre,rust],6,0.31+0.14*j)
 	_growth_mesh.append(_finish_growth(pumice,_growth_mat))
+	for biome in BIOME_BASE.size():
+		_growth_mesh.append(_flora_species.canopy(biome,_growth_mat))
+		_undergrowth_mesh.append(_flora_species.understory(biome,_growth_mat))
+	var glow_mat := _mat(Color.WHITE,0.47)
+	glow_mat.vertex_color_use_as_albedo = true
+	glow_mat.emission_enabled = true
+	glow_mat.emission = Color("#d2a4f3")
+	glow_mat.emission_energy_multiplier = 0.34
+	glow_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var pin := SphereMesh.new()
 	pin.radial_segments = 6
 	pin.rings = 2
-	pin.material = _growth_glow
+	pin.material = glow_mat
 	_glow_pin_mesh = pin
+
 
 func _batch(holder: Node3D, label: String, mesh: Mesh, instances: Array, colors: Array = []) -> void:
 	if instances.is_empty():
@@ -1501,66 +1507,123 @@ func _batch(holder: Node3D, label: String, mesh: Mesh, instances: Array, colors:
 	vis.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	holder.add_child(vis)
 
+func _growth_clearance(q: Vector2, clearance: float) -> bool:
+	if (q.y<22.0 and absf(q.x)<29.0) or fort_index_at(q)>=0 or _in_tunnel(q,clearance+9.0):
+		return false
+	var key := _cell(q)
+	if _trail_distance(q,key)<clearance:
+		return false
+	for index: int in _site_bins.get(key,_empty):
+		var site: Vector2 = POIS[index][1]
+		var exclusion := 192.0 if index==HUB_SITE else (34.0 if POIS[index][2]=="anomaly" else 58.0)
+		if site.distance_squared_to(q)<exclusion*exclusion:
+			return false
+	for worksite: Vector2 in _route_bins.get(key,_empty):
+		if q.distance_squared_to(worksite)<35.0*35.0:
+			return false
+	return true
+
 func _foliage(holder: Node3D,key: Vector2i,p: Vector2) -> void:
 	_rng.seed = 9373 + key.x*741191 + key.y*18017
-	var variants := [[],[],[],[],[],[]]
-	var colors := [[],[],[],[],[],[]]
-	var pins := []
-	var pin_colors := []
+	var variants: Array = []
+	var colors: Array = []
+	var ground: Array = []
+	var ground_tint: Array = []
+	for i in _growth_mesh.size():
+		variants.append([])
+		colors.append([])
+	for i in _undergrowth_mesh.size():
+		ground.append([])
+		ground_tint.append([])
 	var solids := []
 	var extent := Vector2(minf(CELL,HALF-p.x),minf(CELL,SIDE_METERS-p.y))
-	# Density is deterministic; approaching a prefetched tile never makes
-	# its biosphere pop, nor does revisiting create a new set of collisions.
-	for i in 28:
-		var t := Vector2(_rng.randf(),_rng.randf())*extent
-		var q := p+t
-		if (q.y<22.0 and absf(q.x)<29.0) or fort_index_at(q)>=0 or _in_tunnel(q,22.0):
-			continue
-		var qkey := _cell(q)
-		if _trail_distance(q,qkey)<13.8:
-			continue
-		var occupied := false
-		for index: int in _site_bins.get(qkey,_empty):
-			var site: Vector2 = POIS[index][1]
-			var exclusion := 192.0 if index==HUB_SITE else (33.0 if POIS[index][2]=="anomaly" else 58.0)
-			if site.distance_squared_to(q)<exclusion*exclusion:
-				occupied=true
-				break
-		if occupied:
-			continue
-		for worksite: Vector2 in _route_bins.get(qkey,_empty):
-			if q.distance_squared_to(worksite)<35.0*35.0:
-				occupied = true
-				break
-		if occupied:
-			continue
-		var h := _rendered_height(q)
-		if h<WATER_LEVEL+0.8 or h>660.0:
-			continue
-		var colony := _noise.get_noise_2d(q.x*0.54+36.0,q.y*0.54-64.0)
-		var biome := biome_at(q)
-		if colony<-0.07 and i%4!=0:
-			continue
-		var preferred: int = [4,5,1,4,5,3][biome]
-		var index := preferred if i%5!=0 else (0 if biome==2 else (2 if biome==1 else 3))
-		var height := _rng.randf_range(2.5,9.4)
-		var width := _rng.randf_range(0.50,0.96)*height
-		if i%4==0 or colony>0.16:
-			height *= 1.37
-			width *= 1.17
-		_add_growth(q,p,h,index,width,height,variants,colors,pins,pin_colors,solids)
+	var canopy_positions: Array[Vector2] = []
+	var major_count := 0
+	var understory_count := 0
+	# Canopy clusters and small understory drifts share patch centers so a
+	# lookout sees groves, clearings, and coastline bands, not a uniform grid.
+	for patch in 7:
+		var center := p + Vector2(_rng.randf(),_rng.randf())*extent
+		var coverage := _noise.get_noise_2d(center.x*.27+73.0,center.y*.27-26.0)
+		var tests := 12 if coverage>-.12 else 6
+		for attempt in tests:
+			var yaw := _rng.randf_range(-PI,PI)
+			var radius := _rng.randf_range(3.0,24.0)
+			var q := center+Vector2(cos(yaw),sin(yaw))*radius
+			if _cell(q)!=key or q.x>HALF or q.y>SIDE_METERS:
+				continue
+			var biome := biome_at(q)
+			var h := _rendered_height(q)
+			if h>450.0 or h<WATER_LEVEL-2.2:
+				continue
+			var wet := h<WATER_LEVEL+.65
+			if wet and _water_depth(q,key)<.2:
+				continue
+			if not _growth_clearance(q,9.5):
+				continue
+			# Shore thickets grow taller and occur in repeated contour patches.
+			if understory_count<68:
+				var drift_kind := 2 if wet or (h<WATER_LEVEL+1.45 and biome==2) else biome
+				var scale := _rng.randf_range(.62,1.55) if not wet else _rng.randf_range(1.42,2.90)
+				var drift_width := scale*_rng.randf_range(.58,.94)
+				var offset := q-p
+				var placed := Vector3(offset.x,h-0.04,-offset.y)
+				ground[drift_kind].append(Transform3D(Basis(Vector3.UP,yaw).scaled(Vector3(drift_width,scale,drift_width)),placed))
+				ground_tint[drift_kind].append(Color.WHITE.lerp(BasinFlora.TIP[drift_kind],_rng.randf_range(0.10,0.39)))
+				understory_count += 1
+			if major_count>=10 or attempt not in [0,3,7,11] or h>365.0 or coverage<-.24:
+				continue
+			if wet and biome!=2:
+				continue
+			if not _growth_clearance(q,20.0):
+				continue
+			var space := 91.0 if biome==0 or biome==3 else 62.0
+			var fits := true
+			for previous in canopy_positions:
+				if previous.distance_squared_to(q)<space:
+					fits = false
+					break
+			if not fits:
+				continue
+			var rise: Vector2 = BasinFlora.HEIGHTS[biome]
+			var weight: Vector2 = BasinFlora.WIDTH_RATIO[biome]
+			var height := _rng.randf_range(rise.x,rise.y)
+			var width := height*_rng.randf_range(weight.x,weight.y)
+			if absf(_rendered_height(q+Vector2(2.9,0))-h)>height*.34:
+				continue
+			_add_growth(q,p,h,6+biome,width,height,variants,colors,solids)
+			major_count += 1
+			canopy_positions.append(q)
+	# Keep geological landmarks rare instead of making crystals the dominant
+	# silhouette. The six authored entrance rocks are not flora.
+	var stone_q := p+Vector2(_rng.randf(),_rng.randf())*extent
+	var stone_h := _rendered_height(stone_q)
+	if _growth_clearance(stone_q,13.8) and stone_h>WATER_LEVEL+0.8 and stone_h<440:
+		var stone_kind := 2 if biome_at(stone_q)==1 and _rng.randf()<.28 else (4 if key.x%2==0 else 5)
+		_add_growth(stone_q,p,stone_h,stone_kind,_rng.randf_range(3.1,5.8),_rng.randf_range(3.8,8.4),variants,colors,solids)
 	for entry: Vector4 in ENTRY_LANDMARKS:
 		var q := Vector2(entry.x,entry.y)
 		if _cell(q)==key:
-			_add_growth(q,p,_rendered_height(q),2,entry.z,entry.w,variants,colors,pins,pin_colors,solids)
+			_add_growth(q,p,_rendered_height(q),2,entry.z,entry.w,variants,colors,solids)
 	for i in _growth_mesh.size():
-		_batch(holder,"AlienColony%d"%i,_growth_mesh[i],variants[i],colors[i])
-	_batch(holder,"EmbeddedPhotophores",_glow_pin_mesh,pins,pin_colors)
+		var title: String = "AlienFormation%d"%i if i<6 else BasinFlora.LARGE_NAMES[i-6].replace(" ","")
+		_batch(holder,title,_growth_mesh[i],variants[i],colors[i])
+	for i in _undergrowth_mesh.size():
+		if ground[i].is_empty():
+			continue
+		var title: String = BasinFlora.GROUND_NAMES[i].replace(" ","")
+		_batch(holder,title,_undergrowth_mesh[i],ground[i],ground_tint[i])
+		var cluster := holder.get_node_or_null(title) as MultiMeshInstance3D
+		if cluster != null:
+			cluster.visibility_range_end = 184.0
+			cluster.visibility_range_end_margin = 22.0
 	holder.set_meta(&"growth_collision",solids)
+	holder.set_meta(&"flora_canopy_count",major_count)
+	holder.set_meta(&"flora_understory_count",understory_count)
 
-func _add_growth(q: Vector2,p: Vector2,h: float,form: int,width: float,height: float,variants: Array, colors: Array,pins: Array,pin_colors: Array,solids: Array) -> void:
+func _add_growth(q: Vector2,p: Vector2,h: float,form: int,width: float,height: float,variants: Array, colors: Array,solids: Array) -> void:
 	var biome := biome_at(q)
-	var tint := Color.WHITE.lerp(BIOME_GLOW[biome],_rng.randf_range(0.30,0.70))
+	var tint := Color.WHITE.lerp(BIOME_GLOW[biome],_rng.randf_range(0.08,0.27) if form>=6 else _rng.randf_range(0.30,0.70))
 	var yaw := _rng.randf_range(-PI,PI)
 	var delta := q-p
 	# Seat the whole footprint in the triangle surface, not just its center.
@@ -1573,10 +1636,6 @@ func _add_growth(q: Vector2,p: Vector2,h: float,form: int,width: float,height: f
 	var basis := Basis(Vector3.UP,yaw).scaled(Vector3(width,height,width))
 	variants[form].append(Transform3D(basis,base))
 	colors[form].append(tint)
-	if height>5.5 and form in [0,1,3]:
-		var scale := Vector3(width*0.078,height*0.10,width*0.078)
-		pins.append(Transform3D(Basis().scaled(scale),base+Vector3.UP*height*0.66))
-		pin_colors.append(BIOME_GLOW[biome])
 	if height>3.2:
 		solids.append([form,Transform3D(Basis(Vector3.UP,yaw),base),Vector3(width,height,width)])
 func _box_group(holder: Node3D,size: Vector3,at: Vector3,material: Material,solid: bool,rotation_basis: Basis) -> void:

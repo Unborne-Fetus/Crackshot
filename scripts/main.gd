@@ -5,9 +5,11 @@ const ARSENAL = preload("res://scripts/arsenal.gd")
 const ARENA = preload("res://scripts/arena.gd")
 const ATLAS = preload("res://scripts/basin_atlas.gd")
 const TOWERS = preload("res://scripts/waypoint_towers.gd")
+const WILDLIFE = preload("res://scripts/basin_wildlife.gd")
 const SAVE = preload("res://scripts/campaign_save.gd")
 const MERIDIAN_WAYPOINT := &"meridian"
 var waypoint_towers
+var wildlife
 var campaign_save_path := "user://crackshot_run_v1.cfg"
 var _campaign: Dictionary = {}
 var _last_saveable_spawn := Vector3.INF
@@ -146,6 +148,9 @@ func _ready() -> void:
 	add_child(waypoint_towers)
 	waypoint_towers.setup(arena.open_world)
 	waypoint_towers.unlocked.connect(_waypoint_unlocked)
+	wildlife = WILDLIFE.new()
+	add_child(wildlife)
+	wildlife.setup(arena.open_world,player,waypoint_towers)
 	_campaign = SAVE.read(campaign_save_path)
 	_restore_campaign_world()
 	arena.open_world.commander_down.connect(_commander_reward)
@@ -691,6 +696,9 @@ func _restore_campaign_world() -> void:
 	var unlocked: Variant = _campaign.get("waypoints",[])
 	if unlocked is Array:
 		waypoint_towers.set_unlocked(unlocked)
+	var removed_fauna: Variant = _campaign.get("wildlife_defeated",[])
+	if removed_fauna is Array:
+		wildlife.set_defeated(removed_fauna)
 
 func _load_campaign_player() -> bool:
 	if _campaign.is_empty():
@@ -728,7 +736,7 @@ func _save_campaign(manual: bool) -> bool:
 	var data := {
 		"position":checkpoint,"health":player.health,"shield_kills":player.shield_kills,
 		"weapon":arsenal.slot,"ammo":arsenal.magazines.duplicate(),
-		"waypoints":waypoint_towers.unlocked_ids(),"defeated":world._defeated.duplicate(),
+		"waypoints":waypoint_towers.unlocked_ids(),"wildlife_defeated":wildlife.defeated_ids(),"defeated":world._defeated.duplicate(),
 		"secured":world._secured.duplicate(),"wounded":world._fort_wounds.duplicate(),
 		"boss_health":bosses,"damage":world._fort_damage.duplicate(true)}
 	var ok := SAVE.write(campaign_save_path,data)
@@ -1193,7 +1201,7 @@ func _build_ui() -> void:
 	card.name = "MenuCard"
 	menu_card = card
 	_dock(card, Vector2(0.5, 0.5), Vector2(-250, -216), Vector2(500, 432))
-	_place(_label(card, "FIELD TEST 26    /    v%s" % version, 15, AQUA), Vector2(29, 26), Vector2(440, 25))
+	_place(_label(card, "FIELD TEST 27    /    v%s" % version, 15, AQUA), Vector2(29, 26), Vector2(440, 25))
 	title_label = _label(card, "CRACKSHOT", 58)
 	_place(title_label, Vector2(25, 65), Vector2(447, 73))
 	subhead = _label(card, "", 16, GOLD)

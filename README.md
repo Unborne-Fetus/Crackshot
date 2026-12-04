@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 27 (v0.27.0)
+
+- The Basin has biome-specific canopy groves, shoreline reeds and filter chimneys, ribbonwood, scrub, and dense understory patches instead of repeating the same silhouettes. Plants stream in groups and keep roads, tunnels, and built areas clear.
+- Look for three kinds of alien wildlife: Emberbacks defend their habitat, Glasshorns attack only if hit, and passive Lumawings flee. Wildlife is separate from outpost garrisons, and a defeated creature does not instantly return when you leave and re-enter its habitat.
+
 ## Field Test 26 (v0.26.0)
 
 - **Tap middle mouse** to swap to your previous weapon. **Hold** it to open the redesigned slow-motion wheel, then release to equip. Normal speed returns as soon as you close it.

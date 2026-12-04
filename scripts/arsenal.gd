@@ -1780,7 +1780,7 @@ func _explode(origin: Vector3,cues: Dictionary={},shooter: Vector3=Vector3.INF) 
 	_play_sound(&"blast", 1.0, -11.5)
 	# Use the active range's damageable groups. A shape query could consume all
 	# its results on individual wall cells or debris before considering a robot.
-	for group: StringName in [&"arena_enemy", &"crackshot_target"]:
+	for group: StringName in [&"arena_enemy", &"crackshot_target", &"basin_fauna"]:
 		for candidate: Node in get_tree().get_nodes_in_group(group):
 			var node := candidate as Node3D
 			if not is_instance_valid(node) or not node.is_visible_in_tree() or not node.has_method(&"take_damage"):
@@ -1812,7 +1812,7 @@ func _exclusions() -> Array[RID]:
 func _ray(from: Vector3, end: Vector3, excluded: Array[RID], catch_contact: bool = false) -> Dictionary:
 	if from.is_equal_approx(end):
 		return {}
-	var query := PhysicsRayQueryParameters3D.create(from, end, 0xffffffff, excluded)
+	var query := PhysicsRayQueryParameters3D.create(from,end,0xffffffff & ~16,excluded) # 16 is the NPC-only roof boundary.
 	query.collide_with_areas = false
 	query.hit_from_inside = catch_contact
 	return get_world_3d().direct_space_state.intersect_ray(query)

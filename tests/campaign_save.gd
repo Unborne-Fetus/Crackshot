@@ -52,6 +52,7 @@ func _run() -> void:
 	game.arsenal.magazines[2] = 7
 	world._secured[3] = true
 	world._defeated["910:4"] = true
+	game.wildlife.set_defeated([&"fauna_52_40_06"])
 	game._atlas_travel(earned)
 	var landing: Vector3 = game.waypoint_towers.landing(earned)
 	expect(not game.atlas.visible and game.player.global_position.is_equal_approx(landing),"unlocked marker travels to its base and closes map")
@@ -68,6 +69,7 @@ func _run() -> void:
 	expect(game.arsenal.slot==2 and game.arsenal.magazines[2]==7,"Continue restores equipped slot and ammunition")
 	expect(earned in game.waypoint_towers.unlocked_ids() and locked not in game.waypoint_towers.unlocked_ids(),"tower victories persist without unlocking others")
 	expect(game.arena.open_world.is_secured(3) and game.arena.open_world._defeated.has("910:4"),"garrison progress survives a cold scene load")
+	expect(&"fauna_52_40_06" in game.wildlife.defeated_ids(),"wildlife state survives the same checkpoint")
 	game._apply_capture_state(1.0,true)
 	game._set_atlas_open(true)
 	game._atlas_travel(&"meridian")
