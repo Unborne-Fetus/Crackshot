@@ -86,6 +86,8 @@ const DUAL_PISTOL_INTERVAL := 0.16
 const AUTO_PRESSURE_WINDOW := 0.40
 const AUTO_PRESSURE_HITS := 3
 const MAX_PRESSURE_RECORDS := 64
+const GridlineFinish := preload("res://scripts/gridline_finish.gd")
+const GridlineOpalite := preload("res://scripts/gridline_opalite.gd")
 const Viewmodels = preload("res://scripts/arsenal_models.gd")
 const WEAPONS := [
 	{"name": "Breakbeam Shotgun", "super": "CLOSE COLLAPSE", "detail": "Two quick shots, then pump. The converted shotgun doubles pellet damage.", "capacity": 8, "reload": 0.88, "interval": SHOTGUN_PUMP_TIME, "damage": 35.0, "range": 46.5, "spread": 0.087, "pellets": 10, "auto": false, "accent": Color("#ffb36d")},
@@ -225,6 +227,7 @@ var _second_barrel_end: Node3D
 var _models: Array[Node3D] = []
 var _viewmodel_rigs: Array[Dictionary] = []
 var _model_artist: RefCounted
+var _gridline_opalite: RefCounted
 var _effects: Array[Dictionary] = []
 var _shot_visuals: Array[Dictionary] = []
 var _grenades: Array[Dictionary] = []
@@ -680,6 +683,7 @@ func _process(delta: float) -> void:
 		_model_artist.update_reward_shell(rig,_reward_active(&"minigun") or _reward_active(&"rocket"),_rotor_angle)
 		if slot==1:
 			_model_artist.apply_automatic_heat(rig,_auto_heat if _infinite_auto() else 0.0)
+			GridlineFinish.sync_heat(rig)
 	var bob_intensity: float = 0.0
 	if is_instance_valid(_actor):
 		bob_intensity = clampf(Vector2(_actor.velocity.x, _actor.velocity.z).length() * 0.0019, 0.0, 0.020)
@@ -732,6 +736,8 @@ func _process(delta: float) -> void:
 	_flush_shot_visuals()
 	_view.visible = _weapon_visible()
 	_update_suit_links()
+	if _gridline_opalite!=null:
+		_gridline_opalite.tick(delta,slot==1 and active and not input_suspended and _view.visible and not _reward_active(&"minigun"))
 
 func _weapon_visible() -> bool:
 	if hub_polisher_active or _motorcycle_active():
@@ -2261,6 +2267,7 @@ func _queue_shot_visual(origin: Vector3, aim: Vector3, tint: Color, flare: float
 	var barrel := _second_barrel_end if side==1 else _barrel_end
 	_shot_visuals.append({"aim":aim,"tint":tint,"flare":flare,"lines":lines,
 		"smoke":smoke,"rocket":rocket,"slot":slot,"reward":_commander_reward,"side":side,
+		"gridline_optic":slot==1 and not _reward_active(&"minigun"),
 		"fallback":barrel.global_position if is_instance_valid(barrel) else origin})
 
 func _flush_shot_visuals() -> void:
@@ -2278,7 +2285,7 @@ func _flush_shot_visuals() -> void:
 			# Point-blank impacts can sit closer than the model's muzzle.
 			# Never draw a backwards tracer through the viewmodel.
 			if (end-at).dot(aim)>0.025:
-				_tracer(at,end,shot["tint"],line["life"],line["radius"])
+				_tracer(at,end,shot["tint"],line["life"],line["radius"],shot["gridline_optic"])
 		var flight: Dictionary = shot["rocket"]
 		if not flight.is_empty() and is_instance_valid(flight.get("mesh")):
 			var mesh: Node3D = flight["mesh"]
@@ -2292,7 +2299,7 @@ func _flush_shot_visuals() -> void:
 			_puff(at+aim*.39,Color("#d4d4d1"),shot["smoke"],.23,2.0)
 	_shot_visuals.clear()
 
-func _tracer(from: Vector3, end: Vector3, tint: Color, life: float, radius: float) -> void:
+func _tracer(from: Vector3, end: Vector3, tint: Color, life: float, radius: float, gridline_optic: bool=false) -> void:
 	var direction: Vector3 = end - from
 	if direction.length_squared() < 0.001:
 		return
@@ -2303,7 +2310,12 @@ func _tracer(from: Vector3, end: Vector3, tint: Color, life: float, radius: floa
 	geometry.height = direction.length()
 	geometry.radial_segments = 5
 	mesh_instance.mesh = geometry
-	mesh_instance.material_override = _mat(tint, 0.0, 0.5, 2.1)
+	if gridline_optic:
+		var optic := _mat(GridlineOpalite.TRACER_ALBEDO,0.0,0.5,GridlineOpalite.TRACER_EMISSION)
+		optic.emission=GridlineOpalite.WINE_CRIMSON
+		mesh_instance.material_override=optic
+	else:
+		mesh_instance.material_override = _mat(tint, 0.0, 0.5, 2.1)
 	mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mesh_instance.name = "ShotTracer"
 	add_child(mesh_instance)
@@ -2412,6 +2424,10 @@ func _build_viewmodels() -> void:
 		var rig: Dictionary = _model_artist.build(index, spec["name"], spec["accent"])
 		var model: Node3D = rig["model"]
 		_view.add_child(model)
+		if index==1:
+			GridlineFinish.apply(rig)
+			_gridline_opalite=GridlineOpalite.new()
+			_gridline_opalite.install(rig)
 		_models.append(model)
 		_viewmodel_rigs.append(rig)
 

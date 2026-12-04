@@ -1,0 +1,95 @@
+extends SceneTree
+
+const Arsenal := preload("res://scripts/arsenal.gd")
+const Player := preload("res://scripts/player.gd")
+const Finish := preload("res://scripts/gridline_finish.gd")
+const Opalite := preload("res://scripts/gridline_opalite.gd")
+const DT := 1.0/60.0
+var failures := 0
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+func _expect(ok:bool,label:String) -> void:
+	if not ok:
+		failures+=1
+		printerr("GRIDLINE FINISH FAIL: ",label)
+
+func _run() -> void:
+	var player := Player.new()
+	root.add_child(player)
+	player.set_process(false)
+	player.set_physics_process(false)
+	var arsenal := Arsenal.new()
+	root.add_child(arsenal)
+	arsenal.setup(player,player.camera)
+	arsenal.set_process(false)
+	arsenal.set_physics_process(false)
+	var rig: Dictionary=arsenal._viewmodel_rigs[1]
+	var tank: Node3D=rig.coolant
+	var bay: Node3D=rig.chassis
+	var stained := [0,0,0,0]
+	for child: MeshInstance3D in bay.find_children("*","MeshInstance3D",true,false):
+		var mat:=child.material_override as ShaderMaterial
+		if mat==null or mat.shader!=Finish.Finish:
+			continue
+		var recipe:=int(mat.get_shader_parameter(&"finish_kind"))
+		if recipe==1 and mat.get_shader_parameter(&"pigment")==Color("#b2372a"):
+			stained[0]+=1
+		if recipe==5 and mat.get_shader_parameter(&"pigment")==Color("#87482d"):
+			stained[1]+=1
+		if recipe==0 and float(mat.get_shader_parameter(&"roughness"))<.24:
+			stained[2]+=1
+		if recipe==2 and mat.get_shader_parameter(&"pigment")==Color("#c2a47d"):
+			stained[3]+=1
+	_expect(stained[0]==1 and stained[1]==3 and stained[2]>=12 and stained[3]>=1,"approved reddish sandalwood, three mahogany pieces, polished hardware and sand ceramic all actually bound "+str(stained))
+	for slot: int in [0,2,3]:
+		var sibling: Node3D=arsenal._viewmodel_rigs[slot].chassis
+		for child: MeshInstance3D in sibling.find_children("*","MeshInstance3D",true,false):
+			var mat:=child.material_override as ShaderMaterial
+			_expect(mat==null or mat.shader!=Finish.Finish,"Gridline finish cannot leak into another weapon")
+	var shell: MeshInstance3D = tank.get_node("WholeOpaliteTank")
+	var liquid: RefCounted=arsenal._gridline_opalite
+	_expect(shell.material_override.shader==Opalite.OpalFire and liquid._water.size()==2,"one complete opal-fire vessel with two distinct liquid surfaces")
+	arsenal.select_weapon(1)
+	arsenal._process(DT)
+	_expect(not tank.visible,"not deployed in ordinary form")
+	arsenal.super_remaining=30.0
+	for n in 60:
+		arsenal._process(DT)
+	_expect(tank.is_visible_in_tree() and arsenal.get_status().coolant,"normal game update deploys opal and keeps gameplay coolant")
+	var still: Vector2=liquid.tilt
+	var position:=player.camera.global_position
+	for n in 12:
+		player.camera.global_position=position+Vector3(sin(float(n)*.19)*.36,0,0)
+		arsenal._process(DT)
+	_expect(liquid.tilt.distance_to(still)>.023,"liquid responds to motion on the true weapon mount")
+	player.camera.global_position+=Vector3(20,0,0)
+	arsenal._process(DT)
+	_expect(liquid.tilt==Vector2.ZERO and liquid._wave==0.0,"teleport suppresses one-frame splash")
+	arsenal.select_weapon(2)
+	arsenal._process(DT)
+	_expect(not liquid._seeded,"switching weapons resets fluid without standalone process")
+	arsenal.super_remaining=0.0
+	arsenal.select_weapon(1)
+	for n in 45:
+		arsenal._process(DT)
+	_expect(not tank.visible and tank.find_children("WholeOpaliteTank*","MeshInstance3D",true,false).size()==1,"conversion expiry hides vessel without duplicating it")
+	arsenal._auto_heat=1.0
+	arsenal._process(DT)
+	_expect(rig["gridline_heat_links"].size()==2,"both factory heated meshes retain a visible heat link")
+	for link: Dictionary in rig["gridline_heat_links"]:
+		_expect(float(link.skin.get_shader_parameter(&"heat_emission"))>0.0,"new finish carries actual stock thermal glow")
+	var lines: Array[Dictionary]=[{"end":Vector3(0,0,-20),"life":.2,"radius":.009}]
+	arsenal._queue_shot_visual(Vector3.ZERO,Vector3.FORWARD,Color.CYAN,.05,lines,0.0)
+	arsenal.select_weapon(2)
+	arsenal._flush_shot_visuals()
+	var tracer: MeshInstance3D=arsenal.get_node("ShotTracer")
+	_expect(tracer.material_override.emission==Opalite.WINE_CRIMSON and is_equal_approx(tracer.material_override.emission_energy_multiplier,Opalite.TRACER_EMISSION),"queued Gridline tracer remains wine-red even after swap")
+	arsenal.select_weapon(1)
+	arsenal.set_commander_reward(&"minigun")
+	arsenal._queue_shot_visual(Vector3.ZERO,Vector3.FORWARD,Color.CYAN,.05,lines,0.0)
+	_expect(not bool(arsenal._shot_visuals[0].gridline_optic),"earned minigun keeps original tracer art")
+	if failures==0:
+		print("CRACKSHOT GRIDLINE FINISH PASS: approved materials, true deployment, slosh/reset, heat on new finish and queued tracer/reward isolation")
+	quit(int(failures>0))

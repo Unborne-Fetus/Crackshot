@@ -4,6 +4,9 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 123 (v0.123.0)
+- The Gridline automatic wears desert ceramic, red sandalwood, mahogany and polished hardware, with a wine-red tracer and a translucent opal coolant tank that responds to motion. Weapon handling, heat and supers retain their original behavior.
+
 ## Field Test 122 (v0.122.0)
 - The cruiser has East Indian rosewood beneath its leather saddle and in two sculpted side inlays. Copper-finished steel, sugilite, grips and riding behavior are unchanged.
 - The Meridian hub gets satin mahogany entrance inlays and console hand caps. Steel, floor guides, training rooms, and collisions are unchanged.
