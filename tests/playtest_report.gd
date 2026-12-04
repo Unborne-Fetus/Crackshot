@@ -55,12 +55,21 @@ func _test() -> void:
 	for i in 10:
 		await process_frame
 	check(game._playtest.has_recording(),"live scene records the actual player after entering gameplay")
+	var mark := InputEventKey.new()
+	mark.physical_keycode = KEY_N
+	mark.pressed = true
+	game._input(mark)
+	check(game._playtest_marker_hint.visible and game._playtest_marker_hint.text=="IMPORTANT MOMENT MARKED",
+		"N marks active gameplay and confirms it")
 	if DisplayServer.get_name()!="headless":
 		await RenderingServer.frame_post_draw
 	await _escape()
 	check(not game.playing and game.menu.visible,"Escape pauses real gameplay before report export")
 	var live: Dictionary = JSON.parse_string(game._playtest.contents(game.version).get_string_from_utf8())
 	check(live.timeline[0].zone != "" and live.timeline[0].position_m.size()==3,"live report includes current zone and position")
+	var points: Array = live.get("important",[])
+	check(points.size()==1 and live.timeline.any(func(sample: Dictionary): return is_equal_approx(sample.seconds_before_end,float(points[0]))),
+		"important offset anchors to an actual sample without replacing the timeline")
 	if DisplayServer.get_name()!="headless":
 		check(live.has("frame"),"actual edit run grabs gameplay frame before menu appears")
 	game._playtest_button.pressed.emit()

@@ -3,6 +3,8 @@ extends RefCounted
 const WINDOW_MS := 35000
 const SAMPLE_MS := 200
 const MAX_SAMPLES := 176
+const MAX_IMPORTANT := 12
+const IMPORTANT_DEBOUNCE_MS := 450
 const MAX_JPEG_BYTES := 350000
 const FOLDER := "user://playtest_reports"
 var enabled := false
@@ -10,6 +12,7 @@ var _next_sample := 0
 var _last_frame := -1
 var _peak_frame_ms := 0
 var _samples: Array[Dictionary] = []
+var _important: Array[int] = []
 var _view := PackedByteArray()
 var _view_time := -1
 
@@ -17,6 +20,7 @@ func set_enabled(value: bool) -> void:
 	enabled = value
 	if not enabled:
 		_samples.clear()
+		_important.clear()
 		_view.clear()
 		_view_time = -1
 	inactive()
@@ -59,6 +63,19 @@ func tick(actor: CharacterBody3D, zone: String, ms: int, fps: int) -> void:
 		"fps":fps,"largest_frame_ms":_peak_frame_ms,"contacts":contact})
 	_peak_frame_ms = 0
 
+func mark_important(actor: CharacterBody3D,zone: String,ms: int,fps: int) -> bool:
+	if not enabled or (not _important.is_empty() and ms-_important.back()<IMPORTANT_DEBOUNCE_MS):
+		return false
+	if not _samples.is_empty() and ms<_samples.back().ms:
+		return false
+	if _samples.is_empty() or ms>_samples.back().ms:
+		_next_sample = ms
+		tick(actor,zone,ms,fps)
+	while not _important.is_empty() and (_important.size()>=MAX_IMPORTANT or _important[0]<ms-WINDOW_MS):
+		_important.pop_front()
+	_important.append(ms)
+	return true
+
 func capture(viewport: Viewport, ms: int) -> void:
 	if not enabled or _samples.is_empty() or DisplayServer.get_name()=="headless":
 		return
@@ -95,6 +112,12 @@ func contents(version: String, note: String = "") -> PackedByteArray:
 		"platform":"Web" if OS.has_feature("web") else OS.get_name(),"note":note.left(300),
 		"units":"Game coordinates in meters; facing in degrees; sampled active play only.",
 		"timeline":timeline}
+	var points: Array[float] = []
+	for ms in _important:
+		if ms>=int(_samples.front().ms) and ms<=reference:
+			points.append((reference-ms)/1000.0)
+	if not points.is_empty():
+		report["important"] = points
 	if not _view.is_empty() and _view_time>=reference-WINDOW_MS:
 		report["frame"] = {"mime":"image/jpeg","encoding":"base64",
 			"seconds_relative_to_end":(_view_time-reference)/1000.0,"data":Marshalls.raw_to_base64(_view)}

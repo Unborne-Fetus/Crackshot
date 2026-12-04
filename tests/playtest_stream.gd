@@ -26,13 +26,16 @@ func _run() -> void:
 	var rider := Player.new()
 	root.add_child(rider)
 	recorder.tick(rider,"test",0,60,null)
-	check(recorder._queued(true).is_empty(),"disabled never captures or writes")
+	check(recorder._queued(true).is_empty() and not recorder.mark_important(rider,"test",0,60),"disabled never captures, marks or writes")
 	check(not recorder.configure(true,"http://testing.example/v1/chunks",TOKEN),"unsecured destinations disallowed")
 	check(not recorder.configure(true,"https://test@example.com/v1/chunks",TOKEN),"URL credential injection rejected")
 	check(not recorder.configure(true,ENDPOINT,TOKEN+"\r\nX: a"),"token header injection rejected")
 	check(recorder.configure(true,ENDPOINT,TOKEN),"example configuration is structurally accepted")
 	for i in range(301):
 		recorder.tick(rider,"world",i*100,60,null)
+		if i in [45,120]:
+			check(recorder.mark_important(rider,"world",i*100+20,60),"mark forces a full, exact-position sample")
+			check(not recorder.mark_important(rider,"world",i*100+50,60),"repeated key presses are debounced")
 		if i in [45,120,220]:
 			var picture := Image.create_empty(640,480,false,Image.FORMAT_RGB8)
 			picture.fill(Color.CORAL)
@@ -49,6 +52,9 @@ func _run() -> void:
 	var parsed: Dictionary = JSON.parse_string(raw)
 	check(parsed.format=="crackshot-playtest-stream-v1" and parsed.duration_ms==30000 and parsed.timeline.size()>100,"bounded chunk schema includes real player trace")
 	check(parsed.frames.size()==3 and not raw.contains(TOKEN) and not raw.contains(ENDPOINT),"timestamped game frames, no endpoint creds")
+	var points: Array = parsed.get("important",[])
+	check((points.size()==2 and float(points[0])>float(points[1]) and parsed.timeline.any(func(sample: Dictionary): return is_equal_approx(sample.seconds_before_end,float(points[0]))) and parsed.timeline.any(func(sample: Dictionary): return is_equal_approx(sample.seconds_before_end,float(points[1])))),
+		"spool preserves two distinct marked samples alongside the full report")
 	var thumb := Image.new()
 	check(thumb.load_jpg_from_buffer(Marshalls.base64_to_raw(parsed.frames[0].data))==OK and thumb.get_width()==480,"bounded JPEG frame decodes")
 	receipt(recorder,path,parsed.id,digest,true,406,digest)

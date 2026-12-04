@@ -100,20 +100,31 @@ func configure(value: bool, endpoint: String, token: String) -> bool:
 	_blocked = not _held.is_empty()
 	return true
 
-func tick(actor: CharacterBody3D, zone: String, ms: int, fps: int, viewport: Viewport) -> void:
+func _begin_recording(ms: int) -> bool:
 	if not enabled or not _held.is_empty():
-		return
-	# A frame gap that spans the boundary still belongs to this chunk.
+		return false
 	if _start<0:
 		if ms<_next_capacity_probe:
-			return
+			return false
 		if not _has_capacity(MAX_CHUNK_BYTES):
 			_blocked = true
 			_next_capacity_probe = ms+1000
-			return
+			return false
 		_blocked = false
 		_start = ms
 		_next_frame = ms + FRAME_INTERVAL_MS
+	return true
+
+func mark_important(actor: CharacterBody3D,zone: String,ms: int,fps: int) -> bool:
+	if not _begin_recording(ms) or not _report.mark_important(actor,zone,ms,fps):
+		return false
+	_last_ms = ms
+	return true
+
+func tick(actor: CharacterBody3D, zone: String, ms: int, fps: int, viewport: Viewport) -> void:
+	# A frame gap that spans the boundary still belongs to this chunk.
+	if not _begin_recording(ms):
+		return
 	_last_ms = ms
 	_report.tick(actor,zone,ms,fps)
 	if ms>=_next_frame and _frames.size()<MAX_FRAMES and DisplayServer.get_name()!="headless" and is_instance_valid(viewport):

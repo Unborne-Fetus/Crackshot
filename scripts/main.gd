@@ -138,6 +138,8 @@ var _playtest_stream_key: LineEdit
 var _playtest_stream_status: Label
 var _playtest_stream_error := ""
 var _playtest_stream_open: Button
+var _playtest_marker_hint: Label
+var _playtest_marker_until := 0
 var volume_slider: HSlider
 var volume_value: Label
 var audio_settings_path := "user://audio_settings.cfg"
@@ -510,6 +512,11 @@ func _input(event: InputEvent) -> void:
 	if atlas.travel_loading:
 		get_viewport().set_input_as_handled()
 		return
+	if not OS.has_feature("web") and event is InputEventKey and event.physical_keycode==KEY_N and event.pressed and not event.echo:
+		if not atlas.visible and not wheel_open and not gear_wheel.visible:
+			_mark_playtest_moment()
+			get_viewport().set_input_as_handled()
+			return
 	if event.is_action(&"reward_cycle"):
 		if event.is_action_pressed(&"reward_cycle") and not event.is_echo():
 			_begin_gear_press()
@@ -836,6 +843,8 @@ func _process(delta: float) -> void:
 		_refresh_playtest_stream_status()
 	_update_browser_quality(delta)
 	_update_atlas()
+	if is_instance_valid(_playtest_marker_hint) and _playtest_marker_hint.visible and Time.get_ticks_msec()>=_playtest_marker_until:
+		_playtest_marker_hint.hide()
 	_tick_autosave(delta)
 	if current_range in [ARENA.RangeId.WORLD,ARENA.RangeId.RACETRACK]:
 		_world_message_time = maxf(0.0,_world_message_time-delta)
@@ -1565,6 +1574,20 @@ func _export_playtest() -> void:
 	if not str(exported.folder).is_empty() and DisplayServer.get_name()!="headless":
 		OS.shell_open(exported.folder)
 
+func _mark_playtest_moment() -> void:
+	var ms := Time.get_ticks_msec()
+	var fps := Engine.get_frames_per_second()
+	var zone: String = RANGE_NAMES[current_range]
+	var manual: bool = _playtest.mark_important(player,zone,ms,fps)
+	var streamed := false
+	if is_instance_valid(_playtest_stream):
+		streamed = _playtest_stream.mark_important(player,zone,ms,fps)
+	if not (manual or streamed) and ms<_playtest_marker_until:
+		return
+	_playtest_marker_hint.text = "IMPORTANT MOMENT MARKED" if (manual or streamed) else "NO ACTIVE PLAYTEST RECORDING"
+	_playtest_marker_until = ms+1800
+	_playtest_marker_hint.show()
+
 func _install_playtest_stream() -> void:
 	_playtest_stream = PLAYTEST_STREAM.new()
 	_playtest_stream.version = version
@@ -1840,6 +1863,14 @@ func _build_ui() -> void:
 	else:
 		_dock(minimap,Vector2(1,0),Vector2(-180,79),Vector2(160,160))
 	minimap.hide()
+	_playtest_marker_hint = _label(hud,"",14,Color("#fa8fea"))
+	_playtest_marker_hint.name = "PlaytestMarkerHint"
+	_playtest_marker_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_playtest_marker_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_playtest_marker_hint.add_theme_constant_override("outline_size",5)
+	_playtest_marker_hint.add_theme_color_override("font_outline_color",Color("#101d26"))
+	_dock(_playtest_marker_hint,Vector2(.5,0),Vector2(-190,115),Vector2(380,23))
+	_playtest_marker_hint.hide()
 
 	boss_panel = Panel.new()
 	boss_panel.name = "CommanderBossBar"
