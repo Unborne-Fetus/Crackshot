@@ -61,7 +61,7 @@ const ROAD_PAINT_JUNCTIONS := [Vector2(1.54,5922.17),Vector2(-2953.38,1101.92),
 const ROAD_PAINT_JUNCTION_RADIUS := 90.0
 # The road regrade displaced these legacy fixtures from their pavement.
 # Keep stable encounter ordinals; do not move unrelated service locations.
-const REALIGNED_ROADSIDE_IDS := [5,9,11,76,122,173,182,205,206]
+const REALIGNED_ROADSIDE_IDS := [5,9,11,64,76,122,173,182,205,206]
 const BASIN_PUMP_WIDER_SHOULDER_ID := 5
 const ROADSIDE_ALIGNMENT_LIMIT := 40.0
 const HUB_ROAD_OUTLET := Vector2(0.0,187.0)
@@ -2292,6 +2292,16 @@ func _stream_erosion(holder: Node3D,key: Vector2i,origin: Vector2) -> void:
 		fitted.backface_collision = true
 		collision.shape = fitted
 		body.add_child(collision)
+		if i==3:
+			# Four narrow outcrops crown this single route landmark. They
+			# stay visual, above the original fitted road arch.
+			var crown := MeshInstance3D.new()
+			crown.name = "FaultCrown"
+			crown.mesh = GEOLOGY.fault_crown(mesh)
+			crown.material_override = GEOLOGY.crown_finish()
+			crown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			body.add_child(crown)
+
 
 func _set_collision(key: Vector2i, enabled: bool) -> void:
 	if chunks.has(key) and _fort_cells.has(key):

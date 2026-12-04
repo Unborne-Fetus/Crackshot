@@ -84,6 +84,19 @@ func _run() -> void:
 	expect(not atlas.handle_atlas_input(key(KEY_M)) and not atlas.handle_atlas_input(key(KEY_ESCAPE)),"root owns toggle and Escape")
 	atlas.size = Vector2(1550,720)
 	expect(atlas._waypoint_at(atlas._waypoint_screen(locked,atlas._map_rect()))==1,"marker hit regions track resized map")
+	var waypoint_pin := atlas.checkpoint_pin()
+	atlas.restore_pin({})
+	atlas.restore_pin(waypoint_pin)
+	expect(atlas.navigation_pin.is_equal_approx(online.map) and atlas.navigation_pin_title=="West Ridge"
+		and atlas._pinned_waypoint==&"online","waypoint pin restores its stable identity and label")
+	atlas.restore_pin({"map":Vector2.INF,"site":23})
+	expect(not atlas.navigation_pin.is_finite(),"non-finite recorded pin is ignored")
+	atlas.restore_pin({"map":Vector2(World.SIDE_METERS,1.0),"site":23})
+	expect(not atlas.navigation_pin.is_finite(),"pin recorded outside Basin bounds is ignored")
+	var scout := Vector2(12.0,500.0)
+	atlas.restore_pin({"map":scout,"site":23,"waypoint":&"missing"})
+	expect(atlas.navigation_pin.is_equal_approx(scout) and atlas._pinned_site<0 and atlas.navigation_pin_title.is_empty(),
+		"obsolete site identity falls back to the saved ground position")
 	var terrain := World.new()
 	root.add_child(terrain)
 	atlas.terrain = terrain

@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 82 (v0.82.0)
+
+- Atlas pins now survive Continue, including named road destinations, towers, and custom map points. Clearing a pin saves immediately too.
+- Moved the Aubergine Shelf field station off the paved lane and gave the nearby road arch a distinct fractured crown. The roadbed and arch collision are unchanged.
+
 ## Field Test 81 (v0.81.0)
 
 - When you're near a pinned road route, the HUD points along the next stretch of that road instead of straight at the destination. It returns to a normal pin bearing at breaks in the mapped road.

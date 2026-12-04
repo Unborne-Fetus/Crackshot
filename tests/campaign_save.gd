@@ -2,6 +2,7 @@ extends SceneTree
 
 const GAME := preload("res://main.tscn")
 const Save := preload("res://scripts/campaign_save.gd")
+const World := preload("res://scripts/open_world.gd")
 const FILE := "user://qa_campaign_38.cfg"
 const REWARD := "user://qa_campaign_38_rewards.cfg"
 const SETTINGS := "user://qa_campaign_38_settings.cfg"
@@ -53,6 +54,11 @@ func _run() -> void:
 	expect(game.atlas.visible and game.arsenal.input_suspended,"M opens the atlas from inside Meridian and suspends weapons")
 	game._atlas_travel(locked)
 	expect(game.player.global_position.is_equal_approx(before) and game.atlas.visible,"locked tower cannot move the player")
+	var colony: Vector2 = World.POIS[23][1]
+	var site_pointer: Vector2 = game.atlas._screen(colony,game.atlas._map_rect())
+	game.atlas._pointer_action(site_pointer,true)
+	expect(game.atlas.navigation_pin.is_equal_approx(colony) and Save.read(FILE).get("atlas_pin",{}).get("site")==23,
+		"placing a named pin checkpoints it immediately, without leaving the map")
 	game.waypoint_towers.set_unlocked([earned])
 	game._update_atlas_waypoints()
 	game.player.health = 66.0
@@ -85,6 +91,8 @@ func _run() -> void:
 	expect(earned in game.waypoint_towers.unlocked_ids() and locked not in game.waypoint_towers.unlocked_ids(),"tower victories persist without unlocking others")
 	expect(game.arena.open_world.is_secured(3) and game.arena.open_world._defeated.has("910:4"),"garrison progress survives a cold scene load")
 	expect(&"fauna_52_40_06" in game.wildlife.defeated_ids(),"wildlife state survives the same checkpoint")
+	expect(game.atlas.navigation_pin.is_equal_approx(colony) and game.atlas.navigation_pin_title=="Farlight Colony"
+		and game.atlas._pinned_site==23,"cold Continue restores the named destination and authored-road route")
 	game._apply_capture_state(1.0,true)
 	game._set_atlas_open(true)
 	var before_cancel: Vector3 = game.player.global_position
@@ -139,6 +147,12 @@ func _run() -> void:
 	game._input(map_key)
 	expect(game.atlas.visible and game.atlas._keyboard_selection<0,
 		"the ordinary Atlas still opens without a selected waypoint elsewhere")
+	var unpin := InputEventKey.new()
+	unpin.physical_keycode = KEY_BACKSPACE
+	unpin.pressed = true
+	game._input(unpin)
+	expect(not game.atlas.navigation_pin.is_finite() and Save.read(FILE).get("atlas_pin",null)=={},
+		"clearing a pin persists immediately and cannot reappear after another update")
 	game._set_atlas_open(false)
 	game.player.health=73.0
 	game._tick_autosave(game.AUTOSAVE_INTERVAL+.01)

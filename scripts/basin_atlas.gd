@@ -2,6 +2,7 @@ extends Control
 ## Interactive field map rendered from the actual basin's elevation sampler.
 
 signal travel_requested(id: StringName)
+signal pin_changed
 const World = preload("res://scripts/open_world.gd")
 const RoadRoute = preload("res://scripts/atlas_route.gd")
 const MAP_SIZE := 96
@@ -38,6 +39,7 @@ var _last_draw_forward := Vector3.INF
 var navigation_pin := Vector2.INF
 var navigation_pin_title := ""
 var _pinned_site := -1
+var _pinned_waypoint := &""
 var _route_preview_site := -2
 var _route_preview_origin := Vector2.INF
 var _route_preview_rect := Rect2()
@@ -162,25 +164,65 @@ func _pin_at(pointer: Vector2,waypoint := -1,site := -1) -> void:
 		return
 	var destination := _map_point(pointer,map)
 	var title := ""
+	var waypoint_id := &""
 	if waypoint>=0:
 		destination = _waypoints[waypoint]["map"]
-		title = str(_waypoints[waypoint]["title"])
+		title = _waypoints[waypoint]["title"]
+		waypoint_id = _waypoints[waypoint]["id"]
 	elif site>=0:
 		destination = World.POIS[site][1]
 		title = str(World.POIS[site][0]).capitalize()
 	var clear_radius := 1.0 if not title.is_empty() else World.SIDE_METERS/map.size.x*8.0*_ui_scale()
 	if navigation_pin.distance_to(destination)<clear_radius:
 		_clear_pin()
-	else:
-		navigation_pin = destination
-		navigation_pin_title = title
-		_pinned_site = site
+		return
+	navigation_pin = destination
+	navigation_pin_title = title
+	_pinned_site = site
+	_pinned_waypoint = waypoint_id
 	queue_redraw()
+	pin_changed.emit()
 
 func _clear_pin() -> void:
+	var changed := navigation_pin.is_finite()
+	restore_pin({})
+	if changed:
+		pin_changed.emit()
+
+func checkpoint_pin() -> Dictionary:
+	if not navigation_pin.is_finite():
+		return {}
+	return {"map":navigation_pin,"site":_pinned_site,"waypoint":_pinned_waypoint}
+
+func restore_pin(record: Variant) -> void:
 	navigation_pin = Vector2.INF
 	navigation_pin_title = ""
 	_pinned_site = -1
+	_pinned_waypoint = &""
+	queue_redraw()
+	if not record is Dictionary or not record.get("map") is Vector2:
+		return
+	var at: Vector2 = record["map"]
+	if not at.is_finite() or absf(at.x)>World.SIDE_METERS*.5 or at.y<0.0 or at.y>World.SIDE_METERS:
+		return
+	navigation_pin = at
+	var waypoint: Variant = record.get("waypoint")
+	if (waypoint is StringName or waypoint is String) and not str(waypoint).is_empty():
+		for point: Dictionary in _waypoints:
+			if point.id==waypoint:
+				navigation_pin = point.map
+				navigation_pin_title = point.title
+				_pinned_waypoint = point.id
+				return
+	var site: Variant = record.get("site")
+	if site is int and site>=0 and site<World.POIS.size():
+		var location: Array = World.POIS[site]
+		# If a future release moves/reorders a site, keep the saved ground
+		# position rather than silently pointing to some different place.
+		if at.distance_to(location[1])<1.0:
+			navigation_pin = location[1]
+			navigation_pin_title = str(location[0]).capitalize()
+			_pinned_site = site
 
 
 func _pointer_action(pointer: Vector2, pin_only: bool) -> void:

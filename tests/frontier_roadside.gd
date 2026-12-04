@@ -10,6 +10,7 @@ const PUMPS := [
 	[173,Vector2(-2470.158,8585.451),Vector2(.254606,.967045),6.3],
 ]
 const SERVICE_ISLAND := [9,Vector2(-1421.146,801.3322),Vector2(-.982399,.186794)]
+const AUBERGINE_STATION := [64,Vector2(-996.7285,5425.079),Vector2(-.899799,.436304)]
 const CARGO_WRECK := [76,Vector2(2015.697,5709.724),Vector2(.854295,.519789)]
 const GATES := [
 	[11,Vector2(-1876.102,887.838),Vector2(-.982399,.186796)],
@@ -33,19 +34,20 @@ func _run() -> void:
 	root.add_child(world)
 	check(world._route_feature_positions.size()==Legacy.ROWS.size(),"legacy encounter IDs were retained")
 	for id in Legacy.ROWS.size():
-		if id not in [5,9,11,76,122,173,182,205,206]:
+		if id not in [5,9,11,64,76,122,173,182,205,206]:
 			var original: Array = Legacy.ROWS[id]
 			check(world._route_feature_positions[id].is_equal_approx(Vector2(original[0],original[1])),
 				"unrelated fixture %d stayed in place"%id)
 	for pump: Array in PUMPS:
 		await _check_pump(world,pump)
 	await _check_roadside_structure(world,SERVICE_ISLAND,3,"service island",16)
+	await _check_roadside_structure(world,AUBERGINE_STATION,3,"Aubergine Shelf field station",16)
 	await _check_roadside_structure(world,CARGO_WRECK,1,"cargo wreck",22)
 	for gate: Array in GATES:
 		await _check_gate(world,gate)
 	_check_wind_relay_art(world)
 	if failures==0:
-		print("CRACKSHOT FRONTIER ROADSIDE PASS: two marked bollard groups, two roadside structures, and five physical relay spans clear")
+		print("CRACKSHOT FRONTIER ROADSIDE PASS: two marked bollard groups, three roadside structures, and five physical relay spans clear")
 	quit(int(failures>0))
 
 func _check_wind_relay_art(world: World) -> void:

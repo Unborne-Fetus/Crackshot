@@ -1253,6 +1253,7 @@ func _save_campaign(manual: bool) -> bool:
 	if is_instance_valid(world._commander) and world._commander.enabled:
 		bosses[world._commander_site] = world._commander.health
 	var data := {
+		"atlas_pin":atlas.checkpoint_pin() if is_instance_valid(atlas) else {},
 		"position":checkpoint,"health":player.health,"shield_kills":player.shield_kills,
 		"weapon":arsenal.slot,"ammo":arsenal.magazines.duplicate(),
 		"waypoints":waypoint_towers.unlocked_ids(),"wildlife_defeated":wildlife.defeated_ids(),"defeated":world._defeated.duplicate(),
@@ -2259,6 +2260,8 @@ func _build_ui() -> void:
 	atlas.travel_requested.connect(_atlas_travel)
 	atlas.hide()
 	_update_atlas_waypoints()
+	atlas.restore_pin(_campaign.get("atlas_pin",{}))
+	atlas.pin_changed.connect(func(): _save_campaign(false))
 	navigation_title = _label(hud,"",13,Color("#fa8fea"))
 	navigation_title.name = "NavigationPinDestination"
 	navigation_title.mouse_filter = Control.MOUSE_FILTER_IGNORE

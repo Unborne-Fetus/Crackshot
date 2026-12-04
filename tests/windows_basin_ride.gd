@@ -8,6 +8,7 @@ const World := preload("res://scripts/open_world.gd")
 const RESTART_POSE := Vector3(1517.74,9.19,-5789.66)
 const RIDE_CHECKPOINT := Vector3(859.39,8.67,-6187.29)
 const MAX_RIDE_TICKS := 840
+const COLONY_ID := 23
 const STRESS_ROUTE := [
 	Vector2(859.39,-6187.29),Vector2(873.55,-6181.94),Vector2(901.96,-6165.69),
 	Vector2(936.32,-6145.72),Vector2(982.82,-6112.31),Vector2(1044.83,-6078.05),
@@ -77,7 +78,10 @@ func _seed_checkpoint(tag: String,at: Vector3) -> bool:
 	reward.set_value("meta","layout",Game.REWARD_LAYOUT)
 	reward.set_value("unlock","motorcycle",true)
 	reward.set_value("loadout","reward","motorcycle")
-	return Save.write(profile+".run.cfg",{"position":at}) and reward.save(profile+".reward.cfg")==OK
+	var data := {"position":at}
+	if tag=="ride":
+		data["atlas_pin"] = {"map":World.POIS[COLONY_ID][1],"site":COLONY_ID,"waypoint":&""}
+	return Save.write(profile+".run.cfg",data) and reward.save(profile+".reward.cfg")==OK
 
 func _resume_checkpoint(tag: String,at: Vector3) -> LocalGame:
 	var profile := prefix+"-"+tag
@@ -108,6 +112,11 @@ func _resume_checkpoint(tag: String,at: Vector3) -> LocalGame:
 	game._apply_capture_state(1.0,true)
 	check(game.player.global_position.distance_to(at)<.09 and world.colliders.get(key)==staged,
 		"Continue restores the checkpoint and reuses the staged terrain body")
+	if tag=="ride":
+		check(game.atlas._pinned_site==COLONY_ID and game.atlas.navigation_pin_title=="Farlight Colony",
+			"named navigation pin survives cold packaged Continue")
+	else:
+		check(not game.atlas.navigation_pin.is_finite(),"an older checkpoint without a pin still resumes")
 	for frame in 10:
 		await physics_frame
 	check(game.player.is_on_floor() and game.player.active and game.arena.is_physics_processing(),
@@ -187,8 +196,10 @@ func _ride(game: LocalGame) -> void:
 	if finished:
 		var end := rider.global_position
 		game._pause(false)
-		var updated: Vector3 = Save.read(game.campaign_save_path).get("position",Vector3.INF)
+		var result := Save.read(game.campaign_save_path)
+		var updated: Vector3 = result.get("position",Vector3.INF)
 		check(updated.distance_to(end)<.18,"the ride can pause and save its live new checkpoint")
+		check(result.get("atlas_pin",{}).get("site")==COLONY_ID,"saving the ridden checkpoint retains its pinned destination")
 
 func _point(path: PackedVector2Array,cumulative: PackedFloat32Array,at: float) -> Vector2:
 	for i in range(1,path.size()):
