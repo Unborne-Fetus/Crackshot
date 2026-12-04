@@ -149,7 +149,16 @@ func _check_terrain_stitch(world: Node3D) -> void:
 	var rim_arrays: Array = stitch.commit().surface_get_arrays(0)
 	var rim: PackedVector3Array = rim_arrays[Mesh.ARRAY_VERTEX]
 	var normals: PackedVector3Array = rim_arrays[Mesh.ARRAY_NORMAL]
-	_check(count>96 and count<=192,"stitched horizon costs only a bounded strip of triangles")
+	var indices: PackedInt32Array = rim_arrays[Mesh.ARRAY_INDEX]
+	_check(indices.size()>96 and indices.size()<=192 and indices.size()%3==0,
+		"stitched horizon costs only a bounded strip of triangles")
+	_check(count==rim.size() and count*2<indices.size(),
+		"stitched horizon shares vertices between neighboring triangles")
+	for first in range(0,indices.size(),3):
+		var a := rim[indices[first]]
+		var b := rim[indices[first+1]]
+		var c := rim[indices[first+2]]
+		_check((b-a).cross(c-a).y<0.0,"stitched horizon retains clockwise triangle winding")
 	for i in width:
 		var expected: Vector3 = right_mesh[Mesh.ARRAY_VERTEX][i*width]
 		var found := false

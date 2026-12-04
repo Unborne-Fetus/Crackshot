@@ -1877,6 +1877,10 @@ func _bake_coarse_cell(cell: Vector2i,start: Vector2,mask: int,normal_cache: Dic
 func _stitch_coarse_cell(surface: SurfaceTool,origin: Vector2,start: Vector2,step: Vector2,
 		borders: Array,first: int,normal_cache: Dictionary={},emit_road: Callable=Callable()) -> int:
 	var emitted := 0
+	# Adjacent triangles reuse the exact same terrain samples; only their
+	# indices differ. Keep road clipping in its original triangle order.
+	var vertex_by_point: Dictionary[Vector2, int] = {}
+	var height_by_point: Dictionary[Vector2, float] = {}
 	var ratio := SUBDIVISIONS / COARSE_RESOLUTION
 	var extent := float(COARSE_RESOLUTION)
 	for y in COARSE_RESOLUTION:
@@ -1899,19 +1903,22 @@ func _stitch_coarse_cell(surface: SurfaceTool,origin: Vector2,start: Vector2,ste
 			var samples := PackedVector2Array()
 			var heights := Vector3.ZERO
 			for p: Vector2 in triangles:
-				var shared: bool = (is_zero_approx(p.x) and borders[0]) or (is_equal_approx(p.x,extent) and borders[1]) \
-					or (is_zero_approx(p.y) and borders[2]) or (is_equal_approx(p.y,extent) and borders[3])
 				var q := origin+p*step
-				var cell := _cell(q)
-				var h := _height_sample(q,cell) if shared else _horizon_height(q)
-				var offset := q-start
-				surface.set_color(_ground_color(q,h,cell,shared))
-				surface.set_normal(_horizon_normal(q,normal_cache,shared))
-				surface.add_vertex(Vector3(offset.x,h,-offset.y))
-				surface.add_index(first+emitted)
-				emitted += 1
+				if not vertex_by_point.has(p):
+					var shared: bool = (is_zero_approx(p.x) and borders[0]) or (is_equal_approx(p.x,extent) and borders[1]) \
+							or (is_zero_approx(p.y) and borders[2]) or (is_equal_approx(p.y,extent) and borders[3])
+					var cell := _cell(q)
+					var h := _height_sample(q,cell) if shared else _horizon_height(q)
+					var offset := q-start
+					surface.set_color(_ground_color(q,h,cell,shared))
+					surface.set_normal(_horizon_normal(q,normal_cache,shared))
+					surface.add_vertex(Vector3(offset.x,h,-offset.y))
+					vertex_by_point[p] = first+emitted
+					height_by_point[p] = h
+					emitted += 1
+				surface.add_index(vertex_by_point[p])
 				if emit_road.is_valid():
-					heights[samples.size()] = h
+					heights[samples.size()] = height_by_point[p]
 					samples.append(q)
 					if samples.size()==3:
 						emit_road.call(samples,heights)
