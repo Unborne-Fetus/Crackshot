@@ -54,6 +54,18 @@ func _run() -> void:
 		"local HUD drops to pin-only at the end of discontinuous pavement")
 	expect(Route.local_bearing(bent,Vector2(32,-80)).is_zero_approx(),
 		"an off-road position gets no invented route cue")
+	var connected: Array[PackedVector2Array] = [
+		PackedVector2Array([Vector2(0,0),Vector2(0,3)]),
+		PackedVector2Array([Vector2(0,3),Vector2(40,3)])]
+	expect(Route.local_bearing(connected,Vector2.ZERO).is_equal_approx(Vector2(19,3)),
+		"an actual shared endpoint carries the cue around a turn")
+	expect(Route.local_bearing(connected,Vector2(11,3)).is_equal_approx(Vector2(22,0))
+		and connected[0].size()==2,
+		"the cue follows the cached route after the turn without mutating its Atlas spans")
+	var incomplete: Array[PackedVector2Array] = [
+		connected[0],PackedVector2Array([Vector2(0,3.2),Vector2(40,3.2)])]
+	expect(Route.local_bearing(incomplete,Vector2.ZERO).is_zero_approx(),
+		"a close but disconnected road end never becomes a fictional guide")
 	var atlas := Atlas.new()
 	atlas.size = Vector2(1152,648)
 	root.add_child(atlas)
@@ -104,6 +116,12 @@ func _run() -> void:
 	var desktop := atlas._map_rect()
 	atlas._rebuild_routes(desktop)
 	var points: PackedVector2Array = terrain._road_courseways[Vector2i(World.HUB_SITE,16)]
+	var cinder: PackedVector2Array = terrain._road_courseways[Vector2i(World.HUB_SITE,11)]
+	var cinder_entry := cinder[-1]-cinder[-2].direction_to(cinder[-1])*3.0
+	var through_cinder := Route.suggest(terrain._road_courseways,cinder_entry,12,World.POIS.size())
+	expect(through_cinder.size()>=2 and through_cinder[0][-1]==through_cinder[1][0]
+		and Route.local_bearing(through_cinder,cinder_entry).length()>10.0,
+		"the road cue survives the real Meridian–Cinder Nest junction toward Breathing Stones")
 	var track := PackedVector2Array()
 	for point: Vector2 in points:
 		track.append(atlas._screen(point,desktop))

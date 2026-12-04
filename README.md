@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 94 (v0.94.0)
+
+- Road guidance now follows a turn when two route spans share the same junction. It still falls back to the pin when the road actually ends or has a gap.
+
 ## Field Test 93 (v0.93.0)
 
 - Glasshorns have a rounded muzzle and layered mineral horns. The revised face uses fewer triangles and keeps the original gait, hit shapes and behavior.

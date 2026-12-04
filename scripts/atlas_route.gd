@@ -2,6 +2,9 @@ extends RefCounted
 ## A map preview, not a promise about currently open gates or off-road ground.
 ## Use the indexed courseways as separate spans; never invent short lines
 ## through a village or fortress to join two road ends.
+const HUD_SCAN_METERS := 104.0
+const HUD_LOOKAHEAD_METERS := 22.0
+const SAME_ENDPOINT_SQ := .000001
 
 static func suggest(roads: Dictionary,origin: Vector2,goal: int,site_count: int) -> Array[PackedVector2Array]:
 	var none: Array[PackedVector2Array] = []
@@ -119,12 +122,40 @@ static func _append_distinct(path: PackedVector2Array,point: Vector2) -> void:
 	if path[-1].distance_squared_to(point)>.000001:
 		path.append(point)
 
-## The small HUD points along the first real stretch if it is still nearby.
+# Read only the local portion when the first span is already long enough.
+# Extend a short lead over exactly shared endpoints, never across a gap.
+static func _local_continuous_strip(paths: Array[PackedVector2Array]) -> PackedVector2Array:
+	var lead := paths[0]
+	if paths.size()==1:
+		return lead
+	var traversed := 0.0
+	var length_budget := HUD_SCAN_METERS+HUD_LOOKAHEAD_METERS
+	for j in range(1,lead.size()):
+		traversed += lead[j-1].distance_to(lead[j])
+		if traversed>=length_budget:
+			return lead
+	var result := lead
+	var extended := false
+	for i in range(1,paths.size()):
+		var next := paths[i]
+		if next.size()<2 or result[-1].distance_squared_to(next[0])>SAME_ENDPOINT_SQ:
+			break
+		if not extended:
+			result = lead.duplicate()
+			extended = true
+		for j in range(1,next.size()):
+			traversed += result[-1].distance_to(next[j])
+			_append_distinct(result,next[j])
+			if traversed>=length_budget:
+				return result
+	return result
+
+## The small HUD points along a physically continuous part of the route.
 ## Do not bridge disconnected spans or jump across close-looking hairpins.
 static func local_bearing(paths: Array[PackedVector2Array],at: Vector2) -> Vector2:
 	if paths.is_empty() or paths[0].size()<2:
 		return Vector2.ZERO
-	var line := paths[0]
+	var line := _local_continuous_strip(paths)
 	var nearest := 32.0*32.0
 	var segment := -1
 	var projection := Vector2.ZERO
@@ -138,12 +169,12 @@ static func local_bearing(paths: Array[PackedVector2Array],at: Vector2) -> Vecto
 		var p := Geometry2D.get_closest_point_to_segment(at,a,b)
 		var along := walked+a.distance_to(p)
 		var distance := at.distance_squared_to(p)
-		if along<=104.0 and distance<nearest:
+		if along<=HUD_SCAN_METERS and distance<nearest:
 			nearest = distance
 			projection = p
 			segment = i
 		walked += length
-		if walked>104.0:
+		if walked>HUD_SCAN_METERS:
 			break
 	if segment<0:
 		return Vector2.ZERO
@@ -151,7 +182,7 @@ static func local_bearing(paths: Array[PackedVector2Array],at: Vector2) -> Vecto
 	# fictional continuous route farther away than this local road cue.
 	if nearest>13.0*13.0:
 		return projection-at
-	var ahead := 22.0
+	var ahead := HUD_LOOKAHEAD_METERS
 	var cursor := projection
 	for i in range(segment,line.size()):
 		var next := line[i]
@@ -162,6 +193,6 @@ static func local_bearing(paths: Array[PackedVector2Array],at: Vector2) -> Vecto
 		cursor = next
 	# If the nearest fragment has ended, prefer the neutral pin bearing
 	# over telling the player to make a U-turn or guessing across the gap.
-	if ahead>=17.0:
+	if ahead>=HUD_LOOKAHEAD_METERS-5.0:
 		return Vector2.ZERO
 	return cursor-at
