@@ -18,6 +18,7 @@ uniform int station_shared_steel_id = -1;
 uniform vec3 station_steel_finish = vec3(.23,.65,.0);
 uniform vec3 station_meridian_origin = vec3(0.0);
 uniform float station_steel_night = 0.0;
+uniform bool station_finish_detail = false;
 varying vec3 hull_pos;
 varying vec3 hull_normal;
 varying vec2 ramp_metres;
@@ -182,6 +183,49 @@ void fragment() {
 			*(1.0-smoothstep(.15,.62,length(fwidth(vec2(plane.x*64.0,plane.y*5.1)))));
 		float brushed = mix(.96,1.04,cloud(plane*vec2(17.5,1.7)));
 		float character = clamp(1.0 + .045*(weather-.5) + station_steel_finish.y*(.16*steel_grain+brushed-1.0),.90,1.10);
+		float lobe_skew = 1.0;
+		if (station_finish_detail) {
+			int process = int(station_steel_finish.z);
+			vec2 xy = plane;
+			if (process==1) {
+				// Pressed wall panels have directional tool marks, varying across each plate.
+				float f = 1.0-smoothstep(.23,.63,length(fwidth(xy*vec2(4.6,46.0))));
+				float hair = cloud(xy*vec2(4.6,46.0))-.5;
+				character += .080*hair*f;
+				finish_rough += .045*hair*f;
+				lobe_skew = .72;
+			} else if (process==2) {
+				// The exposed edge is buffed, not rendered as a second bright material.
+				float shape_wear = cloud(xy*vec2(1.3,16.5));
+				finish_rough = .096 + .031*shape_wear;
+				character += .028*(shape_wear-.5);
+				lobe_skew = 1.48;
+			} else if (process==3) {
+				// Fine mill marks run along the deck; main travel lanes are polished by traffic.
+				float f = 1.0-smoothstep(.25,.64,length(fwidth(xy*vec2(39.0,2.3))));
+				float line = cloud(xy*vec2(39.0,2.3))-.5;
+				float lane = 1.0-smoothstep(1.65,3.40,min(abs(local_station.x),abs(local_station.z)));
+				finish_rough += .063-.116*lane+.043*line*f;
+				character += .052*line*f;
+				lobe_skew = mix(.87,1.13,lane);
+			} else if (process==4) {
+				vec2 q = xy*41.0;
+				float f = 1.0-smoothstep(.15,.60,length(fwidth(q)));
+				float peen = lattice_hash(floor(q))-.5;
+				character += .084*peen*f;
+				finish_rough += .075 + .057*peen*f;
+				lobe_skew = .61;
+			} else if (process==5) {
+				// A shallow crossed hone breaks up the ceiling's broad reflection.
+				vec2 h = vec2(xy.x+xy.y,xy.x-xy.y);
+				float f = 1.0-smoothstep(.20,.64,length(fwidth(h*18.0)));
+				float pass_a = cloud(h*vec2(18.0,1.9))-.5;
+				float pass_b = cloud(h*vec2(1.9,18.0))-.5;
+				character += .053*(pass_a+pass_b)*f;
+				finish_rough += .068+.036*(pass_a+pass_b)*f;
+				lobe_skew = .85;
+			}
+		}
 		ALBEDO = clamp(vec3(.78,.87,.97)*value*character,vec3(.0),vec3(1.0));
 		ROUGHNESS = clamp(finish_rough + .20*age + abs(physical_wear)*.30,.10,.54);
 		METALLIC = .90;
@@ -198,8 +242,8 @@ void fragment() {
 		}
 		vec3 glint_a = normalize(vec3(14.0,12.8,7.0)-q);
 		vec3 glint_b = normalize(vec3(-18.0,12.8,-3.0)-q);
-		float lobe = pow(max(0.0,dot(r,glint_a)),mix(84.0,14.0,clamp(ROUGHNESS*2.3,0.0,1.0))) +
-			pow(max(0.0,dot(r,glint_b)),mix(115.0,23.0,clamp(ROUGHNESS*2.3,0.0,1.0)))*.68;
+		float lobe = pow(max(0.0,dot(r,glint_a)),mix(84.0,14.0,clamp(ROUGHNESS*2.3,0.0,1.0))*lobe_skew) +
+			pow(max(0.0,dot(r,glint_b)),mix(115.0,23.0,clamp(ROUGHNESS*2.3,0.0,1.0))*lobe_skew)*.68;
 		float window = smoothstep(.26,.88,abs(r.z))*(1.0-smoothstep(.14,.93,abs(r.y)));
 		float fresnel = .43+.57*pow(1.0-max(0.0,dot(eye,n)),3.0);
 		vec3 lamps = mix(vec3(.73,.85,.99),vec3(1.0,.49,.14),station_steel_night);

@@ -164,18 +164,20 @@ func _bind_atrium_steel() -> void:
 		if not source is ShaderMaterial or source.shader!=ROOM_LOOK.FINISH or key==&"ramp":
 			continue
 		var mat := source.duplicate() as ShaderMaterial
-		var finish := Vector3(.23,.83,0.0)
+		# Third channel identifies the surface process, never a new alloy.
+		var finish := Vector3(.23,.83,1.0) # straight brushed structural panels
 		if key in [&"exposed_rail",&"trim",&"atrium_bronze"]:
-			finish = Vector3(.105,.14,0.0)
+			finish = Vector3(.105,.14,2.0) # buffed metal on contact edges
 		elif key in [&"deck",&"tread"]:
-			finish = Vector3(.32,.46,0.0)
+			finish = Vector3(.32,.46,3.0) # long machined grain and softer traffic lanes
 		elif key in [&"dark",&"oxide",&"atrium_resin"]:
-			finish = Vector3(.40,.18,0.0)
+			finish = Vector3(.40,.18,4.0) # micro-peened housings and recesses
 		elif key in [&"cladding",&"bone",&"porcelain",&"atrium_celadon"]:
-			finish = Vector3(.175,.24,0.0)
+			finish = Vector3(.175,.24,5.0) # crossed-line honed cladding
 		mat.set_shader_parameter(&"station_all_steel",true)
 		mat.set_shader_parameter(&"station_shared_steel_id",SURFACES.id(&"meridian_steel"))
 		mat.set_shader_parameter(&"station_steel_finish",finish)
+		mat.set_shader_parameter(&"station_finish_detail",true)
 		mat.set_shader_parameter(&"station_meridian_origin",global_position)
 		_materials[key] = mat
 		_atrium_steel_materials.append(mat)
