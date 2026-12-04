@@ -36,9 +36,11 @@ func _ground_batches(tile: Node3D) -> Array[MultiMeshInstance3D]:
 	return all
 
 func _run() -> void:
+	var old_limit := Engine.max_fps
+	Engine.max_fps = 144
 	var stub := "user://test-graphics-%d"%Time.get_ticks_usec()
 	var g := _fixture(stub)
-	check(g._graphics==Graphics.DEFAULTS,"a new profile preserves existing defaults")
+	check(g._graphics==Graphics.DEFAULTS and Engine.max_fps==144,"a new profile preserves existing defaults")
 	var world: World = g.arena.open_world
 	var sample := world._cell(Vector2(-3350,1430))
 	world._ensure_chunk(sample)
@@ -74,6 +76,13 @@ func _run() -> void:
 	choose(g,&"ground_foliage",2)
 	choose(g,&"camera_motion",0)
 	choose(g,&"edge_smoothing",1)
+	choose(g,&"frame_limit",1)
+	check(Engine.max_fps==30,"30 FPS applies immediately")
+	choose(g,&"frame_limit",3)
+	check(Engine.max_fps==120,"120 FPS applies immediately")
+	choose(g,&"frame_limit",2)
+	check(Engine.max_fps==60 and Graphics.frame_limit(2,true)==0 and Graphics.frame_limit(99,false)==0,
+		"desktop frame cap takes effect and never overrides browser pacing")
 	check(root.msaa_3d==Viewport.MSAA_4X and root.msaa_2d==Viewport.MSAA_DISABLED,
 		"desktop smoothing affects only the 3D viewport")
 	check(g.graphics_profile.selected==1,"matching manual renderer choices show the performance preset despite reduced motion")
@@ -123,22 +132,23 @@ func _run() -> void:
 	g._input(esc)
 	check(g.options_card.visible and not g.graphics_card.visible and not g.playing,"Escape returns to options without changing game state")
 	g.free()
+	Engine.max_fps = 144
 	g = _fixture(stub)
 	check(g._graphics==saved and is_equal_approx(root.scaling_3d_scale,.75)
 		and g.graphics_profile.selected==1 and not g.bike_view._mirrors_enabled and not g.arena._key_light.shadow_enabled,
 		"fresh scene instance restores the chosen effects")
-	check(saved[&"edge_smoothing"]==1 and root.msaa_3d==Viewport.MSAA_4X,
+	check(saved[&"edge_smoothing"]==1 and root.msaa_3d==Viewport.MSAA_4X and saved[&"frame_limit"]==2 and Engine.max_fps==60,
 		"smoothing persists independently on a fresh launch")
 	g.options_button.pressed.emit()
 	g.graphics_open.pressed.emit()
 	g.graphics_profile.select(2)
 	g.graphics_profile.item_selected.emit(2)
 	check(g._graphics[&"distance"]==2 and is_equal_approx(root.scaling_3d_scale,.90)
-		and g._graphics[&"ground_foliage"]==1 and root.msaa_3d==Viewport.MSAA_4X and not g.player.camera_motion and Graphics.read(stub+".graphics")[&"camera_motion"]==0,
+		and g._graphics[&"ground_foliage"]==1 and root.msaa_3d==Viewport.MSAA_4X and not g.player.camera_motion and Graphics.read(stub+".graphics")[&"camera_motion"]==0 and Engine.max_fps==60,
 		"Balanced applies and saves together without resetting reduced camera motion")
 	g.graphics_card.get_node("GraphicsDefaults").pressed.emit()
 	check(g._graphics==Graphics.DEFAULTS and Graphics.read(stub+".graphics")==Graphics.DEFAULTS
-		and is_equal_approx(root.scaling_3d_scale,1.0) and root.msaa_3d==Viewport.MSAA_DISABLED,"reset restores and saves platform defaults")
+		and is_equal_approx(root.scaling_3d_scale,1.0) and root.msaa_3d==Viewport.MSAA_DISABLED and Engine.max_fps==144,"reset restores and saves platform defaults")
 	g.free()
 	var junk := ConfigFile.new()
 	junk.set_value(&"graphics",&"distance",99)
@@ -146,6 +156,7 @@ func _run() -> void:
 	junk.set_value(&"graphics",&"edge_smoothing",99)
 	junk.save(stub+".graphics")
 	check(Graphics.read(stub+".graphics")==Graphics.DEFAULTS,"malformed preference cannot increase rendering cost unexpectedly")
+	Engine.max_fps = old_limit
 	DirAccess.remove_absolute(stub+".graphics")
 	if failures==0:
 		print("CRACKSHOT GRAPHICS OPTIONS PASS: live settings, independent persistence, platform limits and safe reset")

@@ -142,6 +142,7 @@ var graphics_feedback: Label
 var _graphics_labels: Dictionary = {}
 var graphics_settings_path := "user://graphics_settings.cfg"
 var _graphics := GRAPHICS.DEFAULTS.duplicate()
+@onready var _startup_frame_limit := Engine.max_fps
 var _playtest := PLAYTEST_REPORT.new()
 var _playtest_folder := PLAYTEST_REPORT.FOLDER
 var _playtest_button: Button
@@ -1724,10 +1725,13 @@ func _apply_graphics() -> void:
 	_browser_timer = 0.0
 	_apply_render_scale()
 	_apply_edge_smoothing()
+	if not OS.has_feature("web"):
+		var limit := GRAPHICS.frame_limit(int(_graphics[&"frame_limit"]),false)
+		Engine.max_fps = _startup_frame_limit if limit==0 else limit
 
 func _graphics_changed(index: int,key: StringName) -> void:
 	var value := GRAPHICS.normalize(key,index)
-	if key==&"edge_smoothing" and OS.has_feature("web"):
+	if key in [&"edge_smoothing",&"frame_limit"] and OS.has_feature("web"):
 		return
 	if _graphics.get(key)==value:
 		return
@@ -1741,7 +1745,7 @@ func _sync_graphics_choices() -> void:
 		var shown := int(_graphics[key])
 		if key==&"distance" and shown==3 and not native:
 			shown = 2
-		if key==&"edge_smoothing" and OS.has_feature("web"):
+		if key in [&"edge_smoothing",&"frame_limit"] and OS.has_feature("web"):
 			shown = 0
 		graphics_controls[key].select(shown)
 	graphics_profile.select(GRAPHICS.matching_profile(_graphics,native))
@@ -2102,7 +2106,7 @@ func _build_graphics_options() -> void:
 	graphics_profile = OptionButton.new()
 	graphics_profile.name = "GraphicsProfile"
 	graphics_profile.accessibility_name = "Graphics quality preset"
-	graphics_profile.tooltip_text = "Change rendering quality together. Camera motion and edge smoothing are kept."
+	graphics_profile.tooltip_text = "Change rendering quality together. Camera motion, edge smoothing and frame-rate limit are kept."
 	graphics_card.add_child(graphics_profile)
 	for title: String in GRAPHICS.PROFILE_NAMES:
 		graphics_profile.add_item(title)
@@ -2116,6 +2120,7 @@ func _build_graphics_options() -> void:
 		["GROUND FOLIAGE",["Full","Reduced","Sparse"]],
 		["EDGE SMOOTHING",["Off","4× MSAA"]],
 		["CAMERA MOTION",["Reduced","Standard"]],
+		["FRAME RATE LIMIT",["Default","30 FPS","60 FPS","120 FPS"]],
 	]
 	for i in GRAPHICS.KEYS.size():
 		var key: StringName = GRAPHICS.KEYS[i]
@@ -2138,6 +2143,9 @@ func _build_graphics_options() -> void:
 		if key==&"edge_smoothing":
 			button.disabled = OS.has_feature("web")
 			button.tooltip_text = "Available in the desktop build." if button.disabled else "Smooth jagged 3D outlines. Uses more GPU power; turn off if frames drop."
+		if key==&"frame_limit":
+			button.disabled = OS.has_feature("web")
+			button.tooltip_text = "The browser controls frame pacing." if button.disabled else "Set an upper limit for rendered frames. Default leaves pacing to your display."
 		graphics_card.add_child(button)
 		_place(button,Vector2(245,y),Vector2(223,34))
 		button.item_selected.connect(_graphics_changed.bind(key))

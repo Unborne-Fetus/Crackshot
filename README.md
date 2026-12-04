@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 103 (v0.103.0)
+
+- The desktop Graphics menu includes optional 30, 60 and 120 FPS limits, saved independently of quality presets and campaign progress. Default keeps existing display pacing; web pacing is unchanged.
+- Terrain streaming does less redundant work when matching distant ground to close-up tiles, with the same seams and road geometry.
+
 ## Field Test 102 (v0.102.0)
 
 - Regraded the steep eastern Meridian ridge crossing so the two lanes meet without the cliff-like drop or doubled asphalt.

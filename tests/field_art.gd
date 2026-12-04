@@ -114,6 +114,7 @@ func _run() -> void:
 	await _check_terrain_stitch(world)
 	_check_soft_ground_transitions(world)
 	_check_horizon_ownership(world)
+	_check_horizon_corner_taps()
 	_check_promenade_mesh()
 	_check_optic_proxy_and_road(world)
 	_check_fort_road_throats(world)
@@ -423,6 +424,30 @@ func _check_horizon_ownership(world: Node3D) -> void:
 	var road_after := road_after_node.mesh.surface_get_arrays(0) if is_instance_valid(road_after_node) else []
 	_check(world._coarse[group].mesh.surface_get_arrays(0)==terrain_before and road_after==road_before,
 		"coarse terrain and road arrays round-trip exactly after cached fine handoff")
+
+func _check_horizon_corner_taps() -> void:
+	var probe := World.new()
+	var mismatches := 0
+	var tested := 0
+	for key: Vector2i in [Vector2i.ZERO,Vector2i(1,1),Vector2i(21,43),Vector2i(World.CELLS-1,World.CELLS-1)]:
+		var corner := probe._origin(key)
+		for mask in range(16):
+			probe.chunks.clear()
+			for i in range(4):
+				if mask & (1 << i):
+					var cell := Vector2i(key.x - (i & 1),key.y - (i >> 1))
+					if probe._valid_cell(cell):
+						probe.chunks[cell] = true
+			for dx: float in [-0.16,-0.14,-0.08,0.0,0.08,0.14,0.16,1.0]:
+				for dy: float in [-0.16,-0.14,-0.08,0.0,0.08,0.14,0.16,1.0]:
+					var q := corner+Vector2(dx,dy)
+					var expected := false
+					for tap: Vector2 in [Vector2(-.14,-.14),Vector2(-.14,.14),Vector2(.14,-.14),Vector2(.14,.14)]:
+						expected = expected or probe.chunks.has(probe._cell(q+tap))
+					mismatches += int(probe._horizon_shared(q)!=expected)
+					tested += 1
+	probe.free()
+	_check(tested==4096 and mismatches==0,"horizon ownership matches all four taps at interiors, joins and clamped map edges")
 
 func _horizon_faces_at(mesh: Mesh, offset: Vector2) -> bool:
 	if mesh==null:

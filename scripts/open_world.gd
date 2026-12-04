@@ -2284,10 +2284,18 @@ func _invalidate_detail_lod(key: Vector2i) -> void:
 		_dirty_proxy_groups[own] = true
 
 func _horizon_shared(q: Vector2) -> bool:
-	for offset: Vector2 in [Vector2(-.14,-.14),Vector2(-.14,.14),Vector2(.14,-.14),Vector2(.14,.14)]:
-		if chunks.has(_cell(q+offset)):
-			return true
-	return false
+	# Four taps, but usually all taps are in a single cell. Cell coordinates
+	# are separable, so the two extreme keys also encode both mixed corners.
+	const TAP := Vector2(.14,.14)
+	var low := _cell(q-TAP)
+	if chunks.has(low):
+		return true
+	var high := _cell(q+TAP)
+	if low == high:
+		return false
+	if chunks.has(high):
+		return true
+	return low.x!=high.x and low.y!=high.y and (chunks.has(Vector2i(low.x,high.y)) or chunks.has(Vector2i(high.x,low.y)))
 
 func _horizon_height(q: Vector2) -> float:
 	return height_at(q) if _horizon_shared(q) else maxf(_roadbed_height(q,_raw_height(q)),WATER_LEVEL)
