@@ -119,6 +119,18 @@ void fragment() {
 	float depth_at = length(VERTEX);
 	float near_detail = 1.0-smoothstep(19.0,82.0,depth_at);
 	float wide_detail = 1.0-smoothstep(22.0,121.0,depth_at);
+	vec3 dx = dFdx(VERTEX);
+	vec3 dy = dFdy(VERTEX);
+	float footprint_sq = max(dot(dx,dx),dot(dy,dy));
+	// Magnification can resolve the same stone scan well beyond the normal
+	// walking cutoff. Enable it only for narrow perspective views and only
+	// where an actual screen pixel can resolve the world-space pattern.
+	// The stock 1× view does not pay for distant material samples.
+	float magnified = smoothstep(4.1,11.0,abs(PROJECTION_MATRIX[1][1]));
+	float optical_footprint = 1.0-smoothstep(.058,.61,footprint_sq);
+	float optical_range = smoothstep(46.0,110.0,depth_at)*(1.0-smoothstep(1580.0,2850.0,depth_at));
+	float optical_stone = smoothstep(.10,.52,1.0-axis.y);
+	float scan_detail = max(wide_detail,magnified*optical_footprint*optical_range*optical_stone*.78);
 	// The planar soil scan only applies where it can remain legible. On
 	// steep faces even lighter deposits use tri-planar stone.
 	float ash_coverage = (1.0-stone)*smoothstep(0.56,0.87,axis.y);
@@ -133,16 +145,16 @@ void fragment() {
 	vec2 ash_uv = terrain*.267+vec2(.11,.43)+ash_drift;
 	// Explicit derivatives keep mip levels defined even when neighboring
 	// pixels select different projections. Drop negligible normal axes with
-	// a continuous blend, and avoid all texture fetches beyond detail range.
+	// a continuous blend, and skip fetches wherever the scan cannot resolve.
 	// Bias toward a softer mip instead of bright pore colors flashing as
-	// the camera or terrain LOD moves. No additional image samples.
+	// the camera or terrain LOD moves. Reuse the original texture taps.
 	vec2 dx_p = dFdx(ground_pos.xz)*1.20;
 	vec2 dy_p = dFdy(ground_pos.xz)*1.20;
 	vec2 dx_v = dFdx(ground_pos.xy)*1.20;
 	vec2 dy_v = dFdy(ground_pos.xy)*1.20;
 	float relief_height = 0.0;
 	vec3 material_scan = vec3(.52,.5,.5);
-	if (wide_detail > 0.0) {
+	if (scan_detail > 0.0) {
 		vec3 tri = max(weights-vec3(.055),vec3(0.0));
 		tri /= max(dot(tri,vec3(1.0)),.001);
 		vec3 rock = vec3(0.0);
@@ -180,10 +192,10 @@ void fragment() {
 	vec3 slate = vec3(.961,1.008,1.065);
 	vec3 feldspar = vec3(1.11,1.018,.920);
 	vec3 undertone = mix(slate,feldspar,oxidized*0.90+0.05);
-	float inclusions = (material_scan.b-.50)*wide_detail;
+	float inclusions = (material_scan.b-.50)*scan_detail;
 	vec3 mineral = mix(vec3(.999,1.004,1.017),vec3(1.035,1.017,.979),.50+inclusions*.29);
 	float close_pores = (material_scan.r-.52)*mix(.72,.55,ash_coverage);
-	float relief_tone = close_pores*wide_detail;
+	float relief_tone = close_pores*scan_detail;
 	// Light is born in light (mica and calcite) or swallowed by the pits,
 	// so the fine shape stays legible without adding overall saturation.
 	float weathered_mineral = smoothstep(.010,.074,inclusions)*exposed;
@@ -197,15 +209,12 @@ void fragment() {
 	// each underlying biome. The difference is small enough to stay cohesive.
 	vec3 base = biomes * mix(vec3(.963,.979,.998),vec3(1.042,1.038,1.033),ash_coverage);
 	base *= mix(vec3(1.0),vec3(1.037,1.021,.993),weathered_mineral);
-	vec3 dx = dFdx(VERTEX);
-	vec3 dy = dFdy(VERTEX);
 	// At the distances where the photo scans are disabled, scopes can
 	// still resolve 32 m horizon triangles. Reuse the same world-space
 	// mineral fields for subtle broad relief instead of adding mesh or
 	// texture work. Suppress relief below the screen sampling frequency,
 	// on flat ground and near the water. No camera/LOD branch can move it.
 	float horizon_depth = smoothstep(120.0,280.0,depth_at);
-	float footprint_sq = max(dot(dx,dx),dot(dy,dy));
 	float rock_face = smoothstep(.12,.42,1.0-axis.y)
 		* smoothstep(42.0,115.0,ground_pos.y);
 	float far_strength = rock_face * (1.0-smoothstep(.36,9.0,footprint_sq));

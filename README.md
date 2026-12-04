@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 91 (v0.91.0)
+
+- High-magnification scopes retain fine stone detail on distant cliffs where the screen can resolve it. Normal views, terrain geometry and streaming are unchanged.
+
 ## Field Test 90 (v0.90.0)
 
 - Field Atlas captions no longer cover other landmarks, relay markers, pins or the scale. Names placed farther away have a short guide line; pin and fast-travel locations stay the same.

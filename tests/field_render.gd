@@ -57,6 +57,12 @@ func _run() -> void:
 	for i in 15:
 		world.update_view(survey,false)
 	await _capture(camera,survey,world._world(arch,world.height_at(arch)+65.0),"01-basin-lookout")
+	# Same actual lithic bank at high magnification, without a new terrain
+	# mesh, texture allocation, or camera-dependent gameplay coupling.
+	camera.fov = 6.5
+	await _capture(camera,survey,world._world(arch+Vector2(34.0,12.0),world.height_at(arch+Vector2(34.0,12.0))+6.0),
+		"14-magnified-stone")
+	camera.fov = 66.0
 	var site: Vector2 = World.POIS[0][1]
 	var city_view: Vector3 = world._world(site+Vector2(91.0,-238.0),world.height_at(site)+141.0)
 	for i in 9:
