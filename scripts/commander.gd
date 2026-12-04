@@ -121,6 +121,15 @@ func take_damage(amount: float) -> void:
 	if not enabled:
 		_clear_patterns()
 
+## Keep the collision solid while the commander is alive. A straight,
+## full-speed ram is worth roughly one strong attack, not a full encounter.
+func take_motorcycle_hit(closing_speed_ratio: float) -> bool:
+	var portion := .22*smoothstep(.20,1.0,closing_speed_ratio)
+	if portion<=0.0:
+		return false
+	take_damage(max_health*portion)
+	return true
+
 func _advance_shot_death(delta: float) -> void:
 	if _shot_death_time<0.0:
 		return

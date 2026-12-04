@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 50 (v0.50.0)
+
+- Pin any location in the field atlas and continue exploring with an on-screen direction and distance. Click an empty spot or a locked tower to pin it; click the same spot to clear. Right-click or use P to pin an unlocked destination without fast travelling.
+- Motorcycle rams still take down regular enemies in one hit. A commander takes damage based on impact speed and stops the bike unless the hit finishes the fight.
+
 ## Field Test 49 (v0.49.0)
 
 - Frontier terrain shares vertices wherever the near terrain meets the distant horizon. This cuts work per streaming transition without changing the terrain's shape, road surface, or collision.

@@ -12,6 +12,7 @@ const ANOMALY := Color("#ef9dfa")
 const TOWER_LOCKED := Color("#d5c6aa")
 const TOWER_ONLINE := Color("#96ffe9")
 const WAYPOINT_RADIUS := 15.0
+const PIN := Color("#fa8fea")
 
 var terrain: Node3D
 var actor: Node3D
@@ -22,6 +23,7 @@ var _waypoints: Array[Dictionary] = []
 var _cursor := Vector2.ZERO
 var _keyboard_selection := -1
 var _use_virtual_cursor := false
+var navigation_pin := Vector2.INF
 
 
 func set_waypoints(points: Array) -> void:
@@ -84,6 +86,43 @@ func _activate_waypoint(index: int) -> void:
 		travel_requested.emit(_waypoints[index]["id"])
 
 
+func _map_point(screen_position: Vector2, map: Rect2) -> Vector2:
+	var uv := (screen_position-map.position)/map.size
+	return Vector2(uv.x-0.5,1.0-uv.y)*World.SIDE_METERS
+
+
+func _pin_at(pointer: Vector2, waypoint := -1) -> void:
+	var map := _map_rect()
+	if not map.has_point(pointer) and waypoint<0:
+		return
+	var destination: Vector2 = _waypoints[waypoint]["map"] if waypoint>=0 else _map_point(pointer,map)
+	navigation_pin = Vector2.INF if navigation_pin.distance_to(destination)<World.SIDE_METERS/maxf(map.size.x,1.0)*8.0 else destination
+	queue_redraw()
+
+
+func _pointer_action(pointer: Vector2, pin_only: bool) -> void:
+	var waypoint := _waypoint_at(pointer)
+	if not pin_only and waypoint>=0 and _waypoints[waypoint]["unlocked"]:
+		_activate_waypoint(waypoint)
+	else:
+		_pin_at(pointer,waypoint)
+
+
+func navigation_hint(world_position: Vector3, forward: Vector3) -> String:
+	if not navigation_pin.is_finite():
+		return ""
+	var offset := navigation_pin-Vector2(world_position.x,World.NORTH-world_position.z)
+	var distance := offset.length()
+	if distance<10.0:
+		return "PIN  /  ARRIVED"
+	var heading := Vector2(forward.x,-forward.z).normalized()
+	var bearing := atan2(-heading.cross(offset),heading.dot(offset))
+	var sector := posmod(roundi(bearing/(PI/4.0)),8)
+	const DIRECTIONS := ["AHEAD","AHEAD RIGHT","RIGHT","BEHIND RIGHT","BEHIND","BEHIND LEFT","LEFT","AHEAD LEFT"]
+	var extent := "%.0f FT" % (distance*3.28084) if distance<161.0 else "%.2f MI" % (distance/1609.344)
+	return "PIN  /  %s  /  %s" % [DIRECTIONS[sector],extent]
+
+
 func _gui_input(event: InputEvent) -> void:
 	if not is_visible_in_tree():
 		return
@@ -93,8 +132,8 @@ func _gui_input(event: InputEvent) -> void:
 		queue_redraw()
 	elif event is InputEventMouseButton:
 		accept_event()
-		if event.button_index==MOUSE_BUTTON_LEFT and event.pressed:
-			_activate_waypoint(_waypoint_at(event.position))
+		if event.pressed and event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:
+			_pointer_action(event.position,event.button_index==MOUSE_BUTTON_RIGHT)
 
 
 func handle_atlas_input(event: InputEvent) -> bool:
@@ -109,8 +148,8 @@ func handle_atlas_input(event: InputEvent) -> bool:
 		queue_redraw()
 		return true
 	if event is InputEventMouseButton:
-		if event.button_index==MOUSE_BUTTON_LEFT and event.pressed:
-			_activate_waypoint(_waypoint_at(_cursor))
+		if event.pressed and event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:
+			_pointer_action(_cursor,event.button_index==MOUSE_BUTTON_RIGHT)
 		return true
 	if event is InputEventKey and event.pressed and not event.echo and not _waypoints.is_empty():
 		match event.physical_keycode:
@@ -119,7 +158,15 @@ func handle_atlas_input(event: InputEvent) -> bool:
 			KEY_RIGHT,KEY_DOWN:
 				_keyboard_selection = posmod(_keyboard_selection+1,_waypoints.size())
 			KEY_ENTER,KEY_KP_ENTER:
-				_activate_waypoint(_keyboard_selection)
+				if _keyboard_selection>=0:
+					if _waypoints[_keyboard_selection]["unlocked"]:
+						_activate_waypoint(_keyboard_selection)
+					else:
+						_pin_at(_cursor,_keyboard_selection)
+			KEY_P:
+				_pin_at(_cursor,_keyboard_selection)
+			KEY_BACKSPACE:
+				navigation_pin = Vector2.INF
 			_:
 				return false
 		queue_redraw()
@@ -254,6 +301,13 @@ func _draw() -> void:
 	draw_string(font, scale_at + Vector2(one_mile * 0.5 - 12.0, -7.0), "1 MI", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, INK)
 
 	_draw_waypoints(map,font)
+	if navigation_pin.is_finite():
+		var pin_at := _screen(navigation_pin,map)
+		draw_circle(pin_at,7.0,Color("#131b29"),true,-1,true)
+		draw_arc(pin_at,6.0,0,TAU,24,PIN,2,true)
+		draw_circle(pin_at,2.1,PIN,true,-1,true)
+		draw_string_outline(font,pin_at+Vector2(9,-6),"PIN",HORIZONTAL_ALIGNMENT_LEFT,-1,11,4,Color("#131b29"))
+		draw_string(font,pin_at+Vector2(9,-6),"PIN",HORIZONTAL_ALIGNMENT_LEFT,-1,11,PIN)
 
 
 func _draw_waypoints(map: Rect2,font: Font) -> void:
@@ -278,12 +332,12 @@ func _draw_waypoints(map: Rect2,font: Font) -> void:
 			draw_rect(Rect2(center+Vector2(-3,-0.7),Vector2(6,4.6)),edge)
 	if hover>=0 and hover<_waypoints.size():
 		var chosen: Dictionary = _waypoints[hover]
-		var legend := "CLICK OR ENTER TO FAST TRAVEL" if chosen["unlocked"] else "LOCKED · ACTIVATE THE TOWER IN PERSON"
+		var legend := "CLICK OR ENTER TO FAST TRAVEL" if chosen["unlocked"] else "LOCKED · CLICK TO PIN / DEFEAT SUMMIT COMMANDER"
 		var ink := TOWER_ONLINE if chosen["unlocked"] else TOWER_LOCKED
 		var label := "%s    /    %s" % [str(chosen["title"]).to_upper(),legend]
 		draw_string(font,Vector2(map.position.x-9,map.end.y+53),label,HORIZONTAL_ALIGNMENT_LEFT,-1,12,ink)
 	elif not _waypoints.is_empty():
-		draw_string(font,Vector2(map.position.x-9,map.end.y+53),"WAYPOINT TOWERS   /   POINT OR USE ARROWS TO SELECT",HORIZONTAL_ALIGNMENT_LEFT,-1,12,TOWER_ONLINE)
+		draw_string(font,Vector2(map.position.x-9,map.end.y+53),"CLICK MAP TO PIN · CLICK PIN AGAIN TO CLEAR",HORIZONTAL_ALIGNMENT_LEFT,-1,12,TOWER_ONLINE)
 	if captured and not _waypoints.is_empty():
 		var trail := PackedVector2Array([pointer,pointer+Vector2(2,13),pointer+Vector2(5,8),pointer+Vector2(11,8)])
 		draw_colored_polygon(trail,Color("#f5f5eb"))

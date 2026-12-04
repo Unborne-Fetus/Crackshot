@@ -108,6 +108,7 @@ var wheel_motion := Vector2.ZERO
 var aimed := false
 var wheel_overlay: Control
 var atlas: Control
+var navigation_hint: Label
 
 var hud: Control
 var menu: Control
@@ -875,6 +876,13 @@ func _update_browser_quality(delta: float) -> void:
 func _update_atlas() -> void:
 	if atlas.visible and (not playing or not capture_confirmed or dead or arsenal.is_melee_active()):
 		_set_atlas_open(false)
+	if not is_instance_valid(navigation_hint):
+		return
+	var hint: String = atlas.navigation_hint(player.global_position,-player.camera.global_basis.z) \
+		if playing and capture_confirmed and not dead and not atlas.visible and not wheel_open and current_range==ARENA.RangeId.WORLD else ""
+	if navigation_hint.text!=hint:
+		navigation_hint.text = hint
+	navigation_hint.visible = not hint.is_empty()
 
 func _set_atlas_open(value: bool) -> void:
 	if atlas.visible==value:
@@ -1677,6 +1685,14 @@ func _build_ui() -> void:
 	atlas.travel_requested.connect(_atlas_travel)
 	atlas.hide()
 	_update_atlas_waypoints()
+	navigation_hint = _label(hud,"",14,Color("#fa8fea"))
+	navigation_hint.name = "NavigationPinHint"
+	navigation_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	navigation_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	navigation_hint.add_theme_constant_override("outline_size",5)
+	navigation_hint.add_theme_color_override("font_outline_color",Color("#101d26"))
+	_dock(navigation_hint,Vector2(.5,0),Vector2(-180,89),Vector2(360,23))
+	navigation_hint.hide()
 
 	boss_panel = Panel.new()
 	boss_panel.name = "CommanderBossBar"

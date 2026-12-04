@@ -1,6 +1,7 @@
 extends SceneTree
 const Arsenal = preload("res://scripts/arsenal.gd")
 const Player = preload("res://scripts/player.gd")
+const ENEMY = preload("res://scripts/enemy.gd")
 const BOSS = preload("res://scripts/commander.gd")
 var failures := 0
 
@@ -124,6 +125,10 @@ func _run() -> void:
 	check(is_equal_approx(before_rifle-boss.health,313.2) and boss.enabled,
 		"precise rifle weak-point shot is substantially stronger but never executes a healthy commander")
 	boss.queue_free()
+	await physics_frame
+	await _check_ram(false)
+	await _check_ram(true)
+	await _check_ram(true,true)
 	guns.queue_free()
 	shooter.queue_free()
 	actor.queue_free()
@@ -132,3 +137,37 @@ func _run() -> void:
 	if failures==0:
 		print("CRACKSHOT COMMANDER FIGHTS PASS: eleven telegraphs, real hitboxes, cover and dodge, armored contact-gauge and rifle weak-point damage")
 	quit(1 if failures else 0)
+
+func _check_ram(commander: bool, weakened := false) -> void:
+	var rider := Player.new()
+	rider.position = Vector3(-12,0,0)
+	root.add_child(rider)
+	rider.set_physics_process(false)
+	rider.set_process(false)
+	rider._set_motorcycle_active(true)
+	var enemy: CharacterBody3D = BOSS.new() if commander else ENEMY.new()
+	if commander:
+		enemy.configure_commander(6)
+	enemy.position = Vector3(-12,0,-1.73)
+	root.add_child(enemy)
+	enemy.set_physics_process(false)
+	await physics_frame
+	await physics_frame
+	if commander:
+		check(not enemy.take_motorcycle_hit(.12) and enemy.health==enemy.max_health,"rolling into a commander cannot chip away its health")
+	if weakened:
+		enemy.health = enemy.max_health*.10
+	var start_health: float = enemy.health
+	rider.velocity = Vector3.FORWARD*Player.MOTORCYCLE_SPEED
+	rider._tick_motorcycle(1.0/60.0,false)
+	if commander and not weakened:
+		var damage: float = start_health-enemy.health
+		check(enemy.enabled and damage>=start_health*.19 and damage<=start_health*.23,
+			"top-speed ram takes a meaningful, nonlethal bite out of a full-health boss (%.0f / %.0f)"%[damage,start_health])
+		check(absf(rider.velocity.z)<Player.MOTORCYCLE_SPEED*.1,"living commander physically stops a direct ram")
+	else:
+		check(not enemy.enabled,"a regular or weakened commander still goes down in a single direct ram")
+		check(rider.velocity.z<-Player.MOTORCYCLE_SPEED*.7,"a regular kill still carries bike momentum through")
+	enemy.queue_free()
+	rider.queue_free()
+	await physics_frame

@@ -669,8 +669,15 @@ func _tick_motorcycle(delta: float, grounded: bool) -> void:
 			if direction.dot(normal) < -.23 and other.is_in_group(&"arena_breach") and other.has_method(&"motorcycle_breach"):
 				breached = bool(other.call(&"motorcycle_breach", contact.get_position(j), direction, global_position.y))
 			if not breached and other.is_in_group(&"arena_enemy") and other.has_method(&"take_damage") and other.get(&"enabled"):
-				other.call(&"take_damage", float(other.get(&"health")) * 4.0)
-				breached = true
+				if other.has_method(&"take_motorcycle_hit"):
+					var closing := -flat.dot(normal)/MOTORCYCLE_SPEED
+					var hit := bool(other.call(&"take_motorcycle_hit",closing))
+					breached = not bool(other.get(&"enabled"))
+					if hit and not breached:
+						motorcycle_impact.emit(flat.length())
+				else:
+					other.call(&"take_damage", float(other.get(&"health")) * 4.0)
+					breached = true
 			if breached:
 				# Keep the approach direction across the breach rather than inheriting
 				# the zero or sideways velocity returned by the physics solver.
