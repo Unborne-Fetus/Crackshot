@@ -73,7 +73,7 @@ func _run() -> void:
 			"one high, non-shadowing canopy batch for "+name)
 		if layer:
 			nav_faces += int(layer.mesh.surface_get_array_len(0)/3.0)
-	expect(nav_faces>1000 and nav_faces<1350,"the continuous canopy profiles remain bounded in four visual draws")
+	expect(nav_faces>=1500 and nav_faces<=1600,"the recessed canopy stays within 1,600 triangles and four visual draws")
 	expect(_ray(base,Vector3(0,10.0,-17),Vector3(0,10.0,20.15)).is_empty(),
 		"canopy work leaves the main aisle open")
 	expect(_ray(base,Vector3(0,11.0,0),Vector3(0,17.8,0)).is_empty(),

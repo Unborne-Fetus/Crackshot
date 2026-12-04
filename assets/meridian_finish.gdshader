@@ -13,6 +13,11 @@ uniform sampler2D detail_normal : hint_normal, filter_linear_mipmap_anisotropic,
 uniform float surf_scale = 0.40;
 uniform float surf_weight = 0.0;
 
+uniform bool station_all_steel = false;
+uniform int station_shared_steel_id = -1;
+uniform vec3 station_steel_finish = vec3(.23,.65,.0);
+uniform vec3 station_meridian_origin = vec3(0.0);
+uniform float station_steel_night = 0.0;
 varying vec3 hull_pos;
 varying vec3 hull_normal;
 varying vec2 ramp_metres;
@@ -116,8 +121,12 @@ void fragment() {
 	vec2 hub_finish_uv = plane * surface_material_scale;
 	vec2 hub_finish_dx = dFdx(hub_finish_uv);
 	vec2 hub_finish_dy = dFdy(hub_finish_uv);
+	vec3 local_station = hull_pos-station_meridian_origin;
+	bool station_steel = station_all_steel && abs(local_station.x)<27.45
+		&& abs(local_station.z)<20.5 && local_station.y>=8.30 && local_station.y<19.43;
+	int finish_id = station_steel ? station_shared_steel_id : surface_material_id;
 	float hub_finish_visibility = (surface_book_planar(axis) * (1.0-smoothstep(27.0,80.0,length(VERTEX)))) * surface_material_mix;
-	SurfaceFinish hub_finish = surface_book_sample(hub_finish_visibility > .001 ? surface_material_id : -1,
+	SurfaceFinish hub_finish = surface_book_sample(hub_finish_visibility > .001 ? finish_id : -1,
 		hub_finish_uv,hub_finish_dx,hub_finish_dy);
 	float cover = hub_finish.coverage*hub_finish_visibility;
 	ALBEDO = surface_book_tint(ALBEDO,hub_finish.tint,cover);
@@ -161,4 +170,42 @@ void fragment() {
 		vec2 relief = mix(original,authored,cover);
 		NORMAL = surface_book_normal(normal,u,v,relief,1.0 + age * (exposed_bare_metal ? .42 : .12));
 	}
+	if (station_steel) {
+		vec3 n = normalize((INV_VIEW_MATRIX * vec4(normalize(NORMAL),0.0)).xyz);
+		vec3 q = hull_pos-station_meridian_origin;
+		vec3 eye = normalize(CAMERA_POSITION_WORLD-hull_pos);
+		vec3 r = reflect(-eye,n);
+		// Same alloy, metallic response and color on all parts.
+		float value = .56;
+		float finish_rough = station_steel_finish.x;
+		float steel_grain = (lattice_hash(floor(vec2(plane.x*64.0,plane.y*5.1)))-.5)
+			*(1.0-smoothstep(.15,.62,length(fwidth(vec2(plane.x*64.0,plane.y*5.1)))));
+		float brushed = mix(.96,1.04,cloud(plane*vec2(17.5,1.7)));
+		float character = clamp(1.0 + .045*(weather-.5) + station_steel_finish.y*(.16*steel_grain+brushed-1.0),.90,1.10);
+		ALBEDO = clamp(vec3(.78,.87,.97)*value*character,vec3(.0),vec3(1.0));
+		ROUGHNESS = clamp(finish_rough + .20*age + abs(physical_wear)*.30,.10,.54);
+		METALLIC = .90;
+		SPECULAR = .68;
+		// Mirror the main canopy and window banks through the local probe,
+		// using only the existing fixtures' layout, not new visible lights.
+		float pool = .0;
+		float travel = (16.14-q.y)/(r.y+(r.y<0.0?-.001:.001));
+		if (travel>.0) {
+			vec2 hit = q.xz+r.xz*travel;
+			float d = abs(length(hit/vec2(9.3,6.8))-1.0)*7.0;
+			pool += exp(-pow(d/(.24+ROUGHNESS*1.25),2.0))*.42;
+			pool += exp(-pow((abs(hit.x)-16.2)/(.45+ROUGHNESS*2.1),2.0))*.23*(1.0-smoothstep(10.0,15.0,abs(hit.y)));
+		}
+		vec3 glint_a = normalize(vec3(14.0,12.8,7.0)-q);
+		vec3 glint_b = normalize(vec3(-18.0,12.8,-3.0)-q);
+		float lobe = pow(max(0.0,dot(r,glint_a)),mix(84.0,14.0,clamp(ROUGHNESS*2.3,0.0,1.0))) +
+			pow(max(0.0,dot(r,glint_b)),mix(115.0,23.0,clamp(ROUGHNESS*2.3,0.0,1.0)))*.68;
+		float window = smoothstep(.26,.88,abs(r.z))*(1.0-smoothstep(.14,.93,abs(r.y)));
+		float fresnel = .43+.57*pow(1.0-max(0.0,dot(eye,n)),3.0);
+		vec3 lamps = mix(vec3(.73,.85,.99),vec3(1.0,.49,.14),station_steel_night);
+		vec3 window_tint = mix(vec3(.73,.85,.99),vec3(.18,.25,.41),station_steel_night);
+		vec3 reflected = (lamps*(pool+.29*lobe)+window_tint*.125*window)*fresnel;
+		EMISSION += reflected + mix(vec3(.049,.059,.071),vec3(.021,.020,.027),station_steel_night)*value;
+	}
+
 }

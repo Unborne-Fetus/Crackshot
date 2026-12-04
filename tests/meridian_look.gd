@@ -124,9 +124,14 @@ func _run() -> void:
 		"rail":&"trim","shell":&"porcelain","dark":&"dark"}
 	for key: String in ties:
 		var mat := a.mats[key] as ShaderMaterial
-		_expect(mat == roof._materials[ties[key]] and mat.shader==LOOK.FINISH
-			and mat.get_shader_parameter(&"surface_atlas") is Texture2D
-			and mat.get_shader_parameter(&"detail_normal") is Texture2D,"actual material and atlas bindings match: "+key)
+		var station: ShaderMaterial = roof._materials[ties[key]]
+		_expect(mat != station and mat.shader==LOOK.FINISH and station.shader==LOOK.FINISH
+			and mat.get_shader_parameter(&"station_all_steel")!=true
+			and station.get_shader_parameter(&"station_all_steel")==true
+			and mat.get_shader_parameter(&"surface_atlas")==station.get_shader_parameter(&"surface_atlas")
+			and mat.get_shader_parameter(&"detail_normal")==station.get_shader_parameter(&"detail_normal")
+			and mat.get_shader_parameter(&"surface_material_id")==station.get_shader_parameter(&"surface_material_id"),
+			"base render instance stays local while original atlas and contact bindings match: "+key)
 	for wing: Node3D in [a.hall_room,a.foundry_room,a.tutorial_room,a.stealth_room]:
 		var lamps := 0
 		for child: Node in wing.get_children():

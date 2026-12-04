@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 116 (v0.116.0)
+- Meridian Atrium uses one steel alloy with polished rails, brushed panels, honed cladding, satin housings and a machined deck.
+- The canopy lens, beam strips, and entrance lights are recessed. The amber dusk fade, glass, navigation marks and original collision surfaces are preserved.
+
 ## Field Test 115 (v0.115.0)
 - Meridian’s exterior access ramp uses slope-aligned graphite traction strips instead of the atrium’s square floor finish. Ramp shape, controls, rails and checkpoints are unchanged.
 

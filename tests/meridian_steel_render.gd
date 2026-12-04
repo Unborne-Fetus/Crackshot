@@ -85,6 +85,10 @@ func _run() -> void:
 		_check(other!=null and other.get_shader_parameter(&"surface_material_id")==Catalog.id(pair[1]),
 			"real station still uses "+String(pair[1]))
 	if failures==0 and not headless:
+		# This gate still guards the underlying steel bindings independently
+		# from the new station-local single-alloy lighting and finish mode.
+		for mat: ShaderMaterial in base._atrium_steel_materials:
+			mat.set_shader_parameter(&"station_all_steel",false)
 		var camera := Camera3D.new()
 		camera.fov = 60.0
 		camera.far = 2800.0

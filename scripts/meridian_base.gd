@@ -13,6 +13,8 @@ const DECK_TOP := 9.0
 const ATRIUM_ROOF_Y := 19.26
 const ATRIUM_ROOF_THICKNESS := 0.57
 const ATRIUM_CEILING := ATRIUM_ROOF_Y-ATRIUM_ROOF_THICKNESS*.5
+const CANOPY_LIP_Y := 16.13
+const CANOPY_DIFFUSER_Y := 16.213
 const PulseSentry := preload("res://scripts/fortress_turret.gd")
 const FIXED_TICK := 0.12
 const BLUE := Color("#67ddd8")
@@ -34,6 +36,7 @@ var _wing_lift_built := false
 var _atrium_night_lights: Array[OmniLight3D] = []
 var _atrium_day_colors := PackedColorArray()
 var _atrium_day_energies := PackedFloat32Array()
+var _atrium_steel_materials: Array[ShaderMaterial] = []
 
 var _racetrack: Node3D
 var racetrack_can_reactivate: Callable
@@ -150,8 +153,32 @@ void fragment(){
 	var glow := ShaderMaterial.new()
 	glow.shader = flame
 	_materials[&"flame"] = glow
+	_bind_atrium_steel()
 	_signal_mesh = BoxMesh.new()
 	_signal_mesh.material = _materials[&"beam"]
+
+func _bind_atrium_steel() -> void:
+	# Instance-local render copies retain collision and sound material IDs.
+	for key: StringName in _materials.keys():
+		var source: Variant = _materials[key]
+		if not source is ShaderMaterial or source.shader!=ROOM_LOOK.FINISH or key==&"ramp":
+			continue
+		var mat := source.duplicate() as ShaderMaterial
+		var finish := Vector3(.23,.83,0.0)
+		if key in [&"exposed_rail",&"trim",&"atrium_bronze"]:
+			finish = Vector3(.105,.14,0.0)
+		elif key in [&"deck",&"tread"]:
+			finish = Vector3(.32,.46,0.0)
+		elif key in [&"dark",&"oxide",&"atrium_resin"]:
+			finish = Vector3(.40,.18,0.0)
+		elif key in [&"cladding",&"bone",&"porcelain",&"atrium_celadon"]:
+			finish = Vector3(.175,.24,0.0)
+		mat.set_shader_parameter(&"station_all_steel",true)
+		mat.set_shader_parameter(&"station_shared_steel_id",SURFACES.id(&"meridian_steel"))
+		mat.set_shader_parameter(&"station_steel_finish",finish)
+		mat.set_shader_parameter(&"station_meridian_origin",global_position)
+		_materials[key] = mat
+		_atrium_steel_materials.append(mat)
 
 func _paint(key: StringName, tint: Color, rough: float, metal: float, emission: float = 0.0) -> void:
 	var material := StandardMaterial3D.new()
@@ -182,6 +209,8 @@ func _track_atrium_light(lamp: OmniLight3D) -> void:
 	add_child(lamp)
 
 func set_atrium_night(amount: float) -> void:
+	for mat: ShaderMaterial in _atrium_steel_materials:
+		mat.set_shader_parameter(&"station_steel_night",amount)
 	var amber := Color("#ffad62")
 	for i in _atrium_night_lights.size():
 		var lamp := _atrium_night_lights[i]
@@ -231,12 +260,21 @@ func _build_navigation_canopy() -> void:
 		var a := TAU*float(i)/BAYS
 		var b := TAU*float(i+1)/BAYS
 		for band in profile.size():
+			if band==2:
+				continue # The lens is visible through a cut, not a decal.
 			var index := 1 if band in [1,3] else 0
 			_canopy_ribbon(passes[index],a,b,profile[band],profile[(band+1)%profile.size()])
-		_canopy_ribbon(passes[2],a,b,Vector2(-.205,16.12),Vector2(.185,16.12))
-		# Short guide inlays identify the quadrants without a second ring.
+		var low_left := Vector2(-.245,CANOPY_LIP_Y)
+		var low_right := Vector2(.245,CANOPY_LIP_Y)
+		var lens_left := Vector2(-.188,CANOPY_DIFFUSER_Y)
+		var lens_right := Vector2(.188,CANOPY_DIFFUSER_Y)
+		_canopy_ribbon(passes[0],a,b,profile[2],low_left)
+		_canopy_ribbon(passes[0],a,b,low_right,profile[3])
+		_canopy_ribbon(passes[1],a,b,low_left,lens_left)
+		_canopy_ribbon(passes[1],a,b,lens_right,low_right)
+		_canopy_ribbon(passes[2],a,b,lens_left,lens_right)
 		if i%16 in [0,1,2,3]:
-			_canopy_ribbon(passes[3],a,b,Vector2(.242,16.116),Vector2(.277,16.116))
+			_canopy_ribbon(passes[3],a,b,Vector2(.227,16.158),Vector2(.201,16.199))
 	var labels := ["NavigationCanopyFrame","NavigationCanopyBevel","NavigationCanopyDiffuser","NavigationCanopyGuide"]
 	var paints: Array[StringName] = [&"dark",&"trim",&"canopy_lamp",&"atrium_signal"]
 	for i in passes.size():
@@ -275,8 +313,11 @@ func _build_atrium_finish() -> void:
 		var z := s*18.80
 		var guide: StringName = &"amber" if s>0.0 else &"violet_lamp"
 		for u: float in [-1.0,1.0]:
-			_box(Vector3(u*5.03,13.64,z),Vector3(0.41,8.83,0.72),&"dark")
-			_box(Vector3(u*4.89,13.64,z-s*0.40),Vector3(0.084,7.67,0.09),guide)
+			# The two front faces flank a narrow recessed lens.
+			_box(Vector3(u*5.03,13.64,z+s*.075),Vector3(.41,8.83,.57),&"dark")
+			for side: float in [-1.0,1.0]:
+				_box(Vector3(u*5.03+side*.127,13.64,z-s*.285),Vector3(.156,8.83,.15),&"trim")
+			_box(Vector3(u*5.03,13.64,z-s*.258),Vector3(.076,7.67,.038),guide)
 			_box(Vector3(u*5.03,16.0,z),Vector3(0.65,0.21,0.90),&"porcelain")
 		_box(Vector3(0,15.43,z+s*0.86),Vector3(9.65,1.57,.22),&"dark")
 		_box(Vector3(0,14.70,z+s*0.72),Vector3(9.23,0.045,0.08),guide)
@@ -370,10 +411,10 @@ func _build_deck() -> void:
 			_box(Vector3(side*16.2,19.0,z),Vector3(8.2,0.22,4.20),&"cladding")
 			_box(Vector3(side*16.2,18.86,z),Vector3(7.9,0.12,4.00),&"porcelain")
 		if absf(z)>1.0:
-			_box(Vector3(0,18.79,z),Vector3(12.1,0.037,0.095),&"atrium_signal")
+			_beam_light_channel(0.0,z,12.1)
 		else:
 			for side: float in [-1.0,1.0]:
-				_box(Vector3(side*17.9,18.79,z),Vector3(7.6,0.037,0.095),&"atrium_signal")
+				_beam_light_channel(side*17.9,z,7.6)
 		if absf(z)>1.0:
 			var glow := OmniLight3D.new()
 			glow.position = Vector3(0,15.94,z)
@@ -416,6 +457,12 @@ func _frame(at: Vector3, width: float, yaw: float) -> void:
 	_box(at,Vector3(width-0.19,3.23,0.095),&"glass",true,flat)
 	_box(at+flat*Vector3(0,-1.285,-0.24),Vector3(width,0.082,0.22),&"atrium_signal",false,flat)
 	_box(at+flat*Vector3(0,1.28,0.21),Vector3(width-0.72,0.065,0.08),&"trim",false,flat)
+
+func _beam_light_channel(x: float, z: float, span: float) -> void:
+	# Trim edges hang lower than the daylight guide inside the beam.
+	for side: float in [-1.0,1.0]:
+		_box(Vector3(x,18.769,z+side*.103),Vector3(span+.065,.067,.071),&"trim")
+	_box(Vector3(x,18.775,z),Vector3(span,.014,.098),&"atrium_signal")
 
 func _build_ramp() -> void:
 	var span := RAMP_FOOT - RAMP_TOP
