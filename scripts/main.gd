@@ -25,7 +25,14 @@ var wildlife
 var campaign_save_path := "user://crackshot_run_v1.cfg"
 var _campaign: Dictionary = {}
 var _last_saveable_spawn := Vector3.INF
+const AUTOSAVE_INTERVAL := 15.0
+var _autosave_elapsed := 0.0
+var _clearing_save := false
 var save_button: Button
+var main_menu_button: Button
+var clear_save_button: Button
+var clear_card: Panel
+var _clear_cancel: Button
 const BROWSER_QUALITY = preload("res://scripts/browser_quality.gd")
 const WORLD = preload("res://scripts/open_world.gd")
 const AWARENESS = preload("res://scripts/combat_awareness.gd")
@@ -125,7 +132,6 @@ var timer_bar: ProgressBar
 var title_label: Label
 var subhead: Label
 var play_button: Button
-var respawn_range_button: Button
 var version: String = str(ProjectSettings.get_setting("application/config/version", "dev"))
 
 func _ready() -> void:
@@ -186,6 +192,7 @@ func _ready() -> void:
 	wildlife = WILDLIFE.new()
 	add_child(wildlife)
 	wildlife.setup(arena.open_world,player,waypoint_towers)
+	wildlife.wildlife_defeated.connect(func(_id): _save_campaign(false))
 	_campaign = SAVE.read(campaign_save_path)
 	_restore_campaign_world()
 	arena.open_world.commander_down.connect(_commander_reward)
@@ -284,7 +291,8 @@ func _save_rewards() -> void:
 	for id: StringName in commander_rewards:
 		settings.set_value("unlock",String(id),true)
 	settings.set_value("loadout","reward",String(reward_mode))
-	settings.save(reward_save_path)
+	if settings.save(reward_save_path)==OK:
+		_flush_web_save()
 
 func _commander_reward(title: String,id: StringName) -> void:
 	var first := not commander_rewards.has(id)
@@ -363,6 +371,10 @@ func _install_controls() -> void:
 	InputMap.action_add_event(&"aim", aim_button)
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_ESCAPE and is_instance_valid(clear_card) and clear_card.visible:
+		_close_clear_save()
+		get_viewport().set_input_as_handled()
+		return
 	# Handle Escape before a focused slider can consume it as ui_cancel.
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_ESCAPE and is_instance_valid(options_card) and options_card.visible:
 		_close_options()
@@ -655,8 +667,7 @@ func _process(delta: float) -> void:
 	_sync_zone()
 	_update_browser_quality(delta)
 	_update_atlas()
-	if playing and capture_confirmed and player.is_on_floor() and not arsenal.is_melee_active():
-		_last_saveable_spawn = player.global_position
+	_tick_autosave(delta)
 	if current_range == ARENA.RangeId.WORLD:
 		_world_message_time = maxf(0.0,_world_message_time-delta)
 		_world_score_tick -= delta
@@ -833,8 +844,24 @@ func _load_campaign_player() -> bool:
 	_sync_zone()
 	return true
 
+func _tick_autosave(delta: float) -> void:
+	if not playing or not capture_confirmed or dead or _clearing_save:
+		return
+	_autosave_elapsed = minf(AUTOSAVE_INTERVAL,_autosave_elapsed+delta)
+	if not player.is_on_floor() or arsenal.is_melee_active():
+		return
+	_last_saveable_spawn = player.global_position
+	if _autosave_elapsed>=AUTOSAVE_INTERVAL:
+		_save_campaign(false)
+		# On storage failure do not retry a synchronous write every frame.
+		_autosave_elapsed=0.0
+
+func _flush_web_save() -> void:
+	if OS.has_feature("web") and JavaScriptBridge.has_method(&"force_fs_sync"):
+		JavaScriptBridge.call(&"force_fs_sync")
+
 func _save_campaign(manual: bool) -> bool:
-	if not started or dead:
+	if not started or dead or _clearing_save:
 		if manual:
 			subhead.text = "DEPLOY BEFORE SAVING"
 		return false
@@ -849,9 +876,13 @@ func _save_campaign(manual: bool) -> bool:
 		"waypoints":waypoint_towers.unlocked_ids(),"wildlife_defeated":wildlife.defeated_ids(),"defeated":world._defeated.duplicate(),
 		"secured":world._secured.duplicate(),"wounded":world._fort_wounds.duplicate(),
 		"boss_health":bosses,"damage":world._fort_damage.duplicate(true)}
-	var ok := SAVE.write(campaign_save_path,data)
+	var changed := data!=_campaign
+	var ok := not changed or SAVE.write(campaign_save_path,data)
 	if ok:
 		_campaign = data
+		_autosave_elapsed=0.0
+		if changed:
+			_flush_web_save()
 	if manual:
 		subhead.text = "CHECKPOINT SAVED" if ok else "SAVE FAILED"
 	return ok
@@ -954,6 +985,9 @@ func _player_died() -> void:
 	_pause(true)
 
 func _start(use_world_entry: bool = true) -> void:
+	if _clearing_save:
+		return
+	var new_run := not started and _campaign.is_empty() and use_world_entry
 	if is_instance_valid(damage_feedback):
 		damage_feedback.clear_impacts()
 	if dead:
@@ -983,6 +1017,8 @@ func _start(use_world_entry: bool = true) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	if OS.has_feature("web"):
 		get_viewport().disable_3d = false
+	if new_run:
+		_save_campaign(false)
 
 func _update_capture(delta: float) -> void:
 	var captured: bool = touch_mode or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or DisplayServer.get_name() == "headless"
@@ -1010,8 +1046,10 @@ func _apply_capture_state(delta: float, captured: bool) -> void:
 	arsenal.active = arming_delay <= 0.0 and not fire_release_needed
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and playing:
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED] and playing:
 		_pause(false)
+	elif what==NOTIFICATION_WM_CLOSE_REQUEST and playing and not dead:
+		_save_campaign(false)
 
 func _reset() -> void:
 	arsenal.reset_arsenal()
@@ -1047,22 +1085,73 @@ func _deploy_base(restock: bool) -> void:
 	_world_message_time = 2.0
 	_sync_zone()
 
-func _restart_pressed() -> void:
-	_reset()
-	started = false
-	_start()
-
 func _respawn_targets() -> void:
 	arsenal.cancel_finisher()
 	_sync_zone()
 	arena.respawn_targets_and_enemies(current_range)
 	_update_score()
 
-func _range_respawn_pressed() -> void:
-	_respawn_targets()
-	subhead.text = ["TARGETS RESET", "DUMMIES RESET", "DRILLS RESET", "ENCOUNTERS RESET", "ENCOUNTERS RESET", "MERIDIAN ATRIUM", "STEALTH RESET"][current_range]
+func _return_to_title() -> void:
+	if started and not dead and not _save_campaign(false):
+		subhead.text = "AUTOSAVE FAILED. TRY SAVE NOW."
+		return
+	if dead:
+		player.reset_player(arena.open_world.spawn_at_base())
+	started=false
+	dead=false
+	_pause(false)
+
+func _has_local_save() -> bool:
+	for path: String in [campaign_save_path,reward_save_path]:
+		for suffix: String in ["",".previous",".pending"]:
+			if FileAccess.file_exists(path+suffix):
+				return true
+	return false
+
+func _ask_clear_save() -> void:
+	if started or _clearing_save or not _has_local_save():
+		return
+	menu_card.hide()
+	clear_card.show()
+	_clear_cancel.grab_focus()
+
+func _close_clear_save() -> void:
+	if _clearing_save:
+		return
+	clear_card.hide()
+	menu_card.show()
+	clear_save_button.grab_focus()
+
+func _confirm_clear_save() -> void:
+	if not clear_card.visible or started or _clearing_save:
+		return
+	var fresh := load(scene_file_path) as PackedScene
+	if fresh==null or get_tree().current_scene!=self:
+		_close_clear_save()
+		subhead.text="COULD NOT RESTART THE MENU. SAVE KEPT."
+		return
+	_clearing_save=true
+	if not SAVE.clear([campaign_save_path,reward_save_path]):
+		_clearing_save=false
+		_close_clear_save()
+		subhead.text="COULD NOT CLEAR SAVE. TRY AGAIN."
+		return
+	_flush_web_save()
+	# Rebuild streamed districts, destructible pieces and wildlife from
+	# scratch. None of the deleted progress survives in live world nodes.
+	_replace_cleared_scene.call_deferred(fresh)
+
+func _replace_cleared_scene(fresh: PackedScene) -> void:
+	var next := fresh.instantiate()
+	next.campaign_save_path=campaign_save_path
+	next.reward_save_path=reward_save_path
+	next.audio_settings_path=audio_settings_path
+	get_tree().change_scene_to_node(next)
 
 func _pause(on_death: bool) -> void:
+	if playing and capture_confirmed and not on_death and not dead:
+		_tick_autosave(0.0)
+		_save_campaign(false)
 	if is_instance_valid(touch_controls):
 		touch_controls.set_mode(false,false)
 	_aim_latched = false
@@ -1085,12 +1174,16 @@ func _pause(on_death: bool) -> void:
 	title_label.text = "SIGNAL LOST" if on_death else ("PAUSED" if started else "CRACKSHOT")
 	_sync_zone()
 	subhead.text = RANGE_NAMES[current_range]
-	play_button.text = "REDEPLOY" if on_death else ("RESUME" if started else ("CONTINUE" if not _campaign.is_empty() else "DEPLOY AT BASE"))
-	save_button.disabled = not started or dead
+	play_button.text = "REDEPLOY" if on_death else ("RESUME" if started else ("CONTINUE" if not _campaign.is_empty() else "NEW GAME"))
+	save_button.visible = started
+	save_button.disabled = dead
+	main_menu_button.visible = started
+	clear_save_button.visible = not started
+	clear_save_button.disabled = not _has_local_save()
 	if not started and not on_death:
 		subhead.text = "CHECKPOINT AVAILABLE" if not _campaign.is_empty() else "MERIDIAN ATRIUM  /  ASHFALL BASIN"
-	respawn_range_button.text = ["RESET TARGETS", "RESPAWN DUMMIES", "RESET DRILLS", "RESET ENCOUNTERS", "RESET ENCOUNTERS", "NO TARGETS HERE", "RESET STEALTH"][current_range]
-	respawn_range_button.disabled = current_range == ARENA.RangeId.ATRIUM
+	if menu_card.visible:
+		play_button.grab_focus()
 
 func _style(color: Color, border: Color, radius: int = 9) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
@@ -1351,7 +1444,7 @@ func _build_ui() -> void:
 	card.name = "MenuCard"
 	menu_card = card
 	_dock(card, Vector2(0.5, 0.5), Vector2(-250, -216), Vector2(500, 432))
-	_place(_label(card, "FIELD TEST 37    /    v%s" % version, 15, AQUA), Vector2(29, 26), Vector2(440, 25))
+	_place(_label(card, "FIELD TEST 38    /    v%s" % version, 15, AQUA), Vector2(29, 26), Vector2(440, 25))
 	title_label = _label(card, "CRACKSHOT", 58)
 	_place(title_label, Vector2(25, 65), Vector2(447, 73))
 	subhead = _label(card, "", 16, GOLD)
@@ -1359,11 +1452,13 @@ func _build_ui() -> void:
 	play_button = _menu_button(card, "ENTER", Vector2(29, 190), Vector2(442, 52), true)
 	play_button.name = "PlayRangeButton"
 	play_button.pressed.connect(_start)
-	var restart := _menu_button(card, "RESTART AT BASE", Vector2(29, 255), Vector2(213, 44), false)
-	restart.pressed.connect(_restart_pressed)
-	respawn_range_button = _menu_button(card, "RESET TARGETS", Vector2(258, 255), Vector2(213, 44), false)
-	respawn_range_button.name = "RespawnRangeButton"
-	respawn_range_button.pressed.connect(_range_respawn_pressed)
+	main_menu_button = _menu_button(card,"MAIN MENU",Vector2(258,255),Vector2(213,44),false)
+	main_menu_button.name="ReturnToTitle"
+	main_menu_button.pressed.connect(_return_to_title)
+	clear_save_button = _menu_button(card,"CLEAR SAVE",Vector2(258,255),Vector2(213,44),false)
+	clear_save_button.name="ClearSave"
+	clear_save_button.pressed.connect(_ask_clear_save)
+	_place(_label(card,"AUTOSAVE ON",13,AQUA),Vector2(30,263),Vector2(205,36))
 	options_button = _menu_button(card,"OPTIONS",Vector2(29,311),Vector2(213,44),false)
 	options_button.name = "OpenOptions"
 	options_button.pressed.connect(_open_options)
@@ -1386,10 +1481,26 @@ func _build_ui() -> void:
 		var compass := _label(card,"WEST: RANGES  /  EAST: TUTORIAL\nNORTH: EXIT",11,AQUA)
 		compass.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		_place(compass,Vector2(258,311),Vector2(213,44))
-	save_button = _menu_button(card,"SAVE GAME",Vector2(29,365),Vector2(442,44),false)
+	save_button = _menu_button(card,"SAVE NOW",Vector2(29,365),Vector2(442,44),false)
 	save_button.name = "SaveCheckpoint"
 	save_button.pressed.connect(_manual_save_pressed)
 	_build_options()
+	clear_card=Panel.new()
+	clear_card.name="ClearSaveConfirmation"
+	clear_card.add_theme_stylebox_override("panel",_style(Color("#0b1a25f4"),Color("#a4615c"),16))
+	menu.add_child(clear_card)
+	_dock(clear_card,Vector2(.5,.5),Vector2(-250,-137),Vector2(500,274))
+	_place(_label(clear_card,"Clear your save?",38),Vector2(29,24),Vector2(442,55))
+	_place(_label(clear_card,"This permanently deletes your checkpoint,
+commander rewards, and waypoint unlocks.
+Settings and controls are kept.",17,MUTED),Vector2(30,93),Vector2(440,86))
+	_clear_cancel=_menu_button(clear_card,"KEEP SAVE",Vector2(29,197),Vector2(213,46),true)
+	_clear_cancel.pressed.connect(_close_clear_save)
+	var erase := _menu_button(clear_card,"CLEAR PROGRESS",Vector2(258,197),Vector2(213,46),false)
+	erase.name="ConfirmClearProgress"
+	erase.add_theme_color_override("font_color",Color("#ffaaa2"))
+	erase.pressed.connect(_confirm_clear_save)
+	clear_card.hide()
 
 func _draw_energy_shield() -> void:
 	var extent: Vector2 = shield_overlay.size
@@ -1443,6 +1554,7 @@ func _menu_button(parent: Node, title: String, pos: Vector2, extent: Vector2, pr
 	b.text = title
 	b.add_theme_font_size_override("font_size", 18)
 	b.add_theme_color_override("font_color", INK if primary else PAPER)
+	b.add_theme_color_override("font_focus_color", INK if primary else PAPER)
 	b.add_theme_color_override("font_hover_color", INK if primary else PAPER)
 	b.add_theme_color_override("font_pressed_color", INK if primary else PAPER)
 	b.add_theme_stylebox_override("normal", _style(AQUA if primary else Color("#182d39"), Color("#488391")))

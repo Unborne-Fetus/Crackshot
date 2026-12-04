@@ -2,7 +2,9 @@ extends SceneTree
 
 const GAME := preload("res://main.tscn")
 const Save := preload("res://scripts/campaign_save.gd")
-const FILE := "user://qa_campaign_26.cfg"
+const FILE := "user://qa_campaign_38.cfg"
+const REWARD := "user://qa_campaign_38_rewards.cfg"
+const SETTINGS := "user://qa_campaign_38_settings.cfg"
 var failures := 0
 
 func _initialize() -> void:
@@ -14,12 +16,14 @@ func expect(ok: bool,label: String) -> void:
 		printerr("CAMPAIGN SAVE FAIL: ",label)
 
 func clean() -> void:
-	for path in [FILE,FILE+".pending",FILE+".previous"]:
+	for path in [FILE,FILE+".pending",FILE+".previous",REWARD,SETTINGS]:
 		DirAccess.remove_absolute(path)
 
 func fixture():
 	var game = GAME.instantiate()
 	game.campaign_save_path = FILE
+	game.reward_save_path = REWARD
+	game.audio_settings_path = SETTINGS
 	root.add_child(game)
 	return game
 
@@ -27,10 +31,15 @@ func _run() -> void:
 	clean()
 	var game = fixture()
 	await process_frame
-	expect(game.play_button.text=="DEPLOY AT BASE","empty title shows new deployment")
+	expect(game.play_button.text=="NEW GAME","empty title shows new deployment")
 	expect(not InputMap.has_action(&"return_base"),"old shortcut is unbound")
-	game._start(false)
+	expect(game.clear_save_button.visible and game.clear_save_button.disabled,"empty title cannot erase nonexistent progress")
+	for btn in game.menu.find_children("*","Button",true,false):
+		expect(btn.text not in ["RESTART AT BASE","RESET ENCOUNTERS","RESET TARGETS"],"obsolete restart and encounter buttons are absent")
+
+	game.play_button.pressed.emit()
 	game._apply_capture_state(1.0,true)
+	expect(not Save.read(FILE).is_empty(),"new deployment establishes an automatic checkpoint")
 	var world = game.arena.open_world
 	var records: Array = game.waypoint_towers.records()
 	expect(records.size()>=4,"multiple authored towers are installed in the world")
@@ -58,8 +67,14 @@ func _run() -> void:
 	expect(not game.atlas.visible and game.player.global_position.is_equal_approx(landing),"unlocked marker travels to its base and closes map")
 	expect(game.player.health==66.0 and game.arsenal.magazines[2]==7,"travel does not refill health or ammunition")
 	game._pause(false)
-	game.save_button.pressed.emit()
-	expect(not Save.read(FILE).is_empty() and game.subhead.text=="CHECKPOINT SAVED","Pause Save Game writes a checkpoint")
+	var paused := Save.read(FILE)
+	expect(paused.health==66.0 and paused.waypoints.has(earned),"pausing autosaves without pressing Save Now")
+	game.main_menu_button.pressed.emit()
+	expect(game.play_button.text=="CONTINUE" and game.clear_save_button.visible,"pause can return to the separate start menu")
+	game.clear_save_button.pressed.emit()
+	expect(game.clear_card.visible and FileAccess.file_exists(FILE),"Clear Save asks for confirmation without deleting anything")
+	game._clear_cancel.pressed.emit()
+	expect(not game.clear_card.visible and not Save.read(FILE).is_empty(),"cancel protects current progress")
 	game.free()
 	game = fixture()
 	await process_frame
@@ -74,8 +89,37 @@ func _run() -> void:
 	game._set_atlas_open(true)
 	game._atlas_travel(&"meridian")
 	expect(game.player.global_position.is_equal_approx(game.arena.open_world.spawn_at_base()),"Meridian return works through the map")
-	game.free()
+	for i in 16:
+		await physics_frame
+	game.player.health=73.0
+	game._tick_autosave(game.AUTOSAVE_INTERVAL+.01)
+	expect(Save.read(FILE).health==73.0,"elapsed active time autosaves without pausing or pressing a button")
+	game.commander_rewards[&"motorcycle"]=true
+	game._save_rewards()
+	var settings := ConfigFile.new()
+	settings.set_value("audio","master",47)
+	expect(settings.save(SETTINGS)==OK,"preserved settings fixture exists")
+	# Exercise the production scene swap and a stale recovery copy, rather
+	# than deleting an actual user save or just changing the menu label.
+	current_scene=game
+	game._pause(false)
+	game.main_menu_button.pressed.emit()
+	expect(FileAccess.file_exists(FILE+".previous") and FileAccess.file_exists(REWARD),"clear fixture has reward and recovery files")
+	game.clear_save_button.pressed.emit()
+	game.clear_card.get_node("ConfirmClearProgress").pressed.emit()
+	for i in 4:
+		await process_frame
+	var fresh := current_scene
+	expect(is_instance_valid(fresh) and fresh!=game,"confirmed clear builds a fresh scene")
+	expect(not FileAccess.file_exists(FILE) and not FileAccess.file_exists(FILE+".previous") and not FileAccess.file_exists(REWARD),
+		"confirmed clear removes the primary, backup and commander rewards")
+	expect(FileAccess.file_exists(SETTINGS),"clear preserves preferences")
+	if is_instance_valid(fresh) and fresh!=game:
+		expect(fresh.play_button.text=="NEW GAME" and fresh.commander_rewards.is_empty()
+			and fresh.waypoint_towers.unlocked_ids().is_empty(),"fresh scene has no prior rewards or waypoint state")
+		current_scene=null
+		fresh.free()
 	clean()
 	if failures==0:
-		print("CRACKSHOT CAMPAIGN SAVE PASS: local Continue, waypoint persistence, map-only travel, no refill")
+		print("CRACKSHOT CAMPAIGN SAVE PASS: title, autosave, Continue, isolated clear, waypoint persistence and no refill")
 	quit(0 if failures==0 else 1)

@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 38 (v0.38.0)
+
+- The start menu offers New Game or Continue, Options, and a confirmed Clear Save. Pause offers Resume, Main Menu, and optional Save Now instead of Restart at Base or encounter reset buttons.
+- Autosave records progress on deployment, every 15 seconds at a grounded checkpoint, when pausing, and after milestones such as defeating a commander, unlocking a waypoint, or fast traveling.
+- Clear Save removes the local campaign, recovery copies, and commander rewards but keeps audio and control settings. Desktop and browser saves remain separate.
+
 ## Field Test 37 (v0.37.0)
 
 - Ghostlight Justicar at Ghostlight Stoop unlocks the Motorcycle; Lacuna Reaver at Lacuna Relay unlocks Impulse Boots. Prior wins carry over to the new rewards on launch.
@@ -88,7 +94,7 @@ An original first-person Godot prototype about carrying one super-weapon window 
 - Guards have a narrower forward view and can spot you on a modest rise, but not far overhead. They no longer spawn or patrol on roofs, while still using upper interior floors.
 - Meridian gets new layered materials, room lighting and a suspended navigation ring. Refinements include distinct reload hand paths, animated weapon changes, separate grenade actions, a shield gesture and two new melee finishers.
 - **M** opens the atlas. Click an unlocked marker to travel, including the return to Meridian. Each landmark tower unlocks only after you beat the commander at the summit. The **T** shortcut is gone.
-- **Pause → Save Game** saves a local checkpoint, loadout, health, and progress. Use **Continue** on the title screen. Tower victories and atlas travel also save automatically. Web and Windows saves are separate.
+- Use **Continue** on the start menu. The game saves local checkpoints automatically; **Pause → Save Now** is optional. Web and Windows saves are separate.
 
 ## Field Test 25 (v0.25.0)
 
