@@ -118,3 +118,50 @@ static func suggest(roads: Dictionary,origin: Vector2,goal: int,site_count: int)
 static func _append_distinct(path: PackedVector2Array,point: Vector2) -> void:
 	if path[-1].distance_squared_to(point)>.000001:
 		path.append(point)
+
+## The small HUD points along the first real stretch if it is still nearby.
+## Do not bridge disconnected spans or jump across close-looking hairpins.
+static func local_bearing(paths: Array[PackedVector2Array],at: Vector2) -> Vector2:
+	if paths.is_empty() or paths[0].size()<2:
+		return Vector2.ZERO
+	var line := paths[0]
+	var nearest := 32.0*32.0
+	var segment := -1
+	var projection := Vector2.ZERO
+	var walked := 0.0
+	for i in range(1,line.size()):
+		var a := line[i-1]
+		var b := line[i]
+		var length := a.distance_to(b)
+		if length<=.001:
+			continue
+		var p := Geometry2D.get_closest_point_to_segment(at,a,b)
+		var along := walked+a.distance_to(p)
+		var distance := at.distance_squared_to(p)
+		if along<=104.0 and distance<nearest:
+			nearest = distance
+			projection = p
+			segment = i
+		walked += length
+		if walked>104.0:
+			break
+	if segment<0:
+		return Vector2.ZERO
+	# A shoulder or parking area gets a connector to the approach, not a
+	# fictional continuous route farther away than this local road cue.
+	if nearest>13.0*13.0:
+		return projection-at
+	var ahead := 22.0
+	var cursor := projection
+	for i in range(segment,line.size()):
+		var next := line[i]
+		var length := cursor.distance_to(next)
+		if length>=ahead:
+			return cursor.lerp(next,ahead/length)-at
+		ahead -= length
+		cursor = next
+	# If the nearest fragment has ended, prefer the neutral pin bearing
+	# over telling the player to make a U-turn or guessing across the gap.
+	if ahead>=17.0:
+		return Vector2.ZERO
+	return cursor-at

@@ -43,6 +43,16 @@ func _run() -> void:
 	expect(toward_start.size()==1 and toward_start[0]==PackedVector2Array([Vector2(45,10),Vector2(22,10),Vector2(0,0)]),
 		"the same course can be previewed backwards toward the closer destination")
 	expect(Route.suggest(roads,Vector2(45,13),3,4).is_empty(),"an isolated landmark does not generate a bogus road route")
+	var bent: Array[PackedVector2Array] = [PackedVector2Array([Vector2(0,0),Vector2(0,32),Vector2(32,32)]),
+		PackedVector2Array([Vector2(74,54),Vector2(74,0)])]
+	expect(Route.local_bearing(bent,Vector2.ZERO).is_equal_approx(Vector2(0,22)),
+		"local HUD follows an initial road leg even if the final pin is directly east")
+	expect(Route.local_bearing(bent,Vector2(23,8)).is_equal_approx(Vector2(-23,0)),
+		"off-road position near the route points to the road edge")
+	expect(Route.local_bearing(bent,Vector2(31,32)).is_zero_approx(),
+		"local HUD drops to pin-only at the end of discontinuous pavement")
+	expect(Route.local_bearing(bent,Vector2(32,-80)).is_zero_approx(),
+		"an off-road position gets no invented route cue")
 	var atlas := Atlas.new()
 	atlas.size = Vector2(1152,648)
 	root.add_child(atlas)
@@ -112,6 +122,13 @@ func _run() -> void:
 		and atlas._cursor==tap.position and travels.size()==2,"a first tap snaps a named landmark pin, never an accidental fast travel")
 	atlas._update_route_preview(World.HUB_MAP,atlas._map_rect())
 	expect(atlas._route_preview.size()>1,"a real Farlight pin previews actual Basin road spans from Meridian")
+	var local_road_hint := false
+	for station: Vector2 in points:
+		var route_at := Vector3(station.x,0,World.NORTH-station.y)
+		if atlas.navigation_hint(route_at,Vector3.FORWARD,false).begins_with("ROAD  /  "):
+			local_road_hint = true
+			break
+	expect(local_road_hint,"a real Basin route drives the road-specific HUD bearing")
 	atlas._update_route_preview(colony+Vector2(12,0),atlas._map_rect())
 	expect(atlas._route_preview.is_empty(),"arrival stops highlighting an unnecessary route")
 	atlas._update_route_preview(World.HUB_MAP,atlas._map_rect())

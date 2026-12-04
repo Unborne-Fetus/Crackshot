@@ -59,6 +59,45 @@ vec2 brine_stratum(vec2 pos, float deposit, float bowls, float mill, float slope
 	return vec2(crust,dark);
 }
 
+// Western Prism Basin: an old dry wash crossing the open road between
+// the relay country and the coast. It is one coherent basin-scale deposit,
+// not a texture tile or a prop strip: clay bottom, pale silt fan, and tuff
+// benches share the terrain's normal and world coordinates at every LOD.
+vec3 prism_wash(vec3 pos, float broad, float fine, float slope) {
+	if (pos.x < -3480.0 || pos.x > -1175.0 || pos.z < -1500.0 || pos.z > -630.0) {
+		return vec3(1.0);
+	}
+	float reach = smoothstep(-3480.0,-2870.0,pos.x)*(1.0-smoothstep(-1500.0,-1175.0,pos.x));
+	reach *= smoothstep(-1500.0,-1395.0,pos.z)*(1.0-smoothstep(-760.0,-630.0,pos.z));
+	float drainage = pos.z + 1053.0 - .172*(pos.x + 1990.0);
+	float sweep = 79.0*sin((pos.x+2050.0)*.0043) + 34.0*sin((pos.x+1260.0)*.0087);
+	float channel = drainage - sweep + (broad-.5)*19.0+(fine-.5)*4.0;
+	float span = 80.0 + 24.0*sin((pos.x+2675.0)*.0048);
+	float bank = abs(channel)/span;
+	float dry = smoothstep(-1.4,6.0,pos.y);
+	float low = 1.0-smoothstep(22.0,54.0,pos.y);
+	float upland = 1.0-smoothstep(.16,.61,slope);
+	float taper = (1.0-smoothstep(2.1,3.42,bank))*reach*dry;
+	float iron = (1.0-smoothstep(.53,1.07,bank))*low*upland;
+	float chalk = smoothstep(.64,1.24,bank)*(1.0-smoothstep(1.62,2.24,bank))*mix(.65,1.0,low);
+	// Broad banks and a single split bed drift diagonally across the local
+	// relief. Keep the edges several metres wide so neither boundaries
+	// nor grain crawl under motion even at the coarse terrain horizon.
+	float section = pos.y - drainage*.079 + (fine-.5)*2.9 + (broad-.5)*5.2;
+	float lower = smoothstep(15.0,21.0,section)*(1.0-smoothstep(29.5,37.0,section));
+	float upper = smoothstep(38.0,54.0,section)*(1.0-smoothstep(76.0,101.0,section));
+	// One porous pale bed rides on the bank as the low wash runs past.
+	// Break it on the steeper scars, and use two soft edges, not striping.
+	float bench = smoothstep(19.0,23.5,section)*(1.0-smoothstep(26.5,32.0,section));
+	bench *= smoothstep(.61,1.52,bank)*upland*mix(.64,1.0,broad);
+	vec3 bed = mix(vec3(1.075,.94,1.035),vec3(.56,.54,.82),iron*.89);
+	bed = mix(bed,vec3(1.22,1.29,1.15),chalk*.78);
+	bed = mix(bed,vec3(.78,.65,.84),lower*smoothstep(.95,2.55,bank)*.73);
+	bed = mix(bed,vec3(1.13,1.015,.84),upper*.57);
+	bed = mix(bed,vec3(1.33,1.23,.996),bench*.66);
+	return mix(vec3(1.0),bed,taper);
+}
+
 void vertex() {
 	ground_pos = (MODEL_MATRIX * vec4(VERTEX,1.0)).xyz;
 	ground_normal = MODEL_NORMAL_MATRIX * NORMAL;
@@ -179,6 +218,7 @@ void fragment() {
 	base *= mix(vec3(1.0),vec3(1.64,1.30,1.14),salinity.x*.84);
 	base *= mix(vec3(1.0),vec3(.52,.72,.79),salinity.y*.78);
 	ALBEDO = base * undertone * mineral * (value + ridge_relief*far_strength*.046);
+	ALBEDO *= prism_wash(ground_pos,deposit,bowls,1.0-axis.y);
 
 	// Preserve the original near texture perturbation. Distant relief
 	// uses the same derivative frame and maximum 7.7 degree slope change.

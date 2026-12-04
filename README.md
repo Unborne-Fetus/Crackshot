@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 81 (v0.81.0)
+
+- When you're near a pinned road route, the HUD points along the next stretch of that road instead of straight at the destination. It returns to a normal pin bearing at breaks in the mapped road.
+- The western Prism Basin has a continuous dry wash with darker clay, pale silt banks, and exposed strata. Pavement and collision are unchanged.
+
 ## Field Test 80 (v0.80.0)
 
 - Pinned Atlas road routes also show on the minimap, so you can follow turns while riding without reopening the full map. The highlight uses the mapped road spans and clears on arrival.

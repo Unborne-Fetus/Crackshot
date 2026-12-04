@@ -194,11 +194,17 @@ func _pointer_action(pointer: Vector2, pin_only: bool) -> void:
 func navigation_hint(world_position: Vector3,forward: Vector3,show_pin_label := true) -> String:
 	if not navigation_pin.is_finite():
 		return ""
-	var offset := navigation_pin-Vector2(world_position.x,World.NORTH-world_position.z)
+	var at := Vector2(world_position.x,World.NORTH-world_position.z)
+	var offset := navigation_pin-at
 	var distance := offset.length()
 	var prefix := "PIN  /  " if show_pin_label else ""
 	if distance<10.0:
 		return prefix+"ARRIVED"
+	if _pinned_site>=0 and is_instance_valid(terrain):
+		var road := RoadRoute.local_bearing(road_preview_for(at),at)
+		if road.length_squared()>1.0:
+			offset = road
+			prefix = "ROAD  /  "
 	var heading := Vector2(forward.x,-forward.z).normalized()
 	var bearing := atan2(-heading.cross(offset),heading.dot(offset))
 	var sector := posmod(roundi(bearing/(PI/4.0)),8)
