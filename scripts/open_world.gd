@@ -79,8 +79,11 @@ const FORT_MARGIN := 108.0
 const FORT_DEFENDER_MULTIPLIER := 4
 const FORT_ACTIVE_MAX := 44
 const FORT_VISIBLE_MAX := 52
-const FORT_WAKE_RADIUS := 147.0
-const FORT_RELEASE_RADIUS := 177.0
+# Pre-position visible defenders well before the unchanged 143m AI radius.
+# Fast vehicles can cross a tile while the bounded garrison queue is busy.
+const FORT_PREWARM_RADIUS := 189.0
+const FORT_RELEASE_RADIUS := 200.0
+const FORT_SPAWN_CLEARANCE := 42.0
 const FORT_GUARD_ID_START := 40000
 const COMMANDER_ID := 900000
 const LACUNA_SITE := 8
@@ -90,6 +93,17 @@ const REWARD_NAMES := ["Minigun","Rocket Launcher","Grapple","Impulse Boots","Gl
 const FORT_IDS := [0,2,6,8,10,14,16,19,22,28,31]
 const HUB_MAP := Vector2(0, SIDE_METERS * 0.5)
 const SITE_SPAWNS := [Vector2(0,-25),Vector2(-6,-13),Vector2(7,13),Vector2(-8,24)]
+## Fixed open-ground spots for searchers away from fortress, town and road traffic.
+## Save IDs are explicit; keep them when changing an anchor or reordering this list.
+const FRONTIER_POSTS := [
+	[31000,Vector2(-465,6425)], [31001,Vector2(650,5660)], [31002,Vector2(-300,7035)],
+	[31003,Vector2(-395,990)], [31004,Vector2(-1195,2960)], [31005,Vector2(448,3670)],
+	[31006,Vector2(-256,452)], [31007,Vector2(-1800,2530)], [31008,Vector2(-2230,6610)],
+	[31009,Vector2(1250,8180)], [31010,Vector2(-666,8510)],
+]
+const WANDERING_PATROL_ID_START := 32000
+const PATROL_APPEARANCE_RADIUS := 143.0
+
 const EXCHANGE_STREET := Vector2(0,118)
 const HUB_LINKS := [[36,9],[36,11],[36,12],[36,34],[36,16],[36,13],[36,10]]
 const POIS := [
@@ -194,6 +208,7 @@ var _dirty_coarse: Dictionary = {}
 var _dirty_proxy_groups: Dictionary = {}
 var _coarse_focus := Vector2i(-999,-999)
 var _encounter_keys: Dictionary = {}
+var _frontier_patrol_seed := -1
 var _defeated: Dictionary = {}
 var _focus := Vector2i(-999, -999)
 var _noise := FastNoiseLite.new()
@@ -270,6 +285,10 @@ var defer_initialization := false
 var initialized := false
 
 func _ready() -> void:
+	if _frontier_patrol_seed<0:
+		var roster := RandomNumberGenerator.new()
+		roster.randomize()
+		_frontier_patrol_seed = roster.randi()
 	add_to_group(&"frontier_ground")
 	if not defer_initialization:
 		initialize()
@@ -829,11 +848,16 @@ func _stream_fort_garrison(at: Vector3,center: Vector2i) -> void:
 	if current_count>=FORT_ACTIVE_MAX and farthest_d<=98.0*98.0:
 		return
 	var candidates := []
-	for dy in range(-1,2):
-		for dx in range(-1,2):
+	var flat := _map(at)
+	for dy in range(-SHOT_RADIUS,SHOT_RADIUS+1):
+		for dx in range(-SHOT_RADIUS,SHOT_RADIUS+1):
 			var key := center+Vector2i(dx,dy)
 			var count := int(_fort_tile_counts.get(key,0))
 			if count<=0 or not colliders.has(key):
+				continue
+			var origin := _origin(key)
+			var closest := flat.clamp(origin,origin+Vector2.ONE*CELL)
+			if flat.distance_squared_to(closest)>FORT_PREWARM_RADIUS*FORT_PREWARM_RADIUS:
 				continue
 			var fort: int = _fort_cells[key][0]
 			var points := _fort_slots(key,fort)
@@ -842,9 +866,12 @@ func _stream_fort_garrison(at: Vector3,center: Vector2i) -> void:
 			# permanent deterministic selection, not a respawn near the player.
 			for j in mini(count,points.size()):
 				var p := points[j]
-				var place := _world(Vector2(p.x,p.z),p.y)
-				var d := place.distance_squared_to(at)
-				if d>FORT_WAKE_RADIUS*FORT_WAKE_RADIUS:
+				var mark := Vector2(p.x,p.z)
+				var d := _world(mark,p.y).distance_squared_to(at)
+				# If the queue didn't warm a socket in time, wait until the
+				# rider leaves its immediate area instead of materializing it
+				# alongside the rider. Already loaded guards can still pursue.
+				if d>FORT_PREWARM_RADIUS*FORT_PREWARM_RADIUS or flat.distance_squared_to(mark)<FORT_SPAWN_CLEARANCE*FORT_SPAWN_CLEARANCE:
 					continue
 				var id := "%d:%d"%[unit_id,j]
 				if _fort_live.has(id) or _defeated.has(id):
@@ -1726,7 +1753,7 @@ func update_view(player_position: Vector3, ai_enabled: bool, landing_only := fal
 	for enemy: CharacterBody3D in enemies:
 		if is_instance_valid(enemy):
 			var dif := enemy.global_position - player_position
-			var radius := 156.0 if enemy==_commander else 143.0
+			var radius := 156.0 if enemy==_commander else PATROL_APPEARANCE_RADIUS
 			var chasing: bool = enemy.is_pursuing()
 			var has_footing := colliders.has(_cell(_map(enemy.global_position)))
 			enemy.active = ai_enabled and has_footing and (chasing or enemy.has_combat_reaction() or dif.length_squared()<radius*radius)
@@ -2726,11 +2753,63 @@ func _sign(holder: Node3D, at: Vector3, title: String, ink: Color) -> void:
 	text.position = at
 	holder.add_child(text)
 
+func _safe_patrol_position(at: Vector2,key: Vector2i) -> bool:
+	# Never start the random roll in the road, inside a tunnel or near a
+	# village pad. The collider still decides where the guards may roam.
+	if _cell(at)!=key or _trail_distance(at,key)<18.0 or _in_tunnel(at,30.0) or nearest_site(at,76.0)>=0:
+		return false
+	var h := _rendered_height(at)
+	if h<WATER_LEVEL+2.2 or h>250.0:
+		return false
+	for off: Vector2 in [Vector2(5,0),Vector2(-5,0),Vector2(0,5),Vector2(0,-5)]:
+		if absf(_rendered_height(at+off)-h)>2.48:
+			return false
+	return true
+
+func _frontier_patrol_for(key: Vector2i) -> Array:
+	if key.y<=1 or not _valid_cell(key) or _fort_cells.has(key) or _site_cells.has(key) or _route_feature_bins.has(key) or key==_cell(HUB_MAP):
+		return []
+	for post: Array in FRONTIER_POSTS:
+		var at: Vector2 = post[1]
+		if _cell(at)==key and _safe_patrol_position(at,key):
+			return [post[0],PackedVector2Array([at]),&"posted"]
+	var origin := _origin(key)
+	var ordinal := key.x*CELLS+key.y
+	# Leave most of the prior sparse pair sites as stable patrol circuits.
+	# Reuse their campaign IDs, so a new roster never erases their defeats.
+	if posmod(key.x*29+key.y*47,9)==2 and posmod(hash(key),3)!=0:
+		var route := PackedVector2Array()
+		for index in 2:
+			var at := origin+Vector2(38+index*18,46+index*14)
+			if _safe_patrol_position(at,key):
+				route.append(at)
+			else:
+				route.append(Vector2.INF) # Preserve the surviving guard's ordinal.
+		if route[0].is_finite() or route[1].is_finite():
+			return [10000+ordinal,route,&"established"]
+	# One occasional wandering guard, not a second group on top of a
+	# station or fixed patrol. Roll from session + cell, never player
+	# distance or visitation order, and don't reroll on streaming.
+	var stamp := hash([key,_frontier_patrol_seed])
+	if posmod(stamp,29)!=0:
+		return []
+	var roll := RandomNumberGenerator.new()
+	roll.seed = stamp
+	for i in 4:
+		var at := origin+Vector2(roll.randf_range(24.0,CELL-24.0),roll.randf_range(24.0,CELL-24.0))
+		if _safe_patrol_position(at,key):
+			return [WANDERING_PATROL_ID_START+ordinal,PackedVector2Array([at]),&"wandering"]
+	return []
+
 func _populate_encounters(key: Vector2i) -> void:
 	var sites: Array = _site_cells.get(key,_empty)
+	var roadside: Array = _route_feature_bins.get(key,_empty)
+	var frontier := _frontier_patrol_for(key)
 	var difference := (_focus-key).abs()
 	var near := maxi(difference.x,difference.y)<=WALK_RADIUS
-	if (sites.is_empty() or _fort_cells.has(key)) and not near:
+	# Prefab frontier guards with their streamed footprint before they can
+	# fight. Garrison, bosses and the scope-only defender budget stay separate.
+	if not near and (_fort_cells.has(key) or (sites.is_empty() and roadside.is_empty() and frontier.is_empty())):
 		return
 	var cell_origin := _origin(key)
 	var holder: Node3D = chunks[key]
@@ -2744,7 +2823,7 @@ func _populate_encounters(key: Vector2i) -> void:
 		var offsets: Array = [Vector2(0,-15),Vector2(-22,17)] if anomaly else SITE_SPAWNS
 		for j in (2 if anomaly else 3):
 			_spawn_guard(holder,i,j,landmark+offsets[j],cell_origin,local_enemies)
-	for data: Array in _route_feature_bins.get(key,_empty):
+	for data: Array in roadside:
 		var at: Vector2 = data[0]
 		if _in_tunnel(at,38.0):
 			continue
@@ -2754,12 +2833,14 @@ func _populate_encounters(key: Vector2i) -> void:
 	if _cell(HUB_MAP)==key:
 		for j in 3:
 			_spawn_guard(holder,30000,j,HUB_MAP+Vector2(-16+j*16,62.0+j*3),cell_origin,local_enemies)
-	# Small roving groups beyond the villages. Spawn deterministically but avoid
-	# the entrance, deep water, settlement pads and steep high peaks.
-	if local_enemies.is_empty() and not _fort_cells.has(key) and key.y > 1 and posmod(key.x*29+key.y*47,9) == 2:
-		for j in 2:
-			var pos := cell_origin + Vector2(38+j*18,46+j*14)
-			_spawn_guard(holder,10000+key.x*CELLS+key.y,j,pos,cell_origin,local_enemies)
+	if local_enemies.is_empty() and not frontier.is_empty():
+		var marks: PackedVector2Array = frontier[1]
+		for j in marks.size():
+			if not marks[j].is_finite():
+				continue
+			var patrol := _spawn_guard(holder,frontier[0],j,marks[j],cell_origin,local_enemies)
+			if is_instance_valid(patrol):
+				patrol.set_meta(&"encounter_source",frontier[2])
 
 func _stream_commander(at: Vector3) -> void:
 	var site := fort_index_at(_map(at))

@@ -9,6 +9,7 @@ signal footstep(gait: StringName)
 signal motorcycle_impact(speed: float)
 
 const FIELD_AUDIO = preload("res://scripts/field_audio.gd")
+const LOWER_SUIT = preload("res://scripts/first_person_body.gd")
 
 const WALK_SPEED := 8.2
 const SPRINT_SPEED := 13.4112 # 30 mph; 1 world unit = 1 metre.
@@ -101,6 +102,8 @@ var active := true:
 				_step_audio.stop()
 			if is_instance_valid(_landing_audio):
 				_landing_audio.stop()
+			if is_instance_valid(_lower_suit):
+				_lower_suit.hide_for_action()
 		if not active and value and _dash_button_held():
 			_dash_needs_release = true
 		active = value
@@ -148,6 +151,9 @@ var _mantle_cross := Vector3.ZERO
 var _wall_climb_blocked := false
 
 var _head: Node3D
+var _lower_suit: Node3D
+var _suit_feet_previous := Vector3.ZERO
+var _suit_feet_current := Vector3.ZERO
 var _body_shape: CollisionShape3D
 var _capsule: CapsuleShape3D
 var _stand_probe: CapsuleShape3D
@@ -300,6 +306,10 @@ func _ready() -> void:
 	_head.add_child(camera)
 	camera.current = true
 	_camera_fov_target = base_fov
+	_lower_suit = LOWER_SUIT.new()
+	_lower_suit.name = "LowerSuit"
+	_lower_suit.top_level = true
+	add_child(_lower_suit)
 	_reset_view_samples()
 	_make_footsteps()
 
@@ -362,6 +372,24 @@ func _process(delta: float) -> void:
 		var view_fov := base_fov if _finisher_locked else _camera_fov_target
 		camera.fov = lerpf(camera.fov, view_fov, 1.0 - exp(-9.0 * delta))
 		_render_view()
+	_update_lower_suit(delta)
+
+func _update_lower_suit(delta: float) -> void:
+	if not is_instance_valid(_lower_suit):
+		return
+	if not active or motorcycle_active or _finisher_locked or is_wall_climbing or is_ladder_climbing or is_mantling:
+		_lower_suit.hide_for_action()
+		return
+	var yaw_frame := global_basis.orthonormalized()
+	# The torso follows the same translation interpolation as the eye,
+	# but not pitch, recoil, view roll, or procedural camera offsets.
+	var alpha := clampf(Engine.get_physics_interpolation_fraction(),0.0,1.0)
+	var feet := _suit_feet_previous.lerp(_suit_feet_current,alpha)
+	_lower_suit.pose(Transform3D(yaw_frame,feet),yaw_frame.inverse()*velocity,
+		_bob_phase,is_on_floor(),is_crouched,is_sliding,is_sprinting,delta)
+
+func first_person_shoulder(side: float) -> Vector3:
+	return _lower_suit.shoulder_anchor(side) if is_instance_valid(_lower_suit) and _lower_suit.visible else Vector3.INF
 
 func _view_basis() -> Basis:
 	return _apply_finisher_angles(_base_view_basis())
@@ -442,6 +470,8 @@ func _render_view() -> void:
 	camera.global_transform = Transform3D(_apply_finisher_angles(base), eye_position)
 
 func _reset_view_samples() -> void:
+	_suit_feet_current = global_position
+	_suit_feet_previous = global_position
 	_step_view_offset = Vector3.ZERO
 	_camera_previous_position = _head.global_position
 	_camera_current_position = _camera_previous_position
@@ -474,6 +504,7 @@ func _physics_process(delta: float) -> void:
 			_update_movement_label(is_on_floor())
 		return
 	if _tick_relay_ladder(delta,move_input,wish):
+		_sample_lower_suit_feet()
 		_update_camera(delta)
 		_camera_previous_position = _camera_current_position
 		_camera_current_position = _head.global_position
@@ -811,7 +842,12 @@ func _restore_motorcycle_footing(before: Vector3,away: Vector3) -> Vector3:
 				return candidate
 	return before+Vector3.UP*.035
 
+func _sample_lower_suit_feet() -> void:
+	_suit_feet_previous = _suit_feet_current
+	_suit_feet_current = global_position
+
 func _update_view_samples_after_motion(delta: float) -> void:
+	_sample_lower_suit_feet()
 	_update_camera(delta)
 	_camera_previous_position = _camera_current_position
 	_step_view_offset *= exp(-17.0*delta)
@@ -893,6 +929,9 @@ func _tick_relay_ladder(delta: float, axes: Vector2, wish: Vector3) -> bool:
 	move_and_collide(align.limit_length(7.3*delta)+Vector3.UP*up*delta)
 	ladder_climb_axis = clampf((global_position.y-previous_y)/maxf(delta*LADDER_SPEED,0.001),-1.0,1.0)
 	return true
+
+func is_relay_ladder_exiting() -> bool:
+	return is_ladder_climbing and _ladder_dismounting
 
 func relay_ladder_for_pose() -> Marker3D:
 	# During the summit walk-off the visible hands fade back to the weapon.
@@ -991,6 +1030,7 @@ func _tick_mantle(delta: float) -> void:
 			_air_jumps_used = 0
 			_air_dash_available = true
 	_update_view_bob(delta,global_position,false)
+	_sample_lower_suit_feet()
 	_update_camera(delta)
 	_camera_previous_position = _camera_current_position
 	_step_view_offset *= exp(-17.0*delta)

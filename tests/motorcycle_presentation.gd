@@ -53,11 +53,28 @@ func _run() -> void:
 			_expect(clip.loop_mode==AudioStreamWAV.LOOP_DISABLED,"transients aren't looped")
 
 	bike.set_mounted(true)
+	var upright_pitch: float = bike._rider_spine.rotation.x
 	_expect(bike.visible and bike._transition.stream==clips[2],"mount reveals bike and ignition plays")
 	var initial := bike._needle.rotation.y
 	for _i in 20:
 		bike.update_ride(1.0/60.0,.95,.90,.80)
 	_expect(bike._needle.rotation.y>initial+1.0,"speedometer follows wheel speed")
+	_expect(bike._rider_spine.rotation.x<upright_pitch-.16,"speed visibly tucks torso toward handlebars")
+	_expect(bike._rider_spine.has_node("RiderJacket") and bike._rider_hips.mesh is ArrayMesh,
+		"rider has a covered chest and seated pelvis, with no mesh at eye level")
+	_expect(bike._rider_trousers.size()==2 and bike._rider_boots.size()==2,"both trouser legs terminate in boots")
+	var down := Camera3D.new()
+	down.fov=76.0
+	down.position=Vector3(0,1.65,0)
+	down.rotation.x=-.99
+	root.add_child(down)
+	for i in 2:
+		var knee: Vector3 = bike._assembly.to_global(Vector3(-.308 if i==0 else .308,.872,-.264))
+		_expect(down.is_position_in_frustum(knee) and down.is_position_in_frustum(bike._rider_hips.global_position+Vector3.UP*.94),
+			"knee and seated rider frame are visible when looking down")
+		_expect(bike._rider_shoulders[i].global_position.y<down.global_position.y-.11,
+			"bank and speed never rotate the shoulders through the hand camera")
+	down.queue_free()
 	_expect(gauge.text=="152","on-bike digital speed uses active MPH, not engine RPM or outdated 90 MPH gearing")
 	_expect(bike._mirrors.size()==2 and bike._rear_view.size==Vector2i(248,84)
 		and not bike._rear_camera.get_cull_mask_value(ART.MOTION_LAYER),
@@ -107,5 +124,21 @@ func _check_hands_on_grips(bike: Node3D) -> void:
 		var palm := wrist.get_parent() as Node3D
 		_expect(palm.global_position.distance_to(grip.global_position)<.048,"gloved palm stays on the rubber grip while steering")
 		_expect(sleeve.to_global(Vector3.UP*.5).distance_to(wrist.global_position)<.003,"forearm cuff ends at the wrist through steer and bank")
+		var fabric: MeshInstance3D = bike._rider_continuous_sleeves[i]
+		var curve: PackedVector3Array = fabric.endpoints()
+		var shoulder: Node3D = bike._rider_shoulders[i]
+		_expect(not sleeve.visible and fabric.visible,"one seamless sleeve renders, not overlapping capped cylinders")
+		_expect(bike._assembly.to_global(curve[0]).distance_to(shoulder.global_position)<.003
+			and bike._assembly.to_global(curve[3]).distance_to(wrist.to_global(Vector3(0,0,-.020)))<.003,
+			"continuous cloth remains seated in jacket and glove throughout banking")
+		var ankle: Marker3D = bike._rider_ankles[i]
+		var hip: Node3D = bike._rider_hips_joints[i]
+		var leg: MeshInstance3D = bike._rider_trousers[i]
+		var cloth_vertices: PackedVector3Array = leg.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		_expect(leg.to_global(cloth_vertices[-1]).distance_to(ankle.global_position)<.002
+			and leg.to_global(cloth_vertices[-2]).distance_to(hip.global_position)<.002,
+			"each curved trouser mesh is physically closed at the hip and boot cuff")
+		_expect(bike._rider_feet[i].global_position.distance_to(bike._peg_contacts[i].global_position)<.003,
+			"banking cannot separate boot from the footpeg")
 		var thumb := palm.get_node("HookedThumb") as Node3D
 		_expect(absf(bike._fork.to_local(thumb.global_position).x)<absf(bike._fork.to_local(palm.global_position).x),"each thumb is on the inner hand edge")

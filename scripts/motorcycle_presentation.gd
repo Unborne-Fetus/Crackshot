@@ -1,6 +1,8 @@
 extends Node3D
 ## Player-foot mounted art. Local −Z is forward. Presentation alone never
 ## steers, accelerates, changes collision masks, or applies damage.
+const BODY_CLOTH := preload("res://scripts/suit_sleeve.gd")
+const SOFT_MESH := preload("res://scripts/soft_limb_mesh.gd")
 const BIKESOUND := preload("res://scripts/motorcycle_audio.gd")
 const PLAYER := preload("res://scripts/player.gd")
 const MPS_TO_MPH := 2.23693629
@@ -20,8 +22,19 @@ var _rear_view: SubViewport
 var _rear_camera: Camera3D
 var _mirror_countdown := 0.0
 var _rider_wrists: Array[Node3D] = []
-var _rider_forearms: Array[MeshInstance3D] = []
-var _rider_upper_arms: Array[MeshInstance3D] = []
+var _rider_forearms: Array[Node3D] = []
+var _rider_upper_arms: Array[Node3D] = []
+var _rider_continuous_sleeves: Array[MeshInstance3D] = []
+var _rider_spine: Node3D
+var _rider_hips: MeshInstance3D
+var _rider_trousers: Array[MeshInstance3D] = []
+var _rider_hips_joints: Array[Node3D] = []
+var _rider_shoulders: Array[Node3D] = []
+var _rider_boots: Array[Node3D] = []
+var _rider_ankles: Array[Marker3D] = []
+var _rider_feet: Array[Marker3D] = []
+var _peg_contacts: Array[Marker3D] = []
+var _pose_tuck := 0.0
 var _idle: AudioStreamPlayer
 var _drive: AudioStreamPlayer
 var _transition: AudioStreamPlayer
@@ -50,6 +63,7 @@ func set_mounted(enabled: bool,audible: bool=true) -> void:
 	_mounted=enabled
 	visible=enabled
 	_speed=0.0
+	_pose_tuck=0.0
 	_rpm=0.0
 	_impact_dip=0.0
 	_assembly.rotation.z=0.0
@@ -85,6 +99,7 @@ func update_ride(delta: float,speed_fraction: float,throttle: float,steering: fl
 	var load := clampf(throttle,0.0,1.0)
 	var turn := clampf(steering,-1.0,1.0)
 	_speed=lerpf(_speed,speed,1.0-exp(-11.0*delta))
+	_pose_tuck=lerpf(_pose_tuck,smoothstep(.24,1.0,_speed),1.0-exp(-8.0*delta))
 	_set_speed_readout(speed)
 	_tick_mirrors(delta,audio_enabled)
 	_impact_dip=maxf(0.0,_impact_dip-delta*2.8)
@@ -221,8 +236,9 @@ func _build_chassis() -> void:
 		var across := along.cross(Vector3.UP).normalized()
 		guide.basis = Basis(along,across.cross(along),across)
 		_rider_wrists.append(_gloved_grip(guide,side,hide,stitch))
-		_rider_forearms.append(_sleeve("RiderForearm",flightcloth,.071,.050))
-		_rider_upper_arms.append(_sleeve("RiderUpperArm",flightcloth,.080,.069))
+		_rider_forearms.append(_joint(_assembly,"RiderForearmContact",Vector3.ZERO))
+		_rider_upper_arms.append(_joint(_assembly,"RiderUpperArmContact",Vector3.ZERO))
+	_build_rider(flightcloth,hide,stitch)
 	_add_mirror(-1.0,gunmetal,anodized)
 	_add_mirror(1.0,gunmetal,anodized)
 	var cluster := _joint(_fork,"InstrumentCluster",Vector3(0,.224,-.070))
@@ -353,25 +369,101 @@ func _gloved_grip(parent: Node3D,side: float,paint: Material,pad: Material) -> N
 	_rod(palm,"GloveCuff",Vector3(0,-.008,.038),wrist.position,.047,.051,paint)
 	return wrist
 
-func _sleeve(label: String, paint: Material, low: float, high: float) -> MeshInstance3D:
-	var mesh := CylinderMesh.new()
-	mesh.height = 1.0
-	mesh.top_radius = high
-	mesh.bottom_radius = low
-	mesh.radial_segments = 12
-	mesh.rings = 2
-	return _part(_assembly,label,mesh,paint,Vector3.ZERO)
+func _build_rider(cloth: StandardMaterial3D,glove: StandardMaterial3D,seam: StandardMaterial3D) -> void:
+	# A seated, headless first-person suit. Leave the face and camera
+	# collision clear; pelvis goes on the saddle instead of floating.
+	var rider := _joint(_assembly,"SeatedRider",Vector3.ZERO)
+	_rider_spine=_joint(rider,"RiderSpine",Vector3(0,1.017,.132))
+	var torso_rows := [
+		[Vector3(0,-.068,.014),.111,.090],[Vector3(0,-.029,.008),.153,.106],
+		[Vector3(0,.058,0),.162,.104],[Vector3(0,.154,-.015),.151,.102],
+		[Vector3(0,.246,-.026),.168,.111],[Vector3(0,.342,-.034),.192,.110],
+		[Vector3(0,.414,-.039),.175,.092],[Vector3(0,.460,-.041),.087,.076]]
+	var jacket := cloth.duplicate() as StandardMaterial3D
+	jacket.albedo_color=BODY_CLOTH.CLOTH
+	var trousers := cloth.duplicate() as StandardMaterial3D
+	trousers.albedo_color=Color("#454940")
+	_part(_rider_spine,"RiderJacket",SOFT_MESH.sweep(torso_rows,16),jacket,Vector3.ZERO)
+	var zip := SOFT_MESH.sweep([
+		[Vector3(0,.035,-.107),.006,.005],[Vector3(0,.15,-.120),.006,.005],
+		[Vector3(0,.28,-.140),.006,.005],[Vector3(0,.398,-.132),.005,.004]],7)
+	_part(_rider_spine,"JacketFrontSeam",zip,glove,Vector3.ZERO)
+	_rider_hips=_part(rider,"RiderSeatAndHips",SOFT_MESH.sweep([
+		[Vector3(0,.915,.174),.116,.091],[Vector3(0,.954,.158),.164,.113],
+		[Vector3(0,1.005,.132),.183,.119],[Vector3(0,1.048,.123),.164,.109],
+		[Vector3(0,1.095,.115),.139,.085]],16),trousers,Vector3.ZERO)
+	for side: float in [-1.0,1.0]:
+		var tag := "Left" if side<0.0 else "Right"
+		_rider_shoulders.append(_joint(_rider_spine,tag+"RiderShoulder",Vector3(side*.054,.329,-.034)))
+		var sleeve := BODY_CLOTH.new()
+		sleeve.name=tag+"RiderSleeve"
+		_assembly.add_child(sleeve)
+		_rider_continuous_sleeves.append(sleeve)
+		var hip := _joint(rider,tag+"RiderHip",Vector3(side*.123,1.017,.130))
+		_rider_hips_joints.append(hip)
+		var boot := _joint(rider,tag+"RiderBoot",Vector3(side*.245,.571,.137))
+		_rider_boots.append(boot)
+		boot.rotation.y = -side*.11
+		var sole := SOFT_MESH.sweep([
+			[Vector3(0,-.022,.117),.030,.013],[Vector3(0,-.025,.092),.047,.020],
+			[Vector3(0,-.029,.020),.049,.020],[Vector3(0,-.028,-.064),.053,.021],
+			[Vector3(0,-.025,-.122),.047,.020],[Vector3(0,-.022,-.142),.025,.014]],12)
+		_part(boot,"BootSole",sole,glove,Vector3.ZERO)
+		var upper := SOFT_MESH.sweep([
+			[Vector3(0,.014,.111),.033,.023],[Vector3(0,.030,.072),.045,.050],
+			[Vector3(0,.039,.016),.048,.063],[Vector3(0,.014,-.051),.053,.037],
+			[Vector3(0,.001,-.104),.049,.026],[Vector3(0,-.004,-.137),.027,.017]],12)
+		_part(boot,"BootUpper",upper,glove,Vector3.ZERO)
+		_rod(boot,"ElasticAnkle",Vector3(0,.028,.046),Vector3(0,.111,.021),.047,.044,seam)
+		var ankle := Marker3D.new()
+		ankle.name="BootCuffJoint"
+		ankle.position=Vector3(0,.106,.023)
+		boot.add_child(ankle)
+		_rider_ankles.append(ankle)
+		var foot := Marker3D.new()
+		foot.name="BootFootContact"
+		foot.position=boot.to_local(rider.to_global(Vector3(side*.245,.540,.130)))
+		boot.add_child(foot)
+		_rider_feet.append(foot)
+		var peg := Marker3D.new()
+		peg.name=tag+"PegContact"
+		peg.position=Vector3(side*.245,.540,.130)
+		_assembly.add_child(peg)
+		_peg_contacts.append(peg)
+		var heel := rider.to_local(ankle.global_position)
+		var pant_rows := [
+			[hip.position,.074,.074],[Vector3(side*.184,.996,-.025),.091,.079],
+			[Vector3(side*.271,.948,-.188),.084,.075],[Vector3(side*.308,.872,-.264),.080,.072],
+			[Vector3(side*.302,.817,-.255),.075,.069],[Vector3(side*.279,.765,-.184),.063,.059],
+			[Vector3(side*.265,.724,-.085),.058,.052],[Vector3(side*.254,.695,.033),.054,.046],
+			[heel,.042,.040]]
+		_rider_trousers.append(_part(rider,tag+"SeatedLeg",SOFT_MESH.sweep(pant_rows,14),trousers,Vector3.ZERO))
+	jacket.albedo_texture=BODY_CLOTH.textile
+	for probe in _rider_forearms+_rider_upper_arms:
+		probe.hide()
 
 func _pose_rider_arms() -> void:
+	if not is_instance_valid(_rider_spine):
+		return
+	# Speed brings the torso forward over the tank. The suspension and
+	# rotation still belong to the chassis; nothing moves the rider camera.
+	_rider_spine.rotation = Vector3(lerpf(-.105,-.47,_pose_tuck),-.15*_fork.rotation.y,-.16*_assembly.rotation.z)
 	for i in _rider_wrists.size():
 		var side := -1.0 if i==0 else 1.0
 		var wrist := _assembly.to_local(_rider_wrists[i].global_position)
-		var elbow := Vector3(side*.295,1.35,-.23)+Vector3((wrist.x-side*.38)*.36,0,(wrist.z+.66)*.30)
-		var shoulder := Vector3(side*.215,1.50,.21)
+		var shoulder := _assembly.to_local(_rider_shoulders[i].global_position)
+		var elbow := shoulder.lerp(wrist,.54)+Vector3(side*lerpf(.097,.068,_pose_tuck),-.118,.056)
 		_pose_sleeve(_rider_forearms[i],elbow,wrist)
 		_pose_sleeve(_rider_upper_arms[i],shoulder,elbow)
+		var cuff := _assembly.to_local(_rider_wrists[i].to_global(Vector3(0,0,-.020)))
+		# Start inside the jacket wall, then raise the shoulder in one
+		# soft curve. Its unrendered end stays inside the torso even at
+		# a steep look-down angle under a fast bank.
+		var shoulder_cap := shoulder+Vector3(side*.175,.051,-.081)
+		_rider_continuous_sleeves[i].pose(shoulder,shoulder_cap.lerp(elbow,.25),
+			elbow.lerp(cuff,.25),cuff,.073)
 
-func _pose_sleeve(node: MeshInstance3D, a: Vector3, b: Vector3) -> void:
+func _pose_sleeve(node: Node3D, a: Vector3, b: Vector3) -> void:
 	node.position = (a+b)*.5
 	var direction := b-a
 	node.basis = Basis(Quaternion(Vector3.UP,direction.normalized())).scaled_local(Vector3(1,direction.length(),1))

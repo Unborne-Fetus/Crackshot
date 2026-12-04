@@ -9,6 +9,24 @@ class RelayCommander extends "res://scripts/commander.gd":
 			super.take_damage(amount)
 	func can_be_finished() -> bool:
 		return active and super.can_be_finished()
+	func _wander(delta: float) -> Vector3:
+		# Hold the summit post instead of picking a field patrol route
+		# off the roof and staring into the back rail. Pursuit and sound
+		# investigation still use the parent controller.
+		var home := summit_center-global_position
+		home.y = 0.0
+		if home.length_squared()>.20:
+			return home.limit_length(.48)
+		rotation.y = lerp_angle(rotation.y,PI,1.0-exp(-5.0*delta))
+		return Vector3.ZERO
+	func _shoot(destination: Vector3) -> void:
+		var sequence := _sequence
+		super._shoot(destination)
+		# The crossfire offsets both beams. On the relay's narrow deck
+		# a stationary target between them otherwise never takes a hit.
+		if _profile==2 and _sequence!=sequence:
+			commander_telegraph = "LANCE CROSSBOX"
+			_queue_line(cannon.global_position,destination,.81,24.0,.74)
 	func _physics_process(delta: float) -> void:
 		super._physics_process(delta)
 		if enabled and active:
@@ -42,6 +60,10 @@ const LADDER_Z := 10.0
 const MINT := Color("#75ffe5")
 const AMBER := Color("#ffa256")
 const PAD_TOP := 0.16
+# The old 760–990 HP pool could disappear before a guard ever took a turn.
+# A compact solo summit remains a shorter fight than a regional commander.
+const RELAY_BASE_ARMOR := 1330.0
+const RELAY_ARMOR_PER_FLOOR := 13.0
 const TRACE_TINT := Color("#203845")
 
 var _world: Node3D
@@ -60,13 +82,13 @@ func setup(terrain: Node3D) -> void:
 	_world = terrain
 	name = "WaypointTowers"
 	for i in SITE_IDS.size():
-		_register(SITE_IDS[i],FLOOR_COUNTS[i],PROFILE_IDS[i],760.0+float(i%3)*115.0,false)
+		_register(SITE_IDS[i],FLOOR_COUNTS[i],PROFILE_IDS[i],false)
 	var placement_grid: Dictionary = {}
 	for i in ADDITIONAL_RELAYS.size():
 		var spec: Array = ADDITIONAL_RELAYS[i]
-		_register(spec[0],spec[1],spec[2],760.0+float(i%3)*115.0,true,placement_grid)
+		_register(spec[0],spec[1],spec[2],true,placement_grid)
 
-func _register(index: int,floors: int,profile: int,health: float,infill: bool,placement_grid: Variant=null) -> void:
+func _register(index: int,floors: int,profile: int,infill: bool,placement_grid: Variant=null) -> void:
 	var poi: Array = World.POIS[index]
 	var center: Vector2 = poi[1]
 	var candidate := _choose_position(index,center,poi[2]=="outpost",infill,placement_grid)
@@ -79,7 +101,7 @@ func _register(index: int,floors: int,profile: int,health: float,infill: bool,pl
 	if infill and landmark.ends_with(" Relay"):
 		title = landmark.trim_suffix(" Relay")+" Waypoint Tower"
 	var record := {"id":id,"title":title,"map":candidate.map,
-		"ground":candidate.ground,"site":index,"floors":floors,"profile":profile,"health":health,"infill":infill}
+		"ground":candidate.ground,"site":index,"floors":floors,"profile":profile,"health":RELAY_BASE_ARMOR+RELAY_ARMOR_PER_FLOOR*float(floors),"infill":infill}
 	_records.append(record)
 	_items[id]=record
 
@@ -232,7 +254,8 @@ func _physics_process(delta: float) -> void:
 		for id: StringName in _bosses:
 			var boss: RelayCommander = _bosses[id]
 			var relative := player.global_position-boss.summit_center
-			boss.active = boss.enabled and bool(player.get("active")) and relative.y>=-0.24 and relative.y<12.0 and absf(relative.x-1.92)<5.0 and absf(relative.z-2.0)<9.1
+			boss.active = boss.enabled and bool(player.get("active")) and player.get(&"is_ladder_climbing")!=true \
+				and relative.y>=-0.24 and relative.y<12.0 and absf(relative.x-1.92)<5.0 and absf(relative.z-2.0)<9.1
 
 func update_view(at: Vector3,force: bool=false) -> void:
 	if not force and _focus!=Vector3.INF and at.distance_squared_to(_focus)<=16.0*16.0:
@@ -370,6 +393,13 @@ func _build_tower(row: Dictionary) -> void:
 		_part(hub,"SummitFrontRail",Vector3(4.12,1.42,.20),Vector3(side*3.19,summit+.71,9.20),paint,true)
 	_part(hub,"SummitRearRail",Vector3(10.55,1.42,.21),Vector3(0,summit+.71,-9.41),paint,true)
 	_part(hub,"SummitEdging",Vector3(10.44,.16,.16),Vector3(0,summit-.08,9.21),MINT,false,.65)
+	# Solid comms cabinets give a solo player a lateral break in sight.
+	# Keep the central entry and the ladder dismount completely clear.
+	for side: float in [-1.0,1.0]:
+		var cabinet := Vector3(side*2.99,summit+1.14,3.34 if side<0.0 else 1.26)
+		_part(hub,"SummitSignalCabinet",Vector3(1.55,2.28,.78),cabinet,paint,true)
+		_part(hub,"SummitSignalShield",Vector3(1.39,1.68,.05),cabinet+Vector3(0,-.05,.40),TRACE_TINT)
+		_part(hub,"SummitSignalBand",Vector3(1.34,.07,.05),cabinet+Vector3(0,.68,.44),AMBER,false,.42)
 	# Tall lens clearly reads from an approach, without covering the arena.
 	_part(hub,"BeaconSpine",Vector3(.55,6.3,.56),Vector3(0,summit+2.58,-9.40),paint,true)
 	_part(hub,"Crown",Vector3(3.4,.75,2.37),Vector3(0,summit+5.72,-9.40),TRACE_TINT,true)
@@ -395,7 +425,12 @@ func _build_commander(row: Dictionary,hub: Node3D) -> void:
 	# its own waypoint. Give new summit guards a distinct display title.
 	guard.commander_title = ("%s // GUARD"%String(row.title).to_upper()) if row.infill else ("%s // RELAY GUARD"%guard.commander_title)
 	guard.max_health = float(row.health)
+	if int(row.profile)==2:
+		guard.commander_ability = "Phase Lance / Three-Way Crossfire"
 	guard.position = Vector3(-1.92,summit_height(row)+.09,-2.0)
+	# The ladder is at +Z. No omniscience or pre-crest damage: standard
+	# sight checks still decide whether the guard notices the player.
+	guard.rotation.y = PI
 	guard.summit_center = hub.global_position+guard.position
 	guard.active = false
 	hub.add_child(guard)

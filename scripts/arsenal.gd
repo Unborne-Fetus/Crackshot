@@ -761,9 +761,9 @@ func _apply_climb_hands(delta: float) -> void:
 	var relay: Marker3D
 	if ladder and _actor.has_method(&"relay_ladder_for_pose"):
 		relay = _actor.call(&"relay_ladder_for_pose") as Marker3D
-		# Do not keep animated ladder hands grabbing air while the body
-		# steps forward onto the summit and the weapon can return.
-		if not is_instance_valid(relay):
+		# Missing contact geometry falls back to the ordinary hand cycle.
+		# Only an explicit summit step-off starts the hands' release.
+		if _actor.has_method(&"is_relay_ladder_exiting") and bool(_actor.call(&"is_relay_ladder_exiting")):
 			climbing = false
 	var axis := float(_actor.get(&"ladder_climb_axis")) if ladder and "ladder_climb_axis" in _actor else 1.0
 	_climb_blend = move_toward(_climb_blend,1.0 if climbing else 0.0,delta*(12.0 if climbing else 9.0))
@@ -2158,6 +2158,16 @@ func _draw_sleeve(index: int,hand: Node3D,staged: bool) -> void:
 	var shoulder := (Vector3(side*.35+tip.x*.22,-.83,-.14) if staged
 		else Vector3(.16 if index==0 else .44,-.83,-.15))
 	var upper := shoulder+Vector3(side*.068 if staged else .106,-.034,-.16)
+	# At a steep downward glance the physical lower chest enters view.
+	# Bend to its shoulder seams while keeping level free aim unchanged.
+	var glance := smoothstep(.66,.96,_camera.global_basis.z.y)
+	if not staged and glance>0.0 and is_instance_valid(_actor) and _actor.has_method(&"first_person_shoulder"):
+		var seam: Vector3 = _actor.first_person_shoulder(side)
+		if seam.is_finite():
+			var at := _camera.to_local(seam)
+			var elbow := at.lerp(tip,.40)+Vector3(side*.074,-.049,.034)
+			shoulder = shoulder.lerp(at,glance)
+			upper = upper.lerp(elbow,glance)
 	var hand_run := _camera.to_local(hand.to_global(Vector3(0,-.016,.170)))-tip
 	var natural := (shoulder-tip).normalized()
 	# Follow the wrist as it straightens, but do not run the whole arm

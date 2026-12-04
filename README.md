@@ -4,6 +4,13 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 68 (v0.68.0)
+
+- Added an animated first-person torso and legs on foot, and a seated rider with sleeves connected to both the shoulders and handlebar grips.
+- Relay commanders face the entrance, survive an opening burst, and give players real cover to use after a safe ladder exit.
+- Added fixed off-road patrols alongside occasional wandering enemies that vary by session. Fortress defenders load ahead of fast riders instead of appearing beside them.
+- Restored the climbing hand cycle for unmarked surfaces while keeping hands planted on authored relay rungs.
+
 ## Field Test 67 (v0.67.0)
 
 - Continue prepares the saved area at the title screen instead of loading the hub and then immediately rebuilding nearby terrain.

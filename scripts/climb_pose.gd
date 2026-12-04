@@ -10,7 +10,7 @@ static func sample(side: float, cycle: float, ladder: bool, descending: bool) ->
 	var pull := smoothstep(0.49,0.97,p)
 	var release := sin(PI*clampf(p/.46,0.0,1.0))
 	var plant := smoothstep(.34,.48,p)*(1.0-smoothstep(.94,1.0,p))
-	var from := Vector3(side*(.207 if ladder else .29),-.34,-.49)
+	var from := Vector3(side*(.207 if ladder else .29),-.395 if ladder else -.34,-.49)
 	var top := Vector3(side*(.221 if ladder else .34),.105 if ladder else .17,-.59 if ladder else -.64)
 	var at := from.lerp(top,reach).lerp(from,pull)
 	at.z += release*(.07 if ladder else .135)
