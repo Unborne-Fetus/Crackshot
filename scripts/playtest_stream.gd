@@ -6,6 +6,7 @@ const CHUNK_MS := 30000
 const FRAME_INTERVAL_MS := 5000
 const MAX_FRAME_BYTES := 36000
 const MAX_FRAMES := 6
+const MAX_MARKER_FRAMES := 3
 const MAX_CHUNK_BYTES := 512 * 1024
 const MAX_SPOOL_BYTES := 8 * 1024 * 1024
 const MAX_SPOOL_FILES := 16
@@ -120,10 +121,16 @@ func _begin_recording(ms: int) -> bool:
 		_next_frame = ms + FRAME_INTERVAL_MS
 	return true
 
-func mark_important(actor: CharacterBody3D,zone: String,ms: int,fps: int) -> bool:
+func mark_important(actor: CharacterBody3D,zone: String,ms: int,fps: int,viewport: Viewport=null) -> bool:
 	if not _begin_recording(ms) or not _report.mark_important(actor,zone,ms,fps):
 		return false
 	_last_ms = ms
+	# Save the last drawn gameplay frame, before the bookmark toast or
+	# hold-to-describe editor changes the viewport. No extra display capture.
+	if DisplayServer.get_name()!="headless" and is_instance_valid(viewport):
+		var texture := viewport.get_texture()
+		if is_instance_valid(texture):
+			store_image(texture.get_image(),ms,true)
 	return true
 
 func hold_marker_draft(value: bool) -> void:
@@ -146,15 +153,44 @@ func tick(actor: CharacterBody3D, zone: String, ms: int, fps: int, viewport: Vie
 	if ms-_start>=CHUNK_MS and not _marker_draft:
 		_seal()
 
-func store_image(frame: Image, ms: int) -> void:
-	if not enabled or _start<0 or frame==null or frame.is_empty() or _frames.size()>=MAX_FRAMES:
+func store_image(frame: Image, ms: int, marked := false) -> void:
+	if not enabled or _start<0 or frame==null or frame.is_empty() or (not marked and _frames.size()>=MAX_FRAMES):
 		return
 	var factor := minf(1.0,480.0/float(maxi(frame.get_width(),frame.get_height())))
 	if factor<1.0:
 		frame.resize(maxi(1,roundi(frame.get_width()*factor)),maxi(1,roundi(frame.get_height()*factor)),Image.INTERPOLATE_BILINEAR)
 	var jpg := frame.save_jpg_to_buffer(.54)
-	if not jpg.is_empty() and jpg.size()<=MAX_FRAME_BYTES:
-		_frames.append({"mime":"image/jpeg","encoding":"base64","ms":ms,"data":Marshalls.raw_to_base64(jpg)})
+	if marked and jpg.size()>MAX_FRAME_BYTES:
+		# Prioritize legibility of an exact frame over dropping it entirely.
+		jpg = frame.save_jpg_to_buffer(.39)
+		if jpg.size()>MAX_FRAME_BYTES:
+			frame.resize(maxi(1,roundi(frame.get_width()*.75)),maxi(1,roundi(frame.get_height()*.75)),Image.INTERPOLATE_BILINEAR)
+			jpg = frame.save_jpg_to_buffer(.38)
+		if jpg.size()>MAX_FRAME_BYTES:
+			frame.resize(maxi(1,roundi(frame.get_width()*.64)),maxi(1,roundi(frame.get_height()*.64)),Image.INTERPOLATE_BILINEAR)
+			jpg = frame.save_jpg_to_buffer(.35)
+	if jpg.is_empty() or jpg.size()>MAX_FRAME_BYTES:
+		return
+	if marked:
+		var oldest_marker := -1
+		var marker_count := 0
+		var nearest_regular := -1
+		var nearest_gap := 2147483647
+		for i in _frames.size():
+			if _frames[i].marked:
+				marker_count += 1
+				if oldest_marker<0:
+					oldest_marker = i
+			else:
+				var gap := absi(ms-int(_frames[i].ms))
+				if gap<nearest_gap:
+					nearest_regular = i
+					nearest_gap = gap
+		if marker_count>=MAX_MARKER_FRAMES:
+			_frames.remove_at(oldest_marker)
+		elif _frames.size()>=MAX_FRAMES:
+			_frames.remove_at(nearest_regular)
+	_frames.append({"mime":"image/jpeg","encoding":"base64","ms":ms,"marked":marked,"data":Marshalls.raw_to_base64(jpg)})
 
 func inactive() -> void:
 	if enabled and _start>=0 and not _marker_draft:
@@ -172,13 +208,16 @@ func _seal() -> void:
 	if not _hex(id,32):
 		_blocked = true
 		return
-	var data: Dictionary = JSON.parse_string(_report.contents(version).get_string_from_utf8())
+	# All offsets use the same end of the active chunk. The last
+	# 200 ms movement sample can predate the last rendered frame.
+	var data: Dictionary = JSON.parse_string(_report.contents(version,"",_last_ms).get_string_from_utf8())
 	data["format"] = "crackshot-playtest-stream-v1"
 	data["id"] = id
 	data["duration_ms"] = clampi(_last_ms-_start,0,CHUNK_MS*2)
 	for frame in _frames:
 		frame["seconds_relative_to_end"] = (int(frame.ms)-_last_ms)/1000.0
 		frame.erase("ms")
+		frame.erase("marked")
 	data["frames"] = _frames
 	_held = JSON.stringify(data).to_utf8_buffer()
 	_held_name = "chunk-"+_scope+"-"+id+".json"

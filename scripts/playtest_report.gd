@@ -136,10 +136,10 @@ func store_image(frame: Image, ms: int) -> void:
 func has_recording() -> bool:
 	return enabled and not _samples.is_empty()
 
-func contents(version: String, note: String = "") -> PackedByteArray:
+func contents(version: String, note: String = "", end_ms: int = -1) -> PackedByteArray:
 	if not has_recording():
 		return PackedByteArray()
-	var reference: int = int(_samples.back().ms)
+	var reference := maxi(end_ms,int(_samples.back().ms))
 	var timeline: Array[Dictionary] = []
 	for item in _samples:
 		var entry := item.duplicate()

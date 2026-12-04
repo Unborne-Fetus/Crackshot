@@ -10,6 +10,7 @@ const PlayerRig := preload("res://scripts/player.gd")
 const Moves := preload("res://scripts/finishers.gd")
 const Arsenal := preload("res://scripts/arsenal.gd")
 const BIKE := preload("res://scripts/motorcycle_presentation.gd")
+const PlaytestStream := preload("res://scripts/playtest_stream.gd")
 var failures := 0
 
 func _initialize() -> void:
@@ -35,6 +36,23 @@ func _capture(camera: Camera3D, at: Vector3, target: Vector3, fixture: String) -
 		printerr("FIELD RENDER FAIL: flat or missing surfaces in ",fixture," (",shades.size(),")")
 	if frame.save_png("build/field-render/"+fixture+".png") != OK:
 		failures += 1
+
+func _check_rendered_bookmark(player: CharacterBody3D) -> void:
+	var stream := PlaytestStream.new()
+	stream.spool_directory = "user://field-render-bookmark-"+str(OS.get_process_id())
+	root.add_child(stream)
+	stream.set_process(false)
+	# Local only. Exercise the actual viewport readback without ever
+	# transmitting a frame or touching an existing playtest queue.
+	stream.configure(true,"","")
+	var accepted := stream.mark_important(player,"render fixture",13000,60,root)
+	var exact: bool = stream._frames.size()==1 and stream._frames[0].ms==13000 and stream._frames[0].marked
+	if not accepted or not exact:
+		failures+=1
+		printerr("FIELD RENDER FAIL: bookmark did not save the rendered game view")
+	stream._report.set_enabled(false)
+	stream.free()
+
 
 func _run() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://build/field-render"))
@@ -187,6 +205,7 @@ func _run() -> void:
 			printerr("FIELD RENDER FAIL: finisher did not resolve contact")
 		var frame_eye := shooter.camera.global_position
 		await _capture(shooter.camera,frame_eye,frame_eye-shooter.camera.global_basis.z*10.0,"12-finisher-contact")
+		_check_rendered_bookmark(shooter)
 	else:
 		failures+=1
 		printerr("FIELD RENDER FAIL: did not stage the live finisher")

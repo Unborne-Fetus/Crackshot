@@ -14,6 +14,56 @@ func check(ok: bool, label: String) -> void:
 		errors += 1
 		printerr("PLAYTEST STREAM FAIL: ",label)
 
+func verify_marker_frames(recorder: Stream, rider: Player) -> void:
+	recorder.tick(rider,"world",0,60,null)
+	for ms: int in [1000,5000,10000,15000,20000,25000]:
+		var frame := Image.create_empty(640,480,false,Image.FORMAT_RGB8)
+		frame.fill(Color.CORAL)
+		recorder.store_image(frame,ms)
+	var seen: Array[int] = []
+	for ms: int in [25900,26800,27700,28600]:
+		check(recorder.mark_important(rider,"world",ms,60),"bookmark adds an exact sample")
+		var frame := Image.create_empty(640,480,false,Image.FORMAT_RGB8)
+		frame.fill(Color.DARK_CYAN)
+		if ms==28600:
+			var noise := PackedByteArray()
+			noise.resize(640*480*3)
+			var rng := RandomNumberGenerator.new()
+			rng.seed = 97001
+			for i in noise.size():
+				noise[i] = rng.randi() & 255
+			frame = Image.create_from_data(640,480,false,Image.FORMAT_RGB8,noise)
+		recorder.store_image(frame,ms,true)
+	for f: Dictionary in recorder._frames:
+		if f.marked:
+			seen.append(int(f.ms))
+	check(seen==[26800,27700,28600] and recorder._frames.size()==Stream.MAX_FRAMES,
+		"last three bookmarked images replace nearby regular samples; three regular images remain")
+	# End the chunk BETWEEN motion samples, not on a recorded marker.
+	recorder.tick(rider,"world",28637,60,null)
+	recorder.inactive()
+	var files := recorder._queued()
+	check(files.size()==1,"bookmark capture retains the existing chunk count")
+	if files.is_empty():
+		return
+	var path := recorder.spool_directory.path_join(files[0])
+	var doc: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
+	var aligned := 0
+	for f: Dictionary in doc.frames:
+		check(not f.has("marked"),"bookmark selection does not change the upload schema")
+		for offset: float in doc.important:
+			if is_equal_approx(-float(f.seconds_relative_to_end),offset):
+				aligned+=1
+	check(doc.important.size()==4 and aligned==3 and is_equal_approx(float(doc.important[-1]),.037)
+		and FileAccess.open(path,FileAccess.READ).get_length()<Stream.MAX_CHUNK_BYTES,
+		"exact frame timestamps match the bookmarks, all text marks persist, and upload limits stay unchanged")
+	var last := Image.new()
+	var bytes := Marshalls.base64_to_raw(doc.frames[-1].data)
+	check(bytes.size()<=Stream.MAX_FRAME_BYTES and last.load_jpg_from_buffer(bytes)==OK
+		and last.get_width()>0 and last.get_width()<=480,"a noisy exact marker still produces a bounded image")
+	DirAccess.remove_absolute(path)
+
+
 func _run() -> void:
 	for action: StringName in [&"move_left",&"move_right",&"move_forward",&"move_back"]:
 		if not InputMap.has_action(action):
@@ -31,6 +81,14 @@ func _run() -> void:
 	check(not recorder.configure(true,"https://test@example.com/v1/chunks",TOKEN),"URL credential injection rejected")
 	check(not recorder.configure(true,ENDPOINT,TOKEN+"\r\nX: a"),"token header injection rejected")
 	check(recorder.configure(true,ENDPOINT,TOKEN),"example configuration is structurally accepted")
+	var marker_recorder := Stream.new()
+	marker_recorder.spool_directory = recorder.spool_directory+"-marks"
+	root.add_child(marker_recorder)
+	marker_recorder.set_process(false)
+	check(marker_recorder.configure(true,"",""),"mark fixture uses a local-only opt-in spool")
+	verify_marker_frames(marker_recorder,rider)
+	DirAccess.remove_absolute(marker_recorder.spool_directory)
+	marker_recorder.queue_free()
 	for i in range(301):
 		recorder.tick(rider,"world",i*100,60,null)
 		if i in [45,120]:

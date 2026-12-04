@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 97 (v0.97.0)
+
+- On Windows, tapping or holding N while opted into automatic playtest reporting also saves the visible gameplay frame. Each chunk keeps up to three bookmark frames alongside regular footage, within its existing image and upload limits.
+- Playtest screenshots, movement samples, and bookmark timestamps use the same end-of-chunk clock, including reports that end between movement samples.
+
 ## Field Test 96 (v0.96.0)
 
 - The HUD minimap no longer highlights the covered part of a road tunnel when you are directly above or below its deck. The passage is still marked, and the approach roads and destination pin remain visible.

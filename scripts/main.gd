@@ -1807,7 +1807,7 @@ func _begin_playtest_marker() -> void:
 	var manual: bool = _playtest.mark_important(player,zone,ms,fps)
 	var streamed := false
 	if is_instance_valid(_playtest_stream):
-		streamed = _playtest_stream.mark_important(player,zone,ms,fps)
+		streamed = _playtest_stream.mark_important(player,zone,ms,fps,get_viewport())
 		if streamed:
 			_playtest_stream.hold_marker_draft(true)
 	if manual or streamed:
