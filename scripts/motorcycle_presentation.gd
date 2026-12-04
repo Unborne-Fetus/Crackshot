@@ -7,8 +7,12 @@ const BIKESOUND := preload("res://scripts/motorcycle_audio.gd")
 const PLAYER := preload("res://scripts/player.gd")
 const MPS_TO_MPH := 2.23693629
 const MOTION_LAYER := 20
-const MIRROR_INTERVAL := .16
+const MIRROR_INTERVAL := .22
+const MIRROR_LOCAL_OFFSET := Vector3(0,1.52,.57)
+const MIRROR_SIDE_OFFSET := .246
+const MIRROR_SIZE := Vector2i(248,84)
 const MIRROR_GLASS := preload("res://shaders/motorcycle_mirror.gdshader")
+const PYRITE := preload("res://shaders/motorcycle_pyrite.gdshader")
 const CHASSIS_FINISH := preload("res://shaders/motorcycle_body_finish.gdshader")
 const ROSEWOOD := preload("res://shaders/motorcycle_rosewood.gdshader")
 # These anchor only the cosmetic wheel nodes. Player physics retain their
@@ -27,7 +31,13 @@ var _mirrors: Array[MeshInstance3D] = []
 var _rear_view: SubViewport
 var _rear_camera: Camera3D
 var _mirror_countdown := 0.0
+var _mirror_request_age := INF
+var _view_live := false
+var _mirror_last_position := Vector3.INF
+var _mirror_last_heading := Vector3.ZERO
+var _mirror_parent_world: World3D
 var _mirrors_enabled := true
+var _headlamp: SpotLight3D
 var _rider_wrists: Array[Node3D] = []
 var _rider_forearms: Array[Node3D] = []
 var _rider_upper_arms: Array[Node3D] = []
@@ -86,8 +96,9 @@ func set_mounted(enabled: bool,audible: bool=true) -> void:
 	if enabled and _mirrors_enabled:
 		_setup_rear_view()
 		_mirror_countdown=0.0
-	elif is_instance_valid(_rear_view):
-		_rear_view.render_target_update_mode=SubViewport.UPDATE_DISABLED
+	else:
+		_idle_rear_view()
+	_set_headlight(enabled and audible)
 	_transition.stop()
 	_impacts.stop()
 	if not enabled:
@@ -96,7 +107,9 @@ func set_mounted(enabled: bool,audible: bool=true) -> void:
 	if audible and _audio:
 		_one_shot(_transition,&"start" if enabled else &"stop",-12.0)
 
-func update_ride(delta: float,speed_fraction: float,throttle: float,steering: float,audio_enabled: bool=true) -> void:
+func update_ride(delta: float,speed_fraction: float,throttle: float,steering: float,audio_enabled: bool=true,
+		gameplay_override: Variant=null) -> void:
+	var gameplay_enabled: bool = audio_enabled if gameplay_override==null else bool(gameplay_override)
 	_audio=audio_enabled
 	if not _audio:
 		_idle.stop()
@@ -115,7 +128,8 @@ func update_ride(delta: float,speed_fraction: float,throttle: float,steering: fl
 	_speed=lerpf(_speed,speed,1.0-exp(-11.0*delta))
 	_pose_tuck=lerpf(_pose_tuck,smoothstep(.24,1.0,_speed),1.0-exp(-8.0*delta))
 	_set_speed_readout(speed)
-	_tick_mirrors(delta,audio_enabled)
+	_tick_mirrors(delta,gameplay_enabled)
+	_set_headlight(gameplay_enabled)
 	_impact_dip=maxf(0.0,_impact_dip-delta*2.8)
 	# The rider sees the tank and bars bank without forcing camera motion.
 	_assembly.rotation.z = lerpf(_assembly.rotation.z,turn*.24*smoothstep(.08,.74,_speed),1.0-exp(-8.8*delta))
@@ -214,7 +228,11 @@ func _build_chassis() -> void:
 		_rod(_fork,"HeadlampStay",Vector3(side*.103,.077,.004),Vector3(side*.061,.109,-.255),.021,.017,smoked_steel)
 	_rod(_fork,"HeadlampHousing",Vector3(0,.104,-.230),Vector3(0,.124,-.355),.100,.090,smoked_steel)
 	_rod(_fork,"HeadlampLens",Vector3(0,.123,-.349),Vector3(0,.127,-.375),.078,.075,lens)
+	_build_headlight()
 	_rod(_fork,"HandlebarCross",Vector3(-.189,.171,.024),Vector3(.189,.171,.024),.027,.027,gunmetal)
+	var bar_panels := _rosewood_finish(1.08)
+	bar_panels.set_shader_parameter(&"turned_stock",true)
+	_rosewood_sleeve("RosewoodCrossSleeve",Vector3(-.189,.171,.024),Vector3(.189,.171,.024),.027,.027,.007,bar_panels)
 	for side: float in [-1.0,1.0]:
 		var wrist := Vector3(side*.29,.196,.073)
 		var tip := Vector3(side*.486,.208,.155)
@@ -224,6 +242,11 @@ func _build_chassis() -> void:
 		# The brake/clutch lever is a separate silhouette beyond the grip.
 		_rod(_fork,"LeverHinge",wrist+Vector3(0,.010,-.010),wrist+Vector3(0,.004,-.076),.020,.015,gunmetal)
 		_rod(_fork,"LeverBlade",wrist+Vector3(0,.003,-.072),tip+Vector3(-side*.025,-.002,-.087),.010,.009,anodized)
+		_rosewood_sleeve("RosewoodRiseSleeve",Vector3(side*.107,.151,-.008),wrist,.025,.025,.006,bar_panels)
+		_rosewood_sleeve("RosewoodGripSleeve",wrist,tip,.035,.036,.004,bar_panels)
+		_rosewood_sleeve("RosewoodEndSleeve",tip.lerp(wrist,.06),tip+(tip-wrist)*.11,.037,.034,.004,bar_panels)
+		_rosewood_sleeve("RosewoodLeverSleeve",wrist+Vector3(0,.003,-.072),
+			tip+Vector3(-side*.025,-.002,-.087),.010,.009,.003,bar_panels)
 		var center := wrist.lerp(tip,.55)
 		var guide := _joint(_fork,"LeftGripContact" if side<0.0 else "RightGripContact",center)
 		var along := (tip-wrist).normalized()*side
@@ -233,8 +256,10 @@ func _build_chassis() -> void:
 		_rider_forearms.append(_joint(_assembly,"RiderForearmContact",Vector3.ZERO))
 		_rider_upper_arms.append(_joint(_assembly,"RiderUpperArmContact",Vector3.ZERO))
 	_build_rider(flightcloth,hide,stitch)
-	_add_mirror(-1.0,gunmetal,anodized)
-	_add_mirror(1.0,gunmetal,anodized)
+	var pyrite_housing := _pyrite(false)
+	var pyrite_bezel := _pyrite(true)
+	_add_mirror(-1.0,pyrite_housing,pyrite_bezel,anodized)
+	_add_mirror(1.0,pyrite_housing,pyrite_bezel,anodized)
 	var cluster := _joint(_fork,"InstrumentCluster",Vector3(0,.224,-.070))
 	# Positive tilt points the face up and back at the rider instead of
 	# looking away along the fender. Black recess and monochrome type keep
@@ -262,14 +287,15 @@ func _build_bobber_body(stone: Material,shade: Material,saddle: Material,
 		rubber: Material,seam: Material,red_light: Material,badge: Material) -> void:
 	# A high teardrop crown falls toward the open steering head. Rear
 	# lower edge and short pinched nose let the frame read beside the tank.
-	_loft(_assembly,"FuelTank",[
+	var tank_rings := [
 		Vector4(-.104,1.022,.088,.073),
 		Vector4(-.286,1.081,.187,.126),
 		Vector4(-.464,1.157,.268,.169),
 		Vector4(-.665,1.190,.306,.174),
 		Vector4(-.828,1.156,.245,.137),
 		Vector4(-.970,1.111,.137,.092),
-		Vector4(-1.120,1.047,.042,.047)],stone)
+		Vector4(-1.120,1.047,.042,.047)]
+	_loft(_assembly,"FuelTank",tank_rings,stone)
 	_rod(_assembly,"TankCap",Vector3(0,1.343,-.658),Vector3(0,1.383,-.658),.060,.056,bright)
 	_rod(_assembly,"TankCapInset",Vector3(0,1.381,-.658),Vector3(0,1.393,-.658),.041,.041,dark_steel)
 	# The original rider's pelvis remains seated at y=.915-.985 and the
@@ -289,12 +315,19 @@ func _build_bobber_body(stone: Material,shade: Material,saddle: Material,
 		Vector4(-.217,.922,.065,.027),Vector4(-.11,.924,.125,.035),
 		Vector4(.05,.927,.155,.034),Vector4(.20,.943,.153,.034),
 		Vector4(.304,.974,.123,.028),Vector4(.363,.986,.059,.021)],saddle)
-	_loft(_assembly,"TailFairing",[
+	var tail_rings := [
 		Vector4(.34,.820,.113,.063),Vector4(.49,.804,.145,.054),
-		Vector4(.67,.783,.109,.052),Vector4(.782,.749,.068,.033)],shade)
+		Vector4(.67,.783,.109,.052),Vector4(.782,.749,.068,.033)]
+	_loft(_assembly,"TailFairing",tail_rings,shade)
 	_box(_assembly,"TailLamp",Vector3(0,.755,.784),Vector3(.127,.032,.031),red_light)
 	for side: float in [-1.0,1.0]:
 		_side_panel(side,stone,rosewood)
+		_rosewood_shoulder("RosewoodTankPlate",tank_rings,side,
+			[Vector4(1.05,1.17,1.24,0),Vector4(2.0,.61,1.87,0),Vector4(3.0,.47,1.99,0),
+			Vector4(4.0,.58,1.89,0),Vector4(4.92,1.05,1.40,0)],rosewood)
+		_rosewood_shoulder("RosewoodTailPlate",tail_rings,side,
+			[Vector4(.22,.27,.66,0),Vector4(1.0,.22,1.89,0),
+			Vector4(2.0,.29,1.64,0),Vector4(2.65,.53,.95,0)],rosewood)
 		var mid := Vector3(side*.198,.452,-.336)
 		_rod(_assembly,"CradleFront",Vector3(side*.165,1.033,-.973),mid,.061,.053,dark_steel)
 		_rod(_assembly,"CradleLower",mid,Vector3(side*.168,.486,.311),.053,.045,dark_steel)
@@ -326,17 +359,142 @@ func _side_panel(side:float,stone: Material,wood: Material) -> void:
 	# chamfer or out across the painted hide. It hugs the actual triangle.
 	var anchor_a: Vector3 = points[0]
 	var anchor_b: Vector3 = points[1]
-	var feature: Array[Vector3]=[]
-	for param: Vector2 in [Vector2(.12,.40),Vector2(.20,.22),Vector2(.79,.22),Vector2(.88,.47),Vector2(.78,.68),Vector2(.21,.67)]:
-		feature.append(anchor_a.lerp(anchor_b,param.x).lerp(dome,param.y)+Vector3(side*.003,0,0))
-	var stripe := SurfaceTool.new()
-	stripe.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for idx in range(1,feature.size()-1):
-		var face := [feature[0],feature[idx+1],feature[idx]] if side>0.0 else [feature[0],feature[idx],feature[idx+1]]
-		for point: Vector3 in face:
-			stripe.add_vertex(point)
-	stripe.generate_normals()
-	_part(_assembly,"RosewoodSideInlay",stripe.commit(),wood,Vector3.ZERO)
+	var feature := PackedVector3Array()
+	var normal := (anchor_b-anchor_a).cross(dome-anchor_a).normalized()
+	if normal.x*side<0.0:
+		normal=-normal
+	for param: Vector2 in [Vector2(.09,.42),Vector2(.19,.17),Vector2(.78,.17),Vector2(.90,.43),Vector2(.78,.73),Vector2(.20,.73)]:
+		feature.append(anchor_a.lerp(anchor_b,param.x).lerp(dome,param.y))
+	var center := Vector3.ZERO
+	for vertex: Vector3 in feature:
+		center+=vertex/float(feature.size())
+	var outer := PackedVector3Array()
+	var crown := PackedVector3Array()
+	var base := PackedVector3Array()
+	for vertex: Vector3 in feature:
+		base.append(vertex+normal*.0045)
+		outer.append(vertex+normal*.011)
+		crown.append(vertex.lerp(center,.11)+normal*.016)
+	var plate := SurfaceTool.new()
+	plate.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in feature.size():
+		var n := (i+1)%feature.size()
+		_wood_face(plate,center+normal*.016,crown[i],crown[n],normal)
+		_wood_face(plate,center+normal*.0045,base[n],base[i],-normal)
+		var edge := (feature[i]+feature[n])*.5-center
+		_wood_quad(plate,crown[i],crown[n],outer[i],outer[n],edge+normal*.4)
+		_wood_quad(plate,outer[i],outer[n],base[i],base[n],edge)
+	_part(_assembly,"RosewoodSidePlate",plate.commit(),wood,Vector3.ZERO)
+
+
+func _wood_face(out: SurfaceTool,a: Vector3,b: Vector3,c: Vector3,towards: Vector3) -> void:
+	# Godot faces use clockwise winding; explicit normals keep bevels crisp.
+	var n := (c-a).cross(b-a).normalized()
+	if n.dot(towards)<0.0:
+		n=-n
+		for vertex: Vector3 in [a,c,b]:
+			out.set_normal(n)
+			out.add_vertex(vertex)
+	else:
+		for vertex: Vector3 in [a,b,c]:
+			out.set_normal(n)
+			out.add_vertex(vertex)
+
+func _wood_quad(out: SurfaceTool,a: Vector3,b: Vector3,c: Vector3,d: Vector3,towards: Vector3) -> void:
+	_wood_face(out,a,b,c,towards)
+	_wood_face(out,c,b,d,towards)
+
+func _shoulder_point(rings: Array,row: float,slot: float,side: float,clearance: float) -> Vector3:
+	var i := mini(floori(row),rings.size()-2)
+	var t := row-float(i)
+	var a: Vector4 = rings[i]
+	var b: Vector4 = rings[i+1]
+	# Angles are evaluated on the loft's actual planar facets, not on an
+	# imagined inflated ellipse. Caps sit above the original, continuous tank.
+	var j := floorf(slot)
+	var f := slot-j
+	var u := j*TAU/14.0
+	var v := (j+1.0)*TAU/14.0
+	var p := _ellipse(a,u).lerp(_ellipse(a,v),f).lerp(_ellipse(b,u).lerp(_ellipse(b,v),f),t)
+	var lift := Vector3(cos(slot*TAU/14.0),sin(slot*TAU/14.0),0)*clearance
+	return Vector3(side*(p.x+lift.x),p.y+lift.y,p.z)
+
+func _rosewood_shoulder(label: String,rings: Array,side: float,sections: Array[Vector4],wood: Material) -> void:
+	# Four cross samples at the front, rear and along every underlying hull
+	# ring. Crown and underside have a separate stepped bevel on all edges.
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var lower: Array[PackedVector3Array] = []
+	var bevel: Array[PackedVector3Array] = []
+	var crown: Array[PackedVector3Array] = []
+	for i in sections.size():
+		var r := sections[i]
+		var slot_full := PackedVector3Array()
+		var slot_edge := PackedVector3Array()
+		var slot_top := PackedVector3Array()
+		for j in 5:
+			var t := float(j)*.25
+			var slot := lerpf(r.y,r.z,t)
+			var inset := minf(.084,(r.z-r.y)*.32)
+			var inset_row := r.x + (.054 if i==0 else (-.054 if i==sections.size()-1 else 0.0))
+			slot_full.append(_shoulder_point(rings,r.x,slot,side,.009))
+			slot_edge.append(_shoulder_point(rings,r.x,slot,side,.018))
+			slot_top.append(_shoulder_point(rings,inset_row,lerpf(r.y+inset,r.z-inset,t),side,.026))
+		lower.append(slot_full)
+		bevel.append(slot_edge)
+		crown.append(slot_top)
+	var up := Vector3(side*.67,.74,0)
+	for i in sections.size()-1:
+		for j in 4:
+			_wood_quad(surface,crown[i][j],crown[i][j+1],crown[i+1][j],crown[i+1][j+1],up)
+			_wood_quad(surface,lower[i][j],lower[i][j+1],lower[i+1][j],lower[i+1][j+1],-up)
+		for j in [0,4]:
+			var out := Vector3(side*.68,-.66,0) if j==0 else Vector3(-side*.58,.82,0)
+			_wood_quad(surface,crown[i][j],crown[i+1][j],bevel[i][j],bevel[i+1][j],out+up*.25)
+			_wood_quad(surface,bevel[i][j],bevel[i+1][j],lower[i][j],lower[i+1][j],out)
+	for i in [0,sections.size()-1]:
+		var out := Vector3(0,0,signf(rings[0].x-rings[-1].x)*(1.0 if i==0 else -1.0))
+		for j in 4:
+			_wood_quad(surface,crown[i][j],crown[i][j+1],bevel[i][j],bevel[i][j+1],out+up*.25)
+			_wood_quad(surface,bevel[i][j],bevel[i][j+1],lower[i][j],lower[i][j+1],out)
+	_part(_assembly,label,surface.commit(),wood,Vector3.ZERO)
+
+func _rosewood_sleeve(label: String,a: Vector3,b: Vector3,r1: float,r2: float,thickness: float,wood: Material) -> void:
+	# Actual add-on two-piece clamshell. Narrow breaks reveal the core
+	# rod, with the original hand anchor and all control parts untouched.
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var length := a.distance_to(b)
+	for half in 2:
+		var rings: Array[PackedVector3Array]=[]
+		for row in 6:
+			var t: float = [.022,.022,.070,.930,.978,.978][row]
+			var offset: float = [0.0,.64,1.0,1.0,.64,0.0][row]
+			var y := (t-.5)*length
+			var radius := lerpf(r1,r2,t)+.0006+thickness*offset
+			var ring := PackedVector3Array()
+			for j in 7:
+				var angle := PI*half + .062 + (PI-.124)*float(j)/6.0
+				ring.append(Vector3(cos(angle)*radius,y,sin(angle)*radius))
+			rings.append(ring)
+		for row in 5:
+			for j in 6:
+				var outward := Vector3(rings[row][j].x,0,rings[row][j].z).normalized()
+				if row==0 or row==4:
+					outward=Vector3.DOWN if row==0 else Vector3.UP
+				_wood_quad(surface,rings[row][j],rings[row][j+1],rings[row+1][j],rings[row+1][j+1],outward)
+		for j in [0,6]:
+			var rib := rings[3][j]
+			var tangent := Vector3(-rib.z,0,rib.x).normalized()*(1.0 if j==6 else -1.0)
+			for pair: Vector2i in [Vector2i(0,1),Vector2i(1,2),Vector2i(2,3),Vector2i(3,4),Vector2i(4,5)]:
+				# Inner seam caps meet the hidden original cylinder.
+				var x := rings[pair.x][j]
+				var y := rings[pair.y][j]
+				var x_inner := Vector3(x.x*.89,x.y,x.z*.89)
+				var y_inner := Vector3(y.x*.89,y.y,y.z*.89)
+				_wood_quad(surface,x,y,x_inner,y_inner,tangent)
+	var sleeve := _part(_fork,label,surface.commit(),wood,(a+b)*.5)
+	sleeve.basis=Basis(Quaternion(Vector3.UP,(b-a).normalized()))
 
 
 func _engine_block(dark_steel: Material,body:Material,edge:Material) -> void:
@@ -397,24 +555,54 @@ func _set_speed_readout(fraction: float) -> void:
 		_last_mph=mph
 		_speed_display.text="%03d"%mph
 
-func _add_mirror(side: float,metal: Material,trim: Material) -> void:
+func _pyrite(bezel: bool) -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = PYRITE
+	material.set_shader_parameter(&"bezel",bezel)
+	return material
+
+func _build_headlight() -> void:
+	# The lens is still a mesh. This projector lights real surfaces, does
+	# not cast a second set of shadows, and uses only ordinary world geometry.
+	_headlamp = SpotLight3D.new()
+	_headlamp.name = "HeadlampProjector"
+	_headlamp.position = Vector3(0,.125,-.396)
+	_headlamp.rotation.x = -.18
+	_headlamp.light_color = Color("#fff0ce")
+	_headlamp.light_energy = 6.0
+	_headlamp.spot_range = 43.0
+	_headlamp.spot_angle = 29.0
+	_headlamp.spot_angle_attenuation = 1.58
+	_headlamp.spot_attenuation = 1.22
+	_headlamp.light_cull_mask = 1
+	_headlamp.shadow_enabled = false
+	_headlamp.hide()
+	_fork.add_child(_headlamp)
+
+func _set_headlight(on: bool) -> void:
+	if is_instance_valid(_headlamp) and _headlamp.visible != on:
+		_headlamp.visible = on
+
+func _add_mirror(side: float,metal: Material,trim: Material,stay: Material) -> void:
 	var base := Vector3(side*.245,.177,.043)
 	var joint := Vector3(side*.433,.402,.038)
-	_rod(_fork,"MirrorStay",base,joint,.012,.010,trim)
+	_rod(_fork,"MirrorStay",base,joint,.012,.010,stay)
 	var pod := _joint(_fork,"LeftMirror" if side<0 else "RightMirror",joint+Vector3(side*.064,.016,0))
 	pod.rotation=Vector3(-.31,-side*.18,side*.11)
-	_part(pod,"MirrorHousing",_mirror_profile(Vector2(.124,.071),.015),metal,Vector3(0,0,-.009))
-	_part(pod,"MirrorTrim",_mirror_profile(Vector2(.116,.062),.011),trim,Vector3.ZERO)
+	_part(pod,"MirrorHousing",_mirror_profile(Vector2(.130,.076),.006,.029),metal,Vector3.ZERO)
+	_part(pod,"MirrorTrim",_mirror_profile(Vector2(.119,.065),.011,.008),trim,Vector3.ZERO)
 	# Trim is a solid disk. Put the live inset on the rider-facing
 	# side, not behind the rim's face plane.
 	var face := _part(pod,"RearViewGlass",_mirror_profile(Vector2(.106,.052),.0085),null,Vector3(0,0,.006))
 	var glass := ShaderMaterial.new()
 	glass.shader=MIRROR_GLASS
-	glass.set_shader_parameter("side_offset",side*.24)
+	# The reversed camera sees the rider's physical left on screen
+	# right. Use that half for the left mirror, then flip it in glass.
+	glass.set_shader_parameter("side_offset",-side*MIRROR_SIDE_OFFSET)
 	face.material_override=glass
 	_mirrors.append(face)
 
-func _mirror_profile(half: Vector2,z: float) -> Mesh:
+func _mirror_profile(half: Vector2,z: float,depth: float=0.0) -> Mesh:
 	var canvas := SurfaceTool.new()
 	canvas.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var outline := [Vector2(-.87,-1),Vector2(.81,-1),Vector2(1,-.62),Vector2(1,.56),
@@ -424,6 +612,17 @@ func _mirror_profile(half: Vector2,z: float) -> Mesh:
 			canvas.set_uv(point*.5+Vector2(.5,.5))
 			canvas.set_normal(Vector3.BACK)
 			canvas.add_vertex(Vector3(point.x*half.x,point.y*half.y,z))
+		if depth>0.0:
+			var a: Vector2 = outline[i]
+			var b: Vector2 = outline[(i+1)%outline.size()]
+			var normal := Vector3((b-a).y, -(b-a).x,0).normalized()
+			var vertices := [Vector3(a.x*half.x,a.y*half.y,z),Vector3(b.x*half.x,b.y*half.y,z),
+				Vector3(b.x*half.x*.89,b.y*half.y*.83,z-depth),Vector3(a.x*half.x*.89,a.y*half.y*.83,z-depth)]
+			for corner: int in [0,1,2,0,2,3]:
+				var point: Vector3 = vertices[corner]
+				canvas.set_uv(Vector2(point.x/half.x*.5+.5,point.y/half.y*.5+.5))
+				canvas.set_normal(normal)
+				canvas.add_vertex(point)
 	return canvas.commit()
 
 func _mark_bike_visuals(branch: Node) -> void:
@@ -435,52 +634,86 @@ func _mark_bike_visuals(branch: Node) -> void:
 func _setup_rear_view() -> void:
 	if is_instance_valid(_rear_view):
 		return
-	# Two crops of one rear-facing camera: one small render pass instead of
-	# rendering the entire world twice. Ignore the bike/reflective surfaces.
-	_rear_view=SubViewport.new()
-	_rear_view.name="RearViewFeed"
-	_rear_view.size=Vector2i(248,84)
-	_rear_view.disable_3d=false
-	_rear_view.render_target_update_mode=SubViewport.UPDATE_DISABLED
-	_rear_view.world_3d=get_viewport().world_3d
+	# Both mirrors sample one small target. Share the resolved world of
+	# the actual cockpit (including an inherited viewport world).
+	_rear_view = SubViewport.new()
+	_rear_view.name = "RearViewFeed"
+	_rear_view.size = MIRROR_SIZE
+	_rear_view.own_world_3d = false
+	_rear_view.disable_3d = false
+	_rear_view.transparent_bg = false
+	_rear_view.render_target_clear_mode = SubViewport.CLEAR_MODE_ALWAYS
+	_rear_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	_rear_view.positional_shadow_atlas_size = 0
 	add_child(_rear_view)
-	_rear_camera=Camera3D.new()
-	_rear_camera.name="RearViewCamera"
-	_rear_camera.keep_aspect=Camera3D.KEEP_WIDTH
-	_rear_camera.fov=105.0
-	_rear_camera.near=.14
-	_rear_camera.far=132.0
+	_share_rear_world()
+	_rear_camera = Camera3D.new()
+	_rear_camera.name = "RearViewCamera"
+	_rear_camera.keep_aspect = Camera3D.KEEP_WIDTH
+	_rear_camera.fov = 106.0
+	_rear_camera.near = .16
+	_rear_camera.far = 156.0
 	_rear_camera.set_cull_mask_value(MOTION_LAYER,false)
 	_rear_view.add_child(_rear_camera)
 	_rear_camera.make_current()
 	for face: MeshInstance3D in _mirrors:
-		(face.material_override as ShaderMaterial).set_shader_parameter("rear_view",_rear_view.get_texture())
-		face.material_override.set_shader_parameter("feed_enabled",true)
+		(face.material_override as ShaderMaterial).set_shader_parameter(&"rear_view",_rear_view.get_texture())
+
+func _share_rear_world() -> void:
+	var live_world := get_world_3d()
+	if is_instance_valid(live_world) and _mirror_parent_world != live_world:
+		_mirror_parent_world = live_world
+		_rear_view.world_3d = live_world
+		_mirror_countdown = 0.0
+
+func _enable_glass(enabled: bool) -> void:
+	if _view_live == enabled:
+		return
+	_view_live = enabled
+	for face: MeshInstance3D in _mirrors:
+		face.material_override.set_shader_parameter(&"feed_enabled",enabled)
+
+func _idle_rear_view() -> void:
+	_enable_glass(false)
+	_mirror_countdown = 0.0
+	_mirror_request_age = INF
+	_mirror_last_position = Vector3.INF
+	if is_instance_valid(_rear_view):
+		_rear_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
 
 func set_mirrors_enabled(enabled: bool) -> void:
-	if enabled==_mirrors_enabled:
+	if enabled == _mirrors_enabled:
 		return
 	_mirrors_enabled = enabled
-	_mirror_countdown = 0.0
-	if not enabled and is_instance_valid(_rear_view):
-		_rear_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
-	for face: MeshInstance3D in _mirrors:
-		face.material_override.set_shader_parameter("feed_enabled",enabled and is_instance_valid(_rear_view))
+	_idle_rear_view()
 
 func _tick_mirrors(delta: float,enabled: bool) -> void:
-	if _mirrors_enabled and enabled and not is_instance_valid(_rear_view):
+	if not enabled or not _mirrors_enabled:
+		_idle_rear_view()
+		return
+	if not is_instance_valid(_rear_view):
 		_setup_rear_view()
-	if not is_instance_valid(_rear_view) or not enabled or not _mirrors_enabled:
-		if is_instance_valid(_rear_view):
-			_rear_view.render_target_update_mode=SubViewport.UPDATE_DISABLED
+	_share_rear_world()
+	# Request no more than a small fixed number of rear passes. Statically
+	# refresh to reflect world motion as well as promoting refresh on turns.
+	_mirror_request_age += delta
+	_mirror_countdown -= delta
+	var at := to_global(MIRROR_LOCAL_OFFSET)
+	var rear := Vector3(global_basis.z.x,0.0,global_basis.z.z).normalized()
+	var shifted := at.distance_squared_to(_mirror_last_position)>5.6
+	var turned := rear.dot(_mirror_last_heading)<.998
+	var floor_interval := .090 if OS.has_feature("web") else .065
+	if _mirror_countdown>0.0 and (_mirror_request_age<floor_interval or not (shifted or turned)):
 		return
-	_mirror_countdown-=delta
-	if _mirror_countdown>0.0:
-		return
-	_mirror_countdown=MIRROR_INTERVAL
-	var at := to_global(Vector3(0,1.48,.53))
-	_rear_camera.look_at_from_position(at,at+global_basis.z*9.0+Vector3.DOWN*.36,Vector3.UP)
-	_rear_view.render_target_update_mode=SubViewport.UPDATE_ONCE
+	_mirror_countdown = MIRROR_INTERVAL
+	_mirror_request_age = 0.0
+	_mirror_last_position = at
+	_mirror_last_heading = rear
+	# Use chassis heading, not freelook (otherwise both mirrors pan as
+	# the player's eyes turn). A slightly downward lens sees the runway.
+	_rear_camera.look_at_from_position(at,at+rear*9.0+Vector3.DOWN*.62,Vector3.UP)
+	_rear_view.render_target_update_mode = SubViewport.UPDATE_ONCE
+	_enable_glass(true)
 
 func _gloved_grip(parent: Node3D,side: float,paint: Material,pad: Material) -> Node3D:
 	var palm := _joint(parent,"RiderGlove",Vector3(0,.034,.008))

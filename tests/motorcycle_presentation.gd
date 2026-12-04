@@ -97,7 +97,7 @@ func _run() -> void:
 		var mirror: MeshInstance3D = bike._mirrors[i]
 		var glass := mirror.material_override as ShaderMaterial
 		_expect(glass.get_shader_parameter("rear_view")==bike._rear_view.get_texture()
-			and is_equal_approx(float(glass.get_shader_parameter("side_offset")),-.24 if i==0 else .24),
+			and is_equal_approx(float(glass.get_shader_parameter("side_offset")),ART.MIRROR_SIDE_OFFSET if i==0 else -ART.MIRROR_SIDE_OFFSET),
 			"distinct crops reflect each side behind the rider")
 	_expect(absf(bike._assembly.rotation.z)>.05 and absf(bike._fork.rotation.y)>.05,"chassis leans and fork responds")
 	_expect(absf(bike._front_rim.rotation.x)>.05 and absf(bike._rear_rim.rotation.x)>.05,"both tires rotate")

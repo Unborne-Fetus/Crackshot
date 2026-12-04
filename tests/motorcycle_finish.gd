@@ -51,7 +51,9 @@ func _run() -> void:
 					"mirror glass and the gauge face stay readable")
 		elif mat!=null and mat.shader==Bike.ROSEWOOD:
 			wood+=1
-			_check(label=="RosewoodSaddlePan" or label.begins_with("RosewoodSideInlay"),
+			_check(label=="RosewoodSaddlePan" or label.begins_with("RosewoodSidePlate")
+				or label.begins_with("RosewoodTankPlate") or label.begins_with("RosewoodTailPlate")
+				or ("Sleeve" in label and label.begins_with("Rosewood")),
 				"rosewood covers pan and inset geometry only, never the seat upholstery")
 		elif prior!=null:
 			var after:=preview.material_override as StandardMaterial3D
@@ -59,7 +61,19 @@ func _run() -> void:
 				and after.emission.is_equal_approx(prior.emission)
 				and is_equal_approx(after.emission_energy_multiplier,prior.emission_energy_multiplier),
 				"all remaining nonmetal surfaces including tire, tread, rider, lights and gauge remain original")
-	_check(wood==3,"one wood pan and two compact side inlays")
+	_check(wood==16,"original wood pan, six raised body plates and nine clamshell sleeves")
+	for reference in ["RosewoodTankPlate","RosewoodTailPlate","RosewoodSidePlate","RosewoodCrossSleeve"]:
+		var fitted := dressed.find_child(reference,true,false) as MeshInstance3D
+		_check(fitted!=null and fitted.mesh.get_aabb().size.x>0.009 and
+			fitted.mesh.get_faces().size()>70,"modeled bevel and thickness: "+reference)
+	var finished_tank := dressed._assembly.get_node("FuelTank") as MeshInstance3D
+	var finished_tail := dressed._assembly.get_node("TailFairing") as MeshInstance3D
+	_check(finished_tank.mesh.get_surface_count()==1 and finished_tail.mesh.get_surface_count()==1 and
+		finished_tank.material_override.get_shader_parameter(&"sugilite")==true and
+		finished_tail.material_override.get_shader_parameter(&"sugilite")==true,
+		"the complete original purple shells remain below actual mounted parts")
+	_check(dressed.find_child("HandlebarCross",true,false).material_override.shader!=Bike.ROSEWOOD,
+		"the actual handlebar is retained beneath the wood clamshells")
 	_check(stone==6 and copper>=80,"exact six bobber panels and exposed copper steel (%d/%d)" % [stone,copper])
 	_check(dressed.find_children("*","CollisionObject3D",true,false).is_empty(),"presentation adds no physical elements")
 	_check(dressed._front_rim.global_position.is_equal_approx(Vector3(0,.333,-1.57)) and

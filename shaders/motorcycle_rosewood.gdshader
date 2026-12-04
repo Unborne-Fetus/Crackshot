@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 
 uniform float finish_value : hint_range(.0,1.4) = 1.0;
+uniform bool turned_stock = false;
 varying vec3 part_local;
 varying vec3 original_normal;
 void vertex() {
@@ -26,24 +27,29 @@ void fragment() {
 	// Two meter-scale directions share the same lengthwise rosewood grain.
 	float side=smoothstep(.22,.83,abs(normalize(original_normal).x));
 	vec2 uv=vec2(part_local.z,mix(part_local.x,part_local.y,side));
-	float fold = (grain_cloud(uv*vec2(5.50,33.0))-.5)*2.63
-		+ sin(uv.x*16.1)*(.21+.29*grain_cloud(uv*vec2(18.0,32.0)));
-	float band = uv.y*58.0 + fold + .43*grain_cloud(uv*vec2(12.3,82.0));
-	float blur = clamp(length(fwidth(vec2(band,uv.x*3.2))),.023,.28);
-	float river = abs(fract(band)-.49);
-	float blackwood = (1.0-smoothstep(.120-blur,.218+blur,river)) *
-		(.34+.66*smoothstep(.25,.65,grain_cloud(uv*vec2(7.77,34.10))));
-	float cocoa = grain_cloud(uv*vec2(13.1,62.5));
-	vec3 chocolate=vec3(.182,.073,.061);
-	vec3 plum=vec3(.053,.022,.041);
-	vec3 warm=vec3(.301,.117,.083);
-	vec3 grain=mix(chocolate,warm,cocoa*.68);
-	grain=mix(grain,plum,blackwood*.81);
-	float micro=grain_cloud(uv*vec2(89.,1223.));
-	float detail=1.0-smoothstep(.002,.012,length(fwidth(uv)));
-	float sheen=pow(1.0-clamp(dot(normalize(NORMAL),normalize(VIEW)),0.,1.),2.3);
-	ALBEDO=grain*finish_value*(.95+.12*micro*detail) + vec3(.032,.014,.012)*sheen;
-	ROUGHNESS=.37+.09*blackwood+.055*(micro-.5)*detail-.052*sheen;
+	if (turned_stock) {
+		uv=vec2(part_local.y,part_local.x+part_local.z*.63);
+	}
+	// Much narrower, almost straight fibers than the discarded reskin.
+	// Dark burgundy pores sit inside russet heartwood, not orange varnish.
+	float mottle = grain_cloud(uv*vec2(5.8,22.0));
+	float drift = (grain_cloud(uv*vec2(3.1,24.0))-.5)*.68;
+	float line = uv.y*142.0+drift+(grain_cloud(uv*vec2(12.0,94.0))-.5)*.51;
+	float aa = max(.009,fwidth(line));
+	float width = mix(.065,.217,mottle);
+	float vein = (1.0-smoothstep(width,width+.059+aa*.4,abs(fract(line)-.5)))
+		*(1.0-smoothstep(.21,1.0,aa));
+	float quiet = smoothstep(.14,.86,mottle);
+	vec3 plum = vec3(.040,.009,.018);
+	vec3 burgundy = vec3(.097,.023,.027);
+	vec3 russet = vec3(.212,.065,.052);
+	vec3 heart = mix(burgundy,russet,quiet*.83);
+	heart = mix(heart,plum,vein*.72);
+	float pore = grain_cloud(uv*vec2(54.0,650.0));
+	float detail = 1.0-smoothstep(.0012,.010,length(fwidth(uv)));
+	float sheen = pow(1.0-clamp(dot(normalize(NORMAL),normalize(VIEW)),0.0,1.0),2.6);
+	ALBEDO=heart*finish_value*(.94+.13*pore*detail)+vec3(.021,.006,.008)*sheen;
+	ROUGHNESS=.48+.09*vein+.035*(pore-.5)*detail-.039*sheen;
 	METALLIC=0.0;
-	SPECULAR=.57;
+	SPECULAR=.36;
 }
