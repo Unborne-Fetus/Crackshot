@@ -292,7 +292,9 @@ func _add_mirror(side: float,metal: Material,trim: Material) -> void:
 	pod.rotation=Vector3(-.31,-side*.18,side*.11)
 	_part(pod,"MirrorHousing",_mirror_profile(Vector2(.124,.071),.015),metal,Vector3(0,0,-.009))
 	_part(pod,"MirrorTrim",_mirror_profile(Vector2(.116,.062),.011),trim,Vector3.ZERO)
-	var face := _part(pod,"RearViewGlass",_mirror_profile(Vector2(.106,.052),.0085),null,Vector3(0,0,.001))
+	# Trim is a solid disk. Put the live inset on the rider-facing
+	# side, not behind the rim's face plane.
+	var face := _part(pod,"RearViewGlass",_mirror_profile(Vector2(.106,.052),.0085),null,Vector3(0,0,.006))
 	var glass := ShaderMaterial.new()
 	glass.shader=MIRROR_GLASS
 	glass.set_shader_parameter("side_offset",side*.24)

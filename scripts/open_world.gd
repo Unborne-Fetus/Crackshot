@@ -127,6 +127,9 @@ const FRONTIER_POSTS := [
 ]
 const WANDERING_PATROL_ID_START := 32000
 const PATROL_APPEARANCE_RADIUS := 143.0
+# A queued guard can replace a distant slot, not a live local patrol.
+# Leave a buffer between combat activation and distance-based eviction.
+const FORT_REBALANCE_RADIUS := PATROL_APPEARANCE_RADIUS+8.0
 
 const EXCHANGE_STREET := Vector2(0,118)
 const HUB_LINKS := [[36,9],[36,11],[36,12],[36,34],[36,16],[36,13],[36,10]]
@@ -877,7 +880,7 @@ func _stream_fort_garrison(at: Vector3,center: Vector2i) -> void:
 				farthest_id = id
 		elif not guard.visible or _fort_live.size()>FORT_VISIBLE_MAX-3:
 			_drop_fort_guard(id)
-	if current_count>=FORT_ACTIVE_MAX and farthest_d<=98.0*98.0:
+	if current_count>=FORT_ACTIVE_MAX and farthest_d<=FORT_REBALANCE_RADIUS*FORT_REBALANCE_RADIUS:
 		return
 	var candidates := []
 	var flat := _map(at)
@@ -912,7 +915,7 @@ func _stream_fort_garrison(at: Vector3,center: Vector2i) -> void:
 	if candidates.is_empty():
 		return
 	candidates.sort_custom(func(a: Dictionary,b: Dictionary) -> bool: return float(a.distance)<float(b.distance))
-	if current_count>=FORT_ACTIVE_MAX and not farthest_id.is_empty() and farthest_d>98.0*98.0 and farthest_d>float(candidates[0].distance)+22.0*22.0:
+	if current_count>=FORT_ACTIVE_MAX and not farthest_id.is_empty() and farthest_d>FORT_REBALANCE_RADIUS*FORT_REBALANCE_RADIUS and farthest_d>float(candidates[0].distance)+22.0*22.0:
 		_drop_fort_guard(farthest_id)
 		current_count -= 1
 	for n in mini(5,mini(candidates.size(),mini(FORT_ACTIVE_MAX-current_count,FORT_VISIBLE_MAX-current_count))):

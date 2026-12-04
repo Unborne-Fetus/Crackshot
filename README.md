@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 99 (v0.99.0)
+
+- Ghostlight defenders stay put when a closer spawn socket becomes available. Distant guards still stream out, and defenders who spot the player still pursue.
+- Motorcycle mirror glass is visible in front of the trim instead of hidden under it. The existing live-mirror setting is unchanged.
+- The shotgun inspection slides its receiver cover aside and lines up the magnifier with the visible chamber. Actual ammunition and aiming are unchanged.
+
 ## Field Test 98 (v0.98.0)
 
 - Quiet takedowns no longer send nearby guards the loud finisher back-away cue. Normal line-of-sight detection and later body discovery still work.

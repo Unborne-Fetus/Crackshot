@@ -3,9 +3,14 @@ extends RefCounted
 const FittedGrips := preload("res://scripts/fitted_grips.gd")
 const SoftLimb := preload("res://scripts/soft_limb_mesh.gd")
 const Handling := preload("res://scripts/viewmodel_choreography.gd")
+const Inspect := preload("res://scripts/weapon_inspect.gd")
 const SuperView := preload("res://scripts/super_view_choreography.gd")
 ## Original first-person art rig. Parts are visual only and have no collisions or gameplay dimensions.
 
+# Decorative receiver opening, in the cosmetic chassis' local space.
+const INSPECT_CHAMBER := Vector3(-.055,.015,-.116)
+const INSPECT_PORT_X := -.074
+const INSPECT_PORT_HALF := Vector2(.034,.078)
 const INSPECT_SHELL_CASES := [Color("#d94d35"),Color("#d69348"),Color("#a95a64"),Color("#bc7b39")]
 const BARREL_ROT := Vector3(PI * 0.5, 0.0, 0.0)
 const SIDE_ROT := Vector3(0.0, 0.0, PI * 0.5)
@@ -106,6 +111,7 @@ func apply_pose(rig: Dictionary, progress: float, reloading: bool, shot_pose: fl
 	if rig.has("inspect_lens"):
 		rig.inspect_lens.hide()
 		rig.inspect_round.hide()
+		rig.inspect_cover.position.z = 0.0
 	var moving: Node3D = rig["action"]
 	var hand: Node3D = rig["offhand"]
 	var feed: Node3D = rig["feed"]
@@ -281,20 +287,34 @@ func apply_shotgun_inspection(rig: Dictionary, phase: float, mark: int) -> void:
 	var loupe: Node3D = rig.inspect_lens
 	var round: Node3D = rig.inspect_round
 	var left: Node3D = rig.offhand
-	var right: Node3D = rig.firing
 	var finish: StandardMaterial3D = rig.inspect_case
 	finish.albedo_color = INSPECT_SHELL_CASES[clampi(mark,0,INSPECT_SHELL_CASES.size()-1)]
-	chassis.position = Vector3(.12,-.30,.020)*present
-	chassis.rotation = Vector3(.21,.07,-.26)*present
+	chassis.position = Vector3(.065,.086,.018)*present
+	chassis.rotation = Vector3(.18,-.27,-.40)*present
 	var examine := smoothstep(.25,.64,phase)
-	loupe.position = Vector3(-.23,-.27,-.39).lerp(Vector3(-.082,.088,-.54),present)
-	loupe.rotation = Vector3(.10,.19,-.33+examine*.31)
-	round.position = Vector3(.09,-.23,-.34).lerp(Vector3(-.057,.101,-.625),present)
-	round.rotation = Vector3(-.40,1.13-examine*1.67,-.32+examine*.53)
+	var opened := smoothstep(.08,.27,phase)*(1.0-smoothstep(.74,.94,phase))
+	var cover: Node3D = rig.inspect_cover
+	cover.position.z = -.156*opened
+
+	# The shell sits inside the visible receiver. Use the same cosmetic
+	# view offset the caller is about to apply to align the open lens with
+	# the player's eye and that receiver, not with a floating display prop.
+	round.position = chassis.transform*INSPECT_CHAMBER
+	round.basis = chassis.basis*Basis(Vector3.FORWARD,-.30+examine*.60)
+	var model: Node3D = rig.model
+	var view := model.get_parent() as Node3D
+	var sample := Inspect.sample(0,phase*Inspect.duration(0,false),false)
+	var eye := Vector3(-.25,.21,.55)
+	if is_instance_valid(view):
+		var inspection_view := Transform3D(view.basis*sample.basis,view.position+sample.origin)
+		eye = (inspection_view*model.transform).affine_inverse().origin
+	var to_eye := (eye-round.position).normalized()
+	var aligned := round.position+to_eye*(.185+.022*(1.0-examine))
+	loupe.position = Vector3(-.23,-.27,-.39).lerp(aligned,present)
+	loupe.basis = Basis.looking_at(round.position-loupe.position,Vector3.UP).rotated(to_eye,-.10+examine*.18)
 	left.position = left.position.lerp(loupe.transform*Vector3(0,-.113,.042),present)
-	left.rotation = left.rotation.lerp(Vector3(.17,-.15,-.42),present)
-	right.position = right.position.lerp(round.transform*Vector3(.041,-.035,.072),present)
-	right.rotation = right.rotation.lerp(Vector3(-.15,.33,.46),present)
+	left.rotation = left.rotation.lerp(loupe.rotation+Vector3(.14,-.05,-.12),present)
+
 	loupe.show()
 	round.show()
 
@@ -303,8 +323,14 @@ func _shotgun(gun: Node3D) -> Dictionary:
 	var wood_edge := _material(Color("#a57452"), 0.06, 0.58, _wood)
 	var blue := _material(Color("#414e54"), 0.42, 0.50, _grain)
 	var brass := _material(Color("#9d794b"), 0.43, 0.50, _grain)
-	_hull(gun, Vector3(0, 0.008, -0.102), Vector3(0.146, 0.135, 0.275), blue)
-	_hull(gun, Vector3(0, 0.030, -0.137), Vector3(0.137, 0.045, 0.280), _black)
+	# Split the decorative receiver shell around a real side opening so
+	# the lens looks into the chamber rather than through a solid mesh.
+	_hull(gun,Vector3(.022,.008,-.102),Vector3(.102,.135,.275),blue)
+	_hull(gun,Vector3(-.051,-.039,-.102),Vector3(.043,.041,.275),blue)
+	_hull(gun,Vector3(-.051,.059,-.102),Vector3(.043,.032,.275),blue)
+	_hull(gun,Vector3(-.051,.015,-.215),Vector3(.043,.078,.053),blue)
+	_hull(gun,Vector3(-.051,.015,.001),Vector3(.043,.078,.076),blue)
+	_hull(gun,Vector3(.022,.030,-.137),Vector3(.091,.045,.280),_black)
 	var stock := _pivot(gun, Vector3(0, 0, 0.03), "FoldingStock")
 	_hull(stock, Vector3(0, -0.063, 0.09), Vector3(0.103, 0.133, 0.222), walnut, Vector3(0.16, 0, 0))
 	_hull(stock, Vector3(0, -0.063, 0.232), Vector3(0.127, 0.165, 0.133), wood_edge, Vector3(0.15, 0, 0))
@@ -328,8 +354,10 @@ func _shotgun(gun: Node3D) -> Dictionary:
 	_cylinder(muzzle, Vector3(0, 0.057, 0.004), 0.051, 0.051, 0.039, blue)
 	_cylinder(muzzle, Vector3(0, 0.057, -0.020), 0.036, 0.036, 0.011, _recess)
 	_hull(muzzle, Vector3(0, 0.099, 0.023), Vector3(0.019, 0.017, 0.051), brass)
-	_hull(gun, Vector3(-0.077, -0.004, -0.110), Vector3(0.007, 0.044, 0.144), _recess)
-	_hull(gun, Vector3(-0.081, -0.008, -0.143), Vector3(0.007, 0.021, 0.069), _edge)
+	_hull(gun,Vector3(-.030,.015,-.116),Vector3(.005,.072,.155),_recess)
+	var inspection_cover := _pivot(gun,Vector3.ZERO,"InspectionChamberCover")
+	_hull(inspection_cover,Vector3(INSPECT_PORT_X,.015,-.116),Vector3(.010,.070,.159),blue)
+	_hull(inspection_cover,Vector3(-.081,-.008,-.143),Vector3(.007,.021,.069),_edge)
 	_fasteners(gun, [-0.027, -0.201], -0.057, 0.074, brass)
 	var action_home := Vector3(0.0, -0.044, -0.415)
 	var pump := _pivot(gun, action_home, "ArticulatedForeEnd")
@@ -345,8 +373,10 @@ func _shotgun(gun: Node3D) -> Dictionary:
 	var crimson := _material(Color("#8f3941"), 0.12, 0.57, _grain)
 	_cylinder(shell, Vector3.ZERO, 0.026, 0.026, 0.116, crimson)
 	_cylinder(shell, Vector3(0, 0, 0.046), 0.028, 0.028, 0.033, _cartridge)
-	return _rig(Vector3(0, 0.057, -0.752), pump, action_home, shell, feed_home,
+	var rig := _rig(Vector3(0, 0.057, -0.752), pump, action_home, shell, feed_home,
 		Vector3(-0.079, -0.108, -0.420), Vector3.ZERO, true, true, 0.015, 0.125)
+	rig["inspect_cover"] = inspection_cover
+	return rig
 
 ## Only the automatic's exposed factory parts own these materials. The
 ## base texture, black trim, hands, and earned replacement stay untouched.

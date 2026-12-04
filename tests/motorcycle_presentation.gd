@@ -30,6 +30,18 @@ func _run() -> void:
 	for part: String in ["TankCap","HandlebarCross","InstrumentCluster","LeftMirror","RightMirror"]:
 		var visual := bike.find_child(part,true,false) as Node3D
 		_expect(visual!=null and eye.is_position_in_frustum(visual.global_position),"first-person reads "+part+" at default FOV")
+	for glass: MeshInstance3D in bike._mirrors:
+		var pod := glass.get_parent()
+		var trim := pod.get_node("MirrorTrim") as MeshInstance3D
+		var housing := pod.get_node("MirrorHousing") as MeshInstance3D
+		for inset: Vector2 in [Vector2(-.021,.009),Vector2(.031,-.026),Vector2(-.070,-.019),Vector2(.073,.023)]:
+			var to := glass.to_global(Vector3(inset.x,inset.y,.0085))
+			var direction := eye.global_position.direction_to(to)
+			var glass_hit := _first_ray_distance(glass,eye.global_position,direction)
+			var trim_hit := _first_ray_distance(trim,eye.global_position,direction)
+			var housing_hit := _first_ray_distance(housing,eye.global_position,direction)
+			_expect(is_finite(glass_hit) and glass_hit+.0005<minf(trim_hit,housing_hit),
+				"the reflective feed is the first mirror layer visible from the rider")
 	var gauge := bike.find_child("SpeedReadout",true,false) as Label3D
 	_expect(gauge.global_basis.z.dot(gauge.global_position.direction_to(eye.global_position))>.86,
 		"digital gauge faces the body-mounted rider rather than the road")
@@ -109,6 +121,16 @@ func _run() -> void:
 	if _faults==0:
 		print("Motorcycle presentation: PASS")
 	quit(int(_faults!=0))
+
+func _first_ray_distance(piece: MeshInstance3D,origin: Vector3,direction: Vector3) -> float:
+	var faces := piece.mesh.get_faces()
+	var closest := INF
+	for i in range(0,faces.size(),3):
+		var hit: Variant = Geometry3D.ray_intersects_triangle(origin,direction,
+			piece.to_global(faces[i]),piece.to_global(faces[i+1]),piece.to_global(faces[i+2]))
+		if hit is Vector3:
+			closest = minf(closest,origin.distance_to(hit))
+	return closest
 
 func _check_hands_on_grips(bike: Node3D) -> void:
 	var wrists: Array = bike._rider_wrists
