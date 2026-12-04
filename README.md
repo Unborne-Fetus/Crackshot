@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Tests 107–108
+
+- The Field Atlas now shades relief, contours and shallows, and the planetary ring casts a softer shadow.
+- Continue recovers legacy saves embedded in the Meridian hull without moving ordinary saved checkpoints.
+- The Web shell and smoke check now agree with the current build version.
+
 ## Field Test 106 (v0.106.0)
 
 - Arrow keys now navigate the Field Atlas and gear wheel without also moving the player or steering or accelerating the motorcycle. Moving and riding work normally once the menu closes.

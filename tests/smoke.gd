@@ -19,7 +19,14 @@ func _run() -> void:
 	root.add_child(game)
 	await process_frame
 	_expect(is_instance_valid(game.player.camera), "first-person camera exists")
-	_expect(game.version == "0.106.0", "visible build version matches the project version")
+	var configured := str(ProjectSettings.get_setting("application/config/version", ""))
+	var semver := RegEx.create_from_string("^[0-9]+[.][0-9]+[.][0-9]+$")
+	var menu_version_found := false
+	for child: Node in game.menu_card.get_children():
+		if child is Label and "v"+configured in child.text:
+			menu_version_found = true
+	_expect(semver.search(configured)!=null and game.version==configured and menu_version_found,
+		"visible build version matches the project version")
 	_expect(_bound_to(&"melee", KEY_F) and not _bound_to(&"melee", KEY_E), "F is melee and E is not")
 	_expect(_bound_to(&"dash", KEY_Q) and _bound_to(&"energy_shield", KEY_E), "Q dashes and E shields")
 	_expect(not InputMap.has_action(&"lean_left") and not InputMap.has_action(&"lean_right"), "leaning controls are removed")
