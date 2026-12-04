@@ -18,6 +18,9 @@ var actor: Node3D
 var atlas: Control
 var _road_center := Vector2.INF
 var _road_lines := PackedVector2Array()
+var _route_center := Vector2.INF
+var _route_revision := -1
+var _route_lines := PackedVector2Array()
 var _redraw_after := 0
 
 func _ready() -> void:
@@ -79,6 +82,37 @@ func _cache_roads(at: Vector2) -> void:
 			_road_lines.append(line[0])
 			_road_lines.append(line[1])
 
+func _cache_route(at: Vector2) -> void:
+	var paths: Array[PackedVector2Array] = atlas.road_preview_for(at)
+	if _route_revision==atlas.road_preview_revision \
+			and _route_center.distance_squared_to(at)<ROAD_CACHE_M*ROAD_CACHE_M:
+		return
+	_route_revision = atlas.road_preview_revision
+	_route_center = at
+	_route_lines.clear()
+	# Keep the on-screen clipping loop local, even if the set destination
+	# spans the entire Basin. The margin covers motion until the next cache.
+	var extent := Vector2.ONE*(RANGE_M+ROAD_CACHE_M)
+	var low := at-extent
+	var high := at+extent
+	for path: PackedVector2Array in paths:
+		for i in range(1,path.size()):
+			var a := path[i-1]
+			var b := path[i]
+			if maxf(a.x,b.x)<low.x or minf(a.x,b.x)>high.x or maxf(a.y,b.y)<low.y or minf(a.y,b.y)>high.y:
+				continue
+			_route_lines.append(a)
+			_route_lines.append(b)
+
+func _visible_segments(lines: PackedVector2Array,at: Vector2,center: Vector2,radius: float) -> PackedVector2Array:
+	var batch := PackedVector2Array()
+	for i in range(0,lines.size(),2):
+		var line := clip_line(map_offset(lines[i],at,radius),map_offset(lines[i+1],at,radius),radius-2.5)
+		if line.size()==2:
+			batch.append(center+line[0])
+			batch.append(center+line[1])
+	return batch
+
 func _draw() -> void:
 	if not is_instance_valid(terrain) or not is_instance_valid(actor) or not is_instance_valid(atlas):
 		return
@@ -88,19 +122,19 @@ func _draw() -> void:
 	var center := size*0.5
 	var at: Vector2 = terrain._map(actor.global_position)
 	_cache_roads(at)
+	_cache_route(at)
 	draw_circle(center,radius+4,Color("#09141de8"),true,-1,true)
 	draw_circle(center,radius,Color("#182831"),true,-1,true)
 	draw_arc(center,radius*.5,0,TAU,44,GRID,1.0,true)
 	for axis: Vector2 in [Vector2.RIGHT,Vector2.UP]:
 		draw_line(center-axis*(radius-1.0),center+axis*(radius-1.0),GRID,1.0,true)
-	var batch := PackedVector2Array()
-	for i in range(0,_road_lines.size(),2):
-		var line := clip_line(map_offset(_road_lines[i],at,radius),map_offset(_road_lines[i+1],at,radius),radius-2.5)
-		if line.size()==2:
-			batch.append(center+line[0])
-			batch.append(center+line[1])
+	var batch := _visible_segments(_road_lines,at,center,radius)
 	if batch.size()>=2:
 		draw_multiline(batch,ROAD_INK,1.6,true)
+	var guide := _visible_segments(_route_lines,at,center,radius)
+	if guide.size()>=2:
+		draw_multiline(guide,Color("#422c4c"),5.0,true)
+		draw_multiline(guide,PIN,2.6,true)
 	for bore: Dictionary in terrain._tunnels:
 		var line := clip_line(map_offset(bore.a,at,radius),map_offset(bore.b,at,radius),radius-2.5)
 		if line.size()==2:

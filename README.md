@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 80 (v0.80.0)
+
+- Pinned Atlas road routes also show on the minimap, so you can follow turns while riding without reopening the full map. The highlight uses the mapped road spans and clears on arrival.
+- A wind-monitoring relay breaks up the western flats skyline with two distinct sail housings. Its road clearance and collision are unchanged.
+
 ## Field Test 79 (v0.79.0)
 
 - Windows release checks now continue two isolated saved checkpoints in a fresh process and ride a Basin route using the exact exported game data. That expands coverage; it does not establish a fix for the previously reported crash.

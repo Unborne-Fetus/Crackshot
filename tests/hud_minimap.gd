@@ -73,6 +73,41 @@ func _run() -> void:
 	game.atlas._clear_pin()
 	game._update_atlas()
 	check(not game.navigation_title.visible and not game.navigation_hint.visible,"clearing a pin removes both lines")
+	# Pin an actual site and start on an authored road. The HUD prefix
+	# should match the same world-space result the full-screen Atlas uses.
+	var colony: Vector2 = World.POIS[23][1]
+	game.atlas._pin_at(game.atlas._screen(colony,game.atlas._map_rect()),-1,23)
+	game.minimap._cache_route(sample)
+	var local: PackedVector2Array = game.minimap._route_lines.duplicate()
+	check(local.size()>=2 and local.size()%2==0,"named pin highlights nearby real roads")
+	var full: Array[PackedVector2Array] = game.atlas.road_preview_for(sample)
+	var full_points := 0
+	var indexed_segments := {}
+	for path: PackedVector2Array in full:
+		full_points += 2*(path.size()-1)
+		for i in range(1,path.size()):
+			indexed_segments[Vector4(path[i-1].x,path[i-1].y,path[i].x,path[i].y)] = true
+	var connected := 0
+	for i in range(0,local.size(),2):
+		connected += int(indexed_segments.has(Vector4(local[i].x,local[i].y,local[i+1].x,local[i+1].y)))
+	check(full_points>local.size() and connected*2==local.size(),"minimap clips the shared route, with no fabricated link")
+	var guide: PackedVector2Array = game.minimap._visible_segments(local,sample,Vector2.ZERO,74)
+	var safe := not guide.is_empty()
+	for point: Vector2 in guide:
+		safe = safe and point.length()<=71.51
+	check(safe,"highlight stays inside minimap rim")
+	var revision: int = game.atlas.road_preview_revision
+	game.atlas._update_route_preview(sample,Rect2(0,0,500,500))
+	game.minimap._cache_route(sample+Vector2.ONE)
+	check(game.atlas.road_preview_revision==revision and game.minimap._route_lines==local,
+		"opening or resizing Atlas and small motion do not recompute routing")
+	game.minimap._cache_route(colony+Vector2(10,0))
+	check(game.minimap._route_lines.is_empty(),"arrival stops highlighting the route")
+	game.minimap._cache_route(sample)
+	check(not game.minimap._route_lines.is_empty(),"moving back outside the arrival zone restores the route")
+	game.atlas._clear_pin()
+	game.minimap._cache_route(sample)
+	check(game.minimap._route_lines.is_empty(),"clearing the pin clears the local route immediately")
 	game._pause(false)
 	game._update_atlas()
 	check(not game.minimap.is_visible_in_tree(),"pausing hides minimap")

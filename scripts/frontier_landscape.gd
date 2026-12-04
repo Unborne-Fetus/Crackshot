@@ -8,6 +8,11 @@ const BONE := Color("#9e916f")
 const TARMAC := Color("#433e40")
 const AMBER := Color("#ffb75d")
 const TEAL := Color("#5ce6de")
+# Stable corridor fixture ordinal. This is the lone wind-monitoring relay
+# on the western flats, not a silhouette stamped on every traffic frame.
+const WEST_WIND_RELAY_ID := 11
+const VANE_BONE := Color("#d9c098")
+const VANE_OXIDE := Color("#9a5546")
 const TYPE_NAMES := ["RELAY CROSSING", "CARGO WRECK", "PUMP TERRACE", "FIELD STATION"]
 
 var groups: Array = [[], []]
@@ -30,6 +35,8 @@ func build_feature(at: Vector3, forward: Vector2, kind: int, seed: int, sample: 
 				bar(loc+axis*4.8,top,0.42,SLATE,true)
 				part(loc+Vector3.UP*0.54,Vector3(3.4,1.4,3.4),yaw,OXIDE,true)
 				part(top+Vector3.UP*0.56,Vector3(0.6,1.15,0.6),yaw,tint,false,true)
+				if seed==WEST_WIND_RELAY_ID:
+					_wind_relay_crown(top,axis,cross*lane,lane>0.0)
 			bar(at-cross*12.0+Vector3.UP*11.5,at+cross*12.0+Vector3.UP*11.5,0.95,SLATE,true)
 			bar(at-cross*11.8+Vector3.UP*10.96,at+cross*11.8+Vector3.UP*10.96,0.14,tint,false,true)
 		1:
@@ -79,6 +86,28 @@ func build_feature(at: Vector3, forward: Vector2, kind: int, seed: int, sample: 
 		marker.y = sample.call(marker)
 		part(marker+Vector3.UP*0.28,Vector3(0.18,0.68,0.20),yaw,STEEL)
 		part(marker+Vector3.UP*0.64,Vector3(0.17,0.12,0.20),yaw,tint,false,true)
+
+func _wind_relay_crown(top: Vector3, road_axis: Vector3, outside: Vector3, main: bool) -> void:
+	# The route sweeps over open flats here. Two permanently asymmetric
+	# sail profiles give either approach a recognizable horizon bearing.
+	# These are slim instrument housings tied to the existing tall post,
+	# well outside the lane, not traversable surfaces or new collision.
+	var base := top-Vector3.UP*2.8
+	var crown := top+outside*(3.8 if main else 2.1)+Vector3.UP*(5.2 if main else 2.9)
+	var axis := base.direction_to(crown)
+	var frame := Basis(axis.cross(road_axis).normalized(),axis,road_axis)
+	var length := base.distance_to(crown)
+	var middle := (base+crown)*0.5
+	var width := 2.25 if main else 1.55
+	put(middle,Vector3(width,length,.36),frame,STEEL,false,false)
+	put(middle+frame.x*.21+road_axis*.02,Vector3(width*.70,length*.94,.43),frame,VANE_OXIDE,false,false)
+	put(middle-frame.x*(width*.38),Vector3(.23,length*.96,.42),frame,VANE_BONE,false,false)
+	var tip := crown-axis*.56
+	put(tip+road_axis*.229,Vector3(width*.55,.14,.045),frame,TEAL,false,true)
+	put(tip-road_axis*.229,Vector3(width*.55,.14,.045),frame,TEAL,false,true)
+	if main:
+		var tip_rib := crown-outside*.89-Vector3.UP*.93
+		bar(top+Vector3.UP*.22,tip_rib,.21,SLATE)
 
 func build_hub(at: Vector3) -> void:
 	# Meridian Exchange: an arrival promenade, three walkable ways around

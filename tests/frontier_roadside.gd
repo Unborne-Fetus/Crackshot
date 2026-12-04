@@ -43,9 +43,38 @@ func _run() -> void:
 	await _check_roadside_structure(world,CARGO_WRECK,1,"cargo wreck",22)
 	for gate: Array in GATES:
 		await _check_gate(world,gate)
+	_check_wind_relay_art(world)
 	if failures==0:
 		print("CRACKSHOT FRONTIER ROADSIDE PASS: two marked bollard groups, two roadside structures, and five physical relay spans clear")
 	quit(int(failures>0))
+
+func _check_wind_relay_art(world: World) -> void:
+	var id := Land.WEST_WIND_RELAY_ID
+	var indexed: Vector2 = world._route_feature_positions[id]
+	var row := _fixture(world,id)
+	var at := world._world(indexed,world._rendered_height(indexed))
+	var terrain := func(p: Vector3) -> float:
+		return world._rendered_height(world._map(p))
+	var relay := Land.new()
+	var plain := Land.new()
+	relay.build_feature(at,row[1],row[2],id,terrain)
+	plain.build_feature(at,row[1],row[2],id+3,terrain)
+	check(row[2]==0 and not world._in_tunnel(indexed,38.0),"wind relay belongs to the open western road fixture")
+	check(relay.solids==plain.solids,"wind telemetry housings preserve every collider transform")
+	var travel := Vector3(row[1].x,0,-row[1].y)
+	var lateral := travel.cross(Vector3.UP)
+	var additions := 0
+	for batch in relay.groups.size():
+		for piece: Transform3D in relay.groups[batch]:
+			if piece in plain.groups[batch]:
+				continue
+			additions+=1
+			var basis := piece.basis
+			var radius := (absf(lateral.dot(basis.x))+absf(lateral.dot(basis.y))+absf(lateral.dot(basis.z)))*.5
+			check(absf(lateral.dot(piece.origin-at))-radius>Road.HALF_WIDTH+2.0,
+				"wind sail keeps its whole visible envelope past the shoulder")
+	check(additions==11,"one named crossing adds eleven boxes to its existing batches")
+
 
 func _check_pump(world: World,pump: Array) -> void:
 	var id: int = pump[0]
