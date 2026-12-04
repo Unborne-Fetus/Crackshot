@@ -4,6 +4,9 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 119 (v0.119.0)
+- The Breakbeam shotgun stock and pump use sharp tigerwood grain, paired with satin gunmetal. No other weapon, controls, or stats changed.
+
 ## Field Test 118 (v0.118.0)
 - Meridian’s floor guides sit inside steel channels. Amber guides are off in daylight and fade in at dusk; blue atrium guides fade out.
 - Pressure Hall, Sentry Foundry, the tutorial and Stealth Training share the hub’s steel palette and follow the same dusk and dawn transition. Objective markers and original movement remain unchanged.

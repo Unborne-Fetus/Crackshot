@@ -5,6 +5,7 @@ const SoftLimb := preload("res://scripts/soft_limb_mesh.gd")
 const Handling := preload("res://scripts/viewmodel_choreography.gd")
 const Inspect := preload("res://scripts/weapon_inspect.gd")
 const SuperView := preload("res://scripts/super_view_choreography.gd")
+const BreakbeamFinish := preload("res://scripts/breakbeam_finish.gd")
 ## Original first-person art rig. Parts are visual only and have no collisions or gameplay dimensions.
 
 # Decorative receiver opening, in the cosmetic chassis' local space.
@@ -48,7 +49,7 @@ func _init() -> void:
 	_weave = _material(Color("#353a3b"), 0.0, 0.92, _grip)
 	_field_ink = _material(Color("#5b6056"), 0.0, .90)
 
-func build(index: int, weapon_name: String, accent: Color) -> Dictionary:
+func build(index: int, weapon_name: String, accent: Color, cosmetic_finish: bool=true) -> Dictionary:
 	var gun := Node3D.new()
 	gun.name = weapon_name.replace(" ", "")
 	var chassis := _pivot(gun, Vector3.ZERO, "PersistentChassis")
@@ -95,6 +96,8 @@ func build(index: int, weapon_name: String, accent: Color) -> Dictionary:
 	rig.merge({"model":gun,"chassis":chassis,"offhand":left_hand,"role":index,
 		"firing":right_hand,"firing_rest":right_hand.position,"fitted_firing":fitted_right,"fitted_support":fitted_left})
 	if index==0:
+		if cosmetic_finish:
+			BreakbeamFinish.bind(chassis)
 		rig.merge(_shotgun_inspection_props(gun))
 	if index in [0,1]:
 		rig["reward_shell"] = _build_reward_shell(chassis,index,accent_mat)
