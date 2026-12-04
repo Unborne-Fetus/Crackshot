@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 83 (v0.83.0)
+
+- Cleared 15 road obstructions caused by misplaced cargo wrecks, posts, and field stations. The fixtures and paving are still there, but the carriageways are clear.
+- Added a distinct copper-and-ceramic brine condenser to the eastern Reef pump station without changing its collision.
+
 ## Field Test 82 (v0.82.0)
 
 - Atlas pins now survive Continue, including named road destinations, towers, and custom map points. Clearing a pin saves immediately too.

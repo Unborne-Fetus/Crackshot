@@ -61,7 +61,11 @@ const ROAD_PAINT_JUNCTIONS := [Vector2(1.54,5922.17),Vector2(-2953.38,1101.92),
 const ROAD_PAINT_JUNCTION_RADIUS := 90.0
 # The road regrade displaced these legacy fixtures from their pavement.
 # Keep stable encounter ordinals; do not move unrelated service locations.
-const REALIGNED_ROADSIDE_IDS := [5,9,11,64,76,122,173,182,205,206]
+# Measured roadside blockers only: shift their fixture anchor onto the
+# nearest aligned paved frame, keeping the original model and encounter ID.
+const REALIGNED_ROADSIDE_IDS := [
+	5,9,11,30,53,63,64,76,88,89,94,95,105,122,124,125,126,128,129,133,173,182,188,205,206,
+]
 const BASIN_PUMP_WIDER_SHOULDER_ID := 5
 const ROADSIDE_ALIGNMENT_LIMIT := 40.0
 const HUB_ROAD_OUTLET := Vector2(0.0,187.0)

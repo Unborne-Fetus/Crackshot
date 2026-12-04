@@ -11,6 +11,9 @@ const TEAL := Color("#5ce6de")
 # Stable corridor fixture ordinal. This is the lone wind-monitoring relay
 # on the western flats, not a silhouette stamped on every traffic frame.
 const WEST_WIND_RELAY_ID := 11
+const EAST_BRINE_LOOM_ID := 42
+const LOOM_ENAMEL := Color("#b3c3be")
+const LOOM_BRASS := Color("#af5b41")
 const VANE_BONE := Color("#d9c098")
 const VANE_OXIDE := Color("#9a5546")
 const TYPE_NAMES := ["RELAY CROSSING", "CARGO WRECK", "PUMP TERRACE", "FIELD STATION"]
@@ -65,6 +68,8 @@ func build_feature(at: Vector3, forward: Vector2, kind: int, seed: int, sample: 
 				bar(loc+Vector3.UP*1.8,loc+Vector3.UP*(6.1+float(i)*1.6),1.25,SLATE,true)
 				bar(loc+Vector3.UP*(5.9+float(i)*1.6),loc+Vector3.UP*(5.9+float(i)*1.6)+cross*3.3,0.88,SLATE,true)
 				part(loc+cross*3.0+Vector3.UP*(5.44+float(i)*1.6),Vector3(1.6,0.11,0.74),yaw,tint,false,true)
+				if seed==EAST_BRINE_LOOM_ID and i==2:
+					_brine_loom(loc+Vector3.UP*9.18,axis,-cross)
 			part(at-cross*10.8+axis*4.8+Vector3.UP*0.40,Vector3(4.0,0.9,1.2),yaw,STEEL,true)
 		_:
 			# Service island: accessible waiting shelter, signage and climbing blocks.
@@ -108,6 +113,50 @@ func _wind_relay_crown(top: Vector3, road_axis: Vector3, outside: Vector3, main:
 	if main:
 		var tip_rib := crown-outside*.89-Vector3.UP*.93
 		bar(top+Vector3.UP*.22,tip_rib,.21,SLATE)
+
+func _brine_loom(riser: Vector3, route: Vector3, outside: Vector3) -> void:
+	# One closed-loop cold trap on the eastern salt route. The tilted coil
+	# reads as a ring from both roadway approaches, attached to the existing
+	# tallest pump. All new parts ride high over its shoulder, not the lane.
+	var across := (outside*.94+route*.342).normalized()
+	var normal := across.cross(Vector3.UP).normalized()
+	var rise := (Vector3.UP*.982+normal*.188).normalized()
+	var center := riser+Vector3.UP*8.8+outside*1.8
+	var rim := PackedVector3Array()
+	const SEGMENTS := 24
+	for i in SEGMENTS:
+		var phase := float(i)*TAU/float(SEGMENTS)
+		rim.append(center+across*cos(phase)*6.25+rise*sin(phase)*7.2)
+	for i in SEGMENTS:
+		var a := rim[i]
+		var b := rim[(i+1)%SEGMENTS]
+		bar(a,b,.69,LOOM_ENAMEL if i in [3,4,5,12,13,14,20,21] else SLATE)
+		if i%3==1:
+			var shoulder := a.lerp(b,.48)
+			bar(shoulder-normal*.54,shoulder+normal*.54,.81,LOOM_BRASS)
+	# A partial inner return pipe and four thick condenser fins give the
+	# open circle a distinct asymmetric, industrial profile.
+	var return_at := func(i: int) -> Vector3:
+		var phase := float(i)*TAU/float(SEGMENTS)
+		return center+across*cos(phase)*4.63+rise*sin(phase)*5.39+normal*.62
+	for i in range(11,20):
+		var a: Vector3 = return_at.call(i)
+		var b: Vector3 = return_at.call(i+1)
+		bar(a,b,.57,LOOM_BRASS)
+		if i%2==1:
+			bar(a,rim[i],.45,LOOM_ENAMEL)
+
+	# Its braces converge on the existing buried plumbing. The thermal
+	# throat inside the coil leaves plenty of negative space in the skyline.
+	bar(riser,rim[17],.68,STEEL)
+	bar(riser,rim[20],.60,STEEL)
+	var throat := center-rise*1.05
+	for i: int in [1,9,16]:
+		bar(rim[i],throat,.36,STEEL)
+	var frame := Basis(across,rise,across.cross(rise).normalized())
+	put(throat,Vector3(2.35,1.9,1.25),frame,LOOM_BRASS,false,false)
+	for face: float in [-1.0,1.0]:
+		put(throat+frame.z*face*.66,Vector3(1.62,.13,.072),frame,TEAL,false,true)
 
 func build_hub(at: Vector3) -> void:
 	# Meridian Exchange: an arrival promenade, three walkable ways around

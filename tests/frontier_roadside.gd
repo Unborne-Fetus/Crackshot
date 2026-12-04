@@ -19,6 +19,25 @@ const GATES := [
 	[205,Vector2(-1140.874,7659.246),Vector2(.842500,-.538696)],
 	[206,Vector2(-937.0682,7528.936),Vector2(.842500,-.538696)],
 ]
+# Centers and tangents where the old fixture occupied the carriageway,
+# measured against the built road spans (not against authored raw routes).
+const RECOVERED_LANES := [
+	[30,1,Vector2(2685.215, 1184.182),Vector2(0.968841, -0.247682)],
+	[53,0,Vector2(1789.798, 4119.67),Vector2(-0.91029, 0.413971)],
+	[63,1,Vector2(-771.8188, 5316.027),Vector2(-0.89981, 0.436282)],
+	[88,1,Vector2(-30.6692, 2068.565),Vector2(0.915291, -0.402793)],
+	[89,1,Vector2(194.8385, 1969.326),Vector2(0.915293, -0.402789)],
+	[94,0,Vector2(-3040.505, 2323.434),Vector2(0.404116, -0.914708)],
+	[95,3,Vector2(-2926.304, 2087.686),Vector2(0.479878, -0.877335)],
+	[105,0,Vector2(-2919.404, 4845.917),Vector2(-0.444686, 0.895686)],
+	[124,0,Vector2(1839.938, 5399.272),Vector2(0.853372, -0.521302)],
+	[125,1,Vector2(2042.732, 5275.387),Vector2(0.853363, -0.521317)],
+	[126,3,Vector2(3080.45, 4684.512),Vector2(-0.498995, 0.866605)],
+	[128,3,Vector2(3481.872, 4451.234),Vector2(0.871907, -0.489672)],
+	[129,0,Vector2(3691.315, 4333.612),Vector2(0.871903, -0.489679)],
+	[133,3,Vector2(3240.992, 4368.392),Vector2(-0.37802, 0.925797)],
+	[188,1,Vector2(-2028.419, 6751.898),Vector2(-0.585424, 0.810727)],
+]
 var failures := 0
 
 func _initialize() -> void:
@@ -33,8 +52,11 @@ func _run() -> void:
 	var world := World.new()
 	root.add_child(world)
 	check(world._route_feature_positions.size()==Legacy.ROWS.size(),"legacy encounter IDs were retained")
+	var moved := [5,9,11,64,76,122,173,182,205,206]
+	for fixture: Array in RECOVERED_LANES:
+		moved.append(fixture[0])
 	for id in Legacy.ROWS.size():
-		if id not in [5,9,11,64,76,122,173,182,205,206]:
+		if id not in moved:
 			var original: Array = Legacy.ROWS[id]
 			check(world._route_feature_positions[id].is_equal_approx(Vector2(original[0],original[1])),
 				"unrelated fixture %d stayed in place"%id)
@@ -46,8 +68,10 @@ func _run() -> void:
 	for gate: Array in GATES:
 		await _check_gate(world,gate)
 	_check_wind_relay_art(world)
+	for fixture: Array in RECOVERED_LANES:
+		await _check_recovered_lane(world,fixture)
 	if failures==0:
-		print("CRACKSHOT FRONTIER ROADSIDE PASS: two marked bollard groups, three roadside structures, and five physical relay spans clear")
+		print("CRACKSHOT FRONTIER ROADSIDE PASS: two marked bollard groups, three roadside structures, five relay spans and 15 more carriageways clear")
 	quit(int(failures>0))
 
 func _check_wind_relay_art(world: World) -> void:
@@ -162,6 +186,32 @@ func _check_gate(world: World,gate: Array) -> void:
 		var query := PhysicsRayQueryParameters3D.create(world._world(point,ground+4.0),world._world(point,ground+.15),1)
 		check(world.get_world_3d().direct_space_state.intersect_ray(query).is_empty(),
 			"relay %d leaves the live carriageway clear at offset %.2f m"%[id,offset])
+
+func _check_recovered_lane(world: World,fixture: Array) -> void:
+	var id: int = fixture[0]
+	var kind: int = fixture[1]
+	var center: Vector2 = fixture[2]
+	var heading: Vector2 = fixture[3]
+	var base: Vector2 = world._route_feature_positions[id]
+	var key := world._cell(base)
+	world.update_view(world._world(base,world._rendered_height(base)),false)
+	await physics_frame
+	await physics_frame
+	var tile: Node3D = world.chunks[key]
+	var body := tile.get_node_or_null("CorridorInfrastructureCollision") as StaticBody3D
+	check(_fixture(world,id)[2]==kind and is_instance_valid(body)
+		and body.get_child_count()>=(13 if kind==1 else 8),
+		"fixture %d retains its original roadside collision pieces"%id)
+	check(world.road_supports_travel(world._world(center,world._rendered_height(center))),"fixture %d retained its paved centerline"%id)
+	var hits := 0
+	for station in range(-14,15):
+		for lateral: float in [-Road.HALF_WIDTH,-4.0,-3.0,-1.5,0.0,1.5,3.0,4.0,Road.HALF_WIDTH]:
+			var p := center+heading*station+heading.orthogonal()*lateral
+			var y := world._rendered_height(p)
+			var query := PhysicsRayQueryParameters3D.create(world._world(p,y+3.3),world._world(p,y+.21),1)
+			var contact := world.get_world_3d().direct_space_state.intersect_ray(query)
+			hits += int(not contact.is_empty() and contact.collider==body)
+	check(hits==0,"fixture %d clears 261 sampled lane positions (%d collisions)"%[id,hits])
 
 func _fixture(world: World,id: int) -> Array:
 	for row: Array in world._route_feature_bins[world._cell(world._route_feature_positions[id])]:
