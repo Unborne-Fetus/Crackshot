@@ -4,6 +4,9 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 113 (v0.113.0)
+- Meridian uses directional brushed steel on its main wall panels and exposed beams. Its terrazzo decking, rubber treads, and ceramic cladding still give the steel contrast.
+
 ## Field Test 112 (v0.112.0)
 - Sand and regional terrain use irregular world-space variation instead of identical repeating patches. Rejected plank finishes have been removed from canopy trunks.
 - The Basin has two moving cloud layers and a continuous outdoor day–night cycle. The ringed planet stays in place, the sun and exterior light travel together, and indoor lighting keeps its original profile.

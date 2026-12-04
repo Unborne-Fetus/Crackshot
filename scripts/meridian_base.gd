@@ -90,6 +90,11 @@ func set_defense_active(enabled: bool) -> void:
 
 func _set_materials() -> void:
 	_materials[&"steel"] = ROOM_LOOK.kit("chassis")
+	# Satin steel reads under the existing indoor fill without making the
+	# atrium a mirror. Keep ceramics on the canopy and ceiling insets.
+	_materials[&"wall_steel"] = ROOM_LOOK.finish(Color("#a0adb4"),"brushed",.64,.37,.63,.46)
+	_materials[&"wall_steel"].set_shader_parameter(&"exposed_bare_metal",true)
+	SURFACES.finish(_materials[&"wall_steel"],&"meridian_steel",.73,.56)
 	_materials[&"exposed_rail"] = ROOM_LOOK.finish(Color("#aab8bc"),"brushed",.74,.16,.96,.32)
 	_materials[&"exposed_support"] = ROOM_LOOK.finish(Color("#8c999d"),"brushed",.64,.245,.92,.31)
 	for slot: StringName in [&"exposed_rail",&"exposed_support"]:
@@ -273,15 +278,15 @@ func _build_deck() -> void:
 			for h: float in [11.02,15.09]:
 				_frame(Vector3(s*26.92,h,n*11.1),8.06,PI*0.5)
 				_frame(Vector3(s*26.92,h,n*17.78),4.97,PI*0.5)
-			_box(Vector3(s*26.91,15.53,n*6.85),Vector3(0.72,13.15,0.52),&"steel",true)
-			_box(Vector3(s*26.98,17.68,n*13.0),Vector3(0.61,2.72,14.4),&"steel",true)
+			_box(Vector3(s*26.91,15.53,n*6.85),Vector3(0.72,13.15,0.52),&"wall_steel",true)
+			_box(Vector3(s*26.98,17.68,n*13.0),Vector3(0.61,2.72,14.4),&"wall_steel",true)
 		_box(Vector3(s*26.92,17.75,0),Vector3(0.69,3.36,13.42),&"trim",true)
 		_box(Vector3(s*26.55,16.12,0),Vector3(0.29,0.148,12.93),&"signal")
 		for m in 4:
 			var x := s*(7.27+float(m)*5.62)
 			for h: float in [11.02,15.09]:
 				_frame(Vector3(x,h,19.95),5.63,0)
-			_box(Vector3(x,17.70,19.95),Vector3(5.80,2.77,0.55),&"steel",true)
+			_box(Vector3(x,17.70,19.95),Vector3(5.80,2.77,0.55),&"wall_steel",true)
 			for z: float in [-12.5,12.5]:
 				# Leave the entire lower Skyway carriage and its approach
 				# clear of the old seating (including its fitted colliders).
@@ -310,17 +315,17 @@ func _build_deck() -> void:
 		# Close the solid wing between the intentional stealth opening and
 		# the first window bay, and tie the outermost bay into the side shell.
 		# Skip the open center corridor; its passage width stays unchanged.
-		_box(Vector3(side*8.46,12.84,-19.95),Vector3(4.17,7.72,0.58),&"steel",true)
+		_box(Vector3(side*8.46,12.84,-19.95),Vector3(4.17,7.72,0.58),&"wall_steel",true)
 		_box(Vector3(side*8.46,12.35,-19.62),Vector3(3.56,6.33,0.14),&"trim")
 		_box(Vector3(side*8.46,13.1,-19.53),Vector3(3.24,0.16,0.06),&"signal")
-		_box(Vector3(side*26.42,12.84,-19.95),Vector3(1.49,7.72,0.60),&"steel",true)
-		_box(Vector3(side*18.42,13.085,-19.95),Vector3(16.3,0.17,0.47),&"steel",true)
-	_box(Vector3(0,17.71,-19.95),Vector3(54.0,2.81,0.55),&"steel",true)
+		_box(Vector3(side*26.42,12.84,-19.95),Vector3(1.49,7.72,0.60),&"wall_steel",true)
+		_box(Vector3(side*18.42,13.085,-19.95),Vector3(16.3,0.17,0.47),&"wall_steel",true)
+	_box(Vector3(0,17.71,-19.95),Vector3(54.0,2.81,0.55),&"wall_steel",true)
 	# Deck-height windows and roofed lintel frame the north surface opening.
-	_box(Vector3(0,17.60,19.95),Vector3(10.85,3.08,0.62),&"steel",true)
+	_box(Vector3(0,17.60,19.95),Vector3(10.85,3.08,0.62),&"wall_steel",true)
 	_box(Vector3(0,15.99,19.67),Vector3(10.47,0.16,0.27),&"signal")
 	for z: float in [-15,-7.6,0,7.6,15.0]:
-		_box(Vector3(0,18.91,z),Vector3(52.0,0.24,0.38),&"trim",true)
+		_box(Vector3(0,18.91,z),Vector3(52.0,0.24,0.38),&"exposed_support",true)
 		for side: float in [-1.0,1.0]:
 			if side > 0.0 and z < -14.9:
 				continue  # Keep the elevator shaft visually open.
