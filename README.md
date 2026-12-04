@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 96 (v0.96.0)
+
+- The HUD minimap no longer highlights the covered part of a road tunnel when you are directly above or below its deck. The passage is still marked, and the approach roads and destination pin remain visible.
+
 ## Field Test 95 (v0.95.0)
 
 - Road arrows now respect elevation: a tunnel route guides riders on its deck, not on the rock or platform above. The destination pin remains available at every height.

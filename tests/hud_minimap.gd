@@ -1,6 +1,7 @@
 extends SceneTree
 const Map = preload("res://scripts/hud_minimap.gd")
 const World = preload("res://scripts/open_world.gd")
+const Bore = preload("res://scripts/frontier_tunnels.gd")
 const Game = preload("res://main.tscn")
 const Arena = preload("res://scripts/arena.gd")
 var failures := 0
@@ -12,6 +13,50 @@ func check(ok: bool, topic: String) -> void:
 	if not ok:
 		failures += 1
 		printerr("MINIMAP FAIL: ",topic)
+
+func _verify_bore_overlay(minimap: Control,world: Node3D) -> void:
+	var verified := 0
+	for bore: Dictionary in world._tunnels:
+		var lo: float = bore.roof_first
+		var hi: float = bore.roof_last
+		var center: Vector2 = bore.a+bore.dir*lerpf(lo,hi,.5)
+		var deck := Bore.deck(bore,lerpf(lo,hi,.5))
+		var other: Dictionary = minimap._bore_on_other_level(center,deck+Bore.ROOF_HEIGHT+1.0)
+		check(not other.is_empty() and not minimap._bore_on_other_level(center,deck-10.0).is_empty(),
+			"roof and below-deck positions select the buried layer")
+		check(minimap._bore_on_other_level(center,deck).is_empty()
+			and minimap._bore_on_other_level(center,deck+3.0).is_empty(),"deck and normal hops keep the road guide")
+		if other.is_empty():
+			continue
+		var actual := PackedVector2Array()
+		for route: PackedVector2Array in world._road_courseways.values():
+			for i in range(1,route.size()):
+				var a := route[i-1]
+				var b := route[i]
+				if absf(a.direction_to(b).dot(bore.dir))>.999 and center.distance_to(
+					Geometry2D.get_closest_point_to_segment(center,a,b))<.03:
+					actual.append(a)
+					actual.append(b)
+		var on_deck: PackedVector2Array = minimap._visible_segments(actual,center,Vector2.ZERO,74.0)
+		var on_roof: PackedVector2Array = minimap._visible_segments(actual,center,Vector2.ZERO,74.0,other)
+		check(not on_deck.is_empty() and on_roof!=on_deck,"actual indexed span looks different above its roof")
+		for i in range(0,on_roof.size(),2):
+			var map_px := (on_roof[i]+on_roof[i+1])*.5
+			var world_at := center+Vector2(map_px.x,-map_px.y)*(Map.RANGE_M/74.0)
+			var station := Bore.coordinates(bore,world_at).x
+			check(station<=lo+.02 or station>=hi-.02,"no highlighted stretch under the roof")
+		var open_a: Vector2 = bore.a+bore.dir*(lo-3.0)
+		var open_b: Vector2 = bore.a+bore.dir*(hi+3.0)
+		var forward: PackedVector2Array = Map._highlight_spans(open_a,open_b,other)
+		var reverse: PackedVector2Array = Map._highlight_spans(open_b,open_a,other)
+		check(forward.size()==4 and reverse.size()==4 and forward[0].is_equal_approx(reverse[3])
+			and forward[1].is_equal_approx(reverse[2]) and forward[2].is_equal_approx(reverse[1])
+			and forward[3].is_equal_approx(reverse[0]),"both road approaches remain in either route direction")
+		check(Map._highlight_spans(center-bore.cross*30.0,center+bore.cross*30.0,other).size()==2,
+			"crossing surface road remains visible")
+		verified+=1
+	check(verified==world._tunnels.size() and verified>=8,"every Basin bore exercises the HUD overlay")
+
 
 func _run() -> void:
 	check(Map.map_offset(Vector2(0,240),Vector2.ZERO,74).is_equal_approx(Vector2(0,-74)),"north stays at the top")
@@ -33,6 +78,7 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 	var world = game.arena.open_world
+	_verify_bore_overlay(game.minimap,world)
 	var route: PackedVector2Array = world._road_courseways[Vector2i(World.HUB_SITE,16)]
 	var sample: Vector2 = route[route.size()/2]
 	game.minimap._cache_roads(sample)

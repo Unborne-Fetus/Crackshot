@@ -3,6 +3,7 @@ extends Control
 ## and no terrain sampling in the HUD.
 const World = preload("res://scripts/open_world.gd")
 const Road = preload("res://scripts/frontier_road.gd")
+const Bore = preload("res://scripts/frontier_tunnels.gd")
 const RANGE_M := 240.0
 const ROAD_CACHE_M := 28.0
 const INK := Color("#eef7f8")
@@ -104,14 +105,63 @@ func _cache_route(at: Vector2) -> void:
 			_route_lines.append(a)
 			_route_lines.append(b)
 
-func _visible_segments(lines: PackedVector2Array,at: Vector2,center: Vector2,radius: float) -> PackedVector2Array:
+# Dashes still show that a passage exists. Only the navigational highlight
+# is interrupted on the wrong level; the surface roads and pin stay visible.
+func _bore_on_other_level(at: Vector2, feet_y: float) -> Dictionary:
+	for id: int in terrain._tunnel_bins.get(terrain._cell(at),[]):
+		var bore: Dictionary = terrain._tunnels[id]
+		var q := Bore.coordinates(bore,at)
+		if absf(q.y)<=Bore.WIDTH*.5 and q.x>=float(bore.roof_first) and q.x<=float(bore.roof_last):
+			if not terrain.road_guidance_matches_height(at,feet_y):
+				return bore
+	return {}
+
+
+static func _highlight_spans(a: Vector2,b: Vector2,buried: Dictionary) -> PackedVector2Array:
+	if buried.is_empty():
+		return PackedVector2Array([a,b])
+	var qa := Bore.coordinates(buried,a)
+	var qb := Bore.coordinates(buried,b)
+	# Only the bore's own straight centerline is hidden. An independent
+	# road crossing it in plan keeps its highlight.
+	var run := qb.x-qa.x
+	if maxf(absf(qa.y),absf(qb.y))>0.08 or absf(run)<.001:
+		return PackedVector2Array([a,b])
+	var first := (float(buried.roof_first)-qa.x)/run
+	var last := (float(buried.roof_last)-qa.x)/run
+	var lo := maxf(0.0,minf(first,last))
+	var hi := minf(1.0,maxf(first,last))
+	if lo>=hi:
+		return PackedVector2Array([a,b])
+	var spans := PackedVector2Array()
+	if lo>.00001:
+		spans.append(a)
+		spans.append(a.lerp(b,lo))
+	if hi<.99999:
+		spans.append(a.lerp(b,hi))
+		spans.append(b)
+	return spans
+
+
+func _visible_segments(lines: PackedVector2Array,at: Vector2,center: Vector2,radius: float,buried := {}) -> PackedVector2Array:
 	var batch := PackedVector2Array()
 	for i in range(0,lines.size(),2):
-		var line := clip_line(map_offset(lines[i],at,radius),map_offset(lines[i+1],at,radius),radius-2.5)
-		if line.size()==2:
-			batch.append(center+line[0])
-			batch.append(center+line[1])
+		# The normal redraw path stays a single clip per authored segment.
+		if buried.is_empty():
+			_append_visible(batch,lines[i],lines[i+1],at,center,radius)
+		else:
+			var spans := _highlight_spans(lines[i],lines[i+1],buried)
+			for j in range(0,spans.size(),2):
+				_append_visible(batch,spans[j],spans[j+1],at,center,radius)
 	return batch
+
+
+static func _append_visible(batch: PackedVector2Array,a: Vector2,b: Vector2,at: Vector2,center: Vector2,radius: float) -> void:
+	var line := clip_line(map_offset(a,at,radius),map_offset(b,at,radius),radius-2.5)
+	if line.size()==2:
+		batch.append(center+line[0])
+		batch.append(center+line[1])
+
 
 func _draw() -> void:
 	if not is_instance_valid(terrain) or not is_instance_valid(actor) or not is_instance_valid(atlas):
@@ -131,14 +181,15 @@ func _draw() -> void:
 	var batch := _visible_segments(_road_lines,at,center,radius)
 	if batch.size()>=2:
 		draw_multiline(batch,ROAD_INK,1.6,true)
-	var guide := _visible_segments(_route_lines,at,center,radius)
-	if guide.size()>=2:
-		draw_multiline(guide,Color("#422c4c"),5.0,true)
-		draw_multiline(guide,PIN,2.6,true)
 	for bore: Dictionary in terrain._tunnels:
 		var line := clip_line(map_offset(bore.a,at,radius),map_offset(bore.b,at,radius),radius-2.5)
 		if line.size()==2:
 			draw_dashed_line(center+line[0],center+line[1],AQUA,1.8,3.8,true,true)
+	var guide := _visible_segments(_route_lines,at,center,radius,
+		_bore_on_other_level(at,actor.global_position.y))
+	if guide.size()>=2:
+		draw_multiline(guide,Color("#422c4c"),5.0,true)
+		draw_multiline(guide,PIN,2.6,true)
 	for site: Array in World.POIS:
 		var offset := map_offset(site[1],at,radius)
 		if offset.length_squared()<pow(radius-6.0,2.0):
