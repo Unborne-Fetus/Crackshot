@@ -81,11 +81,10 @@ func _run() -> void:
 	var dry_active := 0
 	var wet_active := 0
 	var bank_changed := 0
-	var unchanged := 0
+
 	# Exclude viewport edges and compare lots of actual drawn pixels, not
 	# handpicked highlight pixels. Region must have changed broadly, while
-	# stable pixels demonstrate the authored substrate didn't get swapped
-	# wholesale. Slot-change witnesses leave bank color math untouched.
+	# the dry and wet slot swaps leave all other bank math untouched.
 	for y in range(roundi(shipped.get_height()*.14),roundi(shipped.get_height()*.86),4):
 		for x in range(roundi(shipped.get_width()*.15),roundi(shipped.get_width()*.85),4):
 			var color := shipped.get_pixel(x,y)
@@ -95,11 +94,28 @@ func _run() -> void:
 			dry_active += int(d>.047 and d>w*1.45)
 			wet_active += int(w>.047 and w>d*1.45)
 			bank_changed += int(change>.047)
-			unchanged += int(change<.010)
 	_check(dry_active>65,"actual rippled dry atlas contribution: %d resolved pixels" % dry_active)
 	_check(wet_active>65,"actual tidal wet atlas contribution: %d resolved pixels" % wet_active)
 	_check(bank_changed>160,"broad visible shore change: %d resolved pixels" % bank_changed)
-	_check(unchanged>110,"unchanged rock/clay/other regions: %d resolved pixels" % unchanged)
+	# Positive render is deliberately centered on sand. Independently
+	# place a camera over actual dry stone/clay to verify no global recolor.
+	var rock: Vector2=World.HUB_MAP+Vector2(-251.0,233.0)
+	var foot: Vector3=world._world(rock,world._rendered_height(rock))
+	camera.global_position=foot+Vector3.UP*6.0+Vector3(0,0,1.5)
+	camera.look_at(foot)
+	for _i in 14:
+		world.update_view(camera.global_position,false)
+	var regional := await _frame()
+	material.set_shader_parameter(DRY,-1)
+	material.set_shader_parameter(WET,-1)
+	var regional_without := await _frame()
+	var unchanged := 0
+	var total := 0
+	for y in range(80,regional.get_height()-80,5):
+		for x in range(80,regional.get_width()-80,5):
+			unchanged+=int(_delta(regional.get_pixel(x,y),regional_without.get_pixel(x,y))<.010)
+			total+=1
+	_check(unchanged>total*.95,"actual dry inland color remains unchanged: %d/%d" % [unchanged,total])
 	if failures==0:
 		print("CRACKSHOT SAND RENDER PASS: ",dry_active," dry; ",wet_active,
 			" wet; ",bank_changed," visible shore; ",unchanged," unchanged samples")

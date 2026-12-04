@@ -93,11 +93,13 @@ jobs:
           LIBGL_ALWAYS_SOFTWARE: 1
         run: |
           set -euo pipefail
+          result=0
           for suite in sand_render canopy_bark_render; do
             log="/tmp/crackshot-${suite}.log"
-            timeout 100s xvfb-run -a godot --path . --rendering-method gl_compatibility --audio-driver Dummy --resolution 900x608 --max-fps 25 --script "res://tests/$suite.gd" 2>&1 | tee "$log"
-            bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|Shader compilation failed|SHADER ERROR:|ERROR: Failed to load' "$log"
+            timeout 100s xvfb-run -a godot --path . --rendering-method gl_compatibility --audio-driver Dummy --resolution 900x608 --max-fps 25 --script "res://tests/$suite.gd" 2>&1 | tee "$log" || result=1
+            bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|Shader compilation failed|SHADER ERROR:|ERROR: Failed to load' "$log" || result=1
           done
+          test "$result" -eq 0
           grep -F 'CRACKSHOT SAND RENDER PASS' /tmp/crackshot-sand_render.log
           grep -F 'CRACKSHOT TEXTURE COVERAGE PASS' /tmp/crackshot-canopy_bark_render.log
           grep -F 'CRACKSHOT BARK RENDER PASS' /tmp/crackshot-canopy_bark_render.log
