@@ -35,7 +35,7 @@ const SHOT_RADIUS := 2
 const COARSE_GROUP_SIZE := 8
 const COARSE_RADIUS := 2
 const WINDOWS_COARSE_RADIUS := COARSE_RADIUS*3
-const COARSE_RESOLUTION := 2
+const COARSE_RESOLUTION := 4
 const COARSE_CELLS := 10
 const WATER_LEVEL := -3.2
 const HUB_SITE := 36
@@ -1162,6 +1162,9 @@ func update_view(player_position: Vector3, ai_enabled: bool) -> void:
 			_set_collision(key,true)
 		if web:
 			_web_next_coarse = maxi(_web_next_coarse,now+35)
+	# Publish a fine tile with its matching horizon cutouts in the same frame.
+	# Otherwise scopes can show old/coarse and new/fine terrain simultaneously.
+	_flush_detail_transitions()
 	if not web or now >= _web_next_coarse:
 		if web:
 			_web_next_coarse = now+135
@@ -1229,17 +1232,11 @@ func warm_optics(at: Vector3, direction: Vector3, scoped: bool) -> void:
 	# and one slot from the real garrison allow distant scope kills.
 	for key: Vector2i in wanted:
 		if not colliders.has(key):
-			var added_detail := not chunks.has(key)
 			_ensure_chunk(key)
 			_set_collision(key,true)
 			_warm_far_garrison(key)
-			var group := _coarse_key(key)
-			if added_detail and _coarse.has(group):
-				# Scoped tiles are isolated and can overlap the existing
-				# coarse mesh well away from the usual paced update ring.
-				_dirty_coarse.erase(group)
-				_build_coarse(group)
 			break
+	_flush_detail_transitions()
 	if _valid_cell(_focus) and not _dirty_proxy_groups.is_empty():
 		_refresh_proxies(_focus,_dirty_proxy_groups)
 		_dirty_proxy_groups.clear()
@@ -1288,15 +1285,17 @@ func _step_coarse(center: Vector2i) -> void:
 					var key := group + Vector2i(x,y)
 					if maxi(absi(x),absi(y)) == radius and key.x >= 0 and key.x < COARSE_CELLS and key.y >= 0 and key.y < COARSE_CELLS and not _coarse.has(key):
 						_coarse_queue.append(key)
-	# One distant tile per update, prioritizing an existing tile whose fine
-	# detail just streamed in. The queues never create duplicate scene nodes.
-	for key: Vector2i in _dirty_coarse.keys():
-		_dirty_coarse.erase(key)
-		if _coarse.has(key):
-			_build_coarse(key)
-			return
+	# One distant group per update. Detail changes are atomic and handled
+	# separately from generation of never-before-visible horizon groups.
 	if not _coarse_queue.is_empty():
 		_build_coarse(_coarse_queue.pop_front())
+
+func _flush_detail_transitions() -> void:
+	var keys := _dirty_coarse.keys()
+	_dirty_coarse.clear()
+	for key: Vector2i in keys:
+		if _coarse.has(key):
+			_build_coarse(key)
 
 func _build_coarse(key: Vector2i) -> void:
 	var node: MeshInstance3D
@@ -1314,6 +1313,7 @@ func _build_coarse(key: Vector2i) -> void:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var vertex_count := 0
+	var normal_cache: Dictionary = {}
 	var horizon_roads := []
 	for ky in COARSE_GROUP_SIZE:
 		for kx in COARSE_GROUP_SIZE:
@@ -1326,9 +1326,9 @@ func _build_coarse(key: Vector2i) -> void:
 			var borders := [chunks.has(cell+Vector2i(-1,0)),chunks.has(cell+Vector2i(1,0)),
 				chunks.has(cell+Vector2i(0,-1)),chunks.has(cell+Vector2i(0,1))]
 			if true in borders:
-				vertex_count += _stitch_coarse_cell(surface,origin,start,step,borders,vertex_count)
-				for road: Array in _roads.get(cell,_empty):
-					horizon_roads.append([road,origin,step*COARSE_RESOLUTION])
+				vertex_count += _stitch_coarse_cell(surface,origin,start,step,borders,vertex_count,normal_cache)
+				# Detailed travel ribbons are only drawn on the adjacent real
+				# mesh. Coarse overlays do not intersect the stitched fan.
 				continue
 			for y in COARSE_RESOLUTION + 1:
 				for x in COARSE_RESOLUTION + 1:
@@ -1339,6 +1339,7 @@ func _build_coarse(key: Vector2i) -> void:
 					if h == WATER_LEVEL:
 						tint = Color("#895586")
 					surface.set_color(tint)
+					surface.set_normal(_horizon_normal(q,normal_cache))
 					surface.add_vertex(Vector3(local.x+delta.x,h,-local.y-delta.y))
 			for y in COARSE_RESOLUTION:
 				for x in COARSE_RESOLUTION:
@@ -1363,11 +1364,11 @@ func _build_coarse(key: Vector2i) -> void:
 			var clamped := q.clamp(origin,origin+extent)
 			var local := clamped-start
 			surface.set_color(Color("#4a3c36"))
+			surface.set_normal(_horizon_normal(clamped,normal_cache))
 			surface.add_vertex(Vector3(local.x,_interpolated_height(clamped,COARSE_RESOLUTION,true)+0.32,-local.y))
 			surface.add_index(vertex_count)
 			vertex_count += 1
 	if vertex_count > 0:
-		surface.generate_normals()
 		node.mesh = surface.commit()
 	else:
 		node.mesh = null
@@ -1376,7 +1377,7 @@ func _build_coarse(key: Vector2i) -> void:
 # covering gaps with a vertical curtain. Shared positions use the real terrain,
 # including road/tunnel cuts, never interpolation through the fine shoreline.
 func _stitch_coarse_cell(surface: SurfaceTool,origin: Vector2,start: Vector2,step: Vector2,
-		borders: Array,first: int) -> int:
+		borders: Array,first: int,normal_cache: Dictionary={}) -> int:
 	var emitted := 0
 	var ratio := SUBDIVISIONS / COARSE_RESOLUTION
 	var extent := float(COARSE_RESOLUTION)
@@ -1384,26 +1385,47 @@ func _stitch_coarse_cell(surface: SurfaceTool,origin: Vector2,start: Vector2,ste
 		for x in COARSE_RESOLUTION:
 			var tile := Vector2(x,y)
 			var corners := [tile,tile+Vector2.DOWN,tile+Vector2.ONE,tile+Vector2.RIGHT]
-			var rim: Array[Vector2] = []
 			var shares := [borders[0] and x==0,borders[3] and y==COARSE_RESOLUTION-1,
 				borders[1] and x==COARSE_RESOLUTION-1,borders[2] and y==0]
-			for i in 4:
-				var count: int = ratio if shares[i] else 1
-				for j in count:
-					rim.append((corners[i] as Vector2).lerp(corners[(i+1)%4],float(j)/float(count)))
-			for i in rim.size():
-				for p: Vector2 in [tile+Vector2(0.5,0.5),rim[i],rim[(i+1)%rim.size()]]:
-					var shared: bool = (is_zero_approx(p.x) and borders[0]) or (is_equal_approx(p.x,extent) and borders[1]) \
-						or (is_zero_approx(p.y) and borders[2]) or (is_equal_approx(p.y,extent) and borders[3])
-					var q := origin+p*step
-					var cell := _cell(q)
-					var h := _height_sample(q,cell) if shared else _horizon_height(q)
-					var offset := q-start
-					surface.set_color(_ground_color(q,h,cell,shared))
-					surface.add_vertex(Vector3(offset.x,h,-offset.y))
-					surface.add_index(first+emitted)
-					emitted += 1
+			var triangles: Array[Vector2] = []
+			if true in shares:
+				var rim: Array[Vector2] = []
+				for i in 4:
+					var count: int = ratio if shares[i] else 1
+					for j in count:
+						rim.append((corners[i] as Vector2).lerp(corners[(i+1)%4],float(j)/float(count)))
+				for i in rim.size():
+					triangles.append_array([tile+Vector2(0.5,0.5),rim[i],rim[(i+1)%rim.size()]])
+			else:
+				triangles.assign([corners[0],corners[1],corners[3],corners[1],corners[2],corners[3]])
+			for p: Vector2 in triangles:
+				var shared: bool = (is_zero_approx(p.x) and borders[0]) or (is_equal_approx(p.x,extent) and borders[1]) \
+					or (is_zero_approx(p.y) and borders[2]) or (is_equal_approx(p.y,extent) and borders[3])
+				var q := origin+p*step
+				var cell := _cell(q)
+				var h := _height_sample(q,cell) if shared else _horizon_height(q)
+				var offset := q-start
+				surface.set_color(_ground_color(q,h,cell,shared))
+				surface.set_normal(_horizon_normal(q,normal_cache,shared))
+				surface.add_vertex(Vector3(offset.x,h,-offset.y))
+				surface.add_index(first+emitted)
+				emitted += 1
 	return emitted
+
+func _horizon_normal(p: Vector2, cache: Dictionary, fine := false) -> Vector3:
+	# World-space gradients are identical across separately streamed group
+	# edges. At the mixed edge take the same taps as the actual fine tile.
+	var sample_key := Vector3(p.x,p.y,1.0 if fine else 0.0)
+	if cache.has(sample_key):
+		return cache[sample_key]
+	var d := CELL/SUBDIVISIONS if fine else CELL/COARSE_RESOLUTION
+	var x := Vector2(d,0)
+	var z := Vector2(0,d)
+	var dx := (height_at(p+x)-height_at(p-x)) if fine else (_horizon_height(p+x)-_horizon_height(p-x))
+	var dz := (height_at(p+z)-height_at(p-z)) if fine else (_horizon_height(p+z)-_horizon_height(p-z))
+	var normal := Vector3(-dx,2.0*d,dz).normalized()
+	cache[sample_key] = normal
+	return normal
 
 # A chunk can affect the T-junctions in a neighboring coarse group,
 # especially when optics asks for one remote tile outside the walking ring.
@@ -1655,7 +1677,7 @@ func _finish_growth(surface: SurfaceTool,mat: Material) -> Mesh:
 	return mesh
 
 func _ring_point(center: Vector3, radius: float, index: int, sides: int, yaw: float) -> Vector3:
-	var angle := TAU*index/sides+yaw
+	var angle := TAU*(index%sides)/sides+yaw
 	return center+Vector3(cos(angle)*radius,0,sin(angle)*radius)
 
 func _growth_rings(surface: SurfaceTool, centers: Array[Vector3], radii: PackedFloat32Array, colors: PackedColorArray, sides: int, twist: float=0.0) -> void:
@@ -1668,6 +1690,16 @@ func _growth_rings(surface: SurfaceTool, centers: Array[Vector3], radii: PackedF
 			for pair: Array in [[a,level],[b,level],[c,level+1],[b,level],[d,level+1],[c,level+1]]:
 				surface.set_color(colors[pair[1]])
 				surface.add_vertex(pair[0])
+	# Seal ends using exactly the same rim vertices. A branch or crystal can
+	# be inspected from above, below and on slopes without seeing through it.
+	var top := centers.size()-1
+	for level: int in [0,top]:
+		for i in sides:
+			var a := _ring_point(centers[level],radii[level],i,sides,twist*level)
+			var b := _ring_point(centers[level],radii[level],i+1,sides,twist*level)
+			for point: Vector3 in ([centers[level],a,b] if level==top else [centers[level],b,a]):
+				surface.set_color(colors[level])
+				surface.add_vertex(point)
 
 func _create_growth_meshes() -> void:
 	_growth_mat = _mat(Color.WHITE,0.88)
@@ -1709,7 +1741,9 @@ func _create_growth_meshes() -> void:
 	# Tubular bloom with a pale interior, folded mantle and swollen cysts.
 	var bloom := SurfaceTool.new()
 	bloom.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_growth_rings(bloom,[Vector3.ZERO,Vector3(0.03,0.36,0),Vector3(0.04,0.57,0),Vector3(0.04,0.81,0),Vector3(0.04,0.84,0),Vector3(0.04,0.61,0)],[0.26,0.18,0.19,0.41,0.37,0.008],[dark,stem,fleshy,ridge,plate,dark],7,0.15)
+	_growth_rings(bloom,[Vector3(0,-0.075,0),Vector3(0.03,0.28,0),Vector3(0.04,0.49,0),Vector3(0.04,0.61,0),Vector3(0.04,0.73,0),Vector3(0.04,0.81,0),Vector3(0.04,0.84,0),Vector3(0.04,0.80,0),Vector3(0.04,0.62,0)],
+		[0.29,0.205,0.185,0.23,0.34,0.405,0.375,0.32,0.008],
+		[dark,stem,fleshy,plate,fleshy,ridge,plate,dark,dark],12,0.052)
 	for side in [-1.0,1.0]:
 		var off := Vector3(side*0.22,0,0.09)
 		_growth_rings(bloom,[off,off+Vector3.UP*0.25,off*1.4+Vector3.UP*0.42,off*1.5+Vector3.UP*0.53],[0.10,0.17,0.14,0.010],[dark,stem,plate,ridge],5,0.09)
@@ -1888,7 +1922,9 @@ func _add_growth(q: Vector2,p: Vector2,h: float,form: int,width: float,height: f
 	# Seat the whole footprint in the triangle surface, not just its center.
 	var base_y := h-0.26
 	var seat := width*0.30
-	if form in [2,4,5] and width>3.0:
+	if (form in [2,4,5] or form>=6) and width>3.0:
+		if form>=6:
+			seat = width*.14
 		for axis: Vector2 in [Vector2.LEFT,Vector2.RIGHT,Vector2.UP,Vector2.DOWN]:
 			base_y = minf(base_y,_rendered_height(q+axis*seat)-0.21)
 	var base := Vector3(delta.x,maxf(base_y,h-height*0.35),-delta.y)

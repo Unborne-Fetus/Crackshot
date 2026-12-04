@@ -103,6 +103,17 @@ func reset_enemy() -> void:
 	_boss_hud_hold = 0.0
 	attack_repeat_delay = PROFILES[_profile][5]
 
+# Fitted armor catches a substantial part of every shotgun pellet. Head hits
+# still reward precision, but they don't inherit the ordinary mob execute.
+func scale_projectile_hit(amount: float, role: int, critical: bool) -> float:
+	match role:
+		0: return amount*(0.64 if critical else 0.52)
+		1: return amount*(1.85 if critical else 1.0)
+		2: return amount*(1.30 if critical else 0.92)
+		3: return amount*(2.7 if critical else 1.0)
+		4: return amount*(1.30 if critical else 1.0)
+	return amount
+
 func take_damage(amount: float) -> void:
 	if enabled and amount>0.0:
 		_boss_hud_hold = 10.0
@@ -133,6 +144,8 @@ func _physics_process(delta: float) -> void:
 	for i in range(_events.size()-1,-1,-1):
 		var wave := _events[i]
 		wave.time = float(wave.time)-delta
+		if float(wave.time)<=0.22 and float(wave.damage)>=20.0:
+			Awareness.reserve_commander_impact(player,maxf(0.0,float(wave.time)))
 		var marker: Node3D = wave.marker
 		if float(wave.time)<=0.0:
 			_events.remove_at(i)

@@ -57,6 +57,7 @@ func _run() -> void:
 	var torso := guard(21.0)
 	var launcher := guard(24.0)
 	var minigun := guard(27.0)
+	var rocket_commander := guard(32.0,true)
 	await ticks(3)
 	shot(pistol,2,14.0)
 	shot(auto,1,34.0)
@@ -69,14 +70,23 @@ func _run() -> void:
 	expect(not pistol.enabled and not auto.enabled and not rifle.enabled,"a clean head hit kills a full-health target with each stock bullet weapon")
 	expect(guns.magazines[3]==6,"Farline retains headshot refill")
 	expect(far_shotgun.enabled and is_equal_approx(far_shotgun.health,483.0) and not close_shotgun.enabled,"shotgun head impacts at range are normal, while point-blank is lethal")
-	expect(not commander.enabled,"clean head hit defeats even a full-health commander")
+	expect(commander.enabled and is_equal_approx(commander.max_health-commander.health,17.0*1.85),
+		"clean automatic head hit deals finite weak-point damage to an armored commander")
 	expect(torso.enabled and is_equal_approx(torso.health,483.0),"non-head pistol collision keeps normal damage")
 	var head: Vector3 = launcher._head_collision.global_position
 	cam.global_position = head+Vector3.BACK*8.0
 	guns._fire_commander_rocket(false)
 	for _i in 12:
 		guns._tick_commander_rockets(1.0/60.0)
-	expect(not launcher.enabled,"direct rocket collision with head is lethal")
+	expect(not launcher.enabled,"direct rocket collision with an ordinary head is lethal")
+	head = rocket_commander._head_collision.global_position
+	cam.global_position = head+Vector3.BACK*8.0
+	guns._fire_commander_rocket(false)
+	for _i in 12:
+		guns._tick_commander_rockets(1.0/60.0)
+	expect(rocket_commander.enabled and rocket_commander.max_health-rocket_commander.health>=286.0
+		and rocket_commander.health>=rocket_commander.max_health*.65,
+		"direct rocket head hit plus blast only removes a fraction of healthy commander armor")
 	head = minigun._head_collision.global_position
 	cam.global_position = head+Vector3.BACK*6.0
 	guns.active = true
@@ -85,5 +95,5 @@ func _run() -> void:
 	guns.tick_timers(1.0)
 	expect(guns.fire_weapon() and not minigun.enabled,"unlocked Minigun uses the same lethal headshot rule")
 	if failures==0:
-		print("CRACKSHOT HEADSHOTS PASS: real colliders, lethal bullet and direct rocket hits, shotgun range exception")
+		print("CRACKSHOT HEADSHOTS PASS: real colliders, lethal bullet and direct rocket hits, shotgun range and armored commander exceptions")
 	quit(0 if failures==0 else 1)

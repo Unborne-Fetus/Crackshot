@@ -4,6 +4,14 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 33 (v0.33.0)
+
+- Meridian's rooms and ranges share an architectural finish shader. The Basin has smoother near-to-far terrain, fixed overlap when detailed tiles appear, less grainy ground, and closed, planted flora geometry. Remnants and wildlife have more distinct profiles and smoother contours.
+- Outpost walls have a full walkable catwalk with guardrails, gate bridges and access ramps.
+- Commanders resist point-blank head-pellet stacking. Outpost guards stagger their attacks and spread their search instead of all closing on the same position. Regular shotgun damage is unchanged.
+- Trails emit from the actual rendered muzzle under movement and recoil. Shell reloads show each inserted round; first-person sleeves, gloves and finisher limbs share one rig, and the weapon stays hidden during unarmed finishers.
+- Breakbeam has a short bass-heavy blast and mechanical pump; Farline has a sharp crack and two spaced reflections.
+
 ## Field Test 32 (v0.32.0)
 
 - Keep holding **Space** at the top of a wall climb to pull yourself over onto a clear surface. A blocked landing does not pull you through geometry.

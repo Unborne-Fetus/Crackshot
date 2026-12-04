@@ -1,4 +1,6 @@
 extends SceneTree
+const Arsenal = preload("res://scripts/arsenal.gd")
+const Player = preload("res://scripts/player.gd")
 const BOSS = preload("res://scripts/commander.gd")
 var failures := 0
 
@@ -88,9 +90,45 @@ func _run() -> void:
 		boss.queue_free()
 		await physics_frame
 	check(attacks.size()==11,"eleven distinct fight telegraphs")
+	# Run real damage rays against the largest exposed weak point to reproduce
+	# the complaint, then force the worst possible all-pellet contact burst.
+	var shooter := Player.new()
+	root.add_child(shooter)
+	shooter.set_physics_process(false)
+	shooter.set_process(false)
+	var guns := Arsenal.new()
+	root.add_child(guns)
+	guns.setup(shooter,shooter.camera)
+	guns.set_physics_process(false)
+	var boss := BOSS.new()
+	boss.configure_commander(2)
+	boss.position.x = 8.0
+	boss.active = false
+	root.add_child(boss)
+	await physics_frame
+	await physics_frame
+	var aim: Vector3 = boss._head_collision.global_position
+	var origin := aim+Vector3.RIGHT*1.5
+	var first_hp: float = boss.health
+	for pellet in 30:
+		guns._damage_ray(origin,origin.direction_to(aim),2.0,35.0,1,Color.WHITE,-1.0,1.0,-1,{},0,false,{}, {})
+	check(boss.enabled and boss.health>boss.max_health*.55 and boss.health<first_hp-500.0,
+		"three perfect ten-pellet contact volleys are survivable but still hurt (%.0f / %.0f HP)"%[boss.health,boss.max_health])
+	boss.health = boss.max_health
+	for pellet in 26:
+		guns._damage_ray(origin,origin.direction_to(aim),2.0,35.0*1.35,1,Color.WHITE,-1.0,1.0,-1,{},0,true,{}, {})
+	check(boss.enabled and boss.health>boss.max_health*.5,
+		"even two full enhanced contact volleys do not erase a commander health phase")
+	var before_rifle: float = boss.health
+	guns._damage_ray(origin,origin.direction_to(aim),2.0,116.0,1,Color.WHITE,-1.0,1.0,-1,{},3,false,{}, {})
+	check(is_equal_approx(before_rifle-boss.health,313.2) and boss.enabled,
+		"precise rifle weak-point shot is substantially stronger but never executes a healthy commander")
+	boss.queue_free()
+	guns.queue_free()
+	shooter.queue_free()
 	actor.queue_free()
 	floor.queue_free()
 	await physics_frame
 	if failures==0:
-		print("CRACKSHOT COMMANDER FIGHTS PASS: eleven telegraphs, real hitboxes, cover and dodge")
+		print("CRACKSHOT COMMANDER FIGHTS PASS: eleven telegraphs, real hitboxes, cover and dodge, armored contact-gauge and rifle weak-point damage")
 	quit(1 if failures else 0)

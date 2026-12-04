@@ -8,12 +8,20 @@ const BODY_VIEW := 26.0
 const FINISHER_RETREAT_RADIUS := 8.5
 
 # Ordinary outdoor shooters share per-target lanes. They may all pursue,
-# but only two can charge and no more than one shot lands per third of a second.
+# but only two can charge and no more than one shot lands per half second.
 # Physics-frame leases are bounded even when a guard streams out or dies.
 const FIRE_LANE_META := &"remnant_fire_lanes"
 const MAX_FIRE_TELLS := 2
-const FIRE_SPACING_SECONDS := 0.33
-const TURRET_SPACING_SECONDS := 0.62
+const FIRE_SPACING_SECONDS := 0.52
+const TURRET_SPACING_SECONDS := 0.78
+
+static func reserve_commander_impact(target: Node3D, seconds_until: float) -> void:
+	# Keep guard fire from hiding a committed boss beat. One short interval
+	# covers the end of this volley, not the entire commander engagement.
+	var frame := Engine.get_physics_frames()
+	var state: Dictionary = target.get_meta(FIRE_LANE_META, {"lanes": {}, "next_shot": 0})
+	state.next_shot = maxi(int(state.next_shot),frame+ceili((seconds_until+0.34)*Engine.physics_ticks_per_second))
+	target.set_meta(FIRE_LANE_META,state)
 
 static func reserve_fire_lane(attacker: Node3D, target: Node3D) -> bool:
 	var frame := Engine.get_physics_frames()

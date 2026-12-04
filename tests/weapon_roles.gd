@@ -281,8 +281,15 @@ func _run() -> void:
 	guns.set_commander_reward(&"rocket")
 	guns.tick_timers(0.16)
 	expect(guns.get_status()["reward_weapon"]=="Siege Rocket" and guns.fire_weapon(),"rocket reward launches a separate projectile")
+	var flight: Dictionary = guns._commander_rockets[0]
+	guns._process(.016)
+	var rendered_rocket := flight["mesh"] as Node3D
+	expect(rendered_rocket.visible and rendered_rocket.global_position.is_equal_approx(guns._barrel_end.global_position)
+		and Vector3(flight["position"]).is_equal_approx(actor.camera.global_position),
+		"rocket starts visibly at its fitted muzzle without changing the gameplay ray")
 	guns._tick_commander_rockets(0.080)
 	expect(guns._commander_rockets.size()==1 and rocket_target.damage==0.0, "projectile has travel time and no premature damage")
+	expect(rendered_rocket.global_position.is_equal_approx(Vector3(flight["position"])), "rocket rejoins its unchanged simulation after takeoff")
 	guns._tick_commander_rockets(0.15)
 	expect(guns._commander_rockets.is_empty() and rocket_target.damage==0.0,"rocket impacts the first wall and cannot blast through cover")
 	rocket_cover.queue_free()
@@ -328,6 +335,65 @@ func _run() -> void:
 	guns.tick_timers(0.14)
 	expect(guns.fire_weapon() and not guns.get_status()["overheated"],"automatic cools while holstered and resumes fire")
 
+	await _exercise_live_muzzle()
 	if failures == 0:
 		print("CRACKSHOT WEAPON ROLES PASS: shotgun lethal contact, shove and super flank arc, rapid automatic windup interruption, clean Heavy headshot and rifle penetration, pistol and Deadlock tradeoffs")
 	quit(0 if failures == 0 else 1)
+
+
+func _exercise_live_muzzle() -> void:
+	for action in [&"move_left",&"move_right",&"move_forward",&"move_back",&"sprint",&"crouch",&"jump"]:
+		if not InputMap.has_action(action):
+			InputMap.add_action(action)
+	# Move the actual controller with real walking and weapon recoil. Drive
+	# render sampling explicitly to guarantee a shot before the upcoming draw.
+	var runner := Player.new()
+	runner.position = Vector3(80,.02,0)
+	root.add_child(runner)
+	runner.set_process(false)
+	var floor := _place(StaticBody3D.new(),Vector3(80,-.5,0),Vector3(25,1,25))
+	var paper := _target(Vector3(80,1.2,-14),18.0)
+	var gear := Arsenal.new()
+	root.add_child(gear)
+	gear.setup(runner,runner.camera)
+	gear.set_process(false)
+	gear.set_physics_process(false)
+	gear.select_weapon(2)
+	gear.tick_timers(.16)
+	await _settle()
+	runner._process(.016)
+	gear._process(.016)
+	var old_muzzle := gear._barrel_end.global_position
+	Input.action_press(&"move_right")
+	for i in 11:
+		await physics_frame
+	expect(runner.global_position.x>80.55,"muzzle fixture uses actual walking body motion")
+	expect(gear.fire_weapon() and paper.damage>0.0,"moving real shot resolves eye-based damage before presentation")
+	var queued: Dictionary = gear._shot_visuals.front() if not gear._shot_visuals.is_empty() else {}
+	expect(not queued.is_empty(),"physics shot queues presentation until the weapon rig is posed")
+	var hit := Vector3(queued["lines"][0]["end"]) if not queued.is_empty() else Vector3.INF
+	runner._process(1.0/45.0)
+	gear._process(1.0/45.0)
+	var muzzle := gear._barrel_end.global_position
+	var tracer := gear.get_node_or_null(^"ShotTracer") as MeshInstance3D
+	var flash := gear._barrel_end.get_node_or_null(^"MuzzleFlash") as MeshInstance3D
+	expect(old_muzzle.distance_to(muzzle)>.45 and is_instance_valid(tracer) and is_instance_valid(flash),
+		"first rendered shot follows the newly moved camera and viewmodel pose")
+	if is_instance_valid(tracer) and is_instance_valid(flash):
+		var segment := tracer.mesh as CylinderMesh
+		var half_segment := tracer.global_basis.y*segment.height*.5
+		expect((tracer.global_position-half_segment).distance_to(muzzle)<.001
+			and (tracer.global_position+half_segment).distance_to(hit)<.001,
+			"tracer starts at the fresh barrel and ends at the original hit")
+		var frozen := tracer.global_transform
+		await _settle()
+		runner._process(.03)
+		gear._process(.03)
+		expect(tracer.global_transform.is_equal_approx(frozen),"released tracer stays fixed in the world while the gun moves")
+		expect(flash.global_position.is_equal_approx(gear._barrel_end.global_position)
+			and flash.global_position.distance_to(muzzle)>.2,"brief muzzle flash stays attached through recoil and walking")
+	Input.action_release(&"move_right")
+	gear.queue_free()
+	runner.queue_free()
+	floor.queue_free()
+	paper.queue_free()

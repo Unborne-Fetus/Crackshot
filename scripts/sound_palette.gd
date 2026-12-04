@@ -3,7 +3,7 @@ extends RefCounted
 ## and mechanical layers. Small, deterministic mono clips, cached on demand.
 const RATE := 24000
 const LENGTH := {
-	&"scatter": .39, &"automatic": .13, &"pistol": .095, &"long": .57,
+	&"scatter": .24, &"automatic": .13, &"pistol": .095, &"long": .47,
 	&"minigun": .115, &"rocket": .49, &"blast": .66, &"blade": .22, &"swing": .22,
 	&"reload": .19, &"equip": .21, &"seat": .11, &"shell_seat": .11,
 	&"close_action": .14, &"pump": .27, &"overheat": .47, &"charge": .49,
@@ -32,6 +32,18 @@ static func sweep(t: float, hz: float, change: float) -> float:
 
 static func chime(t: float, at: float, hz: float, tail: float) -> float:
 	return when(t,at,.0025,tail)*(sin(TAU*hz*(t-at)) + .28*sin(TAU*hz*1.496*(t-at)))
+
+# A short, bipolar pressure crack with a hard leading edge and return to zero.
+# Echoes reuse the transient shape at their own width, not a hiss envelope.
+static func pressure_crack(age: float, width: float) -> float:
+	if age<=0.0 or age>=width:
+		return 0.0
+	var p := age/width
+	if p<.08:
+		return p/.08
+	if p<.75:
+		return lerpf(1.0,-.46,(p-.08)/.67)
+	return -.46*(1.0-p)/.25
 
 static func sample(cue: StringName, take: int=0) -> AudioStreamWAV:
 	if not LENGTH.has(cue):
@@ -63,11 +75,13 @@ static func sample(cue: StringName, take: int=0) -> AudioStreamWAV:
 		var out := 0.0
 		match cue:
 			&"scatter":
-				# Wide bass bloom with rolling reflections and loose action rattle.
-				out = .70*sweep(t,82.0+shift,-63.0)*when(t,0.0,.004,.068)
-				out += (warm*.64+air*.27+snap*.24)*when(t,0.0,.0006,.038)
-				out += (warm*.33+air*.26)*when(t,.069,.012,.056)+warm*.37*when(t,.144,.017,.067)
-				out += chime(t,.096,515.0,.019)*.075+air*.17*when(t,.113,.003,.023)
+				# Close, broad low pressure with three fast receding cavity modes.
+				# Almost all of the transient lives below 220 Hz after the first milliseconds.
+				out = .65*sweep(t,67.0+shift,-59.0)*when(t,0.0,.007,.043)
+				out += .32*sweep(t,129.0+shift,-155.0)*when(t,.002,.004,.037)
+				out += .19*sweep(t,216.0,-375.0)*when(t,.001,.002,.021)
+				out += pressure_crack(t,.0068)*.25 + warm*.30*when(t,0.0,.001,.012)
+				out += sweep(t-.058,81.0,-98.0)*when(t,.058,.006,.031)*.19
 			&"automatic":
 				# Hard narrow rifle bark: very fast crack and short metal cycling, no bloom.
 				out = (air*.81+snap*.53)*when(t,0.0,.0004,.015)+warm*.46*when(t,.002,.001,.023)
@@ -79,11 +93,14 @@ static func sample(cue: StringName, take: int=0) -> AudioStreamWAV:
 				out += (snap*.64+middle*.39)*when(t,.012,.0005,.006)
 				out += chime(t,.031,772.0+shift*6.0,.008)*.19+snap*.51*when(t,.035,.0007,.007)
 			&"long":
-				# Sharp dry leading edge followed by low chamber slam and two distant echoes.
-				out = (air*.99+snap*.78)*when(t,0.0,.0005,.018)
-				out += sweep(t,142.0+shift,-195.0)*when(t,.004,.002,.068)*.61 + warm*.72*when(t,.01,.008,.098)
-				out += warm*.42*when(t,.13,.013,.063)+air*.28*when(t,.137,.002,.028)
-				out += warm*.36*when(t,.258,.013,.095)+air*.16*when(t,.326,.01,.082)
+				# Farline leads with a short pressure crack, followed by a distinct
+				# upper-mid steel resonance and two separated distant reflections.
+				out = pressure_crack(t,.00235)*.95 + pressure_crack(t-.0036,.0016)*.30
+				out += chime(t,.0028,2067.0+shift*4.0,.013)*.32
+				out += chime(t,.0075,814.0+shift,.041)*.36 + chime(t,.0054,1193.0,.025)*.15
+				out += air*.24*when(t,0.0,.0007,.004)
+				out += pressure_crack(t-.138,.0085)*.32 + chime(t,.139,630.0,.041)*.23
+				out += pressure_crack(t-.259,.012)*.19 + chime(t,.26,423.0,.055)*.18
 			&"minigun":
 				out = (air*.66+snap*.59)*when(t,0.0,.0004,.019)
 				out += sweep(t,276.0+shift,-1080.0)*when(t,.004,.001,.023)*.32
@@ -118,8 +135,12 @@ static func sample(cue: StringName, take: int=0) -> AudioStreamWAV:
 				out = air*.44*when(t,0.0,.007,.034)+warm*.49*when(t,.027,.002,.028)+snap*.52*when(t,.025,.001,.012)
 				out += chime(t,.027,371.0,.029)*.28 + chime(t,.049,878.0,.035)*.114
 			&"pump":
-				out = air*.72*when(t,.004,.022,.054)+chime(t,.04,508.0,.033)*.26+snap*.44*when(t,.04,.001,.018)
-				out += air*.58*when(t,.11,.016,.05)+chime(t,.151,827.0,.043)*.19+warm*.63*when(t,.153,.002,.034)
+				# Two separate mechanical hard stops around a short sliding scrape.
+				out = pressure_crack(t-.011,.006)*.28 + chime(t,.014,397.0,.035)*.34
+				out += air*.26*when(t,.029,.015,.041)*(.65+.35*sin(TAU*84.0*t))
+				out += chime(t,.068,787.0,.025)*.14 + warm*.31*when(t,.074,.005,.029)
+				out += pressure_crack(t-.144,.004)*.41 + chime(t,.146,676.0,.041)*.28
+				out += sweep(t-.152,180.0,-460.0)*when(t,.152,.002,.039)*.28
 			&"overheat":
 				out = air*(.92+.08*sin(TAU*33.0*t))*when(t,0.0,.025,.16)
 				out += sweep(t,1210.0,-1470.0)*when(t,.043,.043,.11)*.16+warm*.24*when(t,.239,.038,.092)

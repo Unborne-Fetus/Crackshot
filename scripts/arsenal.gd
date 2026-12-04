@@ -22,6 +22,7 @@ const MELEE_DURATION: float = 1.34
 const MELEE_IMPACT: float = 0.76
 const MELEE_RECOVERY_START: float = 1.02
 const FIELD_AUDIO := preload("res://scripts/field_audio.gd")
+const WeaponHandling := preload("res://scripts/viewmodel_choreography.gd")
 const FINISHERS := preload("res://scripts/finishers.gd")
 const BLAST_RADIUS := 4.4
 const BLAST_CORE_DAMAGE := 195.0
@@ -146,6 +147,7 @@ var _melee_boot: Node3D
 var _melee_palm: Node3D
 var _grab_glove: Node3D
 var _grab_fingers: Array[Node3D] = []
+var _suit_links: Array[Node3D] = []
 var _finisher_basis := Basis.IDENTITY
 var _finisher_direction := Vector3.ZERO
 var _finisher_approach: float = 0.0
@@ -161,6 +163,8 @@ var _deadlock_queue: Array[WeakRef] = []
 var _shot_cooldowns: Array[float] = [0.0, 0.0, 0.0, 0.0]
 var _reload_remaining: float = 0.0
 var _reload_slot: int = -1
+var _reload_duration := 0.0
+var _reload_shell_count := 0
 var _equip_remaining: float = 0.0
 var _pending_fire_remaining: float = 0.0
 var _shot_pose: float = 0.0
@@ -179,6 +183,7 @@ var _models: Array[Node3D] = []
 var _viewmodel_rigs: Array[Dictionary] = []
 var _model_artist: RefCounted
 var _effects: Array[Dictionary] = []
+var _shot_visuals: Array[Dictionary] = []
 var _grenades: Array[Dictionary] = []
 var _commander_rockets: Array[Dictionary] = []
 var _commander_reward: StringName = &""
@@ -195,6 +200,9 @@ func setup(player: CharacterBody3D, camera: Camera3D) -> void:
 	if player.has_signal(&"traversal_motion"):
 		player.connect(&"traversal_motion",_play_traversal_motion)
 	_camera = camera
+	# The actor publishes the interpolated camera at its normal process
+	# priority. Resolve muzzle FX only after that camera's render pose.
+	process_priority = maxi(process_priority,player.process_priority+1)
 	_view = Node3D.new()
 	_view.name = "WeaponHands"
 	_camera.add_child(_view)
@@ -232,7 +240,7 @@ func get_status() -> Dictionary:
 	var spec: Dictionary = WEAPONS[slot]
 	var reload_progress: float = 0.0
 	if _reload_slot >= 0 and _reload_remaining > 0.0:
-		reload_progress = 1.0 - _reload_remaining / float(WEAPONS[_reload_slot]["reload"])
+		reload_progress = 1.0 - _reload_remaining / _reload_duration
 	var reward: Variant = "Warden Minigun" if _reward_active(&"minigun") else ("Siege Rocket" if _reward_active(&"rocket") else null)
 	return {"weapon": spec["name"] if reward == null else reward, "reward_weapon": reward, "magazine": magazines[slot], "capacity": spec["capacity"],
 		"reloading": _reload_remaining > 0.0, "reload_progress": reload_progress,
@@ -259,6 +267,7 @@ func reset_arsenal() -> void:
 		if is_instance_valid(r["mesh"]):
 			r["mesh"].queue_free()
 	_effects.clear()
+	_shot_visuals.clear()
 	_grenades.clear()
 	_commander_rockets.clear()
 	_auto_pressure.clear()
@@ -333,7 +342,9 @@ func reload_weapon() -> bool:
 	if not active or input_suspended or _infinite_auto() or super_remaining > 0.0 or _reload_remaining > 0.0 or magazines[slot] >= int(spec["capacity"]) or is_melee_active():
 		return false
 	_reload_slot = slot
-	_reload_remaining = float(spec["reload"])
+	_reload_shell_count = int(spec["capacity"])-magazines[slot] if slot==0 and not _reward_active(&"rocket") else 0
+	_reload_duration = float(spec["reload"])+float(maxi(0,_reload_shell_count-2))*.22
+	_reload_remaining = _reload_duration
 	_play_sound(&"reload", 1.0, -16.0)
 	return true
 
@@ -377,12 +388,17 @@ func tick_timers(delta: float) -> void:
 		var before_reload := _reload_remaining
 		_reload_remaining = maxf(_reload_remaining - delta, 0.0)
 		if _reload_slot>=0:
-			var full := float(WEAPONS[_reload_slot]["reload"])
-			if _reload_slot==0 and before_reload>full*0.648 and _reload_remaining<=full*0.648:
-				_play_sound(&"shell_seat",1.06,-18.0)
-			var seat := full*float([0.43,0.34,0.37,0.31][_reload_slot])
-			if before_reload>seat and _reload_remaining<=seat:
-				_play_sound(&"seat",1.20 if _reload_slot==PISTOL_SLOT else 0.90,-16.0)
+			var full := _reload_duration
+			if _reload_shell_count>0 and _reload_slot==0:
+				for i in _reload_shell_count:
+					var seat := full*(1.0-WeaponHandling.shell_seat_phase(i,_reload_shell_count))
+					if before_reload>seat and _reload_remaining<=seat:
+						# Alternate the impact variant, not the number of seated rounds.
+						_play_sound(&"shell_seat" if i%2==0 else &"seat",1.06 if i%2==0 else .90,-18.0)
+			else:
+				var seat := full*float([0.43,0.34,0.37,0.31][_reload_slot])
+				if before_reload>seat and _reload_remaining<=seat:
+					_play_sound(&"seat",1.20 if _reload_slot==PISTOL_SLOT else 0.90,-16.0)
 			var close := full*float([0.05,0.085,0.105,0.062][_reload_slot])
 			if before_reload>close and _reload_remaining<=close:
 				_play_sound(&"close_action",0.82 if _reload_slot==3 else 1.03,-18.0)
@@ -524,11 +540,11 @@ func _process(delta: float) -> void:
 	if is_melee_active():
 		melee_lower = smoothstep(0.0, 0.085, _melee_elapsed) * (1.0 - smoothstep(MELEE_RECOVERY_START, MELEE_DURATION, _melee_elapsed))
 	_grenade_stow = move_toward(_grenade_stow, 1.0 if is_grenade_prepared() else 0.0, delta * 9.0)
-	var stock_sweep := _melee_elapsed<MELEE_DURATION and _finisher_style in [FINISHERS.STOCK, FINISHERS.RAIL_SHOVE]
+	var stock_sweep := _melee_elapsed<MELEE_DURATION and FINISHERS.uses_weapon(_finisher_style)
 	var equip := 1.0-smoothstep(0.0,1.0,1.0-clampf(_equip_remaining/0.13,0.0,1.0))
 	var dip: float = (0.0 if stock_sweep else equip*0.24 + melee_lower * 0.52) + smoothstep(0.0, 1.0, _grenade_stow) * 0.26
 	var loading: bool = _reload_remaining > 0.0 and _reload_slot == slot
-	var reload_fraction: float = 1.0 - _reload_remaining / float(WEAPONS[slot]["reload"]) if loading else 0.0
+	var reload_fraction: float = 1.0 - _reload_remaining / _reload_duration if loading else 0.0
 	var hands_working := _handling_reload(slot,reload_fraction) if loading else Vector3.ZERO
 	var target_super: float = 1.0 if super_remaining > 0.0 else 0.0
 	var form_time: float = SUPER_DEPLOY_TIME if target_super > 0.0 else SUPER_REVERT_TIME
@@ -538,7 +554,7 @@ func _process(delta: float) -> void:
 	var chest: float = smoothstep(0.0, 1.0, _sprint_blend)
 	if _viewmodel_rigs.size() > slot:
 		var rig: Dictionary = _viewmodel_rigs[slot]
-		_model_artist.apply_pose(rig,reload_fraction,loading,_shot_pose,1.0-clampf(_equip_remaining/0.13,0.0,1.0))
+		_model_artist.apply_pose(rig,reload_fraction,loading,_shot_pose,1.0-clampf(_equip_remaining/0.13,0.0,1.0),maxi(1,_reload_shell_count))
 		_barrel_end.position = _model_artist.apply_form(rig, _reward_form(), _shot_pose)
 		if slot==0 and not loading and not _reward_active(&"rocket") and not is_super_handling() and _shotgun_pump_remaining>0.0:
 			_model_artist.apply_pump(rig,1.0-_shotgun_pump_remaining/SHOTGUN_PUMP_TIME)
@@ -577,6 +593,15 @@ func _process(delta: float) -> void:
 	_apply_finisher_hands()
 	_update_utility_hand(delta)
 	_apply_climb_hands(delta)
+	_align_reward_muzzle()
+	_flush_shot_visuals()
+	_view.visible = _weapon_visible()
+	_update_suit_links()
+
+func _weapon_visible() -> bool:
+	if is_melee_active():
+		return _melee_chain_time<=0.0 and FINISHERS.uses_weapon(_finisher_style)
+	return _breach_hand_time<=0.0 and _climb_blend<.92
 
 func _play_traversal_motion(beat: StringName, strength: float, lean: float) -> void:
 	if not active or input_suspended or is_melee_active():
@@ -844,6 +869,10 @@ func _finish_melee(keep_chain_count: bool=false) -> void:
 		_melee_boot.hide()
 	if is_instance_valid(_melee_palm):
 		_melee_palm.hide()
+	if is_instance_valid(_view):
+		_view.visible = _weapon_visible()
+	if is_instance_valid(_glove):
+		_update_suit_links()
 
 func _exit_tree() -> void:
 	_finish_melee()
@@ -1196,7 +1225,7 @@ func _fire_round(locked: Dictionary) -> bool:
 	if is_super:
 		gun_color = gun_color.lerp(Color.WHITE, 0.32)
 	var origin: Vector3 = _camera.global_position
-	var barrel: Vector3 = _barrel_end.global_position if is_instance_valid(_barrel_end) else origin
+	var visuals: Array[Dictionary] = []
 	var basis: Basis = _camera.global_basis
 	var forward: Vector3 = -basis.z
 	if not locked.is_empty():
@@ -1220,16 +1249,15 @@ func _fire_round(locked: Dictionary) -> bool:
 		if i == 0 or is_super or i % 2 == 0:
 			var line_life := 0.078 if slot==3 else (0.044 if is_super else 0.030)
 			var line_width := 0.026 if slot==3 else (0.018 if is_super else 0.009)
-			_tracer(barrel, end, gun_color, line_life, line_width)
+			visuals.append({"end":end,"life":line_life,"radius":line_width})
 	if is_super and slot == 0:
 		_collapse_arc(origin, forward, pressure_this_shot, gun_color, cues)
 	if slot!=PISTOL_SLOT:
 		_flush_combat_cues(cues,origin)
 		_report_fire(origin,float([70.0,59.0,0.0,105.0][slot]))
 	var flare := float([0.19,0.071,0.026,0.17][slot])
-	_puff(barrel, gun_color, flare+(0.07 if is_super and slot!=PISTOL_SLOT else 0.0), 0.065)
-	if slot in [0,3]:
-		_puff(barrel+forward*0.39, Color("#d4d4d1"), 0.074 if slot==3 else 0.10, 0.23, 2.0)
+	_queue_shot_visual(origin,forward,gun_color,flare+(0.07 if is_super and slot!=PISTOL_SLOT else 0.0),visuals,
+		0.074 if slot==3 else (0.10 if slot==0 else 0.0))
 	if is_instance_valid(_actor) and _actor.has_method(&"apply_weapon_recoil"):
 		var yaw_sign: float = -1.0 if _i % 2 == 0 else 1.0
 		_actor.call(&"apply_weapon_recoil", float(RECOIL_PITCH[slot]), yaw_sign * float(RECOIL_YAW[slot]))
@@ -1242,7 +1270,6 @@ func _report_fire(origin: Vector3,reach: float) -> void:
 func _fire_commander_rocket(enhanced: bool) -> bool:
 	var origin := _camera.global_position
 	var direction := -_camera.global_basis.z
-	var barrel_at := _barrel_end.global_position if is_instance_valid(_barrel_end) else origin
 	var projectile := Node3D.new()
 	projectile.name = "SiegePulse"
 	add_child(projectile)
@@ -1253,12 +1280,17 @@ func _fire_commander_rocket(enhanced: bool) -> bool:
 	_cylinder(projectile,Vector3.ZERO,0.092,0.092,0.50,casing,Vector3(PI*0.5,0,0),8)
 	_cylinder(projectile,Vector3(0,0,-0.245),0.001,0.089,0.19,core,Vector3(PI*0.5,0,0),8)
 	_cylinder(projectile,Vector3(0,0,0.26),0.10,0.10,0.065,core,Vector3(PI*0.5,0,0),8)
-	_commander_rockets.append({"mesh":projectile,"dir":direction,"remaining":1.95,"enhanced":enhanced,"origin":origin})
+	# Its position is simulated on the original eye-relative aim ray. Only
+	# the visual follows the barrel on the first few metres of the launch.
+	projectile.hide()
+	var flight := {"mesh":projectile,"dir":direction,"remaining":1.95,"enhanced":enhanced,
+		"origin":origin,"position":origin,"visual_offset":Vector3.ZERO}
+	_commander_rockets.append(flight)
+	_queue_shot_visual(origin,direction,Color("#ffc882"),.19,[],0.0,flight)
 	_shot_cooldowns[slot] = 0.84 if enhanced else 1.02
 	_shot_pose = 1.0
 	_play_sound(&"rocket",0.91,-9.0)
 	_report_fire(origin,88.0)
-	_puff(barrel_at,Color("#ffc882"),0.19,0.19,2.25)
 	if _actor.has_method(&"apply_weapon_recoil"):
 		_actor.call(&"apply_weapon_recoil",0.074,0.0)
 	return true
@@ -1270,7 +1302,7 @@ func _tick_commander_rockets(delta: float) -> void:
 		if not is_instance_valid(projectile):
 			_commander_rockets.remove_at(i)
 			continue
-		var start := projectile.global_position
+		var start: Vector3 = r["position"]
 		var finish := start + Vector3(r["dir"])*delta*75.0
 		var hit := _ray(start,finish,_exclusions(),true)
 		r["remaining"] = float(r["remaining"])-delta
@@ -1281,13 +1313,25 @@ func _tick_commander_rockets(delta: float) -> void:
 				_record_combat_cue(collider,hit["position"],cues)
 				var direct_head := _is_enemy_head(collider,int(hit.get("shape",-1)))
 				var direct_damage := (254.0 if bool(r["enhanced"]) else 220.0)
-				collider.call(&"take_damage",LETHAL_HEAD_DAMAGE if direct_head else direct_damage)
+				if collider.has_method(&"scale_projectile_hit"):
+					direct_damage = float(collider.call(&"scale_projectile_hit",direct_damage,4,direct_head))
+				elif direct_head:
+					direct_damage = LETHAL_HEAD_DAMAGE
+				collider.call(&"take_damage",direct_damage)
 			_explode(Vector3(hit["position"])+Vector3(hit["normal"])*0.055,cues,r.origin)
 		elif float(r["remaining"])>0.0:
-			projectile.global_position = finish
+			r["position"] = finish
+			_update_rocket_draw(r)
 			continue
 		projectile.queue_free()
 		_commander_rockets.remove_at(i)
+
+func _update_rocket_draw(flight: Dictionary) -> void:
+	var projectile := flight.get("mesh") as Node3D
+	if not is_instance_valid(projectile) or projectile.is_queued_for_deletion():
+		return
+	var advanced := Vector3(flight["origin"]).distance_to(Vector3(flight["position"]))
+	projectile.global_position = Vector3(flight["position"])+Vector3(flight["visual_offset"])*(1.0-smoothstep(0.0,6.0,advanced))
 
 func _try_melee_breach() -> bool:
 	if not active or input_suspended or not is_instance_valid(_camera) or not is_instance_valid(_actor) or _breach_hand_time>0.0 or is_grenade_prepared():
@@ -1380,7 +1424,9 @@ func _damage_ray(origin: Vector3, direction: Vector3, shot_range: float, damage:
 				if critical:
 					magazines[3] = int(WEAPONS[3]["capacity"])
 					_empty_notice = 0.0
-			if critical:
+			if collider.has_method(&"scale_projectile_hit"):
+				effective_damage = float(collider.call(&"scale_projectile_hit",effective_damage,role,critical))
+			elif critical:
 				effective_damage = maxf(effective_damage,LETHAL_HEAD_DAMAGE)
 			# Contact requires a real unobstructed pellet/body intersection,
 			# including an arm or head, never a radius kill or a proximity sweep.
@@ -1846,63 +1892,52 @@ func _update_utility_hand(delta: float) -> void:
 	_utility_hand.show()
 
 func _build_melee_glove() -> void:
-	_glove = Node3D.new()
-	_glove.name = "MeleeGlove"
-	_camera.add_child(_glove)
-	var dark: StandardMaterial3D = _mat(Color("#26364a"), 0.30, 0.55)
-	var armor: StandardMaterial3D = _mat(Color("#667a89"), 0.40, 0.45)
-	var light: StandardMaterial3D = _mat(Color("#96eed1"), 0.0, 0.60, 0.80)
-	_box(_glove, Vector3(0.0, -0.075, 0.097), Vector3(0.15, 0.135, 0.34), dark)
-	_box(_glove, Vector3(0.0, -0.035, -0.071), Vector3(0.19, 0.125, 0.13), armor)
-	_box(_glove, Vector3(0.0, -0.047, 0.036), Vector3(0.165, 0.118, 0.069), armor)
-	_box(_glove, Vector3(0.0, 0.039, -0.074), Vector3(0.076, 0.01, 0.061), light)
-	for finger: int in range(4):
-		var x: float = -0.068 + finger * 0.045
-		_box(_glove, Vector3(x, -0.014, -0.139), Vector3(0.038, 0.082, 0.036), armor)
-		_box(_glove, Vector3(x, 0.025, -0.152), Vector3(0.024, 0.012, 0.018), light)
-	_box(_glove, Vector3(0.091, -0.072, -0.087), Vector3(0.045, 0.083, 0.085), dark)
-	_glove.hide()
+	_glove = _model_artist.build_field_glove(_camera,"MeleeGlove",false,false).node
+	var grab: Dictionary = _model_artist.build_field_glove(_camera,"FinisherBraceHand",true,true)
+	_grab_glove = grab.node
+	_grab_fingers.assign(grab.fingers)
+	_melee_palm = _model_artist.build_field_glove(_camera,"FinisherOpenPalm",false,true).node
+	_melee_boot = _model_artist.build_field_boot(_camera)
+	for name: String in ["LeftUpperSleeve","LeftForearm","RightUpperSleeve","RightForearm","KickThigh","KickShin"]:
+		_suit_links.append(_model_artist.build_suit_link(_camera,name,_suit_links.size()%2==1,_suit_links.size()>=4))
 
-	_grab_glove = Node3D.new()
-	_grab_glove.name = "FinisherBraceHand"
-	_camera.add_child(_grab_glove)
-	_box(_grab_glove, Vector3(0, -0.069, 0.102), Vector3(0.155, 0.136, 0.323), dark)
-	_box(_grab_glove, Vector3(0, -0.030, -0.05), Vector3(0.185, 0.111, 0.137), armor)
-	_box(_grab_glove, Vector3(0, 0.027, -0.057), Vector3(0.104, 0.009, 0.056), light)
-	for finger: int in range(4):
-		var finger_joint := Node3D.new()
-		finger_joint.position = Vector3(-0.066 + float(finger) * 0.044, -0.034, -0.113)
-		_grab_glove.add_child(finger_joint)
-		_box(finger_joint, Vector3(0, 0, -0.035), Vector3(0.034, 0.051, 0.086), armor)
-		_box(finger_joint, Vector3(0, -0.026, -0.067), Vector3(0.030, 0.041, 0.028), dark)
-		_grab_fingers.append(finger_joint)
-	_box(_grab_glove, Vector3(0.10, -0.055, -0.04), Vector3(0.048, 0.064, 0.099), dark)
-	_grab_glove.hide()
+func _fit_suit_link(link: Node3D,from: Vector3,to: Vector3) -> void:
+	var span := to-from
+	if span.length_squared()<.00001:
+		link.hide()
+		return
+	var axis := span.normalized()
+	var forward := Vector3.FORWARD.slide(axis)
+	if forward.length_squared()<.01:
+		forward = Vector3.RIGHT.slide(axis)
+	var z := forward.normalized()
+	var frame := Basis(axis.cross(z).normalized(),axis,z).scaled_local(Vector3(1.0,span.length(),1.0))
+	link.transform = Transform3D(frame,(from+to)*.5)
+	link.show()
 
-	_melee_palm = Node3D.new()
-	_melee_palm.name = "FinisherOpenPalm"
-	_camera.add_child(_melee_palm)
-	_box(_melee_palm, Vector3(0, -0.069, 0.102), Vector3(0.155, 0.136, 0.323), dark)
-	_box(_melee_palm, Vector3(0, -0.03, -0.049), Vector3(0.183, 0.109, 0.139), armor)
-	_box(_melee_palm, Vector3(0, 0.027, -0.057), Vector3(0.104, 0.009, 0.056), light)
-	for i: int in range(4):
-		_box(_melee_palm, Vector3(-0.063 + float(i) * 0.042, -0.026, -0.161), Vector3(0.032, 0.047, 0.096 - absf(1.5 - float(i)) * 0.014), armor)
-	_box(_melee_palm, Vector3(-0.103, -0.05, -0.041), Vector3(0.055, 0.063, 0.105), dark).rotation.y = -0.46
-	_melee_palm.hide()
+func _connect_suit_limb(index: int,hand: Node3D,root_pos: Vector3,bend: Vector3,offset: Vector3) -> void:
+	if not is_instance_valid(hand) or not hand.is_visible_in_tree():
+		_suit_links[index].hide()
+		_suit_links[index+1].hide()
+		return
+	var wrist := _camera.to_local(hand.to_global(offset))
+	var elbow := root_pos.lerp(wrist,.54)+bend
+	_fit_suit_link(_suit_links[index],root_pos,elbow)
+	_fit_suit_link(_suit_links[index+1],elbow,wrist)
 
-	_melee_boot = Node3D.new()
-	_melee_boot.name = "FinisherArmoredBoot"
-	_camera.add_child(_melee_boot)
-	var sole := _mat(Color("#172126"), 0.0, 0.86)
-	_box(_melee_boot, Vector3(0.004, -0.045, -0.019), Vector3(0.187, 0.093, 0.348), dark)
-	_box(_melee_boot, Vector3(0.006, -0.093, -0.032), Vector3(0.208, 0.037, 0.380), sole)
-	_box(_melee_boot, Vector3(0.005, -0.033, -0.165), Vector3(0.182, 0.073, 0.097), armor).rotation.x = -0.11
-	_box(_melee_boot, Vector3(0.003, 0.007, 0.078), Vector3(0.171, 0.136, 0.172), dark).rotation.x = 0.26
-	_box(_melee_boot, Vector3(0.001, -0.036, 0.186), Vector3(0.19, 0.158, 0.32), dark).rotation.x = -0.18
-	_box(_melee_boot, Vector3(0.002, 0.045, 0.211), Vector3(0.135, 0.044, 0.222), armor).rotation.x = -0.15
-	for i: int in range(5):
-		_box(_melee_boot, Vector3(0.005, -0.114, -0.164 + float(i) * 0.062), Vector3(0.204, 0.015, 0.023), sole)
-	_melee_boot.hide()
+func _update_suit_links() -> void:
+	if _suit_links.size()!=6 or not is_instance_valid(_camera):
+		return
+	var left := _grab_glove
+	var right := _melee_palm if _melee_palm.visible else _glove
+	var wrist := Vector3(0,-.026,.19)
+	if _view.visible and not left.visible and not right.visible and _viewmodel_rigs.size()>slot and not is_grenade_prepared():
+		var rig: Dictionary = _viewmodel_rigs[slot]
+		left = rig.offhand
+		right = rig.firing
+	_connect_suit_limb(0,left,Vector3(-.28,-.64,.12),Vector3(-.14,-.13,-.040),wrist)
+	_connect_suit_limb(2,right,Vector3(.32,-.65,.14),Vector3(.12,-.13,-.055),wrist)
+	_connect_suit_limb(4,_melee_boot,Vector3(.22,-.89,.10),Vector3(.16,-.20,-.03),Vector3(0,.036,.082))
 
 func _explode(origin: Vector3,cues: Dictionary={},shooter: Vector3=Vector3.INF) -> void:
 	_play_sound(&"blast", 1.0, -11.5)
@@ -1955,6 +1990,52 @@ func _ray(from: Vector3, end: Vector3, excluded: Array[RID], catch_contact: bool
 	query.hit_from_inside = catch_contact
 	return get_world_3d().direct_space_state.intersect_ray(query)
 
+func _align_reward_muzzle() -> void:
+	if _viewmodel_rigs.size()<=slot or not (_reward_active(&"rocket") or _reward_active(&"minigun")):
+		return
+	var shell := _viewmodel_rigs[slot].get("reward_shell") as Node3D
+	if not is_instance_valid(shell):
+		return
+	# Use a fitted bore rather than the stock shotgun/auto muzzle. The
+	# minigun joint rotates, so the local bore follows its live pose.
+	var bore := Vector3(.047,0,-.263) if _reward_active(&"minigun") else Vector3(0,.052,-.534)
+	_barrel_end.position = _view.to_local(shell.to_global(bore))
+
+func _queue_shot_visual(origin: Vector3, aim: Vector3, tint: Color, flare: float,
+		lines: Array[Dictionary], smoke: float, rocket: Dictionary = {}) -> void:
+	_shot_visuals.append({"aim":aim,"tint":tint,"flare":flare,"lines":lines,
+		"smoke":smoke,"rocket":rocket,"slot":slot,"reward":_commander_reward,
+		"fallback":_barrel_end.global_position if is_instance_valid(_barrel_end) else origin})
+
+func _flush_shot_visuals() -> void:
+	if _shot_visuals.is_empty() or not is_instance_valid(_barrel_end):
+		return
+	var muzzle := _barrel_end.global_position
+	for shot: Dictionary in _shot_visuals:
+		# A gun swapped between the physics tick and this rendered frame
+		# shouldn't flash from the incoming weapon.
+		var same_weapon: bool = int(shot["slot"])==slot and shot["reward"]==_commander_reward
+		var at: Vector3 = muzzle if same_weapon else shot["fallback"]
+		var aim: Vector3 = shot["aim"]
+		for line: Dictionary in shot["lines"]:
+			var end: Vector3 = line["end"]
+			# Point-blank impacts can sit closer than the model's muzzle.
+			# Never draw a backwards tracer through the viewmodel.
+			if (end-at).dot(aim)>0.025:
+				_tracer(at,end,shot["tint"],line["life"],line["radius"])
+		var flight: Dictionary = shot["rocket"]
+		if not flight.is_empty() and is_instance_valid(flight.get("mesh")):
+			var mesh: Node3D = flight["mesh"]
+			if not mesh.is_queued_for_deletion():
+				flight["visual_offset"] = at-Vector3(flight["origin"])
+				_update_rocket_draw(flight)
+				mesh.show()
+		if same_weapon:
+			_puff(Vector3.ZERO,shot["tint"],shot["flare"],.058,0.0,_barrel_end)
+		if float(shot["smoke"])>0.0:
+			_puff(at+aim*.39,Color("#d4d4d1"),shot["smoke"],.23,2.0)
+	_shot_visuals.clear()
+
 func _tracer(from: Vector3, end: Vector3, tint: Color, life: float, radius: float) -> void:
 	var direction: Vector3 = end - from
 	if direction.length_squared() < 0.001:
@@ -1967,12 +2048,14 @@ func _tracer(from: Vector3, end: Vector3, tint: Color, life: float, radius: floa
 	geometry.radial_segments = 5
 	mesh_instance.mesh = geometry
 	mesh_instance.material_override = _mat(tint, 0.0, 0.5, 2.1)
+	mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mesh_instance.name = "ShotTracer"
 	add_child(mesh_instance)
 	var basis := Basis(Quaternion(Vector3.UP, direction.normalized()))
 	mesh_instance.global_transform = Transform3D(basis, (end + from) * 0.5)
 	_effects.append({"mesh": mesh_instance, "life": life, "total": life, "grow": 0.0})
 
-func _puff(at: Vector3, tint: Color, radius: float, life: float, grow: float = 1.0) -> void:
+func _puff(at: Vector3, tint: Color, radius: float, life: float, grow: float = 1.0, mount: Node3D = null) -> void:
 	var mesh_instance := MeshInstance3D.new()
 	var geometry := SphereMesh.new()
 	geometry.radius = radius
@@ -1982,8 +2065,13 @@ func _puff(at: Vector3, tint: Color, radius: float, life: float, grow: float = 1
 	mesh_instance.mesh = geometry
 	mesh_instance.material_override = _mat(tint, 0.0, 0.8, 1.8)
 	mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(mesh_instance)
-	mesh_instance.global_position = at
+	if is_instance_valid(mount):
+		mesh_instance.name = "MuzzleFlash"
+		mount.add_child(mesh_instance)
+		mesh_instance.position = at
+	else:
+		add_child(mesh_instance)
+		mesh_instance.global_position = at
 	_effects.append({"mesh": mesh_instance, "life": life, "total": life, "grow": grow})
 
 func _tick_effects(delta: float) -> void:
@@ -2042,6 +2130,7 @@ func _show_slot() -> void:
 		_models[idx].visible = idx == slot
 	if _viewmodel_rigs.size() > slot:
 		_barrel_end.position = _model_artist.apply_form(_viewmodel_rigs[slot], _reward_form(), _shot_pose)
+		_align_reward_muzzle()
 
 func _build_viewmodels() -> void:
 	_model_artist = Viewmodels.new()

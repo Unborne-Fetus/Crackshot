@@ -116,27 +116,34 @@ static func sweep(rig: Dictionary,t: float) -> void:
 			hand.position = grab.lerp(mobile.transform*relative,grasp).lerp(hand_home,release)
 			hand.rotation = reload_hand.lerp(Vector3(.16,.29,-1.3),grasp).lerp(HOME,release)
 
-static func shell_feed(rig: Dictionary,t: float) -> void:
+const SHELL_START := .18
+const SHELL_END := .65
+
+static func shell_seat_phase(index: int,count: int) -> float:
+	return lerpf(SHELL_START,SHELL_END,(float(index)+.74)/float(maxi(1,count)))
+
+static func shell_feed(rig: Dictionary,t: float,count: int) -> void:
 	var moving: Node3D = rig["action"]
 	var feed: Node3D = rig["feed"]
 	var hand: Node3D = rig["offhand"]
 	var home: Vector3 = rig["feed_home"]
 	var rest: Vector3 = rig["hand_rest"]
 	var low := Vector3(-.21,-.37,-.072)
-	if t<.18:
-		hand.position = rest.lerp(low,smoothstep(.02,.18,t))
-	elif t<.65:
-		# Two authored reaches: the second shell comes in more nearly straight,
-		# after dropping the empty palm to the carrier between them.
-		var second := t>=.413
-		var p := inverse_lerp(.413 if second else .18,.65 if second else .413,t)
+	if t<SHELL_START:
+		hand.position = rest.lerp(low,smoothstep(.02,SHELL_START,t))
+	elif t<SHELL_END:
+		# Each crossing represents one actual missing shell; the same prop is
+		# re-used only after it clears the palm at the loading port.
+		var cycle := inverse_lerp(SHELL_START,SHELL_END,t)*float(maxi(1,count))
+		var second := floori(cycle)%2==1
+		var p := fposmod(cycle,1.0)
 		var insert := smoothstep(.08,.74,p)
 		var away := smoothstep(.74,.98,p)
 		var entry := low+Vector3(.055,.025,-.078 if second else .038)
 		var port := home+Vector3(0,-.013,.015)
 		feed.position = entry.lerp(port,smoothstep(.02,.53,p)).lerp(home,smoothstep(.53,.74,p))
 		feed.rotation = Vector3(.68,-.33 if second else .54,-.10)*(1.0-insert)
-		feed.visible = p<.78
+		feed.visible = p<.74
 		var touch := feed.transform*Vector3(-.045,-.025,.031)
 		hand.position = low.lerp(touch,smoothstep(.0,.17,p)).lerp(low,away)
 		hand.rotation = HOME.lerp(Vector3(.96,.12,-.75),insert*(1.0-away))
@@ -148,7 +155,7 @@ static func shell_feed(rig: Dictionary,t: float) -> void:
 		hand.position = low.lerp(rest+travel,reach)
 		hand.rotation = HOME + Vector3(.21,.06,-.10)*pump
 
-static func settle_rig(rig: Dictionary,t: float,equip_progress: float,shot: float,reloading: bool) -> void:
+static func settle_rig(rig: Dictionary,t: float,equip_progress: float,shot: float,reloading: bool,shell_count: int) -> void:
 	var role: int = rig["role"]
 	var firing: Node3D = rig["firing"]
 	var right_rest: Vector3 = rig["firing_rest"]
@@ -158,7 +165,10 @@ static func settle_rig(rig: Dictionary,t: float,equip_progress: float,shot: floa
 		# Present the loading interface to camera, with a small reaction to the
 		# firm seating beat. The firing hand supports the same persistent chassis.
 		var expose := window(t,.025,.18,.61 if role==0 else .67,.90)
-		var thump := window(t,.28,.335,.35,.403)+window(t,.53,.58,.594,.645) if role==0 else window(t,.56,.64,.68,.75)
+		var thump := window(t,.56,.64,.68,.75)
+		if role==0:
+			var cycle := inverse_lerp(SHELL_START,SHELL_END,t)*float(maxi(1,shell_count))
+			thump = window(fposmod(cycle,1.0),.55,.74,.76,.93) if t>=SHELL_START and t<SHELL_END else 0.0
 		pitch = expose*(-.17 if role==0 else -.09)+thump*.074
 		roll = expose*[-.41,-.33,-.26,-.49][role]+thump*.07
 		rig["handling_at"] = Vector3(-.027,.019,-.027)*expose

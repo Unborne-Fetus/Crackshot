@@ -49,11 +49,11 @@ func power(clip: AudioStreamWAV, from_seconds: float, until_seconds: float) -> f
 		count += 1
 	return energy/maxi(1,count)
 
-func color_ratio(clip: AudioStreamWAV) -> float:
+func color_ratio(clip: AudioStreamWAV, from_seconds: float = 0.0, until_seconds: float = .125) -> float:
 	var level := 0.0
 	var derivative := 0.0
 	var previous := 0.0
-	for i in range(mini(clip.data.size()/2,3000)):
+	for i in range(floori(from_seconds*clip.mix_rate),mini(clip.data.size()/2,floori(until_seconds*clip.mix_rate))):
 		var value := clip.data.decode_s16(i*2)/32768.0
 		level += value*value
 		derivative += pow(value-previous,2.0)
@@ -111,6 +111,12 @@ func _listen_to_fired_rounds() -> void:
 	check(pivot!=null and shot!=null and pivot.stream!=shot.stream and pivot.volume_db<shot.volume_db,"suppressed pistol has its own quiet audio, not a pitched shotgun")
 	check(materials()==[&"hit_grit"],"terrain impact replaces steel ring with a dust cue")
 	grit_wall.queue_free()
+	gun.select_weapon(3)
+	gun._equip_remaining=0.0
+	check(gun.fire_weapon(),"real Farline fire accepted")
+	var sniper: AudioStreamPlayer = gun._sound.get_node_or_null("long")
+	check(sniper!=null and sniper.stream==Sounds.sample(&"long") and sniper.stream!=shot.stream,
+		"the Farline live fire uses its own crack/echo clip rather than the shotgun clip")
 	gun.play_menu_tone()
 	var menu: AudioStreamPlayer = gun._sound.get_node_or_null("menu")
 	check(menu!=null and menu.stream==Sounds.sample(&"menu"),"buttons use a tonal interface cue rather than a percussion asset")
@@ -139,7 +145,7 @@ func _run() -> void:
 	root.add_child(gun)
 	gun.setup(player,player.camera)
 	gun._build_audio(true)
-	gun.magazines[0] = 1
+	gun.magazines[0] = 6
 	check(gun.reload_weapon() and gun._sound.get_node_or_null("reload")!=null,"actual reload creates release voice")
 	gun.tick_timers(float(gun.WEAPONS[0]["reload"])*0.68)
 	check(gun._sound.get_node_or_null("shell_seat")!=null and gun._sound.get_node_or_null("seat")!=null and gun._sound.get_node_or_null("close_action")==null,"seat voice follows release without early action close")
@@ -170,6 +176,10 @@ func _run() -> void:
 	var sandy: AudioStreamWAV = Sounds.sample(&"hit_grit")
 	check(power(long,.19,.33)>0.0004 and is_zero_approx(power(pistol,.19,.33)),"Farline echoes out into the field; the suppressed pistol ends dry")
 	check(color_ratio(auto)>color_ratio(scatter)*1.4,"Gridline has a crisp transient and Breakbeam a lower, heavier body")
+	check(color_ratio(long,.006,.072)>color_ratio(scatter,.006,.072)*4.0,"the rifle's brighter upper-mid report is spectrally distinct from the shotgun's low blast")
+	check(power(scatter,.010,.075)>power(scatter,.105,.185)*10.0,"shotgun energy stays in its short close thump, not a sandy tail")
+	check(power(long,.139,.166)>power(long,.102,.134)*4.0 and power(long,.262,.294)>power(long,.218,.254)*2.0,"rifle tail contains two audible pulses separated by quieter intervals instead of constant grit")
+	check(power(long,.25,.31)>0.00015 and is_zero_approx(power(scatter,.25,.31)),"Farline reflects after Breakbeam has gone completely dry")
 	check(power(metallic,.15,.24)>power(sandy,.15,.24)*4.0,"metal rings after the analogous dust burst has faded")
 	check(Sounds.sample(&"grit",2)==Sounds.sample(&"grit",2) and Sounds.sample(&"grit",1).data!=Sounds.sample(&"grit",2).data,"material takes are cached and have independent textures")
 	var bytes := 0

@@ -26,6 +26,11 @@ func _run() -> void:
 	_check(is_equal_approx(level._key_light.light_energy, 0.76) and not level._atmosphere.fog_enabled,
 		"interior restores trusted light and fog settings")
 	var world: Node3D = level.open_world
+	var finish := level.mats["floor"] as ShaderMaterial
+	var station_finish := world.base._materials[&"deck"] as ShaderMaterial
+	_check(finish != null and station_finish != null and finish.shader==station_finish.shader and
+		(level.mats["concrete"] as ShaderMaterial).shader==finish.shader,
+		"Meridian atrium, room floors and walls share one architectural shader")
 	for key in [&"stone_albedo",&"ash_albedo"]:
 		var art := world._terrain_mat.get_shader_parameter(key) as Texture2D
 		_check(art != null and art.get_width()==512 and art.get_image().has_mipmaps(),
@@ -69,6 +74,7 @@ func _run() -> void:
 			var ceiling := world.get_world_3d().direct_space_state.intersect_ray(up)
 			_check(not ceiling.is_empty() and ceiling.collider == node,"arch crown has fitted collision")
 	await _check_terrain_stitch(world)
+	_check_horizon_ownership(world)
 	_check_optic_proxy_and_road(world)
 	# Additional tunnel details remain instanced and don't add invisible constraints.
 	var land := Landscape.new()
@@ -103,16 +109,42 @@ func _check_terrain_stitch(world: Node3D) -> void:
 	stitch.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var count: int = world._stitch_coarse_cell(stitch,start,start,Vector2.ONE*World.CELL/World.COARSE_RESOLUTION,
 		[true,false,false,false],0)
-	var rim: PackedVector3Array = stitch.commit().surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
-	_check(count>24 and count<140,"stitched horizon costs only a bounded strip of triangles")
+	var rim_arrays: Array = stitch.commit().surface_get_arrays(0)
+	var rim: PackedVector3Array = rim_arrays[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = rim_arrays[Mesh.ARRAY_NORMAL]
+	_check(count>96 and count<=192,"stitched horizon costs only a bounded strip of triangles")
 	for i in width:
 		var expected: Vector3 = right_mesh[Mesh.ARRAY_VERTEX][i*width]
 		var found := false
-		for v: Vector3 in rim:
-			if v.distance_to(expected)<.001:
-				found = true
+		for sample in rim.size():
+			if rim[sample].distance_to(expected)<.001:
+				found = normals[sample].dot(right_mesh[Mesh.ARRAY_NORMAL][i*width])>.999
 				break
-		_check(found,"horizon transition meets fine vertex %d exactly"%i)
+		_check(found,"horizon transition meets fine vertex and shading %d exactly"%i)
+
+func _check_horizon_ownership(world: Node3D) -> void:
+	var cell: Vector2i = world._cell(World.HUB_MAP+Vector2(2540.0,815.0))
+	var group: Vector2i = world._coarse_key(cell)
+	var start: Vector2 = world._origin(group*World.COARSE_GROUP_SIZE)
+	var offset: Vector2 = world._origin(cell)-start
+	world._build_coarse(group)
+	_check(_horizon_faces_at(world._coarse[group].mesh,offset), "unloaded tile is painted by the horizon")
+	world._ensure_chunk(cell)
+	world._flush_detail_transitions()
+	_check(not _horizon_faces_at(world._coarse[group].mesh,offset),
+		"scope/detailed tile and horizon never own the same ground after the transition")
+	world._forget_chunk(cell)
+	world._flush_detail_transitions()
+	_check(_horizon_faces_at(world._coarse[group].mesh,offset), "unloading detail immediately restores the horizon")
+
+func _horizon_faces_at(mesh: Mesh, offset: Vector2) -> bool:
+	if mesh==null:
+		return false
+	for vertex: Vector3 in mesh.get_faces():
+		var at := Vector2(vertex.x,-vertex.z)-offset
+		if at.x>.05 and at.y>.05 and at.x<World.CELL-.05 and at.y<World.CELL-.05:
+			return true
+	return false
 
 func _check_optic_proxy_and_road(world: Node3D) -> void:
 	var key: Vector2i = world._cell(World.HUB_MAP+Vector2(-960.0,-58.0))

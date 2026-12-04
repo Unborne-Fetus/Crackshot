@@ -19,6 +19,7 @@ var _gauntlet: StandardMaterial3D
 var _gasket: StandardMaterial3D
 var _suit_ink: StandardMaterial3D
 var _weave: StandardMaterial3D
+var _field_ink: StandardMaterial3D
 
 func _init() -> void:
 	_grain = _pattern(0)
@@ -35,6 +36,7 @@ func _init() -> void:
 	_gasket = _material(Color("#1a252c"), 0.13, 0.83, _grip)
 	_suit_ink = _material(Color("#c6d5c5"), 0.20, 0.69)
 	_weave = _material(Color("#222e39"), 0.05, 0.86, _grip)
+	_field_ink = _material(Color("#86c6bb"), .13, .59, null, .26)
 
 func build(index: int, weapon_name: String, accent: Color) -> Dictionary:
 	var gun := Node3D.new()
@@ -52,7 +54,7 @@ func build(index: int, weapon_name: String, accent: Color) -> Dictionary:
 	if index == 2:
 		right_hand.position = Vector3(0.046, -0.105, 0.073)
 	_hand_shape(right_hand, false)
-	_add_suit_cuff(right_hand,false,accent_mat)
+	_add_suit_cuff(right_hand,false,_field_ink)
 	var left_hand := _pivot(gun, rig["hand_rest"], "SupportGlove")
 	if index == 2:
 		# Open support palm tucks under the firing hand, with thumb along the
@@ -63,7 +65,7 @@ func build(index: int, weapon_name: String, accent: Color) -> Dictionary:
 		_pistol_support_shape(left_hand)
 	else:
 		_hand_shape(left_hand, true)
-	_add_suit_cuff(left_hand,true,accent_mat)
+	_add_suit_cuff(left_hand,true,_field_ink)
 	rig.merge(_install_conversion(index, chassis, accent, accent_mat, rig))
 	rig.merge({"model":gun,"chassis":chassis,"offhand":left_hand,"role":index,
 		"firing":right_hand,"firing_rest":right_hand.position})
@@ -74,7 +76,7 @@ func build(index: int, weapon_name: String, accent: Color) -> Dictionary:
 	return rig
 
 ## Called each frame, always restoring rest transforms after interruption or swap.
-func apply_pose(rig: Dictionary, progress: float, reloading: bool, shot_pose: float, equip_progress: float=1.0) -> void:
+func apply_pose(rig: Dictionary, progress: float, reloading: bool, shot_pose: float, equip_progress: float=1.0,shell_count: int=2) -> void:
 	rig["reload_pose"] = reloading
 	var moving: Node3D = rig["action"]
 	var hand: Node3D = rig["offhand"]
@@ -91,12 +93,12 @@ func apply_pose(rig: Dictionary, progress: float, reloading: bool, shot_pose: fl
 	hand.rotation = Vector3(0.28, -0.06, -0.48)
 	hand.visible = reloading or bool(rig["foregrip"])
 	var t := clampf(progress,0.0,1.0)
-	Handling.settle_rig(rig,t,equip_progress,shot_pose,reloading)
+	Handling.settle_rig(rig,t,equip_progress,shot_pose,reloading,shell_count)
 	if not reloading:
 		moving.position.z += pow(clampf(shot_pose,0.0,1.0),1.7)*float(rig["recoil_move"])
 		return
 	if bool(rig["shell"]):
-		Handling.shell_feed(rig,t)
+		Handling.shell_feed(rig,t,shell_count)
 	else:
 		Handling.sweep(rig,t)
 
@@ -475,6 +477,52 @@ func _add_weapon_trim(chassis: Node3D,index: int,ink: Material) -> void:
 				_hull(service,Vector3(side*0.068,0.163,-0.188),Vector3(0.004,0.007,0.018),ink)
 			for n in 4:
 				_hull(service,Vector3(0,0.060,-0.484-n*0.042),Vector3(0.070,0.018,0.014),_edge)
+
+## The gun, finisher and climbing rigs are differently posed copies of
+## the same suit. Keep the actual glove, armor, textile, and ink shared.
+func build_field_glove(parent: Node3D,label: String,left: bool,open: bool) -> Dictionary:
+	var glove := _pivot(parent,Vector3.ZERO,label)
+	var fingers: Array[Node3D] = []
+	if open:
+		var side := -1.0 if left else 1.0
+		_hull(glove,Vector3(side*.017,-.011,.093),Vector3(.125,.110,.204),_sleeve,Vector3(-.20,0,side*.17))
+		_hull(glove,Vector3.ZERO,Vector3(.110,.094,.122),_glove)
+		_hull(glove,Vector3(0,.047,.009),Vector3(.093,.015,.082),_black)
+		for i in 4:
+			var finger := _pivot(glove,Vector3(-.039+.026*i,.003,-.052),"Finger%d"%i)
+			_hull(finger,Vector3(0,0,-.035),Vector3(.023,.030,.076-absf(float(i)-1.5)*.009),_glove)
+			_hull(finger,Vector3(0,.004,-.068),Vector3(.022,.027,.024),_gasket)
+			fingers.append(finger)
+		_hull(glove,Vector3(side*.057,.007,-.018),Vector3(.038,.040,.066),_glove,Vector3(.28,side*.36,0))
+	else:
+		_hand_shape(glove,left)
+	_add_suit_cuff(glove,left,_field_ink)
+	glove.hide()
+	return {"node":glove,"fingers":fingers}
+
+func build_field_boot(parent: Node3D) -> Node3D:
+	var boot := _pivot(parent,Vector3.ZERO,"FinisherArmoredBoot")
+	_hull(boot,Vector3(0,-.042,-.021),Vector3(.157,.087,.271),_weave)
+	_hull(boot,Vector3(0,-.093,-.032),Vector3(.175,.036,.297),_black)
+	_hull(boot,Vector3(0,-.019,-.103),Vector3(.150,.064,.100),_gauntlet,Vector3(-.11,0,0))
+	_hull(boot,Vector3(0,.009,.077),Vector3(.132,.135,.148),_gasket)
+	_hull(boot,Vector3(0,.044,.057),Vector3(.100,.049,.078),_gauntlet,Vector3(.14,0,0))
+	for i in 5:
+		_hull(boot,Vector3(0,-.113,-.146+float(i)*.049),Vector3(.174,.013,.020),_recess)
+	boot.hide()
+	return boot
+
+func build_suit_link(parent: Node3D,label: String,lower: bool,leg: bool) -> Node3D:
+	var link := _pivot(parent,Vector3.ZERO,label)
+	var width := .128 if leg else .089
+	# Unit-length skin; posing changes only its span between joints.
+	_hull(link,Vector3.ZERO,Vector3(width,1.07,width*.90),_weave)
+	_hull(link,Vector3(0,-.15,0),Vector3(width*1.03,.095,width*.91),_gasket)
+	_hull(link,Vector3(0,.17,-width*.38),Vector3(width*.73,.47,width*.29),_gauntlet,Vector3(0,.08,0))
+	if lower:
+		_hull(link,Vector3(0,.32,-width*.41),Vector3(width*.42,.084,width*.19),_suit_ink)
+	link.hide()
+	return link
 
 func _pistol_support_shape(hand: Node3D) -> void:
 	_hull(hand, Vector3(-0.026, -0.015, 0.089), Vector3(0.102, 0.092, 0.181), _sleeve, Vector3(-0.18, 0, -0.22))

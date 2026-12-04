@@ -52,7 +52,7 @@ func _run() -> void:
 		sample(arsenal,.14)
 		var capacity: int = Arsenal.WEAPONS[slot].capacity
 		var length: float = Arsenal.WEAPONS[slot].reload
-		arsenal.magazines[slot] = capacity-3
+		arsenal.magazines[slot] = capacity-2
 		expect(arsenal.reload_weapon(),"real reload input from a depleted role %d"%slot)
 		var rig: Dictionary = arsenal._viewmodel_rigs[slot]
 		var model: Node3D = rig["model"]
@@ -61,7 +61,7 @@ func _run() -> void:
 		var action: Node3D = rig["action"]
 		sample(arsenal,length*.31)
 		expect(feed.visible and not feed.position.is_equal_approx(Vector3(rig["feed_home"])) and model.rotation.z<-.15,"weapon presents loading interface with old feed or loose shell visible")
-		expect(arsenal.magazines[slot]==capacity-3,"pose never refills rounds early")
+		expect(arsenal.magazines[slot]==capacity-2,"pose never refills rounds early")
 		if slot==0:
 			sample(arsenal,length*.095)
 			expect(not feed.visible,"first shell disappears in port before the second pickup")

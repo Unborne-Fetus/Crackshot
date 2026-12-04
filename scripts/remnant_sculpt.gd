@@ -1,13 +1,13 @@
 extends RefCounted
 ## Reusable low-poly lofts follow the combat rig. Every solid part is batched
 ## in its owning joint. Per-enemy materials remain independent for damage cues.
-const HIDE := Color("#362b35")
-const BONE := Color("#bb9b73")
-const EDGE := Color("#69534e")
+const HIDE := Color("#514857")
+const BONE := Color("#d0b897")
+const EDGE := Color("#826758")
 const RIM := Color("#d3a77b")
 const SHAFT := Color("#181d27")
 const CREST := Color("#c3b2a0")
-const ROLES := [Color("#648a94"), Color("#af6758"), Color("#7a6990")]
+const ROLES := [Color("#72adb4"), Color("#c4815d"), Color("#9780b6")]
 static var _cache: Dictionary = {}
 
 static func part(parent: Node3D, key: String, shape: int, side: float, paint: Material, coarse := false) -> MeshInstance3D:
@@ -16,7 +16,6 @@ static func part(parent: Node3D, key: String, shape: int, side: float, paint: Ma
 		var surface := SurfaceTool.new()
 		surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 		_draw(surface,key,shape,side,coarse)
-		surface.generate_normals()
 		surface.index()
 		_cache[stamp] = surface.commit()
 	var piece := MeshInstance3D.new()
@@ -33,7 +32,7 @@ static func _draw(s: SurfaceTool, key: String, shape: int, side: float, coarse: 
 		"ThoraxCarapace":
 			# These are predatory floaters, not armored bipeds. The upper mantle is
 			# a single broad shield suspended over a tapered, flexible underbody.
-			var breadth: float = [0.91,1.04,1.20][shape]
+			var breadth: float = [0.82,1.02,1.17][shape]
 			_loft(s,[Vector4(-.23,.082,.058,.119),Vector4(-.15,.142,.098,.093),Vector4(-.045,.184,.126,.053),Vector4(.11,.235,.164,.031),Vector4(.255,.286,.179,.001),Vector4(.385,.247,.162,.008),Vector4(.448,.104,.103,.052)],Vector3.ZERO,Vector3(breadth,1,1),Vector3(-.075,0,0),HIDE,12,11)
 			_loft(s,[Vector4(-.12,.038,.045,.0),Vector4(-.065,.122,.069,.026),Vector4(.055,.183,.077,.031),Vector4(.16,.228,.092,.039),Vector4(.26,.150,.056,.046),Vector4(.317,.053,.030,.049)],Vector3(0,.091,-.144),Vector3(breadth,1,1.03),Vector3(-.13,0,0),dye.darkened(.23),10,32)
 			# Joined gill folds, interrupted by the colored armor rather than
@@ -46,6 +45,20 @@ static func _draw(s: SurfaceTool, key: String, shape: int, side: float, coarse: 
 				_keel(s,Vector3(flank*.064,.282,.11),Vector3(flank*.185,.350,.151),
 					Vector3(flank*(.25+crest_extent),.274+crest_extent,.226),Vector3(.010,-.09,.066),.028,dye.lerp(EDGE,.31),31+int(flank))
 			_shell(s,Vector3(0,.307,.161),Vector3(.148,.153,.119),Vector3(-.35,0,0),dye.lerp(SHAFT,.26),9)
+			# Sternum and overlapping ribs are part of the same mesh, not
+			# bolted-on trinkets. Open pockets between the ribs break the front up.
+			var breast: Color = BONE.lerp(dye,.30 if shape==2 else .49)
+			_loft(s,[Vector4(-.19,.023,.020,.043),Vector4(-.116,.047,.040,.022),Vector4(-.009,.070,.051,-.003),
+				Vector4(.10,.078,.065,-.012),Vector4(.208,.053,.044,.009),Vector4(.276,.022,.026,.040)],
+				Vector3(0,.065,-.151),Vector3.ONE,Vector3(-.06,0,0),breast,10,24)
+			for flank: float in [-1.0,1.0]:
+				for rank in (2 if coarse else 3):
+					var y := .04+rank*.080
+					_hook(s,Vector3(flank*.036,y,-.201),Vector3(flank*(.106+rank*.028)*breadth,y+.037,-.216),
+						Vector3(flank*(.146+rank*.031)*breadth,y+.083,-.132),.032+rank*.007,breast.darkened(.11+rank*.038),28+rank)
+				if not coarse and shape==2:
+					_keel(s,Vector3(flank*.135,-.059,-.048),Vector3(flank*.165,-.139,.026),
+						Vector3(flank*.121,-.222,.076),Vector3(-flank*.051,-.021,.028),.024,breast,59)
 		"BuriedMask":
 			# Exposed ivory prow below a recessed horizontal sensory organ.
 			# The prow bridges the visible head joint all the way to the chest.
@@ -67,6 +80,16 @@ static func _draw(s: SurfaceTool, key: String, shape: int, side: float, coarse: 
 				if not coarse:
 					_hook(s, Vector3(flank*.092,-.027,-.099),Vector3(flank*.145,-.044,-.13),
 						Vector3(flank*.129,-.078,-.190),.021,BONE.lerp(dye,.23),67+int(flank))
+				match shape:
+					0: # Flat racing brow and splayed, rearward swept feelers.
+						_hook(s,Vector3(flank*.098,.135,.046),Vector3(flank*.197,.185,.110),
+							Vector3(flank*.222,.177,.248),.037,dye.lerp(CREST,.38),104)
+					1: # High opposing crescent horns form an open crown.
+						_hook(s,Vector3(flank*.092,.132,.040),Vector3(flank*.175,.222,.010),
+							Vector3(flank*.087,.313,-.014),.047,dye.lerp(BONE,.51),105)
+					2: # Hornless front shield wrapped by a pair of cheek blades.
+						_keel(s,Vector3(flank*.101,.107,-.084),Vector3(flank*.188,.126,-.093),
+							Vector3(flank*.143,-.119,-.184),Vector3(-flank*.060,-.017,.100),.039,dye.lerp(BONE,.52),106)
 		"ShoulderSaddle":
 			# The scout is shaped like one swept wing. The heavy fan has a
 			# visibly different tall/blunt shield, even when using the crowd LOD.
@@ -97,6 +120,10 @@ static func _draw(s: SurfaceTool, key: String, shape: int, side: float, coarse: 
 			_loft(s,[Vector4(-.55,.010,.022,.162),Vector4(-.43,.048,.057,.145),Vector4(-.291,.088,.106,.082),Vector4(-.182,.108,.113,.024),Vector4(-.049,.104,.096,-.029),Vector4(.075,.071,.074,-.036)], Vector3(-side*.020,0,-.028),Vector3(1.0+shape*.07,1,1),Vector3(-.075,0,side*.04),HIDE.lerp(dye,.29),10,81)
 			_keel(s,Vector3(-side*.059,-.02,-.048),Vector3(side*.094,-.201,.040),Vector3(side*.069,-.467,.200),
 				Vector3(-side*.102,-.239,.110),.049,dye.lerp(EDGE,.28),89)
+			var fork: float = [.115,.087,.065][shape]
+			_hook(s,Vector3(side*.019,-.220,.110),Vector3(side*.093,-.414,.241),
+				Vector3(side*(.103+fork),-.533+shape*.049,.316-shape*.038),
+				.036+shape*.005,dye.lerp(BONE,.23),190)
 			for i in (1 if coarse else 2):
 				_shell(s,Vector3(side*(.066+i*.007),-.106-.131*i,.037+.073*i),Vector3(.062-i*.009,.097-i*.013,.058-i*.006),Vector3(-.43,side*.25,side*.12),dye.darkened(.17),91+i)
 		"ShedMantle":
@@ -177,10 +204,15 @@ static func _faces(s: SurfaceTool,rings: Array[PackedVector3Array],ink: Color,se
 	var sides := rings[0].size()
 	var steps := rings.size()-1
 	var pigments: Array[PackedColorArray] = []
+	var normals: Array[PackedVector3Array] = []
 	var shade := ink.darkened(.16).lerp(SHAFT,.22)
 	for i in rings.size():
 		var row := PackedColorArray()
+		var n_row := PackedVector3Array()
 		for j in sides:
+			var around := rings[i][(j+1)%sides]-rings[i][posmod(j-1,sides)]
+			var axial := rings[mini(i+1,steps)][j]-rings[maxi(i-1,0)][j]
+			n_row.append(axial.cross(around).normalized())
 			var theta := TAU * j / float(sides)
 			var progression := float(i)/float(steps)
 			var wear := .5+.5*sin(theta + progression*.87 + float(seed_value)*.36)
@@ -188,13 +220,14 @@ static func _faces(s: SurfaceTool,rings: Array[PackedVector3Array],ink: Color,se
 			pigment.a=1.0
 			row.append(pigment)
 		pigments.append(row)
+		normals.append(n_row)
 	for i in steps:
 		for j in sides:
 			var nxt := (j+1)%sides
 			for vertex: Vector2i in [Vector2i(i,j),Vector2i(i,nxt),Vector2i(i+1,nxt),
 				Vector2i(i,j),Vector2i(i+1,nxt),Vector2i(i+1,j)]:
 				s.set_color(pigments[vertex.x][vertex.y])
-				s.set_smooth_group(0)
+				s.set_normal(normals[vertex.x][vertex.y])
 				s.add_vertex(rings[vertex.x][vertex.y])
 
 	for i in [0,steps]:
@@ -203,7 +236,10 @@ static func _faces(s: SurfaceTool,rings: Array[PackedVector3Array],ink: Color,se
 			avg += v/float(sides)
 		for j in sides:
 			var nxt := (j+1)%sides
-			for v: Vector3 in [avg,rings[i][nxt if i==0 else j],rings[i][j if i==0 else nxt]]:
+			var a := rings[i][nxt if i==0 else j]
+			var b := rings[i][j if i==0 else nxt]
+			var normal := (b-avg).cross(a-avg).normalized()
+			for v: Vector3 in [avg,a,b]:
 				s.set_color(ink.darkened(.19))
-				s.set_smooth_group(-1)
+				s.set_normal(normal)
 				s.add_vertex(v)

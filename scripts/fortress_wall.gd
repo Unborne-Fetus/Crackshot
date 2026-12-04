@@ -1,6 +1,7 @@
 extends StaticBody3D
 ## Untouched sections stream as joined slab colliders and one draw batch.
 ## Only an impacted bay instantiates the tutorial's actual fracture panel.
+const Walkway = preload("res://scripts/fortress_walkway.gd")
 const Turret = preload("res://scripts/fortress_turret.gd")
 const Prop = preload("res://scripts/arena_prop.gd")
 const SIDE := 1609.344 * sqrt(0.125)
@@ -33,6 +34,7 @@ var activated_bays := 0
 
 func build(holder: Node3D, tile_origin: Vector2, tile_extent: Vector2, site_center: Vector2, site_index: int, ground: Callable, state: Dictionary) -> void:
 	_persist = state
+	Walkway.new().build(holder,tile_origin,tile_extent,site_center,HALF,HEIGHT,ground)
 	for side in 4:
 		var horizontal := side<2
 		var sign_dir := -1.0 if side%2==0 else 1.0
@@ -76,7 +78,7 @@ func build(holder: Node3D, tile_origin: Vector2, tile_extent: Vector2, site_cent
 					var at := Vector3(local.x,h+(float(row)+0.5)*ROW_HEIGHT,-local.y)
 					_add_cell(group_key,id,at,rot,row)
 				if i>20 and i%47==18:
-					_turret(holder,tile_origin,tile_extent,p,ground,state,"%d/turret/%d/%d/%d"%[site_index,side,int(half_sign),i],h+HEIGHT)
+					_turret(holder,tile_origin,tile_extent,p,ground,state,"%d/turret/%d/%d/%d"%[site_index,side,int(half_sign),i],Walkway.top(ground,p,HEIGHT))
 	if cells.is_empty():
 		queue_free()
 		return

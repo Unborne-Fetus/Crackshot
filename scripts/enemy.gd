@@ -12,6 +12,8 @@ const INVESTIGATE_SECONDS := 5.0
 const SCATTER_RANGE := 9.0
 const SCATTER_SECONDS := 2.3
 const SIGHTING_SECONDS := 8.0
+const FORTRESS_LOCAL_RESPONSE := 38.0
+const FORTRESS_SEARCH_DISTANCE := 16.0
 const BODY_SEARCH_RADIUS := 6.8
 const BODY_SEARCH_MAX_SECONDS := 24.0
 const BODY_ALERT_CONE := 0.57 # ~55 degrees either side while searching a body
@@ -95,6 +97,7 @@ var attack_range := 46.0
 var pursuit_speed := 7.4
 var _pursuing := false
 var _last_seen_player := Vector3.INF
+var _reaction_report := Vector3.INF
 var _pursuit_memory := 0.0
 var _search_heading := 0.0
 var _at_last_sighting := false
@@ -524,12 +527,16 @@ func hear_gunshot(origin: Vector3) -> void:
 		return
 	# One local noise sample. Scatter and direct-hit reactions retain priority.
 	if not has_combat_reaction() or _reaction==Reaction.HEARD:
+		if _screen_local_block(origin):
+			return
 		_begin_reaction(Reaction.GUNSHOT,origin,7.0,38.0)
 
 func receive_body_report(location: Vector3) -> void:
 	if not enabled or _finisher_held or knows_player_whereabouts() or not location.is_finite():
 		return
 	if _reaction==Reaction.BODY and has_combat_reaction():
+		return
+	if _screen_local_block(location):
 		return
 	var travel := Vector2(location.x-global_position.x,location.z-global_position.z).length()
 	_begin_reaction(Reaction.BODY,location,clampf(7.0+travel/6.4,7.0,BODY_SEARCH_MAX_SECONDS),122.0)
@@ -608,13 +615,43 @@ func scatter_from(impact: Vector3) -> void:
 func receive_sighting(last_seen: Vector3) -> void:
 	if not enabled or is_pursuing():
 		return
-	var move_of_report := Vector2(_reaction_goal.x-last_seen.x,_reaction_goal.z-last_seen.z)
+	var move_of_report := Vector2(_reaction_report.x-last_seen.x,_reaction_report.z-last_seen.z)
 	if _shared_fire and _reaction==Reaction.SIGHTING and has_combat_reaction() and move_of_report.length_squared()<81.0:
 		# Other witnesses can update a genuinely new last-seen location, but the
 		# same chatter does not indefinitely restart the local search timer.
 		return
-	# The call contains one position, not a live player reference.
+	# Everyone gets the radio call. Remote guards only search their own block,
+	# and nearby guards take different approach lanes rather than dogpiling the pin.
+	_reaction_report = last_seen
+	if _screen_local_block(last_seen):
+		return
+	if _shared_fire and _is_crowd():
+		var bearing := last_seen-global_position
+		bearing.y = 0.0
+		if bearing.length_squared()>25.0:
+			var toward := bearing.normalized()
+			var side := (toward.cross(Vector3.UP))*strafe_sign
+			var flank := last_seen-toward*4.0+side*(3.0+fposmod(spawn_pos.x*0.61+spawn_pos.z*0.53,4.0))
+			_begin_reaction(Reaction.SIGHTING,flank,SIGHTING_SECONDS,FORTRESS_LOCAL_RESPONSE)
+			return
+	# A direct physical sighting still starts a normal independent pursuit.
 	_begin_reaction(Reaction.SIGHTING,last_seen,SIGHTING_SECONDS,102.0)
+
+func _screen_local_block(point: Vector3) -> bool:
+	if not _shared_fire or not _is_crowd():
+		return false
+	var gap := point-global_position
+	var different_floor := absf(gap.y)>4.5
+	gap.y = 0.0
+	if not different_floor and gap.length_squared()<=FORTRESS_LOCAL_RESPONSE*FORTRESS_LOCAL_RESPONSE:
+		return false
+	if has_combat_reaction():
+		return true
+	# Do not stack patrols on the same stairwell or keep pulling a distant
+	# squad closer with repeated alerts. Direct vision always supersedes this.
+	_reaction_report = point
+	_begin_reaction(Reaction.SIGHTING,point,5.0,5.0 if different_floor else FORTRESS_SEARCH_DISTANCE)
+	return true
 
 func _cue_visual(cue: int) -> void:
 	if not enabled or _finisher_held:

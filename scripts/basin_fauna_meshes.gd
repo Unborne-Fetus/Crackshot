@@ -108,7 +108,7 @@ static func _emberback() -> Dictionary:
 	var shell := Color("#63584b")
 	var underside := Color("#2b2b29")
 	var tissue := Color("#653e35")
-	var copper := Color("#b17a59")
+	var copper := Color("#c28a64")
 	var hot := Color("#f9b25d")
 	_loft(body,[Vector3(0,.76,1.02),Vector3(0,.88,.68),Vector3(0,.92,.27),Vector3(0,.77,-.16),Vector3(0,.63,-.45)],
 		[.06,.43,.46,.32,.22],[.04,.30,.41,.26,.19],shell,underside,14,.08,19)
@@ -131,6 +131,11 @@ static func _emberback() -> Dictionary:
 			_loft(body,[Vector3(side*.29,.76,z+.22),Vector3(side*.31,bank,z+.055),
 				Vector3(side*.22,bank+.16+fragment,z-.033),Vector3(side*.03,bank+.20+fragment,z-.16)],
 				[.094,.19,.14,.012],[.065,.13,.08,.010],shell.lerp(copper,.16+.07*n),underside,11,.10,n)
+			# Irregular chipped lip over the heat pocket. It follows the plates
+			# instead of adding a second row of identical dorsal spikes.
+			_loft(body,[Vector3(side*.31,bank+.035,z+.16),Vector3(side*.42,bank+.039,z+.054),
+				Vector3(side*.39,bank-.063,z-.062),Vector3(side*.27,bank-.097,z-.157)],
+				[.059,.058,.046,.010],[.048,.054,.031,.008],copper.lerp(shell,.30+.12*n),tissue,8,.065,n+84)
 			var vent := Vector3(side*.30,bank-.092,z-.13)
 			_loft(lum,[vent,vent+Vector3(side*.087,-.026,-.038)],[.009,.005],[.016,.004],hot,Color("#b75d3d"),6,.04,n)
 	var chains := []
@@ -163,7 +168,7 @@ static func _glasshorn() -> Dictionary:
 	var lum := _surface()
 	var moss := Color("#667159")
 	var slate := Color("#586866")
-	var limestone := Color("#9b9d79")
+	var limestone := Color("#afac86")
 	var throat := Color("#303431")
 	var horn := Color("#9a8f74")
 	var jade := Color("#465b53")
@@ -203,6 +208,11 @@ static func _glasshorn() -> Dictionary:
 		_ellipsoid(lum,Vector3(side*.374,.790,-.981),Vector3(.022,.023,.034),Color("#baddb0"),Color("#86ab9a"),8)
 		for j in 3:
 			_ellipsoid(body,Vector3(side*(.16+.032*j),.532+.021*j,-1.327+.022*j),Vector3(.05,.030,.032),throat,throat,j)
+		for fold in 3:
+			var y := .63+.066*fold
+			_loft(body,[Vector3(side*.40,y+.064,-.51-.019*fold),Vector3(side*.485,y,-.534),
+				Vector3(side*.48,y-.023,-.756+fold*.037)],
+				[.024,.031,.005],[.025,.019,.005],limestone.lerp(slate,.48+.081*fold),jade,7,.07,88+fold)
 	var chains := []
 	var limb := _surface()
 	for row in 2:
@@ -226,8 +236,8 @@ static func _lumawing() -> Dictionary:
 	var lum := _surface()
 	var blue := Color("#37576b")
 	var oxide := Color("#775473")
-	var pale := Color("#dba885")
-	var fog := Color("#668e94")
+	var pale := Color("#e0b488")
+	var fog := Color("#76b2b2")
 	var dark := Color("#283a4d")
 	_loft(body,[Vector3(0,.53,.61),Vector3(0,.57,.35),Vector3(0,.61,-.08),Vector3(0,.65,-.36),Vector3(0,.67,-.51)],
 		[.017,.102,.168,.127,.047],[.026,.12,.165,.13,.057],fog,dark,11,.07,17)
@@ -245,15 +255,42 @@ static func _lumawing() -> Dictionary:
 	for row in 2:
 		for side: float in [-1.0,1.0]:
 			var wing := _surface()
-			var a := Vector3(0,0,0)
-			var b := Vector3(side*(.70-.15*row),.117,-.15+.26*row)
-			var c := Vector3(side*(1.02-.20*row),.045,.31+.27*row)
-			var d := Vector3(side*(.78-.16*row),-.011,.30+.22*row)
-			var e := Vector3(side*(.68-.16*row),-.063,.53+.23*row)
 			var shank := Vector3(side*.33,.058,.15+.10*row)
-			for panel in [[a,b,shank],[b,c,shank],[c,d,shank],[d,e,shank],[e,a,shank]]:
-				_tri(wing,panel[0],panel[1],panel[2],(fog if panel[0]==a else oxide).lerp(pale,.31 if row==0 else .17))
-			for end: Vector3 in [b,c,d,e]:
-				_loft(wing,[a,shank,end],[.033,.024,.004],[.031,.019,.003],pale,dark,6,.05,row)
+			# Lobed living membrane: articulated like four wings, with the
+			# leading edge pulled taut and the trailing edge scalloped.
+			var contour := [
+				Vector3.ZERO,
+				Vector3(side*(.38-.05*row),.104,-.22+.19*row),
+				Vector3(side*(.72-.15*row),.124,-.184+.27*row),
+				Vector3(side*(.94-.18*row),.075,.055+.24*row),
+				Vector3(side*(1.11-.21*row),.030,.31+.27*row),
+				Vector3(side*(.86-.18*row),.010,.222+.23*row),
+				Vector3(side*(.78-.16*row),-.052,.507+.22*row),
+				Vector3(side*(.58-.13*row),-.051,.393+.21*row),
+				Vector3(side*(.47-.11*row),-.106,.604+.23*row),
+				Vector3(side*.12,-.029,.420+.15*row),
+			]
+			var rings: Array[PackedVector3Array] = []
+			for zoom: float in [.26,.54,.77,1.0]:
+				var band := PackedVector3Array()
+				for index in contour.size():
+					var p := shank.lerp(contour[index],zoom)
+					p.y += sin(zoom*PI)*(.029+.032*sin(float(index)*.95))
+					band.append(p)
+				rings.append(band)
+			for index in contour.size():
+				var nxt := (index+1)%contour.size()
+				var sea := fog.lerp(blue,.11+.15*row)
+				_tri(wing,shank,rings[0][index],rings[0][nxt],sea)
+				for k in range(1,rings.size()):
+					var ink: Color = [sea,sea.lerp(pale,.46),oxide.lerp(blue,.14+row*.21),dark.lerp(oxide,.43)][k]
+					if k>=2 and index in [3,5,7] and row==0:
+						ink = ink.lerp(pale,.37)
+					_tri(wing,rings[k-1][index],rings[k][index],rings[k][nxt],ink)
+					_tri(wing,rings[k-1][index],rings[k][nxt],rings[k-1][nxt],ink)
+			for index in [2,4,6,8]:
+				var end: Vector3 = contour[index]
+				_loft(wing,[Vector3.ZERO,shank,shank.lerp(end,.62)+Vector3.UP*.045,end],
+					[.022,.020,.011,.002],[.024,.016,.008,.003],pale.lerp(fog,.46),dark,6,.052,row)
 			limbs.append([_finish(wing),Vector3(side*.10,.65,-.14+.35*row)])
 	return {"body":_finish(body),"light":_finish(lum),"limbs":limbs}

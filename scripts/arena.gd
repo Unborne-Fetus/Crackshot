@@ -3,6 +3,7 @@ extends Node3D
 const Prop = preload("res://scripts/arena_prop.gd")
 const Guard = preload("res://scripts/enemy.gd")
 const World = preload("res://scripts/open_world.gd")
+const ROOM_FINISH_SHADER = preload("res://assets/meridian_finish.gdshader")
 const BASIN_SKY_SHADER = preload("res://shaders/basin_sky.gdshader")
 
 const ROOF_UNDERSIDE := 12.8
@@ -1163,20 +1164,24 @@ func _label(value: String, at: Vector3, color: String, font: int, unit: float) -
 	_signs.append(entry)
 	return sign
 
-func _tex(tint: String, surface: String, scale: Vector3, rough: float, metal: float, bump: float) -> StandardMaterial3D:
-	var mat := _mat(tint, 0.0, metal)
-	mat.roughness = rough
-	mat.uv1_triplanar = true
-	mat.uv1_world_triplanar = true
-	mat.uv1_triplanar_sharpness = 6.0
-	mat.uv1_scale = scale
+func _tex(tint: String, surface: String, scale: Vector3, rough: float, metal: float, bump: float) -> ShaderMaterial:
+	# The atrium, connecting rooms, tutorial and range architecture share
+	# Meridian's material pipeline. Material/fixture choices still convey use.
+	var mat := ShaderMaterial.new()
+	mat.shader = ROOM_FINISH_SHADER
+	mat.set_shader_parameter(&"finish_color",Color(tint))
+	mat.set_shader_parameter(&"finish_roughness",rough)
+	mat.set_shader_parameter(&"finish_metallic",metal)
+	mat.set_shader_parameter(&"deck_tile",surface=="slab")
+	mat.set_shader_parameter(&"surf_scale",scale.x)
+	mat.set_shader_parameter(&"surf_weight",bump*.77)
 	var color_path := "res://art/arena_%s.png" % surface
-	var bump_path := "res://art/arena_%s_normal.png" % surface
-	if ResourceLoader.exists(color_path) and ResourceLoader.exists(bump_path):
-		mat.albedo_texture = load(color_path) as Texture2D
-		mat.normal_enabled = true
-		mat.normal_texture = load(bump_path) as Texture2D
-		mat.normal_scale = bump
+	var normal_path := "res://art/arena_%s_normal.png" % surface
+	if ResourceLoader.exists(color_path) and ResourceLoader.exists(normal_path):
+		mat.set_shader_parameter(&"surface_atlas",load(color_path))
+		mat.set_shader_parameter(&"detail_normal",load(normal_path))
+	else:
+		mat.set_shader_parameter(&"surf_weight",0.0)
 	return mat
 
 func _mat(color: String, emission: float = 0.0, metal: float = 0.0) -> StandardMaterial3D:

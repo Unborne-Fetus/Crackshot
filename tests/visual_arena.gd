@@ -39,8 +39,10 @@ func _run() -> void:
 			placed += child.multimesh.instance_count
 	_expect(batches > 8 and batches <= 20 and placed > 300, "static articulated hall dressing batched for web")
 	for name: String in ["floor", "concrete", "rail"]:
-		var surf := level.mats.get(name) as StandardMaterial3D
-		_expect(is_instance_valid(surf) and is_instance_valid(surf.albedo_texture) and surf.normal_enabled and is_instance_valid(surf.normal_texture), "original color/normal textures loaded: " + name)
+		var surf := level.mats.get(name) as ShaderMaterial
+		_expect(is_instance_valid(surf) and is_instance_valid(surf.get_shader_parameter(&"surface_atlas") as Texture2D)
+			and is_instance_valid(surf.get_shader_parameter(&"detail_normal") as Texture2D),
+			"original color/normal textures retained under shared shader: " + name)
 	var clearance_sign: Label3D
 	for child in level.hall_room.get_children():
 		if child is Label3D and "LOW CLEARANCE" in child.text:

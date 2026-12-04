@@ -133,26 +133,33 @@ func _radial(i: int,count: int,yaw: float) -> Vector3:
 	return Vector3(cos(a),0,sin(a))
 
 func _trunk(mesh: SurfaceTool, proxy: SurfaceTool, middle: Vector3, end: Vector3, radius: float, kind: int) -> void:
-	# A shared middle ring removes the old open seam between two differently
-	# oriented tubes. The fitted trunk proxy uses identical joined surfaces.
+	# A flared root starts below the soil and narrows into the stalk. Each
+	# ring is shared by its two runs, and both ends are closed for close-ups.
+	const SIDES := 12
 	var rings: Array[PackedVector3Array] = []
-	var centers := [Vector3.ZERO,middle,end]
-	var widths := [radius,radius*.79,radius*.39]
-	var alignment := [middle.normalized(),end.normalized(),(end-middle).normalized()]
-	for j in 3:
+	var centers := [Vector3(0,-.072,0),Vector3(0,.075,0),middle,end]
+	var widths := [radius*1.46,radius,radius*.79,radius*.39]
+	var alignment := [Vector3.UP,middle.normalized(),end.normalized(),(end-middle).normalized()]
+	for j in centers.size():
 		var frame := Basis(Quaternion(Vector3.UP,alignment[j]))
 		var ring := PackedVector3Array()
-		for i in 7:
-			ring.append((centers[j] as Vector3)+frame*_radial(i,7,0.0)*float(widths[j]))
+		for i in SIDES:
+			var flare := 1.0+.14*sin(float(i)*TAU/3.0) * (1.0 if j==0 else .19)
+			ring.append((centers[j] as Vector3)+frame*_radial(i,SIDES,0.0)*float(widths[j])*flare)
 		rings.append(ring)
 	for surface: SurfaceTool in [mesh,proxy]:
-		for j in 2:
-			for i in 7:
-				var n := (i+1)%7
-				var low: Color = BARK[kind].lerp(STEM[kind],.16+float(i%3)*.11+float(j)*.15)
-				var high: Color = BARK[kind].lerp(STEM[kind],.31+float(i%2)*.13)
+		for j in rings.size()-1:
+			for i in SIDES:
+				var n := (i+1)%SIDES
+				var low: Color = BARK[kind].lerp(STEM[kind],.17+.09*sin(float(i)*.73)+float(j)*.13)
+				var high: Color = BARK[kind].lerp(STEM[kind],.30+.08*sin(float(i)*.97)+float(j)*.11)
 				_triangle(surface,rings[j][i],rings[j][n],rings[j+1][i],low,low,high)
 				_triangle(surface,rings[j][n],rings[j+1][n],rings[j+1][i],low,high,high)
+		var top := rings.size()-1
+		for i in SIDES:
+			var n := (i+1)%SIDES
+			_triangle(surface,centers[0],rings[0][n],rings[0][i],BARK[kind],BARK[kind],BARK[kind])
+			_triangle(surface,centers[top],rings[top][i],rings[top][n],STEM[kind],STEM[kind],STEM[kind])
 
 func _sail(s: SurfaceTool,a: Vector3,b: Vector3,across: Vector3,width: float,roll: int,kind: int) -> void:
 	var rows: Array[PackedVector3Array] = []

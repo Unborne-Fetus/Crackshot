@@ -31,6 +31,9 @@ const BRACE_SCALES := [1.0, -0.92, 0.70, 1.21, -0.68, 0.42, 0.45, 0.72, 1.17, -1
 const IMPACT_SCALES := [1.0, -1.4, 1.62, 1.22, -1.78, 1.92, -0.86, 2.20, 2.13, -1.65]
 const RELEASE_START := [0.73, 0.76, 0.72, 0.70, 0.76, 0.81, 0.82, 0.76, 0.83, 0.77]
 
+static func uses_weapon(style: int) -> bool:
+	return style in [STOCK,RAIL_SHOVE]
+
 static func _track(start: Vector3, prep: Vector3, strike: Vector3, through: Vector3, t: float, gather: Vector2, release: float) -> Vector3:
 	return start.lerp(prep, smoothstep(gather.x, gather.y, t)).lerp(strike, smoothstep(gather.y, 0.567, t)).lerp(through, smoothstep(0.567, 0.71, t)).lerp(start, smoothstep(release, 1.0, t))
 

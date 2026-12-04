@@ -70,7 +70,7 @@ func _run() -> void:
 			continue
 		arsenal.magazines[slot] = 0
 		_expect(arsenal.get_status()["capacity"] == caps[slot] and arsenal.reload_weapon(), "HUD and reload use each revised capacity")
-		arsenal.tick_timers(1.2)
+		arsenal.tick_timers(3.0)
 		_expect(arsenal.magazines[slot] == caps[slot], "infinite reserve reload restores new capacity")
 	arsenal.reset_arsenal()
 	_expect(arsenal.magazines == caps, "reset restores revised capacities")

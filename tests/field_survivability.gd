@@ -67,10 +67,10 @@ func _run() -> void:
 	target.add_to_group(&"player")
 	root.add_child(target)
 	var squad: Array[CharacterBody3D] = []
-	for i in 8:
-		squad.append(guard(Vector3((i-3.5)*1.5,.02,0.0)))
+	for i in 24:
+		squad.append(guard(Vector3((i%8-3.5)*2.4,.02,(i/8)*3.1)))
 	await ticks(44)
-	expect(target.impacts.is_empty(),"eight actual guards cannot hit during the initial roughly 0.7 s exposure")
+	expect(target.impacts.is_empty(),"twenty-four actual guards cannot hit during the initial roughly 0.7 s exposure")
 	var peak_tells := 0
 	for i in 79:
 		await physics_frame
@@ -128,6 +128,24 @@ func _run() -> void:
 	scout.queue_free()
 	await ticks(2)
 
+	# The radio alert still reaches the near and far guards as promised;
+	# unaware troops spread across local lanes rather than pathing to one pin.
+	var radio := guard(Vector3(20,.02,49))
+	var local_a := guard(Vector3(27,.02,49))
+	var local_b := guard(Vector3(14,.02,49))
+	var backup := guard(Vector3(73,.02,49))
+	await ticks(2)
+	var reported := Vector3(20,.02,33)
+	Awareness.broadcast_sighting(radio,reported)
+	expect(local_a.has_combat_reaction() and local_b.has_combat_reaction() and backup.has_combat_reaction(),
+		"alert still reaches this fortress squad within the existing 300-foot radius")
+	expect(local_a._reaction_goal.distance_to(local_b._reaction_goal)>4.0
+		and backup.global_position.distance_to(backup._reaction_goal)<=16.01 and not backup.is_pursuing(),
+		"non-witnesses take distinct response lanes, and backup holds its own block")
+	for listener in [radio,local_a,local_b,backup]:
+		listener.queue_free()
+	await ticks(2)
+
 	# Sentries can still control a lane. They don't stack their entire
 	# charge simultaneously into an untelegraphed hit at the gate.
 	target.position = Vector3(-84,.02,-15.0)
@@ -157,6 +175,6 @@ func _run() -> void:
 	expect(target.impacts.size()==before_cover,"a real wall stops charged sentries")
 
 	if failures==0:
-		print("CRACKSHOT FIELD SURVIVABILITY PASS: 8 guards, %d hits / %.0f HP after 2.05s; grounded cover, paced group fire and sentries, quiet escape"%
+		print("CRACKSHOT FIELD SURVIVABILITY PASS: 24 guards, %d hits / %.0f HP after 2.05s; grounded cover, paced group fire and sentries, quiet escape"%
 			[exposure_delivered,exposure_health])
 	quit(0 if failures==0 else 1)
