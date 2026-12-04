@@ -21,6 +21,11 @@ const MINIMAP = preload("res://scripts/hud_minimap.gd")
 const TOWERS = preload("res://scripts/waypoint_towers.gd")
 const WILDLIFE = preload("res://scripts/basin_wildlife.gd")
 const SAVE = preload("res://scripts/campaign_save.gd")
+const SURFACE_AGE = preload("res://scripts/surface_age.gd")
+const HUB_POLISHER = preload("res://scripts/hub_polisher.gd")
+const SURFACES = preload("res://scripts/surface_catalog.gd")
+const SURFACE_WORKSHOP = preload("res://scripts/surface_workshop.gd")
+const POLISH_DWELL := 1.65
 const PLAYTEST_REPORT = preload("res://scripts/playtest_report.gd")
 const PLAYTEST_STREAM = preload("res://scripts/playtest_stream.gd")
 const PLAYTEST_PAIRING = preload("res://scripts/playtest_pairing_store.gd")
@@ -33,6 +38,17 @@ var _campaign: Dictionary = {}
 var _last_saveable_spawn := Vector3.INF
 const AUTOSAVE_INTERVAL := 15.0
 var _autosave_elapsed := 0.0
+var _surface_age := SURFACE_AGE.new()
+var _polisher: Node3D
+var _polish_held := false
+var _polish_elapsed := 0.0
+var _polish_complete_until := 0
+var _surface_workshop: Node3D
+var _workshop_button: Button
+var _workshop_origin := Vector3.ZERO
+var _workshop_pose := Vector3.ZERO
+var _workshop_pitch := 0.0
+var _workshop_started_before := false
 var _clearing_save := false
 var save_button: Button
 var main_menu_button: Button
@@ -201,6 +217,7 @@ var play_button: Button
 var version: String = str(ProjectSettings.get_setting("application/config/version", "dev"))
 
 func _ready() -> void:
+	SURFACES.apply_render_atlases()
 	if WINDOWS_UPDATES.handle_startup(get_tree()):
 		set_process(false)
 		set_physics_process(false)
@@ -242,6 +259,7 @@ func _ready() -> void:
 	player.health_changed.connect(_health_changed)
 	player.damage_received.connect(_damage_received)
 	player.footstep.connect(_report_footstep)
+	player.surface_material_resolver = _contact_surface_id
 	player.died.connect(_player_died)
 	bike_view=BIKE_VIEW.new()
 	player.add_child(bike_view)
@@ -265,6 +283,7 @@ func _ready() -> void:
 	wildlife.set_habitat_paused(true)
 	wildlife.wildlife_defeated.connect(func(_id): _save_campaign(false))
 	_campaign = SAVE.read(campaign_save_path)
+	_surface_age.restore(_campaign.get("surface_age_seconds",0),_campaign.get("surface_hub_age_seconds",null))
 	_restore_campaign_world()
 	arena.open_world.commander_down.connect(_commander_reward)
 	_load_rewards()
@@ -444,14 +463,14 @@ func _unlocked_gear() -> Array[StringName]:
 
 func _gear_name(id: StringName) -> String:
 	var index := WORLD.COMMANDER_REWARDS.find(id)
-	return "Stock Loadout" if index<0 else WORLD.REWARD_NAMES[index]
+	return "Hub Polisher" if index<0 else WORLD.REWARD_NAMES[index]
 
 func _equip_gear(id: StringName) -> void:
 	if id==reward_mode:
 		return
 	_select_reward(id)
 	_save_rewards()
-	_world_message = "STOCK LOADOUT" if id==&"" else "EQUIPPED: "+_gear_name(id).to_upper()
+	_world_message = "EQUIPPED: "+_gear_name(id).to_upper()
 	_world_message_time = 3.0
 
 func _cycle_reward() -> void:
@@ -459,7 +478,7 @@ func _cycle_reward() -> void:
 	_equip_gear(choices[posmod(choices.find(reward_mode)+1,choices.size())])
 
 func _can_use_gear_wheel() -> bool:
-	return playing and capture_confirmed and not dead and not wheel_open and not atlas.visible and not _lift_in_transit() and not arsenal.is_melee_active() and not arsenal.is_grenade_prepared() and _unlocked_gear().size()>1
+	return playing and capture_confirmed and not dead and not wheel_open and not atlas.visible and not _lift_in_transit() and not arsenal.is_melee_active() and not arsenal.is_grenade_prepared()
 
 func _begin_gear_press(now_ms: int = -1) -> void:
 	if _gear_held_since<0 and not gear_wheel.visible and _can_use_gear_wheel():
@@ -573,6 +592,13 @@ func _install_controls() -> void:
 	InputMap.action_add_event(&"aim", aim_button)
 
 func _input(event: InputEvent) -> void:
+	if is_instance_valid(_surface_workshop):
+		if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_ESCAPE:
+			_pause(false)
+			get_viewport().set_input_as_handled()
+		return
+	if event.is_action_released(&"reward_use"):
+		_polish_held = false
 	if is_instance_valid(_playtest_marker_editor) and _playtest_marker_editor.visible:
 		if _playtest_marker_open_key_pending and event is InputEventKey and event.physical_keycode==KEY_N:
 			if not event.pressed:
@@ -672,6 +698,10 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed(&"reward_use") and not event.is_echo() and not wheel_open and not atlas.visible:
+		if reward_mode==&"" and not player.motorcycle_active:
+			_polish_held = true
+			get_viewport().set_input_as_handled()
+			return
 		if current_range==ARENA.RangeId.WORLD or player.motorcycle_active or (current_range==ARENA.RangeId.RACETRACK and reward_mode==&"motorcycle"):
 			player.use_traversal()
 			get_viewport().set_input_as_handled()
@@ -842,7 +872,29 @@ func _stealth_squad() -> StringName:
 		ARENA.RangeId.WORLD, ARENA.RangeId.EXTERIOR: return &"wild"
 		_: return &""
 
+func _contact_surface_id(collider: Object, point: Vector3, _shape_index: int, normal: Vector3) -> int:
+	if is_instance_valid(_surface_workshop):
+		return SURFACES.id(&"concrete")
+	if not is_instance_valid(collider) or not collider is Node:
+		return -1
+	var body: Node = collider
+	var kind := String(body.name)
+	var world: Node3D = arena.open_world
+	if normal.y > .56 and world.road_supports_travel(point):
+		return SURFACES.id(&"road_aggregate")
+	if kind.begins_with("TerrainCollision"):
+		return SURFACES.id(&"fractured_rock" if normal.y < .72 else &"dry_clay")
+	if current_range==ARENA.RangeId.WORLD or current_range==ARENA.RangeId.EXTERIOR:
+		if kind.begins_with("Tunnel"):
+			return SURFACES.id(&"streaked_slabs")
+		if kind.begins_with("Fortress") or kind.begins_with("Frontier"):
+			return SURFACES.id(&"cinder_block")
+		return -1
+	return SURFACES.id(&"meridian_steel" if normal.y < .37 else &"rubber")
+
 func _report_footstep(gait: StringName) -> void:
+	if is_instance_valid(_surface_workshop):
+		return
 	var squad := _stealth_squad()
 	if playing and squad!=&"" and not dead:
 		AWARENESS.report_footstep(player,gait,squad)
@@ -924,6 +976,9 @@ func _process(delta: float) -> void:
 		return
 	if playing:
 		_update_capture(delta)
+	if is_instance_valid(_surface_workshop):
+		_tick_surface_workshop()
+		return
 	_tick_bike_view(delta)
 	_tick_lift_hint(delta)
 	if is_instance_valid(ambience):
@@ -941,6 +996,8 @@ func _process(delta: float) -> void:
 	_tick_training_room_exits(delta)
 	_tick_tutorial_return(delta)
 	var playtest_active := playing and capture_confirmed and not dead and not atlas.visible and not wheel_open and not gear_wheel.visible and not _lift_in_transit()
+	_surface_age.advance(delta,playtest_active and player.active and not atlas.travel_loading)
+	_tick_hub_polisher(delta,playtest_active)
 	if playtest_active:
 		var now := Time.get_ticks_msec()
 		var fps := Engine.get_frames_per_second()
@@ -1041,6 +1098,48 @@ func _at_lift_station() -> bool:
 	var base: Node3D = arena.open_world.base
 	return is_instance_valid(base) and base.has_method(&"racetrack_lift_prompt") and not String(base.call(&"racetrack_lift_prompt",player.global_position)).is_empty()
 
+func _can_polish_hub() -> bool:
+	if reward_mode!=&"" or player.motorcycle_active or player.is_swimming or player.is_sprinting \
+			or not player.is_on_floor() or arsenal.is_melee_active() or arsenal.is_grenade_prepared():
+		return false
+	if current_range not in [ARENA.RangeId.ATRIUM,ARENA.RangeId.EXTERIOR]:
+		return false
+	var base: Node3D = arena.open_world.base
+	var local := base.to_local(player.global_position)
+	# Only the connected physical hub and its ramp count, not the terrain below.
+	if absf(local.x)>28.0 or local.z< -21.0 or local.z>54.6:
+		return false
+	var expected_floor := 9.0 * (1.0-clampf((local.z-20.0)/34.0,0.0,1.0))
+	return absf(local.y-expected_floor)<.73
+
+func _tick_hub_polisher(delta: float, controls_active: bool) -> void:
+	if not controls_active or not player.active:
+		_polish_held = false
+	if not _polish_held or not _can_polish_hub():
+		_end_hub_polish()
+		return
+	if not is_instance_valid(_polisher):
+		_polisher = HUB_POLISHER.new()
+		player.camera.add_child(_polisher)
+	_polisher.show()
+	arsenal.hub_polisher_active = true
+	_polish_elapsed += minf(delta,.25)
+	_polisher.call(&"animate",_polish_elapsed)
+	if _polish_elapsed < POLISH_DWELL:
+		return
+	_surface_age.polish_hub()
+	_end_hub_polish()
+	_polish_complete_until = Time.get_ticks_msec()+2400
+	_save_campaign(false)
+
+func _end_hub_polish() -> void:
+	_polish_held = false
+	_polish_elapsed = 0.0
+	if is_instance_valid(_polisher):
+		_polisher.hide()
+	if is_instance_valid(arsenal):
+		arsenal.hub_polisher_active = false
+
 func _tick_lift_hint(delta: float) -> void:
 	_lift_poll-=delta
 	if not is_instance_valid(lift_hint) or _lift_poll>0.0:
@@ -1113,6 +1212,13 @@ func _update_atlas() -> void:
 	var show_pin: bool = hud_clear and current_range==ARENA.RangeId.WORLD and atlas.navigation_pin.is_finite()
 	var destination: String = atlas.navigation_pin_title.to_upper() if show_pin else ""
 	var hint := ""
+	if not show_pin and hud_clear:
+		if Time.get_ticks_msec()<_polish_complete_until:
+			hint = "HUB FINISH RESTORED"
+		elif _polish_elapsed>0.0:
+			hint = "POLISHING MERIDIAN  %d%%" % mini(99,roundi(100.0*_polish_elapsed/POLISH_DWELL))
+		elif _can_polish_hub():
+			hint = "HOLD GEAR TO POLISH HUB" if touch_mode else "HOLD V TO POLISH HUB"
 	if show_pin:
 		var forward: Vector3 = -player.camera.global_basis.z
 		# A rider can look away from the road. Turn advice follows the
@@ -1298,6 +1404,8 @@ func _flush_web_save() -> void:
 		JavaScriptBridge.call(&"force_fs_sync")
 
 func _save_campaign(manual: bool) -> bool:
+	if is_instance_valid(_surface_workshop):
+		return false
 	if not started or dead or _clearing_save:
 		if manual:
 			subhead.text = "DEPLOY BEFORE SAVING"
@@ -1310,6 +1418,7 @@ func _save_campaign(manual: bool) -> bool:
 	var data := {
 		"atlas_pin":atlas.checkpoint_pin() if is_instance_valid(atlas) else {},
 		"position":checkpoint,"health":player.health,"shield_kills":player.shield_kills,
+		"surface_age_seconds":_surface_age.checkpoint(),"surface_hub_age_seconds":_surface_age.hub_checkpoint(),
 		"weapon":arsenal.slot,"ammo":arsenal.magazines.duplicate(),
 		"waypoints":waypoint_towers.unlocked_ids(),"wildlife_defeated":wildlife.defeated_ids(),"defeated":world._defeated.duplicate(),
 		"secured":world._secured.duplicate(),"wounded":world._fort_wounds.duplicate(),
@@ -1480,15 +1589,16 @@ func _apply_capture_state(delta: float, captured: bool) -> void:
 	if not capture_confirmed:
 		capture_confirmed = true
 		player.active = not _lift_in_transit()
-		arena.set_physics_process(true)
-		if OS.has_feature("web"):
+		var campaign_play := not is_instance_valid(_surface_workshop)
+		arena.set_physics_process(campaign_play)
+		if OS.has_feature("web") and campaign_play:
 			print("CRACKSHOT WEB BOOT: deployed into ", RANGE_NAMES[current_range])
-		arena.set_ai_active(true)
-		wildlife.set_habitat_paused(false)
+		arena.set_ai_active(campaign_play)
+		wildlife.set_habitat_paused(not campaign_play)
 	arming_delay = maxf(0.0, arming_delay - delta)
 	if fire_release_needed and not Input.is_action_pressed(&"fire"):
 		fire_release_needed = false
-	arsenal.active = arming_delay <= 0.0 and not fire_release_needed and not player.motorcycle_active and not _lift_in_transit()
+	arsenal.active = not is_instance_valid(_surface_workshop) and arming_delay <= 0.0 and not fire_release_needed and not player.motorcycle_active and not _lift_in_transit()
 
 func _notification(what: int) -> void:
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED] and playing:
@@ -1508,6 +1618,56 @@ func _reset() -> void:
 	_update_score()
 	dead = false
 	_health_changed(player.health)
+
+func _enter_surface_workshop() -> void:
+	if playing or dead or _clearing_save or player.motorcycle_active or _lift_in_transit():
+		return
+	_workshop_origin = player.global_position
+	_workshop_pose = player.rotation
+	_workshop_pitch = player._pitch
+	_workshop_started_before = started
+	_prepare_relocation()
+	_surface_workshop = SURFACE_WORKSHOP.new()
+	add_child(_surface_workshop)
+	arena.set_ai_active(false)
+	arena.set_physics_process(false)
+	wildlife.set_habitat_paused(true)
+	arena.set_outdoor_view(false)
+	player.relocate_player(_surface_workshop.entry_position())
+	player.camera.far = 200.0
+	_start(false)
+
+func _tick_surface_workshop() -> void:
+	arena.set_physics_process(false)
+	arsenal.active = false
+	if is_instance_valid(touch_controls):
+		touch_controls.set_mode(playing and capture_confirmed,false)
+	if is_instance_valid(minimap):
+		minimap.hide()
+	boss_panel.hide()
+	stealth_icon.hide()
+	navigation_title.text = "SURFACE WORKSHOP"
+	navigation_title.show()
+	var id: int = _surface_workshop.surface_id_at(player.global_position)
+	var actions := "PAUSE TO RETURN" if touch_mode else "ESC TO RETURN"
+	navigation_hint.text = actions if id<0 or id>=SURFACES.NAMES.size() else SURFACES.NAMES[id].to_upper()+"   /   "+actions
+	navigation_hint.show()
+
+func _exit_surface_workshop() -> void:
+	if not is_instance_valid(_surface_workshop):
+		return
+	# Leave the campaign and its auto-save exactly where we found them.
+	playing = false
+	capture_confirmed = false
+	player.relocate_player(_workshop_origin)
+	player.rotation = _workshop_pose
+	player._pitch = _workshop_pitch
+	player._head.rotation.x = _workshop_pitch
+	player._reset_view_samples()
+	started = _workshop_started_before
+	_surface_workshop.queue_free()
+	_surface_workshop = null
+	current_range = -1
 
 func _prepare_relocation() -> void:
 	_aim_latched = false
@@ -1600,6 +1760,8 @@ func _replace_cleared_scene(fresh: PackedScene) -> void:
 	get_tree().change_scene_to_node(next)
 
 func _pause(on_death: bool) -> void:
+	_exit_surface_workshop()
+	_end_hub_polish()
 	if is_instance_valid(_playtest_marker_editor) and _playtest_marker_editor.visible:
 		_finish_playtest_marker("",false)
 	else:
@@ -1642,6 +1804,7 @@ func _pause(on_death: bool) -> void:
 	main_menu_button.disabled = _lift_in_transit()
 	clear_save_button.visible = not started
 	clear_save_button.disabled = not _has_local_save()
+	_workshop_button.disabled = dead or player.motorcycle_active or _lift_in_transit()
 	if not started and not on_death:
 		subhead.text = "CHECKPOINT AVAILABLE" if not _campaign.is_empty() else "MERIDIAN ATRIUM  /  ASHFALL BASIN"
 	if menu_card.visible:
@@ -2445,7 +2608,7 @@ func _build_ui() -> void:
 	menu.add_child(card)
 	card.name = "MenuCard"
 	menu_card = card
-	_dock(card, Vector2(0.5, 0.5), Vector2(-250, -216), Vector2(500, 432))
+	_dock(card, Vector2(0.5, 0.5), Vector2(-250, -241), Vector2(500, 482))
 	var field_test := version.get_slice(".",1)
 	var build_label := "FIELD TEST %s    /    v%s" % [field_test,version] if field_test.is_valid_int() else "BUILD    /    %s" % version
 	_place(_label(card,build_label,15,AQUA), Vector2(29,26), Vector2(440,25))
@@ -2491,6 +2654,9 @@ func _build_ui() -> void:
 	_playtest_button = _menu_button(card,"PLAYTEST REPORT",Vector2(258,365),Vector2(213,44),false)
 	_playtest_button.name = "OpenPlaytestReport"
 	_playtest_button.pressed.connect(_open_playtest)
+	_workshop_button = _menu_button(card,"SURFACE WORKSHOP",Vector2(29,420),Vector2(442,42),false)
+	_workshop_button.name = "SurfaceWorkshop"
+	_workshop_button.pressed.connect(_enter_surface_workshop)
 	_build_options()
 	_build_playtest()
 	clear_card=Panel.new()

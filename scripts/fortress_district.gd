@@ -3,6 +3,7 @@ extends RefCounted
 ## generated from the same poses and dimensions as the instanced architecture.
 const CHAMFER := preload("res://scripts/field_chamfer.gd")
 const FIELD_FINISH = preload("res://shaders/field_surfaces.gdshader")
+const SURFACES := preload("res://scripts/surface_catalog.gd")
 const Road := preload("res://scripts/frontier_road.gd")
 const SIDE: float = 1609.344 * sqrt(0.125)
 const EDGE: float = 5.0
@@ -664,6 +665,8 @@ func _flush() -> void:
 			else:
 				var finish := ShaderMaterial.new()
 				finish.shader = FIELD_FINISH
+				var key: StringName = {GLASS:&"glass_weathered",FLOOR:&"road_aggregate",CAST:&"cinder_block",BRICK:&"brick_mineral",FRAME:&"galvanized"}.get(i,&"chipped_enamel")
+				SURFACES.finish(finish,key,.45,.36)
 				finish.set_shader_parameter(&"paint",Color(COLORS[i]))
 				finish.set_shader_parameter(&"architectural_scale",.32 if i in [HULL,PANEL,FRAME,CAST,BRICK] else (.45 if i==GLASS else 1.0))
 				finish.set_shader_parameter(&"finish", 3 if i==GLASS else (4 if i==FLOOR else (1 if i in [CAST,BRICK] else 0)))
@@ -708,6 +711,7 @@ static func set_solid(district: Node3D,enabled: bool) -> void:
 		return
 	var solid := StaticBody3D.new()
 	solid.name = "FortressArchitecture"
+	solid.set_meta(&"crackshot_surface_id",SURFACES.id(&"cinder_block"))
 	solid.collision_layer = 1
 	solid.collision_mask = 0
 	var shapes: Array = district.get_meta(&"fortress_shapes",[])

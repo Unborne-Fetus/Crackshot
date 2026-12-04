@@ -3,6 +3,7 @@ extends SceneTree
 const Game := preload("res://main.tscn")
 const Arena := preload("res://scripts/arena.gd")
 const Mobile := preload("res://scripts/mobile_touch.gd")
+const Save := preload("res://scripts/campaign_save.gd")
 var failures := 0
 
 func _initialize() -> void:
@@ -36,6 +37,7 @@ func _run() -> void:
 	var game := Game.instantiate()
 	game.campaign_save_path = "user://gear_wheel_test_campaign.cfg"
 	game.reward_save_path = "user://gear_wheel_test_rewards.cfg"
+	assert(Save.clear([game.campaign_save_path,game.reward_save_path]))
 	root.add_child(game)
 	await process_frame
 	game._start()
@@ -54,7 +56,10 @@ func _run() -> void:
 		"closing Atlas restores physical arrows with no stuck movement latch")
 	game._begin_gear_press(100)
 	game._update_gear_hold(400)
-	check(not game.gear_wheel.visible,"no empty wheel without an unlocked selectable reward")
+	check(game.gear_wheel.visible and game._gear_choices==[&""] and game._gear_name(&"")=="Hub Polisher",
+		"base kit is now usable even before a commander reward")
+	game._release_gear_press(405)
+	check(not game.gear_wheel.visible and game.reward_mode==&"", "releasing the stock entry retains normal weapons")
 	game.commander_rewards = {&"grapple":true,&"motorcycle":true,&"impulse":true}
 	game.player.commander_perks = game.commander_rewards
 	game._select_reward(&"")

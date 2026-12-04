@@ -51,10 +51,33 @@ jobs:
           name: crackshot-field-render
           path: build/field-render/*.png
           if-no-files-found: ignore
+      - name: Render the surface library and applied road and terrain materials
+        shell: bash
+        env:
+          LIBGL_ALWAYS_SOFTWARE: 1
+        run: |
+          set -euo pipefail
+          timeout 110s xvfb-run -a godot --path . --rendering-method gl_compatibility --audio-driver Dummy --resolution 720x480 --max-fps 25 --script res://tests/surface_shader_render.gd 2>&1 | tee /tmp/crackshot-surface-render.log
+          bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|Shader compilation failed|SHADER ERROR:|ERROR: Failed to load|ERROR: The InputMap action' /tmp/crackshot-surface-render.log
+          grep -F 'CRACKSHOT SURFACE RENDER PASS' /tmp/crackshot-surface-render.log
+          for shot in 00-fallback 01-materials 02-emission 03-road-before 03-road-after 04-terrain-before 04-terrain-after; do
+            test -s "build/surface-render/$shot.png"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: crackshot-surface-render
+          path: build/surface-render/*.png
+          if-no-files-found: ignore
       - name: Run the simulation and game smoke tests
         shell: bash
         run: |
           set -euo pipefail
+          for suite in surface_acoustics surface_workshop surface_workshop_entry world_surface_wear; do
+            timeout 90s godot --headless --fixed-fps 60 --path . --script "res://tests/$suite.gd" 2>&1 | tee "/tmp/crackshot-$suite.log"
+            bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' "/tmp/crackshot-$suite.log"
+            grep -E '^CRACKSHOT (SURFACE ACOUSTICS|SURFACE WORKSHOP|WORKSHOP ENTRY|WORLD SURFACE WEAR) PASS' "/tmp/crackshot-$suite.log"
+          done
           timeout 90s godot --headless --path . --script res://tests/smoke.gd 2>&1 | tee /tmp/crackshot-smoke.log
           bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-smoke.log
           grep -F 'CRACKSHOT SMOKE PASS' /tmp/crackshot-smoke.log

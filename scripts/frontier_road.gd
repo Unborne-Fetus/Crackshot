@@ -1,6 +1,7 @@
 extends RefCounted
 ## One service-road cross section, material and UV convention for the world.
 const SHADER := preload("res://shaders/frontier_road.gdshader")
+const SURFACES := preload("res://scripts/surface_catalog.gd")
 const HALF_WIDTH := 5.15
 const SHOULDER_START := 4.32
 const DRAW_BIAS := .075
@@ -13,6 +14,8 @@ static func material() -> ShaderMaterial:
 	if not is_instance_valid(_material):
 		_material = ShaderMaterial.new()
 		_material.shader = SHADER
+		SURFACES.finish(_material,&"road_aggregate",.60,.61)
+		_material.set_shader_parameter(&"surface_shoulder_material_id",SURFACES.id(&"shale_gravel"))
 		_material.set_shader_parameter(&"shoulder_start",SHOULDER_START)
 		_material.set_shader_parameter(&"road_half_width",HALF_WIDTH)
 		_material.set_shader_parameter(&"paint_period",PAINT_PERIOD)

@@ -1,0 +1,166 @@
+extends SceneTree
+## A real Compatibility shader gate for the pack and its MultiMesh id path.
+## CI should lack an audio/input requirement; headless is intentionally rejected.
+const Arena := preload("res://scripts/arena.gd")
+const World := preload("res://scripts/open_world.gd")
+const Bore := preload("res://scripts/frontier_tunnels.gd")
+const Road := preload("res://scripts/frontier_road.gd")
+const Catalog := preload("res://scripts/surface_catalog.gd")
+const SurfaceShader := preload("res://shaders/surface_workshop.gdshader")
+const Out := "build/surface-render/"
+var fail := ""
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+func _frame() -> Image:
+	for i in range(4):
+		await RenderingServer.frame_post_draw
+	return root.get_texture().get_image()
+
+func _count(left: Image, right: Image, center: float) -> int:
+	var count := 0
+	for y in range(roundi(right.get_height()*.35),roundi(right.get_height()*.65),3):
+		for x in range(roundi(right.get_width()*(center-.059)),roundi(right.get_width()*(center+.059)),3):
+			var a := left.get_pixel(x,y)
+			var b := right.get_pixel(x,y)
+			count += int(absf(a.r-b.r)+absf(a.g-b.g)+absf(a.b-b.b)>.07)
+	return count
+
+func _capture_world(camera: Camera3D, at: Vector3, toward: Vector3,
+		material: ShaderMaterial, title: String) -> bool:
+	camera.global_position = at
+	camera.look_at(toward)
+	var strength: float = material.get_shader_parameter(&"surface_material_mix")
+	assert(strength > 0.0 and int(material.get_shader_parameter(&"surface_material_id")) >= 0)
+	material.set_shader_parameter(&"surface_material_mix",0.0)
+	var before := await _frame()
+	material.set_shader_parameter(&"surface_material_mix",strength)
+	var after := await _frame()
+	if before == null or after == null or before.is_empty() or after.is_empty() or before.get_size()!=after.get_size():
+		return false
+	var hits := 0
+	# The player-view lower field excludes sky/animated portal accents.
+	for y in range(roundi(before.get_height()*.54),roundi(before.get_height()*.90),4):
+		for x in range(roundi(before.get_width()*.15),roundi(before.get_width()*.85),4):
+			var a := before.get_pixel(x,y)
+			var b := after.get_pixel(x,y)
+			hits += int(absf(a.r-b.r)+absf(a.g-b.g)+absf(a.b-b.b) > .013)
+	if hits < 30:
+		printerr("CRACKSHOT SURFACE RENDER FAIL: no authored ",title," atlas effect (",hits,")")
+		return false
+	print("CRACKSHOT WORLD SURFACE changed samples ",title," ",hits)
+	return before.save_png(Out+title+"-before.png")==OK and after.save_png(Out+title+"-after.png")==OK
+
+
+func _capture_authored_world() -> bool:
+	var level := Arena.new()
+	root.add_child(level)
+	level.build()
+	level.set_physics_process(false)
+	level.set_outdoor_view(true)
+	var world: Node3D = level.open_world
+	var camera := Camera3D.new()
+	camera.fov=66.0
+	camera.far=3800.0
+	level.add_child(camera)
+	camera.make_current()
+	var run: Dictionary = world._tunnels[0]
+	var approach := -Bore.DECK_EXTENSION-7.0
+	var road_at: Vector2 = run.a+run.dir*approach+run.cross*2.55
+	var road_target: Vector2 = run.a+run.dir*(approach+17.)+run.cross*1.28
+	var at: Vector3 = world._world(road_at,world._rendered_height(road_at)+2.55)
+	for i in 10:
+		world.update_view(at,false)
+	var road_ok := await _capture_world(camera,at,world._world(road_target,world._rendered_height(road_target)+.07),
+		Road.material(),"03-road")
+	var patch := World.HUB_MAP+Vector2(-251.0,233.0)
+	var next := patch+Vector2(-3.0,6.5)
+	var foot: Vector3 = world._world(patch,world._rendered_height(patch)+2.45)
+	for i in 12:
+		world.update_view(foot,false)
+	var terrain_ok := await _capture_world(camera,foot,world._world(next,world._rendered_height(next)+.07),
+		world._terrain_mat,"04-terrain")
+	level.free()
+	return road_ok and terrain_ok
+
+
+func _run() -> void:
+	if DisplayServer.get_name() == "headless":
+		printerr("CRACKSHOT SURFACE RENDER FAIL: use a real Compatibility display")
+		quit(1)
+		return
+	Catalog.apply_render_atlases()
+	assert(DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://"+Out))==OK)
+	root.size = Vector2i(720,480)
+	var stage := Node3D.new()
+	root.add_child(stage)
+	var plates := MultiMesh.new()
+	plates.transform_format = MultiMesh.TRANSFORM_3D
+	plates.use_custom_data = true
+	var tile := BoxMesh.new()
+	tile.size = Vector3(1.23,1.49,.14)
+	plates.mesh=tile
+	plates.instance_count=3
+	var names: Array[StringName] = [&"meridian_steel",&"solar_cell_grid",&"lava_ember_crust"]
+	for i in names.size():
+		var id := Catalog.id(names[i])
+		assert(id>=0)
+		plates.set_instance_transform(i,Transform3D(Basis.IDENTITY,Vector3((float(i)-1.0)*1.74,0.,0.)))
+		plates.set_instance_custom_data(i,Color((float(id)+.5)/128.0,0.,0.,0.))
+	var mats := ShaderMaterial.new()
+	mats.shader=SurfaceShader
+	mats.set_shader_parameter(&"surface_material_scale",.79)
+	var card := MultiMeshInstance3D.new()
+	card.multimesh=plates
+	card.material_override=mats
+	stage.add_child(card)
+	var cam := Camera3D.new()
+	cam.position=Vector3(0.,0.,6.)
+	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+	cam.size=3.50
+	stage.add_child(cam)
+	cam.make_current()
+	var light := DirectionalLight3D.new()
+	light.rotation_degrees=Vector3(-24,-32,0)
+	light.light_energy=1.35
+	stage.add_child(light)
+	var world_settings := WorldEnvironment.new()
+	var env := Environment.new()
+	env.background_mode=Environment.BG_COLOR
+	env.background_color=Color("#121c27")
+	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color=Color("#bec9dd")
+	env.ambient_light_energy=.58
+	world_settings.environment=env
+	stage.add_child(world_settings)
+	await process_frame
+	var before := await _frame()
+	mats.set_shader_parameter(&"surface_instanced_id",true)
+	var base_after := await _frame()
+	mats.set_shader_parameter(&"surface_emissive",true)
+	var lit_after := await _frame()
+	if before == null or base_after == null or lit_after == null or before.is_empty() or base_after.is_empty() or lit_after.is_empty():
+		fail="missing frame"
+	elif before.get_size()!=base_after.get_size() or before.get_size()!=lit_after.get_size():
+		fail="camera size changed"
+	else:
+		var metal := _count(before,base_after,.17)
+		var solar := _count(before,base_after,.50)
+		var rock := _count(before,base_after,.83)
+		var heat := _count(base_after,lit_after,.83)
+		var leak := _count(base_after,lit_after,.17)+_count(base_after,lit_after,.50)
+		if metal<20 or solar<20 or rock<20 or heat<15 or leak!=0:
+			fail="atlas/ID/emission channel did not stay distinct: %s" % str([metal,solar,rock,heat,leak])
+		elif before.save_png(Out+"00-fallback.png")!=OK or base_after.save_png(Out+"01-materials.png")!=OK or lit_after.save_png(Out+"02-emission.png")!=OK:
+			fail="failed to write shader artifacts"
+		else:
+			print("CRACKSHOT WORKSHOP SURFACE: metal=",metal," solar=",solar," basalt=",rock," heat=",heat," no glow leak=",leak)
+	stage.free()
+	if fail.is_empty() and not await _capture_authored_world():
+		fail = "existing road or terrain failed the atlas comparison"
+	if fail.is_empty():
+		print("CRACKSHOT SURFACE RENDER PASS: original terrain, road, packed id and emissive isolation")
+	else:
+		printerr("CRACKSHOT SURFACE RENDER FAIL: ", fail)
+	quit(0 if fail.is_empty() else 1)

@@ -1,0 +1,248 @@
+extends Node3D
+## Optional enclosed test deck. Visual specimens share four small batches;
+## floor and wall collisions remain separate so actual contacts identify finish.
+const CATALOG_PATH := "res://scripts/surface_catalog.gd"
+const SHADER_PATH := "res://shaders/surface_workshop.gdshader"
+const SITE_ORIGIN := Vector3(0.0,720.0,320.0)
+const ENTRY := Vector3(0.0,0.15,26.4)
+const HALF_X := 23.4
+const HALF_Z := 29.4
+const SHELL_TOP := 6.35
+const ROW_COUNTS := [11,12,11,12,11,12]
+const STEP_X := 3.63
+const STEP_Z := 8.35
+const FIRST_Z := 20.44
+const PAD_SIZE := Vector3(3.18,.22,4.10)
+const WALL_SIZE := Vector3(3.18,3.45,1.25)
+const CONTACT_SURFACE := &"crackshot_surface_id"
+const FAMILY_TRIM := {
+	"metals": Color("#61bde2"),"wood": Color("#d7a46b"),"terrain": Color("#93c8c7"),
+	"ground": Color("#a9bd79"),"ground cover": Color("#a9bd79"),"architecture": Color("#94a9d5"),
+	"roof and utility": Color("#e4bda1"),"fabric": Color("#b4a7eb"),"glass": Color("#87dad7"),
+	"volcanic": Color("#ea9068"),
+}
+
+var _built := false
+var _catalog: Script
+var _physical_count := 0
+var _visual_batches: Array[MultiMeshInstance3D] = []
+var _stations: Array[Dictionary] = []
+
+func _ready() -> void:
+	if position.is_zero_approx():
+		position = SITE_ORIGIN
+	build()
+
+func entry_position() -> Vector3:
+	return to_global(ENTRY)
+
+func contains_position(world_position: Vector3) -> bool:
+	var p := to_local(world_position)
+	return absf(p.x)<HALF_X and absf(p.z)<HALF_Z and p.y>=-.15 and p.y<SHELL_TOP
+
+func surface_id_at(world_position: Vector3) -> int:
+	var p := to_local(world_position)
+	if not contains_position(world_position):
+		return -1
+	for i in range(_stations.size()):
+		var sample: Dictionary = _stations[i]
+		var pc: Vector3 = sample.pad
+		var wc: Vector3 = sample.wall
+		if absf(p.x-pc.x)<=PAD_SIZE.x*.5 and (
+				(absf(p.z-pc.z)<=PAD_SIZE.z*.5 and p.y<1.)
+				or (absf(p.z-wc.z)<=WALL_SIZE.z*.5+.38 and p.y<4.3)):
+			return i
+	return -1
+
+func _paint(color: Color, rough: float = .77) -> StandardMaterial3D:
+	var material := StandardMaterial3D.new()
+	material.albedo_color = color
+	material.roughness = rough
+	return material
+
+func _body_with_box(at: Vector3, dimensions: Vector3, label: String,
+		surface: int = -1, key: StringName = &"") -> StaticBody3D:
+	var rigid := StaticBody3D.new()
+	rigid.name = label
+	rigid.collision_layer = 1
+	rigid.collision_mask = 0
+	if surface>=0:
+		rigid.set_meta(CONTACT_SURFACE,surface)
+		rigid.set_meta(&"surface_key",key)
+		rigid.add_to_group(&"surface_workshop_contact")
+		_physical_count+=1
+	var collision := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = dimensions
+	collision.shape = shape
+	rigid.add_child(collision)
+	add_child(rigid)
+	rigid.position = at
+	return rigid
+
+func _box(at: Vector3, dimensions: Vector3, material: Material, name_suffix: String,
+		collide: bool = false) -> void:
+	var mesh := BoxMesh.new()
+	mesh.size = dimensions
+	var instance := MeshInstance3D.new()
+	instance.mesh = mesh
+	instance.material_override = material
+	instance.position = at
+	instance.name = name_suffix
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(instance)
+	if collide:
+		_body_with_box(at,dimensions,name_suffix+"Body")
+
+func _cloth_label(title: String, at: Vector3, color: Color, pixel_scale: float = .005,
+		range_end: float = 14.) -> Label3D:
+	var label := Label3D.new()
+	label.text = title
+	label.font_size = 32
+	label.outline_size = 7
+	label.pixel_size = pixel_scale
+	label.modulate = color
+	label.outline_modulate = Color("#101b24")
+	label.no_depth_test = false
+	label.visibility_range_end = range_end
+	label.position = at
+	add_child(label)
+	return label
+
+func _track_label(long_name: String) -> String:
+	if long_name.length()<32:
+		return long_name
+	var words := long_name.split(" ",false)
+	var line := ""
+	var more := ""
+	for word in words:
+		if (line.length()+word.length()<26 or line.is_empty()) and more.is_empty():
+			line += (" " if not line.is_empty() else "")+word
+		else:
+			more += (" " if not more.is_empty() else "")+word
+	return line+"\n"+more
+
+func _batch(pieces: Array[Dictionary], dimensions: Vector3, shader: Shader,
+		lava: bool, tag: String) -> void:
+	if pieces.is_empty():
+		return
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	material.set_shader_parameter(&"surface_instanced_id",true)
+	material.set_shader_parameter(&"surface_use_uv",false)
+	material.set_shader_parameter(&"surface_material_scale",.58 if tag.begins_with("Pad") else .64)
+	material.set_shader_parameter(&"surface_material_mix",1.0)
+	material.set_shader_parameter(&"surface_emissive",lava)
+	var mesh := BoxMesh.new()
+	mesh.size = dimensions
+	mesh.material = material
+	var batch := MultiMesh.new()
+	batch.transform_format = MultiMesh.TRANSFORM_3D
+	batch.use_custom_data = true
+	batch.mesh = mesh
+	batch.instance_count = pieces.size()
+	for i in range(pieces.size()):
+		var item: Dictionary = pieces[i]
+		batch.set_instance_transform(i,Transform3D(Basis.IDENTITY,item.at))
+		batch.set_instance_custom_data(i,Color((float(item.id)+.5)/128.,0.,0.,1.))
+	var draw := MultiMeshInstance3D.new()
+	draw.name = tag
+	draw.multimesh = batch
+	draw.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_visual_batches.append(draw)
+	add_child(draw)
+
+func _finish_hall_frame() -> void:
+	var shell := _paint(Color("#28343e"))
+	var ground := _paint(Color("#3b474c"),.82)
+	var ceiling := _paint(Color("#344654"),.66)
+	var rib := _paint(Color("#85999a"),.51)
+	var rail := _paint(Color("#d7a568"),.61)
+	var emit := _paint(Color("#bedce0"),.56)
+	emit.emission_enabled = true
+	emit.emission = Color("#94c9d7")
+	emit.emission_energy_multiplier = .7
+	_box(Vector3(0.,-.30,0.),Vector3(HALF_X*2.,.60,HALF_Z*2.),ground,"Deck",true)
+	_box(Vector3(0.,SHELL_TOP+.17,0.),Vector3(HALF_X*2.,.34,HALF_Z*2.),ceiling,"Ceiling",true)
+	for sign_side: int in [-1,1]:
+		var flange_x := sign_side*(HALF_X+.18)
+		var flange_z := sign_side*(HALF_Z+.18)
+		_box(Vector3(flange_x,SHELL_TOP*.5,0.),Vector3(.36,SHELL_TOP,HALF_Z*2.+.72),shell,"SideShell"+str(sign_side),true)
+		_box(Vector3(0.,SHELL_TOP*.5,flange_z),Vector3(HALF_X*2.,SHELL_TOP,.36),shell,"EndShell"+str(sign_side),true)
+		_box(Vector3(sign_side*(HALF_X-.04),.16,0.),Vector3(.08,.21,HALF_Z*2.),rail,"SafetyLine"+str(sign_side))
+	for i in range(6):
+		var rail_z := FIRST_Z-float(i)*STEP_Z+.80
+		_box(Vector3(0.,SHELL_TOP-.36,rail_z),Vector3(HALF_X*2.,.19,.26),rib,"UtilityTruss"+str(i))
+		_box(Vector3(0.,SHELL_TOP-.49,rail_z),Vector3(HALF_X*1.84,.052,.085),emit,"LumenStrip"+str(i))
+		for side: int in [-1,1]:
+			var at_x := side*(HALF_X-.33)
+			_box(Vector3(at_x,2.6,rail_z),Vector3(.44,5.14,.58),rib,"BankPost"+str(i)+"_"+str(side),true)
+			_box(Vector3(at_x,1.25,rail_z+.304),Vector3(.15,1.48,.029),emit,"BankMarker"+str(i)+"_"+str(side))
+			_cloth_label("BANK %02d" % (i+1),Vector3(at_x,3.43,rail_z+.318),Color("#edc17c"),.005,13.)
+		if i in [0,2,3,5]:
+			var lamp := OmniLight3D.new()
+			lamp.position = Vector3(((-1.) if i%2==0 else 1.)*6.,SHELL_TOP-1.1,rail_z)
+			lamp.omni_range = 25.
+			lamp.light_color = Color("#c6e7f5") if i%2==0 else Color("#ffead0")
+			lamp.light_energy = .90
+			add_child(lamp)
+	for side: int in [-1,1]:
+		_box(Vector3(side*4.05,1.55,28.75),Vector3(.17,3.1,.39),rib,"ReturnPortalPost"+str(side))
+	_box(Vector3(0.,3.09,28.75),Vector3(8.2,.18,.39),rib,"ReturnPortalHeader")
+	var exit_label := _cloth_label("MERIDIAN  /  RETURN VIA PAUSE",Vector3(0.,2.60,28.51),Color("#e9b978"),.012,20.)
+	exit_label.rotate_y(PI)
+	_cloth_label("SURFACE WORKSHOP",Vector3(0.,4.5,24.4),Color("#f2d4a0"),.021,26.)
+	_cloth_label("WALK THE PLATE  /  JUMP + HOLD TO CLIMB THE WALL",Vector3(0.,3.88,24.4),Color("#d4e2e4"),.0085,21.)
+
+func build() -> void:
+	if _built:
+		return
+	_catalog = load(CATALOG_PATH) as Script
+	var shader := load(SHADER_PATH) as Shader
+	if _catalog==null or shader==null:
+		push_error("Surface Workshop requires the surface catalog and shared shader")
+		return
+	var ids: Array = _catalog.get_script_constant_map()["IDS"]
+	var names: Array = _catalog.get_script_constant_map()["NAMES"]
+	var families: Array = _catalog.get_script_constant_map()["FAMILIES"]
+	var count := 0
+	for width: int in ROW_COUNTS:
+		count+=width
+	if ids.size()!=count or names.size()!=count or families.size()!=count:
+		push_error("Surface Workshop layout/catalog mismatch: "+str(ids.size())+" vs "+str(count))
+		return
+	_built=true
+	_finish_hall_frame()
+	var pads: Array[Dictionary] = []
+	var walls: Array[Dictionary] = []
+	var hot_pads: Array[Dictionary] = []
+	var hot_walls: Array[Dictionary] = []
+	var id := 0
+	for row in range(ROW_COUNTS.size()):
+		var width: int = ROW_COUNTS[row]
+		for col in range(width):
+			var x := (float(col)-float(width-1)*.5)*STEP_X
+			var zz := FIRST_Z-float(row)*STEP_Z
+			var pad := Vector3(x,-.075,zz+.52)
+			var wall := Vector3(x,WALL_SIZE.y*.5,zz-2.28)
+			var key: StringName = ids[id]
+			var family: String = families[id]
+			var volcanic := String(key).begins_with("lava_")
+			_body_with_box(pad,PAD_SIZE,"Step%02d"%id,id,key)
+			_body_with_box(wall,WALL_SIZE,"Climb%02d"%id,id,key)
+			if volcanic:
+				hot_pads.append({"at":pad,"id":id})
+				hot_walls.append({"at":wall,"id":id})
+			else:
+				pads.append({"at":pad,"id":id})
+				walls.append({"at":wall,"id":id})
+			_stations.append({"pad":pad,"wall":wall,"id":id,"key":key})
+			var badge: Color = FAMILY_TRIM.get(family.to_lower(),Color("#d3c6a6"))
+			var front := wall.z+WALL_SIZE.z*.5+.023
+			_cloth_label(_track_label(names[id]),Vector3(x,2.39,front),Color("#e5eeee"),.0045,10.)
+			_cloth_label("%02d   %s"%[id+1,family.to_upper()],Vector3(x,2.02,front),badge,.0038,9.)
+			id+=1
+	_batch(pads,PAD_SIZE,shader,false,"PadSamples")
+	_batch(walls,WALL_SIZE,shader,false,"WallSamples")
+	_batch(hot_pads,PAD_SIZE,shader,true,"PadEmissiveSamples")
+	_batch(hot_walls,WALL_SIZE,shader,true,"WallEmissiveSamples")

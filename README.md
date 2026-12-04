@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 109 (v0.109.0)
+
+- Open Surface Workshop from the main or pause menu to walk on and climb 69 original finishes. Exit via pause to return without changing the campaign checkpoint.
+- Each finish has its own set of footsteps and climbing contacts. The hub, roads, outposts, tunnels and terrain use selected finishes in the campaign.
+- Exposed steel starts glossy. Many surfaces age during active campaign play. Equip Hub Polisher and hold V (or Gear on touch) on foot in Meridian to restore the hub's finish without changing outdoor weathering.
+
 ## Field Tests 107–108
 
 - The Field Atlas now shades relief, contours and shallows, and the planetary ring casts a softer shadow.

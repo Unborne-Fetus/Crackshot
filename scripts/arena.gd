@@ -109,6 +109,7 @@ func build(yield_frames: bool=false) -> void:
 	if built:
 		return
 	built = true
+	preload("res://scripts/surface_catalog.gd").apply_render_atlases()
 	_room_parent = self
 	_materials()
 	_lighting()

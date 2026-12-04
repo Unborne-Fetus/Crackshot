@@ -12,6 +12,14 @@ uniform float road_half_width = 5.15;
 uniform float paint_period = 10.0;
 varying vec2 world_xz;
 
+uniform int surface_material_id = -1;
+uniform float surface_material_mix : hint_range(0.0, 1.0) = .84;
+uniform float surface_material_scale : hint_range(.015, 16.0) = .80;
+uniform int surface_shoulder_material_id = -1;
+
+#include "res://shaders/world_surface_wear.gdshaderinc"
+#include "res://shaders/surface_library.gdshaderinc"
+
 void vertex() {
 	world_xz = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
 }
@@ -46,7 +54,27 @@ void fragment() {
 	float track_far = (section - 3.03) * 1.43;
 	float track = divided * (exp(-track_near * track_near) + exp(-track_far * track_far));
 	float tone = 0.997 + wash * .057 + bedding * .021 + grains * .060 - track * .022;
+	float age = surface_wear(clamp(.5 + wash*.50 + bedding*.50,0.0,1.0), .91);
 	vec3 base = mix(deck.rgb, shoulder.rgb, verge) * tone;
+	base = mix(base, base * vec3(1.24,1.20,1.12), age * (.64 + verge*.24));
+
+	vec2 asphalt_uv = world_xz * surface_material_scale;
+	vec2 asphalt_dx = dFdx(asphalt_uv);
+	vec2 asphalt_dy = dFdy(asphalt_uv);
+	float asphalt_visibility = ((1.0-smoothstep(52.0,140.0,length(VERTEX)))) * surface_material_mix;
+	int road_id = (surface_shoulder_material_id >= 0 && verge >= .92) ? surface_shoulder_material_id : surface_material_id;
+	SurfaceFinish asphalt = surface_book_sample(asphalt_visibility > .001 ? road_id : -1,
+		asphalt_uv,asphalt_dx,asphalt_dy);
+	float cover = asphalt.coverage*asphalt_visibility;
+	if (surface_shoulder_material_id >= 0 && asphalt_visibility > .001 && verge > .30 && verge < .92) {
+		SurfaceFinish grit = surface_book_sample(surface_shoulder_material_id,asphalt_uv,asphalt_dx,asphalt_dy);
+		float shoulder_weight = smoothstep(.30,.92,verge);
+		asphalt.tint = mix(asphalt.tint,grit.tint,shoulder_weight);
+		asphalt.orm = mix(asphalt.orm,grit.orm,shoulder_weight);
+		asphalt.normal_xy = mix(asphalt.normal_xy,grit.normal_xy,shoulder_weight);
+		cover = mix(cover,grit.coverage*asphalt_visibility,shoulder_weight);
+	}
+	base = surface_book_tint(base,asphalt.tint,cover);
 
 	// Shared pavement may retain the owning lane's center dashes, but no
 	// shoulder stripe can cross another branch of the intersection.
@@ -57,11 +85,17 @@ void fragment() {
 	float clarity = 1.0 - smoothstep(0.19, 0.67, feather);
 	float marking = clamp(max(edge, axispaint * dash), 0.0, 1.0) * clarity * (0.86 + wash * 0.038);
 	float street = clamp(COLOR.r, 0.0, 1.0);
+	marking *= 1.0 - age * .25;
 	ALBEDO = mix(base, mix(center_paint.rgb, edge_paint.rgb, edge), marking * street);
 	// Blue vertex channel is used only by compact city crossing decals;
 	// the usual road surface and shoulders remain identical.
 	ALBEDO = mix(ALBEDO, edge_paint.rgb, clamp(COLOR.b, 0.0, 1.0) * 0.73);
-	ROUGHNESS = mix(0.92, 0.97, verge);
+	float underpaint = clamp(1.0-max(marking*street,clamp(COLOR.b,0.0,1.0)),0.0,1.0);
+	ROUGHNESS = mix(mix(.92,.97,verge),min(1.0,asphalt.orm.g + age*.06),cover*underpaint*.67);
+	if (cover > .001) {
+		AO = mix(1.0,asphalt.orm.r,cover*.35);
+		NORMAL = surface_book_projected_normal(NORMAL,VIEW_MATRIX,true,false,asphalt.normal_xy,cover*underpaint*.22);
+	}
 	METALLIC = 0.015;
 	SPECULAR = 0.17;
 	EMISSION = ALBEDO * (0.024 + 0.033 * marking * street);

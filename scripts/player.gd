@@ -9,6 +9,7 @@ signal footstep(gait: StringName)
 signal motorcycle_impact(speed: float)
 
 const FIELD_AUDIO = preload("res://scripts/field_audio.gd")
+const SURFACE_ACOUSTICS = preload("res://scripts/surface_acoustics.gd")
 const LOWER_SUIT = preload("res://scripts/first_person_body.gd")
 
 const WALK_SPEED := 8.2
@@ -156,6 +157,17 @@ var _mantle_origin := Vector3.ZERO
 var _mantle_lift := Vector3.ZERO
 var _mantle_cross := Vector3.ZERO
 var _wall_climb_blocked := false
+# Collision authors can put crackshot_surface_id on a shape or the body.
+# Position-driven renderer swaps can also supply an exact shared resolver.
+var surface_material_resolver: Callable
+var _wall_audio_collider: Object
+var _wall_audio_position := Vector3.ZERO
+var _wall_audio_normal := Vector3.ZERO
+var _wall_audio_shape := -1
+var _climb_audio: AudioStreamPlayer
+var _climb_sound_take := 0
+var _last_step_surface_id := -1
+var _last_climb_surface_id := -1
 
 var _head: Node3D
 var _lower_suit: Node3D
@@ -1049,6 +1061,10 @@ func _wall_climb_normal(heading: Vector3) -> Vector3:
 		var normal := hit.get_normal(i)
 		if is_instance_valid(collider) and not collider.is_in_group(&"basin_boundary") \
 				and (collider.collision_layer & 1)!=0 and absf(normal.y)<0.23 and normal.dot(direction)<-0.57:
+			_wall_audio_collider = collider
+			_wall_audio_position = hit.get_position(i)
+			_wall_audio_normal = normal
+			_wall_audio_shape = hit.get_collider_shape_index(i)
 			return Vector3(normal.x,0.0,normal.z).normalized()
 	return Vector3.ZERO
 
@@ -1288,13 +1304,58 @@ func _update_footsteps(feet_before: Vector3, grounded: bool) -> void:
 	_step_distance = fmod(_step_distance, stride)
 	var gait: StringName = &"crouch" if is_crouched else (&"sprint" if is_sprinting else &"walk")
 	var take := _step_index % 4
-	var surface := _underfoot_surface()
-	_step_audio.stream = FIELD_AUDIO.sample(surface,take)
+	_last_step_surface_id = _underfoot_material()
+	_step_audio.stream = SURFACE_ACOUSTICS.sample(_last_step_surface_id,false,take) if _last_step_surface_id>=0 \
+		else FIELD_AUDIO.sample(_underfoot_surface(),take)
 	_step_audio.volume_db = -21.0 if is_crouched else (-13.0 if is_sprinting else -16.0)
 	_step_audio.pitch_scale = 0.93 if is_crouched else (1.06 if is_sprinting else 1.0)
 	_step_index += 1
 	_step_audio.play()
 	footstep.emit(gait)
+
+func _contact_surface_id(collider: Object, at: Vector3, shape_index: int, normal: Vector3) -> int:
+	if not is_instance_valid(collider):
+		return -1
+	if collider is CollisionObject3D and shape_index>=0:
+		var owner_id: int = collider.shape_find_owner(shape_index)
+		var shape: Object = collider.shape_owner_get_owner(owner_id)
+		if is_instance_valid(shape) and shape.has_meta(&"crackshot_surface_id"):
+			var shape_id: Variant = shape.get_meta(&"crackshot_surface_id")
+			if shape_id is int and SURFACE_ACOUSTICS.valid_id(shape_id):
+				return shape_id
+	if collider.has_meta(&"crackshot_surface_id"):
+		var body_id: Variant = collider.get_meta(&"crackshot_surface_id")
+		if body_id is int and SURFACE_ACOUSTICS.valid_id(body_id):
+			return body_id
+	if surface_material_resolver.is_valid():
+		var result: Variant = surface_material_resolver.call(collider,at,shape_index,normal)
+		if result is int and SURFACE_ACOUSTICS.valid_id(result):
+			return result
+	return -1
+
+func _underfoot_material() -> int:
+	for i in get_slide_collision_count():
+		var hit := get_slide_collision(i)
+		if hit.get_normal().dot(up_direction)>.55:
+			return _contact_surface_id(hit.get_collider(),hit.get_position(),hit.get_collider_shape_index(),hit.get_normal())
+	return -1
+
+func play_climb_surface_contact(ladder: bool) -> bool:
+	if not is_instance_valid(_climb_audio):
+		return false
+	_last_climb_surface_id = -1
+	if ladder and is_instance_valid(_relay_ladder):
+		_last_climb_surface_id = _contact_surface_id(_relay_ladder,global_position,-1,Vector3.ZERO)
+	elif not ladder and (is_wall_climbing or is_mantling) and is_instance_valid(_wall_audio_collider):
+		_last_climb_surface_id = _contact_surface_id(_wall_audio_collider,_wall_audio_position,_wall_audio_shape,_wall_audio_normal)
+	if _last_climb_surface_id<0:
+		return false
+	_climb_audio.stream = SURFACE_ACOUSTICS.sample(_last_climb_surface_id,true,_climb_sound_take)
+	_climb_audio.volume_db = -20.0
+	_climb_audio.pitch_scale = 1.0
+	_climb_sound_take += 1
+	_climb_audio.play()
+	return true
 
 func _underfoot_surface() -> StringName:
 	for i in get_slide_collision_count():
@@ -1320,6 +1381,9 @@ func _make_footsteps() -> void:
 	_landing_audio = AudioStreamPlayer.new()
 	_landing_audio.name = "LandingAudio"
 	add_child(_landing_audio)
+	_climb_audio = AudioStreamPlayer.new()
+	_climb_audio.name = "ClimbSurfaceAudio"
+	add_child(_climb_audio)
 
 func _update_movement_label(grounded_now: bool) -> void:
 	if _dash_remaining > 0.0:

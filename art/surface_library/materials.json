@@ -1,0 +1,485 @@
+[
+  {
+    "id": 0,
+    "key": "alien_sod",
+    "name": "Dense alien sod",
+    "family": "Ground cover",
+    "emission": false
+  },
+  {
+    "id": 1,
+    "key": "aluminum",
+    "name": "Bead-blasted aluminum",
+    "family": "Metals",
+    "emission": false
+  },
+  {
+    "id": 2,
+    "key": "asphalt_dry",
+    "name": "Dry cracked asphalt",
+    "family": "Architecture",
+    "emission": false
+  },
+  {
+    "id": 3,
+    "key": "asphalt_wet",
+    "name": "Wet cracked asphalt",
+    "family": "Architecture",
+    "emission": false
+  },
+  {
+    "id": 4,
+    "key": "brick_fired",
+    "name": "Fired brick",
+    "family": "Architecture",
+    "emission": false
+  },
+  {
+    "id": 5,
+    "key": "brick_mineral",
+    "name": "Mineral brick",
+    "family": "Architecture",
+    "emission": false
+  },
+  {
+    "id": 6,
+    "key": "brick_sooted",
+    "name": "Sooted brick",
+    "family": "Architecture",
+    "emission": false
+  },
+  {
+    "id": 7,
+    "key": "carbon_laminate",
+    "name": "Woven carbon laminate",
+    "family": "Metals",
+    "emission": false
+  },
+  {
+    "id": 8,
+    "key": "ceramic_tile",
+    "name": "Ceramic tiles",
+    "family": "Architecture",
+    "emission": false
+  },
+  {
+    "id": 9,
+    "key": "charred_wood",
+    "name": "Charred grain",
+    "family": "Wood",
+    "emission": false
+  },
+  {
+    "id": 10,
+    "key": "chipped_enamel",
+    "name": "Chipped enamel panels",
+    "family": "Metals",
+    "emission": false
+  },
+  {
+    "id": 11,
+    "key": "chrome",
+    "name": "Bright chrome",
+    "family": "Metals",
+    "emission": false
+  },
+  {
+    "id": 12,
+    "key": "cinder_block",
+    "name": "Eroded cinder block",
+    "family": "Architecture",
+    "emission": false
+  },
+  {
+    "id": 13,
+    "key": "cobble_dry",
+    "name": "Dry cobbles",
+    "family": "Ground",
+    "emission": false
+  },
+  {
+    "id": 14,
+    "key": "cobble_mossed",
+    "name": "Mossed cobbles",
+    "family": "Ground",
+    "emission": false
+  },
+  {
+    "id": 15,
+    "key": "concrete",
+    "name": "Cast concrete",
+    "family": "Architecture",
+    "emission": false
+  },
+  {
+    "id": 16,
+    "key": "copper",
+    "name": "Rolled copper",
+    "family": "Metals",
+    "emission": false
+  },
+  {
+    "id": 17,
+    "key": "dry_clay",
+    "name": "Dry clay",
+    "family": "Ground",
+    "emission": false
+  },
+  {
+    "id": 18,
+    "key": "dry_thatch",
+    "name": "Dry wind-combed thatch",
+    "family": "Ground cover",
+    "emission": false
+  },
+  {
+    "id": 19,
+    "key": "end_grain",
+    "name": "End-grain blocks",
+    "family": "Wood",
+    "emission": false
+  },
+  {
+    "id": 20,
+    "key": "fluted_glass",
+    "name": "Fluted privacy glass",
+    "family": "Glass",
+    "emission": false
+  },
+  {
+    "id": 21,
+    "key": "fractured_rock",
+    "name": "Fractured basalt",
+    "family": "Terrain",
+    "emission": false
+  },
+  {
+    "id": 22,
+    "key": "frozen_mud",
+    "name": "Frozen mud",
+    "family": "Terrain",
+    "emission": false
+  },
+  {
+    "id": 23,
+    "key": "galvanized",
+    "name": "Galvanized zinc",
+    "family": "Metals",
+    "emission": false
+  },
+  {
+    "id": 24,
+    "key": "glacial_frost",
+    "name": "Glacial ice and frost",
+    "family": "Terrain",
+    "emission": false
+  },
+  {
+    "id": 25,
+    "key": "glass_clean",
+    "name": "Clean glass",
+    "family": "Glass",
+    "emission": false
+  },
+  {
+    "id": 26,
+    "key": "glass_weathered",
+    "name": "Weathered glass",
+    "family": "Glass",
+    "emission": false
+  },
+  {
+    "id": 27,
+    "key": "gold",
+    "name": "Gold alloy",
+    "family": "Metals",
+    "emission": false
+  },
+  {
+    "id": 28,
+    "key": "indigo_twill",
+    "name": "Diagonal indigo twill",
+    "family": "Fabric",
+    "emission": false
+  },
+  {
+    "id": 29,
+    "key": "knotty_timber",
+    "name": "Knotty split timber",
+    "family": "Wood",
+    "emission": false
+  },
+  {
+    "id": 30,
+    "key": "lava_basalt_rafts",
+    "name": "Rafted basalt over lava",
+    "family": "Volcanic",
+    "emission": true
+  },
+  {
+    "id": 31,
+    "key": "lava_ember_crust",
+    "name": "Fissured ember crust",
+    "family": "Volcanic",
+    "emission": true
+  },
+  {
+    "id": 32,
+    "key": "lava_ropey_flow",
+    "name": "Ropey molten flow",
+    "family": "Volcanic",
+    "emission": true
+  },
+  {
+    "id": 33,
+    "key": "layered_rock",
+    "name": "Layered cliff",
+    "family": "Terrain",
+    "emission": false
+  },
+  {
+    "id": 34,
+    "key": "meridian_enamel",
+    "name": "Satin-painted steel",
+    "family": "Metals",
+    "emission": false
+  },
+  {
+    "id": 35,
+    "key": "meridian_oxide",
+    "name": "Oxidized steel",
+    "family": "Metals",
+    "emission": false
+  },
+  {
+    "id": 36,
+    "key": "meridian_steel",
+    "name": "Brushed steel",
+    "family": "Metals",
+    "emission": false
+  },
+  {
+    "id": 37,
+    "key": "milled_steel",
+    "name": "Precision-milled steel",
+    "family": "Metals",
+    "emission": false
+  },
+  {
+    "id": 38,
+    "key": "mud_rock",
+    "name": "Mud with stone",
+    "family": "Ground",
+    "emission": false
+  },
+  {
+    "id": 39,
+    "key": "oiled_wood",
+    "name": "Oiled grain",
+    "family": "Wood",
+    "emission": false
+  },
+  {
+    "id": 40,
+    "key": "painted_wood",
+    "name": "Chipped painted boards",
+    "family": "Wood",
+    "emission": false
+  },
+  {
+    "id": 41,
+    "key": "parquet_diagonal",
+    "name": "Diagonal parquet",
+    "family": "Wood",
+    "emission": false
+  },
+  {
+    "id": 42,
+    "key": "parquet_staggered",
+    "name": "Staggered parquet",
+    "family": "Wood",
+    "emission": false
+  },
+  {
+    "id": 43,
+    "key": "porcelain_tile",
+    "name": "Porcelain tiles",
+    "family": "Architecture",
+    "emission": false
+  },
+  {
+    "id": 44,
+    "key": "puddled_clay",
+    "name": "Clay and puddles",
+    "family": "Ground",
+    "emission": false
+  },
+  {
+    "id": 45,
+    "key": "ribbed_rubber",
+    "name": "Worn ribbed rubber",
+    "family": "Architecture",
+    "emission": false
+  },
+  {
+    "id": 46,
+    "key": "rippled_sand",
+    "name": "Rippled sand",
+    "family": "Ground",
+    "emission": false
+  },
+  {
+    "id": 47,
+    "key": "road_aggregate",
+    "name": "Exposed road aggregate",
+    "family": "Architecture",
+    "emission": false
+  },
+  {
+    "id": 48,
+    "key": "rubber",
+    "name": "Grip rubber",
+    "family": "Architecture",
+    "emission": false
+  },
+  {
+    "id": 49,
+    "key": "rutted_mud",
+    "name": "Rutted service mud",
+    "family": "Ground",
+    "emission": false
+  },
+  {
+    "id": 50,
+    "key": "salt_pan",
+    "name": "Mineral salt pan",
+    "family": "Ground",
+    "emission": false
+  },
+  {
+    "id": 51,
+    "key": "shale_gravel",
+    "name": "Sharp shale gravel",
+    "family": "Ground",
+    "emission": false
+  },
+  {
+    "id": 52,
+    "key": "sheared_sandstone",
+    "name": "Sheared sandstone",
+    "family": "Terrain",
+    "emission": false
+  },
+  {
+    "id": 53,
+    "key": "slate_shingles",
+    "name": "Overlapping slate shingles",
+    "family": "Roof and utility",
+    "emission": false
+  },
+  {
+    "id": 54,
+    "key": "snowy_rock",
+    "name": "Snow over rock",
+    "family": "Terrain",
+    "emission": false
+  },
+  {
+    "id": 55,
+    "key": "solar_cell_grid",
+    "name": "Photovoltaic cell glass",
+    "family": "Roof and utility",
+    "emission": false
+  },
+  {
+    "id": 56,
+    "key": "streaked_slabs",
+    "name": "Streaked cast slabs",
+    "family": "Architecture",
+    "emission": false
+  },
+  {
+    "id": 57,
+    "key": "swamp_silt",
+    "name": "Swamp silt",
+    "family": "Ground",
+    "emission": false
+  },
+  {
+    "id": 58,
+    "key": "tar_shale",
+    "name": "Tar seep over shale",
+    "family": "Ground",
+    "emission": false
+  },
+  {
+    "id": 59,
+    "key": "terracotta_roof",
+    "name": "Rounded terracotta roof",
+    "family": "Roof and utility",
+    "emission": false
+  },
+  {
+    "id": 60,
+    "key": "terrazzo",
+    "name": "Polished terrazzo",
+    "family": "Architecture",
+    "emission": false
+  },
+  {
+    "id": 61,
+    "key": "veined_stone",
+    "name": "Quartz-veined dark stone",
+    "family": "Terrain",
+    "emission": false
+  },
+  {
+    "id": 62,
+    "key": "verdigris_copper",
+    "name": "Verdigris copper",
+    "family": "Metals",
+    "emission": false
+  },
+  {
+    "id": 63,
+    "key": "volcanic_scoria",
+    "name": "Pitted volcanic scoria",
+    "family": "Terrain",
+    "emission": false
+  },
+  {
+    "id": 64,
+    "key": "weld_tint_steel",
+    "name": "Heat-tinted weld steel",
+    "family": "Metals",
+    "emission": false
+  },
+  {
+    "id": 65,
+    "key": "wet_tidal_sand",
+    "name": "Wet tidal sand",
+    "family": "Ground",
+    "emission": false
+  },
+  {
+    "id": 66,
+    "key": "wet_wood",
+    "name": "Rain-darkened planks",
+    "family": "Wood",
+    "emission": false
+  },
+  {
+    "id": 67,
+    "key": "wind_snow",
+    "name": "Wind-packed snow",
+    "family": "Terrain",
+    "emission": false
+  },
+  {
+    "id": 68,
+    "key": "woven_canvas",
+    "name": "Coarse woven canvas",
+    "family": "Fabric",
+    "emission": false
+  }
+]

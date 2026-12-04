@@ -2,6 +2,7 @@ extends StaticBody3D
 ## Untouched sections stream as joined slab colliders and one draw batch.
 ## Only an impacted bay instantiates the tutorial's actual fracture panel.
 const CAST_SHADER := preload("res://shaders/fortress_cast.gdshader")
+const SURFACES := preload("res://scripts/surface_catalog.gd")
 const Walkway = preload("res://scripts/fortress_walkway.gd")
 const Gate = preload("res://scripts/fortress_gate.gd")
 const Turret = preload("res://scripts/fortress_turret.gd")
@@ -173,6 +174,7 @@ func _flush() -> void:
 		_wall_mesh = BoxMesh.new()
 		var paint := ShaderMaterial.new()
 		paint.shader = CAST_SHADER
+		SURFACES.finish(paint,&"cinder_block",.57,.24)
 		_wall_mesh.material = paint
 		_fracture_mat = StandardMaterial3D.new()
 		_fracture_mat.albedo_color = Color("#555f65")

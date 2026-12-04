@@ -120,9 +120,21 @@ var _grenade_rolled_visual := false
 var _last_shield_visual := 0.0
 var _shield_raise_visual := 0.0
 var touch_input := false
-var input_suspended: bool = false:
+var _modal_input_suspended := false
+var hub_polisher_active := false:
 	set(value):
-		input_suspended = value
+		if hub_polisher_active == value:
+			return
+		hub_polisher_active = value
+		if value:
+			_cancel_input()
+		if is_instance_valid(_view):
+			_view.visible = _weapon_visible()
+var input_suspended: bool:
+	get:
+		return _modal_input_suspended or hub_polisher_active
+	set(value):
+		_modal_input_suspended = value
 		if value:
 			_cancel_input()
 var slot: int = 0
@@ -722,7 +734,7 @@ func _process(delta: float) -> void:
 	_update_suit_links()
 
 func _weapon_visible() -> bool:
-	if _motorcycle_active():
+	if hub_polisher_active or _motorcycle_active():
 		return false
 	if is_melee_active():
 		return _melee_chain_time<=0.0 and FINISHERS.uses_weapon(_finisher_style)
@@ -785,7 +797,8 @@ func _apply_climb_hands(delta: float) -> void:
 		var contact := floori(_climb_phase*2.0)
 		if contact!=_climb_contact:
 			_climb_contact = contact
-			_play_sound(&"rung" if ladder else &"wall_grip",1.0,-23.0)
+			if not _actor.has_method(&"play_climb_surface_contact") or not _actor.call(&"play_climb_surface_contact",ladder):
+				_play_sound(&"rung" if ladder else &"wall_grip",1.0,-23.0)
 	var left := CLIMB_POSE.sample(-1.0,_climb_phase,ladder,axis<0.0)
 	var right := CLIMB_POSE.sample(1.0,_climb_phase,ladder,axis<0.0)
 	if is_instance_valid(relay):

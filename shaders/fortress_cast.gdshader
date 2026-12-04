@@ -6,6 +6,13 @@ varying vec3 wall_axis;
 varying vec2 unit_uv;
 varying vec3 cast_bay;
 
+uniform int surface_material_id = -1;
+uniform float surface_material_mix : hint_range(0.0, 1.0) = .78;
+uniform float surface_material_scale : hint_range(.015, 16.0) = .47;
+
+#include "res://shaders/world_surface_wear.gdshaderinc"
+#include "res://shaders/surface_library.gdshaderinc"
+
 float cast_hash(vec2 p) {
 	vec3 q = fract(vec3(p.xyx)*0.1031);
 	q += dot(q,q.yzx+31.27);
@@ -57,8 +64,23 @@ void fragment() {
 	float close_seat = smoothstep(.02,.14,side.x);
 	value *= mix(1.0,.922+close_seat*.115,buttress);
 	value *= 1.0-base_course*.145;
-	ALBEDO = COLOR.rgb * value;
+	float age = surface_wear(.39*shadow + .47*aspect + .14*base_course,.83);
+	ALBEDO = COLOR.rgb * value * mix(vec3(1.0),vec3(.87,.80,.70),age);
 	ROUGHNESS = .84 + (.10 * shadow);
 	METALLIC = .035;
 	SPECULAR = .20;
+	vec2 masonry_uv = p * surface_material_scale;
+	vec2 masonry_dx = dFdx(masonry_uv);
+	vec2 masonry_dy = dFdy(masonry_uv);
+	float masonry_visibility = (surface_book_planar(axis) * (1.0-smoothstep(58.0,135.0,length(VERTEX)))) * surface_material_mix;
+	SurfaceFinish masonry = surface_book_sample(masonry_visibility > .001 ? surface_material_id : -1,
+		masonry_uv,masonry_dx,masonry_dy);
+	float cover = masonry.coverage*masonry_visibility;
+	ALBEDO = surface_book_tint(ALBEDO,masonry.tint,cover);
+	ROUGHNESS = mix(ROUGHNESS,min(1.0,masonry.orm.g+age*.12),cover*.66);
+	if (cover > .001) {
+		bool top = axis.y > max(axis.x,axis.z);
+		AO = mix(1.0,masonry.orm.r,cover*.64);
+		NORMAL = surface_book_projected_normal(NORMAL,VIEW_MATRIX,top,!top && axis.x>axis.z,masonry.normal_xy,cover*.35);
+	}
 }

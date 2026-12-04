@@ -10,6 +10,14 @@ uniform sampler2D ash_albedo : filter_linear_mipmap_anisotropic, repeat_enable;
 varying vec3 ground_pos;
 varying vec3 ground_normal;
 
+uniform int surface_material_id = -1;
+uniform float surface_material_mix : hint_range(0.0, 1.0) = .75;
+uniform float surface_material_scale : hint_range(.015, 16.0) = .43;
+uniform int surface_ash_material_id = -1;
+
+#include "res://shaders/world_surface_wear.gdshaderinc"
+#include "res://shaders/surface_library.gdshaderinc"
+
 float hash_cell(vec2 p) {
 	p = fract(p * vec2(0.1031, 0.11369));
 	p += dot(p, p.yx + 19.19);
@@ -228,6 +236,8 @@ void fragment() {
 	base *= mix(vec3(1.0),vec3(.52,.72,.79),salinity.y*.78);
 	ALBEDO = base * undertone * mineral * (value + ridge_relief*far_strength*.046);
 	ALBEDO *= prism_wash(ground_pos,deposit,bowls,1.0-axis.y);
+	float settling = surface_wear(clamp(.57*deposit+.43*bowls,0.0,1.0),.57);
+	ALBEDO *= mix(vec3(1.0), vec3(1.11,1.07,.99), settling * (.37 + .34*axis.y));
 
 	// Preserve the original near texture perturbation. Distant relief
 	// uses the same derivative frame and maximum 7.7 degree slope change.
@@ -245,4 +255,33 @@ void fragment() {
 	}
 	ROUGHNESS = mix(.88,.97,ash_coverage);
 	SPECULAR = 0.14;
+
+	bool surface_top = axis.y > max(axis.x,axis.z);
+	bool surface_side = !surface_top && axis.x > axis.z;
+	vec2 map_plane = surface_top ? ground_pos.xz : (surface_side ? ground_pos.zy : ground_pos.xy);
+	vec2 substrate_uv = map_plane * surface_material_scale;
+	vec2 substrate_dx = dFdx(substrate_uv);
+	vec2 substrate_dy = dFdy(substrate_uv);
+	float substrate_visibility = (surface_book_planar(axis) * near_detail) * surface_material_mix;
+	int substrate_id = (surface_ash_material_id >= 0 && ash_coverage >= .85) ? surface_ash_material_id : surface_material_id;
+	SurfaceFinish substrate = surface_book_sample(substrate_visibility > .001 ? substrate_id : -1,
+		substrate_uv,substrate_dx,substrate_dy);
+	float cover = substrate.coverage * substrate_visibility;
+	// A second asset is fetched only in real ash/rock transitions; the
+	// two fades use the existing terrain classification and world UVs.
+	if (surface_ash_material_id >= 0 && substrate_visibility > .001 && ash_coverage > .12 && ash_coverage < .85) {
+		SurfaceFinish ash_finish = surface_book_sample(surface_ash_material_id,
+			substrate_uv,substrate_dx,substrate_dy);
+		float ash_weight = smoothstep(.12,.85,ash_coverage);
+		substrate.tint = mix(substrate.tint,ash_finish.tint,ash_weight);
+		substrate.orm = mix(substrate.orm,ash_finish.orm,ash_weight);
+		substrate.normal_xy = mix(substrate.normal_xy,ash_finish.normal_xy,ash_weight);
+		cover = mix(cover,ash_finish.coverage*substrate_visibility,ash_weight);
+	}
+	if (cover > .001) {
+		ALBEDO = surface_book_tint(ALBEDO,substrate.tint,cover*.71);
+		ROUGHNESS = mix(ROUGHNESS,min(1.0,substrate.orm.g + settling*.10),cover*.45);
+		AO = mix(1.0,substrate.orm.r,cover*.60);
+		NORMAL = surface_book_projected_normal(NORMAL,VIEW_MATRIX,surface_top,surface_side,substrate.normal_xy,cover*.27);
+	}
 }

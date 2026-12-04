@@ -10,6 +10,13 @@ varying vec3 stone;
 varying vec3 local_normal;
 varying vec3 exposed_normal;
 
+uniform int surface_material_id = -1;
+uniform float surface_material_mix : hint_range(0.0, 1.0) = .69;
+uniform float surface_material_scale : hint_range(.015, 16.0) = .43;
+
+#include "res://shaders/world_surface_wear.gdshaderinc"
+#include "res://shaders/surface_library.gdshaderinc"
+
 float hash_rock(vec2 node) {
 	node = fract(node * vec2(0.1033, 0.1137));
 	node += dot(node, node.yx + 19.19);
@@ -89,7 +96,28 @@ void fragment() {
 	float strength = 1.0 - smoothstep(.05,.70,length(dpdx)+length(dpdy));
 	vec3 rill = (dFdx(height)*r1 + dFdy(height)*r2) / max(abs(det),.00002);
 	NORMAL = normalize(n - rill * strength * .84);
-	ALBEDO = max(finish * value,vec3(0.0));
+	float settling = surface_wear(clamp(.55*heave+.45*breccia,0.0,1.0), .66);
+	ALBEDO = max(finish * value,vec3(0.0)) * mix(vec3(1.0),vec3(1.09,1.04,.93),settling);
 	ROUGHNESS = clamp(.89 + (breccia-.5)*.14 - chalk*seam*.16,0.0,1.0);
 	SPECULAR = .27 + .10*chalk*seam;
+	bool surface_top = local_axis.y > max(local_axis.x,local_axis.z);
+	bool surface_side = !surface_top && local_axis.x > local_axis.z;
+	vec2 vein_plane = surface_top ? stone.xz : (surface_side ? stone.zy : stone.xy);
+	vec2 veins_uv = vein_plane * surface_material_scale;
+	vec2 veins_dx = dFdx(veins_uv);
+	vec2 veins_dy = dFdy(veins_uv);
+	float veins_visibility = (surface_book_planar(local_axis) * close_up) * surface_material_mix;
+	SurfaceFinish veins = surface_book_sample(veins_visibility > .001 ? surface_material_id : -1,
+		veins_uv,veins_dx,veins_dy);
+	float cover = veins.coverage * veins_visibility;
+	if (cover > .001) {
+		ALBEDO = surface_book_tint(ALBEDO,veins.tint,cover);
+		ROUGHNESS = mix(ROUGHNESS,min(1.0,veins.orm.g+settling*.12),cover*.55);
+		AO = mix(1.0,veins.orm.r,cover*.55);
+		vec3 u_dir = surface_side ? vec3(0.0,0.0,1.0) : vec3(1.0,0.0,0.0);
+		vec3 v_dir = surface_top ? vec3(0.0,0.0,1.0) : vec3(0.0,1.0,0.0);
+		vec3 tangent = (VIEW_MATRIX*MODEL_MATRIX*vec4(u_dir,0.0)).xyz;
+		vec3 bitangent = (VIEW_MATRIX*MODEL_MATRIX*vec4(v_dir,0.0)).xyz;
+		NORMAL = surface_book_normal(NORMAL,tangent,bitangent,veins.normal_xy,cover*.33);
+	}
 }

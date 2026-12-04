@@ -3,6 +3,7 @@ extends RefCounted
 const SIDES := 10
 const RINGS := 19
 const EROSION_FINISH = preload("res://shaders/basin_erosion.gdshader")
+const SURFACES := preload("res://scripts/surface_catalog.gd")
 const BASALT_SCAN = preload("res://art/ashfall_basalt.png")
 static var _finish: ShaderMaterial
 
@@ -49,6 +50,7 @@ static func finish() -> ShaderMaterial:
 	if _finish == null:
 		_finish = ShaderMaterial.new()
 		_finish.shader = EROSION_FINISH
+		SURFACES.finish(_finish,&"layered_rock",.48,.26)
 		_finish.set_shader_parameter(&"mineral_scan",BASALT_SCAN)
 	return _finish
 

@@ -13,6 +13,7 @@ const FrontierLand = preload("res://scripts/frontier_landscape.gd")
 const FrontierOutposts = preload("res://scripts/frontier_outposts.gd")
 const FarlightArrival = preload("res://scripts/farlight_arrival.gd")
 const FIELD_FINISH = preload("res://shaders/field_surfaces.gdshader")
+const SURFACES := preload("res://scripts/surface_catalog.gd")
 const WEB_INDEX_PATH := "res://generated/basin_index.bin"
 const WEB_INDEX_MAGIC := 0x42415342
 const WEB_INDEX_FIELDS := [&"_peak_bins",&"_basin_bins",&"_trail_bins",&"_site_bins",
@@ -347,6 +348,8 @@ func initialize(yield_frames: bool=false) -> void:
 		_index_landscape()
 	_terrain_mat = ShaderMaterial.new()
 	_terrain_mat.shader = GroundShader
+	SURFACES.finish(_terrain_mat,&"fractured_rock",.35,.26)
+	_terrain_mat.set_shader_parameter(&"surface_ash_material_id",SURFACES.id(&"dry_clay"))
 	_terrain_mat.set_shader_parameter(&"stone_albedo",STONE_ALBEDO)
 	_terrain_mat.set_shader_parameter(&"ash_albedo",ASH_ALBEDO)
 	for i in 2:
@@ -359,6 +362,7 @@ func initialize(yield_frames: bool=false) -> void:
 		_land_meshes.append(mesh)
 	var liner := ShaderMaterial.new()
 	liner.shader = FIELD_FINISH
+	SURFACES.finish(liner,&"streaked_slabs",.38,.24)
 	liner.set_shader_parameter(&"finish",2)
 	liner.set_shader_parameter(&"instanced_color",true)
 	_liner_mesh = BoxMesh.new()
@@ -2406,6 +2410,7 @@ func _stream_erosion(holder: Node3D,key: Vector2i,origin: Vector2) -> void:
 		var mesh := GEOLOGY.arch(span,data[2],data[4],left,right,7393+i*97,strata)
 		var body := StaticBody3D.new()
 		body.name = "ErosionArch%02d"%i
+		body.set_meta(&"crackshot_surface_id",SURFACES.id(&"layered_rock"))
 		body.position = Vector3(at.x-origin.x,floor_height,origin.y-at.y)
 		body.rotation.y = bearing
 		body.collision_layer = 1

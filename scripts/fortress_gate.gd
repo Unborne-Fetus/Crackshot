@@ -3,6 +3,7 @@ extends Node3D
 ## Idle shutters are one collider and one instanced visual; only their body
 ## moves. Architectural skin and details remain in static draw batches.
 const FINISH = preload("res://shaders/field_surfaces.gdshader")
+const SURFACES := preload("res://scripts/surface_catalog.gd")
 const OPEN_DEPTH := 14.0
 const OPEN_HALF_WIDTH := 13.0
 const HOLD := 1.65
@@ -39,11 +40,13 @@ func build(half_width:float,wall_height:float,sector:String) -> void:
 	_drive_half_width = half_width-.85
 	_frame=StaticBody3D.new()
 	_frame.name="GateArmoredFrame"
+	_frame.set_meta(&"crackshot_surface_id",SURFACES.id(&"meridian_enamel"))
 	_frame.collision_layer=1
 	_frame.collision_mask=0
 	add_child(_frame)
 	_leaf=AnimatableBody3D.new()
 	_leaf.name="FortressLiftShutter"
+	_leaf.set_meta(&"crackshot_surface_id",SURFACES.id(&"meridian_enamel"))
 	_leaf.collision_layer=1
 	_leaf.collision_mask=0
 	_leaf.sync_to_physics=true
@@ -156,6 +159,7 @@ func _assets() -> void:
 	_grain=ShaderMaterial.new()
 	_grain.shader=FINISH
 	_grain.set_shader_parameter(&"finish",0)
+	SURFACES.finish(_grain,&"meridian_enamel",.49,.41)
 	_grain.set_shader_parameter(&"instanced_color",true)
 	_unit.material=_grain
 	for tint:Color in [Color("#fd9273"),Color("#eac384"),Color("#8beedb")]:

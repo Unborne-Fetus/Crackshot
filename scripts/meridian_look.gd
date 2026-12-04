@@ -2,6 +2,7 @@ extends RefCounted
 ## One material kit across all connected Meridian rooms. Safety accents are
 ## paint/emitter trims, not a different ambient or direct-lighting preset.
 const FINISH = preload("res://assets/meridian_finish.gdshader")
+const SURFACES := preload("res://scripts/surface_catalog.gd")
 const FIXTURE_WHITE := Color("#e2eaeb")
 const PALETTE := {
 	"deck": ["#59666c","slab",.37,.73,.12,.37],
@@ -29,6 +30,8 @@ static func fixture(requested:Color) -> Color:
 static func finish(tint:Color,surface:String,scale:float,rough:float,metal:float,weight:float) -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
 	mat.shader = FINISH
+	var key: StringName = &"meridian_steel" if surface=="brushed" else (&"porcelain_tile" if surface=="ceramic" else &"rubber")
+	SURFACES.finish(mat,key,.39, .30 if surface=="ceramic" else .49)
 	mat.set_shader_parameter(&"finish_color",tint)
 	mat.set_shader_parameter(&"finish_roughness",rough)
 	mat.set_shader_parameter(&"finish_metallic",metal)

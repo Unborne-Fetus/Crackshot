@@ -10,6 +10,13 @@ varying vec3 world_normal;
 varying flat vec3 bore_axes;
 varying vec2 bore_planes;
 
+uniform int surface_material_id = -1;
+uniform float surface_material_mix : hint_range(0.0, 1.0) = .76;
+uniform float surface_material_scale : hint_range(.015, 16.0) = .51;
+
+#include "res://shaders/world_surface_wear.gdshaderinc"
+#include "res://shaders/surface_library.gdshaderinc"
+
 float field_hash(vec2 p) {
 	p = fract(p * vec2(0.1031, 0.11369));
 	p += dot(p, p.yx + 19.19);
@@ -88,6 +95,9 @@ void fragment() {
 			METALLIC = .03;
 			SPECULAR = .20;
 		}
+		float age = surface_wear(stain, .65);
+		ALBEDO *= mix(vec3(1.0),vec3(.94,.87,.80),age);
+		ROUGHNESS = min(1.0,ROUGHNESS + age*.10);
 	} else {
 		vec3 axis = abs(normalize(world_normal));
 		bool horizontal = axis.y > max(axis.x, axis.z);
@@ -135,6 +145,9 @@ void fragment() {
 		ROUGHNESS = finish == 0 ? 0.57 + patch * 0.25 : 0.90;
 		METALLIC = finish == 0 ? 0.18 : 0.03;
 		SPECULAR = 0.37;
+		float age = surface_wear(clamp(.54*patch+.42*stain+.14*seam,0.0,1.0), .79);
+		ALBEDO *= mix(vec3(1.0), vec3(.82,.77,.69), age);
+		ROUGHNESS = min(1.0,ROUGHNESS + age*.14);
 
 		if (finish == 3) {
 			float mir = pow(1.0 - abs(dot(normalize(NORMAL), normalize(VIEW))), 3.0);
@@ -144,7 +157,35 @@ void fragment() {
 			ALBEDO = mix(ALBEDO, vec3(0.11, 0.083, 0.063), seam * 0.83 * architectural_scale);
 			ROUGHNESS = 0.26 + seam * 0.48 + (1.0 - architectural_scale) * .15;
 			METALLIC = 0.29;
+			ALBEDO *= mix(vec3(1.0),vec3(.84,.85,.81),age*.70);
+			ROUGHNESS = min(1.0,ROUGHNESS + age*.14);
 			EMISSION = vec3(0.14, 0.075, 0.029) * lit * (0.37 + 0.55 * sill);
+		}
+	}
+	vec3 surface_axis = abs(normalize(world_normal));
+	bool surface_top = surface_axis.y > max(surface_axis.x,surface_axis.z);
+	bool surface_side = !surface_top && surface_axis.x > surface_axis.z;
+	vec2 surface_plane = surface_top ? world_at.xz : (surface_side ? world_at.zy : world_at.xy);
+	vec2 structure_uv = surface_plane * surface_material_scale;
+	vec2 structure_dx = dFdx(structure_uv);
+	vec2 structure_dy = dFdy(structure_uv);
+	float structure_visibility = (surface_book_planar(surface_axis) * (1.0-smoothstep(46.0,130.0,length(VERTEX)))) * surface_material_mix;
+	SurfaceFinish structure = surface_book_sample(structure_visibility > .001 ? surface_material_id : -1,
+		structure_uv,structure_dx,structure_dy);
+	float cover = structure.coverage * structure_visibility;
+	if (cover > .001) {
+		float aging = surface_wear(clamp(.60 + (structure.orm.r-.5)*.60,0.0,1.0),.77);
+		if (finish == 3) {
+			// Glass can pick up the authored haze without losing night-lit
+			// panes, frame borders or the original grazing highlight.
+			ALBEDO = surface_book_tint(ALBEDO,structure.tint,cover*.61);
+			ROUGHNESS = mix(ROUGHNESS,min(1.0,structure.orm.g+aging*.17),cover*.44);
+		} else {
+			ALBEDO = surface_book_tint(ALBEDO,structure.tint,cover);
+			ROUGHNESS = mix(ROUGHNESS,min(1.0,structure.orm.g+aging*.14),cover*.72);
+			METALLIC = mix(METALLIC,structure.orm.b*(1.0-aging*.46),cover*.56);
+			AO = mix(1.0,structure.orm.r,cover*.58);
+			NORMAL = surface_book_projected_normal(NORMAL,VIEW_MATRIX,surface_top,surface_side,structure.normal_xy,cover*.31);
 		}
 	}
 }

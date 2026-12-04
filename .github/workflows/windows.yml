@@ -245,9 +245,34 @@ jobs:
             pairing-runtime.log
           if-no-files-found: ignore
 
+  surface-render:
+    name: Verify the surface shaders before publishing Windows
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: chickensoft-games/setup-godot@v2
+        with:
+          version: 4.7.2
+          use-dotnet: false
+      - name: Render real scene comparisons
+        shell: bash
+        env:
+          LIBGL_ALWAYS_SOFTWARE: 1
+        run: |
+          set -euo pipefail
+          godot --headless --path . --import 2>&1 | tee /tmp/crackshot-surface-import.log
+          bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-surface-import.log
+          command -v xvfb-run || (sudo apt-get update && sudo apt-get install -y xvfb xauth)
+          timeout 110s xvfb-run -a godot --path . --rendering-method gl_compatibility --audio-driver Dummy --resolution 720x480 --max-fps 25 --script res://tests/surface_shader_render.gd 2>&1 | tee /tmp/crackshot-surface-render.log
+          bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|Shader compilation failed|SHADER ERROR:|ERROR: Failed to load|ERROR: The InputMap action' /tmp/crackshot-surface-render.log
+          grep -F 'CRACKSHOT SURFACE RENDER PASS' /tmp/crackshot-surface-render.log
+
   publish:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [build, smoke-windows]
+    needs: [build, smoke-windows, surface-render]
     runs-on: ubuntu-latest
     timeout-minutes: 8
     permissions:

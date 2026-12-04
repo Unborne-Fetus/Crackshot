@@ -5,6 +5,7 @@ uniform vec4 finish_color : source_color = vec4(0.32, 0.43, 0.48, 1.0);
 uniform float finish_roughness = 0.49;
 uniform float finish_metallic = 0.34;
 uniform bool deck_tile = false;
+uniform bool exposed_bare_metal = false;
 uniform int surface_family = 0; // 0 painted hardware, 1 ceramic cladding, 2 resilient deck.
 uniform sampler2D surface_atlas : source_color, hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D detail_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -13,6 +14,13 @@ uniform float surf_weight = 0.0;
 
 varying vec3 hull_pos;
 varying vec3 hull_normal;
+
+uniform int surface_material_id = -1;
+uniform float surface_material_mix : hint_range(0.0, 1.0) = .85;
+uniform float surface_material_scale : hint_range(.015, 16.0) = .75;
+
+#include "res://shaders/world_surface_wear.gdshaderinc"
+#include "res://shaders/surface_library.gdshaderinc"
 
 void vertex() {
 	hull_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -80,11 +88,46 @@ void fragment() {
 		tone += satin_line * 0.047;
 		physical_wear += groove * 0.10 + screw * 0.065 + (variation - 0.5) * 0.065;
 	}
+	float shade = clamp(.56 * weather + .27 * wear + .17 * atlas, 0.0, 1.0);
+	float age = hub_surface_wear(shade, exposed_bare_metal ? 1.0 : (surface_family == 2 ? .69 : .58));
 	ALBEDO = clamp(finish_color.rgb * tone, vec3(0.0), vec3(1.0));
 	ROUGHNESS = clamp(finish_roughness + physical_wear, 0.0, 1.0);
+	METALLIC = finish_metallic;
+	SPECULAR = surface_family == 0 ? 0.39 : 0.30;
+	vec2 hub_finish_uv = plane * surface_material_scale;
+	vec2 hub_finish_dx = dFdx(hub_finish_uv);
+	vec2 hub_finish_dy = dFdy(hub_finish_uv);
+	float hub_finish_visibility = (surface_book_planar(axis) * (1.0-smoothstep(27.0,80.0,length(VERTEX)))) * surface_material_mix;
+	SurfaceFinish hub_finish = surface_book_sample(hub_finish_visibility > .001 ? surface_material_id : -1,
+		hub_finish_uv,hub_finish_dx,hub_finish_dy);
+	float cover = hub_finish.coverage*hub_finish_visibility;
+	ALBEDO = surface_book_tint(ALBEDO,hub_finish.tint,cover);
+	// Fresh exposed rails retain the deliberately low configured
+	// roughness. Add grain around that value, do not replace it.
+	if (exposed_bare_metal) {
+		ROUGHNESS = clamp(ROUGHNESS+(hub_finish.orm.g-.4)*cover*.20,.105,.98);
+	} else {
+		ROUGHNESS = mix(ROUGHNESS,hub_finish.orm.g,cover*.67);
+		METALLIC = mix(METALLIC,hub_finish.orm.b,cover*.61);
+	}
+	AO = mix(1.0,hub_finish.orm.r,cover*.69);
+	if (exposed_bare_metal) {
+		float pits = age * smoothstep(0.37, 0.73, .69 * wear + .31 * atlas);
+		float oxide = age * (.38 + .62 * smoothstep(.29, .72, shade));
+		vec3 iron_oxide = mix(vec3(.081,.039,.026),vec3(.23,.088,.038),wear);
+		ALBEDO = mix(ALBEDO, iron_oxide, oxide * .88 + pits * .06);
+		ROUGHNESS = clamp(ROUGHNESS + age * .56 + pits * .16, .105, .94);
+		METALLIC = mix(finish_metallic, .10, oxide);
+		SPECULAR = mix(.56, .28, oxide);
+		AO *= 1.0 - pits * .28;
+	} else {
+		// Ceramic and deck collect fine dust; finished surfaces slowly scuff.
+		ALBEDO = mix(ALBEDO, ALBEDO * vec3(.77,.75,.71), age * .34);
+		ROUGHNESS = clamp(ROUGHNESS + age * .15, 0.0, 1.0);
+	}
 	// The original normal atlas now gives close-up texture rather than
 	// throwing bright graphed lines across the whole corridor at a glance.
-	if (surf_weight > 0.0) {
+	if (surf_weight > 0.0 || cover > 0.0) {
 		vec2 detail = texture(detail_normal, plane * surf_scale).xy * 2.0 - 1.0;
 		vec3 local_u = side_face ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
 		vec3 local_v = floor_face ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
@@ -94,8 +137,9 @@ void fragment() {
 		u -= normal * dot(u, normal);
 		v -= normal * dot(v, normal);
 		float detail_lod = 1.0 - smoothstep(0.025, 0.105, length(fwidth(plane * surf_scale)));
-		NORMAL = normalize(normal + (u * detail.x - v * detail.y) * surf_weight * 0.30 * detail_lod);
+		vec2 original = detail * surf_weight * .30 * detail_lod;
+		vec2 authored = hub_finish.normal_xy * .36;
+		vec2 relief = mix(original,authored,cover);
+		NORMAL = surface_book_normal(normal,u,v,relief,1.0 + age * (exposed_bare_metal ? .42 : .12));
 	}
-	METALLIC = finish_metallic;
-	SPECULAR = surface_family == 0 ? 0.39 : 0.30;
 }

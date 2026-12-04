@@ -4,6 +4,7 @@ extends Node3D
 const Chamfer := preload("res://scripts/field_chamfer.gd")
 const Skyway := preload("res://scripts/meridian_racetrack.gd")
 const ROOM_LOOK = preload("res://scripts/meridian_look.gd")
+const SURFACES := preload("res://scripts/surface_catalog.gd")
 const SPAWN_OFFSET := Vector3(0.0,9.16,0.0)
 const RAMP_FOOT := Vector3(0.0,0.0,54.0)
 const RAMP_TOP := Vector3(0.0,9.0,20.0)
@@ -89,6 +90,10 @@ func set_defense_active(enabled: bool) -> void:
 
 func _set_materials() -> void:
 	_materials[&"steel"] = ROOM_LOOK.kit("chassis")
+	_materials[&"exposed_rail"] = ROOM_LOOK.finish(Color("#aab8bc"),"brushed",.74,.16,.96,.32)
+	_materials[&"exposed_support"] = ROOM_LOOK.finish(Color("#8c999d"),"brushed",.64,.245,.92,.31)
+	for slot: StringName in [&"exposed_rail",&"exposed_support"]:
+		_materials[slot].set_shader_parameter(&"exposed_bare_metal",true)
 	_materials[&"deck"] = ROOM_LOOK.kit("deck")
 	_materials[&"tread"] = ROOM_LOOK.kit("tread")
 	_materials[&"dark"] = ROOM_LOOK.kit("recess")
@@ -96,6 +101,7 @@ func _set_materials() -> void:
 	_materials[&"porcelain"] = ROOM_LOOK.kit("ceramic")
 	_materials[&"cladding"] = ROOM_LOOK.kit("cladding")
 	_materials[&"oxide"] = ROOM_LOOK.finish(Color("#b9693c"),"brushed",.66,.55,.16,.29)
+	SURFACES.finish(_materials[&"oxide"],&"meridian_oxide",.54,.59)
 	_materials[&"bone"] = ROOM_LOOK.kit("ceramic")
 	_paint(&"signal", BLUE,0.52,0.04,0.72)
 	_paint(&"amber", AMBER,0.48,0.03,0.75)
@@ -381,12 +387,12 @@ func _build_ramp() -> void:
 		_box(station+ramp_up*0.014,Vector3(7.29,0.026,0.125),&"trim",false,incline)
 		for s: float in [-1.0,1.0]:
 			_box(station+Vector3(s*3.92,0.024,0),Vector3(0.18,0.041,span.length()/16.1),&"amber",false,incline)
-			_box(station+Vector3(s*4.24,0.575,0),Vector3(0.16,1.21,0.17),&"steel",true)
+			_box(station+Vector3(s*4.24,0.575,0),Vector3(0.16,1.21,0.17),&"exposed_support",true)
 	for s: float in [-1.0,1.0]:
 		var cross := Vector3(s*4.24,1.15,0)
-		_shaft(RAMP_TOP+cross,RAMP_FOOT+cross,0.16,&"trim",true)
-		_shaft(RAMP_TOP+cross-Vector3.UP*0.53,RAMP_FOOT+cross-Vector3.UP*0.53,0.10,&"steel",true)
-		_box(Vector3(s*5.47,0.62,54.1),Vector3(0.74,1.25,1.26),&"steel",true)
+		_shaft(RAMP_TOP+cross,RAMP_FOOT+cross,0.16,&"exposed_rail",true)
+		_shaft(RAMP_TOP+cross-Vector3.UP*0.53,RAMP_FOOT+cross-Vector3.UP*0.53,0.10,&"exposed_support",true)
+		_box(Vector3(s*5.47,0.62,54.1),Vector3(0.74,1.25,1.26),&"exposed_support",true)
 		_box(Vector3(s*5.47,1.28,54.1),Vector3(0.67,0.18,1.15),&"signal")
 	_box(Vector3(0,0.008,55.86),Vector3(RAMP_WIDTH,0.16,4.10),&"dark",true)
 	_box(Vector3(0,0.099,57.05),Vector3(8.5,0.02,0.19),&"signal")
@@ -396,8 +402,8 @@ func _build_engines() -> void:
 		for z: float in [-10.2,8.8]:
 			var at := Vector3(s*22.35,6.54,z)
 			_box(at+Vector3.UP*0.93,Vector3(5.1,2.32,5.1),&"oxide",true)
-			_tube(at-Vector3.UP*0.35,2.75,2.1,1.13,&"steel",true)
-			_tube(at-Vector3.UP*1.02,2.30,1.98,0.31,&"trim",true)
+			_tube(at-Vector3.UP*0.35,2.75,2.1,1.13,&"exposed_support",true)
+			_tube(at-Vector3.UP*1.02,2.30,1.98,0.31,&"exposed_rail",true)
 			_tube(at-Vector3.UP*1.24,2.01,1.95,0.17,&"signal")
 			for i in 6:
 				var angle := TAU*float(i)/6.0
@@ -574,10 +580,16 @@ func _physics_process(delta: float) -> void:
 		beam.show()
 		nearest.call(&"take_damage", 24.0)
 
-func _shape(shape: Shape3D, at: Vector3, basis: Basis) -> void:
+func _shape(shape: Shape3D, at: Vector3, basis: Basis, paint: StringName = &"") -> void:
 	var fixture := CollisionShape3D.new()
 	fixture.shape = shape
 	fixture.transform = Transform3D(basis,at)
+	if _materials.get(paint) is ShaderMaterial:
+		var surface: Variant = _materials[paint].get_shader_parameter(&"surface_material_id")
+		if surface is int and surface>=0:
+			fixture.set_meta(&"crackshot_surface_id",surface)
+	elif paint==&"glass":
+		fixture.set_meta(&"crackshot_surface_id",SURFACES.id(&"glass_clean"))
 	_body.add_child(fixture)
 
 func _box(at: Vector3, size: Vector3, paint: StringName, solid: bool=false, basis: Basis=Basis.IDENTITY) -> void:
@@ -587,7 +599,7 @@ func _box(at: Vector3, size: Vector3, paint: StringName, solid: bool=false, basi
 	if solid:
 		var block := BoxShape3D.new()
 		block.size = size
-		_shape(block,at,basis)
+		_shape(block,at,basis,paint)
 
 func _round(at: Vector3,size: Vector3,paint: StringName,edge: float,solid: bool) -> void:
 	var key := Vector4(size.x,size.y,size.z,edge)
@@ -599,7 +611,7 @@ func _round(at: Vector3,size: Vector3,paint: StringName,edge: float,solid: bool)
 		_round_cache[key]=[shell,fitted,[]]
 	_round_cache[key][2].append(Transform3D(Basis.IDENTITY,at))
 	if solid:
-		_shape(_round_cache[key][1],at,Basis.IDENTITY)
+		_shape(_round_cache[key][1],at,Basis.IDENTITY,paint)
 
 func _shaft(a: Vector3,b: Vector3,width: float,paint: StringName,solid: bool=false) -> void:
 	var v := b-a
@@ -619,7 +631,7 @@ func _tube(at: Vector3,upper: float,lower: float,height: float,paint: StringName
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(instance)
 	if solid:
-		_shape(tube.create_convex_shape(),at,Basis.IDENTITY)
+		_shape(tube.create_convex_shape(),at,Basis.IDENTITY,paint)
 	return instance
 
 func _label(words: String,at: Vector3,yaw: float,font_px: int,scale_px: float,ink: Color) -> void:
