@@ -27,9 +27,9 @@ func _run() -> void:
 		var offshore := ocean.material_override as ShaderMaterial
 		expect(offshore!=null and offshore!=w._water_mat
 			and offshore.shader==preload("res://shaders/basin_offshore_water.gdshader"),
-			"only the decorative ocean blends into the far horizon")
+			"only the decorative ocean uses the horizon plane shader")
 		expect(w._water_mat.shader==preload("res://shaders/basin_water.gdshader"),
-			"playable water keeps the opaque water material")
+			"playable water keeps its dedicated inland surface material")
 	if ocean!=null:
 		var span := ocean.mesh as PlaneMesh
 		expect(is_equal_approx(ocean.position.x+span.size.x*.5,edge) and is_equal_approx(ocean.position.y,World.WATER_LEVEL),

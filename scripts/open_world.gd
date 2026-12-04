@@ -370,6 +370,8 @@ func initialize(yield_frames: bool=false) -> void:
 	_liner_mesh.material = liner
 	_water_mat = ShaderMaterial.new()
 	_water_mat.shader = preload("res://shaders/basin_water.gdshader")
+	_water_mat.set_shader_parameter(&"coast_edge_x",-HALF)
+	_water_mat.render_priority = -2
 
 	_wood = _mat(Color("#6f5265"),0.95)
 	_stone = _mat(Color("#55425b"),0.95)
@@ -1817,7 +1819,11 @@ func _ground_color(p: Vector2, h: float, key: Vector2i, _near: bool=true) -> Col
 	var shoulder := 1.0-smoothstep(3.6,13.0,_trail_distance(p,key))
 	color = color.lerp(Color("#84796c"), shoulder*.28*(1.0-water_strength))
 	var mineral := _noise.get_noise_2d(p.x*1.19-77.0,p.y*1.07+85.0)
-	return color.lerp(Color("#3e4648"),smoothstep(0.21,0.52,mineral)*.12)
+	var finish := color.lerp(Color("#3e4648"),smoothstep(0.21,0.52,mineral)*.12)
+	# Basin ground shader consumes alpha only as a wet optical mask. It
+	# never writes fragment transparency on the terrain pass.
+	finish.a = water_strength if h<WATER_LEVEL and water_strength>0.0 and not _in_tunnel(p,18.0) else 0.0
+	return finish
 
 func update_view(player_position: Vector3, ai_enabled: bool, landing_only := false) -> void:
 	var mapped := _map(player_position)
@@ -2322,6 +2328,8 @@ func _ensure_chunk(key: Vector2i) -> void:
 	var contains_water := false
 	var tile_heights := PackedFloat32Array()
 	tile_heights.resize(r*r)
+	var wet_samples := PackedByteArray()
+	wet_samples.resize(r*r)
 	# Include one sample beyond the border, so normals agree when adjacent
 	# chunks are generated at different times or in different order.
 	var padded_width := r+2
@@ -2339,8 +2347,9 @@ func _ensure_chunk(key: Vector2i) -> void:
 			var h := padded[center]
 			tile_heights[y*r+x] = h
 			var cell := _cell(q)
-			if h < WATER_LEVEL and _water_depth(q,cell) > 0.0:
+			if h < WATER_LEVEL and _water_depth(q,cell) > 0.0 and not _in_tunnel(q,18.0):
 				contains_water = true
+				wet_samples[y*r+x] = 1
 			var dx := (padded[center+1]-padded[center-1])/maxf(step_x*2.0,0.001)
 			var dy := (padded[center+padded_width]-padded[center-padded_width])/maxf(step_y*2.0,0.001)
 			surface.set_normal(Vector3(-dx,1.0,dy).normalized())
@@ -2369,10 +2378,8 @@ func _ensure_chunk(key: Vector2i) -> void:
 	if contains_water:
 		var water := MeshInstance3D.new()
 		water.name = "WaterSurface"
-		var plane := PlaneMesh.new()
-		plane.size = Vector2(step_x, step_y) * SUBDIVISIONS
-		water.mesh = plane
-		water.position = Vector3(plane.size.x * 0.5, WATER_LEVEL, -plane.size.y * 0.5)
+		water.mesh = _water_depth_mesh(tile_heights,wet_samples,step_x,step_y)
+		water.position.y = WATER_LEVEL
 		water.material_override = _water_mat
 		water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		holder.add_child(water)
@@ -2391,6 +2398,46 @@ func _ensure_chunk(key: Vector2i) -> void:
 		_landmark(holder,p,i)
 
 	_stream_erosion(holder,key,p)
+
+func _water_depth_mesh(heights: PackedFloat32Array,wet: PackedByteArray,dx: float,dz: float) -> ArrayMesh:
+	# Same planar x/z footprint and diagonals as the existing terrain
+	# mesh. UV.x holds signed metres, not a texture coordinate. No new
+	# sample/physics work, depth texture or per-tile material allocation.
+	var r := SUBDIVISIONS+1
+	var vertices := PackedVector3Array()
+	var depths := PackedVector2Array()
+	var triangles := PackedInt32Array()
+	vertices.resize(r*r)
+	depths.resize(r*r)
+	for y in r:
+		for x in r:
+			var i := y*r+x
+			vertices[i] = Vector3(x*dx,0.0,-y*dz)
+			depths[i] = Vector2(WATER_LEVEL-heights[i],0.0)
+	for y in SUBDIVISIONS:
+		for x in SUBDIVISIONS:
+			var a := y*r+x
+			var b := a+1
+			var c := a+r
+			var d := c+1
+			# A clipped coastline still shares the existing ground z-test.
+			# Do not rasterize wholly dry triangles elsewhere in the tile.
+			if wet[a]!=0 or wet[b]!=0 or wet[c]!=0:
+				triangles.append(a)
+				triangles.append(c)
+				triangles.append(b)
+			if wet[c]!=0 or wet[d]!=0 or wet[b]!=0:
+				triangles.append(c)
+				triangles.append(d)
+				triangles.append(b)
+	var packed := []
+	packed.resize(Mesh.ARRAY_MAX)
+	packed[Mesh.ARRAY_VERTEX] = vertices
+	packed[Mesh.ARRAY_TEX_UV] = depths
+	packed[Mesh.ARRAY_INDEX] = triangles
+	var result := ArrayMesh.new()
+	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,packed)
+	return result
 
 func _stream_erosion(holder: Node3D,key: Vector2i,origin: Vector2) -> void:
 	for i in EROSION_LANDMARKS.size():
@@ -2923,6 +2970,8 @@ func _build_offshore_water() -> void:
 	ocean.position = _world(Vector2(-HALF-OFFSHORE_WIDTH*.5,WEST_SHELF_CENTER),WATER_LEVEL)
 	var offshore := ShaderMaterial.new()
 	offshore.shader = preload("res://shaders/basin_offshore_water.gdshader")
+	offshore.set_shader_parameter(&"coast_edge_x",-HALF)
+	offshore.render_priority = -2
 	offshore.set_shader_parameter(&"offshore_bounds",Vector4(-HALF-OFFSHORE_WIDTH,-HALF,
 		NORTH-WEST_SHELF_CENTER-OFFSHORE_SPAN*.5,NORTH-WEST_SHELF_CENTER+OFFSHORE_SPAN*.5))
 	ocean.material_override = offshore

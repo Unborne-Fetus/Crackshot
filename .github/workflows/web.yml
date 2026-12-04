@@ -69,6 +69,24 @@ jobs:
           name: crackshot-surface-render
           path: build/surface-render/*.png
           if-no-files-found: ignore
+      - name: Verify clear water on the actual Basin and western coast
+        shell: bash
+        env:
+          LIBGL_ALWAYS_SOFTWARE: 1
+        run: |
+          set -euo pipefail
+          timeout 95s xvfb-run -a godot --path . --rendering-method gl_compatibility --audio-driver Dummy --resolution 900x608 --max-fps 25 --script res://tests/water_render.gd 2>&1 | tee /tmp/crackshot-water-render.log
+          bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|Shader compilation failed|SHADER ERROR:|ERROR: Failed to load' /tmp/crackshot-water-render.log
+          grep -F 'CRACKSHOT WATER RENDER PASS' /tmp/crackshot-water-render.log
+          for shot in 01-basin-v109 02-basin-clear 03-depth-witness 04-ripple-a 05-ripple-b 06-western-coast; do
+            test -s "build/water-render/$shot.png"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: crackshot-water-render
+          path: build/water-render/*.png
+          if-no-files-found: ignore
       - name: Run the simulation and game smoke tests
         shell: bash
         run: |

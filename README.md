@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 110 (v0.110.0)
+
+- Basin shallows show the real rock and sand below; deeper water picks up a soft mineral tint. Ripples, reflections and moving caustic patterns are visual only. Water depth, swimming, motorcycle behavior and the sky are unchanged.
+
 ## Field Test 109 (v0.109.0)
 
 - Open Surface Workshop from the main or pause menu to walk on and climb 69 original finishes. Exit via pause to return without changing the campaign checkpoint.

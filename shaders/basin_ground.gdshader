@@ -7,6 +7,8 @@ render_mode cull_disabled, diffuse_burley;
 // directional noise, hard zoning, or a repeating altitude stripe.
 uniform sampler2D stone_albedo : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D ash_albedo : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float wet_optics_time = -1.0;
+uniform float wet_optics_strength : hint_range(0.0,1.0) = 1.0;
 varying vec3 ground_pos;
 varying vec3 ground_normal;
 
@@ -17,6 +19,7 @@ uniform int surface_ash_material_id = -1;
 
 #include "res://shaders/world_surface_wear.gdshaderinc"
 #include "res://shaders/surface_library.gdshaderinc"
+#include "res://shaders/basin_ripple_field.gdshaderinc"
 
 float hash_cell(vec2 p) {
 	p = fract(p * vec2(0.1031, 0.11369));
@@ -143,14 +146,42 @@ void fragment() {
 	// steep faces even lighter deposits use tri-planar stone.
 	float ash_coverage = (1.0-stone)*smoothstep(0.56,0.87,axis.y);
 
+	// Bend existing bed grain along a reconstructed shallow refracted
+	// ray, not a screen image. Dry surfaces, distant faces and tunnels
+	// contribute zero; silhouettes and actual geometry stay put.
+	vec3 material_pos = ground_pos;
+	float focusing = 0.0;
+	float drop = -3.2-ground_pos.y;
+	float shallow = smoothstep(.025,.16,drop)*(1.0-smoothstep(2.1,7.1,drop));
+	float water_optics = shallow * COLOR.a * near_detail * wet_optics_strength;
+	float ripple_pixels = footprint_sq;
+	if (water_optics > .002) {
+		vec3 camera_at = INV_VIEW_MATRIX[3].xyz;
+		vec3 incident = normalize(ground_pos-camera_at);
+		if (camera_at.y > -3.195 && incident.y < -.10) {
+			vec2 interface_at = ground_pos.xz-incident.xz*drop/max(-incident.y,.16);
+			float t = wet_optics_time < 0.0 ? TIME : wet_optics_time;
+			vec4 wave = basin_ripple_field(interface_at,t);
+			vec3 ripple_normal = normalize(vec3(-wave.x*1.75,1.0,-wave.y*1.75));
+			vec3 calm_ray = refract(incident,vec3(0.0,1.0,0.0),.7502);
+			vec3 ripple_ray = refract(incident,ripple_normal,.7502);
+			vec2 offset = (ripple_ray.xz/max(-ripple_ray.y,.18)
+				-calm_ray.xz/max(-calm_ray.y,.18))*drop;
+			material_pos.xz += clamp(offset,vec2(-.21),vec2(.21))*water_optics;
+			float resolution = 1.0-smoothstep(.021,.53,ripple_pixels);
+			float highlights = smoothstep(.62,.95,wave.z+wave.w*.075);
+			focusing = highlights * .22 * water_optics * resolution;
+		}
+	}
+	vec2 scan_at = turn_tile(material_pos.xz);
 	vec2 rock_shift = vec2(bowls-.5,mill-.5)*0.26;
-	vec2 sx = turn_tile(ground_pos.zy*0.117)+vec2(.63,.17)+rock_shift;
-	vec2 sy = terrain*0.117+vec2(.08,.83)+rock_shift;
-	vec2 sz = turn_tile(ground_pos.xy*0.117)+vec2(.41,.29)+rock_shift;
+	vec2 sx = turn_tile(material_pos.zy*0.117)+vec2(.63,.17)+rock_shift;
+	vec2 sy = scan_at*0.117+vec2(.08,.83)+rock_shift;
+	vec2 sz = turn_tile(material_pos.xy*0.117)+vec2(.41,.29)+rock_shift;
 	// One broad scan for settled ash; do not layer a second, much finer
 	// copy over it. Let the larger field describe where dust has collected.
 	vec2 ash_drift = vec2(mill-.5,bowls-.5)*.62;
-	vec2 ash_uv = terrain*.267+vec2(.11,.43)+ash_drift;
+	vec2 ash_uv = scan_at*.267+vec2(.11,.43)+ash_drift;
 	// Explicit derivatives keep mip levels defined even when neighboring
 	// pixels select different projections. Drop negligible normal axes with
 	// a continuous blend, and skip fetches wherever the scan cannot resolve.
@@ -258,7 +289,7 @@ void fragment() {
 
 	bool surface_top = axis.y > max(axis.x,axis.z);
 	bool surface_side = !surface_top && axis.x > axis.z;
-	vec2 map_plane = surface_top ? ground_pos.xz : (surface_side ? ground_pos.zy : ground_pos.xy);
+	vec2 map_plane = surface_top ? material_pos.xz : (surface_side ? material_pos.zy : material_pos.xy);
 	vec2 substrate_uv = map_plane * surface_material_scale;
 	vec2 substrate_dx = dFdx(substrate_uv);
 	vec2 substrate_dy = dFdy(substrate_uv);
@@ -284,4 +315,5 @@ void fragment() {
 		AO = mix(1.0,substrate.orm.r,cover*.60);
 		NORMAL = surface_book_projected_normal(NORMAL,VIEW_MATRIX,surface_top,surface_side,substrate.normal_xy,cover*.27);
 	}
+	ALBEDO *= vec3(1.0)+focusing*vec3(.88,1.10,1.15);
 }
