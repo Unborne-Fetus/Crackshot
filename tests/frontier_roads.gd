@@ -33,6 +33,11 @@ func _run() -> void:
 			break
 	check(not chosen.is_empty(),"a real straight bore allows a controlled physical traversal")
 	if not chosen.is_empty():
+		var middle := float(chosen.roof_first)+18.0
+		var station: Vector2 = chosen.a+chosen.dir*middle
+		var deck := Tunnel.deck(chosen,middle)
+		check(world.road_supports_travel(world._world(station,deck)) and not world.road_supports_travel(world._world(station,deck+Tunnel.ROOF_HEIGHT+2.0)),
+			"pavement support does not engage on the mountain above a bore")
 		var axis: Vector2 = chosen.dir
 		var a: Vector2 = chosen.a-axis*42.0
 		var end: Vector2 = chosen.b+axis*42.0

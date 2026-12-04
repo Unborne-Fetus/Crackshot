@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 46 hotfix (v0.46.1)
+
+- Motorcycle pavement traction checks elevation, so being above a tunnel or road does not count as being on it.
+
 ## Field Test 46 (v0.46.0)
 
 - Basin roads use graded roadbeds, rounder bends, and better connections at tunnels, gates, and Meridian.

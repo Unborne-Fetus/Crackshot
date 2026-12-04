@@ -1375,12 +1375,14 @@ func road_supports_travel(at: Vector3) -> bool:
 	for record: Array in _road_grades.get(Vector2i((p/ROAD_GRADE_BIN).floor()),_empty):
 		var span: Vector4 = record[0]
 		if p.distance_squared_to(Geometry2D.get_closest_point_to_segment(p,Vector2(span.x,span.y),Vector2(span.z,span.w)))<radius*radius:
-			return true
+			# Read the already-streamed terrain lattice when possible. A
+			# roof over the same map coordinates is not the paved surface.
+			return absf(at.y-_rendered_height(p))<=1.7
 	for id: int in _tunnel_bins.get(_cell(p),_empty):
 		var data: Dictionary = _tunnels[id]
 		var q := Tunnel.coordinates(data,p)
 		if absf(q.y)<=radius and q.x>=-Tunnel.DECK_EXTENSION and q.x<=float(data.length)+Tunnel.DECK_EXTENSION:
-			return true
+			return absf(at.y-Tunnel.deck(data,q.x))<=1.7
 	return false
 
 func _roadbed_height(p: Vector2,h: float) -> float:
