@@ -1205,7 +1205,10 @@ func _start_melee(target: CollisionObject3D,quiet: bool,landing: Vector3) -> boo
 		_actor.call(&"set_finisher_locked", true)
 	if _actor.has_method(&"set_melee_invulnerable"):
 		_actor.call(&"set_melee_invulnerable", true)
-	Awareness.report_finisher(_actor,target,MELEE_DURATION)
+	# Quiet ground and aerial takedowns never send the loud backstep cue.
+	# Guards can still spot the live player or discover the body normally.
+	if not quiet:
+		Awareness.report_finisher(_actor,target,MELEE_DURATION)
 	return true
 
 func _begin_melee_chain() -> bool:

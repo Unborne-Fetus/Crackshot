@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 98 (v0.98.0)
+
+- Quiet takedowns no longer send nearby guards the loud finisher back-away cue. Normal line-of-sight detection and later body discovery still work.
+- Terrain streaming reuses distant road footprints when switching between levels of detail, without changing pavement, lane markings or draw distance.
+- Plant collision meshes are built in batches from the same vertices. Trees and other solid plants keep the same shapes while nearby tiles load with less preparation work.
+
 ## Field Test 97 (v0.97.0)
 
 - On Windows, tapping or holding N while opted into automatic playtest reporting also saves the visible gameplay frame. Each chunk keeps up to three bookmark frames alongside regular footage, within its existing image and upload limits.

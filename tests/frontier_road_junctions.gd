@@ -18,6 +18,7 @@ func _run() -> void:
 		_verify_convergence(world,world._map(REPORTS[i]),i==0,1.0 if i==4 else 2.0)
 	_check_marked_blank_lane(world)
 	_check_streamed_road_handoff(world)
+	_check_road_footprint_cache(world)
 	if _failures==0:
 		print("CRACKSHOT ROAD JUNCTIONS PASS: all five marked convergences are disjoint and preserve the entire paved footprint")
 	quit(int(_failures>0))
@@ -157,6 +158,17 @@ func _check_streamed_road_handoff(world: World) -> void:
 					asphalt.append_array(_visible_road_heights(tile.get_node_or_null("MaintenanceRoad"),at))
 				_check(rock.size()==1 and asphalt.size()==1 and absf(asphalt[0]-rock[0]-Road.DRAW_BIAS)<.002,
 					"streaming phase %d at %s shows one flush paved layer"%[pass_number,p])
+
+func _check_road_footprint_cache(world: World) -> void:
+	var cell := world._cell(world._map(REPORTS[0]))
+	var group := world._coarse_key(cell)
+	if not world._coarse.has(group):
+		world._build_coarse(group)
+	_check(world._coarse_road_strips(cell)==world._road_strips(cell,true),
+		"cached road footprints match uncached collision-independent road metadata")
+	world._prune_coarse(group+Vector2i(4,4),1)
+	_check(not world._coarse_road_cache.has(group),"road footprints evict with their distant render group")
+
 
 func _visible_road_heights(surface: MeshInstance3D,at: Vector3) -> Array[float]:
 	var heights: Array[float] = []

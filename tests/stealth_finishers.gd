@@ -4,6 +4,7 @@ const Guns = preload("res://scripts/arsenal.gd")
 const Player = preload("res://scripts/player.gd")
 const Guard = preload("res://scripts/enemy.gd")
 const Moves = preload("res://scripts/finishers.gd")
+const Awareness = preload("res://scripts/combat_awareness.gd")
 var failures := 0
 var gun: Node3D
 var actor: CharacterBody3D
@@ -66,12 +67,23 @@ func _run() -> void:
 	check(not gun.is_melee_active(),"F must be held past the quiet threshold")
 	gun._tick_melee_input(0.03)
 	check(gun.is_melee_active() and gun._finisher_style==Moves.STEALTH and actor._melee_invulnerable,"held rear finish starts a unique protected pose")
+	check(watcher._finisher_retreat==0.0,"rear takedown must not send the loud finisher retreat cue to a nearby guard")
 	actor.health = 37.0
 	gun.tick_timers(Guns.MELEE_IMPACT+0.01)
 	check(actor.health==100.0,"successful ground stealth kill refills full health")
 	check(not guard.enabled and actor.shield_kills==1 and not watcher.has_combat_reaction(),"rear kill awards shield charge and does not instantly alert bystanders")
 	gun.tick_timers(1.0)
 	check(not actor._melee_invulnerable and not actor._finisher_locked,"rear finish restores player control")
+	await physics_frame
+	await physics_frame
+	watcher._look_for_bodies(1.0)
+	check(guard.is_in_group(Awareness.BODY_GROUP) and not guard.get_meta(&"body_reported",false),
+		"finished body exists but does not alarm a guard looking away")
+	watcher.rotation.y = PI*.5
+	watcher._look_for_bodies(1.0)
+	check(guard.get_meta(&"body_reported",false) and watcher._reaction==Guard.Reaction.BODY
+		and not watcher.knows_player_whereabouts(),"an actual corpse sighting starts a body search without a player lock")
+	watcher.clear_pursuit()
 	guard.reset_enemy()
 	await _place(Vector3(0,8.1,1.55),guard.aim_point())
 	var roof := block(Vector3(0,4,0),Vector3(9,0.32,8))

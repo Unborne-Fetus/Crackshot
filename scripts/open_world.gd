@@ -227,6 +227,7 @@ var _stream_queue: Array[Vector2i] = []
 var _coarse: Dictionary = {}
 var _coarse_queue: Array[Vector2i] = []
 var _coarse_cell_cache: Dictionary = {}
+var _coarse_road_cache: Dictionary = {}
 var _coarse_pending_steps: Dictionary = {}
 var _dirty_coarse: Dictionary = {}
 var _dirty_proxy_groups: Dictionary = {}
@@ -1949,10 +1950,12 @@ func _prune_coarse(group: Vector2i,horizon_radius: int) -> void:
 			old.queue_free()
 			_coarse.erase(key)
 			_coarse_cell_cache.erase(key)
+			_coarse_road_cache.erase(key)
 	for key: Vector2i in _coarse_pending_steps.keys():
 		var d: Vector2i = (key-group).abs()
 		if maxi(d.x,d.y)>horizon_radius:
 			_coarse_cell_cache.erase(key)
+			_coarse_road_cache.erase(key)
 			_coarse_pending_steps.erase(key)
 
 func _step_coarse(center: Vector2i) -> void:
@@ -2095,7 +2098,7 @@ func _bake_coarse_cell(cell: Vector2i,start: Vector2,mask: int,bake_cache: Dicti
 	var step := Vector2(minf(CELL,HALF-origin.x),minf(CELL,SIDE_METERS-origin.y))/COARSE_RESOLUTION
 	var borders := [bool(mask & (1 << 3)),bool(mask & (1 << 5)),
 		bool(mask & (1 << 1)),bool(mask & (1 << 7))]
-	var strips := _road_strips(cell,true)
+	var strips := _coarse_road_strips(cell)
 	if true in borders:
 		var emit_road := Callable()
 		if not strips.is_empty():
@@ -2407,23 +2410,25 @@ func _set_flora_collision(key: Vector2i,enabled: bool) -> void:
 	body.name = "GrowthCollision"
 	body.collision_layer = 1
 	body.collision_mask = 0
-	var growth_world_faces := PackedVector3Array()
-	for data: Array in data_list:
-		var form: int = data[0]
-		var placement: Transform3D = data[1]
-		var dims: Vector3 = data[2]
-		# Scale the precomputed mesh vertices, not the CollisionShape node.
-		# One concave shape per tile provides the actual geometry for both
-		# thrown projectiles and the player's capsule, including irregular fins.
-		var faces: PackedVector3Array = _growth_faces[form]
-		for face: Vector3 in faces:
-			growth_world_faces.append(placement * (face*dims))
 	var fitted := ConcavePolygonShape3D.new()
-	fitted.set_faces(growth_world_faces)
+	fitted.set_faces(_growth_collision_faces(data_list))
 	fitted.backface_collision = true
 	_add_prop_collider(body,fitted,Vector3.ZERO)
 	holder.add_child(body)
 	_flora_collision[key] = body
+
+func _growth_collision_faces(data_list: Array) -> PackedVector3Array:
+	var grown := PackedVector3Array()
+	for data: Array in data_list:
+		var form: int = data[0]
+		var placement: Transform3D = data[1]
+		var dims: Vector3 = data[2]
+		# Apply the original scale and placement in the same order to
+		# packed arrays, without iterating individual triangle vertices.
+		var model_scale := Transform3D(Basis.from_scale(dims),Vector3.ZERO)
+		grown.append_array(placement*(model_scale*_growth_faces[form]))
+	return grown
+
 
 func _add_prop_collider(body: StaticBody3D, bounds: Shape3D, at: Vector3) -> void:
 	var collision := CollisionShape3D.new()
@@ -3226,6 +3231,17 @@ func _build_farlight_arrival(holder: Node3D,key: Vector2i,origin: Vector2) -> vo
 		var ground := func(offset: Vector3) -> float:
 			return _rendered_height(_map(root.to_global(offset)))-root.global_position.y
 		_flush_landscape(root,FarlightArrival.build(root,ground),"FarlightWayfinding")
+
+
+# Road footprints do not depend on near/far terrain ownership. Reuse
+# them for each rebake of the same horizon tile; prune with that group.
+func _coarse_road_strips(cell: Vector2i) -> Array[Dictionary]:
+	if not _roads.has(cell) and not _fort_cells.has(cell):
+		return []
+	var cache: Dictionary = _coarse_road_cache.get_or_add(_coarse_key(cell),{})
+	if not cache.has(cell):
+		cache[cell] = _road_strips(cell,true)
+	return cache[cell]
 
 
 func _road_strips(key: Vector2i,include_forts: bool=false) -> Array[Dictionary]:
