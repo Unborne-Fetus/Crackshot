@@ -4,6 +4,7 @@ render_mode diffuse_burley, specular_schlick_ggx;
 uniform vec4 paint : source_color = vec4(1.0);
 uniform int finish = 0; // 0 painted metal, 1 cast masonry, 2 tunnel liner, 3 glass, 4 paving.
 uniform bool instanced_color = false;
+uniform float architectural_scale : hint_range(0.0, 1.0) = 1.0;
 varying vec3 world_at;
 varying vec3 world_normal;
 
@@ -69,7 +70,8 @@ void fragment() {
 	float weather = (0.93 + patch * 0.08 + dust * 0.075) * (0.94 + stain * 0.12);
 	float seam_value = finish == 2 ? 0.33 : 0.42;
 	vec3 base = paint.rgb * (instanced_color ? COLOR.rgb : vec3(1.0));
-	ALBEDO = base * (weather * (1.0 - seam * seam_value) + rim * 0.105 + bolt * 0.115);
+	ALBEDO = base * (mix(0.98,weather,architectural_scale) * (1.0 - seam * seam_value * architectural_scale)
+		+ (rim * 0.105 + bolt * 0.115) * architectural_scale);
 	ROUGHNESS = finish == 0 ? 0.57 + patch * 0.25 : 0.90;
 	METALLIC = finish == 0 ? 0.18 : 0.03;
 	SPECULAR = 0.37;
@@ -82,9 +84,9 @@ void fragment() {
 		float mir = pow(1.0 - abs(dot(normalize(NORMAL), normalize(VIEW))), 3.0);
 		float lit = smoothstep(0.79, 0.92, patch) * (1.0 - seam);
 		float sill = smoothstep(0.78, 0.81, local.y) * (1.0 - smoothstep(0.84, 0.88, local.y));
-		ALBEDO = mix(base * vec3(0.40, 0.66, 0.75), vec3(0.29, 0.54, 0.62), 0.20 + mir * 0.64);
-		ALBEDO = mix(ALBEDO, vec3(0.11, 0.083, 0.063), seam * 0.83);
-		ROUGHNESS = 0.26 + seam * 0.48;
+		ALBEDO = mix(base * vec3(0.40, 0.66, 0.75), vec3(0.29, 0.54, 0.62), 0.20 + mir * mix(.35,.64,architectural_scale));
+		ALBEDO = mix(ALBEDO, vec3(0.11, 0.083, 0.063), seam * 0.83 * architectural_scale);
+		ROUGHNESS = 0.26 + seam * 0.48 + (1.0 - architectural_scale) * .15;
 		METALLIC = 0.29;
 		EMISSION = vec3(0.14, 0.075, 0.029) * lit * (0.37 + 0.55 * sill);
 	}

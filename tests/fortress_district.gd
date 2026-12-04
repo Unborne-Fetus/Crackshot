@@ -47,7 +47,8 @@ func _run() -> void:
 	cs.shape = support
 	terrain.add_child(cs)
 	holder.add_child(terrain)
-	District.new().build(holder,tile,extent,center,0,_ground)
+	var builder := District.new()
+	builder.build(holder,tile,extent,center,0,_ground)
 	var district := holder.get_node_or_null("FortressDistrict")
 	_expect(is_instance_valid(district),"standard tile builds a district")
 	if not is_instance_valid(district):
@@ -57,8 +58,23 @@ func _run() -> void:
 	_expect(float(district.get_meta(&"fortress_coverage"))>.32,"building footprints cover nearly half the tile")
 	_expect(int(district.get_meta(&"fortress_story_count"))>=4,"mixed-use blocks include taller multistory towers")
 	var meshes := 0
+	var quiet_facade := false
+	var vertical_elevation := false
 	for child in district.get_children():
 		meshes += int(child is MultiMeshInstance3D or child is MeshInstance3D)
+		if not child is MultiMeshInstance3D:
+			continue
+		var batch: MultiMesh = child.multimesh
+		var finish := batch.mesh.surface_get_material(0) as ShaderMaterial
+		if finish!=null and is_equal_approx(float(finish.get_shader_parameter(&"architectural_scale")),.32):
+			quiet_facade = true
+	# The dummy renderer does not expose the MultiMesh transform buffer.
+	# Inspect the exact authored transforms fed into its batched upload.
+	for pose: Transform3D in builder._parts[District.FRAME]:
+		var span := pose.basis.get_scale()
+		vertical_elevation = vertical_elevation or (span.x<.45 and span.y>District.STORY*2 and span.z>4.0)
+	_expect(quiet_facade,"district masonry and metal have their own subdued surface finish")
+	_expect(vertical_elevation,"multi-storey vertical relief breaks up the district's horizontal openings")
 	_expect(meshes>=7 and meshes<=12,"architecture and paving are instanced into twelve or fewer major draws")
 	await _frames(2)
 	var spawn := District.garrison_sockets(tile,extent,center,0,_ground)

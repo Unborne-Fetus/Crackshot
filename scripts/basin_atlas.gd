@@ -4,6 +4,7 @@ extends Control
 signal travel_requested(id: StringName)
 const World = preload("res://scripts/open_world.gd")
 const MAP_SIZE := 96
+const MAP_SAMPLE_BUDGET_US := 2600
 const INK := Color("#ece9fd")
 const AQUA := Color("#8ef4de")
 const GRID := Color("#cfbddf37")
@@ -19,6 +20,10 @@ var actor: Node3D
 var _survey: Image
 var _texture: ImageTexture
 var _row := 0
+var _shaded_row := 0
+var _elevation := PackedFloat32Array()
+var _water := PackedByteArray()
+var _biomes := PackedByteArray()
 var _waypoints: Array[Dictionary] = []
 var _cursor := Vector2.ZERO
 var _keyboard_selection := -1
@@ -26,6 +31,8 @@ var _use_virtual_cursor := false
 var _route_rect := Rect2()
 var _indexed_route_count := -1
 var _route_paths: Array[PackedVector2Array] = []
+var _last_draw_position := Vector3.INF
+var _last_draw_forward := Vector3.INF
 var navigation_pin := Vector2.INF
 var travel_loading := false
 
@@ -65,11 +72,15 @@ func _ready() -> void:
 	_survey = Image.create_empty(MAP_SIZE, MAP_SIZE, false, Image.FORMAT_RGB8)
 	_survey.fill(Color("#292539"))
 	_texture = ImageTexture.create_from_image(_survey)
+	_elevation.resize(MAP_SIZE*MAP_SIZE)
+	_water.resize(MAP_SIZE*MAP_SIZE)
+	_biomes.resize(MAP_SIZE*MAP_SIZE)
 
 func _reset_pointer() -> void:
 	_keyboard_selection = -1
 	_use_virtual_cursor = true
 	_cursor = _map_rect().get_center()
+	queue_redraw()
 
 func _ui_scale() -> float:
 	# Canvas Items retains a wide reference viewport in portrait. Scale the
@@ -202,26 +213,57 @@ func handle_atlas_input(event: InputEvent) -> bool:
 
 
 func _process(_delta: float) -> void:
-	if not visible or not is_instance_valid(terrain):
+	if not visible or not is_instance_valid(terrain) or not terrain.initialized:
 		return
-	# The texture is small but generated in slices to avoid a Web frame spike.
+	# Sample each grid point only once. Paint rows as soon as their southern
+	# neighbor exists so the tactile relief fills in progressively on Web.
 	if _row < MAP_SIZE:
-		for y in range(_row, mini(_row + 6, MAP_SIZE)):
+		var until := Time.get_ticks_usec()+MAP_SAMPLE_BUDGET_US
+		for y in range(_row,mini(_row+6,MAP_SIZE)):
 			for x in MAP_SIZE:
 				var p := Vector2((float(x) / (MAP_SIZE - 1) - 0.5) * World.SIDE_METERS, (1.0 - float(y) / (MAP_SIZE - 1)) * World.SIDE_METERS)
+				var pixel := y*MAP_SIZE+x
 				var h: float = terrain.height_at(p)
-				var biome: int = terrain.biome_at(p)
-				var c: Color = World.BIOME_BASE[biome].lerp(World.BIOME_HIGH[biome], smoothstep(-3.0, 140.0, h))
-				if h > 125.0:
-					c = c.lerp(Color("#ead5d0"), smoothstep(125.0, 360.0, h))
-				if h < World.WATER_LEVEL - 0.10:
-					c = Color("#4bb6c2").lerp(Color("#263d85"), smoothstep(3.0, 12.0, -h))
-				elif h > 13.0 and fposmod(h, 34.0) < 3.0:
-					c = c.darkened(0.14)
-				_survey.set_pixel(x, y, c)
-		_row += 6
+				_elevation[pixel] = h
+				_biomes[pixel] = terrain.biome_at(p)
+				# Low dry valleys used to be painted as bright, false ponds.
+				_water[pixel] = int(h<World.WATER_LEVEL and terrain._water_depth(p,terrain._cell(p))>0.0)
+			_row = y+1
+			if Time.get_ticks_usec()>=until:
+				break
+		var shade_through := MAP_SIZE if _row==MAP_SIZE else _row-1
+		for y in range(_shaded_row,shade_through):
+			for x in MAP_SIZE:
+				var pixel := y*MAP_SIZE+x
+				var h := _elevation[pixel]
+				var n := _ground_elevation(x,y-1,h)
+				var s := _ground_elevation(x,y+1,h)
+				var e := _ground_elevation(x+1,y,h)
+				var w := _ground_elevation(x-1,y,h)
+				_survey.set_pixel(x,y,_survey_ink(h,_biomes[pixel],_water[pixel]>0,n,s,e,w))
+		_shaded_row = shade_through
 		_texture.update(_survey)
-	queue_redraw()
+		queue_redraw()
+	elif is_instance_valid(actor) and (actor.global_position.distance_squared_to(_last_draw_position)>4.0
+			or actor.global_basis.z.distance_squared_to(_last_draw_forward)>.0025
+			or _indexed_route_count!=terrain._road_courseways.size()):
+		queue_redraw()
+
+func _ground_elevation(x: int,y: int,fallback: float) -> float:
+	var pixel := clampi(y,0,MAP_SIZE-1)*MAP_SIZE+clampi(x,0,MAP_SIZE-1)
+	return fallback if _water[pixel]>0 else _elevation[pixel]
+
+static func _survey_ink(h: float,biome: int,water: bool,north: float,south: float,east: float,west: float) -> Color:
+	if water:
+		return Color("#4c7781").lerp(Color("#243e56"),smoothstep(0.0,9.0,World.WATER_LEVEL-h))
+	var terrain_color: Color = World.BIOME_BASE[biome].lerp(World.BIOME_HIGH[biome],smoothstep(0.0,190.0,h))
+	var tone := terrain_color.get_luminance()
+	terrain_color = Color(tone,tone,tone).lerp(terrain_color,.55)
+	terrain_color = terrain_color.lerp(Color("#aba39e"),smoothstep(140.0,390.0,h)*.57)
+	# NW faces lighter, SE faces darker. Soft saturation protects the
+	# labels/roads from sharp noise in the old altitude stipple.
+	var relief := clampf((south-north+east-west)/230.0,-.28,.30)
+	return terrain_color.darkened(-relief) if relief<0.0 else terrain_color.lightened(relief*.32)
 
 func _screen(p: Vector2, map: Rect2) -> Vector2:
 	return map.position + Vector2(p.x / World.SIDE_METERS + 0.5, 1.0 - p.y / World.SIDE_METERS) * map.size
@@ -262,6 +304,8 @@ func _fit_text(font: Font, label: String, width: float, point_size: int) -> Stri
 func _draw() -> void:
 	if not is_instance_valid(terrain) or not is_instance_valid(actor) or size.y < 230.0 or size.x < 80.0:
 		return
+	_last_draw_position = actor.global_position
+	_last_draw_forward = actor.global_basis.z
 	var map := _map_rect()
 	var side := map.size.x
 	var ui := _ui_scale()

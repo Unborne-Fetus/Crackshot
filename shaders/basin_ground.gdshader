@@ -57,18 +57,19 @@ void fragment() {
 	vec2 sx = turn_tile(ground_pos.zy*0.117)+vec2(.63,.17)+rock_shift;
 	vec2 sy = terrain*0.117+vec2(.08,.83)+rock_shift;
 	vec2 sz = turn_tile(ground_pos.xy*0.117)+vec2(.41,.29)+rock_shift;
-	vec2 ash_uv = terrain*0.337+vec2(.11,.43);
-	float interleave = abs(mill-deposit);
-	vec2 ash_drift = vec2(mill-.5,bowls-.5)*1.11;
-	vec2 ax = ash_uv+ash_drift;
-	vec2 ay = turn_tile(ash_uv*2.13)+vec2(.44,.26)-ash_drift*.53;
+	// One broad scan for settled ash; do not layer a second, much finer
+	// copy over it. Let the larger field describe where dust has collected.
+	vec2 ash_drift = vec2(mill-.5,bowls-.5)*.62;
+	vec2 ash_uv = terrain*.267+vec2(.11,.43)+ash_drift;
 	// Explicit derivatives keep mip levels defined even when neighboring
 	// pixels select different projections. Drop negligible normal axes with
 	// a continuous blend, and avoid all texture fetches beyond detail range.
-	vec2 dx_p = dFdx(ground_pos.xz);
-	vec2 dy_p = dFdy(ground_pos.xz);
-	vec2 dx_v = dFdx(ground_pos.xy);
-	vec2 dy_v = dFdy(ground_pos.xy);
+	// Bias toward a softer mip instead of bright pore colors flashing as
+	// the camera or terrain LOD moves. No additional image samples.
+	vec2 dx_p = dFdx(ground_pos.xz)*1.20;
+	vec2 dy_p = dFdy(ground_pos.xz)*1.20;
+	vec2 dx_v = dFdx(ground_pos.xy)*1.20;
+	vec2 dy_v = dFdy(ground_pos.xy)*1.20;
 	float relief_height = 0.0;
 	vec3 material_scan = vec3(.52,.5,.5);
 	if (wide_detail > 0.0) {
@@ -86,15 +87,9 @@ void fragment() {
 		}
 		vec3 ash = rock;
 		if (ash_coverage > 0.0) {
-			vec2 da = turn_tile(dx_p*0.337);
-			vec2 db = turn_tile(dy_p*0.337);
-			vec3 a = textureGrad(ash_albedo,ax,da,db).rgb;
-			ash = a;
-			float alternate = smoothstep(.12,.42,interleave)*.49;
-			if (alternate > 0.0) {
-				vec3 b = textureGrad(ash_albedo,ay,turn_tile(da*2.13),turn_tile(db*2.13)).rgb;
-				ash = mix(ash,b,alternate);
-			}
+			vec2 da = turn_tile(dx_p*.267);
+			vec2 db = turn_tile(dy_p*.267);
+			ash = textureGrad(ash_albedo,ash_uv,da,db).rgb;
 		}
 		material_scan = mix(rock,ash,ash_coverage);
 		relief_height = (material_scan.g-.5)*near_detail;
@@ -116,18 +111,22 @@ void fragment() {
 	vec3 feldspar = vec3(1.11,1.018,.920);
 	vec3 undertone = mix(slate,feldspar,oxidized*0.90+0.05);
 	float inclusions = (material_scan.b-.50)*wide_detail;
-	vec3 mineral = mix(vec3(.999,1.004,1.017),vec3(1.035,1.017,.979),.50+inclusions*.70);
-	float close_pores = (material_scan.r-.52)*mix(1.58,1.16,ash_coverage);
+	vec3 mineral = mix(vec3(.999,1.004,1.017),vec3(1.035,1.017,.979),.50+inclusions*.29);
+	float close_pores = (material_scan.r-.52)*mix(.72,.55,ash_coverage);
 	float relief_tone = close_pores*wide_detail;
 	// Light is born in light (mica and calcite) or swallowed by the pits,
 	// so the fine shape stays legible without adding overall saturation.
 	float weathered_mineral = smoothstep(.010,.074,inclusions)*exposed;
 	float deposit_shadow = (deposit-.5)*.094 + (bowls-.5)*.049 + (mineral_beds-.5)*exposed*.13;
-	float value = .991 + deposit_shadow + relief_tone;
+	// Mineral bands and the province tint carry the character; the scans
+	// are a quieter finish on that palette. This near veil fades out before
+	// the existing distant scoped relief takes over.
+	float sediment = (smoothstep(.17,.83,mineral_beds)-.5)*mix(.054,.102,exposed)*wide_detail;
+	float value = .991 + deposit_shadow + sediment + relief_tone;
 	// The powder catches pale sky, while the stone carries a little more of
 	// each underlying biome. The difference is small enough to stay cohesive.
 	vec3 base = biomes * mix(vec3(.963,.979,.998),vec3(1.042,1.038,1.033),ash_coverage);
-	base *= mix(vec3(1.0),vec3(1.075,1.030,.986),weathered_mineral);
+	base *= mix(vec3(1.0),vec3(1.037,1.021,.993),weathered_mineral);
 	vec3 dx = dFdx(VERTEX);
 	vec3 dy = dFdy(VERTEX);
 	// At the distances where the photo scans are disabled, scopes can
@@ -154,7 +153,7 @@ void fragment() {
 		float determinant = dot(dx,b1);
 		vec3 bump = sign(determinant)*(screen_bump.x*b1 + screen_bump.y*b2) / max(abs(determinant),0.000015);
 		float magnitude = max(length(bump),0.001);
-		float strength = near_detail > 0.0 ? mix(.031,.010,ash_coverage) : far_strength;
+		float strength = near_detail > 0.0 ? mix(.025,.008,ash_coverage) : far_strength;
 		NORMAL = normalize(n-bump*min(strength,.135/magnitude));
 	}
 	ROUGHNESS = mix(.88,.97,ash_coverage);

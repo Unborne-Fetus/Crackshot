@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 73 (v0.73.0)
+
+- Outpost towers have recessed vertical detail, grouped architectural bands, and calmer glass and masonry. Collision, roof access, and streaming limits are unchanged.
+- Basin stone and ash suppress close-range speckling; distant terrain detail under scopes stays intact.
+- The Field Atlas distinguishes genuine water from low dry ground and uses shaded terrain relief instead of bright speckles. It prepares the survey in brief slices on first open.
+
 ## Field Test 72 (v0.72.0)
 
 - The Field Atlas follows real curves and detours, including Meridian's approach. Fortress outlines draw upright, and waypoint labels fit smaller screens.

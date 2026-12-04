@@ -23,7 +23,7 @@ const BRICK := 7
 const CAST := 8
 const GLASS := 9
 const SIGNAGE := 10
-const COLORS := ["#536572","#685951","#263442","#49545a","#d7b57a","#96e7df","#76837b","#7a5750","#9d9b8c","#385c67","#df8d67"]
+const COLORS := ["#57666c","#60594c","#303940","#495255","#a79675","#a9d1c8","#6c796e","#72574d","#88867a","#34545f","#a97557"]
 
 static var _unit_meshes: Array[Mesh] = []
 var _root: Node3D
@@ -362,15 +362,18 @@ func _building(lot: Dictionary) -> void:
 				for rib in (7 if style in [0,2,5] else 4):
 					var x := (float(rib)/(6.0 if style in [0,2,5] else 3.0)-.5)*dims.x*.87
 					_box(Vector3(x,y+2.39,z),Vector3(.56 if style==2 else 1.08,2.30,.65),fascia,rib%3==1)
-			if (style+floor_number)%3==0:
-				_box(Vector3(0,y+1.23,z+offset),Vector3(dims.x*.99,.20,1.16 if style==2 else .78),fascia,false)
-			if style in [1,3]:
-				_box(Vector3(0,y+3.62,z+offset),Vector3(dims.x*.78,.09,.56),LAMP,false)
+			if floor_number%3==1 or not below.is_equal_approx(dims):
+				# One raised lintel band per three-storey bay, not a bright
+				# horizontal line across every individual parking-garage slit.
+				var width := dims.x*(.90 if style in [2,5] else .70)
+				_box(Vector3(0,y+1.20,z+offset),Vector3(width,.25,.78),fascia,false)
+			if style in [1,3] and floor_number%3==1:
+				var jamb := dims.x*(.22 if style==3 else -.22)
+				_box(Vector3(jamb,y+3.60,z+offset),Vector3(dims.x*.19,.11,.56),SIGNAGE,false)
 		for side: float in [-1.0,1.0]:
 			_box(Vector3(side*dims.x*.5,y+STORY*.5,0),Vector3(.54,STORY,dims.y),finish)
-			_box(Vector3(side*(dims.x*.5+.23),y,dims.y*.01),Vector3(.77,.30,dims.y+.44),fascia,false)
-			if style in [0,3] and floor_number%2==0:
-				_box(Vector3(side*(dims.x*.5+.39),y+2.2,0),Vector3(.25,4.24,dims.y*.19),GLASS,false)
+			if floor_number%3==1 or not below.is_equal_approx(dims):
+				_box(Vector3(side*(dims.x*.5+.23),y,dims.y*.01),Vector3(.77,.36,dims.y+.44),fascia,false)
 		if not below.is_equal_approx(dims):
 			# The narrower tier leaves the previous exterior ledges open to
 			# players. Clip guards on just those strips, not the whole floor.
@@ -384,6 +387,7 @@ func _building(lot: Dictionary) -> void:
 			for side: float in [-1.0,1.0]:
 				_box(Vector3(side*below.x*.496,y+.48,0),Vector3(.26,.96,below.y),fascia)
 				_box(Vector3(0,y+.48,side*below.y*.496),Vector3(below.x,.96,.26),fascia)
+	_side_elevations(lot)
 	for n in stories:
 		var axis := 1.0 if n%2==0 else -1.0
 		var lane := -2.17 if n%2==0 else 2.17
@@ -439,6 +443,34 @@ func _building(lot: Dictionary) -> void:
 			_box(Vector3(podium_w*.36,5.65,service_z+street_side*.67),Vector3(1.8,6.9,.70),FRAME,false)
 			_box(Vector3(podium_w*.36,5.70,service_z+street_side*1.05),Vector3(.26,5.8,.12),SIGNAGE,false)
 	_sign(Vector3(0,3.91,podium_d*.5+.33),NAMES[kind]+"  /  "+str(stories),.018)
+
+## Long panels anchor the height of the occupied towers to their podiums.
+## Each ends at a real setback. Flanking strips sit against the solid side
+## wall; they never bridge entrances, ramps, or playable upper-floor gaps.
+func _side_elevations(lot: Dictionary) -> void:
+	var stories: int = lot.stories
+	var style: int = lot.style
+	var first := 1
+	while first<stories:
+		var dims := _tier(lot,first)
+		var last := first+1
+		while last<stories and _tier(lot,last).is_equal_approx(dims):
+			last += 1
+		var section_h := (last-first)*STORY
+		var mid_y := (first+last)*STORY*.5
+		var mass := dims.y*(.36 if style in [1,3] else .26)
+		var spine := dims.y*float([-.21,.21,-.16,.15,.0,.23][style])
+		var relief := GLASS if style in [0,1,3,4] else FRAME
+		for side: float in [-1.0,1.0]:
+			# A thin continuous back skin hides the sky pinholes where two
+			# independently bevelled levels meet without touching their solids.
+			_box(Vector3(side*(dims.x*.5+.16),mid_y,0),Vector3(.13,section_h+.015,dims.y-.045),_building_paint(style,first),false)
+			_box(Vector3(side*(dims.x*.5+.19),mid_y,spine),Vector3(.42,section_h-.19,mass),FRAME,false)
+			_box(Vector3(side*(dims.x*.5+.38),mid_y,spine),Vector3(.30,section_h-.62,mass*.76),relief,false)
+			if last-first>=3:
+				var edge := spine+mass*.46
+				_box(Vector3(side*(dims.x*.5+.42),mid_y+.05,edge),Vector3(.32,section_h-.75,.31),SERVICE,false)
+		first = last
 
 func _street_details(area: Rect2,center: Vector2,plan: int) -> void:
 	var midpoint := area.get_center()
@@ -603,6 +635,7 @@ func _flush() -> void:
 				var finish := ShaderMaterial.new()
 				finish.shader = FIELD_FINISH
 				finish.set_shader_parameter(&"paint",Color(COLORS[i]))
+				finish.set_shader_parameter(&"architectural_scale",.32 if i in [HULL,PANEL,FRAME,CAST,BRICK] else (.45 if i==GLASS else 1.0))
 				finish.set_shader_parameter(&"finish", 3 if i==GLASS else (4 if i==FLOOR else (1 if i in [CAST,BRICK] else 0)))
 				asset.surface_set_material(0,finish)
 			_unit_meshes.append(asset)

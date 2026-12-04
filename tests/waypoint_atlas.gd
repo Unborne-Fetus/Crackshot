@@ -84,6 +84,29 @@ func _run() -> void:
 	atlas.size = Vector2(1152,2045)
 	expect(atlas._map_rect().size.x>atlas.size.x*.85 and atlas._ui_scale()>2.5,
 		"mobile width fills the logical portrait canvas instead of only half of it")
+	var wet := 0
+	var false_pond := 0
+	for batch in Atlas.MAP_SIZE:
+		atlas._process(.016)
+		if atlas._shaded_row>=Atlas.MAP_SIZE:
+			break
+	for pixel in atlas._water.size():
+		var x := pixel%Atlas.MAP_SIZE
+		var y := floori(float(pixel)/Atlas.MAP_SIZE)
+		if atlas._elevation[pixel]<World.WATER_LEVEL:
+			if atlas._water[pixel]>0:
+				wet += 1
+			else:
+				false_pond += 1
+				var h: float = atlas._elevation[pixel]
+				var delta: Color = atlas._survey.get_pixel(x,y)-Atlas._survey_ink(h,atlas._biomes[pixel],true,h,h,h,h)
+				expect(Vector3(delta.r,delta.g,delta.b).length()>.03,
+					"low dry terrain does not use the water palette")
+	expect(atlas._shaded_row==Atlas.MAP_SIZE and wet>0 and false_pond>0,
+		"all rows complete progressively with both true water and corrected former false ponds")
+	var face := Atlas._survey_ink(70,3,false,20,110,110,20)
+	var reverse := Atlas._survey_ink(70,3,false,110,20,20,110)
+	expect(face.get_luminance()>reverse.get_luminance()+.07,"directional relief distinguishes uphill and downhill faces")
 	var plain := "A very long display name for a station jutting into the Western Sea"
 	var fitted := atlas._fit_text(ThemeDB.fallback_font,plain,128.0,13)
 	expect(fitted.ends_with("…") and ThemeDB.fallback_font.get_string_size(fitted,HORIZONTAL_ALIGNMENT_LEFT,-1,13).x<=128.0,
