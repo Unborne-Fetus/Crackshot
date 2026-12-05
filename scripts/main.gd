@@ -1,5 +1,7 @@
 extends Node3D
 
+const Binoculars := preload("res://scripts/field_binoculars.gd")
+const Utility := preload("res://scripts/field_utility.gd")
 const MOBILE_TOUCH = preload("res://scripts/mobile_touch.gd")
 var touch_mode := false
 var touch_controls: CanvasLayer
@@ -17,6 +19,8 @@ const BIKE_VIEW := preload("res://scripts/motorcycle_presentation.gd")
 const ARSENAL = preload("res://scripts/arsenal.gd")
 const ARENA = preload("res://scripts/arena.gd")
 const ATLAS = preload("res://scripts/basin_atlas.gd")
+const ATLAS_BEACON = preload("res://scripts/atlas_beacon.gd")
+var _atlas_beacon: MeshInstance3D
 const MINIMAP = preload("res://scripts/hud_minimap.gd")
 const TOWERS = preload("res://scripts/waypoint_towers.gd")
 const WILDLIFE = preload("res://scripts/basin_wildlife.gd")
@@ -45,6 +49,8 @@ var _polish_elapsed := 0.0
 var _polish_complete_until := 0
 var _surface_workshop: Node3D
 var _workshop_button: Button
+var _workshop_models_button: Button
+var _workshop_gallery: CanvasLayer
 var _workshop_origin := Vector3.ZERO
 var _workshop_pose := Vector3.ZERO
 var _workshop_pitch := 0.0
@@ -77,9 +83,13 @@ const ARM_DELAY: float = 0.12
 const SLOT_LABELS := ["SHOTGUN", "AUTOMATIC", "PISTOL", "RIFLE"]
 const ROLE_LABELS := ["CLOSE-RANGE IMPACT", "RAPID FIRE + STAGGER", "SPRINT FIRE", "PRECISION HEADSHOTS"]
 const AIM_FOV := [61.0, 53.0, 57.0, 36.0]
-const RIFLE_ZOOM := [2,4,6,8,10,15,20]
+const RIFLE_ZOOM := [2,4,6,8,10,11,12,13,14,15,16,17,18,19,20]
 var rifle_zoom_index := 0
 var _optics_timer := 0.0
+const INDOOR_CAMERA_NEAR := .045
+const OUTDOOR_CAMERA_NEAR := .095
+const LONG_SCOPE_NEAR := .35
+var _scope_near_query: PhysicsShapeQueryParameters3D
 var boss_panel: Panel
 var boss_title: Label
 var boss_ability: Label
@@ -196,9 +206,15 @@ var _control_toggles := {&"crouch":false,&"sprint":false,&"aim":false}
 var _aim_latched := false
 var control_toggle_buttons: Dictionary = {}
 var crosshair: Control
+var _binoculars_active := false
+var _binoculars_step := 0
+var _binoculars_slot := -1
 var hp: Label
-var shield_label: Label
-var shield_overlay: Control
+var utility_label: Label
+var utility_wheel: Control
+var _utility_light: SpotLight3D
+var _utility_selected := Utility.FLASHLIGHT
+var _utility_down_at := -1
 var score_label: Label
 var target_hits: int = 0
 var robot_down: bool = false
@@ -270,6 +286,7 @@ func _ready() -> void:
 	arsenal.setup(player, player.camera)
 	arsenal.touch_input = touch_mode
 	arsenal.awareness_squad = _stealth_squad
+	arsenal.neighboring_fire_listener = arena.report_foundry_doorway_shot
 	arsenal.set(&"long_range_obstruction",arena.open_world.long_range_obstruction)
 	if web_start:
 		_browser_startup("Preparing saves and atlas")
@@ -301,7 +318,7 @@ func _ready() -> void:
 	if touch_mode:
 		touch_controls = MOBILE_TOUCH.new()
 		add_child(touch_controls)
-		touch_controls.setup(player,func(): _pause(false),func(): _set_atlas_open(not atlas.visible),arsenal,_move_gear_wheel)
+		touch_controls.setup(player,func(): _pause(false),func(): _set_atlas_open(not atlas.visible),arsenal,_move_gear_wheel,_toggle_binoculars,_cycle_observation_zoom)
 	var landing := _campaign_landing()
 	if web_start:
 		_browser_startup("Streaming the landing area")
@@ -345,7 +362,7 @@ func _sync_zone() -> void:
 	var at: Vector3 = player.global_position
 	var next_zone: int = arena.zone_at(at)
 	var outdoor_light := next_zone in [ARENA.RangeId.EXTERIOR,ARENA.RangeId.WORLD,ARENA.RangeId.RACETRACK]
-	arena.set_outdoor_view(outdoor_light,next_zone==ARENA.RangeId.ATRIUM,arena.surface_portal_light_mix(at,next_zone))
+	arena.set_outdoor_view(outdoor_light,true,arena.surface_portal_light_mix(at,next_zone))
 	if next_zone == current_range:
 		return
 	current_range = next_zone
@@ -353,7 +370,7 @@ func _sync_zone() -> void:
 	_apply_camera_graphics(outside)
 	# Better depth precision at long optical ranges; preserve close indoor
 	# clearance for the first-person weapon and hands.
-	player.camera.near = 0.095 if outside else 0.045
+	player.camera.near = OUTDOOR_CAMERA_NEAR if outside else INDOOR_CAMERA_NEAR
 	_update_score()
 
 func _tick_training_room_exits(delta: float) -> void:
@@ -380,8 +397,9 @@ func _tick_training_room_exits(delta: float) -> void:
 			arena.reset_zone(departed)
 
 func _tick_tutorial_return(delta: float) -> void:
-	if not playing or not capture_confirmed or dead or not player.active or current_range!=ARENA.RangeId.TUTORIAL \
-			or atlas.visible or atlas.travel_loading or wheel_open or gear_wheel.visible or _lift_in_transit() \
+	var pending: bool = current_range==ARENA.RangeId.TUTORIAL and arena.tutorial_dummies_remaining()>0
+	if pending or not playing or not capture_confirmed or dead or not player.active or current_range!=ARENA.RangeId.TUTORIAL \
+			or atlas.visible or atlas.travel_loading or wheel_open or gear_wheel.visible or utility_wheel.visible or _lift_in_transit() \
 			or arsenal.is_melee_active() or player.motorcycle_active or not player.is_on_floor() \
 			or not arena.at_tutorial_return_pad(player.global_position):
 		_tutorial_return_elapsed = 0.0
@@ -423,6 +441,8 @@ func _load_rewards() -> void:
 			commander_rewards[id]=true
 			recovered=true
 	player.commander_perks = commander_rewards
+	if is_instance_valid(arena.open_world.base):
+		arena.open_world.base.set_earned_gear_on_display(commander_rewards)
 	var last := StringName(settings.get_value("loadout","reward",""))
 	if last in SELECTABLE_REWARDS and commander_rewards.has(last):
 		_select_reward(last)
@@ -442,6 +462,8 @@ func _commander_reward(title: String,id: StringName) -> void:
 	var first := not commander_rewards.has(id)
 	commander_rewards[id] = true
 	player.commander_perks = commander_rewards
+	if is_instance_valid(arena.open_world.base):
+		arena.open_world.base.set_earned_gear_on_display(commander_rewards)
 	if first and id in SELECTABLE_REWARDS:
 		_select_reward(id)
 	_save_rewards()
@@ -531,6 +553,9 @@ func _close_gear_wheel(equip: bool) -> void:
 		arsenal.active = false
 
 func _move_gear_wheel(relative: Vector2) -> bool:
+	if utility_wheel.visible:
+		utility_wheel.steer(relative)
+		return true
 	if not gear_wheel.visible or not relative.is_finite():
 		return false
 	_gear_motion = (_gear_motion+relative).limit_length(160.0)
@@ -573,9 +598,10 @@ func _install_controls() -> void:
 	_physical(&"atlas", KEY_M)
 	_physical(&"dispatch_relay", KEY_X)
 	_physical(&"cycle_zoom",KEY_Z)
+	_physical(&"field_binoculars",KEY_H)
 	_physical(&"reward_cycle",KEY_B)
 	_physical(&"reward_use",KEY_V)
-	_physical(&"energy_shield", KEY_E)
+	_physical(&"field_utility", KEY_E)
 	_physical(&"weapon_1", KEY_1)
 	_physical(&"weapon_2", KEY_2)
 	_physical(&"weapon_3", KEY_3)
@@ -593,6 +619,8 @@ func _install_controls() -> void:
 	InputMap.action_add_event(&"aim", aim_button)
 
 func _input(event: InputEvent) -> void:
+	if is_instance_valid(_workshop_gallery):
+		return
 	if is_instance_valid(_surface_workshop):
 		if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_ESCAPE:
 			_pause(false)
@@ -650,6 +678,30 @@ func _input(event: InputEvent) -> void:
 			_begin_playtest_marker()
 		get_viewport().set_input_as_handled()
 		return
+	if event.is_action(&"field_utility"):
+		if event.is_action_pressed(&"field_utility") and not event.is_echo():
+			_begin_utility_press()
+		elif event.is_action_released(&"field_utility"):
+			_release_utility_press()
+		get_viewport().set_input_as_handled()
+		return
+	if utility_wheel.visible:
+		if touch_mode and (event is InputEventScreenTouch or event is InputEventScreenDrag):
+			return
+		if event is InputEventMouseMotion:
+			utility_wheel.steer(event.relative)
+		elif event is InputEventMouseButton and event.pressed:
+			if event.button_index==MOUSE_BUTTON_WHEEL_UP:
+				utility_wheel.choose(Utility.FLASHLIGHT)
+			elif event.button_index==MOUSE_BUTTON_WHEEL_DOWN:
+				utility_wheel.choose(Utility.BINOCULARS)
+		elif event is InputEventKey and event.pressed and not event.echo:
+			match event.physical_keycode:
+				KEY_A,KEY_LEFT,KEY_UP: utility_wheel.choose(Utility.FLASHLIGHT)
+				KEY_D,KEY_RIGHT,KEY_DOWN: utility_wheel.choose(Utility.BINOCULARS)
+				KEY_ESCAPE: _close_utility(false)
+		get_viewport().set_input_as_handled()
+		return
 	if event.is_action(&"reward_cycle"):
 		if event.is_action_pressed(&"reward_cycle") and not event.is_echo():
 			_begin_gear_press()
@@ -674,6 +726,22 @@ func _input(event: InputEvent) -> void:
 				KEY_ESCAPE: _close_gear_wheel(false)
 		get_viewport().set_input_as_handled()
 		return
+	if event.is_action_pressed(&"field_binoculars") and not event.is_echo():
+		_toggle_binoculars()
+		get_viewport().set_input_as_handled()
+		return
+	if _binoculars_active and event.is_action_pressed(&"cycle_zoom") and not event.is_echo():
+		_cycle_observation_zoom()
+		get_viewport().set_input_as_handled()
+		return
+	if _binoculars_active and event.is_pressed() and not event.is_echo():
+		for action: StringName in [&"fire",&"aim",&"reload",&"inspect",&"special",&"grenade",&"melee",&"weapon_1",&"weapon_2",&"weapon_3",&"weapon_4",&"reward_use",&"dispatch_relay"]:
+			if event.is_action(action):
+				_set_binoculars(false)
+				break
+		if event is InputEventMouseButton and event.button_index in [MOUSE_BUTTON_MIDDLE,MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+			_set_binoculars(false)
+
 	if not player.motorcycle_active and _control_toggles[&"aim"] and event.is_action_pressed(&"aim") and not event.is_echo() and not wheel_open and not atlas.visible:
 		_aim_latched = not _aim_latched
 		get_viewport().set_input_as_handled()
@@ -721,11 +789,6 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if event.is_action(&"special"):
-		get_viewport().set_input_as_handled()
-		return
-	if event.is_action(&"energy_shield"):
-		if event.is_action_pressed(&"energy_shield") and not wheel_open:
-			player.activate_energy_shield()
 		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventMouseButton:
@@ -851,13 +914,154 @@ func _paint_boss_bar() -> void:
 		boss_title.modulate = _boss_ink.lightened(0.22)
 		boss_health.add_theme_stylebox_override("fill",_style(_boss_ink,Color.TRANSPARENT,2))
 
+func _can_use_utility() -> bool:
+	return _can_use_gear_wheel() and not gear_wheel.visible and not atlas.travel_loading \
+		and player.active and not player.motorcycle_active and not is_instance_valid(_surface_workshop)
+
+func _begin_utility_press(now_ms: int = -1) -> void:
+	if _utility_down_at<0 and not utility_wheel.visible and _can_use_utility():
+		_utility_down_at = Time.get_ticks_msec() if now_ms<0 else now_ms
+
+func _update_utility_hold(now_ms: int = -1) -> void:
+	if _utility_down_at<0 and not utility_wheel.visible:
+		return
+	if not _can_use_utility():
+		_close_utility(false)
+		return
+	if utility_wheel.visible:
+		return
+	var now := Time.get_ticks_msec() if now_ms<0 else now_ms
+	if now-_utility_down_at<WHEEL_HOLD_MS:
+		return
+	_utility_down_at = -1
+	_set_binoculars(false)
+	_gear_held_since = -1
+	_wheel_pressed_at = -1
+	player.clear_pending_mouse_look()
+	arsenal.input_suspended = true
+	_set_aim(false)
+	utility_wheel.begin(_utility_selected)
+
+func _release_utility_press(now_ms: int = -1) -> void:
+	_update_utility_hold(now_ms)
+	if utility_wheel.visible:
+		_close_utility(true)
+	elif _utility_down_at>=0:
+		_utility_down_at = -1
+		_use_selected_utility()
+
+func _close_utility(equip: bool) -> void:
+	_utility_down_at = -1
+	if not is_instance_valid(utility_wheel) or not utility_wheel.visible:
+		return
+	if equip and _can_use_utility():
+		if _utility_selected!=utility_wheel.selection:
+			_utility_light.hide()
+		_utility_selected = utility_wheel.selection
+		_update_utility_label()
+	utility_wheel.hide()
+	arsenal.input_suspended = atlas.visible or wheel_open or gear_wheel.visible
+	fire_release_needed = Input.is_action_pressed(&"fire")
+	if fire_release_needed:
+		arsenal.active = false
+
+func _use_selected_utility() -> void:
+	if not _can_use_utility():
+		return
+	if _utility_selected==Utility.BINOCULARS:
+		_toggle_binoculars()
+	else:
+		_set_binoculars(false)
+		_utility_light.visible = not _utility_light.visible
+	_update_utility_label()
+
+func _update_utility_label() -> void:
+	var title := "OPTICS" if _utility_selected==Utility.BINOCULARS else "LIGHT"
+	utility_label.text = "%s %s" % ["KIT" if touch_mode else "E",title]
+	utility_label.modulate = AQUA if _binoculars_active or _utility_light.visible else MUTED
+
+func _stop_utility() -> void:
+	_close_utility(false)
+	_utility_light.hide()
+	_set_binoculars(false)
+	_update_utility_label()
+
+func _can_use_binoculars() -> bool:
+	return playing and capture_confirmed and not dead and player.active and arsenal.active \
+		and not atlas.visible and not atlas.travel_loading and not wheel_open and not gear_wheel.visible and not utility_wheel.visible \
+		and not player.motorcycle_active and not player.is_ladder_climbing and not player.is_wall_climbing \
+		and not player.is_mantling and not player.is_swimming and not player.is_sprinting and not _lift_in_transit() \
+		and not arsenal.is_melee_active() and not arsenal.is_grenade_prepared() and not arsenal.is_super_handling()
+
+func _toggle_binoculars() -> void:
+	if not _binoculars_active and _can_use_binoculars():
+		_utility_light.hide()
+		_utility_selected = Utility.BINOCULARS
+		_set_binoculars(true)
+	else:
+		_set_binoculars(false)
+	_update_utility_label()
+
+func _cycle_observation_zoom() -> void:
+	if _binoculars_active:
+		_binoculars_step = (_binoculars_step+1)%Binoculars.MAGNIFICATIONS.size()
+		_set_aim(false)
+	elif touch_mode and arsenal.slot==3 and not player.motorcycle_active:
+		_step_rifle_zoom(1)
+
+func _set_binoculars(enabled: bool) -> void:
+	if _binoculars_active==enabled:
+		return
+	_binoculars_active = enabled
+	_binoculars_slot = arsenal.slot if enabled else -1
+	arsenal.observing = enabled
+	_aim_latched = false
+	_set_aim(false)
+	_update_utility_label()
+
+func _tick_binoculars() -> void:
+	if not _binoculars_active:
+		return
+	if not _can_use_binoculars() or _binoculars_slot!=arsenal.slot:
+		_set_binoculars(false)
+		return
+	if touch_mode:
+		for action: StringName in [&"fire",&"aim",&"reload",&"special",&"grenade",&"melee",&"weapon_1",&"weapon_2",&"weapon_3",&"weapon_4",&"reward_use",&"dispatch_relay"]:
+			if Input.is_action_pressed(action):
+				_set_binoculars(false)
+				return
+
+
 func _wants_aim() -> bool:
 	return _aim_latched if _control_toggles[&"aim"] else Input.is_action_pressed(&"aim")
 
 func _set_aim(value: bool) -> void:
+	value = value and not _binoculars_active
 	aimed = value
 	arsenal.aiming = value
-	player.aim_fov = (_rifle_fov() if arsenal.slot==3 else AIM_FOV[arsenal.slot]) if value else 0.0
+	player.aim_fov = (_rifle_fov() if arsenal.slot==3 else AIM_FOV[arsenal.slot]) if value else (Binoculars.fov(player.base_fov,_binoculars_step) if _binoculars_active else 0.0)
+
+func _update_scope_depth_precision() -> void:
+	var camera: Camera3D = player.camera
+	var outdoors := current_range in [ARENA.RangeId.ATRIUM,ARENA.RangeId.EXTERIOR,ARENA.RangeId.WORLD,ARENA.RangeId.RACETRACK]
+	var clip := OUTDOOR_CAMERA_NEAR if outdoors else INDOOR_CAMERA_NEAR
+	if aimed and arsenal.slot==3 and camera.far>4000.0 and camera.fov<22.0 \
+			and current_range in [ARENA.RangeId.WORLD,ARENA.RangeId.EXTERIOR]:
+		# Compatibility's extended horizon loses depth precision in a long
+		# scope: adjacent distant rock faces show a false hairline. Move only
+		# this narrow lens's near plane, and only with a clear eye volume so
+		# a close wall, actor or moving gate cannot be clipped away.
+		if _scope_near_query==null:
+			var eye := SphereShape3D.new()
+			eye.radius = LONG_SCOPE_NEAR+.045
+			_scope_near_query = PhysicsShapeQueryParameters3D.new()
+			_scope_near_query.shape = eye
+			_scope_near_query.exclude = [player.get_rid()]
+		_scope_near_query.transform = Transform3D(Basis.IDENTITY,camera.global_position)
+		if camera.get_world_3d().direct_space_state.intersect_shape(_scope_near_query,1).is_empty():
+			clip = LONG_SCOPE_NEAR
+	if not is_equal_approx(camera.near,clip):
+		camera.near = clip
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_ESCAPE:
@@ -993,10 +1197,14 @@ func _process(delta: float) -> void:
 		touch_controls.set_mode(playing and capture_confirmed and not dead and not wheel_open,atlas.visible)
 	_update_wheel_hold()
 	_update_gear_hold()
+	_update_utility_hold()
+	if player.motorcycle_active and _utility_light.visible:
+		_utility_light.hide()
+		_update_utility_label()
 	_sync_zone()
 	_tick_training_room_exits(delta)
 	_tick_tutorial_return(delta)
-	var playtest_active := playing and capture_confirmed and not dead and not atlas.visible and not wheel_open and not gear_wheel.visible and not _lift_in_transit()
+	var playtest_active := playing and capture_confirmed and not dead and not atlas.visible and not wheel_open and not gear_wheel.visible and not utility_wheel.visible and not _lift_in_transit()
 	_surface_age.advance(delta,playtest_active and player.active and not atlas.travel_loading)
 	_tick_hub_polisher(delta,playtest_active)
 	if playtest_active:
@@ -1025,11 +1233,13 @@ func _process(delta: float) -> void:
 	if wheel_open:
 		_wheel_reveal = minf(1.0,_wheel_reveal+delta*8.6/maxf(Engine.time_scale,0.01))
 		wheel_overlay.queue_redraw()
-	_set_aim(playing and capture_confirmed and arsenal.active and not wheel_open and not gear_wheel.visible and not player.is_sprinting and not player.motorcycle_active and not arsenal.is_melee_active() and not arsenal.is_super_handling() and not arsenal.is_grenade_prepared() and _wants_aim())
+	_tick_binoculars()
+	_set_aim(playing and capture_confirmed and arsenal.active and not wheel_open and not gear_wheel.visible and not utility_wheel.visible and not player.is_sprinting and not player.motorcycle_active and not arsenal.is_melee_active() and not arsenal.is_super_handling() and not arsenal.is_grenade_prepared() and _wants_aim())
+	_update_scope_depth_precision()
 	_optics_timer -= delta
 	if _optics_timer<=0.0:
 		_optics_timer = 0.11
-		var scope_active: bool = aimed and arsenal.slot==3 and current_range==ARENA.RangeId.WORLD
+		var scope_active: bool = (_binoculars_active or (aimed and arsenal.slot==3)) and current_range==ARENA.RangeId.WORLD
 		arena.open_world.warm_optics(player.camera.global_position,-player.camera.global_basis.z,scope_active)
 	_paint_boss_bar()
 	_update_stealth(delta)
@@ -1079,16 +1289,15 @@ func _process(delta: float) -> void:
 	var heat_bar := bool(state.get("infinite_mag",false)) and not transformed
 	timer_bar.value = remaining/duration if transformed else (float(state.get("heat",0.0)) if heat_bar else 1.0)
 	timer_bar.modulate = GOLD if transformed or (heat_bar and timer_bar.value>0.72) else AQUA
-	_update_shield_ui()
 	grenade_icon.visible=not player.motorcycle_active
 	if player.motorcycle_active:
 		weapon.text="MOTORCYCLE"
 		weapon.modulate=PAPER
 		magazine.text="%02d MPH"%roundi(player.motorcycle_speed()*2.23693629)
 		magazine.modulate=AQUA
-		special.text="OFF / DISMOUNT" if touch_mode else "V / DISMOUNT"
-		timer_bar.value=clampf(player.motorcycle_speed()/PLAYER.MOTORCYCLE_SPEED,0.0,1.0)
-		timer_bar.modulate=AQUA
+		special.text="%s BOOST  %d%%  /  %s OFF"%["HOLD" if touch_mode else "SHIFT",roundi(player.motorcycle_nitrous_fraction()*100.0),"GEAR" if touch_mode else "V"]
+		timer_bar.value=player.motorcycle_nitrous_fraction()
+		timer_bar.modulate=GOLD if player.is_motorcycle_boosting() else AQUA
 	crosshair.queue_redraw()
 
 func _lift_in_transit() -> bool:
@@ -1173,7 +1382,7 @@ func _tick_bike_view(delta: float) -> void:
 			_set_aim(false)
 		_update_score()
 	if mounted:
-		var throttle:=maxf(0.0,Input.get_axis(&"move_back",&"move_forward")) if audible and not player.directional_input_suspended else 0.0
+		var throttle:=maxf(0.0,player._bike_throttle()) if audible else 0.0
 		var steering:=Input.get_axis(&"move_left",&"move_right") if audible else 0.0
 		bike_view.update_ride(delta,player.motorcycle_speed()/PLAYER.MOTORCYCLE_SPEED,throttle,steering,audible)
 
@@ -1209,8 +1418,14 @@ func _update_atlas() -> void:
 		_set_atlas_open(false)
 	if not is_instance_valid(navigation_hint):
 		return
-	var hud_clear := playing and capture_confirmed and not dead and not atlas.visible and not wheel_open and not gear_wheel.visible
+	var hud_clear := playing and capture_confirmed and not dead and not atlas.visible and not wheel_open and not gear_wheel.visible and not utility_wheel.visible
 	var show_pin: bool = hud_clear and current_range==ARENA.RangeId.WORLD and atlas.navigation_pin.is_finite()
+	if show_pin and not is_instance_valid(_atlas_beacon):
+		_atlas_beacon = ATLAS_BEACON.new()
+		arena.open_world.add_child(_atlas_beacon)
+	if is_instance_valid(_atlas_beacon):
+		_atlas_beacon.update_pin(arena.open_world,atlas.navigation_pin,player.global_position,
+			player.camera.global_position,show_pin)
 	var destination: String = atlas.navigation_pin_title.to_upper() if show_pin else ""
 	var hint := ""
 	if not show_pin and hud_clear:
@@ -1251,12 +1466,16 @@ func _layout_navigation_for(visible_size: Vector2) -> void:
 
 func _sync_modal_directional_input() -> void:
 	if is_instance_valid(player):
-		player.directional_input_suspended = atlas.is_visible_in_tree() or gear_wheel.is_visible_in_tree()
+		var reading_map := atlas.is_visible_in_tree()
+		var picking_gear := gear_wheel.is_visible_in_tree() or (is_instance_valid(utility_wheel) and utility_wheel.is_visible_in_tree())
+		player.directional_input_suspended = reading_map or picking_gear
+		player.atlas_forward_only = reading_map and not picking_gear
 
 func _set_atlas_open(value: bool) -> void:
 	if atlas.visible==value or atlas.travel_loading or (value and gear_wheel.visible):
 		return
 	atlas.visible = value
+	atlas.travel_blocked_hint = ""
 	if is_instance_valid(touch_controls):
 		touch_controls.set_mode(playing and capture_confirmed and not dead,value)
 	player.clear_pending_mouse_look()
@@ -1287,6 +1506,13 @@ func _waypoint_unlocked(id: StringName) -> void:
 func _atlas_travel(id: StringName) -> void:
 	if not playing or dead or not atlas.visible or atlas.travel_loading or wheel_open or arsenal.is_melee_active():
 		return
+	if current_range==ARENA.RangeId.TUTORIAL:
+		var remaining: int = arena.tutorial_dummies_remaining()
+		if remaining>0:
+			atlas.travel_blocked_hint = "CLEAR THE LIVE-FIRE DRILL  /  %d LEFT"%remaining
+			atlas.queue_redraw()
+			return
+	atlas.travel_blocked_hint = ""
 	var landing: Vector3 = arena.open_world.spawn_at_base() if id==MERIDIAN_WAYPOINT else waypoint_towers.landing(id)
 	if not landing.is_finite():
 		return
@@ -1437,16 +1663,6 @@ func _save_campaign(manual: bool) -> bool:
 
 func _manual_save_pressed() -> void:
 	_save_campaign(true)
-
-func _update_shield_ui() -> void:
-	var active_seconds: float = player.shield_remaining
-	var charge: int = player.shield_kills
-	var enough: bool = charge >= PLAYER.SHIELD_KILL_COST
-	shield_label.text = "E %.1fs" % active_seconds if active_seconds > 0.0 else ("E READY" if enough else "E %d/%d" % [charge, PLAYER.SHIELD_KILL_COST])
-	shield_label.modulate = AQUA if active_seconds > 0.0 or enough else MUTED
-	shield_overlay.visible = active_seconds > 0.0
-	if shield_overlay.visible:
-		shield_overlay.queue_redraw()
 
 func _target_down() -> void:
 	_update_score()
@@ -1620,6 +1836,19 @@ func _reset() -> void:
 	dead = false
 	_health_changed(player.health)
 
+func _open_workshop_models() -> void:
+	if playing or not menu.visible or is_instance_valid(_workshop_gallery):
+		return
+	var gallery: Script = load("res://scripts/workshop_model_gallery.gd")
+	_workshop_gallery = gallery.new()
+	menu_card.hide()
+	_workshop_gallery.closed.connect(func():
+		_workshop_gallery = null
+		menu_card.show()
+		_workshop_models_button.grab_focus()
+	)
+	add_child(_workshop_gallery)
+
 func _enter_surface_workshop() -> void:
 	if playing or dead or _clearing_save or player.motorcycle_active or _lift_in_transit():
 		return
@@ -1671,6 +1900,7 @@ func _exit_surface_workshop() -> void:
 	current_range = -1
 
 func _prepare_relocation() -> void:
+	_stop_utility()
 	_aim_latched = false
 	_close_weapon_wheel(false)
 	atlas.hide()
@@ -1761,6 +1991,7 @@ func _replace_cleared_scene(fresh: PackedScene) -> void:
 	get_tree().change_scene_to_node(next)
 
 func _pause(on_death: bool) -> void:
+	_stop_utility()
 	_exit_surface_workshop()
 	_end_hub_polish()
 	if is_instance_valid(_playtest_marker_editor) and _playtest_marker_editor.visible:
@@ -2416,13 +2647,15 @@ func _build_ui() -> void:
 	damage_feedback.name = "IncomingDamage"
 	hud.add_child(damage_feedback)
 	damage_feedback.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	shield_overlay = Control.new()
-	shield_overlay.name = "ShieldOverlay"
-	shield_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	shield_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	hud.add_child(shield_overlay)
-	shield_overlay.draw.connect(_draw_energy_shield)
-	shield_overlay.hide()
+	_utility_light = SpotLight3D.new()
+	_utility_light.name = "FieldFlashlight"
+	_utility_light.light_color = Color("#fff0d2")
+	_utility_light.light_energy = 3.4
+	_utility_light.spot_range = 28.0
+	_utility_light.spot_angle = 32.0
+	_utility_light.shadow_enabled = false
+	player.camera.add_child(_utility_light)
+	_utility_light.hide()
 	var score := Panel.new()
 	score.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	score.add_theme_stylebox_override("panel", _style(Color("#0e1a26e0"), Color("#294856")))
@@ -2454,9 +2687,10 @@ func _build_ui() -> void:
 	health_bar.add_theme_stylebox_override("fill",_style(Color.WHITE,Color.TRANSPARENT,2))
 	bottom.add_child(health_bar)
 	_place(health_bar,Vector2(12,51),Vector2(55,4))
-	shield_label = _label(bottom, "E 0/5", 11, MUTED)
-	shield_label.name = "ShieldCharge"
-	_place(shield_label, Vector2(66, 35), Vector2(60, 19))
+	utility_label = _label(bottom, "", 11, MUTED)
+	utility_label.name = "FieldUtility"
+	_place(utility_label, Vector2(69, 35), Vector2(59, 19))
+	_update_utility_label()
 	special = _label(bottom, "SUPER READY", 11, AQUA)
 	special.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_place(special, Vector2(124, 35), Vector2(117, 19))
@@ -2509,6 +2743,12 @@ func _build_ui() -> void:
 	atlas.travel_requested.connect(_atlas_travel)
 	atlas.hide()
 	atlas.visibility_changed.connect(_sync_modal_directional_input)
+	utility_wheel = Utility.new()
+	utility_wheel.name = "UtilityGearWheel"
+	utility_wheel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	hud.add_child(utility_wheel)
+	utility_wheel.hide()
+	utility_wheel.visibility_changed.connect(_sync_modal_directional_input)
 	gear_wheel.visibility_changed.connect(_sync_modal_directional_input)
 	_update_atlas_waypoints()
 	atlas.restore_pin(_campaign.get("atlas_pin",{}))
@@ -2655,9 +2895,12 @@ func _build_ui() -> void:
 	_playtest_button = _menu_button(card,"PLAYTEST REPORT",Vector2(258,365),Vector2(213,44),false)
 	_playtest_button.name = "OpenPlaytestReport"
 	_playtest_button.pressed.connect(_open_playtest)
-	_workshop_button = _menu_button(card,"SURFACE WORKSHOP",Vector2(29,420),Vector2(442,42),false)
+	_workshop_button = _menu_button(card,"WORKSHOP: MATERIALS",Vector2(29,420),Vector2(213,42),false)
 	_workshop_button.name = "SurfaceWorkshop"
 	_workshop_button.pressed.connect(_enter_surface_workshop)
+	_workshop_models_button = _menu_button(card,"WORKSHOP: MODELS",Vector2(258,420),Vector2(213,42),false)
+	_workshop_models_button.name = "WorkshopModelGallery"
+	_workshop_models_button.pressed.connect(_open_workshop_models)
 	_build_options()
 	_build_playtest()
 	clear_card=Panel.new()
@@ -2676,36 +2919,6 @@ Settings and controls are kept.",17,MUTED),Vector2(30,93),Vector2(440,86))
 	erase.add_theme_color_override("font_color",Color("#ffaaa2"))
 	erase.pressed.connect(_confirm_clear_save)
 	clear_card.hide()
-
-func _draw_energy_shield() -> void:
-	var extent: Vector2 = shield_overlay.size
-	if extent.x < 20.0 or extent.y < 20.0 or player.shield_remaining <= 0.0:
-		return
-	var seconds: float = player.shield_remaining
-	var deploy: float = smoothstep(PLAYER.SHIELD_DURATION - 0.30, PLAYER.SHIELD_DURATION, seconds)
-	var uptime: float = smoothstep(0.0, 0.28, seconds)
-	var wave: float = Time.get_ticks_msec() * 0.008
-	var rim := Color(0.36, 0.98, 0.97, uptime * (0.63 + 0.25 * deploy))
-	var face := Color(0.20, 0.90, 0.98, uptime * (0.065 + 0.12 * deploy))
-	var edge := minf(extent.x * 0.155, extent.y * 0.27)
-	for side: float in [-1.0, 1.0]:
-		var inner := extent.x * 0.5 + side * (extent.x * 0.5 - edge)
-		var outer := 0.0 if side < 0.0 else extent.x
-		var rim_points := PackedVector2Array([Vector2(outer, 0.05 * extent.y), Vector2(inner, 0.30 * extent.y),
-			Vector2(inner - side * 9.0, 0.50 * extent.y), Vector2(inner, 0.70 * extent.y), Vector2(outer, 0.95 * extent.y)])
-		var face_points := rim_points.duplicate()
-		face_points.append(Vector2(outer, extent.y))
-		face_points.append(Vector2(outer, 0))
-		shield_overlay.draw_colored_polygon(face_points, face)
-		shield_overlay.draw_polyline(rim_points, rim, 2.5 + 2.0 * deploy, true)
-		for row: int in range(6):
-			var center := Vector2(outer - side * (edge * (0.34 + 0.13 * sin(float(row)))),
-				extent.y * (0.19 + float(row) * 0.12))
-			var ring := PackedVector2Array()
-			for corner: int in range(7):
-				ring.append(center + Vector2.from_angle(TAU * float(corner) / 6.0) * minf(18.0, edge * 0.19))
-			var flash := 0.20 + 0.085 * sin(wave + float(row) * 0.7)
-			shield_overlay.draw_polyline(ring, Color(0.38, 1.0, 0.98, uptime * flash), 1.4, true)
 
 func _draw_grenade_icon() -> void:
 	var center := Vector2(23, 23)
@@ -2743,9 +2956,12 @@ func _menu_button(parent: Node, title: String, pos: Vector2, extent: Vector2, pr
 	return b
 
 func _draw_crosshair() -> void:
-	if wheel_open or gear_wheel.visible or player.motorcycle_active:
+	if wheel_open or gear_wheel.visible or utility_wheel.visible or player.motorcycle_active:
 		return
 	var center := crosshair.size * 0.5
+	if _binoculars_active:
+		Binoculars.draw_mask(crosshair,_binoculars_step,touch_mode)
+		return
 	if aimed:
 		if arsenal.slot == 3:
 			_draw_rifle_scope(center)

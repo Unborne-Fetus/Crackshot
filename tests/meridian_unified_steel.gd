@@ -71,8 +71,9 @@ func _run() -> void:
 	arena._sync_basin_sky()
 	var warm: Color = lens.material_override.emission
 	_expect(day.b>day.r and warm.r>warm.g and warm.g>warm.b
-		and is_zero_approx(base._materials[&"atrium_signal"].emission_energy_multiplier),
-		"recessed lens warms with the sky clock; blue guides are off at night")
+		and base._materials[&"atrium_signal"].emission.is_equal_approx(Color("#ffad62"))
+		and is_equal_approx(base._materials[&"atrium_signal"].emission_energy_multiplier,.34),
+		"recessed canopy and blue day guides both warm with the sky clock")
 	for mat: ShaderMaterial in base._atrium_steel_materials:
 		_expect(is_equal_approx(mat.get_shader_parameter(&"station_steel_night"),1.0),"reflected fixture cues are synchronized")
 	if render:

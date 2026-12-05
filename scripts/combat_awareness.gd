@@ -109,12 +109,12 @@ static func consume_turret_pulse(target: Node3D) -> bool:
 	target.set_meta(FIRE_LANE_META,state)
 	return true
 
-static func report_gunshot(actor: Node3D,origin: Vector3,reach: float,squad: StringName) -> void:
+static func report_gunshot(actor: Node3D,origin: Vector3,reach: float,squad: StringName,firearm: bool=false) -> void:
 	if squad==&"" or reach<=0.0:
 		return
 	for recipient in _nearby_squad(actor,origin,reach,squad):
 		if recipient.has_method(&"hear_gunshot"):
-			recipient.call(&"hear_gunshot",origin)
+			recipient.call(&"hear_gunshot",origin,actor if firearm else null)
 
 static func register_body(body: Node3D) -> void:
 	if not is_instance_valid(body) or not body.is_inside_tree():

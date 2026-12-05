@@ -61,7 +61,7 @@ const MERIDIAN_SPLIT_GRADE := Vector2(0.0,5355.43)
 # across the whole world when only these small corridors need this repair.
 const ROAD_PAINT_JUNCTIONS := [Vector2(1.54,5922.17),Vector2(-2953.38,1101.92),
 	Vector2(5.08,5360.65),Vector2(1667.40,5504.42),
-	Vector2(-365.03,5105.20),Vector2(474.0,5197.0)]
+	Vector2(-365.03,5105.20),Vector2(474.0,5197.0),Vector2(248.04,5548.11)]
 const ROAD_PAINT_JUNCTION_RADIUS := 90.0
 # The road regrade displaced these legacy fixtures from their pavement.
 # Keep stable encounter ordinals; do not move unrelated service locations.
@@ -93,12 +93,19 @@ const EAST_FORK_SHELF_RADIUS := 85.0
 const EAST_RIDGE_CROSSING := Vector2(474.0,5197.0)
 const EAST_RIDGE_PAD := 34.0
 const EAST_RIDGE_BLEND := 260.0
+# Surveyed straight through the low escarpment on the Hollow–Prism road.
+# Adopt the existing lane elevation at both dry ends, not the crest profile.
+const PRISM_BORE_LINK := Vector2i(0,2)
+const PRISM_BORE_START := Vector2(-466.8439,1055.526)
+const PRISM_BORE_END := Vector2(-690.5117,1067.723)
+const PRISM_BORE_ELEVATIONS := Vector2(28.41,44.50)
 const EAST_RIDGE_LINKS := [Vector2i(27,16),Vector2i(36,10)]
 const BASIN_CROSSING := Vector2(770.55,6052.55)
 const BASIN_CROSSING_PAD := 32.0
 const BASIN_CROSSING_BLEND := 140.0
 const BASIN_CROSSING_HEIGHT := 22.0
 const EAST_LEDGE_CROSSING := Vector2(248.04,5548.11)
+const EastLedgePaint := preload("res://scripts/frontier_crossroads.gd")
 const EAST_LEDGE_PAD := 38.0
 const EAST_LEDGE_BLEND := 200.0
 const EAST_LEDGE_HEIGHT := 106.0
@@ -666,6 +673,8 @@ func _index_landscape(yield_frames: bool=false) -> void:
 	for i in route_rows.size():
 		_bore_course_id = i
 		var row: Array = route_rows[i]
+		if Vector2i(row[0][0],row[0][1])==PRISM_BORE_LINK:
+			_plan_prism_cut(row[7])
 		_index_route_road(row[7],row[0][0] in FORT_IDS,row[0][1] in FORT_IDS,Vector2i(row[0][0],row[0][1]) in EAST_RIDGE_LINKS)
 	_bore_keepouts.clear()
 	_index_legacy_roadside()
@@ -1036,6 +1045,30 @@ func _bore_interferes_with_road(p: Vector2,axis: Vector2) -> bool:
 			return true
 	return false
 
+func _plan_prism_cut(course: Array) -> void:
+	for i in course.size()-1:
+		var u: Vector2 = course[i]
+		var v: Vector2 = course[i+1]
+		var a := Geometry2D.get_closest_point_to_segment(PRISM_BORE_START,u,v)
+		var b := Geometry2D.get_closest_point_to_segment(PRISM_BORE_END,u,v)
+		if a.distance_squared_to(PRISM_BORE_START)>.0001 or b.distance_squared_to(PRISM_BORE_END)>.0001:
+			continue
+		var length := a.distance_to(b)
+		if min(a.distance_to(u),a.distance_to(v),b.distance_to(u),b.distance_to(v))<Tunnel.APRON:
+			return
+		var axis := a.direction_to(b)
+		for station in range(-60,ceili(length)+61,8):
+			var point := a+axis*float(station)
+			if fort_index_at(point)>=0 or _in_tunnel(point,82.0) or _bore_interferes_with_road(point,axis):
+				return
+		var bore := Tunnel.make(a,b,PRISM_BORE_ELEVATIONS.x,PRISM_BORE_ELEVATIONS.y,Callable(self,&"_raw_height"))
+		if not bore.is_empty():
+			# The uphill-facing header tilts beyond the usual sign bracket.
+			# Seat the entire plate ahead of that fascia, not within it.
+			bore["entry_sign_projection"] = 1.15
+			_register_tunnel(bore)
+		return
+
 func _plan_route_tunnels(a: Vector2,b: Vector2,hub_route: bool) -> bool:
 	var built := false
 	# Align the actual road to every bored segment, not just one summit.
@@ -1211,9 +1244,10 @@ func _tunnel_sign(holder: Node3D, pieces: RefCounted, origin: Vector2, data: Dic
 	# The header rib projects .575 m past the mouth and used to crop
 	# the lettering's top edge. Mount the face ahead of it, with a
 	# thin backplate tied into the rib; do not hang physics in the lane.
-	sign.position = center+outward*.81
+	var projection: float = data.get("entry_sign_projection",.81) if facing>0.0 else .81
+	sign.position = center+outward*projection
 	var width := ThemeDB.fallback_font.get_string_size(sign.text,HORIZONTAL_ALIGNMENT_LEFT,-1,sign.font_size).x*sign.pixel_size
-	pieces.put(center+outward*.61,Vector3(width+.50,.94,.36),face,Color("#26343a"),false,false)
+	pieces.put(center+outward*(projection-.20),Vector3(width+.50,.94,.36),face,Color("#26343a"),false,false)
 	holder.add_child(sign,true)
 
 
@@ -3520,6 +3554,8 @@ func _build_corridor(holder: Node3D,key: Vector2i,origin: Vector2) -> void:
 		road.begin(Mesh.PRIMITIVE_TRIANGLES)
 		if _road_on_regular_cell(road,key,origin,origin,strips,SUBDIVISIONS,false)>0:
 			holder.add_child(Road.mesh_instance(road,"MaintenanceRoad"))
+	if key==_cell(EAST_LEDGE_CROSSING):
+		holder.add_child(EastLedgePaint.build(EAST_LEDGE_CROSSING,origin,Callable(self,&"_rendered_height")))
 	var sites: Array = _route_feature_bins.get(key,_empty)
 	if sites.is_empty():
 		return

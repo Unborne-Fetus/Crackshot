@@ -80,6 +80,16 @@ func _run() -> void:
 				blend_vertices+=1
 	_check(blend_vertices>30,"ribcage, elbows and knees use shared weights")
 	print("PLAYER RIG METRICS: ",skel.get_bone_count()," bones, ",vertex_count," vertices, ",mesh.mesh.get_surface_count()," material surfaces, ",blend_vertices," blended vertices")
+	# v128 report: looking straight up could expose the near-plane cut
+	# through the rear of the sleeve. The visible arm stays forward of it.
+	player._apply_look_angles(Vector2(0,player._pitch-deg_to_rad(85.5)))
+	guns._process(.04)
+	var safe_depth := -player.camera.near-.065
+	for sleeve in guns._continuous_sleeves:
+		var centers: PackedVector3Array = sleeve.endpoints()
+		_check(centers[0].z<=safe_depth and centers[1].z<=safe_depth and centers[2].z<=safe_depth,
+			"steep upward view keeps the fitted sleeve outside the near clipping plane")
+	player._apply_look_angles(Vector2(0,player._pitch+deg_to_rad(84.0)))
 	var before := player.position
 	var low := INF
 	var high := -INF

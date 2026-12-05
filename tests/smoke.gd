@@ -28,7 +28,7 @@ func _run() -> void:
 	_expect(semver.search(configured)!=null and game.version==configured and menu_version_found,
 		"visible build version matches the project version")
 	_expect(_bound_to(&"melee", KEY_F) and not _bound_to(&"melee", KEY_E), "F is melee and E is not")
-	_expect(_bound_to(&"dash", KEY_Q) and _bound_to(&"energy_shield", KEY_E), "Q dashes and E shields")
+	_expect(_bound_to(&"dash", KEY_Q) and _bound_to(&"field_utility", KEY_E) and not _bound_to(&"energy_shield", KEY_E), "Q dashes and E runs utility gear")
 	_expect(not InputMap.has_action(&"lean_left") and not InputMap.has_action(&"lean_right"), "leaning controls are removed")
 	_expect(_bound_to(&"special", KEY_TAB) and not _bound_to(&"special", KEY_Q), "Tab is the only keyboard super binding")
 	_expect(game.arena.get_child_count() > 5, "built arena has visible geometry")
@@ -78,19 +78,19 @@ func _run() -> void:
 	scout.active = false
 	game.atlas.hide()
 	game._sync_zone()
-	var shield_key := InputEventKey.new()
-	shield_key.physical_keycode = KEY_E
-	shield_key.pressed = true
-	game._input(shield_key)
-	_expect(game.player.shield_remaining == 0.0, "E does not deploy an uncharged shield")
+	var tool_key := InputEventKey.new()
+	tool_key.physical_keycode = KEY_E
+	tool_key.pressed = true
 	game.player.shield_kills = game.player.SHIELD_KILL_COST
-	game._input(shield_key)
-	game._process(0.0)
-	_expect(game.player.shield_remaining > 0.0 and game.player.shield_kills == 0 and game.shield_overlay.visible,
-		"E spends a full charge and shows the shield during captured play")
-	game.player.shield_remaining = 0.0
-	game._process(0.0)
-	_expect(not game.shield_overlay.visible, "shield overlay disappears once inactive")
+	game._input(tool_key)
+	var tool_up := tool_key.duplicate() as InputEventKey
+	tool_up.pressed = false
+	game._input(tool_up)
+	_expect(game.player.shield_remaining==0.0 and game.player.shield_kills==game.player.SHIELD_KILL_COST
+		and game._utility_light.visible,"tap E selects the flashlight over the old shield charge")
+	game._input(tool_key)
+	game._input(tool_up)
+	_expect(not game._utility_light.visible,"second tap toggles the flashlight off")
 	game.arena.set_ai_active(false)
 	var a = game.arsenal
 	var names: Dictionary = {}

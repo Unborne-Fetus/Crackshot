@@ -6,6 +6,7 @@ const WINE_CRIMSON := Color("#7e0820")
 const TRACER_ALBEDO := Color("#76071c")
 const TRACER_EMISSION := .89
 const TELEPORT_DISTANCE := 2.6
+const WHITE_OPAL := Color("#f4f5f6")
 var tilt := Vector2.ZERO
 var _velocity := Vector2.ZERO
 var _wave := 0.0
@@ -48,7 +49,8 @@ func _add_vessel(module:Node3D, vertical:bool) -> void:
 	var skin := ShaderMaterial.new()
 	skin.shader=OpalFire
 	skin.render_priority=3
-	skin.set_shader_parameter(&"blue_opalite",not vertical)
+	skin.set_shader_parameter(&"opal_body",WHITE_OPAL)
+	skin.set_shader_parameter(&"pearl_strength",.58 if vertical else .49)
 	var piece := MeshInstance3D.new()
 	piece.name=&"WholeOpaliteTank"
 	piece.mesh=shell

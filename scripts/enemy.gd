@@ -5,10 +5,13 @@ signal player_spotted(witness: CharacterBody3D, last_seen: Vector3)
 
 const Choreo = preload("res://scripts/enemy_choreography.gd")
 const RemnantSculpt = preload("res://scripts/remnant_sculpt.gd")
+const TutorialGridline := preload("res://scripts/tutorial_gridline_prop.gd")
 const FIELD_AUDIO = preload("res://scripts/field_audio.gd")
 const Awareness = preload("res://scripts/combat_awareness.gd")
 const INVESTIGATE_RANGE := 24.0
 const INVESTIGATE_SECONDS := 5.0
+const CLOSE_GUNFIRE_REACH := 8.0
+const CLOSE_GUNFIRE_WINDOW := 0.65
 const SCATTER_RANGE := 9.0
 const SCATTER_SECONDS := 2.3
 const SIGHTING_SECONDS := 8.0
@@ -123,6 +126,7 @@ var _sight_scan := 0.0
 var _sight_cache := false
 var _cached_aim := Vector3.ZERO
 var _suspicion := 0.0
+var _close_gunfire_attention := 0.0
 var _quiet_defeat := false
 var _body_scan := 0.0
 var _body_search_center := Vector3.ZERO
@@ -219,10 +223,13 @@ func _set_collision_enabled(value: bool) -> void:
 		limb.set_deferred("disabled", not value)
 
 func _build_dummy() -> void:
-	# Molded orange impact-test shells over gray articulated hardware, not armor.
-	var orange := _mat(Color("#ef861f"), 0.0, 0.0)
+	# The tutorial's high-visibility model is a separate cosmetic fit.
+	# Other ranges retain their original orange calibration mannequins.
+	var tutorial: bool = get_meta(&"awareness_squad",&"")==&"tutorial"
+	var shell_tint := Color("#f9d532") if tutorial else Color("#ef861f")
+	var orange := _mat(shell_tint, 0.0, 0.0)
 	orange.roughness = 0.38
-	var seams := _mat(Color("#a85419"), 0.0, 0.0)
+	var seams := _mat(Color("#a97d16") if tutorial else Color("#a85419"), 0.0, 0.0)
 	var bellows := _mat(Color("#333535"), 0.0, 0.03)
 	var gray := _mat(Color("#697478"), 0.0, 0.13)
 	var chrome := _mat(Color("#a3acaf"), 0.0, 0.20)
@@ -256,12 +263,15 @@ func _build_dummy() -> void:
 	for ring in 4:
 		_cylinder(neck, 0.052 - ring * 0.001, 0.013, Vector3(0, -0.044 + ring * 0.029, 0), chrome, Vector3.ZERO)
 	_head = _pivot(torso, "MoldedTestHead", Vector3(0, 0.711, 0.013))
-	_loft(_head, "SculptedOrangeFace", Vector3.ZERO, [
+	# Keep the animated head pivot and all hit volumes at their original
+	# positions. The molded upper crown is a visibly taller, cosmetic shell.
+	var crown_margin := .069 if tutorial else 0.0
+	_loft(_head, "SculptedYellowFace" if tutorial else "SculptedOrangeFace", Vector3.ZERO, [
 		Vector4(-0.033, 0.040, 0.042, -0.036), Vector4(-0.015, 0.058, 0.052, -0.028),
 		Vector4(0.013, 0.068, 0.067, -0.013), Vector4(0.047, 0.078, 0.085, 0.0),
 		Vector4(0.082, 0.092, 0.093, 0.012), Vector4(0.119, 0.093, 0.091, 0.014),
-		Vector4(0.155, 0.084, 0.086, 0.016), Vector4(0.187, 0.051, 0.058, 0.015),
-		Vector4(0.194, 0.015, 0.019, 0.015)], orange, 36, 2)
+		Vector4(0.155+crown_margin*.51, 0.084, 0.086, 0.016), Vector4(0.187+crown_margin*.89, 0.051, 0.058, 0.015),
+		Vector4(0.194+crown_margin, 0.015, 0.019, 0.015)], orange, 36, 2)
 	# Subtle molded mouth line and sockets: no painted eyes, no visor or faceplate.
 	_sphere(_head, Vector3(0.046, 0.006, 0.005), Vector3(0, 0.010, -0.081), seams)
 	for side: float in [-1., 1.]:
@@ -273,7 +283,7 @@ func _build_dummy() -> void:
 	_test_disc(chest_mark, Vector3.ZERO, 0.046, black, yellow)
 	var back_mark := _pivot(torso, "CalibrationBack", Vector3(0.0, 0.474, 0.154))
 	_test_disc(back_mark, Vector3.ZERO, 0.039, black, yellow, true)
-	_build_training_carbine()
+	_build_training_carbine(tutorial)
 
 func _loft(parent: Node3D, part_name: String, at: Vector3, bands: Array[Vector4], paint: Material, sides: int, profile: int = 0) -> void:
 	# Data per level: elevation, half-width, half-depth, fore/aft shift.
@@ -324,7 +334,7 @@ func _loft(parent: Node3D, part_name: String, at: Vector3, bands: Array[Vector4]
 	if not part_name.is_empty():
 		shell.name = part_name
 
-func _build_training_carbine() -> void:
+func _build_training_carbine(tutorial: bool=false) -> void:
 	# A removable range prop, carried at the right glove's grip rather than
 	# built into a limb. All details are stylized meshes, not functional parts.
 	var graphite := _mat(Color("#242b31"), 0.0, 0.2)
@@ -334,6 +344,16 @@ func _build_training_carbine() -> void:
 	carried_carbine = _pivot(_forearms[1], "CarriedPracticeCarbine", Vector3(0.00, -0.271, -0.009))
 	carried_carbine.rotation.x = -1.51
 	var receiver := _pivot(carried_carbine, "CarbineReceiver", Vector3(0, 0.092, -0.034))
+	if tutorial:
+		var display := TutorialGridline.instantiate()
+		display.scale = Vector3.ONE*.72
+		# Grip follows the same carried-pose pivot as the previous practice
+		# shell. Leave the old shot origin and warning indicator intact.
+		display.position = Vector3(-.028,-.015,.013)
+		receiver.add_child(display)
+		_charge_light = _box(receiver, Vector3(0.134, 0.019, 0.048), Vector3(0, 0.03, 0.033), visor)
+		cannon = _pivot(receiver, "Muzzle", Vector3(0, 0.018, -0.422))
+		return
 	_shell(receiver, Vector3(0.126, 0.126, 0.265), Vector3.ZERO, graphite, 0.023)
 	_shell(receiver, Vector3(0.130, 0.046, 0.175), Vector3(0, 0.023, -0.024), blue, 0.015)
 	_shell(receiver, Vector3(0.097, 0.075, 0.213), Vector3(0, 0.002, -0.207), blue, 0.014)
@@ -529,9 +549,16 @@ func hear_footstep(actor: Node3D,where: Vector3,reach: float) -> void:
 		return
 	_begin_reaction(Reaction.HEARD,where,2.8,reach)
 
-func hear_gunshot(origin: Vector3) -> void:
+func hear_gunshot(origin: Vector3, shooter: Node3D = null) -> void:
 	if not enabled or _finisher_held or not active or knows_player_whereabouts() or absf(origin.y-global_position.y)>16.0:
 		return
+	# A close report from a real firearm primes visual recognition, not a
+	# sighting. Explosion/quiet events do not carry the firearm sender.
+	# Never boost distant or cross-floor listeners, even with a cached ray.
+	if is_instance_valid(shooter) and (not is_instance_valid(player) or player==shooter) \
+			and origin.distance_squared_to(global_position)<=CLOSE_GUNFIRE_REACH*CLOSE_GUNFIRE_REACH \
+			and absf(origin.y-global_position.y)<=2.75:
+		_close_gunfire_attention = CLOSE_GUNFIRE_WINDOW
 	# One local noise sample. Scatter and direct-hit reactions retain priority.
 	if not has_combat_reaction() or _reaction==Reaction.HEARD:
 		if _screen_local_block(origin):
@@ -696,6 +723,7 @@ func _begin_reaction(kind: Reaction, target: Vector3, seconds: float, reach: flo
 	_steer_timer = 0.0
 
 func _clear_reaction() -> void:
+	_close_gunfire_attention = 0.0
 	_reaction = Reaction.NONE
 	_reaction_remaining = 0.0
 	_body_search_step = 0
@@ -1134,6 +1162,7 @@ func _physics_process(delta: float) -> void:
 		return
 
 	_look_for_bodies(delta)
+	_close_gunfire_attention = maxf(0.0,_close_gunfire_attention-delta)
 	var crowd := _is_crowd()
 	var offset := player.global_position - global_position
 	var distance_3d := offset.length()
@@ -1183,6 +1212,11 @@ func _physics_process(delta: float) -> void:
 			rate *= crouch_recognition if low else (1.48 if rushing else 1.0)
 			rate *= (1.55 if body_alerted else 1.0)
 			rate *= lerpf(0.62,1.0,smoothstep(cone,0.9,alignment)) if distance_3d>near_limit else 1.0
+			# At this range the engine checks current physical line of sight
+			# every tick. Hidden targets stay noise-only; the normal confirmed
+			# vision branch below still owns capacity, range and cover checks.
+			if fresh_sight and _close_gunfire_attention>0.0 and distance_3d<=CLOSE_GUNFIRE_REACH:
+				rate *= 5.0
 			_suspicion = minf(1.0,_suspicion+rate*delta)
 			if _suspicion>=1.0:
 				# Never report a sighting based only on the distant scan cache.

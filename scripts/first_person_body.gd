@@ -192,7 +192,7 @@ func _make_arm(prefix: String, side: int, textile: Material) -> void:
 		rows.append([start+Vector3.FORWARD*(progress*.54),halfwidth,halfwidth*.83])
 	# A continuous tube with blended vertices between adjacent anchors;
 	# there are no rigid sleeve segments or hard segment normals.
-	var sleeve := SOFT.sweep(rows,14,false)
+	var sleeve := SOFT.sweep(rows,14,true)
 	_builder.add(sleeve,textile,Transform3D.IDENTITY,ids[0],-1,Vector3.FORWARD,-start.z,.54-start.z,ids)
 
 	_hide_arm(_arms.size()-1)

@@ -65,14 +65,16 @@ func _test() -> void:
 	game._tick_playtest_marker_hold(marked_time+game.MARKER_HOLD_MS)
 	check(game._playtest_marker_editor.visible and not game.player.active and game.arsenal.input_suspended,
 		"holding N opens the editor without moving the rider")
+	check(game._playtest_marker_text.max_length==480,"the marker editor accepts three times the previous character limit")
 	var raw_before: Dictionary = JSON.parse_string(game._playtest.contents(game.version).get_string_from_utf8())
-	game._playtest_marker_text.text = "The ladder is hard to see — west side"
+	var long_note := "The ladder is hard to see — west side. " + "A detailed note. ".repeat(23)+"END"
+	game._playtest_marker_text.text = long_note
 	game._playtest_marker_text.text_submitted.emit(game._playtest_marker_text.text)
 	check(not game._playtest_marker_editor.visible and game.player.active and not game.arsenal.input_suspended,
 		"submitting the note restores gameplay controls")
 	var raw_after: Dictionary = JSON.parse_string(game._playtest.contents(game.version).get_string_from_utf8())
 	var notes: Array = raw_after.get("important_notes",[])
-	check(notes.size()==1 and notes[0].description=="The ladder is hard to see — west side"
+	check(notes.size()==1 and notes[0].description==long_note
 		and is_equal_approx(notes[0].seconds_before_end,raw_before.important[0]),
 		"saved description uses the original mark time, including Unicode")
 	if DisplayServer.get_name()!="headless":
@@ -105,7 +107,7 @@ func _test() -> void:
 		for path: String in saved_chunks:
 			var chunk: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(spool.path_join(path)))
 			var chunk_notes: Array = chunk.get("important_notes",[])
-			found_note = found_note or (chunk_notes.size()==1 and chunk_notes[0].description=="The ladder is hard to see — west side")
+			found_note = found_note or (chunk_notes.size()==1 and chunk_notes[0].description==long_note)
 		check(not game._playtest_stream.enabled and not saved_chunks.is_empty() and found_note,
 			"note finishes its original local chunk, disabling preserves it and any resumed gameplay")
 		for file: String in saved_chunks:

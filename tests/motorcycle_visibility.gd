@@ -60,6 +60,19 @@ func _run() -> void:
 		for node_name in ["MirrorHousing","MirrorTrim"]:
 			var shell: MeshInstance3D = pod.get_node(node_name)
 			expect((shell.material_override as ShaderMaterial).shader==Bike.PYRITE,"pyrite is limited to housing and bezel")
+	# A display frame between image captures keeps the source camera
+	# stationary but still follows translation and yaw in the glass shader.
+	var captured := bike._rear_camera.global_transform
+	bike._rear_view.render_target_update_mode=SubViewport.UPDATE_DISABLED
+	rear_origin.position.z -= .48
+	rear_origin.rotation.y += .019
+	bike.update_ride(1.0/60.0,.2,.4,.6,false,true)
+	var middle_glass := bike._mirrors[0].material_override as ShaderMaterial
+	expect(bike._rear_camera.global_transform.is_equal_approx(captured)
+		and bike._rear_view.render_target_update_mode==SubViewport.UPDATE_DISABLED
+		and Vector3(middle_glass.get_shader_parameter(&"origin_to_capture")).length()>.45
+		and not Basis(middle_glass.get_shader_parameter(&"ray_to_capture")).is_equal_approx(Basis.IDENTITY),
+		"moving mirrors reproject each display frame without uncapping offscreen scene renders")
 	var pose := bike._rear_camera.global_transform
 	bike._rear_view.render_target_update_mode=SubViewport.UPDATE_DISABLED
 	bike.update_ride(.012,.2,.4,.6,false,true)
@@ -69,6 +82,38 @@ func _run() -> void:
 	expect(bike._rear_view.render_target_update_mode==SubViewport.UPDATE_ONCE and
 		not pose.basis.is_equal_approx(bike._rear_camera.global_basis),
 		"turning refreshes promptly without a full-rate render")
+	var requests := 0
+	var old_requests := 0
+	var old_at := Vector3.INF
+	var old_rear := Vector3.ZERO
+	var old_age := INF
+	var old_remaining := 0.0
+	var old_floor := .090 if OS.has_feature("web") else .065
+	bike.set_mirrors_enabled(false)
+	bike.set_mirrors_enabled(true)
+	for tick in 600:
+		var dt := 1.0/60.0
+		rear_origin.position.z -= .71
+		rear_origin.rotation.y += .004
+		bike._rear_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		bike.update_ride(dt,.6,.4,.6,false,true)
+		requests += int(bike._rear_view.render_target_update_mode==SubViewport.UPDATE_ONCE)
+		# Replay the previous one-shot cadence against the same real pose.
+		var at := bike.to_global(Bike.MIRROR_LOCAL_OFFSET)
+		var rear := Vector3(bike.global_basis.z.x,0,bike.global_basis.z.z).normalized()
+		old_age += dt
+		old_remaining -= dt
+		var moved := at.distance_squared_to(old_at)>5.6 or rear.dot(old_rear)<.998
+		if old_remaining<=0.0 or (old_age>=old_floor and moved):
+			old_requests += 1
+			old_at=at
+			old_rear=rear
+			old_age=0.0
+			old_remaining=.22
+	expect(requests==old_requests and requests<155 and requests>50
+		and bike._rear_view.size==Vector2i(248,84),
+		"ten-second moving benchmark preserves exact rear scene pass and pixel budget")
+	print("CRACKSHOT MIRROR CADENCE: 600 displayed poses, %d rear passes (prior %d)"%[requests,old_requests])
 	bike.set_mirrors_enabled(false)
 	expect(bike._rear_view.render_target_update_mode==SubViewport.UPDATE_DISABLED and
 		not bike._mirrors[0].material_override.get_shader_parameter(&"feed_enabled") and light.visible,

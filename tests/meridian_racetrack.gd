@@ -72,6 +72,20 @@ func _run() -> void:
 	check(exit_grade<.045,"the marked uphill exit grades back to the straight without a hard rise")
 	check(not ray(base,Vector3(14,upper.y+1,-30),Vector3(14,upper.y-1,-30)).is_empty(),"pit apron joins main lane")
 	check(ray(base,lower+Vector3.UP*8,lower+Vector3.UP*12).is_empty(),"atrium roof has a shaft opening")
+	var lower_front := lower+Vector3(0,1.07,3.47)
+	var lower_back := lower+Vector3(0,1.07,1.73)
+	check(absf((lower.z+2.29)-(Base.ATRIUM_BACK_WALL_Z+.29))<.015
+		and ray(base,lower_front,lower_back).is_empty(),
+		"open lower entrance is passable and on the existing Atrium wall face")
+	check(ray(base,lower+Vector3(0,3.31,3.5),lower+Vector3(0,3.58,1.75)).get("collider")==track._road_collision,
+		"opaque fixed header prevents viewing or jumping up the shaft")
+	check(ray(base,lower+Vector3(.1,2.63,0),lower+Vector3(.1,3.56,0)).get("collider")==track._lift,
+		"the visible car roof has its own real collision")
+	check(ray(base,lower+Vector3(2.28,4.0,2.68),lower+Vector3(2.28,4.0,1.97)).get("collider")==track._road_collision,
+		"physical black guide beam matches its visible position")
+	check(ray(base,lower+Vector3(2.38,4.0,2.68),lower+Vector3(2.38,4.0,2.24)).get("collider")==track._road_collision,
+		"the thin blue guide rail is physical without intruding into the moving car")
+
 	check(not base.is_racetrack_at(base.to_global(lower)) and base.is_racetrack_at(base.to_global(upper)),"elevated zone does not replace atrium")
 	var gate_a := upper+Vector3(0,.60,1.88)
 	var gate_b := upper+Vector3(0,.60,2.55)
@@ -124,6 +138,27 @@ func _run() -> void:
 			enclosure_vertices += cover.mesh.surface_get_array_len(0)
 	check(enclosure_vertices>0 and enclosure_vertices<8500,"outlining the entire track stays below the enclosure vertex budget")
 
+	var hangar := track.get_node_or_null("SkywayHangarSteel") as MultiMeshInstance3D
+	var hangar_glass := track.get_node_or_null("SkywayHangarGlazing") as MeshInstance3D
+	check(hangar!=null and hangar.multimesh.instance_count<=80 and hangar.get_child_count()==0
+		and hangar_glass!=null and hangar_glass.mesh.get_surface_count()==1
+		and hangar_glass.material_override==pane,"rectangular outer steel and glazing remain bounded, render-only")
+	if hangar and hangar_glass:
+		var bounds := hangar_glass.mesh.get_aabb()
+		check(bounds.size.x>=244.0 and bounds.size.z>=156.0 and bounds.size.y<17.0,
+			"the rectangle visibly surrounds all bends without capping the center")
+
+	var support_frame := track.get_node_or_null("CanopyLoadFrames") as MultiMeshInstance3D
+	var support_braces := track.get_node_or_null("SuspensionTrussBraces") as MultiMeshInstance3D
+	check(support_frame!=null and support_braces!=null and support_frame.multimesh.instance_count==24
+		and support_braces.multimesh.instance_count==68,
+		"ring, pod braces and Atrium roof roots use two bounded support draws")
+	if support_frame and support_braces:
+		check(support_frame.get_child_count()==0 and support_braces.get_child_count()==0
+			and support_frame.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			and support_braces.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
+			"support meshes add neither collision nodes nor shadow passes")
+
 	var ceiling := track._lift.get_node_or_null("CabinCeiling") as MeshInstance3D
 	var rear := track._lift.get_node_or_null("CabinRearCladding") as MeshInstance3D
 	var moving_sides := 0
@@ -137,6 +172,16 @@ func _run() -> void:
 			"cab shielding spans the whole car and overlaps its original guard frame")
 	check(track._cabin_doors.size()==2 and not track._cabin_doors[0].visible and not track._cabin_doors[1].visible,
 		"doors are completely retracted on the lower landing")
+
+	var interior_materials := 0
+	for part in track._lift.get_children():
+		if part is MeshInstance3D:
+			var stable := part.material_override as ShaderMaterial
+			if stable!=null and stable.shader.resource_path=="res://shaders/skyway_cabin.gdshader":
+				interior_materials+=1
+				check(stable.shader.code.contains("unshaded") and stable.shader.code.contains("fog_disabled"),
+					"car lighting does not inherit a different rendering environment between floors")
+	check(interior_materials==19,"all cabin surfaces consistently use lighting baked into the moving car")
 
 	var actor := Player.new()
 	root.add_child(actor)
@@ -240,12 +285,16 @@ func _run() -> void:
 	actor.rotation.y = base.rotation.y
 	await ticks(10)
 	check(base.call_racetrack_lift(actor), "empty Skyway car can be called down from the marked approach")
+	check(ray(base,lower_front,lower_back).get("collider")==track._lower_gate,
+		"closed lower landing prevents a real walk into the empty shaft")
 	Input.action_press(&"move_forward")
-	for physics in 90:
-		await ticks(1)
-		if base.to_local(actor.global_position).z<lower.z+.56:
-			break
+	await ticks(55)
 	Input.action_release(&"move_forward")
+	check(base.to_local(actor.global_position).z>lower.z+2.40,
+		"a live player cannot walk through the absent carriage door")
+	# Inject an occupant to exercise the independent obstruction interlock,
+	# e.g. if someone lands inside while the door is closing.
+	actor.relocate_player(base.to_global(lower+Vector3(-1.11,.07,.4)))
 	await ticks(310)
 	var occupied_at := base.to_local(actor.global_position)
 	check(absf(occupied_at.x-lower.x)<1.3 and absf(occupied_at.z-lower.z)<.65
@@ -259,9 +308,8 @@ func _run() -> void:
 	Input.action_release(&"crouch")
 	check(base.to_local(actor.global_position).y>=lower.y-.05,
 		"crouching in the marked spot still cannot clip through the deck")
-	Input.action_press(&"move_back")
-	await ticks(80)
-	Input.action_release(&"move_back")
+	actor.relocate_player(base.to_global(lower+Vector3(0,.07,4.01)))
+	await ticks(8)
 	await ticks(145)
 	check(not base.racetrack_lift_in_transit() and track._lift.position.is_equal_approx(lower)
 		and actor.active and actor.is_on_floor(),"backing out resumes the empty lift's normal arrival")

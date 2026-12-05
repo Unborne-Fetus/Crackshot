@@ -46,7 +46,8 @@ func _run() -> void:
 		_apply(game,step[0])
 		_expect(_rig(a)==rig,"approach holds the exact indoor rig")
 		_expect(_apply(game,step[1])==step[2], "fixture crosses an actual room threshold")
-		_expect(_rig(a)==rig,"crossing a room threshold preserves fog, exposure, ambient, reflections, and sun/fill")
+		_expect(_rig(a)==rig and a._atmosphere.sky==a._basin_sky,
+			"crossing a room threshold preserves the visible sky and exact indoor rig")
 	var ramp: Vector3 = a._deck_origin+Vector3(0,-3.4,-34.0)
 	_expect(_apply(game,ramp)==ARENA.RangeId.EXTERIOR and a._atmosphere.fog_enabled
 		and a._atmosphere.sky==a._basin_sky and _rig(a)!=rig,"only the actual exterior turns on the Basin atmospheric rig")
@@ -119,6 +120,18 @@ func _run() -> void:
 	_expect(is_equal_approx(a._atmosphere.ambient_light_energy,before_ambient)
 		and is_equal_approx(a._atmosphere.fog_density,before_fog),
 		"exiting reaches the same ramp lighting at the same position")
+	# 128's lateral ramp report stood on the turret footing rather than
+	# the centerline; exercise the old hard cutoff on both sides.
+	var flank_inside: Vector3 = a._deck_origin+Vector3(5.19,-2.03,-22.31)
+	var flank_outside: Vector3 = a._deck_origin+Vector3(5.21,-2.03,-22.31)
+	_apply(game,flank_inside)
+	var flank_before: float = a._applied_outdoor_mix
+	_apply(game,flank_outside)
+	_expect(absf(a._applied_outdoor_mix-flank_before)<.01 and a._atmosphere.sky==a._basin_sky,
+		"side walkway no longer snaps at the old five-meter lighting boundary")
+	_apply(game,a._deck_origin+Vector3(6.40,-2.03,-22.31))
+	_expect(a._applied_outdoor_mix>.20 and a._applied_outdoor_mix<.92,
+		"the marked turret position lies within the exterior blend")
 	var roof: Node3D = a.open_world.base
 	var ties := {"floor":&"deck","floor_alt":&"tread","concrete":&"cladding","foundation":&"steel",
 		"rail":&"trim","shell":&"porcelain","dark":&"dark"}

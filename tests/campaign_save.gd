@@ -1,5 +1,7 @@
 extends SceneTree
 
+const Arena := preload("res://scripts/arena.gd")
+
 const GAME := preload("res://main.tscn")
 const Save := preload("res://scripts/campaign_save.gd")
 const World := preload("res://scripts/open_world.gd")
@@ -119,7 +121,7 @@ func _run() -> void:
 		await physics_frame
 	# Reproduce the marked dead end of the east tutorial. M then Enter
 	# should use the unlocked Atlas waypoint instead of a new shortcut.
-	var mark := Vector3(107.44,96.95,-5280.19)
+	var mark: Vector3 = game.arena.tutorial_room.to_global(Vector3(.50,-.04,Arena.TUTORIAL_END_Z+6.26))
 	game.player.relocate_player(mark)
 	game._sync_zone()
 	game._apply_capture_state(1.0,true)
@@ -134,6 +136,12 @@ func _run() -> void:
 	var confirm := InputEventKey.new()
 	confirm.physical_keycode = KEY_ENTER
 	confirm.pressed = true
+	game._input(confirm)
+	expect(game.atlas.visible and not game.atlas.travel_loading and not game.atlas.travel_blocked_hint.is_empty(),
+		"Atlas cannot teleport out of an uncleared live-fire drill and explains why")
+	for guard: CharacterBody3D in game.arena.tutorial_enemies:
+		if guard.enabled:
+			guard.take_quiet_damage(1000000.0)
 	game._input(confirm)
 	for frame in 90:
 		if not game.atlas.visible and not game.atlas.travel_loading:

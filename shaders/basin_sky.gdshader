@@ -7,6 +7,9 @@ uniform sampler2D cloud_projection : filter_linear_mipmap, repeat_enable;
 // by Arena so captures are deterministic and radiance is not rebuilt per frame.
 uniform float cycle_phase : hint_range(0.0, 1.0) = 0.5208333333;
 uniform float cloud_phase : hint_range(0.0, 1.0) = 0.0;
+// Update the displayed sky between the slower IBL clock samples. Never
+// reference TIME: that would dirty the radiance cubemap every frame.
+global uniform float crackshot_basin_sky_substep;
 uniform float ring_body_shadow : hint_range(0.0, 1.0) = 1.0;
 
 
@@ -32,21 +35,24 @@ vec4 cloud_packet(vec2 at) {
 	return texture(cloud_projection, (at + vec2(5.0, 7.4)) / vec2(22.0, 17.2));
 }
 
-// Oblong depressions with warm rims and gray floors. Ratios are
-// expressed in normalized small-moon coordinates, not in pixels.
-float crater(vec2 p, vec2 center, float size, vec2 light_dir) {
-	vec2 v = (p - center) / size;
-	float r = length(v);
-	float floor_ink = (1.0 - smoothstep(0.58, 0.95, r)) * -0.125;
-	float ring = smoothstep(0.73, 0.87, r) * (1.0 - smoothstep(0.89, 1.04, r));
-	return floor_ink + ring * (0.08 - dot(v, light_dir) * 0.15);
+// A depression measured on the surface normal sphere, rather than ink
+// stamped at a constant radius in screen space. The lip catches light on
+// the opposite side from its shaded floor, and foreshortens at the limb.
+float crater(vec3 surface, vec3 center, float radius, vec3 light_dir) {
+	vec3 offset = surface - center;
+	float radial = length(offset) / radius;
+	float floor_ink = (1.0 - smoothstep(0.34, 0.92, radial)) * -0.12;
+	float rim = smoothstep(0.67, 0.87, radial) * (1.0 - smoothstep(0.88, 1.09, radial));
+	float relief = dot(offset, light_dir) / radius;
+	return floor_ink + rim * (0.035 - clamp(relief, -1.0, 1.0) * 0.16);
 }
 
 void sky() {
 	vec3 d = normalize(EYEDIR);
 	float upper = smoothstep(-0.014, 0.83, d.y);
 	const float orbit = 6.28318530718;
-	float theta = (cycle_phase - 0.25) * orbit;
+	float render_substep = AT_CUBEMAP_PASS ? 0.0 : crackshot_basin_sky_substep;
+	float theta = (fract(cycle_phase + render_substep) - 0.25) * orbit;
 	// An inclined orbit with sunrise in the Basin's west-facing panorama
 	// and sunset on its opposite shoulder. Arena uses exactly this same vector.
 	vec3 sun_vector = normalize(vec3(0.18 * sin(theta) - 0.93 * cos(theta), sin(theta) * 0.78, 0.81 * sin(theta) + 0.37 * cos(theta)));
@@ -141,22 +147,35 @@ void sky() {
 	sky = mix(sky, ice * (1.0 - 0.24 * ring_shadow), rings * (0.53 + 0.09 * forward));
 
 	vec3 satellite = normalize(vec3(-0.63, 0.41, -0.70));
+	const float satellite_radius = 0.037;
 	float small_d = length(d - satellite);
-	float smaller = disc(small_d, 0.037);
-	sky += exp(-small_d * 47.0) * vec3(0.25, 0.10, 0.04);
+	float smaller = disc(small_d, satellite_radius);
+	// Low-angle atmospheric scattering is deliberately faint and localized;
+	// use an opaque body silhouette so stars and background cannot bleed through.
+	sky += exp(-abs(small_d - satellite_radius) * 183.0) * vec3(0.028, 0.046, 0.075) * (1.0 - smaller);
 	if (smaller > 0.0) {
-		vec3 moon_x = normalize(cross(vec3(0.0,1.0,0.0), satellite));
+		vec3 moon_x = normalize(cross(vec3(0.0, 1.0, 0.0), satellite));
 		vec3 moon_y = normalize(cross(satellite, moon_x));
-		vec2 q = vec2(dot(d, moon_x), dot(d, moon_y)) / 0.037;
-		float face_z = sqrt(max(0.0, 1.0-dot(q,q)));
-		vec2 moon_light = normalize(vec2(-0.91,0.28));
-		float sunlight = max(0.0, dot(vec3(q,face_z),normalize(vec3(moon_light*0.64,0.73))));
-		float relief = crater(q,vec2(-0.32,0.18),0.29,moon_light);
-		relief += crater(q,vec2(0.34,0.41),0.21,moon_light);
-		relief += crater(q,vec2(0.37,-0.28),0.31,moon_light);
-		relief += crater(q,vec2(-0.47,-0.40),0.17,moon_light);
-		vec3 terracotta = mix(vec3(0.47,0.27,0.25),vec3(0.88,0.56,0.40),0.24+0.76*sunlight);
-		sky = mix(sky, terracotta*(1.0+relief), smaller);
+		float projected_center = dot(d, satellite);
+		float depth = sqrt(max(0.0, satellite_radius * satellite_radius - (1.0 - projected_center * projected_center)));
+		// Use the near ray-sphere intersection. Its real perspective normal
+		// drives the terminator, limb light and crater compression.
+		vec3 n = (d * (projected_center - depth) - satellite) / satellite_radius;
+		vec3 surface = normalize(vec3(dot(n, moon_x), dot(n, moon_y), -dot(n, satellite)));
+		vec3 light_dir = normalize(vec3(-0.78, 0.31, 0.35));
+		float incident = dot(surface, light_dir);
+		float sunlight = smoothstep(-0.18, 0.88, incident);
+		float relief = crater(surface, vec3(-0.31, 0.22, 0.925), 0.25, light_dir);
+		relief += crater(surface, vec3(0.37, 0.38, 0.85), 0.18, light_dir);
+		relief += crater(surface, vec3(0.46, -0.34, 0.82), 0.23, light_dir);
+		relief += crater(surface, vec3(-0.55, -0.43, 0.72), 0.16, light_dir);
+		float basin_variation = sky_noise(surface.xy * 5.3 + surface.z * vec2(1.3, 2.7));
+		float granular = sky_noise(surface.xy * 19.4 + surface.z * vec2(9.2, -3.1));
+		vec3 dust = mix(vec3(0.42, 0.25, 0.22), vec3(0.98, 0.62, 0.40), sunlight);
+		dust *= 0.86 + basin_variation * 0.23 + (granular - 0.50) * 0.10 + relief * (0.30 + 0.70 * sunlight);
+		float limb = pow(1.0 - max(0.0, surface.z), 4.0);
+		vec3 earthshine = vec3(0.12, 0.16, 0.24) * limb * (0.18 + 0.82 * (1.0 - sunlight));
+		sky = mix(sky, dust + earthshine, smaller);
 	}
 
 	// Lower billows advect primarily east; high filaments travel along a
@@ -165,8 +184,9 @@ void sky() {
 	vec2 plane = d.xz / max(0.11, d.y + 0.10);
 	vec2 lower_uv = plane * vec2(1.31, 1.02) + vec2(5.8, 1.2);
 	vec2 upper_uv = plane * vec2(1.68, 1.94) + vec2(1.6, 7.8);
-	vec2 bank_drift = cloud_phase * vec2(44.0, 0.0);
-	vec2 cirrus_drift = cloud_phase * vec2(-22.0, 17.2);
+	float rendered_wind = fract(cloud_phase + render_substep);
+	vec2 bank_drift = rendered_wind * vec2(44.0, 0.0);
+	vec2 cirrus_drift = rendered_wind * vec2(-22.0, 17.2);
 	float cirrus = smoothstep(0.52, 0.76, cloud_packet(upper_uv - cirrus_drift).a);
 	cirrus *= smoothstep(0.055, 0.32, d.y) * (1.0 - smoothstep(0.93, 0.995, d.y) * 0.40);
 	vec3 cirrus_ink = mix(vec3(0.12, 0.18, 0.31), vec3(0.87, 0.92, 0.96), daylight);

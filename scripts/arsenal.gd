@@ -61,6 +61,7 @@ const BREACH_PUNCH_DURATION := 0.29
 var _breach_hand_time := 0.0
 const Awareness = preload("res://scripts/combat_awareness.gd")
 var awareness_squad: Callable
+var neighboring_fire_listener: Callable
 const FALL_OFF_START := [3.8, 29.0, 12.0, 220.0]
 const FALL_OFF_FLOOR := [0.13, 0.50, 0.44, 0.97]
 const RIFLE_RANGE := 3000.0
@@ -123,6 +124,13 @@ var _last_shield_visual := 0.0
 var _shield_raise_visual := 0.0
 var touch_input := false
 var _modal_input_suspended := false
+var observing := false:
+	set(value):
+		observing = value
+		if value:
+			_cancel_input()
+		if is_instance_valid(_view):
+			_view.visible = _weapon_visible()
 var hub_polisher_active := false:
 	set(value):
 		if hub_polisher_active == value:
@@ -134,7 +142,7 @@ var hub_polisher_active := false:
 			_view.visible = _weapon_visible()
 var input_suspended: bool:
 	get:
-		return _modal_input_suspended or hub_polisher_active
+		return _modal_input_suspended or hub_polisher_active or observing
 	set(value):
 		_modal_input_suspended = value
 		if value:
@@ -743,7 +751,7 @@ func _process(delta: float) -> void:
 			super_remaining/SUPER_DURATION)
 
 func _weapon_visible() -> bool:
-	if hub_polisher_active or _motorcycle_active():
+	if observing or hub_polisher_active or _motorcycle_active():
 		return false
 	if is_melee_active():
 		return _melee_chain_time<=0.0 and FINISHERS.uses_weapon(_finisher_style)
@@ -1499,7 +1507,11 @@ func _fire_round(locked: Dictionary) -> bool:
 	return true
 
 func _report_fire(origin: Vector3,reach: float) -> void:
-	Awareness.report_gunshot(_actor,origin,reach,_current_awareness_squad())
+	var squad := _current_awareness_squad()
+	if squad == &"" and reach > 0.0 and neighboring_fire_listener.is_valid():
+		neighboring_fire_listener.call(origin,reach)
+	else:
+		Awareness.report_gunshot(_actor,origin,reach,squad,true)
 
 func _current_awareness_squad() -> StringName:
 	return awareness_squad.call() if awareness_squad.is_valid() else &"training"
@@ -2208,6 +2220,7 @@ func _draw_sleeve(index: int,hand: Node3D,staged: bool) -> void:
 	var shoulder := (Vector3(side*.35+tip.x*.22,-.83,-.14) if staged
 		else Vector3(.16 if index==0 else .44,-.83,-.15))
 	var upper := shoulder+Vector3(side*.068 if staged else .106,-.034,-.16)
+	var steep_up := smoothstep(.44,.94,-_camera.global_basis.z.y)
 	# At a steep downward glance the physical lower chest enters view.
 	# Bend to its shoulder seams while keeping level free aim unchanged.
 	var glance := smoothstep(.66,.96,_camera.global_basis.z.y)
@@ -2216,7 +2229,10 @@ func _draw_sleeve(index: int,hand: Node3D,staged: bool) -> void:
 		if seam.is_finite():
 			var at := _camera.to_local(seam)
 			var elbow := at.lerp(tip,.40)+Vector3(side*.074,-.049,.034)
-			var attachment := 1.0 if is_instance_valid(_player_skin) else glance
+			# An off-camera shoulder can fall behind the near plane when
+			# craning upward. Keep the on-screen forearm connected to its
+			# wrist, but guide the unseen sleeve away from that cut plane.
+			var attachment := 1.0-steep_up if is_instance_valid(_player_skin) else glance
 			shoulder = shoulder.lerp(at,attachment)
 			upper = upper.lerp(elbow,attachment)
 	var hand_run := _camera.to_local(hand.to_global(Vector3(0,-.016,.170)))-tip
@@ -2226,6 +2242,11 @@ func _draw_sleeve(index: int,hand: Node3D,staged: bool) -> void:
 	var follow := smoothstep(-.27,.79,natural.dot(hand_run.normalized()))
 	var toward_shoulder := natural.lerp(hand_run.normalized(),.55*follow).normalized()
 	var lower := tip+toward_shoulder*.155+Vector3(side*.023,-.022,0.0)
+	if is_instance_valid(_player_skin) and steep_up>.0:
+		var safe_depth := -_camera.near-.084
+		shoulder.z = lerpf(shoulder.z,minf(shoulder.z,safe_depth),steep_up)
+		upper.z = lerpf(upper.z,minf(upper.z,safe_depth),steep_up)
+		lower.z = lerpf(lower.z,minf(lower.z,safe_depth),steep_up)
 	sleeve.pose(shoulder,upper,lower,tip,.062 if index==0 else .071)
 	if is_instance_valid(_player_skin):
 		_player_skin.set_arm_performance(index,_camera,PackedVector3Array([shoulder,upper,lower,tip]))

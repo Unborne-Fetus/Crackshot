@@ -1,11 +1,11 @@
 extends SceneTree
-## Check all six marked Basin convergences on the actual generated roads and
+## Check all seven marked Basin convergences on the actual generated roads and
 ## the mesh submitted to the renderer. Preserve the whole asphalt footprint.
 const World := preload("res://scripts/open_world.gd")
 const Road := preload("res://scripts/frontier_road.gd")
 const REPORTS := [Vector3(1.54,11.28,-6113.67),Vector3(-2953.38,15.27,-1293.42),
 	Vector3(5.08,94.15,-5552.15),Vector3(1667.40,12.11,-5695.92),
-	Vector3(-365.03,24.75,-5296.70),Vector3(474.0,121.0,-5388.50)]
+	Vector3(-365.03,24.75,-5296.70),Vector3(474.0,121.0,-5388.50),Vector3(248.04,106.0,-5739.61)]
 var _failures := 0
 
 func _initialize() -> void:
@@ -20,7 +20,7 @@ func _run() -> void:
 	_check_streamed_road_handoff(world)
 	_check_road_footprint_cache(world)
 	if _failures==0:
-		print("CRACKSHOT ROAD JUNCTIONS PASS: all six marked convergences are disjoint and preserve the entire paved footprint")
+		print("CRACKSHOT ROAD JUNCTIONS PASS: all seven marked convergences are disjoint and preserve the entire paved footprint")
 	quit(int(_failures>0))
 
 func _verify_convergence(world: World,at: Vector2,has_centerline: bool,spacing: float) -> void:

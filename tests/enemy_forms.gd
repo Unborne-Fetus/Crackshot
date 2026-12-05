@@ -70,6 +70,27 @@ func _run() -> void:
 		and dummy._finisher_torso.has_node("CalibrationChest")
 		and dummy.leg_left.has_node("CalibrationHip") and dummy.leg_right.has_node("CalibrationHip"),
 		"mannequin has sculpted face, belt bellows, exposed rings, and side/chest crash-test marks")
+	var tutorial := Enemy.new()
+	tutorial.position = Vector3(-4,0,0)
+	tutorial.set_meta(&"awareness_squad",&"tutorial")
+	tutorial.max_health = dummy.max_health
+	root.add_child(tutorial)
+	var ordinary_face := dummy._head.get_node("SculptedOrangeFace") as MeshInstance3D
+	var training_face := tutorial._head.get_node_or_null("SculptedYellowFace") as MeshInstance3D
+	_expect(training_face!=null and training_face.mesh.get_aabb().end.y>ordinary_face.mesh.get_aabb().end.y+.065
+		and tutorial.body_mat.albedo_color==Color("#f9d532"),"tutorial mannequin has a taller yellow safety shell")
+	var automatic := tutorial.carried_carbine.get_node_or_null("CarbineReceiver/GridlineAutomaticDisplay")
+	_expect(automatic!=null and automatic.has_node("RepeaterBridge") and automatic.has_node("DetachableMagazine")
+		and automatic.has_node("BlueOpaliteModule/WholeOpaliteTank"),
+		"training mannequin carries the actual standard Gridline appearance, including its blue opalite vessel")
+	_expect(tutorial.cannon.transform.is_equal_approx(dummy.cannon.transform)
+		and tutorial.cannon.get_parent().transform.is_equal_approx(dummy.cannon.get_parent().transform)
+		and tutorial._head_collision.transform.is_equal_approx(dummy._head_collision.transform)
+		and tutorial.collision.shape.height==dummy.collision.shape.height
+		and tutorial.collision.shape.radius==dummy.collision.shape.radius
+		and tutorial.attack_damage==dummy.attack_damage and tutorial.attack_range==dummy.attack_range,
+		"the display variant does not change original muzzle, physical hitboxes or combat parameters")
+	tutorial.free()
 	dummy.warning = 0.3
 	dummy.apply_shot_pressure(Vector3(1, 5, 0), 0.24, 5.0)
 	_expect(dummy.warning == 0.0 and dummy._pressure_time > 0.0

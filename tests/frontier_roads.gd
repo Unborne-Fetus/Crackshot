@@ -123,11 +123,34 @@ func _run() -> void:
 		var end: Vector2 = chosen.b+axis*42.0
 		var covered := await _ride(PackedVector2Array([a,end]),0.0,minf(a.distance_to(end)-1.0,float(chosen.roof_first)+105.0))
 		check(covered,"real physical ride crosses flush bore apron into mountain liner")
+	var prism: Dictionary = {}
+	for data: Dictionary in world._tunnels:
+		if Vector2(data.a).distance_to(World.PRISM_BORE_START)<.03:
+			prism = data
+			break
+	check(not prism.is_empty(),"Prism road retains its surveyed new escarpment tunnel")
+	if not prism.is_empty():
+		var axis: Vector2 = prism.dir
+		var before: Vector2 = prism.a-axis*55.0
+		var after: Vector2 = prism.b+axis*55.0
+		var span := before.distance_to(after)-4.0
+		check(check_prism_road(prism),"Prism asphalt and hillside use separate surfaces through the tunnel")
+		check(await _ride(PackedVector2Array([before,after]),0.0,span),"motorcycle traverses the entire Prism tunnel east to west")
+		check(await _ride(PackedVector2Array([after,before]),0.0,span),"motorcycle traverses the entire Prism tunnel west to east")
 	await _verify_meridian_split()
 	await _verify_east_ridge()
 	if failures==0:
 		print("CRACKSHOT FRONTIER ROADS PASS: continuous graded routes, live mounted steering and flush tunnel approach")
 	quit(int(failures>0))
+
+func check_prism_road(bore: Dictionary) -> bool:
+	# The roof can be walked on but must not count as the road or enable the bike boost.
+	var station: float = (bore.roof_first+bore.roof_last)*.5
+	var point: Vector2 = bore.a+bore.dir*station
+	var deck := Tunnel.deck(bore,station)
+	return float(bore.roof_last)-float(bore.roof_first)>82.0 and world._raw_height(point)>deck+24.0 \
+		and world.road_supports_travel(world._world(point,deck)) \
+		and not world.road_supports_travel(world._world(point,deck+Tunnel.ROOF_HEIGHT+2.0))
 
 func _verify_east_ridge() -> void:
 	# One lane used to lose about 90 m over a single 16 m span. These

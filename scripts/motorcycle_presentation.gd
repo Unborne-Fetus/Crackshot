@@ -13,6 +13,9 @@ const DIAL_FULL := -.96
 const DIAL_PIVOT := Vector3(0,.047,-.011)
 const MOTION_LAYER := 20
 const MIRROR_INTERVAL := .22
+# Preserve framing while leaving room to reproject foliage, road and
+# sky between the same capped offscreen updates.
+const MIRROR_CAPTURE_FOV := 116.0
 const MIRROR_LOCAL_OFFSET := Vector3(0,1.52,.57)
 const MIRROR_SIDE_OFFSET := .246
 const MIRROR_SIZE := Vector2i(248,84)
@@ -40,6 +43,7 @@ var _mirror_request_age := INF
 var _view_live := false
 var _mirror_last_position := Vector3.INF
 var _mirror_last_heading := Vector3.ZERO
+var _mirror_capture := Transform3D.IDENTITY
 var _mirror_parent_world: World3D
 var _mirrors_enabled := true
 var _headlamp: SpotLight3D
@@ -71,10 +75,14 @@ var _front_angle := 0.0
 var _mesh_cache: Dictionary = {}
 # Allows the comparison fixture to instantiate the byte-exact original art.
 var use_sugilite_finish := true
+var parked_display := false
 
 func _ready() -> void:
 	name = "MotorcyclePresentation"
 	_build_chassis()
+	if parked_display:
+		name = "ParkedMotorcycle"
+		return
 	_idle = _audio_player("EngineIdle")
 	_drive = _audio_player("EngineLoad")
 	_transition = _audio_player("IgnitionAndStop")
@@ -233,7 +241,8 @@ func _build_chassis() -> void:
 		_rod(_fork,"HeadlampStay",Vector3(side*.103,.077,.004),Vector3(side*.061,.109,-.255),.021,.017,smoked_steel)
 	_rod(_fork,"HeadlampHousing",Vector3(0,.104,-.230),Vector3(0,.124,-.355),.100,.090,smoked_steel)
 	_rod(_fork,"HeadlampLens",Vector3(0,.123,-.349),Vector3(0,.127,-.375),.078,.075,lens)
-	_build_headlight()
+	if not parked_display:
+		_build_headlight()
 	_rod(_fork,"HandlebarCross",Vector3(-.189,.171,.024),Vector3(.189,.171,.024),.027,.027,gunmetal)
 	var bar_panels := _rosewood_finish(1.08)
 	bar_panels.set_shader_parameter(&"turned_stock",true)
@@ -257,10 +266,12 @@ func _build_chassis() -> void:
 		var along := (tip-wrist).normalized()*side
 		var across := along.cross(Vector3.UP).normalized()
 		guide.basis = Basis(along,across.cross(along),across)
-		_rider_wrists.append(_gloved_grip(guide,side,hide,stitch))
-		_rider_forearms.append(_joint(_assembly,"RiderForearmContact",Vector3.ZERO))
-		_rider_upper_arms.append(_joint(_assembly,"RiderUpperArmContact",Vector3.ZERO))
-	_build_rider(flightcloth,hide,stitch)
+		if not parked_display:
+			_rider_wrists.append(_gloved_grip(guide,side,hide,stitch))
+			_rider_forearms.append(_joint(_assembly,"RiderForearmContact",Vector3.ZERO))
+			_rider_upper_arms.append(_joint(_assembly,"RiderUpperArmContact",Vector3.ZERO))
+	if not parked_display:
+		_build_rider(flightcloth,hide,stitch)
 	var pyrite_housing := _pyrite(false)
 	var pyrite_bezel := _pyrite(true)
 	_add_mirror(-1.0,pyrite_housing,pyrite_bezel,anodized)
@@ -284,8 +295,9 @@ func _build_chassis() -> void:
 	_rod(cluster,"NeedleHub",Vector3(0,.042,-.011),Vector3(0,.052,-.011),.010,.010,brass)
 	_speed_display = _cluster_text(cluster,"SpeedReadout","000",Vector3(0,.045,.050),.00174,38,Color("#d1ffed"))
 	_cluster_text(cluster,"SpeedUnits","MPH",Vector3(0,.044,.086),.00082,30,Color("#9bbbb0"))
-	_mark_bike_visuals(_assembly)
-	_pose_rider_arms()
+	if not parked_display:
+		_mark_bike_visuals(_assembly)
+		_pose_rider_arms()
 
 func _build_bobber_body(stone: Material,shade: Material,saddle: Material,
 		dark_steel: Material,block: Material,milled: Material,bright: Material,
@@ -591,15 +603,23 @@ func _set_headlight(on: bool) -> void:
 func _add_mirror(side: float,metal: Material,trim: Material,stay: Material) -> void:
 	var base := Vector3(side*.245,.177,.043)
 	var joint := Vector3(side*.433,.402,.038)
-	_rod(_fork,"MirrorStay",base,joint,.012,.010,stay)
-	var pod := _joint(_fork,"LeftMirror" if side<0 else "RightMirror",joint+Vector3(side*.064,.016,0))
+	var side_name := "Left" if side<0 else "Right"
+	var pod := _joint(_fork,side_name+"Mirror",joint+Vector3(side*.064,.016,0))
 	pod.rotation=Vector3(-.31,-side*.18,side*.11)
+	# Fasten the stalk to the road-facing back, below the inset. The
+	# old endpoint stopped inside the lower rider-facing glass outline.
+	var socket_local := Vector3(-side*.056,-.052,-.024)
+	var socket := pod.transform*socket_local
+	_rod(_fork,"MirrorStay"+side_name,base,socket,.012,.009,stay)
 	_part(pod,"MirrorHousing",_mirror_profile(Vector2(.130,.076),.006,.029),metal,Vector3.ZERO)
 	_part(pod,"MirrorTrim",_mirror_profile(Vector2(.119,.065),.011,.008),trim,Vector3.ZERO)
 	# Trim is a solid disk. Put the live inset on the rider-facing
 	# side, not behind the rim's face plane.
 	var face := _part(pod,"RearViewGlass",_mirror_profile(Vector2(.106,.052),.0085),null,Vector3(0,0,.006))
 	var glass := ShaderMaterial.new()
+	if parked_display:
+		face.material_override=_paint("#344b50",.86,.23)
+		return
 	glass.shader=MIRROR_GLASS
 	# The reversed camera sees the rider's physical left on screen
 	# right. Use that half for the left mirror, then flip it in glass.
@@ -655,7 +675,7 @@ func _setup_rear_view() -> void:
 	_rear_camera = Camera3D.new()
 	_rear_camera.name = "RearViewCamera"
 	_rear_camera.keep_aspect = Camera3D.KEEP_WIDTH
-	_rear_camera.fov = 106.0
+	_rear_camera.fov = MIRROR_CAPTURE_FOV
 	_rear_camera.near = .16
 	_rear_camera.far = 156.0
 	_rear_camera.set_cull_mask_value(MOTION_LAYER,false)
@@ -708,17 +728,31 @@ func _tick_mirrors(delta: float,enabled: bool) -> void:
 	var shifted := at.distance_squared_to(_mirror_last_position)>5.6
 	var turned := rear.dot(_mirror_last_heading)<.998
 	var floor_interval := .090 if OS.has_feature("web") else .065
+	# Use chassis heading, not freelook. Between captures the glass
+	# projects the current view rays into the last image instead of
+	# displaying a frozen frame until the next full scene pass.
+	var current := Transform3D(Basis.looking_at(rear*9.0+Vector3.DOWN*.62),at)
 	if _mirror_countdown>0.0 and (_mirror_request_age<floor_interval or not (shifted or turned)):
+		_project_rear_view(current)
 		return
 	_mirror_countdown = MIRROR_INTERVAL
 	_mirror_request_age = 0.0
 	_mirror_last_position = at
 	_mirror_last_heading = rear
-	# Use chassis heading, not freelook (otherwise both mirrors pan as
-	# the player's eyes turn). A slightly downward lens sees the runway.
-	_rear_camera.look_at_from_position(at,at+rear*9.0+Vector3.DOWN*.62,Vector3.UP)
+	_mirror_capture = current
+	_rear_camera.global_transform = current
 	_rear_view.render_target_update_mode = SubViewport.UPDATE_ONCE
+	_project_rear_view(current)
 	_enable_glass(true)
+
+func _project_rear_view(current: Transform3D) -> void:
+	var to_capture := _mirror_capture.affine_inverse()*current
+	var up := Vector3(current.basis.x.y,current.basis.y.y,current.basis.z.y)
+	for face: MeshInstance3D in _mirrors:
+		var glass := face.material_override as ShaderMaterial
+		glass.set_shader_parameter(&"ray_to_capture",to_capture.basis)
+		glass.set_shader_parameter(&"origin_to_capture",to_capture.origin)
+		glass.set_shader_parameter(&"world_up_ray",up)
 
 func _gloved_grip(parent: Node3D,side: float,paint: Material,pad: Material) -> Node3D:
 	var palm := _joint(parent,"RiderGlove",Vector3(0,.034,.008))

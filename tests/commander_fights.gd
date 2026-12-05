@@ -127,6 +127,8 @@ func _run() -> void:
 	boss.queue_free()
 	await physics_frame
 	await _check_ghostlight_burst()
+	await _check_ghostlight_shotgun_response(false)
+	await _check_ghostlight_shotgun_response(true)
 	await _check_ram(false)
 	await _check_ram(true)
 	await _check_ram(true,true)
@@ -136,7 +138,7 @@ func _run() -> void:
 	floor.queue_free()
 	await physics_frame
 	if failures==0:
-		print("CRACKSHOT COMMANDER FIGHTS PASS: eleven telegraphs, real hitboxes, cover and dodge, armored contact-gauge, rifle weak-point damage, and Ghostlight ward turn")
+		print("CRACKSHOT COMMANDER FIGHTS PASS: eleven telegraphs, real hitboxes, cover and dodge, armored contact-gauge, rifle weak-point damage, Ghostlight ward and close-shot counter")
 	quit(1 if failures else 0)
 
 func _check_ram(commander: bool, weakened := false) -> void:
@@ -244,6 +246,58 @@ func _check_ghostlight_burst() -> void:
 	var exposed_hp: float = boss.health
 	boss.take_damage(100.0)
 	check(is_equal_approx(exposed_hp-boss.health,100.0),"ordinary damage is restored when the ward expires")
+	boss.queue_free()
+	guns.queue_free()
+	shooter.queue_free()
+	await physics_frame
+
+func _check_ghostlight_shotgun_response(dodge: bool) -> void:
+	var shooter := Player.new()
+	shooter.position = Vector3(20.0,0,-3.2)
+	root.add_child(shooter)
+	shooter.set_physics_process(false)
+	shooter.set_process(false)
+	var guns := Arsenal.new()
+	root.add_child(guns)
+	guns.setup(shooter,shooter.camera)
+	guns.set_physics_process(false)
+	guns.set_process(false)
+	guns.slot = 0
+	guns.super_remaining = Arsenal.SUPER_DURATION
+	guns._super_blend = 1.0
+	var boss := BOSS.new()
+	boss.position = Vector3(20,0,0)
+	boss.configure_commander(6)
+	root.add_child(boss)
+	boss.player = shooter
+	var initial_health: float = shooter.health
+	var triggered := false
+	var counter_starts := 0
+	var was_counter := false
+	var finished_seconds := -1.0
+	for frame in 300:
+		await physics_frame
+		if not boss.enabled:
+			finished_seconds = float(frame)/60.0
+			break
+		var counter_active: bool = boss.commander_telegraph.begins_with("GHOSTLIGHT COUNTER")
+		if counter_active and not was_counter:
+			counter_starts += 1
+			check(boss._events.size()==2 and boss._ward_visual.visible,
+				"sustained close pressure announces two readable counter zones before impact")
+			if dodge:
+				shooter.position.x += 6.0
+			triggered = true
+		was_counter = counter_active
+		guns.tick_timers(1.0/60.0)
+		shooter.camera.look_at_from_position(shooter.global_position+Vector3.UP*1.64,boss.aim_point())
+		guns.fire_weapon()
+	check(triggered and counter_starts==1 and finished_seconds>=2.20
+		and (not boss._ward_visual.visible) and boss._events.is_empty(),
+		"one bounded close-shot counter resolves; Ghostlight stays normally defeatable")
+	check(is_equal_approx(initial_health-shooter.health,0.0 if dodge else 65.0),
+		"counter rewards clearing both marks, not continuing to tank the shotgun burst")
+	print("Ghostlight close super shotgun: %.3fs, %d health left, dodge=%s"%[finished_seconds,shooter.health,dodge])
 	boss.queue_free()
 	guns.queue_free()
 	shooter.queue_free()

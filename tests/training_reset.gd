@@ -88,12 +88,43 @@ func _run() -> void:
 	# covering the whole tutorial or an implicit global fast-travel key.
 	arena.set_ai_active(false)
 	var end: Node3D = arena.tutorial_room
+	# The marked jam at the rear cargo corner showed standing input and
+	# only floor contacts, while the actual feet stayed in one place.
+	var marked_corner := end.to_global(Vector3(-2.427734,-.043526,-128.2))
+	for nudge: float in [-.020,0.0,.014]:
+		player.relocate_player(marked_corner+Vector3.UP*nudge)
+		player.rotation.y = deg_to_rad(-72.7)
+		await ticks(3)
+		var corner_start: Vector3 = player.global_position
+		Input.action_press(&"move_forward")
+		await ticks(6)
+		Input.action_release(&"move_forward")
+		var traveled := Vector2(player.global_position.x-corner_start.x,player.global_position.z-corner_start.z).length()
+		check(traveled>.08,"the marked crate corner must not pin the player's feet: %.3f m"%traveled)
+	var cover_ray := PhysicsRayQueryParameters3D.create(
+		end.to_global(Vector3(-3.86,.56,-129.1)),end.to_global(Vector3(-3.86,.56,-126.65)),1,[player.get_rid()])
+	var cover_hit := player.get_world_3d().direct_space_state.intersect_ray(cover_ray)
+	check(not cover_hit.is_empty() and String(cover_hit.collider.name).begins_with("Reinforced cargo cube"),
+		"the continuous beveled crate still physically blocks the cover lane")
+	var rear_target := arena.tutorial_enemies.back() as Node3D
+	var rear_local: Vector3 = end.to_local(rear_target.global_position)
+	check(rear_local.z<-142.0 and Arena.TUTORIAL_END_Z<=-149.0,
+		"live-fire lane extends beyond the former wall with targets at distance")
 	var side := end.to_global(Vector3(4.8,.05,Arena.TUTORIAL_END_Z+4.9))
 	var lane := end.to_global(Vector3(1.45,.05,Arena.TUTORIAL_END_Z+5.2))
 	player.relocate_player(side)
 	await ticks(40)
 	check(game.current_range==Arena.RangeId.TUTORIAL and not arena.at_tutorial_return_pad(side),
 		"waiting beside the lane never returns the player")
+	player.relocate_player(lane)
+	await ticks(42)
+	check(game.current_range==Arena.RangeId.TUTORIAL and arena.tutorial_dummies_remaining()>0,
+		"the marked return lane does not teleport with live training dummies")
+	for guard: CharacterBody3D in arena.tutorial_enemies:
+		if guard.enabled:
+			guard.take_quiet_damage(1000000.0)
+	player.relocate_player(side)
+	await ticks(4)
 	player.relocate_player(lane)
 	await ticks(9)
 	check(game.current_range==Arena.RangeId.TUTORIAL,"a brief step onto the pad does not relocate")

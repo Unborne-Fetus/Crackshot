@@ -43,6 +43,53 @@ func guard(at: Vector3,squad: StringName = &"training") -> CharacterBody3D:
 	unit.active = true
 	return unit
 
+func _near_firearm_cases(actor: Actor, guns: Node3D, view: Camera3D) -> void:
+	var original_location := actor.global_position
+	var collision := CollisionShape3D.new()
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = .30
+	capsule.height = 1.76
+	collision.shape = capsule
+	collision.position.y = .88
+	actor.add_child(collision)
+	var trace_origin := Vector3(50,0.04,-40)
+	actor.global_position = trace_origin
+	guns.awareness_squad = func() -> StringName: return &"close_test"
+	var cover: StaticBody3D
+	for mode in [&"visible",&"covered",&"suppressed",&"impact"]:
+		guns.reset_arsenal()
+		guns.select_weapon(2 if mode==&"suppressed" else 1)
+		await ticks(40)
+		var close_guard := guard(trace_origin+Vector3(0,0,6),&"close_test")
+		close_guard.notice_radius=42.0
+		close_guard.active = false
+		if mode==&"covered":
+			cover = block(trace_origin+Vector3(0,1.5,3),Vector3(10,3,0.25))
+		await ticks(2)
+		close_guard.active = true
+		if mode==&"impact":
+			Awareness.report_gunshot(actor,view.global_position,25.0,&"close_test")
+			expect(close_guard._reaction==Guard.Reaction.GUNSHOT,"impacts still create a noise investigation")
+		else:
+			expect(guns.fire_weapon(),"nearby test weapon really fires: %s"%mode)
+		expect(not close_guard.is_pursuing(),"sound alone never publishes a sighting: %s"%mode)
+		await ticks(8)
+		if mode==&"visible":
+			expect(close_guard.is_pursuing(),"nearby visible loud fire quickly confirms the shooter instead of lingering in investigation")
+		elif mode==&"covered":
+			expect(close_guard._reaction==Guard.Reaction.GUNSHOT and not close_guard.is_pursuing()
+				and not close_guard.knows_player_whereabouts(),"solid cover leaves close noise as investigation only")
+		else:
+			expect(not close_guard.is_pursuing() and is_zero_approx(close_guard._close_gunfire_attention),
+				"suppressed shots and explosions do not accelerate visual detection: %s"%mode)
+		close_guard.free()
+		if is_instance_valid(cover):
+			cover.free()
+	guns.awareness_squad = Callable()
+	guns.reset_arsenal()
+	actor.global_position = original_location
+	collision.free()
+
 func _run() -> void:
 	block(Vector3(0,-0.5,0),Vector3(300,1,300))
 	var actor := Actor.new()
@@ -72,6 +119,7 @@ func _run() -> void:
 	await ticks(40)
 	expect(guns.fire_weapon() and not hearing.has_combat_reaction(),"suppressed pistol misses silently")
 	expect(view.find_child("PivotSuppressor",true,false)!=null,"pistol viewmodel visibly has a suppressor")
+	await _near_firearm_cases(actor,guns,view)
 	var wall := block(Vector3(4,1.55,0),Vector3(0.32,3.1,3.0))
 	var target := guard(Vector3(0,0.04,0))
 	target.health = 65.0
@@ -136,5 +184,5 @@ func _run() -> void:
 		expect(not blast_near.knows_player_whereabouts() and not blast_near.is_pursuing(),"blast investigation never reveals player position")
 		expect(not blast_other.has_combat_reaction() and not blast_far.has_combat_reaction() and not blast_inactive.has_combat_reaction(),"blast noise remains local to active guards in scope")
 	if failures==0:
-		print("CRACKSHOT STEALTH COMBAT PASS: loud misses, suppressed hits, guarded body discovery, and local grenade hearing")
+		print("CRACKSHOT STEALTH COMBAT PASS: nearby loud recognition, sound-only cover, suppressed hits, guarded body discovery and local grenade hearing")
 	quit(0 if failures==0 else 1)

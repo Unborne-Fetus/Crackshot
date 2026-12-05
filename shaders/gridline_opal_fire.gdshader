@@ -1,7 +1,9 @@
 shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_back, diffuse_burley, specular_schlick_ggx;
 
-uniform bool blue_opalite = false;
+// Natural white opal: warm milk in the body, spectral flash only at active grains.
+uniform vec4 opal_body : source_color = vec4(.96,.965,.97,1.0);
+uniform float pearl_strength : hint_range(0.0, 1.0) = .54;
 varying vec3 stone_site;
 void vertex() {
 	stone_site = VERTEX;
@@ -76,22 +78,21 @@ void fragment() {
 	vec3 eye=reflect(-v,n);
 	vec4 coarse=fracture_cells(at,eye,facing,7.9);
 	vec4 fine=fracture_cells(at*1.67+vec2(2.1,-1.7),eye,facing,19.9);
-	float silver=mist(at*.22);
-	vec3 cloud=vec3(.65,.72,.76)+vec3(.20,.18,.16)*silver;
-	// A quiet, clear meniscus channel still crosses the silver mineral
-	// base. Patches reach all sides, rather than being confined to edges.
-	float sightline=smoothstep(.56,.94,facing)
-		*(1.0-smoothstep(.003,.035,abs(stone_site.z)));
-	float fire=clamp(.98*coarse.a+.54*fine.a,0.,.91)*(1.0-.51*sightline);
+	float milk=mist(at*.21+vec2(7.1,3.4));
+	// A pale solid mineral read on the edges, opening into a frosted
+	// sightline on the forward face so the separate coolant stays legible.
+	float sightline=smoothstep(.42,.92,facing);
+	float fire=clamp(.83*coarse.a+.49*fine.a,0.,.86)*pearl_strength;
 	vec3 flashes=(coarse.rgb*coarse.a+.57*fine.rgb*fine.a)
 		/max(.001,coarse.a+.57*fine.a);
-		if (blue_opalite) {
-		cloud=mix(vec3(.12,.38,.69),vec3(.48,.80,.91),silver*.75);
-		flashes=mix(flashes,flashes*vec3(.52,.92,1.10)+vec3(.03,.09,.16),.36);
-	}
-	ALBEDO=mix(cloud,flashes,min(.90,fire*1.34));
-	ROUGHNESS=.185+.08*grazing+.045*silver-.055*fire;
+	float sheen_phase=fract(.55+.23*dot(eye,vec3(.64,-.27,.84))+.39*milk);
+	vec3 pearl=mix(vec3(.68,.78,.89),spectrum(sheen_phase),.26);
+	vec3 cloud=opal_body.rgb*mix(vec3(.81,.84,.86),vec3(1.00,.99,.96),milk);
+	vec3 milky_glaze=mix(cloud,pearl,.34*grazing);
+	ALBEDO=mix(milky_glaze,mix(cloud,flashes,.44),min(.68,fire*1.38));
+	ROUGHNESS=.22+.09*milk+.04*grazing-.07*fire;
 	METALLIC=0.;
-	SPECULAR=.79;
-	ALPHA=.26+.28*grazing+.29*fire-.093*sightline;
+	SPECULAR=.73;
+	EMISSION=cloud*.037;
+	ALPHA=.49+.28*grazing+.12*fire-.09*sightline;
 }

@@ -1,0 +1,69 @@
+extends SceneTree
+
+const Arena := preload("res://scripts/arena.gd")
+const Game := preload("res://main.tscn")
+var errors := 0
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+func _test(ok: bool, message: String) -> void:
+	if not ok:
+		printerr("CRACKSHOT ATLAS BEACON FAIL: ",message)
+		errors+=1
+
+func _run() -> void:
+	var game := Game.instantiate()
+	game.campaign_save_path="user://atlas_beacon_fixture.cfg"
+	game.reward_save_path="user://atlas_beacon_rewards_fixture.cfg"
+	root.add_child(game)
+	game.set_process(false)
+	game.set_physics_process(false)
+	game.player.set_physics_process(false)
+	var world: Node3D = game.arena.open_world
+	var at := Vector2(190.0,340.0)
+	var feet: Vector3 = world._world(at-Vector2(100,0),50.0)
+	game.player.global_position=feet
+	game.playing=true
+	game.capture_confirmed=true
+	game.current_range=Arena.RangeId.WORLD
+	game.atlas.hide()
+	game._update_atlas()
+	_test(game._atlas_beacon==null,"no pin leaves world geometry unallocated")
+	game.atlas.restore_pin({"map":at})
+	var saved: Dictionary = game.atlas.checkpoint_pin()
+	game._update_atlas()
+	var beam: MeshInstance3D = game._atlas_beacon
+	var floor_y: float = world._rendered_height(at)
+	_test(beam.visible and beam.get_parent()==world and beam.mesh is QuadMesh and
+		beam.get_child_count()==0 and beam.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
+		"the real world gets one unlit, collision-free beam quad")
+	_test(beam.position.x==at.x and is_equal_approx(world._map(beam.global_position).y,at.y)
+		and is_equal_approx(beam.global_position.y-beam.scale.y*.5,floor_y+.08),
+		"the beam's vertical foot projects onto actual mapped terrain")
+	_test(beam.scale.x<3.0 and beam.scale.y>=52.0,"nearby beam stays slender and extends overhead")
+	var first_scale := beam.scale
+	game.player.global_position = world._world(at+Vector2(-1225.0,0),50.0)
+	game._update_atlas()
+	_test(beam.visible and beam.scale.y>first_scale.y and beam.scale.x>first_scale.x,
+		"the same quad grows modestly for far navigation")
+	game.current_range=Arena.RangeId.TUTORIAL
+	game._update_atlas()
+	_test(not beam.visible,"the beam stays hidden in facility rooms")
+	game.current_range=Arena.RangeId.WORLD
+	game.atlas.show()
+	game._update_atlas()
+	_test(not beam.visible,"modal Atlas does not draw the beam")
+	game.atlas.hide()
+	game.player.global_position=world._world(at+Vector2(8.0,0),floor_y)
+	game._update_atlas()
+	_test(not beam.visible and game.atlas.checkpoint_pin()==saved,"arrival hides the beam without removing the user's pin")
+	game.player.global_position=feet
+	game._update_atlas()
+	_test(beam.visible and game._atlas_beacon==beam,"moving away restores the same beam")
+	game.atlas.restore_pin({})
+	game._update_atlas()
+	_test(not beam.visible,"clear hides the beam immediately")
+	if errors==0:
+		print("CRACKSHOT ATLAS BEACON PASS: one terrain-anchored quad; arrival, modal, interior and clear lifecycle")
+	quit(int(errors>0))

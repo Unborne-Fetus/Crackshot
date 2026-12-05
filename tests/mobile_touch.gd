@@ -116,6 +116,11 @@ func _run() -> void:
 	_send_touch(33,true,gear_use)
 	check(Input.is_action_pressed(&"reward_use"),"the dismount control remains tappable")
 	_send_touch(33,false,gear_use)
+	var boost: Vector2=pad._regions[&"sprint"][0]
+	_send_touch(34,true,boost)
+	check(Input.is_action_pressed(&"sprint"),"mounted Boost touch holds the same action as Shift")
+	_send_touch(34,false,boost)
+	check(not Input.is_action_pressed(&"sprint"),"releasing Boost immediately releases the held action")
 	pad.queue_free()
 	await process_frame
 	check(Input.emulate_mouse_from_touch,"touch layer restores title mouse emulation on disposal")

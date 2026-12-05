@@ -1,9 +1,16 @@
 extends Node3D
 ## Meridian's elevated driver training deck. The road/rails are continuous
 ## ribbons: the tire surface and its visible mesh share the exact triangles.
+const CabinShader := preload("res://shaders/skyway_cabin.gdshader")
 const Dummy := preload("res://scripts/enemy.gd")
-const LOWER := Vector3(14.0,9.0,-12.0)
-const UPPER := Vector3(14.0,37.0,-12.0)
+# The lower threshold sits in the back Atrium facade rather than in the
+# walking lane. Both landings use the same straight vertical shaft.
+const ATRIUM_PORTAL_Z := -19.66
+const LOWER := Vector3(13.0,9.0,ATRIUM_PORTAL_Z-2.29)
+const UPPER := Vector3(LOWER.x,37.0,LOWER.z)
+const SHAFT_CLEARANCE := 2.53
+const PORTAL_WIDTH := 4.42
+const PORTAL_HEIGHT := 3.16
 const HALF_STRAIGHT := 44.0
 const TURN := 60.0
 const HALF_LANE := 15.0
@@ -22,9 +29,13 @@ const FLIGHT_DECK_CLEARANCE := 9.2
 const FLIGHT_DECK_WALL_OFFSET := .55
 const WINDOW_SILL := 1.76
 const WINDOW_HEAD := 7.08
+const HANGAR_HALF := Vector2(122.0,78.0)
+const HANGAR_BASE := 29.0
+const HANGAR_CROWN := 54.6
 
 var dummies: Array[CharacterBody3D] = []
 var can_reactivate: Callable
+var _lower_gate: StaticBody3D
 var _upper_gate: StaticBody3D
 var _lift: AnimatableBody3D
 var _cabin_doors: Array[MeshInstance3D] = []
@@ -69,6 +80,7 @@ func build() -> void:
 	_build_lane()
 	_build_pit()
 	_enclose_flight_deck()
+	_build_hangar_surround()
 	_build_lift()
 	set_physics_process(false)
 
@@ -237,6 +249,52 @@ func _enclose_flight_deck() -> void:
 	_mesh(windows,"FlightDeckGlazing",_deck_glass,true)
 	_mesh(lamps,"FlightDeckCeilingGuide",_signal)
 
+func _build_hangar_surround() -> void:
+	# The outer hangar gives the whole ring the same rectangular language as
+	# the Atrium. It is a rain-screen, not a second collision shell/loading zone.
+	# An open center court and clerestory keep the interior track views.
+	var perimeter := [
+		Vector2(-HANGAR_HALF.x,-HANGAR_HALF.y),Vector2(HANGAR_HALF.x,-HANGAR_HALF.y),
+		Vector2(HANGAR_HALF.x,HANGAR_HALF.y),Vector2(-HANGAR_HALF.x,HANGAR_HALF.y)
+	]
+	var structure: Array[Transform3D] = []
+	var fascia: Array[Transform3D] = []
+	var glazing := _batch_surface()
+	for i in perimeter.size():
+		var a: Vector2 = perimeter[i]
+		var b: Vector2 = perimeter[(i+1)%perimeter.size()]
+		var from := Vector3(a.x,0,a.y)
+		var to := Vector3(b.x,0,b.y)
+		var arc := (to-from).normalized()
+		var panels := ceili(from.distance_to(to)/14.7)
+		for height: float in [HANGAR_BASE,HANGAR_CROWN]:
+			_strut(structure,from+Vector3.UP*height,to+Vector3.UP*height,1.12,1.05)
+		_strut(fascia,from+Vector3.UP*32.1,to+Vector3.UP*32.1,3.03,.74)
+		_strut(fascia,from+Vector3.UP*50.9,to+Vector3.UP*50.9,1.95,.74)
+		for j in panels:
+			var left := from.lerp(to,float(j)/panels)
+			var right := from.lerp(to,float(j+1)/panels)
+			_strut(structure,left+Vector3.UP*HANGAR_BASE,left+Vector3.UP*HANGAR_CROWN,
+				1.32 if j==0 else .65,1.32 if j==0 else .74)
+			# Small clear gaps keep adjacent glass panels from overlapping.
+			left += arc*.34
+			right -= arc*.34
+			_wall_strip(glazing,left,right,34.0,49.92)
+		# Mid-span outrigger finishes tie the shape into real path beneath
+		# the four cardinal track edges. These never cross the race surface.
+		var middle := from.lerp(to,.5)
+		var inward := -middle.normalized()
+		var index: int = [11,43,75,107][i]
+		var road := _point(index,HALF_LANE)-Vector3.UP*1.32
+		_strut(structure,middle+Vector3.UP*HANGAR_BASE,road,1.4,1.7)
+		for s: float in [-1.0,1.0]:
+			_strut(structure,middle+arc*s*5.5+Vector3.UP*32.0,
+				road+arc*s*3.0+inward*.55,.89,1.08)
+	_batch_boxes("SkywayHangarSteel",Vector3.ONE,_hull,structure)
+	_batch_boxes("SkywayHangarFascia",Vector3.ONE,_deck_panel,fascia)
+	_mesh(glazing,"SkywayHangarGlazing",_deck_glass)
+
+
 func _box(parent: Node3D, title: String, at: Vector3, size: Vector3, material: Material, solid: bool = false) -> void:
 	var mesh := BoxMesh.new()
 	mesh.size = size
@@ -279,7 +337,7 @@ func _build_pit() -> void:
 	var west := _point(PIT_INLET_FIRST,-HALF_LANE).x
 	var east := _point(PIT_INLET_LAST,-HALF_LANE).x
 	var front := -4.25
-	var back := -19.25
+	var back := UPPER.z-3.2
 	var y := UPPER.y
 	var x := UPPER.x
 	var z := UPPER.z
@@ -302,11 +360,21 @@ func _build_pit() -> void:
 	_build_support_pack()
 	_label(self,"MERIDIAN SKYWAY   /   PIT LANE",Vector3((west+east)*0.5,y+2.62,road_edge-.40),.017,Color("#a8ede5"))
 
+func _strut(list: Array[Transform3D], a: Vector3, b: Vector3, width: float, depth: float) -> void:
+	var up := (b-a).normalized()
+	var side := (Vector3.RIGHT if absf(up.dot(Vector3.FORWARD))>.96 else Vector3.FORWARD).cross(up).normalized()
+	var front := side.cross(up).normalized()
+	list.append(Transform3D(Basis(side*width,up*a.distance_to(b),front*depth),(a+b)*.5))
+
 func _build_support_pack() -> void:
-	# One instanced draw for each part across the entire circuit.
+	# Build repeatable load paths from the deck to its suspension pods and
+	# the pit apron to the station roof. All reinforcements are batched and
+	# outside the racing, pit approach and elevator collision envelopes.
 	var beams: Array[Transform3D] = []
 	var pods: Array[Transform3D] = []
 	var lights: Array[Transform3D] = []
+	var frame: Array[Transform3D] = []
+	var gussets: Array[Transform3D] = []
 	for i in [3, 10, 16, 26, 38, 54, 65, 78, 93, 107, 118]:
 		var inner := _point(i, -HALF_LANE)
 		var outer := _point(i, HALF_LANE)
@@ -315,11 +383,27 @@ func _build_support_pack() -> void:
 		var crossbeam := Transform3D(Basis(Vector3.UP,atan2(-axis.z,axis.x)),at)
 		beams.append(crossbeam)
 		for side: float in [-1.0,1.0]:
-			pods.append(crossbeam.translated_local(Vector3(side*(HALF_LANE-1.56),-1.03,0)))
+			var pod := crossbeam.translated_local(Vector3(side*(HALF_LANE-1.56),-1.03,0))
+			pods.append(pod)
 			lights.append(crossbeam.translated_local(Vector3(side*(HALF_LANE-1.56),-1.92,0)))
-	_batch_boxes("LoadCrossbeams",Vector3(HALF_LANE*2.0+1.5,.92,.49),_hull,beams)
+			var post := at+axis*side*(HALF_LANE+FLIGHT_DECK_WALL_OFFSET+.48)
+			var cap := post+Vector3.UP*(FLIGHT_DECK_CLEARANCE+1.52)
+			_strut(frame,post,cap,.74,1.14)
+			_strut(gussets,cap+Vector3.UP*.16,cap+Vector3.UP*.16-axis*side*1.48,.9,.35)
+			_strut(gussets,pod.origin+Vector3.UP*.36,post+Vector3.UP*.8,.47,.64)
+			_strut(gussets,at+axis*side*4.4-Vector3.UP*.32,pod.origin+Vector3.UP*.31,.55,.72)
+	# The two Pit roots visibly seat in the thick Atrium roof, well to either
+	# side of the lift shaft and well below the raised training slab.
+	for side: float in [-1.0,1.0]:
+		var seat := Vector3(12.0+side*10.3,19.6,-16.4)
+		var crown := Vector3(13.0+side*12.6,UPPER.y-.89,-19.3)
+		_strut(frame,seat,crown,1.15,1.12)
+		_strut(gussets,seat,crown+Vector3(0,0,-10.25),.73,.84)
+	_batch_boxes("LoadCrossbeams",Vector3(HALF_LANE*2.0+2.04,1.03,1.04),_hull,beams)
 	_batch_boxes("SuspensionPods",Vector3(3.9,1.74,2.9),_hull,pods)
 	_batch_boxes("SuspensionFields",Vector3(3.15,.16,2.24),_signal,lights)
+	_batch_boxes("CanopyLoadFrames",Vector3.ONE,_deck_panel,frame)
+	_batch_boxes("SuspensionTrussBraces",Vector3.ONE,_hull,gussets)
 
 func _batch_boxes(label: String, size: Vector3, material: Material, placements: Array[Transform3D]) -> void:
 	var unit := BoxMesh.new()
@@ -337,60 +421,132 @@ func _batch_boxes(label: String, size: Vector3, material: Material, placements: 
 	instances.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(instances)
 
+func _cabin_finish(tint: Color,strip := false) -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = CabinShader
+	material.set_shader_parameter(&"steel_tint",tint)
+	material.set_shader_parameter(&"powered_strip",1.0 if strip else 0.0)
+	return material
+
 func _build_lift() -> void:
 	# The shaft leaves the player inside a visible carriage, not a teleport.
 	for side: float in [-1.0,1.0]:
 		for offset_z: float in [-2.23,2.23]:
 			var shaft := Vector3(side*2.28,(UPPER.y+LOWER.y)*0.5+0.92,offset_z)
-			_box(self,"ElevatorGuideColumn",Vector3(LOWER.x,0,LOWER.z)+shaft,Vector3(.17,UPPER.y-LOWER.y+3.2,.17),_hull)
-			_box(self,"ElevatorGuideLight",Vector3(LOWER.x,0,LOWER.z)+shaft+Vector3(.1,0,.1),Vector3(.045,UPPER.y-LOWER.y+3.1,.045),_signal)
-	for at: Vector3 in [LOWER,UPPER]:
-		var label := "↑   02  /  MERIDIAN SKYWAY" if at == LOWER else "↓   01  /  MERIDIAN ATRIUM"
-		_label(self,label,at+Vector3(0,3.22,-2.23),.0145,Color("#acf9ee"))
-		_label(self,"X   /   ELEVATOR",at+Vector3(0,2.69,-2.23),.010,Color("#ffd29b"))
-		_box(self,"ElevatorHeader",at+Vector3(0,3.4,-2.34),Vector3(4.78,.73,.24),_hull)
-		_box(self,"ElevatorThreshold",at+Vector3(0,.03,2.29),Vector3(4.25,.06,.16),_amber)
-	# Gates at the upper entrance close when the elevator is below the floor.
-	for side in [-1.0,1.0]:
-		_box(self,"UpperLocalGuard",UPPER+Vector3(side*2.23,.64,0),Vector3(.11,1.28,4.4),_hull,true)
-	_box(self,"UpperBackGuard",UPPER+Vector3(0,.64,-2.23),Vector3(4.4,1.28,.11),_hull,true)
-	_upper_gate = StaticBody3D.new()
-	_upper_gate.name = "SkywaySafetyGate"
-	_upper_gate.collision_mask = 0
-	_upper_gate.position = UPPER + Vector3(0,0.60,2.19)
-	add_child(_upper_gate)
-	_box(_upper_gate,"SafetyBarrier",Vector3.ZERO,Vector3(4.4,1.20,.11),_hull,true)
-	_box(_upper_gate,"SafetyLight",Vector3(0,0.57,.067),Vector3(4.26,.085,.032),_amber)
+			_box(self,"ElevatorGuideColumn",Vector3(LOWER.x,0,LOWER.z)+shaft,Vector3(.17,UPPER.y-LOWER.y+3.2,.17),_hull,true)
+			_box(self,"ElevatorGuideLight",Vector3(LOWER.x,0,LOWER.z)+shaft+Vector3(side*.095,0,signf(offset_z)*.095),Vector3(.045,UPPER.y-LOWER.y+3.1,.045),_signal,true)
+	# In the Atrium the door jamb aligns with the original steel/window
+	# facade. On both landings the lintel and sidewalls block jumps into a
+	# bay without blocking the moving roof or anyone using its doorway.
+	_build_landing_portal(LOWER,19.05)
+	_build_landing_portal(UPPER,UPPER.y+FLIGHT_DECK_CLEARANCE)
+	_build_shaft_shell()
+	_lower_gate = _landing_gate(LOWER,"SkywayAtriumLandingGate")
+	_upper_gate = _landing_gate(UPPER,"SkywaySafetyGate")
+	_set_gate(_lower_gate,false)
+	_set_gate(_upper_gate,true)
 	_lift = AnimatableBody3D.new()
 	_lift.name = "SkywayElevator"
 	_lift.sync_to_physics = false
 	_lift.collision_mask = 0
 	_lift.position = LOWER
 	add_child(_lift)
-	_box(_lift,"CarriageFloor",Vector3(0,-.12,0),Vector3(4.35,.24,4.35),_hull,true)
-	_box(_lift,"CarriageMat",Vector3(0,.01,0),Vector3(3.8,.025,3.7),_road)
-	_box(_lift,"CarriageBackrail",Vector3(0,.57,-2.13),Vector3(4.27,1.14,.13),_hull,true)
+	var cabin_steel := _cabin_finish(Color("#68747a"))
+	var cabin_dark := _cabin_finish(Color("#26303b"))
+	var cabin_mat := _cabin_finish(Color("#254752"))
+	var cabin_strip := _cabin_finish(Color("#acf4e7"),true)
+	var cabin_light := _cabin_finish(Color("#d4f1ee"),true)
+	_box(_lift,"CarriageFloor",Vector3(0,-.12,0),Vector3(4.35,.24,4.35),cabin_dark,true)
+	_box(_lift,"CarriageMat",Vector3(0,.01,0),Vector3(3.8,.025,3.7),cabin_mat)
+	_box(_lift,"CarriageBackrail",Vector3(0,.57,-2.13),Vector3(4.27,1.14,.13),cabin_dark,true)
 	for sign: float in [-1.0,1.0]:
-		_box(_lift,"CarriageSideRail",Vector3(sign*2.11,.54,0),Vector3(.12,1.07,4.27),_hull,true)
-		_box(_lift,"SideSleeveLight",Vector3(sign*2.10,1.10,0),Vector3(.075,.045,4.21),_signal)
-	_box(_lift,"CarriageRearLight",Vector3(0,1.16,-2.13),Vector3(4.16,.05,.075),_signal)
+		_box(_lift,"CarriageSideRail",Vector3(sign*2.11,.54,0),Vector3(.12,1.07,4.27),cabin_dark,true)
+		_box(_lift,"SideSleeveLight",Vector3(sign*2.10,1.10,0),Vector3(.075,.045,4.21),cabin_strip)
+	_box(_lift,"CarriageRearLight",Vector3(0,1.16,-2.13),Vector3(4.16,.05,.075),cabin_strip)
 
 	# The carriage remains within the existing 2.57 m half-clearance shaft.
 	# These upper panels are cladding, not additional blocking geometry:
 	# guards, carriage contact and landing safety retain their original shapes.
-	_box(_lift,"CabinCeiling",Vector3(0,3.02,0),Vector3(4.37,.16,4.37),_deck_panel)
-	_box(_lift,"CabinRearCladding",Vector3(0,1.73,-2.13),Vector3(4.35,2.52,.15),_deck_panel)
+	_box(_lift,"CabinCeiling",Vector3(0,3.02,0),Vector3(4.37,.16,4.37),cabin_steel,true)
+	_box(_lift,"CabinRearCladding",Vector3(0,1.73,-2.13),Vector3(4.35,2.52,.15),cabin_steel,true)
 	for side: float in [-1.0,1.0]:
 		var name_suffix := "Left" if side<0.0 else "Right"
-		_box(_lift,"CabinSideCladding"+name_suffix,Vector3(side*2.12,1.73,0),Vector3(.15,2.52,4.28),_deck_panel)
-		_box(_lift,"CabinLightRecess"+name_suffix,Vector3(side*1.36,2.92,0),Vector3(.20,.08,3.80),_hull)
-		_box(_lift,"CabinCeilingLight"+name_suffix,Vector3(side*1.36,2.87,0),Vector3(.10,.03,3.64),_light)
-		_box(_lift,"CabinDoor"+name_suffix,Vector3(side*1.067,1.47,2.10),Vector3(2.134,2.94,.10),_hull)
+		_box(_lift,"CabinSideCladding"+name_suffix,Vector3(side*2.12,1.73,0),Vector3(.15,2.52,4.28),cabin_steel,true)
+		_box(_lift,"CabinLightRecess"+name_suffix,Vector3(side*1.36,2.92,0),Vector3(.20,.08,3.80),cabin_dark)
+		_box(_lift,"CabinCeilingLight"+name_suffix,Vector3(side*1.36,2.87,0),Vector3(.10,.03,3.64),cabin_light)
+		_box(_lift,"CabinDoor"+name_suffix,Vector3(side*1.067,1.47,2.10),Vector3(2.134,2.94,.10),cabin_dark)
 		_cabin_doors.append(_lift.get_node("CabinDoor"+name_suffix) as MeshInstance3D)
-	_box(_lift,"CabinRearSignBed",Vector3(0,2.25,-2.043),Vector3(2.10,.56,.055),_hull)
+	_box(_lift,"CabinRearSignBed",Vector3(0,2.25,-2.043),Vector3(2.10,.56,.055),cabin_dark)
 	_label(_lift,"MERIDIAN  /  SKYWAY",Vector3(0,2.25,-2.008),.0038,Color("#c8e7eb"))
 	_lift.get_child(-1).name = "CabinIdentification"
 	_set_cabin_closed(0.0)
+
+func _build_landing_portal(at: Vector3, cap_y: float) -> void:
+	var tag := "Atrium" if at==LOWER else "Skyway"
+	var face := at.z+2.29
+	var opening_top := at.y+PORTAL_HEIGHT
+	var header_height := cap_y-opening_top
+	var header := Node3D.new()
+	header.name = tag+"FlushElevatorWall"
+	add_child(header)
+	_box(header,"OpaqueHeader",Vector3(at.x,opening_top+header_height*.5,face),Vector3(5.24,header_height,.19),_deck_panel,true)
+	_box(header,"PortalLintel",Vector3(at.x,opening_top+.07,face+.114),Vector3(5.22,.29,.072),_hull,true)
+	_box(header,"PortalSignal",Vector3(at.x,opening_top+.21,face+.159),Vector3(4.08,.035,.036),_signal)
+	_box(header,"Threshold",Vector3(at.x,at.y+.018,face),Vector3(PORTAL_WIDTH,.035,.23),_amber)
+	for side: float in [-1.0,1.0]:
+		var x := at.x+side*(PORTAL_WIDTH*.5+.23)
+		_box(header,"PortalJamb",Vector3(x,at.y+PORTAL_HEIGHT*.5,face),Vector3(.46,PORTAL_HEIGHT,.23),_hull,true)
+		_box(header,"PortalJambSignal",Vector3(x,at.y+1.55,face+.128),Vector3(.038,2.70,.028),_signal)
+		var casing_mid := (face+at.z-SHAFT_CLEARANCE)*.5
+		var casing_length := face+SHAFT_CLEARANCE-at.z
+		if at==UPPER:
+			_box(header,"UpperPortalReturn",Vector3(at.x+side*SHAFT_CLEARANCE,(at.y+cap_y)*.5,casing_mid),
+				Vector3(.18,cap_y-at.y,casing_length),_deck_panel,true)
+	if at==UPPER:
+		_box(header,"UpperPortalBack",Vector3(at.x,(at.y+cap_y)*.5,at.z-SHAFT_CLEARANCE),
+			Vector3(SHAFT_CLEARANCE*2.0,cap_y-at.y,.18),_deck_panel,true)
+	# Recess a compact station marker inside the mullions. It must not
+	# spill across the existing side window stakes on the Atrium level.
+	_box(header,"StationPlaque",Vector3(at.x,opening_top+.76,face+.118),Vector3(3.75,.55,.066),_hull)
+	for side: float in [-1.0,1.0]:
+		_box(header,"HeaderMullion",Vector3(at.x+side*2.36,opening_top+header_height*.5,face+.089),
+			Vector3(.15,header_height-.16,.14),_hull)
+		_box(header,"StationPlaquePin",Vector3(at.x+side*1.78,opening_top+.76,face+.164),
+			Vector3(.055,.31,.027),_signal)
+	var label := "02  /  SKYWAY   ↑" if at==LOWER else "01  /  ATRIUM   ↓"
+	_label(header,label,Vector3(at.x,opening_top+.76,face+.166),.0092,Color("#acf9ee"))
+
+func _build_shaft_shell() -> void:
+	var shaft := Node3D.new()
+	shaft.name = "SkywayServiceCore"
+	add_child(shaft)
+	var top := UPPER.y-.48
+	var size_y := top-LOWER.y
+	var mid_y := LOWER.y+size_y*.5
+	var rear := LOWER.z-SHAFT_CLEARANCE
+	var face := ATRIUM_PORTAL_Z
+	var middle := (rear+face)*.5
+	var depth := face-rear
+	_box(shaft,"LowerRearShaftWall",Vector3(LOWER.x,mid_y,rear),Vector3(SHAFT_CLEARANCE*2.0,size_y,.18),_deck_panel,true)
+	for side: float in [-1.0,1.0]:
+		_box(shaft,"SideShaftWall",Vector3(LOWER.x+side*SHAFT_CLEARANCE,mid_y,middle),
+			Vector3(.18,size_y,depth),_deck_panel,true)
+	_box(shaft,"GroundedLowerDeck",Vector3(LOWER.x,LOWER.y-.33,middle),
+		Vector3(SHAFT_CLEARANCE*2.0,.63,depth),_hull,true)
+	_box(shaft,"StationFrontShaftWall",Vector3(LOWER.x,(19.05+top)*.5,face),
+		Vector3(5.24,top-19.05,.19),_deck_panel,true)
+
+func _landing_gate(at: Vector3,label: String) -> StaticBody3D:
+	var gate := StaticBody3D.new()
+	gate.name = label
+	gate.collision_mask = 0
+	gate.position = at + Vector3(0,0,2.29)
+	add_child(gate)
+	# Place this collision in the facade plane, outside the moving car.
+	_box(gate,"SafetyBarrier",Vector3(0,PORTAL_HEIGHT*.5,0),Vector3(PORTAL_WIDTH,PORTAL_HEIGHT,.12),_hull,true)
+	_box(gate,"SafetyLight",Vector3(0,1.73,.069),Vector3(PORTAL_WIDTH-.23,.045,.032),_amber)
+	_box(gate,"SafetyDoorJoint",Vector3(0,1.56,.068),Vector3(.033,PORTAL_HEIGHT-.08,.022),_deck_panel)
+	return gate
 
 func _set_cabin_closed(closure: float) -> void:
 	for i in _cabin_doors.size():
@@ -466,16 +622,14 @@ func _move_to(to: Vector3) -> void:
 	_lift_to = to
 	_lift_elapsed = 0.0
 	_waiting_for_clearance = false
-	_set_upper_gate(true)
+	_set_gate(_upper_gate,true)
 	set_physics_process(true)
 	if to == UPPER:
 		reset_targets()
 
-func _set_upper_gate(closed: bool) -> void:
-	if not is_instance_valid(_upper_gate):
-		return
-	_upper_gate.visible = closed
-	_upper_gate.set_deferred(&"collision_layer",1 if closed else 0)
+func _set_gate(gate: StaticBody3D, closed: bool) -> void:
+	gate.visible = closed
+	gate.set_deferred(&"collision_layer",1 if closed else 0)
 
 func _lower_landing_occupied(next_y: float) -> bool:
 	if _lift_to!=LOWER or is_instance_valid(_rider) or not is_instance_valid(_lower_caller):
@@ -498,6 +652,10 @@ func _physics_process(delta: float) -> void:
 		return
 	_lift_elapsed = next_elapsed
 	_lift.position = next
+	# Close the lower door after the rising cabin is clear of the doorway.
+	# The upper door closes before the ceiling/edge becomes a climb route.
+	if _lift_to==UPPER and not _lower_gate.visible and next.y > LOWER.y+PORTAL_HEIGHT:
+		_set_gate(_lower_gate,true)
 	_set_cabin_closed(smoothstep(0.0,.33,minf(next_elapsed,LIFT_SECONDS-next_elapsed)))
 	if is_instance_valid(_rider):
 		_rider.global_position = to_global(_lift.position + _rider_offset)
@@ -505,7 +663,8 @@ func _physics_process(delta: float) -> void:
 		if _rider.has_method(&"_reset_view_samples"):
 			_rider.call(&"_reset_view_samples")
 	if _lift_elapsed >= LIFT_SECONDS:
-		_set_upper_gate(_lift_to != UPPER)
+		_set_gate(_upper_gate,_lift_to != UPPER)
+		_set_gate(_lower_gate,_lift_to != LOWER)
 		if is_instance_valid(_rider) and _was_active and (not can_reactivate.is_valid() or can_reactivate.call()):
 			_rider.set(&"active",true)
 		_rider = null

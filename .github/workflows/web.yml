@@ -319,6 +319,16 @@ jobs:
             bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' "/tmp/crackshot-$suite.log"
             grep -E 'CRACKSHOT (FRONTIER ROADS|FRONTIER ROADSIDE|FARLIGHT ARRIVAL|CINDER NEST ROAD CLEARANCE|ROAD JUNCTIONS|WESTERN SHORELINE|BASIN BOUNDARY|MOTORCYCLE ROAD SEAM|MOTORCYCLE DRY SEAM|MOTORCYCLE WATER|PEDESTRIAN WATER|FRONTIER PATROLS|FORTRESS STREAMING|TRAINING RESET|PLAYTEST REPORT|PLAYTEST STREAM|RACETRACK GAME|PURSUIT|COMMANDER FIGHTS|OPTICS|AWARENESS|STEALTH|STEALTH COMBAT|STEALTH FINISHERS|AUDIO OPTIONS|GRAPHICS OPTIONS|HEADSHOTS|BREACH COMBAT|BODY PATROL|RANGE TUNING|GUARD VISION|WEAPON WHEEL|WAYPOINT ATLAS|MINIMAP|WAYPOINT TOWERS|WAYPOINT COMBAT|RELAY CLIMB HANDS|RELAY LADDER ENTRY|CAMPAIGN SAVE|BASIN FLORA|FAUNA ACTOR|WILDLIFE|WILDLIFE COMBAT|FIELD ART|FIELD ANIMATIONS|REMNANT SCULPT|MOBILE TOUCH|FIELD SURVIVABILITY|PLAYER FEEL|FIRST PERSON BODY|FIELD AUDIO|AMBIENCE WARMUP|TRAVERSAL SOUNDSCAPE|WEAPON HANDLING|WEAPON INSPECT|AUTOMATIC HEAT VISUAL|SHOTGUN INSPECTION|CHECKPOINT BOOT|SUPER CONVERSIONS|SUPER VISUAL|SUIT CONTINUITY|FORTRESS PRESSURE|MERIDIAN LOOK|HAND SILHOUETTE|HANDS PRESENTATION) PASS|FORTRESS (CATWALK|GATES|MANTLE) PASS|MERIDIAN SKYWAY PASS|Motorcycle presentation: PASS|^ATLAS SURVEY PASS:' "/tmp/crackshot-$suite.log"
           done
+      - name: Verify marked playtest repairs
+        shell: bash
+        run: |
+          set -euo pipefail
+          for suite in atlas_beacon field_binoculars field_utility foundry_doorway_awareness marked_basin_map meridian_quarters motorcycle_nitrous slide_release workshop_model_gallery; do
+            log="/tmp/crackshot-marked-$suite.log"
+            timeout 100s godot --headless --fixed-fps 60 --path . --script "res://tests/$suite.gd" 2>&1 | tee "$log"
+            bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' "$log"
+            grep -Eq 'CRACKSHOT .* PASS|Foundry doorway hearing failures: 0' "$log"
+          done
       - name: Export single-threaded HTML and WebAssembly
         shell: bash
         run: |

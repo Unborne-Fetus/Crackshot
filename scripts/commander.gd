@@ -15,6 +15,10 @@ const PROFILES := [
 ]
 const GHOSTLIGHT_PROFILE := 6
 const GHOSTLIGHT_WARD_WINDOW := 1.05
+const GHOSTLIGHT_CLOSE_PRESSURE := 8.0
+const GHOSTLIGHT_CLOSE_WARD_FACTOR := .30
+const GHOSTLIGHT_COUNTER_WINDUP := .30
+const GHOSTLIGHT_COUNTER_WARD_EXTENSION := .46
 const WARD_DAMAGE_FACTOR := 0.38
 var is_commander := true
 var commander_title := "CINDER WARDEN"
@@ -27,6 +31,7 @@ var _boss_hud_hold := 0.0
 var _sequence := 0
 var _ward := 0.0
 var _ghostlight_ward_used := false
+var _ghostlight_close_impacts := 0
 var _ward_visual: MeshInstance3D
 var _events: Array[Dictionary] = []
 var _glow: StandardMaterial3D
@@ -106,13 +111,20 @@ func reset_enemy() -> void:
 	_sequence = 0
 	_boss_hud_hold = 0.0
 	_ghostlight_ward_used = false
+	_ghostlight_close_impacts = 0
 	attack_repeat_delay = PROFILES[_profile][5]
 
 # Fitted armor catches a substantial part of every shotgun pellet. Head hits
 # still reward precision, but they don't inherit the ordinary mob execute.
 func scale_projectile_hit(amount: float, role: int, critical: bool) -> float:
 	match role:
-		0: return amount*(0.64 if critical else 0.52)
+		0:
+			var plate := 0.64 if critical else 0.52
+			# Ghostlight's short, visible ward deflects close pellet barrages.
+			# Normal exposure, precision roles and every other boss are unchanged.
+			if _ghostlight_under_close_pressure():
+				plate *= GHOSTLIGHT_CLOSE_WARD_FACTOR
+			return amount*plate
 		1: return amount*(1.85 if critical else 1.0)
 		2: return amount*(1.30 if critical else 0.92)
 		3: return amount*(2.7 if critical else 1.0)
@@ -168,6 +180,26 @@ func _advance_shot_death(delta: float) -> void:
 
 func apply_shot_pressure(direction: Vector3,duration: float,impulse: float) -> void:
 	super.apply_shot_pressure(direction,duration*0.42,impulse*0.35)
+	_record_ghostlight_close_impact(impulse)
+
+func _ghostlight_under_close_pressure() -> bool:
+	return _profile==GHOSTLIGHT_PROFILE and _ward>0.0 and _valid_target() \
+		and global_position.distance_squared_to(player.global_position)<=GHOSTLIGHT_CLOSE_PRESSURE*GHOSTLIGHT_CLOSE_PRESSURE
+
+func _record_ghostlight_close_impact(impulse: float) -> void:
+	# The impact callback is once per separate close shotgun shot.
+	# Gridline flinches have no impulse and cannot prime this pattern.
+	if impulse<=0.0 or _ghostlight_close_impacts>=2 or not _ghostlight_under_close_pressure():
+		return
+	_ghostlight_close_impacts += 1
+	if _ghostlight_close_impacts!=2:
+		return
+	var before := _events.size()
+	_queue_zone(player.global_position,_ward+GHOSTLIGHT_COUNTER_WINDUP,3.30,35.0,"zone")
+	if _events.size()>before:
+		_ward += GHOSTLIGHT_COUNTER_WARD_EXTENSION
+		commander_telegraph = "GHOSTLIGHT COUNTER / CLEAR BOTH RINGS"
+
 
 func _physics_process(delta: float) -> void:
 	super._physics_process(delta)

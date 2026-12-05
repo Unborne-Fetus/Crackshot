@@ -53,6 +53,7 @@ var _road_network_count := -1
 var _route_preview_near := false
 var _route_preview: Array[PackedVector2Array] = []
 var travel_loading := false
+var travel_blocked_hint := ""
 
 
 func set_waypoints(points: Array) -> void:
@@ -661,6 +662,11 @@ func _draw() -> void:
 		draw_rect(card,Color("#101f28"))
 		draw_rect(card,AQUA,false,1.4)
 		draw_string(font,card.position+Vector2(0,29),"PREPARING LANDING",HORIZONTAL_ALIGNMENT_CENTER,card.size.x,15,INK)
+	elif not travel_blocked_hint.is_empty():
+		var card := Rect2(map.get_center()-Vector2(163,23),Vector2(326,46))
+		draw_rect(card,Color("#101f28"))
+		draw_rect(card,Color("#ffad62"),false,1.4)
+		draw_string(font,card.position+Vector2(0,29),travel_blocked_hint,HORIZONTAL_ALIGNMENT_CENTER,card.size.x,13,INK)
 
 
 func _draw_target_card(map: Rect2,font: Font,title: String,help: String,ink: Color) -> void:

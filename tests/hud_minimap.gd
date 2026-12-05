@@ -89,6 +89,16 @@ func _run() -> void:
 	game._set_atlas_open(true)
 	game._update_atlas()
 	check(not game.minimap.visible,"full atlas suppresses the duplicate HUD map")
+	Input.action_press(&"move_forward")
+	Input.action_press(&"move_left")
+	Input.action_press(&"move_back")
+	check(game.player._walking_input()==Vector2(0,-1) and game.player._bike_throttle()==1.0,
+		"W keeps walking/riding forward on the atlas; map pan keys do not steer the player")
+	Input.action_release(&"move_forward")
+	check(game.player._walking_input()==Vector2.ZERO and game.player._bike_throttle()==0.0
+		and game.arsenal.input_suspended,"releasing W or selecting map controls never fires or latches movement")
+	Input.action_release(&"move_left")
+	Input.action_release(&"move_back")
 	game._set_atlas_open(false)
 	game._update_atlas()
 	check(game.minimap.visible,"closing the atlas restores the HUD map")

@@ -16,6 +16,11 @@ const WALK_SPEED := 8.2
 const SPRINT_SPEED := 13.4112 # 30 mph; 1 world unit = 1 metre.
 const MOTORCYCLE_SPEED := 71.5264 # 160 mph; separate from on-foot sprint speed.
 const MOTORCYCLE_ACCEL := 17.0
+const MOTORCYCLE_NITROUS_SPEED := MOTORCYCLE_SPEED*1.15
+const MOTORCYCLE_NITROUS_ACCEL := 26.0
+const MOTORCYCLE_NITROUS_SECONDS := 4.0
+const MOTORCYCLE_NITROUS_REFILL_SECONDS := 8.0
+const MOTORCYCLE_NITROUS_COAST := 10.0
 const MOTORCYCLE_BRAKE := 24.0
 const MOTORCYCLE_HIGH_SPEED_BRAKE := 40.0
 const MOTORCYCLE_REVERSE_SPEED := 7.15264 # 16 mph, for maneuvering rather than ramming.
@@ -96,6 +101,7 @@ const WEB_LOOK_FRAME_LIMIT := 0.24
 var active := true:
 	set(value):
 		if active and not value:
+			_motorcycle_nitrous_active = false
 			# Buffered presses belong to the active input session, not the pause menu.
 			_jump_buffer = 0.0
 			_end_dash(true)
@@ -123,6 +129,7 @@ var is_sprinting := false
 var is_sliding := false
 # Modal navigation can claim arrows without freezing collisions or gravity.
 var directional_input_suspended := false
+var atlas_forward_only := false
 var is_crouched := false
 var is_swimming := false
 var toggle_crouch_enabled := false
@@ -217,6 +224,9 @@ var _grapple_point := Vector3.ZERO
 var _motorcycle_added_enemy_mask := false
 var _frontier_ground: Node3D
 var _pavement_snap_remaining := 0.0
+var _motorcycle_nitrous := 1.0
+var _motorcycle_nitrous_active := false
+var _motorcycle_nitrous_spent := false
 var _bike_contact_normal := Vector3.ZERO
 var _bike_contact_age := 1.0
 
@@ -229,6 +239,7 @@ func _set_motorcycle_active(riding: bool) -> void:
 	if motorcycle_active == riding:
 		return
 	motorcycle_active = riding
+	_motorcycle_nitrous_active = false
 	if riding:
 		is_swimming = false
 	_pavement_snap_remaining = 0.0
@@ -263,6 +274,28 @@ func _set_motorcycle_active(riding: bool) -> void:
 
 func motorcycle_speed() -> float:
 	return Vector2(velocity.x, velocity.z).length() if motorcycle_active else 0.0
+
+func motorcycle_nitrous_fraction() -> float:
+	return _motorcycle_nitrous
+
+func is_motorcycle_boosting() -> bool:
+	return motorcycle_active and _motorcycle_nitrous_active
+
+func _update_motorcycle_nitrous(delta: float, grounded: bool, throttle: float, speed: float) -> void:
+	var held := InputMap.has_action(&"sprint") and Input.is_action_pressed(&"sprint")
+	_motorcycle_nitrous_active = false
+	if directional_input_suspended:
+		return
+	if not held:
+		_motorcycle_nitrous_spent = false
+		_motorcycle_nitrous = minf(1.0,_motorcycle_nitrous+delta/MOTORCYCLE_NITROUS_REFILL_SECONDS)
+		return
+	if not grounded or throttle<.3 or speed<-.05 or _motorcycle_nitrous_spent or _motorcycle_nitrous<=0.0:
+		return
+	_motorcycle_nitrous_active = true
+	_motorcycle_nitrous = maxf(0.0,_motorcycle_nitrous-delta/MOTORCYCLE_NITROUS_SECONDS)
+	_motorcycle_nitrous_spent = _motorcycle_nitrous<=.0001
+
 
 ## Earlier, directional request for a gate in the path of a fast bike.
 func approaching_gate(gate_basis: Basis, gate_space: Vector3, half_width: float) -> bool:
@@ -528,7 +561,7 @@ func _physics_process(delta: float) -> void:
 		_tick_mantle(delta)
 		return
 	var was_grounded := is_on_floor()
-	var move_input := Vector2.ZERO if directional_input_suspended else Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var move_input := _walking_input()
 	var facing := transform.basis
 	var wish := (facing.x * move_input.x + facing.z * move_input.y).limit_length()
 	if motorcycle_active:
@@ -556,7 +589,8 @@ func _physics_process(delta: float) -> void:
 		_crouch_latched = not _crouch_latched
 	if toggle_sprint_enabled and Input.is_action_just_pressed(&"sprint"):
 		_sprint_latched = not _sprint_latched
-	var crouch_held := _crouch_latched if toggle_crouch_enabled else Input.is_action_pressed(&"crouch")
+	var crouch_button := Input.is_action_pressed(&"crouch")
+	var crouch_held := _crouch_latched if toggle_crouch_enabled else crouch_button
 	var sprint_held := _sprint_latched if toggle_sprint_enabled else Input.is_action_pressed(&"sprint")
 	var wants_forward := move_input.y < -0.24
 	var jump_pressed := Input.is_action_just_pressed("jump")
@@ -579,11 +613,13 @@ func _physics_process(delta: float) -> void:
 	_jump_buffer = maxf(0.0, _jump_buffer - delta)
 	_coyote = COYOTE_TIME if was_grounded else maxf(0.0, _coyote - delta)
 
-	if _dash_remaining <= 0.0 and crouch_edge and crouch_held and was_grounded and speed_before >= SLIDE_MIN_SPEED and (is_sprinting or sprint_held):
+	if not directional_input_suspended and _dash_remaining <= 0.0 and crouch_edge and crouch_button and crouch_held and was_grounded and speed_before >= SLIDE_MIN_SPEED and (is_sprinting or sprint_held):
 		is_sliding = true
 		traversal_motion.emit(&"slide",.75+.25*clampf(speed_before/SPRINT_SPEED,0.0,1.0),0.0)
 		horizontal = horizontal.normalized() * maxf(speed_before, SLIDE_ENTRY_SPEED)
-	if is_sliding and (not crouch_held or not was_grounded):
+	# The crouch latch controls posture only. Otherwise a tap in toggle
+	# mode could keep accelerating the player long after the button was released.
+	if is_sliding and (not crouch_button or not crouch_held or not was_grounded or directional_input_suspended):
 		is_sliding = false
 
 	_set_low(crouch_held or is_sliding)
@@ -708,6 +744,18 @@ func _physics_process(delta: float) -> void:
 	_update_view_samples_after_motion(delta)
 	_update_movement_label(grounded_now)
 
+func _walking_input() -> Vector2:
+	if atlas_forward_only:
+		return Vector2(0.0,-Input.get_action_strength(&"move_forward"))
+	if directional_input_suspended:
+		return Vector2.ZERO
+	return Input.get_vector(&"move_left",&"move_right",&"move_forward",&"move_back")
+
+func _bike_throttle() -> float:
+	if atlas_forward_only:
+		return Input.get_action_strength(&"move_forward")
+	return 0.0 if directional_input_suspended else Input.get_axis(&"move_back",&"move_forward")
+
 func _tick_swim(delta: float,wish: Vector3) -> bool:
 	var surface := INF
 	if global_position.y<0.0:
@@ -770,7 +818,7 @@ func _tick_motorcycle(delta: float, grounded: bool) -> void:
 		grounded = is_on_floor()
 	if grounded:
 		# Read the axes separately: a steering input must not reduce throttle.
-		var throttle := 0.0 if directional_input_suspended else Input.get_axis(&"move_back", &"move_forward")
+		var throttle := _bike_throttle()
 		var steering := 0.0 if directional_input_suspended else Input.get_axis(&"move_left", &"move_right")
 		var speed := flat.length()
 		if flat.dot(-global_basis.z) < 0.0:
@@ -779,7 +827,9 @@ func _tick_motorcycle(delta: float, grounded: bool) -> void:
 			var reversing := speed < -0.05 or (absf(speed) <= 0.05 and throttle < 0.0)
 			var turn_rate := lerpf(MOTORCYCLE_STEERING, 1.42, clampf(absf(speed) / MOTORCYCLE_SPEED, 0.0, 1.0))
 			rotation.y = wrapf(rotation.y - steering * turn_rate * delta * (-1.0 if reversing else 1.0), -PI, PI)
-		var target := throttle * (MOTORCYCLE_REVERSE_SPEED if throttle < 0.0 else MOTORCYCLE_SPEED)
+		_update_motorcycle_nitrous(delta,true,throttle,speed)
+		var forward_limit := MOTORCYCLE_NITROUS_SPEED if _motorcycle_nitrous_active else MOTORCYCLE_SPEED
+		var target := throttle * (MOTORCYCLE_REVERSE_SPEED if throttle < 0.0 else forward_limit)
 		# Stop at zero first when swapping direction, even with a large frame delta.
 		if speed * target < 0.0:
 			target = 0.0
@@ -789,11 +839,15 @@ func _tick_motorcycle(delta: float, grounded: bool) -> void:
 			brake = lerpf(brake, MOTORCYCLE_HIGH_SPEED_BRAKE, fast) * (1.0 - throttle * 0.55)
 		var rate := brake
 		if absf(target) > absf(speed):
-			rate = MOTORCYCLE_REVERSE_ACCEL if target < 0.0 else MOTORCYCLE_ACCEL
+			rate = MOTORCYCLE_REVERSE_ACCEL if target < 0.0 else (MOTORCYCLE_NITROUS_ACCEL if _motorcycle_nitrous_active else MOTORCYCLE_ACCEL)
+		elif not _motorcycle_nitrous_active and speed>MOTORCYCLE_SPEED and throttle>.99:
+			# As the boost expires, ease back to normal cruise speed.
+			rate = MOTORCYCLE_NITROUS_COAST
 		speed = move_toward(speed, target, rate * delta)
 		flat = -global_basis.z * speed
 		velocity.y = -0.2
 	else:
+		_update_motorcycle_nitrous(delta,false,0.0,0.0)
 		velocity.y -= GRAVITY * delta
 	velocity.x = flat.x
 	velocity.z = flat.z
@@ -1446,7 +1500,9 @@ func take_damage_from(amount: float, source: Vector3) -> void:
 	if not active or health <= 0.0 or amount <= 0.0 or _melee_invulnerable or shield_remaining > 0.0:
 		return
 	var previous := health
-	health = maxf(0.0, health - amount)
+	# Keep the earned Aegis reward useful without an activatable shield.
+	var resistance := .88 if commander_perks.has(&"aegis") else 1.0
+	health = maxf(0.0, health - amount*resistance)
 	_regen_wait = HEALTH_REGEN_DELAY-(MEDWEAVE_DELAY_BONUS if commander_perks.has(&"medweave") else 0.0)
 	var bearing := Vector2.ZERO
 	if source.is_finite():
@@ -1473,6 +1529,9 @@ func _tick_health_regen(delta: float) -> void:
 	health_changed.emit(health)
 
 func reset_player(at: Vector3) -> void:
+	_motorcycle_nitrous = 1.0
+	_motorcycle_nitrous_active = false
+	_motorcycle_nitrous_spent = false
 	_leave_relay_ladder()
 	_ladder_regrab = 0.0
 	clear_stance_input()

@@ -69,6 +69,13 @@ func _run() -> void:
 			mat=group.material_override if group.material_override!=null else group.mesh.surface_get_material(0)
 		if mat is ShaderMaterial and mat.get_shader_parameter(&"station_steel_coating")!=null:
 			drawn_treatments[mat.get_shader_parameter(&"station_steel_coating")]=true
+	# The replacement quarters draw their finishes as material surfaces
+	# of a nested batch rather than as standing bench groups.
+	var furniture := base.get_node("MeridianQuarters/FurnishingGeometry") as MeshInstance3D
+	for surface in furniture.mesh.get_surface_count():
+		var coat: Material = furniture.mesh.surface_get_material(surface)
+		if coat is ShaderMaterial and coat.get_shader_parameter(&"station_steel_coating")!=null:
+			drawn_treatments[coat.get_shader_parameter(&"station_steel_coating")]=true
 	for idx in 6:
 		var key: StringName=[&"atrium_adamantine",&"atrium_brass",&"atrium_cobalt",&"atrium_palladium",&"atrium_bismuth",&"atrium_carbon"][idx]
 		var treatment: ShaderMaterial=base._materials[key]
@@ -78,9 +85,10 @@ func _run() -> void:
 	arena.set_outdoor_view(false,false)
 	arena._basin_clock=(1.0-Arena.BASIN_INITIAL_PHASE)*Arena.BASIN_DAY_SECONDS
 	arena._sync_basin_sky()
-	_need(floor_amber.emission_energy_multiplier>.7 and is_zero_approx(floor_blue.emission_energy_multiplier)
+	_need(floor_amber.emission_energy_multiplier>.7 and floor_blue.emission.is_equal_approx(Color("#ffad62"))
+		and is_equal_approx(floor_blue.emission_energy_multiplier,.34)
 		and warm_room.emission.r>warm_room.emission.b and hazard_room.emission_energy_multiplier>.30,
-		"training fixtures and floor channels both warm at midnight")
+		"training fixtures and both floor guide channels warm at midnight")
 	for room: Node3D in [arena.hall_room,arena.foundry_room,arena.tutorial_room,arena.stealth_room]:
 		var count:=0
 		for lamp: Node in room.get_children():

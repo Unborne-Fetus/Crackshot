@@ -42,6 +42,38 @@ func _run() -> void:
 			var housing_hit := _first_ray_distance(housing,eye.global_position,direction)
 			_expect(is_finite(glass_hit) and glass_hit+.0005<minf(trim_hit,housing_hit),
 				"the reflective feed is the first mirror layer visible from the rider")
+	# Check the whole visible inset against both stalks at several cockpit
+	# poses, not just four glass points against the bezel.
+	var obscured := 0
+	var rays := 0
+	var tested_stays: Array[Node] = bike.find_children("MirrorStay*","MeshInstance3D",true,false)
+	for steer: float in [-.24,0,.24]:
+		bike._fork.rotation.y = steer
+		for look: Vector3 in [Vector3(0,1.65,0),Vector3(-.12,1.57,-.09),Vector3(.12,1.78,.09)]:
+			for glass: MeshInstance3D in bike._mirrors:
+				for ix in range(-5,6):
+					for iy in range(-4,5):
+						var point := glass.to_global(Vector3(ix*.019,iy*.0105,.0085))
+						var ray := look.direction_to(point)
+						var cut := _first_ray_distance(glass,look,ray)
+						if not is_finite(cut):
+							continue
+						rays += 1
+						for node in tested_stays:
+							if _first_ray_distance(node,look,ray)<cut-.0001:
+								obscured += 1
+	bike._fork.rotation.y=0.0
+	_expect(tested_stays.size()==2 and rays>1600 and obscured==0,
+		"no mount pole overlaps either reflective inset (%d/%d rays)"%[obscured,rays])
+	# The old pole passed the actual glass plane by ~1.04 mm at
+	# ten triangle vertices on either side even when occluded from eye.
+	for i in bike._mirrors.size():
+		var glass := bike._mirrors[i]
+		var stay := bike._fork.get_node("MirrorStayLeft" if i==0 else "MirrorStayRight") as MeshInstance3D
+		var frontmost := -INF
+		for vertex in stay.mesh.get_faces():
+			frontmost=maxf(frontmost,glass.get_parent().to_local(stay.to_global(vertex)).z)
+		_expect(frontmost<0.0,"metal stalk remains behind the glass, not merely occluded from the eye")
 	var gauge := bike.find_child("SpeedReadout",true,false) as Label3D
 	_expect(gauge.global_basis.z.dot(gauge.global_position.direction_to(eye.global_position))>.86,
 		"digital gauge faces the body-mounted rider rather than the road")

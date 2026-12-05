@@ -36,6 +36,19 @@ func _run() -> void:
 	_expect(float(_sky_material.get_shader_parameter(&"cloud_phase")) > starting_cloud_phase
 		and float(_sky_material.get_shader_parameter(&"cycle_phase")) > starting_cycle_phase,
 		"enabled Arena clock did not drive the visible production material")
+	# Several render ticks accumulate motion before the 4 Hz reflection sample.
+	_arena._basin_clock_tick = 0.0
+	_arena._sync_basin_sky()
+	var coarse_anchor: float = _arena._basin_sky_anchor
+	var coarse_phase := float(_sky_material.get_shader_parameter(&"cloud_phase"))
+	for i in 5:
+		_arena._advance_basin_sky(0.025)
+		_expect(is_equal_approx(_arena._basin_sky_anchor,coarse_anchor) and is_equal_approx(float(_sky_material.get_shader_parameter(&"cloud_phase")),coarse_phase),
+			"render-frame sky animation unexpectedly changed the IBL material")
+	_expect(_arena._basin_clock>coarse_anchor+0.10,"substep render clock stopped advancing")
+	_arena._advance_basin_sky(0.15)
+	_expect(_arena._basin_sky_anchor>coarse_anchor and float(_sky_material.get_shader_parameter(&"cloud_phase"))>coarse_phase,
+		"coarse clock must still resync radiance and lighting")
 	var noon_key: float = _arena._key_light.light_energy
 	_arena._advance_basin_sky(Arena.BASIN_DAY_SECONDS*0.46)
 	_expect(_arena._key_light.light_energy < noon_key*0.45,
@@ -86,6 +99,39 @@ func _run() -> void:
 		_expect(color_change>0.012,"dawn and dusk did not change gently to distinct palettes")
 		_expect(wind_change>0.004 and horizon_change<0.004,"wind did not move clouds independently of the horizon")
 		_expect(midnight_change<0.009,"a discontinuity appeared across the midnight wrap")
+	# Same-camera visible comparison at sub-IBL intervals. This bypasses
+	# capture uniform writes to test the actual production render clock.
+	camera.look_at(Vector3(0.28,0.44,-1.0))
+	camera.fov = 28.0
+	_arena._basin_clock = Arena.BASIN_DAY_SECONDS*0.22
+	_arena._basin_clock_tick = 0.0
+	_arena._sync_basin_sky()
+	var motion_start := await _read_frame()
+	_arena._advance_basin_sky(0.06)
+	var motion_one := await _read_frame()
+	_arena._advance_basin_sky(0.06)
+	var motion_two := await _read_frame()
+	var advance_one := _delta(motion_start,motion_one,0.1,.87)
+	var advance_two := _delta(motion_one,motion_two,0.1,.87)
+	var advance_both := _delta(motion_start,motion_two,0.1,.87)
+	print("BASIN SKY SUBSTEP: %.6f, %.6f, combined %.6f" % [advance_one,advance_two,advance_both])
+	_expect(advance_one>0.00003 and advance_two>0.00003 and advance_both>maxf(advance_one,advance_two),
+		"visible cloud motion must advance monotonically before any material/radiance write")
+	_arena._sync_basin_sky()
+
+	# The reported clip was zoomed into the orange satellite, not the ringed primary.
+	camera.look_at(Vector3(-0.63,0.41,-0.70))
+	camera.fov = 18.0
+	var satellite := await _capture("06-satellite-zoom",0.0,0.07)
+	var center := satellite.get_size()/2
+	var offset := roundi(satellite.get_height()*.073)
+	var left := satellite.get_pixel(center.x-offset,center.y)
+	var right := satellite.get_pixel(center.x+offset,center.y)
+	var off_body := satellite.get_pixel(center.x-offset*2,center.y)
+	print("BASIN SKY SPHERE: dark/lit difference %.4f, warm-body/sky %.4f" % [
+		absf(left.get_luminance()-right.get_luminance()),maxf(left.r,right.r)-off_body.r])
+	_expect(absf(left.get_luminance()-right.get_luminance())>.055 and maxf(left.r,right.r)-off_body.r>.18,
+		"orange satellite needs clear side-to-side volume, and an opaque silhouette")
 	if _failures == 0:
 		print("CRACKSHOT BASIN SKY CYCLE PASS")
 	quit(0 if _failures == 0 else 1)
@@ -93,12 +139,15 @@ func _run() -> void:
 func _capture(label: String, hour: float, cloud: float) -> Image:
 	_sky_material.set_shader_parameter(&"cycle_phase",hour)
 	_sky_material.set_shader_parameter(&"cloud_phase",cloud)
-	for i in range(4):
-		await RenderingServer.frame_post_draw
-	var result := root.get_texture().get_image()
+	var result := await _read_frame()
 	if result!=null and not result.is_empty() and not label.is_empty():
 		_expect(result.save_png(OUT+"/"+label+".png")==OK,"could not save "+label)
 	return result
+
+func _read_frame() -> Image:
+	for i in range(4):
+		await RenderingServer.frame_post_draw
+	return root.get_texture().get_image()
 
 func _delta(a: Image,b: Image,from_y: float,to_y: float) -> float:
 	var total := 0.0

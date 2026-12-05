@@ -3,6 +3,7 @@ extends Node3D
 ## ground datum; the ramp has a continuous walkable surface from deck to plaza.
 const Chamfer := preload("res://scripts/field_chamfer.gd")
 const Skyway := preload("res://scripts/meridian_racetrack.gd")
+const Quarters := preload("res://scripts/meridian_quarters.gd")
 const ROOM_LOOK = preload("res://scripts/meridian_look.gd")
 const MAHOGANY := preload("res://shaders/meridian_mahogany.gdshader")
 const SURFACES := preload("res://scripts/surface_catalog.gd")
@@ -11,6 +12,7 @@ const RAMP_FOOT := Vector3(0.0,0.0,54.0)
 const RAMP_TOP := Vector3(0.0,9.0,20.0)
 const RAMP_WIDTH := 8.8
 const DECK_TOP := 9.0
+const ATRIUM_BACK_WALL_Z := -19.95
 const ATRIUM_ROOF_Y := 19.26
 const ATRIUM_ROOF_THICKNESS := 0.57
 const ATRIUM_CEILING := ATRIUM_ROOF_Y-ATRIUM_ROOF_THICKNESS*.5
@@ -42,6 +44,7 @@ var _atrium_day_energies := PackedFloat32Array()
 var _atrium_steel_materials: Array[ShaderMaterial] = []
 
 var _racetrack: Node3D
+var _quarters: Node3D
 var racetrack_can_reactivate: Callable
 
 func build(enemy_provider: Callable) -> void:
@@ -66,6 +69,13 @@ func build(enemy_provider: Callable) -> void:
 	_racetrack.name = "MeridianSkyway"
 	add_child(_racetrack)
 	_racetrack.build()
+	_quarters = Quarters.new()
+	add_child(_quarters)
+	_quarters.build(_materials[&"atrium_carbon"],_materials[&"atrium_cobalt"])
+
+func set_earned_gear_on_display(rewards: Dictionary) -> void:
+	if is_instance_valid(_quarters):
+		_quarters.sync_rewards(rewards)
 
 func racetrack_lift_prompt(world_position: Vector3) -> String:
 	return _racetrack.prompt(world_position) if is_instance_valid(_racetrack) else ""
@@ -78,6 +88,11 @@ func call_racetrack_lift(player: CharacterBody3D) -> bool:
 
 func racetrack_lift_in_transit() -> bool:
 	return is_instance_valid(_racetrack) and _racetrack.in_transit()
+
+func is_lower_lift_at(world_position: Vector3) -> bool:
+	var offset := to_local(world_position)-Skyway.LOWER
+	return absf(offset.x)<Skyway.SHAFT_CLEARANCE and absf(offset.z)<Skyway.SHAFT_CLEARANCE \
+		and offset.y>=-.5 and offset.y<Skyway.PORTAL_HEIGHT
 
 func is_racetrack_at(world_position: Vector3) -> bool:
 	return is_instance_valid(_racetrack) and _racetrack.contains_world(world_position)
@@ -271,10 +286,15 @@ func set_atrium_night(amount: float) -> void:
 		var scale_at_night := 0.56 if Vector2(lamp.position.x,lamp.position.z).length_squared()<64.0 else 0.78
 		lamp.light_color = _atrium_day_colors[i].lerp(amber,amount)
 		lamp.light_energy = lerpf(day_energy,day_energy*scale_at_night,amount)
-	var blue_strip: StandardMaterial3D = _materials.get(&"atrium_signal")
-	if blue_strip!=null:
-		blue_strip.albedo_color = BLUE.lerp(Color("#26333b"),amount)
-		blue_strip.emission_energy_multiplier = 0.72*(1.0-amount)
+	var guide_strip: StandardMaterial3D = _materials.get(&"atrium_signal")
+	if guide_strip!=null:
+		# Recessed floor lenses and architectural strips share this channel.
+		# Cross-fade their teal day and warm night lamps without moving them.
+		var warm := smoothstep(0.0,1.0,amount)
+		var guide_tint := BLUE.lerp(amber,warm)
+		guide_strip.albedo_color = guide_tint
+		guide_strip.emission = guide_tint
+		guide_strip.emission_energy_multiplier = lerpf(.72,.34,warm)
 	var floor_amber: StandardMaterial3D = _materials.get(&"floor_guide_amber")
 	if floor_amber!=null:
 		floor_amber.albedo_color = Color("#323b43").lerp(amber,amount)
@@ -388,6 +408,8 @@ func _build_atrium_finish() -> void:
 		for i in 6:
 			var x := s*(7.9+float(i)*2.67)
 			for half: float in [-1.0,1.0]:
+				if half<0.0 and absf(x-Skyway.LOWER.x)<4.0:
+					continue # Keep the wall-mounted lower lift lane clear.
 				_box(Vector3(x,9.41,half*17.63),Vector3(2.53,0.69,0.43),&"dark",true)
 				_box(Vector3(x,9.78,half*17.63),Vector3(2.47,0.08,0.52),&"atrium_mahogany")
 				for j in 4:
@@ -395,6 +417,8 @@ func _build_atrium_finish() -> void:
 		for n in 7:
 			var b := s*(10.6+float(n)*2.14)
 			for t: float in [-1.0,1.0]:
+				if t<0.0 and absf(b-Skyway.LOWER.x)<3.48:
+					continue
 				_box(Vector3(b,9.43,t*19.64),Vector3(1.74,0.498,0.18),&"atrium_bismuth" if n%3==1 else &"atrium_resin")
 				_box(Vector3(b,9.66,t*19.52),Vector3(1.55,0.042,0.110),&"atrium_signal")
 		# Truss framing merges the heavy modules into one visually continuous hull.
@@ -451,14 +475,7 @@ func _build_deck() -> void:
 			for h: float in [11.02,15.09]:
 				_frame(Vector3(x,h,19.95),5.63,0)
 			_box(Vector3(x,17.70,19.95),Vector3(5.80,2.77,0.55),&"wall_steel",true)
-			for z: float in [-12.5,12.5]:
-				# Leave the entire lower Skyway carriage and its approach
-				# clear of the old seating (including its fitted colliders).
-				if absf(z-Skyway.LOWER.z)<2.0 and absf(x-Skyway.LOWER.x)<4.90:
-					continue
-				_round(Vector3(x,9.37,z),Vector3(4.6,0.72,1.98),&"atrium_carbon",.104,true)
-				_round(Vector3(x,9.78,z),Vector3(4.12,.126,1.80),&"oxide",.060,true)
-				_round(Vector3(x,10.17,z-signf(z)*.72),Vector3(4.65,.94,.19),&"atrium_cobalt" if m%2==1 else &"atrium_copper_panels",.076,true)
+
 		for i in 15:
 			var z := -18.75+float(i)*2.62
 			var edge := Vector3(s*27.09,8.12,z)
@@ -469,7 +486,7 @@ func _build_deck() -> void:
 		_shaft(Vector3(s*22.9,7.0,-16.7),Vector3(s*22.9,7.0,16.7),0.19,&"atrium_signal")
 	for i in 10:
 		var x := -23.4+float(i)*5.2
-		if absf(x)<7.85:
+		if absf(x)<7.85 or is_equal_approx(x,Skyway.LOWER.x):
 			continue
 		for h: float in [11.02,15.09]:
 			_frame(Vector3(x,h,-19.95),5.22,0)
@@ -483,8 +500,11 @@ func _build_deck() -> void:
 		_box(Vector3(side*8.46,12.35,-19.62),Vector3(3.56,6.33,0.14),&"trim")
 		_box(Vector3(side*8.46,13.1,-19.53),Vector3(3.24,0.16,0.06),&"atrium_signal")
 		_box(Vector3(side*26.42,12.84,-19.95),Vector3(1.49,7.72,0.60),&"wall_steel",true)
-		_box(Vector3(side*18.42,13.085,-19.95),Vector3(16.3,0.17,0.47),&"wall_steel",true)
-	_box(Vector3(0,17.71,-19.95),Vector3(54.0,2.81,0.55),&"wall_steel",true)
+		if side<0.0:
+			_box(Vector3(side*18.42,13.085,ATRIUM_BACK_WALL_Z),Vector3(16.3,0.17,0.47),&"wall_steel",true)
+		else:
+			_rear_around_lift(10.27,26.57,13.085,.17,.47,&"wall_steel")
+	_rear_around_lift(-27.0,27.0,17.71,2.81,.55,&"wall_steel")
 	# Deck-height windows and roofed lintel frame the north surface opening.
 	_box(Vector3(0,17.60,19.95),Vector3(10.85,3.08,0.62),&"wall_steel",true)
 	_box(Vector3(0,15.99,19.67),Vector3(10.47,0.16,0.27),&"atrium_signal")
@@ -519,17 +539,23 @@ func _build_deck() -> void:
 	_label("EAST  /  TUTORIAL",Vector3(-26.45,15.36,0),PI*0.5,54,0.017,INK)
 	_label("WEST  /  SHOOTING RANGES",Vector3(26.45,15.36,0),-PI*0.5,54,0.017,INK)
 
+func _rear_around_lift(left: float, right: float, y: float, height: float, depth: float, paint: StringName) -> void:
+	for span: Vector2 in [Vector2(left,Skyway.LOWER.x-2.60),Vector2(Skyway.LOWER.x+2.60,right)]:
+		_box(Vector3((span.x+span.y)*.5,y,ATRIUM_BACK_WALL_Z),Vector3(span.y-span.x,height,depth),paint,true)
+
 func _roof_with_lift_cut(size: Vector2, y: float, depth: float, paint: StringName) -> void:
 	var shaft := Vector2(Skyway.LOWER.x,Skyway.LOWER.z)
 	var clearance := 2.57
 	var left := shaft.x-clearance
 	var right := shaft.x+clearance
-	var back := shaft.y-clearance
-	var front := shaft.y+clearance
 	var rx := size.x*0.5
 	var rz := size.y*0.5
+	var back := clampf(shaft.y-clearance,-rz,rz)
+	var front := clampf(shaft.y+clearance,-rz,rz)
 	for cut: Rect2 in [Rect2(-rx,-rz,left+rx,size.y),Rect2(right,-rz,rx-right,size.y),
 		Rect2(left,-rz,right-left,back+rz),Rect2(left,front,right-left,rz-front)]:
+		if cut.size.x<.001 or cut.size.y<.001:
+			continue
 		var center := cut.get_center()
 		_box(Vector3(center.x,y,center.y),Vector3(cut.size.x,depth,cut.size.y),paint,true)
 
@@ -680,7 +706,7 @@ func _build_guard(s: float) -> void:
 	pivot.position = at
 	pivot.rotation.y = PI
 	add_child(pivot)
-	PulseSentry.build_pulse_head(pivot,Color("#435766"),Color("#ad906e"),BLUE,true)
+	PulseSentry.build_pulse_head(pivot,Color("#474b50"),Color("#73787e"),BLUE,true)
 	var casing := StaticBody3D.new()
 	casing.name = "SentinelEmitterHousing"
 	casing.collision_layer = 1

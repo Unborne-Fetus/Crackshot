@@ -39,7 +39,7 @@ const FOUNDRY_THRESHOLD := 14.5
 const TUTORIAL_THRESHOLD := -52.4
 const TUTORIAL_SCOUT_WAKE_Z := -92.35
 const TUTORIAL_SQUAD_WAKE_Z := -112.35
-const TUTORIAL_END_Z := -134.80
+const TUTORIAL_END_Z := -149.80
 const TUTORIAL_RETURN_HALF_WIDTH := 3.2
 const TUTORIAL_RETURN_FRONT := 6.5
 const EXTERIOR_THRESHOLD := -136.25
@@ -92,6 +92,7 @@ var _room_parent: Node3D
 var _room_transform := Transform3D.IDENTITY
 var _ai_requested := false
 var _foundry_live := false
+var _foundry_doorway_listeners: Array[CharacterBody3D] = []
 var _tutorial_phase := 0
 var _exterior_phase := 0
 var _player: Node3D
@@ -105,6 +106,7 @@ var sky_cycle_enabled := false
 var _basin_sky_material: ShaderMaterial
 var _basin_clock := 0.0
 var _basin_clock_tick := 0.0
+var _basin_sky_anchor := 0.0
 var _basin_cycle_phase := BASIN_INITIAL_PHASE
 var _key_light: DirectionalLight3D
 var _fill_light: DirectionalLight3D
@@ -114,6 +116,7 @@ var _interior_light_colors := PackedColorArray()
 var _interior_light_energies := PackedFloat32Array()
 var _training_steel_materials: Array[ShaderMaterial] = []
 var _signs_suspended := false
+var _tutorial_clear_label: Label3D
 var barriers: Array[StaticBody3D] = []
 var mats: Dictionary = {}
 var _box_batches: Dictionary = {}
@@ -304,18 +307,24 @@ func _spawn_stealth_guard(at: Vector3) -> void:
 	stealth_enemies.append(bot)
 
 func surface_portal_light_mix(world_position: Vector3, zone: int) -> float:
-	if zone!=RangeId.ATRIUM and zone!=RangeId.EXTERIOR:
+	if zone not in [RangeId.ATRIUM,RangeId.EXTERIOR,RangeId.WORLD]:
 		return -1.0
 	var offset := to_local(world_position)-_deck_origin
-	if absf(offset.x)>MERIDIAN_BASE.RAMP_WIDTH*.5+.8 or offset.y< -4.0 or offset.y>6.6:
+	var depth := -offset.z
+	if absf(offset.x)>9.8 or offset.y< -4.0 or offset.y>6.6 or depth<14.0 or depth>36.0:
 		return -1.0
-	return smoothstep(SURFACE_PORTAL_INNER,SURFACE_PORTAL_OUTER,-offset.z)
+	var center := smoothstep(SURFACE_PORTAL_INNER,SURFACE_PORTAL_OUTER,depth)
+	# The side walkway and turret footing straddle the HUD zone and the
+	# old 5.2 m light cutoff. Blend there too, not just on the ramp axis.
+	var lateral := smoothstep(MERIDIAN_BASE.RAMP_WIDTH*.5,9.8,absf(offset.x))
+	var wing := smoothstep(18.4,25.0,depth)
+	return lerpf(center,wing,lateral)
 
 func set_outdoor_view(value: bool, atrium_windows := false, portal_mix: float = -1.0) -> void:
 	if not is_instance_valid(_atmosphere):
 		return
-	# Both ends of the ramp already share the Basin sky. Inside every other
-	# wing, keep the same indoor profile regardless of visible sky.
+	# Authored bays can request the same Basin sky through their openings
+	# without replacing the room's separate indoor illumination profile.
 	var sky := _basin_sky if value or atrium_windows else _interior_sky
 	var mix := clampf(portal_mix,0.0,1.0) if portal_mix>=0.0 else (1.0 if value else 0.0)
 	if _atmosphere.sky==sky and is_equal_approx(_applied_outdoor_mix,mix):
@@ -379,11 +388,18 @@ func _advance_basin_sky(delta: float) -> void:
 	_basin_clock = fposmod(_basin_clock+delta,BASIN_DAY_SECONDS)
 	_basin_clock_tick += delta
 	if _basin_clock_tick<BASIN_SKY_UPDATE:
+		if _atmosphere.sky==_basin_sky:
+			# A global scalar buffer update moves only the visible sky on
+			# render frames. Keep local cubemap/lighting samples at 4 Hz.
+			var substep := fposmod(_basin_clock-_basin_sky_anchor,BASIN_DAY_SECONDS)/BASIN_DAY_SECONDS
+			RenderingServer.global_shader_parameter_set(&"crackshot_basin_sky_substep",substep)
 		return
 	_basin_clock_tick = fmod(_basin_clock_tick,BASIN_SKY_UPDATE)
 	_sync_basin_sky()
 
 func _sync_basin_sky() -> void:
+	_basin_sky_anchor = _basin_clock
+	RenderingServer.global_shader_parameter_set(&"crackshot_basin_sky_substep",0.0)
 	_basin_cycle_phase = fposmod(BASIN_INITIAL_PHASE+_basin_clock/BASIN_DAY_SECONDS,1.0)
 	# Interior fixtures keep following the clock even in windowless wings.
 	var angle := (_basin_cycle_phase-0.25)*TAU
@@ -405,6 +421,19 @@ func _update_meridian_fixtures() -> void:
 	var amber := Color("#ffaf69")
 	# The same authored light cycle drives enclosed teaching spaces, even
 	# when no Basin sky is visible. Leave hazard panels orange as paint.
+	# Route guides and luminous glazing were using fixed teal channels.
+	# Follow the Atrium phase, retaining the window's non-luminous glass tint.
+	var warm := smoothstep(0.0,1.0,_meridian_night)
+	var route_guides: StandardMaterial3D = mats.get("mint")
+	if route_guides!=null:
+		var fixture_tint := Color("#74f4d9").lerp(amber,warm)
+		route_guides.albedo_color = fixture_tint
+		route_guides.emission = fixture_tint
+		route_guides.emission_energy_multiplier = lerpf(.54,.34,warm)
+	var window_glow: StandardMaterial3D = mats.get("window")
+	if window_glow!=null:
+		window_glow.emission = Color("#254756").lerp(amber,warm)
+		window_glow.emission_energy_multiplier = lerpf(.13,.07,warm)
 	var room_lens: StandardMaterial3D = mats.get("lum")
 	if room_lens!=null:
 		var active_tint := Color("#d9ffee").lerp(amber,_meridian_night)
@@ -427,6 +456,8 @@ func _update_meridian_fixtures() -> void:
 func zone_at(world_position: Vector3) -> int:
 	if is_instance_valid(open_world) and is_instance_valid(open_world.base) and open_world.base.has_method(&"is_racetrack_at") and open_world.base.is_racetrack_at(world_position):
 		return RangeId.RACETRACK
+	if is_instance_valid(open_world) and is_instance_valid(open_world.base) and open_world.base.is_lower_lift_at(world_position):
+		return RangeId.ATRIUM
 	var offset := to_local(world_position)-_deck_origin
 	# Zone footprints also cover the playable roofs. Use each built ceiling
 	# instead of one tall slab, or the outdoor lighting follows room outlines
@@ -434,7 +465,7 @@ func zone_at(world_position: Vector3) -> int:
 	if offset.y >= -0.85:
 		if offset.y<STEALTH_ROOF_Y-STEALTH_ROOF_THICKNESS*.5 and offset.z>=20.0 and offset.z<82.9 and absf(offset.x)<(6.68 if offset.z<28.6 else 14.6):
 			return RangeId.STEALTH
-		if offset.y<LAB_ROOF_Y-LAB_ROOF_THICKNESS*.5 and absf(offset.z)<7.15 and offset.x>=26.4 and offset.x<114.8:
+		if offset.y<LAB_ROOF_Y-LAB_ROOF_THICKNESS*.5 and absf(offset.z)<7.15 and offset.x>=26.4 and offset.x<(-TUTORIAL_END_Z-20.0):
 			return RangeId.TUTORIAL
 		# The Pressure Hall ceiling does not extend to the Atrium edge.
 		# Its first few meters are a narrower, lower connector and must not
@@ -452,6 +483,18 @@ func zone_at(world_position: Vector3) -> int:
 	if absf(offset.x)<7.1 and offset.z<=-19.7 and offset.z>-55.6 and offset.y>-9.3:
 		return RangeId.EXTERIOR
 	return RangeId.WORLD
+
+func tutorial_dummies_remaining() -> int:
+	var remaining := 0
+	for dummy: CharacterBody3D in tutorial_enemies:
+		if is_instance_valid(dummy) and dummy.enabled:
+			remaining += 1
+	if is_instance_valid(_tutorial_clear_label):
+		var label_ := "DRILLS COMPLETE" if remaining==0 else "CLEAR THE LIVE-FIRE DRILL  /  %d LEFT"%remaining
+		if _tutorial_clear_label.text!=label_:
+			_tutorial_clear_label.text=label_
+	return remaining
+
 
 func at_tutorial_return(world_position: Vector3) -> bool:
 	if not is_instance_valid(tutorial_room):
@@ -527,6 +570,39 @@ func _process(delta: float) -> void:
 			sign.outline_modulate = Color(entry.outline, entry.outline.a * opacity)
 		sign.visible = opacity > 0.001
 
+# An open training shutter is a local acoustic exception, not a room change.
+# Use the actual collision aperture, so closed door, jambs and solid cover
+# never wake targets in the neighboring Foundry.
+func report_foundry_doorway_shot(origin: Vector3, reach: float) -> void:
+	if not _ai_requested or reach <= 0.0 or not is_instance_valid(_player) or not _on_foundry_approach(_player.global_position):
+		return
+	var limit := minf(reach,24.0)
+	var space := get_world_3d().direct_space_state
+	for bot in enemies:
+		if not is_instance_valid(bot) or not bot.enabled or not bot.is_visible_in_tree():
+			continue
+		var recipient := bot.global_position + Vector3.UP * 1.35
+		if origin.distance_squared_to(recipient) > limit * limit:
+			continue
+		var local := foundry_door.to_local(recipient)
+		if local.z >= -0.25:
+			continue
+		var ray := PhysicsRayQueryParameters3D.create(origin,recipient,1)
+		if _player is CollisionObject3D:
+			ray.exclude = [_player.get_rid()]
+		if not space.intersect_ray(ray).is_empty():
+			continue
+		if not _foundry_doorway_listeners.has(bot):
+			_foundry_doorway_listeners.append(bot)
+		bot.active = true
+		bot.hear_gunshot(origin,_player)
+
+func _on_foundry_approach(at: Vector3) -> bool:
+	if not is_instance_valid(foundry_door) or zone_at(at) != RangeId.PLATES:
+		return false
+	var local := foundry_door.to_local(at)
+	return absf(local.x) < 6.5 and absf(local.z) < 6.5
+
 func _physics_process(delta: float) -> void:
 	if not is_instance_valid(_player):
 		_player = get_tree().get_first_node_in_group("player") as Node3D
@@ -535,13 +611,19 @@ func _physics_process(delta: float) -> void:
 	var at := _player.global_position
 	if _player is CharacterBody3D and "motorcycle_active" in _player and "active" in _player:
 		open_world.update_water_disturbance(delta,at,_player.motorcycle_active,_player.active)
-	var foundry_active := _ai_requested and zone_at(at) == RangeId.ROBOTS
+	var zone := zone_at(at)
+	var foundry_active := _ai_requested and zone == RangeId.ROBOTS
 	if foundry_active != _foundry_live:
 		_foundry_live = foundry_active
 		for bot in enemies:
 			bot.active = foundry_active
+	if not _foundry_doorway_listeners.is_empty() and (foundry_active or not _ai_requested or not _on_foundry_approach(at)):
+		if not foundry_active:
+			for bot in _foundry_doorway_listeners:
+				if is_instance_valid(bot):
+					bot.active = false
+		_foundry_doorway_listeners.clear()
 	var phase := 0
-	var zone := zone_at(at)
 	var stealth_active := _ai_requested and zone == RangeId.STEALTH and stealth_room.to_local(at).z > 34.3
 	if stealth_active != _stealth_live:
 		_stealth_live = stealth_active
@@ -608,6 +690,7 @@ func respawn_targets_and_enemies(zone: int = -1) -> void:
 func set_ai_active(value: bool) -> void:
 	_ai_requested = value
 	if not value:
+		_foundry_doorway_listeners.clear()
 		_foundry_live = false
 		_tutorial_phase = 0
 		for bot in enemies:
@@ -708,7 +791,7 @@ func _art_range(kind: int) -> void:
 func _art_training(stealth: bool) -> void:
 	var reach := 13.47 if stealth else 6.58
 	var accent := "violet" if stealth else "mint"
-	var shell := PackedFloat32Array([33,44,55,66,77] if stealth else [-60,-74,-88,-102,-116,-129])
+	var shell := PackedFloat32Array([33,44,55,66,77] if stealth else [-60,-74,-88,-102,-116,-129,-143])
 	var tint := Color("#c1a8ff") if stealth else Color("#a8eee8")
 	for z: float in shell:
 		for side: float in [-1.0,1.0]:
@@ -756,6 +839,7 @@ func _lighting() -> void:
 	_basin_sky.radiance_size = Sky.RADIANCE_SIZE_64
 	_basin_sky.sky_material = material
 	_basin_sky_material = material
+	RenderingServer.global_shader_parameter_set(&"crackshot_basin_sky_substep",0.0)
 	settings.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	settings.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	settings.ambient_light_color = Color("#c1cdda")
@@ -1051,7 +1135,7 @@ func _tutorial() -> void:
 		_solid("Training lab side shell", Vector3(0.48, 6.63, length), Vector3(side * 6.94, 3.29, middle), "concrete")
 		_trim(Vector3(0.15, 0.13, length - 0.10), Vector3(side * 6.66, 0.48, middle), "mint")
 		_trim(Vector3(0.081, 0.019, length - 0.15), Vector3(side * 2.05, -0.020, middle), "mint")
-	for z: float in [-56.8, -63.2, -70.3, -78.2, -85.9, -93.4, -102.3, -110.9, -120.4, -130.0]:
+	for z: float in [-56.8, -63.2, -70.3, -78.2, -85.9, -93.4, -102.3, -110.9, -120.4, -130.0, -139.3, -146.5]:
 		_trim(Vector3(13.30, 0.23, 0.46), Vector3(0, 6.40, z), "foundation")
 		_trim(Vector3(4.15, 0.043, 0.30), Vector3(0, 6.243, z), "lum")
 		_omni(Vector3(0, 5.58, z), Color("#b8ecff"), 0.57, 10.0)
@@ -1086,25 +1170,26 @@ BLAST THE ORANGE PANEL, THEN SLIDE THROUGH", -78.02, -4.32, "orange")
 DUCK BACK BEFORE THE DETECTION BAR FILLS
 SPRINTING NEAR GUARDS DRAWS ATTENTION", -87.25, -4.46, "orange")
 	_tutorial_board("05  /  QUIET TAKEDOWN", "PIVOT PISTOL SHOTS STAY QUIET
-HOLD F BEHIND A GUARD OR AIM DOWN FROM ABOVE\nTAP F FOR MELEE    5 KILLS CHARGE E SHIELD", -108.35, 4.36, "mint")
+HOLD F BEHIND A GUARD OR AIM DOWN FROM ABOVE\nTAP F FOR MELEE    HOLD E FOR FIELD TOOLS", -108.35, 4.36, "mint")
 	# A physical dogleg keeps the first three drills safe, including jumps.
 	_tutorial_baffle("Scout outer safety baffle", -3.0, -89.5, "orange")
 	_tutorial_baffle("Scout inner safety baffle", 3.0, -94.3, "orange")
 	_tutorial_baffle("Squad safety baffle", -3.0, -111.0, "mint")
 	for at: Vector3 in [Vector3(2.62, 0.95, -100.2), Vector3(-0.15, 0.64, -105.55),
 			Vector3(-3.84, 0.96, -116.5), Vector3(2.74, 0.88, -119.2),
-			Vector3(0.0, 0.84, -123.75), Vector3(-3.86, 0.62, -127.4), Vector3(4.22, 0.82, -126.8)]:
-		_cover(Vector3(2.16, at.y * 2.0, 1.56), at, "orange" if at.z > -110.0 else "mint")
+			Vector3(0.0, 0.84, -123.75), Vector3(-3.86, 0.62, -127.4), Vector3(4.22, 0.82, -126.8),
+			Vector3(-3.26, 0.64, -138.2), Vector3(4.07, 0.66, -140.5)]:
+		_cover(Vector3(2.16, at.y * 2.0, 1.56), at, "orange" if at.z > -110.0 else "mint",true)
 	for x: float in [-4.45, 4.45]:
-		_trim(Vector3(0.12, 0.022, 34.0), Vector3(x, -0.020, -113.5), "orange_paint")
+		_trim(Vector3(0.12, 0.022, 49.0), Vector3(x, -0.020, -121.0), "orange_paint")
 	_label("LIVE FIRE  /  COVER BAY", Vector3(0, 4.65, -113.3), "#ffcc97", 40, 0.013)
 	_spawn_tutorial_robot(Vector3(-3.55, 0.07, -101.25), 80, 5.0, -108.45, -95.9, 12.7)
 	_spawn_tutorial_robot(Vector3(-4.42, 0.07, -120.7), 80, 5.0, -130.0, -113.0, 14.2)
 	_spawn_tutorial_robot(Vector3(4.7, 0.07, -122.9), 105, 6.0, -130.6, -113.0, 15.2)
-	_spawn_tutorial_robot(Vector3(-4.32, 0.07, -130.6), 115, 6.0, -132.0, -117.0, 15.2)
-	_spawn_tutorial_robot(Vector3(3.45, 0.07, -131.2), 145, 7.0, -132.0, -117.0, 15.5)
+	_spawn_tutorial_robot(Vector3(-4.32, 0.07, -144.2), 115, 6.0, -146.0, -130.0, 15.2)
+	_spawn_tutorial_robot(Vector3(3.45, 0.07, -145.2), 145, 7.0, -146.0, -130.0, 15.5)
 	_solid("Tutorial end pressure bulkhead",Vector3(14.15,6.7,0.62),Vector3(0,3.29,END+0.24),"slate")
-	_label("DRILLS COMPLETE",Vector3(0,3.55,END+0.59),"#defff3",47,0.012)
+	_tutorial_clear_label = _label("CLEAR THE LIVE-FIRE DRILL",Vector3(0,3.55,END+0.59),"#defff3",41,0.012)
 	var return_sign := _label("RETURN TO MERIDIAN ATRIUM",Vector3(0,2.65,END+0.59),"#9dffeb",45,0.012)
 	return_sign.name = "TutorialReturnSign"
 	_label("STEP INTO THE LIT RETURN LANE",Vector3(0,1.94,END+0.59),"#ffe0a8",32,0.011)
@@ -1287,13 +1372,18 @@ func _breakaway(size: Vector3, at: Vector3) -> void:
 	panel.breach_changed.connect(func(): wall_opened.emit())
 	barriers.append(panel)
 
-func _cover(size: Vector3, at: Vector3, accent: String) -> void:
+func _cover(size: Vector3, at: Vector3, accent: String, flush_drill_cover := false) -> void:
 	_solid("Reinforced cargo cube", size, at, "foundation",Vector3.ZERO,true,.086)
 	var front := at.z + size.z * 0.5
-	_blocking_dressing("Cargo cube lid", Vector3(size.x + 0.035, 0.047, size.z + 0.033), at + Vector3.UP * (size.y / 2.0), "rail",.022)
-	# Seat the face flush with the case instead of leaving a narrow gap
-	# between decorative collision and the actual cargo cover.
-	_blocking_dressing("Cargo console face", Vector3(size.x * 0.75, size.y * 0.54, 0.045), Vector3(at.x, at.y, front + 0.018), "shell")
+	if flush_drill_cover:
+		# Let the continuous chamfered crate carry contact. At the outer
+		# corner, separate protruding colliders could trap a standing
+		# capsule against the level floor even with movement held.
+		_trim(Vector3(size.x-.18,.025,size.z-.18),at+Vector3.UP*(size.y*.5-.006),"rail")
+		_trim(Vector3(size.x*.75,size.y*.54,.032),Vector3(at.x,at.y,front-.009),"shell")
+	else:
+		_blocking_dressing("Cargo cube lid", Vector3(size.x + 0.035, 0.047, size.z + 0.033), at + Vector3.UP * (size.y / 2.0), "rail",.022)
+		_blocking_dressing("Cargo console face", Vector3(size.x * 0.75, size.y * 0.54, 0.045), Vector3(at.x, at.y, front + 0.018), "shell")
 	_trim(Vector3(size.x * 0.62, 0.075, 0.034), Vector3(at.x, at.y + size.y * 0.24, front + 0.052), accent)
 	for x: float in [-0.37, 0.37]:
 		_trim(Vector3(0.096, size.y * 0.81, size.z + 0.04), at + Vector3(size.x * x, 0, 0), "slate")

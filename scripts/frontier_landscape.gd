@@ -177,9 +177,10 @@ func build_hub(at: Vector3) -> void:
 			var z := 54.0-float(i)*18.0
 			part(at+Vector3(side*6.4,1.49,z),Vector3(0.21,3.08,0.20),0,STEEL,true)
 			part(at+Vector3(side*6.03,3.03,z),Vector3(1.10,0.16,0.32),0,TEAL,false,true)
-			# Open the marked arrival sightline by clearing only the closest
-			# paired kiosks. Keep their lane lights and the remaining side yards.
-			if i==4:
+			# The two eastern kiosks seen across the promenade from the
+			# marked camera are anonymous. Keep the other side, the two
+			# outer yards, all lane lights, and the named Exchange itself.
+			if i==4 or (side<0.0 and i in [2,3]):
 				continue
 			var wing_size := Vector3(12,5.0,8.0) if side == -1 else Vector3(10,4.0,11.0)
 			var center := at+Vector3(side*(14.8+3.0*(i%2)),0,z-2.0)

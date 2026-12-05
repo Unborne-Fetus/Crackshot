@@ -49,13 +49,17 @@ var _draw_slot := -1
 var _riding := false
 var _has_kit := false
 var _gear_drag: Callable
+var _optics: Callable
+var _optics_zoom: Callable
 
 static func detect() -> bool:
 	if OS.has_feature("web"):
 		return bool(JavaScriptBridge.eval(DEVICE_PROBE))
 	return OS.has_feature("android") or OS.has_feature("ios") or OS.has_feature("mobile")
 
-func setup(actor: Node,menu: Callable,atlas: Callable,arsenal: Node=null,gear_drag: Callable=Callable()) -> void:
+func setup(actor: Node,menu: Callable,atlas: Callable,arsenal: Node=null,gear_drag: Callable=Callable(),optics: Callable=Callable(),optics_zoom: Callable=Callable()) -> void:
+	_optics = optics
+	_optics_zoom = optics_zoom
 	_actor = actor
 	_gear_drag = gear_drag
 	_arsenal = arsenal
@@ -144,6 +148,8 @@ func _layout() -> void:
 	_regions.clear()
 	_region(&"pause","Ⅱ",Vector2(far-u*.45,inset+u*.38),u*.36)
 	_region(&"atlas","MAP",Vector2(far-u*1.34,inset+u*.38),u*.36)
+	if _optics.is_valid():
+		_region(&"binoculars","OPTICS",Vector2(far-u*2.27,inset+u*.38),u*.37)
 	_region(&"close_map","CLOSE",Vector2(far-u*.61,inset+u*.47),u*.45)
 	_region(&"sprint","RUN",Vector2(inset+u*.51,base-u*2.75),r)
 	_region(&"dash","DASH",Vector2(inset+u*1.51,base-u*2.75),r)
@@ -158,7 +164,7 @@ func _layout() -> void:
 	_region(&"special","SUPER",Vector2(far-u*2.44,base-u*1.40),r)
 	_region(&"jump","JUMP",Vector2(far-u*.51,base-u*.51),r)
 	_region(&"crouch","SLIDE",Vector2(far-u*1.52,base-u*.51),r)
-	_region(&"energy_shield","SHIELD",Vector2(far-u*3.48,base-u*1.40),r)
+	_region(&"field_utility","TOOLS",Vector2(far-u*3.48,base-u*1.40),r)
 	_region(&"dispatch_relay","USE",Vector2(inset+u*2.46,base-u*.44),u*.36)
 	_region(&"cycle_zoom","ZOOM",Vector2(far-u*.49,base-u*3.95),u*.38)
 	_surface.queue_redraw()
@@ -186,11 +192,11 @@ func _region_allowed(key: StringName) -> bool:
 	if key==&"cycle_zoom":
 		return _has_scope() and not _riding
 	if _riding:
-		return key in [&"pause",&"atlas",&"reward_use",&"dispatch_relay",&"energy_shield"]
+		return key in [&"pause",&"atlas",&"reward_use",&"dispatch_relay",&"sprint"]
 	return true
 
 func _has_scope() -> bool:
-	return is_instance_valid(_arsenal) and int(_arsenal.get("slot"))==3
+	return is_instance_valid(_arsenal) and (int(_arsenal.get("slot"))==3 or bool(_arsenal.get("observing")))
 
 func _input(event: InputEvent) -> void:
 	if not (_gameplay or _map):
@@ -223,7 +229,7 @@ func button_touch(id: int,p: Vector2,down: bool,canceled: bool=false) -> bool:
 			_move_stick(Vector2.ZERO)
 		elif key==&"look":
 			_look_id = -1
-		elif key not in [&"pause",&"atlas",&"close_map",&"cycle_weapon"] and not _captured.values().has(key):
+		elif key not in [&"pause",&"atlas",&"close_map",&"cycle_weapon",&"binoculars"] and not _captured.values().has(key):
 			_press(key,false)
 		_surface.queue_redraw()
 		return true
@@ -252,6 +258,13 @@ func button_touch(id: int,p: Vector2,down: bool,canceled: bool=false) -> bool:
 		&"atlas":
 			if _atlas.is_valid():
 				_atlas.call()
+		&"binoculars":
+			_optics.call()
+		&"cycle_zoom":
+			if _optics_zoom.is_valid():
+				_optics_zoom.call()
+			else:
+				_press(key,true)
 		&"cycle_weapon":
 			var current := int(_arsenal.get("slot")) if is_instance_valid(_arsenal) else _next_slot
 			_next_slot = posmod(current+1,SELECT.size())
@@ -266,7 +279,7 @@ func button_touch(id: int,p: Vector2,down: bool,canceled: bool=false) -> bool:
 func drag_touch(id: int,p: Vector2,relative: Vector2) -> bool:
 	if not _gameplay:
 		return false
-	if _captured.get(id,&"")==&"reward_cycle" and _gear_drag.is_valid():
+	if _captured.get(id,&"")in [&"reward_cycle",&"field_utility"] and _gear_drag.is_valid():
 		_gear_drag.call(relative)
 		return true
 	if id==_stick_id:
@@ -356,7 +369,7 @@ func _draw_key(surface: Control,key: StringName) -> void:
 	var item: Array = _regions[key]
 	var center: Vector2 = item[0]
 	var radius: float = item[1]
-	var label: String = "OFF" if key==&"reward_use" and _riding else item[2]
+	var label: String = "OFF" if key==&"reward_use" and _riding else ("BOOST" if key==&"sprint" and _riding else item[2])
 	var marked := _captured.values().has(key)
 	var accent := AMBER if key==&"fire" or key==&"grenade" else MINT
 	surface.draw_circle(center,radius,PRESS if marked else GLASS,true,-1.0,true)
