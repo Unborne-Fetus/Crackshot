@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 203 (v0.203.0)
+
+- Preserve the 6.3 m headroom requirement while correcting a floating-point boundary assertion; independently ray-test real ceiling clearance on both Museum levels. Web v199 passed fauna, 55-face material and 128-model gallery regressions before reaching this assertion.
+- Add a five-category color-linked miniature map legend on the near table rim. Keep the terrain and routes unobstructed; add bounds and legend consistency checks. CI pending.
+
 ## Field Test 202 (v0.202.0)
 
 - Replace the live electric cleaning brush with a hand-held spray bottle, animated trigger and bounded contact-directed mist. Retain the gravity-draped cloth, validated cleaning surfaces, restoration progress and sleeve fitting.

@@ -35,6 +35,8 @@ const MAP_ROUTE_STEP := 42.0
 const MAP_ROUTE_WIDTH := .010
 const MAP_ROUTE_CLEARANCE := .009
 const MAP_MAX_ROUTE_STEPS := 4600
+const MAP_SITE_COLORS := [Color("#9aa4b3"),Color("#d4ad75"),Color("#9b8bce"),Color("#769bb6"),Color("#e85d57")]
+const MAP_SITE_LEGEND := ["OUTPOST","SETTLEMENT","ANOMALY","MERIDIAN","COMPLETED"]
 const CASE_COLORS := [Color("#63c0d6"),Color("#e8a378"),Color("#88deb3"),Color("#b5b1de"),Color("#e9c486")]
 var _factory: CanvasLayer
 var _distant: MeshLibrary
@@ -336,6 +338,12 @@ func _build_basin_table(steel: Material, shell: Material, brass: Material) -> vo
 		letter.name="BasinCompass"+String(cardinal[0])
 		letter.rotation.x=-PI*.5
 		SignFit.fit(letter,Vector2(.12,.12))
+	# Label five miniature categories on the near vertical table rim;
+	# keep the relief and walking space unobstructed.
+	for i in MAP_SITE_LEGEND.size():
+		var caption := _cloth_label(MAP_SITE_LEGEND[i],Vector3((float(i)-2.0)*.63,.99,1.628),MAP_SITE_COLORS[i].lightened(.23),.0025,5.)
+		caption.name="BasinMapLegend%d"%i
+		SignFit.fit(caption,Vector2(.59,.10))
 	if not is_instance_valid(terrain_source):
 		return
 	# One bounded, indexed relief of the playable Basin, not a second
@@ -462,7 +470,7 @@ func _build_basin_sites(side_m: float,elevations: PackedFloat32Array,low: float,
 				_map_site_box(groups[3],center+Vector3(0,0,.025),Vector3(.056,.049,.089))
 				for side: float in [-1.,1.]:
 					_map_site_box(groups[3],center+Vector3(side*.065,0,.023),Vector3(.022,.023,.062))
-	var colors := [Color("#9aa4b3"),Color("#d4ad75"),Color("#9b8bce"),Color("#769bb6"),Color("#e85d57")]
+	var colors := MAP_SITE_COLORS
 	var holder := Node3D.new()
 	holder.name="BasinSiteMiniatures"
 	holder.set_meta(&"survey_positions",locations)

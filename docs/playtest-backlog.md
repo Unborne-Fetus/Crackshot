@@ -282,3 +282,8 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 
 - v184 `66e85c8f72bd73e4e06a3ff858b5dfa8`: live brush replaced by cosmetic spray bottle and mist; cloth retains existing deformation. Full runtime verification pending.
 - v165 `d1c0aa02c58ba88427e85df9d6d230be`: add two physical access points in Atrium, interact to load museum and return to original hub position. Museum rooms remain isolated loaded interiors, not a seamless attached wing. Menu shortcuts preserved. Mirrors and broader display reports remain open.
+
+### Field Test 203 — infrastructure test precision and map legend
+
+- Web v199 passed the former fauna regression and full 128-model gallery test (5,329 terrain vertices, 4,047 route segments), then failed the headroom test. The geometry specifies 6.3 m both floors; binary subtraction 12.9−6.6 is slightly below 6.3. Use approximate equality to the same required dimension and add physical upward ray checks with 5 mm measurement tolerance. No geometry or movement changes.
+- v188 map model/completed marker reports `e9306ee2da14b0f1d3a5caaf5c6414b8` and `acdfcbb30857641d55589ab84488f347`: add five color-linked miniature legend captions on the near rim, using shared category colors and font fitting. Preserve concurrent v202 spray/portal changes. Runtime tests pending.

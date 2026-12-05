@@ -29,7 +29,7 @@ func _run() -> void:
 		var area: Vector2 = label.get_meta(&"sign_safe_area")
 		var extent: Vector2 = Upper.SignFit.dimensions(label)
 		_check(extent.x<=area.x+.001 and extent.y<=area.y+.001,"ladder direction sign fits: "+label_name)
-	_check(is_equal_approx(Upper.HEIGHT,Room.ROOF+.30) and Upper.CEILING-Upper.HEIGHT>=6.3 and Room.ROOF>=6.3,"both floors have matching extra headroom")
+	_check(is_equal_approx(Upper.HEIGHT,Room.ROOF+.30) and is_equal_approx(Upper.CEILING-Upper.HEIGHT,6.3) and is_equal_approx(Room.ROOF,6.3),"both floors have matching 6.3 m extra headroom")
 	var marker := room.get_node("CentralInfrastructureLadder") as Marker3D
 	var far_marker := room.get_node("InfrastructureLadder") as Marker3D
 	_check(marker.position.z<10.0 and far_marker.position.z>marker.position.z+20.0,
@@ -52,6 +52,13 @@ func _run() -> void:
 			"on the upper deck the real specimen can be inspected")
 	_check(count==52,"all 52 infrastructure specimens are on the upper deck")
 	var space := room.get_world_3d().direct_space_state
+	# Independently check the physical roof collision on both levels.
+	# Sample the clear central landing, away from plinths and shafts.
+	for level: int in [0,1]:
+		var floor_y := Upper.HEIGHT if level==1 else 0.0
+		var sample := room.to_global(Vector3(0,floor_y,Room.HALF_WIDTH+.65))
+		var roof_hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(sample+Vector3.UP*.15,sample+Vector3.UP*7.0,1,[actor.get_rid()]))
+		_check(not roof_hit.is_empty() and absf(roof_hit.position.y-sample.y-6.3)<.005,"physical ceiling preserves 6.3 m headroom on floor %d"%level)
 	var at := marker.global_position+Vector3(0,Upper.HEIGHT,-1.74)
 	var deck_hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(at+Vector3.UP*.24,at-Vector3.UP*.24,1))
 	_check(deck_hit.get("collider")!=null and deck_hit.collider.name==&"CentralAccessDeckBody" and absf(deck_hit.position.y-at.y)<.015,

@@ -61,6 +61,12 @@ func _run() -> void:
 	assert(sites.get_node("CompletedOutposts").multimesh.instance_count==3,"only the completed outpost receives one three-piece map icon")
 	for cardinal: String in ["N","S","W","E"]:
 		assert(room.has_node("BasinCompass"+cardinal))
+	for i in Room.MAP_SITE_LEGEND.size():
+		var legend := room.get_node("BasinMapLegend%d"%i) as Label3D
+		var area: Vector2 = legend.get_meta(&"sign_safe_area")
+		var extent: Vector2 = Room.SignFit.dimensions(legend)
+		assert(legend.text==Room.MAP_SITE_LEGEND[i] and legend.modulate==Room.MAP_SITE_COLORS[i].lightened(.23))
+		assert(extent.x<=area.x+.001 and extent.y<=area.y+.001 and legend.position.z>Room.MODEL_SPAN*.5,"legend fits the table rim and leaves the survey uncovered")
 	world_before._defeated.erase("%d:0"%[world_before.COMMANDER_ID+completed_site])
 	var survey_positions: Array = sites.get_meta(&"survey_positions")
 	assert(survey_positions.size()==world.POIS.size())
