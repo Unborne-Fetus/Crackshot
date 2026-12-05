@@ -2,6 +2,11 @@ extends SceneTree
 const Arena := preload("res://scripts/arena.gd")
 const Book := preload("res://scripts/surface_catalog.gd")
 const OUT := "res://build/meridian-steel-finishes/"
+# Witness the real rear wall beside the south passage. The old view aimed
+# into the Skyway lift shaft; its sign, glass, and cabin are not the steel
+# panels this test claims to inspect.
+const BRUSHED_EYE := Vector3(-5.1,14.2,-12.0)
+const BRUSHED_WALL := Vector3(-8.46,15.95,-19.60)
 var fails := 0
 
 func _initialize() -> void:
@@ -41,6 +46,18 @@ func _run() -> void:
 			and mat.get_shader_parameter(&"station_finish_detail")==true
 			and int(finish.z)==i+1,"each actual group receives its own treatment on one alloy")
 	_check(base._materials[&"ramp"].get_shader_parameter(&"station_finish_detail")!=true,"outdoor ramp finish unchanged")
+	# Test that the intended focus really is an unobstructed structural wall,
+	# not an untreated window, void, or elevator fixture.
+	await physics_frame
+	var brush_ray := PhysicsRayQueryParameters3D.create(base.to_global(BRUSHED_EYE),
+		base.to_global(BRUSHED_WALL)+base.global_basis*Vector3(0.0,0.0,-.8),1)
+	var brush_hit := base.get_world_3d().direct_space_state.intersect_ray(brush_ray)
+	var brush_collider := brush_hit.get("collider") as CollisionObject3D
+	var brush_shape: Node = null
+	if brush_collider!=null:
+		brush_shape = brush_collider.shape_owner_get_owner(brush_collider.shape_find_owner(int(brush_hit.shape))) as Node
+	_check(brush_shape!=null and brush_shape.get_meta(&"hub_polish_kind",&"") == &"wall",
+		"brushed witness focuses a real uninterrupted steel wall")
 	if render and fails==0:
 		var camera := Camera3D.new()
 		camera.fov = 59.0
@@ -49,7 +66,7 @@ func _run() -> void:
 		camera.make_current()
 		for shot: Array in [
 			["01-machined-deck",Vector3(8.8,10.4,-8.9),Vector3(1.7,9.1,5.9)],
-			["02-brushed-wall-and-rails",Vector3(8.5,13.2,-13.8),Vector3(13.4,13.45,-19.6)],
+			["02-brushed-wall-and-rails",BRUSHED_EYE,BRUSHED_WALL],
 			["03-honed-canopy",Vector3(3.2,13.6,-8.5),Vector3(4.8,18.5,-12.6)]]:
 			camera.position = base.to_global(shot[1])
 			camera.look_at(base.to_global(shot[2]))
@@ -68,7 +85,9 @@ func _run() -> void:
 					var d := absf(a.r-b.r)+absf(a.g-b.g)+absf(a.b-b.b)
 					altered += int(d>.027)
 					stable += int(d<.005)
-			_check(altered>100 and stable>500,String(shot[0])+" visible changes and local control: "+str(altered)+", "+str(stable))
+			var coverage := "%s visible changes and local control: %d, %d" % [shot[0],altered,stable]
+			print("MERIDIAN FINISH WITNESS: ",coverage)
+			_check(altered>100 and stable>500,coverage)
 			_check(before.save_png(OUT+shot[0]+"-before.png")==OK and after.save_png(OUT+shot[0]+"-after.png")==OK,"save real before and after pair")
 		camera.free()
 	arena.free()
