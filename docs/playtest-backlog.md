@@ -350,3 +350,7 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 ### Field Test 218 — banked neckline continuity
 
 - v215 `fe14e294b2042757128eb15ef28d919c`: marked frame shows a gap at the seated neckline while tilted. Replace the old .24 m connector cap with exact collar-to-helmet fitting plus .026 m overlap at each endpoint. Verify actual world-space endpoint continuity across the replay and four bank poses. No movement or view changes. Exact visual/runtime validation pending.
+
+### Field Test 219 — weather continuity and renderer verification
+
+- Follow-up to `7cfd16778eead90bae0d70a2b6362484`: use stable world-aligned wrap for rain centers rather than shifting the entire pattern on camera-grid recenter. Quantize speeds to continuous 1200 s clock wrap, fade volume edges, add fixed-camera visible/moving/frozen/indoor pixel checks to Windows and web render CI. Runtime pending. No wet surfaces/audio yet.

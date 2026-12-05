@@ -24,7 +24,7 @@ func _build() -> void:
 	for i in count:
 		var at := Vector3(rng.randf_range(-24.,24.),0.,rng.randf_range(-24.,24.))
 		var start := rng.randf_range(0.,HEIGHT)
-		var speed := rng.randf_range(9.,15.)
+		var speed := HEIGHT*float(rng.randi_range(600,1000))/1200.0 # continuous at phase wrap
 		var size := rng.randf_range(.21,.52)
 		var width := rng.randf_range(.012,.025)
 		var ink := Color(.70,.81,.95,rng.randf_range(.30,.72))
@@ -34,6 +34,7 @@ func _build() -> void:
 			var down := Vector3(.038,-size,.018)
 			var points := [at-side,at+side,at+down+side,at+down-side]
 			for corner in [0,1,2,0,2,3]:
+				mesh.set_uv(Vector2(at.x,at.z))
 				mesh.set_uv2(Vector2(start,speed))
 				mesh.set_color(ink)
 				mesh.add_vertex(points[corner])
@@ -64,5 +65,6 @@ func tick(delta: float, eye: Vector3, clock: float, outside: bool, song: bool, f
 	global_position=Vector3(floor(eye.x/8.)*8.,floor(eye.y/4.)*4.-4.,floor(eye.z/8.)*8.)
 	phase=fposmod(phase+maxf(delta,0.0),1200.0)
 	_material.set_shader_parameter(&"rain_phase",phase)
+	_material.set_shader_parameter(&"rain_origin",Vector3(fposmod(global_position.x,48.),fposmod(global_position.y,HEIGHT),fposmod(global_position.z,48.)))
 	_material.set_shader_parameter(&"rain_intensity",intensity)
 	show()
