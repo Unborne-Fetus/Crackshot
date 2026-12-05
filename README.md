@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 222 (v0.222.0)
+
+- Add an original procedural rainfall bed using one lazily created effects-bus voice and a short, incrementally synthesized seamless loop. Gain follows precipitation; radio-triggered rain is attenuated under music, the report editor pauses it, and clear/indoor states stop playback. No music asset changes. Extend weather and radio regressions. Runtime pending.
+
 ## Field Test 221 (v0.221.0)
 
 - Repair the stale flat-slide regression's timing: verify the initial entry burst at six physics frames and the subsequent deceleration at 25. Retain no-input braking, ramp and release coverage. No movement constants or implementation changed.

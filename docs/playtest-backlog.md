@@ -361,3 +361,7 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 
 - Web v218 `47568422349` failed the flat-slide entry-burst assertion at 25 physics ticks. The existing 1.5 m/s entry increment and 6.2 m/s² flat brake imply an above-sprint interval of about 14.5 ticks at 60 Hz. Assert the burst at six ticks, then assert decay below sprint at 25 ticks, keeping coast and slope tests. No gameplay changes. Runtime confirmation pending.
 - v215 `7cb3ed2f45fe68bceff2ad8fc5644436` repeats the approved reflection model request addressed by the prepared imported head/drape patch.
+
+### Field Test 222 — original rainfall ambience
+
+- Follow-up to `7cfd16778eead90bae0d70a2b6362484`: add one SFX voice with a deterministic 3-second filtered-noise and droplet bed, generated in bounded 4096-sample slices. Crossfade loop boundary, scale by actual rain intensity, attenuate 9 dB under the radio-triggered weather, pause for reports, stop indoors/clear, reuse stream after resuming rain. No existing recordings or music modified. Added sound state and resource assertions. Actual audio and CI verification pending; wet surfaces remain open.

@@ -61,7 +61,7 @@ func _run() -> void:
 	print("BASIN RAIN PIXELS: visible=%d moving=%d frozen=%d indoors=%d"%[count,moving,paused,indoor])
 	check(count>=12 and moving>=12,"visible rain moves on the real renderer")
 	check(paused<=2 and indoor<=2,"paused image stays still and indoor rain disappears")
-	check(weather.get_child_count()==1,"rain reuses a single mesh")
+	check(weather.find_children("*","MeshInstance3D",true,false).size()==1,"rain reuses a single mesh")
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT))
 	for entry: Array in [["01-clear",clear],["02-rain",rain],["03-motion",moved]]:
 		check(entry[1].save_png(OUT+entry[0]+".png")==OK,"render evidence saved")

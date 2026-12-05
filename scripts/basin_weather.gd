@@ -1,5 +1,6 @@
 extends Node3D
-## One bounded visual batch. No collision, traction, damage, audio or save changes.
+## One bounded visual batch and one original ambient rain voice.
+## No collision, traction, damage, or save changes.
 const RAIN_SHADER := preload("res://shaders/basin_rain.gdshader")
 const HEIGHT := 18.0
 const DESKTOP_DROPS := 420
@@ -8,6 +9,10 @@ var _batch: MeshInstance3D
 var _material: ShaderMaterial
 var intensity := 0.0
 var phase := 0.0
+var _rain_voice: AudioStreamPlayer
+var _rain_bake: RainBake
+const RAIN_VOLUME_DB := -25.0
+const RAIN_MUSIC_ATTENUATION_DB := 9.0
 
 static func natural_intensity(clock: float) -> float:
 	var cycle := fposmod(clock,1200.0)/1200.0
@@ -50,14 +55,18 @@ func _build() -> void:
 
 func tick(delta: float, eye: Vector3, clock: float, outside: bool, song: bool, frozen: bool=false) -> void:
 	if frozen:
+		if is_instance_valid(_rain_voice):
+			_rain_voice.stream_paused=true
 		return
 	if not outside:
 		intensity=0.0
+		_stop_rain_audio()
 		hide()
 		return
 	var target := 1.0 if song else natural_intensity(clock)
 	intensity=move_toward(intensity,target,maxf(delta,0.0)*.65)
 	if intensity<=.001:
+		_stop_rain_audio()
 		hide()
 		return
 	if not is_instance_valid(_batch):
@@ -67,4 +76,82 @@ func tick(delta: float, eye: Vector3, clock: float, outside: bool, song: bool, f
 	_material.set_shader_parameter(&"rain_phase",phase)
 	_material.set_shader_parameter(&"rain_origin",Vector3(fposmod(global_position.x,48.),fposmod(global_position.y,HEIGHT),fposmod(global_position.z,48.)))
 	_material.set_shader_parameter(&"rain_intensity",intensity)
+	_update_rain_audio(song)
 	show()
+
+func _stop_rain_audio() -> void:
+	if is_instance_valid(_rain_voice):
+		_rain_voice.stop()
+		_rain_voice.stream_paused=false
+		_rain_voice.volume_db=-60.0
+
+func _update_rain_audio(song: bool) -> void:
+	if not is_instance_valid(_rain_voice):
+		_rain_voice=AudioStreamPlayer.new()
+		_rain_voice.name="BasinRainAudio"
+		_rain_voice.bus=&"SFX"
+		_rain_voice.volume_db=-60.0
+		add_child(_rain_voice)
+		_rain_bake=RainBake.new()
+	if _rain_voice.stream==null and _rain_bake!=null:
+		if _rain_bake.advance(4096):
+			_rain_voice.stream=_rain_bake.clip()
+			_rain_bake=null
+	if _rain_voice.stream!=null:
+		if not _rain_voice.playing:
+			_rain_voice.play()
+		_rain_voice.stream_paused=false
+		_rain_voice.volume_db=RAIN_VOLUME_DB+linear_to_db(maxf(.001,intensity))-(RAIN_MUSIC_ATTENUATION_DB if song else 0.0)
+
+## Original, deterministic filtered noise and short irregular droplet taps.
+## Generate in bounded slices; never load or reproduce a music recording.
+class RainBake extends RefCounted:
+	const RATE := 12000
+	const COUNT := RATE*3
+	const OVERLAP := 1200
+	var rng := RandomNumberGenerator.new()
+	var samples := PackedFloat32Array()
+	var pcm := PackedByteArray()
+	var generated := 0
+	var encoded := 0
+	var low := 0.0
+	var mid := 0.0
+	var tap := 0.0
+	var tap_tone := 0.0
+
+	func _init() -> void:
+		rng.seed=920347
+		samples.resize(COUNT+OVERLAP)
+		pcm.resize(COUNT*2)
+
+	func advance(budget: int) -> bool:
+		var take := mini(budget,samples.size()-generated)
+		for i in range(generated,generated+take):
+			var raw := rng.randf_range(-1.0,1.0)
+			low=lerpf(low,raw,.035)
+			mid=lerpf(mid,raw,.31)
+			if rng.randf()<.007:
+				tap=rng.randf_range(.10,.34)
+				tap_tone=rng.randf_range(.20,.82)
+			var patter := tap*(raw*.65+sin(float(i)*tap_tone)*.35)
+			tap*=.955
+			samples[i]=clampf((mid-low)*.48+(raw-mid)*.16+low*.18+patter,-.7,.7)
+		generated+=take
+		var encode := mini(budget-take,COUNT-encoded)
+		for i in range(encoded,encoded+encode):
+			var value := samples[i]
+			if i<OVERLAP:
+				value=lerpf(samples[COUNT+i],value,smoothstep(0.,float(OVERLAP),float(i)))
+			pcm.encode_s16(i*2,roundi(value*32767.))
+		encoded+=encode
+		return encoded==COUNT
+
+	func clip() -> AudioStreamWAV:
+		var stream := AudioStreamWAV.new()
+		stream.format=AudioStreamWAV.FORMAT_16_BITS
+		stream.mix_rate=RATE
+		stream.loop_mode=AudioStreamWAV.LOOP_FORWARD
+		stream.loop_begin=0
+		stream.loop_end=COUNT
+		stream.data=pcm
+		return stream

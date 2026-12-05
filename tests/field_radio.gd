@@ -37,14 +37,23 @@ func _run() -> void:
 	var weather: Node3D = game._basin_weather
 	check(is_zero_approx(weather.natural_intensity(0.)) and weather.natural_intensity(384.)>.6,"natural weather includes clear periods and showers")
 	weather.tick(2.,Vector3.ZERO,0.,true,true)
-	check(weather.visible and is_equal_approx(weather.intensity,1.) and weather.get_child_count()==1,"radio override starts a single visual rain batch")
+	check(weather.visible and is_equal_approx(weather.intensity,1.) and weather.find_children("*","MeshInstance3D",true,false).size()==1,"radio override starts a single visual rain batch")
+	for i in 20:
+		weather.tick(.016,Vector3.ZERO,0.,true,true)
+	var rain_voice: AudioStreamPlayer = weather._rain_voice
+	check(is_instance_valid(rain_voice) and rain_voice.stream is AudioStreamWAV and rain_voice.stream.loop_mode==AudioStreamWAV.LOOP_FORWARD,"rain synthesizes a bounded seamless original loop")
+	check(rain_voice.bus==&"SFX" and is_equal_approx(rain_voice.volume_db,weather.RAIN_VOLUME_DB-weather.RAIN_MUSIC_ATTENUATION_DB),"rain uses effects volume and yields to music")
+	check(weather.find_children("*","AudioStreamPlayer",true,false).size()==1,"rain reuses one voice")
 	var before_phase: float = weather.phase
 	weather.tick(.5,Vector3.ZERO,0.,true,false,true)
-	check(weather.phase==before_phase and weather.intensity==1.,"report editor freezes weather pose")
+	check(weather.phase==before_phase and weather.intensity==1. and rain_voice.stream_paused,"report editor freezes weather and pauses rain audio")
 	weather.tick(2.,Vector3.ZERO,0.,true,false)
-	check(not weather.visible and is_zero_approx(weather.intensity),"clear weather returns after track ends")
+	check(not weather.visible and is_zero_approx(weather.intensity) and not rain_voice.playing,"clear weather returns and rain audio stops after track ends")
 	weather.tick(2.,Vector3.ZERO,384.,false,true)
-	check(not weather.visible,"rain remains excluded indoors")
+	check(not weather.visible and not rain_voice.playing,"rain remains excluded indoors")
+	weather.tick(2.,Vector3.ZERO,384.,true,false)
+	check(weather._rain_voice==rain_voice and is_equal_approx(rain_voice.volume_db,weather.RAIN_VOLUME_DB+linear_to_db(weather.intensity)),"natural shower reuses original audio at weather gain")
+	weather.tick(0.,Vector3.ZERO,384.,false,false)
 	check(not radio.rain_requested(),"unplayed station cannot trigger rain")
 	check(not radio.playing and not radio.tuned and not radio.autoplay and radio.stream==null and radio._crackle==null,"front menu never loads or starts any audio")
 	check(radio.playback_type==AudioServer.PLAYBACK_TYPE_STREAM,"the compressed master is streamed to the mixer")
