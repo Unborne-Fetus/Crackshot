@@ -31,15 +31,15 @@ func _run() -> void:
 		count += batch.multimesh.instance_count
 		expect(batch.multimesh.use_custom_data and batch.multimesh.mesh.material.get_shader_parameter(&"surface_instanced_id")==true,
 			"atlas and collider IDs are selected together")
-	expect(count==135,"twenty-five relief faces replace their flat atlas representations")
+	expect(count==125,"thirty-five relief faces replace their flat atlas representations")
 	var detail := room.get_node("MasonryDetail") as MeshInstance3D
 	expect(detail!=null and detail.mesh.get_surface_count()==1 and detail.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
-		"twenty-five relief faces share a single non-shadow-casting mesh surface")
+		"thirty-five relief faces share a single non-shadow-casting mesh surface")
 	var geometry := detail.mesh.surface_get_arrays(0)
 	var vertices: PackedVector3Array = geometry[Mesh.ARRAY_VERTEX]
 	var normals: PackedVector3Array = geometry[Mesh.ARRAY_NORMAL]
 	var indices: PackedInt32Array = geometry[Mesh.ARRAY_INDEX]
-	expect(indices.size()>50000 and indices.size()<105000 and vertices.size()<indices.size() and vertices.size()==normals.size(),
+	expect(indices.size()>50000 and indices.size()<145000 and vertices.size()<indices.size() and vertices.size()==normals.size(),
 		"shared indexed mesh, with hard limit on both world geometry and collision budget")
 	var relief_faces := 0
 	for sample: Dictionary in room._stations:
@@ -66,7 +66,7 @@ func _run() -> void:
 				if floor_face and absf(depth-joint_depth)<.001:
 					expect(vertices[j].y>.008,"floor grout stays clear of underlying walkway geometry")
 			expect(recessed>50 and beveled>50,"recessed joints and bevel geometry for %s %s" % [sample.key,"floor" if floor_face else "wall"])
-	expect(relief_faces==25,"all twenty-five relief faces are checked individually")
+	expect(relief_faces==35,"all thirty-five relief faces are checked individually")
 	for side: float in [-1.,1.]:
 		expect(room.get_node_or_null("BankAisleGuide"+str(int(side))) is MeshInstance3D,"continuous visible aisle guide")
 		for offset: float in [-.24,0.,.24]:
@@ -164,5 +164,5 @@ func _run() -> void:
 	room.queue_free()
 	await process_frame
 	if errors==0:
-		print("CRACKSHOT SURFACE WORKSHOP PASS: 80 actual floor, wall, and summit contacts; enclosed shell, four atlas batches and twenty-five true relief faces")
+		print("CRACKSHOT SURFACE WORKSHOP PASS: 80 actual floor, wall, and summit contacts; enclosed shell, four atlas batches and thirty-five true relief faces")
 	quit(1 if errors>0 else 0)

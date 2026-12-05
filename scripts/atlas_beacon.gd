@@ -4,6 +4,7 @@ extends MeshInstance3D
 const BEAM := preload("res://shaders/atlas_beacon.gdshader")
 const ARRIVAL_RADIUS := 10.0
 const HEIGHT_MULTIPLIER := 5.0
+const FAR_CORE_MAX := 62.0
 var _pin := Vector2.INF
 var _anchor := Vector3.ZERO
 
@@ -17,6 +18,10 @@ func _ready() -> void:
 	material_override = glow
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	hide()
+
+func beyond_clip(eyes: Vector3,far_clip: float) -> bool:
+	# Horizontal separation is a conservative lower bound on viewing range.
+	return visible and Vector2(eyes.x-_anchor.x,eyes.z-_anchor.z).length()>far_clip
 
 func update_pin(world: Node3D, pin: Vector2, feet: Vector3, eyes: Vector3, allowed: bool) -> void:
 	if not allowed or not pin.is_finite():
@@ -47,6 +52,9 @@ func update_pin(world: Node3D, pin: Vector2, feet: Vector3, eyes: Vector3, allow
 	# Keep the core readable at map scale without turning nearby pins into
 	# huge walls of light. Position always stays anchored to real terrain.
 	var diameter := clampf(distance*.012,1.65,28.0)
+	# Far pins retain a few pixels of apparent width instead of shrinking
+	# to a nearly invisible single column at the highest render distance.
+	diameter=maxf(diameter,minf(FAR_CORE_MAX,distance*.009))
 	var height := HEIGHT_MULTIPLIER*clampf(145.0+distance*.095,155.0,420.0)
 	var bearing := Vector2(eyes.x-_anchor.x,eyes.z-_anchor.z)
 	if bearing.length_squared()>.01:

@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 182 (v0.182.0)
+
+- Add ten physical relief faces for cinder block, streaked slabs, terrazzo, chipped enamel, knotty timber and charred timber. Thirty-five relief faces share one indexed mesh, with a distinct enamel material class and unchanged physical contact planes.
+- Increase forward museum inspection range from 26 to 39 metres with a tighter distant focus requirement, preserving the eight-detail budget. Fit remaining section headings.
+- Preserve visible beacon width at long range and show a distant-pin indicator beyond the camera clip. The real beacon remains anchored and occluded by terrain; no global render-distance override.
+
 ## Field Test 181 (v0.181.0)
 
 - Restore Web regression compilation by using the typed physical sign helper directly. Explicitly cast palette-rebake source to ArrayMesh.

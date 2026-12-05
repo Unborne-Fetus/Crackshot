@@ -42,11 +42,13 @@ func _run() -> void:
 		and is_equal_approx(beam.global_position.y-beam.scale.y*.5,floor_y+.08),
 		"the beam's vertical foot projects onto actual mapped terrain")
 	_test(beam.scale.x<3.0 and beam.scale.y>=775.0 and beam.scale.y<=2100.0,"nearby beam stays slender and extends overhead")
+	_test(not beam.beyond_clip(game.player.camera.global_position,1760.0),"near beacon is inside even the performance clip")
 	var first_scale := beam.scale
 	game.player.global_position = world._world(at+Vector2(-1225.0,0),50.0)
 	game._update_atlas()
 	_test(beam.visible and beam.scale.y>first_scale.y and beam.scale.x>first_scale.x,
 		"the same quad grows modestly for far navigation")
+	_test(beam.beyond_clip(game.player.camera.global_position,1000.0),"out-of-range navigation state is reported without moving the terrain anchor")
 	game.current_range=Arena.RangeId.TUTORIAL
 	game._update_atlas()
 	_test(not beam.visible,"the beam stays hidden in facility rooms")

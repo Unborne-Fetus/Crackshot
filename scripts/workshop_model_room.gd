@@ -21,7 +21,7 @@ const ROOF := 6.3
 const ROW_SPACING := 4.8
 const CASE_REACH := 3.9
 const LOAD_RADIUS := 12.5
-const FACING_LOAD_RADIUS := 26.0
+const FACING_LOAD_RADIUS := 39.0
 const IMMEDIATE_SHELL := 4.0
 const DETAIL_FOCUS_MIN := .63
 const MAX_VISIBLE := 8
@@ -196,6 +196,7 @@ func build() -> void:
 		var section := _cloth_label(Gallery.GROUPS[group].to_upper(),_sections[group]+Vector3.UP*3.26,
 			CASE_COLORS[group],.010,15.0)
 		section.rotation.y = atan2(-axis.x,-axis.z)
+		SignFit.fit(section,Vector2(HALF_WIDTH*1.4,.40))
 	for id in _positions.size():
 		var row: Dictionary = _factory.catalog[id]
 		var base: Vector3 = _positions[id]
@@ -603,8 +604,10 @@ func update_case(world_position: Vector3, world_look: Vector3 = Vector3.ZERO) ->
 		var shell := (delta.abs()-_display_half_widths[id]).max(Vector2.ZERO).length()
 		var front := look.dot(delta.normalized())
 		var focus := smoothstep(DETAIL_FOCUS_MIN,.985,front)
-		if distance>=LOAD_RADIUS*LOAD_RADIUS and focus<.62:
-			continue
+		if distance>=LOAD_RADIUS*LOAD_RADIUS:
+			var required_focus := lerpf(.62,.90,smoothstep(26.0,FACING_LOAD_RADIUS,sqrt(distance)))
+			if focus<required_focus and shell>=IMMEDIATE_SHELL:
+				continue
 		var score := shell
 		if shell < IMMEDIATE_SHELL:
 			score -= FACING_LOAD_RADIUS

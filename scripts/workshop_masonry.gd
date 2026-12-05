@@ -7,7 +7,7 @@ const CATALOG := preload("res://scripts/surface_catalog.gd")
 const GRAIN_SHADER := preload("res://shaders/workshop_masonry.gdshader")
 
 const BRICKS := {
-	&"brick_fired": Color("#a65e41"), &"brick_mineral": Color("#a28a6d"), &"brick_sooted": Color("#776252")
+	&"brick_fired": Color("#a65e41"), &"brick_mineral": Color("#a28a6d"), &"brick_sooted": Color("#776252"), &"cinder_block": Color("#7c8381")
 }
 const COBBLES := {&"cobble_dry": Color("#8f8679"), &"cobble_mossed": Color("#7b8270")}
 # Three ceramic faces plus three distinct floor finishes. The fourth
@@ -22,7 +22,14 @@ const TIMBER := {
 	&"end_grain": Color(.59,.43,.28,.375),
 	&"parquet_diagonal": Color(.62,.40,.25,.375),
 	&"painted_wood": Color(.39,.49,.52,.375),
-	&"oiled_wood": Color(.43,.27,.16,.375)
+	&"oiled_wood": Color(.43,.27,.16,.375),
+	&"knotty_timber": Color(.47,.32,.19,.375),
+	&"charred_wood": Color(.24,.21,.19,.375)
+}
+const PANELS := {
+	&"streaked_slabs": Color(.48,.52,.53,.25),
+	&"terrazzo": Color(.66,.63,.54,.25),
+	&"chipped_enamel": Color(.49,.60,.63,.1875),
 }
 const RUBBER := {&"ribbed_rubber": Color(.25,.29,.30,.45)}
 const ROOFING := {
@@ -36,10 +43,10 @@ const WALL_DEPTH := .035
 const FLOOR_DEPTH := .025
 
 static func has_floor(key: StringName) -> bool:
-	return BRICKS.has(key) or COBBLES.has(key) or TILES.has(key) or TIMBER.has(key) or RUBBER.has(key)
+	return BRICKS.has(key) or COBBLES.has(key) or TILES.has(key) or (TIMBER.has(key) and key!=&"charred_wood") or RUBBER.has(key) or PANELS.has(key)
 
 static func has_wall(key: StringName) -> bool:
-	return BRICKS.has(key) or TILES.has(key) or ROOFING.has(key) or key in [&"painted_wood",&"oiled_wood"]
+	return BRICKS.has(key) or TILES.has(key) or ROOFING.has(key) or key in [&"painted_wood",&"oiled_wood",&"knotty_timber",&"charred_wood",&"streaked_slabs",&"chipped_enamel"]
 
 static func build(floors: Array[Dictionary], walls: Array[Dictionary], pad_size: Vector3, wall_size: Vector3) -> MeshInstance3D:
 	var out := SurfaceTool.new()
@@ -99,6 +106,9 @@ static func _base(out: SurfaceTool, plane: Transform3D, size: Vector2, thickness
 static func _bricks(out: SurfaceTool, plane: Transform3D, size: Vector2, key: StringName, joint_depth: float, ground: bool = false) -> void:
 	var cols := 7
 	var rows := 18 if ground else 15
+	if key==&"cinder_block":
+		cols=5
+		rows=10 if ground else 9
 	var unit := size/Vector2(cols,rows)
 	var inset := Vector2(.007,.009)
 	var base: Color = BRICKS[key]
@@ -169,9 +179,29 @@ static func _panel_finish(out: SurfaceTool,plane: Transform3D,size: Vector2,key:
 			cells=Vector2i(10,5)
 		elif key==&"parquet_diagonal":
 			cells=Vector2i(7,10)
+		elif key==&"knotty_timber":
+			cells=Vector2i(9,6)
+		elif key==&"charred_wood":
+			cells=Vector2i(8,7)
 		inset=Vector2(.006,.006)
 		stagger=key in [&"parquet_staggered",&"parquet_diagonal"]
 		bevel=.055
+	elif PANELS.has(key):
+		tint=PANELS[key]
+		match key:
+			&"streaked_slabs":
+				cells=Vector2i(5,10)
+				inset=Vector2(.011,.010)
+				stagger=true
+				bevel=.065
+			&"terrazzo":
+				cells=Vector2i(7,8)
+				inset=Vector2(.005,.005)
+				bevel=.045
+			&"chipped_enamel":
+				cells=Vector2i(7,8)
+				inset=Vector2(.009,.012)
+				bevel=.12
 	elif ROOFING.has(key):
 		tint=ROOFING[key]
 		cells=Vector2i(8,8) if key==&"slate_shingles" else (Vector2i(10,6) if key==&"terracotta_roof" else Vector2i(6,10))

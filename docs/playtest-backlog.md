@@ -175,3 +175,8 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 
 - Web 178 failed parsing tests/meridian_racetrack.gd:255. Use the typed SignFit preload and explicit Vector2. Keep regression gate and actual dimensions assertion. Explicit ArrayMesh source cast in palette rebake.
 - v148/v151 pickup/placement reports: prevent staging across walls or into another physical display, reject vertical view, fit held large specimen to display-scale dimensions, give explicit feedback when no clear surface. Staging remains temporary and single-specimen; no new collision on staged models. v151/v170 jukebox: repair same-zone selection after score-only playback, skip unnecessary bed start. v151 `ebdc6ce8` reduce low-frequency wind/gust components, no change to original score level; exact wave-mix preference remains open. Parked display mirror graphics Off respected directly. All tests pending CI.
+
+### Field Test 182 — material and distant navigation follow-up
+
+- v147/v148 material-relief requests: ten additional faces, six distinct existing catalog finishes. Cinder block uses larger masonry units, enamel uses a metallic finish class, slab and timber patterns retain bevels below the original contact planes. Terrazzo floor only and charred timber wall only. Thirty-five total faces; expanded indexed geometry budget explicitly checked.
+- v154 `aae29a9a`: extend forward detail selection to 39 m, retain focus threshold and eight-model cap. Not the requested tenfold general rendering distance. v155 `205e6fb9`: widen far beam core and indicate out-of-clip pin via existing navigation title. Actual world-space beam still respects camera far plane. Wider range report remains partial. Runtime confirmation pending.

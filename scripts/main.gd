@@ -1946,6 +1946,8 @@ func _update_atlas() -> void:
 		if player.motorcycle_active or Vector2(forward.x,forward.z).length_squared()<.01:
 			forward = -player.global_basis.z
 		hint = atlas.navigation_hint(player.global_position,forward,destination.is_empty())
+		if is_instance_valid(_atlas_beacon) and _atlas_beacon.beyond_clip(player.camera.global_position,player.camera.far):
+			destination += ("  /  " if not destination.is_empty() else "")+"DISTANT PIN"
 	if navigation_hint.text!=hint:
 		navigation_hint.text = hint
 	navigation_hint.visible = not hint.is_empty()
