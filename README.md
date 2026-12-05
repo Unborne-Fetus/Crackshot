@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 169 (v0.169.0)
+
+- Expand true geometry relief from seventeen to twenty-five floor/wall faces: oblique parquet, painted and oiled timber, slate, terracotta and photovoltaic panels. Preserve all original material IDs and flat physical contacts.
+- Mark both continuous material-gallery bypass aisles and add bank identification in both directions, with side-facing material-family signage.
+- Extend per-face bevel, index budget, and uninterrupted aisle regressions.
+
 ## Field Test 168 (v0.168.0)
 
 - Choose an installed radio track directly from the Options jukebox, including an Off selection. Paused menus queue the choice silently until gameplay resumes; existing shuffle and single-stream playback remain intact.

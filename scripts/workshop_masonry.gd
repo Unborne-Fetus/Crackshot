@@ -19,9 +19,17 @@ const TILES := {
 }
 const TIMBER := {
 	&"parquet_staggered": Color(.53,.34,.20,.375),
-	&"end_grain": Color(.59,.43,.28,.375)
+	&"end_grain": Color(.59,.43,.28,.375),
+	&"parquet_diagonal": Color(.62,.40,.25,.375),
+	&"painted_wood": Color(.39,.49,.52,.375),
+	&"oiled_wood": Color(.43,.27,.16,.375)
 }
 const RUBBER := {&"ribbed_rubber": Color(.25,.29,.30,.45)}
+const ROOFING := {
+	&"slate_shingles": Color(.33,.37,.44,.25),
+	&"terracotta_roof": Color(.63,.31,.20,.25),
+	&"solar_cell_grid": Color(.18,.31,.47,.125),
+}
 const WALL_DEPTH := .035
 # Pad tops sit 35 mm over the neutral deck. Keep every visible grout
 # face above that deck so the two horizontal surfaces cannot z-fight.
@@ -31,7 +39,7 @@ static func has_floor(key: StringName) -> bool:
 	return BRICKS.has(key) or COBBLES.has(key) or TILES.has(key) or TIMBER.has(key) or RUBBER.has(key)
 
 static func has_wall(key: StringName) -> bool:
-	return BRICKS.has(key) or TILES.has(key)
+	return BRICKS.has(key) or TILES.has(key) or ROOFING.has(key) or key in [&"painted_wood",&"oiled_wood"]
 
 static func build(floors: Array[Dictionary], walls: Array[Dictionary], pad_size: Vector3, wall_size: Vector3) -> MeshInstance3D:
 	var out := SurfaceTool.new()
@@ -155,9 +163,21 @@ static func _panel_finish(out: SurfaceTool,plane: Transform3D,size: Vector2,key:
 	elif TIMBER.has(key):
 		tint=TIMBER[key]
 		cells=Vector2i(12,8) if key==&"end_grain" else Vector2i(5,14)
+		if key==&"painted_wood":
+			cells=Vector2i(6,10)
+		elif key==&"oiled_wood":
+			cells=Vector2i(10,5)
+		elif key==&"parquet_diagonal":
+			cells=Vector2i(7,10)
 		inset=Vector2(.006,.006)
-		stagger=key==&"parquet_staggered"
+		stagger=key in [&"parquet_staggered",&"parquet_diagonal"]
 		bevel=.055
+	elif ROOFING.has(key):
+		tint=ROOFING[key]
+		cells=Vector2i(8,8) if key==&"slate_shingles" else (Vector2i(10,6) if key==&"terracotta_roof" else Vector2i(6,10))
+		stagger=key==&"slate_shingles"
+		bevel=.18 if key==&"terracotta_roof" else .08
+		inset=Vector2(.014,.010)
 	else:
 		tint=RUBBER[key]
 		cells=Vector2i(5,18)
@@ -178,7 +198,13 @@ static func _panel_finish(out: SurfaceTool,plane: Transform3D,size: Vector2,key:
 			var tone := random.randf_range(-.09,.09)
 			var paint := tint.lightened(tone) if tone>0. else tint.darkened(-tone)
 			paint.a=tint.a
-			_piece(out,plane,_rectangle(lo,hi),bevel,random.randf_range(-.006,-.001),paint,depth)
+			var poly := _rectangle(lo,hi)
+			if key==&"parquet_diagonal":
+				for vertex in poly.size():
+					poly[vertex].x+=poly[vertex].y*.21
+				poly=_clip(poly,Vector2.ZERO,Vector2.RIGHT,half.x)
+				poly=_clip(poly,Vector2.ZERO,Vector2.LEFT,half.x)
+			_piece(out,plane,poly,bevel,random.randf_range(-.006,-.001),paint,depth)
 	var joint := tint.darkened(.36)
 	joint.a=tint.a
 	return joint

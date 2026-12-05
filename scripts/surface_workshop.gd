@@ -19,6 +19,7 @@ const FIRST_Z := 20.44
 const PAD_SIZE := Vector3(3.18,.22,4.10)
 const WALL_SIZE := Vector3(3.18,3.45,1.25)
 const BANK_LANDING_Z := 3.82
+const SIDE_AISLE_X := 22.15
 const BANK_NAMES := ["Brick & asphalt","Cobbles & clay","Glass & lava","Steel & parquet","Rubber & sand","Roofing & stone","Experimental finishes"]
 const CONTACT_SURFACE := &"crackshot_surface_id"
 const FAMILY_TRIM := {
@@ -190,6 +191,9 @@ func _finish_hall_frame() -> void:
 		_box(Vector3(flange_x,SHELL_TOP*.5,ROOM_CENTER_Z),Vector3(.36,SHELL_TOP,ROOM_DEPTH+.72),shell,"SideShell"+str(sign_side),true)
 		_box(Vector3(0.,SHELL_TOP*.5,flange_z),Vector3(HALF_X*2.,SHELL_TOP,.36),shell,"EndShell"+str(sign_side),true)
 		_box(Vector3(sign_side*(HALF_X-.04),.16,ROOM_CENTER_Z),Vector3(.08,.21,ROOM_DEPTH),rail,"SafetyLine"+str(sign_side))
+	# Non-solid floor inlays identify the two continuous bypass lanes.
+	for side: int in [-1,1]:
+		_box(Vector3(side*SIDE_AISLE_X,.008,ROOM_CENTER_Z),Vector3(.085,.012,ROOM_DEPTH-.5),rail,"BankAisleGuide"+str(side))
 	for i in range(ROW_COUNTS.size()):
 		var rail_z := FIRST_Z-float(i)*STEP_Z+.80
 		_box(Vector3(0.,SHELL_TOP-.36,rail_z),Vector3(HALF_X*2.,.19,.26),rib,"UtilityTruss"+str(i))
@@ -199,6 +203,10 @@ func _finish_hall_frame() -> void:
 			_box(Vector3(at_x,2.6,rail_z),Vector3(.44,5.14,.58),rib,"BankPost"+str(i)+"_"+str(side),true)
 			_box(Vector3(at_x,1.25,rail_z+.304),Vector3(.15,1.48,.029),emit,"BankMarker"+str(i)+"_"+str(side))
 			_cloth_label("BANK %02d" % (i+1),Vector3(at_x,3.43,rail_z+.318),Color("#edc17c"),.005,13.)
+			var reverse := _cloth_label("BANK %02d" % (i+1),Vector3(at_x,3.43,rail_z-.318),Color("#edc17c"),.005,13.)
+			reverse.rotate_y(PI)
+			var aisle_sign := _cloth_label(BANK_NAMES[i].to_upper(),Vector3(side*(HALF_X-.24),2.75,rail_z),Color("#d4e2e4"),.0048,10.)
+			aisle_sign.rotation.y=-side*PI*.5
 		if i in [0,2,3,5,6]:
 			var lamp := OmniLight3D.new()
 			lamp.position = Vector3(((-1.) if i%2==0 else 1.)*6.,SHELL_TOP-1.1,rail_z)

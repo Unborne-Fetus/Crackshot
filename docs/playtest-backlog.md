@@ -118,3 +118,7 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 
 - v151 report `3f0fb3d0`: add direct selection of existing installed radio catalogue from Options, Off control, defer playback while paused, retain one-stream budget and existing shuffle. It is a menu jukebox rather than a new physical hub cabinet. Runtime tests pending.
 - v155 `f2c33f5c`: remap original baked fauna palette anchors to current species-specific palette on static gallery meshes. Preserve topology, silhouette, surface materials and metadata; colors are approximate because the original merged mesh has baked blended pigment. More bespoke art remains open.
+
+### Field Test 169 — material workshop relief and navigation
+
+- v138 `2b6788bc`: mark the existing continuous bypass aisles with floor inlays and bidirectional bank signs; retain directory teleports and physical sample positions. v138/v144/v147/v148 relief reports: add eight actual floor/wall relief faces (25 total) to the shared indexed mesh; new timber and roofing variations retain their established contact planes. Geometry remains bounded; not every world material has geometry relief, and this patch does not add new global material IDs. Runtime verification pending.
