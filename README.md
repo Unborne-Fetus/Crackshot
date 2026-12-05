@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 236 (v0.236.0)
+
+- Gate Windows packaging on the focused flora mesh and placement, material-room relief, and museum camera regressions, previously present in the longer web suite. Bound each run to 90 seconds, retain per-suite logs, require explicit pass markers and reject script/import errors. No publication permissions or application behavior changed. CI confirmation pending.
+
 ## Field Test 235 (v0.235.0)
 
 - Breakbeam uses the approved bone-ceramic upper, obsidian lower, copper trim and woven carbon grips. It holds 16 shells and fires once per press, up to one shot every 0.30 seconds, with no manual pump pause.

@@ -64,6 +64,15 @@ jobs:
           grep -F 'CRACKSHOT WINDOWS UPDATES PASS' build/windows/updater.log
           godot --headless --path . --script res://tests/atrium_mirror_policy.gd 2>&1 | tee build/windows/mirror-policy.log
           grep -F 'CRACKSHOT WALL MIRROR POLICY PASS' build/windows/mirror-policy.log
+          # Run focused source regressions before accepting the Windows package.
+          # Each check has a bounded runtime, a specific success marker and log.
+          for entry in 'basin_flora|CRACKSHOT BASIN FLORA PASS' 'surface_workshop|CRACKSHOT SURFACE WORKSHOP PASS' 'training_horizon|CRACKSHOT TRAINING HORIZON PASS'; do
+            IFS='|' read -r suite marker <<< "$entry"
+            log="build/windows/$suite.log"
+            timeout 90s godot --headless --fixed-fps 60 --path . --script "res://tests/$suite.gd" 2>&1 | tee "$log"
+            bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' "$log"
+            grep -F "$marker" "$log"
+          done
           godot --headless --main-pack build/windows/Crackshot-Windows-x64.exe --fixed-fps 60 --script "$PWD/tests/field_radio.gd" 2>&1 | tee build/windows/offline-radio.log
           grep -F "CRACKSHOT FIELD RADIO PASS" build/windows/offline-radio.log
           python3 tools/check_windows_delta.py build/windows/Crackshot-Windows-x64.exe 2>&1 | tee build/windows/delta.log

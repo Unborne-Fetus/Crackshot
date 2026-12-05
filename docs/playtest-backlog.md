@@ -407,3 +407,8 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 
 - Correct museum exit wayfinding for both physical galleries. Hub arrivals now display the walk-through return route, while menu-launched visits retain their pause-menu instruction. Refit labels to their original areas and verify both hub return signs during the native walkthrough. No navigation or geometry changes; CI pending.
 - v231 and v232 Windows releases published; both museum walkthrough directions passed in native Windows. Report `0b80fe4221a98ee073098c3f7ef001be` verified. Earlier v229/v230 publication failures remain historical exceptions. Preserve concurrent v233 changes.
+
+### Field Test 236 — focused Windows regression gates
+
+- Gate Windows packaging on the focused flora mesh and placement, material-room relief, and museum camera regressions, previously present in the longer web suite. Bound each run to 90 seconds, retain per-suite logs, require explicit pass markers and reject script/import errors. No publication permissions or application behavior changed. CI confirmation pending.
+- v233 and v234 passed packaging, shader and native Windows gates and published. v234 actual walkthrough passed with context-aware signage. v184 hub report `05c8fe7dd972432d6dd919ca14d6a594` reviewed: marked frame shows open floor in Atrium; desired additional furnishing remains unspecified. Leave it open rather than invent resolution. Preserve concurrent v235.
