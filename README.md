@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 218 (v0.218.0)
+
+- Fit the seated cosmetic neck connector directly between the banked collar and the shared helmet base, overlapping both ends. Remove the old length cap that could leave a gap. Add transformed endpoint assertions during the replay and four bank poses. No camera, collision, or controller changes. Runtime pending.
+
 ## Field Test 217 (v0.217.0)
 
 - Repair the web workflow's success-marker allowlist: the earned-super suite printed its expected success marker and exited successfully, but the workflow omitted that marker. Retain every suite and all exit-code/error checks.

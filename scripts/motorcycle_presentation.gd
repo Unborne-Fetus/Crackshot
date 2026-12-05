@@ -83,6 +83,8 @@ var _rider_upper_shells: Array[MeshInstance3D] = []
 const RIDER_SPINE_HOME := Vector3(0,1.017,.132)
 const RIDER_EYE_CLEARANCE := .14
 const RIDER_VISUAL_DROP_LIMIT := .26
+const RIDER_NECK_OVERLAP := .026
+const RIDER_NECK_EYE_OFFSET := .26
 var _rider_neck: MeshInstance3D
 var _reflection_helmet: Node3D
 var _marshal_arm_parts: Array[MeshInstance3D] = []
@@ -1157,20 +1159,21 @@ func _sync_rider_neck() -> void:
 	if not _mounted or not is_instance_valid(rider) or not is_instance_valid(rider.camera) or _mount_remaining>0.0:
 		_rider_neck.hide()
 		return
-	# The bottom overlaps the padded collar. Target below the eye using
-	# world up, not look pitch, so looking sideways does not pull the neck
-	# into the camera. Limit the connector to a plausible garment span.
+	# Fit the actual transformed collar to the bottom of the shared helmet.
+	# The old .24 m clamp left a visible gap when the chassis banked.
+	# Both ends overlap their garments, including after the spine correction.
 	var start := _rider_spine.to_global(Vector3(0,.446,-.025))
-	var target := rider.camera.global_position-Vector3.UP*.25
-	var finish := start+(target-start).limit_length(.24)
+	var finish := rider.camera.global_position-Vector3.UP*RIDER_NECK_EYE_OFFSET
 	var a := _assembly.to_local(start)
 	var b := _assembly.to_local(finish)
 	var span := b-a
 	if span.length_squared()<.0004:
 		_rider_neck.hide()
 		return
+	var axis := span.normalized()
+	var fitted_length := span.length()+2.0*RIDER_NECK_OVERLAP
 	_rider_neck.position=(a+b)*.5
-	_rider_neck.basis=Basis(Quaternion(Vector3.UP,span.normalized())).scaled_local(Vector3(1.0,span.length()/.18,1.0))
+	_rider_neck.basis=Basis(Quaternion(Vector3.UP,axis)).scaled_local(Vector3(1.0,fitted_length/.18,1.0))
 	_rider_neck.show()
 
 func _sync_reflection_helmet() -> void:

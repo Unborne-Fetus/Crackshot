@@ -22,6 +22,19 @@ func check(ok: bool, label: String) -> void:
 func _flat(v: Vector3) -> Vector2:
 	return Vector2(v.x,v.z)
 
+func _check_neck_join(bike: Node3D, player: Node3D) -> void:
+	var collar: Vector3 = bike._rider_spine.to_global(Vector3(0,.446,-.025))
+	var helmet_base: Vector3 = player.camera.global_position-Vector3.UP*Bike.RIDER_NECK_EYE_OFFSET
+	var gap: float = collar.distance_to(helmet_base)
+	if gap<.02:
+		return
+	check(bike._rider_neck.visible,"neck insert is visible across separated anchors")
+	var axis: Vector3 = (helmet_base-collar).normalized()
+	var bottom: Vector3 = bike._rider_neck.to_global(Vector3.DOWN*.09)
+	var top: Vector3 = bike._rider_neck.to_global(Vector3.UP*.09)
+	check(bottom.distance_to(collar-axis*Bike.RIDER_NECK_OVERLAP)<.006,"neck overlaps transformed collar")
+	check(top.distance_to(helmet_base+axis*Bike.RIDER_NECK_OVERLAP)<.006,"neck overlaps helmet base without bank-dependent gap")
+
 func _run() -> void:
 	for action: StringName in [&"move_left",&"move_right",&"move_forward",&"move_back",&"jump",&"crouch",&"dash",&"sprint"]:
 		if not InputMap.has_action(action):
@@ -63,6 +76,7 @@ func _run() -> void:
 		check(bike._reflection_helmet.global_position.distance_to(player.camera.global_position-Vector3.UP*.08)<.005,"mounted reflection helmet tracks rendered eye")
 		for piece: MeshInstance3D in bike._reflection_helmet.get_children():
 			check(piece.layers==1<<(Rider.LOWER_SUIT.REFLECTION_HEAD_LAYER-1),"mounted helmet remains reflection-only")
+		_check_neck_join(bike,player)
 		peak_shell_intrusion=maxf(peak_shell_intrusion,bike._upper_shell_height()-(player.camera.global_position.y-Bike.RIDER_EYE_CLEARANCE))
 		check(bike._upper_shell_height()<=player.camera.global_position.y-Bike.RIDER_EYE_CLEARANCE+.012,"upper shell stays below rendered eye")
 		var physics_eye_motion := _flat(player._camera_current_position-player._camera_previous_position).length()
@@ -85,9 +99,11 @@ func _run() -> void:
 		"camera and seated-rider root stay together laterally during free look (%.3fm peak error)" % peak_error)
 	# Recreate the newer report's banked visual pose without altering
 	# controller speed, collider or physics. The visual correction is bounded.
-	bike._assembly.rotation=Vector3(-.17,0.,.13)
-	bike._pose_rider_arms()
-	check(bike._upper_shell_height()<=player.camera.global_position.y-Bike.RIDER_EYE_CLEARANCE+.012,"banked upper shell clears the camera")
+	for bank: float in [-.35,-.13,.13,.35]:
+		bike._assembly.rotation=Vector3(-.17,0.,bank)
+		bike._pose_rider_arms()
+		_check_neck_join(bike,player)
+		check(bike._upper_shell_height()<=player.camera.global_position.y-Bike.RIDER_EYE_CLEARANCE+.012,"banked upper shell clears the camera")
 	check(peak_shell_intrusion<=.012,"clearance retained throughout replay")
 	bike.set_mounted(false,false)
 	check(not bike._reflection_helmet.visible,"dismount hides mounted reflection helmet")

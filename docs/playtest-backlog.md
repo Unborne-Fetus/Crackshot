@@ -346,3 +346,7 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 - v211 `7cfd16778eead90bae0d70a2b6362484`: first weather pass adds clear intervals and two natural shower windows per Basin day; shared radio/jukebox audible title triggers visual rain outside. Bounded one-batch shader streaks, reduced web budget, no collision, audio asset, save or gameplay edits. Test weather state and indoor/report-editor gating; actual screenshot and shader/CI pending. No wet surfaces or rain audio yet.
 
 - Web v213 build log 145820530024 reached `CRACKSHOT EARNED SUPER PASS`, then failed at the workflow grep because the explicit success-marker alternation omitted `EARNED SUPER`. Add exactly the missing alternative; do not skip or change the test. Next full web run pending.
+
+### Field Test 218 — banked neckline continuity
+
+- v215 `fe14e294b2042757128eb15ef28d919c`: marked frame shows a gap at the seated neckline while tilted. Replace the old .24 m connector cap with exact collar-to-helmet fitting plus .026 m overlap at each endpoint. Verify actual world-space endpoint continuity across the replay and four bank poses. No movement or view changes. Exact visual/runtime validation pending.
