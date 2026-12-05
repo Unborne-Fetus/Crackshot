@@ -159,7 +159,9 @@ func _run() -> void:
 	a.tick_timers(3.0)
 	_expect(int(a.get_status().get("magazine", -1)) == capacity, "reload restores full magazine without reserve limit")
 
-	_expect(a.activate_super(), "timed super is attainable without charge or pickups")
+	_expect(a.super_charge==0 and not a.activate_super(), "Super starts empty and cannot be activated for free")
+	a.super_charge = 100
+	_expect(a.activate_super() and a.super_charge==0, "Full charge is consumed exactly once to start the shared Super")
 	var full := float(a.get_status().get("super_remaining", 0.0))
 	_expect(full > 0.0, "special has a running clock")
 	a.tick_timers(1.25)
@@ -180,7 +182,9 @@ func _run() -> void:
 	_expect(a.get_status().magazine==11,"swapping back does not create free super rifle rounds")
 	a.tick_timers(8.0)
 	_expect(float(a.get_status().get("super_remaining", 1.0)) <= 0.0, "special expires")
-	_expect(a.activate_super(), "special is on-demand again after expiry")
+	_expect(not a.activate_super(), "Special requires newly earned charge after expiry")
+	a.super_charge = 100
+	_expect(a.activate_super(), "A newly charged Super can start a second window")
 	game._apply_capture_state(0.01, false)
 	_expect(not game.playing and not a.active, "losing pointer lock pauses a running range")
 	var frozen := float(a.get_status().get("super_remaining", 0.0))

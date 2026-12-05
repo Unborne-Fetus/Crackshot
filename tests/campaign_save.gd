@@ -10,6 +10,14 @@ const REWARD := "user://qa_campaign_38_rewards.cfg"
 const SETTINGS := "user://qa_campaign_38_settings.cfg"
 var failures := 0
 
+class TitleUpdateProbe extends Node:
+	var asked := false
+	var saved: Dictionary = {}
+	func apply_after_return_to_title(enabled: bool) -> bool:
+		asked = enabled
+		saved = Save.read(FILE)
+		return enabled
+
 func _initialize() -> void:
 	call_deferred("_run")
 
@@ -65,6 +73,7 @@ func _run() -> void:
 	game._update_atlas_waypoints()
 	game.player.health = 66.0
 	game.player.shield_kills = 3
+	game.arsenal.super_charge = 60
 	game.arsenal.select_weapon(2)
 	game.arsenal.magazines[2] = 7
 	world._secured[3] = true
@@ -77,7 +86,15 @@ func _run() -> void:
 	game._pause(false)
 	var paused := Save.read(FILE)
 	expect(paused.health==66.0 and paused.waypoints.has(earned),"pausing autosaves without pressing Save Now")
+	var update_probe := TitleUpdateProbe.new()
+	game.add_child(update_probe)
+	game._windows_updater = update_probe
+	game._auto_update_at_title = true
+	game._save_settings()
+	expect(not update_probe.asked,"pausing does not interrupt play or reopen the game")
 	game.main_menu_button.pressed.emit()
+	expect(update_probe.asked and update_probe.saved.health==66.0 and update_probe.saved.waypoints.has(earned),
+		"opts in to handoff only at the Main Menu with a committed checkpoint")
 	expect(game.play_button.text=="CONTINUE" and game.clear_save_button.visible,"pause can return to the separate start menu")
 	game.clear_save_button.pressed.emit()
 	expect(game.clear_card.visible and FileAccess.file_exists(FILE),"Clear Save asks for confirmation without deleting anything")
@@ -87,9 +104,10 @@ func _run() -> void:
 	game = fixture()
 	await process_frame
 	expect(game.play_button.text=="CONTINUE","fresh launch offers Continue")
+	expect(game._auto_update_at_title,"automatic title install preference survives a launch")
 	game._start(true)
 	expect(game.player.global_position.distance_to(landing)<0.15 and game.player.health==66.0 and game.player.shield_kills==3,"Continue restores the real position, health and charge")
-	expect(game.arsenal.slot==2 and game.arsenal.magazines[2]==7,"Continue restores equipped slot and ammunition")
+	expect(game.arsenal.slot==2 and game.arsenal.magazines[2]==7 and game.arsenal.super_charge==60,"Continue restores equipped slot, ammunition, and earned Super charge")
 	expect(earned in game.waypoint_towers.unlocked_ids() and locked not in game.waypoint_towers.unlocked_ids(),"tower victories persist without unlocking others")
 	expect(game.arena.open_world.is_secured(3) and game.arena.open_world._defeated.has("910:4"),"garrison progress survives a cold scene load")
 	expect(&"fauna_52_40_06" in game.wildlife.defeated_ids(),"wildlife state survives the same checkpoint")

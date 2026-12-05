@@ -83,10 +83,21 @@ func _press() -> void:
 			_request.cancel_request()
 			_fail("DOWNLOAD CANCELED / RETRY")
 		State.READY:
-			if before_relaunch.is_valid() and not before_relaunch.call():
-				_status("RETURN TO HUB / SAVE FIRST")
-				return
-			_apply(true)
+			_reopen_after_verification()
+
+func apply_after_return_to_title(enabled: bool) -> bool:
+	# The game invokes this only after the normal title transition and
+	# successful checkpoint write. Never call it from the download signal.
+	return enabled and _reopen_after_verification()
+
+func _reopen_after_verification() -> bool:
+	if _state!=State.READY:
+		return false
+	if before_relaunch.is_valid() and not before_relaunch.call():
+		_status("RETURN TO HUB / SAVE FIRST")
+		return false
+	_apply(true)
+	return true
 
 func _on_close_requested() -> void:
 	if _state==State.READY:

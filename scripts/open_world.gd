@@ -3797,6 +3797,7 @@ func enter_relay_command_arena(at: Vector3, profile: int, title: String, armor: 
 	var room := _open_command_room(center,at,title,Commander.PROFILES[profile][2])
 	var guard := Commander.new()
 	guard.name = "SummitCommander"
+	guard.set_meta(&"super_combat_credit",true)
 	guard.configure_commander(profile)
 	guard.commander_title += " / RELAY GUARD"
 	guard.max_health = armor
@@ -3891,6 +3892,8 @@ func _spawn_guard(holder: Node3D, id: int, index: int, pos: Vector2, cell_origin
 				commander_down.emit(REWARD_NAMES[reward],COMMANDER_REWARDS[reward])
 	)
 	e.set_meta(&"encounter_id", guard_id)
+	if id!=30000:
+		e.set_meta(&"super_combat_credit",true)
 	if _defeated.has(guard_id):
 		# An unloaded encounter keeps the same defeated state on return.
 		e.health = 0.0

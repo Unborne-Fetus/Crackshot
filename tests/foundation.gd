@@ -75,6 +75,7 @@ func _run() -> void:
 		var barrier = arena.barriers[0]
 		target.take_damage(target.capacity + 1.0)
 		barrier.damage_at(100.0, barrier.global_position)
+		arsenal.super_charge = 100  # Isolated weapon transformation fixture.
 		arsenal.activate_super()
 		game.player.active = true
 		game.player.take_damage(1000.0)

@@ -35,6 +35,11 @@ const GHOSTLIGHT_CLOSE_WARD_FACTOR := .30
 const GHOSTLIGHT_COUNTER_WINDUP := .30
 const GHOSTLIGHT_COUNTER_WARD_EXTENSION := .46
 const WARD_DAMAGE_FACTOR := 0.38
+const ARENA_ARMOR_SCALE := 1.48
+const ARENA_BREAK_RECOVERY := 1.92
+const ARENA_BREAK_DAMAGE_FIRST := 45.0
+const ARENA_BREAK_DAMAGE_FINAL := 58.0
+const ARENA_WAVE_LIMIT := 5
 var is_commander := true
 var commander_title := "CINDER WARDEN"
 var commander_ability := "Shard Repeater / Raking Volley"
@@ -56,10 +61,10 @@ var _arena_recovery := 0.0
 
 func set_arena_combat(deck_y: float) -> void:
 	_arena_floor = deck_y
-	max_health *= 1.25
+	max_health *= ARENA_ARMOR_SCALE
 	health = max_health
 	attack_range = 72.0
-	pursuit_speed = 8.5
+	pursuit_speed = 9.5
 
 
 func configure_commander(profile: int) -> void:
@@ -212,20 +217,25 @@ func _begin_arena_break() -> bool:
 	var feet := player.global_position
 	feet.y = _arena_floor+.1
 	var before := _events.size()
-	_queue_zone(feet,1.0,5.5 if _arena_stage==0 else 6.4,36.0 if _arena_stage==0 else 44.0,"zone")
+	var first := _arena_stage==0
+	_queue_zone(feet,1.0,6.1 if first else 7.0,ARENA_BREAK_DAMAGE_FIRST if first else ARENA_BREAK_DAMAGE_FINAL,"zone")
 	if _events.size()==before:
 		return false
 	var pulse: Dictionary = _events.pop_back()
 	_clear_patterns()
 	_events.append(pulse)
+	if not first:
+		# Inner circle goes first; a visibly separate outer wave follows.
+		# Move all the way out or time a jump through the second tell.
+		_queue_zone(feet,1.46,9.6,26.0,"aftershock")
 	_arena_stage += 1
-	_ward = 1.0
-	_arena_recovery = 2.50
+	_ward = 1.0 if first else 1.46
+	_arena_recovery = ARENA_BREAK_RECOVERY
 	_ward_visual.show()
 	_cancel_fire_tell()
 	cooldown = maxf(cooldown,_arena_recovery)
-	commander_telegraph = "ARMOR BREAK / CLEAR THE RING" if _arena_stage==1 else "LAST STAND / CLEAR THE RING"
-	attack_repeat_delay = _attack_interval()*(.87 if _arena_stage==1 else .74)
+	commander_telegraph = "ARMOR BREAK / CLEAR THE RING" if _arena_stage==1 else "LAST STAND / TWO SHOCKWAVES"
+	attack_repeat_delay = _attack_interval()*(.74 if _arena_stage==1 else .58)
 	return true
 
 func _begin_ghostlight_ward() -> bool:
@@ -372,11 +382,15 @@ func _shoot(destination: Vector3) -> void:
 			_queue_line(start,destination,.28,15.0,.54)
 			_queue_zone(global_position+across*(4.4 if _sequence%2==0 else -4.4),.62,2.8,27.0,"blink")
 
-	if is_finite(_arena_floor) and _arena_stage>0 and _events.size()<5:
-		# A delayed location snapshot punishes staying still, not the act of
-		# dodging: the marker stays put and the floor cover still blocks it.
-		feet.y = _arena_floor+.1
-		_queue_zone(feet,.92 if _arena_stage==1 else .79,2.9 if _arena_stage==1 else 3.45,24.0 if _arena_stage==1 else 29.0,"zone")
+	if is_finite(_arena_floor):
+		# Every profile keeps its signature attack. A committed second beat
+		# closes off standing still or repeating the same straight dodge.
+		if _events.size()<ARENA_WAVE_LIMIT and (_arena_stage>0 or _sequence%2==0):
+			feet.y = _arena_floor+.1
+			var lead := forward*3.0 if _sequence%2==0 else -forward*3.0
+			_queue_zone(feet,.82,3.2,26.0,"zone")
+			if _arena_stage==2 and _events.size()<ARENA_WAVE_LIMIT:
+				_queue_zone(feet+lead,1.17,4.0,31.0,"zone")
 
 func _make_ring(holder: Node3D,inner: float,outer: float,tint: Color) -> MeshInstance3D:
 	var mark := MeshInstance3D.new()
@@ -400,7 +414,7 @@ func _queue_zone(at: Vector3, wait: float, radius: float, damage: float,kind: St
 	if floor_hit.is_empty():
 		return
 	var target: Vector3 = floor_hit.position
-	var mark := _make_ring(self,0.96,1.0,commander_color)
+	var mark := _make_ring(self,0.89 if kind=="aftershock" else 0.96,1.0,commander_color.lightened(.45) if kind=="aftershock" else commander_color)
 	mark.top_level = true
 	mark.global_position = target+Vector3.UP*.075
 	mark.scale = Vector3(radius,1,radius)
@@ -440,7 +454,7 @@ func _apply_pattern(wave: Dictionary) -> void:
 		else:
 			from = target+Vector3.UP*.25
 		var horizontal := Vector2(aim.x-target.x,aim.z-target.z).length()
-		if horizontal>radius or (kind=="ring" and horizontal<2.5) or absf(player.global_position.y-target.y)>1.40:
+		if horizontal>radius or ((kind=="ring" and horizontal<2.5) or (kind=="aftershock" and horizontal<6.0)) or absf(player.global_position.y-target.y)>1.40:
 			return
 		if not _ray_reaches_player(_sight_origin(),aim):
 			return

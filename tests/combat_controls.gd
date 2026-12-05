@@ -149,7 +149,8 @@ func _run() -> void:
 	await physics_frame
 	arsenal.select_weapon(2)
 	arsenal.tick_timers(0.16)
-	_expect(arsenal.activate_super(), "pistol super available")
+	arsenal.super_charge = 100  # Isolated weapon transformation fixture.
+	_expect(arsenal.activate_super(), "charged pistol super available")
 	arsenal.refresh_pistol_lock()
 	var locks: Array[Vector3] = arsenal.get_lock_points()
 	_expect(locks.size() == 3 and locks.has(clear.aim_point()) and locks.has(second.aim_point()) and locks.has(screened.aim_point()),
@@ -275,7 +276,8 @@ func _run() -> void:
 	arsenal._process(0.30)
 	_expect(arsenal._sprint_blend == 0.0 and arsenal.fire_weapon() and arsenal.magazines[2] == 15 and actor.is_sprinting,
 		"normal pistol stays ready and can fire without breaking sprint")
-	_expect(arsenal.activate_super(), "sprint does not hide the on-demand super")
+	arsenal.super_charge = 100  # Isolated weapon transformation fixture.
+	_expect(arsenal.activate_super(), "sprint does not hide the charged super")
 	arsenal._process(0.11)
 	_expect(arsenal._super_blend > 0.0 and arsenal._super_blend < 1.0, "activation animates before reaching full form")
 	arsenal.tick_timers(0.25)

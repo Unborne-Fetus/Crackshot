@@ -81,6 +81,7 @@ func _run() -> void:
 	var stock_scatter := straight.damage
 	expect(stock_scatter>300.0,"center target catches all ordinary pellets")
 	guns._physics_process(0.61)
+	guns.super_charge = 100  # Isolated weapon transformation fixture.
 	expect(guns.activate_super() and not guns.request_fire() and guns._pending_fire_remaining>0.0,
 		"shotgun trigger buffers once while the actual saw is in hand")
 	var saw_window := Arsenal.HEAVY_CONVERSION_TIME*Arsenal.SAW_FIRE_READY

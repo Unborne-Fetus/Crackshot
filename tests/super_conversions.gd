@@ -41,7 +41,8 @@ func _run() -> void:
 
 	arsenal.select_weapon(2)
 	arsenal.tick_timers(0.15)
-	check(arsenal.activate_super(),"one on-demand six-second window starts on the pistol")
+	arsenal.super_charge = 100  # Isolated weapon transformation fixture.
+	check(arsenal.activate_super(),"one earned six-second window starts on the pistol")
 	arsenal._process(Arsenal.SUPER_DEPLOY_TIME+0.05)
 	check(arsenal._barrel_end.global_position.distance_to(arsenal._second_barrel_end.global_position)>.15,
 		"two fitted muzzle markers are distinct when loaded")

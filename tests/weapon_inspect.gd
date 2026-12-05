@@ -92,6 +92,7 @@ func _run() -> void:
 		arsenal.reset_arsenal()
 		arsenal.select_weapon(role)
 		arsenal.tick_timers(.20)
+		arsenal.super_charge = 100  # Isolated weapon transformation fixture.
 		expect(arsenal.activate_super() and not arsenal.inspect_weapon(),"inspection waits for role %d conversion"%role)
 		arsenal.tick_timers(.30)
 		arsenal._process(.30)
@@ -123,6 +124,7 @@ func _check_finger_twirl(arsenal: Node3D) -> void:
 		arsenal.select_weapon(2)
 		arsenal.tick_timers(.20)
 		if enhanced:
+			arsenal.super_charge = 100  # Isolated weapon transformation fixture.
 			arsenal.activate_super()
 			arsenal.tick_timers(.75)
 		arsenal._process(.75)
@@ -154,6 +156,7 @@ func _check_magazine(arsenal: Node3D,actor: Node3D,enhanced: bool) -> void:
 	arsenal.tick_timers(.20)
 	arsenal.magazines[3] = 2
 	if enhanced:
+		arsenal.super_charge = 100  # Isolated weapon transformation fixture.
 		arsenal.activate_super()
 		arsenal.tick_timers(1.10)
 		arsenal._temporary_rifle_mag = 9

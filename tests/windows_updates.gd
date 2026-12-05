@@ -4,6 +4,26 @@ const Updates = preload("res://scripts/windows_updates.gd")
 const Marshal := preload("res://scripts/bronze_marshal.gd")
 const Contacts := preload("res://scripts/marshal_contact_parts.gd")
 
+class UpdateProbe extends Updates:
+	var relaunched := 0
+	func _apply(relaunch: bool) -> void:
+		if relaunch:
+			relaunched += 1
+			_state = State.APPLYING
+
+func _test_title_apply() -> bool:
+	var probe := UpdateProbe.new()
+	var passed := not probe.apply_after_return_to_title(true)
+	probe._state = probe.State.READY
+	passed = passed and not probe.apply_after_return_to_title(false) and probe.relaunched==0
+	probe.before_relaunch = func() -> bool: return false
+	passed = passed and not probe.apply_after_return_to_title(true) and probe.relaunched==0
+	probe.before_relaunch = func() -> bool: return true
+	passed = passed and probe.apply_after_return_to_title(true) and probe.relaunched==1
+	passed = passed and not probe.apply_after_return_to_title(true) and probe.relaunched==1
+	probe.free()
+	return passed
+
 func _initialize() -> void:
 	var asset := {
 		"name": "Crackshot-Windows-x64.exe",
@@ -13,7 +33,7 @@ func _initialize() -> void:
 		"browser_download_url": "https://github.com/Unborne-Fetus/Crackshot/releases/download/v0.19.1/Crackshot-Windows-x64.exe",
 	}
 	var response := {"tag_name": "v0.19.1", "draft": false, "prerelease": false, "assets": [asset]}
-	var passed := Updates.release_version(response) == "0.19.1"
+	var passed := Updates.release_version(response) == "0.19.1" and _test_title_apply()
 	var preview := Marshal.static_preview()
 	passed = passed and preview != null
 	if preview != null:

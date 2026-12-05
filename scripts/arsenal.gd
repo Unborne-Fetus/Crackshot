@@ -3,6 +3,9 @@ extends Node3D
 ## All rendering meshes and effects here are built from original shapes.
 
 const SUPER_DURATION: float = 6.0
+const SUPER_CHARGE_MAX := 100
+const SUPER_KILL_CHARGE := 20
+const SUPER_COMMANDER_CHARGE := 50
 const GRENADE_COOLDOWN: float = 3.0
 const GRENADE_TAP_MAX: float = 0.17
 const GRENADE_DOUBLE_WINDOW: float = 0.24
@@ -161,6 +164,7 @@ var slot: int = 0
 var last_weapon_slot := -1
 var magazines: Array[int] = [8, 40, 16, 6]
 var super_remaining: float = 0.0
+var super_charge := 0
 var _temporary_rifle_mag := RIFLE_SUPER_CAPACITY
 var _reloading_temporary := false
 var _pistol_shot_side := 0
@@ -322,7 +326,7 @@ func get_status() -> Dictionary:
 		"reloading": _reload_remaining > 0.0, "reload_progress": reload_progress,
 		"infinite_mag": _infinite_auto(), "heat": _auto_heat if _infinite_auto() else 0.0,
 		"overheated": _infinite_auto() and not _coolant_active() and _auto_overheated,
-		"super_remaining": super_remaining, "super_duration": SUPER_DURATION,
+		"super_remaining": super_remaining, "super_duration": SUPER_DURATION, "super_charge": super_charge,
 		"grenade_remaining": grenade_remaining, "grenade_aiming": _grenade_aiming,
 		"grenade_cooldown": GRENADE_COOLDOWN, "grenade_pending": _grenade_pending > 0.0,
 		"melee_remaining": _melee_remaining, "melee_active": is_melee_active(), "hit_flash": hit_flash, "super_name": spec["super"],
@@ -366,6 +370,7 @@ func reset_arsenal() -> void:
 	slot = 0
 	last_weapon_slot = -1
 	super_remaining = 0.0
+	super_charge = 0
 	grenade_remaining = 0.0
 	hit_flash = 0.0
 	_shot_cooldowns.fill(0.0)
@@ -411,9 +416,10 @@ func cycle_weapon(step: int) -> void:
 	select_weapon(posmod(slot + step, WEAPONS.size()))
 
 func activate_super() -> bool:
-	if not active or input_suspended or super_remaining > 0.0 or is_melee_active():
+	if not active or input_suspended or super_remaining > 0.0 or is_melee_active() or super_charge<SUPER_CHARGE_MAX:
 		return false
 	_cancel_inspect()
+	super_charge = 0
 	super_remaining = SUPER_DURATION
 	_temporary_rifle_mag = RIFLE_SUPER_CAPACITY
 	_reloading_temporary = false
@@ -1366,6 +1372,18 @@ func _tick_melee_chain(delta: float) -> void:
 			bob *= 0.23
 		_actor.call(&"set_finisher_camera",Vector3(0,bob,0),_finisher_focus)
 
+func _award_super_for_defeat(target: Node,before_health: float) -> void:
+	if super_remaining>0.0 or before_health<=0.0 or not is_instance_valid(target) or not target.has_meta(&"super_combat_credit") or not ("health" in target):
+		return
+	if float(target.get(&"health"))>0.0:
+		return
+	super_charge = mini(SUPER_CHARGE_MAX,super_charge+(SUPER_COMMANDER_CHARGE if target.has_method(&"commander_engaged") else SUPER_KILL_CHARGE))
+
+func _damage_player_target(target: Node,amount: float,quiet := false) -> void:
+	var before := float(target.get(&"health")) if "health" in target and target.has_meta(&"super_combat_credit") else 0.0
+	target.call(&"take_quiet_damage" if quiet else &"take_damage",amount)
+	_award_super_for_defeat(target,before)
+
 func _resolve_melee_hit() -> void:
 	if not is_instance_valid(_camera) or not is_instance_valid(_actor):
 		return
@@ -1375,14 +1393,15 @@ func _resolve_melee_hit() -> void:
 	if hit.is_empty():
 		return
 	var contact: Vector3 = hit["position"]
-	var alive_before: bool = "health" in _melee_target and float(_melee_target.get("health")) > 0.0
+	var health_before := float(_melee_target.get("health")) if "health" in _melee_target else 0.0
 	var quiet := _finisher_style in [FINISHERS.STEALTH,FINISHERS.AERIAL]
 	if quiet:
 		_melee_target.call(&"finish_melee",true)
 	else:
 		_melee_target.call(&"take_damage", 1000000.0)
 		Awareness.report_injury(_melee_target,contact)
-	_melee_killed = alive_before and float(_melee_target.get("health")) <= 0.0
+	_award_super_for_defeat(_melee_target,health_before)
+	_melee_killed = health_before>0.0 and float(_melee_target.get("health")) <= 0.0
 	if _melee_killed:
 		if _actor.has_method(&"add_melee_kill"):
 			_actor.call(&"add_melee_kill")
@@ -1605,7 +1624,7 @@ func _tick_commander_rockets(delta: float) -> void:
 					direct_damage = float(collider.call(&"scale_projectile_hit",direct_damage,4,direct_head))
 				elif direct_head:
 					direct_damage = LETHAL_HEAD_DAMAGE
-				collider.call(&"take_damage",direct_damage)
+				_damage_player_target(collider,direct_damage)
 			_explode(Vector3(hit["position"])+Vector3(hit["normal"])*0.055,cues,r.origin)
 		elif float(r["remaining"])>0.0:
 			r["position"] = finish
@@ -1731,13 +1750,13 @@ func _damage_ray(origin: Vector3, direction: Vector3, shot_range: float, damage:
 			var heavy_impact := role==0 and distance<=SHOTGUN_PRESSURE_RANGE and not pressure_this_shot.has(collider.get_instance_id())
 			var was_alive := collider.is_in_group(&"arena_enemy") and "health" in collider and float(collider.get("health"))>0.0
 			if role==PISTOL_SLOT and was_alive and collider.has_method(&"take_quiet_damage"):
-				collider.call(&"take_quiet_damage",effective_damage)
+				_damage_player_target(collider,effective_damage,true)
 				# A suppressor doesn't make its surviving victim ignore the impact.
 				# Only this enemy gets the firing position; no squad cue is sent.
 				if collider.has_method(&"register_projectile_hit"):
 					collider.call(&"register_projectile_hit",origin)
 			else:
-				collider.call(&"take_damage", effective_damage)
+				_damage_player_target(collider,effective_damage)
 			if was_alive and role!=PISTOL_SLOT:
 				if cues is Dictionary:
 					cues[collider.get_instance_id()] = [collider,point]
@@ -2310,7 +2329,7 @@ func _explode(origin: Vector3,cues: Dictionary={},shooter: Vector3=Vector3.INF) 
 			if distance > BLAST_RADIUS or _blast_has_cover(origin,target,node,excluded):
 				continue
 			_record_combat_cue(node,target,cues)
-			node.call(&"take_damage",lerpf(BLAST_CORE_DAMAGE,BLAST_EDGE_DAMAGE,distance/BLAST_RADIUS))
+			_damage_player_target(node,lerpf(BLAST_CORE_DAMAGE,BLAST_EDGE_DAMAGE,distance/BLAST_RADIUS))
 			hit_flash = 0.17
 	_flush_combat_cues(cues,shooter)
 	for wall: Node in get_tree().get_nodes_in_group(&"arena_breach"):

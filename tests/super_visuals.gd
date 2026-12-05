@@ -27,6 +27,7 @@ func _run() -> void:
 	gun.setup(player,player.camera)
 	gun.set_physics_process(false)
 	gun.set_process(false)
+	gun.super_charge = 100  # Isolated weapon transformation fixture.
 	check(gun.activate_super(),"real super input starts the temporary window")
 	var scatter: Dictionary = gun._viewmodel_rigs[0]
 	advance(gun,Arsenal.SUPER_DEPLOY_TIME*.44)

@@ -64,6 +64,7 @@ func _run() -> void:
 		_expect(float(finish.get_shader_parameter(&"pearl_strength"))>.40,"both shells retain angle-dependent iridescence")
 	_expect((standard_shell.mesh as CapsuleMesh).height<(shell.mesh as CapsuleMesh).height,"standard and Super retain distinct physical tank sizes")
 	_expect(rig.coolant_home.y<-.09 and rig.coolant_home.z<-.50,"super bottle is mounted under the front rather than on the receiver")
+	arsenal.super_charge = 100  # Isolated weapon transformation fixture.
 	_expect(arsenal.activate_super(),"real super activation starts the coolant timer")
 	for n in 60:
 		arsenal._process(DT)
@@ -95,6 +96,7 @@ func _run() -> void:
 	for n in 45:
 		arsenal._process(DT)
 	_expect(is_zero_approx(float(liquid._super_water[0].get_shader_parameter(&"fill_visibility"))) and is_zero_approx(liquid._super_fill),"expiry leaves the super bottle empty")
+	arsenal.super_charge = 100  # Isolated weapon transformation fixture.
 	_expect(arsenal.activate_super(),"next normal super activation starts a new fill")
 	arsenal._process(DT)
 	_expect(liquid._super_fill>.98,"next real activation refills the bottle")

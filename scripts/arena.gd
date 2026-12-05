@@ -1352,7 +1352,7 @@ CTRL CROUCH / SLIDE WHILE RUNNING", -61.55, -4.45, "violet")
 	_tutorial_board("02  /  SHOOT", "LMB FIRE   RMB AIM   R RELOAD
 1–4 WEAPONS   I INSPECT", -69.30, 4.35, "mint")
 	_tutorial_board("03  /  BREACH", "G HOLD / RELEASE TO THROW
-DOUBLE G ROLL   TAB SUPER
+DOUBLE G ROLL   TAB CHARGED SUPER
 BREACH, THEN SLIDE THROUGH.", -78.02, -4.32, "orange")
 	_solid("Tutorial jump block", Vector3(3.16, 0.89, 1.13), Vector3(0, 0.405, -62.10), "slate")
 	_trim(Vector3(3.0, 0.065, 1.05), Vector3(0, 0.86, -62.1), "violet")

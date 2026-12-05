@@ -72,18 +72,19 @@ func _run() -> void:
 		_shoot_head(gun,boss,3,armor,true)
 		_check(boss.enabled and boss.health>=armor*.659 and boss._events.size()==1,
 			"repeat hits during the first tell cannot skip the phase: %s"%id)
-		p.global_position.z -= 8.0
+		p.global_position.z -= 10.0
 		await _step(65)
 		_check(p.health==100.0 and boss._ward<=0.0 and boss.commander_telegraph=="EXPOSED / ATTACK NOW",
 			"evading the first marker creates a damage opening: %s"%id)
 		_shoot_head(gun,boss,3,armor,true)
 		_check(boss.enabled and boss._arena_stage==2 and is_equal_approx(boss.health,armor*.33)
-			and boss.commander_telegraph.begins_with("LAST STAND"),"last stand has its own readable tell: %s"%id)
+			and boss.commander_telegraph.begins_with("LAST STAND") and boss._events.size()==2,"last stand has its own readable tell: %s"%id)
 		_shoot_head(gun,boss,3,armor,true)
 		_check(boss.enabled and boss.health>=armor*.289 and not towers.unlocked_ids().has(id),
 			"the final tell cannot be burst down: %s"%id)
-		await _step(65)
-		_check(is_equal_approx(p.health,56.0),"choosing to tank the marked last stand costs 44 health: %s"%id)
+		await _step(94)
+		_check(is_equal_approx(p.health,100.0-World.Commander.ARENA_BREAK_DAMAGE_FINAL),
+			"standing in the marked center takes the large first hit, not the separately timed annulus: %s"%id)
 		_shoot_head(gun,boss,3,armor,true)
 		_check(not boss.enabled and towers.unlocked_ids().has(id) and claimed==[id] and towers.landing(id).is_finite(),
 			"a clean follow-up ends only this challenge and unlocks its own waypoint: %s"%id)
