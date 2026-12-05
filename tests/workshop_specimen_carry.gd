@@ -41,6 +41,8 @@ func _run() -> void:
 	var detail: Node3D = room._payloads[id]
 	_press_v(game)
 	assert(room._carry.specimen==id and detail.get_parent()==room and not room._static_specimens[id].visible)
+	game._tick_surface_workshop()
+	assert(room.is_carrying_specimen() and not game._workshop_optics_model.visible,"carried model takes precedence over lowered optics")
 	_press_v(game,true)
 	assert(room._carry.specimen==id)
 	detail = room._payloads[id]
@@ -53,6 +55,8 @@ func _run() -> void:
 	_press_v(game)
 	assert(room._carry.stage and detail.position.is_equal_approx(Carry.STATION+Vector3.UP*Carry.TABLE_HEIGHT)
 		and detail.scale.is_equal_approx(Vector3.ONE) and not room._static_specimens[id].visible)
+	game._tick_surface_workshop()
+	assert(not room.is_carrying_specimen() and game._workshop_optics_model.visible,"staged model releases the lowered optics")
 	# A staged specimen keeps exactly one reserved detail slot as the
 	# player moves into a distant crowded gallery.
 	for i in Room.MAX_VISIBLE+2:

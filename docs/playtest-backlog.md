@@ -84,3 +84,5 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 - Web CI progressed past the previous MeshLibrary crash and failed the level walkway assertion after central access was added. Restricted the central ladder's lower approach to players deliberately walking north toward its rungs, without changing existing relay ladders. Added an explicit no-climb assertion and positional failure details. Runtime confirmation pending.
 
 - Both builds failed parsing the binocular patch because the inferred carry-state expression referenced dynamically typed model-room internals. Added a typed polymorphic `is_carrying_specimen()` query on the base and model rooms, with explicit bool at its caller, and exercised the material-room default. CI confirmation pending.
+
+- CI coverage audit: `workshop_infrastructure_floor` and `workshop_specimen_carry` existed but were omitted from the Web marked-report gate. Added both without removing other checks; extended carrying regression for the binocular visibility lifecycle. The prior export and material showcase jobs have passed; full traversal and browser release remain pending.
