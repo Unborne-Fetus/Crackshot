@@ -53,6 +53,13 @@ func _run() -> void:
 			continue
 		check(game._workshop_hub_visit and game.playing and game.capture_confirmed and game.player.active,"capture and walking remain active through the entrance")
 		check(game._materials_workshop()==(i==0) and gallery.contains_position(game.player.global_position),"entered the intended physical gallery")
+		var exit_sign := gallery.get_node_or_null("MuseumExitWayfinding") as Label3D
+		check(exit_sign!=null and exit_sign.text=="ATRIUM / WALK BACK THROUGH ENTRANCE",
+			"hub entrance shows the physical return route instead of pause-only instructions")
+		if exit_sign!=null:
+			var bounds: Vector2 = gallery.SignFit.dimensions(exit_sign)
+			var area: Vector2 = gallery._exit_wayfinding_area
+			check(bounds.x<=area.x+.001 and bounds.y<=area.y+.001,"return sign fits the original sign face")
 		check(not game._save_campaign(false),"museum visit cannot replace campaign save")
 		game.player.rotation.y = PI
 		game.player.velocity = Vector3.ZERO

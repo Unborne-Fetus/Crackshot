@@ -402,3 +402,8 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 
 - Follow-up to `014660f6f4529f6f6c9a78a8c2f43f7b`. Add five more geometric floor specimens in the Material Museum: charred timber, fractured basalt, cracked iron clay, sheared sandstone and shale gravel. Vary cell dimensions, stagger, pigments and clipped corners; retain continuous atlas grain for four mineral finishes. Preserve all 160 contacts, one indexed relief draw and the existing geometry ceiling. Now 70 relief faces. Runtime verification pending.
 - v229 Windows validation passed, but GitHub returned HTTP 403 on release creation after checksum/delta verification. Do not retry the access-denied operation or modify credentials; other independent work continues. Full campaign floor conversion remains open.
+
+### Field Test 234 — museum exit wayfinding
+
+- Correct museum exit wayfinding for both physical galleries. Hub arrivals now display the walk-through return route, while menu-launched visits retain their pause-menu instruction. Refit labels to their original areas and verify both hub return signs during the native walkthrough. No navigation or geometry changes; CI pending.
+- v231 and v232 Windows releases published; both museum walkthrough directions passed in native Windows. Report `0b80fe4221a98ee073098c3f7ef001be` verified. Earlier v229/v230 publication failures remain historical exceptions. Preserve concurrent v233 changes.

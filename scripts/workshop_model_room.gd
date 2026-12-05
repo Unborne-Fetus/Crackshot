@@ -151,9 +151,11 @@ func build() -> void:
 	_build_basin_table(steel,shell,brass)
 	_carry.build(self,steel,shell,mist)
 	SignFit.fit(_cloth_label("SURFACE WORKSHOP / MODELS",Vector3(0,4.62,-5.65),Color("#ffc890"),.013,18.0),Vector2(10.8,.64))
-	var return_sign := _cloth_label("PAUSE MENU / LEAVE WORKSHOP",Vector3(0,3.25,5.75),Color("#c7dfe6"),.007,14.0)
-	return_sign.rotate_y(PI)
-	SignFit.fit(return_sign,Vector2(10.8,.44))
+	_exit_wayfinding = _cloth_label("PAUSE MENU / LEAVE WORKSHOP",Vector3(0,3.25,5.75),Color("#c7dfe6"),.007,14.0)
+	_exit_wayfinding.name="MuseumExitWayfinding"
+	_exit_wayfinding.rotate_y(PI)
+	_exit_wayfinding_area=Vector2(10.8,.44)
+	SignFit.fit(_exit_wayfinding,_exit_wayfinding_area)
 	for wing in AXES.size():
 		var axis: Vector3 = AXES[wing]
 		var lateral := _cross_axis(wing)
