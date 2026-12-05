@@ -39,6 +39,9 @@ func _ready() -> void:
 		position = SITE_ORIGIN
 	build()
 
+func is_carrying_specimen() -> bool:
+	return false
+
 func entry_position() -> Vector3:
 	return to_global(ENTRY)
 

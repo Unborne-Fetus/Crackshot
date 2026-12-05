@@ -2490,7 +2490,7 @@ func _tick_surface_workshop() -> void:
 	arsenal.active = false
 	_tick_binoculars()
 	if is_instance_valid(_workshop_optics_model):
-		var carrying := _surface_workshop.has_method(&"update_case") and _surface_workshop._carry.specimen>=0 and not _surface_workshop._carry.stage
+		var carrying: bool = _surface_workshop.is_carrying_specimen()
 		_workshop_optics_model.visible = playing and capture_confirmed and player.active and not _binoculars_active \
 			and not carrying and not player.is_ladder_climbing and not player.is_wall_climbing and not player.is_mantling
 	if is_instance_valid(touch_controls):

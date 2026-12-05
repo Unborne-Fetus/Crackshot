@@ -536,6 +536,9 @@ func active_title() -> String:
 func carry_toggle(feet: Vector3, view: Transform3D) -> void:
 	_carry.toggle(self,feet,view)
 
+func is_carrying_specimen() -> bool:
+	return _carry.specimen>=0 and not _carry.stage
+
 func carry_tick(view: Transform3D) -> void:
 	_carry.follow(self,view)
 

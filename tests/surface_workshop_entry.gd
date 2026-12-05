@@ -39,7 +39,9 @@ func _run() -> void:
 	assert(game._surface_workshop.contains_position(game.player.global_position))
 	await physics_frame
 	assert(game.playing and not game.arsenal.active and not game.arena.is_physics_processing())
+	game._apply_capture_state(1.0,true)
 	game._tick_surface_workshop()
+	assert(not game._surface_workshop.is_carrying_specimen())
 	assert(game.arsenal.workshop_observer and not game.arsenal._view.visible and is_instance_valid(game._workshop_optics_model))
 	assert(game._workshop_optics_model.get_child_count()==14 and game._workshop_optics_model.visible)
 	game._toggle_binoculars()
