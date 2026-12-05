@@ -336,8 +336,8 @@ func extra_display_mesh(kind: int) -> ArrayMesh:
 	return result
 
 # Use the resident plant palette in a lower-cost fill silhouette. Three
-# crossed, folded blades form a clump, not a flat card or a new species.
-# At most twelve triangles per extra clump in every ecological province.
+# Three radial leaves have a closed, thin cross-section rather than folded cards.
+# At most twenty-four triangles per extra clump in every ecological province.
 func field_cover(kind: int, material: Material) -> Mesh:
 	var mesh := SurfaceTool.new()
 	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -354,6 +354,13 @@ func field_cover(kind: int, material: Material) -> Mesh:
 		_triangle(mesh,root,ridge,stem+side*half_width,STEM[kind],TIP[kind],LEAF[kind])
 		_triangle(mesh,ridge,stem-side*half_width,tip,TIP[kind],LEAF[kind],TIP[kind])
 		_triangle(mesh,ridge,tip,stem+side*half_width,TIP[kind],TIP[kind],LEAF[kind])
+		# Close the silhouette with an underside spine and shared edges.
+		var underside := stem-Vector3.UP*.018
+		var shade: Color = LEAF[kind].darkened(.20)
+		_triangle(mesh,root,underside,stem-side*half_width,STEM[kind],shade,LEAF[kind])
+		_triangle(mesh,root,stem+side*half_width,underside,STEM[kind],LEAF[kind],shade)
+		_triangle(mesh,underside,tip,stem-side*half_width,shade,TIP[kind],LEAF[kind])
+		_triangle(mesh,underside,stem+side*half_width,tip,shade,LEAF[kind],TIP[kind])
 	return _finish(mesh,material)
 
 func _finish(surface: SurfaceTool, material: Material) -> Mesh:

@@ -1,4 +1,5 @@
 extends RefCounted
+const SignFit := preload("res://scripts/physical_sign_fit.gd")
 ## Shieldworks districts are built in tile-sized blocks; all solid parts are
 ## generated from the same poses and dimensions as the instanced architecture.
 const CHAMFER := preload("res://scripts/field_chamfer.gd")
@@ -461,7 +462,7 @@ func _building(lot: Dictionary) -> void:
 		if style in [0,3,4]:
 			_box(Vector3(podium_w*.36,5.65,service_z+street_side*.67),Vector3(1.8,6.9,.70),FRAME,false)
 			_box(Vector3(podium_w*.36,5.70,service_z+street_side*1.05),Vector3(.26,5.8,.12),SIGNAGE,false)
-	_sign(Vector3(0,3.91,podium_d*.5+.33),NAMES[kind]+"  /  "+str(stories),.018)
+	_sign(Vector3(0,3.91,podium_d*.5+.33),NAMES[kind]+"  /  "+str(stories),.018,Vector2(podium_w*.60,.65))
 
 ## Street-level dressing is backed by existing masonry. The two sides of
 ## each actual entrance read as one occupied address: a clerk's window, a
@@ -648,7 +649,7 @@ func _pave(a: Vector2,b: Vector2,c: Color) -> void:
 				_road.add_vertex(Vector3(local.x,float(_terrain.call(p))+_road_y,-local.y))
 				_road_faces += 1
 
-func _sign(at: Vector3,words: String,pixel: float) -> void:
+func _sign(at: Vector3,words: String,pixel: float,safe_area: Vector2) -> void:
 	var sign := Label3D.new()
 	sign.position = _at+_basis*at
 	sign.rotation.y = _basis.get_euler().y
@@ -658,6 +659,7 @@ func _sign(at: Vector3,words: String,pixel: float) -> void:
 	sign.modulate = Color("#d8f2e7")
 	sign.outline_size = 3
 	sign.visibility_range_end = 65.0
+	SignFit.fit(sign,safe_area)
 	_root.add_child(sign)
 
 func _guard_roof(deck: Vector3,size: Vector3,orientation: Basis=Basis.IDENTITY) -> void:

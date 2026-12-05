@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 195 (v0.195.0)
+
+- Replace supplemental folded grass cards with closed thin leaf meshes across all six biomes. Keep placement seeds, six mesh variants, collision policy, and 630-clump cap; bound geometry to 24 triangles per clump.
+- Fit eleven frontier sign placements and district frontage signs to explicit areas using the existing font-aware helper, including bay headers, market stalls and route labels. Preserve all wording and placement. Extend flora and district geometry checks. In-game appearance and performance remain pending.
+
 ## Field Test 194 (v0.194.0)
 
 - Refresh the static Museum wildlife previews for all twenty species from current authored geometry and colors. Reuse the bounded preview cache and retain an old-mesh fallback if rebuilding fails. No changes to wildlife movement or collision.

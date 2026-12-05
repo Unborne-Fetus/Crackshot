@@ -2,6 +2,8 @@ extends SceneTree
 
 const Chamfer = preload("res://scripts/field_chamfer.gd")
 const District = preload("res://scripts/fortress_district.gd")
+const Outpost = preload("res://scripts/frontier_outposts.gd")
+const SignFit = preload("res://scripts/physical_sign_fit.gd")
 const Player = preload("res://scripts/player.gd")
 const Guard = preload("res://scripts/enemy.gd")
 var failures := 0
@@ -52,6 +54,18 @@ func _check_street_frontage() -> void:
 
 func _run() -> void:
 	_check_street_frontage()
+	var sign_holder := Node3D.new()
+	root.add_child(sign_holder)
+	var outpost := Outpost.new()
+	outpost._place=sign_holder
+	outpost._sign(Vector3.ZERO,"OXYGEN / EXCHANGE",.009,Vector2(2.96,.44))
+	outpost._sign(Vector3.UP,"REPAIR / 01",.012,Vector2(3.9,.40))
+	for child in sign_holder.get_children():
+		var label := child as Label3D
+		var area: Vector2 = label.get_meta(&"sign_safe_area")
+		var size: Vector2 = SignFit.dimensions(label)
+		_expect(size.x<=area.x+.001 and size.y<=area.y+.001,"outpost caption fits its assigned area")
+	sign_holder.queue_free()
 	var profile := Chamfer.make()
 	_expect(profile.get_faces().size()==44*3 and profile.get_aabb().size.is_equal_approx(Vector3.ONE),
 		"softened profile keeps bounded 44-triangle geometry and full collider bounds")
@@ -84,6 +98,15 @@ func _run() -> void:
 	_expect(int(district.get_meta(&"fortress_shape_count"))<=1380,"physics complexity stays bounded per tile: %d"%int(district.get_meta(&"fortress_shape_count")))
 	_expect(float(district.get_meta(&"fortress_coverage"))>.32,"building footprints cover nearly half the tile")
 	_expect(int(district.get_meta(&"fortress_story_count"))>=4,"mixed-use blocks include taller multistory towers")
+	var sign_count := 0
+	for child in district.get_children():
+		if child is Label3D and child.has_meta(&"sign_safe_area"):
+			var label := child as Label3D
+			var area: Vector2 = label.get_meta(&"sign_safe_area")
+			var size: Vector2 = SignFit.dimensions(label)
+			_expect(size.x<=area.x+.001 and size.y<=area.y+.001,"district frontage caption fits its assigned area")
+			sign_count+=1
+	_expect(sign_count>0,"district has fitted frontage captions")
 	var meshes := 0
 	var quiet_facade := false
 	var vertical_elevation := false

@@ -244,3 +244,8 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 
 - v138 `04201771`, `3dfd9111`, v155 `f2c33f5c` and v184 `f752db354`: replace the stale newer-species distant meshes with bounded bakes of current authored geometry and colors, using the existing cache and fallback. The 20-species roster and gameplay unchanged. This advances detailed wildlife presentation, not a claim that every requested animation is complete.
 - v143 `b4fa57c7` / v127 `ff64cc09`: queued preview now displays complete notes at the expanded inbox limit. Existing ownership and payload limits remain enforced; read-only UI change. Added long-description regression. CI and visual/performance verification pending.
+
+### Field Test 195 — supplemental flora and sign fitting
+
+- v167 `013a988576890fec8dee909e13464d12`: closed thin radial leaf meshes for the six supplemental ground-cover variants, unchanged placement/collision and explicit 24-triangle budget. Actual perceived detail and dense-world performance remain open.
+- v170 `0f121b1a16c797196a686e0456cc7278`: extend font-aware fit to eleven frontier sign placements and district frontage labels. Remaining world signs and visual reproduction remain open. Added flora volume/budget and physical-caption fit regressions; CI pending.

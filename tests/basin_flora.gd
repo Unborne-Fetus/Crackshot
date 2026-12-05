@@ -42,6 +42,13 @@ func _run() -> void:
 	var shapes := {}
 	var art_failed := FLORA.LARGE_NAMES.size()+FLORA.GROUND_NAMES.size()!=24
 	for biome in 6:
+		var cover: Mesh = world._field_cover_meshes[biome]
+		var faces: PackedVector3Array = cover.get_faces()
+		var signed_volume := 0.0
+		for j in range(0,faces.size(),3):
+			signed_volume+=faces[j].dot(faces[j+1].cross(faces[j+2]))/6.0
+		if faces.size()!=24*3 or absf(signed_volume)<.0001 or not cover.get_aabb().has_volume():
+			art_failed=true
 		var warm: Color = FLORA.ground_tint(biome,.10)
 		var cool: Color = FLORA.ground_tint(biome,.52)
 		var fresh: Color = FLORA.ground_tint(biome,.99)
