@@ -388,3 +388,8 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 ### Field Test 229 — volumetric ground-cover silhouettes
 
 - Follow-up to `013a988576890fec8dee909e13464d12`. Differentiate six supplemental vegetation clump silhouettes with distinct leaf heights, widths, shoulder positions, thickness and asymmetry. Retain three closed leaves, 24 triangles, existing colors, placement and collision. Extend mesh regression to verify closed edges per leaf and unique silhouette bounds. Visual and CI verification pending.
+
+### Field Test 230 — museum façade regression
+
+- Correct the old south façade regression for the two intentional museum openings introduced in v225. Retain all 48 existing collision probes and explicitly test both new jambs and the overhead lintel around each opening. No geometry or navigation changes; runtime confirmation pending.
+- Web v227 failed exactly eight legacy wall-solid checks at x ±8.00/±9.15 and y 9.70/11.00, inside the documented 2.68 m-wide and 3.18 m-high arches. Preserve all other wall checks and v225 physical walkthrough tests. No report status changed.

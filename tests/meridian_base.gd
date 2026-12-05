@@ -117,14 +117,25 @@ func _run() -> void:
 		"adjacent retained window pane blocks the actual visible opening")
 	var threshold := _ray(base,Vector3(lift_axis.x,10.5,-18.98),Vector3(lift_axis.x,10.5,lift_axis.z))
 	expect(threshold.is_empty(),"the parked lower lift has an open entrance through the former window bay")
-	# Check the user-reported south façade edges next to the intentional
-	# stealth doorway. Each segment must remain solid at standing/jump height.
+	# v225 replaced two solid façade bays with walk-through museums.
+	# Preserve all former probes; only the eight intentional openings
+	# change expectation. Also check the newly exposed jambs and lintels.
 	for side: float in [-1.0,1.0]:
 		for x: float in [8.0,9.15,10.2,26.4]:
 			for y: float in [9.7,11.0,13.10,15.2,16.7,17.4]:
 				var at := Vector3(side*x,y,-19.95)
-				expect(not _ray(base,at+Vector3.BACK,at+Vector3.FORWARD).is_empty(),
-					"south façade stays sealed beside gap/corner at x %.2f y %.2f" % [side*x,y])
+				var open := x<9.8 and y<12.18
+				expect(_ray(base,at+Vector3.BACK,at+Vector3.FORWARD).is_empty()==open,
+					"south façade has correct opening/solid state at x %.2f y %.2f" % [side*x,y])
+		for x: float in [6.75,7.0,9.95,10.35]:
+			for y: float in [9.7,11.0,13.1]:
+				var jamb := Vector3(side*x,y,-19.95)
+				expect(not _ray(base,jamb+Vector3.BACK,jamb+Vector3.FORWARD).is_empty(),
+					"museum jamb and adjoining wall remain sealed at x %.2f y %.2f" % [side*x,y])
+		for y: float in [9.7,11.0,12.02,12.34,13.1]:
+			var center := Vector3(side*8.46,y,-19.95)
+			expect(_ray(base,center+Vector3.BACK,center+Vector3.FORWARD).is_empty()==(y<12.18),
+				"museum arch and lintel meet the authored clear height at %.2f" % y)
 	expect(_ray(base,Vector3(0,10.0,-18.8),Vector3(0,10.0,-21.0)).is_empty(),
 		"south stealth doorway center is deliberately open")
 	# Both visible North doorway pilasters match their actual side faces.

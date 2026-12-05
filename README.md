@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 230 (v0.230.0)
+
+- Correct the old south façade regression for the two intentional museum openings introduced in v225. Retain all 48 existing collision probes and explicitly test both new jambs and the overhead lintel around each opening. No geometry or navigation changes; runtime confirmation pending.
+
 ## Field Test 229 (v0.229.0)
 
 - Differentiate six supplemental vegetation clump silhouettes with distinct leaf heights, widths, shoulder positions, thickness and asymmetry. Retain three closed leaves, 24 triangles, existing colors, placement and collision. Extend mesh regression to verify closed edges per leaf and unique silhouette bounds. Visual and CI verification pending.
