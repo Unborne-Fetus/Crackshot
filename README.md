@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 251 (v0.251.0)
+
+- Match Gridline's approved concept artwork in first person and the Workshop. The two visible forms share the original coolant timing and handling.
+- Light Breakbeam's exhibit and refresh its distant model. Its Super adds a cosmetic carbon collar to the intact front; no part drops and the underlying timing, ammunition, damage and spread are unchanged.
+- Validate both active models and their Workshop displays with real Godot Compatibility captures before publication.
+
 ## Field Test 250 (v0.250.0)
 
 - Extend existing mineral relief to six corresponding wall specimens: salt pan, volcanic scoria, verdigris pumice, snowy rock, tar shale and terrazzo. Maintain unique atlas grain on five new wall faces, matching floor profiles, all contact bodies and the unchanged hard geometry ceiling. 87 relief faces intended. Runtime validation pending.

@@ -77,7 +77,7 @@ static func build(factory: CanvasLayer,parent: Node3D,row: Dictionary) -> ArrayM
 	return result
 
 static func _collect(node: Node3D,pose: Transform3D,points: PackedVector3Array,colors: PackedColorArray) -> void:
-	if node is MeshInstance3D and node.mesh!=null and node.is_visible_in_tree():
+	if node is MeshInstance3D and node.mesh!=null and node.layers!=0 and node.is_visible_in_tree():
 		for surface in node.mesh.get_surface_count():
 			var arrays: Array=node.mesh.surface_get_arrays(surface)
 			var vertices: PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
@@ -85,7 +85,9 @@ static func _collect(node: Node3D,pose: Transform3D,points: PackedVector3Array,c
 			var vertex_colors: PackedColorArray=arrays[Mesh.ARRAY_COLOR] if arrays[Mesh.ARRAY_COLOR]!=null else PackedColorArray()
 			var material: Material=node.get_active_material(surface)
 			var tint:=Color("#879aa4")
-			if material is BaseMaterial3D:
+			if material!=null and material.has_meta(&"workshop_bake_tint"):
+				tint=Color(material.get_meta(&"workshop_bake_tint"),1.)
+			elif material is BaseMaterial3D:
 				tint=Color(material.albedo_color,1.)
 			var count:=indices.size() if not indices.is_empty() else vertices.size()
 			for i in count:

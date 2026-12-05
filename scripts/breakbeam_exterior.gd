@@ -10,7 +10,6 @@ const BODY := {
 	"Ceramic": preload("res://art/shotgun/Body_Ceramic.tres"),
 	"Copper": preload("res://art/shotgun/Body_Copper.tres"),
 	"Obsidian": preload("res://art/shotgun/Body_Obsidian.tres"),
-	"Shadow": preload("res://art/shotgun/Body_Shadow.tres"),
 	"Weave": preload("res://art/shotgun/Body_Weave.tres"),
 }
 const FOREPIECE := {
@@ -30,7 +29,7 @@ static func install(rig: Dictionary) -> void:
 		if part == rig.action or part == rig.feed or part == rig.extension or part == rig.inspect_cover:
 			for legacy: Node3D in part.get_children():
 				legacy.hide()
-		elif part != rig.short_bore and part != rig.cutter and part != rig.sparks:
+		else:
 			part.hide()
 	var body := _mount(chassis, &"ApprovedBreakbeamExterior", BODY)
 	chassis.move_child(body,0)
@@ -47,21 +46,31 @@ static func install(rig: Dictionary) -> void:
 			cover.material_override = _finish("Obsidian")
 			cover.show()
 	rig["approved_front"] = front
-	# Short form accessory is just a solid, non-interactive costume detail.
+	# This is a solid cosmetic cuff, fitted against the existing exterior tip.
+	# It has no physical, collision, or mechanical role.
+	var cuff := Node3D.new()
+	cuff.name = "BreakbeamCarbonCollar"
+	chassis.add_child(cuff)
 	var cap := MeshInstance3D.new()
 	cap.name = &"CarbonFiberEndCap"
 	var blank := CylinderMesh.new()
-	blank.top_radius = .051
-	blank.bottom_radius = .062
-	blank.height = .069
-	blank.radial_segments = 16
+	blank.top_radius = .043
+	blank.bottom_radius = .050
+	blank.height = .082
+	blank.radial_segments = 20
 	blank.rings = 1
 	cap.mesh = blank
 	cap.rotation.x = -PI*.5
-	cap.position = Vector3(0,0,.009)
 	cap.material_override = _finish("Weave")
 	cap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	rig.short_bore.add_child(cap)
+	cuff.add_child(cap)
+	var bounds:=front.mesh.get_aabb()
+	var tip:=Vector3(rig.muzzle)
+	tip.z = bounds.position.z+.010
+	cuff.position=tip
+	cuff.hide()
+	rig["carbon_collar"]=cuff
+	rig["carbon_collar_seat"]=tip
 
 static func _mount(parent: Node3D, label: StringName, sources: Dictionary) -> MeshInstance3D:
 	if not _meshes.has(label):
@@ -88,8 +97,15 @@ static func _finish(role: String) -> StandardMaterial3D:
 	if SWATCHES.has(role):
 		var image := Image.new()
 		if image.load_webp_from_buffer(SWATCHES[role].bytes()) == OK:
+			if role=="Obsidian":
+				# Keep stone banding, but lift the almost-black base under world lighting.
+				image.convert(Image.FORMAT_RGBA8)
+				var lift := Image.create_empty(image.get_width(),image.get_height(),false,Image.FORMAT_RGBA8)
+				lift.fill(Color(.325,.376,.455,.27))
+				image.blend_rect(lift,Rect2i(Vector2i.ZERO,lift.get_size()),Vector2i.ZERO)
 			image.generate_mipmaps()
 			mat.albedo_texture = ImageTexture.create_from_image(image)
+	mat.set_meta(&"workshop_bake_tint",Color({"Ceramic":"#dddbd0","Obsidian":"#3b424d","Copper":"#b77550","Weave":"#34393f"}.get(role,"#25292e")))
 	match role:
 		"Ceramic", "Obsidian":
 			mat.metallic = .02
@@ -100,8 +116,8 @@ static func _finish(role: String) -> StandardMaterial3D:
 			mat.uv1_scale = Vector3(.188,.39,1)
 			mat.uv1_offset = Vector3(.50,.22,0)
 		"Copper":
-			mat.albedo_color = Color("#d68755")
-			mat.metallic = .93
+			mat.albedo_color = Color("#e6a06f")
+			mat.metallic = .80
 			mat.roughness = .193
 			mat.clearcoat_enabled = true
 			mat.clearcoat = .44

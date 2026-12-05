@@ -274,6 +274,12 @@ func _run() -> void:
 		distinct[entry.id] = true
 		families[entry.group] = true
 		assert(payload != null and payload.get_parent()==room._mounts[id] and room.active_title()==entry.title)
+		if entry.id in ["arsenal_0","super_0"]:
+			assert(payload.has_node("BreakbeamDisplayLights"),"live Breakbeam receives dedicated display lighting")
+			assert(room._static_specimens[id].mesh==Room.PreviewBake.build(room._factory,room,entry),"distant Breakbeam reflects current materials and geometry")
+		else:
+			assert(not payload.has_node("BreakbeamDisplayLights"),"other workshop models stay on existing lighting")
+
 		var bounds: AABB = room._factory._bounds(payload,Transform3D.IDENTITY)
 		assert(bounds.has_volume() and bounds.get_center().is_finite(),entry.id)
 		var content := payload.get_child(0) as Node3D

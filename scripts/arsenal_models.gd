@@ -7,6 +7,7 @@ const Handling := preload("res://scripts/viewmodel_choreography.gd")
 const Inspect := preload("res://scripts/weapon_inspect.gd")
 const SuperView := preload("res://scripts/super_view_choreography.gd")
 const BreakbeamExterior := preload("res://scripts/breakbeam_exterior.gd")
+const GridlineConcept := preload("res://scripts/gridline_concept_exterior.gd")
 const COMPACT_SIDEARM_SCALE := 0.85
 const SIDEARM_GRIP_CENTER := Vector3(0,-.105,.035)
 ## Original first-person art rig. Parts are visual only and have no collisions or gameplay dimensions.
@@ -173,6 +174,8 @@ func apply_form(rig: Dictionary,amount: float,shot_pose: float,shot_side: int=0,
 	rig["form_progress"] = t
 	rig["form_returning"] = returning
 	SuperView.solve(rig,t,shot_pose,shot_side,returning,rig.get("reload_pose",false))
+	if int(rig.role)==1:
+		GridlineConcept.show_form(rig,t,rewarded)
 	var fitted_support := rig.get("fitted_support") as Node3D
 	if is_instance_valid(fitted_support):
 		var released: bool = rig.get("reload_pose",false) or (t>.09 and t<.90)
@@ -187,6 +190,8 @@ func apply_form(rig: Dictionary,amount: float,shot_pose: float,shot_side: int=0,
 		# The reward tube is its own fitted bore. Don't let a restored
 		# shotgun barrel stick through it when the super kit is suppressed.
 		rig.extension.hide()
+		if rig.has("carbon_collar"):
+			rig.carbon_collar.hide()
 		rig.short_grip.position.z = .096
 		if not bool(rig.get("reload_pose",false)):
 			rig.offhand.position.z += .096

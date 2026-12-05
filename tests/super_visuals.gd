@@ -31,11 +31,11 @@ func _run() -> void:
 	check(gun.activate_super(),"real super input starts the temporary window")
 	var scatter: Dictionary = gun._viewmodel_rigs[0]
 	advance(gun,Arsenal.SUPER_DEPLOY_TIME*.44)
-	check(scatter.cutter.visible and scatter.sparks.visible,"actual activation shows arc saw rotating across shotgun")
-	check(not gun.fire_weapon(),"cannot fire while the cutter is in its work cycle")
+	check(scatter.carbon_collar.visible and not scatter.cutter.visible and not scatter.sparks.visible and scatter.extension.visible,"actual activation brings a carbon collar to the intact shotgun")
+	check(not gun.fire_weapon(),"cannot fire while the cosmetic attachment animation is in its work cycle")
 	advance(gun,Arsenal.SUPER_DEPLOY_TIME*.61)
-	check(scatter.short_bore.visible and not scatter.extension.visible,"fully deployed shotgun has cut-away front piece")
-	check(gun._barrel_end.position.is_equal_approx(scatter.model.transform*Vector3(scatter.short_muzzle)),"renderer moves firing marker to shortened bore")
+	check(scatter.carbon_collar.visible and not scatter.short_bore.visible and scatter.extension.visible,"fully deployed shotgun retains the front and adds the collar")
+	check(gun._barrel_end.position.is_equal_approx(scatter.model.transform*Vector3(scatter.muzzle)),"render marker remains at the ordinary front")
 	var powered: float = gun.super_remaining
 	gun.select_weapon(1)
 	advance(gun,Arsenal.SUPER_DEPLOY_TIME+.025)
@@ -67,7 +67,7 @@ func _run() -> void:
 	check(not pistol.secondary.visible and pistol.offhand.position.is_equal_approx(Vector3(pistol.hand_rest)),"expiry reholsters the left sidearm and reconnects the support glove")
 	gun.select_weapon(0)
 	advance(gun,Arsenal.SUPER_DEPLOY_TIME+.025)
-	check(not scatter.short_bore.visible and scatter.extension.visible and not scatter.cutter.visible,"after expiry swapping back restores ordinary front without a stale sawing prop")
+	check(not scatter.short_bore.visible and scatter.extension.visible and not scatter.cutter.visible and not scatter.carbon_collar.visible,"after expiry swapping back restores ordinary front without a stale sawing prop")
 	if failures==0:
 		print("CRACKSHOT SUPER VISUAL PASS: real temporary window and all four props; dual-slide dispatch and exact reversion")
 	quit(1 if failures else 0)

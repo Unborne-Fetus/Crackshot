@@ -22,6 +22,9 @@ static func solve(rig: Dictionary,t: float,shot: float,shot_side: int,returning:
 	# timer and both contours intact. Reset extra props before returning.
 	match role:
 		0:
+			if rig.has("carbon_collar"):
+				_fit_breakbeam_collar(rig,t,hand,home,loading)
+				return
 			var extension: Node3D = rig.extension
 			var cut_port: Node3D = rig.short_bore
 			var tool: Node3D = rig.cutter
@@ -116,3 +119,27 @@ static func solve(rig: Dictionary,t: float,shot: float,shot_side: int,returning:
 			var change_grip := ramp(t,.34,.445)
 			hand.position = home.lerp(old.transform*palm,grasp).lerp(sleek.transform*palm,change_grip).lerp(home,return_hand)
 			hand.rotation = RELAX.lerp(Vector3(.59,.26,-.78),grasp*(1.0-return_hand))
+
+static func _fit_breakbeam_collar(rig:Dictionary,t:float,hand:Node3D,home:Vector3,loading:bool)->void:
+	var cuff:Node3D=rig.carbon_collar
+	var seat:Vector3=rig.carbon_collar_seat
+	var front:Node3D=rig.extension
+	front.show()
+	front.position=Vector3.ZERO
+	front.rotation=Vector3.ZERO
+	rig.short_bore.hide()
+	rig.cutter.hide()
+	rig.sparks.hide()
+	rig.short_grip.position.z=0.0
+	rig["short_active"]=false
+	var arrival:=ramp(t,.25,.67)
+	var settle:=ramp(t,.61,.86)
+	var from:=seat+Vector3(-.11,-.20,.20)
+	var ahead:=seat+Vector3(0,0,-.114)
+	cuff.visible=t>.18
+	cuff.position=from.lerp(ahead,arrival).lerp(seat,settle)
+	cuff.rotation=Vector3(.45,-.25,-.32)*(1.0-arrival)
+	if not loading:
+		var guide:=ramp(t,.10,.30)*(1.0-ramp(t,.72,.93))
+		hand.position=home.lerp(cuff.position+Vector3(-.052,-.046,.046),guide)
+		hand.rotation=RELAX.lerp(Vector3(.38,-.20,-.55),guide)

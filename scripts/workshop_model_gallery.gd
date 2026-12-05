@@ -264,6 +264,8 @@ func _build_asset(target: Node3D, source: StringName, variant: int) -> void:
 			if variant==1:
 				Gridline.apply(rig)
 				Opalite.new().install(rig)
+				if source!=&"reward":
+					WeaponModels.GridlineConcept.install(rig)
 			if source==&"super":
 				_weapon_models.apply_form(rig,1.0,0.0)
 			elif source==&"reward":
@@ -415,7 +417,7 @@ func _process(delta: float) -> void:
 
 func _bounds(node: Node3D, pose: Transform3D) -> AABB:
 	var box := AABB()
-	if node is MeshInstance3D and node.mesh!=null and node.is_visible_in_tree():
+	if node is MeshInstance3D and node.mesh!=null and node.layers!=0 and node.is_visible_in_tree():
 		box = pose * node.mesh.get_aabb()
 	for child: Node in node.get_children():
 		if child is Node3D and child.is_visible_in_tree():

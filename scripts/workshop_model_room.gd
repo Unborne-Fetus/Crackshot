@@ -238,7 +238,7 @@ func build() -> void:
 		var specimen_mesh := _distant.get_item_mesh(id)
 		# Cloth dimensions changed after the shipped preview library was made.
 		# Use the current geometry for both the distant and detailed view.
-		if row.source in [&"cloth",&"commander",&"remnant",&"bike",&"dummy",&"fauna",&"canopy",&"understory"]:
+		if row.source in [&"cloth",&"commander",&"remnant",&"bike",&"dummy",&"fauna",&"canopy",&"understory"] or _is_painted_weapon_display(row) or (row.source==&"turret" and int(row.variant)==1):
 			# These models have changed since the shipped static library.
 			# Refresh the geometry and authored bounds together, so the
 			# live representation never jumps scale when it streams in.
@@ -787,4 +787,37 @@ func _build_specimen(id: int) -> void:
 	var bounds: AABB = _factory._bounds(content,Transform3D.IDENTITY)
 	if bounds.has_volume():
 		DisplayScale.align(content,bounds)
+		if _is_breakbeam_display(row):
+			_add_breakbeam_display_lights(specimen,content)
 		_static_specimens[id].hide()
+
+# Cosmetic only. The selected exhibit receives a neutral studio key and soft
+# side lights without raising the brightness of the hall or other exhibits.
+const BREAKBEAM_DISPLAY_MASK := 1 << 17
+
+static func _is_painted_weapon_display(row: Dictionary) -> bool:
+	return int(row.variant) in [0,1] and row.source in [&"weapon",&"super"]
+
+static func _is_breakbeam_display(row: Dictionary) -> bool:
+	return int(row.variant)==0 and row.source in [&"weapon",&"super"]
+
+static func _add_breakbeam_display_lights(specimen: Node3D, content: Node3D) -> void:
+	for part: Node in content.find_children("*","MeshInstance3D",true,false):
+		if part.is_visible_in_tree():
+			part.layers |= BREAKBEAM_DISPLAY_MASK
+	var rig := Node3D.new()
+	rig.name = "BreakbeamDisplayLights"
+	specimen.add_child(rig)
+	for sample: Array in [
+		[Vector3(-.72,.66,.27),Color("#fff3e7"),1.28],
+		[Vector3(.72,.66,.27),Color("#fff3e7"),1.28],
+		[Vector3(.20,.80,-.56),Color("#d7e7ff"),.72],
+	]:
+		var lamp := OmniLight3D.new()
+		lamp.position = sample[0]
+		lamp.light_color = sample[1]
+		lamp.light_energy = sample[2]
+		lamp.omni_range = 2.15
+		lamp.omni_attenuation = 1.15
+		lamp.light_cull_mask = BREAKBEAM_DISPLAY_MASK
+		rig.add_child(lamp)

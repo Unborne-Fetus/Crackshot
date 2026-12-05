@@ -72,14 +72,14 @@ func _run() -> void:
 			_expect(model.scale.is_equal_approx(Vector3.ONE),"weapon never scales to signal a super")
 		match index:
 			0:
-				_expect(rig.short_bore.visible and not rig.extension.visible and not rig.cutter.visible,"shotgun drops cut section and retains compact bore")
-				_expect(artist.apply_form(rig,1.0,0.0).z-normal_muzzle.z>.27,"shortened form has a new physical bore")
+				_expect(rig.carbon_collar.visible and rig.extension.visible and not rig.cutter.visible,"shotgun retains the entire front and gains the carbon collar")
+				_expect(artist.apply_form(rig,1.0,0.0).is_equal_approx(normal_muzzle),"cosmetic collar does not replace the firing origin")
 				artist.apply_form(rig,.54,0.0)
-				_expect(not rig.cutter.visible and rig.extension.visible,"expiry reseats spare front rather than sawing in reverse")
+				_expect(not rig.cutter.visible and rig.extension.visible,"the forepiece stays in place on the return")
 				artist.apply_form(rig,0.0,0.0)
 				artist.apply_form(rig,.41,0.0)
-				_expect(rig.cutter.visible and rig.sparks.visible and is_equal_approx(rig.cut_wheel.rotation.z,18.45),"the left hand works an actual spinning cutter with sparks")
-				_expect(hand.position.is_equal_approx(rig.cutter.transform*Vector3(-.012,-.056,.081)),"cutter grip and hand move together")
+				_expect(rig.carbon_collar.visible and not rig.sparks.visible and not rig.carbon_collar.position.is_equal_approx(rig.carbon_collar_seat),"glove guides the collar into place without a cut or sparks")
+				_expect(not hand.position.is_equal_approx(Vector3(rig.hand_rest)),"support hand moves during the cosmetic fit")
 			1:
 				_expect(rig.coolant.visible and rig.coolant.position.is_equal_approx(Vector3(rig.coolant_home)),"fully deployed coolant snaps to fixed socket")
 				artist.apply_form(rig,.47,0.0)

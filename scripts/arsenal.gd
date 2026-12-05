@@ -755,6 +755,8 @@ func _process(delta: float) -> void:
 	if _gridline_opalite!=null:
 		_gridline_opalite.tick(delta,slot==1 and active and not input_suspended and _view.visible and not _reward_active(&"minigun"),
 			super_remaining/SUPER_DURATION)
+		if slot==1 and _viewmodel_rigs.size()>1:
+			Viewmodels.GridlineConcept.update_liquid(_viewmodel_rigs[1],super_remaining/SUPER_DURATION,_gridline_opalite.tilt)
 
 func _hip_view_pose() -> Vector3:
 	var pose := REST_POSE+Vector3(HAND_HELD_NUDGE[slot])
@@ -2522,6 +2524,7 @@ func _build_viewmodels() -> void:
 			GridlineFinish.apply(rig)
 			_gridline_opalite=GridlineOpalite.new()
 			_gridline_opalite.install(rig)
+			Viewmodels.GridlineConcept.install(rig)
 		_models.append(model)
 		_viewmodel_rigs.append(rig)
 

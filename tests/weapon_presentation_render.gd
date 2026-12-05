@@ -1,0 +1,118 @@
+extends SceneTree
+const Game := preload("res://main.tscn")
+const OUT := "res://build/model-render/"
+var failures:=0
+
+func _initialize()->void:
+	call_deferred("_run")
+
+func _verify(ok:bool,label:String)->void:
+	if not ok:
+		failures+=1
+		printerr("CRACKSHOT WEAPON PRESENTATION FAIL: ",label)
+
+func _frames(count:int)->void:
+	for i in count:
+		await process_frame
+
+func _shot(label:String)->void:
+	if DisplayServer.get_name()=="headless":
+		return
+	for i in 2:
+		await RenderingServer.frame_post_draw
+	var image:=root.get_texture().get_image()
+	_verify(image!=null and not image.is_empty(),"framebuffer exists")
+	if image!=null and not image.is_empty():
+		_verify(image.save_png(OUT+label+".png")==OK,"capture "+label)
+
+func _run()->void:
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT))
+	var game:=Game.instantiate()
+	game.campaign_save_path="user://weapon_visual_preview.cfg"
+	game.reward_save_path="user://weapon_visual_preview_rewards.cfg"
+	root.add_child(game)
+	game._start(false)
+	await _frames(32)
+	var weapon: Node3D = game.arsenal
+	var person:CharacterBody3D=game.player
+	person.set_physics_process(false)
+	weapon.set_process(false)
+	weapon.set_physics_process(false)
+	var arena:Node3D=game.arena
+	var view:Camera3D=person.camera
+	view.global_position=arena.hall_room.to_global(Vector3(-1.7,2.12,8.6))
+	view.look_at(arena.hall_room.to_global(Vector3(-3.1,2.22,-9.0)))
+	for slot in [0,1]:
+		weapon.select_weapon(slot)
+		for i in range(45):
+			weapon._process(1.0/60.0)
+		weapon._view.position=Vector3(.045,-.151,-.69)
+		weapon._view.rotation=Vector3(.14,.80,-.24)
+		var rig:Dictionary=weapon._viewmodel_rigs[slot]
+		if slot==0:
+			var shell:=rig.chassis.get_node("ApprovedBreakbeamExterior") as MeshInstance3D
+			_verify(shell.is_visible_in_tree() and shell.mesh.get_surface_count()==4,"Breakbeam uses cleaned painted shell")
+		else:
+			var base:MeshInstance3D=rig.concept_base
+			var cover:ShaderMaterial=base.get_surface_override_material(0)
+			_verify(base.is_visible_in_tree() and not rig.concept_super.visible,"Gridline starts in concept base form")
+			_verify(cover.get_shader_parameter(&"concept_paint")!=null and not cover.get_shader_parameter(&"super_shell"),"base uses loaded approved art")
+		await _shot("0%d-held-base"%slot)
+		if slot==0:
+			weapon.super_charge=100
+			_verify(weapon.activate_super(),"real Breakbeam Super activates")
+			for i in range(100):
+				weapon._process(1.0/60.0)
+			weapon._view.position=Vector3(.045,-.151,-.69)
+			weapon._view.rotation=Vector3(.14,.80,-.24)
+			_verify(rig.carbon_collar.is_visible_in_tree() and rig.extension.is_visible_in_tree()
+				and rig.carbon_collar.position.is_equal_approx(rig.carbon_collar_seat),"active collar seats on an intact front")
+			await _shot("02-held-breakbeam-super")
+			weapon.tick_timers(weapon.SUPER_DURATION+.1)
+			for i in range(60):
+				weapon._process(1.0/60.0)
+
+	var grid:Dictionary=weapon._viewmodel_rigs[1]
+	weapon.super_charge=100
+	_verify(weapon.activate_super(),"real Gridline Super activates")
+	for i in range(95):
+		weapon._process(1.0/60.0)
+	weapon._view.position=Vector3(.045,-.151,-.69)
+	weapon._view.rotation=Vector3(.14,.80,-.24)
+	var liquid:ShaderMaterial=grid.concept_super.get_surface_override_material(0)
+	_verify(grid.concept_super.is_visible_in_tree() and not grid.concept_base.visible,"Gridline Super swaps only the cosmetic shell")
+	var first_fill:float=liquid.get_shader_parameter(&"reservoir")
+	weapon.tick_timers(weapon.SUPER_DURATION*.38)
+	weapon._process(1.0/60.0)
+	_verify(float(liquid.get_shader_parameter(&"reservoir"))<first_fill-.30,"projected Super coolant follows the authentic timer")
+	weapon._view.position=Vector3(.045,-.151,-.69)
+	weapon._view.rotation=Vector3(.14,.80,-.24)
+	await _shot("02-held-gridline-super")
+	game.playing=false
+	game._enter_surface_workshop(true)
+	await _frames(6)
+	var cases:Node3D=game._surface_workshop
+	for id: String in ["arsenal_0","arsenal_1"]:
+		var index:int=cases._factory.catalog.find_custom(func(row:Dictionary)->bool: return row.id==id)
+		_verify(index>=0,"workshop includes "+id)
+		if index<0:
+			continue
+		var probe:Vector3=cases.inspect_position(index)
+		var aim:Vector3=cases._mounts[index].global_position+Vector3.UP*.24
+		person.relocate_player(probe)
+		view.global_position=probe+Vector3.UP*1.08
+		view.look_at(aim)
+		for i in 4:
+			cases.update_case(view.global_position, -view.global_basis.z)
+		_verify(cases._payloads.has(index) and not cases._static_specimens[index].visible,"real exhibit has streamed in")
+		if not cases._payloads.has(index):
+			continue
+		var specimen:Node3D=cases._payloads[index]
+		if id=="arsenal_0":
+			_verify(specimen.has_node("BreakbeamDisplayLights") and specimen.get_node("BreakbeamDisplayLights").get_child_count()==3,"only Breakbeam uses its bounded studio lights")
+		else:
+			_verify(not specimen.find_children("GridlineConceptBase","MeshInstance3D",true,false).is_empty(),"actual Gridline exhibit shares the approved art")
+		await _shot("03-workshop-"+id)
+	if failures==0:
+		print("CRACKSHOT WEAPON PRESENTATION PASS")
+	quit(int(failures>0))
