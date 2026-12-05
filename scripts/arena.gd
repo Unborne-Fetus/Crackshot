@@ -223,7 +223,19 @@ func _join_deck(a: float,b: float,deck: Vector3,label_text: String) -> void:
 	var x := (a+b)*0.5
 	var z := deck.z
 	var y := deck.y
-	_solid("Pressurized link deck",Vector3(span,0.38,13.5),Vector3(x,y-0.23,z),"floor_alt")
+	var link_floor := _solid("Pressurized link deck",Vector3(span,0.38,13.5),Vector3(x,y-0.23,z),"floor_alt")
+	if not label_text.is_empty():
+		# Keep the overlapping walkable volumes, but give the two coplanar
+		# floor surfaces a shared edge so they never fight for the same pixel.
+		var wall_edge := signf(x-deck.x)*MERIDIAN_BASE.ATRIUM_DECK_HALF_X+deck.x
+		var mesh_start := wall_edge if x>deck.x else a
+		var mesh_end := b if x>deck.x else wall_edge
+		var visual := link_floor.get_child(1) as MeshInstance3D
+		(visual.mesh as BoxMesh).size.x = mesh_end-mesh_start
+		visual.position.x = (mesh_start+mesh_end)*.5-x
+		# The station finish is world-projected, so grain and shading
+		# continue through the seam until the far room's own threshold.
+		visual.material_override = open_world.base.side_portal_deck_material()
 	_solid("Pressurized link canopy",Vector3(span,LINK_CANOPY_THICKNESS,LINK_CANOPY_WIDTH),Vector3(x,y+LINK_CANOPY_Y,z),"slate")
 	for side: float in [-1.0,1.0]:
 		_solid("Pressurized link outer frame",Vector3(span,0.92,0.36),Vector3(x,y+0.46,z+side*6.7),"slate")

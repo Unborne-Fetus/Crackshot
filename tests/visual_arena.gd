@@ -33,11 +33,17 @@ func _run() -> void:
 	_expect(level.targets[8].global_position.distance_to(level.hall_room.to_global(Vector3(0,0.08,8))) > 50.0, "expanded precision lane extends 50 m from spawn")
 	var batches := 0
 	var placed := 0
+	var guide_batches := 0
+	const GUIDE_BATCHES := [&"Shell_floor_guide_lip", &"Shell_floor_guide_amber", &"Shell_floor_guide_cyan"]
 	for child in level.get_children():
 		if child is MultiMeshInstance3D:
-			batches += 1
-			placed += child.multimesh.instance_count
-	_expect(batches > 8 and batches <= 20 and placed > 300, "static articulated hall dressing batched for web")
+			if child.name in GUIDE_BATCHES:
+				guide_batches += 1
+			else:
+				batches += 1
+				placed += child.multimesh.instance_count
+	_expect(batches > 8 and batches <= 20 and placed > 300, "static articulated hall dressing stays within its Web batch budget")
+	_expect(guide_batches == GUIDE_BATCHES.size() and batches + guide_batches <= 23, "recessed steel, amber and cyan floor guides use one explicitly budgeted batch each")
 	for name: String in ["floor", "concrete", "rail"]:
 		var surf := level.mats.get(name) as ShaderMaterial
 		_expect(is_instance_valid(surf) and is_instance_valid(surf.get_shader_parameter(&"surface_atlas") as Texture2D)

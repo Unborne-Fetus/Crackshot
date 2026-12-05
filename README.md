@@ -4,6 +4,14 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 134 (v0.134.0)
+
+- Sliding no longer accelerates uphill; on flat ground it slows to a stop when you release directional input. Deliberate flat and downhill slides keep the existing 45 mph cap.
+- The offline radio is louder and has a subtle speaker sound. Equipping another tool stops it. During playback the Basin's surf quiets, but the wind and distant ambience stay audible.
+- Mountains stay visible from connected training rooms at the selected draw distance. Both Atrium side entrances now have flush visuals without changing their walking collision.
+- The hub polisher has a rotating brush with individually modeled bristles that flex while polishing. Restoration works as before.
+- The Web smoke test now checks the recessed training guides separately from the existing hall draw-batch budget.
+
 ## Field Test 133 (v0.133.0)
 
 - Meridian's hub and Skyway share one swept carrier hull, with the existing rooms, ramp, elevator and working thrusters intact. The Atrium and training areas share recessed floor guides. The Skyway's pit-rail joints are closed, its portal labels fit their frames, and lighting blends through the elevator ride.

@@ -5,7 +5,10 @@ extends AudioStreamPlayer
 signal station_changed
 
 const Catalogue := preload("res://scripts/field_radio_catalog.gd")
-const STATION_DB := -25.0
+const STATION_DB := -13.0
+const SPEAKER_BUS := &"FieldRadioSpeaker"
+const SPEAKER_LOW_HZ := 155.0
+const SPEAKER_HIGH_HZ := 5650.0
 var tuned := false
 var loading := false
 var unavailable := false
@@ -14,14 +17,35 @@ var _suspended := false
 var _load_ticket := 0
 
 func _ready() -> void:
-	bus = &"Master"
+	_install_speaker_bus()
+	bus = SPEAKER_BUS
 	volume_db = STATION_DB
 	playback_type = AudioServer.PLAYBACK_TYPE_STREAM
 	finished.connect(_next_track)
 
+func _install_speaker_bus() -> void:
+	if AudioServer.get_bus_index(SPEAKER_BUS)>=0:
+		return
+	var index := AudioServer.get_bus_count()
+	AudioServer.add_bus()
+	AudioServer.set_bus_name(index,SPEAKER_BUS)
+	AudioServer.set_bus_send(index,&"Master")
+	# Shave a little low end and treble without masking the vocals.
+	var rumble_cut := AudioEffectHighPassFilter.new()
+	rumble_cut.cutoff_hz = SPEAKER_LOW_HZ
+	rumble_cut.resonance = .35
+	AudioServer.add_bus_effect(index,rumble_cut)
+	var speaker_rolloff := AudioEffectLowPassFilter.new()
+	speaker_rolloff.cutoff_hz = SPEAKER_HIGH_HZ
+	speaker_rolloff.resonance = .42
+	AudioServer.add_bus_effect(index,speaker_rolloff)
+
+func is_audible() -> bool:
+	return tuned and playing and not stream_paused and not _suspended
+
 func toggle_station() -> void:
 	if tuned:
-		_stop_station()
+		stop_station()
 		return
 	tuned = true
 	unavailable = false
@@ -46,7 +70,7 @@ func set_suspended(value: bool) -> void:
 		_queue_track()
 
 func clear_station() -> void:
-	_stop_station()
+	stop_station()
 	track_index = 0
 	_suspended = false
 
@@ -60,7 +84,9 @@ func status_text() -> String:
 		return "%s / %s" % [song[0],song[1]]
 	return ""
 
-func _stop_station() -> void:
+func stop_station() -> void:
+	if not tuned and not loading and not unavailable and stream==null:
+		return
 	_load_ticket += 1
 	tuned = false
 	loading = false
@@ -92,7 +118,7 @@ func _load_packaged_track(ticket: int, index: int) -> void:
 	if ResourceLoader.exists(path,"AudioStreamOggVorbis"):
 		recording = ResourceLoader.load(path,"AudioStreamOggVorbis",ResourceLoader.CACHE_MODE_IGNORE) as AudioStreamOggVorbis
 	if recording==null or recording.get_length()<60.0:
-		_stop_station()
+		stop_station()
 		unavailable = true
 		station_changed.emit()
 		return

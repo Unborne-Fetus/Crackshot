@@ -59,7 +59,20 @@ func _run() -> void:
 		bed._process(DELTA)
 	check(bed._audible_scene==basin and bed._clips[basin].data==Ambience.render_bed(basin).data,
 		"the third zone gets the same loop with no blocking cold generation")
-	bed.set_scene(basin,false)
+	bed.set_scene(basin,true,true)
+	for frame in 34:
+		bed._process(DELTA)
+	var dry := Ambience.Zone.BASIN_DRY
+	var dry_clip: AudioStreamWAV = bed._clips.get(dry)
+	check(bed._audible_scene==dry and dry_clip!=null and dry_clip.data!=bed._clips[basin].data,
+		"radio crossfades to the wind-only Basin bed rather than stopping ambience")
+	check(dry_clip!=null and dry_clip.data==Ambience.render_bed(dry).data and dry_clip.data.count(0)<dry_clip.data.size()-100,
+		"the no-surf mix has stable, non-silent wind and resonance")
+	bed.set_scene(basin,true,false)
+	check(bed._audible_scene==basin,"stopping the radio restores the original Basin bed")
+	bed.set_scene(deck,true,true)
+	check(bed._audible_scene==deck,"radio leaves Meridian's engine/deck ambience alone")
+	bed.set_scene(deck,false)
 	for frame in 33:
 		bed._process(DELTA)
 	check(not bed.is_processing() and bed._bakes.is_empty(),"idle paused playback stops processing after its preparations finish")

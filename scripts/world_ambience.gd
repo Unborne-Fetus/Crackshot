@@ -1,10 +1,10 @@
 extends Node
 ## Subtle original environmental beds, with two persistent voices for
 ## movement between spaces. Do not start any stream until play is armed.
-enum Zone { INTERIOR, DECK, BASIN }
+enum Zone { INTERIOR, DECK, BASIN, BASIN_DRY }
 const RATE := 12000
 const LEG := 4.0
-const MIX := [-22.0,-21.0,-22.0]
+const MIX := [-22.0,-21.0,-22.0,-22.0]
 const BAKE_SAMPLES_PER_FRAME := 4096
 var _lanes: Array[Dictionary] = []
 var _clips: Dictionary = {}
@@ -23,8 +23,10 @@ func _ready() -> void:
 	# playing it or generating an entire loop on a single frame.
 	_queue_bed(Zone.DECK)
 
-func set_scene(scene: int, wanted: bool) -> void:
+func set_scene(scene: int, wanted: bool, suppress_waves := false) -> void:
 	scene = clampi(scene,Zone.INTERIOR,Zone.BASIN)
+	if scene==Zone.BASIN and suppress_waves:
+		scene = Zone.BASIN_DRY
 	if _scene==scene and _wanted==wanted:
 		return
 	_scene = scene
@@ -32,6 +34,10 @@ func set_scene(scene: int, wanted: bool) -> void:
 	set_process(true)
 	if not wanted:
 		return
+	if scene in [Zone.BASIN,Zone.BASIN_DRY]:
+		# Warm the alternate bed in slices. Switching the radio keeps
+		# wind and distant resonance; only the rhythmic surf is dropped.
+		_queue_bed(Zone.BASIN_DRY if scene==Zone.BASIN else Zone.BASIN)
 	for lane: Dictionary in _lanes:
 		if int(lane.scene)==scene:
 			_start(lane,scene)
@@ -109,7 +115,7 @@ class BedBake extends RefCounted:
 
 	func _init(zone: int) -> void:
 		scene = zone
-		random.seed = 883+scene*1069
+		random.seed = 883+(Zone.BASIN if scene==Zone.BASIN_DRY else scene)*1069
 		dry.resize(COUNT+OVERLAP)
 		data.resize(COUNT*2)
 
@@ -133,7 +139,8 @@ class BedBake extends RefCounted:
 					dry[i] = engine + air*(.79+breath*.48) + lower*.52
 				_:
 					var cavity := sin(TAU*51.0*time+.8*sin(TAU*.25*time))*.03*breath
-					dry[i] = (air*1.20+lower*.83)*(.59+breath*.81)+cavity
+					var wind := air*1.20+lower*.83
+					dry[i] = wind*.59+cavity if scene==Zone.BASIN_DRY else wind*(.59+breath*.81)+cavity
 		synthesized += generate
 		var encode := mini(budget-generate,COUNT-encoded)
 		for i in range(encoded,encoded+encode):

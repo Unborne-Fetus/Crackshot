@@ -13,6 +13,10 @@ const RAMP_FOOT := Vector3(0.0,0.0,54.0)
 const RAMP_TOP := Vector3(0.0,9.0,20.0)
 const RAMP_WIDTH := 8.8
 const DECK_TOP := 9.0
+const ATRIUM_DECK_HALF_X := 27.05
+# The inset walking finish runs over the connector joint and ends on
+# the far-room threshold rather than shedding its edge underfoot.
+const SIDE_WALK_EDGES := Vector2(33.50,33.19)
 const ATRIUM_BACK_WALL_Z := -19.95
 const ATRIUM_ROOF_Y := 19.26
 const ATRIUM_ROOF_THICKNESS := 0.57
@@ -447,12 +451,17 @@ func floor_guide_material(key: StringName) -> Material:
 	# junction can never drift to a different daylight or midnight tint.
 	return _materials[key]
 
+func side_portal_deck_material() -> Material:
+	return _materials[&"deck"]
+
 func _build_floor_lights() -> void:
 	# The unbroken load-bearing deck remains below this split visual veneer.
 	# The cross-shaped walking surface leaves a real slot between its edges.
 	_box(Vector3(0,9.025,0),Vector3(8.76,.029,9.00),&"tread")
 	for side: float in [-1.0,1.0]:
-		_box(Vector3(side*15.50,9.025,0),Vector3(22.0,.029,9.00),&"tread")
+		# Local +X opens west after the station's 180-degree placement turn.
+		var edge_x := SIDE_WALK_EDGES.x if side>0.0 else SIDE_WALK_EDGES.y
+		_box(Vector3(side*(edge_x+4.50)*.5,9.025,0),Vector3(edge_x-4.50,.029,9.00),&"tread")
 		_box(Vector3(0,9.025,side*12.081),Vector3(8.76,.029,14.838),&"tread")
 		# The warmer transverse line continues all the way across the junction.
 		for edge: float in [-1.0,1.0]:
@@ -467,7 +476,7 @@ func _build_floor_lights() -> void:
 
 func _build_deck() -> void:
 	# Main atrium: a tall, unobstructed sightline across all three branches.
-	_box(Vector3(0,8.67,0),Vector3(54.1,0.66,40.30),&"deck",true)
+	_box(Vector3(0,8.67,0),Vector3(ATRIUM_DECK_HALF_X*2.0,0.66,40.30),&"deck",true)
 	_box(Vector3(0,7.60,0),Vector3(52.1,1.50,38.75),&"dark",true)
 	_box(Vector3(0,6.60,0),Vector3(44.80,0.54,36.20),&"trim",true)
 	_roof_with_lift_cut(Vector2(54.4,40.4),ATRIUM_ROOF_Y,ATRIUM_ROOF_THICKNESS,&"cladding")

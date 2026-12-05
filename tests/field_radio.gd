@@ -1,6 +1,7 @@
 extends SceneTree
 const Game := preload("res://main.tscn")
 const Utility := preload("res://scripts/field_utility.gd")
+const FieldRadio := preload("res://scripts/field_radio.gd")
 const Catalogue := preload("res://scripts/field_radio_catalog.gd")
 var bad := 0
 
@@ -50,17 +51,26 @@ func _run() -> void:
 	key(game, KEY_E)
 	key(game, KEY_E, false)
 	await frames(3)
-	check(radio.tuned and radio.playing and radio.stream is AudioStreamOggVorbis and radio.bus==&"Master" and radio.volume_db<=-19.0,
-		"quick E locally starts one full recording quietly")
+	var speaker := AudioServer.get_bus_index(FieldRadio.SPEAKER_BUS)
+	check(radio.tuned and radio.is_audible() and radio.stream is AudioStreamOggVorbis and radio.bus==FieldRadio.SPEAKER_BUS
+		and radio.volume_db>-19.0 and radio.volume_db<=-10.0,
+		"quick E starts the louder full recording with mixer headroom")
+	check(speaker>0 and AudioServer.get_bus_send(speaker)==&"Master" and AudioServer.get_bus_effect_count(speaker)==2
+		and AudioServer.get_bus_effect(speaker,0) is AudioEffectHighPassFilter and AudioServer.get_bus_effect(speaker,1) is AudioEffectLowPassFilter,
+		"gentle radio speaker filters route through Master")
 	check(radio.find_children("*","HTTPRequest",true,false).is_empty() and game.radio_status_label.text.contains("Viva Las Vegas"),
 		"radio never constructs network transport, shows the track playing from the bundle")
 	game._master_volume = 0
 	game._apply_master_volume()
 	check(AudioServer.is_bus_mute(AudioServer.get_bus_index(&"Master")),"Master mute still governs radio")
+	game._master_volume = 35
+	game._apply_master_volume()
+	check(not AudioServer.is_bus_mute(AudioServer.get_bus_index(&"Master")) and is_equal_approx(AudioServer.get_bus_volume_db(0),linear_to_db(.35)),
+		"Master slider attenuates the radio speaker bus")
 	game._master_volume = 100
 	game._apply_master_volume()
 	game._pause(false)
-	check(radio.tuned and radio.stream_paused,"game pause suspends playback without forgetting choice")
+	check(radio.tuned and radio.stream_paused and not radio.is_audible(),"game pause suspends playback without forgetting choice")
 	game._start(false)
 	await frames(18)
 	check(radio.playing and not radio.stream_paused,"resume continues the same station")
@@ -71,9 +81,21 @@ func _run() -> void:
 		"after one track finishes the next full recording also plays locally")
 	key(game, KEY_E)
 	game._update_utility_hold(game._utility_down_at+game.WHEEL_HOLD_MS+2)
-	key(game, KEY_LEFT)
+	key(game, KEY_RIGHT)
+	key(game, KEY_ESCAPE)
 	key(game, KEY_E, false)
-	check(radio.tuned and game._utility_selected==Utility.FLASHLIGHT,"radio remains on when selecting a different tool")
+	check(radio.is_audible() and game._utility_selected==Utility.RADIO,"cancelled wheel leaves the station playing")
+	key(game, KEY_E)
+	game._update_utility_hold(game._utility_down_at+game.WHEEL_HOLD_MS+2)
+	key(game, KEY_RIGHT)
+	key(game, KEY_E, false)
+	check(not radio.tuned and not radio.playing and radio.stream==null and game._utility_selected==Utility.BINOCULARS,
+		"selecting binoculars cuts playback immediately instead of resuming automatically")
+	key(game, KEY_E)
+	key(game, KEY_E, false)
+	check(game._binoculars_active and not radio.tuned,"binoculars can be used after the station turns off")
+	key(game, KEY_E)
+	key(game, KEY_E, false)
 	var event := InputEventAction.new()
 	event.action = &"field_utility"
 	event.pressed = true
@@ -82,12 +104,18 @@ func _run() -> void:
 	game._move_gear_wheel(Vector2(0,-52))
 	event.pressed = false
 	game._input(event)
-	check(game._utility_selected==Utility.RADIO and radio.tuned,"touch hold/drag still selects Radio")
+	check(game._utility_selected==Utility.RADIO and not radio.tuned,"touch hold/drag selects Radio again without restarting it")
 	event.pressed = true
 	game._input(event)
 	event.pressed = false
 	game._input(event)
-	check(not radio.tuned and not radio.playing and radio.stream==null,"touch tap cuts the station")
+	await frames(2)
+	check(radio.is_audible(),"touch tap starts the station")
+	event.pressed = true
+	game._input(event)
+	event.pressed = false
+	game._input(event)
+	check(not radio.tuned and not radio.playing and radio.stream==null,"second touch tap cuts the station")
 	radio.toggle_station()
 	radio.toggle_station()
 	await frames(2)
@@ -97,5 +125,5 @@ func _run() -> void:
 	game._pause(true)
 	check(not radio.playing and not radio.tuned and radio.stream==null,"on death the station stops")
 	if bad==0:
-		print("CRACKSHOT FIELD RADIO PASS: all 22 complete recordings in the game pack, sequential offline playback, Master, touch, pause, and cutoff")
+		print("CRACKSHOT FIELD RADIO PASS: all 22 complete recordings in the game pack, sequential offline playback, speaker bus through Master, touch, pause, selection cutoff")
 	quit(int(bad>0))

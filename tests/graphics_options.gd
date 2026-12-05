@@ -117,8 +117,8 @@ func _run() -> void:
 	g.bike_view.set_mounted(true,false)
 	check(not is_instance_valid(g.bike_view._rear_view),"turning live mirrors off avoids allocating the extra viewport")
 	g.bike_view.set_mounted(false,false)
-	g._apply_camera_graphics(false)
-	check(is_equal_approx(g.player.camera.far,g.camera_clip_distance(false,false)),"interior clip remains unchanged")
+	g._apply_camera_graphics()
+	check(is_equal_approx(g.player.camera.far,1760.0),"configured Basin clip is shared in connected rooms")
 	check(Graphics.horizon_radius(0,true)==6 and is_equal_approx(Graphics.outdoor_clip(3,true),8700.0)
 		and is_equal_approx(Graphics.outdoor_clip(3,false),2900.0),"native Windows retains extended range and web cannot enable it")
 	check(Graphics.profile(3,true)[&"distance"]==3 and Graphics.profile(3,false)[&"distance"]==2,

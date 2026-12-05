@@ -36,6 +36,9 @@ const SWIM_MAX_RISE := 5.7
 const SLIDE_MIN_SPEED := 8.8
 const SLIDE_ENTRY_SPEED := SPRINT_SPEED + 1.5
 const SLIDE_ACCELERATION := 5.2
+const SLIDE_COAST_BRAKE := 12.0
+const SLIDE_STOP_SPEED := 3.0
+const SLIDE_GRADE_DEADZONE := 0.055 # Ignore minor floor seams and travel across the contour.
 const SLIDE_SPEED_LIMIT := 20.1168 # 45 mph, applied only during a grounded slide.
 const SLIDE_OVERDRIVE_MULTIPLIER := 1.30
 const GROUND_ACCEL := 47.0
@@ -619,29 +622,44 @@ func _physics_process(delta: float) -> void:
 	_jump_buffer = maxf(0.0, _jump_buffer - delta)
 	_coyote = COYOTE_TIME if was_grounded else maxf(0.0, _coyote - delta)
 
-	if not directional_input_suspended and _dash_remaining <= 0.0 and crouch_edge and crouch_button and crouch_held and was_grounded and speed_before >= SLIDE_MIN_SPEED and (is_sprinting or sprint_held):
+	var floor_normal := get_floor_normal() if was_grounded else Vector3.UP
+	var moving_uphill := _slide_grade(horizontal, floor_normal) > SLIDE_GRADE_DEADZONE
+	if not moving_uphill and not directional_input_suspended and _dash_remaining <= 0.0 and crouch_edge and crouch_button and crouch_held and was_grounded and speed_before >= SLIDE_MIN_SPEED and (is_sprinting or sprint_held):
 		is_sliding = true
 		traversal_motion.emit(&"slide",.75+.25*clampf(speed_before/SPRINT_SPEED,0.0,1.0),0.0)
 		horizontal = horizontal.normalized() * maxf(speed_before, SLIDE_ENTRY_SPEED)
-	# The crouch latch controls posture only. Otherwise a tap in toggle
-	# mode could keep accelerating the player long after the button was released.
-	if is_sliding and (not crouch_button or not crouch_held or not was_grounded or directional_input_suspended):
+	# The crouch latch controls posture only, not slide entitlement.
+	if is_sliding and (not crouch_button or not crouch_held or not was_grounded or directional_input_suspended or moving_uphill):
 		is_sliding = false
+		if moving_uphill and crouch_button and crouch_held:
+			horizontal = horizontal.limit_length(CROUCH_SPEED)
 
 	_set_low(crouch_held or is_sliding)
 	is_sprinting = sprint_held and wants_forward and not is_crouched and not is_sliding and _sprint_recovery <= 0.0
 	if is_sliding:
-		# Holding the slide carries momentum up to its own speed limit.
-		# This limit doesn't alter walking, dashes, rides, or airborne motion.
 		var direction := horizontal.normalized()
-		if speed_before < 0.01:
-			direction = wish.normalized() if wish.length_squared() > 0.0025 else -facing.z
-		elif wish.length_squared() > 0.0025 and direction.dot(wish.normalized()) > -0.70:
-			var blended := direction.lerp(wish.normalized(), minf(delta * 3.6, 0.22))
+		var intended := wish.normalized()
+		var driving := wish.length_squared() > 0.0025 and direction.dot(intended) > -0.70
+		if driving:
+			var blended := direction.lerp(intended, minf(delta * 3.6, 0.22))
 			if blended.length_squared() > 0.004:
 				direction = blended.normalized()
-		var acceleration := SLIDE_ACCELERATION * (SLIDE_OVERDRIVE_MULTIPLIER if commander_perks.has(&"overdrive") else 1.0)
-		horizontal = direction * minf(SLIDE_SPEED_LIMIT,horizontal.length() + acceleration * delta)
+		var grade := _slide_grade(direction, floor_normal)
+		if grade > SLIDE_GRADE_DEADZONE:
+			# A sideways slide can turn uphill even on the same contact.
+			is_sliding = false
+			horizontal = direction * minf(CROUCH_SPEED,horizontal.length())
+		elif driving or grade < -SLIDE_GRADE_DEADZONE:
+			# Active flat slides and downhill momentum retain the 45 mph cap.
+			var acceleration := SLIDE_ACCELERATION * (SLIDE_OVERDRIVE_MULTIPLIER if commander_perks.has(&"overdrive") else 1.0)
+			horizontal = direction * minf(SLIDE_SPEED_LIMIT,horizontal.length() + acceleration * delta)
+		else:
+			# Holding only crouch on level ground can't create momentum.
+			# Stay crouched after coasting to a stop; a fresh press is required.
+			horizontal = direction * maxf(0.0,horizontal.length() - SLIDE_COAST_BRAKE * delta)
+			if horizontal.length() <= SLIDE_STOP_SPEED:
+				is_sliding = false
+				horizontal = Vector3.ZERO
 	elif was_grounded:
 		var target_speed := CROUCH_SPEED if is_crouched else (SPRINT_SPEED if is_sprinting else WALK_SPEED)
 		if commander_perks.has(&"trailblazer") and is_sprinting:
@@ -718,6 +736,13 @@ func _physics_process(delta: float) -> void:
 	if auto_stepped and not is_on_floor():
 		apply_floor_snap()
 	var grounded_now := is_on_floor()
+	# Catch an uphill ramp on the very tick it replaces a flat contact.
+	if is_sliding and grounded_now and _slide_grade(horizontal,get_floor_normal()) > SLIDE_GRADE_DEADZONE:
+		is_sliding = false
+		var on_grade := Vector3(velocity.x,0.0,velocity.z).limit_length(CROUCH_SPEED)
+		velocity.x = on_grade.x
+		velocity.y = minf(velocity.y,0.0)
+		velocity.z = on_grade.z
 	if is_sliding and grounded_now and is_on_wall():
 		var resolved := Vector3(velocity.x,0.0,velocity.z)
 		if resolved.dot(horizontal.normalized())<1.2:
@@ -749,6 +774,11 @@ func _physics_process(delta: float) -> void:
 	_update_view_bob(delta, feet_before, steady_ground)
 	_update_view_samples_after_motion(delta)
 	_update_movement_label(grounded_now)
+
+func _slide_grade(direction: Vector3, normal: Vector3) -> float:
+	# For a floor normal, planar dot > 0 points downhill. Divide by its
+	# vertical component for the signed rise per unit of movement.
+	return -direction.normalized().dot(Vector3(normal.x,0.0,normal.z)) / maxf(normal.y,.01)
 
 func _walking_input() -> Vector2:
 	if atlas_forward_only:

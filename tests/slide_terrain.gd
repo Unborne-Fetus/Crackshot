@@ -1,0 +1,112 @@
+extends SceneTree
+const PLAYER := preload("res://scripts/player.gd")
+const STATION := preload("res://scripts/meridian_base.gd")
+
+var failures := 0
+
+func _initialize() -> void:
+	call_deferred("_verify")
+
+func _check(value: bool, message: String) -> void:
+	if not value:
+		printerr("SLIDE TERRAIN FAIL: ",message)
+		failures += 1
+
+func _wait(frames: int) -> void:
+	for i in frames:
+		await physics_frame
+
+func _speed(p: CharacterBody3D) -> float:
+	return Vector2(p.velocity.x,p.velocity.z).length()
+
+func _controller(at: Vector3, yaw: float) -> CharacterBody3D:
+	var p := PLAYER.new()
+	p.position = at
+	p.rotation.y = yaw
+	root.add_child(p)
+	return p
+
+func _set_drive(on: bool) -> void:
+	for key in [&"move_forward",&"sprint"]:
+		if on:
+			Input.action_press(key)
+		else:
+			Input.action_release(key)
+
+func _verify() -> void:
+	for key in [&"move_forward",&"move_back",&"move_left",&"move_right",&"sprint",&"crouch",&"jump"]:
+		if not InputMap.has_action(key):
+			InputMap.add_action(key)
+	var floor := StaticBody3D.new()
+	floor.position = Vector3(0,-.5,2000)
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(40,1,200)
+	shape.shape = box
+	floor.add_child(shape)
+	root.add_child(floor)
+	var p := _controller(Vector3(0,.1,2030),0)
+	await _wait(9)
+	_set_drive(true)
+	await _wait(29)
+	Input.action_press(&"crouch")
+	await _wait(25)
+	_check(p.is_sliding and _speed(p)>PLAYER.SPRINT_SPEED,"directional input still powers a flat slide")
+	_set_drive(false)
+	var coast_start := _speed(p)
+	await _wait(20)
+	_check(_speed(p)<coast_start-2.5,"no-input flat slide decelerates instead of accelerating")
+	await _wait(100)
+	_check(not p.is_sliding and p.is_crouched and _speed(p)<.04,"held crouch cannot sustain the reported flat glide")
+	p.queue_free()
+	Input.action_release(&"crouch")
+	await _wait(3)
+
+	# Use the game's 9m/34m Meridian ramp collision, located and oriented
+	# like the reported ascent. The telemetry showed the approaching rise
+	# along +Z on a [0,.97,-.26] floor.
+	var station := STATION.new()
+	station.position = Vector3(0,87.95,-5280.78)
+	station.rotation.y = PI
+	root.add_child(station)
+	station._body = StaticBody3D.new()
+	station._body.collision_layer = 1
+	station.add_child(station._body)
+	station._set_materials()
+	station._build_ramp()
+	var ascent := STATION.RAMP_TOP.lerp(STATION.RAMP_FOOT,.84)+Vector3.UP*.11
+	p = _controller(station.to_global(ascent),PI)
+	await _wait(11)
+	_set_drive(true)
+	await _wait(22)
+	_check(p.is_on_floor() and p.get_floor_normal().z<-.23 and _speed(p)>PLAYER.SLIDE_MIN_SPEED,"actual ramp climb remains traversable at sprint")
+	var before_y := p.position.y
+	Input.action_press(&"crouch")
+	var uphill_slide := false
+	for i in 24:
+		await physics_frame
+		uphill_slide = uphill_slide or p.is_sliding
+	_check(not uphill_slide and p.position.y>before_y+.15 and _speed(p)<5.0,"uphill crouch stays walkable without the reported sprint-to-slide boost")
+	Input.action_release(&"crouch")
+	_set_drive(false)
+	p.queue_free()
+	await _wait(3)
+
+	var descent := STATION.RAMP_TOP.lerp(STATION.RAMP_FOOT,.10)+Vector3.UP*.11
+	p = _controller(station.to_global(descent),0)
+	await _wait(11)
+	_set_drive(true)
+	await _wait(20)
+	Input.action_press(&"crouch")
+	await _wait(12)
+	_set_drive(false)
+	var downhill_start := _speed(p)
+	await _wait(21)
+	_check(p.is_on_floor() and p.is_sliding and p.get_floor_normal().z<-.23 and _speed(p)>downhill_start+.8,"ramp sustains downhill with no steering input")
+	_check(_speed(p)<=PLAYER.SLIDE_SPEED_LIMIT+.05,"downhill still honors the 45 mph cap")
+	Input.action_release(&"crouch")
+	await _wait(2)
+	_check(not p.is_sliding,"release cancels even a gravity-assisted slide")
+	if failures==0:
+		print("CRACKSHOT SLIDE TERRAIN PASS: flat coast, original ramp uphill/downhill, speed cap and release")
+	quit(1 if failures else 0)

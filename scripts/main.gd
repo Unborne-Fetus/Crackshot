@@ -376,7 +376,7 @@ func _sync_zone() -> void:
 		return
 	current_range = next_zone
 	var outside := current_range in [ARENA.RangeId.ATRIUM,ARENA.RangeId.EXTERIOR,ARENA.RangeId.WORLD,ARENA.RangeId.RACETRACK]
-	_apply_camera_graphics(outside)
+	_apply_camera_graphics()
 	# Better depth precision at long optical ranges; preserve close indoor
 	# clearance for the first-person weapon and hands.
 	player.camera.near = OUTDOOR_CAMERA_NEAR if outside else INDOOR_CAMERA_NEAR
@@ -425,9 +425,6 @@ func _tick_tutorial_return(delta: float) -> void:
 	_update_score()
 	_save_campaign(false)
 
-
-static func camera_clip_distance(outside: bool,native_windows: bool) -> float:
-	return (2900.0 if outside else 200.0)*(3.0 if native_windows else 1.0)
 
 func _load_rewards() -> void:
 	var settings := ConfigFile.new()
@@ -500,6 +497,7 @@ func _gear_name(id: StringName) -> String:
 func _equip_gear(id: StringName) -> void:
 	if id==reward_mode:
 		return
+	_utility_radio.stop_station()
 	_select_reward(id)
 	_save_rewards()
 	_world_message = "EQUIPPED: "+_gear_name(id).to_upper()
@@ -799,11 +797,14 @@ func _input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed(&"reward_use") and not event.is_echo() and not wheel_open and not atlas.visible:
 		if reward_mode==&"" and not player.motorcycle_active:
+			if _can_polish_hub():
+				_utility_radio.stop_station()
 			_polish_held = true
 			get_viewport().set_input_as_handled()
 			return
 		if current_range==ARENA.RangeId.WORLD or player.motorcycle_active or (current_range==ARENA.RangeId.RACETRACK and reward_mode==&"motorcycle"):
-			player.use_traversal()
+			if player.use_traversal():
+				_utility_radio.stop_station()
 			get_viewport().set_input_as_handled()
 			return
 	if event.is_action(&"dispatch_relay"):
@@ -993,6 +994,8 @@ func _close_utility(equip: bool) -> void:
 		if _utility_selected!=utility_wheel.selection:
 			_utility_light.hide()
 		_utility_selected = utility_wheel.selection
+		if _utility_selected!=Utility.RADIO:
+			_utility_radio.stop_station()
 		_update_utility_label()
 	utility_wheel.hide()
 	arsenal.input_suspended = atlas.visible or wheel_open or gear_wheel.visible
@@ -1003,6 +1006,8 @@ func _close_utility(equip: bool) -> void:
 func _use_selected_utility() -> void:
 	if not _can_use_utility():
 		return
+	if _utility_selected!=Utility.RADIO:
+		_utility_radio.stop_station()
 	match _utility_selected:
 		Utility.BINOCULARS:
 			_toggle_binoculars()
@@ -1253,7 +1258,7 @@ func _process(delta: float) -> void:
 			bed = WORLD_AMBIENCE.Zone.DECK
 		elif current_range in [ARENA.RangeId.EXTERIOR,ARENA.RangeId.WORLD,ARENA.RangeId.RACETRACK]:
 			bed = WORLD_AMBIENCE.Zone.BASIN
-		ambience.set_scene(bed,playing and capture_confirmed and not dead)
+		ambience.set_scene(bed,playing and capture_confirmed and not dead,_utility_radio.is_audible())
 	if is_instance_valid(touch_controls):
 		touch_controls.set_mode(playing and capture_confirmed and not dead and not wheel_open,atlas.visible)
 	_update_wheel_hold()
@@ -1989,7 +1994,7 @@ func _enter_surface_workshop(models: bool=false) -> void:
 	wildlife.set_habitat_paused(true)
 	arena.set_outdoor_view(false)
 	player.relocate_player(_surface_workshop.entry_position())
-	player.camera.far = 200.0
+	_apply_camera_graphics()
 	_start(false)
 
 func _tick_surface_workshop() -> void:
@@ -2263,9 +2268,14 @@ func _save_settings() -> void:
 func _windows_graphics() -> bool:
 	return OS.has_feature("windows") and not OS.has_feature("web")
 
-func _apply_camera_graphics(outside: bool) -> void:
-	player.camera.far = GRAPHICS.outdoor_clip(int(_graphics[&"distance"]),_windows_graphics()) \
-		if outside else camera_clip_distance(false,_windows_graphics())
+func _apply_camera_graphics() -> void:
+	# The training bays share the Atrium's real Basin horizon through windows
+	# and open doorways. Zone changes affect lighting and near clearance, not
+	# the existing far view budget. Only the separate preview workshop is local.
+	var clip := 200.0 if is_instance_valid(_surface_workshop) else GRAPHICS.outdoor_clip(
+		int(_graphics[&"distance"]),_windows_graphics())
+	if not is_equal_approx(player.camera.far,clip):
+		player.camera.far = clip
 
 func _apply_render_scale() -> void:
 	var choice := int(_graphics[&"resolution"])
@@ -2292,7 +2302,7 @@ func _apply_graphics() -> void:
 	player.camera_motion = int(_graphics[&"camera_motion"])==1
 	if is_instance_valid(bike_view):
 		bike_view.set_mirror_quality(int(_graphics[&"mirrors"]))
-	_apply_camera_graphics(current_range in [ARENA.RangeId.ATRIUM,ARENA.RangeId.EXTERIOR,ARENA.RangeId.WORLD,ARENA.RangeId.RACETRACK])
+	_apply_camera_graphics()
 	_browser_quality.suspend()
 	_browser_timer = 0.0
 	_apply_render_scale()

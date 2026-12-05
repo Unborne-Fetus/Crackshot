@@ -1,6 +1,6 @@
 extends SceneTree
 
-const Game = preload("res://scripts/main.gd")
+const Graphics = preload("res://scripts/graphics_preferences.gd")
 const World = preload("res://scripts/open_world.gd")
 const Guns = preload("res://scripts/arsenal.gd")
 var failures := 0
@@ -30,8 +30,8 @@ func target(at: Vector3) -> Dummy:
 	return node
 
 func _run() -> void:
-	expect(Game.camera_clip_distance(true,false)==2900.0 and Game.camera_clip_distance(false,false)==200.0,"web and other native runtimes keep original camera distance")
-	expect(Game.camera_clip_distance(true,true)==8700.0 and Game.camera_clip_distance(false,true)==600.0 and World.horizon_group_radius(true)==3*World.horizon_group_radius(false),"Windows gains triple clipping and horizon")
+	expect(Graphics.outdoor_clip(0,false)==2900.0,"web and other native runtimes keep original camera distance")
+	expect(Graphics.outdoor_clip(0,true)==8700.0 and World.horizon_group_radius(true)==3*World.horizon_group_radius(false),"Windows gains triple clipping and horizon")
 	var actor := CharacterBody3D.new()
 	var camera := Camera3D.new()
 	actor.add_child(camera)
