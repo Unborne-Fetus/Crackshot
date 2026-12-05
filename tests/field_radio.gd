@@ -44,12 +44,17 @@ func _run() -> void:
 	check(is_instance_valid(rain_voice) and rain_voice.stream is AudioStreamWAV and rain_voice.stream.loop_mode==AudioStreamWAV.LOOP_FORWARD,"rain synthesizes a bounded seamless original loop")
 	check(rain_voice.bus==&"SFX" and is_equal_approx(rain_voice.volume_db,weather.RAIN_VOLUME_DB-weather.RAIN_MUSIC_ATTENUATION_DB),"rain uses effects volume and yields to music")
 	check(weather.find_children("*","AudioStreamPlayer",true,false).size()==1,"rain reuses one voice")
+	check(weather.ground_wetness>0.3 and weather.ground_wetness<1.0,"ground accumulates rain gradually")
+	var wet_before: float = weather.ground_wetness
 	var before_phase: float = weather.phase
 	weather.tick(.5,Vector3.ZERO,0.,true,false,true)
-	check(weather.phase==before_phase and weather.intensity==1. and rain_voice.stream_paused,"report editor freezes weather and pauses rain audio")
+	check(weather.phase==before_phase and weather.intensity==1. and rain_voice.stream_paused and weather.ground_wetness==wet_before,"report editor freezes weather and pauses rain audio")
 	weather.tick(2.,Vector3.ZERO,0.,true,false)
 	check(not weather.visible and is_zero_approx(weather.intensity) and not rain_voice.playing,"clear weather returns and rain audio stops after track ends")
+	check(weather.ground_wetness>0.0 and weather.ground_wetness<wet_before,"ground dries slowly after rainfall stops")
+	var damp_before: float = weather.ground_wetness
 	weather.tick(2.,Vector3.ZERO,384.,false,true)
+	check(weather.ground_wetness==damp_before,"interior transition does not reset exterior dampness")
 	check(not weather.visible and not rain_voice.playing,"rain remains excluded indoors")
 	weather.tick(2.,Vector3.ZERO,384.,true,false)
 	check(weather._rain_voice==rain_voice and is_equal_approx(rain_voice.volume_db,weather.RAIN_VOLUME_DB+linear_to_db(weather.intensity)),"natural shower reuses original audio at weather gain")

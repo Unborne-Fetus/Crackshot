@@ -8,6 +8,9 @@ const WEB_DROPS := 220
 var _batch: MeshInstance3D
 var _material: ShaderMaterial
 var intensity := 0.0
+var ground_wetness := 0.0
+const WETTING_RATE := .16
+const DRYING_RATE := .025
 var phase := 0.0
 var _rain_voice: AudioStreamPlayer
 var _rain_bake: RainBake
@@ -65,6 +68,10 @@ func tick(delta: float, eye: Vector3, clock: float, outside: bool, song: bool, f
 		return
 	var target := 1.0 if song else natural_intensity(clock)
 	intensity=move_toward(intensity,target,maxf(delta,0.0)*.65)
+	# Ground remains damp after a shower. Indoors and paused states retain
+	# the last exterior condition instead of instantly resetting it.
+	var rate := WETTING_RATE if intensity>ground_wetness else DRYING_RATE
+	ground_wetness=move_toward(ground_wetness,intensity,maxf(delta,0.0)*rate)
 	if intensity<=.001:
 		_stop_rain_audio()
 		hide()

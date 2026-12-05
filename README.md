@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 224 (v0.224.0)
+
+- Add gradually accumulating rain dampness to streamed Basin terrain. Wet ground darkens, develops stronger highlights, and retains moisture longer on flat deposits. Drying is slower than wetting. Preserve dry shader defaults, paused weather, shoreline materials, and all traction/collision behavior. Extend the real terrain fixture with dry/wet screenshots and sample comparisons. Runtime pending.
+
 ## Field Test 223 (v0.223.0)
 
 - Space destinations across the Windows frontier without shrinking or moving the original Basin. Four new outlying waypoint towers, Farwash, Sunspoke, Longnight and Glasswind, unlock map fast travel after their summit commanders are beaten.

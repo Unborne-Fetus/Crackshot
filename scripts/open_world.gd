@@ -301,6 +301,7 @@ var _site_heights: PackedFloat32Array
 var _sign_links: Dictionary = {}
 var _empty: Array = []
 var _terrain_mat: ShaderMaterial
+var _rain_wetness := 0.0
 var _roads: Dictionary = {}
 var _paint_junction_cells: Dictionary = {}
 var _road_join_index: Dictionary = {}
@@ -385,6 +386,7 @@ func initialize(yield_frames: bool=false) -> void:
 		_index_landscape()
 	_terrain_mat = ShaderMaterial.new()
 	_terrain_mat.shader = GroundShader
+	_terrain_mat.set_shader_parameter(&"rain_wetness",_rain_wetness)
 	SURFACES.finish(_terrain_mat,&"fractured_rock",.35,.26)
 	_terrain_mat.set_shader_parameter(&"surface_ash_material_id",SURFACES.id(&"dry_clay"))
 	_terrain_mat.set_shader_parameter(&"surface_dry_sand_id",SURFACES.id(&"rippled_sand"))
@@ -4371,3 +4373,12 @@ func _refresh_proxies(center: Vector2i,only: Dictionary = {}) -> void:
 			_proxy_nodes[group]=holder
 
 			_proxy_exclusions[group] = excluded
+
+## One shared visual uniform affects existing and newly streamed terrain.
+func set_rain_wetness(value: float) -> void:
+	var next := clampf(value,0.,1.)
+	if is_equal_approx(next,_rain_wetness):
+		return
+	_rain_wetness=next
+	if is_instance_valid(_terrain_mat):
+		_terrain_mat.set_shader_parameter(&"rain_wetness",next)

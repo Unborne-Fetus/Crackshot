@@ -365,3 +365,7 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 ### Field Test 222 — original rainfall ambience
 
 - Follow-up to `7cfd16778eead90bae0d70a2b6362484`: add one SFX voice with a deterministic 3-second filtered-noise and droplet bed, generated in bounded 4096-sample slices. Crossfade loop boundary, scale by actual rain intensity, attenuate 9 dB under the radio-triggered weather, pause for reports, stop indoors/clear, reuse stream after resuming rain. No existing recordings or music modified. Added sound state and resource assertions. Actual audio and CI verification pending; wet surfaces remain open.
+
+### Field Test 224 — wet terrain presentation
+
+- Follow-up to `7cfd16778eead90bae0d70a2b6362484`: shared terrain wetness uniform, gradual accumulation and slower drying, world-space deposit/slope retention, darker porous material and increased specular response. Preserve moisture during report editing and indoor transitions. Real terrain dry/wet render comparison and weather state checks added. No road, indoor, collision or movement changes. CI pending. Rebased without overwriting the v223 frontier and miniature changes.

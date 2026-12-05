@@ -126,8 +126,26 @@ func _capture_authored_world() -> bool:
 		world.update_view(foot,false)
 	var terrain_ok := await _capture_world(camera,foot,world._world(next,world._rendered_height(next)+.07),
 		world._terrain_mat,"04-terrain")
+	# Same fixed camera and shared terrain material: compare dry/wet images.
+	world.set_rain_wetness(0.)
+	var dry := await _frame()
+	world.set_rain_wetness(1.)
+	var wet := await _frame()
+	var wet_hits := 0
+	var dark_hits := 0
+	for y in range(roundi(dry.get_height()*.58),roundi(dry.get_height()*.90),4):
+		for x in range(roundi(dry.get_width()*.15),roundi(dry.get_width()*.85),4):
+			var a := dry.get_pixel(x,y)
+			var b := wet.get_pixel(x,y)
+			var d := (a.r+a.g+a.b)-(b.r+b.g+b.b)
+			wet_hits+=int(absf(d)>.025)
+			dark_hits+=int(d>.025)
+	var wet_ok := wet_hits>=30 and dark_hits>=20
+	print("CRACKSHOT TERRAIN RAIN samples changed=",wet_hits," darkened=",dark_hits)
+	wet_ok=wet_ok and dry.save_png(Out+"05-terrain-dry.png")==OK and wet.save_png(Out+"06-terrain-wet.png")==OK
+	world.set_rain_wetness(0.)
 	level.free()
-	return road_ok and terrain_ok
+	return road_ok and terrain_ok and wet_ok
 
 
 func _run() -> void:

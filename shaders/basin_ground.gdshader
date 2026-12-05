@@ -8,6 +8,7 @@ render_mode cull_disabled, diffuse_burley;
 uniform sampler2D stone_albedo : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D ash_albedo : filter_linear_mipmap_anisotropic, repeat_enable;
 global uniform float crackshot_basin_motion_seconds;
+uniform float rain_wetness : hint_range(0.0,1.0) = 0.0;
 uniform float wet_optics_time = -1.0;
 uniform float wet_optics_strength : hint_range(0.0,1.0) = 1.0;
 varying vec3 ground_pos;
@@ -391,5 +392,14 @@ void fragment() {
 			NORMAL = surface_book_normal(NORMAL,sand_u,sand_v,sand.normal_xy,sand_detail*.46);
 		}
 	}
+	// Rain darkens porous ground and increases highlights in sheltered
+	// depressions. Preserve the existing atlas, shoreline and dry default.
+	float retention = mix(.25,1.0,smoothstep(.35,.95,axis.y));
+	float damp = rain_wetness*retention*mix(.56,.96,bowls);
+	float pool = rain_wetness*smoothstep(.83,.98,axis.y)*smoothstep(.46,.77,deposit);
+	ALBEDO *= mix(vec3(1.0),vec3(.62,.70,.76),damp);
+	ROUGHNESS = mix(ROUGHNESS,.32,damp*.76);
+	ROUGHNESS = mix(ROUGHNESS,.21,pool*.38);
+	SPECULAR = mix(SPECULAR,.48,max(damp,pool));
 	ALBEDO *= vec3(1.0)+focusing*vec3(.88,1.10,1.15);
 }
