@@ -1523,9 +1523,11 @@ func _can_polish_hub() -> bool:
 	var base: Node3D = arena.open_world.base
 	var local := base.to_local(player.global_position)
 	# Only the connected physical hub and its ramp count, not the terrain below.
-	if absf(local.x)>28.0 or local.z< -21.0 or local.z>54.6:
+	var top: Vector3 = ARENA.MERIDIAN_BASE.RAMP_TOP
+	var foot: Vector3 = ARENA.MERIDIAN_BASE.RAMP_FOOT
+	if absf(local.x)>28.0 or local.z< -21.0 or local.z>foot.z+.6:
 		return false
-	var expected_floor := 9.0 * (1.0-clampf((local.z-20.0)/34.0,0.0,1.0))
+	var expected_floor := lerpf(top.y,foot.y,clampf((local.z-top.z)/(foot.z-top.z),0.0,1.0))
 	return absf(local.y-expected_floor)<.73
 
 func _polish_raycast(from: Vector3, to: Vector3, deck: StaticBody3D) -> Dictionary:
@@ -1592,6 +1594,23 @@ func _tick_hub_polisher(delta: float, controls_active: bool) -> void:
 	if not _polish_held:
 		_end_hub_polish()
 		return
+	# Holding the tool against a wall or window now requests a short,
+	# collision-resolved walk instead of stretching the cosmetic arms.
+	# Manual movement, a jump, or release can always override the assist.
+	player.polish_approach = Vector3.ZERO
+	if _can_polish_hub():
+		var eye: Vector3 = player.camera.global_position
+		var forward: Vector3 = -player.camera.global_basis.z
+		var deck: StaticBody3D = arena.open_world.base._body
+		var approach := _polish_raycast(eye,eye+forward*2.65,deck)
+		if not approach.is_empty() and approach.polish_kind in [&"wall",&"window"]:
+			var normal: Vector3 = approach.normal
+			var distance := (eye-Vector3(approach.position)).dot(normal)
+			if forward.dot(normal)<-.53 and distance>.90:
+				_end_hub_polish(false)
+				var inward := Vector3(-normal.x,0,-normal.z).normalized()
+				player.polish_approach = inward*clampf((distance-.85)*.85,0.0,.28)
+				return
 	var contacts := _polisher_contacts(_polish_elapsed)
 	_polish_contact_ready = not contacts.is_empty()
 	if not _polish_contact_ready:
@@ -1622,6 +1641,8 @@ func _tick_hub_polisher(delta: float, controls_active: bool) -> void:
 	_save_campaign(false)
 
 func _end_hub_polish(release_input: bool = true) -> void:
+	if is_instance_valid(player):
+		player.polish_approach = Vector3.ZERO
 	_surface_age.preview_hub_polish(0.0)
 	if release_input:
 		_polish_held = false
@@ -2434,6 +2455,7 @@ func _tick_surface_workshop() -> void:
 		navigation_title.show()
 		_surface_workshop.update_case(player.global_position,-player.camera.global_basis.z)
 		_surface_workshop.carry_tick(player.camera.global_transform)
+		_surface_workshop.animate_previews(get_process_delta_time())
 		var title: String = _surface_workshop.active_title()
 		var help := "OPTICS  /  PAUSE MENU" if touch_mode else "H: OPTICS  /  ESC: PAUSE"
 		if not OS.has_feature("web") and not touch_mode and (_playtest.enabled or (is_instance_valid(_playtest_stream) and _playtest_stream.enabled)):

@@ -293,6 +293,9 @@ func _build_asset(target: Node3D, source: StringName, variant: int) -> void:
 			var actor: CharacterBody3D = Commander.new() if source==&"commander" else Enemy.new()
 			actor.process_mode = Node.PROCESS_MODE_DISABLED
 			actor.exterior_creature = source!=&"dummy"
+			if source==&"dummy":
+				# Display the actual tall yellow tutorial fit, not the old orange shell.
+				actor.set_meta(&"awareness_squad",&"tutorial")
 			if source==&"remnant":
 				actor.remnant_archetype = variant
 			elif source==&"commander":
@@ -301,12 +304,13 @@ func _build_asset(target: Node3D, source: StringName, variant: int) -> void:
 			actor.remove_from_group(&"arena_enemy")
 			actor.collision_layer = 0
 			actor.collision_mask = 0
+			target.set_meta(&"preview_actor",actor)
+			target.set_meta(&"preview_variant",variant)
 		&"fauna":
 			var animal := Fauna.new()
 			animal.process_mode = Node.PROCESS_MODE_DISABLED
-			animal.species = variant
+			animal.prepare_preview(variant)
 			# Visual-only specimen: do not run configure()/habitat assembly.
-			animal.species_name = FaunaSpecies.info(variant)[0] if variant>=FaunaSpecies.FIRST else Fauna.SPECIES_NAMES[variant]
 			if variant>=FaunaSpecies.FIRST:
 				# Oblique idle pose reveals the new bodies, fins and wing spans
 				# from the main aisle without a moving, ticking preview.
@@ -315,6 +319,8 @@ func _build_asset(target: Node3D, source: StringName, variant: int) -> void:
 			animal._build_visual()
 			animal.collision_layer = 0
 			animal.collision_mask = 0
+			target.set_meta(&"preview_actor",animal)
+			target.set_meta(&"preview_variant",variant)
 		&"canopy", &"understory":
 			var plants := Flora.new()
 			var paint := StandardMaterial3D.new()
@@ -353,6 +359,15 @@ func _build_asset(target: Node3D, source: StringName, variant: int) -> void:
 			mesh.mesh = Geology.arch(7.4,4.9,1.35,-.4,.2,139,Color("#997c68"))
 			mesh.material_override = Geology.finish()
 			target.add_child(mesh)
+
+static func animate_asset(target: Node3D, delta: float) -> void:
+	var actor: Node = target.get_meta(&"preview_actor",null)
+	if is_instance_valid(actor) and actor.has_method(&"preview_idle"):
+		actor.call(&"preview_idle",delta,int(target.get_meta(&"preview_variant",0)))
+
+func _process(delta: float) -> void:
+	if visible and is_instance_valid(_asset):
+		animate_asset(_asset,delta)
 
 func _bounds(node: Node3D, pose: Transform3D) -> AABB:
 	var box := AABB()

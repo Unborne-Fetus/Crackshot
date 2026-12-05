@@ -1,0 +1,21 @@
+# Playtest backlog — chronological audit
+
+Scope: manually marked reports from Field Test 127 onward. A later changelog entry indicates implementation, not necessarily a new runtime reproduction. Reopened or repeated reports take precedence. No report is considered runtime-verified solely by this ledger.
+
+## Reviewed older reports (127–135)
+
+- 127: elevator lighting, supports, enclosure (129, 131, 133); report length (129); building cluster and intersection (129, 144); nitrous and mirror mounts (129); more tunnels (129, 135); binoculars (129); planet/sky presentation (135, 146); smooth sky motion (render-frame substep in arena); boss difficulty (151); sentinel gray finish (152); crew area/gear display (129–130); tutorial stuck/length/yellow dummies/night color (129); near-shot recognition, mirror smoothness, Atlas forward movement and pin (129, 145, 148, 151).
+- 128: Model Workshop (129, 133–144); ramp shader changes, elevator roof/shaft, portal collision (129–133, 148); sky/horizon seam requires targeted visual recheck; arm/body clipping (129, 133, 150, visual recheck needed); nearby target reactions (129–130, 133); tutorial exit and slide (129, 137, 149, 152); opal coolant (129, 131); utility wheel/zoom (129, 133); radio (131–142); fauna response and pack alert (130); motorcycle headlight and momentum (130); bark and pistol size (131); pause motion (130).
+- 129: motorcycle collision, diagonal rewards, bed time/encounter reset, wall armory (130); ramp appearance and distant terrain (131, 134); carrier details/supports (131, 133, 135); parked motorcycle hands removed (131).
+- 130: clearer coolant (131); walkable model gallery, unique reward models, display brackets/text/super row, yellow stealth dummies, rest animation, Foundry reactions, portal formatting and elevator appearance, Skyway gap, binocular zoom (133); mirrors (133, 145, 148). Mistaken/retracted reports skipped.
+- 131: coherent carrier, connected recessed lights, Workshop marking (133); distant mountains, clipping and slide (133–137, 149, 152); detailed polisher (134); radio audio (134–142; later request to continue radio across gear switches supersedes earlier stop request).
+- 133: all specimens, carrier symmetry/engines, planets/clouds, gradual cleaning, bedding, fauna species (135–136, 144, 146, 148).
+- 134: radio, reach/contact and cloth, flat slide, redundant road and exterior structures (137, 142, 144, 149); automatic wall/window approach and extended-ramp eligibility (152).
+- 135: changelog (144, 147).
+
+## 138 onward — ongoing
+
+- 138: four-wing gallery and central relief implemented in 142/146/148. Idle animations and the yellow training dummy preview are addressed in 152; individual bespoke animation sets and deeper model detailing remain open. More enemy variants, plant species, and at least 20 nature/infrastructure specimens are separate open expansion work. Bronze Marshal replaced the player model in 149–150; visual validation is outstanding.
+- 148: the audio, boss, beacon, vegetation, off-road and specimen-carry batch shipped in 151. Remaining mirror/display, miniature structures, material expansion, dismount animation and weapon-detail reports still require work. 
+
+Next audit: finish the remaining v138 notes, then v139 onward in chronological order. Keep uncertain visual reports open for in-game checking rather than duplicating changes.

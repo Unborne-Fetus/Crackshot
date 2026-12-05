@@ -102,8 +102,9 @@ func check() -> void:
 		await physics_frame
 	var later_speed: float = Vector2(p.velocity.x,p.velocity.z).length()
 	expect("a held flat slide spends its entry momentum rather than accelerating",
-		p.is_sliding and entry_speed > sprint_speed and first_speed < entry_speed - 2.0
-		and later_speed < first_speed - 2.0)
+		entry_speed > sprint_speed and first_speed < entry_speed - 2.0
+		and later_speed < first_speed - 2.0
+		and (p.is_sliding or (p.is_crouched and absf(later_speed-PLAYER.CROUCH_SPEED)<.05)))
 	var restarted := false
 	for i in 150:
 		await physics_frame

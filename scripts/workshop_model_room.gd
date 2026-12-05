@@ -518,6 +518,15 @@ func update_case(world_position: Vector3, world_look: Vector3 = Vector3.ZERO) ->
 			_build_specimen(id)
 			break
 
+func animate_previews(delta: float) -> void:
+	# Only the already-loaded detail payloads animate; the distant mesh
+	# library and the eight-specimen streaming budget remain unchanged.
+	for payload: Node3D in _payloads.values():
+		if is_instance_valid(payload) and payload.get_child_count()>0:
+			var content := payload.get_child(0) as Node3D
+			if is_instance_valid(content):
+				Gallery.animate_asset(content,delta)
+
 func _build_specimen(id: int) -> void:
 	var specimen := Node3D.new()
 	specimen.name = "Model_"+String(_factory.catalog[id].id)

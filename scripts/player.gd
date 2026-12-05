@@ -106,6 +106,7 @@ var active := true:
 	set(value):
 		if active and not value:
 			_motorcycle_nitrous_active = false
+			polish_approach = Vector3.ZERO
 			# Buffered presses belong to the active input session, not the pause menu.
 			_jump_buffer = 0.0
 			_end_dash(true)
@@ -137,6 +138,9 @@ var is_sprinting := false
 var is_sliding := false
 # Modal navigation can claim arrows without freezing collisions or gravity.
 var directional_input_suspended := false
+# A short, optional movement request from the held station polisher.
+# This uses the ordinary grounded controller and never moves the camera directly.
+var polish_approach := Vector3.ZERO
 var atlas_forward_only := false
 var is_crouched := false
 var is_swimming := false
@@ -584,6 +588,9 @@ func _physics_process(delta: float) -> void:
 	var move_input := _walking_input()
 	var facing := transform.basis
 	var wish := (facing.x * move_input.x + facing.z * move_input.y).limit_length()
+	if was_grounded and not directional_input_suspended and not motorcycle_active and not is_sliding and wish.length_squared()<.0001 \
+			and not Input.is_action_pressed(&"jump") and not Input.is_action_pressed(&"sprint") and _dash_remaining<=0.0:
+		wish = polish_approach.limit_length(.28)
 	if motorcycle_active:
 		_climb_contact_progress = 1.0
 		_tick_motorcycle(delta, was_grounded)

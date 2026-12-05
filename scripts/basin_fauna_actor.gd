@@ -71,8 +71,7 @@ var _rig: Node3D
 var _signal_mesh: MeshInstance3D
 var _limbs: Array[MeshInstance3D] = []
 
-func configure(kind: int, where: Vector3, actor: Node3D) -> void:
-	# Can be called before insertion; the saved home is in world coordinates.
+func _configure_profile(kind: int) -> void:
 	species = clampi(kind,TERRITORIAL,Species.FIRST+Species.ROWS.size()-1)
 	if species<Species.FIRST:
 		species_name = SPECIES_NAMES[species]
@@ -95,11 +94,24 @@ func configure(kind: int, where: Vector3, actor: Node3D) -> void:
 		_body_heave = .030 if _gait!=Species.Gait.BOUND else .13
 		_stride = clampf(float(data[5])*.71,.63,1.24)
 		max_health = data[7]
+
+func configure(kind: int, where: Vector3, actor: Node3D) -> void:
+	# Can be called before insertion; the saved home is in world coordinates.
+	_configure_profile(kind)
 	home = where
 	player = actor
 	_is_configured = true
 	if is_node_ready():
 		_assemble()
+
+func prepare_preview(kind: int) -> void:
+	# Deliberately no habitat, collision shapes, or encounter simulation.
+	_configure_profile(kind)
+	_phase = fposmod(float(species)*1.31,TAU)
+
+func preview_idle(delta: float, _variant: int = 0) -> void:
+	if is_instance_valid(_rig):
+		_update_rig(clampf(delta,0.0,.05),0.0)
 
 func _ready() -> void:
 	collision_layer = 2
@@ -431,7 +443,7 @@ func _update_rig(delta: float, actual_speed: float) -> void:
 	var lean := -.13*_alert_mix + .27*charge if species==TERRITORIAL else .19*_alert_mix - .30*charge
 	var sway := sin(gait)*_moving_mix
 	_rig.position = Vector3(sway*(.036 if species==DEFENSIVE else .026),
-		.009*sin(_phase*.62)*(1.0-_moving_mix)+float(_body_heave)*sin(gait*2.0)*_moving_mix,
+		(.014+.002*float(species%4))*sin(_phase*(.48+.055*float(species%7)))*(1.0-_moving_mix)+float(_body_heave)*sin(gait*2.0)*_moving_mix,
 		-(.20 if species==DEFENSIVE else .25)*pow(strike,5.0))
 	_rig.rotation.x = lean + .027*cos(gait*2.0)*_moving_mix
 	_rig.rotation.z = sway*(.087 if species==DEFENSIVE else .059)
@@ -475,11 +487,12 @@ func _pose_new_airborne(actual_speed: float,delta: float) -> void:
 	if _gait==Species.Gait.UNDULATE:
 		var roller := species==4
 		var crawl := sin(_phase*(.59 if roller else .85))
-		_rig.position = Vector3(.038*crawl*_moving_mix,.018+.037*absf(crawl)*_moving_mix,0)
-		_rig.rotation = Vector3(.088*crawl*_moving_mix,0,(.28 if roller else .11)*sin(_phase*.47)*_moving_mix)
+		var idle_mix := lerpf(.17,1.0,_moving_mix)
+		_rig.position = Vector3(.038*crawl*idle_mix,.018+.037*absf(crawl)*idle_mix,0)
+		_rig.rotation = Vector3(.088*crawl*idle_mix,0,(.28 if roller else .11)*sin(_phase*.47)*idle_mix)
 		for i in _limbs.size():
-			_limbs[i].rotation.y = .29*sin(_phase*1.02-i*.8)*_moving_mix
-			_limbs[i].rotation.z = .16*sin(_phase-i*.56)*_moving_mix
+			_limbs[i].rotation.y = .29*sin(_phase*1.02-i*.8)*idle_mix
+			_limbs[i].rotation.z = .16*sin(_phase-i*.56)*idle_mix
 		return
 	var hover := _gait==Species.Gait.HOVER
 	var glide_target := 1.0 if not hover and actual_speed>2.6 else 0.0

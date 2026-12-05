@@ -1410,6 +1410,18 @@ func _physics_process(delta: float) -> void:
 		Choreo.gesture(self,_gesture,_gesture_time/float(Choreo.LENGTH[_gesture]))
 	_update_collision_pose()
 
+## Inspection-only idle. It never enables combat AI, collision, pursuit,
+## or gameplay audio; the existing articulated pose is advanced manually.
+func preview_idle(delta: float, variant: int = 0) -> void:
+	phase = fposmod(phase+clampf(delta,0.0,.05)*(2.0+.17*float(variant%7)),TAU*128.0)
+	_pose_motion(0.0,false)
+	if not exterior_creature:
+		_finisher_torso.position.y += .012*sin(phase*.83)
+		_head.rotation.y = .11*sin(phase*.47)
+		_head.rotation.x = .027*cos(phase*.63)
+	elif has_method(&"commander_engaged"):
+		_finisher_torso.rotation.y = .055*sin(phase*(.41+.025*float(variant)))
+
 func _pose_motion(stride: float, apply_hitboxes: bool=true, gait: Vector2=Vector2(0.0,-1.0)) -> void:
 	var beat: float = sin(phase)
 	var charge: float = 1.0 - smoothstep(0.0, 0.44, warning) if warning > 0.0 else 0.0

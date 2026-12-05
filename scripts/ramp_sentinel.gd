@@ -9,7 +9,7 @@ const HEAD_Y := 1.74
 const FRAME := Color("#43484b")
 const ALLOY := Color("#777d7c")
 const GASKET := Color("#232c30")
-const BADGE := Color("#c29150")
+const BADGE := Color("#687175")
 
 static func build(azimuth: Node3D,artist: RefCounted,signal_color: Color) -> Dictionary:
 	var bracket := Node3D.new()
@@ -41,7 +41,24 @@ static func build(azimuth: Node3D,artist: RefCounted,signal_color: Color) -> Dic
 	var cosmetic: Node3D = display.model
 	cosmetic.scale = Vector3.ONE*SCALE
 	pitch.add_child(cosmetic)
-	GridlineFinish.apply(display)
+	# The North Ramp's military-industrial finish is distinct from the
+	# player's decorative wood and opal field model. Preserve signal lights
+	# and coolant assemblies, which the Gridline finish already excludes.
+	var decorated: Dictionary = GridlineFinish.apply(display)
+	var gray_finishes: Dictionary = {}
+	for piece: MeshInstance3D in decorated:
+		var original := decorated[piece] as StandardMaterial3D
+		if original == null:
+			continue
+		var key := original.albedo_color
+		if not gray_finishes.has(key):
+			var steel := StandardMaterial3D.new()
+			var shade := clampf(key.get_luminance(),0.0,1.0)
+			steel.albedo_color = Color("#30363b").lerp(Color("#7f878a"),shade)
+			steel.metallic = .68
+			steel.roughness = .43
+			gray_finishes[key] = steel
+		piece.material_override = gray_finishes[key]
 	var tip: Vector3 = display.muzzle*SCALE
 	var pilot := Parts._tube(pitch,.044,.044,.017,tip+Vector3(0,0,.027),signal_color,true)
 	pilot.name = "LuminousEmitter"

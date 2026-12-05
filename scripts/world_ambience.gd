@@ -121,7 +121,7 @@ func _process(delta: float) -> void:
 		_bake_score_slice()
 	if score_wanted and _score.stream != null and not _score.playing:
 		_score.play()
-	_score_gain = move_toward(_score_gain,1.0 if score_wanted and _score.playing else 0.0,delta*.8)
+	_score_gain = move_toward(_score_gain,1.0 if score_wanted and _score.playing else 0.0,delta*(.8 if score_wanted else 2.4))
 	_score.volume_db = -23.0 + linear_to_db(maxf(.0008,_score_gain))
 	if not score_wanted and _score_gain <= .0008 and _score.playing:
 		_score.stop()

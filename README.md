@@ -4,6 +4,15 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 152 (v0.152.0)
+
+- Finished the older North Ramp sentinel gunmetal finish request while retaining luminous signals and coolant.
+- Updated the polisher's reach to the extended ramp geometry and added a collision-resolved walk toward aimed walls and windows while holding the tool.
+- Nearby Workshop wildlife and enemy specimens now play idle poses without running their combat or habitat AI; the tutorial dummy uses its yellow training fit.
+- Added species-dependent idle variation and restored movement to undulating species at rest.
+- Retained the faster flat-slide deceleration and updated the regression to check both an active decelerating slide and an earlier, correctly completed slide.
+- Updated motorcycle contact checks for the new mechanical arms and shortened the background score fade when paused or radio is active.
+
 ## Field Test 151 (v0.151.0)
 
 - Added an original western-inspired background score on the Music bus, with quiet transitions when using the radio.

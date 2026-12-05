@@ -191,7 +191,14 @@ func _check_hands_on_grips(bike: Node3D) -> void:
 		var fabric: MeshInstance3D = bike._rider_continuous_sleeves[i]
 		var curve: PackedVector3Array = fabric.endpoints()
 		var shoulder: Node3D = bike._rider_shoulders[i]
-		_expect(not sleeve.visible and fabric.visible,"one seamless sleeve renders, not overlapping capped cylinders")
+		var marshal_arm: MeshInstance3D = bike._marshal_arm_parts[i*2+1]
+		if is_instance_valid(marshal_arm):
+			_expect(not sleeve.visible and not fabric.visible and marshal_arm.visible,
+				"the Marshal forearm replaces the old cloth sleeve")
+			_expect(marshal_arm.to_global(Vector3.UP).distance_to(wrist.to_global(Vector3(0,0,-.020)))<.003,
+				"rigid forearm preserves the original animated cuff contact")
+		else:
+			_expect(not sleeve.visible and fabric.visible,"one seamless fallback sleeve renders")
 		_expect(bike._assembly.to_global(curve[0]).distance_to(shoulder.global_position)<.003
 			and bike._assembly.to_global(curve[3]).distance_to(wrist.to_global(Vector3(0,0,-.020)))<.003,
 			"continuous cloth remains seated in jacket and glove throughout banking")
