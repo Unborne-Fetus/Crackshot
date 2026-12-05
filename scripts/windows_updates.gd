@@ -85,11 +85,6 @@ func _press() -> void:
 		State.READY:
 			_reopen_after_verification()
 
-func apply_after_return_to_title(enabled: bool) -> bool:
-	# The game invokes this only after the normal title transition and
-	# successful checkpoint write. Never call it from the download signal.
-	return enabled and _reopen_after_verification()
-
 func _reopen_after_verification() -> bool:
 	if _state!=State.READY:
 		return false

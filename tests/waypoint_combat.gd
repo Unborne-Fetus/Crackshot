@@ -61,31 +61,69 @@ func _run() -> void:
 		var cover := PhysicsRayQueryParameters3D.create(cover_feet+Vector3.UP,cover_feet+Vector3(0,1,-8),1,[p.get_rid(),boss.get_rid()])
 		var blocker := world.get_world_3d().direct_space_state.intersect_ray(cover)
 		_check(not blocker.is_empty(),"the duel has solid cover: %s"%id)
-		boss.cooldown = 20.0
 		var armor: float = boss.health
-		# A real perfect scoped shot trips the first break; more damage in
-		# that burst cannot skip the active pulse and the final phase.
+		# An actual head ray with deliberately oversized damage used to
+		# enter the break immediately. It now only chips the first plate.
 		_shoot_head(gun,boss,3,armor,true)
-		_check(boss.enabled and boss._arena_stage==1 and is_equal_approx(boss.health,armor*.70)
-			and boss.commander_telegraph.begins_with("ARMOR BREAK") and not boss.can_be_finished(),
-			"an oversized precision burst must play the first break: %s"%id)
-		_shoot_head(gun,boss,3,armor,true)
-		_check(boss.enabled and boss.health>=armor*.659 and boss._events.size()==1,
-			"repeat hits during the first tell cannot skip the phase: %s"%id)
-		p.global_position.z -= 10.0
-		await _step(65)
-		_check(p.health==100.0 and boss._ward<=0.0 and boss.commander_telegraph=="EXPOSED / ATTACK NOW",
-			"evading the first marker creates a damage opening: %s"%id)
-		_shoot_head(gun,boss,3,armor,true)
-		_check(boss.enabled and boss._arena_stage==2 and is_equal_approx(boss.health,armor*.33)
-			and boss.commander_telegraph.begins_with("LAST STAND") and boss._events.size()==2,"last stand has its own readable tell: %s"%id)
-		_shoot_head(gun,boss,3,armor,true)
-		_check(boss.enabled and boss.health>=armor*.289 and not towers.unlocked_ids().has(id),
-			"the final tell cannot be burst down: %s"%id)
-		await _step(94)
-		_check(is_equal_approx(p.health,100.0-World.Commander.ARENA_BREAK_DAMAGE_FINAL),
-			"standing in the marked center takes the large first hit, not the separately timed annulus: %s"%id)
-		_shoot_head(gun,boss,3,armor,true)
+		_check(boss._arena_stage==0 and boss._arena_volleys==0 and boss.health>=armor*.759,
+			"an oversized precision hit cannot skip the opening volleys: %s"%id)
+		if id==MARKED[0]:
+			p.global_position = cover_feet
+			var pulse_landed := false
+			for frame in 150:
+				await physics_frame
+				if p.health<100.0:
+					pulse_landed = true
+					break
+			_check(pulse_landed,"standing still even behind cover takes a telegraphed floor pulse")
+			var hurt: float = p.health
+			p._frontier_ground = world
+			p._tick_health_regen(20.0)
+			_check(p.health==hurt,"camping cannot regenerate during a live duel")
+			world.command_lift_target(landing)
+			await _step(2)
+			landing = towers.command_lift_target(origin)
+			boss = world._commander
+			armor = boss.health
+			p.health = 100.0
+			p.relocate_player(landing)
+			world.update_view(landing,true)
+			await _step(3)
+		var opening_seen := [false,false,false]
+		var breaks_seen := [false,false,false]
+		var elapsed := 0.0
+		var angle := 0.0
+		var direction := 1.0
+		var avoided: Dictionary = {}
+		var intercept_seen := false
+		var center: Vector3 = world._command_arena.global_position
+		for frame in 2100:
+			await physics_frame
+			elapsed = float(frame)/60.0
+			if not boss.enabled or p.health<=0.0:
+				break
+			for wave: Dictionary in boss._events:
+				if wave.kind=="arena_intercept" and not avoided.has(wave.marker.get_instance_id()):
+					var marker_id: int = wave.marker.get_instance_id()
+					avoided[marker_id] = true
+					var projected_angle := angle+direction*.62*float(wave.time)
+					var projected := center+Vector3(sin(projected_angle)*22.0,.08,cos(projected_angle)*22.0)
+					if projected.distance_squared_to(wave.target)<pow(float(wave.radius)+1.3,2.0):
+						direction *= -1.0
+					intercept_seen = true
+			angle += direction*.62/60.0
+			p.global_position = center+Vector3(sin(angle)*22.0,.08,cos(angle)*22.0)
+			var stage: int = boss._arena_stage
+			if boss._arena_exposed>0.0:
+				opening_seen[stage] = opening_seen[stage] or (boss._arena_volleys==2 and boss.commander_telegraph=="EXPOSED / ATTACK NOW")
+			if boss.commander_telegraph.begins_with("ARMOR BREAK") or boss.commander_telegraph.begins_with("LAST STAND"):
+				breaks_seen[stage] = true
+			if frame%10==0:
+				boss.apply_shot_pressure(Vector3.FORWARD,.8,16.0)
+				_shoot_head(gun,boss,3,armor,true)
+		_check(elapsed>8.0 and p.health>0 and intercept_seen and opening_seen==[true,true,true] and breaks_seen[1] and breaks_seen[2],
+			"continuous oversized hits still require real volleys and dodge windows, elapsed %.2fs HP %.1f: %s"%[elapsed,p.health,id])
+		print("CRACKSHOT COMMANDER ARENA PRESSURE %s %.2fs HP %.1f"%[id,elapsed,p.health])
 		_check(not boss.enabled and towers.unlocked_ids().has(id) and claimed==[id] and towers.landing(id).is_finite(),
 			"a clean follow-up ends only this challenge and unlocks its own waypoint: %s"%id)
 		var back: Vector3 = world.command_lift_target(landing)
@@ -93,5 +131,5 @@ func _run() -> void:
 		await _step(2)
 		claimed.clear()
 	if failures==0:
-		print("CRACKSHOT WAYPOINT COMBAT PASS: safe ladder, solid cover, both dodgeable armor breaks, and individual travel unlock at four marked relays")
+		print("CRACKSHOT WAYPOINT COMBAT PASS: safe ladder, cover pulse, suppressed regen, paced armor, and travel rewards at four marked relays")
 	quit(int(failures>0))

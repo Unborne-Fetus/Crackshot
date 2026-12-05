@@ -135,6 +135,9 @@ func _run() -> void:
 	var boss = world._commander
 	_check(is_instance_valid(boss) and boss.is_commander,"summit challenge spawns a recognized commander")
 	# Real damage/phase progression is exercised in waypoint_combat.gd.
+	# This fixture checks reward wiring after the combat gate.
+	boss._arena_stage = 2
+	boss._arena_exposed = 1.0
 	boss.take_damage(10000.0)
 	await _ticks(3)
 	_check(claimed==[id] and towers.unlocked_ids()==[id],"only clearing the summit challenge claims the stable ID")

@@ -240,8 +240,6 @@ var _playtest_marker_open_key_pending := false
 var _playtest_marker_ai := false
 var volume_slider: HSlider
 var audio_settings_path := "user://audio_settings.cfg"
-var _auto_update_at_title := false
-var _windows_updater: Node
 const VOLUME_BUSES: Array[StringName] = [&"Master", &"Music", &"SFX"]
 const VOLUME_LABELS := ["MASTER VOLUME", "MUSIC VOLUME", "SOUND EFFECTS VOLUME"]
 var _volume_levels := {&"Master":100, &"Music":100, &"SFX":100}
@@ -2733,8 +2731,6 @@ func _return_to_title() -> void:
 	started=false
 	dead=false
 	_pause(false)
-	if is_instance_valid(_windows_updater):
-		_windows_updater.apply_after_return_to_title(_auto_update_at_title)
 
 func _has_local_save() -> bool:
 	for path: String in [campaign_save_path,reward_save_path]:
@@ -2905,7 +2901,6 @@ func _load_audio_settings() -> void:
 			if (saved is float or saved is int) and is_finite(float(saved)):
 				_volume_levels[bus_name] = clampi(roundi(float(saved)),0,100)
 		_surface_age.set_enabled(config.get_value(&"world",&"surface_wear",true)==true)
-		_auto_update_at_title = config.get_value(&"updates",&"apply_on_title",false)==true
 		for action: StringName in TOGGLE_CONTROLS:
 			_control_toggles[action] = config.get_value(&"controls",action,false)==true
 			if action!=&"aim":
@@ -2944,7 +2939,6 @@ func _save_settings() -> void:
 	for bus_name: StringName in VOLUME_BUSES:
 		config.set_value(&"audio",String(bus_name).to_lower(),_volume_levels[bus_name])
 	config.set_value(&"world",&"surface_wear",_surface_age.enabled)
-	config.set_value(&"updates",&"apply_on_title",_auto_update_at_title)
 	for action: StringName in TOGGLE_CONTROLS:
 		config.set_value(&"controls",action,_control_toggles[action])
 	config.save(audio_settings_path)
@@ -4066,20 +4060,7 @@ func _build_ui() -> void:
 	if OS.has_feature("windows") and not OS.has_feature("editor"):
 		var update_button := _menu_button(card,"CHECK FOR UPDATES",Vector2(258,311),Vector2(213,44),false)
 		var updates := WINDOWS_UPDATES.new()
-		_windows_updater = updates
 		add_child(updates)
-		var title_updates := CheckButton.new()
-		title_updates.name = "AutoUpdateAtTitle"
-		title_updates.text = "APPLY UPDATE AT MAIN MENU"
-		title_updates.tooltip_text = "When you choose Main Menu, save and automatically reopen into a verified update. Never interrupts a run."
-		title_updates.add_theme_font_size_override("font_size",11)
-		title_updates.button_pressed = _auto_update_at_title
-		title_updates.toggled.connect(func(enabled: bool):
-			_auto_update_at_title = enabled
-			_save_settings()
-		)
-		card.add_child(title_updates)
-		_place(title_updates,Vector2(258,160),Vector2(213,27))
 		var update_notice := _label(hud, "UPDATE READY   /   INSTALL FROM PAUSE MENU", 13, AQUA)
 		update_notice.name = "WindowsUpdateNotice"
 		update_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -4087,7 +4068,6 @@ func _build_ui() -> void:
 		update_notice.hide()
 		updates.update_staged.connect(func(_version: String):
 			if playing:
-				update_notice.text = "UPDATE READY / APPLIES AT MAIN MENU" if _auto_update_at_title else "UPDATE READY / INSTALL FROM PAUSE MENU"
 				update_notice.show()
 				get_tree().create_timer(6.0,true,false,true).timeout.connect(update_notice.hide,CONNECT_ONE_SHOT)
 		)

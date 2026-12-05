@@ -54,6 +54,9 @@ func _run() -> void:
 			boss = world._commander
 			expect(is_instance_valid(boss) and is_equal_approx(boss.health,boss.max_health),"a fresh attempt resets health")
 			if is_instance_valid(boss):
+				# This fixture checks reward wiring after the combat gate.
+				boss._arena_stage = 2
+				boss._arena_exposed = 1.0
 				boss.take_damage(boss.max_health+10.0)
 			if site==WORLD.GHOSTLIGHT_SITE:
 				expect(drops.get(&"motorcycle","")=="Motorcycle" and drops.has(&"impulse"),

@@ -1642,6 +1642,11 @@ func take_damage_from(amount: float, source: Vector3) -> void:
 func _tick_health_regen(delta: float) -> void:
 	if not active or health <= 0.0 or health >= 100.0 or delta <= 0.0:
 		return
+	if not is_instance_valid(_frontier_ground):
+		_frontier_ground = get_tree().get_first_node_in_group(&"frontier_ground") as Node3D
+	if (is_instance_valid(_frontier_ground) and _frontier_ground.has_method(&"commander_blocks_regen_at")
+			and bool(_frontier_ground.call(&"commander_blocks_regen_at",global_position))):
+		return
 	var time_to_heal := maxf(0.0, delta - _regen_wait)
 	_regen_wait = maxf(0.0, _regen_wait - delta)
 	if time_to_heal <= 0.0:

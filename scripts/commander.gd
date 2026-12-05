@@ -40,6 +40,10 @@ const ARENA_BREAK_RECOVERY := 1.92
 const ARENA_BREAK_DAMAGE_FIRST := 45.0
 const ARENA_BREAK_DAMAGE_FINAL := 58.0
 const ARENA_WAVE_LIMIT := 5
+const ARENA_VOLLEYS_REQUIRED := 2
+const ARENA_EXPOSURE := 2.8
+const ARENA_LOCKED_MULTIPLIER := .30
+const ARENA_ARMOR_FLOORS := [.76,.39,.09]
 var is_commander := true
 var commander_title := "CINDER WARDEN"
 var commander_ability := "Shard Repeater / Raking Volley"
@@ -58,9 +62,18 @@ var _glow: StandardMaterial3D
 var _arena_floor := INF
 var _arena_stage := 0
 var _arena_recovery := 0.0
+var _arena_exposed := 0.0
+var _arena_volley_wait := .90
+var _arena_volleys := 0
+var _arena_volley_in_flight := false
+var _arena_driving_volley := false
+var _arena_center := Vector3.INF
+var _arena_last_feet := Vector3.INF
+var _arena_drift := Vector3.ZERO
 
-func set_arena_combat(deck_y: float) -> void:
+func set_arena_combat(deck_y: float,center := Vector3.INF) -> void:
 	_arena_floor = deck_y
+	_arena_center = center
 	max_health *= ARENA_ARMOR_SCALE
 	health = max_health
 	attack_range = 72.0
@@ -152,7 +165,7 @@ func commander_engaged() -> bool:
 	return enabled and active and visible and (is_finite(_arena_floor) or is_pursuing() or _boss_hud_hold>0.0)
 
 func can_be_finished() -> bool:
-	return enabled and health<=max_health*0.15 and (not is_finite(_arena_floor) or (_arena_stage==2 and _ward<=0.0))
+	return enabled and health<=max_health*0.15 and (not is_finite(_arena_floor) or (_arena_stage==2 and _arena_exposed>0.0 and _ward<=0.0))
 
 func reset_enemy() -> void:
 	_clear_patterns()
@@ -164,6 +177,11 @@ func reset_enemy() -> void:
 	_ghostlight_close_impacts = 0
 	_arena_stage = 0
 	_arena_recovery = 0.0
+	_arena_exposed = 0.0
+	_arena_volley_wait = .90
+	_arena_volleys = 0
+	_arena_last_feet = Vector3.INF
+	_arena_drift = Vector3.ZERO
 	attack_repeat_delay = _attack_interval()
 
 # Fitted armor catches a substantial part of every shotgun pellet. Head hits
@@ -187,18 +205,17 @@ func take_damage(amount: float) -> void:
 	if enabled and amount>0.0:
 		_boss_hud_hold = 10.0
 	var applied := amount*(WARD_DAMAGE_FACTOR if _ward>0.0 else 1.0)
-	if is_finite(_arena_floor) and enabled and _arena_stage<2:
-		var threshold := max_health*(.70 if _arena_stage==0 else .33)
-		if health>=threshold and health-applied<=threshold:
-			if _ward>0.0:
-				# Consolidate pellet volleys during the transition without letting
-				# one burst suppress the next phase or the previous tell.
+	if is_finite(_arena_floor) and enabled:
+		if _arena_exposed<=0.0 or _arena_recovery>0.0:
+			# The armor is explicitly visible. Hits soften it, but one
+			# burst cannot bypass the volleys needed to open this stage.
+			var floor_hp: float = max_health*ARENA_ARMOR_FLOORS[_arena_stage]
+			applied = minf(applied*ARENA_LOCKED_MULTIPLIER,maxf(0.0,health-floor_hp))
+		elif _arena_stage<2:
+			var threshold := max_health*(.70 if _arena_stage==0 else .33)
+			if health>=threshold and health-applied<=threshold:
+				_begin_arena_break()
 				applied = maxf(0.0,health-threshold)
-			elif _begin_arena_break():
-				applied = maxf(0.0,health-threshold)
-	if is_finite(_arena_floor) and _arena_stage>0 and _ward>0.0 and _arena_recovery>0.0:
-		var guard_floor := max_health*(.66 if _arena_stage==1 else .29)
-		applied = minf(applied,maxf(0.0,health-guard_floor))
 	var halfway := max_health*0.5
 	# Preserve the first half of the fight, and don't keep a distant player
 	# waiting on a ward that can't deliver an attack from that far away.
@@ -218,7 +235,7 @@ func _begin_arena_break() -> bool:
 	feet.y = _arena_floor+.1
 	var before := _events.size()
 	var first := _arena_stage==0
-	_queue_zone(feet,1.0,6.1 if first else 7.0,ARENA_BREAK_DAMAGE_FIRST if first else ARENA_BREAK_DAMAGE_FINAL,"zone")
+	_queue_zone(feet,1.0,6.1 if first else 7.0,ARENA_BREAK_DAMAGE_FIRST if first else ARENA_BREAK_DAMAGE_FINAL,"arena_break")
 	if _events.size()==before:
 		return false
 	var pulse: Dictionary = _events.pop_back()
@@ -229,6 +246,9 @@ func _begin_arena_break() -> bool:
 		# Move all the way out or time a jump through the second tell.
 		_queue_zone(feet,1.46,9.6,26.0,"aftershock")
 	_arena_stage += 1
+	_arena_exposed = 0.0
+	_arena_volleys = 0
+	_arena_volley_wait = .40
 	_ward = 1.0 if first else 1.46
 	_arena_recovery = ARENA_BREAK_RECOVERY
 	_ward_visual.show()
@@ -270,6 +290,11 @@ func _advance_shot_death(delta: float) -> void:
 	_visual_root.scale *= _boss_size
 
 func apply_shot_pressure(direction: Vector3,duration: float,impulse: float) -> void:
+	if is_finite(_arena_floor):
+		# A hit still moves the model's recoil, but does not cancel a
+		# committed arena pattern or keep the commander staggered.
+		_recoil = maxf(_recoil,.22)
+		return
 	super.apply_shot_pressure(direction,duration*0.42,impulse*0.35)
 	_record_ghostlight_close_impact(impulse)
 
@@ -293,6 +318,10 @@ func _record_ghostlight_close_impact(impulse: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if is_finite(_arena_floor):
+		# Movement and awareness stay on the shared controller. Only
+		# targeting cadence is owned by the arena's explicit volley loop.
+		cooldown = 10.0
 	super._physics_process(delta)
 	if not enabled or not active or not _valid_target():
 		if not _events.is_empty() or _ward>0.0:
@@ -301,8 +330,8 @@ func _physics_process(delta: float) -> void:
 	_boss_hud_hold = maxf(0.0,_boss_hud_hold-delta)
 	_ward = maxf(0.0,_ward-delta)
 	_arena_recovery = maxf(0.0,_arena_recovery-delta)
-	_ward_visual.visible = _ward>0.0
-	if _ward>0.0:
+	_ward_visual.visible = _ward>0.0 or (is_finite(_arena_floor) and _arena_exposed<=0.0)
+	if _ward_visual.visible:
 		_ward_visual.rotate_y(delta*1.4)
 	for i in range(_events.size()-1,-1,-1):
 		var wave := _events[i]
@@ -320,13 +349,55 @@ func _physics_process(delta: float) -> void:
 			var ratio := clampf(float(wave.time)/float(wave.duration),0.0,1.0)
 			var size := float(wave.radius)*(0.86+0.14*sin((1.0-ratio)*PI))
 			marker.scale = Vector3(size,1,size)
-	if _events.is_empty():
-		commander_telegraph = "AEGIS ACTIVE" if _ward>0.0 else ("EXPOSED / ATTACK NOW" if _arena_recovery>0.0 else "")
+	if is_finite(_arena_floor):
+		_tick_arena_cycle(delta)
+	elif _events.is_empty():
+		commander_telegraph = "AEGIS ACTIVE" if _ward>0.0 else ""
+
+func _tick_arena_cycle(delta: float) -> void:
+	var feet: Vector3 = player.global_position
+	var motion := (feet-_arena_last_feet)/maxf(delta,.001) if _arena_last_feet.is_finite() else Vector3.ZERO
+	motion.y = 0.0
+	_arena_drift = _arena_drift.lerp(motion.limit_length(13.0),1.0-exp(-12.0*delta))
+	_arena_last_feet = feet
+	if not _events.is_empty() or _arena_recovery>0.0:
+		return
+	if _arena_exposed>0.0:
+		_arena_exposed = maxf(0.0,_arena_exposed-delta)
+		if _arena_exposed>0.0:
+			commander_telegraph = "EXPOSED / ATTACK NOW"
+			return
+		# Missing a window requires one more complete volley, not a reset
+		# of all fight progress.
+		_arena_volleys = ARENA_VOLLEYS_REQUIRED-1
+		_arena_volley_wait = .46
+	if _arena_volley_in_flight:
+		_arena_volley_in_flight = false
+		_arena_volleys += 1
+		if _arena_volleys>=ARENA_VOLLEYS_REQUIRED:
+			_ward = 0.0
+			_arena_exposed = ARENA_EXPOSURE
+			_ward_visual.hide()
+			commander_telegraph = "EXPOSED / ATTACK NOW"
+			return
+		_arena_volley_wait = .64 if _arena_stage==0 else .44
+	_arena_volley_wait -= delta
+	commander_telegraph = "ARMOR UP / DODGE VOLLEY %d OF %d"%[_arena_volleys+1,ARENA_VOLLEYS_REQUIRED]
+	if _arena_volley_wait>0.0:
+		return
+	_arena_driving_volley = true
+	_shoot(_player_center())
+	_arena_driving_volley = false
+	_arena_volley_in_flight = not _events.is_empty()
+	if not _arena_volley_in_flight:
+		_arena_volley_wait = .25
 
 func _valid_target() -> bool:
 	return is_instance_valid(player) and player.get(&"active")==true and player.has_method(&"take_damage") and (not ("health" in player) or float(player.get(&"health"))>0.0)
 
 func _shoot(destination: Vector3) -> void:
+	if is_finite(_arena_floor) and not _arena_driving_volley:
+		return
 	if not _valid_target() or not _events.is_empty() or _arena_recovery>0.0:
 		return
 	_sequence += 1
@@ -383,14 +454,24 @@ func _shoot(destination: Vector3) -> void:
 			_queue_zone(global_position+across*(4.4 if _sequence%2==0 else -4.4),.62,2.8,27.0,"blink")
 
 	if is_finite(_arena_floor):
-		# Every profile keeps its signature attack. A committed second beat
-		# closes off standing still or repeating the same straight dodge.
-		if _events.size()<ARENA_WAVE_LIMIT and (_arena_stage>0 or _sequence%2==0):
-			feet.y = _arena_floor+.1
-			var lead := forward*3.0 if _sequence%2==0 else -forward*3.0
-			_queue_zone(feet,.82,3.2,26.0,"zone")
-			if _arena_stage==2 and _events.size()<ARENA_WAVE_LIMIT:
-				_queue_zone(feet+lead,1.17,4.0,31.0,"zone")
+		# The arena itself powers a committed ground pulse. Standing still
+		# behind a column will not nullify a ring directly under your feet.
+		# Keep five simultaneous warnings at most.
+		if _events.size()>=ARENA_WAVE_LIMIT:
+			var replaced: Dictionary = _events.pop_back()
+			(replaced.marker as Node3D).queue_free()
+		var intercept := _sequence%2==0 and _arena_drift.length_squared()>16.0 and _arena_center.is_finite()
+		if intercept:
+			var lead := feet+_arena_drift*.74
+			lead.x = clampf(lead.x,_arena_center.x-27.0,_arena_center.x+27.0)
+			lead.z = clampf(lead.z,_arena_center.z-30.0,_arena_center.z+30.0)
+			# Snapshot once, then visibly mark where a repeating sprint
+			# would go. The hazard never follows after the marker appears.
+			_queue_zone(lead,.91,4.5+float(_arena_stage)*.40,30.0+8.0*float(_arena_stage),"arena_intercept")
+			commander_telegraph += " / CHANGE DIRECTION"
+		else:
+			_queue_zone(feet,.99 if _arena_stage==0 else .85,4.4+float(_arena_stage)*.45,28.0+8.0*float(_arena_stage),"arena_pulse")
+			commander_telegraph += " / MOVE OFF MARKER"
 
 func _make_ring(holder: Node3D,inner: float,outer: float,tint: Color) -> MeshInstance3D:
 	var mark := MeshInstance3D.new()
@@ -409,12 +490,15 @@ func _queue_zone(at: Vector3, wait: float, radius: float, damage: float,kind: St
 	var ignored: Array[RID] = [get_rid()]
 	if player is CollisionObject3D:
 		ignored.append((player as CollisionObject3D).get_rid())
-	var probe := PhysicsRayQueryParameters3D.create(at+Vector3.UP*0.38,at-Vector3.UP*4.0,1,ignored)
-	var floor_hit := get_world_3d().direct_space_state.intersect_ray(probe)
-	if floor_hit.is_empty():
-		return
-	var target: Vector3 = floor_hit.position
-	var mark := _make_ring(self,0.89 if kind=="aftershock" else 0.96,1.0,commander_color.lightened(.45) if kind=="aftershock" else commander_color)
+	var is_ground_emitter := is_finite(_arena_floor) and kind in ["arena_pulse","arena_intercept","arena_break","aftershock"]
+	var target := Vector3(at.x,_arena_floor,at.z)
+	if not is_ground_emitter:
+		var probe := PhysicsRayQueryParameters3D.create(at+Vector3.UP*0.38,at-Vector3.UP*4.0,1,ignored)
+		var floor_hit := get_world_3d().direct_space_state.intersect_ray(probe)
+		if floor_hit.is_empty():
+			return
+		target = floor_hit.position
+	var mark := _make_ring(self,0.89 if kind=="aftershock" else 0.96,1.0,commander_color.lightened(.45) if kind in ["aftershock","arena_intercept"] else commander_color)
 	mark.top_level = true
 	mark.global_position = target+Vector3.UP*.075
 	mark.scale = Vector3(radius,1,radius)
@@ -456,7 +540,7 @@ func _apply_pattern(wave: Dictionary) -> void:
 		var horizontal := Vector2(aim.x-target.x,aim.z-target.z).length()
 		if horizontal>radius or ((kind=="ring" and horizontal<2.5) or (kind=="aftershock" and horizontal<6.0)) or absf(player.global_position.y-target.y)>1.40:
 			return
-		if not _ray_reaches_player(_sight_origin(),aim):
+		if kind not in ["arena_pulse","arena_intercept","arena_break","aftershock"] and not _ray_reaches_player(_sight_origin(),aim):
 			return
 		if from.distance_squared_to(aim)>0.01 and not _ray_reaches_player(from,aim):
 			return
@@ -474,6 +558,7 @@ func _clear_patterns() -> void:
 		if is_instance_valid(mark):
 			mark.queue_free()
 	_events.clear()
+	_arena_volley_in_flight = false
 	commander_telegraph = ""
 	_ward = 0.0
 	if is_instance_valid(_ward_visual):

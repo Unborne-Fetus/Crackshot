@@ -3708,6 +3708,9 @@ func _populate_encounters(key: Vector2i) -> void:
 			if is_instance_valid(patrol):
 				patrol.set_meta(&"encounter_source",frontier[2])
 
+func commander_blocks_regen_at(at: Vector3) -> bool:
+	return command_arena_active() and is_instance_valid(_commander) and _commander.enabled and _command_arena.contains_feet(at)
+
 func command_arena_active() -> bool:
 	return is_instance_valid(_command_arena)
 
@@ -3744,7 +3747,9 @@ func command_lift_site(at: Vector3) -> int:
 
 func command_lift_prompt(at: Vector3) -> String:
 	if command_arena_active():
-		return "X  /  RETURN TO OUTPOST" if _command_exit_reachable(at) else "COMMAND ARENA  /  SOLO ENCOUNTER"
+		if _command_exit_reachable(at):
+			return "X  /  RETURN TO LIFT ENTRANCE"
+		return "COMMAND ARENA  /  NO PASSIVE HEALING" if is_instance_valid(_commander) and _commander.enabled else "COMMAND ARENA  /  SECURED"
 	return "X  /  TAKE COMMAND LIFT" if command_lift_site(at)>=0 else ""
 
 func _command_exit_reachable(at: Vector3) -> bool:
@@ -3776,7 +3781,7 @@ func command_lift_target(at: Vector3) -> Vector3:
 	_commander_site = site
 	# The player enters from +Z. The landings and movement lanes remain open.
 	_commander.rotation.y = PI
-	_commander.set_arena_combat(CommandArena.DECK_Y)
+	_commander.set_arena_combat(CommandArena.DECK_Y,room.global_position)
 	_commander_hp.erase(site)
 	return room.to_global(CommandArena.ENTRY)
 
@@ -3804,7 +3809,7 @@ func enter_relay_command_arena(at: Vector3, profile: int, title: String, armor: 
 	guard.position = CommandArena.BOSS
 	guard.rotation.y = PI
 	room.add_child(guard)
-	guard.set_arena_combat(CommandArena.DECK_Y)
+	guard.set_arena_combat(CommandArena.DECK_Y,room.global_position)
 	guard.defeated.connect(on_win,CONNECT_ONE_SHOT)
 	guard.active = false
 	_commander = guard

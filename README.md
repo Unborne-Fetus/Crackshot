@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 215 (v0.215.0)
+
+- Commander armor only opens after completed attack volleys in each phase. Sustained hits can soften armor but cannot cancel the volleys or skip a phase. Arena pulses punish camping and periodically mark a projected sprint line, so change direction when the warning appears. Solid cover still blocks direct attacks and passive healing returns when the duel ends.
+- Remove the optional Apply Update at Main Menu control. Choosing Main Menu does not install or reopen the game. Normal update downloads and the manual Install & Reopen button remain unchanged.
+
 ## Field Test 214 (v0.214.0)
 
 - Add a mounted reflection-only helmet using the same shared meshes as the on-foot player. Track the rendered eye and horizontal look direction, preserve the camera and chassis pose, hide on dismount, and exclude from the bike's own rear capture.
