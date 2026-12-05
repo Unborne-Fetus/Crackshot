@@ -143,3 +143,7 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 ### Field Test 174 — reward display lighting
 
 - Archived v148 `98aa6140`, `e88ceb72`: white emissive border/row lighting in the two displays; projecting decorative middle shelf replaced by narrow light. No structural collision change. v160 `63e38525`: translucent gray reward-module outlines, size and pose matched, separately gated by unlock state and restored on reset. Original module geometry unchanged. Regression coverage added; visual verification pending.
+
+### Field Test 175 — release queue retention
+
+- GitHub confirmed Windows 171 run 47552055155 was cancelled before jobs started. The workflow used the default single-pending-slot concurrency policy despite cancel-in-progress being false. Set documented `queue: max` for Windows, preserve the same group and serial release guard. Do not restore or relabel skipped builds as latest; never bypass CI. Windows 174 had already been assigned build/render jobs before this commit. Web retains its coalescing queue because deploying obsolete web snapshots is unnecessary. Queue behavior requires confirmation across later legitimate patches.

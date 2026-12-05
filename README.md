@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 175 (v0.175.0)
+
+- Preserve pending Windows release candidates in the GitHub Actions concurrency queue instead of replacing an older pending run when a newer patch arrives. Keep serialized release publication, existing checksum and regression gates, and monotonic latest-release protection. Continue making larger patches instead of filling the queue with unnecessary commits.
+
 ## Field Test 174 (v0.174.0)
 
 - Add white emissive strips around both rows of the Atrium displays and replace the projecting middle shelf with a narrow flush light. Retain the existing collision envelope and mounted objects.

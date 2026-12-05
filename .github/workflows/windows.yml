@@ -7,7 +7,9 @@ on:
 
 concurrency:
   group: crackshot-windows-${{ github.ref }}
-  # Let a verified release candidate finish even when more commits arrive.
+  # Serialize release candidates without replacing earlier pending versions.
+  # GitHub's default single pending slot would cancel intermediate commits.
+  queue: max
   cancel-in-progress: false
 
 permissions:
