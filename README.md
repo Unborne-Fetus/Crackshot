@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 176 (v0.176.0)
+
+- Author 17 individual visual locomotion profiles: species-specific stride reach, foot lift, support duration, limb cadence, roll, body bob and trailing limb phase. Distinguish heavy ground animals, nimble species, rolling fauna, hovering creatures and gliders without altering navigation, movement speed, population or collision.
+- Extend the roster regression to check profile uniqueness, parameter bounds and finite animated poses.
+
 ## Field Test 175 (v0.175.0)
 
 - Preserve pending Windows release candidates in the GitHub Actions concurrency queue instead of replacing an older pending run when a newer patch arrives. Keep serialized release publication, existing checksum and regression gates, and monotonic latest-release protection. Continue making larger patches instead of filling the queue with unnecessary commits.

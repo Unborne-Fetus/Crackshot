@@ -78,6 +78,33 @@ const IDLE_PROFILES := [
 static func idle_profile(kind: int) -> Array:
 	return IDLE_PROFILES[clampi(kind,0,IDLE_PROFILES.size()-1)]
 
+# Art-directed locomotion profiles: stride reach, foot lift, support duty,
+# wing/limb cadence, roll amplitude, body bob, and trailing limb phase.
+# First three retain their original motion. Each newer species has a
+# separate profile; these values affect visual poses only.
+const MOTION_PROFILES := [
+	[1.,1.,.64,1.,1.,1.,.56], [1.,1.,.64,1.,1.,1.,.56], [1.,1.,.64,1.,1.,1.,.56],
+	[1.12,.84,.72,.85,.78,.83,.59], # silt strider
+	[.95,.96,.64,.76,1.18,.82,.76], # ash roller
+	[.87,.82,.68,1.31,.72,.77,.43], # glintweaver
+	[1.08,.71,.74,.80,.74,.75,.64], # sail crest
+	[.93,1.15,.56,1.14,1.05,1.19,.45], # mire skipper
+	[1.09,1.04,.69,.94,.86,.89,.68], # crown mantis
+	[.83,.78,.76,1.11,1.18,.91,.39], # rust dredger
+	[1.,1.,.64,1.34,.68,.89,.68], # lantern moth
+	[1.,1.,.64,1.13,.83,.75,.47], # frost finch
+	[1.,1.,.64,.72,.61,.85,.91], # tide manta
+	[1.,1.,.64,1.19,1.14,.91,.48], # cinder kestrel
+	[1.,1.,.64,.83,.64,1.24,.79], # vesper jelly
+	[.78,.68,.77,.72,.73,.71,.81], # shard tortoise
+	[1.,1.,.64,1.16,.94,.83,.47], # needle wyrm
+	[1.13,1.08,.58,1.19,.94,1.11,.45], # veil runner
+	[1.04,.92,.71,.83,.88,.88,.62], # ridge antler
+	[1.,1.,.64,.94,1.09,1.14,.86], # orchid siphon
+]
+static func motion_profile(kind: int) -> Array:
+	return MOTION_PROFILES[clampi(kind,0,MOTION_PROFILES.size()-1)]
+
 # Regional pools overlap only where the creature's adaptation fits both.
 const BIOMES := [
 	[3,4,5,9,13,16],

@@ -18,6 +18,7 @@ func _run() -> void:
 	var forms := {}
 	var styles := {}
 	var pigments := {}
+	var motion_profiles := {}
 	var bounds := {}
 	var max_instances := 0
 	var worst_triangles := 0
@@ -53,6 +54,12 @@ func _run() -> void:
 			styles[data[2]]=true
 			_check(not pigments.has(data[9]) and Color(data[9])!=Color(data[10]) and Color(data[9])!=Color(data[11]),"distinct species pigment: "+actor.species_name)
 			pigments[data[9]]=true
+			var profile := Species.motion_profile(i)
+			_check(profile.size()==7 and not motion_profiles.has(hash(profile)), "individually authored movement profile: "+actor.species_name)
+			motion_profiles[hash(profile)]=true
+			_check(float(profile[0])>=.75 and float(profile[0])<=1.2 and float(profile[1])<=1.2
+				and float(profile[2])>=.55 and float(profile[2])<=.8 and float(profile[3])<=1.4,
+				"visual gait parameters preserve bounded stride and support duty")
 			_check(draws<=6 and triangles<2600,"bounded mesh/surface budget: "+actor.species_name)
 			_check(actor._height>actor._radius*2.0,"stable capsule fit")
 			actor.set_habitat_paused(false)
@@ -67,8 +74,10 @@ func _run() -> void:
 				if is_instance_valid(actor._skeleton):
 					travel=maxf(travel,actor._skeleton.get_bone_pose_rotation(1).get_angle())
 				sway=maxf(sway,actor._rig.rotation.length())
+			_check(actor._rig.position.is_finite() and actor._rig.rotation.is_finite(),"finite movement pose: "+actor.species_name)
 			_check(travel>.14 and sway>.02,"living articulation plays for "+actor.species_name+" %f/%f"%[travel,sway])
 		actor.free()
+	_check(motion_profiles.size()==17,"seventeen individual newer species movement profiles")
 	_check(pigments.size()==17,"all seventeen newer species have individual body palettes")
 	_check(names.size()==20 and forms.size()==20 and bounds.size()>=18 and styles.size()==7,"20 distinct species and silhouettes, seven additional gait profiles")
 	var fauna := Wildlife.new()

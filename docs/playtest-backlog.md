@@ -147,3 +147,7 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 ### Field Test 175 — release queue retention
 
 - GitHub confirmed Windows 171 run 47552055155 was cancelled before jobs started. The workflow used the default single-pending-slot concurrency policy despite cancel-in-progress being false. Set documented `queue: max` for Windows, preserve the same group and serial release guard. Do not restore or relabel skipped builds as latest; never bypass CI. Windows 174 had already been assigned build/render jobs before this commit. Web retains its coalescing queue because deploying obsolete web snapshots is unnecessary. Queue behavior requires confirmation across later legitimate patches.
+
+### Field Test 176 — wildlife locomotion variation
+
+- v138/v147/v148/v155 fauna animation requests: add authored visual movement profiles for all 17 newer species in addition to their existing independent idle gestures. Original three profiles retain their baseline gait. No new action animations, movement or collision changes. Full bespoke animation request remains partial. Add roster tests for uniqueness and bounded pose parameters; CI pending.
