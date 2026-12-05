@@ -99,6 +99,12 @@ func _run() -> void:
 
 	bike.set_mounted(true)
 	var upright_pitch: float = bike._rider_spine.rotation.x
+	for shell: MeshInstance3D in bike._rider_upper_shells:
+		_expect(shell.layers==1<<(ART.BIKE_BODY_LAYER-1),"rider shell can appear in the wall reflection")
+	for glass: MeshInstance3D in bike._mirrors:
+		_expect(glass.layers==1<<(ART.MOTION_LAYER-1),"glass remains on the recursion exclusion layer")
+	if is_instance_valid(bike._rear_camera):
+		_expect(not bike._rear_camera.get_cull_mask_value(ART.BIKE_BODY_LAYER) and not bike._rear_camera.get_cull_mask_value(ART.MOTION_LAYER),"rear capture excludes bike body and recursive glass separately")
 	_expect(bike.visible and bike._transition.stream==clips[2],"mount reveals bike and ignition plays")
 	var initial := bike._needle.rotation.y
 	var zero_screen := eye.unproject_position(bike._needle.to_global(Vector3(0.,0.,-.075))).x

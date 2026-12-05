@@ -28,6 +28,20 @@ const GEAR := [
 	&"minigun",&"rocket",&"grapple",&"impulse",&"glider",
 	&"aegis",&"trailblazer",&"overdrive",&"medweave",&"phase"
 ]
+# Collectible display plaques only: dimensions, chamfer, tint and abstract
+# emblem. These never instantiate functional gear or alter reward logic.
+const TOKEN_PROFILES := [
+	[Vector2(.48,.24),.050,"#cda16b",0],
+	[Vector2(.58,.19),.030,"#b85f53",1],
+	[Vector2(.42,.28),.055,"#78bda6",2],
+	[Vector2(.53,.22),.026,"#8aaadd",3],
+	[Vector2(.60,.16),.036,"#ead4a3",4],
+	[Vector2(.44,.27),.031,"#6da9b8",5],
+	[Vector2(.55,.20),.049,"#ad8ccb",6],
+	[Vector2(.50,.26),.054,"#de9b57",7],
+	[Vector2(.45,.25),.023,"#a4c477",8],
+	[Vector2(.56,.23),.041,"#9eacbf",9],
+]
 const WARM := Color("#f1b677")
 var _frame: Material
 var _metal: Material
@@ -452,8 +466,10 @@ func _build_gear_wall() -> void:
 func _build_locked_outline(parent: Node3D,index: int) -> void:
 	# A single thin, translucent border in the real reward module's
 	# silhouette. No hidden unlocked model, extra collision or interaction.
-	var width := .42+float(index%3)*.09
-	var height := .223
+	var profile: Array = TOKEN_PROFILES[index]
+	var dimensions: Vector2 = profile[0]
+	var width := dimensions.x
+	var height := dimensions.y
 	var thickness := .015
 	var rim := SurfaceTool.new()
 	rim.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -470,12 +486,34 @@ func _build_locked_outline(parent: Node3D,index: int) -> void:
 func _build_token(parent: Node3D,index: int) -> void:
 	# Different profile, cut and finish for each compact reward cartridge.
 	# These are physical display modules, not equippable copies or pickups.
-	var width := .42+float(index%3)*.09
-	_part(parent,"RewardModule",Vector3.ZERO,Vector3(width,.223,.097),_metal,.042)
-	_part(parent,"Inlay",Vector3(0,-.012,-.057),Vector3(width*.78,.113,.025),_accent,.025)
-	for i in 4:
-		if ((index+1)&(1<<i))!=0:
-			_part(parent,"IdentificationMark",Vector3((float(i)-1.5)*.077,-.012,-.076),Vector3(.028,.084,.012),_rubber,.006)
+	var profile: Array = TOKEN_PROFILES[index]
+	var dimensions: Vector2 = profile[0]
+	var width := dimensions.x
+	var height := dimensions.y
+	var finish := _paint(profile[2],.36,.46)
+	var ink := _paint("#18242c",.15,.63)
+	_part(parent,"RewardModule",Vector3.ZERO,Vector3(width,height,.097),_metal,float(profile[1]))
+	_part(parent,"Inlay",Vector3(0,0,-.057),Vector3(width*.80,height*.65,.025),finish,.020)
+	# Each plaque has its own abstract emblem. At most four small
+	# decorative marks; no interactive parts or mechanical geometry.
+	var strokes: Array
+	match int(profile[3]):
+		0: strokes=[[Vector2.ZERO,Vector2(.025,.094),.0],[Vector2.ZERO,Vector2(.094,.025),.0]]
+		1: strokes=[[Vector2(-.040,0),Vector2(.024,.082),.0],[Vector2(.040,0),Vector2(.024,.082),.0]]
+		2: strokes=[[Vector2(-.030,0),Vector2(.022,.080),-.65],[Vector2(.030,0),Vector2(.022,.080),.65]]
+		3: strokes=[[Vector2.ZERO,Vector2(.085,.020),.72],[Vector2.ZERO,Vector2(.085,.020),-.72]]
+		4: strokes=[[Vector2.ZERO,Vector2(.135,.020),.0],[Vector2(-.075,0),Vector2(.020,.055),.0],[Vector2(.075,0),Vector2(.020,.055),.0]]
+		5: strokes=[[Vector2.ZERO,Vector2(.079,.079),.7854]]
+		6: strokes=[[Vector2(-.060,0),Vector2(.025,.025),.0],[Vector2.ZERO,Vector2(.025,.025),.0],[Vector2(.060,0),Vector2(.025,.025),.0]]
+		7: strokes=[[Vector2.ZERO,Vector2(.025,.105),.0],[Vector2(0,-.037),Vector2(.100,.020),.0],[Vector2(0,.037),Vector2(.100,.020),.0]]
+		8: strokes=[[Vector2(-.032,0),Vector2(.020,.085),.48],[Vector2(.032,0),Vector2(.020,.085),.48]]
+		_: strokes=[[Vector2.ZERO,Vector2(.110,.022),.0],[Vector2(0,.035),Vector2(.065,.022),.0],[Vector2(0,-.035),Vector2(.065,.022),.0]]
+	for i in strokes.size():
+		var stroke: Array = strokes[i]
+		var at: Vector2 = stroke[0]
+		var size: Vector2 = stroke[1]
+		var mark := _part(parent,"IdentificationMark%d"%i,Vector3(at.x,at.y,-.076),Vector3(size.x,size.y,.012),ink,.006)
+		mark.rotation.z=float(stroke[2])
 
 func _zone(tag: String,at: Vector3,parent: Node3D=null) -> Node3D:
 	var group := Node3D.new()

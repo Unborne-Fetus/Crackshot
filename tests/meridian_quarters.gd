@@ -87,13 +87,28 @@ func _run() -> void:
 	check(rooms._display_light.emission==display_white,"white display light retains neutral color")
 	base.set_atrium_night(0.0)
 	check(rooms._pod_glass.albedo_color.is_equal_approx(Color("#7dece695")) and rooms._charge_lens.emission.is_equal_approx(Color("#64d9d5")),"day phase restores the original pod finish")
-	for record: Dictionary in rooms._slots.values():
+	var profile_sizes := {}
+	var finish_colors := {}
+	for index in Q.GEAR.size():
+		var record: Dictionary = rooms._slots[Q.GEAR[index]]
+		var badge_mesh := record.display.get_node("RewardModule") as MeshInstance3D
+		var inlay := record.display.get_node("Inlay") as MeshInstance3D
+		var dimensions: Vector2 = Q.TOKEN_PROFILES[index][0]
+		var shell_size := badge_mesh.mesh.get_aabb().size
+		check(Vector2(shell_size.x,shell_size.y).is_equal_approx(dimensions),"collectible plaque has its authored distinct profile")
+		var ink: StandardMaterial3D = inlay.material_override
+		check(ink.albedo_color==Color(Q.TOKEN_PROFILES[index][2]),"collectible plaque has its own finish")
+		profile_sizes[dimensions]=true
+		finish_colors[ink.albedo_color]=true
 		check(not record.display.visible,"unearned gear is absent")
 		var outline := record.placeholder.get_node("Silhouette") as MeshInstance3D
 		check(record.placeholder.visible and outline!=null and outline.mesh.get_surface_count()==1
 			and outline.mesh.surface_get_material(0)==rooms._locked_ink and rooms._locked_ink.albedo_color.a<.5,
 			"locked display presents one translucent outline, not the earned model")
 		check(record.placeholder.rotation.is_equal_approx(record.display.rotation),"locked outline matches display orientation")
+		var rim_size := outline.mesh.get_aabb().size
+		check(Vector2(rim_size.x,rim_size.y).is_equal_approx(dimensions),"locked outline matches earned profile")
+	check(profile_sizes.size()==10 and finish_colors.size()==10,"all ten collectible plaques have distinct silhouettes and palette")
 	check(ray(base,Vector3(0,10,6),Vector3(0,10,19)).is_empty(),"north ramp entry remains open")
 	check(ray(base,Vector3(-24,10,5),Vector3(24,10,5)).is_empty(),"cross hall remains open")
 	check(ray(base,Vector3(14,10,-17),Vector3(14,10,-9)).get("collider")!=rooms._rack,

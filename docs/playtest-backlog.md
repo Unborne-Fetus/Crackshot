@@ -315,3 +315,10 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 
 - Web v204 failed suit_lookdown_clearance because the imported rigid arm renderer intentionally folds the unused skin bones. The visible lower mesh's distal contact is local Y=1 by `marshal_contact_parts.gd`. Check that actual contact against the wrist with the original .004 m tolerance, additionally check the upper/lower elbow seam, and retain fallback checks and original stance/angle coverage. No gameplay changes. Godot verification pending.
 - v204 `968f7e91d8832fc7ff5e2c735f3daf5c`: follow-up on v208 miniature relays; add modest color emission without new lights or draw calls, and verify actual position, height and color on each pillar. No campaign writes. Preserve concurrent v209 changes.
+
+### Field Test 212 — individualized collectible displays
+
+- v207 `7385f03ff378e3563e57439d62b7eeb7`: give the ten collectible display plaques unique silhouettes, finishes and abstract graphics, with matching locked outlines. Cosmetic exhibit only. Added profile and color uniqueness checks; runtime pending. Preserve concurrent v211 changes.
+- v207 `423ee97b8ee36da4d7bb341c99cd96c5` and newer reflection reports remain open. No equipment behavior changes here.
+
+- v207 `b1e6cf1212179e3df7d3a58e2b45603e`: wall mirrors exclude layer 20, and the ridden bike previously assigned its entire visual hierarchy to that same layer. Keep glass on 20, move ridden chassis and seated body to 18, exclude both from the bike rear capture and retain the wall mirror's glass exclusion. Added layer assertions. Does not yet render a separate helmet or solve all full-rig issues; `3dd26b41bba880d6e79b95cfddd6f92b` and rear capture style `ca2af83e1d1db11d46f8ce4e5c5ba558` remain open.

@@ -13,7 +13,8 @@ const DIAL_ZERO := 1.44
 const DIAL_FULL := -.96
 const DIAL_PIVOT := Vector3(0,.047,-.011)
 const DIAL_MAX_FRACTION := PLAYER.MOTORCYCLE_NITROUS_SPEED/PLAYER.MOTORCYCLE_SPEED
-const MOTION_LAYER := 20
+const MOTION_LAYER := 20 # Recursive glass only.
+const BIKE_BODY_LAYER := 18 # Visible to the Atrium wall mirrors.
 const MIRROR_INTERVAL := .22
 const EXHIBIT_MIRROR_INTERVAL := .55
 const EXHIBIT_MIRROR_RANGE := 6.5
@@ -698,9 +699,8 @@ func _add_mirror(side: float,metal: Material,trim: Material,stay: Material) -> v
 	# side, not behind the rim's face plane.
 	var face := _part(pod,"RearViewGlass",_mirror_profile(Vector2(.106,.052),.0085),null,Vector3(0,0,.006))
 	var glass := ShaderMaterial.new()
-	if parked_display:
-		# Rear capture excludes this layer to avoid sampling its own feed.
-		face.layers=1<<(MOTION_LAYER-1)
+	# Both parked and ridden glass must be excluded from every reflection.
+	face.layers=1<<(MOTION_LAYER-1)
 	glass.shader=MIRROR_GLASS
 	# The reversed camera sees the rider's physical left on screen
 	# right. Use that half for the left mirror, then flip it in glass.
@@ -733,7 +733,8 @@ func _mirror_profile(half: Vector2,z: float,depth: float=0.0) -> Mesh:
 
 func _mark_bike_visuals(branch: Node) -> void:
 	if branch is VisualInstance3D:
-		(branch as VisualInstance3D).layers=1<<(MOTION_LAYER-1)
+		var layer := MOTION_LAYER if branch in _mirrors else BIKE_BODY_LAYER
+		(branch as VisualInstance3D).layers=1<<(layer-1)
 	for child: Node in branch.get_children():
 		_mark_bike_visuals(child)
 
@@ -770,6 +771,9 @@ func _new_rear_target(label: String,size_: Vector2i) -> SubViewport:
 	camera.near = .16
 	camera.far = 156.0
 	camera.set_cull_mask_value(MOTION_LAYER,false)
+	# Keep the local bike out of its own rear feed, while allowing the
+	# separate Atrium capture to see the mounted body and chassis.
+	camera.set_cull_mask_value(BIKE_BODY_LAYER,false)
 	target.add_child(camera)
 	camera.make_current()
 	return target

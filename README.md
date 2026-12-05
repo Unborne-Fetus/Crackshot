@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 212 (v0.212.0)
+
+- Give ten collectible Atrium display plaques individual silhouettes, beveled profiles, colors and abstract emblems. Match the locked outline to the earned plaque dimensions, retain the original slots and reward visibility rules, and leave equipment behavior unchanged.
+- Separate the ridden bike and body art from recursive mirror glass so the existing Atrium wall capture can include the chassis and seated body while the bike's own rear capture still excludes both. Add render-layer regression checks. Full head/rig reflection and rear optics redesign remain open. Runtime validation pending.
+
 ## Field Test 211 (v0.211.0)
 
 - Supers start empty and use one earned shared meter. Player-attributed combat defeats award 20% for ordinary enemies and 50% for commanders. Training targets, repeat hits on defeated enemies, and defeats during an active Super do not recharge it. Full charge persists with normal saves and is spent when the Super activates.
