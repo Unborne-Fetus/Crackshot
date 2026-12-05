@@ -89,3 +89,5 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 
 - v147 report `7abd7043`: the elevator floor now uses an independent self-lit finish that fades between teal by day and amber by night through the Atrium clock. Other cabin materials, collision and movement are unchanged. Added a day/midpoint/night and ceiling-isolation regression. Visual and runtime confirmation pending.
 - Web gallery regression: corrected the bike plinth measurement to use the rotated specimen's local axes and check margin on both horizontal axes; retained the actual-size assertion. Runtime confirmation pending.
+
+- v147 `b382b65c`: allow a held playtest marker to open its description editor in the elevator instead of auto-committing the short marker. Capture the explicitly marked frame while normal sampling is suspended; retain moving-car transport of paused passengers. Added a live ride/mark/resume regression to the existing wildlife pause suite. Runtime confirmation pending.

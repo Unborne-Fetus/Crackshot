@@ -2,6 +2,7 @@ extends SceneTree
 const Game = preload("res://main.tscn")
 const Quarters = preload("res://scripts/meridian_quarters.gd")
 const World = preload("res://scripts/open_world.gd")
+const Skyway = preload("res://scripts/meridian_racetrack.gd")
 var failures := 0
 
 func _initialize() -> void:
@@ -125,7 +126,34 @@ func _run() -> void:
 	expect(not is_equal_approx(animal._phase,phase),"closing the description resumes wildlife")
 	expect(not is_equal_approx(game.arena._basin_clock,sky) and game.arena._environment_motion_seconds>wind,
 		"leaving the description editor resumes the sky and environment phase")
+	# A mark made while riding must retain the original snapshot even though
+	# the paused actor is transported by the car while the editor is open.
+	var track: Node3D = world.base._racetrack
+	game.player.relocate_player(track.to_global(Skyway.LOWER+Vector3.UP*.1))
+	await ticks(14)
+	expect(world.base.call_racetrack_lift(game.player) and track.in_transit(),"live actor boards the elevator")
+	await ticks(45)
+	game._playtest.set_enabled(false)
+	game._playtest.set_enabled(true)
+	game._begin_playtest_marker()
+	var marked_ms: int = game._playtest_marker_pressed
+	expect(marked_ms>=0,"a moving elevator accepts a fresh marker")
+	game._tick_playtest_marker_hold(marked_ms+game.MARKER_HOLD_MS)
+	var mark_position: Vector3 = game.player.global_position
+	var lift_position: Vector3 = track._lift.position
+	await ticks(30)
+	expect(game._playtest_marker_editor.visible and not game.player.active,"held marker opens the editor in transit")
+	expect(track._lift.position.y>lift_position.y and game.player.global_position.y>mark_position.y,
+		"editor-suspended passenger remains with the moving car")
+	game._finish_playtest_marker("Elevator note fixture",true)
+	expect(game.player.active and not game._playtest_marker_editor.visible
+		and game._playtest._important_notes.values().has("Elevator note fixture"),
+		"described elevator marker is retained and movement resumes")
+	await ticks(300)
+	expect(not track.in_transit() and game.player.active
+		and absf(track.to_local(game.player.global_position).y-Skyway.UPPER.y)<.25,
+		"ride completes normally after a described mark")
 	game.queue_free()
 	if failures==0:
-		print("CRACKSHOT WILDLIFE PAUSE PASS: real pause, resume, and marked note editor preserve wildlife state")
+		print("CRACKSHOT WILDLIFE PAUSE PASS: real pause, resume, marked note editor, and elevator description lifecycle")
 	quit(0 if failures==0 else 1)

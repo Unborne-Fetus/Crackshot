@@ -2976,7 +2976,8 @@ func _begin_playtest_marker() -> void:
 			zone += " / "+SURFACES.NAMES[id]
 	zone = zone.left(80)
 	var manual: bool = _playtest.begin_important(actor,zone,ms,fps)
-	if manual and in_workshop:
+	if manual and (in_workshop or _lift_in_transit()):
+		# Preserve the marked frame even when continuous sampling is suspended.
 		_playtest.capture(get_viewport(),ms,true)
 	var streamed := false
 	if is_instance_valid(_playtest_stream):
@@ -3018,7 +3019,7 @@ func _end_playtest_marker_hold(cancel := false, description := "", editor_elapse
 func _tick_playtest_marker_hold(now_ms: int = -1) -> void:
 	if _playtest_marker_pressed<0 or _playtest_marker_editor.visible:
 		return
-	if not playing or not capture_confirmed or dead or atlas.visible or wheel_open or gear_wheel.visible or _lift_in_transit():
+	if not playing or not capture_confirmed or dead or atlas.visible or wheel_open or gear_wheel.visible:
 		_end_playtest_marker_hold()
 		return
 	var now := Time.get_ticks_msec() if now_ms<0 else now_ms
