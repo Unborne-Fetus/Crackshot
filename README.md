@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 147 (v0.147.0)
+
+- Open the changelog directly from the title or pause menu. Scroll through all bundled release notes, newest first, without paging.
+- Furnished the marked empty Atrium bay with a survey table.
+- Added a climbable Workshop infrastructure mezzanine and lit its ladder approach.
+
 ## Field Test 146 (v0.146.0)
 
 - Added a persistent Surface Degradation toggle that pauses and hides wear without resetting accumulated wear.

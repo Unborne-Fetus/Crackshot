@@ -18,6 +18,7 @@ const BIKE_X := 8.2
 const SHOWCASE_BIKE_SCALE := 1.25
 const LOCKER_X := 19.1
 const WALL_Z := 14.6
+const SURVEY_TABLE := Vector3(-17.10,DECK_Y,-16.02)
 const GEAR := [
 	&"minigun",&"rocket",&"grapple",&"impulse",&"glider",
 	&"aegis",&"trailblazer",&"overdrive",&"medweave",&"phase"
@@ -62,6 +63,7 @@ func build(carbon: Material = null, cobalt: Material = null) -> void:
 	_build_armory()
 	_build_bike_berth()
 	_build_gear_wall()
+	_build_survey_table()
 	_batch_static_furniture()
 
 func sync_rewards(rewards: Dictionary) -> void:
@@ -144,6 +146,54 @@ func rest_camera_pose(phase: float) -> Transform3D:
 	var sit_basis := Basis.looking_at(Vector3(0.0,-.65,-1.0))
 	var pillow_basis := Basis.looking_at(Vector3(0.0,.94,-.34))
 	return global_transform * Transform3D(sit_basis.slerp(pillow_basis,phase),center+sit_eye.lerp(pillow_eye,phase))
+
+func _build_survey_table() -> void:
+	# Empty bay between the rear glazing and diagonal walking space. Keep
+	# this a low, wordless landmark rather than another interactive menu.
+	var table := _zone("BasinSurveyTable",SURVEY_TABLE)
+	for side: float in [-1.0,1.0]:
+		var x := side*1.34
+		_part(table,"SurfaceAnchor",Vector3(x,.095,0),Vector3(.46,.19,1.20),_frame,.061)
+		_part(table,"Pedestal",Vector3(x,.50,0),Vector3(.37,.89,.46),_metal,.082)
+		_part(table,"ServiceLine",Vector3(x,.57,.236),Vector3(.17,.36,.023),_accent,.010)
+		_solid(SURVEY_TABLE+Vector3(x,.47,0),Vector3(.38,.92,.48))
+	_part(table,"SurveyDesk",Vector3(0,1.00,0),Vector3(3.91,.30,1.55),_metal,.10)
+	_part(table,"InsetScreen",Vector3(0,1.155,0),Vector3(3.49,.041,1.28),_glass,.019)
+	for side: float in [-1.0,1.0]:
+		_part(table,"PoweredRim",Vector3(side*1.79,1.17,0),Vector3(.035,.024,1.27),_charge_lens,.010)
+	_solid(SURVEY_TABLE+Vector3(0,1.02,0),Vector3(3.87,.31,1.51))
+	# Small layered contour polygons give the impression of a lit terrain
+	# survey from the original camera without any new shaders or lights.
+	var strokes: Array[SurfaceTool] = [SurfaceTool.new(),SurfaceTool.new()]
+	for layer in strokes:
+		layer.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_survey_contour(strokes,Vector2(-.65,-.07),Vector2(.82,.42),.14,.077)
+	_survey_contour(strokes,Vector2(.66,.08),Vector2(.60,.38),1.26,.062)
+	for i in strokes.size():
+		var traces := MeshInstance3D.new()
+		traces.name = "SurveyContourLayer%d"%i
+		traces.mesh = strokes[i].commit()
+		traces.material_override = _charge_lens if i==0 else _accent
+		table.add_child(traces)
+		_static.append(traces)
+
+func _survey_contour(strokes: Array[SurfaceTool],center: Vector2,radius: Vector2,phase: float,rise: float) -> void:
+	for tier in 4:
+		var point_scale := 1.0-float(tier)*.21
+		var height := 1.185+float(tier)*rise
+		var previous := Vector3.ZERO
+		var stroke := strokes[tier%strokes.size()]
+		for k in 11:
+			var azimuth := TAU*float(k)/10.0
+			var jitter := 1.0+.15*cos(3.0*azimuth+phase)+.075*sin(2.0*azimuth-phase)
+			var offset := Vector2(cos(azimuth),sin(azimuth))*radius*jitter*point_scale
+			var point := Vector3(center.x+offset.x,height,center.y+offset.y)
+			if k>0:
+				var side := Vector3.UP.cross(point-previous).normalized()*.014
+				for pos: Vector3 in [previous-side,previous+side,point+side,previous-side,point+side,point-side]:
+					stroke.set_normal(Vector3.UP)
+					stroke.add_vertex(pos)
+			previous = point
 
 func _build_armory() -> void:
 	var p := Vector3(ARMORY_X,ARMORY_Y,ARMORY_Z)

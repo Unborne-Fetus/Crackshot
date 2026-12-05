@@ -176,16 +176,13 @@ var graphics_card: Panel
 var graphics_open: Button
 const RELEASE_NOTES := preload("res://scripts/changelog.gd")
 var _changelog_open: Button
+var _changelog_menu_open: Button
 var _changelog_card: Panel
-var _changelog_release: Label
-var _changelog_position: Label
 var _changelog_scroll: ScrollContainer
-var _changelog_text: Label
+var _changelog_sections: VBoxContainer
 var _changelog_back: Button
-var _changelog_newer: Button
-var _changelog_older: Button
-var _changelog_entries: Array[Dictionary] = []
-var _changelog_page := 0
+var _changelog_origin: Button
+var _changelog_origin_panel: Panel
 var graphics_profile: OptionButton
 var graphics_controls: Dictionary = {}
 var graphics_feedback: Label
@@ -740,11 +737,15 @@ func _input(event: InputEvent) -> void:
 		elif event.is_action_pressed(&"ui_up",true) or event.is_action_pressed(&"ui_down",true):
 			_changelog_scroll.scroll_vertical += -60 if event.is_action_pressed(&"ui_up",true) else 60
 			get_viewport().set_input_as_handled()
-		elif event is InputEventKey and event.pressed and event.physical_keycode in [KEY_PAGEUP,KEY_PAGEDOWN]:
-			_changelog_scroll.scroll_vertical += int(_changelog_scroll.size.y)*(1 if event.physical_keycode==KEY_PAGEDOWN else -1)
+		elif event is InputEventKey and event.pressed and event.physical_keycode in [KEY_PAGEUP,KEY_PAGEDOWN,KEY_HOME,KEY_END]:
+			var key: int = event.physical_keycode
+			if key in [KEY_HOME,KEY_END]:
+				_changelog_scroll.scroll_vertical = 0 if key==KEY_HOME else int(_changelog_scroll.get_v_scroll_bar().max_value)
+			else:
+				_changelog_scroll.scroll_vertical += int(_changelog_scroll.size.y)*(1 if key==KEY_PAGEDOWN else -1)
 			get_viewport().set_input_as_handled()
-		# Keep default left/right, Tab, Enter and controller activation on
-		# the actual buttons without handing these events to gameplay.
+		# Tab and controller left/right still move focus between the
+		# scroll area and Back without affecting the paused game.
 		return
 	# Handle Escape before a focused slider can consume it as ui_cancel.
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_ESCAPE and is_instance_valid(options_card) and options_card.visible:
@@ -3144,7 +3145,7 @@ func _build_options() -> void:
 	_changelog_open = _menu_button(options_card,"CHANGELOG ›",Vector2(251,455),Vector2(220,45),false)
 	_changelog_open.name = "OpenChangelog"
 	_changelog_open.accessibility_name = "Open the local game changelog"
-	_changelog_open.pressed.connect(_open_changelog)
+	_changelog_open.pressed.connect(_open_changelog.bind(options_card,_changelog_open))
 	back.name = "OptionsBack"
 	back.pressed.connect(_close_options)
 	options_card.hide()
@@ -3159,35 +3160,30 @@ func _build_changelog() -> void:
 	_place(_label(_changelog_card,"CHANGELOG",32),Vector2(26,16),Vector2(478,46))
 	_place(_label(_changelog_card,"RUNNING BUILD  v%s  /  OFFLINE NOTES" % version,13,AQUA),
 		Vector2(28,65),Vector2(475,24))
-	_changelog_release = _label(_changelog_card,"",20,GOLD)
-	_place(_changelog_release,Vector2(28,104),Vector2(480,35))
-	_changelog_position = _label(_changelog_card,"",13,MUTED)
-	_place(_changelog_position,Vector2(30,145),Vector2(485,24))
 	_changelog_scroll = ScrollContainer.new()
 	_changelog_scroll.name = "ReleaseNotesScroll"
 	_changelog_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_changelog_scroll.follow_focus = true
-	_changelog_scroll.accessibility_name = "Scrollable release notes"
+	_changelog_scroll.focus_mode = Control.FOCUS_ALL
+	_changelog_scroll.accessibility_name = "Scrollable release history, newest first"
 	_changelog_card.add_child(_changelog_scroll)
-	_place(_changelog_scroll,Vector2(28,179),Vector2(487,191))
+	_place(_changelog_scroll,Vector2(28,101),Vector2(487,278))
 	var space := MarginContainer.new()
-	space.add_theme_constant_override("margin_right",16)
+	space.add_theme_constant_override("margin_right",15)
 	space.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	space.mouse_filter = Control.MOUSE_FILTER_PASS
 	_changelog_scroll.add_child(space)
-	_changelog_text = _label(space,"",17,PAPER)
-	_changelog_text.name = "PlainReleaseNotes"
-	_changelog_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_changelog_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_changelog_text.add_theme_constant_override("line_spacing",4)
+	_changelog_sections = VBoxContainer.new()
+	_changelog_sections.name = "ReleaseSections"
+	_changelog_sections.add_theme_constant_override("separation",9)
+	_changelog_sections.mouse_filter = Control.MOUSE_FILTER_PASS
+	space.add_child(_changelog_sections)
 	_changelog_back = _menu_button(_changelog_card,"BACK",Vector2(28,398),Vector2(123,49),false)
-	_changelog_newer = _menu_button(_changelog_card,"‹ NEWER",Vector2(162,398),Vector2(170,49),false)
-	_changelog_older = _menu_button(_changelog_card,"OLDER ›",Vector2(343,398),Vector2(172,49),false)
 	_changelog_back.name = "ChangelogBack"
-	_changelog_newer.name = "ChangelogNewer"
-	_changelog_older.name = "ChangelogOlder"
 	_changelog_back.pressed.connect(_close_changelog)
-	_changelog_newer.pressed.connect(_turn_changelog.bind(-1))
-	_changelog_older.pressed.connect(_turn_changelog.bind(1))
+	_changelog_scroll.focus_neighbor_left = _changelog_scroll.get_path_to(_changelog_back)
+	_changelog_scroll.focus_neighbor_right = _changelog_scroll.get_path_to(_changelog_back)
+	_changelog_back.focus_neighbor_left = _changelog_back.get_path_to(_changelog_scroll)
+	_changelog_back.focus_neighbor_right = _changelog_back.get_path_to(_changelog_scroll)
 	_changelog_card.hide()
 	get_viewport().size_changed.connect(_update_changelog_layout)
 	_update_changelog_layout()
@@ -3203,44 +3199,43 @@ func _layout_changelog_for(visible_size: Vector2) -> void:
 	var scale_factor := clampf(minf(visible_size.x/CARD_SIZE.x,visible_size.y/CARD_SIZE.y)*.91,.35,max_scale)
 	_changelog_card.scale = Vector2.ONE*scale_factor
 
-func _open_changelog() -> void:
-	if not options_card.visible or playing:
+func _open_changelog(origin_panel: Panel, origin_button: Button) -> void:
+	if not origin_panel.visible or playing:
 		return
-	_changelog_entries = RELEASE_NOTES.read_for(version)
-	_changelog_page = 0
-	options_card.hide()
+	_changelog_origin_panel = origin_panel
+	_changelog_origin = origin_button
+	if _changelog_sections.get_child_count()==0:
+		_build_changelog_sections()
+	origin_panel.hide()
 	_changelog_card.show()
-	_refresh_changelog()
-	(_changelog_older if not _changelog_older.disabled else _changelog_back).grab_focus()
+	_changelog_scroll.scroll_vertical = 0
+	_changelog_scroll.grab_focus()
 
 func _close_changelog() -> void:
 	_changelog_card.hide()
-	options_card.show()
-	_changelog_open.grab_focus()
+	if is_instance_valid(_changelog_origin_panel):
+		_changelog_origin_panel.show()
+	if is_instance_valid(_changelog_origin):
+		_changelog_origin.grab_focus()
 
-func _turn_changelog(delta: int) -> void:
-	if not _changelog_card.visible or _changelog_entries.is_empty():
+func _build_changelog_sections() -> void:
+	var entries := RELEASE_NOTES.read_for(version)
+	if entries.is_empty():
+		_label(_changelog_sections,"Notes are not available for this build.",17,PAPER)
 		return
-	var old_focus := get_viewport().gui_get_focus_owner() as Button
-	_changelog_page = clampi(_changelog_page+delta,0,_changelog_entries.size()-1)
-	_refresh_changelog()
-	if is_instance_valid(old_focus) and old_focus.disabled:
-		(_changelog_older if not _changelog_older.disabled else _changelog_newer).grab_focus()
-
-func _refresh_changelog() -> void:
-	_changelog_newer.disabled = _changelog_page<=0
-	_changelog_older.disabled = _changelog_page+1>=_changelog_entries.size()
-	if _changelog_entries.is_empty():
-		_changelog_release.text = "No bundled release notes"
-		_changelog_position.text = ""
-		_changelog_text.text = "Notes are not available for this build."
-	else:
-		var entry: Dictionary = _changelog_entries[_changelog_page]
-		_changelog_release.text = "%s  /  v%s" % [entry.title,entry.version]
-		_changelog_position.text = "RELEASE %d OF %d" % [_changelog_page+1,_changelog_entries.size()]
-		_changelog_text.text = entry.body
-	_changelog_scroll.scroll_vertical = 0
-
+	for i in entries.size():
+		var entry: Dictionary = entries[i]
+		if i>0:
+			var divider := HSeparator.new()
+			divider.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_changelog_sections.add_child(divider)
+		var heading := _label(_changelog_sections,"%s  /  v%s" % [entry.title,entry.version],20,GOLD)
+		heading.name = "ReleaseHeading"+str(i)
+		heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var body := _label(_changelog_sections,entry.body,17,PAPER)
+		body.name = "ReleaseBody"+str(i)
+		body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		body.add_theme_constant_override("line_spacing",4)
 
 func _build_graphics_options() -> void:
 	graphics_card = Panel.new()
@@ -3590,7 +3585,7 @@ func _build_ui() -> void:
 	menu.add_child(card)
 	card.name = "MenuCard"
 	menu_card = card
-	_dock(card, Vector2(0.5, 0.5), Vector2(-250, -241), Vector2(500, 482))
+	_dock(card, Vector2(0.5, 0.5), Vector2(-250, -266), Vector2(500, 532))
 	var field_test := version.get_slice(".",1)
 	var build_label := "FIELD TEST %s    /    v%s" % [field_test,version] if field_test.is_valid_int() else "BUILD    /    %s" % version
 	_place(_label(card,build_label,15,AQUA), Vector2(29,26), Vector2(440,25))
@@ -3642,6 +3637,10 @@ func _build_ui() -> void:
 	_workshop_models_button = _menu_button(card,"WORKSHOP: MODELS",Vector2(258,420),Vector2(213,42),false)
 	_workshop_models_button.name = "WorkshopModelGallery"
 	_workshop_models_button.pressed.connect(_open_workshop_models)
+	_changelog_menu_open = _menu_button(card,"CHANGELOG ›",Vector2(29,474),Vector2(442,42),false)
+	_changelog_menu_open.name = "OpenMenuChangelog"
+	_changelog_menu_open.accessibility_name = "Open the local game changelog"
+	_changelog_menu_open.pressed.connect(_open_changelog.bind(card,_changelog_menu_open))
 	_build_options()
 	_build_playtest()
 	clear_card=Panel.new()

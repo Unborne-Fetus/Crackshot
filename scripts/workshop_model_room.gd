@@ -1,6 +1,9 @@
 extends "res://scripts/surface_workshop.gd"
 ## Every specimen is visible as baked geometry from arrival. Nearby
 ## originals replace their baked views; heavy payloads remain bounded.
+const Upper := preload("res://scripts/workshop_infrastructure_floor.gd")
+const INFRASTRUCTURE := 4
+const SOUTH := 2
 const Gallery = preload("res://scripts/workshop_model_gallery.gd")
 const DisplayScale := preload("res://scripts/workshop_display_scale.gd")
 const DISTANT_SPECIMENS := "res://assets/workshop_specimens.res"
@@ -9,7 +12,7 @@ const HALF_WIDTH := 6.2
 const ARRIVAL := Vector3(-3.6,.12,3.9)
 const AXES := [Vector3.FORWARD,Vector3.RIGHT,Vector3.BACK,Vector3.LEFT]
 const WINGS := [[0],[1],[3,4],[2]]
-const WING_LABELS := ["NORTH / FIELD GEAR","EAST / HOSTILES & DUMMIES","SOUTH / PLANTS & INFRASTRUCTURE","WEST / WILDLIFE"]
+const WING_LABELS := ["NORTH / FIELD GEAR","EAST / HOSTILES & DUMMIES","SOUTH / PLANTS & UPPER INFRASTRUCTURE","WEST / WILDLIFE"]
 const ROOF := 5.5
 const ROW_SPACING := 4.8
 const CASE_REACH := 3.9
@@ -54,7 +57,9 @@ func entry_position() -> Vector3:
 
 func contains_position(world_position: Vector3) -> bool:
 	var p := to_local(world_position)
-	if p.y<-.15 or p.y>=ROOF:
+	if p.y>=ROOF:
+		return p.y<Upper.CEILING and absf(p.x)<HALF_WIDTH and p.z>=_sections[INFRASTRUCTURE].z-1.6 and p.z<_wing_depths[SOUTH]
+	if p.y<-.15:
 		return false
 	if absf(p.x)<HALF_WIDTH and absf(p.z)<HALF_WIDTH:
 		return true
@@ -97,12 +102,13 @@ func build() -> void:
 		var lateral := _cross_axis(wing)
 		var cursor := HALF_WIDTH+3.35
 		for group: int in WINGS[wing]:
-			_sections[group] = axis*(cursor-1.9)
+			var level := Upper.HEIGHT if group==INFRASTRUCTURE else 0.0
+			_sections[group] = axis*(cursor-1.9)+Vector3.UP*level
 			var slot := 0
 			for id in _factory.catalog.size():
 				if int(_factory.catalog[id].group)!=group:
 					continue
-				_positions[id] = axis*(cursor+floorf(slot*.5)*ROW_SPACING)+lateral*(-3.35 if slot%2==0 else 3.35)
+				_positions[id] = axis*(cursor+floorf(slot*.5)*ROW_SPACING)+lateral*(-3.35 if slot%2==0 else 3.35)+Vector3.UP*level
 				_case_wings[id] = wing
 				slot += 1
 			cursor += ceilf(slot*.5)*ROW_SPACING+2.4
@@ -133,7 +139,13 @@ func build() -> void:
 		var mid := axis*(HALF_WIDTH+depth*.5)
 		_box(mid-Vector3.UP*.23,footprint,tread,"WingDeck%d"%wing,true)
 		footprint.y = .30
-		_box(mid+Vector3.UP*(ROOF+.15),footprint,shell,"WingRoof%d"%wing,true)
+		if wing==SOUTH:
+			var deck_end := _wing_depths[wing]-Upper.SHAFT_LENGTH
+			var deck_length := deck_end-HALF_WIDTH
+			_box(Vector3(0,ROOF+.15,HALF_WIDTH+deck_length*.5),Vector3(span,.30,deck_length),shell,"WingRoof%d"%wing,true)
+			Upper.build(self,_sections[INFRASTRUCTURE].z-1.6,_wing_depths[wing],HALF_WIDTH,shell,steel,brass,mist)
+		else:
+			_box(mid+Vector3.UP*(ROOF+.15),footprint,shell,"WingRoof%d"%wing,true)
 		var side_wall := Vector3(.32,ROOF,depth+.33) if along_z else Vector3(depth+.33,ROOF,.32)
 		var end_wall := Vector3(span+.64,ROOF,.32) if along_z else Vector3(.32,ROOF,span+.64)
 		_box(axis*(_wing_depths[wing]+.16)+Vector3.UP*ROOF*.5,end_wall,shell,"WingEnd%d"%wing,true)
@@ -144,6 +156,8 @@ func build() -> void:
 		for band in ceili(depth/9.2):
 			var at := HALF_WIDTH+2.0+band*9.2
 			if at>_wing_depths[wing]-1.0:
+				break
+			if wing==SOUTH and at>_wing_depths[wing]-Upper.SHAFT_LENGTH-.5:
 				break
 			var fixture := Vector3(span,.17,.46) if along_z else Vector3(.46,.17,span)
 			_box(axis*at+Vector3.UP*(ROOF-.2),fixture,steel,"GalleryHeader%d"%wing)
@@ -389,6 +403,8 @@ func update_case(world_position: Vector3) -> void:
 	var close: Array[Vector2] = []
 	for id in _positions.size():
 		var base: Vector3 = _positions[id]
+		if absf(base.y-at.y)>2.8:
+			continue # Never light up a case or build a live specimen through the floor.
 		var distance := Vector2(base.x-at.x,base.z-at.z).length_squared()
 		if distance<LOAD_RADIUS*LOAD_RADIUS:
 			close.append(Vector2(distance,id))

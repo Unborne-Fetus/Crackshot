@@ -1,0 +1,67 @@
+extends RefCounted
+## A small enclosed walkable mezzanine over the end of the south wing.
+## Using the relay ladder marker keeps ordinary movement, descent and pose.
+const HEIGHT := 5.8
+const CEILING := HEIGHT + 5.5
+const SHAFT_LENGTH := 2.70
+const RUNG_SPACING := .39
+const FIRST_RUNG := .23
+
+static func build(room: Node3D, start_z: float, end_z: float, half_width: float,
+		shell: Material, steel: Material, amber: Material, lamp: Material) -> void:
+	var lip := end_z-SHAFT_LENGTH
+	var depth := end_z-start_z
+	var center := (start_z+end_z)*.5
+	var span := half_width*2.0
+	var wall_bottom := HEIGHT-.34 # overlap the original 5.5 m side walls at the shaft
+	var upper := (wall_bottom+CEILING)*.5
+	var upper_h := CEILING-wall_bottom+.08
+	# The original lower roof serves as the deck. Only the climb bay has
+	# an opening in it. A half-width advance through the ladder is clear.
+	room._box(Vector3(0,CEILING+.15,center),Vector3(span,.30,depth),shell,"InfrastructureRoof",true)
+	for side: float in [-1.0,1.0]:
+		room._box(Vector3(side*(half_width+.16),upper,center),Vector3(.32,upper_h,depth+.32),shell,"InfrastructureWall",true)
+		var rail_width := half_width-.87
+		room._box(Vector3(side*(half_width+.87)*.5,HEIGHT+.54,lip-.10),
+			Vector3(rail_width,1.08,.16),steel,"InfrastructureShaftGuard",true)
+	for end: float in [start_z,end_z]:
+		room._box(Vector3(0,upper,end),Vector3(span+.64,upper_h,.32),shell,"InfrastructureEndWall",true)
+	var marker := Marker3D.new()
+	marker.name = "InfrastructureLadder"
+	marker.position = Vector3(0,0,lip+.70)
+	marker.set_meta(&"rise",HEIGHT)
+	marker.set_meta(&"rung_origin",Vector3(0,FIRST_RUNG,-.28))
+	marker.set_meta(&"rung_spacing",RUNG_SPACING)
+	var count := ceili((HEIGHT+.65-FIRST_RUNG)/RUNG_SPACING)
+	marker.set_meta(&"rung_count",count)
+	room.add_child(marker)
+	marker.add_to_group(&"relay_ladder")
+	var rungs: Array[Vector3] = []
+	for i in count:
+		rungs.append(marker.position+Vector3(0,FIRST_RUNG+i*RUNG_SPACING,-.28))
+	room._display_batch(rungs,Vector3(1.25,.07,.10),amber,"InfrastructureLadderRungs")
+	for side: float in [-1.0,1.0]:
+		room._box(marker.position+Vector3(side*.66,(HEIGHT+.84)*.5,-.28),
+			Vector3(.11,HEIGHT+.84,.13),steel,"InfrastructureLadderUpright")
+	var guide: Label3D = room._cloth_label("UPPER FLOOR / INFRASTRUCTURE\n  WALK AROUND, THEN MOVE TOWARD RUNGS",Vector3(0,2.62,lip+.35),Color("#ffe1ab"),.008,16.)
+	guide.rotation.y = PI
+	room._cloth_label("FACE THE EXHIBITS / BACK UP TO DESCEND",Vector3(0,HEIGHT+2.05,lip-1.65),Color("#ffe1ab"),.007,11.).rotation.y = PI
+	# Keep the horizontal approach legible even though the nearest former
+	# south ceiling fixture had to stay clear of the climb opening.
+	room._box(Vector3(0,HEIGHT-.40,lip-2.1),Vector3(span*.55,.10,.15),lamp,"InfrastructureApproachFixture")
+	var approach := OmniLight3D.new()
+	approach.name = "InfrastructureApproachLight"
+	approach.position = Vector3(0,HEIGHT-.68,lip-2.1)
+	approach.light_color = Color("#ffdfb0")
+	approach.light_energy = 1.65
+	approach.omni_range = 11.0
+	room.add_child(approach)
+	for z: float in [start_z+2.,center,end_z-2.]:
+		room._box(Vector3(0,CEILING-.18,z),Vector3(span*.72,.10,.15),lamp,"InfrastructureFixture")
+		var omni := OmniLight3D.new()
+		omni.name = "InfrastructureLight%d" % roundi(z*10.)
+		omni.position = Vector3(0,CEILING-.44,z)
+		omni.light_color = Color("#e4effa")
+		omni.light_energy = .96
+		omni.omni_range = 10.
+		room.add_child(omni)

@@ -89,45 +89,64 @@ func _check_changelog(game: Node) -> void:
 	var bundled := Notes.read_for(game.version)
 	_check(not bundled.is_empty() and bundled[0].version==game.version and not bundled[0].body.is_empty(),
 		"the actual runtime has notes for the exact packaged game version")
-	game.options_button.pressed.emit()
-	game._changelog_open.pressed.emit()
+	game._changelog_menu_open.pressed.emit()
 	await process_frame
-	_check(game._changelog_card.visible and not game.options_card.visible and game._changelog_older.has_focus(),
-		"current build notes open through the actual Options button and take focus")
-	_check(game._changelog_release.text.contains(game.version) and game._changelog_text.text==bundled[0].body
-		and game._changelog_newer.disabled,"current README text is shown first at the upper history boundary")
-	game._changelog_older.pressed.emit()
-	_check(game._changelog_page==1 and game._changelog_release.text.contains(bundled[1].version),
-		"older release button pages to real older changes")
-	game._changelog_newer.pressed.emit()
-	_check(game._changelog_page==0 and game._changelog_older.has_focus(),
-		"newer boundary keeps an enabled button available to keyboard or controller")
-
-	var longest := 0
+	await process_frame
+	var sections: Control = game._changelog_sections
+	var scrolling: ScrollContainer = game._changelog_scroll
+	_check(game._changelog_card.visible and not game.menu_card.visible and scrolling.has_focus(),
+		"title menu has a direct changelog entry and focuses its scroll")
 	for i in bundled.size():
-		if bundled[i].body.length()>bundled[longest].body.length():
-			longest = i
-	game._turn_changelog(longest)
-	await process_frame
-	await process_frame
-	_check(game._changelog_scroll.get_v_scroll_bar().max_value>game._changelog_scroll.get_v_scroll_bar().page,
-		"long historical release text remains scrollable instead of clipped")
+		var heading := sections.get_node_or_null("ReleaseHeading"+str(i)) as Label
+		var body := sections.get_node_or_null("ReleaseBody"+str(i)) as Label
+		_check(heading!=null and heading.text.contains(bundled[i].version)
+			and body!=null and body.text==bundled[i].body,
+			"each real local release has its own plain-text heading and body in one scroll")
+	_check(scrolling.scroll_vertical==0 and game._changelog_card.find_child("ChangelogOlder",true,false)==null
+		and game._changelog_card.find_child("ChangelogNewer",true,false)==null,
+		"scroll starts at the current release and has no pagination")
+	_check(scrolling.get_v_scroll_bar().max_value>scrolling.get_v_scroll_bar().page,
+		"complete historical text is scrollable instead of clipped")
 	var down := InputEventAction.new()
 	down.action = &"ui_down"
 	down.pressed = true
 	game._input(down)
-	_check(game._changelog_scroll.scroll_vertical>0,"keyboard/controller down action scrolls long notes")
+	_check(scrolling.scroll_vertical>0,"keyboard/controller down scrolls continuously")
+	var key := InputEventKey.new()
+	key.pressed = true
+	key.physical_keycode = KEY_END
+	game._input(key)
+	_check(scrolling.scroll_vertical>=scrolling.get_v_scroll_bar().max_value-scrolling.get_v_scroll_bar().page-1,
+		"End reaches the oldest release without page switches")
+	key.physical_keycode = KEY_HOME
+	game._input(key)
+	_check(scrolling.scroll_vertical==0,"Home returns to current build")
 	var cancel := InputEventAction.new()
 	cancel.action = &"ui_cancel"
 	cancel.pressed = true
 	game._input(cancel)
-	_check(not game._changelog_card.visible and game.options_card.visible and game._changelog_open.has_focus(),
-		"keyboard or controller cancel returns to Options and restores focus")
+	_check(not game._changelog_card.visible and game.menu_card.visible and game._changelog_menu_open.has_focus(),
+		"keyboard or controller cancel returns to the exact title shortcut")
+	game.options_button.pressed.emit()
+	game._changelog_open.pressed.emit()
+	_check(game._changelog_card.visible and not game.options_card.visible,"Options shortcut is preserved")
+	game._changelog_back.pressed.emit()
+	_check(game.options_card.visible and game._changelog_open.has_focus(),"Back returns focus to the Options shortcut")
 	game._close_options()
+	game._start(false)
+	game._pause(false)
+	game._changelog_menu_open.pressed.emit()
+	_check(game._changelog_card.visible and not game.playing and not game.menu_card.visible,
+		"the same one-click shortcut is available while paused with gameplay still stopped")
+	game._changelog_back.pressed.emit()
+	_check(game.menu_card.visible and not game.playing and game._changelog_menu_open.has_focus(),
+		"Back restores focus to the actual pause menu without resuming")
 
 func _check_changelog_fit(game: Node) -> void:
 	var panel: Control = game._changelog_card
 	var visible: Rect2 = game.menu.get_rect()
+	_check(visible.encloses(game._changelog_menu_open.get_global_rect()),
+		"one-click shortcut fits its real viewport")
 	_check(visible.encloses(panel.get_global_rect()),"changelog panel must fit its real viewport")
 	for child: Control in panel.get_children():
 		_check(Rect2(Vector2.ZERO,panel.size).encloses(child.get_rect()),

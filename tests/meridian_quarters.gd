@@ -71,6 +71,20 @@ func _run() -> void:
 	check(rooms.can_rest(base.to_global(pod+Vector3(0,0,-2.2)))
 		and not rooms.can_rest(base.to_global(pod+Vector3(0,0,2.0))),
 		"charging pod preserves the same reachable rest trigger, not through the head shell")
+	var survey := rooms.get_node("BasinSurveyTable") as Node3D
+	var survey_spot := Q.SURVEY_TABLE
+	check(survey.position.is_equal_approx(survey_spot) and survey.find_children("*","Label3D",true,false).is_empty(),
+		"survey furnishing fills only the marked window bay without more signage")
+	check(ray(base,survey_spot+Vector3(0,1.32,0),survey_spot+Vector3(0,.80,0)).get("collider")==rooms._rack,
+		"the visible survey table cannot be walked through")
+	for x: float in [survey_spot.x-2.44,survey_spot.x+2.44]:
+		check(ray(base,Vector3(x,9.95,-18.40),Vector3(x,9.95,-4.8)).is_empty(),
+			"real travel around both sides of the survey table remains available")
+	var mark := Vector3(-13.24,10.65,-3.532)
+	var sight := (Vector3(-.324,0,-.946)).normalized()
+	var line := mark+Vector3.DOWN*.61+sight*13.45
+	check(ray(base,mark,line).get("collider")==rooms._rack,
+		"the marked viewing direction actually reaches the new fixture")
 	var armory := rooms.get_node("Armory") as Node3D
 	check(armory.position.z>19.3,"armory sits against the Atrium wall, not on the walking path")
 	for zone: String in ["Armory","GearDisplay","MotorcycleBerth"]:
