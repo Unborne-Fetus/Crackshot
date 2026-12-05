@@ -3078,7 +3078,8 @@ func _end_playtest_marker_hold(cancel := false, description := "", editor_elapse
 				_playtest_stream.skip_editor_time(editor_elapsed)
 		else:
 			if _playtest.commit_important(ms):
-				described = _playtest.describe_important(ms,description)
+				var limits := _playtest_description_limits()
+				described = _playtest.describe_important(ms,description,limits.y,limits.x)
 			if is_instance_valid(_playtest_stream) and _playtest_stream.commit_important(ms):
 				described = _playtest_stream.describe_important(ms,description) or described
 	_playtest.skip_editor_time(editor_elapsed)
@@ -3117,19 +3118,31 @@ func _tick_playtest_marker_hold(now_ms: int = -1) -> void:
 		ambience.set_playback_suspended(true)
 	_playtest_marker_open_key_pending = true
 	_playtest_marker_text.clear()
-	var online: bool = is_instance_valid(_playtest_stream) and _playtest_stream.enabled and not _playtest_stream._endpoint.is_empty()
-	_playtest_marker_text.max_length = PLAYTEST_STREAM.DESCRIPTION_BYTES if online else PLAYTEST_REPORT.IMPORTANT_DESCRIPTION_LIMIT
-	_playtest_marker_text.placeholder_text = "Online report · %d words max" % _playtest_stream.description_word_limit if online else "Local report · %d characters max" % _playtest_marker_text.max_length
-	_playtest_marker_detail.text = "Keep without text, save a description, or cancel with Esc."
+	var limits := _playtest_description_limits()
+	# An invalid paste must remain visible and editable, not silently truncate.
+	_playtest_marker_text.max_length = 0
+	_playtest_marker_text.placeholder_text = "Describe what happened · %d words max" % limits.x
+	_update_playtest_description_count("")
 
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_playtest_marker_text.grab_focus()
 
+func _playtest_description_limits() -> Vector2i:
+	if is_instance_valid(_playtest_stream) and _playtest_stream.enabled and not _playtest_stream._endpoint.is_empty():
+		return Vector2i(_playtest_stream.description_word_limit,_playtest_stream.description_byte_limit)
+	return Vector2i(PLAYTEST_REPORT.IMPORTANT_DESCRIPTION_WORDS,PLAYTEST_REPORT.IMPORTANT_DESCRIPTION_LIMIT)
+
+func _update_playtest_description_count(value: String) -> void:
+	var limits := _playtest_description_limits()
+	var error: String = _playtest.description_error(value,limits.x,limits.y)
+	_playtest_marker_detail.text = error if not error.is_empty() else "%d/%d words · %d/%d bytes" % [_playtest.description_word_count(value),limits.x,value.to_utf8_buffer().size(),limits.y]
+
 func _finish_playtest_marker(description: String, resume: bool, cancel := false) -> void:
 	if not _playtest_marker_editor.visible:
 		return
-	if not cancel and is_instance_valid(_playtest_stream) and _playtest_stream.enabled and not _playtest_stream._endpoint.is_empty():
-		var reason: String = _playtest_stream.description_error(description)
+	if not cancel:
+		var limits := _playtest_description_limits()
+		var reason: String = _playtest.description_error(description,limits.x,limits.y)
 		if not reason.is_empty():
 			_playtest_marker_detail.text = reason
 			_playtest_marker_text.grab_focus()
@@ -3854,10 +3867,11 @@ func _build_ui() -> void:
 	_place(_playtest_marker_detail,Vector2(18,43),Vector2(390,23))
 	_playtest_marker_text = LineEdit.new()
 	_playtest_marker_text.name = "MarkerText"
-	_playtest_marker_text.max_length = PLAYTEST_REPORT.IMPORTANT_DESCRIPTION_LIMIT
+	_playtest_marker_text.max_length = 0
 	_playtest_marker_text.placeholder_text = "What happened?"
 	_playtest_marker_editor.add_child(_playtest_marker_text)
 	_place(_playtest_marker_text,Vector2(18,75),Vector2(394,38))
+	_playtest_marker_text.text_changed.connect(_update_playtest_description_count)
 	_playtest_marker_text.text_submitted.connect(func(value: String): _finish_playtest_marker(value,true))
 	var marker_cancel := _menu_button(_playtest_marker_editor,"CANCEL MARK",Vector2(18,129),Vector2(111,42),false)
 	var marker_keep := _menu_button(_playtest_marker_editor,"KEEP MARK",Vector2(138,129),Vector2(103,42),false)

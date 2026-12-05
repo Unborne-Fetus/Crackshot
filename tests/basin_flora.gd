@@ -13,12 +13,13 @@ class RecordWorld extends "res://scripts/open_world.gd":
 			return
 		var canopy := label in FLORA.LARGE_NAMES.map(func(n): return n.replace(" ",""))
 		var grass := label in FLORA.GROUND_NAMES.map(func(n): return n.replace(" ",""))
-		if not (canopy or grass):
+		var cover := label.begins_with(FIELD_COVER_PREFIX)
+		if not (canopy or grass or cover):
 			return
 		for transform: Transform3D in instances:
 			var pos := transform.origin
 			var q := _origin(watched)+Vector2(pos.x,-pos.z)
-			if not _growth_clearance(q,20.0 if canopy else 9.5):
+			if not _growth_clearance(q,20.0 if canopy else (12.0 if cover else 9.5)):
 				safe = false
 			if _trail_distance(q,watched)<24.0:
 				routed += 1
@@ -32,6 +33,7 @@ func _run() -> void:
 	var found: Dictionary = {}
 	var samples := 0
 	var all_canopy := 0
+	var original_canopy := 0
 	var all_understory := 0
 	var supplemental := 0
 	var max_supplement := 0
@@ -76,6 +78,7 @@ func _run() -> void:
 			if a>0 and b>0:
 				found[biome] = true
 			all_canopy += a
+			original_canopy += int(h.get_meta(&"flora_original_canopy_count",0))
 			all_understory += b
 			for kind in range(FLORA.ORIGINAL_GROUND_COUNT,FLORA.GROUND_NAMES.size()):
 				var label: String = FLORA.GROUND_NAMES[kind].replace(" ","")
@@ -83,7 +86,7 @@ func _run() -> void:
 				if is_instance_valid(plant):
 					secondary_seen[kind]=true
 			samples += 1
-			if a>16 or b>112:
+			if a>world.CANOPY_CAP or b>112 or int(h.get_meta(&"flora_original_canopy_count",0))>world.ORIGINAL_CANOPY_CAP:
 				failed = true
 			var fixtures: Array = h.get_meta(&"growth_collision",[])
 			var reference := PackedVector3Array()
@@ -99,7 +102,7 @@ func _run() -> void:
 			collision_vertices+=packed.size()
 			world._forget_chunk(key)
 			await process_frame
-	if supplemental<=0 or max_supplement<=0 or world.FIELD_COVER_CAP!=420:
+	if supplemental<=0 or max_supplement<=0 or world.FIELD_COVER_CAP!=630 or world.CANOPY_CAP!=48 or all_canopy<=original_canopy:
 		failed=true
 	if art_failed or secondary_seen.size()!=12 or found.size()!=6 or all_canopy<60 or all_understory<500 or not world.safe or collision_vertices<1000:
 		failed=true

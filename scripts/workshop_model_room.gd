@@ -21,7 +21,8 @@ const ROOF := 6.3
 const ROW_SPACING := 4.8
 const CASE_REACH := 3.9
 const LOAD_RADIUS := 12.5
-const FACING_LOAD_RADIUS := 39.0
+const FACING_LOAD_RADIUS := 170.0
+const DISTANT_INSPECTION_START := 39.0
 const IMMEDIATE_SHELL := 4.0
 const DETAIL_FOCUS_MIN := .63
 const MAX_VISIBLE := 8
@@ -584,6 +585,8 @@ func update_case(world_position: Vector3, world_look: Vector3 = Vector3.ZERO) ->
 	_active_id = -1
 	var caption_distance := CASE_REACH*CASE_REACH
 	var close: Array[Vector2] = []
+	var distant_inspection := -1
+	var distant_alignment := .999
 	for id in _positions.size():
 		if id==_carry.specimen:
 			continue
@@ -606,13 +609,18 @@ func update_case(world_position: Vector3, world_look: Vector3 = Vector3.ZERO) ->
 		var shell := (delta.abs()-_display_half_widths[id]).max(Vector2.ZERO).length()
 		var front := look.dot(delta.normalized())
 		var focus := smoothstep(DETAIL_FOCUS_MIN,.985,front)
+		# Reserve at most one non-immediate slot for a deliberately centered
+		# far exhibit. Ordinary panning keeps the nearby selection stable.
+		if distance>DISTANT_INSPECTION_START*DISTANT_INSPECTION_START and front>distant_alignment:
+			distant_alignment = front
+			distant_inspection = id
 		if distance>=LOAD_RADIUS*LOAD_RADIUS:
-			var required_focus := lerpf(.62,.90,smoothstep(26.0,FACING_LOAD_RADIUS,sqrt(distance)))
+			var required_focus := lerpf(.62,.90,smoothstep(26.0,DISTANT_INSPECTION_START,sqrt(distance)))
 			if focus<required_focus and shell>=IMMEDIATE_SHELL:
 				continue
 		var score := shell
 		if shell < IMMEDIATE_SHELL:
-			score -= FACING_LOAD_RADIUS
+			score -= DISTANT_INSPECTION_START
 		else:
 			score *= lerpf(1.12,.49,focus)
 			# Mild retention dampens swaps from small mouse movements without
@@ -624,6 +632,10 @@ func update_case(world_position: Vector3, world_look: Vector3 = Vector3.ZERO) ->
 		return a.x<b.x if not is_equal_approx(a.x,b.x) else a.y<b.y)
 	var loan := _carry.specimen
 	close.resize(mini(close.size(),MAX_VISIBLE-int(loan>=0)))
+	if distant_inspection>=0 and not close.is_empty() and not close.any(func(item: Vector2): return int(item.y)==distant_inspection):
+		# Negative scores are immediate shell hits and must never be evicted.
+		if close[-1].x>=0.0:
+			close[-1] = Vector2(close[-1].x,distant_inspection)
 	var keep := {}
 	if loan>=0:
 		keep[loan] = true

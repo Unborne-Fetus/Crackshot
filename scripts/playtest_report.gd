@@ -5,7 +5,10 @@ const SAMPLE_MS := 200
 const MAX_SAMPLES := 176
 const MAX_IMPORTANT := 12
 const IMPORTANT_DEBOUNCE_MS := 450
-const IMPORTANT_DESCRIPTION_LIMIT := 500
+const IMPORTANT_DESCRIPTION_LIMIT := 16 * 1024
+const IMPORTANT_DESCRIPTION_WORDS := 1000
+const DESCRIPTION_WORD_PATTERN := "[\\p{L}\\p{N}][\\p{L}\\p{N}\\p{M}]*(?:['’][\\p{L}\\p{N}][\\p{L}\\p{N}\\p{M}]*)*"
+var _description_words := RegEx.create_from_string(DESCRIPTION_WORD_PATTERN)
 const MAX_JPEG_BYTES := 350000
 const FOLDER := "user://playtest_reports"
 var enabled := false
@@ -138,16 +141,24 @@ func commit_important(ms: int) -> bool:
 	cancel_important(ms)
 	return true
 
-func describe_important(ms: int, description: String, character_limit: int = IMPORTANT_DESCRIPTION_LIMIT) -> bool:
-	if not enabled or not _important.has(ms):
+func description_word_count(value: String) -> int:
+	return _description_words.search_all(value).size()
+
+func description_error(value: String, word_limit: int = IMPORTANT_DESCRIPTION_WORDS, byte_limit: int = IMPORTANT_DESCRIPTION_LIMIT) -> String:
+	if value.to_utf8_buffer().size()>byte_limit:
+		return "Description exceeds %d UTF-8 bytes." % byte_limit
+	if description_word_count(value)>word_limit:
+		return "Description exceeds %d words." % word_limit
+	return ""
+
+func describe_important(ms: int, description: String, byte_limit: int = IMPORTANT_DESCRIPTION_LIMIT, word_limit: int = IMPORTANT_DESCRIPTION_WORDS) -> bool:
+	if not enabled or not _important.has(ms) or not description_error(description,word_limit,byte_limit).is_empty():
 		return false
 	var clean := ""
 	for i in description.length():
 		var ch := description.unicode_at(i)
 		if ch>=32 and not (ch>=127 and ch<=159):
 			clean += description[i]
-		if clean.length()>=character_limit:
-			break
 	clean = clean.strip_edges()
 	if clean.is_empty():
 		return false

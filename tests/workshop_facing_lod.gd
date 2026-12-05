@@ -13,6 +13,7 @@ func _fill(room: Room, at: Vector3, look: Vector3 = Vector3.ZERO) -> void:
 		assert(room._payloads.keys().filter(func(id: int) -> bool: return not id in previous).size()<=1)
 
 func _run() -> void:
+	assert(is_equal_approx(Room.FACING_LOAD_RADIUS,170.0),"tenfold original forward selection range")
 	var room := Room.new()
 	root.add_child(room)
 	var id := -1

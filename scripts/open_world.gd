@@ -333,11 +333,12 @@ var _flora_species := BasinFlora.new()
 const UNDERGROWTH_RATIOS := [1.0,.66,.38]
 const UNDERGROWTH_RANGES := [184.0,145.0,105.0]
 const FIELD_COVER_PREFIX := "BasinGroundFill"
-const FIELD_COVER_CAP := 420
-const CANOPY_CAP := 16
+const FIELD_COVER_CAP := 630
+const ORIGINAL_CANOPY_CAP := 16
+const CANOPY_CAP := 48
 const UNDERSTORY_CAP := 112
 const FIELD_COVER_REFERENCE := Vector2(333.38,4994.35)
-const FIELD_COVER_STEP := 4.1
+const FIELD_COVER_STEP := 3.35
 var _undergrowth_quality := 0
 
 var _undergrowth_mesh: Array[Mesh] = []
@@ -3197,7 +3198,7 @@ func _foliage(holder: Node3D,key: Vector2i,p: Vector2) -> void:
 				pigment.a = 1.0-ripple_contact
 				ground_tint[plant_kind].append(pigment)
 				understory_count += 1
-			if major_count>=CANOPY_CAP or attempt not in [0,3,7,11] or h>365.0 or coverage<-.32:
+			if major_count>=ORIGINAL_CANOPY_CAP or attempt not in [0,3,7,11] or h>365.0 or coverage<-.32:
 				continue
 			if wet and biome!=2:
 				continue
@@ -3244,6 +3245,52 @@ func _foliage(holder: Node3D,key: Vector2i,p: Vector2) -> void:
 		var q := Vector2(entry.x,entry.y)
 		if _cell(q)==key:
 			_add_growth(q,p,_rendered_height(q),2,entry.z,entry.w,variants,colors,solids)
+	# Supplemental canopy uses an independent seed after the original terrain,
+	# landmarks and vegetation have been placed. Keep all original collision
+	# poses, and give new solid plants the same terrain/road exclusions.
+	var original_canopy := major_count
+	var saved_rng := _rng.state
+	var extra_rng := RandomNumberGenerator.new()
+	extra_rng.seed = 72719+key.x*319729+key.y*83117
+	for attempt in 180:
+		if major_count>=CANOPY_CAP:
+			break
+		var q := p+Vector2(extra_rng.randf(),extra_rng.randf())*extent
+		if _cell(q)!=key or q.distance_squared_to(stone_q)<144.0:
+			continue
+		if MeridianMosaic.PATCH.has_point(q) and MeridianMosaic.coverage(q)>.35:
+			continue
+		if _noise.get_noise_2d(q.x*.27+73.0,q.y*.27-26.0)<-.32 or not _growth_clearance(q,20.0):
+			continue
+		var h := _rendered_height(q)
+		if h<WATER_LEVEL+.65 or h>365.0:
+			continue
+		var biome := biome_at(q)
+		var space := 91.0 if biome==0 or biome==3 else 62.0
+		var fits := true
+		for planted: Vector2 in canopy_positions:
+			if planted.distance_squared_to(q)<space:
+				fits = false
+				break
+		if not fits:
+			continue
+		for entry: Vector4 in ENTRY_LANDMARKS:
+			if q.distance_squared_to(Vector2(entry.x,entry.y))<pow(entry.z+8.0,2.0):
+				fits = false
+				break
+		if not fits:
+			continue
+		var rise: Vector2 = BasinFlora.HEIGHTS[biome]
+		var weight: Vector2 = BasinFlora.WIDTH_RATIO[biome]
+		var height := extra_rng.randf_range(rise.x,rise.y)
+		var width := height*extra_rng.randf_range(weight.x,weight.y)
+		if absf(_rendered_height(q+Vector2(2.9,0))-h)>height*.34:
+			continue
+		_add_growth(q,p,h,6+biome,width,height,variants,colors,solids,0.0)
+		canopy_positions.append(q)
+		major_count += 1
+	_rng.state = saved_rng
+	holder.set_meta(&"flora_original_canopy_count",original_canopy)
 	for i in _growth_mesh.size():
 		var title: String = "AlienFormation%d"%i if i<6 else BasinFlora.LARGE_NAMES[i-6].replace(" ","")
 		_batch(holder,title,_growth_mesh[i],variants[i],colors[i])

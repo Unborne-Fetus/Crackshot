@@ -4,6 +4,13 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 185 (v0.185.0)
+
+- Increase supplemental ground-cover cap from 420 to 630, narrow placement spacing, and add a separately seeded supplemental canopy pass capped at 48 total solid plants per tile. Preserve original collision placements, road exclusions and graphics quality reductions. Actual density depends on eligible terrain.
+- Extend forward Museum detail selection to 170 m (ten times the original 17 m). Reserve one non-immediate slot for a deliberately centered distant specimen. Retain eight live models and one new model per update.
+- Give local and paired report descriptions shared word/UTF-8 byte validation, preserve invalid drafts for editing, and show live counts. Paired limits continue to refresh from the inbox. Previously queued payloads remain unchanged.
+- Extend flora, model selection and report-editor regressions. CI and in-game verification pending.
+
 ## Field Test 184 (v0.184.0)
 
 - Verify immediate controller exit and the independently timed compacting visual in the racetrack integration regression.

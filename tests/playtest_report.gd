@@ -122,13 +122,18 @@ func _test() -> void:
 	game._tick_playtest_marker_hold(marked_time+game.MARKER_HOLD_MS)
 	check(game._playtest_marker_editor.visible and not game.player.active and game.arsenal.input_suspended,
 		"holding N opens the editor without moving the rider")
-	check(Report.IMPORTANT_DESCRIPTION_LIMIT==500 and game._playtest_marker_text.max_length==500,
-		"the local marker editor accepts the requested 500-character limit")
+	check(Report.IMPORTANT_DESCRIPTION_LIMIT==16384 and Report.IMPORTANT_DESCRIPTION_WORDS==1000 and game._playtest_marker_text.max_length==0,
+		"the local marker editor uses the same word and byte limits without silent truncation")
 	var raw_before: Dictionary = JSON.parse_string(game._playtest.contents(game.version).get_string_from_utf8())
 	check(not raw_before.has("important") and game._playtest.pending_important(marked_time),"the still-open draft is not exportable")
 	var note_prefix := "The ladder is hard to see — west side. "
-	var long_note := note_prefix + "x".repeat(500-note_prefix.length()-3)+"END"
-	check(long_note.length()==500,"the regression fixture exercises the full local limit")
+	var long_note := note_prefix + "guard ".repeat(999-game._playtest.description_word_count(note_prefix))+"END"
+	check(game._playtest.description_word_count(long_note)==1000 and long_note.length()>500,"the fixture exercises the full local word limit")
+	game._playtest_marker_text.text = long_note+" extra"
+	game._playtest_marker_text.text_submitted.emit(game._playtest_marker_text.text)
+	check(game._playtest_marker_editor.visible and game._playtest.pending_important(marked_time),"over-limit submission preserves the editable draft and mark")
+	game._update_playtest_description_count(long_note)
+	check(game._playtest_marker_detail.text.begins_with("1000/1000 words"),"live counter reports the exact word boundary")
 	game._playtest_marker_text.text = long_note
 	game._playtest_marker_text.text_submitted.emit(game._playtest_marker_text.text)
 	check(not game._playtest_marker_editor.visible and game.player.active and not game.arsenal.input_suspended,

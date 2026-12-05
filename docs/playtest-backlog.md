@@ -192,3 +192,9 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 - Web v181 failed the racetrack integration immediate-visibility assertion. Keep immediate controller exit and require artwork to hide and reset within 24 physics frames; no disabled assertions or bypass.
 - v181 `4a401839377c52b48efea92b3bec6f4f` / older rider continuity reports: player camera samples earlier than parent presentation, add padded neckline and moderate extreme tuck. Visual capture at reported speed remains pending.
 - v181 `1830a4c0889ec5e0b57d6a5cd486a7d1`: more acoustic-inspired original score timbres and arrangement. Actual recorded instruments not supplied; report remains partial. Score-only mode no longer starts an already queued ambient bake on completion. Add edge checks. v182 wall mirror report remains open pending accurate location and reflection implementation. All new regression checks pending CI.
+
+### Field Test 185 — archived partial-report batch
+
+- v141 `113229a5`, v145 `5135db21`, v148 `199e56c7` / `8a810104`, v155 `2438db34`: expand supplemental non-solid cover and separately seeded solid canopy, preserving previous placements. Higher caps are not proof of threefold actual population or full performance parity. Runtime density and frame-time verification remain open.
+- v154 `aae29a9a`, v144 `0ea2eb9d`, v138 `ef523022`: extend forward selection to 170 m with a focused distant slot, eight-model cap and near-shell priority retained. All exhibits remain visible as proxies when not selected. Not simultaneous full-resolution rendering of every specimen; visual/runtime confirmation pending.
+- v127 `ff64cc09`: align local notes with 1000-word/16 KiB default and dynamic paired limits; show counters and reject rather than truncate over-limit text. Existing queued data untouched. Runtime verification pending.

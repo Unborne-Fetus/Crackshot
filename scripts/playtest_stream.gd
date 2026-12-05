@@ -10,7 +10,6 @@ const MAX_MARKER_FRAMES := 3
 const MAX_CHUNK_BYTES := 512 * 1024
 const DEFAULT_DESCRIPTION_WORDS := 1000
 const DESCRIPTION_BYTES := 16 * 1024
-const DESCRIPTION_WORD_PATTERN := "[\\p{L}\\p{N}][\\p{L}\\p{N}\\p{M}]*(?:['’][\\p{L}\\p{N}][\\p{L}\\p{N}\\p{M}]*)*"
 const MAX_SPOOL_BYTES := 150 * 1024 * 1024
 const MAX_SPOOL_FILES := 300
 const RESPONSE_LIMIT := 4096
@@ -37,7 +36,6 @@ var _limits_request: HTTPRequest
 var description_word_limit := DEFAULT_DESCRIPTION_WORDS
 var description_byte_limit := DESCRIPTION_BYTES
 var _next_limits_refresh := 0
-var _description_words := RegEx.create_from_string(DESCRIPTION_WORD_PATTERN)
 var _start := -1
 var _last_ms := -1
 var _next_frame := 0
@@ -275,18 +273,14 @@ func _finish_limits(result: int, code: int, _headers: PackedStringArray, body: P
 		description_byte_limit = clampi(int(limits.get("description_bytes",DESCRIPTION_BYTES)),1,DESCRIPTION_BYTES)
 
 func description_error(text: String) -> String:
-	if text.to_utf8_buffer().size()>description_byte_limit:
-		return "Description exceeds %d UTF-8 bytes." % description_byte_limit
-	if _description_words.search_all(text).size()>description_word_limit:
-		return "Description exceeds %d words." % description_word_limit
-	return ""
+	return _report.description_error(text,description_word_limit,description_byte_limit)
 
 func describe_important(ms: int, description: String) -> bool:
 	if _endpoint.is_empty():
 		return _report.describe_important(ms,description)
 	if not description_error(description).is_empty():
 		return false
-	return _report.describe_important(ms,description,description_byte_limit)
+	return _report.describe_important(ms,description,description_byte_limit,description_word_limit)
 
 func tick(actor: CharacterBody3D, zone: String, ms: int, fps: int, viewport: Viewport) -> void:
 	# A frame gap that spans the boundary still belongs to this chunk.
