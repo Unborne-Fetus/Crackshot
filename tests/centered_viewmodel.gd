@@ -37,6 +37,8 @@ func _run() -> void:
 			"equipped slot %d retains lower frame coverage and centers the hip bore (%s)" %[slot,pixel])
 		var rig: Dictionary = gun._viewmodel_rigs[slot]
 		check(rig.firing.visible and rig.offhand.visible,"slot %d keeps both hands attached"%slot)
+		var skin: Node3D = actor.first_person_rig()
+		check(skin._marshal_arms.size()==4, "four Marshal contact plates are available")
 		gun.aiming = true
 		_settle(gun)
 		var expected := Vector3(.042,-.73,-.58) if slot==3 else Vector3(.042,-.163,-.56)

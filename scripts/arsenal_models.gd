@@ -1,6 +1,7 @@
 extends RefCounted
 
 const FittedGrips := preload("res://scripts/fitted_grips.gd")
+const Contacts := preload("res://scripts/marshal_contact_parts.gd")
 const SoftLimb := preload("res://scripts/soft_limb_mesh.gd")
 const Handling := preload("res://scripts/viewmodel_choreography.gd")
 const Inspect := preload("res://scripts/weapon_inspect.gd")
@@ -44,15 +45,15 @@ func _init() -> void:
 	_black = _material(Color("#252a2c"), 0.32, 0.54, _grain)
 	_edge = _material(Color("#858e8a"), 0.50, 0.49, _grain)
 	_recess = _material(Color("#111619"), 0.13, 0.78)
-	_glove = _material(Color("#414543"), 0.02, 0.84, _grip)
+	_glove = _material(Contacts.GRAPHITE, 0.53, 0.51)
 	_sleeve = _material(Color("#393d3d"), 0.0, 0.91, _grip)
 	_cartridge = _material(Color("#daa74f"), 0.45, 0.48, _grain)
 	_bolt = _material(Color("#b1bab7"), 0.47, 0.47, _grain)
-	_gauntlet = _material(Color("#41484a"), 0.04, 0.73, _grain)
-	_gasket = _material(Color("#1a252c"), 0.13, 0.83, _grip)
+	_gauntlet = _material(Contacts.BRONZE, 0.69, 0.43, _grain)
+	_gasket = _material(Contacts.JOINT, 0.22, 0.65)
 	_suit_ink = _material(Color("#c6d5c5"), 0.20, 0.69)
 	_weave = _material(Color("#353a3b"), 0.0, 0.92, _grip)
-	_field_ink = _material(Color("#5b6056"), 0.0, .90)
+	_field_ink = _material(Contacts.ALLOY, 0.66, .36)
 
 func build(index: int, weapon_name: String, accent: Color, cosmetic_finish: bool=true,compact_sidearm: bool=false) -> Dictionary:
 	var gun := Node3D.new()
@@ -808,6 +809,14 @@ func _tailored_hand(hand: Node3D,left: bool,style: String) -> Array[Node3D]:
 			[Vector3(spread+fold_x*.80,-curl*.89,-length*.93*reach),radius*.82,radius*.89],
 			[Vector3(spread+fold_x,-curl*.95,-length*reach),radius*.64,radius*.69],
 			[Vector3(spread+fold_x*1.12,-curl*.98,-length*reach+.003),.0014,.0016]],_glove,10)
+		# Bronze joint hardware follows the same animated digit rather than
+		# changing the established grip/contact silhouette.
+		var knuckle := SphereMesh.new()
+		knuckle.radius = radius*.72
+		knuckle.height = radius*1.44
+		knuckle.radial_segments = 8
+		knuckle.rings = 4
+		_mesh(finger,Vector3(0,.006,-length*.18),knuckle,_gauntlet,Vector3.ZERO).name = "MarshalKnuckle"
 		fingers.append(finger)
 	var thumb := _pivot(fitted,Vector3(thumb_dir*.028,-.005,.018),"OpposedThumb")
 	var pressed := style!="open"

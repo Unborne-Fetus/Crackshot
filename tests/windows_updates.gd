@@ -1,6 +1,8 @@
 extends SceneTree
 
 const Updates = preload("res://scripts/windows_updates.gd")
+const Marshal := preload("res://scripts/bronze_marshal.gd")
+const Contacts := preload("res://scripts/marshal_contact_parts.gd")
 
 func _initialize() -> void:
 	var asset := {
@@ -12,6 +14,25 @@ func _initialize() -> void:
 	}
 	var response := {"tag_name": "v0.19.1", "draft": false, "prerelease": false, "assets": [asset]}
 	var passed := Updates.release_version(response) == "0.19.1"
+	var preview := Marshal.static_preview()
+	passed = passed and preview != null
+	if preview != null:
+		for i in preview.get_surface_count():
+			var paint := preview.surface_get_material(i) as StandardMaterial3D
+			var arrays := preview.surface_get_arrays(i)
+			var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+			passed = passed and paint != null and paint.vertex_color_use_as_albedo and not colors.is_empty()
+	var fixture_parts := Node3D.new()
+	for side in ["Left", "Right"]:
+		for role in ["UpperArm", "Forearm", "Thigh", "Shin", "Foot"]:
+			var part := Contacts.create_part(side+role, fixture_parts)
+			passed = passed and is_instance_valid(part)
+			if is_instance_valid(part):
+				Contacts.fit_part(part, Vector3.ZERO, Vector3(.1,.2,-.3))
+				passed = passed and part.visible and (part.transform*Vector3.UP).is_equal_approx(Vector3(.1,.2,-.3))
+	fixture_parts.free()
+	if not passed:
+		printerr("MARSHAL CONTACT OR PALETTE REGRESSION")
 	var change := {
 		"name":"Crackshot-Windows-x64-from-v0.19.0.patch",
 		"state":"uploaded","digest":"sha256:"+"b".repeat(64),"size":65536,

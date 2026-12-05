@@ -7,6 +7,7 @@ const SOUTH := 2
 const Carry := preload("res://scripts/workshop_specimen_carry.gd")
 const Gallery = preload("res://scripts/workshop_model_gallery.gd")
 const DisplayScale := preload("res://scripts/workshop_display_scale.gd")
+const Marshal := preload("res://scripts/bronze_marshal.gd")
 const DISTANT_SPECIMENS := "res://assets/workshop_specimens.res"
 const BASIN_RELIEF_FINISH := preload("res://shaders/workshop_basin_relief.gdshader")
 const ROOM_ORIGIN := Vector3(0,840,320)
@@ -194,6 +195,10 @@ func build() -> void:
 		var base: Vector3 = _positions[id]
 		var group := int(row.group)
 		var specimen_mesh := _distant.get_item_mesh(id)
+		if String(row.id) == "field_suit":
+			var updated := Marshal.static_preview()
+			if updated != null:
+				specimen_mesh = updated
 		var bounds := AABB(Vector3.ZERO,specimen_mesh.get_meta(&"authored_size",specimen_mesh.get_aabb().size))
 		_authored_bounds.append(bounds)
 		var aabb := specimen_mesh.get_aabb()

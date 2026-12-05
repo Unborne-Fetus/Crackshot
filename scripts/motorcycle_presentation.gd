@@ -2,6 +2,7 @@ extends Node3D
 ## Player-foot mounted art. Local −Z is forward. Presentation alone never
 ## steers, accelerates, changes collision masks, or applies damage.
 const BODY_CLOTH := preload("res://scripts/suit_sleeve.gd")
+const Contacts := preload("res://scripts/marshal_contact_parts.gd")
 const SOFT_MESH := preload("res://scripts/soft_limb_mesh.gd")
 const BIKESOUND := preload("res://scripts/motorcycle_audio.gd")
 const PLAYER := preload("res://scripts/player.gd")
@@ -69,6 +70,8 @@ var _rider_forearms: Array[Node3D] = []
 var _rider_upper_arms: Array[Node3D] = []
 var _rider_continuous_sleeves: Array[MeshInstance3D] = []
 var _rider_spine: Node3D
+var _marshal_arm_parts: Array[MeshInstance3D] = []
+var _marshal_leg_parts: Array[MeshInstance3D] = []
 var _rider_hips: MeshInstance3D
 var _rider_trousers: Array[MeshInstance3D] = []
 var _rider_hips_joints: Array[Node3D] = []
@@ -285,7 +288,9 @@ func _build_chassis() -> void:
 		var across := along.cross(Vector3.UP).normalized()
 		guide.basis = Basis(along,across.cross(along),across)
 		if not parked_display:
-			_rider_wrists.append(_gloved_grip(guide,side,hide,stitch))
+			var marshal_hand := _paint("#42483e",.53,.51)
+			var marshal_knuckle := _paint("#b78550",.69,.43)
+			_rider_wrists.append(_gloved_grip(guide,side,marshal_hand,marshal_knuckle))
 			_rider_forearms.append(_joint(_assembly,"RiderForearmContact",Vector3.ZERO))
 			_rider_upper_arms.append(_joint(_assembly,"RiderUpperArmContact",Vector3.ZERO))
 	if not parked_display:
@@ -885,20 +890,34 @@ func _build_rider(cloth: StandardMaterial3D,glove: StandardMaterial3D,seam: Stan
 		[Vector3(0,.246,-.026),.168,.111],[Vector3(0,.342,-.034),.192,.110],
 		[Vector3(0,.414,-.039),.175,.092],[Vector3(0,.460,-.041),.087,.076]]
 	var jacket := cloth.duplicate() as StandardMaterial3D
-	jacket.albedo_color=BODY_CLOTH.CLOTH
+	jacket.albedo_color=Contacts.GRAPHITE
 	var trousers := cloth.duplicate() as StandardMaterial3D
-	trousers.albedo_color=Color("#454940")
-	_part(_rider_spine,"RiderJacket",SOFT_MESH.sweep(torso_rows,16),jacket,Vector3.ZERO)
+	trousers.albedo_color=Contacts.GRAPHITE
+	var old_jacket := _part(_rider_spine,"RiderJacket",SOFT_MESH.sweep(torso_rows,16),jacket,Vector3.ZERO)
+	var chest := Contacts.create_part("Chest", _rider_spine)
+	if is_instance_valid(chest):
+		chest.position = Vector3(0,.144,0)
+		chest.show()
+		old_jacket.hide()
 	var zip := SOFT_MESH.sweep([
 		[Vector3(0,.035,-.107),.006,.005],[Vector3(0,.15,-.120),.006,.005],
 		[Vector3(0,.28,-.140),.006,.005],[Vector3(0,.398,-.132),.005,.004]],7)
-	_part(_rider_spine,"JacketFrontSeam",zip,glove,Vector3.ZERO)
+	var old_seam := _part(_rider_spine,"JacketFrontSeam",zip,glove,Vector3.ZERO)
+	if is_instance_valid(chest):
+		old_seam.hide()
 	_rider_hips=_part(rider,"RiderSeatAndHips",SOFT_MESH.sweep([
 		[Vector3(0,.915,.174),.116,.091],[Vector3(0,.954,.158),.164,.113],
 		[Vector3(0,1.005,.132),.183,.119],[Vector3(0,1.048,.123),.164,.109],
 		[Vector3(0,1.095,.115),.139,.085]],16),trousers,Vector3.ZERO)
+	var pelvis := Contacts.create_part("Pelvis", rider)
+	if is_instance_valid(pelvis):
+		pelvis.position = Vector3(0,1.017,.132)
+		pelvis.show()
+		_rider_hips.hide()
 	for side: float in [-1.0,1.0]:
 		var tag := "Left" if side<0.0 else "Right"
+		_marshal_arm_parts.append(Contacts.create_part(tag+"UpperArm", _assembly))
+		_marshal_arm_parts.append(Contacts.create_part(tag+"Forearm", _assembly))
 		_rider_shoulders.append(_joint(_rider_spine,tag+"RiderShoulder",Vector3(side*.054,.329,-.034)))
 		var sleeve := BODY_CLOTH.new()
 		sleeve.name=tag+"RiderSleeve"
@@ -943,6 +962,24 @@ func _build_rider(cloth: StandardMaterial3D,glove: StandardMaterial3D,seam: Stan
 			[Vector3(side*.265,.724,-.085),.058,.052],[Vector3(side*.254,.695,.033),.054,.046],
 			[heel,.042,.040]]
 		_rider_trousers.append(_part(rider,tag+"SeatedLeg",SOFT_MESH.sweep(pant_rows,14),trousers,Vector3.ZERO))
+		var thigh := Contacts.create_part(tag+"Thigh", rider)
+		var shin := Contacts.create_part(tag+"Shin", rider)
+		_marshal_leg_parts.append(thigh)
+		_marshal_leg_parts.append(shin)
+		if is_instance_valid(thigh) and is_instance_valid(shin):
+			var knee := Vector3(side*.308,.845,-.264)
+			Contacts.fit_part(thigh, hip.position, knee)
+			Contacts.fit_part(shin, knee, heel)
+			_rider_trousers[-1].hide()
+		var foot_shell := Contacts.create_part(tag+"Foot", boot)
+		if is_instance_valid(foot_shell):
+			# Keep the real peg marker and authored boot orientation unchanged.
+			foot_shell.position = Vector3(0,.092,-.007)
+			foot_shell.show()
+			for name in ["BootSole", "BootUpper", "ElasticAnkle"]:
+				var old := boot.get_node_or_null(name) as Node3D
+				if is_instance_valid(old):
+					old.hide()
 	jacket.albedo_texture=BODY_CLOTH.textile
 	for probe in _rider_forearms+_rider_upper_arms:
 		probe.hide()
@@ -967,6 +1004,13 @@ func _pose_rider_arms() -> void:
 		var shoulder_cap := shoulder+Vector3(side*.175,.051,-.081)
 		_rider_continuous_sleeves[i].pose(shoulder,shoulder_cap.lerp(elbow,.25),
 			elbow.lerp(cuff,.25),cuff,.073)
+		if _marshal_arm_parts.size() == 4:
+			var upper := _marshal_arm_parts[i*2]
+			var lower := _marshal_arm_parts[i*2+1]
+			if is_instance_valid(upper) and is_instance_valid(lower):
+				Contacts.fit_part(upper, shoulder, elbow)
+				Contacts.fit_part(lower, elbow, cuff)
+				_rider_continuous_sleeves[i].hide()
 
 func _pose_sleeve(node: Node3D, a: Vector3, b: Vector3) -> void:
 	node.position = (a+b)*.5

@@ -4,6 +4,13 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 150 (v0.150.0)
+
+- Restore the approved Marshal's baked vertex palette in the live and distant Workshop models.
+- Use the original mechanical upper-arm and forearm plates with existing first-person hand and weapon contacts.
+- Retarget the original seated body, arm, leg and foot geometry to the motorcycle's existing steering, saddle and peg anchors.
+- Match the animated grip hands to the graphite and bronze finish while retaining their contact poses.
+
 ## Field Test 149 (v0.149.0)
 
 - Integrated the approved Bronze Marshal character model and initial lower-body animation and gallery support.

@@ -3,6 +3,7 @@ extends Node3D
 ## provide anchors; only cosmetic geometry is bound here, never collision.
 const SOFT := preload("res://scripts/soft_limb_mesh.gd")
 const Marshal := preload("res://scripts/bronze_marshal.gd")
+const Contacts := preload("res://scripts/marshal_contact_parts.gd")
 const SkinBuilder := preload("res://scripts/player_skin_builder.gd")
 const FabricSource := preload("res://scripts/suit_sleeve.gd")
 const FOLDED := Transform3D(Basis(Vector3(.0001,0,0),Vector3(0,.0001,0),Vector3(0,0,.0001)),Vector3(0,-4,0))
@@ -30,6 +31,7 @@ var _breath_clock := 0.0
 var _skin_bound := false
 var _external_active := false
 var _marshal: Node3D
+var _marshal_arms: Array[MeshInstance3D] = []
 
 func _ready() -> void:
 	_skeleton = Skeleton3D.new()
@@ -48,6 +50,9 @@ func _ready() -> void:
 	if is_instance_valid(_marshal):
 		add_child(_marshal)
 		_marshal.position.z = .11
+		for side in ["Left", "Right"]:
+			_marshal_arms.append(Contacts.create_part(side+"UpperArm", self))
+			_marshal_arms.append(Contacts.create_part(side+"Forearm", self))
 	_body_active = true
 	hide_for_action()
 
@@ -73,13 +78,13 @@ func _put(bone: int, at: Transform3D) -> void:
 	_skeleton.set_bone_global_pose_override(bone,at,1.0,true)
 
 func _make_suit() -> void:
-	var textile := _mat(Color("#44504e"),.04,.86)
+	var textile := _mat(Contacts.GRAPHITE,.24,.65)
 	if FabricSource.textile==null:
 		FabricSource.textile = FabricSource._weave()
 	textile.albedo_texture = FabricSource.textile
 	var rubber := _mat(Color("#222b2d"),.01,.91)
-	var armor := _mat(Color("#5b6057"),.22,.61)
-	var band := _mat(Color("#9d956f"),.18,.63)
+	var armor := _mat(Contacts.GRAPHITE,.53,.51)
+	var band := _mat(Contacts.BRONZE,.69,.43)
 	_hips = _add_bone("Pelvis",Transform3D(Basis.IDENTITY,Vector3(0,.925,.143)))
 	_chest = _add_bone("Chest",Transform3D(Basis.IDENTITY,Vector3(0,.997,.175)),_hips)
 	# One garment section across the waist, rib cage and shoulders. Overlapping
@@ -176,6 +181,10 @@ func set_model_preview(enabled: bool) -> void:
 	# Orthographic model/animation previews can show the helmet. In normal
 	# first person its bone is culled to keep self-geometry off the camera.
 	_showcase_head = enabled
+	if enabled:
+		for part in _marshal_arms:
+			if is_instance_valid(part):
+				part.hide()
 	if not enabled:
 		_put(_head_bone,FOLDED)
 
@@ -280,6 +289,19 @@ func set_arm_performance(index: int, camera: Camera3D, points: PackedVector3Arra
 				chest_at.x += side*maxf(0.0,boundary-chest_at.x*side)*guard*height_guard
 				local_at = _chest_pose*chest_at
 		curve.append(local_at)
+	# The exact rigid Marshal plates follow the live shoulder, elbow and wrist.
+	# Preserve the old authored hand contacts rather than playing a generic aim clip.
+	if _marshal_arms.size() == 4 and not _showcase_head:
+		var upper := _marshal_arms[index*2]
+		var lower := _marshal_arms[index*2+1]
+		if is_instance_valid(upper) and is_instance_valid(lower):
+			var elbow := curve[2].lerp(curve[3], .5)
+			var facing := into.basis*Vector3.FORWARD
+			Contacts.fit_part(upper, curve[0], elbow, facing)
+			Contacts.fit_part(lower, elbow, curve[5], facing)
+			for id in _arms[index]:
+				_put(id,FOLDED)
+			return
 	for i in ARM_SECTIONS:
 		var t := float(i)/(ARM_SECTIONS-1)
 		var q := 1.0-t
@@ -298,6 +320,10 @@ func set_arm_performance(index: int, camera: Camera3D, points: PackedVector3Arra
 		_put(_arms[index][i],Transform3D(Basis(right,up,axis),curve[i]))
 
 func _hide_arm(index: int) -> void:
+	if _marshal_arms.size() == 4:
+		for part in [_marshal_arms[index*2], _marshal_arms[index*2+1]]:
+			if is_instance_valid(part):
+				part.hide()
 	if not _arm_active[index]:
 		return
 	_arm_active[index] = false
