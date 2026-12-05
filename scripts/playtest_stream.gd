@@ -8,10 +8,13 @@ const MAX_FRAME_BYTES := 36000
 const MAX_FRAMES := 6
 const MAX_MARKER_FRAMES := 3
 const MAX_CHUNK_BYTES := 512 * 1024
-const MAX_SPOOL_BYTES := 8 * 1024 * 1024
-const MAX_SPOOL_FILES := 16
+const MAX_SPOOL_BYTES := 150 * 1024 * 1024
+const MAX_SPOOL_FILES := 300
 const RESPONSE_LIMIT := 4096
 const SPOOL := "user://playtest_stream"
+
+enum QueueBlock { NONE, FILE_LIMIT, BYTE_LIMIT, LOCAL_WRITE, CHUNK_LIMIT }
+enum DeliveryWait { NONE, CONNECTION, RECEIPT, PAIRING, LOCAL_READ, LOCAL_KEEP }
 
 var spool_directory := SPOOL
 var version := ""
@@ -33,6 +36,10 @@ var _inflight_digest := ""
 var _retry_after := 0
 var _retry_delay := 2000
 var _blocked := false
+var _queue_block := QueueBlock.NONE
+var _delivery_wait := DeliveryWait.NONE
+var _queued_total := 0
+var _queued_for_pair := 0
 var _next_capacity_probe := 0
 var _next_scan := 0
 var _marker_draft := false
@@ -100,10 +107,16 @@ func configure(value: bool, endpoint: String, token: String) -> bool:
 	_scope = (endpoint+"|"+token).sha256_text().left(16) if value and not endpoint.is_empty() else "local"
 	_retry_after = 0
 	_retry_delay = 2000
+	_delivery_wait = DeliveryWait.NONE
 	_next_scan = 0
 	_next_capacity_probe = 0
 	_report.set_enabled(value)
-	_blocked = not _held.is_empty()
+	if enabled:
+		_count_queue(_queued(true,false))
+		_set_queue_block(_queue_block if not _held.is_empty() else QueueBlock.NONE)
+	else:
+		_queued_total = 0
+		_queued_for_pair = 0
 	return true
 
 func _begin_recording(ms: int) -> bool:
@@ -112,11 +125,10 @@ func _begin_recording(ms: int) -> bool:
 	if _start<0:
 		if ms<_next_capacity_probe:
 			return false
-		if not _has_capacity(MAX_CHUNK_BYTES):
-			_blocked = true
+		_set_queue_block(_capacity_block(MAX_CHUNK_BYTES,_queued(true,false)))
+		if _blocked:
 			_next_capacity_probe = ms+1000
 			return false
-		_blocked = false
 		_start = ms
 		_next_frame = ms + FRAME_INTERVAL_MS
 	return true
@@ -206,7 +218,7 @@ func _seal() -> void:
 		return
 	var id := Crypto.new().generate_random_bytes(16).hex_encode()
 	if not _hex(id,32):
-		_blocked = true
+		_set_queue_block(QueueBlock.LOCAL_WRITE)
 		return
 	# All offsets use the same end of the active chunk. The last
 	# 200 ms movement sample can predate the last rendered frame.
@@ -225,7 +237,7 @@ func _seal() -> void:
 	_start = -1
 	_report.set_enabled(false)
 	_report.set_enabled(enabled)
-	_blocked = not _stage_held()
+	_set_queue_block(_stage_held(_queued(true,false)))
 
 static func _hex(value: String, length: int) -> bool:
 	if value.length()!=length:
@@ -241,7 +253,7 @@ static func _owned(name: String) -> bool:
 	var parts := name.trim_prefix("chunk-").trim_suffix(".json").split("-")
 	return parts.size()==2 and (parts[0]=="local" or _hex(parts[0],16)) and _hex(parts[1],32)
 
-func _queued(all_scopes := false) -> Array[String]:
+func _queued(all_scopes := false, chronological := true) -> Array[String]:
 	var list: Array[String] = []
 	var dir := DirAccess.open(spool_directory)
 	if dir==null:
@@ -249,61 +261,104 @@ func _queued(all_scopes := false) -> Array[String]:
 	for name: String in dir.get_files():
 		if _owned(name) and not dir.is_link(name) and (all_scopes or name.begins_with("chunk-"+_scope+"-")):
 			list.append(name)
-	list.sort_custom(func(a: String, b: String) -> bool:
-		var left := FileAccess.get_modified_time(spool_directory.path_join(a))
-		var right := FileAccess.get_modified_time(spool_directory.path_join(b))
-		return a<b if left==right else left<right)
+	if chronological:
+		var ages: Dictionary = {}
+		for name in list:
+			ages[name] = FileAccess.get_modified_time(spool_directory.path_join(name))
+		list.sort_custom(func(a: String, b: String) -> bool:
+			return a<b if ages[a]==ages[b] else ages[a]<ages[b])
 	return list
 
-func _has_capacity(needed: int) -> bool:
-	var names := _queued(true)
-	if needed<=0 or needed>MAX_CHUNK_BYTES or names.size()>=MAX_SPOOL_FILES:
-		return false
+func _oldest(names: Array[String]) -> String:
+	var oldest := ""
+	var oldest_at := 0
+	for name in names:
+		var modified := FileAccess.get_modified_time(spool_directory.path_join(name))
+		if oldest.is_empty() or modified<oldest_at or (modified==oldest_at and name<oldest):
+			oldest = name
+			oldest_at = modified
+	return oldest
+
+func _set_queue_block(reason: int) -> void:
+	_queue_block = reason
+	_blocked = reason!=QueueBlock.NONE
+
+func _count_queue(names: Array[String]) -> Array[String]:
+	var paired: Array[String] = []
+	var prefix := "chunk-"+_scope+"-"
+	if not _endpoint.is_empty():
+		for name in names:
+			if name.begins_with(prefix):
+				paired.append(name)
+	_queued_total = names.size()
+	_queued_for_pair = paired.size()
+	return paired
+
+func _capacity_block(needed: int, names: Array[String]) -> int:
+	_count_queue(names)
+	if needed<=0 or needed>MAX_CHUNK_BYTES:
+		return QueueBlock.CHUNK_LIMIT
+	if names.size()>=MAX_SPOOL_FILES:
+		return QueueBlock.FILE_LIMIT
 	var total := 0
 	for name in names:
 		var file := FileAccess.open(spool_directory.path_join(name),FileAccess.READ)
 		if file==null:
-			return false
+			return QueueBlock.LOCAL_WRITE
 		total += file.get_length()
 		if total+needed>MAX_SPOOL_BYTES:
-			return false
-	return true
+			return QueueBlock.BYTE_LIMIT
+	return QueueBlock.NONE
 
-func _stage_held() -> bool:
+func _stage_held(names: Array[String]) -> int:
 	if _held.is_empty():
-		return true
-	if not _owned(_held_name) or not _has_capacity(_held.size()) or DirAccess.make_dir_recursive_absolute(spool_directory)!=OK:
-		return false
+		return QueueBlock.NONE
+	if not _owned(_held_name):
+		return QueueBlock.LOCAL_WRITE
+	var capacity := _capacity_block(_held.size(),names)
+	if capacity!=QueueBlock.NONE:
+		return capacity
+	if DirAccess.make_dir_recursive_absolute(spool_directory)!=OK:
+		return QueueBlock.LOCAL_WRITE
 	var final := spool_directory.path_join(_held_name)
 	var staging := final+".pending"
 	if FileAccess.file_exists(final) or FileAccess.file_exists(staging):
-		return false
+		return QueueBlock.LOCAL_WRITE
 	var file := FileAccess.open(staging,FileAccess.WRITE)
 	if file==null:
-		return false
+		return QueueBlock.LOCAL_WRITE
 	var written := file.store_buffer(_held)
 	file.flush()
 	written = written and file.get_error()==OK
 	file.close()
 	if not written or DirAccess.rename_absolute(staging, final)!=OK:
 		DirAccess.remove_absolute(staging)
-		return false
+		return QueueBlock.LOCAL_WRITE
+	_queued_total += 1
+	if not _endpoint.is_empty() and _held_name.begins_with("chunk-"+_scope+"-"):
+		_queued_for_pair += 1
 	_held.clear()
 	_held_name = ""
-	return true
+	return QueueBlock.NONE
 
 func _process(_delta: float) -> void:
 	var now := Time.get_ticks_msec()
 	if not enabled or now<_next_scan:
 		return
 	_next_scan = now+1000
+	# At most one unsorted inventory per uploader tick. The HUD only reads
+	# the cached counts; filesystem work never scales with render frames.
+	var names := _queued(true,false)
 	if not _held.is_empty():
-		_blocked = not _stage_held()
+		var staging_name := _held_name
+		_set_queue_block(_stage_held(names))
+		if not _blocked:
+			names.append(staging_name)
+	var queue := _count_queue(names)
 	if _endpoint.is_empty() or not is_instance_valid(_request) or not _inflight_path.is_empty() or now<_retry_after:
 		return
-	var queue := _queued()
 	if not queue.is_empty():
-		_upload(queue[0])
+		_upload(_oldest(queue))
 
 func _upload(name: String) -> void:
 	if not _owned(name) or not name.begins_with("chunk-"+_scope+"-"):
@@ -311,19 +366,19 @@ func _upload(name: String) -> void:
 	var path := spool_directory.path_join(name)
 	var file := FileAccess.open(path,FileAccess.READ)
 	if file==null or file.get_length()<=0 or file.get_length()>MAX_CHUNK_BYTES:
-		_backoff()
+		_backoff(DeliveryWait.LOCAL_READ)
 		return
 	var payload := file.get_buffer(file.get_length())
 	file.close()
 	var id := name.trim_suffix(".json").get_slice("-",2)
 	var hash := HashingContext.new()
 	if hash.start(HashingContext.HASH_SHA256)!=OK or hash.update(payload)!=OK:
-		_backoff()
+		_backoff(DeliveryWait.LOCAL_READ)
 		return
 	var digest := hash.finish().hex_encode()
 	var doc: Variant = JSON.parse_string(payload.get_string_from_utf8())
 	if not _hex(digest,64) or not doc is Dictionary or doc.get("id","")!=id or doc.get("format","")!="crackshot-playtest-stream-v1":
-		_backoff()
+		_backoff(DeliveryWait.LOCAL_READ)
 		return
 	_inflight_path = path
 	_inflight_id = id
@@ -331,7 +386,7 @@ func _upload(name: String) -> void:
 	var headers := PackedStringArray(["Content-Type: application/json","Authorization: Bearer "+_token,"X-Playtest-SHA256: "+digest])
 	if _request.request_raw(_endpoint,headers,HTTPClient.METHOD_POST,payload)!=OK:
 		_forget_request()
-		_backoff()
+		_backoff(DeliveryWait.CONNECTION)
 
 static func valid_receipt(code: int, body: PackedByteArray, id: String, digest: String) -> bool:
 	if code not in [200,201] or body.size()>RESPONSE_LIMIT or not _hex(id,32) or not _hex(digest,64):
@@ -351,27 +406,72 @@ func _finish_request(result: int, code: int, _headers: PackedStringArray, body: 
 	if unmodified and DirAccess.remove_absolute(path)==OK:
 		_retry_delay = 2000
 		_retry_after = 0
+		_delivery_wait = DeliveryWait.NONE
+		_count_queue(_queued(true,false))
 		return
-	_backoff()
+	var reason := DeliveryWait.CONNECTION
+	if received:
+		reason = DeliveryWait.LOCAL_KEEP
+	elif result==HTTPRequest.RESULT_SUCCESS:
+		if code in [401,403]:
+			reason = DeliveryWait.PAIRING
+		elif code>=200 and code<300:
+			reason = DeliveryWait.RECEIPT
+	_backoff(reason)
 
 func _forget_request() -> void:
 	_inflight_path = ""
 	_inflight_id = ""
 	_inflight_digest = ""
 
-func _backoff() -> void:
+func _backoff(reason: int) -> void:
+	_delivery_wait = reason
 	_retry_after = Time.get_ticks_msec()+_retry_delay
 	_retry_delay = mini(120000,_retry_delay*2)
+
+func _queue_summary() -> String:
+	return "%d queued / %d for this inbox" % [_queued_total,_queued_for_pair]
+
+func _delivery_status() -> String:
+	if not _inflight_path.is_empty():
+		return "Waiting for inbox confirmation."
+	if _retry_after>Time.get_ticks_msec():
+		match _delivery_wait:
+			DeliveryWait.PAIRING: return "Inbox rejected pairing. Check the saved pairing."
+			DeliveryWait.RECEIPT: return "Not confirmed yet. Will retry."
+			DeliveryWait.LOCAL_READ: return "Can't read a queued report. Check local storage."
+			DeliveryWait.LOCAL_KEEP: return "Confirmed, but couldn't clear it locally."
+		return "Inbox not reached. Will retry."
+	if _queued_for_pair>0:
+		return "Queued reports will send to this inbox."
+	return ""
 
 func status_text() -> String:
 	if not enabled:
 		return "Automatic reports off"
-	if _blocked:
-		return "Queue full or unavailable; recording paused"
+	match _queue_block:
+		QueueBlock.LOCAL_WRITE:
+			return "Recording paused: local write unavailable.
+Check free space and folder access."
+		QueueBlock.CHUNK_LIMIT:
+			return "Recording paused: unsaved clip exceeds 512 KiB."
+		QueueBlock.FILE_LIMIT, QueueBlock.BYTE_LIMIT:
+			var limit := "%d-file limit" % MAX_SPOOL_FILES if _queue_block==QueueBlock.FILE_LIMIT else "%d MiB budget" % (MAX_SPOOL_BYTES/(1024*1024))
+			var why := "Recording paused: %s (%s queued)." % [limit,_queued_total]
+			if _endpoint.is_empty():
+				return why+"
+Local-only queue. Existing files kept."
+			if _queued_for_pair==0:
+				return why+"
+No queued files match this pairing. Files kept."
+			return why+"
+%d paired. " % _queued_for_pair+_delivery_status()
 	if _endpoint.is_empty():
-		return "Recording locally; no upload inbox paired"
-	if not _inflight_path.is_empty():
-		return "Sending a gameplay report…"
-	if _retry_after>Time.get_ticks_msec():
-		return "Upload pending; will retry"
+		return "Recording locally; no inbox paired (%d queued)." % _queued_total
+	var delivery := _delivery_status()
+	if not delivery.is_empty():
+		return _queue_summary()+".
+"+delivery
+	if _queued_total>0:
+		return "Automatic reports on. "+_queue_summary()+"."
 	return "Automatic reports on"

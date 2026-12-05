@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 138 (v0.138.0)
+
+- Continuous Playtest can hold up to 300 local clips (150 MiB). Automatic uploads still remove only a matching clip confirmed by the inbox.
+
 ## Field Test 137 (v0.137.0)
 
 - The offline radio is louder and more distinctly filtered. Press J or tap Skip to change tracks. Ambient wind and water fade out while the station plays; other sounds remain.

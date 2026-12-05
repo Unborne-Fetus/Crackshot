@@ -64,6 +64,53 @@ func verify_marker_frames(recorder: Stream, rider: Player) -> void:
 	DirAccess.remove_absolute(path)
 
 
+func verify_storage_status(base: String, rider: Player) -> void:
+	var status_only := Stream.new()
+	status_only.spool_directory = base+"-status"
+	root.add_child(status_only)
+	status_only.set_process(false)
+	check(status_only.configure(true,ENDPOINT,TOKEN),"status fixture can use isolated opt-in settings")
+	# The normal 512 KiB bound plus 300-file cap hits the count first.
+	# Simulate a damaged older spool with one oversized on-disk chunk to
+	# exercise the independent byte budget without weakening either cap.
+	DirAccess.make_dir_recursive_absolute(status_only.spool_directory)
+	for index in Stream.MAX_SPOOL_FILES-1:
+		var name := "chunk-local-%032x.json" % index
+		var handle := FileAccess.open(status_only.spool_directory.path_join(name),FileAccess.WRITE)
+		handle.seek(Stream.MAX_CHUNK_BYTES-1+int(index==0))
+		handle.store_8(0)
+		handle.close()
+	status_only.tick(rider,"world",200000,60,null)
+	var status := status_only.status_text()
+	check(status.contains("150 MiB") and status.contains("299 queued") and status.contains("No queued files match"),
+		"byte limit is distinct and counts but never forwards local-only chunks")
+	for chunk in status_only._queued(true):
+		DirAccess.remove_absolute(status_only.spool_directory.path_join(chunk))
+	DirAccess.remove_absolute(status_only.spool_directory)
+	# An occupied directory path must preserve the in-memory held clip and
+	# explain the actual write failure instead of reporting a full queue.
+	var obstacle := FileAccess.open(status_only.spool_directory,FileAccess.WRITE)
+	obstacle.store_string("disposable fixture")
+	obstacle.close()
+	status_only.tick(rider,"world",202000,60,null)
+	status_only.inactive()
+	status = status_only.status_text()
+	check(status.contains("local write unavailable") and status.contains("free space") and not status.contains("limit")
+		and not status.contains(status_only.spool_directory) and not status_only._held.is_empty(),
+		"write failure is actionable, displays no path, and leaves the clip held")
+	check(FileAccess.get_file_as_string(status_only.spool_directory)=="disposable fixture",
+		"spool failure does not remove the obstructing file")
+	DirAccess.remove_absolute(status_only.spool_directory)
+	status_only.configure(true,OTHER,TOKEN)
+	status_only._process(0.0) # New scope cannot upload the old held clip.
+	check(status_only._queued().is_empty() and status_only._queued(true).size()==1,
+		"recovery writes the held report to its original scope without upload")
+	for chunk in status_only._queued(true):
+		DirAccess.remove_absolute(status_only.spool_directory.path_join(chunk))
+	DirAccess.remove_absolute(status_only.spool_directory)
+	status_only.configure(false,"","")
+	status_only.free()
+
 func _run() -> void:
 	for action: StringName in [&"move_left",&"move_right",&"move_forward",&"move_back"]:
 		if not InputMap.has_action(action):
@@ -125,14 +172,22 @@ func _run() -> void:
 		"saved description remains attached to its exact sample after crossing the chunk boundary")
 	var thumb := Image.new()
 	check(thumb.load_jpg_from_buffer(Marshalls.base64_to_raw(parsed.frames[0].data))==OK and thumb.get_width()==480,"bounded JPEG frame decodes")
+	recorder._inflight_path = path
+	check(recorder.status_text().contains("Waiting for inbox confirmation") and recorder.status_text().contains("1 for this inbox"),
+		"an in-flight report shows the count and waits for a receipt")
+	receipt(recorder,path,parsed.id,digest,true,403,digest)
+	check(FileAccess.file_exists(path) and recorder.status_text().contains("Check the saved pairing"),
+		"HTTP pairing refusal retains the unsent file and explains what to check")
 	receipt(recorder,path,parsed.id,digest,true,406,digest)
 	check(FileAccess.file_exists(path),"HTTP failure retains unsent file")
 	receipt(recorder,path,parsed.id,digest,true,202,digest)
-	check(FileAccess.file_exists(path),"asynchronous acceptance is not a durable receipt")
+	check(FileAccess.file_exists(path) and recorder.status_text().contains("Not confirmed yet"),
+		"asynchronous acceptance is not a durable receipt; status does not treat it as sent")
 	receipt(recorder,path,parsed.id,digest,true,201,"0".repeat(64))
 	check(FileAccess.file_exists(path),"mismatched digest retains unsent file")
 	receipt(recorder,path,parsed.id,digest,false,201,digest)
-	check(FileAccess.file_exists(path),"transport failure retains unsent file")
+	check(FileAccess.file_exists(path) and recorder.status_text().contains("Inbox not reached"),
+		"transport failure keeps the file and reports a retry instead of a local write failure")
 	check(recorder.configure(true,OTHER,TOKEN) and recorder._queued().is_empty() and recorder._queued(true).size()==1,"changing endpoint cannot forward a prior recipient's report")
 	receipt(recorder,path,parsed.id,digest,true,201,digest)
 	check(FileAccess.file_exists(path),"a prior receiver receipt cannot delete a differently selected queue")
@@ -148,8 +203,28 @@ func _run() -> void:
 		recorder.tick(rider,"world",32000+i*1000,60,null)
 		recorder.inactive()
 	check(recorder._queued().size()==Stream.MAX_SPOOL_FILES,"queue reaches a bounded file count")
-	recorder.tick(rider,"world",70000,60,null)
+	recorder.tick(rider,"world",400000,60,null)
 	check(recorder._blocked and recorder._queued().size()==Stream.MAX_SPOOL_FILES,"full queue pauses and preserves unsent data")
+	var status := recorder.status_text()
+	check(status.contains("300-file limit") and status.contains("300 queued") and status.contains("300 paired")
+		and not status.contains(TOKEN) and not status.contains(ENDPOINT) and not status.contains(recorder.spool_directory),
+		"file-cap status gives counts and leaves pairing details private")
+	var oldest := recorder._oldest(recorder._queued(false,false))
+	check(oldest==recorder._queued()[0],"a full unsorted inventory preserves stable oldest-first sending")
+	var oldest_path := recorder.spool_directory.path_join(oldest)
+	var oldest_id := oldest.trim_suffix(".json").get_slice("-",2)
+	var oldest_hash := FileAccess.get_sha256(oldest_path)
+	receipt(recorder,oldest_path,oldest_id,oldest_hash,true,201,oldest_hash)
+	recorder.tick(rider,"world",401000,60,null)
+	check(not recorder._blocked and recorder._start==401000 and recorder._queued().size()==Stream.MAX_SPOOL_FILES-1,
+		"a verified paired receipt frees exactly one slot and recording resumes")
+	recorder.inactive()
+	check(recorder._queued().size()==Stream.MAX_SPOOL_FILES,"the freed slot accepts one new local clip without evicting any other")
+	check(recorder.configure(true,OTHER,TOKEN),"switch to a different fixture pairing")
+	recorder.tick(rider,"world",402000,60,null)
+	check(recorder.status_text().contains("No queued files match") and recorder._queued().is_empty() and recorder._queued(true).size()==Stream.MAX_SPOOL_FILES,
+		"other-scope clips count toward capacity but do not become eligible or disappear")
+	verify_storage_status(recorder.spool_directory,rider)
 	check(recorder.configure(false,"","") and not recorder.enabled and recorder._queued(true).size()==Stream.MAX_SPOOL_FILES,"consent withdrawal always disables recorder without dropping unsent chunks")
 	for chunk in recorder._queued(true):
 		DirAccess.remove_absolute(recorder.spool_directory.path_join(chunk))
