@@ -263,3 +263,8 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 ### Field Test 198 — reference-driven cleaning cloth drape
 
 - User supplied a hand-held microfiber cloth reference: gathered fabric near the fingers with long hanging folds below. Live cloth now uses a gravity-aligned gathered shape and flared skirt, improved fold lighting and weave, preserving the yellow color, pinned hand footprint and horizontal contact. This is procedural deformation, not a general cloth collision solver. Screenshot comparison and runtime verification pending.
+
+### Field Test 199 — wildlife CI repair and green planet depth
+
+- Web v193 failed `tests/basin_fauna_actor.gd`: ventral abdomen has individually sculpted plate and rib geometry. Following v190 the ridges were recessed too far for the original assertion. Extend lower contours while preserving embedded upper edges, loft count and movement hull. Keep the old assertion intact; CI pending.
+- v193 `437b0793f489f4ea87ad285c5d4e87a0`: inspected marked binocular screenshot. Add light-direction terrain relief, distinct ocean specular highlights, stronger offset cloud shadows, separately lit clouds and shaded atmospheric limb; no new IBL passes or planetary positioning changes. Existing optical detail/sky-isolation checks retained. Visual review pending. Preserve concurrent v198 cloth update.

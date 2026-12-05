@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 199 (v0.199.0)
+
+- Repair the web wildlife regression by extending the lower contour of Emberback's abdominal relief while retaining the embedded top edges and existing triangle count. Keep the original ventral-geometry assertion unchanged.
+- Add directional terrain shading, separate ocean highlights, raised cloud shadows and stronger curvature-dependent illumination to the green planet. Keep disk position and radius, detail-distance fade, and cubemap scheduling. Runtime and marked optics screenshot validation pending.
+
 ## Field Test 198 (v0.198.0)
 
 - Shape the live yellow microfiber cloth like the supplied hand-held reference: gathered upper fabric, a longer flared hanging skirt, asymmetric fold ridges and a textured weave. The held centre stays anchored; the hanging axis follows gravity and blends back toward a flatter sheet for horizontal wiping. Preserve the standalone Museum towel dimensions and existing contact controls.

@@ -283,26 +283,48 @@ void sky() {
 			vec3 forest=mix(vec3(.10,.28,.074),vec3(.49,.70,.24),strata*.48+moisture*.52);
 			float ridges=1.0-abs(2.0*sky_noise(warped*vec2(27.0,38.0)+4.3)-1.0);
 			float highland=smoothstep(.53,.79,continent)*smoothstep(.53,.91,ridges);
+			// Directional terrain relief, not another flat color overlay.
+			// Sample along the projected light direction only when the disk
+			// is resolved; leave cubemap/radiance and coarse silhouettes alone.
+			float relief_shade=1.0;
+			if (fine>.001) {
+				vec2 relief_at=warped*vec2(27.0,38.0)+4.3;
+				vec2 light_offset=vec2(-.32,.19);
+				float upslope=1.0-abs(2.0*sky_noise(relief_at+light_offset)-1.0);
+				float downslope=1.0-abs(2.0*sky_noise(relief_at-light_offset)-1.0);
+				float slope=clamp((downslope-upslope)*2.1,-1.0,1.0);
+				relief_shade=1.0+fine*land*(.12+.33*highland)*slope;
+			}
 			vec3 upland=mix(vec3(.43,.45,.23),vec3(.68,.67,.49),strata);
 			forest=mix(forest,upland,highland*strength*.82);
 			float snow=smoothstep(.70,.91,latitude+highland*.24+(strata-.5)*.07);
 			forest=mix(forest,vec3(.81,.88,.76),snow*strength*.96);
 			float shore=smoothstep(.48,.51,continent)*(1.0-smoothstep(.52,.55,continent));
-			vec3 pigment=mix(ocean,forest,land);
+			vec3 pigment=mix(ocean,forest*relief_shade,land);
 			pigment=mix(pigment,vec3(.65,.67,.37),shore*strength*.35);
 			float wisps=smoothstep(.60,.78,sky_noise(terrain*vec2(11.0,27.0)+vec2(7.0,3.0)));
 			vec2 cloud_at=terrain*vec2(7.0,19.0)+vec2(5.1,9.2);
 			float banks=sky_noise(cloud_at+(sky_noise(terrain*9.0)-.5)*vec2(2.0,1.0));
 			float fringe=sky_noise(cloud_at*3.7+vec2(4.5,2.0));
 			float cloud=smoothstep(.51,.76,banks+(fringe-.5)*.26);
-			float cloud_shadow=smoothstep(.59,.77,sky_noise(cloud_at+vec2(.23,-.14)))*(1.0-cloud);
-			pigment*=1.0-cloud_shadow*strength*.19;
-			pigment=mix(pigment,vec3(.84,.92,.84),mix(wisps*.38,cloud*.70,strength));
-			float lit=sqrt(max(0.0,dot(n,normalize(vec3(-.63,.38,.72)))));
+			float cloud_shadow=smoothstep(.51,.76,sky_noise(cloud_at+vec2(.34,-.20)))*(1.0-cloud);
+			pigment*=1.0-cloud_shadow*strength*.34;
+			const vec3 sun_dir=vec3(-.611,.368,.698);
+			float incidence=dot(n,sun_dir);
+			float lit=sqrt(max(0.0,incidence));
+			// Separate ocean reflection and raised cloud lighting from the
+			// terrain. The same illumination controls all three layers.
+			float glint=pow(max(0.0,dot(n,normalize(sun_dir+vec3(0.0,0.0,1.0)))),36.0);
+			pigment+=vec3(.23,.34,.32)*glint*(1.0-land)*(1.0-cloud)*strength;
+			vec3 cloud_ink=mix(vec3(.43,.53,.52),vec3(.92,.97,.90),smoothstep(-.08,.75,incidence));
+			pigment=mix(pigment,cloud_ink,mix(wisps*.38,cloud*.73,strength));
 			float rim=pow(1.0-max(0.0,n.z),3.0);
 			float facet=sky_noise(warped*64.0+vec2(17.0,3.0));
 			pigment*=1.0+fine*land*(facet-.5)*.18;
-			vec3 body=pigment*(.15+.85*lit)+vec3(.08,.25,.16)*rim;
+			float terminator=smoothstep(-.12,.37,incidence);
+			float diffuse=mix(.15+.85*lit,.085+.915*lit*terminator,strength*.68);
+			vec3 atmosphere=vec3(.08,.25,.16)*rim*(.38+.62*max(0.0,incidence));
+			vec3 body=pigment*diffuse+atmosphere;
 			sky=mix(sky,body*mix(0.80,1.0,daylight),mask*verdant_planet_visibility);
 		}
 	}

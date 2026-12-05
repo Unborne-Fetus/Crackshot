@@ -125,15 +125,17 @@ static func _emberback() -> Dictionary:
 		var span: float = [.24,.34,.37,.33,.24][rib]
 		# Sink the upper edge into the continuous abdominal loft. Keep the
 		# ventral ridges, but eliminate the detached ornamental plate look.
-		var belly_y := .635-.027*float(rib)
+		# The previous attachment correction hid too much of the lower
+		# contour. Extend down while preserving the embedded upper edge.
+		var belly_y := .592-.027*float(rib)
 		_loft(body,[Vector3(0,belly_y,z+.105),Vector3(0,belly_y-.056,z+.048),
 			Vector3(0,belly_y-.049,z-.048),Vector3(0,belly_y+.037,z-.105)],
-			[span*.70,span,span*.93,span*.60],[.105,.113,.104,.095],
+			[span*.70,span,span*.93,span*.60],[.148,.156,.147,.138],
 			tissue.lerp(shell,.32),Color("#785544"),10,.035,rib+120)
 		for side: float in [-1.,1.]:
-			_loft(body,[Vector3(side*span*.55,belly_y+.027,z+.06),Vector3(side*span*.85,belly_y-.012,z),
-				Vector3(side*span*.61,belly_y+.023,z-.065)],
-				[.057,.061,.038],[.059,.053,.041],copper.lerp(shell,.36),underside,7,.045,rib+130)
+			_loft(body,[Vector3(side*span*.55,belly_y+.048,z+.06),Vector3(side*span*.85,belly_y+.009,z),
+				Vector3(side*span*.61,belly_y+.044,z-.065)],
+				[.057,.061,.038],[.081,.075,.063],copper.lerp(shell,.36),underside,7,.045,rib+130)
 	# Meridian field name is Emberback: a transverse heat vent and broad
 	# heat shield crown, not a spider with a literal row of conventional eyes.
 	_loft(body,[Vector3(0,.67,-.37),Vector3(0,.75,-.58),Vector3(0,.71,-.76),Vector3(0,.62,-.87)],
