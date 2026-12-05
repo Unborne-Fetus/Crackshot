@@ -5,10 +5,13 @@ extends MeshInstance3D
 const CLOTH_SHADER := preload("res://shaders/hub_cleaning_cloth.gdshader")
 const COLS := 20
 const ROWS := 16
+const WIDTH := .621
+const DEPTH := .504
 var live_contact := false
 var _paint: ShaderMaterial
 var _shear := Vector2.ZERO
 var _shear_velocity := Vector2.ZERO
+var _gravity_sag := Vector3.ZERO
 
 func _ready() -> void:
 	name="YellowMicrofiberCloth"
@@ -28,7 +31,7 @@ func _ready() -> void:
 			yellow=yellow.lightened(.055*(.5+.5*sin(float(col)*2.2+float(row)*1.6)))
 			surface.set_color(yellow)
 			surface.set_uv(uv)
-			surface.add_vertex(Vector3(x*.207,height,z*.168))
+			surface.add_vertex(Vector3(x*WIDTH,height,z*DEPTH))
 	for row in ROWS:
 		for col in COLS:
 			var a := row*(COLS+1)+col
@@ -48,12 +51,17 @@ func _ready() -> void:
 		finish.cull_mode=BaseMaterial3D.CULL_DISABLED
 		material_override=finish
 
-func set_contact(seconds: float,dt: float,motion: Vector2,pressure: float) -> void:
+func set_contact(seconds: float,dt: float,motion: Vector2,pressure: float,gravity_local: Vector3 = Vector3.DOWN) -> void:
 	if _paint==null:
 		return
+	var contact := clampf(pressure,0.,1.)
+	# Transform gravity into the cloth's own axes; contact resists penetration.
+	var sag_target := gravity_local.limit_length(1.)*.075
+	sag_target.y *= 1.0-contact
 	if dt<=0.0 or dt>.16:
 		_shear=Vector2.ZERO
 		_shear_velocity=Vector2.ZERO
+		_gravity_sag=sag_target
 	else:
 		var target := (-motion*.060).limit_length(.012)
 		var left := dt
@@ -62,7 +70,9 @@ func set_contact(seconds: float,dt: float,motion: Vector2,pressure: float) -> vo
 			_shear_velocity+=(target-_shear)*155.0*step
 			_shear_velocity*=exp(-19.0*step)
 			_shear=(_shear+_shear_velocity*step).limit_length(.015)
+			_gravity_sag=_gravity_sag.lerp(sag_target,1.0-exp(-12.0*step))
 			left-=step
 	_paint.set_shader_parameter(&"shear",_shear)
-	_paint.set_shader_parameter(&"pressure",clampf(pressure,0.,1.))
+	_paint.set_shader_parameter(&"pressure",contact)
+	_paint.set_shader_parameter(&"gravity_sag",_gravity_sag)
 	_paint.set_shader_parameter(&"seconds",seconds)

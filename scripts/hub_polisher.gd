@@ -201,7 +201,7 @@ func animate_contact(seconds: float,brush: Vector3,brush_up: Vector3,cloth: Vect
 	var cloth_motion := wipe_axes.inverse()*((cloth-_last_cloth)/dt) if valid else Vector3.ZERO
 	var drag := Vector2(brush_motion.x,brush_motion.z).limit_length(1.0)
 	_fibers.set_shader_parameter(&"contact_shear",drag*.006)
-	_cloth.call(&"set_contact",seconds,dt if valid else 0.0,Vector2(cloth_motion.x,cloth_motion.z),engagement)
+	_cloth.call(&"set_contact",seconds,dt if valid else 0.0,Vector2(cloth_motion.x,cloth_motion.z),engagement,wipe_axes.inverse()*Vector3.DOWN)
 	_last_contact_seconds=seconds
 	_last_brush=brush
 	_last_cloth=cloth
@@ -212,7 +212,7 @@ func retract_tools(delta: float) -> void:
 	position += Vector3(0,-.65,.24)*minf(delta,.18)
 	_fibers.set_shader_parameter(&"contact",0.0)
 	_fibers.set_shader_parameter(&"contact_shear",Vector2.ZERO)
-	_cloth.call(&"set_contact",_last_contact_seconds,delta,Vector2.ZERO,0.0)
+	_cloth.call(&"set_contact",_last_contact_seconds,delta,Vector2.ZERO,0.0,_wiper.global_basis.inverse()*Vector3.DOWN)
 
 func _fit_sleeve(side: int,base: Vector3,wrist: Vector3,flare: Vector3) -> void:
 	var elbow:=base.lerp(wrist,.51)+Vector3.DOWN*.075+flare

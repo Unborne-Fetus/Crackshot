@@ -38,6 +38,7 @@ var _factory: CanvasLayer
 var _distant: MeshLibrary
 var _mounts: Array[Node3D] = []
 var _static_specimens: Array[MeshInstance3D] = []
+var _specimen_colliders: Array[StaticBody3D] = []
 var _authored_bounds: Array[AABB] = []
 var _pad_sizes: Array[Vector3] = []
 var _positions: Array[Vector3] = []
@@ -272,6 +273,19 @@ func build() -> void:
 		view.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mount.add_child(view)
 		_static_specimens.append(view)
+		# Keep a conservative collision envelope even when detail streams out.
+		var collider := StaticBody3D.new()
+		collider.name = "Specimen%dBody"%id
+		collider.collision_layer = 1
+		collider.collision_mask = 0
+		mount.add_child(collider)
+		var shape := BoxShape3D.new()
+		shape.size = (bounds.size*DisplayScale.ratio(bounds)).max(Vector3(.04,.04,.04))
+		var volume := CollisionShape3D.new()
+		volume.shape = shape
+		volume.position.y = shape.size.y*.5
+		collider.add_child(volume)
+		_specimen_colliders.append(collider)
 	_display_batch(shelves,Vector3.ONE,steel,"InspectionPlinths",_pad_sizes)
 	_display_batch(tops,Vector3.ONE,shell,"TurntableTops",top_sizes)
 	for group in accents.size():

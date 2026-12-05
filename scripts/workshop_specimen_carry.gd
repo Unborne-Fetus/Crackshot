@@ -66,7 +66,7 @@ func _faced_case(room: Node3D, feet: Vector3, eye: Transform3D) -> int:
 		if similarity>best:
 			var space := room.get_world_3d().direct_space_state
 			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(eye.origin,point,1))
-			if not hit.is_empty() and hit.collider.name!=StringName("InspectionPlinth%dBody"%id):
+			if not hit.is_empty() and hit.collider.name!=StringName("InspectionPlinth%dBody"%id) and hit.collider.name!=StringName("Specimen%dBody"%id):
 				continue
 			result = id
 			best = similarity
@@ -126,6 +126,7 @@ func toggle(room: Node3D,feet: Vector3,eye: Transform3D) -> void:
 		room._build_specimen(id)
 	_node = room._payloads[id] as Node3D
 	specimen = id
+	room._specimen_colliders[id].collision_layer = 0
 	_node.reparent(room,false)
 	follow(room,eye)
 
@@ -144,6 +145,8 @@ func restore(room: Node3D) -> void:
 	if is_instance_valid(_node):
 		_node.reparent(room._mounts[specimen],false)
 		_node.transform = Transform3D.IDENTITY
+	if specimen>=0:
+		room._specimen_colliders[specimen].collision_layer = 1
 	_node = null
 	specimen = -1
 	stage = false

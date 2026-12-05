@@ -40,7 +40,7 @@ func _run() -> void:
 	towel.live_contact=true
 	root.add_child(towel)
 	var paint := towel.material_override as ShaderMaterial
-	assert(towel.mesh.get_aabb().size.x>.19 and towel.mesh.get_aabb().size.z>.15)
+	assert(is_equal_approx(towel.mesh.get_aabb().size.x,Cloth.WIDTH) and is_equal_approx(towel.mesh.get_aabb().size.z,Cloth.DEPTH))
 	assert(towel.mesh.surface_get_array_index_len(0)==Cloth.COLS*Cloth.ROWS*6)
 	for frame in 20:
 		towel.set_contact(float(frame)/60.,1./60.,Vector2(.18,0),1.0)
@@ -50,6 +50,16 @@ func _run() -> void:
 		towel.set_contact(float(frame+20)/60.,1./60.,Vector2.ZERO,0.0)
 	var relaxed: Vector2 = paint.get_shader_parameter(&"shear")
 	assert(relaxed.length()<dragged.length()*.1)
+	var sag: Vector3 = paint.get_shader_parameter(&"gravity_sag")
+	assert(sag.y<-.06 and absf(sag.x)<.001,"loose edges sag in local gravity")
+	for frame in 60:
+		towel.set_contact(float(frame+70)/60.,1./60.,Vector2.ZERO,1.0,Vector3.DOWN)
+	sag=paint.get_shader_parameter(&"gravity_sag")
+	assert(absf(sag.y)<.001,"contact prevents gravity pushing cloth through a surface")
+	for frame in 60:
+		towel.set_contact(float(frame+130)/60.,1./60.,Vector2.ZERO,1.0,Vector3.BACK)
+	sag=paint.get_shader_parameter(&"gravity_sag")
+	assert(sag.z>.06 and absf(sag.y)<.001,"vertical wall permits tangential drape")
 	towel.free()
 	print("CRACKSHOT HUB POLISHER VISUAL PASS: physical tuft roots/tips, single brush batch, active contact shader and rotating head")
 	quit()

@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 163 (v0.163.0)
+
+- Give fixed museum displays collision envelopes that persist across detail streaming, disappear when carried, and return with the exhibit.
+- Enlarge the cloth to triple its width and depth. Loose edges respond to local gravity while surface contact limits penetration. Add collision lifecycle, size and sag regressions.
+
 ## Field Test 161 (v0.161.0)
 
 - Expand the Workshop collection and improve inspection, display scaling, material relief, and binocular presentation.

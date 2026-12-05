@@ -91,3 +91,7 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 - Web gallery regression: corrected the bike plinth measurement to use the rotated specimen's local axes and check margin on both horizontal axes; retained the actual-size assertion. Runtime confirmation pending.
 
 - v147 `b382b65c`: allow a held playtest marker to open its description editor in the elevator instead of auto-committing the short marker. Capture the explicitly marked frame while normal sampling is suspended; retain moving-car transport of paused passengers. Added a live ride/mark/resume regression to the existing wildlife pause suite. Runtime confirmation pending.
+
+### Field Test 163 — exhibit collision and cloth presentation
+
+- v156 museum collision: fixed specimens use bounded box collision within plinths regardless of detail streaming; removed specimens disable original collider. Carried/staged objects remain cosmetic. v157/v160 cloth: threefold width and depth and orientation-aware damped gravity sag in the visual shader, not a general-purpose cloth solver. Regressions exercise fixed display collision, pickup/return, dimensions, free sag and wall contact. Runtime verification pending.

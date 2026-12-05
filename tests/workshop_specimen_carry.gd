@@ -36,11 +36,16 @@ func _run() -> void:
 		if room._factory.catalog[specimen].title.nocasecmp_to("Silt Strider")==0:
 			id = specimen
 	assert(id>=0)
+	assert(room._specimen_colliders.size()==room._factory.catalog.size())
+	for collider in room._specimen_colliders:
+		assert(collider.collision_layer==1 and collider.get_child_count()==1)
+		assert((collider.get_child(0).shape as BoxShape3D).size.x>0.0)
 	_face(game,room,id)
 	assert(room._payloads.has(id) and game.navigation_hint.text=="V: PICK UP MODEL")
 	var detail: Node3D = room._payloads[id]
 	_press_v(game)
 	assert(room._carry.specimen==id and detail.get_parent()==room and not room._static_specimens[id].visible)
+	assert(room._specimen_colliders[id].collision_layer==0,"no invisible collision remains when the model is removed")
 	game._tick_surface_workshop()
 	assert(room.is_carrying_specimen() and not game._workshop_optics_model.visible,"carried model takes precedence over lowered optics")
 	_press_v(game,true)
@@ -73,6 +78,7 @@ func _run() -> void:
 	_face(game,room,id)
 	_press_v(game)
 	assert(room._carry.specimen<0 and detail.get_parent()==room._mounts[id] and detail.transform==Transform3D.IDENTITY)
+	assert(room._specimen_colliders[id].collision_layer==1,"returning an exhibit restores collision")
 	var arch_id := -1
 	for i in room._factory.catalog.size():
 		if room._factory.catalog[i].id=="basin_arch":
