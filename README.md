@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 245 (v0.245.0)
+
+- Add eight distinct shader grain profiles to geometric timber finishes, including end-grain rings, diagonal parquet, subdued painted grain, oiled fibers, irregular knotty timber, charred grain and wet gloss. Preserve physical joints and the existing single mesh draw call; verify every exposed timber face carries its correct profile. Runtime and visual validation pending.
+
 ## Field Test 244 (v0.244.0)
 
 - Match dry and mossed cobble floors and walls using the same seeded beveled stone construction and near-equal stone scale. Mossed stone faces vary between natural rock and olive moss, with greener recessed joints; keep printed joint patterns out of the geometric faces. Two additional relief faces (81 total); preserve the existing geometry ceiling and contact bodies. Runtime and visual confirmation pending.

@@ -452,3 +452,8 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 
 - Follow-up to `32101948d766328ecf9f918483b0a3c1`: archived marked image shows mismatched stone pattern on mossed floor/wall. Match dry and mossed cobble floors and walls using the same seeded beveled stone construction and near-equal stone scale. Mossed stone faces vary between natural rock and olive moss, with greener recessed joints; keep printed joint patterns out of the geometric faces. Two additional relief faces (81 total); preserve the existing geometry ceiling and contact bodies. Runtime and visual confirmation pending.
 - v243 Material Museum regression passed with all 79 relief faces. Windows publication still pending at preparation.
+
+### Field Test 245 — timber grain profiles
+
+- Follow-up to `37de7d38a994088b32cfd31051f4a20c`, recorded on End-grain blocks. Add eight distinct shader grain profiles to geometric timber finishes, including end-grain rings, diagonal parquet, subdued painted grain, oiled fibers, irregular knotty timber, charred grain and wet gloss. Preserve physical joints and the existing single mesh draw call; verify every exposed timber face carries its correct profile. Runtime and visual validation pending.
+- v243 Windows published; v244 packaging passed. Web v239 still fails an unrelated gallery scale assertion; preserve that unresolved issue.

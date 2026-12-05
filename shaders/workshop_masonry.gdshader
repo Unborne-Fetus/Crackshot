@@ -7,6 +7,7 @@ uniform int grain_slot = -1;
 varying vec3 specimen_local;
 varying vec4 specimen_color;
 varying flat float specimen_grain;
+varying flat float wood_profile;
 
 #include "res://shaders/surface_library.gdshaderinc"
 
@@ -15,6 +16,7 @@ void vertex() {
 	specimen_color = COLOR;
 	// A zero UV channel retains compatibility with older baked geometry.
 	specimen_grain = UV.x;
+	wood_profile = UV.y;
 }
 
 void fragment() {
@@ -40,9 +42,45 @@ void fragment() {
 	}
 	float grain_weight = grain.coverage*texture_weight;
 	ALBEDO = specimen_color.rgb*mix(1.0,tone,texture_weight);
-	if (timber) {
-		float fiber = sin(uv.x*146.0 + sin(uv.y*8.0)*2.0)*sin(uv.x*29.0);
-		ALBEDO *= 0.98 + 0.04*fiber;
+	if (timber && wood_profile > 0.5) {
+		vec2 p = uv;
+		float strength = .10;
+		float pitch = 72.0;
+		float warp = 1.5;
+		if (wood_profile > 2.5 && wood_profile < 3.5) {
+			p = mat2(vec2(.82,.57),vec2(-.57,.82))*p;
+			pitch = 88.0;
+		} else if (wood_profile > 3.5 && wood_profile < 4.5) {
+			strength = .035;
+			pitch = 48.0;
+		} else if (wood_profile > 4.5 && wood_profile < 5.5) {
+			p = p.yx;
+			pitch = 105.0;
+			strength = .12;
+		} else if (wood_profile > 5.5 && wood_profile < 6.5) {
+			warp = 4.8;
+			strength = .16;
+			pitch = 54.0;
+		} else if (wood_profile > 6.5 && wood_profile < 7.5) {
+			pitch = 110.0;
+			strength = .17;
+			warp = 2.8;
+		} else if (wood_profile > 7.5) {
+			pitch = 60.0;
+			strength = .07;
+		}
+		float phase = p.x*pitch+sin(p.y*7.0+sin(p.x*3.1))*warp;
+		if (wood_profile > 1.5 && wood_profile < 2.5) {
+			vec2 block = floor(p*2.0);
+			vec2 offset = vec2(sin(dot(block,vec2(5.3,7.1))),cos(dot(block,vec2(3.7,11.1))))*.11;
+			vec2 ring = fract(p*2.0)-vec2(.5)+offset;
+			phase = length(ring*vec2(1.0,.83))*53.0+sin(ring.y*9.0)*.8;
+			strength = .14;
+		}
+		float band = sin(phase);
+		// Fade high frequency marks at glancing angles and long distances.
+		float visibility = 1.0-smoothstep(.45,2.8,fwidth(phase));
+		ALBEDO *= 1.0 + strength*visibility*(band*.72+sin(phase*.37)*.28);
 	}
 	if (metal && !authored) {
 		float brushed = sin(uv.x*188.0 + 0.16*sin(uv.y*18.0));
@@ -50,6 +88,12 @@ void fragment() {
 	}
 	METALLIC = metal ? 0.76 : (enamel ? 0.46 : 0.0);
 	ROUGHNESS = metal ? 0.39 : (enamel ? 0.42 : (ceramic ? 0.29 : (timber ? 0.63 : (rubber ? 0.91 : mix(.79, grain.orm.g, grain.coverage*.55)))));
+	if (timber && wood_profile > .5) {
+		if (wood_profile > 3.5 && wood_profile < 4.5) ROUGHNESS = .49;
+		if (wood_profile > 4.5 && wood_profile < 5.5) ROUGHNESS = .38;
+		if (wood_profile > 6.5 && wood_profile < 7.5) ROUGHNESS = .85;
+		if (wood_profile > 7.5) ROUGHNESS = .30;
+	}
 	// Preserve physical finish classes; blend the actual atlas response
 	// only on the authored continuous faces, not neutral mortar.
 	if (authored) {

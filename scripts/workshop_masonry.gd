@@ -79,11 +79,15 @@ static func has_wall(key: StringName) -> bool:
 static func grain_id(key: StringName) -> int:
 	return CATALOG.id(key) if key in AUTHORED_GRAIN else CATALOG.id(&"concrete")
 
+static func timber_profile(key: StringName) -> int:
+	# Stable IDs for the shared shader, independent of catalogue ordering.
+	return [&"parquet_staggered",&"end_grain",&"parquet_diagonal",&"painted_wood",&"oiled_wood",&"knotty_timber",&"charred_wood",&"wet_wood"].find(key)+1
+
 static func build(floors: Array[Dictionary], walls: Array[Dictionary], pad_size: Vector3, wall_size: Vector3) -> MeshInstance3D:
 	var out := SurfaceTool.new()
 	out.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for item: Dictionary in floors:
-		out.set_uv(Vector2(float(grain_id(item.key)+1),0.0))
+		out.set_uv(Vector2(float(grain_id(item.key)+1),float(timber_profile(item.key))))
 		var at: Vector3 = item.at
 		# X and -Z give the floor the same front-face orientation as the wall.
 		var plane := Transform3D(Basis(Vector3.RIGHT,Vector3.FORWARD,Vector3.UP),
@@ -102,7 +106,7 @@ static func build(floors: Array[Dictionary], walls: Array[Dictionary], pad_size:
 		out.set_uv(Vector2(float(CATALOG.id(&"concrete")+1),0.0))
 		_base(out,plane,span,pad_size.y,bed,FLOOR_DEPTH)
 	for item: Dictionary in walls:
-		out.set_uv(Vector2(float(grain_id(item.key)+1),0.0))
+		out.set_uv(Vector2(float(grain_id(item.key)+1),float(timber_profile(item.key))))
 		var at: Vector3 = item.at
 		var plane := Transform3D(Basis.IDENTITY,at+Vector3.BACK*wall_size.z*.5)
 		var span := Vector2(wall_size.x,wall_size.y)

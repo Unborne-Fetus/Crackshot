@@ -46,6 +46,7 @@ func _run() -> void:
 	var indices: PackedInt32Array = geometry[Mesh.ARRAY_INDEX]
 	var grain_ids: PackedVector2Array = geometry[Mesh.ARRAY_TEX_UV]
 	expect(grain_ids.size()==vertices.size(),"each relief vertex retains a baked grain slot")
+	var timber_profiles := {}
 	var authored_faces := 0
 	var authored_slots := {}
 	expect(indices.size()>50000 and indices.size()<180000 and vertices.size()<indices.size() and vertices.size()==normals.size(),
@@ -65,6 +66,9 @@ func _run() -> void:
 			var recessed := 0
 			var beveled := 0
 			var expected_grain := WORKSHOP.MASONRY.grain_id(sample.key)
+			var expected_wood := WORKSHOP.MASONRY.timber_profile(sample.key)
+			var matching_wood := 0
+			var wrong_wood := 0
 			var matching_grain := 0
 			var wrong_grain := 0
 			for j: int in range(vertices.size()):
@@ -76,6 +80,10 @@ func _run() -> void:
 				var alignment := normals[j].dot(axis)
 				beveled += int(depth>=-.0001 and depth<joint_depth-.001 and alignment>.07 and alignment<.98)
 				if depth>=-.0001 and depth<joint_depth-.001 and alignment>.07 and grain_ids.size()==vertices.size():
+					if is_equal_approx(grain_ids[j].y,float(expected_wood)):
+						matching_wood+=1
+					else:
+						wrong_wood+=1
 					if is_equal_approx(grain_ids[j].x,float(expected_grain+1)):
 						matching_grain+=1
 					else:
@@ -84,9 +92,13 @@ func _run() -> void:
 					expect(vertices[j].y>.008,"floor grout stays clear of underlying walkway geometry")
 			expect(recessed>50 and beveled>50,"recessed joints and bevel geometry for %s %s" % [sample.key,"floor" if floor_face else "wall"])
 			expect(matching_grain>50 and wrong_grain==0,"exposed geometry uses the assigned material grain: "+String(sample.key))
+			expect(matching_wood>50 and wrong_wood==0,"exposed relief preserves assigned timber profile")
+			if expected_wood>0:
+				timber_profiles[expected_wood]=true
 			if sample.key in WORKSHOP.MASONRY.AUTHORED_GRAIN:
 				authored_faces+=1
 				authored_slots[expected_grain]=true
+	expect(timber_profiles.size()==8,"all eight timber finishes use distinct baked grain profiles")
 	expect(relief_faces==81,"all eighty-one relief faces are checked individually")
 	expect(authored_faces==33 and authored_slots.size()==19,"nineteen continuous finishes retain their unique atlas grain")
 	for key: StringName in [&"cobble_dry",&"cobble_mossed"]:
