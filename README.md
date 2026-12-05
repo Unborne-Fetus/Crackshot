@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 228 (v0.228.0)
+
+- Repair the obsolete web camera regression: check the model museum's intentional 1,000 m clip and material museum's 200 m clip independently, across all four graphics presets. Preserve outdoor horizon budget and restore the selected outdoor clip on exit. No gameplay or camera implementation changes; CI pending.
+
 ## Field Test 227 (v0.227.0)
 
 - Isolate rainfall darkening and puddle sheen from submerged Basin sediment using the existing depth and lake mask, feathering the shoreline. Add paired underwater render evidence and reject missing or mismatched dry/wet captures explicitly. Preserve existing terrain textures, water optics and dry defaults. CI verification pending.

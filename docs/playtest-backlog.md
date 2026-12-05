@@ -379,3 +379,8 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 
 - Isolate rainfall darkening and puddle sheen from submerged Basin sediment using the existing depth and lake mask, feathering the shoreline. Add paired underwater render evidence and reject missing or mismatched dry/wet captures explicitly. Preserve existing terrain textures, water optics and dry defaults. CI verification pending.
 - Follow-up to `7cfd16778eead90bae0d70a2b6362484`. Existing v224 exposed-terrain render regression remains in place; the new test compares the actual northern Basin bed with and without rainfall. No report status changed pending validation.
+
+### Field Test 228 — museum camera regression
+
+- Repair the obsolete web camera regression: check the model museum's intentional 1,000 m clip and material museum's 200 m clip independently, across all four graphics presets. Preserve outdoor horizon budget and restore the selected outdoor clip on exit. No gameplay or camera implementation changes; CI pending.
+- Web v224 failed two training_horizon assertions expecting the old 200 m model museum limit. The v191 increase was explicit in the backlog and remains in the model room. New checks cover both museums and all four settings, rather than removing the assertions. v227 Windows packaging and web material showcase passed; remaining jobs pending.

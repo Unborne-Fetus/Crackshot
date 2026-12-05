@@ -66,14 +66,26 @@ func _run() -> void:
 			_check(arena._atmosphere.sky==arena._basin_sky and is_zero_approx(arena._applied_outdoor_mix),
 				"same Basin sky, but indoor illumination profile is not changed")
 			_check(world._effective_horizon_radius()==budget,"room does not allocate a larger horizon budget")
-	g._open_workshop_models()
-	_check(is_instance_valid(g._surface_workshop) and is_equal_approx(g.player.camera.far,200.0),
-		"isolated workshop retains its original close preview clip")
-	g._apply_graphics()
-	_check(is_equal_approx(g.player.camera.far,200.0),"changing graphics while in the workshop does not render the Basin")
-	g._exit_surface_workshop()
-	g._sync_zone()
-	_check(is_equal_approx(g.player.camera.far,Graphics.outdoor_clip(3,native)),"returning restores the existing Basin clip")
+	# The model museum intentionally gained a longer camera clip in v191;
+	# the smaller material museum retains the original 200 m budget.
+	# Check both policies independently, not the implementation's own getter.
+	for models: bool in [true,false]:
+		g._enter_surface_workshop(models)
+		var expected := 1000.0 if models else 200.0
+		_check(is_instance_valid(g._surface_workshop),"museum opens for camera probe")
+		_check(is_equal_approx(g.player.camera.far,expected),"museum retains its authored preview clip")
+		for preset in range(4):
+			g._graphics[&"distance"]=preset
+			g._apply_graphics()
+			_check(is_equal_approx(g.player.camera.far,expected),"outdoor preset does not change museum clip")
+			_check(world._effective_horizon_radius()==Graphics.horizon_radius(preset,native),
+				"museum does not inflate the outdoor horizon allocation")
+		g._exit_surface_workshop()
+		g._sync_zone()
+		_check(not is_instance_valid(g._surface_workshop),"museum exits cleanly")
+		_check(is_equal_approx(g.player.camera.far,Graphics.outdoor_clip(3,native)),
+			"returning restores the existing Basin clip")
+		await process_frame
 	g.free()
 	if misses==0:
 		print("CRACKSHOT TRAINING HORIZON PASS: marked threshold, four training rooms, presets, in-room lighting and workshop")
