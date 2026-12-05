@@ -64,6 +64,7 @@ func _run() -> void:
 	assert(sites.get_meta(&"open_relays")==[relay_rows[0].id])
 	assert(sites.get_node("OpenRelays").multimesh.instance_count==1)
 	assert(sites.get_node("LockedRelays").multimesh.instance_count==relay_rows.size()-1)
+	assert(Room.MAP_SITE_COLORS[5]==Color("#929ba2") and Room.MAP_SITE_COLORS[6]==Color("#4faaff"),"locked towers are gray while open towers remain blue")
 	for group: int in [5,6]:
 		var batch := sites.get_node("LockedRelays" if group==5 else "OpenRelays") as MultiMeshInstance3D
 		var ids: Array = sites.get_meta(&"locked_relays" if group==5 else &"open_relays")

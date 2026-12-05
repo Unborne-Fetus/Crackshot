@@ -8,6 +8,8 @@ const SkinBuilder := preload("res://scripts/player_skin_builder.gd")
 const FabricSource := preload("res://scripts/suit_sleeve.gd")
 const FOLDED := Transform3D(Basis(Vector3(.0001,0,0),Vector3(0,.0001,0),Vector3(0,0,.0001)),Vector3(0,-4,0))
 const ARM_SECTIONS := 6
+const REFLECTION_HEAD_LAYER := 17
+var _reflection_head: Node3D
 
 var _skeleton: Skeleton3D
 var _rider_mesh: MeshInstance3D
@@ -178,13 +180,29 @@ func _build_helmet(textile: Material, shell: Material) -> void:
 		[Vector3(0,.046,-.074),.037,.017],[Vector3(0,.063,-.087),.096,.029],
 		[Vector3(0,.113,-.090),.099,.030],[Vector3(0,.136,-.075),.072,.022]
 	],18)
-	_builder.add(visor,_mat(Color("#283632"),.38,.28),_rest(_head_bone),_head_bone)
+	var visor_finish := _mat(Color("#283632"),.38,.28)
+	_builder.add(visor,visor_finish,_rest(_head_bone),_head_bone)
+	# Reuse the authored helmet meshes, but keep this separate visual on a
+	# reflection-only layer. The first-person skinned head remains folded.
+	_reflection_head=Node3D.new()
+	_reflection_head.name="ReflectionHelmet"
+	add_child(_reflection_head)
+	for spec: Array in [[neck,textile],[helmet,shell],[visor,visor_finish]]:
+		var piece := MeshInstance3D.new()
+		piece.mesh=spec[0]
+		piece.material_override=spec[1]
+		piece.layers=1<<(REFLECTION_HEAD_LAYER-1)
+		piece.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_reflection_head.add_child(piece)
+	_reflection_head.hide()
 	_put(_head_bone,FOLDED)
 
 func set_model_preview(enabled: bool) -> void:
 	# Orthographic model/animation previews can show the helmet. In normal
 	# first person its bone is culled to keep self-geometry off the camera.
 	_showcase_head = enabled
+	if is_instance_valid(_reflection_head):
+		_reflection_head.visible=_body_active and not enabled
 	if enabled:
 		for part in _marshal_arms:
 			if is_instance_valid(part):
@@ -335,6 +353,8 @@ func _hide_arm(index: int) -> void:
 		_put(id,FOLDED)
 
 func hide_for_action() -> void:
+	if is_instance_valid(_reflection_head):
+		_reflection_head.hide()
 	if is_instance_valid(_marshal):
 		_marshal.hide()
 	if is_instance_valid(_marshal_torso):
@@ -375,8 +395,12 @@ func pose(root_pose: Transform3D, velocity: Vector3, phase: float, grounded: boo
 	_chest_pose = Transform3D(Basis(Vector3.RIGHT,lerpf(0.0,.33,_duck)+.35*_slide+breath*.6),_pelvis_pose.origin+Vector3(0,.072+breath,.032-.11*_slide))
 	_put(_hips,_pelvis_pose)
 	_put(_chest,_chest_pose)
+	var helmet_pose := _chest_pose*Transform3D(Basis.IDENTITY,Vector3(0,.363,.028))
+	if is_instance_valid(_reflection_head):
+		_reflection_head.transform=helmet_pose
+		_reflection_head.visible=not _showcase_head
 	if _showcase_head:
-		_put(_head_bone,_chest_pose*Transform3D(Basis.IDENTITY,Vector3(0,.363,.028)))
+		_put(_head_bone,helmet_pose)
 	for index in _limb_roots.size():
 		var data := _limb_roots[index]
 		var side: float = float(data.side)

@@ -254,6 +254,20 @@ func _exercise_rest_timeline() -> void:
 	var origin := Vector3(Q.BED_X,Q.DECK_Y,Q.WALL_Z)
 	game.player.relocate_player(base_facility.to_global(origin+Vector3(0,.02,-1.8)))
 	game._sync_zone()
+	var skin: Node3D = game.player.first_person_rig()
+	game.player._update_lower_suit(.016)
+	check(is_instance_valid(skin._reflection_head) and skin._reflection_head.visible and skin._reflection_head.get_child_count()==3,"on-foot reflection includes the separate authored helmet")
+	check(not game.player.camera.get_cull_mask_value(skin.REFLECTION_HEAD_LAYER),"main camera excludes the reflection-only helmet")
+	var wall = pod_room._wall_mirrors
+	var mirror_panel: MeshInstance3D = wall._panels[0]
+	wall.tick(.1,mirror_panel.global_position+mirror_panel.global_basis.z*3.,true)
+	check(wall._camera.get_cull_mask_value(skin.REFLECTION_HEAD_LAYER),"wall reflection includes the helmet layer")
+	for piece: MeshInstance3D in skin._reflection_head.get_children():
+		check(piece.layers==1<<(skin.REFLECTION_HEAD_LAYER-1) and piece.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,"helmet visuals do not affect ordinary rendering or shadows")
+	skin.hide_for_action()
+	check(not skin._reflection_head.visible,"hidden on-foot body also hides reflection helmet")
+	wall.tick(.1,Vector3.ZERO,false)
+	game.player._update_lower_suit(.016)
 	check(game._can_use_crew_bunk(),"player can use the real pod from the entry side")
 	var old_clock: float = game.arena._basin_clock
 	game._begin_bunk_rest()

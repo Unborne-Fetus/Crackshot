@@ -379,6 +379,7 @@ func _ready() -> void:
 	camera.fov = base_fov
 	camera.near = 0.045
 	camera.far = 160.0
+	camera.set_cull_mask_value(LOWER_SUIT.REFLECTION_HEAD_LAYER,false)
 	camera.top_level = true
 	_head.add_child(camera)
 	camera.current = true

@@ -103,6 +103,12 @@ func _run() -> void:
 		_expect(shell.layers==1<<(ART.BIKE_BODY_LAYER-1),"rider shell can appear in the wall reflection")
 	for glass: MeshInstance3D in bike._mirrors:
 		_expect(glass.layers==1<<(ART.MOTION_LAYER-1),"glass remains on the recursion exclusion layer")
+	# A full hierarchy includes labels and lights, not just MeshInstance3D.
+	# Exercising this traversal must not log a TypedArray validation error.
+	bike._mark_bike_visuals(bike._assembly)
+	for kind: String in ["Label3D","SpotLight3D"]:
+		for visual in bike._assembly.find_children("*",kind,true,false):
+			_expect(visual.layers==1<<(ART.BIKE_BODY_LAYER-1),"non-mesh bike visuals are safely assigned to the body layer")
 	if is_instance_valid(bike._rear_camera):
 		_expect(not bike._rear_camera.get_cull_mask_value(ART.BIKE_BODY_LAYER) and not bike._rear_camera.get_cull_mask_value(ART.MOTION_LAYER),"rear capture excludes bike body and recursive glass separately")
 	_expect(bike.visible and bike._transition.stream==clips[2],"mount reveals bike and ignition plays")

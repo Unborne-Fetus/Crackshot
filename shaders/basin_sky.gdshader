@@ -186,6 +186,18 @@ void sky() {
 			float outer_belt = smoothstep(0.184, 0.192, ring_r) * (1.0 - smoothstep(0.215, 0.226, ring_r));
 			float division = smoothstep(0.174, 0.178, ring_r) * (1.0 - smoothstep(0.181, 0.187, ring_r));
 			float band = 0.24 + 0.43 * inner_belt + 0.51 * outer_belt - 0.19 * division;
+			// Irregular radial lanes and broad arcs use actual ring-plane
+			// coordinates, rather than repeating a uniform screen texture.
+			vec3 ring_x=normalize(cross(ring_normal,eye));
+			vec3 ring_y=normalize(cross(ring_normal,ring_x));
+			vec2 ring_plane=vec2(dot(ring_at,ring_x),dot(ring_at,ring_y));
+			float arc=sky_noise(ring_plane*13.0+vec2(7.1,2.8));
+			float radial_density=sky_noise(vec2(ring_r*155.0,3.7));
+			float detail=planet_detail_strength;
+			if (!AT_CUBEMAP_PASS) {
+				band*=mix(1.0,.66+.65*arc,detail);
+				band+=detail*(radial_density-.5)*.21;
+			}
 			vec3 debris_color=vec3(0.0);
 			float debris_strength=0.0;
 			band += sin(ring_r * 251.0) * 0.05 + sin(ring_r * 144.0) * 0.06;
@@ -198,15 +210,14 @@ void sky() {
 			float narrow_gap = smoothstep(.197,.198,ring_r)*(1.0-smoothstep(.200,.202,ring_r));
 			float fine_lane = cos(ring_r*1783.0+cos(ring_r*157.0)*.4);
 			band += resolved*(.115*grains+.037*fine_lane-.11*narrow_gap);
-			vec3 ring_x=normalize(cross(ring_normal,eye));
-			vec3 ring_y=normalize(cross(ring_normal,ring_x));
-			vec2 debris_uv=vec2(dot(ring_at,ring_x),dot(ring_at,ring_y))*570.0;
+			vec2 debris_uv=ring_plane*570.0;
 			vec2 debris_cell=floor(debris_uv);
 			vec2 at=fract(debris_uv)-vec2(.5);
 			float seed=sky_hash(debris_cell+18.0);
-			float grain_radius=mix(.10,.29,seed);
+			float cluster=sky_noise(ring_plane*45.0+vec2(3.8,8.4));
+			float grain_radius=mix(.075,.30,seed)*mix(.60,1.25,cluster);
 			float pebble=1.0-smoothstep(grain_radius*.55,grain_radius,length(at));
-			debris_strength=pebble*resolved*.78;
+			debris_strength=pebble*resolved*.78*smoothstep(.20,.70,cluster);
 			debris_color=mix(vec3(.34,.28,.24),vec3(.87,.95,1.0),step(.43,seed))*(.78+.42*smoothstep(-.15,.18,-at.x+at.y));
 			}
 			float shadow_depth = -dot(ring_at, planet_light);
@@ -214,7 +225,10 @@ void sky() {
 			shade *= smoothstep(0.001, 0.04, shadow_depth);
 			vec3 ice = mix(vec3(0.52, 0.67, 0.88), vec3(0.92, 0.71, 0.63), smoothstep(0.158, 0.226, ring_r));
 			ice=mix(ice,debris_color,debris_strength);
-			sky = mix(sky, ice * (1.0 - 0.55 * shade) * mix(0.67, 1.0, daylight), ring_visibility * band * 0.89);
+			if (!AT_CUBEMAP_PASS) {
+				ice=mix(ice,mix(vec3(.42,.49,.56),vec3(.97,.92,.82),arc),detail*.24);
+			}
+			sky = mix(sky, ice * (1.0 - 0.55 * shade) * mix(0.67, 1.0, daylight), ring_visibility * clamp(band,0.0,1.0) * 0.89);
 		}
 	}
 

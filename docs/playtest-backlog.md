@@ -322,3 +322,11 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 - v207 `423ee97b8ee36da4d7bb341c99cd96c5` and newer reflection reports remain open. No equipment behavior changes here.
 
 - v207 `b1e6cf1212179e3df7d3a58e2b45603e`: wall mirrors exclude layer 20, and the ridden bike previously assigned its entire visual hierarchy to that same layer. Keep glass on 20, move ridden chassis and seated body to 18, exclude both from the bike rear capture and retain the wall mirror's glass exclusion. Added layer assertions. Does not yet render a separate helmet or solve all full-rig issues; `3dd26b41bba880d6e79b95cfddd6f92b` and rear capture style `ca2af83e1d1db11d46f8ce4e5c5ba558` remain open.
+
+### Field Test 213 — map palette, irregular rings and reflection helmet
+
+- v209 `030af0c0d0d232ef602c76dc0bf685ca`: locked miniature tower color changed from red to gray, blue unchanged. Existing shared legend and regression extended.
+- v211 `970ec25a4e9a4552884c06102893beaa`: add uneven ring-plane density, irregular radial lanes, varied ice tint and localized debris clusters; optics fade retained and no physical geometry simulation. Visual confirmation pending.
+- v207 `3dd26b41bba880d6e79b95cfddd6f92b`: add reflection-only on-foot helmet from existing procedural meshes, synchronized to chest pose. Dedicated layer excluded from primary camera, included in wall mirror. Hide alongside body on alternate action/preview states. Partial fix; full imported rig and mounted helmet remain open. No gameplay changes.
+
+- Windows v212 smoke failed with TypedArray validation errors for SpotLight3D and Label3D during reflection-layer traversal. Only query the typed glass list after confirming the branch is MeshInstance3D; add non-mesh layer coverage without weakening startup error detection. Compilation/actual Windows boot pending.

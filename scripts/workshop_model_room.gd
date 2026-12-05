@@ -35,7 +35,7 @@ const MAP_ROUTE_STEP := 42.0
 const MAP_ROUTE_WIDTH := .010
 const MAP_ROUTE_CLEARANCE := .009
 const MAP_MAX_ROUTE_STEPS := 4600
-const MAP_SITE_COLORS := [Color("#9aa4b3"),Color("#d4ad75"),Color("#9b8bce"),Color("#769bb6"),Color("#e85d57"),Color("#ff444c"),Color("#4faaff")]
+const MAP_SITE_COLORS := [Color("#9aa4b3"),Color("#d4ad75"),Color("#9b8bce"),Color("#769bb6"),Color("#e85d57"),Color("#929ba2"),Color("#4faaff")]
 const MAP_SITE_LEGEND := ["OUTPOST","SETTLEMENT","ANOMALY","MERIDIAN","COMPLETED","LOCKED RELAY","OPEN RELAY"]
 const CASE_COLORS := [Color("#63c0d6"),Color("#e8a378"),Color("#88deb3"),Color("#b5b1de"),Color("#e9c486")]
 var _factory: CanvasLayer

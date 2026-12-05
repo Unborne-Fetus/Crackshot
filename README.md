@@ -4,6 +4,13 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 213 (v0.213.0)
+
+- Fix v212 Windows startup error by restricting recursive glass membership checks to MeshInstance3D before querying the typed mirror list. Retain separate body and glass layers, and add label/light coverage.
+- Make locked miniature waypoint towers gray, retaining blue unlocked towers and matching map legends.
+- Vary ring density and color in the actual planetary ring plane with irregular radial lanes and clustered optics-resolved ice flecks. Preserve existing occlusion and cubemap behavior.
+- Add an on-foot reflection-only helmet reusing the original authored meshes. Keep the normal first-person camera and preview pose unchanged; hide the helmet with the on-foot rig. Add render-layer and visibility regression checks. Mounted helmet and exact visual review remain pending.
+
 ## Field Test 212 (v0.212.0)
 
 - Give ten collectible Atrium display plaques individual silhouettes, beveled profiles, colors and abstract emblems. Match the locked outline to the earned plaque dimensions, retain the original slots and reward visibility rules, and leave equipment behavior unchanged.

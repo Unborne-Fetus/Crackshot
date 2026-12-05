@@ -733,7 +733,8 @@ func _mirror_profile(half: Vector2,z: float,depth: float=0.0) -> Mesh:
 
 func _mark_bike_visuals(branch: Node) -> void:
 	if branch is VisualInstance3D:
-		var layer := MOTION_LAYER if branch in _mirrors else BIKE_BODY_LAYER
+		var is_glass := branch is MeshInstance3D and _mirrors.has(branch as MeshInstance3D)
+		var layer := MOTION_LAYER if is_glass else BIKE_BODY_LAYER
 		(branch as VisualInstance3D).layers=1<<(layer-1)
 	for child: Node in branch.get_children():
 		_mark_bike_visuals(child)
