@@ -11,7 +11,9 @@ var live_contact := false
 var _paint: ShaderMaterial
 var _shear := Vector2.ZERO
 var _shear_velocity := Vector2.ZERO
+const DRAPE_MAX := .16
 var _gravity_sag := Vector3.ZERO
+var _grip_uv := Vector2(.5,.55)
 
 func _ready() -> void:
 	name="YellowMicrofiberCloth"
@@ -56,7 +58,7 @@ func set_contact(seconds: float,dt: float,motion: Vector2,pressure: float,gravit
 		return
 	var contact := clampf(pressure,0.,1.)
 	# Transform gravity into the cloth's own axes; contact resists penetration.
-	var sag_target := gravity_local.limit_length(1.)*.075
+	var sag_target := gravity_local.limit_length(1.)*DRAPE_MAX
 	sag_target.y *= 1.0-contact
 	if dt<=0.0 or dt>.16:
 		_shear=Vector2.ZERO
@@ -75,4 +77,7 @@ func set_contact(seconds: float,dt: float,motion: Vector2,pressure: float,gravit
 	_paint.set_shader_parameter(&"shear",_shear)
 	_paint.set_shader_parameter(&"pressure",contact)
 	_paint.set_shader_parameter(&"gravity_sag",_gravity_sag)
+	_paint.set_shader_parameter(&"grip_uv",_grip_uv)
+	# Keep the held fabric at its hand footprint; only loose corners lag.
+	_paint.set_shader_parameter(&"contact_radius",lerpf(.15,.29,contact))
 	_paint.set_shader_parameter(&"seconds",seconds)

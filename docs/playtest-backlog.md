@@ -227,3 +227,9 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 - v154 `aae29a9a`: user-requested Museum camera clip of 1,000 m; existing 400 m selection radius and forty-model budget unchanged.
 - v138 `69ba1c5d`, v144 `014660f6`, v147 `1ac84f8a`, v148 `e782b804`: expand to 47 relief faces with six additional catalog finishes on both floor and wall, including distinct metallic treatment. This is not conversion of every campaign-world surface; retain remaining scope and runtime checks.
 - v151 `ebdc6ce8`: attenuate outdoor weather synthesis by approximately 3.6 dB and raise the original score by 3 dB. No separate shoreline recording was identified; exact wave balance and perceived loudness need playtesting. No automatic report closure.
+
+### Field Test 192 — radio feedback and cloth contact
+
+- v184 `2baec533f3738fb996582ff572f6d092`: manual radio toggle plays distinct local chimes, same Master-routed speaker bus, lazy allocation. Game suspension and jukebox selection remain silent. Regression checks preserve playhead and track bag.
+- v184 `66e85c8f72bd73e4e06a3ff858b5dfa8`: .16 m maximum gravity displacement, fixed grip footprint, pressure-dependent supported area and asymmetric drape. Cosmetic deformation only; full contact solver and spray replacement remain open. Tests inspect orientation-dependent sag and pressure.
+- Web v186 Atlas fixture failure: synchronize rendered camera samples before distance assertions using normal relocate/reset. No relaxed assertions. Concurrent v191 changes preserved. Other new display reports pending; CI pending.

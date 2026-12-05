@@ -23,7 +23,8 @@ func _run() -> void:
 	var world: Node3D = game.arena.open_world
 	var at := Vector2(190.0,340.0)
 	var feet: Vector3 = world._world(at-Vector2(100,0),50.0)
-	game.player.global_position=feet
+	game.player.relocate_player(feet)
+	game.player._reset_view_samples()
 	game.playing=true
 	game.capture_confirmed=true
 	game.current_range=Arena.RangeId.WORLD
@@ -44,7 +45,8 @@ func _run() -> void:
 	_test(beam.scale.x<3.0 and beam.scale.y>=775.0 and beam.scale.y<=2100.0,"nearby beam stays slender and extends overhead")
 	_test(not beam.beyond_clip(game.player.camera.global_position,1760.0),"near beacon is inside even the performance clip")
 	var first_scale := beam.scale
-	game.player.global_position = world._world(at+Vector2(-1225.0,0),50.0)
+	game.player.relocate_player(world._world(at+Vector2(-1225.0,0),50.0))
+	game.player._reset_view_samples()
 	game._update_atlas()
 	_test(beam.visible and beam.scale.y>first_scale.y and beam.scale.x>first_scale.x,
 		"the same quad grows modestly for far navigation")
@@ -57,10 +59,12 @@ func _run() -> void:
 	game._update_atlas()
 	_test(not beam.visible,"modal Atlas does not draw the beam")
 	game.atlas.hide()
-	game.player.global_position=world._world(at+Vector2(8.0,0),floor_y)
+	game.player.relocate_player(world._world(at+Vector2(8.0,0),floor_y))
+	game.player._reset_view_samples()
 	game._update_atlas()
 	_test(not beam.visible and game.atlas.checkpoint_pin()==saved,"arrival hides the beam without removing the user's pin")
-	game.player.global_position=feet
+	game.player.relocate_player(feet)
+	game.player._reset_view_samples()
 	game._update_atlas()
 	_test(beam.visible and game._atlas_beacon==beam,"moving away restores the same beam")
 	game.atlas.restore_pin({})

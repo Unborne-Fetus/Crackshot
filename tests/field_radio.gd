@@ -106,6 +106,9 @@ func _run() -> void:
 	key(game, KEY_E)
 	key(game, KEY_E, false)
 	var pause_position := radio.get_playback_position()
+	var pause_cue: AudioStreamWAV = radio._transport_cue.stream
+	var pause_cue_count: int = radio._cue_count
+	check(pause_cue!=null and radio._transport_cue.bus==FieldRadio.SPEAKER_BUS and not pause_cue.data.is_empty(),"manual pause plays a short local receiver cue")
 	check(radio.manually_paused and radio.stream_paused and not radio.is_audible() and crackle.stream_paused
 		and not radio.suppresses_ambient_weather() and game.radio_status_label.text.begins_with("PAUSED"),
 		"keyboard E pauses song and crackle, releases weather ducking, and shows the retained title")
@@ -116,12 +119,14 @@ func _run() -> void:
 	await frames(18)
 	check(radio.manually_paused and radio.stream_paused and radio.stream==paused_track and crackle.stream_paused,
 		"returning from game pause does not override the user's radio pause")
+	check(radio._cue_count==pause_cue_count,"game suspension and return are silent transport state changes")
 	key(game, KEY_E)
 	key(game, KEY_E, false)
 	await create_timer(.10).timeout
 	check(radio.is_audible() and crackle.playing and not crackle.stream_paused and radio.stream==paused_track
 		and radio.track_index==paused_index and radio._track_bag==same_bag
 		and radio.get_playback_position()>=pause_position-.05,"E resumes the same track and position without consuming a shuffled pick")
+	check(radio._cue_count==pause_cue_count+1 and radio._transport_cue.stream!=pause_cue,"manual resume plays a distinct receiver cue")
 	game.volume_slider.value = 0
 	check(AudioServer.is_bus_mute(AudioServer.get_bus_index(&"Master")),"Master mute still governs radio")
 	game.volume_slider.value = 35

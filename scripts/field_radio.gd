@@ -23,6 +23,9 @@ var _station_rng := RandomNumberGenerator.new()
 var _suspended := false
 var _load_ticket := 0
 var _crackle: AudioStreamPlayer
+var _transport_cue: AudioStreamPlayer
+var _cue_count := 0
+var _cue_waves: Array[AudioStreamWAV] = []
 
 func _ready() -> void:
 	_station_rng.randomize()
@@ -95,6 +98,8 @@ func toggle_station() -> void:
 	if tuned:
 		manually_paused = not manually_paused
 		_sync_transport()
+		if not _suspended:
+			_play_transport_cue(manually_paused)
 		return
 	tuned = true
 	manually_paused = false
@@ -102,10 +107,46 @@ func toggle_station() -> void:
 	_advance_shuffle()
 	_sync_transport()
 
+func _play_transport_cue(paused: bool) -> void:
+	if not is_instance_valid(_transport_cue):
+		_transport_cue=AudioStreamPlayer.new()
+		_transport_cue.name="TransportCue"
+		_transport_cue.bus=SPEAKER_BUS
+		_transport_cue.volume_db=-18.0
+		_transport_cue.playback_type=AudioServer.PLAYBACK_TYPE_STREAM
+		add_child(_transport_cue)
+		_cue_waves=[_make_transport_cue(true),_make_transport_cue(false)]
+	_transport_cue.stop()
+	_transport_cue.stream=_cue_waves[0 if paused else 1]
+	_transport_cue.play()
+	_cue_count+=1
+
+static func _make_transport_cue(paused: bool) -> AudioStreamWAV:
+	# Short, distinct original receiver chimes; no recording or music loaded.
+	var samples := roundi(CRACKLE_RATE*.12)
+	var bytes := PackedByteArray()
+	bytes.resize(samples*2)
+	for i in samples:
+		var t := float(i)/CRACKLE_RATE
+		var envelope := smoothstep(0.0,.008,t)*(1.0-smoothstep(.055,.12,t))
+		var hz := (740.0 if paused else 410.0) if t<.045 else (410.0 if paused else 740.0)
+		var note_time := t if t<.045 else t-.045
+		var attack := smoothstep(0.0,.004,note_time)
+		var edge := 1.0-smoothstep(.037,.045,note_time) if t<.045 else 1.0
+		var tone := sin(TAU*hz*note_time)+.12*sin(TAU*hz*2.0*note_time)
+		bytes.encode_s16(i*2,roundi(32767.0*tone*.38*envelope*attack*edge))
+	var wav := AudioStreamWAV.new()
+	wav.format=AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate=CRACKLE_RATE
+	wav.data=bytes
+	return wav
+
 func set_suspended(value: bool) -> void:
 	if value == _suspended:
 		return
 	_suspended = value
+	if value and is_instance_valid(_transport_cue):
+		_transport_cue.stop()
 	if tuned:
 		_sync_transport()
 
@@ -153,6 +194,8 @@ func stop_station() -> void:
 	if is_instance_valid(_crackle):
 		_crackle.stop()
 		_crackle.stream_paused = false
+	if is_instance_valid(_transport_cue):
+		_transport_cue.stop()
 	station_changed.emit()
 
 func _next_track() -> void:

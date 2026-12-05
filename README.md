@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 192 (v0.192.0)
+
+- Add distinct short original pause and resume receiver cues to the manual radio toggle. Preserve the recording, playhead, shuffle, mixer path and silent game suspension. Lazily create cue resources and stop any cue on suspension or station clear.
+- Increase cloth drape, anchor its hand footprint and expand the supported area under pressure. Preserve contact-plane clamping and tangential sag. This remains a contact-aware visual deformation, not a full cloth simulator.
+- Synchronize camera interpolation samples when relocating the Atlas beacon fixture, retaining the near/far distance assertions.
+
 ## Field Test 191 (v0.191.0)
 
 - Increase Model Museum camera clipping to 1,000 m; retain 400 m same-floor detail range, 40 live specimens and progressive loading.
