@@ -5,6 +5,10 @@ extends RefCounted
 const LABELS := [&"CopperNeedles",&"VesperFans",&"ChalksporeWands",&"SilverwakeLeaves",&"MulberryCrowns"]
 const PROVINCE_CENTER := Vector2(302.,5049.)
 const PATCH := Rect2(Vector2(232.,4979.),Vector2(140.,140.))
+# The archived barren-ground report was recorded at (310.56,5212.20),
+# outside the original meadow. A separate lobe leaves the original intact.
+const SOUTH_CENTER := Vector2(311.,5212.)
+const SOUTH_PATCH := Rect2(Vector2(251.,5152.),Vector2(120.,120.))
 const STEP := 2.35
 const TILE_CAP := 920
 const WIDTH := [1.36,1.22,1.08,1.30,1.41]
@@ -13,7 +17,21 @@ const STEM := [Color("#855642"),Color("#654257"),Color("#78644e"),Color("#456269
 const TIP := [Color("#c79371"),Color("#b06a9c"),Color("#d1ba8d"),Color("#87a9a8"),Color("#a86278")]
 const BLOOM := [Color("#d5a25d"),Color("#f6a7b2"),Color("#e9d4aa"),Color("#a9ccc6"),Color("#dc8c8d")]
 
+static func contains(p: Vector2) -> bool:
+	return PATCH.has_point(p) or SOUTH_PATCH.has_point(p)
+
+static func intersects(tile: Rect2) -> bool:
+	return PATCH.intersects(tile) or SOUTH_PATCH.intersects(tile)
+
 static func coverage(p: Vector2) -> float:
+	if SOUTH_PATCH.has_point(p):
+		var v := p-SOUTH_CENTER
+		var lobe := (Vector2(v.x+.18*v.y,v.y)/Vector2(51.,53.)).length()
+		var wing := ((v-Vector2(23.,-19.))/Vector2(31.,27.)).length()
+		var ripple := .075*sin(v.x*.24+v.y*.19)+.04*cos(v.y*.29)
+		return 1.-smoothstep(.74,1.02,minf(lobe,wing)+ripple)
+	if not PATCH.has_point(p):
+		return 0.0
 	var q := p-PROVINCE_CENTER
 	# Tilting two lobes gives the margin a sprawling field edge rather than
 	# one perfect ellipse. The low-amplitude wobble carves small openings.
@@ -24,7 +42,7 @@ static func coverage(p: Vector2) -> float:
 
 static func sample(tile: Rect2, clear: Callable, height_at: Callable, waterline: float) -> Array:
 	var out: Array = [[],[],[],[],[]]
-	var bounds := PATCH.intersection(tile)
+	var bounds := PATCH.merge(SOUTH_PATCH).intersection(tile)
 	if bounds.get_area()<=0.0:
 		return out
 	var begin := Vector2i(floor(bounds.position/STEP))
@@ -36,7 +54,7 @@ static func sample(tile: Rect2, clear: Callable, height_at: Callable, waterline:
 			var seed := hash(cell)
 			var nudge := Vector2(_fraction(seed,19),_fraction(seed,41))*.78+Vector2.ONE*.11
 			var p := (Vector2(cell)+nudge)*STEP
-			if not bounds.has_point(p):
+			if not bounds.has_point(p) or not contains(p):
 				continue
 			var strength := coverage(p)
 			if strength<.12 or _fraction(seed,58)>.86*strength+.12 or not clear.call(p,9.5):

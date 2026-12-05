@@ -82,6 +82,36 @@ func _meadow_placement(world: RecordWorld) -> bool:
 			actual_count+=live_count
 	if MOSAIC.sample(Rect2(MOSAIC.PATCH.end+Vector2.ONE,half),clear,level,0.0).any(func(batch): return not batch.is_empty()):
 		ok=false
+	# Sample the recorded report's separate southern meadow with the real
+	# tile partition, not merely a synthetic flat rectangle.
+	var south_seen := {}
+	var south_kinds := {}
+	var south_count := 0
+	var start: Vector2i = world._cell(MOSAIC.SOUTH_PATCH.position)
+	var end: Vector2i = world._cell(MOSAIC.SOUTH_PATCH.end-Vector2.ONE*.01)
+	for tx in range(start.x,end.x+1):
+		for ty in range(start.y,end.y+1):
+			var key := Vector2i(tx,ty)
+			var tile := Rect2(world._origin(key),world._cell_extent(key))
+			var live: Array = MOSAIC.sample(tile,world._growth_clearance,world._rendered_height,world.WATER_LEVEL)
+			var tile_total := 0
+			for kind in live.size():
+				for record: Array in live[kind]:
+					tile_total+=1
+					var pose: Transform3D = record[1]
+					var point := tile.position+Vector2(pose.origin.x,-pose.origin.z)
+					if not MOSAIC.SOUTH_PATCH.has_point(point):
+						continue
+					if south_seen.has(point) or not tile.has_point(point) or not world._growth_clearance(point,9.5) or not is_equal_approx(pose.origin.y,world._rendered_height(point)-.025):
+						ok=false
+					south_seen[point]=true
+					south_kinds[kind]=true
+					south_count+=1
+			if tile_total>MOSAIC.TILE_CAP:
+				ok=false
+	if south_count<100 or south_kinds.size()!=5:
+		ok=false
+	print("BASIN SOUTH MEADOW: ",south_count," real terrain placements, ",south_kinds.size()," species")
 	if count<800 or kinds.size()!=5 or actual_count<=0:
 		ok=false
 	print("BASIN MEADOW PLACEMENT: ",count," controlled placements, ",kinds.size()," species; ",actual_count," real terrain placements, ",actual_kinds.size()," species")

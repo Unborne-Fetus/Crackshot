@@ -2250,7 +2250,7 @@ func _ground_color(p: Vector2, h: float, key: Vector2i, _near: bool=true) -> Col
 	var route_distance := _trail_distance(p,key)
 	var shoulder := 1.0-smoothstep(3.6,13.0,route_distance)
 	color = color.lerp(Color("#84796c"), shoulder*.28*(1.0-water_strength))
-	if MeridianMosaic.PATCH.has_point(p) and h>WATER_LEVEL+1.08 and route_distance>9.5:
+	if MeridianMosaic.contains(p) and h>WATER_LEVEL+1.08 and route_distance>9.5:
 		# A dry litter bed under the mesh plants keeps long views coherent and
 		# still lets the original soil show through. Neutral shoulder is intact.
 		var rooted := MeridianMosaic.coverage(p)*smoothstep(9.5,19.0,route_distance)
@@ -3377,7 +3377,7 @@ func _style_ground_foliage(batch: MultiMeshInstance3D) -> void:
 
 func _meridian_meadow(holder: Node3D, p: Vector2, extent: Vector2) -> void:
 	var tile := Rect2(p,extent)
-	if not MeridianMosaic.PATCH.intersects(tile):
+	if not MeridianMosaic.intersects(tile):
 		return
 	var forms := MeridianMosaic.sample(tile,_growth_clearance,_rendered_height,WATER_LEVEL)
 	if _meridian_mosaic_meshes.is_empty():
@@ -3428,7 +3428,7 @@ func _field_cover(holder: Node3D,key: Vector2i, origin: Vector2, extent: Vector2
 		var mottled := _noise.get_noise_2d(cover_at.x*.31+91.0,cover_at.y*.31-180.0)
 		if scatter.randf() > .57 + lift*.18 + smoothstep(-.35,.33,mottled)*.23:
 			continue
-		if MeridianMosaic.PATCH.has_point(cover_at) and MeridianMosaic.coverage(cover_at)>.35:
+		if MeridianMosaic.contains(cover_at) and MeridianMosaic.coverage(cover_at)>.35:
 			continue
 		if _cell(cover_at)!=key or not _growth_clearance(cover_at,12.0):
 			continue
@@ -3584,7 +3584,7 @@ func _foliage(holder: Node3D,key: Vector2i,p: Vector2) -> void:
 		var q := p+Vector2(extra_rng.randf(),extra_rng.randf())*extent
 		if _cell(q)!=key or q.distance_squared_to(stone_q)<144.0:
 			continue
-		if MeridianMosaic.PATCH.has_point(q) and MeridianMosaic.coverage(q)>.35:
+		if MeridianMosaic.contains(q) and MeridianMosaic.coverage(q)>.35:
 			continue
 		if _noise.get_noise_2d(q.x*.27+73.0,q.y*.27-26.0)<-.32 or not _growth_clearance(q,20.0):
 			continue

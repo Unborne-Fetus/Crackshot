@@ -487,3 +487,8 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 
 - Follow-up to `113229a519298157f6489406fa512e1c` and `2438db340fc5a3113eff349423558b81`. Add focused meadow placement regression coverage: deterministic samples, five species, four adjoining sample areas, no duplicate plants, tile bounds and density cap, quality ordering, valid transforms, rejection of blocked/steep/submerged/outside areas and real terrain clearance and height alignment. Preserve existing placement and rendering behavior; runtime validation pending.
 - v251 Windows and web workflows succeeded, with Windows release and web deployment. No visual claims for meadow until the new sampling test runs.
+
+### Field Test 253 — southern meadow coverage
+
+- Follow-up to `113229a519298157f6489406fa512e1c`. Extend the Meridian meadow to a separate southern planting area near the archived barren-ground report. Reuse five closed-mesh species, existing seeded sampling, shared render batches and per-tile cap; keep road, site, submerged and steep-terrain exclusions. Apply the existing ground-litter tint only inside planted regions. Add real-tile placement and species-count checks for the new patch; runtime and visual verification pending.
+- v252 Windows flora regression measured 1,429 actual terrain placements, all five species in the original patch. The archived report coordinate was outside its bounds. No claim of the new placement count before testing.
