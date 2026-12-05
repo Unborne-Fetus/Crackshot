@@ -414,7 +414,7 @@ func _browser_startup(stage: String) -> void:
 func _sync_zone() -> void:
 	var at: Vector3 = player.global_position
 	var next_zone: int = arena.zone_at(at)
-	var outdoor_light := next_zone in [ARENA.RangeId.EXTERIOR,ARENA.RangeId.WORLD,ARENA.RangeId.RACETRACK]
+	var outdoor_light: bool = next_zone in [ARENA.RangeId.EXTERIOR,ARENA.RangeId.WORLD,ARENA.RangeId.RACETRACK] and not arena.open_world.command_arena_active()
 	arena.set_outdoor_view(outdoor_light,true,arena.surface_portal_light_mix(at,next_zone))
 	arena.update_carrier_shadow_receiver(at)
 	if next_zone == current_range:
@@ -928,6 +928,9 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed(&"reward_use") and not event.is_echo() and not wheel_open and not atlas.visible:
+		if arena.open_world.command_arena_active() and reward_mode in [&"motorcycle",&"glider"]:
+			get_viewport().set_input_as_handled()
+			return
 		if reward_mode==&"" and not player.motorcycle_active:
 			_polish_held = true
 			get_viewport().set_input_as_handled()
@@ -956,6 +959,9 @@ func _input(event: InputEvent) -> void:
 				return
 			if _at_lift_station() and arena.open_world.base.call_racetrack_lift(player):
 				_prepare_relocation()
+				get_viewport().set_input_as_handled()
+				return
+			if current_range==ARENA.RangeId.WORLD and _use_command_lift():
 				get_viewport().set_input_as_handled()
 				return
 			if current_range==ARENA.RangeId.WORLD and arena.open_world.try_survey(player.global_position):
@@ -1080,9 +1086,7 @@ func _rifle_fov() -> float:
 	return rad_to_deg(2.0*atan(tan(deg_to_rad(player.base_fov*0.5))/float(RIFLE_ZOOM[rifle_zoom_index])))
 
 func _paint_boss_bar() -> void:
-	var commander: CharacterBody3D = waypoint_towers.commander_in_combat(player.global_position)
-	if not is_instance_valid(commander):
-		commander = arena.open_world.commander_in_combat(player.global_position)
+	var commander: CharacterBody3D = arena.open_world.commander_in_combat(player.global_position)
 	if not playing or not current_range in [ARENA.RangeId.WORLD,ARENA.RangeId.EXTERIOR] or not is_instance_valid(commander) or not commander.call(&"commander_engaged") or atlas.visible:
 		boss_panel.hide()
 		return
@@ -2025,8 +2029,32 @@ func _waypoint_unlocked(id: StringName) -> void:
 	_update_score()
 	_save_campaign(false)
 
+func _use_command_lift() -> bool:
+	if not player.active or player.motorcycle_active or arsenal.is_melee_active():
+		return false
+	var world = arena.open_world
+	var returning: bool = world.command_arena_active()
+	var outside: Vector3 = player.global_position
+	var landing: Vector3 = world.command_lift_target(outside)
+	if not landing.is_finite() and not returning and not player.is_ladder_climbing:
+		landing = waypoint_towers.command_lift_target(outside)
+	if not landing.is_finite():
+		return false
+	_prepare_relocation()
+	player.relocate_player(landing)
+	if not returning:
+		world.update_view(landing,true)
+	_last_saveable_spawn = landing if returning else outside
+	_sync_zone()
+	_update_score()
+	return true
+
 func _atlas_travel(id: StringName) -> void:
 	if not playing or dead or not atlas.visible or atlas.travel_loading or wheel_open or arsenal.is_melee_active() or _lift_in_transit():
+		return
+	if arena.open_world.command_arena_active():
+		atlas.travel_blocked_hint = "RETURN TO THE COMMAND LIFT FIRST"
+		atlas.queue_redraw()
 		return
 	if current_range==ARENA.RangeId.TUTORIAL:
 		var remaining: int = arena.tutorial_dummies_remaining()
@@ -2174,7 +2202,7 @@ func _load_campaign_player() -> bool:
 	return true
 
 func _tick_autosave(delta: float) -> void:
-	if not playing or not capture_confirmed or dead or _clearing_save or _lift_in_transit():
+	if not playing or not capture_confirmed or dead or _clearing_save or _lift_in_transit() or arena.open_world.command_arena_active():
 		return
 	_autosave_elapsed = minf(AUTOSAVE_INTERVAL,_autosave_elapsed+delta)
 	if not player.is_on_floor() or player.is_swimming or player.global_position.y<-4.0 or arsenal.is_melee_active():
@@ -2199,7 +2227,7 @@ func _save_campaign(manual: bool) -> bool:
 	var world = arena.open_world
 	var checkpoint: Vector3 = _last_saveable_spawn if _last_saveable_spawn.is_finite() else world.spawn_at_base()
 	var bosses: Dictionary = world._commander_hp.duplicate()
-	if is_instance_valid(world._commander) and world._commander.enabled:
+	if not world.command_arena_active() and is_instance_valid(world._commander) and world._commander.enabled:
 		bosses[world._commander_site] = world._commander.health
 	var data := {
 		"atlas_pin":atlas.checkpoint_pin() if is_instance_valid(atlas) else {},
@@ -2262,14 +2290,19 @@ func _update_score() -> void:
 	if current_range == ARENA.RangeId.WORLD:
 		var site_name: String = arena.open_world.current_site_title()
 		var relay: String = arena.open_world.survey_at(player.global_position)
+		var command: String = arena.open_world.command_lift_prompt(player.global_position)
 		var status := threats if not nearby_bots.is_empty() and site_name != "MERIDIAN EXCHANGE" else "40 SQ MI"
 		if not relay.is_empty():
 			status = relay
+		if command.is_empty() and not player.is_ladder_climbing and waypoint_towers.command_lift_id(player.global_position)!=&"":
+			command = "X  /  TAKE SUMMIT COMMAND LIFT"
+		if not command.is_empty():
+			status = command
 		if _world_message_time>0.0:
 			status = _world_message
 		else:
 			var relay_id: StringName = waypoint_towers.nearest_locked(player.global_position)
-			if relay_id!=&"":
+			if relay_id!=&"" and command.is_empty():
 				status = "RELAY LOCKED / DEFEAT SUMMIT COMMANDER"
 		var controls := "M  /  ATLAS"
 		if not commander_rewards.is_empty():
@@ -2626,6 +2659,7 @@ func _prepare_relocation() -> void:
 	_set_aim(false)
 
 func _deploy_base(restock: bool) -> void:
+	arena.open_world.close_command_arena()
 	_prepare_relocation()
 	if restock:
 		arsenal.reset_arsenal()

@@ -50,6 +50,17 @@ var _ghostlight_close_impacts := 0
 var _ward_visual: MeshInstance3D
 var _events: Array[Dictionary] = []
 var _glow: StandardMaterial3D
+var _arena_floor := INF
+var _arena_stage := 0
+var _arena_recovery := 0.0
+
+func set_arena_combat(deck_y: float) -> void:
+	_arena_floor = deck_y
+	max_health *= 1.25
+	health = max_health
+	attack_range = 72.0
+	pursuit_speed = 8.5
+
 
 func configure_commander(profile: int) -> void:
 	_profile = clampi(profile,0,PROFILES.size()-1)
@@ -133,10 +144,10 @@ func _fit_shape(hit: CollisionShape3D,pose: Transform3D) -> void:
 	super._fit_shape(hit,Transform3D(pose.basis,pose.origin*_boss_size))
 
 func commander_engaged() -> bool:
-	return enabled and active and visible and (is_pursuing() or _boss_hud_hold>0.0)
+	return enabled and active and visible and (is_finite(_arena_floor) or is_pursuing() or _boss_hud_hold>0.0)
 
 func can_be_finished() -> bool:
-	return enabled and health<=max_health*0.15
+	return enabled and health<=max_health*0.15 and (not is_finite(_arena_floor) or (_arena_stage==2 and _ward<=0.0))
 
 func reset_enemy() -> void:
 	_clear_patterns()
@@ -146,6 +157,8 @@ func reset_enemy() -> void:
 	_boss_hud_hold = 0.0
 	_ghostlight_ward_used = false
 	_ghostlight_close_impacts = 0
+	_arena_stage = 0
+	_arena_recovery = 0.0
 	attack_repeat_delay = _attack_interval()
 
 # Fitted armor catches a substantial part of every shotgun pellet. Head hits
@@ -169,10 +182,22 @@ func take_damage(amount: float) -> void:
 	if enabled and amount>0.0:
 		_boss_hud_hold = 10.0
 	var applied := amount*(WARD_DAMAGE_FACTOR if _ward>0.0 else 1.0)
+	if is_finite(_arena_floor) and enabled and _arena_stage<2:
+		var threshold := max_health*(.70 if _arena_stage==0 else .33)
+		if health>=threshold and health-applied<=threshold:
+			if _ward>0.0:
+				# Consolidate pellet volleys during the transition without letting
+				# one burst suppress the next phase or the previous tell.
+				applied = maxf(0.0,health-threshold)
+			elif _begin_arena_break():
+				applied = maxf(0.0,health-threshold)
+	if is_finite(_arena_floor) and _arena_stage>0 and _ward>0.0 and _arena_recovery>0.0:
+		var guard_floor := max_health*(.66 if _arena_stage==1 else .29)
+		applied = minf(applied,maxf(0.0,health-guard_floor))
 	var halfway := max_health*0.5
 	# Preserve the first half of the fight, and don't keep a distant player
 	# waiting on a ward that can't deliver an attack from that far away.
-	if _profile==GHOSTLIGHT_PROFILE and not _ghostlight_ward_used and enabled and active and visible \
+	if not is_finite(_arena_floor) and _profile==GHOSTLIGHT_PROFILE and not _ghostlight_ward_used and enabled and active and visible \
 			and health>halfway and health-applied<=halfway and _valid_target() \
 			and global_position.distance_squared_to(player.global_position)<=attack_range*attack_range \
 			and _begin_ghostlight_ward():
@@ -180,6 +205,28 @@ func take_damage(amount: float) -> void:
 	super.take_damage(applied)
 	if not enabled:
 		_clear_patterns()
+
+func _begin_arena_break() -> bool:
+	if not _valid_target():
+		return false
+	var feet := player.global_position
+	feet.y = _arena_floor+.1
+	var before := _events.size()
+	_queue_zone(feet,1.0,5.5 if _arena_stage==0 else 6.4,36.0 if _arena_stage==0 else 44.0,"zone")
+	if _events.size()==before:
+		return false
+	var pulse: Dictionary = _events.pop_back()
+	_clear_patterns()
+	_events.append(pulse)
+	_arena_stage += 1
+	_ward = 1.0
+	_arena_recovery = 2.50
+	_ward_visual.show()
+	_cancel_fire_tell()
+	cooldown = maxf(cooldown,_arena_recovery)
+	commander_telegraph = "ARMOR BREAK / CLEAR THE RING" if _arena_stage==1 else "LAST STAND / CLEAR THE RING"
+	attack_repeat_delay = _attack_interval()*(.87 if _arena_stage==1 else .74)
+	return true
 
 func _begin_ghostlight_ward() -> bool:
 	var before := _events.size()
@@ -243,6 +290,7 @@ func _physics_process(delta: float) -> void:
 		return
 	_boss_hud_hold = maxf(0.0,_boss_hud_hold-delta)
 	_ward = maxf(0.0,_ward-delta)
+	_arena_recovery = maxf(0.0,_arena_recovery-delta)
 	_ward_visual.visible = _ward>0.0
 	if _ward>0.0:
 		_ward_visual.rotate_y(delta*1.4)
@@ -263,13 +311,13 @@ func _physics_process(delta: float) -> void:
 			var size := float(wave.radius)*(0.86+0.14*sin((1.0-ratio)*PI))
 			marker.scale = Vector3(size,1,size)
 	if _events.is_empty():
-		commander_telegraph = "AEGIS ACTIVE" if _ward>0.0 else ""
+		commander_telegraph = "AEGIS ACTIVE" if _ward>0.0 else ("EXPOSED / ATTACK NOW" if _arena_recovery>0.0 else "")
 
 func _valid_target() -> bool:
 	return is_instance_valid(player) and player.get(&"active")==true and player.has_method(&"take_damage") and (not ("health" in player) or float(player.get(&"health"))>0.0)
 
 func _shoot(destination: Vector3) -> void:
-	if not _valid_target() or not _events.is_empty():
+	if not _valid_target() or not _events.is_empty() or _arena_recovery>0.0:
 		return
 	_sequence += 1
 	_boss_hud_hold = 10.0
@@ -323,6 +371,12 @@ func _shoot(destination: Vector3) -> void:
 			commander_telegraph = "RIFT SLIPSTEP"
 			_queue_line(start,destination,.28,15.0,.54)
 			_queue_zone(global_position+across*(4.4 if _sequence%2==0 else -4.4),.62,2.8,27.0,"blink")
+
+	if is_finite(_arena_floor) and _arena_stage>0 and _events.size()<5:
+		# A delayed location snapshot punishes staying still, not the act of
+		# dodging: the marker stays put and the floor cover still blocks it.
+		feet.y = _arena_floor+.1
+		_queue_zone(feet,.92 if _arena_stage==1 else .79,2.9 if _arena_stage==1 else 3.45,24.0 if _arena_stage==1 else 29.0,"zone")
 
 func _make_ring(holder: Node3D,inner: float,outer: float,tint: Color) -> MeshInstance3D:
 	var mark := MeshInstance3D.new()

@@ -83,11 +83,11 @@ func _run() -> void:
 	var added_id := &"basin_relay_25"
 	var added_apron := towers._access_point(towers._items[added_id])
 	towers.update_view(added_apron,true)
-	_check(towers._live.has(added_id) and towers._bosses.has(added_id) and towers._live.size()<=3,
-		"only the nearby added towers stream in, each with a summit commander")
-	var added_boss: Node3D = towers._bosses[added_id]
-	_check(not added_boss.active and added_boss.global_position.y>added_apron.y+50.0,
-		"new tower commander sits dormant on the summit")
+	_check(towers._live.has(added_id) and towers._live.size()<=3,
+		"only nearby added towers stream in")
+	var added_lift: Vector3 = towers._challenge_point(towers._items[added_id])
+	_check(added_lift.y>added_apron.y+50.0 and towers.command_lift_id(added_lift)==added_id
+		and not world.command_arena_active(),"new tower lift waits on the summit without spawning a guard")
 	var id := &"basin_relay_23"
 	var rec: Dictionary = towers._items[id]
 	var c := towers._center(rec)
@@ -99,8 +99,8 @@ func _run() -> void:
 	root.add_child(p)
 	p.global_position = c+Vector3(-3.02,.28,11.42)
 	await _ticks(12)
-	towers._bosses[id].take_damage(10000.0)
-	_check(claimed.is_empty() and towers._bosses[id].enabled,"shooting commander from the tower base does not unlock")
+	_check(claimed.is_empty() and not towers.command_lift_target(apron).is_finite(),
+		"no command arena access at the tower base")
 	var hub: StaticBody3D = towers._live[id]
 	var ladder := hub.get_node("RelayLadder") as Marker3D
 	_check(not hub.has_node("Ramp0") and hub.has_node("ServiceFloor_29") and hub.has_node("LadderRest_25"),
@@ -123,11 +123,18 @@ func _run() -> void:
 	_check(mounted and positive_motion,"physical forward input mounts ladder and reports upward movement")
 	_check(p.is_on_floor() and p.global_position.y>=c.y+summit-.3 and p.global_position.z<c.z+9.0,
 		"actual player climbed 30 floors and crested a solid summit: %s"%str(p.global_position-c))
-	var boss = towers._bosses[id]
-	_check(boss.active and boss.is_commander,"roof spawns and activates a recognized commander")
+	var crest: Vector3 = p.global_position
+	p.relocate_player(towers._challenge_point(rec))
+	var landing := towers.command_lift_target(p.global_position)
+	_check(landing.is_finite() and world.command_arena_active(),"roof command lift opens its isolated fight")
+	var boss = world._commander
+	_check(is_instance_valid(boss) and boss.is_commander,"summit challenge spawns a recognized commander")
+	# Real damage/phase progression is exercised in waypoint_combat.gd.
 	boss.take_damage(10000.0)
 	await _ticks(3)
-	_check(claimed==[id] and towers.unlocked_ids()==[id],"only the summit commander unlocks and publishes one stable ID")
+	_check(claimed==[id] and towers.unlocked_ids()==[id],"only clearing the summit challenge claims the stable ID")
+	_check(world.command_lift_target(landing).is_finite(),"summit lift has a return route")
+	p.relocate_player(crest)
 	Input.action_press(&"move_back")
 	var negative_motion := false
 	for tick in 950:
@@ -149,6 +156,6 @@ func _run() -> void:
 	towers.update_view(c+Vector3(1000,0,0),true)
 	await _ticks(5)
 	towers.update_view(apron,true)
-	_check(not towers._bosses.has(id) and towers.unlocked_ids()==[id],"loading unlock suppresses defeated boss in rebuilt tower")
+	_check(towers.command_lift_id(towers._challenge_point(rec))==&"" and towers.unlocked_ids()==[id],"loading unlock suppresses defeated boss in rebuilt tower")
 	print("CRACKSHOT WAYPOINT TOWERS %s"%("PASS" if failures==0 else "FAIL"))
 	quit(0 if failures==0 else 1)

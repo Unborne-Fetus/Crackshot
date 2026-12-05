@@ -21,28 +21,38 @@ func _run() -> void:
 	var drops := {}
 	world.commander_down.connect(func(title:String,id:StringName): drops[id] = title)
 	for site: int in WORLD.FORT_IDS:
-		var map_at: Vector2 = WORLD.POIS[site][1]+Vector2(0,-25)
+		var map_at: Vector2 = WORLD.POIS[site][1]
 		var key: Vector2i = world._cell(map_at)
 		world._ensure_chunk(key)
 		world._set_collision(key,true)
 		await physics_frame
-		var at: Vector3 = world._world(map_at,world._rendered_height(map_at))
-		world._stream_commander(at)
+		var at: Vector3 = world.command_lift_position(site)
+		var obstruction := PhysicsRayQueryParameters3D.create(at+Vector3.UP*.18,at+Vector3.UP*2,1)
+		obstruction.hit_from_inside = true
+		expect(world.get_world_3d().direct_space_state.intersect_ray(obstruction).is_empty(),
+			"command lift approach has standing clearance at %s"%WORLD.POIS[site][0])
+		expect(not is_instance_valid(world._commander),"no commander on the public street")
+		var landing: Vector3 = world.command_lift_target(at)
+		expect(landing.is_finite() and landing.y>at.y+600.0,"lift reaches sealed room at %s"%WORLD.POIS[site][0])
 		var boss: CharacterBody3D = world._commander
 		expect(is_instance_valid(boss),"commander spawned at %d"%site)
 		if is_instance_valid(boss):
-			expect(boss.max_health>=1600.0 and boss.find_child("CommanderCrown",true,false)!=null,"armored commander has a distinct rank and health")
-			var ray := PhysicsRayQueryParameters3D.create(at+Vector3.UP*0.18,at+Vector3.UP*2.0,1,[boss.get_rid()])
-			ray.hit_from_inside = true
-			expect(world.get_world_3d().direct_space_state.intersect_ray(ray).is_empty(),"commander space is playable at %s"%WORLD.POIS[site][0])
-			world._stream_commander(at+Vector3.RIGHT)
-			expect(world._commander==boss,"repeated streaming doesn't spawn another")
-			boss.take_damage(31.0)
-			world._stream_commander(Vector3(0,2,0))
+			expect(boss.max_health>=2010.0 and boss.find_child("CommanderCrown",true,false)!=null,"armored commander has a distinct rank and health")
+			world.update_view(landing,true)
 			await physics_frame
-			world._stream_commander(at)
+			var ray := PhysicsRayQueryParameters3D.create(landing+Vector3.UP*2.0,landing-Vector3.UP,1,[boss.get_rid()])
+			var floor_hit := world.get_world_3d().direct_space_state.intersect_ray(ray)
+			expect(not floor_hit.is_empty() and is_equal_approx(floor_hit.position.y,world.CommandArena.DECK_Y),"solid landing at %s"%WORLD.POIS[site][0])
+			ray = PhysicsRayQueryParameters3D.create(landing+Vector3.UP,landing+Vector3(0,1,10),1,[boss.get_rid()])
+			expect(not world.get_world_3d().direct_space_state.intersect_ray(ray).is_empty(),"sealed perimeter at %s"%WORLD.POIS[site][0])
+			expect(world.enemies.filter(func(e): return e.active)==[boss],"only commander active in arena")
+			expect(not world.command_lift_target(boss.global_position).is_finite(),"return is only available at the lift")
+			boss.take_damage(31.0)
+			expect(world.command_lift_target(landing).distance_to(at)<2.0,"retreat returns to the original plaza")
+			await physics_frame
+			landing = world.command_lift_target(at)
 			boss = world._commander
-			expect(is_instance_valid(boss) and is_equal_approx(boss.health,boss.max_health-31.0),"wounds persist when the commander streams out")
+			expect(is_instance_valid(boss) and is_equal_approx(boss.health,boss.max_health),"a fresh attempt resets health")
 			if is_instance_valid(boss):
 				boss.take_damage(boss.max_health+10.0)
 			if site==WORLD.GHOSTLIGHT_SITE:
@@ -51,10 +61,9 @@ func _run() -> void:
 			elif site==WORLD.LACUNA_SITE:
 				expect(drops.get(&"impulse","")=="Impulse Boots" and not drops.has(&"motorcycle"),
 					"Lacuna Reaver unlocks Impulse Boots, not the motorcycle")
-			world._stream_commander(Vector3(0,2,0))
+			world.command_lift_target(landing)
 			await physics_frame
-			world._stream_commander(at)
-			expect(not is_instance_valid(world._commander),"defeated commander never respawns from streaming")
+			expect(not world.command_lift_target(at).is_finite() and not is_instance_valid(world._commander),"defeated commander never respawns")
 		world._forget_chunk(key)
 		await physics_frame
 	expect(drops.size()==11 and drops.has(&"minigun") and drops.has(&"rocket") and drops.has(&"grapple") and drops.has(&"motorcycle") and drops.has(&"glider"),"eleven unique reward grants")
@@ -71,8 +80,9 @@ func _run() -> void:
 	actor.free()
 	world.free()
 	_test_reward_swap()
+	await _test_player_uses_command_lift()
 	if failures==0:
-		print("CRACKSHOT COMMANDER PASS: all eleven unique commanders and rewards, wound persistence, and no streamed respawns")
+		print("CRACKSHOT COMMANDER PASS: all eleven isolated arenas and unique rewards, safe retreat and no defeated respawns")
 	quit(0 if failures==0 else 1)
 
 
@@ -114,6 +124,45 @@ func _test_reward_swap() -> void:
 		"campaign-only recovery fixture written")
 	game = _make_game()
 	expect(game.commander_rewards.has(&"motorcycle"),"campaign defeat restores the new reward even if config is missing")
+	game.free()
+	for path: String in [REWARD_FIXTURE,CAMPAIGN_FIXTURE,CAMPAIGN_FIXTURE+".previous"]:
+		DirAccess.remove_absolute(path)
+
+func _test_player_uses_command_lift() -> void:
+	var game = _make_game()
+	game.set_process(false)
+	var world: Node3D = game.arena.open_world
+	var site := WORLD.GHOSTLIGHT_SITE
+	var map_at: Vector2 = WORLD.POIS[site][1]
+	var key: Vector2i = world._cell(map_at+WORLD.COMMAND_LIFT_OFFSET)
+	world._ensure_chunk(key)
+	world._set_collision(key,true)
+	var lift: Vector3 = world.command_lift_position(site)
+	game.player.relocate_player(lift)
+	game.player.active = true
+	game.player.set_physics_process(false)
+	game.started = true
+	game.playing = true
+	game.capture_confirmed = true
+	game.current_range = game.arena.zone_at(lift)
+	game.arena.set_ai_active(true)
+	game.hud.show()
+	var interact := InputEventKey.new()
+	interact.pressed = true
+	interact.physical_keycode = KEY_X
+	game._input(interact)
+	var deck: Vector3 = game.player.global_position
+	expect(world.command_arena_active() and deck.y>lift.y+600.0,"X enters the real Ghostlight arena")
+	await physics_frame
+	game._paint_boss_bar()
+	expect(game.boss_panel.visible and game.boss_title.text.contains("GHOSTLIGHT JUSTICAR"),"real HUD displays the active solo boss")
+	expect(game._save_campaign(false),"save while inside succeeds")
+	var saved: Dictionary = SAVE.read(CAMPAIGN_FIXTURE)
+	expect(not saved.is_empty() and (saved.get("position",Vector3.INF) as Vector3).distance_to(lift)<.15,
+		"saved checkpoint is outside the duel, never inside a transient room")
+	game._input(interact)
+	expect(not world.command_arena_active() and game.player.global_position.distance_to(lift)<2.0,
+		"X at the lift returns to the outpost")
 	game.free()
 	for path: String in [REWARD_FIXTURE,CAMPAIGN_FIXTURE,CAMPAIGN_FIXTURE+".previous"]:
 		DirAccess.remove_absolute(path)

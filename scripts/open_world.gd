@@ -29,6 +29,9 @@ const STONE_ALBEDO = preload("res://art/ashfall_basalt.png")
 const ASH_ALBEDO = preload("res://art/ashfall_grit.png")
 const Guard = preload("res://scripts/enemy.gd")
 const Commander = preload("res://scripts/commander.gd")
+const CommandArena = preload("res://scripts/commander_arena.gd")
+const COMMAND_LIFT_OFFSET := Vector2(5.4,-31.0)
+const COMMAND_LIFT_RADIUS := 3.0
 const SIDE_METERS := 1609.344 * sqrt(40.0)
 const HALF := SIDE_METERS * 0.5
 const NORTH := -191.5
@@ -287,6 +290,8 @@ var _web_next_coarse := 0
 var _commander: CharacterBody3D
 var _commander_site := -1
 var _commander_hp: Dictionary = {}
+var _command_arena: CommandArena
+var _command_return := Vector3.INF
 var _optics_cells: Array[Vector2i] = []
 var _retained_pursuers: Dictionary = {}
 var _far_pursuit_clock := 0
@@ -1997,12 +2002,17 @@ func _ground_color(p: Vector2, h: float, key: Vector2i, _near: bool=true) -> Col
 	return finish
 
 func update_view(player_position: Vector3, ai_enabled: bool, landing_only := false) -> void:
+	if command_arena_active():
+		var inside := _command_arena.contains_feet(player_position)
+		for enemy: CharacterBody3D in enemies:
+			if is_instance_valid(enemy):
+				enemy.active = enemy == _commander and inside and ai_enabled and enemy.enabled
+		return
 	var mapped := _map(player_position)
 	if is_instance_valid(base):
 		base.visible = mapped.distance_squared_to(HUB_MAP) < 1700.0*1700.0
 		base.set_defense_active(ai_enabled and mapped.distance_squared_to(HUB_MAP) < 135.0*135.0)
 	if mapped.y < -15.0:
-		_stream_commander(player_position)
 		for id: String in _fort_live.keys():
 			_drop_fort_guard(id)
 		for enemy: CharacterBody3D in enemies:
@@ -2087,7 +2097,6 @@ func update_view(player_position: Vector3, ai_enabled: bool, landing_only := fal
 		_step_coarse(center)
 	if not landing_only:
 		_stream_fort_garrison(player_position,center)
-	_stream_commander(player_position)
 	_step_far_pursuit(ai_enabled)
 	var fort := fort_index_at(mapped)
 	_near_site = fort if fort>=0 else nearest_site(mapped,88.0)
@@ -3491,6 +3500,11 @@ func _landmark(holder: Node3D,cell_origin: Vector2,index: int) -> void:
 		_block(place,Vector3(0.86,1.11,0.50),at+Vector3(0.9,0.55,30),_stone)
 		_block(place,Vector3(0.58,0.18,0.43),at+Vector3(0.9,1.10,30),_lamp,false)
 		_sign(place,at+Vector3(0.9,1.65,30),"COMMAND DISPATCH RELAY",Color("#c6f1eb"))
+		var lift_at := Vector3(COMMAND_LIFT_OFFSET.x,0,-COMMAND_LIFT_OFFSET.y)
+		lift_at.y = _rendered_height(pos+COMMAND_LIFT_OFFSET)-center.y
+		_block(place,Vector3(2.65,.10,1.8),lift_at+Vector3(0,.03,-.12),_trim,false)
+		_block(place,Vector3(.45,1.55,.45),lift_at+Vector3(0,.78,-.83),_stone,false)
+		_sign(place,lift_at+Vector3(0,1.85,-.63),"COMMAND LIFT",Color("#ffbd7a"))
 	else:
 		FrontierOutposts.new().build(place,index,String(poi[0]),String(poi[2]),BIOME_GLOW[biome_at(pos)],
 			func(offset: Vector2) -> float: return height_at(pos+Vector2(offset.x,-offset.y))-center.y,
@@ -3673,50 +3687,110 @@ func _populate_encounters(key: Vector2i) -> void:
 			if is_instance_valid(patrol):
 				patrol.set_meta(&"encounter_source",frontier[2])
 
-func _stream_commander(at: Vector3) -> void:
+func command_arena_active() -> bool:
+	return is_instance_valid(_command_arena)
+
+func command_lift_position(site: int) -> Vector3:
+	var midpoint: Vector2 = POIS[site][1]
+	var at := midpoint+COMMAND_LIFT_OFFSET
+	return _world(at,_rendered_height(at))
+
+func command_lift_site(at: Vector3) -> int:
+	if command_arena_active():
+		return -1
 	var site := fort_index_at(_map(at))
+	if site<0 or _defeated.has("%d:0"%[COMMANDER_ID+site]):
+		return -1
+	var lift := command_lift_position(site)
+	return site if at.distance_squared_to(lift)<=COMMAND_LIFT_RADIUS*COMMAND_LIFT_RADIUS else -1
+
+func command_lift_prompt(at: Vector3) -> String:
+	if command_arena_active():
+		return "X  /  RETURN TO OUTPOST" if _command_exit_reachable(at) else "COMMAND ARENA  /  SOLO ENCOUNTER"
+	return "X  /  TAKE COMMAND LIFT" if command_lift_site(at)>=0 else ""
+
+func _command_exit_reachable(at: Vector3) -> bool:
+	return _command_arena.contains_feet(at) and at.distance_squared_to(_command_arena.to_global(CommandArena.ENTRY))<=CommandArena.EXIT_DISTANCE*CommandArena.EXIT_DISTANCE
+
+func command_lift_target(at: Vector3) -> Vector3:
+	if command_arena_active():
+		if not _command_exit_reachable(at):
+			return Vector3.INF
+		var landing := _command_return
+		close_command_arena()
+		return landing
+	var site := command_lift_site(at)
+	if site<0:
+		return Vector3.INF
+	var profile := FORT_IDS.find(site)
+	var midpoint: Vector2 = POIS[site][1]
+	var exit_on_map := midpoint+COMMAND_LIFT_OFFSET+Vector2(0,-1.8)
+	var exit_feet := _world(exit_on_map,_rendered_height(exit_on_map)+.12)
+	var room := _open_command_room(_world(midpoint,CommandArena.DECK_Y),exit_feet,
+		String(POIS[site][0]),Commander.PROFILES[profile][2])
+	var boss_at := _map(room.to_global(CommandArena.BOSS))
+	var spawned: Array[CharacterBody3D] = []
+	_commander = _spawn_guard(self,COMMANDER_ID+site,0,boss_at,Vector2.ZERO,spawned,CommandArena.DECK_Y)
+	if not is_instance_valid(_commander):
+		var fallback := _command_return
+		close_command_arena()
+		return fallback
+	_commander_site = site
+	# The player enters from +Z. The landings and movement lanes remain open.
+	_commander.rotation.y = PI
+	_commander.set_arena_combat(CommandArena.DECK_Y)
+	_commander_hp.erase(site)
+	return room.to_global(CommandArena.ENTRY)
+
+func _open_command_room(center: Vector3, return_to: Vector3, title: String, tint: Color) -> CommandArena:
+	var room := CommandArena.new()
+	room.name = "CommandArena"
+	room.position = to_local(center)
+	add_child(room)
+	room.build(title,tint)
+	_command_arena = room
+	_command_return = return_to
+	return room
+
+func enter_relay_command_arena(at: Vector3, profile: int, title: String, armor: float, on_win: Callable) -> Vector3:
+	if command_arena_active():
+		return Vector3.INF
+	var center := Vector3(at.x,CommandArena.DECK_Y,at.z)
+	var room := _open_command_room(center,at,title,Commander.PROFILES[profile][2])
+	var guard := Commander.new()
+	guard.name = "SummitCommander"
+	guard.configure_commander(profile)
+	guard.commander_title += " / RELAY GUARD"
+	guard.max_health = armor
+	guard.position = CommandArena.BOSS
+	guard.rotation.y = PI
+	room.add_child(guard)
+	guard.set_arena_combat(CommandArena.DECK_Y)
+	guard.defeated.connect(on_win,CONNECT_ONE_SHOT)
+	guard.active = false
+	_commander = guard
+	enemies.append(guard)
+	return room.to_global(CommandArena.ENTRY)
+
+func close_command_arena() -> void:
+	if not command_arena_active():
+		return
 	if is_instance_valid(_commander):
-		if _keep_chase(_commander):
-			if site<0 or site==_commander_site:
-				return
-			_commander = null
-			_commander_site = -1
-	if is_instance_valid(_commander):
-		var far := _commander.global_position.distance_squared_to(at)>193.0*193.0
-		if _commander_site==site and not far:
-			return
-		if _commander.enabled:
-			_commander_hp[_commander_site] = _commander.health
+		_retained_pursuers.erase(_commander.get_meta(&"encounter_id",""))
 		enemies.erase(_commander)
 		_commander.active = false
+		_commander.collision_layer = 0
 		_commander.queue_free()
-		_commander = null
-		_commander_site = -1
-	if site<0 or _defeated.has("%d:0"%[COMMANDER_ID+site]):
-		return
-	var midpoint: Vector2 = POIS[site][1]
-	var position_on_map := midpoint+Vector2(0,-25)
-	var key := _cell(position_on_map)
-	if not colliders.has(key):
-		return
-	var y := _rendered_height(position_on_map)
-	if _world(position_on_map,y).distance_squared_to(at)>148.0*148.0:
-		return
-	var boss_id := "%d:0"%[COMMANDER_ID+site]
-	var existed := _retained_pursuers.has(boss_id)
-	var spawned: Array[CharacterBody3D] = []
-	_commander = _spawn_guard(self,COMMANDER_ID+site,0,position_on_map,Vector2.ZERO,spawned,y)
-	_commander_site = site
-	if is_instance_valid(_commander) and not existed:
-		_commander.health = float(_commander_hp.get(site,_commander.max_health))
+	_commander = null
+	_commander_site = -1
+	_command_arena.queue_free()
+	_command_arena = null
+	_command_return = Vector3.INF
 
 func commander_in_combat(at: Vector3) -> CharacterBody3D:
 	var selected: CharacterBody3D
 	var best := 180.0*180.0
 	var candidates := [_commander]
-	for node: CharacterBody3D in _retained_pursuers.values():
-		if is_instance_valid(node) and node.has_method(&"commander_engaged"):
-			candidates.append(node)
 	for node: CharacterBody3D in candidates:
 		if is_instance_valid(node) and node.commander_engaged():
 			var d := at.distance_squared_to(node.global_position)
@@ -3729,7 +3803,7 @@ func _spawn_guard(holder: Node3D, id: int, index: int, pos: Vector2, cell_origin
 	var h := _rendered_height(pos) if platform==INF else platform
 	var commander := id>=COMMANDER_ID
 	var crowd := id>=FORT_GUARD_ID_START and not commander
-	if h < WATER_LEVEL + 0.8 or (id>=10000 and not crowd and h>258.0):
+	if h < WATER_LEVEL + 0.8 or (id>=10000 and not commander and not crowd and h>258.0):
 		return null
 	var guard_id := "%d:%d" % [id,index]
 	if _retained_pursuers.has(guard_id):
@@ -3784,6 +3858,7 @@ func _spawn_guard(holder: Node3D, id: int, index: int, pos: Vector2, cell_origin
 	return e
 
 func reset_encounters(preserve_world_progress: bool = false) -> void:
+	close_command_arena()
 	if preserve_world_progress:
 		# Rest refreshes repeatable encounters, not commander rewards,
 		# secured relays, map unlocks, world damage or save progress.

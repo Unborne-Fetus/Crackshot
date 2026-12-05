@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 206 (v0.206.0)
+
+- Outpost and waypoint commanders now fight alone in 58 × 64 m sealed combat halls with solid cover. At an outpost, use the marked lift by the dispatch relay. At a waypoint tower, climb to the summit and use the command lift there.
+- Commanders have three phases: two telegraphed armor breaks interrupt opening damage spikes, then expose the boss after each pulse. Low-health patterns fire more frequently and add delayed ground strikes. Normal attack identities, rewards and waypoint IDs stay intact.
+- Return through the same lift. Retreat resets the encounter rather than letting players chip it down between visits. Saves resume outside the arena, and bosses already defeated stay defeated.
+
 ## Field Test 205 (v0.205.0)
 
 - Apply original continuous texture grain to ten beveled Museum materials (20 floor/wall faces), including zinc, milled and painted steel, aluminum, layered rock, veined stone and patinated metal. Preserve neutral grout and avoid duplicate printed joints on brick, tile and timber patterns. Keep the single indexed surface, face count and collision budget; add per-face atlas-slot regression checks. Runtime confirmation pending.

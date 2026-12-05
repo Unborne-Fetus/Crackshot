@@ -2,40 +2,6 @@ extends Node3D
 ## Physical Basin beacons. Map records remain available without spawning all
 ## of the structures; only the small group near the player gets meshes.
 signal unlocked(id: StringName)
-class RelayCommander extends "res://scripts/commander.gd":
-	var summit_center := Vector3.ZERO
-	func take_damage(amount: float) -> void:
-		if active:
-			super.take_damage(amount)
-	func can_be_finished() -> bool:
-		return active and super.can_be_finished()
-	func _wander(delta: float) -> Vector3:
-		# Hold the summit post instead of picking a field patrol route
-		# off the roof and staring into the back rail. Pursuit and sound
-		# investigation still use the parent controller.
-		var home := summit_center-global_position
-		home.y = 0.0
-		if home.length_squared()>.20:
-			return home.limit_length(.48)
-		rotation.y = lerp_angle(rotation.y,PI,1.0-exp(-5.0*delta))
-		return Vector3.ZERO
-	func _shoot(destination: Vector3) -> void:
-		var sequence := _sequence
-		super._shoot(destination)
-		# The crossfire offsets both beams. On the relay's narrow deck
-		# a stationary target between them otherwise never takes a hit.
-		if _profile==2 and _sequence!=sequence:
-			commander_telegraph = "LANCE CROSSBOX"
-			_queue_line(cannon.global_position,destination,.81,24.0,.74)
-	func _physics_process(delta: float) -> void:
-		super._physics_process(delta)
-		if enabled and active:
-			var at := global_position
-			at.x = clampf(at.x,summit_center.x-2.55,summit_center.x+2.55)
-			at.z = clampf(at.z,summit_center.z-4.3,summit_center.z+4.3)
-			at.y = maxf(at.y,summit_center.y)
-			global_position = at
-
 const World := preload("res://scripts/open_world.gd")
 const VIEW_RANGE := 575.0
 const EXIT_RANGE := 625.0
@@ -71,7 +37,6 @@ var _records: Array[Dictionary] = []
 var _items: Dictionary = {}
 var _unlocked: Dictionary = {}
 var _live: Dictionary = {}
-var _bosses: Dictionary = {}
 var _cache: Dictionary = {}
 var _poll := 0.2
 var _focus := Vector3.INF
@@ -127,13 +92,6 @@ func set_unlocked(ids: Array) -> void:
 		if (raw is String or raw is StringName) and _items.has(StringName(raw)):
 			_unlocked[StringName(raw)]=true
 	for id: StringName in _live:
-		if _unlocked.has(id) and _bosses.has(id):
-			var boss: RelayCommander = _bosses[id]
-			boss.active=false
-			boss.queue_free()
-			_bosses.erase(id)
-		elif not _unlocked.has(id) and not _bosses.has(id):
-			_build_commander(_items[id],_live[id])
 		_refresh_light(id)
 
 func nearest_locked(at: Vector3,within: float=USE_RANGE) -> StringName:
@@ -156,11 +114,24 @@ func _claim_commander(id: StringName) -> void:
 		_refresh_light(id)
 	unlocked.emit(id)
 
-func commander_in_combat(at: Vector3) -> CharacterBody3D:
-	for boss: RelayCommander in _bosses.values():
-		if is_instance_valid(boss) and boss.commander_engaged() and at.distance_squared_to(boss.global_position)<50.0*50.0:
-			return boss
-	return null
+func _challenge_point(row: Dictionary) -> Vector3:
+	return _center(row)+Vector3(0,summit_height(row)+.09,5.35)
+
+func command_lift_id(at: Vector3) -> StringName:
+	if _world.command_arena_active():
+		return &""
+	for id: StringName in _live:
+		if not _unlocked.has(id) and at.distance_squared_to(_challenge_point(_items[id]))<=2.8*2.8:
+			return id
+	return &""
+
+func command_lift_target(at: Vector3) -> Vector3:
+	var id := command_lift_id(at)
+	if id==&"":
+		return Vector3.INF
+	var row: Dictionary = _items[id]
+	return _world.enter_relay_command_arena(_challenge_point(row),int(row.profile),
+		String(row.title).to_upper(),float(row.health),_claim_commander.bind(id))
 
 func landing(id: StringName) -> Vector3:
 	if not _items.has(id) or not _unlocked.has(id):
@@ -251,13 +222,10 @@ func _physics_process(delta: float) -> void:
 	var player := get_tree().get_first_node_in_group(&"player") as Node3D
 	if is_instance_valid(player):
 		update_view(player.global_position)
-		for id: StringName in _bosses:
-			var boss: RelayCommander = _bosses[id]
-			var relative := player.global_position-boss.summit_center
-			boss.active = boss.enabled and bool(player.get("active")) and player.get(&"is_ladder_climbing")!=true \
-				and relative.y>=-0.24 and relative.y<12.0 and absf(relative.x-1.92)<5.0 and absf(relative.z-2.0)<9.1
 
 func update_view(at: Vector3,force: bool=false) -> void:
+	if _world.command_arena_active():
+		return
 	if not force and _focus!=Vector3.INF and at.distance_squared_to(_focus)<=16.0*16.0:
 		return
 	_focus = at
@@ -268,9 +236,6 @@ func update_view(at: Vector3,force: bool=false) -> void:
 			_build_tower(row)
 		elif distance > EXIT_RANGE*EXIT_RANGE and _live.has(id):
 			var structure: Node3D = _live[id]
-			if _bosses.has(id):
-				_bosses[id].active = false
-				_bosses.erase(id)
 			structure.queue_free()
 			_live.erase(id)
 
@@ -413,34 +378,22 @@ func _build_tower(row: Dictionary) -> void:
 	sign.outline_size = 6
 	sign.modulate = Color("#ffce9c")
 	hub.add_child(sign)
-	if not _unlocked.has(row.id):
-		_build_commander(row,hub)
+	var challenge := Label3D.new()
+	challenge.name = "SummitChallenge"
+	challenge.position = Vector3(0,summit+2.4,-8.92)
+	challenge.pixel_size = .014
+	challenge.font_size = 76
+	challenge.outline_size = 10
+	challenge.modulate = AMBER
+	hub.add_child(challenge)
+	_part(hub,"SummitLiftThreshold",Vector3(2.64,.03,2.25),Vector3(0,summit+.017,5.35),AMBER,false,.55)
 	_refresh_light(row.id)
-
-func _build_commander(row: Dictionary,hub: Node3D) -> void:
-	var guard := RelayCommander.new()
-	guard.name = "RelayCommander"
-	guard.configure_commander(int(row.profile))
-	# The regional commander grants gear; the summit guard only activates
-	# its own waypoint. Give new summit guards a distinct display title.
-	guard.commander_title = ("%s // GUARD"%String(row.title).to_upper()) if row.infill else ("%s // RELAY GUARD"%guard.commander_title)
-	guard.max_health = float(row.health)
-	if int(row.profile)==2:
-		guard.commander_ability = "Phase Lance / Three-Way Crossfire"
-	guard.position = Vector3(-1.92,summit_height(row)+.09,-2.0)
-	# The ladder is at +Z. No omniscience or pre-crest damage: standard
-	# sight checks still decide whether the guard notices the player.
-	guard.rotation.y = PI
-	guard.summit_center = hub.global_position+guard.position
-	guard.active = false
-	hub.add_child(guard)
-	guard.active = false
-	guard.defeated.connect(_claim_commander.bind(row.id),CONNECT_ONE_SHOT)
-	_bosses[row.id] = guard
 
 func _refresh_light(id: StringName) -> void:
 	var hub: StaticBody3D = _live[id]
 	var lit := _unlocked.has(id)
+	var challenge := hub.get_node("SummitChallenge") as Label3D
+	challenge.text = "RELAY ONLINE" if lit else "COMMAND LIFT / X"
 	var tint := MINT if lit else AMBER
 	var top := hub.get_node("BeaconLens") as MeshInstance3D
 	top.mesh = _mesh(Vector3(2.46,.69,1.28),tint,1.65)

@@ -88,8 +88,10 @@ func _run() -> void:
 		"real district stays defended without increasing the live or active limits")
 	check(world.fort_garrison_size(16)==Basin.FORT_DEFENDER_MULTIPLIER*world._fort_original_counts[16],
 		"authored Ghostlight garrison size is unchanged")
-	check(is_instance_valid(world._commander) and world._commander.get_meta(&"encounter_id", "")=="900016:0",
-		"Ghostlight commander still streams through the separate existing path")
+	check(not is_instance_valid(world._commander),"Ghostlight never joins the streamed street garrison")
+	var entry: Vector3 = world.command_lift_target(world.command_lift_position(16))
+	check(entry.is_finite() and is_instance_valid(world._commander) and world._commander.get_meta(&"encounter_id", "")=="900016:0",
+		"Ghostlight still owns its original encounter ID behind the command lift")
 	world.queue_free()
 	await physics_frame
 	await _check_southbound()
