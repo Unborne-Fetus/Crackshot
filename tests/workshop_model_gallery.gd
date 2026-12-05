@@ -46,54 +46,60 @@ func _run() -> void:
 	assert(game.player.global_position.distance_to(feet)>3.0,str(game.player.global_position))
 	assert(room.contains_position(game.player.global_position))
 	room.update_case(game.player.global_position)
-	assert(room._active_case==0,str(room.to_local(game.player.global_position)))
-	var first_model: int = room._active_id
+	assert(room._active_id==0,str(room.to_local(game.player.global_position)))
+	assert(room._positions.size()==46 and room._mounts.size()==46)
+	var batches := room.get_children().filter(func(node): return node is MultiMeshInstance3D)
+	assert(batches.size()==7 and room.get_node("InspectionPlinths").multimesh.instance_count==46)
+	var real_plinth := room.get_node("InspectionPlinth0Body") as StaticBody3D
+	assert(real_plinth!=null and real_plinth.get_child(0) is CollisionShape3D)
+
+	assert(not game.navigation_hint.text.contains("NEXT"))
 	_key(KEY_R,true)
 	await process_frame
-	await process_frame
-	assert(room._active_id!=first_model,"R should advance the current inspection case")
 	_key(KEY_R,false)
 	_key(KEY_I,true)
 	await process_frame
-	await process_frame
-	assert(room._active_id==first_model,"I should return to the previous model")
 	_key(KEY_I,false)
+	assert(room._active_id==0,"keyboard does not page or swap fixed specimens")
 
 	var distinct := {}
 	var families := {}
-	for family in Room.STANDS.size():
-		var stand: Vector3 = Room.STANDS[family]
+	var max_loaded := 0
+	for id in room._positions.size():
+		var stand: Vector3 = room._positions[id]
 		var witness := room.to_global(stand+Vector3(0,.1,2.1))
+		var resident_before := room._payloads.keys()
 		room.update_case(witness)
-		for _model in room._indices[family].size():
-			var entry: Dictionary = room._factory.catalog[room._active_id]
-			assert(not distinct.has(entry.id),entry.id)
-			distinct[entry.id] = true
-			families[entry.group] = true
-			var payload: Node3D = room._display
-			assert(payload != null and room.active_title()==entry.title)
-			for i in room._mounts.size():
-				assert(room._mounts[i].get_child_count()==(1 if i==family else 0))
-			var bounds: AABB = room._factory._bounds(payload,Transform3D.IDENTITY)
-			assert(bounds.has_volume() and bounds.get_center().is_finite(),entry.id)
-			if entry.id=="sugilite_cruiser":
-				var bike: Node3D = payload.get_child(0).get_child(0)
-				assert(bike.parked_display and bike.visible)
-				assert(bike.find_children("*GripContact*","Node3D",true,false).all(func(node): return node.get_child_count()==0))
-				assert(bike.find_children("*Rider*","MeshInstance3D",true,false).all(func(node): return node.name==&"RiderSaddle"))
-				assert(bike.find_children("*","SubViewport",true,false).is_empty())
-			assert(get_nodes_in_group(&"arena_enemy").size()==enemies)
-			assert(get_nodes_in_group(&"basin_fauna").size()==wildlife)
-			assert(not FileAccess.file_exists(State))
-			room.update_case(witness,1)
-		var original: int = room._active_id
-		room.update_case(witness,-1)
-		assert(room._active_id!=original)
-		room.update_case(witness,1)
-		assert(room._active_id==original)
+		assert(room._active_id==id,str([id,room._active_id,stand]))
+		var added := room._payloads.keys().filter(func(key): return key not in resident_before)
+		assert(added.size()<=1)
+		var entry: Dictionary = room._factory.catalog[id]
+		var payload: Node3D = room._payloads[id]
+		assert(not distinct.has(entry.id),entry.id)
+		distinct[entry.id] = true
+		families[entry.group] = true
+		assert(payload != null and payload.get_parent()==room._mounts[id] and room.active_title()==entry.title)
+		var bounds: AABB = room._factory._bounds(payload,Transform3D.IDENTITY)
+		assert(bounds.has_volume() and bounds.get_center().is_finite(),entry.id)
+		if entry.id=="sugilite_cruiser":
+			var bike: Node3D = payload.get_child(0).get_child(0)
+			assert(bike.parked_display and bike.visible)
+			assert(bike.find_children("*GripContact*","Node3D",true,false).all(func(node): return node.get_child_count()==0))
+			assert(bike.find_children("*Rider*","MeshInstance3D",true,false).all(func(node): return node.name==&"RiderSaddle"))
+			assert(bike.find_children("*","SubViewport",true,false).is_empty())
+		assert(get_nodes_in_group(&"arena_enemy").size()==enemies)
+		assert(get_nodes_in_group(&"basin_fauna").size()==wildlife)
+		assert(not FileAccess.file_exists(State))
+		assert(room.contains_position(witness))
+		max_loaded = maxi(max_loaded,room._payloads.size())
+	for i in Room.MAX_VISIBLE:
+		room.update_case(room.to_global(room._positions[12]+Vector3(0,.1,2.1)))
+		max_loaded = maxi(max_loaded,room._payloads.size())
 	assert(distinct.size()==46 and families.size()==5)
+	assert(max_loaded>=4 and max_loaded<=Room.MAX_VISIBLE)
+	assert(room._payloads.has(11) and room._payloads.has(12))
 	room.update_case(room.entry_position())
-	assert(room._display==null)
+	assert(room.active_title().is_empty() and not room._payloads.has(12))
 	assert(not game._save_campaign(false) and not FileAccess.file_exists(State))
 	_key(KEY_ESCAPE,true)
 	await process_frame
@@ -107,7 +113,7 @@ func _run() -> void:
 	game._pause(false)
 	assert(game.player.global_position.is_equal_approx(origin))
 	assert(not FileAccess.file_exists(State))
-	print("CRACKSHOT WORKSHOP GALLERY PASS: ",distinct.size()," models, ",families.size()," physical cases, one active preview, walkable with collisions, no campaign writes")
+	print("CRACKSHOT WORKSHOP GALLERY PASS: ",distinct.size()," fixed models, ",families.size()," walkable sections, bounded nearby streaming, no pagination or campaign writes")
 	game.free()
 	quit(0)
 

@@ -85,12 +85,21 @@ func _run() -> void:
 	expect(not _ray(base,Vector3(14,17,-12),Vector3(14,21,-12)).is_empty(),
 		"the retired elevator opening is now sealed by the restored atrium roof")
 	var engines := base.get_node("WingLiftExhaust/WingThrusterPlumes") as MultiMeshInstance3D
-	var coverage := {}
-	for pose: Transform3D in engines.get_parent().get_meta(&"lift_world_offsets"):
-		var offset := pose.origin.x
-		var region := 0 if offset< -36.0 else (1 if offset<0.0 else (2 if offset<34.5 else (3 if offset<98.5 else (4 if offset<103.1 else 5))))
-		coverage[region] = true
-	expect(engines.multimesh.instance_count==26 and coverage.size()==6,"batched powered thrusters reach both connectors, tutorial, both ranges, and Foundry link")
+	var mirrored := true
+	var nozzles: Array = engines.get_parent().get_meta(&"lift_world_offsets")
+	for pose: Transform3D in nozzles:
+		var counterpart := false
+		for other: Transform3D in nozzles:
+			counterpart = counterpart or (is_equal_approx(pose.origin.x,-other.origin.x)
+				and is_equal_approx(pose.origin.y,other.origin.y) and is_equal_approx(pose.origin.z,other.origin.z)
+				and pose.basis == other.basis)
+		mirrored = mirrored and counterpart and absf(pose.origin.x)>=50.0 and pose.basis.get_scale().x>=4.2
+	expect(engines.multimesh.instance_count==4 and nozzles.size()==4 and mirrored,
+		"four large active thrusters form exact port/starboard pairs outside the docking lane")
+	for part in 3:
+		var bell := engines.get_parent().get_node("EngineBells%d"%part) as MultiMeshInstance3D
+		expect(bell.multimesh.instance_count==4,"one draw for each shared set of four engine bell parts")
+
 	var sentinel := base.get_node("RampSentinelRight") as Node3D
 	var hit_emitter := _ray(base,sentinel.to_global(Vector3(0,.08,-1.83)),sentinel.to_global(Vector3(0,.08,-1.18)))
 	expect(sentinel.has_node("PulseReceiver") and sentinel.has_node("LuminousEmitter") and hit_emitter.get("collider")==sentinel.get_node("SentinelEmitterHousing"),"friendly pulse turret has a distinct receiver and a fitted colliding emitter")

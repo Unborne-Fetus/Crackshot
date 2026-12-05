@@ -137,6 +137,33 @@ func _run() -> void:
 		check(check_prism_road(prism),"Prism asphalt and hillside use separate surfaces through the tunnel")
 		check(await _ride(PackedVector2Array([before,after]),0.0,span),"motorcycle traverses the entire Prism tunnel east to west")
 		check(await _ride(PackedVector2Array([after,before]),0.0,span),"motorcycle traverses the entire Prism tunnel west to east")
+	var sundrop: Dictionary = {}
+	for data: Dictionary in world._tunnels:
+		if Vector2(data.a).distance_to(World.SUNDROP_BORE_START)<.03:
+			sundrop = data
+			break
+	check(not sundrop.is_empty(),"Crown of Silt ↔ Sundrop Fault retains its dry surveyed bore")
+	if not sundrop.is_empty():
+		var axis: Vector2 = sundrop.dir
+		var before: Vector2 = sundrop.a-axis*58.0
+		var after: Vector2 = sundrop.b+axis*58.0
+		var span := before.distance_to(after)-4.0
+		var roof := float(sundrop.roof_last)-float(sundrop.roof_first)
+		check(roof>270.0 and absf(float(sundrop.hb)-float(sundrop.ha))/float(sundrop.length)<.06,
+			"Sundrop bore provides an extended sheltered ride with a moderate grade")
+		var min_cover := INF
+		for metre in range(ceili(sundrop.roof_first+15.0),floori(sundrop.roof_last-15.0),2):
+			for lane: float in [-6.0,0.0,6.0]:
+				var sample: Vector2 = sundrop.a+axis*float(metre)+Vector2(sundrop.cross)*lane
+				var cover: float = world._raw_height(sample)-Tunnel.deck(sundrop,float(metre))-Tunnel.ROOF_HEIGHT
+				min_cover = minf(min_cover,cover)
+		check(min_cover>4.5,"Sundrop liner remains buried beneath solid ridge cover across its full core")
+		for edge: Vector2 in [before,after,Vector2(sundrop.a),Vector2(sundrop.b)]:
+			check(world._raw_height(edge)>World.WATER_LEVEL+3.0
+				and world._water_depth(edge,world._cell(edge))<=0.0,
+				"Sundrop portals and their feeder lanes are dry")
+		check(await _ride(PackedVector2Array([before,after]),0.0,span),"motorcycle traverses the entire Sundrop tunnel westbound")
+		check(await _ride(PackedVector2Array([after,before]),0.0,span),"motorcycle traverses the entire Sundrop tunnel eastbound")
 	await _verify_meridian_split()
 	await _verify_east_ridge()
 	if failures==0:

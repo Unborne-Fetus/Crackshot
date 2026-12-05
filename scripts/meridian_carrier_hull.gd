@@ -3,6 +3,10 @@ extends Node3D
 ## The gameplay decks, docking clearance, glazing, and lift pods are owned by Meridian.
 ## Fixed geometry is grouped by finish rather than creating an instance for every panel.
 
+const PRIMARY_TINTS := [Color("#859da7"),Color("#526d79"),Color.WHITE,Color.WHITE,Color("#647f89")]
+const ROUGHNESS := [.53,.73,.58,.41,.60]
+const METALNESS := [.43,.34,.36,.2,.43]
+
 var _batches: Array[SurfaceTool] = []
 
 func build() -> void:
@@ -32,17 +36,22 @@ func build() -> void:
 		keel.append(Vector3(p.x * 0.905, low, p.y * 0.84))
 	for i in rim.size():
 		var j := (i + 1) % rim.size()
+		var mirrored := posmod(rim.size() - 2 - i, rim.size())
+		var finish_lane := mini(i, mirrored)
 		var axis := rim[j] - rim[i]
 		var out := Vector3(axis.z, 0, -axis.x).normalized()
-		_quad(rim[i], rim[j], chine[j], chine[i], out, 1 if i % 3 == 0 else 0)
+		_quad(rim[i], rim[j], chine[j], chine[i], out, 1 if finish_lane % 3 == 0 else 0)
 		_quad(chine[i], chine[j], keel[j], keel[i], out + Vector3.DOWN * 0.5, 1)
 		_quad(rim[i] + Vector3.UP * 0.012, Vector3(0, 8.72, -12),
 			Vector3(0, 8.72, -12), rim[j] + Vector3.UP * 0.012, Vector3.UP, 0)
 		_quad(keel[i], keel[j], Vector3(0, 5.9, -12), Vector3(0, 5.9, -12), Vector3.DOWN, 1)
+		if i == mirrored:
+			continue # the centered docking edge stays clean and symmetric
 		for lane in 3:
 			var t := 0.19 + float(lane) * 0.29
-			var a := chine[i].lerp(chine[j], t) + out * 0.07
-			var b := a + axis.normalized() * minf(1.9, axis.length() * 0.08)
+			var forward := 1.0 if i <= mirrored else -1.0
+			var a := chine[i].lerp(chine[j], t if forward > 0.0 else 1.0 - t) + out * 0.07
+			var b := a + axis.normalized() * forward * minf(1.9, axis.length() * 0.08)
 			_quad(a + Vector3.UP * 0.18, b + Vector3.UP * 0.18, b + Vector3.UP * 0.52,
 				a + Vector3.UP * 0.52, out, 3 if lane == 0 else 2)
 	_skyway_skin()
@@ -72,12 +81,14 @@ func _skyway_skin() -> void:
 		crown.append(Vector3(p.x * 1.015, 57.62, p.y * 1.02))
 	for i in plan.size():
 		var j := (i + 1) % plan.size()
+		var mirrored := plan.size() - 1 - i
+		var finish_lane := mini(i, mirrored)
 		var center := Vector3(0, 26.4, -2)
 		var axis := upper[j] - upper[i]
 		var out := Vector3(axis.z, 0, -axis.x).normalized()
-		_quad(upper[i], upper[j], lower[j], lower[i], out + Vector3.DOWN * 0.45, 4 if i % 3 == 0 else 0)
+		_quad(upper[i], upper[j], lower[j], lower[i], out + Vector3.DOWN * 0.45, 4 if finish_lane % 3 == 0 else 0)
 		_lift_clear_tri(upper[i], upper[j], Vector3(0, 32.6, -2), Vector3.UP, 0)
-		_lift_clear_tri(lower[i], lower[j], center, Vector3.DOWN, 1 if i % 3 != 0 else 4)
+		_lift_clear_tri(lower[i], lower[j], center, Vector3.DOWN, 1 if finish_lane % 3 != 0 else 4)
 		_quad(coping[i], coping[j], crown[j], crown[i], out + Vector3.UP * 0.5, 0)
 		_tri(crown[i], crown[j], Vector3(0, 59.1, -2), Vector3.UP, 0)
 		var t := Vector3.DOWN * 0.14 + out * 0.08
@@ -86,8 +97,9 @@ func _skyway_skin() -> void:
 		_quad(low_a, low_b, low_b.lerp(center, 0.021) + Vector3.DOWN * 0.019,
 			low_a.lerp(center, 0.021) + Vector3.DOWN * 0.019, Vector3.DOWN, 2)
 		for fraction: float in [0.16, 0.47, 0.78]:
-			var a := lower[i].lerp(lower[j], fraction) + out * 0.055 + Vector3.UP * 0.3
-			var b := a + axis.normalized() * minf(2.9, axis.length() * 0.11)
+			var forward := 1.0 if i <= mirrored else -1.0
+			var a := lower[i].lerp(lower[j], fraction if forward > 0.0 else 1.0 - fraction) + out * 0.055 + Vector3.UP * 0.3
+			var b := a + axis.normalized() * forward * minf(2.9, axis.length() * 0.11)
 			_quad(a, b, b + Vector3.UP * 0.29 + out * .052,
 				a + Vector3.UP * 0.29 + out * .052, out + Vector3.DOWN, 3)
 	# Broader tapering ties merge into the upper skirt, not the glass.
@@ -170,27 +182,49 @@ func _tri(a: Vector3, b: Vector3, c: Vector3, hint: Vector3, finish: int) -> voi
 		normal = -normal
 		for p in [a, c, b]:
 			batch.set_normal(normal)
+			batch.set_color(_plating_tint(p,normal,finish))
 			batch.add_vertex(p)
 	else:
 		for p in [a, b, c]:
 			batch.set_normal(normal)
+			batch.set_color(_plating_tint(p,normal,finish))
 			batch.add_vertex(p)
 
 func _quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, hint: Vector3, finish: int) -> void:
 	_tri(a, b, c, hint, finish)
 	_tri(a, c, d, hint, finish)
 
+static func _plating_tint(p: Vector3, outward: Vector3, finish: int) -> Color:
+	if finish == 2:
+		# Reuse the existing docking-side liner, not another mesh or light.
+		# Warm near the approach and cool on the rest of the carrier.
+		var approach := smoothstep(15.0, 72.0, p.z)
+		return Color("#77939d").lerp(Color("#d5a36b"), approach)
+	if finish == 3:
+		return Color.WHITE
+	var primary: Color = PRIMARY_TINTS[finish]
+	var low := smoothstep(.05,.95,-outward.y)
+	if finish == 1 or finish == 4:
+		# Broad belly wedges used to flip between near-black and sharp
+		# specular white. Cooler matte panels retain depth in shade.
+		var approach := smoothstep(17.0,86.0,p.z)
+		primary=primary.lerp(Color("#648691"),approach*low*.62)
+	# Mark the leading lip of each plate without changing its silhouette.
+	var rim_top := smoothstep(28.2,32.6,p.y) * (1.0-smoothstep(33.0,42.0,p.y))
+	var bow := smoothstep(43.0,101.0,p.z)*smoothstep(-.1,.6,outward.z)
+	return primary.lightened(rim_top*bow*.18)
+
 func _commit_batches() -> void:
 	var skin := ArrayMesh.new()
-	var colors := [Color("#607986"), Color("#2f414b"), Color("#9bb2bb"), Color("#8bd8d3"), Color("#4e626a")]
 	for i in _batches.size():
 		var mat := StandardMaterial3D.new()
-		mat.albedo_color = colors[i]
-		mat.roughness = 0.41 if i != 1 else 0.68
-		mat.metallic = 0.66 if i != 3 else 0.2
+		mat.vertex_color_use_as_albedo = true
+		mat.albedo_color = Color("#8bd8d3") if i == 3 else Color.WHITE
+		mat.roughness = ROUGHNESS[i]
+		mat.metallic = METALNESS[i]
 		if i == 3:
 			mat.emission_enabled = true
-			mat.emission = colors[i]
+			mat.emission = mat.albedo_color
 			mat.emission_energy_multiplier = 0.46
 		var batch := _batches[i]
 		batch.set_material(mat)

@@ -106,12 +106,13 @@ var bike_view: Node3D
 var lift_hint: Label
 var _bike_visual_active := false
 var _lift_poll := 0.0
-const BUNK_REST_SECONDS := 1.80
-const BUNK_COMMIT_SECONDS := 0.78
+const BUNK_REST_SECONDS := 2.95
+const BUNK_COMMIT_SECONDS := 1.54
 const BUNK_EYELID_SHADER := preload("res://shaders/meridian_rest_eyelids.gdshader")
 var _bunk_eyelids: ColorRect
 var _bunk_rest_elapsed := -1.0
 var _bunk_rest_applied := false
+var _bunk_eye_origin := Transform3D.IDENTITY
 var _lift_hint_text := ""
 var arsenal
 var arena
@@ -654,13 +655,7 @@ func _input(event: InputEvent) -> void:
 		elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_ESCAPE:
 			_pause(false)
 			get_viewport().set_input_as_handled()
-		elif _surface_workshop.has_method(&"update_case") and capture_confirmed and player.active:
-			if event.is_action_pressed(&"reload"):
-				_surface_workshop.update_case(player.global_position,1)
-				get_viewport().set_input_as_handled()
-			elif event.is_action_pressed(&"inspect"):
-				_surface_workshop.update_case(player.global_position,-1)
-				get_viewport().set_input_as_handled()
+
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_ESCAPE and is_instance_valid(_playtest_stream_card) and _playtest_stream_card.visible:
 		_close_playtest_stream()
@@ -1399,6 +1394,7 @@ func _tick_hub_polisher(delta: float, controls_active: bool) -> void:
 	arsenal.hub_polisher_active = true
 	_polish_elapsed += minf(delta,.25)
 	_polisher.call(&"animate",_polish_elapsed)
+	_surface_age.preview_hub_polish(clampf(_polish_elapsed/POLISH_DWELL,0.0,1.0))
 	if _polish_elapsed < POLISH_DWELL:
 		return
 	_surface_age.polish_hub()
@@ -1407,6 +1403,7 @@ func _tick_hub_polisher(delta: float, controls_active: bool) -> void:
 	_save_campaign(false)
 
 func _end_hub_polish() -> void:
+	_surface_age.preview_hub_polish(0.0)
 	_polish_held = false
 	_polish_elapsed = 0.0
 	if is_instance_valid(_polisher):
@@ -1448,16 +1445,23 @@ func _begin_bunk_rest() -> void:
 	arsenal.active = false
 	player.clear_stance_input()
 	player.set_finisher_locked(true)
+	_bunk_eye_origin = Transform3D(player._base_view_basis(),player._rendered_eye_position)
 	_tick_bunk_rest(0.0)
 
 func _tick_bunk_rest(delta: float) -> void:
 	_bunk_rest_elapsed += maxf(0.0,delta)
-	var hold := smoothstep(0.10,0.60,_bunk_rest_elapsed)*(1.0-smoothstep(1.15,1.72,_bunk_rest_elapsed))
-	var lids := smoothstep(0.13,0.64,_bunk_rest_elapsed)*(1.0-smoothstep(1.12,1.62,_bunk_rest_elapsed))
+	# Enter over the mattress, recline to the pillow, then stand back at
+	# the original collision point. The physical player never teleports.
+	var t := _bunk_rest_elapsed
+	var enter := smoothstep(.0,.52,t) * (1.0-smoothstep(2.40,BUNK_REST_SECONDS,t))
+	var recline := smoothstep(.48,1.12,t) * (1.0-smoothstep(2.04,2.45,t))
+	var lids := smoothstep(1.02,1.39,t) * (1.0-smoothstep(1.90,2.16,t))
 	(_bunk_eyelids.material as ShaderMaterial).set_shader_parameter(&"closure",lids)
-	# Settle into the pillow from first person, without moving the actual
-	# collision capsule or changing the saved/return point.
-	player.set_finisher_camera(Vector3(0,-.27,.085)*hold,Vector3(.15,0,-.082)*hold)
+	var quarters: Node3D = arena.open_world.base._quarters
+	var bed_view: Transform3D = quarters.rest_camera_pose(recline)
+	var eye := _bunk_eye_origin.interpolate_with(bed_view,enter)
+	var local_eye := _bunk_eye_origin.affine_inverse() * eye
+	player.set_finisher_camera(local_eye.origin,local_eye.basis.orthonormalized().get_euler())
 	if not _bunk_rest_applied and _bunk_rest_elapsed>=BUNK_COMMIT_SECONDS:
 		_bunk_rest_applied = true
 		arena.skip_basin_rest()
@@ -2011,10 +2015,10 @@ func _tick_surface_workshop() -> void:
 		navigation_title.show()
 		_surface_workshop.update_case(player.global_position)
 		var title: String = _surface_workshop.active_title()
-		var help := "LOAD / NEXT MODEL   •   PAUSE TO RETURN" if touch_mode else "R / NEXT   I / PREVIOUS   •   ESC TO RETURN"
+		var help := "PAUSE TO RETURN" if touch_mode else "ESC TO RETURN"
 		if not OS.has_feature("web") and not touch_mode and (_playtest.enabled or (is_instance_valid(_playtest_stream) and _playtest_stream.enabled)):
 			help += "   /   N MARK · HOLD N TO DESCRIBE"
-		navigation_hint.text = ("APPROACH A CASE" if title.is_empty() else title.to_upper())+"   /   "+help
+		navigation_hint.text = ("WALK TO ANY DISPLAY" if title.is_empty() else title.to_upper())+"   /   "+help
 		navigation_hint.show()
 		return
 	navigation_title.text = "SURFACE WORKSHOP"

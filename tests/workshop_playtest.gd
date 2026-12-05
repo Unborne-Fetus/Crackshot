@@ -56,7 +56,7 @@ func _run() -> void:
 	game._apply_capture_state(1.0,true)
 	var room: Node3D = game._surface_workshop
 	assert(is_instance_valid(room) and room.has_method(&"active_title"))
-	game.player.relocate_player(room.to_global(room.STANDS[0]+Vector3(0,.10,1.5)))
+	game.player.relocate_player(room.to_global(room._positions[0]+Vector3(0,.10,1.5)))
 	game._apply_capture_state(1.0,true)
 	room.update_case(game.player.global_position)
 	assert(not room.active_title().is_empty())

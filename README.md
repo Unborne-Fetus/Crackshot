@@ -4,6 +4,14 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 135 (v0.135.0)
+
+- A dry drive-through tunnel connects Crown of Silt and Sundrop Fault. Both directions are rideable at the motorcycle's normal top speed.
+- Meridian has a more clearly mirrored carrier silhouette and four larger engines. The original dock path, collisions, and lights are unchanged. Its training links share recessed ceiling routes, trim, and readable directional signs.
+- The sky has rounded planets with lit and shadowed terrain, properly layered rings, and finer cloud detail.
+- In Models, all 46 entries have permanent named stands. Models load as you approach; there is no paging. Contextual playtest marking still works.
+- Using the crew bunk moves your view onto the pillow before your eyes close. The polisher shows the finish returning gradually while held.
+
 ## Field Test 134 (v0.134.0)
 
 - Sliding no longer accelerates uphill; on flat ground it slows to a stop when you release directional input. Deliberate flat and downhill slides keep the existing 45 mph cap.

@@ -41,6 +41,13 @@ func _run() -> void:
 	assert(t.checkpoint()==5 and is_equal_approx(t.factor(),5./2700.))
 	t.restore(1e12)
 	assert(t.factor()==1. and t.hub_checkpoint()==2700)
+	t.preview_hub_polish(.25)
+	assert(is_equal_approx(t.hub_visual_factor(),.75) and t.hub_checkpoint()==2700)
+	t.preview_hub_polish(.5)
+	t.advance(.25,true)
+	assert(is_equal_approx(t.hub_visual_factor(),.5) and t.factor()==1.)
+	t.preview_hub_polish(0)
+	assert(t.hub_visual_factor()==1.0 and t.hub_checkpoint()==2700)
 	t.polish_hub()
 	assert(t.factor()==1. and t.hub_checkpoint()==0)
 	for i in range(20):
@@ -57,11 +64,12 @@ func _run() -> void:
 	for slot in [&"trim",&"deck",&"cladding"]:
 		assert(base._materials[slot]!=rail)
 		assert(base._materials[slot].get_shader_parameter(&"exposed_bare_metal")!=true)
-	var count := 0
-	for child: Node in base.get_children():
-		if child is MeshInstance3D and child.mesh and child.mesh.surface_get_material(0)==rail:
-			count += 1
-	assert(count>=2, "the real ramp and engine trims must use the glossy finish")
+	var ramp_rails := base.get_node_or_null("Station_exposed_rail") as MultiMeshInstance3D
+	var engine_rims := base.get_node_or_null("WingLiftExhaust/EngineBells1") as MultiMeshInstance3D
+	assert(ramp_rails and ramp_rails.multimesh.instance_count==2 and ramp_rails.multimesh.mesh.surface_get_material(0)==rail,
+		"both real ramp rails use the wear-aware glossy finish")
+	assert(engine_rims and engine_rims.multimesh.instance_count==4 and engine_rims.multimesh.mesh.surface_get_material(0)==rail,
+		"all four new engine rims carry the same wear-aware finish without extra draws")
 	if DisplayServer.get_name()!="headless":
 		game.set_process(false)
 		var camera := Camera3D.new()
@@ -69,7 +77,7 @@ func _run() -> void:
 		camera.make_current()
 		var cases := [
 			[Vector3(3.15,6.18,39.9),Vector3(4.3,5.0,38.4),"ramp"],
-			[Vector3(23.3,4.3,13.6),Vector3(22.35,5.95,8.8),"engine"],
+			[Vector3(47,1.25,33),Vector3(55,4.35,25),"engine"],
 			[Vector3(-3.4,1.3,58.3),Vector3(0.8,0.1,65.8),"road"]
 		]
 		for case: Array in cases:
@@ -104,7 +112,12 @@ func _run() -> void:
 	event.action = &"reward_use"
 	event.pressed = true
 	game._input(event)
+	var before_cleaning: float = game._surface_age.hub_visual_factor()
 	game._tick_hub_polisher(.25,true)
+	var first_pass: float = game._surface_age.hub_visual_factor()
+	game._tick_hub_polisher(.25,true)
+	var second_pass: float = game._surface_age.hub_visual_factor()
+	assert(0.0<second_pass and second_pass<first_pass and first_pass<before_cleaning)
 	assert(game.arsenal.input_suspended and game._polisher.visible)
 	event.pressed = false
 	game._input(event)

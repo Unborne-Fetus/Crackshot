@@ -85,66 +85,69 @@ void sky() {
 			* smoothstep(0.035, 0.25, d.y) * (0.58 + 0.32 * sky_hash(cell - 73.0));
 	}
 
+	// Intersect the actual sphere and inclined ring plane in one common
+	// planet space. This makes occlusion and the curved shadow track the
+	// camera ray instead of painting an ellipse over a translucent disc.
 	vec3 primary = normalize(vec3(0.40, 0.37, -0.82));
 	vec3 axis = normalize(vec3(0.33, 0.92, 0.18));
 	vec3 east = normalize(cross(axis, primary));
 	vec3 up = normalize(cross(primary, east));
-	vec2 p = vec2(dot(d, east), dot(d, up));
-	float front = step(0.7, dot(d, primary));
-	float moon = disc(length(p), 0.142) * front;
-	float ring_distance = length(vec2(p.x * 0.64 + p.y * 0.65, (p.y * 0.64 - p.x * 0.65) * 2.95));
-	float annulus = smoothstep(0.112, 0.128, ring_distance) * (1.0 - smoothstep(0.226, 0.239, ring_distance)) * front;
-	// Distinct broad ice lanes and a dark division, rather than razor-thin
-	// lines that flicker at low render scales.
-	float inner_belt = smoothstep(0.125, 0.140, ring_distance) * (1.0 - smoothstep(0.170, 0.183, ring_distance));
-	float outer_belt = smoothstep(0.179, 0.189, ring_distance) * (1.0 - smoothstep(0.214, 0.225, ring_distance));
-	float division = smoothstep(0.177, 0.181, ring_distance) * (1.0 - smoothstep(0.184, 0.190, ring_distance));
-	float bands = 0.25 + 0.35 * inner_belt + 0.43 * outer_belt - 0.16 * division;
-	float arc = (p.x * 0.65 - p.y * 0.64);
-	// Broad lane widths survive browser downscaling. The far ice
-	// scatters cool light; the near section catches the warm terminator.
-	bands += sin(ring_distance * 254.0 + arc * 2.6) * 0.037 + sin(ring_distance * 155.0) * 0.062;
-	float forward = smoothstep(-0.009, 0.009, p.x * 0.65 - p.y * 0.64);
-	float rings = annulus * (1.0 - moon + moon * forward) * bands;
-	float globe = sqrt(max(0.0, 1.0 - dot(p, p) / (0.143 * 0.143)));
-	float phase = smoothstep(-0.85, 0.55, -p.x * 6.0 + globe * 0.50);
-	vec3 outer = mix(vec3(0.12, 0.14, 0.22), vec3(0.64, 0.70, 0.92), phase);
-	if (moon > 0.0) {
-		// Wind-sheared atmospheric ribbons follow the sphere toward its limb.
-		vec2 sphere_uv = vec2(p.x + 0.038 * globe, p.y + p.x * 0.26);
-		float storms = sky_noise(sphere_uv * vec2(24.0, 66.0) + vec2(8.3, 7.7));
-		vec2 eddy = (sphere_uv - vec2(-0.014, 0.011)) * vec2(22.0, 38.0);
-		float vortex = exp(-dot(eddy, eddy) * 1.95);
-		float turbulence = sin(sphere_uv.x * 46.0 + globe * 2.2);
-		float latitude = sphere_uv.y * 118.0 + 0.72 * turbulence + storms * 1.45 + vortex * 2.6;
-		float belts = sin(latitude);
-		float stratum = sin(latitude * 2.11 + 0.40 * turbulence);
-		outer *= 0.84 + 0.093 * belts + 0.036 * stratum + (storms - 0.5) * 0.090;
-		outer += vec3(0.20, 0.084, 0.058) * vortex * phase * (0.67 + 0.33 * belts);
-		float limb = pow(1.0 - globe, 1.95) * phase;
-		outer += vec3(0.10, 0.17, 0.28) * limb * 0.67;
-
-		// Let the inner ice lane cast a shadow onto the illuminated atmosphere.
-		// Coordinates use the same ellipse as ring_distance above: the
-		// projected ring minor axis is (0.65, -0.64), with 1/2.95 tilt.
-		// The art-directed light agrees with this planet's existing phase.
+	float center = dot(d, primary);
+	if (center > 0.952) {
+		const float radius = 0.142;
+		const vec3 eye = vec3(0.0, 0.0, 1.0);
 		const vec3 ring_normal = vec3(-0.67038, 0.66006, 0.33898);
 		const vec3 planet_light = vec3(-0.73390, 0.21480, 0.64440);
-		const float inverse_light_angle = 1.17341766;
-		vec3 surface = vec3(p, 0.143 * globe);
-		float path_to_ice = -dot(surface, ring_normal) * inverse_light_angle;
-		float ice_radius = length(surface + max(0.0, path_to_ice) * planet_light) * 0.91220;
-		// A broad penumbra keeps the shadow legible at low resolution
-		// without adding fine contrast to the rest of the sky.
-		float ice_band = smoothstep(0.128, 0.145, ice_radius) * (1.0 - smoothstep(0.169, 0.183, ice_radius));
-		float ice_shadow = (0.28 * ice_band) * smoothstep(0.0, 0.012, path_to_ice);
-		outer *= 1.0 - ice_shadow * phase * ring_body_shadow;
+		vec2 projected = vec2(dot(d, east), dot(d, up));
+		vec3 ray = vec3(projected, -center);
+		float radial = length(projected);
+		float body = disc(radial, radius);
+		float body_t = center - sqrt(max(0.0, radius * radius - dot(projected, projected)));
+		float ring_dot = dot(ray, ring_normal);
+		float ring_t = -ring_normal.z / min(-0.001, ring_dot);
+		vec3 ring_at = eye + ring_t * ray;
+		float ring_r = length(ring_at) * 0.91220;
+		float ice_mask = smoothstep(0.113, 0.127, ring_r) * (1.0 - smoothstep(0.224, 0.239, ring_r));
+		float ring_front = 1.0 - smoothstep(body_t - 0.001, body_t + 0.001, ring_t);
+		float ring_visibility = ice_mask * mix(1.0, ring_front, body);
+		if (body > 0.0) {
+			vec3 normal = normalize(eye + body_t * ray);
+			float light = max(0.0, dot(normal, planet_light));
+			float twilight_band = smoothstep(-0.09, 0.14, dot(normal, planet_light));
+			vec3 polar = normalize(vec3(-0.67038, 0.66006, 0.33898));
+			float latitude = dot(normal, polar);
+			float longitude = dot(normal, vec3(0.710, 0.700, 0.0));
+			vec2 sphere_uv = vec2(longitude + 0.23 * normal.z, latitude);
+			float eddies = sky_noise(sphere_uv * vec2(8.0, 16.0) + vec2(8.3, 7.7));
+			vec2 plume = (sphere_uv - vec2(-0.17, -0.13)) * vec2(4.7, 11.8);
+			float vortex = exp(-dot(plume, plume)) * (0.65 + 0.35 * sin(length(plume) * 17.0 + plume.x * 3.0));
+			float band_angle = latitude * 24.0 + (eddies - 0.5) * 1.7 + vortex * 0.83;
+			float belts = sin(band_angle);
+			float fine_belts = sin(band_angle * 2.8 + longitude * 3.1);
+			vec3 gas = mix(vec3(0.40, 0.51, 0.76), vec3(0.91, 0.77, 0.65), 0.34 + 0.32 * belts + 0.09 * fine_belts);
+			gas += vec3(0.17, 0.080, 0.043) * vortex;
+			float penumbra_t = -dot(normal * radius, ring_normal) / dot(planet_light, ring_normal);
+			float shadow_r = length(normal * radius + max(0.0, penumbra_t) * planet_light) * 0.91220;
+			float shadow_lane = smoothstep(0.12, 0.14, shadow_r) * (1.0 - smoothstep(0.21, 0.235, shadow_r));
+			float belt_shadow = 0.48 * shadow_lane * smoothstep(0.0, 0.016, penumbra_t) * ring_body_shadow;
+			vec3 night_side = vec3(0.092, 0.117, 0.181) * (0.91 + 0.18 * belts);
+			vec3 diffuse = gas * (0.18 * twilight_band + 0.76 * sqrt(light)) * (1.0 - belt_shadow);
+			vec3 limb = vec3(0.11, 0.18, 0.31) * pow(1.0 - max(normal.z, 0.0), 2.4) * (0.22 + 0.78 * light);
+			sky = mix(sky, (night_side + diffuse + limb) * mix(0.74, 1.0, daylight), body);
+		}
+		if (ring_visibility > 0.0) {
+			float inner_belt = smoothstep(0.129, 0.144, ring_r) * (1.0 - smoothstep(0.170, 0.183, ring_r));
+			float outer_belt = smoothstep(0.184, 0.192, ring_r) * (1.0 - smoothstep(0.215, 0.226, ring_r));
+			float division = smoothstep(0.174, 0.178, ring_r) * (1.0 - smoothstep(0.181, 0.187, ring_r));
+			float band = 0.24 + 0.43 * inner_belt + 0.51 * outer_belt - 0.19 * division;
+			band += sin(ring_r * 251.0) * 0.05 + sin(ring_r * 144.0) * 0.06;
+			float shadow_depth = -dot(ring_at, planet_light);
+			float shade = 1.0 - smoothstep(radius - 0.013, radius + 0.012, length(ring_at + max(0.0, shadow_depth) * planet_light));
+			shade *= smoothstep(0.001, 0.04, shadow_depth);
+			vec3 ice = mix(vec3(0.52, 0.67, 0.88), vec3(0.92, 0.71, 0.63), smoothstep(0.158, 0.226, ring_r));
+			sky = mix(sky, ice * (1.0 - 0.55 * shade) * mix(0.67, 1.0, daylight), ring_visibility * band * 0.89);
+		}
 	}
-	sky = mix(sky, outer * mix(0.68, 1.0, daylight), moon * 0.84);
-	vec3 ice = mix(vec3(0.48, 0.61, 0.73), vec3(0.85, 0.63, 0.71), smoothstep(0.162, 0.216, ring_distance));
-	float ring_shadow = smoothstep(0.014, 0.060, arc) * smoothstep(0.114, 0.17, ring_distance)
-		* (1.0 - smoothstep(0.181, 0.215, ring_distance));
-	sky = mix(sky, ice * (1.0 - 0.24 * ring_shadow), rings * (0.53 + 0.09 * forward));
 
 	vec3 satellite = normalize(vec3(-0.63, 0.41, -0.70));
 	const float satellite_radius = 0.037;
@@ -162,20 +165,26 @@ void sky() {
 		// drives the terminator, limb light and crater compression.
 		vec3 n = (d * (projected_center - depth) - satellite) / satellite_radius;
 		vec3 surface = normalize(vec3(dot(n, moon_x), dot(n, moon_y), -dot(n, satellite)));
-		vec3 light_dir = normalize(vec3(-0.78, 0.31, 0.35));
+		vec3 light_dir = normalize(vec3(-0.75, 0.34, 0.42));
 		float incident = dot(surface, light_dir);
-		float sunlight = smoothstep(-0.18, 0.88, incident);
+		// Lit dust, a narrow grazing terminator, and a faint visible night
+		// hemisphere. Position-dependent normals keep the contrast rounded.
+		float sunlight = sqrt(max(0.0, incident));
+		float grazing = smoothstep(-0.07, 0.11, incident);
 		float relief = crater(surface, vec3(-0.31, 0.22, 0.925), 0.25, light_dir);
 		relief += crater(surface, vec3(0.37, 0.38, 0.85), 0.18, light_dir);
 		relief += crater(surface, vec3(0.46, -0.34, 0.82), 0.23, light_dir);
 		relief += crater(surface, vec3(-0.55, -0.43, 0.72), 0.16, light_dir);
-		float basin_variation = sky_noise(surface.xy * 5.3 + surface.z * vec2(1.3, 2.7));
-		float granular = sky_noise(surface.xy * 19.4 + surface.z * vec2(9.2, -3.1));
-		vec3 dust = mix(vec3(0.42, 0.25, 0.22), vec3(0.98, 0.62, 0.40), sunlight);
-		dust *= 0.86 + basin_variation * 0.23 + (granular - 0.50) * 0.10 + relief * (0.30 + 0.70 * sunlight);
-		float limb = pow(1.0 - max(0.0, surface.z), 4.0);
-		vec3 earthshine = vec3(0.12, 0.16, 0.24) * limb * (0.18 + 0.82 * (1.0 - sunlight));
-		sky = mix(sky, dust + earthshine, smaller);
+		vec2 land = surface.xy + surface.z * vec2(0.32, -0.24);
+		float basin_variation = sky_noise(land * 5.6 + vec2(2.1, 4.8));
+		float granular = sky_noise(land * 28.3 + vec2(9.2, -3.1));
+		float basalt = smoothstep(0.36, 0.64, basin_variation + (granular - 0.5) * 0.26);
+		vec3 dust = mix(vec3(0.97, 0.58, 0.34), vec3(0.57, 0.24, 0.17), basalt * 0.78);
+		dust *= 0.94 + (granular - 0.5) * 0.19 + relief * 1.22;
+		float limb = pow(1.0 - max(0.0, surface.z), 3.4);
+		vec3 night_side = vec3(0.092, 0.054, 0.060) * (0.85 + basin_variation * 0.34);
+		vec3 glow = vec3(0.22, 0.11, 0.050) * limb * (0.14 + 0.86 * sunlight);
+		sky = mix(sky, night_side + dust * (0.14 * grazing + 0.81 * sunlight) + glow, smaller);
 	}
 
 	// Lower billows advect primarily east; high filaments travel along a
@@ -196,16 +205,31 @@ void sky() {
 	float fade = smoothstep(0.045, 0.23, d.y);
 	vec4 density_sample = cloud_packet(lower_uv - bank_drift);
 	float broad_mass = density_sample.r;
-	float feather = smoothstep(0.41,0.49,broad_mass) * (1.0 - smoothstep(0.61,0.70,broad_mass));
-	float cloud = broad_mass + (density_sample.b - 0.5) * fade * mix(0.07,0.22,feather);
-	float opacity = smoothstep(0.435, 0.665, cloud) * smoothstep(0.018, 0.16, d.y);
+	float feather = smoothstep(0.38, 0.52, broad_mass) * (1.0 - smoothstep(0.64, 0.76, broad_mass));
 	vec2 toward = sun_vector.xz - d.xz;
 	vec2 light_step = toward / max(0.22, length(toward)) * 0.23;
 	vec4 upwind = cloud_packet(lower_uv - bank_drift + light_step);
-	float slope = (density_sample.r - upwind.r) * 0.77 + (density_sample.g - upwind.g) * 0.21;
+	// Reuse the scalar atlas for nested billows at binocular scale. The
+	// extra lookup is limited to visible clouds and omitted in IBL passes;
+	// no march, geometry, noise texture, or extra radiance update is needed.
+	float tuft = density_sample.b;
+	if (!AT_CUBEMAP_PASS) {
+		vec2 detail_uv = ((lower_uv - bank_drift) * 5.0 + vec2(13.2, 10.1)) / vec2(22.0, 17.2);
+		vec2 detail_dx = dFdx(detail_uv);
+		vec2 detail_dy = dFdy(detail_uv);
+		if (d.y > 0.065 && broad_mass > 0.36) {
+			float detail = textureGrad(cloud_projection, detail_uv, detail_dx, detail_dy).b;
+			tuft = mix(tuft, detail, 0.66);
+		}
+	}
+	float cloud = broad_mass + (density_sample.b - 0.5) * fade * mix(0.09, 0.25, feather);
+	cloud += (tuft - 0.5) * fade * feather * 0.105;
+	float opacity = smoothstep(0.422, 0.669, cloud) * smoothstep(0.018, 0.16, d.y);
+	float slope = (density_sample.r - upwind.r) * 0.74 + (density_sample.g - upwind.g) * 0.34;
 	float density = smoothstep(0.455, 0.75, cloud);
-	float relief = clamp(0.31 + density * 0.40 + slope * 5.2 +
-		(density_sample.g-0.5)*0.18 + (density_sample.b-0.5)*fade*0.11, 0.0, 1.0);
+	float relief = clamp(0.28 + density * 0.43 + slope * 6.2 +
+		(density_sample.g - 0.5) * 0.24 + (tuft - 0.5) * fade * 0.27, 0.0, 1.0);
+
 	vec3 shadow = mix(vec3(0.039, 0.072, 0.145), vec3(0.36, 0.52, 0.70), daylight);
 	vec3 lit = mix(vec3(0.19, 0.25, 0.38), vec3(0.94, 0.965, 0.99), daylight);
 	shadow = mix(shadow, vec3(0.24, 0.25, 0.39), twilight * 0.53);
@@ -214,6 +238,6 @@ void sky() {
 	float scattering = max(slope,0.0) * 0.76 + rim_shell * (0.07 + fade*density_sample.b*0.11);
 	vec3 cloud_ink = mix(shadow, lit, relief);
 	cloud_ink += scattering * mix(vec3(0.056,0.08,0.13), solar_glow, max(daylight * 0.36, twilight * sunward * 0.64));
-	sky = mix(sky, cloud_ink, opacity * 0.89);
+	sky = mix(sky, cloud_ink, opacity * 0.86);
 	COLOR = max(sky,vec3(0.0));
 }

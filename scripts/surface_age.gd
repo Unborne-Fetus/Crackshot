@@ -7,6 +7,7 @@ var seconds := 0.0
 var hub_seconds := 0.0
 var _sent_hub_step := -1
 var _sent_step := -1
+var _hub_polish_preview := 0.0
 
 func restore(value: Variant, hub_value: Variant = null) -> void:
 	seconds = 0.0
@@ -17,6 +18,7 @@ func restore(value: Variant, hub_value: Variant = null) -> void:
 		hub_seconds = clampf(float(hub_value),0.0,MAX_SECONDS)
 	_sent_step = -1
 	_sent_hub_step = -1
+	_hub_polish_preview = 0.0
 	_sync()
 
 func advance(delta: float, active: bool) -> void:
@@ -36,8 +38,19 @@ func factor() -> float:
 func hub_checkpoint() -> int:
 	return floori(hub_seconds)
 
+func preview_hub_polish(progress: float) -> void:
+	# Preview is render-only; interrupted contact keeps the previous wear.
+	if is_equal_approx(_hub_polish_preview,progress):
+		return
+	_hub_polish_preview = clampf(progress,0.0,1.0)
+	_sync()
+
+func hub_visual_factor() -> float:
+	return floorf(hub_seconds * (1.0-_hub_polish_preview) / UPDATE_SECONDS) * UPDATE_SECONDS / MAX_SECONDS
+
 func polish_hub() -> void:
 	hub_seconds = 0.0
+	_hub_polish_preview = 0.0
 	_sync()
 
 func _sync() -> void:
@@ -45,7 +58,7 @@ func _sync() -> void:
 	if step != _sent_step:
 		_sent_step = step
 		RenderingServer.global_shader_parameter_set(&"crackshot_surface_age", factor())
-	var hub_step := floori(hub_seconds / UPDATE_SECONDS)
+	var hub_step := roundi(hub_visual_factor() * MAX_SECONDS / UPDATE_SECONDS)
 	if hub_step != _sent_hub_step:
 		_sent_hub_step = hub_step
 		RenderingServer.global_shader_parameter_set(&"crackshot_hub_surface_age", float(hub_step)*UPDATE_SECONDS/MAX_SECONDS)

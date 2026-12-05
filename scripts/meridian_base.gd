@@ -553,14 +553,14 @@ func _build_deck() -> void:
 	for z: float in [9.8,13.7,17.23]:
 		for s: float in [-1.0,1.0]:
 			_shaft(Vector3(s*1.3,9.052,z-0.55),Vector3(0,9.052,z+0.61),0.105,&"amber")
-	_label("SOUTH  /  STEALTH TRAINING",Vector3(0,15.87,-19.56),0.0,47,0.015,INK)
+	_label("SOUTH  /  STEALTH TRAINING",Vector3(0,15.87,-19.56),0.0,47,0.015,INK,true)
 	_label("MERIDIAN ATRIUM",Vector3(0,17.48,-19.55),0.0,61,0.017,INK)
 	_box(Vector3(0,9.035,-10),Vector3(4.6,0.034,0.18),&"atrium_signal")
 	_label("NORTH  /  SURFACE EXIT",Vector3(0,15.62,19.48),PI,49,.012,INK)
 	_label("ASHFALL BASIN  /  DIRECT ACCESS",Vector3(0,15.04,19.48),PI,32,.0105,AMBER)
 	# Rotation turns local -X into world east and +X into world west.
-	_label("EAST  /  TUTORIAL",Vector3(-26.45,15.36,0),PI*0.5,54,0.017,INK)
-	_label("WEST  /  SHOOTING RANGES",Vector3(26.45,15.36,0),-PI*0.5,54,0.017,INK)
+	_label("EAST  /  TUTORIAL",Vector3(-26.45,15.36,0),PI*0.5,54,0.017,INK,true)
+	_label("WEST  /  SHOOTING RANGES",Vector3(26.45,15.36,0),-PI*0.5,54,0.017,INK,true)
 
 func _rear_around_lift(left: float, right: float, y: float, height: float, depth: float, paint: StringName) -> void:
 	for span: Vector2 in [Vector2(left,Skyway.LOWER.x-2.60),Vector2(Skyway.LOWER.x+2.60,right)]:
@@ -651,25 +651,38 @@ func _build_ramp() -> void:
 	_box(Vector3(0,0.099,57.05),Vector3(8.5,0.02,0.19),&"signal")
 
 func _build_engines() -> void:
+	# Keep the original structural collision and internal light anchors. The
+	# obsolete small engine meshes have been replaced by four outboard nacelles.
 	for s: float in [-1.0,1.0]:
 		for z: float in [-10.2,8.8]:
 			var at := Vector3(s*22.35,6.54,z)
-			_box(at+Vector3.UP*0.93,Vector3(5.1,2.32,5.1),&"oxide",true)
-			_tube(at-Vector3.UP*0.35,2.75,2.1,1.13,&"exposed_support",true)
-			_tube(at-Vector3.UP*1.02,2.30,1.98,0.31,&"exposed_rail",true)
-			_tube(at-Vector3.UP*1.24,2.01,1.95,0.17,&"signal")
+			_engine_box_collision(at+Vector3.UP*0.93,Vector3(5.1,2.32,5.1),&"oxide")
+			_engine_bell_collision(at-Vector3.UP*0.35,2.75,2.1,1.13,&"exposed_support")
+			_engine_bell_collision(at-Vector3.UP*1.02,2.30,1.98,0.31,&"exposed_rail")
 			for i in 6:
 				var angle := TAU*float(i)/6.0
 				var offset := Vector3(cos(angle),0,sin(angle))*2.18
-				_box(at+offset+Vector3.UP*0.42,Vector3(0.82,1.46,0.69),&"dark",true,Basis(Vector3.UP,-angle))
-			var torch := _tube(at-Vector3.UP*3.6,2.0,0.40,1.0,&"flame")
-			torch.scale.y = 4.52
+				_engine_box_collision(at+offset+Vector3.UP*0.42,Vector3(0.82,1.46,0.69),&"dark",Basis(Vector3.UP,-angle))
 			var light := OmniLight3D.new()
 			light.position = at-Vector3.UP*3.1
 			light.light_color = BLUE
 			light.light_energy = 0.68
 			light.omni_range = 11.0
 			add_child(light)
+
+func _engine_box_collision(at: Vector3,size: Vector3,paint: StringName,basis := Basis.IDENTITY) -> void:
+	var shell := BoxShape3D.new()
+	shell.size = size
+	_shape(shell,at,basis,paint)
+
+func _engine_bell_collision(at: Vector3,upper: float,lower: float,height: float,paint: StringName) -> void:
+	var tube := CylinderMesh.new()
+	tube.top_radius = upper
+	tube.bottom_radius = lower
+	tube.height = height
+	tube.radial_segments = 12
+	tube.rings = 1
+	_shape(tube.create_convex_shape(),at,Basis.IDENTITY,paint)
 
 func add_wing_lift() -> void:
 	if not _built or _wing_lift_built:
@@ -678,18 +691,10 @@ func add_wing_lift() -> void:
 	var scrim := Node3D.new()
 	scrim.name = "WingLiftExhaust"
 	add_child(scrim)
-	# Offsets are station-local, with the station turned to face north.
-	# Every wing has its own longitudinal load spine plus paired lift pods.
-	var spans := [
-		[30.4,7.3,5.2,3.9,1],  # west access
-		[65.5,64.2,20.1,16.1,3], # Pressure Hall
-		[100.9,4.5,5.3,4.0,1], # Foundry link
-		[129.8,46.1,18.2,14.8,3], # Sentry Foundry
-		[-30.4,7.3,5.2,3.9,1], # east access
-		[-73.7,79.0,6.5,4.45,4], # tutorial
-	]
-	var transforms: Array[Transform3D] = []
-	var bells := [[],[],[]]
+	# Keep all six underfloor spines supporting the actual training rooms,
+	# including their original collision. Their layout is gameplay-owned.
+	var spans := [[30.4,7.3,5.2,3.9,1],[65.5,64.2,20.1,16.1,3],[100.9,4.5,5.3,4.0,1],
+		[129.8,46.1,18.2,14.8,3],[-30.4,7.3,5.2,3.9,1],[-73.7,79.0,6.5,4.45,4]]
 	for section: Array in spans:
 		var center: float = section[0]
 		var length: float = section[1]
@@ -705,27 +710,35 @@ func add_wing_lift() -> void:
 				var x := center if stations==1 else center + lerpf(-length*0.38,length*0.38,float(i)/(stations-1))
 				var mount := Vector3(x,6.62,side*pod_z)
 				var radius := 1.75 if length>20.0 else 1.19
-				_box(mount+Vector3.UP*0.91,Vector3(radius*2.30,1.48,radius*2.30),&"oxide",true)
-				_box(mount+Vector3.UP*0.32,Vector3(radius*2.42,0.25,radius*2.42),&"trim",true)
-				for part in 3:
-					var scale := Vector3(radius,1.0,radius)
-					bells[part].append(Transform3D(Basis.IDENTITY.scaled_local(scale),mount+Vector3.DOWN*float([.12,.73,.96][part])))
-				var plume_height := 4.5 if stations>1 else 3.55
-				transforms.append(Transform3D(Basis.IDENTITY.scaled_local(Vector3(radius*.86,plume_height,radius*.86)),mount-Vector3.UP*(1.03+plume_height*.5)))
+				_engine_box_collision(mount+Vector3.UP*0.91,Vector3(radius*2.30,1.48,radius*2.30),&"oxide")
+				_engine_box_collision(mount+Vector3.UP*0.32,Vector3(radius*2.42,0.25,radius*2.42),&"trim")
+	# Two exact mirrored pairs fore/aft, well clear of the ramp, flight deck
+	# and lift. Oversized bell and broad recessed throat read from ground level.
+	var transforms: Array[Transform3D] = []
+	var bells := [[],[],[]]
+	for side: float in [-1.0,1.0]:
+		for pair: Vector2 in [Vector2(55,25),Vector2(111,-21)]:
+			var radius := 5.5
+			var mount := Vector3(pair.x*side,6.03,pair.y)
+			var scale := Vector3(radius,2.8,radius)
+			for part in 3:
+				bells[part].append(Transform3D(Basis.IDENTITY.scaled_local(scale),mount+Vector3.DOWN*float([.08,1.72,2.16][part])))
+			var plume_height := 7.2
+			transforms.append(Transform3D(Basis.IDENTITY.scaled_local(Vector3(radius*.77,plume_height,radius*.77)),mount-Vector3.UP*(2.34+plume_height*.5)))
 	for part in 3:
 		var tube := CylinderMesh.new()
 		tube.top_radius = [1.11,.94,.80][part]
 		tube.bottom_radius = [.79,.82,.77][part]
 		tube.height = [.92,.30,.14][part]
-		tube.radial_segments = 12
+		tube.radial_segments = 16
 		tube.rings = 1
-		tube.material = _materials[[&"steel",&"trim",&"signal"][part]]
+		tube.material = _materials[[&"steel",&"exposed_rail",&"signal"][part]]
 		_lift_batch(scrim,"EngineBells%d"%part,tube,bells[part])
 	var flame := CylinderMesh.new()
 	flame.top_radius = 1.0
 	flame.bottom_radius = 0.14
 	flame.height = 1.0
-	flame.radial_segments = 12
+	flame.radial_segments = 16
 	flame.rings = 1
 	flame.material = _materials[&"flame"]
 	_lift_batch(scrim,"WingThrusterPlumes",flame,transforms)
@@ -889,7 +902,7 @@ func _tube(at: Vector3,upper: float,lower: float,height: float,paint: StringName
 		_shape(tube.create_convex_shape(),at,Basis.IDENTITY,paint)
 	return instance
 
-func _label(words: String,at: Vector3,yaw: float,font_px: int,scale_px: float,ink: Color) -> void:
+func _label(words: String,at: Vector3,yaw: float,font_px: int,scale_px: float,ink: Color,one_sided := false) -> void:
 	var sign := Label3D.new()
 	sign.text = words
 	sign.position = at
@@ -900,6 +913,7 @@ func _label(words: String,at: Vector3,yaw: float,font_px: int,scale_px: float,in
 	sign.outline_size = 4
 	sign.outline_modulate = Color("#101a20")
 	sign.uppercase = true
+	sign.double_sided = not one_sided
 	add_child(sign)
 
 func _flush_boxes() -> void:

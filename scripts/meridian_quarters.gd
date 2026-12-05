@@ -101,6 +101,16 @@ func can_rest(world_point: Vector3) -> bool:
 	# Front and both sides are reachable, not the corridor behind the wall.
 	return _built and absf(p.y)<.62 and absf(p.x)<2.10 and p.z>-2.64 and p.z<1.20
 
+func rest_camera_pose(phase: float) -> Transform3D:
+	# Same authored coordinates as the visible mattress and pillow. The
+	# seat gives the eye headroom while entering across the quilt.
+	var center := Vector3(BED_X,DECK_Y,WALL_Z)
+	var sit_eye := Vector3(0.0,1.66,.12)
+	var pillow_eye := Vector3(0.0,1.05,.91)
+	var sit_basis := Basis.looking_at(Vector3(0.0,-.65,-1.0))
+	var pillow_basis := Basis.looking_at(Vector3(0.0,.94,-.34))
+	return global_transform * Transform3D(sit_basis.slerp(pillow_basis,phase),center+sit_eye.lerp(pillow_eye,phase))
+
 func _build_armory() -> void:
 	var p := Vector3(ARMORY_X,ARMORY_Y,ARMORY_Z)
 	var wall := _zone("Armory",p)

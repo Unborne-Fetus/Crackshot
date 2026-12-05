@@ -45,7 +45,22 @@ func _run() -> void:
 	game._input(interact)
 	expect(game._bunk_eyelids.visible and game.player._finisher_locked and not game.arsenal.active and world._defeated.has("1000:1"),
 		"rest starts an eyes-close sequence, locks movement and defers gameplay changes")
-	game._tick_bunk_rest(game.BUNK_COMMIT_SECONDS+.02)
+	var standing_eye: Vector3 = game.player.camera.global_position
+	var pillow: Transform3D = rooms.rest_camera_pose(1.0)
+	var prior_eye := standing_eye
+	for i in range(1,23):
+		game._tick_bunk_rest(.05)
+		var eye: Vector3 = game.player.camera.global_position
+		var trace := PhysicsRayQueryParameters3D.create(prior_eye,eye,1,[game.player.get_rid()])
+		expect(game.player.get_world_3d().direct_space_state.intersect_ray(trace).is_empty(),
+			"the animated eye does not pass through the bed or nearby collision")
+		prior_eye = eye
+	expect(prior_eye.distance_to(pillow.origin)<.035 and prior_eye.distance_to(standing_eye)>2.0
+		and (-game.player.camera.global_basis.z).dot(-pillow.basis.z)>.99,
+		"the first-person eye actually reaches the pillow and reclines toward the ceiling")
+	expect(game.player.global_position==near_bed and not game._bunk_rest_applied,
+		"the scene keeps standing collision in place and does not commit before blackout")
+	game._tick_bunk_rest(game.BUNK_COMMIT_SECONDS-1.10+.02)
 	expect(is_equal_approx(float(game._bunk_eyelids.material.get_shader_parameter(&"closure")),1.0),
 		"time and encounters change only with the screen fully closed")
 	expect(not world._defeated.has("1000:1") and world._defeated.has("%d:0"%World.COMMANDER_ID) and world._secured.has(0),

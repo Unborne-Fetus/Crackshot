@@ -255,12 +255,47 @@ func _join_deck(a: float,b: float,deck: Vector3,label_text: String) -> void:
 			guide_a = deck.x-101.95
 			guide_b = deck.x-99.5
 		_recessed_floor_guide(Vector3((guide_a+guide_b)*.5,y,z+side*4.60),guide_b-guide_a,true,"floor_guide_amber")
-		_trim(Vector3(span,0.087,0.28),Vector3(x,y+1.0,z+side*6.48),"mint")
-		_trim(Vector3(span,0.033,0.25),Vector3(x,y+6.40,z+side*1.28),"lum")
+		if label_text.is_empty():
+			_trim(Vector3(span,.087,.28),Vector3(x,y+1.0,z+side*6.48),"mint")
+			_trim(Vector3(span,.033,.25),Vector3(x,y+6.40,z+side*1.28),"lum")
+		else:
+			# Kick strips share the entry jamb's .48 m datum instead of
+			# stopping halfway up the glazing when the rooms meet.
+			_trim(Vector3(span,.16,.22),Vector3(x,y+.48,z+side*6.57),"foundation")
+			_trim(Vector3(span,.052,.038),Vector3(x,y+.48,z+side*6.445),"mint")
 	if not label_text.is_empty():
-		var sign := _label(label_text,Vector3(x,y+5.5,z),"#e4fff6",42,0.014)
-		sign.rotation.y = PI * (-0.5 if x > deck.x else 0.5)
+		var branch := signf(x-deck.x)
+		var landing := Vector3(deck.x+branch*31.72,y,z)
+		# Continue an actual ceiling service run through the opening. Its
+		# enclosure belongs to both rooms; no canopy or collider is moved.
+		_pressure_service_run(Vector3(deck.x+branch*31.67,y,z),11.60,PI*.5,6.27)
+		_pressure_link_header(landing,PI*.5*branch,label_text)
 	_omni(Vector3(x,y+5.15,z),Color("#c2ffef"),0.65,10.5)
+
+# Two identical recessed diffuser channels with one steel housing each.
+# The geometries use existing Shell batches and the existing day/night lens.
+func _pressure_service_run(center: Vector3, length: float, yaw: float, height: float) -> void:
+	var across := Vector3.RIGHT.rotated(Vector3.UP,yaw)
+	var angles := Vector3(0,yaw,0)
+	for side: float in [-1.0,1.0]:
+		var track := center+across*side*1.28+Vector3.UP*height
+		_trim(Vector3(.44,.17,length),track+Vector3.UP*.142,"slate",angles)
+		for rim: float in [-1.0,1.0]:
+			_trim(Vector3(.087,.045,length),track+across*rim*.153,"foundation",angles)
+		_trim(Vector3(.118,.016,length-.045),track+Vector3.UP*.028,"lum",angles)
+
+func _pressure_link_header(center: Vector3, yaw: float, destination: String) -> void:
+	var angles := Vector3(0,yaw,0)
+	var ahead := Vector3.BACK.rotated(Vector3.UP,yaw)
+	var face := center+Vector3.UP*5.87
+	_trim(Vector3(5.48,.52,.35),face,"slate",angles)
+	_trim(Vector3(5.48,.035,.36),face-Vector3.UP*.215,"foundation",angles)
+	var there := _label(destination,face-ahead*.181,"#e4fff6",36,.012)
+	var back := _label("MERIDIAN / ATRIUM",face+ahead*.181,"#e4fff6",36,.012)
+	there.name = "PressureLinkDestination"
+	there.rotation.y = yaw+PI
+	back.name = "PressureLinkAtrium"
+	back.rotation.y = yaw
 
 func _build_stealth_course() -> void:
 	# An enclosed south wing with three drills. Openings have full walking and
@@ -277,7 +312,8 @@ func _build_stealth_course() -> void:
 		_solid("South lab entrance jamb",Vector3(8.45,7.70,0.46),Vector3(side*10.28,3.81,28.86),"concrete")
 	_solid("South lab entrance lintel",Vector3(12.24,2.0,0.46),Vector3(0,6.72,28.86),"slate")
 	_solid("South lab far shell",Vector3(28.8,7.70,0.56),Vector3(0,3.82,82.34),"concrete")
-	_label("SOUTH / STEALTH COURSE",Vector3(0,5.53,28.55),"#e2d2fc",56,0.014).rotation.y=PI
+	_pressure_service_run(Vector3(0,0,25.12),10.64,0.0,6.20)
+	_pressure_link_header(Vector3(0,0,27.78),0.0,"SOUTH / STEALTH COURSE")
 	for z: float in [31,40,50,59,68,77]:
 		_trim(Vector3(28.0,0.23,0.50),Vector3(0,7.45,z),"foundation")
 		for x: float in [-9.9,9.9]:
@@ -1258,7 +1294,6 @@ func _tutorial() -> void:
 		_trim(Vector3(13.30, 0.23, 0.46), Vector3(0, 6.40, z), "foundation")
 		_trim(Vector3(4.15, 0.043, 0.30), Vector3(0, 6.243, z), "lum")
 		_omni(Vector3(0, 5.58, z), Color("#b8ecff"), 0.57, 10.0)
-	_label("ATRIUM  /  EXIT", Vector3(0, 5.70, -54.59), "#dbf8ec", 32, 0.010).rotation.y = PI
 	_label("TRAINING LAB  /  03", Vector3(0, 4.24, -56.55), "#def8ee", 57, 0.012)
 	_label("FIVE DRILLS  /  BASICS TO LIVE FIRE", Vector3(0, 3.50, -56.53), "#ffc78e", 25, 0.010)
 	_tutorial_board("01  /  MOVE", "WASD  MOVE    SHIFT  SPRINT    Q  DASH

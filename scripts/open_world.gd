@@ -99,6 +99,12 @@ const PRISM_BORE_LINK := Vector2i(0,2)
 const PRISM_BORE_START := Vector2(-466.8439,1055.526)
 const PRISM_BORE_END := Vector2(-690.5117,1067.723)
 const PRISM_BORE_ELEVATIONS := Vector2(28.41,44.50)
+# This westbound stretch crosses a dry ridge between Crown of Silt and
+# Sundrop Fault. Follow the existing asphalt tangent and its approach grade.
+const SUNDROP_BORE_LINK := Vector2i(35,24)
+const SUNDROP_BORE_START := Vector2(-3186.506,9256.495)
+const SUNDROP_BORE_END := Vector2(-3618.506,9256.495)
+const SUNDROP_BORE_ELEVATIONS := Vector2(24.680,6.344)
 const EAST_RIDGE_LINKS := [Vector2i(27,16),Vector2i(36,10)]
 const BASIN_CROSSING := Vector2(770.55,6052.55)
 const BASIN_CROSSING_PAD := 32.0
@@ -674,8 +680,11 @@ func _index_landscape(yield_frames: bool=false) -> void:
 	for i in route_rows.size():
 		_bore_course_id = i
 		var row: Array = route_rows[i]
-		if Vector2i(row[0][0],row[0][1])==PRISM_BORE_LINK:
-			_plan_prism_cut(row[7])
+		var link := Vector2i(row[0][0],row[0][1])
+		if link==PRISM_BORE_LINK:
+			_plan_surveyed_cut(row[7],PRISM_BORE_START,PRISM_BORE_END,PRISM_BORE_ELEVATIONS,Vector2(1.15,.81))
+		elif link==SUNDROP_BORE_LINK:
+			_plan_surveyed_cut(row[7],SUNDROP_BORE_START,SUNDROP_BORE_END,SUNDROP_BORE_ELEVATIONS,Vector2(.81,1.10))
 		_index_route_road(row[7],row[0][0] in FORT_IDS,row[0][1] in FORT_IDS,Vector2i(row[0][0],row[0][1]) in EAST_RIDGE_LINKS)
 	_bore_keepouts.clear()
 	_index_legacy_roadside()
@@ -1046,13 +1055,13 @@ func _bore_interferes_with_road(p: Vector2,axis: Vector2) -> bool:
 			return true
 	return false
 
-func _plan_prism_cut(course: Array) -> void:
+func _plan_surveyed_cut(course: Array,start: Vector2,end: Vector2,elevations: Vector2,sign_projection: Vector2) -> void:
 	for i in course.size()-1:
 		var u: Vector2 = course[i]
 		var v: Vector2 = course[i+1]
-		var a := Geometry2D.get_closest_point_to_segment(PRISM_BORE_START,u,v)
-		var b := Geometry2D.get_closest_point_to_segment(PRISM_BORE_END,u,v)
-		if a.distance_squared_to(PRISM_BORE_START)>.0001 or b.distance_squared_to(PRISM_BORE_END)>.0001:
+		var a := Geometry2D.get_closest_point_to_segment(start,u,v)
+		var b := Geometry2D.get_closest_point_to_segment(end,u,v)
+		if a.distance_squared_to(start)>.0001 or b.distance_squared_to(end)>.0001:
 			continue
 		var length := a.distance_to(b)
 		if min(a.distance_to(u),a.distance_to(v),b.distance_to(u),b.distance_to(v))<Tunnel.APRON:
@@ -1062,11 +1071,12 @@ func _plan_prism_cut(course: Array) -> void:
 			var point := a+axis*float(station)
 			if fort_index_at(point)>=0 or _in_tunnel(point,82.0) or _bore_interferes_with_road(point,axis):
 				return
-		var bore := Tunnel.make(a,b,PRISM_BORE_ELEVATIONS.x,PRISM_BORE_ELEVATIONS.y,Callable(self,&"_raw_height"))
+		var bore := Tunnel.make(a,b,elevations.x,elevations.y,Callable(self,&"_raw_height"))
 		if not bore.is_empty():
-			# The uphill-facing header tilts beyond the usual sign bracket.
-			# Seat the entire plate ahead of that fascia, not within it.
-			bore["entry_sign_projection"] = 1.15
+			# Put each sign ahead of the sloped curb fascia without
+			# moving its solid rib or hanging anything in the traffic lane.
+			bore["entry_sign_projection"] = sign_projection.x
+			bore["exit_sign_projection"] = sign_projection.y
 			_register_tunnel(bore)
 		return
 
@@ -1245,7 +1255,7 @@ func _tunnel_sign(holder: Node3D, pieces: RefCounted, origin: Vector2, data: Dic
 	# The header rib projects .575 m past the mouth and used to crop
 	# the lettering's top edge. Mount the face ahead of it, with a
 	# thin backplate tied into the rib; do not hang physics in the lane.
-	var projection: float = data.get("entry_sign_projection",.81) if facing>0.0 else .81
+	var projection: float = data.get("entry_sign_projection" if facing>0.0 else "exit_sign_projection",.81)
 	sign.position = center+outward*projection
 	var width := ThemeDB.fallback_font.get_string_size(sign.text,HORIZONTAL_ALIGNMENT_LEFT,-1,sign.font_size).x*sign.pixel_size
 	pieces.put(center+outward*(projection-.20),Vector3(width+.50,.94,.36),face,Color("#26343a"),false,false)
