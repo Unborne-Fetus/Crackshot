@@ -5,6 +5,7 @@ signal commander_down(title: String, reward: StringName)
 
 const Tunnel = preload("res://scripts/frontier_tunnels.gd")
 const Road = preload("res://scripts/frontier_road.gd")
+const Highways := preload("res://scripts/frontier_highways.gd")
 const LegacyRoadside = preload("res://scripts/frontier_service_locations.gd")
 const FortDistrict = preload("res://scripts/fortress_district.gd")
 const FortressWall = preload("res://scripts/fortress_wall.gd")
@@ -141,6 +142,12 @@ const GHOSTLIGHT_SITE := 16
 const COMMANDER_REWARDS := [&"minigun",&"rocket",&"grapple",&"impulse",&"glider",&"aegis",&"motorcycle",&"trailblazer",&"overdrive",&"medweave",&"phase"]
 const REWARD_NAMES := ["Minigun","Rocket Launcher","Grapple","Impulse Boots","Glider","Aegis Capacitor","Motorcycle","Trailblazer","Overdrive","Medweave","Phase Coil"]
 const FORT_IDS := [0,2,6,8,10,14,16,19,22,28,31]
+# Stable site and commander IDs carry their existing rewards and unlocks.
+# Windows stretches the original fort layout around Meridian, rather than
+# reassigning named forts around the perimeter. Hollow stays as the starter.
+const FORT_LAYOUT_EPOCH := 1
+const WINDOWS_FORT_LAYOUT := [2,6,8,10,14,16,19,22,28,31]
+const WINDOWS_FORT_STRETCH := 2.0
 const HUB_MAP := Vector2(0, SIDE_METERS * 0.5)
 const SITE_SPAWNS := [Vector2(0,-25),Vector2(-6,-13),Vector2(7,13),Vector2(-8,24)]
 ## Fixed open-ground spots for searchers away from fortress, town and road traffic.
@@ -277,6 +284,9 @@ var _trail_bins: Dictionary = {}
 var _site_bins: Dictionary = {}
 var _fort_cells: Dictionary = {}
 var _fort_grade_bins: Dictionary = {}
+var _legacy_fort_bins: Dictionary = {}
+var _legacy_fort_grade_bins: Dictionary = {}
+var _legacy_fort_heights: Dictionary = {}
 var _fort_damage: Dictionary = {}
 var _fort_counts: Dictionary = {}
 var _fort_tile_counts: Dictionary = {}
@@ -307,6 +317,11 @@ var _paint_junction_cells: Dictionary = {}
 var _road_join_index: Dictionary = {}
 var _road_grades: Dictionary = {}
 var _road_courseways: Dictionary = {}
+var _frontier_highway_pads: Dictionary = {}
+var _frontier_highway_stops: Dictionary = {}
+var _frontier_highway_road_ids: Dictionary = {}
+var _frontier_highway_node_count := 0
+var _grading_highways := false
 var _bore_keepouts: Dictionary = {}
 var _bore_course_id := -1
 var _tunnels: Array[Dictionary] = []
@@ -523,6 +538,43 @@ var expansion_mode := -1
 func windows_expansion_enabled() -> bool:
 	return (OS.has_feature("windows") and not OS.has_feature("web")) if expansion_mode<0 else expansion_mode==1
 
+## Legacy coordinates remain useful for old routes and freeform saves, but
+## all physical landmarks and destination markers use the selected layout.
+static func layout_site(index: int,expanded: bool) -> Vector2:
+	var old: Vector2 = POIS[index][1]
+	if not expanded or not WINDOWS_FORT_LAYOUT.has(index):
+		return old
+	var target := HUB_MAP+(old-HUB_MAP)*WINDOWS_FORT_STRETCH
+	return Vector2(_snap_layout_axis(old.x+HALF,target.x+HALF)-HALF,
+		_snap_layout_axis(old.y,target.y))
+
+# Translate by whole tiles (including the separately anchored east/south
+# band) so local defender socket IDs retain their legacy tile-relative slots.
+static func _snap_layout_axis(old: float,target: float) -> float:
+	var origin := SIDE_METERS if target>SIDE_METERS else 0.0
+	var phase := fposmod(old,CELL)
+	return origin+roundf((target-origin-phase)/CELL)*CELL+phase
+
+func site_map(index: int) -> Vector2:
+	return layout_site(index,windows_expansion_enabled())
+
+func _legacy_fort_at(p: Vector2) -> int:
+	if _legacy_fort_bins.is_empty():
+		return -1
+	for index: int in _legacy_fort_bins.get(_cell(p),_empty):
+		var offset: Vector2 = (p-Vector2(POIS[index][1])).abs()
+		if maxf(offset.x,offset.y)<=FORT_HALF:
+			return index
+	return -1
+
+## Previously valid saves on demolished roofs or walls now continue on the
+## remaining terrain at the same X/Z. Saved positions outside retired
+## footprints, including the live forts, never enter this migration.
+func relocate_legacy_checkpoint(at: Vector3) -> Vector3:
+	if not windows_expansion_enabled() or _legacy_fort_at(_map(at))<0:
+		return at
+	return _world(_map(at),_rendered_height(_map(at))+.08)
+
 func map_bounds() -> Rect2:
 	return Rect2(-SIDE_METERS,-HALF,SIDE_METERS*2.0,SIDE_METERS*2.0) if windows_expansion_enabled() else Rect2(-HALF,0.0,SIDE_METERS,SIDE_METERS)
 
@@ -646,7 +698,13 @@ func _index_landscape(yield_frames: bool=false) -> void:
 		var ext := Vector2(basin.z, basin.w) * 1.14
 		_index_item(_basin_bins, at-ext, at+ext, basin)
 	for i in POIS.size():
-		var at: Vector2 = POIS[i][1]
+		var at: Vector2 = site_map(i)
+		if i in WINDOWS_FORT_LAYOUT and windows_expansion_enabled():
+			var legacy: Vector2 = POIS[i][1]
+			_index_item(_legacy_fort_bins,legacy-Vector2.ONE*FORT_HALF,legacy+Vector2.ONE*FORT_HALF,i)
+			var padding := Vector2.ONE*(FORT_HALF+FORT_MARGIN)
+			_index_item(_legacy_fort_grade_bins,legacy-padding,legacy+padding,i)
+			_legacy_fort_heights[i] = clampf(_base_height(legacy,_cell(legacy)),8.0,46.0)
 		if i in FORT_IDS:
 			_index_item(_fort_cells,at-Vector2.ONE*FORT_HALF,at+Vector2.ONE*FORT_HALF,i)
 			_index_item(_fort_grade_bins,at-Vector2.ONE*(FORT_HALF+FORT_MARGIN),at+Vector2.ONE*(FORT_HALF+FORT_MARGIN),i)
@@ -685,12 +743,12 @@ func _index_landscape(yield_frames: bool=false) -> void:
 	for edge: Array in LINKS+HUB_LINKS:
 		var site_a: Vector2 = POIS[edge[0]][1]
 		var site_b: Vector2 = POIS[edge[1]][1]
-		var a := route_endpoint(edge[0],site_b)
-		var b := route_endpoint(edge[1],site_a)
+		var a := route_endpoint(edge[0],site_b,true)
+		var b := route_endpoint(edge[1],site_a,true)
 		if a.distance_squared_to(b)<0.1:
 			continue
-		var lead_a := _route_throat(edge[0],a)
-		var lead_b := _route_throat(edge[1],b)
+		var lead_a := _route_throat(edge[0],a,true)
+		var lead_b := _route_throat(edge[1],b,true)
 		var hub_corner: Array = []
 		if edge[0]==HUB_SITE:
 			if site_b.y>hub_split.y+500.0 and absf(site_b.x)<123.0:
@@ -707,7 +765,7 @@ func _index_landscape(yield_frames: bool=false) -> void:
 					lead_a = hub_split+Vector2(side*270.0,-12.0)
 				else:
 					lead_a = hub_split+Vector2(side*135.0,102.0)
-		var leg := _avoid_road_forts(lead_a,lead_b,edge)
+		var leg := _avoid_road_forts(lead_a,lead_b,edge,true)
 		var bend := lead_a.lerp(lead_b,0.5)+(lead_b-lead_a).orthogonal().normalized()*minf(43.0,(lead_b-lead_a).length()*0.07)
 		var before: Array = [a]+hub_corner
 		var after: Array = [b]
@@ -759,6 +817,11 @@ func _index_landscape(yield_frames: bool=false) -> void:
 		_index_route_road(row[7],row[0][0] in FORT_IDS,row[0][1] in FORT_IDS,Vector2i(row[0][0],row[0][1]) in EAST_RIDGE_LINKS)
 	_bore_keepouts.clear()
 	_index_legacy_roadside()
+	if windows_expansion_enabled():
+		if yield_frames:
+			await _index_frontier_highways(true)
+		else:
+			_index_frontier_highways()
 	_road_join_index.clear()
 	for index: int in FORT_IDS:
 		_index_fort_garrison(index)
@@ -767,34 +830,136 @@ func _index_landscape(yield_frames: bool=false) -> void:
 			await get_tree().process_frame
 			slice_start = Time.get_ticks_msec()
 
+func _index_frontier_highways(yield_frames: bool=false) -> void:
+	var layout := Highways.layout(self)
+	_frontier_highway_stops = layout.stops
+	_frontier_highway_node_count = Highways.START_JUNCTION_ID+layout.nodes.size()
+	var routes: Array[Dictionary] = []
+	var slice := Time.get_ticks_msec()
+	var legacy_id := 0
+	for course: PackedVector2Array in _road_courseways.values():
+		for i in range(course.size()-1):
+			_index_bore_keepout(course[i],course[i+1],legacy_id)
+		legacy_id += 1
+	for point: Vector2 in layout.pads.values():
+		_add_frontier_grade_pad(point,layout.port_levels.get(point,_junction_datum(point)),Highways.PAD_RADIUS)
+	for row: Dictionary in layout.rows:
+		var points := _round_road(row.points)
+		if points.size()<2:
+			continue
+		var key: Vector2i = row.id
+		_road_courseways[key] = PackedVector2Array(points)
+		_frontier_highway_road_ids[key] = true
+		routes.append({"key":key,"points":points,"start_fort":row.start_fort,"end_fort":row.end_fort})
+		for i in range(points.size()-1):
+			_index_bore_keepout(points[i],points[i+1],routes.size()+10000)
+	_index_highway_intersections(routes)
+	_grading_highways = true
+	for i in routes.size():
+		var item: Dictionary = routes[i]
+		var key: Vector2i = item.key
+		_bore_course_id = i+10001
+		_index_route_road(item.points,item.start_fort==key.x,item.end_fort==key.y)
+		if yield_frames and Time.get_ticks_msec()-slice>9:
+			await get_tree().process_frame
+			slice = Time.get_ticks_msec()
+	_grading_highways = false
+	_bore_keepouts.clear()
+
+func _add_frontier_grade_pad(at: Vector2,height: float,radius: float) -> void:
+	var item := Vector4(at.x,at.y,height,radius)
+	var extent := Vector2.ONE*radius
+	_index_item(_frontier_highway_pads,at-extent,at+extent,item)
+
+func _index_highway_intersections(routes: Array[Dictionary]) -> void:
+	var indexed := {}
+	for i in routes.size():
+		var points: Array = routes[i].points
+		for j in range(points.size()-1):
+			var a: Vector2 = points[j]
+			var b: Vector2 = points[j+1]
+			var visited := {}
+			var checked := {}
+			var steps := maxi(1,ceili(a.distance_to(b)/63.0))
+			for step in steps+1:
+				var key := _cell(a.lerp(b,float(step)/steps))
+				if visited.has(key):
+					continue
+				visited[key] = true
+				for other: Array in _bore_keepouts.get(key,_empty):
+					var id: int = other[0]
+					if id>=i+10001:
+						continue
+					var c: Vector2 = other[1]
+					var d: Vector2 = other[2]
+					var sig := Vector4(c.x,c.y,d.x,d.y)
+					if checked.has(sig):
+						continue
+					checked[sig]=true
+					var hit: Variant = Geometry2D.segment_intersects_segment(a,b,c,d)
+					if hit==null:
+						continue
+					var at: Vector2 = hit
+					# All samples on two crossing roads use one survey grade.
+					# A legacy lane is authoritative if the junction touches it.
+					var pad_key := Vector2i((at/27.0).round())
+					if indexed.has(pad_key):
+						continue
+					indexed[pad_key]=true
+					var grade := _height_sample(at,_cell(at)) if id<10000 else _junction_datum(at)
+					_add_frontier_grade_pad(at,grade,116.0)
+
+func highway_road_goal(waypoint: StringName) -> int:
+	# The Atlas prefixes civil pin IDs to keep them distinct from relay
+	# unlock IDs. They still select the same physical approach spur.
+	var key := StringName(String(waypoint).trim_prefix("friendly_"))
+	return _frontier_highway_stops.get(key,-1)
+
+func road_network_inputs() -> Dictionary:
+	if _frontier_highway_node_count==0:
+		return {"roads":_road_courseways,"count":POIS.size()}
+	var roads := {}
+	for edge: Vector2i in _road_courseways:
+		var key := edge
+		if not _frontier_highway_road_ids.has(edge) and has_method(&"site_map"):
+			# The preserved old core roads still meet at the *old* grounds.
+			# Keep those junctions distinct from the relocated approach
+			# roads, or guidance would silently jump across the frontier.
+			if call(&"site_map",edge.x).distance_squared_to(POIS[edge.x][1])>1.0:
+				key.x = _frontier_highway_node_count+edge.x
+			if call(&"site_map",edge.y).distance_squared_to(POIS[edge.y][1])>1.0:
+				key.y = _frontier_highway_node_count+edge.y
+		roads[key] = _road_courseways[edge]
+	return {"roads":roads,"count":_frontier_highway_node_count+POIS.size()}
+
 func fort_index_at(p: Vector2) -> int:
 	for i: int in _fort_cells.get(_cell(p),_empty):
-		var at: Vector2 = POIS[i][1]
+		var at: Vector2 = site_map(i)
 		var d := (at-p).abs()
 		if maxf(d.x,d.y)<=FORT_HALF:
 			return i
 	return -1
 
-func route_endpoint(i: int,toward: Vector2) -> Vector2:
-	var at: Vector2 = POIS[i][1]
+func route_endpoint(i: int,toward: Vector2,legacy := false) -> Vector2:
+	var at: Vector2 = POIS[i][1] if legacy else site_map(i)
 	if not i in FORT_IDS:
 		return at
 	var diff := toward-at
 	return at+Vector2(signf(diff.x)*FORT_HALF,0) if absf(diff.x)>absf(diff.y) else at+Vector2(0,signf(diff.y)*FORT_HALF)
 
-func _route_throat(site: int, gate: Vector2) -> Vector2:
+func _route_throat(site: int, gate: Vector2,legacy := false) -> Vector2:
 	if not site in FORT_IDS:
 		return gate
-	var center: Vector2 = POIS[site][1]
+	var center: Vector2 = POIS[site][1] if legacy else site_map(site)
 	return gate+(gate-center).normalized()*81.0
 
 func fort_bounds(index: int) -> Rect2:
-	var at: Vector2 = POIS[index][1]
+	var at: Vector2 = site_map(index)
 	return Rect2(at-Vector2.ONE*FORT_HALF,Vector2.ONE*FORT_SIDE)
 
 func _index_fort_skyline(index: int) -> void:
 	var bounds := fort_bounds(index)
-	var center: Vector2 = POIS[index][1]
+	var center: Vector2 = site_map(index)
 	var lo := _cell(bounds.position)
 	var hi := _cell(bounds.end)
 	var ground := Callable(self,&"height_at")
@@ -823,7 +988,7 @@ func _index_fort_skyline(index: int) -> void:
 				_add_proxy(at,index,8,Vector4(length,FortressWall.HEIGHT,1.08,yaw))
 
 func _fort_bounds_at(i: int,side: float,keepout: float=0.0) -> Rect2:
-	var center: Vector2 = POIS[i][1]
+	var center: Vector2 = site_map(i)
 	var dims := Vector2.ONE*(side-keepout*2.0)
 	return Rect2(center-dims*0.5,dims)
 
@@ -834,7 +999,7 @@ func _index_fort_garrison(i: int) -> void:
 	var before := _fort_bounds_at(i,FORT13_SIDE,12.0)
 	var lo := _cell(before.position)
 	var hi := _cell(before.end)
-	var center: Vector2 = POIS[i][1]
+	var center: Vector2 = site_map(i)
 	var command := _cell(center)
 	var old := 0
 	for y in range(lo.y,hi.y+1):
@@ -895,13 +1060,16 @@ func fort_garrison_size(index: int) -> int:
 	return int(_fort_counts.get(index,0))
 
 func _fort_unit_id(i: int,key: Vector2i) -> int:
-	return FORT_GUARD_ID_START+i*CELLS*CELLS+key.x*CELLS+key.y
+	var saved_key := key
+	if i in WINDOWS_FORT_LAYOUT and windows_expansion_enabled():
+		saved_key = key-_cell(site_map(i))+_cell(POIS[i][1])
+	return FORT_GUARD_ID_START+i*CELLS*CELLS+saved_key.x*CELLS+saved_key.y
 
 func _fort_slots(key: Vector2i,index: int) -> Array[Vector3]:
 	if not _fort_sockets.has(key):
 		var origin := _origin(key)
 		var extent := _cell_extent(key)
-		_fort_sockets[key] = FortDistrict.garrison_sockets(origin,extent,POIS[index][1],index,Callable(self,&"_rendered_height"))
+		_fort_sockets[key] = FortDistrict.garrison_sockets(origin,extent,site_map(index),index,Callable(self,&"_rendered_height"))
 	return _fort_sockets[key]
 
 func _keep_chase(guard: CharacterBody3D) -> bool:
@@ -1059,12 +1227,14 @@ func _segment_enters_box(a: Vector2,b: Vector2,box: Rect2) -> bool:
 			return true
 	return false
 
-func _avoid_road_forts(a: Vector2,b: Vector2,endpoints: Array) -> Array:
+func _avoid_road_forts(a: Vector2,b: Vector2,endpoints: Array,legacy := false) -> Array:
 	var path: Array = [a,b]
 	for site: int in FORT_IDS:
 		if site in endpoints:
 			continue
-		var avoidance := fort_bounds(site).grow(83.0)
+		var legacy_center: Vector2 = POIS[site][1]
+		var bounds := Rect2(legacy_center-Vector2.ONE*FORT_HALF,Vector2.ONE*FORT_SIDE) if legacy else fort_bounds(site)
+		var avoidance := bounds.grow(83.0)
 		for n in range(path.size()-2,-1,-1):
 			var p: Vector2 = path[n]
 			var q: Vector2 = path[n+1]
@@ -1140,7 +1310,7 @@ func _plan_surveyed_cut(course: Array,start: Vector2,end: Vector2,elevations: Ve
 		var axis := a.direction_to(b)
 		for station in range(-60,ceili(length)+61,8):
 			var point := a+axis*float(station)
-			if fort_index_at(point)>=0 or _in_tunnel(point,82.0) or _bore_interferes_with_road(point,axis):
+			if fort_index_at(point)>=0 or _legacy_fort_at(point)>=0 or _in_tunnel(point,82.0) or _bore_interferes_with_road(point,axis):
 				return
 		var bore := Tunnel.make(a,b,elevations.x,elevations.y,Callable(self,&"_raw_height"))
 		if not bore.is_empty():
@@ -1192,7 +1362,7 @@ func _plan_tunnel(a: Vector2,b: Vector2,min_relief: float=25.0) -> bool:
 			var safe := true
 			for n in range(maxi(0,left-2),mini(steps,right+2)+1):
 				var p := a.lerp(b,float(n)/steps)
-				if fort_index_at(p)>=0 or p.distance_to(HUB_MAP)<167.0 or _in_tunnel(p,42.0) or _bore_interferes_with_road(p,a.direction_to(b)):
+				if fort_index_at(p)>=0 or _legacy_fort_at(p)>=0 or p.distance_to(HUB_MAP)<167.0 or _in_tunnel(p,42.0) or _bore_interferes_with_road(p,a.direction_to(b)):
 					safe = false
 					break
 			if safe:
@@ -1433,7 +1603,7 @@ func _road_pieces(a: Vector2,b: Vector2,start_cross: Vector2,end_cross: Vector2,
 		var visible := not inside and fort_index_at(mid)<0
 		if visible and not at_gate:
 			for site_id: int in _site_bins.get(_cell(mid),_empty):
-				var center: Vector2 = POIS[site_id][1]
+				var center: Vector2 = site_map(site_id)
 				var buffer := 42.0 if POIS[site_id][2]=="village" else 19.0
 				if site_id!=HUB_SITE and not site_id in FORT_IDS and mid.distance_squared_to(center)<buffer*buffer:
 					visible = false
@@ -1463,6 +1633,17 @@ func _junction_datum(p: Vector2) -> float:
 
 func _road_anchor(p: Vector2) -> Vector2:
 	var h := _raw_height(p)
+	if _grading_highways:
+		var best := 1.0
+		var fixed_h := h
+		for pad: Vector4 in _frontier_highway_pads.get(_cell(p),_empty):
+			var distance := p.distance_to(Vector2(pad.x,pad.y))
+			var amount := distance/pad.w
+			if amount<best:
+				best=amount
+				fixed_h=pad.z
+		if best<1.0:
+			return Vector2(lerpf(fixed_h,h,smoothstep(.11,1.0,best)),1.0 if best<=.11 else 0.0)
 	for id: int in _tunnel_bins.get(_cell(p),_empty):
 		var data: Dictionary = _tunnels[id]
 		var at := Tunnel.coordinates(data,p)
@@ -1504,8 +1685,12 @@ func _grade_and_store_road(pieces: Array,east_ridge: bool) -> void:
 	for i in samples.size():
 		var anchor := _road_anchor(samples[i])
 		var gate: bool = pieces[mini(i,pieces.size()-1)][0][5] or (i>0 and pieces[i-1][0][5])
-		grades.append(anchor.x)
-		locked.append(int(anchor.y>0.5 or gate or i==0 or i==samples.size()-1))
+		var is_gate_end := _grading_highways and gate and (i==0 or i==samples.size()-1)
+		grades.append(_raw_height(samples[i]) if is_gate_end else anchor.x)
+		# The outside highway grade is constrained at the exact gate, but
+		# not across its entire 81 m throat: locking every raw sample
+		# would preserve large native slopes immediately beyond a new fort.
+		locked.append(int(anchor.y>0.5 or (gate and not _grading_highways) or i==0 or i==samples.size()-1))
 	# Dampen short terrain ripples before solving long grades. The tube
 	# floors and axial gate throat retain their authored entry elevations.
 	for iteration in 3:
@@ -1525,7 +1710,7 @@ func _grade_and_store_road(pieces: Array,east_ridge: bool) -> void:
 				or samples[i].distance_squared_to(BASIN_CROSSING)<BASIN_CROSSING_BLEND*BASIN_CROSSING_BLEND \
 				or samples[i].distance_squared_to(EAST_LEDGE_CROSSING)<EAST_LEDGE_BLEND*EAST_LEDGE_BLEND:
 			continue
-		var distance := _road_crossing_distance(samples[i])
+		var distance := 112.0 if _grading_highways else _road_crossing_distance(samples[i])
 		if distance<82.0:
 			var pull := 1.0-smoothstep(9.0,82.0,distance)
 			var shared := _junction_datum(samples[i])
@@ -1896,10 +2081,13 @@ func _roadbed_height(p: Vector2,h: float) -> float:
 func _height_sample(p: Vector2,key: Vector2i) -> float:
 	if windows_expansion_enabled() and not _core_key(key):
 		var edge := p.clamp(Vector2(-HALF,0.0),Vector2(HALF,SIDE_METERS))
-		return lerpf(_height_sample(edge,_core_cell(edge)),_uncut_height(p,key),
+		var expanded_ground := lerpf(_height_sample(edge,_core_cell(edge)),_uncut_height(p,key),
 			smoothstep(0.0,160.0,p.distance_to(edge)))
+		# Outer-band routes must grade the same surface used by the streamed
+		# visibility lattice and terrain collision, not only draw asphalt.
+		return _roadbed_height(p,expanded_ground) if fort_index_at(p)<0 else expanded_ground
 	var h := _uncut_height(p,key)
-	if fort_index_at(p)<0:
+	if fort_index_at(p)<0 and _legacy_fort_at(p)<0:
 		h = _roadbed_height(p,h)
 	var strength := 0.0
 	var best: Dictionary = {}
@@ -1988,16 +2176,25 @@ func _uncut_height(p: Vector2,key: Vector2i) -> float:
 	if depth>0.0:
 		h = lerpf(h,WATER_LEVEL-depth*0.38,smoothstep(0.0,7.0,depth))
 	for index: int in _fort_grade_bins.get(key,_empty):
-		var center: Vector2 = POIS[index][1]
+		var center: Vector2 = site_map(index)
 		var d := (p-center).abs()
 		var edge := maxf(d.x,d.y)
 		if edge<FORT_HALF+FORT_MARGIN:
 			var terrace := 3.6*sin((p.x-center.x)*0.005)*cos((p.y-center.y)*0.004)
 			var grade := terrace+_noise.get_noise_2d(p.x*0.31,p.y*0.31)*1.9
 			h = lerpf(_site_heights[index]+grade,h,smoothstep(FORT_HALF+8.0,FORT_HALF+FORT_MARGIN,edge))
+	# Leave the retired pads and surveyed core roads as navigable terrain.
+	for index: int in _legacy_fort_grade_bins.get(key,_empty):
+		var center: Vector2 = POIS[index][1]
+		var d := (p-center).abs()
+		var edge := maxf(d.x,d.y)
+		if edge<FORT_HALF+FORT_MARGIN:
+			var terrace := 3.6*sin((p.x-center.x)*0.005)*cos((p.y-center.y)*0.004)
+			var grade := terrace+_noise.get_noise_2d(p.x*0.31,p.y*0.31)*1.9
+			h = lerpf(float(_legacy_fort_heights[index])+grade,h,smoothstep(FORT_HALF+8.0,FORT_HALF+FORT_MARGIN,edge))
 	for i: int in _site_bins.get(key,_empty):
 		var poi: Array = POIS[i]
-		var q: Vector2 = poi[1]
+		var q: Vector2 = site_map(i)
 		var radius := 190.0 if i == HUB_SITE else (21.0 if poi[2]=="anomaly" else 57.0)
 		var distance := p.distance_to(q)
 		if not i in FORT_IDS and distance < radius+35.0:
@@ -2043,7 +2240,7 @@ func _ground_color(p: Vector2, h: float, key: Vector2i, _near: bool=true) -> Col
 	if p.x>3240.0 and p.y>8080.0:
 		color = GEOLOGY.halo_apron_tone(color,p,h,drift)
 	for fort: int in _fort_grade_bins.get(key,_empty):
-		var delta: Vector2 = (p-Vector2(POIS[fort][1])).abs()
+		var delta: Vector2 = (p-Vector2(site_map(fort))).abs()
 		var falloff := 1.0-smoothstep(FORT_HALF-14.0,FORT_HALF+64.0,maxf(delta.x,delta.y))
 		color = color.lerp(Color("#77746d"),falloff*.42)
 	var water_influence := smoothstep(0.0,3.0,_water_depth(p,key))
@@ -2693,7 +2890,7 @@ func _ensure_chunk(key: Vector2i) -> void:
 	if windows_expansion_enabled():
 		preload("res://scripts/friendly_frontier.gd").build_chunk(holder,p,extent,Callable(self,&"_rendered_height"))
 	for fort: int in _fort_cells.get(key,_empty):
-		var center: Vector2 = POIS[fort][1]
+		var center: Vector2 = site_map(fort)
 		var ground := Callable(self,&"_rendered_height")
 		FortDistrict.new().build(holder,p,extent,center,fort,ground,true)
 		FortressWall.new().build(holder,p,extent,center,fort,ground,_fort_damage)
@@ -3142,7 +3339,7 @@ func _growth_clearance(q: Vector2, clearance: float) -> bool:
 	if _trail_distance(q,key)<clearance:
 		return false
 	for index: int in _site_bins.get(key,_empty):
-		var site: Vector2 = POIS[index][1]
+		var site: Vector2 = site_map(index)
 		var exclusion := 192.0 if index==HUB_SITE else (34.0 if POIS[index][2]=="anomaly" else 58.0)
 		if site.distance_squared_to(q)<exclusion*exclusion:
 			return false
@@ -3548,7 +3745,7 @@ func _build_boundaries() -> void:
 
 func _landmark(holder: Node3D,cell_origin: Vector2,index: int) -> void:
 	var poi: Array = POIS[index]
-	var pos: Vector2 = poi[1]
+	var pos: Vector2 = site_map(index)
 	var off := pos-cell_origin
 	var center := Vector3(off.x,height_at(pos),-off.y)
 	var place := Node3D.new()
@@ -3580,7 +3777,7 @@ func _landmark(holder: Node3D,cell_origin: Vector2,index: int) -> void:
 		_block(place,Vector3(0.58,0.18,0.43),at+Vector3(0.9,1.10,30),_lamp,false)
 		_sign(place,at+Vector3(0.9,1.65,30),"COMMAND DISPATCH RELAY",Color("#c6f1eb"))
 		var lift_at := Vector3(COMMAND_LIFT_OFFSET.x,0,-COMMAND_LIFT_OFFSET.y)
-		lift_at.y = _rendered_height(command_lift_map(index))-center.y
+		lift_at.y = _rendered_height(command_lift_map(index,windows_expansion_enabled()))-center.y
 		var lift_marker := Node3D.new()
 		lift_marker.name = "BossLiftMarker_%d"%index
 		lift_marker.position = lift_at
@@ -3617,7 +3814,7 @@ func _landmark(holder: Node3D,cell_origin: Vector2,index: int) -> void:
 		_block(place,Vector3(0.55,0.18,0.43),relay+Vector3(0.90,1.10,-0.015),_lamp,false)
 		_sign(place,relay+Vector3(0.90,1.64,0),"DISPATCH RELAY",Color("#c6f1eb"))
 	for next: int in _sign_links[index]:
-		var waypoint: Vector2 = POIS[next][1]
+		var waypoint: Vector2 = site_map(next)
 		var direction := (waypoint-pos).normalized()
 		var offset := direction*(34.0 if index in FORT_IDS else (123.0 if index==HUB_SITE else (22.0 if poi[2]=="anomaly" else 45.0)))
 		# Wayfinding poles stand beside their own approach. An axial sign
@@ -3665,7 +3862,7 @@ func _anomaly(place: Node3D,index: int) -> void:
 	var radius := 11.0+style*2.3
 	var stones := []
 	var lights := []
-	var tint: Color = BIOME_GLOW[biome_at(POIS[index][1])]
+	var tint: Color = BIOME_GLOW[biome_at(site_map(index))]
 	for i in 7:
 		var theta := _anomaly_pillar_angle(index,i)
 		var width := 4.8+float(i%3)*1.6
@@ -3761,7 +3958,7 @@ func _populate_encounters(key: Vector2i) -> void:
 	var local_enemies: Array[CharacterBody3D] = []
 	_encounter_keys[key] = local_enemies
 	for i: int in sites:
-		var landmark: Vector2 = POIS[i][1]
+		var landmark: Vector2 = site_map(i)
 		if i==HUB_SITE or i in FORT_IDS:
 			continue
 		var anomaly: bool = POIS[i][2] == "anomaly"
@@ -3796,12 +3993,11 @@ func command_arena_active() -> bool:
 func commander_pending(site: int) -> bool:
 	return site in FORT_IDS and not _defeated.has("%d:0"%[COMMANDER_ID+site])
 
-static func command_lift_map(site: int) -> Vector2:
-	var midpoint: Vector2 = POIS[site][1]
-	return midpoint+COMMAND_LIFT_OFFSET
+static func command_lift_map(site: int,expanded := false) -> Vector2:
+	return layout_site(site,expanded)+COMMAND_LIFT_OFFSET
 
 func command_lift_position(site: int) -> Vector3:
-	var at := command_lift_map(site)
+	var at := command_lift_map(site,windows_expansion_enabled())
 	return _world(at,_rendered_height(at))
 
 func nearest_command_guide(at: Vector3) -> Dictionary:
@@ -3845,7 +4041,7 @@ func command_lift_target(at: Vector3) -> Vector3:
 	if site<0:
 		return Vector3.INF
 	var profile := FORT_IDS.find(site)
-	var midpoint: Vector2 = POIS[site][1]
+	var midpoint: Vector2 = site_map(site)
 	var exit_on_map := midpoint+COMMAND_LIFT_OFFSET+Vector2(0,-1.8)
 	var exit_feet := _world(exit_on_map,_rendered_height(exit_on_map)+.12)
 	var room := _open_command_room(_world(midpoint,CommandArena.DECK_Y),exit_feet,
@@ -3966,7 +4162,7 @@ func _spawn_guard(holder: Node3D, id: int, index: int, pos: Vector2, cell_origin
 		enemy_down.emit()
 		if commander:
 			var site := id-COMMANDER_ID
-			var chunk: Node3D = chunks.get(_cell(POIS[site][1]))
+			var chunk: Node3D = chunks.get(_cell(site_map(site)))
 			if is_instance_valid(chunk):
 				var marker := chunk.find_child("BossLiftMarker_%d"%site,true,false) as Node3D
 				if is_instance_valid(marker):
@@ -4023,7 +4219,7 @@ func nearest_site(p: Vector2, limit: float) -> int:
 	var nearest := -1
 	var best := limit*limit
 	for i in POIS.size():
-		var position_on_map: Vector2 = POIS[i][1]
+		var position_on_map: Vector2 = site_map(i)
 		var d := position_on_map.distance_squared_to(p)
 		if d < best:
 			best = d
@@ -4039,7 +4235,7 @@ func survey_at(pos: Vector3) -> String:
 		return ""
 	if _secured.has(i):
 		return "RELAY ONLINE"
-	var poi: Vector2 = POIS[i][1]
+	var poi: Vector2 = site_map(i)
 	# Visitors claim the dispatch terminal after clearing its guards.
 	var console_point := _world(poi+Vector2(0,-30.0),height_at(poi))
 	if pos.distance_to(console_point)>9.0:
@@ -4144,7 +4340,7 @@ func _road_strips(key: Vector2i,include_forts: bool=false) -> Array[Dictionary]:
 	if include_forts:
 		var at := _origin(key)
 		for site: int in _fort_cells.get(key,_empty):
-			var center: Vector2 = POIS[site][1]
+			var center: Vector2 = site_map(site)
 			for line: Array in Road.fort_arterials(center,FORT_SIDE):
 				var strip := Road.footprint(line)
 				if Road.overlaps(strip,at,at+Vector2.ONE*CELL):
@@ -4163,6 +4359,8 @@ func _road_strips(key: Vector2i,include_forts: bool=false) -> Array[Dictionary]:
 	return strips
 
 func _paint_junction_for_cell(key: Vector2i) -> int:
+	if _frontier_highway_pads.has(key):
+		return ROAD_PAINT_JUNCTIONS.size()
 	var start := _origin(key)
 	var end := start+Vector2.ONE*CELL
 	for i in ROAD_PAINT_JUNCTIONS.size():

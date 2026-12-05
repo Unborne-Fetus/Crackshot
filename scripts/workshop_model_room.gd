@@ -34,9 +34,13 @@ const MODEL_SPAN := 2.94
 const MODEL_FLOOR := 1.071
 const MODEL_RISE := .43
 const MAP_ROUTE_STEP := 42.0
+# Larger terrain has a coarser lattice; 72 m still renders several road
+# samples per survey square without truncating the final outer highway.
+const FRONTIER_MAP_ROUTE_STEP := 72.0
 const MAP_ROUTE_WIDTH := .010
 const MAP_ROUTE_CLEARANCE := .009
 const MAP_MAX_ROUTE_STEPS := 4600
+const FRONTIER_MAP_MAX_ROUTE_STEPS := 6700
 const MAP_SITE_COLORS := [Color("#9aa4b3"),Color("#d4ad75"),Color("#9b8bce"),Color("#769bb6"),Color("#e85d57"),Color("#929ba2"),Color("#4faaff"),Color("#9bd7a5")]
 const MAP_SITE_LEGEND := ["OUTPOST","SETTLEMENT","ANOMALY","MERIDIAN","COMPLETED","LOCKED RELAY","OPEN RELAY","FRIENDLY STOP"]
 const CASE_COLORS := [Color("#63c0d6"),Color("#e8a378"),Color("#88deb3"),Color("#b5b1de"),Color("#e9c486")]
@@ -443,7 +447,7 @@ func _build_basin_sites(bounds: Rect2,elevations: PackedFloat32Array,low: float,
 	var fort_span: float = terrain_source.FORT_SIDE/bounds.size.x*MODEL_SPAN
 	for id in terrain_source.POIS.size():
 		var site: Array = terrain_source.POIS[id]
-		var at: Vector2 = site[1]
+		var at: Vector2 = terrain_source.site_map(id)
 		var uv := _map_uv(at,bounds)
 		locations.append(at)
 		var pos := _map_route_vertex(uv,elevations,low,span)
@@ -578,6 +582,9 @@ func _build_basin_routes(bounds: Rect2,elevations: PackedFloat32Array,low: float
 	surface.set_material(ink)
 	var emitted := 0
 	var vertex_count := 0
+	var expanded: bool = terrain_source.windows_expansion_enabled()
+	var route_step := FRONTIER_MAP_ROUTE_STEP if expanded else MAP_ROUTE_STEP
+	var route_limit := FRONTIER_MAP_MAX_ROUTE_STEPS if expanded else MAP_MAX_ROUTE_STEPS
 	for route: PackedVector2Array in courseways.values():
 		for i in range(1,route.size()):
 			var a := route[i-1]
@@ -586,8 +593,8 @@ func _build_basin_routes(bounds: Rect2,elevations: PackedFloat32Array,low: float
 				continue
 			var across := _map_uv(b,bounds)-_map_uv(a,bounds)
 			across = across.normalized().orthogonal()*MAP_ROUTE_WIDTH*.5/MODEL_SPAN
-			var steps := ceili(a.distance_to(b)/MAP_ROUTE_STEP)
-			var budget := mini(steps,MAP_MAX_ROUTE_STEPS-emitted)
+			var steps := ceili(a.distance_to(b)/route_step)
+			var budget := mini(steps,route_limit-emitted)
 			for n in budget+1:
 				var uv := _map_uv(a.lerp(b,float(n)/steps),bounds)
 				surface.set_normal(Vector3.UP)
@@ -599,9 +606,9 @@ func _build_basin_routes(bounds: Rect2,elevations: PackedFloat32Array,low: float
 					surface.add_index(index)
 			emitted += budget
 			vertex_count += (budget+1)*2
-			if emitted>=MAP_MAX_ROUTE_STEPS:
+			if emitted>=route_limit:
 				break
-		if emitted>=MAP_MAX_ROUTE_STEPS:
+		if emitted>=route_limit:
 			break
 	if emitted==0:
 		return

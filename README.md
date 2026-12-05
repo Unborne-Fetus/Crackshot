@@ -4,6 +4,13 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 233 (v0.233.0)
+
+- On Windows, keep fullscreen or maximized mode across restarts and future updates. Windowed mode remembers the size and position before the restart, with a visible fallback if the former monitor is no longer connected.
+
+- Stretch the original Windows outpost layout outward around Meridian. The old corner outposts stay in their corresponding corners instead of being scattered around a new ring. Hollow remains the starter, and rewards, commander IDs, and unlocks carry forward.
+- Add about 69 miles of paved frontier roads and seven waypoint towers. The road network follows the original chains and cross-links, connecting outposts, friendly stops, and relays to real approaches. Atlas, minimap and workshop miniature use the new placement. Web keeps its 40-square-mile layout.
+
 ## Field Test 232 (v0.232.0)
 
 - Add five more geometric floor specimens in the Material Museum: charred timber, fractured basalt, cracked iron clay, sheared sandstone and shale gravel. Vary cell dimensions, stagger, pigments and clipped corners; retain continuous atlas grain for four mineral finishes. Preserve all 160 contacts, one indexed relief draw and the existing geometry ceiling. Now 70 relief faces. Runtime verification pending.

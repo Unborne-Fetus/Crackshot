@@ -83,7 +83,7 @@ func _cache_roads(at: Vector2) -> void:
 			for fort: int in terrain._fort_cells.get(key,[]):
 				forts[fort] = true
 	for fort: int in forts:
-		var center: Vector2 = World.POIS[fort][1]
+		var center: Vector2 = terrain.site_map(fort)
 		_district_lines.append_array(district_outline(center,World.FORT_HALF))
 		for line: Array in Road.fort_arterials(center,World.FORT_SIDE):
 			_road_lines.append(line[0])
@@ -218,7 +218,7 @@ func _draw() -> void:
 	for site_index in World.POIS.size():
 		var site: Array = World.POIS[site_index]
 		var has_boss: bool = terrain.commander_pending(site_index)
-		var offset := map_offset(World.command_lift_map(site_index) if has_boss else site[1],at,radius)
+		var offset := map_offset(terrain.site_map(site_index)+World.COMMAND_LIFT_OFFSET if has_boss else terrain.site_map(site_index),at,radius)
 		if offset.length_squared()<pow(radius-6.0,2.0):
 			var marker := center+offset
 			if has_boss:

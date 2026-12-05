@@ -1,0 +1,183 @@
+extends SceneTree
+const World := preload("res://scripts/open_world.gd")
+const Atlas := preload("res://scripts/basin_atlas.gd")
+const Route := preload("res://scripts/atlas_route.gd")
+const Stops := preload("res://scripts/friendly_frontier.gd")
+const Beacons := preload("res://scripts/frontier_waypoints.gd")
+const Hwy := preload("res://scripts/frontier_highways.gd")
+const Rider := preload("res://scripts/player.gd")
+var failures := 0
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+func _expect(ok: bool,message: String) -> void:
+	if not ok:
+		failures += 1
+		printerr("FRONTIER HIGHWAY FAIL: ",message)
+
+func _run() -> void:
+	var wide := World.new()
+	wide.expansion_mode = 1
+	var then := Time.get_ticks_msec()
+	root.add_child(wide)
+	print("Highway index boot ms: ",Time.get_ticks_msec()-then)
+	var core := World.new()
+	core.expansion_mode = 0
+	root.add_child(core)
+	_expect(core._frontier_highway_road_ids.is_empty() and core._road_courseways.size()==World.LINKS.size()+World.HUB_LINKS.size(),
+		"the browser's legacy road indices are unchanged")
+	var network_data := wide.road_network_inputs()
+	var network := Route.build_network(network_data.roads,network_data.count)
+	var origins: Array[Vector2] = [World.HUB_MAP,Vector2(-8700,7500),Vector2(7100,-3700)]
+	if wide.has_method(&"site_map"):
+		for id: int in World.FORT_IDS:
+			var moved: Vector2 = wide.call(&"site_map",id)
+			if moved.distance_to(World.POIS[id][1])>100.0:
+				var guide := Route.suggest_network(network,World.HUB_MAP,id)
+				_expect(not guide.is_empty() and guide[-1][-1].distance_to(moved)<World.FORT_HALF+2.0,
+					"relocated fortress road reaches its real gate, not its former Basin location")
+	for row: Dictionary in Stops.SITES+Beacons.SITES:
+		var goal := wide.highway_road_goal(StringName(row.id))
+		_expect(goal>=0,"road graph key for "+String(row.id))
+		for origin: Vector2 in origins:
+			var guide := Route.suggest_network(network,origin,goal)
+			_expect(not guide.is_empty() and guide[-1][-1].distance_to(row.position)<155.0,
+				"connected real roads to %s from %s ending %s"%[row.id,origin,guide[-1][-1] if not guide.is_empty() else Vector2.INF])
+	var length := 0.0
+	var slope := 0.0
+	var rough_worst := Vector2.ZERO
+	var sampled := 0
+	var dry_failures := 0
+	var chosen := Vector2.INF
+	for pair: Vector2i in wide._frontier_highway_road_ids:
+		var points: PackedVector2Array = wide._road_courseways[pair]
+		var local_max := 0.0
+		var local_dry := dry_failures
+		var local_pos := Vector2.ZERO
+		for i in range(1,points.size()):
+			var a := points[i-1]
+			var b := points[i]
+			var distance := a.distance_to(b)
+			length += distance
+			if distance<3.0:
+				continue
+			var count := maxi(1,ceili(distance/24.0))
+			var previous := wide.height_at(a)
+			for k in range(1,count+1):
+				var p := a.lerp(b,float(k)/count)
+				var h := wide.height_at(p)
+				var pitch := absf(h-previous)/maxf(.01,distance/count)
+				if pitch>local_max:
+					local_max = pitch
+					local_pos = p
+				if pitch>slope:
+					slope = pitch
+					rough_worst = p
+				previous = h
+				if not wide.road_supports_travel(wide._world(p,wide._rendered_height(p))) or h<World.WATER_LEVEL+.6:
+					dry_failures += 1
+					if dry_failures<10:
+						print("Road gap ",pair," at ",p," h ",h," water ",World.WATER_LEVEL," rendered ",wide._rendered_height(p))
+				sampled += 1
+				if not chosen.is_finite() and not core.contains_position(wide._world(p)) and k>2:
+					chosen = p
+		if local_max>.23 or dry_failures>local_dry:
+			print("Challenging course ",pair," ",snappedf(local_max,.001)," at ",local_pos," misses ",dry_failures-local_dry)
+	print("Highway: ",wide._frontier_highway_road_ids.size()," routes; ",roundi(length/1000.0)," km; ",
+		sampled," sampled; max pitch ",slope," at ",rough_worst,"; dry/support misses ",dry_failures)
+	_expect(wide._frontier_highway_road_ids.size()>=35 and length>=68000.0,"substantial paved network across outer map")
+	_expect(dry_failures==0 and slope<=.31,"roads have dry rendered support and moderate two-way grade")
+	_expect(chosen.is_finite(),"sample pavement beyond old map")
+	if chosen.is_finite():
+		var at := wide._world(chosen,wide._rendered_height(chosen))
+		var key := wide._cell(chosen)
+		wide._ensure_chunk(key)
+		wide._set_collision(key,true)
+		await physics_frame
+		await physics_frame
+		var terrain: Node3D = wide.chunks[key]
+		_expect(not wide._road_strips(key).is_empty() and terrain.find_child("*Road*",true,false)!=null,
+			"an outside tile streams actual pavement")
+		var ray := PhysicsRayQueryParameters3D.create(at+Vector3.UP*3.0,at-Vector3.UP*4.0,1)
+		var hit := wide.get_world_3d().direct_space_state.intersect_ray(ray)
+		_expect(not hit.is_empty() and absf(hit.position.y-at.y)<.1,"outside road shares rideable terrain collision")
+	await _ride_across_boundary(wide)
+	var atlas := Atlas.new()
+	atlas.terrain = wide
+	atlas.size = Vector2(1152,648)
+	atlas.set_waypoints([])
+	atlas._rebuild_routes(Rect2(0,0,800,800))
+	_expect(atlas._route_paths.size()==wide._road_courseways.size()+1,"Atlas paints every actual graded route")
+	var stop: Dictionary = Stops.SITES[0]
+	var marker := atlas._screen(stop.position,atlas._map_rect())
+	atlas._pin_at(marker,atlas._waypoint_at(marker))
+	var guide := atlas.road_preview_for(World.HUB_MAP)
+	_expect(not guide.is_empty() and guide[-1][-1].distance_to(stop.position)<70.0,
+		"the user-facing civil pin routes onto its real spur")
+	if failures==0:
+		print("CRACKSHOT WINDOWS HIGHWAY NETWORK PASS")
+	atlas.free()
+	core.free()
+	wide.free()
+	quit(int(failures>0))
+
+func _ride_across_boundary(wide: World) -> void:
+	for action: StringName in [&"move_left",&"move_right",&"move_forward",&"move_back",&"sprint",&"crouch",&"dash",&"jump"]:
+		if not InputMap.has_action(action):
+			InputMap.add_action(action)
+	# One physical road crosses this chunk edge, well beyond the old
+	# western Basin wall. Exercise the real bike and ground on both lanes.
+	var seam := Vector2.INF
+	var tangent := Vector2.ZERO
+	for pair: Vector2i in wide._frontier_highway_road_ids:
+		var course: PackedVector2Array = wide._road_courseways[pair]
+		for i in range(1,course.size()):
+			var a := course[i-1]
+			var b := course[i]
+			if a.distance_to(b)<410.0:
+				continue
+			var aim := a.direction_to(b)
+			for t in [.50,.36,.64,.43,.57]:
+				var point := a.lerp(b,t)
+				if wide._core_key(wide._cell(point)) or wide._cell(point-aim*24.0)==wide._cell(point+aim*28.0):
+					continue
+				if absf(wide.height_at(point-aim*24.0)-wide.height_at(point+aim*28.0))>5.0:
+					continue
+				seam = point
+				tangent = aim
+				break
+			if seam.is_finite():
+				break
+		if seam.is_finite():
+			break
+	_expect(seam.is_finite(),"find a real tile-crossing highway outside the legacy Basin")
+	if not seam.is_finite():
+		return
+	for sense: float in [-1.0,1.0]:
+		var heading := tangent*sense
+		var p := seam-heading*27.0
+		var start := wide._world(p,wide._rendered_height(p))
+		var direction := Vector3(heading.x,0.0,-heading.y)
+		wide.update_view(start,false)
+		var rider := Rider.new()
+		rider.position = start+Vector3.UP*.15
+		root.add_child(rider)
+		rider.rotation.y = atan2(-direction.x,-direction.z)
+		for i in 5:
+			await physics_frame
+		rider.global_position = start+Vector3.UP*.06
+		rider._set_motorcycle_active(true)
+		rider.velocity = direction*44.0
+		Input.action_press(&"move_forward")
+		var lost := false
+		for i in 62:
+			await physics_frame
+			if i>5 and rider.motorcycle_speed()<7.0:
+				lost = true
+		Input.action_release(&"move_forward")
+		var finish := wide._map(rider.global_position)
+		_expect(not lost and (finish-seam).dot(heading)>10.0 and absf((finish-seam).cross(heading))<7.0,
+			"bike crosses the outside chunk seam under its own motion, direction %.0f"%sense)
+		rider.queue_free()
+		await physics_frame

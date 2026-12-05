@@ -154,7 +154,7 @@ jobs:
           $sandbox = Join-Path $env:RUNNER_TEMP ("Crackshot isolated frontier "+[guid]::NewGuid().ToString("N"))
           $env:APPDATA = Join-Path $sandbox "AppData"
           New-Item -ItemType Directory -Force -Path $env:APPDATA | Out-Null
-          foreach ($suite in @("windows_frontier_expansion","frontier_citizen_dialogue","commander_cover","commander_orbit","stealth_combat","workshop_frontier_replica","stealth_training_attempt","meridian_museum_walkthrough")) {
+          foreach ($suite in @("windows_frontier_expansion","frontier_citizen_dialogue","commander_cover","commander_orbit","stealth_combat","workshop_frontier_replica","stealth_training_attempt","meridian_museum_walkthrough","windows_display_preferences","windows_outpost_relayout","frontier_waypoint_spacing","windows_highway_network")) {
             $fixture = (Resolve-Path ("tests/"+$suite+".gd")).Path
             $log = Join-Path $sandbox ($suite+".log")
             $options = [System.Diagnostics.ProcessStartInfo]::new($engine)
@@ -236,6 +236,13 @@ jobs:
           foreach ($relaunch in @($true, $false)) {
             $temp = Join-Path $env:RUNNER_TEMP ("Crackshot isolated updater "+[guid]::NewGuid().ToString("N"))
             $env:APPDATA = Join-Path $temp "AppData"
+            # A graphical parent writes these settings before either update
+            # handoff. The helper and the headless verification must not touch them.
+            $profile = Join-Path $env:APPDATA "Godot/app_userdata/Crackshot"
+            New-Item -Path $profile -ItemType Directory -Force | Out-Null
+            $display = Join-Path $profile "windows_display.cfg"
+            @('[display]', 'mode=&"fullscreen"', 'window_size=Vector2i(1113, 615)', 'window_position=Vector2i(22, 36)', 'monitor=Vector2i(500, 400)') | Set-Content -Path $display -Encoding utf8NoBOM
+            $displayBefore = (Get-FileHash $display -Algorithm SHA256).Hash
             $installed = Join-Path $temp "My Crackshot.exe"
             $token = [guid]::NewGuid().ToString("N")
             $stage = Join-Path $env:APPDATA ("Godot/app_userdata/Crackshot/windows-updates/"+$token)
@@ -291,6 +298,7 @@ jobs:
               if (Test-Path $backup) { throw "Previous executable was left behind after verified startup" }
               if ((Get-FileHash $separate -Algorithm SHA256).Hash.ToLowerInvariant() -ne $previous) { throw "Unrelated executable was changed" }
               if ((Get-FileHash $installed -Algorithm SHA256).Hash.ToLowerInvariant() -ne $digest) { throw "Updated executable was changed during cleanup" }
+              if ((Get-FileHash $display -Algorithm SHA256).Hash -ne $displayBefore) { throw "Update helper or headless launch changed the saved window appearance" }
               Write-Host "CRACKSHOT WINDOWS IN-APP SWAP PASS (manual relaunch=$relaunch)"
             } finally {
               if (-not $old.HasExited) { $old.Kill() }

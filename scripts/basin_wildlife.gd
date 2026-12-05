@@ -161,7 +161,7 @@ func _excluded(p: Vector2,key: Vector2i) -> bool:
 	if _world._trail_distance(p,key)<13.5:
 		return true
 	for i in Terrain.POIS.size():
-		var point: Vector2 = Terrain.POIS[i][1]
+		var point: Vector2 = _world.site_map(i)
 		if i in Terrain.FORT_IDS:
 			var offset := (p-point).abs()
 			if maxf(offset.x,offset.y)<Terrain.FORT_HALF+32.0:

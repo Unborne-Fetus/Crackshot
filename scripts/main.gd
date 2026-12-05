@@ -76,6 +76,8 @@ const GRAPHICS = preload("res://scripts/graphics_preferences.gd")
 const WORLD = preload("res://scripts/open_world.gd")
 const AWARENESS = preload("res://scripts/combat_awareness.gd")
 const WINDOWS_UPDATES = preload("res://scripts/windows_updates.gd")
+const WINDOWS_DISPLAY = preload("res://scripts/windows_display_preferences.gd")
+var _windows_display_preferences: Node
 const REWARD_SAVE := "user://commander_rewards.cfg"
 const REWARD_LAYOUT := 2
 var reward_save_path := REWARD_SAVE
@@ -295,6 +297,10 @@ func _ready() -> void:
 		set_process_input(false)
 		set_process_unhandled_input(false)
 		return
+	if WINDOWS_DISPLAY.supported():
+		_windows_display_preferences = WINDOWS_DISPLAY.new()
+		add_child(_windows_display_preferences)
+		_windows_display_preferences.bind(get_tree().root)
 	var web_start := OS.has_feature("web")
 	touch_mode = MOBILE_TOUCH.detect()
 	if web_start:
@@ -2211,6 +2217,8 @@ func _campaign_landing() -> Vector3:
 	if not _campaign.is_empty():
 		var position: Vector3 = _campaign.position
 		if world.contains_position(position) and position.y>=-4.0 and absf(position.y)<=1400.0:
+			if SAVE.number(_campaign.get("fort_layout_epoch",0),0)<world.FORT_LAYOUT_EPOCH:
+				position = world.relocate_legacy_checkpoint(position)
 			if SAVE.number(_campaign.get("meridian_ramp_epoch",0),0)<world.base.CHECKPOINT_EPOCH:
 				return _migrate_meridian_checkpoint(position)
 			return position
@@ -2329,7 +2337,7 @@ func _save_campaign(manual: bool) -> bool:
 		bosses[world._commander_site] = world._commander.health
 	var data := {
 		"atlas_pin":atlas.checkpoint_pin() if is_instance_valid(atlas) else {},
-		"position":checkpoint,"meridian_ramp_epoch":world.base.CHECKPOINT_EPOCH,"health":player.health,"shield_kills":player.shield_kills,"super_charge":arsenal.super_charge,
+		"position":checkpoint,"meridian_ramp_epoch":world.base.CHECKPOINT_EPOCH,"fort_layout_epoch":world.FORT_LAYOUT_EPOCH,"health":player.health,"shield_kills":player.shield_kills,"super_charge":arsenal.super_charge,
 		"surface_age_seconds":_surface_age.checkpoint(),"surface_hub_age_seconds":_surface_age.hub_checkpoint(),
 		"weapon":arsenal.slot,"ammo":arsenal.magazines.duplicate(),
 		"waypoints":waypoint_towers.unlocked_ids(),"wildlife_defeated":wildlife.defeated_ids(),"defeated":world._defeated.duplicate(),
@@ -4182,6 +4190,8 @@ func _build_ui() -> void:
 				return false
 			if is_instance_valid(_playtest_stream) and _playtest_stream.enabled:
 				_playtest_stream.inactive()
+			if is_instance_valid(_windows_display_preferences):
+				_windows_display_preferences.persist()
 			return true
 		updates.bind_button(update_button,version)
 	else:

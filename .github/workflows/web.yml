@@ -347,7 +347,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for suite in atlas_beacon field_binoculars field_utility field_radio foundry_doorway_awareness marked_basin_map meridian_quarters motorcycle_nitrous motorcycle_visibility slide_release terrain_stream_catchup wildlife_pause workshop_model_gallery workshop_frontier_replica stealth_training_attempt meridian_museum_walkthrough workshop_infrastructure_floor workshop_specimen_carry workshop_playtest meridian_carrier_hull meridian_training_floor_guides suit_lookdown_clearance reward_weapon_visuals slide_terrain training_horizon hub_polisher_visual meridian_side_portal_floor world_surface_wear meridian_pressure_link_identity basin_fauna_roster; do
+          for suite in atlas_beacon field_binoculars field_utility field_radio foundry_doorway_awareness marked_basin_map meridian_quarters motorcycle_nitrous motorcycle_visibility slide_release terrain_stream_catchup wildlife_pause workshop_model_gallery workshop_frontier_replica stealth_training_attempt meridian_museum_walkthrough windows_outpost_relayout frontier_waypoint_spacing windows_highway_network workshop_infrastructure_floor workshop_specimen_carry workshop_playtest meridian_carrier_hull meridian_training_floor_guides suit_lookdown_clearance reward_weapon_visuals slide_terrain training_horizon hub_polisher_visual meridian_side_portal_floor world_surface_wear meridian_pressure_link_identity basin_fauna_roster; do
             log="/tmp/crackshot-marked-$suite.log"
             timeout 100s godot --headless --fixed-fps 60 --path . --script "res://tests/$suite.gd" 2>&1 | tee "$log"
             bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' "$log"

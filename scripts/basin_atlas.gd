@@ -152,6 +152,13 @@ func _activate_waypoint(index: int) -> void:
 	if index>=0 and index<_waypoints.size() and _waypoints[index]["unlocked"]:
 		travel_requested.emit(_waypoints[index]["id"])
 
+func _site_map(site: int) -> Vector2:
+	return terrain.site_map(site) if is_instance_valid(terrain) else World.layout_site(site,false)
+
+func _lift_map(site: int) -> Vector2:
+	return _site_map(site)+World.COMMAND_LIFT_OFFSET
+
+
 func _pointer_target(pointer: Vector2) -> Vector2i:
 	var map := _map_rect()
 	var waypoint := _waypoint_at(pointer)
@@ -163,7 +170,7 @@ func _pointer_target(pointer: Vector2) -> Vector2i:
 		nearest_at = minf(nearest_at,pointer.distance_squared_to(_waypoint_screen(_waypoints[waypoint],map))-.01)
 	var site := -1
 	for i in World.POIS.size():
-		var distance := pointer.distance_squared_to(_screen(World.POIS[i][1],map))
+		var distance := pointer.distance_squared_to(_screen(_site_map(i),map))
 		if distance<nearest_at:
 			site = i
 			nearest_at = distance
@@ -190,10 +197,10 @@ func _pin_at(pointer: Vector2,waypoint := -1,site := -1) -> void:
 		title = _waypoints[waypoint]["title"]
 		waypoint_id = _waypoints[waypoint]["id"]
 	elif site>=0:
-		destination = World.POIS[site][1]
+		destination = _site_map(site)
 		title = str(World.POIS[site][0]).capitalize()
 		if _site_has_boss(site):
-			destination = World.command_lift_map(site)
+			destination = _lift_map(site)
 			title += " / Boss Lift"
 	var clear_radius := 1.0 if not title.is_empty() else _map_bounds().size.x/map.size.x*8.0*_ui_scale()
 	if navigation_pin.distance_to(destination)<clear_radius:
@@ -241,11 +248,13 @@ func restore_pin(record: Variant) -> void:
 	var site: Variant = record.get("site")
 	if site is int and site>=0 and site<World.POIS.size():
 		var location: Array = World.POIS[site]
-		# If a future release moves/reorders a site, keep the saved ground
-		# position rather than silently pointing to some different place.
-		var matched_lift: bool = site in World.FORT_IDS and at.distance_to(World.command_lift_map(site))<1.0
-		if at.distance_to(location[1])<1.0 or matched_lift:
-			navigation_pin = World.command_lift_map(site) if _site_has_boss(site) else location[1]
+		# Rebind a named, stable site only if its recorded point matches a
+		# real old or new marker. Arbitrary freeform pins stay where placed.
+		var active := _site_map(site)
+		var matched_lift: bool = site in World.FORT_IDS and (
+			at.distance_to(_lift_map(site))<1.0 or at.distance_to(World.command_lift_map(site))<1.0)
+		if at.distance_to(active)<1.0 or at.distance_to(location[1])<1.0 or matched_lift:
+			navigation_pin = _lift_map(site) if _site_has_boss(site) else active
 			navigation_pin_title = str(location[0]).capitalize()+(" / Boss Lift" if _site_has_boss(site) else "")
 			_pinned_site = site
 
@@ -440,8 +449,7 @@ func _rebuild_routes(map: Rect2) -> void:
 	_route_rect = map
 	_indexed_route_count = terrain._road_courseways.size()
 	_route_paths.clear()
-	for edge: Array in World.LINKS + World.HUB_LINKS:
-		var route: PackedVector2Array = terrain._road_courseways.get(Vector2i(edge[0],edge[1]),PackedVector2Array())
+	for route: PackedVector2Array in terrain._road_courseways.values():
 		if route.size()<2:
 			continue
 		var line := PackedVector2Array()
@@ -456,25 +464,27 @@ func _rebuild_routes(map: Rect2) -> void:
 func road_preview_for(player_at: Vector2) -> Array[PackedVector2Array]:
 	var count: int = terrain._road_courseways.size()
 	var near := player_at.distance_squared_to(navigation_pin)<30.0*30.0
+	var goal := _pinned_site if _pinned_site>=0 else int(terrain.highway_road_goal(_pinned_waypoint))
 	if _road_network_terrain!=terrain:
 		_road_network_terrain = terrain
 		_road_network_count = -1
 		_route_preview_site = -2
-	if _route_preview_site==_pinned_site and _route_preview_count==count and near==_route_preview_near \
-			and (_pinned_site<0 or player_at.distance_squared_to(_route_preview_origin)<65.0*65.0):
+	if _route_preview_site==goal and _route_preview_count==count and near==_route_preview_near \
+			and (goal<0 or player_at.distance_squared_to(_route_preview_origin)<65.0*65.0):
 		return _world_route_preview
-	_route_preview_site = _pinned_site
+	_route_preview_site = goal
 	_route_preview_origin = player_at
 	_route_preview_count = count
 	_route_preview_near = near
 	road_preview_revision += 1
-	if _pinned_site<0 or near:
+	if goal<0 or near:
 		_world_route_preview = []
 	else:
 		if _road_network_count!=count:
-			_road_network = RoadRoute.build_network(terrain._road_courseways,World.POIS.size())
+			var input: Dictionary = terrain.road_network_inputs()
+			_road_network = RoadRoute.build_network(input.roads,input.count)
 			_road_network_count = count
-		_world_route_preview = RoadRoute.suggest_network(_road_network,player_at,_pinned_site)
+		_world_route_preview = RoadRoute.suggest_network(_road_network,player_at,goal)
 	return _world_route_preview
 
 func _update_route_preview(player_at: Vector2,map: Rect2) -> void:
@@ -503,8 +513,8 @@ func _fit_text(font: Font, label: String, width: float, point_size: int) -> Stri
 
 func _label_obstacles(map: Rect2,player_at: Vector2,ui: float) -> Array[Rect2]:
 	var blocked: Array[Rect2] = []
-	for site: Array in World.POIS:
-		blocked.append(Rect2(_screen(site[1],map)-Vector2.ONE*9.0*ui,Vector2.ONE*18.0*ui))
+	for id in World.POIS.size():
+		blocked.append(Rect2(_screen(_site_map(id),map)-Vector2.ONE*9.0*ui,Vector2.ONE*18.0*ui))
 	for point: Dictionary in _waypoints:
 		blocked.append(Rect2(_waypoint_screen(point,map)-Vector2.ONE*11.5*ui,Vector2.ONE*23.0*ui))
 	var player := player_at.clamp(_map_bounds().position,_map_bounds().end)
@@ -529,19 +539,19 @@ func _site_labels(map: Rect2,player_at: Vector2,font: Font,ui: float) -> Array[D
 	var sources: Array[int] = []
 	for index in World.POIS.size():
 		var data: Array = World.POIS[index]
-		if index==World.HUB_SITE or data[2]=="village" or player_at.distance_squared_to(data[1])<1300.0*1300.0:
+		if index==World.HUB_SITE or data[2]=="village" or player_at.distance_squared_to(_site_map(index))<1300.0*1300.0:
 			sources.append(index)
 	sources.sort_custom(func(a: int,b: int) -> bool:
 		if a==World.HUB_SITE or b==World.HUB_SITE:
 			return a==World.HUB_SITE and b!=World.HUB_SITE
-		var first := player_at.distance_squared_to(World.POIS[a][1])
-		var second := player_at.distance_squared_to(World.POIS[b][1])
+		var first := player_at.distance_squared_to(_site_map(a))
+		var second := player_at.distance_squared_to(_site_map(b))
 		return a<b if first==second else first<second)
 	var ascent := font.get_ascent(11)
 	var height := font.get_height(11)
 	for index: int in sources:
 		var site: Array = World.POIS[index]
-		var center := _screen(site[1],map)
+		var center := _screen(_site_map(index),map)
 		var caption := str(site[0]).capitalize()
 		var w := font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,11).x
 		var right := Vector2(15,-height*.5)
@@ -613,7 +623,7 @@ func _draw() -> void:
 		draw_string(font, Vector2(map.end.x - 155.0, map.position.y - 20.0), region, HORIZONTAL_ALIGNMENT_RIGHT, 159, 12, ANOMALY)
 	for index in World.POIS.size():
 		var data: Array = World.POIS[index]
-		var at: Vector2 = data[1]
+		var at := _site_map(index)
 		var center := _screen(at, map)
 		var is_village: bool = data[2] == "village"
 		var is_anomaly: bool = data[2] == "anomaly"
@@ -656,7 +666,7 @@ func _draw() -> void:
 	var fort: int = terrain.fort_index_at(player_at)
 	if fort>=0:
 		nearest = String(World.POIS[fort][0]).capitalize()+" / Fortress"
-		nearest_distance = player_at.distance_to(World.POIS[fort][1])
+		nearest_distance = player_at.distance_to(_site_map(fort))
 	var at := _screen(player_at.clamp(_map_bounds().position,_map_bounds().end), map)
 	var forward := -actor.global_basis.z
 	var heading := Vector2(forward.x, forward.z).normalized()
@@ -764,7 +774,7 @@ func _draw_waypoints(map: Rect2,font: Font,target: Vector2i) -> void:
 		var site: Array = World.POIS[target.y]
 		var kind := "FORTRESS" if target.y in World.FORT_IDS else ("SETTLEMENT" if site[2]=="village" else str(site[2]).to_upper())
 		var lift: bool = _site_has_boss(target.y)
-		var pinned := navigation_pin.distance_to(World.command_lift_map(target.y) if lift else site[1])<1.0
+		var pinned := navigation_pin.distance_to(_lift_map(target.y) if lift else _site_map(target.y))<1.0
 		var help := (("ROAD ROUTE" if not _route_preview.is_empty() else "PINNED")+" · SELECT AGAIN TO CLEAR") if pinned else ("BOSS ARENA · SELECT TO PIN COMMAND LIFT" if lift else kind+" · SELECT TO PIN")
 		_draw_target_card(map,font,str(site[0]),help,PIN if pinned else INK)
 	elif not navigation_pin_title.is_empty():

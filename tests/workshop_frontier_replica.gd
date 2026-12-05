@@ -57,6 +57,8 @@ func _check_table(room: Room, world: World, records: Array, expanded: bool) -> v
 	var road_verts: PackedVector3Array = roads.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 	var first_start := Vector2.INF
 	var route_steps := 0
+	var route_step := Room.FRONTIER_MAP_ROUTE_STEP if expanded else Room.MAP_ROUTE_STEP
+	var route_limit := Room.FRONTIER_MAP_MAX_ROUTE_STEPS if expanded else Room.MAP_MAX_ROUTE_STEPS
 	for route: PackedVector2Array in world._road_courseways.values():
 		for n in range(1,route.size()):
 			var length := route[n-1].distance_to(route[n])
@@ -64,9 +66,9 @@ func _check_table(room: Room, world: World, records: Array, expanded: bool) -> v
 				continue
 			if not first_start.is_finite():
 				first_start = route[n-1]
-			route_steps+=ceili(length/Room.MAP_ROUTE_STEP)
+			route_steps+=ceili(length/route_step)
 	var first_center := (road_verts[0]+road_verts[1])*.5
-	_expect(route_steps<Room.MAP_MAX_ROUTE_STEPS and roads.mesh.surface_get_array_index_len(0)==route_steps*6
+	_expect(route_steps<=route_limit and roads.mesh.surface_get_array_index_len(0)==route_steps*6
 		and Vector2(first_center.x,first_center.z).distance_to(_model_point(first_start,bounds))<.001,
 		"all existing roads still overlay the real aligned survey")
 	var hub := room.get_node("MeridianMapPin") as Node3D
@@ -105,29 +107,27 @@ func _check_table(room: Room, world: World, records: Array, expanded: bool) -> v
 		_expect(friendly.is_empty() and not site_holder.has_node("FriendlyStops") and not room.has_node("BasinMapLegend7"),"Web keeps original Basin and legend, with no Windows-only icons")
 
 func _run() -> void:
-	var world := World.new()
-	world.expansion_mode = 1
-	root.add_child(world)
-	var relays := Towers.new()
-	relays.setup(world)
-	var live := relays.records()
-	_expect(live.size()>1,"real tower catalogue available")
-	relays.set_unlocked([live[0].id])
-	var records := relays.records()
-	# Also prove the platform projection responds to unknown outside-core records
-	# without requiring remote tower streaming or mutating the real roster.
-	var outside := {"id":&"qa_outside","map":Vector2(-7800,12500),"unlocked":true,"floors":13}
-	records.append(outside)
 	for mode: int in [1,0]:
+		var world := World.new()
 		world.expansion_mode = mode
+		root.add_child(world)
+		var relays := Towers.new()
+		relays.setup(world)
+		var live := relays.records()
+		_expect(live.size()>1,"real tower catalogue available")
+		relays.set_unlocked([live[0].id])
+		var records := relays.records()
+		# Prove the projection responds to records beyond the core
+		# without mutating the already indexed world or leaking Web roads.
+		records.append({"id":&"qa_outside","map":Vector2(-7800,12500),"unlocked":true,"floors":13})
 		var began := Time.get_ticks_usec()
 		var table := _table(world,records)
 		print("WORKSHOP REPLICA %d sq mi table build: %.1f ms"%
 			[world.map_area_sq_miles(),(Time.get_ticks_usec()-began)/1000.0])
 		_check_table(table,world,records,mode==1)
 		table.free()
-	relays.free()
-	world.free()
+		relays.free()
+		world.free()
 	if failures==0:
 		print("CRACKSHOT WORKSHOP FRONTIER REPLICA PASS: 160/40 relief, real site projections, route-compatible survey space, relay state and friendly markers")
 	quit(int(failures>0))

@@ -51,7 +51,7 @@ func _run() -> void:
 	wide_towers.setup(wide)
 	var old_records := core_towers.records()
 	var wide_records := wide_towers.records()
-	expect(wide_records.size()==old_records.size()+4,"exactly four new Windows-only towers")
+	expect(wide_records.size()==old_records.size()+Frontier.SITES.size(),"all surveyed towers are Windows-only")
 	for i in old_records.size():
 		expect(wide_records[i].id==old_records[i].id and wide_records[i].map.distance_to(old_records[i].map)<.01
 			and not wide_records[i].frontier,"all legacy tower save keys and positions stay stable")
@@ -126,7 +126,7 @@ func _run() -> void:
 		wide.close_command_arena()
 		expect(wide_towers.landing(id).is_finite(),"commander defeat unlocks the actual landing")
 	wide_towers.set_unlocked(wide_towers.unlocked_ids())
-	expect(wide_towers.unlocked_ids().size()==4,"all four Windows relay IDs survive normal save restore")
+	expect(wide_towers.unlocked_ids().size()==Frontier.SITES.size(),"all surveyed relay IDs survive normal save restore")
 	wide_towers.free()
 	core_towers.free()
 	display.free()
