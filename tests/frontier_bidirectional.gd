@@ -3,6 +3,7 @@ extends SceneTree
 ## --survey inventories every route and screens pavement grade without riding.
 ## --route=LINK_36_11 or --route=BORE_02 limits replay by stable ID.
 ## --window=x,y,reach checks just the selected route within reach of a contact.
+const Base := preload("res://scripts/meridian_base.gd")
 const World := preload("res://scripts/open_world.gd")
 const Rider := preload("res://scripts/player.gd")
 const Road := preload("res://scripts/frontier_road.gd")
@@ -104,7 +105,7 @@ func _inventory() -> void:
 				"path":PackedVector2Array([center-arm,center+arm]),"start_gate":true,"end_gate":true})
 	var hub := World.HUB_MAP
 	for side: float in [-1.0,1.0]:
-		var plazas: Array[Vector2] = [hub+Vector2(0,56),hub+Vector2(0,71),hub+Vector2(side*7.55,85.0),
+		var plazas: Array[Vector2] = [hub+Vector2(0,Base.RAMP_APRON_END+.5),hub+Vector2(0,75),hub+Vector2(side*7.55,85.0),
 			hub+Vector2(side*7.55,110.0),hub+Vector2(0,129),hub+Vector2(0,259)]
 		var lanes := PackedVector2Array(_world._round_road(plazas))
 		_routes.append({"id":"MERIDIAN_AROUND_%s"%("WEST" if side<0.0 else "EAST"),"kind":"base approach","path":lanes})

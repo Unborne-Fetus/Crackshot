@@ -164,6 +164,8 @@ var atlas: Control
 var minimap: Control
 var navigation_hint: Label
 var navigation_title: Label
+var _workshop_banks: PanelContainer
+var _workshop_bank_choices: Array[Button] = []
 
 var hud: Control
 var menu: Control
@@ -172,6 +174,18 @@ var options_card: Panel
 var options_button: Button
 var graphics_card: Panel
 var graphics_open: Button
+const RELEASE_NOTES := preload("res://scripts/changelog.gd")
+var _changelog_open: Button
+var _changelog_card: Panel
+var _changelog_release: Label
+var _changelog_position: Label
+var _changelog_scroll: ScrollContainer
+var _changelog_text: Label
+var _changelog_back: Button
+var _changelog_newer: Button
+var _changelog_older: Button
+var _changelog_entries: Array[Dictionary] = []
+var _changelog_page := 0
 var graphics_profile: OptionButton
 var graphics_controls: Dictionary = {}
 var graphics_feedback: Label
@@ -196,6 +210,12 @@ var _playtest_stream_remember: CheckButton
 var _playtest_stream_status: Label
 var _playtest_stream_error := ""
 var _playtest_stream_open: Button
+var _playtest_stream_clear_button: Button
+var _playtest_stream_clear_card: Panel
+var _playtest_stream_clear_summary: Label
+var _playtest_stream_clear_cancel: Button
+var _playtest_stream_clear_confirm: Button
+var _playtest_stream_notice: Label
 var _playtest_marker_hint: Label
 var _playtest_marker_until := 0
 const MARKER_HOLD_MS := 425
@@ -332,7 +352,7 @@ func _ready() -> void:
 	if touch_mode:
 		touch_controls = MOBILE_TOUCH.new()
 		add_child(touch_controls)
-		touch_controls.setup(player,func(): _pause(false),func(): _set_atlas_open(not atlas.visible),arsenal,_move_gear_wheel,_toggle_binoculars,_cycle_observation_zoom)
+		touch_controls.setup(player,func(): _pause(false),_touch_map_button,arsenal,_move_gear_wheel,_toggle_binoculars,_cycle_observation_zoom)
 	var landing := _campaign_landing()
 	if web_start:
 		_browser_startup("Streaming the landing area")
@@ -377,6 +397,7 @@ func _sync_zone() -> void:
 	var next_zone: int = arena.zone_at(at)
 	var outdoor_light := next_zone in [ARENA.RangeId.EXTERIOR,ARENA.RangeId.WORLD,ARENA.RangeId.RACETRACK]
 	arena.set_outdoor_view(outdoor_light,true,arena.surface_portal_light_mix(at,next_zone))
+	arena.update_carrier_shadow_receiver(at)
 	if next_zone == current_range:
 		return
 	current_range = next_zone
@@ -650,6 +671,19 @@ func _input(event: InputEvent) -> void:
 		# Other keys are left to the focused text box, not gameplay.
 		return
 	if is_instance_valid(_surface_workshop):
+		if _workshop_directory_open():
+			if event is InputEventKey and event.pressed and not event.echo:
+				if event.physical_keycode in [KEY_ESCAPE,KEY_M]:
+					_set_workshop_directory(false)
+					get_viewport().set_input_as_handled()
+				elif event.physical_keycode>=KEY_0 and event.physical_keycode<=KEY_7:
+					_visit_material_bank(int(event.physical_keycode)-KEY_1)
+					get_viewport().set_input_as_handled()
+			return
+		if event.is_action_pressed(&"atlas") and not event.is_echo() and _materials_workshop():
+			_set_workshop_directory(true)
+			get_viewport().set_input_as_handled()
+			return
 		if not OS.has_feature("web") and event is InputEventKey and event.physical_keycode==KEY_N and not event.echo:
 			if not event.pressed:
 				_end_playtest_marker_hold()
@@ -660,6 +694,10 @@ func _input(event: InputEvent) -> void:
 			_pause(false)
 			get_viewport().set_input_as_handled()
 
+		return
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_ESCAPE and is_instance_valid(_playtest_stream_clear_card) and _playtest_stream_clear_card.visible:
+		_close_playtest_queue_clear()
+		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_ESCAPE and is_instance_valid(_playtest_stream_card) and _playtest_stream_card.visible:
 		_close_playtest_stream()
@@ -682,6 +720,19 @@ func _input(event: InputEvent) -> void:
 				return
 		_close_graphics()
 		get_viewport().set_input_as_handled()
+		return
+	if is_instance_valid(_changelog_card) and _changelog_card.visible:
+		if event.is_action_pressed(&"ui_cancel"):
+			_close_changelog()
+			get_viewport().set_input_as_handled()
+		elif event.is_action_pressed(&"ui_up",true) or event.is_action_pressed(&"ui_down",true):
+			_changelog_scroll.scroll_vertical += -60 if event.is_action_pressed(&"ui_up",true) else 60
+			get_viewport().set_input_as_handled()
+		elif event is InputEventKey and event.pressed and event.physical_keycode in [KEY_PAGEUP,KEY_PAGEDOWN]:
+			_changelog_scroll.scroll_vertical += int(_changelog_scroll.size.y)*(1 if event.physical_keycode==KEY_PAGEDOWN else -1)
+			get_viewport().set_input_as_handled()
+		# Keep default left/right, Tab, Enter and controller activation on
+		# the actual buttons without handing these events to gameplay.
 		return
 	# Handle Escape before a focused slider can consume it as ui_cancel.
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_ESCAPE and is_instance_valid(options_card) and options_card.visible:
@@ -1253,7 +1304,7 @@ func _process(delta: float) -> void:
 	_tick_playtest_marker_hold()
 	if is_instance_valid(_playtest_marker_editor) and _playtest_marker_editor.visible:
 		return
-	if playing:
+	if playing and not _workshop_directory_open():
 		_update_capture(delta)
 	if is_instance_valid(_surface_workshop):
 		_tick_surface_workshop()
@@ -1797,8 +1848,45 @@ func _campaign_landing() -> Vector3:
 	if not _campaign.is_empty():
 		var position: Vector3 = _campaign.position
 		if world.contains_position(position) and position.y>=-4.0 and absf(position.y)<=1400.0:
+			if SAVE.number(_campaign.get("meridian_ramp_epoch",0),0)<world.base.CHECKPOINT_EPOCH:
+				return _migrate_meridian_checkpoint(position)
 			return position
 	return world.spawn_at_base()
+
+# v0.143 and older stored absolute X/Y/Z. Translate elevated structure
+# checkpoints once, but do not change Basin pavement, travel, or rewards.
+func _migrate_meridian_checkpoint(position: Vector3) -> Vector3:
+	var base: Node3D = arena.open_world.base
+	var rise: float = base.FLIGHT_RISE
+	var legacy := base.to_local(position+Vector3.UP*rise)
+	var ramp_top: Vector3 = base.RAMP_TOP
+	var old_foot: Vector3 = base.LEGACY_RAMP_FOOT
+	if absf(legacy.x)<base.RAMP_WIDTH*.5 and legacy.z>=ramp_top.z-.15 and legacy.z<=old_foot.z:
+		var t := clampf(inverse_lerp(ramp_top.z,old_foot.z,legacy.z),0.0,1.0)
+		var rise_contact := ramp_top.lerp(old_foot,t)
+		if absf(legacy.y-rise_contact.y)<.32:
+			var new_contact: Vector3 = ramp_top.lerp(base.RAMP_FOOT,t)
+			return base.to_global(new_contact+Vector3(legacy.x,maxf(0.02,legacy.y-rise_contact.y),0))
+	if absf(legacy.x)<base.RAMP_WIDTH*.5 and legacy.z>old_foot.z and legacy.z<base.RAMP_FOOT.z and absf(legacy.y)<.35:
+		# Old arrival saves in the part now crossed by the ramp should
+		# continue on the same plaza, not spawn beneath the entrance.
+		return base.to_global(Vector3(legacy.x,base.RAMP_FOOT.y+.035,base.RAMP_APRON_END+.4))
+	var shifted := position+Vector3.UP*rise
+	var zone: int = arena.zone_at(shifted)
+	if zone in [ARENA.RangeId.ATRIUM,ARENA.RangeId.TUTORIAL,ARENA.RangeId.STEALTH,ARENA.RangeId.PLATES,ARENA.RangeId.ROBOTS,ARENA.RangeId.RACETRACK]:
+		return shifted
+	if _checkpoint_in_meridian_hull(shifted):
+		return shifted
+	# Roofs and walkable fixtures are outside room zones. Require an exact
+	# elevated structural support below the projected feet, not a nearby tile.
+	if absf(legacy.x)<171.0 and absf(legacy.z)<118.0 and legacy.y>=base.DECK_TOP-.15:
+		var probe := PhysicsRayQueryParameters3D.create(shifted+Vector3.UP*.12,shifted-Vector3.UP*.24,1,[player.get_rid()])
+		var hit: Dictionary = player.get_world_3d().direct_space_state.intersect_ray(probe)
+		var collider := hit.get("collider") as Node
+		if is_instance_valid(collider) and (base.is_ancestor_of(collider) \
+				or (arena.is_ancestor_of(collider) and not arena.open_world.is_ancestor_of(collider))):
+			return shifted
+	return position
 
 # Repair only a checkpoint embedded in Meridian's solid hull. A small
 # crouched probe avoids misclassifying a valid low-clearance or deck save.
@@ -1877,7 +1965,7 @@ func _save_campaign(manual: bool) -> bool:
 		bosses[world._commander_site] = world._commander.health
 	var data := {
 		"atlas_pin":atlas.checkpoint_pin() if is_instance_valid(atlas) else {},
-		"position":checkpoint,"health":player.health,"shield_kills":player.shield_kills,
+		"position":checkpoint,"meridian_ramp_epoch":world.base.CHECKPOINT_EPOCH,"health":player.health,"shield_kills":player.shield_kills,
 		"surface_age_seconds":_surface_age.checkpoint(),"surface_hub_age_seconds":_surface_age.hub_checkpoint(),
 		"weapon":arsenal.slot,"ammo":arsenal.magazines.duplicate(),
 		"waypoints":waypoint_towers.unlocked_ids(),"wildlife_defeated":wildlife.defeated_ids(),"defeated":world._defeated.duplicate(),
@@ -2102,11 +2190,99 @@ func _enter_surface_workshop(models: bool=false) -> void:
 	_apply_camera_graphics()
 	_start(false)
 
+func _materials_workshop() -> bool:
+	return is_instance_valid(_surface_workshop) and not _surface_workshop.has_method(&"update_case")
+
+func _workshop_directory_open() -> bool:
+	return is_instance_valid(_workshop_banks) and _workshop_banks.is_visible_in_tree()
+
+func _touch_map_button() -> void:
+	if _materials_workshop():
+		_set_workshop_directory(not _workshop_directory_open())
+	elif not is_instance_valid(_surface_workshop):
+		_set_atlas_open(not atlas.visible)
+
+func _set_workshop_directory(value: bool) -> void:
+	if not _materials_workshop() or not playing:
+		return
+	if value:
+		if not capture_confirmed or (_playtest_marker_editor and _playtest_marker_editor.visible):
+			return
+		_end_playtest_marker_hold()
+		if not is_instance_valid(_workshop_banks):
+			_build_workshop_directory()
+		_workshop_banks.show()
+		_workshop_bank_choices[_surface_workshop.bank_at(player.global_position)+1].grab_focus()
+		player.active = false
+		player.velocity = Vector3.ZERO
+		player.clear_stance_input()
+		player.clear_pending_mouse_look()
+		if is_instance_valid(touch_controls):
+			touch_controls.set_mode(false,false)
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	elif _workshop_directory_open():
+		_workshop_banks.hide()
+		player.active = capture_confirmed
+		player.clear_pending_mouse_look()
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if touch_mode else Input.MOUSE_MODE_CAPTURED
+
+func _visit_material_bank(bank: int) -> void:
+	if not _workshop_directory_open() or not _materials_workshop() or bank< -1 or bank>=SURFACE_WORKSHOP.ROW_COUNTS.size():
+		return
+	player.relocate_player(_surface_workshop.bank_landing(bank))
+	_set_workshop_directory(false)
+
+func _build_workshop_directory() -> void:
+	# Lifetime bound to the separate materials room, not the campaign HUD.
+	var canvas := CanvasLayer.new()
+	canvas.layer = 18
+	_surface_workshop.add_child(canvas)
+	var midpoint := CenterContainer.new()
+	midpoint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	canvas.add_child(midpoint)
+	midpoint.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_workshop_banks = PanelContainer.new()
+	_workshop_banks.name = "MaterialBankDirectory"
+	_workshop_banks.add_theme_stylebox_override(&"panel",_style(Color("#14252ef2"),Color("#779b98"),12))
+	midpoint.add_child(_workshop_banks)
+	var margin := MarginContainer.new()
+	_workshop_banks.add_child(margin)
+	for edge: String in ["top","bottom","left","right"]:
+		margin.add_theme_constant_override("margin_"+edge,16)
+	var stack := VBoxContainer.new()
+	stack.custom_minimum_size.x = 318
+	stack.add_theme_constant_override(&"separation",8)
+	margin.add_child(stack)
+	_label(stack,"MATERIAL BANKS",20)
+	_label(stack,"Select a bank to land in its walking aisle.",13,Color("#c5d9db"))
+	_label(stack,"0–7: jump to bank     M / Esc: close",11,Color("#b6c3c4"))
+	var choices := GridContainer.new()
+	choices.columns = 2
+	choices.add_theme_constant_override(&"h_separation",8)
+	choices.add_theme_constant_override(&"v_separation",8)
+	stack.add_child(choices)
+	for bank in range(-1,SURFACE_WORKSHOP.ROW_COUNTS.size()):
+		var button := Button.new()
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.custom_minimum_size.y = 44
+		button.add_theme_font_size_override(&"font_size",12)
+		button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		button.text = "0  ·  Entrance" if bank<0 else "%d  ·  %s" % [bank+1,SURFACE_WORKSHOP.BANK_NAMES[bank]]
+		button.pressed.connect(_visit_material_bank.bind(bank))
+		choices.add_child(button)
+		_workshop_bank_choices.append(button)
+	var close := Button.new()
+	close.text = "Keep walking"
+	close.custom_minimum_size.y = 39
+	close.pressed.connect(_set_workshop_directory.bind(false))
+	stack.add_child(close)
+
 func _tick_surface_workshop() -> void:
 	arena.set_physics_process(false)
 	arsenal.active = false
 	if is_instance_valid(touch_controls):
-		touch_controls.set_mode(playing and capture_confirmed,false)
+		touch_controls.set_material_banks(_materials_workshop())
+		touch_controls.set_mode(playing and capture_confirmed and not _workshop_directory_open(),false)
 	if is_instance_valid(minimap):
 		minimap.hide()
 	boss_panel.hide()
@@ -2125,7 +2301,7 @@ func _tick_surface_workshop() -> void:
 	navigation_title.text = "SURFACE WORKSHOP"
 	navigation_title.show()
 	var id: int = _surface_workshop.surface_id_at(player.global_position)
-	var actions := "PAUSE TO RETURN" if touch_mode else "ESC TO RETURN"
+	var actions := "BANKS TO JUMP  /  PAUSE TO RETURN" if touch_mode else "M: BANK DIRECTORY  /  ESC TO RETURN"
 	if not OS.has_feature("web") and not touch_mode and (_playtest.enabled or (is_instance_valid(_playtest_stream) and _playtest_stream.enabled)):
 		actions += "  /  N MARK · HOLD N TO DESCRIBE"
 	navigation_hint.text = actions if id<0 or id>=SURFACES.NAMES.size() else SURFACES.NAMES[id].to_upper()+"   /   "+actions
@@ -2145,6 +2321,10 @@ func _exit_surface_workshop() -> void:
 	started = _workshop_started_before
 	_surface_workshop.queue_free()
 	_surface_workshop = null
+	_workshop_banks = null
+	_workshop_bank_choices.clear()
+	if is_instance_valid(touch_controls):
+		touch_controls.set_material_banks(false)
 	current_range = -1
 
 func _prepare_relocation() -> void:
@@ -2636,6 +2816,7 @@ func _resume_playtest_stream(url: String,key: String) -> void:
 		_refresh_playtest_stream_status()
 
 func _open_playtest_stream() -> void:
+	_playtest_stream_notice.text = "Clear both fields for local-only recording."
 	_playtest_card.hide()
 	_playtest_stream_card.show()
 	_playtest_stream_error = ""
@@ -2643,10 +2824,49 @@ func _open_playtest_stream() -> void:
 	_playtest_stream_url.grab_focus()
 
 func _close_playtest_stream() -> void:
+	_playtest_stream.cancel_queue_clear()
+	_playtest_stream_clear_card.hide()
 	_playtest_stream_key.clear()
 	_playtest_stream_card.hide()
 	_playtest_card.show()
 	_playtest_stream_open.grab_focus()
+
+func _ask_playtest_queue_clear() -> void:
+	if not _playtest_stream_card.visible:
+		return
+	var preview: Dictionary = _playtest_stream.begin_queue_clear()
+	if preview.is_empty():
+		_playtest_stream_notice.text = "No active queue available to clear."
+		return
+	var scope := "the active inbox" if preview.paired else "local-only recording"
+	var message := "%d queued report%s for %s." % [preview.count,"" if preview.count==1 else "s",scope]
+	if preview.sending>0:
+		message += "\nA report already sending is excluded."
+	message += "\n%d report%s outside this queue will be kept." % [preview.other,"" if preview.other==1 else "s"]
+	_playtest_stream_clear_summary.text = message
+	_playtest_stream_clear_confirm.disabled = preview.count==0
+	_playtest_stream_card.hide()
+	_playtest_stream_clear_card.show()
+	_playtest_stream_clear_cancel.grab_focus()
+
+func _close_playtest_queue_clear() -> void:
+	_playtest_stream.cancel_queue_clear()
+	_playtest_stream_clear_card.hide()
+	_playtest_stream_card.show()
+	_refresh_playtest_stream_status()
+	_playtest_stream_clear_button.grab_focus()
+
+func _confirm_playtest_queue_clear() -> void:
+	if not _playtest_stream_clear_card.visible or _playtest_stream_clear_confirm.disabled:
+		return
+	var outcome: Dictionary = _playtest_stream.confirm_queue_clear()
+	_close_playtest_queue_clear()
+	if not outcome.valid:
+		_playtest_stream_notice.text = "Queue changed. No reports were deleted."
+	elif outcome.kept>0:
+		_playtest_stream_notice.text = "%d deleted here; %d not removed." % [outcome.removed,outcome.kept]
+	else:
+		_playtest_stream_notice.text = "%d local report%s deleted." % [outcome.removed,"" if outcome.removed==1 else "s"]
 
 func _enable_playtest_stream() -> void:
 	var url := _playtest_stream_url.text.strip_edges()
@@ -2673,6 +2893,7 @@ func _disable_playtest_stream() -> void:
 	_refresh_playtest_stream_status()
 
 func _refresh_playtest_stream_status() -> void:
+	_playtest_stream_clear_button.disabled = not _playtest_stream.enabled
 	var label: String = _playtest_stream_error if not _playtest_stream_error.is_empty() else _playtest_stream.status_text()
 	if _playtest_stream_error.is_empty() and not _playtest_pairing.note.is_empty():
 		label += "\n"+_playtest_pairing.note
@@ -2713,9 +2934,15 @@ func _build_playtest_stream() -> void:
 		if not keep:
 			_playtest_pairing.forget()
 	)
-	_place(_label(_playtest_stream_card,"Clear both fields for local-only recording.",13,AQUA),Vector2(29,348),Vector2(442,24))
-	var pairing := _menu_button(_playtest_stream_card,"GET PAIRING TOKEN",Vector2(29,378),Vector2(442,38),false)
+	_playtest_stream_notice = _label(_playtest_stream_card,"Clear both fields for local-only recording.",13,AQUA)
+	_place(_playtest_stream_notice,Vector2(29,348),Vector2(442,24))
+	var pairing := _menu_button(_playtest_stream_card,"GET PAIRING TOKEN",Vector2(29,378),Vector2(216,38),false)
 	pairing.pressed.connect(func(): OS.shell_open(PLAYTEST_INBOX+"/pair"))
+	_playtest_stream_clear_button = _menu_button(_playtest_stream_card,"CLEAR QUEUED REPORTS",Vector2(255,378),Vector2(216,38),false)
+	_playtest_stream_clear_button.name = "ClearQueuedReports"
+	_playtest_stream_clear_button.add_theme_font_size_override("font_size",14)
+	_playtest_stream_clear_button.disabled = true
+	_playtest_stream_clear_button.pressed.connect(_ask_playtest_queue_clear)
 	var back := _menu_button(_playtest_stream_card,"BACK",Vector2(29,426),Vector2(137,44),false)
 	back.pressed.connect(_close_playtest_stream)
 	var stop := _menu_button(_playtest_stream_card,"STOP",Vector2(178,426),Vector2(137,44),false)
@@ -2723,6 +2950,20 @@ func _build_playtest_stream() -> void:
 	var start := _menu_button(_playtest_stream_card,"START",Vector2(327,426),Vector2(144,44),true)
 	start.pressed.connect(_enable_playtest_stream)
 	_playtest_stream_card.hide()
+	_playtest_stream_clear_card = Panel.new()
+	_playtest_stream_clear_card.name = "ClearQueuedReportsConfirmation"
+	_playtest_stream_clear_card.add_theme_stylebox_override("panel",_style(Color("#0b1a25f4"),Color("#896548"),16))
+	menu.add_child(_playtest_stream_clear_card)
+	_dock(_playtest_stream_clear_card,Vector2(.5,.5),Vector2(-250,-139),Vector2(500,278))
+	_place(_label(_playtest_stream_clear_card,"CLEAR QUEUED REPORTS?",27),Vector2(29,24),Vector2(442,44))
+	_playtest_stream_clear_summary = _label(_playtest_stream_clear_card,"",15,GOLD)
+	_place(_playtest_stream_clear_summary,Vector2(29,78),Vector2(442,64))
+	_place(_label(_playtest_stream_clear_card,"Deletes these copies on this device only.\nSent reports, the inbox and your settings are unchanged.",13,AQUA),Vector2(29,154),Vector2(442,47))
+	_playtest_stream_clear_cancel = _menu_button(_playtest_stream_clear_card,"CANCEL",Vector2(29,212),Vector2(150,42),false)
+	_playtest_stream_clear_cancel.pressed.connect(_close_playtest_queue_clear)
+	_playtest_stream_clear_confirm = _menu_button(_playtest_stream_clear_card,"DELETE LOCAL REPORTS",Vector2(189,212),Vector2(282,42),false)
+	_playtest_stream_clear_confirm.pressed.connect(_confirm_playtest_queue_clear)
+	_playtest_stream_clear_card.hide()
 
 func _build_playtest() -> void:
 	_playtest_card = Panel.new()
@@ -2800,11 +3041,107 @@ func _build_options() -> void:
 		_place(button,Vector2(30,174+i*45),Vector2(440,37))
 		button.toggled.connect(_toggle_control_changed.bind(action))
 		control_toggle_buttons[action] = button
-	var back := _menu_button(options_card,"BACK",Vector2(29,333),Vector2(442,45),false)
+	var back := _menu_button(options_card,"BACK",Vector2(29,333),Vector2(210,45),false)
+	_changelog_open = _menu_button(options_card,"CHANGELOG ›",Vector2(251,333),Vector2(220,45),false)
+	_changelog_open.name = "OpenChangelog"
+	_changelog_open.accessibility_name = "Open the local game changelog"
+	_changelog_open.pressed.connect(_open_changelog)
 	back.name = "OptionsBack"
 	back.pressed.connect(_close_options)
 	options_card.hide()
+	_build_changelog()
 	_build_graphics_options()
+
+func _build_changelog() -> void:
+	_changelog_card = Panel.new()
+	_changelog_card.name = "ChangelogCard"
+	_changelog_card.add_theme_stylebox_override("panel",_style(Color("#0b1a25fa"),Color("#33586a"),16))
+	menu.add_child(_changelog_card)
+	_place(_label(_changelog_card,"CHANGELOG",32),Vector2(26,16),Vector2(478,46))
+	_place(_label(_changelog_card,"RUNNING BUILD  v%s  /  OFFLINE NOTES" % version,13,AQUA),
+		Vector2(28,65),Vector2(475,24))
+	_changelog_release = _label(_changelog_card,"",20,GOLD)
+	_place(_changelog_release,Vector2(28,104),Vector2(480,35))
+	_changelog_position = _label(_changelog_card,"",13,MUTED)
+	_place(_changelog_position,Vector2(30,145),Vector2(485,24))
+	_changelog_scroll = ScrollContainer.new()
+	_changelog_scroll.name = "ReleaseNotesScroll"
+	_changelog_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_changelog_scroll.follow_focus = true
+	_changelog_scroll.accessibility_name = "Scrollable release notes"
+	_changelog_card.add_child(_changelog_scroll)
+	_place(_changelog_scroll,Vector2(28,179),Vector2(487,191))
+	var space := MarginContainer.new()
+	space.add_theme_constant_override("margin_right",16)
+	space.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_changelog_scroll.add_child(space)
+	_changelog_text = _label(space,"",17,PAPER)
+	_changelog_text.name = "PlainReleaseNotes"
+	_changelog_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_changelog_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_changelog_text.add_theme_constant_override("line_spacing",4)
+	_changelog_back = _menu_button(_changelog_card,"BACK",Vector2(28,398),Vector2(123,49),false)
+	_changelog_newer = _menu_button(_changelog_card,"‹ NEWER",Vector2(162,398),Vector2(170,49),false)
+	_changelog_older = _menu_button(_changelog_card,"OLDER ›",Vector2(343,398),Vector2(172,49),false)
+	_changelog_back.name = "ChangelogBack"
+	_changelog_newer.name = "ChangelogNewer"
+	_changelog_older.name = "ChangelogOlder"
+	_changelog_back.pressed.connect(_close_changelog)
+	_changelog_newer.pressed.connect(_turn_changelog.bind(-1))
+	_changelog_older.pressed.connect(_turn_changelog.bind(1))
+	_changelog_card.hide()
+	get_viewport().size_changed.connect(_update_changelog_layout)
+	_update_changelog_layout()
+
+func _update_changelog_layout() -> void:
+	_layout_changelog_for(get_viewport().get_visible_rect().size)
+
+func _layout_changelog_for(visible_size: Vector2) -> void:
+	const CARD_SIZE := Vector2(544,473)
+	_dock(_changelog_card,Vector2(.5,.5),-CARD_SIZE*.5,CARD_SIZE)
+	_changelog_card.pivot_offset = CARD_SIZE*.5
+	var max_scale := 1.6 if visible_size.y>visible_size.x else 1.0
+	var scale_factor := clampf(minf(visible_size.x/CARD_SIZE.x,visible_size.y/CARD_SIZE.y)*.91,.35,max_scale)
+	_changelog_card.scale = Vector2.ONE*scale_factor
+
+func _open_changelog() -> void:
+	if not options_card.visible or playing:
+		return
+	_changelog_entries = RELEASE_NOTES.read_for(version)
+	_changelog_page = 0
+	options_card.hide()
+	_changelog_card.show()
+	_refresh_changelog()
+	(_changelog_older if not _changelog_older.disabled else _changelog_back).grab_focus()
+
+func _close_changelog() -> void:
+	_changelog_card.hide()
+	options_card.show()
+	_changelog_open.grab_focus()
+
+func _turn_changelog(delta: int) -> void:
+	if not _changelog_card.visible or _changelog_entries.is_empty():
+		return
+	var old_focus := get_viewport().gui_get_focus_owner() as Button
+	_changelog_page = clampi(_changelog_page+delta,0,_changelog_entries.size()-1)
+	_refresh_changelog()
+	if is_instance_valid(old_focus) and old_focus.disabled:
+		(_changelog_older if not _changelog_older.disabled else _changelog_newer).grab_focus()
+
+func _refresh_changelog() -> void:
+	_changelog_newer.disabled = _changelog_page<=0
+	_changelog_older.disabled = _changelog_page+1>=_changelog_entries.size()
+	if _changelog_entries.is_empty():
+		_changelog_release.text = "No bundled release notes"
+		_changelog_position.text = ""
+		_changelog_text.text = "Notes are not available for this build."
+	else:
+		var entry: Dictionary = _changelog_entries[_changelog_page]
+		_changelog_release.text = "%s  /  v%s" % [entry.title,entry.version]
+		_changelog_position.text = "RELEASE %d OF %d" % [_changelog_page+1,_changelog_entries.size()]
+		_changelog_text.text = entry.body
+	_changelog_scroll.scroll_vertical = 0
+
 
 func _build_graphics_options() -> void:
 	graphics_card = Panel.new()

@@ -30,6 +30,10 @@ const SLIDE_UNDERSIDE := 1.09
 const SURFACE_PORTAL_INNER := 16.4
 const SURFACE_PORTAL_OUTER := 27.0
 const BASIN_FOG_HEIGHT_DENSITY := 0.011
+const STANDARD_SHADOW_PANCAKE := 20.0
+const CARRIER_SHADOW_PANCAKE := 120.0
+const CARRIER_SHADOW_CORE := 330.0
+const CARRIER_SHADOW_FALLOFF := 430.0
 # Twenty minutes per Basin day. Presentation only; no combat schedule depends on this.
 const BASIN_DAY_SECONDS := 1200.0
 const BASIN_INITIAL_PHASE := 12.5 / 24.0
@@ -597,7 +601,7 @@ func zone_at(world_position: Vector3) -> int:
 			return RangeId.ROBOTS
 		if offset.y<MERIDIAN_BASE.ATRIUM_CEILING-MERIDIAN_BASE.DECK_TOP and absf(offset.x)<27.35 and offset.z>-20.3 and offset.z<21.6:
 			return RangeId.ATRIUM
-	if absf(offset.x)<7.1 and offset.z<=-19.7 and offset.z>-55.6 and offset.y>-9.3:
+	if absf(offset.x)<7.1 and offset.z<=-19.7 and offset.z>-MERIDIAN_BASE.RAMP_APRON_END and offset.y>-9.3-MERIDIAN_BASE.FLIGHT_RISE:
 		return RangeId.EXTERIOR
 	return RangeId.WORLD
 
@@ -1007,6 +1011,23 @@ func _lighting() -> void:
 	_fill_light = _directional(Vector3(-26, 151, 0), Color("#e6e4da"), 0.22, false)
 	# Local fixture lights are placed in their actual rotated rooms.
 
+func update_carrier_shadow_receiver(world_position: Vector3) -> void:
+	if not is_instance_valid(_key_light):
+		return
+	var relative := to_local(world_position)-_deck_origin
+	var distance_sq := Vector2(relative.x,relative.z).length_squared()
+	# In the close directional cascade, the default clip plane misses the
+	# elevated carrier while the next cascade includes it. That cuts the
+	# correct shadow at a line tied to the camera, not the physical hull.
+	# Keep tall casters only near Meridian, and ease back to the normal
+	# depth window outside the carrier's area and inside the airlocks.
+	var proximity := 1.0-smoothstep(CARRIER_SHADOW_CORE*CARRIER_SHADOW_CORE,
+		CARRIER_SHADOW_FALLOFF*CARRIER_SHADOW_FALLOFF,distance_sq)
+	var open_air := smoothstep(0.02,0.9,_applied_outdoor_mix)
+	var pancake := roundf(lerpf(STANDARD_SHADOW_PANCAKE,CARRIER_SHADOW_PANCAKE,proximity*open_air))
+	if not is_equal_approx(_key_light.directional_shadow_pancake_size,pancake):
+		_key_light.directional_shadow_pancake_size = pancake
+
 func set_sun_shadow_enabled(enabled: bool) -> void:
 	if is_instance_valid(_key_light):
 		_key_light.shadow_enabled = enabled
@@ -1018,6 +1039,7 @@ func _directional(angles: Vector3, color: Color, energy: float, shadows: bool) -
 	lamp.light_energy = energy
 	lamp.shadow_enabled = shadows and not OS.has_feature("web")
 	lamp.directional_shadow_max_distance = 67.0
+	lamp.directional_shadow_pancake_size = STANDARD_SHADOW_PANCAKE
 	lamp.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	add_child(lamp)
 	return lamp

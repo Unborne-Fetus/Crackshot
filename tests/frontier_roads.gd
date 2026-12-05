@@ -31,6 +31,12 @@ func _run() -> void:
 	var plaza_center := World.HUB_MAP+Vector2(0,87.49)
 	var sideways := PackedVector2Array([plaza_center+Vector2(8.7,0),plaza_center+Vector2(1.3,0)])
 	check(await _ride(sideways,0.0,6.0),"real rider crosses onto the Meridian promenade at the reported side seam")
+	# The marked central yard was blocking the straight lane; it must
+	# stay continuously drivable after removing the detached road slice.
+	var plaza_run := PackedVector2Array([World.HUB_MAP+Vector2(0,72),World.HUB_MAP+Vector2(0,180)])
+	check(await _ride(plaza_run,0.0,102.0),"real rider clears the opened Meridian promenade outbound")
+	plaza_run.reverse()
+	check(await _ride(plaza_run,0.0,102.0),"real rider clears the opened Meridian promenade inbound")
 	var cairn := PackedVector2Array([Vector2(261.56,5319.34),Vector2(260.66,5326.66),Vector2(259.32,5333.88),
 		Vector2(257.55,5341.00),Vector2(255.34,5348.03),Vector2(252.69,5354.97)])
 	var worst := 0.0

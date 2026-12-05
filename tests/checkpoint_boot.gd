@@ -1,5 +1,6 @@
 extends SceneTree
 const Game := preload("res://main.tscn")
+const Base := preload("res://scripts/meridian_base.gd")
 const Save := preload("res://scripts/campaign_save.gd")
 const BURIED_CHECKPOINT := Vector3(-12.89,95.62,-5269.21)
 const FAR_CHECKPOINT := Vector3(1517.74,9.13,-5789.66)
@@ -74,7 +75,7 @@ func _run() -> void:
 	for frame in 20:
 		await physics_frame
 	var safe: Vector3 = game.arena.open_world.spawn_at_base()
-	check(game._checkpoint_in_meridian_hull(BURIED_CHECKPOINT),"fixture overlaps Meridian hull")
+	check(game._checkpoint_in_meridian_hull(BURIED_CHECKPOINT+Vector3.UP*Base.FLIGHT_RISE),"fixture overlaps Meridian hull")
 	check(not game._checkpoint_in_meridian_hull(safe),"legal Atrium checkpoint is not rejected")
 	game.play_button.pressed.emit()
 	check(game.player.global_position.distance_to(safe)<.08,"embedded checkpoint recovers to the Atrium")
@@ -83,6 +84,43 @@ func _run() -> void:
 	for frame in 25:
 		await physics_frame
 	check(game.player.is_on_floor(),"recovered player stands on real Atrium collision")
+	game.free()
+	Save.clear([file,rewards])
+	check(Save.write(file,{"position":safe-Vector3.UP*(Base.FLIGHT_RISE+.16),"health":57.0}),"legacy standing Atrium save")
+	game = _fixture()
+	game.play_button.pressed.emit()
+	check(game.player.health==57.0,"loaded dock health is preserved")
+	game._apply_capture_state(1.0,true)
+	for frame in 15:
+		await physics_frame
+	check(game.player.is_on_floor() and game.player.global_position.distance_to(safe)<.28,
+		"legacy dock checkpoint continues on the higher deck without changing campaign data")
+	game._tick_autosave(100.0)
+	var fresh := Save.read(file)
+	check(int(fresh.get("meridian_ramp_epoch",0))==Base.CHECKPOINT_EPOCH and fresh.position.distance_to(safe)<.28,
+		"the first new save stores the raised position and version, avoiding double lift")
+	game._campaign = fresh
+	check(game._campaign_landing()==fresh.position,"an epoch-tagged checkpoint cannot be moved again")
+	game.free()
+	Save.clear([file,rewards])
+	check(Save.write(file,{"position":FAR_CHECKPOINT}),"reset fixture away from station")
+	game = _fixture()
+	var carrier: Node3D = game.arena.open_world.base
+	var old_spot := Base.RAMP_TOP.lerp(Base.LEGACY_RAMP_FOOT,.82)
+	var old_ramp: Vector3 = carrier.to_global(old_spot)-Vector3.UP*Base.FLIGHT_RISE
+	var new_ramp: Vector3 = carrier.to_global(Base.RAMP_TOP.lerp(Base.RAMP_FOOT,.82))
+	game._campaign = {"position":old_ramp,"health":68.0}
+	game.play_button.pressed.emit()
+	check(game.player.health==68.0,"loaded ramp health is preserved")
+	game._apply_capture_state(1.0,true)
+	for frame in 25:
+		await physics_frame
+	check(game.player.is_on_floor() and game.player.global_position.distance_to(new_ramp)<.25,
+		"legacy ramp checkpoint maps to the equivalent progress on the extended incline")
+	check(game._migrate_meridian_checkpoint(FAR_CHECKPOINT)==FAR_CHECKPOINT,"unrelated Basin ground is not moved by migration")
+	var legacy_plaza: Vector3 = carrier.to_global(Vector3(-1,Base.RAMP_FOOT.y+.02,58.0))
+	var retarget: Vector3 = carrier.to_local(game._migrate_meridian_checkpoint(legacy_plaza))
+	check(retarget.z>Base.RAMP_APRON_END and is_equal_approx(retarget.x,-1.0),"old arrival under the new ramp migrates onto the connected level apron")
 	game.free()
 	Save.clear([file,rewards])
 	if failures==0:

@@ -9,7 +9,12 @@ const ROOM_LOOK = preload("res://scripts/meridian_look.gd")
 const MAHOGANY := preload("res://shaders/meridian_mahogany.gdshader")
 const SURFACES := preload("res://scripts/surface_catalog.gd")
 const SPAWN_OFFSET := Vector3(0.0,9.16,0.0)
-const RAMP_FOOT := Vector3(0.0,0.0,54.0)
+# Keep the landing on the existing plaza datum; raise the carrier, not the Basin.
+const FLIGHT_RISE := 3.2
+const LEGACY_RAMP_FOOT := Vector3(0.0,0.0,54.0)
+const RAMP_FOOT := Vector3(0.0,-FLIGHT_RISE,65.0)
+const RAMP_APRON_END := 69.0
+const CHECKPOINT_EPOCH := 1
 const RAMP_TOP := Vector3(0.0,9.0,20.0)
 const RAMP_WIDTH := 8.8
 const DECK_TOP := 9.0
@@ -26,8 +31,13 @@ const CANOPY_LIP_Y := 16.13
 const CANOPY_DIFFUSER_Y := 16.213
 const FLOOR_GUIDE_LIP_Y := 9.042
 const FLOOR_GUIDE_LENS_Y := 9.017
-const PulseSentry := preload("res://scripts/fortress_turret.gd")
-const FIXED_TICK := 0.12
+const RampSentinel := preload("res://scripts/ramp_sentinel.gd")
+const ArsenalModels := preload("res://scripts/arsenal_models.gd")
+const SENTRY_UPDATE_SECONDS := .067
+const SENTRY_PULSE_SECONDS := .48
+const SENTRY_PULSE_DAMAGE := 14.0
+const SENTRY_SWIVEL_RATE := TAU*1.55
+const SENTRY_PITCH_RATE := TAU*1.15
 const BLUE := Color("#67ddd8")
 const AMBER := Color("#ffb55e")
 const INK := Color("#b5f4e8")
@@ -69,8 +79,9 @@ func build(enemy_provider: Callable) -> void:
 	_build_north_facade_relief()
 	_build_ramp()
 	_build_engines()
-	_build_guard(1.0)
-	_build_guard(-1.0)
+	var sentry_artist := ArsenalModels.new()
+	_build_guard(1.0,sentry_artist)
+	_build_guard(-1.0,sentry_artist)
 	_flush_boxes()
 	_racetrack = Skyway.new()
 	_racetrack.name = "MeridianSkyway"
@@ -635,21 +646,26 @@ func _build_ramp() -> void:
 	var incline := Basis(Vector3.RIGHT,ramp_up,ramp_forward)
 	var center := (RAMP_TOP+RAMP_FOOT)*0.5
 	_box(center-ramp_up*0.268,Vector3(RAMP_WIDTH,0.54,span.length()+0.16),&"ramp",true,incline)
-	for i in 16:
-		var t := (float(i)+0.5)/16.0
+	var joints := ceili(span.length()/2.2)
+	for i in joints:
+		var t := (float(i)+0.5)/float(joints)
 		var station := RAMP_TOP.lerp(RAMP_FOOT,t)
 		_box(station+ramp_up*0.014,Vector3(7.29,0.026,0.125),&"trim",false,incline)
 		for s: float in [-1.0,1.0]:
-			_box(station+Vector3(s*3.92,0.024,0),Vector3(0.18,0.041,span.length()/16.1),&"amber",false,incline)
+			_box(station+Vector3(s*3.92,0.024,0),Vector3(0.18,0.041,span.length()/(float(joints)+.1)),&"amber",false,incline)
 			_box(station+Vector3(s*4.24,0.575,0),Vector3(0.16,1.21,0.17),&"exposed_support",true)
 	for s: float in [-1.0,1.0]:
 		var cross := Vector3(s*4.24,1.15,0)
 		_shaft(RAMP_TOP+cross,RAMP_FOOT+cross,0.16,&"exposed_rail",true)
 		_shaft(RAMP_TOP+cross-Vector3.UP*0.53,RAMP_FOOT+cross-Vector3.UP*0.53,0.10,&"exposed_support",true)
-		_box(Vector3(s*5.47,0.62,54.1),Vector3(0.74,1.25,1.26),&"exposed_support",true)
-		_box(Vector3(s*5.47,1.28,54.1),Vector3(0.67,0.18,1.15),&"signal")
-	_box(Vector3(0,0.008,55.86),Vector3(RAMP_WIDTH,0.16,4.10),&"dark",true)
-	_box(Vector3(0,0.099,57.05),Vector3(8.5,0.02,0.19),&"signal")
+		_box(RAMP_FOOT+Vector3(s*5.47,.62,.1),Vector3(0.74,1.25,1.26),&"exposed_support",true)
+		_box(RAMP_FOOT+Vector3(s*5.47,1.28,.1),Vector3(0.67,0.18,1.15),&"signal")
+	var apron_start := RAMP_FOOT.z-.16
+	var apron_depth := RAMP_APRON_END-apron_start
+	# Recess the receiver so its top follows the flat 1 cm plaza deck;
+	# neither direction has a raised collision lip at motorcycle speed.
+	_box(Vector3(0,RAMP_FOOT.y-.070,apron_start+apron_depth*.5),Vector3(RAMP_WIDTH,.16,apron_depth),&"dark",true)
+	_box(RAMP_FOOT+Vector3(0,.022,2.15),Vector3(8.5,.018,.19),&"signal")
 
 func _build_engines() -> void:
 	# Keep the original structural collision and internal light anchors. The
@@ -759,7 +775,7 @@ func _lift_batch(holder: Node3D,label: String,mesh: Mesh,poses: Array) -> void:
 	batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	holder.add_child(batch)
 
-func _build_guard(s: float) -> void:
+func _build_guard(s: float,artist: RefCounted) -> void:
 	var at := Vector3(s*7.09,6.35,25.1)
 	# Integrated load-bearing nose sponson instead of a leg to ground.
 	_box(Vector3(at.x,6.36,20.10),Vector3(4.10,1.30,6.60),&"steel",true)
@@ -772,19 +788,14 @@ func _build_guard(s: float) -> void:
 	pivot.position = at
 	pivot.rotation.y = PI
 	add_child(pivot)
-	PulseSentry.build_pulse_head(pivot,Color("#474b50"),Color("#73787e"),BLUE,true)
-	var casing := StaticBody3D.new()
-	casing.name = "SentinelEmitterHousing"
-	casing.collision_layer = 1
-	casing.collision_mask = 0
-	pivot.add_child(casing)
-	PulseSentry.add_head_collision(casing)
+	var turret := RampSentinel.build(pivot,artist,BLUE)
 	var beam := MeshInstance3D.new()
 	beam.mesh = _signal_mesh
 	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	beam.hide()
 	add_child(beam)
-	_turrets.append({"pivot":pivot,"beam":beam,"casing":casing,"last":-1.05-float(_turrets.size())*0.22,"flash_to":0.0})
+	turret.merge({"beam":beam,"last":-1.05-float(_turrets.size())*0.22,"flash_to":0.0,"pulses":0})
+	_turrets.append(turret)
 
 func _physics_process(delta: float) -> void:
 	if not _built:
@@ -796,8 +807,9 @@ func _physics_process(delta: float) -> void:
 	if not _active or not _enemy_provider.is_valid():
 		return
 	_pulse_elapsed += delta
-	if _pulse_elapsed < FIXED_TICK:
+	if _pulse_elapsed < SENTRY_UPDATE_SECONDS:
 		return
+	var step := minf(_pulse_elapsed,.15)
 	_pulse_elapsed = 0.0
 	var targets: Array = _enemy_provider.call()
 	var state := get_world_3d().direct_space_state
@@ -805,6 +817,7 @@ func _physics_process(delta: float) -> void:
 	# enemy in the ramp zone. It never targets the player or training dummies.
 	for turret: Dictionary in _turrets:
 		var pivot: Node3D = turret["pivot"]
+		var pitch: Node3D = turret["pitch"]
 		var point := Vector3.ZERO
 		var nearest: Node3D
 		var d_best := 42.0*42.0
@@ -819,10 +832,10 @@ func _physics_process(delta: float) -> void:
 			if absf(local.x) > 26.0 or local.z < 22.0 or local.z > 74.0:
 				continue
 			var aim: Vector3 = candidate.call(&"aim_point")
-			var d := pivot.global_position.distance_squared_to(aim)
+			var d := pitch.global_position.distance_squared_to(aim)
 			if d >= d_best:
 				continue
-			var query := PhysicsRayQueryParameters3D.create(pivot.global_position+(aim-pivot.global_position).normalized()*0.93,aim,1,[turret["casing"].get_rid()])
+			var query := PhysicsRayQueryParameters3D.create(pitch.global_position+(aim-pitch.global_position).normalized()*0.64,aim,1,[turret["casing"].get_rid()])
 			if not state.intersect_ray(query).is_empty():
 				continue
 			nearest = candidate
@@ -830,22 +843,31 @@ func _physics_process(delta: float) -> void:
 			d_best = d
 		if not is_instance_valid(nearest):
 			continue
-		var n := (point-pivot.global_position).normalized()
-		if absf(n.dot(Vector3.UP)) > 0.995:
+		var local := to_local(point)-to_local(pitch.global_position)
+		var run := Vector2(local.x,local.z).length()
+		if run<.18:
 			continue
-		pivot.look_at(point)
-		if _time - float(turret["last"]) < 0.86:
+		# Track with separate deck-yaw and head-pitch joints, so the arm
+		# does not tilt off its seat when a Remnant moves down the ramp.
+		var wanted_yaw := atan2(-local.x,-local.z)
+		var wanted_pitch := clampf(atan2(local.y,run),-1.40,1.40)
+		pivot.rotation.y = rotate_toward(pivot.rotation.y,wanted_yaw,SENTRY_SWIVEL_RATE*step)
+		pitch.rotation.x = move_toward(pitch.rotation.x,wanted_pitch,SENTRY_PITCH_RATE*step)
+		if absf(angle_difference(pivot.rotation.y,wanted_yaw))>.10 or absf(pitch.rotation.x-wanted_pitch)>.10:
 			continue
-		var world_from := pivot.to_global(PulseSentry.EMITTER_TIP)
+		if _time - float(turret["last"]) < SENTRY_PULSE_SECONDS:
+			continue
+		var world_from := pitch.to_global(turret["tip"])
 		var beam: MeshInstance3D = turret["beam"]
 		var v := point-world_from
 		if v.length_squared() <= 0.001:
 			continue
 		beam.global_transform = Transform3D(Basis(Quaternion(Vector3.UP,v.normalized())).scaled_local(Vector3(0.052,v.length(),0.052)),(point+world_from)*0.5)
-		turret["flash_to"] = _time+0.10
+		turret["flash_to"] = _time+0.065
 		turret["last"] = _time
+		turret["pulses"] = int(turret["pulses"])+1
 		beam.show()
-		nearest.call(&"take_damage", 24.0)
+		nearest.call(&"take_damage",SENTRY_PULSE_DAMAGE)
 
 # Use the existing transparent glazing material and shared hub wear clock;
 # no extra pane, draw pass, or change to glass collision.

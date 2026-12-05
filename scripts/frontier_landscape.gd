@@ -159,8 +159,8 @@ func _brine_loom(riser: Vector3, route: Vector3, outside: Vector3) -> void:
 		put(throat+frame.z*face*.66,Vector3(1.62,.13,.072),frame,TEAL,false,true)
 
 func build_hub(at: Vector3) -> void:
-	# Meridian Exchange: an arrival promenade, three walkable ways around
-	# the central spindle, an elevated gantry, and asymmetric side yards.
+	# Meridian Exchange: keep the open arrival promenade, its lane
+	# markers, and the signed frame; no outlying built-up yard.
 	# One main slab keeps the old footprint without overlapping identical tops
 	# at every paved module seam. Wings abut the main slab's outside edge.
 	# Recess the drive surface into the graded plaza. A 19.5 cm vertical
@@ -177,54 +177,8 @@ func build_hub(at: Vector3) -> void:
 			var z := 54.0-float(i)*18.0
 			part(at+Vector3(side*6.4,1.49,z),Vector3(0.21,3.08,0.20),0,STEEL,true)
 			part(at+Vector3(side*6.03,3.03,z),Vector3(1.10,0.16,0.32),0,TEAL,false,true)
-			# The two eastern kiosks seen across the promenade from the
-			# marked camera are anonymous. Keep the other side, the two
-			# outer yards, all lane lights, and the named Exchange itself.
-			if i==4 or (side<0.0 and i in [2,3]):
-				continue
-			var wing_size := Vector3(12,5.0,8.0) if side == -1 else Vector3(10,4.0,11.0)
-			var center := at+Vector3(side*(14.8+3.0*(i%2)),0,z-2.0)
-			# The roof owns the exposed top plane. Previously both wall caps
-			# shared its top plane, so red/blue bands appeared and vanished
-			# with angle. The roof now overhangs and captures the walls with
-			# a buried joint; end walls butt into the long wall in plan.
-			const ROOF_DEPTH := 0.5
-			const WALL_THICKNESS := 0.4
-			var wall_height := wing_size.y-ROOF_DEPTH+0.045
-			part(center+Vector3.UP*(wing_size.y-ROOF_DEPTH*0.5),
-				Vector3(wing_size.x+0.28,ROOF_DEPTH,wing_size.z+0.28),0,STEEL,true)
-			part(center+Vector3(side*(wing_size.x*0.5-WALL_THICKNESS*0.5),wall_height*0.5,0),
-				Vector3(WALL_THICKNESS,wall_height,wing_size.z),0,OXIDE,true)
-			for edge: float in [-1.0,1.0]:
-				part(center+Vector3(-side*WALL_THICKNESS*0.5,wall_height*0.5,edge*(wing_size.z*0.5-0.18)),
-					Vector3(wing_size.x-WALL_THICKNESS,wall_height,0.36),0,SLATE,true)
-			part(center+Vector3(-side*(wing_size.x*0.5-0.15),wing_size.y-0.53,0),Vector3(0.19,0.13,wing_size.z*0.85),0,TEAL,false,true)
-			part(center+Vector3(side*1.5,0.68,-1.75),Vector3(2.4,1.35,1.3),0,BONE,true)
-			part(center+Vector3(side*2.8,1.34,-1.75),Vector3(0.35,2.5,2.4),0,STEEL,true)
-		bar(at+Vector3(side*9.0,6.5,53),at+Vector3(side*9.0,6.5,-41),0.4,STEEL,true)
-		bar(at+Vector3(side*9.0,6.67,53),at+Vector3(side*9.0,6.67,-41),0.1,TEAL,false,true)
-		for z: float in [48,22,-3,-28]:
-			bar(at+Vector3(side*9.0,0,z),at+Vector3(side*9.0,6.5,z),0.47,SLATE,true)
-	var spindle := at+Vector3(0,0,-21)
-	for i in 8:
-		var a := TAU*float(i)/8.0
-		var v := Vector3(cos(a),0,sin(a))
-		bar(spindle+v*6.4,spindle+v*2.1+Vector3.UP*26.0,0.56,STEEL,true)
-		bar(spindle+v*2.1+Vector3.UP*26.0,spindle+v*4.0+Vector3.UP*38.0,0.45,SLATE)
-		bar(spindle+v*4.0+Vector3.UP*38.0,spindle+v*2.65+Vector3.UP*45.0,0.19,AMBER,false,true)
-		var b := TAU*float(i+1)/8.0
-		var w := Vector3(cos(b),0,sin(b))
-		bar(spindle+v*4.0+Vector3.UP*38.0,spindle+w*4.0+Vector3.UP*38.0,0.23,TEAL,false,true)
-		bar(spindle+v*3.0+Vector3.UP*17.0,spindle+w*3.0+Vector3.UP*17.0,0.25,AMBER,false,true)
-	# Lift landmark, open plaza paths around it, and a crossed signal crown.
-	part(spindle+Vector3.UP*0.35,Vector3(5.9,0.88,5.9),PI*0.25,STEEL,true)
-	bar(spindle+Vector3.UP*0.5,spindle+Vector3.UP*51.0,1.27,STEEL,true)
-	bar(spindle+Vector3.UP*49.0,spindle+Vector3.UP*57.0,0.27,TEAL,false,true)
-	for h: float in [9,17,26,38,45]:
-		part(spindle+Vector3.UP*h,Vector3(2.25,0.42,2.25),PI*0.25,AMBER,false,true)
 	for side: float in [-1.0,1.0]:
-		# This is a two-way promenade, not a drag strip through the rotor.
-		# Widen the usable surface on both shoulders around the spindle;
+		# Keep the existing turnouts and usable surface on both shoulders;
 		# the edge meets the main slab and does not stand proud of terrain.
 		part(at+Vector3(side*7.1,PAVEMENT_CENTER_Y,-21.0),Vector3(3.37,.24,25.0),0,TARMAC,true)
 		for z: float in [-31.5,-26.2,-21.0,-15.8,-10.5]:

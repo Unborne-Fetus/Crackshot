@@ -1,6 +1,7 @@
 extends SceneTree
 
 const ARENA = preload("res://scripts/arena.gd")
+const BASE = preload("res://scripts/meridian_base.gd")
 const PLAYER = preload("res://scripts/player.gd")
 var failures := 0
 
@@ -39,7 +40,7 @@ func _run() -> void:
 	level.build()
 	level.set_ai_active(false)
 	var spawn: Vector3 = level.spawn_point
-	var ground: Vector3 = level.open_world.base.global_position
+	var ground: Vector3 = level.open_world.base.global_position-Vector3.UP*BASE.FLIGHT_RISE
 	level.open_world.warm_base()
 	var actor := PLAYER.new()
 	root.add_child(actor)
@@ -129,11 +130,36 @@ func _run() -> void:
 	actor.active = true
 	await _settle(7)
 	Input.action_press(&"move_forward")
-	await _settle(570)
+	await _settle(720)
 	Input.action_release(&"move_forward")
-	_expect(actor.global_position.z<ground.z-55.8 and absf(actor.global_position.y-ground.y)<0.25,"W walks from Atrium directly down north ramp onto world collision")
+	_expect(actor.global_position.z<ground.z-BASE.RAMP_APRON_END and absf(actor.global_position.y-ground.y)<0.25,"W walks from Atrium directly down north ramp onto world collision")
 	_expect(level.zone_at(actor.global_position)==ARENA.RangeId.WORLD,"north world exit needs neither tutorial nor teleport")
 	_expect(level.open_world.contains_position(actor.global_position),"north ramp connects to playable Basin")
+	Input.action_press(&"move_back")
+	await _settle(720)
+	Input.action_release(&"move_back")
+	_expect(level.zone_at(actor.global_position)==ARENA.RangeId.ATRIUM and actor.is_on_floor(),
+		"real player returns uphill through the same apron and doorway")
+	var base: Node3D = level.open_world.base
+	for descending: bool in [true,false]:
+		var start := base.to_global(Vector3(0.0,BASE.DECK_TOP+.06,7.0) if descending else BASE.RAMP_FOOT+Vector3(0,.10,12.0))
+		actor.reset_player(start)
+		actor.rotation.y = 0.0 if descending else PI
+		actor.active = true
+		await _settle(12)
+		actor._set_motorcycle_active(true)
+		Input.action_press(&"move_forward")
+		var crossed := false
+		for frame in 430:
+			await physics_frame
+			var local := base.to_local(actor.global_position)
+			if (local.z>BASE.RAMP_APRON_END+4.0 and absf(local.y-BASE.RAMP_FOOT.y)<.35 if descending
+					else (local.z<16.5 and absf(local.y-BASE.DECK_TOP)<.35)):
+				crossed = true
+				break
+		Input.action_release(&"move_forward")
+		_expect(crossed and actor.motorcycle_active,"actual rider crosses raised ramp and plaza seam, descending=%s" % descending)
+		actor._set_motorcycle_active(false)
 	if failures==0:
 		print("CRACKSHOT RANGES PASS: one suspended atrium, east tutorial, both west ranges, north world ramp, south stealth drills, live shutters and independent resets")
 	quit(0 if failures==0 else 1)

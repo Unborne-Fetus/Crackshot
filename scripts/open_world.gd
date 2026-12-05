@@ -423,7 +423,7 @@ func initialize(yield_frames: bool=false) -> void:
 	_build_boundaries()
 	_build_offshore_water()
 	base = MeridianBase.new()
-	base.position = _world(HUB_MAP,height_at(HUB_MAP))
+	base.position = _world(HUB_MAP,height_at(HUB_MAP)+MeridianBase.FLIGHT_RISE)
 	add_child(base)
 	base.build(func() -> Array: return enemies)
 	initialized = true
@@ -608,7 +608,8 @@ func _index_landscape(yield_frames: bool=false) -> void:
 	# columns or sending riders up the side of the hill beneath the deck.
 	var hub_end := HUB_MAP+HUB_ROAD_OUTLET
 	var hub_split := hub_end+Vector2(0.0,72.0)
-	_index_route_road([HUB_MAP+Vector2(0,58),HUB_MAP+Vector2(0,67)],false,false)
+	# The deck already connects the ramp to the promenade. Do not paint
+	# the isolated road slice on the terrain underneath its apron.
 	_index_route_road([hub_end,hub_split],false,false)
 	var route_rows: Array = []
 	for edge: Array in LINKS+HUB_LINKS:

@@ -33,7 +33,7 @@ func _run() -> void:
 	var hull := base.get_node("MeridianCarrierHull") as Node3D
 	var skin := hull.get_node("CarrierSkin") as MeshInstance3D
 	var bounds := skin.mesh.get_aabb()
-	if hull.get_child_count() != 1 or skin.mesh.get_surface_count() != 5 or bounds.size.x < 325 or bounds.size.y < 53.8 or bounds.size.z < 197:
+	if hull.get_child_count() != 2 or skin.mesh.get_surface_count() != 5 or bounds.size.x < 325 or bounds.size.y < 53.8 or bounds.size.z < 197:
 		_fail("expected one batched skin reaching all decks and both wings")
 		return
 	# Geometry must not render in the lift center nor in the approach lane.
@@ -53,9 +53,26 @@ func _run() -> void:
 				if hit != null and p[0].distance_to(hit) < p[2]:
 					_fail("new armor crosses a lift, ramp, or window sightline: %s" % p[0])
 					return
+	var hull_body := hull.get_node_or_null("CarrierHullCollision") as StaticBody3D
+	if hull_body==null or hull_body.get_child_count()!=1 or hull_body.collision_layer!=1:
+		_fail("exposed hull needs one static world collider")
+		return
+	var shape := (hull_body.get_child(0) as CollisionShape3D).shape as ConcavePolygonShape3D
+	if shape==null or not shape.backface_collision:
+		_fail("primary carrier plates must block on both sides")
+		return
+	var physics_triangles: Array[Vector3] = []
+	physics_triangles.assign(shape.get_faces())
+	if physics_triangles.size()>=triangles.size() or physics_triangles.size()>1800:
+		_fail("clip-based structural collision must omit decorative details and stay bounded")
+		return
+	for p in probes:
+		if _nearest(physics_triangles,p[0],p[1])<p[2]:
+			_fail("solid carrier crosses a lift, docking lane, or window clearance")
+			return
 	for label: String in TRAINING_VOLUMES:
 		var room: AABB = TRAINING_VOLUMES[label]
-		if _triangle_area_in_box(triangles,room)>.002:
+		if _triangle_area_in_box(triangles,room)>.002 or _triangle_area_in_box(physics_triangles,room)>.002:
 			_fail("carrier armour intersects actual playable interior or its mirrored clearance: %s" % label)
 			return
 	for start in EXTERIOR_RAYS:
@@ -67,7 +84,46 @@ func _run() -> void:
 		if first==INF or reflected==INF or absf(first-reflected)>.06:
 			_fail("wing silhouette lost or asymmetric at %s (%s, %s)" % [start,first,reflected])
 			return
-	print("CRACKSHOT MERIDIAN CARRIER PASS: shared symmetric exterior, training clearance, docking lane, glazing and lift")
+	# Translate the captured airborne path into the carrier's true local
+	# coordinates; the v143 collision-free trajectory crossed its plates.
+	await physics_frame
+	await physics_frame
+	var jumps: Array[Array] = [
+		[Vector3(13.39,8.1265,24.158),Vector3(16.07,8.8665,24.198)],
+		[Vector3(18.70,8.5565,24.648),Vector3(23.20,4.8265,27.058)],
+	]
+	var space := hull_body.get_world_3d().direct_space_state
+	for jump in jumps:
+		var query := PhysicsRayQueryParameters3D.create(jump[0],jump[1],1)
+		query.hit_back_faces = true
+		var hit := space.intersect_ray(query)
+		if hit.get("collider") != hull_body:
+			_fail("the reported airborne lane must meet the visible carrier plating")
+			return
+	# Real swept body lands on a face rather than falling through the bow.
+	var witness := CharacterBody3D.new()
+	var witness_collision := CollisionShape3D.new()
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = .31
+	capsule.height = 1.7
+	witness_collision.shape = capsule
+	witness.collision_layer = 0
+	witness.collision_mask = 1
+	witness.position = Vector3(33.0,12.05,44.31)
+	witness.add_child(witness_collision)
+	root.add_child(witness)
+	await physics_frame
+	var sweep := witness.move_and_collide(Vector3.DOWN*11.9)
+	if not sweep or sweep.get_collider()!=hull_body or absf(witness.position.y-9.562)>.06:
+		_fail("a swept character should land on the visible bow deck without sinking")
+		return
+	# The still is below the side, on real ground. Do not wall off the
+	# open air between terrain and the carrier as part of this repair.
+	var free_under := PhysicsRayQueryParameters3D.create(Vector3(25.54,1.65,49.51),Vector3(25.54,3.5,49.51),1)
+	if space.intersect_ray(free_under).get("collider")==hull_body:
+		_fail("walking under the actual flying hull remains possible")
+		return
+	print("CRACKSHOT MERIDIAN CARRIER PASS: shared symmetric exterior with structural collision, training clearance, docking lane, glazing and lift")
 	quit()
 
 static func _nearest(vertices: Array[Vector3],start: Vector3,direction: Vector3) -> float:

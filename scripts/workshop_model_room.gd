@@ -1,8 +1,9 @@
 extends "res://scripts/surface_workshop.gd"
-## Each specimen has a permanent plinth in the walkable gallery. Only nearby
-## payloads are live. The central table and four labeled wings make
-## navigation independent of how many specimens a category contains.
+## Every specimen is visible as baked geometry from arrival. Nearby
+## originals replace their baked views; heavy payloads remain bounded.
 const Gallery = preload("res://scripts/workshop_model_gallery.gd")
+const DisplayScale := preload("res://scripts/workshop_display_scale.gd")
+const DISTANT_SPECIMENS := "res://assets/workshop_specimens.res"
 const ROOM_ORIGIN := Vector3(0,840,320)
 const HALF_WIDTH := 6.2
 const ARRIVAL := Vector3(-3.6,.12,3.9)
@@ -16,7 +17,11 @@ const LOAD_RADIUS := 12.5
 const MAX_VISIBLE := 8
 const CASE_COLORS := [Color("#63c0d6"),Color("#e8a378"),Color("#88deb3"),Color("#b5b1de"),Color("#e9c486")]
 var _factory: CanvasLayer
+var _distant: MeshLibrary
 var _mounts: Array[Node3D] = []
+var _static_specimens: Array[MeshInstance3D] = []
+var _authored_bounds: Array[AABB] = []
+var _pad_sizes: Array[Vector3] = []
 var _positions: Array[Vector3] = []
 var _sections: Array[Vector3] = []
 var _case_wings: Array[int] = []
@@ -57,7 +62,9 @@ func _cross_axis(wing: int) -> Vector3:
 func inspect_position(id: int) -> Vector3:
 	var stand := _positions[id]
 	var lateral := _cross_axis(_case_wings[id])
-	return to_global(stand-lateral*signf(stand.dot(lateral))*2.1+Vector3.UP*.1)
+	var pad := _pad_sizes[id]
+	var approach := maxf(2.1,.47+.5*(absf(lateral.x)*pad.x+absf(lateral.z)*pad.z))
+	return to_global(stand-lateral*signf(stand.dot(lateral))*approach+Vector3.UP*.1)
 
 func surface_id_at(_world_position: Vector3) -> int:
 	return -1
@@ -66,6 +73,8 @@ func build() -> void:
 	if _built:
 		return
 	_built = true
+	# The game and title screen never need the gallery mesh library.
+	_distant = load(DISTANT_SPECIMENS) as MeshLibrary
 	_factory = Gallery.new()
 	_factory._build_catalog()
 	var pose_reference := Camera3D.new()
@@ -138,6 +147,7 @@ func build() -> void:
 	var accents: Array[StandardMaterial3D] = []
 	var shelves: Array[Vector3] = []
 	var tops: Array[Vector3] = []
+	var top_sizes: Array[Vector3] = []
 	var strips: Array[Array] = [[],[],[],[],[]]
 	for group in Gallery.GROUPS.size():
 		var light := _paint(CASE_COLORS[group],.58)
@@ -153,26 +163,44 @@ func build() -> void:
 		var row: Dictionary = _factory.catalog[id]
 		var base: Vector3 = _positions[id]
 		var group := int(row.group)
+		var specimen_mesh := _distant.get_item_mesh(id)
+		var bounds := AABB(Vector3.ZERO,specimen_mesh.get_meta(&"authored_size",specimen_mesh.get_aabb().size))
+		_authored_bounds.append(bounds)
+		var pad := DisplayScale.pad(bounds)
+		_pad_sizes.append(pad)
 		var shelf := base+Vector3(0,.33,0)
 		shelves.append(shelf)
 		tops.append(base+Vector3(0,.67,0))
-		strips[group].append(base+Vector3(0,.58,.885))
-		_body_with_box(shelf,Vector3(2.56,.66,1.74),"InspectionPlinth%dBody"%id)
+		top_sizes.append(Vector3(pad.x+.07,.08,pad.z+.06))
+		strips[group].append(base+Vector3(0,.58,pad.z*.5+.015))
+		_body_with_box(shelf,pad,"InspectionPlinth%dBody"%id)
 		# Separate face normals keep the names readable when returning up
 		# either aisle, instead of showing text mirrored through its back.
 		var title := String(row.title).to_upper()
 		var axis: Vector3 = AXES[_case_wings[id]]
+		var label_y := DisplayScale.caption_height(bounds)
+		var actual_ratio := DisplayScale.ratio(bounds)
+		var size_text := "1:1 / GAME SIZE" if is_equal_approx(actual_ratio,1.0) else "%d%% / REDUCED DISPLAY" % roundi(actual_ratio*100.)
 		for side: float in [-1.,1.]:
 			var normal := axis*side
-			var label := _cloth_label(title,base+Vector3.UP*2.9+normal*.12,CASE_COLORS[group],.007,10.0)
+			var anchor := base+Vector3.UP*label_y+normal*.12
+			var label := _cloth_label(title,anchor,CASE_COLORS[group],.007,10.0)
 			label.rotation.y = atan2(normal.x,normal.z)
+			var size_label := _cloth_label(size_text,anchor-Vector3.UP*.16,Color("#ccdbe3"),.0045,7.0)
+			size_label.rotation.y = label.rotation.y
 		var mount := Node3D.new()
 		mount.name = "DisplayTurntable%d"%id
 		add_child(mount)
 		mount.position = base+Vector3(0,.73,0)
 		_mounts.append(mount)
-	_display_batch(shelves,Vector3(2.56,.66,1.74),steel,"InspectionPlinths")
-	_display_batch(tops,Vector3(2.63,.08,1.80),shell,"TurntableTops")
+		var view := MeshInstance3D.new()
+		view.name = "Static_"+String(row.id)
+		view.mesh = specimen_mesh
+		view.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mount.add_child(view)
+		_static_specimens.append(view)
+	_display_batch(shelves,Vector3.ONE,steel,"InspectionPlinths",_pad_sizes)
+	_display_batch(tops,Vector3.ONE,shell,"TurntableTops",top_sizes)
 	for group in accents.size():
 		_display_batch(strips[group],Vector3(2.38,.055,.025),accents[group],"CaseChannels%d"%group)
 
@@ -275,7 +303,7 @@ func _map_height_at(uv: Vector2, heights: PackedFloat32Array, size: int, low: fl
 	var h := a+(b-a)*tail.x+(c-b)*tail.y if tail.x>=tail.y else a+(c-d)*tail.x+(d-a)*tail.y
 	return 1.071+clampf((h-low)/span,0.,1.)*.43
 
-func _display_batch(positions: Array, size: Vector3, material: Material, title: String) -> void:
+func _display_batch(positions: Array,size: Vector3,material: Material,title: String,dimensions: Array[Vector3]=[]) -> void:
 	if positions.is_empty():
 		return
 	var box := BoxMesh.new()
@@ -285,7 +313,8 @@ func _display_batch(positions: Array, size: Vector3, material: Material, title: 
 	batch.mesh = box
 	batch.instance_count = positions.size()
 	for i in positions.size():
-		batch.set_instance_transform(i,Transform3D(Basis.IDENTITY,positions[i]))
+		var basis := Basis.IDENTITY if dimensions.is_empty() else Basis.from_scale(dimensions[i])
+		batch.set_instance_transform(i,Transform3D(basis,positions[i]))
 	var view := MultiMeshInstance3D.new()
 	view.name = title
 	view.multimesh = batch
@@ -317,6 +346,7 @@ func update_case(world_position: Vector3) -> void:
 			evicted.get_parent().remove_child(evicted)
 			evicted.queue_free()
 			_payloads.erase(id)
+			_static_specimens[id].show()
 	# Limit costly factory work to one new model per update/frame. The closest
 	# plinth is always the priority, including after a teleport or fast move.
 	for item in close:
@@ -336,8 +366,5 @@ func _build_specimen(id: int) -> void:
 	_factory._build_asset(content,row.source,row.variant)
 	var bounds: AABB = _factory._bounds(content,Transform3D.IDENTITY)
 	if bounds.has_volume():
-		var fit := minf(2.25/maxf(bounds.size.x,.001),minf(1.97/maxf(bounds.size.y,.001),1.51/maxf(bounds.size.z,.001)))
-		fit = minf(fit,2.25)
-		var center := bounds.get_center()
-		content.scale = Vector3.ONE*fit
-		content.position = Vector3(-center.x,-bounds.position.y,-center.z)*fit
+		DisplayScale.align(content,bounds)
+		_static_specimens[id].hide()

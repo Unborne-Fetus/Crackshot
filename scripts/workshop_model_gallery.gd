@@ -14,6 +14,7 @@ const Fauna = preload("res://scripts/basin_fauna_actor.gd")
 const FaunaSpecies = preload("res://scripts/basin_fauna_species.gd")
 const Flora = preload("res://scripts/basin_flora.gd")
 const Turret = preload("res://scripts/fortress_turret.gd")
+const RampSentinel := preload("res://scripts/ramp_sentinel.gd")
 const Polisher = preload("res://scripts/hub_polisher.gd")
 const Geology = preload("res://scripts/basin_geology.gd")
 const GROUPS := ["Field gear", "Hostiles & dummies", "Wildlife", "Plant life", "Infrastructure"]
@@ -318,10 +319,30 @@ func _build_asset(target: Node3D, source: StringName, variant: int) -> void:
 			var mesh := MeshInstance3D.new()
 			mesh.mesh = plants.canopy(variant,paint) if source==&"canopy" else plants.understory(variant,paint)
 			target.add_child(mesh)
+			# Representative field-grown plant sizes, not normalized source
+			# geometry. Canopies are reduced and labeled by the room if large.
+			if source==&"canopy":
+				var rise: Vector2 = Flora.HEIGHTS[variant]
+				var spread: Vector2 = Flora.WIDTH_RATIO[variant]
+				var height := (rise.x+rise.y)*.5
+				var width := height*(spread.x+spread.y)*.5
+				mesh.scale = Vector3(width,height,width)
+			else:
+				var height := 2.16 if variant==2 else 1.085  # Mid-range shore / dry stand.
+				mesh.scale = Vector3(.76*height,height,.76*height)
 		&"turret":
-			var friendly := variant==0
-			Turret.build_pulse_head(target,Color("#7e929c") if friendly else Color("#66525d"),
-				Color("#bc965e"),Color("#a6dbfc") if friendly else Color("#ff7357"),friendly)
+			if variant==0:
+				if _weapon_models==null:
+					_weapon_models = WeaponModels.new()
+				var turret := RampSentinel.build(target,_weapon_models,Color("#67ddd8"))
+				turret.casing.collision_layer = 0
+			else:
+				var turret := Turret.new()
+				turret.setup("workshop",{})
+				turret.process_mode = Node.PROCESS_MODE_DISABLED
+				target.add_child(turret)
+				turret.remove_from_group(&"crackshot_target")
+				turret.collision_layer = 0
 		&"arch":
 			var mesh := MeshInstance3D.new()
 			mesh.mesh = Geology.arch(7.4,4.9,1.35,-.4,.2,139,Color("#997c68"))

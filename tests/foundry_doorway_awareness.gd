@@ -1,4 +1,5 @@
 extends SceneTree
+const RAMP_BASE := preload("res://scripts/meridian_base.gd")
 
 const GAME := preload("res://main.tscn")
 const Arena := preload("res://scripts/arena.gd")
@@ -45,7 +46,7 @@ func _run() -> void:
 	game._start(false)
 	await _ticks(20)
 	# The closed-door path test starts on the Hall side of the leaf.
-	player.relocate_player(Vector3(-96.2,96.95,-5285.89))
+	player.relocate_player((Vector3(-96.2,96.95,-5285.89)+Vector3.UP*RAMP_BASE.FLIGHT_RISE))
 	player.rotation.y = PI * 0.5
 	player._pitch = 0.43
 	player._head.rotation.x = player._pitch
@@ -62,7 +63,7 @@ func _run() -> void:
 	await _ticks(48)
 	# The report is just past the physical leaf but still in the Plates zone.
 	# Aim high enough to miss the dummies so only the shot report can react.
-	player.relocate_player(Vector3(-98.90,96.95,-5285.89))
+	player.relocate_player((Vector3(-98.90,96.95,-5285.89)+Vector3.UP*RAMP_BASE.FLIGHT_RISE))
 	player.rotation.y = PI * 0.5
 	player._pitch = 0.43
 	player._head.rotation.x = player._pitch
@@ -87,7 +88,7 @@ func _run() -> void:
 	for bot in arena.enemies:
 		bot.reset_enemy()
 	arena.set_ai_active(true)
-	player.relocate_player(Vector3(-97.82,96.95,-5283.42))
+	player.relocate_player((Vector3(-97.82,96.95,-5283.42)+Vector3.UP*RAMP_BASE.FLIGHT_RISE))
 	await _ticks(34)
 	var target: CharacterBody3D
 	for bot in arena.enemies:

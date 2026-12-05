@@ -51,6 +51,30 @@ func _run() -> void:
 	var ramp: Vector3 = a._deck_origin+Vector3(0,-3.4,-34.0)
 	_expect(_apply(game,ramp)==ARENA.RangeId.EXTERIOR and a._atmosphere.fog_enabled
 		and a._atmosphere.sky==a._basin_sky and _rig(a)!=rig,"only the actual exterior turns on the Basin atmospheric rig")
+	# The marked outdoor perspective is close enough to need the tall
+	# carrier in both directional cascades, not just the far one.
+	var sun: DirectionalLight3D = a._key_light
+	var was_enabled := sun.shadow_enabled
+	var old_mode := sun.directional_shadow_mode
+	var old_distance := sun.directional_shadow_max_distance
+	var marked_receiver := Vector3(-15.34,87.95,-5366.54)
+	_expect(_apply(game,marked_receiver)==ARENA.RangeId.WORLD and
+		is_equal_approx(sun.directional_shadow_pancake_size,ARENA.CARRIER_SHADOW_PANCAKE),
+		"marked Meridian promenade view includes the tall ship in both cascades")
+	var taper: Vector3 = a._deck_origin+Vector3(380.0,-5.0,0.0)
+	_apply(game,taper)
+	_expect(sun.directional_shadow_pancake_size>ARENA.STANDARD_SHADOW_PANCAKE and
+		sun.directional_shadow_pancake_size<ARENA.CARRIER_SHADOW_PANCAKE,
+		"the caster depth range tapers at Meridian's edge")
+	_apply(game,a._deck_origin+Vector3(450.0,-5.0,0.0))
+	_expect(is_equal_approx(sun.directional_shadow_pancake_size,ARENA.STANDARD_SHADOW_PANCAKE),
+		"ordinary Basin views keep the original depth range")
+	_apply(game,atrium)
+	_expect(is_equal_approx(sun.directional_shadow_pancake_size,ARENA.STANDARD_SHADOW_PANCAKE),
+		"enclosed room shadows keep the original depth range")
+	_expect(sun.directional_shadow_mode==old_mode and is_equal_approx(sun.directional_shadow_max_distance,old_distance)
+		and sun.shadow_enabled==was_enabled, "caster depth does not change the player's shadow mode, range or setting")
+	_apply(game,ramp)
 	var outside_rig := _rig(a)
 	var bounce := a.get_node_or_null("NorthRampGroundBounce") as OmniLight3D
 	_expect(bounce!=null and not bounce.shadow_enabled and is_zero_approx(bounce.light_specular)

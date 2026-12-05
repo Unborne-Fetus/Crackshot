@@ -31,7 +31,34 @@ func _run() -> void:
 		count += batch.multimesh.instance_count
 		expect(batch.multimesh.use_custom_data and batch.multimesh.mesh.material.get_shader_parameter(&"surface_instanced_id")==true,
 			"atlas and collider IDs are selected together")
-	expect(count==160,"all physical contacts get an atlas specimen")
+	expect(count==155,"only the two cobble pads and three brick fronts leave the atlas batches")
+	var detail := room.get_node("MasonryDetail") as MeshInstance3D
+	expect(detail!=null and detail.mesh.get_surface_count()==1 and detail.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
+		"five masonry samples add a single non-shadow-casting mesh surface")
+	var geometry := detail.mesh.surface_get_arrays(0)
+	var vertices: PackedVector3Array = geometry[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = geometry[Mesh.ARRAY_NORMAL]
+	expect(vertices.size()>8000 and vertices.size()<22500 and vertices.size()==normals.size(),
+		"hard cap on genuinely cut geometry; no repeat draw per stone")
+	for sample: Dictionary in room._stations:
+		var is_cobble: bool = String(sample.key).begins_with("cobble_")
+		if not is_cobble and not String(sample.key).begins_with("brick_"):
+			continue
+		var center: Vector3 = sample.pad if is_cobble else sample.wall
+		var dims: Vector3 = WORKSHOP.PAD_SIZE if is_cobble else WORKSHOP.WALL_SIZE
+		var axis := Vector3.UP if is_cobble else Vector3.BACK
+		var plane := (center+dims*.5).dot(axis)
+		var recessed := 0
+		var beveled := 0
+		for j: int in range(vertices.size()):
+			var loc := (vertices[j]-center).abs()
+			if loc.x>dims.x*.5+.0001 or loc.y>dims.y*.5+.0001 or loc.z>dims.z*.5+.0001:
+				continue
+			var depth := plane-vertices[j].dot(axis)
+			recessed += int(depth>.033 and depth<.037)
+			var alignment := normals[j].dot(axis)
+			beveled += int(depth>=-.0001 and depth<.033 and alignment>.07 and alignment<.98)
+		expect(recessed>50 and beveled>50,"mesh has recessed joints and rounded edges for %s" % sample.key)
 	expect(room.contains_position(room.entry_position()),"spawn is inside the local shell")
 	expect(not room.contains_position(room.to_global(Vector3(0.,7.,0.))),"ceiling is the room limit")
 	var entrance_scope := hit(room,WORKSHOP.ENTRY+Vector3.UP,WORKSHOP.ENTRY-Vector3.UP)
@@ -103,5 +130,5 @@ func _run() -> void:
 	pl.queue_free()
 	room.queue_free()
 	if errors==0:
-		print("CRACKSHOT SURFACE WORKSHOP PASS: 80 actual floor, wall, and summit contacts; enclosed shell and four atlas batches")
+		print("CRACKSHOT SURFACE WORKSHOP PASS: 80 actual floor, wall, and summit contacts; enclosed shell, four atlas batches and five true masonry relief faces")
 	quit(1 if errors>0 else 0)

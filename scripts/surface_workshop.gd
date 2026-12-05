@@ -1,6 +1,7 @@
 extends Node3D
 ## Optional enclosed test deck. Visual specimens share four small batches;
 ## floor and wall collisions remain separate so actual contacts identify finish.
+const MASONRY := preload("res://scripts/workshop_masonry.gd")
 const CATALOG_PATH := "res://scripts/surface_catalog.gd"
 const SHADER_PATH := "res://shaders/surface_workshop.gdshader"
 const SITE_ORIGIN := Vector3(0.0,720.0,320.0)
@@ -17,6 +18,8 @@ const STEP_Z := 8.35
 const FIRST_Z := 20.44
 const PAD_SIZE := Vector3(3.18,.22,4.10)
 const WALL_SIZE := Vector3(3.18,3.45,1.25)
+const BANK_LANDING_Z := 3.82
+const BANK_NAMES := ["Brick & asphalt","Cobbles & clay","Glass & lava","Steel & parquet","Rubber & sand","Roofing & stone","Experimental finishes"]
 const CONTACT_SURFACE := &"crackshot_surface_id"
 const FAMILY_TRIM := {
 	"metals": Color("#61bde2"),"wood": Color("#d7a46b"),"terrain": Color("#93c8c7"),
@@ -42,6 +45,16 @@ func entry_position() -> Vector3:
 func contains_position(world_position: Vector3) -> bool:
 	var p := to_local(world_position)
 	return absf(p.x)<HALF_X and p.z>FAR_END and p.z<NEAR_END and p.y>=-.15 and p.y<SHELL_TOP
+
+## Navigation is layout-owned. Land between rows, before both the sample
+## pads and the climb wall, rather than placing the actor on a specimen.
+func bank_landing(bank: int) -> Vector3:
+	if bank<0 or bank>=ROW_COUNTS.size() or _stations.is_empty():
+		return entry_position()
+	return to_global(Vector3(0,.12,FIRST_Z-float(bank)*STEP_Z+BANK_LANDING_Z))
+
+func bank_at(world_position: Vector3) -> int:
+	return clampi(roundi((FIRST_Z+BANK_LANDING_Z-to_local(world_position).z)/STEP_Z),0,ROW_COUNTS.size()-1)
 
 func surface_id_at(world_position: Vector3) -> int:
 	var p := to_local(world_position)
@@ -197,6 +210,7 @@ func _finish_hall_frame() -> void:
 	exit_label.rotate_y(PI)
 	_cloth_label("SURFACE WORKSHOP",Vector3(0.,4.5,24.4),Color("#f2d4a0"),.021,26.)
 	_cloth_label("WALK THE PLATE  /  JUMP + HOLD TO CLIMB THE WALL",Vector3(0.,3.88,24.4),Color("#d4e2e4"),.0085,21.)
+	_cloth_label("BANK DIRECTORY  /  M OR TOUCH MAP",Vector3(0.,3.43,24.4),Color("#f5cc8d"),.007,16.)
 
 func build() -> void:
 	if _built:
@@ -219,6 +233,8 @@ func build() -> void:
 	_finish_hall_frame()
 	var pads: Array[Dictionary] = []
 	var walls: Array[Dictionary] = []
+	var relief_floors: Array[Dictionary] = []
+	var relief_walls: Array[Dictionary] = []
 	var hot_pads: Array[Dictionary] = []
 	var hot_walls: Array[Dictionary] = []
 	var id := 0
@@ -238,8 +254,14 @@ func build() -> void:
 				hot_pads.append({"at":pad,"id":id})
 				hot_walls.append({"at":wall,"id":id})
 			else:
-				pads.append({"at":pad,"id":id})
-				walls.append({"at":wall,"id":id})
+				if MASONRY.has_floor(key):
+					relief_floors.append({"at":pad,"key":key})
+				else:
+					pads.append({"at":pad,"id":id})
+				if MASONRY.has_wall(key):
+					relief_walls.append({"at":wall,"key":key})
+				else:
+					walls.append({"at":wall,"id":id})
 			_stations.append({"pad":pad,"wall":wall,"id":id,"key":key})
 			var badge: Color = FAMILY_TRIM.get(family.to_lower(),Color("#d3c6a6"))
 			var front := wall.z+WALL_SIZE.z*.5+.023
@@ -250,3 +272,4 @@ func build() -> void:
 	_batch(walls,WALL_SIZE,shader,false,"WallSamples")
 	_batch(hot_pads,PAD_SIZE,shader,true,"PadEmissiveSamples")
 	_batch(hot_walls,WALL_SIZE,shader,true,"WallEmissiveSamples")
+	add_child(MASONRY.build(relief_floors,relief_walls,PAD_SIZE,WALL_SIZE))

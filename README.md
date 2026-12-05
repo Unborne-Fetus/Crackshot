@@ -4,6 +4,21 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 144 (v0.144.0)
+
+- The Meridian carrier keeps its exterior sunlight shadow visible near the hub when directional shadows are enabled.
+- Continuous Playtest can clear the local queue for the selected inbox only, after explicit confirmation. Uploaded reports, in-flight reports and other inboxes are left alone.
+- Raised Meridian and lengthened North Ramp while retaining the plaza grade and mapping supported older station checkpoints to the new deck.
+- Gave exposed carrier plating matching structural collision without blocking training-room openings, the ramp, or the lift.
+- Mounted the friendly ramp sentries on articulated arms with faster swiveling.
+- Added a keyboard and touch directory for the Material Workshop's seven banks.
+- Added an offline changelog for the running build.
+- Cleared the unused exterior yard structures by Meridian while keeping the location and approach paths.
+- Removed the duplicate road strip at the foot of North Ramp without breaking its road connections.
+- All Model Workshop specimens stay visible on their stands with static display models at a distance; the nearest displays still load full-detail models.
+- Ordinary Model Workshop specimens use their gameplay scale, while oversized items are reduced to fit.
+- Added true brick and cobblestone relief to the selected Material Workshop samples. Basin-wide surfaces are unchanged.
+
 ## Field Test 143 (v0.143.0)
 
 - Keep carrier plating clear of training-room interiors while retaining symmetrical hull geometry.

@@ -25,9 +25,12 @@ func frames(count: int) -> void:
 
 func _run() -> void:
 	var game := Game.instantiate()
-	game.campaign_save_path = "user://field_radio_campaign.cfg"
-	game.reward_save_path = "user://field_radio_rewards.cfg"
-	game.audio_settings_path = "user://field_radio_audio.cfg"
+	# Source and exported-pack CI runs share one runner home. Isolate each
+	# run so the first test's equipped reward cannot seed the second.
+	var fixture_key := "user://qa-field-radio-%d-%d" % [OS.get_process_id(), Time.get_ticks_usec()]
+	game.campaign_save_path = fixture_key + "-campaign.cfg"
+	game.reward_save_path = fixture_key + "-rewards.cfg"
+	game.audio_settings_path = fixture_key + "-audio.cfg"
 	root.add_child(game)
 	await frames(3)
 	var radio: AudioStreamPlayer = game._utility_radio

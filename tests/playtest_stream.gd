@@ -70,6 +70,84 @@ class StubTransport extends Stream:
 		request_ids.append(JSON.parse_string(payload.get_string_from_utf8()).id)
 		return OK
 
+func _clear_fixture_file(dir: String, name: String, contents: String) -> String:
+	var path := dir.path_join(name)
+	var writer := FileAccess.open(path,FileAccess.WRITE)
+	writer.store_string(contents)
+	writer.close()
+	return path
+
+func verify_explicit_queue_clear(base: String) -> void:
+	var recorder := StubTransport.new()
+	recorder.spool_directory = base+"-safe-clear"
+	var spool := recorder.spool_directory
+	root.add_child(recorder)
+	recorder.set_process(false)
+	check(recorder.configure(true,ENDPOINT,TOKEN),"clearing fixture configures the isolated inbox")
+	DirAccess.make_dir_recursive_absolute(spool)
+	var scope := recorder._scope
+	var pre := "chunk-"+scope+"-"
+	var incoming := "0".repeat(32)
+	var current_name := pre+incoming+".json"
+	var sending := _clear_fixture_file(spool,current_name,JSON.stringify({
+		"id":incoming,"format":"crackshot-playtest-stream-v1",
+	}))
+	var rejected_name := pre+"1".repeat(32)+".json"
+	var rejected := _clear_fixture_file(spool,rejected_name,"damaged but owned leftover")
+	var other := _clear_fixture_file(spool,"chunk-"+"a".repeat(16)+"-"+"2".repeat(32)+".json","different pairing")
+	var local := _clear_fixture_file(spool,"chunk-local-"+"3".repeat(32)+".json","local-only")
+	var unrelated := _clear_fixture_file(spool,"campaign.cfg","never delete")
+	var pending := _clear_fixture_file(spool,pre+"4".repeat(32)+".json.pending","not a queued file")
+	recorder._upload(current_name)
+	check(recorder._inflight_path==sending and recorder.request_ids==[incoming],"actual request started on isolated transport")
+	recorder._held_name = pre+"5".repeat(32)+".json"
+	recorder._held = "sealed clip retained until queue has room".to_utf8_buffer()
+	recorder._set_queue_block(Stream.QueueBlock.FILE_LIMIT)
+	var preview := recorder.begin_queue_clear()
+	check(preview=={"count":2,"other":2,"sending":1,"paired":true},"preview scopes on-disk, held, in-flight, and other inboxes accurately")
+	check(FileAccess.file_exists(rejected) and not recorder._held.is_empty(),"preview never removes reports")
+	recorder.cancel_queue_clear()
+	check(not recorder.confirm_queue_clear().valid and FileAccess.file_exists(rejected),"cancelling invalidates destructive confirmation")
+
+	preview = recorder.begin_queue_clear()
+	var late := _clear_fixture_file(spool,pre+"6".repeat(32)+".json","queued after confirmation opened")
+	var digest := FileAccess.get_sha256(sending)
+	receipt(recorder,sending,incoming,digest,true,400,digest)
+	recorder._process(0)
+	check(recorder.request_ids==[incoming] and recorder._inflight_path.is_empty(),"no new requests while the confirmation is open")
+	var result := recorder.confirm_queue_clear()
+	check(result=={"removed":2,"kept":0,"valid":true} and not FileAccess.file_exists(rejected)
+		and recorder._held.is_empty() and not recorder._blocked,"only the two confirmed copies are removed")
+	check(recorder.enabled and recorder._endpoint==ENDPOINT and recorder.current_pairing_token(ENDPOINT)==TOKEN
+		and FileAccess.file_exists(sending) and FileAccess.file_exists(other) and FileAccess.file_exists(local)
+		and FileAccess.file_exists(late) and FileAccess.get_file_as_string(unrelated)=="never delete"
+		and FileAccess.file_exists(pending),"clear preserves pairing, opt-in, an excluded failed upload, fresh reports, other queues and unrelated files")
+	recorder._finish_request(HTTPRequest.RESULT_SUCCESS,201,PackedStringArray(),
+		JSON.stringify({"id":incoming,"sha256":digest}).to_utf8_buffer())
+	check(FileAccess.file_exists(sending),"a late receipt after settlement does not clear an excluded request")
+	check(recorder.begin_queue_clear().count==2 and recorder.configure(true,OTHER,TOKEN)
+		and not recorder.confirm_queue_clear().valid,"changing the active inbox invalidates confirmation")
+	check(recorder.configure(true,"",""),"local-only mode remains selectable")
+	preview = recorder.begin_queue_clear()
+	check(preview.count==1 and preview.other==3 and not preview.paired,"local-only consent targets no paired queue")
+	check(recorder.confirm_queue_clear().removed==1 and not FileAccess.file_exists(local) and FileAccess.file_exists(other),
+		"local-only confirmation deletes only local-only reports")
+	check(recorder.configure(false,"","") and recorder.begin_queue_clear().is_empty(),
+		"no guessed queue while reporting is disabled")
+
+	if OS.get_name()=="Linux":
+		check(recorder.configure(true,ENDPOINT,TOKEN),"restore isolated fixture pairing for symlink case")
+		check(recorder.begin_queue_clear().count==2,"two scoped copies before link swap")
+		var dir := DirAccess.open(spool)
+		check(dir.remove(late.get_file())==OK and dir.create_link(unrelated.get_file(),late.get_file())==OK,
+			"simulate replacement of an approved file by a link")
+		result = recorder.confirm_queue_clear()
+		check(result.removed==1 and result.kept==1 and dir.is_link(late.get_file())
+			and FileAccess.get_file_as_string(unrelated)=="never delete","a linked replacement and its destination both survive the clear")
+	for n in DirAccess.get_files_at(spool):
+		DirAccess.remove_absolute(spool.path_join(n))
+	DirAccess.remove_absolute(spool)
+
 func verify_local_head_does_not_block(base: String) -> void:
 	var recorder := StubTransport.new()
 	recorder.spool_directory = base+"-invalid-head"
@@ -314,6 +392,7 @@ func _run() -> void:
 	recorder.tick(rider,"world",402000,60,null)
 	check(recorder.status_text().contains("No queued files match") and recorder._queued().is_empty() and recorder._queued(true).size()==Stream.MAX_SPOOL_FILES,
 		"other-scope clips count toward capacity but do not become eligible or disappear")
+	verify_explicit_queue_clear(recorder.spool_directory)
 	verify_storage_status(recorder.spool_directory,rider)
 	verify_local_head_does_not_block(recorder.spool_directory)
 	verify_server_reject_does_not_block(recorder.spool_directory)

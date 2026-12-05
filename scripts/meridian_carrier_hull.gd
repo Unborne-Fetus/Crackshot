@@ -1,5 +1,5 @@
 extends Node3D
-## Visual ship skin. Local coordinates are Meridian deck coordinates: +Z is the ramp.
+## Ship skin and its static structural collision. Local coordinates are Meridian deck coordinates: +Z is the ramp.
 ## The gameplay decks, docking clearance, glazing, and lift pods are owned by Meridian.
 ## Fixed geometry is grouped by finish rather than creating an instance for every panel.
 
@@ -18,6 +18,7 @@ const ROOM_CLEARANCES: Array[AABB] = [
 ]
 
 var _batches: Array[SurfaceTool] = []
+var _collision_faces := PackedVector3Array()
 
 func build() -> void:
 	name = "MeridianCarrierHull"
@@ -63,7 +64,7 @@ func build() -> void:
 			var a := chine[i].lerp(chine[j], t if forward > 0.0 else 1.0 - t) + out * 0.07
 			var b := a + axis.normalized() * forward * minf(1.9, axis.length() * 0.08)
 			_quad(a + Vector3.UP * 0.18, b + Vector3.UP * 0.18, b + Vector3.UP * 0.52,
-				a + Vector3.UP * 0.52, out, 3 if lane == 0 else 2)
+				a + Vector3.UP * 0.52, out, 3 if lane == 0 else 2, false)
 	_skyway_skin()
 	for side: float in [-1.0, 1.0]:
 		_sponson(side)
@@ -72,6 +73,8 @@ func build() -> void:
 func _skyway_skin() -> void:
 	# Extended lips around the existing racetrack give the enclosed track a
 	# wedge-shaped prow and split stern, without crossing the glass viewing band.
+	# The Skyway already has its own closed, physical hangar. Its cosmetic
+	# skins and braces must not add a second roof or steal pillar footing rays.
 	var plan := PackedVector2Array([
 		Vector2(0, 105), Vector2(-31, 100), Vector2(-83, 89), Vector2(-123, 79),
 		Vector2(-132, 52), Vector2(-130, -42), Vector2(-124, -78), Vector2(-104, -91),
@@ -96,22 +99,22 @@ func _skyway_skin() -> void:
 		var center := Vector3(0, 26.4, -2)
 		var axis := upper[j] - upper[i]
 		var out := Vector3(axis.z, 0, -axis.x).normalized()
-		_quad(upper[i], upper[j], lower[j], lower[i], out + Vector3.DOWN * 0.45, 4 if finish_lane % 3 == 0 else 0)
+		_quad(upper[i], upper[j], lower[j], lower[i], out + Vector3.DOWN * 0.45, 4 if finish_lane % 3 == 0 else 0, false)
 		_lift_clear_tri(upper[i], upper[j], Vector3(0, 32.6, -2), Vector3.UP, 0)
 		_lift_clear_tri(lower[i], lower[j], center, Vector3.DOWN, 1 if finish_lane % 3 != 0 else 4)
-		_quad(coping[i], coping[j], crown[j], crown[i], out + Vector3.UP * 0.5, 0)
-		_tri(crown[i], crown[j], Vector3(0, 59.1, -2), Vector3.UP, 0)
+		_quad(coping[i], coping[j], crown[j], crown[i], out + Vector3.UP * 0.5, 0, false)
+		_tri(crown[i], crown[j], Vector3(0, 59.1, -2), Vector3.UP, 0, false)
 		var t := Vector3.DOWN * 0.14 + out * 0.08
 		var low_a := lower[i].lerp(center, 0.18) + t
 		var low_b := lower[j].lerp(center, 0.18) + t
 		_quad(low_a, low_b, low_b.lerp(center, 0.021) + Vector3.DOWN * 0.019,
-			low_a.lerp(center, 0.021) + Vector3.DOWN * 0.019, Vector3.DOWN, 2)
+			low_a.lerp(center, 0.021) + Vector3.DOWN * 0.019, Vector3.DOWN, 2, false)
 		for fraction: float in [0.16, 0.47, 0.78]:
 			var forward := 1.0 if i <= mirrored else -1.0
 			var a := lower[i].lerp(lower[j], fraction if forward > 0.0 else 1.0 - fraction) + out * 0.055 + Vector3.UP * 0.3
 			var b := a + axis.normalized() * forward * minf(2.9, axis.length() * 0.11)
 			_quad(a, b, b + Vector3.UP * 0.29 + out * .052,
-				a + Vector3.UP * 0.29 + out * .052, out + Vector3.DOWN, 3)
+				a + Vector3.UP * 0.29 + out * .052, out + Vector3.DOWN, 3, false)
 	# Broader tapering ties merge into the upper skirt, not the glass.
 	for side: float in [-1.0, 1.0]:
 		var root_a := Vector3(19 * side, 19.57, 18)
@@ -119,12 +122,12 @@ func _skyway_skin() -> void:
 		var roof_a := Vector3(59 * side, 28.4, 58)
 		var roof_b := Vector3(85 * side, 28.1, -32)
 		var rise := Vector3.UP * 2.5
-		_quad(root_a, root_b, roof_b, roof_a, Vector3.DOWN, 1)
-		_quad(root_a, roof_a, roof_a + rise, root_a + rise, Vector3(0, 0, 1), 0)
-		_quad(root_b, roof_b, roof_b + rise, root_b + rise, Vector3(0, 0, -1), 0)
-		_quad(root_a, root_b, root_b + rise, root_a + rise, Vector3(-side, 0, 0), 1)
-		_quad(roof_a, roof_b, roof_b + rise, roof_a + rise, Vector3(side, 0, 0), 0)
-		_quad(root_a + rise, root_b + rise, roof_b + rise, roof_a + rise, Vector3.UP, 4)
+		_quad(root_a, root_b, roof_b, roof_a, Vector3.DOWN, 1, false)
+		_quad(root_a, roof_a, roof_a + rise, root_a + rise, Vector3(0, 0, 1), 0, false)
+		_quad(root_b, roof_b, roof_b + rise, root_b + rise, Vector3(0, 0, -1), 0, false)
+		_quad(root_a, root_b, root_b + rise, root_a + rise, Vector3(-side, 0, 0), 1, false)
+		_quad(roof_a, roof_b, roof_b + rise, roof_a + rise, Vector3(side, 0, 0), 0, false)
+		_quad(root_a + rise, root_b + rise, roof_b + rise, roof_a + rise, Vector3.UP, 4, false)
 
 func _sponson(side: float) -> void:
 	# Raked shoulders sit outboard of the Skyway glass. The bright thin liner
@@ -148,12 +151,12 @@ func _sponson(side: float) -> void:
 		var a := outer[i].lerp(outer_center, 0.059) + Vector3(side * 0.09, 0, 0)
 		var b := outer[j].lerp(outer_center, 0.059) + Vector3(side * 0.09, 0, 0)
 		_quad(a, b, b.lerp(outer_center, 0.033) + Vector3(side * 0.018, 0, 0),
-			a.lerp(outer_center, 0.033) + Vector3(side * 0.018, 0, 0), Vector3(side, 0, 0), 3)
+			a.lerp(outer_center, 0.033) + Vector3(side * 0.018, 0, 0), Vector3(side, 0, 0), 3, false)
 	for t: float in [0.2, 0.40, 0.60, 0.80]:
 		var a := outer[1].lerp(outer[2], t) + Vector3(side * 0.10, 0, 0)
 		var b := outer_center.lerp(a, 0.39) + Vector3(side * 0.08, 0, 0)
 		_quad(a, b, b.lerp(outer[2], 0.019) + Vector3(side * 0.015, 0, 0),
-			a.lerp(outer[2], 0.019) + Vector3(side * 0.015, 0, 0), Vector3(side, 0.14, 0), 2)
+			a.lerp(outer[2], 0.019) + Vector3(side * 0.015, 0, 0), Vector3(side, 0.14, 0), 2, false)
 
 func _lift_clear_tri(a: Vector3, b: Vector3, c: Vector3, hint: Vector3, finish: int) -> void:
 	# Preserve an actual visual opening along the existing lift shaft. The
@@ -167,7 +170,7 @@ func _lift_clear_tri(a: Vector3, b: Vector3, c: Vector3, hint: Vector3, finish: 
 	var middle := _clip(_clip(source, 0, SHAFT_X - CLEARANCE, true), 0, SHAFT_X + CLEARANCE, false)
 	for poly: Array[Vector3] in [left,right,_clip(middle,2,SHAFT_Z-CLEARANCE,false),_clip(middle,2,SHAFT_Z+CLEARANCE,true)]:
 		for i in range(1, poly.size() - 1):
-			_tri(poly[0], poly[i], poly[i + 1], hint, finish)
+			_tri(poly[0], poly[i], poly[i + 1], hint, finish, false)
 
 func _clip(poly: Array[Vector3], axis: int, cutoff: float, keep_above: bool) -> Array[Vector3]:
 	var result: Array[Vector3] = []
@@ -182,15 +185,15 @@ func _clip(poly: Array[Vector3], axis: int, cutoff: float, keep_above: bool) -> 
 			result.append(a.lerp(b, (cutoff - a[axis]) / (b[axis] - a[axis])))
 	return result
 
-func _tri(a: Vector3, b: Vector3, c: Vector3, hint: Vector3, finish: int) -> void:
-	_carve_room([a,b,c],0,hint,finish)
+func _tri(a: Vector3, b: Vector3, c: Vector3, hint: Vector3, finish: int, structural := true) -> void:
+	_carve_room([a,b,c],0,hint,finish,structural)
 
-func _carve_room(poly: Array[Vector3], index: int, hint: Vector3, finish: int) -> void:
+func _carve_room(poly: Array[Vector3], index: int, hint: Vector3, finish: int, structural: bool) -> void:
 	if poly.size()<3:
 		return
 	if index==ROOM_CLEARANCES.size():
 		for i in range(1,poly.size()-1):
-			_emit_triangle(poly[0],poly[i],poly[i+1],hint,finish)
+			_emit_triangle(poly[0],poly[i],poly[i+1],hint,finish,structural)
 		return
 	var room := ROOM_CLEARANCES[index]
 	var least := poly[0]
@@ -200,41 +203,40 @@ func _carve_room(poly: Array[Vector3], index: int, hint: Vector3, finish: int) -
 		most=most.max(p)
 	for axis in 3:
 		if most[axis]<=room.position[axis] or least[axis]>=room.end[axis]:
-			_carve_room(poly,index+1,hint,finish)
+			_carve_room(poly,index+1,hint,finish,structural)
 			return
 	# For each axis preserve the pieces outside the room, then keep
 	# clipping the middle against the next axis. Discard only the volume
 	# inside all six half-planes. No draw or camera-based hiding.
 	var remaining := poly
 	for axis in 3:
-		_carve_room(_clip(remaining,axis,room.position[axis],false),index+1,hint,finish)
+		_carve_room(_clip(remaining,axis,room.position[axis],false),index+1,hint,finish,structural)
 		remaining = _clip(remaining,axis,room.position[axis],true)
-		_carve_room(_clip(remaining,axis,room.end[axis],true),index+1,hint,finish)
+		_carve_room(_clip(remaining,axis,room.end[axis],true),index+1,hint,finish,structural)
 		remaining = _clip(remaining,axis,room.end[axis],false)
 		if remaining.size()<3:
 			return
 
-func _emit_triangle(a: Vector3, b: Vector3, c: Vector3, hint: Vector3, finish: int) -> void:
+func _emit_triangle(a: Vector3, b: Vector3, c: Vector3, hint: Vector3, finish: int, structural: bool) -> void:
 	var normal := (c - a).cross(b - a)
 	if normal.length_squared() < 0.000001:
 		return
 	normal = normal.normalized()
-	var batch := _batches[finish]
+	var points: Array[Vector3] = [a,b,c]
 	if normal.dot(hint) < 0.0:
 		normal = -normal
-		for p in [a, c, b]:
-			batch.set_normal(normal)
-			batch.set_color(_plating_tint(p,normal,finish))
-			batch.add_vertex(p)
-	else:
-		for p in [a, b, c]:
-			batch.set_normal(normal)
-			batch.set_color(_plating_tint(p,normal,finish))
-			batch.add_vertex(p)
+		points = [a,c,b]
+	var batch := _batches[finish]
+	for p in points:
+		batch.set_normal(normal)
+		batch.set_color(_plating_tint(p,normal,finish))
+		batch.add_vertex(p)
+		if structural:
+			_collision_faces.append(p)
 
-func _quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, hint: Vector3, finish: int) -> void:
-	_tri(a, b, c, hint, finish)
-	_tri(a, c, d, hint, finish)
+func _quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, hint: Vector3, finish: int, structural := true) -> void:
+	_tri(a, b, c, hint, finish, structural)
+	_tri(a, c, d, hint, finish, structural)
 
 static func _plating_tint(p: Vector3, outward: Vector3, finish: int) -> Color:
 	if finish == 2:
@@ -276,3 +278,21 @@ func _commit_batches() -> void:
 	mesh_instance.mesh = skin
 	add_child(mesh_instance)
 	_batches.clear()
+	_build_collision()
+
+func _build_collision() -> void:
+	# Use just the primary panels, after the shared room and shaft
+	# cutouts. The original deck, ramp, hangar and glass are still
+	# separate solids. A single static shape leaves open air below.
+	var armour := ConcavePolygonShape3D.new()
+	armour.backface_collision = true
+	armour.set_faces(_collision_faces)
+	var collider := CollisionShape3D.new()
+	collider.shape = armour
+	var body := StaticBody3D.new()
+	body.name = "CarrierHullCollision"
+	body.collision_layer = 1
+	body.collision_mask = 0
+	body.add_child(collider)
+	add_child(body)
+	_collision_faces.clear()

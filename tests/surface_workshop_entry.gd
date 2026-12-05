@@ -1,5 +1,7 @@
 extends SceneTree
 
+const Mobile := preload("res://scripts/mobile_touch.gd")
+const Workshop := preload("res://scripts/surface_workshop.gd")
 const Game = preload("res://main.tscn")
 const Catalog = preload("res://scripts/surface_catalog.gd")
 const Save = preload("res://scripts/campaign_save.gd")
@@ -7,6 +9,16 @@ const State := "user://qa_surface_workshop_entry.cfg"
 
 func _initialize() -> void:
 	call_deferred("_run")
+
+func _press(code: Key) -> void:
+	var input := InputEventKey.new()
+	input.keycode = code
+	input.physical_keycode = code
+	input.pressed = true
+	root.push_input(input)
+	input = input.duplicate()
+	input.pressed = false
+	root.push_input(input)
 
 func _run() -> void:
 	assert(Save.clear([State,State+".rewards"]))
@@ -27,12 +39,57 @@ func _run() -> void:
 	assert(game._surface_workshop.contains_position(game.player.global_position))
 	await physics_frame
 	assert(game.playing and not game.arsenal.active and not game.arena.is_physics_processing())
+	var room: Workshop = game._surface_workshop
+	var bounds := room.get_world_3d().direct_space_state
+	var capsule := CapsuleShape3D.new()
+	capsule.height = 1.6
+	capsule.radius = .31
+	for bank in Workshop.ROW_COUNTS.size():
+		var landing := room.bank_landing(bank)
+		var ray := PhysicsRayQueryParameters3D.create(landing+Vector3.UP*.32,landing-Vector3.UP*.38,1,[game.player.get_rid()])
+		var ground := bounds.intersect_ray(ray)
+		assert(room.contains_position(landing) and room.bank_at(landing)==bank and room.surface_id_at(landing)<0)
+		assert(ground.get("collider")==room.get_node("DeckBody"),"quick jumps terminate over the physical walking aisle, not a sample or wall")
+		var probe := PhysicsShapeQueryParameters3D.new()
+		probe.shape = capsule
+		probe.collision_mask = 1
+		probe.exclude = [game.player.get_rid()]
+		probe.transform = Transform3D(Basis.IDENTITY,landing+Vector3.UP*.8)
+		assert(bounds.intersect_shape(probe).is_empty(),"all banks have safe standing clearance")
+	game._apply_capture_state(1.0,true)
+	var before: Vector3 = game.player.global_position
+	_press(KEY_M)
+	assert(game._workshop_directory_open() and not game.player.active and not game.atlas.visible)
+	await process_frame
+	_press(KEY_ESCAPE)
+	assert(game.playing and game._materials_workshop() and not game._workshop_directory_open())
+	assert(game.player.global_position.distance_to(before)<.2)
+	_press(KEY_M)
+	_press(KEY_7)
+	assert(not game._workshop_directory_open() and game.player.active)
+	assert(game.player.global_position.distance_to(room.bank_landing(6))<.02 and before.distance_to(game.player.global_position)>46.)
+	for i in 10:
+		await physics_frame
+	assert(game.player.is_on_floor() and room.bank_at(game.player.global_position)==6)
+	# Touch still uses the same route, without opening the world atlas.
+	var pad := Mobile.new()
+	game.add_child(pad)
+	pad.setup(game.player,func(): game._pause(false),game._touch_map_button,game.arsenal)
+	game.touch_controls = pad
+	game.touch_mode = true
+	game._tick_surface_workshop()
+	assert(pad._regions[&"atlas"][2]=="BANKS")
+	assert(pad.button_touch(8,pad._regions[&"atlas"][0],true))
+	assert(game._workshop_directory_open() and not game.atlas.visible and not pad._gameplay)
+	game._workshop_bank_choices[0].pressed.emit()
+	assert(game.player.global_position.distance_to(room.entry_position())<.02 and not game._workshop_directory_open())
 	assert(not game._save_campaign(false) and not FileAccess.file_exists(State))
 	game._pause(false)
 	assert(not game.started and not game.playing and not is_instance_valid(game._surface_workshop))
+	assert(pad._regions[&"atlas"][2]=="MAP" and game._workshop_bank_choices.is_empty())
 	assert(game.player.global_position.is_equal_approx(starting_feet),str(game.player.global_position))
 	assert(not FileAccess.file_exists(State) and game._surface_age.checkpoint()==age)
 	game.free()
 	assert(Save.clear([State,State+".rewards"]))
-	print("CRACKSHOT WORKSHOP ENTRY PASS: all atlases mipmapped, real menu entry, return and no campaign write")
+	print("CRACKSHOT WORKSHOP ENTRY PASS: mipmapped atlases, seven safe banks, real keyboard/touch routes, no campaign write")
 	quit(0)

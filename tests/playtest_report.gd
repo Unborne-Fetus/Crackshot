@@ -47,6 +47,30 @@ func _test() -> void:
 		game._playtest_stream_url.clear()
 		game._enable_playtest_stream()
 		check(game._playtest_stream.enabled,"explicit local-only continuous opt-in")
+		var stream: Node = game._playtest_stream
+		var spool: String = stream.spool_directory
+		DirAccess.make_dir_recursive_absolute(spool)
+		var local_copy := spool.path_join("chunk-local-"+"a".repeat(32)+".json")
+		var disk := FileAccess.open(local_copy,FileAccess.WRITE)
+		disk.store_string("test-only queued report")
+		disk.close()
+		game._playtest_stream_clear_button.pressed.emit()
+		check(game._playtest_stream_clear_card.visible and not game._playtest_stream_card.visible
+			and game._playtest_stream_clear_summary.text.contains("1 queued report for local-only recording")
+			and game._playtest_stream_clear_cancel.has_focus() and FileAccess.file_exists(local_copy),
+			"real clear menu shows scope and count and focuses safe cancellation")
+		await _escape()
+		check(game._playtest_stream_card.visible and not game._playtest_stream_clear_card.visible
+			and FileAccess.file_exists(local_copy),"Escape cancels without removing the queued copy")
+		game._playtest_stream_clear_button.pressed.emit()
+		game._playtest_stream_clear_confirm.pressed.emit()
+		check(game._playtest_stream_card.visible and not FileAccess.file_exists(local_copy)
+			and stream.enabled and game._playtest_stream_notice.text=="1 local report deleted.",
+			"explicit confirmation deletes only the local queued copy while leaving consent active")
+		game._playtest_stream_clear_button.pressed.emit()
+		check(game._playtest_stream_clear_confirm.disabled,"an empty queue cannot be confirmed destructively")
+		game._playtest_stream_clear_cancel.pressed.emit()
+
 		await _escape()
 		check(game._playtest_card.visible and not game._playtest_stream_card.visible,"Escape returns to the report menu")
 	await _escape()

@@ -62,7 +62,7 @@ func _verify() -> void:
 	Input.action_release(&"crouch")
 	await _wait(3)
 
-	# Use the game's 9m/34m Meridian ramp collision, located and oriented
+	# Use the game's Meridian ramp collision, located and oriented
 	# like the reported ascent. The telemetry showed the approaching rise
 	# along +Z on a [0,.97,-.26] floor.
 	var station := STATION.new()

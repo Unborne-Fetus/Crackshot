@@ -1,4 +1,5 @@
 extends SceneTree
+const RAMP_BASE := preload("res://scripts/meridian_base.gd")
 ## Headless: test real-game assets, campaign save/reload and age progression.
 ## Display: also capture three same-camera before/after levels in Compatibility.
 const Game = preload("res://main.tscn")
@@ -164,7 +165,7 @@ func _run() -> void:
 	assert(Save.read(SavePath).position==checkpoint.position)
 	# Test the exact reported ramp, grounded hit normal, and real tool tip.
 	game._start(false)
-	game.player.relocate_player(Vector3(.16,94.05,-5311.84))
+	game.player.relocate_player(Vector3(.16,94.05,-5311.84)+Vector3.UP*RAMP_BASE.FLIGHT_RISE)
 	game.player.rotation.y=deg_to_rad(171.5)
 	game.player._pitch=deg_to_rad(-75.0)
 	game.player._head.rotation.x=game.player._pitch
@@ -187,7 +188,7 @@ func _run() -> void:
 	game.player._render_view()
 	game._tick_hub_polisher(.25,true)
 	assert(not polisher.visible and game._polish_elapsed==0.0 and not game.arsenal.input_suspended)
-	game.player.relocate_player(Vector3(.16,97.05,-5311.84))
+	game.player.relocate_player((Vector3(.16,97.05,-5311.84)+Vector3.UP*RAMP_BASE.FLIGHT_RISE))
 	assert(game._polisher_contacts(0).is_empty(),"an airborne camera cannot start a cleaning pass")
 	# Use actual back-wall steel and atrium glazing collisions, not mock hits.
 	var hub_base: Node3D = game.arena.open_world.base

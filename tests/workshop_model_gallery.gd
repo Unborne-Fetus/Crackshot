@@ -2,6 +2,7 @@ extends SceneTree
 
 const Game = preload("res://main.tscn")
 const Room = preload("res://scripts/workshop_model_room.gd")
+const DisplayScale := preload("res://scripts/workshop_display_scale.gd")
 const Save = preload("res://scripts/campaign_save.gd")
 const Fauna = preload("res://scripts/basin_fauna_actor.gd")
 const FaunaSpecies = preload("res://scripts/basin_fauna_species.gd")
@@ -66,8 +67,27 @@ func _run() -> void:
 	for id in DISPLAY_TOTAL:
 		var stand: Vector3 = room._positions[id]
 		var display_name: String = String(room._factory.catalog[id].title).to_upper()
-		var faces := labels.filter(func(node): return node.text==display_name and node.position.distance_to(stand+Vector3(0,2.9,0))<.2)
+		var faces := labels.filter(func(node): return node.text==display_name and node.position.distance_to(stand+Vector3.UP*DisplayScale.caption_height(room._authored_bounds[id]))<.2)
 		assert(faces.size()==2 and faces[0].basis.z.dot(faces[1].basis.z)<-.99,"both walking directions get a correctly oriented plinth name")
+
+	var triangles := 0
+	var minis := 0
+	for id in DISPLAY_TOTAL:
+		var item := room._static_specimens[id]
+		var authored: AABB = room._authored_bounds[id]
+		assert(item.mesh.get_surface_count()==1 and item.get_parent()==room._mounts[id])
+		assert(item.visible!=room._payloads.has(id),"always exactly one representation of specimen %d"%id)
+		assert(room._distant.get_item_name(id)==room._factory.catalog[id].id)
+		var actual_envelope: Vector3 = item.mesh.get_meta(&"source_visual_size")
+		assert(item.mesh.get_aabb().size.distance_to(actual_envelope)<maxf(.10,actual_envelope.length()*.136),
+			"baked geometry preserves the practical distant silhouette: "+room._factory.catalog[id].id)
+		triangles+=int(item.mesh.surface_get_array_index_len(0)/3.0)
+		if DisplayScale.ratio(authored)<1.0:
+			minis+=1
+	assert(triangles>15000 and triangles<=DISPLAY_TOTAL*520 and minis>=7 and minis<=9,
+		"all 63 cases have balanced static geometry; only genuine oversized specimens shrink")
+	assert(room._static_specimens[-1].visible and not room._payloads.has(DISPLAY_TOTAL-1),
+		"the far arch already exists in the scene before the player visits its wing")
 
 	var batches := room.get_children().filter(func(node): return node is MultiMeshInstance3D)
 	assert(batches.size()==7 and room.get_node("InspectionPlinths").multimesh.instance_count==DISPLAY_TOTAL)
@@ -102,7 +122,19 @@ func _run() -> void:
 		assert(payload != null and payload.get_parent()==room._mounts[id] and room.active_title()==entry.title)
 		var bounds: AABB = room._factory._bounds(payload,Transform3D.IDENTITY)
 		assert(bounds.has_volume() and bounds.get_center().is_finite(),entry.id)
+		var content := payload.get_child(0) as Node3D
+		var authored: AABB = room._authored_bounds[id]
+		var ratio := DisplayScale.ratio(authored)
+		assert(not room._static_specimens[id].visible
+			and content.scale.is_equal_approx(Vector3.ONE*ratio),"switch bounds and display ratio "+str(entry.id))
+		assert(bounds.size.distance_to(authored.size*ratio)<.025,"detail does not jump scale "+str(entry.id))
+		if entry.id=="basin_arch":
+			assert(ratio<.4 and authored.size.x>10.0)
+		if entry.source==&"weapon" or entry.source==&"super" or entry.id=="dummy":
+			assert(content.scale.is_equal_approx(Vector3.ONE), "small equipment and dummies are not enlarged")
 		if entry.id=="sugilite_cruiser":
+			assert(content.scale.is_equal_approx(Vector3.ONE) and bounds.size.z>3.0 and room._pad_sizes[id].z>3.15,
+				"the bike retains its real size and fits its larger pad")
 			var bike: Node3D = payload.get_child(0).get_child(0)
 			assert(bike.parked_display and bike.visible)
 			assert(bike.find_children("*GripContact*","Node3D",true,false).all(func(node): return node.get_child_count()==0))
@@ -142,6 +174,7 @@ func _run() -> void:
 	assert(max_loaded>=4 and max_loaded<=Room.MAX_VISIBLE)
 	room.update_case(room.entry_position())
 	assert(room.active_title().is_empty() and not room._payloads.has(12))
+	assert(room._static_specimens[12].visible,"the distant original silhouette returns immediately after eviction")
 	assert(not game._save_campaign(false) and not FileAccess.file_exists(State))
 	_key(KEY_ESCAPE,true)
 	await process_frame
@@ -155,7 +188,7 @@ func _run() -> void:
 	game._pause(false)
 	assert(game.player.global_position.is_equal_approx(origin))
 	assert(not FileAccess.file_exists(State))
-	print("CRACKSHOT WORKSHOP GALLERY PASS: ",distinct.size()," fixed models, ",families.size()," walkable sections, bounded nearby streaming, no pagination or campaign writes")
+	print("CRACKSHOT WORKSHOP GALLERY PASS: ",distinct.size()," fixed models, ",families.size()," walkable sections, always-visible baked geometry, actual scale fit, bounded nearby originals, no campaign writes")
 	game.free()
 	quit(0)
 

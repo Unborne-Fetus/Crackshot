@@ -1,4 +1,5 @@
 extends SceneTree
+const RAMP_BASE := preload("res://scripts/meridian_base.gd")
 const Game := preload("res://main.tscn")
 const Arena := preload("res://scripts/arena.gd")
 const Graphics := preload("res://scripts/graphics_preferences.gd")
@@ -23,11 +24,11 @@ func _run() -> void:
 	var arena: Node3D = g.arena
 	var world: Node3D = arena.open_world
 	var native: bool = g._windows_graphics()
-	var tutorial_mark := Vector3(25.18,96.95,-5281.01)
+	var tutorial_mark := (Vector3(25.18,96.95,-5281.01)+Vector3.UP*RAMP_BASE.FLIGHT_RISE)
 	var origin: Vector3 = arena._deck_origin
 	var checkpoints: Array[Array] = [
 		[tutorial_mark,Arena.RangeId.ATRIUM],
-		[Vector3(26.77,96.95,-5280.94),Arena.RangeId.TUTORIAL],
+		[(Vector3(26.77,96.95,-5280.94)+Vector3.UP*RAMP_BASE.FLIGHT_RISE),Arena.RangeId.TUTORIAL],
 		[origin+Vector3(-45,0,0),Arena.RangeId.PLATES],
 		[origin+Vector3(-120,0,0),Arena.RangeId.ROBOTS],
 		[origin+Vector3(0,0,33),Arena.RangeId.STEALTH],

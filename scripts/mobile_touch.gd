@@ -49,6 +49,7 @@ var _draw_slot := -1
 var _riding := false
 var _has_kit := false
 var _radio_skip := false
+var _materials_banks := false
 var _gear_drag: Callable
 var _optics: Callable
 var _optics_zoom: Callable
@@ -120,6 +121,13 @@ func set_mode(gameplay: bool,map: bool) -> void:
 		_surface.visible = gameplay or map
 		_surface.queue_redraw()
 
+func set_material_banks(value: bool) -> void:
+	if _materials_banks==value:
+		return
+	_materials_banks = value
+	if is_instance_valid(_surface):
+		_layout()
+
 func set_radio_skip(allowed: bool) -> void:
 	if _radio_skip != allowed:
 		_radio_skip = allowed
@@ -153,7 +161,7 @@ func _layout() -> void:
 	_stick_radius = u*.81
 	_regions.clear()
 	_region(&"pause","Ⅱ",Vector2(far-u*.45,inset+u*.38),u*.36)
-	_region(&"atlas","MAP",Vector2(far-u*1.34,inset+u*.38),u*.36)
+	_region(&"atlas","BANKS" if _materials_banks else "MAP",Vector2(far-u*1.34,inset+u*.38),u*.36)
 	if _optics.is_valid():
 		_region(&"binoculars","OPTICS",Vector2(far-u*2.27,inset+u*.38),u*.37)
 	_region(&"field_radio_next","SKIP",Vector2(far-u*3.20,inset+u*.38),u*.37)

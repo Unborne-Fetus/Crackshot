@@ -50,7 +50,9 @@ func _run() -> void:
 	root.add_child(clear)
 	clear.active = false
 	var shielded := RemnantProbe.new()
-	shielded.position = Vector3(0,0.05,65.5)
+	# At the broadened arrival, an exterior actor on the lane shoulder is
+	# reached by the adjacent sentinel without shooting through the railing.
+	shielded.position = BASE.RAMP_FOOT+Vector3(6.35,.05,.5)
 	root.add_child(shielded)
 	var dummy := RemnantProbe.new()
 	dummy.position = Vector3(-9,0.01,44)
@@ -59,8 +61,7 @@ func _run() -> void:
 	var distant := RemnantProbe.new()
 	distant.position = Vector3(7,0.01,82)
 	root.add_child(distant)
-	_box(Vector3(0,-1,23),Vector3(180,2,180))
-	var cover := _box(Vector3(0,3,62.5),Vector3(20,6,0.50))
+	_box(Vector3(0,BASE.RAMP_FOOT.y-1,23),Vector3(180,2,180))
 	base.build(func(): return [clear,shielded,dummy,distant])
 	base.add_wing_lift()
 	base.add_wing_lift()
@@ -101,8 +102,17 @@ func _run() -> void:
 		expect(bell.multimesh.instance_count==4,"one draw for each shared set of four engine bell parts")
 
 	var sentinel := base.get_node("RampSentinelRight") as Node3D
-	var hit_emitter := _ray(base,sentinel.to_global(Vector3(0,.08,-1.83)),sentinel.to_global(Vector3(0,.08,-1.18)))
-	expect(sentinel.has_node("PulseReceiver") and sentinel.has_node("LuminousEmitter") and hit_emitter.get("collider")==sentinel.get_node("SentinelEmitterHousing"),"friendly pulse turret has a distinct receiver and a fitted colliding emitter")
+	var trunnion := sentinel.get_node("PitchTrunnion") as Node3D
+	var port := base.get_node("RampSentinelLeft") as Node3D
+	var mounted := trunnion.get_node("MountedGridline/PersistentChassis")
+	var hit_emitter := _ray(base,trunnion.to_global(Vector3(0,.10,-1.83)),trunnion.to_global(Vector3(0,.10,-1.18)))
+	expect(sentinel.has_node("LoadBearingSwingArm/AzimuthTurntable")
+		and mounted.has_node("RepeaterBridge") and mounted.has_node("DetachableMagazine")
+		and trunnion.has_node("LuminousEmitter") and hit_emitter.get("collider")==trunnion.get_node("SentinelEmitterHousing"),
+		"friendly swivel turret mounts real Gridline cosmetic parts with a fitted colliding housing")
+	expect(trunnion.position.y>1.5 and is_equal_approx(sentinel.position.x,-port.position.x)
+		and port.has_node("PitchTrunnion/MountedGridline") and not trunnion.has_node("MountedGridline/FiringGlove"),
+		"the two raised swing-arm mounts mirror the ramp without player-only view hands")
 	expect(not _ray(base,Vector3(18.2,11.09,-18.98),Vector3(18.2,11.09,-20.52)).is_empty(),
 		"adjacent retained window pane blocks the actual visible opening")
 	var threshold := _ray(base,Vector3(lift_axis.x,10.5,-18.98),Vector3(lift_axis.x,10.5,lift_axis.z))
@@ -119,9 +129,9 @@ func _run() -> void:
 		"south stealth doorway center is deliberately open")
 	var underneath := _ray(base,Vector3(0,5.25,1),Vector3(0,0.1,1))
 	expect(underneath.is_empty(),"station underside is visibly and physically suspended")
-	for z: float in [12.0,21.0,31.0,43.0,52.7,55.0]:
-		var floor_hit := _ray(base,Vector3(0,9.5,z),Vector3(0,-1.0,z))
-		var expected := clampf((54.0-z)/34.0,0,1)*9.0
+	for z: float in [12.0,21.0,31.0,43.0,52.7,62.0,65.4,68.5]:
+		var floor_hit := _ray(base,Vector3(0,9.5,z),Vector3(0,BASE.RAMP_FOOT.y-1.0,z))
+		var expected := lerpf(BASE.RAMP_TOP.y,BASE.RAMP_FOOT.y,clampf(inverse_lerp(BASE.RAMP_TOP.z,BASE.RAMP_FOOT.z,z),0.,1.))
 		expect(not floor_hit.is_empty() and absf(floor_hit["position"].y-expected)<0.2,"walkable ramp matches terrain at z %.1f" % z)
 	for action: StringName in [&"move_forward",&"move_back",&"move_left",&"move_right",&"sprint",&"crouch",&"dash",&"jump"]:
 		if not InputMap.has_action(action):
@@ -131,9 +141,10 @@ func _run() -> void:
 	root.add_child(player)
 	await _ticks(8)
 	Input.action_press(&"move_back")
-	await _ticks(565)
+	await _ticks(715)
 	Input.action_release(&"move_back")
-	expect(player.position.z>54.0 and absf(player.position.y)<0.20, "a real player can walk from spawn to the ground without teleporting")
+	expect(player.position.z>BASE.RAMP_APRON_END and absf(player.position.y-BASE.RAMP_FOOT.y)<0.20, "a real player can walk from spawn to the ground without teleporting")
+	var cover := _box(Vector3(0,BASE.RAMP_FOOT.y+4,BASE.RAMP_FOOT.z-2.5),Vector3(20,8,0.50))
 	await _ticks(72)
 	expect(is_equal_approx(clear.health,clear.max_health),"paused defense produces no pulse")
 	base.set_defense_active(true)
@@ -148,6 +159,24 @@ func _run() -> void:
 	expect(shielded.damage > 0,"removing cover allows a newly clear enemy to be hit")
 	base.set_defense_active(false)
 	var d := shielded.damage
+	var pulses: int = base._turrets[0]["pulses"]
+	var anchor := sentinel.position
+	shielded.position = Vector3(14.0,1.05,53.0)
+	base.set_defense_active(true)
+	await _ticks(8)
+	var slope := trunnion.rotation.x
+	expect(slope<-.08 and absf(sentinel.rotation.x)<.001 and sentinel.position.is_equal_approx(anchor),
+		"fast traverse and separate mechanical pitch track downhill while the swivel stays attached")
+	var swept_hit := _ray(base,trunnion.to_global(Vector3(0,.10,-1.85)),trunnion.to_global(Vector3(0,.10,-1.26)))
+	expect(swept_hit.get("collider")==trunnion.get_node("SentinelEmitterHousing"),
+		"the fitted housing follows both mechanical joints while tracking")
+	await _ticks(105)
+	expect(int(base._turrets[0]["pulses"])-pulses>=3 and shielded.damage>d,
+		"clear moving targets receive several pulses at the faster cadence")
+	expect(BASE.SENTRY_PULSE_DAMAGE/BASE.SENTRY_PULSE_SECONDS<31.0,
+		"faster pulses do not substantially inflate sustained damage")
+	base.set_defense_active(false)
+	d = shielded.damage
 	await _ticks(75)
 	expect(shielded.damage == d,"stopping defense suspends further damage")
 	if failures == 0:

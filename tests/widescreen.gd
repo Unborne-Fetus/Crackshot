@@ -1,6 +1,7 @@
 extends SceneTree
 
 var failed := false
+const Notes = preload("res://scripts/changelog.gd")
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -54,6 +55,85 @@ func _check_queue_status(game: Node) -> void:
 		_check(Rect2(Vector2.ZERO, card.size).encloses(child.get_rect()),
 			"continuous playtest control extends outside its card: "+str(child.name))
 
+	var confirm: Control = game._playtest_stream_clear_card
+	game._playtest_stream_clear_summary.text = "299 queued reports for the active inbox.\nA report already sending is excluded.\n20 reports outside this queue will be kept."
+	await process_frame
+	for child: Control in confirm.get_children():
+		_check(Rect2(Vector2.ZERO,confirm.size).encloses(child.get_rect()),
+			"clear queue confirmation control extends outside its card: "+str(child.name))
+
+func _check_changelog(game: Node) -> void:
+	var fixture := """# Title
+## Field Test 180 (v0.180.0)
+- Future changes must not appear.
+## Field Test 17 (v0.17.0)
+- Out-of-order source is fine.
+## Field Test 145 (v0.145.0)
+- This exact build.
+- [url]Never parsed as markup.[/url]
+## Field Test 145 (v0.145.0)
+- Duplicate heading.
+## Field Test 144 hotfix (v0.144.1)
+- Previous hotfix.
+## Field Test test (v99999999999.0.0)
+- Malformed must not appear.
+## Controls
+- Non-release documentation must not appear.
+"""
+	var parsed := Notes.parse(fixture,"0.145.0")
+	_check(parsed.size()==3 and parsed[0].version=="0.145.0" and parsed[1].version=="0.144.1"
+		and parsed[2].version=="0.17.0" and parsed[0].body.contains("[url]")
+		and not parsed[0].body.contains("Future") and not parsed[0].body.contains("Duplicate"),
+		"changelog parses, orders and filters only current or earlier real release headings")
+	_check(Notes.parse(fixture,"invalid").is_empty(),"changelog never guesses a running version")
+	var bundled := Notes.read_for(game.version)
+	_check(not bundled.is_empty() and bundled[0].version==game.version and not bundled[0].body.is_empty(),
+		"the actual runtime has notes for the exact packaged game version")
+	game.options_button.pressed.emit()
+	game._changelog_open.pressed.emit()
+	await process_frame
+	_check(game._changelog_card.visible and not game.options_card.visible and game._changelog_older.has_focus(),
+		"current build notes open through the actual Options button and take focus")
+	_check(game._changelog_release.text.contains(game.version) and game._changelog_text.text==bundled[0].body
+		and game._changelog_newer.disabled,"current README text is shown first at the upper history boundary")
+	game._changelog_older.pressed.emit()
+	_check(game._changelog_page==1 and game._changelog_release.text.contains(bundled[1].version),
+		"older release button pages to real older changes")
+	game._changelog_newer.pressed.emit()
+	_check(game._changelog_page==0 and game._changelog_older.has_focus(),
+		"newer boundary keeps an enabled button available to keyboard or controller")
+
+	var longest := 0
+	for i in bundled.size():
+		if bundled[i].body.length()>bundled[longest].body.length():
+			longest = i
+	game._turn_changelog(longest)
+	await process_frame
+	await process_frame
+	_check(game._changelog_scroll.get_v_scroll_bar().max_value>game._changelog_scroll.get_v_scroll_bar().page,
+		"long historical release text remains scrollable instead of clipped")
+	var down := InputEventAction.new()
+	down.action = &"ui_down"
+	down.pressed = true
+	game._input(down)
+	_check(game._changelog_scroll.scroll_vertical>0,"keyboard/controller down action scrolls long notes")
+	var cancel := InputEventAction.new()
+	cancel.action = &"ui_cancel"
+	cancel.pressed = true
+	game._input(cancel)
+	_check(not game._changelog_card.visible and game.options_card.visible and game._changelog_open.has_focus(),
+		"keyboard or controller cancel returns to Options and restores focus")
+	game._close_options()
+
+func _check_changelog_fit(game: Node) -> void:
+	var panel: Control = game._changelog_card
+	var visible: Rect2 = game.menu.get_rect()
+	_check(visible.encloses(panel.get_global_rect()),"changelog panel must fit its real viewport")
+	for child: Control in panel.get_children():
+		_check(Rect2(Vector2.ZERO,panel.size).encloses(child.get_rect()),
+			"changelog control extends outside panel: "+str(child.name))
+
+
 func _run() -> void:
 	_check(ProjectSettings.get_setting("display/window/stretch/aspect") == "expand", "project must use expand, not letterbox or stretch")
 	var game: Node = load("res://main.tscn").instantiate()
@@ -61,9 +141,12 @@ func _run() -> void:
 	await _resize(Vector2i(1152, 648))
 	_check_layout(game, "16:9")
 	await _check_queue_status(game)
+	await _check_changelog(game)
+	_check_changelog_fit(game)
 	var ordinary: Vector2 = game.hud.size
 	await _resize(Vector2i(1512, 648))
 	_check_layout(game, "21:9")
+	_check_changelog_fit(game)
 	_check(game.hud.size.x > ordinary.x + 300.0 and is_equal_approx(game.hud.size.y, ordinary.y), "21:9 must reveal extra width at same rendering height")
 	_check(game.player.camera.keep_aspect == Camera3D.KEEP_HEIGHT, "wider aspect should retain vertical field of view")
 	await _resize(Vector2i(1152, 864))
@@ -76,6 +159,8 @@ func _run() -> void:
 	game.arsenal.grenade_remaining = 0.0
 	game._process(0.0)
 	_check(game.grenade_charge >= 0.999, "grenade icon is fully colored when ready")
+	await _resize(Vector2i(590,920))
+	_check_changelog_fit(game)
 	if not failed:
 		print("CRACKSHOT WIDESCREEN PASS: 16:9, 21:9, 4:3 and anchored overlays")
 	quit(1 if failed else 0)

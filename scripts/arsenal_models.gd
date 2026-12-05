@@ -115,6 +115,17 @@ func build(index: int, weapon_name: String, accent: Color, cosmetic_finish: bool
 	apply_form(rig, 0.0, 0.0)
 	return rig
 
+## Cosmetic Gridline chassis for the Meridian sentry: no view hands,
+## conversion equipment, aim state, or combat logic.
+func build_mounted_gridline(accent: Color) -> Dictionary:
+	var model := Node3D.new()
+	model.name = "MountedGridline"
+	var chassis := _pivot(model,Vector3.ZERO,"PersistentChassis")
+	var rig := _automatic(chassis)
+	_add_weapon_trim(chassis,1,_material(accent.darkened(.08),.26,.40,null,.78))
+	rig.merge({"model":model,"chassis":chassis})
+	return rig
+
 ## Called each frame, always restoring rest transforms after interruption or swap.
 func apply_pose(rig: Dictionary, progress: float, reloading: bool, shot_pose: float, equip_progress: float=1.0,shell_count: int=2) -> void:
 	rig["reload_pose"] = reloading

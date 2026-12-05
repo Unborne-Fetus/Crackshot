@@ -1,4 +1,5 @@
 extends SceneTree
+const RAMP_BASE := preload("res://scripts/meridian_base.gd")
 
 const Game := preload("res://main.tscn")
 const Stream := preload("res://scripts/playtest_stream.gd")
@@ -120,7 +121,7 @@ func _exercise_rest_timeline() -> void:
 	game.set_process(false)
 	game.player.set_physics_process(false)
 	game.arena.set_physics_process(false)
-	game.player.relocate_player(Vector3(18.73,96.95,-5293.49))
+	game.player.relocate_player((Vector3(18.73,96.95,-5293.49)+Vector3.UP*RAMP_BASE.FLIGHT_RISE))
 	game._sync_zone()
 	check(game._can_use_crew_bunk(),"recorded coordinate is inside the real crew-rest interaction range")
 	var upload := Stream.new()

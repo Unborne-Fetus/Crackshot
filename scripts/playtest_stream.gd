@@ -51,6 +51,7 @@ var _queued_for_pair := 0
 var _next_capacity_probe := 0
 var _next_scan := 0
 var _marker_draft := false
+var _queue_clear_plan: Dictionary = {}
 
 func _ready() -> void:
 	_request = HTTPRequest.new()
@@ -103,6 +104,7 @@ func configure(value: bool, endpoint: String, token: String) -> bool:
 		return false
 	if value==enabled and (not enabled or (endpoint==_endpoint and token==_token)):
 		return true
+	cancel_queue_clear()
 	_marker_draft = false
 	if enabled:
 		inactive()
@@ -282,6 +284,76 @@ func _queued(all_scopes := false, chronological := true) -> Array[String]:
 			return a<b if ages[a]==ages[b] else ages[a]<ages[b])
 	return list
 
+# Take a fixed snapshot. Freeze only new upload scheduling while the menu
+# waits for confirmation; the existing request can finish normally, and its
+# local file is never an eligible deletion even if the request later fails.
+func begin_queue_clear() -> Dictionary:
+	if not enabled or not _queue_clear_plan.is_empty() or _spool_is_link():
+		return {}
+	var scoped: Array[String] = []
+	var other := 0
+	var excluded := 0
+	var prefix := "chunk-"+_scope+"-"
+	for name in _queued(true,false):
+		if not name.begins_with(prefix):
+			other += 1
+		elif spool_directory.path_join(name)==_inflight_path:
+			excluded += 1
+		else:
+			scoped.append(name)
+	var held := ""
+	if not _held.is_empty() and _owned(_held_name):
+		if _held_name.begins_with(prefix):
+			held = _held_name
+		else:
+			other += 1
+	_queue_clear_plan = {
+		"scope":_scope,"directory":spool_directory,"names":scoped,"held":held,
+	}
+	return {"count":scoped.size()+int(not held.is_empty()),"other":other,"sending":excluded,
+		"paired":not _endpoint.is_empty()}
+
+func cancel_queue_clear() -> void:
+	_queue_clear_plan.clear()
+	_next_scan = 0
+
+func _spool_is_link() -> bool:
+	var parent := DirAccess.open(spool_directory.get_base_dir())
+	return parent!=null and parent.is_link(spool_directory.get_file())
+
+func confirm_queue_clear() -> Dictionary:
+	if _queue_clear_plan.is_empty():
+		return {"removed":0,"kept":0,"valid":false}
+	var plan := _queue_clear_plan.duplicate()
+	cancel_queue_clear()
+	if not enabled or plan.scope!=_scope or plan.directory!=spool_directory or _spool_is_link():
+		return {"removed":0,"kept":0,"valid":false}
+	var dir := DirAccess.open(spool_directory)
+	var removed := 0
+	var kept := 0
+	var prefix := "chunk-"+_scope+"-"
+	for name: String in plan.names:
+		var path := spool_directory.path_join(name)
+		if dir==null or not _owned(name) or not name.begins_with(prefix) or dir.is_link(name) \
+			or path==_inflight_path or not dir.file_exists(name) or dir.remove(name)!=OK:
+			kept += 1
+			continue
+		_local_retry_at.erase(name)
+		_server_retry_at.erase(name)
+		removed += 1
+	if not String(plan.held).is_empty():
+		if plan.held==_held_name and not _held.is_empty():
+			_held.clear()
+			_held_name = ""
+			removed += 1
+		else:
+			kept += 1
+	_count_queue(_queued(true,false))
+	if _held.is_empty():
+		_set_queue_block(QueueBlock.NONE)
+	_next_capacity_probe = 0
+	return {"removed":removed,"kept":kept,"valid":true}
+
 func _oldest(names: Array[String], ready_at := -1) -> String:
 	var oldest := ""
 	var oldest_at := 0
@@ -358,7 +430,7 @@ func _stage_held(names: Array[String]) -> int:
 
 func _process(_delta: float) -> void:
 	var now := Time.get_ticks_msec()
-	if not enabled or now<_next_scan:
+	if not enabled or not _queue_clear_plan.is_empty() or now<_next_scan:
 		return
 	_next_scan = now+1000
 	# At most one unsorted inventory per uploader tick. The HUD only reads
