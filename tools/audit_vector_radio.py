@@ -42,11 +42,10 @@ def make_catalog(source: Path) -> str:
     lines = [
         "extends RefCounted",
         "## Vector Velocity recordings from the existing, user-authorized game repository.",
-        "## Generated and audited by tools/audit_vector_radio.py. No audio in the game pack.",
+        "## Generated and audited by tools/audit_vector_radio.py; full tracks staged into each export.",
         "",
         f'const REVISION := "{SOURCE_REV}"',
-        'const SOURCE := "https://raw.githubusercontent.com/Unborne-Fetus/Cracked/"+REVISION+"/audio/levels/"',
-        'const MAX_BYTES := 13*1024*1024',
+        'const PACKAGED_DIRECTORY := "res://assets/bundled_vector_radio/"',
         "",
         "const TRACKS: Array[Array] = [",
     ]
@@ -55,8 +54,8 @@ def make_catalog(source: Path) -> str:
         lines.append(f'\t["{title}", "{artist}", "{name}", {size}, "{digest}"],')
     lines += [
         "]", "",
-        "static func track_url(index: int) -> String:",
-        "\treturn SOURCE + str(TRACKS[index][2]).uri_encode()", ""
+        "static func track_path(index: int) -> String:",
+        '\treturn PACKAGED_DIRECTORY + ("%02d.ogg" % index)', ""
     ]
     return "\n".join(lines)
 

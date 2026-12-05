@@ -30,6 +30,26 @@ jobs:
           version: 4.7.2
           use-dotnet: false
           include-templates: true
+      - name: Reuse the checked soundtrack encode
+        id: radio-cache
+        uses: actions/cache@v4
+        with:
+          path: assets/bundled_vector_radio
+          key: crackshot-radio-v1-${{ runner.os }}-${{ hashFiles('tools/stage_vector_radio.py', 'scripts/field_radio_catalog.gd') }}
+      - name: Stage all offline radio tracks
+        shell: bash
+        env:
+          HAVE_CACHED_BANK: ${{ steps.radio-cache.outputs.cache-hit }}
+        run: |
+          set -euo pipefail
+          if [[ "$HAVE_CACHED_BANK" == "true" ]] && python3 tools/stage_vector_radio.py --verify-staged; then
+            exit 0
+          fi
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y ffmpeg
+          fi
+          python3 tools/stage_vector_radio.py
       - name: Cross-export the Windows executable and test update metadata
         shell: bash
         run: |
@@ -41,6 +61,8 @@ jobs:
           godot --headless --path . --script res://tests/windows_updates.gd 2>&1 | tee build/windows/updater.log
           if grep -E 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' build/windows/*.log; then exit 1; fi
           grep -F 'CRACKSHOT WINDOWS UPDATES PASS' build/windows/updater.log
+          godot --headless --main-pack build/windows/Crackshot-Windows-x64.exe --fixed-fps 60 --script "$PWD/tests/field_radio.gd" 2>&1 | tee build/windows/offline-radio.log
+          grep -F "CRACKSHOT FIELD RADIO PASS" build/windows/offline-radio.log
           python3 tools/check_windows_delta.py build/windows/Crackshot-Windows-x64.exe 2>&1 | tee build/windows/delta.log
           grep -F 'CRACKSHOT WINDOWS DELTA PASS' build/windows/delta.log
       - name: Check PE and embedded game resources; package release files

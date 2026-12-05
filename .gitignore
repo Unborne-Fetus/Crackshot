@@ -4,3 +4,6 @@ build/
 
 # Generated Web land index. Rebuilt from the current world for each export.
 /generated/
+
+# Build inputs from the approved, pinned Vector Velocity masters.
+/assets/bundled_vector_radio/

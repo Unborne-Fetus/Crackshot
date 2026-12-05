@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 132 (v0.132.0)
+
+- All 22 full Vector Velocity recordings are included in the game files. The Radio works offline once the application or web game has loaded. Hold E (Tools on touch) to select Radio, then tap to listen. Only one compressed song is loaded into playback at a time; the game never retrieves audio from the internet.
+- Source builds can stage the soundtrack before importing Godot with `python3 tools/stage_vector_radio.py`. An existing pinned Vector Velocity checkout can be supplied with `--source /path/to/Cracked` for a fully local build.
+
 ## Field Test 131 (v0.131.0)
 
 - Meridian's actual Basin ridges load earlier through the Atrium windows. A localized bounce softens the hard North Ramp color transition without changing its nighttime palette. The Skyway has a continuous enclosed shell and supports anchored to the floating station. The entrance façade has deeper framing, vents, and ribs.

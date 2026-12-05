@@ -1,10 +1,9 @@
 extends RefCounted
 ## Vector Velocity recordings from the existing, user-authorized game repository.
-## Generated and audited by tools/audit_vector_radio.py. No audio in the game pack.
+## Generated and audited by tools/audit_vector_radio.py; full tracks staged into each export.
 
 const REVISION := "949ed6ea6d87ee4472a761496ed311498a81e5fc"
-const SOURCE := "https://raw.githubusercontent.com/Unborne-Fetus/Cracked/"+REVISION+"/audio/levels/"
-const MAX_BYTES := 13*1024*1024
+const PACKAGED_DIRECTORY := "res://assets/bundled_vector_radio/"
 
 const TRACKS: Array[Array] = [
 	["Viva Las Vegas", "Elvis Presley", "Viva_Las_Vegas.mp3", 3213908, "458c7a76146ce9a56569bbaeb4d8c0fb4cd29faff4e7c75edd2cbb843062cc9c"],
@@ -31,5 +30,5 @@ const TRACKS: Array[Array] = [
 	["YMCA", "Village People", "Y.M.C.A..mp3", 6081289, "891f770006fd61eb3541e51243b1bbfa0f1f86e9333f350d92645e5bfc48e795"],
 ]
 
-static func track_url(index: int) -> String:
-	return SOURCE + str(TRACKS[index][2]).uri_encode()
+static func track_path(index: int) -> String:
+	return PACKAGED_DIRECTORY + ("%02d.ogg" % index)
