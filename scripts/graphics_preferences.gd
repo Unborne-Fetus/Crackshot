@@ -2,7 +2,7 @@ extends RefCounted
 ## Only presentation settings, persisted independently from campaign data.
 const KEYS := [&"resolution",&"distance",&"shadows",&"mirrors",&"ground_foliage",&"edge_smoothing",&"camera_motion",&"frame_limit"]
 const DEFAULTS := {&"resolution":0,&"distance":0,&"shadows":0,&"mirrors":1,&"ground_foliage":0,&"edge_smoothing":0,&"camera_motion":1,&"frame_limit":0}
-const LIMITS := {&"resolution":4,&"distance":3,&"shadows":2,&"mirrors":1,&"ground_foliage":2,&"edge_smoothing":1,&"camera_motion":1,&"frame_limit":3}
+const LIMITS := {&"resolution":4,&"distance":3,&"shadows":2,&"mirrors":2,&"ground_foliage":2,&"edge_smoothing":1,&"camera_motion":1,&"frame_limit":3}
 const FRAME_LIMITS := [0,30,60,120]
 const SCALES := [1.0,.60,.75,.90,1.0]
 const PROFILE_NAMES := ["Automatic","Performance","Balanced","Detail","Custom"]

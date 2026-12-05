@@ -45,12 +45,33 @@ func _run() -> void:
 	game._tick_lift_hint(.3)
 	check(game.lift_hint.text.begins_with("X /"),"the approach shows the keyboard lift action")
 	tap(game,KEY_X)
-	await settle(65)
+	await settle(55)
 	check(base.racetrack_lift_in_transit() and bike.global_position.y>lower.y+.6,"X physically carries the player up")
+	var last_mix: float = game.arena.surface_portal_light_mix(bike.global_position,game.current_range)
+	var last_ambient: float = game.arena._atmosphere.ambient_light_energy
+	var max_mix_change := 0.0
+	var max_ambient_change := 0.0
+	var no_sky_flash := true
+	for frame in 180:
+		await settle(1)
+		game._sync_zone()
+		var mix: float = game.arena._applied_outdoor_mix
+		var ambient: float = game.arena._atmosphere.ambient_light_energy
+		max_mix_change = maxf(max_mix_change,absf(mix-last_mix))
+		max_ambient_change = maxf(max_ambient_change,absf(ambient-last_ambient))
+		last_mix = mix
+		last_ambient = ambient
+		no_sky_flash = no_sky_flash and game.arena._atmosphere.reflected_light_source==Environment.REFLECTION_SOURCE_DISABLED
+	check(max_mix_change<.017 and max_ambient_change<.015 and no_sky_flash,
+		"real occupied lift does not snap ambient or sky reflections as zone IDs change")
 	game._pause(false)
-	await settle(285)
+	await settle(120)
 	check(not bike.active and not base.racetrack_lift_in_transit(),"paused rider is not reactivated by the elevator")
 	check(bike.global_position.distance_to(upper)<.25,"rider arrives at the upper landing")
+	var protected: float = base.skyway_view_light_mix(bike.global_position)
+	var outside: float = base.skyway_view_light_mix(upper+Vector3(0,0,-5.1))
+	check(protected<1.0 and protected>.99 and outside>protected,
+		"upper threshold finishes matching daylight as the rider goes through the doorway")
 	check((Store.read(FILE).position as Vector3).y<lower.y+1.0,"mid-lift pause never writes a checkpoint in the shaft")
 	game.play_button.pressed.emit()
 	await settle(12)

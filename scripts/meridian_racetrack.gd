@@ -11,6 +11,7 @@ const UPPER := Vector3(LOWER.x,37.0,LOWER.z)
 const SHAFT_CLEARANCE := 2.53
 const PORTAL_WIDTH := 4.42
 const PORTAL_HEIGHT := 3.16
+const LIFT_VIEW_LIGHT_CEILING := .9994
 const HALF_STRAIGHT := 44.0
 const TURN := 60.0
 const HALF_LANE := 15.0
@@ -449,6 +450,15 @@ func _build_pit() -> void:
 	for side: float in [west,east]:
 		_box(self,"PitLaneRail",Vector3(side,y+0.53,(front+road_edge)*0.5),Vector3(.48,1.06,front-road_edge),_hull,true)
 		_box(self,"PitLaneGuide",Vector3(side,y+1.08,(front+road_edge)*0.5),Vector3(.3,.052,front-road_edge),_signal)
+		# A full-depth welded return links the open end of the race rail
+		# to each perpendicular pit rail. Do not insert rails across the
+		# inlet itself; the original vehicle lane remains the same width.
+		_box(self,"PitRailCornerSleeve",Vector3(side,y+.693,road_edge+.17),
+			Vector3(.60,1.386,.60),_hull,true)
+		_box(self,"PitRailCornerCap",Vector3(side,y+1.402,road_edge+.17),
+			Vector3(.49,.038,.49),_deck_panel)
+		_box(self,"PitRailCornerGuide",Vector3(side,y+1.098,road_edge+.474),
+			Vector3(.32,.053,.024),_signal)
 	_box(self,"ApronGuard",Vector3((east+west)*0.5,y+0.55,front),Vector3(east-west,1.10,.46),_hull,true)
 	_box(self,"FrontRailLight",Vector3((east+west)*0.5,y+1.11,front),Vector3(east-west,.04,.26),_signal)
 	_build_support_pack()
@@ -601,14 +611,32 @@ func _build_landing_portal(at: Vector3, cap_y: float) -> void:
 			Vector3(SHAFT_CLEARANCE*2.0,cap_y-at.y,.18),_deck_panel,true)
 	# Recess a compact station marker inside the mullions. It must not
 	# spill across the existing side window stakes on the Atrium level.
-	_box(header,"StationPlaque",Vector3(at.x,opening_top+.76,face+.118),Vector3(3.75,.55,.066),_hull)
+	_box(header,"StationPlaque",Vector3(at.x,opening_top+.77,face+.118),Vector3(4.22,.68,.066),_hull)
+	_box(header,"StationFloorPill",Vector3(at.x-1.53,opening_top+.77,face+.163),Vector3(.67,.48,.04),_deck_panel)
+	_box(header,"StationLabelDivider",Vector3(at.x-.98,opening_top+.77,face+.156),Vector3(.026,.43,.032),_signal)
 	for side: float in [-1.0,1.0]:
 		_box(header,"HeaderMullion",Vector3(at.x+side*2.36,opening_top+header_height*.5,face+.089),
 			Vector3(.15,header_height-.16,.14),_hull)
-		_box(header,"StationPlaquePin",Vector3(at.x+side*1.78,opening_top+.76,face+.164),
-			Vector3(.055,.31,.027),_signal)
-	var label := "02  /  SKYWAY   ↑" if at==LOWER else "01  /  ATRIUM   ↓"
-	_label(header,label,Vector3(at.x,opening_top+.76,face+.166),.0092,Color("#acf9ee"))
+	_landing_word(header,"FloorNumber","02" if at==LOWER else "01",Vector3(at.x-1.53,opening_top+.77,face+.192),42,.0089,Color("#bcf9f4"))
+	_landing_word(header,"Destination","SKYWAY" if at==LOWER else "ATRIUM",Vector3(at.x+.12,opening_top+.77,face+.179),52,.0092,Color("#e4f3f7"))
+	# Shape, rather than a font-dependent glyph, so the outline never
+	# protrudes or falls back to an unrelated font on Web/mobile.
+	var arrow := Node3D.new()
+	arrow.name = "LandingDirection"
+	arrow.position = Vector3(at.x+1.61,opening_top+.77,face+.176)
+	arrow.rotation.z = 0.0 if at==LOWER else PI
+	header.add_child(arrow)
+	_box(arrow,"ArrowStem",Vector3(0,-.036,0),Vector3(.039,.23,.033),_signal)
+	for side: float in [-1.0,1.0]:
+		_box(arrow,"ArrowWing",Vector3(side*.055,.074,0),Vector3(.035,.14,.033),_signal)
+		(arrow.get_child(-1) as Node3D).rotation.z = side*PI*.25
+
+func _landing_word(header: Node3D, key: String, copy: String, at: Vector3, size: int, pitch: float, color: Color) -> void:
+	_label(header,copy,at,pitch,color)
+	var legend := header.get_child(-1) as Label3D
+	legend.name = key
+	legend.font_size = size
+	legend.outline_size = 3
 
 func _build_shaft_shell() -> void:
 	var shaft := Node3D.new()
@@ -650,6 +678,23 @@ func _set_cabin_closed(closure: float) -> void:
 		# Retract into the jamb without exceeding the original car footprint.
 		var side := -1.0 if i==0 else 1.0
 		panel.position.x = side*(2.134-1.067*closure)
+
+func view_light_mix(world_position: Vector3) -> float:
+	if not is_instance_valid(_lift):
+		return -1.0
+	var feet := to_local(world_position)
+	var into_car := feet-_lift.position
+	if absf(into_car.x)>LIFT_HALF_WIDTH or absf(into_car.y)>1.02 or into_car.z < -LIFT_HALF_WIDTH:
+		return -1.0
+	var rise := smoothstep(LOWER.y+.5,UPPER.y-.45,_lift.position.y)
+	# Leave sky reflections off while they would be observed reflecting the
+	# shaft on the player's gun. Near the upper landing, reach normal
+	# outdoor lighting past the doorway instead of during the moving ride.
+	if into_car.z<=2.27:
+		return LIFT_VIEW_LIGHT_CEILING*rise
+	if not in_transit() and _lift.position.is_equal_approx(UPPER) and into_car.z<5.2:
+		return lerpf(LIFT_VIEW_LIGHT_CEILING,1.0,smoothstep(2.27,5.2,into_car.z))
+	return -1.0
 
 func contains_world(world_position: Vector3) -> bool:
 	var at := to_local(world_position)

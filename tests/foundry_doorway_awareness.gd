@@ -2,6 +2,7 @@ extends SceneTree
 
 const GAME := preload("res://main.tscn")
 const Arena := preload("res://scripts/arena.gd")
+const Awareness := preload("res://scripts/combat_awareness.gd")
 var failures := 0
 
 func _initialize() -> void:
@@ -52,6 +53,12 @@ func _run() -> void:
 	_check(shutter.position.y - closed_height < 0.50,"closed-door shot precedes aperture clearance")
 	_check(_ready_shot(game,3),"rifle fires at the closed shutter")
 	_check(_responsive_foundry(arena) == 0,"shutter blocks the shot report while it is closed to the recipient ray")
+	var blocked_target: CharacterBody3D = arena.enemies[0]
+	Awareness.report_injury(blocked_target,blocked_target.global_position+Vector3.UP*1.3)
+	_check(arena.enemies.all(func(bot): return not bot.active),
+		"impact messages from beyond the closed leaf cannot start dormant Foundry dummies")
+	for bot in arena.enemies:
+		bot.reset_enemy()
 	await _ticks(48)
 	# The report is just past the physical leaf but still in the Plates zone.
 	# Aim high enough to miss the dummies so only the shot report can react.
@@ -74,6 +81,47 @@ func _run() -> void:
 	_check(arena.enemies.all(func(bot): return bot.health == bot.max_health),"real loud shot wakes dummies without hitting them")
 	await _ticks(3)
 	_check(_responsive_foundry(arena) > 0,"doorway listeners stay active long enough to investigate")
+	# Replaying the second report: look through an open shutter from the
+	# Hall side and fire Gridline at a dummy without moving into Foundry.
+	arena.set_ai_active(false)
+	for bot in arena.enemies:
+		bot.reset_enemy()
+	arena.set_ai_active(true)
+	player.relocate_player(Vector3(-97.82,96.95,-5283.42))
+	await _ticks(34)
+	var target: CharacterBody3D
+	for bot in arena.enemies:
+		var aim: Vector3 = bot.global_position + Vector3.UP * 1.30
+		var shot_query := PhysicsRayQueryParameters3D.create(player.camera.global_position,aim,3,[player.get_rid()])
+		var hit := arena.get_world_3d().direct_space_state.intersect_ray(shot_query)
+		if hit.get("collider") == bot:
+			target = bot
+			break
+	_check(is_instance_valid(target),"second report can directly hit a real Foundry dummy")
+	if is_instance_valid(target):
+		game.arsenal.aiming = true
+		game.arsenal._rng.seed = 107
+		for i in 6:
+			player.camera.look_at(target.global_position + Vector3.UP * 1.30)
+			_check(_ready_shot(game,1),"actual automatic fires into Foundry from the marked Hall coordinates")
+			if target.health < target.max_health:
+				break
+		_check(target.health<target.max_health,"actual Gridline hits the real marked-room target")
+		var active_scatter := 0
+		var dormant_scatter := 0
+		for bot in arena.enemies:
+			if bot._reaction == bot.Reaction.SCATTER and bot.has_combat_reaction():
+				if bot.active:
+					active_scatter += 1
+				else:
+					dormant_scatter += 1
+		print("Marked Gridline hit on ",target.name,": active scatter=",active_scatter,", dormant scatter=",dormant_scatter)
+		_check(active_scatter >= 3 and dormant_scatter > 0,
+			"a clear loud hit wakes nearby witnesses, not every dormant dummy with a distant injury cue")
+		await _ticks(4)
+		_check(arena.enemies.any(func(bot): return bot.active and bot._gesture_time > 0.0)
+			and arena.enemies.any(func(bot): return not bot.active and bot._gesture_time == 0.0),
+			"armed witnesses actually animate while distant dormant actors remain still")
 	player.relocate_player(arena._deck_origin + Vector3(-57.0,0.1,0))
 	await _ticks(4)
 	_check(_responsive_foundry(arena) == 0,"leaving the doorway puts the Foundry outside its activation region again")

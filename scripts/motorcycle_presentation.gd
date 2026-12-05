@@ -19,6 +19,10 @@ const MIRROR_CAPTURE_FOV := 116.0
 const MIRROR_LOCAL_OFFSET := Vector3(0,1.52,.57)
 const MIRROR_SIDE_OFFSET := .246
 const MIRROR_SIZE := Vector2i(248,84)
+const DESKTOP_MIRROR_SIZE := Vector2i(320,108)
+const DESKTOP_MIRROR_MIN_INTERVAL := .110
+const DESKTOP_MIRROR_IDLE_INTERVAL := .32
+const DESKTOP_MIRROR_BLEND := .040
 const MIRROR_GLASS := preload("res://shaders/motorcycle_mirror.gdshader")
 const PYRITE := preload("res://shaders/motorcycle_pyrite.gdshader")
 const CHASSIS_FINISH := preload("res://shaders/motorcycle_body_finish.gdshader")
@@ -38,6 +42,10 @@ var _last_mph := -1
 var _mirrors: Array[MeshInstance3D] = []
 var _rear_view: SubViewport
 var _rear_camera: Camera3D
+var _rear_spare: SubViewport
+var _rear_spare_camera: Camera3D
+var _rear_previous_pose := Transform3D.IDENTITY
+var _rear_blend_remaining := 0.0
 var _mirror_countdown := 0.0
 var _mirror_request_age := INF
 var _view_live := false
@@ -46,6 +54,7 @@ var _mirror_last_heading := Vector3.ZERO
 var _mirror_capture := Transform3D.IDENTITY
 var _mirror_parent_world: World3D
 var _mirrors_enabled := true
+var _high_mirrors := false
 var _headlamp: SpotLight3D
 var _rider_wrists: Array[Node3D] = []
 var _rider_forearms: Array[Node3D] = []
@@ -656,40 +665,68 @@ func _mark_bike_visuals(branch: Node) -> void:
 	for child: Node in branch.get_children():
 		_mark_bike_visuals(child)
 
+func _mirror_uses_web_budget() -> bool:
+	return OS.has_feature("web")
+
 func _setup_rear_view() -> void:
 	if is_instance_valid(_rear_view):
 		return
-	# Both mirrors sample one small target. Share the resolved world of
-	# the actual cockpit (including an inherited viewport world).
-	_rear_view = SubViewport.new()
-	_rear_view.name = "RearViewFeed"
-	_rear_view.size = MIRROR_SIZE
-	_rear_view.own_world_3d = false
-	_rear_view.disable_3d = false
-	_rear_view.transparent_bg = false
-	_rear_view.render_target_clear_mode = SubViewport.CLEAR_MODE_ALWAYS
-	_rear_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
-	_rear_view.positional_shadow_atlas_size = 0
-	add_child(_rear_view)
+	# Only one scene pass per request, shared by both mirrors. The desktop
+	# standby retains the last image for handoff and never renders alongside
+	# the active target. Web keeps the original single low-cost texture.
+	var sharp := _high_mirrors and not _mirror_uses_web_budget()
+	_rear_view = _new_rear_target("RearViewFeed",DESKTOP_MIRROR_SIZE if sharp else MIRROR_SIZE)
+	_rear_camera = _rear_view.get_camera_3d()
+	if sharp:
+		_rear_spare = _new_rear_target("RearViewStandby",DESKTOP_MIRROR_SIZE)
+		_rear_spare_camera = _rear_spare.get_camera_3d()
 	_share_rear_world()
-	_rear_camera = Camera3D.new()
-	_rear_camera.name = "RearViewCamera"
-	_rear_camera.keep_aspect = Camera3D.KEEP_WIDTH
-	_rear_camera.fov = MIRROR_CAPTURE_FOV
-	_rear_camera.near = .16
-	_rear_camera.far = 156.0
-	_rear_camera.set_cull_mask_value(MOTION_LAYER,false)
-	_rear_view.add_child(_rear_camera)
-	_rear_camera.make_current()
-	for face: MeshInstance3D in _mirrors:
-		(face.material_override as ShaderMaterial).set_shader_parameter(&"rear_view",_rear_view.get_texture())
+	_bind_rear_glass()
+
+func _new_rear_target(label: String,size_: Vector2i) -> SubViewport:
+	var target := SubViewport.new()
+	target.name = label
+	target.size = size_
+	target.render_target_clear_mode = SubViewport.CLEAR_MODE_ALWAYS
+	target.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	target.positional_shadow_atlas_size = 0
+	add_child(target)
+	var camera := Camera3D.new()
+	camera.name = "RearViewCamera"
+	camera.keep_aspect = Camera3D.KEEP_WIDTH
+	camera.fov = MIRROR_CAPTURE_FOV
+	camera.near = .16
+	camera.far = 156.0
+	camera.set_cull_mask_value(MOTION_LAYER,false)
+	target.add_child(camera)
+	camera.make_current()
+	return target
 
 func _share_rear_world() -> void:
 	var live_world := get_world_3d()
 	if is_instance_valid(live_world) and _mirror_parent_world != live_world:
 		_mirror_parent_world = live_world
 		_rear_view.world_3d = live_world
-		_mirror_countdown = 0.0
+		if is_instance_valid(_rear_spare):
+			_rear_spare.world_3d = live_world
+		_idle_rear_view()
+
+func _bind_rear_glass() -> void:
+	for face: MeshInstance3D in _mirrors:
+		var glass := face.material_override as ShaderMaterial
+		glass.set_shader_parameter(&"rear_view",_rear_view.get_texture())
+		if is_instance_valid(_rear_spare):
+			glass.set_shader_parameter(&"previous_view",_rear_spare.get_texture())
+
+func _swap_rear_targets() -> void:
+	_rear_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	var saved_view := _rear_view
+	var saved_camera := _rear_camera
+	_rear_view = _rear_spare
+	_rear_camera = _rear_spare_camera
+	_rear_spare = saved_view
+	_rear_spare_camera = saved_camera
+	_bind_rear_glass()
 
 func _enable_glass(enabled: bool) -> void:
 	if _view_live == enabled:
@@ -703,14 +740,32 @@ func _idle_rear_view() -> void:
 	_mirror_countdown = 0.0
 	_mirror_request_age = INF
 	_mirror_last_position = Vector3.INF
+	_rear_blend_remaining = 0.0
 	if is_instance_valid(_rear_view):
 		_rear_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	if is_instance_valid(_rear_spare):
+		_rear_spare.render_target_update_mode = SubViewport.UPDATE_DISABLED
 
 func set_mirrors_enabled(enabled: bool) -> void:
 	if enabled == _mirrors_enabled:
 		return
 	_mirrors_enabled = enabled
 	_idle_rear_view()
+
+func set_mirror_quality(value: int) -> void:
+	var sharp := value==2 and not _mirror_uses_web_budget()
+	if sharp!=_high_mirrors:
+		_high_mirrors = sharp
+		_idle_rear_view()
+		for target: SubViewport in [_rear_view,_rear_spare]:
+			if is_instance_valid(target):
+				target.queue_free()
+		_rear_view = null
+		_rear_camera = null
+		_rear_spare = null
+		_rear_spare_camera = null
+		_mirror_parent_world = null
+	set_mirrors_enabled(value!=0)
 
 func _tick_mirrors(delta: float,enabled: bool) -> void:
 	if not enabled or not _mirrors_enabled:
@@ -721,13 +776,16 @@ func _tick_mirrors(delta: float,enabled: bool) -> void:
 	_share_rear_world()
 	# Request no more than a small fixed number of rear passes. Statically
 	# refresh to reflect world motion as well as promoting refresh on turns.
+	var web := _mirror_uses_web_budget()
+	var sharp := _high_mirrors and not web
 	_mirror_request_age += delta
 	_mirror_countdown -= delta
+	_rear_blend_remaining = maxf(0.0,_rear_blend_remaining-delta)
 	var at := to_global(MIRROR_LOCAL_OFFSET)
 	var rear := Vector3(global_basis.z.x,0.0,global_basis.z.z).normalized()
 	var shifted := at.distance_squared_to(_mirror_last_position)>5.6
 	var turned := rear.dot(_mirror_last_heading)<.998
-	var floor_interval := .090 if OS.has_feature("web") else .065
+	var floor_interval := DESKTOP_MIRROR_MIN_INTERVAL if sharp else (.090 if web else .065)
 	# Use chassis heading, not freelook. Between captures the glass
 	# projects the current view rays into the last image instead of
 	# displaying a frozen frame until the next full scene pass.
@@ -735,7 +793,13 @@ func _tick_mirrors(delta: float,enabled: bool) -> void:
 	if _mirror_countdown>0.0 and (_mirror_request_age<floor_interval or not (shifted or turned)):
 		_project_rear_view(current)
 		return
-	_mirror_countdown = MIRROR_INTERVAL
+	# On a badly delayed frame the two pictures are already far apart:
+	# favor the fresh view rather than extend a stale image by another frame.
+	if sharp and _view_live:
+		_rear_previous_pose = _mirror_capture
+		_swap_rear_targets()
+		_rear_blend_remaining = DESKTOP_MIRROR_BLEND if delta<=DESKTOP_MIRROR_BLEND else 0.0
+	_mirror_countdown = DESKTOP_MIRROR_IDLE_INTERVAL if sharp else MIRROR_INTERVAL
 	_mirror_request_age = 0.0
 	_mirror_last_position = at
 	_mirror_last_heading = rear
@@ -748,11 +812,18 @@ func _tick_mirrors(delta: float,enabled: bool) -> void:
 func _project_rear_view(current: Transform3D) -> void:
 	var to_capture := _mirror_capture.affine_inverse()*current
 	var up := Vector3(current.basis.x.y,current.basis.y.y,current.basis.z.y)
+	var old_weight := _rear_blend_remaining/DESKTOP_MIRROR_BLEND
+	var old_transform := _rear_previous_pose.affine_inverse()*current if old_weight>0.0 else Transform3D.IDENTITY
 	for face: MeshInstance3D in _mirrors:
 		var glass := face.material_override as ShaderMaterial
 		glass.set_shader_parameter(&"ray_to_capture",to_capture.basis)
 		glass.set_shader_parameter(&"origin_to_capture",to_capture.origin)
 		glass.set_shader_parameter(&"world_up_ray",up)
+		if is_instance_valid(_rear_spare):
+			glass.set_shader_parameter(&"previous_weight",old_weight)
+			if old_weight>0.0:
+				glass.set_shader_parameter(&"previous_basis",old_transform.basis)
+				glass.set_shader_parameter(&"previous_origin",old_transform.origin)
 
 func _gloved_grip(parent: Node3D,side: float,paint: Material,pad: Material) -> Node3D:
 	var palm := _joint(parent,"RiderGlove",Vector3(0,.034,.008))

@@ -10,17 +10,15 @@ const Bike := preload("res://scripts/motorcycle_presentation.gd")
 const DECK_Y := 9.0
 const BED_X := -19.0
 const ARMORY_X := -10.2
+const ARMORY_Y := 9.65
 const ARMORY_Z := 19.43
 const BIKE_X := 8.2
 const LOCKER_X := 19.1
 const WALL_Z := 14.6
 const GEAR := [
-	[&"minigun","MINIGUN"],[&"rocket","ROCKET KIT"],[&"grapple","GRAPPLE"],
-	[&"impulse","IMPULSE"],[&"glider","GLIDER"],[&"aegis","AEGIS"],
-	[&"trailblazer","TRAILBLAZER"],[&"overdrive","OVERDRIVE"],
-	[&"medweave","MEDWEAVE"],[&"phase","PHASE"]
+	&"minigun",&"rocket",&"grapple",&"impulse",&"glider",
+	&"aegis",&"trailblazer",&"overdrive",&"medweave",&"phase"
 ]
-const INK := Color("#b8cabd")
 const WARM := Color("#f1b677")
 var _frame: Material
 var _metal: Material
@@ -32,7 +30,6 @@ var _accent: Material
 var _inlays: Material
 var _rack: StaticBody3D
 var _park: Node3D
-var _bike_marker: Label3D
 var _bike: Node3D
 var _slots: Dictionary = {}
 var _static: Array[MeshInstance3D] = []
@@ -80,14 +77,8 @@ func sync_rewards(rewards: Dictionary) -> void:
 			collision.collision_layer = 0
 		_bike.queue_free()
 		_bike = null
-	_bike_marker.text = "MOTORCYCLE   /   DOCKED" if earned else "MOTORCYCLE   /   BERTH EMPTY"
-	_bike_marker.modulate = WARM if earned else INK
 	for id: StringName in _slots:
-		var item: Dictionary = _slots[id]
-		var ready := bool(rewards.get(id,false))
-		item.display.visible = ready
-		item.status.text = "ON DISPLAY" if ready else "RESERVED"
-		item.status.modulate = WARM if ready else INK
+		_slots[id].display.visible = bool(rewards.get(id,false))
 
 func _build_bunk() -> void:
 	var p := Vector3(BED_X,DECK_Y,WALL_Z)
@@ -111,41 +102,54 @@ func can_rest(world_point: Vector3) -> bool:
 	return _built and absf(p.y)<.62 and absf(p.x)<2.10 and p.z>-2.64 and p.z<1.20
 
 func _build_armory() -> void:
-	var p := Vector3(ARMORY_X,DECK_Y,ARMORY_Z)
+	var p := Vector3(ARMORY_X,ARMORY_Y,ARMORY_Z)
 	var wall := _zone("Armory",p)
-	# Anchor the case to the Atrium wall without taking up the walkway.
-	# The open presentation uses the same four models/calibration as play.
+	# Match the previous case envelope and collision footprint: two recessed
+	# rows share one support backing, clear of the walkway and the window.
 	_part(wall,"WallBacking",Vector3(0,1.04,.12),Vector3(6.34,1.88,.23),_frame,.07)
-	_part(wall,"ServiceHeader",Vector3(0,1.93,-.13),Vector3(6.36,.16,.43),_metal,.033)
+	for y: float in [.27,1.06,1.93]:
+		_part(wall,"CaseEdge",Vector3(0,y,-.13),Vector3(6.36,.105,.43),_metal,.033)
 	var artist := WeaponModels.new()
 	for i in Arsenal.WEAPONS.size():
 		var x := (float(i)-1.5)*1.54
-		var slot := _zone("WeaponBay%d"%i,Vector3(x,1.20,0),wall)
-		_part(slot,"InsetPanel",Vector3(0,0,-.005),Vector3(1.46,.95,.10),_glass,.058)
-		_part(slot,"SupportShelf",Vector3(0,-.49,-.22),Vector3(1.49,.12,.48),_metal,.025)
-		_part(slot,"LabelRail",Vector3(0,-.61,-.37),Vector3(1.49,.15,.072),_frame,.024)
-		for hook: float in [-.37,.37]:
-			_part(slot,"Mount",Vector3(hook,-.14,-.19),Vector3(.075,.20,.26),_accent,.018)
-		var spec: Dictionary = Arsenal.WEAPONS[i]
-		var rig: Dictionary = artist.build(i,spec.name,spec.accent)
-		var model: Node3D = rig.model
-		model.rotation.y = PI*.5
-		model.position = Vector3([.34,.24,.09,.42][i],.03,-.259)
-		model.scale *= 1.12
-		# All orientation/render adjustments stay on the display copy.
-		slot.add_child(model)
-		rig.firing.hide()
-		rig.offhand.hide()
-		if i==1:
-			Gridline.apply(rig)
-			Opalite.new().install(rig)
-		var geometry := _bake_display_geometry(model,slot,i)
-		geometry.visibility_range_end = 47.0
-		_label(slot,String(spec.name).to_upper(),Vector3(0,-.61,-.409),.0041,INK)
-	_label(wall,"MERIDIAN   /   ARMORY",Vector3(0,2.23,-.31),.009,WARM)
+		var issued := _zone("WeaponBay%d"%i,Vector3(x,.66,0),wall)
+		var super_bay := _zone("SuperBay%d"%i,Vector3(x,1.48,0),wall)
+		_build_weapon_display(issued,artist,i,false)
+		_build_weapon_display(super_bay,artist,i,true)
 	_solid(p+Vector3(0,1.02,-.09),Vector3(6.34,1.94,.66))
 
-func _bake_display_geometry(model: Node3D, slot: Node3D, index: int) -> MeshInstance3D:
+func _build_weapon_display(slot: Node3D,artist: RefCounted,index: int,enhanced: bool) -> void:
+	_part(slot,"InsetPanel",Vector3(0,0,-.005),Vector3(1.46,.70,.10),_glass,.052)
+	var spec: Dictionary = Arsenal.WEAPONS[index]
+	var rig: Dictionary = artist.build(index,spec.name,spec.accent)
+	var model: Node3D = rig.model
+	slot.add_child(model)
+	if index==1:
+		Gridline.apply(rig)
+		Opalite.new().install(rig)
+	if enhanced:
+		artist.apply_form(rig,1.0,0.0)
+		if index==2:
+			# Orient the genuine second Super sidearm alongside the first,
+			# not behind it as it would be in a side-on first-person pose.
+			rig.secondary.position = Vector3(.018,.13,.32)
+			rig.secondary.rotation = Vector3(0,.07,.10)
+	# The first-person form solver sets the root transform. Replace that
+	# pose only after applying the kit so every display is a side profile.
+	model.rotation = Vector3(0,PI*.5,0)
+	model.position = Vector3.ZERO
+	model.scale = Vector3.ONE
+	rig.firing.hide()
+	rig.offhand.hide()
+	var display_name := ("SuperModel%d" if enhanced else "IssuedModel%d") % index
+	var geometry := _bake_display_geometry(model,slot,display_name)
+	var bounds := geometry.mesh.get_aabb()
+	var fit := minf(1.12,minf(1.38/bounds.size.x,.62/bounds.size.y))
+	geometry.scale = Vector3.ONE*fit
+	geometry.position = Vector3(-bounds.get_center().x*fit,-bounds.get_center().y*fit,-.085-bounds.end.z*fit)
+	geometry.visibility_range_end = 47.0
+
+func _bake_display_geometry(model: Node3D, slot: Node3D, display_name: String) -> MeshInstance3D:
 	var batches: Dictionary = {}
 	var inverse := slot.global_transform.affine_inverse()
 	for part: MeshInstance3D in model.find_children("*","MeshInstance3D",true,false):
@@ -164,7 +168,7 @@ func _bake_display_geometry(model: Node3D, slot: Node3D, index: int) -> MeshInst
 	for layer: SurfaceTool in batches.values():
 		layer.commit(merged)
 	var display := MeshInstance3D.new()
-	display.name = "IssuedModel%d"%index
+	display.name = display_name
 	display.mesh = merged
 	display.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	slot.add_child(display)
@@ -181,8 +185,6 @@ func _build_bike_berth() -> void:
 		_part(_park,"BerthStripes",Vector3(0,.237,z),Vector3(4.26,.022,.07),_accent,.009)
 		for i in 7:
 			_part(_park,"TieDown",Vector3(-1.95+float(i)*.65,.247,z),Vector3(.12,.026,.105),_metal,.012)
-	_part(_park,"Identifier",Vector3(0,.86,1.02),Vector3(3.57,.37,.14),_frame,.035)
-	_bike_marker = _label(_park,"MOTORCYCLE   /   BERTH EMPTY",Vector3(0,.89,.934),.006,INK)
 	_solid(p+Vector3(0,.11,0),Vector3(4.72,.22,2.12))
 
 func _build_parked_collision(bike: Node3D) -> void:
@@ -209,23 +211,17 @@ func _build_gear_wall() -> void:
 	var wall := _zone("GearDisplay",p)
 	_part(wall,"Frame",Vector3(0,1.08,0),Vector3(6.88,2.14,.82),_frame,.12)
 	_part(wall,"Header",Vector3(0,2.12,-.41),Vector3(6.92,.19,.09),_accent,.03)
-	_label(wall,"EARNED   /   FIELD GEAR",Vector3(0,2.49,-.48),.008,WARM)
 	for i in GEAR.size():
 		var px := (float(i%5)-2.0)*1.31
 		var py := 1.53-float(floori(float(i)/5.0))*.86
-		var layout: Array = GEAR[i]
-		var holder := _zone(String(layout[0]).capitalize()+"Display",Vector3(px,py,0),wall)
+		var id: StringName = GEAR[i]
+		var holder := _zone(String(id).capitalize()+"Display",Vector3(px,py,0),wall)
 		_part(holder,"CaseSeat",Vector3(0,0,-.429),Vector3(1.18,.68,.12),_glass,.048)
-		_part(holder,"Nameplate",Vector3(0,-.31,-.507),Vector3(1.11,.155,.029),_metal,.014)
-		_label(holder,layout[1],Vector3(0,-.286,-.532),.0035,Color("#e9f0e5"))
-		var status := _label(holder,"RESERVED",Vector3(0,.230,-.511),.0029,INK)
-		_part(holder,"UpperHook",Vector3(-.27,.095,-.508),Vector3(.07,.082,.075),_metal,.018)
-		_part(holder,"LowerHook",Vector3(.27,-.122,-.508),Vector3(.07,.082,.075),_metal,.018)
 		var item := _zone("EarnedItem",Vector3(0,-.028,-.54),holder)
 		item.rotation.z = -.36
 		_build_token(item,i)
 		item.hide()
-		_slots[layout[0]]={"display":item,"status":status}
+		_slots[id]={"display":item}
 	_solid(p+Vector3(0,1.07,-.055),Vector3(6.88,2.14,.93))
 
 func _build_token(parent: Node3D,index: int) -> void:

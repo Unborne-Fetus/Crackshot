@@ -124,6 +124,7 @@ var _regen_wait := 0.0
 var _melee_invulnerable := false
 var camera: Camera3D
 var aim_fov: float = 0.0
+var observation_fov := false
 var movement_state := "READY"
 var is_sprinting := false
 var is_sliding := false
@@ -388,7 +389,7 @@ func _apply_mouse_motion(event: InputEventMouseMotion, guard_web_capture: bool =
 	if guard_web_capture and (absf(motion.x) >= WEB_CAPTURE_MAX_DELTA.x or absf(motion.y) >= WEB_CAPTURE_MAX_DELTA.y):
 		return
 	var focal_scale := tan(deg_to_rad(camera.fov * 0.5)) / tan(deg_to_rad(base_fov * 0.5))
-	var sensitivity := look_sensitivity * clampf(focal_scale, 0.04, 1.0)
+	var sensitivity := look_sensitivity * clampf(focal_scale, 0.018 if observation_fov else 0.04, 1.0)
 	var angles := motion * sensitivity
 	if guard_web_capture:
 		# Browsers may deliver several normal pointer-lock packets together.
@@ -1336,7 +1337,9 @@ func _update_camera(delta: float) -> void:
 			next_eye_y = maxf(EYE_LOW, ceiling_point.y - global_position.y - VIEW_CLEARANCE)
 			_hold_camera_below_ceiling = true
 	_head.position.y = next_eye_y
-	var target_fov := clampf(aim_fov, 2.0, base_fov) if aim_fov > 0.0 else base_fov
+	# The observation lens can reach below the ordinary weapon FOV floor.
+	var min_fov := 1.0 if observation_fov else 2.0
+	var target_fov := clampf(aim_fov, min_fov, base_fov) if aim_fov > 0.0 else base_fov
 	if animated_view:
 		target_fov += inverse_lerp(WALK_SPEED, SLIDE_ENTRY_SPEED, clampf(planar_speed, WALK_SPEED, SLIDE_ENTRY_SPEED)) * MAX_SPEED_FOV
 	_camera_roll_target = deg_to_rad(1.5) if is_sliding and animated_view else 0.0
@@ -1575,6 +1578,7 @@ func reset_player(at: Vector3) -> void:
 		_step_audio.stop()
 	_sprint_recovery = 0.0
 	aim_fov = 0.0
+	observation_fov = false
 	is_sliding = false
 	is_sprinting = false
 	is_crouched = false

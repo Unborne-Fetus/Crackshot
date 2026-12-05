@@ -16,6 +16,14 @@ func ray(base: Node3D,start: Vector3,end: Vector3) -> Dictionary:
 	return base.get_world_3d().direct_space_state.intersect_ray(
 		PhysicsRayQueryParameters3D.create(base.to_global(start),base.to_global(end),1))
 
+func distinct_geometry(issued: Mesh,super_mesh: Mesh) -> bool:
+	if issued.get_surface_count()!=super_mesh.get_surface_count():
+		return true
+	for surface in issued.get_surface_count():
+		if issued.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]!=super_mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]:
+			return true
+	return false
+
 func _run() -> void:
 	var base:=Base.new()
 	base.position=Vector3(19,3,-17)
@@ -43,10 +51,30 @@ func _run() -> void:
 		"bed and armory match their fitted physical footprint")
 	var armory := rooms.get_node("Armory") as Node3D
 	check(armory.position.z>19.3,"armory sits against the Atrium wall, not on the walking path")
+	for zone: String in ["Armory","GearDisplay","MotorcycleBerth"]:
+		check(rooms.get_node(zone).find_children("*","Label3D",true,false).is_empty(),
+			"%s contains no display lettering"%zone)
+	check(armory.find_children("*", "MeshInstance3D",true,false).size()==8,
+		"armory contains exactly four issued and four Super meshes")
 	for slot in 4:
-		var display := armory.get_node("WeaponBay%d/IssuedModel%d"%[slot,slot]) as MeshInstance3D
-		check(display.mesh.get_surface_count()>=3 and display.mesh.get_aabb().size.x>.22 and display.visibility_range_end<50.0,
-			"issued weapon %d is genuine, baked and distance bounded"%slot)
+		var issued := armory.get_node("WeaponBay%d/IssuedModel%d"%[slot,slot]) as MeshInstance3D
+		var super_model := armory.get_node("SuperBay%d/SuperModel%d"%[slot,slot]) as MeshInstance3D
+		for display in [issued,super_model]:
+			var bounds: AABB = display.transform * display.mesh.get_aabb()
+			check(display.mesh.get_surface_count()>=3 and bounds.size.x>.30 and display.visibility_range_end<50.0,
+				"%s is genuine, baked and distance bounded"%display.name)
+			check(bounds.position.y>=-.35 and bounds.end.y<=.35 and bounds.end.z<-.07
+				and bounds.position.x>=-.72 and bounds.end.x<=.72,
+				"%s is framed within its row and wholly in front of its inset: %s"%[display.name,bounds])
+		check(distinct_geometry(issued.mesh,super_model.mesh),
+			"Super %d is geometrically distinct from its issued variant"%slot)
+		var issued_low := (issued.transform * issued.mesh.get_aabb()).position.y
+		check(ray(base,Vector3(Q.ARMORY_X,10.53,12.35),
+			Vector3(Q.ARMORY_X+(float(slot)-1.5)*1.54,Q.ARMORY_Y+.66+issued_low,Q.ARMORY_Z-.48)).is_empty(),
+			"issued row %d remains fully above furniture from the main aisle"%slot)
+		check(ray(base,Vector3(Q.ARMORY_X+(float(slot)-1.5)*1.54,10.8,17.7),
+			Vector3(Q.ARMORY_X+(float(slot)-1.5)*1.54,10.8,18.95)).is_empty(),
+			"approach to display column %d has no blocking wall or furniture"%slot)
 	base.set_earned_gear_on_display({&"motorcycle":true,&"grapple":true,&"glider":false})
 	await process_frame
 	var bike: Node3D = rooms._bike
@@ -59,7 +87,7 @@ func _run() -> void:
 		"earned display has a physical silhouette rather than walking through the engine")
 	check(ray(base,Vector3(Q.BIKE_X,10.8,Q.WALL_Z-1.4),Vector3(Q.BIKE_X,10.8,Q.WALL_Z+.4)).is_empty(),
 		"collision does not extend into empty air over the parked bike")
-	check(is_equal_approx(rooms._slots[&"grapple"].display.rotation.z,-.36),"gear hangs diagonally from its rack fittings")
+	check(is_equal_approx(rooms._slots[&"grapple"].display.rotation.z,-.36),"gear keeps its diagonal orientation without brackets")
 	check(bike.find_children("*","SubViewport",true,false).is_empty()
 		and bike.find_children("*","AudioStreamPlayer",true,false).is_empty()
 		and bike.find_children("*Rider*","MeshInstance3D",true,false).all(func(n): return n.name==&"RiderSaddle"),
@@ -73,5 +101,5 @@ func _run() -> void:
 	check(not is_instance_valid(rooms._bike) and not rooms._slots[&"grapple"].display.visible,
 		"clearing flags empties the stand")
 	if failed==0:
-		print("CRACKSHOT MERIDIAN QUARTERS PASS: bed, safe lanes, armory, exact parked art and per-unlock gear displays")
+		print("CRACKSHOT MERIDIAN QUARTERS PASS: bed, safe lanes, wordless two-row Super armory, exact parked art and per-unlock gear displays")
 	quit(failed)

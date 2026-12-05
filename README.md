@@ -4,6 +4,14 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 133 (v0.133.0)
+
+- Meridian's hub and Skyway share one swept carrier hull, with the existing rooms, ramp, elevator and working thrusters intact. The Atrium and training areas share recessed floor guides. The Skyway's pit-rail joints are closed, its portal labels fit their frames, and lighting blends through the elevator ride.
+- Binoculars zoom from 3× to 50× with the scroll wheel while raised; ordinary weapon scrolling is unchanged. Desktop Graphics has an opt-in sharper mirror mode; the default and Web keep their prior budget.
+- Foundry dummies that can witness a close loud hit now visibly react; closed shutters and cover still matter. Stealth Grounds dummies match the newer training shell without changing their drill behavior. Looking sharply down no longer folds the weapon sleeves through the vest. The two reward weapons have distinct fictional models and unchanged handling.
+- The armoury shows all four Super models beside the standard row. The armory, gear display and bike berth are text-free, with brackets removed from the display slots. Resting now lowers the view and closes the eyelids before the time change.
+- Models is a walkable workshop with all 46 specimens across five cases. With playtest reporting enabled, tap N to mark either workshop or hold N to write a description. Workshop reports are explicit bookmarks, not continuous recording.
+
 ## Field Test 132 (v0.132.0)
 
 - All 22 full Vector Velocity recordings are included in the game files. The Radio works offline once the application or web game has loaded. Hold E (Tools on touch) to select Radio, then tap to listen. Only one compressed song is loaded into playback at a time; the game never retrieves audio from the internet.

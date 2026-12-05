@@ -11,10 +11,16 @@ func check(ok: bool,note: String) -> void:
 		bad+=1
 		printerr("BINOCULARS FAIL: "+note)
 
-func key(game:Node,code:Key) -> void:
+func key(game:Node,code:Key, pressed: bool = true) -> void:
 	var e:=InputEventKey.new()
 	e.physical_keycode=code
-	e.pressed=true
+	e.pressed=pressed
+	game._input(e)
+
+func scroll(game: Node, button: MouseButton, pressed: bool = true) -> void:
+	var e := InputEventMouseButton.new()
+	e.button_index = button
+	e.pressed = pressed
 	game._input(e)
 
 func _run() -> void:
@@ -37,6 +43,49 @@ func _run() -> void:
 	check(is_equal_approx(start,Optics.fov(game.player.base_fov,0)),"first mode uses 3x field of view")
 	key(game,KEY_Z)
 	check(game.player.aim_fov<start and game.rifle_zoom_index==old_rifle,"Z cycles independent optics, not the rifle")
+	scroll(game,MOUSE_BUTTON_WHEEL_UP)
+	check(Optics.MAGNIFICATIONS[game._binoculars_step]==9.0 and game.arsenal.slot==old_slot,
+		"wheel up zooms in without switching weapon or stowing optics")
+	scroll(game,MOUSE_BUTTON_WHEEL_DOWN,false)
+	check(Optics.MAGNIFICATIONS[game._binoculars_step]==9.0,"mouse wheel release does not add a notch")
+	scroll(game,MOUSE_BUTTON_WHEEL_DOWN)
+	check(Optics.MAGNIFICATIONS[game._binoculars_step]==6.0,"wheel down zooms out one notch")
+	var previous := game.player.aim_fov as float
+	for i in range(2,Optics.MAGNIFICATIONS.size()):
+		scroll(game,MOUSE_BUTTON_WHEEL_UP)
+		check(game.player.aim_fov<previous,"every higher notch narrows the field further")
+		previous = game.player.aim_fov
+	for i in 3:
+		scroll(game,MOUSE_BUTTON_WHEEL_UP)
+	check(game._binoculars_active and Optics.MAGNIFICATIONS[game._binoculars_step]==50.0,"scroll clamps at 50x rather than cycling")
+	game.player._update_camera(1.0/60.0)
+	game.player._process(2.0)
+	var lens_fov: float = game.player.camera.fov
+	var rendered_power := tan(deg_to_rad(game.player.base_fov*0.5))/tan(deg_to_rad(lens_fov*0.5))
+	check(lens_fov<2.0 and absf(rendered_power-50.0)<0.05,"camera renders a true 50x, below the weapon FOV floor")
+	var motion := InputEventMouseMotion.new()
+	motion.screen_relative = Vector2(100.0,0.0)
+	var before_yaw: float = game.player.rotation.y
+	game.player._apply_mouse_motion(motion)
+	var look_scale: float = absf(wrapf(game.player.rotation.y-before_yaw,-PI,PI))/(100.0*game.player.look_sensitivity)
+	check(absf(look_scale-.02)<0.0001,"50x mouse panning scales with the lens for controllable observation")
+	key(game,KEY_Z)
+	check(Optics.MAGNIFICATIONS[game._binoculars_step]==3.0,"Z and the shared touch button still cycle from 50x back to 3x")
+	scroll(game,MOUSE_BUTTON_WHEEL_DOWN)
+	check(Optics.MAGNIFICATIONS[game._binoculars_step]==3.0,"wheel down clamps at the base 3x")
+	check(game.arsenal.slot==old_slot and game.rifle_zoom_index==old_rifle,"optics input never changes weapon slot or rifle zoom")
+	key(game,KEY_E)
+	game._update_utility_hold(game._utility_down_at+game.WHEEL_HOLD_MS+4)
+	var before_pick: int = game.utility_wheel.selection
+	scroll(game,MOUSE_BUTTON_WHEEL_DOWN)
+	check(game.utility_wheel.visible and game.utility_wheel.selection!=before_pick and not game._binoculars_active
+		and not game._utility_radio.tuned,"E wheel has scroll priority and never activates radio on selection")
+	key(game,KEY_ESCAPE)
+	key(game,KEY_E,false)
+	scroll(game,MOUSE_BUTTON_WHEEL_DOWN)
+	check(game.arsenal.slot==posmod(old_slot+1,4) and not game.player.observation_fov,"after stowing, scroll swaps weapons as before")
+	game.arsenal.select_weapon(old_slot)
+	key(game,KEY_H)
 	game.arsenal.select_weapon((old_slot+1)%4)
 	game._tick_binoculars()
 	check(not game._binoculars_active and not game.arsenal.observing and game.player.aim_fov==0.0,"swapping stows")
@@ -52,5 +101,5 @@ func _run() -> void:
 	game._pause(false)
 	check(not game._binoculars_active and game.player.aim_fov==0.0 and not game.arsenal.observing,"pause clears the optic and its zoom")
 	if bad==0:
-		print("CRACKSHOT BINOCULARS PASS: independent 3/6/9x observation with clean equipment, ride, and menu transitions")
+		print("CRACKSHOT BINOCULARS PASS: bounded independent 3–50x, actual lens FOV, wheel routing, and clean equipment, ride, and menu transitions")
 	quit(int(bad>0))

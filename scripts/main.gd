@@ -51,7 +51,6 @@ var _polish_complete_until := 0
 var _surface_workshop: Node3D
 var _workshop_button: Button
 var _workshop_models_button: Button
-var _workshop_gallery: CanvasLayer
 var _workshop_origin := Vector3.ZERO
 var _workshop_pose := Vector3.ZERO
 var _workshop_pitch := 0.0
@@ -107,6 +106,12 @@ var bike_view: Node3D
 var lift_hint: Label
 var _bike_visual_active := false
 var _lift_poll := 0.0
+const BUNK_REST_SECONDS := 1.80
+const BUNK_COMMIT_SECONDS := 0.78
+const BUNK_EYELID_SHADER := preload("res://shaders/meridian_rest_eyelids.gdshader")
+var _bunk_eyelids: ColorRect
+var _bunk_rest_elapsed := -1.0
+var _bunk_rest_applied := false
 var _lift_hint_text := ""
 var arsenal
 var arena
@@ -623,12 +628,10 @@ func _install_controls() -> void:
 	InputMap.action_add_event(&"aim", aim_button)
 
 func _input(event: InputEvent) -> void:
-	if is_instance_valid(_workshop_gallery):
-		return
-	if is_instance_valid(_surface_workshop):
+	if _bunk_rest_elapsed>=0.0:
 		if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_ESCAPE:
 			_pause(false)
-			get_viewport().set_input_as_handled()
+		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_released(&"reward_use"):
 		_polish_held = false
@@ -642,6 +645,24 @@ func _input(event: InputEvent) -> void:
 			_finish_playtest_marker("",true)
 			get_viewport().set_input_as_handled()
 		# Other keys are left to the focused text box, not gameplay.
+		return
+	if is_instance_valid(_surface_workshop):
+		if not OS.has_feature("web") and event is InputEventKey and event.physical_keycode==KEY_N and not event.echo:
+			if not event.pressed:
+				_end_playtest_marker_hold()
+			elif capture_confirmed:
+				_begin_playtest_marker()
+			get_viewport().set_input_as_handled()
+		elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_ESCAPE:
+			_pause(false)
+			get_viewport().set_input_as_handled()
+		elif _surface_workshop.has_method(&"update_case") and capture_confirmed and player.active:
+			if event.is_action_pressed(&"reload"):
+				_surface_workshop.update_case(player.global_position,1)
+				get_viewport().set_input_as_handled()
+			elif event.is_action_pressed(&"inspect"):
+				_surface_workshop.update_case(player.global_position,-1)
+				get_viewport().set_input_as_handled()
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_ESCAPE and is_instance_valid(_playtest_stream_card) and _playtest_stream_card.visible:
 		_close_playtest_stream()
@@ -735,6 +756,11 @@ func _input(event: InputEvent) -> void:
 		_toggle_binoculars()
 		get_viewport().set_input_as_handled()
 		return
+	if _binoculars_active and event is InputEventMouseButton and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+		if event.pressed:
+			_step_observation_zoom(1 if event.button_index==MOUSE_BUTTON_WHEEL_UP else -1)
+		get_viewport().set_input_as_handled()
+		return
 	if _binoculars_active and event.is_action_pressed(&"cycle_zoom") and not event.is_echo():
 		_cycle_observation_zoom()
 		get_viewport().set_input_as_handled()
@@ -744,7 +770,7 @@ func _input(event: InputEvent) -> void:
 			if event.is_action(action):
 				_set_binoculars(false)
 				break
-		if event is InputEventMouseButton and event.button_index in [MOUSE_BUTTON_MIDDLE,MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+		if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_MIDDLE:
 			_set_binoculars(false)
 
 	if not player.motorcycle_active and _control_toggles[&"aim"] and event.is_action_pressed(&"aim") and not event.is_echo() and not wheel_open and not atlas.visible:
@@ -783,11 +809,7 @@ func _input(event: InputEvent) -> void:
 	if event.is_action(&"dispatch_relay"):
 		if event.is_action_pressed(&"dispatch_relay") and not event.is_echo() and not atlas.visible and not wheel_open:
 			if _can_use_crew_bunk():
-				arena.skip_basin_rest()
-				arena.open_world.reset_encounters(true)
-				_save_campaign(false)
-				_lift_poll = 0.0
-				_tick_lift_hint(0.0)
+				_begin_bunk_rest()
 				get_viewport().set_input_as_handled()
 				return
 			if _at_lift_station() and arena.open_world.base.call_racetrack_lift(player):
@@ -1028,10 +1050,17 @@ func _toggle_binoculars() -> void:
 
 func _cycle_observation_zoom() -> void:
 	if _binoculars_active:
-		_binoculars_step = (_binoculars_step+1)%Binoculars.MAGNIFICATIONS.size()
-		_set_aim(false)
+		_step_observation_zoom(1,true)
 	elif touch_mode and arsenal.slot==3 and not player.motorcycle_active:
 		_step_rifle_zoom(1)
+
+func _step_observation_zoom(direction: int, wrap: bool = false) -> void:
+	if not _binoculars_active:
+		return
+	var count := Binoculars.MAGNIFICATIONS.size()
+	var next_step := _binoculars_step+direction
+	_binoculars_step = posmod(next_step,count) if wrap else clampi(next_step,0,count-1)
+	_set_aim(false)
 
 func _set_binoculars(enabled: bool) -> void:
 	if _binoculars_active==enabled:
@@ -1063,6 +1092,7 @@ func _set_aim(value: bool) -> void:
 	value = value and not _binoculars_active
 	aimed = value
 	arsenal.aiming = value
+	player.observation_fov = _binoculars_active
 	player.aim_fov = (_rifle_fov() if arsenal.slot==3 else AIM_FOV[arsenal.slot]) if value else (Binoculars.fov(player.base_fov,_binoculars_step) if _binoculars_active else 0.0)
 
 func _update_scope_depth_precision() -> void:
@@ -1201,7 +1231,12 @@ func _process(delta: float) -> void:
 	if not is_instance_valid(arsenal):
 		return
 	if is_instance_valid(_utility_radio):
-		_utility_radio.set_suspended(not playing or not capture_confirmed or dead or atlas.travel_loading)
+		_utility_radio.set_suspended(not playing or not capture_confirmed or dead or atlas.travel_loading or _bunk_rest_elapsed>=0.0)
+	if _bunk_rest_elapsed>=0.0:
+		_tick_bunk_rest(delta)
+		return
+	if is_instance_valid(_playtest_marker_hint) and _playtest_marker_hint.visible and Time.get_ticks_msec()>=_playtest_marker_until:
+		_playtest_marker_hint.hide()
 	_tick_playtest_marker_hold()
 	if is_instance_valid(_playtest_marker_editor) and _playtest_marker_editor.visible:
 		return
@@ -1247,8 +1282,6 @@ func _process(delta: float) -> void:
 		_refresh_playtest_stream_status()
 	_update_browser_quality(delta)
 	_update_atlas()
-	if is_instance_valid(_playtest_marker_hint) and _playtest_marker_hint.visible and Time.get_ticks_msec()>=_playtest_marker_until:
-		_playtest_marker_hint.hide()
 	_tick_autosave(delta)
 	if current_range in [ARENA.RangeId.WORLD,ARENA.RangeId.RACETRACK]:
 		_world_message_time = maxf(0.0,_world_message_time-delta)
@@ -1377,11 +1410,72 @@ func _end_hub_polish() -> void:
 		arsenal.hub_polisher_active = false
 
 func _can_use_crew_bunk() -> bool:
-	if not playing or not capture_confirmed or dead or current_range!=ARENA.RangeId.ATRIUM \
-		or atlas.visible or wheel_open or gear_wheel.visible or utility_wheel.visible or player.motorcycle_active:
+	if _bunk_rest_elapsed>=0.0 or not playing or not capture_confirmed or dead or current_range!=ARENA.RangeId.ATRIUM \
+		or atlas.visible or wheel_open or gear_wheel.visible or utility_wheel.visible or player.motorcycle_active \
+		or player._finisher_locked or arsenal.is_melee_active() or arsenal.is_grenade_prepared() or _lift_in_transit():
 		return false
 	var base: Node3D = arena.open_world.base
 	return is_instance_valid(base) and is_instance_valid(base._quarters) and base._quarters.can_rest(player.global_position)
+
+func _begin_bunk_rest() -> void:
+	if not _can_use_crew_bunk():
+		return
+	if not is_instance_valid(_bunk_eyelids):
+		var blackout := CanvasLayer.new()
+		blackout.layer = 42
+		add_child(blackout)
+		_bunk_eyelids = ColorRect.new()
+		_bunk_eyelids.name = "RestEyelids"
+		_bunk_eyelids.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var lid_material := ShaderMaterial.new()
+		lid_material.shader = BUNK_EYELID_SHADER
+		_bunk_eyelids.material = lid_material
+		blackout.add_child(_bunk_eyelids)
+		_bunk_eyelids.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_bunk_rest_elapsed = 0.0
+	_bunk_rest_applied = false
+	_bunk_eyelids.show()
+	hud.hide()
+	_set_aim(false)
+	_set_binoculars(false)
+	arsenal.observing = true
+	arsenal.input_suspended = true
+	arsenal.active = false
+	player.clear_stance_input()
+	player.set_finisher_locked(true)
+	_tick_bunk_rest(0.0)
+
+func _tick_bunk_rest(delta: float) -> void:
+	_bunk_rest_elapsed += maxf(0.0,delta)
+	var hold := smoothstep(0.10,0.60,_bunk_rest_elapsed)*(1.0-smoothstep(1.15,1.72,_bunk_rest_elapsed))
+	var lids := smoothstep(0.13,0.64,_bunk_rest_elapsed)*(1.0-smoothstep(1.12,1.62,_bunk_rest_elapsed))
+	(_bunk_eyelids.material as ShaderMaterial).set_shader_parameter(&"closure",lids)
+	# Settle into the pillow from first person, without moving the actual
+	# collision capsule or changing the saved/return point.
+	player.set_finisher_camera(Vector3(0,-.27,.085)*hold,Vector3(.15,0,-.082)*hold)
+	if not _bunk_rest_applied and _bunk_rest_elapsed>=BUNK_COMMIT_SECONDS:
+		_bunk_rest_applied = true
+		arena.skip_basin_rest()
+		arena.open_world.reset_encounters(true)
+		_save_campaign(false)
+	if _bunk_rest_elapsed>=BUNK_REST_SECONDS:
+		_end_bunk_rest(true)
+
+func _end_bunk_rest(return_to_game: bool) -> void:
+	if _bunk_rest_elapsed<0.0:
+		return
+	_bunk_rest_elapsed = -1.0
+	_bunk_eyelids.hide()
+	player.set_finisher_camera(Vector3.ZERO,Vector3.ZERO)
+	player.set_finisher_locked(false)
+	arsenal.observing = false
+	arsenal.input_suspended = false
+	if return_to_game:
+		fire_release_needed = Input.is_action_pressed(&"fire")
+		arsenal.active = arming_delay<=0.0 and not fire_release_needed
+		hud.show()
+		_lift_poll = 0.0
+		_tick_lift_hint(0.0)
 
 func _tick_lift_hint(delta: float) -> void:
 	_lift_poll-=delta
@@ -1874,19 +1968,9 @@ func _reset() -> void:
 	_health_changed(player.health)
 
 func _open_workshop_models() -> void:
-	if playing or not menu.visible or is_instance_valid(_workshop_gallery):
-		return
-	var gallery: Script = load("res://scripts/workshop_model_gallery.gd")
-	_workshop_gallery = gallery.new()
-	menu_card.hide()
-	_workshop_gallery.closed.connect(func():
-		_workshop_gallery = null
-		menu_card.show()
-		_workshop_models_button.grab_focus()
-	)
-	add_child(_workshop_gallery)
+	_enter_surface_workshop(true)
 
-func _enter_surface_workshop() -> void:
+func _enter_surface_workshop(models: bool=false) -> void:
 	if playing or dead or _clearing_save or player.motorcycle_active or _lift_in_transit():
 		return
 	_workshop_origin = player.global_position
@@ -1894,7 +1978,11 @@ func _enter_surface_workshop() -> void:
 	_workshop_pitch = player._pitch
 	_workshop_started_before = started
 	_prepare_relocation()
-	_surface_workshop = SURFACE_WORKSHOP.new()
+	if models:
+		var model_room: Script = load("res://scripts/workshop_model_room.gd")
+		_surface_workshop = model_room.new()
+	else:
+		_surface_workshop = SURFACE_WORKSHOP.new()
 	add_child(_surface_workshop)
 	arena.set_ai_active(false)
 	arena.set_physics_process(false)
@@ -1913,10 +2001,23 @@ func _tick_surface_workshop() -> void:
 		minimap.hide()
 	boss_panel.hide()
 	stealth_icon.hide()
+	if _surface_workshop.has_method(&"update_case"):
+		navigation_title.text = "SURFACE WORKSHOP / MODELS"
+		navigation_title.show()
+		_surface_workshop.update_case(player.global_position)
+		var title: String = _surface_workshop.active_title()
+		var help := "LOAD / NEXT MODEL   •   PAUSE TO RETURN" if touch_mode else "R / NEXT   I / PREVIOUS   •   ESC TO RETURN"
+		if not OS.has_feature("web") and not touch_mode and (_playtest.enabled or (is_instance_valid(_playtest_stream) and _playtest_stream.enabled)):
+			help += "   /   N MARK · HOLD N TO DESCRIBE"
+		navigation_hint.text = ("APPROACH A CASE" if title.is_empty() else title.to_upper())+"   /   "+help
+		navigation_hint.show()
+		return
 	navigation_title.text = "SURFACE WORKSHOP"
 	navigation_title.show()
 	var id: int = _surface_workshop.surface_id_at(player.global_position)
 	var actions := "PAUSE TO RETURN" if touch_mode else "ESC TO RETURN"
+	if not OS.has_feature("web") and not touch_mode and (_playtest.enabled or (is_instance_valid(_playtest_stream) and _playtest_stream.enabled)):
+		actions += "  /  N MARK · HOLD N TO DESCRIBE"
 	navigation_hint.text = actions if id<0 or id>=SURFACES.NAMES.size() else SURFACES.NAMES[id].to_upper()+"   /   "+actions
 	navigation_hint.show()
 
@@ -2028,17 +2129,19 @@ func _replace_cleared_scene(fresh: PackedScene) -> void:
 	get_tree().change_scene_to_node(next)
 
 func _pause(on_death: bool) -> void:
+	_end_bunk_rest(false)
 	if on_death:
 		_utility_radio.clear_station()
 	else:
 		_utility_radio.set_suspended(true)
 	_stop_utility()
-	_exit_surface_workshop()
 	_end_hub_polish()
 	if is_instance_valid(_playtest_marker_editor) and _playtest_marker_editor.visible:
 		_finish_playtest_marker("",false)
 	else:
 		_end_playtest_marker_hold()
+	_exit_surface_workshop()
+	_playtest_marker_hint.hide()
 	_close_gear_wheel(false)
 	var now := Time.get_ticks_msec()
 	if playing and capture_confirmed and not atlas.visible and not wheel_open and now-_playtest_marker_editor_closed>=200:
@@ -2079,6 +2182,7 @@ func _pause(on_death: bool) -> void:
 	clear_save_button.visible = not started
 	clear_save_button.disabled = not _has_local_save()
 	_workshop_button.disabled = dead or player.motorcycle_active or _lift_in_transit()
+	_workshop_models_button.disabled = _workshop_button.disabled
 	if not started and not on_death:
 		subhead.text = "CHECKPOINT AVAILABLE" if not _campaign.is_empty() else "MERIDIAN ATRIUM  /  ASHFALL BASIN"
 	if menu_card.visible:
@@ -2187,7 +2291,7 @@ func _apply_graphics() -> void:
 	arena.set_sun_shadow_enabled(shadow==2 or (shadow==0 and not OS.has_feature("web")))
 	player.camera_motion = int(_graphics[&"camera_motion"])==1
 	if is_instance_valid(bike_view):
-		bike_view.set_mirrors_enabled(int(_graphics[&"mirrors"])==1)
+		bike_view.set_mirror_quality(int(_graphics[&"mirrors"]))
 	_apply_camera_graphics(current_range in [ARENA.RangeId.ATRIUM,ARENA.RangeId.EXTERIOR,ARENA.RangeId.WORLD,ARENA.RangeId.RACETRACK])
 	_browser_quality.suspend()
 	_browser_timer = 0.0
@@ -2199,7 +2303,7 @@ func _apply_graphics() -> void:
 
 func _graphics_changed(index: int,key: StringName) -> void:
 	var value := GRAPHICS.normalize(key,index)
-	if key in [&"edge_smoothing",&"frame_limit"] and OS.has_feature("web"):
+	if OS.has_feature("web") and (key in [&"edge_smoothing",&"frame_limit"] or (key==&"mirrors" and value==2)):
 		return
 	if _graphics.get(key)==value:
 		return
@@ -2215,6 +2319,8 @@ func _sync_graphics_choices() -> void:
 			shown = 2
 		if key in [&"edge_smoothing",&"frame_limit"] and OS.has_feature("web"):
 			shown = 0
+		if key==&"mirrors" and shown==2 and OS.has_feature("web"):
+			shown = 1
 		graphics_controls[key].select(shown)
 	graphics_profile.select(GRAPHICS.matching_profile(_graphics,native))
 
@@ -2299,11 +2405,27 @@ func _begin_playtest_marker() -> void:
 		return
 	var ms := Time.get_ticks_msec()
 	var fps := Engine.get_frames_per_second()
+	var in_workshop := is_instance_valid(_surface_workshop)
+	var in_models := in_workshop and _surface_workshop.has_method(&"active_title")
+	var actor: CharacterBody3D = null if in_models else player
 	var zone: String = RANGE_NAMES[current_range]
-	var manual: bool = _playtest.mark_important(player,zone,ms,fps)
+	if in_models:
+		zone = _surface_workshop.workshop_context()
+		var specimen: String = _surface_workshop.active_title()
+		if not specimen.is_empty():
+			zone += " / "+specimen
+	elif in_workshop:
+		zone = "Surface Workshop / Materials"
+		var id: int = _surface_workshop.surface_id_at(player.global_position)
+		if id>=0 and id<SURFACES.NAMES.size():
+			zone += " / "+SURFACES.NAMES[id]
+	zone = zone.left(80)
+	var manual: bool = _playtest.mark_important(actor,zone,ms,fps)
+	if manual and in_workshop:
+		_playtest.capture(get_viewport(),ms)
 	var streamed := false
 	if is_instance_valid(_playtest_stream):
-		streamed = _playtest_stream.mark_important(player,zone,ms,fps,get_viewport())
+		streamed = _playtest_stream.mark_important(actor,zone,ms,fps,get_viewport())
 		if streamed:
 			_playtest_stream.hold_marker_draft(true)
 	if manual or streamed:
@@ -2321,6 +2443,9 @@ func _end_playtest_marker_hold() -> void:
 	_playtest_marker_pressed = -1
 	if is_instance_valid(_playtest_stream):
 		_playtest_stream.hold_marker_draft(false)
+		# Workshop reports are explicit bookmarks, not continuous recording.
+		if is_instance_valid(_surface_workshop):
+			_playtest_stream.inactive()
 
 func _tick_playtest_marker_hold(now_ms: int = -1) -> void:
 	if _playtest_marker_pressed<0 or _playtest_marker_editor.visible:
@@ -2369,7 +2494,7 @@ func _finish_playtest_marker(description: String, resume: bool) -> void:
 		player.active = _playtest_marker_was_active
 		arena.set_environment_motion_active(capture_confirmed and not is_instance_valid(_surface_workshop))
 		arena.set_ai_active(_playtest_marker_ai)
-		wildlife.set_habitat_paused(not capture_confirmed)
+		wildlife.set_habitat_paused(not capture_confirmed or is_instance_valid(_surface_workshop))
 		fire_release_needed = true
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if touch_mode else Input.MOUSE_MODE_CAPTURED
 		_show_playtest_marker_hint("DESCRIPTION SAVED" if described else "IMPORTANT MOMENT MARKED")
@@ -2586,7 +2711,7 @@ func _build_graphics_options() -> void:
 		["3D RESOLUTION",["Auto (recommended)","60%","75%","90%","100%"]],
 		["TERRAIN DISTANCE",["Default","Short","Standard","Extended"]],
 		["SUN SHADOWS",["Platform default","Off","On"]],
-		["BIKE MIRRORS",["Off","Live"]],
+		["BIKE MIRRORS",["Off","Live","Sharper (desktop)"]],
 		["GROUND FOLIAGE",["Full","Reduced","Sparse"]],
 		["EDGE SMOOTHING",["Off","4× MSAA"]],
 		["CAMERA MOTION",["Reduced","Standard"]],
@@ -2608,6 +2733,9 @@ func _build_graphics_options() -> void:
 		if key==&"distance" and not _windows_graphics():
 			button.set_item_disabled(3,true)
 			button.set_item_tooltip(3,"Extended terrain is for the Windows executable.")
+		if key==&"mirrors":
+			button.set_item_disabled(2,OS.has_feature("web"))
+			button.set_item_tooltip(2,"Higher resolution and smoother capture transitions. Optional, with a higher peak GPU cost.")
 		if key==&"ground_foliage":
 			button.tooltip_text = "Draw fewer small plants without changing solid trees or the map."
 		if key==&"edge_smoothing":
@@ -2833,7 +2961,11 @@ func _build_ui() -> void:
 	else:
 		_dock(minimap,Vector2(1,0),Vector2(-180,79),Vector2(160,160))
 	minimap.hide()
-	_playtest_marker_hint = _label(hud,"",14,Color("#fa8fea"))
+	# The model gallery renders above the gameplay HUD.
+	var marker_layer := CanvasLayer.new()
+	marker_layer.layer = 80
+	add_child(marker_layer)
+	_playtest_marker_hint = _label(marker_layer,"",14,Color("#fa8fea"))
 	_playtest_marker_hint.name = "PlaytestMarkerHint"
 	_playtest_marker_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_playtest_marker_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -2844,7 +2976,7 @@ func _build_ui() -> void:
 	_playtest_marker_editor = Panel.new()
 	_playtest_marker_editor.name = "PlaytestMarkerDescription"
 	_playtest_marker_editor.add_theme_stylebox_override("panel",_style(Color("#0e1a26f8"),Color("#986f9f"),9))
-	hud.add_child(_playtest_marker_editor)
+	marker_layer.add_child(_playtest_marker_editor)
 	_dock(_playtest_marker_editor,Vector2(.5,.5),Vector2(-215,-94),Vector2(430,188))
 	_place(_label(_playtest_marker_editor,"DESCRIBE THIS MOMENT",20),Vector2(18,11),Vector2(390,30))
 	_place(_label(_playtest_marker_editor,"Included in your playtest report if you save.",12,MUTED),Vector2(18,43),Vector2(390,23))

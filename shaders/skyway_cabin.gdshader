@@ -12,6 +12,8 @@ void vertex() {
 void fragment() {
 	vec3 normal = normalize(panel_normal);
 	float light = 0.77 + 0.23 * max(0.,dot(normal,normalize(vec3(0.34,0.78,0.52))));
-	float brushing = 0.98 + 0.02 * sin(UV.y * 385.0);
+	float brush_phase = UV.y * 385.0;
+	float brush_read = 1.0 - smoothstep(0.60,2.65,fwidth(brush_phase));
+	float brushing = 0.99 + 0.012 * sin(brush_phase) * brush_read;
 	ALBEDO = steel_tint.rgb * mix(light * brushing,1.,powered_strip);
 }

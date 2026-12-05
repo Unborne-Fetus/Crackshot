@@ -36,6 +36,7 @@ const BASIN_INITIAL_PHASE := 12.5 / 24.0
 const BASIN_SKY_UPDATE := 0.25
 
 const FOUNDRY_THRESHOLD := 14.5
+const FOUNDRY_IMPACT_WITNESS_RADIUS := 17.5
 const TUTORIAL_THRESHOLD := -52.4
 const TUTORIAL_SCOUT_WAKE_Z := -92.35
 const TUTORIAL_SQUAD_WAKE_Z := -112.35
@@ -157,6 +158,8 @@ func build(yield_frames: bool=false) -> void:
 	_deck_origin = origin + Vector3.UP * (open_world.base.DECK_TOP + 0.04)
 	_build_surface_ramp_bounce()
 	_bind_training_steel()
+	for channel: String in ["floor_guide_lip","floor_guide_amber","floor_guide_cyan"]:
+		mats[channel] = open_world.base.floor_guide_material(StringName(channel))
 	if yield_frames:
 		await get_tree().process_frame
 	hall_room = _section("PressureHall",PI*0.5, _deck_origin+Vector3(PRESSURE_HALL_X,0,0))
@@ -202,6 +205,19 @@ func _section(label_text: String,yaw: float,at: Vector3) -> Node3D:
 	_room_parent = section
 	return section
 
+func _recessed_floor_guide(at: Vector3,length: float,along_x: bool,channel: String) -> void:
+	# Match the Atrium profile: narrow floating-free lens between two
+	# higher steel lips. These are visuals, never collision geometry.
+	var rim_width := .035
+	var lens_width := .097 if channel=="floor_guide_amber" else .099
+	var offset := MERIDIAN_BASE.DECK_TOP+.04
+	for edge: float in [-1.0,1.0]:
+		var rim_at := at+Vector3(0,MERIDIAN_BASE.FLOOR_GUIDE_LIP_Y-offset-.010,0)
+		rim_at += Vector3(0,0,edge*.071) if along_x else Vector3(edge*.071,0,0)
+		_trim(Vector3(length,.020,rim_width) if along_x else Vector3(rim_width,.020,length),rim_at,"floor_guide_lip")
+	var lens_at := at+Vector3(0,MERIDIAN_BASE.FLOOR_GUIDE_LENS_Y-offset,0)
+	_trim(Vector3(length,.010,lens_width) if along_x else Vector3(lens_width,.010,length),lens_at,channel)
+
 func _join_deck(a: float,b: float,deck: Vector3,label_text: String) -> void:
 	var span := b-a
 	var x := (a+b)*0.5
@@ -213,7 +229,20 @@ func _join_deck(a: float,b: float,deck: Vector3,label_text: String) -> void:
 		_solid("Pressurized link outer frame",Vector3(span,0.92,0.36),Vector3(x,y+0.46,z+side*6.7),"slate")
 		_solid("Pressurized link upper frame",Vector3(span,0.46,0.36),Vector3(x,y+6.37,z+side*6.7),"slate")
 		_solid("Pressurized link guard glass",Vector3(span,5.26,0.16),Vector3(x,y+3.55,z+side*6.7),"window")
-		_trim(Vector3(span,0.024,0.084),Vector3(x,y-0.022,z+side*3.0),"mint")
+		# Start at the finished Atrium deck channel, not the hidden
+		# collision overlap at the edge of either room.
+		var guide_a := a
+		var guide_b := b
+		if label_text.begins_with("WEST"):
+			guide_a = deck.x+PRESSURE_HALL_X+13.5
+			guide_b = deck.x-26.5
+		elif label_text.begins_with("EAST"):
+			guide_a = deck.x+26.5
+			guide_b = deck.x+33.19
+		else:
+			guide_a = deck.x-101.95
+			guide_b = deck.x-99.5
+		_recessed_floor_guide(Vector3((guide_a+guide_b)*.5,y,z+side*4.60),guide_b-guide_a,true,"floor_guide_amber")
 		_trim(Vector3(span,0.087,0.28),Vector3(x,y+1.0,z+side*6.48),"mint")
 		_trim(Vector3(span,0.033,0.25),Vector3(x,y+6.40,z+side*1.28),"lum")
 	if not label_text.is_empty():
@@ -228,7 +257,7 @@ func _build_stealth_course() -> void:
 	_solid("South connector canopy",Vector3(13.2,0.42,8.9),Vector3(0,6.55,24.25),"slate")
 	for side: float in [-1.0,1.0]:
 		_solid("South connector pressure side",Vector3(0.40,6.6,8.9),Vector3(side*6.43,3.27,24.25),"concrete")
-		_trim(Vector3(0.08,0.023,8.7),Vector3(side*3.1,-0.019,24.25),"violet")
+		_recessed_floor_guide(Vector3(side*4.44,0,25.12),10.64,false,"floor_guide_cyan")
 	_solid("Stealth course deck",Vector3(29.0,0.42,54.1),Vector3(0,-0.25,55.55),"floor")
 	_solid("Stealth enclosure roof",Vector3(29.1,STEALTH_ROOF_THICKNESS,54.1),Vector3(0,STEALTH_ROOF_Y,55.55),"dark",Vector3.ZERO,false)
 	for side: float in [-1.0,1.0]:
@@ -311,6 +340,10 @@ func _spawn_stealth_guard(at: Vector3) -> void:
 	stealth_enemies.append(bot)
 
 func surface_portal_light_mix(world_position: Vector3, zone: int) -> float:
+	if is_instance_valid(open_world) and is_instance_valid(open_world.base):
+		var lift_mix: float = open_world.base.skyway_view_light_mix(world_position)
+		if lift_mix>=0.0:
+			return lift_mix
 	if zone not in [RangeId.ATRIUM,RangeId.EXTERIOR,RangeId.WORLD]:
 		return -1.0
 	var offset := to_local(world_position)-_deck_origin
@@ -634,10 +667,42 @@ func report_foundry_doorway_shot(origin: Vector3, reach: float) -> void:
 			ray.exclude = [_player.get_rid()]
 		if not space.intersect_ray(ray).is_empty():
 			continue
-		if not _foundry_doorway_listeners.has(bot):
-			_foundry_doorway_listeners.append(bot)
-		bot.active = true
+		_activate_foundry_doorway_listener(bot)
 		bot.hear_gunshot(origin,_player)
+
+func _wake_foundry_impact_witnesses(victim: CharacterBody3D, impact: Vector3) -> void:
+	if not _ai_requested or not is_instance_valid(_player) or not _on_foundry_approach(_player.global_position):
+		return
+	if foundry_door.to_local(impact).z >= -0.25 or victim not in enemies:
+		return
+	var camera := get_viewport().get_camera_3d()
+	if not is_instance_valid(camera):
+		return
+	var exclusions: Array[RID] = []
+	if _player is CollisionObject3D:
+		exclusions.append(_player.get_rid())
+	var space := get_world_3d().direct_space_state
+	# Even an impact generated by a penetrating round must not activate this
+	# room across a closed shutter or from the side of its frame.
+	var aperture_ray := PhysicsRayQueryParameters3D.create(camera.global_position,impact,1,exclusions)
+	aperture_ray.hit_from_inside = true
+	if not space.intersect_ray(aperture_ray).is_empty():
+		return
+	for bot in enemies:
+		if not is_instance_valid(bot) or bot.active or not bot.enabled or not bot.is_visible_in_tree():
+			continue
+		var ear := bot.global_position + Vector3.UP * 1.35
+		if ear.distance_squared_to(impact) > FOUNDRY_IMPACT_WITNESS_RADIUS * FOUNDRY_IMPACT_WITNESS_RADIUS:
+			continue
+		var sound_path := PhysicsRayQueryParameters3D.create(ear,impact,1,exclusions)
+		sound_path.hit_from_inside = true
+		if space.intersect_ray(sound_path).is_empty():
+			_activate_foundry_doorway_listener(bot)
+
+func _activate_foundry_doorway_listener(bot: CharacterBody3D) -> void:
+	if not _foundry_doorway_listeners.has(bot):
+		_foundry_doorway_listeners.append(bot)
+	bot.active = true
 
 func _on_foundry_approach(at: Vector3) -> bool:
 	if not is_instance_valid(foundry_door) or zone_at(at) != RangeId.PLATES:
@@ -967,7 +1032,8 @@ func _range_ready_bays() -> void:
 	# slide lane or west shutter. Floor graphics sit above the original collider.
 	_trim(Vector3(16.0, 0.015, 12.2), Vector3(0, -0.026, 7.20), "foundation")
 	for dir: float in [-1.0, 1.0]:
-		_trim(Vector3(0.105, 0.019, 12.0), Vector3(dir * 3.15, -0.017, 7.24), "mint")
+		# One continuous recessed guide from connector to connector.
+		_recessed_floor_guide(Vector3(dir*4.60,0,FLOOR_CENTER_Z),FLOOR_LENGTH,false,"floor_guide_amber")
 		for j in 7:
 			_trim(Vector3(0.10, 0.020, 0.56), Vector3(dir * 3.45, -0.016, 2.30 + j * 1.46), "rail")
 			_trim(Vector3(0.59, 0.022, 0.085), Vector3(dir * 2.43, -0.014, 2.30 + j * 1.46), "slate")
@@ -1059,8 +1125,6 @@ func _landmarks() -> void:
 			_pipe(0.24, 0.19, Vector3(x, 10.52, z), Vector3(PI * 0.5, 0, 0), "rail")
 	for x: float in [-15.0, 15.0]:
 		_trim(Vector3(0.21, 0.033, 62.3), Vector3(x, -0.022, -19.55), "orange_paint")
-	for x: float in [-1.72, 1.72]:
-		_trim(Vector3(0.049, 0.020, 61.0), Vector3(x, -0.018, -18.9), "mint")
 	for j in 20:
 		var z := 10.5 - j * 3.05
 		for x: float in [-6.9, 6.9]:
@@ -1177,7 +1241,7 @@ func _tutorial() -> void:
 	for side: float in [-1.0, 1.0]:
 		_solid("Training lab side shell", Vector3(0.48, 6.63, length), Vector3(side * 6.94, 3.29, middle), "concrete")
 		_trim(Vector3(0.15, 0.13, length - 0.10), Vector3(side * 6.66, 0.48, middle), "mint")
-		_trim(Vector3(0.081, 0.019, length - 0.15), Vector3(side * 2.05, -0.020, middle), "mint")
+		_recessed_floor_guide(Vector3(side*4.60,0,middle-.03),length-.06,false,"floor_guide_amber")
 	for z: float in [-56.8, -63.2, -70.3, -78.2, -85.9, -93.4, -102.3, -110.9, -120.4, -130.0, -139.3, -146.5]:
 		_trim(Vector3(13.30, 0.23, 0.46), Vector3(0, 6.40, z), "foundation")
 		_trim(Vector3(4.15, 0.043, 0.30), Vector3(0, 6.243, z), "lum")
@@ -1317,6 +1381,7 @@ func _robot_range() -> void:
 			_trim(Vector3(0.60, 3.20, 0.18), Vector3(x - dir * 1.04, 4.15, z), "orange")
 			for stripe in range(6):
 				_trim(Vector3(0.075, 0.027, 0.89), Vector3(dir * 10.6, -0.020, z - stripe * 0.90), "orange_paint")
+		_recessed_floor_guide(Vector3(dir*4.60,0,CENTRE_Z),DEPTH,false,"floor_guide_amber")
 	_portal_wall("Foundry entry wall", WIDTH, 13.0, 13.1, 6.7, "foundation")
 	_solid("Foundry end wall", Vector3(WIDTH, ROOF_UNDERSIDE, 0.76), Vector3(0, ROOF_UNDERSIDE * 0.5, -37.18), "foundation", Vector3.ZERO, false)
 	for z: float in [8.8, -5.5, -18.70, -32.0]:
@@ -1337,7 +1402,6 @@ func _robot_range() -> void:
 	_label("SOUTH INGRESS", Vector3(-9.2, 2.48, 3.07), "#e3ffef", 30, 0.009)
 	_label("SENTRY BREACH", Vector3(-10.5, 2.41, -15.44), "#ffe0a6", 26, 0.008)
 	for dir: float in [-1.0, 1.0]:
-		_trim(Vector3(0.06, 0.031, 39.0), Vector3(dir * 2.2, -0.02, -10.0), "mint")
 		_cover(Vector3(2.82, 1.09, 1.61), Vector3(dir * 8.9, 0.545, 2.7), "orange")
 		_cover(Vector3(2.83, 1.28, 2.82), Vector3(dir * 3.8, 0.64, -8.4), "mint")
 		_cover(Vector3(2.49, 1.52, 3.61), Vector3(dir * 14.0, 0.76, -13.3), "orange")
@@ -1376,6 +1440,7 @@ func _spawn_robot(at: Vector3) -> void:
 		bot.max_health = 230.0
 		bot.attack_damage = 10.0
 	bot.set_meta(&"awareness_squad",&"foundry")
+	bot.foundry_impact_gate = _wake_foundry_impact_witnesses
 	bot.name = "%s_%02d" % [kind, index + 1]
 	bot.position = at
 	bot.rotation.y = PI + (float(index%3)-1.0)*0.56

@@ -4,6 +4,10 @@ extends SceneTree
 const Bike := preload("res://scripts/motorcycle_presentation.gd")
 var errors := 0
 
+class WebBike extends Bike:
+	func _mirror_uses_web_budget() -> bool:
+		return true
+
 func _initialize() -> void:
 	call_deferred(&"_run")
 
@@ -21,6 +25,7 @@ func _run() -> void:
 	rear_origin.position = Vector3(53,88,-189)
 	rear_origin.rotation.y = .723
 	linked.add_child(rear_origin)
+	var web_budget := OS.has_feature("web")
 	var bike := Bike.new()
 	rear_origin.add_child(bike)
 	bike.set_mirrors_enabled(false)
@@ -36,6 +41,9 @@ func _run() -> void:
 		"beam follows front fork and pitches toward the road")
 	bike.set_mirrors_enabled(true)
 	bike.update_ride(.001,.2,.4,.6,false,true)
+	expect(bike._rear_view.size==Bike.MIRROR_SIZE and bike._rear_spare==null,"default keeps the previous single-target budget")
+	bike.set_mirror_quality(2)
+	bike.update_ride(.001,.2,.4,.6,false,true)
 	expect(is_instance_valid(bike._rear_view) and bike._rear_view.find_world_3d()==rear_origin.get_world_3d()
 		and bike._rear_view.find_world_3d()!=root.find_world_3d(),
 		"offscreen view renders the actual inherited cockpit world, not the root viewport")
@@ -44,7 +52,7 @@ func _run() -> void:
 		and (-bike._rear_camera.global_basis.z).dot(bike.global_basis.z)>.99,
 		"rear camera is current and physically behind the actual bike frame")
 	expect(bike._rear_view.render_target_update_mode==SubViewport.UPDATE_ONCE and
-		bike._rear_view.size==Bike.MIRROR_SIZE and bike._rear_view.positional_shadow_atlas_size==0,
+		bike._rear_view.size==(Bike.MIRROR_SIZE if web_budget else Bike.DESKTOP_MIRROR_SIZE) and bike._rear_view.positional_shadow_atlas_size==0,
 		"one bounded shadow-free auxiliary render pass is explicitly requested")
 	var cam_right := bike._rear_camera.global_basis.x
 	for i in 2:
@@ -82,6 +90,30 @@ func _run() -> void:
 	expect(bike._rear_view.render_target_update_mode==SubViewport.UPDATE_ONCE and
 		not pose.basis.is_equal_approx(bike._rear_camera.global_basis),
 		"turning refreshes promptly without a full-rate render")
+	if not web_budget:
+		expect(is_instance_valid(bike._rear_spare) and bike._rear_spare!=bike._rear_view
+			and bike._rear_spare.render_target_update_mode==SubViewport.UPDATE_DISABLED
+			and bike._rear_spare.find_world_3d()==rear_origin.get_world_3d(),"desktop standby holds data without a second draw")
+		var original := bike._rear_view
+		var demo_glass := bike._mirrors[0].material_override as ShaderMaterial
+		bike._mirror_countdown=.0001
+		rear_origin.position.z-=.71
+		bike.update_ride(.016,.2,.4,.6,false,true)
+		expect(bike._rear_view!=original and demo_glass.get_shader_parameter(&"previous_view")==original.get_texture()
+			and demo_glass.get_shader_parameter(&"previous_weight")>.99
+			and original.render_target_update_mode==SubViewport.UPDATE_DISABLED,"new capture blends from the preserved texture, not two full passes")
+		bike.update_ride(.02,.2,.4,.6,false,true)
+		expect(is_equal_approx(float(demo_glass.get_shader_parameter(&"previous_weight")),.5),"handoff blends through an intermediate value")
+		bike.update_ride(.024,.2,.4,.6,false,true)
+		expect(is_zero_approx(float(demo_glass.get_shader_parameter(&"previous_weight"))),"blend does not linger")
+		var web_fixture := WebBike.new()
+		rear_origin.add_child(web_fixture)
+		web_fixture.set_mirror_quality(2)
+		web_fixture.set_mounted(true,false)
+		web_fixture.update_ride(.016,.2,.4,.6,false,true)
+		expect(web_fixture._rear_spare==null and web_fixture._rear_view.size==Bike.MIRROR_SIZE,
+			"Web keeps its single original viewport and resolution")
+		web_fixture.queue_free()
 	var requests := 0
 	var old_requests := 0
 	var old_at := Vector3.INF
@@ -98,6 +130,9 @@ func _run() -> void:
 		bike._rear_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		bike.update_ride(dt,.6,.4,.6,false,true)
 		requests += int(bike._rear_view.render_target_update_mode==SubViewport.UPDATE_ONCE)
+		if is_instance_valid(bike._rear_spare):
+			expect(bike._rear_spare.render_target_update_mode==SubViewport.UPDATE_DISABLED,
+				"standby must never enqueue extra rear work")
 		# Replay the previous one-shot cadence against the same real pose.
 		var at := bike.to_global(Bike.MIRROR_LOCAL_OFFSET)
 		var rear := Vector3(bike.global_basis.z.x,0,bike.global_basis.z.z).normalized()
@@ -110,9 +145,11 @@ func _run() -> void:
 			old_rear=rear
 			old_age=0.0
 			old_remaining=.22
-	expect(requests==old_requests and requests<155 and requests>50
-		and bike._rear_view.size==Vector2i(248,84),
-		"ten-second moving benchmark preserves exact rear scene pass and pixel budget")
+	var pixels := bike._rear_view.size.x*bike._rear_view.size.y*requests
+	var old_pixels := Bike.MIRROR_SIZE.x*Bike.MIRROR_SIZE.y*old_requests
+	expect(requests>50 and requests<=old_requests and pixels<=old_pixels
+		and (not web_budget or requests==old_requests),
+		"ten-second moving benchmark keeps prior Web budget and bounds desktop scene passes and pixels")
 	print("CRACKSHOT MIRROR CADENCE: 600 displayed poses, %d rear passes (prior %d)"%[requests,old_requests])
 	bike.set_mirrors_enabled(false)
 	expect(bike._rear_view.render_target_update_mode==SubViewport.UPDATE_DISABLED and

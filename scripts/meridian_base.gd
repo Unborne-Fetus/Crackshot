@@ -4,6 +4,7 @@ extends Node3D
 const Chamfer := preload("res://scripts/field_chamfer.gd")
 const Skyway := preload("res://scripts/meridian_racetrack.gd")
 const Quarters := preload("res://scripts/meridian_quarters.gd")
+const CarrierHull := preload("res://scripts/meridian_carrier_hull.gd")
 const ROOM_LOOK = preload("res://scripts/meridian_look.gd")
 const MAHOGANY := preload("res://shaders/meridian_mahogany.gdshader")
 const SURFACES := preload("res://scripts/surface_catalog.gd")
@@ -74,6 +75,9 @@ func build(enemy_provider: Callable) -> void:
 	_quarters = Quarters.new()
 	add_child(_quarters)
 	_quarters.build(_materials[&"atrium_carbon"],_materials[&"atrium_cobalt"])
+	var hull := CarrierHull.new()
+	add_child(hull)
+	hull.build()
 
 func set_earned_gear_on_display(rewards: Dictionary) -> void:
 	if is_instance_valid(_quarters):
@@ -90,6 +94,9 @@ func call_racetrack_lift(player: CharacterBody3D) -> bool:
 
 func racetrack_lift_in_transit() -> bool:
 	return is_instance_valid(_racetrack) and _racetrack.in_transit()
+
+func skyway_view_light_mix(world_position: Vector3) -> float:
+	return _racetrack.view_light_mix(world_position) if is_instance_valid(_racetrack) else -1.0
 
 func is_lower_lift_at(world_position: Vector3) -> bool:
 	var offset := to_local(world_position)-Skyway.LOWER
@@ -434,6 +441,11 @@ func _build_atrium_finish() -> void:
 		for z_side: float in [-1.0,1.0]:
 			_box(Vector3(x_side*26.534,12.39,z_side*6.85),
 				Vector3(.052,6.32,.245),&"atrium_mahogany")
+
+func floor_guide_material(key: StringName) -> Material:
+	# Adjacent room batches borrow the actual Atrium channels, so a
+	# junction can never drift to a different daylight or midnight tint.
+	return _materials[key]
 
 func _build_floor_lights() -> void:
 	# The unbroken load-bearing deck remains below this split visual veneer.

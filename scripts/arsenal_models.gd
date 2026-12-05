@@ -107,7 +107,10 @@ func build(index: int, weapon_name: String, accent: Color, cosmetic_finish: bool
 			BreakbeamFinish.bind(chassis)
 		rig.merge(_shotgun_inspection_props(gun))
 	if index in [0,1]:
-		rig["reward_shell"] = _build_reward_shell(chassis,index,accent_mat)
+		var reward_mount := _pivot(gun,Vector3.ZERO,"RewardVisualMount")
+		rig["reward_mount"] = reward_mount
+		rig["reward_shell"] = _build_reward_shell(reward_mount,index)
+		reward_mount.hide()
 	apply_pose(rig, 0.0, false, 0.0)
 	apply_form(rig, 0.0, 0.0)
 	return rig
@@ -571,32 +574,66 @@ func _rig(muzzle: Vector3, action: Node3D, action_home: Vector3, feed: Node3D, f
 		"hand_rest": hand_rest, "contact": contact, "shell": shell, "foregrip": foregrip,
 		"recoil_move": recoil_move, "action_travel": travel}
 
-func _build_reward_shell(chassis: Node3D,index: int,ink: Material) -> Node3D:
-	var fixture := _pivot(chassis,Vector3.ZERO,"SiegeBore" if index==0 else "WardenRotor")
+func _build_reward_shell(mount: Node3D,index: int) -> Node3D:
+	# Independent scenery meshes, with no collision or combat settings.
+	var fixture := _pivot(mount,Vector3.ZERO,"SiegeBore" if index==0 else "WardenRotor")
 	if index==0:
-		var bore := Vector3(0,0.052,-0.375)
-		_cylinder(fixture,bore,0.088,0.086,0.27,_gauntlet,BARREL_ROT,10)
-		_cylinder(fixture,bore+Vector3(0,0,-0.137),0.093,0.093,0.030,_edge,BARREL_ROT,10)
-		_cylinder(fixture,bore+Vector3(0,0,-0.153),0.071,0.071,0.012,_recess,BARREL_ROT,10)
+		var ivory := _material(Color("#c9bd9a"),.33,.39,_grain)
+		var oxide := _material(Color("#b55029"),.47,.43,_grain)
+		var pilot := _material(Color("#f2a447"),.15,.42,null,.68)
+		var axis := Vector3(0,.052,0)
+		_hull(fixture,Vector3(0,.015,-.057),Vector3(.174,.155,.275),ivory)
+		_cylinder(fixture,axis+Vector3(0,0,-.295),.087,.068,.347,_black,BARREL_ROT,8)
+		_cylinder(fixture,axis+Vector3(0,0,-.460),.091,.108,.128,ivory,BARREL_ROT,8)
+		_cylinder(fixture,axis+Vector3(0,0,-.528),.105,.105,.010,oxide,BARREL_ROT,8)
+		_cylinder(fixture,axis+Vector3(0,0,-.533),.068,.068,.002,_recess,BARREL_ROT,24)
+		_hull(fixture,Vector3(0,.115,-.079),Vector3(.088,.080,.170),oxide)
+		_hull(fixture,Vector3(0,.159,-.104),Vector3(.053,.011,.077),pilot)
+		_hull(fixture,Vector3(0,-.069,-.325),Vector3(.142,.054,.115),_gasket)
+		_hull(fixture,Vector3(0,-.071,.021),Vector3(.087,.139,.116),_black,Vector3(-.20,0,0))
+		_hull(fixture,Vector3(0,.012,.130),Vector3(.129,.133,.125),_gauntlet)
 		for side: float in [-1.0,1.0]:
-			_hull(fixture,bore+Vector3(side*0.088,0,0.007),Vector3(0.012,0.025,0.16),ink)
+			_hull(fixture,Vector3(side*.079,.060,-.273),Vector3(.018,.081,.192),oxide)
+			for line: int in 3:
+				_hull(fixture,Vector3(side*.086,.067,-.213-.040*line),Vector3(.005,.040,.013),ivory,Vector3(.25,0,0))
 	else:
-		fixture.position = Vector3(0,0.043,-0.505)
-		for n in 3:
+		var graphite := _material(Color("#303947"),.65,.39,_grain)
+		var silver := _material(Color("#9db3bb"),.65,.32,_grain)
+		var cyan := _material(Color("#46d6e7"),.3,.36,null,.68)
+		# This stationary angular motor and belly housing stay clear of the
+		# spinning prop. Its shape and palette are not the standard auto skin.
+		var body := _pivot(mount,Vector3.ZERO,"WardenMotorHousing")
+		_hull(body,Vector3(0,.029,-.193),Vector3(.208,.151,.440),graphite)
+		_hull(body,Vector3(0,-.068,-.239),Vector3(.252,.122,.210),_black)
+		_hull(body,Vector3(0,-.068,-.389),Vector3(.127,.070,.145),_gasket)
+		_hull(body,Vector3(0,-.070,.024),Vector3(.082,.150,.112),_black,Vector3(-.20,0,0))
+		_hull(body,Vector3(0,.033,.110),Vector3(.203,.129,.137),silver)
+		_cylinder(body,Vector3(0,.043,-.453),.105,.105,.106,silver,BARREL_ROT,12)
+		_cylinder(body,Vector3(0,.043,-.509),.072,.072,.015,_black,BARREL_ROT,12)
+		for side: float in [-1.0,1.0]:
+			_hull(body,Vector3(side*.104,.072,-.197),Vector3(.027,.056,.303),silver)
+			for vent: int in 4:
+				_hull(body,Vector3(side*.119,.072,-.130-.044*vent),Vector3(.005,.027,.020),cyan,Vector3(.4,0,0))
+		fixture.position = Vector3(0,.043,-.505)
+		for n: int in 3:
 			var angle := TAU*float(n)/3.0
-			var point := Vector3(cos(angle),sin(angle),0)*0.047
-			_cylinder(fixture,point+Vector3(0,0,-0.091),0.024,0.024,0.33,_edge,BARREL_ROT,8)
-			_cylinder(fixture,point+Vector3(0,0,-0.258),0.015,0.015,0.01,_recess,BARREL_ROT,8)
-		_cylinder(fixture,Vector3(0,0,-0.18),0.079,0.079,0.043,_gauntlet,BARREL_ROT,10)
-		_cylinder(fixture,Vector3(0,0,-0.204),0.031,0.031,0.058,ink,BARREL_ROT,8)
-	fixture.hide()
+			var point := Vector3(cos(angle),sin(angle),0)*.047
+			_cylinder(fixture,point+Vector3(0,0,-.122),.018,.023,.262,silver,BARREL_ROT,12)
+			_cylinder(fixture,point+Vector3(0,0,-.249),.022,.022,.025,graphite,BARREL_ROT,12)
+			_cylinder(fixture,point+Vector3(0,0,-.262),.013,.013,.002,_recess,BARREL_ROT,12)
+		_cylinder(fixture,Vector3(0,0,-.173),.081,.081,.028,graphite,BARREL_ROT,12)
+		_cylinder(fixture,Vector3(0,0,-.191),.028,.028,.024,cyan,BARREL_ROT,12)
 	return fixture
 
 func update_reward_shell(rig: Dictionary,enabled: bool,spin: float=0.0) -> void:
 	var shell := rig.get("reward_shell") as Node3D
 	if not is_instance_valid(shell):
 		return
-	shell.visible = enabled
+	var mount: Node3D = rig.reward_mount
+	var chassis: Node3D = rig.chassis
+	chassis.visible = not enabled
+	mount.visible = enabled
+	mount.transform = chassis.transform
 	if shell.name==&"WardenRotor":
 		shell.rotation.z = spin
 

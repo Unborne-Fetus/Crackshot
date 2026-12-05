@@ -235,25 +235,61 @@ func sync_performance_sources() -> void:
 		record.shown = showing
 	_rider_mesh.visible = _body_active or _external_active
 
+func held_gear_clearance(camera: Camera3D, samples: PackedVector3Array) -> Vector3:
+	# When looking down, screen-down rotates into the actor's chest.
+	# Keep the held assembly ahead of the padded chest/belt envelope.
+	var glance := smoothstep(.55,.82,camera.global_basis.z.y)
+	if not _body_active or glance<=0.0:
+		return Vector3.ZERO
+	var chest_world := global_transform*_chest_pose
+	var chest_local := chest_world.affine_inverse()
+	var displacement := 0.0
+	for sample: Vector3 in samples:
+		displacement = maxf(displacement,(chest_local*sample).z+.19)
+	return -chest_world.basis.z*(displacement*glance)
+
 func set_arm_performance(index: int, camera: Camera3D, points: PackedVector3Array) -> void:
 	if points.size()!=4:
 		_hide_arm(index)
 		return
 	_arm_active[index] = true
 	var into := global_transform.affine_inverse()*camera.global_transform
+	var curve := PackedVector3Array()
+	var guard := smoothstep(.50,.85,camera.global_basis.z.y) if _body_active else 0.0
+	var chest_inverse := _chest_pose.affine_inverse()
 	for i in ARM_SECTIONS:
 		var t := float(i)/(ARM_SECTIONS-1)
 		var q := 1.0-t
 		var at := q*q*q*points[0]+3.0*q*q*t*points[1]+3.0*q*t*t*points[2]+t*t*t*points[3]
-		var tangent := q*q*(points[1]-points[0])+2.0*q*t*(points[2]-points[1])+t*t*(points[3]-points[2])
+		var local_at := into*at
+		# The sewn shoulder is inside the jacket; the hand owns the tip.
+		# Guide only the intermediate rings along the outside of the vest.
+		if guard>0.0 and i>0 and i<ARM_SECTIONS-1:
+			var chest_at := chest_inverse*local_at
+			var depth := (chest_at.z-.005)/.19
+			var height_guard := smoothstep(-.24,-.19,chest_at.y)*(1.0-smoothstep(.20,.25,chest_at.y))
+			if absf(depth)<1.0 and height_guard>0.0:
+				var boundary := lerpf(.29,.26,t)*sqrt(1.0-depth*depth)
+				var side := -1.0 if index==0 else 1.0
+				chest_at.x += side*maxf(0.0,boundary-chest_at.x*side)*guard*height_guard
+				local_at = _chest_pose*chest_at
+		curve.append(local_at)
+	for i in ARM_SECTIONS:
+		var t := float(i)/(ARM_SECTIONS-1)
+		var q := 1.0-t
+		var authored := into.basis*(q*q*(points[1]-points[0])+2.0*q*t*(points[2]-points[1])+t*t*(points[3]-points[2]))
+		var corrected := curve[mini(i+1,ARM_SECTIONS-1)]-curve[maxi(i-1,0)]
+		var tangent := authored.normalized().lerp(corrected.normalized(),guard)
 		if tangent.length_squared()<.00001:
-			tangent = Vector3.FORWARD
-		var axis := -(into.basis*tangent).normalized()
+			tangent = into.basis*Vector3.FORWARD
+		# Orient each section to the corrected path, not the old path
+		# through the body, to keep the fitted sleeve from twisting.
+		var axis := -tangent.normalized()
 		var right := into.basis.x.slide(axis).normalized()
 		if right.length_squared()<.25:
 			right = Vector3.UP.slide(axis).normalized()
 		var up := axis.cross(right).normalized()
-		_put(_arms[index][i],Transform3D(Basis(right,up,axis),into*at))
+		_put(_arms[index][i],Transform3D(Basis(right,up,axis),curve[i]))
 
 func _hide_arm(index: int) -> void:
 	if not _arm_active[index]:

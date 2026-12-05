@@ -112,6 +112,7 @@ var _inspect_hot_auto := false
 var _inspect_shell_mark := -1
 var _inspect_rng := RandomNumberGenerator.new()
 var _inspect_last_offset := Vector3.ZERO
+var _suit_last_offset := Vector3.ZERO
 var _sprint_blend: float = 0.0
 var _super_blend: float = 0.0
 var _grenade_stow: float = 0.0
@@ -720,7 +721,7 @@ func _process(delta: float) -> void:
 		target_pos += (movement.pos as Vector3)+Vector3(.03,-.63,.14)*smoothstep(0.0,1.0,_climb_blend)
 	# Smooth the ordinary grip pose independently; don't feed last frame's
 	# inspection offset back into movement/draw/cancel recovery.
-	_view.position = (_view.position-_inspect_last_offset).lerp(target_pos, 1.0 - exp(-delta * (44.0 if stock_sweep else 24.0)))
+	_view.position = (_view.position-_inspect_last_offset-_suit_last_offset).lerp(target_pos, 1.0 - exp(-delta * (44.0 if stock_sweep else 24.0)))
 	var rifle_tuck := Vector3(0.20, 0.91, -0.42) * chest
 	_view.rotation = Vector3(_shot_pose * 0.12 * float(VIEW_KICK[slot]) + dip*1.3-hands_working.x*0.15+changeover*0.18, hands_working.y*0.24-equip*0.23, sin(t)*bob_intensity*0.55-hands_working.z*0.33+changeover*0.13-equip*0.25) + rifle_tuck
 	if stock_sweep:
@@ -743,13 +744,37 @@ func _process(delta: float) -> void:
 	_apply_finisher_hands()
 	_update_utility_hand(delta)
 	_apply_climb_hands(delta)
+	_view.visible = _weapon_visible()
+	_clear_held_gear_from_suit()
 	_align_reward_muzzle()
 	_flush_shot_visuals()
-	_view.visible = _weapon_visible()
 	_update_suit_links()
 	if _gridline_opalite!=null:
 		_gridline_opalite.tick(delta,slot==1 and active and not input_suspended and _view.visible and not _reward_active(&"minigun"),
 			super_remaining/SUPER_DURATION)
+
+func _clear_held_gear_from_suit() -> void:
+	_suit_last_offset = Vector3.ZERO
+	if not is_instance_valid(_player_skin):
+		return
+	# This separate camera child receives a fresh animated position each frame.
+	if _utility_hand.is_visible_in_tree():
+		var utility_probes := PackedVector3Array([_utility_hand.to_global(Vector3(0,-.09,.19)),
+			_utility_hand.to_global(Vector3(0,-.09,-.08))])
+		_utility_hand.global_position += _player_skin.held_gear_clearance(_camera,utility_probes)
+	if not _view.visible or _viewmodel_rigs.size()<=slot:
+		return
+	var rig: Dictionary = _viewmodel_rigs[slot]
+	var probes := PackedVector3Array([_view.global_position])
+	for hand: Node3D in [rig.firing,rig.offhand]:
+		if hand.visible:
+			probes.append(hand.to_global(Vector3(0,-.016,.058)))
+			probes.append(hand.to_global(Vector3(0,-.016,.170)))
+	# Draw the whole grip/weapon assembly clear together; shifting only the
+	# wrists would pull the hands off their controls. This is render-only.
+	var offset: Vector3 = _player_skin.held_gear_clearance(_camera,probes)
+	_suit_last_offset = _view.get_parent().global_basis.inverse()*offset
+	_view.position += _suit_last_offset
 
 func _weapon_visible() -> bool:
 	if observing or hub_polisher_active or _motorcycle_active():
@@ -2462,7 +2487,9 @@ func _show_slot() -> void:
 	for idx: int in range(_models.size()):
 		_models[idx].visible = idx == slot
 	if _viewmodel_rigs.size() > slot:
-		_pose_super_form(_viewmodel_rigs[slot])
+		var rig: Dictionary = _viewmodel_rigs[slot]
+		_pose_super_form(rig)
+		_model_artist.update_reward_shell(rig,_reward_active(&"minigun") or _reward_active(&"rocket"),_rotor_angle)
 		_align_reward_muzzle()
 
 func _pose_super_form(rig: Dictionary) -> void:

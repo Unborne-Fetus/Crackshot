@@ -90,6 +90,19 @@ func _run() -> void:
 		and tutorial.collision.shape.radius==dummy.collision.shape.radius
 		and tutorial.attack_damage==dummy.attack_damage and tutorial.attack_range==dummy.attack_range,
 		"the display variant does not change original muzzle, physical hitboxes or combat parameters")
+	var stealth := Enemy.new()
+	stealth.set_meta(&"awareness_squad",&"meridian_stealth")
+	stealth.max_health = 45.0
+	root.add_child(stealth)
+	_expect(stealth.body_mat.albedo_color == tutorial.body_mat.albedo_color
+		and stealth._head.has_node("SculptedYellowFace")
+		and stealth.carried_carbine.has_node("CarbineReceiver/GridlineAutomaticDisplay"),
+		"Stealth Grounds matches the tutorial training fit without changing its separate squad")
+	_expect(stealth.visor.albedo_color == Color("#79e5bd")
+		and stealth._head_collision.transform.is_equal_approx(dummy._head_collision.transform)
+		and stealth.attack_damage == dummy.attack_damage,
+		"the matching shell leaves the scout lamp, hitbox and combat data intact")
+	stealth.free()
 	tutorial.free()
 	dummy.warning = 0.3
 	dummy.apply_shot_pressure(Vector3(1, 5, 0), 0.24, 5.0)

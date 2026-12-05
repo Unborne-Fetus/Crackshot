@@ -60,6 +60,13 @@ func _run() -> void:
 	check(Skyway.HALF_LANE*2.0>=29.5 and not ray(base,Vector3(4,upper.y+.4,-outside+1),Vector3(4,upper.y+.4,-outside-2)).is_empty(),
 		"wider track retains a solid guard rail beyond the wider lane")
 	check(ray(base,Vector3(14,upper.y+.4,pit_edge-1),Vector3(14,upper.y+.4,pit_edge+1)).is_empty(),"pit opening has no hidden blocker")
+	for cut: int in [Skyway.PIT_INLET_FIRST,Skyway.PIT_INLET_LAST]:
+		var join: Vector3 = track._point(cut,-Skyway.HALF_LANE)
+		for height: float in [.22,.96,1.27]:
+			var seam := ray(base,join+Vector3(-.45,height,.20),join+Vector3(.45,height,.20))
+			check(seam.get("collider")==track._road_collision,
+				"pit/race rail return has no physical slit at %s and %.2f m" % [cut,height])
+
 	var low_turn_mid := Skyway.COUNT-Skyway.TURN_SAMPLES/2
 	var low_turn: Vector3 = track._point(low_turn_mid)
 	check(low_turn.y>upper.y-2.6 and low_turn.y<upper.y-1.8,
@@ -187,6 +194,17 @@ func _run() -> void:
 
 	var ceiling := track._lift.get_node_or_null("CabinCeiling") as MeshInstance3D
 	var rear := track._lift.get_node_or_null("CabinRearCladding") as MeshInstance3D
+	for side: String in ["Atrium","Skyway"]:
+		var portal: Node3D = track.get_node(side+"FlushElevatorWall")
+		var plate: MeshInstance3D = portal.get_node("StationPlaque")
+		var floor_number: Label3D = portal.get_node("FloorNumber")
+		var destination: Label3D = portal.get_node("Destination")
+		var arrow: Node3D = portal.get_node("LandingDirection")
+		check(floor_number.text==("02" if side=="Atrium" else "01")
+			and destination.text==("SKYWAY" if side=="Atrium" else "ATRIUM"),"lower/upper sign text is separated into the correct panel slots")
+		check(absf(floor_number.position.x-plate.position.x)<1.56 and absf(destination.position.x-plate.position.x)<.15
+			and absf(arrow.position.x-plate.position.x)<1.66 and floor_number.outline_size==3,
+			"fixed-width sign keeps the digits and arrow inset from the plaque")
 	var moving_sides := 0
 	for part in track._lift.get_children():
 		if part is MeshInstance3D and String(part.name).begins_with("CabinSideCladding"):

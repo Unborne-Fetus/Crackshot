@@ -101,6 +101,8 @@ func _build_display() -> void:
 	_close_button.text = "BACK"
 	_close_button.pressed.connect(close)
 	header.add_child(_close_button)
+	if not OS.has_feature("web"):
+		column.add_child(_label("N: mark  ·  Hold N: describe (playtest reporting must be enabled)",12,muted))
 	var middle := HBoxContainer.new()
 	middle.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	middle.add_theme_constant_override("separation",12)
@@ -339,7 +341,10 @@ func _frame_camera() -> void:
 	# Only render when opening, choosing a model, or manipulating the camera.
 	_stage.render_target_update_mode = SubViewport.UPDATE_ONCE
 
-func _input(event: InputEvent) -> void:
+func workshop_context() -> String:
+	return "Surface Workshop / Models" if _active_id<0 else "Surface Workshop / Models / "+str(catalog[_active_id].title)
+
+func _unhandled_key_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_ESCAPE:
 		get_viewport().set_input_as_handled()
 		close()

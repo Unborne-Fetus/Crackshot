@@ -43,11 +43,22 @@ func _run() -> void:
 	world._defeated["%d:0"%World.COMMANDER_ID] = true
 	world._secured[0] = true
 	game._input(interact)
+	expect(game._bunk_eyelids.visible and game.player._finisher_locked and not game.arsenal.active and world._defeated.has("1000:1"),
+		"rest starts an eyes-close sequence, locks movement and defers gameplay changes")
+	game._tick_bunk_rest(game.BUNK_COMMIT_SECONDS+.02)
+	expect(is_equal_approx(float(game._bunk_eyelids.material.get_shader_parameter(&"closure")),1.0),
+		"time and encounters change only with the screen fully closed")
 	expect(not world._defeated.has("1000:1") and world._defeated.has("%d:0"%World.COMMANDER_ID) and world._secured.has(0),
 		"rest refreshes regular enemies and leaves commander victories and relays intact")
 	expect(is_equal_approx(game.arena._basin_cycle_phase,19.0/24.0) and game.arena.basin_rest_target()=="DAWN",
 		"pressing actual interact skips to dusk")
 	game._input(interact)
+	expect(is_equal_approx(game.arena._basin_cycle_phase,19.0/24.0),"a second press during rest can't skip again")
+	game._tick_bunk_rest(game.BUNK_REST_SECONDS)
+	expect(not game._bunk_eyelids.visible and not game.player._finisher_locked and game.hud.visible,
+		"eyes reopen and normal controls and HUD return")
+	game._input(interact)
+	game._tick_bunk_rest(game.BUNK_REST_SECONDS)
 	expect(is_equal_approx(game.arena._basin_cycle_phase,7.0/24.0) and game.player.global_position==near_bed,
 		"resting at night skips to dawn without teleporting the player")
 	var at_map := Vector2(2015,2920)

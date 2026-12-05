@@ -190,6 +190,8 @@ static func report_footstep(actor: Node3D,gait: StringName,squad: StringName) ->
 static func report_injury(victim: Node3D,where: Vector3,shooter: Vector3=Vector3.INF) -> void:
 	if not is_instance_valid(victim) or not victim.is_in_group(&"arena_enemy"):
 		return
+	if victim.has_method(&"authorize_foundry_impact_response"):
+		victim.call(&"authorize_foundry_impact_response",where)
 	if shooter.is_finite() and victim.has_method(&"register_projectile_hit"):
 		victim.call(&"register_projectile_hit",shooter)
 	for ally in _nearby(victim,where,SCATTER_RADIUS):

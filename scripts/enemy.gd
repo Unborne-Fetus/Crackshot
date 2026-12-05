@@ -58,6 +58,7 @@ var spawn_pos := Vector3.ZERO
 var arena_min_z: float = -INF
 var arena_max_z: float = INF
 var _spawn_yaw := 0.0
+var foundry_impact_gate: Callable
 var enabled := true
 var active := false:
 	set(value):
@@ -223,13 +224,14 @@ func _set_collision_enabled(value: bool) -> void:
 		limb.set_deferred("disabled", not value)
 
 func _build_dummy() -> void:
-	# The tutorial's high-visibility model is a separate cosmetic fit.
-	# Other ranges retain their original orange calibration mannequins.
-	var tutorial: bool = get_meta(&"awareness_squad",&"")==&"tutorial"
-	var shell_tint := Color("#f9d532") if tutorial else Color("#ef861f")
+	# Use the same high-visibility training fit in the tutorial and its
+	# companion Stealth Grounds drill. Foundry retains orange calibration
+	# shells, and threat-size lighting still follows its own health tier.
+	var training_fit: bool = get_meta(&"awareness_squad",&"") in [&"tutorial",&"meridian_stealth"]
+	var shell_tint := Color("#f9d532") if training_fit else Color("#ef861f")
 	var orange := _mat(shell_tint, 0.0, 0.0)
 	orange.roughness = 0.38
-	var seams := _mat(Color("#a97d16") if tutorial else Color("#a85419"), 0.0, 0.0)
+	var seams := _mat(Color("#a97d16") if training_fit else Color("#a85419"), 0.0, 0.0)
 	var bellows := _mat(Color("#333535"), 0.0, 0.03)
 	var gray := _mat(Color("#697478"), 0.0, 0.13)
 	var chrome := _mat(Color("#a3acaf"), 0.0, 0.20)
@@ -265,8 +267,8 @@ func _build_dummy() -> void:
 	_head = _pivot(torso, "MoldedTestHead", Vector3(0, 0.711, 0.013))
 	# Keep the animated head pivot and all hit volumes at their original
 	# positions. The molded upper crown is a visibly taller, cosmetic shell.
-	var crown_margin := .069 if tutorial else 0.0
-	_loft(_head, "SculptedYellowFace" if tutorial else "SculptedOrangeFace", Vector3.ZERO, [
+	var crown_margin := .069 if training_fit else 0.0
+	_loft(_head, "SculptedYellowFace" if training_fit else "SculptedOrangeFace", Vector3.ZERO, [
 		Vector4(-0.033, 0.040, 0.042, -0.036), Vector4(-0.015, 0.058, 0.052, -0.028),
 		Vector4(0.013, 0.068, 0.067, -0.013), Vector4(0.047, 0.078, 0.085, 0.0),
 		Vector4(0.082, 0.092, 0.093, 0.012), Vector4(0.119, 0.093, 0.091, 0.014),
@@ -283,7 +285,7 @@ func _build_dummy() -> void:
 	_test_disc(chest_mark, Vector3.ZERO, 0.046, black, yellow)
 	var back_mark := _pivot(torso, "CalibrationBack", Vector3(0.0, 0.474, 0.154))
 	_test_disc(back_mark, Vector3.ZERO, 0.039, black, yellow, true)
-	_build_training_carbine(tutorial)
+	_build_training_carbine(training_fit)
 
 func _loft(parent: Node3D, part_name: String, at: Vector3, bands: Array[Vector4], paint: Material, sides: int, profile: int = 0) -> void:
 	# Data per level: elevation, half-width, half-depth, fore/aft shift.
@@ -334,7 +336,7 @@ func _loft(parent: Node3D, part_name: String, at: Vector3, bands: Array[Vector4]
 	if not part_name.is_empty():
 		shell.name = part_name
 
-func _build_training_carbine(tutorial: bool=false) -> void:
+func _build_training_carbine(training_fit: bool=false) -> void:
 	# A removable range prop, carried at the right glove's grip rather than
 	# built into a limb. All details are stylized meshes, not functional parts.
 	var graphite := _mat(Color("#242b31"), 0.0, 0.2)
@@ -344,7 +346,7 @@ func _build_training_carbine(tutorial: bool=false) -> void:
 	carried_carbine = _pivot(_forearms[1], "CarriedPracticeCarbine", Vector3(0.00, -0.271, -0.009))
 	carried_carbine.rotation.x = -1.51
 	var receiver := _pivot(carried_carbine, "CarbineReceiver", Vector3(0, 0.092, -0.034))
-	if tutorial:
+	if training_fit:
 		var display := TutorialGridline.instantiate()
 		display.scale = Vector3.ONE*.72
 		# Grip follows the same carried-pose pivot as the previous practice
@@ -631,6 +633,12 @@ func _look_for_bodies(delta: float) -> void:
 
 func knows_player_whereabouts() -> bool:
 	return is_pursuing() or (has_combat_reaction() and _reaction==Reaction.SIGHTING)
+
+# Only arena-assigned Foundry dummies have this aperture policy; normal
+# enemies and quiet weapon hits never use it.
+func authorize_foundry_impact_response(where: Vector3) -> void:
+	if foundry_impact_gate.is_valid():
+		foundry_impact_gate.call(self,where)
 
 func register_projectile_hit(origin: Vector3) -> void:
 	if not enabled or knows_player_whereabouts() or (_reaction==Reaction.INVESTIGATE and has_combat_reaction()):

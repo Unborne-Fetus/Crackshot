@@ -48,6 +48,15 @@ func tick(actor: CharacterBody3D, zone: String, ms: int, fps: int) -> void:
 	_next_sample = ms + SAMPLE_MS
 	while not _samples.is_empty() and (_samples.size()>=MAX_SAMPLES or _samples[0].ms<ms-WINDOW_MS):
 		_samples.pop_front()
+	# The model gallery has no gameplay actor; do not report the parked
+	# campaign player's position or input from behind this isolated view.
+	if actor==null:
+		_samples.append({
+			"ms":ms,"zone":zone,"position_m":_v(Vector3.ZERO),"velocity_mps":_v(Vector3.ZERO),
+			"speed_mph":0.0,"heading_deg":0.0,"movement":"INSPECT","bike":false,"grounded":false,
+			"input_side":0.0,"input_forward":0.0,"fps":fps,"largest_frame_ms":_peak_frame_ms,"contacts":[]})
+		_peak_frame_ms = 0
+		return
 	var contact: Array[Dictionary] = []
 	for i in mini(actor.get_slide_collision_count(),4):
 		var hit := actor.get_slide_collision(i)

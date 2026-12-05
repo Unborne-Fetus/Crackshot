@@ -130,9 +130,9 @@ func _run() -> void:
 			"bank and speed never rotate the shoulders through the hand camera")
 	down.queue_free()
 	_expect(gauge.text=="152","on-bike digital speed uses active MPH, not engine RPM or outdated 90 MPH gearing")
-	_expect(bike._mirrors.size()==2 and bike._rear_view.size==Vector2i(248,84)
+	_expect(bike._mirrors.size()==2 and bike._rear_view.size==ART.MIRROR_SIZE
 		and not bike._rear_camera.get_cull_mask_value(ART.MOTION_LAYER),
-		"both mirrors share one bounded viewport which excludes its own bike and glass")
+		"both mirrors share the bounded active viewport which excludes its own bike and glass")
 	_expect((-bike._rear_camera.global_basis.z).dot(bike.global_basis.z)>.98,
 		"mirror camera genuinely faces back down the road")
 	for i in 2:
