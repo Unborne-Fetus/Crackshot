@@ -4,6 +4,13 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 181 (v0.181.0)
+
+- Restore Web regression compilation by using the typed physical sign helper directly. Explicitly cast palette-rebake source to ArrayMesh.
+- Repair same-zone jukebox selection after score-only mode; avoid preparing an unused weather bed for score-only listening. Reduce low-frequency exterior wind and gust layers without changing music volume or quiet radio clips.
+- Validate clear staging volume and unobstructed placement path, reject vertical placement, show an informative unavailable-placement hint, and size held miniatures from actual displayed dimensions. Fit staging plaque lettering.
+- Respect disabled mirror preference directly in parked-exhibit rendering. Extend audio and carry tests.
+
 ## Field Test 180 (v0.180.0)
 
 - Synchronize charging-pod glass and indicator lighting, elevator side and landing signals, and ramp-foot guides to the Atrium day/night cycle. Preserve neutral white reward display lighting.

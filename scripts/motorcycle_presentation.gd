@@ -833,7 +833,7 @@ func tick_parked_mirrors(delta: float,observer: Vector3,enabled: bool) -> void:
 	# physics, rider or independent processing on the preview model.
 	if not parked_display or not is_instance_valid(_assembly):
 		return
-	if not enabled or not is_visible_in_tree() or observer.distance_squared_to(global_position)>EXHIBIT_MIRROR_RANGE*EXHIBIT_MIRROR_RANGE:
+	if not enabled or not _mirrors_enabled or not is_visible_in_tree() or observer.distance_squared_to(global_position)>EXHIBIT_MIRROR_RANGE*EXHIBIT_MIRROR_RANGE:
 		if is_instance_valid(_rear_view):
 			_idle_rear_view()
 		return

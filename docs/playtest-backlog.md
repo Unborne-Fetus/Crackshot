@@ -170,3 +170,8 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 
 - v173 `4ef8f07b7fc698f95cbf0bdbd6e55408`: screenshot shows pod glass still blue. Synchronize its original translucent tint and common indicator lights to the clock, plus remaining fixed-color elevator side/landing and ramp-foot signals. Maintain neutral reward displays. Exact screenshot recreation pending.
 - v173 `5f0df9bac5b505c032653867ef389139` / v148 `61e98068`: add short cosmetic entry and exit offsets with original rest pose and immediate controller transition. Not a bespoke articulated rider swing-leg animation; report remains partial. v152 `8aebc227` / `6e1791c4`: actual procedural woven carbon rim finish and zinc brake hardware. Extend physical bank sign fitting and prevent jukebox use across conflicting modal states. Tests added; CI pending.
+
+### Field Test 181 — placement and audio follow-up
+
+- Web 178 failed parsing tests/meridian_racetrack.gd:255. Use the typed SignFit preload and explicit Vector2. Keep regression gate and actual dimensions assertion. Explicit ArrayMesh source cast in palette rebake.
+- v148/v151 pickup/placement reports: prevent staging across walls or into another physical display, reject vertical view, fit held large specimen to display-scale dimensions, give explicit feedback when no clear surface. Staging remains temporary and single-specimen; no new collision on staged models. v151/v170 jukebox: repair same-zone selection after score-only playback, skip unnecessary bed start. v151 `ebdc6ce8` reduce low-frequency wind/gust components, no change to original score level; exact wave-mix preference remains open. Parked display mirror graphics Off respected directly. All tests pending CI.

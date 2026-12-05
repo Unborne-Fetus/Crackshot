@@ -97,6 +97,21 @@ func _run() -> void:
 	if score!=null:
 		check(score.data.decode_s16(0)==0 and absi(score.data.decode_s16(score.data.size()-2))<=1,"score loop has a silent seam")
 		check(score.data.slice(0,score.data.size()/2)!=score.data.slice(score.data.size()/2),"second phrase is not a duplicate of the first")
+	# Switching score-only to the same environmental zone must restart
+	# the bed, even though the selected zone ID has not changed.
+	bed.set_manual_selection(6)
+	bed.set_scene(basin,true)
+	for frame in 100:
+		bed._process(DELTA)
+	check(bed._score.playing and is_equal_approx(bed._score_gain,1.0),"manual score plays without a weather bed")
+	for lane: Dictionary in bed._lanes:
+		check(not lane.voice.playing,"score-only choice releases environmental playback")
+	bed.set_manual_selection(basin)
+	bed.set_scene(basin,true)
+	for frame in 64:
+		bed._process(DELTA)
+	check(bed._audible_scene==basin and (bed._lanes[0].voice.playing or bed._lanes[1].voice.playing) and not bed._score.playing,"same-zone manual choice restores the ambient bed")
+	bed.set_manual_selection(-1)
 	bed.set_scene(interior,false)
 	for frame in 38:
 		bed._process(DELTA)

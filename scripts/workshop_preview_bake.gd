@@ -13,6 +13,7 @@ static func refresh_fauna_palette(mesh: Mesh,kind: int) -> Mesh:
 		return mesh
 	if _recolored.has(kind):
 		return _recolored[kind]
+	var source_mesh := mesh as ArrayMesh
 	var result := ArrayMesh.new()
 	for surface in mesh.get_surface_count():
 		var arrays: Array = mesh.surface_get_arrays(surface)
@@ -21,7 +22,7 @@ static func refresh_fauna_palette(mesh: Mesh,kind: int) -> Mesh:
 			pigments[i]=Species.remap_baked_color(kind,pigments[i])
 		if not pigments.is_empty():
 			arrays[Mesh.ARRAY_COLOR]=pigments
-		result.add_surface_from_arrays(mesh.surface_get_primitive_type(surface),arrays)
+		result.add_surface_from_arrays(source_mesh.surface_get_primitive_type(surface),arrays)
 		result.surface_set_material(surface,mesh.surface_get_material(surface))
 	for key: StringName in mesh.get_meta_list():
 		result.set_meta(key,mesh.get_meta(key))

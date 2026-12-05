@@ -50,6 +50,8 @@ func _run() -> void:
 	assert(room.is_carrying_specimen() and not game._workshop_optics_model.visible,"carried model takes precedence over lowered optics")
 	_press_v(game,true)
 	assert(room._carry.specimen==id)
+	var downward := Transform3D(Basis.looking_at(Vector3.DOWN,Vector3.FORWARD),game.player.camera.global_position)
+	assert(room._carry._floor_drop(room,game.player.global_position,downward)==null,"vertical gaze cannot stage a specimen beneath the player's feet")
 	detail = room._payloads[id]
 	var first: Vector3 = detail.global_position
 	var approach := room.to_global(Carry.STATION+Vector3(0,.03,-2.0))

@@ -2,6 +2,7 @@ extends RefCounted
 ## Temporary, local staging. A specimen keeps its original display model
 ## and slot in the detail budget; this is not a campaign or design edit.
 const DisplayScale := preload("res://scripts/workshop_display_scale.gd")
+const SignFit := preload("res://scripts/physical_sign_fit.gd")
 const STATION := Vector3(4.50,0,4.31)
 const TABLE_HEIGHT := .88
 const MODEL_LIMIT := Vector3(2.48,1.68,2.48)
@@ -21,6 +22,7 @@ func build(room: Node3D, steel: Material, shell: Material, border: Material) -> 
 	var plaque: Label3D = room._cloth_label("MODEL STAGING / V TO PICK UP OR SET DOWN",STATION+Vector3(0,1.11,-1.38),
 		Color("#9fdfeb"),.006,12.0)
 	plaque.rotation.y = PI
+	SignFit.fit(plaque,Vector2(2.60,.26))
 
 func _eligible(room: Node3D,id: int) -> bool:
 	return id>=0 and id<room._factory.catalog.size()
@@ -30,11 +32,28 @@ func _at_drop(room: Node3D, feet: Vector3) -> bool:
 
 func _floor_drop(room: Node3D, feet: Vector3, eye: Transform3D) -> Variant:
 	var direction := -eye.basis.z
-	var horizontal := Vector3(direction.x,0,direction.z).normalized()
+	var horizontal := Vector3(direction.x,0,direction.z)
+	if horizontal.length_squared()<.001:
+		return null
+	horizontal=horizontal.normalized()
 	var near := feet+horizontal*1.25
 	var space := room.get_world_3d().direct_space_state
+	# Do not allow a carried model to teleport across an intervening wall.
+	var obstruction := space.intersect_ray(PhysicsRayQueryParameters3D.create(feet+Vector3.UP*.5,near+Vector3.UP*.5,1))
+	if not obstruction.is_empty():
+		return null
 	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(near+Vector3.UP*.45,near-Vector3.UP*1.25,1))
 	if hit.is_empty() or hit.normal.y<.75:
+		return null
+	var bounds: AABB = room._authored_bounds[specimen]
+	var size := bounds.size*DisplayScale.ratio(bounds)*_stage_scale(room)
+	var volume := BoxShape3D.new()
+	volume.size=Vector3(maxf(.03,size.x-.035),maxf(.03,size.y-.035),maxf(.03,size.z-.035))
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape=volume
+	query.collision_mask=1
+	query.transform=Transform3D(room.global_basis.orthonormalized(),Vector3(hit.position)+Vector3.UP*(.025+size.y*.5))
+	if not space.intersect_shape(query,1).is_empty():
 		return null
 	return room.to_local(hit.position)+Vector3.UP*.025
 
@@ -80,7 +99,7 @@ func hint(room: Node3D, feet: Vector3, eye: Transform3D) -> String:
 			return "V: SET MODEL ON TABLE"
 		if _at_source(room,feet):
 			return "V: RETURN TO PLINTH"
-		return "V: SET MODEL DOWN"
+		return "V: SET MODEL DOWN" if _floor_drop(room,feet,eye)!=null else "FIND A CLEAR SURFACE TO SET MODEL DOWN"
 	var id := _faced_case(room,feet,eye)
 	return "V: PICK UP MODEL" if id>=0 and _eligible(room,id) else ""
 
@@ -136,7 +155,8 @@ func follow(room: Node3D, eye: Transform3D) -> void:
 	var bounds: AABB = room._authored_bounds[specimen]
 	# Use a compact hand-held preview so the full tabletop model does
 	# not obscure traversal. It returns to exact display scale on stage.
-	var extent := maxf(bounds.size.x,maxf(bounds.size.y,bounds.size.z))
+	var displayed := bounds.size*DisplayScale.ratio(bounds)
+	var extent := maxf(displayed.x,maxf(displayed.y,displayed.z))
 	var preview := minf(1.,.66/maxf(.10,extent))
 	_node.global_transform = Transform3D(eye.basis.orthonormalized().scaled(Vector3.ONE*preview),
 		eye*Vector3(.44,-.39,-.94))

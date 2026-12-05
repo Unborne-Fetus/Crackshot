@@ -26,6 +26,7 @@ var _audible_scene := -1
 var _scene := -1
 var _wanted := false
 var _manual_selection := -1
+var _manual_dirty := false
 var _playback_suspended := false
 
 func _ready() -> void:
@@ -60,20 +61,22 @@ func set_manual_selection(selection: int) -> void:
 	var next := clampi(selection,-1,JUKEBOX_TRACKS.size()-1)
 	if next!=_manual_selection:
 		_manual_selection=next
+		_manual_dirty=true
 		set_process(true)
 
 func set_scene(scene: int, wanted: bool, suppress_weather := false) -> void:
 	scene = clampi(scene,Zone.INTERIOR,Zone.BASIN)
 	if suppress_weather:
 		scene = RADIO_VARIANT[scene]
-	elif _manual_selection>=0:
-		scene = mini(_manual_selection,Zone.BASIN_RADIO)
-	if _scene==scene and _wanted==wanted:
+	elif _manual_selection>=0 and _manual_selection<Zone.BASIN_RADIO+1:
+		scene = _manual_selection
+	if _scene==scene and _wanted==wanted and not _manual_dirty:
 		return
+	_manual_dirty=false
 	_scene = scene
 	_wanted = wanted
 	set_process(true)
-	if not wanted:
+	if not wanted or _manual_selection==6:
 		return
 	if scene>=Zone.INTERIOR_RADIO:
 		# Warm the environmental bed in slices before the player turns the
@@ -242,11 +245,11 @@ class BedBake extends RefCounted:
 					dry[i] = fan+ducts if quiet else air*.57+fan+ducts+creak*.65+chime*.55
 				Zone.DECK:
 					var engine := sin(TAU*38.0*time)*(.064+.026*sin(TAU*.25*time)) + sin(TAU*76.0*time)*.031
-					dry[i] = engine if quiet else engine+air*(.90+breath*.55)+lower*.52+creak+grit+distant*.45+gust*.65+chime
+					dry[i] = engine if quiet else engine+air*(.90+breath*.55)+lower*.32+creak+grit+distant*.45+gust*.45+chime
 				_:
 					var cavity := sin(TAU*51.0*time+.8*sin(TAU*.25*time))*.03*breath
-					var wind := air*1.20+lower*.83
-					dry[i] = cavity if quiet else wind*(.67+breath*.92)+cavity+grit+distant+creak*.32+gust+flutter
+					var wind := air*.86+lower*.48
+					dry[i] = cavity if quiet else wind*(.67+breath*.72)+cavity+grit+distant+creak*.32+gust*.70+flutter
 		synthesized += generate
 		var encode := mini(budget-generate,COUNT-encoded)
 		for i in range(encoded,encoded+encode):

@@ -3,6 +3,7 @@ extends SceneTree
 const Base := preload("res://scripts/meridian_base.gd")
 const Skyway := preload("res://scripts/meridian_racetrack.gd")
 const Player := preload("res://scripts/player.gd")
+const SignFit := preload("res://scripts/physical_sign_fit.gd")
 
 var failed := 0
 var ram_speed := 0.0
@@ -252,7 +253,7 @@ func _run() -> void:
 	check(track._lift.find_children("CabinCeilingLight*","MeshInstance3D",false,false).is_empty() and track._lift.find_children("FloorGlow*","MeshInstance3D",false,false).size()==2,"overhead lights replaced by two floor glow strips")
 	var rear_sign := track._lift.get_node("CabinIdentification") as Label3D
 	var rear_area: Vector2 = rear_sign.get_meta(&"sign_safe_area",Vector2.ZERO)
-	var rear_size := track.SignFit.dimensions(rear_sign)
+	var rear_size: Vector2 = SignFit.dimensions(rear_sign)
 	check(rear_area==Vector2(1.88,.43) and rear_size.x<=rear_area.x+.001 and rear_size.y<=rear_area.y+.001,"cabin plaque copy and outline remain inside the sign")
 	var floor_panel := track._lift.get_node("CarriageMat") as MeshInstance3D
 	var floor_finish := floor_panel.material_override as ShaderMaterial
