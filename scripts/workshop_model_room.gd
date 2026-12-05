@@ -17,12 +17,12 @@ const ARRIVAL := Vector3(-3.6,.12,3.9)
 const AXES := [Vector3.FORWARD,Vector3.RIGHT,Vector3.BACK,Vector3.LEFT]
 const WINGS := [[0],[1],[3,4],[2]]
 const WING_LABELS := ["NORTH / FIELD GEAR","EAST / HOSTILES & DUMMIES","SOUTH / PLANTS & UPPER INFRASTRUCTURE","WEST / WILDLIFE"]
-const ROOF := 5.5
+const ROOF := 6.3
 const ROW_SPACING := 4.8
 const CASE_REACH := 3.9
 const LOAD_RADIUS := 12.5
-const FACING_LOAD_RADIUS := 17.0
-const IMMEDIATE_SHELL := 3.35
+const FACING_LOAD_RADIUS := 26.0
+const IMMEDIATE_SHELL := 4.0
 const DETAIL_FOCUS_MIN := .63
 const MAX_VISIBLE := 8
 const MAP_SAMPLES := 57
@@ -186,17 +186,11 @@ func build() -> void:
 		var title := _cloth_label(WING_LABELS[wing],axis*(HALF_WIDTH+.10)+Vector3.UP*3.98,Color("#cee4e7"),.009,14.)
 		title.rotation.y = atan2(-axis.x,-axis.z)
 	_fill_light(Vector3.ZERO,Color("#fff0d7"),1.24,13.0)
-	var accents: Array[StandardMaterial3D] = []
 	var shelves: Array[Vector3] = []
 	var tops: Array[Vector3] = []
 	var top_sizes: Array[Vector3] = []
-	var strips: Array[Array] = [[],[],[],[],[]]
+	# Keep the section colors in signs, without luminous strips sticking out of plinths.
 	for group in Gallery.GROUPS.size():
-		var light := _paint(CASE_COLORS[group],.58)
-		light.emission_enabled = true
-		light.emission = CASE_COLORS[group]
-		light.emission_energy_multiplier = .74
-		accents.append(light)
 		var axis: Vector3 = AXES[_group_wing(group)]
 		var section := _cloth_label(Gallery.GROUPS[group].to_upper(),_sections[group]+Vector3.UP*3.26,
 			CASE_COLORS[group],.010,15.0)
@@ -251,7 +245,6 @@ func build() -> void:
 		shelves.append(shelf)
 		tops.append(base+Vector3(0,.67,0))
 		top_sizes.append(Vector3(pad.x+.07,.08,pad.z+.06))
-		strips[group].append(base+Vector3(0,.58,pad.z*.5+.015))
 		_body_with_box(shelf,pad,"InspectionPlinth%dBody"%id)
 		# Separate face normals keep the names readable when returning up
 		# either aisle, instead of showing text mirrored through its back.
@@ -294,8 +287,6 @@ func build() -> void:
 		_specimen_colliders.append(collider)
 	_display_batch(shelves,Vector3.ONE,steel,"InspectionPlinths",_pad_sizes)
 	_display_batch(tops,Vector3.ONE,shell,"TurntableTops",top_sizes)
-	for group in accents.size():
-		_display_batch(strips[group],Vector3(2.38,.055,.025),accents[group],"CaseChannels%d"%group)
 
 func _group_wing(group: int) -> int:
 	for wing in WINGS.size():

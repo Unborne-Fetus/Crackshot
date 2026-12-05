@@ -61,6 +61,11 @@ func _verify_bore_overlay(minimap: Control,world: Node3D) -> void:
 func _run() -> void:
 	check(Map.map_offset(Vector2(0,240),Vector2.ZERO,74).is_equal_approx(Vector2(0,-74)),"north stays at the top")
 	check(Map.map_offset(Vector2(120,0),Vector2.ZERO,74).is_equal_approx(Vector2(37,0)),"east stays right at the correct scale")
+	var outline := Map.district_outline(Vector2(20,40),10.0)
+	check(outline.size()==8 and outline[0].is_equal_approx(Vector2(10,50)) and outline[7].is_equal_approx(outline[0]),"district footprint uses actual center and half-width")
+	for i in range(0,outline.size(),2):
+		check(is_equal_approx(outline[i].distance_to(outline[i+1]),20.0),"district perimeter edges have true width")
+	check(Map.pin_edge_direction(Vector2(12,0),74).is_zero_approx() and Map.pin_edge_direction(Vector2(120,0),74)==Vector2.RIGHT,"only distant destinations receive a rim direction marker")
 	var crossing := Map.clip_line(Vector2(-100,0),Vector2(100,0),74)
 	check(crossing.size()==2 and crossing[0].is_equal_approx(Vector2(-74,0)) and crossing[1].is_equal_approx(Vector2(74,0)),
 		"a crossing road is clipped exactly at the rim")

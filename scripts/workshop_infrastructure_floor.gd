@@ -1,8 +1,8 @@
 extends RefCounted
 ## An enclosed walkable mezzanine over the south wing, with two access points.
 ## Using the relay ladder marker keeps ordinary movement, descent and pose.
-const HEIGHT := 5.8
-const CEILING := HEIGHT + 5.5
+const HEIGHT := 6.6
+const CEILING := HEIGHT + 6.3
 const SHAFT_LENGTH := 2.70
 const RUNG_SPACING := .39
 const FIRST_RUNG := .23
@@ -16,7 +16,7 @@ static func build(room: Node3D, start_z: float, end_z: float, half_width: float,
 	var depth := end_z-start_z
 	var center := (start_z+end_z)*.5
 	var span := half_width*2.0
-	var wall_bottom := HEIGHT-.34 # overlap the original 5.5 m side walls at the shaft
+	var wall_bottom := HEIGHT-.34 # overlap the lower side walls at the shaft
 	var upper := (wall_bottom+CEILING)*.5
 	var upper_h := CEILING-wall_bottom+.08
 	# The original lower roof serves as the deck. Only the climb bay has

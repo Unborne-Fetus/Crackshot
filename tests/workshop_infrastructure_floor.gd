@@ -24,6 +24,7 @@ func _run() -> void:
 			InputMap.add_action(action)
 	var room := Room.new()
 	root.add_child(room)
+	_check(is_equal_approx(Upper.HEIGHT,Room.ROOF+.30) and Upper.CEILING-Upper.HEIGHT>=6.3 and Room.ROOF>=6.3,"both floors have matching extra headroom")
 	var marker := room.get_node("CentralInfrastructureLadder") as Marker3D
 	var far_marker := room.get_node("InfrastructureLadder") as Marker3D
 	_check(marker.position.z<10.0 and far_marker.position.z>marker.position.z+20.0,

@@ -12,6 +12,8 @@ const AQUA := Color("#91f0dc")
 const AMBER := Color("#ffcf80")
 const PIN := Color("#fa8fea")
 const GRID := Color("#709b9c36")
+const FORT_OUTLINE := Color("#a39a7c80")
+const ANOMALY := Color("#ca9adf")
 const DRAW_INTERVAL_MS := 48
 
 var terrain: Node3D
@@ -19,6 +21,7 @@ var actor: Node3D
 var atlas: Control
 var _road_center := Vector2.INF
 var _road_lines := PackedVector2Array()
+var _district_lines := PackedVector2Array()
 var _route_center := Vector2.INF
 var _route_revision := -1
 var _route_lines := PackedVector2Array()
@@ -60,6 +63,7 @@ func _cache_roads(at: Vector2) -> void:
 		return
 	_road_center = at
 	_road_lines.clear()
+	_district_lines.clear()
 	var extent := Vector2.ONE*(RANGE_M+ROAD_CACHE_M)
 	var first: Vector2i = terrain._cell(at-extent)
 	var last: Vector2i = terrain._cell(at+extent)
@@ -79,9 +83,21 @@ func _cache_roads(at: Vector2) -> void:
 			for fort: int in terrain._fort_cells.get(key,[]):
 				forts[fort] = true
 	for fort: int in forts:
-		for line: Array in Road.fort_arterials(World.POIS[fort][1],World.FORT_SIDE):
+		var center: Vector2 = World.POIS[fort][1]
+		_district_lines.append_array(district_outline(center,World.FORT_HALF))
+		for line: Array in Road.fort_arterials(center,World.FORT_SIDE):
 			_road_lines.append(line[0])
 			_road_lines.append(line[1])
+
+static func district_outline(center: Vector2,half: float) -> PackedVector2Array:
+	var nw := center+Vector2(-half,half)
+	var ne := center+Vector2(half,half)
+	var se := center+Vector2(half,-half)
+	var sw := center+Vector2(-half,-half)
+	return PackedVector2Array([nw,ne,ne,se,se,sw,sw,nw])
+
+static func pin_edge_direction(offset: Vector2,radius: float) -> Vector2:
+	return offset.normalized() if offset.length()>radius-7.0 else Vector2.ZERO
 
 func _cache_route(at: Vector2) -> void:
 	var paths: Array[PackedVector2Array] = atlas.road_preview_for(at)
@@ -175,11 +191,20 @@ func _draw() -> void:
 	_cache_route(at)
 	draw_circle(center,radius+4,Color("#09141de8"),true,-1,true)
 	draw_circle(center,radius,Color("#182831"),true,-1,true)
-	draw_arc(center,radius*.5,0,TAU,44,GRID,1.0,true)
+	for fraction: float in [.25,.5,.75]:
+		draw_arc(center,radius*fraction,0,TAU,44,GRID,1.0,true)
+	for tick in 24:
+		var outward := Vector2.UP.rotated(TAU*float(tick)/24.0)
+		var length := 5.0 if tick%6==0 else 2.5
+		draw_line(center+outward*(radius-length),center+outward*(radius-1.0),GRID,1.0,true)
 	for axis: Vector2 in [Vector2.RIGHT,Vector2.UP]:
 		draw_line(center-axis*(radius-1.0),center+axis*(radius-1.0),GRID,1.0,true)
+	var districts := _visible_segments(_district_lines,at,center,radius)
+	if districts.size()>=2:
+		draw_multiline(districts,FORT_OUTLINE,1.0,true)
 	var batch := _visible_segments(_road_lines,at,center,radius)
 	if batch.size()>=2:
+		draw_multiline(batch,Color("#0e1922"),3.5,true)
 		draw_multiline(batch,ROAD_INK,1.6,true)
 	for bore: Dictionary in terrain._tunnels:
 		var line := clip_line(map_offset(bore.a,at,radius),map_offset(bore.b,at,radius),radius-2.5)
@@ -193,7 +218,14 @@ func _draw() -> void:
 	for site: Array in World.POIS:
 		var offset := map_offset(site[1],at,radius)
 		if offset.length_squared()<pow(radius-6.0,2.0):
-			draw_circle(center+offset,3.1,AMBER,true,-1,true)
+			var marker := center+offset
+			match String(site[2]):
+				"anomaly":
+					draw_colored_polygon(PackedVector2Array([marker+Vector2.UP*4.,marker+Vector2.RIGHT*3.,marker+Vector2.DOWN*4.,marker+Vector2.LEFT*3.]),ANOMALY)
+				"outpost", "base":
+					draw_rect(Rect2(marker-Vector2.ONE*3.,Vector2.ONE*6.),AMBER,false,1.3)
+				_:
+					draw_circle(marker,3.1,AMBER,true,-1,true)
 	for waypoint: Dictionary in atlas._waypoints:
 		var offset := map_offset(waypoint.map,at,radius)
 		if offset.length_squared()<pow(radius-6.0,2.0):
@@ -205,6 +237,10 @@ func _draw() -> void:
 		draw_circle(pin_at,6.0,Color("#131b29"),true,-1,true)
 		draw_arc(pin_at,4.9,0,TAU,20,PIN,1.7,true)
 		draw_circle(pin_at,1.6,PIN,true,-1,true)
+		var outward := pin_edge_direction(offset,radius)
+		if not outward.is_zero_approx():
+			var side := outward.orthogonal()*3.0
+			draw_colored_polygon(PackedVector2Array([pin_at+outward*5.,pin_at-outward+side,pin_at-outward-side]),PIN)
 	var world_forward: Vector3 = -actor.global_basis.z
 	var heading := Vector2(world_forward.x,world_forward.z).normalized()
 	if heading.is_zero_approx():
@@ -213,6 +249,14 @@ func _draw() -> void:
 	draw_colored_polygon(PackedVector2Array([center+heading*8.1,center-heading*4.8+heading.orthogonal()*4.3,
 		center-heading*3.2,center-heading*4.8-heading.orthogonal()*4.3]),INK)
 	draw_arc(center,radius,0,TAU,64,Color("#63878c"),1.2,true)
-	var north := center+Vector2(0,-radius+4.0)
-	draw_circle(north,8.5,Color("#131b29"),true,-1,true)
-	draw_string(ThemeDB.fallback_font,north+Vector2(-8,4),"N",HORIZONTAL_ALIGNMENT_CENTER,16,11,INK)
+	for cardinal in 4:
+		var at_rim := center+Vector2.UP.rotated(TAU*float(cardinal)/4.)*(radius-4.)
+		draw_circle(at_rim,7.5,Color("#131b29"),true,-1,true)
+		draw_string(ThemeDB.fallback_font,at_rim+Vector2(-8,4),["N","E","S","W"][cardinal],HORIZONTAL_ALIGNMENT_CENTER,16,10,INK if cardinal==0 else ROAD_INK)
+	# The scale bar is derived from the map's actual world-to-screen ratio.
+	var bar := Vector2(center.x-radius*.55,center.y+radius*.68)
+	var width := radius*100.0/RANGE_M
+	draw_line(bar,bar+Vector2.RIGHT*width,INK,1.4,true)
+	for end: float in [0.0,width]:
+		draw_line(bar+Vector2(end,-2.),bar+Vector2(end,2.),INK,1.0,true)
+	draw_string(ThemeDB.fallback_font,bar+Vector2(0,-4),"100 m",HORIZONTAL_ALIGNMENT_LEFT,-1,9,INK)

@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 165 (v0.165.0)
+
+- Add actual district perimeters, higher-contrast roads, distinct site symbols, distance rings, cardinal directions, scale bar and edge arrows to the minimap; preserve north-up navigation and cached road data.
+- Raise both Museum ceilings by 0.8 m, retain matching ladder/deck height, remove the projecting plinth light strips, and extend forward-focused detail loading to 26 m while preserving the eight-model limit.
+- Extend map, gallery and infrastructure regressions.
+
 ## Field Test 164 (v0.164.0)
 
 - Refresh the enlarged cloth's distant museum preview from its current geometry and check matching exhibit dimensions across detail levels.

@@ -95,3 +95,10 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 ### Field Test 163 — exhibit collision and cloth presentation
 
 - v156 museum collision: fixed specimens use bounded box collision within plinths regardless of detail streaming; removed specimens disable original collider. Carried/staged objects remain cosmetic. v157/v160 cloth: threefold width and depth and orientation-aware damped gravity sag in the visual shader, not a general-purpose cloth solver. Regressions exercise fixed display collision, pickup/return, dimensions, free sag and wall contact. Runtime verification pending.
+
+### Field Test 165 — map readability and museum finishing
+
+- v147 report `622663ef`: 0.8 m extra headroom on both levels, matching upper-deck and ladder rise. Existing model scale caps unchanged to avoid aisle obstruction.
+- v156 report `b853317e`: remove the projecting colored plinth strips visible in the supplied screenshot, retain section signs and overhead light.
+- v154 report `aae29a9a`: extend forward detail radius to 26 m (from 17 m), keeping the eight-model limit and one-load-per-update budget. Not a tenfold increase; measure performance and perceived swaps before raising further.
+- v156 report `66eaf020`: draw true cached district outlines, site types, contrasting road outlines, cardinal ticks, distance rings, map scale and out-of-range pin direction; use existing circle clipping. No new terrain sampling or route computation. Regression updates pending CI.
