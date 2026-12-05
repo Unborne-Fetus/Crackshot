@@ -31,21 +31,23 @@ func _run() -> void:
 		count += batch.multimesh.instance_count
 		expect(batch.multimesh.use_custom_data and batch.multimesh.mesh.material.get_shader_parameter(&"surface_instanced_id")==true,
 			"atlas and collider IDs are selected together")
-	expect(count==152,"only the two cobble pads and both faces of the three brick specimens leave the atlas batches")
+	expect(count==143,"seventeen relief faces replace their flat atlas representations")
 	var detail := room.get_node("MasonryDetail") as MeshInstance3D
 	expect(detail!=null and detail.mesh.get_surface_count()==1 and detail.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
-		"eight masonry faces share a single non-shadow-casting mesh surface")
+		"seventeen relief faces share a single non-shadow-casting mesh surface")
 	var geometry := detail.mesh.surface_get_arrays(0)
 	var vertices: PackedVector3Array = geometry[Mesh.ARRAY_VERTEX]
 	var normals: PackedVector3Array = geometry[Mesh.ARRAY_NORMAL]
 	var indices: PackedInt32Array = geometry[Mesh.ARRAY_INDEX]
-	expect(indices.size()>32000 and indices.size()<35300 and vertices.size()<indices.size() and vertices.size()==normals.size(),
+	expect(indices.size()>50000 and indices.size()<65000 and vertices.size()<indices.size() and vertices.size()==normals.size(),
 		"shared indexed mesh, with hard limit on both world geometry and collision budget")
+	var relief_faces := 0
 	for sample: Dictionary in room._stations:
 		var stone := WORKSHOP.MASONRY.has_floor(sample.key)
 		for floor_face: bool in [true,false]:
 			if not (stone if floor_face else WORKSHOP.MASONRY.has_wall(sample.key)):
 				continue
+			relief_faces += 1
 			var center: Vector3 = sample.pad if floor_face else sample.wall
 			var dims: Vector3 = WORKSHOP.PAD_SIZE if floor_face else WORKSHOP.WALL_SIZE
 			var axis := Vector3.UP if floor_face else Vector3.BACK
@@ -64,6 +66,7 @@ func _run() -> void:
 				if floor_face and absf(depth-joint_depth)<.001:
 					expect(vertices[j].y>.008,"floor grout stays clear of underlying walkway geometry")
 			expect(recessed>50 and beveled>50,"recessed joints and bevel geometry for %s %s" % [sample.key,"floor" if floor_face else "wall"])
+	expect(relief_faces==17,"all seventeen relief faces are checked individually")
 	expect(room.contains_position(room.entry_position()),"spawn is inside the local shell")
 	expect(not room.contains_position(room.to_global(Vector3(0.,7.,0.))),"ceiling is the room limit")
 	var entrance_scope := hit(room,WORKSHOP.ENTRY+Vector3.UP,WORKSHOP.ENTRY-Vector3.UP)
@@ -156,5 +159,5 @@ func _run() -> void:
 	room.queue_free()
 	await process_frame
 	if errors==0:
-		print("CRACKSHOT SURFACE WORKSHOP PASS: 80 actual floor, wall, and summit contacts; enclosed shell, four atlas batches and eight true masonry relief faces")
+		print("CRACKSHOT SURFACE WORKSHOP PASS: 80 actual floor, wall, and summit contacts; enclosed shell, four atlas batches and seventeen true relief faces")
 	quit(1 if errors>0 else 0)

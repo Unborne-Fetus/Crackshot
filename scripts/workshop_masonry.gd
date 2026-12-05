@@ -10,16 +10,28 @@ const BRICKS := {
 	&"brick_fired": Color("#a65e41"), &"brick_mineral": Color("#a28a6d"), &"brick_sooted": Color("#776252")
 }
 const COBBLES := {&"cobble_dry": Color("#8f8679"), &"cobble_mossed": Color("#7b8270")}
+# Three ceramic faces plus three distinct floor finishes. The fourth
+# component encodes the finish class for the shared shader.
+const TILES := {
+	&"ceramic_tile": Color(.63,.48,.36,.125),
+	&"porcelain_tile": Color(.83,.84,.80,.125),
+	&"celadon_enamel_tile": Color(.37,.64,.52,.125)
+}
+const TIMBER := {
+	&"parquet_staggered": Color(.53,.34,.20,.375),
+	&"end_grain": Color(.59,.43,.28,.375)
+}
+const RUBBER := {&"ribbed_rubber": Color(.25,.29,.30,.45)}
 const WALL_DEPTH := .035
 # Pad tops sit 35 mm over the neutral deck. Keep every visible grout
 # face above that deck so the two horizontal surfaces cannot z-fight.
 const FLOOR_DEPTH := .025
 
 static func has_floor(key: StringName) -> bool:
-	return BRICKS.has(key) or COBBLES.has(key)
+	return BRICKS.has(key) or COBBLES.has(key) or TILES.has(key) or TIMBER.has(key) or RUBBER.has(key)
 
 static func has_wall(key: StringName) -> bool:
-	return BRICKS.has(key)
+	return BRICKS.has(key) or TILES.has(key)
 
 static func build(floors: Array[Dictionary], walls: Array[Dictionary], pad_size: Vector3, wall_size: Vector3) -> MeshInstance3D:
 	var out := SurfaceTool.new()
@@ -36,14 +48,21 @@ static func build(floors: Array[Dictionary], walls: Array[Dictionary], pad_size:
 			# as the climb board, in alternating, staggered running courses.
 			_bricks(out,plane,span,item.key,FLOOR_DEPTH,true)
 			bed = Color("#766d5f")
-		else:
+		elif COBBLES.has(item.key):
 			_cobbles(out,plane,span,item.key)
+		else:
+			bed = _panel_finish(out,plane,span,item.key,FLOOR_DEPTH)
 		_base(out,plane,span,pad_size.y,bed,FLOOR_DEPTH)
 	for item: Dictionary in walls:
 		var at: Vector3 = item.at
 		var plane := Transform3D(Basis.IDENTITY,at+Vector3.BACK*wall_size.z*.5)
-		_bricks(out,plane,Vector2(wall_size.x,wall_size.y),item.key,WALL_DEPTH)
-		_base(out,plane,Vector2(wall_size.x,wall_size.y),wall_size.z,Color("#766d5f"),WALL_DEPTH)
+		var span := Vector2(wall_size.x,wall_size.y)
+		var bed := Color("#766d5f")
+		if BRICKS.has(item.key):
+			_bricks(out,plane,span,item.key,WALL_DEPTH)
+		else:
+			bed = _panel_finish(out,plane,span,item.key,WALL_DEPTH)
+		_base(out,plane,span,wall_size.z,bed,WALL_DEPTH)
 	var finish := ShaderMaterial.new()
 	finish.shader = GRAIN_SHADER
 	finish.set_shader_parameter(&"grain_slot",CATALOG.id(&"concrete"))
@@ -117,6 +136,53 @@ static func _cobbles(out: SurfaceTool, plane: Transform3D, size: Vector2, key: S
 		shade = shade.lightened(tone) if tone>0. else shade.darkened(-tone)
 		_piece(out,plane,shape,.14,random.randf_range(-.012,-.001),shade,FLOOR_DEPTH)
 
+# Closed beveled cells, never raised above the established contact plane.
+# Materials share a single draw call but carry different roughness and grain.
+static func _panel_finish(out: SurfaceTool,plane: Transform3D,size: Vector2,key: StringName,depth: float) -> Color:
+	var tint: Color
+	var cells := Vector2i(8,10)
+	var inset := Vector2(.009,.009)
+	var stagger := false
+	var bevel := .09
+	if TILES.has(key):
+		tint=TILES[key]
+		if key==&"porcelain_tile":
+			cells=Vector2i(6,8)
+			bevel=.045
+		elif key==&"celadon_enamel_tile":
+			cells=Vector2i(10,8)
+			bevel=.14
+	elif TIMBER.has(key):
+		tint=TIMBER[key]
+		cells=Vector2i(12,8) if key==&"end_grain" else Vector2i(5,14)
+		inset=Vector2(.006,.006)
+		stagger=key==&"parquet_staggered"
+		bevel=.055
+	else:
+		tint=RUBBER[key]
+		cells=Vector2i(5,18)
+		inset=Vector2(.014,.023)
+		bevel=.20
+	var half := size*.5
+	var unit := size/Vector2(cells)
+	var random := RandomNumberGenerator.new()
+	random.seed=11917+CATALOG.id(key)*13
+	for row in cells.y:
+		for col in range(-1 if stagger else 0,cells.x):
+			var shift := .5*float(row%2) if stagger else 0.
+			var start := -half+unit*Vector2(float(col)+shift,float(row))
+			var lo := (start+inset).max(-half)
+			var hi := (start+unit-inset).min(half)
+			if hi.x-lo.x<.035 or hi.y-lo.y<.035:
+				continue
+			var tone := random.randf_range(-.09,.09)
+			var paint := tint.lightened(tone) if tone>0. else tint.darkened(-tone)
+			paint.a=tint.a
+			_piece(out,plane,_rectangle(lo,hi),bevel,random.randf_range(-.006,-.001),paint,depth)
+	var joint := tint.darkened(.36)
+	joint.a=tint.a
+	return joint
+
 static func _clip(poly: PackedVector2Array, center: Vector2, axis: Vector2, limit: float) -> PackedVector2Array:
 	var cut := PackedVector2Array()
 	if poly.is_empty():
@@ -173,7 +239,8 @@ static func _tri(out: SurfaceTool, plane: Transform3D, a: Vector3, b: Vector3, c
 		return
 	out.set_normal(plane.basis*normal.normalized())
 	var pigment := color.srgb_to_linear()
-	pigment.a = .25 if plane.basis.z.y>.5 else .75
+	var face_class := color.a if color.a<.5 else .25
+	pigment.a = face_class if plane.basis.z.y>.5 else face_class+.5
 	out.set_color(pigment)
 	out.add_vertex(plane*a)
 	out.add_vertex(plane*b)
