@@ -74,7 +74,7 @@ static func has_floor(key: StringName) -> bool:
 	return BRICKS.has(key) or COBBLES.has(key) or TILES.has(key) or TIMBER.has(key) or RUBBER.has(key) or PANELS.has(key)
 
 static func has_wall(key: StringName) -> bool:
-	return BRICKS.has(key) or COBBLES.has(key) or TILES.has(key) or ROOFING.has(key) or key in [&"painted_wood",&"oiled_wood",&"knotty_timber",&"charred_wood",&"streaked_slabs",&"chipped_enamel",&"wet_wood",&"orchid_vein_slate",&"rose_ash_terrazite",&"galvanized",&"milled_steel",&"meridian_steel",&"concrete",&"aluminum",&"meridian_enamel",&"meridian_oxide",&"layered_rock",&"veined_stone",&"verdigris_copper",&"patinated_bronze",&"hammered_nickel",&"fractured_rock",&"cracked_iron_clay",&"sheared_sandstone",&"shale_gravel"]
+	return BRICKS.has(key) or COBBLES.has(key) or TILES.has(key) or ROOFING.has(key) or key in [&"painted_wood",&"oiled_wood",&"knotty_timber",&"charred_wood",&"streaked_slabs",&"chipped_enamel",&"wet_wood",&"orchid_vein_slate",&"rose_ash_terrazite",&"galvanized",&"milled_steel",&"meridian_steel",&"concrete",&"aluminum",&"meridian_enamel",&"meridian_oxide",&"layered_rock",&"veined_stone",&"verdigris_copper",&"patinated_bronze",&"hammered_nickel",&"fractured_rock",&"cracked_iron_clay",&"sheared_sandstone",&"shale_gravel",&"salt_pan",&"volcanic_scoria",&"verdigris_pumice",&"snowy_rock",&"tar_shale",&"terrazzo"]
 
 static func grain_id(key: StringName) -> int:
 	return CATALOG.id(key) if key in AUTHORED_GRAIN else CATALOG.id(&"concrete")

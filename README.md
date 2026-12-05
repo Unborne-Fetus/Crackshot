@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 250 (v0.250.0)
+
+- Extend existing mineral relief to six corresponding wall specimens: salt pan, volcanic scoria, verdigris pumice, snowy rock, tar shale and terrazzo. Maintain unique atlas grain on five new wall faces, matching floor profiles, all contact bodies and the unchanged hard geometry ceiling. 87 relief faces intended. Runtime validation pending.
+
 ## Field Test 249 (v0.249.0)
 
 - Preserve nearby parked-display reflections in the Atrium and Model Museum while writing a playtest report. Continue the existing bounded exhibit cadence and range checks without advancing preview animations or movement; honor the mirrors Off option. Add wall-reflection activation, target reuse and deactivation checks. Runtime and visual validation pending.

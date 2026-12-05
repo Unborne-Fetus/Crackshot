@@ -477,3 +477,8 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 
 - Follow-up to `2a8feb0a18ca7eee7616031d6f133ff9` and `264ffe36c7cfc0303b45050d6f1b3031`. Preserve nearby parked-display reflections in the Atrium and Model Museum while writing a playtest report. Continue the existing bounded exhibit cadence and range checks without advancing preview animations or movement; honor the mirrors Off option. Add wall-reflection activation, target reuse and deactivation checks. Runtime and visual validation pending.
 - v248 all Windows jobs succeeded, including the rain sky render regression and publisher. v247 audio volume regression passed and release published.
+
+### Field Test 250 — mineral wall continuity
+
+- Extend existing mineral relief to six corresponding wall specimens: salt pan, volcanic scoria, verdigris pumice, snowy rock, tar shale and terrazzo. Maintain unique atlas grain on five new wall faces, matching floor profiles, all contact bodies and the unchanged hard geometry ceiling. 87 relief faces intended. Runtime validation pending.
+- v249 packaging, mirror policy and 81-face Material Museum checks passed; native and publication pending at review. Five prior archived reports reconciled as implemented, without claiming visual verification.

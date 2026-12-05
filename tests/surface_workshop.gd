@@ -31,7 +31,7 @@ func _run() -> void:
 		count += batch.multimesh.instance_count
 		expect(batch.multimesh.use_custom_data and batch.multimesh.mesh.material.get_shader_parameter(&"surface_instanced_id")==true,
 			"atlas and collider IDs are selected together")
-	expect(count==79,"eighty-one relief faces replace their flat atlas representations")
+	expect(count==73,"eighty-seven relief faces replace their flat atlas representations")
 	expect(not WORKSHOP.MASONRY.has_floor(&"emberglass_aggregate") and not WORKSHOP.MASONRY.has_wall(&"emberglass_aggregate"),
 		"emissive emberglass stays in its dedicated shader batch")
 	for key: StringName in [&"lava_basalt_rafts",&"lava_ember_crust",&"lava_ropey_flow"]:
@@ -39,7 +39,7 @@ func _run() -> void:
 			"emissive lava stays out of non-emissive relief: "+String(key))
 	var detail := room.get_node("MasonryDetail") as MeshInstance3D
 	expect(detail!=null and detail.mesh.get_surface_count()==1 and detail.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
-		"eighty-one relief faces share a single non-shadow-casting mesh surface")
+		"eighty-seven relief faces share a single non-shadow-casting mesh surface")
 	var geometry := detail.mesh.surface_get_arrays(0)
 	var vertices: PackedVector3Array = geometry[Mesh.ARRAY_VERTEX]
 	var normals: PackedVector3Array = geometry[Mesh.ARRAY_NORMAL]
@@ -99,8 +99,8 @@ func _run() -> void:
 				authored_faces+=1
 				authored_slots[expected_grain]=true
 	expect(timber_profiles.size()==8,"all eight timber finishes use distinct baked grain profiles")
-	expect(relief_faces==81,"all eighty-one relief faces are checked individually")
-	expect(authored_faces==33 and authored_slots.size()==19,"nineteen continuous finishes retain their unique atlas grain")
+	expect(relief_faces==87,"all eighty-seven relief faces are checked individually")
+	expect(authored_faces==38 and authored_slots.size()==19,"nineteen continuous finishes retain their unique atlas grain")
 	for key: StringName in [&"cobble_dry",&"cobble_mossed"]:
 		expect(WORKSHOP.MASONRY.has_floor(key) and WORKSHOP.MASONRY.has_wall(key),
 			"cobbles use matching stone geometry on both faces: "+String(key))
@@ -109,7 +109,8 @@ func _run() -> void:
 	expect(WORKSHOP.MASONRY._cobble_bed(&"cobble_mossed").g>WORKSHOP.MASONRY._cobble_bed(&"cobble_mossed").r,
 		"mossed cobble joints have a green finish")
 	for key: StringName in [&"salt_pan",&"volcanic_scoria",&"verdigris_pumice",&"snowy_rock",&"tar_shale"]:
-		expect(WORKSHOP.MASONRY.has_floor(key),"new mineral specimen has recessed floor relief: "+String(key))
+		expect(WORKSHOP.MASONRY.has_floor(key) and WORKSHOP.MASONRY.has_wall(key),"mineral specimen has recessed relief on both faces: "+String(key))
+	expect(WORKSHOP.MASONRY.has_floor(&"terrazzo") and WORKSHOP.MASONRY.has_wall(&"terrazzo"),"terrazzo has consistent floor and wall relief")
 	for key: StringName in [&"fractured_rock",&"cracked_iron_clay",&"sheared_sandstone",&"shale_gravel"]:
 		expect(WORKSHOP.MASONRY.has_floor(key) and WORKSHOP.MASONRY.has_wall(key),"mineral relief is consistent on both faces: "+String(key))
 	for key: StringName in [&"charred_wood",&"fractured_rock",&"cracked_iron_clay",&"sheared_sandstone",&"shale_gravel"]:
@@ -224,5 +225,5 @@ func _run() -> void:
 	room.queue_free()
 	await process_frame
 	if errors==0:
-		print("CRACKSHOT SURFACE WORKSHOP PASS: 80 actual floor, wall, and summit contacts; enclosed shell, four atlas batches and eighty-one true relief faces")
+		print("CRACKSHOT SURFACE WORKSHOP PASS: 80 actual floor, wall, and summit contacts; enclosed shell, four atlas batches and eighty-seven true relief faces")
 	quit(1 if errors>0 else 0)
