@@ -3,8 +3,11 @@ extends Node3D
 ## The camera looks through a frustum matching the mirror opening.
 const PANEL_SIZE := Vector2(4.8,2.4)
 const REFLECTION_LAYER := 20
-const UPDATE_INTERVAL := .05
-const MAX_RANGE := 16.0
+const UPDATE_INTERVAL := 1.0/60.0
+const FAR_UPDATE_INTERVAL := 1.0/30.0
+const MAX_RANGE := 42.0
+const NEAR_RANGE := 17.0
+var _quality := 1
 var _panels: Array[MeshInstance3D] = []
 var _materials: Array[StandardMaterial3D] = []
 var _view: SubViewport
@@ -49,7 +52,7 @@ func build() -> void:
 func _setup() -> void:
 	_view=SubViewport.new()
 	_view.name="SharedWallReflection"
-	_view.size=Vector2i(640,320) if OS.has_feature("web") else Vector2i(960,480)
+	_view.size=_capture_size()
 	_view.render_target_update_mode=SubViewport.UPDATE_DISABLED
 	_view.positional_shadow_atlas_size=0
 	_view.msaa_3d=Viewport.MSAA_2X if not OS.has_feature("web") else Viewport.MSAA_DISABLED
@@ -60,6 +63,19 @@ func _setup() -> void:
 	_camera.set_cull_mask_value(REFLECTION_LAYER,false)
 	_view.add_child(_camera)
 	_camera.make_current()
+
+func _capture_size() -> Vector2i:
+	if OS.has_feature("web"):
+		return Vector2i(640,320)
+	return Vector2i(1536,768) if _quality==2 else Vector2i(1152,576)
+
+func set_quality(value: int) -> void:
+	if value==_quality:
+		return
+	_quality=value
+	if is_instance_valid(_view):
+		_view.size=_capture_size()
+	_remaining=0.0
 
 func _select(observer: Vector3) -> int:
 	var nearest := MAX_RANGE*MAX_RANGE
@@ -102,8 +118,10 @@ func tick(delta: float,observer: Vector3,enabled: bool) -> void:
 	_remaining-=maxf(delta,0.0)
 	if _remaining>0.0:
 		return
-	_remaining=UPDATE_INTERVAL
 	var panel := _panels[chosen]
+	var nearby := observer.distance_squared_to(panel.global_position)<NEAR_RANGE*NEAR_RANGE
+	_remaining += UPDATE_INTERVAL if nearby and not OS.has_feature("web") else FAR_UPDATE_INTERVAL
+	_remaining=maxf(_remaining,0.0)
 	var normal := panel.global_basis.z.normalized()
 	var depth := (observer-panel.global_position).dot(normal)
 	var reflected := observer-2.0*depth*normal

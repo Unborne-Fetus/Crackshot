@@ -297,3 +297,10 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 
 - v190 `3cb9ab026c0080353583afceec423517` and archived material requests: assign distinct original continuous atlas grain to ten of the existing relief finishes, on 20 floor/wall faces. Keep geometric joints and neutral grout, one shared indexed surface, same relief face count and existing contact planes. Added UV slot and per-face checks; visual/CI validation pending.
 - Web v201 logs confirm 65 geometric faces and the 128-model gallery passed before the old headroom assertion. v203 is retained in concurrent v204, whose Windows build published successfully.
+
+### Field Test 207 — mirror cadence, report editor and spray presentation
+
+- v204 `a44ed1ef8ed42a756fa1068d3000e71f`, `d9dcda0e3feb252486376fba215b5d48`, `2a8feb0a18ca7eee7616031d6f133ff9`: increase wall mirror range to 42 m, near desktop cadence to 60 Hz and resolution up to 1536×768. Keep one lazy viewport, 30 Hz far/web cadence, Off setting and editor-visible wall capture. Performance and visual review pending. Full player rig reflection `4a1bf6d600c2d6477460457418b54ff9` remains open.
+- v202 `331e75dbc5ddaea0ac6975af0f0b4d48`: softer billboard mist and cosmetic bottle details. No cleaning-contact changes. v202 seamless Museum connection `5e08c9229e0fa00f6fa369e2f46abaa2` remains open. Two marked reports have no written descriptions. Preserve concurrent v206.
+
+- v204 `b5bd9f527210fe447ae4df29a9956529`: marked frame shows upper rider shell obscuring view; prior lateral anchor regression does not cover this. Measure transformed chest and collar mesh bounds and lower only the visual spine by up to .26 m to retain .14 m eye clearance. Refit sleeves after the correction; no controller, camera or collision changes. Extended existing anchor test with vertical bounds and banked pose. Exact in-game reproduction and performance pending.

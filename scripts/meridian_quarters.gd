@@ -130,11 +130,12 @@ func sync_rewards(rewards: Dictionary) -> void:
 		_slots[id].display.visible = unlocked
 		_slots[id].placeholder.visible = not unlocked
 
-func tick_display_mirror(delta: float,observer: Vector3,enabled: bool) -> void:
+func tick_display_mirror(delta: float,observer: Vector3,enabled: bool,describing := false,quality := 1) -> void:
 	if is_instance_valid(_wall_mirrors):
+		_wall_mirrors.set_quality(quality)
 		_wall_mirrors.tick(delta,observer,enabled)
 	if is_instance_valid(_bike):
-		_bike.tick_parked_mirrors(delta,observer,enabled)
+		_bike.tick_parked_mirrors(delta,observer,enabled and not describing)
 
 func can_use_jukebox(world_point: Vector3) -> bool:
 	var local := to_local(world_point)-JUKEBOX_SITE

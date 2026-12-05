@@ -71,6 +71,13 @@ func _run() -> void:
 	check(wall_mirrors._active==0 and is_instance_valid(wall_mirrors._camera),"nearest facing panel activates the shared reflection")
 	check(wall_mirrors._camera.global_position.is_equal_approx(panel.global_position-panel.global_basis.z*3.0),"reflection eye is mirrored across the panel")
 	check(not wall_mirrors._camera.get_cull_mask_value(20) and wall_mirrors._camera.projection==Camera3D.PROJECTION_FRUSTUM,"capture excludes recursive glass and uses a matching frustum")
+	var far_eye := panel.global_position+panel.global_basis.z*30.0
+	wall_mirrors.tick(.1,far_eye,true)
+	check(wall_mirrors._active==0 and wall_mirrors._camera.global_position.is_equal_approx(panel.global_position-panel.global_basis.z*30.0),"wall mirror still works at thirty meters")
+	wall_mirrors.set_quality(2)
+	check(wall_mirrors._view.size==wall_mirrors._capture_size(),"High quality resizes the shared capture without adding a viewport")
+	rooms.tick_display_mirror(.1,observer,true,true,2)
+	check(wall_mirrors._active==0,"writing a report retains the visible wall mirror")
 	wall_mirrors.tick(.1,observer,false)
 	check(wall_mirrors._active==-1 and wall_mirrors._view.render_target_update_mode==SubViewport.UPDATE_DISABLED,"mirror setting Off releases capture work")
 	var display_white: Color = rooms._display_light.emission

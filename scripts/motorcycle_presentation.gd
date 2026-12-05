@@ -78,6 +78,10 @@ var _rider_forearms: Array[Node3D] = []
 var _rider_upper_arms: Array[Node3D] = []
 var _rider_continuous_sleeves: Array[MeshInstance3D] = []
 var _rider_spine: Node3D
+var _rider_upper_shells: Array[MeshInstance3D] = []
+const RIDER_SPINE_HOME := Vector3(0,1.017,.132)
+const RIDER_EYE_CLEARANCE := .14
+const RIDER_VISUAL_DROP_LIMIT := .26
 var _rider_neck: MeshInstance3D
 var _marshal_arm_parts: Array[MeshInstance3D] = []
 var _marshal_leg_parts: Array[MeshInstance3D] = []
@@ -963,7 +967,7 @@ func _build_rider(cloth: StandardMaterial3D,glove: StandardMaterial3D,seam: Stan
 	# A seated, headless first-person suit. Leave the face and camera
 	# collision clear; pelvis goes on the saddle instead of floating.
 	var rider := _joint(_assembly,"SeatedRider",Vector3.ZERO)
-	_rider_spine=_joint(rider,"RiderSpine",Vector3(0,1.017,.132))
+	_rider_spine=_joint(rider,"RiderSpine",RIDER_SPINE_HOME)
 	var torso_rows := [
 		[Vector3(0,-.068,.014),.111,.090],[Vector3(0,-.029,.008),.153,.106],
 		[Vector3(0,.058,0),.162,.104],[Vector3(0,.154,-.015),.151,.102],
@@ -974,11 +978,13 @@ func _build_rider(cloth: StandardMaterial3D,glove: StandardMaterial3D,seam: Stan
 	var trousers := cloth.duplicate() as StandardMaterial3D
 	trousers.albedo_color=Contacts.GRAPHITE
 	var old_jacket := _part(_rider_spine,"RiderJacket",SOFT_MESH.sweep(torso_rows,16),jacket,Vector3.ZERO)
+	_rider_upper_shells.append(old_jacket)
 	var chest := Contacts.create_part("Chest", _rider_spine)
 	if is_instance_valid(chest):
 		chest.position = Vector3(0,.144,0)
 		chest.show()
 		old_jacket.hide()
+		_rider_upper_shells.append(chest)
 	# Flexible padded collar bridges the imported chest and the headless
 	# first-person neckline. It follows the same spine pose, never the camera.
 	var collar := SOFT_MESH.sweep([
@@ -986,7 +992,7 @@ func _build_rider(cloth: StandardMaterial3D,glove: StandardMaterial3D,seam: Stan
 		[Vector3(0,.438,-.029),.094,.079],
 		[Vector3(0,.477,-.018),.078,.069],
 		[Vector3(0,.491,-.012),.070,.062]],16)
-	_part(_rider_spine,"RiderPaddedCollar",collar,jacket,Vector3.ZERO)
+	_rider_upper_shells.append(_part(_rider_spine,"RiderPaddedCollar",collar,jacket,Vector3.ZERO))
 	# Small flexible garment insert joins collar to the rendered neck line
 	# when the chassis banks. It is headless and never intersects the eye.
 	var neck := CapsuleMesh.new()
@@ -1086,7 +1092,9 @@ func _pose_rider_arms() -> void:
 		return
 	# Speed brings the torso forward over the tank. The suspension and
 	# rotation still belong to the chassis; nothing moves the rider camera.
+	_rider_spine.position=RIDER_SPINE_HOME
 	_rider_spine.rotation = Vector3(lerpf(-.105,-.34,_pose_tuck),-.15*_fork.rotation.y,-.12*_assembly.rotation.z)
+	_fit_seated_eye_clearance()
 	_sync_rider_neck()
 	for i in _rider_wrists.size():
 		var side := -1.0 if i==0 else 1.0
@@ -1109,6 +1117,28 @@ func _pose_rider_arms() -> void:
 				Contacts.fit_part(upper, shoulder, elbow)
 				Contacts.fit_part(lower, elbow, cuff)
 				_rider_continuous_sleeves[i].hide()
+
+func _upper_shell_height() -> float:
+	# Mesh bounds include the imported armor, not just joint locations.
+	var top := -INF
+	for shell: MeshInstance3D in _rider_upper_shells:
+		if not is_instance_valid(shell) or not shell.visible:
+			continue
+		var bounds := shell.get_aabb()
+		for corner in 8:
+			top=maxf(top,shell.to_global(bounds.get_endpoint(corner)).y)
+	return top
+
+func _fit_seated_eye_clearance() -> void:
+	var rider := get_parent() as PLAYER
+	if not _mounted or not is_instance_valid(rider) or not is_instance_valid(rider.camera) or _mount_remaining>0.0:
+		return
+	# A banked cosmetic chassis can lift the imported upper shell into
+	# the independently interpolated view. Move only the visual spine,
+	# down into the seated pelvis, then refit sleeves to unchanged grips.
+	var excess := _upper_shell_height()-(rider.camera.global_position.y-RIDER_EYE_CLEARANCE)
+	var drop := clampf(excess,0.0,RIDER_VISUAL_DROP_LIMIT)
+	_rider_spine.position-=(_rider_spine.get_parent() as Node3D).global_basis.inverse()*(Vector3.UP*drop)
 
 func _sync_rider_neck() -> void:
 	if not is_instance_valid(_rider_neck):

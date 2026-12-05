@@ -191,6 +191,9 @@ func _run() -> void:
 	assert(polisher.visible and polisher.get_node("CleaningSprayBottle")!=null and polisher.get_node_or_null("RotatingBrush")==null)
 	var nozzle: Vector3 = polisher.to_global(game.HUB_POLISHER.NOZZLE)
 	assert(nozzle.distance_to(contacts[0].position)>.15 and nozzle.distance_to(contacts[0].position)<.27,"spray has clearance from the actual surface")
+	var mist := polisher.get_node("CleaningMist") as MultiMeshInstance3D
+	assert(mist.multimesh.instance_count==64 and mist.multimesh.use_colors and mist.multimesh.mesh is QuadMesh,"soft mist uses one bounded billboard batch")
+	assert(mist.multimesh.mesh.material.albedo_texture.get_width()==32,"droplets use an authored soft radial texture")
 	assert((polisher.get_node("ClothContact") as Node3D).global_position.distance_to(contacts[1].position)<.003)
 	assert(polisher.get_node("PolisherRightGlove").is_visible_in_tree())
 	assert(polisher.get_node("ClothContact/ClothLeftGlove").is_visible_in_tree())

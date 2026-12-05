@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 207 (v0.207.0)
+
+- Extend Atrium wall mirrors to 42 m, use up to 60 Hz nearby desktop capture and 30 Hz distant/web capture, and raise desktop resolution on normal and High mirror settings. Keep one shared viewport; retain the visible wall mirror while writing a playtest description without reactivating the parked bike reflection.
+- Refine cleaning bottle label and grip detail; use 64 softly faded billboard mist droplets instead of faceted beads, with narrower contact-directed plume. Preserve contact logic and cleaning progression.
+- Add a bounded cosmetic seated torso clearance correction based on the actual imported shell and rendered eye, not just lateral root alignment. Preserve camera, collision, grips and controller. Regression checks added; runtime pending.
+
 ## Field Test 206 (v0.206.0)
 
 - Outpost and waypoint commanders now fight alone in 58 × 64 m sealed combat halls with solid cover. At an outpost, use the marked lift by the dispatch relay. At a waypoint tower, climb to the summit and use the command lift there.

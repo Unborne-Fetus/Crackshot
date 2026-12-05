@@ -45,6 +45,7 @@ func _run() -> void:
 	var fractional_frames := 0
 	var peak_error := 0.0
 	var peak_actual_motion := 0.0
+	var peak_shell_intrusion := 0.0
 	for frame in 72:
 		await process_frame
 		# Use both steering directions, and free look well away from the yoke.
@@ -55,6 +56,10 @@ func _run() -> void:
 		player._process(player.get_process_delta_time())
 		bike.update_ride(player.get_process_delta_time(),player.motorcycle_speed()/Rider.MOTORCYCLE_SPEED,
 			1.0,1.0 if steer_right else -1.0,false)
+		# The horizontal root test alone missed an imported shoulder shell
+		# reaching the eye on a bank. Check the actual transformed meshes.
+		peak_shell_intrusion=maxf(peak_shell_intrusion,bike._upper_shell_height()-(player.camera.global_position.y-Bike.RIDER_EYE_CLEARANCE))
+		check(bike._upper_shell_height()<=player.camera.global_position.y-Bike.RIDER_EYE_CLEARANCE+.012,"upper shell stays below rendered eye")
 		var physics_eye_motion := _flat(player._camera_current_position-player._camera_previous_position).length()
 		if physics_eye_motion < .5:
 			continue
@@ -73,6 +78,12 @@ func _run() -> void:
 		"replay exercised fractional sampling at recorded speed (%d frames, %.3fm per physics tick)"%[fractional_frames,peak_actual_motion])
 	check(peak_error<.017,
 		"camera and seated-rider root stay together laterally during free look (%.3fm peak error)" % peak_error)
+	# Recreate the newer report's banked visual pose without altering
+	# controller speed, collider or physics. The visual correction is bounded.
+	bike._assembly.rotation=Vector3(-.17,0.,.13)
+	bike._pose_rider_arms()
+	check(bike._upper_shell_height()<=player.camera.global_position.y-Bike.RIDER_EYE_CLEARANCE+.012,"banked upper shell clears the camera")
+	check(peak_shell_intrusion<=.012,"clearance retained throughout replay")
 	bike.set_mounted(false,false)
 	check(bike.position.is_zero_approx() and not bike.visible, "dismount clears its visual offset")
 	if faults==0:
