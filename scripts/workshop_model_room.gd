@@ -21,11 +21,12 @@ const ROOF := 6.3
 const ROW_SPACING := 4.8
 const CASE_REACH := 3.9
 const LOAD_RADIUS := 12.5
-const FACING_LOAD_RADIUS := 170.0
+const FACING_LOAD_RADIUS := 400.0
+const CAMERA_FAR := 450.0
 const DISTANT_INSPECTION_START := 39.0
 const IMMEDIATE_SHELL := 4.0
 const DETAIL_FOCUS_MIN := .63
-const MAX_VISIBLE := 8
+const MAX_VISIBLE := 40
 const MAP_SAMPLES := 57
 const MODEL_SPAN := 2.94
 const MODEL_FLOOR := 1.071
@@ -598,7 +599,7 @@ func update_case(world_position: Vector3, world_look: Vector3 = Vector3.ZERO) ->
 		if distance<caption_distance:
 			_active_id = id
 			caption_distance = distance
-		if distance>=FACING_LOAD_RADIUS*FACING_LOAD_RADIUS:
+		if distance>FACING_LOAD_RADIUS*FACING_LOAD_RADIUS:
 			continue
 		if not facing:
 			if distance<LOAD_RADIUS*LOAD_RADIUS:
@@ -614,10 +615,8 @@ func update_case(world_position: Vector3, world_look: Vector3 = Vector3.ZERO) ->
 		if distance>DISTANT_INSPECTION_START*DISTANT_INSPECTION_START and front>distant_alignment:
 			distant_alignment = front
 			distant_inspection = id
-		if distance>=LOAD_RADIUS*LOAD_RADIUS:
-			var required_focus := lerpf(.62,.90,smoothstep(26.0,DISTANT_INSPECTION_START,sqrt(distance)))
-			if focus<required_focus and shell>=IMMEDIATE_SHELL:
-				continue
+		# Every same-floor exhibit in range is eligible; focus affects priority,
+		# not admission. The larger budget can therefore fill behind the view.
 		var score := shell
 		if shell < IMMEDIATE_SHELL:
 			score -= DISTANT_INSPECTION_START
@@ -656,9 +655,12 @@ func update_case(world_position: Vector3, world_look: Vector3 = Vector3.ZERO) ->
 			_build_specimen(id)
 			break
 
+func detail_camera_far() -> float:
+	return CAMERA_FAR
+
 func animate_previews(delta: float) -> void:
 	# Only the already-loaded detail payloads animate; the distant mesh
-	# library and the eight-specimen streaming budget remain unchanged.
+	# library stays static outside the forty-specimen streaming budget.
 	for payload: Node3D in _payloads.values():
 		if is_instance_valid(payload) and payload.get_child_count()>0:
 			var content := payload.get_child(0) as Node3D

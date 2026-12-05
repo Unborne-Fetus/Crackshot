@@ -2847,8 +2847,9 @@ func _apply_camera_graphics() -> void:
 	# The training bays share the Atrium's real Basin horizon through windows
 	# and open doorways. Zone changes affect lighting and near clearance, not
 	# the existing far view budget. Only the separate preview workshop is local.
-	var clip := 200.0 if is_instance_valid(_surface_workshop) else GRAPHICS.outdoor_clip(
-		int(_graphics[&"distance"]),_windows_graphics())
+	var clip := GRAPHICS.outdoor_clip(int(_graphics[&"distance"]),_windows_graphics())
+	if is_instance_valid(_surface_workshop):
+		clip = float(_surface_workshop.detail_camera_far()) if _surface_workshop.has_method(&"detail_camera_far") else 200.0
 	if not is_equal_approx(player.camera.far,clip):
 		player.camera.far = clip
 

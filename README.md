@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 188 (v0.188.0)
+
+- Raise Model Museum detail budget to 40 and same-floor candidate range to 400 m. Facing prioritizes rather than excludes candidates; preserve near-shell priority, carried-specimen reservation and one-model-per-update streaming. Museum camera clip 450 m; Material Workshop and campaign camera unchanged.
+- Extend regressions for a full 40-model roster and camera coverage. CI and performance verification pending.
+
 ## Field Test 187 (v0.187.0)
 
 - Add a green terrestrial planet to a separate fixed sky sector, with varied land/ocean fields, a curved light terminator, atmospheric rim and cloud occlusion. Existing planets and radiance updates are unchanged.

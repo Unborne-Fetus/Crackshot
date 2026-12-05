@@ -26,6 +26,7 @@ func _run() -> void:
 	game._workshop_models_button.pressed.emit()
 	var build_ms := (Time.get_ticks_usec()-build_start)/1000.0
 	var room: Room = game._surface_workshop
+	assert(is_equal_approx(game.player.camera.far,Room.CAMERA_FAR),"Museum camera covers the requested detail range")
 	assert(room != null and room.workshop_context()=="Surface Workshop / Models")
 	assert(game.playing and not game.menu.visible)
 	assert(not game.arsenal.active and not game.arena.is_physics_processing())

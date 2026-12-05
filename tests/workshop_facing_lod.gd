@@ -13,7 +13,7 @@ func _fill(room: Room, at: Vector3, look: Vector3 = Vector3.ZERO) -> void:
 		assert(room._payloads.keys().filter(func(id: int) -> bool: return not id in previous).size()<=1)
 
 func _run() -> void:
-	assert(is_equal_approx(Room.FACING_LOAD_RADIUS,170.0),"tenfold original forward selection range")
+	assert(is_equal_approx(Room.FACING_LOAD_RADIUS,400.0) and Room.MAX_VISIBLE==40 and Room.CAMERA_FAR>Room.FACING_LOAD_RADIUS,"requested 400 m detail range and 40-model cap")
 	var room := Room.new()
 	root.add_child(room)
 	var id := -1
@@ -41,6 +41,12 @@ func _run() -> void:
 		assert(swap.is_empty(),"small panning must not churn the fine-model roster")
 		assert(room._payloads.has(id))
 		fill_visibility(room)
+	var eligible := 0
+	var local_feet := room.to_local(feet)
+	for position: Vector3 in room._positions:
+		if absf(position.y-local_feet.y)<=2.8 and Vector2(position.x-local_feet.x,position.z-local_feet.z).length_squared()<=Room.FACING_LOAD_RADIUS*Room.FACING_LOAD_RADIUS:
+			eligible+=1
+	assert(eligible>=Room.MAX_VISIBLE and room._payloads.size()==Room.MAX_VISIBLE,"the expanded budget fills with forty eligible live models")
 	var nearby := room.inspect_position(id)
 	_fill(room,nearby,-facing)
 	assert(room._payloads.has(id) and not room._static_specimens[id].visible and room._active_id==id,
@@ -51,7 +57,7 @@ func _run() -> void:
 		if room._static_specimens[i].visible:
 			found[i] = true
 	assert(found.size()==room._positions.size()-room._payloads.size())
-	print("CRACKSHOT WORKSHOP FACING LOD PASS: report-wing baseline proxy replaced when viewed; nearby full detail, eight-frame bounded streaming and no jitter churn")
+	print("CRACKSHOT WORKSHOP FACING LOD PASS: report-wing baseline proxy replaced when viewed; nearby full detail, forty-model cap and no jitter churn")
 	quit()
 
 func fill_visibility(room: Room) -> void:
