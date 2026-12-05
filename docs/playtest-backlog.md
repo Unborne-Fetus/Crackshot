@@ -304,3 +304,9 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 - v202 `331e75dbc5ddaea0ac6975af0f0b4d48`: softer billboard mist and cosmetic bottle details. No cleaning-contact changes. v202 seamless Museum connection `5e08c9229e0fa00f6fa369e2f46abaa2` remains open. Two marked reports have no written descriptions. Preserve concurrent v206.
 
 - v204 `b5bd9f527210fe447ae4df29a9956529`: marked frame shows upper rider shell obscuring view; prior lateral anchor regression does not cover this. Measure transformed chest and collar mesh bounds and lower only the visual spine by up to .26 m to retain .14 m eye clearance. Refit sleeves after the correction; no controller, camera or collision changes. Extended existing anchor test with vertical bounds and banked pose. Exact in-game reproduction and performance pending.
+
+### Field Test 208 — relay map and celestial detail
+
+- v204 `968f7e91d8832fc7ff5e2c735f3daf5c`: tall red locked/blue unlocked relay pillars at actual tower coordinates, shared legend, two bounded batches and read-only state. Added regression coverage for both states.
+- v204 `6cf49c60def2ec3ba9c7f27aab9956d0`, `a85453befea56815211b066fada33fa0`, `4b1b593e769dafdfc7e8be6ea6d007b6`: add green river valleys, red canyons/plateaus, ringed rocky continents and water plus optics-resolved ice/rock flecks. Shader-only appearance, not physical debris simulation. CI pending.
+- Web v204 failed suit_lookdown_clearance wrist alignment after passing Museum headroom. Not changed here. Radio easter egg `806bdb6b0f6994981ea751a1fced6d5f` remains open.

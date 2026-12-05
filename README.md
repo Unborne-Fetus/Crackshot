@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 208 (v0.208.0)
+
+- Add tall red locked and blue unlocked waypoint pillars to the miniature map, based on actual waypoint coordinates and a read-only state snapshot. Add two legend entries and batched geometry.
+- Add ringed-world continents, mountains, valleys and water beneath the clouds, visible shader-rendered rock/ice flecks in its ring plane, red planet canyons and plateaus, and green planet river valleys. Existing detail fade and cubemap behavior remain. CI and visual verification pending.
+
 ## Field Test 207 (v0.207.0)
 
 - Extend Atrium wall mirrors to 42 m, use up to 60 Hz nearby desktop capture and 30 Hz distant/web capture, and raise desktop resolution on normal and High mirror settings. Keep one shared viewport; retain the visible wall mirror while writing a playtest description without reactivating the parked bike reflection.

@@ -35,8 +35,8 @@ const MAP_ROUTE_STEP := 42.0
 const MAP_ROUTE_WIDTH := .010
 const MAP_ROUTE_CLEARANCE := .009
 const MAP_MAX_ROUTE_STEPS := 4600
-const MAP_SITE_COLORS := [Color("#9aa4b3"),Color("#d4ad75"),Color("#9b8bce"),Color("#769bb6"),Color("#e85d57")]
-const MAP_SITE_LEGEND := ["OUTPOST","SETTLEMENT","ANOMALY","MERIDIAN","COMPLETED"]
+const MAP_SITE_COLORS := [Color("#9aa4b3"),Color("#d4ad75"),Color("#9b8bce"),Color("#769bb6"),Color("#e85d57"),Color("#ff444c"),Color("#4faaff")]
+const MAP_SITE_LEGEND := ["OUTPOST","SETTLEMENT","ANOMALY","MERIDIAN","COMPLETED","LOCKED RELAY","OPEN RELAY"]
 const CASE_COLORS := [Color("#63c0d6"),Color("#e8a378"),Color("#88deb3"),Color("#b5b1de"),Color("#e9c486")]
 var _factory: CanvasLayer
 var _distant: MeshLibrary
@@ -51,6 +51,7 @@ var _case_wings: Array[int] = []
 var _display_half_widths: Array[Vector2] = []
 var _wing_depths: Array[float] = []
 var terrain_source: Node3D
+var waypoint_records: Array = []
 var _payloads: Dictionary = {}
 var _active_id := -1
 var _carry := Carry.new()
@@ -341,9 +342,9 @@ func _build_basin_table(steel: Material, shell: Material, brass: Material) -> vo
 	# Label five miniature categories on the near vertical table rim;
 	# keep the relief and walking space unobstructed.
 	for i in MAP_SITE_LEGEND.size():
-		var caption := _cloth_label(MAP_SITE_LEGEND[i],Vector3((float(i)-2.0)*.63,.99,1.628),MAP_SITE_COLORS[i].lightened(.23),.0025,5.)
+		var caption := _cloth_label(MAP_SITE_LEGEND[i],Vector3((float(i)-3.0)*.45,.99,1.628),MAP_SITE_COLORS[i].lightened(.23),.0025,5.)
 		caption.name="BasinMapLegend%d"%i
-		SignFit.fit(caption,Vector2(.59,.10))
+		SignFit.fit(caption,Vector2(.42,.10))
 	if not is_instance_valid(terrain_source):
 		return
 	# One bounded, indexed relief of the playable Basin, not a second
@@ -424,7 +425,7 @@ func _build_basin_table(steel: Material, shell: Material, brass: Material) -> vo
 ## Small settlements and anomalies are deliberately enlarged symbols; no
 ## second terrain scene, physics bodies, AI or per-building draw calls.
 func _build_basin_sites(side_m: float,elevations: PackedFloat32Array,low: float,span: float) -> void:
-	var groups: Array = [[],[],[],[],[]]
+	var groups: Array = [[],[],[],[],[],[],[]]
 	var locations: Array[Vector2] = []
 	var completed: Array[int] = []
 	var fort_span: float = terrain_source.FORT_SIDE/side_m*MODEL_SPAN
@@ -470,11 +471,26 @@ func _build_basin_sites(side_m: float,elevations: PackedFloat32Array,low: float,
 				_map_site_box(groups[3],center+Vector3(0,0,.025),Vector3(.056,.049,.089))
 				for side: float in [-1.,1.]:
 					_map_site_box(groups[3],center+Vector3(side*.065,0,.023),Vector3(.022,.023,.062))
+	# Read-only relay snapshot uses the actual tower locations.
+	var locked_ids: Array[StringName] = []
+	var open_ids: Array[StringName] = []
+	for record: Dictionary in waypoint_records:
+		var relay_uv := _map_uv(record.map,side_m)
+		var relay_pos := _map_route_vertex(relay_uv,elevations,low,span)
+		relay_pos.y-=MAP_ROUTE_CLEARANCE
+		var unlocked: bool = record.unlocked
+		_map_site_box(groups[6 if unlocked else 5],relay_pos,Vector3(.015,.105+.0015*float(record.floors),.015))
+		if unlocked:
+			open_ids.append(record.id)
+		else:
+			locked_ids.append(record.id)
 	var colors := MAP_SITE_COLORS
 	var holder := Node3D.new()
 	holder.name="BasinSiteMiniatures"
 	holder.set_meta(&"survey_positions",locations)
 	holder.set_meta(&"completed_outposts",completed)
+	holder.set_meta(&"locked_relays",locked_ids)
+	holder.set_meta(&"open_relays",open_ids)
 	add_child(holder)
 	for i in groups.size():
 		var poses: Array = groups[i]
@@ -490,7 +506,7 @@ func _build_basin_sites(side_m: float,elevations: PackedFloat32Array,low: float,
 		for j in poses.size():
 			mm.set_instance_transform(j,poses[j])
 		var batch := MultiMeshInstance3D.new()
-		batch.name=["Outposts","Settlements","Anomalies","Meridian","CompletedOutposts"][i]
+		batch.name=["Outposts","Settlements","Anomalies","Meridian","CompletedOutposts","LockedRelays","OpenRelays"][i]
 		batch.multimesh=mm
 		batch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		holder.add_child(batch)

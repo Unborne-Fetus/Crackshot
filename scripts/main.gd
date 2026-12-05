@@ -2460,6 +2460,7 @@ func _enter_surface_workshop(models: bool=false, from_hub: bool=false) -> void:
 		var model_room: Script = load("res://scripts/workshop_model_room.gd")
 		_surface_workshop = model_room.new()
 		_surface_workshop.terrain_source = arena.open_world
+		_surface_workshop.waypoint_records = waypoint_towers.records() if is_instance_valid(waypoint_towers) else []
 	else:
 		_surface_workshop = SURFACE_WORKSHOP.new()
 	add_child(_surface_workshop)

@@ -160,6 +160,17 @@ void sky() {
 				float spiral = sin(length(cyclone)*21.0+atan(cyclone.y,cyclone.x)*2.0);
 				gas *= 1.0+planet_detail_strength*resolve*(.065*jet+.10*(filament-.5)+.12*storm*spiral);
 				gas += vec3(.12,.055,.027)*storm*planet_detail_strength*.48;
+				float elevation=sky_noise(sphere_uv*6.4+vec2(7.1,2.6))+.24*(sky_noise(sphere_uv*19.0)-.5);
+				float solid_land=smoothstep(.43,.52,elevation);
+				float ridge=1.0-abs(2.0*sky_noise(sphere_uv*vec2(31.0,47.0)+4.2)-1.0);
+				float highlands=smoothstep(.54,.75,elevation)*ridge;
+				vec3 rocky=mix(vec3(.34,.30,.24),vec3(.77,.65,.47),highlands);
+				float slope=sky_noise(sphere_uv*26.0+vec2(-.25,.13))-sky_noise(sphere_uv*26.0+vec2(.25,-.13));
+				rocky*=1.0+resolve*.52*slope;
+				vec3 sea=mix(vec3(.055,.16,.25),vec3(.24,.48,.54),smoothstep(.28,.46,elevation));
+				sea+=vec3(.24,.32,.36)*pow(max(0.0,dot(normal,normalize(planet_light+eye))),32.0);
+				float clear_sky=1.0-smoothstep(.47,.73,clouds.b);
+				gas=mix(gas,mix(sea,rocky,solid_land),planet_detail_strength*(.42+.39*clear_sky));
 			}
 			float penumbra_t = -dot(normal * radius, ring_normal) / dot(planet_light, ring_normal);
 			float shadow_r = length(normal * radius + max(0.0, penumbra_t) * planet_light) * 0.91220;
@@ -175,6 +186,8 @@ void sky() {
 			float outer_belt = smoothstep(0.184, 0.192, ring_r) * (1.0 - smoothstep(0.215, 0.226, ring_r));
 			float division = smoothstep(0.174, 0.178, ring_r) * (1.0 - smoothstep(0.181, 0.187, ring_r));
 			float band = 0.24 + 0.43 * inner_belt + 0.51 * outer_belt - 0.19 * division;
+			vec3 debris_color=vec3(0.0);
+			float debris_strength=0.0;
 			band += sin(ring_r * 251.0) * 0.05 + sin(ring_r * 144.0) * 0.06;
 			if (!AT_CUBEMAP_PASS) {
 				// Fine ice lanes become resolvable in optics but don't alias at
@@ -185,11 +198,22 @@ void sky() {
 			float narrow_gap = smoothstep(.197,.198,ring_r)*(1.0-smoothstep(.200,.202,ring_r));
 			float fine_lane = cos(ring_r*1783.0+cos(ring_r*157.0)*.4);
 			band += resolved*(.115*grains+.037*fine_lane-.11*narrow_gap);
+			vec3 ring_x=normalize(cross(ring_normal,eye));
+			vec3 ring_y=normalize(cross(ring_normal,ring_x));
+			vec2 debris_uv=vec2(dot(ring_at,ring_x),dot(ring_at,ring_y))*570.0;
+			vec2 debris_cell=floor(debris_uv);
+			vec2 at=fract(debris_uv)-vec2(.5);
+			float seed=sky_hash(debris_cell+18.0);
+			float grain_radius=mix(.10,.29,seed);
+			float pebble=1.0-smoothstep(grain_radius*.55,grain_radius,length(at));
+			debris_strength=pebble*resolved*.78;
+			debris_color=mix(vec3(.34,.28,.24),vec3(.87,.95,1.0),step(.43,seed))*(.78+.42*smoothstep(-.15,.18,-at.x+at.y));
 			}
 			float shadow_depth = -dot(ring_at, planet_light);
 			float shade = 1.0 - smoothstep(radius - 0.013, radius + 0.012, length(ring_at + max(0.0, shadow_depth) * planet_light));
 			shade *= smoothstep(0.001, 0.04, shadow_depth);
 			vec3 ice = mix(vec3(0.52, 0.67, 0.88), vec3(0.92, 0.71, 0.63), smoothstep(0.158, 0.226, ring_r));
+			ice=mix(ice,debris_color,debris_strength);
 			sky = mix(sky, ice * (1.0 - 0.55 * shade) * mix(0.67, 1.0, daylight), ring_visibility * band * 0.89);
 		}
 	}
@@ -244,6 +268,11 @@ void sky() {
 			float veins = sky_noise(land*vec2(52.0,77.0)+vec2(3.0,12.0));
 			float dust_ridges = (1.0-abs(2.0*veins-1.0));
 			dust *= 1.0+planet_detail_strength*resolve*(local_relief*1.32+(dust_ridges-.55)*.13);
+			float canyon=1.0-smoothstep(.018,.11,abs(2.0*sky_noise(land*vec2(13.0,21.0)+6.3)-1.0));
+			float plateau=smoothstep(.57,.81,ground.r);
+			dust=mix(dust,dust*vec3(.57,.48,.43),canyon*resolve*planet_detail_strength*.62);
+			dust+=vec3(.18,.13,.09)*plateau*planet_detail_strength*resolve;
+			sunlight*=1.0-canyon*resolve*planet_detail_strength*.27;
 		}
 		float limb = pow(1.0 - max(0.0, surface.z), 3.4);
 		vec3 night_side = vec3(0.092, 0.054, 0.060) * (0.85 + basin_variation * 0.34);
@@ -297,6 +326,10 @@ void sky() {
 			}
 			vec3 upland=mix(vec3(.43,.45,.23),vec3(.68,.67,.49),strata);
 			forest=mix(forest,upland,highland*strength*.82);
+			float river=1.0-smoothstep(.015,.065,abs(2.0*sky_noise(warped*vec2(15.0,22.0)+8.1)-1.0));
+			float valley=river*(1.0-highland)*fine;
+			forest=mix(forest,vec3(.045,.24,.22),valley*.52);
+			forest+=vec3(.12,.10,.065)*highland*fine*max(0.0,relief_shade-1.0);
 			float snow=smoothstep(.70,.91,latitude+highland*.24+(strata-.5)*.07);
 			forest=mix(forest,vec3(.81,.88,.76),snow*strength*.96);
 			float shore=smoothstep(.48,.51,continent)*(1.0-smoothstep(.52,.55,continent));
