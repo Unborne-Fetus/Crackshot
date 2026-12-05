@@ -35,6 +35,11 @@ func _run() -> void:
 		"first Atrium deployment starts the prewarmed stream immediately")
 	bed.set_playback_suspended(true)
 	check(bed._playback_suspended and bed._lanes[0].voice.stream_paused,"report overlay pauses active ambience without discarding its stream")
+	var held_gain: float = bed._lanes[0].gain
+	var held_cursor: int = bed._score_cursor
+	for frame in 30:
+		bed._process(DELTA)
+	check(bed._lanes[0].gain==held_gain and bed._score_cursor==held_cursor,"report pause freezes the mix and incremental score preparation")
 	bed.set_playback_suspended(false)
 	check(not bed._playback_suspended and not bed._lanes[0].voice.stream_paused and bed._lanes[0].voice.stream==deck_clip,"closing report resumes the same clip")
 	for frame in 36:
@@ -86,6 +91,12 @@ func _run() -> void:
 				check(not lane.voice.playing and is_zero_approx(float(lane.gain)),"full weather bed fades out, not just down")
 		bed.set_scene(normal,true,false)
 		check(bed._audible_scene==normal,"stopping the radio immediately begins restoration using the cached bed")
+	check(Ambience.SCORE_SECONDS==32 and Ambience.SCORE_MELODY.size()==64 and Ambience.SCORE_BASS.size()==16,"original score contains a complete 32-second two-phrase arrangement")
+	var score := bed._score.stream as AudioStreamWAV
+	check(score!=null and score.loop_end==Ambience.SCORE_SAMPLES and score.data.size()==Ambience.SCORE_SAMPLES*2,"longer original score is fully prepared within the incremental budget")
+	if score!=null:
+		check(score.data.decode_s16(0)==0 and absi(score.data.decode_s16(score.data.size()-2))<=1,"score loop has a silent seam")
+		check(score.data.slice(0,score.data.size()/2)!=score.data.slice(score.data.size()/2),"second phrase is not a duplicate of the first")
 	bed.set_scene(interior,false)
 	for frame in 38:
 		bed._process(DELTA)

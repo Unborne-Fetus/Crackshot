@@ -106,16 +106,24 @@ func _build_bunk() -> void:
 		_part(bunk,"PodFooting",Vector3(face*1.06,.13,.17),Vector3(.32,.26,2.20),_frame,.075)
 		_part(bunk,"PodHousing",Vector3(face*1.03,1.38,.17),Vector3(.32,2.70,2.15),_metal,.115)
 		_part(bunk,"ChargeRail",Vector3(face*1.02,1.66,-.93),Vector3(.08,.95,.045),_charge_lens,.014)
+		_part(bunk,"RecessedChargePanel",Vector3(face*1.02,1.25,-.925),Vector3(.22,1.88,.035),_frame,.036)
+		for rung in 4:
+			_part(bunk,"ChargeIndicator",Vector3(face*1.02,.57+float(rung)*.19,-.95),Vector3(.095,.064,.021),_charge_lens,.010)
+		_part(bunk,"CornerCap",Vector3(face*1.06,2.46,-.94),Vector3(.22,.18,.044),_accent,.032)
 		_solid(p+Vector3(face*1.04,1.35,.17),Vector3(.32,2.66,2.15))
 		for y: float in [.33,.49,.65]:
 			_part(bunk,"HeatVent",Vector3(face*1.192,y,.49),Vector3(.027,.083,.62),_glass,.010)
 	_part(bunk,"ReactorBackplate",Vector3(0,1.35,1.15),Vector3(2.25,2.66,.25),_frame,.13)
 	_part(bunk,"StandingCharger",Vector3(0,1.36,1.00),Vector3(1.40,2.13,.15),_rubber,.05)
 	_part(bunk,"CoreStatus",Vector3(0,1.98,.91),Vector3(.52,.09,.035),_charge_lens,.012)
+	for side: float in [-1.,1.]:
+		_part(bunk,"BackrestSeam",Vector3(side*.63,1.36,.917),Vector3(.036,1.92,.016),_accent,.008)
+		_part(bunk,"CanopyLight",Vector3(side*.63,2.565,.12),Vector3(.11,.018,1.53),_charge_lens,.005)
 	_solid(p+Vector3(0,1.35,1.15),Vector3(2.25,2.66,.25))
 	_part(bunk,"PodCap",Vector3(0,2.72,.14),Vector3(2.46,.27,2.24),_frame,.105)
 	_solid(p+Vector3(0,2.72,.14),Vector3(2.44,.26,2.22))
-	_label(bunk,"CHARGING POD",Vector3(0,2.72,-1.00),.0046,WARM)
+	_part(bunk,"PodNameplate",Vector3(0,2.72,-.998),Vector3(1.48,.18,.044),_frame,.026)
+	_label(bunk,"CHARGING POD",Vector3(0,2.72,-1.028),.0046,WARM)
 	var portal := _zone("PodDoorPortal",Vector3(0,0,POD_FACE),bunk)
 	_pod_door_body = StaticBody3D.new()
 	_pod_door_body.name = "PodDoorCollision"

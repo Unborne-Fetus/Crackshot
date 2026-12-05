@@ -51,7 +51,7 @@ func _run() -> void:
 	check(rooms.has_node("CrewBunk") and rooms.has_node("Armory") and rooms.has_node("GearDisplay"),
 		"charging pod, armory and gear are distinct visible furnishing groups")
 	var silhouette := rooms.get_node("FurnishingGeometry") as MeshInstance3D
-	check(silhouette.mesh.get_surface_count()<=8,"unchanging static furniture batches into eight or fewer draws")
+	check(silhouette.mesh.get_surface_count()<=8,"unchanging static furniture including the pod trim batches into eight or fewer draws")
 	check(rooms._slots.size()==10 and not is_instance_valid(rooms._bike),"new game has no displayed rewards")
 	for record: Dictionary in rooms._slots.values():
 		check(not record.display.visible,"unearned gear is absent")

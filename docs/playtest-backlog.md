@@ -127,3 +127,7 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 
 - Windows 168 exported and passed native smoke but did not publish: sand render inland unchanged check 12616/13320, below the existing 95% threshold. Freeze the environment motion clock in the texture-only A/B fixture rather than lower the threshold. This targets an identified uncontrolled render variable; CI must confirm whether it explains the failure.
 - Web 164 stopped at gallery line 42. Its structural wall ray intersects new exhibit collision from 163; exclude only specimen RIDs from the structural ray, explicitly retain the real wall identity and location assertion. Separate carry tests still check exhibit collision. Await full regression results.
+
+### Field Test 171 — soundscape and pod finish
+
+- v147/v148 sound and western ambience/music reports: original two-phrase 32-second score, authored instrumental decay, additional ambient layers for each zone, silent incremental prewarm. No new third-party recordings. Audio quality and full overhaul remain open pending playtest. Freeze audio gain and synthesis during report descriptions. v151 pod appearance: additional cosmetic panel, indicator, canopy and backrest detailing, existing collision and rest sequence unchanged. Runtime verification pending.

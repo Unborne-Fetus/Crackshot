@@ -4,6 +4,13 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 171 (v0.171.0)
+
+- Double the original outdoor score length with a contrasting second phrase, brighter decaying string harmonics, offbeat accompaniment and restrained percussion. Prewarm silently in bounded slices; preserve radio ducking.
+- Add distinct interior chimes, deck air gusts and Basin wildlife-like calls; quiet radio variants retain their existing sound palette.
+- Freeze ambience mix and synthesis during report editing, resume the retained stream, and refine the charging pod with inset indicators, backrest seams, canopy lights and a nameplate.
+- Extend the audio lifecycle and composition checks; retain the original pod collision and furniture batch budget.
+
 ## Field Test 170 (v0.170.0)
 
 - Make terrain texture comparisons deterministic by freezing the shared sky and vegetation motion clock during the A/B test.
