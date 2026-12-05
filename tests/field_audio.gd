@@ -145,7 +145,7 @@ func _run() -> void:
 	root.add_child(gun)
 	gun.setup(player,player.camera)
 	gun._build_audio(true)
-	gun.magazines[0] = 6
+	gun.magazines[0] = 14
 	check(gun.reload_weapon() and gun._sound.get_node_or_null("reload")!=null,"actual reload creates release voice")
 	gun.tick_timers(float(gun.WEAPONS[0]["reload"])*0.68)
 	check(gun._sound.get_node_or_null("shell_seat")!=null and gun._sound.get_node_or_null("seat")!=null and gun._sound.get_node_or_null("close_action")==null,"seat voice follows release without early action close")

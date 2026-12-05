@@ -88,14 +88,29 @@ func _run() -> void:
 	guns.tick_timers(saw_window-.012)
 	expect(is_equal_approx(straight.damage,stock_scatter) and not guns.fire_weapon(),"no shotgun projectile leaves before completing the cut")
 	guns.tick_timers(.013)
-	expect(is_equal_approx(straight.damage-stock_scatter,stock_scatter*2.0)
-		and flank.damage==0.0 and flank.reactions.is_empty(),"buffered converted shotgun doubles only intersecting pellets as soon as the saw is put away")
+	expect(absf((straight.damage-stock_scatter)-stock_scatter*1.5)<.10
+		and flank.damage==0.0 and flank.reactions.is_empty(),"buffered converted shotgun boosts only intersecting pellets by 50% as soon as the saw is put away")
 	straight.queue_free()
 	expect(behind_cover.damage == 0.0 and behind.damage == 0.0, "shotgun super respects walls and cannot hit behind the player")
 	flank.queue_free()
 	behind_cover.queue_free()
 	obstruction.queue_free()
 	behind.queue_free()
+	guns.super_remaining = 0.0
+
+	# A real physics target outside the compact pattern, but within the
+	# stock spread. Vertical coverage makes this independent of pellet phase.
+	var edge_of_pattern := _target(Vector3(.56,1.2,-8.0),.44)
+	await _settle()
+	guns._physics_process(.61)
+	expect(guns.fire_weapon() and edge_of_pattern.damage>0.0,"ordinary shotgun still reaches the outer part of its pattern")
+	edge_of_pattern.damage = 0.0
+	guns._physics_process(.61)
+	guns.super_charge = 100
+	expect(guns.activate_super(),"compact-pattern comparison activates shotgun Super")
+	guns.tick_timers(Arsenal.HEAVY_CONVERSION_TIME+.01)
+	expect(guns.fire_weapon() and edge_of_pattern.damage==0.0,"carbon-capped Super pellets do not reach the outer stock pattern")
+	edge_of_pattern.queue_free()
 	guns.super_remaining = 0.0
 
 	guns.select_weapon(1)
@@ -319,18 +334,33 @@ func _run() -> void:
 	rocket_target.queue_free()
 
 	guns.reset_arsenal()
-	expect(guns.fire_weapon() and not guns.fire_weapon(), "shotgun prevents two shots in one tick")
-	guns.tick_timers(0.11)
-	expect(guns.fire_weapon() and guns.magazines[0]==6 and guns._shotgun_pump_remaining>0.30,
-		"second shotgun shot fires within 110ms and starts full pump")
-	guns.tick_timers(0.16)
-	guns._process(0.01)
-	var pump_rig: Dictionary = guns._viewmodel_rigs[0]
-	var slider: Node3D = pump_rig["action"]
-	var hand: Node3D = pump_rig["offhand"]
-	expect(not guns.fire_weapon() and slider.position.z-Vector3(pump_rig["action_home"]).z>0.13 and hand.position.z-Vector3(pump_rig["hand_rest"]).z>0.13,"fore-end and offhand physically pump while third shot is locked")
-	guns.tick_timers(0.17)
-	expect(guns.fire_weapon(), "third shot returns at 330ms after second")
+	expect(guns.magazines[0]==16,"standard semi-automatic shotgun has 16 shells")
+	expect(guns.fire_weapon() and not guns.fire_weapon() and guns.magazines[0]==15,
+		"shotgun prevents two shots in one tick and consumes one shell")
+	guns.tick_timers(.29)
+	expect(not guns.fire_weapon(),"fixed ordinary shot interval is still in effect at .29 seconds")
+	guns.tick_timers(.02)
+	expect(guns.fire_weapon() and guns.magazines[0]==14,"second shotgun shot fires after the same fixed interval")
+	guns.tick_timers(.31)
+	expect(guns.fire_weapon() and guns.magazines[0]==13,"third shot has no separate pump wait")
+	guns.tick_timers(.31)
+	for action in [&"fire",&"grenade",&"special",&"reload",&"melee",&"weapon_1",&"weapon_2",&"weapon_3",&"weapon_4"]:
+		if not InputMap.has_action(action):
+			InputMap.add_action(action)
+	guns.touch_input = true
+	await process_frame
+	Input.action_press(&"fire")
+	guns._physics_process(.01)
+	expect(guns.magazines[0]==12,"shotgun fires on the initial held press")
+	await process_frame
+	guns._physics_process(.35)
+	expect(guns.magazines[0]==12,"shotgun does not auto-repeat while input stays held")
+	Input.action_release(&"fire")
+	guns.touch_input = false
+	guns.magazines[0]=0
+	expect(guns.reload_weapon() and guns._reload_shell_count==16,"empty reload shows all 16 newly loaded shells")
+	guns.tick_timers(guns._reload_duration+.01)
+	expect(guns.magazines[0]==16,"reload and display return to the full ammo count")
 	guns.reset_arsenal()
 	guns.select_weapon(1)
 	guns.tick_timers(0.16)
@@ -353,7 +383,7 @@ func _run() -> void:
 
 	await _exercise_live_muzzle()
 	if failures == 0:
-		print("CRACKSHOT WEAPON ROLES PASS: shotgun lethal contact, shove and doubled super pellet damage, rapid automatic windup interruption, clean Heavy headshot and rifle penetration, pistol and Deadlock tradeoffs")
+		print("CRACKSHOT WEAPON ROLES PASS: shotgun lethal contact, shove and 50%-boosted super pellet damage and tighter spread, rapid automatic windup interruption, clean Heavy headshot and rifle penetration, pistol and Deadlock tradeoffs")
 	quit(0 if failures == 0 else 1)
 
 

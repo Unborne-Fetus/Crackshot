@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 235 (v0.235.0)
+
+- Breakbeam uses the approved bone-ceramic upper, obsidian lower, copper trim and woven carbon grips. It holds 16 shells and fires once per press, up to one shot every 0.30 seconds, with no manual pump pause.
+- The temporary shotgun Super shows a carbon-fiber end cap, deals 1.5× normal damage, and uses 45% of the normal pellet spread. Its existing temporary ammo behavior is unchanged.
+- Fortress turrets now have a visible idle sweep and articulated decorative braces; their combat behavior and collision are unchanged.
+
 ## Field Test 234 (v0.234.0)
 
 - Correct museum exit wayfinding for both physical galleries. Hub arrivals now display the walk-through return route, while menu-launched visits retain their pause-menu instruction. Refit labels to their original areas and verify both hub return signs during the native walkthrough. No navigation or geometry changes; CI pending.

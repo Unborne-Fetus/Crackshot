@@ -28,6 +28,12 @@ var _head_shapes: Array[CollisionShape3D] = []
 var _battery := 0.0
 var _flash := 0.0
 var _charge := 0.0
+var _idle_art: Node3D
+var _idle_elbows: Array[Node3D] = []
+var _idle_shoulders: Array[Node3D] = []
+var _idle_phase := 0.0
+var _idle_weight := 0.0
+var _show_idle_art := true
 
 func setup(key: String, state: Dictionary) -> void:
 	_id = key
@@ -50,6 +56,7 @@ func _ready() -> void:
 	add_child(_head)
 	_core = build_pulse_head(_head,COLOR_METAL,COLOR_TRIM,COLOR_PULSE)
 	_head_shapes = add_head_collision(self,_head.transform)
+	_build_idle_art()
 	_rayfx = _block(self,Vector3.ONE,Vector3.ZERO,COLOR_PULSE)
 	_rayfx.top_level = true
 	_rayfx.hide()
@@ -75,6 +82,11 @@ func _destroy() -> void:
 	set_physics_process(false)
 
 func _physics_process(delta: float) -> void:
+	_show_idle_art = true
+	_advance_existing_state(delta)
+	_animate_idle_art(delta)
+
+func _advance_existing_state(delta: float) -> void:
 	_flash = maxf(0.0,_flash-delta)
 	_rayfx.visible = _flash>0.0
 	_battery = maxf(0.0,_battery-delta)
@@ -97,6 +109,7 @@ func _physics_process(delta: float) -> void:
 	var direction := diff.normalized()
 	if absf(direction.dot(Vector3.UP))>0.995:
 		return
+	_show_idle_art = false
 	_head.look_at(target)
 	for i in _head_shapes.size():
 		_head_shapes[i].transform = _head.transform * Transform3D(Basis.IDENTITY,HEAD_COLLISION_PARTS[i][1])
@@ -124,6 +137,42 @@ func _physics_process(delta: float) -> void:
 		_player.call(&"take_damage_from",8.0,muzzle)
 	else:
 		_player.call(&"take_damage",8.0)
+
+# Additive animation for trim meshes only: no collider or gameplay pose reads this.
+func _build_idle_art() -> void:
+	_idle_phase = float(posmod(_id.hash(), 257)) / 257.0 * TAU
+	_idle_art = Node3D.new()
+	_idle_art.name = "IdleCowl"
+	_idle_art.position = Vector3(0, 0.62, 0.23)
+	_head.add_child(_idle_art)
+	_block(_idle_art, Vector3(0.61, 0.13, 0.33), Vector3(0, 0.11, 0), COLOR_METAL.lightened(0.24))
+	_block(_idle_art, Vector3(0.43, 0.05, 0.03), Vector3(0, 0.11, -0.17), COLOR_PULSE, true)
+	for side: float in [-1.0, 1.0]:
+		var shoulder := Node3D.new()
+		shoulder.name = "LeftBrace" if side < 0.0 else "RightBrace"
+		shoulder.position = Vector3(0.34 * side, 0.03, 0.04)
+		_idle_art.add_child(shoulder)
+		_idle_shoulders.append(shoulder)
+		_tube(shoulder, 0.10, 0.10, 0.16, Vector3.ZERO, COLOR_TRIM)
+		_block(shoulder, Vector3(0.29, 0.08, 0.11), Vector3(0.14 * side, 0, 0), COLOR_METAL.lightened(0.30))
+		var elbow := Node3D.new()
+		elbow.name = "Elbow"
+		elbow.position.x = 0.28 * side
+		shoulder.add_child(elbow)
+		_idle_elbows.append(elbow)
+		_tube(elbow, 0.076, 0.076, 0.13, Vector3.ZERO, COLOR_TRIM)
+		_block(elbow, Vector3(0.10, 0.08, 0.26), Vector3(0, 0, -0.12), COLOR_METAL.lightened(0.30))
+		_block(elbow, Vector3(0.07, 0.036, 0.08), Vector3(0, 0.05, -0.21), COLOR_PULSE, true)
+
+func _animate_idle_art(delta: float) -> void:
+	_idle_weight = move_toward(_idle_weight, 1.0 if _show_idle_art else 0.0, delta * 5.0)
+	_idle_phase = fposmod(_idle_phase + delta * 1.35, TAU)
+	_idle_art.rotation.y = sin(_idle_phase) * 0.91 * _idle_weight
+	for i in _idle_elbows.size():
+		var side := -1.0 if i == 0 else 1.0
+		var swing := sin(_idle_phase + side * 1.1)
+		_idle_shoulders[i].rotation.z = side * (0.18 + 0.20 * swing) * _idle_weight
+		_idle_elbows[i].rotation.y = side * (0.31 + 0.33 * swing) * _idle_weight
 
 static func build_pulse_head(holder: Node3D,hull: Color,trim: Color,pulse: Color,friendly: bool=false) -> MeshInstance3D:
 	var steel := hull.lightened(0.18)

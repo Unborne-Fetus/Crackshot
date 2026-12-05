@@ -40,6 +40,8 @@ const GRENADE_GRAVITY := Vector3(0.0, -16.0, 0.0)
 const LOCK_RANGE: float = 23.0
 const LOCK_CONE_COS: float = 0.945 # About 19 degrees off center.
 const DEADLOCK_MAX_TARGETS: int = 3
+const SHOTGUN_SUPER_DAMAGE_SCALE := 1.5
+const SHOTGUN_SUPER_SPREAD_SCALE := .45
 const SPRINT_PISTOL_SPREAD: float = 0.048
 
 signal grenade_detonated(point: Vector3)
@@ -72,8 +74,8 @@ var wildlife_projectile_listener: Callable
 const FALL_OFF_START := [3.8, 29.0, 12.0, 220.0]
 const FALL_OFF_FLOOR := [0.13, 0.50, 0.44, 0.97]
 const RIFLE_RANGE := 3000.0
-const SHOTGUN_PAIR_INTERVAL := 0.105
-const SHOTGUN_PUMP_TIME := 0.32
+const SHOTGUN_CAPACITY := 16
+const SHOTGUN_SEMI_INTERVAL := 0.30
 const AUTO_HEAT_PER_SHOT := 0.0435
 const AUTO_COOL_DELAY := 0.20
 const AUTO_COOL_RATE := 0.72
@@ -98,7 +100,7 @@ const GridlineFinish := preload("res://scripts/gridline_finish.gd")
 const GridlineOpalite := preload("res://scripts/gridline_opalite.gd")
 const Viewmodels = preload("res://scripts/arsenal_models.gd")
 const WEAPONS := [
-	{"name": "Breakbeam Shotgun", "super": "CLOSE COLLAPSE", "detail": "Two quick shots, then pump. The converted shotgun doubles pellet damage.", "capacity": 8, "reload": 0.88, "interval": SHOTGUN_PUMP_TIME, "damage": 35.0, "range": 46.5, "spread": 0.087, "pellets": 10, "auto": false, "accent": Color("#ffb36d")},
+	{"name": "Breakbeam Shotgun", "super": "CLOSE COLLAPSE", "detail": "Semi-automatic. Super: +50% pellet damage with a much tighter spread.", "capacity": SHOTGUN_CAPACITY, "reload": 0.88, "interval": SHOTGUN_SEMI_INTERVAL, "damage": 35.0, "range": 46.5, "spread": 0.087, "pellets": 10, "auto": false, "accent": Color("#ffb36d")},
 	{"name": "Gridline Automatic", "super": "COLD CIRCUIT", "detail": "Burst fire to manage heat. Coolant prevents overheating until the conversion ends.", "capacity": 40, "reload": 0.92, "interval": 0.064, "damage": 23.0, "range": 186.0, "spread": 0.018, "pellets": 1, "auto": true, "accent": Color("#64e9d0")},
 	{"name": "Pivot Pistol", "super": "DEADLOCK", "detail": "Suppressed, sprint-ready pistol. Deadlock readies a second pistol and alternates shots.", "capacity": 16, "reload": 0.63, "interval": 0.25, "damage": 31.0, "range": 96.0, "spread": 0.012, "pellets": 1, "auto": false, "accent": Color("#c09cff")},
 	{"name": "Farline Rifle", "super": "THROUGH LINE", "detail": "Head hits refill the magazine. Super: 12 rounds, twice the rate, 50% more damage.", "capacity": 6, "reload": 1.04, "interval": 0.82, "damage": 116.0, "range": RIFLE_RANGE, "spread": 0.0, "pellets": 1, "auto": false, "accent": Color("#8ab8ff")},
@@ -162,7 +164,7 @@ var input_suspended: bool:
 			_cancel_input()
 var slot: int = 0
 var last_weapon_slot := -1
-var magazines: Array[int] = [8, 40, 16, 6]
+var magazines: Array[int] = [SHOTGUN_CAPACITY, 40, 16, 6]
 var super_remaining: float = 0.0
 var super_charge := 0
 var _temporary_rifle_mag := RIFLE_SUPER_CAPACITY
@@ -234,8 +236,6 @@ var _reload_shell_count := 0
 var _equip_remaining: float = 0.0
 var _pending_fire_remaining: float = 0.0
 var _shot_pose: float = 0.0
-var _shotgun_pair_stage := 0
-var _shotgun_pump_remaining := 0.0
 var _auto_heat := 0.0
 var _auto_cooling_delay := 0.0
 var _auto_overheated := false
@@ -336,7 +336,7 @@ func get_status() -> Dictionary:
 
 func reset_arsenal() -> void:
 	_breach_hand_time = 0.0
-	magazines.assign([8, 40, 16, 6])
+	magazines.assign([SHOTGUN_CAPACITY, 40, 16, 6])
 	_temporary_rifle_mag = RIFLE_SUPER_CAPACITY
 	_reloading_temporary = false
 	_pistol_shot_side = 0
@@ -374,8 +374,6 @@ func reset_arsenal() -> void:
 	grenade_remaining = 0.0
 	hit_flash = 0.0
 	_shot_cooldowns.fill(0.0)
-	_shotgun_pair_stage = 0
-	_shotgun_pump_remaining = 0.0
 	_auto_heat = 0.0
 	_auto_cooling_delay = 0.0
 	_auto_overheated = false
@@ -460,10 +458,6 @@ func tick_timers(delta: float) -> void:
 	_auto_heat = maxf(0.0,_auto_heat-auto_cooling_time*AUTO_COOL_RATE)
 	if _auto_heat<=AUTO_RECOVERY_TEMP:
 		_auto_overheated = false
-	var prior_pump := _shotgun_pump_remaining
-	_shotgun_pump_remaining = maxf(0.0,_shotgun_pump_remaining-delta)
-	if slot==0 and not _reward_active(&"rocket") and prior_pump>SHOTGUN_PUMP_TIME*0.50 and _shotgun_pump_remaining<=SHOTGUN_PUMP_TIME*0.50:
-		_play_sound(&"pump",1.0,-14.0)
 	var was_super: bool = super_remaining > 0.0
 	super_remaining = maxf(super_remaining - delta, 0.0)
 	_conversion_fire_remaining = maxf(0.0,_conversion_fire_remaining-delta)
@@ -522,8 +516,6 @@ func tick_timers(delta: float) -> void:
 				_reloading_temporary = false
 			else:
 				magazines[_reload_slot] = int(WEAPONS[_reload_slot]["capacity"])
-			if _reload_slot==0 and not _reward_active(&"rocket"):
-				_shotgun_pair_stage = 0
 			_reload_slot = -1
 			_empty_notice = 0.0
 	if was_super != (super_remaining > 0.0):
@@ -701,8 +693,6 @@ func _process(delta: float) -> void:
 		rig["temporary_reload"] = _reloading_temporary
 		_model_artist.apply_pose(rig,reload_fraction,loading,_shot_pose,1.0-clampf(_equip_remaining/0.13,0.0,1.0),maxi(1,_reload_shell_count))
 		_pose_super_form(rig)
-		if slot==0 and not loading and not _reward_active(&"rocket") and not is_super_handling() and _shotgun_pump_remaining>0.0:
-			_model_artist.apply_pump(rig,1.0-_shotgun_pump_remaining/SHOTGUN_PUMP_TIME)
 		if _reward_active(&"minigun"):
 			_rotor_angle = fposmod(_rotor_angle + delta*24.0*_shot_pose,TAU)
 		_model_artist.update_reward_shell(rig,_reward_active(&"minigun") or _reward_active(&"rocket"),_rotor_angle)
@@ -1481,7 +1471,8 @@ func _fire_round(locked: Dictionary) -> bool:
 	if is_super:
 		match slot:
 			0:
-				damage *= 2.0
+				damage *= SHOTGUN_SUPER_DAMAGE_SCALE
+				spread *= SHOTGUN_SUPER_SPREAD_SCALE
 			2:
 				interval = DUAL_PISTOL_INTERVAL
 				# Alternating pistols still produce one round per manual shot or lock beat.
@@ -1501,14 +1492,6 @@ func _fire_round(locked: Dictionary) -> bool:
 		spread = SPRINT_PISTOL_SPREAD
 	elif aiming:
 		spread *= 0.72
-	if slot==0:
-		if _shotgun_pair_stage==0:
-			_shotgun_pair_stage = 1
-			interval = SHOTGUN_PAIR_INTERVAL
-		else:
-			_shotgun_pair_stage = 0
-			interval = SHOTGUN_PUMP_TIME
-			_shotgun_pump_remaining = SHOTGUN_PUMP_TIME
 	_shot_cooldowns[slot] = interval
 	_shot_pose = 1.0
 	_pistol_shot_side = 0

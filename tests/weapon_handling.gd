@@ -91,15 +91,16 @@ func _run() -> void:
 	arsenal.select_weapon(0)
 	sample(arsenal,.15)
 	expect(arsenal.fire_weapon(),"first shotgun shot")
-	sample(arsenal,.17)
+	sample(arsenal,.31)
 	expect(arsenal.fire_weapon(),"second shotgun shot")
-	sample(arsenal,.32*.44)
+	sample(arsenal,.16)
 	var shotgun: Dictionary = arsenal._viewmodel_rigs[0]
 	var slider: Node3D = shotgun["action"]
 	var left: Node3D = shotgun["offhand"]
-	expect(slider.position.z-Vector3(shotgun["action_home"]).z>.13 and left.position.z-Vector3(shotgun["hand_rest"]).z>.13,"regular pump moves physical fore-end and gripping palm together")
-	sample(arsenal,.32*.60)
-	expect(slider.position.z-Vector3(shotgun["action_home"]).z<.017,"pump recovers before normal next round")
+	expect(slider.position.z-Vector3(shotgun["action_home"]).z<.017 and left.position.z-Vector3(shotgun["hand_rest"]).z<.017,
+		"semiauto foregrip and hand stay seated without the manual pump pose")
+	sample(arsenal,.15)
+	expect(arsenal.fire_weapon(),"third round has exactly the same fixed recovery")
 	if failures==0:
-		print("CRACKSHOT WEAPON HANDLING PASS: real draw, shot, pump and ammo-timed reload dispatch; differentiated hand and part motion")
+		print("CRACKSHOT WEAPON HANDLING PASS: real draw, shot and ammo-timed reload dispatch; differentiated hand and part motion")
 	quit(0 if failures==0 else 1)

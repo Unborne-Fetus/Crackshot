@@ -269,7 +269,7 @@ func _run() -> void:
 	arsenal.tick_timers(0.14)
 	actor.is_sprinting = false
 	arsenal.tick_timers(0.14)
-	_expect(arsenal.magazines[0] == 8 and arsenal._pending_fire_remaining == 0.0, "starting a sprint cancels a buffered non-pistol shot")
+	_expect(arsenal.magazines[0] == 16 and arsenal._pending_fire_remaining == 0.0, "starting a sprint cancels a buffered non-pistol shot")
 	actor.is_sprinting = true
 	arsenal.select_weapon(2)
 	arsenal.tick_timers(0.20)
@@ -287,7 +287,7 @@ func _run() -> void:
 	_expect(is_equal_approx(arsenal.super_remaining, time_across_swap) and arsenal.get_status()["weapon"] == "Breakbeam Shotgun" and arsenal.get_status()["super_name"] == "CLOSE COLLAPSE",
 		"switching keeps the timer and reports the fitted mode without renaming the gun")
 	arsenal.tick_timers(0.20)
-	_expect(not arsenal.fire_weapon() and arsenal.magazines[0] == 8, "non-pistol supers also obey the sprint trigger restriction")
+	_expect(not arsenal.fire_weapon() and arsenal.magazines[0] == 16, "non-pistol supers also obey the sprint trigger restriction")
 	arsenal._process(Arsenal.SUPER_DEPLOY_TIME + 0.02)
 	_expect(arsenal._super_blend == 1.0, "the current chassis visibly finishes converting")
 	arsenal.tick_timers(6.1)

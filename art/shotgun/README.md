@@ -1,0 +1,4 @@
+# Breakbeam exterior
+The approved visual study is baked as exterior-only display geometry. The three mesh sets attach to the persistent chassis, removable front presentation and animated support grip. Each set groups triangles by finish so the game does not instantiate the full studio object hierarchy. Both first person and the model workshop use these same assets. There are no collision shapes or physical hardware in the bake.
+
+The text resources contain gzip-packed display vertices/indices and WebP swatches. Vertex positions are quantized to 1/16384 of a game unit, normals signed normalized bytes, UVs to 1/8192, and triangle indices unsigned delta-coded. The loader converts and caches each shared Mesh, Texture and Material once. Resource names correspond to approved bone ceramic, obsidian, polished copper and carbon weave.

@@ -61,7 +61,7 @@ func _run() -> void:
 	await physics_frame
 	arsenal.grenade_detonated.connect(func(point: Vector3): detonations.append(point))
 
-	var caps: Array[int] = [8, 40, 16, 6]
+	var caps: Array[int] = [16, 40, 16, 6]
 	_expect(arsenal.magazines == caps, "full initial magazines")
 	for slot: int in range(4):
 		arsenal.select_weapon(slot)
@@ -70,7 +70,7 @@ func _run() -> void:
 			continue
 		arsenal.magazines[slot] = 0
 		_expect(arsenal.get_status()["capacity"] == caps[slot] and arsenal.reload_weapon(), "HUD and reload use each revised capacity")
-		arsenal.tick_timers(3.0)
+		arsenal.tick_timers(arsenal._reload_duration+.01)
 		_expect(arsenal.magazines[slot] == caps[slot], "infinite reserve reload restores new capacity")
 	arsenal.reset_arsenal()
 	_expect(arsenal.magazines == caps, "reset restores revised capacities")
@@ -107,7 +107,7 @@ func _run() -> void:
 	arsenal.tick_timers(0.06)
 	_expect(not arsenal.release_grenade_input() and arsenal.get_status()["grenade_pending"] and arsenal._grenades.is_empty(),
 		"first quick release waits instead of accidentally launching")
-	_expect(arsenal.is_grenade_prepared() and not arsenal.request_fire() and not arsenal.fire_weapon() and arsenal.magazines[0] == 8,
+	_expect(arsenal.is_grenade_prepared() and not arsenal.request_fire() and not arsenal.fire_weapon() and arsenal.magazines[0] == 16,
 		"waiting for the second tap still holds the grenade and prevents firing")
 	arsenal.tick_timers(0.10)
 	_expect(arsenal.press_grenade() and arsenal._grenades.size() == 1 and arsenal._grenades[0].get("roll", false),

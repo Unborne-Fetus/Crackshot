@@ -23,8 +23,8 @@ func _test() -> void:
 	gun.set_physics_process(false)
 	gun.set_process(false)
 	var shell: Node3D = gun._viewmodel_rigs[0].feed
-	for count in range(1,9):
-		gun.magazines[0] = 8-count
+	for count in range(1,17):
+		gun.magazines[0] = 16-count
 		check(gun.reload_weapon(),"reload starts with %d missing"%count)
 		var duration: float = gun._reload_duration
 		check(is_equal_approx(duration,.88+float(maxi(0,count-2))*.22),"reload timing preserves ordinary loads")
@@ -40,8 +40,8 @@ func _test() -> void:
 				entries += 1
 			showing = shell.visible
 			if before>DT:
-				check(gun.magazines[0]==8-count,"animated shells never grant early gameplay ammo")
-		check(entries==count and gun.magazines[0]==8 and not shell.visible,"exactly %d visible shell pickups then refill"%count)
+				check(gun.magazines[0]==16-count,"animated shells never grant early gameplay ammo")
+		check(entries==count and gun.magazines[0]==16 and not shell.visible,"exactly %d visible shell pickups then refill"%count)
 	var firing: Node3D = gun._viewmodel_rigs[0].firing
 	var cuff: MeshInstance3D = firing.get_node("SegmentedFlightSleeve/CeramicWristGuard")
 	for glove: Node3D in [gun._glove,gun._melee_palm,gun._grab_glove]:
@@ -71,5 +71,5 @@ func _test() -> void:
 		gun.cancel_finisher()
 		check(gun._view.is_visible_in_tree() and not gun._suit_links[5].visible,"interruption restores gun and clears boot")
 	if errors==0:
-		print("CRACKSHOT SUIT CONTINUITY PASS: 1–8 actual shell pickups, hidden gun states, shared ceramic cuffs, tracked wrists and kick leg")
+		print("CRACKSHOT SUIT CONTINUITY PASS: 1–16 actual shell pickups, hidden gun states, shared ceramic cuffs, tracked wrists and kick leg")
 	quit(1 if errors else 0)

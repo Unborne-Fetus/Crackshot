@@ -1,79 +1,67 @@
 extends SceneTree
-## The live shotgun uses the approved finish. Confirm a true material-only
-## substitution, untouched tactical props, and identical silhouettes/poses.
-const Artist := preload("res://scripts/arsenal_models.gd")
+## Uses the real Arsenal viewmodel and confirms the same parts are available to Workshop.
 const Arsenal := preload("res://scripts/arsenal.gd")
-const Finish := preload("res://scripts/breakbeam_finish.gd")
+const Artist := preload("res://scripts/arsenal_models.gd")
+const Player := preload("res://scripts/player.gd")
 var failures := 0
 
 func _initialize() -> void:
 	call_deferred("_run")
 
-func _check(ok:bool,reason:String) -> void:
+func _check(ok: bool, why: String) -> void:
 	if not ok:
-		failures+=1
-		printerr("CRACKSHOT BREAKBEAM FINISH FAIL: ",reason)
-
-func _meshes(node: Node,output: Array[MeshInstance3D]) -> void:
-	if node is MeshInstance3D:
-		output.append(node)
-	for child: Node in node.get_children():
-		_meshes(child,output)
-
-func _compare(a: Dictionary,b: Dictionary,slot: int) -> void:
-	var meshes_a: Array[MeshInstance3D] = []
-	var meshes_b: Array[MeshInstance3D] = []
-	_meshes(a.model,meshes_a)
-	_meshes(b.model,meshes_b)
-	_check(meshes_a.size()==meshes_b.size(),"identical number of draw meshes slot "+str(slot))
-	var tigerwood := 0
-	var alloy := 0
-	for i in mini(meshes_a.size(),meshes_b.size()):
-		var stock := meshes_a[i]
-		var candidate := meshes_b[i]
-		var path: NodePath = b.model.get_path_to(candidate)
-		_check(candidate!=null and stock.visible==candidate.visible
-			and stock.global_transform.is_equal_approx(candidate.global_transform)
-			and stock.mesh.get_aabb().is_equal_approx(candidate.mesh.get_aabb()),
-			"identical pose and geometry "+String(path))
-		if candidate==null:
-			continue
-		var mat:=candidate.material_override as ShaderMaterial
-		if mat!=null and mat.shader==Finish.ShaderSource:
-			_check(slot==0 and b.chassis.is_ancestor_of(candidate),"only approved existing shotgun chassis meshes are coated")
-			for prop: StringName in Finish.SKIP:
-				_check(not String(path).contains(String(prop)),"conversion/reward/inspection props unchanged")
-			if int(mat.get_shader_parameter(&"finish_kind"))==1:
-				tigerwood+=1
-			else:
-				alloy+=1
-		if slot!=0:
-			_check(candidate.material_override.get_class()==stock.material_override.get_class(),"other slots keep material class")
-			var old_skin := stock.material_override as StandardMaterial3D
-			var current_skin := candidate.material_override as StandardMaterial3D
-			if old_skin!=null and current_skin!=null:
-				_check(current_skin.albedo_color.is_equal_approx(old_skin.albedo_color) and
-					is_equal_approx(current_skin.roughness,old_skin.roughness) and
-					is_equal_approx(current_skin.metallic,old_skin.metallic),"other weapons retain original finishes")
-	_check((tigerwood>=10 and alloy>=10) if slot==0 else (tigerwood==0 and alloy==0),
-		"tigerwood reaches real stock and handguard, gunmetal only its hardware")
+		failures += 1
+		printerr("CRACKSHOT BREAKBEAM FINISH FAIL: ",why)
 
 func _run() -> void:
-	var original := Artist.new()
-	var shipping := Artist.new()
-	for slot in Arsenal.WEAPONS.size():
-		var specification: Dictionary = Arsenal.WEAPONS[slot]
-		var a: Dictionary = original.build(slot,specification.name,specification.accent,false)
-		var b: Dictionary = shipping.build(slot,specification.name,specification.accent)
-		root.add_child(a.model)
-		root.add_child(b.model)
-		await process_frame
-		_compare(a,b,slot)
-		var old_muzzle := original.apply_form(a,.63,.29)
-		var new_muzzle := shipping.apply_form(b,.63,.29)
-		_check(old_muzzle.is_equal_approx(new_muzzle),"same authored muzzle solution through conversion")
-		a.model.free()
-		b.model.free()
+	var actor := Player.new()
+	root.add_child(actor)
+	actor.set_physics_process(false)
+	actor.set_process(false)
+	var arsenal := Arsenal.new()
+	root.add_child(arsenal)
+	arsenal.setup(actor,actor.camera)
+	arsenal.set_physics_process(false)
+	arsenal.set_process(false)
+
+	var rig: Dictionary = arsenal._viewmodel_rigs[0]
+	var body := rig.chassis.get_node("ApprovedBreakbeamExterior") as MeshInstance3D
+	var front := rig.extension.get_node("ReplaceableExteriorFront") as MeshInstance3D
+	var grip := rig.short_grip.get_node("CarbonForegrip") as MeshInstance3D
+	var cap := rig.short_bore.get_node("CarbonFiberEndCap") as MeshInstance3D
+	_check(body.is_visible_in_tree() and front.is_visible_in_tree() and grip.is_visible_in_tree() and not cap.is_visible_in_tree(),
+		"ordinary view contains the approved shell, full forepiece and carbon grips, but not the Super end cap")
+	var found: Dictionary = {}
+	for n in body.mesh.get_surface_count():
+		var role: String = body.mesh.surface_get_name(n)
+		found[role]=body.mesh.surface_get_material(n)
+	_check(found.size()==5 and front.mesh.get_surface_count()==3 and grip.mesh.get_surface_count()==1,
+		"the imported exterior stays in nine batched material surfaces")
+	var white: StandardMaterial3D = found.get("Ceramic")
+	var black: StandardMaterial3D = found.get("Obsidian")
+	var copper: StandardMaterial3D = found.get("Copper")
+	var carbon: StandardMaterial3D = found.get("Weave")
+	_check(white.albedo_texture.get_image().get_pixel(128,128).get_luminance() >
+		black.albedo_texture.get_image().get_pixel(128,128).get_luminance()+.2,
+		"woven grips + genuine bone/obsidian swatches, not swapped texture bindings")
+	_check(copper.metallic>.9 and copper.albedo_color.r>copper.albedo_color.b and copper.roughness<.22,
+		"polished copper is retained")
+	_check(grip.mesh.surface_get_material(0)==carbon and cap.material_override==carbon and carbon.albedo_texture!=null,
+		"both grips and Super end cap share the woven carbon finish")
+
+	arsenal.super_charge=100
+	_check(arsenal.activate_super(),"gameplay activates a real shotgun Super")
+	arsenal.tick_timers(Arsenal.HEAVY_CONVERSION_TIME+.05)
+	arsenal._process(Arsenal.HEAVY_CONVERSION_TIME+.05)
+	_check(body.is_visible_in_tree() and not front.is_visible_in_tree() and cap.is_visible_in_tree(),
+		"only the active short configuration displays the carbon end cap")
+	arsenal.super_remaining=0.0
+	arsenal._process(Arsenal.SUPER_REVERT_TIME+.05)
+	_check(front.is_visible_in_tree() and not cap.is_visible_in_tree(),"expiry restores the approved base exterior")
+	var studio := Artist.new()
+	var sample := studio.build(0,"Workshop Breakbeam",Color.WHITE)
+	_check(sample.chassis.get_node("ApprovedBreakbeamExterior").mesh==body.mesh,"Workshop-style build reuses the same baked resource")
+	sample.model.free()
 	if failures==0:
-		print("CRACKSHOT BREAKBEAM FINISH PASS: shotgun tigerwood only; conversion, meshes, fitted gloves and other guns unchanged")
+		print("CRACKSHOT BREAKBEAM FINISH PASS: approved exterior and real Super-only carbon end cap")
 	quit(int(failures>0))

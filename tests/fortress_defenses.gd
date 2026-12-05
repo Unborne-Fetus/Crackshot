@@ -198,12 +198,28 @@ func _run() -> void:
 	cover.shape = box
 	blocker.position = Vector3(4,1.4,0)
 	blocker.add_child(cover)
-	await _settle(42)
+	var head := turret.get_node("TraversingPulseHead") as Node3D
+	var cowl := head.get_node("IdleCowl") as Node3D
+	var shoulder := cowl.get_node("LeftBrace") as Node3D
+	var elbow := shoulder.get_node("Elbow") as Node3D
+	await _settle(3)
+	var idle_head_pose := head.transform
+	var sweep_min := cowl.rotation.y
+	var sweep_max := cowl.rotation.y
+	var elbow_min := elbow.rotation.y
+	var elbow_max := elbow.rotation.y
+	for i in 7:
+		await _settle(6)
+		sweep_min = minf(sweep_min,cowl.rotation.y)
+		sweep_max = maxf(sweep_max,cowl.rotation.y)
+		elbow_min = minf(elbow_min,elbow.rotation.y)
+		elbow_max = maxf(elbow_max,elbow.rotation.y)
 	verdict(player.health==100.0,"LOS is occluded by cover")
+	verdict(sweep_max-sweep_min>0.05 and elbow_max-elbow_min>0.02 and head.transform.is_equal_approx(idle_head_pose),"idle cowl and articulated braces sweep without moving the gameplay head")
 	blocker.queue_free()
 	await _settle(44)
 	verdict(player.health<100.0 and turret.pulse_count>0,"open line lets sentry damage a nearby player")
-	var head := turret.get_node("TraversingPulseHead") as Node3D
+	verdict(is_zero_approx(cowl.rotation.y) and is_zero_approx(elbow.rotation.y),"decorative idle animation settles during existing active presentation")
 	var barrel_ray := PhysicsRayQueryParameters3D.create(head.to_global(Vector3(0,.08,-1.83)),head.to_global(Vector3(0,.08,-1.18)),1)
 	verdict(head.has_node("PulseReceiver") and head.has_node("LuminousEmitter") and holder.get_world_3d().direct_space_state.intersect_ray(barrel_ray).get("collider")==turret,"hostile emitter has a distinct receiver and collision updated with its aiming")
 	turret.take_damage(200.0)

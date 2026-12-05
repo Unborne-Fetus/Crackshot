@@ -6,7 +6,7 @@ const SoftLimb := preload("res://scripts/soft_limb_mesh.gd")
 const Handling := preload("res://scripts/viewmodel_choreography.gd")
 const Inspect := preload("res://scripts/weapon_inspect.gd")
 const SuperView := preload("res://scripts/super_view_choreography.gd")
-const BreakbeamFinish := preload("res://scripts/breakbeam_finish.gd")
+const BreakbeamExterior := preload("res://scripts/breakbeam_exterior.gd")
 const COMPACT_SIDEARM_SCALE := 0.85
 const SIDEARM_GRIP_CENTER := Vector3(0,-.105,.035)
 ## Original first-person art rig. Parts are visual only and have no collisions or gameplay dimensions.
@@ -105,7 +105,7 @@ func build(index: int, weapon_name: String, accent: Color, cosmetic_finish: bool
 		"firing":right_hand,"firing_rest":right_hand.position,"fitted_firing":fitted_right,"fitted_support":fitted_left})
 	if index==0:
 		if cosmetic_finish:
-			BreakbeamFinish.bind(chassis)
+			BreakbeamExterior.install(rig)
 		rig.merge(_shotgun_inspection_props(gun))
 	if index in [0,1]:
 		var reward_mount := _pivot(gun,Vector3.ZERO,"RewardVisualMount")
@@ -160,18 +160,6 @@ func apply_pose(rig: Dictionary, progress: float, reloading: bool, shot_pose: fl
 		Handling.shell_feed(rig,t,shell_count)
 	else:
 		Handling.sweep(rig,t)
-
-func apply_pump(rig: Dictionary, progress: float) -> void:
-	var draw := Handling.window(progress,0.075,0.42,0.55,0.89)
-	var travel := Vector3(0,0,draw*0.16)
-	var slider: Node3D = rig["action"]
-	var hand: Node3D = rig["offhand"]
-	slider.position += travel
-	hand.position += travel
-	var settle := Handling.window(progress,.80,.89,.925,1.0)
-	hand.rotation += Vector3(.21,.07,-.11)*draw-Vector3(.12,0,-.055)*settle
-	var firing: Node3D = rig["firing"]
-	firing.rotation += Vector3(-.055,.05,.068)*draw
 
 ## Model-space shot origin stays separate from gameplay ballistics. The
 ## second pistol has its own bore and slide, not a mirrored muzzle effect.
