@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 180 (v0.180.0)
+
+- Synchronize charging-pod glass and indicator lighting, elevator side and landing signals, and ramp-foot guides to the Atrium day/night cycle. Preserve neutral white reward display lighting.
+- Add short cosmetic motorcycle entry/exit transitions without delaying or modifying the controller. Apply a procedural woven carbon finish to wheel flanges and preserve zinc-colored brake/spoke hardware.
+- Fit material bank number signs, add family plaques, and prevent the physical jukebox opening through the lift or report editor. Extend fixture, wheel finish and transition regressions.
+
 ## Field Test 179 (v0.179.0)
 
 - Refresh outdated Commander, Remnant, and motorcycle museum meshes together with their authored bounds instead of stretching live assets to match old library geometry. Keep the current streaming cap and cache rebuilt previews.

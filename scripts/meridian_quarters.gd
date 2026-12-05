@@ -84,6 +84,16 @@ func build(carbon: Material = null, cobalt: Material = null) -> void:
 	_build_jukebox()
 	_batch_static_furniture()
 
+func set_night_phase(amount: float) -> void:
+	if not _built:
+		return
+	var warm := smoothstep(0.0,1.0,clampf(amount,0.0,1.0))
+	_pod_glass.albedo_color = Color("#7dece695").lerp(Color("#ffc08195"),warm)
+	_charge_lens.albedo_color = Color("#64e4db").lerp(Color("#ffbd7d"),warm)
+	_charge_lens.emission = Color("#64d9d5").lerp(Color("#ffad62"),warm)
+	_charge_lens.emission_energy_multiplier = lerpf(.58,.37,warm)
+	# White reward case lighting remains white throughout the cycle.
+
 func sync_rewards(rewards: Dictionary) -> void:
 	if not _built:
 		return

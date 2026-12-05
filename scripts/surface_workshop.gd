@@ -203,11 +203,14 @@ func _finish_hall_frame() -> void:
 			var at_x := side*(HALF_X-.33)
 			_box(Vector3(at_x,2.6,rail_z),Vector3(.44,5.14,.58),rib,"BankPost"+str(i)+"_"+str(side),true)
 			_box(Vector3(at_x,1.25,rail_z+.304),Vector3(.15,1.48,.029),emit,"BankMarker"+str(i)+"_"+str(side))
-			_cloth_label("BANK %02d" % (i+1),Vector3(at_x,3.43,rail_z+.318),Color("#edc17c"),.005,13.)
+			SignFit.fit(_cloth_label("BANK %02d" % (i+1),Vector3(at_x,3.43,rail_z+.318),Color("#edc17c"),.005,13.),Vector2(.38,.20))
 			var reverse := _cloth_label("BANK %02d" % (i+1),Vector3(at_x,3.43,rail_z-.318),Color("#edc17c"),.005,13.)
 			reverse.rotate_y(PI)
-			var aisle_sign := _cloth_label(BANK_NAMES[i].to_upper(),Vector3(side*(HALF_X-.24),2.75,rail_z),Color("#d4e2e4"),.0048,10.)
+			SignFit.fit(reverse,Vector2(.38,.20))
+			_box(Vector3(side*(HALF_X-.28),2.75,rail_z),Vector3(.06,.32,2.0),rib,"BankFamilyPlaque%d_%d"%[i,side])
+			var aisle_sign := _cloth_label(BANK_NAMES[i].to_upper(),Vector3(side*(HALF_X-.32),2.75,rail_z),Color("#d4e2e4"),.0048,10.)
 			aisle_sign.rotation.y=-side*PI*.5
+			SignFit.fit(aisle_sign,Vector2(1.85,.26))
 		if i in [0,2,3,5,6]:
 			var lamp := OmniLight3D.new()
 			lamp.position = Vector3(((-1.) if i%2==0 else 1.)*6.,SHELL_TOP-1.1,rail_z)

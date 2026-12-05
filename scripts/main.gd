@@ -1873,7 +1873,7 @@ func _tick_bike_view(delta: float) -> void:
 	var audible:=playing and capture_confirmed and not dead
 	if _bike_visual_active!=mounted:
 		_bike_visual_active=mounted
-		bike_view.set_mounted(mounted,audible)
+		bike_view.set_mounted(mounted,audible,true)
 		if mounted:
 			_close_weapon_wheel(false)
 			_aim_latched=false
@@ -1883,6 +1883,8 @@ func _tick_bike_view(delta: float) -> void:
 		var throttle:=maxf(0.0,player._bike_throttle()) if audible else 0.0
 		var steering:=Input.get_axis(&"move_left",&"move_right") if audible else 0.0
 		bike_view.update_ride(delta,player.motorcycle_speed()/PLAYER.MOTORCYCLE_SPEED,throttle,steering,audible)
+	else:
+		bike_view.tick_dismount_visual(delta,audible)
 
 func _motorcycle_hit(_speed: float) -> void:
 	if is_instance_valid(bike_view):
@@ -2936,7 +2938,7 @@ func _reset_graphics() -> void:
 	_commit_graphics("Graphics defaults restored.")
 
 func _can_use_jukebox() -> bool:
-	if not playing or not capture_confirmed or dead or current_range!=ARENA.RangeId.ATRIUM or atlas.visible or wheel_open or gear_wheel.visible or utility_wheel.visible or player.motorcycle_active or _bunk_rest_elapsed>=0.0:
+	if not playing or not capture_confirmed or dead or current_range!=ARENA.RangeId.ATRIUM or atlas.visible or wheel_open or gear_wheel.visible or utility_wheel.visible or player.motorcycle_active or _bunk_rest_elapsed>=0.0 or _lift_in_transit() or (is_instance_valid(_playtest_marker_editor) and _playtest_marker_editor.visible):
 		return false
 	var quarters := _crew_quarters()
 	return is_instance_valid(quarters) and quarters.can_use_jukebox(player.global_position)

@@ -262,6 +262,7 @@ func _run() -> void:
 	var day_tint: Color = floor_finish.get_shader_parameter(&"steel_tint")
 	base.set_atrium_night(1.0)
 	var night_tint: Color = floor_finish.get_shader_parameter(&"steel_tint")
+	check(track._cabin_side_finish.get_shader_parameter(&"steel_tint")==Color("#ffce94") and track._signal.emission.is_equal_approx(Color("#ffad62")),"cabin side and landing signal lighting follow night phase")
 	base.set_atrium_night(.5)
 	var middle_tint: Color = floor_finish.get_shader_parameter(&"steel_tint")
 	check(day_tint.is_equal_approx(Color("#4edbd0")) and night_tint.is_equal_approx(Color("#ffc081"))

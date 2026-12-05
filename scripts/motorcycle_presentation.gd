@@ -37,6 +37,9 @@ const MIRROR_GLASS := preload("res://shaders/motorcycle_mirror.gdshader")
 const PYRITE := preload("res://shaders/motorcycle_pyrite.gdshader")
 const CHASSIS_FINISH := preload("res://shaders/motorcycle_body_finish.gdshader")
 const ROSEWOOD := preload("res://shaders/motorcycle_rosewood.gdshader")
+const CARBON_WEAVE := preload("res://shaders/motorcycle_carbon_weave.gdshader")
+const MOUNT_SECONDS := .32
+const DISMOUNT_SECONDS := .26
 # These anchor only the cosmetic wheel nodes. Player physics retain their
 # own fixed root, ground contacts, steering solution and camera.
 const FRONT_VISUAL_AXLE := Vector3(0,.333,-1.57)
@@ -91,6 +94,8 @@ var _drive: AudioStreamPlayer
 var _transition: AudioStreamPlayer
 var _impacts: AudioStreamPlayer
 var _mounted := false
+var _mount_remaining := 0.0
+var _dismount_remaining := 0.0
 var _audio := true
 var _speed := 0.0
 var _rpm := 0.0
@@ -114,12 +119,14 @@ func _ready() -> void:
 	_impacts = _audio_player("ImpactAudio")
 	hide()
 
-func set_mounted(enabled: bool,audible: bool=true) -> void:
+func set_mounted(enabled: bool,audible: bool=true,animated: bool=false) -> void:
 	if _mounted==enabled:
 		return
 	_mounted=enabled
-	visible=enabled
-	if not enabled and get_parent() is PLAYER:
+	_mount_remaining=MOUNT_SECONDS if enabled and animated and audible else 0.0
+	_dismount_remaining=DISMOUNT_SECONDS if not enabled and animated and audible else 0.0
+	visible=enabled or _dismount_remaining>0.0
+	if not enabled and _dismount_remaining<=0.0 and get_parent() is PLAYER:
 		position = Vector3.ZERO
 	_speed=0.0
 	_pose_tuck=0.0
@@ -127,7 +134,7 @@ func set_mounted(enabled: bool,audible: bool=true) -> void:
 	_impact_dip=0.0
 	_terrain_up = Vector3.UP
 	_assembly.rotation=Vector3.ZERO
-	_assembly.position=Vector3.ZERO
+	_assembly.position=Vector3(.22,-.32,.08) if _mount_remaining>0.0 else Vector3.ZERO
 	_fork.rotation.y=0.0
 	_needle.rotation.y=DIAL_ZERO
 	_dial_fraction=0.0
@@ -182,7 +189,10 @@ func update_ride(delta: float,speed_fraction: float,throttle: float,steering: fl
 	var slope_roll := clampf(-atan2(_terrain_up.x,_terrain_up.y),-.65,.65)
 	_assembly.rotation.x = slope_pitch
 	_assembly.rotation.z = slope_roll+turn*.24*smoothstep(.08,.74,_speed)
-	_assembly.position.z = -.064*_impact_dip
+	if gameplay_enabled:
+		_mount_remaining=maxf(0.0,_mount_remaining-delta)
+	var settle := smoothstep(0.0,MOUNT_SECONDS,_mount_remaining)
+	_assembly.position=Vector3(.22,-.32,.08)*settle+Vector3(0,0,-.064*_impact_dip)
 	_fork.rotation.y = lerpf(_fork.rotation.y,-turn*lerpf(.42,.21,_speed),1.0-exp(-10.0*delta))
 	_pose_rider_arms()
 	_needle.rotation.y = lerpf(DIAL_ZERO,DIAL_FULL,_dial_fraction)
@@ -200,6 +210,21 @@ func update_ride(delta: float,speed_fraction: float,throttle: float,steering: fl
 		_drive.pitch_scale=.82+_rpm*.74
 		_idle.volume_db=lerpf(-14.5,-25.0,_rpm)-duck*16.0
 		_drive.volume_db=lerpf(-51.0,-15.0,_rpm)-duck*12.0
+
+func tick_dismount_visual(delta: float,enabled: bool) -> void:
+	# A brief art-only transition; it never delays the on-foot controller.
+	if _mounted or _dismount_remaining<=0.0:
+		return
+	_dismount_remaining=maxf(0.0,_dismount_remaining-maxf(0.0,delta)) if enabled else 0.0
+	var release := 1.0-smoothstep(0.0,DISMOUNT_SECONDS,_dismount_remaining)
+	_assembly.position=Vector3(.31,-.47,.14)*release
+	_assembly.rotation.z=-.13*release
+	if _dismount_remaining<=0.0:
+		hide()
+		_assembly.position=Vector3.ZERO
+		_assembly.rotation=Vector3.ZERO
+		if get_parent() is PLAYER:
+			position=Vector3.ZERO
 
 func ram_impact() -> void:
 	if not _mounted:
@@ -241,7 +266,8 @@ func _build_chassis() -> void:
 	var rubber := _paint("#222629",.02,.89)
 	var tread := _paint("#222629",.02,.89)
 	var wheel_zinc := _paint("#a4b0b2",.88,.32)
-	var wheel_carbon := _paint("#20262a",.25,.52)
+	var wheel_carbon := ShaderMaterial.new()
+	wheel_carbon.shader=CARBON_WEAVE
 	var hide := _paint("#242b31",.01,.86)
 	var stitch := _paint("#697677",.02,.90)
 	var flightcloth := _paint("#303e3d",.03,.89)
@@ -1079,7 +1105,7 @@ func _wheel(parent: Node3D,label: String,at: Vector3,radius: float,width: float,
 		flange.ring_segments=6
 		_part(pivot,"AlloyRimFlange",flange,metal,Vector3(side*width*.36,0,0)).rotation.z=PI*.5
 	_rod(pivot,"Axle",Vector3(-.14,0,0),Vector3(.14,0,0),.066,.066,hub)
-	_rod(pivot,"BrakingDisc",Vector3(-width*.65,0,0),Vector3(-width*.50,0,0),.142,.142,metal)
+	_rod(pivot,"BrakingDisc",Vector3(-width*.65,0,0),Vector3(-width*.50,0,0),.142,.142,hub)
 	for i in 7:
 		var a := TAU*float(i)/7.0
 		var at_edge := Vector3(0,sin(a)*radius*.74,cos(a)*radius*.74)

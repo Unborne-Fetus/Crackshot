@@ -168,6 +168,7 @@ func _set_materials() -> void:
 	SURFACES.finish(_materials[&"atrium_bronze"],&"patinated_bronze",.61,.59)
 	_materials[&"bone"] = ROOM_LOOK.kit("ceramic")
 	_paint(&"signal", BLUE,0.52,0.04,0.72)
+	_paint(&"ramp_signal", BLUE,0.52,0.04,0.72)
 	_paint(&"atrium_signal", BLUE,0.52,0.04,0.72)
 	_paint(&"amber", AMBER,0.48,0.03,0.75)
 	_paint(&"white_lamp",Color("#d9fff5"),0.42,0.01,1.15)
@@ -300,6 +301,9 @@ func _track_atrium_light(lamp: OmniLight3D) -> void:
 	add_child(lamp)
 
 func set_atrium_night(amount: float) -> void:
+	amount=clampf(amount,0.0,1.0)
+	if is_instance_valid(_quarters):
+		_quarters.set_night_phase(amount)
 	if is_instance_valid(_racetrack):
 		_racetrack.set_cabin_night(amount)
 	for mat: ShaderMaterial in _atrium_steel_materials:
@@ -321,6 +325,12 @@ func set_atrium_night(amount: float) -> void:
 		guide_strip.albedo_color = guide_tint
 		guide_strip.emission = guide_tint
 		guide_strip.emission_energy_multiplier = lerpf(.72,.34,warm)
+	var ramp_signal: StandardMaterial3D = _materials.get(&"ramp_signal")
+	if ramp_signal!=null:
+		var ramp_warm := smoothstep(0.0,1.0,amount)
+		ramp_signal.albedo_color = BLUE.lerp(amber,ramp_warm)
+		ramp_signal.emission = ramp_signal.albedo_color
+		ramp_signal.emission_energy_multiplier = lerpf(.72,.42,ramp_warm)
 	var floor_amber: StandardMaterial3D = _materials.get(&"floor_guide_amber")
 	if floor_amber!=null:
 		floor_amber.albedo_color = Color("#323b43").lerp(amber,amount)
@@ -663,13 +673,13 @@ func _build_ramp() -> void:
 		_shaft(RAMP_TOP+cross,RAMP_FOOT+cross,0.16,&"exposed_rail",true)
 		_shaft(RAMP_TOP+cross-Vector3.UP*0.53,RAMP_FOOT+cross-Vector3.UP*0.53,0.10,&"exposed_support",true)
 		_box(RAMP_FOOT+Vector3(s*5.47,.62,.1),Vector3(0.74,1.25,1.26),&"exposed_support",true)
-		_box(RAMP_FOOT+Vector3(s*5.47,1.28,.1),Vector3(0.67,0.18,1.15),&"signal")
+		_box(RAMP_FOOT+Vector3(s*5.47,1.28,.1),Vector3(0.67,0.18,1.15),&"ramp_signal")
 	var apron_start := RAMP_FOOT.z-.16
 	var apron_depth := RAMP_APRON_END-apron_start
 	# Recess the receiver so its top follows the flat 1 cm plaza deck;
 	# neither direction has a raised collision lip at motorcycle speed.
 	_box(Vector3(0,RAMP_FOOT.y-.070,apron_start+apron_depth*.5),Vector3(RAMP_WIDTH,.16,apron_depth),&"dark",true)
-	_box(RAMP_FOOT+Vector3(0,.022,2.15),Vector3(8.5,.018,.19),&"signal")
+	_box(RAMP_FOOT+Vector3(0,.022,2.15),Vector3(8.5,.018,.19),&"ramp_signal")
 
 func _build_engines() -> void:
 	# Keep the original structural collision and internal light anchors. The

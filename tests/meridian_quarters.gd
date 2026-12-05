@@ -58,6 +58,13 @@ func _run() -> void:
 		if silhouette.mesh.surface_get_material(surface)==rooms._display_light:
 			light_surfaces+=1
 	check(light_surfaces==1 and rooms._display_light.emission_enabled,"white display strips batch into one emissive surface")
+	var display_white: Color = rooms._display_light.emission
+	base.set_atrium_night(1.0)
+	check(rooms._pod_glass.albedo_color.is_equal_approx(Color("#ffc08195")) and rooms._charge_lens.emission.is_equal_approx(Color("#ffad62")),
+		"pod glazing and guide lights warm together at night")
+	check(rooms._display_light.emission==display_white,"white display light retains neutral color")
+	base.set_atrium_night(0.0)
+	check(rooms._pod_glass.albedo_color.is_equal_approx(Color("#7dece695")) and rooms._charge_lens.emission.is_equal_approx(Color("#64d9d5")),"day phase restores the original pod finish")
 	for record: Dictionary in rooms._slots.values():
 		check(not record.display.visible,"unearned gear is absent")
 		var outline := record.placeholder.get_node("Silhouette") as MeshInstance3D

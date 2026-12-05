@@ -44,6 +44,7 @@ var _lift: AnimatableBody3D
 var _cabin_door_shape: CollisionShape3D
 var _cabin_doors: Array[MeshInstance3D] = []
 var _cabin_floor_finish: ShaderMaterial
+var _cabin_side_finish: ShaderMaterial
 var _rider: CharacterBody3D
 var _lower_caller: CharacterBody3D
 var _waiting_for_clearance := false
@@ -559,6 +560,11 @@ func set_cabin_night(amount: float) -> void:
 	# elevation. The rest of the cabin keeps its neutral stable finish.
 	var blend := smoothstep(0.0,1.0,clampf(amount,0.0,1.0))
 	_cabin_floor_finish.set_shader_parameter(&"steel_tint",Color("#4edbd0").lerp(Color("#ffc081"),blend))
+	if _cabin_side_finish!=null:
+		_cabin_side_finish.set_shader_parameter(&"steel_tint",Color("#acf4e7").lerp(Color("#ffce94"),blend))
+	_signal.albedo_color = Color("#3bbab3").lerp(Color("#ffad62"),blend)
+	_signal.emission = _signal.albedo_color
+	_signal.emission_energy_multiplier = lerpf(.45,.32,blend)
 
 func _build_lift() -> void:
 	# The shaft leaves the player inside a visible carriage, not a teleport.
@@ -588,8 +594,9 @@ func _build_lift() -> void:
 	var door_joint := _cabin_finish(Color("#111921"))
 	var door_edge := _cabin_finish(Color("#819098"))
 	_cabin_floor_finish = _cabin_finish(Color("#297b77"),true)
+	_cabin_side_finish = _cabin_finish(Color("#acf4e7"),true)
 	set_cabin_night(0.0)
-	var cabin_strip := _cabin_finish(Color("#acf4e7"),true)
+	var cabin_strip := _cabin_side_finish
 	_box(_lift,"CarriageFloor",Vector3(0,-.12,0),Vector3(4.35,.24,4.35),cabin_dark,true)
 	_box(_lift,"CarriageMat",Vector3(0,.01,0),Vector3(3.8,.025,3.7),_cabin_floor_finish)
 	_box(_lift,"CarriageBackrail",Vector3(0,.57,-2.13),Vector3(4.27,1.14,.13),cabin_dark,true)
