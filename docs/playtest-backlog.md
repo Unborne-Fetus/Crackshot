@@ -397,3 +397,8 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 ### Field Test 231 — wall mirror smoothing and stable selection
 
 - Follow-up to `0c8a1c06436bd2101e161c8fc6304b2e`. Wall mirror presentation: high quality or enabled desktop edge smoothing uses 4× MSAA instead of fixed 2×; Web remains unchanged. Add 1.5 m panel-switch hysteresis with facing/range validity checks. Keep one viewport and existing near/far refresh rates. Add eleven policy assertions to Windows CI. Actual visual performance and runtime confirmation pending.
+
+### Field Test 232 — additional floor relief
+
+- Follow-up to `014660f6f4529f6f6c9a78a8c2f43f7b`. Add five more geometric floor specimens in the Material Museum: charred timber, fractured basalt, cracked iron clay, sheared sandstone and shale gravel. Vary cell dimensions, stagger, pigments and clipped corners; retain continuous atlas grain for four mineral finishes. Preserve all 160 contacts, one indexed relief draw and the existing geometry ceiling. Now 70 relief faces. Runtime verification pending.
+- v229 Windows validation passed, but GitHub returned HTTP 403 on release creation after checksum/delta verification. Do not retry the access-denied operation or modify credentials; other independent work continues. Full campaign floor conversion remains open.

@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 232 (v0.232.0)
+
+- Add five more geometric floor specimens in the Material Museum: charred timber, fractured basalt, cracked iron clay, sheared sandstone and shale gravel. Vary cell dimensions, stagger, pigments and clipped corners; retain continuous atlas grain for four mineral finishes. Preserve all 160 contacts, one indexed relief draw and the existing geometry ceiling. Now 70 relief faces. Runtime verification pending.
+
 ## Field Test 231 (v0.231.0)
 
 - Wall mirror presentation: high quality or enabled desktop edge smoothing uses 4× MSAA instead of fixed 2×; Web remains unchanged. Add 1.5 m panel-switch hysteresis with facing/range validity checks. Keep one viewport and existing near/far refresh rates. Add eleven policy assertions to Windows CI. Actual visual performance and runtime confirmation pending.

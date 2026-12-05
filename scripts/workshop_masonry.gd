@@ -45,6 +45,10 @@ const PANELS := {
 	&"verdigris_copper": Color(.35,.51,.43,.28125),
 	&"patinated_bronze": Color(.45,.35,.24,.28125),
 	&"hammered_nickel": Color(.64,.67,.65,.28125),
+	&"fractured_rock": Color(.32,.34,.36,.25),
+	&"cracked_iron_clay": Color(.52,.31,.23,.25),
+	&"sheared_sandstone": Color(.63,.47,.32,.25),
+	&"shale_gravel": Color(.42,.43,.39,.25),
 }
 const RUBBER := {&"ribbed_rubber": Color(.25,.29,.30,.45)}
 const ROOFING := {
@@ -55,14 +59,14 @@ const ROOFING := {
 # Only continuous finishes use their original atlas grain. Patterned brick,
 # tile, parquet and shingle specimens keep neutral grain so their physical
 # joints do not acquire a second, painted-on set of seams.
-const AUTHORED_GRAIN := [&"aluminum",&"galvanized",&"milled_steel",&"meridian_steel",&"meridian_oxide",&"layered_rock",&"veined_stone",&"verdigris_copper",&"patinated_bronze",&"hammered_nickel"]
+const AUTHORED_GRAIN := [&"aluminum",&"galvanized",&"milled_steel",&"meridian_steel",&"meridian_oxide",&"layered_rock",&"veined_stone",&"verdigris_copper",&"patinated_bronze",&"hammered_nickel",&"fractured_rock",&"cracked_iron_clay",&"sheared_sandstone",&"shale_gravel"]
 const WALL_DEPTH := .035
 # Pad tops sit 35 mm over the neutral deck. Keep every visible grout
 # face above that deck so the two horizontal surfaces cannot z-fight.
 const FLOOR_DEPTH := .025
 
 static func has_floor(key: StringName) -> bool:
-	return BRICKS.has(key) or COBBLES.has(key) or TILES.has(key) or (TIMBER.has(key) and key!=&"charred_wood") or RUBBER.has(key) or PANELS.has(key)
+	return BRICKS.has(key) or COBBLES.has(key) or TILES.has(key) or TIMBER.has(key) or RUBBER.has(key) or PANELS.has(key)
 
 static func has_wall(key: StringName) -> bool:
 	return BRICKS.has(key) or TILES.has(key) or ROOFING.has(key) or key in [&"painted_wood",&"oiled_wood",&"knotty_timber",&"charred_wood",&"streaked_slabs",&"chipped_enamel",&"wet_wood",&"orchid_vein_slate",&"rose_ash_terrazite",&"galvanized",&"milled_steel",&"meridian_steel",&"concrete",&"aluminum",&"meridian_enamel",&"meridian_oxide",&"layered_rock",&"veined_stone",&"verdigris_copper",&"patinated_bronze",&"hammered_nickel"]
@@ -293,6 +297,26 @@ static func _panel_finish(out: SurfaceTool,plane: Transform3D,size: Vector2,key:
 				inset=Vector2(.007,.007)
 				stagger=true
 				bevel=.18
+			&"fractured_rock":
+				cells=Vector2i(4,5)
+				inset=Vector2(.015,.012)
+				stagger=true
+				bevel=.16
+			&"cracked_iron_clay":
+				cells=Vector2i(5,5)
+				inset=Vector2(.008,.011)
+				stagger=true
+				bevel=.10
+			&"sheared_sandstone":
+				cells=Vector2i(3,7)
+				inset=Vector2(.009,.012)
+				stagger=true
+				bevel=.12
+			&"shale_gravel":
+				cells=Vector2i(5,5)
+				inset=Vector2(.012,.013)
+				stagger=true
+				bevel=.18
 	elif ROOFING.has(key):
 		tint=ROOFING[key]
 		cells=Vector2i(8,8) if key==&"slate_shingles" else (Vector2i(10,6) if key==&"terracotta_roof" else Vector2i(6,10))
@@ -330,6 +354,14 @@ static func _panel_finish(out: SurfaceTool,plane: Transform3D,size: Vector2,key:
 				paint=paint.lerp(Color(.24,.42,.35),random.randf_range(.06,.35))
 			elif key==&"hammered_nickel":
 				paint=paint.lerp(Color(.82,.84,.79),random.randf_range(.02,.22))
+			elif key==&"fractured_rock":
+				paint=paint.lerp(Color(.18,.22,.26),.12+.11*float(posmod(row+col,3)))
+			elif key==&"cracked_iron_clay":
+				paint=paint.lerp(Color(.67,.41,.27),random.randf_range(.08,.23))
+			elif key==&"sheared_sandstone":
+				paint=paint.lerp(Color(.79,.63,.43),.12+.11*float(row%3))
+			elif key==&"shale_gravel":
+				paint=paint.lerp(Color(.27,.30,.31),random.randf_range(.05,.27))
 			paint.a=tint.a
 			var poly := _rectangle(lo,hi)
 			if key==&"parquet_diagonal":
@@ -337,7 +369,7 @@ static func _panel_finish(out: SurfaceTool,plane: Transform3D,size: Vector2,key:
 					poly[vertex].x+=poly[vertex].y*.21
 				poly=_clip(poly,Vector2.ZERO,Vector2.RIGHT,half.x)
 				poly=_clip(poly,Vector2.ZERO,Vector2.LEFT,half.x)
-			if key in [&"layered_rock",&"veined_stone",&"hammered_nickel"]:
+			if key in [&"layered_rock",&"veined_stone",&"hammered_nickel",&"fractured_rock",&"cracked_iron_clay",&"sheared_sandstone",&"shale_gravel"]:
 				# Inset clipped corners give the new stones and hammered
 				# panels a distinct irregular relief, within their own cells.
 				var center := (lo+hi)*.5
