@@ -3025,7 +3025,7 @@ func _tick_playtest_marker_hold(now_ms: int = -1) -> void:
 	_playtest_marker_text.clear()
 	var online: bool = is_instance_valid(_playtest_stream) and _playtest_stream.enabled and not _playtest_stream._endpoint.is_empty()
 	_playtest_marker_text.max_length = PLAYTEST_STREAM.ONLINE_NOTE_LIMIT if online else PLAYTEST_REPORT.IMPORTANT_DESCRIPTION_LIMIT
-	_playtest_marker_text.placeholder_text = "Online report · 160 characters max" if online else "Local report · 480 characters max"
+	_playtest_marker_text.placeholder_text = "%s report · %d characters max" % ["Online" if online else "Local", _playtest_marker_text.max_length]
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_playtest_marker_text.grab_focus()
 
