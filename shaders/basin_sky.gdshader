@@ -149,6 +149,17 @@ void sky() {
 				storm_bands *= (0.64 + 0.69*clouds.r);
 				storm_bands += vec3(0.25,0.29,0.39)*clouds.b*0.26;
 				gas = mix(gas,storm_bands,0.74*planet_detail_strength);
+				// Nested fine jets, storm filaments and a second oval cyclone.
+				// Attenuate subpixel detail at the ordinary field of view.
+				float resolve = 1.0-smoothstep(.00035,.0025,pixel_angle);
+				float shear = sky_noise(sphere_uv*vec2(16.0,46.0)+vec2(4.6,3.1));
+				float jet = sin(latitude*111.0+longitude*4.0+(shear-.5)*3.6);
+				float filament = sky_noise(sphere_uv*vec2(38.0,95.0)+vec2(1.6,8.0));
+				vec2 cyclone = (sphere_uv-vec2(.34,.28))*vec2(7.8,13.3);
+				float storm = exp(-dot(cyclone,cyclone));
+				float spiral = sin(length(cyclone)*21.0+atan(cyclone.y,cyclone.x)*2.0);
+				gas *= 1.0+planet_detail_strength*resolve*(.065*jet+.10*(filament-.5)+.12*storm*spiral);
+				gas += vec3(.12,.055,.027)*storm*planet_detail_strength*.48;
 			}
 			float penumbra_t = -dot(normal * radius, ring_normal) / dot(planet_light, ring_normal);
 			float shadow_r = length(normal * radius + max(0.0, penumbra_t) * planet_light) * 0.91220;
@@ -170,7 +181,10 @@ void sky() {
 				// normal movement or require extra texture/geometry work.
 				float grains = cos(ring_r*1217.0+0.58*sin(313.0*ring_r));
 				grains += cos(ring_r*733.0)*0.53;
-				band += 0.115*grains*planet_detail_strength*(1.0-smoothstep(0.00035,0.0017,pixel_angle));
+				float resolved = planet_detail_strength*(1.0-smoothstep(0.00035,0.0017,pixel_angle));
+			float narrow_gap = smoothstep(.197,.198,ring_r)*(1.0-smoothstep(.200,.202,ring_r));
+			float fine_lane = cos(ring_r*1783.0+cos(ring_r*157.0)*.4);
+			band += resolved*(.115*grains+.037*fine_lane-.11*narrow_gap);
 			}
 			float shadow_depth = -dot(ring_at, planet_light);
 			float shade = 1.0 - smoothstep(radius - 0.013, radius + 0.012, length(ring_at + max(0.0, shadow_depth) * planet_light));
@@ -222,6 +236,14 @@ void sky() {
 			sunlight = mix(sunlight,relief_light,planet_detail_strength*grazing*0.94);
 			vec3 dust_fields = mix(vec3(0.53,0.22,0.145),vec3(0.99,0.62,0.36),smoothstep(0.29,0.66,ground.r));
 			dust = mix(dust,dust_fields*(0.76+0.47*ground.r),planet_detail_strength*0.84);
+			float resolve = 1.0-smoothstep(.00013,.0012,pixel_angle);
+			float local_relief = crater(surface,normalize(vec3(-.10,-.49,.86)),.095,light_dir);
+			local_relief += crater(surface,normalize(vec3(.14,.13,.98)),.067,light_dir);
+			local_relief += crater(surface,normalize(vec3(-.42,-.09,.90)),.082,light_dir);
+			local_relief += crater(surface,normalize(vec3(.58,.10,.81)),.054,light_dir);
+			float veins = sky_noise(land*vec2(52.0,77.0)+vec2(3.0,12.0));
+			float dust_ridges = (1.0-abs(2.0*veins-1.0));
+			dust *= 1.0+planet_detail_strength*resolve*(local_relief*1.32+(dust_ridges-.55)*.13);
 		}
 		float limb = pow(1.0 - max(0.0, surface.z), 3.4);
 		vec3 night_side = vec3(0.092, 0.054, 0.060) * (0.85 + basin_variation * 0.34);
@@ -244,18 +266,43 @@ void sky() {
 			float depth=sqrt(max(0.0,green_radius*green_radius-dot(xy,xy)));
 			vec3 n=normalize(vec3(xy,depth));
 			vec2 terrain=n.xy+n.z*vec2(0.31,-0.19);
-			float continent=sky_noise(terrain*5.7+vec2(4.3,8.6));
-			continent+=0.36*(sky_noise(terrain*15.0)-0.5);
-			float land=smoothstep(0.39,0.60,continent);
-			float strata=sky_noise(terrain*31.0+2.8);
-			vec3 ocean=mix(vec3(0.055,0.22,0.20),vec3(0.15,0.43,0.32),strata);
-			vec3 forest=mix(vec3(0.16,0.38,0.12),vec3(0.53,0.73,0.32),strata);
+			float strength=planet_detail_strength;
+			float fine=strength*(1.0-smoothstep(.0003,.0030,pixel_angle));
+			vec2 warped=terrain+strength*.16*vec2(sky_noise(terrain*6.0+vec2(9.1,4.3))-.5,sky_noise(terrain*8.0+vec2(1.6,5.9))-.5);
+			float continent=sky_noise(warped*5.7+vec2(4.3,8.6));
+			continent+=0.36*(sky_noise(warped*15.0)-0.5);
+			continent+=fine*.17*(sky_noise(warped*39.0+vec2(8.3,2.2))-.5);
+			continent+=fine*.070*(sky_noise(warped*93.0+2.0)-.5);
+			float land=smoothstep(mix(.39,.49,strength),mix(.60,.52,strength),continent);
+			float strata=sky_noise(warped*31.0+2.8);
+			float shelf=smoothstep(.29,.49,continent)*(1.0-land);
+			vec3 ocean=mix(vec3(.029,.10,.19),vec3(.10,.36,.29),strata*.52+shelf*.48);
+			ocean=mix(ocean,vec3(.20,.61,.49),shelf*.69*strength);
+			float latitude=abs(dot(n,normalize(vec3(.23,.95,.17))));
+			float moisture=sky_noise(warped*11.0+vec2(19.0,1.4));
+			vec3 forest=mix(vec3(.10,.28,.074),vec3(.49,.70,.24),strata*.48+moisture*.52);
+			float ridges=1.0-abs(2.0*sky_noise(warped*vec2(27.0,38.0)+4.3)-1.0);
+			float highland=smoothstep(.53,.79,continent)*smoothstep(.53,.91,ridges);
+			vec3 upland=mix(vec3(.43,.45,.23),vec3(.68,.67,.49),strata);
+			forest=mix(forest,upland,highland*strength*.82);
+			float snow=smoothstep(.70,.91,latitude+highland*.24+(strata-.5)*.07);
+			forest=mix(forest,vec3(.81,.88,.76),snow*strength*.96);
+			float shore=smoothstep(.48,.51,continent)*(1.0-smoothstep(.52,.55,continent));
 			vec3 pigment=mix(ocean,forest,land);
-			float wisps=smoothstep(0.60,0.78,sky_noise(terrain*vec2(11.0,27.0)+vec2(7.0,3.0)));
-			pigment=mix(pigment,vec3(0.70,0.84,0.68),wisps*0.38);
-			float lit=sqrt(max(0.0,dot(n,normalize(vec3(-0.63,0.38,0.72)))));
+			pigment=mix(pigment,vec3(.65,.67,.37),shore*strength*.35);
+			float wisps=smoothstep(.60,.78,sky_noise(terrain*vec2(11.0,27.0)+vec2(7.0,3.0)));
+			vec2 cloud_at=terrain*vec2(7.0,19.0)+vec2(5.1,9.2);
+			float banks=sky_noise(cloud_at+(sky_noise(terrain*9.0)-.5)*vec2(2.0,1.0));
+			float fringe=sky_noise(cloud_at*3.7+vec2(4.5,2.0));
+			float cloud=smoothstep(.51,.76,banks+(fringe-.5)*.26);
+			float cloud_shadow=smoothstep(.59,.77,sky_noise(cloud_at+vec2(.23,-.14)))*(1.0-cloud);
+			pigment*=1.0-cloud_shadow*strength*.19;
+			pigment=mix(pigment,vec3(.84,.92,.84),mix(wisps*.38,cloud*.70,strength));
+			float lit=sqrt(max(0.0,dot(n,normalize(vec3(-.63,.38,.72)))));
 			float rim=pow(1.0-max(0.0,n.z),3.0);
-			vec3 body=pigment*(0.18+0.82*lit)+vec3(0.08,0.22,0.13)*rim;
+			float facet=sky_noise(warped*64.0+vec2(17.0,3.0));
+			pigment*=1.0+fine*land*(facet-.5)*.18;
+			vec3 body=pigment*(.15+.85*lit)+vec3(.08,.25,.16)*rim;
 			sky=mix(sky,body*mix(0.80,1.0,daylight),mask*verdant_planet_visibility);
 		}
 	}

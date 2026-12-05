@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 193 (v0.193.0)
+
+- Expand the green world's optical detail with fractured coastlines, shallow seas, forest moisture, mountain ridges, ice caps, layered cloud banks and cloud shadows. Refine ringed giant jets and cyclones, fine ice lanes and small satellite craters. Fade subpixel detail and preserve the fixed sky positions and existing atlas budget.
+- Show the authored Marshal chest contact segment in the lower-body first-person rig, fitting its actual mesh bounds to the existing torso pose. Retain a procedural garment fallback and hide the chest in alternate action poses.
+- Add a bounded, headless padded neckline insert to connect the seated rider's collar to the rendered eye-relative neck point when banking. No camera, steering, weapon or collision changes. Extend sky/body/bike regression coverage.
+
 ## Field Test 192 (v0.192.0)
 
 - Add distinct short original pause and resume receiver cues to the manual radio toggle. Preserve the recording, playhead, shuffle, mixer path and silent game suspension. Lazily create cue resources and stop any cue on suspension or station clear.

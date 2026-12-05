@@ -233,3 +233,9 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 - v184 `2baec533f3738fb996582ff572f6d092`: manual radio toggle plays distinct local chimes, same Master-routed speaker bus, lazy allocation. Game suspension and jukebox selection remain silent. Regression checks preserve playhead and track bag.
 - v184 `66e85c8f72bd73e4e06a3ff858b5dfa8`: .16 m maximum gravity displacement, fixed grip footprint, pressure-dependent supported area and asymmetric drape. Cosmetic deformation only; full contact solver and spray replacement remain open. Tests inspect orientation-dependent sag and pressure.
 - Web v186 Atlas fixture failure: synchronize rendered camera samples before distance assertions using normal relocate/reset. No relaxed assertions. Concurrent v191 changes preserved. Other new display reports pending; CI pending.
+
+### Field Test 193 — planetary detail and torso continuity
+
+- v187 `e3ae21c27cce0aca85951f88923a4937`, `212dc1fec2ed1afcc01688009a665ed3`: layered green terrain, coastlines, snow, atmosphere/cloud shadow; additional ringed giant jets/cyclone/ice lanes and satellite craters. Existing positions, atlas and IBL scheduling preserved. New green optical detail comparison.
+- v187 `65b9b4226de421aeb92976891f396e21`: visible first-person torso with authored contact chest and procedural garment fallback. Actual rendered armor center checked on downward glance. Potential overlap with lower import must be checked visually.
+- v187 `d8abf62ab2fbac51788bff08b99c40a6`, `01a53f12375736f791a31f44de112bb4`: bounded padded neckline insert follows rendered eye below camera, overlaps existing collar, and hides outside mounted player art. Does not change player physics or camera. High-speed/angle reproduction pending. Audio report `0feb8b1d1e2ca1a851d2e9682894e50b` remains open: another synthetic arrangement is not equivalent to recorded instruments. Remaining reports unresolved. CI pending.

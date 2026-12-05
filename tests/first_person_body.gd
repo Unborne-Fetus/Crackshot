@@ -62,6 +62,10 @@ func _run() -> void:
 	_check(player.get_child_count()>2 and body.find_children("*","CollisionShape3D",true,false).is_empty(),"presentation adds no collision shape")
 	_check(not player.camera.is_position_in_frustum(body.to_global(body._chest_pose.origin)),"body does not block level center view")
 	player._apply_look_angles(Vector2(0,deg_to_rad(84)))
+	if is_instance_valid(body._marshal_torso):
+		var torso: MeshInstance3D = body._marshal_torso
+		var torso_center: Vector3 = torso.to_global(torso.get_aabb().get_center())
+		_check(torso.visible and player.camera.is_position_in_frustum(torso_center),"actual imported armor torso is visible on steep downward glance")
 	_check(player.camera.is_position_in_frustum(body.to_global(body._chest_pose.origin))
 		and player.camera.is_position_in_frustum(visible_skel.to_global(visible_skel.get_bone_global_pose(visible_foot).origin)),
 		"looking down reveals both boot and torso, not only floating arms")

@@ -78,6 +78,7 @@ var _rider_forearms: Array[Node3D] = []
 var _rider_upper_arms: Array[Node3D] = []
 var _rider_continuous_sleeves: Array[MeshInstance3D] = []
 var _rider_spine: Node3D
+var _rider_neck: MeshInstance3D
 var _marshal_arm_parts: Array[MeshInstance3D] = []
 var _marshal_leg_parts: Array[MeshInstance3D] = []
 var _rider_hips: MeshInstance3D
@@ -986,6 +987,15 @@ func _build_rider(cloth: StandardMaterial3D,glove: StandardMaterial3D,seam: Stan
 		[Vector3(0,.477,-.018),.078,.069],
 		[Vector3(0,.491,-.012),.070,.062]],16)
 	_part(_rider_spine,"RiderPaddedCollar",collar,jacket,Vector3.ZERO)
+	# Small flexible garment insert joins collar to the rendered neck line
+	# when the chassis banks. It is headless and never intersects the eye.
+	var neck := CapsuleMesh.new()
+	neck.radius=.067
+	neck.height=.18
+	neck.radial_segments=12
+	neck.rings=5
+	_rider_neck=_part(_assembly,"RiderNeckInsert",neck,jacket,Vector3.ZERO)
+	_rider_neck.hide()
 	var zip := SOFT_MESH.sweep([
 		[Vector3(0,.035,-.107),.006,.005],[Vector3(0,.15,-.120),.006,.005],
 		[Vector3(0,.28,-.140),.006,.005],[Vector3(0,.398,-.132),.005,.004]],7)
@@ -1077,6 +1087,7 @@ func _pose_rider_arms() -> void:
 	# Speed brings the torso forward over the tank. The suspension and
 	# rotation still belong to the chassis; nothing moves the rider camera.
 	_rider_spine.rotation = Vector3(lerpf(-.105,-.34,_pose_tuck),-.15*_fork.rotation.y,-.12*_assembly.rotation.z)
+	_sync_rider_neck()
 	for i in _rider_wrists.size():
 		var side := -1.0 if i==0 else 1.0
 		var wrist := _assembly.to_local(_rider_wrists[i].global_position)
@@ -1098,6 +1109,29 @@ func _pose_rider_arms() -> void:
 				Contacts.fit_part(upper, shoulder, elbow)
 				Contacts.fit_part(lower, elbow, cuff)
 				_rider_continuous_sleeves[i].hide()
+
+func _sync_rider_neck() -> void:
+	if not is_instance_valid(_rider_neck):
+		return
+	var rider := get_parent() as PLAYER
+	if not _mounted or not is_instance_valid(rider) or not is_instance_valid(rider.camera) or _mount_remaining>0.0:
+		_rider_neck.hide()
+		return
+	# The bottom overlaps the padded collar. Target below the eye using
+	# world up, not look pitch, so looking sideways does not pull the neck
+	# into the camera. Limit the connector to a plausible garment span.
+	var start := _rider_spine.to_global(Vector3(0,.446,-.025))
+	var target := rider.camera.global_position-Vector3.UP*.25
+	var finish := start+(target-start).limit_length(.24)
+	var a := _assembly.to_local(start)
+	var b := _assembly.to_local(finish)
+	var span := b-a
+	if span.length_squared()<.0004:
+		_rider_neck.hide()
+		return
+	_rider_neck.position=(a+b)*.5
+	_rider_neck.basis=Basis(Quaternion(Vector3.UP,span.normalized())).scaled_local(Vector3(1.0,span.length()/.18,1.0))
+	_rider_neck.show()
 
 func _pose_sleeve(node: Node3D, a: Vector3, b: Vector3) -> void:
 	node.position = (a+b)*.5

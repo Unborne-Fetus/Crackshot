@@ -115,6 +115,8 @@ func _run() -> void:
 		bike.update_ride(1.0/60.0,.95,.90,.80)
 	_expect(bike._needle.rotation.y<initial-1.0,"speedometer follows wheel speed")
 	_expect(bike._rider_spine.rotation.x<upright_pitch-.16,"speed visibly tucks torso toward handlebars")
+	_expect(is_instance_valid(bike._rider_neck) and bike._rider_neck.mesh is CapsuleMesh and not bike._rider_neck.visible,
+		"headless neckline insert is reserved for an actual player camera")
 	_expect(bike._rider_spine.has_node("RiderPaddedCollar") and bike._rider_spine.rotation.x>=-.341,
 		"padded collar follows the same bounded seated torso tuck")
 	_expect(bike._rider_spine.has_node("RiderJacket") and bike._rider_hips.mesh is ArrayMesh,

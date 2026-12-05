@@ -31,6 +31,7 @@ var _breath_clock := 0.0
 var _skin_bound := false
 var _external_active := false
 var _marshal: Node3D
+var _marshal_torso: MeshInstance3D
 var _marshal_arms: Array[MeshInstance3D] = []
 
 func _ready() -> void:
@@ -50,6 +51,9 @@ func _ready() -> void:
 	if is_instance_valid(_marshal):
 		add_child(_marshal)
 		_marshal.position.z = .11
+		# The lower-only import omits the chest on some asset revisions.
+		# Reuse the authored armor contact mesh as a separate headless torso.
+		_marshal_torso=Contacts.create_part("Chest",self)
 		for side in ["Left", "Right"]:
 			_marshal_arms.append(Contacts.create_part(side+"UpperArm", self))
 			_marshal_arms.append(Contacts.create_part(side+"Forearm", self))
@@ -333,6 +337,8 @@ func _hide_arm(index: int) -> void:
 func hide_for_action() -> void:
 	if is_instance_valid(_marshal):
 		_marshal.hide()
+	if is_instance_valid(_marshal_torso):
+		_marshal_torso.hide()
 	if _body_active:
 		_put(_hips,FOLDED)
 		_put(_chest,FOLDED)
@@ -395,8 +401,23 @@ func pose(root_pose: Transform3D, velocity: Vector3, phase: float, grounded: boo
 	if is_instance_valid(_marshal) and not _showcase_head:
 		_marshal.show()
 		_marshal.call("locomotion",velocity,grounded,crouched,sliding,sprinting,delta)
-		_put(_hips,FOLDED)
-		_put(_chest,FOLDED)
+		if is_instance_valid(_marshal_torso):
+			# Fit armor between the same hip and shoulder anchors as the
+			# fallback rig. A bounding-box offset keeps the actual mesh
+			# aligned even if the import origin varies between revisions.
+			var bounds := _marshal_torso.get_aabb()
+			var fitted := Vector3(.43/maxf(.01,bounds.size.x),.40/maxf(.01,bounds.size.y),.25/maxf(.01,bounds.size.z))
+			var pose_basis := _chest_pose.basis.scaled_local(fitted)
+			var target := _chest_pose*Vector3(0,.095,.004)
+			_marshal_torso.transform=Transform3D(pose_basis,target-pose_basis*bounds.get_center())
+			_marshal_torso.show()
+			_put(_hips,FOLDED)
+			_put(_chest,FOLDED)
+		else:
+			# No imported chest segment: retain the skinned garment rather
+			# than hiding the player's torso along with the procedural legs.
+			_put(_hips,_pelvis_pose)
+			_put(_chest,_chest_pose)
 		_put(_head_bone,FOLDED)
 		for limb: Dictionary in _limb_roots:
 			for key in ["t","s","f","k"]:

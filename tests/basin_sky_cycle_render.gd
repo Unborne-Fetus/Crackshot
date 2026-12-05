@@ -154,6 +154,11 @@ func _run() -> void:
 	camera.look_at(camera.global_position+Vector3(0.40,0.37,-0.82))
 	camera.fov = 32.0
 	var giant_edit := await _compare_body("08-ringed-giant",0.52,.07)
+	camera.look_at(camera.global_position+Vector3(.24,.42,.87))
+	camera.fov=32.0
+	var green_edit := await _compare_body("09-verdant-world",.52,.07)
+	_expect(green_edit.x>.009,"optics resolve distinct green-world surface and weather detail")
+	_expect(green_edit.y<.0035,"green-world detail stays inside its sky sector")
 	_expect(moon_edit.x>.009 and giant_edit.x>.009,"optics must resolve authored surface detail on both planets")
 	_expect(moon_edit.y<.0025 and giant_edit.y<.0025,"planet textures must not change unrelated sky/clouds")
 	if _failures == 0:
