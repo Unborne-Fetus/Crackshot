@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 161 (v0.161.0)
+
+- Expand the Workshop collection and improve inspection, display scaling, material relief, and binocular presentation.
+- Correct the gallery motorcycle fit regression; add the elevator floor day/night finish and support detailed playtest notes during elevator travel.
+- Preserve running Windows release builds when subsequent commits arrive; publish only a new, verified, monotonically increasing version. All existing packaging, smoke, shader, and checksum gates remain in place.
+
 ## Field Test 160 (v0.160.0)
 
 - Recovered report batch: choosing a different utility in the radio's own wheel stops the station; independent gear and weapon wheels retain playback.
