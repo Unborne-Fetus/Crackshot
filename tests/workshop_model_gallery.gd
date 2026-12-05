@@ -154,6 +154,10 @@ func _run() -> void:
 			continue
 		assert(item.visible!=room._payloads.has(id),"always exactly one representation of specimen %d"%id)
 		assert(room._distant.get_item_name(id)==room._factory.catalog[id].id)
+		if room._factory.catalog[id].source==&"fauna" and int(room._factory.catalog[id].variant)>=FaunaSpecies.FIRST:
+			assert(item.mesh.get_meta(&"palette_revision",0)==167,"distant wildlife receives current pigment without rebuilding its silhouette")
+			var original: Mesh = room._distant.get_item_mesh(id)
+			assert(item.mesh.get_aabb().is_equal_approx(original.get_aabb()) and item.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]==original.surface_get_arrays(0)[Mesh.ARRAY_VERTEX],"palette refresh leaves all geometry unchanged")
 		var actual_envelope: Vector3 = item.mesh.get_meta(&"source_visual_size")
 		assert(item.mesh.get_aabb().size.distance_to(actual_envelope)<maxf(.10,actual_envelope.length()*.136),
 			"baked geometry preserves the practical distant silhouette: "+room._factory.catalog[id].id)

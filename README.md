@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 168 (v0.168.0)
+
+- Choose an installed radio track directly from the Options jukebox, including an Off selection. Paused menus queue the choice silently until gameplay resumes; existing shuffle and single-stream playback remain intact.
+- Recolor distant wildlife exhibits using the new species palette anchors without changing their baked geometry or adding scene passes.
+- Add direct selection, invalid-choice, silent pause, Off, and unchanged-preview geometry regressions.
+
 ## Field Test 167 (v0.167.0)
 
 - Increase lightweight ground cover density and variation, double its per-tile cap, and vary plant coloration while preserving the existing solid canopy layout and quality controls.

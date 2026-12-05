@@ -5,6 +5,29 @@ extends RefCounted
 const Scale := preload("res://scripts/workshop_display_scale.gd")
 const TARGET := 500
 static var _cache: Dictionary = {}
+static var _recolored: Dictionary = {}
+const Species := preload("res://scripts/basin_fauna_species.gd")
+
+static func refresh_fauna_palette(mesh: Mesh,kind: int) -> Mesh:
+	if not mesh is ArrayMesh or kind<Species.FIRST:
+		return mesh
+	if _recolored.has(kind):
+		return _recolored[kind]
+	var result := ArrayMesh.new()
+	for surface in mesh.get_surface_count():
+		var arrays: Array = mesh.surface_get_arrays(surface)
+		var pigments: PackedColorArray = arrays[Mesh.ARRAY_COLOR] if arrays[Mesh.ARRAY_COLOR]!=null else PackedColorArray()
+		for i in pigments.size():
+			pigments[i]=Species.remap_baked_color(kind,pigments[i])
+		if not pigments.is_empty():
+			arrays[Mesh.ARRAY_COLOR]=pigments
+		result.add_surface_from_arrays(mesh.surface_get_primitive_type(surface),arrays)
+		result.surface_set_material(surface,mesh.surface_get_material(surface))
+	for key: StringName in mesh.get_meta_list():
+		result.set_meta(key,mesh.get_meta(key))
+	result.set_meta(&"palette_revision",167)
+	_recolored[kind]=result
+	return result
 
 static func build(factory: CanvasLayer,parent: Node3D,row: Dictionary) -> ArrayMesh:
 	if _cache.has(row.id):

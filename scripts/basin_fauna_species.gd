@@ -25,6 +25,46 @@ const ROWS := [
 	["RIDGE ANTLER",1,Gait.GRAZE,.47,1.11,1.84,.77,118.0,4.18,"#8e8373","#464238","#ffe3bf"],
 	["ORCHID SIPHON",2,Gait.HOVER,.30,.86,1.12,1.12,40.0,3.80,"#9a4a79","#45223f","#ffd0e2"],
 ]
+# Original pigment anchors for the shipped static museum library. Geometry and IDs remain unchanged.
+const BAKED_PALETTES := [
+	[Color("#74675e"),Color("#302925"),Color("#b9b08b")],
+	[Color("#56505a"),Color("#2b2633"),Color("#dd9955")],
+	[Color("#627080"),Color("#292743"),Color("#83e2d1")],
+	[Color("#736554"),Color("#302a35"),Color("#c78e63")],
+	[Color("#617a73"),Color("#262b38"),Color("#d7db88")],
+	[Color("#79754f"),Color("#393321"),Color("#fdc387")],
+	[Color("#7b5a4c"),Color("#37232a"),Color("#ef8e58")],
+	[Color("#846780"),Color("#352943"),Color("#e8a2ff")],
+	[Color("#687b91"),Color("#343956"),Color("#c2e9ff")],
+	[Color("#4e7681"),Color("#29314b"),Color("#8ee4e3")],
+	[Color("#7b5c65"),Color("#402b3f"),Color("#ffc3a1")],
+	[Color("#796596"),Color("#363056"),Color("#cdb3fa")],
+	[Color("#616983"),Color("#303446"),Color("#a1cbf4")],
+	[Color("#684e66"),Color("#352239"),Color("#fa958e")],
+	[Color("#516c79"),Color("#243442"),Color("#9effd5")],
+	[Color("#706a92"),Color("#383045"),Color("#d0b9ff")],
+	[Color("#76537b"),Color("#402844"),Color("#f0a9b4")],
+]
+
+static func remap_baked_color(kind: int,pigment: Color) -> Color:
+	var index := kind-FIRST
+	if index<0 or index>=BAKED_PALETTES.size():
+		return pigment
+	var previous: Array = BAKED_PALETTES[index]
+	var row := info(kind)
+	var change := Vector3.ZERO
+	var total := 0.0
+	var source := Vector3(pigment.r,pigment.g,pigment.b)
+	for channel in 3:
+		var from: Color = previous[channel]
+		var to := Color(row[9+channel])
+		var old_rgb := Vector3(from.r,from.g,from.b)
+		var weight := 1.0/(.025+source.distance_squared_to(old_rgb))
+		change+=(Vector3(to.r,to.g,to.b)-old_rgb)*weight
+		total+=weight
+	var remapped := (source+change/total).clamp(Vector3.ZERO,Vector3.ONE)
+	return Color(remapped.x,remapped.y,remapped.z,pigment.a)
+
 # Separate authored idle profiles: frequency, pitch, sway and breathing.
 const IDLE_PROFILES := [
 	[.71,.019,.012,.013], [.49,.012,.008,.012], [1.24,.041,.030,.023],

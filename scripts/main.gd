@@ -178,6 +178,7 @@ var hud: Control
 var menu: Control
 var menu_card: Panel
 var options_card: Panel
+var jukebox_picker: OptionButton
 var options_button: Button
 var graphics_card: Panel
 var graphics_open: Button
@@ -2913,11 +2914,31 @@ func _reset_graphics() -> void:
 	_sync_graphics_choices()
 	_commit_graphics("Graphics defaults restored.")
 
+func _sync_jukebox_picker() -> void:
+	if not is_instance_valid(jukebox_picker) or not is_instance_valid(_utility_radio):
+		return
+	var id: int = _utility_radio.track_index if _utility_radio.tuned else -1
+	jukebox_picker.select(jukebox_picker.get_item_index(id))
+
+func _choose_jukebox(item: int) -> void:
+	if not is_instance_valid(_utility_radio) or playing or dead:
+		_sync_jukebox_picker()
+		return
+	var id := jukebox_picker.get_item_id(item)
+	if id<0:
+		_utility_radio.stop_station()
+	else:
+		# Selecting music in a paused menu must not start the audio mixer.
+		_utility_radio.set_suspended(true)
+		_utility_radio.select_track(id)
+	_sync_jukebox_picker()
+
 func _open_options() -> void:
 	if playing or not menu.visible:
 		return
 	menu_card.hide()
 	options_card.show()
+	_sync_jukebox_picker()
 	volume_slider.grab_focus()
 
 func _close_options() -> void:
@@ -3364,6 +3385,22 @@ func _build_options() -> void:
 	options_card.add_child(surface_wear_check)
 	_place(surface_wear_check,Vector2(30,381),Vector2(440,37))
 	surface_wear_check.toggled.connect(_surface_wear_changed)
+	jukebox_picker = OptionButton.new()
+	jukebox_picker.name = "JukeboxTrack"
+	jukebox_picker.accessibility_name = "Choose a radio track for gameplay"
+	jukebox_picker.tooltip_text = "Choose an installed track or turn the radio off. Playback resumes when gameplay resumes."
+	jukebox_picker.clip_text = true
+	jukebox_picker.add_item("JUKEBOX / RADIO OFF",-1)
+	for index in FieldRadio.Catalogue.TRACKS.size():
+		var song: Array = FieldRadio.Catalogue.TRACKS[index]
+		jukebox_picker.add_item("%s / %s"%[song[0],song[1]],index)
+	# OptionButton assigns implicit IDs for -1. Explicitly reserve a negative ID for Off.
+	jukebox_picker.set_item_id(0,-1)
+	jukebox_picker.select(0)
+	options_card.add_child(jukebox_picker)
+	_place(jukebox_picker,Vector2(30,420),Vector2(440,32))
+	_style_graphics_selector(jukebox_picker,false)
+	jukebox_picker.item_selected.connect(_choose_jukebox)
 	var back := _menu_button(options_card,"BACK",Vector2(29,455),Vector2(210,45),false)
 	_changelog_open = _menu_button(options_card,"CHANGELOG ›",Vector2(251,455),Vector2(220,45),false)
 	_changelog_open.name = "OpenChangelog"
@@ -3552,6 +3589,8 @@ func _layout_graphics_for(visible_size: Vector2) -> void:
 		panel.scale = Vector2.ONE*(minf(factor,maxf(1.0,visible_size.y*.92/panel.size.y)) if portrait else 1.0)
 	_place(graphics_profile,Vector2(245,17 if portrait else 29),Vector2(223,row_height))
 	_style_graphics_selector(graphics_profile,portrait)
+	if is_instance_valid(jukebox_picker):
+		_style_graphics_selector(jukebox_picker,false)
 	for i in GRAPHICS.KEYS.size():
 		var key: StringName = GRAPHICS.KEYS[i]
 		var y := 88.0+i*stride

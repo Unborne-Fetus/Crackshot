@@ -225,6 +225,8 @@ func build() -> void:
 			var cloth_preview := PreviewBake.build(_factory,self,row)
 			if cloth_preview!=null:
 				specimen_mesh=cloth_preview
+		if row.source==&"fauna" and int(row.variant)>=Gallery.FaunaSpecies.FIRST:
+			specimen_mesh=PreviewBake.refresh_fauna_palette(specimen_mesh,int(row.variant))
 		if String(row.id) == "field_suit":
 			var updated := Marshal.static_preview()
 			if updated != null:

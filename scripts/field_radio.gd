@@ -69,6 +69,28 @@ func skip_track() -> bool:
 	_next_track()
 	return true
 
+func select_track(index: int) -> bool:
+	# Deliberate jukebox choice uses the same lazy, single-stream transport.
+	if index<0 or index>=Catalogue.TRACKS.size():
+		return false
+	if tuned and track_index==index and (playing or loading or manually_paused):
+		manually_paused=false
+		_sync_transport()
+		return true
+	_load_ticket+=1
+	loading=false
+	stop()
+	stream_paused=false
+	stream=null
+	track_index=index
+	_track_bag.erase(index)
+	tuned=true
+	manually_paused=false
+	unavailable=false
+	_sync_crackle()
+	_sync_transport()
+	return true
+
 func toggle_station() -> void:
 	if tuned:
 		manually_paused = not manually_paused

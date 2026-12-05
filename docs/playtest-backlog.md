@@ -113,3 +113,8 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 ### Field Test 167 — environmental variety
 
 - v148/v153/v155 flora density and regional color requests: denser non-solid ground-cover grid and double its cap (420), varied clump dimensions and three blended vegetation tint families. Keep original collision layout and high-detail plant cap; the requested threefold increase in every vegetation type remains open pending performance tests. v155 fauna palette and v147/v152 idle animation requests: individual palettes for seventeen new species and independently phased idle breaks for all twenty. Distant baked fauna assets retain old pigments pending rebake. More extensive bespoke locomotion remains open. Added source-side regressions; CI pending.
+
+### Field Test 168 — jukebox and museum palette continuity
+
+- v151 report `3f0fb3d0`: add direct selection of existing installed radio catalogue from Options, Off control, defer playback while paused, retain one-stream budget and existing shuffle. It is a menu jukebox rather than a new physical hub cabinet. Runtime tests pending.
+- v155 `f2c33f5c`: remap original baked fauna palette anchors to current species-specific palette on static gallery meshes. Preserve topology, silhouette, surface materials and metadata; colors are approximate because the original merged mesh has baked blended pigment. More bespoke art remains open.
