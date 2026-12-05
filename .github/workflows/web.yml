@@ -323,7 +323,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for suite in atlas_beacon field_binoculars field_utility foundry_doorway_awareness marked_basin_map meridian_quarters motorcycle_nitrous slide_release workshop_model_gallery; do
+          for suite in atlas_beacon field_binoculars field_utility foundry_doorway_awareness marked_basin_map meridian_quarters motorcycle_nitrous motorcycle_visibility slide_release wildlife_pause workshop_model_gallery; do
             log="/tmp/crackshot-marked-$suite.log"
             timeout 100s godot --headless --fixed-fps 60 --path . --script "res://tests/$suite.gd" 2>&1 | tee "$log"
             bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' "$log"

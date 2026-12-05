@@ -253,7 +253,7 @@ func _run() -> void:
 	print("SKYWAY MARKED COAST: %.1f mph after approaching at 139.8 mph" % exit_mph)
 	check(actor.use_traversal(),"motorcycle can dismount after the recorded bend")
 	var first_at := base.to_local(dummies[0].global_position)
-	actor.global_position = base.to_global(first_at+Vector3.LEFT*8.5)
+	actor.relocate_player(base.to_global(first_at+Vector3.LEFT*8.5))
 	actor.rotation.y = base.rotation.y-PI*0.5
 	actor.set_traversal_mode(&"motorcycle")
 	actor.motorcycle_impact.connect(func(speed: float): ram_speed = speed)
@@ -268,7 +268,7 @@ func _run() -> void:
 	check(ram_speed>2.0 and not dummies[0].enabled and is_equal_approx(actor.motorcycle_speed(),ram_speed*.75),
 		"live motorcycle sweep defeats a target and retains 75% of speed")
 	check(actor.use_traversal(),"motorcycle dismounts after a ram")
-	actor.global_position = base.to_global(upper+Vector3.UP*.1)
+	actor.relocate_player(base.to_global(upper+Vector3.UP*.1))
 	actor.health = 73.0
 	actor._regen_wait = 100.0
 	await ticks(2)

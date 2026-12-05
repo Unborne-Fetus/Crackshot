@@ -5,7 +5,8 @@
 uniform vec4 offshore_bounds;
 #endif
 uniform float coast_edge_x = -5089.273;
-uniform float water_time = -1.0; // Negative uses normal engine time; deterministic captures can lock it.
+global uniform float crackshot_basin_motion_seconds;
+uniform float water_time = -1.0;
 uniform float optical_clarity : hint_range(0.0,1.0) = 1.0;
 uniform vec4 disturbance_events[6];
 uniform float disturbance_clock = 0.0;
@@ -60,7 +61,7 @@ void vertex() {
 
 void fragment() {
 	vec2 p = surface_at;
-	float t = water_time < 0.0 ? TIME : water_time;
+	float t = water_time < 0.0 ? crackshot_basin_motion_seconds : water_time;
 	float distance_view = length(VERTEX);
 	float footprint = length(fwidth(p));
 	float resolved = (1.0-smoothstep(.15,1.32,footprint))*(1.0-smoothstep(120.0,340.0,distance_view));

@@ -62,6 +62,7 @@ var _breach_hand_time := 0.0
 const Awareness = preload("res://scripts/combat_awareness.gd")
 var awareness_squad: Callable
 var neighboring_fire_listener: Callable
+var wildlife_projectile_listener: Callable
 const FALL_OFF_START := [3.8, 29.0, 12.0, 220.0]
 const FALL_OFF_FLOOR := [0.13, 0.50, 0.44, 0.97]
 const RIFLE_RANGE := 3000.0
@@ -1491,6 +1492,8 @@ func _fire_round(locked: Dictionary) -> bool:
 		var direction: Vector3 = (forward + basis.x * offset.x + basis.y * offset.y).normalized()
 		var end: Vector3 = _damage_ray(origin, direction, shot_range, damage, pierce, gun_color,
 			falloff_start, falloff_floor, int(DESTRUCTION_TIERS[slot]), breached_this_shot, slot, is_super, pressure_this_shot, cues)
+		if i==0 and slot!=PISTOL_SLOT and wildlife_projectile_listener.is_valid():
+			wildlife_projectile_listener.call(origin,end)
 		if i == 0 or is_super or i % 2 == 0:
 			var line_life := 0.078 if slot==3 else (0.044 if is_super else 0.030)
 			var line_width := 0.026 if slot==3 else (0.018 if is_super else 0.009)

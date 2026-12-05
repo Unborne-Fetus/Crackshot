@@ -3474,8 +3474,15 @@ func _spawn_guard(holder: Node3D, id: int, index: int, pos: Vector2, cell_origin
 	bucket.append(e)
 	return e
 
-func reset_encounters() -> void:
-	_defeated.clear()
+func reset_encounters(preserve_world_progress: bool = false) -> void:
+	if preserve_world_progress:
+		# Rest refreshes repeatable encounters, not commander rewards,
+		# secured relays, map unlocks, world damage or save progress.
+		for id: String in _defeated.keys():
+			if id.get_slice(":",0).to_int()<COMMANDER_ID:
+				_defeated.erase(id)
+	else:
+		_defeated.clear()
 	_commander_hp.clear()
 	if is_instance_valid(_commander):
 		_retained_pursuers.erase(_commander.get_meta(&"encounter_id",""))
@@ -3483,7 +3490,8 @@ func reset_encounters() -> void:
 		_commander.queue_free()
 		_commander = null
 		_commander_site = -1
-	_secured.clear()
+	if not preserve_world_progress:
+		_secured.clear()
 	for id: String in _fort_live.keys():
 		_drop_fort_guard(id,false)
 	for e: CharacterBody3D in _retained_pursuers.values():

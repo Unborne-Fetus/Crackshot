@@ -239,4 +239,43 @@ func _spawn(row: Dictionary,at: Vector3) -> void:
 	add_child(critter)
 	critter.global_position = at
 	critter.defeated.connect(_remember_defeat.bind(id),CONNECT_ONE_SHOT)
+	critter.disturbed.connect(_share_disturbance.bind(critter,id))
 	_live[id] = critter
+
+func _herd_key(id: StringName) -> String:
+	var parts := String(id).split("_",false)
+	if parts.size()!=4 or not parts[3].is_valid_int():
+		return ""
+	return "%s_%s_%d"%[parts[1],parts[2],floori(float(parts[3].to_int())/6.0)]
+
+func _share_disturbance(point: Vector3, _hit: bool, source: Node3D, id: StringName) -> void:
+	if habitat_paused or not is_instance_valid(source):
+		return
+	var herd := _herd_key(id)
+	if herd.is_empty():
+		return
+	for other_id: StringName in _live:
+		if other_id==id or _herd_key(other_id)!=herd:
+			continue
+		var other = _live[other_id]
+		if is_instance_valid(other) and other.species==source.species and other.global_position.distance_squared_to(source.global_position)<=32.0*32.0:
+			other.react_to_disturbance(point,true)
+
+func report_projectile_pass(start: Vector3, finish: Vector3) -> void:
+	if habitat_paused or _live.is_empty() or not start.is_finite() or not finish.is_finite():
+		return
+	var ray := finish-start
+	var length_sq := ray.length_squared()
+	if length_sq<0.01:
+		return
+	var state := get_world_3d().direct_space_state
+	for other: Node3D in _live.values():
+		if not is_instance_valid(other) or not other.enabled:
+			continue
+		var ear: Vector3 = other.aim_point()
+		var cue := start+ray*clampf((ear-start).dot(ray)/length_sq,0.,1.)
+		if ear.distance_squared_to(cue)>4.2*4.2:
+			continue
+		var query := PhysicsRayQueryParameters3D.create(ear,cue,1,[other.get_rid(),_player.get_rid()])
+		if state.intersect_ray(query).is_empty():
+			other.react_to_disturbance(cue,false)

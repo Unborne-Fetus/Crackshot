@@ -63,6 +63,17 @@ func _run() -> void:
 	rider._set_motorcycle_active(false)
 	rider._set_motorcycle_active(true)
 	check(is_equal_approx(start,rider.motorcycle_nitrous_fraction()),"dismounting and remounting do not grant extra charge")
+	rider.traversal_mode = &"motorcycle"
+	Input.action_press(&"move_forward")
+	await frames(360)
+	var exit_velocity := rider.velocity
+	check(rider.use_traversal() and not rider.motorcycle_active and rider.velocity.is_equal_approx(exit_velocity),
+		"deliberate high-speed dismount carries exact world momentum")
+	await frames(2)
+	var planar := Vector2(rider.velocity.x,rider.velocity.z).length()
+	check(planar>60.0 and planar<Vector2(exit_velocity.x,exit_velocity.z).length(),
+		"the first walking ticks brake smoothly instead of snapping to walking speed")
+	Input.action_release(&"move_forward")
 	rider.reset_player(Vector3.ZERO)
 	check(not rider.is_motorcycle_boosting() and rider.motorcycle_nitrous_fraction()==1.0 and not rider.motorcycle_active,"new life clears boost state and restores charge")
 	if bad==0:

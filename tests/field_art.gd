@@ -384,7 +384,7 @@ func _check_promenade_mesh() -> void:
 			checked_joints += 1
 			_check(wall_top>underside and wall_top<total_top-.25,
 				"promenade wall seats into its roof without owning an overlapping visible cap")
-	_check(roof_count==8 and checked_joints==24,"eight remaining roofs at Meridian’s exterior service bays have covered wall joints")
+	_check(roof_count==6 and checked_joints==18,"six retained roofs at Meridian still seal all eighteen wall joints")
 
 func _check_horizon_ownership(world: Node3D) -> void:
 	var cell: Vector2i = world._cell(World.HUB_MAP+Vector2(2540.0,815.0))

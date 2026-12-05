@@ -4,6 +4,14 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 130 (v0.130.0)
+
+- Pausing freezes the visible sky, wind and wave-driven plant motion. Resuming continues from the same frame.
+- The motorcycle has a stronger headlight. A manual dismount preserves travel momentum and brakes normally instead of snapping to walking speed.
+- Surviving wildlife reacts to impacts, loud close passes can startle nearby wildlife, and defensive herds alert nearby packmates without pulling in unrelated herds.
+- Meridian’s bed skips to dawn or dusk and refreshes normal encounters without undoing commander victories or secured relays. The armory is wall-mounted and shows the four actual loadout models. Reward items hang diagonally and the docked motorcycle has fitted collision.
+- Repair the web regression checks for the new Skyway shaft and retained Atrium windows.
+
 ## Field Test 129 (v0.129.0)
 
 - The tutorial cargo corner no longer pins the player. The live-fire lane is 15 m longer, with taller yellow training dummies. The return pad and Atlas exit unlock after all tutorial dummies are cleared.

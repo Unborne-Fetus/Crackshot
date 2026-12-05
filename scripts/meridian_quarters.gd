@@ -2,10 +2,15 @@ extends Node3D
 ## Atrium furnishings in the former fixed seating band. Displays are read-only:
 ## campaign rewards remain the only source of truth and nothing here auto-equips.
 const Chamfer := preload("res://scripts/field_chamfer.gd")
+const Arsenal := preload("res://scripts/arsenal.gd")
+const WeaponModels := preload("res://scripts/arsenal_models.gd")
+const Gridline := preload("res://scripts/gridline_finish.gd")
+const Opalite := preload("res://scripts/gridline_opalite.gd")
 const Bike := preload("res://scripts/motorcycle_presentation.gd")
 const DECK_Y := 9.0
 const BED_X := -19.0
 const ARMORY_X := -10.2
+const ARMORY_Z := 19.43
 const BIKE_X := 8.2
 const LOCKER_X := 19.1
 const WALL_Z := 14.6
@@ -67,8 +72,12 @@ func sync_rewards(rewards: Dictionary) -> void:
 		bike.rotation.y = PI*.5
 		_park.add_child(bike)
 		_bike = bike
+		_build_parked_collision(bike)
 	elif not earned and is_instance_valid(_bike):
 		_bike.hide()
+		var collision := _bike.get_node_or_null("ParkedMotorcycleCollision") as StaticBody3D
+		if is_instance_valid(collision):
+			collision.collision_layer = 0
 		_bike.queue_free()
 		_bike = null
 	_bike_marker.text = "MOTORCYCLE   /   DOCKED" if earned else "MOTORCYCLE   /   BERTH EMPTY"
@@ -96,19 +105,72 @@ func _build_bunk() -> void:
 	_solid(p+Vector3(0,.77,1.49),Vector3(1.94,1.33,.16))
 	_label(bunk,"CREW   /   REST",Vector3(0,1.63,1.28),.006,WARM)
 
+func can_rest(world_point: Vector3) -> bool:
+	var p := to_local(world_point)-Vector3(BED_X,DECK_Y,WALL_Z)
+	# Front and both sides are reachable, not the corridor behind the wall.
+	return _built and absf(p.y)<.62 and absf(p.x)<2.10 and p.z>-2.64 and p.z<1.20
+
 func _build_armory() -> void:
-	var p := Vector3(ARMORY_X,DECK_Y,WALL_Z+.32)
+	var p := Vector3(ARMORY_X,DECK_Y,ARMORY_Z)
 	var wall := _zone("Armory",p)
-	_part(wall,"ArmoryShell",Vector3(0,1.12,0),Vector3(4.75,2.13,.74),_frame,.11)
-	_part(wall,"ServiceHeader",Vector3(0,2.14,-.38),Vector3(4.78,.21,.07),_metal,.02)
-	for i in 4:
-		var x := -1.74+1.16*i
-		_part(wall,"LockerDoor",Vector3(x,1.12,-.405),Vector3(1.07,1.82,.105),_metal,.036)
-		_part(wall,"InsetPanel",Vector3(x,1.16,-.463),Vector3(.86,1.45,.045),_frame,.05)
-		_part(wall,"Handle",Vector3(x+.31,1.05,-.516),Vector3(.079,.31,.070),_accent,.021)
-		_label(wall,"0%d"%(i+1),Vector3(x-.28,1.75,-.497),.004,INK)
-	_label(wall,"MERIDIAN   /   ARMORY",Vector3(0,2.53,-.44),.008,WARM)
-	_solid(p+Vector3(0,1.10,-.07),Vector3(4.75,2.14,.91))
+	# Anchor the case to the Atrium wall without taking up the walkway.
+	# The open presentation uses the same four models/calibration as play.
+	_part(wall,"WallBacking",Vector3(0,1.04,.12),Vector3(6.34,1.88,.23),_frame,.07)
+	_part(wall,"ServiceHeader",Vector3(0,1.93,-.13),Vector3(6.36,.16,.43),_metal,.033)
+	var artist := WeaponModels.new()
+	for i in Arsenal.WEAPONS.size():
+		var x := (float(i)-1.5)*1.54
+		var slot := _zone("WeaponBay%d"%i,Vector3(x,1.20,0),wall)
+		_part(slot,"InsetPanel",Vector3(0,0,-.005),Vector3(1.46,.95,.10),_glass,.058)
+		_part(slot,"SupportShelf",Vector3(0,-.49,-.22),Vector3(1.49,.12,.48),_metal,.025)
+		_part(slot,"LabelRail",Vector3(0,-.61,-.37),Vector3(1.49,.15,.072),_frame,.024)
+		for hook: float in [-.37,.37]:
+			_part(slot,"Mount",Vector3(hook,-.14,-.19),Vector3(.075,.20,.26),_accent,.018)
+		var spec: Dictionary = Arsenal.WEAPONS[i]
+		var rig: Dictionary = artist.build(i,spec.name,spec.accent)
+		var model: Node3D = rig.model
+		model.rotation.y = PI*.5
+		model.position = Vector3([.34,.24,.09,.42][i],.03,-.259)
+		model.scale *= 1.12
+		# All orientation/render adjustments stay on the display copy.
+		slot.add_child(model)
+		rig.firing.hide()
+		rig.offhand.hide()
+		if i==1:
+			Gridline.apply(rig)
+			Opalite.new().install(rig)
+		var geometry := _bake_display_geometry(model,slot,i)
+		geometry.visibility_range_end = 47.0
+		_label(slot,String(spec.name).to_upper(),Vector3(0,-.61,-.409),.0041,INK)
+	_label(wall,"MERIDIAN   /   ARMORY",Vector3(0,2.23,-.31),.009,WARM)
+	_solid(p+Vector3(0,1.02,-.09),Vector3(6.34,1.94,.66))
+
+func _bake_display_geometry(model: Node3D, slot: Node3D, index: int) -> MeshInstance3D:
+	var batches: Dictionary = {}
+	var inverse := slot.global_transform.affine_inverse()
+	for part: MeshInstance3D in model.find_children("*","MeshInstance3D",true,false):
+		if not part.visible or not part.is_visible_in_tree() or part.mesh==null:
+			continue
+		var placement := inverse*part.global_transform
+		for surface in part.mesh.get_surface_count():
+			var paint := part.get_active_material(surface)
+			if not batches.has(paint):
+				var layer := SurfaceTool.new()
+				layer.begin(Mesh.PRIMITIVE_TRIANGLES)
+				layer.set_material(paint)
+				batches[paint] = layer
+			(batches[paint] as SurfaceTool).append_from(part.mesh,surface,placement)
+	var merged := ArrayMesh.new()
+	for layer: SurfaceTool in batches.values():
+		layer.commit(merged)
+	var display := MeshInstance3D.new()
+	display.name = "IssuedModel%d"%index
+	display.mesh = merged
+	display.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	slot.add_child(display)
+	model.hide()
+	model.queue_free()
+	return display
 
 func _build_bike_berth() -> void:
 	var p := Vector3(BIKE_X,DECK_Y,WALL_Z-.20)
@@ -122,6 +184,25 @@ func _build_bike_berth() -> void:
 	_part(_park,"Identifier",Vector3(0,.86,1.02),Vector3(3.57,.37,.14),_frame,.035)
 	_bike_marker = _label(_park,"MOTORCYCLE   /   BERTH EMPTY",Vector3(0,.89,.934),.006,INK)
 	_solid(p+Vector3(0,.11,0),Vector3(4.72,.22,2.12))
+
+func _build_parked_collision(bike: Node3D) -> void:
+	# The display is solid; the player's mounted bike never receives these
+	# shapes. Approximate the silhouette without blocking air beside the tires.
+	var body := StaticBody3D.new()
+	body.name = "ParkedMotorcycleCollision"
+	body.collision_mask = 0
+	bike.add_child(body)
+	for spec: Array in [
+		[Bike.FRONT_VISUAL_AXLE,Vector3(.38,.63,.58)],
+		[Bike.REAR_VISUAL_AXLE,Vector3(.47,.63,.58)],
+		[Vector3(0,.62,-.40),Vector3(.64,.69,1.84)],
+		[Vector3(0,1.08,-.92),Vector3(.84,.20,.34)]]:
+		var shape := BoxShape3D.new()
+		shape.size = spec[1]
+		var collider := CollisionShape3D.new()
+		collider.shape = shape
+		collider.position = spec[0]
+		body.add_child(collider)
 
 func _build_gear_wall() -> void:
 	var p := Vector3(LOCKER_X,DECK_Y,WALL_Z+.36)
@@ -138,7 +219,10 @@ func _build_gear_wall() -> void:
 		_part(holder,"Nameplate",Vector3(0,-.31,-.507),Vector3(1.11,.155,.029),_metal,.014)
 		_label(holder,layout[1],Vector3(0,-.286,-.532),.0035,Color("#e9f0e5"))
 		var status := _label(holder,"RESERVED",Vector3(0,.230,-.511),.0029,INK)
-		var item := _zone("EarnedItem",Vector3(0,-.020,-.516),holder)
+		_part(holder,"UpperHook",Vector3(-.27,.095,-.508),Vector3(.07,.082,.075),_metal,.018)
+		_part(holder,"LowerHook",Vector3(.27,-.122,-.508),Vector3(.07,.082,.075),_metal,.018)
+		var item := _zone("EarnedItem",Vector3(0,-.028,-.54),holder)
+		item.rotation.z = -.36
 		_build_token(item,i)
 		item.hide()
 		_slots[layout[0]]={"display":item,"status":status}
@@ -148,12 +232,11 @@ func _build_token(parent: Node3D,index: int) -> void:
 	# Different profile, cut and finish for each compact reward cartridge.
 	# These are physical display modules, not equippable copies or pickups.
 	var width := .42+float(index%3)*.09
-	var angle := .0 if index%2==0 else .11
-	_part(parent,"RewardModule",Vector3.ZERO,Vector3(width,.223,.097),_metal,.042).rotation.z=angle
-	_part(parent,"Inlay",Vector3(0,-.012,-.057),Vector3(width*.78,.113,.025),_accent,.025).rotation.z=angle
+	_part(parent,"RewardModule",Vector3.ZERO,Vector3(width,.223,.097),_metal,.042)
+	_part(parent,"Inlay",Vector3(0,-.012,-.057),Vector3(width*.78,.113,.025),_accent,.025)
 	for i in 4:
 		if ((index+1)&(1<<i))!=0:
-			_part(parent,"IdentificationMark",Vector3((float(i)-1.5)*.077,-.012,-.076),Vector3(.028,.084,.012),_rubber,.006).rotation.z=angle
+			_part(parent,"IdentificationMark",Vector3((float(i)-1.5)*.077,-.012,-.076),Vector3(.028,.084,.012),_rubber,.006)
 
 func _zone(tag: String,at: Vector3,parent: Node3D=null) -> Node3D:
 	var group := Node3D.new()

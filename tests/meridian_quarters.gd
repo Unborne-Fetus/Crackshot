@@ -39,13 +39,27 @@ func _run() -> void:
 	check(ray(base,Vector3(14,10,-17),Vector3(14,10,-9)).get("collider")!=rooms._rack,
 		"lift approach is untouched")
 	check(ray(base,Vector3(Q.BED_X,10,Q.WALL_Z),Vector3(Q.BED_X,9.1,Q.WALL_Z)).get("collider")==rooms._rack and
-		ray(base,Vector3(Q.ARMORY_X,10,Q.WALL_Z-1.1),Vector3(Q.ARMORY_X,10,Q.WALL_Z+.5)).get("collider")==rooms._rack,
+		ray(base,Vector3(Q.ARMORY_X,10,Q.ARMORY_Z-1.1),Vector3(Q.ARMORY_X,10,Q.ARMORY_Z+.5)).get("collider")==rooms._rack,
 		"bed and armory match their fitted physical footprint")
+	var armory := rooms.get_node("Armory") as Node3D
+	check(armory.position.z>19.3,"armory sits against the Atrium wall, not on the walking path")
+	for slot in 4:
+		var display := armory.get_node("WeaponBay%d/IssuedModel%d"%[slot,slot]) as MeshInstance3D
+		check(display.mesh.get_surface_count()>=3 and display.mesh.get_aabb().size.x>.22 and display.visibility_range_end<50.0,
+			"issued weapon %d is genuine, baked and distance bounded"%slot)
 	base.set_earned_gear_on_display({&"motorcycle":true,&"grapple":true,&"glider":false})
 	await process_frame
 	var bike: Node3D = rooms._bike
 	check(is_instance_valid(bike) and bike.name==&"ParkedMotorcycle" and bike.get_node("Chassis/RearWheel")!=null,
 		"a real parked bike appears if earned")
+	await physics_frame
+	await physics_frame
+	var proxy := bike.get_node_or_null("ParkedMotorcycleCollision")
+	check(is_instance_valid(proxy) and ray(base,Vector3(Q.BIKE_X,9.8,Q.WALL_Z-1.4),Vector3(Q.BIKE_X,9.8,Q.WALL_Z+.4)).get("collider")==proxy,
+		"earned display has a physical silhouette rather than walking through the engine")
+	check(ray(base,Vector3(Q.BIKE_X,10.8,Q.WALL_Z-1.4),Vector3(Q.BIKE_X,10.8,Q.WALL_Z+.4)).is_empty(),
+		"collision does not extend into empty air over the parked bike")
+	check(is_equal_approx(rooms._slots[&"grapple"].display.rotation.z,-.36),"gear hangs diagonally from its rack fittings")
 	check(bike.find_children("*","SubViewport",true,false).is_empty()
 		and bike.find_children("*","AudioStreamPlayer",true,false).is_empty()
 		and bike.find_children("*Rider*","MeshInstance3D",true,false).all(func(n): return n.name==&"RiderSaddle"),

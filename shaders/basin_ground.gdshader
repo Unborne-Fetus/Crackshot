@@ -7,6 +7,7 @@ render_mode cull_disabled, diffuse_burley;
 // directional noise, hard zoning, or a repeating altitude stripe.
 uniform sampler2D stone_albedo : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D ash_albedo : filter_linear_mipmap_anisotropic, repeat_enable;
+global uniform float crackshot_basin_motion_seconds;
 uniform float wet_optics_time = -1.0;
 uniform float wet_optics_strength : hint_range(0.0,1.0) = 1.0;
 varying vec3 ground_pos;
@@ -165,7 +166,7 @@ void fragment() {
 		vec3 incident = normalize(ground_pos-camera_at);
 		if (camera_at.y > -3.195 && incident.y < -.10) {
 			vec2 interface_at = ground_pos.xz-incident.xz*drop/max(-incident.y,.16);
-			float t = wet_optics_time < 0.0 ? TIME : wet_optics_time;
+			float t = wet_optics_time < 0.0 ? crackshot_basin_motion_seconds : wet_optics_time;
 			vec4 wave = basin_ripple_field(interface_at,t);
 			vec3 ripple_normal = normalize(vec3(-wave.x*1.75,1.0,-wave.y*1.75));
 			vec3 calm_ray = refract(incident,vec3(0.0,1.0,0.0),.7502);

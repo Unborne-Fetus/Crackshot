@@ -298,6 +298,7 @@ func _ready() -> void:
 	wildlife = WILDLIFE.new()
 	add_child(wildlife)
 	wildlife.setup(arena.open_world,player,waypoint_towers)
+	arsenal.wildlife_projectile_listener = wildlife.report_projectile_pass
 	wildlife.set_habitat_paused(true)
 	wildlife.wildlife_defeated.connect(func(_id): _save_campaign(false))
 	_campaign = SAVE.read(campaign_save_path)
@@ -777,6 +778,14 @@ func _input(event: InputEvent) -> void:
 			return
 	if event.is_action(&"dispatch_relay"):
 		if event.is_action_pressed(&"dispatch_relay") and not event.is_echo() and not atlas.visible and not wheel_open:
+			if _can_use_crew_bunk():
+				arena.skip_basin_rest()
+				arena.open_world.reset_encounters(true)
+				_save_campaign(false)
+				_lift_poll = 0.0
+				_tick_lift_hint(0.0)
+				get_viewport().set_input_as_handled()
+				return
 			if _at_lift_station() and arena.open_world.base.call_racetrack_lift(player):
 				_prepare_relocation()
 				get_viewport().set_input_as_handled()
@@ -1350,6 +1359,13 @@ func _end_hub_polish() -> void:
 	if is_instance_valid(arsenal):
 		arsenal.hub_polisher_active = false
 
+func _can_use_crew_bunk() -> bool:
+	if not playing or not capture_confirmed or dead or current_range!=ARENA.RangeId.ATRIUM \
+		or atlas.visible or wheel_open or gear_wheel.visible or utility_wheel.visible or player.motorcycle_active:
+		return false
+	var base: Node3D = arena.open_world.base
+	return is_instance_valid(base) and is_instance_valid(base._quarters) and base._quarters.can_rest(player.global_position)
+
 func _tick_lift_hint(delta: float) -> void:
 	_lift_poll-=delta
 	if not is_instance_valid(lift_hint) or _lift_poll>0.0:
@@ -1363,6 +1379,8 @@ func _tick_lift_hint(delta: float) -> void:
 		prompt=String(base.call(&"racetrack_lift_prompt",player.global_position))
 		if prompt.begins_with("Ride ") or prompt.begins_with("Call "):
 			prompt=("USE / " if touch_mode else "X / ")+prompt
+	if prompt.is_empty() and _can_use_crew_bunk():
+		prompt = ("USE / " if touch_mode else "X / ")+"Rest until "+arena.basin_rest_target().to_lower()
 	if _lift_hint_text!=prompt:
 		_lift_hint_text=prompt
 		lift_hint.text=prompt
@@ -1810,6 +1828,8 @@ func _apply_capture_state(delta: float, captured: bool) -> void:
 		arena.set_physics_process(campaign_play)
 		if OS.has_feature("web") and campaign_play:
 			print("CRACKSHOT WEB BOOT: deployed into ", RANGE_NAMES[current_range])
+		arena.set_environment_motion_active(campaign_play)
+		arena.set_environment_motion_active(campaign_play)
 		arena.set_ai_active(campaign_play)
 		wildlife.set_habitat_paused(not campaign_play)
 	arming_delay = maxf(0.0, arming_delay - delta)
@@ -2015,6 +2035,7 @@ func _pause(on_death: bool) -> void:
 	arsenal.input_suspended = false
 	_set_aim(false)
 	playing = false
+	arena.set_environment_motion_active(false)
 	capture_confirmed = false
 	fire_release_needed = false
 	player.active = false
@@ -2292,6 +2313,7 @@ func _tick_playtest_marker_hold(now_ms: int = -1) -> void:
 	_playtest_marker_editor_started = Time.get_ticks_msec()
 	_playtest_marker_was_active = player.active
 	_playtest_marker_ai = arena._ai_requested
+	arena.set_environment_motion_active(false)
 	player.active = false
 	arena.set_ai_active(false)
 	wildlife.set_habitat_paused(true)
@@ -2324,6 +2346,7 @@ func _finish_playtest_marker(description: String, resume: bool) -> void:
 	arsenal.input_suspended = false
 	if resume and playing and not dead:
 		player.active = _playtest_marker_was_active
+		arena.set_environment_motion_active(capture_confirmed and not is_instance_valid(_surface_workshop))
 		arena.set_ai_active(_playtest_marker_ai)
 		wildlife.set_habitat_paused(not capture_confirmed)
 		fire_release_needed = true

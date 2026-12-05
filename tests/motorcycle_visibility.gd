@@ -32,7 +32,7 @@ func _run() -> void:
 		and not light.shadow_enabled and light.light_cull_mask==1,
 		"mounted light is an actual shadowless world projector, independent from audio or mirror quality")
 	expect((-light.global_basis.z).dot(-bike._fork.global_basis.z)>.975 and
-		(-light.global_basis.z).dot(-bike._fork.global_basis.y)>.15 and light.spot_range>=38.0,
+		(-light.global_basis.z).dot(-bike._fork.global_basis.y)>.15 and light.spot_range>=64.0 and light.light_energy>=10.0,
 		"beam follows front fork and pitches toward the road")
 	bike.set_mirrors_enabled(true)
 	bike.update_ride(.001,.2,.4,.6,false,true)

@@ -104,6 +104,8 @@ var _basin_sky: Sky
 # Opt-in for the actual game; test Arenas remain frozen and reproducible.
 var sky_cycle_enabled := false
 var _basin_sky_material: ShaderMaterial
+var _environment_motion_active := true
+var _environment_motion_seconds := 0.0
 var _basin_clock := 0.0
 var _basin_clock_tick := 0.0
 var _basin_sky_anchor := 0.0
@@ -397,6 +399,16 @@ func _advance_basin_sky(delta: float) -> void:
 	_basin_clock_tick = fmod(_basin_clock_tick,BASIN_SKY_UPDATE)
 	_sync_basin_sky()
 
+func basin_rest_target() -> String:
+	var hour := fposmod(BASIN_INITIAL_PHASE+_basin_clock/BASIN_DAY_SECONDS,1.0)*24.0
+	return "DUSK" if hour>=6.5 and hour<18.5 else "DAWN"
+
+func skip_basin_rest() -> void:
+	var target := 19.0 if basin_rest_target()=="DUSK" else 7.0
+	_basin_clock = fposmod(target/24.0-BASIN_INITIAL_PHASE,1.0)*BASIN_DAY_SECONDS
+	_basin_clock_tick = 0.0
+	_sync_basin_sky()
+
 func _sync_basin_sky() -> void:
 	_basin_sky_anchor = _basin_clock
 	RenderingServer.global_shader_parameter_set(&"crackshot_basin_sky_substep",0.0)
@@ -542,8 +554,14 @@ func zone_barriers(zone: int) -> Array[StaticBody3D]:
 			result.append(barrier)
 	return result
 
+func set_environment_motion_active(active: bool) -> void:
+	_environment_motion_active = active
+
 func _process(delta: float) -> void:
-	_advance_basin_sky(delta)
+	if _environment_motion_active:
+		_environment_motion_seconds += delta
+		RenderingServer.global_shader_parameter_set(&"crackshot_basin_motion_seconds",_environment_motion_seconds)
+		_advance_basin_sky(delta)
 	# Label3D color alpha also works in the Compatibility renderer used by Web.
 	# Fade the rendering of the sign, never its mount or gameplay collision.
 	var camera := get_viewport().get_camera_3d()
@@ -839,6 +857,7 @@ func _lighting() -> void:
 	_basin_sky.radiance_size = Sky.RADIANCE_SIZE_64
 	_basin_sky.sky_material = material
 	_basin_sky_material = material
+	RenderingServer.global_shader_parameter_set(&"crackshot_basin_motion_seconds",_environment_motion_seconds)
 	RenderingServer.global_shader_parameter_set(&"crackshot_basin_sky_substep",0.0)
 	settings.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	settings.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED

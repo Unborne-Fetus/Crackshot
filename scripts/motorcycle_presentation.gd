@@ -586,11 +586,11 @@ func _build_headlight() -> void:
 	_headlamp.position = Vector3(0,.125,-.396)
 	_headlamp.rotation.x = -.18
 	_headlamp.light_color = Color("#fff0ce")
-	_headlamp.light_energy = 6.0
-	_headlamp.spot_range = 43.0
+	_headlamp.light_energy = 10.0
+	_headlamp.spot_range = 64.0
 	_headlamp.spot_angle = 29.0
 	_headlamp.spot_angle_attenuation = 1.58
-	_headlamp.spot_attenuation = 1.22
+	_headlamp.spot_attenuation = 1.05
 	_headlamp.light_cull_mask = 1
 	_headlamp.shadow_enabled = false
 	_headlamp.hide()

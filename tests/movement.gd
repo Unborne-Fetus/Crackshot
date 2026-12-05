@@ -925,7 +925,8 @@ func _check_motorcycle(p: PLAYER) -> void:
 	Input.action_release(&"move_back")
 	expect("full-speed braking sheds speed without an instant stop (%f)" % p.motorcycle_speed(),
 		p.motorcycle_speed() > 20.0 and p.motorcycle_speed() < 50.0)
-	expect("dismount clears momentum and restores the player mask", p.use_traversal() and p.velocity.is_zero_approx() and p.collision_mask == mask)
+	var carried := p.velocity
+	expect("dismount carries world velocity and restores the player mask", p.use_traversal() and p.velocity.is_equal_approx(carried) and p.collision_mask == mask)
 	expect("dismounted weapon again accepts firing", weapon.fire_weapon())
 	weapon.queue_free()
 

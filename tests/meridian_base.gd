@@ -1,6 +1,7 @@
 extends SceneTree
 
 const BASE := preload("res://scripts/meridian_base.gd")
+const SKYWAY := preload("res://scripts/meridian_racetrack.gd")
 const PLAYER := preload("res://scripts/player.gd")
 const GUARD := preload("res://scripts/enemy.gd")
 var failures := 0
@@ -78,8 +79,11 @@ func _run() -> void:
 		"canopy work leaves the main aisle open")
 	expect(_ray(base,Vector3(0,11.0,0),Vector3(0,17.8,0)).is_empty(),
 		"the new baffles and navigation ring add no collision")
-	expect(_ray(base,Vector3(14,17,-12),Vector3(14,21,-12)).is_empty(),
-		"the elevator shaft remains clear above the atrium")
+	var lift_axis := SKYWAY.LOWER
+	expect(_ray(base,Vector3(lift_axis.x,17,lift_axis.z),Vector3(lift_axis.x,21,lift_axis.z)).is_empty(),
+		"the actual recessed elevator shaft remains clear above the atrium")
+	expect(not _ray(base,Vector3(14,17,-12),Vector3(14,21,-12)).is_empty(),
+		"the retired elevator opening is now sealed by the restored atrium roof")
 	var engines := base.get_node("WingLiftExhaust/WingThrusterPlumes") as MultiMeshInstance3D
 	var coverage := {}
 	for pose: Transform3D in engines.get_parent().get_meta(&"lift_world_offsets"):
@@ -90,7 +94,10 @@ func _run() -> void:
 	var sentinel := base.get_node("RampSentinelRight") as Node3D
 	var hit_emitter := _ray(base,sentinel.to_global(Vector3(0,.08,-1.83)),sentinel.to_global(Vector3(0,.08,-1.18)))
 	expect(sentinel.has_node("PulseReceiver") and sentinel.has_node("LuminousEmitter") and hit_emitter.get("collider")==sentinel.get_node("SentinelEmitterHousing"),"friendly pulse turret has a distinct receiver and a fitted colliding emitter")
-	expect(_ray(base,Vector3(13.0,11.09,-18.98),Vector3(13.0,11.09,-20.52)).size()>0, "window panes block the actual visible opening")
+	expect(not _ray(base,Vector3(18.2,11.09,-18.98),Vector3(18.2,11.09,-20.52)).is_empty(),
+		"adjacent retained window pane blocks the actual visible opening")
+	var threshold := _ray(base,Vector3(lift_axis.x,10.5,-18.98),Vector3(lift_axis.x,10.5,lift_axis.z))
+	expect(threshold.is_empty(),"the parked lower lift has an open entrance through the former window bay")
 	# Check the user-reported south façade edges next to the intentional
 	# stealth doorway. Each segment must remain solid at standing/jump height.
 	for side: float in [-1.0,1.0]:

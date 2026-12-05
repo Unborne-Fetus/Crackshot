@@ -2,12 +2,13 @@ extends CharacterBody3D
 ## A small independent wildlife controller. These animals aren't arena
 ## enemies, score targets, squad members or valid finisher/Deadlock locks.
 signal defeated
+signal disturbed(point: Vector3, hit: bool)
 
 const Art = preload("res://scripts/basin_fauna_meshes.gd")
 const TERRITORIAL := 0
 const DEFENSIVE := 1
 const PASSIVE := 2
-enum State { ROAM, CHASE, WINDUP, FLEE, RETURN, DOWN }
+enum State { ROAM, CHASE, WINDUP, FLEE, RETURN, DOWN, ALERT }
 const SPECIES_NAMES := ["EMBERBACK", "GLASSHORN", "LUMAWING"]
 const HEALTH := [105.0, 79.0, 34.0]
 const MOVE_SPEED := [5.55, 4.55, 6.3]
@@ -39,6 +40,8 @@ var _habitat_paused := false
 var _defeat_tween: Tween
 var _provoked := 0.0
 var _flee := 0.0
+var _alert_time := 0.0
+var _alert_point := Vector3.ZERO
 var _windup := 0.0
 var _cooldown := 0.0
 var _sense_at := 0.0
@@ -151,6 +154,9 @@ func aim_point() -> Vector3:
 func take_damage(amount: float) -> void:
 	if not enabled or not _is_configured or _habitat_paused or amount<=0.0:
 		return
+	var cue := player.global_position if _target_available() else aim_point()
+	react_to_disturbance(cue,true)
+	disturbed.emit(cue,true)
 	health = maxf(0.0,health-amount)
 	if health<=0.0:
 		enabled = false
@@ -166,13 +172,18 @@ func take_damage(amount: float) -> void:
 			_defeat_tween.tween_property(_rig,"position:y",-.19,.42)
 			_defeat_tween.chain().tween_callback(hide).set_delay(.80)
 		return
-	match species:
-		DEFENSIVE:
-			_provoked = PROVOKED_TIME
-			_sense_at = 0.0
-		PASSIVE:
-			_flee = 4.2
-			_steer_at = 0.0
+func react_to_disturbance(point: Vector3, hit_or_pack_alert: bool) -> void:
+	if not enabled or not _is_configured or _habitat_paused or not point.is_finite():
+		return
+	_alert_time = maxf(_alert_time,2.6)
+	_alert_point = point
+	_sense_at = 0.0
+	if species==PASSIVE:
+		_flee = maxf(_flee,4.2)
+		_steer_at = 0.0
+	elif species==DEFENSIVE and hit_or_pack_alert:
+		_provoked = PROVOKED_TIME
+
 
 func _target_available() -> bool:
 	if not is_instance_valid(player) or not player is CollisionObject3D or not player.is_inside_tree():
@@ -200,6 +211,7 @@ func _physics_process(delta: float) -> void:
 		return
 	_provoked = maxf(0.0,_provoked-delta)
 	_flee = maxf(0.0,_flee-delta)
+	_alert_time = maxf(0.0,_alert_time-delta)
 	_cooldown = maxf(0.0,_cooldown-delta)
 	_sense_at -= delta
 	var actor_near := _target_available()
@@ -226,7 +238,9 @@ func _physics_process(delta: float) -> void:
 		_windup = 0.0
 	elif species==PASSIVE and actor_near and ((_visible and distance<7.8) or _flee>0.0):
 		behavior_state = State.FLEE
-		intent = -offset.normalized()
+		var from_alert := global_position-_alert_point
+		from_alert.y = 0.0
+		intent = from_alert.normalized() if _flee>0.0 and not _visible else -offset.normalized()
 		if intent.is_zero_approx():
 			intent = global_basis.z
 		# Bend away from the threat into the home tangent when near the limit.
@@ -236,6 +250,8 @@ func _physics_process(delta: float) -> void:
 		speed = MOVE_SPEED[species]
 	elif species!=PASSIVE and actor_near and _visible and (species==TERRITORIAL or _provoked>0.0) and distance<sense_limit:
 		var direction := offset.normalized()
+		if behavior_state not in [State.CHASE,State.WINDUP]:
+			disturbed.emit(player.global_position,false)
 		heading = direction
 		var reach := 2.05 if species==DEFENSIVE else 2.45
 		if _windup>0.0:
@@ -258,6 +274,11 @@ func _physics_process(delta: float) -> void:
 			if distance>reach*.79:
 				intent = direction
 				speed = MOVE_SPEED[species]
+	elif _alert_time>0.0:
+		behavior_state = State.ALERT
+		_windup = 0.0
+		heading = _alert_point-global_position
+		heading.y = 0.0
 	else:
 		_windup = 0.0
 		if territory>ROAM_RADIUS*1.55:
