@@ -2,6 +2,7 @@ extends Node3D
 
 const Binoculars := preload("res://scripts/field_binoculars.gd")
 const Utility := preload("res://scripts/field_utility.gd")
+const FieldRadio := preload("res://scripts/field_radio.gd")
 const MOBILE_TOUCH = preload("res://scripts/mobile_touch.gd")
 var touch_mode := false
 var touch_controls: CanvasLayer
@@ -211,8 +212,10 @@ var _binoculars_step := 0
 var _binoculars_slot := -1
 var hp: Label
 var utility_label: Label
+var radio_status_label: Label
 var utility_wheel: Control
 var _utility_light: SpotLight3D
+var _utility_radio: AudioStreamPlayer
 var _utility_selected := Utility.FLASHLIGHT
 var _utility_down_at := -1
 var score_label: Label
@@ -693,13 +696,14 @@ func _input(event: InputEvent) -> void:
 			utility_wheel.steer(event.relative)
 		elif event is InputEventMouseButton and event.pressed:
 			if event.button_index==MOUSE_BUTTON_WHEEL_UP:
-				utility_wheel.choose(Utility.FLASHLIGHT)
+				utility_wheel.step(-1)
 			elif event.button_index==MOUSE_BUTTON_WHEEL_DOWN:
-				utility_wheel.choose(Utility.BINOCULARS)
+				utility_wheel.step(1)
 		elif event is InputEventKey and event.pressed and not event.echo:
 			match event.physical_keycode:
-				KEY_A,KEY_LEFT,KEY_UP: utility_wheel.choose(Utility.FLASHLIGHT)
-				KEY_D,KEY_RIGHT,KEY_DOWN: utility_wheel.choose(Utility.BINOCULARS)
+				KEY_A,KEY_LEFT: utility_wheel.choose(Utility.FLASHLIGHT)
+				KEY_D,KEY_RIGHT: utility_wheel.choose(Utility.BINOCULARS)
+				KEY_W,KEY_UP: utility_wheel.choose(Utility.RADIO)
 				KEY_ESCAPE: _close_utility(false)
 		get_viewport().set_input_as_handled()
 		return
@@ -977,17 +981,28 @@ func _close_utility(equip: bool) -> void:
 func _use_selected_utility() -> void:
 	if not _can_use_utility():
 		return
-	if _utility_selected==Utility.BINOCULARS:
-		_toggle_binoculars()
-	else:
-		_set_binoculars(false)
-		_utility_light.visible = not _utility_light.visible
+	match _utility_selected:
+		Utility.BINOCULARS:
+			_toggle_binoculars()
+		Utility.RADIO:
+			_utility_radio.toggle_station()
+		_:
+			_set_binoculars(false)
+			_utility_light.visible = not _utility_light.visible
 	_update_utility_label()
 
 func _update_utility_label() -> void:
-	var title := "OPTICS" if _utility_selected==Utility.BINOCULARS else "LIGHT"
+	var title: String = Utility.TITLES[_utility_selected]
 	utility_label.text = "%s %s" % ["KIT" if touch_mode else "E",title]
-	utility_label.modulate = AQUA if _binoculars_active or _utility_light.visible else MUTED
+	var enabled: bool
+	match _utility_selected:
+		Utility.BINOCULARS: enabled = _binoculars_active
+		Utility.RADIO: enabled = _utility_radio.tuned
+		_: enabled = _utility_light.visible
+	utility_label.modulate = AQUA if enabled else MUTED
+	if is_instance_valid(radio_status_label):
+		radio_status_label.text = _utility_radio.status_text()
+		radio_status_label.visible = _utility_selected==Utility.RADIO and not radio_status_label.text.is_empty()
 
 func _stop_utility() -> void:
 	_close_utility(false)
@@ -1185,6 +1200,8 @@ func _draw_stealth_icon() -> void:
 func _process(delta: float) -> void:
 	if not is_instance_valid(arsenal):
 		return
+	if is_instance_valid(_utility_radio):
+		_utility_radio.set_suspended(not playing or not capture_confirmed or dead or atlas.travel_loading)
 	_tick_playtest_marker_hold()
 	if is_instance_valid(_playtest_marker_editor) and _playtest_marker_editor.visible:
 		return
@@ -2011,6 +2028,10 @@ func _replace_cleared_scene(fresh: PackedScene) -> void:
 	get_tree().change_scene_to_node(next)
 
 func _pause(on_death: bool) -> void:
+	if on_death:
+		_utility_radio.clear_station()
+	else:
+		_utility_radio.set_suspended(true)
 	_stop_utility()
 	_exit_surface_workshop()
 	_end_hub_polish()
@@ -2670,6 +2691,10 @@ func _build_ui() -> void:
 	damage_feedback.name = "IncomingDamage"
 	hud.add_child(damage_feedback)
 	damage_feedback.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_utility_radio = FieldRadio.new()
+	_utility_radio.name = "FieldRadio"
+	add_child(_utility_radio)
+	_utility_radio.station_changed.connect(_update_utility_label)
 	_utility_light = SpotLight3D.new()
 	_utility_light.name = "FieldFlashlight"
 	_utility_light.light_color = Color("#fff0d2")
@@ -2713,6 +2738,10 @@ func _build_ui() -> void:
 	utility_label = _label(bottom, "", 11, MUTED)
 	utility_label.name = "FieldUtility"
 	_place(utility_label, Vector2(69, 35), Vector2(59, 19))
+	radio_status_label = _label(hud, "", 10, PAPER)
+	radio_status_label.name = "FieldRadioStatus"
+	radio_status_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_dock(radio_status_label, Vector2(0,1), Vector2(20,-110), Vector2(254,18))
 	_update_utility_label()
 	special = _label(bottom, "SUPER READY", 11, AQUA)
 	special.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT

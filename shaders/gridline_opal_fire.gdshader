@@ -4,6 +4,7 @@ render_mode blend_mix, depth_draw_never, cull_back, diffuse_burley, specular_sch
 // Natural white opal: warm milk in the body, spectral flash only at active grains.
 uniform vec4 opal_body : source_color = vec4(.96,.965,.97,1.0);
 uniform float pearl_strength : hint_range(0.0, 1.0) = .54;
+uniform float chamber_clearance : hint_range(0.0, .25) = .22;
 varying vec3 stone_site;
 void vertex() {
 	stone_site = VERTEX;
@@ -93,6 +94,12 @@ void fragment() {
 	ROUGHNESS=.22+.09*milk+.04*grazing-.07*fire;
 	METALLIC=0.;
 	SPECULAR=.73;
-	EMISSION=cloud*.037;
-	ALPHA=.49+.28*grazing+.12*fire-.09*sightline;
+	// On either capsule (including the rotated stock bottle), UV.y runs
+	// end to end. Polish only the forward sightline over the inner volume;
+	// the broad milky shoulders and grazing edge hide the mounting parts.
+	float inset=smoothstep(.025,.145,UV.y)*(1.0-smoothstep(.855,.975,UV.y));
+	float clearance=chamber_clearance*inset*smoothstep(.28,.83,facing);
+	// Lift the flashed grains, not the whole window, as the frosting falls.
+	EMISSION=cloud*.037+flashes*clearance*fire*.38;
+	ALPHA=.49+.28*grazing+.12*fire-.09*sightline-clearance;
 }

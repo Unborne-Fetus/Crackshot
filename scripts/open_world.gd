@@ -244,6 +244,7 @@ var colliders: Dictionary = {}
 var _terrain_samples: Dictionary = {}
 var _flora_collision: Dictionary = {}
 var _stream_queue: Array[Vector2i] = []
+var _background_stream_frame := -1
 var _coarse: Dictionary = {}
 var _coarse_queue: Array[Vector2i] = []
 var _coarse_cell_cache: Dictionary = {}
@@ -2016,13 +2017,22 @@ func update_view(player_position: Vector3, ai_enabled: bool, landing_only := fal
 					var key := center+Vector2i(x,y)
 					if maxi(absi(x),absi(y))==radius and _valid_cell(key) and (not chunks.has(key) or (radius<=SHOT_RADIUS and not colliders.has(key))):
 						_stream_queue.append(key)
+		if center==_cell(HUB_MAP):
+			_prioritize_meridian_window_terrain()
 		_refresh_proxies(center)
 		_dirty_proxy_groups.clear()
-	# Web workloads share one main thread. Keep collision synchronous
-	# only for the immediate walk ring; spend one distant job at most.
+	# A hitch can trigger up to eight physics ticks before the next idle
+	# frame. Don't compound it by baking distant scenery on each catch-up
+	# tick. Footing and the fine/coarse handoff above/below stay synchronous.
+	var background_step := not landing_only
+	if background_step and Engine.is_in_physics_frame():
+		var frame := Engine.get_process_frames()
+		background_step = frame != _background_stream_frame
+		_background_stream_frame = frame
+	# Web also retains its wall-clock limits for the shared main thread.
 	var web := OS.has_feature("web")
 	var now := Time.get_ticks_msec()
-	if not landing_only and not _stream_queue.is_empty() and (not web or now >= _web_next_chunk):
+	if background_step and not _stream_queue.is_empty() and (not web or now >= _web_next_chunk):
 		if web:
 			_web_next_chunk = now+85
 		var key: Vector2i = _stream_queue.pop_front()
@@ -2041,7 +2051,7 @@ func update_view(player_position: Vector3, ai_enabled: bool, landing_only := fal
 	if not _dirty_proxy_groups.is_empty():
 		_refresh_proxies(center,_dirty_proxy_groups)
 		_dirty_proxy_groups.clear()
-	if not landing_only and (not web or now >= _web_next_coarse):
+	if background_step and (not web or now >= _web_next_coarse):
 		if web:
 			_web_next_coarse = now+36
 		_step_coarse(center)
@@ -2060,6 +2070,20 @@ func update_view(player_position: Vector3, ai_enabled: bool, landing_only := fal
 			enemy.active = ai_enabled and has_footing and (chasing or enemy.has_combat_reaction() or dif.length_squared()<radius*radius)
 			if chasing and not has_footing:
 				_keep_chase(enemy)
+
+func _prioritize_meridian_window_terrain() -> void:
+	# The north gallery windows face the actual terrace and escarpment:
+	# load the foot of the ridge and its rising shoulder before terrain
+	# behind the player. Reorder the existing budget; never grow the queue,
+	# draw radius or synchronous collision ring for a room view.
+	var insert_at := 0
+	for lead: Vector2 in [Vector2(134.0,244.0),Vector2(183.0,253.0)]:
+		var tile := _cell(HUB_MAP+lead)
+		var pending := _stream_queue.find(tile)
+		if pending>=insert_at:
+			_stream_queue.remove_at(pending)
+			_stream_queue.insert(insert_at,tile)
+			insert_at += 1
 
 func long_range_obstruction(start: Vector3,end: Vector3) -> Vector3:
 	if not contains_position(start):
@@ -2873,8 +2897,7 @@ func _create_growth_meshes() -> void:
 	_growth_mesh.append(_finish_growth(pumice,_growth_mat))
 	var understory := ShaderMaterial.new()
 	understory.shader = UNDERSTORY_SHADER
-	var canopy_motion := ShaderMaterial.new()
-	canopy_motion.shader = preload("res://shaders/canopy_bark.gdshader")
+	var canopy_motion := preload("res://materials/basin_canopy_bark.tres").duplicate() as ShaderMaterial
 	for biome in BIOME_BASE.size():
 		_growth_mesh.append(_flora_species.canopy(biome,canopy_motion))
 		_undergrowth_mesh.append(_flora_species.understory(biome,understory))

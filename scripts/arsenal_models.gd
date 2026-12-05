@@ -6,6 +6,8 @@ const Handling := preload("res://scripts/viewmodel_choreography.gd")
 const Inspect := preload("res://scripts/weapon_inspect.gd")
 const SuperView := preload("res://scripts/super_view_choreography.gd")
 const BreakbeamFinish := preload("res://scripts/breakbeam_finish.gd")
+const COMPACT_SIDEARM_SCALE := 0.85
+const SIDEARM_GRIP_CENTER := Vector3(0,-.105,.035)
 ## Original first-person art rig. Parts are visual only and have no collisions or gameplay dimensions.
 
 # Decorative receiver opening, in the cosmetic chassis' local space.
@@ -52,7 +54,7 @@ func _init() -> void:
 	_weave = _material(Color("#353a3b"), 0.0, 0.92, _grip)
 	_field_ink = _material(Color("#5b6056"), 0.0, .90)
 
-func build(index: int, weapon_name: String, accent: Color, cosmetic_finish: bool=true) -> Dictionary:
+func build(index: int, weapon_name: String, accent: Color, cosmetic_finish: bool=true,compact_sidearm: bool=false) -> Dictionary:
 	var gun := Node3D.new()
 	gun.name = weapon_name.replace(" ", "")
 	var chassis := _pivot(gun, Vector3.ZERO, "PersistentChassis")
@@ -64,6 +66,8 @@ func build(index: int, weapon_name: String, accent: Color, cosmetic_finish: bool
 		2: rig = _pistol(chassis)
 		_: rig = _rifle(chassis)
 	_add_weapon_trim(chassis,index,accent_mat)
+	if index == 2 and compact_sidearm:
+		_compact_pistol(chassis,rig)
 	var right_anchor: Vector3 = [
 		Vector3(.040,-.111,.029),Vector3(.039,-.103,.044),
 		Vector3(.042,-.105,.052),Vector3(.044,-.115,.088)][index]
@@ -195,6 +199,20 @@ func secondary_muzzle(rig: Dictionary) -> Vector3:
 		return model.transform*Vector3(rig.muzzle)
 	return model.transform*(left.transform*Vector3(rig.second_muzzle))
 
+# Shrink presentation descendants around the center of the firing grip.
+# Keep the root, sleeves and glove paths at full size, and retain node names
+# so the same articulated meshes still participate in inspect and reload.
+func _compact_pistol(parent: Node3D,rig: Dictionary) -> void:
+	var size := Vector3.ONE * COMPACT_SIDEARM_SCALE
+	var fit := Transform3D(Basis.from_scale(size),SIDEARM_GRIP_CENTER * (1.0-COMPACT_SIDEARM_SCALE))
+	for part: Node3D in parent.get_children():
+		part.transform = fit * part.transform
+	for point: String in ["muzzle","action_home","feed_home","contact"]:
+		rig[point] = fit * Vector3(rig[point])
+	rig["recoil_move"] = float(rig.recoil_move) * COMPACT_SIDEARM_SCALE
+	rig["action_travel"] = float(rig.action_travel) * COMPACT_SIDEARM_SCALE
+	rig["sidearm_scale"] = COMPACT_SIDEARM_SCALE
+
 func _install_conversion(index: int,chassis: Node3D,hue: Color,light: Material,rig: Dictionary) -> Dictionary:
 	var alloy := _material(hue.darkened(.56),.31,.47,_grain)
 	match index:
@@ -255,6 +273,8 @@ func _install_conversion(index: int,chassis: Node3D,hue: Color,light: Material,r
 			var crown := _pivot(second,Vector3(0,.067,-.105),"OffhandCrown")
 			_hull(crown,Vector3.ZERO,Vector3(.075,.018,.080),alloy)
 			_hull(crown,Vector3(-.020,.013,.005),Vector3(.019,.012,.039),light)
+			if rig.has("sidearm_scale"):
+				_compact_pistol(second,second_rig)
 			return {"secondary":second,"second_slide":second_rig.action,"second_slide_home":second_rig.action_home,
 				"second_muzzle":second_rig.muzzle,"second_grip":Vector3(-.037,-.103,.077)}
 		_:

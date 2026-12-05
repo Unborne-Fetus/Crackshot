@@ -81,6 +81,43 @@ func _check_pistol_framing() -> void:
 		"smaller hip view keeps the pistol in the same part of the screen")
 	check(rig.firing.visible and rig.offhand.visible and rig.chassis.has_node("PivotSuppressor"),
 		"smaller framing preserves both hands and the suppressor")
+	var baseline := Models.new().build(2,"Full-size display sidearm",Color.CORAL)
+	view.add_child(baseline.model)
+	var artist: RefCounted = armory._model_artist
+	for amount: float in [0.0,1.0]:
+		artist.apply_pose(rig,0.0,false,0.0)
+		artist.apply_form(rig,amount,0.0)
+		artist.apply_pose(baseline,0.0,false,0.0)
+		artist.apply_form(baseline,amount,0.0)
+		var actual := _frame(rig.chassis,camera)
+		var original := _frame(baseline.chassis,camera)
+		var ratio := actual.size / original.size
+		print("Sidearm screen-size ratio, dual=",amount>0.0,": ",ratio)
+		check(ratio.x<(.98 if amount>0.0 else .93) and ratio.y<.93 and ratio.x>.78 and ratio.y>.77,
+			"smaller chassis is still recognizable in each pistol form")
+		check(rig.firing.global_basis.get_scale().is_equal_approx(Vector3.ONE)
+			and rig.offhand.global_basis.get_scale().is_equal_approx(Vector3.ONE),
+			"both gloves retain their full world scale")
+		var muzzle: Vector3 = artist.apply_form(rig,amount,0.0)
+		var suppressor := rig.chassis.get_node("PivotSuppressor") as Node3D
+		check(view.to_global(muzzle).is_equal_approx(suppressor.to_global(Vector3(0,0,-.193))),
+			"primary tracer starts on the compact suppressor bore")
+		if amount>0.0:
+			var off_ratio := _frame(rig.secondary,camera).size / _frame(baseline.secondary,camera).size
+			print("Offhand screen-size ratio: ",off_ratio)
+			check(off_ratio.x<.93 and off_ratio.y<.93 and off_ratio.x>.78 and off_ratio.y>.77,
+				"second pistol has a compact outline without narrowing the natural dual stance")
+			var off_suppressor := rig.secondary.get_node("PivotSuppressor") as Node3D
+			check(view.to_global(artist.secondary_muzzle(rig)).is_equal_approx(off_suppressor.to_global(Vector3(0,0,-.193))),
+				"offhand tracer starts on its own compact suppressor bore")
+			check(rig.offhand.position.is_equal_approx(rig.secondary.transform*Vector3(rig.second_grip)),
+				"offhand glove follows the deployed pistol")
+	baseline.model.queue_free()
+	artist.apply_pose(rig,.31,true,0.0)
+	check(rig.offhand.position.is_equal_approx(rig.feed.transform*Vector3(-.055,-.024,.048)),
+		"reload glove stays attached to the compact magazine")
+	artist.apply_pose(rig,0.0,false,0.0)
+	artist.apply_form(rig,0.0,0.0)
 	var source := camera.global_transform
 	armory.aiming = true
 	armory._process(.80)

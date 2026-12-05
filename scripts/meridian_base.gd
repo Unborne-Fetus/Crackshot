@@ -60,6 +60,7 @@ func build(enemy_provider: Callable) -> void:
 	add_child(_body)
 	_build_deck()
 	_build_atrium_finish()
+	_build_north_facade_relief()
 	_build_ramp()
 	_build_engines()
 	_build_guard(1.0)
@@ -69,6 +70,7 @@ func build(enemy_provider: Callable) -> void:
 	_racetrack.name = "MeridianSkyway"
 	add_child(_racetrack)
 	_racetrack.build()
+	_racetrack.anchor_hangar_to_atrium(ATRIUM_ROOF_Y+ATRIUM_ROOF_THICKNESS*.5+.40)
 	_quarters = Quarters.new()
 	add_child(_quarters)
 	_quarters.build(_materials[&"atrium_carbon"],_materials[&"atrium_cobalt"])
@@ -574,6 +576,35 @@ func _beam_light_channel(x: float, z: float, span: float) -> void:
 	for side: float in [-1.0,1.0]:
 		_box(Vector3(x,18.769,z+side*.103),Vector3(span+.065,.067,.071),&"trim")
 	_box(Vector3(x,18.775,z),Vector3(span,.014,.098),&"atrium_signal")
+
+func _build_north_facade_relief() -> void:
+	# Only dress the external face of the Atrium. Deep reveals and split
+	# cladding stop at the existing window mullions; the entire ramp and
+	# both window sightlines retain their original collision.
+	for side: float in [-1.0,1.0]:
+		var outward := Basis(Vector3.UP,side*.135)
+		for each: float in [5.65,10.09,15.71,21.33,26.88]:
+			var x := side*each
+			_box(Vector3(x,13.47,20.28),Vector3(.33,8.05,.67),&"atrium_carbon")
+			_box(Vector3(x+side*.09,13.45,20.59),Vector3(.16,7.6,.24),&"exposed_support",false,outward)
+			_box(Vector3(x,10.05,20.54),Vector3(.57,.72,.32),&"atrium_adamantine")
+		for bay in 4:
+			var x := side*(7.27+float(bay)*5.62)
+			_box(Vector3(x,17.99,20.29),Vector3(5.32,1.37,.25),&"atrium_adamantine")
+			_box(Vector3(x,18.53,20.48),Vector3(4.87,.13,.23),&"exposed_support")
+			_box(Vector3(x,17.40,20.42),Vector3(4.80,.13,.16),&"atrium_copper_panels")
+			for slot in 5:
+				_box(Vector3(x+side*(.30+slot*.25),18.03,20.45),Vector3(.085,.26,.12),&"atrium_carbon",false,outward)
+			_box(Vector3(x,13.03,20.32),Vector3(5.2,.12,.33),&"exposed_support")
+			_box(Vector3(x,9.29,20.38),Vector3(5.28,.26,.45),&"atrium_carbon")
+		_box(Vector3(side*5.03,13.4,20.37),Vector3(.92,8.72,.74),&"atrium_adamantine")
+		_box(Vector3(side*5.03,13.41,20.78),Vector3(.48,8.04,.23),&"exposed_support")
+		_box(Vector3(side*5.02,13.4,20.904),Vector3(.115,7.18,.059),&"atrium_gold_trim")
+	_box(Vector3(0,18.81,20.32),Vector3(53.92,.24,.80),&"atrium_carbon")
+	_box(Vector3(0,18.92,20.51),Vector3(53.71,.104,.64),&"exposed_support")
+	_box(Vector3(0,17.78,20.37),Vector3(9.8,1.08,.49),&"atrium_adamantine")
+	_box(Vector3(0,17.24,20.55),Vector3(9.43,.11,.51),&"atrium_copper_panels")
+	_label("MERIDIAN   /   NORTH RAMP",Vector3(0,17.83,20.625),0.0,44,.013,INK)
 
 func _build_ramp() -> void:
 	var span := RAMP_FOOT - RAMP_TOP

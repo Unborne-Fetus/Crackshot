@@ -2475,7 +2475,7 @@ func _build_viewmodels() -> void:
 	_model_artist = Viewmodels.new()
 	for index: int in range(WEAPONS.size()):
 		var spec: Dictionary = WEAPONS[index]
-		var rig: Dictionary = _model_artist.build(index, spec["name"], spec["accent"])
+		var rig: Dictionary = _model_artist.build(index, spec["name"], spec["accent"],true,index==PISTOL_SLOT)
 		var model: Node3D = rig["model"]
 		_view.add_child(model)
 		if index==1:

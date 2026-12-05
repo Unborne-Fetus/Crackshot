@@ -104,6 +104,7 @@ var _basin_sky: Sky
 # Opt-in for the actual game; test Arenas remain frozen and reproducible.
 var sky_cycle_enabled := false
 var _basin_sky_material: ShaderMaterial
+var _ramp_bounce: OmniLight3D
 var _environment_motion_active := true
 var _environment_motion_seconds := 0.0
 var _basin_clock := 0.0
@@ -154,6 +155,7 @@ func build(yield_frames: bool=false) -> void:
 	spawn_point = open_world.spawn_at_base()
 	var origin: Vector3 = to_local(open_world.base.global_position)
 	_deck_origin = origin + Vector3.UP * (open_world.base.DECK_TOP + 0.04)
+	_build_surface_ramp_bounce()
 	_bind_training_steel()
 	if yield_frames:
 		await get_tree().process_frame
@@ -427,7 +429,29 @@ func _sync_basin_sky() -> void:
 	if changed or _applied_outdoor_mix>0.0001:
 		_apply_basin_illumination(clampf(_applied_outdoor_mix,0.0,1.0))
 
+func _build_surface_ramp_bounce() -> void:
+	# Soft reflected light from the pale ground onto the station's steel
+	# underside. The sun still casts its real shadow; this one small, local
+	# light keeps that shadow from looking like a blue material boundary.
+	_ramp_bounce = OmniLight3D.new()
+	_ramp_bounce.name = "NorthRampGroundBounce"
+	_ramp_bounce.position = _deck_origin+Vector3(33.5,-3.6,-19.8)
+	_ramp_bounce.light_color = Color("#e7d0b4")
+	_ramp_bounce.light_energy = 1.56
+	_ramp_bounce.light_specular = 0.0
+	_ramp_bounce.omni_range = 29.0
+	_ramp_bounce.omni_attenuation = 1.16
+	_ramp_bounce.shadow_enabled = false
+	_ramp_bounce.distance_fade_enabled = true
+	_ramp_bounce.distance_fade_begin = 38.0
+	_ramp_bounce.distance_fade_length = 15.0
+	add_child(_ramp_bounce)
+
 func _update_meridian_fixtures() -> void:
+	if is_instance_valid(_ramp_bounce):
+		# Retain real darkness at midnight. The amber fixtures, not the
+		# reflected daylight, remain the source of the night look.
+		_ramp_bounce.light_energy = lerpf(1.56,.045,_meridian_night)
 	for mat: ShaderMaterial in _training_steel_materials:
 		mat.set_shader_parameter(&"station_steel_night",_meridian_night)
 	var amber := Color("#ffaf69")

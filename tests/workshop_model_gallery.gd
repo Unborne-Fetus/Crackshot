@@ -36,6 +36,12 @@ func _run() -> void:
 		assert(payload != null and gallery._orbit.get_child_count()==1)
 		var bounds: AABB = gallery._bounds(payload,Transform3D.IDENTITY)
 		assert(bounds.has_volume() and bounds.get_center().is_finite(),entry.id)
+		if entry.id=="sugilite_cruiser":
+			var bike: Node3D = payload.get_child(0)
+			assert(bike.parked_display and bike.visible)
+			assert(bike.find_children("*GripContact*","Node3D",true,false).all(func(node): return node.get_child_count()==0))
+			assert(bike.find_children("*Rider*","MeshInstance3D",true,false).all(func(node): return node.name==&"RiderSaddle"))
+			assert(bike.find_children("*","SubViewport",true,false).is_empty())
 		assert(get_nodes_in_group(&"arena_enemy").size()==enemies)
 		assert(get_nodes_in_group(&"basin_fauna").size()==wildlife)
 		assert(game.player.global_position.is_equal_approx(origin))

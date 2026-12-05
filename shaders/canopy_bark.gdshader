@@ -1,18 +1,51 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 
-// Use the existing species pigments until the replacement bark is approved.
-global uniform float crackshot_basin_motion_seconds;
 uniform float flora_time = -1.0;
+// One mipmapped tap contains tangent relief (RG) and fissure pigment (B).
+// Keep this data linear; RGB is not a display-color image.
+uniform sampler2D bark_relief : filter_linear_mipmap_anisotropic, repeat_enable;
+varying float bark_phase;
 #include "res://shaders/basin_foliage_motion.gdshaderinc"
 
 void vertex() {
+	// Per-tree offsets preserve the cylinder seam and avoid copied scars.
+	bark_phase=fract(sin(dot(MODEL_MATRIX[3].xz,vec2(.411,.615)))*1991.37);
 	basin_bend_foliage(VERTEX,NORMAL,MODEL_MATRIX,clamp(1.0-COLOR.a,0.0,1.0),
-		1.0,UV2.x,flora_time<0.0 ? crackshot_basin_motion_seconds : flora_time);
+		1.0,UV2.x,flora_time<0.0 ? TIME : flora_time);
 }
+
 void fragment() {
 	ALBEDO = COLOR.rgb;
 	ROUGHNESS = .88;
 	METALLIC = 0.0;
 	SPECULAR = .50;
+	// Canopy sidewalls alone have actual wrapped UVs. All leaf, seed,
+	// petal and trunk-end UVs use the negative sentinel; don't texture them.
+	float detail = 1.0-smoothstep(37.0,108.0,length(VERTEX));
+	if (UV.x>=0.0 && detail>.001) {
+		vec2 bark_uv = UV + vec2(bark_phase,1.699*bark_phase);
+		vec3 relief = texture(bark_relief,bark_uv).rgb;
+		vec3 direction_x = dFdx(VERTEX);
+		vec3 direction_y = dFdy(VERTEX);
+		vec2 uv_x = dFdx(UV);
+		vec2 uv_y = dFdy(UV);
+		vec3 along = direction_x*uv_y.x-direction_y*uv_x.x;
+		vec3 across = direction_x*uv_y.y-direction_y*uv_x.y;
+		float polarity = uv_x.x*uv_y.y-uv_x.y*uv_y.x < 0.0 ? -1.0 : 1.0;
+		vec3 n = normalize(NORMAL);
+		vec3 t = across-n*dot(across,n);
+		vec3 b = -along-n*dot(-along,n);
+		t *= polarity*inversesqrt(max(dot(t,t),1e-14));
+		b *= polarity*inversesqrt(max(dot(b,b),1e-14));
+		vec2 bump = (relief.rg*2.0-1.0)*detail*1.68;
+		NORMAL = normalize(n+t*bump.x+b*bump.y);
+		float cork = relief.b;
+		float body = pow(cork,.81);
+		float pigment = mix(.46,1.44,body);
+		vec3 limestone = vec3(.070,.058,.047)*smoothstep(.64,.98,cork);
+		ALBEDO = mix(COLOR.rgb,COLOR.rgb*pigment+limestone,detail);
+		ROUGHNESS = mix(.88,.96-.15*body,detail);
+		SPECULAR = mix(.50,.32,detail);
+	}
 }

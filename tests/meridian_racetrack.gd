@@ -115,7 +115,21 @@ func _run() -> void:
 	var pit_wall := ray(base,Vector3(14,upper.y+4,-5),Vector3(14,upper.y+4,-3))
 	check(pit_wall.get("collider")==track._road_collision,"pit facade closes the full flight deck")
 	check(ray(base,Vector3(-20,upper.y+12,0),Vector3(-20,upper.y+4,0)).is_empty(),
-		"no giant opaque canopy over the central Meridian opening")
+		"the original inner enclosure leaves headroom above the center court")
+	var roof_ray := ray(base,Vector3(-20,60,0),Vector3(-20,51,0))
+	check(roof_ray.get("collider")==track._road_collision and absf(base.to_local(roof_ray.position).y-Skyway.HANGAR_RIDGE)<.05,
+		"the new outer envelope closes the roof across the full central court")
+	var under_ray := ray(base,Vector3(22,31,9),Vector3(22,27,9))
+	check(under_ray.get("collider")==track._road_collision and absf(base.to_local(under_ray.position).y-Skyway.HANGAR_BASE)<.05,
+		"the outer belly is contiguous above Meridian")
+	check(ray(base,Vector3(lower.x,27,lower.z),Vector3(lower.x,31,lower.z)).is_empty(),
+		"the elevator keeps its full service slot through the sealed belly")
+	for axis: Vector3 in [Vector3.RIGHT,Vector3.LEFT,Vector3.FORWARD,Vector3.BACK]:
+		for height: float in [30.4,41.0,53.35]:
+			var margin := Skyway.HANGAR_HALF.x if absf(axis.x)>.5 else Skyway.HANGAR_HALF.y
+			var center := Vector3(0,height,0)
+			check(ray(base,center+axis*(margin+2),center+axis*(margin-2)).get("collider")==track._road_collision,
+				"the outer shell has no exposed side at %s %.1f" % [axis,height])
 	var canopy_mesh := track.get_node_or_null("FlightDeckCanopy") as MeshInstance3D
 	var frame_mesh := track.get_node_or_null("FlightDeckWindowFrames") as MeshInstance3D
 	var glass_mesh := track.get_node_or_null("FlightDeckGlazing") as MeshInstance3D
@@ -142,12 +156,24 @@ func _run() -> void:
 	var hangar_glass := track.get_node_or_null("SkywayHangarGlazing") as MeshInstance3D
 	check(hangar!=null and hangar.multimesh.instance_count<=80 and hangar.get_child_count()==0
 		and hangar_glass!=null and hangar_glass.mesh.get_surface_count()==1
-		and hangar_glass.material_override==pane,"rectangular outer steel and glazing remain bounded, render-only")
+		and hangar_glass.material_override==pane,"rectangular outer steel and glazing keep a bounded draw budget")
 	if hangar and hangar_glass:
 		var bounds := hangar_glass.mesh.get_aabb()
 		check(bounds.size.x>=244.0 and bounds.size.z>=156.0 and bounds.size.y<17.0,
-			"the rectangle visibly surrounds all bends without capping the center")
+			"the glass ribbon visibly surrounds all bends")
 
+	var mounted := track.get_node_or_null("SkywayAtriumRootShoes") as MultiMeshInstance3D
+	var mounted_braces := track.get_node_or_null("SkywayAtriumLoadChords") as MultiMeshInstance3D
+	check(mounted!=null and mounted_braces!=null and mounted.multimesh.instance_count==24
+		and mounted_braces.multimesh.instance_count==12 and mounted_braces.get_child_count()==0,
+		"all four complete airframe-to-hangar load paths stay batched")
+	if mounted and mounted_braces:
+		for i in 4:
+			var foot: Vector3 = mounted_braces.get_meta(&"roof_bearings")[i]
+			var bearing := ray(base,foot+Vector3.UP*3.0,foot-Vector3.UP*1.3)
+			check(foot.y<Base.ATRIUM_ROOF_Y+Base.ATRIUM_ROOF_THICKNESS*.5+.59
+				and bearing.get("collider")==base._body,
+				"support %d physically seats inside the actual Atrium roof deck" % i)
 	var support_frame := track.get_node_or_null("CanopyLoadFrames") as MultiMeshInstance3D
 	var support_braces := track.get_node_or_null("SuspensionTrussBraces") as MultiMeshInstance3D
 	check(support_frame!=null and support_braces!=null and support_frame.multimesh.instance_count==24

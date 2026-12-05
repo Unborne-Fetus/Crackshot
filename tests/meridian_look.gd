@@ -52,6 +52,30 @@ func _run() -> void:
 	_expect(_apply(game,ramp)==ARENA.RangeId.EXTERIOR and a._atmosphere.fog_enabled
 		and a._atmosphere.sky==a._basin_sky and _rig(a)!=rig,"only the actual exterior turns on the Basin atmospheric rig")
 	var outside_rig := _rig(a)
+	var bounce := a.get_node_or_null("NorthRampGroundBounce") as OmniLight3D
+	_expect(bounce!=null and not bounce.shadow_enabled and is_zero_approx(bounce.light_specular)
+		and bounce.distance_fade_enabled and bounce.omni_range<=29.0,
+		"the ramp bounce is one bounded, non-specular fill, retaining the sun shadow")
+	if bounce!=null:
+		var saved_clock: float = a._basin_clock
+		a._basin_clock = fposmod(-ARENA.BASIN_INITIAL_PHASE,1.0)*ARENA.BASIN_DAY_SECONDS
+		a._sync_basin_sky()
+		_expect(bounce.light_energy<.06,"near-zero midnight bounce leaves warm fixtures in charge")
+		a._basin_clock = saved_clock
+		a._sync_basin_sky()
+		_expect(bounce.light_energy>1.0,"the local ground bounce returns in bright daytime")
+	var world: Node3D = a.open_world
+	var saved_queue: Array[Vector2i] = world._stream_queue.duplicate()
+	var hub_key: Vector2i = world._cell(world.HUB_MAP)
+	var terrace: Vector2i = world._cell(world.HUB_MAP+Vector2(134.0,244.0))
+	var ridge_shoulder: Vector2i = world._cell(world.HUB_MAP+Vector2(183.0,253.0))
+	var rear_left := hub_key+Vector2i(-2,-2)
+	var rear_right := hub_key+Vector2i(2,-2)
+	world._stream_queue.assign([rear_left,terrace,rear_right,ridge_shoulder])
+	world._prioritize_meridian_window_terrain()
+	_expect(world._stream_queue==[terrace,ridge_shoulder,rear_left,rear_right],
+		"the ridge beyond the windows uses the first existing stream slots, without enlarging the queue")
+	world._stream_queue.assign(saved_queue)
 	# The marked roof crossing moves less than a meter across a single
 	# Atrium collider, entirely above the lower west connector canopy.
 	var marked_roof: Vector3 = a._deck_origin+Vector3(-26.94,10.5065,3.4424)

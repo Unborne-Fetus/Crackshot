@@ -55,7 +55,8 @@ static func sweep(rig: Dictionary,t: float) -> void:
 			draw_roll = Vector3(.12,-.16,-.59)
 			mag_lower = .53
 			mag_push = .66
-	var grab := feed_home+palm
+	var fit: float = rig.get("sidearm_scale",1.0)
+	var grab := feed_home+palm*fit
 	var reload_hand := Vector3(.42,.18,-.74)
 	var carry := Vector3(.62,.13,-1.00)
 	if t<.17:
@@ -74,8 +75,8 @@ static func sweep(rig: Dictionary,t: float) -> void:
 		# Match the endpoints precisely while the two magazines are below the
 		# view. A single mesh is re-used, rather than moving one prop on-screen.
 		feed.hide()
-		var old := Basis.from_euler(exit_roll)*palm + feed_home+unseat
-		var fresh := Basis.from_euler(draw_roll)*palm + feed_home+draw
+		var old := Basis.from_euler(exit_roll)*palm*fit + feed_home+unseat
+		var fresh := Basis.from_euler(draw_roll)*palm*fit + feed_home+draw
 		hand.position = old.lerp(fresh,smoothstep(.35,.40,t))
 		hand.rotation = carry
 	elif t<mag_push:
@@ -94,7 +95,7 @@ static func sweep(rig: Dictionary,t: float) -> void:
 		var contact: Vector3 = rig["contact"]
 		# Link the hand to the animated part. For the rifle the hand circles
 		# the rotating handle before drawing the bolt and pushing it home.
-		var relative := contact-Vector3(rig["action_home"])
+		var relative := (contact-Vector3(rig["action_home"]))/fit
 		if role==3:
 			var unlock := window(t,.717,.797,.902,.983)
 			var stroke := window(t,.775,.829,.872,.938)

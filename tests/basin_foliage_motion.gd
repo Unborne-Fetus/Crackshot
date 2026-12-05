@@ -142,6 +142,17 @@ func _run() -> void:
 			check(uv2.size()==unit_verts.size(),"actual mesh mask remains in one surface")
 			if canopy:
 				var kind:=Flora.LARGE_NAMES.map(func(n):return n.replace(" ","")).find(item.name)
+				var uv: PackedVector2Array=mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV]
+				var bark := mesh.surface_get_material(0) as ShaderMaterial
+				var tile: Texture2D=bark.get_shader_parameter(&"bark_relief")
+				check(tile!=null and tile.get_width()==512 and tile.get_height()==512 and tile.get_image().has_mipmaps(),
+					"actual canopy material uses the compact mipmapped relief tile")
+				var bark_vertices := 0
+				for k in uv.size():
+					if uv[k].x>=0.0:
+						bark_vertices+=1
+						check(k<216 and is_zero_approx(uv2[k].x),"relief reserved for rigid trunk sidewalls")
+				check(bark_vertices==216,"all and only the wrapped trunk walls have bark UVs")
 				var proxy: PackedVector3Array=world._flora_species.trunks[kind]
 				check(proxy.size()==288,"closed unmodified canopy collision proxy triangle count")
 				var max_trunk_gap := 0.

@@ -4,6 +4,14 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 131 (v0.131.0)
+
+- Meridian's actual Basin ridges load earlier through the Atrium windows. A localized bounce softens the hard North Ramp color transition without changing its nighttime palette. The Skyway has a continuous enclosed shell and supports anchored to the floating station. The entrance façade has deeper framing, vents, and ribs.
+- Canopy trunks use the approved bark with real bark grain and fissures. Existing foliage movement and collisions stay intact.
+- The pistol and its dual version are visually smaller in first person, with the original hands, grip and handling. The Workshop motorcycle no longer shows rider hands. Both Gridline tanks reveal the coolant more clearly while retaining the white opal sheen.
+- Hold E (or Tools on touch) to select Radio, then tap to listen. All 22 Vector Velocity recordings use the same versions as that game. Each track loads on demand over the internet; radio is off by default and does not add music downloads to startup.
+- Distant terrain streaming runs at most once per rendered frame even during physics catch-up. Immediate footing and collision stay responsive. This fixes a measured burst of scenery work, not a verified fix for every Windows freeze.
+
 ## Field Test 130 (v0.130.0)
 
 - Pausing freezes the visible sky, wind and wave-driven plant motion. Resuming continues from the same frame.

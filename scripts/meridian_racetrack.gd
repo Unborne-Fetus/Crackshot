@@ -32,6 +32,7 @@ const WINDOW_HEAD := 7.08
 const HANGAR_HALF := Vector2(122.0,78.0)
 const HANGAR_BASE := 29.0
 const HANGAR_CROWN := 54.6
+const HANGAR_RIDGE := 57.25
 
 var dummies: Array[CharacterBody3D] = []
 var can_reactivate: Callable
@@ -250,9 +251,9 @@ func _enclose_flight_deck() -> void:
 	_mesh(lamps,"FlightDeckCeilingGuide",_signal)
 
 func _build_hangar_surround() -> void:
-	# The outer hangar gives the whole ring the same rectangular language as
-	# the Atrium. It is a rain-screen, not a second collision shell/loading zone.
-	# An open center court and clerestory keep the interior track views.
+	# The ring's original glazed run stays unchanged inside a sealed
+	# outer hull. Its only bottom opening is occupied by the service shaft.
+	# Façade and roof use single shared batches, not per-bay lights or bodies.
 	var perimeter := [
 		Vector2(-HANGAR_HALF.x,-HANGAR_HALF.y),Vector2(HANGAR_HALF.x,-HANGAR_HALF.y),
 		Vector2(HANGAR_HALF.x,HANGAR_HALF.y),Vector2(-HANGAR_HALF.x,HANGAR_HALF.y)
@@ -260,6 +261,7 @@ func _build_hangar_surround() -> void:
 	var structure: Array[Transform3D] = []
 	var fascia: Array[Transform3D] = []
 	var glazing := _batch_surface()
+	var skin := _batch_surface()
 	for i in perimeter.size():
 		var a: Vector2 = perimeter[i]
 		var b: Vector2 = perimeter[(i+1)%perimeter.size()]
@@ -271,15 +273,19 @@ func _build_hangar_surround() -> void:
 			_strut(structure,from+Vector3.UP*height,to+Vector3.UP*height,1.12,1.05)
 		_strut(fascia,from+Vector3.UP*32.1,to+Vector3.UP*32.1,3.03,.74)
 		_strut(fascia,from+Vector3.UP*50.9,to+Vector3.UP*50.9,1.95,.74)
+		# Spandrels overlap the glazing continuously behind the standing
+		# mullions; keep the same tinted glass without open perimeter slots.
+		_wall_strip(skin,from,to,HANGAR_BASE,34.08)
+		_wall_strip(skin,from,to,49.86,HANGAR_CROWN)
+		_wall_strip(glazing,from,to,33.97,49.94)
+		_strut(fascia,from+Vector3.UP*39.14,to+Vector3.UP*39.14,.22,.92)
 		for j in panels:
 			var left := from.lerp(to,float(j)/panels)
-			var right := from.lerp(to,float(j+1)/panels)
 			_strut(structure,left+Vector3.UP*HANGAR_BASE,left+Vector3.UP*HANGAR_CROWN,
 				1.32 if j==0 else .65,1.32 if j==0 else .74)
-			# Small clear gaps keep adjacent glass panels from overlapping.
-			left += arc*.34
-			right -= arc*.34
-			_wall_strip(glazing,left,right,34.0,49.92)
+			if j%2==0:
+				var accent := left+arc*.64-Vector3.UP.cross(arc)*.19
+				_strut(fascia,accent+Vector3.UP*29.83,accent+Vector3.UP*32.68,.26,1.02)
 		# Mid-span outrigger finishes tie the shape into real path beneath
 		# the four cardinal track edges. These never cross the race surface.
 		var middle := from.lerp(to,.5)
@@ -292,7 +298,95 @@ func _build_hangar_surround() -> void:
 				road+arc*s*3.0+inward*.55,.89,1.08)
 	_batch_boxes("SkywayHangarSteel",Vector3.ONE,_hull,structure)
 	_batch_boxes("SkywayHangarFascia",Vector3.ONE,_deck_panel,fascia)
-	_mesh(glazing,"SkywayHangarGlazing",_deck_glass)
+	_mesh(glazing,"SkywayHangarGlazing",_deck_glass,true)
+	_mesh(skin,"SkywayHangarSpandrels",_deck_panel,true)
+	_build_hangar_caps()
+
+func _hangar_roof_point(x: float,z: float) -> Vector3:
+	return Vector3(x,lerpf(HANGAR_RIDGE,HANGAR_CROWN,absf(z)/HANGAR_HALF.y),z)
+
+func _build_hangar_caps() -> void:
+	var roof := _batch_surface()
+	var floor_skin := _batch_surface()
+	var floor_spines: Array[Transform3D] = []
+	var armor_cassettes: Array[Transform3D] = []
+	var maintenance_marks: Array[Transform3D] = []
+	var hx := HANGAR_HALF.x
+	var hz := HANGAR_HALF.y
+	for side: float in [-1.0,1.0]:
+		_quad(roof,_hangar_roof_point(-hx,0),_hangar_roof_point(hx,0),
+			_hangar_roof_point(hx,side*hz),_hangar_roof_point(-hx,side*hz))
+		# The vertical end gable closes the entire ridge above the side wall.
+		var edge := side*hx
+		roof.add_vertex(Vector3(edge,HANGAR_CROWN,-hz))
+		roof.add_vertex(Vector3(edge,HANGAR_RIDGE,0))
+		roof.add_vertex(Vector3(edge,HANGAR_CROWN,hz))
+	# A fitted service opening follows the actual elevator XY across the
+	# shell. No collision face may be added across the moving car's sweep.
+	var x0 := LOWER.x-SHAFT_CLEARANCE
+	var x1 := LOWER.x+SHAFT_CLEARANCE
+	var z0 := LOWER.z-SHAFT_CLEARANCE
+	var z1 := ATRIUM_PORTAL_Z+.10
+	var patches := [
+		Rect2(-hx,-hz,hx+x0,hz*2.0),Rect2(x1,-hz,hx-x1,hz*2.0),
+		Rect2(x0,-hz,x1-x0,hz+z0),Rect2(x0,z1,x1-x0,hz-z1),
+	]
+	for patch: Rect2 in patches:
+		var start := patch.position
+		var end := patch.end
+		_quad(floor_skin,Vector3(start.x,HANGAR_BASE,start.y),Vector3(end.x,HANGAR_BASE,start.y),
+			Vector3(end.x,HANGAR_BASE,end.y),Vector3(start.x,HANGAR_BASE,end.y))
+	for x: float in [-108.0,-81.0,-54.0,-27.0,0.0,27.0,54.0,81.0,108.0]:
+		_strut(floor_spines,Vector3(x,HANGAR_BASE-.23,-hz),Vector3(x,HANGAR_BASE-.23,hz),.68,.67)
+	for z: float in [-77.8,77.8]:
+		_strut(floor_spines,Vector3(-hx,HANGAR_BASE-.14,z),Vector3(hx,HANGAR_BASE-.14,z),1.2,1.24)
+	# Recessed belly cassettes and sightline markers articulate the broad
+	# overhead surface, without scattering separate props or light nodes.
+	for x: float in [-94.5,-67.5,-40.5,-13.5,13.5,40.5,67.5,94.5]:
+		for z: float in [-57.0,-19.0,19.0,57.0]:
+			if absf(x-LOWER.x)<17.0 and z==-19.0:
+				continue # Remain clear of the existing service-core hatch.
+			var cassette := Vector3(x,HANGAR_BASE-.095,z)
+			armor_cassettes.append(Transform3D(Basis.IDENTITY,cassette))
+			for end: float in [-1.0,1.0]:
+				var seam := cassette+Vector3(end*10.36,-.095,0)
+				_strut(floor_spines,seam+Vector3.FORWARD*15.6,seam+Vector3.BACK*15.6,.29,.18)
+			if z>0 and absf(x)<60.0:
+				for end: float in [-1.0,1.0]:
+					maintenance_marks.append(Transform3D(Basis.IDENTITY,cassette+Vector3(end*8.30,-.10,-14.60)))
+	_mesh(roof,"SkywayHangarRoof",_deck_panel,true)
+	_mesh(floor_skin,"SkywayHangarUnderdeck",_deck_panel,true)
+	_batch_boxes("SkywayHangarFloorStringers",Vector3.ONE,_hull,floor_spines)
+	var armor := StandardMaterial3D.new()
+	_finish(armor,Color("#53687a"),.57,.43)
+	_batch_boxes("SkywayHangarBellyCassettes",Vector3(23.1,.17,34.4),armor,armor_cassettes)
+	_batch_boxes("SkywayHangarInspectionMarks",Vector3(1.93,.05,.18),_signal,maintenance_marks)
+
+func anchor_hangar_to_atrium(roof_deck_y: float) -> void:
+	# Real load paths, from recessed steel roots on the existing airframe
+	# into the floor stringers along the front and rear of the hangar.
+	var chords: Array[Transform3D] = []
+	var brackets: Array[Transform3D] = []
+	var bearings := PackedVector3Array()
+	for fore: float in [-1.0,1.0]:
+		for side: float in [-1.0,1.0]:
+			var foot := Vector3(side*20.0,roof_deck_y-.25,fore*16.6)
+			bearings.append(foot)
+			var elbow := Vector3(side*25.4,24.0,fore*31.4)
+			var tip := Vector3(side*27.0,HANGAR_BASE+.15,fore*67.8)
+			var inside := Vector3(side*27.0,HANGAR_BASE+.17,fore*42.0)
+			_strut(chords,foot,elbow,2.42,2.02)
+			_strut(chords,elbow,tip,2.04,1.68)
+			_strut(chords,foot,inside,1.57,1.32)
+			_strut(brackets,foot+Vector3.DOWN*.19,foot+Vector3.UP*.66,4.22,4.54)
+			_strut(brackets,tip+Vector3.DOWN*.52,tip+Vector3.UP*.16,3.88,5.38)
+			_strut(brackets,inside+Vector3.DOWN*.54,inside+Vector3.UP*.12,2.86,4.37)
+			for f: float in [.24,.50,.76]:
+				var along := elbow.lerp(tip,f)
+				_strut(brackets,along+Vector3.DOWN*.27,along+Vector3.UP*.27,2.23,1.19)
+	_batch_boxes("SkywayAtriumLoadChords",Vector3.ONE,_hull,chords)
+	get_node("SkywayAtriumLoadChords").set_meta(&"roof_bearings",bearings)
+	_batch_boxes("SkywayAtriumRootShoes",Vector3.ONE,_deck_panel,brackets)
 
 
 func _box(parent: Node3D, title: String, at: Vector3, size: Vector3, material: Material, solid: bool = false) -> void:

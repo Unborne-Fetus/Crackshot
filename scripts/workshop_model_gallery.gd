@@ -268,15 +268,13 @@ func _build_asset(target: Node3D, source: StringName, variant: int) -> void:
 				glove.show()
 		&"bike":
 			var model := Bike.new()
+			# Build the same model without a rider, rider fragments, or
+			# active cockpit systems; hiding old part names missed the
+			# newer continuous first-person sleeves.
+			model.parked_display = true
 			model.process_mode = Node.PROCESS_MODE_DISABLED
 			target.add_child(model)
 			model.show()
-			var rider := model.find_child("SeatedRider",true,false) as Node3D
-			if rider!=null:
-				rider.hide()
-			for hand_name: String in ["LeftGripContact","RightGripContact","RiderForearmContact","RiderUpperArmContact"]:
-				for hand: Node in model.find_children(hand_name,"Node3D",true,false):
-					(hand as Node3D).hide()
 		&"polisher":
 			target.add_child(Polisher.new())
 		&"dummy", &"remnant", &"commander":
