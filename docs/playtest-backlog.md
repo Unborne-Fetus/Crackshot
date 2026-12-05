@@ -58,3 +58,9 @@ Inbox synthetic receipt, duplicate, permissions and readback verification passed
 ### Field Test 159 — remaining queue recovery
 
 User confirms queue decreased from 14 to 6 after 158. Live inbox accepts reports and synthetic receipt checks pass; PC bridge unavailable, so exact remaining failure causes cannot be inspected. Added live list refresh, individual delivery status, receipt-confirmed local removal retries, and local byte-exact recovery archive. No claim that six clips have been delivered; request archive/status if still stuck.
+
+### Field Test 160 — recovered archive and delivery hypothesis
+
+15 archived files, all checksums match; seven marked notes, five HTTP 400 statuses. Rejected lengths: 188, 223, 188, 161, 212. 29 sampled accepted marked notes had 4–146 characters. 205-character v157 note was waiting, not a proven rejection. Likely mismatch with 480-character client limit; exact server schema unavailable. New paired editor limit 160; local-only limit unchanged. Existing files untouched, per-clip diagnostic flags suspected note length. No claim the old clips were uploaded.
+
+Recovered radio, hub-polisher default gear, ongoing polishing and start/stop requests implemented in 160. Update request addressed with explicit install-and-reopen and pre-relaunch save, not hot-swapping a running executable. Hub/exterior visual lighting transition remains open; remaining recovered presentation requests and v147+ inbox audit remain outstanding. No raw reports or pairing data committed. Windows 159 passed; Web 159 was running before this commit. Runtime verification pending.

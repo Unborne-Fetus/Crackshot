@@ -153,6 +153,14 @@ func _run() -> void:
 	for i in range(8):
 		game._tick_hub_polisher(.25,true)
 	assert(game._surface_age.hub_checkpoint()==0 and game._surface_age.checkpoint()>=1418)
+	assert(game.arsenal.input_suspended and game._polisher.visible and game._polish_finished,"completed tools keep moving while held")
+	for i in 8:
+		game._tick_hub_polisher(.25,true)
+	assert(game._polisher.visible and game._surface_age.hub_checkpoint()==0,"cleaning continues without repeatedly resetting the checkpoint")
+	event.pressed=false
+	game._input(event)
+	game._tick_hub_polisher(.25,true)
+	event.pressed=true
 	assert(not game.arsenal.input_suspended and game.arsenal.slot==0)
 	var checkpoint := Save.read(SavePath)
 	assert(checkpoint.surface_age_seconds>=1418 and checkpoint.surface_hub_age_seconds==0)

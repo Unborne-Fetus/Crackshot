@@ -31,6 +31,7 @@ var _patch: Dictionary = {}
 var _using_patch := false
 var _previous_stage: Dictionary = {}
 var _close_after_verify := false
+var before_relaunch: Callable
 
 func bind_button(button: Button,current_version: String) -> void:
 	_button = button
@@ -82,6 +83,9 @@ func _press() -> void:
 			_request.cancel_request()
 			_fail("DOWNLOAD CANCELED / RETRY")
 		State.READY:
+			if before_relaunch.is_valid() and not before_relaunch.call():
+				_status("RETURN TO HUB / SAVE FIRST")
+				return
 			_apply(true)
 
 func _on_close_requested() -> void:
@@ -209,7 +213,7 @@ func _mark_staged() -> void:
 
 func _show_staged() -> void:
 	_state = State.READY
-	_status("RESTART TO UPDATE · v"+str(_offer.version))
+	_status("INSTALL & REOPEN · v"+str(_offer.version))
 	get_tree().auto_accept_quit = false
 
 func _complete(result: int,code: int,headers: PackedStringArray,body: PackedByteArray) -> void:

@@ -4,6 +4,14 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 160 (v0.160.0)
+
+- Recovered report batch: choosing a different utility in the radio's own wheel stops the station; independent gear and weapon wheels retain playback.
+- Select the Hub Polisher automatically when entering Meridian's atrium/ramp and restore the previous gear when leaving, preserving the saved outdoor choice during the visit.
+- Continue polishing while held after completion, save the completed pass once, and ease tools in and out.
+- Clarify the existing one-click Windows install-and-reopen workflow and save the campaign/seal pending playtest recording before user-requested relaunch.
+- Investigated HTTP 400 failures: all five rejected reports in the supplied recovery archive have 161–223-character descriptions; 29 accepted samples have 4–146 characters. Apply a provisional 160-character limit to new paired notes, retain 480 for local-only notes, and identify older long-note rejections without rewriting or deleting files. Server limit not yet confirmed.
+
 ## Field Test 159 (v0.159.0)
 
 - Live-refresh the queue list as clips are delivered; display individual HTTP, transport, local file and verified receipt status.

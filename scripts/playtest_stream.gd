@@ -8,6 +8,8 @@ const MAX_FRAME_BYTES := 36000
 const MAX_FRAMES := 6
 const MAX_MARKER_FRAMES := 3
 const MAX_CHUNK_BYTES := 512 * 1024
+# Conservative client limit inferred from accepted/rejected reports, not a confirmed server contract.
+const ONLINE_NOTE_LIMIT := 160
 const MAX_SPOOL_BYTES := 150 * 1024 * 1024
 const MAX_SPOOL_FILES := 300
 const RESPONSE_LIMIT := 4096
@@ -236,6 +238,9 @@ func hold_marker_draft(value: bool) -> void:
 	_marker_draft = value
 
 func describe_important(ms: int, description: String) -> bool:
+	# UI enforces the paired limit before submission; never silently shorten an existing clip.
+	if not _endpoint.is_empty() and description.length()>ONLINE_NOTE_LIMIT:
+		return false
 	return _report.describe_important(ms,description)
 
 func tick(actor: CharacterBody3D, zone: String, ms: int, fps: int, viewport: Viewport) -> void:
@@ -821,6 +826,14 @@ static func valid_receipt(code: int, body: PackedByteArray, id: String, digest: 
 	var receipt: Variant = JSON.parse_string(body.get_string_from_utf8())
 	return receipt is Dictionary and receipt.get("id","")==id and receipt.get("sha256","")==digest
 
+static func longest_description(doc: Variant) -> int:
+	var longest := 0
+	if doc is Dictionary and doc.get("important_notes",[]) is Array:
+		for note in doc.get("important_notes",[]):
+			if note is Dictionary and note.get("description") is String:
+				longest=maxi(longest,note.description.length())
+	return longest
+
 func _finish_request(result: int, code: int, headers: PackedStringArray, body: PackedByteArray) -> void:
 	if _inflight_path.is_empty():
 		return
@@ -853,6 +866,12 @@ func _finish_request(result: int, code: int, headers: PackedStringArray, body: P
 		_clip_status[name]="Verified receipt; local removal pending."
 	elif result==HTTPRequest.RESULT_SUCCESS:
 		_clip_status[name]="HTTP %d; no verified receipt. Original kept." % code
+		if code==400 and dir!=null and _owned(name) and not dir.is_link(name):
+			var file := FileAccess.open(path,FileAccess.READ)
+			if file!=null and file.get_length()<=MAX_CHUNK_BYTES:
+				var longest := longest_description(JSON.parse_string(file.get_as_text()))
+				if longest>ONLINE_NOTE_LIMIT:
+					_clip_status[name]="HTTP 400; %d-character note exceeds provisional 160-character limit. Original kept; export for review." % longest
 		if code in [401,403]:
 			reason = DeliveryWait.PAIRING
 		elif code>=200 and code<300:

@@ -168,15 +168,18 @@ func _run() -> void:
 	game._update_utility_hold(game._utility_down_at+game.WHEEL_HOLD_MS+2)
 	key(game, KEY_RIGHT)
 	key(game, KEY_E, false)
+	check(not radio.tuned and not radio.is_audible() and game._utility_selected==Utility.BINOCULARS
+		and not game.radio_status_label.visible,"selecting another utility from the same wheel stops the radio")
 	var song_before: AudioStream = radio.stream
-	check(radio.tuned and radio.is_audible() and game._utility_selected==Utility.BINOCULARS
-		and game.radio_status_label.visible,"selecting binoculars keeps the radio and the track label active")
 	key(game, KEY_E)
 	key(game, KEY_E, false)
-	check(game._binoculars_active and radio.stream==song_before and radio.is_audible(),
-		"using binoculars does not stop or reload the station")
+	check(game._binoculars_active and not radio.tuned,"binoculars do not restart the station")
 	key(game, KEY_E)
 	key(game, KEY_E, false)
+	game._utility_selected=Utility.RADIO
+	radio.toggle_station()
+	await frames(2)
+	song_before=radio.stream
 	game.commander_rewards = {&"grapple":true}
 	game._begin_gear_press(100)
 	game._update_gear_hold(350)
@@ -188,7 +191,7 @@ func _run() -> void:
 	next_song = radio._track_bag.back()
 	key(game, KEY_J)
 	await frames(2)
-	check(radio.track_index==next_song and radio.is_audible(),"J still works while another utility is equipped")
+	check(radio.track_index==next_song and radio.is_audible(),"J still works after a reward gear change")
 	song_before = radio.stream
 	var base_pitch := radio.pitch_scale
 	var base_time := Engine.time_scale

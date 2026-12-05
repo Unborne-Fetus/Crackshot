@@ -50,6 +50,10 @@ var _polish_held := false
 var _polish_elapsed := 0.0
 var _polish_complete_until := 0
 var _polish_contact_ready := false
+var _polish_finished := false
+var _polish_retract := 0.0
+var _hub_gear_override := false
+var _hub_previous_gear: StringName = &""
 var _surface_workshop: Node3D
 var _workshop_button: Button
 var _workshop_models_button: Button
@@ -406,13 +410,27 @@ func _sync_zone() -> void:
 	arena.update_carrier_shadow_receiver(at)
 	if next_zone == current_range:
 		return
+	var previous_zone := current_range
 	current_range = next_zone
+	_sync_hub_gear(previous_zone,next_zone)
 	var outside := current_range in [ARENA.RangeId.ATRIUM,ARENA.RangeId.EXTERIOR,ARENA.RangeId.WORLD,ARENA.RangeId.RACETRACK]
 	_apply_camera_graphics()
 	# Better depth precision at long optical ranges; preserve close indoor
 	# clearance for the first-person weapon and hands.
 	player.camera.near = OUTDOOR_CAMERA_NEAR if outside else INDOOR_CAMERA_NEAR
 	_update_score()
+
+func _sync_hub_gear(previous: int,next: int) -> void:
+	var in_hub := next in [ARENA.RangeId.ATRIUM,ARENA.RangeId.EXTERIOR]
+	var was_hub := previous in [ARENA.RangeId.ATRIUM,ARENA.RangeId.EXTERIOR]
+	if in_hub and not was_hub and not player.motorcycle_active and not _hub_gear_override:
+		_hub_previous_gear=reward_mode
+		_hub_gear_override=true
+		_select_reward(&"")
+	elif not in_hub and _hub_gear_override:
+		_end_hub_polish()
+		_hub_gear_override=false
+		_select_reward(_hub_previous_gear)
 
 func _tick_training_room_exits(delta: float) -> void:
 	if not playing or not capture_confirmed or dead or atlas.visible or wheel_open or gear_wheel.visible or _lift_in_transit() or arsenal.is_melee_active():
@@ -483,7 +501,10 @@ func _load_rewards() -> void:
 		arena.open_world.base.set_earned_gear_on_display(commander_rewards)
 	var last := StringName(settings.get_value("loadout","reward",""))
 	if last in SELECTABLE_REWARDS and commander_rewards.has(last):
-		_select_reward(last)
+		if _hub_gear_override:
+			_hub_previous_gear=last
+		else:
+			_select_reward(last)
 	if legacy or recovered:
 		_save_rewards()
 
@@ -492,7 +513,7 @@ func _save_rewards() -> void:
 	settings.set_value("meta","layout",REWARD_LAYOUT)
 	for id: StringName in commander_rewards:
 		settings.set_value("unlock",String(id),true)
-	settings.set_value("loadout","reward",String(reward_mode))
+	settings.set_value("loadout","reward",String(_hub_previous_gear if _hub_gear_override else reward_mode))
 	if settings.save(reward_save_path)==OK:
 		_flush_web_save()
 
@@ -503,7 +524,10 @@ func _commander_reward(title: String,id: StringName) -> void:
 	if is_instance_valid(arena.open_world.base):
 		arena.open_world.base.set_earned_gear_on_display(commander_rewards)
 	if first and id in SELECTABLE_REWARDS:
-		_select_reward(id)
+		if _hub_gear_override:
+			_hub_previous_gear=id
+		else:
+			_select_reward(id)
 	_save_rewards()
 	_world_message = ("UNLOCKED: " if first else "COMMANDER DOWN / ")+title.to_upper()
 	_world_message_time = 5.0
@@ -529,6 +553,8 @@ func _gear_name(id: StringName) -> String:
 func _equip_gear(id: StringName) -> void:
 	if id==reward_mode:
 		return
+	if _hub_gear_override and id!=&"":
+		_hub_gear_override=false
 	_select_reward(id)
 	_save_rewards()
 	_world_message = "EQUIPPED: "+_gear_name(id).to_upper()
@@ -1090,6 +1116,8 @@ func _close_utility(equip: bool) -> void:
 		return
 	if equip and _can_use_utility():
 		if _utility_selected!=utility_wheel.selection:
+			if _utility_selected==Utility.RADIO:
+				_utility_radio.stop_station()
 			_utility_light.hide()
 		_utility_selected = utility_wheel.selection
 		_update_utility_label()
@@ -1592,8 +1620,15 @@ func _tick_hub_polisher(delta: float, controls_active: bool) -> void:
 	if not controls_active or not player.active:
 		_polish_held = false
 	if not _polish_held:
+		if controls_active and player.active and is_instance_valid(_polisher) and _polisher.visible and _can_polish_hub():
+			_polish_retract += minf(delta,.25)
+			if _polish_retract<.18:
+				_polisher.retract_tools(delta)
+				_surface_age.preview_hub_polish(0.0)
+				return
 		_end_hub_polish()
 		return
+	_polish_retract=0.0
 	# Holding the tool against a wall or window now requests a short,
 	# collision-resolved walk instead of stretching the cosmetic arms.
 	# Manual movement, a jump, or release can always override the assist.
@@ -1631,12 +1666,14 @@ func _tick_hub_polisher(delta: float, controls_active: bool) -> void:
 	if not right.is_finite():
 		right = player.global_position+Vector3.UP*.99+cam.global_basis.x*.28
 	_polisher.animate_contact(_polish_elapsed,contacts[0].position,contacts[0].normal,
-		contacts[1].position,contacts[1].normal,cam,left,right)
+		contacts[1].position,contacts[1].normal,cam,left,right,smoothstep(0.0,.18,_polish_elapsed))
+	if _polish_finished:
+		return
 	_surface_age.preview_hub_polish(clampf(_polish_elapsed/POLISH_DWELL,0.0,1.0))
 	if _polish_elapsed < POLISH_DWELL:
 		return
 	_surface_age.polish_hub()
-	_end_hub_polish()
+	_polish_finished = true
 	_polish_complete_until = Time.get_ticks_msec()+2400
 	_save_campaign(false)
 
@@ -1648,6 +1685,8 @@ func _end_hub_polish(release_input: bool = true) -> void:
 		_polish_held = false
 	_polish_contact_ready = false
 	_polish_elapsed = 0.0
+	_polish_finished=false
+	_polish_retract=0.0
 	if is_instance_valid(_polisher):
 		_polisher.hide()
 	if is_instance_valid(arsenal):
@@ -1868,7 +1907,9 @@ func _update_atlas() -> void:
 	var destination: String = atlas.navigation_pin_title.to_upper() if show_pin else ""
 	var hint := ""
 	if not show_pin and hud_clear:
-		if Time.get_ticks_msec()<_polish_complete_until:
+		if _polish_finished and _polish_held:
+			hint = "HUB CLEAN · RELEASE TO PUT TOOLS AWAY"
+		elif Time.get_ticks_msec()<_polish_complete_until:
 			hint = "HUB FINISH RESTORED"
 		elif _polish_elapsed>0.0:
 			hint = "POLISHING MERIDIAN  %d%%" % mini(99,roundi(100.0*_polish_elapsed/POLISH_DWELL))
@@ -2982,6 +3023,9 @@ func _tick_playtest_marker_hold(now_ms: int = -1) -> void:
 	_playtest_marker_editor.show()
 	_playtest_marker_open_key_pending = true
 	_playtest_marker_text.clear()
+	var online: bool = is_instance_valid(_playtest_stream) and _playtest_stream.enabled and not _playtest_stream._endpoint.is_empty()
+	_playtest_marker_text.max_length = PLAYTEST_STREAM.ONLINE_NOTE_LIMIT if online else PLAYTEST_REPORT.IMPORTANT_DESCRIPTION_LIMIT
+	_playtest_marker_text.placeholder_text = "Online report · 160 characters max" if online else "Local report · 480 characters max"
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_playtest_marker_text.grab_focus()
 
@@ -3758,7 +3802,7 @@ func _build_ui() -> void:
 		var update_button := _menu_button(card,"CHECK FOR UPDATES",Vector2(258,311),Vector2(213,44),false)
 		var updates := WINDOWS_UPDATES.new()
 		add_child(updates)
-		var update_notice := _label(hud, "UPDATE READY   /   RESTART WHEN READY", 13, AQUA)
+		var update_notice := _label(hud, "UPDATE READY   /   INSTALL FROM PAUSE MENU", 13, AQUA)
 		update_notice.name = "WindowsUpdateNotice"
 		update_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		_dock(update_notice,Vector2(1,0),Vector2(-350,18),Vector2(332,28))
@@ -3768,6 +3812,14 @@ func _build_ui() -> void:
 				update_notice.show()
 				get_tree().create_timer(6.0,true,false,true).timeout.connect(update_notice.hide,CONNECT_ONE_SHOT)
 		)
+		updates.before_relaunch = func() -> bool:
+			if is_instance_valid(_surface_workshop) or _lift_in_transit():
+				return false
+			if started and not dead and not _save_campaign(false):
+				return false
+			if is_instance_valid(_playtest_stream) and _playtest_stream.enabled:
+				_playtest_stream.inactive()
+			return true
 		updates.bind_button(update_button,version)
 	else:
 		var compass := _label(card,"WEST: RANGES  /  EAST: TUTORIAL\nNORTH: EXIT",11,AQUA)
