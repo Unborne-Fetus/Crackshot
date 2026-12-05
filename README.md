@@ -4,6 +4,13 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 220 (v0.220.0)
+
+- Windows now has 160 square miles, with a continuous streamed frontier outside the original Basin. The Web map stays at 40 square miles. Original landmarks, tile coordinates, and saves remain in place. The new terrain beyond the old road network is mostly off-road.
+- Find the sparse friendly frontier on the Windows Atlas: Coppercross Relay, Lantern Rest, and Rainwell Cooperative. Stop at a settlement and use X to talk to its residents.
+- Arena commanders keep tracking players through cover but cannot shoot through it. Their marked intercepts anticipate repeated circles, so holding a constant orbit while firing the automatic is not reliable.
+- Nearby guards hear a running motorcycle, including at idle. Engine noise prompts investigation, not automatic visual detection.
+
 ## Field Test 219 (v0.219.0)
 
 - Stabilize the cosmetic rain streaks across camera-grid recentering and the animation clock wrap; fade the edges of the bounded volume. Add a real Compatibility rendering fixture to both release workflows, verifying visible streak motion, frozen report imagery, and indoor exclusion with saved screenshots. Runtime pending.

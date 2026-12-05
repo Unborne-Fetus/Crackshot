@@ -108,6 +108,7 @@ enum StealthMark { NONE, INVESTIGATING, BODY, SUSPICIOUS, SPOTTED }
 var stealth_icon: Control
 var _stealth_mark := StealthMark.NONE
 var _stealth_tick := 0.0
+var _motorcycle_noise_wait := 0.0
 var _boss_ink := Color.TRANSPARENT
 const WHEEL_ACCENT := [Color("#ffad66"), Color("#7de6df"), Color("#d2aaff"), Color("#92baff")]
 
@@ -140,6 +141,9 @@ var _training_exit_timers: Dictionary = {}
 var _world_score_tick := 0.0
 var _world_message := ""
 var _world_message_time := 0.0
+var _frontier_dialogue: Label
+var _frontier_dialogue_poll := 0.0
+var _frontier_dialogue_time := 0.0
 var _browser_timer := 0.0
 var _last_role_slot := -1
 var _role_tip_remaining := 0.0
@@ -970,6 +974,9 @@ func _input(event: InputEvent) -> void:
 			if current_range==ARENA.RangeId.WORLD and _use_command_lift():
 				get_viewport().set_input_as_handled()
 				return
+			if _talk_to_frontier_citizen():
+				get_viewport().set_input_as_handled()
+				return
 			if current_range==ARENA.RangeId.WORLD and arena.open_world.try_survey(player.global_position):
 				_world_message = "DISPATCH RELAY ONLINE"
 				_world_message_time = 3.0
@@ -1325,6 +1332,54 @@ func _unhandled_input(event: InputEvent) -> void:
 			_pause(false)
 			get_viewport().set_input_as_handled()
 
+func _near_frontier_citizen() -> Node3D:
+	if current_range!=ARENA.RangeId.WORLD or not playing or not capture_confirmed or dead \
+			or player.motorcycle_active or atlas.visible or wheel_open or gear_wheel.visible or utility_wheel.visible \
+			or is_instance_valid(_surface_workshop) or (is_instance_valid(_playtest_marker_editor) and _playtest_marker_editor.visible):
+		return null
+	var best := 4.0*4.0
+	var result: Node3D
+	for candidate: Node in get_tree().get_nodes_in_group(&"friendly_frontier_citizen"):
+		var citizen := candidate as Node3D
+		if not is_instance_valid(citizen) or citizen.is_queued_for_deletion() or not citizen.is_visible_in_tree():
+			continue
+		var distance := citizen.global_position.distance_squared_to(player.global_position)
+		if distance<=best:
+			best = distance
+			result = citizen
+	return result
+
+func _talk_to_frontier_citizen() -> bool:
+	var citizen := _near_frontier_citizen()
+	if not is_instance_valid(citizen):
+		return false
+	var line := String(citizen.get_meta(&"frontier_dialogue",""))
+	if line.is_empty():
+		return false
+	_frontier_dialogue_time = 6.0
+	_frontier_dialogue.text = "%s\n%s"%[str(citizen.get_meta(&"frontier_speaker","FRONTIER CITIZEN")),line]
+	_frontier_dialogue.show()
+	return true
+
+func _tick_frontier_dialogue(delta: float) -> void:
+	if not is_instance_valid(_frontier_dialogue):
+		return
+	if not playing or not capture_confirmed or dead or atlas.visible or player.motorcycle_active or current_range!=ARENA.RangeId.WORLD:
+		_frontier_dialogue_time = 0.0
+		_frontier_dialogue.hide()
+		return
+	if _frontier_dialogue_time>0.0:
+		_frontier_dialogue_time = maxf(0.0,_frontier_dialogue_time-delta)
+		return
+	_frontier_dialogue_poll -= delta
+	if _frontier_dialogue_poll>0.0:
+		return
+	_frontier_dialogue_poll = .18
+	var citizen := _near_frontier_citizen()
+	_frontier_dialogue.visible = is_instance_valid(citizen)
+	if _frontier_dialogue.visible:
+		_frontier_dialogue.text = "%s  /  TALK TO %s"%["USE" if touch_mode else "X",str(citizen.get_meta(&"frontier_speaker","FRONTIER CITIZEN"))]
+
 func _stealth_squad() -> StringName:
 	match current_range:
 		ARENA.RangeId.ROBOTS: return &"foundry"
@@ -1365,9 +1420,17 @@ func _update_stealth(delta: float) -> void:
 	if not playing or dead or atlas.visible or wheel_open or gear_wheel.visible or squad==&"":
 		_set_stealth_mark(StealthMark.NONE)
 		_stealth_tick = 0.0
+		_motorcycle_noise_wait = 0.0
 		return
 	# Keep the alert just below an active commander header, never on top of it.
 	stealth_icon.position.y = 89.0 if boss_panel.visible else 14.0
+	if player.motorcycle_active and player.active and capture_confirmed and squad==&"wild":
+		_motorcycle_noise_wait -= delta
+		if _motorcycle_noise_wait<=0.0:
+			_motorcycle_noise_wait = 1.10
+			AWARENESS.report_motorcycle(player,player.motorcycle_speed(),player.is_motorcycle_boosting(),squad)
+	else:
+		_motorcycle_noise_wait = 0.0
 	_stealth_tick -= delta
 	if _stealth_tick>0.0:
 		return
@@ -1432,6 +1495,7 @@ func _draw_stealth_icon() -> void:
 func _process(delta: float) -> void:
 	if not is_instance_valid(arsenal):
 		return
+	_tick_frontier_dialogue(delta)
 	if is_instance_valid(_utility_radio):
 		_utility_radio.set_suspended(not playing or not capture_confirmed or dead or atlas.travel_loading or _bunk_rest_elapsed>=0.0 or (_playtest_marker_editor and _playtest_marker_editor.visible))
 	if is_instance_valid(_basin_weather):
@@ -2330,7 +2394,8 @@ func _update_score() -> void:
 		var site_name: String = arena.open_world.current_site_title()
 		var relay: String = arena.open_world.survey_at(player.global_position)
 		var command: String = arena.open_world.command_lift_prompt(player.global_position)
-		var status := threats if not nearby_bots.is_empty() and site_name != "MERIDIAN EXCHANGE" else "40 SQ MI"
+		var displayed_area: int = int(arena.open_world.map_area_sq_miles()) if arena.open_world.has_method(&"map_area_sq_miles") else 40
+		var status := threats if not nearby_bots.is_empty() and site_name != "MERIDIAN EXCHANGE" else "%d SQ MI"%displayed_area
 		if not relay.is_empty():
 			status = relay
 		if command.is_empty() and not player.is_ladder_climbing and waypoint_towers.command_lift_id(player.global_position)!=&"":
@@ -3848,6 +3913,15 @@ func _build_ui() -> void:
 	score_label = _label(score, "", 12, AQUA)
 	_place(score_label, Vector2(12, 5), Vector2(228, 38))
 
+	_frontier_dialogue = _label(hud,"",15,AQUA)
+	_frontier_dialogue.name = "FrontierDialogue"
+	_frontier_dialogue.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_frontier_dialogue.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_frontier_dialogue.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_frontier_dialogue.add_theme_color_override("font_outline_color",Color("#12212d"))
+	_frontier_dialogue.add_theme_constant_override("outline_size",5)
+	_dock(_frontier_dialogue,Vector2(.5,1),Vector2(-240,-166),Vector2(480,82))
+	_frontier_dialogue.hide()
 	var bottom := Panel.new()
 	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bottom.add_theme_stylebox_override("panel", _style(Color("#0e1a26e0"), Color("#294856")))

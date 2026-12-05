@@ -110,6 +110,11 @@ func _ui_scale() -> float:
 	return clampf(size.x/410.0,1.0,3.0) if size.y>size.x else 1.0
 
 
+func _map_bounds() -> Rect2:
+	if is_instance_valid(terrain) and terrain.has_method(&"map_bounds"):
+		return terrain.map_bounds()
+	return Rect2(-World.HALF,0,World.SIDE_METERS,World.SIDE_METERS)
+
 func _map_rect() -> Rect2:
 	var s := _ui_scale()
 	var side := maxf(0.0,minf(size.y-150.0*s,minf(size.x-42.0*s,575.0*s)))
@@ -118,7 +123,7 @@ func _map_rect() -> Rect2:
 
 func _waypoint_screen(point: Dictionary,map: Rect2) -> Vector2:
 	var at: Vector2 = point["map"]
-	return _screen(at.clamp(Vector2(-World.HALF,0),Vector2(World.HALF,World.SIDE_METERS)),map)
+	return _screen(at.clamp(_map_bounds().position,_map_bounds().end),map)
 
 
 func _waypoint_at(position_in_overlay: Vector2) -> int:
@@ -162,7 +167,8 @@ func _pointer_target(pointer: Vector2) -> Vector2i:
 
 func _map_point(screen_position: Vector2, map: Rect2) -> Vector2:
 	var uv := (screen_position-map.position)/map.size
-	return Vector2(uv.x-0.5,1.0-uv.y)*World.SIDE_METERS
+	var bounds := _map_bounds()
+	return bounds.position+Vector2(uv.x,1.0-uv.y)*bounds.size
 
 
 func _pin_at(pointer: Vector2,waypoint := -1,site := -1) -> void:
@@ -182,7 +188,7 @@ func _pin_at(pointer: Vector2,waypoint := -1,site := -1) -> void:
 		if _site_has_boss(site):
 			destination = World.command_lift_map(site)
 			title += " / Boss Lift"
-	var clear_radius := 1.0 if not title.is_empty() else World.SIDE_METERS/map.size.x*8.0*_ui_scale()
+	var clear_radius := 1.0 if not title.is_empty() else _map_bounds().size.x/map.size.x*8.0*_ui_scale()
 	if navigation_pin.distance_to(destination)<clear_radius:
 		_clear_pin()
 		return
@@ -213,7 +219,8 @@ func restore_pin(record: Variant) -> void:
 	if not record is Dictionary or not record.get("map") is Vector2:
 		return
 	var at: Vector2 = record["map"]
-	if not at.is_finite() or absf(at.x)>World.SIDE_METERS*.5 or at.y<0.0 or at.y>World.SIDE_METERS:
+	var bounds := _map_bounds()
+	if not at.is_finite() or at!=at.clamp(bounds.position,bounds.end):
 		return
 	navigation_pin = at
 	var waypoint: Variant = record.get("waypoint")
@@ -344,9 +351,10 @@ func _process(_delta: float) -> void:
 	# neighbor exists so the tactile relief fills in progressively on Web.
 	if _row < MAP_SIZE:
 		var until := Time.get_ticks_usec()+MAP_SAMPLE_BUDGET_US
+		var bounds := _map_bounds()
 		for y in range(_row,mini(_row+6,MAP_SIZE)):
 			for x in MAP_SIZE:
-				var p := Vector2((float(x) / (MAP_SIZE - 1) - 0.5) * World.SIDE_METERS, (1.0 - float(y) / (MAP_SIZE - 1)) * World.SIDE_METERS)
+				var p := bounds.position+Vector2(float(x)/(MAP_SIZE-1),1.0-float(y)/(MAP_SIZE-1))*bounds.size
 				var pixel := y*MAP_SIZE+x
 				var h: float = terrain.height_at(p)
 				_elevation[pixel] = h
@@ -412,7 +420,9 @@ static func _survey_ink(h: float,biome: int,water: bool,north: float,south: floa
 	return ink
 
 func _screen(p: Vector2, map: Rect2) -> Vector2:
-	return map.position + Vector2(p.x / World.SIDE_METERS + 0.5, 1.0 - p.y / World.SIDE_METERS) * map.size
+	var bounds := _map_bounds()
+	var uv := (p-bounds.position)/bounds.size
+	return map.position+Vector2(uv.x,1.0-uv.y)*map.size
 
 func _screen_area(bounds: Rect2, map: Rect2) -> Rect2:
 	# The world map is north-up, so its Y axis reverses on screen.
@@ -490,7 +500,7 @@ func _label_obstacles(map: Rect2,player_at: Vector2,ui: float) -> Array[Rect2]:
 		blocked.append(Rect2(_screen(site[1],map)-Vector2.ONE*9.0*ui,Vector2.ONE*18.0*ui))
 	for point: Dictionary in _waypoints:
 		blocked.append(Rect2(_waypoint_screen(point,map)-Vector2.ONE*11.5*ui,Vector2.ONE*23.0*ui))
-	var player := player_at.clamp(Vector2(-World.HALF,0),Vector2(World.HALF,World.SIDE_METERS))
+	var player := player_at.clamp(_map_bounds().position,_map_bounds().end)
 	blocked.append(Rect2(_screen(player,map)-Vector2.ONE*11.0*ui,Vector2.ONE*22.0*ui))
 	if navigation_pin.is_finite():
 		var pin := _screen(navigation_pin,map)
@@ -498,7 +508,7 @@ func _label_obstacles(map: Rect2,player_at: Vector2,ui: float) -> Array[Rect2]:
 			else Rect2(pin+Vector2(-34,-17)*ui,Vector2(43,26)*ui))
 	# North indicator and imperial scale stay readable, including coastal labels.
 	blocked.append(Rect2(map.end.x-28.0*ui,map.position.y+8.0*ui,25.0*ui,23.0*ui))
-	var mile := map.size.x*1609.344/World.SIDE_METERS
+	var mile := map.size.x*1609.344/_map_bounds().size.x
 	blocked.append(Rect2(map.end.x-mile-16.0*ui,map.end.y-40.0*ui,mile+9.0*ui,31.0*ui))
 	return blocked
 
@@ -640,7 +650,7 @@ func _draw() -> void:
 	if fort>=0:
 		nearest = String(World.POIS[fort][0]).capitalize()+" / Fortress"
 		nearest_distance = player_at.distance_to(World.POIS[fort][1])
-	var at := _screen(player_at.clamp(Vector2(-World.HALF, 0), Vector2(World.HALF, World.SIDE_METERS)), map)
+	var at := _screen(player_at.clamp(_map_bounds().position,_map_bounds().end), map)
 	var forward := -actor.global_basis.z
 	var heading := Vector2(forward.x, forward.z).normalized()
 	draw_circle(at,8.3*ui,Color("#102027"),true,-1,true)
@@ -658,7 +668,7 @@ func _draw() -> void:
 		draw_string(font, legend + Vector2(81,0), "◆  Boss", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, BOSS_INK)
 		draw_string(font, legend + Vector2(146,0), "▲  Anomaly", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ANOMALY)
 	draw_string(font,map.position+Vector2(side-23.0*ui,26.0*ui),"N",HORIZONTAL_ALIGNMENT_LEFT,-1,near_size,INK)
-	var one_mile := side * 1609.344 / World.SIDE_METERS
+	var one_mile := side * 1609.344 / _map_bounds().size.x
 	var scale_at := Vector2(map.end.x-one_mile-12.0*ui,map.end.y-15.0*ui)
 	var scale_label := scale_at+Vector2(one_mile*.5-12.0*ui,-7.0*ui)
 	var scale_size := roundi(11*ui)
@@ -667,6 +677,13 @@ func _draw() -> void:
 	draw_string(font,scale_label,"1 MI",HORIZONTAL_ALIGNMENT_LEFT,-1,scale_size,INK)
 
 	_draw_waypoints(map,font,target)
+	if terrain.has_method(&"windows_expansion_enabled") and terrain.windows_expansion_enabled():
+		for site: Dictionary in preload("res://scripts/friendly_frontier.gd").sites():
+			var icon := _screen(site.position,map)
+			var tint := Color("#9bd7a5")
+			draw_circle(icon,6.0*_ui_scale(),Color("#263a33"))
+			draw_arc(icon,6.0*_ui_scale(),0.0,TAU,16,tint,1.5,true)
+			draw_string(font,icon+Vector2(9,-6)*_ui_scale(),site.name,HORIZONTAL_ALIGNMENT_LEFT,-1,roundi(13*_ui_scale()),tint)
 	if navigation_pin.is_finite():
 		var pin_at := _screen(navigation_pin,map)
 		draw_circle(pin_at,7.0*ui,Color("#131b29"),true,-1,true)

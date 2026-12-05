@@ -1,0 +1,169 @@
+extends RefCounted
+## Windows frontier settlements. World coordinates stay on the legacy atlas grid.
+## A site belongs to exactly one terrain chunk and leaves with that chunk.
+
+const SITES := [
+	{"id":"coppercross","name":"Coppercross Relay","position":Vector2(6450,3000),"description":"A free radio station and survey post.","role":"Relay Keeper","dialogue":"If a radio is working out here, someone worked to keep it that way.","accent":Color("#e8ad59"),"canopy":Color("#784934")},
+	{"id":"lantern","name":"Lantern Rest","position":Vector2(-6250,8900),"description":"An independent waystation on the western trail.","role":"Waystation Host","dialogue":"If you need a place to catch your breath, the lamp stays lit.","accent":Color("#80c2ad"),"canopy":Color("#395f54")},
+	{"id":"rainwell","name":"Rainwell Cooperative","position":Vector2(700,12000),"description":"An off-grid greenhouse and water cooperative.","role":"Water Tender","dialogue":"We share the well. Leave a little for whoever rides up after you.","accent":Color("#a5c975"),"canopy":Color("#587444")},
+]
+const RADIUS := 34.0
+const STEEL := Color("#596263")
+const DARK := Color("#2a3738")
+const DECK := Color("#69716a")
+const LIGHT := Color("#ebe1c4")
+
+static func sites() -> Array:
+	return SITES.duplicate(true)
+
+static func nearest_site(p: Vector2, radius: float = RADIUS) -> Dictionary:
+	var best := radius * radius
+	var result: Dictionary = {}
+	for row: Dictionary in SITES:
+		var center: Vector2 = row["position"]
+		var distance := p.distance_squared_to(center)
+		if distance < best:
+			best = distance
+			result = row
+	return result.duplicate(true)
+
+static func build_chunk(holder: Node3D, origin: Vector2, extent: Vector2, ground: Callable) -> void:
+	var rect := Rect2(origin, extent)
+	for row: Dictionary in SITES:
+		var p: Vector2 = row["position"]
+		if rect.has_point(p):
+			load("res://scripts/friendly_frontier.gd").new()._build(holder, origin, ground, row)
+
+var _materials: Dictionary = {}
+
+func _build(holder: Node3D, origin: Vector2, ground: Callable, row: Dictionary) -> void:
+	var p: Vector2 = row["position"]
+	var h := float(ground.call(p))
+	for corner: Vector2 in [Vector2(-11,-7),Vector2(11,-7),Vector2(-11,7),Vector2(11,7)]:
+		h = maxf(h,float(ground.call(p+corner)))
+	# Keep uncovered ground traversable, with a dry deck on legs and four approaches.
+	var site := Node3D.new()
+	site.name = row["id"]
+	site.set_meta(&"frontier_site_id",row["id"])
+	holder.add_child(site)
+	site.position = Vector3(p.x-origin.x,h+0.45,origin.y-p.y)
+	var accent: Color = row["accent"]
+	var canopy: Color = row["canopy"]
+	_box(site,Vector3(0,-0.18,0),Vector3(22.5,0.35,14.5),DECK,true)
+	for x: float in [-10.5,10.5]:
+		for z: float in [-6.6,6.6]:
+			var base := float(ground.call(p+Vector2(x,-z))) - site.position.y
+			_box(site,Vector3(x,base*0.5,z),Vector3(0.44,maxf(-base,0.45),0.44),DARK)
+	for direction: Vector2 in [Vector2.UP,Vector2.DOWN,Vector2.LEFT,Vector2.RIGHT]:
+		var half_length := 7.1 if direction.x == 0.0 else 11.1
+		var end_dist := half_length + 7.0
+		var end_y := float(ground.call(p+Vector2(direction.x,-direction.y)*end_dist)) - site.position.y + 0.07
+		var begin := Vector3(direction.x*half_length,0.0,direction.y*half_length)
+		var end := Vector3(direction.x*end_dist,end_y,direction.y*end_dist)
+		var ramp := _box(site,(begin+end)*0.5-Vector3(0,0.11,0),Vector3(2.8,0.23,begin.distance_to(end)+0.17),STEEL,true)
+		ramp.look_at(ramp.global_position + (end-begin).normalized(),Vector3.UP)
+	# Open-sided pavilion, signage readable on both approaches, plus local landmark.
+	for x: float in [-7.0,-1.0]:
+		for z: float in [-5.0,0.0]:
+			_box(site,Vector3(x,1.5,z),Vector3(0.26,3.0,0.26),DARK,true)
+	_box(site,Vector3(-4,3,-2.5),Vector3(6.9,0.22,5.9),canopy)
+	_box(site,Vector3(-4,1.1,-4.8),Vector3(6.2,2.2,0.18),STEEL,true)
+	_label(site,Vector3(-4,2.48,0.16),row["name"],accent,40,0.012)
+	_label(site,Vector3(-4,1.71,-4.68),row["dialogue"],LIGHT,25,0.0058)
+	var front := _label(site,Vector3(0,2.7,-6.7),row["name"],accent,35,0.010)
+	front.rotation.y = PI
+	_box(site,Vector3(0,2.1,-6.65),Vector3(5.6,1.6,0.15),DARK)
+	_citizen(site,Vector3(-4.8,0,-1.7),row["role"],accent,canopy,row["dialogue"])
+	_citizen(site,Vector3(6.0,0,3.5),"Free Settler",accent,DARK,"No patrols here. Just people keeping the lamps on.")
+	match String(row["id"]):
+		"coppercross":
+			_box(site,Vector3(7,3,-3),Vector3(0.26,6,0.26),STEEL,true)
+			for y: float in [4.8,5.8]:
+				_box(site,Vector3(7,y,-3),Vector3(3,0.10,0.12),accent)
+				_box(site,Vector3(7,y,-3),Vector3(0.12,0.10,2.2),STEEL)
+		"lantern":
+			for z: float in [-3.0,4.4]:
+				_box(site,Vector3(8.5,1.6,z),Vector3(0.17,3.2,0.17),DARK)
+				_box(site,Vector3(8.5,3,z),Vector3(0.55,0.6,0.55),accent,false,true)
+		"rainwell":
+			for x: float in [4.4,7.8]:
+				_box(site,Vector3(x,0.45,-3.1),Vector3(2.2,0.9,4.2),STEEL,true)
+				for z: float in [-4.4,-3.0,-1.7]:
+					_capsule(site,Vector3(x,1.05,z),0.38,0.68,accent)
+	for x: float in [-9.0,9.0]:
+		_box(site,Vector3(x,0.10,5.9),Vector3(2.0,0.2,0.14),accent)
+
+func _citizen(site: Node3D, at: Vector3, title: String, accent: Color, suit: Color, dialogue: String) -> void:
+	var npc := Node3D.new()
+	npc.name = title.validate_node_name()
+	npc.add_to_group(&"friendly_frontier_citizen")
+	npc.set_meta(&"non_hostile",true)
+	npc.set_meta(&"frontier_speaker",title)
+	npc.set_meta(&"frontier_dialogue",dialogue)
+	site.add_child(npc)
+	npc.position = at
+	_capsule(npc,Vector3(0,1.2,0),0.29,0.70,suit)
+	for x: float in [-0.16,0.16]:
+		_capsule(npc,Vector3(x,0.43,0),0.095,0.78,DARK)
+	for x: float in [-0.34,0.34]:
+		_capsule(npc,Vector3(x,1.16,0),0.085,0.62,suit).rotation.z = signf(x)*0.16
+	_capsule(npc,Vector3(0,1.77,0),0.19,0.37,STEEL)
+	_box(npc,Vector3(0,1.78,0.171),Vector3(0.26,0.063,0.06),accent,false,true)
+	_box(npc,Vector3(-0.07,1.37,0.258),Vector3(0.11,0.13,0.03),accent)
+	_label(npc,Vector3(0,2.14,0),title,LIGHT,28,0.009).billboard = BaseMaterial3D.BILLBOARD_ENABLED
+
+func _mat(color: Color, lit: bool) -> StandardMaterial3D:
+	var key := Vector4(color.r,color.g,color.b,1.0 if lit else 0.0)
+	if not _materials.has(key):
+		var material := StandardMaterial3D.new()
+		material.albedo_color = color
+		material.roughness = 0.76
+		if lit:
+			material.emission_enabled = true
+			material.emission = color
+			material.emission_energy_multiplier = 0.72
+		_materials[key] = material
+	return _materials[key]
+
+func _mesh(parent: Node3D, at: Vector3, shape: PrimitiveMesh, color: Color, lit: bool = false) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = shape
+	mi.material_override = _mat(color,lit)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	mi.position = at
+	return mi
+
+func _box(parent: Node3D, at: Vector3, size: Vector3, color: Color, collides: bool = false, lit: bool = false) -> MeshInstance3D:
+	var shape := BoxMesh.new()
+	shape.size = size
+	var mi := _mesh(parent,at,shape,color,lit)
+	if collides:
+		var body := StaticBody3D.new()
+		var hit := CollisionShape3D.new()
+		var bounds := BoxShape3D.new()
+		bounds.size = size
+		hit.shape = bounds
+		body.add_child(hit)
+		mi.add_child(body)
+	return mi
+
+func _capsule(parent: Node3D, at: Vector3, radius: float, height: float, color: Color) -> MeshInstance3D:
+	var mesh := CapsuleMesh.new()
+	mesh.radius = radius
+	mesh.height = height
+	mesh.radial_segments = 8
+	mesh.rings = 3
+	return _mesh(parent,at,mesh,color)
+
+func _label(parent: Node3D, at: Vector3, caption: String, color: Color, px: int, scale_per_px: float) -> Label3D:
+	var label := Label3D.new()
+	label.text = caption
+	label.font_size = px
+	label.pixel_size = scale_per_px
+	label.modulate = color
+	label.outline_size = 3
+	label.no_depth_test = false
+	parent.add_child(label)
+	label.position = at
+	return label

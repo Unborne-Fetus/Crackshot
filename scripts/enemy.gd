@@ -1146,6 +1146,10 @@ func end_finisher() -> void:
 	_pose_motion(0.0)
 	cooldown = maxf(0.35, cooldown)
 
+# Special encounters can keep a movement target without granting line of sight.
+func _holds_pursuit_target() -> bool:
+	return false
+
 func _physics_process(delta: float) -> void:
 	if not enabled:
 		_advance_shot_death(delta)
@@ -1171,6 +1175,13 @@ func _physics_process(delta: float) -> void:
 		_had_firing_sight = false
 		return
 
+	var holds_target := _holds_pursuit_target()
+	if holds_target and not _pursuing:
+		_pursuing = true
+		_suspicion = 0.0
+		_clear_reaction()
+		_steer_timer = 0.0
+		_remember_sighting(player.global_position)
 	_look_for_bodies(delta)
 	_close_gunfire_attention = maxf(0.0,_close_gunfire_attention-delta)
 	var crowd := _is_crowd()
@@ -1251,7 +1262,7 @@ func _physics_process(delta: float) -> void:
 		else:
 			_suspicion = move_toward(_suspicion,0.0,(REMNANT_SUSPICION_FADE if _shared_fire else SUSPICION_FADE)*delta)
 	if _pursuing:
-		if fresh_sight:
+		if holds_target or fresh_sight:
 			_remember_sighting(player.global_position)
 		else:
 			age_hidden_pursuit(delta)
@@ -1289,7 +1300,10 @@ func _physics_process(delta: float) -> void:
 				goal = -direction+sideways*0.47
 			else:
 				goal = sideways*0.72
-		elif not sees_player and global_position.distance_squared_to(Vector3(_last_seen_player.x,global_position.y,_last_seen_player.z))<1.55:
+		elif holds_target and not sees_player and distance<1.25:
+			# The duel target is directly above/below us; hold rather than start a search.
+			goal = Vector3.ZERO
+		elif not holds_target and not sees_player and global_position.distance_squared_to(Vector3(_last_seen_player.x,global_position.y,_last_seen_player.z))<1.55:
 			# Stop where contact was lost and scan locally, not toward the live player.
 			if not _at_last_sighting:
 				_at_last_sighting = true

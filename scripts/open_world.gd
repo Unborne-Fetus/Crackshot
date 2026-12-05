@@ -514,18 +514,68 @@ func _world(pos: Vector2, h: float = 0.0) -> Vector3:
 func _map(at: Vector3) -> Vector2:
 	return Vector2(at.x, NORTH - at.z)
 
+## -1 uses the runtime platform; 0/1 explicitly select the size for headless tests.
+## Select before initializing the map so caches and boundaries have one topology.
+var expansion_mode := -1
+
+func windows_expansion_enabled() -> bool:
+	return (OS.has_feature("windows") and not OS.has_feature("web")) if expansion_mode<0 else expansion_mode==1
+
+func map_bounds() -> Rect2:
+	return Rect2(-SIDE_METERS,-HALF,SIDE_METERS*2.0,SIDE_METERS*2.0) if windows_expansion_enabled() else Rect2(-HALF,0.0,SIDE_METERS,SIDE_METERS)
+
+func map_area_sq_miles() -> int:
+	return 160 if windows_expansion_enabled() else 40
+
+const EXTENSION_CELLS := 40
+
+func _grid_min() -> int:
+	return -EXTENSION_CELLS if windows_expansion_enabled() else 0
+
+func _grid_max() -> int:
+	return CELLS-1+EXTENSION_CELLS if windows_expansion_enabled() else CELLS-1
+
+func _axis_cell(from_core_start: float) -> int:
+	if from_core_start>SIDE_METERS and windows_expansion_enabled():
+		return mini(CELLS+floori((from_core_start-SIDE_METERS)/CELL),_grid_max())
+	return clampi(floori(from_core_start/CELL),_grid_min(),CELLS-1)
+
 func _cell(p: Vector2) -> Vector2i:
-	return Vector2i(clampi(floori((p.x + HALF) / CELL), 0, CELLS - 1), clampi(floori(p.y / CELL), 0, CELLS - 1))
+	return Vector2i(_axis_cell(p.x+HALF),_axis_cell(p.y))
+
+func _core_cell(p: Vector2) -> Vector2i:
+	return Vector2i(clampi(floori((p.x+HALF)/CELL),0,CELLS-1),clampi(floori(p.y/CELL),0,CELLS-1))
 
 func _valid_cell(key: Vector2i) -> bool:
-	return key.x >= 0 and key.x < CELLS and key.y >= 0 and key.y < CELLS
+	var lo := _grid_min()
+	var hi := _grid_max()
+	return key.x>=lo and key.x<=hi and key.y>=lo and key.y<=hi
+
+func _core_key(key: Vector2i) -> bool:
+	return key.x>=0 and key.x<CELLS and key.y>=0 and key.y<CELLS
+
+func _axis_origin(index: int) -> float:
+	if index>=CELLS:
+		return SIDE_METERS+(index-CELLS)*CELL
+	return maxf(float(index)*CELL,-HALF) if windows_expansion_enabled() else float(index)*CELL
+
+func _axis_end(index: int) -> float:
+	if index<0:
+		return float(index+1)*CELL
+	if index<CELLS:
+		return minf(float(index+1)*CELL,SIDE_METERS)
+	return minf(SIDE_METERS+float(index-CELLS+1)*CELL,SIDE_METERS+HALF)
 
 func _origin(key: Vector2i) -> Vector2:
-	return Vector2(key.x * CELL - HALF, key.y * CELL)
+	return Vector2(_axis_origin(key.x)-HALF,_axis_origin(key.y))
+
+func _cell_extent(key: Vector2i) -> Vector2:
+	return Vector2(_axis_end(key.x)-_axis_origin(key.x),_axis_end(key.y)-_axis_origin(key.y))
 
 func contains_position(at: Vector3) -> bool:
 	var p := _map(at)
-	return p.x >= -HALF and p.x <= HALF and p.y >= 0.0 and p.y <= SIDE_METERS
+	var bounds := map_bounds()
+	return p.is_finite() and p.x>=bounds.position.x and p.x<=bounds.end.x and p.y>=bounds.position.y and p.y<=bounds.end.y
 
 func _index_item(bins: Dictionary, lower: Vector2, upper: Vector2, value: Variant) -> void:
 	var lo := _cell(lower)
@@ -749,7 +799,7 @@ func _index_fort_skyline(index: int) -> void:
 	for y in range(lo.y,hi.y+1):
 		for x in range(lo.x,hi.x+1):
 			var origin := _origin(Vector2i(x,y))
-			var tile_size := Vector2(minf(CELL,HALF-origin.x),minf(CELL,SIDE_METERS-origin.y))
+			var tile_size := _cell_extent(Vector2i(x,y))
 			for silhouette: Dictionary in FortDistrict.skyline_layout(origin,tile_size,center,index,ground):
 				var at: Vector3 = silhouette.at
 				var size: Vector3 = silhouette.size
@@ -804,7 +854,7 @@ func _index_fort_garrison(i: int) -> void:
 		for x in range(lo.x,hi.x+1):
 			var key := Vector2i(x,y)
 			var origin := _origin(key)
-			var span := Vector2(minf(CELL,HALF-origin.x),minf(CELL,SIDE_METERS-origin.y))
+			var span := _cell_extent(key)
 			var area := new_area.intersection(Rect2(origin,span))
 			if area.size.x<14.0 or area.size.y<14.0:
 				continue
@@ -848,7 +898,7 @@ func _fort_unit_id(i: int,key: Vector2i) -> int:
 func _fort_slots(key: Vector2i,index: int) -> Array[Vector3]:
 	if not _fort_sockets.has(key):
 		var origin := _origin(key)
-		var extent := Vector2(minf(CELL,HALF-origin.x),minf(CELL,SIDE_METERS-origin.y))
+		var extent := _cell_extent(key)
 		_fort_sockets[key] = FortDistrict.garrison_sockets(origin,extent,POIS[index][1],index,Callable(self,&"_rendered_height"))
 	return _fort_sockets[key]
 
@@ -1678,7 +1728,7 @@ func _west_shelf_depth(p: Vector2) -> float:
 	return maxf(0.0,(coast-maxf(0.0,shore_distance))*.42)*taper
 
 func _water_depth(p: Vector2, key: Vector2i) -> float:
-	var depth := _west_shelf_depth(p)
+	var depth := _west_shelf_depth(p)*smoothstep(-440.0,-8.0,p.x+HALF) if windows_expansion_enabled() else _west_shelf_depth(p)
 	for basin: Vector4 in _basin_bins.get(key,_empty):
 		var q := (p-Vector2(basin.x,basin.y))/Vector2(basin.z,basin.w)
 		var r := q.length()+_noise.get_noise_2d(p.x*1.24+81.0,p.y*1.24)*0.12
@@ -1689,6 +1739,15 @@ func _water_depth(p: Vector2, key: Vector2i) -> float:
 	return depth
 
 func _base_height(p: Vector2,key: Vector2i) -> float:
+	if windows_expansion_enabled() and not _core_key(key):
+		var edge := p.clamp(Vector2(-HALF,0.0),Vector2(HALF,SIDE_METERS))
+		var distance := edge.distance_to(p)
+		var transition := smoothstep(0.0,1200.0,distance)
+		var broad := _noise.get_noise_2d(p.x*.19+1700.0,p.y*.19-910.0)
+		var ridges := _noise.get_noise_2d(p.x*.38-730.0,p.y*.38+420.0)
+		var detail := _noise.get_noise_2d(p.x*1.4,p.y*1.4)
+		var upland := WATER_LEVEL+21.0+broad*46.0+pow(absf(ridges),1.4)*88.0+detail*4.0
+		return lerpf(_base_height(edge,_core_cell(edge)),upland,transition)
 	var peaks := 0.0
 	for peak: Vector4 in _peak_bins.get(key,_empty):
 		var fraction := maxf(0.0,1.0-p.distance_to(Vector2(peak.x,peak.y))/peak.z)
@@ -1833,6 +1892,10 @@ func _roadbed_height(p: Vector2,h: float) -> float:
 	return grade
 
 func _height_sample(p: Vector2,key: Vector2i) -> float:
+	if windows_expansion_enabled() and not _core_key(key):
+		var edge := p.clamp(Vector2(-HALF,0.0),Vector2(HALF,SIDE_METERS))
+		return lerpf(_height_sample(edge,_core_cell(edge)),_uncut_height(p,key),
+			smoothstep(0.0,160.0,p.distance_to(edge)))
 	var h := _uncut_height(p,key)
 	if fort_index_at(p)<0:
 		h = _roadbed_height(p,h)
@@ -1937,7 +2000,7 @@ func _uncut_height(p: Vector2,key: Vector2i) -> float:
 		var distance := p.distance_to(q)
 		if not i in FORT_IDS and distance < radius+35.0:
 			h = lerpf(_site_heights[i],h,smoothstep(radius,radius+35.0,distance))
-	if p.y<145.0:
+	if p.y<145.0 and (p.y>=0.0 or not windows_expansion_enabled()):
 		var near_entry := 1.0-smoothstep(30.0,118.0,absf(p.x))
 		var entry_blend := (1.0-smoothstep(108.0,145.0,p.y))*near_entry
 		var approach := ENTRY_HEIGHT + 3.4*smoothstep(20.0,55.0,p.y)
@@ -2012,7 +2075,7 @@ func update_view(player_position: Vector3, ai_enabled: bool, landing_only := fal
 	if is_instance_valid(base):
 		base.visible = mapped.distance_squared_to(HUB_MAP) < 1700.0*1700.0
 		base.set_defense_active(ai_enabled and mapped.distance_squared_to(HUB_MAP) < 135.0*135.0)
-	if mapped.y < -15.0:
+	if not windows_expansion_enabled() and mapped.y < -15.0:
 		for id: String in _fort_live.keys():
 			_drop_fort_guard(id)
 		for enemy: CharacterBody3D in enemies:
@@ -2238,6 +2301,11 @@ func _prune_coarse(group: Vector2i,horizon_radius: int) -> void:
 		if maxi(d.x,d.y)>horizon_radius+1:
 			_horizon_height_cache.erase(key)
 
+func _valid_coarse_group(key: Vector2i) -> bool:
+	var low := _coarse_key(Vector2i.ONE*_grid_min())
+	var high := _coarse_key(Vector2i.ONE*_grid_max())
+	return key.x>=low.x and key.x<=high.x and key.y>=low.y and key.y<=high.y
+
 func _step_coarse(center: Vector2i) -> void:
 	var horizon_radius := _effective_horizon_radius()
 	var group := _coarse_key(center)
@@ -2249,7 +2317,7 @@ func _step_coarse(center: Vector2i) -> void:
 			for y in range(-radius,radius+1):
 				for x in range(-radius,radius+1):
 					var key := group + Vector2i(x,y)
-					if maxi(absi(x),absi(y)) == radius and key.x >= 0 and key.x < COARSE_CELLS and key.y >= 0 and key.y < COARSE_CELLS and not _coarse.has(key):
+					if maxi(absi(x),absi(y)) == radius and _valid_coarse_group(key) and not _coarse.has(key):
 						_coarse_queue.append(key)
 	# Bake distant horizon cells first and publish the whole draw batch only
 	# when ready. Existing fine/coarse ownership swaps below stay atomic.
@@ -2375,7 +2443,7 @@ func _bake_coarse_cell(cell: Vector2i,start: Vector2,mask: int,bake_cache: Dicti
 	var road_count := [0]
 	var origin := _origin(cell)
 	var local := origin-start
-	var step := Vector2(minf(CELL,HALF-origin.x),minf(CELL,SIDE_METERS-origin.y))/COARSE_RESOLUTION
+	var step := _cell_extent(cell)/COARSE_RESOLUTION
 	var borders := [bool(mask & (1 << 3)),bool(mask & (1 << 5)),
 		bool(mask & (1 << 1)),bool(mask & (1 << 7))]
 	var strips := _coarse_road_strips(cell)
@@ -2545,8 +2613,9 @@ func _ensure_chunk(key: Vector2i) -> void:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var r := SUBDIVISIONS + 1
-	var step_x := minf(CELL, HALF - p.x) / SUBDIVISIONS
-	var step_y := minf(CELL, SIDE_METERS - p.y) / SUBDIVISIONS
+	var extent := _cell_extent(key)
+	var step_x := extent.x / SUBDIVISIONS
+	var step_y := extent.y / SUBDIVISIONS
 	var contains_water := false
 	var tile_heights := PackedFloat32Array()
 	tile_heights.resize(r*r)
@@ -2595,11 +2664,11 @@ func _ensure_chunk(key: Vector2i) -> void:
 	visual.material_override = _terrain_mat
 	visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	holder.add_child(visual)
-	if key.y==0:
+	if key.y==_grid_min():
 		_add_north_cliff_apron(holder,visual.mesh as ArrayMesh)
-	if key.y==CELLS-1:
+	if key.y==_grid_max():
 		_add_outer_apron(holder,visual.mesh as ArrayMesh,Vector3.FORWARD,"SouthCliffApron")
-	if key.x==CELLS-1:
+	if key.x==_grid_max():
 		_add_outer_apron(holder,visual.mesh as ArrayMesh,Vector3.RIGHT,"EastCliffApron")
 	if contains_water:
 		var water := MeshInstance3D.new()
@@ -2619,7 +2688,8 @@ func _ensure_chunk(key: Vector2i) -> void:
 	_build_corridor(holder,key,p)
 	_build_farlight_arrival(holder,key,p)
 	_tunnel_works(holder,key,p)
-	var extent := Vector2(step_x,step_y)*SUBDIVISIONS
+	if windows_expansion_enabled():
+		preload("res://scripts/friendly_frontier.gd").build_chunk(holder,p,extent,Callable(self,&"_rendered_height"))
 	for fort: int in _fort_cells.get(key,_empty):
 		var center: Vector2 = POIS[fort][1]
 		var ground := Callable(self,&"_rendered_height")
@@ -3205,7 +3275,7 @@ func _foliage(holder: Node3D,key: Vector2i,p: Vector2) -> void:
 		ground.append([])
 		ground_tint.append([])
 	var solids := []
-	var extent := Vector2(minf(CELL,HALF-p.x),minf(CELL,SIDE_METERS-p.y))
+	var extent := _cell_extent(key)
 	var canopy_positions: Array[Vector2] = []
 	var major_count := 0
 	var understory_count := 0
@@ -3219,7 +3289,7 @@ func _foliage(holder: Node3D,key: Vector2i,p: Vector2) -> void:
 			var yaw := _rng.randf_range(-PI,PI)
 			var radius := _rng.randf_range(3.0,24.0)
 			var q := center+Vector2(cos(yaw),sin(yaw))*radius
-			if _cell(q)!=key or q.x>HALF or q.y>SIDE_METERS:
+			if _cell(q)!=key or not map_bounds().has_point(q):
 				continue
 			var biome := biome_at(q)
 			var h := _rendered_height(q)
@@ -3434,17 +3504,18 @@ func _add_box(body: StaticBody3D, size: Vector3) -> void:
 func _build_offshore_water() -> void:
 	# Decorative horizon starts exactly beyond the playable terrain. It is
 	# one flat, noncolliding surface with the same waves and near color as shore tiles.
+	var western_edge := map_bounds().position.x
 	var ocean := MeshInstance3D.new()
 	ocean.name = "WesternOffshoreWater"
 	var span := PlaneMesh.new()
 	span.size = Vector2(OFFSHORE_WIDTH,OFFSHORE_SPAN)
 	ocean.mesh = span
-	ocean.position = _world(Vector2(-HALF-OFFSHORE_WIDTH*.5,WEST_SHELF_CENTER),WATER_LEVEL)
+	ocean.position = _world(Vector2(western_edge-OFFSHORE_WIDTH*.5,WEST_SHELF_CENTER),WATER_LEVEL)
 	var offshore := ShaderMaterial.new()
 	offshore.shader = preload("res://shaders/basin_offshore_water.gdshader")
-	offshore.set_shader_parameter(&"coast_edge_x",-HALF)
+	offshore.set_shader_parameter(&"coast_edge_x",western_edge)
 	offshore.render_priority = -2
-	offshore.set_shader_parameter(&"offshore_bounds",Vector4(-HALF-OFFSHORE_WIDTH,-HALF,
+	offshore.set_shader_parameter(&"offshore_bounds",Vector4(western_edge-OFFSHORE_WIDTH,western_edge,
 		NORTH-WEST_SHELF_CENTER-OFFSHORE_SPAN*.5,NORTH-WEST_SHELF_CENTER+OFFSHORE_SPAN*.5))
 	ocean.material_override = offshore
 	_water_disturbance.set_materials(_water_mat,offshore)
@@ -3452,12 +3523,14 @@ func _build_offshore_water() -> void:
 	add_child(ocean)
 
 func _build_boundaries() -> void:
-	# The four outer map limits are independent of the central base.
+	# Keep the original basin approachable without interior barrier seams.
+	var bounds := map_bounds()
+	var center := bounds.get_center()
 	for data: Array in [
-		[Vector3(-HALF, 210, NORTH-HALF),Vector3(1, 960, SIDE_METERS+2)],
-		[Vector3(HALF, 210, NORTH-HALF),Vector3(1, 960, SIDE_METERS+2)],
-		[Vector3(0, 210, NORTH-SIDE_METERS),Vector3(SIDE_METERS, 960, 1)],
-		[Vector3(0, 210, NORTH),Vector3(SIDE_METERS, 960, 0.4)],
+		[_world(Vector2(bounds.position.x,center.y),210.0),Vector3(1,960,bounds.size.y+2)],
+		[_world(Vector2(bounds.end.x,center.y),210.0),Vector3(1,960,bounds.size.y+2)],
+		[_world(Vector2(center.x,bounds.end.y),210.0),Vector3(bounds.size.x,960,1)],
+		[_world(Vector2(center.x,bounds.position.y),210.0),Vector3(bounds.size.x,960,.4)],
 	]:
 		var body := StaticBody3D.new()
 		body.add_to_group(&"basin_boundary")
@@ -3633,7 +3706,7 @@ func _safe_patrol_position(at: Vector2,key: Vector2i) -> bool:
 	return true
 
 func _frontier_patrol_for(key: Vector2i) -> Array:
-	if key.y<=1 or not _valid_cell(key) or _fort_cells.has(key) or _site_cells.has(key) or _route_feature_bins.has(key) or key==_cell(HUB_MAP):
+	if key.y<=1 or not _core_key(key) or _fort_cells.has(key) or _site_cells.has(key) or _route_feature_bins.has(key) or key==_cell(HUB_MAP):
 		return []
 	for post: Array in FRONTIER_POSTS:
 		var at: Vector2 = post[1]
@@ -4094,7 +4167,7 @@ func _paint_junction_for_cell(key: Vector2i) -> int:
 
 func _road_on_regular_cell(surface: SurfaceTool,key: Vector2i,origin: Vector2,mesh_origin: Vector2,
 		strips: Array[Dictionary],resolution: int,coarse: bool,bake_cache: Dictionary={}) -> int:
-	var extent := Vector2(minf(CELL,HALF-origin.x),minf(CELL,SIDE_METERS-origin.y))
+	var extent := _cell_extent(key)
 	var step := extent/resolution
 	if step.x<.001 or step.y<.001:
 		return 0
@@ -4170,7 +4243,7 @@ func _terrain_vertex(p: Vector2, coarse: bool) -> float:
 func _interpolated_height(p: Vector2, resolution: int, coarse: bool, sample_cache: Variant=null) -> float:
 	var key := _cell(p)
 	var origin := _origin(key)
-	var step := Vector2(minf(CELL, HALF-origin.x),minf(CELL, SIDE_METERS-origin.y))/resolution
+	var step := _cell_extent(key)/resolution
 	if step.x<=0.0001 or step.y<=0.0001:
 		return height_at(p)
 	var relative := (p-origin)/step

@@ -90,6 +90,36 @@ func _near_firearm_cases(actor: Actor, guns: Node3D, view: Camera3D) -> void:
 	actor.global_position = original_location
 	collision.free()
 
+func _motorcycle_noise_cases(actor: Actor) -> void:
+	var collider := CollisionShape3D.new()
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = .30
+	capsule.height = 1.76
+	collider.shape = capsule
+	collider.position.y = .88
+	actor.add_child(collider)
+	var origin := actor.global_position
+	var near := guard(origin+Vector3(8,0,0),&"motor_test")
+	var muffled := guard(origin+Vector3(19,0,0),&"motor_test")
+	var other_squad := guard(origin+Vector3(-5,0,0),&"other")
+	var distant := guard(origin+Vector3(-40,0,0),&"motor_test")
+	var wall := block(origin+Vector3(13,1.75,0),Vector3(.35,3.5,5))
+	await ticks(2)
+	Awareness.report_motorcycle(actor,0.0,false,&"motor_test")
+	expect(near._reaction==Guard.Reaction.HEARD and not near.is_pursuing(),"idling motorcycle gives away noise, not sight")
+	expect(not muffled.has_combat_reaction() and not distant.has_combat_reaction() and not other_squad.has_combat_reaction(),
+		"cover muffles distant idle noise, and the cue is range- and squad-limited")
+	var fixed_target: Vector3 = near._reaction_goal
+	actor.global_position += Vector3(0,0,3)
+	expect(near._reaction_goal.is_equal_approx(fixed_target),"engine investigation remembers a location, not the moving rider")
+	await ticks(2) # Sync the real body collider after relocating the test rider.
+	Awareness.report_motorcycle(actor,50.0,true,&"motor_test")
+	expect(distant._reaction==Guard.Reaction.HEARD and not distant.is_pursuing(),"a fast boosted rider carries farther without revealing line of sight")
+	actor.global_position = origin
+	for node in [near,muffled,other_squad,distant,wall,collider]:
+		node.free()
+	await ticks(1)
+
 func _run() -> void:
 	block(Vector3(0,-0.5,0),Vector3(300,1,300))
 	var actor := Actor.new()
@@ -102,6 +132,7 @@ func _run() -> void:
 	var guns := Guns.new()
 	root.add_child(guns)
 	guns.setup(actor,view)
+	await _motorcycle_noise_cases(actor)
 	var hearing := guard(Vector3(33,0.04,8))
 	var other_team := guard(Vector3(18,0.04,8),&"other")
 	await ticks(5)

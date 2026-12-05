@@ -1,5 +1,6 @@
 extends "res://scripts/enemy.gd"
 ## Fictional elemental bosses. A maximum of five world-space telegraphs per volley.
+const CommandArena = preload("res://scripts/commander_arena.gd")
 const PROFILES := [
 	["CINDER WARDEN","Shard Repeater / Raking Volley",Color("#ff985d"),1660.0,2.03,0.95],
 	["THE FAULTMAKER","Seismic Mortar / Fault Bloom",Color("#ffd061"),2090.0,2.25,1.85],
@@ -42,6 +43,8 @@ const ARENA_BREAK_DAMAGE_FINAL := 58.0
 const ARENA_WAVE_LIMIT := 5
 const ARENA_VOLLEYS_REQUIRED := 2
 const ARENA_EXPOSURE := 2.8
+const ARENA_INTERCEPT_TIME := .91
+const ARENA_INTERCEPT_MIN_SPEED := 3.2
 const ARENA_LOCKED_MULTIPLIER := .30
 const ARENA_ARMOR_FLOORS := [.76,.39,.09]
 var is_commander := true
@@ -59,6 +62,7 @@ var _ghostlight_close_impacts := 0
 var _ward_visual: MeshInstance3D
 var _events: Array[Dictionary] = []
 var _glow: StandardMaterial3D
+var _duel_target_locked := false
 var _arena_floor := INF
 var _arena_stage := 0
 var _arena_recovery := 0.0
@@ -70,6 +74,8 @@ var _arena_driving_volley := false
 var _arena_center := Vector3.INF
 var _arena_last_feet := Vector3.INF
 var _arena_drift := Vector3.ZERO
+var _arena_prev_motion := Vector3.ZERO
+var _arena_turn_rate := 0.0
 
 func set_arena_combat(deck_y: float,center := Vector3.INF) -> void:
 	_arena_floor = deck_y
@@ -180,9 +186,14 @@ func reset_enemy() -> void:
 	_arena_exposed = 0.0
 	_arena_volley_wait = .90
 	_arena_volleys = 0
+	_reset_arena_motion()
+	attack_repeat_delay = _attack_interval()
+
+func _reset_arena_motion() -> void:
 	_arena_last_feet = Vector3.INF
 	_arena_drift = Vector3.ZERO
-	attack_repeat_delay = _attack_interval()
+	_arena_prev_motion = Vector3.ZERO
+	_arena_turn_rate = 0.0
 
 # Fitted armor catches a substantial part of every shotgun pellet. Head hits
 # still reward precision, but they don't inherit the ordinary mob execute.
@@ -317,13 +328,29 @@ func _record_ghostlight_close_impact(impulse: float) -> void:
 		commander_telegraph = "GHOSTLIGHT COUNTER / CLEAR BOTH RINGS"
 
 
+func _in_live_duel() -> bool:
+	if not enabled or not active or not _arena_center.is_finite() or not is_finite(_arena_floor) or not _valid_target():
+		return false
+	var at := player.global_position-_arena_center
+	return absf(at.x)<=CommandArena.HALF_WIDTH and absf(at.z)<=CommandArena.HALF_LENGTH and at.y>=-.45 and at.y<=CommandArena.CEILING
+
+func _holds_pursuit_target() -> bool:
+	return _duel_target_locked
+
 func _physics_process(delta: float) -> void:
+	if not is_instance_valid(player):
+		player = get_tree().get_first_node_in_group("player") as Node3D
+	var live_duel := _in_live_duel()
+	if _duel_target_locked and not live_duel:
+		clear_pursuit()
+		_reset_arena_motion()
+	_duel_target_locked = live_duel
 	if is_finite(_arena_floor):
-		# Movement and awareness stay on the shared controller. Only
-		# targeting cadence is owned by the arena's explicit volley loop.
+		# Keep the physical line-of-sight checks in the shared controller.
+		# The explicit volley loop owns arena attack cadence.
 		cooldown = 10.0
 	super._physics_process(delta)
-	if not enabled or not active or not _valid_target():
+	if not enabled or not active or not _valid_target() or (is_finite(_arena_floor) and _arena_center.is_finite() and not live_duel):
 		if not _events.is_empty() or _ward>0.0:
 			_clear_patterns()
 		return
@@ -358,7 +385,19 @@ func _tick_arena_cycle(delta: float) -> void:
 	var feet: Vector3 = player.global_position
 	var motion := (feet-_arena_last_feet)/maxf(delta,.001) if _arena_last_feet.is_finite() else Vector3.ZERO
 	motion.y = 0.0
-	_arena_drift = _arena_drift.lerp(motion.limit_length(13.0),1.0-exp(-12.0*delta))
+	var blend := 1.0-exp(-12.0*delta)
+	var turn := 0.0
+	var min_motion := ARENA_INTERCEPT_MIN_SPEED*ARENA_INTERCEPT_MIN_SPEED
+	if motion.length_squared()>min_motion and _arena_prev_motion.length_squared()>min_motion:
+		turn = atan2(_arena_prev_motion.cross(motion).y,_arena_prev_motion.dot(motion))/maxf(delta,.001)
+	# Dashes/teleports and abrupt reversals are evasions, not a sustained arc.
+	# Only smooth changes in direction feed the next volley prediction.
+	if absf(turn)<=2.8:
+		_arena_turn_rate = lerpf(_arena_turn_rate,turn,blend)
+	else:
+		_arena_turn_rate = 0.0
+	_arena_prev_motion = motion
+	_arena_drift = _arena_drift.lerp(motion.limit_length(13.0),blend)
 	_arena_last_feet = feet
 	if not _events.is_empty() or _arena_recovery>0.0:
 		return
@@ -460,15 +499,20 @@ func _shoot(destination: Vector3) -> void:
 		if _events.size()>=ARENA_WAVE_LIMIT:
 			var replaced: Dictionary = _events.pop_back()
 			(replaced.marker as Node3D).queue_free()
-		var intercept := _sequence%2==0 and _arena_drift.length_squared()>16.0 and _arena_center.is_finite()
+		var intercept := _arena_drift.length_squared()>ARENA_INTERCEPT_MIN_SPEED*ARENA_INTERCEPT_MIN_SPEED and _arena_center.is_finite()
 		if intercept:
-			var lead := feet+_arena_drift*.74
+			# Integrate a projected turn, not just the current tangent: a
+			# steady walking orbit should meet the marked intercept. Snapshot
+			# once so reversing, stopping or cutting inward can beat it.
+			var lead := feet
+			var path_step := ARENA_INTERCEPT_TIME/6.0
+			for segment: int in 6:
+				var horizon := path_step*(float(segment)+.5)
+				lead += _arena_drift.rotated(Vector3.UP,_arena_turn_rate*(horizon+.07))*path_step
 			lead.x = clampf(lead.x,_arena_center.x-27.0,_arena_center.x+27.0)
 			lead.z = clampf(lead.z,_arena_center.z-30.0,_arena_center.z+30.0)
-			# Snapshot once, then visibly mark where a repeating sprint
-			# would go. The hazard never follows after the marker appears.
-			_queue_zone(lead,.91,4.5+float(_arena_stage)*.40,30.0+8.0*float(_arena_stage),"arena_intercept")
-			commander_telegraph += " / CHANGE DIRECTION"
+			_queue_zone(lead,ARENA_INTERCEPT_TIME,4.2+float(_arena_stage)*.40,30.0+8.0*float(_arena_stage),"arena_intercept")
+			commander_telegraph += " / BREAK YOUR ROUTE"
 		else:
 			_queue_zone(feet,.99 if _arena_stage==0 else .85,4.4+float(_arena_stage)*.45,28.0+8.0*float(_arena_stage),"arena_pulse")
 			commander_telegraph += " / MOVE OFF MARKER"

@@ -197,6 +197,18 @@ static func broadcast_sighting(witness: CharacterBody3D,last_seen: Vector3) -> v
 		if recipient.has_method(&"receive_sighting"):
 			recipient.call(&"receive_sighting",last_seen)
 
+static func report_motorcycle(actor: Node3D,speed_mps: float,boosting: bool,squad: StringName) -> void:
+	if not is_instance_valid(actor) or squad==&"":
+		return
+	# A stationary running bike is already much louder than a footstep.
+	# Send a noise snapshot, never a confirmed sighting or a tracking target.
+	var reach := lerpf(24.0,54.0,smoothstep(0.0,36.0,absf(speed_mps)))
+	if boosting:
+		reach += 9.0
+	for recipient in _nearby_squad(actor,actor.global_position,reach,squad):
+		if recipient.has_method(&"hear_footstep"):
+			recipient.call(&"hear_footstep",actor,actor.global_position,reach)
+
 static func report_footstep(actor: Node3D,gait: StringName,squad: StringName) -> void:
 	if gait==&"crouch" or not is_instance_valid(actor):
 		return
