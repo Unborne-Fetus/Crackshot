@@ -16,6 +16,8 @@ var _retry: Button
 var _drain: Button
 var _status: Label
 var _status_clock := 0.0
+var _shown_names: Array[String] = []
+var _clip_delivery: Label
 
 func setup(stream: Node) -> void:
 	_stream = stream
@@ -80,13 +82,18 @@ func setup(stream: Node) -> void:
 	_button(buttons,"Refresh","QueuedClipsRefresh",refresh)
 	_retry = _button(buttons,"Retry selected clip","RetrySelectedClip",_retry_selected)
 	_drain = _button(rows,"Drain backlog (pause recording)","DrainPlaytestBacklog",_toggle_drain)
+	_button(rows,"Export all remaining clips (local ZIP)","ExportQueuedRecovery",_export_recovery)
+	_clip_delivery=Label.new()
+	_clip_delivery.name="SelectedClipDelivery"
+	_clip_delivery.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	rows.add_child(_clip_delivery)
 	_status = Label.new()
 	_status.name = "QueueDeliveryStatus"
 	_status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	_status.custom_minimum_size.y=50
 	rows.add_child(_status)
-	offset_top=-290
-	offset_bottom=290
+	offset_top=-320
+	offset_bottom=320
 	hide()
 
 func _process(delta: float) -> void:
@@ -95,12 +102,25 @@ func _process(delta: float) -> void:
 	_status_clock+=delta
 	if _status_clock>=.5:
 		_status_clock=0.0
-		_update_delivery()
+		if _shown_names!=_stream.preview_queue():
+			refresh()
+		else:
+			_update_delivery()
 
 func _update_delivery() -> void:
 	_status.text=_stream.delivery_details()
+	var selected := _selected_file()
+	_clip_delivery.text=_stream.clip_delivery_status(selected) if not selected.is_empty() else "No selected clip."
 	_drain.disabled=not _stream.enabled or _stream._endpoint.is_empty()
 	_drain.text="Resume recording" if _stream.is_draining() else "Drain backlog (pause recording)"
+
+func _export_recovery() -> void:
+	var result: Dictionary = _stream.export_queued_recovery()
+	if result.count==0:
+		_notice.text="No readable clips exported; originals kept."
+		return
+	_notice.text="%d clips exported, %d skipped. Originals kept. Share the ZIP manually if needed." % [result.count,result.skipped]
+	OS.shell_open(String(result.path).get_base_dir())
 
 func _toggle_drain() -> void:
 	_notice.text=_stream.set_drain_only(not _stream.is_draining())
@@ -128,7 +148,8 @@ func open() -> void:
 func refresh() -> void:
 	var previous := _selected_file()
 	_reports.clear()
-	for name: String in _stream.preview_queue():
+	_shown_names=_stream.preview_queue()
+	for name: String in _shown_names:
 		var ordinal := _reports.item_count+1
 		_reports.add_item(_stream.preview_clip_label(name,ordinal))
 		_reports.set_item_metadata(ordinal-1,name)
@@ -149,7 +170,8 @@ func _select(_index: int) -> void:
 	_frames = preview.get("frames",[])
 	_notes.text = "\n".join(preview.get("notes",[])) if not preview.get("notes",[]).is_empty() else "No written notes."
 	_draw_frame(0)
-	_retry.disabled = preview.is_empty() or not _stream.can_retry_report(name)
+	_retry.disabled = not _stream.can_retry_report(name)
+	_clip_delivery.text=_stream.clip_delivery_status(name) if not name.is_empty() else "No selected clip."
 	if name.is_empty():
 		_notice.text = "No queued clips for the current inbox or local-only recording."
 	elif preview.is_empty():

@@ -316,7 +316,7 @@ func verify_drain_and_receipt_isolation(base: String,rider: Player) -> void:
 	recorder._upload(first)
 	var id := first.trim_suffix(".json").get_slice("-",2)
 	receipt(recorder,first_path,id,FileAccess.get_sha256(first_path),true,202,"0".repeat(64))
-	check(FileAccess.file_exists(first_path) and recorder._receipt_retry_at.has(first),"unconfirmed clip stays intact and is individually deferred")
+	check(FileAccess.file_exists(first_path) and recorder.clip_delivery_status(first).contains("HTTP 202") and recorder._receipt_retry_at.has(first),"unconfirmed clip stays intact and is individually deferred")
 	recorder._retry_after=0
 	recorder._next_scan=0
 	recorder._next_send=0
@@ -329,6 +329,16 @@ func verify_drain_and_receipt_isolation(base: String,rider: Player) -> void:
 	recorder._retry_after=0
 	receipt(recorder,second_path,second_id,digest,true,201,digest)
 	check(not FileAccess.file_exists(second_path) and FileAccess.file_exists(first_path) and recorder._accepted_this_session==1,"verified receipt clears only the confirmed clip")
+	var backup: Dictionary = recorder.export_queued_recovery()
+	check(backup.count==1 and backup.skipped==0 and FileAccess.file_exists(first_path),"recovery export preserves the unsent original")
+	if backup.count==1:
+		var zip := ZIPReader.new()
+		check(zip.open(backup.path)==OK,"recovery archive opens")
+		var entry := "001-"+id+".json"
+		check(zip.read_file(entry)==FileAccess.get_file_as_bytes(first_path),"recovery export contains the exact original bytes")
+		check(not zip.read_file("manifest.json").get_string_from_utf8().contains(TOKEN),"manifest contains no pairing secret")
+		zip.close()
+		DirAccess.remove_absolute(backup.path)
 	recorder.set_drain_only(false)
 	recorder.tick(rider,"world",4000,60,null)
 	check(recorder._start==4000,"explicit resume restarts recording")

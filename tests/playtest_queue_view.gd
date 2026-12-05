@@ -64,6 +64,7 @@ func _run() -> void:
 	gui.open()
 	var retry := gui.find_child("RetrySelectedClip",true,false) as Button
 	var drain := gui.find_child("DrainPlaytestBacklog",true,false) as Button
+	check(gui.find_child("ExportQueuedRecovery",true,false)!=null,"explicit local recovery archive available")
 	check(drain!=null and not drain.disabled,"queue has an explicit drain-only mode")
 	drain.pressed.emit()
 	check(s.is_draining() and s.attempts.is_empty(),"drain toggle pauses recording without sending outside normal scheduling")

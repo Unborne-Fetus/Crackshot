@@ -62,6 +62,8 @@ var _last_http_code := 0
 var _accepted_this_session := 0
 var _next_send := 0
 var _receipt_retry_at: Dictionary = {}
+var _clip_status: Dictionary = {}
+var _confirmed_local: Dictionary = {}
 
 func _ready() -> void:
 	# Delivery must continue while the player is in menus or a paused scene.
@@ -131,6 +133,8 @@ func configure(value: bool, endpoint: String, token: String) -> bool:
 	_local_retry_at.clear()
 	_server_retry_at.clear()
 	_receipt_retry_at.clear()
+	_clip_status.clear()
+	_confirmed_local.clear()
 	_drain_only = false
 	_last_transport_result = -1
 	_last_http_code = 0
@@ -376,6 +380,84 @@ func preview_queue() -> Array[String]:
 			local.append(name)
 	return local
 
+func clip_delivery_status(name: String) -> String:
+	if not _preview_owned(name):
+		return "No longer in the active queue."
+	if spool_directory.path_join(name)==_inflight_path:
+		return "Sending; awaiting receipt."
+	if _confirmed_local.has(name):
+		return "Verified by inbox; local removal pending."
+	return String(_clip_status.get(name,"Waiting to send."))
+
+# Explicit local-only export of exact queued bytes. Never reassign a clip
+# to a different inbox or delete a source. Include other scoped queues only
+# through the plainly labelled export-all action.
+func export_queued_recovery() -> Dictionary:
+	if _spool_is_link():
+		return {"count":0,"skipped":0,"path":""}
+	var names := _queued(true)
+	if names.is_empty():
+		return {"count":0,"skipped":0,"path":""}
+	var folder := "user://playtest_recovery"
+	var parent := DirAccess.open("user://")
+	if parent==null or parent.is_link("playtest_recovery") or DirAccess.make_dir_recursive_absolute(folder)!=OK:
+		return {"count":0,"skipped":names.size(),"path":""}
+	var filename := "Crackshot-queued-"+str(Time.get_unix_time_from_system()).replace(".","-")+"-"+Crypto.new().generate_random_bytes(6).hex_encode()+".zip"
+	var path := folder.path_join(filename)
+	if FileAccess.file_exists(path):
+		return {"count":0,"skipped":names.size(),"path":""}
+	var archive := ZIPPacker.new()
+	if archive.open(path)!=OK:
+		return {"count":0,"skipped":names.size(),"path":""}
+	var count := 0
+	var skipped := 0
+	var total := 0
+	var manifest: Array[Dictionary] = []
+	for name in names:
+		var dir := DirAccess.open(spool_directory)
+		if dir==null or not _owned(name) or dir.is_link(name):
+			skipped+=1
+			continue
+		var file := FileAccess.open(spool_directory.path_join(name),FileAccess.READ)
+		if file==null:
+			skipped+=1
+			continue
+		var length := file.get_length()
+		if length<=0 or length>MAX_CHUNK_BYTES*4 or total+length>MAX_SPOOL_BYTES:
+			file.close()
+			skipped+=1
+			continue
+		var raw := file.get_buffer(length)
+		file.close()
+		if raw.size()!=length:
+			skipped+=1
+			continue
+		var id := name.trim_suffix(".json").get_slice("-",2)
+		# The scope hash is deliberately absent from archive filenames.
+		var entry := "%03d-%s.json" % [count+1,id]
+		if archive.start_file(entry)!=OK:
+			skipped+=1
+			continue
+		var written := archive.write_file(raw)
+		var closed := archive.close_file()
+		if written!=OK or closed!=OK:
+			skipped+=1
+			continue
+		total+=length
+		count+=1
+		var hash := HashingContext.new()
+		hash.start(HashingContext.HASH_SHA256)
+		hash.update(raw)
+		manifest.append({"file":entry,"bytes":length,"sha256":hash.finish().hex_encode(),"status":clip_delivery_status(name) if _preview_owned(name) else "Other or local-only pairing; not redirected."})
+	if archive.start_file("manifest.json")==OK:
+		archive.write_file(JSON.stringify({"count":count,"skipped":skipped,"clips":manifest},"  ").to_utf8_buffer())
+		archive.close_file()
+	if archive.close()!=OK or count==0:
+		# Only remove the newly created incomplete export, never source files.
+		DirAccess.remove_absolute(path)
+		return {"count":0,"skipped":names.size(),"path":""}
+	return {"count":count,"skipped":skipped,"path":ProjectSettings.globalize_path(path)}
+
 func preview_clip_label(name: String, ordinal: int) -> String:
 	if not _preview_owned(name):
 		return "Queued clip %d" % ordinal
@@ -548,6 +630,9 @@ func confirm_queue_clear() -> Dictionary:
 			continue
 		_local_retry_at.erase(name)
 		_server_retry_at.erase(name)
+		_receipt_retry_at.erase(name)
+		_confirmed_local.erase(name)
+		_clip_status.erase(name)
 		removed += 1
 	if not String(plan.held).is_empty():
 		if plan.held==_held_name and not _held.is_empty():
@@ -649,7 +734,29 @@ func _process(_delta: float) -> void:
 		_set_queue_block(_stage_held(names))
 		if not _blocked:
 			names.append(staging_name)
+	# A verified receipt can survive a transient file lock. Retry local
+	# cleanup without resending, but only if the original digest matches.
+	if not _confirmed_local.is_empty() and not _spool_is_link():
+		var dir := DirAccess.open(spool_directory)
+		if dir!=null:
+			for name in _confirmed_local.keys():
+				if not names.has(name):
+					_confirmed_local.erase(name)
+					continue
+				var path := spool_directory.path_join(name)
+				if not _preview_owned(name) or dir.is_link(name) or FileAccess.get_sha256(path)!=_confirmed_local[name]:
+					_confirmed_local.erase(name)
+					continue
+				if DirAccess.remove_absolute(path)==OK:
+					names.erase(name)
+					_confirmed_local.erase(name)
+					_receipt_retry_at.erase(name)
+					_clip_status.erase(name)
+					_accepted_this_session+=1
 	var queue := _count_queue(names)
+	for name in _clip_status.keys():
+		if not names.has(name):
+			_clip_status.erase(name)
 	if not _local_retry_at.is_empty() or not _server_retry_at.is_empty() or not _receipt_retry_at.is_empty():
 		var present: Dictionary = {}
 		for name in queue:
@@ -672,7 +779,7 @@ func _upload(name: String) -> void:
 	var path := spool_directory.path_join(name)
 	var file := FileAccess.open(path,FileAccess.READ)
 	if file==null or file.get_length()<=0 or file.get_length()>MAX_CHUNK_BYTES:
-		_defer_local(name)
+		_defer_local(name,"Local file missing, empty, unreadable or larger than the upload limit.")
 		return
 	var payload := file.get_buffer(file.get_length())
 	file.close()
@@ -684,23 +791,26 @@ func _upload(name: String) -> void:
 	var digest := hash.finish().hex_encode()
 	var doc: Variant = JSON.parse_string(payload.get_string_from_utf8())
 	if not _hex(digest,64) or not doc is Dictionary or doc.get("id","")!=id or doc.get("format","")!="crackshot-playtest-stream-v1":
-		_defer_local(name)
+		_defer_local(name,"Invalid JSON, report format or clip ID; original kept for recovery.")
 		return
 	_local_retry_at.erase(name)
 	_server_retry_at.erase(name)
 	_receipt_retry_at.erase(name)
+	_clip_status[name] = "Sending; awaiting receipt."
 	_inflight_path = path
 	_inflight_id = id
 	_inflight_digest = digest
 	var headers := PackedStringArray(["Content-Type: application/json","Authorization: Bearer "+_token,"X-Playtest-SHA256: "+digest])
 	if _request_payload(headers,payload)!=OK:
+		_clip_status[name]="Could not start HTTPS request."
 		_forget_request()
 		_backoff(DeliveryWait.CONNECTION)
 
 func _request_payload(headers: PackedStringArray, payload: PackedByteArray) -> Error:
 	return _request.request_raw(_endpoint,headers,HTTPClient.METHOD_POST,payload)
 
-func _defer_local(name: String) -> void:
+func _defer_local(name: String, detail := "Local read failed; file kept.") -> void:
+	_clip_status[name]=detail
 	# A damaged or busy local file stays on disk and counts against the
 	# queue budget, but must not stop another eligible clip from sending.
 	_local_retry_at[name] = Time.get_ticks_msec()+LOCAL_RECHECK_MS
@@ -720,10 +830,13 @@ func _finish_request(result: int, code: int, headers: PackedStringArray, body: P
 	var name := path.get_file()
 	var dir := DirAccess.open(spool_directory)
 	var received := enabled and result==HTTPRequest.RESULT_SUCCESS and valid_receipt(code,body,_inflight_id,_inflight_digest)
+	var confirmed_digest := _inflight_digest
 	var unmodified := received and dir!=null and not dir.is_link(name) and path==spool_directory.path_join(name) and _owned(name) and name.begins_with("chunk-"+_scope+"-") and FileAccess.get_sha256(path)==_inflight_digest
 	_forget_request()
 	if unmodified and DirAccess.remove_absolute(path)==OK:
 		_accepted_this_session += 1
+		_clip_status.erase(name)
+		_confirmed_local.erase(name)
 		_receipt_retry_at.erase(name)
 		_retry_delay = 2000
 		_retry_after = 0
@@ -735,7 +848,11 @@ func _finish_request(result: int, code: int, headers: PackedStringArray, body: P
 	var reason := DeliveryWait.CONNECTION
 	if received:
 		reason = DeliveryWait.LOCAL_KEEP
+		if unmodified:
+			_confirmed_local[name]=confirmed_digest
+		_clip_status[name]="Verified receipt; local removal pending."
 	elif result==HTTPRequest.RESULT_SUCCESS:
+		_clip_status[name]="HTTP %d; no verified receipt. Original kept." % code
 		if code in [401,403]:
 			reason = DeliveryWait.PAIRING
 		elif code>=200 and code<300:
@@ -755,6 +872,8 @@ func _finish_request(result: int, code: int, headers: PackedStringArray, body: P
 		elif code>=300:
 			_server_status = code
 			reason = DeliveryWait.SERVER_BUSY
+	if result!=HTTPRequest.RESULT_SUCCESS:
+		_clip_status[name]="Transport result %d; original kept." % result
 	# One unconfirmed or locally locked file must not block the entire
 	# destination. Keep its bytes; only a matching digest can clear it.
 	if reason in [DeliveryWait.RECEIPT,DeliveryWait.LOCAL_KEEP] and enabled and _owned(name) and name.begins_with("chunk-"+_scope+"-"):

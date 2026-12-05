@@ -4,6 +4,13 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 159 (v0.159.0)
+
+- Live-refresh the queue list as clips are delivered; display individual HTTP, transport, local file and verified receipt status.
+- Retry local removal of a confirmed but locked file without another upload, strictly checking its original digest.
+- Add an explicit local ZIP export of all remaining queued report bytes, including older pairings, without automatically redirecting, deleting or exposing pairing credentials. The archive includes a checksum manifest and can be shared manually for recovery.
+- Add regression checks for per-clip status and byte-exact recovery archive preservation.
+
 ## Field Test 158 (v0.158.0)
 
 - Added Drain Backlog mode in View Queued Clips: pause new recording, keep the existing pairing active, deliver pending files through the verified receipt path, and explicitly resume recording.

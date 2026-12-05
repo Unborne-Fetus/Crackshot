@@ -54,3 +54,7 @@ Next audit: finish the remaining v138 notes, then v139 onward in chronological o
 ### Field Test 158 — urgent delivery reliability
 
 Inbox synthetic receipt, duplicate, permissions and readback verification passed. User reports local backlog; local PC unavailable for inspecting actual HTTP errors. Added drain-only mode, individual receipt retry and live diagnostics without deleting or rerouting existing clips. Actual local recovery remains unverified. Resume oldest-first v147 audit after delivery issue.
+
+### Field Test 159 — remaining queue recovery
+
+User confirms queue decreased from 14 to 6 after 158. Live inbox accepts reports and synthetic receipt checks pass; PC bridge unavailable, so exact remaining failure causes cannot be inspected. Added live list refresh, individual delivery status, receipt-confirmed local removal retries, and local byte-exact recovery archive. No claim that six clips have been delivered; request archive/status if still stuck.
