@@ -122,3 +122,8 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 ### Field Test 169 — material workshop relief and navigation
 
 - v138 `2b6788bc`: mark the existing continuous bypass aisles with floor inlays and bidirectional bank signs; retain directory teleports and physical sample positions. v138/v144/v147/v148 relief reports: add eight actual floor/wall relief faces (25 total) to the shared indexed mesh; new timber and roofing variations retain their established contact planes. Geometry remains bounded; not every world material has geometry relief, and this patch does not add new global material IDs. Runtime verification pending.
+
+### Field Test 170 — CI repair
+
+- Windows 168 exported and passed native smoke but did not publish: sand render inland unchanged check 12616/13320, below the existing 95% threshold. Freeze the environment motion clock in the texture-only A/B fixture rather than lower the threshold. This targets an identified uncontrolled render variable; CI must confirm whether it explains the failure.
+- Web 164 stopped at gallery line 42. Its structural wall ray intersects new exhibit collision from 163; exclude only specimen RIDs from the structural ray, explicitly retain the real wall identity and location assertion. Separate carry tests still check exhibit collision. Await full regression results.

@@ -43,6 +43,10 @@ func _run() -> void:
 	root.add_child(level)
 	level.build()
 	level.set_physics_process(false)
+	# A texture A/B must isolate the material ID, not moving vegetation,
+	# rotating sky light or other elapsed-time changes between captures.
+	level.set_environment_motion_active(false)
+	RenderingServer.global_shader_parameter_set(&"crackshot_basin_motion_seconds",0.0)
 	level.set_outdoor_view(true)
 	var world: Node3D=level.open_world
 	var camera := Camera3D.new()

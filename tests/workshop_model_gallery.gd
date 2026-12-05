@@ -38,8 +38,14 @@ func _run() -> void:
 	var deck_hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(feet+Vector3.UP,feet-Vector3.UP,1,[game.player.get_rid()]))
 	assert(not deck_hit.is_empty() and absf(deck_hit.position.y-Room.ROOM_ORIGIN.y)<.02)
 	var west_wall_start := room.to_global(Vector3(0,1,-Room.HALF_WIDTH-3.0))
-	var wall_hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(west_wall_start,west_wall_start+Vector3.RIGHT*12,1,[game.player.get_rid()]))
-	assert(not wall_hit.is_empty() and absf(room.to_local(wall_hit.position).x-Room.HALF_WIDTH)<.05)
+	# The original ray now passes through a collidable museum specimen.
+	# Test the structural shell independently, without disabling any collider
+	# in the game. The carry suite separately tests specimen contact.
+	var wall_exclusions: Array[RID] = [game.player.get_rid()]
+	for exhibit: StaticBody3D in room._specimen_colliders:
+		wall_exclusions.append(exhibit.get_rid())
+	var wall_hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(west_wall_start,west_wall_start+Vector3.RIGHT*12,1,wall_exclusions))
+	assert(not wall_hit.is_empty() and absf(room.to_local(wall_hit.position).x-Room.HALF_WIDTH)<.05 and String(wall_hit.collider.name).begins_with("WingWall"),"structural wall behind the solid displays: "+str(wall_hit))
 	# A physical 3D terrain mesh belongs to the central table, separate from the campaign atlas.
 	var terrain := room.get_node("BasinRelief") as MeshInstance3D
 	assert(terrain!=null and terrain.mesh.get_aabb().size.y>.4)

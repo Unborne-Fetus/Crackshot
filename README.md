@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 170 (v0.170.0)
+
+- Make terrain texture comparisons deterministic by freezing the shared sky and vegetation motion clock during the A/B test.
+- Verify the museum shell behind newly collidable exhibits without changing runtime collisions or dropping the wall assertion.
+
 ## Field Test 169 (v0.169.0)
 
 - Expand true geometry relief from seventeen to twenty-five floor/wall faces: oblique parquet, painted and oiled timber, slate, terracotta and photovoltaic panels. Preserve all original material IDs and flat physical contacts.
