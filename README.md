@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 200 (v0.200.0)
+
+- Extend measured physical sign fitting to training instruction boards, return connectors, pressure hall captions, Atrium portals, upper-floor directions, and Museum entrance/map headings. Fade distances now use the rendered width rather than character-count estimates. Preserve existing navigation and room geometry. Added bounds regressions; runtime pending.
+
 ## Field Test 199 (v0.199.0)
 
 - Repair the web wildlife regression by extending the lower contour of Emberback's abdominal relief while retaining the embedded top edges and existing triangle count. Keep the original ventral-geometry assertion unchanged.

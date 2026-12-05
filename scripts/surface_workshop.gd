@@ -232,9 +232,10 @@ func _finish_hall_frame() -> void:
 	_box(Vector3(0.,3.09,28.75),Vector3(8.2,.18,.39),rib,"ReturnPortalHeader")
 	var exit_label := _cloth_label("MERIDIAN  /  PAUSE TO LEAVE WORKSHOP",Vector3(0.,2.60,28.51),Color("#e9b978"),.012,20.)
 	exit_label.rotate_y(PI)
-	_cloth_label("SURFACE WORKSHOP",Vector3(0.,4.5,24.4),Color("#f2d4a0"),.021,26.)
-	_cloth_label("WALK THE PLATE  /  JUMP + HOLD TO CLIMB THE WALL",Vector3(0.,3.88,24.4),Color("#d4e2e4"),.0085,21.)
-	_cloth_label("BANK DIRECTORY  /  M OR TOUCH MAP",Vector3(0.,3.43,24.4),Color("#f5cc8d"),.007,16.)
+	SignFit.fit(exit_label,Vector2(7.75,.65))
+	SignFit.fit(_cloth_label("SURFACE WORKSHOP",Vector3(0.,4.5,24.4),Color("#f2d4a0"),.021,26.),Vector2(9.,.65))
+	SignFit.fit(_cloth_label("WALK THE PLATE  /  JUMP + HOLD TO CLIMB THE WALL",Vector3(0.,3.88,24.4),Color("#d4e2e4"),.0085,21.),Vector2(10.,.42))
+	SignFit.fit(_cloth_label("BANK DIRECTORY  /  M OR TOUCH MAP",Vector3(0.,3.43,24.4),Color("#f5cc8d"),.007,16.),Vector2(9.,.34))
 
 func build() -> void:
 	if _built:

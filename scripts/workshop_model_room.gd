@@ -140,9 +140,10 @@ func build() -> void:
 	_box(Vector3(0,ROOF+.15,0),Vector3(span,.3,span),shell,"CentralRoof",true)
 	_build_basin_table(steel,shell,brass)
 	_carry.build(self,steel,shell,mist)
-	_cloth_label("SURFACE WORKSHOP / MODELS",Vector3(0,4.62,-5.65),Color("#ffc890"),.013,18.0)
+	SignFit.fit(_cloth_label("SURFACE WORKSHOP / MODELS",Vector3(0,4.62,-5.65),Color("#ffc890"),.013,18.0),Vector2(10.8,.64))
 	var return_sign := _cloth_label("PAUSE MENU / LEAVE WORKSHOP",Vector3(0,3.25,5.75),Color("#c7dfe6"),.007,14.0)
 	return_sign.rotate_y(PI)
+	SignFit.fit(return_sign,Vector2(10.8,.44))
 	for wing in AXES.size():
 		var axis: Vector3 = AXES[wing]
 		var lateral := _cross_axis(wing)
@@ -328,6 +329,7 @@ func _build_basin_table(steel: Material, shell: Material, brass: Material) -> vo
 		_box(Vector3(0,1.08,side*1.56),Vector3(3.15,.035,.045),brass,"BasinMapTrim")
 	var title := _cloth_label("ASHFALL BASIN / TERRAIN MODEL",Vector3(0,1.79,.57),Color("#ffe1a9"),.006,7.0)
 	title.rotation.x = -.22
+	SignFit.fit(title,Vector2(2.84,.26))
 	# North is negative table Z, matching the actual survey transform.
 	for cardinal: Array in [["N",Vector3(0,1.09,-1.535)],["S",Vector3(0,1.09,1.535)],["W",Vector3(-1.535,1.09,0)],["E",Vector3(1.535,1.09,0)]]:
 		var letter := _cloth_label(cardinal[0],cardinal[1],Color("#fff0cb"),.003,5.)

@@ -78,6 +78,11 @@ func _run() -> void:
 		for offset: float in [-.24,0.,.24]:
 			var x := side*WORKSHOP.SIDE_AISLE_X+offset
 			expect(hit(room,Vector3(x,1.,WORKSHOP.NEAR_END-.5),Vector3(x,1.,WORKSHOP.FAR_END+.5)).is_empty(),"aisle remains clear alongside all sample banks")
+	for child in room.get_children():
+		if child is Label3D and child.has_meta(&"sign_safe_area"):
+			var area: Vector2 = child.get_meta(&"sign_safe_area")
+			var extent: Vector2 = WORKSHOP.SignFit.dimensions(child)
+			expect(extent.x<=area.x+.001 and extent.y<=area.y+.001,"bounded hall sign: "+child.text)
 	expect(room.contains_position(room.entry_position()),"spawn is inside the local shell")
 	expect(not room.contains_position(room.to_global(Vector3(0.,7.,0.))),"ceiling is the room limit")
 	var entrance_scope := hit(room,WORKSHOP.ENTRY+Vector3.UP,WORKSHOP.ENTRY-Vector3.UP)

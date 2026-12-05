@@ -1,6 +1,7 @@
 extends Node3D
 ## The Pressure Hall: collision is kept simple; repeated non-interactive dressing is batched.
 const Chamfer := preload("res://scripts/field_chamfer.gd")
+const SignFit := preload("res://scripts/physical_sign_fit.gd")
 const Prop = preload("res://scripts/arena_prop.gd")
 const Guard = preload("res://scripts/enemy.gd")
 const World = preload("res://scripts/open_world.gd")
@@ -303,7 +304,7 @@ func _pressure_link_header(center: Vector3, yaw: float) -> void:
 	_trim(Vector3(5.48,.035,.36),face-Vector3.UP*.215,"foundation",angles)
 	# The large Atrium-facing portals already identify their destinations.
 	# The connector needs a sign only for players coming back.
-	var back := _label("ATRIUM",face+ahead*.181,"#e4fff6",36,.012)
+	var back := _label("ATRIUM",face+ahead*.181,"#e4fff6",36,.012,Vector2(5.15,.40))
 	back.name = "PressureLinkAtrium"
 	back.rotation.y = yaw
 
@@ -370,8 +371,8 @@ func _build_stealth_course() -> void:
 func _stealth_board(title: String, how: String, x: float, z: float) -> void:
 	_solid("Stealth instructions",Vector3(5.20,1.73,0.25),Vector3(x,2.53,z),"dark")
 	_trim(Vector3(5.08,0.055,0.04),Vector3(x,3.33,z-0.13),"violet")
-	_label(title,Vector3(x,2.94,z-0.14),"#e7cbff",38,0.011).rotation.y=PI
-	_label(how,Vector3(x,2.41,z-0.15),"#ddfff6",26,0.0086).rotation.y=PI
+	_label(title,Vector3(x,2.94,z-0.14),"#e7cbff",38,0.011,Vector2(4.85,.45)).rotation.y=PI
+	_label(how,Vector3(x,2.41,z-0.15),"#ddfff6",26,0.0086,Vector2(4.85,.56)).rotation.y=PI
 
 func _spawn_stealth_guard(at: Vector3) -> void:
 	var bot = Guard.new()
@@ -1313,7 +1314,7 @@ func _pressure_runner(center: Vector3, reach: float, period: float, phase: float
 		var bracket := center+Vector3(sign_x*(reach+.40),.53,-.12)
 		_trim(Vector3(.28,.26,.44),bracket,"foundation")
 		_beam(bracket+Vector3.UP*.09,Vector3(bracket.x,ROOF_UNDERSIDE,bracket.z),.062,"slate")
-	_label(instruction,center+Vector3(0,.77,.16),"#cbece6",24,.008)
+	_label(instruction,center+Vector3(0,.77,.16),"#cbece6",24,.008,Vector2(reach*2.+.8,.29))
 	var body: StaticBody3D = _plate(center,accent,58.0,center.y,false,true)
 	# It travels with the scoring plate and disappears when the plate drops.
 	_door_mesh(body.plate,Vector3(.166,.23,.118),Vector3(0,.466,-.063),"rail")
@@ -1451,8 +1452,8 @@ func _spawn_tutorial_robot(at: Vector3, hp: float, hit: float, _min_z: float, _m
 func _tutorial_board(title: String, instructions: String, z: float, x: float, hue: String) -> void:
 	_blocking_dressing("Tutorial instruction board", Vector3(4.02, 1.53, 0.18), Vector3(x, 2.25, z), "dark")
 	_trim(Vector3(3.93, 0.056, 0.043), Vector3(x, 2.99, z + 0.108), hue)
-	_label(title, Vector3(x, 2.67, z + 0.115), "#ffd4a2", 30, 0.009)
-	_label(instructions, Vector3(x, 2.05, z + 0.116), "#e0fbf0", 19, 0.008)
+	_label(title, Vector3(x, 2.67, z + 0.115), "#ffd4a2", 30, 0.009,Vector2(3.72,.40))
+	_label(instructions, Vector3(x, 2.05, z + 0.116), "#e0fbf0", 19, 0.008,Vector2(3.72,.76))
 
 func _robot_range() -> void:
 	# Different room from Pressure Hall, with two long attack lanes flanking an open center.
@@ -1695,7 +1696,7 @@ func _flush_one(batches: Dictionary, mesh: Mesh, prefix: String) -> void:
 		add_child(part)
 	batches.clear()
 
-func _label(value: String, at: Vector3, color: String, font: int, unit: float) -> Label3D:
+func _label(value: String, at: Vector3, color: String, font: int, unit: float, safe_area := Vector2.ZERO) -> Label3D:
 	var sign := Label3D.new()
 	sign.text = value
 	sign.position = at
@@ -1707,12 +1708,14 @@ func _label(value: String, at: Vector3, color: String, font: int, unit: float) -
 	sign.alpha_cut = Label3D.ALPHA_CUT_DISABLED
 	sign.double_sided = false
 	_room_parent.add_child(sign)
+	if safe_area.x>0.0 and safe_area.y>0.0:
+		SignFit.fit(sign,safe_area)
 	var entry := WorldSign.new()
 	entry.label = sign
 	entry.ink = sign.modulate
 	entry.outline = sign.outline_modulate
 	# Larger world signs take up more of the screen sooner, so start their fade farther out.
-	var projected_width := float(value.length() * font) * unit * 0.56
+	var projected_width := SignFit.dimensions(sign).x
 	entry.near_distance = clampf(projected_width * 0.36, 1.2, 3.4)
 	entry.clear_distance = clampf(projected_width * 1.2, 4.4, 9.4)
 	_signs.append(entry)

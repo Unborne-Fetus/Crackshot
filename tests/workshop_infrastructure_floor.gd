@@ -24,6 +24,11 @@ func _run() -> void:
 			InputMap.add_action(action)
 	var room := Room.new()
 	root.add_child(room)
+	for label_name: String in ["CentralUpperGuide","FarUpperGuide","UpperDescentGuide"]:
+		var label := room.get_node(label_name) as Label3D
+		var area: Vector2 = label.get_meta(&"sign_safe_area")
+		var extent: Vector2 = Upper.SignFit.dimensions(label)
+		_check(extent.x<=area.x+.001 and extent.y<=area.y+.001,"ladder direction sign fits: "+label_name)
 	_check(is_equal_approx(Upper.HEIGHT,Room.ROOF+.30) and Upper.CEILING-Upper.HEIGHT>=6.3 and Room.ROOF>=6.3,"both floors have matching extra headroom")
 	var marker := room.get_node("CentralInfrastructureLadder") as Marker3D
 	var far_marker := room.get_node("InfrastructureLadder") as Marker3D

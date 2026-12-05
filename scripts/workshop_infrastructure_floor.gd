@@ -1,4 +1,5 @@
 extends RefCounted
+const SignFit := preload("res://scripts/physical_sign_fit.gd")
 ## An enclosed walkable mezzanine over the south wing, with two access points.
 ## Using the relay ladder marker keeps ordinary movement, descent and pose.
 const HEIGHT := 6.6
@@ -42,9 +43,16 @@ static func build(room: Node3D, start_z: float, end_z: float, half_width: float,
 		Vector3(NEAR_HALF_WIDTH*2.+.27,1.08,.13),steel,"CentralShaftEndGuard",true)
 	var central_guide: Label3D = room._cloth_label("UPPER FLOOR / INFRASTRUCTURE",Vector3(0,2.9,NEAR_LIP+.3),Color("#ffe1ab"),.008,13.)
 	central_guide.rotation.y = PI
+	central_guide.name = "CentralUpperGuide"
+	SignFit.fit(central_guide,Vector2(5.6,.42))
 	var guide: Label3D = room._cloth_label("UPPER FLOOR / INFRASTRUCTURE\n  WALK AROUND, THEN MOVE TOWARD RUNGS",Vector3(0,2.62,lip+.35),Color("#ffe1ab"),.008,16.)
 	guide.rotation.y = PI
-	room._cloth_label("FACE THE EXHIBITS / BACK UP TO DESCEND",Vector3(0,HEIGHT+2.05,lip-1.65),Color("#ffe1ab"),.007,11.).rotation.y = PI
+	guide.name = "FarUpperGuide"
+	SignFit.fit(guide,Vector2(6.2,.82))
+	var descent: Label3D = room._cloth_label("FACE THE EXHIBITS / BACK UP TO DESCEND",Vector3(0,HEIGHT+2.05,lip-1.65),Color("#ffe1ab"),.007,11.)
+	descent.rotation.y = PI
+	descent.name = "UpperDescentGuide"
+	SignFit.fit(descent,Vector2(6.2,.40))
 	# Keep the horizontal approach legible even though the nearest former
 	# south ceiling fixture had to stay clear of the climb opening.
 	room._box(Vector3(0,HEIGHT-.40,lip-2.1),Vector3(span*.55,.10,.15),lamp,"InfrastructureApproachFixture")

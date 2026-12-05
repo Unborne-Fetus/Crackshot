@@ -586,10 +586,10 @@ func _build_deck() -> void:
 	_label("STEALTH",Vector3(0,15.87,-19.56),0.0,47,0.015,INK,true,Vector2(10.1,.83))
 	_label("MERIDIAN ATRIUM",Vector3(0,17.48,-19.55),0.0,61,0.017,INK,false,Vector2(14.1,.62))
 	_box(Vector3(0,9.035,-10),Vector3(4.6,0.034,0.18),&"atrium_signal")
-	_label("SURFACE EXIT",Vector3(0,15.62,19.48),PI,49,.012,INK)
+	_label("SURFACE EXIT",Vector3(0,15.62,19.48),PI,49,.012,INK,true,Vector2(9.4,.65))
 	# Rotation turns local -X into world east and +X into world west.
-	_label("TUTORIAL",Vector3(-26.45,15.36,0),PI*0.5,54,0.017,INK,true)
-	_label("RANGES",Vector3(26.45,15.36,0),-PI*0.5,54,0.017,INK,true)
+	_label("TUTORIAL",Vector3(-26.45,15.36,0),PI*0.5,54,0.017,INK,true,Vector2(12.4,.64))
+	_label("RANGES",Vector3(26.45,15.36,0),-PI*0.5,54,0.017,INK,true,Vector2(12.4,.64))
 
 func _rear_around_lift(left: float, right: float, y: float, height: float, depth: float, paint: StringName) -> void:
 	for span: Vector2 in [Vector2(left,Skyway.LOWER.x-2.60),Vector2(Skyway.LOWER.x+2.60,right)]:

@@ -42,6 +42,15 @@ func _run() -> void:
 				var to := station_base.to_global(Vector3(side*27.75,seam_height,along))
 				var seam_hit := panel_space.intersect_ray(PhysicsRayQueryParameters3D.create(from,to,1,[game.player.get_rid()]))
 				_expect(not seam_hit.is_empty() and seam_hit.collider==station_base._body,"stacked window seam is physically closed")
+	var fitted_signs := 0
+	for entry in a._signs:
+		var sign: Label3D = entry.label
+		if sign.has_meta(&"sign_safe_area"):
+			var area: Vector2 = sign.get_meta(&"sign_safe_area")
+			var extent: Vector2 = ARENA.SignFit.dimensions(sign)
+			_expect(extent.x<=area.x+.001 and extent.y<=area.y+.001,"training sign fits authored board")
+			fitted_signs+=1
+	_expect(fitted_signs>=6,"training and return boards have measured bounds")
 	var atrium: Vector3 = a.spawn_point
 	var wall_y: float = atrium.y
 	_expect(_apply(game,atrium)==ARENA.RangeId.ATRIUM and a._atmosphere.sky==a._basin_sky,

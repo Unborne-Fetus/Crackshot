@@ -268,3 +268,8 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 
 - Web v193 failed `tests/basin_fauna_actor.gd`: ventral abdomen has individually sculpted plate and rib geometry. Following v190 the ridges were recessed too far for the original assertion. Extend lower contours while preserving embedded upper edges, loft count and movement hull. Keep the old assertion intact; CI pending.
 - v193 `437b0793f489f4ea87ad285c5d4e87a0`: inspected marked binocular screenshot. Add light-direction terrain relief, distinct ocean specular highlights, stronger offset cloud shadows, separately lit clouds and shaded atmospheric limb; no new IBL passes or planetary positioning changes. Existing optical detail/sky-isolation checks retained. Visual review pending. Preserve concurrent v198 cloth update.
+
+### Field Test 200 — global sign fitting continuation
+
+- v170 `0f121b1a16c797196a686e0456cc7278` and v191 `c2135bab7c949477d7d4a6fa04f8a839`: extend measured sign fitting to 19 additional authored call sites across practice-room boards, return connectors, Atrium portals, upper infrastructure directions and Museum headings. Use actual glyph extent for distance fading. Add physical label bounds regressions without changing movement or geometry.
+- Web v197 failed the same earlier fauna assertion as v193. v199's source correction independently calculates 103 distinct qualifying ring vertices for its ventral plate lofts alone, versus 53 before, exceeding the 81 threshold. This is a numeric check, not a Godot test; await latest CI.
