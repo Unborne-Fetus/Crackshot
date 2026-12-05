@@ -13,6 +13,7 @@ uniform float cloud_phase : hint_range(0.0, 1.0) = 0.0;
 // reference TIME: that would dirty the radiance cubemap every frame.
 global uniform float crackshot_basin_sky_substep;
 uniform float ring_body_shadow : hint_range(0.0, 1.0) = 1.0;
+uniform float verdant_planet_visibility : hint_range(0.0, 1.0) = 1.0;
 
 
 float sky_hash(vec2 p) {
@@ -226,6 +227,37 @@ void sky() {
 		vec3 night_side = vec3(0.092, 0.054, 0.060) * (0.85 + basin_variation * 0.34);
 		vec3 glow = vec3(0.22, 0.11, 0.050) * limb * (0.14 + 0.86 * sunlight);
 		sky = mix(sky, night_side + dust * (0.14 * grazing + 0.81 * sunlight) + glow, smaller);
+	}
+
+	// A third, green terrestrial world in a separate fixed sky sector.
+	// Preserve the existing two planets, cloud occlusion and IBL budget.
+	vec3 verdant = normalize(vec3(0.24,0.42,0.87));
+	if (!AT_CUBEMAP_PASS && verdant_planet_visibility > 0.0 && dot(d,verdant)>0.985) {
+		const float green_radius=0.118;
+		float center_dot=dot(d,verdant);
+		vec3 east_green=normalize(cross(vec3(0.0,1.0,0.0),verdant));
+		vec3 north_green=normalize(cross(verdant,east_green));
+		vec2 xy=vec2(dot(d,east_green),dot(d,north_green));
+		float r=length(xy);
+		float mask=disc(r,green_radius);
+		if (mask>0.0) {
+			float depth=sqrt(max(0.0,green_radius*green_radius-dot(xy,xy)));
+			vec3 n=normalize(vec3(xy,depth));
+			vec2 terrain=n.xy+n.z*vec2(0.31,-0.19);
+			float continent=sky_noise(terrain*5.7+vec2(4.3,8.6));
+			continent+=0.36*(sky_noise(terrain*15.0)-0.5);
+			float land=smoothstep(0.39,0.60,continent);
+			float strata=sky_noise(terrain*31.0+2.8);
+			vec3 ocean=mix(vec3(0.055,0.22,0.20),vec3(0.15,0.43,0.32),strata);
+			vec3 forest=mix(vec3(0.16,0.38,0.12),vec3(0.53,0.73,0.32),strata);
+			vec3 pigment=mix(ocean,forest,land);
+			float wisps=smoothstep(0.60,0.78,sky_noise(terrain*vec2(11.0,27.0)+vec2(7.0,3.0)));
+			pigment=mix(pigment,vec3(0.70,0.84,0.68),wisps*0.38);
+			float lit=sqrt(max(0.0,dot(n,normalize(vec3(-0.63,0.38,0.72)))));
+			float rim=pow(1.0-max(0.0,n.z),3.0);
+			vec3 body=pigment*(0.18+0.82*lit)+vec3(0.08,0.22,0.13)*rim;
+			sky=mix(sky,body*mix(0.80,1.0,daylight),mask*verdant_planet_visibility);
+		}
 	}
 
 	// Lower billows advect primarily east; high filaments travel along a

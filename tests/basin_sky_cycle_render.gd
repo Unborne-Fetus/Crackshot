@@ -119,6 +119,16 @@ func _run() -> void:
 		"visible cloud motion must advance monotonically before any material/radiance write")
 	_arena._sync_basin_sky()
 
+	# Compare the new planet against the same sky sector without changing
+	# the original sky/cycle or the existing satellite render tests.
+	camera.look_at(Vector3(.24,.42,.87))
+	camera.fov=32.0
+	var verdant := await _capture("",0.52,0.07)
+	_sky_material.set_shader_parameter(&"verdant_planet_visibility",0.0)
+	var empty_sector := await _capture("",0.52,0.07)
+	_sky_material.set_shader_parameter(&"verdant_planet_visibility",1.0)
+	_expect(_delta(verdant,empty_sector,.25,.75)>.005,"green planet adds a distinct disk in its fixed sky sector")
+
 	# The reported clip was zoomed into the orange satellite, not the ringed primary.
 	camera.look_at(Vector3(-0.63,0.41,-0.70))
 	camera.fov = 18.0

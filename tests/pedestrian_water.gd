@@ -46,6 +46,13 @@ func _run() -> void:
 		and p.position.y>lakebed+.65,"walking into deeper water transitions to genuine supported surface swim (%.2f versus %.2f)"%[p.position.y,lakebed])
 	check(absf(p.camera.position.y-World.WATER_LEVEL-Player.SWIM_EYE_CLEARANCE)<.07,
 		"surface swimming settles the camera above the real waterline")
+	p._tick_swim_presentation(1.0/60.0)
+	check(is_instance_valid(p._swim_art) and p._swim_art.visible and p._swim_art.get_child_count()==6,
+		"surface swim displays two lightweight articulated arm silhouettes")
+	if is_instance_valid(p._swim_art):
+		var phase_before: float = p._swim_art.phase
+		p._tick_swim_presentation(.20)
+		check(p._swim_art.phase!=phase_before,"stroke phase advances during surface swim")
 	p.set_traversal_mode(&"grapple")
 	check(not p.use_traversal() and p._grapple_time==0.0,"gear cannot queue a hidden boost while swimming")
 	var held_health := p.health
@@ -62,6 +69,8 @@ func _run() -> void:
 	await _ticks(14)
 	check(not p.is_swimming and p.is_on_floor() and p.position.y>World.WATER_LEVEL-.75,
 		"shoreward movement exits swimming without teleport or latch (%.2f)"%p.position.y)
+	p._tick_swim_presentation(1.0/60.0)
+	check(not is_instance_valid(p._swim_art) or not p._swim_art.visible,"shore exit hides swimming-only art")
 	w.update_view(OLD_LAKEBED,false)
 	p.relocate_player(OLD_LAKEBED+Vector3.UP*.06)
 	await _ticks(175)

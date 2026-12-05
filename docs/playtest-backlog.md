@@ -202,3 +202,8 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 ### Field Test 186 — perimeter scenery
 
 - v182 `5ff87a583c26f12cc6f691cfcf83c1ca`: exposed blue horizon screenshot without reliable coordinates. Add eastern and southern visual cliff aprons at detailed boundary tiles. Six depth bands extend 1050 m past the original rim; no collider or change to playable boundary, western sea or northern cliff. Exact screenshot reproduction and distant unloaded terrain remain open. Rebased on independently updated v185 without replacing its flora or exhibit changes. Regression execution pending.
+
+### Field Test 187 — swimming and verdant sky
+
+- v182 `8bb963d6f0b211aa4c546117034cc7f2`: add a green planet in a fixed opposite sky sector; screenshot does not establish exact bearing. Keep the existing worlds and cloud layering. Test visible difference with the planet disabled.
+- v182 `1dc35cc854ffb0f22ef68bfed14cb449`: add cosmetic swimming strokes that appear only during surface swim and hide ashore. Existing gear visibility and combat behavior untouched; report remains partial. v182 `168a87c8fe5beb7eed1bbcb903938488`: screenshot alone insufficient to determine event; needs timeline reproduction. Other new reports remain open. Web v183 failed an old dismount assertion, already replaced in v184; current CI pending. No independent combat changes.

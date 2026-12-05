@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 187 (v0.187.0)
+
+- Add a green terrestrial planet to a separate fixed sky sector, with varied land/ocean fields, a curved light terminator, atmospheric rim and cloud occlusion. Existing planets and radiance updates are unchanged.
+- Add a lazy-built, camera-local swimming stroke presentation with alternating articulated sleeves and padded gloves. The visual remains separate from movement physics, hides on leaving water and requires no collision or per-frame geometry generation. Extend sky and swimming regression tests.
+
 ## Field Test 186 (v0.186.0)
 
 - Extend eastern and southern terrain rims with visual-only cliff aprons welded to the final detail row or column. Preserve the original physical boundaries, western ocean and northern apron. Add two edge geometry regressions.

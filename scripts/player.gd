@@ -11,6 +11,7 @@ signal motorcycle_impact(speed: float)
 const FIELD_AUDIO = preload("res://scripts/field_audio.gd")
 const SURFACE_ACOUSTICS = preload("res://scripts/surface_acoustics.gd")
 const LOWER_SUIT = preload("res://scripts/first_person_body.gd")
+const SWIM_ART = preload("res://scripts/swim_presentation.gd")
 
 const WALK_SPEED := 8.2
 const SPRINT_SPEED := 13.4112 # 30 mph; 1 world unit = 1 metre.
@@ -194,6 +195,7 @@ var _last_climb_surface_id := -1
 
 var _head: Node3D
 var _lower_suit: Node3D
+var _swim_art: Node3D
 var _suit_feet_previous := Vector3.ZERO
 var _suit_feet_current := Vector3.ZERO
 var _body_shape: CollisionShape3D
@@ -448,6 +450,15 @@ func _process(delta: float) -> void:
 		camera.fov = lerpf(camera.fov, view_fov, 1.0 - exp(-9.0 * delta))
 		_render_view()
 	_update_lower_suit(delta)
+	_tick_swim_presentation(delta)
+
+func _tick_swim_presentation(delta: float) -> void:
+	var showing := active and is_swimming and not motorcycle_active and not _finisher_locked
+	if showing and not is_instance_valid(_swim_art):
+		_swim_art=SWIM_ART.new()
+		camera.add_child(_swim_art)
+	if is_instance_valid(_swim_art):
+		_swim_art.tick(delta,showing,Vector2(velocity.x,velocity.z).length()/SWIM_SPEED)
 
 func _update_lower_suit(delta: float) -> void:
 	if not is_instance_valid(_lower_suit):
