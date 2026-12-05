@@ -1,5 +1,7 @@
 extends SceneTree
 
+const Game := preload("res://main.tscn")
+const Stream := preload("res://scripts/playtest_stream.gd")
 const Base := preload("res://scripts/meridian_base.gd")
 const Q := preload("res://scripts/meridian_quarters.gd")
 var failed := 0
@@ -100,6 +102,54 @@ func _run() -> void:
 	base.set_earned_gear_on_display({})
 	check(not is_instance_valid(rooms._bike) and not rooms._slots[&"grapple"].display.visible,
 		"clearing flags empties the stand")
+	base.free()
+	await _exercise_rest_timeline()
 	if failed==0:
 		print("CRACKSHOT MERIDIAN QUARTERS PASS: bed, safe lanes, wordless two-row Super armory, exact parked art and per-unlock gear displays")
 	quit(failed)
+
+func _exercise_rest_timeline() -> void:
+	var game = Game.instantiate()
+	var name_key := "user://qa-rest-%d" % OS.get_process_id()
+	game.campaign_save_path = name_key + ".cfg"
+	game.reward_save_path = name_key + ".rewards"
+	root.add_child(game)
+	await process_frame
+	game._start(false)
+	game._apply_capture_state(1.0,true)
+	game.set_process(false)
+	game.player.set_physics_process(false)
+	game.arena.set_physics_process(false)
+	game.player.relocate_player(Vector3(18.73,96.95,-5293.49))
+	game._sync_zone()
+	check(game._can_use_crew_bunk(),"recorded coordinate is inside the real crew-rest interaction range")
+	var upload := Stream.new()
+	upload.spool_directory = name_key + "-chunks"
+	game.add_child(upload)
+	upload.set_process(false) # Never call the network; fixture uses local spool.
+	check(upload.configure(true,"",""),"isolated local recorder configured")
+	game._playtest_stream = upload
+	game._playtest.set_enabled(true)
+	game._playtest.tick(game.player,"MERIDIAN ATRIUM",1000,60)
+	upload.tick(game.player,"MERIDIAN ATRIUM",1000,60,null)
+	game._begin_bunk_rest()
+	check(game._bunk_rest_elapsed>=0.0,"normal rest activation starts the cinematic")
+	# Move the actual rest state through its full animation; synthetic times
+	# are for the recorder only, so the test need not wait in real time.
+	game._tick_bunk_rest(game.BUNK_REST_SECONDS+.04)
+	check(game._bunk_rest_elapsed<0.0,"normal cinematic returns control")
+	game._playtest.tick(game.player,"MERIDIAN ATRIUM",3984,60)
+	upload.tick(game.player,"MERIDIAN ATRIUM",3984,60,null)
+	upload.inactive()
+	var manual: Dictionary = JSON.parse_string(game._playtest.contents("0.0.0").get_string_from_utf8())
+	check(manual.timeline.size()==2 and int(manual.timeline[-1].largest_frame_ms)==0,
+		"manual report must not count intentional 2.984-second rest as a freeze: %s" % manual.timeline[-1].largest_frame_ms)
+	var files = upload._queued()
+	check(files.size()==2,"continuous report closes the first segment without discarding it")
+	for file: String in files:
+		var path := upload.spool_directory.path_join(file)
+		var stored: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
+		check(stored.timeline.size()==1 and int(stored.timeline[0].largest_frame_ms)==0,
+			"continuous report excludes intentional cinematic gap and keeps both samples")
+		DirAccess.remove_absolute(path)
+	game.free()

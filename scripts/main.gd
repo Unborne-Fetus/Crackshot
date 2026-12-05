@@ -314,6 +314,7 @@ func _ready() -> void:
 	wildlife.set_habitat_paused(true)
 	wildlife.wildlife_defeated.connect(func(_id): _save_campaign(false))
 	_campaign = SAVE.read(campaign_save_path)
+	_surface_age.hub_wear_changed.connect(arena.open_world.base.update_glass_wear)
 	_surface_age.restore(_campaign.get("surface_age_seconds",0),_campaign.get("surface_hub_age_seconds",null))
 	_restore_campaign_world()
 	arena.open_world.commander_down.connect(_commander_reward)
@@ -1029,7 +1030,7 @@ func _update_utility_label() -> void:
 	var enabled: bool
 	match _utility_selected:
 		Utility.BINOCULARS: enabled = _binoculars_active
-		Utility.RADIO: enabled = _utility_radio.tuned
+		Utility.RADIO: enabled = _utility_radio.tuned and not _utility_radio.manually_paused
 		_: enabled = _utility_light.visible
 	utility_label.modulate = AQUA if enabled else MUTED
 	if is_instance_valid(radio_status_label):
@@ -1397,8 +1398,24 @@ func _can_polish_hub() -> bool:
 func _polish_raycast(from: Vector3, to: Vector3, deck: StaticBody3D) -> Dictionary:
 	var ray := PhysicsRayQueryParameters3D.create(from,to,1,[player.get_rid()])
 	var hit: Dictionary = player.get_world_3d().direct_space_state.intersect_ray(ray)
-	if hit.is_empty() or hit.collider!=deck or (hit.normal as Vector3).y<.74:
+	if hit.is_empty() or hit.collider!=deck:
 		return {}
+	var normal: Vector3 = hit.normal
+	if normal.y>=.74:
+		hit["polish_kind"] = &"floor"
+		return hit
+	if current_range!=ARENA.RangeId.ATRIUM or absf(normal.y)>.18:
+		return {}
+	# Only authored hub steel walls/frames and glazing qualify, never props
+	# in front of them. Raycast the nearest solid; do not skip obstacles.
+	var owner := deck.shape_find_owner(int(hit.shape))
+	var shape := deck.shape_owner_get_owner(owner)
+	if not is_instance_valid(shape):
+		return {}
+	var kind: StringName = shape.get_meta(&"hub_polish_kind",&"")
+	if kind not in [&"wall",&"window"]:
+		return {}
+	hit["polish_kind"] = kind
 	return hit
 
 func _polisher_contacts(seconds: float) -> Array[Dictionary]:
@@ -1407,11 +1424,14 @@ func _polisher_contacts(seconds: float) -> Array[Dictionary]:
 	var cam: Camera3D = player.camera
 	var eye := cam.global_position
 	var forward := -cam.global_basis.z
-	if forward.y>-.53:
-		return []
 	var deck: StaticBody3D = arena.open_world.base._body
 	var center := _polish_raycast(eye,eye+forward*POLISH_REACH,deck)
 	if center.is_empty():
+		return []
+	var kind: StringName = center.polish_kind
+	if kind==&"floor" and forward.y>-.53:
+		return []
+	if kind!=&"floor" and forward.dot(center.normal)>-.53:
 		return []
 	var position: Vector3 = center.position
 	var normal: Vector3 = center.normal
@@ -1423,8 +1443,14 @@ func _polisher_contacts(seconds: float) -> Array[Dictionary]:
 	# edge or crosses another prop, a floating brush is never presented.
 	var a := _polish_raycast(eye,brush-normal*.07,deck)
 	var b := _polish_raycast(eye,cloth-normal*.07,deck)
-	if a.is_empty() or b.is_empty() or eye.distance_to(a.position)>POLISH_REACH or eye.distance_to(b.position)>POLISH_REACH:
-		return []
+	for contact in [a,b]:
+		if contact.is_empty() or contact.polish_kind!=kind or eye.distance_to(contact.position)>POLISH_REACH:
+			return []
+		if kind!=&"floor" and (normal.dot(contact.normal)<.96 or absf(normal.dot(contact.position-position))>.035):
+			return []
+		# Don't span glazing and a mullion, or two separate panes.
+		if kind==&"window" and contact.shape!=center.shape:
+			return []
 	return [a,b]
 
 func _tick_hub_polisher(delta: float, controls_active: bool) -> void:
@@ -1496,6 +1522,11 @@ func _begin_bunk_rest() -> void:
 		_bunk_eyelids.material = lid_material
 		blackout.add_child(_bunk_eyelids)
 		_bunk_eyelids.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	# Active play sampling pauses during the rest animation. Break the
+	# timing series first so its intentional duration isn't a single frame.
+	_playtest.inactive()
+	if is_instance_valid(_playtest_stream) and _playtest_stream.enabled:
+		_playtest_stream.inactive()
 	_bunk_rest_elapsed = 0.0
 	_bunk_rest_applied = false
 	_bunk_eyelids.show()
@@ -1634,9 +1665,9 @@ func _update_atlas() -> void:
 		elif _polish_elapsed>0.0:
 			hint = "POLISHING MERIDIAN  %d%%" % mini(99,roundi(100.0*_polish_elapsed/POLISH_DWELL))
 		elif _polish_held and not _polish_contact_ready:
-			hint = "MOVE CLOSE AND LOOK DOWN AT THE HUB FLOOR"
+			hint = "MOVE CLOSE AND AIM AT HUB FLOOR, WALL OR WINDOW"
 		elif _can_polish_hub():
-			hint = "LOOK DOWN AND HOLD GEAR TO POLISH" if touch_mode else "LOOK DOWN AND HOLD V TO POLISH"
+			hint = "AIM AT A HUB SURFACE AND HOLD GEAR" if touch_mode else "AIM AT A HUB SURFACE AND HOLD V TO POLISH"
 	if show_pin:
 		var forward: Vector3 = -player.camera.global_basis.z
 		# A rider can look away from the road. Turn advice follows the

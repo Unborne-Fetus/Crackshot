@@ -6,6 +6,14 @@ const Wear = preload("res://scripts/surface_age.gd")
 const Save = preload("res://scripts/campaign_save.gd")
 const SavePath := "user://qa_surface_weather_disposable.cfg"
 
+func _aim_at(game: Node, point: Vector3) -> void:
+	var direction: Vector3 = (point-game.player.camera.global_position).normalized()
+	game.player.rotation.y=atan2(-direction.x,-direction.z)
+	game.player._pitch=asin(direction.y)
+	game.player._head.rotation.x=game.player._pitch
+	game.player._reset_view_samples()
+	game.player._render_view()
+
 func _initialize() -> void:
 	call_deferred("_run")
 
@@ -181,7 +189,91 @@ func _run() -> void:
 	assert(not polisher.visible and game._polish_elapsed==0.0 and not game.arsenal.input_suspended)
 	game.player.relocate_player(Vector3(.16,97.05,-5311.84))
 	assert(game._polisher_contacts(0).is_empty(),"an airborne camera cannot start a cleaning pass")
+	# Use actual back-wall steel and atrium glazing collisions, not mock hits.
+	var hub_base: Node3D = game.arena.open_world.base
+	game.player.relocate_player(hub_base.to_global(Vector3(26.32,9.05,-18.56)))
+	for i in 16:
+		await physics_frame
+	game._sync_zone()
+	var wall_point: Vector3 = hub_base.to_global(Vector3(26.32,10.70,-19.95))
+	_aim_at(game,wall_point)
+	contacts = game._polisher_contacts(.24)
+	assert(contacts.size()==2 and contacts[0].polish_kind==&"wall" and absf(contacts[0].normal.y)<.18,
+		"grounded position reaches real vertical hub steel")
+	game._input(event)
+	game._tick_hub_polisher(.25,true)
+	assert(polisher.visible and polisher.global_basis.y.dot(contacts[0].normal)>.99,
+		"brush rotates onto the wall and sleeve stays attached")
+	assert(polisher.get_node("ClothContact/YellowMicrofiberCloth")!=null and polisher.get_node("ClothContact/ClothLeftGlove").is_visible_in_tree())
+	game._end_hub_polish()
+
+	game.player.relocate_player(hub_base.to_global(Vector3(-18.20,9.05,-18.50)))
+	for i in 16:
+		await physics_frame
+	game._sync_zone()
+	var pane_point: Vector3 = hub_base.to_global(Vector3(-18.20,10.72,-19.95))
+	_aim_at(game,pane_point)
+	contacts = game._polisher_contacts(.11)
+	assert(contacts.size()==2 and contacts[0].polish_kind==&"window" and contacts[0].shape==contacts[1].shape,
+		"both tools stay on one physical pane")
+
+	# A centre hit near the frame is not enough when the brush/rag cannot
+	# both remain on the same physical pane.
+	game.player.relocate_player(hub_base.to_global(Vector3(-15.83,9.05,-18.50)))
+	for i in 16:
+		await physics_frame
+	_aim_at(game,hub_base.to_global(Vector3(-15.83,10.72,-19.95)))
+	var pane_eye: Vector3 = game.player.camera.global_position
+	var pane_front: Vector3 = -game.player.camera.global_basis.z
+	var pane_edge: Dictionary = game._polish_raycast(pane_eye,pane_eye+pane_front*game.POLISH_REACH,hub_base._body)
+	assert(not pane_edge.is_empty() and pane_edge.polish_kind==&"window" and game._polisher_contacts(0).is_empty(),
+		"contact cannot hang off the pane or cross the mullion")
+	game.player.relocate_player(hub_base.to_global(Vector3(-18.20,9.05,-18.50)))
+	for i in 16:
+		await physics_frame
+	_aim_at(game,pane_point)
+
+	# A wall/floor prop on the nearest ray must block contact, not be skipped.
+	var obstacle := StaticBody3D.new()
+	var blocker := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size=Vector3(.42,.48,.22)
+	blocker.shape=box
+	obstacle.add_child(blocker)
+	root.add_child(obstacle)
+	obstacle.global_position=hub_base.to_global(Vector3(-18.20,10.7,-19.22))
+	await physics_frame
+	await physics_frame
+	assert(game._polisher_contacts(0).is_empty(),"an intervening prop blocks the cleaning ray")
+	obstacle.free()
+	await physics_frame
+	await physics_frame
+
+	game._surface_age.restore(1800,1800)
+	var glass: StandardMaterial3D = hub_base._materials[&"glass"]
+	var aged_glass := glass.albedo_color
+	assert(aged_glass.a>hub_base.ATRIUM_GLASS_TINT.a and glass.roughness>.13)
+	game._input(event)
+	game._tick_hub_polisher(.25,true)
+	assert(polisher.visible and polisher.get_node("ClothContact").global_position.distance_to(game._polisher_contacts(0.0)[1].position)<.003)
+	assert(glass.albedo_color.a<aged_glass.a,"glazing responds to a live polishing preview")
+	game._end_hub_polish()
+	assert(glass.albedo_color==aged_glass and game._surface_age.hub_checkpoint()==1800,
+		"cancelling resets glass preview and leaves save state intact")
+	game._input(event)
+	for i in range(8):
+		game._tick_hub_polisher(.25,true)
+	assert(glass.albedo_color==hub_base.ATRIUM_GLASS_TINT and game._surface_age.hub_checkpoint()==0,
+		"completing the real pane contact restores the hub glass")
+	assert(game._surface_age.checkpoint()>=1800 and Save.read(SavePath).surface_hub_age_seconds==0,
+		"glass completion preserves planet age and saves only the normal hub checkpoint")
+	game.player.relocate_player(hub_base.to_global(Vector3(-18.20,9.05,-16.7)))
+	for i in 16:
+		await physics_frame
+	_aim_at(game,pane_point)
+	assert(game._polisher_contacts(0).is_empty(),"long-range glazing cannot be cleaned")
+
 	game.free()
 	assert(Save.clear([SavePath,SavePath+".rewards"]))
-	print("CRACKSHOT WORLD SURFACE WEAR PASS: clipped active clock, glossy steel, stock-kit hold/release, and hub-only restoration across reload")
+	print("CRACKSHOT WORLD SURFACE WEAR PASS: clipped active clock, glossy steel, grounded floor/wall/window contacts, rag, occlusion, and hub-only restoration across reload")
 	quit()

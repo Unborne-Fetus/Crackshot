@@ -13,6 +13,7 @@ const RAMP_FOOT := Vector3(0.0,0.0,54.0)
 const RAMP_TOP := Vector3(0.0,9.0,20.0)
 const RAMP_WIDTH := 8.8
 const DECK_TOP := 9.0
+const ATRIUM_GLASS_TINT := Color("#96dce732")
 const ATRIUM_DECK_HALF_X := 27.05
 # The inset walking finish runs over the connector joint and ends on
 # the far-room threshold rather than shedding its edge underfoot.
@@ -163,7 +164,7 @@ func _set_materials() -> void:
 	_paint(&"canopy_lamp",Color("#b4e2e5"),0.60,0.02,0.56)
 	_paint(&"violet_lamp",Color("#c79cfe"),0.50,0.04,0.70)
 	_paint(&"beam", Color("#9affee"),0.45,0.04,1.28)
-	_paint(&"glass", Color("#96dce732"),0.13,0.14)
+	_paint(&"glass", ATRIUM_GLASS_TINT,0.13,0.14)
 	_materials[&"glass"].transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_materials[&"glass"].cull_mode = BaseMaterial3D.CULL_DISABLED
 	# Smooth-tapered flame volumes with a shared world-time shader; no particles
@@ -846,6 +847,16 @@ func _physics_process(delta: float) -> void:
 		beam.show()
 		nearest.call(&"take_damage", 24.0)
 
+# Use the existing transparent glazing material and shared hub wear clock;
+# no extra pane, draw pass, or change to glass collision.
+func update_glass_wear(factor: float) -> void:
+	var glass := _materials.get(&"glass") as StandardMaterial3D
+	if glass==null:
+		return
+	var wear := clampf(factor,0.0,1.0)
+	glass.albedo_color = ATRIUM_GLASS_TINT.lerp(Color("#aab8b958"),wear)
+	glass.roughness = lerpf(.13,.40,wear)
+
 func _shape(shape: Shape3D, at: Vector3, basis: Basis, paint: StringName = &"") -> void:
 	var fixture := CollisionShape3D.new()
 	fixture.shape = shape
@@ -856,6 +867,10 @@ func _shape(shape: Shape3D, at: Vector3, basis: Basis, paint: StringName = &"") 
 			fixture.set_meta(&"crackshot_surface_id",surface)
 	elif paint==&"glass":
 		fixture.set_meta(&"crackshot_surface_id",SURFACES.id(&"glass_clean"))
+	if paint==&"glass":
+		fixture.set_meta(&"hub_polish_kind",&"window")
+	elif paint in [&"wall_steel",&"steel"]:
+		fixture.set_meta(&"hub_polish_kind",&"wall")
 	_body.add_child(fixture)
 
 func _box(at: Vector3, size: Vector3, paint: StringName, solid: bool=false, basis: Basis=Basis.IDENTITY) -> void:

@@ -9,7 +9,12 @@ const STATION_DB := -6.0
 const SPEAKER_BUS := &"FieldRadioSpeaker"
 const SPEAKER_LOW_HZ := 270.0
 const SPEAKER_HIGH_HZ := 3850.0
+# Kept quiet and routed through the same speaker/Master path as the music.
+const CRACKLE_DB := -27.0
+const CRACKLE_RATE := 16000
+const CRACKLE_SECONDS := 7
 var tuned := false
+var manually_paused := false
 var loading := false
 var unavailable := false
 var track_index := -1
@@ -17,6 +22,7 @@ var _track_bag: Array[int] = []
 var _station_rng := RandomNumberGenerator.new()
 var _suspended := false
 var _load_ticket := 0
+var _crackle: AudioStreamPlayer
 
 func _ready() -> void:
 	_station_rng.randomize()
@@ -48,10 +54,10 @@ func _install_speaker_bus() -> void:
 	AudioServer.add_bus_effect(index,presence)
 
 func is_audible() -> bool:
-	return tuned and playing and not stream_paused and not _suspended
+	return tuned and playing and not stream_paused and not _suspended and not manually_paused
 
 func can_skip() -> bool:
-	return tuned and not _suspended
+	return tuned and not _suspended and not manually_paused
 
 func suppresses_ambient_weather() -> bool:
 	# Keep the bed quiet during the one-frame handoff between recordings.
@@ -65,30 +71,35 @@ func skip_track() -> bool:
 
 func toggle_station() -> void:
 	if tuned:
-		stop_station()
+		manually_paused = not manually_paused
+		_sync_transport()
 		return
 	tuned = true
+	manually_paused = false
 	unavailable = false
 	_advance_shuffle()
-	if not _suspended:
-		_queue_track()
-	else:
-		station_changed.emit()
+	_sync_transport()
 
 func set_suspended(value: bool) -> void:
 	if value == _suspended:
 		return
 	_suspended = value
-	if not tuned:
-		return
-	if value and loading:
+	if tuned:
+		_sync_transport()
+
+func _sync_transport() -> void:
+	var held := _suspended or manually_paused
+	if held and loading:
+		# Invalidates a pending deferred load but keeps the selected song.
 		_load_ticket += 1
 		loading = false
-		station_changed.emit()
-	if stream_paused or playing:
-		stream_paused = value
-	elif not value and not loading:
+	if playing or stream_paused:
+		stream_paused = held
+	elif not held and not loading:
 		_queue_track()
+		return
+	_sync_crackle()
+	station_changed.emit()
 
 func clear_station() -> void:
 	stop_station()
@@ -101,9 +112,9 @@ func status_text() -> String:
 		return "RADIO FILE MISSING / REINSTALL OR UPDATE"
 	if loading:
 		return "LOADING VECTOR VELOCITY RADIO..."
-	if tuned and playing:
+	if tuned and track_index>=0 and (playing or manually_paused):
 		var song: Array = Catalogue.TRACKS[track_index]
-		return "%s / %s" % [song[0],song[1]]
+		return "%s%s / %s" % ["PAUSED  •  " if manually_paused else "",song[0],song[1]]
 	return ""
 
 func stop_station() -> void:
@@ -111,19 +122,24 @@ func stop_station() -> void:
 		return
 	_load_ticket += 1
 	tuned = false
+	manually_paused = false
 	loading = false
 	unavailable = false
 	stop()
 	stream_paused = false
 	stream = null
+	if is_instance_valid(_crackle):
+		_crackle.stop()
+		_crackle.stream_paused = false
 	station_changed.emit()
 
 func _next_track() -> void:
-	if not tuned:
+	if not tuned or manually_paused:
 		return
 	_advance_shuffle()
 	stop()
 	stream = null
+	_sync_crackle()
 	if not _suspended:
 		_queue_track()
 
@@ -153,7 +169,7 @@ func _queue_track() -> void:
 	_load_packaged_track.call_deferred(_load_ticket,track_index)
 
 func _load_packaged_track(ticket: int, index: int) -> void:
-	if ticket!=_load_ticket or not tuned or _suspended or index!=track_index:
+	if ticket!=_load_ticket or not tuned or _suspended or manually_paused or index!=track_index:
 		return
 	var path := Catalogue.track_path(index)
 	var recording: AudioStreamOggVorbis
@@ -168,4 +184,52 @@ func _load_packaged_track(ticket: int, index: int) -> void:
 	stream = recording
 	stream_paused = false
 	play()
+	_sync_crackle()
 	station_changed.emit()
+
+func _sync_crackle() -> void:
+	if not is_audible():
+		if is_instance_valid(_crackle) and _crackle.playing:
+			_crackle.stream_paused = true
+		return
+	if not is_instance_valid(_crackle):
+		_crackle = AudioStreamPlayer.new()
+		_crackle.name = "SpeakerCrackle"
+		_crackle.bus = SPEAKER_BUS
+		_crackle.volume_db = CRACKLE_DB
+		_crackle.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
+		_crackle.stream = _make_crackle()
+		add_child(_crackle)
+	_crackle.stream_paused = false
+	if not _crackle.playing:
+		_crackle.play()
+
+static func _make_crackle() -> AudioStreamWAV:
+	# Tiny irregular receiver clicks over a very quiet high-passed bed.
+	# This is a separate local signal; the recordings are not modified.
+	var noise_rng := RandomNumberGenerator.new()
+	noise_rng.seed = 50981
+	var samples := CRACKLE_RATE*CRACKLE_SECONDS
+	var bytes := PackedByteArray()
+	bytes.resize(samples*2)
+	var mark := floori(CRACKLE_RATE/5.0)
+	var envelope := 0.0
+	var prior := 0.0
+	for i in samples:
+		if i==mark:
+			envelope = noise_rng.randf_range(.10,.27)
+			mark += noise_rng.randi_range(floori(CRACKLE_RATE/6.0),CRACKLE_RATE)
+		var next := noise_rng.randf_range(-1.0,1.0)
+		var edge := clampf((next-prior)*.7,-1.0,1.0)
+		prior = next
+		# Very short, soft attacks with a seam-free loop.
+		envelope *= .979
+		var end_fade := minf(1.0,float(mini(i,samples-i-1))/(CRACKLE_RATE*.035))
+		bytes.encode_s16(2*i,roundi(32767.0*edge*(.005+envelope)*end_fade))
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = CRACKLE_RATE
+	wav.data = bytes
+	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	wav.loop_end = samples
+	return wav

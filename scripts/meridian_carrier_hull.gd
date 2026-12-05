@@ -6,10 +6,16 @@ extends Node3D
 const PRIMARY_TINTS := [Color("#859da7"),Color("#526d79"),Color.WHITE,Color.WHITE,Color("#647f89")]
 const ROUGHNESS := [.53,.73,.58,.41,.60]
 const METALNESS := [.43,.34,.36,.2,.43]
-# Foundry's protected interior in carrier-local deck coordinates. The shell
-# is turned 180 degrees relative to Arena; its west gallery is +X here.
-const FOUNDRY_CLEAR_MIN := Vector3(102.45,9.02,-20.46)
-const FOUNDRY_CLEAR_MAX := Vector3(152.95,21.86,20.46)
+# Protected interiors in carrier-local deck coordinates. Arena rotates
+# Meridian 180 degrees, so its west ranges are on the carrier's +X side.
+# Mirror each cut to keep the underlying external plating symmetric. The
+# east tutorial's deep end also intersects the mirrored Foundry bounds.
+const ROOM_CLEARANCES: Array[AABB] = [
+	AABB(Vector3(102.45,9.02,-20.46),Vector3(50.50,12.84,40.92)),
+	AABB(Vector3(-152.95,9.02,-20.46),Vector3(50.50,12.84,40.92)),
+	AABB(Vector3(33.50,9.02,-23.13),Vector3(66.00,12.84,46.26)),
+	AABB(Vector3(-99.50,9.02,-23.13),Vector3(66.00,12.84,46.26)),
+]
 
 var _batches: Array[SurfaceTool] = []
 
@@ -177,28 +183,36 @@ func _clip(poly: Array[Vector3], axis: int, cutoff: float, keep_above: bool) -> 
 	return result
 
 func _tri(a: Vector3, b: Vector3, c: Vector3, hint: Vector3, finish: int) -> void:
-	var least := a.min(b).min(c)
-	var most := a.max(b).max(c)
+	_carve_room([a,b,c],0,hint,finish)
+
+func _carve_room(poly: Array[Vector3], index: int, hint: Vector3, finish: int) -> void:
+	if poly.size()<3:
+		return
+	if index==ROOM_CLEARANCES.size():
+		for i in range(1,poly.size()-1):
+			_emit_triangle(poly[0],poly[i],poly[i+1],hint,finish)
+		return
+	var room := ROOM_CLEARANCES[index]
+	var least := poly[0]
+	var most := poly[0]
+	for p in poly:
+		least=least.min(p)
+		most=most.max(p)
 	for axis in 3:
-		if most[axis]<=FOUNDRY_CLEAR_MIN[axis] or least[axis]>=FOUNDRY_CLEAR_MAX[axis]:
-			_emit_triangle(a,b,c,hint,finish)
+		if most[axis]<=room.position[axis] or least[axis]>=room.end[axis]:
+			_carve_room(poly,index+1,hint,finish)
 			return
-	# Split only intersecting plates at the six room planes. Keep every
-	# outside fragment so the approach and exterior silhouette still work.
-	var remaining: Array[Vector3] = [a,b,c]
+	# For each axis preserve the pieces outside the room, then keep
+	# clipping the middle against the next axis. Discard only the volume
+	# inside all six half-planes. No draw or camera-based hiding.
+	var remaining := poly
 	for axis in 3:
-		var outside := _clip(remaining,axis,FOUNDRY_CLEAR_MIN[axis],false)
-		_emit_polygon(outside,hint,finish)
-		remaining = _clip(remaining,axis,FOUNDRY_CLEAR_MIN[axis],true)
-		outside = _clip(remaining,axis,FOUNDRY_CLEAR_MAX[axis],true)
-		_emit_polygon(outside,hint,finish)
-		remaining = _clip(remaining,axis,FOUNDRY_CLEAR_MAX[axis],false)
+		_carve_room(_clip(remaining,axis,room.position[axis],false),index+1,hint,finish)
+		remaining = _clip(remaining,axis,room.position[axis],true)
+		_carve_room(_clip(remaining,axis,room.end[axis],true),index+1,hint,finish)
+		remaining = _clip(remaining,axis,room.end[axis],false)
 		if remaining.size()<3:
 			return
-
-func _emit_polygon(poly: Array[Vector3],hint: Vector3,finish: int) -> void:
-	for i in range(1,poly.size()-1):
-		_emit_triangle(poly[0],poly[i],poly[i+1],hint,finish)
 
 func _emit_triangle(a: Vector3, b: Vector3, c: Vector3, hint: Vector3, finish: int) -> void:
 	var normal := (c - a).cross(b - a)

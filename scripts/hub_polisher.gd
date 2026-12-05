@@ -174,7 +174,9 @@ func _build_hands() -> void:
 		_sleeves.append(model_artist.build_suit_link(self,"PolisherSleeve%d"%i,i%2==1,false))
 
 func _basis_on_surface(normal: Vector3, camera_forward: Vector3) -> Basis:
-	var back := -camera_forward.slide(normal)
+	# At a vertical surface the tool handle should point down toward
+	# the wrist instead of rolling as view direction crosses the normal.
+	var back := Vector3.DOWN.slide(normal) if absf(normal.y)<.18 else -camera_forward.slide(normal)
 	if back.length_squared()<.0005:
 		back = global_basis.z.slide(normal)
 	if back.length_squared()<.0005:

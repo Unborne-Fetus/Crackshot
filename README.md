@@ -4,6 +4,13 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 143 (v0.143.0)
+
+- Keep carrier plating clear of training-room interiors while retaining symmetrical hull geometry.
+- The hub polisher can clean reachable walls and glass as well as floors.
+- Tap E with Field Radio selected to pause or resume the same track; tune in with a subtle receiver crackle.
+- Intentional bunk rests no longer get counted as frame hitches in playtest telemetry.
+
 ## Field Test 142 (v0.142.0)
 
 - Field Radio draws from a shuffled queue without repeating at the shuffle boundary. It keeps playing while switching field gear and slows with the weapon wheel.

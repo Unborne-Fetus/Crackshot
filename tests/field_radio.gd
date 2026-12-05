@@ -31,7 +31,7 @@ func _run() -> void:
 	root.add_child(game)
 	await frames(3)
 	var radio: AudioStreamPlayer = game._utility_radio
-	check(not radio.playing and not radio.tuned and not radio.autoplay and radio.stream==null,"front menu never loads or starts audio")
+	check(not radio.playing and not radio.tuned and not radio.autoplay and radio.stream==null and radio._crackle==null,"front menu never loads or starts any audio")
 	check(radio.playback_type==AudioServer.PLAYBACK_TYPE_STREAM,"the compressed master is streamed to the mixer")
 	check(Catalogue.TRACKS.size()==22,"the complete Vector Velocity catalogue is exposed")
 	for i in Catalogue.TRACKS.size():
@@ -77,6 +77,48 @@ func _run() -> void:
 		"distinct band-pass and presence lift through Master")
 	check(radio.find_children("*","HTTPRequest",true,false).is_empty() and game.radio_status_label.text.contains(str(Catalogue.TRACKS[radio.track_index][0])) and game.radio_status_label.text.begins_with("J SKIP"),
 		"radio never constructs network transport, shows the track playing from the bundle")
+	var crackle: AudioStreamPlayer = radio._crackle
+	var noise: AudioStreamWAV = crackle.stream
+	check(crackle.playing and crackle.bus==FieldRadio.SPEAKER_BUS and AudioServer.get_bus_send(speaker)==&"Master"
+		and is_equal_approx(crackle.volume_db,FieldRadio.CRACKLE_DB) and crackle.volume_db<radio.volume_db-18.0,
+		"quiet crackle plays only as an extra signal through the same speaker bus and Master")
+	var max_sample := 0
+	var floor_samples := 0
+	var noise_bytes := noise.data
+	for i in range(0,noise_bytes.size(),2):
+		var sample := absi(noise_bytes.decode_s16(i))
+		max_sample = maxi(sample,max_sample)
+		if sample>400:
+			floor_samples += 1
+	check(noise.loop_mode==AudioStreamWAV.LOOP_FORWARD and noise.loop_end==FieldRadio.CRACKLE_RATE*FieldRadio.CRACKLE_SECONDS
+		and noise_bytes.decode_s16(0)==0 and noise_bytes.decode_s16(noise_bytes.size()-2)==0
+		and max_sample>1500 and max_sample<9500 and floor_samples>0 and floor_samples<noise.loop_end/20,
+		"crackle is a seamless loop with sparse bounded clicks and no loud pops")
+	var paused_track: AudioStream = radio.stream
+	var paused_index: int = radio.track_index
+	var same_bag: Array[int] = radio._track_bag.duplicate()
+	radio.seek(12.0)
+	await create_timer(.10).timeout
+	check(radio.get_playback_position()>11.9,"test reaches a real position beyond the beginning")
+	key(game, KEY_E)
+	key(game, KEY_E, false)
+	var pause_position := radio.get_playback_position()
+	check(radio.manually_paused and radio.stream_paused and not radio.is_audible() and crackle.stream_paused
+		and not radio.suppresses_ambient_weather() and game.radio_status_label.text.begins_with("PAUSED"),
+		"keyboard E pauses song and crackle, releases weather ducking, and shows the retained title")
+	await create_timer(.10).timeout
+	check(absf(radio.get_playback_position()-pause_position)<.05,"playhead stands still during manual pause")
+	game._pause(false)
+	game._start(false)
+	await frames(18)
+	check(radio.manually_paused and radio.stream_paused and radio.stream==paused_track and crackle.stream_paused,
+		"returning from game pause does not override the user's radio pause")
+	key(game, KEY_E)
+	key(game, KEY_E, false)
+	await create_timer(.10).timeout
+	check(radio.is_audible() and crackle.playing and not crackle.stream_paused and radio.stream==paused_track
+		and radio.track_index==paused_index and radio._track_bag==same_bag
+		and radio.get_playback_position()>=pause_position-.05,"E resumes the same track and position without consuming a shuffled pick")
 	game._master_volume = 0
 	game._apply_master_volume()
 	check(AudioServer.is_bus_mute(AudioServer.get_bus_index(&"Master")),"Master mute still governs radio")
@@ -184,15 +226,32 @@ func _run() -> void:
 	game._input(event)
 	event.pressed = false
 	game._input(event)
-	check(not radio.tuned and not radio.playing and radio.stream==null,"second touch tap cuts the station")
+	check(radio.tuned and radio.manually_paused and radio.stream_paused and not radio.is_audible(),"second touch tap pauses the station")
+	event.pressed = true
+	game._input(event)
+	event.pressed = false
+	game._input(event)
+	check(radio.is_audible(),"third touch tap resumes the station")
+	radio.stop_station()
 	radio.toggle_station()
+	var loading_index: int = radio.track_index
 	radio.toggle_station()
 	await frames(2)
-	check(not radio.tuned and not radio.playing and radio.stream==null,"queued load cannot restart a station switched off")
+	check(radio.tuned and radio.manually_paused and not radio.loading and not radio.playing and radio.stream==null,
+		"queued load cannot start a station manually paused before load completion")
+	radio.toggle_station()
+	await frames(2)
+	check(radio.is_audible() and radio.track_index==loading_index,"resuming after a cancelled load starts the same selected track")
+	radio.stop_station()
+	radio.toggle_station()
+	radio.stop_station()
+	await frames(2)
+	check(not radio.tuned and not radio.playing and radio.stream==null and not crackle.playing,
+		"queued load cannot restart a cleared station, and no crackle remains")
 	radio.toggle_station()
 	await frames(2)
 	game._pause(true)
 	check(not radio.playing and not radio.tuned and radio.stream==null and not radio.suppresses_ambient_weather(), "on death the station stops and drops weather suppression")
 	if bad==0:
-		print("CRACKSHOT FIELD RADIO PASS: 22 complete offline tracks, shuffled bags, independent gear, wheel slow motion, touch and pause")
+		print("CRACKSHOT FIELD RADIO PASS: 22 complete offline tracks, shuffled bags, independent gear, wheel slow motion, persistent transport and quiet Master-routed crackle")
 	quit(int(bad>0))

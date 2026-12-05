@@ -1,4 +1,5 @@
 extends RefCounted
+signal hub_wear_changed(factor: float)
 ## Cosmetic campaign clock, not system time. After 45 active minutes no
 ## extra wear is applied, and render parameters aren't written each frame.
 const MAX_SECONDS := 2700.0
@@ -61,4 +62,6 @@ func _sync() -> void:
 	var hub_step := roundi(hub_visual_factor() * MAX_SECONDS / UPDATE_SECONDS)
 	if hub_step != _sent_hub_step:
 		_sent_hub_step = hub_step
-		RenderingServer.global_shader_parameter_set(&"crackshot_hub_surface_age", float(hub_step)*UPDATE_SECONDS/MAX_SECONDS)
+		var wear := float(hub_step)*UPDATE_SECONDS/MAX_SECONDS
+		RenderingServer.global_shader_parameter_set(&"crackshot_hub_surface_age",wear)
+		hub_wear_changed.emit(wear)
