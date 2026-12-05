@@ -36,6 +36,8 @@ var _pod_door_body: StaticBody3D
 var _pod_open := 0.0
 var _pod_target_open := false
 var _charge_lens: StandardMaterial3D
+var _display_light: StandardMaterial3D
+var _locked_ink: StandardMaterial3D
 var _accent: Material
 var _rack: StaticBody3D
 var _park: Node3D
@@ -60,6 +62,13 @@ func build(carbon: Material = null, cobalt: Material = null) -> void:
 	_charge_lens.emission_enabled = true
 	_charge_lens.emission = Color("#64d9d5")
 	_charge_lens.emission_energy_multiplier = .58
+	_display_light = _paint("#f2f5f3",.0,.48)
+	_display_light.emission_enabled=true
+	_display_light.emission=Color("#edf4ff")
+	_display_light.emission_energy_multiplier=.85
+	_locked_ink = _paint("#aeb9bf78",.05,.82)
+	_locked_ink.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+	_locked_ink.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 	_accent = _paint("#b17742",.73,.38)
 	_rack = StaticBody3D.new()
 	_rack.name = "QuartersCollision"
@@ -96,7 +105,9 @@ func sync_rewards(rewards: Dictionary) -> void:
 		_bike.queue_free()
 		_bike = null
 	for id: StringName in _slots:
-		_slots[id].display.visible = bool(rewards.get(id,false))
+		var unlocked := bool(rewards.get(id,false))
+		_slots[id].display.visible = unlocked
+		_slots[id].placeholder.visible = not unlocked
 
 func tick_display_mirror(delta: float,observer: Vector3,enabled: bool) -> void:
 	if is_instance_valid(_bike):
@@ -236,8 +247,13 @@ func _build_armory() -> void:
 	# Match the previous case envelope and collision footprint: two recessed
 	# rows share one support backing, clear of the walkway and the window.
 	_part(wall,"WallBacking",Vector3(0,1.04,.12),Vector3(6.34,1.88,.23),_frame,.07)
-	for y: float in [.27,1.06,1.93]:
+	for y: float in [.27,1.93]:
 		_part(wall,"CaseEdge",Vector3(0,y,-.13),Vector3(6.36,.105,.43),_metal,.033)
+	# Remove the projecting decorative middle shelf. The two rows retain
+	# their original mounting plane and the case keeps its physical envelope.
+	_part(wall,"RowDividerLight",Vector3(0,1.06,-.19),Vector3(6.22,.037,.025),_display_light,.008)
+	_part(wall,"UpperCaseLight",Vector3(0,1.88,-.32),Vector3(6.22,.031,.034),_display_light,.007)
+	_part(wall,"LowerCaseLight",Vector3(0,.32,-.32),Vector3(6.22,.031,.034),_display_light,.007)
 	var artist := WeaponModels.new()
 	for i in Arsenal.WEAPONS.size():
 		var x := (float(i)-1.5)*1.54
@@ -341,6 +357,10 @@ func _build_gear_wall() -> void:
 	var wall := _zone("GearDisplay",p)
 	_part(wall,"Frame",Vector3(0,1.08,0),Vector3(6.88,2.14,.82),_frame,.12)
 	_part(wall,"Header",Vector3(0,2.12,-.41),Vector3(6.92,.19,.09),_accent,.03)
+	for y: float in [.25,1.10,1.96]:
+		_part(wall,"RewardRowLight",Vector3(0,y,-.505),Vector3(6.60,.042,.029),_display_light,.010)
+	for side: float in [-1.,1.]:
+		_part(wall,"RewardBorderLight",Vector3(side*3.31,1.10,-.505),Vector3(.042,1.73,.029),_display_light,.010)
 	for i in GEAR.size():
 		var px := (float(i%5)-2.0)*1.31
 		var py := 1.53-float(floori(float(i)/5.0))*.86
@@ -351,8 +371,29 @@ func _build_gear_wall() -> void:
 		item.rotation.z = -.36
 		_build_token(item,i)
 		item.hide()
-		_slots[id]={"display":item}
+		var placeholder := _zone("LockedOutline",item.position,holder)
+		placeholder.rotation=item.rotation
+		_build_locked_outline(placeholder,i)
+		_slots[id]={"display":item,"placeholder":placeholder}
 	_solid(p+Vector3(0,1.07,-.055),Vector3(6.88,2.14,.93))
+
+func _build_locked_outline(parent: Node3D,index: int) -> void:
+	# A single thin, translucent border in the real reward module's
+	# silhouette. No hidden unlocked model, extra collision or interaction.
+	var width := .42+float(index%3)*.09
+	var height := .223
+	var thickness := .015
+	var rim := SurfaceTool.new()
+	rim.begin(Mesh.PRIMITIVE_TRIANGLES)
+	rim.set_material(_locked_ink)
+	for side: float in [-1.,1.]:
+		rim.append_from(Chamfer.make_sized(Vector3(width,thickness,.011),.003),0,Transform3D(Basis.IDENTITY,Vector3(0,side*(height-thickness)*.5,-.061)))
+		rim.append_from(Chamfer.make_sized(Vector3(thickness,height-thickness*2.0,.011),.003),0,Transform3D(Basis.IDENTITY,Vector3(side*(width-thickness)*.5,0,-.061)))
+	var outline := MeshInstance3D.new()
+	outline.name="Silhouette"
+	outline.mesh=rim.commit()
+	outline.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(outline)
 
 func _build_token(parent: Node3D,index: int) -> void:
 	# Different profile, cut and finish for each compact reward cartridge.

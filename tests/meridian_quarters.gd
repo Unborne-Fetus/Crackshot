@@ -53,8 +53,18 @@ func _run() -> void:
 	var silhouette := rooms.get_node("FurnishingGeometry") as MeshInstance3D
 	check(silhouette.mesh.get_surface_count()<=8,"unchanging static furniture including the pod trim batches into eight or fewer draws")
 	check(rooms._slots.size()==10 and not is_instance_valid(rooms._bike),"new game has no displayed rewards")
+	var light_surfaces := 0
+	for surface in silhouette.mesh.get_surface_count():
+		if silhouette.mesh.surface_get_material(surface)==rooms._display_light:
+			light_surfaces+=1
+	check(light_surfaces==1 and rooms._display_light.emission_enabled,"white display strips batch into one emissive surface")
 	for record: Dictionary in rooms._slots.values():
 		check(not record.display.visible,"unearned gear is absent")
+		var outline := record.placeholder.get_node("Silhouette") as MeshInstance3D
+		check(record.placeholder.visible and outline!=null and outline.mesh.get_surface_count()==1
+			and outline.mesh.surface_get_material(0)==rooms._locked_ink and rooms._locked_ink.albedo_color.a<.5,
+			"locked display presents one translucent outline, not the earned model")
+		check(record.placeholder.rotation.is_equal_approx(record.display.rotation),"locked outline matches display orientation")
 	check(ray(base,Vector3(0,10,6),Vector3(0,10,19)).is_empty(),"north ramp entry remains open")
 	check(ray(base,Vector3(-24,10,5),Vector3(24,10,5)).is_empty(),"cross hall remains open")
 	check(ray(base,Vector3(14,10,-17),Vector3(14,10,-9)).get("collider")!=rooms._rack,
@@ -170,11 +180,13 @@ func _run() -> void:
 	check(bike.find_children("*","SpotLight3D",true,false).is_empty(),"parked bike creates no light")
 	check(rooms._slots[&"grapple"].display.visible and not rooms._slots[&"glider"].display.visible,
 		"display is gated separately per reward and honors false values")
+	check(not rooms._slots[&"grapple"].placeholder.visible and rooms._slots[&"glider"].placeholder.visible,
+		"only unearned modules keep their translucent outline")
 	base.set_earned_gear_on_display({&"motorcycle":true,&"grapple":true,&"glider":true})
 	check(rooms._bike==bike and rooms._slots[&"glider"].display.visible,"later awards update in place")
 	base.set_earned_gear_on_display({})
-	check(not is_instance_valid(rooms._bike) and not rooms._slots[&"grapple"].display.visible,
-		"clearing flags empties the stand")
+	check(not is_instance_valid(rooms._bike) and not rooms._slots[&"grapple"].display.visible and rooms._slots[&"grapple"].placeholder.visible,
+		"clearing flags removes the earned item and restores its outline")
 	base.free()
 	await _exercise_rest_timeline()
 	if failed==0:

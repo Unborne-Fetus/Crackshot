@@ -139,3 +139,7 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 ### Field Test 173 — Web regression repair
 
 - Web 168 failed in tests/meridian_racetrack.gd:233 because `panel` was already declared in the same function. Use a distinct leaf variable, name inside/outside seam nodes separately to avoid automatic names, and check both physical face placements. No test gate or collision seal removed. Runtime verification pending.
+
+### Field Test 174 — reward display lighting
+
+- Archived v148 `98aa6140`, `e88ceb72`: white emissive border/row lighting in the two displays; projecting decorative middle shelf replaced by narrow light. No structural collision change. v160 `63e38525`: translucent gray reward-module outlines, size and pose matched, separately gated by unlock state and restored on reset. Original module geometry unchanged. Regression coverage added; visual verification pending.

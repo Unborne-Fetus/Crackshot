@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 174 (v0.174.0)
+
+- Add white emissive strips around both rows of the Atrium displays and replace the projecting middle shelf with a narrow flush light. Retain the existing collision envelope and mounted objects.
+- Show translucent gray outlines for locked reward cartridges; match their orientation and original module widths, hide each outline on unlock, and restore it when flags are cleared. No additional pickups or collision.
+- Keep lighting in the existing static furniture mesh, and extend independent visibility, opacity, batching and reset regressions.
+
 ## Field Test 173 (v0.173.0)
 
 - Fix the racetrack test's duplicate local variable and name both sides of every moving door seam and edge explicitly. Validate correct trim placement without changing the collision seal or lift travel.
