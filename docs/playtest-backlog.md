@@ -273,3 +273,7 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 
 - v170 `0f121b1a16c797196a686e0456cc7278` and v191 `c2135bab7c949477d7d4a6fa04f8a839`: extend measured sign fitting to 19 additional authored call sites across practice-room boards, return connectors, Atrium portals, upper infrastructure directions and Museum headings. Use actual glyph extent for distance fading. Add physical label bounds regressions without changing movement or geometry.
 - Web v197 failed the same earlier fauna assertion as v193. v199's source correction independently calculates 103 distinct qualifying ring vertices for its ventral plate lofts alone, versus 53 before, exceeding the 81 threshold. This is a numeric check, not a Godot test; await latest CI.
+
+### Field Test 201 — additional geometric material surfaces
+
+- v138 `69ba1c5d`, v144 `014660f6`, v147 `1ac84f8a`, v148 `e782b804`, v190 `3cb9ab026c0080353583afceec423517`: add ten geometric relief faces (65 total) for layered rock, quartz-veined stone, verdigris copper, patinated bronze and hammered nickel. Distinct course spacing, corner clipping and material-specific pigments within existing indexed mesh. Maintain all 160 contact surfaces and original hard geometry budget. Runtime confirmation pending; these are Museum specimens, not a conversion of all campaign surfaces.

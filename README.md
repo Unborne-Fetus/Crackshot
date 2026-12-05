@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 201 (v0.201.0)
+
+- Expand true geometric relief to ten more Museum faces: layered rock, quartz-veined stone, verdigris copper, patinated bronze and hammered nickel, on both floor and wall. Distinct course spacing, beveled forms and finish pigment variations retain the shared mesh and the original flat contact planes. Keep the existing geometry ceiling; add catalog/face coverage regressions. Runtime confirmation pending.
+
 ## Field Test 200 (v0.200.0)
 
 - Extend measured physical sign fitting to training instruction boards, return connectors, pressure hall captions, Atrium portals, upper-floor directions, and Museum entrance/map headings. Fade distances now use the rendered width rather than character-count estimates. Preserve existing navigation and room geometry. Added bounds regressions; runtime pending.

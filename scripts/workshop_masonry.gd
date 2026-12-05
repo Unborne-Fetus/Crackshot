@@ -40,6 +40,11 @@ const PANELS := {
 	&"aluminum": Color(.68,.70,.72,.28125),
 	&"meridian_enamel": Color(.21,.37,.41,.1875),
 	&"meridian_oxide": Color(.40,.25,.20,.25),
+	&"layered_rock": Color(.39,.32,.26,.25),
+	&"veined_stone": Color(.32,.35,.37,.25),
+	&"verdigris_copper": Color(.35,.51,.43,.28125),
+	&"patinated_bronze": Color(.45,.35,.24,.28125),
+	&"hammered_nickel": Color(.64,.67,.65,.28125),
 }
 const RUBBER := {&"ribbed_rubber": Color(.25,.29,.30,.45)}
 const ROOFING := {
@@ -56,7 +61,7 @@ static func has_floor(key: StringName) -> bool:
 	return BRICKS.has(key) or COBBLES.has(key) or TILES.has(key) or (TIMBER.has(key) and key!=&"charred_wood") or RUBBER.has(key) or PANELS.has(key)
 
 static func has_wall(key: StringName) -> bool:
-	return BRICKS.has(key) or TILES.has(key) or ROOFING.has(key) or key in [&"painted_wood",&"oiled_wood",&"knotty_timber",&"charred_wood",&"streaked_slabs",&"chipped_enamel",&"wet_wood",&"orchid_vein_slate",&"rose_ash_terrazite",&"galvanized",&"milled_steel",&"meridian_steel",&"concrete",&"aluminum",&"meridian_enamel",&"meridian_oxide"]
+	return BRICKS.has(key) or TILES.has(key) or ROOFING.has(key) or key in [&"painted_wood",&"oiled_wood",&"knotty_timber",&"charred_wood",&"streaked_slabs",&"chipped_enamel",&"wet_wood",&"orchid_vein_slate",&"rose_ash_terrazite",&"galvanized",&"milled_steel",&"meridian_steel",&"concrete",&"aluminum",&"meridian_enamel",&"meridian_oxide",&"layered_rock",&"veined_stone",&"verdigris_copper",&"patinated_bronze",&"hammered_nickel"]
 
 static func build(floors: Array[Dictionary], walls: Array[Dictionary], pad_size: Vector3, wall_size: Vector3) -> MeshInstance3D:
 	var out := SurfaceTool.new()
@@ -253,6 +258,30 @@ static func _panel_finish(out: SurfaceTool,plane: Transform3D,size: Vector2,key:
 				inset=Vector2(.014,.012)
 				stagger=true
 				bevel=.13
+			&"layered_rock":
+				cells=Vector2i(3,10)
+				inset=Vector2(.010,.012)
+				stagger=true
+				bevel=.16
+			&"veined_stone":
+				cells=Vector2i(5,6)
+				inset=Vector2(.008,.008)
+				stagger=true
+				bevel=.09
+			&"verdigris_copper":
+				cells=Vector2i(4,6)
+				inset=Vector2(.011,.006)
+				bevel=.11
+			&"patinated_bronze":
+				cells=Vector2i(5,5)
+				inset=Vector2(.009,.009)
+				stagger=true
+				bevel=.15
+			&"hammered_nickel":
+				cells=Vector2i(6,6)
+				inset=Vector2(.007,.007)
+				stagger=true
+				bevel=.18
 	elif ROOFING.has(key):
 		tint=ROOFING[key]
 		cells=Vector2i(8,8) if key==&"slate_shingles" else (Vector2i(10,6) if key==&"terracotta_roof" else Vector2i(6,10))
@@ -278,6 +307,18 @@ static func _panel_finish(out: SurfaceTool,plane: Transform3D,size: Vector2,key:
 				continue
 			var tone := random.randf_range(-.09,.09)
 			var paint := tint.lightened(tone) if tone>0. else tint.darkened(-tone)
+			# Different metallic patinas and stone bands remain visible on
+			# the beveled faces instead of all using identical grey tiles.
+			if key==&"layered_rock":
+				paint=paint.lerp(Color(.64,.49,.32),.12+.14*float(row%3))
+			elif key==&"veined_stone":
+				paint=paint.lerp(Color(.69,.71,.66),.08+.10*float(posmod(row+col,3)))
+			elif key==&"verdigris_copper":
+				paint=paint.lerp(Color(.66,.36,.21),random.randf_range(.06,.47))
+			elif key==&"patinated_bronze":
+				paint=paint.lerp(Color(.24,.42,.35),random.randf_range(.06,.35))
+			elif key==&"hammered_nickel":
+				paint=paint.lerp(Color(.82,.84,.79),random.randf_range(.02,.22))
 			paint.a=tint.a
 			var poly := _rectangle(lo,hi)
 			if key==&"parquet_diagonal":
@@ -285,6 +326,14 @@ static func _panel_finish(out: SurfaceTool,plane: Transform3D,size: Vector2,key:
 					poly[vertex].x+=poly[vertex].y*.21
 				poly=_clip(poly,Vector2.ZERO,Vector2.RIGHT,half.x)
 				poly=_clip(poly,Vector2.ZERO,Vector2.LEFT,half.x)
+			if key in [&"layered_rock",&"veined_stone",&"hammered_nickel"]:
+				# Inset clipped corners give the new stones and hammered
+				# panels a distinct irregular relief, within their own cells.
+				var center := (lo+hi)*.5
+				var diagonal := Vector2(.7,.7).normalized()
+				var limit := (hi-lo).dot(diagonal)*.5
+				poly=_clip(poly,center,diagonal,limit-random.randf_range(.014,.025))
+				poly=_clip(poly,center,-diagonal,limit-random.randf_range(.010,.024))
 			_piece(out,plane,poly,bevel,random.randf_range(-.006,-.001),paint,depth)
 	var joint := tint.darkened(.36)
 	joint.a=tint.a
