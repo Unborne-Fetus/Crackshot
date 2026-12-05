@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 139 (v0.139.0)
+
+- The Continuous Playtest menu leaves room for the full queue warning without covering the saved-pairing toggle.
+- If a queued clip cannot be read, it stays on disk and is retried later. Other valid clips for the same pairing can still upload; deletion still requires a verified receipt.
+
 ## Field Test 138 (v0.138.0)
 
 - Continuous Playtest can hold up to 300 local clips (150 MiB). Automatic uploads still remove only a matching clip confirmed by the inbox.

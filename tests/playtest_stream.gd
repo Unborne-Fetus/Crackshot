@@ -64,6 +64,51 @@ func verify_marker_frames(recorder: Stream, rider: Player) -> void:
 	DirAccess.remove_absolute(path)
 
 
+class StubTransport extends Stream:
+	var request_ids: Array[String] = []
+	func _request_payload(_headers: PackedStringArray, payload: PackedByteArray) -> Error:
+		request_ids.append(JSON.parse_string(payload.get_string_from_utf8()).id)
+		return OK
+
+func verify_local_head_does_not_block(base: String) -> void:
+	var recorder := StubTransport.new()
+	recorder.spool_directory = base+"-invalid-head"
+	root.add_child(recorder)
+	recorder.set_process(false)
+	check(recorder.configure(true,ENDPOINT,TOKEN), "isolated upload stub accepts pairing")
+	DirAccess.make_dir_recursive_absolute(recorder.spool_directory)
+	var bad_id := "0".repeat(32)
+	var good_id := "1".repeat(32)
+	var bad := recorder.spool_directory.path_join("chunk-"+recorder._scope+"-"+bad_id+".json")
+	var good := recorder.spool_directory.path_join("chunk-"+recorder._scope+"-"+good_id+".json")
+	var f := FileAccess.open(bad,FileAccess.WRITE)
+	f.store_string("{}")
+	f.close()
+	f = FileAccess.open(good,FileAccess.WRITE)
+	f.store_string(JSON.stringify({"id":good_id,"format":"crackshot-playtest-stream-v1"}))
+	f.close()
+	recorder._process(0.0)
+	check(recorder.request_ids.is_empty() and recorder._retry_after==0 and recorder.status_text().contains("files kept"),
+		"a broken oldest chunk is held locally with a file-specific retry, not a queue-wide wait")
+	recorder._next_scan=0
+	recorder._process(0.0)
+	check(recorder.request_ids==[good_id] and recorder._inflight_path==good,
+		"the next intact, same-pair report begins sending on the next tick")
+	var hash := FileAccess.get_sha256(good)
+	receipt(recorder,good,good_id,hash,true,201,hash)
+	check(FileAccess.file_exists(bad) and not FileAccess.file_exists(good),
+		"good receipt leaves broken report untouched and deletes only the verified file")
+	f=FileAccess.open(bad,FileAccess.WRITE)
+	f.store_string(JSON.stringify({"id":bad_id,"format":"crackshot-playtest-stream-v1"}))
+	f.close()
+	recorder._local_retry_at[bad.get_file()]=0
+	recorder._next_scan=0
+	recorder._process(0.0)
+	check(recorder.request_ids==[good_id,bad_id], "an intact replacement becomes eligible after its retry")
+	recorder.configure(false,"","")
+	DirAccess.remove_absolute(bad)
+	DirAccess.remove_absolute(recorder.spool_directory)
+
 func verify_storage_status(base: String, rider: Player) -> void:
 	var status_only := Stream.new()
 	status_only.spool_directory = base+"-status"
@@ -225,6 +270,7 @@ func _run() -> void:
 	check(recorder.status_text().contains("No queued files match") and recorder._queued().is_empty() and recorder._queued(true).size()==Stream.MAX_SPOOL_FILES,
 		"other-scope clips count toward capacity but do not become eligible or disappear")
 	verify_storage_status(recorder.spool_directory,rider)
+	verify_local_head_does_not_block(recorder.spool_directory)
 	check(recorder.configure(false,"","") and not recorder.enabled and recorder._queued(true).size()==Stream.MAX_SPOOL_FILES,"consent withdrawal always disables recorder without dropping unsent chunks")
 	for chunk in recorder._queued(true):
 		DirAccess.remove_absolute(recorder.spool_directory.path_join(chunk))

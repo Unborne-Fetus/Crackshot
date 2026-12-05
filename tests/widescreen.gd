@@ -30,12 +30,37 @@ func _check_layout(game: Node, label: String) -> void:
 	_check(game.crosshair.size.is_equal_approx(hud.size), label + ": centered crosshair tracks the full screen")
 	_check(game.wheel_overlay.size.is_equal_approx(hud.size), label + ": selector covers the full screen")
 
+func _check_queue_status(game: Node) -> void:
+	# The continuous capture surface is Windows only; construct its real
+	# controls here without pairing, capturing, or contacting an inbox.
+	if not is_instance_valid(game._playtest_stream_card):
+		game._build_playtest_stream()
+	var card: Control = game._playtest_stream_card
+	var label: Label = game._playtest_stream_status
+	var remember: CheckButton = game._playtest_stream_remember
+	for status: String in [
+		"Recording paused: 300-file limit (300 queued).\n300 paired. Waiting for inbox confirmation.",
+		"Recording paused: 300-file limit (300 queued).\n300 paired. Inbox rejected pairing. Check the saved pairing.",
+		"Recording paused: local write unavailable.\nCheck free space and folder access.",
+	]:
+		label.text = status + "\nAuto Report resumed from your saved preference."
+		await process_frame
+		var content := label.get_minimum_size()
+		_check(content.x <= label.size.x and content.y <= label.size.y,
+			"continuous playtest must fit the full warning and resume status")
+		_check(remember.position.y >= label.get_rect().end.y + 2.0,
+			"continuous playtest status must not cover the saved pairing toggle")
+	for child: Control in card.get_children():
+		_check(Rect2(Vector2.ZERO, card.size).encloses(child.get_rect()),
+			"continuous playtest control extends outside its card: "+str(child.name))
+
 func _run() -> void:
 	_check(ProjectSettings.get_setting("display/window/stretch/aspect") == "expand", "project must use expand, not letterbox or stretch")
 	var game: Node = load("res://main.tscn").instantiate()
 	root.add_child(game)
 	await _resize(Vector2i(1152, 648))
 	_check_layout(game, "16:9")
+	await _check_queue_status(game)
 	var ordinary: Vector2 = game.hud.size
 	await _resize(Vector2i(1512, 648))
 	_check_layout(game, "21:9")

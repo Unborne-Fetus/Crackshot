@@ -2649,7 +2649,7 @@ func _build_playtest_stream() -> void:
 	_playtest_stream_card.name = "ContinuousPlaytestCard"
 	_playtest_stream_card.add_theme_stylebox_override("panel",_style(Color("#0b1a25f4"),Color("#33586a"),16))
 	menu.add_child(_playtest_stream_card)
-	_dock(_playtest_stream_card,Vector2(.5,.5),Vector2(-250,-233),Vector2(500,466))
+	_dock(_playtest_stream_card,Vector2(.5,.5),Vector2(-250,-247),Vector2(500,494))
 	_place(_label(_playtest_stream_card,"CONTINUOUS PLAYTEST",31),Vector2(29,21),Vector2(442,47))
 	_place(_label(_playtest_stream_card,"Captures game data and images only. A confirmed receipt\nremoves the matching local chunk.",13,AQUA),Vector2(29,76),Vector2(442,48))
 	_playtest_stream_url = LineEdit.new()
@@ -2667,25 +2667,25 @@ func _build_playtest_stream() -> void:
 	_playtest_stream_card.add_child(_playtest_stream_key)
 	_place(_playtest_stream_key,Vector2(29,185),Vector2(442,41))
 	_playtest_stream_status = _label(_playtest_stream_card,"Automatic reports off",14,GOLD)
-	_place(_playtest_stream_status,Vector2(29,236),Vector2(442,46))
+	_place(_playtest_stream_status,Vector2(29,236),Vector2(442,74))
 	_playtest_stream_remember = CheckButton.new()
 	_playtest_stream_remember.name = "RememberAutoReport"
 	_playtest_stream_remember.text = "KEEP AUTO REPORT ON AFTER RESTART"
 	_playtest_stream_remember.add_theme_font_size_override("font_size",13)
 	_playtest_stream_card.add_child(_playtest_stream_remember)
-	_place(_playtest_stream_remember,Vector2(29,284),Vector2(442,32))
+	_place(_playtest_stream_remember,Vector2(29,313),Vector2(442,32))
 	_playtest_stream_remember.toggled.connect(func(keep: bool):
 		if not keep:
 			_playtest_pairing.forget()
 	)
-	_place(_label(_playtest_stream_card,"Clear both fields for local-only recording.",13,AQUA),Vector2(29,319),Vector2(442,24))
-	var pairing := _menu_button(_playtest_stream_card,"GET PAIRING TOKEN",Vector2(29,349),Vector2(442,38),false)
+	_place(_label(_playtest_stream_card,"Clear both fields for local-only recording.",13,AQUA),Vector2(29,348),Vector2(442,24))
+	var pairing := _menu_button(_playtest_stream_card,"GET PAIRING TOKEN",Vector2(29,378),Vector2(442,38),false)
 	pairing.pressed.connect(func(): OS.shell_open(PLAYTEST_INBOX+"/pair"))
-	var back := _menu_button(_playtest_stream_card,"BACK",Vector2(29,397),Vector2(137,44),false)
+	var back := _menu_button(_playtest_stream_card,"BACK",Vector2(29,426),Vector2(137,44),false)
 	back.pressed.connect(_close_playtest_stream)
-	var stop := _menu_button(_playtest_stream_card,"STOP",Vector2(178,397),Vector2(137,44),false)
+	var stop := _menu_button(_playtest_stream_card,"STOP",Vector2(178,426),Vector2(137,44),false)
 	stop.pressed.connect(_disable_playtest_stream)
-	var start := _menu_button(_playtest_stream_card,"START",Vector2(327,397),Vector2(144,44),true)
+	var start := _menu_button(_playtest_stream_card,"START",Vector2(327,426),Vector2(144,44),true)
 	start.pressed.connect(_enable_playtest_stream)
 	_playtest_stream_card.hide()
 

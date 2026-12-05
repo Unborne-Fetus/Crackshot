@@ -11,6 +11,7 @@ const MAX_CHUNK_BYTES := 512 * 1024
 const MAX_SPOOL_BYTES := 150 * 1024 * 1024
 const MAX_SPOOL_FILES := 300
 const RESPONSE_LIMIT := 4096
+const LOCAL_RECHECK_MS := 30000
 const SPOOL := "user://playtest_stream"
 
 enum QueueBlock { NONE, FILE_LIMIT, BYTE_LIMIT, LOCAL_WRITE, CHUNK_LIMIT }
@@ -38,6 +39,7 @@ var _retry_delay := 2000
 var _blocked := false
 var _queue_block := QueueBlock.NONE
 var _delivery_wait := DeliveryWait.NONE
+var _local_retry_at: Dictionary = {}
 var _queued_total := 0
 var _queued_for_pair := 0
 var _next_capacity_probe := 0
@@ -105,6 +107,7 @@ func configure(value: bool, endpoint: String, token: String) -> bool:
 	_endpoint = endpoint if value else ""
 	_token = token if value else ""
 	_scope = (endpoint+"|"+token).sha256_text().left(16) if value and not endpoint.is_empty() else "local"
+	_local_retry_at.clear()
 	_retry_after = 0
 	_retry_delay = 2000
 	_delivery_wait = DeliveryWait.NONE
@@ -269,10 +272,12 @@ func _queued(all_scopes := false, chronological := true) -> Array[String]:
 			return a<b if ages[a]==ages[b] else ages[a]<ages[b])
 	return list
 
-func _oldest(names: Array[String]) -> String:
+func _oldest(names: Array[String], ready_at := -1) -> String:
 	var oldest := ""
 	var oldest_at := 0
 	for name in names:
+		if ready_at>=0 and int(_local_retry_at.get(name,0))>ready_at:
+			continue
 		var modified := FileAccess.get_modified_time(spool_directory.path_join(name))
 		if oldest.is_empty() or modified<oldest_at or (modified==oldest_at and name<oldest):
 			oldest = name
@@ -355,10 +360,19 @@ func _process(_delta: float) -> void:
 		if not _blocked:
 			names.append(staging_name)
 	var queue := _count_queue(names)
+	if not _local_retry_at.is_empty():
+		var present: Dictionary = {}
+		for name in queue:
+			present[name] = true
+		for key in _local_retry_at.keys():
+			if not present.has(key) or int(_local_retry_at[key])<=now:
+				_local_retry_at.erase(key)
 	if _endpoint.is_empty() or not is_instance_valid(_request) or not _inflight_path.is_empty() or now<_retry_after:
 		return
 	if not queue.is_empty():
-		_upload(_oldest(queue))
+		var ready := _oldest(queue,now)
+		if not ready.is_empty():
+			_upload(ready)
 
 func _upload(name: String) -> void:
 	if not _owned(name) or not name.begins_with("chunk-"+_scope+"-"):
@@ -366,7 +380,7 @@ func _upload(name: String) -> void:
 	var path := spool_directory.path_join(name)
 	var file := FileAccess.open(path,FileAccess.READ)
 	if file==null or file.get_length()<=0 or file.get_length()>MAX_CHUNK_BYTES:
-		_backoff(DeliveryWait.LOCAL_READ)
+		_defer_local(name)
 		return
 	var payload := file.get_buffer(file.get_length())
 	file.close()
@@ -378,15 +392,24 @@ func _upload(name: String) -> void:
 	var digest := hash.finish().hex_encode()
 	var doc: Variant = JSON.parse_string(payload.get_string_from_utf8())
 	if not _hex(digest,64) or not doc is Dictionary or doc.get("id","")!=id or doc.get("format","")!="crackshot-playtest-stream-v1":
-		_backoff(DeliveryWait.LOCAL_READ)
+		_defer_local(name)
 		return
+	_local_retry_at.erase(name)
 	_inflight_path = path
 	_inflight_id = id
 	_inflight_digest = digest
 	var headers := PackedStringArray(["Content-Type: application/json","Authorization: Bearer "+_token,"X-Playtest-SHA256: "+digest])
-	if _request.request_raw(_endpoint,headers,HTTPClient.METHOD_POST,payload)!=OK:
+	if _request_payload(headers,payload)!=OK:
 		_forget_request()
 		_backoff(DeliveryWait.CONNECTION)
+
+func _request_payload(headers: PackedStringArray, payload: PackedByteArray) -> Error:
+	return _request.request_raw(_endpoint,headers,HTTPClient.METHOD_POST,payload)
+
+func _defer_local(name: String) -> void:
+	# A damaged or busy local file stays on disk and counts against the
+	# queue budget, but must not stop another eligible clip from sending.
+	_local_retry_at[name] = Time.get_ticks_msec()+LOCAL_RECHECK_MS
 
 static func valid_receipt(code: int, body: PackedByteArray, id: String, digest: String) -> bool:
 	if code not in [200,201] or body.size()>RESPONSE_LIMIT or not _hex(id,32) or not _hex(digest,64):
@@ -442,6 +465,8 @@ func _delivery_status() -> String:
 			DeliveryWait.LOCAL_READ: return "Can't read a queued report. Check local storage."
 			DeliveryWait.LOCAL_KEEP: return "Confirmed, but couldn't clear it locally."
 		return "Inbox not reached. Will retry."
+	if not _local_retry_at.is_empty():
+		return "Retrying unreadable clips later; files kept."
 	if _queued_for_pair>0:
 		return "Queued reports will send to this inbox."
 	return ""
