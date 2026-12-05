@@ -188,7 +188,9 @@ func _run() -> void:
 	game._input(event)
 	game._tick_hub_polisher(.25,true)
 	var polisher:Node3D=game._polisher
-	assert(polisher.visible and polisher.to_global(game.HUB_POLISHER.BRUSH_CONTACT).distance_to(contacts[0].position)<.003)
+	assert(polisher.visible and polisher.get_node("CleaningSprayBottle")!=null and polisher.get_node_or_null("RotatingBrush")==null)
+	var nozzle: Vector3 = polisher.to_global(game.HUB_POLISHER.NOZZLE)
+	assert(nozzle.distance_to(contacts[0].position)>.15 and nozzle.distance_to(contacts[0].position)<.27,"spray has clearance from the actual surface")
 	assert((polisher.get_node("ClothContact") as Node3D).global_position.distance_to(contacts[1].position)<.003)
 	assert(polisher.get_node("PolisherRightGlove").is_visible_in_tree())
 	assert(polisher.get_node("ClothContact/ClothLeftGlove").is_visible_in_tree())

@@ -27,7 +27,7 @@ const TOWERS = preload("res://scripts/waypoint_towers.gd")
 const WILDLIFE = preload("res://scripts/basin_wildlife.gd")
 const SAVE = preload("res://scripts/campaign_save.gd")
 const SURFACE_AGE = preload("res://scripts/surface_age.gd")
-const HUB_POLISHER = preload("res://scripts/hub_polisher.gd")
+const HUB_POLISHER = preload("res://scripts/hub_cleaning_spray.gd")
 const SURFACES = preload("res://scripts/surface_catalog.gd")
 const SURFACE_WORKSHOP = preload("res://scripts/surface_workshop.gd")
 const POLISH_DWELL := 1.65
@@ -61,6 +61,7 @@ var _workshop_origin := Vector3.ZERO
 var _workshop_pose := Vector3.ZERO
 var _workshop_pitch := 0.0
 var _workshop_started_before := false
+var _workshop_hub_visit := false
 var _clearing_save := false
 var save_button: Button
 var main_menu_button: Button
@@ -744,6 +745,10 @@ func _input(event: InputEvent) -> void:
 			_set_workshop_directory(true)
 			get_viewport().set_input_as_handled()
 			return
+		if _workshop_hub_visit and event.is_action_pressed(&"dispatch_relay") and not event.is_echo() and player.global_position.distance_to(_surface_workshop.entry_position())<3.0:
+			_return_to_title()
+			get_viewport().set_input_as_handled()
+			return
 		if event.is_action_pressed(&"reward_use") and not event.is_echo() and _surface_workshop.has_method(&"carry_toggle"):
 			if capture_confirmed and player.active and not player.is_ladder_climbing and not _binoculars_active:
 				_surface_workshop.carry_toggle(player.global_position,player.camera.global_transform)
@@ -936,6 +941,11 @@ func _input(event: InputEvent) -> void:
 			return
 	if event.is_action(&"dispatch_relay"):
 		if event.is_action_pressed(&"dispatch_relay") and not event.is_echo() and not atlas.visible and not wheel_open:
+			var museum := _near_museum_entrance()
+			if museum>=0:
+				_enter_surface_workshop(museum==1,true)
+				get_viewport().set_input_as_handled()
+				return
 			if _can_use_jukebox():
 				_open_jukebox()
 				get_viewport().set_input_as_handled()
@@ -1856,6 +1866,9 @@ func _tick_lift_hint(delta: float) -> void:
 		prompt=String(base.call(&"racetrack_lift_prompt",player.global_position))
 		if prompt.begins_with("Ride ") or prompt.begins_with("Call "):
 			prompt=("USE / " if touch_mode else "X / ")+prompt
+	var museum := _near_museum_entrance()
+	if prompt.is_empty() and museum>=0:
+		prompt = ("USE / " if touch_mode else "X / ")+("Model Museum" if museum==1 else "Material Museum")
 	if prompt.is_empty() and _can_use_jukebox():
 		prompt = ("USE / " if touch_mode else "X / ")+"Meridian jukebox"
 	if prompt.is_empty() and _can_use_crew_bunk():
@@ -2397,9 +2410,12 @@ func _reset() -> void:
 func _open_workshop_models() -> void:
 	_enter_surface_workshop(true)
 
-func _enter_surface_workshop(models: bool=false) -> void:
-	if playing or is_instance_valid(_surface_workshop) or dead or _clearing_save or player.motorcycle_active or _lift_in_transit():
+func _enter_surface_workshop(models: bool=false, from_hub: bool=false) -> void:
+	if (playing and not from_hub) or is_instance_valid(_surface_workshop) or dead or _clearing_save or player.motorcycle_active or _lift_in_transit():
 		return
+	if from_hub and _near_museum_entrance()!=(1 if models else 0):
+		return
+	_workshop_hub_visit = from_hub
 	_workshop_origin = player.global_position
 	_workshop_pose = player.rotation
 	_workshop_pitch = player._pitch
@@ -2543,6 +2559,8 @@ func _tick_surface_workshop() -> void:
 		var help := "OPTICS  /  PAUSE MENU" if touch_mode else "H: OPTICS  /  ESC: PAUSE"
 		if not OS.has_feature("web") and not touch_mode and (_playtest.enabled or (is_instance_valid(_playtest_stream) and _playtest_stream.enabled)):
 			help += "   /   N MARK · HOLD N TO DESCRIBE"
+		if _workshop_hub_visit and player.global_position.distance_to(_surface_workshop.entry_position())<3.0:
+			help += "   /   X: RETURN TO ATRIUM"
 		var carry_hint: String = _surface_workshop.carry_hint(player.global_position,player.camera.global_transform) if not touch_mode and not _binoculars_active else ""
 		navigation_hint.text = carry_hint if not carry_hint.is_empty() else ("CHOOSE ANY OF FOUR WINGS" if title.is_empty() else title.to_upper())+"   /   "+help
 		navigation_hint.show()
@@ -2553,6 +2571,8 @@ func _tick_surface_workshop() -> void:
 	var actions := "OPTICS  /  BANKS  /  PAUSE MENU" if touch_mode else "H: OPTICS  /  M: BANKS  /  ESC: PAUSE"
 	if not OS.has_feature("web") and not touch_mode and (_playtest.enabled or (is_instance_valid(_playtest_stream) and _playtest_stream.enabled)):
 		actions += "  /  N MARK · HOLD N TO DESCRIBE"
+	if _workshop_hub_visit and player.global_position.distance_to(_surface_workshop.entry_position())<3.0:
+		actions += "  /  X: RETURN TO ATRIUM"
 	navigation_hint.text = actions if id<0 or id>=SURFACES.NAMES.size() else SURFACES.NAMES[id].to_upper()+"   /   "+actions
 	navigation_hint.show()
 
@@ -2619,8 +2639,15 @@ func _respawn_targets() -> void:
 
 func _return_to_title() -> void:
 	if is_instance_valid(_surface_workshop):
+		var hub_visit := _workshop_hub_visit
 		_exit_surface_workshop()
-		_pause(false)
+		_workshop_hub_visit=false
+		if hub_visit:
+			_sync_zone()
+			_apply_camera_graphics()
+			_start(false)
+		else:
+			_pause(false)
 		return
 	if _lift_in_transit():
 		return
@@ -2946,6 +2973,12 @@ func _reset_graphics() -> void:
 	_graphics = GRAPHICS.DEFAULTS.duplicate()
 	_sync_graphics_choices()
 	_commit_graphics("Graphics defaults restored.")
+
+func _near_museum_entrance() -> int:
+	if not playing or not capture_confirmed or dead or current_range!=ARENA.RangeId.ATRIUM or atlas.visible or wheel_open or gear_wheel.visible or utility_wheel.visible or player.motorcycle_active or _lift_in_transit() or is_instance_valid(_surface_workshop) or _bunk_rest_elapsed>=0.0:
+		return -1
+	var quarters := _crew_quarters()
+	return int(quarters.museum_at(player.global_position)) if is_instance_valid(quarters) else -1
 
 func _can_use_jukebox() -> bool:
 	if not playing or not capture_confirmed or dead or current_range!=ARENA.RangeId.ATRIUM or atlas.visible or wheel_open or gear_wheel.visible or utility_wheel.visible or player.motorcycle_active or _bunk_rest_elapsed>=0.0 or _lift_in_transit() or (is_instance_valid(_playtest_marker_editor) and _playtest_marker_editor.visible):

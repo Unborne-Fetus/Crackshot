@@ -59,6 +59,10 @@ func _run() -> void:
 		if silhouette.mesh.surface_get_material(surface)==rooms._display_light:
 			light_surfaces+=1
 	check(light_surfaces==1 and rooms._display_light.emission_enabled,"white display strips batch into one emissive surface")
+	for i in rooms.MUSEUM_ENTRANCES.size():
+		var door: Vector3 = rooms.MUSEUM_ENTRANCES[i]
+		check(rooms.museum_at(rooms.to_global(door+Vector3.BACK))==i,"museum entrance selects the correct destination")
+	check(rooms.museum_at(rooms.to_global(Vector3(0,9,0)))==-1,"no remote museum activation")
 	var display_white: Color = rooms._display_light.emission
 	base.set_atrium_night(1.0)
 	check(rooms._pod_glass.albedo_color.is_equal_approx(Color("#ffc08195")) and rooms._charge_lens.emission.is_equal_approx(Color("#ffad62")),

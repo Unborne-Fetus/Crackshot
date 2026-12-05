@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 202 (v0.202.0)
+
+- Replace the live electric cleaning brush with a hand-held spray bottle, animated trigger and bounded contact-directed mist. Retain the gravity-draped cloth, validated cleaning surfaces, restoration progress and sleeve fitting.
+- Add signed Material and Model Museum access portals inside Meridian Atrium. Use the existing interaction control to enter from the hub and return through the entry area or pause menu. Existing isolated museum interiors remain separate loaded spaces; title shortcuts remain available.
+- Extend surface-wear and entrance regression checks. Runtime verification pending.
+
 ## Field Test 201 (v0.201.0)
 
 - Expand true geometric relief to ten more Museum faces: layered rock, quartz-veined stone, verdigris copper, patinated bronze and hammered nickel, on both floor and wall. Distinct course spacing, beveled forms and finish pigment variations retain the shared mesh and the original flat contact planes. Keep the existing geometry ceiling; add catalog/face coverage regressions. Runtime confirmation pending.

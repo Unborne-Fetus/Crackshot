@@ -21,6 +21,7 @@ const LOCKER_X := 19.1
 const WALL_Z := 14.6
 const JUKEBOX_SITE := Vector3(-16.0,DECK_Y,19.43)
 const SURVEY_TABLE := Vector3(-17.10,DECK_Y,-16.02)
+const MUSEUM_ENTRANCES := [Vector3(-8.46,DECK_Y,-19.12),Vector3(8.46,DECK_Y,-19.12)]
 const GEAR := [
 	&"minigun",&"rocket",&"grapple",&"impulse",&"glider",
 	&"aegis",&"trailblazer",&"overdrive",&"medweave",&"phase"
@@ -82,6 +83,7 @@ func build(carbon: Material = null, cobalt: Material = null) -> void:
 	_build_gear_wall()
 	_build_survey_table()
 	_build_jukebox()
+	_build_museum_entrances()
 	_batch_static_furniture()
 
 func set_night_phase(amount: float) -> void:
@@ -142,6 +144,25 @@ func _build_jukebox() -> void:
 		_part(cabinet,"CabinetTrim",Vector3(side*.46,.84,-.35),Vector3(.035,1.47,.035),_accent,.008)
 	SignFit.fit(_label(cabinet,"JUKEBOX",Vector3(0,1.58,-.44),.0038,WARM),Vector2(.81,.19))
 	_solid(JUKEBOX_SITE+Vector3(0,.84,0),Vector3(1.03,1.68,.66))
+
+func museum_at(world_point: Vector3) -> int:
+	var at := to_local(world_point)
+	for i in MUSEUM_ENTRANCES.size():
+		var door: Vector3 = MUSEUM_ENTRANCES[i]
+		if absf(at.y-door.y)<1.1 and absf(at.x-door.x)<1.8 and at.z>=door.z and at.z-door.z<2.8:
+			return i
+	return -1
+
+func _build_museum_entrances() -> void:
+	for i in MUSEUM_ENTRANCES.size():
+		var portal := _zone("MaterialMuseumEntrance" if i==0 else "ModelMuseumEntrance",MUSEUM_ENTRANCES[i])
+		_part(portal,"AccessPanel",Vector3(0,1.54,0),Vector3(2.72,3.08,.10),_frame,.045)
+		for side: float in [-1.0,1.0]:
+			_part(portal,"DoorJamb",Vector3(side*1.30,1.54,.075),Vector3(.14,3.08,.12),_metal,.018)
+			_part(portal,"AccessLight",Vector3(side*1.18,1.60,.15),Vector3(.045,2.45,.025),_charge_lens,.008)
+		_part(portal,"CentreSeam",Vector3(0,1.54,.06),Vector3(.028,2.88,.025),_accent,.006)
+		var sign := _label(portal,"MATERIAL MUSEUM" if i==0 else "MODEL MUSEUM",Vector3(0,2.73,.11),.012,Color("#e7f5f0"))
+		SignFit.fit(sign,Vector2(2.35,.24))
 
 func _build_bunk() -> void:
 	var p := Vector3(BED_X,DECK_Y,WALL_Z)

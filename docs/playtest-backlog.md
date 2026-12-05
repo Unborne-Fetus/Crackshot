@@ -277,3 +277,8 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 ### Field Test 201 — additional geometric material surfaces
 
 - v138 `69ba1c5d`, v144 `014660f6`, v147 `1ac84f8a`, v148 `e782b804`, v190 `3cb9ab026c0080353583afceec423517`: add ten geometric relief faces (65 total) for layered rock, quartz-veined stone, verdigris copper, patinated bronze and hammered nickel. Distinct course spacing, corner clipping and material-specific pigments within existing indexed mesh. Maintain all 160 contact surfaces and original hard geometry budget. Runtime confirmation pending; these are Museum specimens, not a conversion of all campaign surfaces.
+
+### Field Test 202 — spray and Museum access
+
+- v184 `66e85c8f72bd73e4e06a3ff858b5dfa8`: live brush replaced by cosmetic spray bottle and mist; cloth retains existing deformation. Full runtime verification pending.
+- v165 `d1c0aa02c58ba88427e85df9d6d230be`: add two physical access points in Atrium, interact to load museum and return to original hub position. Museum rooms remain isolated loaded interiors, not a seamless attached wing. Menu shortcuts preserved. Mirrors and broader display reports remain open.
