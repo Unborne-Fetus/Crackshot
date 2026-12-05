@@ -124,6 +124,20 @@ func _run() -> void:
 			enclosure_vertices += cover.mesh.surface_get_array_len(0)
 	check(enclosure_vertices>0 and enclosure_vertices<8500,"outlining the entire track stays below the enclosure vertex budget")
 
+	var ceiling := track._lift.get_node_or_null("CabinCeiling") as MeshInstance3D
+	var rear := track._lift.get_node_or_null("CabinRearCladding") as MeshInstance3D
+	var moving_sides := 0
+	for part in track._lift.get_children():
+		if part is MeshInstance3D and String(part.name).begins_with("CabinSideCladding"):
+			moving_sides+=1
+	check(ceiling!=null and rear!=null and moving_sides==2,
+		"roof, rear and both side walls belong to the moving car, not the track shell")
+	if ceiling!=null and rear!=null:
+		check(ceiling.get_aabb().size.x>=4.35 and rear.position.y-rear.get_aabb().size.y*.5<.55,
+			"cab shielding spans the whole car and overlaps its original guard frame")
+	check(track._cabin_doors.size()==2 and not track._cabin_doors[0].visible and not track._cabin_doors[1].visible,
+		"doors are completely retracted on the lower landing")
+
 	var actor := Player.new()
 	root.add_child(actor)
 	actor.global_position = base.to_global(lower+Vector3.UP*.1)
@@ -134,11 +148,15 @@ func _run() -> void:
 	check(actor.is_on_floor(),"elevator floor supports a live player")
 	check(base.call_racetrack_lift(actor) and base.racetrack_lift_in_transit() and not actor.active,"boarding closes player controls and starts the ascent")
 	await ticks(140)
+	check(track._cabin_doors[0].visible and track._cabin_doors[1].visible
+		and is_equal_approx(track._cabin_doors[0].scale.x,1.0) and is_equal_approx(track._cabin_doors[1].scale.x,1.0),
+		"full-height front panels close the cabin during travel")
 	check(base.to_local(actor.global_position).y > lower.y+10.0 and base.to_local(actor.global_position).y < upper.y-4.0 and not actor.active,"player visibly travels mid shaft, not teleporting")
 	check(actor.camera.global_position.distance_to(actor.global_position)<2.3,"camera travels in the elevator with the body")
 	await ticks(170)
 	check(not base.racetrack_lift_in_transit() and actor.active and absf(base.to_local(actor.global_position).y-upper.y)<.2,"lift reconnects control at upper deck")
-	check(ray(base,gate_a,gate_b).is_empty(),"docked upper car removes the gate collision")
+	check(ray(base,gate_a,gate_b).is_empty() and not track._cabin_doors[0].visible and not track._cabin_doors[1].visible,
+		"docked upper car removes the gate collision and retracts the cabin doors")
 	var dummies: Array = base.racetrack_enemies()
 	check(dummies.size()==8,"practice loop keeps eight spaced, colliding ramming stations, not fifteen")
 	for index in dummies.size():

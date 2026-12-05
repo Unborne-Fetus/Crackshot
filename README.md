@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 127 (v0.127.0)
+
+- The Skyway elevator now has an enclosed cabin with its own ceiling lights. Its front doors retract at both landings; lift travel, boarding and safety behavior are unchanged.
+
 ## Field Test 126 (v0.126.0)
 
 - Breakbeam's inspection prop now distinguishes blue blanks from red live shells. The in-game ammo and inspection pose are unchanged.

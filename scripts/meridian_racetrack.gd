@@ -27,6 +27,7 @@ var dummies: Array[CharacterBody3D] = []
 var can_reactivate: Callable
 var _upper_gate: StaticBody3D
 var _lift: AnimatableBody3D
+var _cabin_doors: Array[MeshInstance3D] = []
 var _rider: CharacterBody3D
 var _lower_caller: CharacterBody3D
 var _waiting_for_clearance := false
@@ -374,6 +375,32 @@ func _build_lift() -> void:
 		_box(_lift,"SideSleeveLight",Vector3(sign*2.10,1.10,0),Vector3(.075,.045,4.21),_signal)
 	_box(_lift,"CarriageRearLight",Vector3(0,1.16,-2.13),Vector3(4.16,.05,.075),_signal)
 
+	# The carriage remains within the existing 2.57 m half-clearance shaft.
+	# These upper panels are cladding, not additional blocking geometry:
+	# guards, carriage contact and landing safety retain their original shapes.
+	_box(_lift,"CabinCeiling",Vector3(0,3.02,0),Vector3(4.37,.16,4.37),_deck_panel)
+	_box(_lift,"CabinRearCladding",Vector3(0,1.73,-2.13),Vector3(4.35,2.52,.15),_deck_panel)
+	for side: float in [-1.0,1.0]:
+		var name_suffix := "Left" if side<0.0 else "Right"
+		_box(_lift,"CabinSideCladding"+name_suffix,Vector3(side*2.12,1.73,0),Vector3(.15,2.52,4.28),_deck_panel)
+		_box(_lift,"CabinLightRecess"+name_suffix,Vector3(side*1.36,2.92,0),Vector3(.20,.08,3.80),_hull)
+		_box(_lift,"CabinCeilingLight"+name_suffix,Vector3(side*1.36,2.87,0),Vector3(.10,.03,3.64),_light)
+		_box(_lift,"CabinDoor"+name_suffix,Vector3(side*1.067,1.47,2.10),Vector3(2.134,2.94,.10),_hull)
+		_cabin_doors.append(_lift.get_node("CabinDoor"+name_suffix) as MeshInstance3D)
+	_box(_lift,"CabinRearSignBed",Vector3(0,2.25,-2.043),Vector3(2.10,.56,.055),_hull)
+	_label(_lift,"MERIDIAN  /  SKYWAY",Vector3(0,2.25,-2.008),.0038,Color("#c8e7eb"))
+	_lift.get_child(-1).name = "CabinIdentification"
+	_set_cabin_closed(0.0)
+
+func _set_cabin_closed(closure: float) -> void:
+	for i in _cabin_doors.size():
+		var panel := _cabin_doors[i]
+		panel.visible = closure > .001
+		panel.scale.x = maxf(.001,closure)
+		# Retract into the jamb without exceeding the original car footprint.
+		var side := -1.0 if i==0 else 1.0
+		panel.position.x = side*(2.134-1.067*closure)
+
 func contains_world(world_position: Vector3) -> bool:
 	var at := to_local(world_position)
 	return at.y > UPPER.y - 7.0 and at.y < UPPER.y+20.0 and absf(at.x)<HALF_STRAIGHT+TURN+HALF_LANE+3 and absf(at.z)<TURN+HALF_LANE+3
@@ -471,6 +498,7 @@ func _physics_process(delta: float) -> void:
 		return
 	_lift_elapsed = next_elapsed
 	_lift.position = next
+	_set_cabin_closed(smoothstep(0.0,.33,minf(next_elapsed,LIFT_SECONDS-next_elapsed)))
 	if is_instance_valid(_rider):
 		_rider.global_position = to_global(_lift.position + _rider_offset)
 		_rider.velocity = Vector3.ZERO
