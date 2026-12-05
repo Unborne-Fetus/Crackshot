@@ -4,6 +4,14 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 166 (v0.166.0)
+
+- Make navigation beams five times taller within the existing camera distance budget.
+- Extend the dashboard readout and needle to display actual boosted game speed; wheel visuals follow measured speed without changing vehicle physics.
+- Add visible contrasting door seams to both faces of the moving elevator leaves.
+- Suspend radio and background playback during report descriptions without discarding their streams; make outdoor ambience quieter and the original background score more prominent.
+- Extend navigation, dashboard, elevator, audio and report-pause regressions.
+
 ## Field Test 165 (v0.165.0)
 
 - Add actual district perimeters, higher-contrast roads, distinct site symbols, distance rings, cardinal directions, scale bar and edge arrows to the minimap; preserve north-up navigation and cached road data.

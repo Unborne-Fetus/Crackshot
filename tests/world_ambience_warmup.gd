@@ -33,6 +33,10 @@ func _run() -> void:
 	bed._process(DELTA)
 	check(bed._audible_scene==deck and bed._lanes[0].voice.stream==deck_clip,
 		"first Atrium deployment starts the prewarmed stream immediately")
+	bed.set_playback_suspended(true)
+	check(bed._playback_suspended and bed._lanes[0].voice.stream_paused,"report overlay pauses active ambience without discarding its stream")
+	bed.set_playback_suspended(false)
+	check(not bed._playback_suspended and not bed._lanes[0].voice.stream_paused and bed._lanes[0].voice.stream==deck_clip,"closing report resumes the same clip")
 	for frame in 36:
 		bed._process(DELTA)
 	bed.set_scene(interior,true)

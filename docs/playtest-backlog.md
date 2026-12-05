@@ -102,3 +102,10 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 - v156 report `b853317e`: remove the projecting colored plinth strips visible in the supplied screenshot, retain section signs and overhead light.
 - v154 report `aae29a9a`: extend forward detail radius to 26 m (from 17 m), keeping the eight-model limit and one-load-per-update budget. Not a tenfold increase; measure performance and perceived swaps before raising further.
 - v156 report `66eaf020`: draw true cached district outlines, site types, contrasting road outlines, cardinal ticks, distance rings, map scale and out-of-range pin direction; use existing circle clipping. No new terrain sampling or route computation. Regression updates pending CI.
+
+### Field Test 166 — navigation, dashboard, elevator and audio
+
+- v155 `205e6fb9`: fivefold beam height, existing camera far-plane/graphics options still limit visibility. No global render-distance increase.
+- v155 `634dbebf`: actual measured speed drives digits and wheel cosmetics, with a separate extended analog scale. No vehicle physics changes.
+- v147 `f46984f1`: dark seam and metallic edge trim on each face of the moving leaf; original safety collision retained. Dual-direction doors remain open as a separate request.
+- v149 `9d343dc7`: explicit pause/resume of radio and background streams during report text entry. v151 `ebdc6ce8`: reduce outdoor bed by 4 dB, raise original score by 6 dB. Broader sound overhaul and wave-specific balance remain open. Added regression coverage; runtime verification pending.

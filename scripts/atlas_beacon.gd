@@ -3,6 +3,7 @@ extends MeshInstance3D
 ## actual light, scene render, collision, physics, streaming, or save state.
 const BEAM := preload("res://shaders/atlas_beacon.gdshader")
 const ARRIVAL_RADIUS := 10.0
+const HEIGHT_MULTIPLIER := 5.0
 var _pin := Vector2.INF
 var _anchor := Vector3.ZERO
 
@@ -46,7 +47,7 @@ func update_pin(world: Node3D, pin: Vector2, feet: Vector3, eyes: Vector3, allow
 	# Keep the core readable at map scale without turning nearby pins into
 	# huge walls of light. Position always stays anchored to real terrain.
 	var diameter := clampf(distance*.012,1.65,28.0)
-	var height := clampf(145.0+distance*.095,155.0,420.0)
+	var height := HEIGHT_MULTIPLIER*clampf(145.0+distance*.095,155.0,420.0)
 	var bearing := Vector2(eyes.x-_anchor.x,eyes.z-_anchor.z)
 	if bearing.length_squared()>.01:
 		rotation.y = atan2(bearing.x,bearing.y)

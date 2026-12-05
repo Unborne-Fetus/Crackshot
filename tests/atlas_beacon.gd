@@ -41,7 +41,7 @@ func _run() -> void:
 	_test(beam.position.x==at.x and is_equal_approx(world._map(beam.global_position).y,at.y)
 		and is_equal_approx(beam.global_position.y-beam.scale.y*.5,floor_y+.08),
 		"the beam's vertical foot projects onto actual mapped terrain")
-	_test(beam.scale.x<3.0 and beam.scale.y>=52.0,"nearby beam stays slender and extends overhead")
+	_test(beam.scale.x<3.0 and beam.scale.y>=775.0 and beam.scale.y<=2100.0,"nearby beam stays slender and extends overhead")
 	var first_scale := beam.scale
 	game.player.global_position = world._world(at+Vector2(-1225.0,0),50.0)
 	game._update_atlas()

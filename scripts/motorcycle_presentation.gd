@@ -12,6 +12,7 @@ const MPS_TO_MPH := 2.23693629
 const DIAL_ZERO := 1.44
 const DIAL_FULL := -.96
 const DIAL_PIVOT := Vector3(0,.047,-.011)
+const DIAL_MAX_FRACTION := PLAYER.MOTORCYCLE_NITROUS_SPEED/PLAYER.MOTORCYCLE_SPEED
 const MOTION_LAYER := 20
 const MIRROR_INTERVAL := .22
 # Preserve framing while leaving room to reproject foliage, road and
@@ -46,6 +47,7 @@ var _rear_rim: Node3D
 var _needle: Node3D
 var _speed_display: Label3D
 var _last_mph := -1
+var _dial_fraction := 0.0
 var _mirrors: Array[MeshInstance3D] = []
 var _rear_view: SubViewport
 var _rear_camera: Camera3D
@@ -126,6 +128,7 @@ func set_mounted(enabled: bool,audible: bool=true) -> void:
 	_assembly.position=Vector3.ZERO
 	_fork.rotation.y=0.0
 	_needle.rotation.y=DIAL_ZERO
+	_dial_fraction=0.0
 	_set_speed_readout(0.0)
 	_pose_rider_arms()
 	if enabled and _mirrors_enabled:
@@ -162,7 +165,9 @@ func update_ride(delta: float,speed_fraction: float,throttle: float,steering: fl
 	var turn := clampf(steering,-1.0,1.0)
 	_speed=lerpf(_speed,speed,1.0-exp(-11.0*delta))
 	_pose_tuck=lerpf(_pose_tuck,smoothstep(.24,1.0,_speed),1.0-exp(-8.0*delta))
-	_set_speed_readout(speed)
+	var measured := maxf(0.0,speed_fraction)
+	_set_speed_readout(measured)
+	_dial_fraction=lerpf(_dial_fraction,clampf(measured/DIAL_MAX_FRACTION,0.0,1.0),1.0-exp(-11.0*delta))
 	_tick_mirrors(delta,gameplay_enabled)
 	_set_headlight(gameplay_enabled)
 	_impact_dip=maxf(0.0,_impact_dip-delta*2.8)
@@ -178,9 +183,9 @@ func update_ride(delta: float,speed_fraction: float,throttle: float,steering: fl
 	_assembly.position.z = -.064*_impact_dip
 	_fork.rotation.y = lerpf(_fork.rotation.y,-turn*lerpf(.42,.21,_speed),1.0-exp(-10.0*delta))
 	_pose_rider_arms()
-	_needle.rotation.y = lerpf(DIAL_ZERO,DIAL_FULL,_speed)
-	_front_angle=fposmod(_front_angle+speed*PLAYER.MOTORCYCLE_SPEED*delta/.333,TAU)
-	_back_angle=fposmod(_back_angle+speed*PLAYER.MOTORCYCLE_SPEED*delta/.334,TAU)
+	_needle.rotation.y = lerpf(DIAL_ZERO,DIAL_FULL,_dial_fraction)
+	_front_angle=fposmod(_front_angle+measured*PLAYER.MOTORCYCLE_SPEED*delta/.333,TAU)
+	_back_angle=fposmod(_back_angle+measured*PLAYER.MOTORCYCLE_SPEED*delta/.334,TAU)
 	_front_rim.rotation.x=_front_angle
 	_rear_rim.rotation.x=_back_angle
 	if _audio:

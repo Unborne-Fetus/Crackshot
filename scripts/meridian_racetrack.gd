@@ -584,6 +584,8 @@ func _build_lift() -> void:
 	add_child(_lift)
 	var cabin_steel := _cabin_finish(Color("#68747a"))
 	var cabin_dark := _cabin_finish(Color("#26303b"))
+	var door_joint := _cabin_finish(Color("#111921"))
+	var door_edge := _cabin_finish(Color("#819098"))
 	_cabin_floor_finish = _cabin_finish(Color("#297b77"),true)
 	set_cabin_night(0.0)
 	var cabin_strip := _cabin_finish(Color("#acf4e7"),true)
@@ -607,7 +609,13 @@ func _build_lift() -> void:
 		_box(_lift,"CabinLightRecess"+name_suffix,Vector3(side*1.36,2.92,0),Vector3(.20,.08,3.80),cabin_dark)
 		_box(_lift,"CabinCeilingLight"+name_suffix,Vector3(side*1.36,2.87,0),Vector3(.10,.03,3.64),cabin_light)
 		_box(_lift,"CabinDoor"+name_suffix,Vector3(side*1.067,1.47,2.10),Vector3(2.114,2.94,.10),cabin_dark)
-		_cabin_doors.append(_lift.get_node("CabinDoor"+name_suffix) as MeshInstance3D)
+		var door := _lift.get_node("CabinDoor"+name_suffix) as MeshInstance3D
+		_cabin_doors.append(door)
+		# The dark joint and its metal lip follow each leaf, not the landing.
+		# Collision remains the original continuous safety seal.
+		for face: float in [-1.0,1.0]:
+			_box(door,"DoorJoint",Vector3(-side*1.035,0,face*.054),Vector3(.035,2.89,.008),door_joint)
+			_box(door,"DoorEdge",Vector3(-side*1.008,0,face*.055),Vector3(.012,2.89,.009),door_edge)
 	_box(_lift,"CabinRearSignBed",Vector3(0,2.25,-2.043),Vector3(2.10,.56,.055),cabin_dark)
 	_label(_lift,"MERIDIAN  /  SKYWAY",Vector3(0,2.25,-2.008),.0038,Color("#c8e7eb"))
 	_lift.get_child(-1).name = "CabinIdentification"

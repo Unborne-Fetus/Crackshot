@@ -117,12 +117,14 @@ func _run() -> void:
 	game._begin_playtest_marker()
 	game._tick_playtest_marker_hold(game._playtest_marker_pressed+game.MARKER_HOLD_MS)
 	await ticks(35)
+	expect(game._utility_radio._suspended,"opening the report editor suspends radio transport")
 	expect(game._playtest_marker_editor.visible and animal.global_transform.is_equal_approx(before) and is_equal_approx(animal._phase,phase),
 		"the description editor also freezes wildlife while gameplay is suspended")
 	expect(game.arena._basin_clock==sky and game.arena._environment_motion_seconds==wind,
 		"the description editor also holds the sky and wind/water phase")
 	game._finish_playtest_marker("Pause fixture",true)
 	await ticks(20)
+	expect(not game._utility_radio._suspended,"closing the report editor resumes radio transport")
 	expect(not is_equal_approx(animal._phase,phase),"closing the description resumes wildlife")
 	expect(not is_equal_approx(game.arena._basin_clock,sky) and game.arena._environment_motion_seconds>wind,
 		"leaving the description editor resumes the sky and environment phase")

@@ -148,6 +148,10 @@ func _run() -> void:
 		for i in 28:
 			bike.update_ride(1.0/60.0,.92,.90,turn)
 		_check_hands_on_grips(bike)
+	for i in 60:
+		bike.update_ride(1.0/60.0,ART.DIAL_MAX_FRACTION,.9,0.)
+	_expect(gauge.text=="%03d"%roundi(ART.PLAYER.MOTORCYCLE_NITROUS_SPEED*ART.MPS_TO_MPH),"boosted speed is not clamped to ordinary gearing")
+	_expect(absf(bike._needle.rotation.y-ART.DIAL_FULL)<.01,"analog gauge includes the extended range")
 	bike.ram_impact()
 	_expect(bike._impacts.stream==clips[4] and is_equal_approx(bike._impact_dip,1.0),"ram has unique audio and bite")
 	bike.update_ride(1.0/60.0,0,0,0,false)

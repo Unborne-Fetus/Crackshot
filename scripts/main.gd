@@ -1398,7 +1398,7 @@ func _process(delta: float) -> void:
 	if not is_instance_valid(arsenal):
 		return
 	if is_instance_valid(_utility_radio):
-		_utility_radio.set_suspended(not playing or not capture_confirmed or dead or atlas.travel_loading or _bunk_rest_elapsed>=0.0)
+		_utility_radio.set_suspended(not playing or not capture_confirmed or dead or atlas.travel_loading or _bunk_rest_elapsed>=0.0 or (_playtest_marker_editor and _playtest_marker_editor.visible))
 	var quarters := _crew_quarters()
 	if is_instance_valid(quarters):
 		# A reload or forced relocation into the chamber must open the exit.
@@ -3039,6 +3039,10 @@ func _tick_playtest_marker_hold(now_ms: int = -1) -> void:
 	player.clear_pending_mouse_look()
 	_playtest_marker_hint.hide()
 	_playtest_marker_editor.show()
+	if is_instance_valid(_utility_radio):
+		_utility_radio.set_suspended(true)
+	if is_instance_valid(ambience):
+		ambience.set_playback_suspended(true)
 	_playtest_marker_open_key_pending = true
 	_playtest_marker_text.clear()
 	var online: bool = is_instance_valid(_playtest_stream) and _playtest_stream.enabled and not _playtest_stream._endpoint.is_empty()
@@ -3065,6 +3069,8 @@ func _finish_playtest_marker(description: String, resume: bool, cancel := false)
 		_playtest_stream.inactive()
 	_playtest_marker_text.release_focus()
 	_playtest_marker_editor.hide()
+	if is_instance_valid(ambience):
+		ambience.set_playback_suspended(false)
 	_playtest_marker_editor_closed = Time.get_ticks_msec()
 	_playtest_marker_text.clear()
 	arsenal.input_suspended = false

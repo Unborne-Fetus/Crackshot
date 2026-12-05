@@ -5,7 +5,8 @@ enum Zone { INTERIOR, DECK, BASIN, INTERIOR_RADIO, DECK_RADIO, BASIN_RADIO }
 const RADIO_VARIANT := [Zone.INTERIOR_RADIO,Zone.DECK_RADIO,Zone.BASIN_RADIO]
 const RATE := 12000
 const LEG := 4.0
-const MIX := [-20.0,-19.0,-19.0,-22.0,-21.0,-22.0]
+const MIX := [-20.0,-23.0,-23.0,-22.0,-21.0,-22.0]
+const SCORE_VOLUME_DB := -17.0
 const SCORE_RATE := 12000
 const SCORE_SECONDS := 16
 const SCORE_SAMPLES := SCORE_RATE*SCORE_SECONDS
@@ -22,6 +23,7 @@ var _bakes: Dictionary[int,BedBake] = {}
 var _audible_scene := -1
 var _scene := -1
 var _wanted := false
+var _playback_suspended := false
 
 func _ready() -> void:
 	for _i in 2:
@@ -39,6 +41,15 @@ func _ready() -> void:
 	_score.volume_db = -60.0
 	add_child(_score)
 	_score_pcm.resize(SCORE_SAMPLES*2)
+
+func set_playback_suspended(value: bool) -> void:
+	if value==_playback_suspended:
+		return
+	_playback_suspended=value
+	for lane: Dictionary in _lanes:
+		var voice: AudioStreamPlayer = lane.voice
+		voice.stream_paused=value
+	_score.stream_paused=value
 
 func set_scene(scene: int, wanted: bool, suppress_weather := false) -> void:
 	scene = clampi(scene,Zone.INTERIOR,Zone.BASIN)
@@ -76,6 +87,7 @@ func _start(lane: Dictionary,scene: int) -> void:
 	voice.stream = _clips[scene]
 	voice.volume_db = -60.0
 	voice.play()
+	voice.stream_paused=_playback_suspended
 	_audible_scene = scene
 
 func _queue_bed(scene: int) -> void:
@@ -121,8 +133,9 @@ func _process(delta: float) -> void:
 		_bake_score_slice()
 	if score_wanted and _score.stream != null and not _score.playing:
 		_score.play()
+		_score.stream_paused=_playback_suspended
 	_score_gain = move_toward(_score_gain,1.0 if score_wanted and _score.playing else 0.0,delta*(.8 if score_wanted else 2.4))
-	_score.volume_db = -23.0 + linear_to_db(maxf(.0008,_score_gain))
+	_score.volume_db = SCORE_VOLUME_DB + linear_to_db(maxf(.0008,_score_gain))
 	if not score_wanted and _score_gain <= .0008 and _score.playing:
 		_score.stop()
 	if not moving and _bakes.is_empty() and not (score_wanted and _score.stream == null) and (not _score.playing or (score_wanted and is_equal_approx(_score_gain,1.0))):

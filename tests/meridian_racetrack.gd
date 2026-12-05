@@ -230,6 +230,8 @@ func _run() -> void:
 	check(track._cabin_doors.size()==2 and not track._cabin_doors[0].visible and not track._cabin_doors[1].visible,
 		"doors are completely retracted on the lower landing")
 
+	for panel: MeshInstance3D in track._cabin_doors:
+		check(panel.find_children("DoorJoint*","MeshInstance3D",false,false).size()==2 and panel.find_children("DoorEdge*","MeshInstance3D",false,false).size()==2,"both sides of each moving leaf have visible seam trim")
 	var interior_materials := 0
 	for part in track._lift.get_children():
 		if part is MeshInstance3D:
