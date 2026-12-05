@@ -9,6 +9,8 @@ var touch_controls: CanvasLayer
 
 const WORLD_AMBIENCE = preload("res://scripts/world_ambience.gd")
 var ambience: Node
+const BASIN_WEATHER := preload("res://scripts/basin_weather.gd")
+var _basin_weather: Node3D
 
 const DAMAGE_FEEDBACK = preload("res://scripts/damage_feedback.gd")
 var damage_feedback: Control
@@ -364,6 +366,10 @@ func _ready() -> void:
 	if OS.has_feature("windows") and not OS.has_feature("editor"):
 		_install_playtest_stream()
 	_build_ui()
+	_basin_weather=BASIN_WEATHER.new()
+	_basin_weather.name="BasinWeather"
+	add_child(_basin_weather)
+	_basin_weather.hide()
 	if DisplayServer.get_name()!="headless":
 		ambience = WORLD_AMBIENCE.new()
 		ambience.name = "WorldAmbience"
@@ -1428,6 +1434,11 @@ func _process(delta: float) -> void:
 		return
 	if is_instance_valid(_utility_radio):
 		_utility_radio.set_suspended(not playing or not capture_confirmed or dead or atlas.travel_loading or _bunk_rest_elapsed>=0.0 or (_playtest_marker_editor and _playtest_marker_editor.visible))
+	if is_instance_valid(_basin_weather):
+		var editing: bool = is_instance_valid(_playtest_marker_editor) and _playtest_marker_editor.visible
+		var outdoors: bool = playing and capture_confirmed and not dead and not atlas.travel_loading and not is_instance_valid(_surface_workshop) and current_range in [ARENA.RangeId.EXTERIOR,ARENA.RangeId.WORLD,ARENA.RangeId.RACETRACK] and arena._applied_outdoor_mix>.95
+		var rain_song: bool = is_instance_valid(_utility_radio) and _utility_radio.rain_requested()
+		_basin_weather.tick(delta,player.camera.global_position,arena._basin_clock,outdoors,rain_song,editing)
 	var quarters := _crew_quarters()
 	if is_instance_valid(quarters):
 		# A reload or forced relocation into the chamber must open the exit.

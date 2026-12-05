@@ -340,3 +340,9 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 ### Field Test 216 — report editor pose retention
 
 - v211 `318d8d67bb1ad1851a74ed9f2adcc665`: preserve the existing body pose while input is disabled for the report editor. Clear freeze after valid save/cancel/keep/menu exits; no physics or gameplay changes. Tests pending. Weather report `7cfd16778eead90bae0d70a2b6362484` remains open.
+
+### Field Test 217 — outdoor weather
+
+- v211 `7cfd16778eead90bae0d70a2b6362484`: first weather pass adds clear intervals and two natural shower windows per Basin day; shared radio/jukebox audible title triggers visual rain outside. Bounded one-batch shader streaks, reduced web budget, no collision, audio asset, save or gameplay edits. Test weather state and indoor/report-editor gating; actual screenshot and shader/CI pending. No wet surfaces or rain audio yet.
+
+- Web v213 build log 145820530024 reached `CRACKSHOT EARNED SUPER PASS`, then failed at the workflow grep because the explicit success-marker alternation omitted `EARNED SUPER`. Add exactly the missing alternative; do not skip or change the test. Next full web run pending.

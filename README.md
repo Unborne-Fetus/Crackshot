@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 217 (v0.217.0)
+
+- Repair the web workflow's success-marker allowlist: the earned-super suite printed its expected success marker and exited successfully, but the workflow omitted that marker. Retain every suite and all exit-code/error checks.
+
+- Add outdoor-only cosmetic Basin showers with deterministic clear/rain periods and a visual rain override while the existing radio/jukebox track metadata identifies It's Raining Men and playback is audible. Use one lazy bounded streak mesh with a reduced web count; fade the effect, freeze during report editing and hide in interior/menu/Workshop contexts. No audio asset or movement changes. Runtime validation pending.
+
 ## Field Test 216 (v0.216.0)
 
 - Preserve the visible player body pose during detailed playtest report editing without enabling movement or world motion. Clear cosmetic freeze on editor exit. Add pose retention and exit regression checks. Runtime pending.
