@@ -28,6 +28,65 @@ class RecordWorld extends "res://scripts/open_world.gd":
 func _initialize() -> void:
 	call_deferred("_run")
 
+func _meadow_placement(world: RecordWorld) -> bool:
+	var ok := true
+	var half: Vector2 = MOSAIC.PATCH.size*.5
+	var seen := {}
+	var kinds := {}
+	var count := 0
+	var actual_count := 0
+	var actual_kinds := {}
+	var clear := func(_p: Vector2,_distance: float) -> bool: return true
+	var blocked := func(_p: Vector2,_distance: float) -> bool: return false
+	var level := func(_p: Vector2) -> float: return 12.0
+	var submerged := func(_p: Vector2) -> float: return -2.0
+	var steep := func(p: Vector2) -> float: return 2.0*p.x
+	for x in 2:
+		for y in 2:
+			var tile := Rect2(MOSAIC.PATCH.position+Vector2(x,y)*half,half)
+			var batches: Array = MOSAIC.sample(tile,clear,level,0.0)
+			if batches.size()!=5 or batches!=MOSAIC.sample(tile,clear,level,0.0):
+				ok=false
+			var tile_count := 0
+			for kind in batches.size():
+				var previous := -1.0
+				for record: Array in batches[kind]:
+					var pose: Transform3D = record[1]
+					var point := tile.position+Vector2(pose.origin.x,-pose.origin.z)
+					if not tile.has_point(point) or not MOSAIC.PATCH.has_point(point) or MOSAIC.coverage(point)<.12 or seen.has(point):
+						ok=false
+					if not is_equal_approx(pose.origin.y,11.975) or pose.basis.determinant()<=0.0 or float(record[0])<previous:
+						ok=false
+					previous=float(record[0])
+					seen[point]=true
+					kinds[kind]=true
+					tile_count+=1
+			if tile_count<=0 or tile_count>MOSAIC.TILE_CAP:
+				ok=false
+			count+=tile_count
+			for excluded: Array in [MOSAIC.sample(tile,blocked,level,0.0),MOSAIC.sample(tile,clear,submerged,0.0),MOSAIC.sample(tile,clear,steep,0.0)]:
+				if excluded.any(func(batch): return not batch.is_empty()):
+					ok=false
+			var live: Array = MOSAIC.sample(tile,world._growth_clearance,world._rendered_height,world.WATER_LEVEL)
+			var live_count := 0
+			for kind in live.size():
+				for record: Array in live[kind]:
+					var pose: Transform3D = record[1]
+					var point := tile.position+Vector2(pose.origin.x,-pose.origin.z)
+					if not tile.has_point(point) or not world._growth_clearance(point,9.5) or not is_equal_approx(pose.origin.y,world._rendered_height(point)-.025):
+						ok=false
+					live_count+=1
+					actual_kinds[kind]=true
+			if live_count>MOSAIC.TILE_CAP:
+				ok=false
+			actual_count+=live_count
+	if MOSAIC.sample(Rect2(MOSAIC.PATCH.end+Vector2.ONE,half),clear,level,0.0).any(func(batch): return not batch.is_empty()):
+		ok=false
+	if count<800 or kinds.size()!=5 or actual_count<=0:
+		ok=false
+	print("BASIN MEADOW PLACEMENT: ",count," controlled placements, ",kinds.size()," species; ",actual_count," real terrain placements, ",actual_kinds.size()," species")
+	return ok
+
 func _run() -> void:
 	var world := RecordWorld.new()
 	root.add_child(world)
@@ -42,6 +101,8 @@ func _run() -> void:
 	var collision_vertices := 0
 	var shapes := {}
 	var art_failed := FLORA.LARGE_NAMES.size()+FLORA.GROUND_NAMES.size()!=24
+	if not _meadow_placement(world):
+		art_failed=true
 	var cover_profiles := {}
 	for biome in 6:
 		var cover: Mesh = world._field_cover_meshes[biome]

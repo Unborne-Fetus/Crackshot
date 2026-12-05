@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 252 (v0.252.0)
+
+- Add focused meadow placement regression coverage: deterministic samples, five species, four adjoining sample areas, no duplicate plants, tile bounds and density cap, quality ordering, valid transforms, rejection of blocked/steep/submerged/outside areas and real terrain clearance and height alignment. Preserve existing placement and rendering behavior; runtime validation pending.
+
 ## Field Test 251 (v0.251.0)
 
 - Match Gridline's approved concept artwork in first person and the Workshop. The two visible forms share the original coolant timing and handling.

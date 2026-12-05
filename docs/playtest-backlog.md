@@ -482,3 +482,8 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 
 - Extend existing mineral relief to six corresponding wall specimens: salt pan, volcanic scoria, verdigris pumice, snowy rock, tar shale and terrazzo. Maintain unique atlas grain on five new wall faces, matching floor profiles, all contact bodies and the unchanged hard geometry ceiling. 87 relief faces intended. Runtime validation pending.
 - v249 packaging, mirror policy and 81-face Material Museum checks passed; native and publication pending at review. Five prior archived reports reconciled as implemented, without claiming visual verification.
+
+### Field Test 252 — meadow placement audit
+
+- Follow-up to `113229a519298157f6489406fa512e1c` and `2438db340fc5a3113eff349423558b81`. Add focused meadow placement regression coverage: deterministic samples, five species, four adjoining sample areas, no duplicate plants, tile bounds and density cap, quality ordering, valid transforms, rejection of blocked/steep/submerged/outside areas and real terrain clearance and height alignment. Preserve existing placement and rendering behavior; runtime validation pending.
+- v251 Windows and web workflows succeeded, with Windows release and web deployment. No visual claims for meadow until the new sampling test runs.
