@@ -25,6 +25,10 @@ const DESKTOP_MIRROR_IDLE_INTERVAL := .32
 const DESKTOP_MIRROR_BLEND := .055
 const MIRROR_BLEND_MAX_TRAVEL := 10.0
 const MIRROR_BLEND_MIN_HEADING_DOT := .94
+const MIRROR_CAPTURE_LEAD_SECONDS := .072
+const MIRROR_CAPTURE_LEAD_MAX := 4.25
+const MIRROR_CAPTURE_LEAD_START := 17.0
+const MIRROR_CAPTURE_LEAD_FULL := 35.0
 const MIRROR_GLASS := preload("res://shaders/motorcycle_mirror.gdshader")
 const PYRITE := preload("res://shaders/motorcycle_pyrite.gdshader")
 const CHASSIS_FINISH := preload("res://shaders/motorcycle_body_finish.gdshader")
@@ -53,6 +57,8 @@ var _mirror_request_age := INF
 var _view_live := false
 var _mirror_last_position := Vector3.INF
 var _mirror_last_heading := Vector3.ZERO
+var _mirror_motion_origin := Vector3.INF
+var _mirror_motion_heading := Vector3.ZERO
 var _mirror_capture := Transform3D.IDENTITY
 var _mirror_parent_world: World3D
 var _mirrors_enabled := true
@@ -744,6 +750,8 @@ func _idle_rear_view() -> void:
 	_mirror_countdown = 0.0
 	_mirror_request_age = INF
 	_mirror_last_position = Vector3.INF
+	_mirror_motion_origin = Vector3.INF
+	_mirror_motion_heading = Vector3.ZERO
 	_rear_blend_remaining = 0.0
 	if is_instance_valid(_rear_view):
 		_rear_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
@@ -787,6 +795,7 @@ func _tick_mirrors(delta: float,enabled: bool) -> void:
 	_rear_blend_remaining = maxf(0.0,_rear_blend_remaining-delta)
 	var at := to_global(MIRROR_LOCAL_OFFSET)
 	var rear := Vector3(global_basis.z.x,0.0,global_basis.z.z).normalized()
+	var lead := Vector3.ZERO if web else _mirror_capture_lead(at,rear,delta)
 	var shifted := at.distance_squared_to(_mirror_last_position)>5.6
 	var turned := rear.dot(_mirror_last_heading)<.998
 	var floor_interval := DESKTOP_MIRROR_MIN_INTERVAL if sharp else (.090 if web else .065)
@@ -810,11 +819,28 @@ func _tick_mirrors(delta: float,enabled: bool) -> void:
 	_mirror_request_age = 0.0
 	_mirror_last_position = at
 	_mirror_last_heading = rear
-	_mirror_capture = current
-	_rear_camera.global_transform = current
+	_mirror_capture = Transform3D(current.basis,current.origin+lead)
+	_rear_camera.global_transform = _mirror_capture
 	_rear_view.render_target_update_mode = SubViewport.UPDATE_ONCE
 	_project_rear_view(current)
 	_enable_glass(true)
+
+func _mirror_capture_lead(at: Vector3,rear: Vector3,delta: float) -> Vector3:
+	var previous := _mirror_motion_origin
+	var previous_heading := _mirror_motion_heading
+	_mirror_motion_origin = at
+	_mirror_motion_heading = rear
+	var step := at-previous
+	if not previous.is_finite() or delta<=.001 or delta>=.050 or step.length_squared()>16.0 or rear.dot(previous_heading)<.993:
+		return Vector3.ZERO
+	var forward_speed := (step/delta).dot(-rear)
+	if forward_speed<=MIRROR_CAPTURE_LEAD_START:
+		return Vector3.ZERO
+	# A rear-facing camera advanced a few metres along the ride already
+	# contains ground that will otherwise move behind the old pinhole.
+	# Reproject from the real rider pose, not the advanced render camera.
+	var gain := smoothstep(MIRROR_CAPTURE_LEAD_START,MIRROR_CAPTURE_LEAD_FULL,forward_speed)
+	return -rear*(minf(MIRROR_CAPTURE_LEAD_MAX,forward_speed*MIRROR_CAPTURE_LEAD_SECONDS)*gain)
 
 func _project_rear_view(current: Transform3D) -> void:
 	var to_capture := _mirror_capture.affine_inverse()*current

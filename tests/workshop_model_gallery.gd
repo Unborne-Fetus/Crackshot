@@ -48,6 +48,17 @@ func _run() -> void:
 	var data := mesh.surface_get_arrays(0)
 	var vertices: PackedVector3Array = data[Mesh.ARRAY_VERTEX]
 	var colors: PackedColorArray = data[Mesh.ARRAY_COLOR]
+	var uvs: PackedVector2Array = data[Mesh.ARRAY_TEX_UV]
+	var survey: PackedVector2Array = data[Mesh.ARRAY_TEX_UV2]
+	var terrain_material := mesh.surface_get_material(0) as ShaderMaterial
+	assert(mesh.get_surface_count()==1 and terrain_material.shader==Room.BASIN_RELIEF_FINISH,
+		"shared runtime atlas grain does not require another mesh, draw pass or scene")
+	var ground_material: ShaderMaterial = world._terrain_mat
+	var atlas_ids: PackedInt32Array = terrain_material.get_shader_parameter(&"region_surface_ids")
+	assert(atlas_ids.size()==12 and atlas_ids==ground_material.get_shader_parameter(&"region_surface_ids"))
+	assert(terrain_material.get_shader_parameter(&"dry_sand_id")==ground_material.get_shader_parameter(&"surface_dry_sand_id"))
+	assert(terrain_material.get_shader_parameter(&"wet_sand_id")==ground_material.get_shader_parameter(&"surface_wet_sand_id"))
+	assert(uvs.size()==vertices.size() and survey.size()==vertices.size() and terrain_material.get_shader_parameter(&"texture_influence")>.8)
 	assert(vertices.size()==Room.MAP_SAMPLES*Room.MAP_SAMPLES)
 	assert(mesh.surface_get_array_index_len(0)==(Room.MAP_SAMPLES-1)*(Room.MAP_SAMPLES-1)*6)
 	assert(Vector3(data[Mesh.ARRAY_NORMAL][0]).dot(Vector3.UP)>.6,"relief faces a standing player's camera")
@@ -56,8 +67,11 @@ func _run() -> void:
 	for i in vertices.size():
 		var vertex := vertices[i]
 		var uv := Vector2(vertex.x,vertex.z)/Room.MODEL_SPAN+Vector2(.5,.5)
-		var point := room._map_world(uv,world.SIDE_METERS)
-		var flooded: bool = world.height_at(point)<world.WATER_LEVEL and world._water_depth(point,world._cell(point))>0.0
+		var point := room._map_world(uvs[i],world.SIDE_METERS)
+		var raw: float = world.height_at(point)
+		var flooded: bool = raw<world.WATER_LEVEL and world._water_depth(point,world._cell(point))>0.0
+		assert(uv.is_equal_approx(uvs[i]) and absf(survey[i].x-raw)<.001 and colors[i].a==float(not flooded),
+			"the shader receives the exact survey footprint, unscaled bed height and water mask")
 		if flooded:
 			assert(colors[i].b>colors[i].r+.15,"actual flooded sites use recognizable water ink")
 			if not is_finite(flooded_height):
@@ -225,6 +239,9 @@ func _run() -> void:
 	_key(KEY_ESCAPE,true)
 	await process_frame
 	_key(KEY_ESCAPE,false)
+	assert(is_instance_valid(room) and game.menu_card.visible)
+	game.main_menu_button.pressed.emit()
+	await process_frame
 	assert(not is_instance_valid(room) and game.menu_card.visible)
 	assert(not game.playing and not game.started and not FileAccess.file_exists(State))
 	assert(game.player.global_position.is_equal_approx(origin))
@@ -232,6 +249,8 @@ func _run() -> void:
 	await process_frame
 	assert(game.playing and game._surface_workshop.contains_position(game.player.global_position))
 	game._pause(false)
+	assert(is_instance_valid(game._surface_workshop) and game.menu_card.visible)
+	game.main_menu_button.pressed.emit()
 	assert(game.player.global_position.is_equal_approx(origin))
 	assert(not FileAccess.file_exists(State))
 	print("CRACKSHOT WORKSHOP GALLERY PASS: ",distinct.size()," fixed models, ",families.size()," walkable sections, always-visible baked geometry, actual scale fit, bounded nearby originals, no campaign writes")

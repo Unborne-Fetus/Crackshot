@@ -86,7 +86,7 @@ func build(enemy_provider: Callable) -> void:
 	_racetrack.name = "MeridianSkyway"
 	add_child(_racetrack)
 	_racetrack.build()
-	_racetrack.anchor_hangar_to_atrium(ATRIUM_ROOF_Y+ATRIUM_ROOF_THICKNESS*.5+.40)
+	_racetrack.anchor_hangar_to_atrium(ATRIUM_ROOF_Y+ATRIUM_ROOF_THICKNESS*.5+.40,ATRIUM_CEILING)
 	_quarters = Quarters.new()
 	add_child(_quarters)
 	_quarters.build(_materials[&"atrium_carbon"],_materials[&"atrium_cobalt"])
@@ -416,10 +416,11 @@ func _build_atrium_finish() -> void:
 		var z := s*18.80
 		var guide: StringName = &"amber" if s>0.0 else &"violet_lamp"
 		for u: float in [-1.0,1.0]:
-			# The two front faces flank a narrow recessed lens.
-			_box(Vector3(u*5.03,13.64,z+s*.075),Vector3(.41,8.83,.57),&"dark")
+			# Fit the upright core and brass faces without filling the recessed
+			# light channel or pushing collision into the two travel lanes.
+			_box(Vector3(u*5.03,13.64,z+s*.075),Vector3(.41,8.83,.57),&"dark",true)
 			for side: float in [-1.0,1.0]:
-				_box(Vector3(u*5.03+side*.127,13.64,z-s*.285),Vector3(.156,8.83,.15),&"atrium_brass")
+				_box(Vector3(u*5.03+side*.127,13.64,z-s*.285),Vector3(.156,8.83,.15),&"atrium_brass",true)
 			# Inlay on the outer brass flank, clear of the navigation lens.
 			# No walking surface or door width changes.
 			_box(Vector3(u*5.157,12.66,z-s*.363),Vector3(.105,6.45,.042),&"atrium_mahogany")

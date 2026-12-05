@@ -42,9 +42,12 @@ const SPRINT_PISTOL_SPREAD: float = 0.048
 signal grenade_detonated(point: Vector3)
 const REST_POSE := Vector3(0.31, -0.25, -0.54)
 # Hip-only framing; aim optics and authored stock finishers keep their own alignment.
-# Keep the pistol and both hands together, slightly farther along their viewing ray.
-const HAND_HELD_NUDGE := [Vector3(-.035,.021,-.096),Vector3(-.023,.020,-.070),
-	Vector3(.015,-.013,-.162),Vector3(-.018,.015,-.100)]
+# Camera-space X values center each rendered barrel after its existing
+# hip roll. Depth and height retain the established hand/readability fit.
+const HIP_VIEW_X := [0.039,0.024,0.002,0.040]
+const HIP_DUAL_X := .294
+const HAND_HELD_NUDGE := [Vector3(0,.021,-.096),Vector3(0,.020,-.070),
+	Vector3(0,-.013,-.162),Vector3(0,.015,-.100)]
 const HAND_HELD_ROLL := [Vector3(-.035,.055,-.04),Vector3(-.025,.035,-.03),
 	Vector3(-.020,.005,-.036),Vector3(-.025,.042,-.031)]
 const CHEST_POSE := Vector3(0.17, -0.402, -0.51)
@@ -262,7 +265,7 @@ func setup(player: CharacterBody3D, camera: Camera3D) -> void:
 	_view = Node3D.new()
 	_view.name = "WeaponHands"
 	_camera.add_child(_view)
-	_view.position = REST_POSE
+	_view.position = _hip_view_pose()
 	_barrel_end = Node3D.new()
 	_view.add_child(_barrel_end)
 	_second_barrel_end = Node3D.new()
@@ -707,7 +710,7 @@ func _process(delta: float) -> void:
 	var t := _gait_clock
 	_aim_blend = lerpf(_aim_blend, 1.0 if aiming and active and not input_suspended and not loading and not is_sprinting() and not is_melee_active() and not is_super_handling() and not is_grenade_prepared() else 0.0, 1.0 - exp(-delta * 24.0))
 	bob_intensity *= lerpf(1.0, 0.32, _aim_blend)
-	var hip := REST_POSE+Vector3(HAND_HELD_NUDGE[slot])
+	var hip := _hip_view_pose()
 	var rest: Vector3 = hip.lerp(Vector3(0.042, -0.163, -0.56) if slot != 3 else Vector3(0.042, -0.73, -0.58), _aim_blend)
 	rest = rest.lerp(CHEST_POSE, chest)
 	var changeover: float = sin(PI * _super_blend)
@@ -751,6 +754,15 @@ func _process(delta: float) -> void:
 	if _gridline_opalite!=null:
 		_gridline_opalite.tick(delta,slot==1 and active and not input_suspended and _view.visible and not _reward_active(&"minigun"),
 			super_remaining/SUPER_DURATION)
+
+func _hip_view_pose() -> Vector3:
+	var pose := REST_POSE+Vector3(HAND_HELD_NUDGE[slot])
+	pose.x = HIP_VIEW_X[slot]
+	if slot==PISTOL_SLOT:
+		# Center the complete pair as the offhand pistol unfolds, not its
+		# right-hand bore alone. Existing ADS and stock poses are separate.
+		pose.x = lerpf(pose.x,HIP_DUAL_X,smoothstep(.10,.61,_super_blend))
+	return pose
 
 func _clear_held_gear_from_suit() -> void:
 	_suit_last_offset = Vector3.ZERO

@@ -41,6 +41,7 @@ const SHOT_RADIUS := 2
 const COARSE_GROUP_SIZE := 8
 const COARSE_BAKE_BUDGET_USEC := 3700
 const COARSE_BAKE_CELLS_PER_STEP := 18
+const HORIZON_HEIGHTS_PER_GROUP := 3072
 const COARSE_RADIUS := 2
 const WINDOWS_COARSE_RADIUS := COARSE_RADIUS*3
 const COARSE_RESOLUTION := 4
@@ -254,6 +255,7 @@ var _background_stream_frame := -1
 var _coarse: Dictionary = {}
 var _coarse_queue: Array[Vector2i] = []
 var _coarse_cell_cache: Dictionary = {}
+var _horizon_height_cache: Dictionary[Vector2i,Dictionary] = {}
 var _coarse_road_cache: Dictionary = {}
 var _coarse_pending_steps: Dictionary = {}
 var _dirty_coarse: Dictionary = {}
@@ -329,10 +331,15 @@ var _meridian_mosaic_meshes: Array[Mesh] = []
 var _flora_species := BasinFlora.new()
 const UNDERGROWTH_RATIOS := [1.0,.66,.38]
 const UNDERGROWTH_RANGES := [184.0,145.0,105.0]
+const FIELD_COVER_PREFIX := "BasinGroundFill"
+const FIELD_COVER_CAP := 128
+const FIELD_COVER_REFERENCE := Vector2(333.38,4994.35)
+const FIELD_COVER_STEP := 7.4
 var _undergrowth_quality := 0
 
 var _undergrowth_mesh: Array[Mesh] = []
 var _growth_mesh: Array[Mesh] = []
+var _field_cover_meshes: Array[Mesh] = []
 var _growth_faces: Array[PackedVector3Array] = []
 var _growth_mat: StandardMaterial3D
 var _glow_pin_mesh: Mesh
@@ -2212,6 +2219,11 @@ func _prune_coarse(group: Vector2i,horizon_radius: int) -> void:
 			_coarse_cell_cache.erase(key)
 			_coarse_road_cache.erase(key)
 			_coarse_pending_steps.erase(key)
+	for key: Vector2i in _horizon_height_cache.keys():
+		# Normal taps can sample one group across the visible horizon edge.
+		var d := (key-group).abs()
+		if maxi(d.x,d.y)>horizon_radius+1:
+			_horizon_height_cache.erase(key)
 
 func _step_coarse(center: Vector2i) -> void:
 	var horizon_radius := _effective_horizon_radius()
@@ -2462,9 +2474,23 @@ func _baked_height(p: Vector2,cache: Dictionary,fine := false) -> float:
 	# 0/1 belong to normals; 2/3 distinguish coarse and exact fine heights.
 	# Positions and source sampling are identical to the uncached path.
 	var sample_key := Vector3(p.x,p.y,3.0 if fine else 2.0)
-	if not cache.has(sample_key):
-		cache[sample_key] = height_at(p) if fine else _horizon_height(p)
-	return cache[sample_key]
+	if cache.has(sample_key):
+		return cache[sample_key]
+	# Only the choice of lattice changes with chunk ownership. Each source
+	# sample is immutable, and is safe to reuse across horizon-tile rebuilds.
+	var use_fine := fine or _horizon_shared(p)
+	var source_key := Vector3(p.x,p.y,1.0 if use_fine else 0.0)
+	var group := _coarse_key(_cell(p))
+	var history: Dictionary = _horizon_height_cache.get_or_add(group,{})
+	var height: float
+	if history.has(source_key):
+		height = history[source_key]
+	else:
+		height = height_at(p) if use_fine else maxf(_roadbed_height(p,_raw_height(p)),WATER_LEVEL)
+		if history.size()<HORIZON_HEIGHTS_PER_GROUP:
+			history[source_key] = height
+	cache[sample_key] = height
+	return height
 
 func _invalidate_detail_lod(key: Vector2i) -> void:
 	for y in range(-1,2):
@@ -2921,6 +2947,7 @@ func _create_growth_meshes() -> void:
 	for biome in BIOME_BASE.size():
 		_growth_mesh.append(_flora_species.canopy(biome,canopy_motion))
 		_undergrowth_mesh.append(_flora_species.understory(biome,understory))
+		_field_cover_meshes.append(_flora_species.field_cover(biome,understory))
 	var glow_mat := _mat(Color.WHITE,0.47)
 	glow_mat.vertex_color_use_as_albedo = true
 	glow_mat.emission_enabled = true
@@ -2978,6 +3005,10 @@ func set_graphics_ground_foliage(level: int) -> void:
 			var batch := tile.get_node_or_null(label.replace(" ","")) as MultiMeshInstance3D
 			if is_instance_valid(batch):
 				_style_ground_foliage(batch)
+		for biome in _field_cover_meshes.size():
+			var cover := tile.get_node_or_null(FIELD_COVER_PREFIX+str(biome)) as MultiMeshInstance3D
+			if is_instance_valid(cover):
+				_style_ground_foliage(cover)
 		for label: StringName in MeridianMosaic.LABELS:
 			var batch := tile.get_node_or_null(NodePath(label)) as MultiMeshInstance3D
 			if is_instance_valid(batch):
@@ -3012,6 +3043,74 @@ func _meridian_meadow(holder: Node3D, p: Vector2, extent: Vector2) -> void:
 		var batch := holder.get_node(NodePath(title)) as MultiMeshInstance3D
 		batch.extra_cull_margin = FOLIAGE_VIEW_BEND_MARGIN
 		_style_ground_foliage(batch)
+
+func _field_cover(holder: Node3D,key: Vector2i, origin: Vector2, extent: Vector2) -> void:
+	# Fill suitable gaps with short, non-solid plants. Keep the original
+	# habitat roster and roaming/collision seed untouched, and leave the
+	# planted Meridian meadow, dry summits and submerged soil as authored.
+	var scatter := RandomNumberGenerator.new()
+	scatter.seed = 84173+key.x*913373+key.y*28471
+	var positions: Array = [[],[],[],[],[],[]]
+	var tones: Array = [[],[],[],[],[],[]]
+	var nx := ceili(extent.x/FIELD_COVER_STEP)
+	var nz := ceili(extent.y/FIELD_COVER_STEP)
+	var candidates: Array[Vector2i] = []
+	for z in nz:
+		for x in nx:
+			candidates.append(Vector2i(x,z))
+	# Tile-local shuffle gives a uniform cap at the higher foothill
+	# density, and graphics presets never strip a whole side of a tile.
+	for i in range(candidates.size()-1,0,-1):
+		var swap := scatter.randi_range(0,i)
+		var cell := candidates[swap]
+		candidates[swap] = candidates[i]
+		candidates[i] = cell
+	var kept := 0
+	for slot: Vector2i in candidates:
+		var offset := (Vector2(slot)+Vector2(scatter.randf_range(.10,.90),scatter.randf_range(.10,.90)))*FIELD_COVER_STEP
+		if offset.x>=extent.x or offset.y>=extent.y:
+			continue
+		var cover_at := origin+offset
+		var lift := 1.0-smoothstep(100.0,240.0,cover_at.distance_to(FIELD_COVER_REFERENCE))
+		var mottled := _noise.get_noise_2d(cover_at.x*.31+91.0,cover_at.y*.31-180.0)
+		if scatter.randf() > .25 + lift*.30 + smoothstep(-.35,.33,mottled)*.30:
+			continue
+		if MeridianMosaic.PATCH.has_point(cover_at) and MeridianMosaic.coverage(cover_at)>.35:
+			continue
+		if _cell(cover_at)!=key or not _growth_clearance(cover_at,12.0):
+			continue
+		var h := _rendered_height(cover_at)
+		if h<WATER_LEVEL+.80 or h>360.0:
+			continue
+		# Keep both taps on this resident tile. Otherwise a neighboring
+		# tile's streaming order can slightly change the slope at a seam.
+		var x_tap := .8 if offset.x+.8<extent.x else -.8
+		var y_tap := .8 if offset.y+.8<extent.y else -.8
+		var dx := (_rendered_height(cover_at+Vector2(x_tap,0.0))-h)*signf(x_tap)
+		var dy := (_rendered_height(cover_at+Vector2(0.0,y_tap))-h)*signf(y_tap)
+		if maxf(absf(dx),absf(dy))>.62:
+			continue
+		var kind := biome_at(cover_at)
+		var width := scatter.randf_range(1.28,3.82)
+		var height := scatter.randf_range(.65,1.80)
+		var slope := Vector3(-dx,.8,dy).normalized()
+		var lean := Basis(Quaternion(Vector3.UP,slope))
+		var yaw := Basis(Vector3.UP,scatter.randf_range(-PI,PI))
+		var pose := Transform3D((lean*yaw).scaled_local(Vector3(width,height,width)),Vector3(offset.x,h-.055,-offset.y))
+		positions[kind].append(pose)
+		tones[kind].append(Color.WHITE.lerp(BasinFlora.WEATHER[kind],scatter.randf_range(.18,.58)))
+		kept += 1
+		if kept>=FIELD_COVER_CAP:
+			break
+	for biome in positions.size():
+		if positions[biome].is_empty():
+			continue
+		var label := FIELD_COVER_PREFIX+str(biome)
+		_batch(holder,label,_field_cover_meshes[biome],positions[biome],tones[biome])
+		var planted := holder.get_node(label) as MultiMeshInstance3D
+		planted.extra_cull_margin = FOLIAGE_VIEW_BEND_MARGIN
+		_style_ground_foliage(planted)
+	holder.set_meta(&"flora_supplement_count",kept)
 
 func _foliage(holder: Node3D,key: Vector2i,p: Vector2) -> void:
 	_rng.seed = 9373 + key.x*741191 + key.y*18017
@@ -3118,6 +3217,7 @@ func _foliage(holder: Node3D,key: Vector2i,p: Vector2) -> void:
 	holder.set_meta(&"growth_collision",solids)
 	holder.set_meta(&"flora_canopy_count",major_count)
 	holder.set_meta(&"flora_understory_count",understory_count)
+	_field_cover(holder,key,p,extent)
 
 func _add_growth(q: Vector2,p: Vector2,h: float,form: int,width: float,height: float,variants: Array,colors: Array,solids: Array,ripple_contact: float=0.0) -> void:
 	var biome := biome_at(q)

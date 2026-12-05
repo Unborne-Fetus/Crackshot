@@ -43,22 +43,21 @@ func _run() -> void:
 	world._defeated["%d:0"%World.COMMANDER_ID] = true
 	world._secured[0] = true
 	game._input(interact)
+	rooms.tick_pod_door(.6)
+	var standing_spot := rooms.to_global(Vector3(Quarters.BED_X,Quarters.DECK_Y+.02,Quarters.WALL_Z+.43))
+	game.player.relocate_player(standing_spot)
+	game._input(interact)
+	expect(game._bunk_rest_choice.visible and rooms.pod_fully_open(),"player steps into the open booth and chooses a time")
+	game._bunk_rest_choice.get_node("DUSK").pressed.emit()
+	rooms.tick_pod_door(.6)
 	expect(game._bunk_eyelids.visible and game.player._finisher_locked and not game.arsenal.active and world._defeated.has("1000:1"),
 		"rest starts an eyes-close sequence, locks movement and defers gameplay changes")
 	var standing_eye: Vector3 = game.player.camera.global_position
-	var pillow: Transform3D = rooms.rest_camera_pose(1.0)
-	var prior_eye := standing_eye
-	for i in range(1,23):
+	for i in 22:
 		game._tick_bunk_rest(.05)
-		var eye: Vector3 = game.player.camera.global_position
-		var trace := PhysicsRayQueryParameters3D.create(prior_eye,eye,1,[game.player.get_rid()])
-		expect(game.player.get_world_3d().direct_space_state.intersect_ray(trace).is_empty(),
-			"the animated eye does not pass through the bed or nearby collision")
-		prior_eye = eye
-	expect(prior_eye.distance_to(pillow.origin)<.035 and prior_eye.distance_to(standing_eye)>2.0
-		and (-game.player.camera.global_basis.z).dot(-pillow.basis.z)>.99,
-		"the first-person eye actually reaches the pillow and reclines toward the ceiling")
-	expect(game.player.global_position==near_bed and not game._bunk_rest_applied,
+	expect(game.player.camera.global_position.is_equal_approx(standing_eye),
+		"upright rest keeps the actual first-person eye inside the booth")
+	expect(game.player.global_position.is_equal_approx(standing_spot) and not game._bunk_rest_applied,
 		"the scene keeps standing collision in place and does not commit before blackout")
 	game._tick_bunk_rest(game.BUNK_COMMIT_SECONDS-1.10+.02)
 	expect(is_equal_approx(float(game._bunk_eyelids.material.get_shader_parameter(&"closure")),1.0),
@@ -66,16 +65,20 @@ func _run() -> void:
 	expect(not world._defeated.has("1000:1") and world._defeated.has("%d:0"%World.COMMANDER_ID) and world._secured.has(0),
 		"rest refreshes regular enemies and leaves commander victories and relays intact")
 	expect(is_equal_approx(game.arena._basin_cycle_phase,19.0/24.0) and game.arena.basin_rest_target()=="DAWN",
-		"pressing actual interact skips to dusk")
+		"chosen dusk reaches exactly 19:00")
+	game._tick_bunk_rest(2.05)
+	rooms.tick_pod_door(.6)
+	game._tick_bunk_rest(0.0)
+	expect(not game._bunk_eyelids.visible and not game.player._finisher_locked and game.hud.visible and rooms.pod_fully_open(),
+		"door reopens and normal controls and HUD return")
 	game._input(interact)
-	expect(is_equal_approx(game.arena._basin_cycle_phase,19.0/24.0),"a second press during rest can't skip again")
+	game._bunk_rest_choice.get_node("DAWN").pressed.emit()
+	rooms.tick_pod_door(.6)
 	game._tick_bunk_rest(game.BUNK_REST_SECONDS)
-	expect(not game._bunk_eyelids.visible and not game.player._finisher_locked and game.hud.visible,
-		"eyes reopen and normal controls and HUD return")
-	game._input(interact)
-	game._tick_bunk_rest(game.BUNK_REST_SECONDS)
-	expect(is_equal_approx(game.arena._basin_cycle_phase,7.0/24.0) and game.player.global_position==near_bed,
-		"resting at night skips to dawn without teleporting the player")
+	rooms.tick_pod_door(.6)
+	game._tick_bunk_rest(0.0)
+	expect(is_equal_approx(game.arena._basin_cycle_phase,7.0/24.0) and game.player.global_position.is_equal_approx(standing_spot),
+		"choosing dawn skips to 07:00 without teleporting the player")
 	var at_map := Vector2(2015,2920)
 	var at: Vector3 = world._world(at_map,world._rendered_height(at_map))
 	world.update_view(at,false)

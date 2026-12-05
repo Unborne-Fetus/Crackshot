@@ -354,7 +354,7 @@ func _build_hangar_caps() -> void:
 	_batch_boxes("SkywayHangarBellyCassettes",Vector3(23.1,.17,34.4),armor,armor_cassettes)
 	_batch_boxes("SkywayHangarInspectionMarks",Vector3(1.93,.05,.18),_signal,maintenance_marks)
 
-func anchor_hangar_to_atrium(roof_deck_y: float) -> void:
+func anchor_hangar_to_atrium(roof_deck_y: float, visible_ceiling_y: float) -> void:
 	# Real load paths, from recessed steel roots on the existing airframe
 	# into the floor stringers along the front and rear of the hangar.
 	var chords: Array[Transform3D] = []
@@ -376,9 +376,36 @@ func anchor_hangar_to_atrium(roof_deck_y: float) -> void:
 			for f: float in [.24,.50,.76]:
 				var along := elbow.lerp(tip,f)
 				_strut(brackets,along+Vector3.DOWN*.27,along+Vector3.UP*.27,2.23,1.19)
-	_batch_boxes("SkywayAtriumLoadChords",Vector3.ONE,_hull,chords)
-	get_node("SkywayAtriumLoadChords").set_meta(&"roof_bearings",bearings)
+	var roots := _trim_roof_chord_roots(chords,visible_ceiling_y+.025)
+	roots.set_meta(&"roof_bearings",bearings)
+	roots.set_meta(&"chord_count",chords.size())
 	_batch_boxes("SkywayAtriumRootShoes",Vector3.ONE,_deck_panel,brackets)
+
+
+func _trim_roof_chord_roots(chords: Array[Transform3D],cut_y: float) -> MeshInstance3D:
+	# Rotating a wide diagonal strut can put its lower corner behind the
+	# ceiling even though the authored endpoint seats in the roof slab.
+	# Clip only that buried end. Leave the exterior chords and their fixed
+	# roof bearings exactly where they were, in one noncolliding batch.
+	var unit := BoxMesh.new()
+	var faces := unit.get_faces()
+	var skin := _batch_surface()
+	for placement in chords:
+		for i in range(0,faces.size(),3):
+			var tri := PackedVector3Array([placement*faces[i],placement*faces[i+1],placement*faces[i+2]])
+			var clipped := PackedVector3Array()
+			for edge: int in 3:
+				var a := tri[edge]
+				var b := tri[(edge+1)%3]
+				if a.y>=cut_y:
+					clipped.append(a)
+				if (a.y<cut_y)!=(b.y<cut_y):
+					clipped.append(a.lerp(b,(cut_y-a.y)/(b.y-a.y)))
+			for j in range(1,clipped.size()-1):
+				for point: Vector3 in [clipped[0],clipped[j],clipped[j+1]]:
+					skin.add_vertex(point)
+	_mesh(skin,"SkywayAtriumLoadChords",_hull)
+	return get_node("SkywayAtriumLoadChords") as MeshInstance3D
 
 
 func _box(parent: Node3D, title: String, at: Vector3, size: Vector3, material: Material, solid: bool = false) -> void:

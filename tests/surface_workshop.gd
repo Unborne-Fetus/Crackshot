@@ -31,34 +31,39 @@ func _run() -> void:
 		count += batch.multimesh.instance_count
 		expect(batch.multimesh.use_custom_data and batch.multimesh.mesh.material.get_shader_parameter(&"surface_instanced_id")==true,
 			"atlas and collider IDs are selected together")
-	expect(count==155,"only the two cobble pads and three brick fronts leave the atlas batches")
+	expect(count==152,"only the two cobble pads and both faces of the three brick specimens leave the atlas batches")
 	var detail := room.get_node("MasonryDetail") as MeshInstance3D
 	expect(detail!=null and detail.mesh.get_surface_count()==1 and detail.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
-		"five masonry samples add a single non-shadow-casting mesh surface")
+		"eight masonry faces share a single non-shadow-casting mesh surface")
 	var geometry := detail.mesh.surface_get_arrays(0)
 	var vertices: PackedVector3Array = geometry[Mesh.ARRAY_VERTEX]
 	var normals: PackedVector3Array = geometry[Mesh.ARRAY_NORMAL]
-	expect(vertices.size()>8000 and vertices.size()<22500 and vertices.size()==normals.size(),
-		"hard cap on genuinely cut geometry; no repeat draw per stone")
+	var indices: PackedInt32Array = geometry[Mesh.ARRAY_INDEX]
+	expect(indices.size()>32000 and indices.size()<35300 and vertices.size()<indices.size() and vertices.size()==normals.size(),
+		"shared indexed mesh, with hard limit on both world geometry and collision budget")
 	for sample: Dictionary in room._stations:
-		var is_cobble: bool = String(sample.key).begins_with("cobble_")
-		if not is_cobble and not String(sample.key).begins_with("brick_"):
-			continue
-		var center: Vector3 = sample.pad if is_cobble else sample.wall
-		var dims: Vector3 = WORKSHOP.PAD_SIZE if is_cobble else WORKSHOP.WALL_SIZE
-		var axis := Vector3.UP if is_cobble else Vector3.BACK
-		var plane := (center+dims*.5).dot(axis)
-		var recessed := 0
-		var beveled := 0
-		for j: int in range(vertices.size()):
-			var loc := (vertices[j]-center).abs()
-			if loc.x>dims.x*.5+.0001 or loc.y>dims.y*.5+.0001 or loc.z>dims.z*.5+.0001:
+		var stone := WORKSHOP.MASONRY.has_floor(sample.key)
+		for floor_face: bool in [true,false]:
+			if not (stone if floor_face else WORKSHOP.MASONRY.has_wall(sample.key)):
 				continue
-			var depth := plane-vertices[j].dot(axis)
-			recessed += int(depth>.033 and depth<.037)
-			var alignment := normals[j].dot(axis)
-			beveled += int(depth>=-.0001 and depth<.033 and alignment>.07 and alignment<.98)
-		expect(recessed>50 and beveled>50,"mesh has recessed joints and rounded edges for %s" % sample.key)
+			var center: Vector3 = sample.pad if floor_face else sample.wall
+			var dims: Vector3 = WORKSHOP.PAD_SIZE if floor_face else WORKSHOP.WALL_SIZE
+			var axis := Vector3.UP if floor_face else Vector3.BACK
+			var plane := (center+dims*.5).dot(axis)
+			var joint_depth := WORKSHOP.MASONRY.FLOOR_DEPTH if floor_face else WORKSHOP.MASONRY.WALL_DEPTH
+			var recessed := 0
+			var beveled := 0
+			for j: int in range(vertices.size()):
+				var loc := (vertices[j]-center).abs()
+				if loc.x>dims.x*.5+.0001 or loc.y>dims.y*.5+.0001 or loc.z>dims.z*.5+.0001:
+					continue
+				var depth := plane-vertices[j].dot(axis)
+				recessed += int(absf(depth-joint_depth)<.001)
+				var alignment := normals[j].dot(axis)
+				beveled += int(depth>=-.0001 and depth<joint_depth-.001 and alignment>.07 and alignment<.98)
+				if floor_face and absf(depth-joint_depth)<.001:
+					expect(vertices[j].y>.008,"floor grout stays clear of underlying walkway geometry")
+			expect(recessed>50 and beveled>50,"recessed joints and bevel geometry for %s %s" % [sample.key,"floor" if floor_face else "wall"])
 	expect(room.contains_position(room.entry_position()),"spawn is inside the local shell")
 	expect(not room.contains_position(room.to_global(Vector3(0.,7.,0.))),"ceiling is the room limit")
 	var entrance_scope := hit(room,WORKSHOP.ENTRY+Vector3.UP,WORKSHOP.ENTRY-Vector3.UP)
@@ -127,8 +132,29 @@ func _run() -> void:
 	Input.action_release(&"move_forward")
 	Input.action_release(&"jump")
 	expect(climbed and climbed_top,"jump + hold reaches the top of an actual workshop climbing surface")
+	# The exact reported pose was on Step05 (Mineral brick). Across several
+	# grout lines both shoes and weapon rays still share the original plane.
+	var brick_id := CATALOG.id(&"brick_mineral")
+	var marked := Vector3(-1.15,.24,21.34)
+	for offset: float in [0.,.21,.42,.63,.84]:
+		var p := marked+Vector3.RIGHT*offset
+		var sample_hit := hit(room,p,p-Vector3.UP*.70,[pl.get_rid()])
+		expect(not sample_hit.is_empty() and sample_hit.collider.get_meta(WORKSHOP.CONTACT_SURFACE,-1)==brick_id
+			and absf(sample_hit.position.y-room.to_global(Vector3.UP*.035).y)<.002,
+			"the marked mineral pavers still hold a smooth, continuous physical plane")
+	var mineral_pad: Vector3 = room._stations[brick_id].pad
+	pl.relocate_player(room.to_global(Vector3(mineral_pad.x,.11,mineral_pad.z+2.53)))
+	for tick in 15:
+		await physics_frame
+	Input.action_press(&"move_forward")
+	for tick in 25:
+		await physics_frame
+	Input.action_release(&"move_forward")
+	expect(pl.is_on_floor() and room.surface_id_at(pl.global_position)==brick_id,
+		"real player walks off the neutral deck and across the mineral pavers")
 	pl.queue_free()
 	room.queue_free()
+	await process_frame
 	if errors==0:
-		print("CRACKSHOT SURFACE WORKSHOP PASS: 80 actual floor, wall, and summit contacts; enclosed shell, four atlas batches and five true masonry relief faces")
+		print("CRACKSHOT SURFACE WORKSHOP PASS: 80 actual floor, wall, and summit contacts; enclosed shell, four atlas batches and eight true masonry relief faces")
 	quit(1 if errors>0 else 0)

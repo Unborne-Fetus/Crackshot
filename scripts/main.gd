@@ -60,6 +60,7 @@ var _workshop_started_before := false
 var _clearing_save := false
 var save_button: Button
 var main_menu_button: Button
+var _autosave_menu_label: Label
 var clear_save_button: Button
 var clear_card: Panel
 var _clear_cancel: Button
@@ -114,7 +115,9 @@ const BUNK_EYELID_SHADER := preload("res://shaders/meridian_rest_eyelids.gdshade
 var _bunk_eyelids: ColorRect
 var _bunk_rest_elapsed := -1.0
 var _bunk_rest_applied := false
-var _bunk_eye_origin := Transform3D.IDENTITY
+var _bunk_rest_choice: Panel
+var _bunk_cancel: Button
+var _bunk_rest_target := ""
 var _lift_hint_text := ""
 var arsenal
 var arena
@@ -241,6 +244,7 @@ var crosshair: Control
 var _binoculars_active := false
 var _binoculars_step := 0
 var _workshop_optics_step := 0
+var _workshop_resume_optics := false
 var _binoculars_slot := -1
 var hp: Label
 var utility_label: Label
@@ -653,11 +657,21 @@ func _install_controls() -> void:
 	aim_button.button_index = MOUSE_BUTTON_RIGHT
 	InputMap.action_add_event(&"aim", aim_button)
 
+func _workshop_pause_pressed(event: InputEvent) -> bool:
+	return (event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_ESCAPE) \
+		or (event is InputEventJoypadButton and event.pressed and event.button_index==JOY_BUTTON_START)
+
 func _input(event: InputEvent) -> void:
+	if is_instance_valid(_bunk_rest_choice) and _bunk_rest_choice.visible:
+		if event.is_action_pressed(&"ui_cancel") or _workshop_pause_pressed(event):
+			_end_bunk_rest(true)
+			get_viewport().set_input_as_handled()
+		return
 	if _bunk_rest_elapsed>=0.0:
-		if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_ESCAPE:
-			_pause(false)
-		get_viewport().set_input_as_handled()
+		if event.is_action_pressed(&"ui_cancel") or _workshop_pause_pressed(event) \
+			or event.is_action_pressed(&"dispatch_relay"):
+			_end_bunk_rest(true)
+			get_viewport().set_input_as_handled()
 		return
 	if event.is_action_released(&"reward_use"):
 		_polish_held = false
@@ -672,8 +686,13 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		# Other keys are left to the focused text box, not gameplay.
 		return
-	if is_instance_valid(_surface_workshop):
+	if is_instance_valid(_surface_workshop) and playing:
 		if _workshop_directory_open():
+			if event is InputEventJoypadButton and _workshop_pause_pressed(event):
+				_set_workshop_directory(false)
+				_pause(false)
+				get_viewport().set_input_as_handled()
+				return
 			if event is InputEventKey and event.pressed and not event.echo:
 				if event.physical_keycode in [KEY_ESCAPE,KEY_M]:
 					_set_workshop_directory(false)
@@ -686,6 +705,11 @@ func _input(event: InputEvent) -> void:
 			_set_workshop_directory(true)
 			get_viewport().set_input_as_handled()
 			return
+		if event.is_action_pressed(&"reward_use") and not event.is_echo() and _surface_workshop.has_method(&"carry_toggle"):
+			if capture_confirmed and player.active and not player.is_ladder_climbing and not _binoculars_active:
+				_surface_workshop.carry_toggle(player.global_position,player.camera.global_transform)
+			get_viewport().set_input_as_handled()
+			return
 		if _handle_observation_input(event):
 			get_viewport().set_input_as_handled()
 			return
@@ -695,7 +719,7 @@ func _input(event: InputEvent) -> void:
 			elif capture_confirmed:
 				_begin_playtest_marker()
 			get_viewport().set_input_as_handled()
-		elif event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_ESCAPE:
+		elif _workshop_pause_pressed(event):
 			_pause(false)
 			get_viewport().set_input_as_handled()
 
@@ -750,6 +774,10 @@ func _input(event: InputEvent) -> void:
 	# Handle Escape before a focused slider can consume it as ui_cancel.
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_ESCAPE and is_instance_valid(options_card) and options_card.visible:
 		_close_options()
+		get_viewport().set_input_as_handled()
+		return
+	if is_instance_valid(_surface_workshop) and not playing and menu_card.is_visible_in_tree() and _workshop_pause_pressed(event):
+		_start(false)
 		get_viewport().set_input_as_handled()
 		return
 	if not playing or not capture_confirmed:
@@ -1338,8 +1366,16 @@ func _process(delta: float) -> void:
 		return
 	if is_instance_valid(_utility_radio):
 		_utility_radio.set_suspended(not playing or not capture_confirmed or dead or atlas.travel_loading or _bunk_rest_elapsed>=0.0)
+	var quarters := _crew_quarters()
+	if is_instance_valid(quarters):
+		# A reload or forced relocation into the chamber must open the exit.
+		if _bunk_rest_elapsed<0.0 and playing and quarters.pod_contains_feet(player.global_position):
+			quarters.set_pod_open(true)
+		quarters.tick_pod_door(delta)
 	if _bunk_rest_elapsed>=0.0:
 		_tick_bunk_rest(delta)
+		return
+	if is_instance_valid(_bunk_rest_choice) and _bunk_rest_choice.visible:
 		return
 	if is_instance_valid(_playtest_marker_hint) and _playtest_marker_hint.visible and Time.get_ticks_msec()>=_playtest_marker_until:
 		_playtest_marker_hint.hide()
@@ -1349,7 +1385,8 @@ func _process(delta: float) -> void:
 	if playing and not _workshop_directory_open():
 		_update_capture(delta)
 	if is_instance_valid(_surface_workshop):
-		_tick_surface_workshop()
+		if playing:
+			_tick_surface_workshop()
 		return
 	_tick_bike_view(delta)
 	_tick_lift_hint(delta)
@@ -1592,38 +1629,63 @@ func _end_hub_polish(release_input: bool = true) -> void:
 	if is_instance_valid(arsenal):
 		arsenal.hub_polisher_active = false
 
+func _crew_quarters() -> Node3D:
+	var base: Node3D = arena.open_world.base
+	return base._quarters if is_instance_valid(base) else null
+
 func _can_use_crew_bunk() -> bool:
 	if _bunk_rest_elapsed>=0.0 or not playing or not capture_confirmed or dead or current_range!=ARENA.RangeId.ATRIUM \
 		or atlas.visible or wheel_open or gear_wheel.visible or utility_wheel.visible or player.motorcycle_active \
 		or player._finisher_locked or arsenal.is_melee_active() or arsenal.is_grenade_prepared() or _lift_in_transit():
 		return false
-	var base: Node3D = arena.open_world.base
-	return is_instance_valid(base) and is_instance_valid(base._quarters) and base._quarters.can_rest(player.global_position)
+	var quarters := _crew_quarters()
+	return is_instance_valid(quarters) and quarters.can_rest(player.global_position)
+
+func _build_pod_rest_ui() -> void:
+	var blackout := CanvasLayer.new()
+	blackout.layer = 42
+	add_child(blackout)
+	var surface := Control.new()
+	blackout.add_child(surface)
+	surface.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	surface.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bunk_eyelids = ColorRect.new()
+	_bunk_eyelids.name = "RestEyelids"
+	_bunk_eyelids.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var lid_material := ShaderMaterial.new()
+	lid_material.shader = BUNK_EYELID_SHADER
+	_bunk_eyelids.material = lid_material
+	surface.add_child(_bunk_eyelids)
+	_bunk_eyelids.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_bunk_eyelids.hide()
+	_bunk_rest_choice = Panel.new()
+	_bunk_rest_choice.name = "ChargingPodRestTime"
+	_bunk_rest_choice.add_theme_stylebox_override("panel",_style(Color("#0b1a25fa"),Color("#33586a"),16))
+	surface.add_child(_bunk_rest_choice)
+	_dock(_bunk_rest_choice,Vector2(.5,.5),Vector2(-210,-92),Vector2(420,184))
+	_place(_label(_bunk_rest_choice,"CHARGING POD / REST UNTIL",21),Vector2(20,16),Vector2(380,38))
+	for i in 2:
+		var target := "DAWN" if i==0 else "DUSK"
+		var choice := _menu_button(_bunk_rest_choice,["DAWN  /  07:00","DUSK  /  19:00"][i],Vector2(20+i*195,66),Vector2(185,45),false)
+		choice.name = target
+		choice.pressed.connect(_start_pod_rest.bind(target))
+	var leave := _menu_button(_bunk_rest_choice,"LEAVE POD",Vector2(20,123),Vector2(380,41),false)
+	leave.pressed.connect(_end_bunk_rest.bind(true))
+	_bunk_rest_choice.hide()
+	_bunk_cancel = _menu_button(surface,"CANCEL REST",Vector2.ZERO,Vector2(195,45),false)
+	_dock(_bunk_cancel,Vector2(.5,1),Vector2(-97.5,-75),Vector2(195,45))
+	_bunk_cancel.pressed.connect(_end_bunk_rest.bind(true))
+	_bunk_cancel.hide()
 
 func _begin_bunk_rest() -> void:
 	if not _can_use_crew_bunk():
 		return
+	var quarters := _crew_quarters()
+	quarters.set_pod_open(true)
+	if not quarters.pod_fully_open() or not quarters.inside_rest_pod(player.global_position):
+		return
 	if not is_instance_valid(_bunk_eyelids):
-		var blackout := CanvasLayer.new()
-		blackout.layer = 42
-		add_child(blackout)
-		_bunk_eyelids = ColorRect.new()
-		_bunk_eyelids.name = "RestEyelids"
-		_bunk_eyelids.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var lid_material := ShaderMaterial.new()
-		lid_material.shader = BUNK_EYELID_SHADER
-		_bunk_eyelids.material = lid_material
-		blackout.add_child(_bunk_eyelids)
-		_bunk_eyelids.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	# Active play sampling pauses during the rest animation. Break the
-	# timing series first so its intentional duration isn't a single frame.
-	_playtest.inactive()
-	if is_instance_valid(_playtest_stream) and _playtest_stream.enabled:
-		_playtest_stream.inactive()
-	_bunk_rest_elapsed = 0.0
-	_bunk_rest_applied = false
-	_bunk_eyelids.show()
-	hud.hide()
+		_build_pod_rest_ui()
 	_set_aim(false)
 	_set_binoculars(false)
 	arsenal.observing = true
@@ -1631,43 +1693,68 @@ func _begin_bunk_rest() -> void:
 	arsenal.active = false
 	player.clear_stance_input()
 	player.set_finisher_locked(true)
-	_bunk_eye_origin = Transform3D(player._base_view_basis(),player._rendered_eye_position)
+	if is_instance_valid(touch_controls):
+		touch_controls.set_mode(false,false)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	hud.hide()
+	_bunk_rest_choice.show()
+	_bunk_rest_choice.get_node(arena.basin_rest_target()).grab_focus()
+
+func _start_pod_rest(target: String) -> void:
+	var quarters := _crew_quarters()
+	if not is_instance_valid(_bunk_rest_choice) or not _bunk_rest_choice.visible or not is_instance_valid(quarters):
+		return
+	if not quarters.inside_rest_pod(player.global_position) or not playing or dead or target not in ["DAWN","DUSK"]:
+		_end_bunk_rest(true)
+		return
+	_bunk_rest_choice.hide()
+	_playtest.inactive()
+	if is_instance_valid(_playtest_stream) and _playtest_stream.enabled:
+		_playtest_stream.inactive()
+	_bunk_rest_elapsed = 0.0
+	_bunk_rest_target = target
+	_bunk_rest_applied = false
+	quarters.set_pod_open(false)
+	_bunk_eyelids.show()
+	_bunk_cancel.show()
+	_bunk_cancel.grab_focus()
 	_tick_bunk_rest(0.0)
 
 func _tick_bunk_rest(delta: float) -> void:
 	_bunk_rest_elapsed += maxf(0.0,delta)
-	# Enter over the mattress, recline to the pillow, then stand back at
-	# the original collision point. The physical player never teleports.
 	var t := _bunk_rest_elapsed
-	var enter := smoothstep(.0,.52,t) * (1.0-smoothstep(2.40,BUNK_REST_SECONDS,t))
-	var recline := smoothstep(.48,1.12,t) * (1.0-smoothstep(2.04,2.45,t))
-	var lids := smoothstep(1.02,1.39,t) * (1.0-smoothstep(1.90,2.16,t))
+	var lids := smoothstep(.70,1.20,t)*(1.0-smoothstep(1.86,2.25,t))
 	(_bunk_eyelids.material as ShaderMaterial).set_shader_parameter(&"closure",lids)
-	var quarters: Node3D = arena.open_world.base._quarters
-	var bed_view: Transform3D = quarters.rest_camera_pose(recline)
-	var eye := _bunk_eye_origin.interpolate_with(bed_view,enter)
-	var local_eye := _bunk_eye_origin.affine_inverse() * eye
-	player.set_finisher_camera(local_eye.origin,local_eye.basis.orthonormalized().get_euler())
-	if not _bunk_rest_applied and _bunk_rest_elapsed>=BUNK_COMMIT_SECONDS:
+	if not _bunk_rest_applied and t>=BUNK_COMMIT_SECONDS:
 		_bunk_rest_applied = true
-		arena.skip_basin_rest()
+		arena.skip_basin_rest(_bunk_rest_target)
 		arena.open_world.reset_encounters(true)
 		_save_campaign(false)
-	if _bunk_rest_elapsed>=BUNK_REST_SECONDS:
+	if t>=1.84:
+		_crew_quarters().set_pod_open(true)
+	if t>=BUNK_REST_SECONDS and _crew_quarters().pod_fully_open():
 		_end_bunk_rest(true)
 
 func _end_bunk_rest(return_to_game: bool) -> void:
-	if _bunk_rest_elapsed<0.0:
+	var choosing := is_instance_valid(_bunk_rest_choice) and _bunk_rest_choice.visible
+	if _bunk_rest_elapsed<0.0 and not choosing:
 		return
+	var quarters := _crew_quarters()
+	if is_instance_valid(quarters):
+		quarters.set_pod_open(true)
 	_bunk_rest_elapsed = -1.0
+	_bunk_rest_choice.hide()
+	_bunk_cancel.hide()
 	_bunk_eyelids.hide()
-	player.set_finisher_camera(Vector3.ZERO,Vector3.ZERO)
 	player.set_finisher_locked(false)
 	arsenal.observing = false
 	arsenal.input_suspended = false
 	if return_to_game:
 		fire_release_needed = Input.is_action_pressed(&"fire")
 		arsenal.active = arming_delay<=0.0 and not fire_release_needed
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if touch_mode else Input.MOUSE_MODE_CAPTURED
+		if is_instance_valid(touch_controls):
+			touch_controls.set_mode(playing and capture_confirmed and not dead,false)
 		hud.show()
 		_lift_poll = 0.0
 		_tick_lift_hint(0.0)
@@ -1686,7 +1773,11 @@ func _tick_lift_hint(delta: float) -> void:
 		if prompt.begins_with("Ride ") or prompt.begins_with("Call "):
 			prompt=("USE / " if touch_mode else "X / ")+prompt
 	if prompt.is_empty() and _can_use_crew_bunk():
-		prompt = ("USE / " if touch_mode else "X / ")+"Rest until "+arena.basin_rest_target().to_lower()
+		var quarters := _crew_quarters()
+		var action := "Open charging pod"
+		if quarters._pod_target_open:
+			action = "Choose rest time" if quarters.inside_rest_pod(player.global_position) else "Walk into charging pod"
+		prompt = ("USE / " if touch_mode else "X / ")+action
 	if _lift_hint_text!=prompt:
 		_lift_hint_text=prompt
 		lift_hint.text=prompt
@@ -2177,6 +2268,10 @@ func _apply_capture_state(delta: float, captured: bool) -> void:
 		arena.set_environment_motion_active(campaign_play)
 		arena.set_ai_active(campaign_play)
 		wildlife.set_habitat_paused(not campaign_play)
+		if not campaign_play and _workshop_resume_optics:
+			_workshop_resume_optics = false
+			if _can_use_binoculars():
+				_set_binoculars(true)
 	arming_delay = maxf(0.0, arming_delay - delta)
 	if fire_release_needed and not Input.is_action_pressed(&"fire"):
 		fire_release_needed = false
@@ -2205,7 +2300,7 @@ func _open_workshop_models() -> void:
 	_enter_surface_workshop(true)
 
 func _enter_surface_workshop(models: bool=false) -> void:
-	if playing or dead or _clearing_save or player.motorcycle_active or _lift_in_transit():
+	if playing or is_instance_valid(_surface_workshop) or dead or _clearing_save or player.motorcycle_active or _lift_in_transit():
 		return
 	_workshop_origin = player.global_position
 	_workshop_pose = player.rotation
@@ -2334,18 +2429,20 @@ func _tick_surface_workshop() -> void:
 	if _surface_workshop.has_method(&"update_case"):
 		navigation_title.text = "SURFACE WORKSHOP / MODELS"
 		navigation_title.show()
-		_surface_workshop.update_case(player.global_position)
+		_surface_workshop.update_case(player.global_position,-player.camera.global_basis.z)
+		_surface_workshop.carry_tick(player.camera.global_transform)
 		var title: String = _surface_workshop.active_title()
-		var help := "OPTICS TO INSPECT  /  PAUSE TO RETURN" if touch_mode else "H: OPTICS  /  ESC TO RETURN"
+		var help := "OPTICS  /  PAUSE MENU" if touch_mode else "H: OPTICS  /  ESC: PAUSE"
 		if not OS.has_feature("web") and not touch_mode and (_playtest.enabled or (is_instance_valid(_playtest_stream) and _playtest_stream.enabled)):
 			help += "   /   N MARK · HOLD N TO DESCRIBE"
-		navigation_hint.text = ("CHOOSE ANY OF FOUR WINGS" if title.is_empty() else title.to_upper())+"   /   "+help
+		var carry_hint: String = _surface_workshop.carry_hint(player.global_position,player.camera.global_transform) if not touch_mode and not _binoculars_active else ""
+		navigation_hint.text = carry_hint if not carry_hint.is_empty() else ("CHOOSE ANY OF FOUR WINGS" if title.is_empty() else title.to_upper())+"   /   "+help
 		navigation_hint.show()
 		return
 	navigation_title.text = "SURFACE WORKSHOP"
 	navigation_title.show()
 	var id: int = _surface_workshop.surface_id_at(player.global_position)
-	var actions := "OPTICS TO INSPECT  /  BANKS TO JUMP" if touch_mode else "H: OPTICS  /  M: BANKS  /  ESC TO RETURN"
+	var actions := "OPTICS  /  BANKS  /  PAUSE MENU" if touch_mode else "H: OPTICS  /  M: BANKS  /  ESC: PAUSE"
 	if not OS.has_feature("web") and not touch_mode and (_playtest.enabled or (is_instance_valid(_playtest_stream) and _playtest_stream.enabled)):
 		actions += "  /  N MARK · HOLD N TO DESCRIBE"
 	navigation_hint.text = actions if id<0 or id>=SURFACES.NAMES.size() else SURFACES.NAMES[id].to_upper()+"   /   "+actions
@@ -2355,7 +2452,10 @@ func _exit_surface_workshop() -> void:
 	if not is_instance_valid(_surface_workshop):
 		return
 	# Leave the campaign and its auto-save exactly where we found them.
+	if _surface_workshop.has_method(&"reset_carried_specimen"):
+		_surface_workshop.reset_carried_specimen()
 	_set_binoculars(false)
+	_workshop_resume_optics = false
 	_workshop_optics_step = 0
 	playing = false
 	capture_confirmed = false
@@ -2405,6 +2505,10 @@ func _respawn_targets() -> void:
 	_update_score()
 
 func _return_to_title() -> void:
+	if is_instance_valid(_surface_workshop):
+		_exit_surface_workshop()
+		_pause(false)
+		return
 	if _lift_in_transit():
 		return
 	if started and not dead and not _save_campaign(false):
@@ -2424,7 +2528,7 @@ func _has_local_save() -> bool:
 	return false
 
 func _ask_clear_save() -> void:
-	if started or _clearing_save or not _has_local_save():
+	if started or is_instance_valid(_surface_workshop) or _clearing_save or not _has_local_save():
 		return
 	menu_card.hide()
 	clear_card.show()
@@ -2465,6 +2569,11 @@ func _replace_cleared_scene(fresh: PackedScene) -> void:
 	get_tree().change_scene_to_node(next)
 
 func _pause(on_death: bool) -> void:
+	var workshop_pause := is_instance_valid(_surface_workshop) and not on_death
+	if workshop_pause and playing:
+		_workshop_resume_optics = _binoculars_active
+		_set_workshop_directory(false)
+		player.clear_pending_mouse_look()
 	_end_bunk_rest(false)
 	if on_death:
 		_utility_radio.clear_station()
@@ -2476,14 +2585,17 @@ func _pause(on_death: bool) -> void:
 		_finish_playtest_marker("",false)
 	else:
 		_end_playtest_marker_hold()
-	_exit_surface_workshop()
+	if not workshop_pause:
+		_exit_surface_workshop()
 	_playtest_marker_hint.hide()
 	_close_gear_wheel(false)
 	var now := Time.get_ticks_msec()
-	if playing and capture_confirmed and not atlas.visible and not wheel_open and now-_playtest_marker_editor_closed>=200:
+	if not workshop_pause and playing and capture_confirmed and not atlas.visible and not wheel_open and now-_playtest_marker_editor_closed>=200:
 		_playtest.capture(get_viewport(),now)
 	_playtest.inactive()
-	if playing and capture_confirmed and not on_death and not dead:
+	if workshop_pause and is_instance_valid(_playtest_stream) and _playtest_stream.enabled:
+		_playtest_stream.inactive()
+	if not workshop_pause and playing and capture_confirmed and not on_death and not dead:
 		_tick_autosave(0.0)
 		_save_campaign(false)
 	if is_instance_valid(touch_controls):
@@ -2519,6 +2631,16 @@ func _pause(on_death: bool) -> void:
 	clear_save_button.disabled = not _has_local_save()
 	_workshop_button.disabled = dead or player.motorcycle_active or _lift_in_transit()
 	_workshop_models_button.disabled = _workshop_button.disabled
+	_workshop_button.visible = not workshop_pause
+	_workshop_models_button.visible = not workshop_pause
+	main_menu_button.text = "LEAVE WORKSHOP" if workshop_pause else "MAIN MENU"
+	_autosave_menu_label.text = "CAMPAIGN UNCHANGED" if workshop_pause else "AUTOSAVE ON"
+	if workshop_pause:
+		subhead.text = "SURFACE WORKSHOP / MATERIALS" if _materials_workshop() else "SURFACE WORKSHOP / MODELS"
+		main_menu_button.show()
+		main_menu_button.disabled = false
+		save_button.hide()
+		clear_save_button.hide()
 	if not started and not on_death:
 		subhead.text = "CHECKPOINT AVAILABLE" if not _campaign.is_empty() else "MERIDIAN ATRIUM  /  ASHFALL BASIN"
 	if menu_card.visible:
@@ -3602,7 +3724,8 @@ func _build_ui() -> void:
 	clear_save_button = _menu_button(card,"CLEAR SAVE",Vector2(258,255),Vector2(213,44),false)
 	clear_save_button.name="ClearSave"
 	clear_save_button.pressed.connect(_ask_clear_save)
-	_place(_label(card,"AUTOSAVE ON",13,AQUA),Vector2(30,263),Vector2(205,36))
+	_autosave_menu_label = _label(card,"AUTOSAVE ON",13,AQUA)
+	_place(_autosave_menu_label,Vector2(30,263),Vector2(205,36))
 	options_button = _menu_button(card,"OPTIONS",Vector2(29,311),Vector2(213,44),false)
 	options_button.name = "OpenOptions"
 	options_button.pressed.connect(_open_options)

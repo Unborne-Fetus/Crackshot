@@ -139,6 +139,32 @@ func _run() -> void:
 	for x: float in [-4.0,0.0,4.0]:
 		expect(_ray(base,Vector3(x,10.3,19.25),Vector3(x,10.3,21.15)).is_empty(),
 			"north jamb does not clip the playable ramp opening")
+	# The marked pillar faces inward from the South pressure connector.
+	# Its siblings use the same physical core, outside each open portal.
+	for sign_z: float in [-1.0,1.0]:
+		var post_z := sign_z*18.875
+		for sign_x: float in [-1.0,1.0]:
+			var post := _ray(base,Vector3(sign_x*4.42,10.65,post_z),Vector3(sign_x*5.61,10.65,post_z))
+			expect(post.get("collider")==base._body and absf(absf(post.position.x)-4.825)<.010,
+				"inner portal post stops a side ray at the visible core face")
+		for lane_x: float in [-4.25,0.0,4.25]:
+			expect(_ray(base,Vector3(lane_x,10.65,post_z-.95),Vector3(lane_x,10.65,post_z+.95)).is_empty(),
+				"inboard lanes stay open around the fitted posts")
+	var traveler := CharacterBody3D.new()
+	traveler.collision_mask = 1
+	var traveler_shape := CollisionShape3D.new()
+	var capsule := CapsuleShape3D.new()
+	capsule.radius=.32
+	capsule.height=1.78
+	traveler_shape.shape=capsule
+	traveler_shape.position.y=.89
+	traveler.add_child(traveler_shape)
+	root.add_child(traveler)
+	var start := Transform3D(Basis.IDENTITY,Vector3(4.15,9.045,-18.875))
+	var touch := KinematicCollision3D.new()
+	expect(traveler.test_move(start,Vector3.RIGHT*1.42,touch) and touch.get_collider()==base._body
+		and touch.get_normal().x<-.9,"a standing capsule cannot pass through the marked post")
+	traveler.free()
 	var underneath := _ray(base,Vector3(0,5.25,1),Vector3(0,0.1,1))
 	expect(underneath.is_empty(),"station underside is visibly and physically suspended")
 	for z: float in [12.0,21.0,31.0,43.0,52.7,62.0,65.4,68.5]:

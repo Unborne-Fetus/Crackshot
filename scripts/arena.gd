@@ -492,8 +492,9 @@ func basin_rest_target() -> String:
 	var hour := fposmod(BASIN_INITIAL_PHASE+_basin_clock/BASIN_DAY_SECONDS,1.0)*24.0
 	return "DUSK" if hour>=6.5 and hour<18.5 else "DAWN"
 
-func skip_basin_rest() -> void:
-	var target := 19.0 if basin_rest_target()=="DUSK" else 7.0
+func skip_basin_rest(chosen := "") -> void:
+	var period := chosen if chosen in ["DAWN","DUSK"] else basin_rest_target()
+	var target := 19.0 if period=="DUSK" else 7.0
 	_basin_clock = fposmod(target/24.0-BASIN_INITIAL_PHASE,1.0)*BASIN_DAY_SECONDS
 	_basin_clock_tick = 0.0
 	_sync_basin_sky()

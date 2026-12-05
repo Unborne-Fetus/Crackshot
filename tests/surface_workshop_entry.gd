@@ -112,6 +112,8 @@ func _run() -> void:
 	assert(game.player.global_position.distance_to(room.entry_position())<.02 and not game._workshop_directory_open())
 	assert(not game._save_campaign(false) and not FileAccess.file_exists(State))
 	game._pause(false)
+	assert(is_instance_valid(game._surface_workshop) and game.menu_card.visible)
+	game.main_menu_button.pressed.emit()
 	assert(not game.started and not game.playing and not is_instance_valid(game._surface_workshop))
 	assert(pad._regions[&"atlas"][2]=="MAP" and game._workshop_bank_choices.is_empty())
 	assert(game.player.global_position.is_equal_approx(starting_feet),str(game.player.global_position))

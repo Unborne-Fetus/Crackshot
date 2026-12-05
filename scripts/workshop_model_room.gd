@@ -4,9 +4,11 @@ extends "res://scripts/surface_workshop.gd"
 const Upper := preload("res://scripts/workshop_infrastructure_floor.gd")
 const INFRASTRUCTURE := 4
 const SOUTH := 2
+const Carry := preload("res://scripts/workshop_specimen_carry.gd")
 const Gallery = preload("res://scripts/workshop_model_gallery.gd")
 const DisplayScale := preload("res://scripts/workshop_display_scale.gd")
 const DISTANT_SPECIMENS := "res://assets/workshop_specimens.res"
+const BASIN_RELIEF_FINISH := preload("res://shaders/workshop_basin_relief.gdshader")
 const ROOM_ORIGIN := Vector3(0,840,320)
 const HALF_WIDTH := 6.2
 const ARRIVAL := Vector3(-3.6,.12,3.9)
@@ -17,6 +19,9 @@ const ROOF := 5.5
 const ROW_SPACING := 4.8
 const CASE_REACH := 3.9
 const LOAD_RADIUS := 12.5
+const FACING_LOAD_RADIUS := 17.0
+const IMMEDIATE_SHELL := 3.35
+const DETAIL_FOCUS_MIN := .63
 const MAX_VISIBLE := 8
 const MAP_SAMPLES := 57
 const MODEL_SPAN := 2.94
@@ -36,10 +41,12 @@ var _pad_sizes: Array[Vector3] = []
 var _positions: Array[Vector3] = []
 var _sections: Array[Vector3] = []
 var _case_wings: Array[int] = []
+var _display_half_widths: Array[Vector2] = []
 var _wing_depths: Array[float] = []
 var terrain_source: Node3D
 var _payloads: Dictionary = {}
 var _active_id := -1
+var _carry := Carry.new()
 
 func _ready() -> void:
 	position = ROOM_ORIGIN
@@ -127,8 +134,9 @@ func build() -> void:
 	_box(Vector3(0,-.23,0),Vector3(span,.46,span),tread,"CentralDeck",true)
 	_box(Vector3(0,ROOF+.15,0),Vector3(span,.3,span),shell,"CentralRoof",true)
 	_build_basin_table(steel,shell,brass)
+	_carry.build(self,steel,shell,mist)
 	_cloth_label("SURFACE WORKSHOP / MODELS",Vector3(0,4.62,-5.65),Color("#ffc890"),.013,18.0)
-	var return_sign := _cloth_label("PAUSE TO RETURN",Vector3(0,3.25,5.75),Color("#c7dfe6"),.007,14.0)
+	var return_sign := _cloth_label("PAUSE MENU / LEAVE WORKSHOP",Vector3(0,3.25,5.75),Color("#c7dfe6"),.007,14.0)
 	return_sign.rotate_y(PI)
 	for wing in AXES.size():
 		var axis: Vector3 = AXES[wing]
@@ -188,6 +196,9 @@ func build() -> void:
 		var specimen_mesh := _distant.get_item_mesh(id)
 		var bounds := AABB(Vector3.ZERO,specimen_mesh.get_meta(&"authored_size",specimen_mesh.get_aabb().size))
 		_authored_bounds.append(bounds)
+		var aabb := specimen_mesh.get_aabb()
+		var edge := aabb.position.abs().max(aabb.end.abs())
+		_display_half_widths.append(Vector2(edge.x,edge.z))
 		var pad := DisplayScale.pad(bounds)
 		_pad_sizes.append(pad)
 		var shelf := base+Vector3(0,.33,0)
@@ -257,8 +268,10 @@ func _build_basin_table(steel: Material, shell: Material, brass: Material) -> vo
 	var water: float = terrain_source.WATER_LEVEL
 	var elevations := PackedFloat32Array()
 	var colors := PackedColorArray()
+	var survey_data := PackedVector2Array()
 	elevations.resize(MAP_SAMPLES*MAP_SAMPLES)
 	colors.resize(elevations.size())
+	survey_data.resize(elevations.size())
 	var low := INF
 	var high := -INF
 	for row in MAP_SAMPLES:
@@ -271,13 +284,24 @@ func _build_basin_table(steel: Material, shell: Material, brass: Material) -> vo
 			var flooded := h<water and depth>0.0
 			elevations[index] = water if flooded else h
 			var ink: Color = terrain_source._ground_color(point,h,key)
+			survey_data[index] = Vector2(h,ink.a)
 			ink.a = 1.0
 			colors[index] = Color("#315c77").lerp(Color("#76b3bd"),1.0-smoothstep(0.0,8.0,water-h)) if flooded else ink.lerp(Color("#e7cb9e"),.23 + .25*smoothstep(40.,350.,h))
+			colors[index].a = 0.0 if flooded else 1.0
 			low = minf(low,elevations[index])
 			high = maxf(high,elevations[index])
 	var span := maxf(high-low,1.0)
-	var material := _paint(Color.WHITE,.83)
-	material.vertex_color_use_as_albedo = true
+	var material := ShaderMaterial.new()
+	material.shader = BASIN_RELIEF_FINISH
+	material.set_shader_parameter(&"basin_span",side_m)
+	material.set_shader_parameter(&"water_level",water)
+	material.set_shader_parameter(&"texture_influence",.86)
+	# No copies or previews of the actual texture resources. Read the IDs
+	# from the live ground material and let both use the shared atlas.
+	var ground_material: ShaderMaterial = terrain_source._terrain_mat
+	material.set_shader_parameter(&"region_surface_ids",ground_material.get_shader_parameter(&"region_surface_ids"))
+	material.set_shader_parameter(&"dry_sand_id",ground_material.get_shader_parameter(&"surface_dry_sand_id"))
+	material.set_shader_parameter(&"wet_sand_id",ground_material.get_shader_parameter(&"surface_wet_sand_id"))
 	var surf := SurfaceTool.new()
 	surf.begin(Mesh.PRIMITIVE_TRIANGLES)
 	surf.set_material(material)
@@ -286,6 +310,8 @@ func _build_basin_table(steel: Material, shell: Material, brass: Material) -> vo
 			var i := row*MAP_SAMPLES+col
 			var uv := Vector2(col,row)/float(MAP_SAMPLES-1)
 			surf.set_color(colors[i])
+			surf.set_uv(uv)
+			surf.set_uv2(survey_data[i])
 			surf.add_vertex(Vector3((uv.x-.5)*MODEL_SPAN,MODEL_FLOOR+(elevations[i]-low)/span*MODEL_RISE,(uv.y-.5)*MODEL_SPAN))
 	for row in MAP_SAMPLES-1:
 		for col in MAP_SAMPLES-1:
@@ -398,21 +424,72 @@ func _display_batch(positions: Array,size: Vector3,material: Material,title: Str
 func active_title() -> String:
 	return String(_factory.catalog[_active_id].title) if _active_id>=0 else ""
 
-func update_case(world_position: Vector3) -> void:
+func carry_toggle(feet: Vector3, view: Transform3D) -> void:
+	_carry.toggle(self,feet,view)
+
+func carry_tick(view: Transform3D) -> void:
+	_carry.follow(self,view)
+
+func carry_hint(feet: Vector3, view: Transform3D) -> String:
+	return _carry.hint(self,feet,view)
+
+func reset_carried_specimen() -> void:
+	_carry.restore(self)
+
+func update_case(world_position: Vector3, world_look: Vector3 = Vector3.ZERO) -> void:
 	var at := to_local(world_position)
+	var look_3d := global_basis.inverse()*world_look
+	var look := Vector2(look_3d.x,look_3d.z)
+	var facing := look.length_squared()>.025
+	if facing:
+		look = look.normalized()
+	# The proximity caption continues to follow the nearest plinth. The
+	# heavier render selection is separate: don't let stands behind the
+	# camera take every slot from the specimens ahead in the same row.
+	_active_id = -1
+	var caption_distance := CASE_REACH*CASE_REACH
 	var close: Array[Vector2] = []
 	for id in _positions.size():
+		if id==_carry.specimen:
+			continue
 		var base: Vector3 = _positions[id]
 		if absf(base.y-at.y)>2.8:
 			continue # Never light up a case or build a live specimen through the floor.
-		var distance := Vector2(base.x-at.x,base.z-at.z).length_squared()
-		if distance<LOAD_RADIUS*LOAD_RADIUS:
-			close.append(Vector2(distance,id))
+		var delta := Vector2(base.x-at.x,base.z-at.z)
+		var distance := delta.length_squared()
+		if distance<caption_distance:
+			_active_id = id
+			caption_distance = distance
+		if distance>=FACING_LOAD_RADIUS*FACING_LOAD_RADIUS:
+			continue
+		if not facing:
+			if distance<LOAD_RADIUS*LOAD_RADIUS:
+				close.append(Vector2(distance,id))
+			continue
+		# Large commanders and arches enter the guaranteed near zone at their
+		# surface rather than only when the player reaches their plinth center.
+		var shell := (delta.abs()-_display_half_widths[id]).max(Vector2.ZERO).length()
+		var front := look.dot(delta.normalized())
+		var focus := smoothstep(DETAIL_FOCUS_MIN,.985,front)
+		if distance>=LOAD_RADIUS*LOAD_RADIUS and focus<.62:
+			continue
+		var score := shell
+		if shell < IMMEDIATE_SHELL:
+			score -= FACING_LOAD_RADIUS
+		else:
+			score *= lerpf(1.12,.49,focus)
+			# Mild retention dampens swaps from small mouse movements without
+			# stealing a slot from a genuinely close or centered inspection.
+			if _payloads.has(id):
+				score -= .66
+		close.append(Vector2(score,id))
 	close.sort_custom(func(a: Vector2,b: Vector2) -> bool:
 		return a.x<b.x if not is_equal_approx(a.x,b.x) else a.y<b.y)
-	close.resize(mini(close.size(),MAX_VISIBLE))
-	_active_id = int(close[0].y) if not close.is_empty() and close[0].x<CASE_REACH*CASE_REACH else -1
+	var loan := _carry.specimen
+	close.resize(mini(close.size(),MAX_VISIBLE-int(loan>=0)))
 	var keep := {}
+	if loan>=0:
+		keep[loan] = true
 	for item in close:
 		keep[int(item.y)] = true
 	for id: int in _payloads.keys():

@@ -1,0 +1,110 @@
+extends RefCounted
+## Temporary, local staging. A specimen keeps its original display model
+## and slot in the detail budget; this is not a campaign or design edit.
+const STATION := Vector3(4.50,0,4.31)
+const TABLE_HEIGHT := .88
+const MODEL_LIMIT := Vector3(2.48,1.68,2.48)
+const STATION_REACH := 2.32
+const CARRY_RADIUS := 3.85
+const SOURCE_KINDS := [&"fauna",&"canopy",&"understory",&"polisher"]
+
+var specimen := -1
+var stage := false
+var _node: Node3D
+
+func build(room: Node3D, steel: Material, shell: Material, border: Material) -> void:
+	room._box(STATION+Vector3.UP*.43,Vector3(2.75,.86,2.75),steel,"SpecimenStagingTable",true)
+	room._box(STATION+Vector3.UP*.865,Vector3(2.72,.03,2.72),shell,"SpecimenStageInset")
+	room._box(STATION+Vector3(0,.71,-1.38),Vector3(2.60,.042,.034),border,"SpecimenStageStripe")
+	var plaque: Label3D = room._cloth_label("MODEL STAGING / V TO SET DOWN",STATION+Vector3(0,1.11,-1.38),
+		Color("#9fdfeb"),.006,12.0)
+	plaque.rotation.y = PI
+
+func _eligible(room: Node3D,id: int) -> bool:
+	if not room._factory.catalog[id].source in SOURCE_KINDS:
+		return false
+	var bounds: AABB = room._authored_bounds[id]
+	# Huge creatures and tall/fixed structures must not be lifted. Use
+	# the real displayed dimensions, not the reduced distant silhouette.
+	var size := bounds.size
+	return size.x<=MODEL_LIMIT.x and size.y<=MODEL_LIMIT.y and size.z<=MODEL_LIMIT.z
+
+func _at_station(room: Node3D, feet: Vector3) -> bool:
+	var local: Vector3 = room.to_local(feet)
+	return absf(local.y)<.66 and local.distance_to(STATION)<STATION_REACH
+
+func _at_source(room: Node3D, feet: Vector3) -> bool:
+	var local: Vector3 = room.to_local(feet)
+	var source: Vector3 = room._positions[specimen]
+	return absf(local.y-source.y)<.66 and local.distance_to(source)<3.28
+
+func _faced_case(room: Node3D, feet: Vector3, eye: Transform3D) -> int:
+	var local: Vector3 = room.to_local(feet)
+	var best := .80
+	var result := -1
+	for id in room._positions.size():
+		var stand: Vector3 = room._positions[id]
+		if absf(stand.y-local.y)>.66 or stand.distance_squared_to(local)>CARRY_RADIUS*CARRY_RADIUS:
+			continue
+		var bounds: AABB = room._authored_bounds[id]
+		var point: Vector3 = room.to_global(stand+Vector3.UP*(.73+minf(bounds.size.y*.5,1.4)))
+		var similarity := (-eye.basis.z).dot((point-eye.origin).normalized())
+		if similarity>best:
+			var space := room.get_world_3d().direct_space_state
+			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(eye.origin,point,1))
+			if not hit.is_empty() and hit.collider.name!=StringName("InspectionPlinth%dBody"%id):
+				continue
+			result = id
+			best = similarity
+	return result
+
+func hint(room: Node3D, feet: Vector3, eye: Transform3D) -> String:
+	if is_instance_valid(_node):
+		if stage:
+			return "V: PICK UP STAGED MODEL" if _at_station(room,feet) else ""
+		if _at_station(room,feet):
+			return "V: SET MODEL ON TABLE"
+		if _at_source(room,feet):
+			return "V: RETURN TO PLINTH"
+		return "CARRYING MODEL · STAGING TABLE IN CENTRAL HALL"
+	var id := _faced_case(room,feet,eye)
+	return "V: PICK UP MODEL" if id>=0 and _eligible(room,id) and room._payloads.has(id) else ""
+
+func toggle(room: Node3D,feet: Vector3,eye: Transform3D) -> void:
+	if is_instance_valid(_node):
+		if stage:
+			if _at_station(room,feet):
+				stage = false
+				follow(room,eye)
+		elif _at_station(room,feet):
+			stage = true
+			_node.transform = Transform3D(Basis.IDENTITY,STATION+Vector3.UP*TABLE_HEIGHT)
+		elif _at_source(room,feet):
+			restore(room)
+		return
+	var id := _faced_case(room,feet,eye)
+	if id<0 or not _eligible(room,id) or not room._payloads.has(id):
+		return
+	_node = room._payloads[id] as Node3D
+	specimen = id
+	_node.reparent(room,false)
+	follow(room,eye)
+
+func follow(room: Node3D, eye: Transform3D) -> void:
+	if not is_instance_valid(_node) or stage:
+		return
+	var bounds: AABB = room._authored_bounds[specimen]
+	# Use a compact hand-held preview so the full tabletop model does
+	# not obscure traversal. It returns to exact display scale on stage.
+	var extent := maxf(bounds.size.x,maxf(bounds.size.y,bounds.size.z))
+	var preview := minf(1.,.66/maxf(.10,extent))
+	_node.global_transform = Transform3D(eye.basis.orthonormalized().scaled(Vector3.ONE*preview),
+		eye*Vector3(.44,-.39,-.94))
+
+func restore(room: Node3D) -> void:
+	if is_instance_valid(_node):
+		_node.reparent(room._mounts[specimen],false)
+		_node.transform = Transform3D.IDENTITY
+	_node = null
+	specimen = -1
+	stage = false

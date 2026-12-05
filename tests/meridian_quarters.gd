@@ -59,18 +59,27 @@ func _run() -> void:
 	check(ray(base,Vector3(-24,10,5),Vector3(24,10,5)).is_empty(),"cross hall remains open")
 	check(ray(base,Vector3(14,10,-17),Vector3(14,10,-9)).get("collider")!=rooms._rack,
 		"lift approach is untouched")
-	check(ray(base,Vector3(Q.BED_X,10,Q.WALL_Z),Vector3(Q.BED_X,9.1,Q.WALL_Z)).get("collider")==rooms._rack and
-		ray(base,Vector3(Q.ARMORY_X,10,Q.ARMORY_Z-1.1),Vector3(Q.ARMORY_X,10,Q.ARMORY_Z+.5)).get("collider")==rooms._rack,
-		"charging pod and armory match their fitted physical footprint")
+	check(ray(base,Vector3(Q.ARMORY_X,10,Q.ARMORY_Z-1.1),Vector3(Q.ARMORY_X,10,Q.ARMORY_Z+.5)).get("collider")==rooms._rack,
+		"armory still matches its fitted physical footprint")
 	var pod := Vector3(Q.BED_X,Q.DECK_Y,Q.WALL_Z)
-	var canopy := ray(base,pod+Vector3(0,2.45,.90),pod+Vector3(0,1.70,.90))
-	check(canopy.get("collider")==rooms._rack and absf(base.to_local(canopy.position).y-(Q.DECK_Y+2.15))<.06,
-		"raised translucent canopy has a fitted physical roof")
-	check(ray(base,pod+Vector3(0,1.55,-2.0),pod+Vector3(0,1.55,.74)).is_empty(),
-		"foot opening and reclining camera remain clear inside the pod")
+	var roof := ray(base,pod+Vector3(0,3.2,.50),pod+Vector3(0,2.2,.50))
+	check(roof.get("collider")==rooms._rack and base.to_local(roof.position).y>Q.DECK_Y+2.65,
+		"upright charging pod has a solid roof above head height")
+	check(ray(base,pod+Vector3(0,1.55,-2.0),pod+Vector3(0,1.55,.55)).get("collider")==rooms._pod_door_body,
+		"closed door blocks a real path into the pod")
+	rooms.set_pod_open(true)
+	rooms.tick_pod_door(.6)
+	await physics_frame
+	await physics_frame
+	for y: float in [.15,1.55,1.95]:
+		check(ray(base,pod+Vector3(0,y,-2.0),pod+Vector3(0,y,.55)).is_empty(),
+			"open pod has walk-in clearance from foot to head")
 	check(rooms.can_rest(base.to_global(pod+Vector3(0,0,-2.2)))
 		and not rooms.can_rest(base.to_global(pod+Vector3(0,0,2.0))),
-		"charging pod preserves the same reachable rest trigger, not through the head shell")
+		"approach can open the door, not through the rear housing")
+	check(not rooms.inside_rest_pod(base.to_global(pod+Vector3(0,0,Q.POD_FACE)))
+		and rooms.inside_rest_pod(base.to_global(pod+Vector3(0,0,.43))),
+		"closing only allowed once the capsule clears the door sweep")
 	var survey := rooms.get_node("BasinSurveyTable") as Node3D
 	var survey_spot := Q.SURVEY_TABLE
 	check(survey.position.is_equal_approx(survey_spot) and survey.find_children("*","Label3D",true,false).is_empty(),
@@ -158,7 +167,7 @@ func _run() -> void:
 	base.free()
 	await _exercise_rest_timeline()
 	if failed==0:
-		print("CRACKSHOT MERIDIAN QUARTERS PASS: charging pod, safe lanes, wordless two-row Super armory, exact parked art and per-unlock gear displays")
+		print("CRACKSHOT MERIDIAN QUARTERS PASS: upright walk-in charging pod, timed doors and recovery, safe lanes, wordless two-row Super armory, exact parked art and per-unlock gear displays")
 	quit(failed)
 
 func _exercise_rest_timeline() -> void:
@@ -173,9 +182,36 @@ func _exercise_rest_timeline() -> void:
 	game.set_process(false)
 	game.player.set_physics_process(false)
 	game.arena.set_physics_process(false)
-	game.player.relocate_player((Vector3(18.73,96.95,-5293.49)+Vector3.UP*RAMP_BASE.FLIGHT_RISE))
+	var base_facility: Node3D = game.arena.open_world.base
+	var pod_room: Node3D = base_facility._quarters
+	var origin := Vector3(Q.BED_X,Q.DECK_Y,Q.WALL_Z)
+	game.player.relocate_player(base_facility.to_global(origin+Vector3(0,.02,-1.8)))
 	game._sync_zone()
-	check(game._can_use_crew_bunk(),"recorded coordinate is inside the real crew-rest interaction range")
+	check(game._can_use_crew_bunk(),"player can use the real pod from the entry side")
+	var old_clock: float = game.arena._basin_clock
+	game._begin_bunk_rest()
+	check(game._bunk_rest_elapsed<0.0 and pod_room._pod_target_open and not game.player._finisher_locked,
+		"first use opens the door without starting rest or disabling movement")
+	pod_room.tick_pod_door(.6)
+	var inside: Vector3 = base_facility.to_global(origin+Vector3(0,.02,.44))
+	game.player.relocate_player(inside)
+	game._begin_bunk_rest()
+	check(game._bunk_rest_choice.visible and pod_room.pod_fully_open(),"walk inside, then use to pick dawn or dusk while the door is open")
+	game._bunk_rest_choice.get_node("DAWN").pressed.emit()
+	pod_room.tick_pod_door(.5)
+	check(game._bunk_rest_elapsed>=0.0 and not pod_room.pod_fully_open(),"chosen rest closes the door")
+	var cancel := InputEventAction.new()
+	cancel.action = &"ui_cancel"
+	cancel.pressed = true
+	game._input(cancel)
+	pod_room.tick_pod_door(.6)
+	check(is_equal_approx(game.arena._basin_clock,old_clock) and pod_room.pod_fully_open()
+		and not game.player._finisher_locked and not game._bunk_cancel.visible,
+		"early cancel safely restores movement without skipping time")
+	pod_room.set_pod_open(false)
+	pod_room.tick_pod_door(.6)
+	game._process(.6)
+	check(pod_room.pod_fully_open(),"loading or relocating into an idle closed pod automatically frees its exit")
 	var upload := Stream.new()
 	upload.spool_directory = name_key + "-chunks"
 	game.add_child(upload)
@@ -186,11 +222,17 @@ func _exercise_rest_timeline() -> void:
 	game._playtest.tick(game.player,"MERIDIAN ATRIUM",1000,60)
 	upload.tick(game.player,"MERIDIAN ATRIUM",1000,60,null)
 	game._begin_bunk_rest()
-	check(game._bunk_rest_elapsed>=0.0,"normal rest activation starts the cinematic")
-	# Move the actual rest state through its full animation; synthetic times
-	# are for the recorder only, so the test need not wait in real time.
+	game._bunk_rest_choice.get_node("DUSK").pressed.emit()
+	pod_room.tick_pod_door(.5)
+	check(game._bunk_rest_elapsed>=0.0 and not pod_room.pod_fully_open(),"confirmed dusk starts timed rest and shuts the real door")
+	game._tick_bunk_rest(2.02)
+	check(is_equal_approx(game.arena._basin_cycle_phase,19.0/24.0)
+		and game._bunk_rest_elapsed>=0.0 and pod_room._pod_target_open,
+		"chosen dusk updates the real Basin clock before reopening")
+	pod_room.tick_pod_door(.5)
 	game._tick_bunk_rest(game.BUNK_REST_SECONDS+.04)
-	check(game._bunk_rest_elapsed<0.0,"normal cinematic returns control")
+	check(game._bunk_rest_elapsed<0.0 and not game.player._finisher_locked and pod_room.pod_fully_open()
+		and game.player.global_position.is_equal_approx(inside),"door reopens, movement returns, and the player stays physically inside")
 	game._playtest.tick(game.player,"MERIDIAN ATRIUM",3984,60)
 	upload.tick(game.player,"MERIDIAN ATRIUM",3984,60,null)
 	upload.inactive()

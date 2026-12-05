@@ -105,6 +105,8 @@ func _return_from_upper_deck() -> void:
 	_check(game.player.is_on_floor() and room.contains_position(game.player.global_position),
 		"campaign player can stand on the Workshop deck")
 	game._pause(false)
+	assert(is_instance_valid(game._surface_workshop) and game.menu_card.visible)
+	game.main_menu_button.pressed.emit()
 	await process_frame
 	_check(not is_instance_valid(game._surface_workshop) and game.player.global_position.is_equal_approx(origin)
 		and game.player.rotation.is_equal_approx(view) and not FileAccess.file_exists(save_path),

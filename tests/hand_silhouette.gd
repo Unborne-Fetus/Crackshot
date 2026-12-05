@@ -71,14 +71,14 @@ func _check_pistol_framing() -> void:
 	var camera: Camera3D = actor.camera
 	var current := view.position
 	var slim := _frame(model,camera)
-	view.position = Arsenal.REST_POSE+Vector3(-.025,.019,-.076)
+	view.position = Vector3(current.x,Arsenal.REST_POSE.y+.019,Arsenal.REST_POSE.z-.076)
 	var prior := _frame(model,camera)
 	view.position = current
 	print("Pistol projected dimensions old=",prior.size," revised=",slim.size)
 	check(slim.size.x<prior.size.x*.93 and slim.size.y<prior.size.y*.93,
 		"hip pistol and attached hands occupy less of the frame than the old hold")
 	check(slim.get_center().distance_to(prior.get_center())<prior.size.y*.10,
-		"smaller hip view keeps the pistol in the same part of the screen")
+		"smaller hip view retains its vertical position at the new centered placement")
 	check(rig.firing.visible and rig.offhand.visible and rig.chassis.has_node("PivotSuppressor"),
 		"smaller framing preserves both hands and the suppressor")
 	var baseline := Models.new().build(2,"Full-size display sidearm",Color.CORAL)

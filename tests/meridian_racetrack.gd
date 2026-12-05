@@ -161,11 +161,33 @@ func _run() -> void:
 			"the glass ribbon visibly surrounds all bends")
 
 	var mounted := track.get_node_or_null("SkywayAtriumRootShoes") as MultiMeshInstance3D
-	var mounted_braces := track.get_node_or_null("SkywayAtriumLoadChords") as MultiMeshInstance3D
+	var mounted_braces := track.get_node_or_null("SkywayAtriumLoadChords") as MeshInstance3D
 	check(mounted!=null and mounted_braces!=null and mounted.multimesh.instance_count==24
-		and mounted_braces.multimesh.instance_count==12 and mounted_braces.get_child_count()==0,
+		and mounted_braces.get_meta(&"chord_count",0)==12 and mounted_braces.mesh.get_surface_count()==1
+		and mounted_braces.get_child_count()==0 and mounted_braces.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
 		"all four complete airframe-to-hangar load paths stay batched")
 	if mounted and mounted_braces:
+		var shell_vertices := mounted_braces.mesh.get_faces()
+		var lowest := INF
+		for vertex in shell_vertices:
+			lowest = minf(lowest,vertex.y)
+		check(lowest>=Base.ATRIUM_CEILING+.024 and lowest<=Base.ATRIUM_CEILING+.026,
+			"only the protective buried roof clearance trims the structural roots")
+		var marked_eye := Vector3(11.86,10.65,11.80)
+		# Two sampled rays from the report view where the brace used to
+		# appear in front of the interior wall/ceiling, not behind it.
+		for expected: Vector3 in [
+				Vector3(20.70685,Base.ATRIUM_CEILING,17.730),
+				Vector3(20.38243,Base.ATRIUM_CEILING,17.557)]:
+			var ceiling := ray(base,marked_eye,expected+(expected-marked_eye).normalized()*.2)
+			check(ceiling.get("collider")==base._body
+				and base.to_local(ceiling.position).distance_to(expected)<.009,
+				"the marked Atrium ceiling collision is still at its original position")
+			var protrusion := false
+			for k in range(0,shell_vertices.size(),3):
+				protrusion = protrusion or Geometry3D.segment_intersects_triangle(marked_eye,expected,
+					shell_vertices[k],shell_vertices[k+1],shell_vertices[k+2])!=null
+			check(not protrusion,"marked view reaches the collidable ceiling before any support metal")
 		for i in 4:
 			var foot: Vector3 = mounted_braces.get_meta(&"roof_bearings")[i]
 			var bearing := ray(base,foot+Vector3.UP*3.0,foot-Vector3.UP*1.3)

@@ -124,6 +124,26 @@ func _run() -> void:
 		var web_requests := _cadence(web_fixture,rear_origin,true,false)
 		expect(web_requests.x==web_requests.y,"Web mirror cadence matches the previous implementation")
 		web_fixture.queue_free()
+	if not web_budget:
+		# To avoid inventing reflection motion while parking, braking or
+		# going around a sharp bend, look-ahead only tracks steady forward travel.
+		var track := Bike.new()
+		track._idle_rear_view()
+		var rear := Vector3.BACK
+		var at := Vector3(0,1.52,2)
+		track._mirror_capture_lead(at,rear,1.0/60.0)
+		var lead := track._mirror_capture_lead(at-Vector3.BACK,rear,1.0/60.0)
+		expect(lead.z< -2.0 and lead.length()<=Bike.MIRROR_CAPTURE_LEAD_MAX,
+			"straight high-speed travel advances the capture, but no more than the hard cap")
+		expect(track._mirror_capture_lead(at,rear,1.0/60.0).is_zero_approx(),
+			"reversing doesn't advance the capture")
+		expect(track._mirror_capture_lead(at-Vector3.BACK,rear.rotated(Vector3.UP,.32),1.0/60.0).is_zero_approx(),
+			"a sharp turn doesn't advance a stale heading")
+		expect(track._mirror_capture_lead(at-Vector3.BACK*2.0,rear,.060).is_zero_approx(),
+			"a long frame does not extrapolate")
+		expect(track._mirror_capture_lead(at+Vector3.RIGHT*180.0,rear,1.0/60.0).is_zero_approx(),
+			"a teleport never extrapolates")
+		track.free()
 	var benchmark := _cadence(bike,rear_origin,web_budget,not web_budget)
 	print("CRACKSHOT MIRROR CADENCE: 600 displayed poses, %d rear passes (prior %d)"%[benchmark.x,benchmark.y])
 	bike.set_mirror_quality(1)

@@ -206,7 +206,7 @@ func _finish_hall_frame() -> void:
 	for side: int in [-1,1]:
 		_box(Vector3(side*4.05,1.55,28.75),Vector3(.17,3.1,.39),rib,"ReturnPortalPost"+str(side))
 	_box(Vector3(0.,3.09,28.75),Vector3(8.2,.18,.39),rib,"ReturnPortalHeader")
-	var exit_label := _cloth_label("MERIDIAN  /  RETURN VIA PAUSE",Vector3(0.,2.60,28.51),Color("#e9b978"),.012,20.)
+	var exit_label := _cloth_label("MERIDIAN  /  PAUSE TO LEAVE WORKSHOP",Vector3(0.,2.60,28.51),Color("#e9b978"),.012,20.)
 	exit_label.rotate_y(PI)
 	_cloth_label("SURFACE WORKSHOP",Vector3(0.,4.5,24.4),Color("#f2d4a0"),.021,26.)
 	_cloth_label("WALK THE PLATE  /  JUMP + HOLD TO CLIMB THE WALL",Vector3(0.,3.88,24.4),Color("#d4e2e4"),.0085,21.)

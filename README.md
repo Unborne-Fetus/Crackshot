@@ -4,6 +4,21 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 148 (v0.148.0)
+
+- Centered first-person gear while keeping aim and camera behavior unchanged.
+- Reused terrain height samples during Basin horizon builds to reduce repeated work.
+- Added pause and resume inside both Workshop rooms without losing your place.
+- Prioritized full-detail specimens in the Workshop row you're looking at without raising the detail limit.
+- Added shaped brick pavers at the Workshop's mineral, fired and sooted brick samples.
+- Trimmed Skyway brace ends that poked through the Atrium ceiling.
+- Let players carry the Workshop's Silt Strider to a display table without changing campaign saves.
+- Made the Workshop's miniature Basin use the live terrain surface materials.
+- Reworked the crew charging station as a walk-in pod with timed doors and recovery.
+- Matched collision to the marked Atrium portal pillars.
+- Filled the marked east Basin foothills with denser, biome-specific undergrowth.
+- Reduced motorcycle mirror lag at high speed on desktop without adding reflection passes.
+
 ## Field Test 147 (v0.147.0)
 
 - Open the changelog directly from the title or pause menu. Scroll through all bundled release notes, newest first, without paging.

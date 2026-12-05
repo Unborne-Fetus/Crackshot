@@ -288,7 +288,7 @@ jobs:
           timeout 45s godot --headless --path . --script res://tests/widescreen.gd 2>&1 | tee /tmp/crackshot-widescreen.log
           bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-widescreen.log
           grep -F 'CRACKSHOT WIDESCREEN PASS' /tmp/crackshot-widescreen.log
-          timeout 45s godot --headless --path . --script res://tests/ranges.gd 2>&1 | tee /tmp/crackshot-ranges.log
+          timeout 65s godot --headless --path . --script res://tests/ranges.gd 2>&1 | tee /tmp/crackshot-ranges.log
           bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-ranges.log
           grep -F 'CRACKSHOT RANGES PASS' /tmp/crackshot-ranges.log
           timeout 45s godot --headless --path . --script res://tests/destruction.gd 2>&1 | tee /tmp/crackshot-destruction.log

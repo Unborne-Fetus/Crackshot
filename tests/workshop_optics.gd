@@ -79,8 +79,15 @@ func _run() -> void:
 	assert(not game._workshop_directory_open() and not game.atlas.visible)
 	_key(KEY_H)
 	assert(game._binoculars_active)
+	var onsite: Vector3 = game.player.global_position
 	_key(KEY_ESCAPE)
 	assert(not game.playing and not game.player.observation_fov and game.player.aim_fov==0.)
+	assert(game.player.global_position.is_equal_approx(onsite))
+	_key(KEY_ESCAPE)
+	game._apply_capture_state(1.,true)
+	assert(game._binoculars_active and game.player.observation_fov)
+	_key(KEY_ESCAPE)
+	game.main_menu_button.pressed.emit()
 	assert(game.player.global_position.is_equal_approx(original_pose))
 
 	var touch := Mobile.new()
@@ -110,8 +117,9 @@ func _run() -> void:
 			game._tick_surface_workshop()
 			assert(touch._gameplay and not game._workshop_directory_open())
 		_touch(touch,8,&"pause")
-		assert(not game.playing and not game._binoculars_active and not touch._workshop)
-		assert(game.player.global_position.is_equal_approx(original_pose) and game._workshop_optics_step==0)
+		assert(not game.playing and not game._binoculars_active and touch._workshop and not touch._gameplay)
+		game.main_menu_button.pressed.emit()
+		assert(not touch._workshop and game.player.global_position.is_equal_approx(original_pose) and game._workshop_optics_step==0)
 		await process_frame
 	assert(not game.arsenal.observing and game._utility_selected==original_tool)
 	assert(game._binoculars_step==4 and game.rifle_zoom_index==original_rifle and game.arsenal.slot==original_slot)

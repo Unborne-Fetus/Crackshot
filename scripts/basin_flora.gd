@@ -163,6 +163,27 @@ func understory(kind: int, material: Material) -> Mesh:
 					_pod(mesh,top+d*.016-Vector3.UP*.025,.083,.099,kind)
 	return _finish(mesh,material)
 
+# Use the resident plant palette in a lower-cost fill silhouette. Three
+# crossed, folded blades form a clump, not a flat card or a new species.
+# At most twelve triangles per extra clump in every ecological province.
+func field_cover(kind: int, material: Material) -> Mesh:
+	var mesh := SurfaceTool.new()
+	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 3:
+		var d := _radial(i,3,.17*kind)
+		var side := d.cross(Vector3.UP)
+		var root := d*.03
+		var reach := float([.37,.31,.19,.40,.46,.18][kind])
+		var tip := root+d*(reach+.06*i)+Vector3.UP*(.42+.11*((i+kind)%3))
+		var half_width := float([.07,.14,.072,.13,.15,.086][kind])
+		var stem := root.lerp(tip,.56)
+		var ridge := stem+Vector3.UP*.095
+		_triangle(mesh,root,stem-side*half_width,ridge,STEM[kind],LEAF[kind],TIP[kind])
+		_triangle(mesh,root,ridge,stem+side*half_width,STEM[kind],TIP[kind],LEAF[kind])
+		_triangle(mesh,ridge,stem-side*half_width,tip,TIP[kind],LEAF[kind],TIP[kind])
+		_triangle(mesh,ridge,tip,stem+side*half_width,TIP[kind],TIP[kind],LEAF[kind])
+	return _finish(mesh,material)
+
 func _finish(surface: SurfaceTool, material: Material) -> Mesh:
 	surface.generate_normals()
 	var m := surface.commit()

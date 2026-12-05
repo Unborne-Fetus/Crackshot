@@ -1,0 +1,92 @@
+extends SceneTree
+const Game := preload("res://main.tscn")
+const Room := preload("res://scripts/workshop_model_room.gd")
+const Carry := preload("res://scripts/workshop_specimen_carry.gd")
+
+func _initialize() -> void:
+	call_deferred(&"_run")
+
+func _press_v(game: Node, echo := false) -> void:
+	var key := InputEventKey.new()
+	key.physical_keycode = KEY_V
+	key.pressed = true
+	key.echo = echo
+	game._input(key)
+
+func _face(game: Node, room: Node3D, id: int) -> void:
+	var stand: Vector3 = room._positions[id]
+	var bounds: AABB = room._authored_bounds[id]
+	game.player.relocate_player(room.inspect_position(id))
+	game.player.camera.look_at(room.to_global(stand+Vector3.UP*(.73+minf(bounds.size.y*.5,1.4))))
+	game._tick_surface_workshop()
+
+func _run() -> void:
+	var game := Game.instantiate()
+	var save_path := "user://qa-workshop-carry-%d.cfg" % OS.get_process_id()
+	game.campaign_save_path = save_path
+	game.reward_save_path = save_path+".rewards"
+	root.add_child(game)
+	await process_frame
+	var origin: Vector3 = game.player.global_position
+	game._enter_surface_workshop(true)
+	game._apply_capture_state(1.,true)
+	var room: Room = game._surface_workshop
+	var id := -1
+	for specimen in room._factory.catalog.size():
+		if room._factory.catalog[specimen].title.nocasecmp_to("Silt Strider")==0:
+			id = specimen
+	assert(id>=0)
+	_face(game,room,id)
+	assert(room._payloads.has(id) and game.navigation_hint.text=="V: PICK UP MODEL")
+	var detail: Node3D = room._payloads[id]
+	_press_v(game)
+	assert(room._carry.specimen==id and detail.get_parent()==room and not room._static_specimens[id].visible)
+	_press_v(game,true)
+	assert(room._carry.specimen==id)
+	detail = room._payloads[id]
+	var first: Vector3 = detail.global_position
+	var approach := room.to_global(Carry.STATION+Vector3(0,.03,-2.0))
+	game.player.relocate_player(approach)
+	game._tick_surface_workshop()
+	assert(detail.global_position.distance_to(first)>5.0 and room._payloads[id]==detail)
+	assert(game.navigation_hint.text=="V: SET MODEL ON TABLE")
+	_press_v(game)
+	assert(room._carry.stage and detail.position.is_equal_approx(Carry.STATION+Vector3.UP*Carry.TABLE_HEIGHT)
+		and detail.scale.is_equal_approx(Vector3.ONE) and not room._static_specimens[id].visible)
+	# A staged specimen keeps exactly one reserved detail slot as the
+	# player moves into a distant crowded gallery.
+	for i in Room.MAX_VISIBLE+2:
+		room.update_case(room.inspect_position(12))
+	assert(room._payloads.has(id) and room._payloads.size()<=Room.MAX_VISIBLE and room._payloads.size()>=4)
+	game._pause(false)
+	assert(room._carry.stage and game.menu_card.visible)
+	_press_v(game)
+	assert(room._carry.stage,"pausing doesn't unstage or accept the gameplay key")
+	game.play_button.pressed.emit()
+	game._apply_capture_state(1.,true)
+	_press_v(game)
+	assert(not room._carry.stage and room._carry.specimen==id)
+	_face(game,room,id)
+	_press_v(game)
+	assert(room._carry.specimen<0 and detail.get_parent()==room._mounts[id] and detail.transform==Transform3D.IDENTITY)
+	_face(game,room,room._positions.size()-1)
+	_press_v(game)
+	assert(room._carry.specimen<0,"the large fixed infrastructure display is not movable")
+	_face(game,room,id)
+	_press_v(game)
+	assert(room._carry.specimen==id)
+	detail = room._payloads[id]
+	game._pause(false)
+	game.main_menu_button.pressed.emit()
+	assert(room._carry.specimen<0 and detail.get_parent()==room._mounts[id])
+	assert(not is_instance_valid(game._surface_workshop) and not FileAccess.file_exists(save_path)
+		and game.player.global_position.is_equal_approx(origin))
+	game._enter_surface_workshop(false)
+	game._apply_capture_state(1.,true)
+	_press_v(game)
+	assert(not game._surface_workshop.has_method(&"carry_toggle"))
+	game._pause(false)
+	game.main_menu_button.pressed.emit()
+	game.free()
+	print("CRACKSHOT WORKSHOP SPECIMEN CARRY PASS: V lifts Silt Strider, moves it to table, budgets one detail, resets on leave")
+	quit()

@@ -29,6 +29,12 @@ var _metal: Material
 var _rubber: Material
 var _glass: Material
 var _pod_glass: StandardMaterial3D
+const POD_DOOR_SECONDS := .42
+const POD_FACE := -.89
+var _pod_doors: Array[Node3D] = []
+var _pod_door_body: StaticBody3D
+var _pod_open := 0.0
+var _pod_target_open := false
 var _charge_lens: StandardMaterial3D
 var _accent: Material
 var _rack: StaticBody3D
@@ -95,57 +101,74 @@ func sync_rewards(rewards: Dictionary) -> void:
 func _build_bunk() -> void:
 	var p := Vector3(BED_X,DECK_Y,WALL_Z)
 	var bunk := _zone("CrewBunk",p)
-	# The low open foot end is the original approach. The armored collar
-	# and smoked observation canopy surround only the head of the cradle.
-	_part(bunk,"PodFooting",Vector3(0,.19,0),Vector3(1.72,.32,2.81),_frame,.11)
-	_part(bunk,"PodHousing",Vector3(0,.40,0),Vector3(1.90,.46,2.93),_metal,.18)
-	_part(bunk,"RecliningCradle",Vector3(0,.63,-.13),Vector3(1.49,.22,2.45),_rubber,.094)
-	_part(bunk,"HeadCradle",Vector3(0,.73,.91),Vector3(1.08,.18,.49),_rubber,.081)
-	_part(bunk,"ChargeControl",Vector3(0,.54,-1.48),Vector3(.81,.135,.10),_glass,.030)
-	for i in 5:
-		_part(bunk,"ChargeIndicator",Vector3(-.248+float(i)*.124,.544,-1.535),
-			Vector3(.091,.027,.014),_charge_lens,.008)
+	# An enclosed, upright booth. Low shoes remain outside the clear footway.
+	for face: float in [-1.0,1.0]:
+		_part(bunk,"PodFooting",Vector3(face*1.06,.13,.17),Vector3(.32,.26,2.20),_frame,.075)
+		_part(bunk,"PodHousing",Vector3(face*1.03,1.38,.17),Vector3(.32,2.70,2.15),_metal,.115)
+		_part(bunk,"ChargeRail",Vector3(face*1.02,1.66,-.93),Vector3(.08,.95,.045),_charge_lens,.014)
+		_solid(p+Vector3(face*1.04,1.35,.17),Vector3(.32,2.66,2.15))
+		for y: float in [.33,.49,.65]:
+			_part(bunk,"HeatVent",Vector3(face*1.192,y,.49),Vector3(.027,.083,.62),_glass,.010)
+	_part(bunk,"ReactorBackplate",Vector3(0,1.35,1.15),Vector3(2.25,2.66,.25),_frame,.13)
+	_part(bunk,"StandingCharger",Vector3(0,1.36,1.00),Vector3(1.40,2.13,.15),_rubber,.05)
+	_part(bunk,"CoreStatus",Vector3(0,1.98,.91),Vector3(.52,.09,.035),_charge_lens,.012)
+	_solid(p+Vector3(0,1.35,1.15),Vector3(2.25,2.66,.25))
+	_part(bunk,"PodCap",Vector3(0,2.72,.14),Vector3(2.46,.27,2.24),_frame,.105)
+	_solid(p+Vector3(0,2.72,.14),Vector3(2.44,.26,2.22))
+	_label(bunk,"CHARGING POD",Vector3(0,2.72,-1.00),.0046,WARM)
+	var portal := _zone("PodDoorPortal",Vector3(0,0,POD_FACE),bunk)
+	_pod_door_body = StaticBody3D.new()
+	_pod_door_body.name = "PodDoorCollision"
+	_pod_door_body.collision_mask = 0
+	portal.add_child(_pod_door_body)
+	var collision := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(1.77,2.47,.12)
+	collision.shape = shape
+	collision.position.y = 1.25
+	_pod_door_body.add_child(collision)
 	for side: float in [-1.0,1.0]:
-		_part(bunk,"SideCharger",Vector3(side*.89,.71,-.29),Vector3(.17,.38,1.96),_frame,.075)
-		_part(bunk,"ChargeRail",Vector3(side*.92,.908,-.31),Vector3(.048,.031,1.79),_charge_lens,.012)
-		for z: float in [-.93,-.69,-.45,.95,1.19]:
-			_part(bunk,"HeatVent",Vector3(side*.951,.40,z),Vector3(.029,.15,.093),_glass,.014)
-		_solid(p+Vector3(side*.89,.71,-.29),Vector3(.17,.38,1.94))
-	const ARCS := 10
-	for i in ARCS:
-		var a := PI*float(i)/ARCS
-		var b := PI*float(i+1)/ARCS
-		var from := Vector2(cos(a)*.94,.67+sin(a)*1.46)
-		var to := Vector2(cos(b)*.94,.67+sin(b)*1.46)
-		var mid := (from+to)*.5
-		var width := from.distance_to(to)
-		var roll := atan2(to.y-from.y,to.x-from.x)
-		var pane := Vector3(mid.x,mid.y,.91)
-		_part(bunk,"CanopyGlass",pane,Vector3(width+.015,.042,1.25),_pod_glass,.010).rotation.z = roll
-		for z: float in [.245,1.57]:
-			var rim := Vector3(mid.x,mid.y,z)
-			_part(bunk,"ArmoredCanopyRib",rim,Vector3(width+.048,.105,.13),_metal,.029).rotation.z = roll
-		_solid(p+pane,Vector3(width+.008,.080,1.33),roll)
-	_part(bunk,"ReactorBackplate",Vector3(0,.93,1.57),Vector3(1.76,1.57,.15),_frame,.19)
-	_part(bunk,"CoreStatus",Vector3(0,1.04,1.478),Vector3(.56,.095,.045),_charge_lens,.012)
-	_solid(p+Vector3(0,.36,0),Vector3(1.89,.72,2.93))
-	_solid(p+Vector3(0,.93,1.57),Vector3(1.75,1.57,.15))
-	_label(bunk,"CHARGING POD",Vector3(0,2.28,.246),.0048,WARM)
+		var leaf := _zone("PodDoorLeaf",Vector3(side*.89,0,0),portal)
+		_pod_doors.append(leaf)
+		_part(leaf,"DoorGlass",Vector3(-side*.445,1.29,0),Vector3(.87,2.34,.09),_pod_glass,.075,false)
+		for y: float in [.19,2.39]:
+			_part(leaf,"DoorSill",Vector3(-side*.445,y,0),Vector3(.89,.12,.16),_metal,.036,false)
+		_part(leaf,"Seal",Vector3(-side*.845,1.29,-.02),Vector3(.071,2.22,.12),_frame,.025,false)
 
 func can_rest(world_point: Vector3) -> bool:
 	var p := to_local(world_point)-Vector3(BED_X,DECK_Y,WALL_Z)
-	# Front and both sides are reachable, not the corridor behind the wall.
-	return _built and absf(p.y)<.62 and absf(p.x)<2.10 and p.z>-2.64 and p.z<1.20
+	# No interaction through the observation rear wall or from upstairs.
+	return _built and absf(p.y)<.38 and absf(p.x)<1.13 and p.z>-2.66 and p.z<.70
 
-func rest_camera_pose(phase: float) -> Transform3D:
-	# Same authored coordinates and travel arc as the old rest action.
-	# The open foot and vaulted canopy keep the camera path unobstructed.
-	var center := Vector3(BED_X,DECK_Y,WALL_Z)
-	var sit_eye := Vector3(0.0,1.66,.12)
-	var pillow_eye := Vector3(0.0,1.05,.91)
-	var sit_basis := Basis.looking_at(Vector3(0.0,-.65,-1.0))
-	var pillow_basis := Basis.looking_at(Vector3(0.0,.94,-.34))
-	return global_transform * Transform3D(sit_basis.slerp(pillow_basis,phase),center+sit_eye.lerp(pillow_eye,phase))
+func pod_contains_feet(world_point: Vector3) -> bool:
+	var p := to_local(world_point)-Vector3(BED_X,DECK_Y,WALL_Z)
+	return _built and absf(p.y)<.40 and absf(p.x)<.85 and p.z>POD_FACE-.10 and p.z<.95
+
+func inside_rest_pod(world_point: Vector3) -> bool:
+	var p := to_local(world_point)-Vector3(BED_X,DECK_Y,WALL_Z)
+	# The holder must clear the doorway with the entire player capsule.
+	return _built and absf(p.y)<.32 and absf(p.x)<.45 and p.z>.29 and p.z<.54
+
+func set_pod_open(value: bool) -> void:
+	if _pod_target_open==value:
+		return
+	_pod_target_open = value
+	if value:
+		_pod_door_body.set_deferred("collision_layer",0)
+
+func pod_fully_open() -> bool:
+	return _pod_open>=1.0
+
+func tick_pod_door(delta: float) -> void:
+	var amount := move_toward(_pod_open,1.0 if _pod_target_open else 0.0,maxf(0.0,delta)/POD_DOOR_SECONDS)
+	if is_equal_approx(amount,_pod_open):
+		return
+	_pod_open = amount
+	for i in _pod_doors.size():
+		var side := -1.0 if i==0 else 1.0
+		_pod_doors[i].rotation.y = side*PI*.5*smoothstep(0.0,1.0,_pod_open)
+	# Doorway collision exists only at the fully shut end of the animation.
+	_pod_door_body.set_deferred("collision_layer",1 if is_zero_approx(_pod_open) else 0)
 
 func _build_survey_table() -> void:
 	# Empty bay between the rear glazing and diagonal walking space. Keep
@@ -336,7 +359,7 @@ func _zone(tag: String,at: Vector3,parent: Node3D=null) -> Node3D:
 	(parent if parent!=null else self).add_child(group,true)
 	return group
 
-func _part(parent: Node3D,tag: String,at: Vector3,size: Vector3,paint: Material,bevel: float) -> MeshInstance3D:
+func _part(parent: Node3D,tag: String,at: Vector3,size: Vector3,paint: Material,bevel: float,batch_static := true) -> MeshInstance3D:
 	var view := MeshInstance3D.new()
 	view.name = tag
 	view.mesh = Chamfer.make_sized(size,bevel)
@@ -344,7 +367,7 @@ func _part(parent: Node3D,tag: String,at: Vector3,size: Vector3,paint: Material,
 	view.position = at
 	view.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(view,true)
-	if parent.name!=&"EarnedItem":
+	if batch_static and parent.name!=&"EarnedItem":
 		_static.append(view)
 	return view
 

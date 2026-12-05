@@ -1,5 +1,5 @@
 extends RefCounted
-## Baked visual-only relief for the five workshop masonry faces. Real bevels
+## Baked visual-only relief for the workshop masonry faces. Real bevels
 ## live BELOW the existing contact plane, so pads and walls keep one flat
 ## collider each. Polygon count is bounded independently of room population.
 
@@ -10,10 +10,13 @@ const BRICKS := {
 	&"brick_fired": Color("#a65e41"), &"brick_mineral": Color("#a28a6d"), &"brick_sooted": Color("#776252")
 }
 const COBBLES := {&"cobble_dry": Color("#8f8679"), &"cobble_mossed": Color("#7b8270")}
-const DEPTH := .035
+const WALL_DEPTH := .035
+# Pad tops sit 35 mm over the neutral deck. Keep every visible grout
+# face above that deck so the two horizontal surfaces cannot z-fight.
+const FLOOR_DEPTH := .025
 
 static func has_floor(key: StringName) -> bool:
-	return COBBLES.has(key)
+	return BRICKS.has(key) or COBBLES.has(key)
 
 static func has_wall(key: StringName) -> bool:
 	return BRICKS.has(key)
@@ -26,13 +29,21 @@ static func build(floors: Array[Dictionary], walls: Array[Dictionary], pad_size:
 		# X and -Z give the floor the same front-face orientation as the wall.
 		var plane := Transform3D(Basis(Vector3.RIGHT,Vector3.FORWARD,Vector3.UP),
 			at+Vector3.UP*pad_size.y*.5)
-		_cobbles(out,plane,Vector2(pad_size.x,pad_size.z),item.key)
-		_base(out,plane,Vector2(pad_size.x,pad_size.z),pad_size.y,Color("#625c52") if item.key==&"cobble_dry" else Color("#57654b"))
+		var span := Vector2(pad_size.x,pad_size.z)
+		var bed := Color("#625c52") if item.key==&"cobble_dry" else Color("#57654b")
+		if BRICKS.has(item.key):
+			# The floor uses the same physical brick dimensions and finish
+			# as the climb board, in alternating, staggered running courses.
+			_bricks(out,plane,span,item.key,FLOOR_DEPTH,true)
+			bed = Color("#766d5f")
+		else:
+			_cobbles(out,plane,span,item.key)
+		_base(out,plane,span,pad_size.y,bed,FLOOR_DEPTH)
 	for item: Dictionary in walls:
 		var at: Vector3 = item.at
 		var plane := Transform3D(Basis.IDENTITY,at+Vector3.BACK*wall_size.z*.5)
-		_bricks(out,plane,Vector2(wall_size.x,wall_size.y),item.key)
-		_base(out,plane,Vector2(wall_size.x,wall_size.y),wall_size.z,Color("#766d5f"))
+		_bricks(out,plane,Vector2(wall_size.x,wall_size.y),item.key,WALL_DEPTH)
+		_base(out,plane,Vector2(wall_size.x,wall_size.y),wall_size.z,Color("#766d5f"),WALL_DEPTH)
 	var finish := ShaderMaterial.new()
 	finish.shader = GRAIN_SHADER
 	finish.set_shader_parameter(&"grain_slot",CATALOG.id(&"concrete"))
@@ -41,25 +52,26 @@ static func build(floors: Array[Dictionary], walls: Array[Dictionary], pad_size:
 	detail.name = "MasonryDetail"
 	# One static, non-shadow-casting surface. Baked normals preserve corner
 	# silhouettes and sidewalls in Compatibility without parallax shaders.
+	out.index()
 	detail.mesh = out.commit()
 	detail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return detail
 
-static func _base(out: SurfaceTool, plane: Transform3D, size: Vector2, thickness: float, color: Color) -> void:
+static func _base(out: SurfaceTool, plane: Transform3D, size: Vector2, thickness: float, color: Color, joint_depth: float) -> void:
 	var shape := _rectangle(-size*.5,size*.5)
-	_face(out,plane,shape,-DEPTH,color)
+	_face(out,plane,shape,-joint_depth,color)
 	for i: int in range(shape.size()):
 		var a := shape[i]
 		var b := shape[(i+1)%shape.size()]
-		_quad(out,plane,Vector3(a.x,a.y,-DEPTH),Vector3(a.x,a.y,-thickness),
-			Vector3(b.x,b.y,-thickness),Vector3(b.x,b.y,-DEPTH),color)
+		_quad(out,plane,Vector3(a.x,a.y,-joint_depth),Vector3(a.x,a.y,-thickness),
+			Vector3(b.x,b.y,-thickness),Vector3(b.x,b.y,-joint_depth),color)
 	# The far side is visible from behind the climb block and under the pad edge.
 	shape.reverse()
 	_face(out,plane,shape,-thickness,color.lightened(.07))
 
-static func _bricks(out: SurfaceTool, plane: Transform3D, size: Vector2, key: StringName) -> void:
+static func _bricks(out: SurfaceTool, plane: Transform3D, size: Vector2, key: StringName, joint_depth: float, ground: bool = false) -> void:
 	var cols := 7
-	var rows := 15
+	var rows := 18 if ground else 15
 	var unit := size/Vector2(cols,rows)
 	var inset := Vector2(.007,.009)
 	var base: Color = BRICKS[key]
@@ -75,7 +87,7 @@ static func _bricks(out: SurfaceTool, plane: Transform3D, size: Vector2, key: St
 				continue
 			var light := random.randf_range(-.14,.14)
 			var paint := base.lightened(light) if light>0. else base.darkened(-light)
-			_piece(out,plane,_rectangle(lower,upper),.075,random.randf_range(-.011,-.001),paint)
+			_piece(out,plane,_rectangle(lower,upper),.075,random.randf_range(-.009 if ground else -.011,-.001),paint,joint_depth)
 
 static func _cobbles(out: SurfaceTool, plane: Transform3D, size: Vector2, key: StringName) -> void:
 	var count := Vector2i(10,13)
@@ -103,7 +115,7 @@ static func _cobbles(out: SurfaceTool, plane: Transform3D, size: Vector2, key: S
 		var shade: Color = COBBLES[key]
 		var tone := random.randf_range(-.19,.17)
 		shade = shade.lightened(tone) if tone>0. else shade.darkened(-tone)
-		_piece(out,plane,shape,.14,random.randf_range(-.014,-.001),shade)
+		_piece(out,plane,shape,.14,random.randf_range(-.012,-.001),shade,FLOOR_DEPTH)
 
 static func _clip(poly: PackedVector2Array, center: Vector2, axis: Vector2, limit: float) -> PackedVector2Array:
 	var cut := PackedVector2Array()
@@ -126,7 +138,7 @@ static func _rectangle(lo: Vector2, hi: Vector2) -> PackedVector2Array:
 	return PackedVector2Array([lo,Vector2(lo.x,hi.y),hi,Vector2(hi.x,lo.y)])
 
 static func _piece(out: SurfaceTool, plane: Transform3D, poly: PackedVector2Array, bevel: float, height: float,
-		color: Color) -> void:
+		color: Color, joint_depth: float) -> void:
 	if poly.size()<3:
 		return
 	var center := Vector2.ZERO
@@ -143,8 +155,8 @@ static func _piece(out: SurfaceTool, plane: Transform3D, poly: PackedVector2Arra
 		var b := tip[j]
 		var c := poly[j]
 		var d := poly[i]
-		_quad(out,plane,Vector3(a.x,a.y,height),Vector3(d.x,d.y,-DEPTH),
-			Vector3(c.x,c.y,-DEPTH),Vector3(b.x,b.y,height),color.darkened(.21))
+		_quad(out,plane,Vector3(a.x,a.y,height),Vector3(d.x,d.y,-joint_depth),
+			Vector3(c.x,c.y,-joint_depth),Vector3(b.x,b.y,height),color.darkened(.21))
 
 static func _face(out: SurfaceTool, plane: Transform3D, points: PackedVector2Array, z: float, color: Color) -> void:
 	for i: int in range(1,points.size()-1):
