@@ -1099,6 +1099,12 @@ func _tick_relay_ladder(delta: float, axes: Vector2, wish: Vector3) -> bool:
 			var distance := Vector2(offset.x,offset.z).length_squared()
 			if distance>best or offset.y<-.34 or offset.y>rise+.72:
 				continue
+			# The museum's near shaft sits on a through aisle. Ascend only
+			# when approaching its rungs from the south, not walking through
+			# the gallery toward its next exhibit. Existing ladders are unchanged.
+			if ladder.get_meta(&"north_approach_only",false) and offset.y<rise-.8:
+				if offset.z<.10 or wish.z>-.30:
+					continue
 			# Backing past the bottom is just walking. Mounting to descend
 			# here would immediately dismount and lock out the next climb.
 			if axes.y>0.0 and offset.y<=LADDER_FOOT_CLEARANCE:

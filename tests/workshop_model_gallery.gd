@@ -123,7 +123,8 @@ func _run() -> void:
 		var point := room.to_local(game.player.global_position)
 		assert(point.dot(axis)>Room.HALF_WIDTH+3.0,str([wing,point]))
 		assert(room.contains_position(game.player.global_position))
-		assert(absf(point.y)<.08 and absf(point.dot(room._cross_axis(wing)))<.15,"a level unobstructed seam connects each wing")
+		assert(absf(point.y)<.08 and absf(point.dot(room._cross_axis(wing)))<.15 and not game.player.is_ladder_climbing,
+			"a level unobstructed seam connects each wing: %s / %s"%[wing,point])
 	game.player.relocate_player(room.inspect_position(0))
 	room.update_case(game.player.global_position)
 	assert(room._active_id==0)

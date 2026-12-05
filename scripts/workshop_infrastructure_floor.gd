@@ -73,6 +73,8 @@ static func _ladder(room: Node3D, label: String, lip: float, steel: Material, ru
 	marker.name = label
 	marker.position = Vector3(0,0,lip+.70)
 	marker.set_meta(&"rise",HEIGHT)
+	if label=="CentralInfrastructureLadder":
+		marker.set_meta(&"north_approach_only",true)
 	marker.set_meta(&"rung_origin",Vector3(0,FIRST_RUNG,-.28))
 	marker.set_meta(&"rung_spacing",RUNG_SPACING)
 	var count := ceili((HEIGHT+.65-FIRST_RUNG)/RUNG_SPACING)
