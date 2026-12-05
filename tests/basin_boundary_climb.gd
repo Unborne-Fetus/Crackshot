@@ -18,6 +18,8 @@ func _run() -> void:
 	var world := World.new()
 	root.add_child(world)
 	await _verify_north_apron(world)
+	_verify_outer_apron(world,Vector2i(World.CELLS-1,34),"EastCliffApron",Vector3.RIGHT)
+	_verify_outer_apron(world,Vector2i(32,World.CELLS-1),"SouthCliffApron",Vector3.FORWARD)
 	var edge := World.NORTH-World.SIDE_METERS
 	var at := Vector3(-1384.06,0,edge+1.15)
 	world.update_view(at,false)
@@ -83,3 +85,22 @@ func _verify_north_apron(world: World) -> void:
 	var ray := PhysicsRayQueryParameters3D.create(sample+Vector3.UP*60.0,sample-Vector3.UP*65.0,1)
 	expect(not world.contains_position(sample) and world.get_world_3d().direct_space_state.intersect_ray(ray).is_empty(),
 		"outside cliff has no support and does not expand the playable world")
+
+func _verify_outer_apron(world: World,key: Vector2i,label: String,outward: Vector3) -> void:
+	world._ensure_chunk(key)
+	var source := world.chunks[key].get_node("Terrain") as MeshInstance3D
+	var apron := world.chunks[key].get_node_or_null(label) as MeshInstance3D
+	expect(is_instance_valid(apron),label+" is present")
+	if not is_instance_valid(apron):
+		return
+	var original: PackedVector3Array = source.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var arrays := apron.mesh.surface_get_arrays(0)
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var stride := World.SUBDIVISIONS+1
+	var welded := true
+	for i in stride:
+		var index := i*stride+World.SUBDIVISIONS if outward==Vector3.RIGHT else World.SUBDIVISIONS*stride+i
+		welded=welded and original[index].is_equal_approx(vertices[i])
+		welded=welded and (vertices[stride*5+i]-vertices[i]).dot(outward)>1000.0
+	expect(welded and apron.get_child_count()==0 and arrays[Mesh.ARRAY_INDEX].size()==World.SUBDIVISIONS*5*6,
+		label+" shares the exact rim and extends visual terrain only")

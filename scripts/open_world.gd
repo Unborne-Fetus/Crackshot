@@ -2588,6 +2588,10 @@ func _ensure_chunk(key: Vector2i) -> void:
 	holder.add_child(visual)
 	if key.y==0:
 		_add_north_cliff_apron(holder,visual.mesh as ArrayMesh)
+	if key.y==CELLS-1:
+		_add_outer_apron(holder,visual.mesh as ArrayMesh,Vector3.FORWARD,"SouthCliffApron")
+	if key.x==CELLS-1:
+		_add_outer_apron(holder,visual.mesh as ArrayMesh,Vector3.RIGHT,"EastCliffApron")
 	if contains_water:
 		var water := MeshInstance3D.new()
 		water.name = "WaterSurface"
@@ -2743,6 +2747,46 @@ func _add_north_cliff_apron(holder: Node3D,terrain_mesh: ArrayMesh) -> void:
 	apron.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	holder.add_child(apron)
 
+
+# Extend the non-playable scenery outside the eastern and southern rim.
+# The first row is identical to the streamed terrain. No new physics body.
+func _add_outer_apron(holder: Node3D,terrain_mesh: ArrayMesh,outward: Vector3,label: String) -> void:
+	const REACH := [0.0,18.0,70.0,190.0,460.0,1050.0]
+	const FALL := [0.0,12.0,26.0,46.0,70.0,110.0]
+	var data := terrain_mesh.surface_get_arrays(0)
+	var vertices: PackedVector3Array = data[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = data[Mesh.ARRAY_NORMAL]
+	var colors: PackedColorArray = data[Mesh.ARRAY_COLOR]
+	var stride := SUBDIVISIONS+1
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for row in REACH.size():
+		for i in stride:
+			var index := i*stride+SUBDIVISIONS if outward==Vector3.RIGHT else SUBDIVISIONS*stride+i
+			var at := vertices[index]
+			var world_at := holder.position+at
+			var cross_axis := world_at.z if outward==Vector3.RIGHT else world_at.x
+			var fold := sin(cross_axis*.013)+.35*sin(cross_axis*.043+1.7)
+			at+=outward*REACH[row]
+			at.y+=fold*float(row)*3.4-FALL[row]
+			var n := normals[index] if row==0 else (Vector3.UP+outward*.46).normalized()
+			var tint := colors[index] if row==0 else colors[index].lerp(Color("#65727b"),minf(.76,.13*row))
+			surface.set_normal(n)
+			surface.set_color(tint)
+			surface.add_vertex(at)
+	for row in REACH.size()-1:
+		for i in SUBDIVISIONS:
+			var a := row*stride+i
+			var b := a+stride
+			var order := [a,a+1,b,b,a+1,b+1] if outward==Vector3.RIGHT else [a,b,a+1,b,b+1,a+1]
+			for index: int in order:
+				surface.add_index(index)
+	var apron := MeshInstance3D.new()
+	apron.name=label
+	apron.mesh=surface.commit()
+	apron.material_override=_terrain_mat
+	apron.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	holder.add_child(apron)
 
 func _set_collision(key: Vector2i, enabled: bool) -> void:
 	if chunks.has(key) and _fort_cells.has(key):

@@ -198,3 +198,7 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 - v141 `113229a5`, v145 `5135db21`, v148 `199e56c7` / `8a810104`, v155 `2438db34`: expand supplemental non-solid cover and separately seeded solid canopy, preserving previous placements. Higher caps are not proof of threefold actual population or full performance parity. Runtime density and frame-time verification remain open.
 - v154 `aae29a9a`, v144 `0ea2eb9d`, v138 `ef523022`: extend forward selection to 170 m with a focused distant slot, eight-model cap and near-shell priority retained. All exhibits remain visible as proxies when not selected. Not simultaneous full-resolution rendering of every specimen; visual/runtime confirmation pending.
 - v127 `ff64cc09`: align local notes with 1000-word/16 KiB default and dynamic paired limits; show counters and reject rather than truncate over-limit text. Existing queued data untouched. Runtime verification pending.
+
+### Field Test 186 — perimeter scenery
+
+- v182 `5ff87a583c26f12cc6f691cfcf83c1ca`: exposed blue horizon screenshot without reliable coordinates. Add eastern and southern visual cliff aprons at detailed boundary tiles. Six depth bands extend 1050 m past the original rim; no collider or change to playable boundary, western sea or northern cliff. Exact screenshot reproduction and distant unloaded terrain remain open. Rebased on independently updated v185 without replacing its flora or exhibit changes. Regression execution pending.

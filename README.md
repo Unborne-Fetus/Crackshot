@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 186 (v0.186.0)
+
+- Extend eastern and southern terrain rims with visual-only cliff aprons welded to the final detail row or column. Preserve the original physical boundaries, western ocean and northern apron. Add two edge geometry regressions.
+
 ## Field Test 185 (v0.185.0)
 
 - Increase supplemental ground-cover cap from 420 to 630, narrow placement spacing, and add a separately seeded supplemental canopy pass capped at 48 total solid plants per tile. Preserve original collision placements, road exclusions and graphics quality reductions. Actual density depends on eligible terrain.
