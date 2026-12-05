@@ -570,8 +570,8 @@ func _build_deck() -> void:
 	for z: float in [9.8,13.7,17.23]:
 		for s: float in [-1.0,1.0]:
 			_shaft(Vector3(s*1.3,9.052,z-0.55),Vector3(0,9.052,z+0.61),0.105,&"amber")
-	_label("STEALTH",Vector3(0,15.87,-19.56),0.0,47,0.015,INK,true)
-	_label("MERIDIAN ATRIUM",Vector3(0,17.48,-19.55),0.0,61,0.017,INK)
+	_label("STEALTH",Vector3(0,15.87,-19.56),0.0,47,0.015,INK,true,Vector2(10.1,.83))
+	_label("MERIDIAN ATRIUM",Vector3(0,17.48,-19.55),0.0,61,0.017,INK,false,Vector2(14.1,.62))
 	_box(Vector3(0,9.035,-10),Vector3(4.6,0.034,0.18),&"atrium_signal")
 	_label("SURFACE EXIT",Vector3(0,15.62,19.48),PI,49,.012,INK)
 	# Rotation turns local -X into world east and +X into world west.
@@ -605,7 +605,7 @@ func _frame(at: Vector3, width: float, yaw: float) -> void:
 	for s: float in [-1.0,1.0]:
 		_box(at+flat*Vector3(s*width*0.5,0,0),Vector3(0.25,3.56,0.43),&"steel",true,flat)
 	_box(at,Vector3(width-0.19,3.23,0.095),&"glass",true,flat)
-	_box(at+flat*Vector3(0,-1.285,-0.24),Vector3(width,0.082,0.22),&"atrium_signal",false,flat)
+	_box(at+flat*Vector3(0,-1.285,-0.24),Vector3(width-.34,0.082,0.22),&"atrium_signal",false,flat)
 	_box(at+flat*Vector3(0,1.28,0.21),Vector3(width-0.72,0.065,0.08),&"trim",false,flat)
 
 func _beam_light_channel(x: float, z: float, span: float) -> void:
@@ -656,7 +656,7 @@ func _build_ramp() -> void:
 		var station := RAMP_TOP.lerp(RAMP_FOOT,t)
 		_box(station+ramp_up*0.014,Vector3(7.29,0.026,0.125),&"trim",false,incline)
 		for s: float in [-1.0,1.0]:
-			_box(station+Vector3(s*3.92,0.024,0),Vector3(0.18,0.041,span.length()/(float(joints)+.1)),&"amber",false,incline)
+			_box(station+Vector3(s*3.92,0.024,0),Vector3(0.18,0.041,span.length()/float(joints)-.045),&"amber",false,incline)
 			_box(station+Vector3(s*4.24,0.575,0),Vector3(0.16,1.21,0.17),&"exposed_support",true)
 	for s: float in [-1.0,1.0]:
 		var cross := Vector3(s*4.24,1.15,0)

@@ -159,3 +159,9 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 ### Field Test 178 — physical text fitting
 
 - New v170 `0f121b1a16c797196a686e0456cc7278`: inspected original screenshot, rear elevator plaque overflow. Add shared font-aware fitting and apply to bounded Atrium, Skyway and material gallery signage (80 specimen name/family pairs). Wider world audit remains open. New v173 `4ef8f07b7fc698f95cbf0bdbd6e55408` blue Atrium lighting and v170 `6ed1fb34d90f2fb5654cafc76ce1c5bc` intersecting ramp light inspected but not yet diagnosed. v170 polishing arms remains open. Runtime verification pending.
+
+### Field Test 179 — consolidated visual and regression batch
+
+- Web 174 passed the elevator gate and failed the marked gallery check at commander_0 scale comparison. Refresh stale library previews for commander, remnant, bike and cloth against live authored geometry; preserve display policy and cache. Add dimensions to failure output. Related gallery scale/commander differentiation requests remain open for visual verification.
+- v153 `60a22a75` and new v170 `20e0180f96029606ab62bd908070e02f`: use the imported Marshal contact armor during polishing where available. Existing glove contacts and fallback remain.
+- v152 `8aebc227`: smoother round tire meshes, zinc-colored spokes and darker rims. Carbon-colored rim finish is a material color, not yet woven carbon-fiber texture. v170 `0f121b1a16c797196a686e0456cc7278`: fit wing and plinth labels plus two Atrium plaques. v170 `6ed1fb34d90f2fb5654cafc76ce1c5bc`: separate intersecting window and ramp lamp ends; screenshot-specific reproduction remains open. Repair jukebox menu and ambience lifecycle on restart. No changes to weapons, encounter strength, or physical driving controls. v174 static furniture lighting adds one batch; retain a nine-surface ceiling. Runtime verification pending.

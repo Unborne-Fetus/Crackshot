@@ -2296,6 +2296,9 @@ func _player_died() -> void:
 func _start(use_world_entry: bool = true) -> void:
 	if _clearing_save:
 		return
+	if is_instance_valid(_jukebox_card) and _jukebox_card.visible:
+		_jukebox_card.hide()
+		menu_card.show()
 	var new_run := not started and _campaign.is_empty() and use_world_entry
 	if is_instance_valid(damage_feedback):
 		damage_feedback.clear_impacts()
@@ -2349,7 +2352,6 @@ func _apply_capture_state(delta: float, captured: bool) -> void:
 		arena.set_physics_process(campaign_play)
 		if OS.has_feature("web") and campaign_play:
 			print("CRACKSHOT WEB BOOT: deployed into ", RANGE_NAMES[current_range])
-		arena.set_environment_motion_active(campaign_play)
 		arena.set_environment_motion_active(campaign_play)
 		arena.set_ai_active(campaign_play)
 		wildlife.set_habitat_paused(not campaign_play)
@@ -2679,6 +2681,7 @@ func _pause(on_death: bool) -> void:
 	_end_bunk_rest(false)
 	if on_death:
 		_utility_radio.clear_station()
+		_jukebox_ambience=-1
 	else:
 		_utility_radio.set_suspended(true)
 	_stop_utility()

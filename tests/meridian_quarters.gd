@@ -51,7 +51,7 @@ func _run() -> void:
 	check(rooms.has_node("CrewBunk") and rooms.has_node("Armory") and rooms.has_node("GearDisplay"),
 		"charging pod, armory and gear are distinct visible furnishing groups")
 	var silhouette := rooms.get_node("FurnishingGeometry") as MeshInstance3D
-	check(silhouette.mesh.get_surface_count()<=8,"unchanging static furniture including the pod trim batches into eight or fewer draws")
+	check(silhouette.mesh.get_surface_count()<=9,"static furniture including display light remains within nine material batches")
 	check(rooms._slots.size()==10 and not is_instance_valid(rooms._bike),"new game has no displayed rewards")
 	var light_surfaces := 0
 	for surface in silhouette.mesh.get_surface_count():

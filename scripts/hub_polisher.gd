@@ -2,6 +2,7 @@ extends Node3D
 ## Cosmetic first-person orbital polisher, created only on first use.
 const Chamfer := preload("res://scripts/field_chamfer.gd")
 const Cloth := preload("res://scripts/cleaning_cloth.gd")
+const Contacts := preload("res://scripts/marshal_contact_parts.gd")
 const FIBER_SHADER := preload("res://shaders/hub_polisher_bristles.gdshader")
 const FIBER_RINGS := [24,32,40,52,60,68,76,84]
 ## Average bristle tip is here relative to housing. Small overlap gives
@@ -17,6 +18,7 @@ var _last_contact_seconds := -1.0
 var _right_glove: Node3D
 var _left_glove: Node3D
 var _sleeves: Array[Node3D] = []
+var _marshal_sleeves: Array[MeshInstance3D] = []
 var _fibers: ShaderMaterial
 var _body_batches: Dictionary = {}
 var _head_batches: Dictionary = {}
@@ -170,6 +172,8 @@ func _build_hands() -> void:
 	_left_glove.show()
 	for i in 4:
 		_sleeves.append(model_artist.build_suit_link(self,"PolisherSleeve%d"%i,i%2==1,false))
+		var side := "Left" if i<2 else "Right"
+		_marshal_sleeves.append(Contacts.create_part(side+("UpperArm" if i%2==0 else "Forearm"),self))
 
 func _basis_on_surface(normal: Vector3, camera_forward: Vector3) -> Basis:
 	# At a vertical surface the tool handle should point down toward
@@ -216,8 +220,15 @@ func retract_tools(delta: float) -> void:
 
 func _fit_sleeve(side: int,base: Vector3,wrist: Vector3,flare: Vector3) -> void:
 	var elbow:=base.lerp(wrist,.51)+Vector3.DOWN*.075+flare
-	_fit_link(_sleeves[side],base,elbow)
-	_fit_link(_sleeves[side+1],elbow,wrist)
+	var imported := _marshal_sleeves.size()==4 and is_instance_valid(_marshal_sleeves[side]) and is_instance_valid(_marshal_sleeves[side+1])
+	if imported:
+		_sleeves[side].hide()
+		_sleeves[side+1].hide()
+		Contacts.fit_part(_marshal_sleeves[side],to_local(base),to_local(elbow),global_basis.inverse()*Vector3.FORWARD)
+		Contacts.fit_part(_marshal_sleeves[side+1],to_local(elbow),to_local(wrist),global_basis.inverse()*Vector3.FORWARD)
+	else:
+		_fit_link(_sleeves[side],base,elbow)
+		_fit_link(_sleeves[side+1],elbow,wrist)
 
 func _fit_link(link: Node3D,start: Vector3,stop: Vector3) -> void:
 	var v := stop-start

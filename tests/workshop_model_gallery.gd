@@ -231,7 +231,7 @@ func _run() -> void:
 		assert(not room._static_specimens[id].visible
 			and content.scale.is_equal_approx(Vector3.ONE*ratio),"switch bounds and display ratio "+str(entry.id))
 		if entry.id not in ["field_suit","dummy"]:
-			assert(bounds.size.distance_to(authored.size*ratio)<.025,"detail does not jump scale "+str(entry.id))
+			assert(bounds.size.distance_to(authored.size*ratio)<.025,"detail does not jump scale "+str(entry.id)+" live="+str(bounds.size)+" baked="+str(authored.size*ratio))
 		if entry.id=="cleaning_cloth":
 			assert(absf(authored.size.x-.621)<.005 and absf(authored.size.z-.504)<.005,"the distant cloth matches the enlarged live exhibit")
 		if entry.id=="basin_arch":

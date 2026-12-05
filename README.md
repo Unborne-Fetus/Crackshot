@@ -4,6 +4,14 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 179 (v0.179.0)
+
+- Refresh outdated Commander, Remnant, and motorcycle museum meshes together with their authored bounds instead of stretching live assets to match old library geometry. Keep the current streaming cap and cache rebuilt previews.
+- Fit current Bronze Marshal upper-arm and forearm contact armor to the cleaning tools; preserve procedural fallback and tool contact.
+- Smooth motorcycle road tires and increase roundness, with neutral zinc-colored spokes and dark wheel rims. Collision and riding mechanics unchanged.
+- Fit model-gallery captions and wing titles, and two additional Atrium signs. Shorten window strip ends and ramp lamp segments to separate adjacent visual pieces. Jukebox selection resets on redeployment after death; dismiss any stale jukebox panel on start.
+- Extend diagnostic details and retain bounded material batching. CI and visual confirmation pending.
+
 ## Field Test 178 (v0.178.0)
 
 - Fit physical plaque lettering using measured font width, line height and outline rather than character count. Apply to elevator rear plaque and station signs, charging pod, jukebox, north ramp and all 80 material-name/family pairs. Long text shrinks only as necessary within its reserved panel space.

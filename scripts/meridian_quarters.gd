@@ -130,7 +130,7 @@ func _build_jukebox() -> void:
 		_part(cabinet,"SpeakerGrille",Vector3(0,.30+row*.075,-.355),Vector3(.70,.038,.046),_rubber,.008)
 	for side: float in [-1.,1.]:
 		_part(cabinet,"CabinetTrim",Vector3(side*.46,.84,-.35),Vector3(.035,1.47,.035),_accent,.008)
-	SignFit.fit(_label(cabinet,"JUKEBOX",Vector3(0,1.58,-.409),.0038,WARM),Vector2(.81,.19))
+	SignFit.fit(_label(cabinet,"JUKEBOX",Vector3(0,1.58,-.44),.0038,WARM),Vector2(.81,.19))
 	_solid(JUKEBOX_SITE+Vector3(0,.84,0),Vector3(1.03,1.68,.66))
 
 func _build_bunk() -> void:

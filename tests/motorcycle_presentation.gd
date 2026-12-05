@@ -19,7 +19,8 @@ func _run() -> void:
 	_expect(bike._front_rim != bike._rear_rim and bike._front_rim.global_position.z < bike._rear_rim.global_position.z - 1.0,"two tires at a motorcycle wheelbase")
 	for tire in [bike._front_rim,bike._rear_rim]:
 		_expect(tire.get_node("RubberTire").mesh is TorusMesh,"rounded tire silhouette")
-		_expect(tire.get_node("TrailTread").multimesh.instance_count==22,"batched trails")
+		var smooth_tire := tire.get_node("RubberTire") as MeshInstance3D
+		_expect(not tire.has_node("TrailTread") and smooth_tire.mesh is TorusMesh and smooth_tire.mesh.rings==48,"smooth road tire with no raised trail lugs")
 	_expect(bike._assembly.get_node("FuelTank").mesh is ArrayMesh,"curved fuel tank")
 	_expect(bike.find_children("*","CollisionObject3D",true,false).is_empty(),"art cannot interfere with gameplay collision")
 

@@ -239,7 +239,9 @@ func _build_chassis() -> void:
 	var rim: Material = _chassis_finish(false,.81,.342) if use_sugilite_finish else factory_rim
 	var gunmetal: Material = _chassis_finish(false,.51,.414) if use_sugilite_finish else dial_housing
 	var rubber := _paint("#222629",.02,.89)
-	var tread := _paint("#30383b",.02,.79)
+	var tread := _paint("#222629",.02,.89)
+	var wheel_zinc := _paint("#a4b0b2",.88,.32)
+	var wheel_carbon := _paint("#20262a",.25,.52)
 	var hide := _paint("#242b31",.01,.86)
 	var stitch := _paint("#697677",.02,.90)
 	var flightcloth := _paint("#303e3d",.03,.89)
@@ -252,11 +254,11 @@ func _build_chassis() -> void:
 	var saddle := _paint("#674734",.01,.77)
 	_build_bobber_body(lacquer,lacquer_dark,saddle,smoked_steel,gunmetal,rim,anodized,
 		rubber,stitch,glow,exterior_trim)
-	_rear_rim=_wheel(_assembly,"RearWheel",REAR_VISUAL_AXLE,.334,.253,rubber,tread,rim,anodized)
+	_rear_rim=_wheel(_assembly,"RearWheel",REAR_VISUAL_AXLE,.334,.253,rubber,tread,wheel_carbon,wheel_zinc)
 	var front := FRONT_VISUAL_AXLE
 	_fork = _joint(_assembly,"SteerableFront",Vector3(0,1.06,-.90))
 	var axle := front-_fork.position
-	_front_rim=_wheel(_fork,"FrontWheel",axle,.333,.204,rubber,tread,rim,anodized)
+	_front_rim=_wheel(_fork,"FrontWheel",axle,.333,.204,rubber,tread,wheel_carbon,wheel_zinc)
 	for side: float in [-1,1]:
 		var up := Vector3(side*.168,.103,.026)
 		var low := axle+Vector3(side*.150,0,0)
@@ -1059,13 +1061,13 @@ func _pose_sleeve(node: Node3D, a: Vector3, b: Vector3) -> void:
 	var direction := b-a
 	node.basis = Basis(Quaternion(Vector3.UP,direction.normalized())).scaled_local(Vector3(1,direction.length(),1))
 
-func _wheel(parent: Node3D,label: String,at: Vector3,radius: float,width: float,tire: Material,blocks: Material,metal: Material,hub: Material) -> Node3D:
+func _wheel(parent: Node3D,label: String,at: Vector3,radius: float,width: float,tire: Material,_blocks: Material,metal: Material,hub: Material) -> Node3D:
 	var pivot := _joint(parent,label,at)
 	var rubber := TorusMesh.new()
 	rubber.inner_radius=radius-width*.59
 	rubber.outer_radius=radius
-	rubber.rings=28
-	rubber.ring_segments=12
+	rubber.rings=48
+	rubber.ring_segments=16
 	var tread := _part(pivot,"RubberTire",rubber,tire,Vector3.ZERO)
 	tread.rotation.z=PI*.5
 	tread.scale.y=width/(rubber.outer_radius-rubber.inner_radius)
@@ -1084,25 +1086,9 @@ func _wheel(parent: Node3D,label: String,at: Vector3,radius: float,width: float,
 		var at_hub := Vector3(0,sin(a+.31)*.049,cos(a+.31)*.049)
 		var fork_at := at_hub.lerp(at_edge,.60)
 		var partner := Vector3(0,sin(a+.17)*radius*.74,cos(a+.17)*radius*.74)
-		_rod(pivot,"CastSpoke",at_hub,at_edge,.029,.017,metal)
-		_rod(pivot,"CastSpokeFork",fork_at,partner,.018,.013,metal)
-	# Radial tread blocks are one multimesh draw instead of dozens of nodes.
-	var mesh := BoxMesh.new()
-	mesh.size=Vector3(width*.73,.013,.044)
-	mesh.material=blocks
-	var tread_blocks := MultiMesh.new()
-	tread_blocks.transform_format=MultiMesh.TRANSFORM_3D
-	tread_blocks.mesh=mesh
-	tread_blocks.instance_count=22
-	for i in 22:
-		var a := TAU*float(i)/22.0
-		var basis := Basis(Vector3.RIGHT,a)*Basis(Vector3.UP,(1.0 if i%2==0 else -1.0)*.34)
-		tread_blocks.set_instance_transform(i,Transform3D(basis,Vector3(0,cos(a),sin(a))*(radius-.002)))
-	var pattern := MultiMeshInstance3D.new()
-	pattern.name="TrailTread"
-	pattern.multimesh=tread_blocks
-	pattern.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	pivot.add_child(pattern)
+		_rod(pivot,"CastSpoke",at_hub,at_edge,.029,.017,hub)
+		_rod(pivot,"CastSpokeFork",fork_at,partner,.018,.013,hub)
+	# Smooth road tire surface; remove raised trail lugs from the visual wheel.
 	return pivot
 
 func _fender(parent: Node3D,center: Vector3,radius: float,width: float,paint: Material,begin: float,end: float,edge_drop: float) -> void:

@@ -185,6 +185,7 @@ func build() -> void:
 			_fill_light(axis*at,Color("#d1e5f3"),.76,11.0)
 		var title := _cloth_label(WING_LABELS[wing],axis*(HALF_WIDTH+.10)+Vector3.UP*3.98,Color("#cee4e7"),.009,14.)
 		title.rotation.y = atan2(-axis.x,-axis.z)
+		SignFit.fit(title,Vector2(HALF_WIDTH*1.75,.49))
 	_fill_light(Vector3.ZERO,Color("#fff0d7"),1.24,13.0)
 	var shelves: Array[Vector3] = []
 	var tops: Array[Vector3] = []
@@ -221,10 +222,13 @@ func build() -> void:
 		var specimen_mesh := _distant.get_item_mesh(id)
 		# Cloth dimensions changed after the shipped preview library was made.
 		# Use the current geometry for both the distant and detailed view.
-		if row.source==&"cloth":
-			var cloth_preview := PreviewBake.build(_factory,self,row)
-			if cloth_preview!=null:
-				specimen_mesh=cloth_preview
+		if row.source in [&"cloth",&"commander",&"remnant",&"bike"]:
+			# These models have changed since the shipped static library.
+			# Refresh the geometry and authored bounds together, so the
+			# live representation never jumps scale when it streams in.
+			var refreshed := PreviewBake.build(_factory,self,row)
+			if refreshed!=null:
+				specimen_mesh=refreshed
 		if row.source==&"fauna" and int(row.variant)>=Gallery.FaunaSpecies.FIRST:
 			specimen_mesh=PreviewBake.refresh_fauna_palette(specimen_mesh,int(row.variant))
 		if String(row.id) == "field_suit":
@@ -260,8 +264,11 @@ func build() -> void:
 			var anchor := base+Vector3.UP*label_y+normal*.12
 			var label := _cloth_label(title,anchor,CASE_COLORS[group],.007,10.0)
 			label.rotation.y = atan2(normal.x,normal.z)
+			var caption_width := (pad.z if absf(axis.x)>.5 else pad.x)-.22
+			SignFit.fit(label,Vector2(caption_width,.19))
 			var size_label := _cloth_label(size_text,anchor-Vector3.UP*.16,Color("#ccdbe3"),.0045,7.0)
 			size_label.rotation.y = label.rotation.y
+			SignFit.fit(size_label,Vector2(caption_width,.125))
 		var mount := Node3D.new()
 		mount.name = "DisplayTurntable%d"%id
 		add_child(mount)
