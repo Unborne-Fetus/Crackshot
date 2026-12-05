@@ -335,27 +335,37 @@ func extra_display_mesh(kind: int) -> ArrayMesh:
 	result.set_meta(&"source_visual_size",bounds.size*ratio)
 	return result
 
-# Use the resident plant palette in a lower-cost fill silhouette. Three
-# Three radial leaves have a closed, thin cross-section rather than folded cards.
-# At most twenty-four triangles per extra clump in every ecological province.
+# Supplemental clumps retain three closed leaves and 24 triangles. Each
+# province has its own reach, height, shoulder, and curved cross-section.
+const COVER_REACH := [.37,.31,.19,.40,.46,.18]
+const COVER_HEIGHT := [.55,.65,.73,.40,.29,.64]
+const COVER_WIDTH := [.052,.14,.052,.115,.17,.09]
+const COVER_SHOULDER := [.38,.66,.48,.65,.48,.72]
+const COVER_RIDGE := [.040,.105,.045,.070,.105,.095]
+const COVER_DEPTH := [.012,.020,.015,.023,.050,.025]
 func field_cover(kind: int, material: Material) -> Mesh:
 	var mesh := SurfaceTool.new()
 	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in 3:
-		var d := _radial(i,3,.17*kind)
+		var d := _radial(i,3,.17*kind+.11*sin(float(i+kind)))
 		var side := d.cross(Vector3.UP)
 		var root := d*.03
-		var reach := float([.37,.31,.19,.40,.46,.18][kind])
-		var tip := root+d*(reach+.06*i)+Vector3.UP*(.42+.11*((i+kind)%3))
-		var half_width := float([.07,.14,.072,.13,.15,.086][kind])
-		var stem := root.lerp(tip,.56)
-		var ridge := stem+Vector3.UP*.095
+		var reach := float(COVER_REACH[kind])*(.84+.13*float(i))
+		var height := float(COVER_HEIGHT[kind])*(.84+.12*float((i+kind)%3))
+		var tip := root+d*reach+Vector3.UP*height+side*.028*sin(float(i)*2.4+kind)
+		var half_width := float(COVER_WIDTH[kind])*(.89+.11*float(i))
+		var stem := root.lerp(tip,float(COVER_SHOULDER[kind]))
+		# Keep the raised ridge perpendicular to the leaf axis.
+		var normal := side.cross((tip-root).normalized()).normalized()
+		if normal.y<0.:
+			normal=-normal
+		var ridge := stem+normal*float(COVER_RIDGE[kind])
 		_triangle(mesh,root,stem-side*half_width,ridge,STEM[kind],LEAF[kind],TIP[kind])
 		_triangle(mesh,root,ridge,stem+side*half_width,STEM[kind],TIP[kind],LEAF[kind])
 		_triangle(mesh,ridge,stem-side*half_width,tip,TIP[kind],LEAF[kind],TIP[kind])
 		_triangle(mesh,ridge,tip,stem+side*half_width,TIP[kind],TIP[kind],LEAF[kind])
 		# Close the silhouette with an underside spine and shared edges.
-		var underside := stem-Vector3.UP*.018
+		var underside := stem-normal*float(COVER_DEPTH[kind])
 		var shade: Color = LEAF[kind].darkened(.20)
 		_triangle(mesh,root,underside,stem-side*half_width,STEM[kind],shade,LEAF[kind])
 		_triangle(mesh,root,stem+side*half_width,underside,STEM[kind],LEAF[kind],shade)

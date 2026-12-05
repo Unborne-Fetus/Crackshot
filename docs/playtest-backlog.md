@@ -384,3 +384,7 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 
 - Repair the obsolete web camera regression: check the model museum's intentional 1,000 m clip and material museum's 200 m clip independently, across all four graphics presets. Preserve outdoor horizon budget and restore the selected outdoor clip on exit. No gameplay or camera implementation changes; CI pending.
 - Web v224 failed two training_horizon assertions expecting the old 200 m model museum limit. The v191 increase was explicit in the backlog and remains in the model room. New checks cover both museums and all four settings, rather than removing the assertions. v227 Windows packaging and web material showcase passed; remaining jobs pending.
+
+### Field Test 229 — volumetric ground-cover silhouettes
+
+- Follow-up to `013a988576890fec8dee909e13464d12`. Differentiate six supplemental vegetation clump silhouettes with distinct leaf heights, widths, shoulder positions, thickness and asymmetry. Retain three closed leaves, 24 triangles, existing colors, placement and collision. Extend mesh regression to verify closed edges per leaf and unique silhouette bounds. Visual and CI verification pending.

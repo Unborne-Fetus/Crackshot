@@ -41,6 +41,7 @@ func _run() -> void:
 	var collision_vertices := 0
 	var shapes := {}
 	var art_failed := FLORA.LARGE_NAMES.size()+FLORA.GROUND_NAMES.size()!=24
+	var cover_profiles := {}
 	for biome in 6:
 		var cover: Mesh = world._field_cover_meshes[biome]
 		var faces: PackedVector3Array = cover.get_faces()
@@ -49,11 +50,27 @@ func _run() -> void:
 			signed_volume+=faces[j].dot(faces[j+1].cross(faces[j+2]))/6.0
 		if faces.size()!=24*3 or absf(signed_volume)<.0001 or not cover.get_aabb().has_volume():
 			art_failed=true
+		# Each leaf is an independent closed eight-triangle solid.
+		if faces.size()==72:
+			for leaf in 3:
+				var edges := {}
+				for j in range(leaf*24,(leaf+1)*24,3):
+					for k in 3:
+						var ak := str(faces[j+k])
+						var bk := str(faces[j+(k+1)%3])
+						var key := ak+"|"+bk if ak<bk else bk+"|"+ak
+						edges[key]=int(edges.get(key,0))+1
+				if edges.size()!=12 or edges.values().any(func(n): return n!=2):
+					art_failed=true
+		var bounds := cover.get_aabb().size
+		cover_profiles[Vector2i(roundi(bounds.y*100.),roundi(maxf(bounds.x,bounds.z)*100.))]=true
 		var warm: Color = FLORA.ground_tint(biome,.10)
 		var cool: Color = FLORA.ground_tint(biome,.52)
 		var fresh: Color = FLORA.ground_tint(biome,.99)
 		if warm.is_equal_approx(cool) or cool.is_equal_approx(fresh):
 			art_failed=true
+	if cover_profiles.size()!=6:
+		art_failed=true
 	for kind in range(FLORA.ORIGINAL_GROUND_COUNT,FLORA.GROUND_NAMES.size()):
 		var mesh: Mesh = world._undergrowth_mesh[kind]
 		var vertices: PackedVector3Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
