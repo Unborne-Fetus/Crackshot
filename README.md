@@ -4,6 +4,14 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 149 (v0.149.0)
+
+- Integrated the approved Bronze Marshal character model and initial lower-body animation and gallery support.
+- Turned Workshop display mounts inward and added a pickup cue and on-demand eligible specimen detail.
+- Added a visible elevator door seam and prevented mounting while on the lift.
+- Increased slide deceleration on flat terrain.
+- Full Marshal animation and specimen rebake validation and further report fixes remain in progress.
+
 ## Field Test 148 (v0.148.0)
 
 - Centered first-person gear while keeping aim and camera behavior unchanged.
