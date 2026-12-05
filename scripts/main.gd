@@ -1514,7 +1514,7 @@ func _process(delta: float) -> void:
 		quarters.tick_pod_door(delta)
 		var describing: bool = is_instance_valid(_playtest_marker_editor) and _playtest_marker_editor.visible
 		var mirror_quality: int = int(_graphics[&"mirrors"])
-		quarters.tick_display_mirror(delta,player.camera.global_position,playing and (capture_confirmed or describing) and current_range==ARENA.RangeId.ATRIUM and not is_instance_valid(_surface_workshop) and mirror_quality!=0,mirror_quality,int(_graphics[&"edge_smoothing"])==1)
+		quarters.tick_display_mirror(delta,player.camera.global_position,playing and (capture_confirmed or describing) and current_range==ARENA.RangeId.ATRIUM and not is_instance_valid(_surface_workshop) and mirror_quality!=0,describing,mirror_quality,int(_graphics[&"edge_smoothing"])==1)
 	if _bunk_rest_elapsed>=0.0:
 		_tick_bunk_rest(delta)
 		return

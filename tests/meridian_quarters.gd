@@ -92,6 +92,13 @@ func _run() -> void:
 	check(wall_mirrors._view.size==wall_mirrors._capture_size(),"High quality resizes the shared capture without adding a viewport")
 	rooms.tick_display_mirror(.1,observer,true,true,2)
 	check(wall_mirrors._active==0,"writing a report retains the visible wall mirror")
+	check(wall_mirrors._quality==2 and not wall_mirrors._edge_smoothing,"report mode retains requested high reflection quality")
+	var report_view: SubViewport = wall_mirrors._view
+	rooms.tick_display_mirror(.1,observer,true,true,1,true)
+	check(wall_mirrors._active==0 and wall_mirrors._quality==1 and wall_mirrors._edge_smoothing,"report mode honors independent edge smoothing")
+	check(wall_mirrors._view==report_view,"report quality changes reuse the existing reflection target")
+	rooms.tick_display_mirror(.1,observer,false,true,0)
+	check(wall_mirrors._active==-1 and report_view.render_target_update_mode==SubViewport.UPDATE_DISABLED,"report mode respects reflections disabled")
 	wall_mirrors.tick(.1,observer,false)
 	check(wall_mirrors._active==-1 and wall_mirrors._view.render_target_update_mode==SubViewport.UPDATE_DISABLED,"mirror setting Off releases capture work")
 	var display_white: Color = rooms._display_light.emission

@@ -497,3 +497,8 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 
 - Follow-up to `113229a519298157f6489406fa512e1c`. Increase eligible southern meadow planting density using a separate 1.50 m grid (previously 2.35 m), with slightly narrower plants to retain individual silhouettes. Preserve original meadow sampling and its priority within the shared 920-instance per-tile cap. Keep all terrain, route, water and site exclusions. Require measured improvement over v253's 197 southern plants. Runtime validation pending.
 - v253 test measured 197 southern and 1,429 original placements, all five species. Packaging and shader checks succeeded; native/publication pending at review.
+
+### Field Test 255 — reflection interface compatibility
+
+- Restore the established display-reflection call signature, preserving the report-mode flag as an accepted argument without suppressing nearby exhibit mirrors. Align the main caller and existing quarters regression, explicitly checking report-mode quality, edge smoothing, viewport reuse and Off behavior. No changes to reflection budgets or scene geometry. Runtime validation pending.
+- v254 Windows packaging, shaders, native validation and publication succeeded. Meadow count 489 southern and 1,429 original plants; report `113229a519298157f6489406fa512e1c` marked implemented. Older web run still pending at review.

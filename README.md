@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 255 (v0.255.0)
+
+- Restore the established display-reflection call signature, preserving the report-mode flag as an accepted argument without suppressing nearby exhibit mirrors. Align the main caller and existing quarters regression, explicitly checking report-mode quality, edge smoothing, viewport reuse and Off behavior. No changes to reflection budgets or scene geometry. Runtime validation pending.
+
 ## Field Test 254 (v0.254.0)
 
 - Increase eligible southern meadow planting density using a separate 1.50 m grid (previously 2.35 m), with slightly narrower plants to retain individual silhouettes. Preserve original meadow sampling and its priority within the shared 920-instance per-tile cap. Keep all terrain, route, water and site exclusions. Require measured improvement over v253's 197 southern plants. Runtime validation pending.
