@@ -13,6 +13,9 @@ var _notice: Label
 var _prev: Button
 var _next: Button
 var _retry: Button
+var _drain: Button
+var _status: Label
+var _status_clock := 0.0
 
 func setup(stream: Node) -> void:
 	_stream = stream
@@ -76,7 +79,33 @@ func setup(stream: Node) -> void:
 	_button(buttons,"Back","QueuedClipsBack",func(): closed.emit())
 	_button(buttons,"Refresh","QueuedClipsRefresh",refresh)
 	_retry = _button(buttons,"Retry selected clip","RetrySelectedClip",_retry_selected)
+	_drain = _button(rows,"Drain backlog (pause recording)","DrainPlaytestBacklog",_toggle_drain)
+	_status = Label.new()
+	_status.name = "QueueDeliveryStatus"
+	_status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	_status.custom_minimum_size.y=50
+	rows.add_child(_status)
+	offset_top=-290
+	offset_bottom=290
 	hide()
+
+func _process(delta: float) -> void:
+	if not visible or not is_instance_valid(_stream):
+		return
+	_status_clock+=delta
+	if _status_clock>=.5:
+		_status_clock=0.0
+		_update_delivery()
+
+func _update_delivery() -> void:
+	_status.text=_stream.delivery_details()
+	_drain.disabled=not _stream.enabled or _stream._endpoint.is_empty()
+	_drain.text="Resume recording" if _stream.is_draining() else "Drain backlog (pause recording)"
+
+func _toggle_drain() -> void:
+	_notice.text=_stream.set_drain_only(not _stream.is_draining())
+	refresh()
+	_update_delivery()
 
 func _button(row: Container, label: String, id: String, action: Callable) -> Button:
 	var button := Button.new()
@@ -107,6 +136,7 @@ func refresh() -> void:
 			_reports.select(ordinal-1)
 	_reports.disabled = _reports.item_count==0
 	_select(_reports.selected)
+	_update_delivery()
 
 func _selected_file() -> String:
 	if _reports.selected<0 or _reports.selected>=_reports.item_count:

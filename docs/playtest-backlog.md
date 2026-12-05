@@ -50,3 +50,7 @@ Next audit: finish the remaining v138 notes, then v139 onward in chronological o
 - v146 cleaning towel exhibit, brush/cloth motion and disconnected-looking grip are addressed in 157. Cloth is a damped cosmetic contact simulation, not a general collision cloth solver. v145 repeated sharp mirror reflections addressed with an enhanced desktop filter; actual perceived smoothness remains unverified.
 - v147 requests reviewed: larger patch batches, central ladder, 30 additional infrastructure models, doubled flora, individual enemy/fauna animations, binocular-only Workshop presentation, museum layout, more 3D floor materials. Retain incomplete requests; 153–155 are partial progress on model variety, not fulfillment of the larger requested counts.
 - Windows 156 published. Web 155 failed two legacy first-person assertions (mesh count and gait lift on hidden bones); 157 adds actual imported-rig checks and speed-linked animation timing. Web 156 was still running when checked. No 157 runtime success claimed.
+
+### Field Test 158 — urgent delivery reliability
+
+Inbox synthetic receipt, duplicate, permissions and readback verification passed. User reports local backlog; local PC unavailable for inspecting actual HTTP errors. Added drain-only mode, individual receipt retry and live diagnostics without deleting or rerouting existing clips. Actual local recovery remains unverified. Resume oldest-first v147 audit after delivery issue.

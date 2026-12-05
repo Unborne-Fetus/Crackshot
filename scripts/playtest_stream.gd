@@ -14,6 +14,8 @@ const RESPONSE_LIMIT := 4096
 const LOCAL_RECHECK_MS := 30000
 const REJECT_RECHECK_MS := 120000
 const REJECT_STREAK_LIMIT := 4
+const SEND_INTERVAL_MS := 1000
+const FILE_RECEIPT_RECHECK_MS := 120000
 const SPOOL := "user://playtest_stream"
 
 enum QueueBlock { NONE, FILE_LIMIT, BYTE_LIMIT, LOCAL_WRITE, CHUNK_LIMIT }
@@ -54,14 +56,22 @@ var _marker_draft := false
 var _pending_marker_ms := -1
 var _pending_frame: Dictionary = {}
 var _queue_clear_plan: Dictionary = {}
+var _drain_only := false
+var _last_transport_result := -1
+var _last_http_code := 0
+var _accepted_this_session := 0
+var _next_send := 0
+var _receipt_retry_at: Dictionary = {}
 
 func _ready() -> void:
+	# Delivery must continue while the player is in menus or a paused scene.
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	_request = HTTPRequest.new()
 	_request.use_threads = not OS.has_feature("web")
 	_request.accept_gzip = false
 	_request.body_size_limit = RESPONSE_LIMIT
 	_request.max_redirects = 0
-	_request.timeout = 15.0
+	_request.timeout = 30.0
 	add_child(_request)
 	_request.request_completed.connect(_finish_request)
 
@@ -120,6 +130,12 @@ func configure(value: bool, endpoint: String, token: String) -> bool:
 	_scope = (endpoint+"|"+token).sha256_text().left(16) if value and not endpoint.is_empty() else "local"
 	_local_retry_at.clear()
 	_server_retry_at.clear()
+	_receipt_retry_at.clear()
+	_drain_only = false
+	_last_transport_result = -1
+	_last_http_code = 0
+	_accepted_this_session = 0
+	_next_send = 0
 	_last_rejected_status = 0
 	_server_reject_streak = 0
 	_server_status = 0
@@ -138,7 +154,7 @@ func configure(value: bool, endpoint: String, token: String) -> bool:
 	return true
 
 func _begin_recording(ms: int) -> bool:
-	if not enabled or not _held.is_empty():
+	if not enabled or _drain_only or not _held.is_empty():
 		return false
 	if _start<0:
 		if ms<_next_capacity_probe:
@@ -431,6 +447,36 @@ static func _preview_jpeg_size_ok(bytes: PackedByteArray) -> bool:
 		pos += n
 	return false
 
+# Stop making NEW clips while retaining the existing opt-in and exact
+# destination. No file is transferred to a different scope or erased.
+func is_draining() -> bool:
+	return _drain_only
+
+func set_drain_only(value: bool) -> String:
+	if not enabled or _endpoint.is_empty() or _token.is_empty():
+		return "Pair the original inbox before draining its clips."
+	if not _queue_clear_plan.is_empty() or _marker_draft or _pending_marker_ms>=0:
+		return "Finish the current note or queue operation first."
+	if value:
+		inactive()
+	_drain_only=value
+	_next_scan=0
+	if value:
+		return "Sending existing clips only. Recording paused; all unconfirmed files kept."
+	return "Recording resumed. Existing clips will continue sending."
+
+func delivery_details() -> String:
+	var summary := status_text()
+	if _accepted_this_session>0:
+		summary += "\n%d verified and removed this session." % _accepted_this_session
+	if _last_http_code>0:
+		summary += " Last HTTP %d." % _last_http_code
+	elif _last_transport_result>=0 and _last_transport_result!=HTTPRequest.RESULT_SUCCESS:
+		summary += " Transport result %d." % _last_transport_result
+	if _queued_total>_queued_for_pair:
+		summary += "\nOther pairings are never sent to this inbox."
+	return summary
+
 func can_retry_report(name: String) -> bool:
 	return enabled and not _endpoint.is_empty() and not _token.is_empty() and _preview_owned(name)
 
@@ -520,7 +566,7 @@ func _oldest(names: Array[String], ready_at := -1) -> String:
 	var oldest := ""
 	var oldest_at := 0
 	for name in names:
-		if ready_at>=0 and maxi(int(_local_retry_at.get(name,0)),int(_server_retry_at.get(name,0)))>ready_at:
+		if ready_at>=0 and maxi(maxi(int(_local_retry_at.get(name,0)),int(_server_retry_at.get(name,0))),int(_receipt_retry_at.get(name,0)))>ready_at:
 			continue
 		var modified := FileAccess.get_modified_time(spool_directory.path_join(name))
 		if oldest.is_empty() or modified<oldest_at or (modified==oldest_at and name<oldest):
@@ -604,20 +650,21 @@ func _process(_delta: float) -> void:
 		if not _blocked:
 			names.append(staging_name)
 	var queue := _count_queue(names)
-	if not _local_retry_at.is_empty() or not _server_retry_at.is_empty():
+	if not _local_retry_at.is_empty() or not _server_retry_at.is_empty() or not _receipt_retry_at.is_empty():
 		var present: Dictionary = {}
 		for name in queue:
 			present[name] = true
-		for retry_map: Dictionary in [_local_retry_at,_server_retry_at]:
+		for retry_map: Dictionary in [_local_retry_at,_server_retry_at,_receipt_retry_at]:
 			for key in retry_map.keys():
 				if not present.has(key) or int(retry_map[key])<=now:
 					retry_map.erase(key)
-	if _endpoint.is_empty() or not is_instance_valid(_request) or not _inflight_path.is_empty() or now<_retry_after:
+	if _endpoint.is_empty() or not is_instance_valid(_request) or not _inflight_path.is_empty() or now<_retry_after or now<_next_send:
 		return
 	if not queue.is_empty():
 		var ready := _oldest(queue,now)
 		if not ready.is_empty():
 			_upload(ready)
+			_next_send = now+SEND_INTERVAL_MS
 
 func _upload(name: String) -> void:
 	if not enabled or _endpoint.is_empty() or not _preview_owned(name):
@@ -641,6 +688,7 @@ func _upload(name: String) -> void:
 		return
 	_local_retry_at.erase(name)
 	_server_retry_at.erase(name)
+	_receipt_retry_at.erase(name)
 	_inflight_path = path
 	_inflight_id = id
 	_inflight_digest = digest
@@ -663,9 +711,11 @@ static func valid_receipt(code: int, body: PackedByteArray, id: String, digest: 
 	var receipt: Variant = JSON.parse_string(body.get_string_from_utf8())
 	return receipt is Dictionary and receipt.get("id","")==id and receipt.get("sha256","")==digest
 
-func _finish_request(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+func _finish_request(result: int, code: int, headers: PackedStringArray, body: PackedByteArray) -> void:
 	if _inflight_path.is_empty():
 		return
+	_last_transport_result = result
+	_last_http_code = code
 	var path := _inflight_path
 	var name := path.get_file()
 	var dir := DirAccess.open(spool_directory)
@@ -673,6 +723,8 @@ func _finish_request(result: int, code: int, _headers: PackedStringArray, body: 
 	var unmodified := received and dir!=null and not dir.is_link(name) and path==spool_directory.path_join(name) and _owned(name) and name.begins_with("chunk-"+_scope+"-") and FileAccess.get_sha256(path)==_inflight_digest
 	_forget_request()
 	if unmodified and DirAccess.remove_absolute(path)==OK:
+		_accepted_this_session += 1
+		_receipt_retry_at.erase(name)
 		_retry_delay = 2000
 		_retry_after = 0
 		_delivery_wait = DeliveryWait.NONE
@@ -703,7 +755,28 @@ func _finish_request(result: int, code: int, _headers: PackedStringArray, body: 
 		elif code>=300:
 			_server_status = code
 			reason = DeliveryWait.SERVER_BUSY
+	# One unconfirmed or locally locked file must not block the entire
+	# destination. Keep its bytes; only a matching digest can clear it.
+	if reason in [DeliveryWait.RECEIPT,DeliveryWait.LOCAL_KEEP] and enabled and _owned(name) and name.begins_with("chunk-"+_scope+"-"):
+		_receipt_retry_at[name] = Time.get_ticks_msec()+FILE_RECEIPT_RECHECK_MS
+		_delivery_wait=reason
+		# Small shared pause also preserves existing status semantics.
+		_retry_after=Time.get_ticks_msec()+2000
+		return
 	_backoff(reason)
+	if reason==DeliveryWait.SERVER_BUSY:
+		# The inbox can request a longer cooldown. Never shorten it.
+		_retry_after=maxi(_retry_after,Time.get_ticks_msec()+_retry_after_header_ms(headers))
+
+static func _retry_after_header_ms(headers: PackedStringArray) -> int:
+	for header in headers:
+		var colon := header.find(":")
+		if colon<0 or header.left(colon).strip_edges().to_lower()!="retry-after":
+			continue
+		var value := header.substr(colon+1).strip_edges()
+		if value.is_valid_int():
+			return maxi(0,int(value))*1000
+	return 0
 
 func _forget_request() -> void:
 	_inflight_path = ""
@@ -736,8 +809,12 @@ func _delivery_status() -> String:
 		return "Inbox rejected clips (last HTTP %d). Files kept; will retry." % _last_rejected_status
 	if not _local_retry_at.is_empty():
 		return "Retrying unreadable clips later; files kept."
+	if not _receipt_retry_at.is_empty():
+		return "Some clips lack a verified receipt or could not be removed; retrying later."
 	if _queued_for_pair>0:
 		return "Queued reports will send to this inbox."
+	if _drain_only:
+		return "Paired queue drained. Recording paused; resume when ready."
 	return ""
 
 func status_text() -> String:
@@ -763,6 +840,8 @@ No queued files match this pairing. Files kept."
 	if _endpoint.is_empty():
 		return "Recording locally; no inbox paired (%d queued)." % _queued_total
 	var delivery := _delivery_status()
+	if _drain_only:
+		delivery = "Drain mode: no new recordings.\n"+delivery
 	if not delivery.is_empty():
 		return _queue_summary()+".
 "+delivery

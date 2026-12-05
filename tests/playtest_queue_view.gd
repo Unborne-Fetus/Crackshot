@@ -63,6 +63,12 @@ func _run() -> void:
 	gui.setup(s)
 	gui.open()
 	var retry := gui.find_child("RetrySelectedClip",true,false) as Button
+	var drain := gui.find_child("DrainPlaytestBacklog",true,false) as Button
+	check(drain!=null and not drain.disabled,"queue has an explicit drain-only mode")
+	drain.pressed.emit()
+	check(s.is_draining() and s.attempts.is_empty(),"drain toggle pauses recording without sending outside normal scheduling")
+	drain.pressed.emit()
+	check(not s.is_draining(),"resume is explicit")
 	var next := gui.find_child("NextImage",true,false) as Button
 	var view := gui.find_child("QueuedFrame",true,false) as TextureRect
 	check(gui.visible and not retry.disabled and not next.disabled and view.texture!=null and s.attempts.is_empty(),

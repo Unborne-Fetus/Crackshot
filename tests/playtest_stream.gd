@@ -227,6 +227,7 @@ func verify_local_head_does_not_block(base: String) -> void:
 	check(recorder.request_ids.is_empty() and recorder._retry_after==0 and recorder.status_text().contains("files kept"),
 		"a broken oldest chunk is held locally with a file-specific retry, not a queue-wide wait")
 	recorder._next_scan=0
+	recorder._next_send=0
 	recorder._process(0.0)
 	check(recorder.request_ids==[good_id] and recorder._inflight_path==good,
 		"the next intact, same-pair report begins sending on the next tick")
@@ -239,6 +240,7 @@ func verify_local_head_does_not_block(base: String) -> void:
 	f.close()
 	recorder._local_retry_at[bad.get_file()]=0
 	recorder._next_scan=0
+	recorder._next_send=0
 	recorder._process(0.0)
 	check(recorder.request_ids==[good_id,bad_id], "an intact replacement becomes eligible after its retry")
 	recorder.configure(false,"","")
@@ -264,6 +266,7 @@ func verify_server_reject_does_not_block(base: String) -> void:
 		f.close()
 	for i in Stream.REJECT_STREAK_LIMIT:
 		recorder._next_scan=0
+		recorder._next_send=0
 		recorder._process(0.0)
 		check(recorder._inflight_path==paths[i],"one rejected server response doesn't poison the next intact queued clip")
 		var digest := FileAccess.get_sha256(paths[i])
@@ -272,10 +275,12 @@ func verify_server_reject_does_not_block(base: String) -> void:
 			"real HTTP 400 is shown as rejection, not missing network, and keeps bytes")
 	check(recorder._retry_after>Time.get_ticks_msec(),"too many consecutive rejects impose a bounded pause")
 	recorder._next_scan=0
+	recorder._next_send=0
 	recorder._process(0.0)
 	check(recorder.request_ids.size()==Stream.REJECT_STREAK_LIMIT,"rejection burst protection prevents immediate next sends")
 	recorder._retry_after=0
 	recorder._next_scan=0
+	recorder._next_send=0
 	recorder._process(0.0)
 	check(recorder._inflight_path==paths[-1],"valid same-pair uploads proceed after the burst pause even if older clips wait")
 	var digest := FileAccess.get_sha256(paths[-1])
@@ -288,6 +293,51 @@ func verify_server_reject_does_not_block(base: String) -> void:
 		if FileAccess.file_exists(path):
 			DirAccess.remove_absolute(path)
 	DirAccess.remove_absolute(recorder.spool_directory)
+
+func verify_drain_and_receipt_isolation(base: String,rider: Player) -> void:
+	var recorder := StubTransport.new()
+	recorder.spool_directory=base+"-drain"
+	root.add_child(recorder)
+	recorder.set_process(false)
+	recorder.configure(true,ENDPOINT,TOKEN)
+	recorder.tick(rider,"world",1000,60,null)
+	recorder.inactive()
+	recorder.tick(rider,"world",2000,60,null)
+	recorder.inactive()
+	var names := recorder._queued()
+	check(names.size()==2,"drain fixture has two clips")
+	recorder.set_drain_only(true)
+	recorder.tick(rider,"world",3000,60,null)
+	check(recorder.is_draining() and recorder._start<0 and recorder._queued().size()==2,"drain pauses new recording without clearing paired clips")
+	var first := names[0]
+	var second := names[1]
+	var first_path := recorder.spool_directory.path_join(first)
+	var second_path := recorder.spool_directory.path_join(second)
+	recorder._upload(first)
+	var id := first.trim_suffix(".json").get_slice("-",2)
+	receipt(recorder,first_path,id,FileAccess.get_sha256(first_path),true,202,"0".repeat(64))
+	check(FileAccess.file_exists(first_path) and recorder._receipt_retry_at.has(first),"unconfirmed clip stays intact and is individually deferred")
+	recorder._retry_after=0
+	recorder._next_scan=0
+	recorder._next_send=0
+	recorder._process(0)
+	check(recorder._inflight_path==second_path,"next clip can send despite missing receipt for older clip")
+	var second_id := second.trim_suffix(".json").get_slice("-",2)
+	var digest := FileAccess.get_sha256(second_path)
+	recorder._finish_request(HTTPRequest.RESULT_SUCCESS,429,PackedStringArray(["Retry-After: 75"]),PackedByteArray())
+	check(recorder._retry_after-Time.get_ticks_msec()>=74000 and FileAccess.file_exists(second_path),"server cooldown honored, clip kept")
+	recorder._retry_after=0
+	receipt(recorder,second_path,second_id,digest,true,201,digest)
+	check(not FileAccess.file_exists(second_path) and FileAccess.file_exists(first_path) and recorder._accepted_this_session==1,"verified receipt clears only the confirmed clip")
+	recorder.set_drain_only(false)
+	recorder.tick(rider,"world",4000,60,null)
+	check(recorder._start==4000,"explicit resume restarts recording")
+	recorder.inactive()
+	recorder.configure(false,"","")
+	for name in recorder._queued(true):
+		DirAccess.remove_absolute(recorder.spool_directory.path_join(name))
+	DirAccess.remove_absolute(recorder.spool_directory)
+	recorder.free()
 
 func verify_storage_status(base: String, rider: Player) -> void:
 	var status_only := Stream.new()
@@ -455,6 +505,7 @@ func _run() -> void:
 	verify_storage_status(recorder.spool_directory,rider)
 	verify_local_head_does_not_block(recorder.spool_directory)
 	verify_server_reject_does_not_block(recorder.spool_directory)
+	verify_drain_and_receipt_isolation(recorder.spool_directory,rider)
 	check(recorder.configure(false,"","") and not recorder.enabled and recorder._queued(true).size()==Stream.MAX_SPOOL_FILES,"consent withdrawal always disables recorder without dropping unsent chunks")
 	for chunk in recorder._queued(true):
 		DirAccess.remove_absolute(recorder.spool_directory.path_join(chunk))

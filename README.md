@@ -4,6 +4,13 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 158 (v0.158.0)
+
+- Added Drain Backlog mode in View Queued Clips: pause new recording, keep the existing pairing active, deliver pending files through the verified receipt path, and explicitly resume recording.
+- Individually defer unconfirmed or locally locked clips so other queued clips can advance. Continue uploads while menus are paused, allow a longer request timeout, and respect numeric server Retry-After cooldowns.
+- Show live queue delivery details including confirmed count and last HTTP/transport result, without exposing credentials.
+- Added isolated regression coverage for backlog drain, per-file missing receipts, rate-limit cooldown and safe resume. No existing clips are cleared or transferred across pairings.
+
 ## Field Test 157 (v0.157.0)
 
 - Added a standalone microfiber cleaning towel to the Model Workshop, bringing the gallery to 92 exhibits. The live polisher shares the same folded, stitched geometry.
