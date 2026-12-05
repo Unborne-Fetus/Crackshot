@@ -393,3 +393,7 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 
 - Correct the old south façade regression for the two intentional museum openings introduced in v225. Retain all 48 existing collision probes and explicitly test both new jambs and the overhead lintel around each opening. No geometry or navigation changes; runtime confirmation pending.
 - Web v227 failed exactly eight legacy wall-solid checks at x ±8.00/±9.15 and y 9.70/11.00, inside the documented 2.68 m-wide and 3.18 m-high arches. Preserve all other wall checks and v225 physical walkthrough tests. No report status changed.
+
+### Field Test 231 — wall mirror smoothing and stable selection
+
+- Follow-up to `0c8a1c06436bd2101e161c8fc6304b2e`. Wall mirror presentation: high quality or enabled desktop edge smoothing uses 4× MSAA instead of fixed 2×; Web remains unchanged. Add 1.5 m panel-switch hysteresis with facing/range validity checks. Keep one viewport and existing near/far refresh rates. Add eleven policy assertions to Windows CI. Actual visual performance and runtime confirmation pending.

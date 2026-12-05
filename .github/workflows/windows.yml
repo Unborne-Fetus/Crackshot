@@ -62,6 +62,8 @@ jobs:
           godot --headless --path . --script res://tests/windows_updates.gd 2>&1 | tee build/windows/updater.log
           if grep -E 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' build/windows/*.log; then exit 1; fi
           grep -F 'CRACKSHOT WINDOWS UPDATES PASS' build/windows/updater.log
+          godot --headless --path . --script res://tests/atrium_mirror_policy.gd 2>&1 | tee build/windows/mirror-policy.log
+          grep -F 'CRACKSHOT WALL MIRROR POLICY PASS' build/windows/mirror-policy.log
           godot --headless --main-pack build/windows/Crackshot-Windows-x64.exe --fixed-fps 60 --script "$PWD/tests/field_radio.gd" 2>&1 | tee build/windows/offline-radio.log
           grep -F "CRACKSHOT FIELD RADIO PASS" build/windows/offline-radio.log
           python3 tools/check_windows_delta.py build/windows/Crackshot-Windows-x64.exe 2>&1 | tee build/windows/delta.log

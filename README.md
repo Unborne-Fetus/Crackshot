@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 231 (v0.231.0)
+
+- Wall mirror presentation: high quality or enabled desktop edge smoothing uses 4× MSAA instead of fixed 2×; Web remains unchanged. Add 1.5 m panel-switch hysteresis with facing/range validity checks. Keep one viewport and existing near/far refresh rates. Add eleven policy assertions to Windows CI. Actual visual performance and runtime confirmation pending.
+
 ## Field Test 230 (v0.230.0)
 
 - Correct the old south façade regression for the two intentional museum openings introduced in v225. Retain all 48 existing collision probes and explicitly test both new jambs and the overhead lintel around each opening. No geometry or navigation changes; runtime confirmation pending.

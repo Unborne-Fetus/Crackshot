@@ -7,6 +7,8 @@ const UPDATE_INTERVAL := 1.0/60.0
 const FAR_UPDATE_INTERVAL := 1.0/30.0
 const MAX_RANGE := 42.0
 const NEAR_RANGE := 17.0
+const SWITCH_MARGIN := 1.5
+var _edge_smoothing := false
 var _quality := 1
 var _panels: Array[MeshInstance3D] = []
 var _materials: Array[StandardMaterial3D] = []
@@ -55,7 +57,7 @@ func _setup() -> void:
 	_view.size=_capture_size()
 	_view.render_target_update_mode=SubViewport.UPDATE_DISABLED
 	_view.positional_shadow_atlas_size=0
-	_view.msaa_3d=Viewport.MSAA_2X if not OS.has_feature("web") else Viewport.MSAA_DISABLED
+	_view.msaa_3d=capture_msaa(_quality,_edge_smoothing,OS.has_feature("web"))
 	add_child(_view)
 	_view.world_3d=get_world_3d()
 	_camera=Camera3D.new()
@@ -69,12 +71,19 @@ func _capture_size() -> Vector2i:
 		return Vector2i(640,320)
 	return Vector2i(1536,768) if _quality==2 else Vector2i(1152,576)
 
-func set_quality(value: int) -> void:
-	if value==_quality:
+static func capture_msaa(quality: int,smoothing: bool,browser: bool) -> int:
+	if browser or quality==0:
+		return Viewport.MSAA_DISABLED
+	return Viewport.MSAA_4X if smoothing or quality==2 else Viewport.MSAA_2X
+
+func set_quality(value: int,smoothing: bool=false) -> void:
+	if value==_quality and smoothing==_edge_smoothing:
 		return
 	_quality=value
+	_edge_smoothing=smoothing
 	if is_instance_valid(_view):
 		_view.size=_capture_size()
+		_view.msaa_3d=capture_msaa(_quality,_edge_smoothing,OS.has_feature("web"))
 	_remaining=0.0
 
 func _select(observer: Vector3) -> int:
@@ -88,6 +97,14 @@ func _select(observer: Vector3) -> int:
 		if depth>.12 and distance<nearest:
 			nearest=distance
 			selected=i
+	# Keep the current panel until the alternative is meaningfully closer.
+	# Recheck facing and range so hysteresis never retains an invalid panel.
+	if selected>=0 and _active>=0 and selected!=_active:
+		var current := _panels[_active]
+		var relative := observer-current.global_position
+		if relative.dot(current.global_basis.z)>.12 and relative.length()<MAX_RANGE:
+			if relative.length()<=sqrt(nearest)+SWITCH_MARGIN:
+				return _active
 	return selected
 
 func _deactivate() -> void:
