@@ -512,3 +512,8 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 
 - Optimize coplanar relief bevels and base walls by sharing one verified face normal across each quad's two triangles, allowing exact indexed vertex reuse. Preserve triangle positions, colors, UVs, winding, nonplanar fallback and all 94 relief faces. Regression checks require fewer than v256's 148,790 vertices, unchanged 173,502 indices and correct triangle-normal orientation. Runtime validation pending.
 - v256 material regression measured 148,790 vertices and 173,502 indices across 94 faces. All contacts and four atlas batches passed. The index ceiling remains unchanged; this optimization targets vertex duplication, not triangle count.
+
+### Field Test 258 — wall mirror quality audit
+
+- Extend active wall-mirror regressions to check near/far reflected eye alignment, distance-independent capture dimensions, applied MSAA, nonrecursive frustum, viewport reuse and Off/re-enable behavior. An explicit Off quality now disables capture even if an enabled caller is stale. Keep the existing resolution and update cadence; runtime validation pending.
+- Follow-up to `0e2957ffc9929ea35e83ae0d9ba4d0d9` (quality on approach). The prior implementation already keeps resolution independent of distance; add direct regression coverage rather than claim visual improvements. v257 Windows release passed. Web full build pending at review.

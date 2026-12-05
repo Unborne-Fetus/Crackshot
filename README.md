@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 258 (v0.258.0)
+
+- Extend active wall-mirror regressions to check near/far reflected eye alignment, distance-independent capture dimensions, applied MSAA, nonrecursive frustum, viewport reuse and Off/re-enable behavior. An explicit Off quality now disables capture even if an enabled caller is stale. Keep the existing resolution and update cadence; runtime validation pending.
+
 ## Field Test 257 (v0.257.0)
 
 - Optimize coplanar relief bevels and base walls by sharing one verified face normal across each quad's two triangles, allowing exact indexed vertex reuse. Preserve triangle positions, colors, UVs, winding, nonplanar fallback and all 94 relief faces. Regression checks require fewer than v256's 148,790 vertices, unchanged 173,502 indices and correct triangle-normal orientation. Runtime validation pending.

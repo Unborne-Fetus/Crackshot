@@ -34,7 +34,32 @@ func _run() -> void:
 	var view := mirrors._view
 	mirrors.tick(.05,Vector3(20,11,-11),true)
 	check(mirrors._active==0 and mirrors._view==view,"stationary observation retains the single capture target")
-	mirrors.tick(.05,Vector3(20,11,-11),false)
+	# Exercise distance and quality changes on the actual capture,
+	# rather than checking only the static quality lookup.
+	var panel: MeshInstance3D = mirrors._panels[0]
+	var normal := panel.global_basis.z
+	var near_eye := panel.global_position+normal*.5
+	var far_eye := panel.global_position+normal*30.0
+	mirrors.set_quality(2,true)
+	mirrors.tick(.1,near_eye,true)
+	var capture_size: Vector2i = view.size
+	check(mirrors._camera.global_position.is_equal_approx(panel.global_position-normal*.5),"near reflection uses the reflected eye")
+	check(capture_size==mirrors._capture_size(),"near capture retains selected pixel resolution")
+	check(view.msaa_3d==Mirror.capture_msaa(2,true,OS.has_feature("web")),"active viewport honors selected edge smoothing")
+	mirrors.tick(.1,far_eye,true)
+	check(view.size==capture_size and mirrors._view==view,"distance does not resize or recreate the capture")
+	check(mirrors._camera.global_position.is_equal_approx(panel.global_position-normal*30.0),"far reflection uses the reflected eye")
+	check(mirrors._camera.projection==Camera3D.PROJECTION_FRUSTUM and not mirrors._camera.get_cull_mask_value(Mirror.REFLECTION_LAYER),"frustum capture excludes recursive glass")
+	mirrors.set_quality(1,false)
+	mirrors.tick(.1,near_eye,true)
+	check(view.size==mirrors._capture_size() and mirrors._view==view,"quality change reuses the existing viewport")
+	mirrors.set_quality(0,true)
+	mirrors.tick(.1,near_eye,true)
+	check(mirrors._active==-1 and view.render_target_update_mode==SubViewport.UPDATE_DISABLED,"quality Off wins over an enabled caller")
+	mirrors.set_quality(1,false)
+	mirrors.tick(.1,near_eye,true)
+	check(mirrors._active==0 and mirrors._view==view,"re-enabled mirror reuses its target")
+	mirrors.tick(.05,near_eye,false)
 	check(mirrors._active==-1 and view.render_target_update_mode==SubViewport.UPDATE_DISABLED,"explicitly disabled capture releases the active panel")
 	mirrors.free()
 	if failures==0:

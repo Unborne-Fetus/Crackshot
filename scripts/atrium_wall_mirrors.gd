@@ -117,7 +117,7 @@ func _deactivate() -> void:
 		_view.render_target_update_mode=SubViewport.UPDATE_DISABLED
 
 func tick(delta: float,observer: Vector3,enabled: bool) -> void:
-	var chosen := _select(observer) if enabled and is_visible_in_tree() else -1
+	var chosen := _select(observer) if enabled and _quality>0 and is_visible_in_tree() else -1
 	if chosen<0:
 		_deactivate()
 		return
