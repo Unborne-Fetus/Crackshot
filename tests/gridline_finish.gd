@@ -50,14 +50,26 @@ func _run() -> void:
 			_expect(mat==null or mat.shader!=Finish.Finish,"Gridline finish cannot leak into another weapon")
 	var shell: MeshInstance3D = tank.get_node("WholeOpaliteTank")
 	var liquid: RefCounted=arsenal._gridline_opalite
-	_expect(shell.material_override.shader==Opalite.OpalFire and liquid._water.size()==2,"one complete opal-fire vessel with two distinct liquid surfaces")
+	_expect(shell.material_override.shader==Opalite.OpalFire and liquid._water.size()==4,"two complete vessels, each with distinct liquid surfaces")
 	arsenal.select_weapon(1)
 	arsenal._process(DT)
-	_expect(not tank.visible,"not deployed in ordinary form")
-	arsenal.super_remaining=30.0
+	var blue: MeshInstance3D=rig.standard_coolant.get_node("WholeOpaliteTank")
+	_expect(not tank.visible and blue.is_visible_in_tree() and blue.material_override.get_shader_parameter(&"blue_opalite"),"blue opalite present before Super")
+	_expect(rig.coolant_home.y<-.09 and rig.coolant_home.z<-.50,"super bottle is mounted under the front rather than on the receiver")
+	_expect(arsenal.activate_super(),"real super activation starts the coolant timer")
 	for n in 60:
 		arsenal._process(DT)
 	_expect(tank.is_visible_in_tree() and arsenal.get_status().coolant,"normal game update deploys opal and keeps gameplay coolant")
+	var active_level:float=liquid._super_water[0].get_shader_parameter(&"level")
+	var blue_water:ShaderMaterial=rig.standard_coolant.get_node("ClearCoolant/InnerLiquidVolume").material_override
+	var blue_level:float=blue_water.get_shader_parameter(&"level")
+	var first_tick:float=arsenal.super_remaining
+	arsenal.tick_timers(Arsenal.SUPER_DURATION*.43)
+	arsenal._process(DT)
+	var level_after:float=liquid._super_water[0].get_shader_parameter(&"level")
+	_expect(arsenal.super_remaining<first_tick and level_after<active_level-.045,"real timer drains the bottle continuously without firing")
+	_expect(is_equal_approx(blue_level,float(blue_water.get_shader_parameter(&"level"))),"standard blue bottle remains full at the original level")
+	_expect(is_equal_approx(level_after,float(liquid._super_water[1].get_shader_parameter(&"level"))),"waterline and liquid body agree")
 	var still: Vector2=liquid.tilt
 	var position:=player.camera.global_position
 	for n in 12:
@@ -72,6 +84,13 @@ func _run() -> void:
 	_expect(not liquid._seeded,"switching weapons resets fluid without standalone process")
 	arsenal.super_remaining=0.0
 	arsenal.select_weapon(1)
+	for n in 45:
+		arsenal._process(DT)
+	_expect(is_zero_approx(float(liquid._super_water[0].get_shader_parameter(&"fill_visibility"))) and is_zero_approx(liquid._super_fill),"expiry leaves the super bottle empty")
+	_expect(arsenal.activate_super(),"next normal super activation starts a new fill")
+	arsenal._process(DT)
+	_expect(liquid._super_fill>.98,"next real activation refills the bottle")
+	arsenal.super_remaining=0.0
 	for n in 45:
 		arsenal._process(DT)
 	_expect(not tank.visible and tank.find_children("WholeOpaliteTank*","MeshInstance3D",true,false).size()==1,"conversion expiry hides vessel without duplicating it")

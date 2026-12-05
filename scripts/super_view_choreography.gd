@@ -56,18 +56,21 @@ static func solve(rig: Dictionary,t: float,shot: float,shot_side: int,returning:
 		1:
 			var unit: Node3D = rig.coolant
 			var socket: Node3D = rig.coolant_socket
-			var seat := ramp(t,.20,.65)
-			var clamp_now := ramp(t,.57,.71)
+			var rise := ramp(t,.42,.62)
+			var twist := ramp(t,.60,.76)
+			var align := ramp(t,.20,.45)
 			unit.visible = t>.125 and not loading
 			var fitted: Vector3 = rig.coolant_home
-			var bring := ramp(t,.20,.51)
-			unit.position = Vector3(-.30,-.35,-.11).lerp(fitted+Vector3(-.065,.012,.017),bring).lerp(fitted,clamp_now)
-			unit.rotation = Vector3(.44,-.91,-.41)*(1.0-seat)
-			socket.rotation.z = .89*ramp(t,.14,.32)*(1.0-ramp(t,.61,.73))
+			var approach := fitted-Vector3(0,.082,0)
+			unit.position = Vector3(-.30,-.39,-.23).lerp(approach,align).lerp(fitted,rise)
+			unit.rotation = Vector3(.55,-1.16,-.28)*(1.0-align)
+			unit.rotation.y -= .99*align*(1.0-twist)
+			socket.rotation.y = -.27*rise*(1.0-twist)
 			if not loading:
-				var hold := ramp(t,.035,.16)*(1.0-ramp(t,.69,.94))
-				hand.position = home.lerp(unit.transform*Vector3(-.021,-.055,.039),hold)
-				hand.rotation = RELAX.lerp(Vector3(.61,-.42,-.78)+unit.rotation*.38,hold)
+				var hold := ramp(t,.035,.17)*(1.0-ramp(t,.77,.94))
+				hand.position = home.lerp(unit.transform*Vector3(-.025,-.054,.032),hold)
+				hand.rotation = RELAX.lerp(Vector3(.62,-.39,-.82)+unit.rotation*.37,hold)
+
 		2:
 			var secondary: Node3D = rig.secondary
 			var second_slide: Node3D = rig.second_slide

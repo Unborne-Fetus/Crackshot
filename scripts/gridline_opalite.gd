@@ -15,101 +15,90 @@ var _last_velocity := Vector3.ZERO
 var _seeded := false
 var _rig_mount: Node3D
 var _water: Array[ShaderMaterial] = []
+var _standard: Node3D
+var _super_water: Array[ShaderMaterial] = []
+var _super_fill := -1.0
 
 func install(rig:Dictionary) -> void:
 	var module: Node3D = rig.coolant
 	_rig_mount = module
-	var source: MeshInstance3D
-	var housing: MeshInstance3D
+	_standard=rig.standard_coolant
 	var bridge: Node = rig.chassis.get_node("RepeaterBridge")
-	for holder: Node in [bridge,module]:
-		for node: Node in holder.get_children():
-			var part := node as MeshInstance3D
-			if part==null:
-				continue
-			if holder==module and part.mesh is CylinderMesh and is_equal_approx(part.position.z,.002):
-				source=part
-			var old := part.material_override as StandardMaterial3D
-			if old==null or not old.emission_enabled:
-				continue
-			var red := old.duplicate() as StandardMaterial3D
-			red.albedo_color=Color("#690517")
-			red.emission=WINE_CRIMSON
-			red.emission_energy_multiplier=.65
-			part.material_override=red
-			if holder==module:
-				housing=part
-	if source==null or housing==null:
-		push_error("Gridline coolant vessel cannot locate the factory mount and indicator")
-		return
-	for child: Node in module.get_children():
-		if child is MeshInstance3D:
-			child.visible=child==housing
-	_add_inner_volume(module,source)
+	for node: Node in bridge.get_children():
+		var part := node as MeshInstance3D
+		if part==null:
+			continue
+		var old := part.material_override as StandardMaterial3D
+		if old==null or not old.emission_enabled:
+			continue
+		var red := old.duplicate() as StandardMaterial3D
+		red.albedo_color=Color("#690517")
+		red.emission=WINE_CRIMSON
+		red.emission_energy_multiplier=.65
+		part.material_override=red
+	_add_vessel(module,true)
+	_add_vessel(_standard,false)
+
+func _add_vessel(module:Node3D, vertical:bool) -> void:
 	var shell := CapsuleMesh.new()
-	shell.radius=.045
-	shell.height=.259
+	shell.radius=.048 if vertical else .027
+	shell.height=.213 if vertical else .149
 	shell.radial_segments=32
 	shell.rings=10
 	var skin := ShaderMaterial.new()
 	skin.shader=OpalFire
 	skin.render_priority=3
+	skin.set_shader_parameter(&"blue_opalite",not vertical)
 	var piece := MeshInstance3D.new()
 	piece.name=&"WholeOpaliteTank"
 	piece.mesh=shell
-	piece.position=source.position
-	piece.rotation.x=PI*.5
+	piece.rotation.x=0.0 if vertical else PI*.5
 	piece.material_override=skin
 	piece.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	module.add_child(piece)
-	var frame := BoxMesh.new()
-	frame.size=Vector3(.025,.033,.163)
-	var bracket := MeshInstance3D.new()
-	bracket.name=&"UnderTankMount"
-	bracket.mesh=frame
-	bracket.position=Vector3(.019,-.037,-.004)
-	var steel := StandardMaterial3D.new()
-	steel.albedo_color=Color("#4b463f")
-	steel.metallic=.48
-	steel.roughness=.51
-	bracket.material_override=steel
-	bracket.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	module.add_child(bracket)
-
-func _add_inner_volume(module:Node3D,shell:MeshInstance3D) -> void:
 	var space:=Node3D.new()
 	space.name=&"ClearCoolant"
-	space.position=shell.position
 	module.add_child(space)
+	# The small capsule uses a uniformly smaller version of the same fluid
+	# volume. Simulation planes remain in the bottle's own local axes.
+	if not vertical:
+		space.scale=Vector3.ONE*.59
 	var wall:=CylinderMesh.new()
-	wall.height=.206
-	wall.top_radius=.032
-	wall.bottom_radius=.032
+	wall.height=.175 if vertical else .206
+	wall.top_radius=.034 if vertical else .032
+	wall.bottom_radius=wall.top_radius
 	wall.radial_segments=24
 	var fluid:=MeshInstance3D.new()
 	fluid.name=&"InnerLiquidVolume"
 	fluid.mesh=wall
-	fluid.rotation.x=PI*.5
+	fluid.rotation.x=0.0 if vertical else PI*.5
 	fluid.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	space.add_child(fluid)
-	_bind(fluid,false,1)
+	_bind(fluid,false,1,vertical)
 	var plane:=PlaneMesh.new()
-	plane.size=Vector2(.064,.206)
-	plane.subdivide_width=8
-	plane.subdivide_depth=30
+	plane.size=Vector2(.068,.068) if vertical else Vector2(.064,.206)
+	plane.subdivide_width=10
+	plane.subdivide_depth=12 if vertical else 30
 	var cap:=MeshInstance3D.new()
 	cap.name=&"MovingMeniscus"
 	cap.mesh=plane
-	cap.custom_aabb=AABB(Vector3(-.04,-.042,-.11),Vector3(.08,.085,.22))
+	cap.custom_aabb=AABB(Vector3(-.043,-.10,-.11),Vector3(.086,.20,.22))
 	cap.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	space.add_child(cap)
-	_bind(cap,true,2)
+	_bind(cap,true,2,vertical)
 
-func _bind(piece:MeshInstance3D,top:bool,priority:int) -> void:
+func _bind(piece:MeshInstance3D,top:bool,priority:int,vertical:bool) -> void:
 	var mat:=ShaderMaterial.new()
 	mat.shader=Coolant
 	mat.render_priority=priority
 	mat.set_shader_parameter(&"free_surface",top)
+	mat.set_shader_parameter(&"vertical_vessel",vertical)
+	mat.set_shader_parameter(&"level",.004)
+	mat.set_shader_parameter(&"fill_visibility",1.0)
+	if vertical:
+		_super_water.append(mat)
+		mat.set_shader_parameter(&"level",-.089)
+		mat.set_shader_parameter(&"fill_visibility",0.0)
 	piece.material_override=mat
 	_water.append(mat)
 
@@ -124,11 +113,23 @@ func reset() -> void:
 	_phase=0.0
 	_write_surface()
 
-func tick(delta:float,visible:bool) -> void:
-	if not visible or not is_instance_valid(_rig_mount) or not _rig_mount.is_visible_in_tree():
+func sync_super_fill(remaining_fraction:float) -> void:
+	# The fill height is read from the authoritative timer, not a second
+	# timer here. Holstering the gun or switching slots cannot refill it.
+	var fraction:=clampf(remaining_fraction,0.0,1.0)
+	if is_equal_approx(fraction,_super_fill):
+		return
+	_super_fill=fraction
+	for mat:ShaderMaterial in _super_water:
+		mat.set_shader_parameter(&"level",lerpf(-.089,.074,fraction))
+		mat.set_shader_parameter(&"fill_visibility",smoothstep(0.0,.036,fraction))
+
+func tick(delta:float,visible:bool,remaining_fraction:float) -> void:
+	sync_super_fill(remaining_fraction)
+	if not visible or not is_instance_valid(_rig_mount) or not _standard.is_visible_in_tree():
 		reset()
 		return
-	if _seeded and _rig_mount.global_position.distance_to(_last_position)>TELEPORT_DISTANCE:
+	if _seeded and _standard.global_position.distance_to(_last_position)>TELEPORT_DISTANCE:
 		reset()
 	sample(delta)
 
@@ -137,16 +138,16 @@ func sample(delta:float) -> void:
 	# mount; the secondary ripple receives only acceleration energy.
 	if not _seeded:
 		_seeded=true
-		_last_position=_rig_mount.global_position
+		_last_position=_standard.global_position
 		return
 	var dt:=clampf(delta,.008,.040)
-	var velocity:=(_rig_mount.global_position-_last_position)/dt
+	var velocity:=(_standard.global_position-_last_position)/dt
 	var acceleration:=(velocity-_last_velocity)/dt
 	_last_velocity=velocity
-	_last_position=_rig_mount.global_position
+	_last_position=_standard.global_position
 	# Rotation of the player camera and local advance/sidestep influence
 	# the same surface, without a texture time offset.
-	var local:=_rig_mount.global_basis.inverse()*(Vector3.UP*9.8+acceleration.limit_length(18.0)*.76)
+	var local:=_standard.global_basis.inverse()*(Vector3.UP*9.8+acceleration.limit_length(18.0)*.76)
 	var safe:=maxf(7.5,absf(local.y))
 	var target:=Vector2(-local.x,-local.z)/safe
 	target.x=clampf(target.x,-.28,.28)

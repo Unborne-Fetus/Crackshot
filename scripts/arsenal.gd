@@ -737,7 +737,8 @@ func _process(delta: float) -> void:
 	_view.visible = _weapon_visible()
 	_update_suit_links()
 	if _gridline_opalite!=null:
-		_gridline_opalite.tick(delta,slot==1 and active and not input_suspended and _view.visible and not _reward_active(&"minigun"))
+		_gridline_opalite.tick(delta,slot==1 and active and not input_suspended and _view.visible and not _reward_active(&"minigun"),
+			super_remaining/SUPER_DURATION)
 
 func _weapon_visible() -> bool:
 	if hub_polisher_active or _motorcycle_active():

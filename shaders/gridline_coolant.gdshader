@@ -2,10 +2,12 @@ shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_disabled, diffuse_burley, specular_schlick_ggx;
 
 uniform bool free_surface = false;
+uniform bool vertical_vessel = false;
 uniform vec2 tilt = vec2(0.);
 uniform float traveling_wave = 0.0;
 uniform float wave_phase = 0.0;
 uniform float level = .004;
+uniform float fill_visibility = 1.0;
 varying vec3 q;
 
 float waterline(vec2 pos) {
@@ -21,14 +23,14 @@ void vertex() {
 		NORMAL=normalize(vec3(-sx,1.,-sz));
 		q=VERTEX;
 	} else {
-		q=vec3(VERTEX.x,-VERTEX.z,VERTEX.y);
+		q=vertical_vessel ? VERTEX : vec3(VERTEX.x,-VERTEX.z,VERTEX.y);
 	}
 }
 
 void fragment() {
 	float y=waterline(q.xz);
 	if (free_surface) {
-		if (dot(q.xy,q.xy)>.032*.032 || abs(q.z)>.103) {
+		if (vertical_vessel ? dot(q.xz,q.xz)>.034*.034 : (dot(q.xy,q.xy)>.032*.032 || abs(q.z)>.103)) {
 			discard;
 		}
 	} else if (q.y>y) {
@@ -40,5 +42,5 @@ void fragment() {
 	ROUGHNESS=.13;
 	METALLIC=0.0;
 	SPECULAR=.76;
-	ALPHA=free_surface ? .56+glint*.23 : .16+glint*.28+meniscus*.26;
+	ALPHA=(free_surface ? .56+glint*.23 : .16+glint*.28+meniscus*.26)*fill_visibility;
 }

@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 125 (v0.125.0)
+
+- The Gridline carries a compact blue opalite tank in its standard form. In super, the support hand twist-locks a larger rainbow-sheen reservoir beneath the barrel. Its clear coolant sloshes and visibly drains with the existing super timer.
+- The tigerwood Breakbeam and weapon behavior are unchanged.
+
 ## Field Test 124 (v0.124.0)
 - The cruiser retains its original purple sugilite and copper finishes. Shaped burgundy rosewood panels and handlebar sleeves fit over the existing model.
 - Pyrite mirror housings frame working rear views, and a real fork-mounted headlight lights the road and walls ahead. Steering, collision and the dash are unchanged.

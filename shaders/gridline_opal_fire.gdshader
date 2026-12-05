@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_back, diffuse_burley, specular_schlick_ggx;
 
+uniform bool blue_opalite = false;
 varying vec3 stone_site;
 void vertex() {
 	stone_site = VERTEX;
@@ -84,6 +85,10 @@ void fragment() {
 	float fire=clamp(.98*coarse.a+.54*fine.a,0.,.91)*(1.0-.51*sightline);
 	vec3 flashes=(coarse.rgb*coarse.a+.57*fine.rgb*fine.a)
 		/max(.001,coarse.a+.57*fine.a);
+		if (blue_opalite) {
+		cloud=mix(vec3(.12,.38,.69),vec3(.48,.80,.91),silver*.75);
+		flashes=mix(flashes,flashes*vec3(.52,.92,1.10)+vec3(.03,.09,.16),.36);
+	}
 	ALBEDO=mix(cloud,flashes,min(.90,fire*1.34));
 	ROUGHNESS=.185+.08*grazing+.045*silver-.055*fire;
 	METALLIC=0.;

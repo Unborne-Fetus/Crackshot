@@ -84,7 +84,13 @@ func _run() -> void:
 				_expect(rig.coolant.visible and rig.coolant.position.is_equal_approx(Vector3(rig.coolant_home)),"fully deployed coolant snaps to fixed socket")
 				artist.apply_form(rig,.47,0.0)
 				_expect(rig.coolant.visible and not rig.coolant.position.is_equal_approx(Vector3(rig.coolant_home))
-					and hand.position.is_equal_approx(rig.coolant.transform*Vector3(-.021,-.055,.039)),"glove follows the actual traveling coolant module")
+					and hand.position.is_equal_approx(rig.coolant.transform*Vector3(-.025,-.054,.032)),"glove follows the actual traveling coolant module")
+				artist.apply_form(rig,.64,0.0)
+				var twist:float=rig.coolant.rotation.y
+				_expect(twist<-.2 and rig.coolant.position.is_equal_approx(Vector3(rig.coolant_home)),"forward bottle seats before its final twist")
+				var forward:Vector3=rig.coolant.position
+				artist.apply_form(rig,.79,0.0)
+				_expect(rig.coolant.position.is_equal_approx(forward) and is_zero_approx(rig.coolant.rotation.y),"twist locks with no detached final jump")
 			2:
 				var left_origin: Vector3 = artist.secondary_muzzle(rig)
 				_expect(rig.secondary.visible and left_origin.x<normal_muzzle.x-.50,"distinct left sidearm and bore")

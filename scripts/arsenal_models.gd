@@ -228,19 +228,24 @@ func _install_conversion(index: int,chassis: Node3D,hue: Color,light: Material,r
 			return {"extension":extension,"short_bore":collar,"short_muzzle":Vector3(0,.052,-.464),
 				"short_grip":pump.get_node("WalnutGrip"),"cutter":cutter,"cut_wheel":blade,"sparks":flash}
 		1:
-			var fitted := Vector3(-.108,.059,-.318)
-			var socket := _pivot(chassis,fitted+Vector3(.017,.007,.030),"CoolantDock")
-			_hull(socket,Vector3.ZERO,Vector3(.046,.076,.058),alloy)
-			_hull(socket,Vector3(-.019,.027,.007),Vector3(.028,.020,.066),_edge)
+			var fitted := Vector3(-.046,-.136,-.563)
+			var socket := _pivot(chassis,fitted+Vector3(0,.128,0),"CoolantDock")
+			_hull(socket,Vector3(.026,.022,0),Vector3(.084,.039,.083),_black)
+			_cylinder(socket,Vector3(0,-.011,0),.045,.045,.030,_edge,Vector3.ZERO,16)
+			_cylinder(socket,Vector3(0,-.030,0),.037,.037,.014,_black,Vector3.ZERO,16)
+			for i in 6:
+				var a:=float(i)*TAU/6.0
+				_hull(socket,Vector3(.044*cos(a),-.011,.044*sin(a)),Vector3(.013,.023,.017),_edge,Vector3(0,-a,0))
 			var coolant := _pivot(chassis,fitted,"CoolantModule")
-			_hull(coolant,Vector3(.004,0,0),Vector3(.072,.089,.253),alloy)
-			_cylinder(coolant,Vector3(-.023,.004,.002),.035,.035,.228,light,BARREL_ROT,10)
-			for z: float in [-.116,-.040,.043,.112]:
-				_cylinder(coolant,Vector3(-.023,.004,z),.043,.043,.024,_black,BARREL_ROT,10)
-			for z: float in [-.121,.115]:
-				_hull(coolant,Vector3(.017,-.015,z),Vector3(.057,.064,.039),_edge)
-			_hull(coolant,Vector3(-.030,.056,.021),Vector3(.045,.015,.075),light)
-			return {"coolant":coolant,"coolant_home":fitted,"coolant_socket":socket}
+			var standard := _pivot(chassis,Vector3(-.103,.059,-.329),"BlueOpaliteModule")
+			_hull(standard,Vector3(.027,-.007,0),Vector3(.028,.047,.137),_black)
+			for z:float in [-.070,.070]:
+				_cylinder(standard,Vector3(0,0,z),.025,.025,.014,_edge,BARREL_ROT,16)
+			_cylinder(coolant,Vector3(0,.086,0),.040,.040,.020,_edge,Vector3.ZERO,20)
+			_cylinder(coolant,Vector3(0,.105,0),.030,.030,.026,_black,Vector3.ZERO,20)
+			_cylinder(coolant,Vector3(0,-.098,0),.039,.035,.012,_edge,Vector3.ZERO,20)
+			return {"coolant":coolant,"coolant_home":fitted,"coolant_socket":socket,"standard_coolant":standard}
+
 		2:
 			var second := _pivot(chassis,Vector3.ZERO,"OffhandSidearm")
 			var second_rig := _pistol(second)
