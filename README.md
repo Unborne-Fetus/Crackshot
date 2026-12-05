@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 239 (v0.239.0)
+
+- Improve the miniature survey map's real terrain textures: fade the province seam, blend shoreline material with inland material, and smoothly transition dry to damp sand. Reuse the live atlas IDs and explicit mip gradients; no extra scene or viewport. Verify all twelve province slots, both sand slots and the baked sediment mask against actual terrain on both map sizes. Runtime and visual validation pending.
+
 ## Field Test 238 (v0.238.0)
 
 - Add paired compact survey receivers to the existing Atrium desk: beveled housings, metallic faceplates, recessed-looking vents, status strips and brass trim. Reuse existing static furniture materials and collision footprint. Check both assemblies in baked geometry and retain clear adjacent walking space. Visual and CI verification pending.

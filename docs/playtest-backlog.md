@@ -422,3 +422,8 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 
 - Add paired compact survey receivers to the existing Atrium desk: beveled housings, metallic faceplates, recessed-looking vents, status strips and brass trim. Reuse existing static furniture materials and collision footprint. Check both assemblies in baked geometry and retain clear adjacent walking space. Visual and CI verification pending.
 - v229 vegetation geometry report `013a988576890fec8dee909e13464d12` marked implemented after v236 flora regression passed. v184 hub report remains open; the desk details are independent environmental polish, not a claimed fix for the unspecified area. v235/v236 publication returned HTTP 403 despite passing native validation; preserve existing access policy.
+
+### Field Test 239 — miniature map texture continuity
+
+- Follow-up to `154dbdbb362e688f44673f13af759b3b`. Improve the miniature survey map's real terrain textures: fade the province seam, blend shoreline material with inland material, and smoothly transition dry to damp sand. Reuse the live atlas IDs and explicit mip gradients; no extra scene or viewport. Verify all twelve province slots, both sand slots and the baked sediment mask against actual terrain on both map sizes. Runtime and visual validation pending.
+- v237 Windows published; v237 pressure link, flora and material relief regressions passed. v238 packaging passed; native and shader tests pending at review. Keep the texture report open pending visual confirmation.

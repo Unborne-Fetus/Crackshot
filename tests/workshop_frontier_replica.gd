@@ -39,6 +39,13 @@ func _check_table(room: Room, world: World, records: Array, expanded: bool) -> v
 	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
 	_expect(relief.get_meta(&"survey_bounds")==bounds and tint.get_shader_parameter(&"basin_min")==bounds.position
 		and is_equal_approx(tint.get_shader_parameter(&"basin_span"),bounds.size.x), "real extent passed to terrain mesh and shader")
+	var live: ShaderMaterial = world._terrain_mat
+	_expect(tint.shader==Room.BASIN_RELIEF_FINISH,"table uses the live-atlas relief shader")
+	_expect(tint.get_shader_parameter(&"region_surface_ids")==live.get_shader_parameter(&"region_surface_ids"),
+		"all twelve province texture IDs match the actual terrain")
+	_expect(tint.get_shader_parameter(&"dry_sand_id")==live.get_shader_parameter(&"surface_dry_sand_id")
+		and tint.get_shader_parameter(&"wet_sand_id")==live.get_shader_parameter(&"surface_wet_sand_id"),
+		"both shoreline texture IDs match the actual terrain")
 	_expect(vertices.size()==samples*samples and relief.mesh.surface_get_array_index_len(0)==(samples-1)*(samples-1)*6,
 		"single indexed relief remains bounded for each platform")
 	var wet := 0
@@ -49,7 +56,8 @@ func _check_table(room: Room, world: World, records: Array, expanded: bool) -> v
 		var water := raw<world.WATER_LEVEL and world._water_depth(at,world._cell(at))>0.0
 		if water:
 			wet+=1
-		if absf(raw-survey[i].x)>.001 or colors[i].a!=float(not water):
+		var bank: Color = world._ground_color(at,raw,world._cell(at))
+		if absf(raw-survey[i].x)>.001 or absf(bank.a-survey[i].y)>.001 or colors[i].a!=float(not water):
 			_expect(false,"relief does not sample displayed terrain and water mask")
 			break
 	_expect(wet>50,"relief preserves a readable real coastline")
