@@ -186,3 +186,9 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 - v181 `cf9f6cbc6bc7b4fa7bfb6a71b073a80b`: screenshot of Emberback underside. Five ventral rib plates and ten small bilateral accents in original body mesh. Rebuild the associated low-detail museum preview. Runtime/visual verification pending.
 - v181 `4744c326067ce0e37407e11197d116fc`: normalize the museum dummy to the player's 1.82 m standing reference; update distant geometry and display caption. No changes to campaign actors.
 - v181 `3f090ed82ad9fbb868b828fe53fc6bdd`: fictional compact unfolding presentation with original controller and camera, not a separate thrown deployment pad. Partial interpretation of report. Two further incoming v181 display requests retrieved (`a6ab99af`, `cc462091`); remain unresolved. No changes to weapon parts or functionality.
+
+### Field Test 184 — racetrack regression and presentation follow-up
+
+- Web v181 failed the racetrack integration immediate-visibility assertion. Keep immediate controller exit and require artwork to hide and reset within 24 physics frames; no disabled assertions or bypass.
+- v181 `4a401839377c52b48efea92b3bec6f4f` / older rider continuity reports: player camera samples earlier than parent presentation, add padded neckline and moderate extreme tuck. Visual capture at reported speed remains pending.
+- v181 `1830a4c0889ec5e0b57d6a5cd486a7d1`: more acoustic-inspired original score timbres and arrangement. Actual recorded instruments not supplied; report remains partial. Score-only mode no longer starts an already queued ambient bake on completion. Add edge checks. v182 wall mirror report remains open pending accurate location and reflection implementation. All new regression checks pending CI.

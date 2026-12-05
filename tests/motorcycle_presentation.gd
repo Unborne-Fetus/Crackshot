@@ -115,6 +115,8 @@ func _run() -> void:
 		bike.update_ride(1.0/60.0,.95,.90,.80)
 	_expect(bike._needle.rotation.y<initial-1.0,"speedometer follows wheel speed")
 	_expect(bike._rider_spine.rotation.x<upright_pitch-.16,"speed visibly tucks torso toward handlebars")
+	_expect(bike._rider_spine.has_node("RiderPaddedCollar") and bike._rider_spine.rotation.x>=-.341,
+		"padded collar follows the same bounded seated torso tuck")
 	_expect(bike._rider_spine.has_node("RiderJacket") and bike._rider_hips.mesh is ArrayMesh,
 		"rider has a covered chest and seated pelvis, with no mesh at eye level")
 	_expect(bike._rider_trousers.size()==2 and bike._rider_boots.size()==2,"both trouser legs terminate in boots")

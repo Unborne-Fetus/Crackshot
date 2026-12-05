@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 184 (v0.184.0)
+
+- Verify immediate controller exit and the independently timed compacting visual in the racetrack integration regression.
+- Evaluate the player render camera before parent bike presentation, add a padded collar and limit exaggerated high-speed torso tuck. Keep the original camera and riding controller.
+- Revise the original western score's picked-string partials, wooden resonance, sparse brush/tap percussion and breathy second-phrase whistle. Still procedural, not recorded instruments. Prevent a pending ambient bake from starting a weather voice in score-only mode.
+
 ## Field Test 183 (v0.183.0)
 
 - Sculpt the Emberback's ventral abdomen with layered rib plates and smaller bilateral shell accents. Keep the existing skeletal gait, single body surface and physical dimensions; regenerate its distant museum representation.

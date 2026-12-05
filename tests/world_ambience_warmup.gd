@@ -91,6 +91,8 @@ func _run() -> void:
 				check(not lane.voice.playing and is_zero_approx(float(lane.gain)),"full weather bed fades out, not just down")
 		bed.set_scene(normal,true,false)
 		check(bed._audible_scene==normal,"stopping the radio immediately begins restoration using the cached bed")
+	check(is_zero_approx(Ambience._pluck(57,0.0)) and is_zero_approx(Ambience._breathy_whistle(69,0.0))
+		and absf(Ambience._breathy_whistle(69,.5))<.001,"original instrument-inspired voices have bounded note edges")
 	check(Ambience.SCORE_SECONDS==32 and Ambience.SCORE_MELODY.size()==64 and Ambience.SCORE_BASS.size()==16,"original score contains a complete 32-second two-phrase arrangement")
 	var score := bed._score.stream as AudioStreamWAV
 	check(score!=null and score.loop_end==Ambience.SCORE_SAMPLES and score.data.size()==Ambience.SCORE_SAMPLES*2,"longer original score is fully prepared within the incremental budget")

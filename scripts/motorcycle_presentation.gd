@@ -977,6 +977,14 @@ func _build_rider(cloth: StandardMaterial3D,glove: StandardMaterial3D,seam: Stan
 		chest.position = Vector3(0,.144,0)
 		chest.show()
 		old_jacket.hide()
+	# Flexible padded collar bridges the imported chest and the headless
+	# first-person neckline. It follows the same spine pose, never the camera.
+	var collar := SOFT_MESH.sweep([
+		[Vector3(0,.398,-.039),.103,.086],
+		[Vector3(0,.438,-.029),.094,.079],
+		[Vector3(0,.477,-.018),.078,.069],
+		[Vector3(0,.491,-.012),.070,.062]],16)
+	_part(_rider_spine,"RiderPaddedCollar",collar,jacket,Vector3.ZERO)
 	var zip := SOFT_MESH.sweep([
 		[Vector3(0,.035,-.107),.006,.005],[Vector3(0,.15,-.120),.006,.005],
 		[Vector3(0,.28,-.140),.006,.005],[Vector3(0,.398,-.132),.005,.004]],7)
@@ -1067,7 +1075,7 @@ func _pose_rider_arms() -> void:
 		return
 	# Speed brings the torso forward over the tank. The suspension and
 	# rotation still belong to the chassis; nothing moves the rider camera.
-	_rider_spine.rotation = Vector3(lerpf(-.105,-.47,_pose_tuck),-.15*_fork.rotation.y,-.16*_assembly.rotation.z)
+	_rider_spine.rotation = Vector3(lerpf(-.105,-.34,_pose_tuck),-.15*_fork.rotation.y,-.12*_assembly.rotation.z)
 	for i in _rider_wrists.size():
 		var side := -1.0 if i==0 else 1.0
 		var wrist := _assembly.to_local(_rider_wrists[i].global_position)

@@ -133,7 +133,10 @@ func _run() -> void:
 	check(bike.motorcycle_active and game.bike_view.visible and not game.arsenal.active,"V mounts the equipped bike on the track and blocks weapons")
 	tap(game,KEY_V)
 	await settle(5)
-	check(not bike.motorcycle_active and not game.bike_view.visible,"V dismounts on the track")
+	check(not bike.motorcycle_active,"V dismounts the controller immediately on the track")
+	await settle(24)
+	check(not game.bike_view.visible and game.bike_view._assembly.scale.is_equal_approx(Vector3.ONE),
+		"the cosmetic compacting transition finishes and resets independently")
 	bike.relocate_player(cabin_return+Vector3.UP*.04)
 	await settle(12)
 	game._sync_zone()

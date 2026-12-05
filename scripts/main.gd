@@ -318,6 +318,9 @@ func _ready() -> void:
 	arena.wall_opened.connect(_wall_opened)
 	arena.set_ai_active(false)
 	player = PLAYER.new()
+	# Sample the rendered camera before the parent updates bike art and
+	# other camera-relative presentation. Physics priorities stay unchanged.
+	player.process_priority=-1
 	player.position = arena.spawn_point
 	add_child(player)
 	player.health_changed.connect(_health_changed)

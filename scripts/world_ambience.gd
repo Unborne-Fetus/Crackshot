@@ -120,7 +120,7 @@ func _bake_bed_slice() -> void:
 		return
 	_clips[scene] = job.clip()
 	_bakes.erase(scene)
-	if _wanted and scene==_scene:
+	if _wanted and scene==_scene and _manual_selection!=6:
 		for lane: Dictionary in _lanes:
 			if int(lane.scene)==scene:
 				_start(lane,scene)
@@ -162,7 +162,8 @@ func _process(delta: float) -> void:
 		set_process(false)
 
 func _bake_score_slice() -> void:
-	# Original sparse western-inspired plucked motif. No external audio.
+	# Original acoustic-inspired arrangement. Procedural timbres, not
+	# recorded instruments or a reproduction of an existing soundtrack.
 	var end := mini(SCORE_SAMPLES,_score_cursor+BAKE_SAMPLES_PER_FRAME)
 	for i in range(_score_cursor,end):
 		var t := float(i)/SCORE_RATE
@@ -171,14 +172,22 @@ func _bake_score_slice() -> void:
 		var age := fmod(t,.5)
 		var value := 0.0
 		if note>0:
-			value += _pluck(note,age)*.34
+			value += _pluck(note,age)*.30
+		# Let phrase-end notes breathe; a delayed breathy whistle doubles
+		# selected original notes in the second phrase rather than every beat.
+		if beat>=32 and beat%8 in [0,1,4,5] and note>0:
+			value += _breathy_whistle(note+12,age)*.12
 		var bass: int = SCORE_BASS[mini(SCORE_BASS.size()-1,int(t/2.0))]
-		value += _pluck(bass,fmod(t,2.0))*.24
-		value += _pluck(bass+7,fmod(t+1.0,2.0))*.12
+		value += _pluck(bass,fmod(t,2.0))*.26
+		value += _pluck(bass+7,fmod(t+1.0,2.0))*.09
 		# Alternating offbeat brushed string and low, sparse shaker.
 		var offbeat := fmod(t+.25,.5)
 		value += _pluck(bass+12+(7 if beat%4==2 else 0),offbeat)*(.07 if beat%2==0 else .035)
-		value += sin(TAU*1439.0*t)*sin(TAU*937.0*t)*exp(-offbeat*27.0)*smoothstep(0.0,.009,offbeat)*.019
+		# Short woody tap and soft brush; avoid a continuous electronic beat.
+		var brush := sin(TAU*1439.0*t)*sin(TAU*937.0*t)*exp(-offbeat*39.0)
+		value += brush*smoothstep(0.0,.006,offbeat)*.012
+		var tap_age := fmod(t,2.0)
+		value += (sin(TAU*142.0*tap_age)+.31*sin(TAU*217.0*tap_age))*exp(-tap_age*30.0)*smoothstep(0.0,.004,tap_age)*.025
 		var seam := smoothstep(0.0,.04,t)*(1.0-smoothstep(float(SCORE_SECONDS)-.3,float(SCORE_SECONDS),t))
 		_score_pcm.encode_s16(i*2,roundi(clampf(value*seam,-.8,.8)*32767.0))
 	_score_cursor = end
@@ -195,7 +204,17 @@ func _bake_score_slice() -> void:
 static func _pluck(note: int, age: float) -> float:
 	var hz := 440.0*pow(2.0,(float(note)-69.0)/12.0)
 	var phase := TAU*hz*age
-	return (sin(phase)+.31*sin(phase*2.0)*exp(-age*5.0)+.14*sin(phase*3.01)*exp(-age*8.0)+.07*sin(phase*4.02)*exp(-age*15.0))*exp(-age*5.8)*smoothstep(0.0,.012,age)
+	# Simulate the unevenly damped partials and a short wooden soundboard
+	# resonance of a picked string rather than a pure sustained sine lead.
+	var string := sin(phase)+.46*sin(phase*2.001)*exp(-age*6.0)+.27*sin(phase*3.006)*exp(-age*9.0)+.16*sin(phase*4.015)*exp(-age*17.0)
+	var board := .12*sin(TAU*173.0*age)*exp(-age*22.0)
+	return (string*exp(-age*4.8)+board)*smoothstep(0.0,.005,age)
+
+static func _breathy_whistle(note: int,age: float) -> float:
+	var hz := 440.0*pow(2.0,(float(note)-69.0)/12.0)
+	var phase := TAU*hz*age+.20*sin(TAU*5.1*age)
+	var envelope := smoothstep(0.0,.067,age)*(1.0-smoothstep(.32,.5,age))
+	return (sin(phase)+.07*sin(phase*2.0)+.025*sin(TAU*1877.0*age)*sin(TAU*769.0*age))*envelope
 
 ## Periodic original environmental audio, with a short tail/head overlap
 ## so the loop seam stays quiet. Synthesis and PCM encoding share a budget.
