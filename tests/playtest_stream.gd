@@ -14,6 +14,18 @@ func check(ok: bool, label: String) -> void:
 		errors += 1
 		printerr("PLAYTEST STREAM FAIL: ",label)
 
+func verify_description_limits() -> void:
+	var recorder := Stream.new()
+	var boundary := "guard ".repeat(999)+"guard"
+	check(recorder.description_error(boundary).is_empty(),"online descriptions accept exactly 1,000 words")
+	check(not recorder.description_error(boundary+" guard").is_empty(),"online descriptions reject 1,001 words")
+	check(not recorder.description_error("é".repeat((Stream.DESCRIPTION_BYTES >> 1)+1)).is_empty(),"online descriptions enforce the UTF-8 byte ceiling")
+	recorder.enabled = true
+	recorder._finish_limits(HTTPRequest.RESULT_SUCCESS,200,[],'{"description_words":2,"description_bytes":16384}'.to_utf8_buffer())
+	check(recorder.description_error("guard moving").is_empty() and not recorder.description_error("guard moving left").is_empty(),
+		"the paired inbox can change the client word limit")
+	recorder.free()
+
 func verify_marker_frames(recorder: Stream, rider: Player) -> void:
 	recorder.tick(rider,"world",0,60,null)
 	for ms: int in [1000,5000,10000,15000,20000,25000]:
@@ -397,6 +409,7 @@ func verify_storage_status(base: String, rider: Player) -> void:
 	status_only.free()
 
 func _run() -> void:
+	verify_description_limits()
 	for action: StringName in [&"move_left",&"move_right",&"move_forward",&"move_back"]:
 		if not InputMap.has_action(action):
 			InputMap.add_action(action)

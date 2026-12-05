@@ -138,7 +138,7 @@ func commit_important(ms: int) -> bool:
 	cancel_important(ms)
 	return true
 
-func describe_important(ms: int, description: String) -> bool:
+func describe_important(ms: int, description: String, character_limit: int = IMPORTANT_DESCRIPTION_LIMIT) -> bool:
 	if not enabled or not _important.has(ms):
 		return false
 	var clean := ""
@@ -146,7 +146,7 @@ func describe_important(ms: int, description: String) -> bool:
 		var ch := description.unicode_at(i)
 		if ch>=32 and not (ch>=127 and ch<=159):
 			clean += description[i]
-		if clean.length()>=IMPORTANT_DESCRIPTION_LIMIT:
+		if clean.length()>=character_limit:
 			break
 	clean = clean.strip_edges()
 	if clean.is_empty():

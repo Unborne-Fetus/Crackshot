@@ -8,8 +8,9 @@ const MAX_FRAME_BYTES := 36000
 const MAX_FRAMES := 6
 const MAX_MARKER_FRAMES := 3
 const MAX_CHUNK_BYTES := 512 * 1024
-# Conservative client limit inferred from accepted/rejected reports, not a confirmed server contract.
-const ONLINE_NOTE_LIMIT := 160
+const DEFAULT_DESCRIPTION_WORDS := 1000
+const DESCRIPTION_BYTES := 16 * 1024
+const DESCRIPTION_WORD_PATTERN := "[\\p{L}\\p{N}][\\p{L}\\p{N}\\p{M}]*(?:['’][\\p{L}\\p{N}][\\p{L}\\p{N}\\p{M}]*)*"
 const MAX_SPOOL_BYTES := 150 * 1024 * 1024
 const MAX_SPOOL_FILES := 300
 const RESPONSE_LIMIT := 4096
@@ -32,6 +33,11 @@ var _scope := ""
 var _frames: Array[Dictionary] = []
 var _report := Reporter.new()
 var _request: HTTPRequest
+var _limits_request: HTTPRequest
+var description_word_limit := DEFAULT_DESCRIPTION_WORDS
+var description_byte_limit := DESCRIPTION_BYTES
+var _next_limits_refresh := 0
+var _description_words := RegEx.create_from_string(DESCRIPTION_WORD_PATTERN)
 var _start := -1
 var _last_ms := -1
 var _next_frame := 0
@@ -78,6 +84,14 @@ func _ready() -> void:
 	_request.timeout = 30.0
 	add_child(_request)
 	_request.request_completed.connect(_finish_request)
+	_limits_request = HTTPRequest.new()
+	_limits_request.use_threads = not OS.has_feature("web")
+	_limits_request.max_redirects = 0
+	_limits_request.body_size_limit = RESPONSE_LIMIT
+	_limits_request.timeout = 10.0
+	add_child(_limits_request)
+	_limits_request.request_completed.connect(_finish_limits)
+
 
 static func _safe_token(value: String) -> bool:
 	if value.length()<24 or value.length()>192:
@@ -150,6 +164,11 @@ func configure(value: bool, endpoint: String, token: String) -> bool:
 	_delivery_wait = DeliveryWait.NONE
 	_next_scan = 0
 	_next_capacity_probe = 0
+	if is_instance_valid(_limits_request):
+		_limits_request.cancel_request()
+	description_word_limit = DEFAULT_DESCRIPTION_WORDS
+	description_byte_limit = DESCRIPTION_BYTES
+	_next_limits_refresh = 0
 	_report.set_enabled(value)
 	if enabled:
 		_count_queue(_queued(true,false))
@@ -237,11 +256,37 @@ func skip_editor_time(elapsed: int) -> void:
 func hold_marker_draft(value: bool) -> void:
 	_marker_draft = value
 
+func refresh_limits() -> void:
+	if not enabled or not _endpoint.ends_with("/v1/chunks") or not is_instance_valid(_limits_request):
+		return
+	var now := Time.get_ticks_msec()
+	if now<_next_limits_refresh:
+		return
+	_next_limits_refresh = now+60000
+	var url := _endpoint.trim_suffix("/v1/chunks")+"/v1/limits"
+	_limits_request.request(url,["Authorization: Bearer "+_token])
+
+func _finish_limits(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	if not enabled or result!=HTTPRequest.RESULT_SUCCESS or code!=200:
+		return
+	var limits: Variant = JSON.parse_string(body.get_string_from_utf8())
+	if limits is Dictionary:
+		description_word_limit = clampi(int(limits.get("description_words",DEFAULT_DESCRIPTION_WORDS)),1,2000)
+		description_byte_limit = clampi(int(limits.get("description_bytes",DESCRIPTION_BYTES)),1,DESCRIPTION_BYTES)
+
+func description_error(text: String) -> String:
+	if text.to_utf8_buffer().size()>description_byte_limit:
+		return "Description exceeds %d UTF-8 bytes." % description_byte_limit
+	if _description_words.search_all(text).size()>description_word_limit:
+		return "Description exceeds %d words." % description_word_limit
+	return ""
+
 func describe_important(ms: int, description: String) -> bool:
-	# UI enforces the paired limit before submission; never silently shorten an existing clip.
-	if not _endpoint.is_empty() and description.length()>ONLINE_NOTE_LIMIT:
+	if _endpoint.is_empty():
+		return _report.describe_important(ms,description)
+	if not description_error(description).is_empty():
 		return false
-	return _report.describe_important(ms,description)
+	return _report.describe_important(ms,description,description_byte_limit)
 
 func tick(actor: CharacterBody3D, zone: String, ms: int, fps: int, viewport: Viewport) -> void:
 	# A frame gap that spans the boundary still belongs to this chunk.
@@ -727,6 +772,7 @@ func _stage_held(names: Array[String]) -> int:
 	return QueueBlock.NONE
 
 func _process(_delta: float) -> void:
+	refresh_limits()
 	var now := Time.get_ticks_msec()
 	if not enabled or not _queue_clear_plan.is_empty() or now<_next_scan:
 		return
@@ -826,14 +872,6 @@ static func valid_receipt(code: int, body: PackedByteArray, id: String, digest: 
 	var receipt: Variant = JSON.parse_string(body.get_string_from_utf8())
 	return receipt is Dictionary and receipt.get("id","")==id and receipt.get("sha256","")==digest
 
-static func longest_description(doc: Variant) -> int:
-	var longest := 0
-	if doc is Dictionary and doc.get("important_notes",[]) is Array:
-		for note in doc.get("important_notes",[]):
-			if note is Dictionary and note.get("description") is String:
-				longest=maxi(longest,note.description.length())
-	return longest
-
 func _finish_request(result: int, code: int, headers: PackedStringArray, body: PackedByteArray) -> void:
 	if _inflight_path.is_empty():
 		return
@@ -866,12 +904,14 @@ func _finish_request(result: int, code: int, headers: PackedStringArray, body: P
 		_clip_status[name]="Verified receipt; local removal pending."
 	elif result==HTTPRequest.RESULT_SUCCESS:
 		_clip_status[name]="HTTP %d; no verified receipt. Original kept." % code
-		if code==400 and dir!=null and _owned(name) and not dir.is_link(name):
-			var file := FileAccess.open(path,FileAccess.READ)
-			if file!=null and file.get_length()<=MAX_CHUNK_BYTES:
-				var longest := longest_description(JSON.parse_string(file.get_as_text()))
-				if longest>ONLINE_NOTE_LIMIT:
-					_clip_status[name]="HTTP 400; %d-character note exceeds provisional 160-character limit. Original kept; export for review." % longest
+		var parser := JSON.new()
+		var failure: Variant = parser.data if parser.parse(body.get_string_from_utf8())==OK else null
+		if failure is Dictionary:
+			var detail: Variant = failure.get("validation",{})
+			if detail is Dictionary and detail.has("code"):
+				_clip_status[name]="HTTP %d; %s (%s). Original kept." % [code,str(detail.code),str(detail.get("field","report"))]
+			elif failure.get("error") is String:
+				_clip_status[name]="HTTP %d; %s. Original kept." % [code,str(failure.error)]
 		if code in [401,403]:
 			reason = DeliveryWait.PAIRING
 		elif code>=200 and code<300:
