@@ -50,6 +50,7 @@ var _riding := false
 var _has_kit := false
 var _radio_skip := false
 var _materials_banks := false
+var _workshop := false
 var _gear_drag: Callable
 var _optics: Callable
 var _optics_zoom: Callable
@@ -121,12 +122,17 @@ func set_mode(gameplay: bool,map: bool) -> void:
 		_surface.visible = gameplay or map
 		_surface.queue_redraw()
 
-func set_material_banks(value: bool) -> void:
-	if _materials_banks==value:
+func set_workshop_mode(enabled: bool, banks: bool) -> void:
+	if _workshop==enabled and _materials_banks==banks:
 		return
-	_materials_banks = value
+	_workshop = enabled
+	_materials_banks = banks
 	if is_instance_valid(_surface):
 		_layout()
+
+func refresh_optics() -> void:
+	if is_instance_valid(_surface):
+		_surface.queue_redraw()
 
 func set_radio_skip(allowed: bool) -> void:
 	if _radio_skip != allowed:
@@ -202,8 +208,10 @@ func _hit(at: Vector2) -> StringName:
 func _region_allowed(key: StringName) -> bool:
 	if key==&"close_map":
 		return false
+	if key==&"atlas" and _workshop:
+		return _materials_banks
 	if key==&"field_radio_next":
-		return _radio_skip and not _riding
+		return _radio_skip and not _riding and not _workshop
 	if key==&"reward_cycle":
 		return _has_kit and not _riding
 	if key==&"cycle_zoom":
@@ -213,7 +221,7 @@ func _region_allowed(key: StringName) -> bool:
 	return true
 
 func _has_scope() -> bool:
-	return is_instance_valid(_arsenal) and (int(_arsenal.get("slot"))==3 or bool(_arsenal.get("observing")))
+	return is_instance_valid(_arsenal) and (bool(_arsenal.get("observing")) or (not _workshop and int(_arsenal.get("slot"))==3))
 
 func _input(event: InputEvent) -> void:
 	if not (_gameplay or _map):

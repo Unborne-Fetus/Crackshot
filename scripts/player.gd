@@ -116,6 +116,9 @@ var active := true:
 				_step_audio.stop()
 			if is_instance_valid(_landing_audio):
 				_landing_audio.stop()
+			if is_instance_valid(_climb_audio):
+				_climb_audio.stop()
+			_climb_contact_progress = 1.0
 			if is_instance_valid(_lower_suit):
 				_lower_suit.hide_for_action()
 		if not active and value and _dash_button_held():
@@ -178,6 +181,10 @@ var _wall_audio_normal := Vector3.ZERO
 var _wall_audio_shape := -1
 var _climb_audio: AudioStreamPlayer
 var _climb_sound_take := 0
+var _climb_contact_progress := 1.0
+var _climb_contact_cooldown := 0.0
+var _landing_take := 0
+var _last_landing_surface_id := -1
 var _last_step_surface_id := -1
 var _last_climb_surface_id := -1
 
@@ -560,14 +567,17 @@ func _reset_view_samples() -> void:
 func _physics_process(delta: float) -> void:
 	if not active:
 		return
+	_climb_contact_cooldown = maxf(0.0,_climb_contact_cooldown-delta)
 	_tick_health_regen(delta)
 	shield_remaining = maxf(0.0, shield_remaining - delta)
 	_dash_cooldown = maxf(0.0, _dash_cooldown - delta)
 	if _finisher_locked:
+		_climb_contact_progress = 1.0
 		if _dash_button_held():
 			_dash_needs_release = true
 		return
 	if is_mantling:
+		_climb_contact_progress = 1.0
 		_tick_mantle(delta)
 		return
 	var was_grounded := is_on_floor()
@@ -575,6 +585,7 @@ func _physics_process(delta: float) -> void:
 	var facing := transform.basis
 	var wish := (facing.x * move_input.x + facing.z * move_input.y).limit_length()
 	if motorcycle_active:
+		_climb_contact_progress = 1.0
 		_tick_motorcycle(delta, was_grounded)
 		_update_view_bob(delta, global_position, false)
 		_update_view_samples_after_motion(delta)
@@ -584,8 +595,10 @@ func _physics_process(delta: float) -> void:
 			_update_movement_label(is_on_floor())
 		return
 	if _tick_swim(delta,wish):
+		_climb_contact_progress = 1.0
 		return
 	if _tick_relay_ladder(delta,move_input,wish):
+		_tick_climb_surface_audio(delta,true,0.0 if _ladder_dismounting else absf(ladder_climb_axis))
 		_sample_lower_suit_feet()
 		_update_camera(delta)
 		_camera_previous_position = _camera_current_position
@@ -773,7 +786,8 @@ func _physics_process(delta: float) -> void:
 		_landing_dip = minf(0.071, absf(vertical_before) * 0.0042)
 		if vertical_before < -3.1:
 			traversal_motion.emit(&"land",smoothstep(2.6,14.0,absf(vertical_before)),0.0)
-		_play_landing(absf(vertical_before))
+		_play_landing(-vertical_before)
+	_tick_climb_surface_audio(delta,false,maxf(0.0,global_position.y-feet_before.y)/(delta*WALL_CLIMB_SPEED) if is_wall_climbing else 0.0)
 	var steady_ground := was_grounded and grounded_now and not dashed
 	_update_footsteps(feet_before, steady_ground)
 	_update_view_bob(delta, feet_before, steady_ground)
@@ -1154,6 +1168,7 @@ func _leave_relay_ladder() -> void:
 
 func _wall_climb_normal(heading: Vector3) -> Vector3:
 	# Check current capsule contact, not a stale collision or a distant ray.
+	_wall_audio_collider = null
 	var direction := Vector3(heading.x,0.0,heading.z).normalized()
 	var hit := KinematicCollision3D.new()
 	if not test_move(global_transform,direction*WALL_CLIMB_REACH,hit):
@@ -1438,42 +1453,70 @@ func _contact_surface_id(collider: Object, at: Vector3, shape_index: int, normal
 	return -1
 
 func _underfoot_material() -> int:
+	var hit := _floor_audio_contact()
+	if hit==null:
+		return -1
+	return _contact_surface_id(hit.get_collider(),hit.get_position(),hit.get_collider_shape_index(),hit.get_normal())
+
+func _floor_audio_contact() -> KinematicCollision3D:
+	if not is_on_floor():
+		return null
+	var best: KinematicCollision3D
+	var alignment := .0
 	for i in get_slide_collision_count():
 		var hit := get_slide_collision(i)
-		if hit.get_normal().dot(up_direction)>.55:
-			return _contact_surface_id(hit.get_collider(),hit.get_position(),hit.get_collider_shape_index(),hit.get_normal())
-	return -1
+		if hit.get_normal().dot(up_direction) < cos(floor_max_angle+.01):
+			continue
+		var score := hit.get_normal().dot(get_floor_normal())
+		if score > alignment:
+			alignment = score
+			best = hit
+	return best
 
-func play_climb_surface_contact(ladder: bool) -> bool:
+func _tick_climb_surface_audio(delta: float, ladder: bool, movement: float) -> void:
+	# Use resolved movement instead of the weapon view. Workshop disables
+	# weapons completely, but physically moving up a sample still makes sound.
+	if movement < .04:
+		if not is_wall_climbing and not is_ladder_climbing:
+			_climb_contact_progress = 1.0
+		return
+	_climb_contact_progress += delta * minf(movement,1.0) * (3.36 if ladder else 3.82)
+	if _climb_contact_progress < 1.0 or _climb_contact_cooldown > 0.0:
+		return
+	_climb_contact_progress = fmod(_climb_contact_progress,1.0)
+	_climb_contact_cooldown = .16
+	_play_climb_surface_contact(ladder)
+
+func _play_climb_surface_contact(ladder: bool) -> void:
 	if not is_instance_valid(_climb_audio):
-		return false
+		return
 	_last_climb_surface_id = -1
 	if ladder and is_instance_valid(_relay_ladder):
 		_last_climb_surface_id = _contact_surface_id(_relay_ladder,global_position,-1,Vector3.ZERO)
 	elif not ladder and (is_wall_climbing or is_mantling) and is_instance_valid(_wall_audio_collider):
 		_last_climb_surface_id = _contact_surface_id(_wall_audio_collider,_wall_audio_position,_wall_audio_shape,_wall_audio_normal)
-	if _last_climb_surface_id<0:
-		return false
-	_climb_audio.stream = SURFACE_ACOUSTICS.sample(_last_climb_surface_id,true,_climb_sound_take)
-	_climb_audio.volume_db = -20.0
+	var clip := SURFACE_ACOUSTICS.sample(_last_climb_surface_id,true,_climb_sound_take)
+	_climb_audio.stream = clip if clip!=null else FIELD_AUDIO.sample(&"rung" if ladder else &"wall_grip")
+	_climb_audio.volume_db = -20.0 if clip!=null else -23.0
 	_climb_audio.pitch_scale = 1.0
 	_climb_sound_take += 1
 	_climb_audio.play()
-	return true
 
 func _underfoot_surface() -> StringName:
-	for i in get_slide_collision_count():
-		var contact := get_slide_collision(i)
-		if contact.get_normal().dot(up_direction)>0.55:
-			return FIELD_AUDIO.surface(contact.get_collider())
-	return &"stone"
+	var contact := _floor_audio_contact()
+	return FIELD_AUDIO.surface(contact.get_collider()) if contact!=null else &"stone"
 
 func _play_landing(speed: float) -> void:
 	if speed<3.8 or not is_instance_valid(_landing_audio):
 		return
 	var force := smoothstep(3.8,17.0,speed)
-	var surface := _underfoot_surface()
-	_landing_audio.stream = FIELD_AUDIO.sample(&"land",(1 if surface==&"metal" else (2 if surface==&"grit" else 0)))
+	_last_landing_surface_id = _underfoot_material()
+	var clip := SURFACE_ACOUSTICS.landing(_last_landing_surface_id,_landing_take)
+	if clip==null:
+		var surface := _underfoot_surface()
+		clip = FIELD_AUDIO.sample(&"land",(1 if surface==&"metal" else (2 if surface==&"grit" else 0)))
+	_landing_take += 1
+	_landing_audio.stream = clip
 	_landing_audio.volume_db = lerpf(-24.0,-12.0,force)
 	_landing_audio.pitch_scale = lerpf(1.16,0.83,force)
 	_landing_audio.play()

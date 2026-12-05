@@ -35,7 +35,12 @@ func _run() -> void:
 		var side := signf(at)
 		var edge := absf(at+visual.position.x-side*draw_half)
 		_need(absf(edge-27.05)<.001,"surface exactly touches Atrium edge without any coplanar overlap")
-		_need(visual.material_override==base.side_portal_deck_material(),"the continuation shares the Atrium deck finish")
+		var finish: Material = base.side_portal_tread_material() if at<0.0 else base.side_portal_deck_material()
+		_need(visual.material_override==finish,"the continuation shares the correct Atrium walking finish")
+		if at<0.0:
+			var hall_edge := Arena.PRESSURE_HALL_X+Arena.FLOOR_CENTER_Z+Arena.FLOOR_LENGTH*.5
+			_need(absf(at+visual.position.x-draw_half-hall_edge)<.001,
+				"the west bridge and Pressure Hall no longer draw two floors over the same area")
 		_need(is_equal_approx(col_half,3.725) and absf(at)-col_half < 27.05-.39,"original collision overlap stays in place")
 	_need(count==2,"east and west actual link floors located")
 	if DisplayServer.get_name()!="headless":

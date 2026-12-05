@@ -37,8 +37,9 @@ func _run() -> void:
 	assert(stream.configure(true,"",""))
 	game._playtest_stream = stream
 	game._input(_key(KEY_N,true))
-	assert(game._playtest.has_recording())
+	assert(not game._playtest.has_recording() and game._playtest_marker_pressed>=0)
 	game._input(_key(KEY_N,false))
+	assert(game._playtest.has_recording())
 	var material_report: Dictionary = JSON.parse_string(game._playtest.contents("qa").get_string_from_utf8())
 	assert(material_report.timeline[-1].zone.begins_with("Surface Workshop / Materials"))
 	assert(material_report.important.size()==1 and not material_report.has("important_notes"))
@@ -66,6 +67,26 @@ func _run() -> void:
 	game._apply_capture_state(1.0,true)
 	room.update_case(game.player.global_position)
 	assert(room.active_title()=="Orchid Siphon")
+	var already_queued := stream._queued()
+	var queued_digest := FileAccess.get_sha256(stream.spool_directory.path_join(already_queued[0]))
+	game._input(_key(KEY_N,true))
+	var cancel_at: int = game._playtest_marker_pressed
+	game._tick_playtest_marker_hold(cancel_at+game.MARKER_HOLD_MS)
+	assert(game._playtest_marker_editor.visible)
+	var pending_image := Image.create_empty(64,48,false,Image.FORMAT_RGB8)
+	pending_image.fill(Color.ORCHID)
+	game._playtest.store_image(pending_image,cancel_at,true)
+	stream.store_image(pending_image,cancel_at,true,true)
+	game._playtest_marker_text.text = "Do not retain this note"
+	game._input(_key(KEY_ESCAPE,true))
+	assert(not game._playtest_marker_editor.visible and game.playing and game._playtest_marker_hint.text=="MARK CANCELED")
+	assert(not game._playtest.has_recording() and stream._start<0 and stream._pending_frame.is_empty(),
+		"the canceled Workshop bookmark does not create an ordinary still or report")
+	assert(stream._queued()==already_queued
+		and FileAccess.get_sha256(stream.spool_directory.path_join(already_queued[0]))==queued_digest,
+		"the other explicit Workshop bookmark remains byte-for-byte unchanged")
+	game._input(_key(KEY_N,false))
+
 	game._input(_key(KEY_N,true))
 	var marked_at: int = game._playtest_marker_pressed
 	assert(marked_at>=0)
@@ -90,6 +111,19 @@ func _run() -> void:
 			model_chunks += 1
 		assert(DirAccess.remove_absolute(path)==OK)
 	assert(model_chunks==1)
+	# KEEP MARK is intentionally distinct from the Escape/Cancel Mark path.
+	# A separate recipient ring fixture avoids waiting on editor debounce.
+	game._playtest_opt_toggled(false)
+	game._playtest_opt_toggled(true)
+	game._input(_key(KEY_N,true))
+	var keep_at: int = game._playtest_marker_pressed
+	assert(keep_at>=0)
+	game._tick_playtest_marker_hold(keep_at+game.MARKER_HOLD_MS)
+	game._playtest_marker_editor.get_node("KeepPlaytestMark").pressed.emit()
+	var no_text: Dictionary = JSON.parse_string(game._playtest.contents("qa").get_string_from_utf8())
+	assert(no_text.important.size()==1 and not no_text.has("important_notes") and stream._queued().size()==1,
+		"keep without text still makes one confirmed marker and report")
+	DirAccess.remove_absolute(stream.spool_directory.path_join(stream._queued()[0]))
 	assert(not game._playtest_marker_editor.visible and game.playing and game.player.active)
 	game._pause(false)
 	assert(not is_instance_valid(game._surface_workshop) and not game._playtest_marker_hint.visible)

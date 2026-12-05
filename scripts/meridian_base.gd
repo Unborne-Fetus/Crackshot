@@ -466,6 +466,9 @@ func floor_guide_material(key: StringName) -> Material:
 func side_portal_deck_material() -> Material:
 	return _materials[&"deck"]
 
+func side_portal_tread_material() -> Material:
+	return _materials[&"tread"]
+
 func _build_floor_lights() -> void:
 	# The unbroken load-bearing deck remains below this split visual veneer.
 	# The cross-shaped walking surface leaves a real slot between its edges.
@@ -569,7 +572,6 @@ func _build_deck() -> void:
 	_label("MERIDIAN ATRIUM",Vector3(0,17.48,-19.55),0.0,61,0.017,INK)
 	_box(Vector3(0,9.035,-10),Vector3(4.6,0.034,0.18),&"atrium_signal")
 	_label("NORTH  /  SURFACE EXIT",Vector3(0,15.62,19.48),PI,49,.012,INK)
-	_label("ASHFALL BASIN  /  DIRECT ACCESS",Vector3(0,15.04,19.48),PI,32,.0105,AMBER)
 	# Rotation turns local -X into world east and +X into world west.
 	_label("EAST  /  TUTORIAL",Vector3(-26.45,15.36,0),PI*0.5,54,0.017,INK,true)
 	_label("WEST  /  SHOOTING RANGES",Vector3(26.45,15.36,0),-PI*0.5,54,0.017,INK,true)
@@ -612,8 +614,8 @@ func _beam_light_channel(x: float, z: float, span: float) -> void:
 
 func _build_north_facade_relief() -> void:
 	# Only dress the external face of the Atrium. Deep reveals and split
-	# cladding stop at the existing window mullions; the entire ramp and
-	# both window sightlines retain their original collision.
+	# cladding stops at the existing window mullions. Only the two
+	# exposed doorway uprights add fitted colliders outside the ramp lane.
 	for side: float in [-1.0,1.0]:
 		var outward := Basis(Vector3.UP,side*.135)
 		for each: float in [5.65,10.09,15.71,21.33,26.88]:
@@ -630,14 +632,14 @@ func _build_north_facade_relief() -> void:
 				_box(Vector3(x+side*(.30+slot*.25),18.03,20.45),Vector3(.085,.26,.12),&"atrium_carbon",false,outward)
 			_box(Vector3(x,13.03,20.32),Vector3(5.2,.12,.33),&"exposed_support")
 			_box(Vector3(x,9.29,20.38),Vector3(5.28,.26,.45),&"atrium_carbon")
-		_box(Vector3(side*5.03,13.4,20.37),Vector3(.92,8.72,.74),&"atrium_adamantine")
-		_box(Vector3(side*5.03,13.41,20.78),Vector3(.48,8.04,.23),&"exposed_support")
+		_box(Vector3(side*5.03,13.4,20.37),Vector3(.92,8.72,.74),&"atrium_adamantine",true)
+		_box(Vector3(side*5.03,13.41,20.78),Vector3(.48,8.04,.23),&"exposed_support",true)
 		_box(Vector3(side*5.02,13.4,20.904),Vector3(.115,7.18,.059),&"atrium_gold_trim")
 	_box(Vector3(0,18.81,20.32),Vector3(53.92,.24,.80),&"atrium_carbon")
 	_box(Vector3(0,18.92,20.51),Vector3(53.71,.104,.64),&"exposed_support")
 	_box(Vector3(0,17.78,20.37),Vector3(9.8,1.08,.49),&"atrium_adamantine")
 	_box(Vector3(0,17.24,20.55),Vector3(9.43,.11,.51),&"atrium_copper_panels")
-	_label("MERIDIAN   /   NORTH RAMP",Vector3(0,17.83,20.625),0.0,44,.013,INK)
+	_label("NORTH RAMP",Vector3(0,17.83,20.625),0.0,44,.013,INK)
 
 func _build_ramp() -> void:
 	var span := RAMP_FOOT - RAMP_TOP

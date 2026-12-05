@@ -13,10 +13,16 @@ static func valid_id(id: int) -> bool:
 	return id >= 0 and id < Catalog.IDS.size()
 
 static func sample(id: int, climb: bool, take: int) -> AudioStreamWAV:
+	return _sample(id,climb,take,false)
+
+static func landing(id: int, take: int) -> AudioStreamWAV:
+	return _sample(id,false,take,true)
+
+static func _sample(id: int, climb: bool, take: int, is_landing: bool) -> AudioStreamWAV:
 	if not valid_id(id):
 		return null
 	take = posmod(take,TAKES)
-	var hash_id := (id*2+int(climb))*TAKES+take
+	var hash_id := ((Catalog.IDS.size()*2+id) if is_landing else (id*2+int(climb)))*TAKES+take
 	if _clips.has(hash_id):
 		_latest.erase(hash_id)
 		_latest.append(hash_id)

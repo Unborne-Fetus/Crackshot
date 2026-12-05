@@ -18,6 +18,15 @@ func _initialize() -> void:
 					quit(1)
 					return
 				pack.cues.append(clip.data)
+	# Keep the walk/grip cue indices intact; append landing takes.
+	for id in Catalog.IDS.size():
+		for take in 4:
+			var clip := _convert(Recipe.build(id,Catalog.IDS[id],false,take,true))
+			if clip==null or clip.format!=AudioStreamWAV.FORMAT_IMA_ADPCM:
+				printerr("Surface foley bake: failed landing compression for ",Catalog.IDS[id])
+				quit(1)
+				return
+			pack.cues.append(clip.data)
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(SAVED.get_base_dir()))
 	if ResourceSaver.save(pack,SAVED)!=OK:
 		quit(1)

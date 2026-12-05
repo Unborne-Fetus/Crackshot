@@ -324,6 +324,8 @@ var _trim: StandardMaterial3D
 var _lamp: StandardMaterial3D
 var _trail_mat: StandardMaterial3D
 const BasinFlora = preload("res://scripts/basin_flora.gd")
+const MeridianMosaic := preload("res://scripts/meridian_plant_mosaic.gd")
+var _meridian_mosaic_meshes: Array[Mesh] = []
 var _flora_species := BasinFlora.new()
 const UNDERGROWTH_RATIOS := [1.0,.66,.38]
 const UNDERGROWTH_RANGES := [184.0,145.0,105.0]
@@ -1967,8 +1969,14 @@ func _ground_color(p: Vector2, h: float, key: Vector2i, _near: bool=true) -> Col
 	var water_strength := water_influence*(1.0-smoothstep(WATER_LEVEL+0.22,WATER_LEVEL+3.0,h))
 	var wet: Color = Color("#497579").lerp(Color("#8d9b8a"),mottled*.36)
 	color = color.lerp(wet,water_strength*.74)
-	var shoulder := 1.0-smoothstep(3.6,13.0,_trail_distance(p,key))
+	var route_distance := _trail_distance(p,key)
+	var shoulder := 1.0-smoothstep(3.6,13.0,route_distance)
 	color = color.lerp(Color("#84796c"), shoulder*.28*(1.0-water_strength))
+	if MeridianMosaic.PATCH.has_point(p) and h>WATER_LEVEL+1.08 and route_distance>9.5:
+		# A dry litter bed under the mesh plants keeps long views coherent and
+		# still lets the original soil show through. Neutral shoulder is intact.
+		var rooted := MeridianMosaic.coverage(p)*smoothstep(9.5,19.0,route_distance)
+		color = color.lerp(Color("#715257").lerp(Color("#96735f"),drift),rooted*.70)
 	var mineral := _noise.get_noise_2d(p.x*1.19-77.0,p.y*1.07+85.0)
 	var finish := color.lerp(Color("#3e4648"),smoothstep(0.21,0.52,mineral)*.12)
 	# Basin ground shader consumes alpha only as a wet optical mask. It
@@ -2564,6 +2572,7 @@ func _ensure_chunk(key: Vector2i) -> void:
 	if key==_cell(brine.ANCHOR):
 		brine.build(holder,p,Callable(self,&"_rendered_height"))
 	_foliage(holder, key, p)
+	_meridian_meadow(holder,p,Vector2(step_x,step_y)*SUBDIVISIONS)
 	_build_corridor(holder,key,p)
 	_build_farlight_arrival(holder,key,p)
 	_tunnel_works(holder,key,p)
@@ -2969,6 +2978,10 @@ func set_graphics_ground_foliage(level: int) -> void:
 			var batch := tile.get_node_or_null(label.replace(" ","")) as MultiMeshInstance3D
 			if is_instance_valid(batch):
 				_style_ground_foliage(batch)
+		for label: StringName in MeridianMosaic.LABELS:
+			var batch := tile.get_node_or_null(NodePath(label)) as MultiMeshInstance3D
+			if is_instance_valid(batch):
+				_style_ground_foliage(batch)
 
 func _style_ground_foliage(batch: MultiMeshInstance3D) -> void:
 	# Never regenerate tiles or touch solid canopy transforms. Only
@@ -2977,6 +2990,28 @@ func _style_ground_foliage(batch: MultiMeshInstance3D) -> void:
 	batch.multimesh.visible_instance_count = -1 if _undergrowth_quality==0 else mini(instances,ceili(instances*UNDERGROWTH_RATIOS[_undergrowth_quality]))
 	batch.visibility_range_end = UNDERGROWTH_RANGES[_undergrowth_quality]
 	batch.visibility_range_end_margin = 22.0
+
+func _meridian_meadow(holder: Node3D, p: Vector2, extent: Vector2) -> void:
+	var tile := Rect2(p,extent)
+	if not MeridianMosaic.PATCH.intersects(tile):
+		return
+	var forms := MeridianMosaic.sample(tile,_growth_clearance,_rendered_height,WATER_LEVEL)
+	if _meridian_mosaic_meshes.is_empty():
+		for kind in MeridianMosaic.LABELS.size():
+			_meridian_mosaic_meshes.append(MeridianMosaic.make(kind,_undergrowth_mesh[0].surface_get_material(0)))
+	for i in forms.size():
+		if forms[i].is_empty():
+			continue
+		var title: StringName = MeridianMosaic.LABELS[i]
+		var placements: Array = []
+		var pigments: Array = []
+		for plant: Array in forms[i]:
+			placements.append(plant[1])
+			pigments.append(plant[2])
+		_batch(holder,title,_meridian_mosaic_meshes[i],placements,pigments)
+		var batch := holder.get_node(NodePath(title)) as MultiMeshInstance3D
+		batch.extra_cull_margin = FOLIAGE_VIEW_BEND_MARGIN
+		_style_ground_foliage(batch)
 
 func _foliage(holder: Node3D,key: Vector2i,p: Vector2) -> void:
 	_rng.seed = 9373 + key.x*741191 + key.y*18017
@@ -3476,7 +3511,9 @@ func _spawn_guard(holder: Node3D, id: int, index: int, pos: Vector2, cell_origin
 	e.max_health = (120.0 + 18.0 * (index % 3))
 	e.attack_damage = 8.0 + (index%5 if crowd else index)
 	e.spawn_delay = 0.75 + (index%7 if crowd else index)*0.21
-	e.attack_repeat_delay = 2.36 + (index%6 if crowd else index)*0.14
+	# Lone frontier patrols put steady pressure on exposed players; garrisons
+	# keep their individual cadence and use the shared recovery breaks.
+	e.attack_repeat_delay = 2.36 + (index%6)*0.14 if crowd else 1.70 + (index%4)*0.14
 	if commander:
 		e.name = "FortressCommander_%d"%(id-COMMANDER_ID)
 		e.configure_commander(FORT_IDS.find(id-COMMANDER_ID))

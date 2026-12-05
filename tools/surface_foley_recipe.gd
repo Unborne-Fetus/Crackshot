@@ -10,6 +10,9 @@ const RESPONSES := {
 	&"roof": [232.0,.034,.32,.33,.29,.58,.062],
 	&"glass": [477.0,.052,.53,.20,.37,.38,.044],
 	&"stone": [194.0,.034,.21,.53,.38,.71,.058],
+	&"brick": [218.0,.025,.15,.61,.36,.65,.039],
+	&"cobble": [127.0,.032,.11,.64,.43,.77,.067],
+	&"copper": [436.0,.108,.53,.21,.31,.58,.047],
 	&"paving": [186.0,.027,.12,.56,.41,.72,.051],
 	&"dry_earth": [99.0,.025,.04,.72,.29,.52,.061],
 	&"wet_earth": [90.0,.036,.05,.49,.12,.69,.083],
@@ -23,6 +26,9 @@ const RESPONSES := {
 
 static func _family(key: StringName) -> StringName:
 	match key:
+		&"copper", &"verdigris_copper": return &"copper"
+		&"brick_fired", &"brick_mineral", &"brick_sooted": return &"brick"
+		&"cobble_dry", &"cobble_mossed": return &"cobble"
 		&"carbon_laminate", &"rubber", &"ribbed_rubber": return &"rubber"
 		&"indigo_twill", &"woven_canvas", &"braided_indigo_insulation": return &"fiber"
 		&"hammered_nickel", &"patinated_bronze": return &"metal"
@@ -53,13 +59,13 @@ static func _family(key: StringName) -> StringName:
 static func _burst(t: float, attack: float, tail: float) -> float:
 	return 0.0 if t <= 0.0 else minf(1.0,t/attack)*exp(-t/tail)
 
-static func build(id: int, key: StringName, climb: bool, take: int) -> AudioStreamWAV:
+static func build(id: int, key: StringName, climb: bool, take: int, landing: bool = false) -> AudioStreamWAV:
 	var family := _family(key)
 	var values: Array = RESPONSES[family]
 	var identity := RandomNumberGenerator.new()
 	identity.seed = 9048361+id*10229
 	var rng := RandomNumberGenerator.new()
-	rng.seed = identity.seed+take*15937+(207861 if climb else 0)
+	rng.seed = identity.seed+take*15937+(207861 if climb else (328723 if landing else 0))
 	var hz := float(values[0])*identity.randf_range(.84,1.19)*rng.randf_range(.965,1.05)
 	var resonance := float(values[1])*identity.randf_range(.83,1.12)
 	var ring_amp := float(values[2])*identity.randf_range(.76,1.20)
@@ -67,9 +73,9 @@ static func build(id: int, key: StringName, climb: bool, take: int) -> AudioStre
 	var filter := float(values[4])*identity.randf_range(.85,1.12)
 	var mass := float(values[5])*identity.randf_range(.8,1.12)
 	var delay := float(values[6])*rng.randf_range(.83,1.17)
-	var granular := family in [&"dry_earth",&"leaves",&"snow",&"paving",&"lava"]
+	var granular := family in [&"dry_earth",&"leaves",&"snow",&"paving",&"cobble",&"brick",&"lava"]
 	var sticky := family==&"wet_earth"
-	var gloss := family in [&"glass",&"metal",&"ice"]
+	var gloss := family in [&"glass",&"metal",&"copper",&"ice"]
 	var duration := .19 + minf(.075,resonance*.62) + (.018 if climb else 0.0)
 	var count := roundi(float(RATE)*duration)
 	var onset := .0025 if climb else .0012
@@ -81,6 +87,11 @@ static func build(id: int, key: StringName, climb: bool, take: int) -> AudioStre
 	var ring_timbre := identity.randf_range(1.54,2.43)
 	var drift := identity.randf_range(.61,.85)
 	var body_hz := hz*(.72 if climb else .37)
+	if landing:
+		body_hz = clampf(hz*.29,42.0,106.0)
+		movement = .030 + delay*.28
+		pressure = .012
+		scratch_tail = .025
 	var wave := PackedByteArray()
 	wave.resize(count*2)
 	var smooth := 0.0
@@ -108,6 +119,10 @@ static func build(id: int, key: StringName, climb: bool, take: int) -> AudioStre
 			granule *= .94
 			brushed *= .78 + minf(.87,granule)
 		var low_impact := (sin(TAU*t*body_hz)*.57+slow*.68)*body*fat
+		if landing:
+			# Near-simultaneous feet and a deeper weight transfer, not another walk.
+			var weight := _burst(t,.003,.036) + .46*_burst(t-movement,.002,.023)
+			low_impact = weight*(sin(TAU*t*body_hz)*.64+slow*.55)*mass
 		var scrape_noise := brushed*(attack*.85+grip*.94+secondary*.27)*fine
 		var edge := crack*(attack*.35+secondary*.24)*(.42 if gloss else .18)
 		var ring := ring_amp*(sin(TAU*hz*t)*.64 + sin(TAU*t*hz*ring_timbre)*.25) * _burst(t,.002,resonance)

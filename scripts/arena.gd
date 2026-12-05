@@ -232,14 +232,16 @@ func _join_deck(a: float,b: float,deck: Vector3,label_text: String) -> void:
 		# Keep the overlapping walkable volumes, but give the two coplanar
 		# floor surfaces a shared edge so they never fight for the same pixel.
 		var wall_edge := signf(x-deck.x)*MERIDIAN_BASE.ATRIUM_DECK_HALF_X+deck.x
-		var mesh_start := wall_edge if x>deck.x else a
+		var hall_edge := deck.x+PRESSURE_HALL_X+FLOOR_CENTER_Z+FLOOR_LENGTH*.5
+		var mesh_start := wall_edge if x>deck.x else maxf(a,hall_edge)
 		var mesh_end := b if x>deck.x else wall_edge
 		var visual := link_floor.get_child(1) as MeshInstance3D
 		(visual.mesh as BoxMesh).size.x = mesh_end-mesh_start
 		visual.position.x = (mesh_start+mesh_end)*.5-x
 		# The station finish is world-projected, so grain and shading
 		# continue through the seam until the far room's own threshold.
-		visual.material_override = open_world.base.side_portal_deck_material()
+		visual.material_override = (open_world.base.side_portal_tread_material() if x<deck.x
+			else open_world.base.side_portal_deck_material())
 	_solid("Pressurized link canopy",Vector3(span,LINK_CANOPY_THICKNESS,LINK_CANOPY_WIDTH),Vector3(x,y+LINK_CANOPY_Y,z),"slate")
 	for side: float in [-1.0,1.0]:
 		_solid("Pressurized link outer frame",Vector3(span,0.92,0.36),Vector3(x,y+0.46,z+side*6.7),"slate")
@@ -273,7 +275,7 @@ func _join_deck(a: float,b: float,deck: Vector3,label_text: String) -> void:
 		# Continue an actual ceiling service run through the opening. Its
 		# enclosure belongs to both rooms; no canopy or collider is moved.
 		_pressure_service_run(Vector3(deck.x+branch*31.67,y,z),11.60,PI*.5,6.27)
-		_pressure_link_header(landing,PI*.5*branch,label_text)
+		_pressure_link_header(landing,PI*.5*branch)
 	_omni(Vector3(x,y+5.15,z),Color("#c2ffef"),0.65,10.5)
 
 # Two identical recessed diffuser channels with one steel housing each.
@@ -288,16 +290,15 @@ func _pressure_service_run(center: Vector3, length: float, yaw: float, height: f
 			_trim(Vector3(.087,.045,length),track+across*rim*.153,"foundation",angles)
 		_trim(Vector3(.118,.016,length-.045),track+Vector3.UP*.028,"lum",angles)
 
-func _pressure_link_header(center: Vector3, yaw: float, destination: String) -> void:
+func _pressure_link_header(center: Vector3, yaw: float) -> void:
 	var angles := Vector3(0,yaw,0)
 	var ahead := Vector3.BACK.rotated(Vector3.UP,yaw)
 	var face := center+Vector3.UP*5.87
 	_trim(Vector3(5.48,.52,.35),face,"slate",angles)
 	_trim(Vector3(5.48,.035,.36),face-Vector3.UP*.215,"foundation",angles)
-	var there := _label(destination,face-ahead*.181,"#e4fff6",36,.012)
+	# The large Atrium-facing portals already identify their destinations.
+	# The connector needs a sign only for players coming back.
 	var back := _label("MERIDIAN / ATRIUM",face+ahead*.181,"#e4fff6",36,.012)
-	there.name = "PressureLinkDestination"
-	there.rotation.y = yaw+PI
 	back.name = "PressureLinkAtrium"
 	back.rotation.y = yaw
 
@@ -317,21 +318,17 @@ func _build_stealth_course() -> void:
 	_solid("South lab entrance lintel",Vector3(12.24,2.0,0.46),Vector3(0,6.72,28.86),"slate")
 	_solid("South lab far shell",Vector3(28.8,7.70,0.56),Vector3(0,3.82,82.34),"concrete")
 	_pressure_service_run(Vector3(0,0,25.12),10.64,0.0,6.20)
-	_pressure_link_header(Vector3(0,0,27.78),0.0,"SOUTH / STEALTH COURSE")
+	_pressure_link_header(Vector3(0,0,27.78),0.0)
 	for z: float in [31,40,50,59,68,77]:
 		_trim(Vector3(28.0,0.23,0.50),Vector3(0,7.45,z),"foundation")
 		for x: float in [-9.9,9.9]:
 			_trim(Vector3(3.21,0.06,0.33),Vector3(x,7.28,z),"lum")
 			_omni(Vector3(x,6.22,z),Color("#d6bdff"),0.68,12.0)
 	# Plaques look back toward the Atrium entrance (world north).
-	_stealth_board("01 / QUIET SHOT","AIM WITH THE PISTOL. WATCH THE OTHER GUARD.
-A SURVIVING TARGET CAN STILL ALERT ITS SQUAD.",-8.6,33.8)
-	_stealth_board("02 / REAR APPROACH","CROUCH THROUGH THE SIDE LANE.
-PRESS F CLOSE BEHIND AN UNAWARE DUMMY.",-8.6,48.6)
-	_stealth_board("03 / DROP-IN","TAKE THE LIT RAMP TO THE OVERLOOK.
-JUMP OR DROP, AIM DOWN, THEN PRESS F.",8.9,39.0)
-	_stealth_board("RESET DRILLS","PAUSE, THEN CHOOSE THE LOCAL RESET.
-RETURN NORTH TO THE ATRIUM.",0,80.5)
+	_stealth_board("01 / QUIET SHOT","PISTOL: QUIET SHOT. A SURVIVOR MAY ALERT OTHERS.",-8.6,33.8)
+	_stealth_board("02 / REAR APPROACH","CROUCH. HOLD F BEHIND AN UNAWARE DUMMY.",-8.6,48.6)
+	_stealth_board("03 / DROP-IN","LIT RAMP → DROP, AIM DOWN, HOLD F.",8.9,39.0)
+	_stealth_board("RESET DRILLS","PAUSE → RESET DRILLS. ATRIUM IS NORTH.",0,80.5)
 	# Broad baffle safely hides the first guard from the atrium. The left and
 	# right openings remain independent approach choices instead of a choke.
 	_cover(Vector3(12.4,3.60,1.12),Vector3(0,1.76,37.1),"violet")
@@ -1061,7 +1058,11 @@ func _omni(at: Vector3, color: Color, energy: float, reach: float) -> void:
 	_room_parent.add_child(lamp)
 
 func _envelope() -> void:
-	_solid("Foundation", Vector3(FLOOR_WIDTH, 0.36, FLOOR_LENGTH), Vector3(0, -0.22, FLOOR_CENTER_Z), "floor")
+	var deck := _solid("Foundation", Vector3(FLOOR_WIDTH, 0.36, FLOOR_LENGTH), Vector3(0, -0.22, FLOOR_CENTER_Z), "floor")
+	# Continue the world-projected walking tread from the west link.
+	# Keep the Hall's original foundation/collision and all lane markings.
+	var deck_visual := deck.get_child(1) as MeshInstance3D
+	deck_visual.material_override = open_world.base.side_portal_tread_material()
 	# This full-height shell is physical. Only dressed structures below the roof are avoided
 	# when laying out the free jumping lanes. Lights/ribs are non-blocking decorations.
 	_solid("Main physical ceiling", Vector3(FLOOR_WIDTH, 0.30, FLOOR_LENGTH), Vector3(0, ROOF_UNDERSIDE + 0.15, FLOOR_CENTER_Z), "dark", Vector3.ZERO, false)
@@ -1099,8 +1100,8 @@ func _framing(dir: float, z: float) -> void:
 
 func _range_ready_bays() -> void:
 	# Small, furnished side bays frame the view without obstructing the entrance,
-	# slide lane or west shutter. Floor graphics sit above the original collider.
-	_trim(Vector3(16.0, 0.015, 12.2), Vector3(0, -0.026, 7.20), "foundation")
+	# slide lane or west shutter. The main steel floor continues through this
+	# bay; a second rectangular finish used to mask it at the approach.
 	for dir: float in [-1.0, 1.0]:
 		# One continuous recessed guide from connector to connector.
 		_recessed_floor_guide(Vector3(dir*4.60,0,FLOOR_CENTER_Z),FLOOR_LENGTH,false,"floor_guide_amber")
@@ -1116,14 +1117,7 @@ func _range_ready_bays() -> void:
 			_trim(Vector3(0.71, 0.073, 0.06), Vector3(hatch_x, 1.39, 6.19), "dark")
 			_trim(Vector3(0.12, 0.049, 0.06), Vector3(hatch_x + 0.30, 1.33, 6.21), "mint" if j % 2 == 0 else "orange")
 		_trim(Vector3(5.80, 1.13, 0.08), Vector3(bx, 2.55, 6.12), "dark")
-		_label("LOADOUT SERVICE   /   01" if dir < 0.0 else "SURVEY OPERATIONS   /   02", Vector3(bx, 2.77, 6.18), "#defff4", 36, 0.009)
-		_label("TRAINING AND CALIBRATION" if dir < 0.0 else "ASHFALL BASIN FIELD OFFICE", Vector3(bx, 2.37, 6.18), "#97d3cd", 23, 0.009)
-		var tips := ["01  SHOTGUN / BREACH", "02  AUTOMATIC / SUPPRESS", "04  RIFLE / LINE SHOTS"]
-		var intel := ["VITREOUS FLATS", "SPOREFIELDS", "RINGED MOON OVERWATCH"]
-		for j in 3:
-			var tx := bx + (j - 1.0) * 1.84
-			_trim(Vector3(1.71, 0.41, 0.06), Vector3(tx, 1.90, 6.13), "dark")
-			_label(tips[j] if dir < 0.0 else intel[j], Vector3(tx, 1.90, 6.17), "#e9f6ff", 15, 0.0044)
+		_label("LOADOUT SERVICE" if dir < 0.0 else "SURVEY OPERATIONS", Vector3(bx, 2.77, 6.18), "#defff4", 36, 0.009)
 		for end: float in [-1.0, 1.0]:
 			_solid("Bench support", Vector3(0.24, 0.47, 0.57), Vector3(bx + end * 2.18, 0.21, 9.64), "dark")
 		_solid("Ready-room bench", Vector3(5.0, 0.16, 0.72), Vector3(bx, 0.48, 9.64), "slate")
@@ -1133,7 +1127,6 @@ func _range_ready_bays() -> void:
 	_blocking_dressing("Dispatch overhead sign", Vector3(11.2, 1.73, 0.23), Vector3(0, 5.15, 2.65), "dark")
 	_trim(Vector3(11.3, 0.07, 0.34), Vector3(0, 6.05, 2.65), "mint")
 	_label("PRESSURE HALL  /  DISPATCH", Vector3(0, 5.43, 2.79), "#e7fff7", 63, 0.011)
-	_label("TARGET LANES   •   TRAINING LAB   •   ASHFALL BASIN", Vector3(0, 4.85, 2.79), "#a4d9d8", 28, 0.010)
 
 func _course() -> void:
 	# Keep the proven route and colliders near spawn, then extend into a deeper two-lane back range.
@@ -1204,7 +1197,7 @@ func _landmarks() -> void:
 			_trim(Vector3(4.9, 0.015, 0.062), Vector3(x, -0.020, z), "rail")
 	_gate_facade(-51.54)
 	_stencils()
-	_far_backplates()
+	_far_target_consoles()
 
 func _portal_wall(label_text: String, width: float, z: float, aperture: float, height: float, material: String) -> void:
 	var side_width := (width - aperture) * 0.5
@@ -1246,12 +1239,7 @@ func _gate_facade(z: float) -> void:
 	lift.closed_y = door.position.y
 	_doors.append(lift)
 	foundry_door = door
-	var headline := _label("CRACKSHOT", Vector3(0, 5.08, face_z + 0.56), "#defff3", 112, 0.015)
-	var sub := _label("PRESSURE HALL  /  01", Vector3(0, 3.76, face_z + 0.57), "#a6bfc0", 38, 0.012)
-	headline.reparent(door)
-	sub.reparent(door)
-	_label("LONG RANGE BANK  /  177 FT", Vector3(0, 8.45, face_z + 0.47), "#ffd599", 40, 0.012)
-	_label("SENTRY FOUNDRY  /  APPROACH TO OPEN", Vector3(0, 7.84, face_z + 0.50), "#dcfff0", 28, 0.010)
+	_label("SENTRY FOUNDRY", Vector3(0, 7.84, face_z + 0.50), "#dcfff0", 34, 0.010)
 
 func _door_mesh(body: Node3D, size: Vector3, at: Vector3, material: String) -> void:
 	var node := MeshInstance3D.new()
@@ -1267,8 +1255,6 @@ func _stencils() -> void:
 	_label("NEAR  /  26 FT", Vector3(-3.65, 2.12, 0.10), "#ffd3b6", 24, 0.009)
 	_label("MID  /  52 FT", Vector3(4.25, 2.39, -7.49), "#c1fff0", 26, 0.010)
 	_label("PRECISION  /  105 FT", Vector3(0, 3.32, -24.5), "#ffdfac", 30, 0.011)
-	_label("F L A N K    /    0 4", Vector3(-17.9, 3.08, -21.1), "#d1f5f1", 29, 0.010)
-	_label("FLANK BANK", Vector3(15.92, 3.20, -37.33), "#ffcead", 32, 0.012)
 	_label("LONG BANK", Vector3(-9.38, 3.57, -43.25), "#d2f8f0", 32, 0.012)
 	# Distinct near-launch hatch and floor service runners, independent of navigation collision.
 	for x: float in [-3.74, 3.74]:
@@ -1277,14 +1263,12 @@ func _stencils() -> void:
 			_trim(Vector3(0.47, 0.009, 0.060), Vector3(x, -0.010, 8.86 - idx * 0.46), "lum")
 	_trim(Vector3(7.40, 0.017, 0.106), Vector3(0, -0.020, 6.22), "rail")
 
-func _far_backplates() -> void:
-	# Armored backplates and anchored cabinets under the far target banks.
+func _far_target_consoles() -> void:
+	# Low maintenance hardware remains; exposed targets use their own stands.
 	for x: float in [-10.0, -8.7, 14.9, 16.9]:
 		var z := -43.70 if x < 0.0 else -37.75
-		_blocking_dressing("Target backplate", Vector3(1.13, 1.48, 0.10), Vector3(x, 1.94, z), "dark")
-		_trim(Vector3(0.05, 1.23, 0.12), Vector3(x - 0.49, 1.93, z + 0.07), "teal_paint" if x < 0.0 else "orange_paint")
-		_blocking_dressing("Target backplate control console", Vector3(0.62, 0.83, 0.35), Vector3(x, 0.41, z), "slate")
-		_blocking_dressing("Target backplate post", Vector3(0.22, 0.51, 0.15), Vector3(x, 1.05, z), "rail")
+		_blocking_dressing("Far target control console", Vector3(0.62, 0.83, 0.35), Vector3(x, 0.41, z), "slate")
+		_blocking_dressing("Far target console post", Vector3(0.22, 0.51, 0.15), Vector3(x, 1.05, z), "rail")
 		_trim(Vector3(0.31, 0.055, 0.037), Vector3(x, 0.64, z + 0.186), "mint")
 
 func _targets() -> void:
@@ -1316,18 +1300,15 @@ func _tutorial() -> void:
 		_trim(Vector3(13.30, 0.23, 0.46), Vector3(0, 6.40, z), "foundation")
 		_trim(Vector3(4.15, 0.043, 0.30), Vector3(0, 6.243, z), "lum")
 		_omni(Vector3(0, 5.58, z), Color("#b8ecff"), 0.57, 10.0)
-	_label("TRAINING LAB  /  03", Vector3(0, 4.24, -56.55), "#def8ee", 57, 0.012)
-	_label("FIVE DRILLS  /  BASICS TO LIVE FIRE", Vector3(0, 3.50, -56.53), "#ffc78e", 25, 0.010)
-	_tutorial_board("01  /  MOVE", "WASD  MOVE    SHIFT  SPRINT    Q  DASH
-SPACE  JUMP / DOUBLE JUMP
-HOLD SPACE  WALL CLIMB / MANTLE
-CTRL  CROUCH OR SLIDE WHILE RUNNING", -61.55, -4.45, "violet")
-	_tutorial_board("02  /  SHOOT", "LEFT MOUSE  FIRE    RIGHT MOUSE  AIM
-R  RELOAD    1-4  CHANGE WEAPON
-I  INSPECT EQUIPPED WEAPON", -69.30, 4.35, "mint")
-	_tutorial_board("03  /  BREACH", "HOLD G  PREVIEW    RELEASE G  THROW
-DOUBLE TAP G  ROLL    TAB  SUPER
-BLAST THE ORANGE PANEL, THEN SLIDE THROUGH", -78.02, -4.32, "orange")
+	_label("TRAINING LAB", Vector3(0, 4.24, -56.55), "#def8ee", 57, 0.012)
+	_tutorial_board("01  /  MOVE", "WASD MOVE   SHIFT RUN   Q DASH
+SPACE JUMP ×2 / HOLD TO CLIMB
+CTRL CROUCH / SLIDE WHILE RUNNING", -61.55, -4.45, "violet")
+	_tutorial_board("02  /  SHOOT", "LMB FIRE   RMB AIM   R RELOAD
+1–4 WEAPONS   I INSPECT", -69.30, 4.35, "mint")
+	_tutorial_board("03  /  BREACH", "G HOLD / RELEASE TO THROW
+DOUBLE G ROLL   TAB SUPER
+BREACH, THEN SLIDE THROUGH.", -78.02, -4.32, "orange")
 	_solid("Tutorial jump block", Vector3(3.16, 0.89, 1.13), Vector3(0, 0.405, -62.10), "slate")
 	_trim(Vector3(3.0, 0.065, 1.05), Vector3(0, 0.86, -62.1), "violet")
 	_solid("Tutorial slide lintel", Vector3(3.85, 0.49, 1.36), Vector3(0, 1.335, -65.65), "slate")
@@ -1342,11 +1323,10 @@ BLAST THE ORANGE PANEL, THEN SLIDE THROUGH", -78.02, -4.32, "orange")
 		_solid("Training breach jamb", Vector3(0.26, 2.14, 0.31), Vector3(side * 1.48, 1.03, -81.54), "slate")
 		_trim(Vector3(0.10, 1.51, 0.033), Vector3(side * 1.48, 1.00, -81.36), "orange")
 	_solid("Training breach lintel", Vector3(3.23, 0.24, 0.41), Vector3(0, 1.88, -81.54), "dark")
-	_tutorial_board("04  /  LIVE SCOUT", "CROUCH TO PEEK PAST THE BAFFLE
-DUCK BACK BEFORE THE DETECTION BAR FILLS
-SPRINTING NEAR GUARDS DRAWS ATTENTION", -87.25, -4.46, "orange")
-	_tutorial_board("05  /  QUIET TAKEDOWN", "PIVOT PISTOL SHOTS STAY QUIET
-HOLD F BEHIND A GUARD OR AIM DOWN FROM ABOVE\nTAP F FOR MELEE    HOLD E FOR FIELD TOOLS", -108.35, 4.36, "mint")
+	_tutorial_board("04  /  LIVE SCOUT", "CROUCH TO PEEK. DUCK BEFORE DETECTION.
+SPRINTING DRAWS ATTENTION.", -87.25, -4.46, "orange")
+	_tutorial_board("05  /  QUIET TAKEDOWN", "QUIET PISTOL. HOLD F BEHIND / FROM ABOVE.
+TAP F MELEE   HOLD E FIELD TOOLS", -108.35, 4.36, "mint")
 	# A physical dogleg keeps the first three drills safe, including jumps.
 	_tutorial_baffle("Scout outer safety baffle", -3.0, -89.5, "orange")
 	_tutorial_baffle("Scout inner safety baffle", 3.0, -94.3, "orange")
@@ -1368,7 +1348,6 @@ HOLD F BEHIND A GUARD OR AIM DOWN FROM ABOVE\nTAP F FOR MELEE    HOLD E FOR FIEL
 	_tutorial_clear_label = _label("CLEAR THE LIVE-FIRE DRILL",Vector3(0,3.55,END+0.59),"#defff3",41,0.012)
 	var return_sign := _label("RETURN TO MERIDIAN ATRIUM",Vector3(0,2.65,END+0.59),"#9dffeb",45,0.012)
 	return_sign.name = "TutorialReturnSign"
-	_label("STEP INTO THE LIT RETURN LANE",Vector3(0,1.94,END+0.59),"#ffe0a8",32,0.011)
 	for side: float in [-1.0,1.0]:
 		_trim(Vector3(.16,.023,TUTORIAL_RETURN_FRONT-.7),
 			Vector3(side*(TUTORIAL_RETURN_HALF_WIDTH-.08),-.019,END+(TUTORIAL_RETURN_FRONT+.7)*.5),"mint")
@@ -1398,7 +1377,7 @@ func _tutorial_entry_shutter(z: float) -> void:
 	lift.closed_y = leaf.position.y
 	_doors.append(lift)
 	tutorial_door = leaf
-	_label("TUTORIAL  /  APPROACH TO OPEN",Vector3(0,5.66,z+0.31),"#ebfff5",39,0.012)
+	_label("TUTORIAL",Vector3(0,5.66,z+0.31),"#ebfff5",39,0.012)
 
 func _tutorial_baffle(name_text: String, x: float, z: float, hue: String) -> void:
 	_solid(name_text, Vector3(7.56, 6.62, 0.54), Vector3(x, 3.27, z), "foundation")
@@ -1465,11 +1444,7 @@ func _robot_range() -> void:
 	_blocking_dressing("Foundry end face", Vector3(18.5, 6.7, 0.36), Vector3(0, 3.7, -36.44), "slate")
 	_trim(Vector3(17.7, 0.11, 0.21), Vector3(0, 6.7, -36.18), "orange")
 	_label("SENTRY FOUNDRY", Vector3(0, 4.93, -36.20), "#f9d5ae", 86, 0.014)
-	_label("LIVE ROBOT RANGE  /  02", Vector3(0, 3.78, -36.19), "#a5c4ca", 30, 0.011)
-	_label("ROBOT RANGE", Vector3(0, 3.61, -3.53), "#ffcc93", 46, 0.009)
 	_label("PRESSURE HALL  /  EXIT", Vector3(0, 5.70, 12.45), "#dbf8ec", 32, 0.010).rotation.y = PI
-	_label("SOUTH INGRESS", Vector3(-9.2, 2.48, 3.07), "#e3ffef", 30, 0.009)
-	_label("SENTRY BREACH", Vector3(-10.5, 2.41, -15.44), "#ffe0a6", 26, 0.008)
 	for dir: float in [-1.0, 1.0]:
 		_cover(Vector3(2.82, 1.09, 1.61), Vector3(dir * 8.9, 0.545, 2.7), "orange")
 		_cover(Vector3(2.83, 1.28, 2.82), Vector3(dir * 3.8, 0.64, -8.4), "mint")

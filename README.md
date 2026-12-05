@@ -4,6 +4,20 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 145 (v0.145.0)
+
+- Climbing audio follows the surface the player actually contacts, including at material transitions.
+- Landings have their own surface-specific sounds.
+- Added binocular inspection to the Model Workshop.
+- Escape clears a pending playtest bookmark without discarding the recording.
+- Adjusted open-world encounter pacing to reduce overlapping pressure.
+- Smoothed motorcycle mirror handoffs and reflection edges in the desktop build.
+- Removed the marked backboards in Pressure Hall while keeping the targets and maintenance consoles.
+- Simplified the training links to one Atrium return sign per branch.
+- Continued the inset walking tread into Pressure Hall without an overlapping floor seam.
+- Fitted North Ramp door collision to the visible uprights and left the entrance clear.
+- Added denser, varied alien planting on the reported Meridian hillside.
+
 ## Field Test 144 (v0.144.0)
 
 - The Meridian carrier keeps its exterior sunlight shadow visible near the hub when directional shadows are enabled.

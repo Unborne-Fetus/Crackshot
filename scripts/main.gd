@@ -238,6 +238,7 @@ var control_toggle_buttons: Dictionary = {}
 var crosshair: Control
 var _binoculars_active := false
 var _binoculars_step := 0
+var _workshop_optics_step := 0
 var _binoculars_slot := -1
 var hp: Label
 var utility_label: Label
@@ -666,7 +667,7 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 		if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_ESCAPE:
-			_finish_playtest_marker("",true)
+			_finish_playtest_marker("",true,true)
 			get_viewport().set_input_as_handled()
 		# Other keys are left to the focused text box, not gameplay.
 		return
@@ -682,6 +683,9 @@ func _input(event: InputEvent) -> void:
 			return
 		if event.is_action_pressed(&"atlas") and not event.is_echo() and _materials_workshop():
 			_set_workshop_directory(true)
+			get_viewport().set_input_as_handled()
+			return
+		if _handle_observation_input(event):
 			get_viewport().set_input_as_handled()
 			return
 		if not OS.has_feature("web") and event is InputEventKey and event.physical_keycode==KEY_N and not event.echo:
@@ -804,17 +808,7 @@ func _input(event: InputEvent) -> void:
 				KEY_ESCAPE: _close_gear_wheel(false)
 		get_viewport().set_input_as_handled()
 		return
-	if event.is_action_pressed(&"field_binoculars") and not event.is_echo():
-		_toggle_binoculars()
-		get_viewport().set_input_as_handled()
-		return
-	if _binoculars_active and event is InputEventMouseButton and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
-		if event.pressed:
-			_step_observation_zoom(1 if event.button_index==MOUSE_BUTTON_WHEEL_UP else -1)
-		get_viewport().set_input_as_handled()
-		return
-	if _binoculars_active and event.is_action_pressed(&"cycle_zoom") and not event.is_echo():
-		_cycle_observation_zoom()
+	if _handle_observation_input(event):
 		get_viewport().set_input_as_handled()
 		return
 	if _binoculars_active and event.is_pressed() and not event.is_echo():
@@ -1096,8 +1090,27 @@ func _stop_utility() -> void:
 	_set_binoculars(false)
 	_update_utility_label()
 
+# Called after modal handling; a room directory or recorder text field
+# must consume its input without sending keys/wheel clicks to the lens.
+func _handle_observation_input(event: InputEvent) -> bool:
+	if event.is_action_pressed(&"field_binoculars") and not event.is_echo():
+		_toggle_binoculars()
+		return true
+	if not _binoculars_active:
+		return false
+	if event is InputEventMouseButton and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+		if event.pressed:
+			_step_observation_zoom(1 if event.button_index==MOUSE_BUTTON_WHEEL_UP else -1)
+		return true
+	if event.is_action_pressed(&"cycle_zoom") and not event.is_echo():
+		_cycle_observation_zoom()
+		return true
+	return false
+
 func _can_use_binoculars() -> bool:
-	return playing and capture_confirmed and not dead and player.active and arsenal.active \
+	var local := is_instance_valid(_surface_workshop)
+	return playing and capture_confirmed and not dead and player.active \
+		and (arsenal.active or local) and not _workshop_directory_open() \
 		and not atlas.visible and not atlas.travel_loading and not wheel_open and not gear_wheel.visible and not utility_wheel.visible \
 		and not player.motorcycle_active and not player.is_ladder_climbing and not player.is_wall_climbing \
 		and not player.is_mantling and not player.is_swimming and not player.is_sprinting and not _lift_in_transit() \
@@ -1105,8 +1118,9 @@ func _can_use_binoculars() -> bool:
 
 func _toggle_binoculars() -> void:
 	if not _binoculars_active and _can_use_binoculars():
-		_utility_light.hide()
-		_utility_selected = Utility.BINOCULARS
+		if not is_instance_valid(_surface_workshop):
+			_utility_light.hide()
+			_utility_selected = Utility.BINOCULARS
 		_set_binoculars(true)
 	else:
 		_set_binoculars(false)
@@ -1115,16 +1129,22 @@ func _toggle_binoculars() -> void:
 func _cycle_observation_zoom() -> void:
 	if _binoculars_active:
 		_step_observation_zoom(1,true)
-	elif touch_mode and arsenal.slot==3 and not player.motorcycle_active:
+	elif touch_mode and not is_instance_valid(_surface_workshop) and arsenal.slot==3 and not player.motorcycle_active:
 		_step_rifle_zoom(1)
 
 func _step_observation_zoom(direction: int, wrap: bool = false) -> void:
 	if not _binoculars_active:
 		return
-	var count := Binoculars.MAGNIFICATIONS.size()
-	var next_step := _binoculars_step+direction
-	_binoculars_step = posmod(next_step,count) if wrap else clampi(next_step,0,count-1)
+	var workshop := is_instance_valid(_surface_workshop)
+	var count := Binoculars.steps(workshop).size()
+	var next_step := (_workshop_optics_step if workshop else _binoculars_step)+direction
+	next_step = posmod(next_step,count) if wrap else clampi(next_step,0,count-1)
+	if workshop:
+		_workshop_optics_step = next_step
+	else:
+		_binoculars_step = next_step
 	_set_aim(false)
+	crosshair.queue_redraw()
 
 func _set_binoculars(enabled: bool) -> void:
 	if _binoculars_active==enabled:
@@ -1134,6 +1154,10 @@ func _set_binoculars(enabled: bool) -> void:
 	arsenal.observing = enabled
 	_aim_latched = false
 	_set_aim(false)
+	if is_instance_valid(crosshair):
+		crosshair.queue_redraw()
+	if is_instance_valid(touch_controls):
+		touch_controls.refresh_optics()
 	_update_utility_label()
 
 func _tick_binoculars() -> void:
@@ -1142,7 +1166,7 @@ func _tick_binoculars() -> void:
 	if not _can_use_binoculars() or _binoculars_slot!=arsenal.slot:
 		_set_binoculars(false)
 		return
-	if touch_mode:
+	if touch_mode and not is_instance_valid(_surface_workshop):
 		for action: StringName in [&"fire",&"aim",&"reload",&"special",&"grenade",&"melee",&"weapon_1",&"weapon_2",&"weapon_3",&"weapon_4",&"reward_use",&"dispatch_relay"]:
 			if Input.is_action_pressed(action):
 				_set_binoculars(false)
@@ -1157,7 +1181,13 @@ func _set_aim(value: bool) -> void:
 	aimed = value
 	arsenal.aiming = value
 	player.observation_fov = _binoculars_active
-	player.aim_fov = (_rifle_fov() if arsenal.slot==3 else AIM_FOV[arsenal.slot]) if value else (Binoculars.fov(player.base_fov,_binoculars_step) if _binoculars_active else 0.0)
+	if _binoculars_active:
+		var local := is_instance_valid(_surface_workshop)
+		player.aim_fov = Binoculars.fov(player.base_fov,_workshop_optics_step if local else _binoculars_step,local)
+	elif value:
+		player.aim_fov = _rifle_fov() if arsenal.slot==3 else AIM_FOV[arsenal.slot]
+	else:
+		player.aim_fov = 0.0
 
 func _update_scope_depth_precision() -> void:
 	var camera: Camera3D = player.camera
@@ -2209,6 +2239,7 @@ func _set_workshop_directory(value: bool) -> void:
 		if not capture_confirmed or (_playtest_marker_editor and _playtest_marker_editor.visible):
 			return
 		_end_playtest_marker_hold()
+		_set_binoculars(false)
 		if not is_instance_valid(_workshop_banks):
 			_build_workshop_directory()
 		_workshop_banks.show()
@@ -2280,8 +2311,9 @@ func _build_workshop_directory() -> void:
 func _tick_surface_workshop() -> void:
 	arena.set_physics_process(false)
 	arsenal.active = false
+	_tick_binoculars()
 	if is_instance_valid(touch_controls):
-		touch_controls.set_material_banks(_materials_workshop())
+		touch_controls.set_workshop_mode(true,_materials_workshop())
 		touch_controls.set_mode(playing and capture_confirmed and not _workshop_directory_open(),false)
 	if is_instance_valid(minimap):
 		minimap.hide()
@@ -2292,7 +2324,7 @@ func _tick_surface_workshop() -> void:
 		navigation_title.show()
 		_surface_workshop.update_case(player.global_position)
 		var title: String = _surface_workshop.active_title()
-		var help := "PAUSE TO RETURN" if touch_mode else "ESC TO RETURN"
+		var help := "OPTICS TO INSPECT  /  PAUSE TO RETURN" if touch_mode else "H: OPTICS  /  ESC TO RETURN"
 		if not OS.has_feature("web") and not touch_mode and (_playtest.enabled or (is_instance_valid(_playtest_stream) and _playtest_stream.enabled)):
 			help += "   /   N MARK · HOLD N TO DESCRIBE"
 		navigation_hint.text = ("CHOOSE ANY OF FOUR WINGS" if title.is_empty() else title.to_upper())+"   /   "+help
@@ -2301,7 +2333,7 @@ func _tick_surface_workshop() -> void:
 	navigation_title.text = "SURFACE WORKSHOP"
 	navigation_title.show()
 	var id: int = _surface_workshop.surface_id_at(player.global_position)
-	var actions := "BANKS TO JUMP  /  PAUSE TO RETURN" if touch_mode else "M: BANK DIRECTORY  /  ESC TO RETURN"
+	var actions := "OPTICS TO INSPECT  /  BANKS TO JUMP" if touch_mode else "H: OPTICS  /  M: BANKS  /  ESC TO RETURN"
 	if not OS.has_feature("web") and not touch_mode and (_playtest.enabled or (is_instance_valid(_playtest_stream) and _playtest_stream.enabled)):
 		actions += "  /  N MARK · HOLD N TO DESCRIBE"
 	navigation_hint.text = actions if id<0 or id>=SURFACES.NAMES.size() else SURFACES.NAMES[id].to_upper()+"   /   "+actions
@@ -2311,6 +2343,8 @@ func _exit_surface_workshop() -> void:
 	if not is_instance_valid(_surface_workshop):
 		return
 	# Leave the campaign and its auto-save exactly where we found them.
+	_set_binoculars(false)
+	_workshop_optics_step = 0
 	playing = false
 	capture_confirmed = false
 	player.relocate_player(_workshop_origin)
@@ -2324,7 +2358,7 @@ func _exit_surface_workshop() -> void:
 	_workshop_banks = null
 	_workshop_bank_choices.clear()
 	if is_instance_valid(touch_controls):
-		touch_controls.set_material_banks(false)
+		touch_controls.set_workshop_mode(false,false)
 	current_range = -1
 
 func _prepare_relocation() -> void:
@@ -2715,14 +2749,12 @@ func _begin_playtest_marker() -> void:
 		if id>=0 and id<SURFACES.NAMES.size():
 			zone += " / "+SURFACES.NAMES[id]
 	zone = zone.left(80)
-	var manual: bool = _playtest.mark_important(actor,zone,ms,fps)
+	var manual: bool = _playtest.begin_important(actor,zone,ms,fps)
 	if manual and in_workshop:
-		_playtest.capture(get_viewport(),ms)
+		_playtest.capture(get_viewport(),ms,true)
 	var streamed := false
 	if is_instance_valid(_playtest_stream):
-		streamed = _playtest_stream.mark_important(actor,zone,ms,fps,get_viewport())
-		if streamed:
-			_playtest_stream.hold_marker_draft(true)
+		streamed = _playtest_stream.begin_important(actor,zone,ms,fps,get_viewport())
 	if manual or streamed:
 		_playtest_marker_pressed = ms
 	elif ms<_playtest_marker_until:
@@ -2734,13 +2766,28 @@ func _show_playtest_marker_hint(message: String) -> void:
 	_playtest_marker_until = Time.get_ticks_msec()+1800
 	_playtest_marker_hint.show()
 
-func _end_playtest_marker_hold() -> void:
+func _end_playtest_marker_hold(cancel := false, description := "", editor_elapsed := 0) -> bool:
+	var ms := _playtest_marker_pressed
 	_playtest_marker_pressed = -1
+	var described := false
+	if ms>=0:
+		if cancel:
+			_playtest.cancel_important(ms)
+			if is_instance_valid(_playtest_stream):
+				_playtest_stream.cancel_important(ms)
+				_playtest_stream.skip_editor_time(editor_elapsed)
+		else:
+			if _playtest.commit_important(ms):
+				described = _playtest.describe_important(ms,description)
+			if is_instance_valid(_playtest_stream) and _playtest_stream.commit_important(ms):
+				described = _playtest_stream.describe_important(ms,description) or described
+	_playtest.skip_editor_time(editor_elapsed)
 	if is_instance_valid(_playtest_stream):
 		_playtest_stream.hold_marker_draft(false)
 		# Workshop reports are explicit bookmarks, not continuous recording.
 		if is_instance_valid(_surface_workshop):
 			_playtest_stream.inactive()
+	return described
 
 func _tick_playtest_marker_hold(now_ms: int = -1) -> void:
 	if _playtest_marker_pressed<0 or _playtest_marker_editor.visible:
@@ -2769,15 +2816,12 @@ func _tick_playtest_marker_hold(now_ms: int = -1) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_playtest_marker_text.grab_focus()
 
-func _finish_playtest_marker(description: String, resume: bool) -> void:
+func _finish_playtest_marker(description: String, resume: bool, cancel := false) -> void:
 	if not _playtest_marker_editor.visible:
 		return
-	var described := _playtest.describe_important(_playtest_marker_pressed,description)
-	if is_instance_valid(_playtest_stream):
-		described = _playtest_stream.describe_important(_playtest_marker_pressed,description) or described
-	_playtest.skip_editor_time(Time.get_ticks_msec()-_playtest_marker_editor_started)
-	_end_playtest_marker_hold()
-	if is_instance_valid(_playtest_stream):
+	var elapsed := Time.get_ticks_msec()-_playtest_marker_editor_started
+	var described := _end_playtest_marker_hold(cancel,description,elapsed)
+	if not cancel and is_instance_valid(_playtest_stream):
 		# Persist the original chunk before later gameplay changes its window.
 		_playtest_stream.inactive()
 	_playtest_marker_text.release_focus()
@@ -2792,7 +2836,7 @@ func _finish_playtest_marker(description: String, resume: bool) -> void:
 		wildlife.set_habitat_paused(not capture_confirmed or is_instance_valid(_surface_workshop))
 		fire_release_needed = true
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if touch_mode else Input.MOUSE_MODE_CAPTURED
-		_show_playtest_marker_hint("DESCRIPTION SAVED" if described else "IMPORTANT MOMENT MARKED")
+		_show_playtest_marker_hint("MARK CANCELED" if cancel else ("DESCRIPTION SAVED" if described else "IMPORTANT MOMENT MARKED"))
 
 func _install_playtest_stream() -> void:
 	_playtest_stream = PLAYTEST_STREAM.new()
@@ -3431,7 +3475,7 @@ func _build_ui() -> void:
 	marker_layer.add_child(_playtest_marker_editor)
 	_dock(_playtest_marker_editor,Vector2(.5,.5),Vector2(-215,-94),Vector2(430,188))
 	_place(_label(_playtest_marker_editor,"DESCRIBE THIS MOMENT",20),Vector2(18,11),Vector2(390,30))
-	_place(_label(_playtest_marker_editor,"Included in your playtest report if you save.",12,MUTED),Vector2(18,43),Vector2(390,23))
+	_place(_label(_playtest_marker_editor,"Keep without text, save a description, or cancel with Esc.",12,MUTED),Vector2(18,43),Vector2(390,23))
 	_playtest_marker_text = LineEdit.new()
 	_playtest_marker_text.name = "MarkerText"
 	_playtest_marker_text.max_length = PLAYTEST_REPORT.IMPORTANT_DESCRIPTION_LIMIT
@@ -3439,9 +3483,15 @@ func _build_ui() -> void:
 	_playtest_marker_editor.add_child(_playtest_marker_text)
 	_place(_playtest_marker_text,Vector2(18,75),Vector2(394,38))
 	_playtest_marker_text.text_submitted.connect(func(value: String): _finish_playtest_marker(value,true))
-	var marker_skip := _menu_button(_playtest_marker_editor,"SKIP",Vector2(18,129),Vector2(118,42),false)
-	var marker_save := _menu_button(_playtest_marker_editor,"SAVE DESCRIPTION",Vector2(197,129),Vector2(215,42),true)
-	marker_skip.pressed.connect(func(): _finish_playtest_marker("",true))
+	var marker_cancel := _menu_button(_playtest_marker_editor,"CANCEL MARK",Vector2(18,129),Vector2(111,42),false)
+	var marker_keep := _menu_button(_playtest_marker_editor,"KEEP MARK",Vector2(138,129),Vector2(103,42),false)
+	var marker_save := _menu_button(_playtest_marker_editor,"SAVE DESCRIPTION",Vector2(250,129),Vector2(162,42),true)
+	for button: Button in [marker_cancel,marker_keep,marker_save]:
+		button.add_theme_font_size_override("font_size",14)
+	marker_cancel.name = "CancelPlaytestMark"
+	marker_keep.name = "KeepPlaytestMark"
+	marker_cancel.pressed.connect(func(): _finish_playtest_marker("",true,true))
+	marker_keep.pressed.connect(func(): _finish_playtest_marker("",true))
 	marker_save.pressed.connect(func(): _finish_playtest_marker(_playtest_marker_text.text,true))
 	_playtest_marker_editor.hide()
 
@@ -3596,7 +3646,8 @@ func _draw_crosshair() -> void:
 		return
 	var center := crosshair.size * 0.5
 	if _binoculars_active:
-		Binoculars.draw_mask(crosshair,_binoculars_step,touch_mode)
+		var local := is_instance_valid(_surface_workshop)
+		Binoculars.draw_mask(crosshair,_workshop_optics_step if local else _binoculars_step,touch_mode,local)
 		return
 	if aimed:
 		if arsenal.slot == 3:

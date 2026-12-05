@@ -148,6 +148,64 @@ func verify_explicit_queue_clear(base: String) -> void:
 		DirAccess.remove_absolute(spool.path_join(n))
 	DirAccess.remove_absolute(spool)
 
+func verify_canceled_marker_preserves_neighbors(base: String,rider: Player) -> void:
+	var recorder := StubTransport.new()
+	recorder.spool_directory = base+"-marker-cancel"
+	root.add_child(recorder)
+	recorder.set_process(false)
+	check(recorder.configure(true,ENDPOINT,TOKEN),"isolate pending bookmark receipt test")
+	var image := Image.create_empty(80,60,false,Image.FORMAT_RGB8)
+	image.fill(Color.CHOCOLATE)
+	recorder.tick(rider,"world",1000,60,null)
+	recorder.inactive()
+	var earlier_name: String = recorder._queued()[0]
+	var earlier_path := recorder.spool_directory.path_join(earlier_name)
+	var digest := FileAccess.get_sha256(earlier_path)
+	recorder._upload(earlier_name)
+	check(recorder._inflight_path==earlier_path,"earlier sealed report has an independent in-flight receipt")
+	recorder.tick(rider,"world",3000,60,null)
+	for i in Stream.Reporter.MAX_IMPORTANT:
+		var ms := 3500+i*500
+		check(recorder.mark_important(rider,"world",ms,60),"fill the accepted bookmark ring")
+		if i<3:
+			recorder.store_image(image,ms,true)
+	for ms in [10000,10500,11000]:
+		recorder.tick(rider,"world",ms,60,null)
+		recorder.store_image(image,ms)
+	recorder._report.store_image(image,11000)
+	var markers: Array[int] = recorder._report._important.duplicate()
+	var frames: Array[Dictionary] = recorder._frames.duplicate(true)
+	var committed_still: PackedByteArray = recorder._report._view.duplicate()
+	var good_samples: int = recorder._report._samples.size()
+	var original_start := recorder._start
+	check(recorder.begin_important(rider,"world",11550,60),"stage distinct pending marker at both ring limits")
+	image.fill(Color.LIME_GREEN)
+	recorder.store_image(image,11550,true,true)
+	recorder._report.store_image(image,11550,true)
+	check(not recorder.cancel_important(11549) and recorder._frames==frames
+		and recorder._report._important==markers and recorder._report._samples.size()==good_samples,
+		"another timestamp cannot cancel the draft and staging consumes no committed ring slot")
+	check(recorder.cancel_important(11550) and not recorder.commit_important(11550)
+		and recorder._pending_frame.is_empty() and recorder._report._view==committed_still
+		and recorder._frames==frames and recorder._report._important==markers
+		and recorder._report._samples.size()==good_samples and recorder._start==original_start,
+		"cancel rolls back only the pending sample, mark and still at full capacity")
+	recorder.skip_editor_time(5000)
+	recorder.tick(rider,"world",16300,60,null)
+	check(recorder._report._samples[-1].largest_frame_ms==0,"time composing a canceled note is not gameplay frame latency")
+	check(FileAccess.file_exists(earlier_path) and FileAccess.get_sha256(earlier_path)==digest
+		and recorder._inflight_path==earlier_path,"cancel leaves a previous queued/in-flight report byte-for-byte intact")
+	receipt(recorder,earlier_path,earlier_name.trim_suffix(".json").get_slice("-",2),digest,true,201,digest)
+	check(not FileAccess.file_exists(earlier_path),"the genuine receipt still cleans up only its own prior upload")
+	recorder.inactive()
+	check(recorder._queued().size()==1,"continued gameplay still seals the active chunk normally")
+	var next_path := recorder.spool_directory.path_join(recorder._queued()[0])
+	var saved: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(next_path))
+	check(saved.important.size()==Stream.Reporter.MAX_IMPORTANT and saved.frames.size()==Stream.MAX_FRAMES
+		and not saved.has("important_notes"),"only the previous committed bookmarks and frames appear in the resumed clip")
+	DirAccess.remove_absolute(next_path)
+	DirAccess.remove_absolute(recorder.spool_directory)
+
 func verify_local_head_does_not_block(base: String) -> void:
 	var recorder := StubTransport.new()
 	recorder.spool_directory = base+"-invalid-head"
@@ -393,6 +451,7 @@ func _run() -> void:
 	check(recorder.status_text().contains("No queued files match") and recorder._queued().is_empty() and recorder._queued(true).size()==Stream.MAX_SPOOL_FILES,
 		"other-scope clips count toward capacity but do not become eligible or disappear")
 	verify_explicit_queue_clear(recorder.spool_directory)
+	verify_canceled_marker_preserves_neighbors(recorder.spool_directory,rider)
 	verify_storage_status(recorder.spool_directory,rider)
 	verify_local_head_does_not_block(recorder.spool_directory)
 	verify_server_reject_does_not_block(recorder.spool_directory)

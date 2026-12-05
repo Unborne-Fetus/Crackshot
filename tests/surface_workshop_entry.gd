@@ -71,6 +71,33 @@ func _run() -> void:
 	for i in 10:
 		await physics_frame
 	assert(game.player.is_on_floor() and room.bank_at(game.player.global_position)==6)
+	# Real showroom fixtures, not stand-in bodies; the showroom deliberately
+	# disables weapon input and rendering when testing foley.
+	for key in [&"copper",&"brick_fired",&"cobble_dry"]:
+		var material_id := Catalog.id(key)
+		var specimen_pad := room.get_node("Step%02d"%material_id) as StaticBody3D
+		var specimen_wall := room.get_node("Climb%02d"%material_id) as StaticBody3D
+		game.player.reset_player(specimen_pad.global_position+Vector3.UP*.13)
+		for i in 15:
+			await physics_frame
+		var before_landing: int = game.player._landing_take
+		Input.action_press(&"jump")
+		for i in 2:
+			await physics_frame
+		Input.action_release(&"jump")
+		for i in 62:
+			await physics_frame
+		assert(game.player._landing_take==before_landing+1 and game.player._last_landing_surface_id==material_id,str(key)+" pad jump")
+		var front := specimen_wall.global_position+Vector3(0,-Workshop.WALL_SIZE.y*.5+.045,Workshop.WALL_SIZE.z*.5+.40)
+		game.player.reset_player(front)
+		for i in 18:
+			await physics_frame
+		var before_climb: int = game.player._climb_sound_take
+		Input.action_press(&"jump")
+		for i in 26:
+			await physics_frame
+		Input.action_release(&"jump")
+		assert(not game.arsenal.active and game.player._climb_sound_take>before_climb and game.player._last_climb_surface_id==material_id,str(key)+" actual showroom wall")
 	# Touch still uses the same route, without opening the world atlas.
 	var pad := Mobile.new()
 	game.add_child(pad)

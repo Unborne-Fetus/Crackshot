@@ -4,6 +4,7 @@ extends CharacterBody3D
 signal defeated
 signal disturbed(point: Vector3, hit: bool)
 
+const Awareness = preload("res://scripts/combat_awareness.gd")
 const Art = preload("res://scripts/basin_fauna_meshes.gd")
 const Species = preload("res://scripts/basin_fauna_species.gd")
 const TERRITORIAL := 0
@@ -291,14 +292,14 @@ func _physics_process(delta: float) -> void:
 			_windup = maxf(0.0,_windup-delta)
 			if _windup<=0.0:
 				# The target may dodge or duck behind real cover during a telegraph.
-				if distance<=reach and vertical<1.2 and _sees_target():
+				if distance<=reach and vertical<1.2 and _sees_target() and Awareness.consume_wildlife_strike(self,player):
 					var damage := 12.0 if _temperament==TERRITORIAL else 8.0
 					if player.has_method(&"take_damage_from"):
 						player.call(&"take_damage_from",damage,global_position)
 					elif player.has_method(&"take_damage"):
 						player.call(&"take_damage",damage)
 				_cooldown = 1.45 if _temperament==TERRITORIAL else 1.85
-		elif distance<reach*.93 and vertical<1.05 and _cooldown<=0.0:
+		elif distance<reach*.93 and vertical<1.05 and _cooldown<=0.0 and not Awareness.fire_wave_recovering(player):
 			behavior_state = State.WINDUP
 			_windup = .42 if _temperament==TERRITORIAL else .55
 		else:

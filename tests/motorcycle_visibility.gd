@@ -41,7 +41,8 @@ func _run() -> void:
 		"beam follows front fork and pitches toward the road")
 	bike.set_mirrors_enabled(true)
 	bike.update_ride(.001,.2,.4,.6,false,true)
-	expect(bike._rear_view.size==Bike.MIRROR_SIZE and bike._rear_spare==null,"default keeps the previous single-target budget")
+	expect(bike._rear_view.size==Bike.MIRROR_SIZE and (bike._rear_spare==null)==web_budget,
+		"default desktop retains a history image; Web stays single-target")
 	bike.set_mirror_quality(2)
 	bike.update_ride(.001,.2,.4,.6,false,true)
 	expect(is_instance_valid(bike._rear_view) and bike._rear_view.find_world_3d()==rear_origin.get_world_3d()
@@ -85,7 +86,7 @@ func _run() -> void:
 	bike._rear_view.render_target_update_mode=SubViewport.UPDATE_DISABLED
 	bike.update_ride(.012,.2,.4,.6,false,true)
 	expect(bike._rear_view.render_target_update_mode==SubViewport.UPDATE_DISABLED,"stable mirror does not render every tick")
-	rear_origin.rotation.y += .45
+	rear_origin.rotation.y += .30
 	bike.update_ride(.10,.2,.4,.6,false,true)
 	expect(bike._rear_view.render_target_update_mode==SubViewport.UPDATE_ONCE and
 		not pose.basis.is_equal_approx(bike._rear_camera.global_basis),
@@ -102,10 +103,15 @@ func _run() -> void:
 		expect(bike._rear_view!=original and demo_glass.get_shader_parameter(&"previous_view")==original.get_texture()
 			and demo_glass.get_shader_parameter(&"previous_weight")>.99
 			and original.render_target_update_mode==SubViewport.UPDATE_DISABLED,"new capture blends from the preserved texture, not two full passes")
-		bike.update_ride(.02,.2,.4,.6,false,true)
+		bike.update_ride(Bike.DESKTOP_MIRROR_BLEND*.5,.2,.4,.6,false,true)
 		expect(is_equal_approx(float(demo_glass.get_shader_parameter(&"previous_weight")),.5),"handoff blends through an intermediate value")
-		bike.update_ride(.024,.2,.4,.6,false,true)
+		bike.update_ride(.032,.2,.4,.6,false,true)
 		expect(is_zero_approx(float(demo_glass.get_shader_parameter(&"previous_weight"))),"blend does not linger")
+		bike._mirror_countdown=0.0
+		rear_origin.position.z-=22.0
+		bike.update_ride(.016,.2,.4,.6,false,true)
+		expect(is_zero_approx(float(demo_glass.get_shader_parameter(&"previous_weight"))),
+			"teleport does not blend an unrelated old image")
 		var web_fixture := WebBike.new()
 		rear_origin.add_child(web_fixture)
 		web_fixture.set_mirror_quality(2)
@@ -113,16 +119,43 @@ func _run() -> void:
 		web_fixture.update_ride(.016,.2,.4,.6,false,true)
 		expect(web_fixture._rear_spare==null and web_fixture._rear_view.size==Bike.MIRROR_SIZE,
 			"Web keeps its single original viewport and resolution")
+		expect(not web_fixture._mirrors[0].material_override.get_shader_parameter(&"filter_rear_edges"),
+			"Web retains its original single hardware-filtered sample")
+		var web_requests := _cadence(web_fixture,rear_origin,true,false)
+		expect(web_requests.x==web_requests.y,"Web mirror cadence matches the previous implementation")
 		web_fixture.queue_free()
+	var benchmark := _cadence(bike,rear_origin,web_budget,not web_budget)
+	print("CRACKSHOT MIRROR CADENCE: 600 displayed poses, %d rear passes (prior %d)"%[benchmark.x,benchmark.y])
+	bike.set_mirror_quality(1)
+	var live_benchmark := _cadence(bike,rear_origin,web_budget,false)
+	expect(live_benchmark.x==live_benchmark.y,"Live cadence matches the previous implementation")
+	print("CRACKSHOT MIRROR CADENCE live: %d rear passes (prior %d)"%[live_benchmark.x,live_benchmark.y])
+	bike.set_mirrors_enabled(false)
+	expect(bike._rear_view.render_target_update_mode==SubViewport.UPDATE_DISABLED and
+		not bike._mirrors[0].material_override.get_shader_parameter(&"feed_enabled") and light.visible,
+		"mirror quality off clears stale image without disabling headlight")
+	bike.update_ride(.12,0,0,0,false,false)
+	expect(not light.visible,"paused gameplay turns the projector off")
+	bike.update_ride(.12,0,0,0,false,true)
+	bike.set_mounted(false,false)
+	expect(not light.is_visible_in_tree() and bike._rear_view.render_target_update_mode==SubViewport.UPDATE_DISABLED,
+		"dismount hides projector and idles texture target")
+	if errors==0:
+		print("CRACKSHOT BIKE VISIBILITY PASS: shared world, mirrored sides, render cadence, pyrite casing and functioning projector lifecycle")
+	quit(int(errors>0))
+
+func _cadence(bike: Node3D,rear_origin: Node3D,web_budget: bool,sharper: bool) -> Vector2i:
 	var requests := 0
 	var old_requests := 0
 	var old_at := Vector3.INF
 	var old_rear := Vector3.ZERO
 	var old_age := INF
 	var old_remaining := 0.0
-	var old_floor := .090 if OS.has_feature("web") else .065
+	var old_floor := .090 if web_budget else .065
 	bike.set_mirrors_enabled(false)
 	bike.set_mirrors_enabled(true)
+	bike.update_ride(.001,.6,.4,.6,false,true)
+	bike._idle_rear_view()
 	for tick in 600:
 		var dt := 1.0/60.0
 		rear_origin.position.z -= .71
@@ -145,22 +178,9 @@ func _run() -> void:
 			old_rear=rear
 			old_age=0.0
 			old_remaining=.22
-	var pixels := bike._rear_view.size.x*bike._rear_view.size.y*requests
+	var pixels: int = bike._rear_view.size.x*bike._rear_view.size.y*requests
 	var old_pixels := Bike.MIRROR_SIZE.x*Bike.MIRROR_SIZE.y*old_requests
 	expect(requests>50 and requests<=old_requests and pixels<=old_pixels
-		and (not web_budget or requests==old_requests),
+		and (sharper or requests==old_requests),
 		"ten-second moving benchmark keeps prior Web budget and bounds desktop scene passes and pixels")
-	print("CRACKSHOT MIRROR CADENCE: 600 displayed poses, %d rear passes (prior %d)"%[requests,old_requests])
-	bike.set_mirrors_enabled(false)
-	expect(bike._rear_view.render_target_update_mode==SubViewport.UPDATE_DISABLED and
-		not bike._mirrors[0].material_override.get_shader_parameter(&"feed_enabled") and light.visible,
-		"mirror quality off clears stale image without disabling headlight")
-	bike.update_ride(.12,0,0,0,false,false)
-	expect(not light.visible,"paused gameplay turns the projector off")
-	bike.update_ride(.12,0,0,0,false,true)
-	bike.set_mounted(false,false)
-	expect(not light.is_visible_in_tree() and bike._rear_view.render_target_update_mode==SubViewport.UPDATE_DISABLED,
-		"dismount hides projector and idles texture target")
-	if errors==0:
-		print("CRACKSHOT BIKE VISIBILITY PASS: shared world, mirrored sides, render cadence, pyrite casing and functioning projector lifecycle")
-	quit(int(errors>0))
+	return Vector2i(requests,old_requests)

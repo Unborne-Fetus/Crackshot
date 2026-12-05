@@ -215,7 +215,9 @@ func _physics_process(delta: float) -> void:
 	for i in range(_events.size()-1,-1,-1):
 		var wave := _events[i]
 		wave.time = float(wave.time)-delta
-		if float(wave.time)<=0.22 and float(wave.damage)>=20.0:
+		# Even a light pattern pulses alongside the other hits in its volley.
+		# Give that pattern room without deleting or weakening its attacks.
+		if float(wave.time)<=0.30:
 			Awareness.reserve_commander_impact(player,maxf(0.0,float(wave.time)))
 		var marker: Node3D = wave.marker
 		if float(wave.time)<=0.0:

@@ -22,7 +22,9 @@ const MIRROR_SIZE := Vector2i(248,84)
 const DESKTOP_MIRROR_SIZE := Vector2i(320,108)
 const DESKTOP_MIRROR_MIN_INTERVAL := .110
 const DESKTOP_MIRROR_IDLE_INTERVAL := .32
-const DESKTOP_MIRROR_BLEND := .040
+const DESKTOP_MIRROR_BLEND := .055
+const MIRROR_BLEND_MAX_TRAVEL := 10.0
+const MIRROR_BLEND_MIN_HEADING_DOT := .94
 const MIRROR_GLASS := preload("res://shaders/motorcycle_mirror.gdshader")
 const PYRITE := preload("res://shaders/motorcycle_pyrite.gdshader")
 const CHASSIS_FINISH := preload("res://shaders/motorcycle_body_finish.gdshader")
@@ -677,8 +679,8 @@ func _setup_rear_view() -> void:
 	var sharp := _high_mirrors and not _mirror_uses_web_budget()
 	_rear_view = _new_rear_target("RearViewFeed",DESKTOP_MIRROR_SIZE if sharp else MIRROR_SIZE)
 	_rear_camera = _rear_view.get_camera_3d()
-	if sharp:
-		_rear_spare = _new_rear_target("RearViewStandby",DESKTOP_MIRROR_SIZE)
+	if not _mirror_uses_web_budget():
+		_rear_spare = _new_rear_target("RearViewStandby",_rear_view.size)
 		_rear_spare_camera = _rear_spare.get_camera_3d()
 	_share_rear_world()
 	_bind_rear_glass()
@@ -717,6 +719,7 @@ func _bind_rear_glass() -> void:
 		glass.set_shader_parameter(&"rear_view",_rear_view.get_texture())
 		if is_instance_valid(_rear_spare):
 			glass.set_shader_parameter(&"previous_view",_rear_spare.get_texture())
+		glass.set_shader_parameter(&"filter_rear_edges",not _mirror_uses_web_budget())
 
 func _swap_rear_targets() -> void:
 	_rear_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
@@ -795,10 +798,13 @@ func _tick_mirrors(delta: float,enabled: bool) -> void:
 		return
 	# On a badly delayed frame the two pictures are already far apart:
 	# favor the fresh view rather than extend a stale image by another frame.
-	if sharp and _view_live:
+	if is_instance_valid(_rear_spare) and _view_live:
 		_rear_previous_pose = _mirror_capture
 		_swap_rear_targets()
-		_rear_blend_remaining = DESKTOP_MIRROR_BLEND if delta<=DESKTOP_MIRROR_BLEND else 0.0
+		var contiguous := delta<=DESKTOP_MIRROR_BLEND \
+			and at.distance_squared_to(_mirror_last_position)<=MIRROR_BLEND_MAX_TRAVEL*MIRROR_BLEND_MAX_TRAVEL \
+			and rear.dot(_mirror_last_heading)>=MIRROR_BLEND_MIN_HEADING_DOT
+		_rear_blend_remaining = DESKTOP_MIRROR_BLEND if contiguous else 0.0
 	_mirror_countdown = DESKTOP_MIRROR_IDLE_INTERVAL if sharp else MIRROR_INTERVAL
 	_mirror_request_age = 0.0
 	_mirror_last_position = at

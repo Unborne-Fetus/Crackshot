@@ -6,6 +6,7 @@ uniform mat3 previous_basis = mat3(1.0);
 uniform vec3 previous_origin = vec3(0.0);
 uniform float previous_weight = 0.0;
 uniform bool feed_enabled = false;
+uniform bool filter_rear_edges = false;
 uniform float side_offset = 0.0;
 uniform mat3 ray_to_capture = mat3(1.0);
 uniform vec3 origin_to_capture = vec3(0.0);
@@ -34,6 +35,20 @@ vec2 tracked_uv(vec3 aim, vec2 baseline, mat3 pose, vec3 offset, float depressio
 	return baseline+movement;
 }
 
+vec3 resolved_view(sampler2D feed, vec2 uv) {
+	vec3 center = texture(feed,uv).rgb;
+	if (!filter_rear_edges) {
+		return center;
+	}
+	// Integrate the reflected pixel's footprint. The angled, tiny glass
+	// can shrink more than one source texel into an individual display
+	// pixel. Two symmetric samples soften stair-steps without another
+	// scene pass or also blurring the mask/bezel.
+	vec2 texel = 1.0/vec2(textureSize(feed,0));
+	vec2 footprint = clamp(fwidth(uv),texel,texel*3.0)*.36;
+	return center*.5 + (texture(feed,uv-footprint).rgb+texture(feed,uv+footprint).rgb)*.25;
+}
+
 void fragment() {
 	vec2 from_center = UV - 0.5;
 	vec3 view = mix(vec3(.095,.14,.165),vec3(.24,.30,.33),UV.y);
@@ -46,10 +61,10 @@ void fragment() {
 		float depression = -dot(world_up_ray,aim);
 		float road = smoothstep(.08,.35,depression);
 		vec2 uv = tracked_uv(aim,baseline,ray_to_capture,origin_to_capture,depression,road);
-		view = texture(rear_view,uv).rgb;
+		view = resolved_view(rear_view,uv);
 		if (previous_weight > 0.0) {
 			vec2 previous_uv = tracked_uv(aim,baseline,previous_basis,previous_origin,depression,road);
-			view = mix(view,texture(previous_view,previous_uv).rgb,
+			view = mix(view,resolved_view(previous_view,previous_uv),
 				smoothstep(0.0,1.0,previous_weight));
 		}
 	}

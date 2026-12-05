@@ -7,8 +7,10 @@ const BODY_LIMIT := 48
 const BODY_VIEW := 26.0
 const FINISHER_RETREAT_RADIUS := 8.5
 
-# Ordinary outdoor shooters share per-target lanes. They may all pursue,
-# but only two can charge and no more than one shot lands per half second.
+# Outdoor guards share per-target ranged lanes. Commander patterns reserve
+# the timing around a telegraphed beat so ambient NPC hits do not crowd it.
+# Turret pulses and wildlife strikes share the impact cadence, not the ranged
+# tell slots. A solo attacker does not trigger a group recovery break.
 # Physics-frame leases are bounded even when a guard streams out or dies.
 const FIRE_LANE_META := &"remnant_fire_lanes"
 const MAX_FIRE_TELLS := 2
@@ -40,14 +42,21 @@ static func release_pursuit(attacker: Node3D,target: Node3D) -> void:
 	var leases: Dictionary = target.get_meta(PUSH_META)
 	leases.erase(attacker.get_instance_id())
 
-static func _advance_fire_wave(state: Dictionary,frame: int) -> void:
+static func _advance_fire_wave(state: Dictionary, frame: int, attacker: Node3D) -> void:
 	var rounds: int = int(state.get("wave_rounds",0))
+	var sources: Dictionary = state.get("wave_sources",{})
 	if frame-int(state.get("wave_last",-9999))>=ceili(FIRE_WAVE_RESET*Engine.physics_ticks_per_second):
 		rounds = 0
-	rounds += 1
+		sources.clear()
+	rounds = mini(FIRE_WAVE_ROUNDS,rounds+1)
+	sources[attacker.get_instance_id()] = true
+	var group_break := rounds>=FIRE_WAVE_ROUNDS and sources.size()>1
 	state.wave_last = frame
-	state.wave_rounds = 0 if rounds>=FIRE_WAVE_ROUNDS else rounds
-	var spacing := FIRE_WAVE_BREAK if rounds>=FIRE_WAVE_ROUNDS else FIRE_SPACING_SECONDS
+	state.wave_rounds = 0 if group_break else rounds
+	if group_break:
+		sources.clear()
+	state.wave_sources = sources
+	var spacing := FIRE_WAVE_BREAK if group_break else FIRE_SPACING_SECONDS
 	state.next_shot = frame+ceili(spacing*Engine.physics_ticks_per_second)
 
 static func fire_wave_recovering(target: Node3D) -> bool:
@@ -96,16 +105,25 @@ static func consume_fire_lane(attacker: Node3D, target: Node3D) -> bool:
 	if not lanes.has(id) or int(lanes[id])<=frame or int(state.next_shot)>frame:
 		return false
 	lanes.erase(id)
-	_advance_fire_wave(state,frame)
+	_advance_fire_wave(state,frame,attacker)
 	return true
 
-static func consume_turret_pulse(target: Node3D) -> bool:
+static func consume_turret_pulse(attacker: Node3D, target: Node3D) -> bool:
 	var frame := Engine.get_physics_frames()
 	var state: Dictionary = target.get_meta(FIRE_LANE_META, {"lanes": {}, "next_shot": 0})
 	if int(state.next_shot)>frame or int(state.get("next_turret",0))>frame:
 		return false
-	_advance_fire_wave(state,frame)
+	_advance_fire_wave(state,frame,attacker)
 	state.next_turret = frame+ceili(TURRET_SPACING_SECONDS*Engine.physics_ticks_per_second)
+	target.set_meta(FIRE_LANE_META,state)
+	return true
+
+static func consume_wildlife_strike(attacker: Node3D, target: Node3D) -> bool:
+	var frame := Engine.get_physics_frames()
+	var state: Dictionary = target.get_meta(FIRE_LANE_META, {"lanes": {}, "next_shot": 0})
+	if int(state.next_shot)>frame:
+		return false
+	_advance_fire_wave(state,frame,attacker)
 	target.set_meta(FIRE_LANE_META,state)
 	return true
 

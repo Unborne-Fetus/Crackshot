@@ -17,6 +17,8 @@ var _important: Array[int] = []
 var _important_notes: Dictionary[int,String] = {}
 var _view := PackedByteArray()
 var _view_time := -1
+var _pending_sample: Dictionary = {}
+var _pending_view := PackedByteArray()
 
 func set_enabled(value: bool) -> void:
 	enabled = value
@@ -26,6 +28,8 @@ func set_enabled(value: bool) -> void:
 		_important_notes.clear()
 		_view.clear()
 		_view_time = -1
+		_pending_sample.clear()
+		_pending_view.clear()
 	inactive()
 	_next_sample = 0
 
@@ -48,15 +52,16 @@ func tick(actor: CharacterBody3D, zone: String, ms: int, fps: int) -> void:
 	_next_sample = ms + SAMPLE_MS
 	while not _samples.is_empty() and (_samples.size()>=MAX_SAMPLES or _samples[0].ms<ms-WINDOW_MS):
 		_samples.pop_front()
+	_samples.append(_snapshot(actor,zone,ms,fps))
+	_peak_frame_ms = 0
+
+func _snapshot(actor: CharacterBody3D,zone: String,ms: int,fps: int) -> Dictionary:
 	# The model gallery has no gameplay actor; do not report the parked
 	# campaign player's position or input from behind this isolated view.
 	if actor==null:
-		_samples.append({
-			"ms":ms,"zone":zone,"position_m":_v(Vector3.ZERO),"velocity_mps":_v(Vector3.ZERO),
+		return {"ms":ms,"zone":zone,"position_m":_v(Vector3.ZERO),"velocity_mps":_v(Vector3.ZERO),
 			"speed_mph":0.0,"heading_deg":0.0,"movement":"INSPECT","bike":false,"grounded":false,
-			"input_side":0.0,"input_forward":0.0,"fps":fps,"largest_frame_ms":_peak_frame_ms,"contacts":[]})
-		_peak_frame_ms = 0
-		return
+			"input_side":0.0,"input_forward":0.0,"fps":fps,"largest_frame_ms":_peak_frame_ms,"contacts":[]}
 	var contact: Array[Dictionary] = []
 	for i in mini(actor.get_slide_collision_count(),4):
 		var hit := actor.get_slide_collision(i)
@@ -66,26 +71,71 @@ func tick(actor: CharacterBody3D, zone: String, ms: int, fps: int) -> void:
 		contact.append({"body":str(body.name).left(80),"at_m":_v(hit.get_position()),"normal":_v(hit.get_normal())})
 	var bike: bool = actor.get(&"motorcycle_active")
 	var speed := Vector2(actor.velocity.x,actor.velocity.z).length()
-	_samples.append({
-		"ms":ms,"zone":zone,"position_m":_v(actor.global_position),"velocity_mps":_v(actor.velocity),
+	return {"ms":ms,"zone":zone,"position_m":_v(actor.global_position),"velocity_mps":_v(actor.velocity),
 		"speed_mph":snappedf(speed*2.236936,.1),"heading_deg":snappedf(rad_to_deg(actor.global_basis.get_euler().y),.1),
 		"movement":str(actor.get(&"movement_state")),"bike":bike,"grounded":actor.is_on_floor(),
 		"input_side":Input.get_axis(&"move_left",&"move_right"),
 		"input_forward":Input.get_axis(&"move_back",&"move_forward"),
-		"fps":fps,"largest_frame_ms":_peak_frame_ms,"contacts":contact})
-	_peak_frame_ms = 0
+		"fps":fps,"largest_frame_ms":_peak_frame_ms,"contacts":contact}
+
+func _can_mark(ms: int) -> bool:
+	return enabled and _pending_sample.is_empty() and (_important.is_empty() or ms-_important.back()>=IMPORTANT_DEBOUNCE_MS) \
+		and (_samples.is_empty() or ms>=_samples.back().ms)
+
+func _add_important(ms: int) -> void:
+	while not _important.is_empty() and (_important.size()>=MAX_IMPORTANT or _important[0]<ms-WINDOW_MS):
+		_important_notes.erase(_important.pop_front())
+	_important.append(ms)
 
 func mark_important(actor: CharacterBody3D,zone: String,ms: int,fps: int) -> bool:
-	if not enabled or (not _important.is_empty() and ms-_important.back()<IMPORTANT_DEBOUNCE_MS):
-		return false
-	if not _samples.is_empty() and ms<_samples.back().ms:
+	if not _can_mark(ms):
 		return false
 	if _samples.is_empty() or ms>_samples.back().ms:
 		_next_sample = ms
 		tick(actor,zone,ms,fps)
-	while not _important.is_empty() and (_important.size()>=MAX_IMPORTANT or _important[0]<ms-WINDOW_MS):
-		_important_notes.erase(_important.pop_front())
-	_important.append(ms)
+	_add_important(ms)
+	return true
+
+func begin_important(actor: CharacterBody3D,zone: String,ms: int,fps: int) -> bool:
+	if not _can_mark(ms):
+		return false
+	# A draft owns its sample/still outside the rings. Cancel can't evict
+	# another accepted bookmark, sample or still, even at full capacity.
+	_pending_sample = _snapshot(actor,zone,ms,fps)
+	return true
+
+func pending_important(ms: int) -> bool:
+	return not _pending_sample.is_empty() and _pending_sample.ms==ms
+
+func cancel_important(ms: int) -> bool:
+	if not pending_important(ms):
+		return false
+	_pending_sample = {}
+	_pending_view.clear()
+	return true
+
+func commit_important(ms: int) -> bool:
+	if not pending_important(ms):
+		return false
+	var reference := ms if _samples.is_empty() else maxi(ms,int(_samples.back().ms))
+	if ms<reference-WINDOW_MS:
+		cancel_important(ms)
+		return false
+	var index := _samples.size()
+	while index>0 and _samples[index-1].ms>ms:
+		index-=1
+	if index==0 or _samples[index-1].ms!=ms:
+		_samples.insert(index,_pending_sample)
+	while _samples.size()>MAX_SAMPLES or _samples[0].ms<reference-WINDOW_MS:
+		_samples.pop_front()
+	if int(_samples[0].ms)>ms:
+		cancel_important(ms)
+		return false
+	if not _pending_view.is_empty() and _view_time<=ms:
+		_view = _pending_view
+		_view_time = ms
+	_add_important(ms)
+	cancel_important(ms)
 	return true
 
 func describe_important(ms: int, description: String) -> bool:
@@ -123,24 +173,27 @@ func skip_editor_time(elapsed: int) -> void:
 	_next_sample += elapsed
 	inactive()
 
-func capture(viewport: Viewport, ms: int) -> void:
-	if not enabled or _samples.is_empty() or DisplayServer.get_name()=="headless":
+func capture(viewport: Viewport, ms: int, pending := false) -> void:
+	if not enabled or (_samples.is_empty() and not pending_important(ms)) or DisplayServer.get_name()=="headless":
 		return
 	var texture := viewport.get_texture()
 	if not is_instance_valid(texture):
 		return
-	store_image(texture.get_image(),ms)
+	store_image(texture.get_image(),ms,pending)
 
-func store_image(frame: Image, ms: int) -> void:
-	if not enabled or frame==null or frame.is_empty():
+func store_image(frame: Image, ms: int, pending := false) -> void:
+	if not enabled or frame==null or frame.is_empty() or (pending and not pending_important(ms)):
 		return
 	var factor := minf(1.0,720.0/float(maxi(frame.get_width(),frame.get_height())))
 	if factor<1.0:
 		frame.resize(maxi(1,roundi(frame.get_width()*factor)),maxi(1,roundi(frame.get_height()*factor)),Image.INTERPOLATE_BILINEAR)
 	var jpeg := frame.save_jpg_to_buffer(.68)
 	if not jpeg.is_empty() and jpeg.size()<=MAX_JPEG_BYTES:
-		_view = jpeg
-		_view_time = ms
+		if pending:
+			_pending_view = jpeg
+		else:
+			_view = jpeg
+			_view_time = ms
 
 func has_recording() -> bool:
 	return enabled and not _samples.is_empty()

@@ -51,6 +51,8 @@ var _queued_for_pair := 0
 var _next_capacity_probe := 0
 var _next_scan := 0
 var _marker_draft := false
+var _pending_marker_ms := -1
+var _pending_frame: Dictionary = {}
 var _queue_clear_plan: Dictionary = {}
 
 func _ready() -> void:
@@ -105,6 +107,7 @@ func configure(value: bool, endpoint: String, token: String) -> bool:
 	if value==enabled and (not enabled or (endpoint==_endpoint and token==_token)):
 		return true
 	cancel_queue_clear()
+	cancel_important(_pending_marker_ms)
 	_marker_draft = false
 	if enabled:
 		inactive()
@@ -160,6 +163,55 @@ func mark_important(actor: CharacterBody3D,zone: String,ms: int,fps: int,viewpor
 			store_image(texture.get_image(),ms,true)
 	return true
 
+func begin_important(actor: CharacterBody3D,zone: String,ms: int,fps: int,viewport: Viewport=null) -> bool:
+	if not _begin_recording(ms) or not _report.begin_important(actor,zone,ms,fps):
+		return false
+	_pending_marker_ms = ms
+	_marker_draft = true
+	if DisplayServer.get_name()!="headless" and is_instance_valid(viewport):
+		var texture := viewport.get_texture()
+		if is_instance_valid(texture):
+			store_image(texture.get_image(),ms,true,true)
+	return true
+
+func commit_important(ms: int) -> bool:
+	if ms<0 or ms!=_pending_marker_ms:
+		return false
+	var kept := _report.commit_important(ms)
+	if kept:
+		_last_ms = maxi(_last_ms,ms)
+		if not _pending_frame.is_empty():
+			_append_frame(_pending_frame)
+	_pending_frame = {}
+	_pending_marker_ms = -1
+	_marker_draft = false
+	return kept
+
+func cancel_important(ms: int) -> bool:
+	if ms<0 or ms!=_pending_marker_ms:
+		return false
+	_report.cancel_important(ms)
+	_pending_frame = {}
+	_pending_marker_ms = -1
+	_marker_draft = false
+	if not _report.has_recording() and _frames.is_empty():
+		# A Workshop mark may have started a chunk that was otherwise empty.
+		_start = -1
+		_last_ms = -1
+		_next_frame = 0
+	return true
+
+func skip_editor_time(elapsed: int) -> void:
+	if elapsed<=0 or _start<0 or _pending_marker_ms>=0:
+		return
+	_start += elapsed
+	if _last_ms>=0:
+		_last_ms += elapsed
+	_next_frame += elapsed
+	for frame: Dictionary in _frames:
+		frame.ms = int(frame.ms)+elapsed
+	_report.skip_editor_time(elapsed)
+
 func hold_marker_draft(value: bool) -> void:
 	_marker_draft = value
 
@@ -180,8 +232,9 @@ func tick(actor: CharacterBody3D, zone: String, ms: int, fps: int, viewport: Vie
 	if ms-_start>=CHUNK_MS and not _marker_draft:
 		_seal()
 
-func store_image(frame: Image, ms: int, marked := false) -> void:
-	if not enabled or _start<0 or frame==null or frame.is_empty() or (not marked and _frames.size()>=MAX_FRAMES):
+func store_image(frame: Image, ms: int, marked := false, pending := false) -> void:
+	if not enabled or _start<0 or frame==null or frame.is_empty() or (pending and (not marked or ms!=_pending_marker_ms)) \
+		or (not marked and _frames.size()>=MAX_FRAMES):
 		return
 	var factor := minf(1.0,480.0/float(maxi(frame.get_width(),frame.get_height())))
 	if factor<1.0:
@@ -198,7 +251,15 @@ func store_image(frame: Image, ms: int, marked := false) -> void:
 			jpg = frame.save_jpg_to_buffer(.35)
 	if jpg.is_empty() or jpg.size()>MAX_FRAME_BYTES:
 		return
-	if marked:
+	var entry := {"mime":"image/jpeg","encoding":"base64","ms":ms,"marked":marked,"data":Marshalls.raw_to_base64(jpg)}
+	if pending:
+		_pending_frame = entry
+	else:
+		_append_frame(entry)
+
+func _append_frame(entry: Dictionary) -> void:
+	if entry.marked:
+		var ms: int = entry.ms
 		var oldest_marker := -1
 		var marker_count := 0
 		var nearest_regular := -1
@@ -217,7 +278,8 @@ func store_image(frame: Image, ms: int, marked := false) -> void:
 			_frames.remove_at(oldest_marker)
 		elif _frames.size()>=MAX_FRAMES:
 			_frames.remove_at(nearest_regular)
-	_frames.append({"mime":"image/jpeg","encoding":"base64","ms":ms,"marked":marked,"data":Marshalls.raw_to_base64(jpg)})
+	_frames.append(entry)
+	_frames.sort_custom(func(a: Dictionary,b: Dictionary): return int(a.ms)<int(b.ms))
 
 func inactive() -> void:
 	if enabled and _start>=0 and not _marker_draft:
@@ -225,11 +287,12 @@ func inactive() -> void:
 	_report.inactive()
 
 func _exit_tree() -> void:
+	cancel_important(_pending_marker_ms)
 	_marker_draft = false
 	inactive()
 
 func _seal() -> void:
-	if not _held.is_empty() or not _report.has_recording():
+	if _pending_marker_ms>=0 or not _held.is_empty() or not _report.has_recording():
 		return
 	var id := Crypto.new().generate_random_bytes(16).hex_encode()
 	if not _hex(id,32):

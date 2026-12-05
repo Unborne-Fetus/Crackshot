@@ -107,7 +107,7 @@ func _physics_process(delta: float) -> void:
 	var tell := 0.95 if low else 0.63
 	_charge = minf(tell,_charge+delta)
 	_core.scale = Vector3.ONE*(1.0+_charge*0.5)
-	if _charge<tell or not Awareness.consume_turret_pulse(_player):
+	if _charge<tell or not Awareness.consume_turret_pulse(self,_player):
 		# A capped, visible charge keeps tracking while the shared cadence
 		# clears; the next tick still has to verify the actual sight line.
 		return

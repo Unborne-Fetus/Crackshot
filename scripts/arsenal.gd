@@ -190,7 +190,6 @@ const CLIMB_POSE = preload("res://scripts/climb_pose.gd")
 var _climb_phase := .24
 var _mantle_pose := 0.0
 var _climb_blend := 0.0
-var _climb_contact := -1
 var _glove: Node3D
 var _melee_boot: Node3D
 var _melee_palm: Node3D
@@ -837,11 +836,6 @@ func _apply_climb_hands(delta: float) -> void:
 		_mantle_pose = move_toward(_mantle_pose,1.0,delta*14.0)
 	if climbing and _mantle_pose<=0.0 and absf(axis)>.04:
 		_climb_phase = fposmod(_climb_phase + delta*(1.68 if ladder else 1.91)*absf(axis),1.0)
-		var contact := floori(_climb_phase*2.0)
-		if contact!=_climb_contact:
-			_climb_contact = contact
-			if not _actor.has_method(&"play_climb_surface_contact") or not _actor.call(&"play_climb_surface_contact",ladder):
-				_play_sound(&"rung" if ladder else &"wall_grip",1.0,-23.0)
 	var left := CLIMB_POSE.sample(-1.0,_climb_phase,ladder,axis<0.0)
 	var right := CLIMB_POSE.sample(1.0,_climb_phase,ladder,axis<0.0)
 	if is_instance_valid(relay):

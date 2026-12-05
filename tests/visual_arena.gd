@@ -141,9 +141,14 @@ func _check_reachable_colliders(level: Node3D) -> void:
 	var near_console := _cast(level, Vector3(-3.7, 0.40, 1.5), Vector3(-3.7, 0.40, 0.7))
 	_expect(_hit_name(near_console).contains("Cargo console face"), "cargo/control console face is solid")
 	var far_console := _cast(level, Vector3(17.13, 0.47, -36.9), Vector3(17.13, 0.47, -38.1))
-	_expect(_hit_name(far_console).contains("Target backplate control console"), "far backplate console is solid")
-	var shield := _cast(level, Vector3(17.27, 1.66, -38.2), Vector3(17.27, 1.66, -37.2))
-	_expect(_hit_name(shield).contains("Target backplate"), "far backplate itself is solid")
+	_expect(_hit_name(far_console).contains("Far target control console"), "maintenance console beneath the exposed target is still solid")
+	for at: Vector3 in [Vector3(-10.38,1.95,-43.70),Vector3(-8.32,1.95,-43.70),Vector3(14.52,1.95,-37.75),Vector3(17.27,1.95,-37.75)]:
+		var clear := _cast(level,at-Vector3.BACK*.09,at+Vector3.BACK*.09)
+		_expect(clear.is_empty(),"clear air beside and through the removed far target backboard at "+str(at))
+	for n: int in [8,9,10,11]:
+		var target: Vector3 = level.hall_room.to_local(level.targets[n].global_position)
+		var shot := _cast(level,target+Vector3.BACK*1.0,target-Vector3.BACK*.45)
+		_expect(shot.get("collider")==level.targets[n],"each exposed plate still reacts at its original location")
 	var endpoint := _cast(level, Vector3(0, 0.95, -49.6), Vector3(0, 0.95, -52.2))
 	_expect(_hit_name(endpoint).contains("Foundry safety shutter"), "end shutter blocks at the visible face, not the shell behind it")
 	var seam := _cast(level, Vector3(22.1, 0.8, -50.4), Vector3(24.1, 0.8, -53.0))

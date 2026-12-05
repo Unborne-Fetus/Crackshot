@@ -127,6 +127,18 @@ func _run() -> void:
 					"south façade stays sealed beside gap/corner at x %.2f y %.2f" % [side*x,y])
 	expect(_ray(base,Vector3(0,10.0,-18.8),Vector3(0,10.0,-21.0)).is_empty(),
 		"south stealth doorway center is deliberately open")
+	# Both visible North doorway pilasters match their actual side faces.
+	# Neither creates an invisible lip inside the 8.8 m ramp entrance.
+	for side: float in [-1.0,1.0]:
+		for z: float in [20.37,20.79]:
+			var y := 10.15
+			var hit := _ray(base,Vector3(side*4.40,y,z),Vector3(side*5.55,y,z))
+			var left_edge := 4.57 if z<20.5 else 4.79
+			expect(not hit.is_empty() and absf(absf(hit.position.x)-left_edge)<.012,
+				"north jamb collision fits the visible face on side %.0f at %.2f" %[side,z])
+	for x: float in [-4.0,0.0,4.0]:
+		expect(_ray(base,Vector3(x,10.3,19.25),Vector3(x,10.3,21.15)).is_empty(),
+			"north jamb does not clip the playable ramp opening")
 	var underneath := _ray(base,Vector3(0,5.25,1),Vector3(0,0.1,1))
 	expect(underneath.is_empty(),"station underside is visibly and physically suspended")
 	for z: float in [12.0,21.0,31.0,43.0,52.7,62.0,65.4,68.5]:

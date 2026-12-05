@@ -82,6 +82,31 @@ func _test() -> void:
 	var mark := InputEventKey.new()
 	mark.physical_keycode = KEY_N
 	mark.pressed = true
+	var real_image := Image.create_empty(64,48,false,Image.FORMAT_RGB8)
+	real_image.fill(Color.CORAL)
+	var old_manual := Image.create_empty(64,48,false,Image.FORMAT_RGB8)
+	old_manual.fill(Color.SEA_GREEN)
+	game._playtest.store_image(old_manual,Time.get_ticks_msec())
+	var before_still: PackedByteArray = game._playtest._view.duplicate()
+	var stream_before: Node = game._playtest_stream
+	var before_spool: Array[String] = stream_before._queued(true) if stream_before!=null else []
+	game._input(mark)
+	var canceled_ms: int = game._playtest_marker_pressed
+	game._playtest.store_image(real_image,canceled_ms,true)
+	if stream_before!=null:
+		stream_before.store_image(real_image,canceled_ms,true,true)
+	game._tick_playtest_marker_hold(canceled_ms+game.MARKER_HOLD_MS)
+	game._playtest_marker_text.text = "Discard this draft"
+	await _escape()
+	var canceled: Dictionary = JSON.parse_string(game._playtest.contents(game.version).get_string_from_utf8())
+	check(game.player.active and game.playing and not game._playtest_marker_editor.visible
+		and game._playtest_marker_hint.text=="MARK CANCELED" and not canceled.has("important")
+		and not canceled.has("important_notes") and game._playtest._view==before_still,
+		"Escape cancels only the draft bookmark and still, leaving the prior still and active gameplay")
+	if stream_before!=null:
+		check(stream_before.enabled and stream_before._queued(true)==before_spool
+			and stream_before._pending_frame.is_empty() and stream_before._report.has_recording(),
+			"Escape leaves ongoing upload recording and already queued files intact")
 	game._input(mark)
 	check(game._playtest_marker_hint.visible and game._playtest_marker_hint.text=="IMPORTANT MOMENT MARKED",
 		"N marks active gameplay and confirms it")
@@ -91,6 +116,7 @@ func _test() -> void:
 		"holding N opens the editor without moving the rider")
 	check(game._playtest_marker_text.max_length==480,"the marker editor accepts three times the previous character limit")
 	var raw_before: Dictionary = JSON.parse_string(game._playtest.contents(game.version).get_string_from_utf8())
+	check(not raw_before.has("important") and game._playtest.pending_important(marked_time),"the still-open draft is not exportable")
 	var long_note := "The ladder is hard to see — west side. " + "A detailed note. ".repeat(23)+"END"
 	game._playtest_marker_text.text = long_note
 	game._playtest_marker_text.text_submitted.emit(game._playtest_marker_text.text)
@@ -99,7 +125,7 @@ func _test() -> void:
 	var raw_after: Dictionary = JSON.parse_string(game._playtest.contents(game.version).get_string_from_utf8())
 	var notes: Array = raw_after.get("important_notes",[])
 	check(notes.size()==1 and notes[0].description==long_note
-		and is_equal_approx(notes[0].seconds_before_end,raw_before.important[0]),
+		and raw_after.timeline.any(func(sample: Dictionary): return is_equal_approx(sample.seconds_before_end,notes[0].seconds_before_end)),
 		"saved description uses the original mark time, including Unicode")
 	if DisplayServer.get_name()!="headless":
 		while Time.get_ticks_msec()-game._playtest_marker_editor_closed<205:

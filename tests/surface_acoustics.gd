@@ -2,6 +2,7 @@ extends SceneTree
 
 const Bank = preload("res://scripts/surface_acoustics.gd")
 const Catalog = preload("res://scripts/surface_catalog.gd")
+const Field = preload("res://scripts/field_audio.gd")
 const Recipe = preload("res://tools/surface_foley_recipe.gd")
 const Player = preload("res://scripts/player.gd")
 const Arsenal = preload("res://scripts/arsenal.gd")
@@ -47,6 +48,17 @@ func _climb(player: CharacterBody3D, start: Vector3) -> void:
 	check(player.is_wall_climbing and player.global_position.y>3.0,"physical wall climb remains active")
 	Input.action_release(&"jump")
 
+func _jump_and_land(player: CharacterBody3D, start: Vector3) -> void:
+	player.reset_player(start)
+	await _frames(23)
+	var prior_take: int = player._landing_take
+	Input.action_press(&"jump")
+	await _frames(2)
+	check(not player.is_on_floor(),"actual jump leaves the selected floor")
+	Input.action_release(&"jump")
+	await _frames(92)
+	check(player.is_on_floor() and player._landing_take==prior_take+1,"an actual jumping touchdown emits exactly one landing cue")
+
 func _color(clip: AudioStreamWAV, begin: float, finish: float) -> float:
 	var total := 0.0
 	var prior := 0.0
@@ -63,10 +75,10 @@ func _run() -> void:
 	var largest := 0
 	var worst_us := 0
 	for id in Catalog.IDS.size():
-		for mode in [false,true]:
+		for mode in [0,1,2]:
 			for take in range(Bank.TAKES):
 				var start_us := Time.get_ticks_usec()
-				var clip := Bank.sample(id,mode,take)
+				var clip := Bank.landing(id,take) if mode==2 else Bank.sample(id,mode==1,take)
 				var elapsed := Time.get_ticks_usec()-start_us
 				worst_us = maxi(worst_us,elapsed)
 				check(clip != null and clip.mix_rate==24000 and clip.format==AudioStreamWAV.FORMAT_IMA_ADPCM and not clip.stereo and clip.get_length()<.30,"small mono movement clip for "+String(Catalog.IDS[id]))
@@ -74,7 +86,7 @@ func _run() -> void:
 				check(not hashes.has(key),"each material, action and take contains different encoded waveforms")
 				hashes[key] = true
 				largest = maxi(largest,clip.data.size())
-	check(hashes.size()==Catalog.IDS.size()*8,"all material IDs have four unique walking and four unique climbing takes")
+	check(hashes.size()==Catalog.IDS.size()*12,"all material IDs have four unique walking, climbing and landing takes")
 	check(Bank._clips.size()<=Bank.CACHE_LIMIT,"stream cache remains bounded")
 	check(Bank.sample(-1,false,0)==null and Bank.sample(Catalog.IDS.size(),false,0)==null,"invalid IDs cannot create sounds")
 	var steel := Catalog.IDS.find(&"milled_steel")
@@ -94,7 +106,15 @@ func _run() -> void:
 	var floor_a := _body(Vector3(0,-.5,5),Vector3(12,1,40),steel)
 	floor_a.set_meta(&"crackshot_surface_id",cotton)
 	var floor_b := _body(Vector3(18,-.5,5),Vector3(12,1,40))
-	var wall_a := _body(Vector3(0,4,11),Vector3(4,8,.24),rock)
+	var copper := Catalog.id(&"copper")
+	var brick := Catalog.id(&"brick_fired")
+	var cobble := Catalog.id(&"cobble_dry")
+	var wall_a := _body(Vector3(0,4,11),Vector3(4,8,.24),copper)
+	_body(Vector3(36,-.5,5),Vector3(12,1,40),cobble)
+	_body(Vector3(36,4,11),Vector3(4,8,.24),cobble)
+	var untagged := _body(Vector3(54,-.5,5),Vector3(12,1,40))
+	untagged.set_meta(&"step_surface",&"grit")
+	var copper_deck := _body(Vector3(72,-.5,5),Vector3(12,1,40),copper)
 	var wall_b := _body(Vector3(18,4,11),Vector3(4,8,.24))
 	var player := Player.new()
 	player.position = Vector3(0,.1,0)
@@ -103,7 +123,7 @@ func _run() -> void:
 		if collider==floor_b and shape_index>=0 and normal.y>.55 and at.x>11.0:
 			return grass
 		if collider==wall_b and shape_index>=0 and normal.z>.65 and absf(at.z-11.12)<.05:
-			return cotton
+			return brick
 		return -1
 	var gun := Arsenal.new()
 	root.add_child(gun)
@@ -112,10 +132,28 @@ func _run() -> void:
 	check(player._last_step_surface_id==steel and player._step_audio.stream==Bank.sample(steel,false,(player._step_index-1)%4),"real ground hit uses shape tag rather than its body's fallback")
 	await _walk(player,Vector3(18,.1,0))
 	check(player._last_step_surface_id==grass and player._step_audio.stream==Bank.sample(grass,false,(player._step_index-1)%4),"real ground position uses same renderer resolver")
+	gun.active = false # Workshop has no weapons; physical contact must still sound.
 	await _climb(player,Vector3(0,.1,11.55))
-	check(player._last_climb_surface_id==rock and player._climb_audio.stream==Bank.sample(rock,true,(player._climb_sound_take-1)%4),"real wall climb animation plays selected wall material")
+	check(player._last_climb_surface_id==copper and player._climb_audio.stream==Bank.sample(copper,true,(player._climb_sound_take-1)%4),"real wall climb animation plays copper grip")
+	var copper_grip: AudioStreamWAV = player._climb_audio.stream
 	await _climb(player,Vector3(18,.1,11.55))
-	check(player._last_climb_surface_id==cotton and player._climb_audio.stream==Bank.sample(cotton,true,(player._climb_sound_take-1)%4),"second wall is sampled at actual capsule point and has a different grip")
+	check(player._last_climb_surface_id==brick and player._climb_audio.stream==Bank.sample(brick,true,(player._climb_sound_take-1)%4),"brick wall sampled at actual capsule point")
+	var brick_grip: AudioStreamWAV = player._climb_audio.stream
+	await _climb(player,Vector3(36,.1,11.55))
+	check(player._last_climb_surface_id==cobble and player._climb_audio.stream==Bank.sample(cobble,true,player._climb_sound_take-1),"cobble is distinct from brick and copper")
+	check(player._climb_audio.stream.data!=brick_grip.data and player._climb_audio.stream.data!=copper_grip.data and brick_grip.data!=copper_grip.data,"materials select distinct emitted data")
+	var prior_climbs: int = player._climb_sound_take
+	await _frames(80)
+	check(player._climb_sound_take<=prior_climbs+1,"climb loop stops emitting after releasing jump")
+	await _jump_and_land(player,Vector3(72,.1,0))
+	check(player._last_landing_surface_id==copper and player._landing_audio.stream==Bank.landing(copper,player._landing_take-1),"jump onto copper uses copper landing waveform")
+	var copper_land: AudioStreamWAV = player._landing_audio.stream
+	await _jump_and_land(player,Vector3(36,.1,0))
+	check(player._last_landing_surface_id==cobble and player._landing_audio.stream==Bank.landing(cobble,player._landing_take-1) and player._landing_audio.stream.data!=copper_land.data,"jump onto cobbles changes landing waveform")
+	await _jump_and_land(player,Vector3(54,.1,0))
+	check(player._last_landing_surface_id==-1 and player._landing_audio.stream==Field.sample(&"land",2),"untagged surface gets safe existing grit cue")
+	untagged.queue_free()
+	copper_deck.queue_free()
 	wall_a.queue_free()
 	gun.queue_free()
 	player.queue_free()
@@ -125,5 +163,5 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 	if failures==0:
-		print("CRACKSHOT SURFACE ACOUSTICS PASS: %d unique sample takes, %d-byte bounded cache, worst cold %d us, real steps and wall-grips" %[hashes.size(),Bank.CACHE_LIMIT*largest,worst_us])
+		print("CRACKSHOT SURFACE ACOUSTICS PASS: %d unique sample takes, %d-byte bounded cache, worst cold %d us, real steps, physical wall-grips with weapons disabled, jumps and fallback" %[hashes.size(),Bank.CACHE_LIMIT*largest,worst_us])
 	quit(0 if failures==0 else 1)

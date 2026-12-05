@@ -1,0 +1,144 @@
+extends RefCounted
+## A dense dry-soil meadow on the southeast Meridian hillside, instead of
+## multiplying the world-wide scatter budget. Plant art is original low-poly
+## folded geometry, sharing the Basin's ground-cover material and wind.
+const LABELS := [&"CopperNeedles",&"VesperFans",&"ChalksporeWands",&"SilverwakeLeaves",&"MulberryCrowns"]
+const PROVINCE_CENTER := Vector2(302.,5049.)
+const PATCH := Rect2(Vector2(232.,4979.),Vector2(140.,140.))
+const STEP := 2.35
+const TILE_CAP := 920
+const WIDTH := [1.36,1.22,1.08,1.30,1.41]
+const RISE := [.76,.57,.73,.47,.39]
+const STEM := [Color("#855642"),Color("#654257"),Color("#78644e"),Color("#456269"),Color("#6c444c")]
+const TIP := [Color("#c79371"),Color("#b06a9c"),Color("#d1ba8d"),Color("#87a9a8"),Color("#a86278")]
+const BLOOM := [Color("#d5a25d"),Color("#f6a7b2"),Color("#e9d4aa"),Color("#a9ccc6"),Color("#dc8c8d")]
+
+static func coverage(p: Vector2) -> float:
+	var q := p-PROVINCE_CENTER
+	# Tilting two lobes gives the margin a sprawling field edge rather than
+	# one perfect ellipse. The low-amplitude wobble carves small openings.
+	var first := (Vector2(q.x-.25*q.y,q.y)/Vector2(58.,67.)).length()
+	var second := ((q-Vector2(-30.,22.))/Vector2(37.,29.)).length()
+	var weave := .09*sin(q.x*.26+q.y*.13)+.05*cos(q.y*.33-q.x*.19)
+	return 1.-smoothstep(.77,1.02,minf(first,second)+weave)
+
+static func sample(tile: Rect2, clear: Callable, height_at: Callable, waterline: float) -> Array:
+	var out: Array = [[],[],[],[],[]]
+	var bounds := PATCH.intersection(tile)
+	if bounds.get_area()<=0.0:
+		return out
+	var begin := Vector2i(floor(bounds.position/STEP))
+	var end := Vector2i(ceil(bounds.end/STEP))
+	var kept := 0
+	for j: int in range(begin.y,end.y):
+		for i: int in range(begin.x,end.x):
+			var cell := Vector2i(i,j)
+			var seed := hash(cell)
+			var nudge := Vector2(_fraction(seed,19),_fraction(seed,41))*.78+Vector2.ONE*.11
+			var p := (Vector2(cell)+nudge)*STEP
+			if not bounds.has_point(p):
+				continue
+			var strength := coverage(p)
+			if strength<.12 or _fraction(seed,58)>.86*strength+.12 or not clear.call(p,9.5):
+				continue
+			var h: float = height_at.call(p)
+			if h<waterline+1.08:
+				continue
+			var dx: float = height_at.call(p+Vector2(.7,0))-h
+			var dy: float = height_at.call(p+Vector2(0,.7))-h
+			if maxf(absf(dx),absf(dy))>.57:
+				continue
+			var slope := Vector3(-dx,.7,dy).normalized()
+			# Sheltered fans and crowns form colonies distinct from the taller
+			# wands in open wind; all five still occur in the first 35 metres.
+			var band := .30*sin(p.x*.069+p.y*.093)+.20*sin(p.x*.163-p.y*.11)
+			var kind := posmod(floori((_fraction(seed,84)+.38*band+.10)*5.),5)
+			var width: float = WIDTH[kind]*lerpf(.71,1.31,_fraction(seed,112))
+			var rise: float = RISE[kind]*lerpf(.60,1.43,_fraction(seed,154))
+			var wind := Basis(Vector3.UP,_fraction(seed,191)*TAU)
+			var grounded := Basis(Quaternion(Vector3.UP,slope))*wind
+			var local := p-tile.position
+			var pose := Transform3D(grounded.scaled_local(Vector3(width,rise,width)),Vector3(local.x,h-.025,-local.y))
+			var pigment := Color.WHITE.lerp(Color("#cec2b9"),_fraction(seed,224)*.48)
+			# Shuffle before quality prefix-culling so lower density reaches
+			# all parts of the same patch instead of stripping its far side.
+			out[kind].append([_fraction(seed,312),pose,pigment])
+			kept+=1
+			if kept>=TILE_CAP:
+				break
+		if kept>=TILE_CAP:
+			break
+	for batch: Array in out:
+		batch.sort_custom(func(a: Array,b: Array) -> bool: return a[0]<b[0])
+	return out
+
+static func _fraction(seed: int,salt: int) -> float:
+	return float((hash(Vector2i(seed,salt))>>5)&0xffff)/65535.0
+
+static func make(kind: int,material: Material) -> Mesh:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	match kind:
+		0: # Copper needles: tussocks with split amber tips.
+			for i in 7:
+				var ray := _ray(i,7,.15)
+				_fold(tool,kind,ray*.08,ray*(.32+.063*i)+Vector3.UP*(.63+.056*i),.056+.011*(i%2),.062,false)
+		1: # Vesper fans: asymmetrical violet, forked, wide sails.
+			for i in 4:
+				var ray := _ray(i,4,.40)
+				_fold(tool,kind,ray*.06,ray*.64+Vector3.UP*(.56+.10*(i%3)),.21,.11,true)
+		2: # Chalkspore wands: seed stalks with exposed angular cream pods.
+			for i in 3:
+				var ray := _ray(i,3,.54)
+				var stalk := Vector3.UP*(.63+.13*i)+ray*.34
+				_fold(tool,kind,ray*.05,stalk,.035,.045,false)
+				_seed(tool,kind,stalk,.12,.17)
+			var side := _ray(3,5,.4)
+			_fold(tool,kind,Vector3.ZERO,side*.59+Vector3.UP*.36,.11,.063,false)
+		3: # Silverwake leaves: narrow silver central veins and waxy teal shelves.
+			for i in 5:
+				var ray := _ray(i,5,.02)
+				_fold(tool,kind,ray*.044,ray*(.60+.04*i)+Vector3.UP*(.42+.085*(i%3)),.12,.15,false)
+		_: # Mulberry crowns: ground-hugging star with a rust-pink bloom.
+			for i in 5:
+				var ray := _ray(i,5,.58)
+				_fold(tool,kind,ray*.08,ray*.69+Vector3.UP*(.32+.08*(i%3)),.12,.15,false)
+			_seed(tool,kind,Vector3.UP*.41,.18,.20)
+	tool.generate_normals()
+	tool.set_material(material)
+	return tool.commit()
+
+static func _ray(i: int,sides: int,yaw: float) -> Vector3:
+	var angle := TAU*i/sides+yaw
+	return Vector3(cos(angle),0,sin(angle))
+
+static func _fold(tool: SurfaceTool,kind: int,root: Vector3,tip: Vector3,width: float,ridge: float,fork: bool) -> void:
+	var along := (tip-root).normalized()
+	var cross := along.cross(Vector3.UP).normalized()*width
+	var mid := root.lerp(tip,.58)
+	var seam := mid+Vector3.UP*ridge
+	_triangle(tool,root,mid-cross,seam,STEM[kind],TIP[kind],TIP[kind].lightened(.15))
+	_triangle(tool,root,seam,mid+cross,STEM[kind],TIP[kind],STEM[kind].lerp(TIP[kind],.53))
+	if fork:
+		var notch := mid.lerp(tip,.63)+Vector3.UP*.025
+		_triangle(tool,seam,mid-cross,tip-cross*.55,TIP[kind],TIP[kind],BLOOM[kind])
+		_triangle(tool,seam,tip-cross*.55,notch,TIP[kind],BLOOM[kind],TIP[kind])
+		_triangle(tool,seam,notch,tip+cross*.52,TIP[kind],TIP[kind],BLOOM[kind])
+		_triangle(tool,seam,tip+cross*.52,mid+cross,TIP[kind],BLOOM[kind],TIP[kind])
+	else:
+		_triangle(tool,seam,mid-cross,tip,TIP[kind],TIP[kind],BLOOM[kind])
+		_triangle(tool,seam,tip,mid+cross,TIP[kind],BLOOM[kind],TIP[kind])
+
+static func _seed(tool: SurfaceTool,kind: int,base: Vector3,radius: float,height: float) -> void:
+	var top := base+Vector3.UP*height
+	for i in 4:
+		var a := base+_ray(i,4,.35)*radius
+		var b := base+_ray(i+1,4,.35)*radius
+		_triangle(tool,base-Vector3.UP*height*.48,a,b,STEM[kind],TIP[kind],TIP[kind])
+		_triangle(tool,a,top,b,TIP[kind],BLOOM[kind],TIP[kind])
+
+static func _triangle(tool: SurfaceTool,a: Vector3,b: Vector3,c: Vector3,x: Color,y: Color,z: Color) -> void:
+	for i in 3:
+		var pigment: Color = [x,y,z][i]
+		tool.set_color(pigment.srgb_to_linear())
+		tool.add_vertex([a,b,c][i])
