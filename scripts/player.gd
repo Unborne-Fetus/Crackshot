@@ -865,10 +865,12 @@ func _tick_motorcycle(delta: float, grounded: bool) -> void:
 		velocity.z = 0.0
 		return
 	var road := is_instance_valid(_frontier_ground) and bool(_frontier_ground.call(&"road_supports_travel",global_position))
-	_pavement_snap_remaining = .14 if road and grounded else maxf(0.0,_pavement_snap_remaining-delta)
-	floor_snap_length = 1.12 if road and _pavement_snap_remaining>.0 else .32
-	floor_constant_speed = road
-	if road and not grounded and _pavement_snap_remaining>.0 and velocity.y<=.0:
+	_pavement_snap_remaining = (.14 if road else .11) if grounded else maxf(0.0,_pavement_snap_remaining-delta)
+	# Give rough ground a short suspension-follow window too, without
+	# snapping across deep water or adding speed to the bike.
+	floor_snap_length = (1.12 if road else .78) if _pavement_snap_remaining>0.0 else .32
+	floor_constant_speed = true
+	if not grounded and _pavement_snap_remaining>0.0 and velocity.y<=.0:
 		apply_floor_snap()
 		grounded = is_on_floor()
 	if grounded:

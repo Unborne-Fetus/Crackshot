@@ -4,6 +4,16 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 151 (v0.151.0)
+
+- Added an original western-inspired background score on the Music bus, with quiet transitions when using the radio.
+- Expanded ambient creaks, distant calls, gusts and ground texture sounds across indoor, deck and Basin zones.
+- Increased most commanders' health and attack cadence while keeping existing dodge telegraphs and Ghostlight's tested phases.
+- Tripled the height of the terrain-anchored Atlas pin beacon.
+- Increased vegetation budgets and coverage for all six biomes while retaining terrain and road exclusions.
+- Improved off-road suspension following and made the mounted chassis visually follow ground pitch and camber.
+- Let every Workshop specimen be picked up and set on a nearby floor, table or original plinth; large specimens use compact display scaling.
+
 ## Field Test 150 (v0.150.0)
 
 - Restore the approved Marshal's baked vertex palette in the live and distant Workshop models.

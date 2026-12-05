@@ -1,6 +1,7 @@
 extends RefCounted
 ## Temporary, local staging. A specimen keeps its original display model
 ## and slot in the detail budget; this is not a campaign or design edit.
+const DisplayScale := preload("res://scripts/workshop_display_scale.gd")
 const STATION := Vector3(4.50,0,4.31)
 const TABLE_HEIGHT := .88
 const MODEL_LIMIT := Vector3(2.48,1.68,2.48)
@@ -10,6 +11,7 @@ const SOURCE_KINDS := [&"fauna",&"canopy",&"understory",&"polisher"]
 
 var specimen := -1
 var stage := false
+var _drop_at := Vector3.ZERO
 var _node: Node3D
 
 func build(room: Node3D, steel: Material, shell: Material, border: Material) -> void:
@@ -21,13 +23,25 @@ func build(room: Node3D, steel: Material, shell: Material, border: Material) -> 
 	plaque.rotation.y = PI
 
 func _eligible(room: Node3D,id: int) -> bool:
-	if not room._factory.catalog[id].source in SOURCE_KINDS:
-		return false
-	var bounds: AABB = room._authored_bounds[id]
-	# Huge creatures and tall/fixed structures must not be lifted. Use
-	# the real displayed dimensions, not the reduced distant silhouette.
-	var size := bounds.size
-	return size.x<=MODEL_LIMIT.x and size.y<=MODEL_LIMIT.y and size.z<=MODEL_LIMIT.z
+	return id>=0 and id<room._factory.catalog.size()
+
+func _at_drop(room: Node3D, feet: Vector3) -> bool:
+	return room.to_local(feet).distance_to(_drop_at)<3.0
+
+func _floor_drop(room: Node3D, feet: Vector3, eye: Transform3D) -> Variant:
+	var direction := -eye.basis.z
+	var horizontal := Vector3(direction.x,0,direction.z).normalized()
+	var near := feet+horizontal*1.25
+	var space := room.get_world_3d().direct_space_state
+	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(near+Vector3.UP*.45,near-Vector3.UP*1.25,1))
+	if hit.is_empty() or hit.normal.y<.75:
+		return null
+	return room.to_local(hit.position)+Vector3.UP*.025
+
+func _stage_scale(room: Node3D) -> float:
+	var bounds: AABB = room._authored_bounds[specimen]
+	var size := bounds.size*DisplayScale.ratio(bounds)
+	return minf(1.0,minf(MODEL_LIMIT.x/maxf(.01,size.x),minf(MODEL_LIMIT.y/maxf(.01,size.y),MODEL_LIMIT.z/maxf(.01,size.z))))
 
 func _at_station(room: Node3D, feet: Vector3) -> bool:
 	var local: Vector3 = room.to_local(feet)
@@ -61,26 +75,33 @@ func _faced_case(room: Node3D, feet: Vector3, eye: Transform3D) -> int:
 func hint(room: Node3D, feet: Vector3, eye: Transform3D) -> String:
 	if is_instance_valid(_node):
 		if stage:
-			return "V: PICK UP STAGED MODEL" if _at_station(room,feet) else ""
+			return "V: PICK UP STAGED MODEL" if _at_drop(room,feet) else ""
 		if _at_station(room,feet):
 			return "V: SET MODEL ON TABLE"
 		if _at_source(room,feet):
 			return "V: RETURN TO PLINTH"
-		return "CARRYING MODEL · STAGING TABLE IN CENTRAL HALL"
+		return "V: SET MODEL DOWN"
 	var id := _faced_case(room,feet,eye)
 	return "V: PICK UP MODEL" if id>=0 and _eligible(room,id) else ""
 
 func toggle(room: Node3D,feet: Vector3,eye: Transform3D) -> void:
 	if is_instance_valid(_node):
 		if stage:
-			if _at_station(room,feet):
+			if _at_drop(room,feet):
 				stage = false
 				follow(room,eye)
 		elif _at_station(room,feet):
 			stage = true
-			_node.transform = Transform3D(Basis.IDENTITY,STATION+Vector3.UP*TABLE_HEIGHT)
+			_drop_at = STATION+Vector3.UP*TABLE_HEIGHT
+			_node.transform = Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*_stage_scale(room)),_drop_at)
 		elif _at_source(room,feet):
 			restore(room)
+		else:
+			var at: Variant = _floor_drop(room,feet,eye)
+			if at!=null:
+				stage = true
+				_drop_at = at
+				_node.transform = Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*_stage_scale(room)),_drop_at)
 		return
 	var id := _faced_case(room,feet,eye)
 	if id<0 or not _eligible(room,id):

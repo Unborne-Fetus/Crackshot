@@ -81,6 +81,7 @@ var _rider_ankles: Array[Marker3D] = []
 var _rider_feet: Array[Marker3D] = []
 var _peg_contacts: Array[Marker3D] = []
 var _pose_tuck := 0.0
+var _terrain_up := Vector3.UP
 var _idle: AudioStreamPlayer
 var _drive: AudioStreamPlayer
 var _transition: AudioStreamPlayer
@@ -120,7 +121,8 @@ func set_mounted(enabled: bool,audible: bool=true) -> void:
 	_pose_tuck=0.0
 	_rpm=0.0
 	_impact_dip=0.0
-	_assembly.rotation.z=0.0
+	_terrain_up = Vector3.UP
+	_assembly.rotation=Vector3.ZERO
 	_assembly.position=Vector3.ZERO
 	_fork.rotation.y=0.0
 	_needle.rotation.y=DIAL_ZERO
@@ -165,7 +167,14 @@ func update_ride(delta: float,speed_fraction: float,throttle: float,steering: fl
 	_set_headlight(gameplay_enabled)
 	_impact_dip=maxf(0.0,_impact_dip-delta*2.8)
 	# The rider sees the tank and bars bank without forcing camera motion.
-	_assembly.rotation.z = lerpf(_assembly.rotation.z,turn*.24*smoothstep(.08,.74,_speed),1.0-exp(-8.8*delta))
+	var wanted_up := Vector3.UP
+	if is_instance_valid(rider) and rider.is_on_floor():
+		wanted_up = rider.global_basis.inverse()*rider.get_floor_normal()
+	_terrain_up = _terrain_up.lerp(wanted_up,1.0-exp(-9.0*delta)).normalized()
+	var slope_pitch := clampf(atan2(_terrain_up.z,_terrain_up.y),-.65,.65)
+	var slope_roll := clampf(-atan2(_terrain_up.x,_terrain_up.y),-.65,.65)
+	_assembly.rotation.x = slope_pitch
+	_assembly.rotation.z = slope_roll+turn*.24*smoothstep(.08,.74,_speed)
 	_assembly.position.z = -.064*_impact_dip
 	_fork.rotation.y = lerpf(_fork.rotation.y,-turn*lerpf(.42,.21,_speed),1.0-exp(-10.0*delta))
 	_pose_rider_arms()

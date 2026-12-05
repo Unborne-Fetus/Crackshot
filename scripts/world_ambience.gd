@@ -5,7 +5,16 @@ enum Zone { INTERIOR, DECK, BASIN, INTERIOR_RADIO, DECK_RADIO, BASIN_RADIO }
 const RADIO_VARIANT := [Zone.INTERIOR_RADIO,Zone.DECK_RADIO,Zone.BASIN_RADIO]
 const RATE := 12000
 const LEG := 4.0
-const MIX := [-22.0,-21.0,-22.0,-22.0,-21.0,-22.0]
+const MIX := [-20.0,-19.0,-19.0,-22.0,-21.0,-22.0]
+const SCORE_RATE := 12000
+const SCORE_SECONDS := 16
+const SCORE_SAMPLES := SCORE_RATE*SCORE_SECONDS
+const SCORE_MELODY := [57,64,67,69,0,67,64,62,55,62,65,67,0,65,62,60,53,60,64,65,0,64,60,57,55,62,64,60,0,57,55,0]
+const SCORE_BASS := [45,45,43,43,41,41,43,40]
+var _score: AudioStreamPlayer
+var _score_pcm := PackedByteArray()
+var _score_cursor := 0
+var _score_gain := 0.0
 const BAKE_SAMPLES_PER_FRAME := 4096
 var _lanes: Array[Dictionary] = []
 var _clips: Dictionary = {}
@@ -24,6 +33,12 @@ func _ready() -> void:
 	# Prepare Meridian's spawn bed while the title is visible, without
 	# playing it or generating an entire loop on a single frame.
 	_queue_bed(Zone.DECK)
+	_score = AudioStreamPlayer.new()
+	_score.name = "WesternBackgroundScore"
+	_score.bus = &"Music"
+	_score.volume_db = -60.0
+	add_child(_score)
+	_score_pcm.resize(SCORE_SAMPLES*2)
 
 func set_scene(scene: int, wanted: bool, suppress_weather := false) -> void:
 	scene = clampi(scene,Zone.INTERIOR,Zone.BASIN)
@@ -100,8 +115,50 @@ func _process(delta: float) -> void:
 			if gain<=.0008 and target==0.0 and voice.playing:
 				voice.stop()
 		moving = moving or absf(float(lane.gain)-target)>.0001
-	if not moving and _bakes.is_empty():
+	var score_wanted := _wanted and _scene in [Zone.DECK, Zone.BASIN]
+	# Share the ambience bake budget: don't compete with a cold zone.
+	if _bakes.is_empty() and score_wanted and _score.stream == null:
+		_bake_score_slice()
+	if score_wanted and _score.stream != null and not _score.playing:
+		_score.play()
+	_score_gain = move_toward(_score_gain,1.0 if score_wanted and _score.playing else 0.0,delta*.8)
+	_score.volume_db = -23.0 + linear_to_db(maxf(.0008,_score_gain))
+	if not score_wanted and _score_gain <= .0008 and _score.playing:
+		_score.stop()
+	if not moving and _bakes.is_empty() and not (score_wanted and _score.stream == null) and (not _score.playing or (score_wanted and is_equal_approx(_score_gain,1.0))):
 		set_process(false)
+
+func _bake_score_slice() -> void:
+	# Original sparse western-inspired plucked motif. No external audio.
+	var end := mini(SCORE_SAMPLES,_score_cursor+BAKE_SAMPLES_PER_FRAME)
+	for i in range(_score_cursor,end):
+		var t := float(i)/SCORE_RATE
+		var beat := mini(31,int(t*2.0))
+		var note: int = SCORE_MELODY[beat]
+		var age := fmod(t,.5)
+		var value := 0.0
+		if note>0:
+			value += _pluck(note,age)*.34
+		var bass: int = SCORE_BASS[mini(7,int(t/2.0))]
+		value += _pluck(bass,fmod(t,2.0))*.24
+		value += _pluck(bass+7,fmod(t+1.0,2.0))*.12
+		var seam := smoothstep(0.0,.04,t)*(1.0-smoothstep(15.7,16.0,t))
+		_score_pcm.encode_s16(i*2,roundi(clampf(value*seam,-.8,.8)*32767.0))
+	_score_cursor = end
+	if _score_cursor==SCORE_SAMPLES:
+		var clip := AudioStreamWAV.new()
+		clip.format = AudioStreamWAV.FORMAT_16_BITS
+		clip.mix_rate = SCORE_RATE
+		clip.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		clip.loop_end = SCORE_SAMPLES
+		clip.data = _score_pcm
+		_score.stream = clip
+		_score_pcm.clear()
+
+static func _pluck(note: int, age: float) -> float:
+	var hz := 440.0*pow(2.0,(float(note)-69.0)/12.0)
+	var phase := TAU*hz*age
+	return (sin(phase)+.31*sin(phase*2.0)+.14*sin(phase*3.01))*exp(-age*5.8)*smoothstep(0.0,.012,age)
 
 ## Periodic original environmental audio, with a short tail/head overlap
 ## so the loop seam stays quiet. Synthesis and PCM encoding share a budget.
@@ -138,18 +195,21 @@ class BedBake extends RefCounted:
 			hiss = lerpf(hiss,raw,.19)
 			var air := low*.79+(hiss-low)*.16
 			var breath := .58+.28*sin(TAU*.50*time+.29)+.13*cos(TAU*.75*time+1.39)
+			var distant := sin(TAU*(780.0*time+19.0*sin(TAU*.75*time)))*pow(maxf(0.0,sin(TAU*.50*time-.8)),22.0)*.028
+			var grit := (raw-hiss)*.065*pow(maxf(0.0,sin(TAU*1.25*time)),14.0)
+			var creak := sin(TAU*(103.0*time+1.8*sin(TAU*.25*time)))*pow(maxf(0.0,sin(TAU*.25*time+.4)),12.0)*.035
 			match base_scene:
 				Zone.INTERIOR:
 					var fan := sin(TAU*48.0*time+.21*sin(TAU*.25*time))*.084
 					var ducts := sin(TAU*96.0*time)*.031 + sin(TAU*147.0*time)*.012
-					dry[i] = fan+ducts if quiet else air*.49+fan+ducts
+					dry[i] = fan+ducts if quiet else air*.57+fan+ducts+creak*.65
 				Zone.DECK:
 					var engine := sin(TAU*38.0*time)*(.064+.026*sin(TAU*.25*time)) + sin(TAU*76.0*time)*.031
-					dry[i] = engine if quiet else engine+air*(.79+breath*.48)+lower*.52
+					dry[i] = engine if quiet else engine+air*(.90+breath*.55)+lower*.52+creak+grit+distant*.45
 				_:
 					var cavity := sin(TAU*51.0*time+.8*sin(TAU*.25*time))*.03*breath
 					var wind := air*1.20+lower*.83
-					dry[i] = cavity if quiet else wind*(.59+breath*.81)+cavity
+					dry[i] = cavity if quiet else wind*(.67+breath*.92)+cavity+grit+distant+creak*.32
 		synthesized += generate
 		var encode := mini(budget-generate,COUNT-encoded)
 		for i in range(encoded,encoded+encode):

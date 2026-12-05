@@ -42,9 +42,9 @@ func configure_commander(profile: int) -> void:
 	commander_title = data[0]
 	commander_ability = data[1]
 	commander_color = data[2]
-	max_health = data[3]
+	max_health = float(data[3]) * (1.0 if _profile==GHOSTLIGHT_PROFILE else 1.22)
 	_boss_size = data[4]
-	attack_repeat_delay = data[5]
+	attack_repeat_delay = _attack_interval()
 	attack_damage = 16.0
 	attack_range = 55.0
 	notice_radius = 124.0
@@ -54,6 +54,9 @@ func configure_commander(profile: int) -> void:
 	fortress_crowd = false
 	arena_min_z = -INF
 	arena_max_z = INF
+
+func _attack_interval() -> float:
+	return float(PROFILES[_profile][5]) * (1.0 if _profile==GHOSTLIGHT_PROFILE else .83)
 
 func _ready() -> void:
 	super._ready()
@@ -112,7 +115,7 @@ func reset_enemy() -> void:
 	_boss_hud_hold = 0.0
 	_ghostlight_ward_used = false
 	_ghostlight_close_impacts = 0
-	attack_repeat_delay = PROFILES[_profile][5]
+	attack_repeat_delay = _attack_interval()
 
 # Fitted armor catches a substantial part of every shotgun pellet. Head hits
 # still reward precision, but they don't inherit the ordinary mob execute.
@@ -278,7 +281,7 @@ func _shoot(destination: Vector3) -> void:
 				_queue_zone(feet+forward*(j-1)*2.9,.45+.18*j,2.15,27.0,"zone")
 		8:
 			commander_telegraph = "BLOOD MOON" if health<max_health*0.5 else "CORONAL BURST"
-			attack_repeat_delay = 0.92 if health<max_health*0.5 else 1.5
+			attack_repeat_delay = 0.78 if health<max_health*0.5 else 1.25
 			for j in (5 if health<max_health*.5 else 3):
 				_queue_line(start,destination+across*(j-1)*0.80,.24+j*.12,12.0,.82)
 		9:

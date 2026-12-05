@@ -46,7 +46,7 @@ func update_pin(world: Node3D, pin: Vector2, feet: Vector3, eyes: Vector3, allow
 	# Keep the core readable at map scale without turning nearby pins into
 	# huge walls of light. Position always stays anchored to real terrain.
 	var diameter := clampf(distance*.012,1.65,28.0)
-	var height := clampf(48.0+distance*.042,52.0,142.0)
+	var height := clampf(145.0+distance*.095,155.0,420.0)
 	var bearing := Vector2(eyes.x-_anchor.x,eyes.z-_anchor.z)
 	if bearing.length_squared()>.01:
 		rotation.y = atan2(bearing.x,bearing.y)

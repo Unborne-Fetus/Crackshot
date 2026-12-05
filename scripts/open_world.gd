@@ -332,9 +332,11 @@ var _flora_species := BasinFlora.new()
 const UNDERGROWTH_RATIOS := [1.0,.66,.38]
 const UNDERGROWTH_RANGES := [184.0,145.0,105.0]
 const FIELD_COVER_PREFIX := "BasinGroundFill"
-const FIELD_COVER_CAP := 128
+const FIELD_COVER_CAP := 210
+const CANOPY_CAP := 16
+const UNDERSTORY_CAP := 112
 const FIELD_COVER_REFERENCE := Vector2(333.38,4994.35)
-const FIELD_COVER_STEP := 7.4
+const FIELD_COVER_STEP := 5.8
 var _undergrowth_quality := 0
 
 var _undergrowth_mesh: Array[Mesh] = []
@@ -3073,7 +3075,7 @@ func _field_cover(holder: Node3D,key: Vector2i, origin: Vector2, extent: Vector2
 		var cover_at := origin+offset
 		var lift := 1.0-smoothstep(100.0,240.0,cover_at.distance_to(FIELD_COVER_REFERENCE))
 		var mottled := _noise.get_noise_2d(cover_at.x*.31+91.0,cover_at.y*.31-180.0)
-		if scatter.randf() > .25 + lift*.30 + smoothstep(-.35,.33,mottled)*.30:
+		if scatter.randf() > .45 + lift*.20 + smoothstep(-.35,.33,mottled)*.30:
 			continue
 		if MeridianMosaic.PATCH.has_point(cover_at) and MeridianMosaic.coverage(cover_at)>.35:
 			continue
@@ -3131,10 +3133,10 @@ func _foliage(holder: Node3D,key: Vector2i,p: Vector2) -> void:
 	var understory_count := 0
 	# Canopy clusters and small understory drifts share patch centers so a
 	# lookout sees groves, clearings, and coastline bands, not a uniform grid.
-	for patch in 7:
+	for patch in 10:
 		var center := p + Vector2(_rng.randf(),_rng.randf())*extent
 		var coverage := _noise.get_noise_2d(center.x*.27+73.0,center.y*.27-26.0)
-		var tests := 12 if coverage>-.12 else 6
+		var tests := 14 if coverage>-.20 else 9
 		for attempt in tests:
 			var yaw := _rng.randf_range(-PI,PI)
 			var radius := _rng.randf_range(3.0,24.0)
@@ -3154,7 +3156,7 @@ func _foliage(holder: Node3D,key: Vector2i,p: Vector2) -> void:
 			if not _growth_clearance(q,9.5):
 				continue
 			# Shore thickets grow taller and occur in repeated contour patches.
-			if understory_count<68:
+			if understory_count<UNDERSTORY_CAP:
 				var drift_kind := 2 if wet or (h<WATER_LEVEL+1.45 and biome==2) else biome
 				var scale := _rng.randf_range(.62,1.55) if not wet else _rng.randf_range(1.42,2.90)
 				var drift_width := scale*_rng.randf_range(.58,.94)
@@ -3165,7 +3167,7 @@ func _foliage(holder: Node3D,key: Vector2i,p: Vector2) -> void:
 				pigment.a = 1.0-ripple_contact
 				ground_tint[drift_kind].append(pigment)
 				understory_count += 1
-			if major_count>=10 or attempt not in [0,3,7,11] or h>365.0 or coverage<-.24:
+			if major_count>=CANOPY_CAP or attempt not in [0,3,7,11] or h>365.0 or coverage<-.32:
 				continue
 			if wet and biome!=2:
 				continue

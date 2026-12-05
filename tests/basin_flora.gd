@@ -54,7 +54,7 @@ func _run() -> void:
 			all_canopy += a
 			all_understory += b
 			samples += 1
-			if a>10 or b>68:
+			if a>16 or b>112:
 				failed = true
 			var fixtures: Array = h.get_meta(&"growth_collision",[])
 			var reference := PackedVector3Array()
