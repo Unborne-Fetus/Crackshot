@@ -144,6 +144,12 @@ func _run() -> void:
 	var ember_body := ember.get_node("FaunaSilhouette/Body") as MeshInstance3D
 	var grazer_body := grazer.get_node("FaunaSilhouette/Body") as MeshInstance3D
 	var wing_body := wing.get_node("FaunaSilhouette/Body") as MeshInstance3D
+	var belly_vertices: PackedVector3Array = ember_body.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var belly_count := 0
+	for vertex: Vector3 in belly_vertices:
+		if vertex.y<.50 and absf(vertex.x)<.39 and vertex.z>-.16 and vertex.z<.86:
+			belly_count+=1
+	expect(belly_count>80,"ventral abdomen has individually sculpted plate and rib geometry")
 	var grazer_body_arrays := grazer_body.mesh.surface_get_arrays(0)
 	var grazer_solid := grazer.get_child(0) as CollisionShape3D
 	expect(grazer_body_arrays[Mesh.ARRAY_INDEX].size()<=6200 and grazer_solid.shape is CapsuleShape3D

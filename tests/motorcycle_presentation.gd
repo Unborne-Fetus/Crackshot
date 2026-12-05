@@ -163,15 +163,15 @@ func _run() -> void:
 	_expect(not bike.visible and not bike._idle.playing and not bike._drive.playing and bike._transition.stream==clips[3],"dismount hides bike with cutoff cue")
 	_expect(gauge.text=="000" and bike._rear_view.render_target_update_mode==SubViewport.UPDATE_DISABLED,"dismount resets gauge and idles shared feed")
 	bike.set_mounted(true,true,true)
-	_expect(bike.visible and bike._assembly.position.y<-.20,"animated entry begins with a cosmetic offset")
+	_expect(bike.visible and bike._assembly.position.y<-.20 and bike._assembly.scale.is_equal_approx(ART.COMPACT_ART),"animated entry starts in a compact cosmetic configuration")
 	for frame in 24:
 		bike.update_ride(1.0/60.0,0,0,0)
-	_expect(bike._assembly.position.is_zero_approx(),"mount visual settles to the original rider pose")
+	_expect(bike._assembly.position.is_zero_approx() and bike._assembly.scale.is_equal_approx(Vector3.ONE),"mount visual unfolds to the original rider pose")
 	bike.set_mounted(false,true,true)
 	bike.tick_dismount_visual(.1,true)
 	_expect(bike.visible and not bike._mounted and bike._assembly.position.y<0.0,"dismount leaves only a temporary cosmetic exit")
 	bike.tick_dismount_visual(.3,true)
-	_expect(not bike.visible and bike._assembly.position.is_zero_approx(),"dismount art hides and resets after the short animation")
+	_expect(not bike.visible and bike._assembly.position.is_zero_approx() and bike._assembly.scale.is_equal_approx(Vector3.ONE),"dismount art compacts, hides and resets after the short animation")
 	var rim := bike._front_rim.get_node("AlloyRimFlange") as MeshInstance3D
 	_expect(rim.material_override is ShaderMaterial and rim.material_override.shader==ART.CARBON_WEAVE,"wheel rim has the woven carbon finish")
 	bike.queue_free()

@@ -223,7 +223,7 @@ func build() -> void:
 		var specimen_mesh := _distant.get_item_mesh(id)
 		# Cloth dimensions changed after the shipped preview library was made.
 		# Use the current geometry for both the distant and detailed view.
-		if row.source in [&"cloth",&"commander",&"remnant",&"bike"]:
+		if row.source in [&"cloth",&"commander",&"remnant",&"bike",&"dummy"] or (row.source==&"fauna" and int(row.variant)==0):
 			# These models have changed since the shipped static library.
 			# Refresh the geometry and authored bounds together, so the
 			# live representation never jumps scale when it streams in.
@@ -260,6 +260,8 @@ func build() -> void:
 		var label_y := DisplayScale.caption_height(bounds)
 		var actual_ratio := DisplayScale.ratio(bounds)
 		var size_text := "1:1 / GAME SIZE" if is_equal_approx(actual_ratio,1.0) else "%d%% / REDUCED DISPLAY" % roundi(actual_ratio*100.)
+		if row.source==&"dummy":
+			size_text="PLAYER HEIGHT / DISPLAY"
 		for side: float in [-1.,1.]:
 			var normal := axis*side
 			var anchor := base+Vector3.UP*label_y+normal*.12

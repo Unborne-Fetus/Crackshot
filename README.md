@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 183 (v0.183.0)
+
+- Sculpt the Emberback's ventral abdomen with layered rib plates and smaller bilateral shell accents. Keep the existing skeletal gait, single body surface and physical dimensions; regenerate its distant museum representation.
+- Normalize the museum crash dummy to the standing player reference and rebuild its baked representation. Label the intentional display scale; leave campaign actors unchanged.
+- Add a stylized compact-to-full-size motorcycle deployment effect to the existing short visual mount transition and reverse it on exit. No controller changes or separate thrown deployable prop. Extend regression checks for all three improvements.
+
 ## Field Test 182 (v0.182.0)
 
 - Add ten physical relief faces for cinder block, streaked slabs, terrazzo, chipped enamel, knotty timber and charred timber. Thirty-five relief faces share one indexed mesh, with a distinct enamel material class and unchanged physical contact planes.

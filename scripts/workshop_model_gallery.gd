@@ -9,6 +9,7 @@ const Opalite = preload("res://scripts/gridline_opalite.gd")
 const Body = preload("res://scripts/first_person_body.gd")
 const Marshal := preload("res://scripts/bronze_marshal.gd")
 const Bike = preload("res://scripts/motorcycle_presentation.gd")
+const PlayerHeight := preload("res://scripts/player.gd")
 const Enemy = preload("res://scripts/enemy.gd")
 const Commander = preload("res://scripts/commander.gd")
 const Fauna = preload("res://scripts/basin_fauna_actor.gd")
@@ -318,6 +319,12 @@ func _build_asset(target: Node3D, source: StringName, variant: int) -> void:
 			elif source==&"commander":
 				actor.configure_commander(variant)
 			target.add_child(actor)
+			if source==&"dummy":
+				# Match the standing player reference in this read-only museum.
+				# Campaign actors and their physical dimensions are untouched.
+				var dummy_bounds := _bounds(actor,Transform3D.IDENTITY)
+				if dummy_bounds.size.y>.01:
+					actor.scale=Vector3.ONE*(PlayerHeight.STAND_HEIGHT/dummy_bounds.size.y)
 			actor.remove_from_group(&"arena_enemy")
 			actor.collision_layer = 0
 			actor.collision_mask = 0

@@ -40,6 +40,7 @@ const ROSEWOOD := preload("res://shaders/motorcycle_rosewood.gdshader")
 const CARBON_WEAVE := preload("res://shaders/motorcycle_carbon_weave.gdshader")
 const MOUNT_SECONDS := .32
 const DISMOUNT_SECONDS := .26
+const COMPACT_ART := Vector3(.56,.58,.38)
 # These anchor only the cosmetic wheel nodes. Player physics retain their
 # own fixed root, ground contacts, steering solution and camera.
 const FRONT_VISUAL_AXLE := Vector3(0,.333,-1.57)
@@ -135,6 +136,7 @@ func set_mounted(enabled: bool,audible: bool=true,animated: bool=false) -> void:
 	_terrain_up = Vector3.UP
 	_assembly.rotation=Vector3.ZERO
 	_assembly.position=Vector3(.22,-.32,.08) if _mount_remaining>0.0 else Vector3.ZERO
+	_assembly.scale=COMPACT_ART if _mount_remaining>0.0 else Vector3.ONE
 	_fork.rotation.y=0.0
 	_needle.rotation.y=DIAL_ZERO
 	_dial_fraction=0.0
@@ -193,6 +195,10 @@ func update_ride(delta: float,speed_fraction: float,throttle: float,steering: fl
 		_mount_remaining=maxf(0.0,_mount_remaining-delta)
 	var settle := smoothstep(0.0,MOUNT_SECONDS,_mount_remaining)
 	_assembly.position=Vector3(.22,-.32,.08)*settle+Vector3(0,0,-.064*_impact_dip)
+	# Fictional deployable art: length unfolds first, followed by the
+	# chassis profile. This never changes the real controller or collision.
+	_assembly.scale=Vector3(lerpf(1.,COMPACT_ART.x,settle),lerpf(1.,COMPACT_ART.y,settle),
+		lerpf(1.,COMPACT_ART.z,settle*settle))
 	_fork.rotation.y = lerpf(_fork.rotation.y,-turn*lerpf(.42,.21,_speed),1.0-exp(-10.0*delta))
 	_pose_rider_arms()
 	_needle.rotation.y = lerpf(DIAL_ZERO,DIAL_FULL,_dial_fraction)
@@ -219,10 +225,12 @@ func tick_dismount_visual(delta: float,enabled: bool) -> void:
 	var release := 1.0-smoothstep(0.0,DISMOUNT_SECONDS,_dismount_remaining)
 	_assembly.position=Vector3(.31,-.47,.14)*release
 	_assembly.rotation.z=-.13*release
+	_assembly.scale=Vector3.ONE.lerp(COMPACT_ART,release)
 	if _dismount_remaining<=0.0:
 		hide()
 		_assembly.position=Vector3.ZERO
 		_assembly.rotation=Vector3.ZERO
+		_assembly.scale=Vector3.ONE
 		if get_parent() is PLAYER:
 			position=Vector3.ZERO
 

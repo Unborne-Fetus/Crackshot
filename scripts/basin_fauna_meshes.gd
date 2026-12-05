@@ -118,6 +118,20 @@ static func _emberback() -> Dictionary:
 		[.06,.43,.46,.32,.22],[.04,.30,.41,.26,.19],shell,underside,14,.08,19)
 	_loft(body,[Vector3(0,.73,-.10),Vector3(0,.66,-.40),Vector3(0,.55,-.69),Vector3(0,.48,-.82)],
 		[.16,.33,.25,.08],[.14,.28,.20,.08],tissue,underside,13,.13,22)
+	# Segmented ventral armor. Low overlapping rib plates taper along the
+	# abdomen into the dark flexible waist; all are part of the body mesh.
+	for rib in 5:
+		var z := .76-float(rib)*.205
+		var span: float = [.24,.34,.37,.33,.24][rib]
+		var belly_y := .56-.018*float(rib)
+		_loft(body,[Vector3(0,belly_y,z+.091),Vector3(0,belly_y-.046,z+.042),
+			Vector3(0,belly_y-.039,z-.042),Vector3(0,belly_y+.027,z-.091)],
+			[span*.70,span,span*.93,span*.60],[.035,.062,.054,.021],
+			tissue.lerp(shell,.32),Color("#785544"),10,.035,rib+120)
+		for side: float in [-1.,1.]:
+			_loft(body,[Vector3(side*span*.75,belly_y,z+.05),Vector3(side*span,belly_y-.012,z),
+				Vector3(side*span*.80,belly_y-.003,z-.055)],
+				[.035,.049,.017],[.028,.035,.014],copper.lerp(shell,.36),underside,7,.045,rib+130)
 	# Meridian field name is Emberback: a transverse heat vent and broad
 	# heat shield crown, not a spider with a literal row of conventional eyes.
 	_loft(body,[Vector3(0,.67,-.37),Vector3(0,.75,-.58),Vector3(0,.71,-.76),Vector3(0,.62,-.87)],

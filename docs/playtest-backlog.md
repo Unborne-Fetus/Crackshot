@@ -180,3 +180,9 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 
 - v147/v148 material-relief requests: ten additional faces, six distinct existing catalog finishes. Cinder block uses larger masonry units, enamel uses a metallic finish class, slab and timber patterns retain bevels below the original contact planes. Terrazzo floor only and charred timber wall only. Thirty-five total faces; expanded indexed geometry budget explicitly checked.
 - v154 `aae29a9a`: extend forward detail selection to 39 m, retain focus threshold and eight-model cap. Not the requested tenfold general rendering distance. v155 `205e6fb9`: widen far beam core and indicate out-of-clip pin via existing navigation title. Actual world-space beam still respects camera far plane. Wider range report remains partial. Runtime confirmation pending.
+
+### Field Test 183 — incoming visual reports
+
+- v181 `cf9f6cbc6bc7b4fa7bfb6a71b073a80b`: screenshot of Emberback underside. Five ventral rib plates and ten small bilateral accents in original body mesh. Rebuild the associated low-detail museum preview. Runtime/visual verification pending.
+- v181 `4744c326067ce0e37407e11197d116fc`: normalize the museum dummy to the player's 1.82 m standing reference; update distant geometry and display caption. No changes to campaign actors.
+- v181 `3f090ed82ad9fbb868b828fe53fc6bdd`: fictional compact unfolding presentation with original controller and camera, not a separate thrown deployment pad. Partial interpretation of report. Two further incoming v181 display requests retrieved (`a6ab99af`, `cc462091`); remain unresolved. No changes to weapon parts or functionality.
