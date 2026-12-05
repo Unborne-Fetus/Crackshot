@@ -303,7 +303,7 @@ func _pressure_link_header(center: Vector3, yaw: float) -> void:
 	_trim(Vector3(5.48,.035,.36),face-Vector3.UP*.215,"foundation",angles)
 	# The large Atrium-facing portals already identify their destinations.
 	# The connector needs a sign only for players coming back.
-	var back := _label("MERIDIAN / ATRIUM",face+ahead*.181,"#e4fff6",36,.012)
+	var back := _label("ATRIUM",face+ahead*.181,"#e4fff6",36,.012)
 	back.name = "PressureLinkAtrium"
 	back.rotation.y = yaw
 
@@ -342,7 +342,7 @@ func _build_stealth_course() -> void:
 	for x: float in [-11.43,-7.57]:
 		_solid("Soft partition frame",Vector3(0.22,2.83,0.30),Vector3(x,1.38,44.3),"slate")
 	_trim(Vector3(4.03,0.14,0.34),Vector3(-9.5,2.53,44.3),"orange")
-	_label("SOFT PANEL / SHOTS CAN PASS",Vector3(-9.5,3.03,44.05),"#ffd19a",39,0.009).rotation.y=PI
+	_label("SOFT PANEL",Vector3(-9.5,3.03,44.05),"#ffd19a",39,0.009).rotation.y=PI
 	_cover(Vector3(3.6,2.41,2.2),Vector3(-2.0,1.165,55.4),"violet")
 	_cover(Vector3(6.5,2.44,1.8),Vector3(-8.6,1.18,60.3),"mint")
 	_cover(Vector3(2.5,1.26,3.4),Vector3(0.6,0.59,67.1),"violet")
@@ -1137,7 +1137,7 @@ func _range_ready_bays() -> void:
 		_omni(Vector3(bx, 4.95, 7.8), Color("#abebec") if dir < 0.0 else Color("#ffcb9d"), 0.42, 8.8)
 	_blocking_dressing("Dispatch overhead sign", Vector3(11.2, 1.73, 0.23), Vector3(0, 5.15, 2.65), "dark")
 	_trim(Vector3(11.3, 0.07, 0.34), Vector3(0, 6.05, 2.65), "mint")
-	_label("PRESSURE HALL  /  DISPATCH", Vector3(0, 5.43, 2.79), "#e7fff7", 63, 0.011)
+	_label("PRESSURE HALL", Vector3(0, 5.43, 2.79), "#e7fff7", 63, 0.011)
 
 func _course() -> void:
 	# Keep the proven route and colliders near spawn, then extend into a deeper two-lane back range.
@@ -1162,7 +1162,7 @@ func _course() -> void:
 	_solid("Slide gate roof", Vector3(3.4, 0.39, 1.27), Vector3(6.55, SLIDE_UNDERSIDE + 0.195, 1.20), "dark",Vector3.ZERO,true,.045)
 	_trim(Vector3(3.41, 0.043, 1.29), Vector3(6.55, 1.504, 1.20), "slip")
 	_hazard(Vector3(6.55, 1.32, 1.849), 3.15, 0.19)
-	_label("02  /  LOW CLEARANCE", Vector3(6.55, 1.61, 1.87), "#f2dcc4", 24, 0.0065)
+	_label("LOW CLEARANCE", Vector3(6.55, 1.61, 1.87), "#f2dcc4", 24, 0.0065)
 	_cover(Vector3(3.2, 1.07, 1.37), Vector3(4.3, 0.535, -7.7), "orange")
 	_cover(Vector3(1.75, 1.43, 2), Vector3(10.5, 0.715, -12.4), "mint")
 	_cover(Vector3(3.0, 1.35, 1.35), Vector3(-4.7, 0.675, -14.5), "mint")
@@ -1177,7 +1177,7 @@ func _course() -> void:
 		_solid("Breach frame", Vector3(0.31, 2.35, 0.26), Vector3(x, 1.175, -5.6), "slate")
 		_trim(Vector3(0.10, 1.95, 0.07), Vector3(x, 1.18, -5.442), "orange")
 	_blocking_dressing("Breach header", Vector3(3.33, 0.25, 0.33), Vector3(12.9, 2.35, -5.60), "dark")
-	_label("BREACH  /  03", Vector3(12.9, 2.37, -5.42), "#ffdbc0", 25, 0.0065)
+	_label("BREACH", Vector3(12.9, 2.37, -5.42), "#ffdbc0", 25, 0.0065)
 
 func _landmarks() -> void:
 	# Exposed roof truss, side pipe runs and material transitions make the hall read as a structure.
@@ -1263,10 +1263,10 @@ func _door_mesh(body: Node3D, size: Vector3, at: Vector3, material: String) -> v
 	body.add_child(node)
 
 func _stencils() -> void:
-	_label("01  /  ELEVATION", Vector3(-11.2, 2.66, 0.46), "#e4d5fc", 29, 0.008)
+	_label("ELEVATION", Vector3(-11.2, 2.66, 0.46), "#e4d5fc", 29, 0.008)
 	_label("NEAR  /  26 FT", Vector3(-3.65, 2.12, 0.10), "#ffd3b6", 24, 0.009)
 	_label("MID  /  52 FT", Vector3(4.25, 2.39, -7.49), "#c1fff0", 26, 0.010)
-	_label("PRECISION  /  105 FT", Vector3(0, 3.32, -24.5), "#ffdfac", 30, 0.011)
+	_label("105 FT", Vector3(0, 3.32, -24.5), "#ffdfac", 30, 0.011)
 	_label("LONG BANK", Vector3(-9.38, 3.57, -43.25), "#d2f8f0", 32, 0.012)
 	# Distinct near-launch hatch and floor service runners, independent of navigation collision.
 	for x: float in [-3.74, 3.74]:
@@ -1382,7 +1382,7 @@ TAP F MELEE   HOLD E FIELD TOOLS", -108.35, 4.36, "mint")
 		_cover(Vector3(2.16, at.y * 2.0, 1.56), at, "orange" if at.z > -110.0 else "mint",true)
 	for x: float in [-4.45, 4.45]:
 		_trim(Vector3(0.12, 0.022, 49.0), Vector3(x, -0.020, -121.0), "orange_paint")
-	_label("LIVE FIRE  /  COVER BAY", Vector3(0, 4.65, -113.3), "#ffcc97", 40, 0.013)
+	_label("COVER BAY", Vector3(0, 4.65, -113.3), "#ffcc97", 40, 0.013)
 	_spawn_tutorial_robot(Vector3(-3.55, 0.07, -101.25), 80, 5.0, -108.45, -95.9, 12.7)
 	_spawn_tutorial_robot(Vector3(-4.42, 0.07, -120.7), 80, 5.0, -130.0, -113.0, 14.2)
 	_spawn_tutorial_robot(Vector3(4.7, 0.07, -122.9), 105, 6.0, -130.6, -113.0, 15.2)
@@ -1488,7 +1488,7 @@ func _robot_range() -> void:
 	_blocking_dressing("Foundry end face", Vector3(18.5, 6.7, 0.36), Vector3(0, 3.7, -36.44), "slate")
 	_trim(Vector3(17.7, 0.11, 0.21), Vector3(0, 6.7, -36.18), "orange")
 	_label("SENTRY FOUNDRY", Vector3(0, 4.93, -36.20), "#f9d5ae", 86, 0.014)
-	_label("PRESSURE HALL  /  EXIT", Vector3(0, 5.70, 12.45), "#dbf8ec", 32, 0.010).rotation.y = PI
+	_label("PRESSURE HALL", Vector3(0, 5.70, 12.45), "#dbf8ec", 32, 0.010).rotation.y = PI
 	for dir: float in [-1.0, 1.0]:
 		_cover(Vector3(2.82, 1.09, 1.61), Vector3(dir * 8.9, 0.545, 2.7), "orange")
 		_cover(Vector3(2.83, 1.28, 2.82), Vector3(dir * 3.8, 0.64, -8.4), "mint")

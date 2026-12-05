@@ -13,6 +13,21 @@ const PROFILES := [
 	["THE NINEFOLD SANGUINE","Drain Harp / Siphon Seal",Color("#ff819a"),1850.0,2.10,1.75],
 	["NULL SOVEREIGN","Rift Needle / Slipstep",Color("#9ef1fe"),2220.0,2.33,1.6],
 ]
+# Individually authored crown/mantle proportions: count, radial spread,
+# crown height, mantle spread, length, sweep. Cosmetic only.
+const SILHOUETTES := [
+	[5,.21,.35,.14,.39,.42],
+	[3,.28,.20,.20,.46,.22],
+	[2,.16,.48,.12,.57,.64],
+	[4,.26,.31,.24,.39,.82],
+	[6,.23,.29,.19,.61,.53],
+	[3,.29,.25,.27,.45,.16],
+	[2,.18,.39,.11,.55,.60],
+	[7,.24,.36,.20,.38,.38],
+	[8,.29,.31,.16,.46,.78],
+	[9,.22,.27,.12,.62,.31],
+	[1,.0,.57,.25,.51,.94],
+]
 const GHOSTLIGHT_PROFILE := 6
 const GHOSTLIGHT_WARD_WINDOW := 1.05
 const GHOSTLIGHT_CLOSE_PRESSURE := 8.0
@@ -71,17 +86,33 @@ func _ready() -> void:
 	_update_collision_pose()
 	_glow = _mat(commander_color,1.7,0.0)
 	var mantle := _mat(Color("#201f2b").lerp(commander_color,0.14),0.15,0.28)
+	var silhouette: Array = SILHOUETTES[_profile]
+	var crown_count: int = silhouette[0]
+	var crown_radius: float = silhouette[1]
+	var crown_height: float = silhouette[2]
+	var wing_width: float = silhouette[3]
+	var wing_length: float = silhouette[4]
+	var sweep: float = silhouette[5]
 	var crest := _pivot(_head,"CommanderCrown",Vector3.ZERO)
-	for bit in range(3+_profile%3):
-		var angle := float(bit)*TAU/float(3+_profile%3)
+	crest.set_meta(&"silhouette_profile",_profile)
+	for bit in crown_count:
+		var angle := TAU*float(bit)/float(crown_count)
 		var axis := Vector3(cos(angle),0,sin(angle))
-		_fracture(crest,Vector3(.09,.23+.08*(bit%3),.13),axis*.21+Vector3.UP*.33,mantle,Vector3(.23,angle,.27),40+bit)
-		_box(crest,Vector3(.04,.12,.045),axis*.23+Vector3.UP*(.41+.024*bit),_glow)
+		var point := axis*crown_radius+Vector3.UP*(.21+crown_height*.32)
+		var spike := Vector3(.075+.009*(_profile%3),crown_height*(.74+.15*(bit%3)),.11+.02*(_profile%2))
+		_fracture(crest,spike,point,mantle,Vector3(.13+sweep*.24,angle,sweep*.25),_profile*31+bit)
+		_box(crest,Vector3(.025,crown_height*.25,.025),point+Vector3.UP*crown_height*.43,_glow)
 	for side: float in [-1.0,1.0]:
 		var wing := _pivot(_finisher_torso,"CommanderMantle",Vector3(side*.31,.40,.15))
-		for j in 3:
-			_fracture(wing,Vector3(.20,.53-.075*j,.09),Vector3(side*.06*j,.15*j,.045*j),mantle,Vector3(.34,side*.29,side*(.43+.14*j)),_profile*3+j)
-			_box(wing,Vector3(.035,.19,.028),Vector3(side*.07*j,.17*j,.096),_glow)
+		var layers := 2 if _profile in [2,6,10] else (4 if _profile in [4,8,9] else 3)
+		for j in layers:
+			var t := float(j)/float(maxi(1,layers-1))
+			var center := Vector3(side*wing_width*t,.12+.23*t,.07+sweep*.18*t)
+			var size := Vector3(wing_width*(1.1-.31*t),wing_length*(1.0-.28*t),.075+.025*(_profile%3))
+			_fracture(wing,size,center,mantle,Vector3(.14+sweep*.45,side*.25,side*(.17+sweep*.69+.16*t)),_profile*31+j)
+			_box(wing,Vector3(.025,wing_length*.30,.025),center+Vector3(0,.035,.05),_glow)
+		_batch_details(wing)
+	_batch_details(crest)
 	var mount := _pivot(cannon,"CommanderProjector",Vector3(0.0,0.08,-0.06))
 	for j in range(1+_profile%4):
 		var spoke := float(j)*TAU/float(1+_profile%4)

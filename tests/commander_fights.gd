@@ -48,6 +48,11 @@ func _run() -> void:
 	await physics_frame
 	var attacks := {}
 	var expected_counts := [3,1,2,1,2,1,3,4,5,2,2]
+	assert(BOSS.SILHOUETTES.size()==BOSS.PROFILES.size())
+	var unique_profiles := {}
+	for profile in BOSS.SILHOUETTES:
+		unique_profiles[hash(profile)]=true
+	assert(unique_profiles.size()==BOSS.PROFILES.size())
 	for id in BOSS.PROFILES.size():
 		var boss := BOSS.new()
 		boss.configure_commander(id)

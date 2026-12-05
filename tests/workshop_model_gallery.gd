@@ -44,6 +44,13 @@ func _run() -> void:
 	assert(terrain!=null and terrain.mesh.get_aabb().size.y>.4)
 	assert(room.has_node("MeridianMapPin") and room.has_node("BasinMapTableBody"))
 	var world: Node3D = game.arena.open_world
+	var sites := room.get_node("BasinSiteMiniatures") as Node3D
+	assert(sites.get_child_count()==4)
+	var survey_positions: Array = sites.get_meta(&"survey_positions")
+	assert(survey_positions.size()==world.POIS.size())
+	for i in survey_positions.size():
+		assert(survey_positions[i]==world.POIS[i][1],"miniatures use actual POI coordinates")
+	assert(sites.get_node("Outposts").multimesh.instance_count==world.FORT_IDS.size()*5)
 	var mesh := terrain.mesh as ArrayMesh
 	var data := mesh.surface_get_arrays(0)
 	var vertices: PackedVector3Array = data[Mesh.ARRAY_VERTEX]

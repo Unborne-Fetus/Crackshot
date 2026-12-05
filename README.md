@@ -4,6 +4,13 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 156 (v0.156.0)
+
+- Gave all eleven commanders independently authored crown and mantle silhouettes, with distinct geometry proportions and grouped cosmetic meshes; fight mechanics and contact rig remain unchanged.
+- Added miniature fortress footprints, settlement clusters, anomaly markers and the Meridian carrier to the central Basin relief using the actual surveyed locations. Four instanced batches keep rendering costs bounded.
+- Simplified repeated hub and training-room signage while retaining tutorial boards, essential interaction instructions and the exit marker.
+- Added regression assertions for actual map coordinates, all fortress miniatures and the eleven distinct commander silhouette profiles.
+
 ## Field Test 155 (v0.155.0)
 
 - Added three independently sculpted Remnant forms: Frostveil, Dune Bastion and Rose Crown, doubling the ordinary Remnant visual catalog to six.

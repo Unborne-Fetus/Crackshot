@@ -352,6 +352,7 @@ func _build_basin_table(steel: Material, shell: Material, brass: Material) -> vo
 	relief.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(relief)
 	_build_basin_routes(side_m,elevations,low,span)
+	_build_basin_sites(side_m,elevations,low,span)
 	var hub: Vector2 = terrain_source.HUB_MAP
 	var mark := _paint(Color("#ffbc65"),.47)
 	mark.emission_enabled = true
@@ -360,6 +361,74 @@ func _build_basin_table(steel: Material, shell: Material, brass: Material) -> vo
 	var hub_uv := _map_uv(hub,side_m)
 	var hub_y := _map_height_at(hub_uv,elevations,MAP_SAMPLES,low,span)
 	_box(Vector3((hub_uv.x-.5)*MODEL_SPAN,hub_y+.045,(hub_uv.y-.5)*MODEL_SPAN),Vector3(.044,.09,.044),mark,"MeridianMapPin")
+
+## Miniatures use the live POI coordinates and surveyed fortress footprint.
+## Small settlements and anomalies are deliberately enlarged symbols; no
+## second terrain scene, physics bodies, AI or per-building draw calls.
+func _build_basin_sites(side_m: float,elevations: PackedFloat32Array,low: float,span: float) -> void:
+	var groups: Array = [[],[],[],[]]
+	var locations: Array[Vector2] = []
+	var fort_span: float = terrain_source.FORT_SIDE/side_m*MODEL_SPAN
+	for id in terrain_source.POIS.size():
+		var site: Array = terrain_source.POIS[id]
+		var at: Vector2 = site[1]
+		var uv := _map_uv(at,side_m)
+		locations.append(at)
+		var pos := _map_route_vertex(uv,elevations,low,span)
+		pos.y -= MAP_ROUTE_CLEARANCE
+		match String(site[2]):
+			"outpost":
+				# Four perimeter walls and a center tower show the actual
+				# surveyed fort footprint, not a generic oversized map pin.
+				var half := fort_span*.5
+				var thick := maxf(.004,fort_span*.055)
+				for side: float in [-1.,1.]:
+					_map_site_box(groups[0],pos+Vector3(side*half,0,0),Vector3(thick,.028,fort_span))
+					_map_site_box(groups[0],pos+Vector3(0,0,side*half),Vector3(fort_span,.028,thick))
+				_map_site_box(groups[0],pos,Vector3(fort_span*.23,.064,fort_span*.23))
+			"village":
+				for i in 3:
+					var offset := Vector3((i-1)*.017,0,.009 if i==1 else -.010)
+					_map_site_box(groups[1],pos+offset,Vector3(.012,.022+.006*(i%2),.016))
+			"anomaly":
+				for i in 3:
+					var angle := TAU*float(i)/3.0
+					var offset := Vector3(cos(angle),0,sin(angle))*.011
+					_map_site_box(groups[2],pos+offset,Vector3(.008,.024+.008*i,.008))
+			"base":
+				# Meridian lies on the northern map edge. Keep the carrier
+				# symbol inside the physical table and the existing hub pin.
+				var center := pos+Vector3(0,0,.047)
+				_map_site_box(groups[3],center,Vector3(.128,.036,.052))
+				_map_site_box(groups[3],center+Vector3(0,0,.025),Vector3(.056,.049,.089))
+				for side: float in [-1.,1.]:
+					_map_site_box(groups[3],center+Vector3(side*.065,0,.023),Vector3(.022,.023,.062))
+	var colors := [Color("#9aa4b3"),Color("#d4ad75"),Color("#9b8bce"),Color("#769bb6")]
+	var holder := Node3D.new()
+	holder.name="BasinSiteMiniatures"
+	holder.set_meta(&"survey_positions",locations)
+	add_child(holder)
+	for i in groups.size():
+		var poses: Array = groups[i]
+		if poses.is_empty():
+			continue
+		var cube := BoxMesh.new()
+		cube.size=Vector3.ONE
+		cube.material=_paint(colors[i],.73)
+		var mm := MultiMesh.new()
+		mm.transform_format=MultiMesh.TRANSFORM_3D
+		mm.mesh=cube
+		mm.instance_count=poses.size()
+		for j in poses.size():
+			mm.set_instance_transform(j,poses[j])
+		var batch := MultiMeshInstance3D.new()
+		batch.name=["Outposts","Settlements","Anomalies","Meridian"][i]
+		batch.multimesh=mm
+		batch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		holder.add_child(batch)
+
+func _map_site_box(poses: Array,at: Vector3,size: Vector3) -> void:
+	poses.append(Transform3D(Basis.IDENTITY.scaled(size),at+Vector3.UP*size.y*.5))
 
 func _map_uv(point: Vector2,side_m: float) -> Vector2:
 	return Vector2(point.x/side_m+.5,1.0-point.y/side_m)
