@@ -6,7 +6,7 @@ const DisplayScale := preload("res://scripts/workshop_display_scale.gd")
 const Save = preload("res://scripts/campaign_save.gd")
 const Fauna = preload("res://scripts/basin_fauna_actor.gd")
 const FaunaSpecies = preload("res://scripts/basin_fauna_species.gd")
-const DISPLAY_TOTAL := 92
+const DISPLAY_TOTAL := 98
 const State := "user://qa_workshop_gallery.cfg"
 
 func _initialize() -> void:
@@ -182,6 +182,7 @@ func _run() -> void:
 	var families := {}
 	var max_loaded := 0
 	var taxa := {}
+	var plants := 0
 	for id in room._positions.size():
 		var witness := room.inspect_position(id)
 		var resident_before := room._payloads.keys()
@@ -216,6 +217,8 @@ func _run() -> void:
 			assert(bike.find_children("*GripContact*","Node3D",true,false).all(func(node): return node.get_child_count()==0))
 			assert(bike.find_children("*Rider*","MeshInstance3D",true,false).all(func(node): return node.name==&"RiderSaddle"))
 			assert(bike.find_children("*","SubViewport",true,false).is_empty())
+		if entry.source in [&"canopy",&"understory",&"secondary_plant"]:
+			plants += 1
 		if entry.source==&"fauna":
 			var animal: Fauna = payload.get_child(0).get_child(0)
 			assert(animal.species==entry.variant and animal.species_name.to_lower()==String(entry.title).to_lower(),entry.id)
@@ -239,6 +242,7 @@ func _run() -> void:
 		room.update_case(room.inspect_position(12))
 		max_loaded = maxi(max_loaded,room._payloads.size())
 	assert(distinct.size()==DISPLAY_TOTAL and families.size()==5)
+	assert(plants==24,"all 24 unique plant species are displayed")
 	assert(taxa.size()==20 and 0 in taxa and 19 in taxa)
 	var gesture_profiles := {}
 	for profile: Vector4 in Fauna.IDLE_GESTURES:

@@ -1,10 +1,12 @@
 extends RefCounted
-## Twelve shared, low-poly silhouettes: six canopy/structural species and
-## six distinct understories. Each vegetation surface carries its own color.
+## Twenty-four shared plant silhouettes: six canopy species and eighteen
+## distinct understories. Each vegetation surface carries its own color.
 const LARGE_NAMES := ["Amber Veilwoods","Iris Fans","Brine Chimneys","Ribbonwood Groves","Cinder Censers","Moonspindle Orchards"]
 const GROUND_NAMES := ["Citrine Bladegrass","Prism Sedge","Tide Reeds","Wine Fronds","Ember Scrub","Ghost Lamps",
-	"Brass Lantern Fern","Amethyst Bell Moss","Brinewheel Coral","Velvet Ribbon Orchid","Copper Cup Succulent","Frostglass Starwort"]
+	"Brass Lantern Fern","Amethyst Bell Moss","Brinewheel Coral","Velvet Ribbon Orchid","Copper Cup Succulent","Frostglass Starwort",
+	"Sunspoke Thistle","Silver Veil Vine","Sapphire Fan Sponge","Ruby Helix Bloom","Ochre Scale Agave","Glacier Bell Cluster"]
 const ORIGINAL_GROUND_COUNT := 6
+const SECONDARY_GROUND_COUNT := 12
 const DisplayScale := preload("res://scripts/workshop_display_scale.gd")
 # Weathered alien ecosystems: straw brass, lavender-grey iris, blue
 # brineweed, muted iron-red cloth, oxidized copper, chalk-blue spindle.
@@ -135,6 +137,8 @@ func canopy(kind: int, material: Material) -> Mesh:
 	return _finish(mesh,material)
 
 func understory(kind: int, material: Material) -> Mesh:
+	if kind>=SECONDARY_GROUND_COUNT:
+		return _tertiary_understory(kind-SECONDARY_GROUND_COUNT,material)
 	if kind>=ORIGINAL_GROUND_COUNT:
 		return _secondary_understory(kind-ORIGINAL_GROUND_COUNT,material)
 	var mesh := SurfaceTool.new()
@@ -236,6 +240,69 @@ func _secondary_understory(kind: int, material: Material) -> Mesh:
 					var ray := _radial(j,5,float(i)*.4)
 					_blade(mesh,top,top+ray*.145+Vector3.UP*(.095+.025*(j%2)),ray.cross(Vector3.UP),.045,mid,hi,.034,.15,3)
 				_pod(mesh,top+Vector3.UP*.045,.041,.09,kind)
+	return _finish(mesh,material)
+
+# Third independently sculpted species per biome; non-colliding wind-animated meshes.
+func _tertiary_understory(kind: int, material: Material) -> Mesh:
+	var mesh := SurfaceTool.new()
+	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var lo: Color = BARK[kind]
+	var mid: Color = STEM[kind]
+	var hi: Color = TIP[kind]
+	match kind:
+		0: # Sunspoke: radial spiny crowns on unequal stems.
+			for i in 4:
+				var d := _radial(i,4,.19)
+				var top := d*.16+Vector3.UP*(.52+.085*i)
+				_tube(mesh,d*.025,top,.025,.013,lo,mid,5)
+				for j in 7:
+					var ray := _radial(j,7,.2*i)
+					_blade(mesh,top,top+ray*.17+Vector3.UP*(.10+.035*(j%2)),ray.cross(Vector3.UP),.029,mid,hi,.047,.38,3)
+				_pod(mesh,top+Vector3.UP*.035,.038,.11,kind)
+		1: # Veil vines: hanging ribbons on crooked stems.
+			for i in 3:
+				var d := _radial(i,3,.38)
+				var side := d.cross(Vector3.UP)
+				var elbow := d*.09+Vector3.UP*.58
+				var tip := d*.37+Vector3.UP*(.62+.08*i)
+				_tube(mesh,Vector3.ZERO,elbow,.029,.016,lo,mid,5)
+				_tube(mesh,elbow,tip,.016,.008,mid,hi,5)
+				for j in 4:
+					var at := elbow.lerp(tip,.12+.26*j)
+					_blade(mesh,at,at+Vector3.DOWN*(.22+.04*(j%2))+side*(.08-.045*j),d,.052,mid,hi,.074,.56-.2*j,4)
+		2: # Sponge: stacked ruffled fans on short stalks.
+			for i in 4:
+				var d := _radial(i,4,.61)
+				var side := d.cross(Vector3.UP)
+				var top := d*.17+Vector3.UP*(.37+.09*i)
+				_tube(mesh,d*.04,top,.045,.025,lo,mid,6)
+				for j in 3:
+					var at := top-Vector3.UP*(.09*j)
+					_blade(mesh,at,at+d*(.26-.03*j)+Vector3.UP*.16,side,.13-.018*j,mid,hi,.065,.2*sin(j+float(i)),5)
+		3: # Helix bloom: ascending spiral of folded petals.
+			var top := Vector3(.04,.86,-.02)
+			_tube(mesh,Vector3.ZERO,top,.044,.014,lo,mid,6)
+			for i in 9:
+				var d := _radial(i,5,.55)
+				var at := top*(.18+.078*i)
+				_blade(mesh,at,at+d*(.29-.013*i)+Vector3.UP*.14,d.cross(Vector3.UP),.091,mid,hi,.066,.48,4)
+			_pod(mesh,top,.055,.13,kind)
+		4: # Agave: three overlapping tiers of broad blades.
+			for tier in 3:
+				for i in 6:
+					var d := _radial(i,6,.34*tier)
+					var at := d*.035+Vector3.UP*(.045*tier)
+					_blade(mesh,at,d*(.39-.08*tier)+Vector3.UP*(.13+.14*tier),d.cross(Vector3.UP),.115-.016*tier,lo,hi,.10,.24*sin(i),4)
+			_pod(mesh,Vector3.UP*.52,.075,.16,kind)
+		5: # Bell cluster: forked stems and drooping seed lanterns.
+			for i in 5:
+				var d := _radial(i,5,.12)
+				var elbow := d*.12+Vector3.UP*(.56+.045*i)
+				var tip := d*.24+Vector3.UP*(.69+.05*(i%3))
+				_tube(mesh,Vector3.ZERO,elbow,.027,.014,lo,mid,5)
+				_tube(mesh,elbow,tip,.014,.009,mid,hi,5)
+				_seed_cage(mesh,tip,tip+Vector3.DOWN*.23+d*.04,.08,d.cross(Vector3.UP),true)
+				_blade(mesh,elbow*.53,elbow*.53+d*.21+Vector3.UP*.09,d.cross(Vector3.UP),.055,mid,hi,.036,.24,3)
 	return _finish(mesh,material)
 
 func extra_display_mesh(kind: int) -> ArrayMesh:

@@ -35,6 +35,16 @@ func _run() -> void:
 	var all_understory := 0
 	var secondary_seen := {}
 	var collision_vertices := 0
+	var shapes := {}
+	var art_failed := FLORA.LARGE_NAMES.size()+FLORA.GROUND_NAMES.size()!=24
+	for kind in range(FLORA.ORIGINAL_GROUND_COUNT,FLORA.GROUND_NAMES.size()):
+		var mesh: Mesh = world._undergrowth_mesh[kind]
+		var vertices: PackedVector3Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		shapes[hash(vertices)] = true
+		if vertices.is_empty() or mesh.get_faces().size()>6000 or not mesh.get_aabb().has_volume():
+			art_failed = true
+	if shapes.size()!=12:
+		art_failed = true
 	# The three open cups should not cost more than the former needle
 	# mesh. Only the unchanged stalk is allowed to drive collision.
 	var censer: Mesh = world._growth_mesh[10]
@@ -76,7 +86,7 @@ func _run() -> void:
 			collision_vertices+=packed.size()
 			world._forget_chunk(key)
 			await process_frame
-	if secondary_seen.size()!=6 or found.size()!=6 or all_canopy<60 or all_understory<500 or not world.safe or collision_vertices<1000:
+	if art_failed or secondary_seen.size()!=12 or found.size()!=6 or all_canopy<60 or all_understory<500 or not world.safe or collision_vertices<1000:
 		failed=true
 	var detail := "%d tiles, %d/6 biomes, %d canopy and %d understory, %d road-adjacent and %d identical collision vertices" % [samples,found.size(),all_canopy,all_understory,world.routed,collision_vertices]
 	if failed:

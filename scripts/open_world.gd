@@ -3187,7 +3187,11 @@ func _foliage(holder: Node3D,key: Vector2i,p: Vector2) -> void:
 				var offset := q-p
 				var placed := Vector3(offset.x,h-0.04,-offset.y)
 				var selector := absi(floori(q.x*11.0)*7381+floori(q.y*11.0)*1931)
-				var plant_kind := drift_kind+BasinFlora.ORIGINAL_GROUND_COUNT if selector%4==0 else drift_kind
+				# Keep existing companion placements; allocate another quarter to new species.
+				var plant_kind := drift_kind
+				match selector%4:
+					0: plant_kind += BasinFlora.ORIGINAL_GROUND_COUNT
+					1: plant_kind += BasinFlora.SECONDARY_GROUND_COUNT
 				ground[plant_kind].append(Transform3D(Basis(Vector3.UP,yaw).scaled(Vector3(drift_width,scale,drift_width)),placed))
 				var pigment := Color.WHITE.lerp(BasinFlora.WEATHER[drift_kind],_rng.randf_range(0.10,0.39))
 				pigment.a = 1.0-ripple_contact

@@ -64,3 +64,9 @@ User confirms queue decreased from 14 to 6 after 158. Live inbox accepts reports
 15 archived files, all checksums match; seven marked notes, five HTTP 400 statuses. Rejected lengths: 188, 223, 188, 161, 212. 29 sampled accepted marked notes had 4–146 characters. 205-character v157 note was waiting, not a proven rejection. Likely mismatch with 480-character client limit; exact server schema unavailable. New paired editor limit 160; local-only limit unchanged. Existing files untouched, per-clip diagnostic flags suspected note length. No claim the old clips were uploaded.
 
 Recovered radio, hub-polisher default gear, ongoing polishing and start/stop requests implemented in 160. Update request addressed with explicit install-and-reopen and pre-relaunch save, not hot-swapping a running executable. Hub/exterior visual lighting transition remains open; remaining recovered presentation requests and v147+ inbox audit remain outstanding. No raw reports or pairing data committed. Windows 159 passed; Web 159 was running before this commit. Runtime verification pending.
+
+### Continued report audit — flora and wildlife
+
+- v138/v147: all 20 wildlife species now have individually authored resting gestures in addition to the existing gait system. This is partial animation work, not a complete custom action library. Added a live preview motion regression.
+- v138/v141/v145/v147: added six independently sculpted understory species, increasing the original twelve-species flora catalog to twenty-four. Gallery now has 98 displays. Existing placement caps, collision, and original baked IDs are preserved. Added mesh uniqueness, regional distribution, and exhibit-count checks. Build/runtime verification pending.
+- v141/v142/v145/v146: reviewed archived lighting, floor patches, mirror and carrier screenshots. Keep open until reproduced in the current renderer; no speculative fix or false closure.
