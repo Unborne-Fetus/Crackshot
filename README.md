@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 242 (v0.242.0)
+
+- Extend the Material Museum with five distinct mineral floor reliefs (salt pan, scoria, verdigris pumice, emberglass aggregate, tar shale) and matching walls for the four existing fractured rock, cracked clay, sandstone and shale finishes. Nine additional faces, now 79, with existing geometry ceiling, 160 contacts and shared draw batches preserved by regression assertions. Runtime and visual verification pending.
+
 ## Field Test 241 (v0.241.0)
 
 - Repair the v240 import failure by explicitly typing the leaf underside pigment as Color. Strengthen the local meadow regression with exact per-species triangle counts (56, 48, 56, 40, 48) instead of only a maximum. Preserve all authored geometry and placement; CI pending.

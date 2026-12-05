@@ -31,10 +31,10 @@ func _run() -> void:
 		count += batch.multimesh.instance_count
 		expect(batch.multimesh.use_custom_data and batch.multimesh.mesh.material.get_shader_parameter(&"surface_instanced_id")==true,
 			"atlas and collider IDs are selected together")
-	expect(count==90,"seventy relief faces replace their flat atlas representations")
+	expect(count==81,"seventy-nine relief faces replace their flat atlas representations")
 	var detail := room.get_node("MasonryDetail") as MeshInstance3D
 	expect(detail!=null and detail.mesh.get_surface_count()==1 and detail.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
-		"seventy relief faces share a single non-shadow-casting mesh surface")
+		"seventy-nine relief faces share a single non-shadow-casting mesh surface")
 	var geometry := detail.mesh.surface_get_arrays(0)
 	var vertices: PackedVector3Array = geometry[Mesh.ARRAY_VERTEX]
 	var normals: PackedVector3Array = geometry[Mesh.ARRAY_NORMAL]
@@ -82,8 +82,12 @@ func _run() -> void:
 			if sample.key in WORKSHOP.MASONRY.AUTHORED_GRAIN:
 				authored_faces+=1
 				authored_slots[expected_grain]=true
-	expect(relief_faces==70,"all seventy relief faces are checked individually")
-	expect(authored_faces==24 and authored_slots.size()==14,"fourteen continuous finishes retain their unique atlas grain")
+	expect(relief_faces==79,"all seventy-nine relief faces are checked individually")
+	expect(authored_faces==33 and authored_slots.size()==19,"nineteen continuous finishes retain their unique atlas grain")
+	for key: StringName in [&"salt_pan",&"volcanic_scoria",&"verdigris_pumice",&"emberglass_aggregate",&"tar_shale"]:
+		expect(WORKSHOP.MASONRY.has_floor(key),"new mineral specimen has recessed floor relief: "+String(key))
+	for key: StringName in [&"fractured_rock",&"cracked_iron_clay",&"sheared_sandstone",&"shale_gravel"]:
+		expect(WORKSHOP.MASONRY.has_floor(key) and WORKSHOP.MASONRY.has_wall(key),"mineral relief is consistent on both faces: "+String(key))
 	for key: StringName in [&"charred_wood",&"fractured_rock",&"cracked_iron_clay",&"sheared_sandstone",&"shale_gravel"]:
 		expect(WORKSHOP.MASONRY.has_floor(key),"added floor has physical-looking bevel geometry: "+String(key))
 	for key: StringName in [&"layered_rock",&"veined_stone",&"verdigris_copper",&"patinated_bronze",&"hammered_nickel"]:
@@ -196,5 +200,5 @@ func _run() -> void:
 	room.queue_free()
 	await process_frame
 	if errors==0:
-		print("CRACKSHOT SURFACE WORKSHOP PASS: 80 actual floor, wall, and summit contacts; enclosed shell, four atlas batches and seventy true relief faces")
+		print("CRACKSHOT SURFACE WORKSHOP PASS: 80 actual floor, wall, and summit contacts; enclosed shell, four atlas batches and seventy-nine true relief faces")
 	quit(1 if errors>0 else 0)
