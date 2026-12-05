@@ -249,6 +249,7 @@ var _binoculars_active := false
 var _binoculars_step := 0
 var _workshop_optics_step := 0
 var _workshop_resume_optics := false
+var _workshop_optics_model: Node3D
 var _binoculars_slot := -1
 var hp: Label
 var utility_label: Label
@@ -2379,6 +2380,10 @@ func _enter_surface_workshop(models: bool=false) -> void:
 	else:
 		_surface_workshop = SURFACE_WORKSHOP.new()
 	add_child(_surface_workshop)
+	arsenal.workshop_observer = true
+	_workshop_optics_model = Binoculars.lowered_model()
+	player.camera.add_child(_workshop_optics_model)
+	_workshop_optics_model.hide()
 	arena.set_ai_active(false)
 	arena.set_physics_process(false)
 	wildlife.set_habitat_paused(true)
@@ -2484,6 +2489,10 @@ func _tick_surface_workshop() -> void:
 	arena.set_physics_process(false)
 	arsenal.active = false
 	_tick_binoculars()
+	if is_instance_valid(_workshop_optics_model):
+		var carrying := _surface_workshop.has_method(&"update_case") and _surface_workshop._carry.specimen>=0 and not _surface_workshop._carry.stage
+		_workshop_optics_model.visible = playing and capture_confirmed and player.active and not _binoculars_active \
+			and not carrying and not player.is_ladder_climbing and not player.is_wall_climbing and not player.is_mantling
 	if is_instance_valid(touch_controls):
 		touch_controls.set_workshop_mode(true,_materials_workshop())
 		touch_controls.set_mode(playing and capture_confirmed and not _workshop_directory_open(),false)
@@ -2523,6 +2532,11 @@ func _exit_surface_workshop() -> void:
 	_set_binoculars(false)
 	_workshop_resume_optics = false
 	_workshop_optics_step = 0
+	arsenal.workshop_observer = false
+	if is_instance_valid(_workshop_optics_model):
+		_workshop_optics_model.hide()
+		_workshop_optics_model.queue_free()
+	_workshop_optics_model = null
 	playing = false
 	capture_confirmed = false
 	player.relocate_player(_workshop_origin)
@@ -2637,6 +2651,8 @@ func _replace_cleared_scene(fresh: PackedScene) -> void:
 func _pause(on_death: bool) -> void:
 	var workshop_pause := is_instance_valid(_surface_workshop) and not on_death
 	if workshop_pause and playing:
+		if is_instance_valid(_workshop_optics_model):
+			_workshop_optics_model.hide()
 		_workshop_resume_optics = _binoculars_active
 		_set_workshop_directory(false)
 		player.clear_pending_mouse_look()
@@ -3902,6 +3918,9 @@ func _draw_crosshair() -> void:
 	if _binoculars_active:
 		var local := is_instance_valid(_surface_workshop)
 		Binoculars.draw_mask(crosshair,_workshop_optics_step if local else _binoculars_step,touch_mode,local)
+		return
+	if is_instance_valid(_surface_workshop):
+		crosshair.draw_circle(center,1.6,Color("#c3d7dba8"))
 		return
 	if aimed:
 		if arsenal.slot == 3:

@@ -29,6 +29,7 @@ func _run() -> void:
 	assert(room != null and room.workshop_context()=="Surface Workshop / Models")
 	assert(game.playing and not game.menu.visible)
 	assert(not game.arsenal.active and not game.arena.is_physics_processing())
+	assert(game.arsenal.workshop_observer and not game.arsenal._view.visible and is_instance_valid(game._workshop_optics_model))
 	assert(room.contains_position(game.player.global_position))
 	for _frame in 5:
 		await physics_frame

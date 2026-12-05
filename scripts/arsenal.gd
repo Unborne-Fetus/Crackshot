@@ -129,6 +129,11 @@ var _last_shield_visual := 0.0
 var _shield_raise_visual := 0.0
 var touch_input := false
 var _modal_input_suspended := false
+var workshop_observer := false:
+	set(value):
+		workshop_observer = value
+		if is_instance_valid(_view):
+			_view.visible = _weapon_visible()
 var observing := false:
 	set(value):
 		observing = value
@@ -788,7 +793,7 @@ func _clear_held_gear_from_suit() -> void:
 	_view.position += _suit_last_offset
 
 func _weapon_visible() -> bool:
-	if observing or hub_polisher_active or _motorcycle_active():
+	if workshop_observer or observing or hub_polisher_active or _motorcycle_active():
 		return false
 	if is_melee_active():
 		return _melee_chain_time<=0.0 and FINISHERS.uses_weapon(_finisher_style)
