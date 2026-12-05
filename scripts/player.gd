@@ -328,7 +328,7 @@ func _ready() -> void:
 	camera.current = true
 	_camera_fov_target = base_fov
 	_lower_suit = LOWER_SUIT.new()
-	_lower_suit.name = "LowerSuit"
+	_lower_suit.name = "PlayerSuit"
 	_lower_suit.top_level = true
 	add_child(_lower_suit)
 	_reset_view_samples()
@@ -398,15 +398,19 @@ func _process(delta: float) -> void:
 func _update_lower_suit(delta: float) -> void:
 	if not is_instance_valid(_lower_suit):
 		return
-	if not active or motorcycle_active or is_swimming or _finisher_locked or is_wall_climbing or is_ladder_climbing or is_mantling:
-		_lower_suit.hide_for_action()
-		return
 	var yaw_frame := global_basis.orthonormalized()
 	# The torso follows the same translation interpolation as the eye,
 	# but not pitch, recoil, view roll, or procedural camera offsets.
 	var alpha := clampf(Engine.get_physics_interpolation_fraction(),0.0,1.0)
 	var feet := _suit_feet_previous.lerp(_suit_feet_current,alpha)
-	_lower_suit.pose(Transform3D(yaw_frame,feet),yaw_frame.inverse()*velocity,
+	var render_root := Transform3D(yaw_frame,feet)
+	if not active or motorcycle_active or is_swimming or _finisher_locked or is_wall_climbing or is_ladder_climbing or is_mantling:
+		# Climbing and finisher hands still belong to this skeleton, so move
+		# its render bounds with the actor even with the on-foot pose hidden.
+		_lower_suit.global_transform = render_root
+		_lower_suit.hide_for_action()
+		return
+	_lower_suit.pose(render_root,yaw_frame.inverse()*velocity,
 		_bob_phase,is_on_floor(),is_crouched,is_sliding,is_sprinting,delta)
 
 func motorcycle_presentation_offset() -> Vector3:
@@ -418,8 +422,11 @@ func motorcycle_presentation_offset() -> Vector3:
 	var feet := _suit_feet_previous.lerp(_suit_feet_current,alpha)
 	return global_basis.inverse() * (feet - global_position)
 
+func first_person_rig() -> Node3D:
+	return _lower_suit
+
 func first_person_shoulder(side: float) -> Vector3:
-	return _lower_suit.shoulder_anchor(side) if is_instance_valid(_lower_suit) and _lower_suit.visible else Vector3.INF
+	return _lower_suit.shoulder_anchor(side) if is_instance_valid(_lower_suit) else Vector3.INF
 
 func _view_basis() -> Basis:
 	return _apply_finisher_angles(_base_view_basis())

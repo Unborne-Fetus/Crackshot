@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 128 (v0.128.0)
+
+- The player suit, sleeves, gloves, and boots now render as one skinned character driven by a shared skeleton. Walking, crouching, sliding, airborne poses, grip changes, climbing, and finishers drive the same rig. The helmet is hidden in first person to keep the camera clear.
+
 ## Field Test 127 (v0.127.0)
 
 - The Skyway elevator now has an enclosed cabin with its own ceiling lights. Its front doors retract at both landings; lift travel, boarding and safety behavior are unchanged.

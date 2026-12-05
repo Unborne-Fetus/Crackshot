@@ -29,13 +29,18 @@ func _run() -> void:
 		await physics_frame
 	player._process(.08)
 	var body = player._lower_suit
-	var boot: MeshInstance3D = body._legs[0].boot
-	var torso: MeshInstance3D = body._torso
-	_check(body.visible and player.is_on_floor() and body._legs.size()==2,"grounded player has an attached torso and two feet")
+	var mesh: MeshInstance3D = body._rider_mesh
+	var skel: Skeleton3D = body._skeleton
+	var foot := skel.find_bone("LeftFoot")
+	_check(body._body_active and player.is_on_floor() and foot>=0 and skel.find_bone("RightFoot")>=0,
+		"grounded player has two animated feet on the same skeleton")
+	_check(body.find_children("*","MeshInstance3D",true,false).size()==1
+		and mesh.skin!=null and mesh.skeleton==mesh.get_path_to(skel),"one rendered mesh has a Skin bound to its Skeleton3D")
 	_check(player.get_child_count()>2 and body.find_children("*","CollisionShape3D",true,false).is_empty(),"presentation adds no collision shape")
-	_check(not player.camera.is_position_in_frustum(torso.global_position),"body does not block level center view")
+	_check(not player.camera.is_position_in_frustum(body.to_global(body._chest_pose.origin)),"body does not block level center view")
 	player._apply_look_angles(Vector2(0,deg_to_rad(84)))
-	_check(player.camera.is_position_in_frustum(torso.global_position) and player.camera.is_position_in_frustum(boot.global_position),
+	_check(player.camera.is_position_in_frustum(body.to_global(body._chest_pose.origin))
+		and player.camera.is_position_in_frustum(body.to_global(skel.get_bone_global_pose(foot).origin)),
 		"looking down reveals both boot and torso, not only floating arms")
 	var guns := ARSENAL.new()
 	root.add_child(guns)
@@ -47,6 +52,34 @@ func _run() -> void:
 		var sleeve: MeshInstance3D = guns._continuous_sleeves[0 if side<0 else 1]
 		_check(sleeve.visible and sleeve._shoulder.distance_to(player.camera.to_local(player.first_person_shoulder(side)))<.012,
 			"lowering the view connects sleeve %s to the visible chest"%side)
+	_check(mesh.skin.get_bind_count()==skel.get_bone_count() and skel.get_bone_count()>24
+		and body._supplement.size()>0,"the same skin includes weapon, climb and utility hand poses")
+	var active_parts:=0
+	for record: Dictionary in body._supplement:
+		var control: MeshInstance3D = record.node
+		_check(control.layers==0,"animation template cannot draw a detached piece")
+		if record.shown:
+			active_parts+=1
+			var joint := body.to_global(skel.get_bone_global_pose(record.bone).origin) as Vector3
+			_check(joint.distance_to(control.global_position)<.003,"retargeted glove stays at its authored contact")
+	_check(active_parts>=10,"both visible hands are animated")
+	var blend_vertices:=0
+	var vertex_count:=0
+	for surface in mesh.mesh.get_surface_count():
+		var buffer: Array=mesh.mesh.surface_get_arrays(surface)
+		var weights: PackedFloat32Array=buffer[Mesh.ARRAY_WEIGHTS]
+		var vertices: PackedVector3Array=buffer[Mesh.ARRAY_VERTEX]
+		vertex_count+=vertices.size()
+		_check(weights.size()==vertices.size()*4,"every mesh vertex has weights")
+		for i in vertices.size():
+			var sum := weights[i*4]+weights[i*4+1]+weights[i*4+2]+weights[i*4+3]
+			if absf(sum-1.0)>.001:
+				_check(false,"weights must be normalized")
+				break
+			if weights[i*4+1]>.01:
+				blend_vertices+=1
+	_check(blend_vertices>30,"ribcage, elbows and knees use shared weights")
+	print("PLAYER RIG METRICS: ",skel.get_bone_count()," bones, ",vertex_count," vertices, ",mesh.mesh.get_surface_count()," material surfaces, ",blend_vertices," blended vertices")
 	var before := player.position
 	var low := INF
 	var high := -INF
@@ -54,33 +87,33 @@ func _run() -> void:
 	for i in 40:
 		await physics_frame
 		player._process(.016)
-		low = minf(low,boot.position.y)
-		high = maxf(high,boot.position.y)
+		low = minf(low,skel.get_bone_global_pose(foot).origin.y)
+		high = maxf(high,skel.get_bone_global_pose(foot).origin.y)
 	Input.action_release(&"move_forward")
 	_check(player.position.distance_to(before)>2.0 and high-low>.035,
 		"moving player drives visible lift from actual traveled gait")
-	var stand_y: float = body._pelvis.position.y
+	var stand_y: float = body._pelvis_pose.origin.y
 	Input.action_press(&"crouch")
 	for i in 16:
 		await physics_frame
 		player._process(.016)
 	Input.action_release(&"crouch")
-	_check(player.is_crouched and body._pelvis.position.y<stand_y-.24,"crouching lowers and folds the suit")
+	_check(player.is_crouched and body._pelvis_pose.origin.y<stand_y-.24,"crouching lowers and folds the suit")
 	player._set_motorcycle_active(true)
 	player._process(.016)
-	_check(not body.visible,"bike does not show a second on-foot body")
+	_check(not body._body_active,"bike does not show a second on-foot body")
 	player._set_motorcycle_active(false)
 	player.set_finisher_locked(true)
 	player._process(.016)
-	_check(not body.visible,"cinematic pose does not duplicate on-foot legs")
+	_check(not body._body_active,"cinematic pose does not duplicate on-foot legs")
 	player.set_finisher_locked(false)
 	player.relocate_player(Vector3(15,.03,3))
 	player._process(.016)
-	_check(body.visible and body.global_position.distance_to(player.global_position)<.05,
+	_check(body._body_active and body.global_position.distance_to(player.global_position)<.05,
 		"relocation snaps visual feet without leaving a ghost at the old location")
 	guns.queue_free()
 	player.queue_free()
 	await process_frame
 	if failures==0:
-		print("CRACKSHOT FIRST PERSON BODY PASS: downward silhouette, real gait, crouch, clean cinematic and bike transitions")
+		print("CRACKSHOT FIRST PERSON BODY PASS: one skinned player, animated joints and hands, real gait, crouch and clean transitions")
 	quit(int(failures>0))

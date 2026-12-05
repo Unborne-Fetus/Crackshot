@@ -192,6 +192,7 @@ var _left_hold_pose: Dictionary = {}
 var _right_hold_pose: Dictionary = {}
 var _suit_links: Array[Node3D] = []
 var _continuous_sleeves: Array[MeshInstance3D] = []
+var _player_skin: Node3D
 var _finisher_basis := Basis.IDENTITY
 var _finisher_direction := Vector3.ZERO
 var _finisher_approach: float = 0.0
@@ -261,6 +262,7 @@ func setup(player: CharacterBody3D, camera: Camera3D) -> void:
 	_build_viewmodels()
 	_build_melee_glove()
 	_build_utility_hand()
+	_bind_player_skin()
 	_build_arc()
 	_build_audio()
 	_show_slot()
@@ -2129,6 +2131,24 @@ func _build_melee_glove() -> void:
 		(_suit_links[i].get_child(0) as MeshInstance3D).hide()
 
 
+func _bind_player_skin() -> void:
+	if not _actor.has_method(&"first_person_rig"):
+		return
+	_player_skin = _actor.first_person_rig()
+	if not is_instance_valid(_player_skin):
+		return
+	var controls: Array[Node3D] = [_glove,_grab_glove,_melee_palm,_melee_boot,_utility_hand,
+		_suit_links[4],_suit_links[5]]
+	for rig: Dictionary in _viewmodel_rigs:
+		controls.append(rig.offhand)
+		controls.append(rig.firing)
+	# The grenade and shield emitter remain equipment; their hand is skin.
+	var equipment: Array[Node3D] = [_utility_emitter,_utility_canister]
+	_player_skin.bind_performance_sources(controls,equipment)
+	for sleeve in _continuous_sleeves:
+		sleeve.layers = 0
+
+
 func _fit_suit_link(link: Node3D,from: Vector3,to: Vector3) -> void:
 	var span := to-from
 	if span.length_squared()<.00001:
@@ -2163,17 +2183,23 @@ func _update_suit_links() -> void:
 		var rig: Dictionary = _viewmodel_rigs[slot]
 		left = rig.offhand
 		right = rig.firing
+	if is_instance_valid(_player_skin) and _utility_hand.is_visible_in_tree():
+		left = _utility_hand
 	var staged := right==_glove or right==_melee_palm or left==_grab_glove
 	_connect_suit_limb(0,left,Vector3(-.28,-.64,.12),Vector3(-.05,-.09,-.04),wrist)
 	_connect_suit_limb(2,right,Vector3(.32,-.65,.14),Vector3(.05,-.09,-.055),wrist)
 	_draw_sleeve(0,left,staged)
 	_draw_sleeve(1,right,staged)
 	_connect_suit_limb(4,_melee_boot,Vector3(.22,-.89,.10),Vector3(.16,-.20,-.03),Vector3(0,.036,.082))
+	if is_instance_valid(_player_skin):
+		_player_skin.sync_performance_sources()
 
 func _draw_sleeve(index: int,hand: Node3D,staged: bool) -> void:
 	var sleeve := _continuous_sleeves[index]
 	if not is_instance_valid(hand) or not hand.is_visible_in_tree():
 		sleeve.hide()
+		if is_instance_valid(_player_skin):
+			_player_skin.set_arm_performance(index,_camera,PackedVector3Array())
 		return
 	var side := -1.0 if index==0 else 1.0
 	# Weapon elbows collect below the frame; battle/climb reaches use wider
@@ -2185,13 +2211,14 @@ func _draw_sleeve(index: int,hand: Node3D,staged: bool) -> void:
 	# At a steep downward glance the physical lower chest enters view.
 	# Bend to its shoulder seams while keeping level free aim unchanged.
 	var glance := smoothstep(.66,.96,_camera.global_basis.z.y)
-	if not staged and glance>0.0 and is_instance_valid(_actor) and _actor.has_method(&"first_person_shoulder"):
+	if not staged and (glance>0.0 or is_instance_valid(_player_skin)) and is_instance_valid(_actor) and _actor.has_method(&"first_person_shoulder"):
 		var seam: Vector3 = _actor.first_person_shoulder(side)
 		if seam.is_finite():
 			var at := _camera.to_local(seam)
 			var elbow := at.lerp(tip,.40)+Vector3(side*.074,-.049,.034)
-			shoulder = shoulder.lerp(at,glance)
-			upper = upper.lerp(elbow,glance)
+			var attachment := 1.0 if is_instance_valid(_player_skin) else glance
+			shoulder = shoulder.lerp(at,attachment)
+			upper = upper.lerp(elbow,attachment)
 	var hand_run := _camera.to_local(hand.to_global(Vector3(0,-.016,.170)))-tip
 	var natural := (shoulder-tip).normalized()
 	# Follow the wrist as it straightens, but do not run the whole arm
@@ -2200,6 +2227,8 @@ func _draw_sleeve(index: int,hand: Node3D,staged: bool) -> void:
 	var toward_shoulder := natural.lerp(hand_run.normalized(),.55*follow).normalized()
 	var lower := tip+toward_shoulder*.155+Vector3(side*.023,-.022,0.0)
 	sleeve.pose(shoulder,upper,lower,tip,.062 if index==0 else .071)
+	if is_instance_valid(_player_skin):
+		_player_skin.set_arm_performance(index,_camera,PackedVector3Array([shoulder,upper,lower,tip]))
 
 func _explode(origin: Vector3,cues: Dictionary={},shooter: Vector3=Vector3.INF) -> void:
 	_play_sound(&"blast", 1.0, -11.5)

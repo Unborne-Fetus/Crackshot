@@ -1,72 +1,287 @@
 extends Node3D
-## Lightweight, collision-free lower suit for the on-foot first-person view.
-## Uses the actor's traveled gait phase and stance, never camera pitch or input.
+## A single skinned first-person suit. Existing gameplay animation curves
+## provide anchors; only cosmetic geometry is bound here, never collision.
 const SOFT := preload("res://scripts/soft_limb_mesh.gd")
-var _torso: MeshInstance3D
-var _pelvis: MeshInstance3D
-var _legs: Array[Dictionary] = []
+const SkinBuilder := preload("res://scripts/player_skin_builder.gd")
+const FabricSource := preload("res://scripts/suit_sleeve.gd")
+const FOLDED := Transform3D(Basis(Vector3(.0001,0,0),Vector3(0,.0001,0),Vector3(0,0,.0001)),Vector3(0,-4,0))
+const ARM_SECTIONS := 6
+
+var _skeleton: Skeleton3D
+var _rider_mesh: MeshInstance3D
+var _builder := SkinBuilder.new()
+var _chest := 0
+var _joint_sizes: Array[Vector2] = []
+var _hips := 0
+var _head_bone := 0
+var _showcase_head := false
+var _limb_roots: Array[Dictionary] = []
+var _supplement: Array[Dictionary] = []
+var _arms: Array[PackedInt32Array] = []
+var _arm_active: Array[bool] = []
+var _chest_pose := Transform3D.IDENTITY
+var _pelvis_pose := Transform3D.IDENTITY
 var _stride_strength := 0.0
 var _duck := 0.0
 var _slide := 0.0
+var _body_active := false
+var _breath_clock := 0.0
+var _skin_bound := false
+var _external_active := false
 
 func _ready() -> void:
-	var textile := _mat(Color("#323d40"),.05,.84)
-	var panels := _mat(Color("#575b51"),.15,.66)
-	var rubber := _mat(Color("#222b2d"),.01,.92)
-	var cuff := _mat(Color("#9f9570"),.15,.60)
-	_torso = _mesh(self,SOFT.sweep([
-		[Vector3(0,-.06,.028),.19,.105],
-		[Vector3.ZERO,.222,.132],
-		[Vector3(0,.106,.013),.221,.114],
-		[Vector3(0,.197,.042),.175,.083]
-	],12),textile,"LowerChest")
-	_pelvis = _mesh(self,SOFT.sweep([
-		[Vector3(0,-.10,0),.190,.099],
-		[Vector3(0,-.044,0),.219,.119],
-		[Vector3(0,.026,.005),.230,.130],
-		[Vector3(0,.063,.005),.216,.121]
-	],12),panels,"LappedBelt")
-	var thigh_mesh := _limb(.104,.083,.072,.088)
-	var shin_mesh := _limb(.073,.061,.047,.054)
-	var boot_mesh := SOFT.sweep([
-		[Vector3(0,.023,-.153),.060,.022],
-		[Vector3(0,.030,-.107),.075,.028],
-		[Vector3(0,.049,-.032),.077,.046],
-		[Vector3(0,.063,.039),.073,.060]
-	],12)
-	for side in [-1,1]:
-		var thigh := _mesh(self,thigh_mesh,textile,"Thigh")
-		var shin := _mesh(self,shin_mesh,rubber,"Shin")
-		var knee := Node3D.new()
-		knee.name = "KneePlate"
-		add_child(knee)
-		var guard := _mesh(knee,SOFT.sweep([
-			[Vector3(0,-.074,-.020),.044,.025],
-			[Vector3(0,-.035,-.040),.070,.037],
-			[Vector3(0,.028,-.041),.075,.034],
-			[Vector3(0,.063,-.026),.048,.020]
-		],10),panels,"KneeShell")
-		guard.position.z = -.025
-		var binding := BoxMesh.new()
-		binding.size = Vector3(.10,.018,.020)
-		_mesh(knee,binding,cuff,"KneeBand").position = Vector3(0,-.009,-.097)
-		var boot := _mesh(self,boot_mesh,rubber,"Boot")
+	_skeleton = Skeleton3D.new()
+	_skeleton.name = "PlayerSkeleton"
+	add_child(_skeleton)
+	_add_bone("Root",Transform3D.IDENTITY,-1)
+	_rider_mesh = MeshInstance3D.new()
+	_rider_mesh.name = "PlayerSkinnedMesh"
+	add_child(_rider_mesh)
+	_rider_mesh.skeleton = _rider_mesh.get_path_to(_skeleton)
+	_rider_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_rider_mesh.custom_aabb = AABB(Vector3(-2.8,-1.4,-3.8),Vector3(5.6,4.5,7.5))
+	_make_suit()
+	_publish_mesh()
+	_body_active = true
+	hide_for_action()
+
+func _add_bone(tag: String, rest: Transform3D,parent: int=0) -> int:
+	var index := _skeleton.get_bone_count()
+	_skeleton.add_bone(tag)
+	if parent>=0:
+		_skeleton.set_bone_parent(index,parent)
+		_skeleton.set_bone_rest(index,_skeleton.get_bone_global_rest(parent).affine_inverse()*rest)
+	else:
+		_skeleton.set_bone_rest(index,rest)
+	_skeleton.reset_bone_pose(index)
+	return index
+
+func _rest(index: int) -> Transform3D:
+	return _skeleton.get_bone_global_rest(index)
+
+func _publish_mesh() -> void:
+	_rider_mesh.mesh = _builder.finish()
+	_rider_mesh.skin = _skeleton.create_skin_from_rest_transforms()
+
+func _put(bone: int, at: Transform3D) -> void:
+	_skeleton.set_bone_global_pose_override(bone,at,1.0,true)
+
+func _make_suit() -> void:
+	var textile := _mat(Color("#44504e"),.04,.86)
+	if FabricSource.textile==null:
+		FabricSource.textile = FabricSource._weave()
+	textile.albedo_texture = FabricSource.textile
+	var rubber := _mat(Color("#222b2d"),.01,.91)
+	var armor := _mat(Color("#5b6057"),.22,.61)
+	var band := _mat(Color("#9d956f"),.18,.63)
+	_hips = _add_bone("Pelvis",Transform3D(Basis.IDENTITY,Vector3(0,.925,.143)))
+	_chest = _add_bone("Chest",Transform3D(Basis.IDENTITY,Vector3(0,.997,.175)),_hips)
+	# One garment section across the waist, rib cage and shoulders. Overlapping
+	# hip weights keep the fabric seam from opening as the player crouches.
+	var jacket := SOFT.sweep([
+		[Vector3(0,-.166,-.015),.182,.098],
+		[Vector3(0,-.119,-.011),.224,.122],
+		[Vector3(0,-.051,-.006),.228,.128],
+		[Vector3(0,.021,0),.212,.122],
+		[Vector3(0,.076,.006),.225,.118],
+		[Vector3(0,.146,.027),.228,.102],
+		[Vector3(0,.180,.032),.198,.087],
+		[Vector3(0,.207,.036),.108,.063]
+	],16)
+	_builder.add(jacket,textile,_rest(_chest),_hips,_chest,Vector3.UP,-.12,.12)
+	var belt := SOFT.sweep([
+		[Vector3(0,-.031,.001),.222,.122],[Vector3(0,-.018,.003),.231,.130],
+		[Vector3(0,.011,.010),.230,.126],[Vector3(0,.024,.012),.220,.118]
+	],16)
+	_builder.add(belt,armor,_rest(_hips),_hips)
+	var yoke := SOFT.sweep([
+		[Vector3(0,.045,-.102),.101,.020],
+		[Vector3(0,.070,-.106),.153,.016],
+		[Vector3(0,.122,-.087),.157,.016],
+		[Vector3(0,.148,-.075),.148,.018]
+	],14)
+	_builder.add(yoke,armor,_rest(_chest),_chest)
+	_build_helmet(textile,armor)
+
+	for side: int in [-1,1]:
+		var prefix := "Left" if side<0 else "Right"
+		var hip := Vector3(side*.111,.882,.158)
+		var heel := Vector3(side*.145,.012,-.151+side*.018)
+		var ankle := heel+Vector3.UP*.076
+		var knee := hip.lerp(heel+Vector3.UP*.08,.50)+Vector3(side*.027,.016,-.045)
+		var upper := _add_bone(prefix+"Thigh",_frame(hip,knee),_hips)
+		var lower := _add_bone(prefix+"Shin",_frame(knee,ankle),upper)
+		var foot := _add_bone(prefix+"Foot",Transform3D(Basis.IDENTITY,heel),lower)
+		var kneecap := _add_bone(prefix+"KneeTrim",Transform3D(Basis.IDENTITY,knee),lower)
+		var joint_local := knee-hip
+		var ankle_local := ankle-hip
+		var limb := SOFT.sweep([
+			[Vector3(0,.074,.025),.094,.081],
+			[Vector3(0,-.01,.002),.105,.082],
+			[joint_local*.47,.095,.079],
+			[joint_local*.84,.079,.071],
+			[joint_local,.075,.070],
+			[joint_local.lerp(ankle_local,.28),.070,.062],
+			[joint_local.lerp(ankle_local,.68),.058,.055],
+			[ankle_local+Vector3.DOWN*.031,.052,.051]
+		],14)
+		_builder.add(limb,textile,Transform3D(Basis.IDENTITY,hip),upper,lower,Vector3.DOWN,.30,.55)
+		var boot := SOFT.sweep([
+			[Vector3(0,.030,-.161),.057,.019],[Vector3(0,.033,-.111),.077,.028],
+			[Vector3(0,.052,-.034),.078,.048],[Vector3(0,.070,.044),.071,.062]
+		],12)
+		_builder.add(boot,rubber,_rest(foot),foot)
 		var sole := BoxMesh.new()
-		sole.size = Vector3(.121,.018,.178)
-		_mesh(boot,sole,panels,"BootSole").position = Vector3(0,.012,-.060)
-		_legs.append({"side":side,"thigh":thigh,"shin":shin,"knee":knee,"boot":boot})
-	hide()
+		sole.size = Vector3(.122,.019,.183)
+		_builder.add(sole,armor,_rest(foot)*Transform3D(Basis.IDENTITY,Vector3(0,.012,-.063)),foot)
+		var shield := SOFT.sweep([
+			[Vector3(0,-.074,-.045),.044,.025],[Vector3(0,-.035,-.067),.070,.037],
+			[Vector3(0,.028,-.068),.075,.034],[Vector3(0,.063,-.051),.048,.020]
+		],10)
+		_builder.add(shield,armor,_rest(kneecap),kneecap)
+		var strap := BoxMesh.new()
+		strap.size = Vector3(.10,.017,.019)
+		_builder.add(strap,band,_rest(kneecap)*Transform3D(Basis.IDENTITY,Vector3(0,-.009,-.106)),kneecap)
+		_limb_roots.append({"t":upper,"s":lower,"f":foot,"k":kneecap,"side":side})
+		_joint_sizes.append(Vector2(hip.distance_to(knee),knee.distance_to(ankle)))
+		_make_arm(prefix,side,textile)
+
+func _build_helmet(textile: Material, shell: Material) -> void:
+	_head_bone = _add_bone("Head",Transform3D(Basis.IDENTITY,Vector3(0,1.36,.203)),_chest)
+	var neck := SOFT.sweep([
+		[Vector3(0,-.18,.009),.126,.080],[Vector3(0,-.122,.007),.102,.073],
+		[Vector3(0,-.044,.001),.074,.058],[Vector3(0,.016,0),.071,.054]
+	],16)
+	_builder.add(neck,textile,_rest(_head_bone),_head_bone)
+	var helmet := SOFT.sweep([
+		[Vector3(0,-.047,.001),.076,.064],[Vector3(0,-.012,0),.092,.086],
+		[Vector3(0,.061,0),.115,.101],[Vector3(0,.130,.009),.115,.096],
+		[Vector3(0,.177,.015),.090,.081],[Vector3(0,.198,.020),.058,.059]
+	],18)
+	_builder.add(helmet,shell,_rest(_head_bone),_head_bone)
+	var visor := SOFT.sweep([
+		[Vector3(0,.046,-.074),.037,.017],[Vector3(0,.063,-.087),.096,.029],
+		[Vector3(0,.113,-.090),.099,.030],[Vector3(0,.136,-.075),.072,.022]
+	],18)
+	_builder.add(visor,_mat(Color("#283632"),.38,.28),_rest(_head_bone),_head_bone)
+	_put(_head_bone,FOLDED)
+
+func set_model_preview(enabled: bool) -> void:
+	# Orthographic model/animation previews can show the helmet. In normal
+	# first person its bone is culled to keep self-geometry off the camera.
+	_showcase_head = enabled
+	if not enabled:
+		_put(_head_bone,FOLDED)
+
+
+func _make_arm(prefix: String, side: int, textile: Material) -> void:
+	# Six independently weighted cross-sections keep the arm surface joined
+	# through its bends and provide retarget points for the curved sleeves.
+	var ids := PackedInt32Array()
+	var start := Vector3(side*.166,1.175,.188)
+	for i in ARM_SECTIONS:
+		var at := start+Vector3.FORWARD*(float(i)/(ARM_SECTIONS-1)*.54)
+		var frame := Basis(Vector3.RIGHT,Vector3.UP,Vector3.BACK)
+		ids.append(_add_bone(prefix+"Arm_%02d"%i,Transform3D(frame,at),_chest if i==0 else ids[i-1]))
+	_arms.append(ids)
+	_arm_active.append(true)
+	var rows := []
+	for i in range((ARM_SECTIONS-1)*3+1):
+		var progress := float(i)/float((ARM_SECTIONS-1)*3)
+		var halfwidth := lerpf(.062 if side<0 else .071,.027,progress*progress)
+		rows.append([start+Vector3.FORWARD*(progress*.54),halfwidth,halfwidth*.83])
+	# A continuous tube with blended vertices between adjacent anchors;
+	# there are no rigid sleeve segments or hard segment normals.
+	var sleeve := SOFT.sweep(rows,14,false)
+	_builder.add(sleeve,textile,Transform3D.IDENTITY,ids[0],-1,Vector3.FORWARD,-start.z,.54-start.z,ids)
+
+	_hide_arm(_arms.size()-1)
+
+func bind_performance_sources(roots: Array[Node3D], excluded: Array[Node3D]) -> void:
+	if _skin_bound:
+		return
+	_skin_bound = true
+	for item: Node3D in roots:
+		if is_instance_valid(item):
+			_register_geometry(item,excluded)
+	_publish_mesh()
+	_builder = null
+
+func _register_geometry(node: Node, excluded: Array[Node3D]) -> void:
+	if excluded.has(node):
+		return
+	if node is MeshInstance3D:
+		var shape := node as MeshInstance3D
+		if is_instance_valid(shape.mesh):
+			var bone := _add_bone("PoseDetail%03d"%_supplement.size(),Transform3D.IDENTITY)
+			_builder.add(shape.mesh,shape.material_override,Transform3D.IDENTITY,bone)
+			_supplement.append({"node":shape,"bone":bone,"shown":false})
+			shape.layers = 0
+			_put(bone,FOLDED)
+	for child in node.get_children():
+		_register_geometry(child,excluded)
+
+func sync_performance_sources() -> void:
+	var undo_world := global_transform.affine_inverse()
+	_external_active = false
+	for record: Dictionary in _supplement:
+		var node: MeshInstance3D = record.node
+		var showing := is_instance_valid(node) and node.is_visible_in_tree()
+		if showing:
+			_external_active = true
+			_put(record.bone,undo_world*node.global_transform)
+		elif record.shown:
+			_put(record.bone,FOLDED)
+		record.shown = showing
+	_rider_mesh.visible = _body_active or _external_active
+
+func set_arm_performance(index: int, camera: Camera3D, points: PackedVector3Array) -> void:
+	if points.size()!=4:
+		_hide_arm(index)
+		return
+	_arm_active[index] = true
+	var into := global_transform.affine_inverse()*camera.global_transform
+	for i in ARM_SECTIONS:
+		var t := float(i)/(ARM_SECTIONS-1)
+		var q := 1.0-t
+		var at := q*q*q*points[0]+3.0*q*q*t*points[1]+3.0*q*t*t*points[2]+t*t*t*points[3]
+		var tangent := q*q*(points[1]-points[0])+2.0*q*t*(points[2]-points[1])+t*t*(points[3]-points[2])
+		if tangent.length_squared()<.00001:
+			tangent = Vector3.FORWARD
+		var axis := -(into.basis*tangent).normalized()
+		var right := into.basis.x.slide(axis).normalized()
+		if right.length_squared()<.25:
+			right = Vector3.UP.slide(axis).normalized()
+		var up := axis.cross(right).normalized()
+		_put(_arms[index][i],Transform3D(Basis(right,up,axis),into*at))
+
+func _hide_arm(index: int) -> void:
+	if not _arm_active[index]:
+		return
+	_arm_active[index] = false
+	for id in _arms[index]:
+		_put(id,FOLDED)
 
 func hide_for_action() -> void:
-	hide()
+	if _body_active:
+		_put(_hips,FOLDED)
+		_put(_chest,FOLDED)
+		_put(_head_bone,FOLDED)
+		for limb: Dictionary in _limb_roots:
+			for key in ["t","s","f","k"]:
+				_put(limb[key],FOLDED)
+	_body_active = false
 	_stride_strength = 0.0
+	if is_instance_valid(_rider_mesh):
+		_rider_mesh.visible = _external_active
 
 func pose(root_pose: Transform3D, velocity: Vector3, phase: float, grounded: bool,
 		crouched: bool, sliding: bool, sprinting: bool, delta: float) -> void:
-	if not is_visible_in_tree():
+	if not _body_active:
 		_duck = float(crouched)
 		_slide = float(sliding)
-	show()
+	_body_active = true
+	_rider_mesh.show()
 	global_transform = root_pose
 	var blend := 1.0-exp(-maxf(0.0,delta)*15.0)
 	_duck = lerpf(_duck,float(crouched),blend)
@@ -76,62 +291,44 @@ func pose(root_pose: Transform3D, velocity: Vector3, phase: float, grounded: boo
 	_stride_strength = lerpf(_stride_strength,moving,blend)
 	var lateral := velocity.x/maxf(pace,.05)
 	var advance := -velocity.z/maxf(pace,.05)
-	var pelvis_height := lerpf(.925,.495,_duck)-.066*_slide
-	var pelvis_z := .143+.075*_slide
-	_pelvis.position = Vector3(0,pelvis_height,pelvis_z)
-	_pelvis.rotation.z = sin(phase)*.07*_stride_strength
-	_torso.position = _pelvis.position+Vector3(0,.072,.032-.11*_slide)
-	_torso.rotation.x = lerpf(0.0,.33,_duck)+.35*_slide
-	for data: Dictionary in _legs:
+	var height := lerpf(.925,.495,_duck)-.066*_slide
+	var depth := .143+.075*_slide
+	_breath_clock = fmod(_breath_clock+maxf(0.0,delta)*.29,1.0)
+	var breath := sin(TAU*_breath_clock)*.007*(1.0-_stride_strength)*(1.0-_slide)
+	_pelvis_pose = Transform3D(Basis(Vector3.BACK,sin(phase)*.07*_stride_strength),Vector3(0,height,depth))
+	_chest_pose = Transform3D(Basis(Vector3.RIGHT,lerpf(0.0,.33,_duck)+.35*_slide+breath*.6),_pelvis_pose.origin+Vector3(0,.072+breath,.032-.11*_slide))
+	_put(_hips,_pelvis_pose)
+	_put(_chest,_chest_pose)
+	if _showcase_head:
+		_put(_head_bone,_chest_pose*Transform3D(Basis.IDENTITY,Vector3(0,.363,.028)))
+	for index in _limb_roots.size():
+		var data := _limb_roots[index]
 		var side: float = float(data.side)
 		var cycle := phase+(0.0 if side<0.0 else PI)
 		var sweep := cos(cycle)*_stride_strength
 		var lift := maxf(0.0,sin(cycle))*_stride_strength
 		var step := lerpf(.24,.34,float(sprinting))*(1.0-.40*_duck)
-		var hip := Vector3(side*.111,pelvis_height-.043,pelvis_z+.015)
+		var hip := Vector3(side*.111,height-.043,depth+.015)
 		var heel := Vector3(side*(.145+.050*_slide)+lateral*sweep*step*.47,
 			.012+lift*(.094-.046*_duck),-.151+side*.018-advance*sweep*step-.46*_slide)
 		if not grounded:
 			heel += Vector3(0,.115+.025*side,-.09+.09*side)
-		var knee_at := hip.lerp(heel+Vector3.UP*.08,.50)
-		knee_at += Vector3(side*.027,.016,-.045-.17*_duck-.045*_slide)
-		var thigh: MeshInstance3D = data.thigh
-		var shin: MeshInstance3D = data.shin
-		var knee: Node3D = data.knee
-		var boot: MeshInstance3D = data.boot
-		_segment(thigh,hip,knee_at)
-		_segment(shin,knee_at,heel+Vector3.UP*.076)
-		knee.position = knee_at
-		knee.rotation = Vector3(.08+.47*_duck,side*.10,side*.07)
-		boot.position = heel
-		boot.rotation = Vector3(-lift*.46+.15*_slide,side*.12+lateral*.22*_stride_strength,0.0)
+		var ankle := heel+Vector3.UP*.076
+		var knee := hip.lerp(heel+Vector3.UP*.08,.50)+Vector3(side*.027,.016,-.045-.17*_duck-.045*_slide)
+		_put(data.t,_frame(hip,knee,_joint_sizes[index].x))
+		_put(data.s,_frame(knee,ankle,_joint_sizes[index].y))
+		_put(data.k,Transform3D(Basis.from_euler(Vector3(.08+.47*_duck,side*.10,side*.07)),knee))
+		_put(data.f,Transform3D(Basis.from_euler(Vector3(-lift*.46+.15*_slide,side*.12+lateral*.22*_stride_strength,0.0)),heel))
 
 func shoulder_anchor(side: float) -> Vector3:
-	return _torso.to_global(Vector3(side*.166,.186,.013))
+	return to_global(_chest_pose*Vector3(side*.166,.186,.013)) if _body_active else Vector3.INF
 
-func _segment(mesh: MeshInstance3D, from: Vector3, to: Vector3) -> void:
-	var diff := to-from
-	var axis := diff.normalized()
+func _frame(at: Vector3, toward: Vector3,rest_length:=0.0) -> Transform3D:
+	var swing := toward-at
+	var axis := swing.normalized()
 	var right := Vector3.RIGHT.slide(axis).normalized()
-	mesh.transform = Transform3D(Basis(right,axis*diff.length(),right.cross(axis)),from)
-
-func _limb(a: float,b: float,c: float,d: float) -> ArrayMesh:
-	return SOFT.sweep([
-		[Vector3(0,-.069,0),a*.92,b*.93],
-		[Vector3(0,.14,0),a,b],
-		[Vector3(0,.54,0),lerpf(a,c,.46),lerpf(b,d,.46)],
-		[Vector3(0,.95,0),c,d],
-		[Vector3(0,1.08,0),c*.92,d*.84]
-	],12)
-
-func _mesh(parent: Node3D, mesh: Mesh, material: Material, tag: String) -> MeshInstance3D:
-	var node := MeshInstance3D.new()
-	node.name = tag
-	node.mesh = mesh
-	node.material_override = material
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(node)
-	return node
+	var span := swing.length()/rest_length if rest_length>0.0 else 1.0
+	return Transform3D(Basis(right,axis*span,right.cross(axis)),at)
 
 func _mat(color: Color, metal: float, roughness: float) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()
