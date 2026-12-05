@@ -52,7 +52,7 @@ const PANELS := {
 	&"salt_pan": Color(.77,.75,.66,.25),
 	&"volcanic_scoria": Color(.29,.24,.22,.25),
 	&"verdigris_pumice": Color(.36,.48,.39,.25),
-	&"emberglass_aggregate": Color(.40,.29,.24,.25),
+	&"snowy_rock": Color(.61,.67,.70,.25),
 	&"tar_shale": Color(.25,.27,.29,.25),
 }
 const RUBBER := {&"ribbed_rubber": Color(.25,.29,.30,.45)}
@@ -64,7 +64,7 @@ const ROOFING := {
 # Only continuous finishes use their original atlas grain. Patterned brick,
 # tile, parquet and shingle specimens keep neutral grain so their physical
 # joints do not acquire a second, painted-on set of seams.
-const AUTHORED_GRAIN := [&"aluminum",&"galvanized",&"milled_steel",&"meridian_steel",&"meridian_oxide",&"layered_rock",&"veined_stone",&"verdigris_copper",&"patinated_bronze",&"hammered_nickel",&"fractured_rock",&"cracked_iron_clay",&"sheared_sandstone",&"shale_gravel",&"salt_pan",&"volcanic_scoria",&"verdigris_pumice",&"emberglass_aggregate",&"tar_shale"]
+const AUTHORED_GRAIN := [&"aluminum",&"galvanized",&"milled_steel",&"meridian_steel",&"meridian_oxide",&"layered_rock",&"veined_stone",&"verdigris_copper",&"patinated_bronze",&"hammered_nickel",&"fractured_rock",&"cracked_iron_clay",&"sheared_sandstone",&"shale_gravel",&"salt_pan",&"volcanic_scoria",&"verdigris_pumice",&"snowy_rock",&"tar_shale"]
 const WALL_DEPTH := .035
 # Pad tops sit 35 mm over the neutral deck. Keep every visible grout
 # face above that deck so the two horizontal surfaces cannot z-fight.
@@ -337,7 +337,7 @@ static func _panel_finish(out: SurfaceTool,plane: Transform3D,size: Vector2,key:
 				inset=Vector2(.012,.011)
 				stagger=true
 				bevel=.16
-			&"emberglass_aggregate":
+			&"snowy_rock":
 				cells=Vector2i(5,5)
 				inset=Vector2(.007,.009)
 				stagger=true
@@ -398,8 +398,8 @@ static func _panel_finish(out: SurfaceTool,plane: Transform3D,size: Vector2,key:
 				paint=paint.lerp(Color(.49,.29,.23),random.randf_range(.05,.28))
 			elif key==&"verdigris_pumice":
 				paint=paint.lerp(Color(.56,.65,.53),random.randf_range(.08,.31))
-			elif key==&"emberglass_aggregate":
-				paint=paint.lerp(Color(.74,.41,.22),random.randf_range(.04,.34))
+			elif key==&"snowy_rock":
+				paint=paint.lerp(Color(.88,.91,.93),random.randf_range(.12,.44))
 			elif key==&"tar_shale":
 				paint=paint.lerp(Color(.42,.44,.45),.09+.12*float(row%3))
 			paint.a=tint.a
@@ -409,7 +409,7 @@ static func _panel_finish(out: SurfaceTool,plane: Transform3D,size: Vector2,key:
 					poly[vertex].x+=poly[vertex].y*.21
 				poly=_clip(poly,Vector2.ZERO,Vector2.RIGHT,half.x)
 				poly=_clip(poly,Vector2.ZERO,Vector2.LEFT,half.x)
-			if key in [&"layered_rock",&"veined_stone",&"hammered_nickel",&"fractured_rock",&"cracked_iron_clay",&"sheared_sandstone",&"shale_gravel",&"salt_pan",&"volcanic_scoria",&"verdigris_pumice",&"emberglass_aggregate",&"tar_shale"]:
+			if key in [&"layered_rock",&"veined_stone",&"hammered_nickel",&"fractured_rock",&"cracked_iron_clay",&"sheared_sandstone",&"shale_gravel",&"salt_pan",&"volcanic_scoria",&"verdigris_pumice",&"snowy_rock",&"tar_shale"]:
 				# Inset clipped corners give the new stones and hammered
 				# panels a distinct irregular relief, within their own cells.
 				var center := (lo+hi)*.5

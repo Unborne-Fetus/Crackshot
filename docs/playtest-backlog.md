@@ -442,3 +442,8 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 
 - Extend the Material Museum with five distinct mineral floor reliefs (salt pan, scoria, verdigris pumice, emberglass aggregate, tar shale) and matching walls for the four existing fractured rock, cracked clay, sandstone and shale finishes. Nine additional faces, now 79, with existing geometry ceiling, 160 contacts and shared draw batches preserved by regression assertions. Runtime and visual verification pending.
 - v241 Windows packaging, shader and native validation passed; publisher pending. v144/v147 museum floor reports `014660f6f4529f6f6c9a78a8c2f43f7b` and `1ac84f8a8df4825ac71246a737f61a18` marked implemented after the 70-face regression; retain visual recheck.
+
+### Field Test 243 — emissive material classification repair
+
+- Fix v242's material classification conflict: replace the proposed emberglass floor relief with snowy rock, retaining emberglass and lava in their dedicated emissive batches. Preserve nine new mineral relief faces (79 total), actual atlas grain, and all geometry checks; add explicit emissive exclusion assertions. Runtime validation pending.
+- v241 release published. v242 failed three geometry assertions because the room intentionally renders emberglass in its hot batch rather than the ordinary masonry mesh. Keep original emission; the other eight added faces passed their individual checks. Do not claim v242 passed.

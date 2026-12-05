@@ -32,6 +32,11 @@ func _run() -> void:
 		expect(batch.multimesh.use_custom_data and batch.multimesh.mesh.material.get_shader_parameter(&"surface_instanced_id")==true,
 			"atlas and collider IDs are selected together")
 	expect(count==81,"seventy-nine relief faces replace their flat atlas representations")
+	expect(not WORKSHOP.MASONRY.has_floor(&"emberglass_aggregate") and not WORKSHOP.MASONRY.has_wall(&"emberglass_aggregate"),
+		"emissive emberglass stays in its dedicated shader batch")
+	for key: StringName in [&"lava_basalt_rafts",&"lava_ember_crust",&"lava_ropey_flow"]:
+		expect(not WORKSHOP.MASONRY.has_floor(key) and not WORKSHOP.MASONRY.has_wall(key),
+			"emissive lava stays out of non-emissive relief: "+String(key))
 	var detail := room.get_node("MasonryDetail") as MeshInstance3D
 	expect(detail!=null and detail.mesh.get_surface_count()==1 and detail.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
 		"seventy-nine relief faces share a single non-shadow-casting mesh surface")
@@ -84,7 +89,7 @@ func _run() -> void:
 				authored_slots[expected_grain]=true
 	expect(relief_faces==79,"all seventy-nine relief faces are checked individually")
 	expect(authored_faces==33 and authored_slots.size()==19,"nineteen continuous finishes retain their unique atlas grain")
-	for key: StringName in [&"salt_pan",&"volcanic_scoria",&"verdigris_pumice",&"emberglass_aggregate",&"tar_shale"]:
+	for key: StringName in [&"salt_pan",&"volcanic_scoria",&"verdigris_pumice",&"snowy_rock",&"tar_shale"]:
 		expect(WORKSHOP.MASONRY.has_floor(key),"new mineral specimen has recessed floor relief: "+String(key))
 	for key: StringName in [&"fractured_rock",&"cracked_iron_clay",&"sheared_sandstone",&"shale_gravel"]:
 		expect(WORKSHOP.MASONRY.has_floor(key) and WORKSHOP.MASONRY.has_wall(key),"mineral relief is consistent on both faces: "+String(key))
