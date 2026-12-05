@@ -146,6 +146,7 @@ const WHEEL_HOLD_MS := 175
 const WHEEL_TIME_FACTOR := 0.24
 var _wheel_pressed_at := -1
 var _wheel_previous_time := 1.0
+var _wheel_radio_previous_pitch := 1.0
 var _wheel_owns_time := false
 var _wheel_reveal := 0.0
 var wheel_open := false
@@ -500,7 +501,6 @@ func _gear_name(id: StringName) -> String:
 func _equip_gear(id: StringName) -> void:
 	if id==reward_mode:
 		return
-	_utility_radio.stop_station()
 	_select_reward(id)
 	_save_rewards()
 	_world_message = "EQUIPPED: "+_gear_name(id).to_upper()
@@ -803,8 +803,7 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 		if current_range==ARENA.RangeId.WORLD or player.motorcycle_active or (current_range==ARENA.RangeId.RACETRACK and reward_mode==&"motorcycle"):
-			if player.use_traversal():
-				_utility_radio.stop_station()
+			player.use_traversal()
 			get_viewport().set_input_as_handled()
 			return
 	if event.is_action(&"dispatch_relay"):
@@ -883,6 +882,8 @@ func _release_wheel_press(now_ms: int = -1) -> void:
 func _restore_wheel_time() -> void:
 	if _wheel_owns_time:
 		Engine.time_scale = _wheel_previous_time
+		if is_instance_valid(_utility_radio):
+			_utility_radio.pitch_scale = _wheel_radio_previous_pitch
 		_wheel_owns_time = false
 
 func _open_weapon_wheel() -> void:
@@ -891,6 +892,9 @@ func _open_weapon_wheel() -> void:
 	_wheel_previous_time = Engine.time_scale
 	_wheel_owns_time = true
 	Engine.time_scale = _wheel_previous_time*WHEEL_TIME_FACTOR
+	if is_instance_valid(_utility_radio):
+		_wheel_radio_previous_pitch = _utility_radio.pitch_scale
+		_utility_radio.pitch_scale = _wheel_radio_previous_pitch*WHEEL_TIME_FACTOR
 	_wheel_reveal = 0.0
 	wheel_open = true
 	player.clear_pending_mouse_look()
@@ -955,7 +959,7 @@ func _can_use_utility() -> bool:
 		and player.active and not player.motorcycle_active and not is_instance_valid(_surface_workshop)
 
 func _can_skip_field_radio() -> bool:
-	return _utility_selected==Utility.RADIO and _can_use_utility() and not utility_wheel.visible \
+	return _can_use_utility() and not utility_wheel.visible \
 		and _bunk_rest_elapsed<0.0 and not (_playtest_marker_editor and _playtest_marker_editor.visible) \
 		and _utility_radio.can_skip()
 
@@ -999,8 +1003,6 @@ func _close_utility(equip: bool) -> void:
 		if _utility_selected!=utility_wheel.selection:
 			_utility_light.hide()
 		_utility_selected = utility_wheel.selection
-		if _utility_selected!=Utility.RADIO:
-			_utility_radio.stop_station()
 		_update_utility_label()
 	utility_wheel.hide()
 	arsenal.input_suspended = atlas.visible or wheel_open or gear_wheel.visible
@@ -1011,8 +1013,6 @@ func _close_utility(equip: bool) -> void:
 func _use_selected_utility() -> void:
 	if not _can_use_utility():
 		return
-	if _utility_selected!=Utility.RADIO:
-		_utility_radio.stop_station()
 	match _utility_selected:
 		Utility.BINOCULARS:
 			_toggle_binoculars()
@@ -1034,7 +1034,7 @@ func _update_utility_label() -> void:
 	utility_label.modulate = AQUA if enabled else MUTED
 	if is_instance_valid(radio_status_label):
 		radio_status_label.text = _utility_radio.status_text()
-		radio_status_label.visible = _utility_selected==Utility.RADIO and not radio_status_label.text.is_empty()
+		radio_status_label.visible = not radio_status_label.text.is_empty()
 		if radio_status_label.visible and not touch_mode and _utility_radio.can_skip():
 			radio_status_label.text = "J SKIP  •  "+radio_status_label.text
 
@@ -1442,8 +1442,6 @@ func _tick_hub_polisher(delta: float, controls_active: bool) -> void:
 		_polisher = HUB_POLISHER.new()
 		_polisher.model_artist = arsenal._model_artist
 		player.camera.add_child(_polisher)
-	if _polish_elapsed<=0.0:
-		_utility_radio.stop_station()
 	_polisher.show()
 	arsenal.hub_polisher_active = true
 	_polish_elapsed += minf(delta,.25)
@@ -2056,6 +2054,7 @@ func _enter_surface_workshop(models: bool=false) -> void:
 	if models:
 		var model_room: Script = load("res://scripts/workshop_model_room.gd")
 		_surface_workshop = model_room.new()
+		_surface_workshop.terrain_source = arena.open_world
 	else:
 		_surface_workshop = SURFACE_WORKSHOP.new()
 	add_child(_surface_workshop)
@@ -2064,6 +2063,11 @@ func _enter_surface_workshop(models: bool=false) -> void:
 	wildlife.set_habitat_paused(true)
 	arena.set_outdoor_view(false)
 	player.relocate_player(_surface_workshop.entry_position())
+	if models:
+		player.rotation.y = -PI/6.0
+		player._pitch = -.13
+		player._head.rotation.x = player._pitch
+		player._reset_view_samples()
 	_apply_camera_graphics()
 	_start(false)
 
@@ -2084,7 +2088,7 @@ func _tick_surface_workshop() -> void:
 		var help := "PAUSE TO RETURN" if touch_mode else "ESC TO RETURN"
 		if not OS.has_feature("web") and not touch_mode and (_playtest.enabled or (is_instance_valid(_playtest_stream) and _playtest_stream.enabled)):
 			help += "   /   N MARK · HOLD N TO DESCRIBE"
-		navigation_hint.text = ("WALK TO ANY DISPLAY" if title.is_empty() else title.to_upper())+"   /   "+help
+		navigation_hint.text = ("CHOOSE ANY OF FOUR WINGS" if title.is_empty() else title.to_upper())+"   /   "+help
 		navigation_hint.show()
 		return
 	navigation_title.text = "SURFACE WORKSHOP"

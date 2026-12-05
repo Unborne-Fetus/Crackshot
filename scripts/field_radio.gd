@@ -12,11 +12,14 @@ const SPEAKER_HIGH_HZ := 3850.0
 var tuned := false
 var loading := false
 var unavailable := false
-var track_index := 0
+var track_index := -1
+var _track_bag: Array[int] = []
+var _station_rng := RandomNumberGenerator.new()
 var _suspended := false
 var _load_ticket := 0
 
 func _ready() -> void:
+	_station_rng.randomize()
 	_install_speaker_bus()
 	bus = SPEAKER_BUS
 	volume_db = STATION_DB
@@ -66,6 +69,7 @@ func toggle_station() -> void:
 		return
 	tuned = true
 	unavailable = false
+	_advance_shuffle()
 	if not _suspended:
 		_queue_track()
 	else:
@@ -88,7 +92,8 @@ func set_suspended(value: bool) -> void:
 
 func clear_station() -> void:
 	stop_station()
-	track_index = 0
+	track_index = -1
+	_track_bag.clear()
 	_suspended = false
 
 func status_text() -> String:
@@ -116,11 +121,30 @@ func stop_station() -> void:
 func _next_track() -> void:
 	if not tuned:
 		return
-	track_index = (track_index + 1) % Catalogue.TRACKS.size()
+	_advance_shuffle()
 	stop()
 	stream = null
 	if not _suspended:
 		_queue_track()
+
+func _advance_shuffle() -> void:
+	if _track_bag.is_empty():
+		for index in Catalogue.TRACKS.size():
+			_track_bag.append(index)
+		# Use a private RNG so listening to music never changes game randomness.
+		for tail in range(_track_bag.size()-1,0,-1):
+			var other := _station_rng.randi_range(0,tail)
+			var saved := _track_bag[tail]
+			_track_bag[tail] = _track_bag[other]
+			_track_bag[other] = saved
+		# Protect the cycle boundary without discarding a recording.
+		if _track_bag.size()>1 and _track_bag.back()==track_index:
+			var tail := _track_bag.size()-1
+			var other := _station_rng.randi_range(0,tail-1)
+			var saved := _track_bag[tail]
+			_track_bag[tail] = _track_bag[other]
+			_track_bag[other] = saved
+	track_index = _track_bag.pop_back()
 
 func _queue_track() -> void:
 	_load_ticket += 1

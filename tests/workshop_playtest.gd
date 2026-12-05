@@ -62,7 +62,7 @@ func _run() -> void:
 			wildlife_case = i
 			break
 	assert(wildlife_case>=0)
-	game.player.relocate_player(room.to_global(room._positions[wildlife_case]+Vector3(0,.10,1.5)))
+	game.player.relocate_player(room.inspect_position(wildlife_case))
 	game._apply_capture_state(1.0,true)
 	room.update_case(game.player.global_position)
 	assert(room.active_title()=="Orchid Siphon")

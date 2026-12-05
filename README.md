@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 142 (v0.142.0)
+
+- Field Radio draws from a shuffled queue without repeating at the shuffle boundary. It keeps playing while switching field gear and slows with the weapon wheel.
+- The Model Workshop adds four labeled wings around a navigable Ashfall Basin terrain relief. All 63 displays remain in the gallery; full-detail previews still load nearby rather than rendering all at once.
+
 ## Field Test 141 (v0.141.0)
 
 - Trimmed the exterior carrier plating where it intruded into the Sentry Foundry; the room, training targets, and exterior geometry beyond the interference are unchanged.

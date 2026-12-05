@@ -40,6 +40,22 @@ func _run() -> void:
 		if ResourceLoader.exists(path,"AudioStreamOggVorbis"):
 			track = ResourceLoader.load(path,"AudioStreamOggVorbis",ResourceLoader.CACHE_MODE_IGNORE) as AudioStreamOggVorbis
 		check(path.begins_with("res://") and track!=null and track.get_length()>60.0,"full track resides inside the game: "+str(Catalogue.TRACKS[i][0]))
+	var bag_probe := FieldRadio.new()
+	bag_probe._station_rng.seed = 41902
+	var seen_order: Array[int] = []
+	for cycle in 2:
+		var seen := {}
+		for step in Catalogue.TRACKS.size():
+			var previous := bag_probe.track_index
+			bag_probe._advance_shuffle()
+			check(bag_probe.track_index!=previous and not seen.has(bag_probe.track_index),
+				"shuffle never immediately repeats and visits each song once per cycle")
+			seen[bag_probe.track_index] = true
+			seen_order.append(bag_probe.track_index)
+		check(seen.size()==Catalogue.TRACKS.size(),"shuffle covers every complete recording")
+	check(seen_order.slice(0,Catalogue.TRACKS.size())!=seen_order.slice(Catalogue.TRACKS.size()),
+		"each bag reshuffles instead of preserving a fixed order")
+	bag_probe.free()
 	game._start(false)
 	await frames(18)
 	check(not radio.playing and radio.stream==null,"new deployment is silent and no track is loaded")
@@ -59,7 +75,7 @@ func _run() -> void:
 		and AudioServer.get_bus_effect(speaker,0) is AudioEffectHighPassFilter and AudioServer.get_bus_effect(speaker,1) is AudioEffectLowPassFilter
 		and AudioServer.get_bus_effect(speaker,2) is AudioEffectEQ6,
 		"distinct band-pass and presence lift through Master")
-	check(radio.find_children("*","HTTPRequest",true,false).is_empty() and game.radio_status_label.text.contains("Viva Las Vegas") and game.radio_status_label.text.begins_with("J SKIP"),
+	check(radio.find_children("*","HTTPRequest",true,false).is_empty() and game.radio_status_label.text.contains(str(Catalogue.TRACKS[radio.track_index][0])) and game.radio_status_label.text.begins_with("J SKIP"),
 		"radio never constructs network transport, shows the track playing from the bundle")
 	game._master_volume = 0
 	game._apply_master_volume()
@@ -75,11 +91,13 @@ func _run() -> void:
 	game._start(false)
 	await frames(18)
 	check(radio.playing and not radio.stream_paused,"resume continues the same station")
+	var next_song: int = radio._track_bag.back()
 	radio.stop()
-	radio._next_track()
+	radio.finished.emit()
 	await frames(2)
-	check(radio.playing and radio.track_index==1 and game.radio_status_label.text.contains("Queen"),
+	check(radio.playing and radio.track_index==next_song and game.radio_status_label.text.contains(str(Catalogue.TRACKS[next_song][0])),
 		"after one track finishes the next full recording also plays locally")
+	next_song = radio._track_bag.back()
 	key(game, KEY_J)
 	check(radio.loading and radio.suppresses_ambient_weather(),"keyboard skip advances and keeps weather suppressed during the handoff")
 	var repeat := InputEventKey.new()
@@ -88,18 +106,18 @@ func _run() -> void:
 	repeat.echo = true
 	game._input(repeat)
 	await frames(2)
-	check(radio.track_index==2 and radio.is_audible(),"one real J press advances exactly one song; echo does not")
-	radio.track_index = Catalogue.TRACKS.size()-1
+	check(radio.track_index==next_song and radio.is_audible(),"one real J press advances exactly one song; echo does not")
+	next_song = radio._track_bag.back()
 	var touch_skip := InputEventAction.new()
 	touch_skip.action = &"field_radio_next"
 	touch_skip.pressed = true
 	game._input(touch_skip)
 	await frames(2)
-	check(radio.track_index==0 and radio.is_audible(),"touch skip uses the same action and wraps the local catalogue")
+	check(radio.track_index==next_song and radio.is_audible(),"touch skip draws the next shuffled song from the same action")
 	key(game, KEY_E)
 	game._update_utility_hold(game._utility_down_at+game.WHEEL_HOLD_MS+2)
 	key(game, KEY_J)
-	check(radio.track_index==0,"skip is blocked by the utility wheel")
+	check(radio.track_index==next_song,"skip is blocked by the utility wheel")
 	key(game, KEY_RIGHT)
 	key(game, KEY_ESCAPE)
 	key(game, KEY_E, false)
@@ -108,13 +126,45 @@ func _run() -> void:
 	game._update_utility_hold(game._utility_down_at+game.WHEEL_HOLD_MS+2)
 	key(game, KEY_RIGHT)
 	key(game, KEY_E, false)
-	check(not radio.tuned and not radio.playing and radio.stream==null and game._utility_selected==Utility.BINOCULARS,
-		"selecting binoculars cuts playback immediately instead of resuming automatically")
+	var song_before: AudioStream = radio.stream
+	check(radio.tuned and radio.is_audible() and game._utility_selected==Utility.BINOCULARS
+		and game.radio_status_label.visible,"selecting binoculars keeps the radio and the track label active")
 	key(game, KEY_E)
 	key(game, KEY_E, false)
-	check(game._binoculars_active and not radio.tuned,"binoculars can be used after the station turns off")
+	check(game._binoculars_active and radio.stream==song_before and radio.is_audible(),
+		"using binoculars does not stop or reload the station")
 	key(game, KEY_E)
 	key(game, KEY_E, false)
+	game.commander_rewards = {&"grapple":true}
+	game._begin_gear_press(100)
+	game._update_gear_hold(350)
+	check(game.gear_wheel.visible and radio.is_audible(),"reward gear wheel does not suspend the radio")
+	key(game, KEY_RIGHT)
+	game._release_gear_press(352)
+	check(game.reward_mode==&"grapple" and radio.stream==song_before and radio.is_audible(),
+		"equipping an actual reward keeps playing the same recording")
+	next_song = radio._track_bag.back()
+	key(game, KEY_J)
+	await frames(2)
+	check(radio.track_index==next_song and radio.is_audible(),"J still works while another utility is equipped")
+	song_before = radio.stream
+	var base_pitch := radio.pitch_scale
+	var base_time := Engine.time_scale
+	game._open_weapon_wheel()
+	check(is_equal_approx(radio.pitch_scale,base_pitch*game.WHEEL_TIME_FACTOR)
+		and is_equal_approx(Engine.time_scale,base_time*game.WHEEL_TIME_FACTOR)
+		and radio.stream==song_before and radio.is_audible(),"weapon wheel slows the existing radio stream without interrupting it")
+	game._close_weapon_wheel(false)
+	check(is_equal_approx(radio.pitch_scale,base_pitch) and is_equal_approx(Engine.time_scale,base_time)
+		and radio.stream==song_before,"closing the wheel restores playback speed without loading a new track")
+	game._open_weapon_wheel()
+	game._pause(false)
+	check(is_equal_approx(radio.pitch_scale,base_pitch) and radio.tuned and radio.stream_paused,
+		"pause unwinds slow motion and still suspends the station")
+	game._start(false)
+	await frames(18)
+	check(radio.stream==song_before and radio.is_audible(),"continue resumes playback after pausing from the weapon wheel")
+	radio.stop_station()
 	var event := InputEventAction.new()
 	event.action = &"field_utility"
 	event.pressed = true
@@ -144,5 +194,5 @@ func _run() -> void:
 	game._pause(true)
 	check(not radio.playing and not radio.tuned and radio.stream==null and not radio.suppresses_ambient_weather(), "on death the station stops and drops weather suppression")
 	if bad==0:
-		print("CRACKSHOT FIELD RADIO PASS: all 22 complete recordings in the game pack, sequential offline playback, speaker bus through Master, touch, pause, selection cutoff")
+		print("CRACKSHOT FIELD RADIO PASS: 22 complete offline tracks, shuffled bags, independent gear, wheel slow motion, touch and pause")
 	quit(int(bad>0))

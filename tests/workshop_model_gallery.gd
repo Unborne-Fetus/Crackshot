@@ -33,23 +33,31 @@ func _run() -> void:
 	var space := room.get_world_3d().direct_space_state
 	var deck_hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(feet+Vector3.UP,feet-Vector3.UP,1,[game.player.get_rid()]))
 	assert(not deck_hit.is_empty() and absf(deck_hit.position.y-Room.ROOM_ORIGIN.y)<.02)
-	var wall_hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(feet+Vector3.UP,feet+Vector3.UP+Vector3.RIGHT*12,1,[game.player.get_rid()]))
-	assert(not wall_hit.is_empty() and absf(wall_hit.position.x-Room.HALF_WIDTH)<.05)
-	# Use the real player controller to navigate from the spawn to the first case.
+	var west_wall_start := room.to_global(Vector3(0,1,-Room.HALF_WIDTH-3.0))
+	var wall_hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(west_wall_start,west_wall_start+Vector3.RIGHT*12,1,[game.player.get_rid()]))
+	assert(not wall_hit.is_empty() and absf(room.to_local(wall_hit.position).x-Room.HALF_WIDTH)<.05)
+	# A physical 3D terrain mesh belongs to the central table, separate from the campaign atlas.
+	var terrain := room.get_node("BasinRelief") as MeshInstance3D
+	assert(terrain!=null and terrain.mesh.get_aabb().size.y>.4)
+	assert(room.has_node("MeridianMapPin") and room.has_node("BasinMapTableBody"))
+	var table_hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(room.to_global(Vector3(0,2,0)),room.to_global(Vector3(0,.2,0)),1,[game.player.get_rid()]))
+	assert(not table_hit.is_empty() and table_hit.collider.name==&"BasinMapTableBody")
 	assert(game.capture_confirmed and game.player.active)
-	game.player.rotation.y = 0.0
-	Input.action_press(&"move_forward")
-	for _frame in 20:
-		await physics_frame
-	Input.action_release(&"move_forward")
-	Input.action_press(&"move_left")
-	for _frame in 40:
-		await physics_frame
-	Input.action_release(&"move_left")
-	assert(game.player.global_position.distance_to(feet)>3.0,str(game.player.global_position))
-	assert(room.contains_position(game.player.global_position))
+	for wing in Room.AXES.size():
+		var axis: Vector3 = Room.AXES[wing]
+		game.player.relocate_player(room.to_global(axis*(Room.HALF_WIDTH-1.7)+Vector3.UP*.12))
+		game.player.rotation.y = atan2(-axis.x,-axis.z)
+		Input.action_press(&"move_forward")
+		for _frame in 55:
+			await physics_frame
+		Input.action_release(&"move_forward")
+		var point := room.to_local(game.player.global_position)
+		assert(point.dot(axis)>Room.HALF_WIDTH+3.0,str([wing,point]))
+		assert(room.contains_position(game.player.global_position))
+		assert(absf(point.y)<.08 and absf(point.dot(room._cross_axis(wing)))<.15,"a level unobstructed seam connects each wing")
+	game.player.relocate_player(room.inspect_position(0))
 	room.update_case(game.player.global_position)
-	assert(room._active_id==0,str(room.to_local(game.player.global_position)))
+	assert(room._active_id==0)
 	assert(room._positions.size()==DISPLAY_TOTAL and room._mounts.size()==DISPLAY_TOTAL)
 	var labels := room.get_children().filter(func(node): return node is Label3D)
 	assert(labels.all(func(node): return not node.double_sided and not node.no_depth_test),"signs must never render mirror text through their backs")
@@ -80,11 +88,10 @@ func _run() -> void:
 	var max_loaded := 0
 	var taxa := {}
 	for id in room._positions.size():
-		var stand: Vector3 = room._positions[id]
-		var witness := room.to_global(stand+Vector3(0,.1,2.1))
+		var witness := room.inspect_position(id)
 		var resident_before := room._payloads.keys()
 		room.update_case(witness)
-		assert(room._active_id==id,str([id,room._active_id,stand]))
+		assert(room._active_id==id,str([id,room._active_id,witness]))
 		var added := room._payloads.keys().filter(func(key): return key not in resident_before)
 		assert(added.size()<=1)
 		var entry: Dictionary = room._factory.catalog[id]
@@ -114,21 +121,21 @@ func _run() -> void:
 		assert(room.contains_position(witness))
 		max_loaded = maxi(max_loaded,room._payloads.size())
 	for i in Room.MAX_VISIBLE:
-		room.update_case(room.to_global(room._positions[12]+Vector3(0,.1,2.1)))
+		room.update_case(room.inspect_position(12))
 		max_loaded = maxi(max_loaded,room._payloads.size())
 	assert(distinct.size()==DISPLAY_TOTAL and families.size()==5)
 	assert(taxa.size()==20 and 0 in taxa and 19 in taxa)
 	assert(room._payloads.has(11) and room._payloads.has(12))
 	# Walk deeper into the extended wildlife hall with the real controller.
-	var wildlife_z: float = room._sections[2]
-	game.player.relocate_player(room.to_global(Vector3(0,.12,wildlife_z)))
-	game.player.rotation.y = 0.0
+	var wildlife_port: Vector3 = room._sections[2]
+	game.player.relocate_player(room.to_global(wildlife_port+Vector3.UP*.12))
+	game.player.rotation.y = PI*.5
 	Input.action_press(&"move_forward")
 	for _frame in 110:
 		await physics_frame
 	Input.action_release(&"move_forward")
 	var walkway_position := room.to_local(game.player.global_position)
-	assert(walkway_position.z<wildlife_z-6.0 and absf(walkway_position.x)<.1)
+	assert(walkway_position.x<wildlife_port.x-6.0 and absf(walkway_position.z)<.1)
 	assert(absf(walkway_position.y)<.08 and room.contains_position(game.player.global_position))
 	assert(room._payloads.keys().any(func(id): return room._factory.catalog[id].source==&"fauna" and room._factory.catalog[id].variant>=FaunaSpecies.FIRST))
 
