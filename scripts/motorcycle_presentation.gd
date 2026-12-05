@@ -84,6 +84,7 @@ const RIDER_SPINE_HOME := Vector3(0,1.017,.132)
 const RIDER_EYE_CLEARANCE := .14
 const RIDER_VISUAL_DROP_LIMIT := .26
 var _rider_neck: MeshInstance3D
+var _reflection_helmet: Node3D
 var _marshal_arm_parts: Array[MeshInstance3D] = []
 var _marshal_leg_parts: Array[MeshInstance3D] = []
 var _rider_hips: MeshInstance3D
@@ -735,6 +736,8 @@ func _mark_bike_visuals(branch: Node) -> void:
 	if branch is VisualInstance3D:
 		var is_glass := branch is MeshInstance3D and _mirrors.has(branch as MeshInstance3D)
 		var layer := MOTION_LAYER if is_glass else BIKE_BODY_LAYER
+		if is_instance_valid(_reflection_helmet) and _reflection_helmet.is_ancestor_of(branch):
+			layer=PLAYER.LOWER_SUIT.REFLECTION_HEAD_LAYER
 		(branch as VisualInstance3D).layers=1<<(layer-1)
 	for child: Node in branch.get_children():
 		_mark_bike_visuals(child)
@@ -775,6 +778,7 @@ func _new_rear_target(label: String,size_: Vector2i) -> SubViewport:
 	# Keep the local bike out of its own rear feed, while allowing the
 	# separate Atrium capture to see the mounted body and chassis.
 	camera.set_cull_mask_value(BIKE_BODY_LAYER,false)
+	camera.set_cull_mask_value(PLAYER.LOWER_SUIT.REFLECTION_HEAD_LAYER,false)
 	target.add_child(camera)
 	camera.make_current()
 	return target
@@ -1101,6 +1105,7 @@ func _pose_rider_arms() -> void:
 	_rider_spine.rotation = Vector3(lerpf(-.105,-.34,_pose_tuck),-.15*_fork.rotation.y,-.12*_assembly.rotation.z)
 	_fit_seated_eye_clearance()
 	_sync_rider_neck()
+	_sync_reflection_helmet()
 	for i in _rider_wrists.size():
 		var side := -1.0 if i==0 else 1.0
 		var wrist := _assembly.to_local(_rider_wrists[i].global_position)
@@ -1167,6 +1172,40 @@ func _sync_rider_neck() -> void:
 	_rider_neck.position=(a+b)*.5
 	_rider_neck.basis=Basis(Quaternion(Vector3.UP,span.normalized())).scaled_local(Vector3(1.0,span.length()/.18,1.0))
 	_rider_neck.show()
+
+func _sync_reflection_helmet() -> void:
+	var rider := get_parent() as PLAYER
+	if not _mounted or not is_instance_valid(rider) or not is_instance_valid(rider.camera) or _mount_remaining>0.0:
+		if is_instance_valid(_reflection_helmet):
+			_reflection_helmet.hide()
+		return
+	if not is_instance_valid(_reflection_helmet):
+		var skin: Node3D = rider.first_person_rig()
+		if not is_instance_valid(skin) or not is_instance_valid(skin._reflection_head):
+			return
+		# Share the same three immutable helmet meshes and materials as the
+		# on-foot reflection. No extra skeleton, physics body or animation.
+		_reflection_helmet=Node3D.new()
+		_reflection_helmet.name="MountedReflectionHelmet"
+		_assembly.add_child(_reflection_helmet)
+		for source: MeshInstance3D in skin._reflection_head.get_children():
+			var piece := MeshInstance3D.new()
+			piece.mesh=source.mesh
+			piece.material_override=source.material_override
+			piece.layers=source.layers
+			piece.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_reflection_helmet.add_child(piece)
+	# Follow the rendered eye and look yaw. The collar insert and helmet
+	# neck overlap; neither is part of the primary camera's render mask.
+	var forward := -rider.camera.global_basis.z
+	forward.y=0.0
+	if forward.length_squared()<.001:
+		forward=-rider.global_basis.z
+		forward.y=0.0
+	var z := -forward.normalized()
+	var x := Vector3.UP.cross(z).normalized()
+	_reflection_helmet.global_transform=Transform3D(Basis(x,Vector3.UP,z),rider.camera.global_position-Vector3.UP*.08)
+	_reflection_helmet.show()
 
 func _pose_sleeve(node: Node3D, a: Vector3, b: Vector3) -> void:
 	node.position = (a+b)*.5

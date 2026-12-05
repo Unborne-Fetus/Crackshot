@@ -40,6 +40,8 @@ func _run() -> void:
 		await physics_frame
 	player._set_motorcycle_active(true)
 	bike.set_mounted(true,false)
+	check(is_instance_valid(bike._reflection_helmet) and bike._reflection_helmet.visible,"mounted reflection helmet is present")
+	check(not player.camera.get_cull_mask_value(Rider.LOWER_SUIT.REFLECTION_HEAD_LAYER),"primary eye excludes helmet layer")
 	player.velocity = -player.global_basis.z * MARK_SPEED
 	Input.action_press(&"move_forward")
 	var fractional_frames := 0
@@ -58,6 +60,9 @@ func _run() -> void:
 			1.0,1.0 if steer_right else -1.0,false)
 		# The horizontal root test alone missed an imported shoulder shell
 		# reaching the eye on a bank. Check the actual transformed meshes.
+		check(bike._reflection_helmet.global_position.distance_to(player.camera.global_position-Vector3.UP*.08)<.005,"mounted reflection helmet tracks rendered eye")
+		for piece: MeshInstance3D in bike._reflection_helmet.get_children():
+			check(piece.layers==1<<(Rider.LOWER_SUIT.REFLECTION_HEAD_LAYER-1),"mounted helmet remains reflection-only")
 		peak_shell_intrusion=maxf(peak_shell_intrusion,bike._upper_shell_height()-(player.camera.global_position.y-Bike.RIDER_EYE_CLEARANCE))
 		check(bike._upper_shell_height()<=player.camera.global_position.y-Bike.RIDER_EYE_CLEARANCE+.012,"upper shell stays below rendered eye")
 		var physics_eye_motion := _flat(player._camera_current_position-player._camera_previous_position).length()
@@ -85,6 +90,7 @@ func _run() -> void:
 	check(bike._upper_shell_height()<=player.camera.global_position.y-Bike.RIDER_EYE_CLEARANCE+.012,"banked upper shell clears the camera")
 	check(peak_shell_intrusion<=.012,"clearance retained throughout replay")
 	bike.set_mounted(false,false)
+	check(not bike._reflection_helmet.visible,"dismount hides mounted reflection helmet")
 	check(bike.position.is_zero_approx() and not bike.visible, "dismount clears its visual offset")
 	if faults==0:
 		print("CRACKSHOT MOTORCYCLE RIDER ANCHOR PASS: %.3fm peak eye/root displacement" %peak_error)

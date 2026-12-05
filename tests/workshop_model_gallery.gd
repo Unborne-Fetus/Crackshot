@@ -70,6 +70,8 @@ func _run() -> void:
 		var ids: Array = sites.get_meta(&"locked_relays" if group==5 else &"open_relays")
 		var marker_finish := batch.multimesh.mesh.material as StandardMaterial3D
 		assert(marker_finish.emission_enabled and marker_finish.emission==Room.MAP_SITE_COLORS[group],"waypoint state remains legible in hall lighting")
+		var submitted: Array = batch.get_meta(&"submitted_poses")
+		assert(submitted.size()==ids.size())
 		for i in ids.size():
 			var record: Dictionary = {}
 			for row: Dictionary in relay_rows:
@@ -77,9 +79,11 @@ func _run() -> void:
 					record=row
 					break
 			assert(not record.is_empty())
-			var transform := batch.multimesh.get_instance_transform(i)
+			var transform: Transform3D = submitted[i]
 			var expected := (room._map_uv(record.map,world.SIDE_METERS).clamp(Vector2.ZERO,Vector2.ONE)-Vector2(.5,.5))*Room.MODEL_SPAN
-			assert(Vector2(transform.origin.x,transform.origin.z).distance_to(expected)<.0001 and transform.basis.y.length()>.1,"pillar is tall and uses surveyed waypoint position")
+			assert(Vector2(transform.origin.x,transform.origin.z).distance_to(expected)<.0001 and is_equal_approx(transform.basis.y.length(),.105+.0015*float(record.floors)),"pillar is tall and uses surveyed waypoint position: %s"%[transform])
+			if DisplayServer.get_name()!="headless":
+				assert(batch.multimesh.get_instance_transform(i).is_equal_approx(transform),"renderer retains submitted waypoint pose")
 	game.waypoint_towers.set_unlocked(original_relays)
 	assert(sites.get_meta(&"completed_outposts")==[completed_site])
 	assert(sites.get_node("CompletedOutposts").multimesh.instance_count==3,"only the completed outpost receives one three-piece map icon")

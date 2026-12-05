@@ -515,6 +515,10 @@ func _build_basin_sites(side_m: float,elevations: PackedFloat32Array,low: float,
 		var batch := MultiMeshInstance3D.new()
 		batch.name=["Outposts","Settlements","Anomalies","Meridian","CompletedOutposts","LockedRelays","OpenRelays"][i]
 		batch.multimesh=mm
+		if i>=5:
+			# The exact submitted instance poses are also available to the
+			# headless survey regression (the dummy renderer has no GPU buffer).
+			batch.set_meta(&"submitted_poses",poses.duplicate())
 		batch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		holder.add_child(batch)
 

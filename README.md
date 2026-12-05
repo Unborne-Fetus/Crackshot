@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 214 (v0.214.0)
+
+- Add a mounted reflection-only helmet using the same shared meshes as the on-foot player. Track the rendered eye and horizontal look direction, preserve the camera and chassis pose, hide on dismount, and exclude from the bike's own rear capture.
+- Check exact submitted waypoint pillar transforms in headless Museum tests and retain GPU readback assertions for display runs. Preserve the coordinate tolerance and check the precise authored pillar height. Regression coverage pending runtime.
+
 ## Field Test 213 (v0.213.0)
 
 - Fix v212 Windows startup error by restricting recursive glass membership checks to MeshInstance3D before querying the typed mirror list. Retain separate body and glass layers, and add label/light coverage.

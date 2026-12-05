@@ -330,3 +330,9 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 - v207 `3dd26b41bba880d6e79b95cfddd6f92b`: add reflection-only on-foot helmet from existing procedural meshes, synchronized to chest pose. Dedicated layer excluded from primary camera, included in wall mirror. Hide alongside body on alternate action/preview states. Partial fix; full imported rig and mounted helmet remain open. No gameplay changes.
 
 - Windows v212 smoke failed with TypedArray validation errors for SpotLight3D and Label3D during reflection-layer traversal. Only query the typed glass list after confirming the branch is MeshInstance3D; add non-mesh layer coverage without weakening startup error detection. Compilation/actual Windows boot pending.
+
+### Field Test 214 — mounted reflection helmet
+
+- v207 `b1e6cf1212179e3df7d3a58e2b45603e` and `3dd26b41bba880d6e79b95cfddd6f92b`: reuse the on-foot helmet's mesh and material resources for a seated reflection-only head tracking the rendered eye and look yaw, preserving controller and primary camera. Exclude the new helmet from the bike's rear capture, hide on dismount, retain correct layer on traversal. Added replay checks. Exact visual review and full imported-model reflection remain pending.
+
+- Web v210 failed the waypoint pillar position/height assertion. The test read back a MultiMesh transform in a headless run. Preserve the actual submitted pose array for the CPU assertion and compare it with GPU readback on display runs. Retain .0001 position tolerance, tighten height check to the authored dimension, and add failure transform diagnostics. Dummy-renderer explanation is a hypothesis until the next test passes.
