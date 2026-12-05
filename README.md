@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 196 (v0.196.0)
+
+- Increase the Basin table survey to 73 by 73 samples (5,329 vertices), narrow the route inlay, and add compass labels. Red map symbols identify outposts whose commanders are already defeated in the current campaign, without modifying campaign state.
+- Add two-way material-bank directory signs and cross-room aisle inlays. Improve specimen labels with larger readable glyphs, thinner outlines and greater display range. Preserve sample contact IDs and walkable lanes.
+- Add eight geometric relief faces for cast concrete, aluminum, Meridian enamel and oxide, bringing the total to 55. Keep the shared material and flat contact planes. Extend existing Museum and workshop regressions; CI and visual performance pending.
+
 ## Field Test 195 (v0.195.0)
 
 - Replace supplemental folded grass cards with closed thin leaf meshes across all six biomes. Keep placement seeds, six mesh variants, collision policy, and 630-clump cap; bound geometry to 24 triangles per clump.

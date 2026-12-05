@@ -27,12 +27,12 @@ const DISTANT_INSPECTION_START := 39.0
 const IMMEDIATE_SHELL := 4.0
 const DETAIL_FOCUS_MIN := .63
 const MAX_VISIBLE := 40
-const MAP_SAMPLES := 57
+const MAP_SAMPLES := 73
 const MODEL_SPAN := 2.94
 const MODEL_FLOOR := 1.071
 const MODEL_RISE := .43
 const MAP_ROUTE_STEP := 42.0
-const MAP_ROUTE_WIDTH := .013
+const MAP_ROUTE_WIDTH := .010
 const MAP_ROUTE_CLEARANCE := .009
 const MAP_MAX_ROUTE_STEPS := 4600
 const CASE_COLORS := [Color("#63c0d6"),Color("#e8a378"),Color("#88deb3"),Color("#b5b1de"),Color("#e9c486")]
@@ -325,6 +325,12 @@ func _build_basin_table(steel: Material, shell: Material, brass: Material) -> vo
 		_box(Vector3(0,1.08,side*1.56),Vector3(3.15,.035,.045),brass,"BasinMapTrim")
 	var title := _cloth_label("ASHFALL BASIN / TERRAIN MODEL",Vector3(0,1.79,.57),Color("#ffe1a9"),.006,7.0)
 	title.rotation.x = -.22
+	# North is negative table Z, matching the actual survey transform.
+	for cardinal: Array in [["N",Vector3(0,1.09,-1.535)],["S",Vector3(0,1.09,1.535)],["W",Vector3(-1.535,1.09,0)],["E",Vector3(1.535,1.09,0)]]:
+		var letter := _cloth_label(cardinal[0],cardinal[1],Color("#fff0cb"),.003,5.)
+		letter.name="BasinCompass"+String(cardinal[0])
+		letter.rotation.x=-PI*.5
+		SignFit.fit(letter,Vector2(.12,.12))
 	if not is_instance_valid(terrain_source):
 		return
 	# One bounded, indexed relief of the playable Basin, not a second
@@ -405,8 +411,9 @@ func _build_basin_table(steel: Material, shell: Material, brass: Material) -> vo
 ## Small settlements and anomalies are deliberately enlarged symbols; no
 ## second terrain scene, physics bodies, AI or per-building draw calls.
 func _build_basin_sites(side_m: float,elevations: PackedFloat32Array,low: float,span: float) -> void:
-	var groups: Array = [[],[],[],[]]
+	var groups: Array = [[],[],[],[],[]]
 	var locations: Array[Vector2] = []
+	var completed: Array[int] = []
 	var fort_span: float = terrain_source.FORT_SIDE/side_m*MODEL_SPAN
 	for id in terrain_source.POIS.size():
 		var site: Array = terrain_source.POIS[id]
@@ -425,6 +432,14 @@ func _build_basin_sites(side_m: float,elevations: PackedFloat32Array,low: float,
 					_map_site_box(groups[0],pos+Vector3(side*half,0,0),Vector3(thick,.028,fort_span))
 					_map_site_box(groups[0],pos+Vector3(0,0,side*half),Vector3(fort_span,.028,thick))
 				_map_site_box(groups[0],pos,Vector3(fort_span*.23,.064,fort_span*.23))
+				# Read only existing campaign completion state. A small red
+				# sword-shaped map icon sits on the miniature's center tower.
+				if terrain_source._defeated.get("%d:0"%[terrain_source.COMMANDER_ID+id],false):
+					completed.append(id)
+					var icon := pos+Vector3.UP*.064
+					_map_site_box(groups[4],icon,Vector3(.012,.068,.008))
+					_map_site_box(groups[4],icon+Vector3.UP*.056,Vector3(.043,.009,.012))
+					_map_site_box(groups[4],icon+Vector3.UP*.065,Vector3(.010,.022,.010))
 			"village":
 				for i in 3:
 					var offset := Vector3((i-1)*.017,0,.009 if i==1 else -.010)
@@ -442,10 +457,11 @@ func _build_basin_sites(side_m: float,elevations: PackedFloat32Array,low: float,
 				_map_site_box(groups[3],center+Vector3(0,0,.025),Vector3(.056,.049,.089))
 				for side: float in [-1.,1.]:
 					_map_site_box(groups[3],center+Vector3(side*.065,0,.023),Vector3(.022,.023,.062))
-	var colors := [Color("#9aa4b3"),Color("#d4ad75"),Color("#9b8bce"),Color("#769bb6")]
+	var colors := [Color("#9aa4b3"),Color("#d4ad75"),Color("#9b8bce"),Color("#769bb6"),Color("#e85d57")]
 	var holder := Node3D.new()
 	holder.name="BasinSiteMiniatures"
 	holder.set_meta(&"survey_positions",locations)
+	holder.set_meta(&"completed_outposts",completed)
 	add_child(holder)
 	for i in groups.size():
 		var poses: Array = groups[i]
@@ -461,7 +477,7 @@ func _build_basin_sites(side_m: float,elevations: PackedFloat32Array,low: float,
 		for j in poses.size():
 			mm.set_instance_transform(j,poses[j])
 		var batch := MultiMeshInstance3D.new()
-		batch.name=["Outposts","Settlements","Anomalies","Meridian"][i]
+		batch.name=["Outposts","Settlements","Anomalies","Meridian","CompletedOutposts"][i]
 		batch.multimesh=mm
 		batch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		holder.add_child(batch)

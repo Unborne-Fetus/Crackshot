@@ -119,8 +119,8 @@ func _cloth_label(title: String, at: Vector3, color: Color, pixel_scale: float =
 		range_end: float = 14.) -> Label3D:
 	var label := Label3D.new()
 	label.text = title
-	label.font_size = 32
-	label.outline_size = 7
+	label.font_size = 40
+	label.outline_size = 4
 	label.pixel_size = pixel_scale
 	label.modulate = color
 	label.outline_modulate = Color("#101b24")
@@ -197,6 +197,15 @@ func _finish_hall_frame() -> void:
 		_box(Vector3(side*SIDE_AISLE_X,.008,ROOM_CENTER_Z),Vector3(.085,.012,ROOM_DEPTH-.5),rail,"BankAisleGuide"+str(side))
 	for i in range(ROW_COUNTS.size()):
 		var rail_z := FIRST_Z-float(i)*STEP_Z+.80
+		var aisle_z := FIRST_Z-float(i)*STEP_Z+BANK_LANDING_Z
+		# Cross-room wayfinding marks occupy the neutral strip before the samples.
+		_box(Vector3(0,.008,aisle_z+.58),Vector3(HALF_X*1.88,.012,.055),rail,"BankCrossGuide%d"%i)
+		var directory := _cloth_label("%02d  /  %s"%[i+1,BANK_NAMES[i].to_upper()],Vector3(0,4.45,aisle_z),Color("#fff1d3"),.012,22.)
+		directory.name="BankDirectory%d"%i
+		SignFit.fit(directory,Vector2(8.0,.54))
+		var reverse_directory := _cloth_label("%02d  /  %s"%[i+1,BANK_NAMES[i].to_upper()],Vector3(0,4.45,aisle_z-.04),Color("#fff1d3"),.012,22.)
+		reverse_directory.rotation.y=PI
+		SignFit.fit(reverse_directory,Vector2(8.0,.54))
 		_box(Vector3(0.,SHELL_TOP-.36,rail_z),Vector3(HALF_X*2.,.19,.26),rib,"UtilityTruss"+str(i))
 		_box(Vector3(0.,SHELL_TOP-.49,rail_z),Vector3(HALF_X*1.84,.052,.085),emit,"LumenStrip"+str(i))
 		for side: int in [-1,1]:
@@ -280,8 +289,8 @@ func build() -> void:
 			_stations.append({"pad":pad,"wall":wall,"id":id,"key":key})
 			var badge: Color = FAMILY_TRIM.get(family.to_lower(),Color("#d3c6a6"))
 			var front := wall.z+WALL_SIZE.z*.5+.023
-			SignFit.fit(_cloth_label(_track_label(names[id]),Vector3(x,2.39,front),Color("#e5eeee"),.0045,10.),Vector2(WALL_SIZE.x-.26,.34))
-			SignFit.fit(_cloth_label("%02d   %s"%[id+1,family.to_upper()],Vector3(x,2.02,front),badge,.0038,9.),Vector2(WALL_SIZE.x-.26,.19))
+			SignFit.fit(_cloth_label(_track_label(names[id]),Vector3(x,2.44,front),Color("#fff5df"),.006,15.),Vector2(WALL_SIZE.x-.26,.43))
+			SignFit.fit(_cloth_label("%02d   %s"%[id+1,family.to_upper()],Vector3(x,2.00,front),badge.lightened(.16),.0045,13.),Vector2(WALL_SIZE.x-.26,.25))
 			id+=1
 	_batch(pads,PAD_SIZE,shader,false,"PadSamples")
 	_batch(walls,WALL_SIZE,shader,false,"WallSamples")

@@ -249,3 +249,8 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 
 - v167 `013a988576890fec8dee909e13464d12`: closed thin radial leaf meshes for the six supplemental ground-cover variants, unchanged placement/collision and explicit 24-triangle budget. Actual perceived detail and dense-world performance remain open.
 - v170 `0f121b1a16c797196a686e0456cc7278`: extend font-aware fit to eleven frontier sign placements and district frontage labels. Remaining world signs and visual reproduction remain open. Added flora volume/budget and physical-caption fit regressions; CI pending.
+
+### Field Test 196 — material museum and terrain table
+
+- v188 `e9306ee2da14b0f1d3a5caaf5c6414b8`: 73x73 live terrain survey, thinner route inlay and cardinal table labels. v188 `acdfcbb30857641d55589ab84488f347`: read existing defeated-commander IDs to show red symbolic completion markers on miniature towers. Map startup timing and visual accuracy still need runtime review.
+- v190 `3cb9ab026c0080353583afceec423517`: eight additional geometric relief faces (55 total). v191 `c2135bab7c949477d7d4a6fa04f8a839`: larger specimen labels and two-way numbered bank directory signs plus cross-aisle guides. No navigation or collision changes. Remaining outdated model report and wall-panel gap require specific visual reproduction. CI pending.

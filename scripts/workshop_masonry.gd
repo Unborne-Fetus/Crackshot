@@ -36,6 +36,10 @@ const PANELS := {
 	&"galvanized": Color(.57,.62,.65,.28125),
 	&"milled_steel": Color(.42,.48,.52,.28125),
 	&"meridian_steel": Color(.40,.48,.51,.28125),
+	&"concrete": Color(.48,.47,.43,.25),
+	&"aluminum": Color(.68,.70,.72,.28125),
+	&"meridian_enamel": Color(.21,.37,.41,.1875),
+	&"meridian_oxide": Color(.40,.25,.20,.25),
 }
 const RUBBER := {&"ribbed_rubber": Color(.25,.29,.30,.45)}
 const ROOFING := {
@@ -52,7 +56,7 @@ static func has_floor(key: StringName) -> bool:
 	return BRICKS.has(key) or COBBLES.has(key) or TILES.has(key) or (TIMBER.has(key) and key!=&"charred_wood") or RUBBER.has(key) or PANELS.has(key)
 
 static func has_wall(key: StringName) -> bool:
-	return BRICKS.has(key) or TILES.has(key) or ROOFING.has(key) or key in [&"painted_wood",&"oiled_wood",&"knotty_timber",&"charred_wood",&"streaked_slabs",&"chipped_enamel",&"wet_wood",&"orchid_vein_slate",&"rose_ash_terrazite",&"galvanized",&"milled_steel",&"meridian_steel"]
+	return BRICKS.has(key) or TILES.has(key) or ROOFING.has(key) or key in [&"painted_wood",&"oiled_wood",&"knotty_timber",&"charred_wood",&"streaked_slabs",&"chipped_enamel",&"wet_wood",&"orchid_vein_slate",&"rose_ash_terrazite",&"galvanized",&"milled_steel",&"meridian_steel",&"concrete",&"aluminum",&"meridian_enamel",&"meridian_oxide"]
 
 static func build(floors: Array[Dictionary], walls: Array[Dictionary], pad_size: Vector3, wall_size: Vector3) -> MeshInstance3D:
 	var out := SurfaceTool.new()
@@ -232,6 +236,23 @@ static func _panel_finish(out: SurfaceTool,plane: Transform3D,size: Vector2,key:
 				cells=Vector2i(6,6)
 				inset=Vector2(.010,.010)
 				bevel=.10
+			&"concrete":
+				cells=Vector2i(4,5)
+				inset=Vector2(.016,.012)
+				bevel=.14
+			&"aluminum":
+				cells=Vector2i(5,5)
+				inset=Vector2(.006,.008)
+				bevel=.06
+			&"meridian_enamel":
+				cells=Vector2i(6,5)
+				inset=Vector2(.009,.011)
+				bevel=.10
+			&"meridian_oxide":
+				cells=Vector2i(5,6)
+				inset=Vector2(.014,.012)
+				stagger=true
+				bevel=.13
 	elif ROOFING.has(key):
 		tint=ROOFING[key]
 		cells=Vector2i(8,8) if key==&"slate_shingles" else (Vector2i(10,6) if key==&"terracotta_roof" else Vector2i(6,10))

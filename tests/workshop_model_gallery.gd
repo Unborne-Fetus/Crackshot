@@ -22,6 +22,9 @@ func _run() -> void:
 	var origin: Vector3 = game.player.global_position
 	var enemies := get_nodes_in_group(&"arena_enemy").size()
 	var wildlife := get_nodes_in_group(&"basin_fauna").size()
+	var world_before: Node3D = game.arena.open_world
+	var completed_site: int = world_before.FORT_IDS[0]
+	world_before._defeated["%d:0"%[world_before.COMMANDER_ID+completed_site]]=true
 	var build_start := Time.get_ticks_usec()
 	game._workshop_models_button.pressed.emit()
 	var build_ms := (Time.get_ticks_usec()-build_start)/1000.0
@@ -53,7 +56,12 @@ func _run() -> void:
 	assert(room.has_node("MeridianMapPin") and room.has_node("BasinMapTableBody"))
 	var world: Node3D = game.arena.open_world
 	var sites := room.get_node("BasinSiteMiniatures") as Node3D
-	assert(sites.get_child_count()==4)
+	assert(sites.get_child_count()==5)
+	assert(sites.get_meta(&"completed_outposts")==[completed_site])
+	assert(sites.get_node("CompletedOutposts").multimesh.instance_count==3,"only the completed outpost receives one three-piece map icon")
+	for cardinal: String in ["N","S","W","E"]:
+		assert(room.has_node("BasinCompass"+cardinal))
+	world_before._defeated.erase("%d:0"%[world_before.COMMANDER_ID+completed_site])
 	var survey_positions: Array = sites.get_meta(&"survey_positions")
 	assert(survey_positions.size()==world.POIS.size())
 	for i in survey_positions.size():
