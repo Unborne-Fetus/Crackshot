@@ -19,6 +19,8 @@ func _verify() -> void:
 	gun.set_physics_process(false)
 	var skin: Node3D = actor.first_person_rig()
 	var problems := 0
+	var rigid_contacts := 0
+	var fallback_contacts := 0
 	for crouched: bool in [false,true]:
 		actor.is_crouched = crouched
 		actor._head.position.y = 1.11 if crouched else 1.56
@@ -41,13 +43,31 @@ func _verify() -> void:
 					if pitch<=-75.0 and (inverse*wrist).z>-.175:
 						printerr("Wrist inside vest at slot %d, pitch %s, crouching %s: %s"%[slot,pitch,crouched,inverse*wrist])
 						problems += 1
-					var ring: Transform3D = skin._skeleton.get_bone_global_pose(skin._arms[j][-1])
-					if skin.to_global(ring.origin).distance_to(wrist)>.004:
-						printerr("Sleeve separated from wrist")
+					# The imported rigid forearm supersedes the folded fallback rings.
+					# Its local Y=1 is the actual distal wrist contact.
+					var contact: Vector3
+					var rigid: bool = skin._marshal_arms.size()==4 and is_instance_valid(skin._marshal_arms[j*2]) and is_instance_valid(skin._marshal_arms[j*2+1])
+					if rigid:
+						var upper: MeshInstance3D = skin._marshal_arms[j*2]
+						var lower: MeshInstance3D = skin._marshal_arms[j*2+1]
+						if not upper.is_visible_in_tree() or not lower.is_visible_in_tree() or upper.to_global(Vector3.UP).distance_to(lower.global_position)>.004:
+							printerr("Visible armor sleeve has a disconnected elbow")
+							problems+=1
+						contact=lower.to_global(Vector3.UP)
+						rigid_contacts+=1
+					else:
+						var ring: Transform3D = skin._skeleton.get_bone_global_pose(skin._arms[j][-1])
+						contact=skin.to_global(ring.origin)
+						fallback_contacts+=1
+					if contact.distance_to(wrist)>.004:
+						printerr("Visible sleeve separated from wrist: ",contact.distance_to(wrist))
 						problems += 1
 				if pitch==0.0 and not gun._suit_last_offset.is_zero_approx():
 					printerr("Ordinary aim was shifted")
 					problems += 1
+	if rigid_contacts+fallback_contacts==0:
+		problems+=1
+		printerr("No visible sleeve contacts exercised")
 	if problems==0:
-		print("CRACKSHOT LOOKDOWN PASS: exact report position; all weapons at -86/-75/0°, standing and crouching; same skinned wrist endpoints")
+		print("CRACKSHOT LOOKDOWN PASS: original angles and stance coverage; %d imported and %d fallback wrist contacts"%[rigid_contacts,fallback_contacts])
 	quit(1 if problems else 0)

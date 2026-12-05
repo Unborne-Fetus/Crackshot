@@ -498,7 +498,14 @@ func _build_basin_sites(side_m: float,elevations: PackedFloat32Array,low: float,
 			continue
 		var cube := BoxMesh.new()
 		cube.size=Vector3.ONE
-		cube.material=_paint(colors[i],.73)
+		var marker_finish := _paint(colors[i],.73)
+		# The two waypoint colors must stay distinguishable in the shaded hall.
+		# No lights, shadows or extra draw calls are added.
+		if i>=5:
+			marker_finish.emission_enabled=true
+			marker_finish.emission=colors[i]
+			marker_finish.emission_energy_multiplier=.45
+		cube.material=marker_finish
 		var mm := MultiMesh.new()
 		mm.transform_format=MultiMesh.TRANSFORM_3D
 		mm.mesh=cube

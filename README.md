@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 210 (v0.210.0)
+
+- Correct the old lookdown suit regression to test the visible imported forearm endpoints instead of deliberately folded fallback bones. Keep the original 4 mm wrist tolerance, angles and stance coverage, and add an elbow continuity check. No gameplay or camera changes.
+- Add low emissive pigment to red/blue miniature relay pillars for legibility in Museum lighting, with exact position, height and color regression coverage. Preserve the shared geometry batches and read-only state. Runtime pending.
+
 ## Field Test 209 (v0.209.0)
 
 - Mark living commanders with gold diamonds on the Atlas and minimap. Outpost pins point to the command lift, and locked tower pins point to the ladder approach.

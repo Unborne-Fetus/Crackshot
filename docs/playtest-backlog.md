@@ -310,3 +310,8 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 - v204 `968f7e91d8832fc7ff5e2c735f3daf5c`: tall red locked/blue unlocked relay pillars at actual tower coordinates, shared legend, two bounded batches and read-only state. Added regression coverage for both states.
 - v204 `6cf49c60def2ec3ba9c7f27aab9956d0`, `a85453befea56815211b066fada33fa0`, `4b1b593e769dafdfc7e8be6ea6d007b6`: add green river valleys, red canyons/plateaus, ringed rocky continents and water plus optics-resolved ice/rock flecks. Shader-only appearance, not physical debris simulation. CI pending.
 - Web v204 failed suit_lookdown_clearance wrist alignment after passing Museum headroom. Not changed here. Radio easter egg `806bdb6b0f6994981ea751a1fced6d5f` remains open.
+
+### Field Test 210 — visible sleeve contact regression and relay marker legibility
+
+- Web v204 failed suit_lookdown_clearance because the imported rigid arm renderer intentionally folds the unused skin bones. The visible lower mesh's distal contact is local Y=1 by `marshal_contact_parts.gd`. Check that actual contact against the wrist with the original .004 m tolerance, additionally check the upper/lower elbow seam, and retain fallback checks and original stance/angle coverage. No gameplay changes. Godot verification pending.
+- v204 `968f7e91d8832fc7ff5e2c735f3daf5c`: follow-up on v208 miniature relays; add modest color emission without new lights or draw calls, and verify actual position, height and color on each pillar. No campaign writes. Preserve concurrent v209 changes.

@@ -64,6 +64,21 @@ func _run() -> void:
 	assert(sites.get_meta(&"open_relays")==[relay_rows[0].id])
 	assert(sites.get_node("OpenRelays").multimesh.instance_count==1)
 	assert(sites.get_node("LockedRelays").multimesh.instance_count==relay_rows.size()-1)
+	for group: int in [5,6]:
+		var batch := sites.get_node("LockedRelays" if group==5 else "OpenRelays") as MultiMeshInstance3D
+		var ids: Array = sites.get_meta(&"locked_relays" if group==5 else &"open_relays")
+		var marker_finish := batch.multimesh.mesh.material as StandardMaterial3D
+		assert(marker_finish.emission_enabled and marker_finish.emission==Room.MAP_SITE_COLORS[group],"waypoint state remains legible in hall lighting")
+		for i in ids.size():
+			var record: Dictionary = {}
+			for row: Dictionary in relay_rows:
+				if row.id==ids[i]:
+					record=row
+					break
+			assert(not record.is_empty())
+			var transform := batch.multimesh.get_instance_transform(i)
+			var expected := (room._map_uv(record.map,world.SIDE_METERS).clamp(Vector2.ZERO,Vector2.ONE)-Vector2(.5,.5))*Room.MODEL_SPAN
+			assert(Vector2(transform.origin.x,transform.origin.z).distance_to(expected)<.0001 and transform.basis.y.length()>.1,"pillar is tall and uses surveyed waypoint position")
 	game.waypoint_towers.set_unlocked(original_relays)
 	assert(sites.get_meta(&"completed_outposts")==[completed_site])
 	assert(sites.get_node("CompletedOutposts").multimesh.instance_count==3,"only the completed outpost receives one three-piece map icon")
