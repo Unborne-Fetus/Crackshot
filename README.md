@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 204 (v0.204.0)
+
+- Add two large Atrium wall mirrors, with the first positioned in the reported east window bay. Use a proximity-gated shared reflection viewport, mirrored eye, panel-matched frustum and recursion exclusion. Only the nearest eligible panel refreshes; the others retain a static finish. Existing graphics mirror toggle applies.
+- Correct Museum entrance sign orientation and add an interior return sign for hub visitors. Museums still load as separate interiors.
+- Add reflection selection, pose, frustum and Off-state checks. Visual and performance testing pending.
+
 ## Field Test 203 (v0.203.0)
 
 - Preserve the 6.3 m headroom requirement while correcting a floating-point boundary assertion; independently ray-test real ceiling clearance on both Museum levels. Web v199 passed fauna, 55-face material and 128-model gallery regressions before reaching this assertion.

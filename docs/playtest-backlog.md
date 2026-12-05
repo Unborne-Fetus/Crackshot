@@ -287,3 +287,8 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 
 - Web v199 passed the former fauna regression and full 128-model gallery test (5,329 terrain vertices, 4,047 route segments), then failed the headroom test. The geometry specifies 6.3 m both floors; binary subtraction 12.9−6.6 is slightly below 6.3. Use approximate equality to the same required dimension and add physical upward ray checks with 5 mm measurement tolerance. No geometry or movement changes.
 - v188 map model/completed marker reports `e9306ee2da14b0f1d3a5caaf5c6414b8` and `acdfcbb30857641d55589ab84488f347`: add five color-linked miniature legend captions on the near rim, using shared category colors and font fitting. Preserve concurrent v202 spray/portal changes. Runtime tests pending.
+
+### Field Test 204 — Atrium wall mirrors and Museum wayfinding
+
+- v182 `1400e72f` and v148 `66af529f`: original screenshots and coordinates inspected. First 4.8 x 2.4 m reflective panel positioned near the east window bay indicated by v182; second symmetric east-bay panel is an inferred location, not verified against v148. Shared viewport renders only the nearest eligible panel, with a mirrored-eye off-axis frustum and no recursive glass. Visual/geometry verification pending; mirror-material catalog request remains open.
+- v165 `d1c0aa02`: correct physical portal sign orientation and add a return marker inside each Museum for hub visits. Seamless connected rooms remain open.

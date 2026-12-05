@@ -1,5 +1,7 @@
 extends Node3D
 const SignFit := preload("res://scripts/physical_sign_fit.gd")
+const WallMirrors := preload("res://scripts/atrium_wall_mirrors.gd")
+var _wall_mirrors: Node3D
 ## Atrium furnishings in the former fixed seating band. Displays are read-only:
 ## campaign rewards remain the only source of truth and nothing here auto-equips.
 const Chamfer := preload("res://scripts/field_chamfer.gd")
@@ -84,6 +86,10 @@ func build(carbon: Material = null, cobalt: Material = null) -> void:
 	_build_survey_table()
 	_build_jukebox()
 	_build_museum_entrances()
+	_wall_mirrors=WallMirrors.new()
+	_wall_mirrors.name="AtriumWallMirrors"
+	add_child(_wall_mirrors)
+	_wall_mirrors.build()
 	_batch_static_furniture()
 
 func set_night_phase(amount: float) -> void:
@@ -125,6 +131,8 @@ func sync_rewards(rewards: Dictionary) -> void:
 		_slots[id].placeholder.visible = not unlocked
 
 func tick_display_mirror(delta: float,observer: Vector3,enabled: bool) -> void:
+	if is_instance_valid(_wall_mirrors):
+		_wall_mirrors.tick(delta,observer,enabled)
 	if is_instance_valid(_bike):
 		_bike.tick_parked_mirrors(delta,observer,enabled)
 
@@ -162,6 +170,7 @@ func _build_museum_entrances() -> void:
 			_part(portal,"AccessLight",Vector3(side*1.18,1.60,.15),Vector3(.045,2.45,.025),_charge_lens,.008)
 		_part(portal,"CentreSeam",Vector3(0,1.54,.06),Vector3(.028,2.88,.025),_accent,.006)
 		var sign := _label(portal,"MATERIAL MUSEUM" if i==0 else "MODEL MUSEUM",Vector3(0,2.73,.11),.012,Color("#e7f5f0"))
+		sign.rotation.y=0.0
 		SignFit.fit(sign,Vector2(2.35,.24))
 
 func _build_bunk() -> void:

@@ -2428,6 +2428,15 @@ func _enter_surface_workshop(models: bool=false, from_hub: bool=false) -> void:
 	else:
 		_surface_workshop = SURFACE_WORKSHOP.new()
 	add_child(_surface_workshop)
+	if from_hub:
+		var exit_sign := Label3D.new()
+		exit_sign.name="AtriumReturnSign"
+		exit_sign.text="RETURN TO ATRIUM / INTERACT"
+		exit_sign.font_size=48
+		exit_sign.pixel_size=.008
+		exit_sign.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+		_surface_workshop.add_child(exit_sign)
+		exit_sign.global_position=_surface_workshop.entry_position()+Vector3.UP*2.45
 	arsenal.workshop_observer = true
 	_workshop_optics_model = Binoculars.lowered_model()
 	player.camera.add_child(_workshop_optics_model)

@@ -63,6 +63,16 @@ func _run() -> void:
 		var door: Vector3 = rooms.MUSEUM_ENTRANCES[i]
 		check(rooms.museum_at(rooms.to_global(door+Vector3.BACK))==i,"museum entrance selects the correct destination")
 	check(rooms.museum_at(rooms.to_global(Vector3(0,9,0)))==-1,"no remote museum activation")
+	var wall_mirrors = rooms._wall_mirrors
+	check(wall_mirrors._panels.size()==2 and not is_instance_valid(wall_mirrors._view),"two panels share a lazy reflection target")
+	var panel: MeshInstance3D = wall_mirrors._panels[0]
+	var observer := panel.global_position+panel.global_basis.z*3.0
+	wall_mirrors.tick(.1,observer,true)
+	check(wall_mirrors._active==0 and is_instance_valid(wall_mirrors._camera),"nearest facing panel activates the shared reflection")
+	check(wall_mirrors._camera.global_position.is_equal_approx(panel.global_position-panel.global_basis.z*3.0),"reflection eye is mirrored across the panel")
+	check(not wall_mirrors._camera.get_cull_mask_value(20) and wall_mirrors._camera.projection==Camera3D.PROJECTION_FRUSTUM,"capture excludes recursive glass and uses a matching frustum")
+	wall_mirrors.tick(.1,observer,false)
+	check(wall_mirrors._active==-1 and wall_mirrors._view.render_target_update_mode==SubViewport.UPDATE_DISABLED,"mirror setting Off releases capture work")
 	var display_white: Color = rooms._display_light.emission
 	base.set_atrium_night(1.0)
 	check(rooms._pod_glass.albedo_color.is_equal_approx(Color("#ffc08195")) and rooms._charge_lens.emission.is_equal_approx(Color("#ffad62")),
