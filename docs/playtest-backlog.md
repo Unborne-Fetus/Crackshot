@@ -447,3 +447,8 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 
 - Fix v242's material classification conflict: replace the proposed emberglass floor relief with snowy rock, retaining emberglass and lava in their dedicated emissive batches. Preserve nine new mineral relief faces (79 total), actual atlas grain, and all geometry checks; add explicit emissive exclusion assertions. Runtime validation pending.
 - v241 release published. v242 failed three geometry assertions because the room intentionally renders emberglass in its hot batch rather than the ordinary masonry mesh. Keep original emission; the other eight added faces passed their individual checks. Do not claim v242 passed.
+
+### Field Test 244 — cobble finish consistency
+
+- Follow-up to `32101948d766328ecf9f918483b0a3c1`: archived marked image shows mismatched stone pattern on mossed floor/wall. Match dry and mossed cobble floors and walls using the same seeded beveled stone construction and near-equal stone scale. Mossed stone faces vary between natural rock and olive moss, with greener recessed joints; keep printed joint patterns out of the geometric faces. Two additional relief faces (81 total); preserve the existing geometry ceiling and contact bodies. Runtime and visual confirmation pending.
+- v243 Material Museum regression passed with all 79 relief faces. Windows publication still pending at preparation.

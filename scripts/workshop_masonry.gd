@@ -74,7 +74,7 @@ static func has_floor(key: StringName) -> bool:
 	return BRICKS.has(key) or COBBLES.has(key) or TILES.has(key) or TIMBER.has(key) or RUBBER.has(key) or PANELS.has(key)
 
 static func has_wall(key: StringName) -> bool:
-	return BRICKS.has(key) or TILES.has(key) or ROOFING.has(key) or key in [&"painted_wood",&"oiled_wood",&"knotty_timber",&"charred_wood",&"streaked_slabs",&"chipped_enamel",&"wet_wood",&"orchid_vein_slate",&"rose_ash_terrazite",&"galvanized",&"milled_steel",&"meridian_steel",&"concrete",&"aluminum",&"meridian_enamel",&"meridian_oxide",&"layered_rock",&"veined_stone",&"verdigris_copper",&"patinated_bronze",&"hammered_nickel",&"fractured_rock",&"cracked_iron_clay",&"sheared_sandstone",&"shale_gravel"]
+	return BRICKS.has(key) or COBBLES.has(key) or TILES.has(key) or ROOFING.has(key) or key in [&"painted_wood",&"oiled_wood",&"knotty_timber",&"charred_wood",&"streaked_slabs",&"chipped_enamel",&"wet_wood",&"orchid_vein_slate",&"rose_ash_terrazite",&"galvanized",&"milled_steel",&"meridian_steel",&"concrete",&"aluminum",&"meridian_enamel",&"meridian_oxide",&"layered_rock",&"veined_stone",&"verdigris_copper",&"patinated_bronze",&"hammered_nickel",&"fractured_rock",&"cracked_iron_clay",&"sheared_sandstone",&"shale_gravel"]
 
 static func grain_id(key: StringName) -> int:
 	return CATALOG.id(key) if key in AUTHORED_GRAIN else CATALOG.id(&"concrete")
@@ -89,14 +89,14 @@ static func build(floors: Array[Dictionary], walls: Array[Dictionary], pad_size:
 		var plane := Transform3D(Basis(Vector3.RIGHT,Vector3.FORWARD,Vector3.UP),
 			at+Vector3.UP*pad_size.y*.5)
 		var span := Vector2(pad_size.x,pad_size.z)
-		var bed := Color("#625c52") if item.key==&"cobble_dry" else Color("#57654b")
+		var bed := _cobble_bed(item.key)
 		if BRICKS.has(item.key):
 			# The floor uses the same physical brick dimensions and finish
 			# as the climb board, in alternating, staggered running courses.
 			_bricks(out,plane,span,item.key,FLOOR_DEPTH,true)
 			bed = Color("#766d5f")
 		elif COBBLES.has(item.key):
-			_cobbles(out,plane,span,item.key)
+			_cobbles(out,plane,span,item.key,FLOOR_DEPTH)
 		else:
 			bed = _panel_finish(out,plane,span,item.key,FLOOR_DEPTH)
 		out.set_uv(Vector2(float(CATALOG.id(&"concrete")+1),0.0))
@@ -109,6 +109,9 @@ static func build(floors: Array[Dictionary], walls: Array[Dictionary], pad_size:
 		var bed := Color("#766d5f")
 		if BRICKS.has(item.key):
 			_bricks(out,plane,span,item.key,WALL_DEPTH)
+		elif COBBLES.has(item.key):
+			_cobbles(out,plane,span,item.key,WALL_DEPTH)
+			bed = _cobble_bed(item.key)
 		else:
 			bed = _panel_finish(out,plane,span,item.key,WALL_DEPTH)
 		out.set_uv(Vector2(float(CATALOG.id(&"concrete")+1),0.0))
@@ -161,8 +164,13 @@ static func _bricks(out: SurfaceTool, plane: Transform3D, size: Vector2, key: St
 			var paint := base.lightened(light) if light>0. else base.darkened(-light)
 			_piece(out,plane,_rectangle(lower,upper),.075,random.randf_range(-.009 if ground else -.011,-.001),paint,joint_depth)
 
-static func _cobbles(out: SurfaceTool, plane: Transform3D, size: Vector2, key: StringName) -> void:
-	var count := Vector2i(10,13)
+static func _cobble_bed(key: StringName) -> Color:
+	return Color("#625c52") if key==&"cobble_dry" else Color("#48573c")
+
+static func _cobbles(out: SurfaceTool, plane: Transform3D, size: Vector2, key: StringName, depth: float) -> void:
+	# Identical approximate stone scale and seeded stone palette on both
+	# surfaces, with geometry adapted to each specimen's dimensions.
+	var count := Vector2i(10,roundi(size.y/.315))
 	var unit := size/Vector2(count)
 	var half := size*.5
 	var random := RandomNumberGenerator.new()
@@ -184,10 +192,13 @@ static func _cobbles(out: SurfaceTool, plane: Transform3D, size: Vector2, key: S
 				if peer!=i:
 					var vector := points[peer]-center
 					shape = _clip(shape,center,vector.normalized(),vector.length()*.5-.005)
-		var shade: Color = COBBLES[key]
+		var shade: Color = COBBLES[&"cobble_dry"]
 		var tone := random.randf_range(-.19,.17)
 		shade = shade.lightened(tone) if tone>0. else shade.darkened(-tone)
-		_piece(out,plane,shape,.14,random.randf_range(-.012,-.001),shade,FLOOR_DEPTH)
+		var moss := random.randf()
+		if key==&"cobble_mossed":
+			shade = shade.lerp(Color("#667653"),smoothstep(.12,.88,moss)*.72)
+		_piece(out,plane,shape,.14,random.randf_range(-.012,-.001),shade,depth)
 
 # Closed beveled cells, never raised above the established contact plane.
 # Materials share a single draw call but carry different roughness and grain.

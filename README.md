@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 244 (v0.244.0)
+
+- Match dry and mossed cobble floors and walls using the same seeded beveled stone construction and near-equal stone scale. Mossed stone faces vary between natural rock and olive moss, with greener recessed joints; keep printed joint patterns out of the geometric faces. Two additional relief faces (81 total); preserve the existing geometry ceiling and contact bodies. Runtime and visual confirmation pending.
+
 ## Field Test 243 (v0.243.0)
 
 - Fix v242's material classification conflict: replace the proposed emberglass floor relief with snowy rock, retaining emberglass and lava in their dedicated emissive batches. Preserve nine new mineral relief faces (79 total), actual atlas grain, and all geometry checks; add explicit emissive exclusion assertions. Runtime validation pending.
