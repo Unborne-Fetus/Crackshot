@@ -16,7 +16,7 @@ func build(room: Node3D, steel: Material, shell: Material, border: Material) -> 
 	room._box(STATION+Vector3.UP*.43,Vector3(2.75,.86,2.75),steel,"SpecimenStagingTable",true)
 	room._box(STATION+Vector3.UP*.865,Vector3(2.72,.03,2.72),shell,"SpecimenStageInset")
 	room._box(STATION+Vector3(0,.71,-1.38),Vector3(2.60,.042,.034),border,"SpecimenStageStripe")
-	var plaque: Label3D = room._cloth_label("MODEL STAGING / V TO SET DOWN",STATION+Vector3(0,1.11,-1.38),
+	var plaque: Label3D = room._cloth_label("MODEL STAGING / V TO PICK UP OR SET DOWN",STATION+Vector3(0,1.11,-1.38),
 		Color("#9fdfeb"),.006,12.0)
 	plaque.rotation.y = PI
 
@@ -68,7 +68,7 @@ func hint(room: Node3D, feet: Vector3, eye: Transform3D) -> String:
 			return "V: RETURN TO PLINTH"
 		return "CARRYING MODEL · STAGING TABLE IN CENTRAL HALL"
 	var id := _faced_case(room,feet,eye)
-	return "V: PICK UP MODEL" if id>=0 and _eligible(room,id) and room._payloads.has(id) else ""
+	return "V: PICK UP MODEL" if id>=0 and _eligible(room,id) else ""
 
 func toggle(room: Node3D,feet: Vector3,eye: Transform3D) -> void:
 	if is_instance_valid(_node):
@@ -83,8 +83,26 @@ func toggle(room: Node3D,feet: Vector3,eye: Transform3D) -> void:
 			restore(room)
 		return
 	var id := _faced_case(room,feet,eye)
-	if id<0 or not _eligible(room,id) or not room._payloads.has(id):
+	if id<0 or not _eligible(room,id):
 		return
+	if not room._payloads.has(id):
+		# The looked-at eligible model is allowed to load even if the normal
+		# proximity streamer has not reached its slot yet.
+		if room._payloads.size()>=room.MAX_VISIBLE:
+			var farthest := -1
+			var farthest_distance := -1.0
+			for loaded: int in room._payloads.keys():
+				var distance: float = room.to_global(room._positions[loaded]).distance_squared_to(feet)
+				if distance>farthest_distance:
+					farthest_distance = distance
+					farthest = loaded
+			if farthest>=0:
+				var evicted: Node3D = room._payloads[farthest]
+				evicted.get_parent().remove_child(evicted)
+				evicted.queue_free()
+				room._payloads.erase(farthest)
+				room._static_specimens[farthest].show()
+		room._build_specimen(id)
 	_node = room._payloads[id] as Node3D
 	specimen = id
 	_node.reparent(room,false)
