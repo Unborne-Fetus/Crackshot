@@ -8,6 +8,7 @@ const RoadRoute = preload("res://scripts/atlas_route.gd")
 const MAP_SIZE := 96
 const MAP_SAMPLE_BUDGET_US := 2600
 const INK := Color("#ece9fd")
+const BOSS_INK := Color("#ffc45c")
 const AQUA := Color("#8ef4de")
 const GRID := Color("#cfbddf37")
 const AMBER := Color("#ffd575")
@@ -65,11 +66,13 @@ func set_waypoints(points: Array) -> void:
 			continue
 		var id := StringName(raw.get("id",&""))
 		var position_on_map: Vector2 = raw["map"]
+		var command_map: Variant = raw.get("command_map")
+		var summon: bool = command_map is Vector2 and command_map.is_finite() and not raw.get("unlocked",false)
 		if id==&"" or not position_on_map.is_finite():
 			continue
 		if id==selected_id:
 			_keyboard_selection = _waypoints.size()
-		_waypoints.append({"id":id,"map":position_on_map,"title":str(raw.get("title",id)),"unlocked":bool(raw.get("unlocked",false))})
+		_waypoints.append({"id":id,"map":position_on_map,"title":str(raw.get("title",id)),"unlocked":bool(raw.get("unlocked",false)),"boss":summon,"pin_map":command_map if summon else position_on_map})
 	queue_redraw()
 
 
@@ -170,12 +173,15 @@ func _pin_at(pointer: Vector2,waypoint := -1,site := -1) -> void:
 	var title := ""
 	var waypoint_id := &""
 	if waypoint>=0:
-		destination = _waypoints[waypoint]["map"]
+		destination = _waypoints[waypoint]["pin_map"]
 		title = _waypoints[waypoint]["title"]
 		waypoint_id = _waypoints[waypoint]["id"]
 	elif site>=0:
 		destination = World.POIS[site][1]
 		title = str(World.POIS[site][0]).capitalize()
+		if _site_has_boss(site):
+			destination = World.command_lift_map(site)
+			title += " / Boss Lift"
 	var clear_radius := 1.0 if not title.is_empty() else World.SIDE_METERS/map.size.x*8.0*_ui_scale()
 	if navigation_pin.distance_to(destination)<clear_radius:
 		_clear_pin()
@@ -214,7 +220,7 @@ func restore_pin(record: Variant) -> void:
 	if (waypoint is StringName or waypoint is String) and not str(waypoint).is_empty():
 		for point: Dictionary in _waypoints:
 			if point.id==waypoint:
-				navigation_pin = point.map
+				navigation_pin = point.pin_map
 				navigation_pin_title = point.title
 				_pinned_waypoint = point.id
 				return
@@ -223,10 +229,14 @@ func restore_pin(record: Variant) -> void:
 		var location: Array = World.POIS[site]
 		# If a future release moves/reorders a site, keep the saved ground
 		# position rather than silently pointing to some different place.
-		if at.distance_to(location[1])<1.0:
-			navigation_pin = location[1]
-			navigation_pin_title = str(location[0]).capitalize()
+		var matched_lift: bool = site in World.FORT_IDS and at.distance_to(World.command_lift_map(site))<1.0
+		if at.distance_to(location[1])<1.0 or matched_lift:
+			navigation_pin = World.command_lift_map(site) if _site_has_boss(site) else location[1]
+			navigation_pin_title = str(location[0]).capitalize()+(" / Boss Lift" if _site_has_boss(site) else "")
 			_pinned_site = site
+
+func _site_has_boss(site: int) -> bool:
+	return site in World.FORT_IDS and is_instance_valid(terrain) and terrain.commander_pending(site)
 
 
 func _pointer_action(pointer: Vector2, pin_only: bool) -> void:
@@ -253,12 +263,15 @@ func navigation_hint(world_position: Vector3,forward: Vector3,show_pin_label := 
 		if road.length_squared()>1.0:
 			offset = road
 			prefix = "ROAD  /  "
+	return prefix+relative_direction(offset,forward,distance)
+
+static func relative_direction(offset: Vector2,forward: Vector3,distance: float) -> String:
 	var heading := Vector2(forward.x,-forward.z).normalized()
 	var bearing := atan2(-heading.cross(offset),heading.dot(offset))
 	var sector := posmod(roundi(bearing/(PI/4.0)),8)
 	const DIRECTIONS := ["AHEAD","AHEAD RIGHT","RIGHT","BEHIND RIGHT","BEHIND","BEHIND LEFT","LEFT","AHEAD LEFT"]
 	var extent := "%.0f FT" % (distance*3.28084) if distance<161.0 else "%.2f MI" % (distance/1609.344)
-	return prefix+"%s  /  %s" % [DIRECTIONS[sector],extent]
+	return "%s  /  %s" % [DIRECTIONS[sector],extent]
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -595,6 +608,11 @@ func _draw() -> void:
 			draw_arc(center,7.0*ui,0,TAU,24,AQUA,1.5*ui,true)
 			draw_line(center+Vector2(-3,0)*ui,center+Vector2(3,0)*ui,AQUA,1.5*ui,true)
 			draw_line(center+Vector2(0,-3)*ui,center+Vector2(0,3)*ui,AQUA,1.5*ui,true)
+		elif _site_has_boss(index):
+			var pennant := PackedVector2Array([center+Vector2(0,-8)*ui,center+Vector2(8,0)*ui,
+				center+Vector2(0,8)*ui,center+Vector2(-8,0)*ui])
+			draw_colored_polygon(pennant,BOSS_INK)
+			draw_circle(center,2.4*ui,Color("#142129"),true,-1,true)
 		elif terrain.is_secured(index):
 			draw_circle(center,4.0*ui,Color("#b1facc"),true,-1,true)
 		elif is_village:
@@ -637,7 +655,7 @@ func _draw() -> void:
 	if has_legend:
 		var legend := Vector2(map.end.x - 212.0, bottom)
 		draw_string(font, legend, "●  Settlement", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, AQUA)
-		draw_string(font, legend + Vector2(81,0), "◆  Fortress", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, AMBER)
+		draw_string(font, legend + Vector2(81,0), "◆  Boss", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, BOSS_INK)
 		draw_string(font, legend + Vector2(146,0), "▲  Anomaly", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ANOMALY)
 	draw_string(font,map.position+Vector2(side-23.0*ui,26.0*ui),"N",HORIZONTAL_ALIGNMENT_LEFT,-1,near_size,INK)
 	var one_mile := side * 1609.344 / World.SIDE_METERS
@@ -685,7 +703,7 @@ func _draw_waypoints(map: Rect2,font: Font,target: Vector2i) -> void:
 	for index in _waypoints.size():
 		var point: Dictionary = _waypoints[index]
 		var center := _waypoint_screen(point,map)
-		var edge := TOWER_ONLINE if point["unlocked"] else TOWER_LOCKED
+		var edge := TOWER_ONLINE if point["unlocked"] else (BOSS_INK if point.get("boss",false) else TOWER_LOCKED)
 		var active := index==hover
 		draw_set_transform(center,0.0,Vector2.ONE*ui)
 		center = Vector2.ZERO
@@ -696,6 +714,9 @@ func _draw_waypoints(map: Rect2,font: Font,target: Vector2i) -> void:
 			draw_polyline(PackedVector2Array([center+Vector2(-3.5,4),center+Vector2(0,-3.7),center+Vector2(3.5,4)]),edge,1.35,true)
 			draw_line(center+Vector2(-2,1.5),center+Vector2(2,1.5),edge,1.1,true)
 			draw_circle(center+Vector2(0,-4.7),1.15,edge,true,-1,true)
+		elif point.get("boss",false):
+			# The diamond is this tower's living commander, not fast travel.
+			draw_colored_polygon(PackedVector2Array([Vector2(0,-5),Vector2(5,0),Vector2(0,5),Vector2(-5,0)]),BOSS_INK)
 		else:
 			# A padlock makes state legible without depending on color.
 			draw_arc(center+Vector2(0,-0.8),2.6,PI,TAU,12,edge,1.05,true)
@@ -704,13 +725,14 @@ func _draw_waypoints(map: Rect2,font: Font,target: Vector2i) -> void:
 	if hover>=0 and hover<_waypoints.size():
 		var chosen: Dictionary = _waypoints[hover]
 		var ink := TOWER_ONLINE if chosen["unlocked"] else TOWER_LOCKED
-		var legend := "SELECT TO FAST TRAVEL" if chosen["unlocked"] else "DEFEAT COMMANDER · SELECT TO PIN"
+		var legend := "SELECT TO FAST TRAVEL" if chosen["unlocked"] else ("CLIMB TO THE SUMMIT BOSS · SELECT TO PIN" if chosen.get("boss",false) else "DEFEAT COMMANDER · SELECT TO PIN")
 		_draw_target_card(map,font,str(chosen["title"]),legend,ink)
 	elif target.y>=0:
 		var site: Array = World.POIS[target.y]
 		var kind := "FORTRESS" if target.y in World.FORT_IDS else ("SETTLEMENT" if site[2]=="village" else str(site[2]).to_upper())
-		var pinned := navigation_pin.distance_to(site[1])<1.0
-		var help := (("ROAD ROUTE" if not _route_preview.is_empty() else "PINNED")+" · SELECT AGAIN TO CLEAR") if pinned else kind+" · SELECT TO PIN"
+		var lift: bool = _site_has_boss(target.y)
+		var pinned := navigation_pin.distance_to(World.command_lift_map(target.y) if lift else site[1])<1.0
+		var help := (("ROAD ROUTE" if not _route_preview.is_empty() else "PINNED")+" · SELECT AGAIN TO CLEAR") if pinned else ("BOSS ARENA · SELECT TO PIN COMMAND LIFT" if lift else kind+" · SELECT TO PIN")
 		_draw_target_card(map,font,str(site[0]),help,PIN if pinned else INK)
 	elif not navigation_pin_title.is_empty():
 		_draw_target_card(map,font,navigation_pin_title,

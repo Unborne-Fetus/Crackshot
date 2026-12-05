@@ -215,10 +215,15 @@ func _draw() -> void:
 	if guide.size()>=2:
 		draw_multiline(guide,Color("#422c4c"),5.0,true)
 		draw_multiline(guide,PIN,2.6,true)
-	for site: Array in World.POIS:
-		var offset := map_offset(site[1],at,radius)
+	for site_index in World.POIS.size():
+		var site: Array = World.POIS[site_index]
+		var has_boss: bool = terrain.commander_pending(site_index)
+		var offset := map_offset(World.command_lift_map(site_index) if has_boss else site[1],at,radius)
 		if offset.length_squared()<pow(radius-6.0,2.0):
 			var marker := center+offset
+			if has_boss:
+				_draw_boss_diamond(marker)
+				continue
 			match String(site[2]):
 				"anomaly":
 					draw_colored_polygon(PackedVector2Array([marker+Vector2.UP*4.,marker+Vector2.RIGHT*3.,marker+Vector2.DOWN*4.,marker+Vector2.LEFT*3.]),ANOMALY)
@@ -230,7 +235,10 @@ func _draw() -> void:
 		var offset := map_offset(waypoint.map,at,radius)
 		if offset.length_squared()<pow(radius-6.0,2.0):
 			var ink := AQUA if waypoint.unlocked else Color("#d5c6aa")
-			draw_arc(center+offset,4.0,0,TAU,16,ink,1.2,true)
+			if waypoint.get("boss",false):
+				_draw_boss_diamond(center+offset)
+			else:
+				draw_arc(center+offset,4.0,0,TAU,16,ink,1.2,true)
 	if atlas.navigation_pin.is_finite():
 		var offset := map_offset(atlas.navigation_pin,at,radius)
 		var pin_at := center+offset.limit_length(radius-7.0)
@@ -260,3 +268,9 @@ func _draw() -> void:
 	for end: float in [0.0,width]:
 		draw_line(bar+Vector2(end,-2.),bar+Vector2(end,2.),INK,1.0,true)
 	draw_string(ThemeDB.fallback_font,bar+Vector2(0,-4),"100 m",HORIZONTAL_ALIGNMENT_LEFT,-1,9,INK)
+
+
+func _draw_boss_diamond(at: Vector2) -> void:
+	draw_circle(at,6,Color("#142129"),true,-1,true)
+	draw_colored_polygon(PackedVector2Array([at+Vector2.UP*5,at+Vector2.RIGHT*4,at+Vector2.DOWN*5,at+Vector2.LEFT*4]),Color("#ffc45c"))
+	draw_circle(at,1.45,Color("#142129"),true,-1,true)

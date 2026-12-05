@@ -3501,10 +3501,31 @@ func _landmark(holder: Node3D,cell_origin: Vector2,index: int) -> void:
 		_block(place,Vector3(0.58,0.18,0.43),at+Vector3(0.9,1.10,30),_lamp,false)
 		_sign(place,at+Vector3(0.9,1.65,30),"COMMAND DISPATCH RELAY",Color("#c6f1eb"))
 		var lift_at := Vector3(COMMAND_LIFT_OFFSET.x,0,-COMMAND_LIFT_OFFSET.y)
-		lift_at.y = _rendered_height(pos+COMMAND_LIFT_OFFSET)-center.y
-		_block(place,Vector3(2.65,.10,1.8),lift_at+Vector3(0,.03,-.12),_trim,false)
-		_block(place,Vector3(.45,1.55,.45),lift_at+Vector3(0,.78,-.83),_stone,false)
-		_sign(place,lift_at+Vector3(0,1.85,-.63),"COMMAND LIFT",Color("#ffbd7a"))
+		lift_at.y = _rendered_height(command_lift_map(index))-center.y
+		var lift_marker := Node3D.new()
+		lift_marker.name = "BossLiftMarker_%d"%index
+		lift_marker.position = lift_at
+		place.add_child(lift_marker)
+		lift_marker.visible = commander_pending(index)
+		var amber := _mat(Color("#ffc45c"),.45)
+		amber.emission_enabled = true
+		amber.emission = Color("#ffb350")
+		amber.emission_energy_multiplier = 1.7
+		_block(lift_marker,Vector3(3.6,.105,3.4),Vector3(0,.04,0),_trim,false)
+		for side: float in [-1.0,1.0]:
+			_block(lift_marker,Vector3(.27,5.8,.25),Vector3(side*1.97,2.88,-.87),amber,false)
+			_block(lift_marker,Vector3(.14,.045,3.0),Vector3(side*1.65,.10,0),amber,false)
+		_block(lift_marker,Vector3(4.16,.17,.28),Vector3(0,5.8,-.87),amber,false)
+		var banner := Label3D.new()
+		banner.text = "◆  BOSS ARENA\nCOMMAND LIFT"
+		banner.position = Vector3(0,7.55,-.87)
+		banner.pixel_size = .046
+		banner.font_size = 64
+		banner.outline_size = 12
+		banner.modulate = Color("#ffdb8a")
+		banner.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		lift_marker.add_child(banner)
+
 	else:
 		FrontierOutposts.new().build(place,index,String(poi[0]),String(poi[2]),BIOME_GLOW[biome_at(pos)],
 			func(offset: Vector2) -> float: return height_at(pos+Vector2(offset.x,-offset.y))-center.y,
@@ -3690,16 +3711,33 @@ func _populate_encounters(key: Vector2i) -> void:
 func command_arena_active() -> bool:
 	return is_instance_valid(_command_arena)
 
-func command_lift_position(site: int) -> Vector3:
+func commander_pending(site: int) -> bool:
+	return site in FORT_IDS and not _defeated.has("%d:0"%[COMMANDER_ID+site])
+
+static func command_lift_map(site: int) -> Vector2:
 	var midpoint: Vector2 = POIS[site][1]
-	var at := midpoint+COMMAND_LIFT_OFFSET
+	return midpoint+COMMAND_LIFT_OFFSET
+
+func command_lift_position(site: int) -> Vector3:
+	var at := command_lift_map(site)
 	return _world(at,_rendered_height(at))
+
+func nearest_command_guide(at: Vector3) -> Dictionary:
+	if command_arena_active():
+		return {}
+	var site := fort_index_at(_map(at))
+	if not commander_pending(site):
+		return {}
+	var lift := command_lift_position(site)
+	if absf(at.y-lift.y)>55.0:
+		return {}
+	return {"target":lift,"title":"BOSS ARENA / COMMAND LIFT","climb":false}
 
 func command_lift_site(at: Vector3) -> int:
 	if command_arena_active():
 		return -1
 	var site := fort_index_at(_map(at))
-	if site<0 or _defeated.has("%d:0"%[COMMANDER_ID+site]):
+	if not commander_pending(site):
 		return -1
 	var lift := command_lift_position(site)
 	return site if at.distance_squared_to(lift)<=COMMAND_LIFT_RADIUS*COMMAND_LIFT_RADIUS else -1
@@ -3842,7 +3880,13 @@ func _spawn_guard(holder: Node3D, id: int, index: int, pos: Vector2, cell_origin
 		_defeated[guard_id] = true
 		enemy_down.emit()
 		if commander:
-			var reward := FORT_IDS.find(id-COMMANDER_ID)
+			var site := id-COMMANDER_ID
+			var chunk: Node3D = chunks.get(_cell(POIS[site][1]))
+			if is_instance_valid(chunk):
+				var marker := chunk.find_child("BossLiftMarker_%d"%site,true,false) as Node3D
+				if is_instance_valid(marker):
+					marker.hide()
+			var reward := FORT_IDS.find(site)
 			if reward>=0:
 				commander_down.emit(REWARD_NAMES[reward],COMMANDER_REWARDS[reward])
 	)

@@ -103,6 +103,11 @@ func _run() -> void:
 		"no command arena access at the tower base")
 	var hub: StaticBody3D = towers._live[id]
 	var ladder := hub.get_node("RelayLadder") as Marker3D
+	var ground_guide: Dictionary = towers.nearest_command_guide(apron)
+	_check(ground_guide.get("climb",false) and (ground_guide.get("target",Vector3.INF) as Vector3).distance_to(apron)<.01
+		and float(ground_guide.get("height",0.0))>100.0,"ground guide explicitly sends players to the ladder")
+	var summit_guide: Dictionary = towers.nearest_command_guide(towers._challenge_point(rec))
+	_check(not summit_guide.get("climb",true) and summit_guide.get("title","").contains("SUMMIT LIFT"),"on the roof the guide switches to the exact lift")
 	_check(not hub.has_node("Ramp0") and hub.has_node("ServiceFloor_29") and hub.has_node("LadderRest_25"),
 		"30-storey summit, actual intermediate floor and physical rest bays replace ramps")
 	_check((hub.get_node("LadderRungs") as MultiMeshInstance3D).multimesh.instance_count>=240,
@@ -156,6 +161,6 @@ func _run() -> void:
 	towers.update_view(c+Vector3(1000,0,0),true)
 	await _ticks(5)
 	towers.update_view(apron,true)
-	_check(towers.command_lift_id(towers._challenge_point(rec))==&"" and towers.unlocked_ids()==[id],"loading unlock suppresses defeated boss in rebuilt tower")
+	_check(towers.command_lift_id(towers._challenge_point(rec))==&"" and towers.nearest_command_guide(apron).is_empty() and towers.unlocked_ids()==[id],"loading unlock suppresses defeated boss in rebuilt tower")
 	print("CRACKSHOT WAYPOINT TOWERS %s"%("PASS" if failures==0 else "FAIL"))
 	quit(0 if failures==0 else 1)

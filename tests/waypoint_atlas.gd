@@ -105,6 +105,13 @@ func _run() -> void:
 	expect(move_at(atlas,online_px) and click_at(atlas,MOUSE_BUTTON_RIGHT) and travels.size()==2 and atlas.navigation_pin.is_equal_approx(online.map),
 		"right click sets an online marker as a pin without fast travelling")
 	expect(not atlas.handle_atlas_input(key(KEY_M)) and not atlas.handle_atlas_input(key(KEY_ESCAPE)),"root owns toggle and Escape")
+	var tower_goal := Vector2(402,World.SIDE_METERS*.5+10.0)
+	locked["command_map"] = tower_goal
+	atlas.set_waypoints([online,locked])
+	atlas._pin_at(locked_px,1)
+	expect(atlas._waypoints[1].boss and atlas.navigation_pin.is_equal_approx(tower_goal),
+		"locked boss diamond pins the ladder apron, not a fictional ground boss")
+	atlas.restore_pin({"map":online.map,"waypoint":online.id})
 	atlas.size = Vector2(1550,720)
 	expect(atlas._waypoint_at(atlas._waypoint_screen(locked,atlas._map_rect()))==1,"marker hit regions track resized map")
 	var waypoint_pin := atlas.checkpoint_pin()

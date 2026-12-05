@@ -1970,6 +1970,29 @@ func _update_atlas() -> void:
 		hint = atlas.navigation_hint(player.global_position,forward,destination.is_empty())
 		if is_instance_valid(_atlas_beacon) and _atlas_beacon.beyond_clip(player.camera.global_position,player.camera.far):
 			destination += ("  /  " if not destination.is_empty() else "")+"DISTANT PIN"
+	if hud_clear and current_range==ARENA.RangeId.WORLD:
+		var guide: Dictionary = waypoint_towers.nearest_command_guide(player.global_position)
+		if guide.is_empty():
+			guide = arena.open_world.nearest_command_guide(player.global_position)
+		if not guide.is_empty():
+			var target: Vector3 = guide.target
+			var offset3: Vector3 = target-player.global_position
+			var horizontal := Vector2(offset3.x,-offset3.z)
+			# Preserve ordinary pins when they point elsewhere; the world sign
+			# is still visible and the Atlas can pin the exact boss entrance.
+			var target_map: Vector2 = arena.open_world._map(target)
+			if not show_pin or atlas.navigation_pin.distance_squared_to(target_map)<20.0*20.0:
+				var distance := horizontal.length()
+				var facing: Vector3 = -player.camera.global_basis.z
+				if player.motorcycle_active or Vector2(facing.x,facing.z).length_squared()<.01:
+					facing = -player.global_basis.z
+				destination = String(guide.title)
+				if bool(guide.climb):
+					hint = "CLIMB LADDER / %.0f FT UP"%(float(guide.height)*3.28084) if distance<12.0 or player.is_ladder_climbing else "LADDER  /  "+ATLAS.relative_direction(horizontal,facing,distance)
+				elif distance<=3.0 and (arena.open_world.command_lift_site(player.global_position)>=0 or waypoint_towers.command_lift_id(player.global_position)!=&""):
+					hint = ("USE" if touch_mode else "X")+"  /  ENTER BOSS ARENA"
+				else:
+					hint = ATLAS.relative_direction(horizontal,facing,distance)
 	if navigation_hint.text!=hint:
 		navigation_hint.text = hint
 	navigation_hint.visible = not hint.is_empty()

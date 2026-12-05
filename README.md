@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 209 (v0.209.0)
+
+- Mark living commanders with gold diamonds on the Atlas and minimap. Outpost pins point to the command lift, and locked tower pins point to the ladder approach.
+- Add tall, lit BOSS ARENA signs to outpost lifts. Nearby guidance shows the distance and direction to the entrance, tells players to climb at waypoint towers, and prompts X/Use at the outpost or summit lift. Markers clear after the relevant boss is defeated.
+
 ## Field Test 208 (v0.208.0)
 
 - Add tall red locked and blue unlocked waypoint pillars to the miniature map, based on actual waypoint coordinates and a read-only state snapshot. Add two legend entries and batched geometry.

@@ -147,6 +147,15 @@ func _test_player_uses_command_lift() -> void:
 	game.current_range = game.arena.zone_at(lift)
 	game.arena.set_ai_active(true)
 	game.hud.show()
+	game._update_atlas()
+	expect(game.navigation_hint.text.contains("ENTER BOSS ARENA"),"close Ghostlight HUD tells the player what to press")
+	var poi_center: Vector2 = WORLD.POIS[site][1]
+	game.atlas._pin_at(game.atlas._map_rect().get_center(),-1,site)
+	expect(game.atlas.navigation_pin.is_equal_approx(WORLD.command_lift_map(site)) and game.atlas.navigation_pin_title.ends_with("Boss Lift"),
+		"selecting the fortress points to the exact lift instead of the outpost center")
+	game.atlas.restore_pin({"map":poi_center,"site":site})
+	expect(game.atlas.navigation_pin.is_equal_approx(WORLD.command_lift_map(site)),"old fortress pins pick up the lift location")
+	game.atlas.restore_pin({})
 	var interact := InputEventKey.new()
 	interact.pressed = true
 	interact.physical_keycode = KEY_X

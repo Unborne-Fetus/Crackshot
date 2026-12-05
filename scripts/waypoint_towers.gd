@@ -73,7 +73,7 @@ func _register(index: int,floors: int,profile: int,infill: bool,placement_grid: 
 func records() -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
 	for row in _records:
-		result.append({"id":row.id,"title":row.title,"map":row.map,"floors":row.floors,"unlocked":_unlocked.has(row.id)})
+		result.append({"id":row.id,"title":row.title,"map":row.map,"floors":row.floors,"unlocked":_unlocked.has(row.id),"command_map":_world._map(_access_point(row))})
 	return result
 
 func get_title(id: StringName) -> String:
@@ -116,6 +116,27 @@ func _claim_commander(id: StringName) -> void:
 
 func _challenge_point(row: Dictionary) -> Vector3:
 	return _center(row)+Vector3(0,summit_height(row)+.09,5.35)
+
+func nearest_command_guide(at: Vector3) -> Dictionary:
+	if _world.command_arena_active():
+		return {}
+	var best := 86.0*86.0
+	var guide := {}
+	for id: StringName in _live:
+		if _unlocked.has(id):
+			continue
+		var row: Dictionary = _items[id]
+		var apron := _access_point(row)
+		var horizontal := Vector2(at.x-apron.x,at.z-apron.z)
+		var distance := horizontal.length_squared()
+		if distance>best:
+			continue
+		best = distance
+		var summit := _challenge_point(row)
+		var below := at.y<summit.y-2.0
+		guide = {"target":apron if below else summit,"title":"TOWER BOSS / SUMMIT LIFT",
+			"climb":below,"height":maxf(0.0,summit.y-at.y)}
+	return guide
 
 func command_lift_id(at: Vector3) -> StringName:
 	if _world.command_arena_active():
@@ -393,12 +414,12 @@ func _refresh_light(id: StringName) -> void:
 	var hub: StaticBody3D = _live[id]
 	var lit := _unlocked.has(id)
 	var challenge := hub.get_node("SummitChallenge") as Label3D
-	challenge.text = "RELAY ONLINE" if lit else "COMMAND LIFT / X"
+	challenge.text = "RELAY ONLINE" if lit else "◆  BOSS ARENA / COMMAND LIFT"
 	var tint := MINT if lit else AMBER
 	var top := hub.get_node("BeaconLens") as MeshInstance3D
 	top.mesh = _mesh(Vector3(2.46,.69,1.28),tint,1.65)
 	var plate := hub.get_node("ConsoleLamp") as MeshInstance3D
 	plate.mesh = _mesh(Vector3(1.31,.073,.43),tint,.8)
 	var sign := hub.get_node("RelaySign") as Label3D
-	sign.text = "%s  /  %02d FLOORS\n%s"%[get_title(id),_items[id].floors,"RELAY ONLINE" if lit else "LADDER: MOVE FORWARD TO CLIMB"]
+	sign.text = "%s  /  %02d FLOORS\n%s"%[get_title(id),_items[id].floors,"RELAY ONLINE" if lit else "BOSS AT SUMMIT: CLIMB LADDER"]
 	sign.modulate = Color("#b3fff2") if lit else Color("#ffce9c")
