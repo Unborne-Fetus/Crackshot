@@ -208,6 +208,10 @@ func build() -> void:
 			_distant.create_item(id)
 			_distant.set_item_name(id,row.id)
 			_distant.set_item_mesh(id,Gallery.Nature.display_mesh(row.variant))
+		if row.source==&"architecture" and not _distant.get_item_list().has(id):
+			_distant.create_item(id)
+			_distant.set_item_name(id,row.id)
+			_distant.set_item_mesh(id,Gallery.Architecture.display_mesh(row.variant))
 		if row.source==&"secondary_plant" and not _distant.get_item_list().has(id):
 			_distant.create_item(id)
 			_distant.set_item_name(id,row.id)

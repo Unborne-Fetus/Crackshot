@@ -6,7 +6,7 @@ const DisplayScale := preload("res://scripts/workshop_display_scale.gd")
 const Save = preload("res://scripts/campaign_save.gd")
 const Fauna = preload("res://scripts/basin_fauna_actor.gd")
 const FaunaSpecies = preload("res://scripts/basin_fauna_species.gd")
-const DISPLAY_TOTAL := 98
+const DISPLAY_TOTAL := 128
 const State := "user://qa_workshop_gallery.cfg"
 
 func _initialize() -> void:
@@ -143,6 +143,7 @@ func _run() -> void:
 
 	var triangles := 0
 	var minis := 0
+	var architecture_shapes := {}
 	for id in DISPLAY_TOTAL:
 		var item := room._static_specimens[id]
 		var authored: AABB = room._authored_bounds[id]
@@ -154,7 +155,11 @@ func _run() -> void:
 		var actual_envelope: Vector3 = item.mesh.get_meta(&"source_visual_size")
 		assert(item.mesh.get_aabb().size.distance_to(actual_envelope)<maxf(.10,actual_envelope.length()*.136),
 			"baked geometry preserves the practical distant silhouette: "+room._factory.catalog[id].id)
-		if room._factory.catalog[id].source in [&"nature",&"secondary_plant"]:
+		if room._factory.catalog[id].source==&"architecture":
+			var faces := item.mesh.get_faces()
+			assert(faces.size()>0 and faces.size()<=3600,"bounded architecture geometry")
+			architecture_shapes[hash(faces)]=true
+		elif room._factory.catalog[id].source in [&"nature",&"secondary_plant"]:
 			var face_budget := 3000 if room._factory.catalog[id].source==&"nature" else 6000
 			assert(item.mesh.get_faces().size()>0 and item.mesh.get_faces().size()<=face_budget)
 		elif room._factory.catalog[id].source==&"cloth" or (room._factory.catalog[id].source==&"remnant" and room._factory.catalog[id].variant>=3):
@@ -163,6 +168,7 @@ func _run() -> void:
 			triangles+=int(item.mesh.surface_get_array_index_len(0)/3.0)
 		if DisplayScale.ratio(authored)<1.0:
 			minis+=1
+	assert(architecture_shapes.size()==30,"all 30 architectural exhibits have distinct geometry")
 	assert(triangles>14000 and triangles<=63*520 and minis>=7,
 		"original distant meshes retain their budget; new formations have independently bounded geometry")
 	var arch_id := -1

@@ -74,3 +74,5 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 - Build follow-up: the 500-character local report regression passed on Web. The next failure was `MeshLibrary.has_item()` (nonexistent API), aborting the Model Workshop's initialization. Switched to membership in `get_item_list()` and added complete display metadata checks. Await both build results.
 
 - v147 central-ladder request: added a second, near-rotunda access shaft to the infrastructure mezzanine with guarded edges, retained the original far ladder, extended the upper corridor, and added climb/descent and deck continuity checks. Runtime confirmation pending.
+
+- v147: added a separate collection of thirty original architectural scale models (shelters, bridges, civic structures, transit and industrial landmarks). 52 infrastructure exhibits and 128 total gallery entries. Existing catalog IDs preserved; these are museum models only, not arbitrary placements in the campaign. Added geometry-budget/uniqueness checks and extended upper-floor inspections. Runtime verification pending.

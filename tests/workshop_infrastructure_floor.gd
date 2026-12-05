@@ -44,7 +44,7 @@ func _run() -> void:
 		room.update_case(stand)
 		_check(room.contains_position(stand) and room._active_id==id and room._payloads.has(id),
 			"on the upper deck the real specimen can be inspected")
-	_check(count==22,"all 22 infrastructure specimens are on the upper deck")
+	_check(count==52,"all 52 infrastructure specimens are on the upper deck")
 	var space := room.get_world_3d().direct_space_state
 	var at := marker.global_position+Vector3(0,Upper.HEIGHT,-1.74)
 	var deck_hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(at+Vector3.UP*.24,at-Vector3.UP*.24,1))

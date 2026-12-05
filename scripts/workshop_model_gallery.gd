@@ -20,6 +20,7 @@ const Polisher = preload("res://scripts/hub_polisher.gd")
 const CleaningCloth := preload("res://scripts/cleaning_cloth.gd")
 const Geology = preload("res://scripts/basin_geology.gd")
 const Nature := preload("res://scripts/basin_natural_formations.gd")
+const Architecture := preload("res://scripts/workshop_architecture.gd")
 const GROUPS := ["Field gear", "Hostiles & dummies", "Wildlife", "Plant life", "Infrastructure"]
 
 var catalog: Array[Dictionary] = []
@@ -84,6 +85,8 @@ func _build_catalog() -> void:
 	# Append new entries so existing baked specimen IDs remain stable.
 	for i in range(Flora.SECONDARY_GROUND_COUNT,Flora.GROUND_NAMES.size()):
 		_add(3,"understory_%d"%i,Flora.GROUND_NAMES[i],&"secondary_plant",i)
+	for i in Architecture.NAMES.size():
+		_add(4,"architecture_%02d"%i,Architecture.NAMES[i],&"architecture",i)
 
 var _close_button: Button
 func _label(copy: String, size_px: int, color: Color) -> Label:
@@ -377,6 +380,10 @@ func _build_asset(target: Node3D, source: StringName, variant: int) -> void:
 			var specimen := MeshInstance3D.new()
 			specimen.mesh=plants.understory(variant,paint)
 			target.add_child(specimen)
+		&"architecture":
+			var exhibit := MeshInstance3D.new()
+			exhibit.mesh = Architecture.mesh(variant)
+			target.add_child(exhibit)
 		&"nature":
 			var exhibit := MeshInstance3D.new()
 			exhibit.mesh = Nature.mesh(variant)
