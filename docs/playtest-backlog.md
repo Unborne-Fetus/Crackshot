@@ -462,3 +462,8 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 
 - Follow-up to `4b1b593e769dafdfc7e8be6ea6d007b6`. Refine the ringed planet's existing optical detail with continental shelves, alpine snow, ridge shading, individually offset and rotated faceted ice/rock silhouettes, and restrained frost highlights. Preserve ring-plane coordinates, occlusion, clock and IBL paths, and existing distance-resolution fade. Shader-only detail; not physical debris. Render validation pending.
 - v244 Windows release confirmed; v245 geometry and shader validation passed. Existing sky render suite verifies detail within the planet sector and unaffected surrounding sky; new shader appearance requires visual recheck.
+
+### Field Test 247 — audio control usability
+
+- Follow-up to `3565eb48ffd2a9374852ae11a02140d8`. Improve independent Master, Music and Effects controls with explanatory tooltips and a dedicated Reset Audio button. Restore all three default levels with one settings save, without modifying other preferences. Add a focused menu-only regression for mute, independent volume, reset and persistence to Windows validation. CI pending.
+- v245 Windows published and v246 sky render passed (three planet sectors; zero measured sky-margin difference). v246 publication pending at review.

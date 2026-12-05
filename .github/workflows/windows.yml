@@ -66,7 +66,7 @@ jobs:
           grep -F 'CRACKSHOT WALL MIRROR POLICY PASS' build/windows/mirror-policy.log
           # Run focused source regressions before accepting the Windows package.
           # Each check has a bounded runtime, a specific success marker and log.
-          for entry in 'basin_flora|CRACKSHOT BASIN FLORA PASS' 'surface_workshop|CRACKSHOT SURFACE WORKSHOP PASS' 'training_horizon|CRACKSHOT TRAINING HORIZON PASS' 'meridian_pressure_link_identity|CRACKSHOT PRESSURE LINKS PASS'; do
+          for entry in 'basin_flora|CRACKSHOT BASIN FLORA PASS' 'surface_workshop|CRACKSHOT SURFACE WORKSHOP PASS' 'training_horizon|CRACKSHOT TRAINING HORIZON PASS' 'meridian_pressure_link_identity|CRACKSHOT PRESSURE LINKS PASS' 'audio_volume_reset|CRACKSHOT AUDIO VOLUME RESET PASS'; do
             IFS='|' read -r suite marker <<< "$entry"
             log="build/windows/$suite.log"
             timeout 90s godot --headless --fixed-fps 60 --path . --script "res://tests/$suite.gd" 2>&1 | tee "$log"

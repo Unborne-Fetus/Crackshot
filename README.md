@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 247 (v0.247.0)
+
+- Improve independent Master, Music and Effects controls with explanatory tooltips and a dedicated Reset Audio button. Restore all three default levels with one settings save, without modifying other preferences. Add a focused menu-only regression for mute, independent volume, reset and persistence to Windows validation. CI pending.
+
 ## Field Test 246 (v0.246.0)
 
 - Refine the ringed planet's existing optical detail with continental shelves, alpine snow, ridge shading, individually offset and rotated faceted ice/rock silhouettes, and restrained frost highlights. Preserve ring-plane coordinates, occlusion, clock and IBL paths, and existing distance-resolution fade. Shader-only detail; not physical debris. Render validation pending.

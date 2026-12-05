@@ -252,6 +252,7 @@ const VOLUME_BUSES: Array[StringName] = [&"Master", &"Music", &"SFX"]
 const VOLUME_LABELS := ["MASTER VOLUME", "MUSIC VOLUME", "SOUND EFFECTS VOLUME"]
 var _volume_levels := {&"Master":100, &"Music":100, &"SFX":100}
 var _volume_labels: Dictionary = {}
+var _volume_sliders: Dictionary = {}
 var surface_wear_check: CheckButton
 const TOGGLE_CONTROLS := [&"crouch",&"sprint",&"aim"]
 var _control_toggles := {&"crouch":false,&"sprint":false,&"aim":false}
@@ -3023,6 +3024,16 @@ func _volume_changed(value: float, bus_name: StringName) -> void:
 	_apply_volume(bus_name)
 	_save_settings()
 
+func _reset_audio_levels() -> void:
+	# Update the three buses and their controls together, saving once.
+	# Other preferences remain unchanged.
+	for bus_name: StringName in VOLUME_BUSES:
+		_volume_levels[bus_name] = 100
+		_volume_sliders[bus_name].set_value_no_signal(100)
+		_volume_labels[bus_name].text = "100%"
+		_apply_volume(bus_name)
+	_save_settings()
+
 func _surface_wear_changed(enabled: bool) -> void:
 	_surface_age.set_enabled(enabled)
 	_save_settings()
@@ -3627,6 +3638,7 @@ func _build_options() -> void:
 		var slider := HSlider.new()
 		slider.name = ["MasterVolume","MusicVolume","EffectsVolume"][i]
 		slider.accessibility_name = VOLUME_LABELS[i].capitalize()
+		slider.tooltip_text = ["All audio. Zero mutes the entire game.","Music and radio volume, relative to Master.","Sound effects and ambience, relative to Master."][i]
 		slider.max_value = 100
 		slider.step = 1
 		slider.value = _volume_levels[bus_name]
@@ -3635,6 +3647,7 @@ func _build_options() -> void:
 		slider.add_theme_stylebox_override("grabber_area_highlight",_style(Color("#73bfc0"),Color.TRANSPARENT,4))
 		options_card.add_child(slider)
 		_place(slider,Vector2(30,y+23),Vector2(440,30))
+		_volume_sliders[bus_name] = slider
 		slider.value_changed.connect(_volume_changed.bind(bus_name))
 		if i==0:
 			volume_slider = slider
@@ -3690,6 +3703,11 @@ func _build_options() -> void:
 	var done := _menu_button(_jukebox_card,"RETURN TO ATRIUM",Vector2(28,158),Vector2(444,42),false)
 	done.pressed.connect(_close_jukebox)
 	_jukebox_card.hide()
+	var reset_audio := _menu_button(options_card,"RESET AUDIO",Vector2(30,420),Vector2(440,29),false)
+	reset_audio.name = "ResetAudio"
+	reset_audio.accessibility_name = "Restore all three audio levels to defaults"
+	reset_audio.tooltip_text = "Restore Master, Music and Sound Effects to 100%. Other settings are preserved."
+	reset_audio.pressed.connect(_reset_audio_levels)
 	var back := _menu_button(options_card,"BACK",Vector2(29,455),Vector2(210,45),false)
 	_changelog_open = _menu_button(options_card,"CHANGELOG ›",Vector2(251,455),Vector2(220,45),false)
 	_changelog_open.name = "OpenChangelog"
