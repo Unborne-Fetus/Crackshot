@@ -87,5 +87,5 @@ func _run() -> void:
 	await _step(2)
 	_check(not boss._duel_target_locked and not boss.is_pursuing(),"player death drops duel awareness")
 	if failures==0:
-		print("CRACKSHOT COMMANDER COVER OK")
+		print("CRACKSHOT COMMANDER COVER PASS")
 	quit(failures)
