@@ -227,8 +227,13 @@ func _run() -> void:
 		if entry.source==&"weapon" or entry.source==&"super" or entry.id=="dummy":
 			assert(content.scale.is_equal_approx(Vector3.ONE), "small equipment and dummies are not enlarged")
 		if entry.id=="sugilite_cruiser":
-			assert(content.scale.is_equal_approx(Vector3.ONE) and bounds.size.z>3.0 and room._pad_sizes[id].z>3.15,
-				"the bike retains its real size and fits its larger pad")
+			# Plinth dimensions are in room axes; the north-wing mount rotates
+			# the specimen by a quarter turn. Compare both in specimen axes.
+			var model_pad: Vector3 = (room._mounts[id].basis.inverse()*room._pad_sizes[id]).abs()
+			assert(content.scale.is_equal_approx(Vector3.ONE) and bounds.size.z>3.0 and model_pad.z>3.15
+				and model_pad.x>=bounds.size.x+DisplayScale.PAD_MARGIN-.025
+				and model_pad.z>=bounds.size.z+DisplayScale.PAD_MARGIN-.025,
+				"the bike retains its real size and fits its rotated pad: "+str([bounds.size,model_pad]))
 			var bike: Node3D = payload.get_child(0).get_child(0)
 			assert(bike.parked_display and bike.visible)
 			assert(bike.find_children("*GripContact*","Node3D",true,false).all(func(node): return node.get_child_count()==0))
