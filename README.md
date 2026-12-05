@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 177 (v0.177.0)
+
+- Place a physical jukebox cabinet in the Meridian Atrium. Approach its front and use X/Use to select among all 22 bundled recordings, six original ambience beds, and the original western score. Remove the Options jukebox. Return restores gameplay and the selected audio mode; choose automatic ambience to reset.
+- Remove the moving elevator's overhead lights, add floor-level illuminated strips, and brighten the floor's day/night color transition. Retain its neutral roof and original collision seal.
+
 ## Field Test 176 (v0.176.0)
 
 - Author 17 individual visual locomotion profiles: species-specific stride reach, foot lift, support duration, limb cadence, roll, body bob and trailing limb phase. Distinguish heavy ground animals, nimble species, rolling fauna, hovering creatures and gliders without altering navigation, movement speed, population or collision.

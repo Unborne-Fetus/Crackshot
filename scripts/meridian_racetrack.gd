@@ -557,7 +557,7 @@ func set_cabin_night(amount: float) -> void:
 	# Use the same clock transition as the Atrium, not the cabin's
 	# elevation. The rest of the cabin keeps its neutral stable finish.
 	var blend := smoothstep(0.0,1.0,clampf(amount,0.0,1.0))
-	_cabin_floor_finish.set_shader_parameter(&"steel_tint",Color("#297b77").lerp(Color("#b56532"),blend))
+	_cabin_floor_finish.set_shader_parameter(&"steel_tint",Color("#4edbd0").lerp(Color("#ffc081"),blend))
 
 func _build_lift() -> void:
 	# The shaft leaves the player inside a visible carriage, not a teleport.
@@ -589,7 +589,6 @@ func _build_lift() -> void:
 	_cabin_floor_finish = _cabin_finish(Color("#297b77"),true)
 	set_cabin_night(0.0)
 	var cabin_strip := _cabin_finish(Color("#acf4e7"),true)
-	var cabin_light := _cabin_finish(Color("#d4f1ee"),true)
 	_box(_lift,"CarriageFloor",Vector3(0,-.12,0),Vector3(4.35,.24,4.35),cabin_dark,true)
 	_box(_lift,"CarriageMat",Vector3(0,.01,0),Vector3(3.8,.025,3.7),_cabin_floor_finish)
 	_box(_lift,"CarriageBackrail",Vector3(0,.57,-2.13),Vector3(4.27,1.14,.13),cabin_dark,true)
@@ -606,8 +605,7 @@ func _build_lift() -> void:
 	for side: float in [-1.0,1.0]:
 		var name_suffix := "Left" if side<0.0 else "Right"
 		_box(_lift,"CabinSideCladding"+name_suffix,Vector3(side*2.12,1.73,0),Vector3(.15,2.52,4.28),cabin_steel,true)
-		_box(_lift,"CabinLightRecess"+name_suffix,Vector3(side*1.36,2.92,0),Vector3(.20,.08,3.80),cabin_dark)
-		_box(_lift,"CabinCeilingLight"+name_suffix,Vector3(side*1.36,2.87,0),Vector3(.10,.03,3.64),cabin_light)
+		_box(_lift,"FloorGlow"+name_suffix,Vector3(side*1.96,.025,0),Vector3(.13,.03,3.80),_cabin_floor_finish)
 		_box(_lift,"CabinDoor"+name_suffix,Vector3(side*1.067,1.47,2.10),Vector3(2.114,2.94,.10),cabin_dark)
 		var door := _lift.get_node("CabinDoor"+name_suffix) as MeshInstance3D
 		_cabin_doors.append(door)

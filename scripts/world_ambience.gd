@@ -3,6 +3,7 @@ extends Node
 ## movement between spaces. Do not start any stream until play is armed.
 enum Zone { INTERIOR, DECK, BASIN, INTERIOR_RADIO, DECK_RADIO, BASIN_RADIO }
 const RADIO_VARIANT := [Zone.INTERIOR_RADIO,Zone.DECK_RADIO,Zone.BASIN_RADIO]
+const JUKEBOX_TRACKS := ["INTERIOR AMBIENCE","ATRIUM AMBIENCE","BASIN AMBIENCE","INTERIOR / QUIET","ATRIUM / QUIET","BASIN / QUIET","WESTERN BACKGROUND SCORE"]
 const RATE := 12000
 const LEG := 4.0
 const MIX := [-20.0,-23.0,-23.0,-22.0,-21.0,-22.0]
@@ -24,6 +25,7 @@ var _bakes: Dictionary[int,BedBake] = {}
 var _audible_scene := -1
 var _scene := -1
 var _wanted := false
+var _manual_selection := -1
 var _playback_suspended := false
 
 func _ready() -> void:
@@ -54,10 +56,18 @@ func set_playback_suspended(value: bool) -> void:
 	if not value:
 		set_process(true)
 
+func set_manual_selection(selection: int) -> void:
+	var next := clampi(selection,-1,JUKEBOX_TRACKS.size()-1)
+	if next!=_manual_selection:
+		_manual_selection=next
+		set_process(true)
+
 func set_scene(scene: int, wanted: bool, suppress_weather := false) -> void:
 	scene = clampi(scene,Zone.INTERIOR,Zone.BASIN)
 	if suppress_weather:
 		scene = RADIO_VARIANT[scene]
+	elif _manual_selection>=0:
+		scene = mini(_manual_selection,Zone.BASIN_RADIO)
 	if _scene==scene and _wanted==wanted:
 		return
 	_scene = scene
@@ -126,7 +136,7 @@ func _process(delta: float) -> void:
 		# Start fading weather even if the newly requested quiet clip is
 		# still being baked; a cold zone may take several render slices.
 		var fading_weather := _scene>=Zone.INTERIOR_RADIO and scene<Zone.INTERIOR_RADIO
-		var target := 1.0 if _wanted and scene>=0 and scene==_audible_scene and not fading_weather else 0.0
+		var target := 1.0 if _wanted and _manual_selection!=6 and scene>=0 and scene==_audible_scene and not fading_weather else 0.0
 		lane.gain = move_toward(float(lane.gain),target,delta*(1.7 if target>0.5 else 2.4))
 		if scene>=0:
 			var gain: float = lane.gain
@@ -134,7 +144,7 @@ func _process(delta: float) -> void:
 			if gain<=.0008 and target==0.0 and voice.playing:
 				voice.stop()
 		moving = moving or absf(float(lane.gain)-target)>.0001
-	var score_wanted := _wanted and _scene in [Zone.DECK, Zone.BASIN]
+	var score_wanted := _wanted and (_manual_selection==6 or (_manual_selection<0 and _scene in [Zone.DECK, Zone.BASIN]))
 	# Share the ambience bake budget: don't compete with a cold zone.
 	if not bed_work and _bakes.is_empty() and _score.stream == null:
 		_bake_score_slice()

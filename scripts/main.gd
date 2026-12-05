@@ -179,6 +179,8 @@ var menu: Control
 var menu_card: Panel
 var options_card: Panel
 var jukebox_picker: OptionButton
+var _jukebox_card: Panel
+var _jukebox_ambience := -1
 var options_button: Button
 var graphics_card: Panel
 var graphics_open: Button
@@ -691,6 +693,11 @@ func _workshop_pause_pressed(event: InputEvent) -> bool:
 		or (event is InputEventJoypadButton and event.pressed and event.button_index==JOY_BUTTON_START)
 
 func _input(event: InputEvent) -> void:
+	if is_instance_valid(_jukebox_card) and _jukebox_card.is_visible_in_tree():
+		if event.is_action_pressed(&"ui_cancel") or _workshop_pause_pressed(event):
+			_close_jukebox()
+			get_viewport().set_input_as_handled()
+		return
 	if is_instance_valid(_bunk_rest_choice) and _bunk_rest_choice.visible:
 		if event.is_action_pressed(&"ui_cancel") or _workshop_pause_pressed(event):
 			_end_bunk_rest(true)
@@ -926,6 +933,10 @@ func _input(event: InputEvent) -> void:
 			return
 	if event.is_action(&"dispatch_relay"):
 		if event.is_action_pressed(&"dispatch_relay") and not event.is_echo() and not atlas.visible and not wheel_open:
+			if _can_use_jukebox():
+				_open_jukebox()
+				get_viewport().set_input_as_handled()
+				return
 			if _can_use_crew_bunk():
 				_begin_bunk_rest()
 				get_viewport().set_input_as_handled()
@@ -1431,6 +1442,9 @@ func _process(delta: float) -> void:
 			bed = WORLD_AMBIENCE.Zone.DECK
 		elif current_range in [ARENA.RangeId.EXTERIOR,ARENA.RangeId.WORLD,ARENA.RangeId.RACETRACK]:
 			bed = WORLD_AMBIENCE.Zone.BASIN
+		if _utility_radio.tuned and _jukebox_ambience>=0:
+			_jukebox_ambience=-1
+		ambience.set_manual_selection(_jukebox_ambience)
 		ambience.set_scene(bed,playing and capture_confirmed and not dead,_utility_radio.suppresses_ambient_weather())
 	if is_instance_valid(touch_controls):
 		touch_controls.set_mode(playing and capture_confirmed and not dead and not wheel_open,atlas.visible)
@@ -1839,6 +1853,8 @@ func _tick_lift_hint(delta: float) -> void:
 		prompt=String(base.call(&"racetrack_lift_prompt",player.global_position))
 		if prompt.begins_with("Ride ") or prompt.begins_with("Call "):
 			prompt=("USE / " if touch_mode else "X / ")+prompt
+	if prompt.is_empty() and _can_use_jukebox():
+		prompt = ("USE / " if touch_mode else "X / ")+"Meridian jukebox"
 	if prompt.is_empty() and _can_use_crew_bunk():
 		var quarters := _crew_quarters()
 		var action := "Open charging pod"
@@ -2916,21 +2932,45 @@ func _reset_graphics() -> void:
 	_sync_graphics_choices()
 	_commit_graphics("Graphics defaults restored.")
 
+func _can_use_jukebox() -> bool:
+	if not playing or not capture_confirmed or dead or current_range!=ARENA.RangeId.ATRIUM or atlas.visible or wheel_open or gear_wheel.visible or utility_wheel.visible or player.motorcycle_active or _bunk_rest_elapsed>=0.0:
+		return false
+	var quarters := _crew_quarters()
+	return is_instance_valid(quarters) and quarters.can_use_jukebox(player.global_position)
+
+func _open_jukebox() -> void:
+	if not _can_use_jukebox():
+		return
+	_pause(false)
+	menu_card.hide()
+	_jukebox_card.show()
+	_sync_jukebox_picker()
+	jukebox_picker.grab_focus()
+
+func _close_jukebox() -> void:
+	_jukebox_card.hide()
+	menu_card.show()
+	_start(false)
+
 func _sync_jukebox_picker() -> void:
 	if not is_instance_valid(jukebox_picker) or not is_instance_valid(_utility_radio):
 		return
-	var id: int = _utility_radio.track_index if _utility_radio.tuned else -1
+	var id: int = _utility_radio.track_index if _utility_radio.tuned else (-1 if _jukebox_ambience<0 else 100+_jukebox_ambience)
 	jukebox_picker.select(jukebox_picker.get_item_index(id))
 
 func _choose_jukebox(item: int) -> void:
-	if not is_instance_valid(_utility_radio) or playing or dead:
+	if not is_instance_valid(_utility_radio) or playing or dead or not _jukebox_card.is_visible_in_tree():
 		_sync_jukebox_picker()
 		return
 	var id := jukebox_picker.get_item_id(item)
 	if id<0:
 		_utility_radio.stop_station()
+		_jukebox_ambience=-1
+	elif id>=100:
+		_utility_radio.stop_station()
+		_jukebox_ambience=id-100
 	else:
-		# Selecting music in a paused menu must not start the audio mixer.
+		_jukebox_ambience=-1
 		_utility_radio.set_suspended(true)
 		_utility_radio.select_track(id)
 	_sync_jukebox_picker()
@@ -2940,7 +2980,6 @@ func _open_options() -> void:
 		return
 	menu_card.hide()
 	options_card.show()
-	_sync_jukebox_picker()
 	volume_slider.grab_focus()
 
 func _close_options() -> void:
@@ -3387,22 +3426,34 @@ func _build_options() -> void:
 	options_card.add_child(surface_wear_check)
 	_place(surface_wear_check,Vector2(30,381),Vector2(440,37))
 	surface_wear_check.toggled.connect(_surface_wear_changed)
+	_jukebox_card = Panel.new()
+	_jukebox_card.name = "MeridianJukebox"
+	_jukebox_card.add_theme_stylebox_override("panel",_style(Color("#0b1a25fa"),Color("#33586a"),16))
+	menu.add_child(_jukebox_card)
+	_dock(_jukebox_card,Vector2(.5,.5),Vector2(-250,-110),Vector2(500,220))
+	_place(_label(_jukebox_card,"MERIDIAN JUKEBOX",26),Vector2(28,18),Vector2(444,39))
+	_place(_label(_jukebox_card,"RADIO RECORDINGS / ORIGINAL AMBIENCE",13,AQUA),Vector2(28,62),Vector2(444,25))
 	jukebox_picker = OptionButton.new()
 	jukebox_picker.name = "JukeboxTrack"
 	jukebox_picker.accessibility_name = "Choose a radio track for gameplay"
 	jukebox_picker.tooltip_text = "Choose an installed track or turn the radio off. Playback resumes when gameplay resumes."
 	jukebox_picker.clip_text = true
-	jukebox_picker.add_item("JUKEBOX / RADIO OFF",-1)
+	jukebox_picker.add_item("RADIO OFF / AUTOMATIC AMBIENCE",-1)
 	for index in FieldRadio.Catalogue.TRACKS.size():
 		var song: Array = FieldRadio.Catalogue.TRACKS[index]
 		jukebox_picker.add_item("%s / %s"%[song[0],song[1]],index)
 	# OptionButton assigns implicit IDs for -1. Explicitly reserve a negative ID for Off.
 	jukebox_picker.set_item_id(0,-1)
+	for index in WORLD_AMBIENCE.JUKEBOX_TRACKS.size():
+		jukebox_picker.add_item(WORLD_AMBIENCE.JUKEBOX_TRACKS[index],100+index)
 	jukebox_picker.select(0)
-	options_card.add_child(jukebox_picker)
-	_place(jukebox_picker,Vector2(30,420),Vector2(440,32))
+	_jukebox_card.add_child(jukebox_picker)
+	_place(jukebox_picker,Vector2(28,99),Vector2(444,41))
 	_style_graphics_selector(jukebox_picker,false)
 	jukebox_picker.item_selected.connect(_choose_jukebox)
+	var done := _menu_button(_jukebox_card,"RETURN TO ATRIUM",Vector2(28,158),Vector2(444,42),false)
+	done.pressed.connect(_close_jukebox)
+	_jukebox_card.hide()
 	var back := _menu_button(options_card,"BACK",Vector2(29,455),Vector2(210,45),false)
 	_changelog_open = _menu_button(options_card,"CHANGELOG ›",Vector2(251,455),Vector2(220,45),false)
 	_changelog_open.name = "OpenChangelog"

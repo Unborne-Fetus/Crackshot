@@ -151,3 +151,7 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 ### Field Test 176 — wildlife locomotion variation
 
 - v138/v147/v148/v155 fauna animation requests: add authored visual movement profiles for all 17 newer species in addition to their existing independent idle gestures. Original three profiles retain their baseline gait. No new action animations, movement or collision changes. Full bespoke animation request remains partial. Add roster tests for uniqueness and bounded pose parameters; CI pending.
+
+### Field Test 177 — newly incoming reports
+
+- New v170 `f83484472fb1e4ec53c7236e80826c40`: replace the options jukebox with a physical Atrium cabinet, proximity interaction, all recordings and original ambience/score choices. Selection uses a dedicated panel opened from the cabinet; audio is heard on return to gameplay. v170 `ff2764af0c0aed54c8dca35712c74217`: move overhead lights to the floor and brighten day/night floor finish. Both source changes have regression updates, pending CI and visual validation. Other recent cosmetic reports remain queued: polishing arm mismatch, light intersection, sign text fitting and damage-feedback color. Scan recent marked inbox entries each pass as well as the archived backlog.

@@ -18,6 +18,7 @@ const BIKE_X := 8.2
 const SHOWCASE_BIKE_SCALE := 1.25
 const LOCKER_X := 19.1
 const WALL_Z := 14.6
+const JUKEBOX_SITE := Vector3(-16.0,DECK_Y,19.43)
 const SURVEY_TABLE := Vector3(-17.10,DECK_Y,-16.02)
 const GEAR := [
 	&"minigun",&"rocket",&"grapple",&"impulse",&"glider",
@@ -79,6 +80,7 @@ func build(carbon: Material = null, cobalt: Material = null) -> void:
 	_build_bike_berth()
 	_build_gear_wall()
 	_build_survey_table()
+	_build_jukebox()
 	_batch_static_furniture()
 
 func sync_rewards(rewards: Dictionary) -> void:
@@ -112,6 +114,23 @@ func sync_rewards(rewards: Dictionary) -> void:
 func tick_display_mirror(delta: float,observer: Vector3,enabled: bool) -> void:
 	if is_instance_valid(_bike):
 		_bike.tick_parked_mirrors(delta,observer,enabled)
+
+func can_use_jukebox(world_point: Vector3) -> bool:
+	var local := to_local(world_point)-JUKEBOX_SITE
+	return _built and absf(local.x)<1.0 and absf(local.y)<.4 and local.z<-.48 and local.z>-2.35
+
+func _build_jukebox() -> void:
+	var cabinet := _zone("MeridianJukebox",JUKEBOX_SITE)
+	_part(cabinet,"Cabinet",Vector3(0,.84,0),Vector3(1.03,1.68,.66),_frame,.11)
+	_part(cabinet,"Face",Vector3(0,1.11,-.35),Vector3(.87,.91,.09),_metal,.07)
+	_part(cabinet,"RecordWindow",Vector3(0,1.35,-.41),Vector3(.67,.39,.04),_glass,.04)
+	_part(cabinet,"DisplayRail",Vector3(0,1.10,-.44),Vector3(.60,.037,.018),_charge_lens,.008)
+	for row in 6:
+		_part(cabinet,"SpeakerGrille",Vector3(0,.30+row*.075,-.355),Vector3(.70,.038,.046),_rubber,.008)
+	for side: float in [-1.,1.]:
+		_part(cabinet,"CabinetTrim",Vector3(side*.46,.84,-.35),Vector3(.035,1.47,.035),_accent,.008)
+	_label(cabinet,"JUKEBOX",Vector3(0,1.58,-.409),.0038,WARM)
+	_solid(JUKEBOX_SITE+Vector3(0,.84,0),Vector3(1.03,1.68,.66))
 
 func _build_bunk() -> void:
 	var p := Vector3(BED_X,DECK_Y,WALL_Z)

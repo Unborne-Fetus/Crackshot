@@ -248,7 +248,8 @@ func _run() -> void:
 				interior_materials+=1
 				check(stable.shader.code.contains("unshaded") and stable.shader.code.contains("fog_disabled"),
 					"car lighting does not inherit a different rendering environment between floors")
-	check(interior_materials==19,"all cabin surfaces consistently use lighting baked into the moving car")
+	check(interior_materials==17,"all cabin surfaces consistently use lighting baked into the moving car")
+	check(track._lift.find_children("CabinCeilingLight*","MeshInstance3D",false,false).is_empty() and track._lift.find_children("FloorGlow*","MeshInstance3D",false,false).size()==2,"overhead lights replaced by two floor glow strips")
 	var floor_panel := track._lift.get_node("CarriageMat") as MeshInstance3D
 	var floor_finish := floor_panel.material_override as ShaderMaterial
 	var ceiling_finish := ceiling.material_override as ShaderMaterial
@@ -259,7 +260,7 @@ func _run() -> void:
 	var night_tint: Color = floor_finish.get_shader_parameter(&"steel_tint")
 	base.set_atrium_night(.5)
 	var middle_tint: Color = floor_finish.get_shader_parameter(&"steel_tint")
-	check(day_tint.is_equal_approx(Color("#297b77")) and night_tint.is_equal_approx(Color("#b56532"))
+	check(day_tint.is_equal_approx(Color("#4edbd0")) and night_tint.is_equal_approx(Color("#ffc081"))
 		and middle_tint.is_equal_approx(day_tint.lerp(night_tint,.5))
 		and is_equal_approx(float(floor_finish.get_shader_parameter(&"powered_strip")),1.0)
 		and ceiling_finish.get_shader_parameter(&"steel_tint")==neutral_tint,
