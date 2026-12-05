@@ -2,6 +2,7 @@ extends Node3D
 ## A single skinned first-person suit. Existing gameplay animation curves
 ## provide anchors; only cosmetic geometry is bound here, never collision.
 const SOFT := preload("res://scripts/soft_limb_mesh.gd")
+const Marshal := preload("res://scripts/bronze_marshal.gd")
 const SkinBuilder := preload("res://scripts/player_skin_builder.gd")
 const FabricSource := preload("res://scripts/suit_sleeve.gd")
 const FOLDED := Transform3D(Basis(Vector3(.0001,0,0),Vector3(0,.0001,0),Vector3(0,0,.0001)),Vector3(0,-4,0))
@@ -28,6 +29,7 @@ var _body_active := false
 var _breath_clock := 0.0
 var _skin_bound := false
 var _external_active := false
+var _marshal: Node3D
 
 func _ready() -> void:
 	_skeleton = Skeleton3D.new()
@@ -42,6 +44,10 @@ func _ready() -> void:
 	_rider_mesh.custom_aabb = AABB(Vector3(-2.8,-1.4,-3.8),Vector3(5.6,4.5,7.5))
 	_make_suit()
 	_publish_mesh()
+	_marshal = Marshal.build(true)
+	if is_instance_valid(_marshal):
+		add_child(_marshal)
+		_marshal.position.z = .11
 	_body_active = true
 	hide_for_action()
 
@@ -299,6 +305,8 @@ func _hide_arm(index: int) -> void:
 		_put(id,FOLDED)
 
 func hide_for_action() -> void:
+	if is_instance_valid(_marshal):
+		_marshal.hide()
 	if _body_active:
 		_put(_hips,FOLDED)
 		_put(_chest,FOLDED)
@@ -355,6 +363,18 @@ func pose(root_pose: Transform3D, velocity: Vector3, phase: float, grounded: boo
 		_put(data.s,_frame(knee,ankle,_joint_sizes[index].y))
 		_put(data.k,Transform3D(Basis.from_euler(Vector3(.08+.47*_duck,side*.10,side*.07)),knee))
 		_put(data.f,Transform3D(Basis.from_euler(Vector3(-lift*.46+.15*_slide,side*.12+lateral*.22*_stride_strength,0.0)),heel))
+
+	# Retain the procedural anchors and hands, replacing only visible legs
+	# and body surfaces with the imported rig when it is available.
+	if is_instance_valid(_marshal) and not _showcase_head:
+		_marshal.show()
+		_marshal.call("locomotion",velocity,grounded,crouched,sliding,sprinting,delta)
+		_put(_hips,FOLDED)
+		_put(_chest,FOLDED)
+		_put(_head_bone,FOLDED)
+		for limb: Dictionary in _limb_roots:
+			for key in ["t","s","f","k"]:
+				_put(limb[key],FOLDED)
 
 func shoulder_anchor(side: float) -> Vector3:
 	return to_global(_chest_pose*Vector3(side*.166,.186,.013)) if _body_active else Vector3.INF

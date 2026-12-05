@@ -7,6 +7,7 @@ const WeaponModels = preload("res://scripts/arsenal_models.gd")
 const Gridline = preload("res://scripts/gridline_finish.gd")
 const Opalite = preload("res://scripts/gridline_opalite.gd")
 const Body = preload("res://scripts/first_person_body.gd")
+const Marshal := preload("res://scripts/bronze_marshal.gd")
 const Bike = preload("res://scripts/motorcycle_presentation.gd")
 const Enemy = preload("res://scripts/enemy.gd")
 const Commander = preload("res://scripts/commander.gd")
@@ -46,7 +47,7 @@ func _add(group: int, id: String, title: String, source: StringName, variant: in
 	catalog.append({"group":group,"id":id,"title":title,"source":source,"variant":variant})
 
 func _build_catalog() -> void:
-	_add(0,"field_suit","Meridian field suit",&"suit")
+	_add(0,"field_suit","Bronze Marshal" if Marshal.available() else "Meridian field suit",&"suit")
 	_add(0,"sugilite_cruiser","Sugilite cruiser",&"bike")
 	_add(0,"hub_polisher","Hub surface polisher",&"polisher")
 	_add(0,"siege_bore","Siege Bore / Reward",&"reward",0)
@@ -255,6 +256,10 @@ func _build_asset(target: Node3D, source: StringName, variant: int) -> void:
 			rig.firing.hide()
 			rig.offhand.hide()
 		&"suit":
+			var imported := Marshal.build(false)
+			if is_instance_valid(imported):
+				target.add_child(imported)
+				return
 			var model := Body.new()
 			target.add_child(model)
 			model.set_model_preview(true)

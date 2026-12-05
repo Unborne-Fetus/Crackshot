@@ -198,8 +198,13 @@ func build() -> void:
 		_authored_bounds.append(bounds)
 		var aabb := specimen_mesh.get_aabb()
 		var edge := aabb.position.abs().max(aabb.end.abs())
-		_display_half_widths.append(Vector2(edge.x,edge.z))
+		var lateral := _cross_axis(_case_wings[id])
+		var inward := -lateral*signf(base.dot(lateral))
+		var quarter_turn := absf(inward.x)>.5
+		_display_half_widths.append(Vector2(edge.z,edge.x) if quarter_turn else Vector2(edge.x,edge.z))
 		var pad := DisplayScale.pad(bounds)
+		if quarter_turn:
+			pad = Vector3(pad.z,pad.y,pad.x)
 		_pad_sizes.append(pad)
 		var shelf := base+Vector3(0,.33,0)
 		shelves.append(shelf)
@@ -225,6 +230,7 @@ func build() -> void:
 		mount.name = "DisplayTurntable%d"%id
 		add_child(mount)
 		mount.position = base+Vector3(0,.73,0)
+		mount.rotation.y = atan2(-inward.x,-inward.z)
 		_mounts.append(mount)
 		var view := MeshInstance3D.new()
 		view.name = "Static_"+String(row.id)

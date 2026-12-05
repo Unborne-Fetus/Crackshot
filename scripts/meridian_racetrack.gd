@@ -596,7 +596,7 @@ func _build_lift() -> void:
 		_box(_lift,"CabinSideCladding"+name_suffix,Vector3(side*2.12,1.73,0),Vector3(.15,2.52,4.28),cabin_steel,true)
 		_box(_lift,"CabinLightRecess"+name_suffix,Vector3(side*1.36,2.92,0),Vector3(.20,.08,3.80),cabin_dark)
 		_box(_lift,"CabinCeilingLight"+name_suffix,Vector3(side*1.36,2.87,0),Vector3(.10,.03,3.64),cabin_light)
-		_box(_lift,"CabinDoor"+name_suffix,Vector3(side*1.067,1.47,2.10),Vector3(2.134,2.94,.10),cabin_dark)
+		_box(_lift,"CabinDoor"+name_suffix,Vector3(side*1.067,1.47,2.10),Vector3(2.114,2.94,.10),cabin_dark)
 		_cabin_doors.append(_lift.get_node("CabinDoor"+name_suffix) as MeshInstance3D)
 	_box(_lift,"CabinRearSignBed",Vector3(0,2.25,-2.043),Vector3(2.10,.56,.055),cabin_dark)
 	_label(_lift,"MERIDIAN  /  SKYWAY",Vector3(0,2.25,-2.008),.0038,Color("#c8e7eb"))
@@ -771,6 +771,8 @@ func call_lift(actor: CharacterBody3D) -> bool:
 	if not _on_carriage(actor_at, station):
 		return true
 	_lower_caller = null
+	if actor.get(&"motorcycle_active")==true and actor.has_method(&"_set_motorcycle_active"):
+		actor.call(&"_set_motorcycle_active",false)
 	_rider = actor
 	_move_to(UPPER if station == LOWER else LOWER)
 	return true

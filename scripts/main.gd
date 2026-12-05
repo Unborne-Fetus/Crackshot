@@ -889,7 +889,10 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 		if current_range==ARENA.RangeId.WORLD or player.motorcycle_active or (current_range==ARENA.RangeId.RACETRACK and reward_mode==&"motorcycle"):
-			player.use_traversal()
+			# A bike is not mountable on a docked or moving Skyway car.
+			# Dismount remains available, and the lift call also dismounts.
+			if player.motorcycle_active or (not _at_lift_station() and not _lift_in_transit()):
+				player.use_traversal()
 			get_viewport().set_input_as_handled()
 			return
 	if event.is_action(&"dispatch_relay"):
