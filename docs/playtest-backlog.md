@@ -15,7 +15,14 @@ Scope: manually marked reports from Field Test 127 onward. A later changelog ent
 
 ## 138 onward — ongoing
 
-- 138: four-wing gallery and central relief implemented in 142/146/148. Idle animations and the yellow training dummy preview are addressed in 152; individual bespoke animation sets and deeper model detailing remain open. More enemy variants, plant species, and at least 20 nature/infrastructure specimens are separate open expansion work. Bronze Marshal replaced the player model in 149–150; visual validation is outstanding.
+- 138: four-wing gallery and central relief implemented in 142/146/148. Idle animations and the yellow training dummy preview are addressed in 152; individual bespoke animation sets and deeper model detailing remain open. More enemy variants and plant species remain open. The requested 20 natural infrastructure specimens are implemented in 153 (19 new formations plus the existing stone arch); 82 permanent gallery entries and deterministic rare world placements. Runtime checks pending. Bronze Marshal replaced the player model in 149–150; visual validation is outstanding.
 - 148: the audio, boss, beacon, vegetation, off-road and specimen-carry batch shipped in 151. Remaining mirror/display, miniature structures, material expansion, dismount animation and weapon-detail reports still require work. 
 
 Next audit: finish the remaining v138 notes, then v139 onward in chronological order. Keep uncertain visual reports open for in-game checking rather than duplicating changes.
+
+### Field Test 153 follow-up
+
+- Windows 152 published successfully. Web 152 failed the wall brush contact regression; fixed the actual contact priority in 153 rather than weakening the assertion.
+- 138: realistic display size, permanent distant meshes, material navigation, true masonry preview surfaces, radio shuffle, carrier wing clearance and wall/glass cleaning already have implementations in 142–148; the automatic wall approach was repaired in 153. More plant and enemy variety and deeper visual/animation detailing still need work. 
+- 141: reviewed shadow issue, radio randomization/crackle and pause/resume, raised hub and longer ramp; corresponding implementations exist in 142–144. Retain visual shadow verification as open if reproduced.
+- Do not mark the 153 natural formations or gallery expansion runtime-verified until build checks and visual inspection complete.

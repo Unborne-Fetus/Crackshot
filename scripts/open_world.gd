@@ -21,6 +21,7 @@ const WEB_INDEX_FIELDS := [&"_peak_bins",&"_basin_bins",&"_trail_bins",&"_site_b
 	&"_site_cells",&"_site_heights",&"_sign_links",&"_roads",&"_tunnels",&"_tunnel_bins",&"_tunnel_segments",
 	&"_road_bends",&"_road_courseways",&"_road_grades",&"_route_bins",&"_route_feature_bins",&"_route_feature_positions",&"_proxy_bins"]
 const GEOLOGY = preload("res://scripts/basin_geology.gd")
+const Nature := preload("res://scripts/basin_natural_formations.gd")
 const GroundShader = preload("res://shaders/basin_ground.gdshader")
 const UNDERSTORY_SHADER = preload("res://shaders/basin_understory.gdshader")
 const FOLIAGE_VIEW_BEND_MARGIN := .74
@@ -2981,6 +2982,27 @@ func _batch(holder: Node3D, label: String, mesh: Mesh, instances: Array, colors:
 	vis.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	holder.add_child(vis)
 
+func _add_natural_formation(holder: Node3D,origin: Vector2,at: Vector2,height: float,kind: int) -> void:
+	var mesh := Nature.mesh(kind)
+	var bounds := mesh.get_aabb()
+	var body := StaticBody3D.new()
+	body.name = "NaturalFormation%02d"%kind
+	body.collision_layer = 1
+	body.collision_mask = 0
+	body.set_meta(&"crackshot_surface_id",SURFACES.id(&"layered_rock"))
+	var center := bounds.get_center()
+	body.position = Vector3(at.x-origin.x-center.x,height-bounds.position.y-.12,origin.y-at.y-center.z)
+	holder.add_child(body)
+	var model := MeshInstance3D.new()
+	model.mesh=mesh
+	model.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	body.add_child(model)
+	var shape := CollisionShape3D.new()
+	var fitted := mesh.create_trimesh_shape()
+	fitted.backface_collision=true
+	shape.shape=fitted
+	body.add_child(shape)
+
 func _growth_clearance(q: Vector2, clearance: float) -> bool:
 	if (q.y<22.0 and absf(q.x)<29.0) or fort_index_at(q)>=0 or _in_tunnel(q,clearance+9.0):
 		return false
@@ -3196,7 +3218,20 @@ func _foliage(holder: Node3D,key: Vector2i,p: Vector2) -> void:
 	var stone_h := _rendered_height(stone_q)
 	if _growth_clearance(stone_q,13.8) and stone_h>WATER_LEVEL+0.8 and stone_h<440:
 		var stone_kind := 2 if biome_at(stone_q)==1 and _rng.randf()<.28 else (4 if key.x%2==0 else 5)
-		_add_growth(stone_q,p,stone_h,stone_kind,_rng.randf_range(3.1,5.8),_rng.randf_range(3.8,8.4),variants,colors,solids)
+		var stone_width := _rng.randf_range(3.1,5.8)
+		var stone_height := _rng.randf_range(3.8,8.4)
+		var stamp := absi(key.x*7919+key.y*104729)
+		var separated := true
+		for planted: Vector2 in canopy_positions:
+			if planted.distance_squared_to(stone_q)<81.0:
+				separated=false
+				break
+		# Replace an existing rare geology slot rather than multiplying the
+		# number of solid obstacles or changing the plant random stream.
+		if stamp%3==0 and separated and _growth_clearance(stone_q,22.0) and absf(_rendered_height(stone_q+Vector2(2.,0.))-stone_h)<.65 and absf(_rendered_height(stone_q+Vector2(0.,2.))-stone_h)<.65:
+			_add_natural_formation(holder,p,stone_q,stone_h,floori(float(stamp)/3.0)%Nature.ROWS.size())
+		else:
+			_add_growth(stone_q,p,stone_h,stone_kind,stone_width,stone_height,variants,colors,solids)
 	for entry: Vector4 in ENTRY_LANDMARKS:
 		var q := Vector2(entry.x,entry.y)
 		if _cell(q)==key:

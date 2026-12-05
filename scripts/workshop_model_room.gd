@@ -95,7 +95,7 @@ func build() -> void:
 		return
 	_built = true
 	# The game and title screen never need the gallery mesh library.
-	_distant = load(DISTANT_SPECIMENS) as MeshLibrary
+	_distant = (load(DISTANT_SPECIMENS) as MeshLibrary).duplicate() as MeshLibrary
 	_factory = Gallery.new()
 	_factory._build_catalog()
 	var pose_reference := Camera3D.new()
@@ -194,6 +194,10 @@ func build() -> void:
 		var row: Dictionary = _factory.catalog[id]
 		var base: Vector3 = _positions[id]
 		var group := int(row.group)
+		if row.source==&"nature" and not _distant.has_item(id):
+			_distant.create_item(id)
+			_distant.set_item_name(id,row.id)
+			_distant.set_item_mesh(id,Gallery.Nature.display_mesh(row.variant))
 		var specimen_mesh := _distant.get_item_mesh(id)
 		if String(row.id) == "field_suit":
 			var updated := Marshal.static_preview()

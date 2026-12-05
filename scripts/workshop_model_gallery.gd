@@ -18,6 +18,7 @@ const Turret = preload("res://scripts/fortress_turret.gd")
 const RampSentinel := preload("res://scripts/ramp_sentinel.gd")
 const Polisher = preload("res://scripts/hub_polisher.gd")
 const Geology = preload("res://scripts/basin_geology.gd")
+const Nature := preload("res://scripts/basin_natural_formations.gd")
 const GROUPS := ["Field gear", "Hostiles & dummies", "Wildlife", "Plant life", "Infrastructure"]
 
 var catalog: Array[Dictionary] = []
@@ -72,6 +73,8 @@ func _build_catalog() -> void:
 	_add(4,"base_turret","Meridian defense turret",&"turret",0)
 	_add(4,"outpost_turret","Fortress pulse turret",&"turret",1)
 	_add(4,"basin_arch","Basin stone arch",&"arch")
+	for i in Nature.ROWS.size():
+		_add(4,"natural_formation_%02d"%i,Nature.ROWS[i][0],&"nature",i)
 
 var _close_button: Button
 func _label(copy: String, size_px: int, color: Color) -> Label:
@@ -354,6 +357,10 @@ func _build_asset(target: Node3D, source: StringName, variant: int) -> void:
 				target.add_child(turret)
 				turret.remove_from_group(&"crackshot_target")
 				turret.collision_layer = 0
+		&"nature":
+			var exhibit := MeshInstance3D.new()
+			exhibit.mesh = Nature.mesh(variant)
+			target.add_child(exhibit)
 		&"arch":
 			var mesh := MeshInstance3D.new()
 			mesh.mesh = Geology.arch(7.4,4.9,1.35,-.4,.2,139,Color("#997c68"))
@@ -361,13 +368,16 @@ func _build_asset(target: Node3D, source: StringName, variant: int) -> void:
 			target.add_child(mesh)
 
 static func animate_asset(target: Node3D, delta: float) -> void:
-	var actor: Node = target.get_meta(&"preview_actor",null)
+	if not target.has_meta(&"preview_actor"):
+		return
+	var actor: Node = target.get_meta(&"preview_actor")
 	if is_instance_valid(actor) and actor.has_method(&"preview_idle"):
 		actor.call(&"preview_idle",delta,int(target.get_meta(&"preview_variant",0)))
 
 func _process(delta: float) -> void:
-	if visible and is_instance_valid(_asset):
+	if visible and is_instance_valid(_asset) and _asset.has_meta(&"preview_actor"):
 		animate_asset(_asset,delta)
+		_stage.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 func _bounds(node: Node3D, pose: Transform3D) -> AABB:
 	var box := AABB()

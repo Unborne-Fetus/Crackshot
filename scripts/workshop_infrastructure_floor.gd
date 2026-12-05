@@ -56,7 +56,10 @@ static func build(room: Node3D, start_z: float, end_z: float, half_width: float,
 	approach.light_energy = 1.65
 	approach.omni_range = 11.0
 	room.add_child(approach)
-	for z: float in [start_z+2.,center,end_z-2.]:
+	# Space the light banks across the extended exhibit hall.
+	var light_count := maxi(3,ceili(depth/8.0))
+	for i in light_count:
+		var z := lerpf(start_z+2.,end_z-2.,float(i)/float(light_count-1))
 		room._box(Vector3(0,CEILING-.18,z),Vector3(span*.72,.10,.15),lamp,"InfrastructureFixture")
 		var omni := OmniLight3D.new()
 		omni.name = "InfrastructureLight%d" % roundi(z*10.)

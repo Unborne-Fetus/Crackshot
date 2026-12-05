@@ -4,6 +4,15 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 153 (v0.153.0)
+
+- Added 19 distinct natural formations, including salt rings, hoodoos, mesas, shard clusters, arches and fossil mounds. The original stone arch remains, for 20 natural infrastructure exhibits.
+- Expanded the Workshop to 82 permanent specimens, with more lighting across the enlarged upper floor. Existing catalog IDs and the eight-nearby-model detail limit are preserved.
+- The new formations also replace selected existing rare geology placements in the Basin, with mesh-fitted collision, road and site clearance, and deterministic streaming.
+- Fixed the wall-polishing regression: if both cleaning tools can already reach the surface, cleaning takes precedence over assisted movement.
+- Fixed the isolated model inspector's viewport refresh and guarded idle preview metadata lookups.
+- Updated regression coverage for the expanded gallery, original arch carry interaction, and infrastructure floor.
+
 ## Field Test 152 (v0.152.0)
 
 - Finished the older North Ramp sentinel gunmetal finish request while retaining luminous signals and coolant.

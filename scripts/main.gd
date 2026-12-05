@@ -1598,7 +1598,8 @@ func _tick_hub_polisher(delta: float, controls_active: bool) -> void:
 	# collision-resolved walk instead of stretching the cosmetic arms.
 	# Manual movement, a jump, or release can always override the assist.
 	player.polish_approach = Vector3.ZERO
-	if _can_polish_hub():
+	var contacts := _polisher_contacts(_polish_elapsed)
+	if contacts.is_empty() and _can_polish_hub():
 		var eye: Vector3 = player.camera.global_position
 		var forward: Vector3 = -player.camera.global_basis.z
 		var deck: StaticBody3D = arena.open_world.base._body
@@ -1606,12 +1607,11 @@ func _tick_hub_polisher(delta: float, controls_active: bool) -> void:
 		if not approach.is_empty() and approach.polish_kind in [&"wall",&"window"]:
 			var normal: Vector3 = approach.normal
 			var distance := (eye-Vector3(approach.position)).dot(normal)
-			if forward.dot(normal)<-.53 and distance>.90:
+			if forward.dot(normal)<-.53 and distance>POLISH_REACH-.18:
 				_end_hub_polish(false)
 				var inward := Vector3(-normal.x,0,-normal.z).normalized()
 				player.polish_approach = inward*clampf((distance-.85)*.85,0.0,.28)
 				return
-	var contacts := _polisher_contacts(_polish_elapsed)
 	_polish_contact_ready = not contacts.is_empty()
 	if not _polish_contact_ready:
 		_end_hub_polish(false)

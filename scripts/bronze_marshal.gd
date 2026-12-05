@@ -132,5 +132,6 @@ static func static_preview() -> ArrayMesh:
 		_preview.add_surface_from_arrays(source.surface_get_primitive_type(i), arrays)
 		_preview.surface_set_material(_preview.get_surface_count()-1, Contacts.vertex_paint(source, i))
 	_preview.set_meta(&"authored_size", bounds.size*GAME_SCALE)
+	_preview.set_meta(&"source_visual_size",_preview.get_aabb().size)
 	body.free()
 	return _preview

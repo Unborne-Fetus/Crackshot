@@ -69,9 +69,14 @@ func _run() -> void:
 	_face(game,room,id)
 	_press_v(game)
 	assert(room._carry.specimen<0 and detail.get_parent()==room._mounts[id] and detail.transform==Transform3D.IDENTITY)
-	_face(game,room,room._positions.size()-1)
+	var arch_id := -1
+	for i in room._factory.catalog.size():
+		if room._factory.catalog[i].id=="basin_arch":
+			arch_id=i
+	assert(arch_id>=0)
+	_face(game,room,arch_id)
 	_press_v(game)
-	assert(room._carry.specimen==room._positions.size()-1,"the large infrastructure display can be carried as a scaled preview")
+	assert(room._carry.specimen==arch_id,"the large infrastructure display can be carried as a scaled preview")
 	_press_v(game)
 	assert(room._carry.specimen<0,"returning the large specimen restores its original plinth")
 	_face(game,room,id)

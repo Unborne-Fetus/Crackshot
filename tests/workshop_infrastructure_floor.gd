@@ -41,7 +41,7 @@ func _run() -> void:
 		room.update_case(stand)
 		_check(room.contains_position(stand) and room._active_id==id and room._payloads.has(id),
 			"on the upper deck the real specimen can be inspected")
-	_check(count==3,"all three infrastructure specimens are on the upper deck")
+	_check(count==22,"all 22 infrastructure specimens are on the upper deck")
 	var space := room.get_world_3d().direct_space_state
 	var at := marker.global_position+Vector3(0,Upper.HEIGHT,-1.74)
 	var deck_hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(at+Vector3.UP*.24,at-Vector3.UP*.24,1))
@@ -76,7 +76,7 @@ func _run() -> void:
 	Input.action_release(&"move_back")
 	_check(saw_descend and actor.is_on_floor() and absf(actor.global_position.y-marker.global_position.y)<.05,
 		"normal back input descends and steps off on the ground floor")
-	_check(room._payloads.size()<=Room.MAX_VISIBLE and room.find_children("InfrastructureLight*","OmniLight3D",false,false).size()==3 and
+	_check(room._payloads.size()<=Room.MAX_VISIBLE and room.find_children("InfrastructureLight*","OmniLight3D",false,false).size()>=3 and
 		room.get_node_or_null("InfrastructureApproachLight") is OmniLight3D,
 		"upper floor retains capped specimen factories and bounded lighting")
 	actor.free()
