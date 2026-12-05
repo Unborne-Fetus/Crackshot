@@ -13,7 +13,7 @@ func _fill(room: Room, at: Vector3, look: Vector3 = Vector3.ZERO) -> void:
 		assert(room._payloads.keys().filter(func(id: int) -> bool: return not id in previous).size()<=1)
 
 func _run() -> void:
-	assert(is_equal_approx(Room.FACING_LOAD_RADIUS,400.0) and Room.MAX_VISIBLE==40 and Room.CAMERA_FAR>Room.FACING_LOAD_RADIUS,"requested 400 m detail range and 40-model cap")
+	assert(is_equal_approx(Room.FACING_LOAD_RADIUS,400.0) and Room.MAX_VISIBLE==40 and is_equal_approx(Room.CAMERA_FAR,1000.0),"requested 400 m detail range, 40-model cap and 1000 m camera")
 	var room := Room.new()
 	root.add_child(room)
 	var id := -1

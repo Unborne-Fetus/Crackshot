@@ -221,3 +221,9 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 
 - v184 `f752db3543599835c491a9810c3de86e`: embed Emberback ventral armor and limb roots; thicken Glasshorn shoulder roots, move Lumawing rear-wing pivot inward, embed new-species leg roots and wing pivots, reposition eye details especially on headless forms. Preserve triangle counts and physical behavior. Refresh original three museum previews; newer static library remains stale geometrically (palette refresh unchanged). Added wing-pivot regression. Screenshot reproduction and all pose validation pending.
 - v184 `05c8fe7dd972432d6dd919ca14d6a594`: screenshot points at floor without reliable coordinates. Add noninteractive detailing to existing survey table, retaining furniture batch and footprint. Specific requested area unresolved. v184 `18fd93e2edfaa637b01d3fbe4d1109f7`: identify tutorial/practice rooms as Meridian subareas in HUD; room state and practice mechanics unchanged. Report partial if intended to change functional hub classification. v184 `556f23ba3664e6239438986e3d3a00e1` remains open. CI pending.
+
+### Field Test 191 — camera, material relief and audio balance
+
+- v154 `aae29a9a`: user-requested Museum camera clip of 1,000 m; existing 400 m selection radius and forty-model budget unchanged.
+- v138 `69ba1c5d`, v144 `014660f6`, v147 `1ac84f8a`, v148 `e782b804`: expand to 47 relief faces with six additional catalog finishes on both floor and wall, including distinct metallic treatment. This is not conversion of every campaign-world surface; retain remaining scope and runtime checks.
+- v151 `ebdc6ce8`: attenuate outdoor weather synthesis by approximately 3.6 dB and raise the original score by 3 dB. No separate shoreline recording was identified; exact wave balance and perceived loudness need playtesting. No automatic report closure.

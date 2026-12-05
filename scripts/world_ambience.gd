@@ -7,7 +7,8 @@ const JUKEBOX_TRACKS := ["INTERIOR AMBIENCE","ATRIUM AMBIENCE","BASIN AMBIENCE",
 const RATE := 12000
 const LEG := 4.0
 const MIX := [-20.0,-23.0,-23.0,-22.0,-21.0,-22.0]
-const SCORE_VOLUME_DB := -17.0
+const SCORE_VOLUME_DB := -14.0
+const OUTDOOR_WEATHER_MIX := .66
 const SCORE_RATE := 12000
 const SCORE_SECONDS := 32
 const SCORE_SAMPLES := SCORE_RATE*SCORE_SECONDS
@@ -264,11 +265,11 @@ class BedBake extends RefCounted:
 					dry[i] = fan+ducts if quiet else air*.57+fan+ducts+creak*.65+chime*.55
 				Zone.DECK:
 					var engine := sin(TAU*38.0*time)*(.064+.026*sin(TAU*.25*time)) + sin(TAU*76.0*time)*.031
-					dry[i] = engine if quiet else engine+air*(.90+breath*.55)+lower*.32+creak+grit+distant*.45+gust*.45+chime
+					dry[i] = engine if quiet else engine+(air*(.90+breath*.55)+lower*.32+gust*.45)*OUTDOOR_WEATHER_MIX+creak+grit+distant*.45+chime
 				_:
 					var cavity := sin(TAU*51.0*time+.8*sin(TAU*.25*time))*.03*breath
 					var wind := air*.86+lower*.48
-					dry[i] = cavity if quiet else wind*(.67+breath*.72)+cavity+grit+distant+creak*.32+gust*.70+flutter
+					dry[i] = cavity if quiet else (wind*(.67+breath*.72)+gust*.70)*OUTDOOR_WEATHER_MIX+cavity+grit+distant+creak*.32+flutter
 		synthesized += generate
 		var encode := mini(budget-generate,COUNT-encoded)
 		for i in range(encoded,encoded+encode):

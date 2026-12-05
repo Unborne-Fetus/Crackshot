@@ -24,12 +24,18 @@ const TIMBER := {
 	&"painted_wood": Color(.39,.49,.52,.375),
 	&"oiled_wood": Color(.43,.27,.16,.375),
 	&"knotty_timber": Color(.47,.32,.19,.375),
-	&"charred_wood": Color(.24,.21,.19,.375)
+	&"charred_wood": Color(.24,.21,.19,.375),
+	&"wet_wood": Color(.29,.20,.14,.375)
 }
 const PANELS := {
 	&"streaked_slabs": Color(.48,.52,.53,.25),
 	&"terrazzo": Color(.66,.63,.54,.25),
 	&"chipped_enamel": Color(.49,.60,.63,.1875),
+	&"orchid_vein_slate": Color(.42,.34,.46,.25),
+	&"rose_ash_terrazite": Color(.63,.45,.43,.25),
+	&"galvanized": Color(.57,.62,.65,.28125),
+	&"milled_steel": Color(.42,.48,.52,.28125),
+	&"meridian_steel": Color(.40,.48,.51,.28125),
 }
 const RUBBER := {&"ribbed_rubber": Color(.25,.29,.30,.45)}
 const ROOFING := {
@@ -46,7 +52,7 @@ static func has_floor(key: StringName) -> bool:
 	return BRICKS.has(key) or COBBLES.has(key) or TILES.has(key) or (TIMBER.has(key) and key!=&"charred_wood") or RUBBER.has(key) or PANELS.has(key)
 
 static func has_wall(key: StringName) -> bool:
-	return BRICKS.has(key) or TILES.has(key) or ROOFING.has(key) or key in [&"painted_wood",&"oiled_wood",&"knotty_timber",&"charred_wood",&"streaked_slabs",&"chipped_enamel"]
+	return BRICKS.has(key) or TILES.has(key) or ROOFING.has(key) or key in [&"painted_wood",&"oiled_wood",&"knotty_timber",&"charred_wood",&"streaked_slabs",&"chipped_enamel",&"wet_wood",&"orchid_vein_slate",&"rose_ash_terrazite",&"galvanized",&"milled_steel",&"meridian_steel"]
 
 static func build(floors: Array[Dictionary], walls: Array[Dictionary], pad_size: Vector3, wall_size: Vector3) -> MeshInstance3D:
 	var out := SurfaceTool.new()
@@ -183,6 +189,8 @@ static func _panel_finish(out: SurfaceTool,plane: Transform3D,size: Vector2,key:
 			cells=Vector2i(9,6)
 		elif key==&"charred_wood":
 			cells=Vector2i(8,7)
+		elif key==&"wet_wood":
+			cells=Vector2i(6,9)
 		inset=Vector2(.006,.006)
 		stagger=key in [&"parquet_staggered",&"parquet_diagonal"]
 		bevel=.055
@@ -202,6 +210,28 @@ static func _panel_finish(out: SurfaceTool,plane: Transform3D,size: Vector2,key:
 				cells=Vector2i(7,8)
 				inset=Vector2(.009,.012)
 				bevel=.12
+			&"orchid_vein_slate":
+				cells=Vector2i(5,8)
+				inset=Vector2(.011,.010)
+				stagger=true
+				bevel=.12
+			&"rose_ash_terrazite":
+				cells=Vector2i(6,7)
+				inset=Vector2(.006,.006)
+				bevel=.06
+			&"galvanized":
+				cells=Vector2i(5,7)
+				inset=Vector2(.010,.008)
+				stagger=true
+				bevel=.14
+			&"milled_steel":
+				cells=Vector2i(4,9)
+				inset=Vector2(.009,.006)
+				bevel=.055
+			&"meridian_steel":
+				cells=Vector2i(6,6)
+				inset=Vector2(.010,.010)
+				bevel=.10
 	elif ROOFING.has(key):
 		tint=ROOFING[key]
 		cells=Vector2i(8,8) if key==&"slate_shingles" else (Vector2i(10,6) if key==&"terracotta_roof" else Vector2i(6,10))

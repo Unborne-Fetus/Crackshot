@@ -4,6 +4,13 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 191 (v0.191.0)
+
+- Increase Model Museum camera clipping to 1,000 m; retain 400 m same-floor detail range, 40 live specimens and progressive loading.
+- Add twelve true relief faces for rain-darkened boards, orchid-vein slate, rose-ash terrazite, galvanized panels, precision-milled steel and brushed Meridian steel. Distinct seams, bevels and a shared metallic finish class retain existing flat collision and material IDs. The workshop now contains 47 relief faces.
+- Reduce the outdoor weather component without attenuating machinery, small environmental cues or quiet radio beds; raise the original score by 3 dB. The perceived audio balance still needs a playtest.
+- Update camera, mesh-budget/contact and audio-mix regressions. CI pending.
+
 ## Field Test 190 (v0.190.0)
 
 - Refine wildlife attachment geometry: embed ventral plates and leg roots, bring wing pivots into the thorax, and reposition eye details onto actual head or body cross-sections. Retain the original triangle and draw counts, skeletons and physical dimensions. Refresh the three original wildlife museum previews; newer distant library geometry still needs a rebuild.
