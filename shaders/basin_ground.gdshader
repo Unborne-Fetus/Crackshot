@@ -393,10 +393,12 @@ void fragment() {
 		}
 	}
 	// Rain darkens porous ground and increases highlights in sheltered
-	// depressions. Preserve the existing atlas, shoreline and dry default.
+	// depressions. The baked lake mask and depth suppress rainfall on
+	// submerged sediment, with a gradual transition across the waterline.
+	float exposed_to_rain = 1.0-smoothstep(.02,.25,COLOR.a)*smoothstep(-.08,.16,drop);
 	float retention = mix(.25,1.0,smoothstep(.35,.95,axis.y));
-	float damp = rain_wetness*retention*mix(.56,.96,bowls);
-	float pool = rain_wetness*smoothstep(.83,.98,axis.y)*smoothstep(.46,.77,deposit);
+	float damp = rain_wetness*exposed_to_rain*retention*mix(.56,.96,bowls);
+	float pool = rain_wetness*exposed_to_rain*smoothstep(.83,.98,axis.y)*smoothstep(.46,.77,deposit);
 	ALBEDO *= mix(vec3(1.0),vec3(.62,.70,.76),damp);
 	ROUGHNESS = mix(ROUGHNESS,.32,damp*.76);
 	ROUGHNESS = mix(ROUGHNESS,.21,pool*.38);

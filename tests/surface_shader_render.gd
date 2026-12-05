@@ -131,6 +131,11 @@ func _capture_authored_world() -> bool:
 	var dry := await _frame()
 	world.set_rain_wetness(1.)
 	var wet := await _frame()
+	if dry == null or wet == null or dry.is_empty() or wet.is_empty() or dry.get_size()!=wet.get_size():
+		world.set_rain_wetness(0.)
+		level.free()
+		printerr("CRACKSHOT TERRAIN RAIN: missing or mismatched render")
+		return false
 	var wet_hits := 0
 	var dark_hits := 0
 	for y in range(roundi(dry.get_height()*.58),roundi(dry.get_height()*.90),4):

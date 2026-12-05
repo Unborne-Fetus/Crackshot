@@ -374,3 +374,8 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 
 - Windows publication: distinct commits finish validation independently. Every fully validated, unique version may publish even when superseded on main. Older releases never replace Latest; same-version reruns require matching manifests. Update deltas use verified older versions only. Eight local unit tests passed; live workflow validation pending.
 - Preserve concurrent v225 entrances and all existing test gates. v224 shader and native Windows tests passed, and the version was published. Museum walk-through work remains separate from release policy.
+
+### Field Test 227 — shoreline rain isolation
+
+- Isolate rainfall darkening and puddle sheen from submerged Basin sediment using the existing depth and lake mask, feathering the shoreline. Add paired underwater render evidence and reject missing or mismatched dry/wet captures explicitly. Preserve existing terrain textures, water optics and dry defaults. CI verification pending.
+- Follow-up to `7cfd16778eead90bae0d70a2b6362484`. Existing v224 exposed-terrain render regression remains in place; the new test compares the actual northern Basin bed with and without rainfall. No report status changed pending validation.

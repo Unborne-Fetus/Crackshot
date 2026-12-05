@@ -130,6 +130,35 @@ func _run() -> void:
 	_check(covered>95 and float(restored)>float(covered)*.47,
 		"actual bed preserved across shallow water: %d improved / %d old-water occluded" % [restored,covered])
 
+	# Compare the actual submerged sediment directly, without the water
+	# surface or moving glints masking a rain-induced ground color change.
+	var saved_eye := camera.global_transform
+	var bed_map := Vector2(1180,374)
+	var bed_height: float = world._rendered_height(bed_map)
+	_check(World.WATER_LEVEL-bed_height>.8,"rain isolation sample is submerged")
+	var bed_center: Vector3 = world._world(bed_map,bed_height)
+	camera.global_position=bed_center+Vector3.UP*2.0
+	camera.look_at(bed_center,Vector3.FORWARD)
+	for tile: MeshInstance3D in water:
+		tile.hide()
+	terrain.set_shader_parameter(&"wet_optics_strength",0.0)
+	world.set_rain_wetness(0.)
+	var bed_dry := await _frame()
+	world.set_rain_wetness(1.)
+	var bed_rain := await _frame()
+	var changed := 0
+	for y in range(roundi(bed_dry.get_height()*.44),roundi(bed_dry.get_height()*.56),4):
+		for x in range(roundi(bed_dry.get_width()*.44),roundi(bed_dry.get_width()*.56),4):
+			changed += int(_delta(bed_dry.get_pixel(x,y),bed_rain.get_pixel(x,y))>.02)
+	_check(changed<=2,"rain does not darken the submerged bed: %d changed samples" % changed)
+	_save(bed_dry,"07-submerged-dry")
+	_save(bed_rain,"08-submerged-rain")
+	world.set_rain_wetness(0.)
+	terrain.set_shader_parameter(&"wet_optics_strength",1.0)
+	for tile: MeshInstance3D in water:
+		tile.show()
+	camera.global_transform=saved_eye
+
 	# Optical witness: two ordinary opaque surfaces below water must retain
 	# distinct colors. A foreground marker must still occlude water fully.
 	var witness := Node3D.new()

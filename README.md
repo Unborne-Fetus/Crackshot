@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 227 (v0.227.0)
+
+- Isolate rainfall darkening and puddle sheen from submerged Basin sediment using the existing depth and lake mask, feathering the shoreline. Add paired underwater render evidence and reject missing or mismatched dry/wet captures explicitly. Preserve existing terrain textures, water optics and dry defaults. CI verification pending.
+
 ## Field Test 226 (v0.226.0)
 
 - Windows publication: distinct commits finish validation independently. Every fully validated, unique version may publish even when superseded on main. Older releases never replace Latest; same-version reruns require matching manifests. Update deltas use verified older versions only. Eight local unit tests passed; live workflow validation pending.
