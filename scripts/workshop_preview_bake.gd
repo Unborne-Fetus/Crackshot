@@ -70,7 +70,7 @@ static func build(factory: CanvasLayer,parent: Node3D,row: Dictionary) -> ArrayM
 	paint.cull_mode=BaseMaterial3D.CULL_DISABLED
 	paint.roughness=.85
 	result.surface_set_material(0,paint)
-	result.set_meta(&"source_visual_revision",194)
+	result.set_meta(&"source_visual_revision",197 if row.source in [&"canopy",&"understory"] else 194)
 	result.set_meta(&"authored_size",bounds.size)
 	result.set_meta(&"source_visual_size",span)
 	_cache[row.id]=result

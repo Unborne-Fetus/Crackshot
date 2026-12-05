@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 197 (v0.197.0)
+
+- Rebuild the twelve original plant exhibit proxies from current authored canopy and understory geometry, including Ribbonwood Groves. Retain existing cache, scale policy, original triangle budget and old-mesh fallback. Synchronize refreshed in-memory library meshes with the displayed models.
+- Close the 60 mm gap between vertically stacked Atrium window rails by extending both opaque rails to overlap by 30 mm. Preserve the glass and passage layout. Add seam ray checks on both sides and plant proxy/cache regression checks. Screenshot and runtime confirmation pending.
+
 ## Field Test 196 (v0.196.0)
 
 - Increase the Basin table survey to 73 by 73 samples (5,329 vertices), narrow the route inlay, and add compass labels. Red map symbols identify outposts whose commanders are already defeated in the current campaign, without modifying campaign state.

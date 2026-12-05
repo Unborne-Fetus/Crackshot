@@ -225,13 +225,16 @@ func build() -> void:
 		var specimen_mesh := _distant.get_item_mesh(id)
 		# Cloth dimensions changed after the shipped preview library was made.
 		# Use the current geometry for both the distant and detailed view.
-		if row.source in [&"cloth",&"commander",&"remnant",&"bike",&"dummy",&"fauna"]:
+		if row.source in [&"cloth",&"commander",&"remnant",&"bike",&"dummy",&"fauna",&"canopy",&"understory"]:
 			# These models have changed since the shipped static library.
 			# Refresh the geometry and authored bounds together, so the
 			# live representation never jumps scale when it streams in.
 			var refreshed := PreviewBake.build(_factory,self,row)
 			if refreshed!=null:
 				specimen_mesh=refreshed
+				# Keep the in-memory library and visible proxy in agreement.
+				# Never overwrite the shipped resource on disk.
+				_distant.set_item_mesh(id,refreshed)
 			elif row.source==&"fauna" and int(row.variant)>=Gallery.FaunaSpecies.FIRST:
 				# Retain a visible, current-color fallback if live baking fails.
 				specimen_mesh=PreviewBake.refresh_fauna_palette(specimen_mesh,int(row.variant))

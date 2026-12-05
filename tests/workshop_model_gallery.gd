@@ -173,6 +173,10 @@ func _run() -> void:
 			assert(item.mesh.get_meta(&"source_visual_revision",0)==194,"each wildlife proxy is baked from current authored geometry and pigments")
 			assert(item.mesh.surface_get_array_index_len(0)>0 and item.mesh.surface_get_array_index_len(0)<=1500,"each refreshed wildlife silhouette stays within the existing triangle budget")
 			assert(room.PreviewBake.build(room._factory,room,room._factory.catalog[id])==item.mesh,"repeated inspection reuses the refreshed mesh cache")
+		if room._factory.catalog[id].source in [&"canopy",&"understory"]:
+			assert(item.mesh.get_meta(&"source_visual_revision",0)==197,"original plant proxy uses current authored geometry, not a stale library mesh")
+			assert(item.mesh.surface_get_array_index_len(0)>0 and item.mesh.surface_get_array_index_len(0)<=1500,"plant proxy remains within original triangle budget")
+			assert(room._distant.get_item_mesh(id)==item.mesh and room.PreviewBake.build(room._factory,room,room._factory.catalog[id])==item.mesh,"visible plant, mesh library and bake cache agree")
 		var actual_envelope: Vector3 = item.mesh.get_meta(&"source_visual_size")
 		assert(item.mesh.get_aabb().size.distance_to(actual_envelope)<maxf(.10,actual_envelope.length()*.136),
 			"baked geometry preserves the practical distant silhouette: "+room._factory.catalog[id].id)

@@ -25,6 +25,9 @@ const ATRIUM_DECK_HALF_X := 27.05
 # the far-room threshold rather than shedding its edge underfoot.
 const SIDE_WALK_EDGES := Vector2(33.50,33.19)
 const ATRIUM_BACK_WALL_Z := -19.95
+# The two stacked window rails overlap by 3 cm instead of exposing a
+# 6 cm line of sky at the 13.085 m mid-panel seam.
+const ATRIUM_FRAME_RAIL_HEIGHT := .76
 const ATRIUM_ROOF_Y := 19.26
 const ATRIUM_ROOF_THICKNESS := 0.57
 const ATRIUM_CEILING := ATRIUM_ROOF_Y-ATRIUM_ROOF_THICKNESS*.5
@@ -611,7 +614,7 @@ func _roof_with_lift_cut(size: Vector2, y: float, depth: float, paint: StringNam
 func _frame(at: Vector3, width: float, yaw: float) -> void:
 	var flat := Basis(Vector3.UP,yaw)
 	for row: float in [-1.64,1.70]:
-		_box(at + Vector3.UP*row,Vector3(width+0.17,0.67,0.42),&"steel",true,flat)
+		_box(at + Vector3.UP*row,Vector3(width+0.17,ATRIUM_FRAME_RAIL_HEIGHT,0.42),&"steel",true,flat)
 	for s: float in [-1.0,1.0]:
 		_box(at+flat*Vector3(s*width*0.5,0,0),Vector3(0.25,3.56,0.43),&"steel",true,flat)
 	_box(at,Vector3(width-0.19,3.23,0.095),&"glass",true,flat)

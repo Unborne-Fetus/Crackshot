@@ -30,6 +30,18 @@ func _run() -> void:
 	root.add_child(game)
 	await process_frame
 	var a: Node3D = game.arena
+	var station_base: Node3D = a.open_world.base
+	await physics_frame
+	# The screenshot's lateral sightline crosses the stack between lower
+	# and upper window rails. Test both sides and both ends of every bay.
+	var panel_space := station_base.get_world_3d().direct_space_state
+	for side: float in [-1.,1.]:
+		for along: float in [-17.78,-11.1,11.1,17.78]:
+			for seam_height: float in [13.075,13.085,13.095]:
+				var from := station_base.to_global(Vector3(side*25.95,seam_height,along))
+				var to := station_base.to_global(Vector3(side*27.75,seam_height,along))
+				var seam_hit := panel_space.intersect_ray(PhysicsRayQueryParameters3D.create(from,to,1,[game.player.get_rid()]))
+				_expect(not seam_hit.is_empty() and seam_hit.collider==station_base._body,"stacked window seam is physically closed")
 	var atrium: Vector3 = a.spawn_point
 	var wall_y: float = atrium.y
 	_expect(_apply(game,atrium)==ARENA.RangeId.ATRIUM and a._atmosphere.sky==a._basin_sky,

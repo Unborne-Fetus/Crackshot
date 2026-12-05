@@ -254,3 +254,8 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 
 - v188 `e9306ee2da14b0f1d3a5caaf5c6414b8`: 73x73 live terrain survey, thinner route inlay and cardinal table labels. v188 `acdfcbb30857641d55589ab84488f347`: read existing defeated-commander IDs to show red symbolic completion markers on miniature towers. Map startup timing and visual accuracy still need runtime review.
 - v190 `3cb9ab026c0080353583afceec423517`: eight additional geometric relief faces (55 total). v191 `c2135bab7c949477d7d4a6fa04f8a839`: larger specimen labels and two-way numbered bank directory signs plus cross-aisle guides. No navigation or collision changes. Remaining outdated model report and wall-panel gap require specific visual reproduction. CI pending.
+
+### Field Test 197 — plant exhibit refresh and Atrium seams
+
+- v190 `23d9713197184e569e9bd9ea3bc15ff6`: report timeline identifies Ribbonwood Groves; screenshot shows an older simplified silhouette. Refresh all twelve original canopy/understory proxies from the current live plant factory, preserve independent secondary plant meshes, and synchronize the private in-memory library with successful refreshed meshes. Existing cache, fallbacks and scale policy retained.
+- v188 `f3fbefe88a16e6902edba783483a21f4`: inspected marked frame and recorded Atrium position. Stacked horizontal window rails leave a measured .06 m gap in source; increase rail thickness from .67 to .76 m to give .03 m overlap without changing the glass panes or door openings. Add actual collision seam rays and current-geometry proxy tests. Exact screenshot reproduction and CI pending.
