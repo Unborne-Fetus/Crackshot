@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 221 (v0.221.0)
+
+- Repair the stale flat-slide regression's timing: verify the initial entry burst at six physics frames and the subsequent deceleration at 25. Retain no-input braking, ramp and release coverage. No movement constants or implementation changed.
+
+- Replace the old mirror-only procedural helmet with the approved Bronze Marshal head/neck geometry extracted from the existing skinned asset. Reuse its painted surfaces and add weighted shoulder drape in the on-foot reflection; retain live arm/torso poses, camera masks and fallback when the import is unavailable. Mounted reflection copies the same head. Regression checks pending runtime.
+
 ## Field Test 220 (v0.220.0)
 
 - Windows now has 160 square miles, with a continuous streamed frontier outside the original Basin. The Web map stays at 40 square miles. Original landmarks, tile coordinates, and saves remain in place. The new terrain beyond the old road network is mostly off-road.

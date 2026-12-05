@@ -256,7 +256,15 @@ func _exercise_rest_timeline() -> void:
 	game._sync_zone()
 	var skin: Node3D = game.player.first_person_rig()
 	game.player._update_lower_suit(.016)
-	check(is_instance_valid(skin._reflection_head) and skin._reflection_head.visible and skin._reflection_head.get_child_count()==3,"on-foot reflection includes the separate authored helmet")
+	check(is_instance_valid(skin._reflection_head) and skin._reflection_head.visible and skin._reflection_head.get_child_count()>0,"on-foot reflection includes a separate head")
+	if is_instance_valid(skin._marshal):
+		check(skin._reflection_head.has_node("MarshalHeadReflection"),"reflection uses actual Marshal head rather than old helmet")
+		var head_piece := skin._reflection_head.get_node_or_null("MarshalHeadReflection") as MeshInstance3D
+		if head_piece!=null:
+			check(head_piece.mesh.get_meta(&"source_region","")=="head" and head_piece.mesh.get_aabb().size.y>.12,"head uses imported region geometry")
+		check(is_instance_valid(skin._reflection_drape),"imported shoulder drape exists")
+		if is_instance_valid(skin._reflection_drape):
+			check(skin._reflection_drape.visible and skin._reflection_drape.layers==1<<(skin.REFLECTION_HEAD_LAYER-1) and skin._reflection_drape.transform.is_equal_approx(skin._chest_pose),"reflection drape follows live chest")
 	check(not game.player.camera.get_cull_mask_value(skin.REFLECTION_HEAD_LAYER),"main camera excludes the reflection-only helmet")
 	var wall = pod_room._wall_mirrors
 	var mirror_panel: MeshInstance3D = wall._panels[0]
@@ -266,6 +274,8 @@ func _exercise_rest_timeline() -> void:
 		check(piece.layers==1<<(skin.REFLECTION_HEAD_LAYER-1) and piece.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,"helmet visuals do not affect ordinary rendering or shadows")
 	skin.hide_for_action()
 	check(not skin._reflection_head.visible,"hidden on-foot body also hides reflection helmet")
+	if is_instance_valid(skin._reflection_drape):
+		check(not skin._reflection_drape.visible,"hidden on-foot body also hides the drape")
 	wall.tick(.1,Vector3.ZERO,false)
 	game.player._update_lower_suit(.016)
 	check(game._can_use_crew_bunk(),"player can use the real pod from the entry side")

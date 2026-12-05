@@ -354,3 +354,10 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 ### Field Test 219 — weather continuity and renderer verification
 
 - Follow-up to `7cfd16778eead90bae0d70a2b6362484`: use stable world-aligned wrap for rain centers rather than shifting the entire pattern on camera-grid recenter. Quantize speeds to continuous 1200 s clock wrap, fade volume edges, add fixed-camera visible/moving/frozen/indoor pixel checks to Windows and web render CI. Runtime pending. No wet surfaces/audio yet.
+
+### Field Test 221 — authored reflection head and drape
+
+- v215 `e815e1415fbe42ccfd18a23ab57dabf0`: use actual head/neck bone-weighted triangles from Bronze Marshal and add cloth-weighted drape on the reflection-only layer. Cache immutable geometry; leave first-person body, camera and gameplay unchanged. Seated copy shares the head; full cloth deformation and exact alignment remain subject to visual review. Added region, pose and visibility regression assertions. Runtime pending. Preserve concurrent v220.
+
+- Web v218 `47568422349` failed the flat-slide entry-burst assertion at 25 physics ticks. The existing 1.5 m/s entry increment and 6.2 m/s² flat brake imply an above-sprint interval of about 14.5 ticks at 60 Hz. Assert the burst at six ticks, then assert decay below sprint at 25 ticks, keeping coast and slope tests. No gameplay changes. Runtime confirmation pending.
+- v215 `7cb3ed2f45fe68bceff2ad8fc5644436` repeats the approved reflection model request addressed by the prepared imported head/drape patch.

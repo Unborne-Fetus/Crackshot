@@ -10,6 +10,7 @@ const FOLDED := Transform3D(Basis(Vector3(.0001,0,0),Vector3(0,.0001,0),Vector3(
 const ARM_SECTIONS := 6
 const REFLECTION_HEAD_LAYER := 17
 var _reflection_head: Node3D
+var _reflection_drape: MeshInstance3D
 
 var _skeleton: Skeleton3D
 var _rider_mesh: MeshInstance3D
@@ -53,6 +54,7 @@ func _ready() -> void:
 	if is_instance_valid(_marshal):
 		add_child(_marshal)
 		_marshal.position.z = .11
+		_install_imported_reflection_parts()
 		# The lower-only import omits the chest on some asset revisions.
 		# Reuse the authored armor contact mesh as a separate headless torso.
 		_marshal_torso=Contacts.create_part("Chest",self)
@@ -197,12 +199,35 @@ func _build_helmet(textile: Material, shell: Material) -> void:
 	_reflection_head.hide()
 	_put(_head_bone,FOLDED)
 
+func _install_imported_reflection_parts() -> void:
+	var imported_head := Marshal.reflection_part("head")
+	if imported_head!=null:
+		for child in _reflection_head.get_children():
+			child.free()
+		var piece := MeshInstance3D.new()
+		piece.name="MarshalHeadReflection"
+		piece.mesh=imported_head
+		piece.layers=1<<(REFLECTION_HEAD_LAYER-1)
+		piece.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_reflection_head.add_child(piece)
+	var drape := Marshal.reflection_part("drape")
+	if drape!=null:
+		_reflection_drape=MeshInstance3D.new()
+		_reflection_drape.name="MarshalDrapeReflection"
+		_reflection_drape.mesh=drape
+		_reflection_drape.layers=1<<(REFLECTION_HEAD_LAYER-1)
+		_reflection_drape.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_reflection_drape)
+		_reflection_drape.hide()
+
 func set_model_preview(enabled: bool) -> void:
 	# Orthographic model/animation previews can show the helmet. In normal
 	# first person its bone is culled to keep self-geometry off the camera.
 	_showcase_head = enabled
 	if is_instance_valid(_reflection_head):
 		_reflection_head.visible=_body_active and not enabled
+	if is_instance_valid(_reflection_drape):
+		_reflection_drape.visible=_body_active and not enabled
 	if enabled:
 		for part in _marshal_arms:
 			if is_instance_valid(part):
@@ -355,6 +380,8 @@ func _hide_arm(index: int) -> void:
 func hide_for_action() -> void:
 	if is_instance_valid(_reflection_head):
 		_reflection_head.hide()
+	if is_instance_valid(_reflection_drape):
+		_reflection_drape.hide()
 	if is_instance_valid(_marshal):
 		_marshal.hide()
 	if is_instance_valid(_marshal_torso):
@@ -399,6 +426,9 @@ func pose(root_pose: Transform3D, velocity: Vector3, phase: float, grounded: boo
 	if is_instance_valid(_reflection_head):
 		_reflection_head.transform=helmet_pose
 		_reflection_head.visible=not _showcase_head
+	if is_instance_valid(_reflection_drape):
+		_reflection_drape.transform=_chest_pose
+		_reflection_drape.visible=not _showcase_head
 	if _showcase_head:
 		_put(_head_bone,helmet_pose)
 	for index in _limb_roots.size():

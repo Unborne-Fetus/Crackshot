@@ -5,6 +5,7 @@ const MODEL_PATH := "res://art/player/bronze_marshal.glb"
 const GAME_SCALE := 0.72
 const Contacts := preload("res://scripts/marshal_contact_parts.gd")
 static var _preview: ArrayMesh
+static var _reflection_parts: Dictionary = {}
 const LOOPING := ["idle","walk","sprint","crouch","crouch_walk","fall","slide","aim","climb","ride"]
 var _animation: AnimationPlayer
 var _current := ""
@@ -150,3 +151,108 @@ static func static_preview() -> ArrayMesh:
 	_preview.set_meta(&"source_visual_size",_preview.get_aabb().size)
 	body.free()
 	return _preview
+
+## Bake rigid cosmetic reflection pieces from the approved imported model.
+## Its generator assigns head/neck by object and drape by cloth weights.
+static func reflection_part(region: String) -> ArrayMesh:
+	if _reflection_parts.has(region):
+		return _reflection_parts[region] as ArrayMesh
+	if region not in ["head","drape"] or not available():
+		return null
+	var packed := load(MODEL_PATH) as PackedScene
+	if packed==null:
+		return null
+	var body := packed.instantiate()
+	var result := ArrayMesh.new()
+	for child in body.find_children("*","MeshInstance3D",true,false):
+		var instance := child as MeshInstance3D
+		if instance.mesh==null or instance.skin==null:
+			continue
+		var skeleton := instance.get_node_or_null(instance.skeleton) as Skeleton3D
+		if skeleton==null:
+			continue
+		var pivot_index := skeleton.find_bone("head" if region=="head" else "chest")
+		if pivot_index<0:
+			continue
+		var pivot := skeleton.get_bone_global_rest(pivot_index).origin
+		var bind_names: Array[String] = []
+		for bind in instance.skin.get_bind_count():
+			var tag := String(instance.skin.get_bind_name(bind)).to_lower()
+			if tag.is_empty():
+				var bone := instance.skin.get_bind_bone(bind)
+				if bone>=0 and bone<skeleton.get_bone_count():
+					tag=String(skeleton.get_bone_name(bone)).to_lower()
+			bind_names.append(tag)
+		var source := instance.mesh
+		for surface_index in source.get_surface_count():
+			if source.surface_get_primitive_type(surface_index)!=Mesh.PRIMITIVE_TRIANGLES:
+				continue
+			var arrays := source.surface_get_arrays(surface_index)
+			var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			if vertices.is_empty() or arrays[Mesh.ARRAY_BONES]==null or arrays[Mesh.ARRAY_WEIGHTS]==null:
+				continue
+			var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+			var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+			var stride := int(float(bones.size())/float(vertices.size()))
+			if stride<=0 or bones.size()!=weights.size():
+				continue
+			var matches := PackedFloat32Array()
+			matches.resize(vertices.size())
+			var allowed := PackedFloat32Array()
+			allowed.resize(vertices.size())
+			for vertex in vertices.size():
+				for slot in stride:
+					var index := vertex*stride+slot
+					var joint := bones[index]
+					if joint<0 or joint>=bind_names.size():
+						continue
+					var tag := bind_names[joint]
+					if region=="head":
+						if tag in ["head","neck"]:
+							matches[vertex]+=weights[index]
+							allowed[vertex]+=weights[index]
+					else:
+						if tag in ["cloth_front","cloth_back"]:
+							matches[vertex]+=weights[index]
+							allowed[vertex]+=weights[index]
+						elif tag=="chest":
+							allowed[vertex]+=weights[index]
+			var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX] if arrays[Mesh.ARRAY_INDEX]!=null else PackedInt32Array()
+			if indices.is_empty():
+				for vertex in vertices.size():
+					indices.append(vertex)
+			var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL] if arrays[Mesh.ARRAY_NORMAL]!=null else PackedVector3Array()
+			var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR] if arrays[Mesh.ARRAY_COLOR]!=null else PackedColorArray()
+			var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV] if arrays[Mesh.ARRAY_TEX_UV]!=null else PackedVector2Array()
+			var surface := SurfaceTool.new()
+			surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+			surface.set_material(Contacts.vertex_paint(source,surface_index))
+			var emitted := 0
+			for face in range(0,indices.size()-2,3):
+				var a := indices[face]
+				var b := indices[face+1]
+				var c := indices[face+2]
+				if minf(allowed[a],minf(allowed[b],allowed[c]))<.95:
+					continue
+				if maxf(matches[a],maxf(matches[b],matches[c]))<.015:
+					continue
+				for vertex: int in [a,b,c]:
+					if normals.size()==vertices.size():
+						surface.set_normal(normals[vertex])
+					if colors.size()==vertices.size():
+						surface.set_color(colors[vertex])
+					if uvs.size()==vertices.size():
+						surface.set_uv(uvs[vertex])
+					surface.add_vertex((vertices[vertex]-pivot)*GAME_SCALE)
+					emitted+=1
+			if emitted>0:
+				if normals.is_empty():
+					surface.generate_normals()
+				surface.commit(result)
+	body.free()
+	if result.get_surface_count()==0:
+		return null
+	result.set_meta(&"source_model",MODEL_PATH)
+	result.set_meta(&"source_region",region)
+	_reflection_parts[region]=result
+	return result

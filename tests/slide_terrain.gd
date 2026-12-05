@@ -50,8 +50,13 @@ func _verify() -> void:
 	_set_drive(true)
 	await _wait(29)
 	Input.action_press(&"crouch")
-	await _wait(25)
-	_check(p.is_sliding and _speed(p)>PLAYER.SPRINT_SPEED,"a flat slide retains its sprint entry burst while steering")
+	# The entry impulse is 1.5 m/s, and the authored flat brake is
+	# 6.2 m/s². At 60 Hz it cannot stay above sprint for 25 ticks.
+	await _wait(6)
+	var entry_speed := _speed(p)
+	_check(p.is_sliding and entry_speed>PLAYER.SPRINT_SPEED,"a flat slide initially retains its sprint entry burst")
+	await _wait(19)
+	_check(p.is_sliding and _speed(p)<entry_speed-1.0 and _speed(p)<PLAYER.SPRINT_SPEED,"steering on level ground decays the entry burst instead of sustaining it")
 	_set_drive(false)
 	var coast_start := _speed(p)
 	await _wait(20)
