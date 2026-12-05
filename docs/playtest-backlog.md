@@ -292,3 +292,8 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 
 - v182 `1400e72f` and v148 `66af529f`: original screenshots and coordinates inspected. First 4.8 x 2.4 m reflective panel positioned near the east window bay indicated by v182; second symmetric east-bay panel is an inferred location, not verified against v148. Shared viewport renders only the nearest eligible panel, with a mirrored-eye off-axis frustum and no recursive glass. Visual/geometry verification pending; mirror-material catalog request remains open.
 - v165 `d1c0aa02`: correct physical portal sign orientation and add a return marker inside each Museum for hub visits. Seamless connected rooms remain open.
+
+### Field Test 205 — material-specific relief grain
+
+- v190 `3cb9ab026c0080353583afceec423517` and archived material requests: assign distinct original continuous atlas grain to ten of the existing relief finishes, on 20 floor/wall faces. Keep geometric joints and neutral grout, one shared indexed surface, same relief face count and existing contact planes. Added UV slot and per-face checks; visual/CI validation pending.
+- Web v201 logs confirm 65 geometric faces and the 128-model gallery passed before the old headroom assertion. v203 is retained in concurrent v204, whose Windows build published successfully.

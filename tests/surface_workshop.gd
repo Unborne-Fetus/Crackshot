@@ -39,6 +39,10 @@ func _run() -> void:
 	var vertices: PackedVector3Array = geometry[Mesh.ARRAY_VERTEX]
 	var normals: PackedVector3Array = geometry[Mesh.ARRAY_NORMAL]
 	var indices: PackedInt32Array = geometry[Mesh.ARRAY_INDEX]
+	var grain_ids: PackedVector2Array = geometry[Mesh.ARRAY_TEX_UV]
+	expect(grain_ids.size()==vertices.size(),"each relief vertex retains a baked grain slot")
+	var authored_faces := 0
+	var authored_slots := {}
 	expect(indices.size()>50000 and indices.size()<180000 and vertices.size()<indices.size() and vertices.size()==normals.size(),
 		"shared indexed mesh, with hard limit on both world geometry and collision budget")
 	var relief_faces := 0
@@ -55,6 +59,9 @@ func _run() -> void:
 			var joint_depth := WORKSHOP.MASONRY.FLOOR_DEPTH if floor_face else WORKSHOP.MASONRY.WALL_DEPTH
 			var recessed := 0
 			var beveled := 0
+			var expected_grain := WORKSHOP.MASONRY.grain_id(sample.key)
+			var matching_grain := 0
+			var wrong_grain := 0
 			for j: int in range(vertices.size()):
 				var loc := (vertices[j]-center).abs()
 				if loc.x>dims.x*.5+.0001 or loc.y>dims.y*.5+.0001 or loc.z>dims.z*.5+.0001:
@@ -63,10 +70,20 @@ func _run() -> void:
 				recessed += int(absf(depth-joint_depth)<.001)
 				var alignment := normals[j].dot(axis)
 				beveled += int(depth>=-.0001 and depth<joint_depth-.001 and alignment>.07 and alignment<.98)
+				if depth>=-.0001 and depth<joint_depth-.001 and alignment>.07 and grain_ids.size()==vertices.size():
+					if is_equal_approx(grain_ids[j].x,float(expected_grain+1)):
+						matching_grain+=1
+					else:
+						wrong_grain+=1
 				if floor_face and absf(depth-joint_depth)<.001:
 					expect(vertices[j].y>.008,"floor grout stays clear of underlying walkway geometry")
 			expect(recessed>50 and beveled>50,"recessed joints and bevel geometry for %s %s" % [sample.key,"floor" if floor_face else "wall"])
+			expect(matching_grain>50 and wrong_grain==0,"exposed geometry uses the assigned material grain: "+String(sample.key))
+			if sample.key in WORKSHOP.MASONRY.AUTHORED_GRAIN:
+				authored_faces+=1
+				authored_slots[expected_grain]=true
 	expect(relief_faces==65,"all sixty-five relief faces are checked individually")
+	expect(authored_faces==20 and authored_slots.size()==10,"ten continuous finishes have unique atlas grain on both faces")
 	for key: StringName in [&"layered_rock",&"veined_stone",&"verdigris_copper",&"patinated_bronze",&"hammered_nickel"]:
 		expect(WORKSHOP.MASONRY.has_floor(key) and WORKSHOP.MASONRY.has_wall(key),"new finish has relief on both contact faces: "+String(key))
 	for bank in WORKSHOP.ROW_COUNTS.size():

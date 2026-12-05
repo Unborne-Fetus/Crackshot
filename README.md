@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 205 (v0.205.0)
+
+- Apply original continuous texture grain to ten beveled Museum materials (20 floor/wall faces), including zinc, milled and painted steel, aluminum, layered rock, veined stone and patinated metal. Preserve neutral grout and avoid duplicate printed joints on brick, tile and timber patterns. Keep the single indexed surface, face count and collision budget; add per-face atlas-slot regression checks. Runtime confirmation pending.
+
 ## Field Test 204 (v0.204.0)
 
 - Add two large Atrium wall mirrors, with the first positioned in the reported east window bay. Use a proximity-gated shared reflection viewport, mirrored eye, panel-matched frustum and recursion exclusion. Only the nearest eligible panel refreshes; the others retain a static finish. Existing graphics mirror toggle applies.

@@ -52,6 +52,10 @@ const ROOFING := {
 	&"terracotta_roof": Color(.63,.31,.20,.25),
 	&"solar_cell_grid": Color(.18,.31,.47,.125),
 }
+# Only continuous finishes use their original atlas grain. Patterned brick,
+# tile, parquet and shingle specimens keep neutral grain so their physical
+# joints do not acquire a second, painted-on set of seams.
+const AUTHORED_GRAIN := [&"aluminum",&"galvanized",&"milled_steel",&"meridian_steel",&"meridian_oxide",&"layered_rock",&"veined_stone",&"verdigris_copper",&"patinated_bronze",&"hammered_nickel"]
 const WALL_DEPTH := .035
 # Pad tops sit 35 mm over the neutral deck. Keep every visible grout
 # face above that deck so the two horizontal surfaces cannot z-fight.
@@ -63,10 +67,14 @@ static func has_floor(key: StringName) -> bool:
 static func has_wall(key: StringName) -> bool:
 	return BRICKS.has(key) or TILES.has(key) or ROOFING.has(key) or key in [&"painted_wood",&"oiled_wood",&"knotty_timber",&"charred_wood",&"streaked_slabs",&"chipped_enamel",&"wet_wood",&"orchid_vein_slate",&"rose_ash_terrazite",&"galvanized",&"milled_steel",&"meridian_steel",&"concrete",&"aluminum",&"meridian_enamel",&"meridian_oxide",&"layered_rock",&"veined_stone",&"verdigris_copper",&"patinated_bronze",&"hammered_nickel"]
 
+static func grain_id(key: StringName) -> int:
+	return CATALOG.id(key) if key in AUTHORED_GRAIN else CATALOG.id(&"concrete")
+
 static func build(floors: Array[Dictionary], walls: Array[Dictionary], pad_size: Vector3, wall_size: Vector3) -> MeshInstance3D:
 	var out := SurfaceTool.new()
 	out.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for item: Dictionary in floors:
+		out.set_uv(Vector2(float(grain_id(item.key)+1),0.0))
 		var at: Vector3 = item.at
 		# X and -Z give the floor the same front-face orientation as the wall.
 		var plane := Transform3D(Basis(Vector3.RIGHT,Vector3.FORWARD,Vector3.UP),
@@ -82,8 +90,10 @@ static func build(floors: Array[Dictionary], walls: Array[Dictionary], pad_size:
 			_cobbles(out,plane,span,item.key)
 		else:
 			bed = _panel_finish(out,plane,span,item.key,FLOOR_DEPTH)
+		out.set_uv(Vector2(float(CATALOG.id(&"concrete")+1),0.0))
 		_base(out,plane,span,pad_size.y,bed,FLOOR_DEPTH)
 	for item: Dictionary in walls:
+		out.set_uv(Vector2(float(grain_id(item.key)+1),0.0))
 		var at: Vector3 = item.at
 		var plane := Transform3D(Basis.IDENTITY,at+Vector3.BACK*wall_size.z*.5)
 		var span := Vector2(wall_size.x,wall_size.y)
@@ -92,6 +102,7 @@ static func build(floors: Array[Dictionary], walls: Array[Dictionary], pad_size:
 			_bricks(out,plane,span,item.key,WALL_DEPTH)
 		else:
 			bed = _panel_finish(out,plane,span,item.key,WALL_DEPTH)
+		out.set_uv(Vector2(float(CATALOG.id(&"concrete")+1),0.0))
 		_base(out,plane,span,wall_size.z,bed,WALL_DEPTH)
 	var finish := ShaderMaterial.new()
 	finish.shader = GRAIN_SHADER
