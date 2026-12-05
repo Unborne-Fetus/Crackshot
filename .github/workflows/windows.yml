@@ -10,9 +10,9 @@ permissions:
 
 jobs:
   build:
-    # Supersede older work in this stage without interrupting publication.
+    # Distinct commits finish validation independently; deduplicate only the same SHA.
     concurrency:
-      group: crackshot-win-build-${{ github.event_name }}-${{ github.ref }}-${{ github.run_attempt == 1 && 'initial' || github.run_id }}
+      group: crackshot-win-build-${{ github.sha }}
       cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 12
@@ -56,6 +56,7 @@ jobs:
           set -euo pipefail
           mkdir -p build/windows
           touch build/.gdignore
+          python3 -m unittest discover -s tools -p test_windows_release_policy.py
           godot --headless --path . --editor --import --quit 2>&1 | tee build/windows/import.log
           godot --headless --path . --export-release "Windows Desktop" build/windows/Crackshot-Windows-x64.exe 2>&1 | tee build/windows/export.log
           godot --headless --path . --script res://tests/windows_updates.gd 2>&1 | tee build/windows/updater.log
@@ -86,7 +87,7 @@ jobs:
 
   smoke-windows:
     # Do not let an older run reaching this downstream job late cancel
-    # the latest build's own native tests. Stale results cannot publish.
+    # another commit's native tests. Each validated version can publish.
     needs: build
     runs-on: windows-latest
     timeout-minutes: 12
@@ -303,9 +304,9 @@ jobs:
           if-no-files-found: ignore
 
   surface-render:
-    # Supersede older work in this stage without interrupting publication.
+    # Distinct commits finish validation independently; deduplicate only the same SHA.
     concurrency:
-      group: crackshot-win-surface-render-${{ github.event_name }}-${{ github.ref }}-${{ github.run_attempt == 1 && 'initial' || github.run_id }}
+      group: crackshot-win-surface-render-${{ github.sha }}
       cancel-in-progress: true
     name: Verify the surface shaders before publishing Windows
     runs-on: ubuntu-latest
@@ -501,7 +502,7 @@ jobs:
     concurrency:
       group: crackshot-win-publish-main
       # Do not let a late older smoke test evict a valid pending publisher.
-      # Stale publication jobs exit immediately once they acquire the lock.
+      # Late versions publish without replacing the highest version as Latest.
       queue: max
       cancel-in-progress: false
     runs-on: ubuntu-latest
@@ -529,27 +530,13 @@ jobs:
           sha256sum --check SHA256SUMS-windows.txt
           jq -e --arg version "$VERSION" --arg commit "$GITHUB_SHA" '.version == $version and .commit == $commit' windows-release.json
           tag="v$VERSION"
-          # Skip stale artifacts before fetching optional delta bases. Also
-          # recheck just before publishing in case main moves during packaging.
-          is_current_head() {
-            local head
-            head="$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)" || exit 1
-            [[ "$head" =~ ^[a-f0-9]{40}$ ]] || exit 1
-            if [[ "$head" != "$GITHUB_SHA" ]]; then
-              echo "::notice::A newer main commit exists; keeping this artifact without publishing it."
-              return 1
-            fi
-          }
-          is_current_head || exit 0
-          # Never move Latest backwards, even if someone publishes manually.
-          latest_tag="$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)"
-          [[ "$latest_tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
-          if [[ "$tag" != "$latest_tag" && "$(printf '%s\n' "$latest_tag" "$tag" | sort -V | tail -n 1)" != "$tag" ]]; then
-            echo "::notice::Version $tag is older than published $latest_tag; retaining verified artifact only."
-            exit 0
-          fi
-          if gh release view "$tag" >/dev/null 2>&1; then
-            echo "This version is already released. Bump config/version to publish a new one."
+          # Immutable version: a rerun is a no-op only for the same source commit.
+          if gh release view "$tag" --repo "$GH_REPO" >/dev/null 2>&1; then
+            existing_dir="$(mktemp -d)"
+            trap 'rm -rf -- "$existing_dir"' EXIT
+            gh release download "$tag" --repo "$GH_REPO" --pattern windows-release.json --dir "$existing_dir"
+            jq -e --arg version "$VERSION" --arg commit "$GITHUB_SHA" '.version == $version and .commit == $commit' "$existing_dir/windows-release.json"
+            echo "This commit already has its immutable release."
             exit 0
           fi
           tags="$(gh api --paginate "repos/$GH_REPO/tags" --jq '.[] | .name')"
@@ -580,17 +567,11 @@ jobs:
                 echo "::warning::Could not verify the official $base_tag EXE; skipping its optional delta."
               fi
               rm -rf -- "$base_dir"
-            done < <(jq -r '
-              [.[] | select(.draft == false and .prerelease == false) |
-                select(.tag_name | test("^v[0-9]+\\.[0-9]+\\.[0-9]+$")) |
-                .tag_name as $tag | .assets[] |
-                select(.name == "Crackshot-Windows-x64.exe" and .state == "uploaded") |
-                select((.digest // "") | test("^sha256:[a-f0-9]{64}$")) |
-                [$tag,.digest]] | unique_by(.[0]) |
-                sort_by(.[0] | ltrimstr("v") | split(".") | map(tonumber)) |
-                reverse | .[:3][] | @tsv' <<< "$recent")
+            done < <(python3 ../tools/windows_release_policy.py delta-bases "$tag" <<< "$recent")
           fi
-          is_current_head || exit 0
+          # Read Latest inside the serialized publisher, immediately before release creation.
+          latest_tag="$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)"
+          latest_flag="$(python3 ../tools/windows_release_policy.py latest-flag "$tag" "$latest_tag")"
           gh release create "$tag" Crackshot-Windows-x64.exe Crackshot-Windows-x64.zip SHA256SUMS-windows.txt windows-release.json "${delta_assets[@]}" \
-            --target "$GITHUB_SHA" --latest --title "Crackshot $tag · Windows x64" \
+            --repo "$GH_REPO" --target "$GITHUB_SHA" "$latest_flag" --title "Crackshot $tag · Windows x64" \
             --notes "Portable, unsigned Windows x64 build. Starting with v0.32.0, updates download and verify in the background on Windows and take effect after you restart. Versions 0.43.0 and newer can download only the changes from their installed version when a direct patch is available, or skip straight to this version using the full EXE. Use the in-game update button once on v0.18.0–v0.31.x, or manually replace an older portable executable. Compare its SHA-256 with the attached checksums."

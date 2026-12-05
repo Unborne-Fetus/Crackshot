@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 226 (v0.226.0)
+
+- Windows publication: distinct commits finish validation independently. Every fully validated, unique version may publish even when superseded on main. Older releases never replace Latest; same-version reruns require matching manifests. Update deltas use verified older versions only. Eight local unit tests passed; live workflow validation pending.
+
 ## Field Test 225 (v0.225.0)
 
 - The Meridian stealth drill now fails on a confirmed sighting by a course guard. Suspicion alone does not fail it. Exit to the Atrium to reset and retry.

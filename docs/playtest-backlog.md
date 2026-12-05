@@ -369,3 +369,8 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 ### Field Test 224 — wet terrain presentation
 
 - Follow-up to `7cfd16778eead90bae0d70a2b6362484`: shared terrain wetness uniform, gradual accumulation and slower drying, world-space deposit/slope retention, darker porous material and increased specular response. Preserve moisture during report editing and indoor transitions. Real terrain dry/wet render comparison and weather state checks added. No road, indoor, collision or movement changes. CI pending. Rebased without overwriting the v223 frontier and miniature changes.
+
+### Field Test 226 — Windows release queue reliability
+
+- Windows publication: distinct commits finish validation independently. Every fully validated, unique version may publish even when superseded on main. Older releases never replace Latest; same-version reruns require matching manifests. Update deltas use verified older versions only. Eight local unit tests passed; live workflow validation pending.
+- Preserve concurrent v225 entrances and all existing test gates. v224 shader and native Windows tests passed, and the version was published. Museum walk-through work remains separate from release policy.
