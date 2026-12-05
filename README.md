@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 198 (v0.198.0)
+
+- Shape the live yellow microfiber cloth like the supplied hand-held reference: gathered upper fabric, a longer flared hanging skirt, asymmetric fold ridges and a textured weave. The held centre stays anchored; the hanging axis follows gravity and blends back toward a flatter sheet for horizontal wiping. Preserve the standalone Museum towel dimensions and existing contact controls.
+- Increase cloth mesh subdivisions and culling bounds; reconstruct deformed normals for fold shading. Extend orientation and contact regression coverage. In-game visual comparison pending.
+
 ## Field Test 197 (v0.197.0)
 
 - Rebuild the twelve original plant exhibit proxies from current authored canopy and understory geometry, including Ribbonwood Groves. Retain existing cache, scale policy, original triangle budget and old-mesh fallback. Synchronize refreshed in-memory library meshes with the displayed models.

@@ -259,3 +259,7 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 
 - v190 `23d9713197184e569e9bd9ea3bc15ff6`: report timeline identifies Ribbonwood Groves; screenshot shows an older simplified silhouette. Refresh all twelve original canopy/understory proxies from the current live plant factory, preserve independent secondary plant meshes, and synchronize the private in-memory library with successful refreshed meshes. Existing cache, fallbacks and scale policy retained.
 - v188 `f3fbefe88a16e6902edba783483a21f4`: inspected marked frame and recorded Atrium position. Stacked horizontal window rails leave a measured .06 m gap in source; increase rail thickness from .67 to .76 m to give .03 m overlap without changing the glass panes or door openings. Add actual collision seam rays and current-geometry proxy tests. Exact screenshot reproduction and CI pending.
+
+### Field Test 198 — reference-driven cleaning cloth drape
+
+- User supplied a hand-held microfiber cloth reference: gathered fabric near the fingers with long hanging folds below. Live cloth now uses a gravity-aligned gathered shape and flared skirt, improved fold lighting and weave, preserving the yellow color, pinned hand footprint and horizontal contact. This is procedural deformation, not a general cloth collision solver. Screenshot comparison and runtime verification pending.

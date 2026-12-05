@@ -61,6 +61,12 @@ func _run() -> void:
 		towel.set_contact(float(frame+130)/60.,1./60.,Vector2.ZERO,1.0,Vector3.BACK)
 	sag=paint.get_shader_parameter(&"gravity_sag")
 	assert(sag.z>.14 and absf(sag.y)<.001,"vertical wall permits substantial tangential drape")
+	assert((paint.get_shader_parameter(&"gravity_direction") as Vector3).dot(Vector3.BACK)>.99,"gathered hanging axis follows the vertical surface gravity")
+	assert(paint.get_shader_parameter(&"cloth_span")==Vector2(Cloth.WIDTH,Cloth.DEPTH))
+	assert(Cloth.COLS>=36 and Cloth.ROWS>=28 and towel.custom_aabb.size.z>Cloth.DEPTH,"fold tessellation and expanded culling bounds accommodate the skirt")
+	for frame in 60:
+		towel.set_contact(float(frame+190)/60.,1./60.,Vector2.ZERO,1.0,Vector3.DOWN)
+	assert((paint.get_shader_parameter(&"gravity_direction") as Vector3).dot(Vector3.DOWN)>.99,"horizontal contact returns to flat wiping orientation")
 	towel.free()
 	print("CRACKSHOT HUB POLISHER VISUAL PASS: physical tuft roots/tips, single brush batch, active contact shader and rotating head")
 	quit()
