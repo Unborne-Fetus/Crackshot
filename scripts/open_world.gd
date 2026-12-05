@@ -3133,6 +3133,10 @@ func _growth_clearance(q: Vector2, clearance: float) -> bool:
 	if (q.y<22.0 and absf(q.x)<29.0) or fort_index_at(q)>=0 or _in_tunnel(q,clearance+9.0):
 		return false
 	var key := _cell(q)
+	if windows_expansion_enabled() and not _core_key(key) and (
+		not preload("res://scripts/frontier_waypoints.gd").clears_foundation(q) or
+		not preload("res://scripts/friendly_frontier.gd").clears_foundation(q)):
+		return false
 	if _trail_distance(q,key)<clearance:
 		return false
 	for index: int in _site_bins.get(key,_empty):

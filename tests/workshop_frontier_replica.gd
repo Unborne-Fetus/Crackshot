@@ -1,0 +1,133 @@
+extends SceneTree
+## Build the real model-room table from the respective platform bounds. No
+## rendered viewport, extra terrain chunks, or friendly characters are needed.
+const World := preload("res://scripts/open_world.gd")
+const Room := preload("res://scripts/workshop_model_room.gd")
+const Towers := preload("res://scripts/waypoint_towers.gd")
+const Friendly := preload("res://scripts/friendly_frontier.gd")
+var failures := 0
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+func _expect(ok: bool, label: String) -> void:
+	if not ok:
+		failures += 1
+		printerr("WORKSHOP FRONTIER REPLICA FAIL: ",label)
+
+func _table(world: World, records: Array) -> Room:
+	var room := Room.new()
+	room.terrain_source = world
+	room.waypoint_records = records
+	var finish := StandardMaterial3D.new()
+	room._build_basin_table(finish,finish,finish)
+	return room
+
+func _model_point(p: Vector2, bounds: Rect2) -> Vector2:
+	var t := (p-bounds.position)/bounds.size
+	return (Vector2(t.x,1.0-t.y)-Vector2(.5,.5))*Room.MODEL_SPAN
+
+func _check_table(room: Room, world: World, records: Array, expanded: bool) -> void:
+	var bounds := world.map_bounds()
+	var samples := Room.FRONTIER_MAP_SAMPLES if expanded else Room.MAP_SAMPLES
+	var relief := room.get_node("BasinRelief") as MeshInstance3D
+	var tint := relief.mesh.surface_get_material(0) as ShaderMaterial
+	var arrays := relief.mesh.surface_get_arrays(0)
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var surface_uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	var survey: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV2]
+	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	_expect(relief.get_meta(&"survey_bounds")==bounds and tint.get_shader_parameter(&"basin_min")==bounds.position
+		and is_equal_approx(tint.get_shader_parameter(&"basin_span"),bounds.size.x), "real extent passed to terrain mesh and shader")
+	_expect(vertices.size()==samples*samples and relief.mesh.surface_get_array_index_len(0)==(samples-1)*(samples-1)*6,
+		"single indexed relief remains bounded for each platform")
+	var wet := 0
+	for i in vertices.size():
+		var coord := surface_uv[i]
+		var at := bounds.position+Vector2(coord.x,1.0-coord.y)*bounds.size
+		var raw := world.height_at(at)
+		var water := raw<world.WATER_LEVEL and world._water_depth(at,world._cell(at))>0.0
+		if water:
+			wet+=1
+		if absf(raw-survey[i].x)>.001 or colors[i].a!=float(not water):
+			_expect(false,"relief does not sample displayed terrain and water mask")
+			break
+	_expect(wet>50,"relief preserves a readable real coastline")
+	var roads := room.get_node("BasinRouteInlay") as MeshInstance3D
+	var road_verts: PackedVector3Array = roads.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var first_start := Vector2.INF
+	var route_steps := 0
+	for route: PackedVector2Array in world._road_courseways.values():
+		for n in range(1,route.size()):
+			var length := route[n-1].distance_to(route[n])
+			if length<.1:
+				continue
+			if not first_start.is_finite():
+				first_start = route[n-1]
+			route_steps+=ceili(length/Room.MAP_ROUTE_STEP)
+	var first_center := (road_verts[0]+road_verts[1])*.5
+	_expect(route_steps<Room.MAP_MAX_ROUTE_STEPS and roads.mesh.surface_get_array_index_len(0)==route_steps*6
+		and Vector2(first_center.x,first_center.z).distance_to(_model_point(first_start,bounds))<.001,
+		"all existing roads still overlay the real aligned survey")
+	var hub := room.get_node("MeridianMapPin") as Node3D
+	_expect(Vector2(hub.position.x,hub.position.z).distance_to(_model_point(world.HUB_MAP,bounds))<.001,
+		"Meridian shifts from north edge to its genuinely inland Windows coordinate")
+	var site_holder := room.get_node("BasinSiteMiniatures")
+	var locked: Array = site_holder.get_meta(&"locked_relays")
+	var open: Array = site_holder.get_meta(&"open_relays")
+	var friendly: Dictionary = site_holder.get_meta(&"friendly_stops")
+	for record: Dictionary in records:
+		var ids := open if bool(record.unlocked) else locked
+		var index := ids.find(record.id)
+		if not bounds.grow(.01).has_point(record.map):
+			_expect(index<0,"off-map relay cannot render misleadingly at the tabletop border")
+			continue
+		_expect(index>=0,"every on-map relay shows its live unlock state")
+		if index>=0:
+			var batch := site_holder.get_node("OpenRelays" if record.unlocked else "LockedRelays")
+			var pose: Transform3D = batch.get_meta(&"submitted_poses")[index]
+			_expect(Vector2(pose.origin.x,pose.origin.z).distance_to(_model_point(record.map,bounds))<.001,
+				"relay shows its precise real position, not an edge-clamped guess")
+	if expanded:
+		var stop_batch := site_holder.get_node("FriendlyStops") as MultiMeshInstance3D
+		var settlement_rows := Friendly.sites()
+		_expect(friendly.size()==settlement_rows.size() and stop_batch.multimesh.instance_count==settlement_rows.size()*3,
+			"every live frontier settlement has one three-piece model")
+		var stop_poses: Array = stop_batch.get_meta(&"submitted_poses")
+		for i in settlement_rows.size():
+			var row: Dictionary = settlement_rows[i]
+			_expect(friendly.get(StringName(row.id))==row.position,"friendly marker coordinates come from the world catalogue")
+			var pose: Transform3D = stop_poses[i*3]
+			_expect(Vector2(pose.origin.x,pose.origin.z).distance_to(_model_point(row.position,bounds))<.001,
+				"center of each friendly symbol projects to its actual survey position")
+		_expect(room.has_node("BasinMapLegend7") and room.get_node("BasinSurveyTitle").text.contains("160 SQ MI"),"expanded scope and green markers are explained on the table")
+	else:
+		_expect(friendly.is_empty() and not site_holder.has_node("FriendlyStops") and not room.has_node("BasinMapLegend7"),"Web keeps original Basin and legend, with no Windows-only icons")
+
+func _run() -> void:
+	var world := World.new()
+	world.expansion_mode = 1
+	root.add_child(world)
+	var relays := Towers.new()
+	relays.setup(world)
+	var live := relays.records()
+	_expect(live.size()>1,"real tower catalogue available")
+	relays.set_unlocked([live[0].id])
+	var records := relays.records()
+	# Also prove the platform projection responds to unknown outside-core records
+	# without requiring remote tower streaming or mutating the real roster.
+	var outside := {"id":&"qa_outside","map":Vector2(-7800,12500),"unlocked":true,"floors":13}
+	records.append(outside)
+	for mode: int in [1,0]:
+		world.expansion_mode = mode
+		var began := Time.get_ticks_usec()
+		var table := _table(world,records)
+		print("WORKSHOP REPLICA %d sq mi table build: %.1f ms"%
+			[world.map_area_sq_miles(),(Time.get_ticks_usec()-began)/1000.0])
+		_check_table(table,world,records,mode==1)
+		table.free()
+	relays.free()
+	world.free()
+	if failures==0:
+		print("CRACKSHOT WORKSHOP FRONTIER REPLICA PASS: 160/40 relief, real site projections, route-compatible survey space, relay state and friendly markers")
+	quit(int(failures>0))

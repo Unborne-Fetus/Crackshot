@@ -16,6 +16,7 @@ const ANOMALY := Color("#ef9dfa")
 const TOWER_LOCKED := Color("#d5c6aa")
 const TOWER_ONLINE := Color("#96ffe9")
 const WAYPOINT_RADIUS := 15.0
+const FRIENDLY_INK := Color("#9bd7a5")
 const SITE_RADIUS := 10.0
 const PIN := Color("#fa8fea")
 
@@ -61,7 +62,12 @@ func set_waypoints(points: Array) -> void:
 	var selected_id: StringName = _waypoints[_keyboard_selection]["id"] if _keyboard_selection>=0 and _keyboard_selection<_waypoints.size() else &""
 	_waypoints.clear()
 	_keyboard_selection = -1
-	for raw: Variant in points:
+	var mapped := points.duplicate()
+	if is_instance_valid(terrain) and terrain.has_method(&"windows_expansion_enabled") and terrain.windows_expansion_enabled():
+		for site: Dictionary in preload("res://scripts/friendly_frontier.gd").sites():
+			mapped.append({"id":StringName("friendly_"+String(site.id)),"title":site.name,"map":site.position,
+				"friendly":true,"description":site.description})
+	for raw: Variant in mapped:
 		if not raw is Dictionary or not raw.get("map") is Vector2:
 			continue
 		var id := StringName(raw.get("id",&""))
@@ -72,7 +78,8 @@ func set_waypoints(points: Array) -> void:
 			continue
 		if id==selected_id:
 			_keyboard_selection = _waypoints.size()
-		_waypoints.append({"id":id,"map":position_on_map,"title":str(raw.get("title",id)),"unlocked":bool(raw.get("unlocked",false)),"boss":summon,"pin_map":command_map if summon else position_on_map})
+		_waypoints.append({"id":id,"map":position_on_map,"title":str(raw.get("title",id)),"unlocked":bool(raw.get("unlocked",false)),"boss":summon,"pin_map":command_map if summon else position_on_map,
+			"friendly":bool(raw.get("friendly",false)),"description":str(raw.get("description",""))})
 	queue_redraw()
 
 
@@ -677,13 +684,6 @@ func _draw() -> void:
 	draw_string(font,scale_label,"1 MI",HORIZONTAL_ALIGNMENT_LEFT,-1,scale_size,INK)
 
 	_draw_waypoints(map,font,target)
-	if terrain.has_method(&"windows_expansion_enabled") and terrain.windows_expansion_enabled():
-		for site: Dictionary in preload("res://scripts/friendly_frontier.gd").sites():
-			var icon := _screen(site.position,map)
-			var tint := Color("#9bd7a5")
-			draw_circle(icon,6.0*_ui_scale(),Color("#263a33"))
-			draw_arc(icon,6.0*_ui_scale(),0.0,TAU,16,tint,1.5,true)
-			draw_string(font,icon+Vector2(9,-6)*_ui_scale(),site.name,HORIZONTAL_ALIGNMENT_LEFT,-1,roundi(13*_ui_scale()),tint)
 	if navigation_pin.is_finite():
 		var pin_at := _screen(navigation_pin,map)
 		draw_circle(pin_at,7.0*ui,Color("#131b29"),true,-1,true)
@@ -722,6 +722,19 @@ func _draw_waypoints(map: Rect2,font: Font,target: Vector2i) -> void:
 		var center := _waypoint_screen(point,map)
 		var edge := TOWER_ONLINE if point["unlocked"] else (BOSS_INK if point.get("boss",false) else TOWER_LOCKED)
 		var active := index==hover
+		if point.get("friendly",false):
+			draw_set_transform(Vector2.ZERO)
+			draw_circle(center,(8.0 if active else 6.0)*ui,Color("#263a33"))
+			draw_arc(center,(8.0 if active else 6.0)*ui,0.0,TAU,16,FRIENDLY_INK,1.5,true)
+			var at_right := map.end.x-center.x>=center.x-map.position.x
+			var available := maxf(0.0,(map.end.x-center.x if at_right else center.x-map.position.x)-14.0*ui)
+			var font_px := roundi(12*ui)
+			var label := _fit_text(font,point.title,minf(available,125.0*ui),font_px)
+			var span := font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,font_px).x
+			var start := center+Vector2(10.0*ui if at_right else -10.0*ui-span,-6.0*ui)
+			draw_string_outline(font,start,label,HORIZONTAL_ALIGNMENT_LEFT,-1,font_px,3,Color("#263a33"))
+			draw_string(font,start,label,HORIZONTAL_ALIGNMENT_LEFT,-1,font_px,FRIENDLY_INK)
+			continue
 		draw_set_transform(center,0.0,Vector2.ONE*ui)
 		center = Vector2.ZERO
 		draw_circle(center,10.5 if active else 8.3,Color("#131b29"),true,-1,true)
@@ -743,6 +756,9 @@ func _draw_waypoints(map: Rect2,font: Font,target: Vector2i) -> void:
 		var chosen: Dictionary = _waypoints[hover]
 		var ink := TOWER_ONLINE if chosen["unlocked"] else TOWER_LOCKED
 		var legend := "SELECT TO FAST TRAVEL" if chosen["unlocked"] else ("CLIMB TO THE SUMMIT BOSS · SELECT TO PIN" if chosen.get("boss",false) else "DEFEAT COMMANDER · SELECT TO PIN")
+		if chosen.get("friendly",false):
+			ink = FRIENDLY_INK
+			legend = "FRIENDLY STOP · SELECT TO PIN · "+String(chosen.description)
 		_draw_target_card(map,font,str(chosen["title"]),legend,ink)
 	elif target.y>=0:
 		var site: Array = World.POIS[target.y]

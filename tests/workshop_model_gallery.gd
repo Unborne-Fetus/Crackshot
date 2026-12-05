@@ -23,10 +23,14 @@ func _run() -> void:
 	var enemies := get_nodes_in_group(&"arena_enemy").size()
 	var wildlife := get_nodes_in_group(&"basin_fauna").size()
 	var world_before: Node3D = game.arena.open_world
+	# Full gallery movement/inspection regression retains its 40-sq-mi
+	# witness; the separate frontier fixture verifies both map extents.
+	world_before.expansion_mode = 0
 	var completed_site: int = world_before.FORT_IDS[0]
 	world_before._defeated["%d:0"%[world_before.COMMANDER_ID+completed_site]]=true
 	var original_relays: Array = game.waypoint_towers.unlocked_ids()
-	var relay_rows: Array = game.waypoint_towers.records()
+	var relay_rows: Array = game.waypoint_towers.records().filter(
+		func(row: Dictionary) -> bool: return world_before.map_bounds().grow(.01).has_point(row.map))
 	assert(relay_rows.size()>1)
 	game.waypoint_towers.set_unlocked([relay_rows[0].id])
 	var build_start := Time.get_ticks_usec()
@@ -80,7 +84,7 @@ func _run() -> void:
 					break
 			assert(not record.is_empty())
 			var transform: Transform3D = submitted[i]
-			var expected := (room._map_uv(record.map,world.SIDE_METERS).clamp(Vector2.ZERO,Vector2.ONE)-Vector2(.5,.5))*Room.MODEL_SPAN
+			var expected := (room._map_uv(record.map,world.map_bounds()).clamp(Vector2.ZERO,Vector2.ONE)-Vector2(.5,.5))*Room.MODEL_SPAN
 			assert(Vector2(transform.origin.x,transform.origin.z).distance_to(expected)<.0001 and is_equal_approx(transform.basis.y.length(),.105+.0015*float(record.floors)),"pillar is tall and uses surveyed waypoint position: %s"%[transform])
 			if DisplayServer.get_name()!="headless":
 				assert(batch.multimesh.get_instance_transform(i).is_equal_approx(transform),"renderer retains submitted waypoint pose")
@@ -89,7 +93,7 @@ func _run() -> void:
 	assert(sites.get_node("CompletedOutposts").multimesh.instance_count==3,"only the completed outpost receives one three-piece map icon")
 	for cardinal: String in ["N","S","W","E"]:
 		assert(room.has_node("BasinCompass"+cardinal))
-	for i in Room.MAP_SITE_LEGEND.size():
+	for i in Room.MAP_SITE_LEGEND.size()-1:
 		var legend := room.get_node("BasinMapLegend%d"%i) as Label3D
 		var area: Vector2 = legend.get_meta(&"sign_safe_area")
 		var extent: Vector2 = Room.SignFit.dimensions(legend)
@@ -124,7 +128,7 @@ func _run() -> void:
 	for i in vertices.size():
 		var vertex := vertices[i]
 		var uv := Vector2(vertex.x,vertex.z)/Room.MODEL_SPAN+Vector2(.5,.5)
-		var point := room._map_world(uvs[i],world.SIDE_METERS)
+		var point := room._map_world(uvs[i],world.map_bounds())
 		var raw: float = world.height_at(point)
 		var flooded: bool = raw<world.WATER_LEVEL and world._water_depth(point,world._cell(point))>0.0
 		assert(uv.is_equal_approx(uvs[i]) and absf(survey[i].x-raw)<.001 and colors[i].a==float(not flooded),
@@ -153,7 +157,7 @@ func _run() -> void:
 			expected_steps += ceili(distance/Room.MAP_ROUTE_STEP)
 	assert(expected_steps<Room.MAP_MAX_ROUTE_STEPS and road_indices.size()==expected_steps*6 and road_vertices.size()<=expected_steps*4,"every surveyed courseway fits in one bounded route mesh")
 	var start_uv := Vector2((road_vertices[0].x+road_vertices[1].x)*.5,(road_vertices[0].z+road_vertices[1].z)*.5)/Room.MODEL_SPAN+Vector2(.5,.5)
-	assert(start_uv.distance_to(room._map_uv(first_start,world.SIDE_METERS))<.0001,"route starts at the real game's survey coordinate")
+	assert(start_uv.distance_to(room._map_uv(first_start,world.map_bounds()))<.0001,"route starts at the real game's survey coordinate")
 	assert((road_vertices[road_indices[1]]-road_vertices[0]).cross(road_vertices[road_indices[2]]-road_vertices[0]).y<0.0,
 		"the route triangles are clockwise from above and render on the relief")
 	print("WORKSHOP TERRAIN RELIEF: %d indexed terrain vertices / %d waterline samples / %d surveyed route segments, %.1f ms total gallery entry"%

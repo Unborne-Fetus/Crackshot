@@ -3,6 +3,7 @@ extends Node3D
 ## of the structures; only the small group near the player gets meshes.
 signal unlocked(id: StringName)
 const World := preload("res://scripts/open_world.gd")
+const Frontier := preload("res://scripts/frontier_waypoints.gd")
 const VIEW_RANGE := 575.0
 const EXIT_RANGE := 625.0
 const USE_RANGE := 12.0
@@ -53,6 +54,25 @@ func setup(terrain: Node3D) -> void:
 		var spec: Array = ADDITIONAL_RELAYS[i]
 		_register(spec[0],spec[1],spec[2],true,placement_grid)
 
+	if _world.windows_expansion_enabled():
+		for site: Dictionary in Frontier.SITES:
+			_register_frontier(site,placement_grid)
+
+func _register_frontier(site: Dictionary, placement_grid: Dictionary) -> void:
+	var p: Vector2 = site.position
+	var floor_count: int = site.floors
+	# Surveyed spots use the same interpolation as the rendered collision.
+	# Keep the base and all support legs above the finished terrain.
+	var ground := -INF
+	for x: float in [-5.2,0.0,5.2]:
+		for y: float in [-11.7,0.0,11.7]:
+			ground = maxf(ground,_world._interpolated_height(p+Vector2(x,y),World.SUBDIVISIONS,false,placement_grid))
+	var record := {"id":site.id,"title":site.title,"map":p,
+		"ground":ground,"site":-1,"floors":floor_count,"profile":site.profile,
+		"health":RELAY_BASE_ARMOR+RELAY_ARMOR_PER_FLOOR*float(floor_count),"infill":false,"frontier":true}
+	_records.append(record)
+	_items[site.id] = record
+
 func _register(index: int,floors: int,profile: int,infill: bool,placement_grid: Variant=null) -> void:
 	var poi: Array = World.POIS[index]
 	var center: Vector2 = poi[1]
@@ -73,7 +93,7 @@ func _register(index: int,floors: int,profile: int,infill: bool,placement_grid: 
 func records() -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
 	for row in _records:
-		result.append({"id":row.id,"title":row.title,"map":row.map,"floors":row.floors,"unlocked":_unlocked.has(row.id),"command_map":_world._map(_access_point(row))})
+		result.append({"id":row.id,"title":row.title,"map":row.map,"floors":row.floors,"unlocked":_unlocked.has(row.id),"frontier":row.get("frontier",false),"command_map":_world._map(_access_point(row))})
 	return result
 
 func get_title(id: StringName) -> String:

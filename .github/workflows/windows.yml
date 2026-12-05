@@ -151,7 +151,7 @@ jobs:
           $sandbox = Join-Path $env:RUNNER_TEMP ("Crackshot isolated frontier "+[guid]::NewGuid().ToString("N"))
           $env:APPDATA = Join-Path $sandbox "AppData"
           New-Item -ItemType Directory -Force -Path $env:APPDATA | Out-Null
-          foreach ($suite in @("windows_frontier_expansion","frontier_citizen_dialogue","commander_cover","commander_orbit","stealth_combat")) {
+          foreach ($suite in @("windows_frontier_expansion","frontier_citizen_dialogue","commander_cover","commander_orbit","stealth_combat","workshop_frontier_replica")) {
             $fixture = (Resolve-Path ("tests/"+$suite+".gd")).Path
             $log = Join-Path $sandbox ($suite+".log")
             $options = [System.Diagnostics.ProcessStartInfo]::new($engine)

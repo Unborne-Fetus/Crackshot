@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 223 (v0.223.0)
+
+- Space destinations across the Windows frontier without shrinking or moving the original Basin. Four new outlying waypoint towers, Farwash, Sunspoke, Longnight and Glasswind, unlock map fast travel after their summit commanders are beaten.
+- Four new friendly stops, Mossbell Exchange, Windlace Observatory, Brasswater Shelter and Stoneweft Camp, make seven total. Friendly destinations mark a route but do not unlock fast travel by themselves.
+- The workshop's miniature uses the full 160-square-mile Windows extent and lines up terrain, roads, waypoint towers, and friendly stops with the Atlas. Web retains its 40-square-mile world. Earlier save keys and site positions stay intact.
+
 ## Field Test 222 (v0.222.0)
 
 - Add an original procedural rainfall bed using one lazily created effects-bus voice and a short, incrementally synthesized seamless loop. Gain follows precipitation; radio-triggered rain is attenuated under music, the report editor pauses it, and clear/indoor states stop playback. No music asset changes. Extend weather and radio regressions. Runtime pending.

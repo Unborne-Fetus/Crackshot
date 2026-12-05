@@ -2,6 +2,8 @@ extends SceneTree
 const World = preload("res://scripts/open_world.gd")
 const Atlas = preload("res://scripts/basin_atlas.gd")
 const Settlements = preload("res://scripts/friendly_frontier.gd")
+const Towers = preload("res://scripts/waypoint_towers.gd")
+const Frontier = preload("res://scripts/frontier_waypoints.gd")
 var failures := 0
 
 func _initialize() -> void:
@@ -41,9 +43,29 @@ func _run() -> void:
 		expect(wide._world(p).is_equal_approx(core._world(p)) and wide._cell(p)==core._cell(p),
 			"legacy coordinates stay published: %s"%row[0])
 		expect(absf(wide.height_at(p)-core.height_at(p))<.04,"legacy landmark height: %s"%row[0])
+	var core_towers := Towers.new()
+	var wide_towers := Towers.new()
+	root.add_child(core_towers)
+	root.add_child(wide_towers)
+	core_towers.setup(core)
+	wide_towers.setup(wide)
+	var old_records := core_towers.records()
+	var wide_records := wide_towers.records()
+	expect(wide_records.size()==old_records.size()+4,"exactly four new Windows-only towers")
+	for i in old_records.size():
+		expect(wide_records[i].id==old_records[i].id and wide_records[i].map.distance_to(old_records[i].map)<.01
+			and not wide_records[i].frontier,"all legacy tower save keys and positions stay stable")
 	var display := Atlas.new()
+	display.size = Vector2(1152,648)
+	display.terrain = core
+	display.set_waypoints(old_records)
+	expect(display._waypoints.size()==old_records.size(),"Web does not gain frontier settlements or relays")
 	display.terrain = wide
+	display.set_waypoints(wide_records)
 	var screen := Rect2(25,25,800,800)
+	var spacing: Array[Vector2] = []
+	var settled := Settlements.sites()
+	expect(settled.size()==7,"four more friendly stops, original three retained")
 	for row: Dictionary in Settlements.sites():
 		var p: Vector2 = row.position
 		var cell := wide._cell(p)
@@ -54,6 +76,59 @@ func _run() -> void:
 		wide._ensure_chunk(cell)
 		var holder: Node3D = wide.chunks[cell]
 		expect(holder.has_node(NodePath(String(row.id))),"a streamed chunk contains %s"%row.id)
+		var stop := holder.get_node_or_null(NodePath(String(row.id)))
+		expect(stop!=null and stop.get_node_or_null(NodePath(String(row.role).validate_node_name()))!=null,
+			"friendly places contain actual residents, not only a label")
+		expect(not wide._growth_clearance(p,20.0),"vegetation stays out of the settlement's approaches")
+		var cursor := display._screen(p,display._map_rect())
+		var target := display._pointer_target(cursor)
+		expect(target.x>=0 and display._waypoints[target.x].friendly and not display._waypoints[target.x].unlocked,
+			"friendly marker is discoverable but not an unauthorized fast-travel site")
+		display._pin_at(cursor,target.x)
+		var checkpoint := display.checkpoint_pin()
+		display.restore_pin({})
+		display.restore_pin(checkpoint)
+		expect(display.navigation_pin.distance_to(p)<.01 and display.navigation_pin_title==row.name,
+			"friendly navigation pin restores its name and real position")
+		spacing.append(p)
+	for row: Dictionary in Frontier.SITES:
+		var id: StringName = row.id
+		var p: Vector2 = row.position
+		for previous: Vector2 in spacing:
+			expect(p.distance_to(previous)>=1750.0,"outer sites preserve empty stretches rather than clustering")
+		spacing.append(p)
+		expect(core_towers.get_title(id).is_empty() and wide_towers.get_title(id)==row.title,
+			"stable Windows relay is registered only on its platform")
+		expect(not core.contains_position(wide._world(p)) and wide.contains_position(wide._world(p))
+			and not wide._growth_clearance(p,20.0),"new relay is outside the old perimeter with a clear apron")
+		expect(not wide_towers.landing(id).is_finite(),"locked relay cannot be used to travel")
+		var tower_row: Dictionary = wide_towers._items[id]
+		var min_height := wide._rendered_height(p)
+		for x: float in [-5.2,0.0,5.2]:
+			for y: float in [-11.7,0.0,11.7]:
+				min_height = minf(min_height,wide._rendered_height(p+Vector2(x,y)))
+		expect(tower_row.ground-min_height<3.35 and min_height>World.WATER_LEVEL+2.0,
+			"tower skirt reaches the surveyed terrain without hanging over water")
+		var apron := wide_towers._access_point(tower_row)
+		wide_towers.update_view(apron,true)
+		var structure: Node3D = wide_towers._live.get(id)
+		expect(structure!=null and structure.get_node_or_null("RelayLadder")!=null and wide_towers._live.size()==1,
+			"physical ladder appears only within streaming range")
+		if structure==null:
+			continue
+		var summit := wide_towers._challenge_point(tower_row)
+		expect(wide_towers.command_lift_id(summit)==id and wide_towers.command_lift_target(summit).is_finite(),
+			"real summit lift opens an isolated commander encounter")
+		var commander: Node = wide._commander
+		expect(is_instance_valid(commander) and wide.command_arena_active(),"commander instantiated")
+		if is_instance_valid(commander):
+			commander.emit_signal(&"defeated")
+		wide.close_command_arena()
+		expect(wide_towers.landing(id).is_finite(),"commander defeat unlocks the actual landing")
+	wide_towers.set_unlocked(wide_towers.unlocked_ids())
+	expect(wide_towers.unlocked_ids().size()==4,"all four Windows relay IDs survive normal save restore")
+	wide_towers.free()
+	core_towers.free()
 	display.free()
 	core.free()
 	var contacts: Array[Vector3] = []
@@ -83,5 +158,5 @@ func _run() -> void:
 	expect(wide.colliders.size()<=8,"only explicitly streamed nearby tiles own terrain collision")
 	wide.free()
 	if failures==0:
-		print("CRACKSHOT WINDOWS FRONTIER PASS: 160 square miles, legacy coordinates, ride-through borders and streamed settlements")
+		print("CRACKSHOT WINDOWS FRONTIER PASS: 160 square miles, legacy coordinates, ride-through borders, sparse settlements, streamed relay arenas and stable unlocks")
 	quit(0 if failures==0 else 1)

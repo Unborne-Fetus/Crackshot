@@ -6,6 +6,10 @@ const SITES := [
 	{"id":"coppercross","name":"Coppercross Relay","position":Vector2(6450,3000),"description":"A free radio station and survey post.","role":"Relay Keeper","dialogue":"If a radio is working out here, someone worked to keep it that way.","accent":Color("#e8ad59"),"canopy":Color("#784934")},
 	{"id":"lantern","name":"Lantern Rest","position":Vector2(-6250,8900),"description":"An independent waystation on the western trail.","role":"Waystation Host","dialogue":"If you need a place to catch your breath, the lamp stays lit.","accent":Color("#80c2ad"),"canopy":Color("#395f54")},
 	{"id":"rainwell","name":"Rainwell Cooperative","position":Vector2(700,12000),"description":"An off-grid greenhouse and water cooperative.","role":"Water Tender","dialogue":"We share the well. Leave a little for whoever rides up after you.","accent":Color("#a5c975"),"canopy":Color("#587444")},
+	{"id":"mossbell","name":"Mossbell Exchange","position":Vector2(-8167,5150),"description":"A small seed and salvage exchange on the west shelf.","role":"Seed Broker","dialogue":"Bring back a seed, not a flower. We can grow the rest here.","accent":Color("#b9ca65"),"canopy":Color("#4d5d37")},
+	{"id":"windlace","name":"Windlace Observatory","position":Vector2(9369,5150),"description":"Independent observers track the weather on the eastern shelf.","role":"Wind Watcher","dialogue":"Watch the vanes. When they stop, the gust is already on its way.","accent":Color("#8cc8dd"),"canopy":Color("#395366")},
+	{"id":"brasswater","name":"Brasswater Shelter","position":Vector2(8821,-3481),"description":"A tiny rain shelter on the southeastern rim.","role":"Shelter Host","dialogue":"Hang your coat on the warm side. The rain comes in sideways.","accent":Color("#d69e72"),"canopy":Color("#6a5142")},
+	{"id":"stoneweft","name":"Stoneweft Camp","position":Vector2(-1317,13096),"description":"A northern camp that shares fuel and spare tools.","role":"Camp Machinist","dialogue":"Most things are only one good repair away from lasting another year.","accent":Color("#c1a0dd"),"canopy":Color("#534662")},
 ]
 const RADIUS := 34.0
 const STEEL := Color("#596263")
@@ -15,6 +19,12 @@ const LIGHT := Color("#ebe1c4")
 
 static func sites() -> Array:
 	return SITES.duplicate(true)
+
+static func clears_foundation(at: Vector2) -> bool:
+	for site: Dictionary in SITES:
+		if at.distance_squared_to(site.position) < 32.0 * 32.0:
+			return false
+	return true
 
 static func nearest_site(p: Vector2, radius: float = RADIUS) -> Dictionary:
 	var best := radius * radius
@@ -90,6 +100,27 @@ func _build(holder: Node3D, origin: Vector2, ground: Callable, row: Dictionary) 
 				_box(site,Vector3(x,0.45,-3.1),Vector3(2.2,0.9,4.2),STEEL,true)
 				for z: float in [-4.4,-3.0,-1.7]:
 					_capsule(site,Vector3(x,1.05,z),0.38,0.68,accent)
+		"mossbell":
+			for z: float in [-5.0,-2.2,.6]:
+				_box(site,Vector3(6.7,.36,z),Vector3(3.3,.72,1.45),DARK,true)
+				for x: float in [5.6,6.7,7.8]:
+					_capsule(site,Vector3(x,.92,z),.22,.68,accent)
+		"windlace":
+			_box(site,Vector3(7.3,2.1,-3.5),Vector3(.32,4.2,.32),STEEL,true)
+			for i in 3:
+				var vane := _box(site,Vector3(7.3,3.3+.62*i,-3.5),Vector3(2.8,.16,.65),accent)
+				vane.rotation.y=float(i)*.84
+		"brasswater":
+			for x: float in [4.1,8.9]:
+				_box(site,Vector3(x,1.4,-4.7),Vector3(.22,2.8,.22),STEEL,true)
+			var awning := _box(site,Vector3(6.5,2.8,-3.5),Vector3(5.1,.27,4.5),canopy)
+			awning.rotation.x = -.14
+			_box(site,Vector3(6.5,.30,-4.7),Vector3(4.2,.60,.85),STEEL,true)
+		"stoneweft":
+			_box(site,Vector3(6.4,.49,-3.9),Vector3(3.8,.98,1.55),STEEL,true)
+			_box(site,Vector3(7.9,1.12,-4.12),Vector3(.72,.29,.70),accent)
+			for x: float in [5.7,6.45,7.2]:
+				_box(site,Vector3(x,1.08,-4.0),Vector3(.17,.20,.80),DARK)
 	for x: float in [-9.0,9.0]:
 		_box(site,Vector3(x,0.10,5.9),Vector3(2.0,0.2,0.14),accent)
 

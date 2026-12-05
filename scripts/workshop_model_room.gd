@@ -10,6 +10,7 @@ const DisplayScale := preload("res://scripts/workshop_display_scale.gd")
 const Marshal := preload("res://scripts/bronze_marshal.gd")
 const PreviewBake := preload("res://scripts/workshop_preview_bake.gd")
 const DISTANT_SPECIMENS := "res://assets/workshop_specimens.res"
+const FRIENDLY_FRONTIER := preload("res://scripts/friendly_frontier.gd")
 const BASIN_RELIEF_FINISH := preload("res://shaders/workshop_basin_relief.gdshader")
 const ROOM_ORIGIN := Vector3(0,840,320)
 const HALF_WIDTH := 6.2
@@ -28,6 +29,7 @@ const IMMEDIATE_SHELL := 4.0
 const DETAIL_FOCUS_MIN := .63
 const MAX_VISIBLE := 40
 const MAP_SAMPLES := 73
+const FRONTIER_MAP_SAMPLES := 97
 const MODEL_SPAN := 2.94
 const MODEL_FLOOR := 1.071
 const MODEL_RISE := .43
@@ -35,8 +37,8 @@ const MAP_ROUTE_STEP := 42.0
 const MAP_ROUTE_WIDTH := .010
 const MAP_ROUTE_CLEARANCE := .009
 const MAP_MAX_ROUTE_STEPS := 4600
-const MAP_SITE_COLORS := [Color("#9aa4b3"),Color("#d4ad75"),Color("#9b8bce"),Color("#769bb6"),Color("#e85d57"),Color("#929ba2"),Color("#4faaff")]
-const MAP_SITE_LEGEND := ["OUTPOST","SETTLEMENT","ANOMALY","MERIDIAN","COMPLETED","LOCKED RELAY","OPEN RELAY"]
+const MAP_SITE_COLORS := [Color("#9aa4b3"),Color("#d4ad75"),Color("#9b8bce"),Color("#769bb6"),Color("#e85d57"),Color("#929ba2"),Color("#4faaff"),Color("#9bd7a5")]
+const MAP_SITE_LEGEND := ["OUTPOST","SETTLEMENT","ANOMALY","MERIDIAN","COMPLETED","LOCKED RELAY","OPEN RELAY","FRIENDLY STOP"]
 const CASE_COLORS := [Color("#63c0d6"),Color("#e8a378"),Color("#88deb3"),Color("#b5b1de"),Color("#e9c486")]
 var _factory: CanvasLayer
 var _distant: MeshLibrary
@@ -52,6 +54,7 @@ var _display_half_widths: Array[Vector2] = []
 var _wing_depths: Array[float] = []
 var terrain_source: Node3D
 var waypoint_records: Array = []
+var _survey_samples := MAP_SAMPLES
 var _payloads: Dictionary = {}
 var _active_id := -1
 var _carry := Carry.new()
@@ -330,7 +333,10 @@ func _build_basin_table(steel: Material, shell: Material, brass: Material) -> vo
 	for side: float in [-1.,1.]:
 		_box(Vector3(side*1.56,1.08,0),Vector3(.045,.035,3.15),brass,"BasinMapTrim")
 		_box(Vector3(0,1.08,side*1.56),Vector3(3.15,.035,.045),brass,"BasinMapTrim")
-	var title := _cloth_label("ASHFALL BASIN / TERRAIN MODEL",Vector3(0,1.79,.57),Color("#ffe1a9"),.006,7.0)
+	var expanded: bool = is_instance_valid(terrain_source) and terrain_source.windows_expansion_enabled()
+	var title_text := "ASHFALL BASIN + FRONTIER / 160 SQ MI" if expanded else "ASHFALL BASIN / TERRAIN MODEL"
+	var title := _cloth_label(title_text,Vector3(0,1.79,.57),Color("#ffe1a9"),.006,7.0)
+	title.name = "BasinSurveyTitle"
 	title.rotation.x = -.22
 	SignFit.fit(title,Vector2(2.84,.26))
 	# North is negative table Z, matching the actual survey transform.
@@ -339,33 +345,37 @@ func _build_basin_table(steel: Material, shell: Material, brass: Material) -> vo
 		letter.name="BasinCompass"+String(cardinal[0])
 		letter.rotation.x=-PI*.5
 		SignFit.fit(letter,Vector2(.12,.12))
-	# Label five miniature categories on the near vertical table rim;
-	# keep the relief and walking space unobstructed.
-	for i in MAP_SITE_LEGEND.size():
-		var caption := _cloth_label(MAP_SITE_LEGEND[i],Vector3((float(i)-3.0)*.45,.99,1.628),MAP_SITE_COLORS[i].lightened(.23),.0025,5.)
+	# The near vertical rim leaves the relief and walking space unobstructed.
+	# Only Windows has frontier stops; Web retains the original seven labels.
+	var legend_count := MAP_SITE_LEGEND.size() if expanded else MAP_SITE_LEGEND.size()-1
+	var label_width := 3.15/float(legend_count)
+	for i in legend_count:
+		var offset := (float(i)-(legend_count-1)*.5)*label_width
+		var caption := _cloth_label(MAP_SITE_LEGEND[i],Vector3(offset,.99,1.628),MAP_SITE_COLORS[i].lightened(.23),.0025,5.)
 		caption.name="BasinMapLegend%d"%i
-		SignFit.fit(caption,Vector2(.42,.10))
+		SignFit.fit(caption,Vector2(label_width-.03,.10))
 	if not is_instance_valid(terrain_source):
 		return
 	# One bounded, indexed relief of the playable Basin, not a second
 	# scene, nested viewport, or streaming camera. Flooded samples show
 	# the visible waterline instead of painting the bottom of a lake blue.
-	var side_m: float = terrain_source.SIDE_METERS
+	var bounds: Rect2 = terrain_source.map_bounds()
+	_survey_samples = FRONTIER_MAP_SAMPLES if expanded else MAP_SAMPLES
 	var water: float = terrain_source.WATER_LEVEL
 	var elevations := PackedFloat32Array()
 	var colors := PackedColorArray()
 	var survey_data := PackedVector2Array()
-	elevations.resize(MAP_SAMPLES*MAP_SAMPLES)
+	elevations.resize(_survey_samples*_survey_samples)
 	colors.resize(elevations.size())
 	survey_data.resize(elevations.size())
 	var low := INF
 	var high := -INF
-	for row in MAP_SAMPLES:
-		for col in MAP_SAMPLES:
-			var point := _map_world(Vector2(col,row)/float(MAP_SAMPLES-1),side_m)
+	for row in _survey_samples:
+		for col in _survey_samples:
+			var point := _map_world(Vector2(col,row)/float(_survey_samples-1),bounds)
 			var key: Vector2i = terrain_source._cell(point)
 			var h: float = terrain_source.height_at(point)
-			var index := row*MAP_SAMPLES+col
+			var index := row*_survey_samples+col
 			var depth: float = terrain_source._water_depth(point,key)
 			var flooded := h<water and depth>0.0
 			elevations[index] = water if flooded else h
@@ -379,7 +389,8 @@ func _build_basin_table(steel: Material, shell: Material, brass: Material) -> vo
 	var span := maxf(high-low,1.0)
 	var material := ShaderMaterial.new()
 	material.shader = BASIN_RELIEF_FINISH
-	material.set_shader_parameter(&"basin_span",side_m)
+	material.set_shader_parameter(&"basin_span",bounds.size.x)
+	material.set_shader_parameter(&"basin_min",bounds.position)
 	material.set_shader_parameter(&"water_level",water)
 	material.set_shader_parameter(&"texture_influence",.86)
 	# No copies or previews of the actual texture resources. Read the IDs
@@ -391,48 +402,49 @@ func _build_basin_table(steel: Material, shell: Material, brass: Material) -> vo
 	var surf := SurfaceTool.new()
 	surf.begin(Mesh.PRIMITIVE_TRIANGLES)
 	surf.set_material(material)
-	for row in MAP_SAMPLES:
-		for col in MAP_SAMPLES:
-			var i := row*MAP_SAMPLES+col
-			var uv := Vector2(col,row)/float(MAP_SAMPLES-1)
+	for row in _survey_samples:
+		for col in _survey_samples:
+			var i := row*_survey_samples+col
+			var uv := Vector2(col,row)/float(_survey_samples-1)
 			surf.set_color(colors[i])
 			surf.set_uv(uv)
 			surf.set_uv2(survey_data[i])
 			surf.add_vertex(Vector3((uv.x-.5)*MODEL_SPAN,MODEL_FLOOR+(elevations[i]-low)/span*MODEL_RISE,(uv.y-.5)*MODEL_SPAN))
-	for row in MAP_SAMPLES-1:
-		for col in MAP_SAMPLES-1:
-			var i := row*MAP_SAMPLES+col
-			for index: int in [i,i+1,i+MAP_SAMPLES+1,i,i+MAP_SAMPLES+1,i+MAP_SAMPLES]:
+	for row in _survey_samples-1:
+		for col in _survey_samples-1:
+			var i := row*_survey_samples+col
+			for index: int in [i,i+1,i+_survey_samples+1,i,i+_survey_samples+1,i+_survey_samples]:
 				surf.add_index(index)
 	surf.generate_normals()
 	var relief := MeshInstance3D.new()
 	relief.name = "BasinRelief"
+	relief.set_meta(&"survey_bounds",bounds)
 	relief.mesh = surf.commit()
 	relief.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(relief)
-	_build_basin_routes(side_m,elevations,low,span)
-	_build_basin_sites(side_m,elevations,low,span)
+	_build_basin_routes(bounds,elevations,low,span)
+	_build_basin_sites(bounds,elevations,low,span)
 	var hub: Vector2 = terrain_source.HUB_MAP
 	var mark := _paint(Color("#ffbc65"),.47)
 	mark.emission_enabled = true
 	mark.emission = Color("#ffb052")
 	mark.emission_energy_multiplier = .8
-	var hub_uv := _map_uv(hub,side_m)
-	var hub_y := _map_height_at(hub_uv,elevations,MAP_SAMPLES,low,span)
+	var hub_uv := _map_uv(hub,bounds)
+	var hub_y := _map_height_at(hub_uv,elevations,_survey_samples,low,span)
 	_box(Vector3((hub_uv.x-.5)*MODEL_SPAN,hub_y+.045,(hub_uv.y-.5)*MODEL_SPAN),Vector3(.044,.09,.044),mark,"MeridianMapPin")
 
 ## Miniatures use the live POI coordinates and surveyed fortress footprint.
 ## Small settlements and anomalies are deliberately enlarged symbols; no
 ## second terrain scene, physics bodies, AI or per-building draw calls.
-func _build_basin_sites(side_m: float,elevations: PackedFloat32Array,low: float,span: float) -> void:
-	var groups: Array = [[],[],[],[],[],[],[]]
+func _build_basin_sites(bounds: Rect2,elevations: PackedFloat32Array,low: float,span: float) -> void:
+	var groups: Array = [[],[],[],[],[],[],[],[]]
 	var locations: Array[Vector2] = []
 	var completed: Array[int] = []
-	var fort_span: float = terrain_source.FORT_SIDE/side_m*MODEL_SPAN
+	var fort_span: float = terrain_source.FORT_SIDE/bounds.size.x*MODEL_SPAN
 	for id in terrain_source.POIS.size():
 		var site: Array = terrain_source.POIS[id]
 		var at: Vector2 = site[1]
-		var uv := _map_uv(at,side_m)
+		var uv := _map_uv(at,bounds)
 		locations.append(at)
 		var pos := _map_route_vertex(uv,elevations,low,span)
 		pos.y -= MAP_ROUTE_CLEARANCE
@@ -464,9 +476,9 @@ func _build_basin_sites(side_m: float,elevations: PackedFloat32Array,low: float,
 					var offset := Vector3(cos(angle),0,sin(angle))*.011
 					_map_site_box(groups[2],pos+offset,Vector3(.008,.024+.008*i,.008))
 			"base":
-				# Meridian lies on the northern map edge. Keep the carrier
-				# symbol inside the physical table and the existing hub pin.
-				var center := pos+Vector3(0,0,.047)
+				# Keep its hull inside the table rim on Web; on the Windows
+				# relief Meridian is inland, so use its exact survey position.
+				var center := pos+Vector3(0,0,maxf(0.0,.047-(pos.z+MODEL_SPAN*.5)))
 				_map_site_box(groups[3],center,Vector3(.128,.036,.052))
 				_map_site_box(groups[3],center+Vector3(0,0,.025),Vector3(.056,.049,.089))
 				for side: float in [-1.,1.]:
@@ -475,7 +487,9 @@ func _build_basin_sites(side_m: float,elevations: PackedFloat32Array,low: float,
 	var locked_ids: Array[StringName] = []
 	var open_ids: Array[StringName] = []
 	for record: Dictionary in waypoint_records:
-		var relay_uv := _map_uv(record.map,side_m)
+		if not bounds.grow(.01).has_point(record.map):
+			continue
+		var relay_uv := _map_uv(record.map,bounds)
 		var relay_pos := _map_route_vertex(relay_uv,elevations,low,span)
 		relay_pos.y-=MAP_ROUTE_CLEARANCE
 		var unlocked: bool = record.unlocked
@@ -484,6 +498,20 @@ func _build_basin_sites(side_m: float,elevations: PackedFloat32Array,low: float,
 			open_ids.append(record.id)
 		else:
 			locked_ids.append(record.id)
+	# A trio of green volumes marks genuine inhabited sites. Read the
+	# same catalogue as the Atlas and streaming terrain, never extra actors.
+	var friendly_sites: Dictionary = {}
+	if terrain_source.windows_expansion_enabled():
+		for site: Dictionary in FRIENDLY_FRONTIER.sites():
+			var at: Vector2 = site.position
+			if not bounds.has_point(at):
+				continue
+			var stop := _map_route_vertex(_map_uv(at,bounds),elevations,low,span)
+			stop.y-=MAP_ROUTE_CLEARANCE
+			friendly_sites[StringName(site.id)] = at
+			_map_site_box(groups[7],stop,Vector3(.026,.035,.022))
+			_map_site_box(groups[7],stop+Vector3(-.021,0,.009),Vector3(.012,.019,.016))
+			_map_site_box(groups[7],stop+Vector3(.021,0,.009),Vector3(.012,.019,.016))
 	var colors := MAP_SITE_COLORS
 	var holder := Node3D.new()
 	holder.name="BasinSiteMiniatures"
@@ -491,6 +519,7 @@ func _build_basin_sites(side_m: float,elevations: PackedFloat32Array,low: float,
 	holder.set_meta(&"completed_outposts",completed)
 	holder.set_meta(&"locked_relays",locked_ids)
 	holder.set_meta(&"open_relays",open_ids)
+	holder.set_meta(&"friendly_stops",friendly_sites)
 	add_child(holder)
 	for i in groups.size():
 		var poses: Array = groups[i]
@@ -499,7 +528,7 @@ func _build_basin_sites(side_m: float,elevations: PackedFloat32Array,low: float,
 		var cube := BoxMesh.new()
 		cube.size=Vector3.ONE
 		var marker_finish := _paint(colors[i],.73)
-		# The two waypoint colors must stay distinguishable in the shaded hall.
+		# Waypoint state and friendly-stop colors stay distinct in the hall.
 		# No lights, shadows or extra draw calls are added.
 		if i>=5:
 			marker_finish.emission_enabled=true
@@ -513,7 +542,7 @@ func _build_basin_sites(side_m: float,elevations: PackedFloat32Array,low: float,
 		for j in poses.size():
 			mm.set_instance_transform(j,poses[j])
 		var batch := MultiMeshInstance3D.new()
-		batch.name=["Outposts","Settlements","Anomalies","Meridian","CompletedOutposts","LockedRelays","OpenRelays"][i]
+		batch.name=["Outposts","Settlements","Anomalies","Meridian","CompletedOutposts","LockedRelays","OpenRelays","FriendlyStops"][i]
 		batch.multimesh=mm
 		if i>=5:
 			# The exact submitted instance poses are also available to the
@@ -525,17 +554,18 @@ func _build_basin_sites(side_m: float,elevations: PackedFloat32Array,low: float,
 func _map_site_box(poses: Array,at: Vector3,size: Vector3) -> void:
 	poses.append(Transform3D(Basis.IDENTITY.scaled(size),at+Vector3.UP*size.y*.5))
 
-func _map_uv(point: Vector2,side_m: float) -> Vector2:
-	return Vector2(point.x/side_m+.5,1.0-point.y/side_m)
+func _map_uv(point: Vector2,bounds: Rect2) -> Vector2:
+	var normalized := (point-bounds.position)/bounds.size
+	return Vector2(normalized.x,1.0-normalized.y)
 
-func _map_world(uv: Vector2,side_m: float) -> Vector2:
-	return Vector2((uv.x-.5)*side_m,(1.0-uv.y)*side_m)
+func _map_world(uv: Vector2,bounds: Rect2) -> Vector2:
+	return bounds.position+Vector2(uv.x,1.0-uv.y)*bounds.size
 
 func _map_route_vertex(uv: Vector2, elevations: PackedFloat32Array, low: float, span: float) -> Vector3:
 	var clamped := uv.clamp(Vector2.ZERO,Vector2.ONE)
-	return Vector3((clamped.x-.5)*MODEL_SPAN,_map_height_at(clamped,elevations,MAP_SAMPLES,low,span)+MAP_ROUTE_CLEARANCE,(clamped.y-.5)*MODEL_SPAN)
+	return Vector3((clamped.x-.5)*MODEL_SPAN,_map_height_at(clamped,elevations,_survey_samples,low,span)+MAP_ROUTE_CLEARANCE,(clamped.y-.5)*MODEL_SPAN)
 
-func _build_basin_routes(side_m: float,elevations: PackedFloat32Array,low: float,span: float) -> void:
+func _build_basin_routes(bounds: Rect2,elevations: PackedFloat32Array,low: float,span: float) -> void:
 	# Use the same authored/rounded courseways as the paved world. Width
 	# is exaggerated like a printed map so routes are readable at 1:3400.
 	var courseways: Dictionary = terrain_source._road_courseways
@@ -554,12 +584,12 @@ func _build_basin_routes(side_m: float,elevations: PackedFloat32Array,low: float
 			var b := route[i]
 			if a.distance_squared_to(b)<.01:
 				continue
-			var across := _map_uv(b,side_m)-_map_uv(a,side_m)
+			var across := _map_uv(b,bounds)-_map_uv(a,bounds)
 			across = across.normalized().orthogonal()*MAP_ROUTE_WIDTH*.5/MODEL_SPAN
 			var steps := ceili(a.distance_to(b)/MAP_ROUTE_STEP)
 			var budget := mini(steps,MAP_MAX_ROUTE_STEPS-emitted)
 			for n in budget+1:
-				var uv := _map_uv(a.lerp(b,float(n)/steps),side_m)
+				var uv := _map_uv(a.lerp(b,float(n)/steps),bounds)
 				surface.set_normal(Vector3.UP)
 				surface.add_vertex(_map_route_vertex(uv+across,elevations,low,span))
 				surface.add_vertex(_map_route_vertex(uv-across,elevations,low,span))

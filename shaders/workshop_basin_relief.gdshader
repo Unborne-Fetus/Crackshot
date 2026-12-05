@@ -10,11 +10,12 @@ uniform int region_surface_ids[12];
 uniform int dry_sand_id = -1;
 uniform int wet_sand_id = -1;
 uniform float basin_span = 10175.0;
+uniform vec2 basin_min = vec2(-5087.5,0.0);
 uniform float water_level = -3.2;
 uniform float texture_influence : hint_range(0.0,1.0) = .86;
 
 void fragment() {
-	vec2 map_at = vec2(UV.x-.5,1.0-UV.y)*basin_span;
+	vec2 map_at = basin_min + vec2(UV.x,1.0-UV.y)*basin_span;
 	vec3 survey = vec3(map_at.x,UV2.x,-map_at.y);
 	vec3 survey_normal = abs(normalize(cross(dFdx(survey),dFdy(survey))));
 	float slope = 1.0-survey_normal.y;
