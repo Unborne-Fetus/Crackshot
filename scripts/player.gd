@@ -485,6 +485,11 @@ func motorcycle_presentation_offset() -> Vector3:
 		return Vector3.ZERO
 	var alpha := clampf(Engine.get_physics_interpolation_fraction(),0.0,1.0)
 	var feet := _suit_feet_previous.lerp(_suit_feet_current,alpha)
+	# Use the actual rendered eye for horizontal translation, not a second
+	# sample of the physics body. Preserve the independent terrain height.
+	if is_instance_valid(camera):
+		feet.x=camera.global_position.x
+		feet.z=camera.global_position.z
 	return global_basis.inverse() * (feet - global_position)
 
 func first_person_rig() -> Node3D:

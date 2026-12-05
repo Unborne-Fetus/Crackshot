@@ -190,7 +190,8 @@ func update_ride(delta: float,speed_fraction: float,throttle: float,steering: fl
 	var slope_pitch := clampf(atan2(_terrain_up.z,_terrain_up.y),-.65,.65)
 	var slope_roll := clampf(-atan2(_terrain_up.x,_terrain_up.y),-.65,.65)
 	_assembly.rotation.x = slope_pitch
-	_assembly.rotation.z = slope_roll+turn*.24*smoothstep(.08,.74,_speed)
+	var visual_roll := slope_roll+turn*.24*smoothstep(.08,.74,_speed)
+	_assembly.rotation.z = lerpf(_assembly.rotation.z,visual_roll,1.0-exp(-8.0*delta))
 	if gameplay_enabled:
 		_mount_remaining=maxf(0.0,_mount_remaining-delta)
 	var settle := smoothstep(0.0,MOUNT_SECONDS,_mount_remaining)

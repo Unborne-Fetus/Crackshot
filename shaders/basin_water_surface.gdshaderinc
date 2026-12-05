@@ -36,7 +36,7 @@ vec3 basin_contact_waves(vec2 p) {
 		vec2 radial = p-contact.xy;
 		float speed = mix(1.80,3.05,smoothstep(.55,1.30,contact.w));
 		float radius = .11 + age*speed;
-		float width = .39 + age*.33;
+		float width = .46 + age*.39;
 		float radius_hi = radius+width;
 		float distance2 = dot(radial,radial);
 		float radius_lo = max(0.0,radius-width);
@@ -45,12 +45,12 @@ vec3 basin_contact_waves(vec2 p) {
 		}
 		float distance_at = sqrt(distance2);
 		float phase = (distance_at-radius)/width;
-		float envelope = 1.0-phase*phase;
-		float decay = (1.0-smoothstep(.48,1.95,age))*smoothstep(0.0,.075,age);
-		float wave = sin(phase*6.70);
+		float envelope = max(0.0,1.0-phase*phase);
+		float decay = (1.0-smoothstep(.40,1.95,age))*smoothstep(0.0,.10,age);
+		float wave = sin(phase*5.65);
 		float height = envelope*envelope*decay*contact.w;
-		combined.xy += radial/max(distance_at,.11)*wave*height*.36;
-		combined.z += pow(max(0.0,1.0-abs(phase)),5.0)*height;
+		combined.xy += radial/max(distance_at,.11)*wave*height*.31;
+		combined.z += (1.0-smoothstep(0.0,1.0,abs(phase)))*height*.85;
 	}
 	return combined;
 }
@@ -111,7 +111,7 @@ void fragment() {
 	vec3 reflection = mix(vec3(.48,.59,.62),vec3(.23,.38,.49),high_sky);
 	reflection += vec3(.28,.17,.08)*pow(sun_alignment,16.0);
 	float sun_pool = pow(sun_alignment,mix(68.0,152.0,resolved));
-	float broken_rib = smoothstep(.64,.95,ripple.z+abs(ripple.w)*.065);
+	float broken_rib = smoothstep(.58,.97,ripple.z+abs(ripple.w)*.052);
 	float glint = sun_pool*(.73+.66*broken_rib*resolved);
 	glint += resolved * broken_rib * smoothstep(.80,.997,sun_alignment)*.026;
 

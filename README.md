@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 189 (v0.189.0)
+
+- Add a broad moving swell to the continuous water field and soften short-wave highlights. Expand and round contact ripple envelopes, soften onset and decay, and update the active clock at 60 Hz. The waterline is unchanged.
+- Align motorcycle artwork horizontally to the rendered camera, retaining the sampled terrain height, and smooth cosmetic banking. Steering input, movement and collision are unchanged. Add wake-clock and rider-root regressions.
+
 ## Field Test 188 (v0.188.0)
 
 - Raise Model Museum detail budget to 40 and same-floor candidate range to 400 m. Facing prioritizes rather than excludes candidates; preserve near-shell priority, carried-specimen reservation and one-model-per-update streaming. Museum camera clip 450 m; Material Workshop and campaign camera unchanged.

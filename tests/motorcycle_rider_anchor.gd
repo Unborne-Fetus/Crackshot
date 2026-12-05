@@ -63,6 +63,9 @@ func _run() -> void:
 			fractional_frames += 1
 		peak_actual_motion = maxf(peak_actual_motion, physics_eye_motion)
 		peak_error = maxf(peak_error,_flat(player.camera.global_position-bike.global_position).length())
+		var expected_offset: Vector3 = player.global_basis.inverse()*(Vector3(player.camera.global_position.x,
+			bike.global_position.y,player.camera.global_position.z)-player.global_position)
+		check(_flat(bike.position-expected_offset).length()<.017,"bike horizontal root matches rendered camera rather than a second interpolation")
 	Input.action_release(&"move_forward")
 	Input.action_release(&"move_left")
 	Input.action_release(&"move_right")

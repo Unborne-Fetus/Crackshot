@@ -90,6 +90,9 @@ func _run() -> void:
 	world.update_water_disturbance(.016,foot,false,true)
 	_check(wake._cursor==1 and wake._events[0].w>.6,"player entry makes a strong wave impulse")
 	var first: Vector4=wake._events[0]
+	var submitted: float=wake._submitted_at
+	world.update_water_disturbance(1.0/60.0,foot,false,true)
+	_check(wake._submitted_at>submitted,"active ring clock advances at a 60 Hz interval without spawning another event")
 	for _i in range(20):
 		world.update_water_disturbance(.05,foot,false,true)
 	_check(wake._cursor==1 and wake._events[0]==first,"standing still does not spawn repetitive ripples")

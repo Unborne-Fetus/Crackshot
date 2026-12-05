@@ -211,3 +211,8 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 ### Field Test 188 — Museum detail budget
 
 - User requested 40 detailed models and 400 m range, replacing eight/170 m for archived v154 `aae29a9a`. Museum camera clips at 450 m; retain same-floor eligibility, near priority and bounded build work. Actual frame-time and visual verification pending.
+
+### Field Test 189 — water motion and rider presentation
+
+- v182 `d7567a8f`, `8fda85dae`: broad low-frequency swell, softened fine-wave harmonics, wider contact envelope and rounded highlight, 60 Hz wake clock. Original shared shader field and six-slot capacity preserved. Visual tests pending.
+- v184 `8059382a`: earlier collar and process order changes did not resolve the report. Direct horizontal eye alignment avoids independently sampled feet/eye mismatch, while vertical pose retains the terrain reference. v184 `2cfa287ad`: smooth cosmetic chassis banking only; steering remains unchanged and report partial. No claim of full high-speed reproduction. Rebased without replacing concurrent v188 museum changes. CI pending.

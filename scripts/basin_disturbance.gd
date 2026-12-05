@@ -2,6 +2,7 @@ extends RefCounted
 ## One shared world-space ring buffer for streamed water and its offshore join.
 const COUNT := 6
 const LIFETIME := 1.95
+const CLOCK_INTERVAL := 1.0/60.0
 
 var _events := PackedVector4Array()
 var _cursor := 0
@@ -24,7 +25,7 @@ func set_materials(water: ShaderMaterial, offshore: ShaderMaterial) -> void:
 
 func wake(world: Node3D, delta: float, feet: Vector3, riding: bool, active: bool) -> void:
 	_clock += maxf(delta,0.0)
-	if _until >= 0.0 and (_clock >= _until or _clock-_submitted_at >= 1.0/30.0):
+	if _until >= 0.0 and (_clock >= _until or _clock-_submitted_at >= CLOCK_INTERVAL-0.000001):
 		_upload_clock()
 		if _clock >= _until:
 			_until = -1.0
