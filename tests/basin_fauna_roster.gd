@@ -17,6 +17,7 @@ func _run() -> void:
 	var names := {}
 	var forms := {}
 	var styles := {}
+	var pigments := {}
 	var bounds := {}
 	var max_instances := 0
 	var worst_triangles := 0
@@ -50,6 +51,8 @@ func _run() -> void:
 			worst_triangles=maxi(worst_triangles,triangles)
 			var data := Species.info(i)
 			styles[data[2]]=true
+			_check(not pigments.has(data[9]) and Color(data[9])!=Color(data[10]) and Color(data[9])!=Color(data[11]),"distinct species pigment: "+actor.species_name)
+			pigments[data[9]]=true
 			_check(draws<=6 and triangles<2600,"bounded mesh/surface budget: "+actor.species_name)
 			_check(actor._height>actor._radius*2.0,"stable capsule fit")
 			actor.set_habitat_paused(false)
@@ -66,6 +69,7 @@ func _run() -> void:
 				sway=maxf(sway,actor._rig.rotation.length())
 			_check(travel>.14 and sway>.02,"living articulation plays for "+actor.species_name+" %f/%f"%[travel,sway])
 		actor.free()
+	_check(pigments.size()==17,"all seventeen newer species have individual body palettes")
 	_check(names.size()==20 and forms.size()==20 and bounds.size()>=18 and styles.size()==7,"20 distinct species and silhouettes, seven additional gait profiles")
 	var fauna := Wildlife.new()
 	var world := Terrain.new()

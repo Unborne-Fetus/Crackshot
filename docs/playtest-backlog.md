@@ -109,3 +109,7 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 - v155 `634dbebf`: actual measured speed drives digits and wheel cosmetics, with a separate extended analog scale. No vehicle physics changes.
 - v147 `f46984f1`: dark seam and metallic edge trim on each face of the moving leaf; original safety collision retained. Dual-direction doors remain open as a separate request.
 - v149 `9d343dc7`: explicit pause/resume of radio and background streams during report text entry. v151 `ebdc6ce8`: reduce outdoor bed by 4 dB, raise original score by 6 dB. Broader sound overhaul and wave-specific balance remain open. Added regression coverage; runtime verification pending.
+
+### Field Test 167 — environmental variety
+
+- v148/v153/v155 flora density and regional color requests: denser non-solid ground-cover grid and double its cap (420), varied clump dimensions and three blended vegetation tint families. Keep original collision layout and high-detail plant cap; the requested threefold increase in every vegetation type remains open pending performance tests. v155 fauna palette and v147/v152 idle animation requests: individual palettes for seventeen new species and independently phased idle breaks for all twenty. Distant baked fauna assets retain old pigments pending rebake. More extensive bespoke locomotion remains open. Added source-side regressions; CI pending.

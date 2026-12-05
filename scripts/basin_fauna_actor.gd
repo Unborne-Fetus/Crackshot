@@ -74,6 +74,7 @@ var _roam_at := 0.0
 var _roam_target := Vector3.ZERO
 var _phase := 0.0
 var _idle_phase := 0.0
+var _idle_break_phase := 0.0
 var _stride_phase := 0.0
 var _moving_mix := 0.0
 var _alert_mix := 0.0
@@ -122,6 +123,7 @@ func prepare_preview(kind: int) -> void:
 	_configure_profile(kind)
 	_phase = fposmod(float(species)*1.31,TAU)
 	_idle_phase = fposmod(float(species)*2.39996,TAU)
+	_idle_break_phase=fposmod(float(species)*1.618,TAU)
 
 func preview_idle(delta: float, _variant: int = 0) -> void:
 	if is_instance_valid(_rig):
@@ -144,6 +146,7 @@ func _assemble() -> void:
 	global_rotation.y = fposmod(home.x*.17+home.z*.39,TAU)
 	_phase = fposmod(home.x*.21+home.z*.55,TAU)
 	_idle_phase = fposmod(_phase+float(species)*2.39996,TAU)
+	_idle_break_phase=fposmod(_phase+float(species)*1.618,TAU)
 	_stride_phase = _phase/TAU
 	_roam_target = home
 	_roam_at = 0.1+fposmod(home.x*.13+home.z*.25,1.2)
@@ -512,7 +515,12 @@ func _resting_gesture(delta: float) -> Vector4:
 	var pulse := pow(maxf(0.0,sin(_idle_phase)),3.0)
 	var sweep := sin(_idle_phase+PI*.5)
 	var rest := (1.0-_moving_mix)*(1.0-_alert_mix)
-	return Vector4(amplitude.x*pulse,amplitude.y*sweep,amplitude.z*sin(_idle_phase*2.0),amplitude.w*pulse)*rest
+	# Longer, independently phased breaks interrupt the small recurring
+	# idle gesture without changing locomotion or the physics body.
+	_idle_break_phase=fposmod(_idle_break_phase+delta*(.19+.037*float(species%7)),TAU)
+	var accent := pow(maxf(0.0,sin(_idle_break_phase)),8.0)
+	var secondary := Vector4(amplitude.y*.32,amplitude.z*.50,amplitude.x*.28,amplitude.w*.80)*accent
+	return (Vector4(amplitude.x*pulse,amplitude.y*sweep,amplitude.z*sin(_idle_phase*2.0),amplitude.w*pulse)+secondary)*rest
 
 func _pose_new_airborne(actual_speed: float,delta: float,idle_pose: Vector4) -> void:
 	if _gait==Species.Gait.UNDULATE:

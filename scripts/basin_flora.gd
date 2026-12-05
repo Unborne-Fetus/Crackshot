@@ -18,6 +18,7 @@ const TIP := [Color("#d8c398"),Color("#c3b4ce"),Color("#a6cbd1"),Color("#c49a86"
 const WEATHER := [Color("#ead5b0"),Color("#c5bdcc"),Color("#b6d0d9"),Color("#d7b5a8"),Color("#e0bc98"),Color("#bcc9dd")]
 const DRY_CAST := [Color("#fff1d4"),Color("#f8e6ce"),Color("#eef1ef"),Color("#ffe4d1"),Color("#ffe9ce"),Color("#eee3d8")]
 const WET_CAST := [Color("#c2c8ba"),Color("#afc5fa"),Color("#b6d1f2"),Color("#c0c1cf"),Color("#eee2b5"),Color("#bae0f9")]
+const ACCENT_CAST := [Color("#c2e6a2"),Color("#f4c3df"),Color("#9af0d1"),Color("#f7b7b4"),Color("#f3d9a2"),Color("#b5d9ff")]
 const HEIGHTS := [Vector2(11,20),Vector2(6,13),Vector2(6.5,14),Vector2(13,23),Vector2(5,11),Vector2(8,18)]
 const WIDTH_RATIO := [Vector2(.50,.80),Vector2(.56,.81),Vector2(.31,.57),Vector2(.56,.91),Vector2(.55,.90),Vector2(.41,.69)]
 
@@ -28,6 +29,13 @@ static func canopy_tint(biome: int, roll: float) -> Color:
 	# dusty pale cast or a cooler wax. Tint remains multiplicative for batches.
 	var cast: Color = DRY_CAST[biome].lerp(WET_CAST[biome],smoothstep(.22,.78,roll))
 	return Color.WHITE.lerp(cast,.66)
+
+static func ground_tint(biome: int, roll: float) -> Color:
+	# One random draw per original placement preserves the existing solid
+	# vegetation and geological seed. Alternate wax, dust and young growth.
+	var tint: Color = DRY_CAST[biome].lerp(WET_CAST[biome],smoothstep(.06,.58,roll))
+	tint=tint.lerp(ACCENT_CAST[biome],smoothstep(.58,.94,roll))
+	return Color.WHITE.lerp(tint,.82)
 
 func canopy(kind: int, material: Material) -> Mesh:
 	var mesh := SurfaceTool.new()

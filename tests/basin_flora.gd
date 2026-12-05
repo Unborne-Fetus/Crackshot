@@ -33,10 +33,18 @@ func _run() -> void:
 	var samples := 0
 	var all_canopy := 0
 	var all_understory := 0
+	var supplemental := 0
+	var max_supplement := 0
 	var secondary_seen := {}
 	var collision_vertices := 0
 	var shapes := {}
 	var art_failed := FLORA.LARGE_NAMES.size()+FLORA.GROUND_NAMES.size()!=24
+	for biome in 6:
+		var warm: Color = FLORA.ground_tint(biome,.10)
+		var cool: Color = FLORA.ground_tint(biome,.52)
+		var fresh: Color = FLORA.ground_tint(biome,.99)
+		if warm.is_equal_approx(cool) or cool.is_equal_approx(fresh):
+			art_failed=true
 	for kind in range(FLORA.ORIGINAL_GROUND_COUNT,FLORA.GROUND_NAMES.size()):
 		var mesh: Mesh = world._undergrowth_mesh[kind]
 		var vertices: PackedVector3Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
@@ -59,6 +67,11 @@ func _run() -> void:
 			var h := world.chunks[key] as Node3D
 			var a := int(h.get_meta(&"flora_canopy_count"))
 			var b := int(h.get_meta(&"flora_understory_count"))
+			var extra := int(h.get_meta(&"flora_supplement_count",0))
+			supplemental+=extra
+			max_supplement=maxi(max_supplement,extra)
+			if extra>world.FIELD_COVER_CAP:
+				art_failed=true
 			var biome := world.biome_at(q)
 			if a>0 and b>0:
 				found[biome] = true
@@ -86,6 +99,8 @@ func _run() -> void:
 			collision_vertices+=packed.size()
 			world._forget_chunk(key)
 			await process_frame
+	if supplemental<=0 or max_supplement<=0 or world.FIELD_COVER_CAP!=420:
+		failed=true
 	if art_failed or secondary_seen.size()!=12 or found.size()!=6 or all_canopy<60 or all_understory<500 or not world.safe or collision_vertices<1000:
 		failed=true
 	var detail := "%d tiles, %d/6 biomes, %d canopy and %d understory, %d road-adjacent and %d identical collision vertices" % [samples,found.size(),all_canopy,all_understory,world.routed,collision_vertices]

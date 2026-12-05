@@ -333,11 +333,11 @@ var _flora_species := BasinFlora.new()
 const UNDERGROWTH_RATIOS := [1.0,.66,.38]
 const UNDERGROWTH_RANGES := [184.0,145.0,105.0]
 const FIELD_COVER_PREFIX := "BasinGroundFill"
-const FIELD_COVER_CAP := 210
+const FIELD_COVER_CAP := 420
 const CANOPY_CAP := 16
 const UNDERSTORY_CAP := 112
 const FIELD_COVER_REFERENCE := Vector2(333.38,4994.35)
-const FIELD_COVER_STEP := 5.8
+const FIELD_COVER_STEP := 4.1
 var _undergrowth_quality := 0
 
 var _undergrowth_mesh: Array[Mesh] = []
@@ -3099,7 +3099,7 @@ func _field_cover(holder: Node3D,key: Vector2i, origin: Vector2, extent: Vector2
 		var cover_at := origin+offset
 		var lift := 1.0-smoothstep(100.0,240.0,cover_at.distance_to(FIELD_COVER_REFERENCE))
 		var mottled := _noise.get_noise_2d(cover_at.x*.31+91.0,cover_at.y*.31-180.0)
-		if scatter.randf() > .45 + lift*.20 + smoothstep(-.35,.33,mottled)*.30:
+		if scatter.randf() > .57 + lift*.18 + smoothstep(-.35,.33,mottled)*.23:
 			continue
 		if MeridianMosaic.PATCH.has_point(cover_at) and MeridianMosaic.coverage(cover_at)>.35:
 			continue
@@ -3117,14 +3117,14 @@ func _field_cover(holder: Node3D,key: Vector2i, origin: Vector2, extent: Vector2
 		if maxf(absf(dx),absf(dy))>.62:
 			continue
 		var kind := biome_at(cover_at)
-		var width := scatter.randf_range(1.28,3.82)
-		var height := scatter.randf_range(.65,1.80)
+		var width := scatter.randf_range(1.45,4.10)
+		var height := scatter.randf_range(.52,2.05)
 		var slope := Vector3(-dx,.8,dy).normalized()
 		var lean := Basis(Quaternion(Vector3.UP,slope))
 		var yaw := Basis(Vector3.UP,scatter.randf_range(-PI,PI))
 		var pose := Transform3D((lean*yaw).scaled_local(Vector3(width,height,width)),Vector3(offset.x,h-.055,-offset.y))
 		positions[kind].append(pose)
-		tones[kind].append(Color.WHITE.lerp(BasinFlora.WEATHER[kind],scatter.randf_range(.18,.58)))
+		tones[kind].append(BasinFlora.ground_tint(kind,scatter.randf()))
 		kept += 1
 		if kept>=FIELD_COVER_CAP:
 			break
@@ -3193,7 +3193,7 @@ func _foliage(holder: Node3D,key: Vector2i,p: Vector2) -> void:
 					0: plant_kind += BasinFlora.ORIGINAL_GROUND_COUNT
 					1: plant_kind += BasinFlora.SECONDARY_GROUND_COUNT
 				ground[plant_kind].append(Transform3D(Basis(Vector3.UP,yaw).scaled(Vector3(drift_width,scale,drift_width)),placed))
-				var pigment := Color.WHITE.lerp(BasinFlora.WEATHER[drift_kind],_rng.randf_range(0.10,0.39))
+				var pigment := BasinFlora.ground_tint(drift_kind,_rng.randf())
 				pigment.a = 1.0-ripple_contact
 				ground_tint[plant_kind].append(pigment)
 				understory_count += 1

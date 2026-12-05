@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 167 (v0.167.0)
+
+- Increase lightweight ground cover density and variation, double its per-tile cap, and vary plant coloration while preserving the existing solid canopy layout and quality controls.
+- Give seventeen newer wildlife species distinct body, tissue and accent palettes, plus slower, independently phased idle breaks across the twenty-species roster.
+- Extend vegetation and wildlife regression coverage. Distant pre-baked wildlife displays retain their original colors until the next asset bake.
+
 ## Field Test 166 (v0.166.0)
 
 - Make navigation beams five times taller within the existing camera distance budget.
