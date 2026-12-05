@@ -5,6 +5,7 @@ signal defeated
 signal disturbed(point: Vector3, hit: bool)
 
 const Art = preload("res://scripts/basin_fauna_meshes.gd")
+const Species = preload("res://scripts/basin_fauna_species.gd")
 const TERRITORIAL := 0
 const DEFENSIVE := 1
 const PASSIVE := 2
@@ -27,6 +28,13 @@ static var _meshes: Dictionary = {}
 static var _paint: Material
 static var _emitter: Material
 var species := TERRITORIAL
+var _temperament := TERRITORIAL
+var _gait := -1
+var _height := 1.42
+var _radius := .53
+var _speed := 5.55
+var _body_heave := .054
+var _stride := 1.01
 var species_name := "EMBERBACK"
 var home := Vector3.ZERO
 var max_health := 105.0
@@ -64,8 +72,28 @@ var _limbs: Array[MeshInstance3D] = []
 
 func configure(kind: int, where: Vector3, actor: Node3D) -> void:
 	# Can be called before insertion; the saved home is in world coordinates.
-	species = clampi(kind,TERRITORIAL,PASSIVE)
-	species_name = SPECIES_NAMES[species]
+	species = clampi(kind,TERRITORIAL,Species.FIRST+Species.ROWS.size()-1)
+	if species<Species.FIRST:
+		species_name = SPECIES_NAMES[species]
+		_temperament = species
+		_gait = -1
+		_height = HEIGHTS[species]
+		_radius = RADII[species]
+		_speed = MOVE_SPEED[species]
+		_body_heave = BODY_HEAVE[species]
+		_stride = STRIDE[mini(species,STRIDE.size()-1)]
+		max_health = HEALTH[species]
+	else:
+		var data := Species.info(species)
+		species_name = data[0]
+		_temperament = data[1]
+		_gait = data[2]
+		_height = maxf(float(data[4])+.14,float(data[3])*1.35)
+		_radius = minf(float(data[3])*.86,_height*.46)
+		_speed = data[8]
+		_body_heave = .030 if _gait!=Species.Gait.BOUND else .13
+		_stride = clampf(float(data[5])*.71,.63,1.24)
+		max_health = data[7]
 	home = where
 	player = actor
 	_is_configured = true
@@ -92,12 +120,11 @@ func _assemble() -> void:
 	_roam_target = home
 	_roam_at = 0.1+fposmod(home.x*.13+home.z*.25,1.2)
 	_sense_at = fposmod(home.x*.037+home.z*.052,.21)
-	max_health = HEALTH[species]
 	health = max_health
 	var fit := CollisionShape3D.new()
 	var hull := CapsuleShape3D.new()
-	hull.height = HEIGHTS[species]
-	hull.radius = RADII[species]
+	hull.height = _height
+	hull.radius = _radius
 	fit.shape = hull
 	fit.position = Vector3.UP*(hull.height*.5)
 	add_child(fit)
@@ -109,8 +136,13 @@ func _assemble() -> void:
 	elif species == DEFENSIVE:
 		_add_body_lobe(Vector3(0,.66,-.89),.35)
 		_add_body_lobe(Vector3(0,.78,.68),.37)
-	else:
+	elif species==PASSIVE:
 		_add_body_lobe(Vector3(0,.65,-.36),.13)
+	else:
+		var body_length := float(Species.info(species)[5])
+		var lobe := _radius*.80
+		for direction in [-1.0,1.0]:
+			_add_body_lobe(Vector3(0,_height*.46,direction*body_length*.26),lobe)
 	_build_visual()
 	# These groups exist only for fauna-specific queries, not ordinary squad logic.
 	add_to_group(&"basin_fauna")
@@ -149,7 +181,7 @@ func set_habitat_paused(value: bool) -> void:
 			_defeat_tween.play()
 
 func aim_point() -> Vector3:
-	return global_position+Vector3.UP*(float(HEIGHTS[species])*.62)
+	return global_position+Vector3.UP*(_height*.62)
 
 func take_damage(amount: float) -> void:
 	if not enabled or not _is_configured or _habitat_paused or amount<=0.0:
@@ -178,10 +210,10 @@ func react_to_disturbance(point: Vector3, hit_or_pack_alert: bool) -> void:
 	_alert_time = maxf(_alert_time,2.6)
 	_alert_point = point
 	_sense_at = 0.0
-	if species==PASSIVE:
+	if _temperament==PASSIVE:
 		_flee = maxf(_flee,4.2)
 		_steer_at = 0.0
-	elif species==DEFENSIVE and hit_or_pack_alert:
+	elif _temperament==DEFENSIVE and hit_or_pack_alert:
 		_provoked = PROVOKED_TIME
 
 
@@ -222,7 +254,7 @@ func _physics_process(delta: float) -> void:
 	var from_home := global_position-home
 	from_home.y = 0.0
 	var territory := from_home.length()
-	var sense_limit := (10.0 if species==PASSIVE else TERRITORY_RADIUS)
+	var sense_limit := (10.0 if _temperament==PASSIVE else TERRITORY_RADIUS)
 	if not actor_near or distance>sense_limit or vertical>5.0:
 		_visible = false
 	elif _sense_at<=0.0:
@@ -236,7 +268,7 @@ func _physics_process(delta: float) -> void:
 		intent = -from_home.normalized()
 		speed = 3.15
 		_windup = 0.0
-	elif species==PASSIVE and actor_near and ((_visible and distance<7.8) or _flee>0.0):
+	elif _temperament==PASSIVE and actor_near and ((_visible and distance<7.8) or _flee>0.0):
 		behavior_state = State.FLEE
 		var from_alert := global_position-_alert_point
 		from_alert.y = 0.0
@@ -247,33 +279,33 @@ func _physics_process(delta: float) -> void:
 		var outward := from_home.normalized()
 		if territory>LEASH-5.0 and intent.dot(outward)>.12:
 			intent = (intent-outward*maxf(.45,intent.dot(outward)+.2)).normalized()
-		speed = MOVE_SPEED[species]
-	elif species!=PASSIVE and actor_near and _visible and (species==TERRITORIAL or _provoked>0.0) and distance<sense_limit:
+		speed = _speed
+	elif _temperament!=PASSIVE and actor_near and _visible and (_temperament==TERRITORIAL or _provoked>0.0) and distance<sense_limit:
 		var direction := offset.normalized()
 		if behavior_state not in [State.CHASE,State.WINDUP]:
 			disturbed.emit(player.global_position,false)
 		heading = direction
-		var reach := 2.05 if species==DEFENSIVE else 2.45
+		var reach := 2.05 if _temperament==DEFENSIVE else 2.45
 		if _windup>0.0:
 			behavior_state = State.WINDUP
 			_windup = maxf(0.0,_windup-delta)
 			if _windup<=0.0:
 				# The target may dodge or duck behind real cover during a telegraph.
 				if distance<=reach and vertical<1.2 and _sees_target():
-					var damage := 12.0 if species==TERRITORIAL else 8.0
+					var damage := 12.0 if _temperament==TERRITORIAL else 8.0
 					if player.has_method(&"take_damage_from"):
 						player.call(&"take_damage_from",damage,global_position)
 					elif player.has_method(&"take_damage"):
 						player.call(&"take_damage",damage)
-				_cooldown = 1.45 if species==TERRITORIAL else 1.85
+				_cooldown = 1.45 if _temperament==TERRITORIAL else 1.85
 		elif distance<reach*.93 and vertical<1.05 and _cooldown<=0.0:
 			behavior_state = State.WINDUP
-			_windup = .42 if species==TERRITORIAL else .55
+			_windup = .42 if _temperament==TERRITORIAL else .55
 		else:
 			behavior_state = State.CHASE
 			if distance>reach*.79:
 				intent = direction
-				speed = MOVE_SPEED[species]
+				speed = _speed
 	elif _alert_time>0.0:
 		behavior_state = State.ALERT
 		_windup = 0.0
@@ -371,6 +403,9 @@ func _update_rig(delta: float, actual_speed: float) -> void:
 	_alert_mix = lerpf(_alert_mix,warn,1.0-exp(-delta*12.0))
 	_phase = fposmod(_phase + delta * (4.1 + actual_speed*1.65),TAU*128.0)
 	var strike := clampf(1.0 - _windup/(.42 if species==TERRITORIAL else .55),0.0,1.0)*warn
+	if species>=Species.FIRST and _leg_chains.is_empty():
+		_pose_new_airborne(actual_speed,delta)
+		return
 	if species==PASSIVE:
 		var glide_target := 1.0 if _moving_mix>.54 and sin(_phase*.117+home.x*.17)>.15 else 0.0
 		_glide = lerpf(_glide,glide_target,1.0-exp(-delta*4.3))
@@ -388,14 +423,14 @@ func _update_rig(delta: float, actual_speed: float) -> void:
 			_limbs[i].rotation.y = side*(.13*cos(cycle)*(1.0-_glide)-row*.18-.08*_glide)
 			_limbs[i].rotation.x = .14*cos(cycle)*flight
 		return
-	var stride: float = STRIDE[species]*lerpf(.63,1.08,smoothstep(1.4,5.2,actual_speed))
+	var stride: float = _stride*lerpf(.63,1.08,smoothstep(1.4,5.2,actual_speed))
 	_stride_phase = fposmod(_stride_phase + actual_speed*delta/stride,1.0)
 	var gait := TAU*_stride_phase
 	var charge := pow(strike,4.0)
 	var lean := -.13*_alert_mix + .27*charge if species==TERRITORIAL else .19*_alert_mix - .30*charge
 	var sway := sin(gait)*_moving_mix
 	_rig.position = Vector3(sway*(.036 if species==DEFENSIVE else .026),
-		.009*sin(_phase*.62)*(1.0-_moving_mix)+float(BODY_HEAVE[species])*sin(gait*2.0)*_moving_mix,
+		.009*sin(_phase*.62)*(1.0-_moving_mix)+float(_body_heave)*sin(gait*2.0)*_moving_mix,
 		-(.20 if species==DEFENSIVE else .25)*pow(strike,5.0))
 	_rig.rotation.x = lean + .027*cos(gait*2.0)*_moving_mix
 	_rig.rotation.z = sway*(.087 if species==DEFENSIVE else .059)
@@ -411,12 +446,21 @@ func _update_rig(delta: float, actual_speed: float) -> void:
 			var stagger := [.06,.63,.37,.88]
 			var diagonal := [.02,.52,.52,.02]
 			phase_offset = lerpf(float(stagger[i]),float(diagonal[i]),trotting)
+		elif _gait==Species.Gait.BOUND:
+			phase_offset = .42*row + .067*int(side>0)
+		elif _gait==Species.Gait.STALK:
+			phase_offset = .25*row + .50*int(side>0)
+		elif _gait==Species.Gait.SCUTTLE:
+			phase_offset = .33*row + .50*int(side>0)
+		elif _gait==Species.Gait.GRAZE:
+			phase_offset = .33*row + .40*int(side>0)
 		var phase := fposmod(_stride_phase+phase_offset,1.0)
 		var duty := lerpf(.70,.58,trotting) if species==DEFENSIVE else .64
 		var swing := clampf((phase-duty)/(1.0-duty),0.0,1.0)
 		var stance_z := (phase-duty*.5)*stride
 		var swing_z := lerpf(duty*stride*.5,-duty*stride*.5,smoothstep(0.0,1.0,swing))
-		var lift := pow(sin(PI*swing),1.32)*(.25 if species==DEFENSIVE else .33)
+		var lift_scale := (.25 if species==DEFENSIVE else .33) if _gait<0 else (.38 if _gait==Species.Gait.BOUND else .13 if _gait==Species.Gait.SCUTTLE else .21)
+		var lift := pow(sin(PI*swing),1.32)*lift_scale
 		var contact: Vector3 = chain[2]
 		contact.z += (stance_z if phase<duty else swing_z)*_moving_mix
 		contact.x += side*(lift*.19*_moving_mix + .075*_alert_mix)
@@ -425,6 +469,28 @@ func _update_rig(delta: float, actual_speed: float) -> void:
 		contact.y -= clampf((floor_normal.x*contact.x+floor_normal.z*contact.z)/maxf(.69,floor_normal.y),-.36,.36)
 		contact.y += lift*_moving_mix
 		_pose_leg(i,undo_body*contact)
+
+func _pose_new_airborne(actual_speed: float,delta: float) -> void:
+	if _gait==Species.Gait.UNDULATE:
+		var roller := species==4
+		var crawl := sin(_phase*(.59 if roller else .85))
+		_rig.position = Vector3(.038*crawl*_moving_mix,.018+.037*absf(crawl)*_moving_mix,0)
+		_rig.rotation = Vector3(.088*crawl*_moving_mix,0,(.28 if roller else .11)*sin(_phase*.47)*_moving_mix)
+		for i in _limbs.size():
+			_limbs[i].rotation.y = .29*sin(_phase*1.02-i*.8)*_moving_mix
+			_limbs[i].rotation.z = .16*sin(_phase-i*.56)*_moving_mix
+		return
+	var hover := _gait==Species.Gait.HOVER
+	var glide_target := 1.0 if not hover and actual_speed>2.6 else 0.0
+	_glide = lerpf(_glide,glide_target,1.0-exp(-4.0*delta))
+	var beat := _phase*(1.58 if hover else 1.18)
+	_rig.position = Vector3(0,.16+(.18 if hover else .26)*_moving_mix+.07*sin(_phase*.68),0)
+	_rig.rotation = Vector3(-.16*_moving_mix+.05*cos(beat),0,.11*sin(_phase*.36)*_moving_mix)
+	for i in _limbs.size():
+		var side := -1.0 if i%2==0 else 1.0
+		var cadence := beat-.56*float(i >> 1)
+		_limbs[i].rotation.z = side*(.14+sin(cadence)*lerpf(.62,.13,_glide))
+		_limbs[i].rotation.x = .17*cos(cadence)
 
 func _pose_leg(index: int,target: Vector3) -> void:
 	var chain: Array = _leg_chains[index]
@@ -448,6 +514,9 @@ func _pose_leg(index: int,target: Vector3) -> void:
 	var shin := Quaternion(knee.direction_to(toe),socket.direction_to(hip+axis*length))
 	_skeleton.set_bone_pose_rotation(index*2,upper)
 	_skeleton.set_bone_pose_rotation(index*2+1,upper.inverse()*shin)
+
+static func has_visual_cache(kind: int) -> bool:
+	return _meshes.has(kind)
 
 func _build_visual() -> void:
 	_rig = Node3D.new()

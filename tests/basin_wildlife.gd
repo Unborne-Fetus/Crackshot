@@ -43,7 +43,7 @@ func _run() -> void:
 					present[world.biome_at(q)]=true
 					species[row.species]=true
 					_check(row.height>WORLD.WATER_LEVEL and not stream._excluded(q,key),"dry habitat outside built/travel corridors")
-	_check(present.size()==6 and species.size()==3,"all six biomes populated by all three archetypes")
+	_check(present.size()==6 and species.size()>=12,"all six biomes populate a diverse roster")
 	var path := WORLD.HUB_MAP+Vector2(0,174)
 	var trail_at := world.to_global(Vector3(path.x,world._rendered_height(path),WORLD.NORTH-path.y))
 	player.global_position = trail_at

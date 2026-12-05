@@ -3,6 +3,9 @@ extends SceneTree
 const Game = preload("res://main.tscn")
 const Room = preload("res://scripts/workshop_model_room.gd")
 const Save = preload("res://scripts/campaign_save.gd")
+const Fauna = preload("res://scripts/basin_fauna_actor.gd")
+const FaunaSpecies = preload("res://scripts/basin_fauna_species.gd")
+const DISPLAY_TOTAL := 63
 const State := "user://qa_workshop_gallery.cfg"
 
 func _initialize() -> void:
@@ -47,9 +50,9 @@ func _run() -> void:
 	assert(room.contains_position(game.player.global_position))
 	room.update_case(game.player.global_position)
 	assert(room._active_id==0,str(room.to_local(game.player.global_position)))
-	assert(room._positions.size()==46 and room._mounts.size()==46)
+	assert(room._positions.size()==DISPLAY_TOTAL and room._mounts.size()==DISPLAY_TOTAL)
 	var batches := room.get_children().filter(func(node): return node is MultiMeshInstance3D)
-	assert(batches.size()==7 and room.get_node("InspectionPlinths").multimesh.instance_count==46)
+	assert(batches.size()==7 and room.get_node("InspectionPlinths").multimesh.instance_count==DISPLAY_TOTAL)
 	var real_plinth := room.get_node("InspectionPlinth0Body") as StaticBody3D
 	assert(real_plinth!=null and real_plinth.get_child(0) is CollisionShape3D)
 
@@ -65,6 +68,7 @@ func _run() -> void:
 	var distinct := {}
 	var families := {}
 	var max_loaded := 0
+	var taxa := {}
 	for id in room._positions.size():
 		var stand: Vector3 = room._positions[id]
 		var witness := room.to_global(stand+Vector3(0,.1,2.1))
@@ -87,6 +91,13 @@ func _run() -> void:
 			assert(bike.find_children("*GripContact*","Node3D",true,false).all(func(node): return node.get_child_count()==0))
 			assert(bike.find_children("*Rider*","MeshInstance3D",true,false).all(func(node): return node.name==&"RiderSaddle"))
 			assert(bike.find_children("*","SubViewport",true,false).is_empty())
+		if entry.source==&"fauna":
+			var animal: Fauna = payload.get_child(0).get_child(0)
+			assert(animal.species==entry.variant and animal.species_name.to_lower()==String(entry.title).to_lower(),entry.id)
+			assert(animal._rig!=null and not animal.is_physics_processing())
+			assert(not animal.is_in_group(&"basin_fauna") and animal.collision_layer==0 and animal.collision_mask==0)
+			assert(is_equal_approx(animal.rotation.y,deg_to_rad(29.0)) if entry.variant>=FaunaSpecies.FIRST else is_zero_approx(animal.rotation.y))
+			taxa[animal.species] = true
 		assert(get_nodes_in_group(&"arena_enemy").size()==enemies)
 		assert(get_nodes_in_group(&"basin_fauna").size()==wildlife)
 		assert(not FileAccess.file_exists(State))
@@ -95,9 +106,23 @@ func _run() -> void:
 	for i in Room.MAX_VISIBLE:
 		room.update_case(room.to_global(room._positions[12]+Vector3(0,.1,2.1)))
 		max_loaded = maxi(max_loaded,room._payloads.size())
-	assert(distinct.size()==46 and families.size()==5)
-	assert(max_loaded>=4 and max_loaded<=Room.MAX_VISIBLE)
+	assert(distinct.size()==DISPLAY_TOTAL and families.size()==5)
+	assert(taxa.size()==20 and 0 in taxa and 19 in taxa)
 	assert(room._payloads.has(11) and room._payloads.has(12))
+	# Walk deeper into the extended wildlife hall with the real controller.
+	var wildlife_z: float = room._sections[2]
+	game.player.relocate_player(room.to_global(Vector3(0,.12,wildlife_z)))
+	game.player.rotation.y = 0.0
+	Input.action_press(&"move_forward")
+	for _frame in 110:
+		await physics_frame
+	Input.action_release(&"move_forward")
+	var walkway_position := room.to_local(game.player.global_position)
+	assert(walkway_position.z<wildlife_z-6.0 and absf(walkway_position.x)<.1)
+	assert(absf(walkway_position.y)<.08 and room.contains_position(game.player.global_position))
+	assert(room._payloads.keys().any(func(id): return room._factory.catalog[id].source==&"fauna" and room._factory.catalog[id].variant>=FaunaSpecies.FIRST))
+
+	assert(max_loaded>=4 and max_loaded<=Room.MAX_VISIBLE)
 	room.update_case(room.entry_position())
 	assert(room.active_title().is_empty() and not room._payloads.has(12))
 	assert(not game._save_campaign(false) and not FileAccess.file_exists(State))

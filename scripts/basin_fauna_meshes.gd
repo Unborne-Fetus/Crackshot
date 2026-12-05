@@ -1,6 +1,7 @@
 extends RefCounted
 ## Art is cached per species. Sculpted lofts and veins fuse into one surface
 ## per articulated part so ornament does not translate into per-piece draws.
+const Species = preload("res://scripts/basin_fauna_species.gd")
 const SKIN = preload("res://shaders/fauna_surface.gdshader")
 
 static func palette() -> Array[Material]:
@@ -15,7 +16,8 @@ static func build(kind: int) -> Dictionary:
 	match kind:
 		0: return _emberback()
 		1: return _glasshorn()
-		_: return _lumawing()
+		2: return _lumawing()
+		_: return _new_species(kind)
 
 static func _surface() -> SurfaceTool:
 	var surface := SurfaceTool.new()
@@ -314,3 +316,193 @@ static func _lumawing() -> Dictionary:
 					[.022,.020,.011,.002],[.024,.016,.008,.003],pale.lerp(fog,.46),dark,6,.052,row)
 			limbs.append([_finish(wing),Vector3(side*.10,.65,-.14+.35*row)])
 	return {"body":_finish(body),"light":_finish(lum),"limbs":limbs}
+
+static func _new_species(kind: int) -> Dictionary:
+	var data := Species.info(kind)
+	var gait: int = data[2]
+	var w: float = data[3]
+	var h: float = data[4]
+	var l: float = data[5]
+	var span: float = data[6]
+	var skin := Color(data[9])
+	var dark := Color(data[10])
+	var flash := Color(data[11])
+	var body := _surface()
+	var light := _surface()
+	var mat_center: float = h*(.72 if gait==Species.Gait.STALK else .57)
+	var profile := Vector3(w,h,l)
+	var ribs := [.07,.74,1.0,.82,.36,.06]
+	var rise := [.0,.09,.21,.13,.07,-.05]
+	match kind:
+		4,16: ribs = [.025,.38,.77,.98,.70,.028]; rise = [-.11,-.07,.04,.06,.04,-.08]
+		7,17: ribs = [.045,.82,1.0,.67,.39,.06]; rise = [-.06,.03,.08,.07,.13,.1]
+		9,15: ribs = [.11,.85,1.0,.99,.84,.17]; rise = [-.12,-.01,.16,.11,-.09,-.10]
+		10,14: ribs = [.42,.93,1.0,.80,.52,.05]; rise = [-.05,.11,.14,.04,-.03,-.11]
+		11: ribs = [.09,.61,.94,.89,.63,.08]; rise = [-.16,-.08,-.04,.01,.09,.04]
+		12: ribs = [.009,.22,.52,.93,1.0,.28]; rise = [-.13,-.1,-.09,-.03,.02,.01]
+		13: ribs = [.025,.35,.62,.91,.77,.010]; rise = [-.21,-.16,-.09,.01,.09,.08]
+	var points: Array = []
+	var widths: Array = []
+	var heights: Array = []
+	for i in ribs.size():
+		points.append(Vector3(0,mat_center+float(rise[i])*h,l*(.54-.20*i)))
+		widths.append(w*float(ribs[i]))
+		heights.append(maxf(.018,h*float(ribs[i])*(.27 if kind==12 else .38)))
+	_loft(body,points,widths,heights,skin,dark,10,.07,kind)
+	var height_scale := h*.29
+	var head_point := Vector3(0,mat_center+(height_scale*.21 if gait==Species.Gait.STALK else 0.0),-.40*l)
+	if kind not in [12,14,19]:
+		var throat: Vector3 = head_point+Vector3(0,-.04*h,.22*l)
+		var snout: Vector3 = head_point+Vector3(0,-.07*h,-.18*l)
+		_loft(body,[throat,head_point,snout],[w*.35,w*.52,w*.14],[height_scale*.5,height_scale*.68,height_scale*.25],skin.lerp(flash,.22),dark,8,.09,kind)
+	for side in [-1.0,1.0]:
+		var eye: Vector3 = head_point+Vector3(side*w*.47,.035*h,-.084*l)
+		_loft(light,[eye+Vector3(0,0,.05*l),eye,eye-Vector3(0,0,.055*l)],[.013,.024,.011],[.012,.022,.010],flash,flash.darkened(.35),6,.02,kind)
+	var limbs: Array = []
+	var chains: Array = []
+	_new_species_ornament(body,kind,profile,mat_center,skin,dark,flash)
+	if Species.flight(gait):
+		_new_species_wings(limbs,kind,profile,mat_center,span,skin,dark,flash)
+	elif gait==Species.Gait.UNDULATE:
+		for i in 3:
+			var fin := _surface()
+			var pivot := Vector3(0,mat_center*.90,l*(.19+i*.14))
+			var tip := Vector3(0,h*(.41-i*.083),l*.26)
+			for side in [-1.0,1.0]:
+				_tri(fin,Vector3(0,0,-.10*l),Vector3(float(side)*w*.77,-h*.25,l*.17),tip,flash.lerp(skin,.3))
+				_tri(fin,Vector3(0,0,-.10*l),tip,Vector3(-float(side)*w*.66,h*.06,l*.12),skin)
+			limbs.append([_finish(fin),pivot])
+	else:
+		var leg_mesh := _surface()
+		var pairs := 3 if gait==Species.Gait.SCUTTLE else (1 if kind in [3,17] else 2)
+		for row in pairs:
+			for side: float in [-1.0,1.0]:
+				var z: float = (float(row)/float(maxi(1,pairs-1))-.48)*l*.69 if pairs>1 else .05*l
+				var hip := Vector3(side*w*.47,mat_center,z)
+				var knee := Vector3(side*span*.73,h*(.52 if gait==Species.Gait.STALK else .35),z+.15*l*(1.0 if row%2 else -1.0))
+				var toe := Vector3(side*span,.036,z+(.12 if row==0 else -.12)*l)
+				var link := chains.size()*2
+				var thickness := minf(.14,w*(.28 if gait==Species.Gait.GRAZE else .20))
+				chains.append([hip,knee,toe,side,row])
+				_loft(leg_mesh,[hip,hip.lerp(knee,.50),knee,knee.lerp(toe,.52),toe],
+					[thickness,thickness*.78,thickness*.67,thickness*.56,thickness*.26],
+					[thickness,thickness*.78,thickness*.67,thickness*.56,thickness*.22],skin,dark,7,.05,kind+row,
+					[link,[0.,.08,.49,.99,1.],Vector3.ZERO])
+				_loft(leg_mesh,[toe+Vector3(0,.03,.05),toe,toe+Vector3(0,.008,-.12*l)],[thickness*.60,thickness*.78,.014],[.034,.033,.014],
+					flash.lerp(skin,.55),dark,6,.035,row,[link,[1.,1.,1.],Vector3.ZERO])
+		limbs.append([_finish(leg_mesh),Vector3.ZERO])
+	var art := {"body":_finish(body),"light":_finish(light),"limbs":limbs}
+	if not chains.is_empty():
+		art.chains = chains
+		art.bounds = AABB(Vector3(-span-.38,-.31,-l-.44),Vector3((span+.38)*2,h+1.02,(l+.44)*2))
+	return art
+
+static func _new_species_ornament(body: SurfaceTool,kind: int,p: Vector3,base: float,skin: Color,dark: Color,flash: Color) -> void:
+	var w := p.x
+	var h := p.y
+	var l := p.z
+	match kind:
+		3: # Needle legs plus a hooked, downward feeding bill.
+			_loft(body,[Vector3(0,base,-.42*l),Vector3(0,base-h*.08,-.65*l),Vector3(0,base-h*.31,-.72*l)],
+				[w*.20,w*.12,.009],[h*.075,h*.045,.01],flash,dark,7,.05,kind)
+			_loft(body,[Vector3(0,base,.38*l),Vector3(0,base+h*.26,.60*l),Vector3(0,base+h*.14,.92*l)],
+				[w*.24,w*.12,.014],[h*.12,h*.075,.008],skin.lerp(flash,.45),dark,8,.08,kind)
+		4,15: # Broad dorsal shield or high crystalline dome.
+			_loft(body,[Vector3(0,base+.05,.60*l),Vector3(0,base+h*.45,.28*l),Vector3(0,base+h*.54,-.07*l),Vector3(0,base+.02,-.51*l)],
+				[w*.13,w*.90,w*.90,w*.18],[h*.13,h*.28,h*.27,h*.062],skin.lerp(flash,.42),dark,10,.14,kind)
+			for side: float in [-1.0,1.0]:
+				for i in (3 if kind==4 else 2):
+					var at := Vector3(side*w*(.41+.17*i),base+h*(.55-.09*i),(.26-i*.20)*l)
+					_tri(body,at,at+Vector3(side*w*.30,h*.09,l*.15),at+Vector3(-side*w*.10,h*(.36 if kind==15 else .18),-.12*l),flash)
+		5,8,9: # Orb-weaver mandibles, mantis hooks, or stone-shovel claws.
+			for side: float in [-1.0,1.0]:
+				var jaw := Vector3(side*w*.37,base-h*.03,-l*.38)
+				var point := Vector3(side*w*(1.14 if kind==9 else .86),base+h*(.38 if kind==8 else -.11),-l*.61)
+				_loft(body,[jaw,jaw.lerp(point,.52)+Vector3(side*w*.23,h*.21,.01),point,point+Vector3(-side*.22*w,-h*.19,-l*.14)],
+					[w*.38,w*.52,w*.29,.008],[h*.16,h*.14,h*.12,.006],skin.lerp(flash,.46),dark,8,.06,kind)
+			if kind==8:
+				_tri(body,Vector3(-w*.44,base,-l*.41),Vector3(0,base+h*.61,-l*.32),Vector3(w*.44,base,-l*.41),flash)
+		6,18:
+			for side: float in [-1.0,1.0]:
+				var start := Vector3(side*w*.31,base+h*.18,-l*.40)
+				var apex := start+Vector3(side*w*(1.2 if kind==18 else .45),h*(.49 if kind==18 else .26),l*.26)
+				_loft(body,[start,start.lerp(apex,.50),apex,apex+Vector3(side*w*.43,h*.21,l*.11)],
+					[w*.13,w*.098,w*.065,.007],[w*.13,w*.095,w*.062,.006],flash,dark,8,.06,kind)
+				if kind==18:
+					_loft(body,[start.lerp(apex,.56),apex+Vector3(-side*w*.26,h*.18,-l*.19)],[w*.08,.007],[w*.09,.006],flash,skin,6,.02,kind)
+			if kind==6:
+				for i in 5:
+					var z := (.40-.19*i)*l
+					_tri(body,Vector3(0,base+.01,z+.18*l),Vector3(w*.052,base+h*(.47+.23*sin(float(i)*.70)),z),Vector3(0,base-.02,z-.15*l),flash.lerp(skin,.30))
+		7,17:
+			for side: float in [-1.0,1.0]:
+				var start := Vector3(side*w*.65,base,.30*l)
+				var end := Vector3(side*w*.85,base+h*(.45 if kind==17 else -.22),.70*l)
+				_loft(body,[start,start.lerp(end,.66),end],[w*.35,w*.19,.008],[h*.21,h*.09,.009],flash.lerp(skin,.3),dark,8,.11,kind)
+		10,11,13:
+			for side: float in [-1.0,1.0]:
+				var at := Vector3(side*w*.34,base+h*.12,-.40*l)
+				var hook := at+Vector3(side*w*.77,h*.25,-l*(.48 if kind==10 else .28))
+				_loft(body,[at,at.lerp(hook,.50),hook],[w*.15,w*.085,.008],[h*.078,h*.035,.007],flash,dark,6,.05,kind)
+				if kind==11:
+					var tail := Vector3(side*w*.35,base-.02,.34*l)
+					var fan := Vector3(side*w*2.10,base+h*.32,.86*l)
+					_loft(body,[tail,tail.lerp(fan,.55),fan],[w*.41,w*.52,.008],[h*.11,h*.07,.007],
+						flash.lerp(skin,.36),dark,8,.045,kind)
+			if kind==13:
+				var prow := Vector3(0,base+.015,-l*.46)
+				_loft(body,[prow,prow+Vector3(0,.012,-l*.20),prow+Vector3(0,-h*.16,-l*.30)],
+					[w*.34,w*.18,.007],[h*.10,h*.072,.006],flash,skin,8,.02,kind)
+		12,16:
+			var start := Vector3(0,base,.48*l)
+			var length := (1.04 if kind==12 else .55)*l
+			_loft(body,[start,start+Vector3(w*.22,.04,length*.35),start+Vector3(-w*.38,.11,length)],
+				[w*.49,w*.14,.011],[h*.21,h*.066,.007],flash.lerp(skin,.45),dark,8,.06,kind)
+		14,19:
+			var count := (8 if kind==14 else 5)
+			for i in count:
+				var angle := float(i)*TAU/float(count)
+				var out := Vector3(sin(angle),0,cos(angle))
+				var base_at := out*(w*.53)+Vector3.UP*(base+h*.16)
+				var mid := out*(w*(1.52 if kind==14 else 1.22))+Vector3.UP*(base+h*(.16 if kind==14 else .65))
+				var end := out*(w*(1.79 if kind==14 else 1.67))+Vector3.UP*(base+h*(.03 if kind==14 else .72))
+				_loft(body,[base_at,mid,end],[w*.43,w*.41,.014],[h*.14,h*.09,.008],flash.lerp(skin,.3),dark,7,.04,kind+i)
+			for i in (7 if kind==14 else 5):
+				var angle := float(i)*TAU/float(7 if kind==14 else 5)
+				var arm := Vector3(sin(angle)*w*.71,base-.05,cos(angle)*l*.27)
+				var end := arm+Vector3(sin(angle)*w*.66,-h*(.54 if kind==14 else .26),cos(angle)*l*.19)
+				_loft(body,[arm,arm.lerp(end,.63)+Vector3(0,-h*.08,.033),end],
+					[w*.15,w*.102,.006],[h*.11,h*.071,.006],flash.lerp(skin,.36),dark,7,.070,i)
+		_:
+			pass
+
+static func _new_species_wings(out: Array,kind: int,p: Vector3,base: float,span: float,skin: Color,dark: Color,flash: Color) -> void:
+	var rows := 2 if kind in [10,14,19] else 1
+	for row in rows:
+		for side: float in [-1.0,1.0]:
+			var wing := _surface()
+			var root := Vector3(side*p.x*.58,base,.15*p.z*row)
+			var front := Vector3(side*span*.37,p.y*.12,-p.z*(.51 if kind in [11,13] else .25))
+			var tip := Vector3(side*span*(.94-.24*row),p.y*(.20 if kind==10 else .045),p.z*(.31 if kind in [12,13] else -.13))
+			var back := Vector3(side*span*.53,-.033,p.z*(.43 if kind==12 else .30))
+			var aft := Vector3(side*span*.15,-.052,p.z*.47)
+			var rib := Vector3(side*span*.30,.048,p.z*.04)
+			if kind==11:
+				front.z *= .40
+				tip.z *= .34
+				back.z *= 1.42
+			if kind==13:
+				tip.z += p.z*.64
+				tip.y -= p.y*.19
+				back.x *= .83
+				back.z *= 1.63
+			if kind in [14,19]:
+				tip.y = -p.y*(.30 if kind==14 else .12)
+				front.z *= .76
+				back.y = -.20
+			for face: Array in [[Vector3.ZERO,front,rib],[front,tip,rib],[tip,back,rib],[back,aft,rib],[aft,Vector3.ZERO,rib]]:
+				var tint := flash.lerp(skin,.40+absf(float(face[0].x))*0.15)
+				_tri(wing,face[0],face[1],face[2],tint)
+			for end: Vector3 in [front,tip,back,aft]:
+				_loft(wing,[Vector3.ZERO,rib*.92,end],[.028,.021,.007],[.021,.019,.006],flash.lerp(skin,.42),dark,6,.05,kind+row)
+			out.append([_finish(wing),root])

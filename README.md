@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 136 (v0.136.0)
+
+- The Basin now has 20 species, with 17 new silhouettes, habitat distributions, and seven new gait profiles. The live wildlife limit is unchanged. All 20 species have named stands in Models; the workshop now contains 63 entries.
+
 ## Field Test 135 (v0.135.0)
 
 - A dry drive-through tunnel connects Crown of Silt and Sundrop Fault. Both directions are rideable at the motorcycle's normal top speed.

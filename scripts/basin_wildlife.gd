@@ -3,6 +3,7 @@ extends Node3D
 signal wildlife_defeated(id: StringName)
 
 const Terrain := preload("res://scripts/open_world.gd")
+const Species := preload("res://scripts/basin_fauna_species.gd")
 const Wildlife := preload("res://scripts/basin_fauna_actor.gd")
 # Emberback / territorial, Glasshorn / defensive, Lumawing / passive.
 # Mixtures weight each habitat, not an intrusive boss-spawn schedule.
@@ -12,6 +13,7 @@ const RELEASE_DISTANCE := 157.0
 const QUIET_DISTANCE := 13.5
 const LIVE_LIMIT := 24
 const CORPSE_HEADROOM := 4
+const NEW_SPECIES_BUILDS_PER_TICK := 1
 const TICK := 0.27
 
 var _world: Node3D
@@ -131,15 +133,20 @@ func update_view(at: Vector3) -> void:
 				contenders.append({"tile":key,"row":row,"distance":dist,"at":actual})
 	contenders.sort_custom(func(a: Dictionary,b: Dictionary) -> bool: return float(a.distance)<float(b.distance))
 	var room := mini(LIVE_LIMIT-nearby,LIVE_LIMIT+CORPSE_HEADROOM-_live.size())
+	var cold_species := 0
 	for candidate in contenders:
 		if room<=0:
 			break
 		var position_on_map: Vector3 = candidate.at
 		var row: Dictionary = candidate.row
+		var cold := int(row.species)>=Species.FIRST and not Wildlife.has_visual_cache(int(row.species))
+		if cold and cold_species>=NEW_SPECIES_BUILDS_PER_TICK:
+			continue
 		if not _straddle_clear(position_on_map):
 			_terrain_rejections[candidate.tile][row.id]=true
 			continue
 		_spawn(row,position_on_map+Vector3.UP*.12)
+		cold_species += int(cold)
 		room -= 1
 
 func _retire(id: StringName) -> void:
@@ -180,8 +187,16 @@ func _plan_tile(key: Vector2i) -> Array[Dictionary]:
 	for group in 2:
 		var center := low.lerp(high,0.35 if group==0 else 0.67) + Vector2(r.randf_range(-21.0,21.0),r.randf_range(-21.0,21.0))
 		center = center.clamp(low+Vector2.ONE*19.0,high-Vector2.ONE*19.0)
-		var species_choices: Array = BIOME_SPECIES[_world.biome_at(center)]
+		var biome: int = _world.biome_at(center)
+		var species_choices: Array = BIOME_SPECIES[biome]
 		var species := int(species_choices[r.randi_range(0,species_choices.size()-1)])
+		# Independent roll leaves all legacy site coordinates, group size,
+		# save IDs and seed consumption unchanged when new species enter the pool.
+		var adaptation := RandomNumberGenerator.new()
+		adaptation.seed = key.x*84499 + key.y*21701 + group*47743 + 73007
+		if adaptation.randf()<.69:
+			var native: Array = Species.BIOMES[biome]
+			species = int(native[adaptation.randi_range(0,native.size()-1)])
 		var pivot_angle := r.randf_range(0,TAU)
 		for member in r.randi_range(2,4):
 			for attempt in 3:

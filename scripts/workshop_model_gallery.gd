@@ -11,6 +11,7 @@ const Bike = preload("res://scripts/motorcycle_presentation.gd")
 const Enemy = preload("res://scripts/enemy.gd")
 const Commander = preload("res://scripts/commander.gd")
 const Fauna = preload("res://scripts/basin_fauna_actor.gd")
+const FaunaSpecies = preload("res://scripts/basin_fauna_species.gd")
 const Flora = preload("res://scripts/basin_flora.gd")
 const Turret = preload("res://scripts/fortress_turret.gd")
 const Polisher = preload("res://scripts/hub_polisher.gd")
@@ -60,6 +61,9 @@ func _build_catalog() -> void:
 		_add(1,"commander_%d"%i,String(Commander.PROFILES[i][0]).capitalize(),&"commander",i)
 	for i in Fauna.SPECIES_NAMES.size():
 		_add(2,"fauna_%d"%i,String(Fauna.SPECIES_NAMES[i]).capitalize(),&"fauna",i)
+	for i in FaunaSpecies.ROWS.size():
+		var species := FaunaSpecies.FIRST+i
+		_add(2,"fauna_%d"%species,String(FaunaSpecies.info(species)[0]).capitalize(),&"fauna",species)
 	for i in Flora.LARGE_NAMES.size():
 		_add(3,"canopy_%d"%i,Flora.LARGE_NAMES[i],&"canopy",i)
 		_add(3,"understory_%d"%i,Flora.GROUND_NAMES[i],&"understory",i)
@@ -295,6 +299,12 @@ func _build_asset(target: Node3D, source: StringName, variant: int) -> void:
 			var animal := Fauna.new()
 			animal.process_mode = Node.PROCESS_MODE_DISABLED
 			animal.species = variant
+			# Visual-only specimen: do not run configure()/habitat assembly.
+			animal.species_name = FaunaSpecies.info(variant)[0] if variant>=FaunaSpecies.FIRST else Fauna.SPECIES_NAMES[variant]
+			if variant>=FaunaSpecies.FIRST:
+				# Oblique idle pose reveals the new bodies, fins and wing spans
+				# from the main aisle without a moving, ticking preview.
+				animal.rotation.y = deg_to_rad(29.0)
 			target.add_child(animal)
 			animal._build_visual()
 			animal.collision_layer = 0

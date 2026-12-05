@@ -56,10 +56,16 @@ func _run() -> void:
 	game._apply_capture_state(1.0,true)
 	var room: Node3D = game._surface_workshop
 	assert(is_instance_valid(room) and room.has_method(&"active_title"))
-	game.player.relocate_player(room.to_global(room._positions[0]+Vector3(0,.10,1.5)))
+	var wildlife_case := -1
+	for i in room._factory.catalog.size():
+		if room._factory.catalog[i].id=="fauna_19":
+			wildlife_case = i
+			break
+	assert(wildlife_case>=0)
+	game.player.relocate_player(room.to_global(room._positions[wildlife_case]+Vector3(0,.10,1.5)))
 	game._apply_capture_state(1.0,true)
 	room.update_case(game.player.global_position)
-	assert(not room.active_title().is_empty())
+	assert(room.active_title()=="Orchid Siphon")
 	game._input(_key(KEY_N,true))
 	var marked_at: int = game._playtest_marker_pressed
 	assert(marked_at>=0)
@@ -69,7 +75,7 @@ func _run() -> void:
 	assert(not game._playtest_marker_open_key_pending)
 	game._playtest_marker_text.text_submitted.emit("The model clip is wrong")
 	var model_report: Dictionary = JSON.parse_string(game._playtest.contents("qa").get_string_from_utf8())
-	assert(model_report.timeline[-1].zone.begins_with("Surface Workshop / Models / "))
+	assert(model_report.timeline[-1].zone=="Surface Workshop / Models / Orchid Siphon")
 	assert(model_report.timeline[-1].movement=="INSPECT")
 	assert(model_report.timeline[-1].position_m==[0.0,0.0,0.0])
 	assert(model_report.important_notes[0].description=="The model clip is wrong")

@@ -1,0 +1,83 @@
+extends SceneTree
+const Fauna := preload("res://scripts/basin_fauna_actor.gd")
+const Species := preload("res://scripts/basin_fauna_species.gd")
+const Wildlife := preload("res://scripts/basin_wildlife.gd")
+const Terrain := preload("res://scripts/open_world.gd")
+var fails := 0
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+func _check(value: bool, reason: String) -> void:
+	if not value:
+		fails += 1
+		printerr("FAUNA ROSTER FAIL: ",reason)
+
+func _run() -> void:
+	var names := {}
+	var forms := {}
+	var styles := {}
+	var bounds := {}
+	var max_instances := 0
+	var worst_triangles := 0
+	var at := Vector3(0,0,100)
+	for i in range(Species.FIRST+Species.ROWS.size()):
+		var actor := Fauna.new()
+		actor.set_habitat_paused(true)
+		actor.configure(i,at,null)
+		root.add_child(actor)
+		_check(actor.species==i and not names.has(actor.species_name) and actor.max_health>0, "unique playable identity %d"%i)
+		names[actor.species_name]=true
+		var body: Mesh = actor._rig.get_node("Body").mesh
+		var aabb := body.get_aabb()
+		var geometry := body.surface_get_arrays(0)
+		var vertices: PackedVector3Array = geometry[Mesh.ARRAY_VERTEX]
+		var grid_hash := hash(vertices)
+		_check(not forms.has(grid_hash) and vertices.size()>40 and aabb.size.y>0.20,"authored body topology and nonempty geometry: "+actor.species_name)
+		forms[grid_hash] = true
+		bounds[Vector3i(aabb.size*20.0)] = true
+		var draws := 0
+		var triangles := 0
+		for node in actor._rig.get_children():
+			if not node is MeshInstance3D:
+				continue
+			for surface in node.mesh.get_surface_count():
+				draws+=1
+				var mesh_arrays: Array = node.mesh.surface_get_arrays(surface)
+				triangles+=int(mesh_arrays[Mesh.ARRAY_INDEX].size()/3.0)
+		if i>=Species.FIRST:
+			max_instances=maxi(max_instances,draws)
+			worst_triangles=maxi(worst_triangles,triangles)
+			var data := Species.info(i)
+			styles[data[2]]=true
+			_check(draws<=6 and triangles<2600,"bounded mesh/surface budget: "+actor.species_name)
+			_check(actor._height>actor._radius*2.0,"stable capsule fit")
+			actor.set_habitat_paused(false)
+			actor.react_to_disturbance(at+Vector3.FORWARD,true)
+			_check((actor._flee>0.0)==(int(data[1])==Fauna.PASSIVE) and (actor._provoked>0.0)==(int(data[1])==Fauna.DEFENSIVE),"temperament determines actual reaction")
+			var limb := actor._limbs[0] as MeshInstance3D
+			var travel := 0.0
+			var sway := 0.0
+			for frame in 56:
+				actor._update_rig(1.0/60.0,actor._speed*.8)
+				travel=maxf(travel,absf(limb.rotation.x)+absf(limb.rotation.y)+absf(limb.rotation.z))
+				if is_instance_valid(actor._skeleton):
+					travel=maxf(travel,actor._skeleton.get_bone_pose_rotation(1).get_angle())
+				sway=maxf(sway,actor._rig.rotation.length())
+			_check(travel>.14 and sway>.02,"living articulation plays for "+actor.species_name+" %f/%f"%[travel,sway])
+		actor.free()
+	_check(names.size()==20 and forms.size()==20 and bounds.size()>=18 and styles.size()==7,"20 distinct species and silhouettes, seven additional gait profiles")
+	var fauna := Wildlife.new()
+	var world := Terrain.new()
+	root.add_child(world)
+	root.add_child(fauna)
+	fauna.setup(world,null,null)
+	var plans := {}
+	for y in range(1,Terrain.CELLS,2):
+		for x in range(1,Terrain.CELLS,2):
+			for row in fauna._plan_tile(Vector2i(x,y)):
+				plans[row.species]=true
+	_check(plans.size()==20,"actual dry, eligible spawn plans cover all 20 species")
+	_check(Wildlife.LIVE_LIMIT==24 and Wildlife.CORPSE_HEADROOM==4 and Wildlife.TICK==.27 and Wildlife.NEW_SPECIES_BUILDS_PER_TICK==1,"existing population and schedule bounds unchanged")
+	print("CRACKSHOT FAUNA ROSTER %s: %d native species, %d gait profiles, max new %d draws / %d triangles"%["PASS" if fails==0 else "FAIL",plans.size(),styles.size(),max_instances,worst_triangles])
+	quit(0 if fails==0 else 1)
