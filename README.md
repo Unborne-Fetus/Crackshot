@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 254 (v0.254.0)
+
+- Increase eligible southern meadow planting density using a separate 1.50 m grid (previously 2.35 m), with slightly narrower plants to retain individual silhouettes. Preserve original meadow sampling and its priority within the shared 920-instance per-tile cap. Keep all terrain, route, water and site exclusions. Require measured improvement over v253's 197 southern plants. Runtime validation pending.
+
 ## Field Test 253 (v0.253.0)
 
 - Extend the Meridian meadow to a separate southern planting area near the archived barren-ground report. Reuse five closed-mesh species, existing seeded sampling, shared render batches and per-tile cap; keep road, site, submerged and steep-terrain exclusions. Apply the existing ground-litter tint only inside planted regions. Add real-tile placement and species-count checks for the new patch; runtime and visual verification pending.

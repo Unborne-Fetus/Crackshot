@@ -109,7 +109,9 @@ func _meadow_placement(world: RecordWorld) -> bool:
 					south_count+=1
 			if tile_total>MOSAIC.TILE_CAP:
 				ok=false
-	if south_count<100 or south_kinds.size()!=5:
+	# The v253 sparse southern field had 197 eligible plants. Require
+	# meaningful improvement without relaxing the geometric exclusions.
+	if south_count<=197 or south_kinds.size()!=5:
 		ok=false
 	print("BASIN SOUTH MEADOW: ",south_count," real terrain placements, ",south_kinds.size()," species")
 	if count<800 or kinds.size()!=5 or actual_count<=0:

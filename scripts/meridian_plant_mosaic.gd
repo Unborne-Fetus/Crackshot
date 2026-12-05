@@ -10,6 +10,7 @@ const PATCH := Rect2(Vector2(232.,4979.),Vector2(140.,140.))
 const SOUTH_CENTER := Vector2(311.,5212.)
 const SOUTH_PATCH := Rect2(Vector2(251.,5152.),Vector2(120.,120.))
 const STEP := 2.35
+const SOUTH_STEP := 1.50
 const TILE_CAP := 920
 const WIDTH := [1.36,1.22,1.08,1.30,1.41]
 const RISE := [.76,.57,.73,.47,.39]
@@ -42,19 +43,28 @@ static func coverage(p: Vector2) -> float:
 
 static func sample(tile: Rect2, clear: Callable, height_at: Callable, waterline: float) -> Array:
 	var out: Array = [[],[],[],[],[]]
-	var bounds := PATCH.merge(SOUTH_PATCH).intersection(tile)
-	if bounds.get_area()<=0.0:
-		return out
-	var begin := Vector2i(floor(bounds.position/STEP))
-	var end := Vector2i(ceil(bounds.end/STEP))
+	# Fill the original meadow first, then use only the remaining budget
+	# for the denser southern field. Both use globally aligned grids.
+	var kept := _sample_region(out,tile,PATCH,STEP,TILE_CAP,clear,height_at,waterline,false)
+	_sample_region(out,tile,SOUTH_PATCH,SOUTH_STEP,TILE_CAP-kept,clear,height_at,waterline,true)
+	for batch: Array in out:
+		batch.sort_custom(func(a: Array,b: Array) -> bool: return a[0]<b[0])
+	return out
+
+static func _sample_region(out: Array,tile: Rect2,region: Rect2,step: float,budget: int,clear: Callable,height_at: Callable,waterline: float,south: bool) -> int:
+	var bounds := region.intersection(tile)
+	if bounds.get_area()<=0.0 or budget<=0:
+		return 0
+	var begin := Vector2i(floor(bounds.position/step))
+	var end := Vector2i(ceil(bounds.end/step))
 	var kept := 0
 	for j: int in range(begin.y,end.y):
 		for i: int in range(begin.x,end.x):
 			var cell := Vector2i(i,j)
 			var seed := hash(cell)
 			var nudge := Vector2(_fraction(seed,19),_fraction(seed,41))*.78+Vector2.ONE*.11
-			var p := (Vector2(cell)+nudge)*STEP
-			if not bounds.has_point(p) or not contains(p):
+			var p := (Vector2(cell)+nudge)*step
+			if not bounds.has_point(p):
 				continue
 			var strength := coverage(p)
 			if strength<.12 or _fraction(seed,58)>.86*strength+.12 or not clear.call(p,9.5):
@@ -73,6 +83,10 @@ static func sample(tile: Rect2, clear: Callable, height_at: Callable, waterline:
 			var kind := posmod(floori((_fraction(seed,84)+.38*band+.10)*5.),5)
 			var width: float = WIDTH[kind]*lerpf(.71,1.31,_fraction(seed,112))
 			var rise: float = RISE[kind]*lerpf(.60,1.43,_fraction(seed,154))
+			# Slightly narrower southern plants retain distinct silhouettes
+			# in the closer grid, rather than overlapping large leaf fans.
+			if south:
+				width *= .84
 			var wind := Basis(Vector3.UP,_fraction(seed,191)*TAU)
 			var grounded := Basis(Quaternion(Vector3.UP,slope))*wind
 			var local := p-tile.position
@@ -82,13 +96,11 @@ static func sample(tile: Rect2, clear: Callable, height_at: Callable, waterline:
 			# all parts of the same patch instead of stripping its far side.
 			out[kind].append([_fraction(seed,312),pose,pigment])
 			kept+=1
-			if kept>=TILE_CAP:
+			if kept>=budget:
 				break
-		if kept>=TILE_CAP:
+		if kept>=budget:
 			break
-	for batch: Array in out:
-		batch.sort_custom(func(a: Array,b: Array) -> bool: return a[0]<b[0])
-	return out
+	return kept
 
 static func _fraction(seed: int,salt: int) -> float:
 	return float((hash(Vector2i(seed,salt))>>5)&0xffff)/65535.0

@@ -492,3 +492,8 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 
 - Follow-up to `113229a519298157f6489406fa512e1c`. Extend the Meridian meadow to a separate southern planting area near the archived barren-ground report. Reuse five closed-mesh species, existing seeded sampling, shared render batches and per-tile cap; keep road, site, submerged and steep-terrain exclusions. Apply the existing ground-litter tint only inside planted regions. Add real-tile placement and species-count checks for the new patch; runtime and visual verification pending.
 - v252 Windows flora regression measured 1,429 actual terrain placements, all five species in the original patch. The archived report coordinate was outside its bounds. No claim of the new placement count before testing.
+
+### Field Test 254 — southern meadow density
+
+- Follow-up to `113229a519298157f6489406fa512e1c`. Increase eligible southern meadow planting density using a separate 1.50 m grid (previously 2.35 m), with slightly narrower plants to retain individual silhouettes. Preserve original meadow sampling and its priority within the shared 920-instance per-tile cap. Keep all terrain, route, water and site exclusions. Require measured improvement over v253's 197 southern plants. Runtime validation pending.
+- v253 test measured 197 southern and 1,429 original placements, all five species. Packaging and shader checks succeeded; native/publication pending at review.
