@@ -448,8 +448,8 @@ func _build_atrium_finish() -> void:
 		for i in 6:
 			var x := s*(7.9+float(i)*2.67)
 			for half: float in [-1.0,1.0]:
-				if half<0.0 and absf(x-Skyway.LOWER.x)<4.0:
-					continue # Keep the wall-mounted lower lift lane clear.
+				if half<0.0 and (absf(x-Skyway.LOWER.x)<4.0 or absf(absf(x)-8.46)<3.0):
+					continue # Keep the lower lift and open museum approaches clear.
 				_box(Vector3(x,9.41,half*17.63),Vector3(2.53,0.69,0.43),&"dark",true)
 				_box(Vector3(x,9.78,half*17.63),Vector3(2.47,0.08,0.52),&"atrium_mahogany")
 				for j in 4:
@@ -549,9 +549,15 @@ func _build_deck() -> void:
 		# Close the solid wing between the intentional stealth opening and
 		# the first window bay, and tie the outermost bay into the side shell.
 		# Skip the open center corridor; its passage width stays unchanged.
-		_box(Vector3(side*8.46,12.84,-19.95),Vector3(4.17,7.72,0.58),&"wall_steel",true)
-		_box(Vector3(side*8.46,12.35,-19.62),Vector3(3.56,6.33,0.14),&"trim")
-		_box(Vector3(side*8.46,13.1,-19.53),Vector3(3.24,0.16,0.06),&"atrium_signal")
+		# Open museum mouths. The real wall is split into two jamb
+		# columns and an overhead lintel, rather than hidden visually.
+		var museum_x := side*8.46
+		var jamb_width := (4.17-Quarters.MUSEUM_HALF_OPENING*2.0)*.5
+		for jamb_side: float in [-1.,1.]:
+			_box(Vector3(museum_x+jamb_side*(Quarters.MUSEUM_HALF_OPENING+jamb_width*.5),12.84,-19.95),Vector3(jamb_width,7.72,.58),&"wall_steel",true)
+		var opening_y := Quarters.DECK_Y+Quarters.MUSEUM_CLEAR_HEIGHT
+		var wall_top := 12.84+7.72*.5
+		_box(Vector3(museum_x,(opening_y+wall_top)*.5,-19.95),Vector3(Quarters.MUSEUM_HALF_OPENING*2.0,wall_top-opening_y,.58),&"wall_steel",true)
 		_box(Vector3(side*26.42,12.84,-19.95),Vector3(1.49,7.72,0.60),&"wall_steel",true)
 		if side<0.0:
 			_box(Vector3(side*18.42,13.085,ATRIUM_BACK_WALL_Z),Vector3(16.3,0.17,0.47),&"wall_steel",true)

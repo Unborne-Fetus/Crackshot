@@ -31,6 +31,7 @@ const FAMILY_TRIM := {
 }
 
 var _built := false
+var _museum_return_center := Vector3.INF
 var _catalog: Script
 var _physical_count := 0
 var _visual_batches: Array[MultiMeshInstance3D] = []
@@ -46,6 +47,34 @@ func is_carrying_specimen() -> bool:
 
 func entry_position() -> Vector3:
 	return to_global(ENTRY)
+
+func open_museum_return() -> void:
+	if _museum_return_center.is_finite():
+		return
+	# A short return alcove behind the arrival point, with the same clear
+	# frame as the Atrium. Neither its entrance nor threshold has a door.
+	var entry := to_local(entry_position())
+	_museum_return_center = Vector3(entry.x,0.,entry.z+1.47)
+	var steel := _paint(Color("#34434a"),.61)
+	var line := _paint(Color("#a9d0cc"),.49)
+	line.emission_enabled = true
+	line.emission = Color("#658880")
+	var c := _museum_return_center
+	for side: float in [-1.,1.]:
+		_box(c+Vector3(side*1.02,1.23,0),Vector3(.16,2.46,1.92),steel,"MuseumReturnWall",true)
+		_box(c+Vector3(side*.88,.021,0),Vector3(.045,.015,1.71),line,"MuseumReturnGuide")
+	_box(c+Vector3(0.,2.56,0.),Vector3(2.20,.20,1.92),steel,"MuseumReturnCanopy",true)
+	_box(c+Vector3(0.,1.23,1.),Vector3(2.20,2.46,.14),steel,"MuseumReturnEnd",true)
+	var sign := _cloth_label("ATRIUM",c+Vector3(0,2.52,-1.075),Color("#e7f5f0"),.009,18.)
+	sign.name="AtriumReturnSign"
+	sign.rotation.y=PI
+	SignFit.fit(sign,Vector2(1.73,.24))
+
+func crosses_museum_return(world_point: Vector3) -> bool:
+	if not _museum_return_center.is_finite():
+		return false
+	var p := to_local(world_point)-_museum_return_center
+	return absf(p.x)<.89 and p.y>=-.25 and p.y<1.22 and p.z>=.25 and p.z<1.
 
 func contains_position(world_position: Vector3) -> bool:
 	var p := to_local(world_position)

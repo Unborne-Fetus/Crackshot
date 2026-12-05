@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 225 (v0.225.0)
+
+- The Meridian stealth drill now fails on a confirmed sighting by a course guard. Suspicion alone does not fail it. Exit to the Atrium to reset and retry.
+- Walk through the open Atrium arches to enter both museums without Interact, and use their matching walk-back exits. The entrance thresholds load the separate exhibit rooms.
+
 ## Field Test 224 (v0.224.0)
 
 - Add gradually accumulating rain dampness to streamed Basin terrain. Wet ground darkens, develops stronger highlights, and retains moisture longer on flat deposits. Drying is slower than wetting. Preserve dry shader defaults, paused weather, shoreline materials, and all traction/collision behavior. Extend the real terrain fixture with dry/wet screenshots and sample comparisons. Runtime pending.

@@ -1,0 +1,72 @@
+extends SceneTree
+const Game := preload("res://main.tscn")
+const Save := preload("res://scripts/campaign_save.gd")
+const Quarters := preload("res://scripts/meridian_quarters.gd")
+const State := "user://qa_meridian_museum_walkthrough.cfg"
+var failures := 0
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+func check(ok: bool, claim: String) -> void:
+	if not ok:
+		failures+=1
+		printerr("MUSEUM WALKTHROUGH FAIL: ",claim)
+
+func _walk_until(game: Node3D, inside: bool, limit: int) -> bool:
+	Input.action_press(&"move_forward")
+	for i in limit:
+		await physics_frame
+		if is_instance_valid(game._surface_workshop)==inside:
+			Input.action_release(&"move_forward")
+			return true
+	Input.action_release(&"move_forward")
+	return false
+
+func _run() -> void:
+	Save.clear([State,State+".rewards"])
+	var game: Node3D = Game.instantiate()
+	game.campaign_save_path = State
+	game.reward_save_path = State+".rewards"
+	root.add_child(game)
+	await process_frame
+	var rooms: Node3D = game._crew_quarters()
+	game._start(false)
+	game._apply_capture_state(1.,true)
+	for i in 2:
+		var marker: Vector3 = Quarters.MUSEUM_ENTRANCES[i]
+		var toe: Vector3 = rooms.to_global(marker+Vector3(0,.08,1.36))
+		game.player.relocate_player(toe)
+		game.player.active = true
+		game.player.rotation.y = rooms.global_rotation.y
+		game.player._reset_view_samples()
+		game._sync_zone()
+		await physics_frame
+		await physics_frame
+		var far: Vector3 = rooms.to_global(marker+Vector3(0,1.00,-2.39))
+		var path := PhysicsRayQueryParameters3D.create(toe+Vector3.UP*.92,far,1,[game.player.get_rid()])
+		check(rooms.get_world_3d().direct_space_state.intersect_ray(path).is_empty(),"museum arch is physically open for %s"%i)
+		check(game._museum_crossing()==-1 and not is_instance_valid(game._surface_workshop),"approach doesn't open a menu or transfer from the atrium")
+		check(await _walk_until(game,true,115),"ordinary forward input enters museum %s without Interact"%i)
+		var gallery: Node3D = game._surface_workshop
+		if not is_instance_valid(gallery):
+			continue
+		check(game._workshop_hub_visit and game.playing and game.capture_confirmed and game.player.active,"capture and walking remain active through the entrance")
+		check(game._materials_workshop()==(i==0) and gallery.contains_position(game.player.global_position),"entered the intended physical gallery")
+		check(not game._save_campaign(false),"museum visit cannot replace campaign save")
+		game.player.rotation.y = PI
+		game.player.velocity = Vector3.ZERO
+		game.player._reset_view_samples()
+		check(await _walk_until(game,false,115),"walking back through the matching alcove returns without Interact")
+		check(game.playing and game.capture_confirmed and not game._workshop_hub_visit and game.current_range==game.ARENA.RangeId.ATRIUM,
+			"exit returns to live Atrium")
+		check(game.player.global_position.distance_to(rooms.museum_return_feet(i))<.35,"return matches the entrance used")
+		for n in 6:
+			await physics_frame
+		check(not is_instance_valid(game._surface_workshop),"return does not retrigger entry")
+	game.free()
+	check(not FileAccess.file_exists(State),"no new campaign saved during the navigation check")
+	Save.clear([State,State+".rewards"])
+	if failures==0:
+		print("CRACKSHOT MERIDIAN MUSEUM WALKTHROUGH PASS: physical doors removed, both directions need only normal walking")
+	quit(int(failures>0))

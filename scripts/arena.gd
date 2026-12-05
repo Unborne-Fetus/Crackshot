@@ -71,6 +71,8 @@ class WorldSign:
 signal target_down
 signal enemy_down
 signal wall_opened
+signal stealth_attempt_changed
+var stealth_attempt_failed := false
 
 var spawn_point := Vector3(0.0, 0.08, 8.0)
 var built := false
@@ -334,7 +336,7 @@ func _build_stealth_course() -> void:
 	_stealth_board("01 / QUIET SHOT","PISTOL: QUIET SHOT. A SURVIVOR MAY ALERT OTHERS.",-8.6,33.8)
 	_stealth_board("02 / REAR APPROACH","CROUCH. HOLD F BEHIND AN UNAWARE DUMMY.",-8.6,48.6)
 	_stealth_board("03 / DROP-IN","LIT RAMP → DROP, AIM DOWN, HOLD F.",8.9,39.0)
-	_stealth_board("RESET DRILLS","PAUSE → RESET DRILLS. ATRIUM IS NORTH.",0,80.5)
+	_stealth_board("RESET DRILLS","SPOTTED? WAIT IN THE ATRIUM, THEN RE-ENTER.",0,80.5)
 	# Broad baffle safely hides the first guard from the atrium. The left and
 	# right openings remain independent approach choices instead of a choke.
 	_cover(Vector3(12.4,3.60,1.12),Vector3(0,1.76,37.1),"violet")
@@ -393,6 +395,19 @@ func _spawn_stealth_guard(at: Vector3) -> void:
 	bot.active = false
 	bot.defeated.connect(func(): enemy_down.emit())
 	stealth_enemies.append(bot)
+	bot.player_spotted.connect(_stealth_guard_spotted)
+
+func _stealth_guard_spotted(witness: CharacterBody3D, _sighting: Vector3) -> void:
+	# This signal comes only from a confirmed sighting. Noise, dead-body
+	# investigation and a suspicion meter that is still filling do not fail a run.
+	if stealth_attempt_failed or not _stealth_live or not is_instance_valid(_player) \
+			or not stealth_enemies.has(witness) or zone_at(_player.global_position)!=RangeId.STEALTH:
+		return
+	stealth_attempt_failed = true
+	_stealth_live = false
+	for bot in stealth_enemies:
+		bot.active = false
+	stealth_attempt_changed.emit()
 
 func surface_portal_light_mix(world_position: Vector3, zone: int) -> float:
 	if is_instance_valid(open_world) and is_instance_valid(open_world.base):
@@ -584,6 +599,9 @@ func zone_at(world_position: Vector3) -> int:
 	if is_instance_valid(open_world) and is_instance_valid(open_world.base) and open_world.base.is_lower_lift_at(world_position):
 		return RangeId.ATRIUM
 	var offset := to_local(world_position)-_deck_origin
+	if is_instance_valid(open_world) and is_instance_valid(open_world.base) and is_instance_valid(open_world.base._quarters) \
+			and open_world.base._quarters.museum_corridor_at(world_position)>=0:
+		return RangeId.ATRIUM
 	# Zone footprints also cover the playable roofs. Use each built ceiling
 	# instead of one tall slab, or the outdoor lighting follows room outlines
 	# even while the player is standing above them.
@@ -789,7 +807,7 @@ func _physics_process(delta: float) -> void:
 					bot.active = false
 		_foundry_doorway_listeners.clear()
 	var phase := 0
-	var stealth_active := _ai_requested and zone == RangeId.STEALTH and stealth_room.to_local(at).z > 34.3
+	var stealth_active := _ai_requested and not stealth_attempt_failed and zone == RangeId.STEALTH and stealth_room.to_local(at).z > 34.3
 	if stealth_active != _stealth_live:
 		_stealth_live = stealth_active
 		for bot in stealth_enemies:
@@ -842,9 +860,13 @@ func respawn_targets_and_enemies(zone: int = -1) -> void:
 		for bot in tutorial_enemies:
 			bot.call("reset_enemy")
 	if zone == -1 or zone == RangeId.STEALTH:
+		var failed := stealth_attempt_failed
+		stealth_attempt_failed = false
 		for bot in stealth_enemies:
 			bot.call("reset_enemy")
 			bot.rotation.y = PI
+		if failed:
+			stealth_attempt_changed.emit()
 	if zone == -1 or zone == RangeId.ROBOTS:
 		for bot in enemies:
 			bot.call("reset_enemy")

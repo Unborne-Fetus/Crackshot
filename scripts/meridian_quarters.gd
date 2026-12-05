@@ -23,6 +23,9 @@ const LOCKER_X := 19.1
 const WALL_Z := 14.6
 const JUKEBOX_SITE := Vector3(-16.0,DECK_Y,19.43)
 const SURVEY_TABLE := Vector3(-17.10,DECK_Y,-16.02)
+const MUSEUM_HALF_OPENING := 1.34
+const MUSEUM_CLEAR_HEIGHT := 3.18
+const MUSEUM_THRESHOLD := -2.58
 const MUSEUM_ENTRANCES := [Vector3(-8.46,DECK_Y,-19.12),Vector3(8.46,DECK_Y,-19.12)]
 const GEAR := [
 	&"minigun",&"rocket",&"grapple",&"impulse",&"glider",
@@ -176,15 +179,45 @@ func museum_at(world_point: Vector3) -> int:
 			return i
 	return -1
 
-func _build_museum_entrances() -> void:
+func museum_corridor_at(world_point: Vector3) -> int:
+	var at := to_local(world_point)
 	for i in MUSEUM_ENTRANCES.size():
-		var portal := _zone("MaterialMuseumEntrance" if i==0 else "ModelMuseumEntrance",MUSEUM_ENTRANCES[i])
-		_part(portal,"AccessPanel",Vector3(0,1.54,0),Vector3(2.72,3.08,.10),_frame,.045)
+		var local: Vector3 = at-MUSEUM_ENTRANCES[i]
+		if absf(local.x)<MUSEUM_HALF_OPENING and local.y>=-.30 and local.y<1.35 \
+				and local.z<=.2 and local.z>-3.35:
+			return i
+	return -1
+
+func museum_crossing_at(world_point: Vector3) -> int:
+	var id := museum_corridor_at(world_point)
+	if id>=0 and to_local(world_point).z<=MUSEUM_ENTRANCES[id].z+MUSEUM_THRESHOLD:
+		return id
+	return -1
+
+func museum_return_feet(id: int) -> Vector3:
+	return to_global(MUSEUM_ENTRANCES[id]+Vector3(0,.04,-.38))
+
+func _build_museum_entrances() -> void:
+	# Walkable, roofed vestibules behind the cutouts in the Atrium wall.
+	# End cap is beyond the transfer threshold, so a disabled transition
+	# (e.g. while a menu is open) can never drop the player off the station.
+	for i in MUSEUM_ENTRANCES.size():
+		var origin: Vector3 = MUSEUM_ENTRANCES[i]
+		var portal := _zone("MaterialMuseumEntrance" if i==0 else "ModelMuseumEntrance",origin)
+		var pieces := [
+			["PassageDeck",Vector3(0,-.14,-1.70),Vector3(3.10,.28,3.72),_frame],
+			["PassageRoof",Vector3(0,3.28,-1.70),Vector3(3.10,.20,3.72),_frame],
+			["PassageEnd",Vector3(0,1.60,-3.60),Vector3(3.10,3.22,.20),_frame],
+			["PassageLeft",Vector3(-1.45,1.60,-1.70),Vector3(.22,3.22,3.72),_metal],
+			["PassageRight",Vector3(1.45,1.60,-1.70),Vector3(.22,3.22,3.72),_metal],
+		]
+		for spec: Array in pieces:
+			_part(portal,spec[0],spec[1],spec[2],spec[3],.02)
+			_solid(origin+spec[1],spec[2])
 		for side: float in [-1.0,1.0]:
-			_part(portal,"DoorJamb",Vector3(side*1.30,1.54,.075),Vector3(.14,3.08,.12),_metal,.018)
-			_part(portal,"AccessLight",Vector3(side*1.18,1.60,.15),Vector3(.045,2.45,.025),_charge_lens,.008)
-		_part(portal,"CentreSeam",Vector3(0,1.54,.06),Vector3(.028,2.88,.025),_accent,.006)
-		var sign := _label(portal,"MATERIAL MUSEUM" if i==0 else "MODEL MUSEUM",Vector3(0,2.73,.11),.012,Color("#e7f5f0"))
+			_part(portal,"PassageGuide",Vector3(side*1.14,.011,-1.61),Vector3(.072,.022,3.26),_charge_lens,.008)
+		_part(portal,"PassageHeader",Vector3(0,3.38,.04),Vector3(2.64,.37,.13),_frame,.028)
+		var sign := _label(portal,"MATERIAL MUSEUM" if i==0 else "MODEL MUSEUM",Vector3(0,3.38,.125),.012,Color("#e7f5f0"))
 		sign.rotation.y=0.0
 		SignFit.fit(sign,Vector2(2.35,.24))
 

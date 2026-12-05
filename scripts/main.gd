@@ -323,6 +323,7 @@ func _ready() -> void:
 	arena.target_down.connect(_target_down)
 	arena.enemy_down.connect(_robot_down)
 	arena.wall_opened.connect(_wall_opened)
+	arena.stealth_attempt_changed.connect(_update_score)
 	arena.set_ai_active(false)
 	player = PLAYER.new()
 	# Sample the rendered camera before the parent updates bike art and
@@ -755,10 +756,6 @@ func _input(event: InputEvent) -> void:
 			_set_workshop_directory(true)
 			get_viewport().set_input_as_handled()
 			return
-		if _workshop_hub_visit and event.is_action_pressed(&"dispatch_relay") and not event.is_echo() and player.global_position.distance_to(_surface_workshop.entry_position())<3.0:
-			_return_to_title()
-			get_viewport().set_input_as_handled()
-			return
 		if event.is_action_pressed(&"reward_use") and not event.is_echo() and _surface_workshop.has_method(&"carry_toggle"):
 			if capture_confirmed and player.active and not player.is_ladder_climbing and not _binoculars_active:
 				_surface_workshop.carry_toggle(player.global_position,player.camera.global_transform)
@@ -954,11 +951,6 @@ func _input(event: InputEvent) -> void:
 			return
 	if event.is_action(&"dispatch_relay"):
 		if event.is_action_pressed(&"dispatch_relay") and not event.is_echo() and not atlas.visible and not wheel_open:
-			var museum := _near_museum_entrance()
-			if museum>=0:
-				_enter_surface_workshop(museum==1,true)
-				get_viewport().set_input_as_handled()
-				return
 			if _can_use_jukebox():
 				_open_jukebox()
 				get_viewport().set_input_as_handled()
@@ -1530,6 +1522,10 @@ func _process(delta: float) -> void:
 		if playing:
 			_tick_surface_workshop()
 		return
+	var museum := _museum_crossing()
+	if museum>=0:
+		_enter_surface_workshop(museum==1,true)
+		return
 	_tick_bike_view(delta)
 	_tick_lift_hint(delta)
 	if is_instance_valid(ambience):
@@ -1951,9 +1947,6 @@ func _tick_lift_hint(delta: float) -> void:
 		prompt=String(base.call(&"racetrack_lift_prompt",player.global_position))
 		if prompt.begins_with("Ride ") or prompt.begins_with("Call "):
 			prompt=("USE / " if touch_mode else "X / ")+prompt
-	var museum := _near_museum_entrance()
-	if prompt.is_empty() and museum>=0:
-		prompt = ("USE / " if touch_mode else "X / ")+("Model Museum" if museum==1 else "Material Museum")
 	if prompt.is_empty() and _can_use_jukebox():
 		prompt = ("USE / " if touch_mode else "X / ")+"Meridian jukebox"
 	if prompt.is_empty() and _can_use_crew_bunk():
@@ -2418,6 +2411,8 @@ func _update_score() -> void:
 		score_label.text = site_name + "  /  " + status + "\n" + controls
 	elif current_range == ARENA.RangeId.TUTORIAL:
 		score_label.text = "%s  /  %s\n%s" % [zone_name, plates, threats]
+	elif current_range == ARENA.RangeId.STEALTH and arena.stealth_attempt_failed:
+		score_label.text = zone_name + "  /  FAILED: SPOTTED\nRETRY: WAIT IN ATRIUM, THEN RE-ENTER"
 	elif current_range == ARENA.RangeId.RACETRACK:
 		var instructions := ("KIT / EQUIP   GEAR / RIDE" if touch_mode else "B / EQUIP BIKE   V / RIDE") if commander_rewards.has(&"motorcycle") else "MOTORCYCLE: GHOSTLIGHT STOOP"
 		if player.motorcycle_active:
@@ -2552,13 +2547,23 @@ func _open_workshop_models() -> void:
 func _enter_surface_workshop(models: bool=false, from_hub: bool=false) -> void:
 	if (playing and not from_hub) or is_instance_valid(_surface_workshop) or dead or _clearing_save or player.motorcycle_active or _lift_in_transit():
 		return
-	if from_hub and _near_museum_entrance()!=(1 if models else 0):
+	if from_hub and _museum_crossing()!=(1 if models else 0):
 		return
 	_workshop_hub_visit = from_hub
 	_workshop_origin = player.global_position
 	_workshop_pose = player.rotation
 	_workshop_pitch = player._pitch
 	_workshop_started_before = started
+	var velocity_at_entrance: Vector3 = player.velocity
+	var facing_at_entrance: Vector3 = player.rotation
+	var pitch_at_entrance: float = player._pitch
+	if from_hub:
+		var quarters := _crew_quarters()
+		_workshop_origin = quarters.museum_return_feet(1 if models else 0)
+		_workshop_pose = Vector3(0,quarters.global_rotation.y+PI,0)
+		_workshop_pitch = 0.
+		velocity_at_entrance = quarters.global_basis.inverse()*velocity_at_entrance
+		facing_at_entrance.y -= quarters.global_rotation.y
 	_prepare_relocation()
 	if models:
 		var model_room: Script = load("res://scripts/workshop_model_room.gd")
@@ -2569,14 +2574,7 @@ func _enter_surface_workshop(models: bool=false, from_hub: bool=false) -> void:
 		_surface_workshop = SURFACE_WORKSHOP.new()
 	add_child(_surface_workshop)
 	if from_hub:
-		var exit_sign := Label3D.new()
-		exit_sign.name="AtriumReturnSign"
-		exit_sign.text="RETURN TO ATRIUM / INTERACT"
-		exit_sign.font_size=48
-		exit_sign.pixel_size=.008
-		exit_sign.billboard=BaseMaterial3D.BILLBOARD_ENABLED
-		_surface_workshop.add_child(exit_sign)
-		exit_sign.global_position=_surface_workshop.entry_position()+Vector3.UP*2.45
+		_surface_workshop.open_museum_return()
 	arsenal.workshop_observer = true
 	_workshop_optics_model = Binoculars.lowered_model()
 	player.camera.add_child(_workshop_optics_model)
@@ -2586,13 +2584,23 @@ func _enter_surface_workshop(models: bool=false, from_hub: bool=false) -> void:
 	wildlife.set_habitat_paused(true)
 	arena.set_outdoor_view(false)
 	player.relocate_player(_surface_workshop.entry_position())
-	if models:
+	if from_hub:
+		player.rotation = facing_at_entrance
+		player._pitch = pitch_at_entrance
+		player._head.rotation.x = pitch_at_entrance
+		player.velocity = Vector3(velocity_at_entrance.x,0.,minf(0.,velocity_at_entrance.z)).limit_length(11.)
+		player._reset_view_samples()
+	elif models:
 		player.rotation.y = -PI/6.0
 		player._pitch = -.13
 		player._head.rotation.x = player._pitch
 		player._reset_view_samples()
 	_apply_camera_graphics()
-	_start(false)
+	if from_hub:
+		arsenal.active = false
+		arena.set_environment_motion_active(false)
+	else:
+		_start(false)
 
 func _materials_workshop() -> bool:
 	return is_instance_valid(_surface_workshop) and not _surface_workshop.has_method(&"update_case")
@@ -2683,6 +2691,13 @@ func _build_workshop_directory() -> void:
 	stack.add_child(close)
 
 func _tick_surface_workshop() -> void:
+	if _workshop_hub_visit and capture_confirmed and player.active and not _workshop_directory_open() \
+			and _surface_workshop.crosses_museum_return(player.global_position):
+		var speed := maxf(0.,player.velocity.z)
+		_return_to_title()
+		_apply_capture_state(0.,true)
+		player.velocity = _crew_quarters().global_basis*Vector3(0.,0.,minf(11.,speed))
+		return
 	arena.set_physics_process(false)
 	arsenal.active = false
 	_tick_binoculars()
@@ -2709,7 +2724,7 @@ func _tick_surface_workshop() -> void:
 		if not OS.has_feature("web") and not touch_mode and (_playtest.enabled or (is_instance_valid(_playtest_stream) and _playtest_stream.enabled)):
 			help += "   /   N MARK · HOLD N TO DESCRIBE"
 		if _workshop_hub_visit and player.global_position.distance_to(_surface_workshop.entry_position())<3.0:
-			help += "   /   X: RETURN TO ATRIUM"
+			help += "   /   WALK BACK TO ATRIUM"
 		var carry_hint: String = _surface_workshop.carry_hint(player.global_position,player.camera.global_transform) if not touch_mode and not _binoculars_active else ""
 		navigation_hint.text = carry_hint if not carry_hint.is_empty() else ("CHOOSE ANY OF FOUR WINGS" if title.is_empty() else title.to_upper())+"   /   "+help
 		navigation_hint.show()
@@ -2721,7 +2736,7 @@ func _tick_surface_workshop() -> void:
 	if not OS.has_feature("web") and not touch_mode and (_playtest.enabled or (is_instance_valid(_playtest_stream) and _playtest_stream.enabled)):
 		actions += "  /  N MARK · HOLD N TO DESCRIBE"
 	if _workshop_hub_visit and player.global_position.distance_to(_surface_workshop.entry_position())<3.0:
-		actions += "  /  X: RETURN TO ATRIUM"
+		actions += "  /  WALK BACK TO ATRIUM"
 	navigation_hint.text = actions if id<0 or id>=SURFACES.NAMES.size() else SURFACES.NAMES[id].to_upper()+"   /   "+actions
 	navigation_hint.show()
 
@@ -3124,11 +3139,11 @@ func _reset_graphics() -> void:
 	_sync_graphics_choices()
 	_commit_graphics("Graphics defaults restored.")
 
-func _near_museum_entrance() -> int:
-	if not playing or not capture_confirmed or dead or current_range!=ARENA.RangeId.ATRIUM or atlas.visible or wheel_open or gear_wheel.visible or utility_wheel.visible or player.motorcycle_active or _lift_in_transit() or is_instance_valid(_surface_workshop) or _bunk_rest_elapsed>=0.0:
+func _museum_crossing() -> int:
+	if not playing or not capture_confirmed or dead or atlas.visible or wheel_open or gear_wheel.visible or utility_wheel.visible or player.motorcycle_active or _lift_in_transit() or is_instance_valid(_surface_workshop) or _bunk_rest_elapsed>=0.0:
 		return -1
 	var quarters := _crew_quarters()
-	return int(quarters.museum_at(player.global_position)) if is_instance_valid(quarters) else -1
+	return int(quarters.museum_crossing_at(player.global_position)) if is_instance_valid(quarters) else -1
 
 func _can_use_jukebox() -> bool:
 	if not playing or not capture_confirmed or dead or current_range!=ARENA.RangeId.ATRIUM or atlas.visible or wheel_open or gear_wheel.visible or utility_wheel.visible or player.motorcycle_active or _bunk_rest_elapsed>=0.0 or _lift_in_transit() or (is_instance_valid(_playtest_marker_editor) and _playtest_marker_editor.visible):
