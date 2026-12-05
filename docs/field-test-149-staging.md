@@ -25,3 +25,7 @@ Not fixed yet: miniature route/structures, two-sided elevator, day/night mat,
 gallery bike mirrors, taller displays, ladder location, and wider museum/audio/
 flora/fauna requests. Do not publish until roughly ten genuine report fixes and
 the exact Marshal asset are integrated and verified. Main remains v148.
+
+
+## Asset transfer verified
+The approved `full_lower_marshal_v2.glb` is now stored at `art/player/bronze_marshal.glb` (3,018,372 bytes). SHA-256: `ed18bbb57d678e67f40cecc3ee1db3d757b5c272e8d093f8b6bd89533fd89164`. Git blob: `75bde74eb0ee450fbbaae4c0f63549c6f57d9c70`. The original Blender export script is included for provenance; it requires the source Blender scene. Runtime validation remains pending.
