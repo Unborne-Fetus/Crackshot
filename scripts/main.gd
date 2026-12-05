@@ -230,6 +230,7 @@ var _playtest_marker_editor_started := -1
 var _playtest_marker_editor_closed := -1000
 var _playtest_marker_editor: Panel
 var _playtest_marker_text: LineEdit
+var _playtest_marker_detail: Label
 var _playtest_marker_was_active := false
 var _playtest_marker_open_key_pending := false
 var _playtest_marker_ai := false
@@ -3041,14 +3042,22 @@ func _tick_playtest_marker_hold(now_ms: int = -1) -> void:
 	_playtest_marker_open_key_pending = true
 	_playtest_marker_text.clear()
 	var online: bool = is_instance_valid(_playtest_stream) and _playtest_stream.enabled and not _playtest_stream._endpoint.is_empty()
-	_playtest_marker_text.max_length = PLAYTEST_STREAM.ONLINE_NOTE_LIMIT if online else PLAYTEST_REPORT.IMPORTANT_DESCRIPTION_LIMIT
-	_playtest_marker_text.placeholder_text = "%s report · %d characters max" % ["Online" if online else "Local", _playtest_marker_text.max_length]
+	_playtest_marker_text.max_length = PLAYTEST_STREAM.DESCRIPTION_BYTES if online else PLAYTEST_REPORT.IMPORTANT_DESCRIPTION_LIMIT
+	_playtest_marker_text.placeholder_text = "Online report · %d words max" % _playtest_stream.description_word_limit if online else "Local report · %d characters max" % _playtest_marker_text.max_length
+	_playtest_marker_detail.text = "Keep without text, save a description, or cancel with Esc."
+
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_playtest_marker_text.grab_focus()
 
 func _finish_playtest_marker(description: String, resume: bool, cancel := false) -> void:
 	if not _playtest_marker_editor.visible:
 		return
+	if not cancel and is_instance_valid(_playtest_stream) and _playtest_stream.enabled and not _playtest_stream._endpoint.is_empty():
+		var reason: String = _playtest_stream.description_error(description)
+		if not reason.is_empty():
+			_playtest_marker_detail.text = reason
+			_playtest_marker_text.grab_focus()
+			return
 	var elapsed := Time.get_ticks_msec()-_playtest_marker_editor_started
 	var described := _end_playtest_marker_hold(cancel,description,elapsed)
 	if not cancel and is_instance_valid(_playtest_stream):
@@ -3733,7 +3742,8 @@ func _build_ui() -> void:
 	marker_layer.add_child(_playtest_marker_editor)
 	_dock(_playtest_marker_editor,Vector2(.5,.5),Vector2(-215,-94),Vector2(430,188))
 	_place(_label(_playtest_marker_editor,"DESCRIBE THIS MOMENT",20),Vector2(18,11),Vector2(390,30))
-	_place(_label(_playtest_marker_editor,"Keep without text, save a description, or cancel with Esc.",12,MUTED),Vector2(18,43),Vector2(390,23))
+	_playtest_marker_detail = _label(_playtest_marker_editor,"Keep without text, save a description, or cancel with Esc.",12,MUTED)
+	_place(_playtest_marker_detail,Vector2(18,43),Vector2(390,23))
 	_playtest_marker_text = LineEdit.new()
 	_playtest_marker_text.name = "MarkerText"
 	_playtest_marker_text.max_length = PLAYTEST_REPORT.IMPORTANT_DESCRIPTION_LIMIT
