@@ -299,6 +299,8 @@ func _track_atrium_light(lamp: OmniLight3D) -> void:
 	add_child(lamp)
 
 func set_atrium_night(amount: float) -> void:
+	if is_instance_valid(_racetrack):
+		_racetrack.set_cabin_night(amount)
 	for mat: ShaderMaterial in _atrium_steel_materials:
 		mat.set_shader_parameter(&"station_steel_night",amount)
 	var amber := Color("#ffad62")

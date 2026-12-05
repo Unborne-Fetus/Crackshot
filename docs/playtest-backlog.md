@@ -86,3 +86,6 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 - Both builds failed parsing the binocular patch because the inferred carry-state expression referenced dynamically typed model-room internals. Added a typed polymorphic `is_carrying_specimen()` query on the base and model rooms, with explicit bool at its caller, and exercised the material-room default. CI confirmation pending.
 
 - CI coverage audit: `workshop_infrastructure_floor` and `workshop_specimen_carry` existed but were omitted from the Web marked-report gate. Added both without removing other checks; extended carrying regression for the binocular visibility lifecycle. The prior export and material showcase jobs have passed; full traversal and browser release remain pending.
+
+- v147 report `7abd7043`: the elevator floor now uses an independent self-lit finish that fades between teal by day and amber by night through the Atrium clock. Other cabin materials, collision and movement are unchanged. Added a day/midpoint/night and ceiling-isolation regression. Visual and runtime confirmation pending.
+- Web gallery regression: corrected the bike plinth measurement to use the rotated specimen's local axes and check margin on both horizontal axes; retained the actual-size assertion. Runtime confirmation pending.
