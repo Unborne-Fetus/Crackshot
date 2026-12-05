@@ -17,6 +17,7 @@ var _wanted := false
 func _ready() -> void:
 	for _i in 2:
 		var voice := AudioStreamPlayer.new()
+		voice.bus = &"SFX"
 		voice.name = "AmbienceVoice"
 		add_child(voice)
 		_lanes.append({"voice":voice,"scene":-1,"gain":0.0})

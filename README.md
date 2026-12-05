@@ -4,6 +4,21 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 146 (v0.146.0)
+
+- Added a persistent Surface Degradation toggle that pauses and hides wear without resetting accumulated wear.
+- Added independent Master, Music and SFX volume controls.
+- Cleared the orange crate from the marked Pressure Hall aisle.
+- Added three moving range targets while keeping the twelve stationary targets.
+- Gave the Skyway more headroom and taller windows.
+- Flattened the Skyway oval and its approach to the pit.
+- Restored player controls inside the moving Skyway elevator while keeping its closed doors solid.
+- Enlarged the earned motorcycle display in the Atrium by 25% without changing rideable motorcycles.
+- Added local previews and an explicit retry for selected queued playtest clips.
+- Replaced the marked crew bed with a collidable charging pod.
+- Rebuilt the Workshop miniature Basin map from actual elevations, waterlines and roads.
+- Added rocky craters and ringed-planet storm detail that resolve through field optics.
+
 ## Field Test 145 (v0.145.0)
 
 - Climbing audio follows the surface the player actually contacts, including at material transitions.

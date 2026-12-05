@@ -54,6 +54,14 @@ func _test() -> void:
 		var disk := FileAccess.open(local_copy,FileAccess.WRITE)
 		disk.store_string("test-only queued report")
 		disk.close()
+		game._playtest_queue_open.pressed.emit()
+		check(game._playtest_queue_view.visible and not game._playtest_stream_card.visible
+			and game._playtest_queue_view._reports.item_count==1 and game._playtest_queue_view._retry.disabled,
+			"real Windows panel opens the local queue and disables retry for unpaired or unreadable clips")
+		await _escape()
+		check(not game._playtest_queue_view.visible and game._playtest_stream_card.visible
+			and game._playtest_queue_open.has_focus() and FileAccess.file_exists(local_copy),
+			"Escape closes the queue without changing consent or files")
 		game._playtest_stream_clear_button.pressed.emit()
 		check(game._playtest_stream_clear_card.visible and not game._playtest_stream_card.visible
 			and game._playtest_stream_clear_summary.text.contains("1 queued report for local-only recording")

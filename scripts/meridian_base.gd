@@ -61,7 +61,6 @@ var _atrium_steel_materials: Array[ShaderMaterial] = []
 
 var _racetrack: Node3D
 var _quarters: Node3D
-var racetrack_can_reactivate: Callable
 
 func build(enemy_provider: Callable) -> void:
 	if _built:
@@ -105,7 +104,6 @@ func racetrack_lift_prompt(world_position: Vector3) -> String:
 func call_racetrack_lift(player: CharacterBody3D) -> bool:
 	if not is_instance_valid(_racetrack):
 		return false
-	_racetrack.can_reactivate = racetrack_can_reactivate
 	return _racetrack.call_lift(player)
 
 func racetrack_lift_in_transit() -> bool:

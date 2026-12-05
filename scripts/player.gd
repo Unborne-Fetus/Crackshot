@@ -1523,12 +1523,15 @@ func _play_landing(speed: float) -> void:
 
 func _make_footsteps() -> void:
 	_step_audio = AudioStreamPlayer.new()
+	_step_audio.bus = &"SFX"
 	_step_audio.name = "FootstepAudio"
 	add_child(_step_audio)
 	_landing_audio = AudioStreamPlayer.new()
+	_landing_audio.bus = &"SFX"
 	_landing_audio.name = "LandingAudio"
 	add_child(_landing_audio)
 	_climb_audio = AudioStreamPlayer.new()
+	_climb_audio.bus = &"SFX"
 	_climb_audio.name = "ClimbSurfaceAudio"
 	add_child(_climb_audio)
 

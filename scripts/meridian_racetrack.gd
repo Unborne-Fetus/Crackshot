@@ -20,35 +20,34 @@ const STRAIGHT_SAMPLES := 22
 const TURN_SAMPLES := 42
 const COUNT := 2 * (STRAIGHT_SAMPLES + TURN_SAMPLES)
 const LIFT_SECONDS := 4.9
+const CABIN_DOOR_SECONDS := .24
 const PIT_INLET_FIRST := 11
 const PIT_INLET_LAST := 20
 const FLOOR_SLOP := 0.074
 const LIFT_HALF_WIDTH := 2.18
 const NOSE_CLEARANCE := 2.22
 const LANDING_BODY_MARGIN := .44
-const FLIGHT_DECK_CLEARANCE := 9.2
+const FLIGHT_DECK_CLEARANCE := 15.2
 const FLIGHT_DECK_WALL_OFFSET := .55
 const WINDOW_SILL := 1.76
-const WINDOW_HEAD := 7.08
+const WINDOW_HEAD := 11.92
 const HANGAR_HALF := Vector2(122.0,78.0)
 const HANGAR_BASE := 29.0
 const HANGAR_CROWN := 54.6
 const HANGAR_RIDGE := 57.25
 
 var dummies: Array[CharacterBody3D] = []
-var can_reactivate: Callable
 var _lower_gate: StaticBody3D
 var _upper_gate: StaticBody3D
 var _lift: AnimatableBody3D
+var _cabin_door_shape: CollisionShape3D
 var _cabin_doors: Array[MeshInstance3D] = []
 var _rider: CharacterBody3D
 var _lower_caller: CharacterBody3D
 var _waiting_for_clearance := false
-var _rider_offset: Vector3
 var _lift_from := LOWER
 var _lift_to := LOWER
 var _lift_elapsed := 0.0
-var _was_active := false
 var _road := StandardMaterial3D.new()
 var _hull := StandardMaterial3D.new()
 var _signal := StandardMaterial3D.new()
@@ -96,28 +95,20 @@ func _finish(material: StandardMaterial3D, tint: Color, rough: float, metal: flo
 		material.emission_energy_multiplier = glow
 
 # Stadium oval: each half joins a straight to a tangent 197-ft radius turn.
-# Shape the grade using the same function across the oval; keep the entrance
-# and staging straight level for docking and aligning with the first lane.
+# Keep both straights and tangent turns level with the existing pit apron.
 func _point(index: int, lateral: float = 0.0) -> Vector3:
 	var i := posmod(index, COUNT)
 	var half := STRAIGHT_SAMPLES + TURN_SAMPLES
 	var direction := 1.0 if i < half else -1.0
 	var offset := i % half
 	var radial := TURN + lateral
-	var y := UPPER.y
 	if offset < STRAIGHT_SAMPLES:
 		var t := float(offset) / STRAIGHT_SAMPLES
 		var x := lerpf(-HALF_STRAIGHT, HALF_STRAIGHT, t)
-		if direction < 0.0:
-			# Rise, then dip, without suspension-breaking joints at either end.
-			y += 7.0 * pow(sin(t * TAU), 3.0)
-		return Vector3(x * direction, y, -radial * direction)
+		return Vector3(x * direction, UPPER.y, -radial * direction)
 	var t := float(offset - STRAIGHT_SAMPLES) / TURN_SAMPLES
 	var angle := PI * t
-	# Keep the far turn climb, but take the edge off the marked low turn
-	# and its uphill exit. The opposite straight still has its rise/dip.
-	y += (6.8 if direction > 0.0 else -2.45) * pow(sin(angle), 2.0)
-	return Vector3((HALF_STRAIGHT + radial * sin(angle)) * direction, y, -radial * cos(angle) * direction)
+	return Vector3((HALF_STRAIGHT + radial * sin(angle)) * direction, UPPER.y, -radial * cos(angle) * direction)
 
 func _batch_surface() -> SurfaceTool:
 	var surface := SurfaceTool.new()
@@ -583,6 +574,16 @@ func _build_lift() -> void:
 	_box(_lift,"CabinRearSignBed",Vector3(0,2.25,-2.043),Vector3(2.10,.56,.055),cabin_dark)
 	_label(_lift,"MERIDIAN  /  SKYWAY",Vector3(0,2.25,-2.008),.0038,Color("#c8e7eb"))
 	_lift.get_child(-1).name = "CabinIdentification"
+	# One sealed front collision face travels with the car. The original
+	# expanding painted doors were harmless only when riders couldn't move.
+	_cabin_door_shape = CollisionShape3D.new()
+	_cabin_door_shape.name = "CabinDoorSeal"
+	var barrier := BoxShape3D.new()
+	barrier.size = Vector3(4.31,2.94,.10)
+	_cabin_door_shape.shape = barrier
+	_cabin_door_shape.position = Vector3(0,1.47,2.10)
+	_cabin_door_shape.disabled = true
+	_lift.add_child(_cabin_door_shape)
 	_set_cabin_closed(0.0)
 
 func _build_landing_portal(at: Vector3, cap_y: float) -> void:
@@ -684,7 +685,7 @@ func view_light_mix(world_position: Vector3) -> float:
 		return -1.0
 	var feet := to_local(world_position)
 	var into_car := feet-_lift.position
-	if absf(into_car.x)>LIFT_HALF_WIDTH or absf(into_car.y)>1.02 or into_car.z < -LIFT_HALF_WIDTH:
+	if absf(into_car.x)>LIFT_HALF_WIDTH or into_car.y<-.25 or into_car.y>1.30 or into_car.z < -LIFT_HALF_WIDTH:
 		return -1.0
 	var rise := smoothstep(LOWER.y+.5,UPPER.y-.45,_lift.position.y)
 	# Leave sky reflections off while they would be observed reflecting the
@@ -709,7 +710,7 @@ func _near_station(at: Vector3, station: Vector3) -> bool:
 
 func _on_carriage(at: Vector3, station: Vector3) -> bool:
 	var offset := at - station
-	return absf(offset.x)<1.88 and absf(offset.z)<1.86
+	return absf(offset.x)<1.76 and offset.z> -1.73 and offset.z<1.70
 
 func prompt(world_position: Vector3) -> String:
 	if not _built:
@@ -744,12 +745,6 @@ func call_lift(actor: CharacterBody3D) -> bool:
 		return true
 	_lower_caller = null
 	_rider = actor
-	_rider_offset = actor_at - station
-	_rider_offset.y = maxf(FLOOR_SLOP, _rider_offset.y)
-	_was_active = bool(actor.get(&"active"))
-	if actor.get(&"active") != null:
-		actor.set(&"active",false)
-	actor.velocity = Vector3.ZERO
 	_move_to(UPPER if station == LOWER else LOWER)
 	return true
 
@@ -762,6 +757,7 @@ func _move_to(to: Vector3) -> void:
 	_lift_elapsed = 0.0
 	_waiting_for_clearance = false
 	_set_gate(_upper_gate,true)
+	_cabin_door_shape.set_deferred(&"disabled",false)
 	set_physics_process(true)
 	if to == UPPER:
 		reset_targets()
@@ -784,28 +780,30 @@ func _lower_landing_occupied(next_y: float) -> bool:
 
 func _physics_process(delta: float) -> void:
 	var next_elapsed := minf(LIFT_SECONDS, _lift_elapsed + delta)
-	var t := smoothstep(0.0, 1.0, next_elapsed/LIFT_SECONDS)
+	var t := smoothstep(CABIN_DOOR_SECONDS,LIFT_SECONDS-CABIN_DOOR_SECONDS,next_elapsed)
 	var next := _lift_from.lerp(_lift_to,t)
 	_waiting_for_clearance = _lower_landing_occupied(next.y)
 	if _waiting_for_clearance:
 		return
 	_lift_elapsed = next_elapsed
+	var travel := next-_lift.position
 	_lift.position = next
 	# Close the lower door after the rising cabin is clear of the doorway.
 	# The upper door closes before the ceiling/edge becomes a climb route.
 	if _lift_to==UPPER and not _lower_gate.visible and next.y > LOWER.y+PORTAL_HEIGHT:
 		_set_gate(_lower_gate,true)
-	_set_cabin_closed(smoothstep(0.0,.33,minf(next_elapsed,LIFT_SECONDS-next_elapsed)))
-	if is_instance_valid(_rider):
-		_rider.global_position = to_global(_lift.position + _rider_offset)
-		_rider.velocity = Vector3.ZERO
+	_set_cabin_closed(smoothstep(0.0,CABIN_DOOR_SECONDS,minf(next_elapsed,LIFT_SECONDS-next_elapsed)))
+	# Active CharacterBody riders get floor transport from the moving car
+	# and keep their own input/velocity. Paused riders skip move_and_slide;
+	# keep their last relative position without reactivating their controls.
+	if is_instance_valid(_rider) and _rider.get(&"active")==false:
+		_rider.global_position += global_basis*travel
 		if _rider.has_method(&"_reset_view_samples"):
 			_rider.call(&"_reset_view_samples")
 	if _lift_elapsed >= LIFT_SECONDS:
 		_set_gate(_upper_gate,_lift_to != UPPER)
 		_set_gate(_lower_gate,_lift_to != LOWER)
-		if is_instance_valid(_rider) and _was_active and (not can_reactivate.is_valid() or can_reactivate.call()):
-			_rider.set(&"active",true)
+		_cabin_door_shape.set_deferred(&"disabled",true)
 		_rider = null
 		_lower_caller = null
 		set_physics_process(false)

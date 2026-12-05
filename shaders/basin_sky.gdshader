@@ -3,6 +3,8 @@ shader_type sky;
 // Packed scalar optical fields: bank mass, billow fringe, edge erosion,
 // and an independent cirrus layer. No color-space conversion.
 uniform sampler2D cloud_projection : filter_linear_mipmap, repeat_enable;
+uniform sampler2D planet_detail : filter_linear_mipmap, repeat_disable;
+uniform float planet_detail_strength : hint_range(0.0,1.0) = 1.0;
 // Normalized shared Basin clock (0 = midnight). Keep uniforms controllable
 // by Arena so captures are deterministic and radiance is not rebuilt per frame.
 uniform float cycle_phase : hint_range(0.0, 1.0) = 0.5208333333;
@@ -47,8 +49,22 @@ float crater(vec3 surface, vec3 center, float radius, vec3 light_dir) {
 	return floor_ink + rim * (0.035 - clamp(relief, -1.0, 1.0) * 0.16);
 }
 
+vec3 planet_packet(vec2 sphere_xy, float slot, float pixel_angle, float radius) {
+	// Lower mip of one compact atlas. The screen ray footprint is captured
+	// outside the planet branch so outlines remain safe under WebGL quad
+	// derivatives. Leave wide clamped gutters between the two projections.
+	vec2 interior = clamp(sphere_xy * 0.468 + vec2(0.5), vec2(0.031), vec2(0.969));
+	vec2 address = vec2((interior.x+slot)*0.5,interior.y);
+	float mip = clamp(log2(max(1.0,pixel_angle*240.0/radius)),0.0,6.0);
+	return textureLod(planet_detail,address,mip).rgb;
+}
+
 void sky() {
 	vec3 d = normalize(EYEDIR);
+	float pixel_angle = 0.0;
+	if (!AT_CUBEMAP_PASS) {
+		pixel_angle = max(length(dFdx(d)),length(dFdy(d)));
+	}
 	float upper = smoothstep(-0.014, 0.83, d.y);
 	const float orbit = 6.28318530718;
 	float render_substep = AT_CUBEMAP_PASS ? 0.0 : crackshot_basin_sky_substep;
@@ -126,6 +142,13 @@ void sky() {
 			float fine_belts = sin(band_angle * 2.8 + longitude * 3.1);
 			vec3 gas = mix(vec3(0.40, 0.51, 0.76), vec3(0.91, 0.77, 0.65), 0.34 + 0.32 * belts + 0.09 * fine_belts);
 			gas += vec3(0.17, 0.080, 0.043) * vortex;
+			if (!AT_CUBEMAP_PASS && planet_detail_strength > 0.001) {
+				vec3 clouds = planet_packet(sphere_uv,1.0,pixel_angle,radius);
+				vec3 storm_bands = mix(vec3(0.32,0.48,0.73), vec3(0.98,0.77,0.57), smoothstep(0.22,0.68,clouds.g));
+				storm_bands *= (0.64 + 0.69*clouds.r);
+				storm_bands += vec3(0.25,0.29,0.39)*clouds.b*0.26;
+				gas = mix(gas,storm_bands,0.74*planet_detail_strength);
+			}
 			float penumbra_t = -dot(normal * radius, ring_normal) / dot(planet_light, ring_normal);
 			float shadow_r = length(normal * radius + max(0.0, penumbra_t) * planet_light) * 0.91220;
 			float shadow_lane = smoothstep(0.12, 0.14, shadow_r) * (1.0 - smoothstep(0.21, 0.235, shadow_r));
@@ -141,6 +164,13 @@ void sky() {
 			float division = smoothstep(0.174, 0.178, ring_r) * (1.0 - smoothstep(0.181, 0.187, ring_r));
 			float band = 0.24 + 0.43 * inner_belt + 0.51 * outer_belt - 0.19 * division;
 			band += sin(ring_r * 251.0) * 0.05 + sin(ring_r * 144.0) * 0.06;
+			if (!AT_CUBEMAP_PASS) {
+				// Fine ice lanes become resolvable in optics but don't alias at
+				// normal movement or require extra texture/geometry work.
+				float grains = cos(ring_r*1217.0+0.58*sin(313.0*ring_r));
+				grains += cos(ring_r*733.0)*0.53;
+				band += 0.115*grains*planet_detail_strength*(1.0-smoothstep(0.00035,0.0017,pixel_angle));
+			}
 			float shadow_depth = -dot(ring_at, planet_light);
 			float shade = 1.0 - smoothstep(radius - 0.013, radius + 0.012, length(ring_at + max(0.0, shadow_depth) * planet_light));
 			shade *= smoothstep(0.001, 0.04, shadow_depth);
@@ -181,6 +211,17 @@ void sky() {
 		float basalt = smoothstep(0.36, 0.64, basin_variation + (granular - 0.5) * 0.26);
 		vec3 dust = mix(vec3(0.97, 0.58, 0.34), vec3(0.57, 0.24, 0.17), basalt * 0.78);
 		dust *= 0.94 + (granular - 0.5) * 0.19 + relief * 1.22;
+		if (!AT_CUBEMAP_PASS && planet_detail_strength > 0.001) {
+			vec3 ground = planet_packet(surface.xy,0.0,pixel_angle,satellite_radius);
+			vec3 slope = vec3((ground.gb-vec2(0.5)) * 2.42,0.0);
+			vec3 bumped = normalize(surface-slope+surface*dot(surface,slope));
+			float relief_light = sqrt(max(0.0,dot(bumped,light_dir)));
+			// Keep the actual optical terminator and shadow falloff; the
+			// crater lip bends local light rather than brightening the night.
+			sunlight = mix(sunlight,relief_light,planet_detail_strength*grazing*0.94);
+			vec3 dust_fields = mix(vec3(0.53,0.22,0.145),vec3(0.99,0.62,0.36),smoothstep(0.29,0.66,ground.r));
+			dust = mix(dust,dust_fields*(0.76+0.47*ground.r),planet_detail_strength*0.84);
+		}
 		float limb = pow(1.0 - max(0.0, surface.z), 3.4);
 		vec3 night_side = vec3(0.092, 0.054, 0.060) * (0.85 + basin_variation * 0.34);
 		vec3 glow = vec3(0.22, 0.11, 0.050) * limb * (0.14 + 0.86 * sunlight);

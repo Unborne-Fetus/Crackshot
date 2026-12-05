@@ -38,7 +38,7 @@ func _install_speaker_bus() -> void:
 	var index := AudioServer.get_bus_count()
 	AudioServer.add_bus()
 	AudioServer.set_bus_name(index,SPEAKER_BUS)
-	AudioServer.set_bus_send(index,&"Master")
+	AudioServer.set_bus_send(index,&"Music")
 	# Narrow the speaker band and emphasize the vocal range without adding
 	# noise or compression artifacts to quieter recordings.
 	var rumble_cut := AudioEffectHighPassFilter.new()

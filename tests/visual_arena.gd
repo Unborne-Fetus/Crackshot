@@ -25,8 +25,8 @@ func _run() -> void:
 	_expect(is_instance_valid(outside) and outside != interior and outside.sky_material is ShaderMaterial and level._atmosphere.fog_enabled, "outdoors switches to the authored extra-planetary sky and haze")
 	level.set_outdoor_view(false)
 	_expect(level._atmosphere.sky == interior and not level._atmosphere.fog_enabled, "facility lighting restores on return")
-	_expect(level.target_count == 12 and level.targets.size() == 12, "all 12 authored targets built")
-	_expect(get_nodes_in_group("crackshot_target").size() == 14, "all practice plates opt into target focus")
+	_expect(level.target_count == 15 and level.targets.size() == 15, "all 12 authored targets and 3 moving targets built")
+	_expect(get_nodes_in_group("crackshot_target").size() == 17, "all practice plates opt into target focus")
 	_expect(level.enemy_count == 10 and get_nodes_in_group("arena_enemy").size() == 20, "five stealth dummies join the separate existing training populations")
 	for bot in level.enemies:
 		_expect(level.zone_at(bot.global_position) == level.RangeId.ROBOTS and not bot.active, "Pressure Hall has no robots and off-zone robot AI stays inactive")

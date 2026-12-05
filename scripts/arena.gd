@@ -7,6 +7,7 @@ const World = preload("res://scripts/open_world.gd")
 const ROOM_LOOK = preload("res://scripts/meridian_look.gd")
 const SURFACE_BOOK = preload("res://scripts/surface_catalog.gd")
 const BASIN_SKY_SHADER = preload("res://shaders/basin_sky.gdshader")
+const BASIN_PLANET_DETAIL = preload("res://art/basin_planet_detail.png")
 const BASIN_CLOUD_PROJECTION = preload("res://art/basin_cloud_projection.png")
 const MERIDIAN_BASE = preload("res://scripts/meridian_base.gd")
 
@@ -93,6 +94,10 @@ var _stealth_live := false
 var _deck_origin := Vector3.ZERO
 var exterior_enemies: Array[CharacterBody3D] = []
 var _doors: Array[LiftDoor] = []
+# Hinges ride separate horizontal rails; the whole scoring mesh and
+# hitbox share one physics transform.
+var _pressure_runners: Array[Dictionary] = []
+var _pressure_runner_seconds := 0.0
 var _room_parent: Node3D
 var _room_transform := Transform3D.IDENTITY
 var _ai_requested := false
@@ -768,6 +773,8 @@ func _physics_process(delta: float) -> void:
 	if _player is CharacterBody3D and "motorcycle_active" in _player and "active" in _player:
 		open_world.update_water_disturbance(delta,at,_player.motorcycle_active,_player.active)
 	var zone := zone_at(at)
+	if zone==RangeId.PLATES and _environment_motion_active:
+		_tick_pressure_runners(delta)
 	var foundry_active := _ai_requested and zone == RangeId.ROBOTS
 	if foundry_active != _foundry_live:
 		_foundry_live = foundry_active
@@ -825,6 +832,8 @@ func respawn_targets_and_enemies(zone: int = -1) -> void:
 	if zone == -1 or zone == RangeId.PLATES:
 		for plate in targets:
 			plate.call("restore")
+		_pressure_runner_seconds = 0.0
+		_tick_pressure_runners(0.0)
 	if zone == -1 or zone == RangeId.TUTORIAL:
 		for plate in tutorial_targets:
 			plate.call("restore")
@@ -988,6 +997,7 @@ func _lighting() -> void:
 	var material := ShaderMaterial.new()
 	material.shader = BASIN_SKY_SHADER
 	material.set_shader_parameter(&"cloud_projection",BASIN_CLOUD_PROJECTION)
+	material.set_shader_parameter(&"planet_detail",BASIN_PLANET_DETAIL)
 	_basin_sky = Sky.new()
 	# Incremental specular convolution outside; the static fixture path
 	# keeps the old single-shot quality and no radiance refreshes.
@@ -1158,7 +1168,8 @@ func _course() -> void:
 	_cover(Vector3(1.42, 0.79, 1.37), Vector3(1.9, 0.395, -19.8), "orange")
 	_cover(Vector3(1.2, 0.68, 1.2), Vector3(-3.7, 0.34, 0.45), "violet")
 	_cover(Vector3(2.75, 1.30, 1.55), Vector3(-5.9, 0.65, -32.25), "mint")
-	_cover(Vector3(1.75, 1.54, 1.93), Vector3(11.1, 0.77, -29.85), "orange")
+	# The reported orange cargo cube at (+11.1,-29.85) occupied the
+	# clear eastern practice aisle; keep the deliberate cover elsewhere.
 	_cover(Vector3(2.2, 1.0, 1.3), Vector3(-11.0, 0.5, -40.3), "violet")
 	_breakaway(Vector3(2.7, 1.8, 0.20), Vector3(12.9, 0.90, -5.6))
 	for x: float in [11.4, 14.4]:
@@ -1284,6 +1295,38 @@ func _targets() -> void:
 	_plate(Vector3(-8.70, 2.23, -43.50), Color("#73ebef"), 105.0)
 	_plate(Vector3(14.9, 1.66, -37.55), Color("#ffae65"), 100.0)
 	_plate(Vector3(16.9, 2.18, -37.55), Color("#ffae65"), 100.0)
+
+	# Keep the twelve fixed shots. These three overhead runners add a
+	# graduated tracking lane without putting floor props back in the aisle.
+	_pressure_runner(Vector3(-4.80,3.25,-5.70),3.05,3.50,0.18,Color("#74f0e4"),"01  /  SWEEP")
+	_pressure_runner(Vector3(6.0,3.45,-16.55),3.60,2.72,3.27,Color("#f6b476"),"02  /  TRACK")
+	_pressure_runner(Vector3(1.0,4.10,-31.40),5.00,2.35,1.03,Color("#cb9cff"),"03  /  LEAD")
+	_tick_pressure_runners(0.0)
+
+func _pressure_runner(center: Vector3, reach: float, period: float, phase: float,
+		accent: Color, instruction: String) -> void:
+	var kit := {"center":center,"reach":reach,"period":period,"phase":phase}
+	_trim(Vector3(reach*2.+1.07,.13,.35),center+Vector3(0,.53,-.12),"rail")
+	_trim(Vector3(reach*2.+.80,.042,.09),center+Vector3(0,.56,.090),"teal_paint")
+	for sign_x: float in [-1.,1.]:
+		var bracket := center+Vector3(sign_x*(reach+.40),.53,-.12)
+		_trim(Vector3(.28,.26,.44),bracket,"foundation")
+		_beam(bracket+Vector3.UP*.09,Vector3(bracket.x,ROOF_UNDERSIDE,bracket.z),.062,"slate")
+	_label(instruction,center+Vector3(0,.77,.16),"#cbece6",24,.008)
+	var body: StaticBody3D = _plate(center,accent,58.0,center.y,false,true)
+	# It travels with the scoring plate and disappears when the plate drops.
+	_door_mesh(body.plate,Vector3(.166,.23,.118),Vector3(0,.466,-.063),"rail")
+	kit.body = body
+	_pressure_runners.append(kit)
+
+func _tick_pressure_runners(delta: float) -> void:
+	_pressure_runner_seconds = fposmod(_pressure_runner_seconds+delta,172800.)
+	for rail: Dictionary in _pressure_runners:
+		if rail.body.gone:
+			continue
+		var center: Vector3 = rail.center
+		center.x += float(rail.reach)*sin(float(rail.phase)+_pressure_runner_seconds*TAU/float(rail.period))
+		rail.body.position = center
 
 func _tutorial() -> void:
 	const START := -54.35
@@ -1502,9 +1545,17 @@ func _spawn_robot(at: Vector3) -> void:
 	if not is_instance_valid(enemy):
 		enemy = bot
 
-func _plate(at: Vector3, color: Color, hp: float, support_y := -0.04, tutorial := false) -> void:
-	var item = Prop.new()
-	item.name = "Impact plate"
+func _plate(at: Vector3, color: Color, hp: float, support_y := -0.04, tutorial := false,
+		traveling := false) -> StaticBody3D:
+	var item: StaticBody3D
+	if traveling:
+		var carrier := AnimatableBody3D.new()
+		carrier.sync_to_physics = false # Arena drives it once per active physics frame.
+		carrier.set_script(Prop)
+		item = carrier
+	else:
+		item = Prop.new()
+	item.name = "Moving impact plate" if traveling else "Impact plate"
 	item.position = at
 	_room_parent.add_child(item)
 	item.setup(Vector3(0.76, 0.80, 0.16), mats["dark"], color, false, hp, _room_parent.to_global(Vector3(0,support_y,0)).y)
@@ -1514,6 +1565,7 @@ func _plate(at: Vector3, color: Color, hp: float, support_y := -0.04, tutorial :
 	else:
 		targets.append(item)
 		target_count += 1
+	return item
 
 func _breakaway(size: Vector3, at: Vector3) -> void:
 	var panel = Prop.new()

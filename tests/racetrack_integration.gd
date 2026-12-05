@@ -47,12 +47,49 @@ func _run() -> void:
 	tap(game,KEY_X)
 	await settle(55)
 	check(base.racetrack_lift_in_transit() and bike.global_position.y>lower.y+.6,"X physically carries the player up")
+	var carriage := base.get_node("MeridianSkyway/SkywayElevator") as AnimatableBody3D
+	var local_start := carriage.to_local(bike.global_position)
+	game._touch_map_button()
+	check(not game.atlas.visible,"touch Map also cannot start travel in a moving elevator")
+	bike.rotation.y = base.rotation.y
+	Input.action_press(&"move_right")
+	await settle(10)
+	Input.action_release(&"move_right")
+	await settle(8)
+	var moved := carriage.to_local(bike.global_position)-local_start
+	check(bike.active and bike.is_on_floor() and moved.x>.45 and moved.x<1.68,
+		"live movement shifts the player across the moving elevator floor")
+	check(game.arsenal.active and game.arsenal.inspect_weapon(),
+		"normal held equipment can be inspected in the moving cabin")
+	Input.action_press(&"move_back")
+	await settle(28)
+	Input.action_release(&"move_back")
+	check(carriage.to_local(bike.global_position).z<1.83 and bike.is_on_floor(),
+		"walking into the shut inner doors cannot escape into the shaft")
+	Input.action_press(&"move_forward")
+	await settle(13)
+	Input.action_release(&"move_forward")
+	Input.action_press(&"move_left")
+	await settle(10)
+	Input.action_release(&"move_left")
+	await settle(8)
+	var before_pause := carriage.to_local(bike.global_position)
+	var before_y := bike.global_position.y
+	game._pause(false)
+	await settle(16)
+	check(not bike.active and bike.global_position.y>before_y+.30
+		and carriage.to_local(bike.global_position).distance_to(before_pause)<.05,
+		"pausing preserves the moved rider's cabin position as the elevator continues")
+	game.play_button.pressed.emit()
+	await settle(7)
+	check(bike.active and bike.is_on_floor() and base.racetrack_lift_in_transit(),
+		"resuming enables live floor movement again before the car docks")
 	var last_mix: float = game.arena.surface_portal_light_mix(bike.global_position,game.current_range)
 	var last_ambient: float = game.arena._atmosphere.ambient_light_energy
 	var max_mix_change := 0.0
 	var max_ambient_change := 0.0
 	var no_sky_flash := true
-	for frame in 180:
+	for frame in 96:
 		await settle(1)
 		game._sync_zone()
 		var mix: float = game.arena._applied_outdoor_mix
@@ -67,7 +104,8 @@ func _run() -> void:
 	game._pause(false)
 	await settle(120)
 	check(not bike.active and not base.racetrack_lift_in_transit(),"paused rider is not reactivated by the elevator")
-	check(bike.global_position.distance_to(upper)<.25,"rider arrives at the upper landing")
+	check(absf(bike.global_position.y-upper.y)<.25 and carriage.to_local(bike.global_position).abs().z<1.69,
+		"rider arrives inside the upper car without being relocated to its center")
 	var protected: float = base.skyway_view_light_mix(bike.global_position)
 	var outside: float = base.skyway_view_light_mix(upper+Vector3(0,0,-5.1))
 	check(protected<1.0 and protected>.99 and outside>protected,
@@ -87,8 +125,16 @@ func _run() -> void:
 	await settle(5)
 	check(not bike.motorcycle_active and not game.bike_view.visible,"V dismounts on the track")
 	tap(game,KEY_X)
-	await settle(315)
-	check(not base.racetrack_lift_in_transit() and bike.global_position.distance_to(lower)<.25,"X also brings the rider back to the lower floor")
+	await settle(92)
+	Input.action_press(&"jump")
+	await settle(4)
+	Input.action_release(&"jump")
+	var jump_in_car := carriage.to_local(bike.global_position)
+	check(jump_in_car.y>.18 and jump_in_car.y<1.32 and base.racetrack_lift_in_transit(),
+		"jumping in the descending car still hits the working ceiling")
+	await settle(219)
+	check(not base.racetrack_lift_in_transit() and absf(bike.global_position.y-lower.y)<.25
+		and carriage.to_local(bike.global_position).abs().z<1.69,"X also brings the rider back to the lower floor")
 	game.free()
 	for suffix: String in ["",".previous",".pending"]:
 		DirAccess.remove_absolute(FILE+suffix)

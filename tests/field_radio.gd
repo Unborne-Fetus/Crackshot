@@ -74,17 +74,17 @@ func _run() -> void:
 	check(radio.tuned and radio.is_audible() and radio.stream is AudioStreamOggVorbis and radio.bus==FieldRadio.SPEAKER_BUS
 		and radio.volume_db>=-7.0 and radio.volume_db<=-5.0,
 		"quick E starts the louder full recording with mixer headroom")
-	check(speaker>0 and AudioServer.get_bus_send(speaker)==&"Master" and AudioServer.get_bus_effect_count(speaker)==3
+	check(speaker>0 and AudioServer.get_bus_send(speaker)==&"Music" and AudioServer.get_bus_effect_count(speaker)==3
 		and AudioServer.get_bus_effect(speaker,0) is AudioEffectHighPassFilter and AudioServer.get_bus_effect(speaker,1) is AudioEffectLowPassFilter
 		and AudioServer.get_bus_effect(speaker,2) is AudioEffectEQ6,
-		"distinct band-pass and presence lift through Master")
+		"distinct band-pass and presence lift through Music and Master")
 	check(radio.find_children("*","HTTPRequest",true,false).is_empty() and game.radio_status_label.text.contains(str(Catalogue.TRACKS[radio.track_index][0])) and game.radio_status_label.text.begins_with("J SKIP"),
 		"radio never constructs network transport, shows the track playing from the bundle")
 	var crackle: AudioStreamPlayer = radio._crackle
 	var noise: AudioStreamWAV = crackle.stream
-	check(crackle.playing and crackle.bus==FieldRadio.SPEAKER_BUS and AudioServer.get_bus_send(speaker)==&"Master"
+	check(crackle.playing and crackle.bus==FieldRadio.SPEAKER_BUS and AudioServer.get_bus_send(speaker)==&"Music"
 		and is_equal_approx(crackle.volume_db,FieldRadio.CRACKLE_DB) and crackle.volume_db<radio.volume_db-18.0,
-		"quiet crackle plays only as an extra signal through the same speaker bus and Master")
+		"quiet crackle plays only as an extra signal through the same speaker bus, Music and Master")
 	var max_sample := 0
 	var floor_samples := 0
 	var noise_bytes := noise.data
@@ -122,15 +122,12 @@ func _run() -> void:
 	check(radio.is_audible() and crackle.playing and not crackle.stream_paused and radio.stream==paused_track
 		and radio.track_index==paused_index and radio._track_bag==same_bag
 		and radio.get_playback_position()>=pause_position-.05,"E resumes the same track and position without consuming a shuffled pick")
-	game._master_volume = 0
-	game._apply_master_volume()
+	game.volume_slider.value = 0
 	check(AudioServer.is_bus_mute(AudioServer.get_bus_index(&"Master")),"Master mute still governs radio")
-	game._master_volume = 35
-	game._apply_master_volume()
+	game.volume_slider.value = 35
 	check(not AudioServer.is_bus_mute(AudioServer.get_bus_index(&"Master")) and is_equal_approx(AudioServer.get_bus_volume_db(0),linear_to_db(.35)),
 		"Master slider attenuates the radio speaker bus")
-	game._master_volume = 100
-	game._apply_master_volume()
+	game.volume_slider.value = 100
 	game._pause(false)
 	check(radio.tuned and radio.stream_paused and not radio.is_audible(),"game pause suspends playback without forgetting choice")
 	game._start(false)

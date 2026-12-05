@@ -4,6 +4,7 @@ signal hub_wear_changed(factor: float)
 ## extra wear is applied, and render parameters aren't written each frame.
 const MAX_SECONDS := 2700.0
 const UPDATE_SECONDS := 5.0
+var enabled := true
 var seconds := 0.0
 var hub_seconds := 0.0
 var _sent_hub_step := -1
@@ -23,18 +24,24 @@ func restore(value: Variant, hub_value: Variant = null) -> void:
 	_sync()
 
 func advance(delta: float, active: bool) -> void:
-	if not active or not is_finite(delta) or delta <= 0.0 or (seconds >= MAX_SECONDS and hub_seconds >= MAX_SECONDS):
+	if not enabled or not active or not is_finite(delta) or delta <= 0.0 or (seconds >= MAX_SECONDS and hub_seconds >= MAX_SECONDS):
 		return
 	var step := minf(delta,0.25)
 	seconds = minf(seconds + step, MAX_SECONDS)
 	hub_seconds = minf(hub_seconds + step, MAX_SECONDS)
 	_sync()
 
+func set_enabled(value: bool) -> void:
+	if enabled == value:
+		return
+	enabled = value
+	_sync()
+
 func checkpoint() -> int:
 	return floori(seconds)
 
 func factor() -> float:
-	return floorf(seconds / UPDATE_SECONDS) * UPDATE_SECONDS / MAX_SECONDS
+	return 0.0 if not enabled else floorf(seconds / UPDATE_SECONDS) * UPDATE_SECONDS / MAX_SECONDS
 
 func hub_checkpoint() -> int:
 	return floori(hub_seconds)
@@ -47,7 +54,7 @@ func preview_hub_polish(progress: float) -> void:
 	_sync()
 
 func hub_visual_factor() -> float:
-	return floorf(hub_seconds * (1.0-_hub_polish_preview) / UPDATE_SECONDS) * UPDATE_SECONDS / MAX_SECONDS
+	return 0.0 if not enabled else floorf(hub_seconds * (1.0-_hub_polish_preview) / UPDATE_SECONDS) * UPDATE_SECONDS / MAX_SECONDS
 
 func polish_hub() -> void:
 	hub_seconds = 0.0
@@ -55,7 +62,7 @@ func polish_hub() -> void:
 	_sync()
 
 func _sync() -> void:
-	var step := floori(seconds / UPDATE_SECONDS)
+	var step := roundi(factor() * MAX_SECONDS / UPDATE_SECONDS)
 	if step != _sent_step:
 		_sent_step = step
 		RenderingServer.global_shader_parameter_set(&"crackshot_surface_age", factor())

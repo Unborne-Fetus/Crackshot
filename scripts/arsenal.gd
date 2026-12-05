@@ -2512,6 +2512,7 @@ func _build_audio(allow_headless: bool = false) -> void:
 		return
 	_sound_random.seed = 60421
 	_sound = AudioStreamPlayer.new()
+	_sound.bus = &"SFX"
 	_sound.name = "WeaponAudio"
 	add_child(_sound)
 	if DisplayServer.get_name()!="headless":
@@ -2544,6 +2545,7 @@ func _play_sound(key: StringName, rate: float, loudness: float) -> void:
 		_sound.remove_child(oldest)
 		oldest.queue_free()
 	var voice := AudioStreamPlayer.new()
+	voice.bus = &"SFX"
 	voice.name = String(key)
 	voice.stream = clip
 	voice.pitch_scale = rate * _sound_random.randf_range(0.97, 1.04)

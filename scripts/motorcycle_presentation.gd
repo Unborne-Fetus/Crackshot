@@ -185,6 +185,7 @@ func ram_impact() -> void:
 
 func _audio_player(label: String) -> AudioStreamPlayer:
 	var node := AudioStreamPlayer.new()
+	node.bus = &"SFX"
 	node.name = label
 	add_child(node)
 	return node

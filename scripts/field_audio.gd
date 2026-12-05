@@ -48,6 +48,7 @@ static func spatial(owner: Node3D,cue: StringName,at: Vector3,gain: float,reach:
 	if not is_instance_valid(clip):
 		return null
 	var voice := AudioStreamPlayer3D.new()
+	voice.bus = &"SFX"
 	voice.name = "FoeWindup" if cue==&"tell" else ("FoePulse" if cue==&"hostile" else String(cue))
 	voice.stream = clip
 	voice.volume_db = gain

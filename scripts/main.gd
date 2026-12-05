@@ -210,6 +210,8 @@ var _playtest_stream_remember: CheckButton
 var _playtest_stream_status: Label
 var _playtest_stream_error := ""
 var _playtest_stream_open: Button
+var _playtest_queue_view: PanelContainer
+var _playtest_queue_open: Button
 var _playtest_stream_clear_button: Button
 var _playtest_stream_clear_card: Panel
 var _playtest_stream_clear_summary: Label
@@ -228,9 +230,12 @@ var _playtest_marker_was_active := false
 var _playtest_marker_open_key_pending := false
 var _playtest_marker_ai := false
 var volume_slider: HSlider
-var volume_value: Label
 var audio_settings_path := "user://audio_settings.cfg"
-var _master_volume := 100
+const VOLUME_BUSES: Array[StringName] = [&"Master", &"Music", &"SFX"]
+const VOLUME_LABELS := ["MASTER VOLUME", "MUSIC VOLUME", "SOUND EFFECTS VOLUME"]
+var _volume_levels := {&"Master":100, &"Music":100, &"SFX":100}
+var _volume_labels: Dictionary = {}
+var surface_wear_check: CheckButton
 const TOGGLE_CONTROLS := [&"crouch",&"sprint",&"aim"]
 var _control_toggles := {&"crouch":false,&"sprint":false,&"aim":false}
 var _aim_latched := false
@@ -302,7 +307,6 @@ func _ready() -> void:
 	arena.enemy_down.connect(_robot_down)
 	arena.wall_opened.connect(_wall_opened)
 	arena.set_ai_active(false)
-	arena.open_world.base.racetrack_can_reactivate=func() -> bool: return playing and capture_confirmed and not dead
 	player = PLAYER.new()
 	player.position = arena.spawn_point
 	add_child(player)
@@ -699,6 +703,10 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 		return
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_ESCAPE and is_instance_valid(_playtest_queue_view) and _playtest_queue_view.visible:
+		_close_playtest_queue_view()
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode==KEY_ESCAPE and is_instance_valid(_playtest_stream_clear_card) and _playtest_stream_clear_card.visible:
 		_close_playtest_queue_clear()
 		get_viewport().set_input_as_handled()
@@ -743,7 +751,10 @@ func _input(event: InputEvent) -> void:
 		_close_options()
 		get_viewport().set_input_as_handled()
 		return
-	if not playing or not capture_confirmed or _lift_in_transit():
+	if not playing or not capture_confirmed:
+		return
+	if _lift_in_transit() and event.is_pressed() and (event.is_action(&"reward_use") or event.is_action(&"dispatch_relay")):
+		get_viewport().set_input_as_handled()
 		return
 	if atlas.travel_loading:
 		get_viewport().set_input_as_handled()
@@ -1786,7 +1797,7 @@ func _sync_modal_directional_input() -> void:
 		player.atlas_forward_only = reading_map and not picking_gear
 
 func _set_atlas_open(value: bool) -> void:
-	if atlas.visible==value or atlas.travel_loading or (value and gear_wheel.visible):
+	if atlas.visible==value or atlas.travel_loading or (value and (gear_wheel.visible or _lift_in_transit())):
 		return
 	atlas.visible = value
 	atlas.travel_blocked_hint = ""
@@ -1818,7 +1829,7 @@ func _waypoint_unlocked(id: StringName) -> void:
 	_save_campaign(false)
 
 func _atlas_travel(id: StringName) -> void:
-	if not playing or dead or not atlas.visible or atlas.travel_loading or wheel_open or arsenal.is_melee_active():
+	if not playing or dead or not atlas.visible or atlas.travel_loading or wheel_open or arsenal.is_melee_active() or _lift_in_transit():
 		return
 	if current_range==ARENA.RangeId.TUTORIAL:
 		var remaining: int = arena.tutorial_dummies_remaining()
@@ -2156,7 +2167,7 @@ func _apply_capture_state(delta: float, captured: bool) -> void:
 		return
 	if not capture_confirmed:
 		capture_confirmed = true
-		player.active = not _lift_in_transit()
+		player.active = true
 		var campaign_play := not is_instance_valid(_surface_workshop)
 		arena.set_physics_process(campaign_play)
 		if OS.has_feature("web") and campaign_play:
@@ -2168,7 +2179,7 @@ func _apply_capture_state(delta: float, captured: bool) -> void:
 	arming_delay = maxf(0.0, arming_delay - delta)
 	if fire_release_needed and not Input.is_action_pressed(&"fire"):
 		fire_release_needed = false
-	arsenal.active = not is_instance_valid(_surface_workshop) and arming_delay <= 0.0 and not fire_release_needed and not player.motorcycle_active and not _lift_in_transit()
+	arsenal.active = not is_instance_valid(_surface_workshop) and arming_delay <= 0.0 and not fire_release_needed and not player.motorcycle_active
 
 func _notification(what: int) -> void:
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED] and playing:
@@ -2547,26 +2558,34 @@ func _dock(node: Control, anchor: Vector2, offset: Vector2, extent: Vector2) -> 
 func _load_audio_settings() -> void:
 	var config := ConfigFile.new()
 	if config.load(audio_settings_path)==OK:
-		var saved: Variant = config.get_value(&"audio",&"master",100)
-		if saved is float or saved is int:
-			_master_volume = clampi(roundi(float(saved)),0,100)
+		for bus_name: StringName in VOLUME_BUSES:
+			var saved: Variant = config.get_value(&"audio",String(bus_name).to_lower(),100)
+			if (saved is float or saved is int) and is_finite(float(saved)):
+				_volume_levels[bus_name] = clampi(roundi(float(saved)),0,100)
+		_surface_age.set_enabled(config.get_value(&"world",&"surface_wear",true)==true)
 		for action: StringName in TOGGLE_CONTROLS:
 			_control_toggles[action] = config.get_value(&"controls",action,false)==true
 			if action!=&"aim":
 				player.set_movement_toggle(action,_control_toggles[action])
-	_apply_master_volume()
+	for bus_name: StringName in VOLUME_BUSES:
+		_apply_volume(bus_name)
 
-func _apply_master_volume() -> void:
-	var master := AudioServer.get_bus_index(&"Master")
-	if master<0:
+func _apply_volume(bus_name: StringName) -> void:
+	var bus := AudioServer.get_bus_index(bus_name)
+	if bus<0:
 		return
-	AudioServer.set_bus_mute(master,_master_volume==0)
-	AudioServer.set_bus_volume_db(master,linear_to_db(maxf(float(_master_volume)/100.0,0.0001)))
+	var level: int = _volume_levels[bus_name]
+	AudioServer.set_bus_mute(bus,level==0)
+	AudioServer.set_bus_volume_db(bus,linear_to_db(maxf(float(level)/100.0,0.0001)))
 
-func _master_volume_changed(value: float) -> void:
-	_master_volume = clampi(roundi(value),0,100)
-	volume_value.text = "%d%%" % _master_volume
-	_apply_master_volume()
+func _volume_changed(value: float, bus_name: StringName) -> void:
+	_volume_levels[bus_name] = clampi(roundi(value),0,100)
+	_volume_labels[bus_name].text = "%d%%" % _volume_levels[bus_name]
+	_apply_volume(bus_name)
+	_save_settings()
+
+func _surface_wear_changed(enabled: bool) -> void:
+	_surface_age.set_enabled(enabled)
 	_save_settings()
 
 func _toggle_control_changed(enabled: bool, action: StringName) -> void:
@@ -2579,7 +2598,9 @@ func _toggle_control_changed(enabled: bool, action: StringName) -> void:
 
 func _save_settings() -> void:
 	var config := ConfigFile.new()
-	config.set_value(&"audio",&"master",_master_volume)
+	for bus_name: StringName in VOLUME_BUSES:
+		config.set_value(&"audio",String(bus_name).to_lower(),_volume_levels[bus_name])
+	config.set_value(&"world",&"surface_wear",_surface_age.enabled)
 	for action: StringName in TOGGLE_CONTROLS:
 		config.set_value(&"controls",action,_control_toggles[action])
 	config.save(audio_settings_path)
@@ -2875,6 +2896,16 @@ func _close_playtest_stream() -> void:
 	_playtest_card.show()
 	_playtest_stream_open.grab_focus()
 
+func _open_playtest_queue_view() -> void:
+	_playtest_stream_card.hide()
+	_playtest_queue_view.open()
+
+func _close_playtest_queue_view() -> void:
+	_playtest_queue_view.hide()
+	_playtest_stream_card.show()
+	_refresh_playtest_stream_status()
+	_playtest_queue_open.grab_focus()
+
 func _ask_playtest_queue_clear() -> void:
 	if not _playtest_stream_card.visible:
 		return
@@ -2949,7 +2980,7 @@ func _build_playtest_stream() -> void:
 	_playtest_stream_card.name = "ContinuousPlaytestCard"
 	_playtest_stream_card.add_theme_stylebox_override("panel",_style(Color("#0b1a25f4"),Color("#33586a"),16))
 	menu.add_child(_playtest_stream_card)
-	_dock(_playtest_stream_card,Vector2(.5,.5),Vector2(-250,-247),Vector2(500,494))
+	_dock(_playtest_stream_card,Vector2(.5,.5),Vector2(-250,-271),Vector2(500,542))
 	_place(_label(_playtest_stream_card,"CONTINUOUS PLAYTEST",31),Vector2(29,21),Vector2(442,47))
 	_place(_label(_playtest_stream_card,"Captures game data and images only. A confirmed receipt\nremoves the matching local chunk.",13,AQUA),Vector2(29,76),Vector2(442,48))
 	_playtest_stream_url = LineEdit.new()
@@ -2987,11 +3018,14 @@ func _build_playtest_stream() -> void:
 	_playtest_stream_clear_button.add_theme_font_size_override("font_size",14)
 	_playtest_stream_clear_button.disabled = true
 	_playtest_stream_clear_button.pressed.connect(_ask_playtest_queue_clear)
-	var back := _menu_button(_playtest_stream_card,"BACK",Vector2(29,426),Vector2(137,44),false)
+	_playtest_queue_open = _menu_button(_playtest_stream_card,"VIEW QUEUED CLIPS",Vector2(29,425),Vector2(442,38),false)
+	_playtest_queue_open.name = "ViewQueuedPlaytestClips"
+	_playtest_queue_open.pressed.connect(_open_playtest_queue_view)
+	var back := _menu_button(_playtest_stream_card,"BACK",Vector2(29,476),Vector2(137,44),false)
 	back.pressed.connect(_close_playtest_stream)
-	var stop := _menu_button(_playtest_stream_card,"STOP",Vector2(178,426),Vector2(137,44),false)
+	var stop := _menu_button(_playtest_stream_card,"STOP",Vector2(178,476),Vector2(137,44),false)
 	stop.pressed.connect(_disable_playtest_stream)
-	var start := _menu_button(_playtest_stream_card,"START",Vector2(327,426),Vector2(144,44),true)
+	var start := _menu_button(_playtest_stream_card,"START",Vector2(327,476),Vector2(144,44),true)
 	start.pressed.connect(_enable_playtest_stream)
 	_playtest_stream_card.hide()
 	_playtest_stream_clear_card = Panel.new()
@@ -3008,6 +3042,10 @@ func _build_playtest_stream() -> void:
 	_playtest_stream_clear_confirm = _menu_button(_playtest_stream_clear_card,"DELETE LOCAL REPORTS",Vector2(189,212),Vector2(282,42),false)
 	_playtest_stream_clear_confirm.pressed.connect(_confirm_playtest_queue_clear)
 	_playtest_stream_clear_card.hide()
+	_playtest_queue_view = preload("res://scripts/playtest_queue_view.gd").new()
+	menu.add_child(_playtest_queue_view)
+	_playtest_queue_view.setup(_playtest_stream)
+	_playtest_queue_view.closed.connect(_close_playtest_queue_view)
 
 func _build_playtest() -> void:
 	_playtest_card = Panel.new()
@@ -3051,27 +3089,33 @@ func _build_options() -> void:
 	options_card.name = "OptionsCard"
 	options_card.add_theme_stylebox_override("panel",_style(Color("#0b1a25f4"),Color("#33586a"),16))
 	menu.add_child(options_card)
-	_dock(options_card,Vector2(0.5,0.5),Vector2(-250,-220),Vector2(500,440))
+	_dock(options_card,Vector2(0.5,0.5),Vector2(-250,-268),Vector2(500,536))
 	_place(_label(options_card,"OPTIONS",44),Vector2(29,18),Vector2(280,57))
 	graphics_open = _menu_button(options_card,"GRAPHICS ›",Vector2(303,26),Vector2(166,43),false)
 	graphics_open.name = "OpenGraphics"
 	graphics_open.pressed.connect(_open_graphics)
-	_place(_label(options_card,"MASTER VOLUME",14,AQUA),Vector2(31,99),Vector2(265,24))
-	volume_value = _label(options_card,"%d%%" % _master_volume,15,GOLD)
-	volume_value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_place(volume_value,Vector2(378,99),Vector2(91,24))
-	volume_slider = HSlider.new()
-	volume_slider.name = "MasterVolume"
-	volume_slider.accessibility_name = "Master volume"
-	volume_slider.max_value = 100
-	volume_slider.step = 1
-	volume_slider.value = _master_volume
-	volume_slider.add_theme_stylebox_override("slider",_style(Color("#1a2d3a"),Color("#34505a"),4))
-	volume_slider.add_theme_stylebox_override("grabber_area",_style(Color("#4b9b9d"),Color.TRANSPARENT,4))
-	volume_slider.add_theme_stylebox_override("grabber_area_highlight",_style(Color("#73bfc0"),Color.TRANSPARENT,4))
-	options_card.add_child(volume_slider)
-	_place(volume_slider,Vector2(30,129),Vector2(440,32))
-	volume_slider.value_changed.connect(_master_volume_changed)
+	for i in VOLUME_BUSES.size():
+		var bus_name: StringName = VOLUME_BUSES[i]
+		var y := 87.0 + 56.0*i
+		_place(_label(options_card,VOLUME_LABELS[i],14,AQUA),Vector2(31,y),Vector2(265,24))
+		var value_label := _label(options_card,"%d%%" % _volume_levels[bus_name],15,GOLD)
+		value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		_place(value_label,Vector2(378,y),Vector2(91,24))
+		_volume_labels[bus_name] = value_label
+		var slider := HSlider.new()
+		slider.name = ["MasterVolume","MusicVolume","EffectsVolume"][i]
+		slider.accessibility_name = VOLUME_LABELS[i].capitalize()
+		slider.max_value = 100
+		slider.step = 1
+		slider.value = _volume_levels[bus_name]
+		slider.add_theme_stylebox_override("slider",_style(Color("#1a2d3a"),Color("#34505a"),4))
+		slider.add_theme_stylebox_override("grabber_area",_style(Color("#4b9b9d"),Color.TRANSPARENT,4))
+		slider.add_theme_stylebox_override("grabber_area_highlight",_style(Color("#73bfc0"),Color.TRANSPARENT,4))
+		options_card.add_child(slider)
+		_place(slider,Vector2(30,y+23),Vector2(440,30))
+		slider.value_changed.connect(_volume_changed.bind(bus_name))
+		if i==0:
+			volume_slider = slider
 	for i in TOGGLE_CONTROLS.size():
 		var action: StringName = TOGGLE_CONTROLS[i]
 		var button := CheckButton.new()
@@ -3082,11 +3126,22 @@ func _build_options() -> void:
 		button.add_theme_color_override("font_color",PAPER)
 		button.button_pressed = _control_toggles[action]
 		options_card.add_child(button)
-		_place(button,Vector2(30,174+i*45),Vector2(440,37))
+		_place(button,Vector2(30,258+i*41),Vector2(440,37))
 		button.toggled.connect(_toggle_control_changed.bind(action))
 		control_toggle_buttons[action] = button
-	var back := _menu_button(options_card,"BACK",Vector2(29,333),Vector2(210,45),false)
-	_changelog_open = _menu_button(options_card,"CHANGELOG ›",Vector2(251,333),Vector2(220,45),false)
+	surface_wear_check = CheckButton.new()
+	surface_wear_check.name = "SurfaceWear"
+	surface_wear_check.text = "SURFACE DEGRADATION"
+	surface_wear_check.accessibility_name = "Surface degradation"
+	surface_wear_check.tooltip_text = "Cosmetic wear builds up while playing. Turning it off hides and pauses wear without resetting your progress."
+	surface_wear_check.button_pressed = _surface_age.enabled
+	surface_wear_check.add_theme_font_size_override("font_size",15)
+	surface_wear_check.add_theme_color_override("font_color",PAPER)
+	options_card.add_child(surface_wear_check)
+	_place(surface_wear_check,Vector2(30,381),Vector2(440,37))
+	surface_wear_check.toggled.connect(_surface_wear_changed)
+	var back := _menu_button(options_card,"BACK",Vector2(29,455),Vector2(210,45),false)
+	_changelog_open = _menu_button(options_card,"CHANGELOG ›",Vector2(251,455),Vector2(220,45),false)
 	_changelog_open.name = "OpenChangelog"
 	_changelog_open.accessibility_name = "Open the local game changelog"
 	_changelog_open.pressed.connect(_open_changelog)
@@ -3276,7 +3331,7 @@ func _layout_graphics_for(visible_size: Vector2) -> void:
 	# not usable on a tall touch screen.
 	for panel: Panel in [options_card,menu_card]:
 		panel.pivot_offset = panel.size*.5
-		panel.scale = Vector2.ONE*factor
+		panel.scale = Vector2.ONE*(minf(factor,maxf(1.0,visible_size.y*.92/panel.size.y)) if portrait else 1.0)
 	_place(graphics_profile,Vector2(245,17 if portrait else 29),Vector2(223,row_height))
 	_style_graphics_selector(graphics_profile,portrait)
 	for i in GRAPHICS.KEYS.size():

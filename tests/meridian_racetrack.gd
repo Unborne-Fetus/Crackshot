@@ -49,12 +49,13 @@ func _run() -> void:
 		for band: float in [-13.2,-7.0,0.0,7.0,13.2]:
 			var sample: Vector3 = track._point(index,band).lerp(track._point(index+1,band),.5)
 			var impact := ray(base,sample+Vector3.UP,sample-Vector3.UP)
-			check(not impact.is_empty() and absf(base.to_local(impact.get("position",Vector3.ZERO)).y-sample.y)<.1,
+			check(not impact.is_empty() and absf(base.to_local(impact.get("position",Vector3.ZERO)).y-sample.y)<.005
+				and (impact.normal as Vector3).y>.999,
 				"each lane triangle is solid (segment %d, lane %.1f)" % [index,band])
 	var visible_mesh := track.get_node("ElevatedTrackSurface") as MeshInstance3D
 	var mesh_normals: PackedVector3Array = visible_mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_NORMAL]
 	check(mesh_normals[0].y>.96,"road front-face and lighting point upward")
-	check(length>552.0 and hi-lo>12.0,"larger loop keeps meaningful rises and dips")
+	check(length>552.0 and absf(hi-lo)<.001 and is_equal_approx(lo,upper.y),"the entire loop is flat at the pit/apron level")
 	var outside := Skyway.TURN+Skyway.HALF_LANE
 	var pit_edge := -(Skyway.TURN-Skyway.HALF_LANE)
 	check(Skyway.HALF_LANE*2.0>=29.5 and not ray(base,Vector3(4,upper.y+.4,-outside+1),Vector3(4,upper.y+.4,-outside-2)).is_empty(),
@@ -67,16 +68,6 @@ func _run() -> void:
 			check(seam.get("collider")==track._road_collision,
 				"pit/race rail return has no physical slit at %s and %.2f m" % [cut,height])
 
-	var low_turn_mid := Skyway.COUNT-Skyway.TURN_SAMPLES/2
-	var low_turn: Vector3 = track._point(low_turn_mid)
-	check(low_turn.y>upper.y-2.6 and low_turn.y<upper.y-1.8,
-		"the marked bend is gentler without flattening the dip")
-	var exit_grade := 0.0
-	for step in range(low_turn_mid,Skyway.COUNT):
-		var a: Vector3 = track._point(step,7.0)
-		var b: Vector3 = track._point(step+1,7.0)
-		exit_grade = maxf(exit_grade,absf(b.y-a.y)/Vector2(b.x-a.x,b.z-a.z).length())
-	check(exit_grade<.045,"the marked uphill exit grades back to the straight without a hard rise")
 	check(not ray(base,Vector3(14,upper.y+1,-30),Vector3(14,upper.y-1,-30)).is_empty(),"pit apron joins main lane")
 	check(ray(base,lower+Vector3.UP*8,lower+Vector3.UP*12).is_empty(),"atrium roof has a shaft opening")
 	var lower_front := lower+Vector3(0,1.07,3.47)
@@ -98,25 +89,25 @@ func _run() -> void:
 	var gate_b := upper+Vector3(0,.60,2.55)
 	check(ray(base,gate_a,gate_b).get("collider")==track._upper_gate,"upper shaft gate stays physically closed without the car")
 
-	# The new enclosure follows each road grade instead of filling the
+	# The raised enclosure follows the level road instead of filling the
 	# giant infield. Confirm room for jumps, walls at window height, and the
 	# full-width pit opening all the way from its apron to the track.
-	const COVER := 9.2
+	const COVER := 15.2
 	var outer_wall := Skyway.HALF_LANE+.55
 	for i in [4,16,32,48,65,78,96,111,125]:
 		for band: float in [-13.0,0.0,13.0]:
 			var lane: Vector3 = track._point(i,band).lerp(track._point(i+1,band),.5)
-			var overhead := ray(base,lane+Vector3.UP*11,lane+Vector3.UP*4)
+			var overhead := ray(base,lane+Vector3.UP*16.3,lane+Vector3.UP*13)
 			check(overhead.get("collider")==track._road_collision
 				and absf(base.to_local(overhead.position).y-lane.y-COVER)<.12,
-				"continuous canopy stands more than nine meters clear at track segment %d" % i)
+				"continuous canopy stands over fifteen meters clear at track segment %d" % i)
 		var inner: Vector3 = track._point(i,outer_wall-.8).lerp(track._point(i+1,outer_wall-.8),.5)+Vector3.UP*4.2
 		var beyond: Vector3 = track._point(i,outer_wall+.8).lerp(track._point(i+1,outer_wall+.8),.5)+Vector3.UP*4.2
 		check(ray(base,inner,beyond).get("collider")==track._road_collision,
 			"glazed outer walls are continuous and physical at track segment %d" % i)
 	check(ray(base,Vector3(14,upper.y+4,pit_edge-2),Vector3(14,upper.y+4,pit_edge+3)).is_empty(),
 		"the tall enclosed pit doorway remains unobstructed")
-	var lift_cover := ray(base,upper+Vector3.UP*11,upper+Vector3.UP*5)
+	var lift_cover := ray(base,upper+Vector3.UP*16.3,upper+Vector3.UP*13)
 	check(lift_cover.get("collider")==track._road_collision and absf(base.to_local(lift_cover.position).y-upper.y-COVER)<.02,
 		"the pit and elevator arrival are enclosed too")
 	var pit_wall := ray(base,Vector3(14,upper.y+4,-5),Vector3(14,upper.y+4,-3))
@@ -235,15 +226,15 @@ func _run() -> void:
 	# Allow gravity to actually settle the actor onto the clean carriage.
 	await ticks(14)
 	check(actor.is_on_floor(),"elevator floor supports a live player")
-	check(base.call_racetrack_lift(actor) and base.racetrack_lift_in_transit() and not actor.active,"boarding closes player controls and starts the ascent")
+	check(base.call_racetrack_lift(actor) and base.racetrack_lift_in_transit() and actor.active,"boarding starts the ascent without taking away controls")
 	await ticks(140)
 	check(track._cabin_doors[0].visible and track._cabin_doors[1].visible
 		and is_equal_approx(track._cabin_doors[0].scale.x,1.0) and is_equal_approx(track._cabin_doors[1].scale.x,1.0),
 		"full-height front panels close the cabin during travel")
-	check(base.to_local(actor.global_position).y > lower.y+10.0 and base.to_local(actor.global_position).y < upper.y-4.0 and not actor.active,"player visibly travels mid shaft, not teleporting")
+	check(base.to_local(actor.global_position).y > lower.y+10.0 and base.to_local(actor.global_position).y < upper.y-4.0 and actor.active,"player visibly travels mid shaft with live controls")
 	check(actor.camera.global_position.distance_to(actor.global_position)<2.3,"camera travels in the elevator with the body")
 	await ticks(170)
-	check(not base.racetrack_lift_in_transit() and actor.active and absf(base.to_local(actor.global_position).y-upper.y)<.2,"lift reconnects control at upper deck")
+	check(not base.racetrack_lift_in_transit() and actor.active and absf(base.to_local(actor.global_position).y-upper.y)<.2,"lift arrives at the upper deck with control intact")
 	check(ray(base,gate_a,gate_b).is_empty() and not track._cabin_doors[0].visible and not track._cabin_doors[1].visible,
 		"docked upper car removes the gate collision and retracts the cabin doors")
 	var dummies: Array = base.racetrack_enemies()
@@ -316,9 +307,10 @@ func _run() -> void:
 	actor.health = 73.0
 	actor._regen_wait = 100.0
 	await ticks(2)
-	base.racetrack_can_reactivate = func(): return false
 	check(base.call_racetrack_lift(actor),"ride can return to atrium")
-	await ticks(310)
+	await ticks(32)
+	actor.active = false # Simulate closing the game menu over the active ride.
+	await ticks(278)
 	check(not actor.active and absf(base.to_local(actor.global_position).y-lower.y)<.2 and is_equal_approx(actor.health,73.0),
 		"rides down without healing or overriding menu/focus lock")
 	# Replay the marked lower-bay approach after leaving the car on the

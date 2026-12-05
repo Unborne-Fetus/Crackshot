@@ -49,7 +49,7 @@ func _run() -> void:
 	await _settle()
 	_expect(level.zone_at(actor.global_position)==ARENA.RangeId.ATRIUM,"actual spawn inhabits the central Atrium, not the tutorial or practice rooms")
 	_expect(absf(spawn.x)<0.2 and absf(spawn.z-ground.z)<0.2 and spawn.y-ground.y>8.0,"Atrium remains physically suspended over the center")
-	_expect(level.targets.size()==12 and level.enemies.size()==10 and level.tutorial_enemies.size()==5,"original targets and training enemies survive the architectural merge")
+	_expect(level.targets.size()==15 and level._pressure_runners.size()==3 and level.enemies.size()==10 and level.tutorial_enemies.size()==5,"original targets and training enemies survive the architectural merge")
 	_expect(level.hall_room.global_position.x<spawn.x and level.foundry_room.global_position.x<level.hall_room.global_position.x and level.tutorial_room.to_global(Vector3(0,0,-60)).x>spawn.x,"topology places both practice rooms west and tutorial east")
 	var foundry_front := level.hall_room.to_global(Vector3(0,1,-48.2))
 	var foundry_back := level.foundry_room.to_global(Vector3(0,1,10.8))

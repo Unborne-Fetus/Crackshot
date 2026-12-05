@@ -29,7 +29,7 @@ func _run() -> void:
 	game.options_button.pressed.emit()
 	_expect(game.options_card.visible and not game.menu_card.visible and not game.playing and game.volume_slider.has_focus(),"Options opens from main menu and focuses slider")
 	game.volume_slider.value = 40
-	_expect(game.volume_value.text=="40%" and is_equal_approx(AudioServer.get_bus_volume_db(master),linear_to_db(0.4)) and not AudioServer.is_bus_mute(master),"40% changes real Master audio gain and label")
+	_expect(game._volume_labels[&"Master"].text=="40%" and is_equal_approx(AudioServer.get_bus_volume_db(master),linear_to_db(0.4)) and not AudioServer.is_bus_mute(master),"40% changes real Master audio gain and label")
 	game.volume_slider.value = 0
 	_expect(AudioServer.is_bus_mute(master),"0% mutes the actual audio bus")
 	game.volume_slider.value = 73
@@ -84,7 +84,7 @@ func _run() -> void:
 	game.free()
 	game = _game()
 	await process_frame
-	_expect(game.volume_slider.value==73 and game.volume_value.text=="73%" and is_equal_approx(AudioServer.get_bus_volume_db(master),linear_to_db(0.73)),"slider, display and gain restore on reload")
+	_expect(game.volume_slider.value==73 and game._volume_labels[&"Master"].text=="73%" and is_equal_approx(AudioServer.get_bus_volume_db(master),linear_to_db(0.73)),"slider, display and gain restore on reload")
 	_expect(game.player.toggle_crouch_enabled and game.player.toggle_sprint_enabled and game.control_toggle_buttons[&"aim"].button_pressed,"all three choices save and reload")
 	game.free()
 	AudioServer.set_bus_mute(master,original_mute)

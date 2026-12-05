@@ -132,9 +132,52 @@ func _run() -> void:
 		absf(left.get_luminance()-right.get_luminance()),maxf(left.r,right.r)-off_body.r])
 	_expect(absf(left.get_luminance()-right.get_luminance())>.055 and maxf(left.r,right.r)-off_body.r>.18,
 		"orange satellite needs clear side-to-side volume, and an opaque silhouette")
+	var detail_atlas: Texture2D = _sky_material.get_shader_parameter(&"planet_detail")
+	_expect(detail_atlas!=null and detail_atlas.get_size()==Vector2(1024,512) and detail_atlas.get_image().has_mipmaps(),
+		"both packed planetary optical fields require a single mipmapped texture")
+	# The report was produced on the ground at this pose with binoculars;
+	# only yaw/pitch/FOV affect the sky, whose body is infinitely distant.
+	camera.global_position = Vector3(-26.65,89.53,-5357.39)
+	camera.look_at(camera.global_position+Vector3(-0.63,0.41,-0.70))
+	camera.fov = 8.5
+	var moon_edit := await _compare_body("07-rocky-satellite",0.0,.07)
+	camera.look_at(camera.global_position+Vector3(0.40,0.37,-0.82))
+	camera.fov = 32.0
+	var giant_edit := await _compare_body("08-ringed-giant",0.52,.07)
+	_expect(moon_edit.x>.009 and giant_edit.x>.009,"optics must resolve authored surface detail on both planets")
+	_expect(moon_edit.y<.0025 and giant_edit.y<.0025,"planet textures must not change unrelated sky/clouds")
 	if _failures == 0:
 		print("CRACKSHOT BASIN SKY CYCLE PASS")
 	quit(0 if _failures == 0 else 1)
+
+func _compare_body(label: String,hour: float,cloud: float) -> Vector2:
+	_sky_material.set_shader_parameter(&"planet_detail_strength",0.0)
+	var before := await _capture(label+"-before",hour,cloud)
+	_sky_material.set_shader_parameter(&"planet_detail_strength",1.0)
+	var after := await _capture(label+"-after",hour,cloud)
+	if before==null or after==null or before.is_empty() or after.is_empty():
+		return Vector2.ZERO
+	var changed := 0.0
+	var samples := 0
+	var margin := 0.0
+	var outside := 0
+	var size := before.get_size()
+	var half := Vector2(size)*.5
+	for y in range(5,size.y-5,3):
+		for x in range(5,size.x-5,3):
+			var uv := (Vector2(x,y)-half)/maxf(1.,half.y)
+			var a := before.get_pixel(x,y)
+			var b := after.get_pixel(x,y)
+			var difference := (absf(a.r-b.r)+absf(a.g-b.g)+absf(a.b-b.b))/3.
+			if uv.length()<.43:
+				changed += difference
+				samples += 1
+			elif absf(uv.x)>maxf(1.1,float(size.x)*.79/size.y):
+				margin += difference
+				outside += 1
+	var score := Vector2(changed/maxi(1,samples), margin/maxi(1,outside))
+	print("BASIN PLANET DETAIL ",label,": body ",score.x,", sky margins ",score.y)
+	return score
 
 func _capture(label: String, hour: float, cloud: float) -> Image:
 	_sky_material.set_shader_parameter(&"cycle_phase",hour)

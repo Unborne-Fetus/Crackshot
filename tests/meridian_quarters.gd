@@ -5,6 +5,7 @@ const Game := preload("res://main.tscn")
 const Stream := preload("res://scripts/playtest_stream.gd")
 const Base := preload("res://scripts/meridian_base.gd")
 const Q := preload("res://scripts/meridian_quarters.gd")
+const Bike := preload("res://scripts/motorcycle_presentation.gd")
 var failed := 0
 
 func _initialize() -> void:
@@ -27,6 +28,15 @@ func distinct_geometry(issued: Mesh,super_mesh: Mesh) -> bool:
 			return true
 	return false
 
+func bike_bounds(bike: Node3D,coordinate_space: Node3D) -> AABB:
+	var result := AABB()
+	var first := true
+	for part: MeshInstance3D in bike.find_children("*","MeshInstance3D",true,false):
+		var local_bounds := coordinate_space.global_transform.affine_inverse()*part.global_transform*part.get_aabb()
+		result = local_bounds if first else result.merge(local_bounds)
+		first = false
+	return result
+
 func _run() -> void:
 	var base:=Base.new()
 	base.position=Vector3(19,3,-17)
@@ -39,7 +49,7 @@ func _run() -> void:
 	check(base.find_children("*AtriumFittedSeating*","MeshInstance3D",false,false).is_empty(),
 		"remove repeated seating meshes")
 	check(rooms.has_node("CrewBunk") and rooms.has_node("Armory") and rooms.has_node("GearDisplay"),
-		"bed, armory and gear are distinct visible furnishing groups")
+		"charging pod, armory and gear are distinct visible furnishing groups")
 	var silhouette := rooms.get_node("FurnishingGeometry") as MeshInstance3D
 	check(silhouette.mesh.get_surface_count()<=8,"unchanging static furniture batches into eight or fewer draws")
 	check(rooms._slots.size()==10 and not is_instance_valid(rooms._bike),"new game has no displayed rewards")
@@ -51,7 +61,16 @@ func _run() -> void:
 		"lift approach is untouched")
 	check(ray(base,Vector3(Q.BED_X,10,Q.WALL_Z),Vector3(Q.BED_X,9.1,Q.WALL_Z)).get("collider")==rooms._rack and
 		ray(base,Vector3(Q.ARMORY_X,10,Q.ARMORY_Z-1.1),Vector3(Q.ARMORY_X,10,Q.ARMORY_Z+.5)).get("collider")==rooms._rack,
-		"bed and armory match their fitted physical footprint")
+		"charging pod and armory match their fitted physical footprint")
+	var pod := Vector3(Q.BED_X,Q.DECK_Y,Q.WALL_Z)
+	var canopy := ray(base,pod+Vector3(0,2.45,.90),pod+Vector3(0,1.70,.90))
+	check(canopy.get("collider")==rooms._rack and absf(base.to_local(canopy.position).y-(Q.DECK_Y+2.15))<.06,
+		"raised translucent canopy has a fitted physical roof")
+	check(ray(base,pod+Vector3(0,1.55,-2.0),pod+Vector3(0,1.55,.74)).is_empty(),
+		"foot opening and reclining camera remain clear inside the pod")
+	check(rooms.can_rest(base.to_global(pod+Vector3(0,0,-2.2)))
+		and not rooms.can_rest(base.to_global(pod+Vector3(0,0,2.0))),
+		"charging pod preserves the same reachable rest trigger, not through the head shell")
 	var armory := rooms.get_node("Armory") as Node3D
 	check(armory.position.z>19.3,"armory sits against the Atrium wall, not on the walking path")
 	for zone: String in ["Armory","GearDisplay","MotorcycleBerth"]:
@@ -85,7 +104,26 @@ func _run() -> void:
 		"a real parked bike appears if earned")
 	await physics_frame
 	await physics_frame
-	var proxy := bike.get_node_or_null("ParkedMotorcycleCollision")
+	var stock_display := Bike.new()
+	stock_display.parked_display = true
+	root.add_child(stock_display)
+	var stock_bounds := bike_bounds(stock_display,stock_display)
+	var showcase_bounds := bike_bounds(bike,bike)
+	check(showcase_bounds.size.is_equal_approx(stock_bounds.size*1.25),
+		"the reward exhibit is one quarter bigger in all three dimensions")
+	check(bike.scale.is_equal_approx(Vector3.ONE),
+		"display physics root is not scaled")
+	var on_berth := bike_bounds(bike,rooms._park)
+	check(on_berth.position.x>=-2.26 and on_berth.end.x<=2.26 and
+		on_berth.position.z>=-.82 and on_berth.end.z<=.82 and
+		absf(on_berth.position.y-.235)<.035,
+		"showpiece still fits between tie-downs and its tires meet the berth: %s"%on_berth)
+	stock_display.free()
+	var proxy := bike.get_node_or_null("ParkedMotorcycleCollision") as StaticBody3D
+	var front := proxy.get_child(0) as CollisionShape3D if is_instance_valid(proxy) else null
+	check(is_instance_valid(front) and front.position.is_equal_approx(Bike.FRONT_VISUAL_AXLE*1.25) and
+		(front.shape as BoxShape3D).size.is_equal_approx(Vector3(.38,.63,.58)*1.25),
+		"showcase front-wheel collider follows enlarged wheel without scaling physics nodes")
 	check(is_instance_valid(proxy) and ray(base,Vector3(Q.BIKE_X,9.8,Q.WALL_Z-1.4),Vector3(Q.BIKE_X,9.8,Q.WALL_Z+.4)).get("collider")==proxy,
 		"earned display has a physical silhouette rather than walking through the engine")
 	check(ray(base,Vector3(Q.BIKE_X,10.8,Q.WALL_Z-1.4),Vector3(Q.BIKE_X,10.8,Q.WALL_Z+.4)).is_empty(),
@@ -106,7 +144,7 @@ func _run() -> void:
 	base.free()
 	await _exercise_rest_timeline()
 	if failed==0:
-		print("CRACKSHOT MERIDIAN QUARTERS PASS: bed, safe lanes, wordless two-row Super armory, exact parked art and per-unlock gear displays")
+		print("CRACKSHOT MERIDIAN QUARTERS PASS: charging pod, safe lanes, wordless two-row Super armory, exact parked art and per-unlock gear displays")
 	quit(failed)
 
 func _exercise_rest_timeline() -> void:

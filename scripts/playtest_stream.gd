@@ -347,6 +347,105 @@ func _queued(all_scopes := false, chronological := true) -> Array[String]:
 			return a<b if ages[a]==ages[b] else ages[a]<ages[b])
 	return list
 
+# Read only owned, bounded snapshots from the current destination without
+# publishing anything or exposing the endpoint/pairing credential to the UI.
+func preview_queue() -> Array[String]:
+	if _spool_is_link():
+		return []
+	if enabled:
+		return _queued()
+	var local: Array[String] = []
+	for name in _queued(true):
+		if name.begins_with("chunk-local-"):
+			local.append(name)
+	return local
+
+func preview_clip_label(name: String, ordinal: int) -> String:
+	if not _preview_owned(name):
+		return "Queued clip %d" % ordinal
+	var stamp := FileAccess.get_modified_time(spool_directory.path_join(name))
+	var when := Time.get_datetime_string_from_unix_time(stamp,true) if stamp>0 else ""
+	return "Clip %d · %s UTC" % [ordinal,when] if not when.is_empty() else "Queued clip %d" % ordinal
+
+func _preview_owned(name: String) -> bool:
+	var scope := _scope if enabled else "local"
+	if not _owned(name) or not name.begins_with("chunk-"+scope+"-") or _spool_is_link():
+		return false
+	var dir := DirAccess.open(spool_directory)
+	return dir!=null and dir.file_exists(name) and not dir.is_link(name)
+
+func preview_report(name: String) -> Dictionary:
+	if not _preview_owned(name):
+		return {}
+	var file := FileAccess.open(spool_directory.path_join(name),FileAccess.READ)
+	if file==null or file.get_length()<=0 or file.get_length()>MAX_CHUNK_BYTES:
+		return {}
+	var parser := JSON.new()
+	if parser.parse(file.get_buffer(MAX_CHUNK_BYTES).get_string_from_utf8())!=OK:
+		return {}
+	var doc: Variant = parser.data
+	if not doc is Dictionary or doc.get("format","")!="crackshot-playtest-stream-v1" \
+			or doc.get("id","")!=name.trim_suffix(".json").get_slice("-",2):
+		return {}
+	var frames: Array[Dictionary] = []
+	var entries: Variant = doc.get("frames",[])
+	if entries is Array:
+		for frame: Variant in entries.slice(0,MAX_FRAMES):
+			if not frame is Dictionary or frame.get("mime")!="image/jpeg" or frame.get("encoding")!="base64" \
+				or not frame.get("data") is String or frame.data.length()>ceili(MAX_FRAME_BYTES*4.0/3.0):
+				continue
+			var pixels := Marshalls.base64_to_raw(frame.data)
+			if _preview_jpeg_size_ok(pixels):
+				frames.append({"pixels":pixels,"offset":str(frame.get("seconds_relative_to_end","?")).left(12)})
+	var notes: Array[String] = []
+	var descriptions: Variant = doc.get("important_notes",[])
+	if descriptions is Array:
+		for note: Variant in descriptions.slice(0,12):
+			if note is Dictionary and note.get("description") is String:
+				notes.append(note.description.left(420))
+	return {"frames":frames,"notes":notes,"duration":str(doc.get("duration_ms","?")).left(12)}
+
+static func _preview_jpeg_size_ok(bytes: PackedByteArray) -> bool:
+	if bytes.size()<11 or bytes.size()>MAX_FRAME_BYTES or bytes[0]!=0xff or bytes[1]!=0xd8:
+		return false
+	var pos := 2
+	while pos+8<bytes.size():
+		if bytes[pos]!=0xff:
+			return false
+		pos += 1
+		if bytes[pos]==0xff:
+			continue
+		var marker := bytes[pos]
+		pos += 1
+		var n := bytes[pos]*256+bytes[pos+1]
+		if n<2 or pos+n>bytes.size():
+			return false
+		if marker in [0xc0,0xc1,0xc2]:
+			if n<8:
+				return false
+			var h := bytes[pos+3]*256+bytes[pos+4]
+			var w := bytes[pos+5]*256+bytes[pos+6]
+			return w>0 and h>0 and w<=480 and h<=480
+		if marker in [0xda,0xd9]:
+			return false
+		pos += n
+	return false
+
+func can_retry_report(name: String) -> bool:
+	return enabled and not _endpoint.is_empty() and not _token.is_empty() and _preview_owned(name)
+
+func retry_report(name: String) -> String:
+	if not can_retry_report(name) or not is_instance_valid(_request):
+		return "This clip has no active, matching inbox pairing."
+	if not _queue_clear_plan.is_empty() or not _inflight_path.is_empty():
+		return "A queue operation is in progress. Try again when it finishes."
+	# Never override an inbox rate limit or temporary service response.
+	if _delivery_wait==DeliveryWait.SERVER_BUSY and _retry_after>Time.get_ticks_msec():
+		return "The inbox is in a retry cooldown. Try again after automatic retry resumes."
+	_upload(name)
+	return "Retry started. The local copy stays until the inbox confirms it." if not _inflight_path.is_empty() \
+		else "Retry could not start. The local copy was kept."
+
 # Take a fixed snapshot. Freeze only new upload scheduling while the menu
 # waits for confirmation; the existing request can finish normally, and its
 # local file is never an eligible deletion even if the request later fails.
@@ -521,7 +620,7 @@ func _process(_delta: float) -> void:
 			_upload(ready)
 
 func _upload(name: String) -> void:
-	if not _owned(name) or not name.begins_with("chunk-"+_scope+"-"):
+	if not enabled or _endpoint.is_empty() or not _preview_owned(name):
 		return
 	var path := spool_directory.path_join(name)
 	var file := FileAccess.open(path,FileAccess.READ)

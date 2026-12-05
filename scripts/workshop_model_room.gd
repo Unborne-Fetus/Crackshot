@@ -15,6 +15,14 @@ const ROW_SPACING := 4.8
 const CASE_REACH := 3.9
 const LOAD_RADIUS := 12.5
 const MAX_VISIBLE := 8
+const MAP_SAMPLES := 57
+const MODEL_SPAN := 2.94
+const MODEL_FLOOR := 1.071
+const MODEL_RISE := .43
+const MAP_ROUTE_STEP := 42.0
+const MAP_ROUTE_WIDTH := .013
+const MAP_ROUTE_CLEARANCE := .009
+const MAP_MAX_ROUTE_STEPS := 4600
 const CASE_COLORS := [Color("#63c0d6"),Color("#e8a378"),Color("#88deb3"),Color("#b5b1de"),Color("#e9c486")]
 var _factory: CanvasLayer
 var _distant: MeshLibrary
@@ -228,68 +236,119 @@ func _build_basin_table(steel: Material, shell: Material, brass: Material) -> vo
 	title.rotation.x = -.22
 	if not is_instance_valid(terrain_source):
 		return
-	# Sample the actual map heightfield once. This is a bounded, static mesh,
-	# not a tiny camera, nested viewport, or another streamed Basin.
-	const SAMPLES := 27
-	const MODEL_SPAN := 2.94
-	var half: float = terrain_source.HALF
+	# One bounded, indexed relief of the playable Basin, not a second
+	# scene, nested viewport, or streaming camera. Flooded samples show
+	# the visible waterline instead of painting the bottom of a lake blue.
 	var side_m: float = terrain_source.SIDE_METERS
 	var water: float = terrain_source.WATER_LEVEL
 	var elevations := PackedFloat32Array()
-	elevations.resize(SAMPLES*SAMPLES)
+	var colors := PackedColorArray()
+	elevations.resize(MAP_SAMPLES*MAP_SAMPLES)
+	colors.resize(elevations.size())
 	var low := INF
 	var high := -INF
-	for row in SAMPLES:
-		for col in SAMPLES:
-			var uv := Vector2(col,row)/float(SAMPLES-1)
-			var point := Vector2(lerpf(-half,half,uv.x),side_m*(1.0-uv.y))
-			var h: float = terrain_source._raw_height(point)
-			elevations[row*SAMPLES+col] = h
-			low = minf(low,h)
-			high = maxf(high,h)
+	for row in MAP_SAMPLES:
+		for col in MAP_SAMPLES:
+			var point := _map_world(Vector2(col,row)/float(MAP_SAMPLES-1),side_m)
+			var key: Vector2i = terrain_source._cell(point)
+			var h: float = terrain_source.height_at(point)
+			var index := row*MAP_SAMPLES+col
+			var depth: float = terrain_source._water_depth(point,key)
+			var flooded := h<water and depth>0.0
+			elevations[index] = water if flooded else h
+			var ink: Color = terrain_source._ground_color(point,h,key)
+			ink.a = 1.0
+			colors[index] = Color("#315c77").lerp(Color("#76b3bd"),1.0-smoothstep(0.0,8.0,water-h)) if flooded else ink.lerp(Color("#e7cb9e"),.23 + .25*smoothstep(40.,350.,h))
+			low = minf(low,elevations[index])
+			high = maxf(high,elevations[index])
 	var span := maxf(high-low,1.0)
-	var sample_colors := PackedColorArray()
-	sample_colors.resize(elevations.size())
-	for row in SAMPLES:
-		for col in SAMPLES:
-			var index := row*SAMPLES+col
-			var h := elevations[index]
-			var elevation := (h-low)/span
-			var ink := Color("#77736e").lerp(Color("#dfb384"),smoothstep(.25,.8,elevation))
-			var uv := Vector2(col,row)/float(SAMPLES-1)
-			var point := Vector2(lerpf(-half,half,uv.x),side_m*(1.0-uv.y))
-			if h<water and terrain_source._water_depth(point,terrain_source._cell(point))>0.0:
-				ink = Color("#38677e").lerp(Color("#629faa"),clampf((h-water+18.0)/18.0,0.,1.))
-			sample_colors[index] = ink
-	var material := _paint(Color.WHITE,.85)
+	var material := _paint(Color.WHITE,.83)
 	material.vertex_color_use_as_albedo = true
 	var surf := SurfaceTool.new()
 	surf.begin(Mesh.PRIMITIVE_TRIANGLES)
 	surf.set_material(material)
-	for row in range(SAMPLES-1):
-		for col in range(SAMPLES-1):
-			for corner: Vector2i in [Vector2i(0,0),Vector2i(1,0),Vector2i(1,1),Vector2i(0,0),Vector2i(1,1),Vector2i(0,1)]:
-				var i := col+corner.x
-				var j := row+corner.y
-				var index := j*SAMPLES+i
-				var elevation := (elevations[index]-low)/span
-				var uv := Vector2(i,j)/float(SAMPLES-1)
-				surf.set_color(sample_colors[index])
-				surf.add_vertex(Vector3((uv.x-.5)*MODEL_SPAN,1.071+elevation*.43,(uv.y-.5)*MODEL_SPAN))
+	for row in MAP_SAMPLES:
+		for col in MAP_SAMPLES:
+			var i := row*MAP_SAMPLES+col
+			var uv := Vector2(col,row)/float(MAP_SAMPLES-1)
+			surf.set_color(colors[i])
+			surf.add_vertex(Vector3((uv.x-.5)*MODEL_SPAN,MODEL_FLOOR+(elevations[i]-low)/span*MODEL_RISE,(uv.y-.5)*MODEL_SPAN))
+	for row in MAP_SAMPLES-1:
+		for col in MAP_SAMPLES-1:
+			var i := row*MAP_SAMPLES+col
+			for index: int in [i,i+1,i+MAP_SAMPLES+1,i,i+MAP_SAMPLES+1,i+MAP_SAMPLES]:
+				surf.add_index(index)
 	surf.generate_normals()
 	var relief := MeshInstance3D.new()
 	relief.name = "BasinRelief"
 	relief.mesh = surf.commit()
 	relief.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(relief)
+	_build_basin_routes(side_m,elevations,low,span)
 	var hub: Vector2 = terrain_source.HUB_MAP
 	var mark := _paint(Color("#ffbc65"),.47)
 	mark.emission_enabled = true
 	mark.emission = Color("#ffb052")
 	mark.emission_energy_multiplier = .8
-	var hub_uv := Vector2(hub.x/side_m+.5,1.0-hub.y/side_m)
-	var hub_y := _map_height_at(hub_uv,elevations,SAMPLES,low,span)
+	var hub_uv := _map_uv(hub,side_m)
+	var hub_y := _map_height_at(hub_uv,elevations,MAP_SAMPLES,low,span)
 	_box(Vector3((hub_uv.x-.5)*MODEL_SPAN,hub_y+.045,(hub_uv.y-.5)*MODEL_SPAN),Vector3(.044,.09,.044),mark,"MeridianMapPin")
+
+func _map_uv(point: Vector2,side_m: float) -> Vector2:
+	return Vector2(point.x/side_m+.5,1.0-point.y/side_m)
+
+func _map_world(uv: Vector2,side_m: float) -> Vector2:
+	return Vector2((uv.x-.5)*side_m,(1.0-uv.y)*side_m)
+
+func _map_route_vertex(uv: Vector2, elevations: PackedFloat32Array, low: float, span: float) -> Vector3:
+	var clamped := uv.clamp(Vector2.ZERO,Vector2.ONE)
+	return Vector3((clamped.x-.5)*MODEL_SPAN,_map_height_at(clamped,elevations,MAP_SAMPLES,low,span)+MAP_ROUTE_CLEARANCE,(clamped.y-.5)*MODEL_SPAN)
+
+func _build_basin_routes(side_m: float,elevations: PackedFloat32Array,low: float,span: float) -> void:
+	# Use the same authored/rounded courseways as the paved world. Width
+	# is exaggerated like a printed map so routes are readable at 1:3400.
+	var courseways: Dictionary = terrain_source._road_courseways
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var ink := _paint(Color("#e4bf83"),.74)
+	ink.emission_enabled = true
+	ink.emission = Color("#77542d")
+	ink.emission_energy_multiplier = .26
+	surface.set_material(ink)
+	var emitted := 0
+	var vertex_count := 0
+	for route: PackedVector2Array in courseways.values():
+		for i in range(1,route.size()):
+			var a := route[i-1]
+			var b := route[i]
+			if a.distance_squared_to(b)<.01:
+				continue
+			var across := _map_uv(b,side_m)-_map_uv(a,side_m)
+			across = across.normalized().orthogonal()*MAP_ROUTE_WIDTH*.5/MODEL_SPAN
+			var steps := ceili(a.distance_to(b)/MAP_ROUTE_STEP)
+			var budget := mini(steps,MAP_MAX_ROUTE_STEPS-emitted)
+			for n in budget+1:
+				var uv := _map_uv(a.lerp(b,float(n)/steps),side_m)
+				surface.set_normal(Vector3.UP)
+				surface.add_vertex(_map_route_vertex(uv+across,elevations,low,span))
+				surface.add_vertex(_map_route_vertex(uv-across,elevations,low,span))
+			for n in budget:
+				var l := vertex_count+n*2
+				for index: int in [l,l+2,l+3,l,l+3,l+1]:
+					surface.add_index(index)
+			emitted += budget
+			vertex_count += (budget+1)*2
+			if emitted>=MAP_MAX_ROUTE_STEPS:
+				break
+		if emitted>=MAP_MAX_ROUTE_STEPS:
+			break
+	if emitted==0:
+		return
+	var routes := MeshInstance3D.new()
+	routes.name = "BasinRouteInlay"
+	routes.mesh = surface.commit()
+	routes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(routes)
 
 func _map_height_at(uv: Vector2, heights: PackedFloat32Array, size: int, low: float, span: float) -> float:
 	var point := uv.clamp(Vector2.ZERO,Vector2.ONE)*float(size-1)
@@ -301,7 +360,7 @@ func _map_height_at(uv: Vector2, heights: PackedFloat32Array, size: int, low: fl
 	var c := heights[(z+1)*size+x+1]
 	var d := heights[(z+1)*size+x]
 	var h := a+(b-a)*tail.x+(c-b)*tail.y if tail.x>=tail.y else a+(c-d)*tail.x+(d-a)*tail.y
-	return 1.071+clampf((h-low)/span,0.,1.)*.43
+	return MODEL_FLOOR+clampf((h-low)/span,0.,1.)*MODEL_RISE
 
 func _display_batch(positions: Array,size: Vector3,material: Material,title: String,dimensions: Array[Vector3]=[]) -> void:
 	if positions.is_empty():

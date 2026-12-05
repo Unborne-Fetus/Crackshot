@@ -22,7 +22,9 @@ func _run() -> void:
 	var origin: Vector3 = game.player.global_position
 	var enemies := get_nodes_in_group(&"arena_enemy").size()
 	var wildlife := get_nodes_in_group(&"basin_fauna").size()
+	var build_start := Time.get_ticks_usec()
 	game._workshop_models_button.pressed.emit()
+	var build_ms := (Time.get_ticks_usec()-build_start)/1000.0
 	var room: Room = game._surface_workshop
 	assert(room != null and room.workshop_context()=="Surface Workshop / Models")
 	assert(game.playing and not game.menu.visible)
@@ -41,6 +43,50 @@ func _run() -> void:
 	var terrain := room.get_node("BasinRelief") as MeshInstance3D
 	assert(terrain!=null and terrain.mesh.get_aabb().size.y>.4)
 	assert(room.has_node("MeridianMapPin") and room.has_node("BasinMapTableBody"))
+	var world: Node3D = game.arena.open_world
+	var mesh := terrain.mesh as ArrayMesh
+	var data := mesh.surface_get_arrays(0)
+	var vertices: PackedVector3Array = data[Mesh.ARRAY_VERTEX]
+	var colors: PackedColorArray = data[Mesh.ARRAY_COLOR]
+	assert(vertices.size()==Room.MAP_SAMPLES*Room.MAP_SAMPLES)
+	assert(mesh.surface_get_array_index_len(0)==(Room.MAP_SAMPLES-1)*(Room.MAP_SAMPLES-1)*6)
+	assert(Vector3(data[Mesh.ARRAY_NORMAL][0]).dot(Vector3.UP)>.6,"relief faces a standing player's camera")
+	var water_ink := 0
+	var flooded_height := INF
+	for i in vertices.size():
+		var vertex := vertices[i]
+		var uv := Vector2(vertex.x,vertex.z)/Room.MODEL_SPAN+Vector2(.5,.5)
+		var point := room._map_world(uv,world.SIDE_METERS)
+		var flooded: bool = world.height_at(point)<world.WATER_LEVEL and world._water_depth(point,world._cell(point))>0.0
+		if flooded:
+			assert(colors[i].b>colors[i].r+.15,"actual flooded sites use recognizable water ink")
+			if not is_finite(flooded_height):
+				flooded_height = vertex.y
+			assert(is_equal_approx(vertex.y,flooded_height),"lake relief stays level at the real waterline")
+			water_ink += 1
+	assert(water_ink>50,"real Basin lakes are visible across the table")
+	var inlay := room.get_node("BasinRouteInlay") as MeshInstance3D
+	var inlay_mesh := inlay.mesh as ArrayMesh
+	var road_data := inlay_mesh.surface_get_arrays(0)
+	var road_vertices: PackedVector3Array = road_data[Mesh.ARRAY_VERTEX]
+	var road_indices: PackedInt32Array = road_data[Mesh.ARRAY_INDEX]
+	var expected_steps := 0
+	var first_start := Vector2.INF
+	for route: PackedVector2Array in world._road_courseways.values():
+		for i in range(1,route.size()):
+			var distance := route[i-1].distance_to(route[i])
+			if distance<.1:
+				continue
+			if not first_start.is_finite():
+				first_start = route[i-1]
+			expected_steps += ceili(distance/Room.MAP_ROUTE_STEP)
+	assert(expected_steps<Room.MAP_MAX_ROUTE_STEPS and road_indices.size()==expected_steps*6 and road_vertices.size()<=expected_steps*4,"every surveyed courseway fits in one bounded route mesh")
+	var start_uv := Vector2((road_vertices[0].x+road_vertices[1].x)*.5,(road_vertices[0].z+road_vertices[1].z)*.5)/Room.MODEL_SPAN+Vector2(.5,.5)
+	assert(start_uv.distance_to(room._map_uv(first_start,world.SIDE_METERS))<.0001,"route starts at the real game's survey coordinate")
+	assert((road_vertices[road_indices[1]]-road_vertices[0]).cross(road_vertices[road_indices[2]]-road_vertices[0]).y<0.0,
+		"the route triangles are clockwise from above and render on the relief")
+	print("WORKSHOP TERRAIN RELIEF: %d indexed terrain vertices / %d waterline samples / %d surveyed route segments, %.1f ms total gallery entry"%
+		[vertices.size(),water_ink,expected_steps,build_ms])
 	var table_hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(room.to_global(Vector3(0,2,0)),room.to_global(Vector3(0,.2,0)),1,[game.player.get_rid()]))
 	assert(not table_hit.is_empty() and table_hit.collider.name==&"BasinMapTableBody")
 	assert(game.capture_confirmed and game.player.active)

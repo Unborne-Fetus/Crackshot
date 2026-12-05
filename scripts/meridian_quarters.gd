@@ -13,6 +13,9 @@ const ARMORY_X := -10.2
 const ARMORY_Y := 9.65
 const ARMORY_Z := 19.43
 const BIKE_X := 8.2
+# Only the earned Atrium showpiece is oversized. Keep the ridden and
+# Workshop models on their authored scale and leave the berth footprint.
+const SHOWCASE_BIKE_SCALE := 1.25
 const LOCKER_X := 19.1
 const WALL_Z := 14.6
 const GEAR := [
@@ -24,10 +27,9 @@ var _frame: Material
 var _metal: Material
 var _rubber: Material
 var _glass: Material
-var _cloth: Material
-var _canvas: Material
+var _pod_glass: StandardMaterial3D
+var _charge_lens: StandardMaterial3D
 var _accent: Material
-var _inlays: Material
 var _rack: StaticBody3D
 var _park: Node3D
 var _bike: Node3D
@@ -44,10 +46,14 @@ func build(carbon: Material = null, cobalt: Material = null) -> void:
 	_metal = cobalt if cobalt!=null else _paint("#748583",.83,.34)
 	_rubber = carbon if carbon!=null else _paint("#131c22",.13,.76)
 	_glass = _paint("#162831",.46,.23)
-	_cloth = _paint("#7e8a7b",.06,.91)
-	_canvas = _paint("#46564d",.04,.92)
+	_pod_glass = _paint("#7dece695",.12,.20)
+	_pod_glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_pod_glass.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_charge_lens = _paint("#64e4db",.14,.25)
+	_charge_lens.emission_enabled = true
+	_charge_lens.emission = Color("#64d9d5")
+	_charge_lens.emission_energy_multiplier = .58
 	_accent = _paint("#b17742",.73,.38)
-	_inlays = _paint("#503226",.16,.42)
 	_rack = StaticBody3D.new()
 	_rack.name = "QuartersCollision"
 	_rack.collision_mask = 0
@@ -65,9 +71,13 @@ func sync_rewards(rewards: Dictionary) -> void:
 	if earned and not is_instance_valid(_bike):
 		var bike := Bike.new()
 		bike.parked_display = true
-		bike.position = Vector3(.0,.235,.0)
+		# Center the enlarged wheelbase on the existing berth. In the
+		# stand's sideways pose, original model -Z points toward -X.
+		var center_x := -(Bike.FRONT_VISUAL_AXLE.z+Bike.REAR_VISUAL_AXLE.z)*.5*SHOWCASE_BIKE_SCALE
+		bike.position = Vector3(center_x,.235,.0)
 		bike.rotation.y = PI*.5
 		_park.add_child(bike)
+		bike.get_node("Chassis").scale = Vector3.ONE*SHOWCASE_BIKE_SCALE
 		_bike = bike
 		_build_parked_collision(bike)
 	elif not earned and is_instance_valid(_bike):
@@ -83,18 +93,42 @@ func sync_rewards(rewards: Dictionary) -> void:
 func _build_bunk() -> void:
 	var p := Vector3(BED_X,DECK_Y,WALL_Z)
 	var bunk := _zone("CrewBunk",p)
-	_part(bunk,"Footing",Vector3(0,.19,0),Vector3(1.78,.32,2.81),_frame,.07)
-	_part(bunk,"Frame",Vector3(0,.39,0),Vector3(1.88,.21,2.93),_metal,.06)
-	_part(bunk,"Mattress",Vector3(0,.55,0),Vector3(1.73,.28,2.74),_cloth,.124)
-	_part(bunk,"Quilt",Vector3(0,.70,-.48),Vector3(1.69,.11,1.70),_canvas,.06)
-	for z in [-1.14,-.83,-.52,-.21,.10]:
-		_part(bunk,"QuiltSeam",Vector3(0,.756,z),Vector3(1.54,.010,.012),_cloth,.003)
-	_part(bunk,"Pillow",Vector3(0,.775,.91),Vector3(1.06,.19,.56),_cloth,.085)
-	_part(bunk,"Rail",Vector3(0,.72,1.49),Vector3(1.94,1.26,.15),_frame,.038)
-	_part(bunk,"Headrest",Vector3(0,.96,1.40),Vector3(1.73,.60,.14),_inlays,.036)
-	_solid(p+Vector3(0,.34,0),Vector3(1.89,.68,2.93))
-	_solid(p+Vector3(0,.77,1.49),Vector3(1.94,1.33,.16))
-	_label(bunk,"CREW   /   REST",Vector3(0,1.63,1.28),.006,WARM)
+	# The low open foot end is the original approach. The armored collar
+	# and smoked observation canopy surround only the head of the cradle.
+	_part(bunk,"PodFooting",Vector3(0,.19,0),Vector3(1.72,.32,2.81),_frame,.11)
+	_part(bunk,"PodHousing",Vector3(0,.40,0),Vector3(1.90,.46,2.93),_metal,.18)
+	_part(bunk,"RecliningCradle",Vector3(0,.63,-.13),Vector3(1.49,.22,2.45),_rubber,.094)
+	_part(bunk,"HeadCradle",Vector3(0,.73,.91),Vector3(1.08,.18,.49),_rubber,.081)
+	_part(bunk,"ChargeControl",Vector3(0,.54,-1.48),Vector3(.81,.135,.10),_glass,.030)
+	for i in 5:
+		_part(bunk,"ChargeIndicator",Vector3(-.248+float(i)*.124,.544,-1.535),
+			Vector3(.091,.027,.014),_charge_lens,.008)
+	for side: float in [-1.0,1.0]:
+		_part(bunk,"SideCharger",Vector3(side*.89,.71,-.29),Vector3(.17,.38,1.96),_frame,.075)
+		_part(bunk,"ChargeRail",Vector3(side*.92,.908,-.31),Vector3(.048,.031,1.79),_charge_lens,.012)
+		for z: float in [-.93,-.69,-.45,.95,1.19]:
+			_part(bunk,"HeatVent",Vector3(side*.951,.40,z),Vector3(.029,.15,.093),_glass,.014)
+		_solid(p+Vector3(side*.89,.71,-.29),Vector3(.17,.38,1.94))
+	const ARCS := 10
+	for i in ARCS:
+		var a := PI*float(i)/ARCS
+		var b := PI*float(i+1)/ARCS
+		var from := Vector2(cos(a)*.94,.67+sin(a)*1.46)
+		var to := Vector2(cos(b)*.94,.67+sin(b)*1.46)
+		var mid := (from+to)*.5
+		var width := from.distance_to(to)
+		var roll := atan2(to.y-from.y,to.x-from.x)
+		var pane := Vector3(mid.x,mid.y,.91)
+		_part(bunk,"CanopyGlass",pane,Vector3(width+.015,.042,1.25),_pod_glass,.010).rotation.z = roll
+		for z: float in [.245,1.57]:
+			var rim := Vector3(mid.x,mid.y,z)
+			_part(bunk,"ArmoredCanopyRib",rim,Vector3(width+.048,.105,.13),_metal,.029).rotation.z = roll
+		_solid(p+pane,Vector3(width+.008,.080,1.33),roll)
+	_part(bunk,"ReactorBackplate",Vector3(0,.93,1.57),Vector3(1.76,1.57,.15),_frame,.19)
+	_part(bunk,"CoreStatus",Vector3(0,1.04,1.478),Vector3(.56,.095,.045),_charge_lens,.012)
+	_solid(p+Vector3(0,.36,0),Vector3(1.89,.72,2.93))
+	_solid(p+Vector3(0,.93,1.57),Vector3(1.75,1.57,.15))
+	_label(bunk,"CHARGING POD",Vector3(0,2.28,.246),.0048,WARM)
 
 func can_rest(world_point: Vector3) -> bool:
 	var p := to_local(world_point)-Vector3(BED_X,DECK_Y,WALL_Z)
@@ -102,8 +136,8 @@ func can_rest(world_point: Vector3) -> bool:
 	return _built and absf(p.y)<.62 and absf(p.x)<2.10 and p.z>-2.64 and p.z<1.20
 
 func rest_camera_pose(phase: float) -> Transform3D:
-	# Same authored coordinates as the visible mattress and pillow. The
-	# seat gives the eye headroom while entering across the quilt.
+	# Same authored coordinates and travel arc as the old rest action.
+	# The open foot and vaulted canopy keep the camera path unobstructed.
 	var center := Vector3(BED_X,DECK_Y,WALL_Z)
 	var sit_eye := Vector3(0.0,1.66,.12)
 	var pillow_eye := Vector3(0.0,1.05,.91)
@@ -210,10 +244,11 @@ func _build_parked_collision(bike: Node3D) -> void:
 		[Vector3(0,.62,-.40),Vector3(.64,.69,1.84)],
 		[Vector3(0,1.08,-.92),Vector3(.84,.20,.34)]]:
 		var shape := BoxShape3D.new()
-		shape.size = spec[1]
+		# Bake dimensions into each shape instead of scaling a physics node.
+		shape.size = spec[1]*SHOWCASE_BIKE_SCALE
 		var collider := CollisionShape3D.new()
 		collider.shape = shape
-		collider.position = spec[0]
+		collider.position = spec[0]*SHOWCASE_BIKE_SCALE
 		body.add_child(collider)
 
 func _build_gear_wall() -> void:
@@ -287,12 +322,13 @@ func _batch_static_furniture() -> void:
 	add_child(batched)
 	_static.clear()
 
-func _solid(at: Vector3,size: Vector3) -> void:
+func _solid(at: Vector3,size: Vector3,roll := 0.0) -> void:
 	var volume := CollisionShape3D.new()
 	var block := BoxShape3D.new()
 	block.size = size
 	volume.shape = block
 	volume.position = at
+	volume.rotation.z = roll
 	_rack.add_child(volume)
 
 func _label(parent: Node3D,caption: String,at: Vector3,scale_px: float,tint: Color) -> Label3D:
