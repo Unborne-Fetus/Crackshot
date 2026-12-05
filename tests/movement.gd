@@ -83,7 +83,7 @@ func check() -> void:
 	Input.action_release("crouch")
 	Input.action_release("move_forward")
 
-	# Long flat track: keep accelerating past the old 0.77 s expiration.
+	# Long flat track: retain the entry burst but spend it even with both keys held.
 	p.reset_player(Vector3(35,0.1,30))
 	for i in 20:
 		await physics_frame
@@ -101,13 +101,20 @@ func check() -> void:
 	for i in 60:
 		await physics_frame
 	var later_speed: float = Vector2(p.velocity.x,p.velocity.z).length()
-	expect("held grounded slide reaches 45 mph then stays capped without a timer",
-		p.is_sliding and first_speed > entry_speed + 3.0
-		and absf(first_speed * (3600.0/1609.344)-45.0)<0.025 and absf(later_speed-first_speed)<0.025)
+	expect("a held flat slide spends its entry momentum rather than accelerating",
+		p.is_sliding and entry_speed > sprint_speed and first_speed < entry_speed - 2.0
+		and later_speed < first_speed - 2.0)
+	var restarted := false
+	for i in 150:
+		await physics_frame
+		if i >= 70:
+			restarted = restarted or p.is_sliding
+	expect("holding both inputs settles to crouch pace without relaunching",
+		not restarted and p.is_crouched and absf(Vector2(p.velocity.x,p.velocity.z).length() - PLAYER.CROUCH_SPEED) < .05)
 	Input.action_release("crouch")
 	await physics_frame
 	await physics_frame
-	expect("releasing crouch exits the sustained slide",not p.is_sliding)
+	expect("releasing crouch lets sprint resume normally",p.is_sprinting and not p.is_sliding)
 	Input.action_release("move_forward")
 	Input.action_release("sprint")
 

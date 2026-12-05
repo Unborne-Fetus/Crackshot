@@ -33,7 +33,7 @@ func _send_drag(id: int,at: Vector2,delta: Vector2) -> void:
 
 func _run() -> void:
 	root.size = Vector2i(1152,648)
-	for key: StringName in Mobile.DIRECTIONS + Mobile.SELECT + [&"fire",&"aim",&"jump",&"grenade",&"special",&"reload",&"sprint",&"melee",&"crouch",&"reward_cycle",&"reward_use"]:
+	for key: StringName in Mobile.DIRECTIONS + Mobile.SELECT + [&"fire",&"aim",&"jump",&"grenade",&"special",&"reload",&"sprint",&"melee",&"crouch",&"reward_cycle",&"reward_use",&"field_radio_next"]:
 		if not InputMap.has_action(key):
 			InputMap.add_action(key)
 	var deadzone := InputMap.action_get_deadzone(&"move_forward")
@@ -66,6 +66,15 @@ func _run() -> void:
 	check(Input.is_action_pressed(&"fire") and Input.is_action_pressed(&"move_forward"),
 		"fire and move remain held by separate real screen fingers")
 	check(not Input.emulate_mouse_from_touch,"gameplay taps do not emulate extra mouse shots")
+	var skip: Vector2 = pad._regions[&"field_radio_next"][0]
+	check(pad._hit(skip)!=&"field_radio_next","skip is absent with the radio off")
+	pad.set_radio_skip(true)
+	_send_touch(7,true,skip)
+	check(Input.is_action_pressed(&"field_radio_next") and Input.is_action_pressed(&"move_forward") and Input.is_action_pressed(&"fire"),
+		"real touch skip works without stealing held movement or triggering another fire event")
+	_send_touch(7,false,skip)
+	check(not Input.is_action_pressed(&"field_radio_next"),"touch releases the skip action")
+	pad.set_radio_skip(false)
 	_send_touch(2,false,look)
 	check(Input.is_action_pressed(&"fire"),"releasing look doesn't release the trigger")
 	_send_touch(3,false,trigger,true)

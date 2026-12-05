@@ -3,7 +3,15 @@ extends Node3D
 const Chamfer := preload("res://scripts/field_chamfer.gd")
 const FIBER_SHADER := preload("res://shaders/hub_polisher_bristles.gdshader")
 const FIBER_RINGS := [24,32,40,52,60,68,76,84]
+## Average bristle tip is here relative to housing. Small overlap gives
+## bristles compression rather than a hover gap against the real surface.
+const BRUSH_CONTACT := Vector3(0,-.091,-.075)
+var model_artist: RefCounted
 var _disc: Node3D
+var _wiper: Node3D
+var _right_glove: Node3D
+var _left_glove: Node3D
+var _sleeves: Array[Node3D] = []
 var _fibers: ShaderMaterial
 var _body_batches: Dictionary = {}
 var _head_batches: Dictionary = {}
@@ -87,6 +95,9 @@ func _ready() -> void:
 	_bake(_disc,"BrushCarrier",_head_batches)
 	_build_fibers()
 	_pose(0.0,0.0)
+	if model_artist!=null:
+		_build_hands()
+
 
 func _build_fibers() -> void:
 	var layer:=SurfaceTool.new()
@@ -134,3 +145,70 @@ func _pose(seconds: float,contact: float) -> void:
 	_disc.rotation.y=seconds*16.
 	_fibers.set_shader_parameter(&"polish_seconds",seconds)
 	_fibers.set_shader_parameter(&"contact",contact)
+
+func _build_hands() -> void:
+	_right_glove = model_artist.build_field_glove(self,"PolisherRightGlove",false,false).node
+	_right_glove.position = Vector3(.008,.073,.094)
+	_right_glove.rotation = Vector3(-.11,0,-.20)
+	_right_glove.show()
+	_wiper = Node3D.new()
+	_wiper.name = "ClothContact"
+	add_child(_wiper)
+	var yellow:=_paint(Color("#f1c442"),.95,.02)
+	var hem:=_paint(Color("#bd8323"),.96,0)
+	var buff:=_paint(Color("#ffe076"),.85,0)
+	var cloth_batches: Dictionary = {}
+	_box(cloth_batches,Vector3(.201,.019,.168),.009,yellow,Vector3(0,.015,.0))
+	_box(cloth_batches,Vector3(.209,.014,.018),.006,hem,Vector3(-.004,.012,.081),Vector3(0,.07,0))
+	_box(cloth_batches,Vector3(.206,.013,.023),.006,buff,Vector3(.003,.018,-.078),Vector3(0,-.10,0))
+	for i in 5:
+		var s:=float(i)-2.0
+		_box(cloth_batches,Vector3(.026,.020,.112+cos(s)*.033),.009,buff if i%2==0 else yellow,
+			Vector3(s*.038,.022,.011*sin(s)),Vector3(.055*s,.083*s,0))
+	_bake(_wiper,"YellowMicrofiberCloth",cloth_batches)
+	_left_glove = model_artist.build_field_glove(_wiper,"ClothLeftGlove",true,true).node
+	_left_glove.position=Vector3(.005,.069,.033)
+	_left_glove.rotation=Vector3(-.10,-.19,.27)
+	_left_glove.show()
+	for i in 4:
+		_sleeves.append(model_artist.build_suit_link(self,"PolisherSleeve%d"%i,i%2==1,false))
+
+func _basis_on_surface(normal: Vector3, camera_forward: Vector3) -> Basis:
+	var back := -camera_forward.slide(normal)
+	if back.length_squared()<.0005:
+		back = global_basis.z.slide(normal)
+	if back.length_squared()<.0005:
+		back = Vector3.BACK.slide(normal)
+	back = back.normalized()
+	return Basis(normal.cross(back).normalized(),normal,back)
+
+func animate_contact(seconds: float,brush: Vector3,brush_up: Vector3,cloth: Vector3,cloth_up: Vector3,
+		camera: Camera3D,shoulder_left: Vector3,shoulder_right: Vector3) -> void:
+	var facing := -camera.global_basis.z
+	var tool_axes := _basis_on_surface(brush_up,facing)
+	global_transform = Transform3D(tool_axes,brush-tool_axes*BRUSH_CONTACT)
+	var wipe_axes := _basis_on_surface(cloth_up,facing) * Basis(Vector3.UP,.12+sin(seconds*9.)*.24)
+	_wiper.global_transform = Transform3D(wipe_axes,cloth+cloth_up*.001)
+	_disc.rotation.y=seconds*16.0
+	_fibers.set_shader_parameter(&"polish_seconds",seconds)
+	_fibers.set_shader_parameter(&"contact",1.0)
+	_fit_sleeve(0,shoulder_left,_left_glove.to_global(Vector3(0,-.016,.075)),camera.global_basis.x*-.067)
+	_fit_sleeve(2,shoulder_right,_right_glove.to_global(Vector3(0,-.016,.075)),camera.global_basis.x*.069)
+
+func _fit_sleeve(side: int,base: Vector3,wrist: Vector3,flare: Vector3) -> void:
+	var elbow:=base.lerp(wrist,.51)+Vector3.DOWN*.075+flare
+	_fit_link(_sleeves[side],base,elbow)
+	_fit_link(_sleeves[side+1],elbow,wrist)
+
+func _fit_link(link: Node3D,start: Vector3,stop: Vector3) -> void:
+	var v := stop-start
+	if v.length_squared()<.00001:
+		link.hide()
+		return
+	var up := v.normalized()
+	var back := Vector3.BACK.slide(up)
+	if back.length_squared()<.01:
+		back=Vector3.RIGHT.slide(up)
+	back=back.normalized()
+	link.global_transform=Transform3D(Basis(up.cross(back),up,back).scaled_local(Vector3(1,v.length(),1)),(start+stop)*.5)
+	link.show()

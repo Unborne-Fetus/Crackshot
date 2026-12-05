@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 137 (v0.137.0)
+
+- The offline radio is louder and more distinctly filtered. Press J or tap Skip to change tracks. Ambient wind and water fade out while the station plays; other sounds remain.
+- Sliding on flat ground spends momentum and ends even if you keep moving forward. True downhill slides still reach 45 mph.
+- The hub polisher now needs real, reachable surface contact. The right hand runs the brush, the left holds a yellow cleaning cloth, and you can move into position before working the finish.
+
 ## Field Test 136 (v0.136.0)
 
 - The Basin now has 20 species, with 17 new silhouettes, habitat distributions, and seven new gait profiles. The live wildlife limit is unchanged. All 20 species have named stands in Models; the workshop now contains 63 entries.

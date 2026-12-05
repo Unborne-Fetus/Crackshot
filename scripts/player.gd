@@ -36,6 +36,7 @@ const SWIM_MAX_RISE := 5.7
 const SLIDE_MIN_SPEED := 8.8
 const SLIDE_ENTRY_SPEED := SPRINT_SPEED + 1.5
 const SLIDE_ACCELERATION := 5.2
+const SLIDE_FLAT_BRAKE := 3.4 # Directional input steers; only a slope can sustain a slide.
 const SLIDE_COAST_BRAKE := 12.0
 const SLIDE_STOP_SPEED := 3.0
 const SLIDE_GRADE_DEADZONE := 0.055 # Ignore minor floor seams and travel across the contour.
@@ -649,17 +650,21 @@ func _physics_process(delta: float) -> void:
 			# A sideways slide can turn uphill even on the same contact.
 			is_sliding = false
 			horizontal = direction * minf(CROUCH_SPEED,horizontal.length())
-		elif driving or grade < -SLIDE_GRADE_DEADZONE:
-			# Active flat slides and downhill momentum retain the 45 mph cap.
+		elif grade < -SLIDE_GRADE_DEADZONE:
+			# Keep downhill propulsion and its existing 45 mph cap.
 			var acceleration := SLIDE_ACCELERATION * (SLIDE_OVERDRIVE_MULTIPLIER if commander_perks.has(&"overdrive") else 1.0)
 			horizontal = direction * minf(SLIDE_SPEED_LIMIT,horizontal.length() + acceleration * delta)
 		else:
-			# Holding only crouch on level ground can't create momentum.
-			# Stay crouched after coasting to a stop; a fresh press is required.
-			horizontal = direction * maxf(0.0,horizontal.length() - SLIDE_COAST_BRAKE * delta)
-			if horizontal.length() <= SLIDE_STOP_SPEED:
+			# On level ground steering cannot keep feeding sprint momentum.
+			# Blend straight into ordinary crouch pace without a new slide edge.
+			var brake := SLIDE_FLAT_BRAKE if driving else SLIDE_COAST_BRAKE
+			var slide_speed := maxf(0.0,minf(horizontal.length(),SLIDE_SPEED_LIMIT)-brake*delta)
+			var end_speed := CROUCH_SPEED if driving else SLIDE_STOP_SPEED
+			horizontal = direction * slide_speed
+			if slide_speed <= end_speed:
 				is_sliding = false
-				horizontal = Vector3.ZERO
+				if not driving:
+					horizontal = Vector3.ZERO
 	elif was_grounded:
 		var target_speed := CROUCH_SPEED if is_crouched else (SPRINT_SPEED if is_sprinting else WALK_SPEED)
 		if commander_perks.has(&"trailblazer") and is_sprinting:

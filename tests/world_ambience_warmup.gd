@@ -59,21 +59,31 @@ func _run() -> void:
 		bed._process(DELTA)
 	check(bed._audible_scene==basin and bed._clips[basin].data==Ambience.render_bed(basin).data,
 		"the third zone gets the same loop with no blocking cold generation")
-	bed.set_scene(basin,true,true)
-	for frame in 34:
+	for pair: Array in [[basin,Ambience.Zone.BASIN_RADIO],[deck,Ambience.Zone.DECK_RADIO],[interior,Ambience.Zone.INTERIOR_RADIO]]:
+		var normal: int = pair[0]
+		var quiet: int = pair[1]
+		bed.set_scene(normal,true,false)
+		for frame in 40:
+			bed._process(DELTA)
+		var weather_lane: Dictionary = bed._lanes[0] if bed._lanes[0].scene==normal else bed._lanes[1]
+		var before_fade: float = weather_lane.gain
+		bed.set_scene(normal,true,true)
 		bed._process(DELTA)
-	var dry := Ambience.Zone.BASIN_DRY
-	var dry_clip: AudioStreamWAV = bed._clips.get(dry)
-	check(bed._audible_scene==dry and dry_clip!=null and dry_clip.data!=bed._clips[basin].data,
-		"radio crossfades to the wind-only Basin bed rather than stopping ambience")
-	check(dry_clip!=null and dry_clip.data==Ambience.render_bed(dry).data and dry_clip.data.count(0)<dry_clip.data.size()-100,
-		"the no-surf mix has stable, non-silent wind and resonance")
-	bed.set_scene(basin,true,false)
-	check(bed._audible_scene==basin,"stopping the radio restores the original Basin bed")
-	bed.set_scene(deck,true,true)
-	check(bed._audible_scene==deck,"radio leaves Meridian's engine/deck ambience alone")
-	bed.set_scene(deck,false)
-	for frame in 33:
+		check(weather_lane.gain<before_fade,"weather begins fading before a cold radio bed is fully baked")
+		for frame in 38:
+			bed._process(DELTA)
+		var quiet_clip: AudioStreamWAV = bed._clips.get(quiet)
+		check(bed._audible_scene==quiet and quiet_clip!=null and quiet_clip.data!=bed._clips[normal].data,
+			"radio selects the no-wind/water bed for zone "+str(normal))
+		check(quiet_clip!=null and quiet_clip.data==Ambience.render_bed(quiet).data and quiet_clip.data.count(0)<quiet_clip.data.size()-100,
+			"radio keeps the deterministic room fan, engine or cavity tone for zone "+str(normal))
+		for lane: Dictionary in bed._lanes:
+			if lane.scene==normal:
+				check(not lane.voice.playing and is_zero_approx(float(lane.gain)),"full weather bed fades out, not just down")
+		bed.set_scene(normal,true,false)
+		check(bed._audible_scene==normal,"stopping the radio immediately begins restoration using the cached bed")
+	bed.set_scene(interior,false)
+	for frame in 38:
 		bed._process(DELTA)
 	check(not bed.is_processing() and bed._bakes.is_empty(),"idle paused playback stops processing after its preparations finish")
 	if failures==0:

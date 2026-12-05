@@ -48,6 +48,7 @@ var _input_epoch := 0
 var _draw_slot := -1
 var _riding := false
 var _has_kit := false
+var _radio_skip := false
 var _gear_drag: Callable
 var _optics: Callable
 var _optics_zoom: Callable
@@ -119,6 +120,11 @@ func set_mode(gameplay: bool,map: bool) -> void:
 		_surface.visible = gameplay or map
 		_surface.queue_redraw()
 
+func set_radio_skip(allowed: bool) -> void:
+	if _radio_skip != allowed:
+		_radio_skip = allowed
+		_surface.queue_redraw()
+
 func _exit_tree() -> void:
 	release_all()
 	_restore_deadzones()
@@ -150,6 +156,7 @@ func _layout() -> void:
 	_region(&"atlas","MAP",Vector2(far-u*1.34,inset+u*.38),u*.36)
 	if _optics.is_valid():
 		_region(&"binoculars","OPTICS",Vector2(far-u*2.27,inset+u*.38),u*.37)
+	_region(&"field_radio_next","SKIP",Vector2(far-u*3.20,inset+u*.38),u*.37)
 	_region(&"close_map","CLOSE",Vector2(far-u*.61,inset+u*.47),u*.45)
 	_region(&"sprint","RUN",Vector2(inset+u*.51,base-u*2.75),r)
 	_region(&"dash","DASH",Vector2(inset+u*1.51,base-u*2.75),r)
@@ -187,6 +194,8 @@ func _hit(at: Vector2) -> StringName:
 func _region_allowed(key: StringName) -> bool:
 	if key==&"close_map":
 		return false
+	if key==&"field_radio_next":
+		return _radio_skip and not _riding
 	if key==&"reward_cycle":
 		return _has_kit and not _riding
 	if key==&"cycle_zoom":

@@ -113,6 +113,14 @@ func _run() -> void:
 	event.pressed = true
 	game._input(event)
 	var before_cleaning: float = game._surface_age.hub_visual_factor()
+	game.player._pitch = 0.0
+	game.player._head.rotation.x = 0.0
+	game.player._render_view()
+	game._tick_hub_polisher(.25,true)
+	assert(game._surface_age.hub_visual_factor()==before_cleaning and not game.arsenal.input_suspended)
+	game.player._apply_look_angles(Vector2(0,deg_to_rad(71.0)))
+	game.player._render_view()
+	assert(game._polisher_contacts(0).size()==2,"reachable deck supports both contacts")
 	game._tick_hub_polisher(.25,true)
 	var first_pass: float = game._surface_age.hub_visual_factor()
 	game._tick_hub_polisher(.25,true)
@@ -146,6 +154,33 @@ func _run() -> void:
 	assert(game._surface_age.checkpoint()==checkpoint.surface_age_seconds)
 	assert(game._surface_age.hub_checkpoint()==0)
 	assert(Save.read(SavePath).position==checkpoint.position)
+	# Test the exact reported ramp, grounded hit normal, and real tool tip.
+	game._start(false)
+	game.player.relocate_player(Vector3(.16,94.05,-5311.84))
+	game.player.rotation.y=deg_to_rad(171.5)
+	game.player._pitch=deg_to_rad(-75.0)
+	game.player._head.rotation.x=game.player._pitch
+	for i in range(12):
+		await physics_frame
+	game._sync_zone()
+	game.capture_confirmed=true
+	game.player._render_view()
+	assert(game.player.is_on_floor())
+	var contacts: Array[Dictionary] = game._polisher_contacts(0.0)
+	assert(contacts.size()==2 and contacts[0].normal.z<-.20 and contacts[1].normal.z<-.20)
+	game._input(event)
+	game._tick_hub_polisher(.25,true)
+	var polisher:Node3D=game._polisher
+	assert(polisher.visible and polisher.to_global(game.HUB_POLISHER.BRUSH_CONTACT).distance_to(contacts[0].position)<.003)
+	assert((polisher.get_node("ClothContact") as Node3D).global_position.distance_to(contacts[1].position)<.003)
+	assert(polisher.get_node("PolisherRightGlove").is_visible_in_tree())
+	assert(polisher.get_node("ClothContact/ClothLeftGlove").is_visible_in_tree())
+	game.player._apply_look_angles(Vector2(0,deg_to_rad(-75.0)))
+	game.player._render_view()
+	game._tick_hub_polisher(.25,true)
+	assert(not polisher.visible and game._polish_elapsed==0.0 and not game.arsenal.input_suspended)
+	game.player.relocate_player(Vector3(.16,97.05,-5311.84))
+	assert(game._polisher_contacts(0).is_empty(),"an airborne camera cannot start a cleaning pass")
 	game.free()
 	assert(Save.clear([SavePath,SavePath+".rewards"]))
 	print("CRACKSHOT WORLD SURFACE WEAR PASS: clipped active clock, glossy steel, stock-kit hold/release, and hub-only restoration across reload")

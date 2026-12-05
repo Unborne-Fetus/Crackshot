@@ -31,6 +31,7 @@ const HUB_POLISHER = preload("res://scripts/hub_polisher.gd")
 const SURFACES = preload("res://scripts/surface_catalog.gd")
 const SURFACE_WORKSHOP = preload("res://scripts/surface_workshop.gd")
 const POLISH_DWELL := 1.65
+const POLISH_REACH := 1.89
 const PLAYTEST_REPORT = preload("res://scripts/playtest_report.gd")
 const PLAYTEST_STREAM = preload("res://scripts/playtest_stream.gd")
 const PLAYTEST_PAIRING = preload("res://scripts/playtest_pairing_store.gd")
@@ -48,6 +49,7 @@ var _polisher: Node3D
 var _polish_held := false
 var _polish_elapsed := 0.0
 var _polish_complete_until := 0
+var _polish_contact_ready := false
 var _surface_workshop: Node3D
 var _workshop_button: Button
 var _workshop_models_button: Button
@@ -610,6 +612,7 @@ func _install_controls() -> void:
 	_physical(&"reward_cycle",KEY_B)
 	_physical(&"reward_use",KEY_V)
 	_physical(&"field_utility", KEY_E)
+	_physical(&"field_radio_next", KEY_J)
 	_physical(&"weapon_1", KEY_1)
 	_physical(&"weapon_2", KEY_2)
 	_physical(&"weapon_3", KEY_3)
@@ -721,6 +724,10 @@ func _input(event: InputEvent) -> void:
 				KEY_ESCAPE: _close_utility(false)
 		get_viewport().set_input_as_handled()
 		return
+	if event.is_action_pressed(&"field_radio_next") and not event.is_echo() and _can_skip_field_radio():
+		_utility_radio.skip_track()
+		get_viewport().set_input_as_handled()
+		return
 	if event.is_action(&"reward_cycle"):
 		if event.is_action_pressed(&"reward_cycle") and not event.is_echo():
 			_begin_gear_press()
@@ -792,8 +799,6 @@ func _input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed(&"reward_use") and not event.is_echo() and not wheel_open and not atlas.visible:
 		if reward_mode==&"" and not player.motorcycle_active:
-			if _can_polish_hub():
-				_utility_radio.stop_station()
 			_polish_held = true
 			get_viewport().set_input_as_handled()
 			return
@@ -949,6 +954,11 @@ func _can_use_utility() -> bool:
 	return _can_use_gear_wheel() and not gear_wheel.visible and not atlas.travel_loading \
 		and player.active and not player.motorcycle_active and not is_instance_valid(_surface_workshop)
 
+func _can_skip_field_radio() -> bool:
+	return _utility_selected==Utility.RADIO and _can_use_utility() and not utility_wheel.visible \
+		and _bunk_rest_elapsed<0.0 and not (_playtest_marker_editor and _playtest_marker_editor.visible) \
+		and _utility_radio.can_skip()
+
 func _begin_utility_press(now_ms: int = -1) -> void:
 	if _utility_down_at<0 and not utility_wheel.visible and _can_use_utility():
 		_utility_down_at = Time.get_ticks_msec() if now_ms<0 else now_ms
@@ -1025,6 +1035,8 @@ func _update_utility_label() -> void:
 	if is_instance_valid(radio_status_label):
 		radio_status_label.text = _utility_radio.status_text()
 		radio_status_label.visible = _utility_selected==Utility.RADIO and not radio_status_label.text.is_empty()
+		if radio_status_label.visible and not touch_mode and _utility_radio.can_skip():
+			radio_status_label.text = "J SKIP  •  "+radio_status_label.text
 
 func _stop_utility() -> void:
 	_close_utility(false)
@@ -1253,9 +1265,10 @@ func _process(delta: float) -> void:
 			bed = WORLD_AMBIENCE.Zone.DECK
 		elif current_range in [ARENA.RangeId.EXTERIOR,ARENA.RangeId.WORLD,ARENA.RangeId.RACETRACK]:
 			bed = WORLD_AMBIENCE.Zone.BASIN
-		ambience.set_scene(bed,playing and capture_confirmed and not dead,_utility_radio.is_audible())
+		ambience.set_scene(bed,playing and capture_confirmed and not dead,_utility_radio.suppresses_ambient_weather())
 	if is_instance_valid(touch_controls):
 		touch_controls.set_mode(playing and capture_confirmed and not dead and not wheel_open,atlas.visible)
+		touch_controls.set_radio_skip(_can_skip_field_radio())
 	_update_wheel_hold()
 	_update_gear_hold()
 	_update_utility_hold()
@@ -1381,19 +1394,68 @@ func _can_polish_hub() -> bool:
 	var expected_floor := 9.0 * (1.0-clampf((local.z-20.0)/34.0,0.0,1.0))
 	return absf(local.y-expected_floor)<.73
 
+func _polish_raycast(from: Vector3, to: Vector3, deck: StaticBody3D) -> Dictionary:
+	var ray := PhysicsRayQueryParameters3D.create(from,to,1,[player.get_rid()])
+	var hit: Dictionary = player.get_world_3d().direct_space_state.intersect_ray(ray)
+	if hit.is_empty() or hit.collider!=deck or (hit.normal as Vector3).y<.74:
+		return {}
+	return hit
+
+func _polisher_contacts(seconds: float) -> Array[Dictionary]:
+	if not _can_polish_hub():
+		return []
+	var cam: Camera3D = player.camera
+	var eye := cam.global_position
+	var forward := -cam.global_basis.z
+	if forward.y>-.53:
+		return []
+	var deck: StaticBody3D = arena.open_world.base._body
+	var center := _polish_raycast(eye,eye+forward*POLISH_REACH,deck)
+	if center.is_empty():
+		return []
+	var position: Vector3 = center.position
+	var normal: Vector3 = center.normal
+	var side := cam.global_basis.x.slide(normal).normalized()
+	var arc := sin(seconds*11.0)*.066
+	var brush := position+side*(.175+arc)
+	var cloth := position-side*(.185+arc*.83)
+	# Read both contacts off actual collision. If a sweep runs beyond the
+	# edge or crosses another prop, a floating brush is never presented.
+	var a := _polish_raycast(eye,brush-normal*.07,deck)
+	var b := _polish_raycast(eye,cloth-normal*.07,deck)
+	if a.is_empty() or b.is_empty() or eye.distance_to(a.position)>POLISH_REACH or eye.distance_to(b.position)>POLISH_REACH:
+		return []
+	return [a,b]
+
 func _tick_hub_polisher(delta: float, controls_active: bool) -> void:
 	if not controls_active or not player.active:
 		_polish_held = false
-	if not _polish_held or not _can_polish_hub():
+	if not _polish_held:
 		_end_hub_polish()
+		return
+	var contacts := _polisher_contacts(_polish_elapsed)
+	_polish_contact_ready = not contacts.is_empty()
+	if not _polish_contact_ready:
+		_end_hub_polish(false)
 		return
 	if not is_instance_valid(_polisher):
 		_polisher = HUB_POLISHER.new()
+		_polisher.model_artist = arsenal._model_artist
 		player.camera.add_child(_polisher)
+	if _polish_elapsed<=0.0:
+		_utility_radio.stop_station()
 	_polisher.show()
 	arsenal.hub_polisher_active = true
 	_polish_elapsed += minf(delta,.25)
-	_polisher.call(&"animate",_polish_elapsed)
+	var left: Vector3 = player.first_person_shoulder(-1.0)
+	var right: Vector3 = player.first_person_shoulder(1.0)
+	var cam: Camera3D = player.camera
+	if not left.is_finite():
+		left = player.global_position+Vector3.UP*.99-cam.global_basis.x*.28
+	if not right.is_finite():
+		right = player.global_position+Vector3.UP*.99+cam.global_basis.x*.28
+	_polisher.animate_contact(_polish_elapsed,contacts[0].position,contacts[0].normal,
+		contacts[1].position,contacts[1].normal,cam,left,right)
 	_surface_age.preview_hub_polish(clampf(_polish_elapsed/POLISH_DWELL,0.0,1.0))
 	if _polish_elapsed < POLISH_DWELL:
 		return
@@ -1402,9 +1464,11 @@ func _tick_hub_polisher(delta: float, controls_active: bool) -> void:
 	_polish_complete_until = Time.get_ticks_msec()+2400
 	_save_campaign(false)
 
-func _end_hub_polish() -> void:
+func _end_hub_polish(release_input: bool = true) -> void:
 	_surface_age.preview_hub_polish(0.0)
-	_polish_held = false
+	if release_input:
+		_polish_held = false
+	_polish_contact_ready = false
 	_polish_elapsed = 0.0
 	if is_instance_valid(_polisher):
 		_polisher.hide()
@@ -1571,8 +1635,10 @@ func _update_atlas() -> void:
 			hint = "HUB FINISH RESTORED"
 		elif _polish_elapsed>0.0:
 			hint = "POLISHING MERIDIAN  %d%%" % mini(99,roundi(100.0*_polish_elapsed/POLISH_DWELL))
+		elif _polish_held and not _polish_contact_ready:
+			hint = "MOVE CLOSE AND LOOK DOWN AT THE HUB FLOOR"
 		elif _can_polish_hub():
-			hint = "HOLD GEAR TO POLISH HUB" if touch_mode else "HOLD V TO POLISH HUB"
+			hint = "LOOK DOWN AND HOLD GEAR TO POLISH" if touch_mode else "LOOK DOWN AND HOLD V TO POLISH"
 	if show_pin:
 		var forward: Vector3 = -player.camera.global_basis.z
 		# A rider can look away from the road. Turn advice follows the

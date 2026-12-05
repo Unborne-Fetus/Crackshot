@@ -1,10 +1,11 @@
 extends Node
 ## Subtle original environmental beds, with two persistent voices for
 ## movement between spaces. Do not start any stream until play is armed.
-enum Zone { INTERIOR, DECK, BASIN, BASIN_DRY }
+enum Zone { INTERIOR, DECK, BASIN, INTERIOR_RADIO, DECK_RADIO, BASIN_RADIO }
+const RADIO_VARIANT := [Zone.INTERIOR_RADIO,Zone.DECK_RADIO,Zone.BASIN_RADIO]
 const RATE := 12000
 const LEG := 4.0
-const MIX := [-22.0,-21.0,-22.0,-22.0]
+const MIX := [-22.0,-21.0,-22.0,-22.0,-21.0,-22.0]
 const BAKE_SAMPLES_PER_FRAME := 4096
 var _lanes: Array[Dictionary] = []
 var _clips: Dictionary = {}
@@ -23,10 +24,10 @@ func _ready() -> void:
 	# playing it or generating an entire loop on a single frame.
 	_queue_bed(Zone.DECK)
 
-func set_scene(scene: int, wanted: bool, suppress_waves := false) -> void:
+func set_scene(scene: int, wanted: bool, suppress_weather := false) -> void:
 	scene = clampi(scene,Zone.INTERIOR,Zone.BASIN)
-	if scene==Zone.BASIN and suppress_waves:
-		scene = Zone.BASIN_DRY
+	if suppress_weather:
+		scene = RADIO_VARIANT[scene]
 	if _scene==scene and _wanted==wanted:
 		return
 	_scene = scene
@@ -34,10 +35,10 @@ func set_scene(scene: int, wanted: bool, suppress_waves := false) -> void:
 	set_process(true)
 	if not wanted:
 		return
-	if scene in [Zone.BASIN,Zone.BASIN_DRY]:
-		# Warm the alternate bed in slices. Switching the radio keeps
-		# wind and distant resonance; only the rhythmic surf is dropped.
-		_queue_bed(Zone.BASIN_DRY if scene==Zone.BASIN else Zone.BASIN)
+	if scene>=Zone.INTERIOR_RADIO:
+		# Warm the environmental bed in slices before the player turns the
+		# station off again. Only fan/engine/cavity remain in the clean bed.
+		_queue_bed(scene-Zone.INTERIOR_RADIO)
 	for lane: Dictionary in _lanes:
 		if int(lane.scene)==scene:
 			_start(lane,scene)
@@ -87,7 +88,10 @@ func _process(delta: float) -> void:
 	for lane: Dictionary in _lanes:
 		var scene: int = lane.scene
 		var voice: AudioStreamPlayer = lane.voice
-		var target := 1.0 if _wanted and scene>=0 and scene==_audible_scene else 0.0
+		# Start fading weather even if the newly requested quiet clip is
+		# still being baked; a cold zone may take several render slices.
+		var fading_weather := _scene>=Zone.INTERIOR_RADIO and scene<Zone.INTERIOR_RADIO
+		var target := 1.0 if _wanted and scene>=0 and scene==_audible_scene and not fading_weather else 0.0
 		lane.gain = move_toward(float(lane.gain),target,delta*(1.7 if target>0.5 else 2.4))
 		if scene>=0:
 			var gain: float = lane.gain
@@ -104,6 +108,8 @@ class BedBake extends RefCounted:
 	const COUNT := int(LEG*RATE)
 	const OVERLAP := 1680
 	var scene: int
+	var base_scene: int
+	var quiet: bool
 	var random := RandomNumberGenerator.new()
 	var dry := PackedFloat32Array()
 	var data := PackedByteArray()
@@ -115,7 +121,9 @@ class BedBake extends RefCounted:
 
 	func _init(zone: int) -> void:
 		scene = zone
-		random.seed = 883+(Zone.BASIN if scene==Zone.BASIN_DRY else scene)*1069
+		quiet = scene>=Zone.INTERIOR_RADIO
+		base_scene = scene-Zone.INTERIOR_RADIO if quiet else scene
+		random.seed = 883+base_scene*1069
 		dry.resize(COUNT+OVERLAP)
 		data.resize(COUNT*2)
 
@@ -129,18 +137,18 @@ class BedBake extends RefCounted:
 			hiss = lerpf(hiss,raw,.19)
 			var air := low*.79+(hiss-low)*.16
 			var breath := .58+.28*sin(TAU*.50*time+.29)+.13*cos(TAU*.75*time+1.39)
-			match scene:
+			match base_scene:
 				Zone.INTERIOR:
 					var fan := sin(TAU*48.0*time+.21*sin(TAU*.25*time))*.084
 					var ducts := sin(TAU*96.0*time)*.031 + sin(TAU*147.0*time)*.012
-					dry[i] = air*.49+fan+ducts
+					dry[i] = fan+ducts if quiet else air*.49+fan+ducts
 				Zone.DECK:
 					var engine := sin(TAU*38.0*time)*(.064+.026*sin(TAU*.25*time)) + sin(TAU*76.0*time)*.031
-					dry[i] = engine + air*(.79+breath*.48) + lower*.52
+					dry[i] = engine if quiet else engine+air*(.79+breath*.48)+lower*.52
 				_:
 					var cavity := sin(TAU*51.0*time+.8*sin(TAU*.25*time))*.03*breath
 					var wind := air*1.20+lower*.83
-					dry[i] = wind*.59+cavity if scene==Zone.BASIN_DRY else wind*(.59+breath*.81)+cavity
+					dry[i] = cavity if quiet else wind*(.59+breath*.81)+cavity
 		synthesized += generate
 		var encode := mini(budget-generate,COUNT-encoded)
 		for i in range(encoded,encoded+encode):

@@ -53,12 +53,13 @@ func _run() -> void:
 	await frames(3)
 	var speaker := AudioServer.get_bus_index(FieldRadio.SPEAKER_BUS)
 	check(radio.tuned and radio.is_audible() and radio.stream is AudioStreamOggVorbis and radio.bus==FieldRadio.SPEAKER_BUS
-		and radio.volume_db>-19.0 and radio.volume_db<=-10.0,
+		and radio.volume_db>=-7.0 and radio.volume_db<=-5.0,
 		"quick E starts the louder full recording with mixer headroom")
-	check(speaker>0 and AudioServer.get_bus_send(speaker)==&"Master" and AudioServer.get_bus_effect_count(speaker)==2
-		and AudioServer.get_bus_effect(speaker,0) is AudioEffectHighPassFilter and AudioServer.get_bus_effect(speaker,1) is AudioEffectLowPassFilter,
-		"gentle radio speaker filters route through Master")
-	check(radio.find_children("*","HTTPRequest",true,false).is_empty() and game.radio_status_label.text.contains("Viva Las Vegas"),
+	check(speaker>0 and AudioServer.get_bus_send(speaker)==&"Master" and AudioServer.get_bus_effect_count(speaker)==3
+		and AudioServer.get_bus_effect(speaker,0) is AudioEffectHighPassFilter and AudioServer.get_bus_effect(speaker,1) is AudioEffectLowPassFilter
+		and AudioServer.get_bus_effect(speaker,2) is AudioEffectEQ6,
+		"distinct band-pass and presence lift through Master")
+	check(radio.find_children("*","HTTPRequest",true,false).is_empty() and game.radio_status_label.text.contains("Viva Las Vegas") and game.radio_status_label.text.begins_with("J SKIP"),
 		"radio never constructs network transport, shows the track playing from the bundle")
 	game._master_volume = 0
 	game._apply_master_volume()
@@ -79,8 +80,26 @@ func _run() -> void:
 	await frames(2)
 	check(radio.playing and radio.track_index==1 and game.radio_status_label.text.contains("Queen"),
 		"after one track finishes the next full recording also plays locally")
+	key(game, KEY_J)
+	check(radio.loading and radio.suppresses_ambient_weather(),"keyboard skip advances and keeps weather suppressed during the handoff")
+	var repeat := InputEventKey.new()
+	repeat.physical_keycode = KEY_J
+	repeat.pressed = true
+	repeat.echo = true
+	game._input(repeat)
+	await frames(2)
+	check(radio.track_index==2 and radio.is_audible(),"one real J press advances exactly one song; echo does not")
+	radio.track_index = Catalogue.TRACKS.size()-1
+	var touch_skip := InputEventAction.new()
+	touch_skip.action = &"field_radio_next"
+	touch_skip.pressed = true
+	game._input(touch_skip)
+	await frames(2)
+	check(radio.track_index==0 and radio.is_audible(),"touch skip uses the same action and wraps the local catalogue")
 	key(game, KEY_E)
 	game._update_utility_hold(game._utility_down_at+game.WHEEL_HOLD_MS+2)
+	key(game, KEY_J)
+	check(radio.track_index==0,"skip is blocked by the utility wheel")
 	key(game, KEY_RIGHT)
 	key(game, KEY_ESCAPE)
 	key(game, KEY_E, false)
@@ -123,7 +142,7 @@ func _run() -> void:
 	radio.toggle_station()
 	await frames(2)
 	game._pause(true)
-	check(not radio.playing and not radio.tuned and radio.stream==null,"on death the station stops")
+	check(not radio.playing and not radio.tuned and radio.stream==null and not radio.suppresses_ambient_weather(), "on death the station stops and drops weather suppression")
 	if bad==0:
 		print("CRACKSHOT FIELD RADIO PASS: all 22 complete recordings in the game pack, sequential offline playback, speaker bus through Master, touch, pause, selection cutoff")
 	quit(int(bad>0))

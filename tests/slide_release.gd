@@ -40,8 +40,8 @@ func _check() -> void:
 	Input.action_press(&"sprint")
 	await _wait(35)
 	Input.action_press(&"crouch")
-	await _wait(180)
-	_expect("Toggle crouch still supports an indefinitely held 45 mph slide", p.is_sliding and absf(_planar_speed(p) - PLAYER.SLIDE_SPEED_LIMIT) < 0.05)
+	await _wait(25)
+	_expect("Toggle crouch supports the entry burst without waiting for the latch", p.is_sliding and _planar_speed(p) > PLAYER.CROUCH_SPEED)
 	Input.action_release(&"crouch")
 	await _wait(2)
 	_expect("Releasing the slide key ends slide immediately but leaves toggle crouch latched", not p.is_sliding and p.is_crouched)
@@ -57,6 +57,18 @@ func _check() -> void:
 	Input.action_press(&"crouch")
 	await _wait(6)
 	_expect("Fresh crouch press can begin a deliberate slide again", p.is_sliding)
+	await _wait(280)
+	_expect("A held toggle slide expires on flat ground without toggling posture or relaunching",
+		not p.is_sliding and p.is_crouched and absf(_planar_speed(p)-PLAYER.CROUCH_SPEED)<.05)
+	Input.action_release(&"crouch")
+	await _wait(2)
+	Input.action_press(&"crouch")
+	await _wait(2)
+	Input.action_release(&"crouch")
+	await _wait(35)
+	Input.action_press(&"crouch")
+	await _wait(6)
+	_expect("After standing and sprinting, a fresh press re-arms the slide", p.is_sliding)
 	p.directional_input_suspended = true
 	await _wait(36)
 	_expect("Opening a directional modal brakes instead of carrying a slide across the world", not p.is_sliding and _planar_speed(p) < 0.05)
@@ -68,5 +80,5 @@ func _check() -> void:
 	Input.action_release(&"sprint")
 
 	if failures == 0:
-		print("CRACKSHOT SLIDE RELEASE PASS: sustained 45 mph held slide, toggle posture, and modal cancellation")
+		print("CRACKSHOT SLIDE RELEASE PASS: bounded held flat slide, toggle posture, and modal cancellation")
 	quit(1 if failures else 0)

@@ -5,10 +5,10 @@ extends AudioStreamPlayer
 signal station_changed
 
 const Catalogue := preload("res://scripts/field_radio_catalog.gd")
-const STATION_DB := -13.0
+const STATION_DB := -6.0
 const SPEAKER_BUS := &"FieldRadioSpeaker"
-const SPEAKER_LOW_HZ := 155.0
-const SPEAKER_HIGH_HZ := 5650.0
+const SPEAKER_LOW_HZ := 270.0
+const SPEAKER_HIGH_HZ := 3850.0
 var tuned := false
 var loading := false
 var unavailable := false
@@ -30,7 +30,8 @@ func _install_speaker_bus() -> void:
 	AudioServer.add_bus()
 	AudioServer.set_bus_name(index,SPEAKER_BUS)
 	AudioServer.set_bus_send(index,&"Master")
-	# Shave a little low end and treble without masking the vocals.
+	# Narrow the speaker band and emphasize the vocal range without adding
+	# noise or compression artifacts to quieter recordings.
 	var rumble_cut := AudioEffectHighPassFilter.new()
 	rumble_cut.cutoff_hz = SPEAKER_LOW_HZ
 	rumble_cut.resonance = .35
@@ -39,9 +40,25 @@ func _install_speaker_bus() -> void:
 	speaker_rolloff.cutoff_hz = SPEAKER_HIGH_HZ
 	speaker_rolloff.resonance = .42
 	AudioServer.add_bus_effect(index,speaker_rolloff)
+	var presence := AudioEffectEQ6.new()
+	presence.set_band_gain_db(3,2.5) # 1.2 kHz, below the sibilance range.
+	AudioServer.add_bus_effect(index,presence)
 
 func is_audible() -> bool:
 	return tuned and playing and not stream_paused and not _suspended
+
+func can_skip() -> bool:
+	return tuned and not _suspended
+
+func suppresses_ambient_weather() -> bool:
+	# Keep the bed quiet during the one-frame handoff between recordings.
+	return can_skip()
+
+func skip_track() -> bool:
+	if not can_skip():
+		return false
+	_next_track()
+	return true
 
 func toggle_station() -> void:
 	if tuned:
@@ -100,6 +117,7 @@ func _next_track() -> void:
 	if not tuned:
 		return
 	track_index = (track_index + 1) % Catalogue.TRACKS.size()
+	stop()
 	stream = null
 	if not _suspended:
 		_queue_track()
