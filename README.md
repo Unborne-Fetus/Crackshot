@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 248 (v0.248.0)
+
+- Connect the existing rainfall intensity to a gray moving cloud deck, obscuring direct sun and planetary detail in heavy rain and reducing outdoor direct light. Match ambient, fill and fog colors, using the existing sky/radiance cadence. Preserve indoor endpoint, clear-weather shader and report editing state. Add real-render rain and clearing comparisons. Runtime validation pending.
+
 ## Field Test 247 (v0.247.0)
 
 - Improve independent Master, Music and Effects controls with explanatory tooltips and a dedicated Reset Audio button. Restore all three default levels with one settings save, without modifying other preferences. Add a focused menu-only regression for mute, independent volume, reset and persistence to Windows validation. CI pending.

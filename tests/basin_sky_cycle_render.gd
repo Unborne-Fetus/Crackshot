@@ -79,6 +79,16 @@ func _run() -> void:
 
 	var morning := await _capture("01-dawn",0.265,0.22)
 	var noon := await _capture("02-midday",0.52,0.22)
+	_arena.set_rain_overcast(1.0)
+	_arena._sync_basin_sky()
+	var overcast := await _capture("02b-midday-rain",0.52,0.22)
+	_arena.set_rain_overcast(0.0)
+	_arena._sync_basin_sky()
+	var clear_again := await _capture("",0.52,0.22)
+	_expect(overcast!=null and not overcast.is_empty() and clear_again!=null and not clear_again.is_empty(),"rain and clearing captures available")
+	if overcast!=null and not overcast.is_empty() and clear_again!=null and not clear_again.is_empty() and noon!=null and not noon.is_empty():
+		_expect(_delta(noon,overcast,.10,.62)>.025 and _luma(overcast)<_luma(noon),"rain substantially darkens the actual sky")
+		_expect(_delta(noon,clear_again,.10,.62)<.002,"clearing restores the dry sky")
 	var moved := await _capture("03-midday-wind",0.52,0.25)
 	var dusk := await _capture("04-dusk",0.749,0.22)
 	var night := await _capture("05-midnight",0.0,0.22)

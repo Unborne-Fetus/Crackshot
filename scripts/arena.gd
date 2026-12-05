@@ -117,6 +117,8 @@ var _basin_sky: Sky
 # Opt-in for the actual game; test Arenas remain frozen and reproducible.
 var sky_cycle_enabled := false
 var _basin_sky_material: ShaderMaterial
+var _basin_overcast_target := 0.0
+var _basin_overcast := 0.0
 var _ramp_bounce: OmniLight3D
 var _environment_motion_active := true
 var _environment_motion_seconds := 0.0
@@ -478,6 +480,13 @@ func _apply_basin_illumination(mix: float) -> void:
 		fill_energy = lerpf(0.15,0.19,daylight)
 		var incoming := Vector3(-0.42,0.42,-0.79).normalized().lerp(sun,smoothstep(-0.085,0.055,sun.y)).normalized()
 		solar_basis = Basis.looking_at(-incoming,Vector3.UP)
+	# Only the outdoor endpoint changes; the interior rig remains intact.
+	ambient = ambient.lerp(Color("#a2a8ad"),_basin_overcast*.70)
+	fog = fog.lerp(Color("#8e989e"),_basin_overcast*.72)
+	sunlight = sunlight.lerp(Color("#c1c6cb"),_basin_overcast*.84)
+	fill = fill.lerp(Color("#adb6bd"),_basin_overcast*.60)
+	key_energy *= 1.0-_basin_overcast*.53
+	ambient_energy *= 1.0-_basin_overcast*.12
 	_atmosphere.ambient_light_color = Color("#c1cdda").lerp(Color("#cdb5a2"),_meridian_night).lerp(ambient,mix)
 	_atmosphere.ambient_light_energy = lerpf(lerpf(0.67,0.23,_meridian_night),ambient_energy,mix)
 	_atmosphere.fog_light_color = Color("#96b9c3").lerp(fog,mix)
@@ -515,7 +524,13 @@ func skip_basin_rest(chosen := "") -> void:
 	_basin_clock_tick = 0.0
 	_sync_basin_sky()
 
+func set_rain_overcast(intensity: float) -> void:
+	# The weather controller already ramps the visual rain intensity.
+	# Sample at the existing radiance cadence instead of every frame.
+	_basin_overcast_target = smoothstep(0.0,.65,clampf(intensity,0.0,1.0))
+
 func _sync_basin_sky() -> void:
+	_basin_overcast = _basin_overcast_target
 	_basin_sky_anchor = _basin_clock
 	RenderingServer.global_shader_parameter_set(&"crackshot_basin_sky_substep",0.0)
 	_basin_cycle_phase = fposmod(BASIN_INITIAL_PHASE+_basin_clock/BASIN_DAY_SECONDS,1.0)
@@ -530,6 +545,7 @@ func _sync_basin_sky() -> void:
 	if _atmosphere.sky==_basin_sky:
 		_basin_sky_material.set_shader_parameter(&"cycle_phase",_basin_cycle_phase)
 		_basin_sky_material.set_shader_parameter(&"cloud_phase",_basin_clock/BASIN_DAY_SECONDS)
+		_basin_sky_material.set_shader_parameter(&"rain_overcast",_basin_overcast)
 	if changed or _applied_outdoor_mix>0.0001:
 		_apply_basin_illumination(clampf(_applied_outdoor_mix,0.0,1.0))
 

@@ -467,3 +467,8 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 
 - Follow-up to `3565eb48ffd2a9374852ae11a02140d8`. Improve independent Master, Music and Effects controls with explanatory tooltips and a dedicated Reset Audio button. Restore all three default levels with one settings save, without modifying other preferences. Add a focused menu-only regression for mute, independent volume, reset and persistence to Windows validation. CI pending.
 - v245 Windows published and v246 sky render passed (three planet sectors; zero measured sky-margin difference). v246 publication pending at review.
+
+### Field Test 248 — overcast weather
+
+- Follow-up to `6564e448bead635c79cb68f119b2f15c`. Connect the existing rainfall intensity to a gray moving cloud deck, obscuring direct sun and planetary detail in heavy rain and reducing outdoor direct light. Match ambient, fill and fog colors, using the existing sky/radiance cadence. Preserve indoor endpoint, clear-weather shader and report editing state. Add real-render rain and clearing comparisons. Runtime validation pending.
+- v246 Windows release confirmed. v247 packaging passed; native and publication validation pending at review. The unrelated old web gallery-scale assertion remains open.

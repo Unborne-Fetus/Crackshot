@@ -5,6 +5,7 @@ shader_type sky;
 uniform sampler2D cloud_projection : filter_linear_mipmap, repeat_enable;
 uniform sampler2D planet_detail : filter_linear_mipmap, repeat_disable;
 uniform float planet_detail_strength : hint_range(0.0,1.0) = 1.0;
+uniform float rain_overcast : hint_range(0.0,1.0) = 0.0;
 // Normalized shared Basin clock (0 = midnight). Keep uniforms controllable
 // by Arena so captures are deterministic and radiance is not rebuilt per frame.
 uniform float cycle_phase : hint_range(0.0, 1.0) = 0.5208333333;
@@ -445,5 +446,15 @@ void sky() {
 	vec3 cloud_ink = mix(shadow, lit, relief);
 	cloud_ink += scattering * mix(vec3(0.056,0.08,0.13), solar_glow, max(daylight * 0.36, twilight * sunward * 0.64));
 	sky = mix(sky, cloud_ink, opacity * 0.86);
+	// A continuous low cloud deck obscures the sun, stars and planets
+	// together. Reuse the same moving density field and daylight cycle.
+	if (rain_overcast > 0.001) {
+		float bank = smoothstep(.23,.78,cloud);
+		vec3 gray = mix(vec3(.045,.052,.068),vec3(.43,.46,.48),daylight);
+		gray *= mix(.76,1.18,bank);
+		gray *= mix(1.08,.90,smoothstep(0.0,.85,d.y));
+		float veil = rain_overcast*mix(.88,.98,smoothstep(-.08,.25,d.y));
+		sky = mix(sky,gray,veil);
+	}
 	COLOR = max(sky,vec3(0.0));
 }
