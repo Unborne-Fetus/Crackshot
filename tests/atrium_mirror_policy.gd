@@ -26,6 +26,16 @@ func _run() -> void:
 	check(mirrors._select(Vector3(20,11,3))==1,"meaningfully nearer panel switches")
 	check(mirrors._select(Vector3(29,11,0))==-1,"observer behind both panels selects neither")
 	check(mirrors._select(Vector3(-100,11,0))==-1,"out of range selects neither")
+	# The active panel remains live while the report UI is visible;
+	# the caller continues to enable it without advancing simulation.
+	mirrors._active=-1
+	mirrors.tick(.05,Vector3(20,11,-11),true)
+	check(mirrors._active==0 and is_instance_valid(mirrors._view),"enabled stationary observation activates the wall capture")
+	var view := mirrors._view
+	mirrors.tick(.05,Vector3(20,11,-11),true)
+	check(mirrors._active==0 and mirrors._view==view,"stationary observation retains the single capture target")
+	mirrors.tick(.05,Vector3(20,11,-11),false)
+	check(mirrors._active==-1 and view.render_target_update_mode==SubViewport.UPDATE_DISABLED,"explicitly disabled capture releases the active panel")
 	mirrors.free()
 	if failures==0:
 		print("CRACKSHOT WALL MIRROR POLICY PASS")

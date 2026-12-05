@@ -1514,7 +1514,7 @@ func _process(delta: float) -> void:
 		quarters.tick_pod_door(delta)
 		var describing: bool = is_instance_valid(_playtest_marker_editor) and _playtest_marker_editor.visible
 		var mirror_quality: int = int(_graphics[&"mirrors"])
-		quarters.tick_display_mirror(delta,player.camera.global_position,playing and (capture_confirmed or describing) and current_range==ARENA.RangeId.ATRIUM and not is_instance_valid(_surface_workshop) and mirror_quality!=0,describing,mirror_quality,int(_graphics[&"edge_smoothing"])==1)
+		quarters.tick_display_mirror(delta,player.camera.global_position,playing and (capture_confirmed or describing) and current_range==ARENA.RangeId.ATRIUM and not is_instance_valid(_surface_workshop) and mirror_quality!=0,mirror_quality,int(_graphics[&"edge_smoothing"])==1)
 	if _bunk_rest_elapsed>=0.0:
 		_tick_bunk_rest(delta)
 		return
@@ -1524,6 +1524,10 @@ func _process(delta: float) -> void:
 		_playtest_marker_hint.hide()
 	_tick_playtest_marker_hold()
 	if is_instance_valid(_playtest_marker_editor) and _playtest_marker_editor.visible:
+		# Keep the stationary display feeds alive without animating
+		# previews or advancing movement while the report is described.
+		if playing and is_instance_valid(_surface_workshop) and _surface_workshop.has_method(&"tick_display_mirrors"):
+			_surface_workshop.tick_display_mirrors(delta,player.camera.global_position,not _workshop_directory_open() and int(_graphics[&"mirrors"])!=0)
 		return
 	if playing and not _workshop_directory_open():
 		_update_capture(delta)

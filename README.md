@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 249 (v0.249.0)
+
+- Preserve nearby parked-display reflections in the Atrium and Model Museum while writing a playtest report. Continue the existing bounded exhibit cadence and range checks without advancing preview animations or movement; honor the mirrors Off option. Add wall-reflection activation, target reuse and deactivation checks. Runtime and visual validation pending.
+
 ## Field Test 248 (v0.248.0)
 
 - Connect the existing rainfall intensity to a gray moving cloud deck, obscuring direct sun and planetary detail in heavy rain and reducing outdoor direct light. Match ambient, fill and fog colors, using the existing sky/radiance cadence. Preserve indoor endpoint, clear-weather shader and report editing state. Add real-render rain and clearing comparisons. Runtime validation pending.

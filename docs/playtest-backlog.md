@@ -472,3 +472,8 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 
 - Follow-up to `6564e448bead635c79cb68f119b2f15c`. Connect the existing rainfall intensity to a gray moving cloud deck, obscuring direct sun and planetary detail in heavy rain and reducing outdoor direct light. Match ambient, fill and fog colors, using the existing sky/radiance cadence. Preserve indoor endpoint, clear-weather shader and report editing state. Add real-render rain and clearing comparisons. Runtime validation pending.
 - v246 Windows release confirmed. v247 packaging passed; native and publication validation pending at review. The unrelated old web gallery-scale assertion remains open.
+
+### Field Test 249 — report-editor reflection continuity
+
+- Follow-up to `2a8feb0a18ca7eee7616031d6f133ff9` and `264ffe36c7cfc0303b45050d6f1b3031`. Preserve nearby parked-display reflections in the Atrium and Model Museum while writing a playtest report. Continue the existing bounded exhibit cadence and range checks without advancing preview animations or movement; honor the mirrors Off option. Add wall-reflection activation, target reuse and deactivation checks. Runtime and visual validation pending.
+- v248 all Windows jobs succeeded, including the rain sky render regression and publisher. v247 audio volume regression passed and release published.
