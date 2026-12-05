@@ -15,6 +15,8 @@ const DIAL_PIVOT := Vector3(0,.047,-.011)
 const DIAL_MAX_FRACTION := PLAYER.MOTORCYCLE_NITROUS_SPEED/PLAYER.MOTORCYCLE_SPEED
 const MOTION_LAYER := 20
 const MIRROR_INTERVAL := .22
+const EXHIBIT_MIRROR_INTERVAL := .55
+const EXHIBIT_MIRROR_RANGE := 6.5
 # Preserve framing while leaving room to reproject foliage, road and
 # sky between the same capped offscreen updates.
 const MIRROR_CAPTURE_FOV := 116.0
@@ -655,8 +657,8 @@ func _add_mirror(side: float,metal: Material,trim: Material,stay: Material) -> v
 	var face := _part(pod,"RearViewGlass",_mirror_profile(Vector2(.106,.052),.0085),null,Vector3(0,0,.006))
 	var glass := ShaderMaterial.new()
 	if parked_display:
-		face.material_override=_paint("#344b50",.86,.23)
-		return
+		# Rear capture excludes this layer to avoid sampling its own feed.
+		face.layers=1<<(MOTION_LAYER-1)
 	glass.shader=MIRROR_GLASS
 	# The reversed camera sees the rider's physical left on screen
 	# right. Use that half for the left mirror, then flip it in glass.
@@ -705,7 +707,7 @@ func _setup_rear_view() -> void:
 	var sharp := _high_mirrors and not _mirror_uses_web_budget()
 	_rear_view = _new_rear_target("RearViewFeed",DESKTOP_MIRROR_SIZE if sharp else MIRROR_SIZE)
 	_rear_camera = _rear_view.get_camera_3d()
-	if not _mirror_uses_web_budget():
+	if not parked_display and not _mirror_uses_web_budget():
 		_rear_spare = _new_rear_target("RearViewStandby",_rear_view.size)
 		_rear_spare_camera = _rear_spare.get_camera_3d()
 	_share_rear_world()
@@ -797,6 +799,32 @@ func set_mirror_quality(value: int) -> void:
 		_rear_spare_camera = null
 		_mirror_parent_world = null
 	set_mirrors_enabled(value!=0)
+
+func tick_parked_mirrors(delta: float,observer: Vector3,enabled: bool) -> void:
+	# Exhibit-only, explicitly driven by the active game room; no audio,
+	# physics, rider or independent processing on the preview model.
+	if not parked_display or not is_instance_valid(_assembly):
+		return
+	if not enabled or not is_visible_in_tree() or observer.distance_squared_to(global_position)>EXHIBIT_MIRROR_RANGE*EXHIBIT_MIRROR_RANGE:
+		if is_instance_valid(_rear_view):
+			_idle_rear_view()
+		return
+	if not is_instance_valid(_rear_view):
+		_setup_rear_view()
+	_share_rear_world()
+	_mirror_countdown-=maxf(delta,0.0)
+	if _mirror_countdown>0.0:
+		return
+	var pose := _assembly.global_transform
+	var rear := pose.basis.z.normalized()
+	var at := pose*MIRROR_LOCAL_OFFSET
+	var current := Transform3D(Basis.looking_at(rear*9.0+Vector3.DOWN*.62),at)
+	_mirror_capture=current
+	_rear_camera.global_transform=current
+	_mirror_countdown=EXHIBIT_MIRROR_INTERVAL
+	_rear_view.render_target_update_mode=SubViewport.UPDATE_ONCE
+	_project_rear_view(current)
+	_enable_glass(true)
 
 func _tick_mirrors(delta: float,enabled: bool) -> void:
 	if not enabled or not _mirrors_enabled:

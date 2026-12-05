@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 172 (v0.172.0)
+
+- Give parked Atrium and detailed Model Workshop motorcycle exhibits a live rear-view feed, shared by both mirrors and refreshed only within inspection distance. Respect the mirror graphics switch, suppress recursive glass capture and use the scaled chassis pose. No independent simulation, sound, or second viewport on displays.
+- Add regression coverage for near activation, far/disabled suspension, scale-aware camera placement and shared viewport budget.
+
 ## Field Test 171 (v0.171.0)
 
 - Double the original outdoor score length with a contrasting second phrase, brighter decaying string harmonics, offbeat accompaniment and restrained percussion. Prewarm silently in bounded slices; preserve radio ducking.

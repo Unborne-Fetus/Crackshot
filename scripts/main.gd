@@ -1406,6 +1406,7 @@ func _process(delta: float) -> void:
 		if _bunk_rest_elapsed<0.0 and playing and quarters.pod_contains_feet(player.global_position):
 			quarters.set_pod_open(true)
 		quarters.tick_pod_door(delta)
+		quarters.tick_display_mirror(delta,player.camera.global_position,playing and capture_confirmed and current_range==ARENA.RangeId.ATRIUM and not is_instance_valid(_surface_workshop) and int(_graphics[&"mirrors"])!=0 and not (_playtest_marker_editor and _playtest_marker_editor.visible))
 	if _bunk_rest_elapsed>=0.0:
 		_tick_bunk_rest(delta)
 		return
@@ -2508,6 +2509,7 @@ func _tick_surface_workshop() -> void:
 		_surface_workshop.update_case(player.global_position,-player.camera.global_basis.z)
 		_surface_workshop.carry_tick(player.camera.global_transform)
 		_surface_workshop.animate_previews(get_process_delta_time())
+		_surface_workshop.tick_display_mirrors(get_process_delta_time(),player.camera.global_position,capture_confirmed and not _workshop_directory_open() and int(_graphics[&"mirrors"])!=0)
 		var title: String = _surface_workshop.active_title()
 		var help := "OPTICS  /  PAUSE MENU" if touch_mode else "H: OPTICS  /  ESC: PAUSE"
 		if not OS.has_feature("web") and not touch_mode and (_playtest.enabled or (is_instance_valid(_playtest_stream) and _playtest_stream.enabled)):

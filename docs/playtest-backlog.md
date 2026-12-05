@@ -131,3 +131,7 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 ### Field Test 171 — soundscape and pod finish
 
 - v147/v148 sound and western ambience/music reports: original two-phrase 32-second score, authored instrumental decay, additional ambient layers for each zone, silent incremental prewarm. No new third-party recordings. Audio quality and full overhaul remain open pending playtest. Freeze audio gain and synthesis during report descriptions. v151 pod appearance: additional cosmetic panel, indicator, canopy and backrest detailing, existing collision and rest sequence unchanged. Runtime verification pending.
+
+### Field Test 172 — parked model mirror reports
+
+- v147 `264ffe36`: parked hub and detailed museum bike models now use the existing rear-view shader with one shared 248x84 target, proximity-gated .55-second refresh, no reflected feedback, and scaled exhibit camera placement. The distant baked silhouette remains static. Existing riding reflection algorithm unchanged; visual appearance and performance await verification. Added hub and gallery tests without adding gameplay systems to the display.

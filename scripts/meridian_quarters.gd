@@ -98,6 +98,10 @@ func sync_rewards(rewards: Dictionary) -> void:
 	for id: StringName in _slots:
 		_slots[id].display.visible = bool(rewards.get(id,false))
 
+func tick_display_mirror(delta: float,observer: Vector3,enabled: bool) -> void:
+	if is_instance_valid(_bike):
+		_bike.tick_parked_mirrors(delta,observer,enabled)
+
 func _build_bunk() -> void:
 	var p := Vector3(BED_X,DECK_Y,WALL_Z)
 	var bunk := _zone("CrewBunk",p)

@@ -250,7 +250,11 @@ func _run() -> void:
 			assert(bike.parked_display and bike.visible)
 			assert(bike.find_children("*GripContact*","Node3D",true,false).all(func(node): return node.get_child_count()==0))
 			assert(bike.find_children("*Rider*","MeshInstance3D",true,false).all(func(node): return node.name==&"RiderSaddle"))
-			assert(bike.find_children("*","SubViewport",true,false).is_empty())
+			assert(bike.find_children("*","SubViewport",true,false).size()<=1)
+			bike.tick_parked_mirrors(.016,bike.global_position,true)
+			assert(bike._view_live and bike._mirrors.size()==2 and is_instance_valid(bike._rear_view) and not is_instance_valid(bike._rear_spare),"nearby workshop bike mirrors share one feed")
+			bike.tick_parked_mirrors(.016,bike.global_position,false)
+			assert(not bike._view_live and bike._rear_view.render_target_update_mode==SubViewport.UPDATE_DISABLED,"mirror quality Off releases render work")
 		if entry.source in [&"canopy",&"understory",&"secondary_plant"]:
 			plants += 1
 		if entry.source==&"fauna":

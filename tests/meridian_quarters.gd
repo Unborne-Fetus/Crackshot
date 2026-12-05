@@ -155,7 +155,18 @@ func _run() -> void:
 	check(bike.find_children("*","SubViewport",true,false).is_empty()
 		and bike.find_children("*","AudioStreamPlayer",true,false).is_empty()
 		and bike.find_children("*Rider*","MeshInstance3D",true,false).all(func(n): return n.name==&"RiderSaddle"),
-		"parked model has no live mirrors, rider or sound")
+		"parked model starts without an allocated mirror target, rider or sound")
+	bike.tick_parked_mirrors(.016,bike.global_position,true)
+	check(bike._mirrors.size()==2 and is_instance_valid(bike._rear_view) and not is_instance_valid(bike._rear_spare) and bike._view_live,
+		"nearby hub exhibit uses a single bounded live mirror feed")
+	check(bike._rear_camera.global_position.is_equal_approx(bike._assembly.to_global(Bike.MIRROR_LOCAL_OFFSET)),
+		"reflection camera follows the scaled showcase rather than the unscaled root")
+	check(not bike._rear_camera.get_cull_mask_value(Bike.MOTION_LAYER),"mirror capture excludes its own glass")
+	bike.tick_parked_mirrors(.016,bike.global_position+Vector3(20,0,0),true)
+	check(not bike._view_live and bike._rear_view.render_target_update_mode==SubViewport.UPDATE_DISABLED,
+		"leaving the exhibit stops capture")
+	bike.tick_parked_mirrors(.016,bike.global_position,false)
+	check(not bike._view_live,"disabled graphics setting keeps exhibit mirrors idle")
 	check(bike.find_children("*","SpotLight3D",true,false).is_empty(),"parked bike creates no light")
 	check(rooms._slots[&"grapple"].display.visible and not rooms._slots[&"glider"].display.visible,
 		"display is gated separately per reward and honors false values")

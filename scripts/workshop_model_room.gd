@@ -641,6 +641,18 @@ func animate_previews(delta: float) -> void:
 			if is_instance_valid(content):
 				Gallery.animate_asset(content,delta)
 
+func tick_display_mirrors(delta: float,observer: Vector3,enabled: bool) -> void:
+	for id: int in _payloads:
+		if _factory.catalog[id].source!=&"bike":
+			continue
+		var payload: Node3D = _payloads[id]
+		if is_instance_valid(payload) and payload.get_child_count()>0:
+			var content := payload.get_child(0) as Node3D
+			if is_instance_valid(content) and content.get_child_count()>0:
+				var bike: Node3D = content.get_child(0) as Node3D
+				if is_instance_valid(bike) and bike.has_method(&"tick_parked_mirrors"):
+					bike.tick_parked_mirrors(delta,observer,enabled)
+
 func _build_specimen(id: int) -> void:
 	var specimen := Node3D.new()
 	specimen.name = "Model_"+String(_factory.catalog[id].id)
