@@ -127,6 +127,10 @@ func _run() -> void:
 	room.update_case(game.player.global_position)
 	assert(room._active_id==0)
 	assert(room._positions.size()==DISPLAY_TOTAL and room._mounts.size()==DISPLAY_TOTAL)
+	assert(room._authored_bounds.size()==DISPLAY_TOTAL and room._pad_sizes.size()==DISPLAY_TOTAL
+		and room._display_half_widths.size()==DISPLAY_TOTAL and room._static_specimens.size()==DISPLAY_TOTAL,
+		"every gallery specimen has initialized display metadata")
+	assert(room._distant.get_item_list().size()>=DISPLAY_TOTAL,"the mesh library contains every catalog item")
 	var labels := room.get_children().filter(func(node): return node is Label3D)
 	assert(labels.all(func(node): return not node.double_sided and not node.no_depth_test),"signs must never render mirror text through their backs")
 	var header := labels.filter(func(node): return node.text=="SURFACE WORKSHOP / MODELS")
@@ -161,8 +165,13 @@ func _run() -> void:
 			minis+=1
 	assert(triangles>14000 and triangles<=63*520 and minis>=7,
 		"original distant meshes retain their budget; new formations have independently bounded geometry")
-	assert(room._static_specimens[-1].visible and not room._payloads.has(DISPLAY_TOTAL-1),
-		"the far arch already exists in the scene before the player visits its wing")
+	var arch_id := -1
+	for id in DISPLAY_TOTAL:
+		if room._factory.catalog[id].id=="basin_arch":
+			arch_id=id
+			break
+	assert(arch_id>=0 and room._static_specimens[arch_id].visible and not room._payloads.has(arch_id),
+		"the distant arch exists before the player visits its wing")
 
 	var batches := room.get_children().filter(func(node): return node is MultiMeshInstance3D)
 	assert(batches.size()==8 and room.get_node("InfrastructureLadderRungs").multimesh.instance_count<20 and room.get_node("InspectionPlinths").multimesh.instance_count==DISPLAY_TOTAL)

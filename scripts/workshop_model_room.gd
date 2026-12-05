@@ -195,16 +195,16 @@ func build() -> void:
 		var row: Dictionary = _factory.catalog[id]
 		var base: Vector3 = _positions[id]
 		var group := int(row.group)
-		if row.source==&"nature" and not _distant.has_item(id):
+		if row.source==&"nature" and not _distant.get_item_list().has(id):
 			_distant.create_item(id)
 			_distant.set_item_name(id,row.id)
 			_distant.set_item_mesh(id,Gallery.Nature.display_mesh(row.variant))
-		if row.source==&"secondary_plant" and not _distant.has_item(id):
+		if row.source==&"secondary_plant" and not _distant.get_item_list().has(id):
 			_distant.create_item(id)
 			_distant.set_item_name(id,row.id)
 			var plants := Gallery.Flora.new()
 			_distant.set_item_mesh(id,plants.extra_display_mesh(row.variant))
-		if not _distant.has_item(id):
+		if not _distant.get_item_list().has(id):
 			var baked := PreviewBake.build(_factory,self,row)
 			if baked!=null:
 				_distant.create_item(id)

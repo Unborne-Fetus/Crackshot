@@ -70,3 +70,5 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 - v138/v147: all 20 wildlife species now have individually authored resting gestures in addition to the existing gait system. This is partial animation work, not a complete custom action library. Added a live preview motion regression.
 - v138/v141/v145/v147: added six independently sculpted understory species, increasing the original twelve-species flora catalog to twenty-four. Gallery now has 98 displays. Existing placement caps, collision, and original baked IDs are preserved. Added mesh uniqueness, regional distribution, and exhibit-count checks. Build/runtime verification pending.
 - v141/v142/v145/v146: reviewed archived lighting, floor patches, mirror and carrier screenshots. Keep open until reproduced in the current renderer; no speculative fix or false closure.
+
+- Build follow-up: the 500-character local report regression passed on Web. The next failure was `MeshLibrary.has_item()` (nonexistent API), aborting the Model Workshop's initialization. Switched to membership in `get_item_list()` and added complete display metadata checks. Await both build results.
