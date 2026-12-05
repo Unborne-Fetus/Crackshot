@@ -122,10 +122,13 @@ func _test() -> void:
 	game._tick_playtest_marker_hold(marked_time+game.MARKER_HOLD_MS)
 	check(game._playtest_marker_editor.visible and not game.player.active and game.arsenal.input_suspended,
 		"holding N opens the editor without moving the rider")
-	check(game._playtest_marker_text.max_length==480,"the marker editor accepts three times the previous character limit")
+	check(Report.IMPORTANT_DESCRIPTION_LIMIT==500 and game._playtest_marker_text.max_length==500,
+		"the local marker editor accepts the requested 500-character limit")
 	var raw_before: Dictionary = JSON.parse_string(game._playtest.contents(game.version).get_string_from_utf8())
 	check(not raw_before.has("important") and game._playtest.pending_important(marked_time),"the still-open draft is not exportable")
-	var long_note := "The ladder is hard to see — west side. " + "A detailed note. ".repeat(23)+"END"
+	var note_prefix := "The ladder is hard to see — west side. "
+	var long_note := note_prefix + "x".repeat(500-note_prefix.length()-3)+"END"
+	check(long_note.length()==500,"the regression fixture exercises the full local limit")
 	game._playtest_marker_text.text = long_note
 	game._playtest_marker_text.text_submitted.emit(game._playtest_marker_text.text)
 	check(not game._playtest_marker_editor.visible and game.player.active and not game.arsenal.input_suspended,
