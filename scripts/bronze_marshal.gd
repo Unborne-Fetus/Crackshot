@@ -67,6 +67,10 @@ static func build(lower_only: bool) -> Node3D:
 			return null
 	wrapper.set("_animation",players[0])
 	var animator := players[0] as AnimationPlayer
+	# The visible first-person legs follow the controller's elapsed time,
+	# not a second independently scheduled animation update.
+	if lower_only:
+		animator.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	for clip in LOOPING:
 		if animator.has_animation(clip):
 			animator.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
@@ -97,6 +101,17 @@ func locomotion(velocity: Vector3, grounded: bool, crouched: bool, sliding: bool
 		play_clip("sprint" if sprinting else "walk")
 	else:
 		play_clip("idle")
+	if is_instance_valid(_animation):
+		var speed := 1.0
+		if _current=="walk":
+			speed=clampf(pace/4.5,.42,1.8)
+		elif _current=="sprint":
+			speed=clampf(pace/8.0,.65,1.8)
+		elif _current=="crouch_walk":
+			speed=clampf(pace/2.4,.45,1.65)
+		_animation.speed_scale=speed
+		if _animation.callback_mode_process==AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL:
+			_animation.advance(clampf(delta,0.0,.1))
 
 ## Replace the stale baked field-suit exhibit with a rest-pose version of the
 ## same approved mesh. Preserve vertex colors and avoid a second live rig.

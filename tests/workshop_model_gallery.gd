@@ -6,7 +6,7 @@ const DisplayScale := preload("res://scripts/workshop_display_scale.gd")
 const Save = preload("res://scripts/campaign_save.gd")
 const Fauna = preload("res://scripts/basin_fauna_actor.gd")
 const FaunaSpecies = preload("res://scripts/basin_fauna_species.gd")
-const DISPLAY_TOTAL := 91
+const DISPLAY_TOTAL := 92
 const State := "user://qa_workshop_gallery.cfg"
 
 func _initialize() -> void:
@@ -153,7 +153,7 @@ func _run() -> void:
 		if room._factory.catalog[id].source in [&"nature",&"secondary_plant"]:
 			var face_budget := 3000 if room._factory.catalog[id].source==&"nature" else 6000
 			assert(item.mesh.get_faces().size()>0 and item.mesh.get_faces().size()<=face_budget)
-		elif room._factory.catalog[id].source==&"remnant" and room._factory.catalog[id].variant>=3:
+		elif room._factory.catalog[id].source==&"cloth" or (room._factory.catalog[id].source==&"remnant" and room._factory.catalog[id].variant>=3):
 			assert(item.mesh.surface_get_array_index_len(0)>0 and item.mesh.surface_get_array_index_len(0)<=1500)
 		else:
 			triangles+=int(item.mesh.surface_get_array_index_len(0)/3.0)

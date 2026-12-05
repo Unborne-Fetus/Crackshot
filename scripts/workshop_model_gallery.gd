@@ -17,6 +17,7 @@ const Flora = preload("res://scripts/basin_flora.gd")
 const Turret = preload("res://scripts/fortress_turret.gd")
 const RampSentinel := preload("res://scripts/ramp_sentinel.gd")
 const Polisher = preload("res://scripts/hub_polisher.gd")
+const CleaningCloth := preload("res://scripts/cleaning_cloth.gd")
 const Geology = preload("res://scripts/basin_geology.gd")
 const Nature := preload("res://scripts/basin_natural_formations.gd")
 const GROUPS := ["Field gear", "Hostiles & dummies", "Wildlife", "Plant life", "Infrastructure"]
@@ -79,6 +80,7 @@ func _build_catalog() -> void:
 		_add(3,"understory_%d"%i,Flora.GROUND_NAMES[i],&"secondary_plant",i)
 	for i in range(3,Enemy.RemnantSculpt.FORM_COUNT):
 		_add(1,"remnant_%d"%i,"Remnant / "+Enemy.RemnantSculpt.FORM_NAMES[i],&"remnant",i)
+	_add(0,"cleaning_cloth","Microfiber cleaning towel",&"cloth")
 
 var _close_button: Button
 func _label(copy: String, size_px: int, color: Color) -> Label:
@@ -296,6 +298,8 @@ func _build_asset(target: Node3D, source: StringName, variant: int) -> void:
 			model.show()
 		&"polisher":
 			target.add_child(Polisher.new())
+		&"cloth":
+			target.add_child(CleaningCloth.new())
 		&"dummy", &"remnant", &"commander":
 			var actor: CharacterBody3D = Commander.new() if source==&"commander" else Enemy.new()
 			actor.process_mode = Node.PROCESS_MODE_DISABLED

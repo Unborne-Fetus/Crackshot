@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Polisher := preload("res://scripts/hub_polisher.gd")
+const Cloth := preload("res://scripts/cleaning_cloth.gd")
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -35,5 +36,20 @@ func _run() -> void:
 	assert(not first.is_equal_approx(tool.transform))
 	assert(is_equal_approx(carrier.rotation.y,2.24))
 	assert(is_equal_approx(float(material.get_shader_parameter(&"polish_seconds")),.14))
+	var towel := Cloth.new()
+	towel.live_contact=true
+	root.add_child(towel)
+	var paint := towel.material_override as ShaderMaterial
+	assert(towel.mesh.get_aabb().size.x>.19 and towel.mesh.get_aabb().size.z>.15)
+	assert(towel.mesh.surface_get_array_index_len(0)==Cloth.COLS*Cloth.ROWS*6)
+	for frame in 20:
+		towel.set_contact(float(frame)/60.,1./60.,Vector2(.18,0),1.0)
+	var dragged: Vector2 = paint.get_shader_parameter(&"shear")
+	assert(dragged.x<-.004 and dragged.length()<=.0151)
+	for frame in 50:
+		towel.set_contact(float(frame+20)/60.,1./60.,Vector2.ZERO,0.0)
+	var relaxed: Vector2 = paint.get_shader_parameter(&"shear")
+	assert(relaxed.length()<dragged.length()*.1)
+	towel.free()
 	print("CRACKSHOT HUB POLISHER VISUAL PASS: physical tuft roots/tips, single brush batch, active contact shader and rotating head")
 	quit()

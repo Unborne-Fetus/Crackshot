@@ -45,8 +45,11 @@ vec3 resolved_view(sampler2D feed, vec2 uv) {
 	// pixel. Two symmetric samples soften stair-steps without another
 	// scene pass or also blurring the mask/bezel.
 	vec2 texel = 1.0/vec2(textureSize(feed,0));
-	vec2 footprint = clamp(fwidth(uv),texel,texel*3.0)*.36;
-	return center*.5 + (texture(feed,uv-footprint).rgb+texture(feed,uv+footprint).rgb)*.25;
+	vec2 footprint = clamp(fwidth(uv),texel,texel*3.0)*.54;
+	vec2 dx = vec2(footprint.x,0.0);
+	vec2 dy = vec2(0.0,footprint.y);
+	return center*.40 + (texture(feed,uv-dx).rgb+texture(feed,uv+dx).rgb+
+		texture(feed,uv-dy).rgb+texture(feed,uv+dy).rgb)*.15;
 }
 
 void fragment() {

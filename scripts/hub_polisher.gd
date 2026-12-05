@@ -1,6 +1,7 @@
 extends Node3D
 ## Cosmetic first-person orbital polisher, created only on first use.
 const Chamfer := preload("res://scripts/field_chamfer.gd")
+const Cloth := preload("res://scripts/cleaning_cloth.gd")
 const FIBER_SHADER := preload("res://shaders/hub_polisher_bristles.gdshader")
 const FIBER_RINGS := [24,32,40,52,60,68,76,84]
 ## Average bristle tip is here relative to housing. Small overlap gives
@@ -9,6 +10,10 @@ const BRUSH_CONTACT := Vector3(0,-.091,-.075)
 var model_artist: RefCounted
 var _disc: Node3D
 var _wiper: Node3D
+var _cloth: MeshInstance3D
+var _last_cloth := Vector3.INF
+var _last_brush := Vector3.INF
+var _last_contact_seconds := -1.0
 var _right_glove: Node3D
 var _left_glove: Node3D
 var _sleeves: Array[Node3D] = []
@@ -72,6 +77,8 @@ func _ready() -> void:
 		var z:= .095+i*.013
 		for side: float in [-1.,1.]:
 			_box(_body_batches,Vector3(.008,.045,.008),.002,rubber,Vector3(side*.038,.046,z),Vector3(.16,0,0))
+	# Continuous chamfered saddle joins the grip and round motor housing.
+	_box(_body_batches,Vector3(.087,.063,.112),.018,black,Vector3(0,.039,-.027))
 	_drum(_body_batches,.067,.088,.048,steel,Vector3(0,.063,-.075))
 	_drum(_body_batches,.088,.111,.055,copper,Vector3(0,.020,-.075))
 	_drum(_body_batches,.113,.121,.025,black,Vector3(0,-.017,-.075))
@@ -154,18 +161,9 @@ func _build_hands() -> void:
 	_wiper = Node3D.new()
 	_wiper.name = "ClothContact"
 	add_child(_wiper)
-	var yellow:=_paint(Color("#f1c442"),.95,.02)
-	var hem:=_paint(Color("#bd8323"),.96,0)
-	var buff:=_paint(Color("#ffe076"),.85,0)
-	var cloth_batches: Dictionary = {}
-	_box(cloth_batches,Vector3(.201,.019,.168),.009,yellow,Vector3(0,.015,.0))
-	_box(cloth_batches,Vector3(.209,.014,.018),.006,hem,Vector3(-.004,.012,.081),Vector3(0,.07,0))
-	_box(cloth_batches,Vector3(.206,.013,.023),.006,buff,Vector3(.003,.018,-.078),Vector3(0,-.10,0))
-	for i in 5:
-		var s:=float(i)-2.0
-		_box(cloth_batches,Vector3(.026,.020,.112+cos(s)*.033),.009,buff if i%2==0 else yellow,
-			Vector3(s*.038,.022,.011*sin(s)),Vector3(.055*s,.083*s,0))
-	_bake(_wiper,"YellowMicrofiberCloth",cloth_batches)
+	_cloth=Cloth.new()
+	_cloth.live_contact=true
+	_wiper.add_child(_cloth)
 	_left_glove = model_artist.build_field_glove(_wiper,"ClothLeftGlove",true,true).node
 	_left_glove.position=Vector3(.005,.069,.033)
 	_left_glove.rotation=Vector3(-.10,-.19,.27)
@@ -194,6 +192,16 @@ func animate_contact(seconds: float,brush: Vector3,brush_up: Vector3,cloth: Vect
 	_disc.rotation.y=seconds*16.0
 	_fibers.set_shader_parameter(&"polish_seconds",seconds)
 	_fibers.set_shader_parameter(&"contact",1.0)
+	var dt := seconds-_last_contact_seconds
+	var valid := dt>.0001 and dt<.16 and _last_brush.is_finite() and _last_cloth.is_finite()
+	var brush_motion := tool_axes.inverse()*((brush-_last_brush)/dt) if valid else Vector3.ZERO
+	var cloth_motion := wipe_axes.inverse()*((cloth-_last_cloth)/dt) if valid else Vector3.ZERO
+	var drag := Vector2(brush_motion.x,brush_motion.z).limit_length(1.0)
+	_fibers.set_shader_parameter(&"contact_shear",drag*.006)
+	_cloth.call(&"set_contact",seconds,dt if valid else 0.0,Vector2(cloth_motion.x,cloth_motion.z),1.0)
+	_last_contact_seconds=seconds
+	_last_brush=brush
+	_last_cloth=cloth
 	_fit_sleeve(0,shoulder_left,_left_glove.to_global(Vector3(0,-.016,.075)),camera.global_basis.x*-.067)
 	_fit_sleeve(2,shoulder_right,_right_glove.to_global(Vector3(0,-.016,.075)),camera.global_basis.x*.069)
 

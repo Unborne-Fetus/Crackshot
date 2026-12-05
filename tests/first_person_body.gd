@@ -34,13 +34,36 @@ func _run() -> void:
 	var foot := skel.find_bone("LeftFoot")
 	_check(body._body_active and player.is_on_floor() and foot>=0 and skel.find_bone("RightFoot")>=0,
 		"grounded player has two animated feet on the same skeleton")
-	_check(body.find_children("*","MeshInstance3D",true,false).size()==1
-		and mesh.skin!=null and mesh.skeleton==mesh.get_path_to(skel),"one rendered mesh has a Skin bound to its Skeleton3D")
+	_check(mesh.skin!=null and mesh.skeleton==mesh.get_path_to(skel),"hand and fallback mesh stays bound to its Skeleton3D")
+	var visible_skel := skel
+	var visible_foot := foot
+	if is_instance_valid(body._marshal):
+		var bound := 0
+		for node in body._marshal.find_children("*","MeshInstance3D",true,false):
+			var imported := node as MeshInstance3D
+			if not imported.visible:
+				continue
+			var rig := imported.get_node_or_null(imported.skeleton) as Skeleton3D
+			if rig!=null and imported.skin!=null:
+				bound+=1
+				visible_skel=rig
+		_check(bound>0,"visible imported Marshal mesh is skinned")
+		visible_foot=-1
+		for i in visible_skel.get_bone_count():
+			var name := String(visible_skel.get_bone_name(i)).to_lower().replace(".","").replace("_","")
+			if name.ends_with("footl"):
+				visible_foot=i
+				break
+		_check(visible_foot>=0,"imported lower body has an articulated left foot")
+		if visible_foot<0:
+			player.free()
+			quit(1)
+			return
 	_check(player.get_child_count()>2 and body.find_children("*","CollisionShape3D",true,false).is_empty(),"presentation adds no collision shape")
 	_check(not player.camera.is_position_in_frustum(body.to_global(body._chest_pose.origin)),"body does not block level center view")
 	player._apply_look_angles(Vector2(0,deg_to_rad(84)))
 	_check(player.camera.is_position_in_frustum(body.to_global(body._chest_pose.origin))
-		and player.camera.is_position_in_frustum(body.to_global(skel.get_bone_global_pose(foot).origin)),
+		and player.camera.is_position_in_frustum(visible_skel.to_global(visible_skel.get_bone_global_pose(visible_foot).origin)),
 		"looking down reveals both boot and torso, not only floating arms")
 	var guns := ARSENAL.new()
 	root.add_child(guns)
@@ -97,8 +120,11 @@ func _run() -> void:
 	for i in 40:
 		await physics_frame
 		player._process(.016)
-		low = minf(low,skel.get_bone_global_pose(foot).origin.y)
-		high = maxf(high,skel.get_bone_global_pose(foot).origin.y)
+		# Measure the displayed foot in its skeleton's coordinates, so the
+		# player's translation cannot masquerade as a walking animation.
+		var lift := visible_skel.get_bone_global_pose(visible_foot).origin.y
+		low = minf(low,lift)
+		high = maxf(high,lift)
 	Input.action_release(&"move_forward")
 	_check(player.position.distance_to(before)>2.0 and high-low>.035,
 		"moving player drives visible lift from actual traveled gait")
@@ -125,5 +151,5 @@ func _run() -> void:
 	player.queue_free()
 	await process_frame
 	if failures==0:
-		print("CRACKSHOT FIRST PERSON BODY PASS: one skinned player, animated joints and hands, real gait, crouch and clean transitions")
+		print("CRACKSHOT FIRST PERSON BODY PASS: visible skinned body, animated joints and hands, real gait, crouch and clean transitions")
 	quit(int(failures>0))

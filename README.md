@@ -4,6 +4,14 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 157 (v0.157.0)
+
+- Added a standalone microfiber cleaning towel to the Model Workshop, bringing the gallery to 92 exhibits. The live polisher shares the same folded, stitched geometry.
+- Added damped visual cloth deformation in response to tangential contact motion and pressure, and directional brush bristle flex. Joined the grip to the motor housing with a continuous saddle.
+- Softened desktop motorcycle mirror reflection edges with a symmetric two-axis pixel-footprint filter, without additional rear-camera scene passes.
+- First-person Marshal locomotion advances with controller elapsed time, with walking, sprinting and crouch-walking animation rates scaled by movement speed.
+- Updated the first-person regression to measure actual imported skinned feet instead of hidden fallback bones; added a cloth deformation and recovery regression.
+
 ## Field Test 156 (v0.156.0)
 
 - Gave all eleven commanders independently authored crown and mantle silhouettes, with distinct geometry proportions and grouped cosmetic meshes; fight mechanics and contact rig remain unchanged.
