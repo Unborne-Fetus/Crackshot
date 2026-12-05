@@ -502,3 +502,8 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 
 - Restore the established display-reflection call signature, preserving the report-mode flag as an accepted argument without suppressing nearby exhibit mirrors. Align the main caller and existing quarters regression, explicitly checking report-mode quality, edge smoothing, viewport reuse and Off behavior. No changes to reflection budgets or scene geometry. Runtime validation pending.
 - v254 Windows packaging, shaders, native validation and publication succeeded. Meadow count 489 southern and 1,429 original plants; report `113229a519298157f6489406fa512e1c` marked implemented. Older web run still pending at review.
+
+### Field Test 256 — paired timber, roofing and rubber relief
+
+- Extend the existing physical relief profiles to seven more sample faces: three timber walls, three roofing floor samples and the ribbed rubber wall. Preserve unique timber grain, shared indexed geometry, all contacts, the hard geometry ceiling and emissive exclusions. Target 94 of 160 relief faces; log actual vertex and index counts. Runtime validation pending.
+- v255 packaging and wall mirror policy passed; v252 web deployment succeeded and v254 Windows release confirmed. Remaining v255 validation pending at review.
