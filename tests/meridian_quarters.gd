@@ -50,6 +50,7 @@ func _run() -> void:
 		"remove repeated seating meshes")
 	check(rooms.has_node("CrewBunk") and rooms.has_node("Armory") and rooms.has_node("GearDisplay"),
 		"charging pod, armory and gear are distinct visible furnishing groups")
+	check(rooms.has_node("BasinSurveyTable/SurveyInstruments"),"survey console remains within its existing table footprint")
 	var silhouette := rooms.get_node("FurnishingGeometry") as MeshInstance3D
 	check(silhouette.mesh.get_surface_count()<=9,"static furniture including display light remains within nine material batches")
 	check(rooms._slots.size()==10 and not is_instance_valid(rooms._bike),"new game has no displayed rewards")

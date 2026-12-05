@@ -61,6 +61,11 @@ func _run() -> void:
 				and float(profile[2])>=.55 and float(profile[2])<=.8 and float(profile[3])<=1.4,
 				"visual gait parameters preserve bounded stride and support duty")
 			_check(draws<=6 and triangles<2600,"bounded mesh/surface budget: "+actor.species_name)
+			if Species.flight(int(data[2])):
+				var roots_inside := true
+				for part: MeshInstance3D in actor._limbs:
+					roots_inside=roots_inside and absf(part.position.x)<=float(data[3])*.30
+				_check(roots_inside,"wing pivots are embedded in the thorax instead of offset outside it: "+actor.species_name)
 			_check(actor._height>actor._radius*2.0,"stable capsule fit")
 			actor.set_habitat_paused(false)
 			actor.react_to_disturbance(at+Vector3.FORWARD,true)

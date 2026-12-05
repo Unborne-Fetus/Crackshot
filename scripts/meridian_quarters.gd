@@ -238,6 +238,17 @@ func _build_survey_table() -> void:
 	for side: float in [-1.0,1.0]:
 		_part(table,"PoweredRim",Vector3(side*1.79,1.17,0),Vector3(.035,.024,1.27),_charge_lens,.010)
 	_solid(SURVEY_TABLE+Vector3(0,1.02,0),Vector3(3.87,.31,1.51))
+	# Add non-interactive instrument details within the existing table's
+	# plan. Keep the current collision shape and all surrounding aisles.
+	var console := _zone("SurveyInstruments",Vector3(0,0,0),table)
+	for side: float in [-1.,1.]:
+		_part(console,"InstrumentBed",Vector3(side*1.53,1.20,.48),Vector3(.40,.065,.29),_frame,.018)
+		for key in 3:
+			_part(console,"SurveyKey",Vector3(side*1.53+(float(key)-1.)*.10,1.244,.49),Vector3(.064,.028,.10),_metal,.008)
+		_part(console,"StatusLens",Vector3(side*1.53,1.244,.37),Vector3(.29,.021,.035),_charge_lens,.006)
+	_part(console,"SurveyScale",Vector3(0,1.184,.59),Vector3(1.16,.015,.035),_accent,.004)
+	for step in 9:
+		_part(console,"ScaleTick",Vector3(-.52+.13*float(step),1.185,.56),Vector3(.015,.016,.055 if step%4==0 else .030),_metal,.003)
 	# Small layered contour polygons give the impression of a lit terrain
 	# survey from the original camera without any new shaders or lights.
 	var strokes: Array[SurfaceTool] = [SurfaceTool.new(),SurfaceTool.new()]

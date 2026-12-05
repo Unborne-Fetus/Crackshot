@@ -225,7 +225,7 @@ func build() -> void:
 		var specimen_mesh := _distant.get_item_mesh(id)
 		# Cloth dimensions changed after the shipped preview library was made.
 		# Use the current geometry for both the distant and detailed view.
-		if row.source in [&"cloth",&"commander",&"remnant",&"bike",&"dummy"] or (row.source==&"fauna" and int(row.variant)==0):
+		if row.source in [&"cloth",&"commander",&"remnant",&"bike",&"dummy"] or (row.source==&"fauna" and int(row.variant)<Gallery.FaunaSpecies.FIRST):
 			# These models have changed since the shipped static library.
 			# Refresh the geometry and authored bounds together, so the
 			# live representation never jumps scale when it streams in.

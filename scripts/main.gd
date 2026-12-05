@@ -2240,6 +2240,10 @@ func _update_score() -> void:
 	if not is_instance_valid(score_label):
 		return
 	var zone_name: String = RANGE_NAMES[current_range]
+	# Geographic hub identity is independent from the existing room state,
+	# exit timers, progression and practice-room behavior.
+	if current_range in [ARENA.RangeId.TUTORIAL,ARENA.RangeId.PLATES,ARENA.RangeId.ROBOTS,ARENA.RangeId.STEALTH]:
+		zone_name="MERIDIAN / "+zone_name
 	var plates := "PLATES %d/%d" % [target_hits, nearby_targets.size()]
 	var threats := "%s %d/%d" % ["REMNANTS" if current_range in [ARENA.RangeId.WORLD,ARENA.RangeId.EXTERIOR] else "DUMMIES", robot_hits, nearby_bots.size()]
 	if current_range == ARENA.RangeId.WORLD:

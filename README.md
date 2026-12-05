@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 190 (v0.190.0)
+
+- Refine wildlife attachment geometry: embed ventral plates and leg roots, bring wing pivots into the thorax, and reposition eye details onto actual head or body cross-sections. Retain the original triangle and draw counts, skeletons and physical dimensions. Refresh the three original wildlife museum previews; newer distant library geometry still needs a rebuild.
+- Add detailed instrument beds, keys, status lenses and a scale to the existing survey table, with no added collision footprint. Identify training-room HUD locations as Meridian subareas without changing practice-room state or progression.
+
 ## Field Test 189 (v0.189.0)
 
 - Add a broad moving swell to the continuous water field and soften short-wave highlights. Expand and round contact ripple envelopes, soften onset and decay, and update the active clock at 60 Hz. The waterline is unchanged.

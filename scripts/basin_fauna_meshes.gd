@@ -123,15 +123,17 @@ static func _emberback() -> Dictionary:
 	for rib in 5:
 		var z := .76-float(rib)*.205
 		var span: float = [.24,.34,.37,.33,.24][rib]
-		var belly_y := .56-.018*float(rib)
-		_loft(body,[Vector3(0,belly_y,z+.091),Vector3(0,belly_y-.046,z+.042),
-			Vector3(0,belly_y-.039,z-.042),Vector3(0,belly_y+.027,z-.091)],
-			[span*.70,span,span*.93,span*.60],[.035,.062,.054,.021],
+		# Sink the upper edge into the continuous abdominal loft. Keep the
+		# ventral ridges, but eliminate the detached ornamental plate look.
+		var belly_y := .635-.027*float(rib)
+		_loft(body,[Vector3(0,belly_y,z+.105),Vector3(0,belly_y-.056,z+.048),
+			Vector3(0,belly_y-.049,z-.048),Vector3(0,belly_y+.037,z-.105)],
+			[span*.70,span,span*.93,span*.60],[.105,.113,.104,.095],
 			tissue.lerp(shell,.32),Color("#785544"),10,.035,rib+120)
 		for side: float in [-1.,1.]:
-			_loft(body,[Vector3(side*span*.75,belly_y,z+.05),Vector3(side*span,belly_y-.012,z),
-				Vector3(side*span*.80,belly_y-.003,z-.055)],
-				[.035,.049,.017],[.028,.035,.014],copper.lerp(shell,.36),underside,7,.045,rib+130)
+			_loft(body,[Vector3(side*span*.55,belly_y+.027,z+.06),Vector3(side*span*.85,belly_y-.012,z),
+				Vector3(side*span*.61,belly_y+.023,z-.065)],
+				[.057,.061,.038],[.059,.053,.041],copper.lerp(shell,.36),underside,7,.045,rib+130)
 	# Meridian field name is Emberback: a transverse heat vent and broad
 	# heat shield crown, not a spider with a literal row of conventional eyes.
 	_loft(body,[Vector3(0,.67,-.37),Vector3(0,.75,-.58),Vector3(0,.71,-.76),Vector3(0,.62,-.87)],
@@ -171,8 +173,8 @@ static func _emberback() -> Dictionary:
 				var front_tip := heel+Vector3(side*.108,-.395,-.13)
 				var bone := chains.size()*2
 				chains.append([pivot+origin,pivot+knee,pivot+front_tip,side,row*2+pair])
-				_loft(limb,[origin,origin.lerp(knee,.34),knee,heel.lerp(knee,.4),heel,front_tip],
-					[.137,.156,.111,.109,.067,.017],[.12,.118,.105,.073,.047,.019],shell,underside,10,.066,row*7+pair,[bone,[0.0,0.0,.46,1.0,1.0,1.0],pivot])
+				_loft(limb,[origin+Vector3(-side*.095,.045,0),origin.lerp(knee,.27),knee,heel.lerp(knee,.4),heel,front_tip],
+					[.149,.165,.111,.109,.067,.017],[.142,.130,.105,.073,.047,.019],shell,underside,10,.066,row*7+pair,[bone,[0.0,0.0,.46,1.0,1.0,1.0],pivot])
 				_loft(limb,[origin.lerp(knee,.30),knee+Vector3(-side*.033,.075,0),
 					knee+Vector3(side*.042,-.02,z*.29),heel.lerp(knee,.53)],
 					[.086,.112,.089,.015],[.050,.067,.053,.017],copper.lerp(shell,.35),tissue,8,.06,pair,[bone,[0.0,.33,.60,1.0],pivot])
@@ -259,8 +261,8 @@ static func _glasshorn() -> Dictionary:
 			var toe := Vector3(side*.103,-.54-crouch,-.13)
 			var bone := chains.size()*2
 			chains.append([hip,hip+knee,hip+toe,side,row])
-			_loft(limb,[Vector3(0,.22,0),Vector3(side*.034,.005,.013),knee,toe],
-				[.17,.21,.143,.129],[.19,.26,.16,.091],moss,throat,11,.10,row,[bone,[0.0,0.0,.47,1.0],hip])
+			_loft(limb,[Vector3(-side*.075,.25,0),Vector3(side*.022,.005,.013),knee,toe],
+				[.19,.21,.143,.129],[.22,.26,.16,.091],moss,throat,11,.10,row,[bone,[0.0,0.0,.47,1.0],hip])
 			for dig in 3:
 				var x := (float(dig)-1.0)*.10
 				_loft(limb,[toe+Vector3(x,.035,.096),toe+Vector3(x,0,-.07),toe+Vector3(x,-.017,-.15)],
@@ -328,7 +330,8 @@ static func _lumawing() -> Dictionary:
 				var end: Vector3 = contour[index]
 				_loft(wing,[Vector3.ZERO,shank,shank.lerp(end,.62)+Vector3.UP*.045,end],
 					[.022,.020,.011,.002],[.024,.016,.008,.003],pale.lerp(fog,.46),dark,6,.052,row)
-			limbs.append([_finish(wing),Vector3(side*.10,.65,-.14+.35*row)])
+			# The second row enters the narrow rear thorax more deeply.
+			limbs.append([_finish(wing),Vector3(side*(.074-.022*row),.63,-.14+.35*row)])
 	return {"body":_finish(body),"light":_finish(lum),"limbs":limbs}
 
 static func _new_species(kind: int) -> Dictionary:
@@ -370,7 +373,11 @@ static func _new_species(kind: int) -> Dictionary:
 		var snout: Vector3 = head_point+Vector3(0,-.07*h,-.18*l)
 		_loft(body,[throat,head_point,snout],[w*.35,w*.52,w*.14],[height_scale*.5,height_scale*.68,height_scale*.25],skin.lerp(flash,.22),dark,8,.09,kind)
 	for side in [-1.0,1.0]:
-		var eye: Vector3 = head_point+Vector3(side*w*.47,.035*h,-.084*l)
+		var eye: Vector3 = head_point+Vector3(side*w*.30,.035*h,-.050*l)
+		if kind in [12,14,19]:
+			# These species have no separate head loft. Attach the eye to
+			# the fourth actual body cross-section instead of empty space.
+			eye=Vector3(points[3])+Vector3(side*float(widths[3])*.81,float(heights[3])*.27,0)
 		_loft(light,[eye+Vector3(0,0,.05*l),eye,eye-Vector3(0,0,.055*l)],[.013,.024,.011],[.012,.022,.010],flash,flash.darkened(.35),6,.02,kind)
 	var limbs: Array = []
 	var chains: Array = []
@@ -399,9 +406,10 @@ static func _new_species(kind: int) -> Dictionary:
 				var link := chains.size()*2
 				var thickness := minf(.14,w*(.28 if gait==Species.Gait.GRAZE else .20))
 				chains.append([hip,knee,toe,side,row])
-				_loft(leg_mesh,[hip,hip.lerp(knee,.50),knee,knee.lerp(toe,.52),toe],
-					[thickness,thickness*.78,thickness*.67,thickness*.56,thickness*.26],
-					[thickness,thickness*.78,thickness*.67,thickness*.56,thickness*.22],skin,dark,7,.05,kind+row,
+				var embedded := hip+Vector3(-side*w*.24,h*.09,0)
+				_loft(leg_mesh,[embedded,hip.lerp(knee,.35),knee,knee.lerp(toe,.52),toe],
+					[thickness*1.24,thickness*.88,thickness*.67,thickness*.56,thickness*.26],
+					[thickness*1.18,thickness*.88,thickness*.67,thickness*.56,thickness*.22],skin,dark,7,.05,kind+row,
 					[link,[0.,.08,.49,.99,1.],Vector3.ZERO])
 				_loft(leg_mesh,[toe+Vector3(0,.03,.05),toe,toe+Vector3(0,.008,-.12*l)],[thickness*.60,thickness*.78,.014],[.034,.033,.014],
 					flash.lerp(skin,.55),dark,6,.035,row,[link,[1.,1.,1.],Vector3.ZERO])
@@ -521,7 +529,8 @@ static func _new_species_wings(out: Array,kind: int,p: Vector3,base: float,span:
 	for row in rows:
 		for side: float in [-1.0,1.0]:
 			var wing := _surface()
-			var root := Vector3(side*p.x*.58,base,.15*p.z*row)
+			# Pivot inside the thorax so animated wing roots stay embedded.
+			var root := Vector3(side*p.x*.29,base,.15*p.z*row)
 			var front := Vector3(side*span*.37,p.y*.12,-p.z*(.51 if kind in [11,13] else .25))
 			var tip := Vector3(side*span*(.94-.24*row),p.y*(.20 if kind==10 else .045),p.z*(.31 if kind in [12,13] else -.13))
 			var back := Vector3(side*span*.53,-.033,p.z*(.43 if kind==12 else .30))
@@ -544,5 +553,5 @@ static func _new_species_wings(out: Array,kind: int,p: Vector3,base: float,span:
 				var tint := flash.lerp(skin,.40+absf(float(face[0].x))*0.15)
 				_tri(wing,face[0],face[1],face[2],tint)
 			for end: Vector3 in [front,tip,back,aft]:
-				_loft(wing,[Vector3.ZERO,rib*.92,end],[.028,.021,.007],[.021,.019,.006],flash.lerp(skin,.42),dark,6,.05,kind+row)
+				_loft(wing,[Vector3.ZERO,rib*.92,end],[maxf(.035,p.x*.10),.021,.007],[maxf(.027,p.y*.055),.019,.006],flash.lerp(skin,.42),dark,6,.05,kind+row)
 			out.append([_finish(wing),root])
