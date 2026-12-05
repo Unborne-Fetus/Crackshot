@@ -457,3 +457,8 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 
 - Follow-up to `37de7d38a994088b32cfd31051f4a20c`, recorded on End-grain blocks. Add eight distinct shader grain profiles to geometric timber finishes, including end-grain rings, diagonal parquet, subdued painted grain, oiled fibers, irregular knotty timber, charred grain and wet gloss. Preserve physical joints and the existing single mesh draw call; verify every exposed timber face carries its correct profile. Runtime and visual validation pending.
 - v243 Windows published; v244 packaging passed. Web v239 still fails an unrelated gallery scale assertion; preserve that unresolved issue.
+
+### Field Test 246 — ringed world detail
+
+- Follow-up to `4b1b593e769dafdfc7e8be6ea6d007b6`. Refine the ringed planet's existing optical detail with continental shelves, alpine snow, ridge shading, individually offset and rotated faceted ice/rock silhouettes, and restrained frost highlights. Preserve ring-plane coordinates, occlusion, clock and IBL paths, and existing distance-resolution fade. Shader-only detail; not physical debris. Render validation pending.
+- v244 Windows release confirmed; v245 geometry and shader validation passed. Existing sky render suite verifies detail within the planet sector and unaffected surrounding sky; new shader appearance requires visual recheck.

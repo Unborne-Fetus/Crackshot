@@ -166,8 +166,16 @@ void sky() {
 				float highlands=smoothstep(.54,.75,elevation)*ridge;
 				vec3 rocky=mix(vec3(.34,.30,.24),vec3(.77,.65,.47),highlands);
 				float slope=sky_noise(sphere_uv*26.0+vec2(-.25,.13))-sky_noise(sphere_uv*26.0+vec2(.25,-.13));
+				// Continental shelves, alpine snow and eroded ridges remain
+				// attached to the projected sphere, not the screen.
+				float mountain=smoothstep(.57,.78,elevation)*ridge;
+				float alpine=smoothstep(.69,.83,elevation+.09*abs(latitude))*solid_land;
 				rocky*=1.0+resolve*.52*slope;
+				rocky=mix(rocky,vec3(.68,.72,.73),alpine*.72);
+				rocky*=1.0-resolve*mountain*.14;
 				vec3 sea=mix(vec3(.055,.16,.25),vec3(.24,.48,.54),smoothstep(.28,.46,elevation));
+				float shelf=smoothstep(.36,.43,elevation)*(1.0-smoothstep(.47,.52,elevation));
+				sea=mix(sea,vec3(.25,.49,.47),shelf*.64);
 				sea+=vec3(.24,.32,.36)*pow(max(0.0,dot(normal,normalize(planet_light+eye))),32.0);
 				float clear_sky=1.0-smoothstep(.47,.73,clouds.b);
 				gas=mix(gas,mix(sea,rocky,solid_land),planet_detail_strength*(.42+.39*clear_sky));
@@ -212,13 +220,22 @@ void sky() {
 			band += resolved*(.115*grains+.037*fine_lane-.11*narrow_gap);
 			vec2 debris_uv=ring_plane*570.0;
 			vec2 debris_cell=floor(debris_uv);
-			vec2 at=fract(debris_uv)-vec2(.5);
 			float seed=sky_hash(debris_cell+18.0);
+			vec2 jitter=vec2(sky_hash(debris_cell+71.0),sky_hash(debris_cell-37.0))-.5;
+			vec2 at=fract(debris_uv)-vec2(.5)-jitter*.20;
+			float angle=seed*6.2831853;
+			vec2 stone=mat2(vec2(cos(angle),sin(angle)),vec2(-sin(angle),cos(angle)))*at;
+			bool frozen=seed>.43;
+			stone.x*=frozen ? 1.30 : .89;
 			float cluster=sky_noise(ring_plane*45.0+vec2(3.8,8.4));
-			float grain_radius=mix(.075,.30,seed)*mix(.60,1.25,cluster);
-			float pebble=1.0-smoothstep(grain_radius*.55,grain_radius,length(at));
+			float grain_radius=mix(.075,.26,seed)*mix(.60,1.16,cluster);
+			float facet=max(abs(stone.x)*.93,abs(stone.y)*.80+abs(stone.x)*.40);
+			float pebble=1.0-smoothstep(grain_radius*.68,grain_radius,facet);
 			debris_strength=pebble*resolved*.78*smoothstep(.20,.70,cluster);
-			debris_color=mix(vec3(.34,.28,.24),vec3(.87,.95,1.0),step(.43,seed))*(.78+.42*smoothstep(-.15,.18,-at.x+at.y));
+			float face_light=.70+.44*smoothstep(-.12,.14,-stone.x+stone.y);
+			float frost_glint=1.0-smoothstep(.025,.12,abs(stone.x+stone.y*.45));
+			debris_color=mix(vec3(.34,.28,.24),vec3(.87,.95,1.0),float(frozen))*face_light;
+			debris_color+=vec3(.14,.18,.22)*frost_glint*float(frozen)*resolved;
 			}
 			float shadow_depth = -dot(ring_at, planet_light);
 			float shade = 1.0 - smoothstep(radius - 0.013, radius + 0.012, length(ring_at + max(0.0, shadow_depth) * planet_light));

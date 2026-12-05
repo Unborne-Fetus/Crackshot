@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 246 (v0.246.0)
+
+- Refine the ringed planet's existing optical detail with continental shelves, alpine snow, ridge shading, individually offset and rotated faceted ice/rock silhouettes, and restrained frost highlights. Preserve ring-plane coordinates, occlusion, clock and IBL paths, and existing distance-resolution fade. Shader-only detail; not physical debris. Render validation pending.
+
 ## Field Test 245 (v0.245.0)
 
 - Add eight distinct shader grain profiles to geometric timber finishes, including end-grain rings, diagonal parquet, subdued painted grain, oiled fibers, irregular knotty timber, charred grain and wet gloss. Preserve physical joints and the existing single mesh draw call; verify every exposed timber face carries its correct profile. Runtime and visual validation pending.
