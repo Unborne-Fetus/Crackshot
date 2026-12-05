@@ -75,6 +75,8 @@ func _build_catalog() -> void:
 	_add(4,"basin_arch","Basin stone arch",&"arch")
 	for i in Nature.ROWS.size():
 		_add(4,"natural_formation_%02d"%i,Nature.ROWS[i][0],&"nature",i)
+	for i in range(Flora.ORIGINAL_GROUND_COUNT,Flora.GROUND_NAMES.size()):
+		_add(3,"understory_%d"%i,Flora.GROUND_NAMES[i],&"secondary_plant",i)
 
 var _close_button: Button
 func _label(copy: String, size_px: int, color: Color) -> Label:
@@ -357,6 +359,15 @@ func _build_asset(target: Node3D, source: StringName, variant: int) -> void:
 				target.add_child(turret)
 				turret.remove_from_group(&"crackshot_target")
 				turret.collision_layer = 0
+		&"secondary_plant":
+			var plants := Flora.new()
+			var paint := StandardMaterial3D.new()
+			paint.vertex_color_use_as_albedo=true
+			paint.cull_mode=BaseMaterial3D.CULL_DISABLED
+			paint.roughness=.87
+			var specimen := MeshInstance3D.new()
+			specimen.mesh=plants.understory(variant,paint)
+			target.add_child(specimen)
 		&"nature":
 			var exhibit := MeshInstance3D.new()
 			exhibit.mesh = Nature.mesh(variant)

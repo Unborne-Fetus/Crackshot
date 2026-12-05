@@ -198,6 +198,11 @@ func build() -> void:
 			_distant.create_item(id)
 			_distant.set_item_name(id,row.id)
 			_distant.set_item_mesh(id,Gallery.Nature.display_mesh(row.variant))
+		if row.source==&"secondary_plant" and not _distant.has_item(id):
+			_distant.create_item(id)
+			_distant.set_item_name(id,row.id)
+			var plants := Gallery.Flora.new()
+			_distant.set_item_mesh(id,plants.extra_display_mesh(row.variant))
 		var specimen_mesh := _distant.get_item_mesh(id)
 		if String(row.id) == "field_suit":
 			var updated := Marshal.static_preview()

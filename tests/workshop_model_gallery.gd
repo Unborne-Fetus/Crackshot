@@ -6,7 +6,7 @@ const DisplayScale := preload("res://scripts/workshop_display_scale.gd")
 const Save = preload("res://scripts/campaign_save.gd")
 const Fauna = preload("res://scripts/basin_fauna_actor.gd")
 const FaunaSpecies = preload("res://scripts/basin_fauna_species.gd")
-const DISPLAY_TOTAL := 82
+const DISPLAY_TOTAL := 88
 const State := "user://qa_workshop_gallery.cfg"
 
 func _initialize() -> void:
@@ -143,8 +143,9 @@ func _run() -> void:
 		var actual_envelope: Vector3 = item.mesh.get_meta(&"source_visual_size")
 		assert(item.mesh.get_aabb().size.distance_to(actual_envelope)<maxf(.10,actual_envelope.length()*.136),
 			"baked geometry preserves the practical distant silhouette: "+room._factory.catalog[id].id)
-		if room._factory.catalog[id].source==&"nature":
-			assert(item.mesh.get_faces().size()>0 and item.mesh.get_faces().size()<=3000)
+		if room._factory.catalog[id].source in [&"nature",&"secondary_plant"]:
+			var face_budget := 3000 if room._factory.catalog[id].source==&"nature" else 6000
+			assert(item.mesh.get_faces().size()>0 and item.mesh.get_faces().size()<=face_budget)
 		else:
 			triangles+=int(item.mesh.surface_get_array_index_len(0)/3.0)
 		if DisplayScale.ratio(authored)<1.0:

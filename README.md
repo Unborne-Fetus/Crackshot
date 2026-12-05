@@ -4,6 +4,14 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 154 (v0.154.0)
+
+- Added six companion undergrowth species with individual 3D geometry, bringing the core canopy and undergrowth collection to 18.
+- Integrated companion species into their regional plant batches using an independent deterministic selector; total plant-instance limits, road clearances and canopy random stream are retained.
+- Expanded the Workshop to 88 permanent specimens with existing catalog IDs unchanged.
+- Added authored idle timing and pose profiles for 20 wildlife species and integrated anatomical relief for the 17 newer species, without separate detail draw calls.
+- Expanded regional flora regression coverage to check that all six companion species actually appear in the sampled world.
+
 ## Field Test 153 (v0.153.0)
 
 - Added 19 distinct natural formations, including salt rings, hoodoos, mesas, shard clusters, arches and fossil mounds. The original stone arch remains, for 20 natural infrastructure exhibits.

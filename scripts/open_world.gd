@@ -2951,6 +2951,8 @@ func _create_growth_meshes() -> void:
 		_growth_mesh.append(_flora_species.canopy(biome,canopy_motion))
 		_undergrowth_mesh.append(_flora_species.understory(biome,understory))
 		_field_cover_meshes.append(_flora_species.field_cover(biome,understory))
+	for kind in range(BasinFlora.ORIGINAL_GROUND_COUNT,BasinFlora.GROUND_NAMES.size()):
+		_undergrowth_mesh.append(_flora_species.understory(kind,understory))
 	var glow_mat := _mat(Color.WHITE,0.47)
 	glow_mat.vertex_color_use_as_albedo = true
 	glow_mat.emission_enabled = true
@@ -3184,10 +3186,12 @@ func _foliage(holder: Node3D,key: Vector2i,p: Vector2) -> void:
 				var drift_width := scale*_rng.randf_range(.58,.94)
 				var offset := q-p
 				var placed := Vector3(offset.x,h-0.04,-offset.y)
-				ground[drift_kind].append(Transform3D(Basis(Vector3.UP,yaw).scaled(Vector3(drift_width,scale,drift_width)),placed))
+				var selector := absi(floori(q.x*11.0)*7381+floori(q.y*11.0)*1931)
+				var plant_kind := drift_kind+BasinFlora.ORIGINAL_GROUND_COUNT if selector%4==0 else drift_kind
+				ground[plant_kind].append(Transform3D(Basis(Vector3.UP,yaw).scaled(Vector3(drift_width,scale,drift_width)),placed))
 				var pigment := Color.WHITE.lerp(BasinFlora.WEATHER[drift_kind],_rng.randf_range(0.10,0.39))
 				pigment.a = 1.0-ripple_contact
-				ground_tint[drift_kind].append(pigment)
+				ground_tint[plant_kind].append(pigment)
 				understory_count += 1
 			if major_count>=CANOPY_CAP or attempt not in [0,3,7,11] or h>365.0 or coverage<-.32:
 				continue

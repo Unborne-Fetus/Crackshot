@@ -26,3 +26,9 @@ Next audit: finish the remaining v138 notes, then v139 onward in chronological o
 - 138: realistic display size, permanent distant meshes, material navigation, true masonry preview surfaces, radio shuffle, carrier wing clearance and wall/glass cleaning already have implementations in 142–148; the automatic wall approach was repaired in 153. More plant and enemy variety and deeper visual/animation detailing still need work. 
 - 141: reviewed shadow issue, radio randomization/crackle and pause/resume, raised hub and longer ramp; corresponding implementations exist in 142–144. Retain visual shadow verification as open if reproduced.
 - Do not mark the 153 natural formations or gallery expansion runtime-verified until build checks and visual inspection complete.
+
+### Field Test 154 follow-up
+
+- v138 plant variety: six new biome companion species, replacing approximately one quarter of existing undergrowth placements deterministically. Core flora collection is 18, gallery 88. Runtime verification pending.
+- v138 animal details and idle diversity: anatomical relief on 17 newer species, 20 authored idle profiles. Not a complete bespoke animation library; more enemy variety and animation work remains open.
+- Windows 153 build and native smoke checks passed. Web 153 was still running during patch preparation. Continue reviewing the next marked v141+ reports, retaining unresolved v138 model work.

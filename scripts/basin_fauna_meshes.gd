@@ -361,6 +361,7 @@ static func _new_species(kind: int) -> Dictionary:
 	var limbs: Array = []
 	var chains: Array = []
 	_new_species_ornament(body,kind,profile,mat_center,skin,dark,flash)
+	_species_detail(body,kind,profile,mat_center,skin,dark,flash)
 	if Species.flight(gait):
 		_new_species_wings(limbs,kind,profile,mat_center,span,skin,dark,flash)
 	elif gait==Species.Gait.UNDULATE:
@@ -396,6 +397,31 @@ static func _new_species(kind: int) -> Dictionary:
 		art.chains = chains
 		art.bounds = AABB(Vector3(-span-.38,-.31,-l-.44),Vector3((span+.38)*2,h+1.02,(l+.44)*2))
 	return art
+
+# Integrated surface relief adds detail without new materials or draw calls.
+static func _species_detail(body: SurfaceTool,kind: int,p: Vector3,base: float,skin: Color,dark: Color,flash: Color) -> void:
+	var w := p.x
+	var h := p.y
+	var l := p.z
+	var gait: int = Species.info(kind)[2]
+	var count := 3+kind%3
+	for side: float in [-1.,1.]:
+		for i in count:
+			var t := float(i)/maxf(1.,float(count-1))
+			var rib := Vector3(side*w*(.76+.10*sin(t*PI)),base+h*(.02+.055*sin(t*PI)),l*(.25-.49*t))
+			match gait:
+				Species.Gait.GRAZE, Species.Gait.SCUTTLE:
+					_loft(body,[rib+Vector3(0,0,.065*l),rib+Vector3(side*w*.065,h*.045,0),rib+Vector3(0,-h*.025,-.054*l)],
+						[w*.085,w*.14,.008],[h*.045,h*.065,.008],skin.lerp(flash,.25),dark,6,.05,kind+i)
+				Species.Gait.STALK, Species.Gait.BOUND:
+					_loft(body,[rib+Vector3(0,h*.05,.06*l),rib,rib+Vector3(-side*w*.08,-h*.07,-.05*l)],
+						[w*.045,w*.067,.006],[h*.034,h*.04,.006],skin.lightened(.11),dark,5,.04,kind+i)
+				Species.Gait.GLIDE, Species.Gait.HOVER:
+					_loft(body,[rib+Vector3(-side*w*.07,0,.05*l),rib,rib+Vector3(-side*w*.03,-h*.02,-.04*l)],
+						[w*.10,w*.13,.008],[h*.035,h*.042,.006],skin.lerp(flash,.37),dark,6,.04,kind+i)
+				_:
+					_loft(body,[rib+Vector3(-side*w*.09,0,.065*l),rib,rib+Vector3(-side*w*.07,-h*.04,-.052*l)],
+						[w*.09,w*.14,.009],[h*.05,h*.055,.007],skin.lerp(flash,.18),dark,6,.05,kind+i)
 
 static func _new_species_ornament(body: SurfaceTool,kind: int,p: Vector3,base: float,skin: Color,dark: Color,flash: Color) -> void:
 	var w := p.x

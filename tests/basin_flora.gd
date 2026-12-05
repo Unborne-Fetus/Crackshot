@@ -33,6 +33,7 @@ func _run() -> void:
 	var samples := 0
 	var all_canopy := 0
 	var all_understory := 0
+	var secondary_seen := {}
 	var collision_vertices := 0
 	# The three open cups should not cost more than the former needle
 	# mesh. Only the unchanged stalk is allowed to drive collision.
@@ -53,6 +54,11 @@ func _run() -> void:
 				found[biome] = true
 			all_canopy += a
 			all_understory += b
+			for kind in range(FLORA.ORIGINAL_GROUND_COUNT,FLORA.GROUND_NAMES.size()):
+				var label: String = FLORA.GROUND_NAMES[kind].replace(" ","")
+				var plant := h.get_node_or_null(label) as MultiMeshInstance3D
+				if is_instance_valid(plant):
+					secondary_seen[kind]=true
 			samples += 1
 			if a>16 or b>112:
 				failed = true
@@ -70,7 +76,7 @@ func _run() -> void:
 			collision_vertices+=packed.size()
 			world._forget_chunk(key)
 			await process_frame
-	if found.size()!=6 or all_canopy<60 or all_understory<500 or not world.safe or collision_vertices<1000:
+	if secondary_seen.size()!=6 or found.size()!=6 or all_canopy<60 or all_understory<500 or not world.safe or collision_vertices<1000:
 		failed=true
 	var detail := "%d tiles, %d/6 biomes, %d canopy and %d understory, %d road-adjacent and %d identical collision vertices" % [samples,found.size(),all_canopy,all_understory,world.routed,collision_vertices]
 	if failed:

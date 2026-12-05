@@ -25,6 +25,19 @@ const ROWS := [
 	["RIDGE ANTLER",1,Gait.GRAZE,.47,1.11,1.84,.77,118.0,4.18,"#706a92","#383045","#d0b9ff"],
 	["ORCHID SIPHON",2,Gait.HOVER,.30,.86,1.12,1.12,40.0,3.80,"#76537b","#402844","#f0a9b4"],
 ]
+# Separate authored idle profiles: frequency, pitch, sway and breathing.
+const IDLE_PROFILES := [
+	[.71,.019,.012,.013], [.49,.012,.008,.012], [1.24,.041,.030,.023],
+	[.76,.034,.017,.021], [.53,.018,.045,.014], [1.07,.016,.025,.012],
+	[.43,.046,.012,.018], [1.16,.032,.020,.025], [.64,.056,.017,.015],
+	[.42,.019,.013,.012], [1.38,.024,.034,.027], [.86,.038,.021,.017],
+	[.54,.021,.018,.024], [1.12,.034,.025,.018], [.69,.017,.041,.031],
+	[.36,.013,.008,.010], [.88,.025,.040,.019], [1.28,.028,.016,.022],
+	[.47,.043,.010,.016], [.63,.022,.034,.029],
+]
+static func idle_profile(kind: int) -> Array:
+	return IDLE_PROFILES[clampi(kind,0,IDLE_PROFILES.size()-1)]
+
 # Regional pools overlap only where the creature's adaptation fits both.
 const BIOMES := [
 	[3,4,5,9,13,16],

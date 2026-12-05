@@ -2,7 +2,10 @@ extends RefCounted
 ## Twelve shared, low-poly silhouettes: six canopy/structural species and
 ## six distinct understories. Each vegetation surface carries its own color.
 const LARGE_NAMES := ["Amber Veilwoods","Iris Fans","Brine Chimneys","Ribbonwood Groves","Cinder Censers","Moonspindle Orchards"]
-const GROUND_NAMES := ["Citrine Bladegrass","Prism Sedge","Tide Reeds","Wine Fronds","Ember Scrub","Ghost Lamps"]
+const GROUND_NAMES := ["Citrine Bladegrass","Prism Sedge","Tide Reeds","Wine Fronds","Ember Scrub","Ghost Lamps",
+	"Brass Lantern Fern","Amethyst Bell Moss","Brinewheel Coral","Velvet Ribbon Orchid","Copper Cup Succulent","Frostglass Starwort"]
+const ORIGINAL_GROUND_COUNT := 6
+const DisplayScale := preload("res://scripts/workshop_display_scale.gd")
 # Weathered alien ecosystems: straw brass, lavender-grey iris, blue
 # brineweed, muted iron-red cloth, oxidized copper, chalk-blue spindle.
 # Keep pigment and exterior light separate so plants are not all neon paint.
@@ -132,6 +135,8 @@ func canopy(kind: int, material: Material) -> Mesh:
 	return _finish(mesh,material)
 
 func understory(kind: int, material: Material) -> Mesh:
+	if kind>=ORIGINAL_GROUND_COUNT:
+		return _secondary_understory(kind-ORIGINAL_GROUND_COUNT,material)
 	var mesh := SurfaceTool.new()
 	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in (8 if kind==0 or kind==2 else 7):
@@ -162,6 +167,98 @@ func understory(kind: int, material: Material) -> Mesh:
 				if i%2==0:
 					_pod(mesh,top+d*.016-Vector3.UP*.025,.083,.099,kind)
 	return _finish(mesh,material)
+
+# Six companion species with distinct silhouettes, one mesh each.
+func _secondary_understory(kind: int, material: Material) -> Mesh:
+	var mesh := SurfaceTool.new()
+	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var lo: Color = BARK[kind]
+	var mid: Color = STEM[kind]
+	var hi: Color = TIP[kind]
+	match kind:
+		0:
+			for i in 5:
+				var d := _radial(i,5,.22)
+				var side := d.cross(Vector3.UP)
+				var elbow := d*.13+Vector3.UP*(.31+.05*(i%3))
+				var top := d*.33+Vector3.UP*(.69+.07*(i%2))
+				_tube(mesh,Vector3.ZERO,elbow,.023,.015,lo,mid,5)
+				_tube(mesh,elbow,top,.015,.009,mid,hi,5)
+				for j in 3:
+					var at := elbow.lerp(top,.22+.31*j)
+					for sign_side: float in [-1.,1.]:
+						_blade(mesh,at,at+side*sign_side*(.14-.025*j)+d*.075+Vector3.UP*.035,d,.045,mid,hi,.025,.22,3)
+				_pod(mesh,top+Vector3.DOWN*.065,.053,.10,kind)
+		1:
+			for i in 7:
+				var d := _radial(i,7,.37)
+				var foot := d*.19
+				var top := d*(.26+.025*(i%3))+Vector3.UP*(.27+.075*(i%4))
+				_tube(mesh,foot,top,.036,.018,lo,mid,5)
+				_censer_cup(mesh,top,(Vector3.UP+d*.47).normalized(),.082)
+				_blade(mesh,foot,foot+d*.14+Vector3.UP*.13,d.cross(Vector3.UP),.067,lo,hi,.045,.3,3)
+		2:
+			for i in 5:
+				var d := _radial(i,5,.09)
+				var root := d*.06
+				var elbow := d*.15+Vector3.UP*.31
+				var top := d*.28+Vector3.UP*(.62+.05*(i%3))
+				var axis := (Vector3.UP+d*.64).normalized()
+				_filter_stalk(mesh,root,elbow,top,axis,float(i)*.8)
+				_filter_crown(mesh,top,axis,.036,.092,.15,float(i)*.8,false)
+		3:
+			for i in 5:
+				var d := _radial(i,5,.41)
+				var side := d.cross(Vector3.UP)
+				var top := d*.15+Vector3.UP*(.72+.075*(i%3))
+				var hinge := top*.58
+				_tube(mesh,Vector3.ZERO,hinge,.028,.016,lo,mid,5)
+				_tube(mesh,hinge,top,.016,.009,mid,hi,5)
+				for j in 2:
+					var at := hinge.lerp(top,float(j)*.68)
+					_blade(mesh,at,at+d*(.34-.09*j)+side*(.07-.14*j)+Vector3.DOWN*.16,side,.075,mid,hi,.082,.55-.32*j,4)
+				_pod(mesh,top,.048,.078,kind)
+		4:
+			for i in 7:
+				var d := _radial(i,7,.36)
+				_blade(mesh,d*.04,d*(.28+.04*(i%2))+Vector3.UP*(.24+.06*(i%3)),d.cross(Vector3.UP),.125,lo,hi,.09,.22*sin(i),4)
+			for i in 3:
+				var d := _radial(i,3,.25)
+				var top := d*.15+Vector3.UP*(.49+.075*i)
+				_tube(mesh,Vector3.ZERO,top,.043,.024,lo,mid,6)
+				_censer_cup(mesh,top,(Vector3.UP+d*.32).normalized(),.115)
+		5:
+			for i in 4:
+				var d := _radial(i,4,.28)
+				var top := d*.15+Vector3.UP*(.52+.06*(i%3))
+				_tube(mesh,d*.025,top,.024,.014,lo,mid,5)
+				for j in 5:
+					var ray := _radial(j,5,float(i)*.4)
+					_blade(mesh,top,top+ray*.145+Vector3.UP*(.095+.025*(j%2)),ray.cross(Vector3.UP),.045,mid,hi,.034,.15,3)
+				_pod(mesh,top+Vector3.UP*.045,.041,.09,kind)
+	return _finish(mesh,material)
+
+func extra_display_mesh(kind: int) -> ArrayMesh:
+	var paint := StandardMaterial3D.new()
+	paint.vertex_color_use_as_albedo=true
+	paint.cull_mode=BaseMaterial3D.CULL_DISABLED
+	paint.roughness=.87
+	var source := understory(kind,paint)
+	var bounds := source.get_aabb()
+	var center := bounds.get_center()
+	var shift := Vector3(center.x,bounds.position.y,center.z)
+	var ratio := DisplayScale.ratio(bounds)
+	var arrays := source.surface_get_arrays(0)
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	for i in points.size():
+		points[i]=(points[i]-shift)*ratio
+	arrays[Mesh.ARRAY_VERTEX]=points
+	var result := ArrayMesh.new()
+	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	result.surface_set_material(0,paint)
+	result.set_meta(&"authored_size",bounds.size)
+	result.set_meta(&"source_visual_size",bounds.size*ratio)
+	return result
 
 # Use the resident plant palette in a lower-cost fill silhouette. Three
 # crossed, folded blades form a clump, not a flat card or a new species.

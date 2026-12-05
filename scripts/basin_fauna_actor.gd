@@ -422,7 +422,8 @@ func _update_rig(delta: float, actual_speed: float) -> void:
 	if species==PASSIVE:
 		var glide_target := 1.0 if _moving_mix>.54 and sin(_phase*.117+home.x*.17)>.15 else 0.0
 		_glide = lerpf(_glide,glide_target,1.0-exp(-delta*4.3))
-		var beat := sin(_phase*1.42)
+		var idle_rate := float(Species.idle_profile(species)[0])
+		var beat := sin(_phase*1.42*lerpf(idle_rate,1.0,_moving_mix))
 		_rig.position = Vector3(0,.085+ .41*_moving_mix +.079*beat*(1.0-_glide)+.053*sin(_phase*.43)*_glide,0)
 		_rig.rotation.x = -.10*_moving_mix +.046*cos(_phase*.58)
 		_rig.rotation.z = .105*sin(_phase*.38)*_moving_mix
@@ -436,6 +437,9 @@ func _update_rig(delta: float, actual_speed: float) -> void:
 			_limbs[i].rotation.y = side*(.13*cos(cycle)*(1.0-_glide)-row*.18-.08*_glide)
 			_limbs[i].rotation.x = .14*cos(cycle)*flight
 		return
+	var idle := Species.idle_profile(species)
+	var idle_wave := _phase*float(idle[0])
+	var rest_mix := (1.0-_moving_mix)*(1.0-_alert_mix)
 	var stride: float = _stride*lerpf(.63,1.08,smoothstep(1.4,5.2,actual_speed))
 	_stride_phase = fposmod(_stride_phase + actual_speed*delta/stride,1.0)
 	var gait := TAU*_stride_phase
@@ -443,10 +447,10 @@ func _update_rig(delta: float, actual_speed: float) -> void:
 	var lean := -.13*_alert_mix + .27*charge if species==TERRITORIAL else .19*_alert_mix - .30*charge
 	var sway := sin(gait)*_moving_mix
 	_rig.position = Vector3(sway*(.036 if species==DEFENSIVE else .026),
-		(.014+.002*float(species%4))*sin(_phase*(.48+.055*float(species%7)))*(1.0-_moving_mix)+float(_body_heave)*sin(gait*2.0)*_moving_mix,
+		float(idle[3])*sin(idle_wave)*rest_mix+float(_body_heave)*sin(gait*2.0)*_moving_mix,
 		-(.20 if species==DEFENSIVE else .25)*pow(strike,5.0))
-	_rig.rotation.x = lean + .027*cos(gait*2.0)*_moving_mix
-	_rig.rotation.z = sway*(.087 if species==DEFENSIVE else .059)
+	_rig.rotation.x = lean + .027*cos(gait*2.0)*_moving_mix+float(idle[1])*sin(idle_wave*.67)*rest_mix
+	_rig.rotation.z = sway*(.087 if species==DEFENSIVE else .059)+float(idle[2])*sin(idle_wave*.53)*rest_mix
 	var floor_normal := global_basis.inverse()*get_floor_normal() if is_on_floor() else Vector3.UP
 	var undo_body := _rig.transform.affine_inverse()
 	for i in _leg_chains.size():
@@ -486,7 +490,8 @@ func _update_rig(delta: float, actual_speed: float) -> void:
 func _pose_new_airborne(actual_speed: float,delta: float) -> void:
 	if _gait==Species.Gait.UNDULATE:
 		var roller := species==4
-		var crawl := sin(_phase*(.59 if roller else .85))
+		var idle_rate := float(Species.idle_profile(species)[0])
+		var crawl := sin(_phase*(.59 if roller else .85)*lerpf(idle_rate,1.0,_moving_mix))
 		var idle_mix := lerpf(.17,1.0,_moving_mix)
 		_rig.position = Vector3(.038*crawl*idle_mix,.018+.037*absf(crawl)*idle_mix,0)
 		_rig.rotation = Vector3(.088*crawl*idle_mix,0,(.28 if roller else .11)*sin(_phase*.47)*idle_mix)
@@ -494,12 +499,13 @@ func _pose_new_airborne(actual_speed: float,delta: float) -> void:
 			_limbs[i].rotation.y = .29*sin(_phase*1.02-i*.8)*idle_mix
 			_limbs[i].rotation.z = .16*sin(_phase-i*.56)*idle_mix
 		return
+	var idle := Species.idle_profile(species)
 	var hover := _gait==Species.Gait.HOVER
 	var glide_target := 1.0 if not hover and actual_speed>2.6 else 0.0
 	_glide = lerpf(_glide,glide_target,1.0-exp(-4.0*delta))
-	var beat := _phase*(1.58 if hover else 1.18)
+	var beat := _phase*lerpf(float(idle[0])*(1.58 if hover else 1.18),1.58 if hover else 1.18,_moving_mix)
 	_rig.position = Vector3(0,.16+(.18 if hover else .26)*_moving_mix+.07*sin(_phase*.68),0)
-	_rig.rotation = Vector3(-.16*_moving_mix+.05*cos(beat),0,.11*sin(_phase*.36)*_moving_mix)
+	_rig.rotation = Vector3(-.16*_moving_mix+.05*cos(beat),0,.11*sin(_phase*.36)*_moving_mix+float(idle[2])*sin(beat*.31)*(1.0-_moving_mix))
 	for i in _limbs.size():
 		var side := -1.0 if i%2==0 else 1.0
 		var cadence := beat-.56*float(i >> 1)
