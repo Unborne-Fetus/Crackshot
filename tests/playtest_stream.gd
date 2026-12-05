@@ -132,7 +132,7 @@ func verify_server_reject_does_not_block(base: String) -> void:
 		check(recorder._inflight_path==paths[i],"one rejected server response doesn't poison the next intact queued clip")
 		var digest := FileAccess.get_sha256(paths[i])
 		receipt(recorder,paths[i],ids[i],digest,true,400,digest)
-		check(FileAccess.file_exists(paths[i]) and recorder.status_text().contains("Inbox rejected"),
+		check(FileAccess.file_exists(paths[i]) and recorder.status_text().contains("last HTTP 400"),
 			"real HTTP 400 is shown as rejection, not missing network, and keeps bytes")
 	check(recorder._retry_after>Time.get_ticks_msec(),"too many consecutive rejects impose a bounded pause")
 	recorder._next_scan=0
@@ -146,6 +146,8 @@ func verify_server_reject_does_not_block(base: String) -> void:
 	receipt(recorder,paths[-1],ids[-1],digest,true,201,digest)
 	check(not FileAccess.file_exists(paths[-1]) and recorder._queued().size()==4 and recorder._server_reject_streak==0,
 		"verified success deletes only accepted data and restores the normal pace")
+	check(recorder.status_text().contains("last HTTP 400") and recorder.status_text().contains("4 clips queued for this inbox"),
+		"last rejection remains visible after newer accepted uploads; equal counts are not displayed as a capacity")
 	for path in paths:
 		if FileAccess.file_exists(path):
 			DirAccess.remove_absolute(path)
@@ -260,7 +262,7 @@ func _run() -> void:
 	var thumb := Image.new()
 	check(thumb.load_jpg_from_buffer(Marshalls.base64_to_raw(parsed.frames[0].data))==OK and thumb.get_width()==480,"bounded JPEG frame decodes")
 	recorder._inflight_path = path
-	check(recorder.status_text().contains("Waiting for inbox confirmation") and recorder.status_text().contains("1 for this inbox"),
+	check(recorder.status_text().contains("Waiting for inbox confirmation") and recorder.status_text().contains("1 clip queued for this inbox"),
 		"an in-flight report shows the count and waits for a receipt")
 	receipt(recorder,path,parsed.id,digest,true,403,digest)
 	check(FileAccess.file_exists(path) and recorder.status_text().contains("Check the saved pairing"),
@@ -276,6 +278,7 @@ func _run() -> void:
 	check(FileAccess.file_exists(path) and recorder.status_text().contains("Inbox not reached"),
 		"transport failure keeps the file and reports a retry instead of a local write failure")
 	check(recorder.configure(true,OTHER,TOKEN) and recorder._queued().is_empty() and recorder._queued(true).size()==1,"changing endpoint cannot forward a prior recipient's report")
+	check(recorder.status_text().contains("0 queued for this inbox; 1 for other pairings"),"other-pairing clips are distinguished without implying an inbox limit")
 	receipt(recorder,path,parsed.id,digest,true,201,digest)
 	check(FileAccess.file_exists(path),"a prior receiver receipt cannot delete a differently selected queue")
 	check(recorder.configure(true,ENDPOINT,TOKEN+"-different") and recorder._queued().is_empty(),"a different pairing at the same URL cannot forward another pairing's chunks")

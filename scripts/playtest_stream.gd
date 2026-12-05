@@ -45,6 +45,7 @@ var _local_retry_at: Dictionary = {}
 var _server_retry_at: Dictionary = {}
 var _server_reject_streak := 0
 var _server_status := 0
+var _last_rejected_status := 0
 var _queued_total := 0
 var _queued_for_pair := 0
 var _next_capacity_probe := 0
@@ -114,6 +115,7 @@ func configure(value: bool, endpoint: String, token: String) -> bool:
 	_scope = (endpoint+"|"+token).sha256_text().left(16) if value and not endpoint.is_empty() else "local"
 	_local_retry_at.clear()
 	_server_retry_at.clear()
+	_last_rejected_status = 0
 	_server_reject_streak = 0
 	_server_status = 0
 	_retry_after = 0
@@ -456,7 +458,7 @@ func _finish_request(result: int, code: int, _headers: PackedStringArray, body: 
 			and path==spool_directory.path_join(name) and name.begins_with("chunk-"+_scope+"-"):
 			# The inbox responded but rejected this clip. Keep it local and let
 			# other clips advance. Bound a burst of consecutive rejections.
-			_server_status = code
+			_last_rejected_status = code
 			_server_retry_at[name] = Time.get_ticks_msec()+REJECT_RECHECK_MS
 			_server_reject_streak += 1
 			_delivery_wait = DeliveryWait.SERVER_REJECT
@@ -480,7 +482,9 @@ func _backoff(reason: int) -> void:
 	_retry_delay = mini(120000,_retry_delay*2)
 
 func _queue_summary() -> String:
-	return "%d queued / %d for this inbox" % [_queued_total,_queued_for_pair]
+	if _queued_total==_queued_for_pair:
+		return "%d clip%s queued for this inbox" % [_queued_for_pair,"" if _queued_for_pair==1 else "s"]
+	return "%d queued for this inbox; %d for other pairings" % [_queued_for_pair,_queued_total-_queued_for_pair]
 
 func _delivery_status() -> String:
 	if not _inflight_path.is_empty():
@@ -491,11 +495,11 @@ func _delivery_status() -> String:
 			DeliveryWait.RECEIPT: return "Not confirmed yet. Will retry."
 			DeliveryWait.LOCAL_READ: return "Can't read a queued report. Check local storage."
 			DeliveryWait.LOCAL_KEEP: return "Confirmed, but couldn't clear it locally."
-			DeliveryWait.SERVER_REJECT: return "Inbox rejected clips (%d). Files kept; will retry." % _server_status
+			DeliveryWait.SERVER_REJECT: return "Inbox rejected clips (last HTTP %d). Files kept; will retry." % _last_rejected_status
 			DeliveryWait.SERVER_BUSY: return "Inbox returned HTTP %d. Will retry." % _server_status
 		return "Inbox not reached. Will retry."
 	if not _server_retry_at.is_empty():
-		return "Inbox rejected clips. Files kept; will retry."
+		return "Inbox rejected clips (last HTTP %d). Files kept; will retry." % _last_rejected_status
 	if not _local_retry_at.is_empty():
 		return "Retrying unreadable clips later; files kept."
 	if _queued_for_pair>0:

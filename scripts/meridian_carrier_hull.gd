@@ -6,6 +6,10 @@ extends Node3D
 const PRIMARY_TINTS := [Color("#859da7"),Color("#526d79"),Color.WHITE,Color.WHITE,Color("#647f89")]
 const ROUGHNESS := [.53,.73,.58,.41,.60]
 const METALNESS := [.43,.34,.36,.2,.43]
+# Foundry's protected interior in carrier-local deck coordinates. The shell
+# is turned 180 degrees relative to Arena; its west gallery is +X here.
+const FOUNDRY_CLEAR_MIN := Vector3(102.45,9.02,-20.46)
+const FOUNDRY_CLEAR_MAX := Vector3(152.95,21.86,20.46)
 
 var _batches: Array[SurfaceTool] = []
 
@@ -173,6 +177,30 @@ func _clip(poly: Array[Vector3], axis: int, cutoff: float, keep_above: bool) -> 
 	return result
 
 func _tri(a: Vector3, b: Vector3, c: Vector3, hint: Vector3, finish: int) -> void:
+	var least := a.min(b).min(c)
+	var most := a.max(b).max(c)
+	for axis in 3:
+		if most[axis]<=FOUNDRY_CLEAR_MIN[axis] or least[axis]>=FOUNDRY_CLEAR_MAX[axis]:
+			_emit_triangle(a,b,c,hint,finish)
+			return
+	# Split only intersecting plates at the six room planes. Keep every
+	# outside fragment so the approach and exterior silhouette still work.
+	var remaining: Array[Vector3] = [a,b,c]
+	for axis in 3:
+		var outside := _clip(remaining,axis,FOUNDRY_CLEAR_MIN[axis],false)
+		_emit_polygon(outside,hint,finish)
+		remaining = _clip(remaining,axis,FOUNDRY_CLEAR_MIN[axis],true)
+		outside = _clip(remaining,axis,FOUNDRY_CLEAR_MAX[axis],true)
+		_emit_polygon(outside,hint,finish)
+		remaining = _clip(remaining,axis,FOUNDRY_CLEAR_MAX[axis],false)
+		if remaining.size()<3:
+			return
+
+func _emit_polygon(poly: Array[Vector3],hint: Vector3,finish: int) -> void:
+	for i in range(1,poly.size()-1):
+		_emit_triangle(poly[0],poly[i],poly[i+1],hint,finish)
+
+func _emit_triangle(a: Vector3, b: Vector3, c: Vector3, hint: Vector3, finish: int) -> void:
 	var normal := (c - a).cross(b - a)
 	if normal.length_squared() < 0.000001:
 		return

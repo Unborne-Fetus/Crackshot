@@ -51,6 +51,16 @@ func _run() -> void:
 	room.update_case(game.player.global_position)
 	assert(room._active_id==0,str(room.to_local(game.player.global_position)))
 	assert(room._positions.size()==DISPLAY_TOTAL and room._mounts.size()==DISPLAY_TOTAL)
+	var labels := room.get_children().filter(func(node): return node is Label3D)
+	assert(labels.all(func(node): return not node.double_sided and not node.no_depth_test),"signs must never render mirror text through their backs")
+	var header := labels.filter(func(node): return node.text=="SURFACE WORKSHOP / MODELS")
+	assert(header.size()==1 and header[0].basis.z.is_equal_approx(Vector3.BACK),"the gallery header faces the arrival aisle only")
+	for id in DISPLAY_TOTAL:
+		var stand: Vector3 = room._positions[id]
+		var display_name: String = String(room._factory.catalog[id].title).to_upper()
+		var faces := labels.filter(func(node): return node.text==display_name and node.position.distance_to(stand+Vector3(0,2.9,0))<.2)
+		assert(faces.size()==2 and faces[0].basis.z.dot(faces[1].basis.z)<-.99,"both walking directions get a correctly oriented plinth name")
+
 	var batches := room.get_children().filter(func(node): return node is MultiMeshInstance3D)
 	assert(batches.size()==7 and room.get_node("InspectionPlinths").multimesh.instance_count==DISPLAY_TOTAL)
 	var real_plinth := room.get_node("InspectionPlinth0Body") as StaticBody3D

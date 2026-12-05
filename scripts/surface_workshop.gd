@@ -107,6 +107,7 @@ func _cloth_label(title: String, at: Vector3, color: Color, pixel_scale: float =
 	label.modulate = color
 	label.outline_modulate = Color("#101b24")
 	label.no_depth_test = false
+	label.double_sided = false
 	label.visibility_range_end = range_end
 	label.position = at
 	add_child(label)

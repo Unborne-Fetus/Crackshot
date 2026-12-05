@@ -105,9 +105,8 @@ func build() -> void:
 		light.emission = CASE_COLORS[group]
 		light.emission_energy_multiplier = .74
 		accents.append(light)
-		var section := _cloth_label(Gallery.GROUPS[group].to_upper(),Vector3(0,3.6,_sections[group]),
+		_cloth_label(Gallery.GROUPS[group].to_upper(),Vector3(0,3.6,_sections[group]),
 			CASE_COLORS[group],.012,18.0)
-		section.double_sided = false
 	for id in _positions.size():
 		var row: Dictionary = _factory.catalog[id]
 		var base: Vector3 = _positions[id]
@@ -117,7 +116,12 @@ func build() -> void:
 		tops.append(base+Vector3(0,.67,0))
 		strips[group].append(base+Vector3(0,.58,.885))
 		_body_with_box(shelf,Vector3(2.56,.66,1.74),"InspectionPlinth%dBody"%id)
-		_cloth_label(String(row.title).to_upper(),base+Vector3(0,2.9,.12),CASE_COLORS[group],.007,10.0)
+		# Separate face normals keep the names readable when returning up
+		# either aisle, instead of showing text mirrored through its back.
+		var title := String(row.title).to_upper()
+		_cloth_label(title,base+Vector3(0,2.9,.12),CASE_COLORS[group],.007,10.0)
+		var return_label := _cloth_label(title,base+Vector3(0,2.9,-.12),CASE_COLORS[group],.007,10.0)
+		return_label.rotate_y(PI)
 		var mount := Node3D.new()
 		mount.name = "DisplayTurntable%d"%id
 		add_child(mount)

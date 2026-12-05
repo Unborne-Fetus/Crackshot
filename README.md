@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 141 (v0.141.0)
+
+- Trimmed the exterior carrier plating where it intruded into the Sentry Foundry; the room, training targets, and exterior geometry beyond the interference are unchanged.
+- Fixed mirrored workshop signage and made display labels readable from either direction along the gallery.
+- Clarified the report queue count and kept the last inbox rejection code visible while rejected clips are held for retry.
+
 ## Field Test 140 (v0.140.0)
 
 - Continuous Playtest distinguishes an inbox rejection from a network outage.
