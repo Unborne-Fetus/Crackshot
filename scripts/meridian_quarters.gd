@@ -1,4 +1,5 @@
 extends Node3D
+const SignFit := preload("res://scripts/physical_sign_fit.gd")
 ## Atrium furnishings in the former fixed seating band. Displays are read-only:
 ## campaign rewards remain the only source of truth and nothing here auto-equips.
 const Chamfer := preload("res://scripts/field_chamfer.gd")
@@ -129,7 +130,7 @@ func _build_jukebox() -> void:
 		_part(cabinet,"SpeakerGrille",Vector3(0,.30+row*.075,-.355),Vector3(.70,.038,.046),_rubber,.008)
 	for side: float in [-1.,1.]:
 		_part(cabinet,"CabinetTrim",Vector3(side*.46,.84,-.35),Vector3(.035,1.47,.035),_accent,.008)
-	_label(cabinet,"JUKEBOX",Vector3(0,1.58,-.409),.0038,WARM)
+	SignFit.fit(_label(cabinet,"JUKEBOX",Vector3(0,1.58,-.409),.0038,WARM),Vector2(.81,.19))
 	_solid(JUKEBOX_SITE+Vector3(0,.84,0),Vector3(1.03,1.68,.66))
 
 func _build_bunk() -> void:
@@ -157,7 +158,7 @@ func _build_bunk() -> void:
 	_part(bunk,"PodCap",Vector3(0,2.72,.14),Vector3(2.46,.27,2.24),_frame,.105)
 	_solid(p+Vector3(0,2.72,.14),Vector3(2.44,.26,2.22))
 	_part(bunk,"PodNameplate",Vector3(0,2.72,-.998),Vector3(1.48,.18,.044),_frame,.026)
-	_label(bunk,"CHARGING POD",Vector3(0,2.72,-1.028),.0046,WARM)
+	SignFit.fit(_label(bunk,"CHARGING POD",Vector3(0,2.72,-1.028),.0046,WARM),Vector2(1.33,.14))
 	var portal := _zone("PodDoorPortal",Vector3(0,0,POD_FACE),bunk)
 	_pod_door_body = StaticBody3D.new()
 	_pod_door_body.name = "PodDoorCollision"

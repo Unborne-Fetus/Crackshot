@@ -1,4 +1,5 @@
 extends Node3D
+const SignFit := preload("res://scripts/physical_sign_fit.gd")
 ## Optional enclosed test deck. Visual specimens share four small batches;
 ## floor and wall collisions remain separate so actual contacts identify finish.
 const MASONRY := preload("res://scripts/workshop_masonry.gd")
@@ -276,8 +277,8 @@ func build() -> void:
 			_stations.append({"pad":pad,"wall":wall,"id":id,"key":key})
 			var badge: Color = FAMILY_TRIM.get(family.to_lower(),Color("#d3c6a6"))
 			var front := wall.z+WALL_SIZE.z*.5+.023
-			_cloth_label(_track_label(names[id]),Vector3(x,2.39,front),Color("#e5eeee"),.0045,10.)
-			_cloth_label("%02d   %s"%[id+1,family.to_upper()],Vector3(x,2.02,front),badge,.0038,9.)
+			SignFit.fit(_cloth_label(_track_label(names[id]),Vector3(x,2.39,front),Color("#e5eeee"),.0045,10.),Vector2(WALL_SIZE.x-.26,.34))
+			SignFit.fit(_cloth_label("%02d   %s"%[id+1,family.to_upper()],Vector3(x,2.02,front),badge,.0038,9.),Vector2(WALL_SIZE.x-.26,.19))
 			id+=1
 	_batch(pads,PAD_SIZE,shader,false,"PadSamples")
 	_batch(walls,WALL_SIZE,shader,false,"WallSamples")

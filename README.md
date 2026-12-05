@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 178 (v0.178.0)
+
+- Fit physical plaque lettering using measured font width, line height and outline rather than character count. Apply to elevator rear plaque and station signs, charging pod, jukebox, north ramp and all 80 material-name/family pairs. Long text shrinks only as necessary within its reserved panel space.
+- Add a rear plaque dimensional regression. Other world signage remains subject to a wider audit.
+
 ## Field Test 177 (v0.177.0)
 
 - Place a physical jukebox cabinet in the Meridian Atrium. Approach its front and use X/Use to select among all 22 bundled recordings, six original ambience beds, and the original western score. Remove the Options jukebox. Return restores gameplay and the selected audio mode; choose automatic ambience to reset.

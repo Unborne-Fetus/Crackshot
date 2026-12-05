@@ -1,4 +1,5 @@
 extends Node3D
+const SignFit := preload("res://scripts/physical_sign_fit.gd")
 ## Meridian's airborne dispatch station. All station elements share the Basin
 ## ground datum; the ramp has a continuous walkable surface from deck to plaza.
 const Chamfer := preload("res://scripts/field_chamfer.gd")
@@ -640,7 +641,7 @@ func _build_north_facade_relief() -> void:
 	_box(Vector3(0,18.92,20.51),Vector3(53.71,.104,.64),&"exposed_support")
 	_box(Vector3(0,17.78,20.37),Vector3(9.8,1.08,.49),&"atrium_adamantine")
 	_box(Vector3(0,17.24,20.55),Vector3(9.43,.11,.51),&"atrium_copper_panels")
-	_label("NORTH RAMP",Vector3(0,17.83,20.625),0.0,44,.013,INK)
+	_label("NORTH RAMP",Vector3(0,17.83,20.625),0.0,44,.013,INK, false, Vector2(9.3,.83))
 
 func _build_ramp() -> void:
 	var span := RAMP_FOOT - RAMP_TOP
@@ -942,7 +943,7 @@ func _tube(at: Vector3,upper: float,lower: float,height: float,paint: StringName
 		_shape(tube.create_convex_shape(),at,Basis.IDENTITY,paint)
 	return instance
 
-func _label(words: String,at: Vector3,yaw: float,font_px: int,scale_px: float,ink: Color,one_sided := false) -> void:
+func _label(words: String,at: Vector3,yaw: float,font_px: int,scale_px: float,ink: Color,one_sided := false,safe_area := Vector2.ZERO) -> void:
 	var sign := Label3D.new()
 	sign.text = words
 	sign.position = at
@@ -955,6 +956,8 @@ func _label(words: String,at: Vector3,yaw: float,font_px: int,scale_px: float,in
 	sign.uppercase = true
 	sign.double_sided = not one_sided
 	add_child(sign)
+	if safe_area.x>0.0 and safe_area.y>0.0:
+		SignFit.fit(sign,safe_area)
 
 func _flush_boxes() -> void:
 	for row: Array in _round_cache.values():

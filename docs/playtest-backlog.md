@@ -155,3 +155,7 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 ### Field Test 177 — newly incoming reports
 
 - New v170 `f83484472fb1e4ec53c7236e80826c40`: replace the options jukebox with a physical Atrium cabinet, proximity interaction, all recordings and original ambience/score choices. Selection uses a dedicated panel opened from the cabinet; audio is heard on return to gameplay. v170 `ff2764af0c0aed54c8dca35712c74217`: move overhead lights to the floor and brighten day/night floor finish. Both source changes have regression updates, pending CI and visual validation. Other recent cosmetic reports remain queued: polishing arm mismatch, light intersection, sign text fitting and damage-feedback color. Scan recent marked inbox entries each pass as well as the archived backlog.
+
+### Field Test 178 — physical text fitting
+
+- New v170 `0f121b1a16c797196a686e0456cc7278`: inspected original screenshot, rear elevator plaque overflow. Add shared font-aware fitting and apply to bounded Atrium, Skyway and material gallery signage (80 specimen name/family pairs). Wider world audit remains open. New v173 `4ef8f07b7fc698f95cbf0bdbd6e55408` blue Atrium lighting and v170 `6ed1fb34d90f2fb5654cafc76ce1c5bc` intersecting ramp light inspected but not yet diagnosed. v170 polishing arms remains open. Runtime verification pending.

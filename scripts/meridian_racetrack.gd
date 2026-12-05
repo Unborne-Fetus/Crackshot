@@ -1,4 +1,5 @@
 extends Node3D
+const SignFit := preload("res://scripts/physical_sign_fit.gd")
 ## Meridian's elevated driver training deck. The road/rails are continuous
 ## ribbons: the tire surface and its visible mesh share the exact triangles.
 const CabinShader := preload("res://shaders/skyway_cabin.gdshader")
@@ -617,7 +618,9 @@ func _build_lift() -> void:
 			_box(door,"DoorEdge"+face_name,Vector3(-side*1.008,0,face*.055),Vector3(.012,2.89,.009),door_edge)
 	_box(_lift,"CabinRearSignBed",Vector3(0,2.25,-2.043),Vector3(2.10,.56,.055),cabin_dark)
 	_label(_lift,"MERIDIAN  /  SKYWAY",Vector3(0,2.25,-2.008),.0038,Color("#c8e7eb"))
-	_lift.get_child(-1).name = "CabinIdentification"
+	var cabin_label := _lift.get_child(-1) as Label3D
+	cabin_label.name = "CabinIdentification"
+	SignFit.fit(cabin_label,Vector2(1.88,.43))
 	# One sealed front collision face travels with the car. The original
 	# expanding painted doors were harmless only when riders couldn't move.
 	_cabin_door_shape = CollisionShape3D.new()
@@ -682,6 +685,7 @@ func _landing_word(header: Node3D, key: String, copy: String, at: Vector3, size:
 	legend.name = key
 	legend.font_size = size
 	legend.outline_size = 3
+	SignFit.fit(legend,Vector2(.52,.38) if key=="FloorNumber" else Vector2(1.85,.46))
 
 func _build_shaft_shell() -> void:
 	var shaft := Node3D.new()
