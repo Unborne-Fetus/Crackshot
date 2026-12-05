@@ -412,3 +412,8 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 
 - Gate Windows packaging on the focused flora mesh and placement, material-room relief, and museum camera regressions, previously present in the longer web suite. Bound each run to 90 seconds, retain per-suite logs, require explicit pass markers and reject script/import errors. No publication permissions or application behavior changed. CI confirmation pending.
 - v233 and v234 passed packaging, shader and native Windows gates and published. v234 actual walkthrough passed with context-aware signage. v184 hub report `05c8fe7dd972432d6dd919ca14d6a594` reviewed: marked frame shows open floor in Atrium; desired additional furnishing remains unspecified. Leave it open rather than invent resolution. Preserve concurrent v235.
+
+### Field Test 237 — sign regression alignment
+
+- Align the legacy pressure-link sign regression with the existing simplified labels: one each of TUTORIAL, RANGES and STEALTH, with ATRIUM on the return side. Retain the one-sided orientation, shared floor and draw-count assertions, and add this suite to the focused Windows checks. No scene behavior changed. CI pending.
+- v236 Windows source regression gates passed: flora (18 tiles, all six biomes), material room (70 relief faces), and museum camera. v231 web failed four obsolete sign wording assertions after the deliberate shortening. Keep visual reports open pending visual inspection.

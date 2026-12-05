@@ -24,18 +24,21 @@ func _run() -> void:
 		if String(label.name).begins_with("PressureLinkAtrium"):
 			back.append(label)
 	check(back.size()==3,"one return sign per training branch")
-	var base_signs := 0
+	# The later signage simplification intentionally removed redundant
+	# compass directions. Verify exactly one of each short destination.
+	var base_signs := {"TUTORIAL":0,"RANGES":0,"STEALTH":0}
 	for n: Node in a.open_world.base.find_children("*","Label3D",true,false):
 		var sign_ := n as Label3D
-		if sign_.text in ["EAST  /  TUTORIAL","WEST  /  SHOOTING RANGES","SOUTH  /  STEALTH TRAINING"]:
-			base_signs += 1
-			check(not sign_.double_sided,"Atrium signs never render backward from the training side")
-	check(base_signs==3,"original Atrium-facing branch signs remain")
+		if base_signs.has(sign_.text):
+			base_signs[sign_.text]+=1
+			check(not sign_.double_sided,"Atrium signs never render backward from the room side")
+	for destination: String in base_signs:
+		check(base_signs[destination]==1,"exactly one Atrium-facing sign for "+destination)
 
 	for label: Label3D in back:
 		var offset: Vector3 = label.global_position-origin
 		var travel := Vector3(0,0,signf(offset.z)) if absf(offset.x)<.5 else Vector3(signf(offset.x),0,0)
-		check(label.text=="MERIDIAN / ATRIUM" and label.global_basis.z.dot(travel)>.99
+		check(label.text=="ATRIUM" and label.global_basis.z.dot(travel)>.99
 			and not label.double_sided,"return sign is legible on the room face of the mounting fascia")
 	var foundation := a.hall_room.get_node("Foundation").get_child(1) as MeshInstance3D
 	check(foundation.material_override==a.open_world.base.side_portal_tread_material(),

@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 237 (v0.237.0)
+
+- Align the legacy pressure-link sign regression with the existing simplified labels: one each of TUTORIAL, RANGES and STEALTH, with ATRIUM on the return side. Retain the one-sided orientation, shared floor and draw-count assertions, and add this suite to the focused Windows checks. No scene behavior changed. CI pending.
+
 ## Field Test 236 (v0.236.0)
 
 - Gate Windows packaging on the focused flora mesh and placement, material-room relief, and museum camera regressions, previously present in the longer web suite. Bound each run to 90 seconds, retain per-suite logs, require explicit pass markers and reject script/import errors. No publication permissions or application behavior changed. CI confirmation pending.
