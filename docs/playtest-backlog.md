@@ -336,3 +336,7 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 - v207 `b1e6cf1212179e3df7d3a58e2b45603e` and `3dd26b41bba880d6e79b95cfddd6f92b`: reuse the on-foot helmet's mesh and material resources for a seated reflection-only head tracking the rendered eye and look yaw, preserving controller and primary camera. Exclude the new helmet from the bike's rear capture, hide on dismount, retain correct layer on traversal. Added replay checks. Exact visual review and full imported-model reflection remain pending.
 
 - Web v210 failed the waypoint pillar position/height assertion. The test read back a MultiMesh transform in a headless run. Preserve the actual submitted pose array for the CPU assertion and compare it with GPU readback on display runs. Retain .0001 position tolerance, tighten height check to the authored dimension, and add failure transform diagnostics. Dummy-renderer explanation is a hypothesis until the next test passes.
+
+### Field Test 216 — report editor pose retention
+
+- v211 `318d8d67bb1ad1851a74ed9f2adcc665`: preserve the existing body pose while input is disabled for the report editor. Clear freeze after valid save/cancel/keep/menu exits; no physics or gameplay changes. Tests pending. Weather report `7cfd16778eead90bae0d70a2b6362484` remains open.

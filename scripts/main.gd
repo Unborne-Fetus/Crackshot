@@ -3213,6 +3213,7 @@ func _tick_playtest_marker_hold(now_ms: int = -1) -> void:
 	_playtest_marker_was_active = player.active
 	_playtest_marker_ai = arena._ai_requested
 	arena.set_environment_motion_active(false)
+	player.set_report_pose_frozen(true)
 	player.active = false
 	arena.set_ai_active(false)
 	wildlife.set_habitat_paused(true)
@@ -3277,6 +3278,7 @@ func _finish_playtest_marker(description: String, resume: bool, cancel := false)
 		fire_release_needed = true
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if touch_mode else Input.MOUSE_MODE_CAPTURED
 		_show_playtest_marker_hint("MARK CANCELED" if cancel else ("DESCRIPTION SAVED" if described else "IMPORTANT MOMENT MARKED"))
+	player.set_report_pose_frozen(false)
 
 func _install_playtest_stream() -> void:
 	_playtest_stream = PLAYTEST_STREAM.new()

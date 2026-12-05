@@ -73,8 +73,16 @@ func _run() -> void:
 	var queued_digest := FileAccess.get_sha256(stream.spool_directory.path_join(already_queued[0]))
 	game._input(_key(KEY_N,true))
 	var cancel_at: int = game._playtest_marker_pressed
+	var actor: Node3D = game.player
+	actor._update_lower_suit(.016)
+	var skin: Node3D = actor.first_person_rig()
+	var body_was_visible: bool = skin._body_active
+	var pose_before: Transform3D = skin.global_transform
+	var chest_before: Transform3D = skin._chest_pose
 	game._tick_playtest_marker_hold(cancel_at+game.MARKER_HOLD_MS)
-	assert(game._playtest_marker_editor.visible)
+	assert(game._playtest_marker_editor.visible and actor._report_pose_frozen and not actor.active)
+	actor._update_lower_suit(.2)
+	assert(skin._body_active==body_was_visible and skin.global_transform.is_equal_approx(pose_before) and skin._chest_pose.is_equal_approx(chest_before),"report editor retains the visible body pose without enabling movement")
 	var pending_image := Image.create_empty(64,48,false,Image.FORMAT_RGB8)
 	pending_image.fill(Color.ORCHID)
 	game._playtest.store_image(pending_image,cancel_at,true)
@@ -82,6 +90,7 @@ func _run() -> void:
 	game._playtest_marker_text.text = "Do not retain this note"
 	game._input(_key(KEY_ESCAPE,true))
 	assert(not game._playtest_marker_editor.visible and game.playing and game._playtest_marker_hint.text=="MARK CANCELED")
+	assert(not actor._report_pose_frozen and actor.active)
 	assert(not game._playtest.has_recording() and stream._start<0 and stream._pending_frame.is_empty(),
 		"the canceled Workshop bookmark does not create an ordinary still or report")
 	assert(stream._queued()==already_queued
@@ -97,6 +106,7 @@ func _run() -> void:
 	game._input(_key(KEY_N,false))
 	assert(not game._playtest_marker_open_key_pending)
 	game._playtest_marker_text.text_submitted.emit("The model clip is wrong")
+	assert(not actor._report_pose_frozen)
 	var model_report: Dictionary = JSON.parse_string(game._playtest.contents("qa").get_string_from_utf8())
 	assert(model_report.timeline[-1].zone=="Surface Workshop / Models / Orchid Siphon")
 	assert(model_report.timeline[-1].movement=="INSPECT")
@@ -126,7 +136,7 @@ func _run() -> void:
 	assert(no_text.important.size()==1 and not no_text.has("important_notes") and stream._queued().size()==1,
 		"keep without text still makes one confirmed marker and report")
 	DirAccess.remove_absolute(stream.spool_directory.path_join(stream._queued()[0]))
-	assert(not game._playtest_marker_editor.visible and game.playing and game.player.active)
+	assert(not game._playtest_marker_editor.visible and game.playing and game.player.active and not actor._report_pose_frozen)
 	game._pause(false)
 	assert(is_instance_valid(game._surface_workshop) and game.menu_card.visible)
 	game.main_menu_button.pressed.emit()

@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 216 (v0.216.0)
+
+- Preserve the visible player body pose during detailed playtest report editing without enabling movement or world motion. Clear cosmetic freeze on editor exit. Add pose retention and exit regression checks. Runtime pending.
+
 ## Field Test 215 (v0.215.0)
 
 - Commander armor only opens after completed attack volleys in each phase. Sustained hits can soften armor but cannot cancel the volleys or skip a phase. Arena pulses punish camping and periodically mark a projected sprint line, so change direction when the warning appears. Solid cover still blocks direct attacks and passive healing returns when the duel ends.

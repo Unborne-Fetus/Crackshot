@@ -103,6 +103,7 @@ const WEB_LOOK_FRAME_LIMIT := 0.24
 @export_range(55.0, 100.0, 1.0) var base_fov := 76.0
 @export var camera_motion := true
 
+var _report_pose_frozen := false
 var active := true:
 	set(value):
 		if active and not value:
@@ -121,7 +122,7 @@ var active := true:
 			if is_instance_valid(_climb_audio):
 				_climb_audio.stop()
 			_climb_contact_progress = 1.0
-			if is_instance_valid(_lower_suit):
+			if is_instance_valid(_lower_suit) and not _report_pose_frozen:
 				_lower_suit.hide_for_action()
 		if not active and value and _dash_button_held():
 			_dash_needs_release = true
@@ -461,8 +462,13 @@ func _tick_swim_presentation(delta: float) -> void:
 	if is_instance_valid(_swim_art):
 		_swim_art.tick(delta,showing,Vector2(velocity.x,velocity.z).length()/SWIM_SPEED)
 
+func set_report_pose_frozen(enabled: bool) -> void:
+	_report_pose_frozen=enabled
+	if not enabled:
+		_update_lower_suit(0.0)
+
 func _update_lower_suit(delta: float) -> void:
-	if not is_instance_valid(_lower_suit):
+	if _report_pose_frozen or not is_instance_valid(_lower_suit):
 		return
 	var yaw_frame := global_basis.orthonormalized()
 	# The torso follows the same translation interpolation as the eye,
