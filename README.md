@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 241 (v0.241.0)
+
+- Repair the v240 import failure by explicitly typing the leaf underside pigment as Color. Strengthen the local meadow regression with exact per-species triangle counts (56, 48, 56, 40, 48) instead of only a maximum. Preserve all authored geometry and placement; CI pending.
+
 ## Field Test 240 (v0.240.0)
 
 - Close the folded leaves of all five Meridian meadow plant varieties with shallow shaded undersides, including forked fans. Preserve original upper silhouettes, wind material, five species, scatter seed, clearance and tile cap. Bound each mesh to 56 triangles and validate closed edges and five distinct meshes in the focused flora regression. Runtime and visual verification pending.

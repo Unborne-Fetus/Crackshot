@@ -75,6 +75,9 @@ func _run() -> void:
 	# All five local meadow specimens have closed leaf and seed surfaces.
 	# Verify topology and cap triangles independently of placement density.
 	var meadow_shapes := {}
+	# Seven needles, four forked fans, four leaves plus three pods,
+	# five silver leaves, and five crown leaves plus one pod respectively.
+	var expected_triangles: Array[int] = [56,48,56,40,48]
 	for kind in MOSAIC.LABELS.size():
 		var meadow: Mesh = MOSAIC.make(kind,world._undergrowth_mesh[0].surface_get_material(0))
 		var meadow_faces: PackedVector3Array = meadow.get_faces()
@@ -86,7 +89,7 @@ func _run() -> void:
 				var key := ak+"|"+bk if ak<bk else bk+"|"+ak
 				edges[key]=int(edges.get(key,0))+1
 		meadow_shapes[hash(meadow_faces)]=true
-		if meadow_faces.is_empty() or meadow_faces.size()>56*3 or not meadow.get_aabb().has_volume() or edges.values().any(func(n): return n!=2):
+		if meadow_faces.is_empty() or meadow_faces.size()!=expected_triangles[kind]*3 or not meadow.get_aabb().has_volume() or edges.values().any(func(n): return n!=2):
 			art_failed=true
 	if meadow_shapes.size()!=5:
 		art_failed=true

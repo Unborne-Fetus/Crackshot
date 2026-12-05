@@ -432,3 +432,8 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 
 - Follow-up to `113229a519298157f6489406fa512e1c`. Close the folded leaves of all five Meridian meadow plant varieties with shallow shaded undersides, including forked fans. Preserve original upper silhouettes, wind material, five species, scatter seed, clearance and tile cap. Bound each mesh to 56 triangles and validate closed edges and five distinct meshes in the focused flora regression. Runtime and visual verification pending.
 - v238 Windows published; v239 packaging passed. Preserve all placement and density parameters; actual appearance remains pending.
+
+### Field Test 241 — meadow compilation repair
+
+- Repair the v240 import failure by explicitly typing the leaf underside pigment as Color. Strengthen the local meadow regression with exact per-species triangle counts (56, 48, 56, 40, 48) instead of only a maximum. Preserve all authored geometry and placement; CI pending.
+- v239 Windows published. Both v240 Windows build and render jobs failed on GDScript inference of shade from an untyped constant array; no runtime result was obtained. Do not claim v240 passed. Older v236 web run has a separate gallery scale assertion failure, not changed here.

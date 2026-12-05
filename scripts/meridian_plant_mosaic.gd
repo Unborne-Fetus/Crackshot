@@ -120,7 +120,7 @@ static func _fold(tool: SurfaceTool,kind: int,root: Vector3,tip: Vector3,width: 
 	# Close the same perimeter with a shallow underside. The upper
 	# silhouettes, branching positions and wind-compatible material stay intact.
 	var underside := mid-Vector3.UP*maxf(.012,ridge*.24)
-	var shade := STEM[kind].darkened(.12)
+	var shade: Color = STEM[kind].darkened(.12)
 	_triangle(tool,root,underside,mid-cross,STEM[kind],shade,TIP[kind])
 	_triangle(tool,root,mid+cross,underside,STEM[kind],TIP[kind],shade)
 	_triangle(tool,root,mid-cross,seam,STEM[kind],TIP[kind],TIP[kind].lightened(.15))
