@@ -6,6 +6,11 @@ const SOFT_MESH := preload("res://scripts/soft_limb_mesh.gd")
 const BIKESOUND := preload("res://scripts/motorcycle_audio.gd")
 const PLAYER := preload("res://scripts/player.gd")
 const MPS_TO_MPH := 2.23693629
+# The rider looks toward -Z. Sweeping from positive to negative yaw
+# moves the needle clockwise from the rider’s left to their right.
+const DIAL_ZERO := 1.44
+const DIAL_FULL := -.96
+const DIAL_PIVOT := Vector3(0,.047,-.011)
 const MOTION_LAYER := 20
 const MIRROR_INTERVAL := .22
 const MIRROR_LOCAL_OFFSET := Vector3(0,1.52,.57)
@@ -90,7 +95,7 @@ func set_mounted(enabled: bool,audible: bool=true) -> void:
 	_assembly.rotation.z=0.0
 	_assembly.position=Vector3.ZERO
 	_fork.rotation.y=0.0
-	_needle.rotation.y=-.96
+	_needle.rotation.y=DIAL_ZERO
 	_set_speed_readout(0.0)
 	_pose_rider_arms()
 	if enabled and _mirrors_enabled:
@@ -136,7 +141,7 @@ func update_ride(delta: float,speed_fraction: float,throttle: float,steering: fl
 	_assembly.position.z = -.064*_impact_dip
 	_fork.rotation.y = lerpf(_fork.rotation.y,-turn*lerpf(.42,.21,_speed),1.0-exp(-10.0*delta))
 	_pose_rider_arms()
-	_needle.rotation.y = -.96+_speed*2.40
+	_needle.rotation.y = lerpf(DIAL_ZERO,DIAL_FULL,_speed)
 	_front_angle=fposmod(_front_angle+speed*PLAYER.MOTORCYCLE_SPEED*delta/.333,TAU)
 	_back_angle=fposmod(_back_angle+speed*PLAYER.MOTORCYCLE_SPEED*delta/.334,TAU)
 	_front_rim.rotation.x=_front_angle
@@ -270,11 +275,11 @@ func _build_chassis() -> void:
 	_rod(cluster,"DialFace",Vector3(0,.034,0),Vector3(0,.038,0),.113,.113,rubber)
 	for i in 9:
 		var at := float(i)/8.0
-		var bearing := lerpf(-.96,1.44,at)
+		var bearing := lerpf(DIAL_ZERO,DIAL_FULL,at)
 		var radial := Vector3(-sin(bearing),0,-cos(bearing))
-		_rod(cluster,"GaugeGraduation",radial*.087+Vector3.UP*.041,radial*(.103 if i%2==0 else .096)+Vector3.UP*.041,.003,.003,lens)
-	_needle = _joint(cluster,"SpeedNeedle",Vector3(0,.047,-.011))
-	_needle.rotation.y=-.96
+		_rod(cluster,"GaugeGraduation",Vector3(0,.041,DIAL_PIVOT.z)+radial*.081,Vector3(0,.041,DIAL_PIVOT.z)+radial*(.099 if i%2==0 else .090),.003,.003,lens)
+	_needle = _joint(cluster,"SpeedNeedle",DIAL_PIVOT)
+	_needle.rotation.y=DIAL_ZERO
 	_box(_needle,"Needle",Vector3(0,0,-.043),Vector3(.006,.004,.064),glow)
 	_rod(cluster,"NeedleHub",Vector3(0,.042,-.011),Vector3(0,.052,-.011),.010,.010,brass)
 	_speed_display = _cluster_text(cluster,"SpeedReadout","000",Vector3(0,.045,.050),.00174,38,Color("#d1ffed"))

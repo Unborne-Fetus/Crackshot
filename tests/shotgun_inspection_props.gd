@@ -63,6 +63,7 @@ func _run() -> void:
 	var start := actor.camera.global_transform
 	var ammo := guns.magazines.duplicate()
 	var cases := {}
+	var shell_kinds := {}
 	guns._inspect_rng.seed = 4513
 	for i in 9:
 		_check(guns.inspect_weapon(),"ordinary shotgun can raise the cracked loupe")
@@ -74,11 +75,16 @@ func _run() -> void:
 		_check_opening(rig.chassis,loupe,round,actor.camera)
 		_check(rig.inspect_cover.position.z<-.14,"cosmetic cover visibly slides away from the chamber")
 		cases[guns._inspect_shell_mark] = true
+		var kind: StringName=round.get_meta(&"inspect_shell_kind")
+		var ink: Color=rig.inspect_case.albedo_color
+		_check((kind==&"blank" and ink.b>ink.r+.25) or (kind==&"live" and ink.r>ink.b+.25),
+			"every blue display case is a blank; every red display case is live")
+		shell_kinds[kind]=true
 		guns._process(1.3)
 		_check(not loupe.visible and not round.visible and is_zero_approx(rig.inspect_cover.position.z)
 			and rig.chassis.transform.is_equal_approx(Transform3D.IDENTITY),
 			"putting the loupe away restores the exact grip")
-	_check(cases.size()>1,"successive inspections vary the case finish")
+	_check(cases.size()>1 and shell_kinds.has(&"blank") and shell_kinds.has(&"live"),"successive inspections show both shell categories")
 	_check(guns.inspect_weapon(),"another inspection can start before interruption")
 	guns._process(.50)
 	guns.input_suspended = true

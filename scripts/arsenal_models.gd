@@ -12,7 +12,10 @@ const BreakbeamFinish := preload("res://scripts/breakbeam_finish.gd")
 const INSPECT_CHAMBER := Vector3(-.055,.015,-.116)
 const INSPECT_PORT_X := -.074
 const INSPECT_PORT_HALF := Vector2(.034,.078)
-const INSPECT_SHELL_CASES := [Color("#d94d35"),Color("#d69348"),Color("#a95a64"),Color("#bc7b39")]
+# Body colors for the inspection prop only. Existing gameplay ammo is
+# untouched. Red cases are live; both blue finish variants are blanks.
+const INSPECT_BLANK_FIRST := 2
+const INSPECT_SHELL_CASES := [Color("#d84437"),Color("#b72736"),Color("#2875cc"),Color("#204ca7")]
 const BARREL_ROT := Vector3(PI * 0.5, 0.0, 0.0)
 const SIDE_ROT := Vector3(0.0, 0.0, PI * 0.5)
 var _grain: ImageTexture
@@ -296,7 +299,9 @@ func apply_shotgun_inspection(rig: Dictionary, phase: float, mark: int) -> void:
 	var round: Node3D = rig.inspect_round
 	var left: Node3D = rig.offhand
 	var finish: StandardMaterial3D = rig.inspect_case
-	finish.albedo_color = INSPECT_SHELL_CASES[clampi(mark,0,INSPECT_SHELL_CASES.size()-1)]
+	var case_index := clampi(mark,0,INSPECT_SHELL_CASES.size()-1)
+	finish.albedo_color = INSPECT_SHELL_CASES[case_index]
+	round.set_meta(&"inspect_shell_kind",&"blank" if case_index>=INSPECT_BLANK_FIRST else &"live")
 	chassis.position = Vector3(.065,.086,.018)*present
 	chassis.rotation = Vector3(.18,-.27,-.40)*present
 	var examine := smoothstep(.25,.64,phase)

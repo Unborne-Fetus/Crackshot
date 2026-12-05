@@ -46,7 +46,7 @@ func _run() -> void:
 	_expect(gauge.global_basis.z.dot(gauge.global_position.direction_to(eye.global_position))>.86,
 		"digital gauge faces the body-mounted rider rather than the road")
 	_expect(gauge.text=="000" and bike._rear_view==null,"gauge starts at zero; rear feed is not allocated while on foot")
-	eye.queue_free()
+
 
 	var clips: Array[AudioStreamWAV] = []
 	for cue: StringName in [&"idle",&"drive",&"start",&"stop",&"ram"]:
@@ -68,9 +68,19 @@ func _run() -> void:
 	var upright_pitch: float = bike._rider_spine.rotation.x
 	_expect(bike.visible and bike._transition.stream==clips[2],"mount reveals bike and ignition plays")
 	var initial := bike._needle.rotation.y
+	var zero_screen := eye.unproject_position(bike._needle.to_global(Vector3(0.,0.,-.075))).x
+	for i in 40:
+		bike.update_ride(1.0/60.0,1.,0.,0.)
+	var full_screen := eye.unproject_position(bike._needle.to_global(Vector3(0.,0.,-.075))).x
+	_expect(is_equal_approx(initial,ART.DIAL_ZERO) and full_screen>zero_screen+2.,
+		"rider sees clockwise left-to-right sweep from zero to full speed")
+	bike._speed=0.0
+	bike._pose_tuck=0.0
+	bike._pose_rider_arms()
+	eye.queue_free()
 	for _i in 20:
 		bike.update_ride(1.0/60.0,.95,.90,.80)
-	_expect(bike._needle.rotation.y>initial+1.0,"speedometer follows wheel speed")
+	_expect(bike._needle.rotation.y<initial-1.0,"speedometer follows wheel speed")
 	_expect(bike._rider_spine.rotation.x<upright_pitch-.16,"speed visibly tucks torso toward handlebars")
 	_expect(bike._rider_spine.has_node("RiderJacket") and bike._rider_hips.mesh is ArrayMesh,
 		"rider has a covered chest and seated pelvis, with no mesh at eye level")
