@@ -101,6 +101,19 @@ func _run() -> void:
 	expect(timber_profiles.size()==8,"all eight timber finishes use distinct baked grain profiles")
 	for key: StringName in [&"parquet_staggered",&"end_grain",&"parquet_diagonal",&"slate_shingles",&"terracotta_roof",&"solar_cell_grid",&"ribbed_rubber"]:
 		expect(WORKSHOP.MASONRY.has_floor(key) and WORKSHOP.MASONRY.has_wall(key),"paired physical relief: "+String(key))
+	# Compare the exact v256 topology budget. Coplanar bevel normals
+	# should now share vertices without deleting a single triangle.
+	expect(indices.size()==173502,"relief optimization preserves all v256 triangle indices")
+	expect(vertices.size()<148790,"coplanar relief faces share more vertices than v256")
+	var normal_mismatches := 0
+	for i in range(0,indices.size(),3):
+		var a: int = indices[i]
+		var b: int = indices[i+1]
+		var c: int = indices[i+2]
+		var normal := (vertices[c]-vertices[a]).cross(vertices[b]-vertices[a]).normalized()
+		if minf(normal.dot(normals[a]),minf(normal.dot(normals[b]),normal.dot(normals[c])))<.995:
+			normal_mismatches+=1
+	expect(normal_mismatches==0,"all relief triangle normals retain the authored face orientation")
 	print("MATERIAL RELIEF BUDGET: ",vertices.size()," vertices; ",indices.size()," indices")
 	expect(relief_faces==94,"all ninety-four relief faces are checked individually")
 	expect(authored_faces==38 and authored_slots.size()==19,"nineteen continuous finishes retain their unique atlas grain")

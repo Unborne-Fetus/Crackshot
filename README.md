@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 257 (v0.257.0)
+
+- Optimize coplanar relief bevels and base walls by sharing one verified face normal across each quad's two triangles, allowing exact indexed vertex reuse. Preserve triangle positions, colors, UVs, winding, nonplanar fallback and all 94 relief faces. Regression checks require fewer than v256's 148,790 vertices, unchanged 173,502 indices and correct triangle-normal orientation. Runtime validation pending.
+
 ## Field Test 256 (v0.256.0)
 
 - Extend the existing physical relief profiles to seven more sample faces: three timber walls, three roofing floor samples and the ribbed rubber wall. Preserve unique timber grain, shared indexed geometry, all contacts, the hard geometry ceiling and emissive exclusions. Target 94 of 160 relief faces; log actual vertex and index counts. Runtime validation pending.

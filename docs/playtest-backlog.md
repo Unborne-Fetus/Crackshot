@@ -507,3 +507,8 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 
 - Extend the existing physical relief profiles to seven more sample faces: three timber walls, three roofing floor samples and the ribbed rubber wall. Preserve unique timber grain, shared indexed geometry, all contacts, the hard geometry ceiling and emissive exclusions. Target 94 of 160 relief faces; log actual vertex and index counts. Runtime validation pending.
 - v255 packaging and wall mirror policy passed; v252 web deployment succeeded and v254 Windows release confirmed. Remaining v255 validation pending at review.
+
+### Field Test 257 — indexed relief optimization
+
+- Optimize coplanar relief bevels and base walls by sharing one verified face normal across each quad's two triangles, allowing exact indexed vertex reuse. Preserve triangle positions, colors, UVs, winding, nonplanar fallback and all 94 relief faces. Regression checks require fewer than v256's 148,790 vertices, unchanged 173,502 indices and correct triangle-normal orientation. Runtime validation pending.
+- v256 material regression measured 148,790 vertices and 173,502 indices across 94 faces. All contacts and four atlas batches passed. The index ceiling remains unchanged; this optimization targets vertex duplication, not triangle count.

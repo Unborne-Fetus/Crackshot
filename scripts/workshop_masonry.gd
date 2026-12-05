@@ -484,6 +484,17 @@ static func _face(out: SurfaceTool, plane: Transform3D, points: PackedVector2Arr
 			Vector3(points[i+1].x,points[i+1].y,z),color)
 
 static func _quad(out: SurfaceTool, plane: Transform3D, a: Vector3, b: Vector3, c: Vector3, d: Vector3, color: Color) -> void:
+	# The bevel sides and base walls are planar. Their two independent
+	# cross products can differ by float roundoff, blocking SurfaceTool's
+	# exact vertex deduplication. Share one normal only when coplanar.
+	var first := (c-a).cross(b-a)
+	var second := (d-a).cross(c-a)
+	if first.length_squared()>=.000000000001 and second.length_squared()>=.000000000001:
+		var n := first.normalized()
+		if n.dot(second.normalized())>.999999:
+			_emit_triangle(out,plane,a,b,c,color,n)
+			_emit_triangle(out,plane,a,c,d,color,n)
+			return
 	_tri(out,plane,a,b,c,color)
 	_tri(out,plane,a,c,d,color)
 
@@ -491,7 +502,10 @@ static func _tri(out: SurfaceTool, plane: Transform3D, a: Vector3, b: Vector3, c
 	var normal := (c-a).cross(b-a)
 	if normal.length_squared()<.000000000001:
 		return
-	out.set_normal(plane.basis*normal.normalized())
+	_emit_triangle(out,plane,a,b,c,color,normal.normalized())
+
+static func _emit_triangle(out: SurfaceTool, plane: Transform3D, a: Vector3, b: Vector3, c: Vector3, color: Color, normal: Vector3) -> void:
+	out.set_normal(plane.basis*normal)
 	var pigment := color.srgb_to_linear()
 	var face_class := color.a if color.a<.5 else .25
 	pigment.a = face_class if plane.basis.z.y>.5 else face_class+.5
