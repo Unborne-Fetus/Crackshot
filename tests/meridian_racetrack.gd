@@ -230,8 +230,16 @@ func _run() -> void:
 	check(track._cabin_doors.size()==2 and not track._cabin_doors[0].visible and not track._cabin_doors[1].visible,
 		"doors are completely retracted on the lower landing")
 
-	for panel: MeshInstance3D in track._cabin_doors:
-		check(panel.find_children("DoorJoint*","MeshInstance3D",false,false).size()==2 and panel.find_children("DoorEdge*","MeshInstance3D",false,false).size()==2,"both sides of each moving leaf have visible seam trim")
+	for leaf: MeshInstance3D in track._cabin_doors:
+		var joints := leaf.find_children("DoorJoint*","MeshInstance3D",false,false)
+		var edges := leaf.find_children("DoorEdge*","MeshInstance3D",false,false)
+		check(joints.size()==2 and edges.size()==2,"both sides of each moving leaf have visible seam trim")
+		for surface_side: String in ["Inside","Outside"]:
+			var joint := leaf.get_node_or_null("DoorJoint"+surface_side) as MeshInstance3D
+			var edge := leaf.get_node_or_null("DoorEdge"+surface_side) as MeshInstance3D
+			var sign_z := -1.0 if surface_side=="Inside" else 1.0
+			check(joint!=null and edge!=null and joint.position.z*sign_z>.05 and edge.position.z*sign_z>.05,
+				"named seam and lip occupy the correct face of the moving leaf")
 	var interior_materials := 0
 	for part in track._lift.get_children():
 		if part is MeshInstance3D:

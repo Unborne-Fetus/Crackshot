@@ -135,3 +135,7 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 ### Field Test 172 — parked model mirror reports
 
 - v147 `264ffe36`: parked hub and detailed museum bike models now use the existing rear-view shader with one shared 248x84 target, proximity-gated .55-second refresh, no reflected feedback, and scaled exhibit camera placement. The distant baked silhouette remains static. Existing riding reflection algorithm unchanged; visual appearance and performance await verification. Added hub and gallery tests without adding gameplay systems to the display.
+
+### Field Test 173 — Web regression repair
+
+- Web 168 failed in tests/meridian_racetrack.gd:233 because `panel` was already declared in the same function. Use a distinct leaf variable, name inside/outside seam nodes separately to avoid automatic names, and check both physical face placements. No test gate or collision seal removed. Runtime verification pending.

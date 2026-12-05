@@ -614,8 +614,9 @@ func _build_lift() -> void:
 		# The dark joint and its metal lip follow each leaf, not the landing.
 		# Collision remains the original continuous safety seal.
 		for face: float in [-1.0,1.0]:
-			_box(door,"DoorJoint",Vector3(-side*1.035,0,face*.054),Vector3(.035,2.89,.008),door_joint)
-			_box(door,"DoorEdge",Vector3(-side*1.008,0,face*.055),Vector3(.012,2.89,.009),door_edge)
+			var face_name := "Inside" if face<0.0 else "Outside"
+			_box(door,"DoorJoint"+face_name,Vector3(-side*1.035,0,face*.054),Vector3(.035,2.89,.008),door_joint)
+			_box(door,"DoorEdge"+face_name,Vector3(-side*1.008,0,face*.055),Vector3(.012,2.89,.009),door_edge)
 	_box(_lift,"CabinRearSignBed",Vector3(0,2.25,-2.043),Vector3(2.10,.56,.055),cabin_dark)
 	_label(_lift,"MERIDIAN  /  SKYWAY",Vector3(0,2.25,-2.008),.0038,Color("#c8e7eb"))
 	_lift.get_child(-1).name = "CabinIdentification"
