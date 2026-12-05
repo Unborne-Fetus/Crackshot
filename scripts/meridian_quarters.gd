@@ -327,6 +327,17 @@ func _build_survey_table() -> void:
 	_part(console,"SurveyScale",Vector3(0,1.184,.59),Vector3(1.16,.015,.035),_accent,.004)
 	for step in 9:
 		_part(console,"ScaleTick",Vector3(-.52+.13*float(step),1.185,.56),Vector3(.015,.016,.055 if step%4==0 else .030),_metal,.003)
+	# Two compact receiver housings occupy the unused rear corners of
+	# the desk, inside its existing footprint and above the screen.
+	var receivers := _zone("SurveyReceivers",Vector3.ZERO,table)
+	for side: float in [-1.,1.]:
+		var x := side*1.48
+		_part(receivers,"ReceiverHousing",Vector3(x,1.235,-.43),Vector3(.42,.15,.32),_frame,.035)
+		_part(receivers,"ReceiverFace",Vector3(x,1.312,-.43),Vector3(.36,.018,.25),_metal,.008)
+		for i in 3:
+			_part(receivers,"ReceiverVent",Vector3(x+.10*(float(i)-1.),1.324,-.46),Vector3(.036,.012,.13),_frame,.004)
+		_part(receivers,"ReceiverIndicator",Vector3(x,1.324,-.32),Vector3(.23,.014,.033),_charge_lens,.005)
+		_part(receivers,"ReceiverTrim",Vector3(x,1.24,-.266),Vector3(.31,.025,.013),_accent,.004)
 	# Small layered contour polygons give the impression of a lit terrain
 	# survey from the original camera without any new shaders or lights.
 	var strokes: Array[SurfaceTool] = [SurfaceTool.new(),SurfaceTool.new()]

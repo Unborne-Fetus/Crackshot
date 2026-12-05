@@ -53,6 +53,20 @@ func _run() -> void:
 	check(rooms.has_node("BasinSurveyTable/SurveyInstruments"),"survey console remains within its existing table footprint")
 	var silhouette := rooms.get_node("FurnishingGeometry") as MeshInstance3D
 	check(silhouette.mesh.get_surface_count()<=9,"static furniture including display light remains within nine material batches")
+	check(rooms.has_node("BasinSurveyTable/SurveyReceivers"),"survey desk has two compact receiver assemblies")
+	var receiver_vertices := [0,0]
+	for surface in silhouette.mesh.get_surface_count():
+		var points: PackedVector3Array = silhouette.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]
+		for vertex in points:
+			var p := vertex-Q.SURVEY_TABLE
+			if p.y>1.30 and p.y<1.34 and p.z>-.57 and p.z<-.28:
+				for i in 2:
+					var x := -1.48 if i==0 else 1.48
+					if absf(p.x-x)<.22:
+						receiver_vertices[i]+=1
+	check(receiver_vertices[0]>24 and receiver_vertices[1]>24,"both receiver faces exist in the batched geometry")
+	check(ray(base,Q.SURVEY_TABLE+Vector3(0,1.0,1.25),Q.SURVEY_TABLE+Vector3(0,1.0,2.6)).is_empty(),
+		"survey desk detail adds no obstruction outside the existing footprint")
 	check(rooms._slots.size()==10 and not is_instance_valid(rooms._bike),"new game has no displayed rewards")
 	var light_surfaces := 0
 	for surface in silhouette.mesh.get_surface_count():

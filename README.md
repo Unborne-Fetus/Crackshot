@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 238 (v0.238.0)
+
+- Add paired compact survey receivers to the existing Atrium desk: beveled housings, metallic faceplates, recessed-looking vents, status strips and brass trim. Reuse existing static furniture materials and collision footprint. Check both assemblies in baked geometry and retain clear adjacent walking space. Visual and CI verification pending.
+
 ## Field Test 237 (v0.237.0)
 
 - Align the legacy pressure-link sign regression with the existing simplified labels: one each of TUTORIAL, RANGES and STEALTH, with ATRIUM on the return side. Retain the one-sided orientation, shared floor and draw-count assertions, and add this suite to the focused Windows checks. No scene behavior changed. CI pending.

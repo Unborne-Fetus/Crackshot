@@ -417,3 +417,8 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 
 - Align the legacy pressure-link sign regression with the existing simplified labels: one each of TUTORIAL, RANGES and STEALTH, with ATRIUM on the return side. Retain the one-sided orientation, shared floor and draw-count assertions, and add this suite to the focused Windows checks. No scene behavior changed. CI pending.
 - v236 Windows source regression gates passed: flora (18 tiles, all six biomes), material room (70 relief faces), and museum camera. v231 web failed four obsolete sign wording assertions after the deliberate shortening. Keep visual reports open pending visual inspection.
+
+### Field Test 238 — survey desk details
+
+- Add paired compact survey receivers to the existing Atrium desk: beveled housings, metallic faceplates, recessed-looking vents, status strips and brass trim. Reuse existing static furniture materials and collision footprint. Check both assemblies in baked geometry and retain clear adjacent walking space. Visual and CI verification pending.
+- v229 vegetation geometry report `013a988576890fec8dee909e13464d12` marked implemented after v236 flora regression passed. v184 hub report remains open; the desk details are independent environmental polish, not a claimed fix for the unspecified area. v235/v236 publication returned HTTP 403 despite passing native validation; preserve existing access policy.
