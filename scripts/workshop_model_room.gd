@@ -67,7 +67,7 @@ func entry_position() -> Vector3:
 func contains_position(world_position: Vector3) -> bool:
 	var p := to_local(world_position)
 	if p.y>=ROOF:
-		return p.y<Upper.CEILING and absf(p.x)<HALF_WIDTH and p.z>=_sections[INFRASTRUCTURE].z-1.6 and p.z<_wing_depths[SOUTH]
+		return p.y<Upper.CEILING and absf(p.x)<HALF_WIDTH and p.z>=HALF_WIDTH and p.z<_wing_depths[SOUTH]
 	if p.y<-.15:
 		return false
 	if absf(p.x)<HALF_WIDTH and absf(p.z)<HALF_WIDTH:
@@ -151,9 +151,16 @@ func build() -> void:
 		footprint.y = .30
 		if wing==SOUTH:
 			var deck_end := _wing_depths[wing]-Upper.SHAFT_LENGTH
-			var deck_length := deck_end-HALF_WIDTH
-			_box(Vector3(0,ROOF+.15,HALF_WIDTH+deck_length*.5),Vector3(span,.30,deck_length),shell,"WingRoof%d"%wing,true)
-			Upper.build(self,_sections[INFRASTRUCTURE].z-1.6,_wing_depths[wing],HALF_WIDTH,shell,steel,brass,mist)
+			var near_end := Upper.NEAR_LIP+Upper.SHAFT_LENGTH
+			var entry_length := Upper.NEAR_LIP-HALF_WIDTH
+			_box(Vector3(0,ROOF+.15,HALF_WIDTH+entry_length*.5),Vector3(span,.30,entry_length),shell,"CentralAccessDeck",true)
+			var side_width := HALF_WIDTH-Upper.NEAR_HALF_WIDTH
+			for side: float in [-1.,1.]:
+				_box(Vector3(side*(Upper.NEAR_HALF_WIDTH+side_width*.5),ROOF+.15,Upper.NEAR_LIP+Upper.SHAFT_LENGTH*.5),
+					Vector3(side_width,.30,Upper.SHAFT_LENGTH),shell,"CentralAccessSideDeck",true)
+			var deck_length := deck_end-near_end
+			_box(Vector3(0,ROOF+.15,near_end+deck_length*.5),Vector3(span,.30,deck_length),shell,"WingRoof%d"%wing,true)
+			Upper.build(self,HALF_WIDTH,_wing_depths[wing],HALF_WIDTH,shell,steel,brass,mist)
 		else:
 			_box(mid+Vector3.UP*(ROOF+.15),footprint,shell,"WingRoof%d"%wing,true)
 		var side_wall := Vector3(.32,ROOF,depth+.33) if along_z else Vector3(depth+.33,ROOF,.32)
@@ -169,6 +176,8 @@ func build() -> void:
 				break
 			if wing==SOUTH and at>_wing_depths[wing]-Upper.SHAFT_LENGTH-.5:
 				break
+			if wing==SOUTH and at>=Upper.NEAR_LIP-.4 and at<=Upper.NEAR_LIP+Upper.SHAFT_LENGTH+.4:
+				continue
 			var fixture := Vector3(span,.17,.46) if along_z else Vector3(.46,.17,span)
 			_box(axis*at+Vector3.UP*(ROOF-.2),fixture,steel,"GalleryHeader%d"%wing)
 			_box(axis*at+Vector3.UP*(ROOF-.3),Vector3(span*.84,.04,.12) if along_z else Vector3(.12,.04,span*.84),mist,"GalleryLight%d"%wing)

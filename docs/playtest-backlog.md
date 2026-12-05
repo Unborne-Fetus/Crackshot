@@ -72,3 +72,5 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 - v141/v142/v145/v146: reviewed archived lighting, floor patches, mirror and carrier screenshots. Keep open until reproduced in the current renderer; no speculative fix or false closure.
 
 - Build follow-up: the 500-character local report regression passed on Web. The next failure was `MeshLibrary.has_item()` (nonexistent API), aborting the Model Workshop's initialization. Switched to membership in `get_item_list()` and added complete display metadata checks. Await both build results.
+
+- v147 central-ladder request: added a second, near-rotunda access shaft to the infrastructure mezzanine with guarded edges, retained the original far ladder, extended the upper corridor, and added climb/descent and deck continuity checks. Runtime confirmation pending.

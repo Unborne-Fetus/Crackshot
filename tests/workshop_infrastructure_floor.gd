@@ -24,7 +24,10 @@ func _run() -> void:
 			InputMap.add_action(action)
 	var room := Room.new()
 	root.add_child(room)
-	var marker := room.get_node("InfrastructureLadder") as Marker3D
+	var marker := room.get_node("CentralInfrastructureLadder") as Marker3D
+	var far_marker := room.get_node("InfrastructureLadder") as Marker3D
+	_check(marker.position.z<10.0 and far_marker.position.z>marker.position.z+20.0,
+		"central access is close to the rotunda and the far ladder remains available")
 	var actor := Player.new()
 	actor.position = marker.global_position+Vector3(0,.04,.74)
 	root.add_child(actor)
@@ -45,11 +48,16 @@ func _run() -> void:
 	var space := room.get_world_3d().direct_space_state
 	var at := marker.global_position+Vector3(0,Upper.HEIGHT,-1.74)
 	var deck_hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(at+Vector3.UP*.24,at-Vector3.UP*.24,1))
-	_check(deck_hit.get("collider")!=null and deck_hit.collider.name==&"WingRoof2Body" and absf(deck_hit.position.y-at.y)<.015,
+	_check(deck_hit.get("collider")!=null and deck_hit.collider.name==&"CentralAccessDeckBody" and absf(deck_hit.position.y-at.y)<.015,
 		"upper deck is solid at the authored dismount height")
 	var shaft := marker.global_position+Vector3.UP*Upper.HEIGHT
 	var shaft_hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(shaft+Vector3.UP*.24,shaft-Vector3.UP*.24,1))
 	_check(shaft_hit.is_empty(),"climbing shaft is open through the deck")
+	var far_shaft := far_marker.global_position+Vector3.UP*Upper.HEIGHT
+	_check(space.intersect_ray(PhysicsRayQueryParameters3D.create(far_shaft+Vector3.UP*.24,far_shaft-Vector3.UP*.24,1)).is_empty(),"original far shaft stays open")
+	var path_sample := marker.global_position+Vector3(2.0,Upper.HEIGHT,Upper.SHAFT_LENGTH*.5)
+	var side_deck := space.intersect_ray(PhysicsRayQueryParameters3D.create(path_sample+Vector3.UP*.24,path_sample-Vector3.UP*.24,1))
+	_check(not side_deck.is_empty() and absf(side_deck.position.y-path_sample.y)<.015,"upper aisle remains continuous beside the central shaft")
 	var saw_climb := false
 	var saw_exit := false
 	Input.action_press(&"move_forward")

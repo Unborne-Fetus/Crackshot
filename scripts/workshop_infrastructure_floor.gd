@@ -1,11 +1,14 @@
 extends RefCounted
-## A small enclosed walkable mezzanine over the end of the south wing.
+## An enclosed walkable mezzanine over the south wing, with two access points.
 ## Using the relay ladder marker keeps ordinary movement, descent and pose.
 const HEIGHT := 5.8
 const CEILING := HEIGHT + 5.5
 const SHAFT_LENGTH := 2.70
 const RUNG_SPACING := .39
 const FIRST_RUNG := .23
+# A second shaft is just beyond the central rotunda, not at the end of the gallery.
+const NEAR_LIP := 8.60
+const NEAR_HALF_WIDTH := .95
 
 static func build(room: Node3D, start_z: float, end_z: float, half_width: float,
 		shell: Material, steel: Material, amber: Material, lamp: Material) -> void:
@@ -26,23 +29,19 @@ static func build(room: Node3D, start_z: float, end_z: float, half_width: float,
 			Vector3(rail_width,1.08,.16),steel,"InfrastructureShaftGuard",true)
 	for end: float in [start_z,end_z]:
 		room._box(Vector3(0,upper,end),Vector3(span+.64,upper_h,.32),shell,"InfrastructureEndWall",true)
-	var marker := Marker3D.new()
-	marker.name = "InfrastructureLadder"
-	marker.position = Vector3(0,0,lip+.70)
-	marker.set_meta(&"rise",HEIGHT)
-	marker.set_meta(&"rung_origin",Vector3(0,FIRST_RUNG,-.28))
-	marker.set_meta(&"rung_spacing",RUNG_SPACING)
-	var count := ceili((HEIGHT+.65-FIRST_RUNG)/RUNG_SPACING)
-	marker.set_meta(&"rung_count",count)
-	room.add_child(marker)
-	marker.add_to_group(&"relay_ladder")
 	var rungs: Array[Vector3] = []
-	for i in count:
-		rungs.append(marker.position+Vector3(0,FIRST_RUNG+i*RUNG_SPACING,-.28))
+	_ladder(room,"InfrastructureLadder",lip,steel,rungs)
+	_ladder(room,"CentralInfrastructureLadder",NEAR_LIP,steel,rungs)
 	room._display_batch(rungs,Vector3(1.25,.07,.10),amber,"InfrastructureLadderRungs")
-	for side: float in [-1.0,1.0]:
-		room._box(marker.position+Vector3(side*.66,(HEIGHT+.84)*.5,-.28),
-			Vector3(.11,HEIGHT+.84,.13),steel,"InfrastructureLadderUpright")
+	# Guard the three closed edges of the near shaft and leave the central
+	# north opening clear for the existing forward dismount/backward descent.
+	for side: float in [-1.,1.]:
+		room._box(Vector3(side*(NEAR_HALF_WIDTH+.08),HEIGHT+.54,NEAR_LIP+SHAFT_LENGTH*.5),
+			Vector3(.13,1.08,SHAFT_LENGTH+.16),steel,"CentralShaftSideGuard",true)
+	room._box(Vector3(0,HEIGHT+.54,NEAR_LIP+SHAFT_LENGTH+.07),
+		Vector3(NEAR_HALF_WIDTH*2.+.27,1.08,.13),steel,"CentralShaftEndGuard",true)
+	var central_guide: Label3D = room._cloth_label("UPPER FLOOR / INFRASTRUCTURE",Vector3(0,2.9,NEAR_LIP+.3),Color("#ffe1ab"),.008,13.)
+	central_guide.rotation.y = PI
 	var guide: Label3D = room._cloth_label("UPPER FLOOR / INFRASTRUCTURE\n  WALK AROUND, THEN MOVE TOWARD RUNGS",Vector3(0,2.62,lip+.35),Color("#ffe1ab"),.008,16.)
 	guide.rotation.y = PI
 	room._cloth_label("FACE THE EXHIBITS / BACK UP TO DESCEND",Vector3(0,HEIGHT+2.05,lip-1.65),Color("#ffe1ab"),.007,11.).rotation.y = PI
@@ -68,3 +67,20 @@ static func build(room: Node3D, start_z: float, end_z: float, half_width: float,
 		omni.light_energy = .96
 		omni.omni_range = 10.
 		room.add_child(omni)
+
+static func _ladder(room: Node3D, label: String, lip: float, steel: Material, rungs: Array[Vector3]) -> void:
+	var marker := Marker3D.new()
+	marker.name = label
+	marker.position = Vector3(0,0,lip+.70)
+	marker.set_meta(&"rise",HEIGHT)
+	marker.set_meta(&"rung_origin",Vector3(0,FIRST_RUNG,-.28))
+	marker.set_meta(&"rung_spacing",RUNG_SPACING)
+	var count := ceili((HEIGHT+.65-FIRST_RUNG)/RUNG_SPACING)
+	marker.set_meta(&"rung_count",count)
+	room.add_child(marker)
+	marker.add_to_group(&"relay_ladder")
+	for i in count:
+		rungs.append(marker.position+Vector3(0,FIRST_RUNG+i*RUNG_SPACING,-.28))
+	for side: float in [-1.0,1.0]:
+		room._box(marker.position+Vector3(side*.66,(HEIGHT+.84)*.5,-.28),
+			Vector3(.11,HEIGHT+.84,.13),steel,label+"Upright")

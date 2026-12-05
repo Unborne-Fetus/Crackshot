@@ -174,7 +174,7 @@ func _run() -> void:
 		"the distant arch exists before the player visits its wing")
 
 	var batches := room.get_children().filter(func(node): return node is MultiMeshInstance3D)
-	assert(batches.size()==8 and room.get_node("InfrastructureLadderRungs").multimesh.instance_count<20 and room.get_node("InspectionPlinths").multimesh.instance_count==DISPLAY_TOTAL)
+	assert(batches.size()==8 and room.get_node("InfrastructureLadderRungs").multimesh.instance_count==2*ceili((room.Upper.HEIGHT+.65-room.Upper.FIRST_RUNG)/room.Upper.RUNG_SPACING) and room.get_node("InspectionPlinths").multimesh.instance_count==DISPLAY_TOTAL)
 	var real_plinth := room.get_node("InspectionPlinth0Body") as StaticBody3D
 	assert(real_plinth!=null and real_plinth.get_child(0) is CollisionShape3D)
 
