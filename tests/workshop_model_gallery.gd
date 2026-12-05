@@ -222,6 +222,13 @@ func _run() -> void:
 			assert(animal._rig!=null and not animal.is_physics_processing())
 			assert(not animal.is_in_group(&"basin_fauna") and animal.collision_layer==0 and animal.collision_mask==0)
 			assert(is_equal_approx(animal.rotation.y,deg_to_rad(29.0)) if entry.variant>=FaunaSpecies.FIRST else is_zero_approx(animal.rotation.y))
+			var initial_position: Vector3 = animal._rig.position
+			var initial_rotation: Vector3 = animal._rig.rotation
+			var peak_motion := 0.0
+			for _step in 180:
+				animal.preview_idle(1.0/60.0)
+				peak_motion = maxf(peak_motion,animal._rig.position.distance_to(initial_position)+animal._rig.rotation.distance_to(initial_rotation))
+			assert(peak_motion>.006 and animal._rig.position.is_finite() and animal._rig.rotation.is_finite(),"live idle gesture for "+str(entry.id))
 			taxa[animal.species] = true
 		assert(get_nodes_in_group(&"arena_enemy").size()==enemies)
 		assert(get_nodes_in_group(&"basin_fauna").size()==wildlife)
@@ -233,6 +240,10 @@ func _run() -> void:
 		max_loaded = maxi(max_loaded,room._payloads.size())
 	assert(distinct.size()==DISPLAY_TOTAL and families.size()==5)
 	assert(taxa.size()==20 and 0 in taxa and 19 in taxa)
+	var gesture_profiles := {}
+	for profile: Vector4 in Fauna.IDLE_GESTURES:
+		gesture_profiles[profile] = true
+	assert(Fauna.IDLE_GESTURES.size()==taxa.size() and gesture_profiles.size()==taxa.size(),"each fauna species has a separate gesture profile")
 	assert(room._payloads.has(11) and room._payloads.has(12))
 	# Walk deeper into the extended wildlife hall with the real controller.
 	var wildlife_port: Vector3 = room._sections[2]
