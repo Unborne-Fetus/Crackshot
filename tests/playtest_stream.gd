@@ -109,6 +109,48 @@ func verify_local_head_does_not_block(base: String) -> void:
 	DirAccess.remove_absolute(bad)
 	DirAccess.remove_absolute(recorder.spool_directory)
 
+func verify_server_reject_does_not_block(base: String) -> void:
+	var recorder := StubTransport.new()
+	recorder.spool_directory = base+"-server-reject"
+	root.add_child(recorder)
+	recorder.set_process(false)
+	check(recorder.configure(true,ENDPOINT,TOKEN), "isolated fixture for server response")
+	DirAccess.make_dir_recursive_absolute(recorder.spool_directory)
+	var paths: Array[String] = []
+	var ids: Array[String] = []
+	for i in 5:
+		var id := "%032x" % i
+		ids.append(id)
+		var path := recorder.spool_directory.path_join("chunk-"+recorder._scope+"-"+id+".json")
+		paths.append(path)
+		var f := FileAccess.open(path,FileAccess.WRITE)
+		f.store_string(JSON.stringify({"id":id,"format":"crackshot-playtest-stream-v1"}))
+		f.close()
+	for i in Stream.REJECT_STREAK_LIMIT:
+		recorder._next_scan=0
+		recorder._process(0.0)
+		check(recorder._inflight_path==paths[i],"one rejected server response doesn't poison the next intact queued clip")
+		var digest := FileAccess.get_sha256(paths[i])
+		receipt(recorder,paths[i],ids[i],digest,true,400,digest)
+		check(FileAccess.file_exists(paths[i]) and recorder.status_text().contains("Inbox rejected"),
+			"real HTTP 400 is shown as rejection, not missing network, and keeps bytes")
+	check(recorder._retry_after>Time.get_ticks_msec(),"too many consecutive rejects impose a bounded pause")
+	recorder._next_scan=0
+	recorder._process(0.0)
+	check(recorder.request_ids.size()==Stream.REJECT_STREAK_LIMIT,"rejection burst protection prevents immediate next sends")
+	recorder._retry_after=0
+	recorder._next_scan=0
+	recorder._process(0.0)
+	check(recorder._inflight_path==paths[-1],"valid same-pair uploads proceed after the burst pause even if older clips wait")
+	var digest := FileAccess.get_sha256(paths[-1])
+	receipt(recorder,paths[-1],ids[-1],digest,true,201,digest)
+	check(not FileAccess.file_exists(paths[-1]) and recorder._queued().size()==4 and recorder._server_reject_streak==0,
+		"verified success deletes only accepted data and restores the normal pace")
+	for path in paths:
+		if FileAccess.file_exists(path):
+			DirAccess.remove_absolute(path)
+	DirAccess.remove_absolute(recorder.spool_directory)
+
 func verify_storage_status(base: String, rider: Player) -> void:
 	var status_only := Stream.new()
 	status_only.spool_directory = base+"-status"
@@ -271,6 +313,7 @@ func _run() -> void:
 		"other-scope clips count toward capacity but do not become eligible or disappear")
 	verify_storage_status(recorder.spool_directory,rider)
 	verify_local_head_does_not_block(recorder.spool_directory)
+	verify_server_reject_does_not_block(recorder.spool_directory)
 	check(recorder.configure(false,"","") and not recorder.enabled and recorder._queued(true).size()==Stream.MAX_SPOOL_FILES,"consent withdrawal always disables recorder without dropping unsent chunks")
 	for chunk in recorder._queued(true):
 		DirAccess.remove_absolute(recorder.spool_directory.path_join(chunk))

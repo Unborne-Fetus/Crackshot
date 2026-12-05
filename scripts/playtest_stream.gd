@@ -12,10 +12,12 @@ const MAX_SPOOL_BYTES := 150 * 1024 * 1024
 const MAX_SPOOL_FILES := 300
 const RESPONSE_LIMIT := 4096
 const LOCAL_RECHECK_MS := 30000
+const REJECT_RECHECK_MS := 120000
+const REJECT_STREAK_LIMIT := 4
 const SPOOL := "user://playtest_stream"
 
 enum QueueBlock { NONE, FILE_LIMIT, BYTE_LIMIT, LOCAL_WRITE, CHUNK_LIMIT }
-enum DeliveryWait { NONE, CONNECTION, RECEIPT, PAIRING, LOCAL_READ, LOCAL_KEEP }
+enum DeliveryWait { NONE, CONNECTION, RECEIPT, PAIRING, LOCAL_READ, LOCAL_KEEP, SERVER_REJECT, SERVER_BUSY }
 
 var spool_directory := SPOOL
 var version := ""
@@ -40,6 +42,9 @@ var _blocked := false
 var _queue_block := QueueBlock.NONE
 var _delivery_wait := DeliveryWait.NONE
 var _local_retry_at: Dictionary = {}
+var _server_retry_at: Dictionary = {}
+var _server_reject_streak := 0
+var _server_status := 0
 var _queued_total := 0
 var _queued_for_pair := 0
 var _next_capacity_probe := 0
@@ -108,6 +113,9 @@ func configure(value: bool, endpoint: String, token: String) -> bool:
 	_token = token if value else ""
 	_scope = (endpoint+"|"+token).sha256_text().left(16) if value and not endpoint.is_empty() else "local"
 	_local_retry_at.clear()
+	_server_retry_at.clear()
+	_server_reject_streak = 0
+	_server_status = 0
 	_retry_after = 0
 	_retry_delay = 2000
 	_delivery_wait = DeliveryWait.NONE
@@ -276,7 +284,7 @@ func _oldest(names: Array[String], ready_at := -1) -> String:
 	var oldest := ""
 	var oldest_at := 0
 	for name in names:
-		if ready_at>=0 and int(_local_retry_at.get(name,0))>ready_at:
+		if ready_at>=0 and maxi(int(_local_retry_at.get(name,0)),int(_server_retry_at.get(name,0)))>ready_at:
 			continue
 		var modified := FileAccess.get_modified_time(spool_directory.path_join(name))
 		if oldest.is_empty() or modified<oldest_at or (modified==oldest_at and name<oldest):
@@ -360,13 +368,14 @@ func _process(_delta: float) -> void:
 		if not _blocked:
 			names.append(staging_name)
 	var queue := _count_queue(names)
-	if not _local_retry_at.is_empty():
+	if not _local_retry_at.is_empty() or not _server_retry_at.is_empty():
 		var present: Dictionary = {}
 		for name in queue:
 			present[name] = true
-		for key in _local_retry_at.keys():
-			if not present.has(key) or int(_local_retry_at[key])<=now:
-				_local_retry_at.erase(key)
+		for retry_map: Dictionary in [_local_retry_at,_server_retry_at]:
+			for key in retry_map.keys():
+				if not present.has(key) or int(retry_map[key])<=now:
+					retry_map.erase(key)
 	if _endpoint.is_empty() or not is_instance_valid(_request) or not _inflight_path.is_empty() or now<_retry_after:
 		return
 	if not queue.is_empty():
@@ -395,6 +404,7 @@ func _upload(name: String) -> void:
 		_defer_local(name)
 		return
 	_local_retry_at.erase(name)
+	_server_retry_at.erase(name)
 	_inflight_path = path
 	_inflight_id = id
 	_inflight_digest = digest
@@ -430,6 +440,8 @@ func _finish_request(result: int, code: int, _headers: PackedStringArray, body: 
 		_retry_delay = 2000
 		_retry_after = 0
 		_delivery_wait = DeliveryWait.NONE
+		_server_reject_streak = 0
+		_server_status = 0
 		_count_queue(_queued(true,false))
 		return
 	var reason := DeliveryWait.CONNECTION
@@ -440,6 +452,21 @@ func _finish_request(result: int, code: int, _headers: PackedStringArray, body: 
 			reason = DeliveryWait.PAIRING
 		elif code>=200 and code<300:
 			reason = DeliveryWait.RECEIPT
+		elif enabled and code in [400,409,413,415,422] and _owned(name) \
+			and path==spool_directory.path_join(name) and name.begins_with("chunk-"+_scope+"-"):
+			# The inbox responded but rejected this clip. Keep it local and let
+			# other clips advance. Bound a burst of consecutive rejections.
+			_server_status = code
+			_server_retry_at[name] = Time.get_ticks_msec()+REJECT_RECHECK_MS
+			_server_reject_streak += 1
+			_delivery_wait = DeliveryWait.SERVER_REJECT
+			if _server_reject_streak>=REJECT_STREAK_LIMIT:
+				_retry_delay = maxi(_retry_delay,LOCAL_RECHECK_MS)
+				_backoff(DeliveryWait.SERVER_REJECT)
+			return
+		elif code>=300:
+			_server_status = code
+			reason = DeliveryWait.SERVER_BUSY
 	_backoff(reason)
 
 func _forget_request() -> void:
@@ -464,7 +491,11 @@ func _delivery_status() -> String:
 			DeliveryWait.RECEIPT: return "Not confirmed yet. Will retry."
 			DeliveryWait.LOCAL_READ: return "Can't read a queued report. Check local storage."
 			DeliveryWait.LOCAL_KEEP: return "Confirmed, but couldn't clear it locally."
+			DeliveryWait.SERVER_REJECT: return "Inbox rejected clips (%d). Files kept; will retry." % _server_status
+			DeliveryWait.SERVER_BUSY: return "Inbox returned HTTP %d. Will retry." % _server_status
 		return "Inbox not reached. Will retry."
+	if not _server_retry_at.is_empty():
+		return "Inbox rejected clips. Files kept; will retry."
 	if not _local_retry_at.is_empty():
 		return "Retrying unreadable clips later; files kept."
 	if _queued_for_pair>0:

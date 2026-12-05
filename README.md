@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 140 (v0.140.0)
+
+- Continuous Playtest distinguishes an inbox rejection from a network outage.
+- A rejected clip stays on disk and is retried later while other clips for the same pairing can upload. Repeated rejections pause the batch briefly; only a verified receipt can remove a clip.
+
 ## Field Test 139 (v0.139.0)
 
 - The Continuous Playtest menu leaves room for the full queue warning without covering the saved-pairing toggle.
