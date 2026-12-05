@@ -118,12 +118,25 @@ func _run() -> void:
 	check(game.arena.zone_enemies(Arena.RangeId.RACETRACK).size()==8,"racetrack keeps eight separate spaced ramming stations")
 	game.commander_rewards[&"motorcycle"]=true
 	game._select_reward(&"motorcycle")
+	var cabin_return: Vector3 = bike.global_position
+	tap(game,KEY_V)
+	await settle(4)
+	check(not bike.motorcycle_active and not game.bike_view.visible,"V cannot mount inside a docked elevator")
+	# The previous test was still standing on the carriage at this point.
+	# Exercise the distinct open pit lane, outside the lift prompt radius.
+	bike.relocate_player(base.to_global(Deck.UPPER+Vector3(0,.12,-7.0)))
+	await settle(12)
+	game._sync_zone()
+	check(game.current_range==Arena.RangeId.RACETRACK and not game._at_lift_station() and bike.is_on_floor(),"mounting fixture is grounded on the real open racetrack apron")
 	tap(game,KEY_V)
 	await settle(4)
 	check(bike.motorcycle_active and game.bike_view.visible and not game.arsenal.active,"V mounts the equipped bike on the track and blocks weapons")
 	tap(game,KEY_V)
 	await settle(5)
 	check(not bike.motorcycle_active and not game.bike_view.visible,"V dismounts on the track")
+	bike.relocate_player(cabin_return+Vector3.UP*.04)
+	await settle(12)
+	game._sync_zone()
 	tap(game,KEY_X)
 	await settle(92)
 	Input.action_press(&"jump")

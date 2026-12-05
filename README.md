@@ -4,6 +4,14 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 155 (v0.155.0)
+
+- Added three independently sculpted Remnant forms: Frostveil, Dune Bastion and Rose Crown, doubling the ordinary Remnant visual catalog to six.
+- Added separate idle movements for the three new forms and deterministic encounter distribution while preserving the established contact rig and boss assignments.
+- Expanded the Model Workshop to 91 permanent specimens. New Remnant distant displays are merged into a single bounded vertex-colored mesh derived from the actual model.
+- Added distinct geometry and palette checks for all six Remnant forms.
+- Corrected the racetrack integration regression fixture: assert mounting is blocked in the elevator, then verify mounting and dismounting on the actual open pit apron and return to the cabin for descent.
+
 ## Field Test 154 (v0.154.0)
 
 - Added six companion undergrowth species with individual 3D geometry, bringing the core canopy and undergrowth collection to 18.

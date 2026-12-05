@@ -8,6 +8,7 @@ const Carry := preload("res://scripts/workshop_specimen_carry.gd")
 const Gallery = preload("res://scripts/workshop_model_gallery.gd")
 const DisplayScale := preload("res://scripts/workshop_display_scale.gd")
 const Marshal := preload("res://scripts/bronze_marshal.gd")
+const PreviewBake := preload("res://scripts/workshop_preview_bake.gd")
 const DISTANT_SPECIMENS := "res://assets/workshop_specimens.res"
 const BASIN_RELIEF_FINISH := preload("res://shaders/workshop_basin_relief.gdshader")
 const ROOM_ORIGIN := Vector3(0,840,320)
@@ -203,6 +204,12 @@ func build() -> void:
 			_distant.set_item_name(id,row.id)
 			var plants := Gallery.Flora.new()
 			_distant.set_item_mesh(id,plants.extra_display_mesh(row.variant))
+		if not _distant.has_item(id):
+			var baked := PreviewBake.build(_factory,self,row)
+			if baked!=null:
+				_distant.create_item(id)
+				_distant.set_item_name(id,row.id)
+				_distant.set_item_mesh(id,baked)
 		var specimen_mesh := _distant.get_item_mesh(id)
 		if String(row.id) == "field_suit":
 			var updated := Marshal.static_preview()

@@ -1,0 +1,128 @@
+extends RefCounted
+## Runtime fallback for a handful of newly added exhibits not yet in the
+## shipped mesh library. Merge into one vertex-colored, bounded static mesh.
+## No actors or gameplay processes survive the temporary source.
+const Scale := preload("res://scripts/workshop_display_scale.gd")
+const TARGET := 500
+static var _cache: Dictionary = {}
+
+static func build(factory: CanvasLayer,parent: Node3D,row: Dictionary) -> ArrayMesh:
+	if _cache.has(row.id):
+		return _cache[row.id]
+	var source := Node3D.new()
+	parent.add_child(source)
+	factory._build_asset(source,row.source,row.variant)
+	var bounds: AABB = factory._bounds(source,Transform3D.IDENTITY)
+	if not bounds.has_volume():
+		source.free()
+		return null
+	Scale.align(source,bounds)
+	var points := PackedVector3Array()
+	var colors := PackedColorArray()
+	_collect(source,source.transform,points,colors)
+	source.free()
+	if points.is_empty():
+		return null
+	var lo := points[0]
+	var hi := points[0]
+	for point in points:
+		lo=lo.min(point)
+		hi=hi.max(point)
+	var span := hi-lo
+	var width := maxf(span.x,maxf(span.y,span.z))
+	var arrays: Array = []
+	for divisions in [32,26,22,18,15,12,9,7,5]:
+		arrays=_cluster(points,colors,lo,width/float(divisions))
+		var indices: PackedInt32Array=arrays[Mesh.ARRAY_INDEX]
+		if not indices.is_empty() and indices.size()<=TARGET*3:
+			break
+	if arrays.is_empty() or arrays[Mesh.ARRAY_INDEX].is_empty():
+		return null
+	var result:=ArrayMesh.new()
+	result.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	var paint:=StandardMaterial3D.new()
+	paint.vertex_color_use_as_albedo=true
+	paint.vertex_color_is_srgb=true
+	paint.cull_mode=BaseMaterial3D.CULL_DISABLED
+	paint.roughness=.85
+	result.surface_set_material(0,paint)
+	result.set_meta(&"authored_size",bounds.size)
+	result.set_meta(&"source_visual_size",span)
+	_cache[row.id]=result
+	return result
+
+static func _collect(node: Node3D,pose: Transform3D,points: PackedVector3Array,colors: PackedColorArray) -> void:
+	if node is MeshInstance3D and node.mesh!=null and node.is_visible_in_tree():
+		for surface in node.mesh.get_surface_count():
+			var arrays: Array=node.mesh.surface_get_arrays(surface)
+			var vertices: PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
+			var indices: PackedInt32Array=arrays[Mesh.ARRAY_INDEX] if arrays[Mesh.ARRAY_INDEX]!=null else PackedInt32Array()
+			var vertex_colors: PackedColorArray=arrays[Mesh.ARRAY_COLOR] if arrays[Mesh.ARRAY_COLOR]!=null else PackedColorArray()
+			var material: Material=node.get_active_material(surface)
+			var tint:=Color("#879aa4")
+			if material is BaseMaterial3D:
+				tint=Color(material.albedo_color,1.)
+			var count:=indices.size() if not indices.is_empty() else vertices.size()
+			for i in count:
+				var at:=indices[i] if not indices.is_empty() else i
+				points.append(pose*vertices[at])
+				colors.append(vertex_colors[at]*tint if vertex_colors.size()==vertices.size() else tint)
+	for child in node.get_children():
+		if child is Node3D and child.is_visible_in_tree():
+			_collect(child,pose*child.transform,points,colors)
+
+static func _cluster(source: PackedVector3Array,colors: PackedColorArray,origin: Vector3,step: float) -> Array:
+	var lookup := {}
+	var positions := PackedVector3Array()
+	var paints := PackedColorArray()
+	var normals := PackedVector3Array()
+	var count := PackedInt32Array()
+	var indices := PackedInt32Array()
+	var triangles := {}
+	var vertices := Vector3i.ZERO
+	for i in source.size():
+		var key := Vector3i((source[i]-origin)/maxf(step,.000001))
+		var id: int = lookup.get(key,-1)
+		if id<0:
+			id=positions.size()
+			lookup[key]=id
+			positions.append(source[i])
+			paints.append(colors[i])
+			normals.append(Vector3.ZERO)
+			count.append(1)
+		else:
+			positions[id]+=source[i]
+			paints[id]+=colors[i]
+			count[id]+=1
+		vertices[i%3]=id
+		if i%3!=2 or vertices.x==vertices.y or vertices.y==vertices.z or vertices.x==vertices.z:
+			continue
+		var lo:=mini(vertices.x,mini(vertices.y,vertices.z))
+		var hi:=maxi(vertices.x,maxi(vertices.y,vertices.z))
+		var tri_hash:=Vector3i(lo,vertices.x+vertices.y+vertices.z-lo-hi,hi)
+		if triangles.has(tri_hash):
+			continue
+		triangles[tri_hash]=true
+		indices.append(vertices.x)
+		indices.append(vertices.y)
+		indices.append(vertices.z)
+	for i in positions.size():
+		positions[i]/=float(count[i])
+		paints[i]/=float(count[i])
+	for i in range(0,indices.size(),3):
+		var a:=indices[i]
+		var b:=indices[i+1]
+		var c:=indices[i+2]
+		var normal: Vector3=(positions[c]-positions[a]).cross(positions[b]-positions[a])
+		normals[a]+=normal
+		normals[b]+=normal
+		normals[c]+=normal
+	for i in normals.size():
+		normals[i]=normals[i].normalized() if normals[i].length_squared()>.00000001 else Vector3.UP
+	var arrays: Array=[]
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX]=positions
+	arrays[Mesh.ARRAY_NORMAL]=normals
+	arrays[Mesh.ARRAY_COLOR]=paints
+	arrays[Mesh.ARRAY_INDEX]=indices
+	return arrays

@@ -7,7 +7,10 @@ const EDGE := Color("#826758")
 const RIM := Color("#d3a77b")
 const SHAFT := Color("#181d27")
 const CREST := Color("#c3b2a0")
-const ROLES := [Color("#72adb4"), Color("#c4815d"), Color("#9780b6")]
+const ROLES := [Color("#72adb4"), Color("#c4815d"), Color("#9780b6"), Color("#a7bac2"), Color("#9b8060"), Color("#aa747f")]
+const ACCENTS := [Color("#8de2dd"),Color("#edab71"),Color("#c7a6ec"),Color("#b3e8fc"),Color("#e3d18c"),Color("#f49eae")]
+const FORM_NAMES := ["Viridian","Amber","Violet","Frostveil","Dune Bastion","Rose Crown"]
+const FORM_COUNT := 6
 static var _cache: Dictionary = {}
 
 static func part(parent: Node3D, key: String, shape: int, side: float, paint: Material, coarse := false) -> MeshInstance3D:
@@ -26,8 +29,9 @@ static func part(parent: Node3D, key: String, shape: int, side: float, paint: Ma
 	parent.add_child(piece)
 	return piece
 
-static func _draw(s: SurfaceTool, key: String, shape: int, side: float, coarse: bool) -> void:
-	var dye: Color = ROLES[shape]
+static func _draw(s: SurfaceTool, key: String, form: int, side: float, coarse: bool) -> void:
+	var shape := form%3
+	var dye: Color = ROLES[form]
 	match key:
 		"ThoraxCarapace":
 			# These are predatory floaters, not armored bipeds. The upper mantle is
@@ -140,6 +144,60 @@ static func _draw(s: SurfaceTool, key: String, shape: int, side: float, coarse: 
 		"GlandShell":
 			for flank: float in [-1,1]:
 				_hook(s,Vector3(flank*.031,.058,.090),Vector3(flank*.074,.031,.017),Vector3(flank*.047,.009,-.060),.036,BONE.lerp(dye,.33),121)
+
+	if form>=3:
+		_variant_details(s,key,form,side,coarse,dye)
+
+# The three additional forms use the established articulation and contacts
+# but are sculpted independently at their head, shoulder and mantle pivots.
+# Larger peripheral crests are decorative, as with the original forms.
+static func _variant_details(s: SurfaceTool,key: String,form: int,side: float,coarse: bool,dye: Color) -> void:
+	var pearl := BONE.lerp(dye,.46)
+	match form:
+		3: # Frostveil: a narrow swept silhouette with a split rearward crown.
+			match key:
+				"BuriedMask":
+					for flank: float in [-1.,1.]:
+						_hook(s,Vector3(flank*.09,.14,.03),Vector3(flank*.13,.20,.16),Vector3(flank*.08,.27,.31),.032,pearl,241)
+						_keel(s,Vector3(flank*.06,.08,-.12),Vector3(flank*.13,.11,-.11),Vector3(flank*.16,-.02,-.17),Vector3(-flank*.02,-.03,.075),.021,dye,242)
+				"ShoulderSaddle":
+					_keel(s,Vector3(side*.04,.045,-.08),Vector3(side*.12,.09,.09),Vector3(side*.22,.10,.34),Vector3(-side*.045,-.095,.09),.036,pearl,243)
+				"SplitMantle":
+					_keel(s,Vector3(side*.025,-.04,.015),Vector3(side*.067,-.26,.12),Vector3(side*.11,-.48,.35),Vector3(-side*.075,-.17,.10),.034,dye.lightened(.12),244)
+				"ThoraxCarapace":
+					if not coarse:
+						for flank: float in [-1.,1.]:
+							_hook(s,Vector3(flank*.17,.22,.065),Vector3(flank*.20,.19,.18),Vector3(flank*.15,.10,.27),.027,pearl,245)
+		4: # Dune Bastion: interlocking broad rounded lobes with squat horns.
+			match key:
+				"BuriedMask":
+					for flank: float in [-1.,1.]:
+						_shell(s,Vector3(flank*.108,.135,.067),Vector3(.077,.076,.104),Vector3(-.17,0,flank*.24),pearl,252)
+						_hook(s,Vector3(flank*.09,.10,.02),Vector3(flank*.16,.17,-.035),Vector3(flank*.18,.105,-.12),.043,dye,253)
+				"ThoraxCarapace":
+					for flank: float in [-1.,1.]:
+						for i in (1 if coarse else 3):
+							_shell(s,Vector3(flank*.18,.07+i*.088,.06),Vector3(.095,.064,.082),Vector3(-.13,0,flank*.3),pearl.darkened(.05*i),254+i)
+				"ShoulderSaddle":
+					_shell(s,Vector3(side*.075,.045,.025),Vector3(.115,.12,.135),Vector3(-.24,0,side*.20),pearl,259)
+				"SplitMantle":
+					_shell(s,Vector3(side*.06,-.19,.075),Vector3(.09,.125,.11),Vector3(-.3,0,side*.21),dye,260)
+		5: # Rose Crown: layered petal-like crests and a forked trailing mantle.
+			match key:
+				"BuriedMask":
+					for flank: float in [-1.,1.]:
+						for i in (1 if coarse else 2):
+							var root := Vector3(flank*(.085+.025*i),.14+.018*i,.04)
+							_keel(s,root,root+Vector3(flank*.045,.072,.025),Vector3(flank*(.21-.04*i),.25+.043*i,.13+.039*i),Vector3(-flank*.03,-.04,.078),.025,pearl.lerp(dye,float(i)*.32),271+i)
+				"ShoulderSaddle":
+					for i in (1 if coarse else 2):
+						_keel(s,Vector3(side*.04,.04,-.06),Vector3(side*.14,.08+.023*i,.02),Vector3(side*(.20-.025*i),.12+.06*i,.18+.06*i),Vector3(-side*.047,-.09,.09),.030,dye,274+i)
+				"SplitMantle":
+					_hook(s,Vector3(side*.04,-.10,.04),Vector3(side*.16,-.27,.12),Vector3(side*.16,-.43,.28),.034,pearl,278)
+				"ThoraxCarapace":
+					if not coarse:
+						for flank: float in [-1.,1.]:
+							_keel(s,Vector3(flank*.12,.19,.02),Vector3(flank*.22,.26,.05),Vector3(flank*.26,.30,.17),Vector3(-flank*.06,-.08,.05),.031,dye,279)
 
 # The bones have explicitly shaped faces and rounded bevels rather than edge-thin
 # billboards. This creates a calm large shape plus a bright directional edge.

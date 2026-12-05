@@ -3648,7 +3648,9 @@ func _spawn_guard(holder: Node3D, id: int, index: int, pos: Vector2, cell_origin
 	e.name = "WildRemnant_%d_%d" % [id,index]
 	e.exterior_creature = true
 	e.fortress_crowd = crowd
-	e.remnant_archetype = (id + index) % 3
+	# Keep the original boss assignments and spread regular encounters
+	# across six visual morphologies without changing their combat stats.
+	e.remnant_archetype = posmod(id+index,3 if commander else Guard.RemnantSculpt.FORM_COUNT)
 	e.max_health = (120.0 + 18.0 * (index % 3))
 	e.attack_damage = 8.0 + (index%5 if crowd else index)
 	e.spawn_delay = 0.75 + (index%7 if crowd else index)*0.21

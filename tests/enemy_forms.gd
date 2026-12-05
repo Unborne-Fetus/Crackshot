@@ -148,7 +148,8 @@ func _run() -> void:
 		_expect(foe.visible and foe.health == foe.max_health and foe._finisher_torso.transform.is_equal_approx(initial),
 			"reset restores health and original pose")
 	var variant_beam: Array[Color] = []
-	for i in 3:
+	var variant_heads: Array[int] = []
+	for i in Enemy.RemnantSculpt.FORM_COUNT:
 		var variant := Enemy.new()
 		variant.exterior_creature = true
 		variant.remnant_archetype = i
@@ -156,9 +157,13 @@ func _run() -> void:
 		_expect(variant.carried_carbine == null and variant.cannon.name == "AshFocus" and variant._ash_veils.size() == 6,
 			"nonliving Remnant has independent mantle and spectral focus, never a training gun")
 		variant_beam.append(variant.trace.material_override.albedo_color)
+		var head := variant._head.get_node("BuriedMask") as MeshInstance3D
+		variant_heads.append(hash(head.mesh.get_faces()))
 		variant.free()
-	_expect(variant_beam[0] != variant_beam[1] and variant_beam[1] != variant_beam[2] and variant_beam[0] != variant_beam[2],
-		"three Remnant forms use differentiable color silhouettes")
+	for i in variant_beam.size():
+		for j in range(i+1,variant_beam.size()):
+			_expect(variant_beam[i]!=variant_beam[j] and variant_heads[i]!=variant_heads[j],
+				"six Remnant forms have independently sculpted heads and palettes")
 	await _ticks(2)
 	_expect(_body_cast(dummy, Vector3(0.0, 1.62, 0.0), 1.3).get("collider") == dummy,
 		"a shot through the mannequin's visible upper head hits")

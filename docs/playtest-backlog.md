@@ -32,3 +32,9 @@ Next audit: finish the remaining v138 notes, then v139 onward in chronological o
 - v138 plant variety: six new biome companion species, replacing approximately one quarter of existing undergrowth placements deterministically. Core flora collection is 18, gallery 88. Runtime verification pending.
 - v138 animal details and idle diversity: anatomical relief on 17 newer species, 20 authored idle profiles. Not a complete bespoke animation library; more enemy variety and animation work remains open.
 - Windows 153 build and native smoke checks passed. Web 153 was still running during patch preparation. Continue reviewing the next marked v141+ reports, retaining unresolved v138 model work.
+
+### Field Test 155 follow-up
+
+- v138 enemy variety: six ordinary Remnant morphologies (three new sculpted designs), independently authored idle poses for the new forms, world integration and gallery expansion to 91. More bespoke animations and any requested enemy count beyond these six remain open.
+- Windows 154 published; Web 153 passed the formerly failing polishing test and progressed to the racetrack integration test. Its fixture expected mounting while standing inside the docked carriage, contrary to the report addressed in 149. The 155 test explicitly checks that restriction as well as successful mounting outside on the actual pit apron. Runtime confirmation pending.
+- Remaining older visual and animation work and v141+ report reconciliation remain open. Continue chronologically; do not mark a report verified solely on a commit.

@@ -77,6 +77,8 @@ func _build_catalog() -> void:
 		_add(4,"natural_formation_%02d"%i,Nature.ROWS[i][0],&"nature",i)
 	for i in range(Flora.ORIGINAL_GROUND_COUNT,Flora.GROUND_NAMES.size()):
 		_add(3,"understory_%d"%i,Flora.GROUND_NAMES[i],&"secondary_plant",i)
+	for i in range(3,Enemy.RemnantSculpt.FORM_COUNT):
+		_add(1,"remnant_%d"%i,"Remnant / "+Enemy.RemnantSculpt.FORM_NAMES[i],&"remnant",i)
 
 var _close_button: Button
 func _label(copy: String, size_px: int, color: Color) -> Label:

@@ -46,7 +46,8 @@ const CANDIDATE_TURNS := [0.0,0.55,1.00,1.52,2.13,2.79,-0.55,-1.00,-1.52,-2.13,-
 const PERSONAL_SPACE := 2.3
 
 @export var exterior_creature: bool = false
-@export_range(-1, 2) var remnant_archetype := -1
+@export_range(-1, 5) var remnant_archetype := -1
+var _remnant_form := 0
 @export var fortress_crowd := false
 var _crowd_separation := Vector3.ZERO
 var _crowd_probe: PhysicsShapeQueryParameters3D
@@ -455,8 +456,9 @@ func _sculpt_remnant(crowd: bool) -> void:
 	var shape := remnant_archetype
 	if shape < 0:
 		shape = 2 if max_health >= 150.0 else (1 if max_health >= 120.0 else 0)
-	var accents := [Color("#8de2dd"),Color("#edab71"),Color("#c7a6ec")]
-	_type_tint = accents[shape]
+	shape = clampi(shape,0,RemnantSculpt.FORM_COUNT-1)
+	_remnant_form = shape
+	_type_tint = RemnantSculpt.ACCENTS[shape]
 	body_mat = _mat(Color("#f2e3d8"),0.0,0.05)
 	body_mat.roughness = .88
 	body_mat.vertex_color_use_as_albedo = true
@@ -1454,6 +1456,25 @@ func _pose_motion(stride: float, apply_hitboxes: bool=true, gait: Vector2=Vector
 		leg_right.rotation = Vector3(-pitch,0.0,side*0.12-roll)
 		for i: int in range(_knees.size()):
 			_knees[i].rotation.x = maxf(0.0, beat * (-1.0 if i == 0 else 1.0)) * stride * 0.46
+	# Distinct floating idle profiles blend away as the creature moves or
+	# telegraphs an attack. Commander phases retain their original poses.
+	if exterior_creature and _remnant_form>=3 and not has_method(&"commander_engaged"):
+		var calm := (1.0-clampf(absf(stride),0.,1.0))*(1.0-charge)
+		match _remnant_form:
+			3:
+				_finisher_torso.position.y += .038*sin(phase*.61)*calm
+				_head.rotation.y += .11*sin(phase*.30)*calm
+				leg_left.rotation.z -= .08*sin(phase*.54)*calm
+				leg_right.rotation.z += .08*sin(phase*.54)*calm
+			4:
+				_finisher_torso.position.y += .035*cos(phase*.19)*calm
+				_finisher_torso.rotation.x += .055*sin(phase*.24)*calm
+				_head.rotation.x += .065*cos(phase*.18)*calm
+			5:
+				_finisher_torso.rotation.y += .10*sin(phase*.29)*calm
+				_head.rotation.z += .07*cos(phase*.33)*calm
+				leg_left.rotation.y += .09*sin(phase*.53)*calm
+				leg_right.rotation.y -= .09*cos(phase*.53)*calm
 	_finisher_torso.rotation.x -= minf(_pressure_time, 0.3) * 0.86
 	for i: int in range(_arms.size()):
 		var side: float = -1.0 if i == 0 else 1.0
