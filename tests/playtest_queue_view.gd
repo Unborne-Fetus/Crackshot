@@ -23,12 +23,12 @@ func check(ok: bool, message: String) -> void:
 		failures += 1
 		printerr("QUEUE PREVIEW FAIL: ",message)
 
-func fixture(s: Stream,scope: String,id: String, frames: Array) -> String:
+func fixture(s: Stream,scope: String,id: String, frames: Array, note: String = "Lighting on the east wall") -> String:
 	var name := "chunk-%s-%s.json" % [scope,id]
 	var path := s.spool_directory.path_join(name)
 	var file := FileAccess.open(path,FileAccess.WRITE)
 	file.store_string(JSON.stringify({"format":"crackshot-playtest-stream-v1","id":id,
-		"duration_ms":1234,"frames":frames,"important_notes":[{"description":"Lighting on the east wall"}]}))
+		"duration_ms":1234,"frames":frames,"important_notes":[{"description":note}]}))
 	file.close()
 	return name
 
@@ -51,17 +51,19 @@ func _run() -> void:
 	var frames: Array = []
 	for entry in [jpg,fake,jpg]:
 		frames.append({"mime":"image/jpeg","encoding":"base64","data":Marshalls.raw_to_base64(entry),"seconds_relative_to_end":-.7})
-	var target := fixture(s,s._scope,A,frames)
+	var long_note := "museum ".repeat(998)+"east wall"
+	var target := fixture(s,s._scope,A,frames,long_note)
 	var other := fixture(s,"0000000000000000",B,[])
 	var local := fixture(s,"local",C,[])
 	check(s.preview_queue()==[target] and s.preview_report(other).is_empty() and s.preview_report("../"+target).is_empty(),
 		"preview captures only current inbox and rejects traversal")
 	var preview: Dictionary = s.preview_report(target)
-	check(preview.get("frames",[]).size()==2 and preview.get("notes",[])==["Lighting on the east wall"],"shows original stills and plain user notes only")
+	check(preview.get("frames",[]).size()==2 and preview.get("notes",[])==[long_note],"shows original stills and complete 1000-word notes")
 	var gui := View.new()
 	root.add_child(gui)
 	gui.setup(s)
 	gui.open()
+	check(gui._notes.text==long_note,"queue viewer displays the complete saved description without truncation")
 	var retry := gui.find_child("RetrySelectedClip",true,false) as Button
 	var drain := gui.find_child("DrainPlaytestBacklog",true,false) as Button
 	check(gui.find_child("ExportQueuedRecovery",true,false)!=null,"explicit local recovery archive available")

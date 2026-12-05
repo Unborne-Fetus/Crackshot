@@ -544,7 +544,7 @@ func preview_report(name: String) -> Dictionary:
 	if descriptions is Array:
 		for note: Variant in descriptions.slice(0,12):
 			if note is Dictionary and note.get("description") is String:
-				notes.append(note.description.left(420))
+				notes.append(note.description)
 	return {"frames":frames,"notes":notes,"duration":str(doc.get("duration_ms","?")).left(12)}
 
 static func _preview_jpeg_size_ok(bytes: PackedByteArray) -> bool:

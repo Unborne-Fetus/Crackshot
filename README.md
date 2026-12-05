@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 194 (v0.194.0)
+
+- Refresh the static Museum wildlife previews for all twenty species from current authored geometry and colors. Reuse the bounded preview cache and retain an old-mesh fallback if rebuilding fails. No changes to wildlife movement or collision.
+- Display complete queued report descriptions, including 1,000-word notes, instead of clipping at 420 characters. Keep report files, ownership checks, and upload behavior unchanged.
+- Add regressions for current wildlife geometry, cached preview reuse and full queued notes. CI and Museum startup performance pending.
+
 ## Field Test 193 (v0.193.0)
 
 - Expand the green world's optical detail with fractured coastlines, shallow seas, forest moisture, mountain ridges, ice caps, layered cloud banks and cloud shadows. Refine ringed giant jets and cyclones, fine ice lanes and small satellite craters. Fade subpixel detail and preserve the fixed sky positions and existing atlas budget.

@@ -1,5 +1,5 @@
 extends RefCounted
-## Runtime fallback for a handful of newly added exhibits not yet in the
+## Runtime refresh for changed and newly added exhibits not yet in the
 ## shipped mesh library. Merge into one vertex-colored, bounded static mesh.
 ## No actors or gameplay processes survive the temporary source.
 const Scale := preload("res://scripts/workshop_display_scale.gd")
@@ -70,6 +70,7 @@ static func build(factory: CanvasLayer,parent: Node3D,row: Dictionary) -> ArrayM
 	paint.cull_mode=BaseMaterial3D.CULL_DISABLED
 	paint.roughness=.85
 	result.surface_set_material(0,paint)
+	result.set_meta(&"source_visual_revision",194)
 	result.set_meta(&"authored_size",bounds.size)
 	result.set_meta(&"source_visual_size",span)
 	_cache[row.id]=result
