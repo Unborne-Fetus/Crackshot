@@ -39,7 +39,7 @@ func _run() -> void:
 	assert(room._specimen_colliders.size()==room._factory.catalog.size())
 	for collider in room._specimen_colliders:
 		assert(collider.collision_layer==1 and collider.get_child_count()==1)
-		assert((collider.get_child(0).shape as BoxShape3D).size.x>0.0)
+		assert(((collider.get_child(0) as CollisionShape3D).shape as BoxShape3D).size.x>0.0)
 	_face(game,room,id)
 	assert(room._payloads.has(id) and game.navigation_hint.text=="V: PICK UP MODEL")
 	var detail: Node3D = room._payloads[id]

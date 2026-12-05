@@ -222,6 +222,8 @@ func _run() -> void:
 			and content.scale.is_equal_approx(Vector3.ONE*ratio),"switch bounds and display ratio "+str(entry.id))
 		if entry.id not in ["field_suit","dummy"]:
 			assert(bounds.size.distance_to(authored.size*ratio)<.025,"detail does not jump scale "+str(entry.id))
+		if entry.id=="cleaning_cloth":
+			assert(absf(authored.size.x-.621)<.005 and absf(authored.size.z-.504)<.005,"the distant cloth matches the enlarged live exhibit")
 		if entry.id=="basin_arch":
 			assert(ratio<.4 and authored.size.x>10.0)
 		if entry.source==&"weapon" or entry.source==&"super" or entry.id=="dummy":

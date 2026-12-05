@@ -225,6 +225,12 @@ func build() -> void:
 				_distant.set_item_name(id,row.id)
 				_distant.set_item_mesh(id,baked)
 		var specimen_mesh := _distant.get_item_mesh(id)
+		# Cloth dimensions changed after the shipped preview library was made.
+		# Use the current geometry for both the distant and detailed view.
+		if row.source==&"cloth":
+			var cloth_preview := PreviewBake.build(_factory,self,row)
+			if cloth_preview!=null:
+				specimen_mesh=cloth_preview
 		if String(row.id) == "field_suit":
 			var updated := Marshal.static_preview()
 			if updated != null:
