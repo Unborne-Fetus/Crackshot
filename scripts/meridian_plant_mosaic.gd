@@ -1,7 +1,7 @@
 extends RefCounted
 ## A dense dry-soil meadow on the southeast Meridian hillside, instead of
 ## multiplying the world-wide scatter budget. Plant art is original low-poly
-## folded geometry, sharing the Basin's ground-cover material and wind.
+## closed leaf geometry, sharing the Basin's ground-cover material and wind.
 const LABELS := [&"CopperNeedles",&"VesperFans",&"ChalksporeWands",&"SilverwakeLeaves",&"MulberryCrowns"]
 const PROVINCE_CENTER := Vector2(302.,5049.)
 const PATCH := Rect2(Vector2(232.,4979.),Vector2(140.,140.))
@@ -117,6 +117,12 @@ static func _fold(tool: SurfaceTool,kind: int,root: Vector3,tip: Vector3,width: 
 	var cross := along.cross(Vector3.UP).normalized()*width
 	var mid := root.lerp(tip,.58)
 	var seam := mid+Vector3.UP*ridge
+	# Close the same perimeter with a shallow underside. The upper
+	# silhouettes, branching positions and wind-compatible material stay intact.
+	var underside := mid-Vector3.UP*maxf(.012,ridge*.24)
+	var shade := STEM[kind].darkened(.12)
+	_triangle(tool,root,underside,mid-cross,STEM[kind],shade,TIP[kind])
+	_triangle(tool,root,mid+cross,underside,STEM[kind],TIP[kind],shade)
 	_triangle(tool,root,mid-cross,seam,STEM[kind],TIP[kind],TIP[kind].lightened(.15))
 	_triangle(tool,root,seam,mid+cross,STEM[kind],TIP[kind],STEM[kind].lerp(TIP[kind],.53))
 	if fork:
@@ -125,9 +131,15 @@ static func _fold(tool: SurfaceTool,kind: int,root: Vector3,tip: Vector3,width: 
 		_triangle(tool,seam,tip-cross*.55,notch,TIP[kind],BLOOM[kind],TIP[kind])
 		_triangle(tool,seam,notch,tip+cross*.52,TIP[kind],TIP[kind],BLOOM[kind])
 		_triangle(tool,seam,tip+cross*.52,mid+cross,TIP[kind],BLOOM[kind],TIP[kind])
+		_triangle(tool,underside,tip-cross*.55,mid-cross,shade,BLOOM[kind],TIP[kind])
+		_triangle(tool,underside,notch,tip-cross*.55,shade,TIP[kind],BLOOM[kind])
+		_triangle(tool,underside,tip+cross*.52,notch,shade,BLOOM[kind],TIP[kind])
+		_triangle(tool,underside,mid+cross,tip+cross*.52,shade,TIP[kind],BLOOM[kind])
 	else:
 		_triangle(tool,seam,mid-cross,tip,TIP[kind],TIP[kind],BLOOM[kind])
 		_triangle(tool,seam,tip,mid+cross,TIP[kind],BLOOM[kind],TIP[kind])
+		_triangle(tool,underside,tip,mid-cross,shade,BLOOM[kind],TIP[kind])
+		_triangle(tool,underside,mid+cross,tip,shade,TIP[kind],BLOOM[kind])
 
 static func _seed(tool: SurfaceTool,kind: int,base: Vector3,radius: float,height: float) -> void:
 	var top := base+Vector3.UP*height

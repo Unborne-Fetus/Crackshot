@@ -427,3 +427,8 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 
 - Follow-up to `154dbdbb362e688f44673f13af759b3b`. Improve the miniature survey map's real terrain textures: fade the province seam, blend shoreline material with inland material, and smoothly transition dry to damp sand. Reuse the live atlas IDs and explicit mip gradients; no extra scene or viewport. Verify all twelve province slots, both sand slots and the baked sediment mask against actual terrain on both map sizes. Runtime and visual validation pending.
 - v237 Windows published; v237 pressure link, flora and material relief regressions passed. v238 packaging passed; native and shader tests pending at review. Keep the texture report open pending visual confirmation.
+
+### Field Test 240 — volumetric Meridian meadow
+
+- Follow-up to `113229a519298157f6489406fa512e1c`. Close the folded leaves of all five Meridian meadow plant varieties with shallow shaded undersides, including forked fans. Preserve original upper silhouettes, wind material, five species, scatter seed, clearance and tile cap. Bound each mesh to 56 triangles and validate closed edges and five distinct meshes in the focused flora regression. Runtime and visual verification pending.
+- v238 Windows published; v239 packaging passed. Preserve all placement and density parameters; actual appearance remains pending.

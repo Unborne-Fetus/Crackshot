@@ -1,5 +1,6 @@
 extends SceneTree
 const FLORA = preload("res://scripts/basin_flora.gd")
+const MOSAIC = preload("res://scripts/meridian_plant_mosaic.gd")
 
 ## The dummy renderer does not return retained MultiMesh transforms. Audit
 ## the same transforms sent to the renderer and used to build each tile.
@@ -70,6 +71,24 @@ func _run() -> void:
 		if warm.is_equal_approx(cool) or cool.is_equal_approx(fresh):
 			art_failed=true
 	if cover_profiles.size()!=6:
+		art_failed=true
+	# All five local meadow specimens have closed leaf and seed surfaces.
+	# Verify topology and cap triangles independently of placement density.
+	var meadow_shapes := {}
+	for kind in MOSAIC.LABELS.size():
+		var meadow: Mesh = MOSAIC.make(kind,world._undergrowth_mesh[0].surface_get_material(0))
+		var meadow_faces: PackedVector3Array = meadow.get_faces()
+		var edges := {}
+		for j in range(0,meadow_faces.size(),3):
+			for k in 3:
+				var ak := str(meadow_faces[j+k])
+				var bk := str(meadow_faces[j+(k+1)%3])
+				var key := ak+"|"+bk if ak<bk else bk+"|"+ak
+				edges[key]=int(edges.get(key,0))+1
+		meadow_shapes[hash(meadow_faces)]=true
+		if meadow_faces.is_empty() or meadow_faces.size()>56*3 or not meadow.get_aabb().has_volume() or edges.values().any(func(n): return n!=2):
+			art_failed=true
+	if meadow_shapes.size()!=5:
 		art_failed=true
 	for kind in range(FLORA.ORIGINAL_GROUND_COUNT,FLORA.GROUND_NAMES.size()):
 		var mesh: Mesh = world._undergrowth_mesh[kind]

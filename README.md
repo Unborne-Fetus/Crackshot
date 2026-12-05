@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 240 (v0.240.0)
+
+- Close the folded leaves of all five Meridian meadow plant varieties with shallow shaded undersides, including forked fans. Preserve original upper silhouettes, wind material, five species, scatter seed, clearance and tile cap. Bound each mesh to 56 triangles and validate closed edges and five distinct meshes in the focused flora regression. Runtime and visual verification pending.
+
 ## Field Test 239 (v0.239.0)
 
 - Improve the miniature survey map's real terrain textures: fade the province seam, blend shoreline material with inland material, and smoothly transition dry to damp sand. Reuse the live atlas IDs and explicit mip gradients; no extra scene or viewport. Verify all twelve province slots, both sand slots and the baked sediment mask against actual terrain on both map sizes. Runtime and visual validation pending.
