@@ -75,7 +75,7 @@ func _style() -> void:
 		["panel","#64717c",.62,.47],["floor","#9a9c9a",.55,.55],
 		["keel","#34383c",.62,.45],["frame","#788387",.50,.54],
 		["road","#24272b",.93,.04],["paint","#d4cabc",.75,.04],
-		["light","#efad68",.38,.05],["glass","#7eb4b3",.11,.11],
+		["light","#efad68",.38,.05],["thruster_glow","#77b9b8",.38,.05],["glass","#7eb4b3",.11,.11],
 		["rim","#414b54",.63,.47],["wood","#906d4c",.55,.04],
 		["warm","#e9bf86",.46,.22],["interior","#d3b28e",.72,.09]
 	]:
@@ -88,6 +88,10 @@ func _style() -> void:
 	var glass_mat: StandardMaterial3D=_colors["glass"]
 	glass_mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
 	glass_mat.albedo_color.a=.29*GLASS_TINT_STRENGTH
+	var exhaust: StandardMaterial3D=_colors["thruster_glow"]
+	exhaust.emission_enabled=true
+	exhaust.emission=Color("#83e8dc")
+	exhaust.emission_energy_multiplier=1.45
 	var lm: StandardMaterial3D=_colors["light"]
 	lm.emission_enabled=true
 	lm.emission=Color("#ffb873")
@@ -236,6 +240,11 @@ func _keel(side: float) -> void:
 	for z: float in [-56,-19,22,59]:
 		_box(n,"ThrusterHousing",Vector3(side*KEEL_CENTER,2.15,z),Vector3(13,2.7,10),"keel")
 		_box(n,"ThrusterCore",Vector3(side*KEEL_CENTER,.77,z),Vector3(8.3,.20,6.8),"frame")
+		# A recessed luminous outlet and dark louvers read as an actual
+		# underside drive assembly rather than a featureless hanging box.
+		_box(n,"ThrusterExhaust",Vector3(side*KEEL_CENTER,.60,z),Vector3(7.5,.15,5.9),"thruster_glow")
+		for vane: int in range(-2,3):
+			_box(n,"ThrusterVane",Vector3(side*KEEL_CENTER,.45,z+float(vane)*1.12),Vector3(7.7,.18,.24),"keel")
 
 func _arrival() -> void:
 	var foot := dry_ramp_foot()

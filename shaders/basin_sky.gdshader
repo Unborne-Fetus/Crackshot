@@ -218,8 +218,12 @@ void sky() {
 			float radial_density=sky_noise(vec2(ring_r*155.0,3.7));
 			float detail=planet_detail_strength;
 			if (!AT_CUBEMAP_PASS) {
-				band*=mix(1.0,.66+.65*arc,detail);
-				band+=detail*(radial_density-.5)*.21;
+				// Vary density at several radial scales, with nonperiodic broad arcs.
+				float broad_arc=sky_noise(ring_plane*6.3+vec2(19.1,4.2));
+				float lane=sky_noise(vec2(ring_r*81.0,12.3));
+				float lane_break=smoothstep(.31,.56,lane);
+				band*=mix(1.0,(.46+.79*arc)*(.72+.48*broad_arc),detail);
+				band+=detail*((radial_density-.5)*.24-(1.0-lane_break)*.15);
 			}
 			vec3 debris_color=vec3(0.0);
 			float debris_strength=0.0;
@@ -319,6 +323,17 @@ void sky() {
 			dust=mix(dust,dust*vec3(.57,.48,.43),canyon*resolve*planet_detail_strength*.62);
 			dust+=vec3(.18,.13,.09)*plateau*planet_detail_strength*resolve;
 			sunlight*=1.0-canyon*resolve*planet_detail_strength*.27;
+			// Directional relief of the broad escarpments and smaller ridges.
+			// Keep it sphere-local, screen-footprint limited and on the lit side.
+			vec2 rock_at=land*vec2(20.0,32.0)+vec2(7.2,14.5);
+			vec2 sun_step=normalize(light_dir.xy)*.34;
+			float uphill=sky_noise(rock_at+sun_step);
+			float downhill=sky_noise(rock_at-sun_step);
+			float slope_shade=clamp((uphill-downhill)*2.0,-1.0,1.0);
+			float ridge_detail=(1.0-abs(2.0*sky_noise(rock_at*2.1)-1.0));
+			float relief_mix=planet_detail_strength*resolve*grazing;
+			dust*=1.0+relief_mix*(slope_shade*.27+(ridge_detail-.5)*.14);
+			sunlight*=1.0+relief_mix*slope_shade*.10;
 		}
 		float limb = pow(1.0 - max(0.0, surface.z), 3.4);
 		vec3 night_side = vec3(0.092, 0.054, 0.060) * (0.85 + basin_variation * 0.34);

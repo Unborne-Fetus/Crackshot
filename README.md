@@ -6,6 +6,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 ## Field Test 406 (v0.406.0)
 
+- Correct the mounted-radio Boolean declaration for Godot import. Preserve the existing build and release checks.
+- Add unequal ring lanes, broad arc density variation and additional directional relief on the red satellite. Keep all planet paths and sky timing unchanged.
+- Give all eight underside thruster assemblies visible recessed emissive exhaust vanes without adding dynamic lights or changing the walking deck.
+
 - Tap J to skip the current radio track or hold J to open the existing song picker without requiring the Meridian cabinet. Touch skip remains immediate.
 - Allow the mounted player to pause or resume the portable radio with E and skip tracks with J. Keep the normal utility wheel restricted to on-foot play.
 - Add left and right mouse click zoom steps to the independent observation optic. Preserve its existing wheel, Z, touch, magnification limits and separate camera settings.

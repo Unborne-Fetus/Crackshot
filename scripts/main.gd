@@ -1169,7 +1169,7 @@ func _can_use_workshop_radio() -> bool:
 		and not _workshop_directory_open() and not atlas.travel_loading and not (_playtest_marker_editor and _playtest_marker_editor.visible)
 
 func _can_use_radio_controls() -> bool:
-	var mounted := player.motorcycle_active and _can_use_gear_wheel() and player.active and not gear_wheel.visible and not atlas.travel_loading
+	var mounted: bool = player.motorcycle_active and _can_use_gear_wheel() and player.active and not gear_wheel.visible and not atlas.travel_loading
 	return (_can_use_utility() or _can_use_workshop_radio() or mounted) and not utility_wheel.visible \
 		and _bunk_rest_elapsed<0.0 and not (_playtest_marker_editor and _playtest_marker_editor.visible)
 

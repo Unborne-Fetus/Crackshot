@@ -23,6 +23,15 @@ func _run() -> void:
 	root.add_child(n)
 	await physics_frame
 	await physics_frame
+	for keel_name: String in ["PortKeel","StarboardKeel"]:
+		var keel: Node3D=n.get_node(keel_name)
+		var outlets:=keel.find_children("ThrusterExhaust*","MeshInstance3D",false,false)
+		_check(outlets.size()==4,"four visible exhaust outlets per keel")
+		_check(keel.find_children("ThrusterVane*","MeshInstance3D",false,false).size()==20,"five louvers per outlet")
+		for outlet: Node in outlets:
+			var mesh:=outlet as MeshInstance3D
+			var finish:=mesh.material_override as StandardMaterial3D
+			_check(mesh.position.y<1.0 and finish!=null and finish.emission_enabled,"underside exhaust is luminous and below the hull")
 	var glazing: StandardMaterial3D=n._colors["glass"]
 	_check(is_equal_approx(glazing.albedo_color.a,.29*.25),"initial glazing tint reduced by 75 percent")
 	n.update_finish_wear(1.0)
