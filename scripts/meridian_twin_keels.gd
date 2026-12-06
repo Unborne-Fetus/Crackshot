@@ -57,6 +57,9 @@ var _party_beam_heads: Array[MeshInstance3D] = []
 var _party_ball: MeshInstance3D
 var _party_ball_solid: StaticBody3D
 var _party_pedestal: MeshInstance3D
+var _party_pole_sleeves:Array[MeshInstance3D]=[]
+var _party_pole_collars:Array[MeshInstance3D]=[]
+var _party_pole_height:=0.0
 var _party_pedestal_base: MeshInstance3D
 var _party_pedestal_solid: StaticBody3D
 var _party_pedestal_base_solid: StaticBody3D
@@ -76,6 +79,10 @@ const PARTY_GLOBE_PARKED_Y := TRACK_Y-.52-2.75
 const PARTY_GLOBE_STACK_UP_Y := TRACK_Y+106.37
 const PARTY_GLOBE_DEPLOY_SECONDS := 7.8
 const PARTY_GLOBE_RETURN_SECONDS := 6.7
+const PARTY_POLE_STAGES := 20
+const PARTY_POLE_OUTER_RADIUS := 2.50
+const PARTY_POLE_INNER_RADIUS := 1.04
+const PARTY_POLE_OVERLAP := .40
 const PARTY_BALL_SHADER := preload("res://assets/party_mirror_ball.gdshader")
 const PARTY_BEAM_HEIGHT := 3480.0
 const PARTY_BEAM_CULL_MARGIN := 50000.0
@@ -419,8 +426,6 @@ func _build_party_beams() -> void:
 	sphere_collision.shape=sphere_shape
 	_party_ball_solid.add_child(sphere_collision)
 	_party_ball_solid.collision_layer=0
-	_party_pedestal=_thruster_ring(n,"PartyBallPedestal",Vector3(0,TRACK_Y-.52,0),1.7,2.5,1.0,"frame",true)
-	_party_pedestal.hide()
 	# Visible support spans from the bowl floor to the infield datum.
 	_party_pedestal_base=_thruster_ring(n,"PartyBallWellSupport",Vector3(0,TRACK_Y-.52-2.825,0),2.5,3.2,5.65,"frame",true)
 	_party_pedestal_base.hide()
@@ -433,13 +438,25 @@ func _build_party_beams() -> void:
 	_party_pedestal_base_solid.add_child(support_collision)
 	_party_pedestal_base_solid.collision_layer=0
 	_party_pedestal_solid=_body(n,"PartyBallPedestalBody")
-	var pedestal_collision:=CollisionShape3D.new()
-	var pedestal_height:=PARTY_GLOBE_RAISED_Y-PARTY_BALL_RADIUS-(TRACK_Y-.52)
-	var pedestal_mesh:=_party_pedestal.mesh.duplicate() as CylinderMesh
-	pedestal_mesh.height=pedestal_height
-	pedestal_collision.shape=pedestal_mesh.create_convex_shape()
-	_party_pedestal_solid.add_child(pedestal_collision)
-	_party_pedestal_solid.position=Vector3(0,TRACK_Y-.52+pedestal_height*.5,0)
+	var datum:=TRACK_Y-.52
+	var stage:=_party_pole_stage_length()
+	for i in PARTY_POLE_STAGES:
+		var radius:=lerpf(PARTY_POLE_OUTER_RADIUS,PARTY_POLE_INNER_RADIUS,float(i)/float(PARTY_POLE_STAGES-1))
+		var sleeve:=_thruster_ring(n,"PartyPoleSleeve%02d"%i,Vector3(0,datum,0),radius,radius,1.0,"frame" if i%2==0 else "keel",true)
+		sleeve.hide()
+		_party_pole_sleeves.append(sleeve)
+		var collar:=_thruster_ring(n,"PartyPoleCollar%02d"%i,Vector3(0,datum,0),radius+.075,radius+.075,.28,"rim",true)
+		collar.hide()
+		_party_pole_collars.append(collar)
+		var overlap:=PARTY_POLE_OVERLAP if i>0 else 0.0
+		var support:=CollisionShape3D.new()
+		var cylinder:=CylinderShape3D.new()
+		cylinder.radius=radius
+		cylinder.height=stage+overlap
+		support.shape=cylinder
+		support.position.y=datum+float(i)*stage+(stage-overlap)*.5
+		_party_pedestal_solid.add_child(support)
+	_party_pedestal=_party_pole_sleeves[0]
 	_party_pedestal_solid.collision_layer=0
 	for i in 12:
 		var spot:=SpotLight3D.new()
@@ -496,11 +513,7 @@ func _update_party_ball(enabled:bool,delta:float) -> void:
 	_party_ball.visible=_party_hatch_open>=.999 and _party_ball_high_y>TRACK_Y-.52
 	_party_pedestal_base.visible=_party_hatch_open>0.0
 	_party_pedestal_base_solid.collision_layer=1 if _party_pedestal_base.visible else 0
-	var floor_y:=TRACK_Y-.52
-	var exposed_height:=maxf(0.0,_party_ball_low_y-floor_y)
-	_party_pedestal.visible=exposed_height>.025
-	_party_pedestal.scale.y=maxf(.025,exposed_height)
-	_party_pedestal.position.y=floor_y+exposed_height*.5
+	_update_party_pole(maxf(0.0,_party_ball_low_y-(TRACK_Y-.52)))
 	# Only enable the two matching stationary shapes once fully raised.
 	# During retraction, leave no moving collision crossing the infield.
 	var deployed:=_party_ball_unfold>=1.0
@@ -526,6 +539,25 @@ func _party_tint(hue:float,saturation:float=1.0) -> Color:
 	var first:=floorf(step)
 	var blend:=smoothstep(0.0,1.0,step-first)
 	return Color.from_hsv(first/6.0,saturation,1.0).lerp(Color.from_hsv(fposmod(first+1.0,6.0)/6.0,saturation,1.0),blend)
+
+func _party_pole_stage_length() -> float:
+	return (PARTY_GLOBE_RAISED_Y-PARTY_BALL_RADIUS-(TRACK_Y-.52))/float(PARTY_POLE_STAGES)
+
+func _update_party_pole(height:float) -> void:
+	_party_pole_height=height
+	var datum:=TRACK_Y-.52
+	var stage:=_party_pole_stage_length()
+	for i in _party_pole_sleeves.size():
+		var raise:=clampf(height-float(i)*stage,0.0,stage)
+		var overlap:=PARTY_POLE_OVERLAP if i>0 else 0.0
+		var lower:=datum+float(i)*stage-overlap
+		var sleeve:=_party_pole_sleeves[i]
+		var collar:=_party_pole_collars[i]
+		sleeve.visible=raise>.025
+		sleeve.scale.y=maxf(.025,raise+overlap)
+		sleeve.position.y=lower+sleeve.scale.y*.5
+		collar.visible=sleeve.visible
+		collar.position.y=datum+float(i)*stage+raise-.14
 
 func set_party_view_distance(clip:float) -> void:
 	if is_equal_approx(clip,_party_view_far):

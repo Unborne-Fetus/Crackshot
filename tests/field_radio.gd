@@ -497,11 +497,14 @@ func _run() -> void:
 	check(hub._party_hatch_open>0.0,"party opens the infield hatch before ball deployment")
 	var packed_lift_seen:=false
 	var shell_opening_seen:=false
+	var staged_pole_seen:=false
 	for i in 86:
 		hub.set_underside_rainbow(true,.1)
 		check(hub._party_ball_low_y>=hub.TRACK_Y-.52-5.65-.002,"the packed lift stays above the storage well floor")
 		if party_ball.visible:
 			check(hub._party_hatch_open>=.999 and hub._party_ball_high_y>hub.TRACK_Y-.52,"panels emerge only through the open infield hatch")
+		if hub._party_pole_sleeves[0].visible and not hub._party_pole_sleeves[1].visible:
+			staged_pole_seen=true
 		if party_ball.visible and is_zero_approx(hub._party_ball_unfold):
 			packed_lift_seen=true
 		if hub._party_ball_unfold>0.0 and hub._party_ball_unfold<1.0:
@@ -516,8 +519,16 @@ func _run() -> void:
 	check(float(party_ball.mesh.get_meta(&"packed_radius",100.0))<hub.PARTY_HATCH_RADIUS-.3,"all folded tiles fit within the existing hatch")
 	check(party_ball.material_override is ShaderMaterial and bool(party_ball.material_override.get_shader_parameter(&"folding_tiles")),"the real hub uses the animated plate material")
 	check(hub._party_ball_solid.collision_layer==1 and (hub._party_ball_solid.get_child(0).shape as SphereShape3D).radius==160.0,"the closed 320-meter globe has a matching solid sphere")
-	check(hub._party_pedestal.visible and hub._party_pedestal_solid.collision_layer==1 and hub._party_pedestal.scale.y>104.0,"the raised pedestal extends 104 meters from its well lip")
-	check(is_equal_approx(hub._party_pedestal.position.y+hub._party_pedestal.scale.y*.5,party_ball.position.y-160.0),"pedestal joins ball bottom without a gap")
+	check(hub._party_pedestal.visible and hub._party_pedestal_solid.collision_layer==1 and hub._party_pole_height>104.0,"the raised pedestal extends 104 meters from its well lip")
+	check(hub._party_pole_stage_length()+hub.PARTY_POLE_OVERLAP<=5.65,"one overlapped section fits into the existing storage depth when the sleeves nest")
+	var pole_top:MeshInstance3D=hub._party_pole_sleeves.back()
+	check(is_equal_approx(pole_top.position.y+pole_top.scale.y*.5,party_ball.position.y-160.0),"the top sleeve connects to the globe without a gap")
+	check(staged_pole_seen and hub._party_pole_sleeves.size()==20 and hub._party_pedestal_solid.get_child_count()==20,"twenty telescopic sleeves extend in stages, with matching settled collision")
+	for i in range(1,hub._party_pole_sleeves.size()):
+		var lower:MeshInstance3D=hub._party_pole_sleeves[i-1]
+		var upper:MeshInstance3D=hub._party_pole_sleeves[i]
+		check(upper.visible and (lower.mesh as CylinderMesh).top_radius>(upper.mesh as CylinderMesh).top_radius,"upper sleeves nest inside the lower sleeves")
+		check(upper.position.y-upper.scale.y*.5<lower.position.y+lower.scale.y*.5,"neighboring sleeves overlap without a gap")
 	check((party_ball.material_override as ShaderMaterial).shader.code.contains("float land=continent"),"Earth-inspired geographic tile pattern")
 	check(hub._party_hatch_open==1.0 and hub._party_hatch_panels.size()==2,"two hatch leaves fully open")
 	for i in 2:

@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 458 (v0.458.0)
+
+- Lift the 320-meter Earth globe on a twenty-stage telescopic pole. The sleeves extend sequentially, overlap at their collars, and retract before the infield hatch closes.
+
 ## Field Test 457 (v0.457.0)
 
 - Connect the port arrival pillar and diagonal window with a framed upper transom while preserving the walk-through below. Add matching collision and clearance regressions.
