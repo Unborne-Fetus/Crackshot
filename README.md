@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 339 (v0.339.0)
+
+- Partial hub-detail follow-up: assign six distinct atlas-backed finishes to the shared museum hall deck, roof, hull panels, lintels, metal trim and sign faces; preserve transparent glass, emissive lenses, and all original collision.
+- Fit nine overhead light housings and four low guide-lane bezels behind the existing lenses. Extend the native museum walkthrough checks with six material bindings, fixture counts, shared material identity and preserved glass/emission behavior. Visual quality remains to be assessed in the running game.
+
 ## Field Test 338 (v0.338.0)
 
 - Continue the worldwide physical-sign fitting report: mount both exterior Meridian Museum titles on fitted, framed plates, face them outward, and retain existing lintel geometry and doorway collision. Extend the native museum walkthrough regression with plaque placement, facing and measured text bounds for both entrances.

@@ -1,5 +1,7 @@
 extends Node3D
 const SignFit := preload("res://scripts/physical_sign_fit.gd")
+const SURFACES := preload("res://scripts/surface_catalog.gd")
+const FIELD_FINISH := preload("res://shaders/field_surfaces.gdshader")
 const SIGN_PLATE_SIZE := Vector3(5.60,1.12,.10)
 const SIGN_FACE_SIZE := Vector3(5.38,.90,.06)
 const SIGN_SAFE_AREA := Vector2(5.08,.68)
@@ -12,9 +14,12 @@ const MATERIAL_ENTRANCE := Vector3(107,9,-56)
 const MODEL_ENTRANCE := Vector3(135,9,-56)
 
 var _solid: StaticBody3D
-var _hull: StandardMaterial3D
-var _deck: StandardMaterial3D
-var _rim: StandardMaterial3D
+var _hull: ShaderMaterial
+var _deck: ShaderMaterial
+var _rim: ShaderMaterial
+var _roof: ShaderMaterial
+var _fascia: ShaderMaterial
+var _sign_face: ShaderMaterial
 var _glass: StandardMaterial3D
 var _lamp: StandardMaterial3D
 
@@ -26,9 +31,13 @@ func build() -> void:
 	_solid.name = "MuseumHallCollision"
 	_solid.collision_mask = 0
 	add_child(_solid)
-	_hull = _paint(Color("#78929e"),.52,.48)
-	_deck = _paint(Color("#364952"),.30,.77)
-	_rim = _paint(Color("#3e5663"),.60,.42)
+	# Distinct, shared atlas finishes; glass and powered strips retain their transparent/emissive materials.
+	_hull = _finish(Color("#78929e"),&"meridian_enamel",0,.22,.62,.56)
+	_deck = _finish(Color("#364952"),&"terrazzo",4,.23,.68,.52)
+	_rim = _finish(Color("#3e5663"),&"milled_steel",0,.08,.54,.85)
+	_roof = _finish(Color("#78929e"),&"galvanized",0,.16,.58,.45)
+	_fascia = _finish(Color("#78929e"),&"meridian_steel",0,.20,.60,.50)
+	_sign_face = _finish(Color("#364952"),&"hammered_nickel",0,.04,.36,.95)
 	_glass = _paint(Color(.30,.63,.72,.36),.12,.19)
 	_glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_glass.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -38,15 +47,15 @@ func build() -> void:
 	_lamp.emission_energy_multiplier = .65
 
 	_box("ContinuousDeck",Vector3(121.5,8.63,-45),Vector3(59,.74,36),_deck)
-	_box("ContinuousRoof",Vector3(121.5,20.89,-45),Vector3(59.72,.76,36.72),_hull)
+	_box("ContinuousRoof",Vector3(121.5,20.89,-45),Vector3(59.72,.76,36.72),_roof)
 	_wall("AftElevation",Vector3(92,9,-63),Vector3(151,9,-63))
 	_wall("OutboardElevation",Vector3(151,9,-63),Vector3(151,9,-27))
 	_wall("FrontWest",Vector3(92,9,-27),Vector3(105.9,9,-27))
 	_wall("FrontEast",Vector3(113.1,9,-27),Vector3(151,9,-27))
 	_wall("WestAft",Vector3(92,9,-63),Vector3(92,9,-41))
 	_wall("WestFront",Vector3(92,9,-35),Vector3(92,9,-27))
-	_box("FrontDoorLintel",Vector3(109.5,17.23,-27),Vector3(7.2,7.00,.72),_hull)
-	_box("WestDoorLintel",Vector3(92,17.23,-38),Vector3(.72,7.00,6),_hull)
+	_box("FrontDoorLintel",Vector3(109.5,17.23,-27),Vector3(7.2,7.00,.72),_fascia)
+	_box("WestDoorLintel",Vector3(92,17.23,-38),Vector3(.72,7.00,6),_fascia)
 
 	# A recessed, guarded overlook instead of an unprotected door into air.
 	_box("OverlookDeck",Vector3(109.5,8.63,-24.8),Vector3(12,.74,4.4),_deck)
@@ -61,10 +70,13 @@ func build() -> void:
 	for z: float in [-54.,-45.,-36.]:
 		_box("RoofRib",Vector3(121.5,20.37,z),Vector3(58.1,.32,.28),_rim,false)
 		for x: float in [105.5,121.5,137.5]:
+			# A shallow, fitted extrusion behind each existing light lens.
+			_box("GalleryLightHousing",Vector3(x,20.245,z),Vector3(8.18,.11,.25),_rim,false)
 			_box("GalleryLightStrip",Vector3(x,20.17,z),Vector3(8,.065,.12),_lamp,false)
 	for marker: Vector3 in [MATERIAL_ENTRANCE,MODEL_ENTRANCE]:
-		_box("ExhibitLaneMarker",marker+Vector3(-1.8,.018,2.8),Vector3(.13,.026,5.5),_lamp,false)
-		_box("ExhibitLaneMarker",marker+Vector3(1.8,.018,2.8),Vector3(.13,.026,5.5),_lamp,false)
+		for side: float in [-1.8,1.8]:
+			_box("ExhibitLaneBezel",marker+Vector3(side,.005,2.8),Vector3(.23,.010,5.62),_rim,false)
+			_box("ExhibitLaneMarker",marker+Vector3(side,.018,2.8),Vector3(.13,.026,5.5),_lamp,false)
 
 func _wall(label_text: String, start: Vector3, finish: Vector3) -> void:
 	var along_x := absf(finish.x-start.x) > .1
@@ -72,7 +84,7 @@ func _wall(label_text: String, start: Vector3, finish: Vector3) -> void:
 	var middle := (start+finish)*.5
 	_box(label_text+"Plinth",middle+Vector3.UP*1.40,_wall_size(along_x,span,2.80,.72),_hull)
 	_box(label_text+"Glass",middle+Vector3.UP*5.20,_wall_size(along_x,span,4.80,.44),_glass)
-	_box(label_text+"Fascia",middle+Vector3.UP*9.64,_wall_size(along_x,span,4.10,.72),_hull)
+	_box(label_text+"Fascia",middle+Vector3.UP*9.64,_wall_size(along_x,span,4.10,.72),_fascia)
 	for y: float in [2.8,7.6]:
 		_box(label_text+"Rail",middle+Vector3.UP*y,_wall_size(along_x,span,.15,.79),_rim,false)
 	var panes := maxi(1,ceili(span/7.5))
@@ -106,7 +118,7 @@ func _sign(part_name: String, center: Vector3, caption: String, yaw: float) -> v
 	var plate_size := SIGN_PLATE_SIZE if absf(outward.z)>.5 else Vector3(SIGN_PLATE_SIZE.z,SIGN_PLATE_SIZE.y,SIGN_PLATE_SIZE.x)
 	var face_size := SIGN_FACE_SIZE if absf(outward.z)>.5 else Vector3(SIGN_FACE_SIZE.z,SIGN_FACE_SIZE.y,SIGN_FACE_SIZE.x)
 	_box(part_name+"Frame",center,plate_size,_rim,false)
-	_box(part_name+"Face",center+outward*.065,face_size,_deck,false)
+	_box(part_name+"Face",center+outward*.065,face_size,_sign_face,false)
 	var label := Label3D.new()
 	label.name = part_name
 	label.text = caption
@@ -119,6 +131,15 @@ func _sign(part_name: String, center: Vector3, caption: String, yaw: float) -> v
 	label.double_sided = false
 	add_child(label)
 	SignFit.fit(label,SIGN_SAFE_AREA)
+
+func _finish(tint: Color, profile: StringName, kind: int, seams: float, amount: float, tiles_per_meter: float) -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = FIELD_FINISH
+	material.set_shader_parameter(&"paint",tint)
+	material.set_shader_parameter(&"finish",kind)
+	material.set_shader_parameter(&"architectural_scale",seams)
+	SURFACES.finish(material,profile,amount,tiles_per_meter)
+	return material
 
 func _paint(tint: Color, metal: float, rough: float) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()

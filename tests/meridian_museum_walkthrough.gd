@@ -4,6 +4,7 @@ const Save := preload("res://scripts/campaign_save.gd")
 const Quarters := preload("res://scripts/meridian_quarters.gd")
 const Museum := preload("res://scripts/meridian_museum.gd")
 const SignFit := preload("res://scripts/physical_sign_fit.gd")
+const SURFACES := preload("res://scripts/surface_catalog.gd")
 const State := "user://qa_meridian_museum_walkthrough.cfg"
 var failures := 0
 
@@ -41,6 +42,24 @@ func _run() -> void:
 	var hall := rooms.get_parent().get_node_or_null("MeridianMuseumHall") as Node3D
 	check(hall!=null,"one starboard hall contains both original museum doors")
 	if hall!=null:
+		var profiles := {"ContinuousDeck": &"terrazzo", "ContinuousRoof": &"galvanized", "AftElevationPlinth": &"meridian_enamel", "AftElevationFascia": &"meridian_steel", "FrontMuseumSignFrame": &"milled_steel", "FrontMuseumSignFace": &"hammered_nickel"}
+		for part: String in profiles:
+			var piece := hall.get_node_or_null(part) as MeshInstance3D
+			var finish := piece.material_override as ShaderMaterial if piece!=null else null
+			check(finish!=null and int(finish.get_shader_parameter(&"surface_material_id"))==SURFACES.id(profiles[part]),"museum surface uses intended atlas profile: "+part)
+		var housing_count := 0
+		var bezel_count := 0
+		for node: Node in hall.get_children():
+			if node is MeshInstance3D and String(node.name).begins_with("GalleryLightHousing"):
+				housing_count+=1
+				check(node.material_override==hall._rim and (node.mesh as BoxMesh).size.is_equal_approx(Vector3(8.18,.11,.25)),"each ceiling lens has a fitted metal housing")
+			if node is MeshInstance3D and String(node.name).begins_with("ExhibitLaneBezel"):
+				bezel_count+=1
+				check(node.material_override==hall._rim and (node.mesh as BoxMesh).size.y<=.0101,"lane trim remains low and uses the shared finish")
+		check(housing_count==9 and bezel_count==4,"all original gallery light and lane fixtures have fitted surrounds")
+		var glass := hall.get_node("AftElevationGlass") as MeshInstance3D
+		var light := hall.get_node("GalleryLightStrip") as MeshInstance3D
+		check((glass.material_override as StandardMaterial3D).transparency==BaseMaterial3D.TRANSPARENCY_ALPHA and (light.material_override as StandardMaterial3D).emission_enabled,"existing glazing and emissive lenses retain their original rendering modes")
 		for title: String in ["FrontMuseumSign","WestMuseumSign"]:
 			var sign := hall.get_node_or_null(title) as Label3D
 			var frame := hall.get_node_or_null(title+"Frame") as MeshInstance3D
