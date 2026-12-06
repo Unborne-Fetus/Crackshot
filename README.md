@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 414 (v0.414.0)
+
+- Give Blondie's Gun a one-handed ready stance and a distinct first-person reload. Keep the existing art and the original reload duration.
+- Carry six rounds in the sidearm. Time Stop freezes simulated world motion while the player can still move, aim, shoot and reload normally. Switching weapons preserves the shared Super clock and changes which effect is active.
+
 ## Field Test 413 (v0.413.0)
 
 - Replace the eight underside grates with tapered, open engine nozzles and recessed circular luminous cores. Retain their radio-driven rainbow colors and keep the effect free of extra dynamic lights.

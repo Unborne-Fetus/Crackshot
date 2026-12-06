@@ -59,7 +59,14 @@ func _run() -> void:
 		var feed: Node3D = rig["feed"]
 		var hand: Node3D = rig["offhand"]
 		var action: Node3D = rig["action"]
-		sample(arsenal,length*.31)
+		if slot==2:
+			sample(arsenal,length*.02)
+			expect(not hand.visible and hand.position.y<Vector3(rig["hand_rest"]).y-.3,
+				"sidearm reload begins below the frame, without a spare idle hand")
+		sample(arsenal,length*(.29 if slot==2 else .31))
+		if slot==2:
+			expect(hand.visible and model.rotation.z<-.32 and model.position.y>.03,
+				"sidearm presents its distinct reload pose while the left glove is in view")
 		expect(feed.visible and not feed.position.is_equal_approx(Vector3(rig["feed_home"])) and model.rotation.z<-.15,"weapon presents loading interface with old feed or loose shell visible")
 		expect(arsenal.magazines[slot]==capacity-2,"pose never refills rounds early")
 		if slot==0:
@@ -81,7 +88,13 @@ func _run() -> void:
 			expect(action.rotation.x<-.75,"rifle handle separately unlocks before sliding")
 		if slot==2:
 			expect(action.position.is_equal_approx(Vector3(rig.action_home)),"Colt hammer turns on its fixed pin")
+			sample(arsenal,length*.164)
+			expect(not hand.visible and hand.position.y<Vector3(rig["hand_rest"]).y-.26,
+				"the left glove peels away below frame before returning to ready")
 		sample(arsenal,length*.20)
+		if slot==2:
+			expect(not hand.visible and model.transform.is_equal_approx(Transform3D.IDENTITY),
+				"completed sidearm reload restores the exact one-hand ready pose")
 		expect(arsenal.magazines[slot]==capacity and action.position.is_equal_approx(Vector3(rig["action_home"])),"ammo refills only when the existing timer completes, pose restores")
 		arsenal.magazines[slot] = capacity-1
 		expect(arsenal.reload_weapon(),"repeat reload for cancel")

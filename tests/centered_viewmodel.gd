@@ -36,7 +36,7 @@ func _run() -> void:
 		check(absf(pixel.x-.5)<.012 and pixel.y>.55 and pixel.y<.72,
 			"equipped slot %d retains lower frame coverage and centers the hip bore (%s)" %[slot,pixel])
 		var rig: Dictionary = gun._viewmodel_rigs[slot]
-		check(rig.firing.visible and rig.offhand.visible,"slot %d keeps both hands attached"%slot)
+		check(rig.firing.visible and rig.offhand.visible==(slot!=2),"slot %d shows only its authored ready hands"%slot)
 		var skin: Node3D = actor.first_person_rig()
 		check(skin._marshal_arms.size()==4, "four Marshal contact plates are available")
 		gun.aiming = true
@@ -48,13 +48,12 @@ func _run() -> void:
 	_settle(gun)
 	gun.super_remaining=10.0
 	_settle(gun,72)
-	var right := actor.camera.unproject_position(gun._barrel_end.global_position).x/frame.x
-	var left := actor.camera.unproject_position(gun._second_barrel_end.global_position).x/frame.x
-	check(left<.42 and right>.58 and absf((left+right)*.5-.5)<.020,
-		"dual stance centers the pair rather than just one bore (%.3f, %.3f)" %[left,right])
+	var bore := actor.camera.unproject_position(gun._barrel_end.global_position).x/frame.x
+	check(absf(bore-.50)<.012 and not gun._viewmodel_rigs[2].secondary.visible and gun.sidearm_time_stop_active(),
+		"time stop keeps the single held sidearm centered (%.3f)"%bore)
 	check(actor.camera.global_transform==eye,"presentation never repositions the actual gameplay camera")
 	gun.free()
 	actor.free()
 	if failures==0:
-		print("CRACKSHOT CENTERED VIEWMODEL PASS: four hip models and dual pair centered; aim and game camera unchanged")
+		print("CRACKSHOT CENTERED VIEWMODEL PASS: four hip models and time-stop sidearm centered; aim and game camera unchanged")
 	quit(int(failures>0))

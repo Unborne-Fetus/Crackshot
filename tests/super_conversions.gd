@@ -44,14 +44,16 @@ func _run() -> void:
 	arsenal.super_charge = 100  # Isolated weapon transformation fixture.
 	check(arsenal.activate_super(),"one earned six-second window starts on the pistol")
 	arsenal._process(Arsenal.SUPER_DEPLOY_TIME+0.05)
-	check(arsenal._barrel_end.global_position.distance_to(arsenal._second_barrel_end.global_position)>.15,
-		"two fitted muzzle markers are distinct when loaded")
+	check(arsenal.sidearm_time_stop_active() and int(arsenal.get_status().capacity)==6,
+		"charged sidearm engages the time stop without changing its six-round capacity")
+	var ammo: int = arsenal.magazines[2]
 	for turn in 3:
 		var prior := witness.damage
 		check(arsenal.fire_weapon() and is_equal_approx(witness.damage-prior,31.0),
-			"each manual alternating pistol trigger sends exactly one 31-damage round")
-		check(arsenal._shot_visuals.back().side==turn%2,"alternating fire resolves from right / left / right barrels")
-		arsenal.tick_timers(Arsenal.DUAL_PISTOL_INTERVAL+0.001)
+			"each manual sidearm trigger sends one ordinary shot")
+		check(arsenal._shot_visuals.back().side==0 and arsenal.magazines[2]==ammo-turn-1,
+			"time stop remains one-handed and spends one ordinary round")
+		arsenal.tick_timers(float(Arsenal.WEAPONS[2].interval)+.001)
 
 	arsenal.select_weapon(1)
 	arsenal.tick_timers(0.14)
@@ -102,5 +104,5 @@ func _run() -> void:
 		"normal automatic resumes heating after expiry")
 
 	if failures==0:
-		print("CRACKSHOT SUPER CONVERSIONS PASS: alternating muzzles, uninterrupted coolant, shared timer, separate 12-round sniper mag with exact damage and cadence")
+		print("CRACKSHOT SUPER CONVERSIONS PASS: manual time-stop sidearm, uninterrupted coolant, shared timer, separate 12-round sniper mag with exact damage and cadence")
 	quit(0 if failures==0 else 1)

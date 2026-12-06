@@ -138,8 +138,8 @@ func _run() -> void:
 	expect(guns.fire_weapon(), "pistol still fires")
 	expect(is_equal_approx(mid.damage - prior, 31.0) and mid.reactions.is_empty(), "pistol preserves close aimed damage and adds no hidden suppression")
 	var spec: Dictionary = Arsenal.WEAPONS[2]
-	expect(spec["capacity"] == 16 and spec["reload"] == 0.63 and spec["interval"] == 0.25 and spec["damage"] == 31.0 and spec["range"] == 96.0 and spec["spread"] == 0.012, "pistol core weapon values exact")
-	expect(Arsenal.DEADLOCK_DAMAGE == 180.0 and Arsenal.LOCK_RANGE == 23.0 and Arsenal.DEADLOCK_INTERVAL == 0.22 and Arsenal.SUPER_DURATION == 6.0 and Arsenal.RECOIL_PITCH[2] == 0.023 and Arsenal.RECOIL_YAW[2] == 0.005 and Arsenal.FALL_OFF_START[2] == 12.0 and Arsenal.FALL_OFF_FLOOR[2] == 0.44, "Deadlock and pistol behavior constants exact")
+	expect(spec["capacity"] == 6 and spec["reload"] == 0.63 and spec["interval"] == 0.25 and spec["damage"] == 31.0 and spec["range"] == 96.0 and spec["spread"] == 0.012, "pistol core weapon values exact")
+	expect(Arsenal.SUPER_DURATION == 6.0 and Arsenal.RECOIL_PITCH[2] == 0.023 and Arsenal.RECOIL_YAW[2] == 0.005 and Arsenal.FALL_OFF_START[2] == 12.0 and Arsenal.FALL_OFF_FLOOR[2] == 0.44, "time window and pistol behavior constants exact")
 	mid.queue_free()
 	var broad := _target(Vector3(0, 1.2, -4.0), 2.0)
 	await _settle()
@@ -148,7 +148,7 @@ func _run() -> void:
 	actor.is_sprinting = true
 	guns.refresh_pistol_lock()
 	expect(guns.get_status()["sprint_pistol_spread"] and guns.get_lock_points().is_empty(), "sprint bloom is signaled and locks disappear")
-	expect(guns.fire_weapon() and is_equal_approx(broad.damage, 31.0), "sprinting during Deadlock still fires the pistol at its ordinary damage")
+	expect(guns.fire_weapon() and is_equal_approx(broad.damage, 31.0), "sprinting during time stop still fires the pistol at its ordinary damage")
 	actor.is_sprinting = false
 	broad.queue_free()
 	guns.super_remaining = 0.0
@@ -383,7 +383,7 @@ func _run() -> void:
 
 	await _exercise_live_muzzle()
 	if failures == 0:
-		print("CRACKSHOT WEAPON ROLES PASS: shotgun lethal contact, shove and 50%-boosted super pellet damage and tighter spread, rapid automatic windup interruption, clean Heavy headshot and rifle penetration, pistol and Deadlock tradeoffs")
+		print("CRACKSHOT WEAPON ROLES PASS: shotgun lethal contact, shove and 50%-boosted super pellet damage and tighter spread, rapid automatic windup interruption, clean Heavy headshot and rifle penetration, ordinary pistol and time-stop shooting")
 	quit(0 if failures == 0 else 1)
 
 

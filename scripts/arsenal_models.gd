@@ -85,11 +85,11 @@ func build(index: int, weapon_name: String, accent: Color, cosmetic_finish: bool
 	right_hand.get_node("PaddedGlove").hide()
 	var left_hand := _pivot(gun, rig["hand_rest"], "SupportGlove")
 	if index == 2:
-		# Open support palm tucks under the firing hand, with thumb along the
-		# opposite side. The same glove releases into the magazine reload.
+		# The left glove is staged only for reload or the paired visual.
+		# The normal gameplay pose keeps a single hand on the prop.
 		left_hand.position = support_anchor
 		rig["hand_rest"] = left_hand.position
-		rig["foregrip"] = true
+		rig["foregrip"] = false
 		_tailored_hand(left_hand,true,"pistol_cup")
 		var dual_skin := _pivot(left_hand,Vector3.ZERO,"OffhandGripProfile")
 		_tailored_hand(dual_skin,true,"trigger")
@@ -160,6 +160,8 @@ func apply_pose(rig: Dictionary, progress: float, reloading: bool, shot_pose: fl
 	Handling.settle_rig(rig,t,equip_progress,shot_pose,reloading,shell_count)
 	if rig.get("colt_navy",false):
 		ColtNavy.pose(rig,t,reloading,shot_pose)
+		if reloading:
+			Handling.stage_sidearm_offhand(hand,t)
 		return
 	if not reloading:
 		moving.position.z += pow(clampf(shot_pose,0.0,1.0),1.7)*float(rig["recoil_move"])
@@ -194,6 +196,10 @@ func apply_form(rig: Dictionary,amount: float,shot_pose: float,shot_side: int=0,
 	if int(rig.role)==2:
 		var offhand_skin: Node3D = rig.offhand_skin
 		offhand_skin.visible = rig.secondary.visible
+		if offhand_skin.visible:
+			rig.offhand.show()
+		elif not bool(rig.get("reload_pose",false)):
+			rig.offhand.hide()
 		rig.offhand.get_node("PaddedGlove").visible = not offhand_skin.visible
 	if rewarded and int(rig.role)==0:
 		# The reward tube is its own fitted bore. Don't let a restored

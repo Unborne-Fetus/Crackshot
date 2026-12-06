@@ -53,11 +53,15 @@ func _run() -> void:
 		if role!=2:
 			check(rig.fitted_support.visible and not rig.offhand.get_node("PaddedGlove").visible,
 				"support fingers wrap actual fore-end in ready state")
-		expect_sleeve(gun,0,rig.offhand)
+		if role==2:
+			check(not gun._continuous_sleeves[0].is_visible_in_tree(),"one-hand ready hides the unused sleeve")
+		else:
+			expect_sleeve(gun,0,rig.offhand)
 		expect_sleeve(gun,1,rig.firing)
 		check(gun.inspect_weapon(),"each role enters actual inspect")
 		gun._process(Inspect.duration(role,false)*.44)
-		expect_sleeve(gun,0,rig.offhand)
+		if role!=2:
+			expect_sleeve(gun,0,rig.offhand)
 		expect_sleeve(gun,1,rig.firing)
 		gun._cancel_inspect()
 		gun.magazines[role]-=1
@@ -65,6 +69,8 @@ func _run() -> void:
 			check(gun.reload_weapon(),"reload enters real animated release")
 			gun.tick_timers(.18)
 			gun._process(.18)
+			if role==2:
+				expect_sleeve(gun,0,rig.offhand)
 			if role!=2:
 				check(not rig.fitted_support.visible and rig.offhand.get_node("PaddedGlove").visible,
 					"support fingers leave the installed grip during reload")

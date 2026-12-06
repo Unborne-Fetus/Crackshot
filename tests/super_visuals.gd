@@ -52,23 +52,20 @@ func _run() -> void:
 	gun.select_weapon(2)
 	advance(gun,Arsenal.SUPER_DEPLOY_TIME+.025)
 	var pistol: Dictionary = gun._viewmodel_rigs[2]
-	check(pistol.secondary.visible and gun._second_barrel_end.position.x<gun._barrel_end.position.x-.49,"pistol renders separate offhand barrel marker during same window")
+	check(gun.sidearm_time_stop_active() and not pistol.secondary.visible,
+		"sidearm time stop keeps the ordinary one-sidearm silhouette")
 	var ammo: int = gun.magazines[2]
-	check(gun.fire_weapon(),"first powered shot dispatches")
+	check(gun.fire_weapon(),"manual shot still dispatches during time stop")
 	gun._process(.010)
-	check(gun._pistol_shot_side==0 and pistol.action.rotation.x<-.2
-		and pistol.second_slide.rotation.is_zero_approx(),"first shot cycles only the main hammer")
-	advance(gun,.35)
-	check(gun.fire_weapon(),"second powered shot dispatches")
-	gun._process(.010)
-	check(gun._pistol_shot_side==1 and pistol.second_slide.rotation.x<-.2
-		and pistol.action.rotation.is_zero_approx(),"second shot cycles only the left hammer")
-	check(gun.magazines[2]==ammo,"temporary cinematic forms do not consume a separate ammo pool")
+	check(gun._pistol_shot_side==0 and not pistol.secondary.visible and gun.magazines[2]==ammo-1,
+		"time stop uses the visible sidearm and spends an ordinary round")
 	advance(gun,gun.super_remaining+Arsenal.SUPER_REVERT_TIME+.06)
-	check(not pistol.secondary.visible and pistol.offhand.position.is_equal_approx(Vector3(pistol.hand_rest)),"expiry reholsters the left sidearm and reconnects the support glove")
+	check(not gun.sidearm_time_stop_active() and not pistol.secondary.visible,
+		"expiry clears time stop without a duplicate model or stale effect")
+
 	gun.select_weapon(0)
 	advance(gun,Arsenal.SUPER_DEPLOY_TIME+.025)
 	check(not scatter.short_bore.visible and scatter.extension.visible and not scatter.cutter.visible and not scatter.carbon_collar.visible,"after expiry swapping back restores ordinary front without a stale sawing prop")
 	if failures==0:
-		print("CRACKSHOT SUPER VISUAL PASS: real temporary window and all four props; dual-hammer dispatch and exact reversion")
+		print("CRACKSHOT SUPER VISUAL PASS: real temporary window and three cosmetic forms, single-sidearm time stop, and exact reversion")
 	quit(1 if failures else 0)

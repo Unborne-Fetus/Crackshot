@@ -174,11 +174,11 @@ func _capture_held(arena:Node3D,view:Camera3D,weapon:Node3D)->void:
 	for i in 40:
 		weapon._process(1.0/60.0)
 	weapon.super_charge = 100
-	_verify(weapon.activate_super(),"Colt deploys the existing dual wield")
+	_verify(weapon.activate_super(),"Colt activates the time-stop super")
 	for i in 100:
 		weapon._process(1.0/60.0)
-	_verify(navy.secondary.visible and navy.secondary.has_node("ColtNavyExterior"),"both held revolvers use the replacement")
-	await _shot("10-dual-colt-navy")
+	_verify(weapon.sidearm_time_stop_active() and not navy.secondary.visible and navy.chassis.has_node("ColtNavyExterior"),"time stop preserves the supplied art and a single held sidearm")
+	await _shot("10-time-stop-colt-navy")
 
 func _capture_workshop(game:Node,person:CharacterBody3D,view:Camera3D)->void:
 	game.playing=false

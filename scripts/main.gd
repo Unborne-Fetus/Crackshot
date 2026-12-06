@@ -297,6 +297,9 @@ var grenade_icon: Control
 var grenade_charge: float = 1.0
 var grenade_live_hint := false
 var timer_bar: ProgressBar
+const SidearmTimeStop = preload("res://scripts/sidearm_time_stop.gd")
+var _sidearm_time_stop := SidearmTimeStop.new()
+
 var title_label: Label
 var subhead: Label
 var play_button: Button
@@ -1536,6 +1539,7 @@ func _tick_combat_activity(delta: float) -> void:
 func _process(delta: float) -> void:
 	if not is_instance_valid(arsenal):
 		return
+	_sync_sidearm_time_stop()
 	_tick_frontier_dialogue(delta)
 	if is_instance_valid(frontier_score):
 		var mood := FrontierScore.Mood.ROAM
@@ -1550,13 +1554,13 @@ func _process(delta: float) -> void:
 		_utility_radio.set_suspended(not playing or not capture_confirmed or dead or atlas.travel_loading or _bunk_modal_active() or (_playtest_marker_editor and _playtest_marker_editor.visible))
 	if is_instance_valid(_utility_radio) and is_instance_valid(arena.open_world) and is_instance_valid(arena.open_world.base):
 		var hub: Node3D = arena.open_world.base._new_hub
-		if is_instance_valid(hub):
+		if is_instance_valid(hub) and not _sidearm_time_stop.active:
 			hub.set_underside_rainbow(_utility_radio.rainbow_requested(),delta)
 	if is_instance_valid(_basin_weather):
 		var editing: bool = is_instance_valid(_playtest_marker_editor) and _playtest_marker_editor.visible
 		var outdoors: bool = playing and capture_confirmed and not dead and not atlas.travel_loading and not is_instance_valid(_surface_workshop) and current_range in [ARENA.RangeId.EXTERIOR,ARENA.RangeId.WORLD,ARENA.RangeId.RACETRACK] and arena._applied_outdoor_mix>.95
 		var rain_song: bool = is_instance_valid(_utility_radio) and _utility_radio.rain_requested()
-		_basin_weather.tick(delta,player.camera.global_position,arena._basin_clock,outdoors,rain_song,editing)
+		_basin_weather.tick(delta,player.camera.global_position,arena._basin_clock,outdoors,rain_song,editing or _sidearm_time_stop.active)
 		var body: Node3D = player.first_person_rig()
 		if playing and capture_confirmed and not editing and not _bunk_modal_active() and is_instance_valid(body):
 			body.update_rain_finish(delta,_basin_weather.intensity if outdoors else 0.0)
@@ -1569,7 +1573,8 @@ func _process(delta: float) -> void:
 		# A reload or forced relocation into the chamber must open the exit.
 		if _bunk_entry_phase<0 and _bunk_rest_elapsed<0.0 and not (is_instance_valid(_bunk_rest_choice) and _bunk_rest_choice.visible) and playing and quarters.pod_contains_feet(player.global_position):
 			quarters.set_pod_open(true)
-		quarters.tick_pod_door(delta)
+		if not _sidearm_time_stop.active:
+			quarters.tick_pod_door(delta)
 		var describing: bool = is_instance_valid(_playtest_marker_editor) and _playtest_marker_editor.visible
 		var mirror_quality: int = int(_graphics[&"mirrors"])
 		quarters.tick_display_mirror(delta,player.camera.global_position,playing and (capture_confirmed or describing) and current_range==ARENA.RangeId.ATRIUM and not is_instance_valid(_surface_workshop) and mirror_quality!=0,describing,mirror_quality,int(_graphics[&"edge_smoothing"])==1,-player.camera.global_basis.z)
@@ -1622,8 +1627,9 @@ func _process(delta: float) -> void:
 		_utility_light.hide()
 		_update_utility_label()
 	_sync_zone()
-	_tick_training_room_exits(delta)
-	_tick_tutorial_return(delta)
+	if not _sidearm_time_stop.active:
+		_tick_training_room_exits(delta)
+		_tick_tutorial_return(delta)
 	var playtest_active := playing and capture_confirmed and not dead and not atlas.visible and not wheel_open and not gear_wheel.visible and not utility_wheel.visible and not _lift_in_transit()
 	var hull_rain := 0.0
 	if is_instance_valid(_basin_weather) and current_range in [ARENA.RangeId.EXTERIOR,ARENA.RangeId.WORLD]:
@@ -1663,7 +1669,8 @@ func _process(delta: float) -> void:
 	if _optics_timer<=0.0:
 		_optics_timer = 0.11
 		var scope_active: bool = (_binoculars_active or (aimed and arsenal.slot==3)) and current_range==ARENA.RangeId.WORLD
-		arena.open_world.warm_optics(player.camera.global_position,-player.camera.global_basis.z,scope_active)
+		if not _sidearm_time_stop.active:
+			arena.open_world.warm_optics(player.camera.global_position,-player.camera.global_basis.z,scope_active)
 	_paint_boss_bar()
 	_tick_combat_activity(delta)
 	if _last_role_slot != arsenal.slot:
@@ -1694,6 +1701,9 @@ func _process(delta: float) -> void:
 		var heat := float(state.get("heat",0.0))
 		magazine.text = "OVERHEAT" if bool(state.get("overheated",false)) else "HEAT %02d%%"%roundi(heat*100.0)
 		magazine.modulate = GOLD if heat>0.72 else PAPER
+	elif bool(state.get("time_stop",false)):
+		magazine.text = "%02d / %02d" % [rounds, capacity]
+		magazine.modulate = GOLD
 	elif transformed:
 		magazine.text = "SUPER"
 		magazine.modulate = GOLD
@@ -1965,7 +1975,18 @@ func _begin_bunk_rest() -> void:
 		_bunk_entry_phase = 0
 		quarters.set_pod_open(true)
 
+func _sync_sidearm_time_stop() -> void:
+	if not is_instance_valid(arsenal):
+		return
+	var describing := is_instance_valid(_playtest_marker_editor) and _playtest_marker_editor.visible
+	var freeze_world: bool = playing and capture_confirmed and not dead and not atlas.travel_loading \
+		and player.active and not player.motorcycle_active and not describing and not _bunk_modal_active() \
+		and not is_instance_valid(_surface_workshop) \
+		and arsenal.sidearm_time_stop_active()
+	_sidearm_time_stop.set_active(freeze_world,[arena,waypoint_towers,wildlife])
+
 func _physics_process(delta: float) -> void:
+	_sync_sidearm_time_stop()
 	if _bunk_entry_phase>=0:
 		_tick_bunk_entry(delta)
 
@@ -3106,6 +3127,7 @@ func _replace_cleared_scene(fresh: PackedScene) -> void:
 	get_tree().change_scene_to_node(next)
 
 func _pause(on_death: bool) -> void:
+	_sidearm_time_stop.set_active(false,[])
 	var workshop_pause := is_instance_valid(_surface_workshop) and not on_death
 	if workshop_pause and playing:
 		if is_instance_valid(_workshop_optics_model):

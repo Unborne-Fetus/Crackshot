@@ -140,82 +140,35 @@ func _run() -> void:
 	await physics_frame
 	await physics_frame
 
-	var second: Dummy = _robot(Vector3(0.1, 0.0, -7.0), 80.0)
-	var screened: Dummy = _robot(Vector3(2.6, 0.0, -9.0), 230.0)
-	var fourth: Dummy = _robot(Vector3(0.0, 5.2, -17.0), 80.0)
-	var off_center: Dummy = _robot(Vector3(-5.0, 0.0, -11.0), 80.0)
-	var far_lock: Dummy = _robot(Vector3(-1.0, 0.0, -26.0), 80.0)
+	var aimed_at: Dummy = _robot(Vector3(0.0, 0.0, -7.0), 150.0)
 	await physics_frame
 	await physics_frame
 	arsenal.select_weapon(2)
 	arsenal.tick_timers(0.16)
-	arsenal.super_charge = 100  # Isolated weapon transformation fixture.
-	_expect(arsenal.activate_super(), "charged pistol super available")
+	arsenal.super_charge = 100
+	_expect(arsenal.activate_super() and arsenal.sidearm_time_stop_active(), "charged sidearm engages time stop")
 	arsenal.refresh_pistol_lock()
-	var locks: Array[Vector3] = arsenal.get_lock_points()
-	_expect(locks.size() == 3 and locks.has(clear.aim_point()) and locks.has(second.aim_point()) and locks.has(screened.aim_point()),
-		"only the three highest-scoring enemies acquire a lock")
-	_expect(not arsenal._valid_lock(fourth).is_empty() and arsenal._valid_lock(off_center).is_empty()
-		and arsenal._valid_lock(far_lock).is_empty(), "fourth is capped, visible flank is outside the cone, and far enemy is out of reach")
-	fourth.queue_free()
-	off_center.queue_free()
-	far_lock.queue_free()
-	await physics_frame
-	await physics_frame
+	_expect(arsenal.get_lock_points().is_empty(), "time stop never acquires automatic targets")
 	var rounds: int = arsenal.magazines[2]
 	var old_basis: Basis = camera.global_basis
 	var kicks_before: int = actor.kicks.size()
-	_expect(arsenal.fire_weapon(), "one trigger starts a sequential multi-target burst")
-	_expect(second.received >= second.limit and not second.visible and clear.received == 0.0 and arsenal.get_status()["deadlock_active"],
-		"Deadlock KOs the scout with its first round without ending the multi-target burst")
-	_expect(camera.global_basis.is_equal_approx(old_basis), "lock direction never steers the camera")
-	var new_cover := _obstacle(StaticBody3D.new(), Vector3(1.3, 1.0, -4.5), Vector3(0.6, 2.0, 0.3))
-	await physics_frame
-	await physics_frame
-	for i: int in range(6):
-		arsenal.tick_timers(Arsenal.DEADLOCK_INTERVAL + 0.001)
-		await physics_frame
-	_expect(clear.received >= clear.limit and not clear.visible and not arsenal.get_status()["deadlock_active"],
-		"one follow-up round KOs the medium sentry and the burst stops")
-	_expect(covered.received == 0.0 and screened.received == 0.0 and outside.received == 0.0 and arsenal.magazines[2] == rounds,
-		"newly occluded target is skipped, other invalid targets are untouched, and normal ammo is preserved")
-	_expect(actor.kicks.size() - kicks_before == 2 and actor.kicks.back().x > 0.0,
-		"actual scout and sentry rounds each kick once; skips never kick")
-	new_cover.queue_free()
-	await physics_frame
-	await physics_frame
-	_expect(arsenal.fire_weapon() and screened.received > 140.0 and screened.received < screened.limit and screened.visible,
-		"newly available heavy needs a fresh trigger and survives its first shot")
-	var heavy_first: float = screened.received
+	_expect(arsenal.fire_weapon() and is_equal_approx(aimed_at.received,31.0), "a manual shot reaches only the point under the reticle")
+	_expect(clear.received==0.0 and covered.received==0.0 and outside.received==0.0 and arsenal.magazines[2]==rounds-1,
+		"time stop never hits off-reticle targets and uses normal ammunition")
+	_expect(camera.global_basis.is_equal_approx(old_basis) and actor.kicks.size()-kicks_before==1,
+		"manual fire kicks once and never steers the camera")
 	var remaining: float = arsenal.super_remaining
 	arsenal.input_suspended = true
-	_expect(not arsenal.fire_weapon() and not arsenal.melee_attack(), "wheel suspension blocks combat")
-	arsenal.tick_timers(0.23)
+	_expect(not arsenal.fire_weapon() and not arsenal.melee_attack(), "wheel suspension still blocks combat")
+	arsenal.tick_timers(.23)
 	arsenal.input_suspended = false
-	arsenal.tick_timers(0.23)
-	_expect(is_equal_approx(screened.received, heavy_first) and not arsenal.get_status()["deadlock_active"], "opening the wheel cancels a burst rather than resuming it")
-	_expect(is_equal_approx(arsenal.super_remaining, remaining - 0.46), "wheel does not stop the special clock")
-	_expect(arsenal.fire_weapon() and not screened.visible, "second round KOs the armored target after reacquiring")
-	var expiry := _robot(Vector3(2.4, 0.0, -21.8), 480.0)
-	await physics_frame
-	await physics_frame
-	arsenal.tick_timers(Arsenal.DEADLOCK_INTERVAL + 0.001)
-	_expect(arsenal.fire_weapon() and expiry.received > 140.0 and expiry.visible, "distant Deadlock remains strong enough for mid foes, but not armored")
-	var before_sprint: float = expiry.received
-	actor.is_sprinting = true
-	arsenal.tick_timers(0.01)
-	arsenal.refresh_pistol_lock()
-	_expect(arsenal.get_lock_points().is_empty() and not arsenal.get_status()["deadlock_active"], "sprinting drops an existing Deadlock burst and suppresses acquisition")
-	actor.is_sprinting = false
-	arsenal.tick_timers(Arsenal.DEADLOCK_INTERVAL)
-	_expect(is_equal_approx(expiry.received, before_sprint) and arsenal.fire_weapon() and arsenal.get_status()["deadlock_active"],
-		"stopping cannot resume a dropped burst but permits a fresh trigger")
-	var before_expiry: float = expiry.received
-	arsenal.tick_timers(arsenal.super_remaining + 0.01)
-	_expect(is_equal_approx(expiry.received, before_expiry) and not arsenal.get_status()["deadlock_active"], "expiry cancels remaining burst shots")
-	expiry.queue_free()
-	screened.queue_free()
-	second.queue_free()
+	arsenal.tick_timers(.23)
+	_expect(is_equal_approx(aimed_at.received,31.0) and is_equal_approx(arsenal.super_remaining,remaining-.46),
+		"no queued shots on wheel close; the super clock continues to run")
+	arsenal.tick_timers(arsenal.super_remaining+.01)
+	_expect(not arsenal.sidearm_time_stop_active() and is_equal_approx(aimed_at.received,31.0),
+		"expiry returns ordinary targeting without delayed shots")
+	aimed_at.queue_free()
 	clear.queue_free()
 	await physics_frame
 	await physics_frame
@@ -274,14 +227,14 @@ func _run() -> void:
 	arsenal.select_weapon(2)
 	arsenal.tick_timers(0.20)
 	arsenal._process(0.30)
-	_expect(arsenal._sprint_blend == 0.0 and arsenal.fire_weapon() and arsenal.magazines[2] == 15 and actor.is_sprinting,
+	_expect(arsenal._sprint_blend == 0.0 and arsenal.fire_weapon() and arsenal.magazines[2] == 5 and actor.is_sprinting,
 		"normal pistol stays ready and can fire without breaking sprint")
 	arsenal.super_charge = 100  # Isolated weapon transformation fixture.
 	_expect(arsenal.activate_super(), "sprint does not hide the charged super")
 	arsenal._process(0.11)
-	_expect(arsenal._super_blend > 0.0 and arsenal._super_blend < 1.0, "activation animates before reaching full form")
+	_expect(arsenal.sidearm_time_stop_active(), "time stop is active without a second held model")
 	arsenal.tick_timers(0.25)
-	_expect(arsenal.fire_weapon() and arsenal.magazines[2] == 15, "pistol super keeps firing while sprinting without normal ammo use")
+	_expect(arsenal.fire_weapon() and arsenal.magazines[2] == 4, "time stop keeps ordinary ammo and firing while sprinting")
 	var time_across_swap: float = arsenal.super_remaining
 	arsenal.select_weapon(0)
 	_expect(is_equal_approx(arsenal.super_remaining, time_across_swap) and arsenal.get_status()["weapon"] == "Breakbeam Shotgun" and arsenal.get_status()["super_name"] == "CLOSE COLLAPSE",
@@ -366,5 +319,5 @@ func _run() -> void:
 		"energy shield blocks real damage while keeping the weapon fireable")
 
 	if failures == 0:
-		print("CRACKSHOT COMBAT PASS: gun slots, melee KO, visible multi-target burst, per-shot recoil, impact preview, sprint fire gating, evolving supers")
+		print("CRACKSHOT COMBAT PASS: gun slots, melee KO, manual time-stop sidearm, per-shot recoil, impact preview, sprint fire gating, evolving supers")
 	quit(0 if failures == 0 else 1)

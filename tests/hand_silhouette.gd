@@ -79,8 +79,8 @@ func _check_pistol_framing() -> void:
 		"hip pistol and attached hands occupy less of the frame than the old hold")
 	check(slim.get_center().distance_to(prior.get_center())<prior.size.y*.10,
 		"smaller hip view retains its vertical position at the new centered placement")
-	check(rig.firing.visible and rig.offhand.visible and rig.chassis.has_node("ColtNavyExterior"),
-		"smaller framing preserves both hands and the Colt Navy")
+	check(rig.firing.visible and not rig.offhand.visible and rig.chassis.has_node("ColtNavyExterior"),
+		"smaller framing preserves the fitted firing hand and one-hand sidearm stance")
 	var baseline := Models.new().build(2,"Full-size display sidearm",Color.CORAL)
 	view.add_child(baseline.model)
 	var artist: RefCounted = armory._model_artist
@@ -162,11 +162,11 @@ func _run() -> void:
 	fingerprints(finisher.node,1,"finisher brace")
 	check(finisher.fingers.size()==4 and finisher.fingers[0]==finisher.node.get_node("PaddedGlove/Finger0"),"curled finisher animations still steer loaded digits")
 	artist.apply_form(pistol,1.0,0.0)
-	check(pistol.offhand_skin.visible and not pistol.offhand.get_node("PaddedGlove").visible,"dual stance swaps palm cup to a real left trigger grip")
+	check(pistol.offhand.visible and pistol.offhand_skin.visible and not pistol.offhand.get_node("PaddedGlove").visible,"paired stance shows the fitted left grip")
 	fingerprints(pistol.offhand_skin,1,"offhand trigger")
 	artist.apply_pose(pistol,0.0,false,0.0)
 	artist.apply_form(pistol,0.0,0.0)
-	check(not pistol.offhand_skin.visible and pistol.offhand.get_node("PaddedGlove").visible,"dual expiry restores the pistol support palm")
+	check(not pistol.offhand.visible and not pistol.offhand_skin.visible,"paired expiry restores the one-hand ready stance")
 	var sleeve := artist.build_suit_link(stage,"Forearm",true,false)
 	var surface := sleeve.get_child(0) as MeshInstance3D
 	var vertices: PackedVector3Array = surface.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]

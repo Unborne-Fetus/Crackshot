@@ -156,6 +156,14 @@ static func shell_feed(rig: Dictionary,t: float,count: int) -> void:
 		hand.position = low.lerp(rest+travel,reach)
 		hand.rotation = HOME + Vector3(.21,.06,-.10)*pump
 
+static func stage_sidearm_offhand(hand: Node3D,t: float) -> void:
+	# Let the glove roll in and out below frame, not snap to the ready grip.
+	# Keep the authored middle contact path and all prop transforms intact.
+	var offscreen := 1.0-smoothstep(.025,.18,t)+smoothstep(.89,.995,t)
+	hand.position += Vector3(-.15,-.37,.086)*offscreen
+	hand.rotation += Vector3(.32,-.23,.27)*offscreen
+	hand.visible = t>.045 and t<.975
+
 static func settle_rig(rig: Dictionary,t: float,equip_progress: float,shot: float,reloading: bool,shell_count: int) -> void:
 	var role: int = rig["role"]
 	var firing: Node3D = rig["firing"]
@@ -170,6 +178,17 @@ static func settle_rig(rig: Dictionary,t: float,equip_progress: float,shot: floa
 		if role==0:
 			var cycle := inverse_lerp(SHELL_START,SHELL_END,t)*float(maxi(1,shell_count))
 			thump = window(fposmod(cycle,1.0),.55,.74,.76,.93) if t>=SHELL_START and t<SHELL_END else 0.0
+		if role==2:
+			# Stylized presentation, settle, then a clean return to one-hand ready.
+			var show_side := window(t,.02,.225,.62,.94)
+			var settle := window(t,.61,.66,.70,.77)
+			var recover := window(t,.79,.89,.92,1.0)
+			var work_roll := -.39*show_side+.10*settle+.045*recover
+			rig["handling_at"] = Vector3(-.048,.046,-.040)*show_side+Vector3(.011,-.018,.020)*settle
+			rig["handling_rot"] = Vector3(.095*show_side-.06*settle,.12*show_side,work_roll)
+			firing.position = right_rest
+			firing.rotation = Vector3(.035*settle,-.05*show_side,-work_roll*.20)
+			return
 		pitch = expose*(-.17 if role==0 else -.09)+thump*.074
 		roll = expose*[-.41,-.33,-.26,-.49][role]+thump*.07
 		rig["handling_at"] = Vector3(-.027,.019,-.027)*expose
