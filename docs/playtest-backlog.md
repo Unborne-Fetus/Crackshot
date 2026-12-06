@@ -608,3 +608,7 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 ### Field Test 284 — gravity-settled specimen placement
 
 - Partial follow-up to `6c7d0df873baea5c104641d7cbba02fc`. Give floor-staged museum specimens a short gravity-driven visual descent to their validated landing point. Check the entire vertical swept volume, reserve the destination immediately, settle without bounce or penetration, cancel motion on pickup and clear it on exit. Preserve deliberate tabletop placement, the eight-loan limit, existing collision and rendering budgets. Add deterministic start, hold, intermediate and exact landing assertions. This is bounded visual settling, not free rigid-body physics; low clearance uses a safe immediate landing. Validation pending.
+
+### Field Test 285 — surface-wear preview input boundary
+
+- Reject non-finite hub surface-wear preview input before it can affect shader age or render-step quantization. Normalize finite out-of-range progress before comparing against the existing preview. Add boundary coverage for NaN, both infinities, negative and excessive progress, hidden wear and restoring the display option; keep actual saved wear unchanged. Source audit identified missing finite-value guard; no claim that this reproduces the archived tile artifact. Runtime regression pending.

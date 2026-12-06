@@ -48,9 +48,12 @@ func hub_checkpoint() -> int:
 
 func preview_hub_polish(progress: float) -> void:
 	# Preview is render-only; interrupted contact keeps the previous wear.
-	if is_equal_approx(_hub_polish_preview,progress):
+	if not is_finite(progress):
 		return
-	_hub_polish_preview = clampf(progress,0.0,1.0)
+	var preview := clampf(progress,0.0,1.0)
+	if is_equal_approx(_hub_polish_preview,preview):
+		return
+	_hub_polish_preview = preview
 	_sync()
 
 func hub_visual_factor() -> float:

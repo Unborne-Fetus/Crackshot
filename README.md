@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 285 (v0.285.0)
+
+- Reject non-finite hub surface-wear preview input before it can affect shader age or render-step quantization. Normalize finite out-of-range progress before comparing against the existing preview. Add boundary coverage for NaN, both infinities, negative and excessive progress, hidden wear and restoring the display option; keep actual saved wear unchanged.
+
 ## Field Test 284 (v0.284.0)
 
 - Give floor-staged museum specimens a short gravity-driven visual descent to their validated landing point. Check the entire vertical swept volume, reserve the destination immediately, settle without bounce or penetration, cancel motion on pickup and clear it on exit. Preserve deliberate tabletop placement, the eight-loan limit, existing collision and rendering budgets. Add deterministic start, hold, intermediate and exact landing assertions.
