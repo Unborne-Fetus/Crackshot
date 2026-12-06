@@ -98,7 +98,7 @@ const Viewmodels = preload("res://scripts/arsenal_models.gd")
 const WEAPONS := [
 	{"name": "Breakbeam Shotgun", "super": "CLOSE COLLAPSE", "detail": "Semi-automatic. Super: +50% pellet damage with a much tighter spread.", "capacity": SHOTGUN_CAPACITY, "reload": 0.88, "interval": SHOTGUN_SEMI_INTERVAL, "damage": 35.0, "range": 46.5, "spread": 0.087, "pellets": 10, "auto": false, "accent": Color("#ffb36d")},
 	{"name": "Gridline Automatic", "super": "COLD CIRCUIT", "detail": "Burst fire to manage heat. Coolant prevents overheating until the conversion ends.", "capacity": 40, "reload": 0.92, "interval": 0.064, "damage": 23.0, "range": 186.0, "spread": 0.018, "pellets": 1, "auto": true, "accent": Color("#64e9d0")},
-	{"name": "Pivot Pistol", "super": "DEADLOCK", "detail": "Sprint-ready sidearm. Deadlock readies a second pistol and alternates shots.", "capacity": 16, "reload": 0.63, "interval": 0.25, "damage": 31.0, "range": 96.0, "spread": 0.012, "pellets": 1, "auto": false, "accent": Color("#c09cff")},
+	{"name": "Blondie's Gun", "super": "DEADLOCK", "detail": "Sprint-ready sidearm. Deadlock readies a second pistol and alternates shots.", "capacity": 16, "reload": 0.63, "interval": 0.25, "damage": 31.0, "range": 96.0, "spread": 0.012, "pellets": 1, "auto": false, "accent": Color("#c09cff")},
 	{"name": "Farline Rifle", "super": "THROUGH LINE", "detail": "Head hits refill the magazine. Super: 12 rounds, twice the rate, 50% more damage.", "capacity": 6, "reload": 1.04, "interval": 0.82, "damage": 116.0, "range": RIFLE_RANGE, "spread": 0.0, "pellets": 1, "auto": false, "accent": Color("#8ab8ff")},
 ]
 const WEAPON_ACTIONS := [&"weapon_1", &"weapon_2", &"weapon_3", &"weapon_4"]

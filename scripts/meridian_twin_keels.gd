@@ -41,6 +41,9 @@ var _shape_pool: Dictionary[Vector3,BoxShape3D] = {}
 var _cabin_floor_finish: ShaderMaterial
 var _cabin_floor_strip: ShaderMaterial
 var _cabin_side_finish: ShaderMaterial
+var _rainbow_exhausts: Array[StandardMaterial3D] = []
+var _rainbow_active := false
+var _rainbow_phase := 0.0
 const CABIN_FLOOR_DAY_GAIN := .40
 const CABIN_FLOOR_NIGHT_GAIN := .30
 var _lift: AnimatableBody3D
@@ -243,7 +246,10 @@ func _keel(side: float) -> void:
 		_box(n,"ThrusterCore",Vector3(side*KEEL_CENTER,.77,z),Vector3(8.3,.20,6.8),"frame")
 		# A recessed luminous outlet and dark louvers read as an actual
 		# underside drive assembly rather than a featureless hanging box.
-		_box(n,"ThrusterExhaust",Vector3(side*KEEL_CENTER,.60,z),Vector3(7.5,.15,5.9),"thruster_glow")
+		var outlet := _box(n,"ThrusterExhaust",Vector3(side*KEEL_CENTER,.60,z),Vector3(7.5,.15,5.9),"thruster_glow")
+		var individual := (_colors["thruster_glow"] as StandardMaterial3D).duplicate() as StandardMaterial3D
+		outlet.material_override=individual
+		_rainbow_exhausts.append(individual)
 		for vane: int in range(-2,3):
 			_box(n,"ThrusterVane",Vector3(side*KEEL_CENTER,.45,z+float(vane)*1.12),Vector3(7.7,.18,.24),"keel")
 
@@ -1030,6 +1036,23 @@ func contains_world(where:Vector3) -> bool:
 
 func recover_legacy_checkpoint(where:Vector3) -> Vector3:
 	return where
+
+func set_underside_rainbow(enabled: bool,delta: float) -> void:
+	if enabled:
+		_rainbow_active=true
+		# Slow continuous hue motion, not a strobe or additional light source.
+		_rainbow_phase=fposmod(_rainbow_phase+clampf(delta,0.0,.1)*.085,1.0)
+		for i in _rainbow_exhausts.size():
+			var color := Color.from_hsv(fposmod(_rainbow_phase+float(i)/8.0,1.0),.82,1.0)
+			_rainbow_exhausts[i].albedo_color=color
+			_rainbow_exhausts[i].emission=color
+	elif _rainbow_active:
+		_rainbow_active=false
+		_rainbow_phase=0.0
+		var normal: StandardMaterial3D=_colors["thruster_glow"]
+		for outlet in _rainbow_exhausts:
+			outlet.albedo_color=normal.albedo_color
+			outlet.emission=normal.emission
 
 func set_cabin_night(amount:float) -> void:
 	var night:=clampf(amount,0.0,1.0)

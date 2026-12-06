@@ -63,6 +63,10 @@ func kickstart_playing() -> bool:
 	return is_audible() and track_index>=0 and track_index<Catalogue.TRACKS.size() \
 		and Catalogue.TRACKS[track_index][2]=="kickstartmyheart.mp3"
 
+func rainbow_requested() -> bool:
+	return is_audible() and track_index>=0 and track_index<Catalogue.TRACKS.size() \
+		and Catalogue.TRACKS[track_index][0]=="YMCA"
+
 func rain_requested() -> bool:
 	# Both the portable station and the jukebox use this same track state.
 	return is_audible() and track_index>=0 and track_index<Catalogue.TRACKS.size() and Catalogue.TRACKS[track_index][0]=="It's Raining Men"

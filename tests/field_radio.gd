@@ -377,6 +377,29 @@ func _run() -> void:
 	check(kickstart_index>=0 and radio.select_track(kickstart_index),"the bundled Kickstart recording can be queued")
 	await frames(3)
 	check(radio.is_audible() and game.player.motorcycle_radio_boost.call(),"actual player boosts during the selected Kickstart recording")
+	check(game.SLOT_LABELS[2]=="BLONDIE'S GUN" and game.arsenal.WEAPONS[2].name=="Blondie's Gun","sidearm name agrees in HUD, wheel and catalogue")
+	var hub: Node3D=game.arena.open_world.base._new_hub
+	var ymca_index := -1
+	for index in Catalogue.TRACKS.size():
+		if Catalogue.TRACKS[index][0]=="YMCA":
+			ymca_index=index
+			break
+	check(ymca_index>=0 and radio.select_track(ymca_index),"rainbow recording can be selected")
+	await frames(4)
+	check(radio.rainbow_requested() and hub._rainbow_active and hub._rainbow_exhausts.size()==8,"radio activates eight underside outlets")
+	if hub._rainbow_exhausts.size()==8:
+		check(hub._rainbow_exhausts[0].emission!=hub._rainbow_exhausts[4].emission,"different outlets show distinct rainbow colors")
+		var before: Color=hub._rainbow_exhausts[0].emission
+		hub.set_underside_rainbow(true,.1)
+		check(hub._rainbow_exhausts[0].emission!=before,"hues progress continuously")
+	radio.toggle_station()
+	await frames(2)
+	check(not radio.rainbow_requested() and not hub._rainbow_active,"manual radio pause stops rainbow")
+	for mat: StandardMaterial3D in hub._rainbow_exhausts:
+		check(mat.emission==hub._colors["thruster_glow"].emission,"paused radio restores normal exhaust finish")
+	radio.toggle_station()
+	await frames(3)
+	check(radio.rainbow_requested() and hub._rainbow_active,"resuming the recording restores the effect")
 	game._open_jukebox()
 	picker.select(picker.get_item_index(106))
 	picker.item_selected.emit(picker.selected)

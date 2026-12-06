@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 412 (v0.412.0)
+
+- Add the YMCA radio Easter egg: eight underside exhaust outlets display a slowly shifting rainbow while the selected recording is playing, restoring normal teal when paused, skipped or stopped. No additional dynamic lights or flashing.
+- Rename the sidearm to Blondie's Gun in the item catalogue, HUD and selection wheel. Add regression checks for the display name and radio-driven light state.
+
 ## Field Test 411 (v0.411.0)
 
 - Keep terrain below the Meridian arrival road where its apron meets the paved boulevard, so the continuous lane stays visible and rideable in both directions.

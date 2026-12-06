@@ -95,7 +95,7 @@ const PAPER := Color("#ecf5f7")
 const MUTED := Color("#a2bbc4")
 const CAPTURE_GRACE: float = 0.85
 const ARM_DELAY: float = 0.12
-const SLOT_LABELS := ["SHOTGUN", "AUTOMATIC", "PISTOL", "RIFLE"]
+const SLOT_LABELS := ["SHOTGUN", "AUTOMATIC", "BLONDIE'S GUN", "RIFLE"]
 const ROLE_LABELS := ["CLOSE-RANGE IMPACT", "RAPID FIRE + STAGGER", "SPRINT FIRE", "PRECISION HEADSHOTS"]
 const AIM_FOV := [61.0, 53.0, 57.0, 36.0]
 const RIFLE_ZOOM := [2,4,6,8,10,11,12,13,14,15,16,17,18,19,20]
@@ -1548,6 +1548,10 @@ func _process(delta: float) -> void:
 
 	if is_instance_valid(_utility_radio):
 		_utility_radio.set_suspended(not playing or not capture_confirmed or dead or atlas.travel_loading or _bunk_modal_active() or (_playtest_marker_editor and _playtest_marker_editor.visible))
+	if is_instance_valid(_utility_radio) and is_instance_valid(arena.open_world) and is_instance_valid(arena.open_world.base):
+		var hub: Node3D = arena.open_world.base._new_hub
+		if is_instance_valid(hub):
+			hub.set_underside_rainbow(_utility_radio.rainbow_requested(),delta)
 	if is_instance_valid(_basin_weather):
 		var editing: bool = is_instance_valid(_playtest_marker_editor) and _playtest_marker_editor.visible
 		var outdoors: bool = playing and capture_confirmed and not dead and not atlas.travel_loading and not is_instance_valid(_surface_workshop) and current_range in [ARENA.RangeId.EXTERIOR,ARENA.RangeId.WORLD,ARENA.RangeId.RACETRACK] and arena._applied_outdoor_mix>.95
