@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 288 (v0.288.0)
+
+- Pin the archived rim fixture to the original map layout, verify upward-facing cliff triangle winding and adjacent western cliff seams, and require both existing rim and shoreline regressions before Windows publication. Preserve the release policy and existing world geometry.
+
 ## Field Test 287 (v0.287.0)
 
 - Extend decorative cliff aprons along the western Basin rim, including the marked southern-western void. Preserve the exact terrain seam, correct west-facing triangle winding, existing local offshore water and original playable bounds. Keep submerged apron rows beneath the water surface. Extend rim regression to the marked western cell, adjacent cell and original coast, including exact normals and colors.

@@ -16,6 +16,8 @@ func _run() -> void:
 		if not InputMap.has_action(key):
 			InputMap.add_action(key)
 	var world := World.new()
+	# Historical marked coordinates refer to the original core layout.
+	world.expansion_mode=0
 	root.add_child(world)
 	await _verify_north_apron(world)
 	_verify_outer_apron(world,Vector2i(World.CELLS-1,34),"EastCliffApron",Vector3.RIGHT)
@@ -24,6 +26,7 @@ func _run() -> void:
 	var marked := world._cell(world._map(Vector3(-5088.35,.3,-6158.59)))
 	_verify_outer_apron(world,marked,"WestCliffApron",Vector3.LEFT)
 	_verify_outer_apron(world,marked+Vector2i(0,1),"WestCliffApron",Vector3.LEFT)
+	_verify_west_join(world,marked)
 	_verify_outer_apron(world,world._cell(Vector2(-World.HALF+.1,505.0)),"WestCliffApron",Vector3.LEFT)
 	var edge := World.NORTH-World.SIDE_METERS
 	var at := Vector3(-1384.06,0,edge+1.15)
@@ -115,3 +118,27 @@ func _verify_outer_apron(world: World,key: Vector2i,label: String,outward: Vecto
 		welded=welded and (vertices[stride*5+i]-vertices[i]).dot(outward)>1000.0
 	expect(welded and apron.get_child_count()==0 and arrays[Mesh.ARRAY_INDEX].size()==World.SUBDIVISIONS*5*6,
 		label+" shares the exact rim and extends visual terrain only")
+
+	# Godot's visible front faces use clockwise winding. Reject a strip
+	# which has the right vertices but disappears when viewed from above.
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var front_faces := true
+	for i in range(0,indices.size(),3):
+		var a := vertices[indices[i]]
+		var b := vertices[indices[i+1]]
+		var c := vertices[indices[i+2]]
+		front_faces=front_faces and (b-a).cross(c-a).y<0.0
+	expect(front_faces,label+" has visible upward-facing triangles")
+
+func _verify_west_join(world: World,key: Vector2i) -> void:
+	var a := world.chunks[key].get_node_or_null("WestCliffApron") as MeshInstance3D
+	var b := world.chunks[key+Vector2i.DOWN].get_node_or_null("WestCliffApron") as MeshInstance3D
+	if not is_instance_valid(a) or not is_instance_valid(b):
+		expect(false,"both marked western tiles have scenery")
+		return
+	var av: PackedVector3Array = a.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var bv: PackedVector3Array = b.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var stride := World.SUBDIVISIONS+1
+	for row in 6:
+		expect(a.to_global(av[row*stride+stride-1]).distance_to(b.to_global(bv[row*stride]))<.003,
+			"western apron row %d joins its adjacent tile" % row)

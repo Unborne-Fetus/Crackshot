@@ -616,3 +616,7 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 ### Field Test 287 — western rim scenery
 
 - Addresses `5ff87a583c26f12cc6f691cfcf83c1ca` and western portion of `621e982cc72b44aaff54718c4540a612`. Extend decorative cliff aprons along the western Basin rim, including the marked southern-western void. Preserve the exact terrain seam, correct west-facing triangle winding, existing local offshore water and original playable bounds. Keep submerged apron rows beneath the water surface. Extend rim regression to the marked western cell, adjacent cell and original coast, including exact normals and colors. Actual render and runtime validation pending.
+
+### Field Test 288 — western scenery release checks
+
+- Pin the archived rim fixture to the original map layout, verify upward-facing cliff triangle winding and adjacent western cliff seams, and require both existing rim and shoreline regressions before Windows publication. Preserve the release policy and existing world geometry. Actual expanded-map boundary and visual appearance remain to be validated. CI pending.
