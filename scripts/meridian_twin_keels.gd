@@ -312,8 +312,24 @@ func _arrival() -> void:
 		var glazing_length:=glazing_axis.length()*26.5/37.0
 		_box(n,"HubGlazedWing",Vector3(midpoint_at_glass.x,14.50,midpoint_at_glass.z),Vector3(.24,6.70,glazing_length),"glass",true,glazing_basis)
 		_box(n,"HubLowerGlazingSill",Vector3(midpoint_at_glass.x,11.37,midpoint_at_glass.z),Vector3(.48,.73,glazing_length),"rim",true,glazing_basis)
+		# Small viewing seats in the unused side bays, aligned to the
+		# glazing rather than protruding into the central arrival lane.
+		var inward := glazing_basis.x*(-edge)
+		var bench_center := Vector3(midpoint_at_glass.x,DECK_Y,midpoint_at_glass.z)+inward*2.45
+		_arrival_bench(n,bench_center,glazing_basis,inward,"Port" if edge<0.0 else "Starboard")
 	_glow(n,Vector3(91,15.8,84.0),13.,1.15)
 	_box(n,"RecessedPortalLight",Vector3(91,16.66,89),Vector3(10.4,.1,.20),"light")
+
+func _arrival_bench(parent: Node3D,center: Vector3,orientation: Basis,inward: Vector3,side: String) -> void:
+	var fixture := Node3D.new()
+	fixture.name = side+"ViewingBench"
+	parent.add_child(fixture)
+	_box(fixture,"Seat",center+Vector3.UP*.57,Vector3(.82,.18,3.40),"wood",true,orientation)
+	_box(fixture,"Back",center-inward*.34+Vector3.UP*.91,Vector3(.14,.57,3.40),"panel",true,orientation)
+	for offset: float in [-1.25,1.25]:
+		_box(fixture,"Leg",center+orientation.z*offset+Vector3.UP*.24,Vector3(.62,.48,.22),"frame",true,orientation)
+		_box(fixture,"Foot",center+orientation.z*offset+Vector3.UP*.055,Vector3(.78,.11,.34),"rim",false,orientation)
+	_box(fixture,"BackTrim",center-inward*.34+Vector3.UP*1.215,Vector3(.16,.05,3.38),"warm",false,orientation)
 
 func _bridge() -> void:
 	var n:=_parent("SkybridgeBelowTrack")

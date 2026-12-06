@@ -83,6 +83,29 @@ func _run() -> void:
 		plan_offset.y=0.0
 		check(absf(plan_offset.dot(pane.basis.x))<.001 and pane.basis.z.dot(shoulder.basis.y)>.999,"the pane is centered and parallel to the upper trim")
 		check(Vector2(pane.position.x,pane.position.z).is_equal_approx(Vector2(sill.position.x,sill.position.z)) and pane.basis.is_equal_approx(sill.basis),"window and sill align with the same slanted rail")
+	for title: String in ["PortViewingBench","StarboardViewingBench"]:
+		var bench := arrival.get_node_or_null(title) as Node3D
+		check(bench!=null,"both glazing bays include a fitted viewing seat")
+		if bench==null:
+			continue
+		var pieces := bench.find_children("*","MeshInstance3D",false,false)
+		var bodies := bench.find_children("*","StaticBody3D",false,false)
+		check(pieces.size()==7 and bodies.size()==4,"each seat has seven modeled pieces and four solid structural elements")
+		for piece in pieces:
+			var part := piece as MeshInstance3D
+			var bounds: AABB = part.transform*part.mesh.get_aabb()
+			check(bounds.position.y>=11.0-.002 and bounds.end.y<12.3,"low furniture seats on deck and preserves the window view")
+			check(bounds.end.x<83.0 or bounds.position.x>99.0,"furniture stays outside the central arrival aisle")
+			check(bounds.position.x>66.0 and bounds.end.x<116.0 and bounds.position.z>53.0 and bounds.end.z<78.0,"furniture stays within the covered full-width deck")
+		for body in bodies:
+			var solid := body as StaticBody3D
+			var exact := false
+			for piece in pieces:
+				var part := piece as MeshInstance3D
+				var hit := solid.get_child(0) as CollisionShape3D
+				if part.transform.is_equal_approx(solid.transform) and (hit.shape as BoxShape3D).size.is_equal_approx((part.mesh as BoxMesh).size):
+					exact=true
+			check(exact,"bench collision matches its visible piece")
 	var track := hub.get_node("OpenSkyCircularTrack")
 	var trusses := track.find_children("ExternalRaceTruss*","MeshInstance3D",false,false)
 	check(trusses.size()==4,"all four external track supports remain")
