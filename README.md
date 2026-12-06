@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 363 (v0.363.0)
+
+- Follow up on the archived outdated plant exhibit request: refresh all twelve secondary and tertiary understory previews from the current Basin plant factory even when an older mesh-library slot exists. Cache the twelve immutable preview meshes, retain the original authored bounds and scale, and check topology, pigments and resource identity in the Windows specimen regression. The twelve original canopy/understory proxies already use the live bake path. Visual review remains pending.
+
 ## Field Test 362 (v0.362.0)
 
 - Reconcile two archived display-caption reports with the original removal commit and add a focused native Windows regression requiring the motorcycle berth and display wall to remain free of physical text labels. No changes to the display scene, materials or gameplay. Document the original report evidence and implemented status; visual confirmation remains pending.

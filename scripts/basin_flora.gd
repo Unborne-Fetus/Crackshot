@@ -8,6 +8,8 @@ const GROUND_NAMES := ["Citrine Bladegrass","Prism Sedge","Tide Reeds","Wine Fro
 const ORIGINAL_GROUND_COUNT := 6
 const SECONDARY_GROUND_COUNT := 12
 const DisplayScale := preload("res://scripts/workshop_display_scale.gd")
+const EXTRA_DISPLAY_REVISION := 363
+static var _extra_display_cache: Dictionary[int,ArrayMesh] = {}
 # Weathered alien ecosystems: straw brass, lavender-grey iris, blue
 # brineweed, muted iron-red cloth, oxidized copper, chalk-blue spindle.
 # Keep pigment and exterior light separate so plants are not all neon paint.
@@ -326,6 +328,11 @@ func _tertiary_understory(kind: int, material: Material) -> Mesh:
 	return _finish(mesh,material)
 
 func extra_display_mesh(kind: int) -> ArrayMesh:
+	# Cache only the finite set of secondary/tertiary exhibits. Unlike
+	# the shipped library, these meshes always originate in this factory.
+	var cacheable := kind>=ORIGINAL_GROUND_COUNT and kind<GROUND_NAMES.size()
+	if cacheable and _extra_display_cache.has(kind):
+		return _extra_display_cache[kind]
 	var paint := StandardMaterial3D.new()
 	paint.vertex_color_use_as_albedo=true
 	paint.cull_mode=BaseMaterial3D.CULL_DISABLED
@@ -345,6 +352,9 @@ func extra_display_mesh(kind: int) -> ArrayMesh:
 	result.surface_set_material(0,paint)
 	result.set_meta(&"authored_size",bounds.size)
 	result.set_meta(&"source_visual_size",bounds.size*ratio)
+	result.set_meta(&"source_visual_revision",EXTRA_DISPLAY_REVISION)
+	if cacheable:
+		_extra_display_cache[kind]=result
 	return result
 
 # Supplemental clumps retain three closed leaves and 24 triangles. Each

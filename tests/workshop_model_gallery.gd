@@ -237,6 +237,11 @@ func _run() -> void:
 			assert(item.mesh.get_meta(&"source_visual_revision",0)==197,"original plant proxy uses current authored geometry, not a stale library mesh")
 			assert(item.mesh.surface_get_array_index_len(0)>0 and item.mesh.surface_get_array_index_len(0)<=1500,"plant proxy remains within original triangle budget")
 			assert(room._distant.get_item_mesh(id)==item.mesh and room.PreviewBake.build(room._factory,room,room._factory.catalog[id])==item.mesh,"visible plant, mesh library and bake cache agree")
+		if room._factory.catalog[id].source==&"secondary_plant":
+			var plants := Room.Gallery.Flora.new()
+			var kind: int = room._factory.catalog[id].variant
+			assert(item.mesh.get_meta(&"source_visual_revision",0)==Room.Gallery.Flora.EXTRA_DISPLAY_REVISION)
+			assert(item.mesh==plants.extra_display_mesh(kind) and room._distant.get_item_mesh(id)==item.mesh,"newer plant exhibit uses current cached geometry")
 		var actual_envelope: Vector3 = item.mesh.get_meta(&"source_visual_size")
 		assert(item.mesh.get_aabb().size.distance_to(actual_envelope)<maxf(.10,actual_envelope.length()*.136),
 			"baked geometry preserves the practical distant silhouette: "+room._factory.catalog[id].id)

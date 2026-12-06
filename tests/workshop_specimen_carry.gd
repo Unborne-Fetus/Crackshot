@@ -49,6 +49,26 @@ func _run() -> void:
 	game._enter_surface_workshop(true)
 	game._apply_capture_state(1.,true)
 	var room: Room = game._surface_workshop
+	# Confirm every newer plant preview derives from its live factory, not
+	# merely from a matching resource name in the shipped mesh library.
+	var plant_factory := Room.Gallery.Flora.new()
+	var refreshed_plants := 0
+	for specimen in room._factory.catalog.size():
+		var row: Dictionary = room._factory.catalog[specimen]
+		if row.source!=&"secondary_plant":
+			continue
+		var kind: int = row.variant
+		var preview: ArrayMesh = room._static_specimens[specimen].mesh
+		assert(preview==plant_factory.extra_display_mesh(kind) and preview==room._distant.get_item_mesh(specimen))
+		assert(preview.get_meta(&"source_visual_revision",0)==Room.Gallery.Flora.EXTRA_DISPLAY_REVISION)
+		var source_mesh: Mesh = plant_factory.understory(kind,StandardMaterial3D.new())
+		var source_bounds := source_mesh.get_aabb()
+		assert(Vector3(preview.get_meta(&"authored_size")).is_equal_approx(source_bounds.size))
+		var original: Array = source_mesh.surface_get_arrays(0)
+		var baked: Array = preview.surface_get_arrays(0)
+		assert(original[Mesh.ARRAY_INDEX]==baked[Mesh.ARRAY_INDEX] and original[Mesh.ARRAY_COLOR]==baked[Mesh.ARRAY_COLOR],"current plant topology and pigments survive display scaling")
+		refreshed_plants+=1
+	assert(refreshed_plants==12 and Room.Gallery.Flora._extra_display_cache.size()==12,"all twelve newer plants share a bounded cache")
 	var id := -1
 	for specimen in room._factory.catalog.size():
 		if room._factory.catalog[specimen].title.nocasecmp_to("Silt Strider")==0:
