@@ -5,6 +5,7 @@ const Quarters := preload("res://scripts/meridian_quarters.gd")
 const Museum := preload("res://scripts/meridian_museum.gd")
 const SignFit := preload("res://scripts/physical_sign_fit.gd")
 const SURFACES := preload("res://scripts/surface_catalog.gd")
+const LINKS := preload("res://scripts/meridian_layout_links.gd")
 const State := "user://qa_meridian_museum_walkthrough.cfg"
 var failures := 0
 
@@ -39,6 +40,37 @@ func _run() -> void:
 		check((rooms.global_basis.inverse()*rooms.museum_return_motion(sample)).is_equal_approx(expected),"doorway motion preserves sideways speed and bounds forward speed")
 	game._start(false)
 	game._apply_capture_state(1.,true)
+	var links := rooms.get_parent().get_node_or_null("MeridianLayoutLinks") as Node3D
+	check(links!=null,"covered port and starboard links exist")
+	if links!=null:
+		for label: String in ["TrainingAccess","MuseumAccess"]:
+			var route: Array = LINKS.PORT if label=="TrainingAccess" else LINKS.STARBOARD
+			var inner := links.get_node(label+"/InteriorShell") as MeshInstance3D
+			var outer := links.get_node(label+"/ExteriorShell") as MeshInstance3D
+			var deck := links.get_node(label+"/WalkDeck") as MeshInstance3D
+			var normals: PackedVector3Array = inner.mesh.surface_get_arrays(0)[Mesh.ARRAY_NORMAL]
+			var outer_normals: PackedVector3Array = outer.mesh.surface_get_arrays(0)[Mesh.ARRAY_NORMAL]
+			var deck_normals: PackedVector3Array = deck.mesh.surface_get_arrays(0)[Mesh.ARRAY_NORMAL]
+			check(normals.size()==(route.size()-1)*18 and outer_normals.size()==normals.size(),"both sides of each shell retain all original wall and ceiling triangles")
+			for i in route.size()-1:
+				var side := LINKS._side(route[i],route[i+1])
+				check(normals[i*18].dot(Vector3.DOWN)>.99 and deck_normals[i*6].dot(Vector3.UP)>.99,"ceiling and floor face the walkable corridor")
+				check(normals[i*18+6].dot(side)>.25 and normals[i*18+12].dot(-side)>.25,"both walls face inward along each mitered segment")
+				for j in [0,6,12]:
+					check(normals[i*18+j].dot(outer_normals[i*18+j])<-.99,"outside shell has the opposite normal")
+			var body := inner.get_parent()
+			var hits := 0
+			for child: Node in body.get_children():
+				if child is CollisionShape3D:
+					hits+=1
+			check(hits==2,"exterior rendering does not duplicate physical collision")
+		for name_: String in ["PortTrainingAtriumReturn","StarboardMuseumAtriumReturn"]:
+			var sign_ := links.get_node(name_) as Label3D
+			var plaque := links.get_node(name_+"Plaque") as MeshInstance3D
+			var hanger := links.get_node(name_+"Hanger") as MeshInstance3D
+			var measured := SignFit.dimensions(sign_)
+			check(measured.x<=LINKS.RETURN_SIGN_AREA.x+.001 and measured.y<=LINKS.RETURN_SIGN_AREA.y+.001,"return title stays inside its physical sign")
+			check(plaque.position.y-(plaque.mesh as BoxMesh).size.y*.5>11.4 and hanger.position.y+(hanger.mesh as BoxMesh).size.y*.5>=12.0,"return plaque has walking clearance and a roof attachment")
 	var hall := rooms.get_parent().get_node_or_null("MeridianMuseumHall") as Node3D
 	check(hall!=null,"one starboard hall contains both original museum doors")
 	if hall!=null:

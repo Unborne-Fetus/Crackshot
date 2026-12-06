@@ -1,4 +1,6 @@
 extends Node3D
+const SignFit := preload("res://scripts/physical_sign_fit.gd")
+const RETURN_SIGN_AREA := Vector2(1.72,.32)
 ## Covered port training and starboard museum passages, cut directly into
 ## the two existing aft Atrium portals. Coordinates are carrier-local feet.
 const HALF_WIDTH := 1.38
@@ -22,14 +24,23 @@ func build(deck: Material, shell: Material) -> void:
 		sign_.double_sided = false
 		sign_.position = Vector3(-33.45,11.66,-42) if side==0 else Vector3(91.84,11.66,-38)
 		sign_.rotation.y = -PI*.5 if side==0 else PI*.5
+		var center := sign_.position
+		var outward := Vector3.BACK.rotated(Vector3.UP,sign_.rotation.y)
+		# Suspend the plaque from the existing roof, above the clear walking path.
+		_fixture(String(sign_.name)+"Plaque",center,Vector3(.12,.46,1.96),shell)
+		_fixture(String(sign_.name)+"Hanger",center+Vector3.UP*.285,Vector3(.14,.20,.28),shell)
+		sign_.position += outward*.075
 		add_child(sign_)
+		SignFit.fit(sign_,RETURN_SIGN_AREA)
 
 
 func _build_route(points: Array, label: String, deck: Material, shell: Material) -> void:
 	var floor := SurfaceTool.new()
 	var walls := SurfaceTool.new()
-	for tool in [floor,walls]:
+	var exterior := SurfaceTool.new()
+	for tool: SurfaceTool in [floor,walls,exterior]:
 		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+		tool.set_smooth_group(-1)
 	for i in points.size()-1:
 		var a: Vector3 = points[i]
 		var b: Vector3 = points[i+1]
@@ -37,19 +48,26 @@ func _build_route(points: Array, label: String, deck: Material, shell: Material)
 		var ob := _miter(points,i+1)*HALF_WIDTH
 		var top := Vector3.UP*HEIGHT
 		_quad(floor,a+oa,a-oa,b-ob,b+ob)
-		_quad(walls,a+oa+top,a-oa+top,b-ob+top,b+ob+top)
+		# Interior ceiling faces down. The opposite faces keep the hull opaque outside.
+		_shell_quad(walls,exterior,a+oa+top,b+ob+top,b-ob+top,a-oa+top)
 		for side: float in [-1.0,1.0]:
-			_quad(walls,a+oa*side,b+ob*side,b+ob*side+top,a+oa*side+top)
+			var p := a+oa*side
+			var q := b+ob*side
+			if side>0.0:
+				_shell_quad(walls,exterior,p,q,q+top,p+top)
+			else:
+				_shell_quad(walls,exterior,p,p+top,q+top,q)
 	var body := StaticBody3D.new()
 	body.name = label
 	body.collision_layer = 1
 	body.collision_mask = 0
 	add_child(body)
-	for pair in [[floor,deck],[walls,shell]]:
+	for pair in [[floor,deck,"WalkDeck"],[walls,shell,"InteriorShell"]]:
 		var builder: SurfaceTool = pair[0]
 		builder.generate_normals()
 		var mesh: ArrayMesh = builder.commit()
 		var model := MeshInstance3D.new()
+		model.name = pair[2]
 		model.mesh = mesh
 		model.material_override = pair[1]
 		body.add_child(model)
@@ -58,6 +76,29 @@ func _build_route(points: Array, label: String, deck: Material, shell: Material)
 		shape.backface_collision = true
 		hit.shape = shape
 		body.add_child(hit)
+	# Exterior faces are render-only; one original collision surface per wall/roof.
+	exterior.generate_normals()
+	var skin := MeshInstance3D.new()
+	skin.name = "ExteriorShell"
+	skin.mesh = exterior.commit()
+	skin.material_override = shell
+	body.add_child(skin)
+
+func _fixture(title: String, at: Vector3, size: Vector3, material: Material) -> MeshInstance3D:
+	var piece := MeshInstance3D.new()
+	piece.name = title
+	var box := BoxMesh.new()
+	box.size = size
+	piece.mesh = box
+	piece.material_override = material
+	piece.position = at
+	add_child(piece)
+	return piece
+
+static func _shell_quad(inside: SurfaceTool,outside: SurfaceTool,a: Vector3,b: Vector3,c: Vector3,d: Vector3) -> void:
+	_quad(inside,a,b,c,d)
+	# Reverse the same two triangles, including the original diagonal.
+	_quad(outside,a,d,c,b)
 
 func zone(world_point: Vector3) -> int:
 	var p := to_local(world_point)

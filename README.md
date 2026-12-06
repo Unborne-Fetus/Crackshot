@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 340 (v0.340.0)
+
+- Correct inward-facing ceiling and wall triangles on both new covered Atrium links; add the matching exterior render faces without duplicating their existing collision. Keep the floor winding, route, miter endpoints and width unchanged.
+- Fit both Atrium return signs to ceiling-mounted plaques with clear headroom. Extend the native museum walkthrough regression to check every corridor segment's surface directions, collision count and both fitted signs. This is a partial follow-up to the hub visual and worldwide signage reports; actual rendering still needs inspection.
+
 ## Field Test 339 (v0.339.0)
 
 - Partial hub-detail follow-up: assign six distinct atlas-backed finishes to the shared museum hall deck, roof, hull panels, lintels, metal trim and sign faces; preserve transparent glass, emissive lenses, and all original collision.
