@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 347 (v0.347.0)
+
+- Rebuild Meridian as two independent keels with the exposed circular Skyway, a glass bridge below the track, port-side training and lift, and a single starboard museum. The arrival ramp meets the existing Basin road; old Meridian saves migrate to the new hub where needed.
+- Remove the stealth course, stealth-only alert indicator and score, and quiet takedowns. Normal cover, enemy awareness, combat, crouch movement, and the remaining training drills stay available.
+
 ## Field Test 346 (v0.346.0)
 
 - Follow up on the archived wildlife animation request: integrate a bounded wing-cycle clock for Lumawing and newer flying specimens instead of rescaling accumulated animation time when cadence changes. Preserve independent species-specific profiles, phase offsets, and half-rate wing twist across wrap; add a separate slow sway clock. This is a visual-only change; habitat and simulation rules are unchanged.
@@ -1767,7 +1772,7 @@ Four rebuilt weapon silhouettes and animated reloads, distance-based footfalls, 
 | Left click | Fire |
 | Right click (hold) | Aim down sights; scope on the rifle |
 | Z / wheel while scoped | Rifle zoom: 2×, 4×, 6×, 8×, 10×, 15× or 20× |
-| F tap / hold | Tap for a close combat finisher; hold for a quiet rear or aerial takedown |
+| F | Close combat finisher |
 | Q | Dash in your input direction, or forward with no input |
 | M | Open or close the Ashfall Basin field atlas |
 | M, then click an unlocked marker | Fast travel, including Meridian Base |

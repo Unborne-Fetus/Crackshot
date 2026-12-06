@@ -1,0 +1,126 @@
+extends SceneTree
+const ARENA := preload("res://scripts/arena.gd")
+var problems:=0
+func _require(ok:bool,message:String) -> void:
+	if not ok:
+		problems+=1
+		printerr("MERIDIAN RENDER CONTRACT FAIL: ",message)
+func _frame() -> Image:
+	for i in 4:
+		await RenderingServer.frame_post_draw
+	return root.get_texture().get_image()
+func _sample(a:Image,b:Image) -> Vector2i:
+	if a==null or b==null or a.is_empty() or a.get_size()!=b.get_size():
+		return Vector2i.ZERO
+	var hits:=Vector2i()
+	for y in range(14,a.get_height()-14,3):
+		for x in range(16,a.get_width()-16,3):
+			var pixel:=a.get_pixel(x,y)-b.get_pixel(x,y)
+			var delta:=absf(pixel.r)+absf(pixel.g)+absf(pixel.b)
+			hits.x+=int(delta>.027)
+			hits.y+=int(delta<.005)
+	return hits
+func _mode(mode:String,out:String,prefix:String) -> void:
+	var arena:=ARENA.new()
+	root.add_child(arena)
+	arena.build()
+	var base:Node3D=arena.open_world.base
+	var hub:Node3D=base._new_hub
+	var render:=DisplayServer.get_name()!="headless"
+	var guides:=hub.get_node("KeelRouteGuideLenses")
+	var panel:ShaderMaterial=base._materials[&"wall_steel"]
+	var deck:ShaderMaterial=base._materials[&"deck"]
+	var cladding:ShaderMaterial=base._materials[&"cladding"]
+	var trim:ShaderMaterial=base._materials[&"trim"]
+	var dark:ShaderMaterial=base._materials[&"dark"]
+	var lens:StandardMaterial3D=base._materials[&"floor_guide_amber"]
+	var actual:Array[Array]=[
+		["PortKeel/FlightDeck",deck],["StarboardKeel/ChamferedPlating",panel],
+		["StarboardPanoramicMuseum/ContinuousMuseumRoof",cladding],
+		["SkybridgeBelowTrack/BridgeDeck",trim],["PortKeel/RecessedDeckRim",dark]
+	]
+	if mode in ["unified","finish"]:
+		var seen:Dictionary={}
+		for i in actual.size():
+			var mesh:=hub.get_node_or_null(actual[i][0]) as MeshInstance3D
+			var finish:ShaderMaterial=actual[i][1]
+			var code:Vector3=finish.get_shader_parameter(&"station_steel_finish")
+			_require(mesh!=null and mesh.material_override==finish and finish.get_shader_parameter(&"station_finish_detail"),"live finish is bound to "+actual[i][0])
+			_require(not seen.has(code.z),"each finish has a distinct recipe")
+			seen[code.z]=true
+	if mode=="floor":
+		var count:=0
+		for n:Node in guides.get_children():
+			if n is MeshInstance3D and n.material_override==lens:
+				count+=1
+				_require((n.mesh as BoxMesh).size.y<.04 and n.position.y<11.04,"lens physically recessed into new deck")
+		_require(count==8,"eight real route guide strips")
+		for finish:ShaderMaterial in base._atrium_steel_materials:
+			_require(is_equal_approx(float(finish.get_shader_parameter(&"station_boundary_blend")),.30),"new route still uses the current room-edge blend")
+			_require(finish.shader.code.contains("station_weight*(reflected") and finish.shader.code.contains("mix(underlying_albedo,ALBEDO,station_weight)"),"material and reflection both fade across each room boundary")
+		base.set_atrium_night(0.0)
+		_require(lens.emission_energy_multiplier<.01,"no amber glow during the day")
+		base.set_atrium_night(1.0)
+		_require(lens.emission_energy_multiplier>.7,"night reveals the actual low amber guidance")
+		for phase:float in [0.0,.25,.5,.75,1.0,0.0]:
+			hub.set_cabin_night(phase)
+			_require(is_zero_approx(float(hub._cabin_floor_finish.get_shader_parameter(&"powered_strip"))),"cabin floor itself never glows")
+			_require(is_equal_approx(float(hub._cabin_floor_strip.get_shader_parameter(&"strip_gain")),lerpf(.40,.30,smoothstep(0.0,1.0,phase))),"dim cabin floor lenses interpolate across day/night")
+			_require(is_equal_approx(float(hub._cabin_side_finish.get_shader_parameter(&"strip_gain")),1.0),"side lamps remain independent from dimmed floor strips")
+		for suffix:String in ["Left","Right"]:
+			var strip:MeshInstance3D=hub._lift.get_node("FloorGlow"+suffix)
+			_require(strip.material_override==hub._cabin_floor_strip and (strip.mesh as BoxMesh).size.x<.131,"only two narrow floor strips have powered cabin shading")
+	if render and problems==0:
+		var camera:=Camera3D.new()
+		camera.fov=59.0
+		camera.far=2450.0
+		root.add_child(camera)
+		camera.make_current()
+		root.size=Vector2i(960,540)
+		var save_dir:=ProjectSettings.globalize_path(out)
+		_require(DirAccess.make_dir_recursive_absolute(save_dir)==OK,"output capture directory")
+		var shots:Array[Array]=[
+			["01-deck",Vector3(89,12.5,58),Vector3(88,11.01,49)],
+			["02-wall",Vector3(123,9.1,47),Vector3(114,9.7,44)],
+			["03-honed-roof",Vector3(122,55,-22),Vector3(93,22.1,-22)]
+		] if mode=="finish" else [
+			["01-arrival",Vector3(94,12.9,69),Vector3(95.04,11.02,58)],
+			["02-training",Vector3(-83,13.8,37),Vector3(-102,14.3,38)],
+			["03-museum",Vector3(91,13.5,30),Vector3(100,15.5,-12)]
+		]
+		for shot:Array in shots:
+			camera.position=hub.to_global(shot[1])
+			camera.look_at(hub.to_global(shot[2]))
+			var before:Image
+			var after:Image
+			if mode=="finish":
+				for material:ShaderMaterial in [panel,deck,cladding,trim,dark]:
+					material.set_shader_parameter(&"station_finish_detail",false)
+				before=await _frame()
+				for material:ShaderMaterial in [panel,deck,cladding,trim,dark]:
+					material.set_shader_parameter(&"station_finish_detail",true)
+				after=await _frame()
+				var dif:=_sample(before,after)
+				_require(dif.x>100 and dif.y>500,"actual finish contrast and control pixels "+shot[0]+" "+str(dif))
+			else:
+				base.set_atrium_night(0.0)
+				before=await _frame()
+				base.set_atrium_night(1.0)
+				after=await _frame()
+				var dif:=_sample(before,after)
+				_require(dif.x>100,"warm lighting is visible in the actual "+shot[0]+" "+str(dif))
+			_require(before.save_png(out+shot[0]+"-day.png")==OK and after.save_png(out+shot[0]+"-finish.png")==OK,"write actual day and comparison frames for "+shot[0])
+		if mode=="floor":
+			camera.position=hub._lift.to_global(Vector3(0,1.69,.65))
+			camera.look_at(hub._lift.to_global(Vector3(0,.25,-.65)))
+			hub.set_cabin_night(0.0)
+			var cabin_day:=await _frame()
+			hub.set_cabin_night(1.0)
+			var cabin_night:=await _frame()
+			_require(cabin_day.save_png(out+"06-cabin-floor-day.png")==OK and cabin_night.save_png(out+"07-cabin-floor-night.png")==OK,"actual lift focus captures show both phases")
+		camera.queue_free()
+	arena.queue_free()
+	await process_frame
+	if problems==0:
+		print("CRACKSHOT "+prefix+" PASS ("+("Compatibility" if render else "headless")+")")
+	quit(int(problems>0))

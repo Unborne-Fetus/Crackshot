@@ -24,39 +24,33 @@ func _run() -> void:
 	var arena: Node3D = g.arena
 	var world: Node3D = arena.open_world
 	var native: bool = g._windows_graphics()
-	var tutorial_mark := (Vector3(25.18,96.95,-5281.01)+Vector3.UP*RAMP_BASE.FLIGHT_RISE)
-	var origin: Vector3 = arena._deck_origin
+	var hub:Node3D=world.base._new_hub
 	var checkpoints: Array[Array] = [
-		[tutorial_mark,Arena.RangeId.ATRIUM],
-		[(Vector3(26.77,96.95,-5280.94)+Vector3.UP*RAMP_BASE.FLIGHT_RISE),Arena.RangeId.TUTORIAL],
-		[origin+Vector3(45,0,Arena.PORT_TRAINING_DEPTH),Arena.RangeId.PLATES],
-		[origin+Vector3(120,0,Arena.PORT_TRAINING_DEPTH),Arena.RangeId.ROBOTS],
-		[origin+Vector3(0,0,33),Arena.RangeId.STEALTH],
-		[tutorial_mark,Arena.RangeId.ATRIUM],
+		[hub.service_anchor(&"ArrivalCheckpoint"),Arena.RangeId.ATRIUM],
+		[hub.service_anchor(&"TrainingTutorial"),Arena.RangeId.TUTORIAL],
+		[hub.service_anchor(&"TrainingPlates"),Arena.RangeId.PLATES],
+		[hub.service_anchor(&"TrainingFoundry"),Arena.RangeId.ROBOTS],
+		[hub.to_global(Vector3(0,11.05,0)),Arena.RangeId.ATRIUM],
+		[hub.service_anchor(&"ArrivalCheckpoint"),Arena.RangeId.ATRIUM],
 	]
-	# Windows v138 marker: from just past the gate, the external skin
-	# crossed these upward sightlines inside the Sentry Foundry ceiling.
-	var hull: MeshInstance3D = world.base.get_node("MeridianCarrierHull/CarrierSkin")
-	var foundry_at: Vector3 = world.base.to_global(Vector3(-101.54,10.69,-Arena.PORT_TRAINING_DEPTH+1.17))
-	var rays: Array[Vector3] = []
-	for z: float in [-18.0,-9.0,0.0,9.0,18.0]:
-		for y: float in [11.0,15.0,18.0,21.8]:
-			rays.append(world.base.to_global(Vector3(-150.0,y,-Arena.PORT_TRAINING_DEPTH+z)))
-	for surface in hull.mesh.get_surface_count():
-		var vertices: PackedVector3Array = hull.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]
-		var ray_origin := hull.to_local(foundry_at)
-		for endpoint: Vector3 in rays:
-			var delta: Vector3 = hull.to_local(endpoint)-ray_origin
-			for i in range(0,vertices.size(),3):
-				var hit: Variant = Geometry3D.ray_intersects_triangle(ray_origin,delta.normalized(),vertices[i],vertices[i+1],vertices[i+2])
-				_check(hit==null or ray_origin.distance_to(hit)>delta.length()+.02,"carrier skin stays clear through the marked Foundry sightline")
+	# Check the old collision defect at the actual new Foundry, rather than
+	# looking up a retired mesh by name and inspecting unrelated triangles.
+	await physics_frame
+	var foundry: Vector3 = hub.service_anchor(&"TrainingFoundry")
+	for z:float in [-6.3,-3.1,0.0,3.1,6.3]:
+		for y:float in [1.65,2.6,4.1,5.7]:
+			var from := foundry+Vector3(13.0,y,z)*Vector3(.7,1,1)
+			var to := foundry+Vector3(3.5,y,z)
+			var ray:=PhysicsRayQueryParameters3D.create(from,to,1)
+			var hit:=root.world_3d.direct_space_state.intersect_ray(ray)
+			_check(hit.is_empty(),"new Foundry overhead travel lane is unobstructed: "+str(hit.get("collider","none"))+" "+str([z,y,hit.get("position")]))
 	for distance in range(4):
 		g._graphics[&"distance"] = distance
 		g._apply_graphics()
 		var clip := Graphics.outdoor_clip(distance,native)
 		var budget := Graphics.horizon_radius(distance,native)
 		for station in checkpoints:
-			g.player.relocate_player(arena.to_global(station[0]))
+			g.player.relocate_player(station[0])
 			g._sync_zone()
 			var camera: Camera3D = g.player.camera
 			_check(g.current_range==station[1],"probe is actually in room %d" % station[1])
@@ -88,5 +82,5 @@ func _run() -> void:
 		await process_frame
 	g.free()
 	if misses==0:
-		print("CRACKSHOT TRAINING HORIZON PASS: marked threshold, four training rooms, presets, in-room lighting and workshop")
+		print("CRACKSHOT TRAINING HORIZON PASS: port training rooms, bridge, presets, in-room lighting and workshop")
 	quit(int(misses>0))

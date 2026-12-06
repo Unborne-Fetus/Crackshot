@@ -28,9 +28,6 @@ func _run() -> void:
 	var base: Node3D = arena.open_world.base
 	var player: CharacterBody3D = game.player
 	var atrium: Vector3 = arena.spawn_point
-	var course: Vector3 = arena.stealth_room.to_global(Vector3(0,0.1,50))
-	var stealth_guard: CharacterBody3D = arena.stealth_enemies[0]
-	var panel: StaticBody3D = arena.zone_barriers(Arena.RangeId.STEALTH)[0]
 	var hall_target: StaticBody3D = arena.targets[0]
 	var foundry_guard: CharacterBody3D = arena.enemies[0]
 	var tutorial_guard: CharacterBody3D = arena.tutorial_enemies[0]
@@ -38,33 +35,31 @@ func _run() -> void:
 	game._start(false)
 	await ticks(24)
 
-	player.relocate_player(course)
+	var foundry_probe: Vector3 = arena.foundry_room.to_global(Vector3(0,.10,-1))
+	player.relocate_player(foundry_probe)
 	await ticks(4)
-	check(game.current_range==Arena.RangeId.STEALTH,"player starts inside the actual south training zone")
-	stealth_guard.take_quiet_damage(1000000.0)
-	var origin: Vector3 = panel.global_position
-	check(panel.damage_at(190.0,origin) and panel.broken_cell_count>0,"test opens the stealth exercise panel")
+	check(game.current_range==Arena.RangeId.ROBOTS,"player starts inside the actual training Foundry")
+	foundry_guard.take_damage(1000000.0)
 	player.relocate_player(atrium)
 	await ticks(15)
-	player.relocate_player(course)
+	player.relocate_player(foundry_probe)
 	await ticks(77)
-	check(not stealth_guard.enabled and panel.broken_cell_count>0,"brief doorway crossing does not reset a room")
+	check(not foundry_guard.enabled,"brief doorway crossing does not reset a room")
 	player.relocate_player(atrium)
 	await ticks(15)
 	game._pause(false)
 	await ticks(90)
-	check(not stealth_guard.enabled,"pausing with a reset pending does not advance it")
+	check(not foundry_guard.enabled,"pausing with a reset pending does not advance it")
 	game._start(false)
 	await ticks(83)
-	check(stealth_guard.enabled and stealth_guard.health==stealth_guard.max_health and is_equal_approx(stealth_guard.rotation.y,PI),"away from the room, its dummies and default facing are restored")
-	check(panel.broken_cell_count==0,"the local exercise panel was restored too")
+	check(foundry_guard.enabled and foundry_guard.health==foundry_guard.max_health,"away from the room, its dummies are restored")
 
 	var world: Node3D = arena.open_world
 	world._defeated["9130:0"]=true
 	world._secured["fixture"]=true
-	var locations: Array[Vector3] = [arena._deck_origin+Vector3(-55,0.1,0),
-		arena._deck_origin+Vector3(-124,0.1,0),arena._deck_origin+Vector3(83,0.1,0),
-		base.to_global(Track.UPPER+Vector3.UP*.12)]
+	var locations: Array[Vector3] = [arena.hall_room.to_global(Vector3(0,.10,-1)),
+		foundry_probe,base.new_hub_anchor(&"TrainingTutorial"),
+		base.new_hub_anchor(&"TrackAccess")]
 	var room_ids: Array[int] = [Arena.RangeId.PLATES,Arena.RangeId.ROBOTS,Arena.RangeId.TUTORIAL,Arena.RangeId.RACETRACK]
 	for i in room_ids.size():
 		player.relocate_player(locations[i])
@@ -72,8 +67,8 @@ func _run() -> void:
 		check(game.current_range==room_ids[i],"test visits actual room %d"%room_ids[i])
 		match i:
 			0: hall_target.take_damage(1200.0)
-			1: foundry_guard.take_quiet_damage(1000000.0)
-			2: tutorial_guard.take_quiet_damage(1000000.0)
+			1: foundry_guard.take_damage(1000000.0)
+			2: tutorial_guard.take_damage(1000000.0)
 			3: dummy.take_damage(20.0) # Wounded race dummies must also reset.
 		player.relocate_player(atrium)
 		await ticks(7)
@@ -90,10 +85,10 @@ func _run() -> void:
 	var end: Node3D = arena.tutorial_room
 	# The marked jam at the rear cargo corner showed standing input and
 	# only floor contacts, while the actual feet stayed in one place.
-	var marked_corner := end.to_global(Vector3(-2.427734,-.043526,-128.2))
+	var marked_corner := end.to_global(Vector3(-.25,.04,-4.15))
 	for nudge: float in [-.020,0.0,.014]:
 		player.relocate_player(marked_corner+Vector3.UP*nudge)
-		player.rotation.y = deg_to_rad(-72.7)
+		player.rotation.y = 0.0
 		await ticks(3)
 		var corner_start: Vector3 = player.global_position
 		Input.action_press(&"move_forward")
@@ -102,16 +97,16 @@ func _run() -> void:
 		var traveled := Vector2(player.global_position.x-corner_start.x,player.global_position.z-corner_start.z).length()
 		check(traveled>.08,"the marked crate corner must not pin the player's feet: %.3f m"%traveled)
 	var cover_ray := PhysicsRayQueryParameters3D.create(
-		end.to_global(Vector3(-3.86,.56,-129.1)),end.to_global(Vector3(-3.86,.56,-126.65)),1,[player.get_rid()])
+		end.to_global(Vector3(-2.9,.56,-5.2)),end.to_global(Vector3(-2.9,.56,-3.2)),1,[player.get_rid()])
 	var cover_hit := player.get_world_3d().direct_space_state.intersect_ray(cover_ray)
 	check(not cover_hit.is_empty() and String(cover_hit.collider.name).begins_with("Reinforced cargo cube"),
 		"the continuous beveled crate still physically blocks the cover lane")
 	var rear_target := arena.tutorial_enemies.back() as Node3D
 	var rear_local: Vector3 = end.to_local(rear_target.global_position)
-	check(rear_local.z<-142.0 and Arena.TUTORIAL_END_Z<=-149.0,
+	check(rear_local.x>7.0 and rear_local.z>4.2,
 		"live-fire lane extends beyond the former wall with targets at distance")
-	var side := end.to_global(Vector3(4.8,.05,Arena.TUTORIAL_END_Z+4.9))
-	var lane := end.to_global(Vector3(1.45,.05,Arena.TUTORIAL_END_Z+5.2))
+	var side := end.to_global(Vector3(4.6,.05,3.9))
+	var lane := end.to_global(Vector3(8.2,.05,4.4))
 	player.relocate_player(side)
 	await ticks(40)
 	check(game.current_range==Arena.RangeId.TUTORIAL and not arena.at_tutorial_return_pad(side),
@@ -122,7 +117,7 @@ func _run() -> void:
 		"the marked return lane does not teleport with live training dummies")
 	for guard: CharacterBody3D in arena.tutorial_enemies:
 		if guard.enabled:
-			guard.take_quiet_damage(1000000.0)
+			guard.take_damage(1000000.0)
 	player.relocate_player(side)
 	await ticks(4)
 	player.relocate_player(lane)
@@ -144,5 +139,5 @@ func _run() -> void:
 	check(player.health==42.0 and game.arsenal.magazines[0]==4 and world._secured.get("fixture",false),
 		"tutorial return leaves health, equipment, and campaign progress intact")
 	if failures==0:
-		print("CRACKSHOT TRAINING RESET PASS: all five rooms restore after an unpaused exit, not a doorway glance")
+		print("CRACKSHOT TRAINING RESET PASS: all four rooms restore after an unpaused exit, not a doorway glance")
 	quit(int(failures>0))

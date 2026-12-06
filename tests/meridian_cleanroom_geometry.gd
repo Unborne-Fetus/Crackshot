@@ -1,0 +1,58 @@
+extends SceneTree
+const Hub := preload("res://scenes/meridian_twin_keels.tscn")
+var fails := 0
+func _initialize() -> void:
+	call_deferred("_run")
+func _check(ok: bool,label: String) -> void:
+	if not ok:
+		printerr("TWIN KEELS FAIL: ",label)
+		fails+=1
+func cast(a:Vector3,b:Vector3) -> Dictionary:
+	return root.world_3d.direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(a,b))
+func _floor(at:Vector3, tolerance:=.12) -> bool:
+	var hit:=cast(at+Vector3.UP*.34,at-Vector3.UP*.3)
+	return hit.has("position") and absf((hit["position"] as Vector3).y-at.y)<tolerance
+func _trace(a:Vector3,b:Vector3,points:int,label:String) -> void:
+	for i in points+1:
+		var p:=a.lerp(b,float(i)/points)
+		_check(_floor(p),label+" floor "+str(i)+" "+str(p))
+	_check(cast(a+Vector3.UP*1.0,b+Vector3.UP*1.0).is_empty(),label+" clear at walking height")
+	_check(cast(b+Vector3.UP*1.0,a+Vector3.UP*1.0).is_empty(),label+" clear in reverse")
+func _run() -> void:
+	var n:=Hub.instantiate()
+	root.add_child(n)
+	await physics_frame
+	await physics_frame
+	_trace(Vector3(91,0,150.9),Vector3(91,11.,95.99),35,"arrival ramp")
+	_trace(Vector3(91,11.,96),Vector3(91,11.,73),24,"portal directly to hub")
+	_trace(Vector3(91,11.,67),Vector3(91,11.,-77),45,"one continuous museum gallery")
+	_trace(Vector3(-69,11,0),Vector3(69,11,0),92,"lower bridge both directions")
+	_trace(Vector3(-68.5,11,20),Vector3(-68.5,11,-44),40,"port deck")
+	for z:float in [-35,35,60]:
+		_trace(Vector3(-83,11,z),Vector3(-104,11,z),18,"port training")
+	_check(cast(Vector3(2,11.35,28),Vector3(2,8.5,28)).is_empty(),"open air separates the two lower keels outside their bridge")
+	_check(cast(Vector3(0,130,54),Vector3(0,25.10,54)).is_empty(),"no old hangar or canopy above the open race track")
+	_check(cast(Vector3(0,70,0),Vector3(0,25.12,0)).is_empty(),"open sky over the track infield")
+	for i in 128:
+		var a := TAU*float(i)/128.
+		_check(_floor(Vector3(cos(a)*55,25,sin(a)*55)),"continuous track segment "+str(i))
+	_check(await n.call_lift(true),"lift calls upward")
+	await physics_frame
+	_trace(Vector3(-88,25,0),Vector3(-58,25,0),50,"lift exits directly onto race track")
+	_check(await n.call_lift(false),"lift returns down")
+	await physics_frame
+	_trace(Vector3(-88,11,0),Vector3(-70,11,0),18,"lift exits onto port deck")
+	_check(n.find_child("*Stealth*",true,false)==null,"no stealth room or labels")
+	for check: Array in [[&"ArrivalCheckpoint",&"hub"],[&"PortLanding",&"port_deck"],
+		[&"TrackAccess",&"track"],[&"TrainingTutorial",&"tutorial"],
+		[&"TrainingPlates",&"pressure_hall"],[&"TrainingFoundry",&"sentry_foundry"]]:
+		_check(n.layout_zone(n.service_anchor(check[0]))==check[1],"service anchor zone "+str(check[0]))
+	var existing_road:=Vector3(3,88,-5345)
+	n.align_arrival_with(existing_road,PI)
+	_check(n.to_global(n.ARRIVAL_FOOT).distance_to(existing_road)<.001,"real road anchor kept across the new ship transform")
+	_check(n.layout_zone(n.service_anchor(&"TrainingTutorial"))==&"tutorial","new training coordinates remain correct after world rotation")
+	if fails==0:
+		print("TWIN KEELS PASS: open sky, distinct hulls, bidirectional ramp, gallery, three training bays, glass bridge, full track and returning lift")
+	n.queue_free()
+	await process_frame
+	quit(int(fails>0))

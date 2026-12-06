@@ -1,0 +1,86 @@
+extends SceneTree
+# Shared probes for geometry-dependent checks. Each inherited workflow
+# entry still enforces its own actual physical or material contract.
+const Arena := preload("res://scripts/arena.gd")
+var bad := 0
+func _expect(ok:bool,label:String) -> void:
+	if not ok:
+		bad+=1
+		printerr("MERIDIAN LAYOUT CHECK FAIL: ",label)
+func _ray(hub:Node3D,a:Vector3,b:Vector3) -> Dictionary:
+	var r:=PhysicsRayQueryParameters3D.create(hub.to_global(a),hub.to_global(b),1)
+	return hub.get_world_3d().direct_space_state.intersect_ray(r)
+func _floor(hub:Node3D,p:Vector3) -> bool:
+	var hit:=_ray(hub,p+Vector3.UP*.35,p-Vector3.UP*.35)
+	return not hit.is_empty() and absf(hub.to_local(hit.position).y-p.y)<.03 and (hit.normal as Vector3).y>.98
+func _run_mode(which:String, prefix:String) -> void:
+	var arena:=Arena.new()
+	root.add_child(arena)
+	arena.build()
+	arena.set_ai_active(false)
+	var base:Node3D=arena.open_world.base
+	var hub:Node3D=base._new_hub
+	await physics_frame
+	await physics_frame
+	_expect(is_instance_valid(hub),"actual runtime uses replacement hub")
+	match which:
+		"side_portal":
+			for x in range(-71,72,2):
+				for z:float in [-3.3,0.0,3.3]:
+					_expect(_floor(hub,Vector3(float(x),11,z)),"continuous solid portal/bridge floor at "+str([x,z]))
+			for z:float in [-50,30]:
+				_expect(_ray(hub,Vector3(2,11.2,z),Vector3(2,10.9,z)).is_empty(),"no remnant deck fills the intended gap between keels")
+			for z:float in [-3.0,0,3.0]:
+				_expect(_ray(hub,Vector3(-71,12,z),Vector3(71,12,z)).is_empty(),"no obsolete portal wall blocks travel")
+		"training_guides":
+			var lenses:=0
+			var lips:=0
+			var root_guide:=hub.get_node("KeelRouteGuideLenses")
+			for piece:Node in root_guide.get_children():
+				if not piece is MeshInstance3D:
+					continue
+				var b:=piece.mesh as BoxMesh
+				if str(piece.name).begins_with("RecessedRouteLens"):
+					lenses+=1
+					_expect(piece.material_override==base.floor_guide_material(&"floor_guide_amber"),"guide uses the actual Amber day/night material")
+					_expect(b.size.y<.04 and piece.position.y+b.size.y*.5<11.04,"lens stays shallow")
+					for t:float in [-.47,0.0,.47]:
+						_expect(_floor(hub,Vector3(piece.position.x,11,piece.position.z+b.size.z*t)),"training guide never replaces solid flooring")
+				elif str(piece.name).begins_with("RecessedRouteLip"):
+					lips+=1
+					_expect(piece.material_override==base.floor_guide_material(&"floor_guide_lip"),"same steel bezel recipe")
+			_expect(lenses==8 and lips==lenses*2,"paired bezels on every hub/training direction")
+		"carrier":
+			for name_:String in ["PortKeel","StarboardKeel"]:
+				var wing:=hub.get_node_or_null(name_)
+				_expect(is_instance_valid(wing) and wing.has_node("ChamferedPlating") and wing.has_node("ShadowChine"),"two detailed independent keel sections")
+			_expect(base.find_child("CarrierSkin",true,false)==null,"no legacy structural collision behind new station")
+			for z:float in [-70,0,67]:
+				for side:float in [-1.,1.]:
+					_expect(_floor(hub,Vector3(side*80,11,z)),"continuous supporting deck on both platforms")
+			_expect(_ray(hub,Vector3(0,75,56),Vector3(0,25.2,56)).is_empty(),"open raceway unobstructed, no enclosing hangar")
+			var highest:float=0.0
+			for side:float in [-1.,1.]:
+				for x:float in [67,84,104,115]:
+					for z in range(-95,91,10):
+						var p:=hub.to_global(Vector3(x*side,3.,float(z)))
+						var terrain:float=arena.open_world.height_at(arena.open_world._map(p))
+						highest=maxf(highest,terrain)
+						_expect(p.y-terrain>1.2,"actual lower keel clears terrain ridge")
+			print("World terrain high sample: ",highest)
+		"link_identity":
+			var counts:Dictionary={}
+			for label:Node in hub.get_node("KeelWayfinding").get_children():
+				if label is Label3D:
+					var key:String=label.text
+					counts[key]=counts.get(key,0)+1
+					_expect(label.font.get_string_size(label.text).x*label.pixel_size<9.3 if label.font!=null else label.pixel_size>0.0,"mounted label stays on fitted plate")
+			for title:String in ["MERIDIAN","MUSEUM","SKYWAY LIFT","PRESSURE HALL","SENTRY FOUNDRY","TUTORIAL"]:
+				_expect(counts.get(title,0)==1,"one unambiguous physical "+title+" sign")
+			_expect(not counts.has("STEALTH"),"no retired signage")
+			_expect(_floor(hub,Vector3(66,11,0)) and _floor(hub,Vector3(-66,11,0)),"sign placement does not interrupt shared threshold floors")
+	arena.queue_free()
+	await process_frame
+	if bad==0:
+		print("CRACKSHOT "+prefix+" PASS: verified the actual twin-keel runtime geometry")
+	quit(int(bad>0))

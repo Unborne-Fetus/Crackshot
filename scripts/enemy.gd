@@ -129,7 +129,6 @@ var _sight_cache := false
 var _cached_aim := Vector3.ZERO
 var _suspicion := 0.0
 var _close_gunfire_attention := 0.0
-var _quiet_defeat := false
 var _body_scan := 0.0
 var _body_search_center := Vector3.ZERO
 var _body_search_step := 0
@@ -227,7 +226,7 @@ func _set_collision_enabled(value: bool) -> void:
 func _build_dummy() -> void:
 	# Every non-exterior mannequin shares the tall yellow safety shell.
 	# Keep the existing drill-specific held prop and threat-size indicator.
-	var training_fit: bool = get_meta(&"awareness_squad",&"") in [&"tutorial",&"meridian_stealth"]
+	var training_fit: bool = get_meta(&"awareness_squad",&"") in [&"tutorial"]
 	var shell_tint := Color("#f9d532")
 	var orange := _mat(shell_tint, 0.0, 0.0)
 	orange.roughness = 0.38
@@ -870,7 +869,6 @@ func reset_enemy() -> void:
 	if is_in_group(Awareness.BODY_GROUP):
 		remove_from_group(Awareness.BODY_GROUP)
 	remove_meta(&"body_reported")
-	_quiet_defeat = false
 	_body_scan = 0.0
 	_finisher_retreat = 0.0
 	clear_pursuit()
@@ -919,34 +917,8 @@ func is_head_hit(physics_shape_index: int) -> bool:
 		return false
 	return shape_owner_get_owner(shape_find_owner(physics_shape_index)) == _head_collision
 
-func take_quiet_damage(amount: float) -> void:
-	if not enabled:
-		return
-	_quiet_defeat = true
-	take_damage(amount)
-	if enabled:
-		_quiet_defeat = false
-
-func finish_melee(quiet: bool = false) -> void:
-	if quiet:
-		take_quiet_damage(1000000.0)
-	else:
-		take_damage(1000000.0)
-
-func begin_stealth_finisher(actor_at: Vector3) -> void:
-	begin_finisher(actor_at)
-	_finisher_yaw = global_rotation.y
-
-func _leave_quiet_body() -> void:
-	_visual_root.scale = Vector3.ONE
-	_visual_root.position = Vector3(0.0,0.24,0.13)
-	_visual_root.rotation = Vector3(0,0,-1.48)
-	_finisher_torso.position = Vector3(0,0.76,0)
-	_finisher_torso.rotation = Vector3.ZERO
-	visor.emission_energy_multiplier = 0.08
-	# Quiet bodies remain readable, but don't collide, take hits or stay active.
-	Awareness.register_body(self)
-	show()
+func finish_melee(_legacy_quiet := false) -> void:
+	take_damage(1000000.0)
 
 func take_damage(amount: float) -> void:
 	if not enabled:
@@ -1016,11 +988,7 @@ func _advance_shot_death(delta: float) -> void:
 	var turn := _shot_death_direction
 	var hit := sin(clampf(t / 0.29, 0.0, 1.0) * PI)
 	var settle := smoothstep(0.20, 0.85, t)
-	if _quiet_defeat:
-		_visual_root.position = Vector3(0,0.24*settle,0.13*settle)
-		_visual_root.rotation = Vector3(0.12*hit,0,-1.48*settle)
-		visor.emission_energy_multiplier = 1.15*(1.0-settle)+0.08
-	elif exterior_creature and _shot_death_style >= 3:
+	if exterior_creature and _shot_death_style >= 3:
 		Choreo.remnant_defeat(self,_shot_death_style-3,t,turn)
 	elif not exterior_creature and _shot_death_style >= 4:
 		Choreo.dummy_defeat(self,_shot_death_style-4,t,turn)
@@ -1084,10 +1052,7 @@ func _advance_shot_death(delta: float) -> void:
 			_forearms[i].rotation.x = 0.48 - settle * 0.66
 	if t >= 1.0:
 		_shot_death_time = -1.0
-		if _quiet_defeat:
-			_leave_quiet_body()
-		else:
-			hide()
+		hide()
 		if _is_crowd():
 			set_physics_process(false)
 
@@ -1131,10 +1096,7 @@ func end_finisher() -> void:
 		return
 	_finisher_held = false
 	if not enabled:
-		if _quiet_defeat:
-			_leave_quiet_body()
-		else:
-			hide()
+		hide()
 		if _is_crowd():
 			set_physics_process(false)
 		return
@@ -1190,7 +1152,6 @@ func _physics_process(delta: float) -> void:
 	var distance := offset.length()
 	var destination := _player_center()
 	var eye := _sight_origin()
-	var low: bool = player.get(&"is_crouched")==true and player.get(&"is_sliding")!=true
 	var rushing: bool = player.get(&"is_sprinting")==true or player.get(&"is_sliding")==true
 	var forward := -global_basis.z
 	var alignment := Vector2(forward.x,forward.z).normalized().dot(Vector2(offset.x,offset.z).normalized())
@@ -1203,10 +1164,9 @@ func _physics_process(delta: float) -> void:
 		clear_pursuit()
 	var effective_range := minf(attack_range,FORTRESS_FIRE_RANGE) if crowd else attack_range
 	var visual_reach := (minf(notice_radius,FORTRESS_VISUAL_RANGE) if crowd else notice_radius)*(1.30 if body_alerted else 1.0)
-	var near_limit := 1.5 if low else 2.4
+	var near_limit := 2.4
 	var inside_cone := alignment>=cone or distance_3d<=near_limit
-	var crouch_scale := (0.82 if body_alerted else 0.66) if low and not _pursuing else 1.0
-	var can_notice := distance_3d<=visual_reach*crouch_scale and inside_cone and _can_look_up_to(eye,destination)
+	var can_notice := distance_3d<=visual_reach and inside_cone and _can_look_up_to(eye,destination)
 	var fresh_sight := false
 	_sight_scan -= delta
 	# Keep attacks and meaningful close peeks current; stagger idle distant rays.
@@ -1228,8 +1188,7 @@ func _physics_process(delta: float) -> void:
 	if not _pursuing:
 		if _sight_cache:
 			var rate := lerpf(3.9,0.94,smoothstep(2.0,maxf(18.0,visual_reach),distance_3d))
-			var crouch_recognition := 0.28 if _shared_fire else 0.36
-			rate *= crouch_recognition if low else (1.48 if rushing else 1.0)
+			rate *= 1.48 if rushing else 1.0
 			rate *= (1.55 if body_alerted else 1.0)
 			rate *= lerpf(0.62,1.0,smoothstep(cone,0.9,alignment)) if distance_3d>near_limit else 1.0
 			# At this range the engine checks current physical line of sight

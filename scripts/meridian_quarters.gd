@@ -11,7 +11,7 @@ const Gridline := preload("res://scripts/gridline_finish.gd")
 const Opalite := preload("res://scripts/gridline_opalite.gd")
 const Bike := preload("res://scripts/motorcycle_presentation.gd")
 const DECK_Y := 9.0
-const BED_X := -19.0
+const BED_X := -13.6
 const ARMORY_X := -10.2
 const ARMORY_Y := 9.65
 const ARMORY_Z := 19.43
@@ -19,10 +19,10 @@ const BIKE_X := 8.2
 # Only the earned Atrium showpiece is oversized. Keep the ridden and
 # Workshop models on their authored scale and leave the berth footprint.
 const SHOWCASE_BIKE_SCALE := 1.25
-const LOCKER_X := 19.1
+const LOCKER_X := 15.5
 const WALL_Z := 14.6
 const JUKEBOX_SITE := Vector3(-16.0,DECK_Y,19.43)
-const SURVEY_TABLE := Vector3(-17.10,DECK_Y,-16.02)
+const SURVEY_TABLE := Vector3(-12.9,DECK_Y,-16.02)
 const MUSEUM_HALF_OPENING := 1.34
 const MUSEUM_CLEAR_HEIGHT := 3.18
 const MUSEUM_THRESHOLD := -2.58
@@ -69,10 +69,15 @@ var _slots: Dictionary = {}
 var _static: Array[MeshInstance3D] = []
 var _built := false
 
-func build(carbon: Material = null, cobalt: Material = null) -> void:
+var _rebuilt_layout := false
+var _museum_doors: Array[Vector3] = []
+
+func build(carbon: Material = null, cobalt: Material = null, rebuilt_layout := false) -> void:
 	if _built:
 		return
 	_built = true
+	_rebuilt_layout=rebuilt_layout
+	_museum_doors.assign([Vector3(-7.0,9,-110),Vector3(7.0,9,-110)] if rebuilt_layout else MUSEUM_ENTRANCES)
 	name = "MeridianQuarters"
 	_frame = _paint("#252e34",.72,.48)
 	_metal = cobalt if cobalt!=null else _paint("#748583",.83,.34)
@@ -109,6 +114,10 @@ func build(carbon: Material = null, cobalt: Material = null) -> void:
 	_wall_mirrors.name="AtriumWallMirrors"
 	add_child(_wall_mirrors)
 	_wall_mirrors.build()
+	if _rebuilt_layout:
+		for i in 2:
+			var mounting := _wall_mirrors.get_node("AtriumMirror%d" % i) as Node3D
+			mounting.position.x = 18.61
 	_batch_static_furniture()
 
 func set_night_phase(amount: float) -> void:
@@ -177,16 +186,16 @@ func _build_jukebox() -> void:
 
 func museum_at(world_point: Vector3) -> int:
 	var at := to_local(world_point)
-	for i in MUSEUM_ENTRANCES.size():
-		var door: Vector3 = MUSEUM_ENTRANCES[i]
+	for i in _museum_doors.size():
+		var door: Vector3 = _museum_doors[i]
 		if absf(at.y-door.y)<1.1 and absf(at.x-door.x)<1.8 and at.z>=door.z and at.z-door.z<2.8:
 			return i
 	return -1
 
 func museum_corridor_at(world_point: Vector3) -> int:
 	var at := to_local(world_point)
-	for i in MUSEUM_ENTRANCES.size():
-		var local: Vector3 = at-MUSEUM_ENTRANCES[i]
+	for i in _museum_doors.size():
+		var local: Vector3 = at-_museum_doors[i]
 		if absf(local.x)<MUSEUM_HALF_OPENING and local.y>=-.30 and local.y<1.35 \
 				and local.z<=.2 and local.z>-3.35:
 			return i
@@ -194,12 +203,12 @@ func museum_corridor_at(world_point: Vector3) -> int:
 
 func museum_crossing_at(world_point: Vector3) -> int:
 	var id := museum_corridor_at(world_point)
-	if id>=0 and to_local(world_point).z<=MUSEUM_ENTRANCES[id].z+MUSEUM_THRESHOLD:
+	if id>=0 and to_local(world_point).z<=_museum_doors[id].z+MUSEUM_THRESHOLD:
 		return id
 	return -1
 
 func museum_return_feet(id: int) -> Vector3:
-	return to_global(MUSEUM_ENTRANCES[id]+Vector3(0,.04,-.38))
+	return to_global(_museum_doors[id]+Vector3(0,.04,-.38))
 
 func museum_return_motion(velocity: Vector3) -> Vector3:
 	# Both return alcoves face +Z. Keep horizontal motion in the same
@@ -208,14 +217,16 @@ func museum_return_motion(velocity: Vector3) -> Vector3:
 
 func museum_hall_at(world_point: Vector3) -> bool:
 	var p := to_local(world_point)
+	if _rebuilt_layout:
+		return AABB(Vector3(-18,8.8,-130),Vector3(38,10.7,118)).has_point(p)
 	return MuseumHall.HALL_BOUNDS.has_point(p) or MuseumHall.FRONT_LANDING_BOUNDS.has_point(p)
 
 func _build_museum_entrances() -> void:
 	# The two public galleries use their original walk-through vestibules in the shared museum hall.
 	# End cap is beyond the transfer threshold, so a disabled transition
 	# (e.g. while a menu is open) can never drop the player off the station.
-	for i in MUSEUM_ENTRANCES.size():
-		var origin: Vector3 = MUSEUM_ENTRANCES[i]
+	for i in _museum_doors.size():
+		var origin: Vector3 = _museum_doors[i]
 		var portal := _zone("MaterialMuseumEntrance" if i==0 else "ModelMuseumEntrance",origin)
 		var pieces := [
 			["PassageDeck",Vector3(0,-.14,-1.70),Vector3(3.10,.28,3.72),_frame],

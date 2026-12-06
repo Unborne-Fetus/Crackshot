@@ -18,7 +18,7 @@ func check(ok: bool, detail: String) -> void:
 
 func ray(base: Node3D,start: Vector3,end: Vector3) -> Dictionary:
 	return base.get_world_3d().direct_space_state.intersect_ray(
-		PhysicsRayQueryParameters3D.create(base.to_global(start),base.to_global(end),1))
+		PhysicsRayQueryParameters3D.create(base._quarters.to_global(start),base._quarters.to_global(end),1))
 
 func distinct_geometry(issued: Mesh,super_mesh: Mesh) -> bool:
 	if issued.get_surface_count()!=super_mesh.get_surface_count():
@@ -45,15 +45,10 @@ func _run() -> void:
 	base.build(Callable())
 	await physics_frame
 	await physics_frame
-	# The archived pillar report predates the fitted upright cores.
-	# Check the physical objects at walking height, not just their visuals.
-	for end: float in [-1.0,1.0]:
-		for side: float in [-1.0,1.0]:
-			var center := Vector3(side*5.03,10.1,end*18.8+end*.075)
-			for height: float in [0.0,1.0]:
-				var at := center+Vector3.UP*height
-				var hit := ray(base,at+Vector3.LEFT*.7,at+Vector3.RIGHT*.7)
-				check(not hit.is_empty() and hit.get("collider")==base._body,"each Atrium pillar blocks passage at two walking heights")
+	var hub:Node3D=base._new_hub
+	for height:float in [12.2,13.2]:
+		var side:=PhysicsRayQueryParameters3D.create(hub.to_global(Vector3(107,height,70)),hub.to_global(Vector3(111,height,70)),1)
+		check(not hub.get_world_3d().direct_space_state.intersect_ray(side).is_empty(),"rebuilt atrium glazing blocks passage at two walking heights")
 	var rooms: Node3D = base.get_node("MeridianQuarters")
 	check(base.find_children("*AtriumFittedSeating*","MeshInstance3D",false,false).is_empty(),
 		"remove repeated seating meshes")
@@ -65,7 +60,7 @@ func _run() -> void:
 	# Confirm ten decorative pieces were actually baked, not merely
 	# authored as temporary nodes. Probe the five non-overlapping regions
 	# per entrance, and preserve the walk-through aperture.
-	for origin: Vector3 in Q.MUSEUM_ENTRANCES:
+	for origin: Vector3 in rooms._museum_doors:
 		var hits := [0,0,0,0,0]
 		for surface in silhouette.mesh.get_surface_count():
 			var points: PackedVector3Array = silhouette.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]
@@ -139,8 +134,8 @@ func _run() -> void:
 		if silhouette.mesh.surface_get_material(surface)==rooms._display_light:
 			light_surfaces+=1
 	check(light_surfaces==1 and rooms._display_light.emission_enabled,"white display strips batch into one emissive surface")
-	for i in rooms.MUSEUM_ENTRANCES.size():
-		var door: Vector3 = rooms.MUSEUM_ENTRANCES[i]
+	for i in rooms._museum_doors.size():
+		var door: Vector3 = rooms._museum_doors[i]
 		check(rooms.museum_at(rooms.to_global(door+Vector3.BACK))==i,"museum entrance selects the correct destination")
 	check(rooms.museum_at(rooms.to_global(Vector3(0,9,0)))==-1,"no remote museum activation")
 	var wall_mirrors = rooms._wall_mirrors
@@ -197,14 +192,15 @@ func _run() -> void:
 		check(Vector2(rim_size.x,rim_size.y).is_equal_approx(dimensions),"locked outline matches earned profile")
 	check(profile_sizes.size()==10 and finish_colors.size()==10,"all ten collectible plaques have distinct silhouettes and palette")
 	check(ray(base,Vector3(0,10,6),Vector3(0,10,19)).is_empty(),"north ramp entry remains open")
-	check(ray(base,Vector3(-24,10,5),Vector3(24,10,5)).is_empty(),"cross hall remains open")
+	var cross:=ray(base,Vector3(-14,10,-4),Vector3(16,10,-4))
+	check(cross.is_empty(),"cross hall remains open: "+str(cross.get("collider","none"))+" "+str(cross.get("position",Vector3.ZERO)))
 	check(ray(base,Vector3(14,10,-17),Vector3(14,10,-9)).get("collider")!=rooms._rack,
 		"lift approach is untouched")
 	check(ray(base,Vector3(Q.ARMORY_X,10,Q.ARMORY_Z-1.1),Vector3(Q.ARMORY_X,10,Q.ARMORY_Z+.5)).get("collider")==rooms._rack,
 		"armory still matches its fitted physical footprint")
 	var pod := Vector3(Q.BED_X,Q.DECK_Y,Q.WALL_Z)
 	var roof := ray(base,pod+Vector3(0,3.2,.50),pod+Vector3(0,2.2,.50))
-	check(roof.get("collider")==rooms._rack and base.to_local(roof.position).y>Q.DECK_Y+2.65,
+	check(roof.get("collider")==rooms._rack and rooms.to_local(roof.position).y>Q.DECK_Y+2.65,
 		"upright charging pod has a solid roof above head height")
 	check(ray(base,pod+Vector3(0,1.55,-2.0),pod+Vector3(0,1.55,.55)).get("collider")==rooms._pod_door_body,
 		"closed door blocks a real path into the pod")
@@ -215,11 +211,11 @@ func _run() -> void:
 	for y: float in [.15,1.55,1.95]:
 		check(ray(base,pod+Vector3(0,y,-2.0),pod+Vector3(0,y,.55)).is_empty(),
 			"open pod has walk-in clearance from foot to head")
-	check(rooms.can_rest(base.to_global(pod+Vector3(0,0,-2.2)))
-		and not rooms.can_rest(base.to_global(pod+Vector3(0,0,2.0))),
+	check(rooms.can_rest(base._quarters.to_global(pod+Vector3(0,0,-2.2)))
+		and not rooms.can_rest(base._quarters.to_global(pod+Vector3(0,0,2.0))),
 		"approach can open the door, not through the rear housing")
-	check(not rooms.inside_rest_pod(base.to_global(pod+Vector3(0,0,Q.POD_FACE)))
-		and rooms.inside_rest_pod(base.to_global(pod+Vector3(0,0,.43))),
+	check(not rooms.inside_rest_pod(base._quarters.to_global(pod+Vector3(0,0,Q.POD_FACE)))
+		and rooms.inside_rest_pod(base._quarters.to_global(pod+Vector3(0,0,.43))),
 		"closing only allowed once the capsule clears the door sweep")
 	var survey := rooms.get_node("BasinSurveyTable") as Node3D
 	var survey_spot := Q.SURVEY_TABLE
@@ -230,8 +226,8 @@ func _run() -> void:
 	for x: float in [survey_spot.x-2.44,survey_spot.x+2.44]:
 		check(ray(base,Vector3(x,9.95,-18.40),Vector3(x,9.95,-4.8)).is_empty(),
 			"real travel around both sides of the survey table remains available")
-	var mark := Vector3(-13.24,10.65,-3.532)
-	var sight := (Vector3(-.324,0,-.946)).normalized()
+	var mark := Q.SURVEY_TABLE+Vector3(0,1.65,12.50)
+	var sight := Vector3.FORWARD
 	var line := mark+Vector3.DOWN*.61+sight*13.45
 	check(ray(base,mark,line).get("collider")==rooms._rack,
 		"the marked viewing direction actually reaches the new fixture")
@@ -339,7 +335,7 @@ func _exercise_rest_timeline() -> void:
 	var base_facility: Node3D = game.arena.open_world.base
 	var pod_room: Node3D = base_facility._quarters
 	var origin := Vector3(Q.BED_X,Q.DECK_Y,Q.WALL_Z)
-	game.player.relocate_player(base_facility.to_global(origin+Vector3(0,.02,-1.8)))
+	game.player.relocate_player(pod_room.to_global(origin+Vector3(0,.02,-1.8)))
 	game._sync_zone()
 	var skin: Node3D = game.player.first_person_rig()
 	game.player._update_lower_suit(.016)

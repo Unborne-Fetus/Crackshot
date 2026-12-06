@@ -1,0 +1,691 @@
+extends Node3D
+## New architecture authored from the three-view reference. No old Meridian
+## meshes, floor plan, roof, exterior shell, or room scripts are instantiated.
+## +Z faces the arrival ramp. Map the owning world transform at integration.
+signal lift_arrived(on_skyway: bool)
+const DECK_Y := 11.0
+const TRACK_Y := 25.0
+const INNER_X := 66.0
+const OUTER_X := 116.0
+const KEEL_CENTER := 91.0
+const ROAD_INNER := 49.0
+const ROAD_OUTER := 64.0
+const ARRIVAL_FOOT := Vector3(91,0,151)
+const ARRIVAL_THRESHOLD := Vector3(91,DECK_Y,96)
+const HUB_SPAWN := Vector3(91,DECK_Y+.05,69)
+const PORT_LANDING := Vector3(-70,DECK_Y+.05,0)
+const STARBOARD_LANDING := Vector3(70,DECK_Y+.05,0)
+const LIFT_BOTTOM := Vector3(-88,DECK_Y,0)
+const LIFT_TOP := Vector3(-88,TRACK_Y,0)
+const MUSEUM_DOOR := Vector3(91,DECK_Y+.05,40)
+const TRACK_CONNECT := Vector3(-55,TRACK_Y+.05,0)
+
+var _colors: Dictionary[String,StandardMaterial3D] = {}
+var arrival_drop := 0.0
+var _light: DirectionalLight3D
+var _authored_lamps: Array[OmniLight3D] = []
+var _floor_guide: StandardMaterial3D
+var _mesh_pool: Dictionary[Vector3,BoxMesh] = {}
+var _shape_pool: Dictionary[Vector3,BoxShape3D] = {}
+var _cabin_floor_finish: ShaderMaterial
+var _cabin_floor_strip: ShaderMaterial
+var _cabin_side_finish: ShaderMaterial
+const CABIN_FLOOR_DAY_GAIN := .40
+const CABIN_FLOOR_NIGHT_GAIN := .30
+var _lift: AnimatableBody3D
+var _in_transit := false
+var _at_top := false
+var _upper_landing_guard: StaticBody3D
+var _upper_warning: MeshInstance3D
+
+func _ready() -> void:
+	_style()
+	_keel(-1.0)
+	_keel(1.0)
+	_arrival()
+	_museum()
+	_port_rooms()
+	_port_profile()
+	_bridge()
+	_racetrack()
+	_lift_tower()
+	_detail_floor_routes()
+	_mark("ArrivalCheckpoint",HUB_SPAWN)
+	_mark("MuseumThreshold",MUSEUM_DOOR)
+	_mark("TrackAccess",TRACK_CONNECT)
+	_mark("PortLanding",PORT_LANDING)
+	_mark("StarboardLanding",STARBOARD_LANDING)
+	_mark("TrainingTutorial",Vector3(-102,DECK_Y+.05,61))
+	_mark("TrainingPlates",Vector3(-102,DECK_Y+.05,37))
+	_mark("TrainingFoundry",Vector3(-102,DECK_Y+.05,-35))
+	_mark("PlayerStart",HUB_SPAWN)
+
+func _style() -> void:
+	for spec: Array in [
+		["panel","#64717c",.62,.47],["floor","#9a9c9a",.55,.55],
+		["keel","#34383c",.62,.45],["frame","#788387",.50,.54],
+		["road","#24272b",.93,.04],["paint","#d4cabc",.75,.04],
+		["light","#efad68",.38,.05],["glass","#7eb4b3",.11,.11],
+		["rim","#414b54",.63,.47],["wood","#906d4c",.55,.04],
+		["warm","#e9bf86",.46,.22],["interior","#d3b28e",.72,.09]
+	]:
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color=Color(spec[1])
+		mat.roughness=spec[2]
+		mat.metallic=spec[3]
+		mat.cull_mode=BaseMaterial3D.CULL_DISABLED
+		_colors[spec[0]]=mat
+	var glass_mat: StandardMaterial3D=_colors["glass"]
+	glass_mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass_mat.albedo_color.a=.29
+	var lm: StandardMaterial3D=_colors["light"]
+	lm.emission_enabled=true
+	lm.emission=Color("#ffb873")
+	lm.emission_energy_multiplier=.81
+
+func _parent(label: String) -> Node3D:
+	var n := Node3D.new()
+	n.name=label
+	add_child(n)
+	return n
+
+func _body(parent: Node3D,label: String) -> StaticBody3D:
+	var n:=StaticBody3D.new()
+	n.name=label
+	n.collision_layer=1
+	n.collision_mask=0
+	parent.add_child(n,true)
+	return n
+
+func _mark(label: String,where: Vector3) -> void:
+	var n := Marker3D.new()
+	n.name=label
+	add_child(n)
+	n.position=where
+
+func _box(parent: Node3D,label: String,at: Vector3,size: Vector3,finish: String,solid:=false,orientation:=Basis.IDENTITY) -> MeshInstance3D:
+	var out := MeshInstance3D.new()
+	if not _mesh_pool.has(size):
+		var fresh:=BoxMesh.new()
+		fresh.size=size
+		_mesh_pool[size]=fresh
+	out.mesh=_mesh_pool[size]
+	out.name=label
+	out.material_override=_colors[finish]
+	parent.add_child(out,true)
+	out.position=at
+	out.basis=orientation
+	if solid:
+		var b:=_body(parent,label+"Body")
+		b.position=at
+		b.basis=orientation
+		var s:=CollisionShape3D.new()
+		if not _shape_pool.has(size):
+			var bs:=BoxShape3D.new()
+			bs.size=size
+			_shape_pool[size]=bs
+		s.shape=_shape_pool[size]
+		if finish=="glass":
+			s.set_meta(&"hub_polish_kind",&"window")
+		elif finish in ["panel","frame"]:
+			s.set_meta(&"hub_polish_kind",&"wall")
+		b.add_child(s)
+	return out
+
+func _beam(parent: Node3D,label: String,a: Vector3,b: Vector3,thick: float,finish: String,solid:=false) -> void:
+	var d:=b-a
+	var rot:=Basis(Quaternion(Vector3.UP,d.normalized()))
+	_box(parent,label,(a+b)*.5,Vector3(thick,d.length(),thick),finish,solid,rot)
+
+func _tri(st: SurfaceTool,a: Vector3,b: Vector3,c: Vector3) -> void:
+	st.add_vertex(a)
+	st.add_vertex(b)
+	st.add_vertex(c)
+
+func _quad(st: SurfaceTool,a: Vector3,b: Vector3,c: Vector3,d: Vector3) -> void:
+	_tri(st,a,b,c)
+	_tri(st,a,c,d)
+
+func _surface() -> SurfaceTool:
+	var t:=SurfaceTool.new()
+	t.begin(Mesh.PRIMITIVE_TRIANGLES)
+	return t
+
+func _finish(parent: Node3D,label: String,build: SurfaceTool,material_name: String,solid:=false) -> void:
+	build.generate_normals()
+	var m:=MeshInstance3D.new()
+	m.name=label
+	m.mesh=build.commit()
+	m.material_override=_colors[material_name]
+	parent.add_child(m)
+	if solid:
+		var b:=_body(parent,label+"Body")
+		var c:=CollisionShape3D.new()
+		var s:=m.mesh.create_trimesh_shape()
+		s.backface_collision=true
+		c.shape=s
+		b.add_child(c)
+
+func _keel(side: float) -> void:
+	var n:=_parent("PortKeel" if side<0.0 else "StarboardKeel")
+	# Identical plan families split by a 132 m void, instead of one wide carrier.
+	var plan:=PackedVector2Array([Vector2(INNER_X,-101),Vector2(83,-110),Vector2(110,-101),
+		Vector2(OUTER_X,-87),Vector2(OUTER_X,78),Vector2(104,96),Vector2(78,96),
+		Vector2(INNER_X,78)])
+	var deck:=_surface()
+	var plating:=_surface()
+	var bottom:=_surface()
+	for i in plan.size():
+		var a:=plan[i]
+		var b:=plan[(i+1)%plan.size()]
+		var at:=Vector3(a.x*side,DECK_Y,a.y)
+		var bt:=Vector3(b.x*side,DECK_Y,b.y)
+		var am:=Vector3(lerpf(a.x,KEEL_CENTER,.08)*side,7.8,a.y*.975)
+		var bm:=Vector3(lerpf(b.x,KEEL_CENTER,.08)*side,7.8,b.y*.975)
+		var ab:=Vector3(lerpf(a.x,KEEL_CENTER,.30)*side,3.0,a.y*.908)
+		var bb:=Vector3(lerpf(b.x,KEEL_CENTER,.30)*side,3.0,b.y*.908)
+		_tri(deck,at,bt,Vector3(side*KEEL_CENTER,DECK_Y,0))
+		_quad(plating,at,am,bm,bt)
+		_quad(bottom,am,ab,bb,bm)
+		_tri(bottom,ab,Vector3(side*KEEL_CENTER,3.0,0),bb)
+		# Gaps at the exact bridge or road join stay traversable.
+		var cuts: Array[Vector2] = []
+		if i==7:
+			cuts.append(Vector2((-4.5-a.y)/(b.y-a.y),(4.5-a.y)/(b.y-a.y)))
+		if i==5 and side>0:
+			cuts.append(Vector2((97.0-a.x)/(b.x-a.x),(85.0-a.x)/(b.x-a.x)))
+		var spans: Array=[Vector2(0,1)] if cuts.is_empty() else [
+			Vector2(0,minf(cuts[0].x,cuts[0].y)),Vector2(maxf(cuts[0].x,cuts[0].y),1)]
+		for span in spans:
+			if span.y-span.x>.002:
+				var p:=at.lerp(bt,span.x)
+				var q:=at.lerp(bt,span.y)
+				_beam(n,"RecessedDeckRim",p+Vector3.UP*.57,q+Vector3.UP*.57,1.12,"rim",true)
+				_beam(n,"WarmRim",p+Vector3.UP*1.145,q+Vector3.UP*1.145,.09,"light")
+	_finish(n,"FlightDeck",deck,"floor",true)
+	_finish(n,"ChamferedPlating",plating,"panel")
+	_finish(n,"ShadowChine",bottom,"keel")
+	for z: float in [-56,-19,22,59]:
+		_box(n,"ThrusterHousing",Vector3(side*KEEL_CENTER,2.15,z),Vector3(13,2.7,10),"keel")
+		_box(n,"ThrusterCore",Vector3(side*KEEL_CENTER,.77,z),Vector3(8.3,.20,6.8),"frame")
+
+func _arrival() -> void:
+	var foot := dry_ramp_foot()
+	var n:=_parent("StarboardArrival")
+	var road:=_surface()
+	_quad(road,foot+Vector3.LEFT*5.5,foot+Vector3.RIGHT*5.5,
+		ARRIVAL_THRESHOLD+Vector3.RIGHT*5.5,ARRIVAL_THRESHOLD+Vector3.LEFT*5.5)
+	_finish(n,"SlopingArrivalLane",road,"road",true)
+	for i in range(1,14):
+		var t:=float(i)/14.
+		var a:=foot.lerp(ARRIVAL_THRESHOLD,t)+Vector3.UP*.023
+		_box(n,"RoadCentreDash",a,Vector3(.14,.035,1.9),"paint",false,
+			Basis(Vector3.RIGHT,atan2(DECK_Y-foot.y,55.0)))
+	for side: float in [-1,1]:
+		var o:=Vector3(side*5.52,.16,0)
+		_beam(n,"RoadGuard",foot+o+Vector3.UP*.40,ARRIVAL_THRESHOLD+o+Vector3.UP*.40,.83,"rim",true)
+		_beam(n,"RoadEdgeLight",foot+o+Vector3.UP*.84,ARRIVAL_THRESHOLD+o+Vector3.UP*.84,.08,"light")
+	for x: float in [83.8,98.2]:
+		_box(n,"RecessedPortalJamb",Vector3(x,14.15,81),Vector3(2.7,6.3,22),"panel",true)
+		_box(n,"PortalVerticalLight",Vector3(x,14.1,92.08),Vector3(.16,4.3,.12),"light")
+	_box(n,"RecessedPortalLintel",Vector3(91,17.25,81),Vector3(17.1,1.05,22),"panel",true)
+	var bow:=_surface()
+	_quad(bow,Vector3(67,17.85,53),Vector3(115,17.85,53),Vector3(104,17.85,91),Vector3(78,17.85,91))
+	_finish(n,"IntegratedBowOverhang",bow,"floor",true)
+	for edge: float in [-1,1]:
+		_beam(n,"BowShoulder",Vector3(91+edge*23.7,17.60,54),Vector3(91+edge*13.1,17.60,91),.68,"panel")
+		_beam(n,"PortalWingLight",Vector3(91+edge*14,17.35,89),Vector3(91+edge*7.8,17.35,91),.08,"light")
+		_box(n,"HubGlazedWing",Vector3(91+edge*17.6,14.50,68.0),Vector3(.24,6.70,26.5),"glass",true)
+		_box(n,"HubLowerGlazingSill",Vector3(91+edge*17.6,11.37,68.0),Vector3(.48,.73,26.5),"rim",true)
+	_glow(n,Vector3(91,15.8,84.0),13.,1.15)
+	_box(n,"RecessedPortalLight",Vector3(91,16.66,89),Vector3(10.4,.1,.20),"light")
+
+func _bridge() -> void:
+	var n:=_parent("SkybridgeBelowTrack")
+	_box(n,"BridgeDeck",Vector3(0,DECK_Y-.46,0),Vector3(132.3,.92,8.76),"frame",true)
+	_box(n,"BridgeRoof",Vector3(0,DECK_Y+5.22,0),Vector3(132.04,.55,9.0),"panel",true)
+	for edge: float in [-1,1]:
+		var z:=edge*4.38
+		_box(n,"ContinuousTurquoiseGlazing",Vector3(0,DECK_Y+2.52,z),Vector3(131.8,5.0,.17),"glass",true)
+		_box(n,"LitSafetySil",Vector3(0,DECK_Y+1.12,z),Vector3(131.8,.105,.18),"light")
+		for i in 15:
+			var x:=-66.+float(i)*9.42857
+			_box(n,"Mullion",Vector3(x,DECK_Y+2.58,z),Vector3(.23,5.25,.25),"frame")
+			if i<14:
+				var xx:=x+9.42857
+				var y:=DECK_Y+.29 if i%2==0 else DECK_Y+4.95
+				var yy:=DECK_Y+4.95 if i%2==0 else DECK_Y+.29
+				_beam(n,"Diagonal",Vector3(x,y,z),Vector3(xx,yy,z),.20,"warm")
+
+func _racetrack() -> void:
+	var n:=_parent("OpenSkyCircularTrack")
+	var deck:=_surface()
+	var center:=_surface()
+	var skirts:=_surface()
+	var outer_rail:=_surface()
+	var inner_rail:=_surface()
+	for i in 128:
+		var a:=TAU*i/128.
+		var b:=TAU*(i+1)/128.
+		var da:=Vector3(cos(a),0,sin(a))
+		var db:=Vector3(cos(b),0,sin(b))
+		var h:=Vector3.UP*TRACK_Y
+		var ia:=da*ROAD_INNER+h
+		var ib:=db*ROAD_INNER+h
+		var oa:=da*ROAD_OUTER+h
+		var ob:=db*ROAD_OUTER+h
+		_quad(deck,ia,ib,ob,oa)
+		var ca:=ia-Vector3.UP*.52
+		var cb:=ib-Vector3.UP*.52
+		_tri(center,ca,cb,h-Vector3.UP*.52)
+		_quad(skirts,oa,ob,db*48+Vector3.UP*(TRACK_Y-6.2),da*48+Vector3.UP*(TRACK_Y-6.2))
+		# Omit both sets of barriers at the single port entry throat.
+		if not (absf(oa.z)<5.0 and absf(ob.z)<5.0 and oa.x<0):
+			_quad(outer_rail,oa,ob,ob+Vector3.UP*1.13,oa+Vector3.UP*1.13)
+			_quad(inner_rail,ia,ib,ib+Vector3.UP*.52,ia+Vector3.UP*.52)
+		if i%4==0:
+			var mid:=a+TAU/256.
+			var norm:=Vector3(cos(mid),0,sin(mid))
+			var rot:=Basis(Vector3.UP,-mid)
+			_box(n,"TrackDash",norm*((ROAD_INNER+ROAD_OUTER)*.5)+h+Vector3.UP*.02,Vector3(.14,.025,2.8),"paint",false,rot)
+			_box(n,"AmberRaceRim",norm*(ROAD_OUTER-.18)+h+Vector3.UP*1.12,Vector3(.39,.12,2.2),"light",false,rot)
+	_finish(n,"ContinuousRingRoad",deck,"road",true)
+	_finish(n,"RecessedInfield",center,"keel",true)
+	_finish(n,"StructuralRaceBowl",skirts,"panel")
+	_finish(n,"OutsideTrackBarrier",outer_rail,"frame",true)
+	_finish(n,"InsideTrackBarrier",inner_rail,"rim",true)
+	for x: float in [-1,1]:
+		for z: float in [-1,1]:
+			_box(n,"TrainingInfieldPlinth",Vector3(x*15,TRACK_Y-.33,z*14),Vector3(10,.39,8),"warm",true,Basis(Vector3.UP,(x*z)*.24))
+	for z: float in [-18,18]:
+		for side: float in [-1,1]:
+			_beam(n,"ExternalRaceTruss",Vector3(side*73,DECK_Y+1,z),Vector3(side*47,TRACK_Y-4,z),1.55,"rim")
+
+func _museum() -> void:
+	var n:=_parent("StarboardPanoramicMuseum")
+	_box(n,"ContinuousMuseumRoof",Vector3(91,22.2,-23),Vector3(38.4,.88,121),"panel",true)
+	for face_x: float in [72.0,110.0]:
+		_box(n,"MuseumGalleryGlass",Vector3(face_x,16.7,-23),Vector3(.22,10.0,118),"glass",true)
+		_box(n,"MuseumBaseRail",Vector3(face_x,11.52,-23),Vector3(.44,1.04,119),"rim",true)
+		_box(n,"MuseumCrownRail",Vector3(face_x,21.78,-23),Vector3(.42,.75,119),"panel")
+		for z: int in range(-80,38,10):
+			_box(n,"MuseumGlazingMullion",Vector3(face_x,16.75,z),Vector3(.37,10.9,.35),"frame")
+	for side: float in [-1,1]:
+		_box(n,"EntranceSideGlass",Vector3(91+side*11.48,16.62,36.0),Vector3(14.8,10.73,.22),"glass",true)
+	_box(n,"MuseumEndGlass",Vector3(91,16.62,-82.0),Vector3(38,10.73,.24),"glass",true)
+	_box(n,"DoorHead",Vector3(91,19.91,36.0),Vector3(8.2,4.31,.42),"panel",true)
+	for i in 7:
+		var z:=-70.0+i*15.0
+		_box(n,"WarmExhibitPlinth",Vector3(101.0,11.68,z),Vector3(8.5,1.30,5.9),"wood",true)
+		_box(n,"WarmExhibitionCase",Vector3(101.0,13.52,z),Vector3(7.8,2.25,5.1),"glass")
+		_box(n,"BrightExhibitDatum",Vector3(101.0,12.38,z),Vector3(7.5,.18,4.90),"warm")
+		_box(n,"GalleryLightHousing",Vector3(101.0,21.74,z),Vector3(9.1,.18,.47),"rim")
+		_box(n,"MuseumPendantWarmth",Vector3(101.0,21.63,z),Vector3(8.9,.12,.33),"light")
+		_glow(n,Vector3(100,18.3,z),14,1.1)
+
+	for z:float in [-61.0,-36.0,-10.0,15.0]:
+		_box(n,"ExhibitLaneBezel",Vector3(96.15,11.022,z),Vector3(.105,.010,13.0),"frame")
+	for z:float in [-76.,24.]:
+		_box(n,"GalleryLightHousing",Vector3(81.0,21.74,z),Vector3(9.1,.18,.47),"rim")
+		_box(n,"MuseumPendantWarmth",Vector3(81.0,21.63,z),Vector3(8.9,.12,.33),"light")
+
+func _port_rooms() -> void:
+	var n:=_parent("PortTraining")
+	var rooms:=["Tutorial","PressureHall","SentryFoundry"]
+	for i in rooms.size():
+		var z:float=[60.,35.,-35.][i]
+		_box(n,rooms[i]+"Roof",Vector3(-100,18.1,z),Vector3(27.7,.72,22.7),"panel",true)
+		_box(n,rooms[i]+"ExteriorGlass",Vector3(-113.4,14.4,z),Vector3(.27,6.8,22.17),"glass",true)
+		for dz: float in [-11.,11.]:
+			_box(n,rooms[i]+"SideWall",Vector3(-100,14.4,z+dz),Vector3(27,6.8,.38),"panel",true)
+		for dz: float in [-8.,8.]:
+			_box(n,rooms[i]+"EntryWing",Vector3(-87,14.4,z+dz),Vector3(.50,6.8,6.0),"glass",true)
+		_box(n,rooms[i]+"Bench",Vector3(-107.7,11.6,z),Vector3(6,1.2,4.5),"wood",true)
+		_box(n,rooms[i]+"Lintel",Vector3(-87,17.21,z),Vector3(.45,.70,10),"panel",true)
+		_box(n,rooms[i]+"CeilingLight",Vector3(-100,17.63,z),Vector3(10.0,.13,.39),"light")
+		_glow(n,Vector3(-101,16,z),12,.8)
+
+func _port_profile() -> void:
+	var n:=_parent("ContinuousPortRoofAndGlazedTrainingElevation")
+	# Flat top follows the port keel perimeter; its center slot is the
+	# real lift opening, not a continuous plate over the moving car.
+	var top:=18.77
+	var s:=_surface()
+	_quad(s,Vector3(-67,top,-99),Vector3(-83,top,-108),Vector3(-115,top,-88),Vector3(-67,top,-88))
+	_quad(s,Vector3(-67,top,-88),Vector3(-115,top,-88),Vector3(-115,top,-6),Vector3(-67,top,-6))
+	_quad(s,Vector3(-67,top,6),Vector3(-115,top,6),Vector3(-115,top,77),Vector3(-67,top,77))
+	_quad(s,Vector3(-67,top,77),Vector3(-115,top,77),Vector3(-104,top,94.8),Vector3(-78,top,94.8))
+	_quad(s,Vector3(-67,top,-6),Vector3(-81,top,-6),Vector3(-81,top,6),Vector3(-67,top,6))
+	_quad(s,Vector3(-93,top,-6),Vector3(-115,top,-6),Vector3(-115,top,6),Vector3(-93,top,6))
+	_finish(n,"PortFlushUpperDeck",s,"floor",true)
+	var rear:=_surface()
+	_tri(rear,Vector3(-83,top,-108),Vector3(-110,top,-99),Vector3(-115,top,-88))
+	_finish(n,"ChamferedSternShoulder",rear,"floor",true)
+	_box(n,"IntegratedOutboardTrainingGlass",Vector3(-115,14.92,-4),Vector3(.21,7.30,162),"glass",true)
+	_box(n,"IntegratedOutboardBrow",Vector3(-115,18.36,-4),Vector3(.63,.76,162),"frame")
+	_box(n,"IntegratedOutboardSill",Vector3(-115,11.32,-4),Vector3(.71,.63,162),"frame")
+	for i in 22:
+		var z:=-85.0+i*7.71
+		_box(n,"TrainingElevationMullion",Vector3(-115,14.80,z),Vector3(.33,7.65,.34),"frame")
+		if i%3==1:
+			_box(n,"TrainingWarmWindowStrip",Vector3(-114.77,16.88,z),Vector3(.12,.08,3.7),"light")
+
+func _lift_tower() -> void:
+	var n:=_parent("PortGlassLift")
+	_box(n,"LiftCrown",Vector3(-86.5,32.78,0),Vector3(13,1.10,11.5),"panel",true)
+	_box(n,"UpperLanding",Vector3(-74.32,TRACK_Y-.43,0),Vector3(21.6,.86,8.3),"frame",true)
+	for i in 4:
+		var x:float=-86.5+(-5.8 if i%2==0 else 5.8)
+		var z:float=-5.4 if i<2 else 5.4
+		_box(n,"LiftTowerPost",Vector3(x,22,z),Vector3(.43,22,.43),"frame",true)
+	for z: float in [-5.4,5.4]:
+		_box(n,"FullHeightLiftGlass",Vector3(-86.5,22,z),Vector3(11.6,22,.20),"glass",true)
+		_box(n,"UpperLandingRail",Vector3(-74.32,TRACK_Y+.56,z*.766),Vector3(21.6,1.12,.31),"frame",true)
+	_box(n,"OuterGlazing",Vector3(-92.3,22,0),Vector3(.22,22,10.7),"glass",true)
+	for y:float in [14.7,19.7,24.7,29.7]:
+		for z:float in [-5.43,5.43]:
+			_box(n,"LiftFloorBand",Vector3(-86.5,y,z),Vector3(12.01,.27,.31),"frame")
+	_upper_warning=_box(n,"UpperLiftGate",Vector3(-84.9,TRACK_Y+1.26,0),Vector3(.21,2.52,8.16),"glass",true)
+	_upper_landing_guard=n.get_node("UpperLiftGateBody") as StaticBody3D
+	_box(n,"LowerLiftWaitDeck",Vector3(-80.2,DECK_Y-.23,0),Vector3(7.5,.45,8.1),"frame")
+	_lift=AnimatableBody3D.new()
+	_lift.name="LiftCar"
+	_lift.sync_to_physics=false
+	_lift.collision_layer=1
+	_lift.collision_mask=0
+	n.add_child(_lift)
+	_lift.position=LIFT_BOTTOM-Vector3.UP*.24
+	var s:=CollisionShape3D.new()
+	var bs:=BoxShape3D.new()
+	bs.size=Vector3(7.15,.48,7.7)
+	s.shape=bs
+	_lift.add_child(s)
+	_box(_lift,"LiftCarFloor",Vector3.ZERO,bs.size,"floor")
+	for side:float in [-1.,1.]:
+		var suffix:="Left" if side<0.0 else "Right"
+		_box(_lift,"FloorGlow"+suffix,Vector3(side*3.22,.250,0),Vector3(.125,.016,7.28),"light")
+	_box(_lift,"CarLantern",Vector3(-2.9,.92,0),Vector3(.15,1.5,5.9),"light")
+
+func call_lift(to_skyway: bool) -> bool:
+	if _in_transit or _at_top==to_skyway:
+		return false
+	_in_transit=true
+	_set_upper_gate(true)
+	var target:Vector3=(LIFT_TOP if to_skyway else LIFT_BOTTOM)-Vector3.UP*.24
+	var move:=create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	move.tween_property(_lift,"position",target,3.8)
+	await move.finished
+	_at_top=to_skyway
+	_in_transit=false
+	_set_upper_gate(not _at_top)
+	_lift_rider=null
+	lift_arrived.emit(_at_top)
+	return true
+
+func _glow(parent: Node3D,at: Vector3,reach: float,intensity: float) -> void:
+	var lamp:=OmniLight3D.new()
+	lamp.light_color=Color("#ffbe80")
+	lamp.light_energy=intensity
+	lamp.omni_range=reach
+	parent.add_child(lamp)
+	lamp.position=at
+	lamp.set_meta(&"day_energy",intensity)
+	_authored_lamps.append(lamp)
+
+## The game can align the new bow approach with its preexisting Basin road
+## without moving the outdoor world or baking world coordinates into this scene.
+func dry_ramp_foot() -> Vector3:
+	return ARRIVAL_FOOT-Vector3.UP*arrival_drop
+
+func align_arrival_with(world_foot:Vector3, north_yaw:float) -> void:
+	global_basis=Basis(Vector3.UP,north_yaw)
+	global_position=world_foot-global_basis*dry_ramp_foot()
+
+func service_anchor(key: StringName) -> Vector3:
+	var anchor := get_node_or_null(NodePath(String(key))) as Marker3D
+	return anchor.global_position if anchor!=null else Vector3.INF
+
+## Pure layout classification, independent of the old room enumeration.
+func layout_zone(world_at: Vector3) -> StringName:
+	var p:=to_local(world_at)
+	if p.y>=TRACK_Y-.55 and p.y<TRACK_Y+4.0:
+		if Vector2(p.x,p.z).length()<=ROAD_OUTER+.6:
+			return &"track"
+		if p.x>=-92.0 and p.x<=-63.0 and absf(p.z)<4.25:
+			return &"track_access"
+	if p.y>=DECK_Y-.31 and p.y<DECK_Y+5.25 and absf(p.x)<INNER_X+.05 and absf(p.z)<4.40:
+		return &"skybridge"
+	if p.y>=DECK_Y-.32 and p.y<18.05 and p.x>=-113.40 and p.x<=-86.70:
+		if absf(p.z-60)<11.2:
+			return &"tutorial"
+		if absf(p.z-35)<11.2:
+			return &"pressure_hall"
+		if absf(p.z+35)<11.2:
+			return &"sentry_foundry"
+	if p.x>72.0 and p.x<110 and p.z>-82.0 and p.z<36.03 and p.y>=DECK_Y-.25 and p.y<21.80:
+		return &"museum"
+	if p.z>=96.0 and p.z<=151.0 and absf(p.x-91.0)<=5.7 and p.y>=-arrival_drop-.3:
+		var height:=lerpf(DECK_Y,-arrival_drop,(p.z-96.0)/55.0)
+		if p.y>=height-.35 and p.y<height+3.8:
+			return &"arrival_ramp"
+	if p.x>=66.0 and p.x<=116.0 and p.z>37.0 and p.z<=96.0 and p.y>=DECK_Y-.3 and p.y<17.80:
+		return &"hub"
+	if p.x<=-66.0 and p.x>=-116.0 and absf(p.z)<96.0 and p.y>=DECK_Y-.3 and p.y<18.75:
+		return &"port_deck"
+	return &"outside"
+
+func _set_upper_gate(closed:bool) -> void:
+	if is_instance_valid(_upper_landing_guard):
+		_upper_landing_guard.set_deferred(&"collision_layer",1 if closed else 0)
+		_upper_warning.visible=closed
+
+var dummies: Array[CharacterBody3D] = []
+var _dummy_source: Script
+var _lift_rider: CharacterBody3D
+var _lift_offset := Vector3.ZERO
+
+func use_game_materials(game: Dictionary) -> void:
+	var shader:=load("res://shaders/skyway_cabin.gdshader") as Shader
+	if shader!=null:
+		_cabin_floor_finish=_lift_finish(shader,Color("#404d50"),false)
+		_cabin_floor_strip=_lift_finish(shader,Color("#54a6a0"),true)
+		_cabin_side_finish=_lift_finish(shader,Color("#acf4e7"),true)
+		_lift.get_node("LiftCarFloor").material_override=_cabin_floor_finish
+		_lift.get_node("FloorGlowLeft").material_override=_cabin_floor_strip
+		_lift.get_node("FloorGlowRight").material_override=_cabin_floor_strip
+		_lift.get_node("CarLantern").material_override=_cabin_side_finish
+	# Same game finish recipes on newly authored geometry. Materials remain
+	# distinct: machined deck, brushed plates, polished rails, honed cladding.
+	var mapping:Dictionary={"floor":&"deck","panel":&"wall_steel","frame":&"trim","rim":&"dark"}
+	for node:Node in find_children("*","MeshInstance3D",true,false):
+		var mesh:=node as MeshInstance3D
+		for finish:String in mapping:
+			if mesh.material_override==_colors[finish] and game.has(mapping[finish]):
+				mesh.material_override=game[mapping[finish]]
+				break
+		var label_:=String(mesh.name)
+		if label_=="SlopingArrivalLane" and game.has(&"ramp"):
+			mesh.material_override=game[&"ramp"]
+		elif (label_.begins_with("RoadGuard") or label_.begins_with("ThrusterCore")) and game.has(&"exposed_rail"):
+			mesh.material_override=game[&"exposed_rail"]
+		elif label_ in ["ContinuousMuseumRoof","PortFlushUpperDeck","IntegratedBowOverhang"] and game.has(&"cladding"):
+			mesh.material_override=game[&"cladding"]
+		elif label_.begins_with("RecessedRouteLens") and game.has(&"floor_guide_amber"):
+			mesh.material_override=game[&"floor_guide_amber"]
+		elif label_.begins_with("RecessedRouteLip") and game.has(&"floor_guide_lip"):
+			mesh.material_override=game[&"floor_guide_lip"]
+	for fixture:Node in find_children("*","CollisionShape3D",true,false):
+		var part:=fixture.get_parent()
+		var label_:=String(part.name)
+		var mat: Material = null
+		if label_.begins_with("RoadGuard") or label_.begins_with("ThrusterCore"):
+			mat=game.get(&"exposed_rail")
+		elif label_.begins_with("SlopingArrivalLane"):
+			mat=game.get(&"ramp")
+		elif label_.begins_with("FlightDeck") or label_.begins_with("BridgeDeck"):
+			mat=game.get(&"deck")
+		if mat is ShaderMaterial:
+			var id:Variant = mat.get_shader_parameter(&"surface_material_id")
+			if id is int and id>=0:
+				fixture.set_meta(&"crackshot_surface_id",id)
+
+func _lift_finish(shader:Shader,tint:Color,powered:bool) -> ShaderMaterial:
+	var material:=ShaderMaterial.new()
+	material.shader=shader
+	material.set_shader_parameter(&"steel_tint",tint)
+	material.set_shader_parameter(&"powered_strip",1.0 if powered else 0.0)
+	material.set_shader_parameter(&"strip_gain",1.0)
+	return material
+
+func _detail_floor_routes() -> void:
+	var paths:=_parent("KeelRouteGuideLenses")
+	# Lens top flush with walk surface. Thin strips are visual only; the
+	# continuous structural deck still owns all walking and ride collision.
+	for row: Array in [[91.,52.,30.],[-78.,35.,19.],[-78.,-35.,19.],[-78.,61.,16.]]:
+		for side:float in [-1.,1.]:
+			var x:float = float(row[0])+side*4.1
+			var span:float = row[2]
+			_box(paths,"RecessedRouteLens",Vector3(x,DECK_Y+.021,row[1]),Vector3(.13,.032,span),"light")
+			for lip:float in [-1.,1.]:
+				_box(paths,"RecessedRouteLip",Vector3(x+lip*.125,DECK_Y+.017,row[1]),Vector3(.09,.025,span),"rim")
+	var signs:=_parent("KeelWayfinding")
+	for arrow:Array in [
+		["MERIDIAN",Vector3(91,15.45,88),"#f5dfc3"],
+		["MUSEUM",Vector3(91,16.75,36.24),"#f5dfc3"],
+		["SKYWAY LIFT",Vector3(-86.4,15.0,5.58),"#bce9df"],
+		["PRESSURE HALL",Vector3(-87,17.2,36.4),"#f5dfc3"],
+		["SENTRY FOUNDRY",Vector3(-87,17.2,-33.6),"#f5dfc3"],
+		["TUTORIAL",Vector3(-87,17.2,61.4),"#f5dfc3"],
+	]:
+		var label:=Label3D.new()
+		label.text=arrow[0]
+		label.font_size=46
+		label.outline_size=4
+		label.pixel_size=.037
+		var glyphs:=ThemeDB.fallback_font.get_string_size(label.text,HORIZONTAL_ALIGNMENT_LEFT,-1,label.font_size)
+		label.pixel_size=minf(label.pixel_size,8.65/maxf(glyphs.x,1.0))
+		label.modulate=Color(arrow[2])
+		var at:Vector3=arrow[1]
+		var board:=_box(signs,"PhysicalSignBacking",at,Vector3(9.2,1.6,.16),"keel")
+		if at.x<0 and at.x> -88.0 and str(arrow[0])!="SKYWAY LIFT":
+			board.rotation.y=PI*.5
+			label.rotation.y=PI*.5
+		board.position=at-board.basis.z*.09
+		signs.add_child(label)
+		label.position=at+board.basis.z*.12
+
+func lift_landing(where: Vector3) -> int:
+	var p:=to_local(where)
+	if absf(p.z)>4.65 or p.x< -92.05 or p.x> -78.4:
+		return -1
+	if absf(p.y-DECK_Y)<1.2:
+		return 0
+	if absf(p.y-TRACK_Y)<1.2:
+		return 1
+	return -1
+
+func prompt(world_pos: Vector3) -> String:
+	var level:=lift_landing(world_pos)
+	if level<0:
+		return ""
+	if _in_transit:
+		return "Skyway lift moving"
+	var in_car:=absf(to_local(world_pos).x-LIFT_BOTTOM.x)<3.35
+	if _at_top!=(level==1):
+		return "Call the Skyway lift" if not in_car else "Step out of the lift opening"
+	if not in_car:
+		return "Step onto the Skyway lift"
+	return "Ride to the hub" if _at_top else "Ride to the track"
+
+func start_lift_for_player(actor: CharacterBody3D) -> bool:
+	if not is_instance_valid(actor) or _in_transit:
+		return false
+	var level:=lift_landing(actor.global_position)
+	if level<0:
+		return false
+	var p:=to_local(actor.global_position)
+	var in_car:=absf(p.x-LIFT_BOTTOM.x)<3.35 and absf(p.z)<3.55
+	if _at_top!=(level==1):
+		if not in_car:
+			call_lift(level==1)
+		return true
+	if not in_car:
+		return true
+	if actor.get(&"motorcycle_active")==true and actor.has_method(&"_set_motorcycle_active"):
+		actor.call(&"_set_motorcycle_active",false)
+	_lift_rider=actor
+	_lift_offset=actor.global_position-_lift.global_position
+	call_lift(not _at_top)
+	return true
+
+func _physics_process(_dt:float) -> void:
+	if _in_transit and is_instance_valid(_lift_rider):
+		_lift_rider.global_position=_lift.global_position+_lift_offset
+		_lift_rider.velocity=Vector3.ZERO
+
+func in_transit() -> bool:
+	return _in_transit
+
+func view_light_mix(where:Vector3) -> float:
+	var floor_id:=lift_landing(where)
+	if floor_id<0:
+		return -1.0
+	return float(floor_id)
+
+func contains_world(where:Vector3) -> bool:
+	return layout_zone(where) in [&"track",&"track_access"]
+
+func recover_legacy_checkpoint(where:Vector3) -> Vector3:
+	return where
+
+func set_cabin_night(amount:float) -> void:
+	var night:=clampf(amount,0.0,1.0)
+	var blend:=smoothstep(0.0,1.0,night)
+	if _cabin_floor_strip!=null:
+		_cabin_floor_strip.set_shader_parameter(&"steel_tint",Color("#54a6a0").lerp(Color("#b78753"),blend))
+		_cabin_floor_strip.set_shader_parameter(&"strip_gain",lerpf(CABIN_FLOOR_DAY_GAIN,CABIN_FLOOR_NIGHT_GAIN,blend))
+	if _cabin_side_finish!=null:
+		_cabin_side_finish.set_shader_parameter(&"steel_tint",Color("#acf4e7").lerp(Color("#ffce94"),blend))
+	var panel_lamp:StandardMaterial3D=_colors["light"]
+	panel_lamp.emission_energy_multiplier=lerpf(.04,.85,night)
+	for lamp:OmniLight3D in _authored_lamps:
+		var day:float=lamp.get_meta(&"day_energy",1.0)
+		lamp.light_color=Color("#d9e9ed").lerp(Color("#ffb16b"),night)
+		lamp.light_energy=lerpf(day,day*.73,night)
+
+func update_exterior_glazing(_where:Vector3) -> void:
+	pass
+
+func build_track_targets(from: Script) -> void:
+	_dummy_source=from
+
+func ensure_targets() -> void:
+	if not dummies.is_empty() or _dummy_source==null:
+		return
+	for i in 8:
+		var a:=TAU*(float(i)+.37)/8.
+		var unit:=Vector3(cos(a),0,sin(a))
+		var bot:=_dummy_source.new() as CharacterBody3D
+		bot.name="SkywayDummy%02d" % (i+1)
+		bot.position=unit*(51.1 if i%2==0 else 61.5)+Vector3.UP*(TRACK_Y+.06)
+		bot.rotation.y=atan2(unit.x,unit.z)
+		bot.set_meta(&"awareness_squad",&"skyway_training")
+		bot.set(&"max_health",120.0)
+		add_child(bot)
+		bot.set(&"active",false)
+		dummies.append(bot)
+
+func reset_targets() -> void:
+	ensure_targets()
+	for bot: CharacterBody3D in dummies:
+		if is_instance_valid(bot) and bot.get(&"enabled")==false:
+			bot.call(&"reset_enemy")
+
+func update_finish_wear(wear:float) -> void:
+	var t:=clampf(wear,0.0,1.0)
+	var glass: StandardMaterial3D = _colors["glass"]
+	glass.roughness=lerpf(.11,.4,t)
+	glass.albedo_color=Color("#7eb4b34a").lerp(Color("#aab8b958"),t)
+	for name_:String in ["panel","floor","frame"]:
+		var m:StandardMaterial3D=_colors[name_]
+		m.roughness=lerpf(.42,.77,t)

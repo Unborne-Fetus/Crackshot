@@ -30,7 +30,7 @@ func _verify() -> void:
 	arena.set_outdoor_view(true)
 	var base: Node3D = arena.open_world.base
 	base.set_physics_process(false)
-	var ramp_mesh := base.get_node_or_null("NorthRampDeck") as MeshInstance3D
+	var ramp_mesh := base.get_node_or_null("MeridianTwinKeels/StarboardArrival/SlopingArrivalLane") as MeshInstance3D
 	_check(ramp_mesh!=null and ramp_mesh.mesh.get_surface_count()==1,"one continuous exterior ramp surface uses the finish")
 	_check(ramp_mesh!=null and ramp_mesh.material_override==Look.kit("ramp"),"real visible ramp surface owns the candidate shader")
 	_check(Look.kit("ramp").get_shader_parameter(&"ramp_plating")==true,"ramp uses modeled traction finish")
@@ -46,8 +46,8 @@ func _verify() -> void:
 		for x: float in [-3.40,-1.80,0.0,1.80,3.40]:
 			var center: Vector3 = base.to_global(Base.north_ramp_at(lerpf(Base.RAMP_TOP.z,Base.RAMP_FOOT.z,t))+Vector3(x,0,0))
 			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(center+Vector3.UP*.25,center-Vector3.UP*.25,1))
-			_check(not hit.is_empty() and hit.collider.name=="HoverStationCollision" and
-				absf((hit.position as Vector3).y-center.y)<.025 and (hit.normal as Vector3).y>.94,
+			_check(not hit.is_empty() and String(hit.collider.name).begins_with("SlopingArrivalLane") and
+				absf((hit.position as Vector3).y-center.y)<.025 and absf((hit.normal as Vector3).y-55.0/sqrt(55.0*55.0+34.0*34.0))<.025,
 				"collision follows the curved ramp at %.2f / %.1f" % [t,x])
 	if not headless and failures==0:
 		var camera := Camera3D.new()

@@ -1,6 +1,6 @@
 extends Node
 ## Two compressed streams overlap at phrase endings and gameplay changes.
-enum Mood { ROAM, RIDE, SEARCH, FIGHT }
+enum Mood { ROAM, RIDE, FIGHT }
 const AMBIENT := [
 	"meridian_daybreak", "the_salt_wire", "a_lantern_for_ghostlight", "copper_mile",
 	"under_the_water_tower", "ferrymans_waltz", "last_light_at_breakbeam", "the_long_way_to_meridian",
@@ -26,7 +26,7 @@ const AMBIENT := [
 	"home_by_the_north_star"
 ]
 const RIDING := ["iron_horse_overdrive", "switchback_express", "headlamp_serenade"]
-const SPECIAL := {Mood.SEARCH: "a_spur_in_the_dark", Mood.FIGHT: "red_dust_reckoning"}
+const SPECIAL := {Mood.FIGHT: "red_dust_reckoning"}
 const BLEND := 4.0
 const LEVEL_DB := -8.0
 var voices: Array[AudioStreamPlayer] = []

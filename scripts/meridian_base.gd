@@ -3,6 +3,10 @@ const SignFit := preload("res://scripts/physical_sign_fit.gd")
 ## Meridian's airborne dispatch station. All station elements share the Basin
 ## ground datum; the ramp has a continuous walkable surface from deck to plaza.
 const Chamfer := preload("res://scripts/field_chamfer.gd")
+const NEW_HUB := preload("res://scenes/meridian_twin_keels.tscn")
+var _new_hub: Node3D
+const RIDGE_CLEARANCE_RISE := 23.0
+const NEW_HUB_OFFSET := Vector3(-91.0,RIDGE_CLEARANCE_RISE-3.2,-86.0)
 const Skyway := preload("res://scripts/meridian_racetrack.gd")
 const MuseumLayout := preload("res://scripts/meridian_museum.gd")
 const LayoutLinks := preload("res://scripts/meridian_layout_links.gd")
@@ -13,15 +17,15 @@ const CarrierHull := preload("res://scripts/meridian_carrier_hull.gd")
 const ROOM_LOOK = preload("res://scripts/meridian_look.gd")
 const MAHOGANY := preload("res://shaders/meridian_mahogany.gdshader")
 const SURFACES := preload("res://scripts/surface_catalog.gd")
-const SPAWN_OFFSET := Vector3(0.0,9.16,0.0)
+const SPAWN_OFFSET := Vector3(0.0,7.85+RIDGE_CLEARANCE_RISE,-17.0)
 # Keep the landing on the existing plaza datum; raise the carrier, not the Basin.
 const FLIGHT_RISE := 3.2
 const LEGACY_RAMP_FOOT := Vector3(0.0,0.0,54.0)
 const RAMP_FOOT := Vector3(0.0,-FLIGHT_RISE,65.0)
 const RAMP_APRON_END := 69.0
-const CHECKPOINT_EPOCH := 1
-const RAMP_TOP := Vector3(0.0,9.0,20.0)
-const RAMP_WIDTH := 8.8
+const CHECKPOINT_EPOCH := 2
+const RAMP_TOP := Vector3(0.0,7.8+RIDGE_CLEARANCE_RISE,10.0)
+const RAMP_WIDTH := 11.0
 const NORTH_RAMP_ENTRY := Vector3(21.33,6.0,33.0)
 const NORTH_RAMP_ATRIUM := Vector3(21.33,9.0,20.30)
 const DECK_TOP := 9.0
@@ -84,38 +88,34 @@ func build(enemy_provider: Callable) -> void:
 	_body.collision_layer = 1
 	_body.collision_mask = 0
 	add_child(_body)
-	_build_deck()
-	_build_atrium_finish()
-	_build_north_facade_relief()
-	_build_ramp()
-	_build_engines()
+	_new_hub = NEW_HUB.instantiate()
+	_new_hub.position = NEW_HUB_OFFSET
+	_new_hub.arrival_drop = RIDGE_CLEARANCE_RISE
+	add_child(_new_hub)
+	_racetrack = _new_hub
+	_quarters = Quarters.new()
+	# Keep movable furniture, inventory and interactions, but none of the old
+	# architectural shell, link corridors, track roof, or structural collision.
+	_quarters.position = Vector3(-1.2,RIDGE_CLEARANCE_RISE-1.2,-18.0)
+	add_child(_quarters)
+	_quarters.build(_materials[&"atrium_carbon"],_materials[&"atrium_cobalt"],true)
+	_new_hub.use_game_materials(_materials)
+	_bind_rebuilt_material_envelopes()
+	_new_hub.set_cabin_night(0.0)
+	_new_hub.build_track_targets(Skyway.Dummy)
 	var sentry_artist := ArsenalModels.new()
 	_build_guard(1.0,sentry_artist)
 	_build_guard(-1.0,sentry_artist)
 	_flush_boxes()
-	_racetrack = Skyway.new()
-	_racetrack.name = "MeridianSkyway"
-	add_child(_racetrack)
-	_racetrack.build()
-	_racetrack.anchor_hangar_to_atrium(ATRIUM_ROOF_Y+ATRIUM_ROOF_THICKNESS*.5+.40,ATRIUM_CEILING)
-	_quarters = Quarters.new()
-	add_child(_quarters)
-	_quarters.build(_materials[&"atrium_carbon"],_materials[&"atrium_cobalt"])
-	_twin_bridge = TwinBridge.new()
-	add_child(_twin_bridge)
-	_twin_bridge.build(_materials[&"deck"],_materials[&"exposed_support"],_materials[&"glass"],_materials[&"atrium_signal"])
-	var hull := CarrierHull.new()
-	add_child(hull)
-	hull.build()
-	var museum := MuseumLayout.new()
-	add_child(museum)
-	museum.build()
-	_layout_links = LayoutLinks.new()
-	add_child(_layout_links)
-	_layout_links.build(_materials[&"deck"],_materials[&"wall_steel"])
+
+func new_hub_zone(world_position: Vector3) -> StringName:
+	return _new_hub.layout_zone(world_position) if is_instance_valid(_new_hub) else &"outside"
+
+func new_hub_anchor(anchor: StringName) -> Vector3:
+	return _new_hub.service_anchor(anchor) if is_instance_valid(_new_hub) else Vector3.INF
 
 func layout_link_zone(world_position: Vector3) -> int:
-	return _layout_links.zone(world_position) if is_instance_valid(_layout_links) else -1
+	return 0 if new_hub_zone(world_position)==&"skybridge" else -1
 
 func set_earned_gear_on_display(rewards: Dictionary) -> void:
 	if is_instance_valid(_quarters):
@@ -141,7 +141,7 @@ func racetrack_lift_prompt(world_position: Vector3) -> String:
 func call_racetrack_lift(player: CharacterBody3D) -> bool:
 	if not is_instance_valid(_racetrack):
 		return false
-	return _racetrack.call_lift(player)
+	return _racetrack.start_lift_for_player(player)
 
 func racetrack_lift_in_transit() -> bool:
 	return is_instance_valid(_racetrack) and _racetrack.in_transit()
@@ -150,12 +150,10 @@ func skyway_view_light_mix(world_position: Vector3) -> float:
 	return _racetrack.view_light_mix(world_position) if is_instance_valid(_racetrack) else -1.0
 
 func is_lower_lift_at(world_position: Vector3) -> bool:
-	var offset := to_local(world_position)-Skyway.LOWER
-	return absf(offset.x)<Skyway.SHAFT_CLEARANCE and absf(offset.z)<Skyway.SHAFT_CLEARANCE \
-		and offset.y>=-.5 and offset.y<Skyway.PORTAL_HEIGHT
+	return is_instance_valid(_new_hub) and _new_hub.lift_landing(world_position)==0
 
 func is_twin_bridge_at(world_position: Vector3) -> bool:
-	return is_instance_valid(_twin_bridge) and _twin_bridge.contains_world(world_position)
+	return new_hub_zone(world_position)==&"skybridge"
 
 func recover_racetrack_checkpoint(world_position: Vector3) -> Vector3:
 	var recovered := world_position
@@ -726,26 +724,25 @@ func _build_north_facade_relief() -> void:
 ## Local drive surface, from the south edge of the existing approach apron
 ## through the lower right-hull threshold to the atrium floor.
 static func north_ramp_at(z: float) -> Vector3:
-	if z>=RAMP_FOOT.z:
-		return Vector3(RAMP_FOOT.x,RAMP_FOOT.y,z)
-	if z<=NORTH_RAMP_ENTRY.z:
-		var t := clampf(inverse_lerp(NORTH_RAMP_ENTRY.z,NORTH_RAMP_ATRIUM.z,z),0.0,1.0)
-		return Vector3(NORTH_RAMP_ENTRY.x,lerpf(NORTH_RAMP_ENTRY.y,NORTH_RAMP_ATRIUM.y,t),z)
-	var t := inverse_lerp(RAMP_FOOT.z,NORTH_RAMP_ENTRY.z,z)
-	return Vector3(lerpf(RAMP_FOOT.x,NORTH_RAMP_ENTRY.x,smoothstep(0.0,1.0,t)),lerpf(RAMP_FOOT.y,NORTH_RAMP_ENTRY.y,t),z)
+	var t:=clampf(inverse_lerp(RAMP_TOP.z,RAMP_FOOT.z,z),0.0,1.0)
+	return Vector3(0,lerpf(RAMP_TOP.y,RAMP_FOOT.y,t),z)
 
 ## Move only saves that were actually on the former straight ramp.
 func recover_north_ramp_checkpoint(world: Vector3) -> Vector3:
-	var pos := to_local(world)
-	if pos.z<=RAMP_TOP.z+0.40 or pos.z>=RAMP_FOOT.z-0.12 or absf(pos.x)>=RAMP_WIDTH*0.5:
+	var p:=to_local(world)
+	if p.z<=20.3 or p.z>=64.95:
 		return world
-	var prior_y := lerpf(RAMP_TOP.y,RAMP_FOOT.y,inverse_lerp(RAMP_TOP.z,RAMP_FOOT.z,pos.z))
-	if absf(pos.y-prior_y)>0.42:
-		return world
-	var new_spot := north_ramp_at(pos.z)
-	if absf(pos.x-new_spot.x)<RAMP_WIDTH*0.5 and absf(pos.y-new_spot.y)<0.42:
-		return world
-	return to_global(new_spot+Vector3(pos.x,maxf(pos.y-prior_y,0.025),0.0))
+	var old_center:Vector3
+	if p.z<=33.0:
+		var into_hub:=clampf(inverse_lerp(33.0,20.3,p.z),0.0,1.0)
+		old_center=Vector3(21.33,lerpf(6.0,9.0,into_hub),p.z)
+	else:
+		var into_hub:=clampf(inverse_lerp(65.0,33.0,p.z),0.0,1.0)
+		old_center=Vector3(21.33*smoothstep(0.0,1.0,into_hub),lerpf(-3.2,6.0,into_hub),p.z)
+	var prior_y:=lerpf(9.0,-3.2,inverse_lerp(20.0,65.0,p.z))
+	if (absf(p.x-old_center.x)<4.45 and absf(p.y-old_center.y)<.75) or (absf(p.x)<4.45 and absf(p.y-prior_y)<.75):
+		return to_global(SPAWN_OFFSET)
+	return world
 
 func _build_ramp() -> void:
 	var surf := SurfaceTool.new()
@@ -840,65 +837,19 @@ func _engine_bell_collision(at: Vector3,upper: float,lower: float,height: float,
 	_shape(tube.create_convex_shape(),at,Basis.IDENTITY,paint)
 
 func add_wing_lift() -> void:
-	if not _built or _wing_lift_built:
+	# Arena rotates the station after construction. Refresh world-space
+	# finish volumes using its final transform without adding old engines.
+	_bind_rebuilt_material_envelopes()
+
+func _bind_rebuilt_material_envelopes() -> void:
+	if not is_instance_valid(_new_hub):
 		return
-	_wing_lift_built = true
-	var scrim := Node3D.new()
-	scrim.name = "WingLiftExhaust"
-	add_child(scrim)
-	# Keep all six underfloor spines supporting the actual training rooms,
-	# including their original collision. Their layout is gameplay-owned.
-	var spans := [[30.4,7.3,5.2,3.9,1],[65.5,64.2,20.1,16.1,3],[100.9,4.5,5.3,4.0,1],
-		[129.8,46.1,18.2,14.8,3],[-30.4,7.3,5.2,3.9,1],[-73.7,79.0,6.5,4.45,4]]
-	for section: Array in spans:
-		var center: float = section[0]
-		var length: float = section[1]
-		var spread: float = section[2]
-		var pod_z: float = section[3]
-		var stations: int = section[4]
-		_box(Vector3(center,8.13,0),Vector3(length,0.96,spread*2.0),&"steel",true)
-		_box(Vector3(center,7.47,0),Vector3(length*0.96,0.57,spread*1.38),&"dark",true)
-		for side: float in [-1.0,1.0]:
-			_box(Vector3(center,7.83,side*spread*0.85),Vector3(length,0.83,0.58),&"trim",true)
-			_box(Vector3(center,7.79,side*(spread*0.85+0.31)),Vector3(length*0.97,0.14,0.08),&"signal")
-			for i in stations:
-				var x := center if stations==1 else center + lerpf(-length*0.38,length*0.38,float(i)/(stations-1))
-				var mount := Vector3(x,6.62,side*pod_z)
-				var radius := 1.75 if length>20.0 else 1.19
-				_engine_box_collision(mount+Vector3.UP*0.91,Vector3(radius*2.30,1.48,radius*2.30),&"oxide")
-				_engine_box_collision(mount+Vector3.UP*0.32,Vector3(radius*2.42,0.25,radius*2.42),&"trim")
-	# Two exact mirrored pairs fore/aft, well clear of the ramp, flight deck
-	# and lift. Oversized bell and broad recessed throat read from ground level.
-	var transforms: Array[Transform3D] = []
-	var bells := [[],[],[]]
-	for side: float in [-1.0,1.0]:
-		for pair: Vector2 in [Vector2(55,25),Vector2(111,-21)]:
-			var radius := 5.5
-			var mount := Vector3(pair.x*side,6.03,pair.y)
-			var scale := Vector3(radius,2.8,radius)
-			for part in 3:
-				bells[part].append(Transform3D(Basis.IDENTITY.scaled_local(scale),mount+Vector3.DOWN*float([.08,1.72,2.16][part])))
-			var plume_height := 7.2
-			transforms.append(Transform3D(Basis.IDENTITY.scaled_local(Vector3(radius*.77,plume_height,radius*.77)),mount-Vector3.UP*(2.34+plume_height*.5)))
-	for part in 3:
-		var tube := CylinderMesh.new()
-		tube.top_radius = [1.11,.94,.80][part]
-		tube.bottom_radius = [.79,.82,.77][part]
-		tube.height = [.92,.30,.14][part]
-		tube.radial_segments = 16
-		tube.rings = 1
-		tube.material = _materials[[&"steel",&"exposed_rail",&"signal"][part]]
-		_lift_batch(scrim,"EngineBells%d"%part,tube,bells[part])
-	var flame := CylinderMesh.new()
-	flame.top_radius = 1.0
-	flame.bottom_radius = 0.14
-	flame.height = 1.0
-	flame.radial_segments = 16
-	flame.rings = 1
-	flame.material = _materials[&"flame"]
-	_lift_batch(scrim,"WingThrusterPlumes",flame,transforms)
-	scrim.set_meta(&"lift_world_offsets",transforms)
-	_flush_boxes()
+	for mat:ShaderMaterial in _atrium_steel_materials:
+		mat.set_shader_parameter(&"station_boundary_blend",.30)
+		mat.set_shader_parameter(&"station_twin_keels",true)
+		mat.set_shader_parameter(&"station_port_center",_new_hub.to_global(Vector3(-91,17,-7)))
+		mat.set_shader_parameter(&"station_starboard_center",_new_hub.to_global(Vector3(91,13.1,-7)))
+		mat.set_shader_parameter(&"station_bridge_center",_new_hub.to_global(Vector3(0,13.6,0)))
 
 func _lift_batch(holder: Node3D,label: String,mesh: Mesh,poses: Array) -> void:
 	var multi := MultiMesh.new()
@@ -914,12 +865,13 @@ func _lift_batch(holder: Node3D,label: String,mesh: Mesh,poses: Array) -> void:
 	holder.add_child(batch)
 
 func _build_guard(s: float,artist: RefCounted) -> void:
-	var at := Vector3(s*7.09,6.35,25.1)
+	var at := Vector3(s*7.09,north_ramp_at(25.1).y+.27,25.1)
+	var new_lip := at.y-6.35
 	# Integrated load-bearing nose sponson instead of a leg to ground.
-	_box(Vector3(at.x,6.36,20.10),Vector3(4.10,1.30,6.60),&"steel",true)
-	_box(Vector3(at.x,5.75,23.83),Vector3(3.50,0.95,3.20),&"dark",true)
-	_box(Vector3(at.x,6.21,24.22),Vector3(2.83,0.46,2.32),&"trim",true)
-	_box(Vector3(at.x,6.45,25.39),Vector3(2.45,0.10,0.15),&"amber")
+	_box(Vector3(at.x,6.36+new_lip,20.10),Vector3(4.10,1.30,6.60),&"steel",true)
+	_box(Vector3(at.x,5.75+new_lip,23.83),Vector3(3.50,0.95,3.20),&"dark",true)
+	_box(Vector3(at.x,6.21+new_lip,24.22),Vector3(2.83,0.46,2.32),&"trim",true)
+	_box(Vector3(at.x,6.45+new_lip,25.39),Vector3(2.45,0.10,0.15),&"amber")
 	_tube(at-Vector3.UP*0.29,0.99,1.18,0.45,&"oxide",true)
 	var pivot := Node3D.new()
 	pivot.name = "RampSentinelLeft" if s < 0.0 else "RampSentinelRight"
@@ -1010,6 +962,8 @@ func _physics_process(delta: float) -> void:
 # Use the existing transparent glazing material and shared hub wear clock;
 # no extra pane, draw pass, or change to glass collision.
 func update_glass_wear(factor: float) -> void:
+	if is_instance_valid(_new_hub):
+		_new_hub.update_finish_wear(factor)
 	var glass := _materials.get(&"glass") as StandardMaterial3D
 	if glass==null:
 		return

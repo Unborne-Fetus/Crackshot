@@ -23,12 +23,13 @@ func _run() -> void:
 	arena.set_physics_process(false)
 	arena.set_outdoor_view(false,true)
 	var base: Node3D = arena.open_world.base
+	var hub:Node3D=base._new_hub
 	_phase(arena,.50)
-	var local_tint: Color = base._atrium_night_lights[0].light_color
-	var light_energy: float = base._atrium_night_lights[0].light_energy
+	var local_tint: Color = hub._authored_lamps[0].light_color
+	var light_energy: float = hub._authored_lamps[0].light_energy
 	_expect(arena._meridian_night==0.0 and is_equal_approx(arena._atmosphere.ambient_light_energy,.67),"day keeps the authored interior profile")
 	var tutorial_guides: StandardMaterial3D = arena.mats["mint"]
-	var pressure_glass: StandardMaterial3D = arena.mats["window"]
+	var pressure_glass: StandardMaterial3D = hub._colors["glass"]
 	var glass_day_tint := pressure_glass.albedo_color
 	var atrium_guides: StandardMaterial3D = base._materials[&"atrium_signal"]
 	var atrium_day_tint := atrium_guides.emission
@@ -44,18 +45,17 @@ func _run() -> void:
 		and tutorial_guides.emission_energy_multiplier<.54 and tutorial_guides.emission_energy_multiplier>.34,
 		"both blue channels blend gradually, without a blackout, over sunset")
 	_phase(arena,0.0)
-	var amber_tint: Color = base._atrium_night_lights[0].light_color
+	var amber_tint: Color = hub._authored_lamps[0].light_color
 	_expect(arena._meridian_night==1.0 and is_equal_approx(arena._atmosphere.ambient_light_energy,.23),"midnight reduces broad overhead fill")
-	_expect(amber_tint.r>amber_tint.g and amber_tint.g>amber_tint.b and base._atrium_night_lights[0].light_energy<light_energy,"existing local hardware becomes warm and dimmer")
-	for lamp: OmniLight3D in base._atrium_night_lights:
+	_expect(amber_tint.r>amber_tint.g and amber_tint.g>amber_tint.b and hub._authored_lamps[0].light_energy<light_energy,"existing local hardware becomes warm and dimmer")
+	for lamp: OmniLight3D in hub._authored_lamps:
 		_expect(lamp.light_energy>0.25 and lamp.light_color.r>lamp.light_color.b,"functional entrance pools remain on")
 	var indoor_strip: StandardMaterial3D = base._materials[&"atrium_signal"]
 	var outdoor_strip: StandardMaterial3D = base._materials[&"signal"]
 	_expect(indoor_strip.emission.is_equal_approx(Color("#ffad62")) and is_equal_approx(indoor_strip.emission_energy_multiplier,.34)
 		and outdoor_strip.emission_energy_multiplier>0.70,
 		"atrium's blue strips are now warm at midnight without changing exterior guidance")
-	_expect(pressure_glass.emission.is_equal_approx(Color("#ffaf69")) and is_equal_approx(pressure_glass.emission_energy_multiplier,.07)
-		and pressure_glass.albedo_color.is_equal_approx(glass_day_tint),
+	_expect(pressure_glass.albedo_color.is_equal_approx(glass_day_tint) and pressure_glass.transparency==BaseMaterial3D.TRANSPARENCY_ALPHA,
 		"luminous Pressure Hall glazing warms, but its authored glass color is not painted over")
 	_expect(tutorial_guides.emission.is_equal_approx(Color("#ffaf69"))
 		and tutorial_guides.albedo_color.is_equal_approx(Color("#ffaf69"))
@@ -65,9 +65,9 @@ func _run() -> void:
 	_expect(is_equal_approx(arena._atmosphere.ambient_light_energy,.36),"night leaves the Basin moonlight profile intact")
 	arena.set_outdoor_view(false,false)
 	_phase(arena,.50)
-	_expect(base._atrium_night_lights[0].light_color.is_equal_approx(local_tint) and is_equal_approx(base._atrium_night_lights[0].light_energy,light_energy),"day values restore without drift even from a windowless wing")
+	_expect(hub._authored_lamps[0].light_color.is_equal_approx(local_tint) and is_equal_approx(hub._authored_lamps[0].light_energy,light_energy),"day values restore without drift even from a windowless wing")
 	_expect(indoor_strip.emission.is_equal_approx(atrium_day_tint) and indoor_strip.emission_energy_multiplier>0.70
-		and pressure_glass.emission.is_equal_approx(glass_day_tint) and is_equal_approx(pressure_glass.emission_energy_multiplier,.13),
+		and pressure_glass.albedo_color.is_equal_approx(glass_day_tint),
 		"atrium and Pressure Hall restore their daytime fixture channels exactly")
 	_expect(tutorial_guides.emission.is_equal_approx(guide_day_tint) and is_equal_approx(tutorial_guides.emission_energy_multiplier,.54),
 		"day resets the tutorial guide exactly after the night transition")

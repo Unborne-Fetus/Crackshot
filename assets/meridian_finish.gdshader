@@ -16,6 +16,10 @@ uniform float surf_weight = 0.0;
 uniform bool station_all_steel = false;
 // A narrow blend at the room boundary prevents a hard material-shaped light edge.
 uniform float station_boundary_blend : hint_range(.05, .75) = .30;
+uniform bool station_twin_keels = false;
+uniform vec3 station_port_center = vec3(0.);
+uniform vec3 station_starboard_center = vec3(0.);
+uniform vec3 station_bridge_center = vec3(0.);
 uniform bool station_training_steel = false;
 uniform int station_shared_steel_id = -1;
 uniform vec3 station_steel_finish = vec3(.23,.65,.0);
@@ -131,6 +135,14 @@ void fragment() {
 	vec3 local_station = hull_pos-station_meridian_origin;
 	float atrium_margin = min(min(27.45-abs(local_station.x),20.5-abs(local_station.z)),
 		min(local_station.y-8.30,19.43-local_station.y));
+	if (station_twin_keels) {
+		vec3 port_margin = vec3(26.5, 17.5, 105.0)-abs(hull_pos-station_port_center);
+		vec3 starboard_margin = vec3(26.5, 11.5, 105.0)-abs(hull_pos-station_starboard_center);
+		vec3 bridge_margin = vec3(67.0, 3.9, 5.1)-abs(hull_pos-station_bridge_center);
+		atrium_margin = max(max(min(min(port_margin.x, port_margin.y), port_margin.z),
+			min(min(starboard_margin.x, starboard_margin.y), starboard_margin.z)),
+			min(min(bridge_margin.x, bridge_margin.y), bridge_margin.z));
+	}
 	float atrium_weight = station_all_steel ? smoothstep(0.0,station_boundary_blend,atrium_margin) : 0.0;
 	bool training_steel = station_training_steel && local_station.y>=-.86 && local_station.y<=13.5;
 	float station_weight = training_steel ? 1.0 : atrium_weight;

@@ -46,34 +46,25 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 	_expect(game.arsenal.active, "fresh click after release is allowed")
-	# Exercise the real HUD and crouch input, not a detached UI sample.
-	game.current_range = game.arena.RangeId.TUTORIAL
+	# Crouch remains a movement action; no awareness state brings an alert icon back.
 	Input.action_press(&"crouch")
 	await physics_frame
 	await physics_frame
-	game.current_range = game.arena.RangeId.TUTORIAL
-	game._update_stealth(1.0)
-	_expect(game.player.is_crouched and not game.stealth_icon.visible, "undetected crouch has no stealth indicator")
+	_expect(game.player.is_crouched and game.find_child("StealthIndicator",true,false)==null,
+		"crouch still works without a stealth HUD")
 	Input.action_release(&"crouch")
 	var scout = game.arena.tutorial_enemies[0]
 	scout.active = true
 	scout.player = game.player
-	scout._suspicion = 0.45
-	game._update_stealth(1.0)
-	_expect(game.stealth_icon.visible and game._stealth_mark==game.StealthMark.SUSPICIOUS
-		and game.stealth_icon.anchor_top==0.0 and game.stealth_icon.position.y<60.0
-		and game.stealth_icon.get_child_count()==0,"suspicion draws only a symbol at the top")
-	game.boss_panel.show()
-	game._update_stealth(1.0)
-	_expect(game.stealth_icon.position.y>game.boss_panel.position.y+game.boss_panel.size.y,"stealth symbol clears the active commander header")
-	game.boss_panel.hide()
-	scout._suspicion = 0.0
-	scout.receive_body_report(scout.global_position)
-	game._update_stealth(1.0)
-	_expect(game.stealth_icon.visible and game._stealth_mark==game.StealthMark.BODY,"body discovery has a distinct symbol")
+	scout._pursuing = true
+	scout._pursuit_memory = 2.0
+	game.current_range = game.arena.RangeId.TUTORIAL
+	game._tick_combat_activity(1.0)
+	_expect(game._in_combat and game.find_child("StealthIndicator",true,false)==null,
+		"confirmed pursuit still drives the combat score, not an alert icon")
 	game.atlas.show()
-	game._update_stealth(1.0)
-	_expect(not game.stealth_icon.visible,"field atlas suppresses the stealth symbol")
+	game._tick_combat_activity(1.0)
+	_expect(not game._in_combat,"the field atlas clears the combat score state")
 	scout.clear_pursuit()
 	scout.active = false
 	game.atlas.hide()
@@ -220,12 +211,14 @@ func _run() -> void:
 	center_game.atlas.travel_requested.emit(&"meridian")
 	_expect(center_game.player.global_position.distance_to(dispatch)<0.15 and center_game.player.health==61.0 and center_game.arsenal.magazines[center_game.arsenal.slot]==2, "atlas travel returns to deck without refilling health or ammunition")
 	DirAccess.remove_absolute(center_game.campaign_save_path)
-	var deck: Vector3 = center_game.arena.open_world.base.global_position
-	deck.y += 9.1
-	_expect(center_game.arena.zone_at(deck+Vector3(38,0,0)) == center_game.arena.RangeId.TUTORIAL
-		and center_game.arena.zone_at(deck+Vector3(-39,0,0)) == center_game.arena.RangeId.PLATES
-		and center_game.arena.zone_at(deck+Vector3(-120,0,0)) == center_game.arena.RangeId.ROBOTS,
-		"training is east and both shooting ranges are west of the default atrium spawn")
+	var base:Node3D=center_game.arena.open_world.base
+	var hub:Node3D=base._new_hub
+	var expected:= [center_game.arena.RangeId.TUTORIAL,center_game.arena.RangeId.PLATES,center_game.arena.RangeId.ROBOTS]
+	var rooms: Array[StringName]=[&"TrainingTutorial",&"TrainingPlates",&"TrainingFoundry"]
+	for k in rooms.size():
+		var at:Vector3=hub.service_anchor(rooms[k])
+		_expect(hub.to_local(at).x<0 and center_game.arena.zone_at(at)==expected[k],
+			"actual game maps the three independent port training rooms: "+str(rooms[k]))
 	center_game.queue_free()
 	game.queue_free()
 	await process_frame

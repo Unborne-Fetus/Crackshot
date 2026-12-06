@@ -56,57 +56,11 @@ func _run() -> void:
 	guard.set_physics_process(false)
 	watcher.set_physics_process(false)
 	await _place(Vector3(0,0.04,-1.45),guard.aim_point())
-	check(not gun.melee_attack(true),"frontal hold cannot select a quiet ground finish")
+	check(not gun.melee_attack(true),"obsolete quiet request never starts a frontal execution")
 	await _place(Vector3(0,0.04,1.45),guard.aim_point())
-	guard.receive_sighting(actor.global_position)
-	check(not gun.melee_attack(true),"an already notified guard cannot be quietly grabbed")
-	guard.clear_pursuit()
-	gun._melee_input_held = true
-	gun._melee_input_elapsed = Guns.STEALTH_HOLD-0.04
-	gun._tick_melee_input(0.02)
-	check(not gun.is_melee_active(),"F must be held past the quiet threshold")
-	gun._tick_melee_input(0.03)
-	check(gun.is_melee_active() and gun._finisher_style==Moves.STEALTH and actor._melee_invulnerable,"held rear finish starts a unique protected pose")
-	check(watcher._finisher_retreat==0.0,"rear takedown must not send the loud finisher retreat cue to a nearby guard")
-	actor.health = 37.0
-	gun.tick_timers(Guns.MELEE_IMPACT+0.01)
-	check(actor.health==100.0,"successful ground stealth kill refills full health")
-	check(not guard.enabled and actor.shield_kills==1 and not watcher.has_combat_reaction(),"rear kill awards shield charge and does not instantly alert bystanders")
-	gun.tick_timers(1.0)
-	check(not actor._melee_invulnerable and not actor._finisher_locked,"rear finish restores player control")
-	await physics_frame
-	await physics_frame
-	watcher._look_for_bodies(1.0)
-	check(guard.is_in_group(Awareness.BODY_GROUP) and not guard.get_meta(&"body_reported",false),
-		"finished body exists but does not alarm a guard looking away")
-	watcher.rotation.y = PI*.5
-	watcher._look_for_bodies(1.0)
-	check(guard.get_meta(&"body_reported",false) and watcher._reaction==Guard.Reaction.BODY
-		and not watcher.knows_player_whereabouts(),"an actual corpse sighting starts a body search without a player lock")
-	watcher.clear_pursuit()
-	guard.reset_enemy()
+	check(not gun.melee_attack(true),"obsolete quiet request never starts a rear execution")
 	await _place(Vector3(0,8.1,1.55),guard.aim_point())
-	var roof := block(Vector3(0,4,0),Vector3(9,0.32,8))
-	await physics_frame
-	await physics_frame
-	check(not gun.melee_attack(true),"roof blocks otherwise valid aerial finish")
-	roof.queue_free()
-	await physics_frame
-	await physics_frame
-	actor.camera.look_at(guard.aim_point())
-	check(gun.melee_attack(true) and gun._finisher_style==Moves.AERIAL,"an 8 m aerial approach can select the separate animation")
-	var start: Vector3 = actor.global_position
-	actor.health = 27.0
-	for i in 50:
-		gun.tick_timers(1.0/60.0)
-	check(actor.global_position.y<0.45 and actor.global_position.y>=0.0 and start.y-actor.global_position.y>7.0,"dive moves the real collision body down safely")
-	check(not guard.enabled and actor.shield_kills==1 and not watcher.has_combat_reaction(),"aerial impact finishes silently and awards shield charge")
-	check(actor.health==100.0,"successful aerial stealth kill refills full health")
-	var ground_pose: Dictionary = Moves.hands(Moves.STEALTH,0.567)
-	var sky_pose: Dictionary = Moves.hands(Moves.AERIAL,0.567)
-	check((ground_pose.boot as Vector3).is_equal_approx(Moves.BOOT_HOME) and (sky_pose.boot as Vector3).z<-1.0,"aerial boot plant is not the rear restraint animation")
-	gun.tick_timers(1.0)
-	check(not actor._melee_invulnerable and not actor._finisher_locked,"aerial finish releases protection and controls")
+	check(not gun.melee_attack(true) and not gun.is_melee_active(),"obsolete quiet request never starts an aerial execution")
 	guard.queue_free()
 	watcher.queue_free()
 	await physics_frame
@@ -155,5 +109,5 @@ func _run() -> void:
 	check(not near.enabled and hidden.enabled and actor.global_position.z>6.4 and not gun.is_melee_active(),"solid cover blocks chained movement and preserves hidden target")
 	gate.queue_free()
 	if failures==0:
-		print("CRACKSHOT STEALTH FINISHERS PASS: quiet healing, safe aerial descent, physically chained melee and cap")
+		print("CRACKSHOT STEALTH FINISHERS PASS: removed quiet executions, retained chained combat and cap")
 	quit(failures)

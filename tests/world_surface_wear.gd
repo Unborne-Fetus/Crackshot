@@ -5,7 +5,7 @@ const RAMP_BASE := preload("res://scripts/meridian_base.gd")
 const Game = preload("res://main.tscn")
 const Wear = preload("res://scripts/surface_age.gd")
 const Save = preload("res://scripts/campaign_save.gd")
-const SavePath := "user://qa_surface_weather_disposable.cfg"
+var SavePath := "user://qa_surface_weather_%d.cfg" % Time.get_ticks_usec()
 
 func _aim_at(game: Node, point: Vector3) -> void:
 	var direction: Vector3 = (point-game.player.camera.global_position).normalized()
@@ -107,20 +107,25 @@ func _run() -> void:
 	for slot in [&"trim",&"deck",&"cladding"]:
 		assert(base._materials[slot]!=rail)
 		assert(base._materials[slot].get_shader_parameter(&"exposed_bare_metal")!=true)
-	var ramp_rails := base.get_node_or_null("Station_exposed_rail") as MultiMeshInstance3D
-	var engine_rims := base.get_node_or_null("WingLiftExhaust/EngineBells1") as MultiMeshInstance3D
-	assert(ramp_rails and ramp_rails.multimesh.instance_count==2 and ramp_rails.multimesh.mesh.surface_get_material(0)==rail,
-		"both real ramp rails use the wear-aware glossy finish")
-	assert(engine_rims and engine_rims.multimesh.instance_count==4 and engine_rims.multimesh.mesh.surface_get_material(0)==rail,
-		"all four new engine rims carry the same wear-aware finish without extra draws")
+	var station:Node3D=base._new_hub
+	var ramp_rails:=0
+	var engine_rims:=0
+	for piece:Node in station.find_children("*","MeshInstance3D",true,false):
+		if str(piece.name).begins_with("RoadGuard"):
+			assert(piece.material_override==rail,"each actual ramp rail uses wear-aware glossy finish")
+			ramp_rails+=1
+		if str(piece.name).begins_with("ThrusterCore"):
+			assert(piece.material_override==rail,"each aft keel core uses wear-aware glossy finish")
+			engine_rims+=1
+	assert(ramp_rails==2 and engine_rims==8)
 	if DisplayServer.get_name()!="headless":
 		game.set_process(false)
 		var camera := Camera3D.new()
 		root.add_child(camera)
 		camera.make_current()
 		var cases := [
-			[Vector3(3.15,6.18,39.9),Vector3(4.3,5.0,38.4),"ramp"],
-			[Vector3(47,1.25,33),Vector3(55,4.35,25),"engine"],
+			[station.position+Vector3(93.0,-2.5,119.0),station.position+Vector3(96.50,-2.9,120.5),"ramp"],
+			[station.position+Vector3(91,-.2,29),station.position+Vector3(91,.77,22),"engine"],
 			[Vector3(-3.4,1.3,58.3),Vector3(0.8,0.1,65.8),"road"]
 		]
 		for case: Array in cases:
@@ -206,19 +211,22 @@ func _run() -> void:
 	assert(game._surface_age.hub_checkpoint()==0)
 	assert(Save.read(SavePath).position==checkpoint.position)
 	# Test the exact reported ramp, grounded hit normal, and real tool tip.
+	base=game.arena.open_world.base
+	station=base._new_hub
 	game._start(false)
-	game.player.relocate_player(Vector3(.16,94.05,-5311.84)+Vector3.UP*RAMP_BASE.FLIGHT_RISE)
-	game.player.rotation.y=deg_to_rad(171.5)
+	game.player.relocate_player(base.to_global(base.north_ramp_at(34.)+Vector3.UP*.055))
+	game.player.rotation.y=0.0
 	game.player._pitch=deg_to_rad(-75.0)
 	game.player._head.rotation.x=game.player._pitch
 	for i in range(12):
 		await physics_frame
 	game._sync_zone()
 	game.capture_confirmed=true
+	_aim_at(game,base.to_global(base.north_ramp_at(33.18)))
 	game.player._render_view()
 	assert(game.player.is_on_floor())
 	var contacts: Array[Dictionary] = game._polisher_contacts(0.0)
-	assert(contacts.size()==2 and contacts[0].normal.z<-.20 and contacts[1].normal.z<-.20)
+	assert(contacts.size()==2 and absf(contacts[0].normal.z)>.20 and absf(contacts[1].normal.z)>.20)
 	game._input(event)
 	game._tick_hub_polisher(.25,true)
 	var polisher:Node3D=game._polisher
@@ -231,19 +239,19 @@ func _run() -> void:
 	assert((polisher.get_node("ClothContact") as Node3D).global_position.distance_to(contacts[1].position)<.003)
 	assert(polisher.get_node("PolisherRightGlove").is_visible_in_tree())
 	assert(polisher.get_node("ClothContact/ClothLeftGlove").is_visible_in_tree())
-	game.player._apply_look_angles(Vector2(0,deg_to_rad(-75.0)))
+	_aim_at(game,game.player.camera.global_position+Vector3.UP*4.0+Vector3.FORWARD*3.0)
 	game.player._render_view()
 	game._tick_hub_polisher(.25,true)
 	assert(not polisher.visible and game._polish_elapsed==0.0 and not game.arsenal.input_suspended)
-	game.player.relocate_player((Vector3(.16,97.05,-5311.84)+Vector3.UP*RAMP_BASE.FLIGHT_RISE))
+	game.player.relocate_player(base.to_global(base.north_ramp_at(34.)+Vector3.UP*3.0))
 	assert(game._polisher_contacts(0).is_empty(),"an airborne camera cannot start a cleaning pass")
 	# Use actual back-wall steel and atrium glazing collisions, not mock hits.
 	var hub_base: Node3D = game.arena.open_world.base
-	game.player.relocate_player(hub_base.to_global(Vector3(26.32,9.05,-18.56)))
+	game.player.relocate_player(station.to_global(Vector3(97.75,11.055,88.0)))
 	for i in 16:
 		await physics_frame
 	game._sync_zone()
-	var wall_point: Vector3 = hub_base.to_global(Vector3(26.32,10.70,-19.95))
+	var wall_point: Vector3 = station.to_global(Vector3(96.86,12.70,88.0))
 	_aim_at(game,wall_point)
 	contacts = game._polisher_contacts(.24)
 	assert(contacts.size()==2 and contacts[0].polish_kind==&"wall" and absf(contacts[0].normal.y)<.18,
@@ -255,11 +263,11 @@ func _run() -> void:
 	assert(polisher.get_node("ClothContact/YellowMicrofiberCloth")!=null and polisher.get_node("ClothContact/ClothLeftGlove").is_visible_in_tree())
 	game._end_hub_polish()
 
-	game.player.relocate_player(hub_base.to_global(Vector3(-18.20,9.05,-18.50)))
+	game.player.relocate_player(station.to_global(Vector3(107.55,11.055,68.0)))
 	for i in 16:
 		await physics_frame
 	game._sync_zone()
-	var pane_point: Vector3 = hub_base.to_global(Vector3(-18.20,10.72,-19.95))
+	var pane_point: Vector3 = station.to_global(Vector3(108.6,12.62,68.0))
 	_aim_at(game,pane_point)
 	contacts = game._polisher_contacts(.11)
 	assert(contacts.size()==2 and contacts[0].polish_kind==&"window" and contacts[0].shape==contacts[1].shape,
@@ -267,16 +275,16 @@ func _run() -> void:
 
 	# A centre hit near the frame is not enough when the brush/rag cannot
 	# both remain on the same physical pane.
-	game.player.relocate_player(hub_base.to_global(Vector3(-15.83,9.05,-18.50)))
+	game.player.relocate_player(station.to_global(Vector3(107.55,11.055,81.14)))
 	for i in 16:
 		await physics_frame
-	_aim_at(game,hub_base.to_global(Vector3(-15.83,10.72,-19.95)))
+	_aim_at(game,station.to_global(Vector3(108.6,12.63,81.14)))
 	var pane_eye: Vector3 = game.player.camera.global_position
 	var pane_front: Vector3 = -game.player.camera.global_basis.z
 	var pane_edge: Dictionary = game._polish_raycast(pane_eye,pane_eye+pane_front*game.POLISH_REACH,hub_base._body)
 	assert(not pane_edge.is_empty() and pane_edge.polish_kind==&"window" and game._polisher_contacts(0).is_empty(),
 		"contact cannot hang off the pane or cross the mullion")
-	game.player.relocate_player(hub_base.to_global(Vector3(-18.20,9.05,-18.50)))
+	game.player.relocate_player(station.to_global(Vector3(107.55,11.055,68.0)))
 	for i in 16:
 		await physics_frame
 	_aim_at(game,pane_point)
@@ -289,7 +297,7 @@ func _run() -> void:
 	blocker.shape=box
 	obstacle.add_child(blocker)
 	root.add_child(obstacle)
-	obstacle.global_position=hub_base.to_global(Vector3(-18.20,10.7,-19.22))
+	obstacle.global_position=station.to_global(Vector3(108.04,12.66,68.0))
 	await physics_frame
 	await physics_frame
 	assert(game._polisher_contacts(0).is_empty(),"an intervening prop blocks the cleaning ray")
@@ -298,9 +306,10 @@ func _run() -> void:
 	await physics_frame
 
 	game._surface_age.restore(1800,1800)
-	var glass: StandardMaterial3D = hub_base._materials[&"glass"]
+	var glass: StandardMaterial3D = station._colors["glass"]
+	var fresh_glass := Color("#7eb4b34a")
 	var aged_glass := glass.albedo_color
-	assert(aged_glass.a>hub_base.ATRIUM_GLASS_TINT.a and glass.roughness>.13)
+	assert(aged_glass.a>fresh_glass.a and glass.roughness>.13)
 	game._input(event)
 	game._tick_hub_polisher(.25,true)
 	assert(polisher.visible and polisher.get_node("ClothContact").global_position.distance_to(game._polisher_contacts(0.0)[1].position)<.003)
@@ -311,11 +320,11 @@ func _run() -> void:
 	game._input(event)
 	for i in range(8):
 		game._tick_hub_polisher(.25,true)
-	assert(glass.albedo_color==hub_base.ATRIUM_GLASS_TINT and game._surface_age.hub_checkpoint()==0,
+	assert(glass.albedo_color==fresh_glass and game._surface_age.hub_checkpoint()==0,
 		"completing the real pane contact restores the hub glass")
 	assert(game._surface_age.checkpoint()>=1800 and Save.read(SavePath).surface_hub_age_seconds==0,
 		"glass completion preserves planet age and saves only the normal hub checkpoint")
-	game.player.relocate_player(hub_base.to_global(Vector3(-18.20,9.05,-16.7)))
+	game.player.relocate_player(station.to_global(Vector3(103.0,11.055,68.0)))
 	for i in 16:
 		await physics_frame
 	_aim_at(game,pane_point)

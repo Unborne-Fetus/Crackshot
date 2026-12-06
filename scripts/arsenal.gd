@@ -16,10 +16,6 @@ const GRENADE_ROLL_HEIGHT: float = 0.112
 const FIRE_BUFFER_WINDOW: float = 0.14
 ## Reach to the collider surface from the player chest, not the enemy center.
 const MELEE_REACH: float = 2.15
-const STEALTH_HOLD: float = 0.30
-const AERIAL_MIN_HEIGHT: float = 2.7
-const AERIAL_MAX_HEIGHT: float = 10.0
-const AERIAL_MAX_OFFSET: float = 3.0
 const MELEE_COOLDOWN: float = 1.47
 const MELEE_DURATION: float = 1.34
 const MELEE_IMPACT: float = 0.76
@@ -102,7 +98,7 @@ const Viewmodels = preload("res://scripts/arsenal_models.gd")
 const WEAPONS := [
 	{"name": "Breakbeam Shotgun", "super": "CLOSE COLLAPSE", "detail": "Semi-automatic. Super: +50% pellet damage with a much tighter spread.", "capacity": SHOTGUN_CAPACITY, "reload": 0.88, "interval": SHOTGUN_SEMI_INTERVAL, "damage": 35.0, "range": 46.5, "spread": 0.087, "pellets": 10, "auto": false, "accent": Color("#ffb36d")},
 	{"name": "Gridline Automatic", "super": "COLD CIRCUIT", "detail": "Burst fire to manage heat. Coolant prevents overheating until the conversion ends.", "capacity": 40, "reload": 0.92, "interval": 0.064, "damage": 23.0, "range": 186.0, "spread": 0.018, "pellets": 1, "auto": true, "accent": Color("#64e9d0")},
-	{"name": "Pivot Pistol", "super": "DEADLOCK", "detail": "Suppressed, sprint-ready pistol. Deadlock readies a second pistol and alternates shots.", "capacity": 16, "reload": 0.63, "interval": 0.25, "damage": 31.0, "range": 96.0, "spread": 0.012, "pellets": 1, "auto": false, "accent": Color("#c09cff")},
+	{"name": "Pivot Pistol", "super": "DEADLOCK", "detail": "Sprint-ready sidearm. Deadlock readies a second pistol and alternates shots.", "capacity": 16, "reload": 0.63, "interval": 0.25, "damage": 31.0, "range": 96.0, "spread": 0.012, "pellets": 1, "auto": false, "accent": Color("#c09cff")},
 	{"name": "Farline Rifle", "super": "THROUGH LINE", "detail": "Head hits refill the magazine. Super: 12 rounds, twice the rate, 50% more damage.", "capacity": 6, "reload": 1.04, "interval": 0.82, "damage": 116.0, "range": RIFLE_RANGE, "spread": 0.0, "pellets": 1, "auto": false, "accent": Color("#8ab8ff")},
 ]
 const WEAPON_ACTIONS := [&"weapon_1", &"weapon_2", &"weapon_3", &"weapon_4"]
@@ -187,13 +183,6 @@ var _melee_chain_target: CollisionObject3D
 var _melee_chain_time := 0.0
 var _melee_killed := false
 var _melee_target: CollisionObject3D
-var _melee_input_held := false
-var _melee_input_consumed := false
-var _melee_input_elapsed := 0.0
-var _melee_input_retry := 0.0
-var _aerial_start := Vector3.ZERO
-var _aerial_landing := Vector3.ZERO
-var _aerial_blocked := false
 const TRAVERSAL_VIEW = preload("res://scripts/traversal_view.gd")
 var _motion_beat: StringName = &""
 var _motion_time := 0.0
@@ -613,7 +602,7 @@ func _physics_process(delta: float) -> void:
 		activate_super()
 	if Input.is_action_just_pressed(&"reload"):
 		reload_weapon()
-	_tick_melee_input(delta)
+	_tick_melee_input()
 	if InputMap.has_action(&"inspect") and Input.is_action_just_pressed(&"inspect"):
 		inspect_weapon()
 	if Input.is_action_just_released(&"grenade"):
@@ -632,39 +621,15 @@ func _cancel_input() -> void:
 	_locks.clear()
 	_deadlock_queue.clear()
 	_cancel_grenade_input()
-	_reset_melee_input()
 
-func _reset_melee_input() -> void:
-	_melee_input_held = false
-	_melee_input_consumed = false
-	_melee_input_elapsed = 0.0
-	_melee_input_retry = 0.0
-
-func _tick_melee_input(delta: float) -> void:
-	if Input.is_action_just_pressed(&"melee"):
-		_cancel_inspect()
-		if is_melee_active():
-			queue_melee_followup()
-			return
-		_melee_input_held = true
-		_melee_input_elapsed = 0.0
-		_melee_input_consumed = false
-	if not _melee_input_held:
+func _tick_melee_input() -> void:
+	if not Input.is_action_just_pressed(&"melee"):
 		return
-	if Input.is_action_just_released(&"melee"):
-		var quick_tap := not _melee_input_consumed and _melee_input_elapsed < STEALTH_HOLD
-		_reset_melee_input()
-		if quick_tap:
-			melee_attack()
-		return
-	_melee_input_elapsed += delta
-	_melee_input_retry = maxf(0.0,_melee_input_retry-delta)
-	if not _melee_input_consumed and _melee_input_elapsed>=STEALTH_HOLD and _melee_input_retry<=0.0:
-		_melee_input_retry = 0.09
-		if melee_attack(true):
-			# Starting the animation cancels all input; holding it cannot repeat it.
-			_melee_input_held = true
-			_melee_input_consumed = true
+	_cancel_inspect()
+	if is_melee_active():
+		queue_melee_followup()
+	else:
+		melee_attack()
 
 func _process(delta: float) -> void:
 	if not is_instance_valid(_view):
@@ -956,7 +921,7 @@ func _apply_finisher_hands() -> void:
 	_glove.visible = pose.right_visible and not pose.right_palm
 	_grab_glove.visible = pose.left_visible
 	_melee_palm.visible = pose.right_palm
-	_melee_boot.visible = _finisher_style in [FINISHERS.BOOT, FINISHERS.AERIAL]
+	_melee_boot.visible = _finisher_style==FINISHERS.BOOT
 	_grab_glove.position = _frame_finisher_hand(pose.left)
 	_grab_glove.rotation = pose.left_rotation
 	_glove.position = _frame_finisher_hand(pose.right)
@@ -987,18 +952,9 @@ func _tick_finisher(previous: float, delta: float) -> void:
 	var t := _melee_elapsed
 	var motion: float = smoothstep(0.0, 0.26, t) - smoothstep(0.0, 0.26, previous)
 	var feet_before: Vector3 = _actor.global_position
-	if _finisher_style==FINISHERS.AERIAL and not _aerial_blocked and previous<0.70:
-		var drop := smoothstep(0.04,0.70,t)
-		var drift := smoothstep(0.01,0.48,t)
-		var at := _aerial_start.lerp(_aerial_landing,drift)
-		at.y = lerpf(_aerial_start.y,_aerial_landing.y,drop)
-		var step: Vector3 = at-_actor.global_position
-		if not step.is_zero_approx():
-			var obstruction: KinematicCollision3D = _actor.move_and_collide(step)
-			_aerial_blocked = obstruction!=null and _actor.global_position.distance_to(_aerial_landing)>0.28
-	elif _finisher_style!=FINISHERS.AERIAL and _finisher_approach > 0.0 and motion > 0.0:
+	if _finisher_approach > 0.0 and motion > 0.0:
 		_actor.move_and_collide(_finisher_direction * _finisher_approach * motion)
-	if (_finisher_approach>0.0 or _finisher_style==FINISHERS.AERIAL) and _actor.has_method(&"advance_finisher_camera"):
+	if _finisher_approach > 0.0 and _actor.has_method(&"advance_finisher_camera"):
 		_actor.call(&"advance_finisher_camera", _actor.global_position - feet_before)
 	var brace := smoothstep(0.04, 0.29, t) * (1.0 - smoothstep(0.81, 1.08, t))
 	var impact := 0.0
@@ -1014,7 +970,7 @@ func _tick_finisher(previous: float, delta: float) -> void:
 		if _actor.has_method(&"set_finisher_camera"):
 			var aim: Vector3 = _finisher_basis.inverse() * (_aim_point(_melee_target) + Vector3.UP * 0.10 - _camera.global_position)
 			var depth: float = maxf(0.15, -aim.z)
-			var desired := Vector3(clampf(atan2(aim.y, depth), -0.46, 1.15 if _finisher_style==FINISHERS.AERIAL else 0.42), clampf(-atan2(aim.x, depth), -0.57, 0.57), 0.0)
+			var desired := Vector3(clampf(atan2(aim.y, depth), -0.46, 0.42), clampf(-atan2(aim.x, depth), -0.57, 0.57), 0.0)
 			_finisher_focus = _finisher_focus.lerp(desired, 1.0 - exp(-12.0 * delta))
 			var focus_weight := smoothstep(0.02, 0.24, t) * (1.0 - lowering)
 			var camera_scale := 0.23 if "camera_motion" in _actor and not bool(_actor.get("camera_motion")) else 1.0
@@ -1148,7 +1104,6 @@ func _exit_tree() -> void:
 	_finish_melee()
 
 func cancel_finisher() -> void:
-	_reset_melee_input()
 	if is_melee_active():
 		_finish_melee()
 		_melee_remaining = 0.0
@@ -1173,60 +1128,20 @@ func _melee_contact(body: CollisionObject3D, reach: float, require_facing: bool)
 
 # One target, one safe landing tile. A roof, intervening ledge, or occupied
 # approach rejects the dive instead of teleporting the player through it.
-func _aerial_contact(body: CollisionObject3D) -> Dictionary:
-	var origin: Vector3 = _actor.global_position
-	var elevation := origin.y-body.global_position.y
-	var lateral := Vector3(origin.x-body.global_position.x,0.0,origin.z-body.global_position.z)
-	if _actor.is_on_floor() or elevation<AERIAL_MIN_HEIGHT or elevation>AERIAL_MAX_HEIGHT or lateral.length()>AERIAL_MAX_OFFSET:
-		return {}
-	var eyes: Vector3 = _camera.global_position
-	var point := _aim_point(body)
-	var aim := (point-eyes).normalized()
-	if -_camera.global_basis.z.dot(aim)<0.80 or not _clear_line(eyes,point,body):
-		return {}
-	var safe_side: Vector3 = lateral.normalized() if lateral.length()>0.35 else (_actor.global_basis.x).normalized()
-	var above := body.global_position+safe_side*1.12
-	var ground: Dictionary = _ray(above+Vector3.UP*0.60,above-Vector3.UP*0.75,_exclusions())
-	if ground.is_empty() or (ground.normal as Vector3).y<0.65:
-		return {}
-	var landing: Vector3 = ground.position + Vector3.UP*0.13
-	var middle := Vector3(landing.x,lerpf(origin.y,landing.y,0.73),landing.z)
-	# Confirm both swept capsule segments along the animation, not just an eye ray.
-	var basis: Basis = _actor.global_basis
-	if _actor.test_move(_actor.global_transform,middle-origin) or _actor.test_move(Transform3D(basis,middle),landing-middle):
-		return {}
-	return {"position":point,"landing":landing}
-
-func _can_stealth_finish(body: CollisionObject3D) -> bool:
-	if not is_instance_valid(body) or not body.is_visible_in_tree() or not body.has_method(&"finish_melee") or body.get(&"active")!=true or body.get(&"enabled")!=true:
-		return false
-	return not body.has_method(&"knows_player_whereabouts") or not body.call(&"knows_player_whereabouts")
-
 func melee_attack(quiet: bool=false) -> bool:
+	# Keep older callers harmless: quiet executions are no longer a game action.
+	if quiet:
+		return false
 	_cancel_inspect()
 	if not active or input_suspended or not is_instance_valid(_camera) or not is_instance_valid(_actor) or _melee_remaining > 0.0:
 		return false
 	var nearest: float = INF
 	var target: CollisionObject3D
-	var landing := Vector3.INF
 	for candidate: Node in get_tree().get_nodes_in_group(&"arena_enemy"):
 		var body := candidate as CollisionObject3D
 		if is_instance_valid(body) and body.has_method(&"can_be_finished") and not body.call(&"can_be_finished"):
 			continue
-		if quiet and not _can_stealth_finish(body):
-			continue
-		var hit: Dictionary = {}
-		if quiet:
-			hit = _aerial_contact(body)
-			if hit.is_empty():
-				var behind: Vector3 = _actor.global_position-body.global_position
-				if absf(behind.y)>0.95:
-					continue
-				behind.y = 0.0
-				if body.global_basis.z.dot(behind.normalized())<0.58:
-					continue
-		if hit.is_empty():
-			hit = _melee_contact(body, MELEE_REACH, true)
+		var hit: Dictionary = _melee_contact(body, MELEE_REACH, true)
 		if hit.is_empty():
 			continue
 		var contact: Vector3 = hit["position"]
@@ -1234,35 +1149,27 @@ func melee_attack(quiet: bool=false) -> bool:
 		if distance < nearest:
 			target = body
 			nearest = distance
-			landing = hit.get("landing",Vector3.INF)
 	if not is_instance_valid(target):
-		return _try_melee_breach() if not quiet else false
+		return _try_melee_breach()
 	_melee_chain_count = 0
-	return _start_melee(target,quiet,landing)
+	return _start_melee(target)
 
-func _start_melee(target: CollisionObject3D,quiet: bool,landing: Vector3) -> bool:
+func _start_melee(target: CollisionObject3D) -> bool:
 	_cancel_input()
 	_melee_killed = false
 	_melee_chain_queued = false
 	_reload_remaining = 0.0
 	_reload_slot = -1
 	_melee_target = target
-	_finisher_style = (FINISHERS.AERIAL if landing.is_finite() else FINISHERS.STEALTH) if quiet else int(FINISHERS.NORMAL_STYLES[_next_finisher])
-	if not quiet:
-		_next_finisher = (_next_finisher + 1) % FINISHERS.NORMAL_STYLES.size()
-	_aerial_start = _actor.global_position
-	_aerial_landing = landing
-	_aerial_blocked = false
+	_finisher_style = int(FINISHERS.NORMAL_STYLES[_next_finisher])
+	_next_finisher = (_next_finisher + 1) % FINISHERS.NORMAL_STYLES.size()
 	_melee_remaining = MELEE_COOLDOWN
 	_melee_elapsed = 0.0
 	_finisher_basis = _camera.global_basis
 	_finisher_focus = Vector3.ZERO
 	_finisher_approach = 0.0
-	if quiet and target.has_method(&"begin_stealth_finisher"):
-		target.call(&"begin_stealth_finisher",_actor.global_position)
-	elif target.has_method(&"begin_finisher"):
+	if target.has_method(&"begin_finisher"):
 		target.call(&"begin_finisher",_actor.global_position)
-	if _finisher_style!=FINISHERS.AERIAL and target.has_method(&"begin_finisher"):
 		var flat := target.global_position - _actor.global_position
 		flat.y = 0.0
 		_finisher_direction = flat.normalized()
@@ -1271,10 +1178,7 @@ func _start_melee(target: CollisionObject3D,quiet: bool,landing: Vector3) -> boo
 		_actor.call(&"set_finisher_locked", true)
 	if _actor.has_method(&"set_melee_invulnerable"):
 		_actor.call(&"set_melee_invulnerable", true)
-	# Quiet ground and aerial takedowns never send the loud backstep cue.
-	# Guards can still spot the live player or discover the body normally.
-	if not quiet:
-		Awareness.report_finisher(_actor,target,MELEE_DURATION)
+	Awareness.report_finisher(_actor,target,MELEE_DURATION)
 	return true
 
 func _begin_melee_chain() -> bool:
@@ -1347,7 +1251,7 @@ func _tick_melee_chain(delta: float) -> void:
 	if distance<=1.35 and not _melee_contact(target,MELEE_REACH,false).is_empty():
 		_melee_chain_time = 0.0
 		_melee_chain_target = null
-		_start_melee(target,false,Vector3.INF)
+		_start_melee(target)
 		return
 	var step := direction.normalized()*minf(MELEE_CHAIN_SPEED*delta,maxf(0.0,distance-1.13))
 	if step.is_zero_approx() or not _chain_has_floor(start+step) or _actor.move_and_collide(step)!=null:
@@ -1371,38 +1275,25 @@ func _award_super_for_defeat(target: Node,before_health: float) -> void:
 		return
 	super_charge = mini(SUPER_CHARGE_MAX,super_charge+(SUPER_COMMANDER_CHARGE if target.has_method(&"commander_engaged") else SUPER_KILL_CHARGE))
 
-func _damage_player_target(target: Node,amount: float,quiet := false) -> void:
+func _damage_player_target(target: Node,amount: float) -> void:
 	var before := float(target.get(&"health")) if "health" in target and target.has_meta(&"super_combat_credit") else 0.0
-	target.call(&"take_quiet_damage" if quiet else &"take_damage",amount)
+	target.call(&"take_damage",amount)
 	_award_super_for_defeat(target,before)
 
 func _resolve_melee_hit() -> void:
 	if not is_instance_valid(_camera) or not is_instance_valid(_actor):
-		return
-	if _finisher_style==FINISHERS.AERIAL and (_aerial_blocked or _actor.global_position.distance_to(_aerial_landing)>0.30):
 		return
 	var hit: Dictionary = _melee_contact(_melee_target, MELEE_REACH + 0.30, false)
 	if hit.is_empty():
 		return
 	var contact: Vector3 = hit["position"]
 	var health_before := float(_melee_target.get("health")) if "health" in _melee_target else 0.0
-	var quiet := _finisher_style in [FINISHERS.STEALTH,FINISHERS.AERIAL]
-	if quiet:
-		_melee_target.call(&"finish_melee",true)
-	else:
-		_melee_target.call(&"take_damage", 1000000.0)
-		Awareness.report_injury(_melee_target,contact)
+	_melee_target.call(&"take_damage", 1000000.0)
+	Awareness.report_injury(_melee_target,contact)
 	_award_super_for_defeat(_melee_target,health_before)
 	_melee_killed = health_before>0.0 and float(_melee_target.get("health")) <= 0.0
-	if _melee_killed:
-		if _actor.has_method(&"add_melee_kill"):
-			_actor.call(&"add_melee_kill")
-		if quiet and _actor.has_method(&"restore_stealth_health"):
-			_actor.call(&"restore_stealth_health")
-	if quiet:
-		_play_sound(&"swing",0.67 if _finisher_style==FINISHERS.AERIAL else 0.79,-21.0)
-		hit_flash = 0.13
-		return
+	if _melee_killed and _actor.has_method(&"add_melee_kill"):
+		_actor.call(&"add_melee_kill")
 	var weight := FINISHERS.impact_pitch(_finisher_style)
 	var tint := FINISHERS.impact_tint(_finisher_style)
 	_play_sound(&"blade", weight, -8.0)
@@ -1532,15 +1423,14 @@ func _fire_round(locked: Dictionary) -> bool:
 		var direction: Vector3 = (forward + basis.x * offset.x + basis.y * offset.y).normalized()
 		var end: Vector3 = _damage_ray(origin, direction, shot_range, damage, pierce, gun_color,
 			falloff_start, falloff_floor, int(DESTRUCTION_TIERS[slot]), breached_this_shot, slot, is_super, pressure_this_shot, cues)
-		if i==0 and slot!=PISTOL_SLOT and wildlife_projectile_listener.is_valid():
+		if i==0 and wildlife_projectile_listener.is_valid():
 			wildlife_projectile_listener.call(origin,end)
 		if i == 0 or is_super or i % 2 == 0:
 			var line_life := 0.078 if slot==3 else (0.044 if is_super else 0.030)
 			var line_width := 0.026 if slot==3 else (0.018 if is_super else 0.009)
 			visuals.append({"end":end,"life":line_life,"radius":line_width})
-	if slot!=PISTOL_SLOT:
-		_flush_combat_cues(cues,origin)
-		_report_fire(origin,float([70.0,59.0,0.0,105.0][slot]))
+	_flush_combat_cues(cues,origin)
+	_report_fire(origin,float([70.0,59.0,39.0,105.0][slot]))
 	var flare := float([0.19,0.071,0.026,0.17][slot])
 	_queue_shot_visual(origin,forward,gun_color,flare+(0.07 if is_super and slot!=PISTOL_SLOT else 0.0),visuals,
 		0.074 if slot==3 else (0.10 if slot==0 else 0.0),{},_pistol_shot_side)
@@ -1734,15 +1624,8 @@ func _damage_ray(origin: Vector3, direction: Vector3, shot_range: float, damage:
 				effective_damage = maxf(effective_damage,float(collider.get("health"))+1.0)
 			var heavy_impact := role==0 and distance<=SHOTGUN_PRESSURE_RANGE and not pressure_this_shot.has(collider.get_instance_id())
 			var was_alive := collider.is_in_group(&"arena_enemy") and "health" in collider and float(collider.get("health"))>0.0
-			if role==PISTOL_SLOT and was_alive and collider.has_method(&"take_quiet_damage"):
-				_damage_player_target(collider,effective_damage,true)
-				# A suppressor doesn't make its surviving victim ignore the impact.
-				# Only this enemy gets the firing position; no squad cue is sent.
-				if collider.has_method(&"register_projectile_hit"):
-					collider.call(&"register_projectile_hit",origin)
-			else:
-				_damage_player_target(collider,effective_damage)
-			if was_alive and role!=PISTOL_SLOT:
+			_damage_player_target(collider,effective_damage)
+			if was_alive:
 				if cues is Dictionary:
 					cues[collider.get_instance_id()] = [collider,point]
 				else:

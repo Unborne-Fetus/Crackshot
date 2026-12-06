@@ -1636,13 +1636,6 @@ func add_melee_kill() -> void:
 	if active and health > 0.0:
 		shield_kills = mini(SHIELD_KILL_COST, shield_kills + 1)
 
-func restore_stealth_health() -> void:
-	if not active or health<=0.0 or health>=100.0:
-		return
-	health = 100.0
-	_regen_wait = 0.0
-	health_changed.emit(health)
-
 func activate_energy_shield() -> bool:
 	if not active or health <= 0.0 or _finisher_locked or shield_remaining > 0.0 or shield_kills < SHIELD_KILL_COST:
 		return false

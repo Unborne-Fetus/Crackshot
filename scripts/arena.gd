@@ -15,14 +15,12 @@ const MERIDIAN_BASE = preload("res://scripts/meridian_base.gd")
 const ROOF_UNDERSIDE := 12.8
 const LAB_ROOF_Y := 6.75
 const LAB_ROOF_THICKNESS := 0.36
-const STEALTH_ROOF_Y := 7.87
-const STEALTH_ROOF_THICKNESS := 0.39
 const FLOOR_WIDTH := 48.0
 const FLOOR_LENGTH := 66.0
 const FLOOR_CENTER_Z := -19.5
 const PRESSURE_HALL_X := -47.0
 const PORT_TRAINING_DEPTH := 42.0
-const MERIDIAN_ROOMS_EPOCH := 1
+const MERIDIAN_ROOMS_EPOCH := 3
 const WEST_LINK_HALL_X := -34.1
 const WEST_LINK_ATRIUM_X := -26.65
 const LINK_CANOPY_Y := 6.69
@@ -55,6 +53,7 @@ const EXTERIOR_THRESHOLD := -136.25
 const EXTERIOR_SQUAD_Z := -162.0
 const EXTERIOR_END_Z := -191.5
 
+## Keep the retired zone's numeric slot for stable range indices.
 enum RangeId { PLATES, ROBOTS, TUTORIAL, EXTERIOR, WORLD, ATRIUM, STEALTH, RACETRACK }
 
 class LiftDoor:
@@ -73,8 +72,6 @@ class WorldSign:
 signal target_down
 signal enemy_down
 signal wall_opened
-signal stealth_attempt_changed
-var stealth_attempt_failed := false
 
 var spawn_point := Vector3(0.0, 0.08, 8.0)
 var built := false
@@ -92,10 +89,6 @@ var open_world: Node3D
 var hall_room: Node3D
 var foundry_room: Node3D
 var tutorial_room: Node3D
-var stealth_room: Node3D
-var stealth_enemies: Array[CharacterBody3D] = []
-const STEALTH_SQUAD := &"meridian_stealth"
-var _stealth_live := false
 var _deck_origin := Vector3.ZERO
 var exterior_enemies: Array[CharacterBody3D] = []
 var _doors: Array[LiftDoor] = []
@@ -178,35 +171,40 @@ func build(yield_frames: bool=false) -> void:
 		mats[channel] = open_world.base.floor_guide_material(StringName(channel))
 	if yield_frames:
 		await get_tree().process_frame
-	hall_room = _section("PressureHall",-PI*0.5, _deck_origin+Vector3(-PRESSURE_HALL_X,0,PORT_TRAINING_DEPTH))
-	_envelope()
-	_course()
-	_landmarks()
-	_range_ready_bays()
-	_art_range(0)
-	_targets()
-	if yield_frames:
-		await get_tree().process_frame
-	foundry_room = _section("SentryFoundry",-PI*0.5,_deck_origin+Vector3(115.45,0,PORT_TRAINING_DEPTH))
-	_robot_range()
-	_art_range(1)
-	if yield_frames:
-		await get_tree().process_frame
-	tutorial_room = _section("EastTutorial",-PI*0.5,_deck_origin+Vector3(-21.1,0,0))
-	_tutorial()
-	_art_training(false)
-	_tutorial_entry_shutter(-54.91)
-	if yield_frames:
-		await get_tree().process_frame
-	_room_parent = self
-	_room_transform = Transform3D.IDENTITY
-	_join_deck(_deck_origin.x+98.5,_deck_origin.x+103.1,_deck_origin+Vector3.BACK*PORT_TRAINING_DEPTH, "")
-	_join_deck(_deck_origin.x+26.65,_deck_origin.x+34.1,_deck_origin, "EAST / TUTORIAL")
-	stealth_room = _section("StealthTraining",0.0,_deck_origin)
-	_build_stealth_course()
-	_art_training(true)
-	if yield_frames:
-		await get_tree().process_frame
+	# Author gameplay fixtures inside the new shell; never instantiate the
+	# old extended corridors, wall plates, or southern stealth course.
+	hall_room = _section("PressureHall",0.0,to_local(open_world.base.new_hub_anchor(&"TrainingPlates"))-Vector3.UP*.05)
+	for i in 12:
+		var x := -5.8+float(i%4)*3.3
+		var z := -8.8+floorf(float(i)/4.0)*3.2
+		_plate(Vector3(x,1.1+float(i%3)*.31,z),Color("#81ede1"),75.0+float(i)*2.0)
+	_pressure_runner(Vector3(0,3.5,-7.5),5.1,3.5,.18,Color("#74f0e4"),"01  /  SWEEP")
+	_pressure_runner(Vector3(0,3.8,-3.2),5.6,2.72,3.27,Color("#f6b476"),"02  /  TRACK")
+	_pressure_runner(Vector3(0,4.2,2.2),5.4,2.35,1.03,Color("#cb9cff"),"03  /  LEAD")
+	_tick_pressure_runners(0)
+	_label("PRESSURE HALL  /  PLATE DRILL",Vector3(-7,3.7,-9.0),"#f6dfbd",37,.012)
+	foundry_room = _section("SentryFoundry",0.0,to_local(open_world.base.new_hub_anchor(&"TrainingFoundry"))-Vector3.UP*.05)
+	for i in 10:
+		_spawn_robot(Vector3(-6.+(i%3)*4.1,.06,-7.+floorf(i/3.)*4.7))
+		var guard: CharacterBody3D = enemies.back()
+		guard.arena_min_z=foundry_room.global_position.z-8.4
+		guard.arena_max_z=foundry_room.global_position.z+8.4
+	_label("SENTRY FOUNDRY  /  LIVE DRILL",Vector3(-7,3.7,-9.0),"#f6dfbd",37,.012)
+	tutorial_room = _section("PortTutorial",0.0,to_local(open_world.base.new_hub_anchor(&"TrainingTutorial"))-Vector3.UP*.05)
+	_solid("Reinforced cargo cube",Vector3(1.7,1.55,1.44),Vector3(-2.9,.775,-3.25),"slate",Vector3.ZERO,true,.085)
+	_solid("Movement drill block",Vector3(1.7,.68,2.0),Vector3(3.5,.34,-3.2),"slate")
+	_solid("Movement drill low bar",Vector3(2.2,.28,.8),Vector3(3.5,1.32,-5.7),"slate")
+	for i in 3:
+		_plate(Vector3(-8.0,1.15,-5.4+float(i)*2.8),Color("#81ede1"),65.0,-.04,true)
+	var tutorial_spawn_points:=[Vector3(2.6,.07,5.5),Vector3(5.6,.07,-5.0),Vector3(7.3,.07,-2.5),Vector3(7.1,.07,2.3),Vector3(8.3,.07,6.7)]
+	for i in tutorial_spawn_points.size():
+		_spawn_tutorial_robot(tutorial_spawn_points[i],80.0+i*13.0,5.0+i*.4,-8.,8.,14.0)
+		var scout: CharacterBody3D = tutorial_enemies.back()
+		scout.arena_min_z=tutorial_room.global_position.z-8.4
+		scout.arena_max_z=tutorial_room.global_position.z+8.4
+	_label("MOVEMENT  /  JUMP • SLIDE",Vector3(2.0,3.3,-8.2),"#f6dfbd",37,.012)
+	_tutorial_clear_label = _label("CLEAR THE LIVE-FIRE DRILL",Vector3(-6,3.8,7.5),"#defff3",36,.012)
+	_label("BACK TO HUB",Vector3(8.2,2.7,5.0),"#f6dfbd",36,.012)
 	_room_parent = self
 	_room_transform = Transform3D.IDENTITY
 	_flush_batches()
@@ -313,127 +311,23 @@ func _pressure_link_header(center: Vector3, yaw: float) -> void:
 	back.name = "PressureLinkAtrium"
 	back.rotation.y = yaw
 
-func _build_stealth_course() -> void:
-	# An enclosed south wing with three drills. Openings have full walking and
-	# shooting geometry; the elevated route ends in a jumpable drop into cover.
-	_solid("South pressure connector",Vector3(13.2,0.36,8.9),Vector3(0,-0.22,24.25),"floor_alt")
-	_solid("South connector canopy",Vector3(13.2,0.42,8.9),Vector3(0,6.55,24.25),"slate")
-	for side: float in [-1.0,1.0]:
-		_solid("South connector pressure side",Vector3(0.40,6.6,8.9),Vector3(side*6.43,3.27,24.25),"concrete")
-		_recessed_floor_guide(Vector3(side*4.44,0,25.12),10.64,false,"floor_guide_cyan")
-	_solid("Stealth course deck",Vector3(29.0,0.42,54.1),Vector3(0,-0.25,55.55),"floor")
-	_solid("Stealth enclosure roof",Vector3(29.1,STEALTH_ROOF_THICKNESS,54.1),Vector3(0,STEALTH_ROOF_Y,55.55),"dark",Vector3.ZERO,false)
-	for side: float in [-1.0,1.0]:
-		_solid("South lab side shell",Vector3(0.56,7.7,54.1),Vector3(side*14.25,3.81,55.55),"concrete")
-		_solid("South lab entrance jamb",Vector3(8.45,7.70,0.46),Vector3(side*10.28,3.81,28.86),"concrete")
-	_solid("South lab entrance lintel",Vector3(12.24,2.0,0.46),Vector3(0,6.72,28.86),"slate")
-	_solid("South lab far shell",Vector3(28.8,7.70,0.56),Vector3(0,3.82,82.34),"concrete")
-	_pressure_service_run(Vector3(0,0,25.12),10.64,0.0,6.20)
-	_pressure_link_header(Vector3(0,0,27.78),0.0)
-	for z: float in [31,40,50,59,68,77]:
-		_trim(Vector3(28.0,0.23,0.50),Vector3(0,7.45,z),"foundation")
-		for x: float in [-9.9,9.9]:
-			_trim(Vector3(3.21,0.06,0.33),Vector3(x,7.28,z),"lum")
-			_omni(Vector3(x,6.22,z),Color("#d6bdff"),0.68,12.0)
-	# Plaques look back toward the Atrium entrance (world north).
-	_stealth_board("01 / QUIET SHOT","PISTOL: QUIET SHOT. A SURVIVOR MAY ALERT OTHERS.",-8.6,33.8)
-	_stealth_board("02 / REAR APPROACH","CROUCH. HOLD F BEHIND AN UNAWARE DUMMY.",-8.6,48.6)
-	_stealth_board("03 / DROP-IN","LIT RAMP → DROP, AIM DOWN, HOLD F.",8.9,39.0)
-	_stealth_board("RESET DRILLS","SPOTTED? WAIT IN THE ATRIUM, THEN RE-ENTER.",0,80.5)
-	# Broad baffle safely hides the first guard from the atrium. The left and
-	# right openings remain independent approach choices instead of a choke.
-	_cover(Vector3(12.4,3.60,1.12),Vector3(0,1.76,37.1),"violet")
-	_cover(Vector3(2.8,1.20,2.0),Vector3(-12.8,0.56,45.7),"mint")
-	_breakaway(Vector3(3.6,2.5,0.19),Vector3(-9.5,1.21,44.3))
-	for x: float in [-11.43,-7.57]:
-		_solid("Soft partition frame",Vector3(0.22,2.83,0.30),Vector3(x,1.38,44.3),"slate")
-	_trim(Vector3(4.03,0.14,0.34),Vector3(-9.5,2.53,44.3),"orange")
-	_label("SOFT PANEL",Vector3(-9.5,3.03,44.05),"#ffd19a",39,0.009).rotation.y=PI
-	_cover(Vector3(3.6,2.41,2.2),Vector3(-2.0,1.165,55.4),"violet")
-	_cover(Vector3(6.5,2.44,1.8),Vector3(-8.6,1.18,60.3),"mint")
-	_cover(Vector3(2.5,1.26,3.4),Vector3(0.6,0.59,67.1),"violet")
-	_cover(Vector3(4.1,1.45,1.6),Vector3(3.7,0.685,72.5),"mint")
-	_cover(Vector3(3.6,1.63,2.3),Vector3(-10.8,0.775,74.0),"violet")
-	var ramp_rise := 2.9
-	var slope := -atan2(ramp_rise,10.0)
-	_solid("Walkable stealth overlook ramp",Vector3(4.4,0.30,10.48),Vector3(9.5,1.27,49.8),"slate",Vector3(slope,0,0))
-	for side: float in [-1.0,1.0]:
-		_trim(Vector3(0.14,0.045,10.26),Vector3(9.5+side*1.99,1.435,49.8),"mint",Vector3(slope,0,0))
-	_solid("Stealth overlook deck",Vector3(6.40,0.43,9.8),Vector3(9.2,2.66,59.65),"slate")
-	_solid("Overlook wall guard",Vector3(0.14,0.95,9.52),Vector3(12.20,3.35,59.65),"foundation")
-	_trim(Vector3(0.15,0.095,9.52),Vector3(12.2,3.87,59.65),"mint")
-	_trim(Vector3(6.2,0.028,0.21),Vector3(9.2,2.889,64.48),"orange")
-	_label("DROP ZONE",Vector3(9.2,4.4,63.97),"#ffd19a",44,0.013).rotation.y=PI
-	for spec: Vector3 in [Vector3(-9.6,0.06,48.4),Vector3(-3.50,0.06,50.4),
-		Vector3(-8.05,0.06,66.3),Vector3(9.15,0.06,68.4),Vector3(1.7,0.06,76.0)]:
-		_spawn_stealth_guard(spec)
-	for wall_x: float in [-12.0,12.0]:
-		for i in 6:
-			_trim(Vector3(1.80,0.024,0.095),Vector3(wall_x,-0.019,44.0+i*4.20),"violet")
-			_trim(Vector3(0.075,1.69,0.14),Vector3(signf(wall_x)*13.92,2.40,44.0+i*4.20),"violet")
-	_solid("Stealth floor skid",Vector3(18.5,1.8,17.0),Vector3(0,-1.18,56.9),"foundation")
-
-func _stealth_board(title: String, how: String, x: float, z: float) -> void:
-	_solid("Stealth instructions",Vector3(5.20,1.73,0.25),Vector3(x,2.53,z),"dark")
-	_trim(Vector3(5.08,0.055,0.04),Vector3(x,3.33,z-0.13),"violet")
-	_label(title,Vector3(x,2.94,z-0.14),"#e7cbff",38,0.011,Vector2(4.85,.45)).rotation.y=PI
-	_label(how,Vector3(x,2.41,z-0.15),"#ddfff6",26,0.0086,Vector2(4.85,.56)).rotation.y=PI
-
-func _spawn_stealth_guard(at: Vector3) -> void:
-	var bot = Guard.new()
-	bot.name = "StealthDummy_%02d" % (stealth_enemies.size()+1)
-	bot.position = at
-	# Quiet targets face away from the entrance, so a slow approach starts
-	# behind them rather than directly inside their vision cone.
-	bot.rotation.y = PI
-	bot.set_meta(&"awareness_squad",STEALTH_SQUAD)
-	bot.max_health = 45.0 if stealth_enemies.size()<2 else 115.0
-	bot.attack_damage = 5.0
-	bot.notice_radius = 17.5
-	bot.spawn_delay = 0.67+stealth_enemies.size()*0.24
-	bot.attack_repeat_delay = 2.8+stealth_enemies.size()*0.20
-	bot.arena_min_z = _deck_origin.z+39.0
-	bot.arena_max_z = _deck_origin.z+81.2
-	_room_parent.add_child(bot)
-	bot.active = false
-	bot.defeated.connect(func(): enemy_down.emit())
-	stealth_enemies.append(bot)
-	bot.player_spotted.connect(_stealth_guard_spotted)
-
-func _stealth_guard_spotted(witness: CharacterBody3D, _sighting: Vector3) -> void:
-	# This signal comes only from a confirmed sighting. Noise, dead-body
-	# investigation and a suspicion meter that is still filling do not fail a run.
-	if stealth_attempt_failed or not _stealth_live or not is_instance_valid(_player) \
-			or not stealth_enemies.has(witness) or zone_at(_player.global_position)!=RangeId.STEALTH:
-		return
-	stealth_attempt_failed = true
-	_stealth_live = false
-	for bot in stealth_enemies:
-		bot.active = false
-	stealth_attempt_changed.emit()
-
-func surface_portal_light_mix(world_position: Vector3, zone: int) -> float:
-	if is_instance_valid(open_world) and is_instance_valid(open_world.base):
-		var lift_mix: float = open_world.base.skyway_view_light_mix(world_position)
-		if lift_mix>=0.0:
-			return lift_mix
-		var local: Vector3 = open_world.base.to_local(world_position)
-		if local.z>=14.0 and local.z<37.0:
-			var ramp: Vector3 = open_world.base.north_ramp_at(local.z)
-			if absf(local.x-ramp.x)<5.0 and local.y>=ramp.y-.45 and local.y<ramp.y+4.0:
-				return smoothstep(16.7,MERIDIAN_BASE.NORTH_RAMP_ENTRY.z+1.3,local.z)
-	if zone not in [RangeId.ATRIUM,RangeId.EXTERIOR,RangeId.WORLD]:
+func surface_portal_light_mix(world_position: Vector3, _zone: int) -> float:
+	if not is_instance_valid(open_world) or not is_instance_valid(open_world.base):
 		return -1.0
-	var offset := to_local(world_position)-_deck_origin
-	var depth := -offset.z
-	if absf(offset.x)>9.8 or offset.y< -4.0 or offset.y>6.6 or depth<14.0 or depth>36.0:
+	var base:Node3D=open_world.base
+	var lift_mix:float=base.skyway_view_light_mix(world_position)
+	if lift_mix>=0.0:
+		return lift_mix
+	var hub:Node3D=base._new_hub
+	if not is_instance_valid(hub):
 		return -1.0
-	var center := smoothstep(SURFACE_PORTAL_INNER,SURFACE_PORTAL_OUTER,depth)
-	# The side walkway and turret footing straddle the HUD zone and the
-	# old 5.2 m light cutoff. Blend there too, not just on the ramp axis.
-	var lateral := smoothstep(MERIDIAN_BASE.RAMP_WIDTH*.5,9.8,absf(offset.x))
-	var wing := smoothstep(18.4,25.0,depth)
-	return lerpf(center,wing,lateral)
+	var local:=hub.to_local(world_position)
+	var x:=absf(local.x-91.0)
+	if x<=8.3 and local.z>=81.0 and local.z<=112.0:
+		var road_y:=lerpf(11.0,-hub.arrival_drop,clampf((local.z-96.0)/55.0,0.0,1.0))
+		if local.y>=road_y-.45 and local.y<road_y+5.2:
+			return smoothstep(82.0,108.0,local.z)
+	return -1.0
 
 func set_outdoor_view(value: bool, atrium_windows := false, portal_mix: float = -1.0) -> void:
 	if not is_instance_valid(_atmosphere):
@@ -616,66 +510,37 @@ func _update_meridian_fixtures() -> void:
 		open_world.base.set_atrium_night(_meridian_night)
 
 func zone_at(world_position: Vector3) -> int:
-	if is_instance_valid(open_world) and is_instance_valid(open_world.base) and open_world.base.is_twin_bridge_at(world_position):
+	if not is_instance_valid(open_world) or not is_instance_valid(open_world.base):
+		return RangeId.WORLD
+	if is_instance_valid(open_world.base._quarters) and open_world.base._quarters.museum_corridor_at(world_position)>=0:
 		return RangeId.ATRIUM
-	if is_instance_valid(open_world) and is_instance_valid(open_world.base) and open_world.base.has_method(&"is_racetrack_at") and open_world.base.is_racetrack_at(world_position):
-		return RangeId.RACETRACK
-	if is_instance_valid(open_world) and is_instance_valid(open_world.base) and open_world.base.is_lower_lift_at(world_position):
-		return RangeId.ATRIUM
-	var offset := to_local(world_position)-_deck_origin
-	if is_instance_valid(open_world) and is_instance_valid(open_world.base):
-		var quarters: Node3D = open_world.base._quarters
-		if is_instance_valid(quarters) and (quarters.museum_corridor_at(world_position)>=0 or quarters.museum_hall_at(world_position)):
+	match open_world.base.new_hub_zone(world_position):
+		&"skybridge", &"hub", &"museum", &"port_deck":
 			return RangeId.ATRIUM
-		if open_world.base.layout_link_zone(world_position)>=0:
-			return RangeId.ATRIUM
-	# Zone footprints also cover the playable roofs. Use each built ceiling
-	# instead of one tall slab, or the outdoor lighting follows room outlines
-	# even while the player is standing above them.
-	if offset.y >= -0.85:
-		if offset.y<STEALTH_ROOF_Y-STEALTH_ROOF_THICKNESS*.5 and offset.z>=20.0 and offset.z<82.9 and absf(offset.x)<(6.68 if offset.z<28.6 else 14.6):
-			return RangeId.STEALTH
-		if offset.y<LAB_ROOF_Y-LAB_ROOF_THICKNESS*.5 and absf(offset.z)<7.15 and offset.x>=26.4 and offset.x<(-TUTORIAL_END_Z-20.0):
+		&"track", &"track_access":
+			return RangeId.RACETRACK
+		&"arrival_ramp":
+			return RangeId.EXTERIOR
+		&"tutorial":
 			return RangeId.TUTORIAL
-		# The Pressure Hall ceiling does not extend to the Atrium edge.
-		# Its first few meters are a narrower, lower connector and must not
-		# borrow the taller room footprint over the exterior roof.
-		var port_z := absf(offset.z-PORT_TRAINING_DEPTH)
-		var hall_start := -(PRESSURE_HALL_X+FLOOR_CENTER_Z+FLOOR_LENGTH*.5)
-		if offset.y<ROOF_UNDERSIDE and port_z<23.9 and offset.x>=hall_start and offset.x<100.5:
+		&"pressure_hall":
 			return RangeId.PLATES
-		if offset.y<ROOF_UNDERSIDE and port_z<20.6 and offset.x>=100.5 and offset.x<153.2:
+		&"sentry_foundry":
 			return RangeId.ROBOTS
-		if offset.y<MERIDIAN_BASE.ATRIUM_CEILING-MERIDIAN_BASE.DECK_TOP and absf(offset.x)<27.35 and offset.z>-20.3 and offset.z<21.6:
-			return RangeId.ATRIUM
-	if is_instance_valid(open_world) and is_instance_valid(open_world.base):
-		var local: Vector3 = open_world.base.to_local(world_position)
-		if local.z>MERIDIAN_BASE.NORTH_RAMP_ATRIUM.z and local.z<MERIDIAN_BASE.RAMP_APRON_END:
-			var ramp: Vector3 = open_world.base.north_ramp_at(local.z)
-			if absf(local.x-ramp.x)<6.9 and local.y>ramp.y-.65 and local.y<ramp.y+6.9:
-				if local.z<=MERIDIAN_BASE.NORTH_RAMP_ENTRY.z and absf(local.x-ramp.x)<4.63 and local.y<13.0:
-					return RangeId.ATRIUM
-				return RangeId.EXTERIOR
-	return RangeId.WORLD
+	return RangeId.ATRIUM if open_world.base.is_lower_lift_at(world_position) else RangeId.WORLD
 
-# The authored rooms were mirrored to port at the same deck level. Move
-# old room checkpoints once, preserving their planar offset in the room.
 func recover_meridian_room_checkpoint(world_position: Vector3) -> Vector3:
-	var at := to_local(world_position)-_deck_origin
-	if at.y>=-.16 and at.y<ROOF_UNDERSIDE and at.x<-27.0 and at.x>-153.2:
-		var bound := 20.25 if at.x<-100.5 else (6.3 if at.x>-33.5 else 23.6)
-		if absf(at.z)<bound:
-			if at.x>-33.5:
-				return to_global(_deck_origin+Vector3(35.0,.06,PORT_TRAINING_DEPTH))
-			return to_global(_deck_origin+Vector3(-at.x,at.y,at.z+PORT_TRAINING_DEPTH))
-	var carrier: Node3D = open_world.base
-	var p := carrier.to_local(world_position)
-	if absf(p.x-13.0)<2.58 and absf(p.z+21.95)<2.60 and p.y>=8.85 and p.y<=37.28:
-		# Former shaft is gone. Keep the checkpoint on a fixed landing,
-		# never on a moving car which may be at the opposite floor.
-		return carrier.to_global(Vector3(-13.0,9.06,-16.7))
-	if absf(absf(p.x)-8.46)<1.8 and p.y>=8.85 and p.y<=12.15 and p.z<=-19.4 and p.z>=-24.0:
-		return carrier.to_global(Vector3(p.x,9.06,-17.6))
+	var base: Node3D = open_world.base
+	var p := base.to_local(world_position)
+	# Previous builds could save in either aft wing, the removed stealth
+	# section, the old track or the interior. Outdoor Basin data is untouched.
+	if p.y>=6.0 and p.y<56.0:
+		var legacy := absf(p.x)<27.35 and absf(p.z)<21.6
+		legacy = legacy or (p.z>-66.8 and p.z<-19.2 and absf(p.x)<155.0)
+		legacy = legacy or (absf(p.x)<15.0 and p.z>-82.9 and p.z<-20.0)
+		legacy = legacy or (p.y>24.0 and absf(p.x)<90.0 and absf(p.z)<86.0)
+		if legacy:
+			return spawn_point
 	return world_position
 
 func tutorial_dummies_remaining() -> int:
@@ -694,18 +559,10 @@ func at_tutorial_return(world_position: Vector3) -> bool:
 	if not is_instance_valid(tutorial_room):
 		return false
 	var at := tutorial_room.to_local(world_position)
-	return absf(at.x)<6.68 and at.y>=-.20 and at.y<LAB_ROOF_Y-LAB_ROOF_THICKNESS*.5 \
-		and at.z>=TUTORIAL_END_Z+.55 and at.z<TUTORIAL_END_Z+10.0
+	return at.x>=7.0 and at.x<10.2 and absf(at.z-4.4)<2.0 and at.y>=-.20 and at.y<2.8
 
-# The signed floor lane at the tutorial exit is the only automatic
-# return. The nearby briefing area and roof are outside the trigger.
 func at_tutorial_return_pad(world_position: Vector3) -> bool:
-	if not at_tutorial_return(world_position):
-		return false
-	var at := tutorial_room.to_local(world_position)
-	return absf(at.x)<TUTORIAL_RETURN_HALF_WIDTH and at.y<0.55 \
-		and at.z<=TUTORIAL_END_Z+TUTORIAL_RETURN_FRONT
-
+	return at_tutorial_return(world_position) and tutorial_room.to_local(world_position).y<.60
 
 func zone_targets(zone: int) -> Array[StaticBody3D]:
 	if zone == RangeId.PLATES:
@@ -719,8 +576,6 @@ func zone_enemies(zone: int) -> Array[CharacterBody3D]:
 		return enemies
 	if zone == RangeId.TUTORIAL:
 		return tutorial_enemies
-	if zone == RangeId.STEALTH:
-		return stealth_enemies
 	if zone == RangeId.EXTERIOR:
 		return exterior_enemies
 	if zone==RangeId.RACETRACK and is_instance_valid(open_world.base):
@@ -858,14 +713,9 @@ func _physics_process(delta: float) -> void:
 					bot.active = false
 		_foundry_doorway_listeners.clear()
 	var phase := 0
-	var stealth_active := _ai_requested and not stealth_attempt_failed and zone == RangeId.STEALTH and stealth_room.to_local(at).z > 34.3
-	if stealth_active != _stealth_live:
-		_stealth_live = stealth_active
-		for bot in stealth_enemies:
-			bot.active = stealth_active
-	var drill_depth := tutorial_room.to_local(at).z
-	if _ai_requested and zone == RangeId.TUTORIAL and drill_depth < TUTORIAL_SCOUT_WAKE_Z:
-		phase = 2 if drill_depth < TUTORIAL_SQUAD_WAKE_Z else 1
+	var drill_depth := tutorial_room.to_local(at).x
+	if _ai_requested and zone == RangeId.TUTORIAL and drill_depth > -.65:
+		phase = 2 if drill_depth > 3.2 else 1
 	if phase != _tutorial_phase:
 		_tutorial_phase = phase
 		for i in tutorial_enemies.size():
@@ -910,14 +760,6 @@ func respawn_targets_and_enemies(zone: int = -1) -> void:
 			plate.call("restore")
 		for bot in tutorial_enemies:
 			bot.call("reset_enemy")
-	if zone == -1 or zone == RangeId.STEALTH:
-		var failed := stealth_attempt_failed
-		stealth_attempt_failed = false
-		for bot in stealth_enemies:
-			bot.call("reset_enemy")
-			bot.rotation.y = PI
-		if failed:
-			stealth_attempt_changed.emit()
 	if zone == -1 or zone == RangeId.ROBOTS:
 		for bot in enemies:
 			bot.call("reset_enemy")
@@ -936,9 +778,6 @@ func set_ai_active(value: bool) -> void:
 		for bot in enemies:
 			bot.active = false
 		for bot in tutorial_enemies:
-			bot.active = false
-		_stealth_live = false
-		for bot in stealth_enemies:
 			bot.active = false
 		_exterior_phase = 0
 		for bot in exterior_enemies:
@@ -1028,11 +867,11 @@ func _art_range(kind: int) -> void:
 			_trim(Vector3(0.34,1.17,0.93),Vector3(x,4.73,z-1.0),"foundation")
 			_trim(Vector3(0.065,0.84,0.11),Vector3(x-d*0.171,4.73,z-0.71),accent)
 
-func _art_training(stealth: bool) -> void:
-	var reach := 13.47 if stealth else 6.58
-	var accent := "violet" if stealth else "mint"
-	var shell := PackedFloat32Array([33,44,55,66,77] if stealth else [-60,-74,-88,-102,-116,-129,-143])
-	var tint := Color("#c1a8ff") if stealth else Color("#a8eee8")
+func _art_training() -> void:
+	var reach := 6.58
+	var accent := "mint"
+	var shell := PackedFloat32Array([-60,-74,-88,-102,-116,-129,-143])
+	var tint := Color("#a8eee8")
 	for z: float in shell:
 		for side: float in [-1.0,1.0]:
 			var x := side * reach
@@ -1099,6 +938,13 @@ func update_carrier_shadow_receiver(world_position: Vector3) -> void:
 		return
 	var relative := to_local(world_position)-_deck_origin
 	var distance_sq := Vector2(relative.x,relative.z).length_squared()
+	if is_instance_valid(open_world) and is_instance_valid(open_world.base) and is_instance_valid(open_world.base._new_hub):
+		var at:Vector3=open_world.base._new_hub.to_local(world_position)
+		# Either keel or the exposed track may be the closest overhead caster.
+		var port:=Vector2(at.x+90.0,at.z-clampf(at.z,-90.0,88.0)).length_squared()
+		var starboard:=Vector2(at.x-90.0,at.z-clampf(at.z,-90.0,88.0)).length_squared()
+		var ring:=Vector2(at.x,at.z).length_squared()
+		distance_sq=minf(port,minf(starboard,ring))
 	# In the close directional cascade, the default clip plane misses the
 	# elevated carrier while the next cascade includes it. That cuts the
 	# correct shadow at a line tied to the camera, not the physical hull.
@@ -1442,10 +1288,8 @@ BREACH, THEN SLIDE THROUGH.", -78.02, -4.32, "orange")
 		_solid("Training breach jamb", Vector3(0.26, 2.14, 0.31), Vector3(side * 1.48, 1.03, -81.54), "slate")
 		_trim(Vector3(0.10, 1.51, 0.033), Vector3(side * 1.48, 1.00, -81.36), "orange")
 	_solid("Training breach lintel", Vector3(3.23, 0.24, 0.41), Vector3(0, 1.88, -81.54), "dark")
-	_tutorial_board("04  /  LIVE SCOUT", "CROUCH TO PEEK. DUCK BEFORE DETECTION.
-SPRINTING DRAWS ATTENTION.", -87.25, -4.46, "orange")
-	_tutorial_board("05  /  QUIET TAKEDOWN", "QUIET PISTOL. HOLD F BEHIND / FROM ABOVE.
-TAP F MELEE   HOLD E FIELD TOOLS", -108.35, 4.36, "mint")
+	_tutorial_board("04  /  LIVE SCOUT", "USE PHYSICAL COVER TO BREAK LINE OF SIGHT.", -87.25, -4.46, "orange")
+	_tutorial_board("05  /  MELEE", "TAP F MELEE   HOLD E FIELD TOOLS", -108.35, 4.36, "mint")
 	# A physical dogleg keeps the first three drills safe, including jumps.
 	_tutorial_baffle("Scout outer safety baffle", -3.0, -89.5, "orange")
 	_tutorial_baffle("Scout inner safety baffle", 3.0, -94.3, "orange")

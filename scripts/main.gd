@@ -109,10 +109,8 @@ var boss_panel: Panel
 var boss_title: Label
 var boss_ability: Label
 var boss_health: ProgressBar
-enum StealthMark { NONE, INVESTIGATING, BODY, SUSPICIOUS, SPOTTED }
-var stealth_icon: Control
-var _stealth_mark := StealthMark.NONE
-var _stealth_tick := 0.0
+var _in_combat := false
+var _combat_activity_poll := 0.0
 var _motorcycle_noise_wait := 0.0
 var _boss_ink := Color.TRANSPARENT
 const WHEEL_ACCENT := [Color("#ffad66"), Color("#7de6df"), Color("#d2aaff"), Color("#92baff")]
@@ -141,12 +139,10 @@ var arena
 var current_range: int = ARENA.RangeId.ATRIUM
 # Leaving a local drill resets it after a brief grace period. Never use a
 # world encounter reset for this: the Basin and campaign are persistent.
-const TRAINING_ROOMS := [ARENA.RangeId.PLATES,ARENA.RangeId.ROBOTS,ARENA.RangeId.TUTORIAL,ARENA.RangeId.STEALTH,ARENA.RangeId.RACETRACK]
+const TRAINING_ROOMS := [ARENA.RangeId.PLATES,ARENA.RangeId.ROBOTS,ARENA.RangeId.TUTORIAL,ARENA.RangeId.RACETRACK]
 const TRAINING_EXIT_GRACE := 1.10
 const TUTORIAL_RETURN_DWELL := 0.42
 var _tutorial_return_elapsed := 0.0
-const STEALTH_RETRY_DELAY := 1.20
-var _stealth_retry_elapsed := 0.0
 var _last_training_room := -1
 var _training_exit_timers: Dictionary = {}
 var _world_score_tick := 0.0
@@ -159,7 +155,7 @@ var _browser_timer := 0.0
 var _last_role_slot := -1
 var _role_tip_remaining := 0.0
 var _browser_quality := BROWSER_QUALITY.new()
-const RANGE_NAMES := ["PRESSURE HALL", "SENTRY FOUNDRY", "TUTORIAL", "NORTH RAMP", "ASHFALL BASIN", "MERIDIAN ATRIUM", "STEALTH GROUNDS", "MERIDIAN RACETRACK"]
+const RANGE_NAMES := ["PRESSURE HALL", "SENTRY FOUNDRY", "TUTORIAL", "NORTH RAMP", "ASHFALL BASIN", "MERIDIAN ATRIUM", "MERIDIAN ATRIUM", "MERIDIAN RACETRACK"]
 var playing: bool = false
 var started: bool = false
 var dead: bool = false
@@ -345,7 +341,6 @@ func _ready() -> void:
 	arena.target_down.connect(_target_down)
 	arena.enemy_down.connect(_robot_down)
 	arena.wall_opened.connect(_wall_opened)
-	arena.stealth_attempt_changed.connect(_update_score)
 	arena.set_ai_active(false)
 	player = PLAYER.new()
 	# Sample the rendered camera before the parent updates bike art and
@@ -365,7 +360,7 @@ func _ready() -> void:
 	add_child(arsenal)
 	arsenal.setup(player, player.camera)
 	arsenal.touch_input = touch_mode
-	arsenal.awareness_squad = _stealth_squad
+	arsenal.awareness_squad = _combat_squad
 	arsenal.neighboring_fire_listener = arena.report_foundry_doorway_shot
 	arsenal.set(&"long_range_obstruction",arena.open_world.long_range_obstruction)
 	if web_start:
@@ -449,7 +444,7 @@ func _browser_startup(stage: String) -> void:
 static func meridian_zone_title(zone: int) -> String:
 	if zone<0 or zone>=RANGE_NAMES.size():
 		return "MERIDIAN"
-	if zone in [ARENA.RangeId.TUTORIAL,ARENA.RangeId.PLATES,ARENA.RangeId.ROBOTS,ARENA.RangeId.STEALTH]:
+	if zone in [ARENA.RangeId.TUTORIAL,ARENA.RangeId.PLATES,ARENA.RangeId.ROBOTS]:
 		return "MERIDIAN / "+RANGE_NAMES[zone]
 	return RANGE_NAMES[zone]
 
@@ -506,25 +501,6 @@ func _tick_training_room_exits(delta: float) -> void:
 				dummy.call(&"reset_enemy")
 		else:
 			arena.reset_zone(departed)
-
-func _tick_stealth_retry(delta: float) -> void:
-	# Reset only the local drill, never the persistent campaign or other rooms.
-	if not playing or dead or not player.active or current_range!=ARENA.RangeId.STEALTH or not arena.stealth_attempt_failed:
-		_stealth_retry_elapsed = 0.0
-		return
-	if not capture_confirmed or atlas.visible or atlas.travel_loading or wheel_open or gear_wheel.visible or utility_wheel.visible or _lift_in_transit() or arsenal.is_melee_active():
-		return
-	_stealth_retry_elapsed += maxf(0.0,delta)
-	if _stealth_retry_elapsed<STEALTH_RETRY_DELAY:
-		return
-	_stealth_retry_elapsed = 0.0
-	var start: Vector3 = arena.stealth_room.to_global(Vector3(0,.11,31.5))
-	player.relocate_player(start)
-	arena.reset_zone(ARENA.RangeId.STEALTH)
-	fire_release_needed = true
-	arsenal.active = false
-	_sync_zone()
-	_update_score()
 
 func _tick_tutorial_return(delta: float) -> void:
 	var pending: bool = current_range==ARENA.RangeId.TUTORIAL and arena.tutorial_dummies_remaining()>0
@@ -1455,11 +1431,10 @@ func _tick_frontier_dialogue(delta: float) -> void:
 	if _frontier_dialogue.visible:
 		_frontier_dialogue.text = "%s  /  TALK TO %s"%["USE" if touch_mode else "X",str(citizen.get_meta(&"frontier_speaker","FRONTIER CITIZEN"))]
 
-func _stealth_squad() -> StringName:
+func _combat_squad() -> StringName:
 	match current_range:
 		ARENA.RangeId.ROBOTS: return &"foundry"
 		ARENA.RangeId.TUTORIAL: return &"tutorial"
-		ARENA.RangeId.STEALTH: return &"meridian_stealth"
 		ARENA.RangeId.WORLD, ARENA.RangeId.EXTERIOR: return &"wild"
 		_: return &""
 
@@ -1486,19 +1461,17 @@ func _contact_surface_id(collider: Object, point: Vector3, _shape_index: int, no
 func _report_footstep(gait: StringName) -> void:
 	if is_instance_valid(_surface_workshop):
 		return
-	var squad := _stealth_squad()
+	var squad := _combat_squad()
 	if playing and squad!=&"" and not dead:
 		AWARENESS.report_footstep(player,gait,squad)
 
-func _update_stealth(delta: float) -> void:
-	var squad := _stealth_squad()
+func _tick_combat_activity(delta: float) -> void:
+	var squad := _combat_squad()
 	if not playing or dead or atlas.visible or wheel_open or gear_wheel.visible or squad==&"":
-		_set_stealth_mark(StealthMark.NONE)
-		_stealth_tick = 0.0
+		_in_combat = false
+		_combat_activity_poll = 0.0
 		_motorcycle_noise_wait = 0.0
 		return
-	# Keep the alert just below an active commander header, never on top of it.
-	stealth_icon.position.y = 89.0 if boss_panel.visible else 14.0
 	if player.motorcycle_active and player.active and capture_confirmed and squad==&"wild":
 		_motorcycle_noise_wait -= delta
 		if _motorcycle_noise_wait<=0.0:
@@ -1506,66 +1479,15 @@ func _update_stealth(delta: float) -> void:
 			AWARENESS.report_motorcycle(player,player.motorcycle_speed(),player.is_motorcycle_boosting(),squad)
 	else:
 		_motorcycle_noise_wait = 0.0
-	_stealth_tick -= delta
-	if _stealth_tick>0.0:
+	_combat_activity_poll -= delta
+	if _combat_activity_poll > 0.0:
 		return
-	_stealth_tick = 0.10
-	var heat := 0.0
-	var checking := false
-	var body_found := false
+	_combat_activity_poll = 0.15
+	_in_combat = false
 	for unit: Node in get_tree().get_nodes_in_group(&"arena_enemy"):
-		if AWARENESS._squad(unit)!=squad or not unit.has_method(&"stealth_status"):
-			continue
-		var status: float = unit.call(&"stealth_status")
-		heat = maxf(heat,status)
-		checking = checking or status<0.0
-		body_found = body_found or status==-2.0
-		if heat>=2.0:
+		if AWARENESS._squad(unit)==squad and unit.has_method(&"is_pursuing") and unit.call(&"is_pursuing"):
+			_in_combat = true
 			break
-	var mark := StealthMark.NONE
-	if heat>=2.0:
-		mark = StealthMark.SPOTTED
-	elif heat>0.0:
-		mark = StealthMark.SUSPICIOUS
-	elif body_found:
-		mark = StealthMark.BODY
-	elif checking:
-		mark = StealthMark.INVESTIGATING
-	_set_stealth_mark(mark)
-
-func _set_stealth_mark(mark: StealthMark) -> void:
-	if _stealth_mark==mark:
-		return
-	_stealth_mark = mark
-	stealth_icon.visible = mark!=StealthMark.NONE
-	stealth_icon.queue_redraw()
-
-func _draw_stealth_icon() -> void:
-	if _stealth_mark==StealthMark.NONE:
-		return
-	var at := stealth_icon.size*0.5
-	var ink := Color("#ff8a76") if _stealth_mark==StealthMark.SPOTTED else GOLD
-	stealth_icon.draw_circle(at,18.5,Color("#0b1721ee"),true,-1.0,true)
-	stealth_icon.draw_arc(at,18.0,0.0,TAU,40,Color(ink,0.56),1.1,true)
-	match _stealth_mark:
-		StealthMark.INVESTIGATING:
-			# Search: magnifier.
-			stealth_icon.draw_arc(at+Vector2(-2,-2),5.6,0.0,TAU,28,ink,2.0,true)
-			stealth_icon.draw_line(at+Vector2(2,2),at+Vector2(8,8),ink,2.5,true)
-		StealthMark.BODY:
-			# Discovered body: a prone silhouette, not a direct sighting.
-			stealth_icon.draw_circle(at+Vector2(-8,1),2.2,ink,true,-1.0,true)
-			stealth_icon.draw_polyline(PackedVector2Array([at+Vector2(-4,2),at+Vector2(1,3),at+Vector2(5,0),at+Vector2(10,3)]),ink,2.5,true)
-			stealth_icon.draw_line(at+Vector2(-10,7),at+Vector2(10,7),ink,1.1,true)
-		StealthMark.SUSPICIOUS, StealthMark.SPOTTED:
-			# Outlined amber eye for suspicion, red eye and brackets for a sighting.
-			var eye := PackedVector2Array([at+Vector2(-11,0),at+Vector2(-6,-4.8),at+Vector2(0,-6.4),at+Vector2(6,-4.8),at+Vector2(11,0),at+Vector2(6,4.8),at+Vector2(0,6.4),at+Vector2(-6,4.8),at+Vector2(-11,0)])
-			stealth_icon.draw_polyline(eye,ink,1.7,true)
-			var spotted := _stealth_mark==StealthMark.SPOTTED
-			stealth_icon.draw_circle(at,3.2,ink,spotted,-1.0 if spotted else 1.5,true)
-			if spotted:
-				for side: float in [-1.0,1.0]:
-					stealth_icon.draw_line(at+Vector2(side*14,-5),at+Vector2(side*14,5),ink,1.6,true)
 
 func _process(delta: float) -> void:
 	if not is_instance_valid(arsenal):
@@ -1573,12 +1495,10 @@ func _process(delta: float) -> void:
 	_tick_frontier_dialogue(delta)
 	if is_instance_valid(frontier_score):
 		var mood := FrontierScore.Mood.ROAM
-		if _stealth_mark == StealthMark.SPOTTED or boss_panel.visible:
+		if _in_combat or boss_panel.visible:
 			mood = FrontierScore.Mood.FIGHT
 		elif player.motorcycle_active:
 			mood = FrontierScore.Mood.RIDE
-		elif _stealth_mark != StealthMark.NONE or current_range == ARENA.RangeId.STEALTH or (player.is_crouched and _stealth_squad() != &""):
-			mood = FrontierScore.Mood.SEARCH
 		var enabled: bool = playing and capture_confirmed and not dead and not atlas.travel_loading and not _bunk_modal_active()
 		frontier_score.direct(enabled and _jukebox_ambience < 0 and not _utility_radio.suppresses_ambient_weather() and not ambience._playback_suspended, mood)
 
@@ -1654,7 +1574,6 @@ func _process(delta: float) -> void:
 		_update_utility_label()
 	_sync_zone()
 	_tick_training_room_exits(delta)
-	_tick_stealth_retry(delta)
 	_tick_tutorial_return(delta)
 	var playtest_active := playing and capture_confirmed and not dead and not atlas.visible and not wheel_open and not gear_wheel.visible and not utility_wheel.visible and not _lift_in_transit()
 	var hull_rain := 0.0
@@ -1697,7 +1616,7 @@ func _process(delta: float) -> void:
 		var scope_active: bool = (_binoculars_active or (aimed and arsenal.slot==3)) and current_range==ARENA.RangeId.WORLD
 		arena.open_world.warm_optics(player.camera.global_position,-player.camera.global_basis.z,scope_active)
 	_paint_boss_bar()
-	_update_stealth(delta)
+	_tick_combat_activity(delta)
 	if _last_role_slot != arsenal.slot:
 		_last_role_slot = arsenal.slot
 		_role_tip_remaining = 1.5
@@ -1772,21 +1691,18 @@ func _can_polish_hub() -> bool:
 	if current_range not in [ARENA.RangeId.ATRIUM,ARENA.RangeId.EXTERIOR]:
 		return false
 	var base: Node3D = arena.open_world.base
-	var local := base.to_local(player.global_position)
-	# Only the connected physical hub and its ramp count, not the terrain below.
-	var top: Vector3 = ARENA.MERIDIAN_BASE.RAMP_TOP
-	var foot: Vector3 = ARENA.MERIDIAN_BASE.RAMP_FOOT
-	if absf(local.x)>28.0 or local.z< -21.0 or local.z>foot.z+.6:
-		return false
-	if local.z<=top.z:
-		return absf(local.y-top.y)<.73
-	var ramp: Vector3 = base.north_ramp_at(local.z)
-	return absf(local.x-ramp.x)<ARENA.MERIDIAN_BASE.RAMP_WIDTH*.5 and absf(local.y-ramp.y)<.73
+	var zone: StringName = base.new_hub_zone(player.global_position)
+	return zone in [&"hub",&"museum",&"arrival_ramp",&"port_deck",&"skybridge"]
+
 
 func _polish_raycast(from: Vector3, to: Vector3, deck: StaticBody3D) -> Dictionary:
 	var ray := PhysicsRayQueryParameters3D.create(from,to,1,[player.get_rid()])
 	var hit: Dictionary = player.get_world_3d().direct_space_state.intersect_ray(ray)
-	if hit.is_empty() or hit.collider!=deck:
+	if hit.is_empty():
+		return {}
+	var collider:=hit.collider as StaticBody3D
+	var rebuilt:Node3D=arena.open_world.base._new_hub
+	if collider==null or (collider!=deck and (not is_instance_valid(rebuilt) or not rebuilt.is_ancestor_of(collider))):
 		return {}
 	var normal: Vector3 = hit.normal
 	if normal.y>=.74:
@@ -1796,8 +1712,8 @@ func _polish_raycast(from: Vector3, to: Vector3, deck: StaticBody3D) -> Dictiona
 		return {}
 	# Only authored hub steel walls/frames and glazing qualify, never props
 	# in front of them. Raycast the nearest solid; do not skip obstacles.
-	var owner := deck.shape_find_owner(int(hit.shape))
-	var shape := deck.shape_owner_get_owner(owner)
+	var owner := collider.shape_find_owner(int(hit.shape))
+	var shape := collider.shape_owner_get_owner(owner)
 	if not is_instance_valid(shape):
 		return {}
 	var kind: StringName = shape.get_meta(&"hub_polish_kind",&"")
@@ -1837,7 +1753,7 @@ func _polisher_contacts(seconds: float) -> Array[Dictionary]:
 		if kind!=&"floor" and (normal.dot(contact.normal)<.96 or absf(normal.dot(contact.position-position))>.035):
 			return []
 		# Don't span glazing and a mullion, or two separate panes.
-		if kind==&"window" and contact.shape!=center.shape:
+		if kind==&"window" and (contact.shape!=center.shape or contact.collider!=center.collider):
 			return []
 	return [a,b]
 
@@ -2431,7 +2347,7 @@ func _migrate_meridian_checkpoint(position: Vector3) -> Vector3:
 		return base.to_global(Vector3(legacy.x,base.RAMP_FOOT.y+.035,base.RAMP_APRON_END+.4))
 	var shifted := position+Vector3.UP*rise
 	var zone: int = arena.zone_at(shifted)
-	if zone in [ARENA.RangeId.ATRIUM,ARENA.RangeId.TUTORIAL,ARENA.RangeId.STEALTH,ARENA.RangeId.PLATES,ARENA.RangeId.ROBOTS,ARENA.RangeId.RACETRACK]:
+	if zone in [ARENA.RangeId.ATRIUM,ARENA.RangeId.TUTORIAL,ARENA.RangeId.PLATES,ARENA.RangeId.ROBOTS,ARENA.RangeId.RACETRACK]:
 		return shifted
 	if _checkpoint_in_meridian_hull(shifted):
 		return shifted
@@ -2602,8 +2518,6 @@ func _update_score() -> void:
 		score_label.text = site_name + "  /  " + status + "\n" + controls
 	elif current_range == ARENA.RangeId.TUTORIAL:
 		score_label.text = "%s  /  %s\n%s" % [zone_name, plates, threats]
-	elif current_range == ARENA.RangeId.STEALTH and arena.stealth_attempt_failed:
-		score_label.text = zone_name + "  /  FAILED: SPOTTED\nRETRY: RETURNING TO START"
 	elif current_range == ARENA.RangeId.RACETRACK:
 		var instructions := ("KIT / EQUIP   GEAR / RIDE" if touch_mode else "B / EQUIP BIKE   V / RIDE") if commander_rewards.has(&"motorcycle") else "MOTORCYCLE: GHOSTLIGHT STOOP"
 		if player.motorcycle_active:
@@ -2612,7 +2526,7 @@ func _update_score() -> void:
 %s"%[threats,instructions]
 	elif current_range == ARENA.RangeId.ATRIUM:
 		score_label.text = "MERIDIAN ATRIUM
-W RANGE  E TUTORIAL  S STEALTH  N EXIT"
+PORT TRAINING  /  STARBOARD MUSEUM  /  RAMP EXIT"
 	else:
 		score_label.text = "%s  /  %s" % [zone_name, plates if current_range == ARENA.RangeId.PLATES else threats]
 	if breached:
@@ -2911,7 +2825,6 @@ func _tick_surface_workshop() -> void:
 	if is_instance_valid(minimap):
 		minimap.hide()
 	boss_panel.hide()
-	stealth_icon.hide()
 	if _surface_workshop.has_method(&"update_case"):
 		navigation_title.text = "SURFACE WORKSHOP / MODELS"
 		navigation_title.show()
@@ -4423,13 +4336,6 @@ func _build_ui() -> void:
 	_place(boss_health,Vector2(10,45),Vector2(484,14))
 	boss_panel.hide()
 
-	stealth_icon = Control.new()
-	stealth_icon.name = "StealthIndicator"
-	stealth_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hud.add_child(stealth_icon)
-	_dock(stealth_icon,Vector2(0.5,0),Vector2(-20,14),Vector2(40,40))
-	stealth_icon.draw.connect(_draw_stealth_icon)
-	stealth_icon.hide()
 
 	menu = Control.new()
 	menu.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

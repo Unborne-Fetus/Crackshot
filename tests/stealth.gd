@@ -70,14 +70,14 @@ func _run() -> void:
 	panel.position.x = 30.0
 	await ticks(9)
 	var crouched := witness.stealth_status()
-	expect(crouched>0.0 and crouched<0.30,"exposed crouch is not invisible, but recognition is slower")
+	expect(crouched>0.12,"exposed crouch receives normal recognition")
 	witness.clear_pursuit()
 	actor.posture(false)
 	actor.position = Vector3(0,0.03,7)
 	await ticks(28)
 	expect(witness.stealth_status()==0.0 and callouts==0,"player behind the guard does not build visual suspicion")
 	Awareness.report_footstep(actor,&"crouch",&"training")
-	expect(not witness.has_combat_reaction(),"crouch footsteps do not generate a search")
+	expect(not witness.has_combat_reaction(),"crouch at this distance uses the same short hearing reach as walking")
 	Awareness.report_footstep(actor,&"walk",&"training")
 	expect(not witness.has_combat_reaction(),"walk is not audible at sprint hearing distance")
 	Awareness.report_footstep(actor,&"sprint",&"training")
@@ -95,5 +95,5 @@ func _run() -> void:
 	await ticks(2)
 	expect(witness.stealth_status()==0.0,"player death clears detection")
 	if failures==0:
-		print("CRACKSHOT STEALTH PASS: physical cover, gradual vision, gait noise, and real squad alert")
+		print("CRACKSHOT STEALTH PASS: physical cover and ordinary combat awareness without crouch concealment")
 	quit(0 if failures==0 else 1)

@@ -210,7 +210,7 @@ static func report_motorcycle(actor: Node3D,speed_mps: float,boosting: bool,squa
 			recipient.call(&"hear_footstep",actor,actor.global_position,reach)
 
 static func report_footstep(actor: Node3D,gait: StringName,squad: StringName) -> void:
-	if gait==&"crouch" or not is_instance_valid(actor):
+	if not is_instance_valid(actor):
 		return
 	var reach := 14.0 if gait==&"sprint" else 5.0
 	for recipient in _nearby_squad(actor,actor.global_position,reach,squad):
