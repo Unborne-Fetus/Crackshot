@@ -980,6 +980,25 @@ func _port_profile() -> void:
 		if i%3==1:
 			_box(n,"TrainingWarmWindowStrip",Vector3(-114.77,16.88,z),Vector3(.12,.08,3.7),"light")
 
+	# Continue glazing along the covered exterior chamfers.
+	# Preserve the inboard and bow entry routes.
+	_port_glazing_return(n,"Bow",Vector3(-115,0,77),Vector3(-104,0,94.8))
+	_port_glazing_return(n,"SternOuter",Vector3(-115,0,-88),Vector3(-110,0,-99))
+	_port_glazing_return(n,"SternInner",Vector3(-110,0,-99),Vector3(-83,0,-108))
+
+func _port_glazing_return(parent:Node3D,label:String,start:Vector3,end:Vector3) -> void:
+	var axis:=end-start
+	var orientation:=Basis(Vector3.UP,atan2(axis.x,axis.z))
+	var midpoint:=(start+end)*.5
+	var span:=axis.length()+.12
+	_box(parent,"Port"+label+"Glass",midpoint+Vector3.UP*14.92,Vector3(.21,7.30,span),"glass",true,orientation)
+	_box(parent,"Port"+label+"Brow",midpoint+Vector3.UP*18.36,Vector3(.63,.76,span),"frame",false,orientation)
+	_box(parent,"Port"+label+"Sill",midpoint+Vector3.UP*11.32,Vector3(.71,.63,span),"frame",false,orientation)
+	var divisions:=maxi(1,ceili(axis.length()/7.71))
+	for i in range(1,divisions+1):
+		var at:=start.lerp(end,float(i)/divisions)
+		_box(parent,"Port"+label+"Mullion",at+Vector3.UP*14.80,Vector3(.33,7.65,.34),"frame",false,orientation)
+
 func _lift_tower() -> void:
 	var n:=_parent("PortGlassLift")
 	_box(n,"LiftCrown",Vector3(-86.5,32.78,0),Vector3(13,1.10,11.5),"panel",true)

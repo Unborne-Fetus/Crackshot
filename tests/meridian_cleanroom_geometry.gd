@@ -117,6 +117,19 @@ func _run() -> void:
 	var port_span:float=(port_glass.mesh as BoxMesh).size.z
 	_check(is_equal_approx(port_glass.position.z-port_span*.5,-88.0) and is_equal_approx(port_glass.position.z+port_span*.5,77.0),"port glazing matches both straight roof endpoints")
 	_check(cast(Vector3(-115.8,14.0,-86.5),Vector3(-114.3,14.0,-86.5)).get("collider")==port_elevation.get_node("IntegratedOutboardTrainingGlassBody"),"formerly unglazed stern edge is now solid")
+	# Test each new chamfer independently of the straight glass.
+	for label:String in ["Bow","SternOuter","SternInner"]:
+		var pane:=port_elevation.get_node("Port"+label+"Glass") as MeshInstance3D
+		var pane_body:=port_elevation.get_node("Port"+label+"GlassBody") as StaticBody3D
+		var brow:=port_elevation.get_node("Port"+label+"Brow") as MeshInstance3D
+		var sill:=port_elevation.get_node("Port"+label+"Sill") as MeshInstance3D
+		var center:=pane.position
+		var offset:=pane.basis.x*.8
+		_check(cast(center-offset,center+offset).get("collider")==pane_body and cast(center+offset,center-offset).get("collider")==pane_body,"solid glass return in both directions: "+label)
+		_check(pane_body.basis.is_equal_approx(pane.basis) and pane_body.position.is_equal_approx(center),"return collision matches visual orientation: "+label)
+		_check(brow.basis.is_equal_approx(pane.basis) and sill.basis.is_equal_approx(pane.basis),"return trim follows glass angle: "+label)
+		_check(is_equal_approx((brow.mesh as BoxMesh).size.z,(pane.mesh as BoxMesh).size.z) and is_equal_approx((sill.mesh as BoxMesh).size.z,(pane.mesh as BoxMesh).size.z),"return trim spans full pane: "+label)
+		_check(port_elevation.find_children("Port"+label+"Mullion*","MeshInstance3D",false,false).size()>0,"visible framing on "+label)
 	var bridge:=n.get_node("SkybridgeBelowTrack")
 	for part:String in ["BridgeLowerGlazingTrim","MuseumNeckLowerGlazingTrim","PortNeckLowerGlazingTrim","BridgeLowerDeckTrim"]:
 		var trims:=bridge.find_children(part+"*","MeshInstance3D",false,false)
