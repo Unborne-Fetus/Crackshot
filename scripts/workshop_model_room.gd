@@ -33,6 +33,10 @@ const MAP_SAMPLES := 73
 const FRONTIER_MAP_SAMPLES := 97
 const MODEL_SPAN := 2.94
 const SPECIMEN_SIZE_RANGE := 3.8
+const SPECIMEN_NAME_RANGE := 5.5
+const SPECIMEN_NAME_Y := .43
+const SPECIMEN_SCALE_Y := .23
+const SPECIMEN_LABEL_OFFSET := .035
 const SURVEY_TITLE_RANGE := 4.5
 const MODEL_FLOOR := 1.071
 const MODEL_RISE := .43
@@ -208,6 +212,8 @@ func build() -> void:
 	var shelves: Array[Vector3] = []
 	var tops: Array[Vector3] = []
 	var top_sizes: Array[Vector3] = []
+	var plaque_positions: Array[Vector3] = []
+	var plaque_sizes: Array[Vector3] = []
 	# Keep the section colors in signs, without luminous strips sticking out of plinths.
 	for group in Gallery.GROUPS.size():
 		var axis: Vector3 = AXES[_group_wing(group)]
@@ -279,22 +285,29 @@ func build() -> void:
 		# either aisle, instead of showing text mirrored through its back.
 		var title := String(row.title).to_upper()
 		var axis: Vector3 = AXES[_case_wings[id]]
-		var label_y := DisplayScale.caption_height(bounds)
+		var face_depth := (pad.x if absf(axis.x)>.5 else pad.z)*.5
+		var caption_width := (pad.z if absf(axis.x)>.5 else pad.x)-.22
 		var actual_ratio := DisplayScale.ratio(bounds)
 		var size_text := "1:1 / GAME SIZE" if is_equal_approx(actual_ratio,1.0) else "%d%% / REDUCED DISPLAY" % roundi(actual_ratio*100.)
 		if row.source==&"dummy":
 			size_text="PLAYER HEIGHT / DISPLAY"
 		for side: float in [-1.,1.]:
 			var normal := axis*side
-			var anchor := base+Vector3.UP*label_y+normal*.12
-			var label := _cloth_label(title,anchor,CASE_COLORS[group],.007,10.0)
+			# Replace floating exhibit titles with two compact, physically mounted plaques.
+			var face := base+normal*face_depth
+			plaque_positions.append(face+Vector3.UP*.33+normal*.012)
+			plaque_sizes.append(Vector3(.024,.48,caption_width+.10) if absf(axis.x)>.5 else Vector3(caption_width+.10,.48,.024))
+			var anchor := face+Vector3.UP*SPECIMEN_NAME_Y+normal*SPECIMEN_LABEL_OFFSET
+			var label := _cloth_label(title,anchor,CASE_COLORS[group],.007,SPECIMEN_NAME_RANGE)
+			label.set_meta(&"specimen_name_caption",true)
+			label.set_meta(&"specimen_id",id)
 			label.rotation.y = atan2(normal.x,normal.z)
-			var caption_width := (pad.z if absf(axis.x)>.5 else pad.x)-.22
-			SignFit.fit(label,Vector2(caption_width,.19))
-			var size_label := _cloth_label(size_text,anchor-Vector3.UP*.16,Color("#ccdbe3"),.0045,SPECIMEN_SIZE_RANGE)
+			SignFit.fit(label,Vector2(caption_width,.16))
+			var size_label := _cloth_label(size_text,face+Vector3.UP*SPECIMEN_SCALE_Y+normal*SPECIMEN_LABEL_OFFSET,Color("#ccdbe3"),.0045,SPECIMEN_SIZE_RANGE)
 			size_label.set_meta(&"specimen_scale_caption",true)
+			size_label.set_meta(&"specimen_id",id)
 			size_label.rotation.y = label.rotation.y
-			SignFit.fit(size_label,Vector2(caption_width,.125))
+			SignFit.fit(size_label,Vector2(caption_width,.115))
 		var mount := Node3D.new()
 		mount.name = "DisplayTurntable%d"%id
 		add_child(mount)
@@ -322,6 +335,7 @@ func build() -> void:
 		_specimen_colliders.append(collider)
 	_display_batch(shelves,Vector3.ONE,steel,"InspectionPlinths",_pad_sizes)
 	_display_batch(tops,Vector3.ONE,shell,"TurntableTops",top_sizes)
+	_display_batch(plaque_positions,Vector3.ONE,shell,"InspectionPlaques",plaque_sizes)
 
 func _group_wing(group: int) -> int:
 	for wing in WINGS.size():

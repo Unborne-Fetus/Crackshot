@@ -55,6 +55,27 @@ func _run() -> void:
 			id = specimen
 	assert(id>=0)
 	assert(room._specimen_colliders.size()==room._factory.catalog.size())
+	var plaques := room.get_node("InspectionPlaques") as MultiMeshInstance3D
+	assert(plaques.multimesh.instance_count==room._factory.catalog.size()*2)
+	var titles := 0
+	var scales := 0
+	for node: Node in room.get_children():
+		if not node is Label3D or not node.has_meta(&"specimen_id"):
+			continue
+		var specimen: int = node.get_meta(&"specimen_id")
+		var stand: Vector3 = room._positions[specimen]
+		var pad: Vector3 = room._pad_sizes[specimen]
+		var normal: Vector3 = node.basis.z
+		var depth := (pad.x if absf(normal.x)>.5 else pad.z)*.5
+		var is_name: bool = node.has_meta(&"specimen_name_caption")
+		titles+=int(is_name)
+		scales+=int(not is_name)
+		var expected_y := Room.SPECIMEN_NAME_Y if is_name else Room.SPECIMEN_SCALE_Y
+		assert(absf(node.position.y-stand.y-expected_y)<.001)
+		assert(absf((node.position-stand).dot(normal)-depth-Room.SPECIMEN_LABEL_OFFSET)<.001)
+		assert(node.visibility_range_end==(Room.SPECIMEN_NAME_RANGE if is_name else Room.SPECIMEN_SIZE_RANGE))
+		assert(not node.no_depth_test and not node.double_sided)
+	assert(titles==room._factory.catalog.size()*2 and scales==titles,"every specimen has two close-range mounted caption pairs, not floating text")
 	for collider in room._specimen_colliders:
 		assert(collider.collision_layer==1 and collider.get_child_count()==1)
 		assert(((collider.get_child(0) as CollisionShape3D).shape as BoxShape3D).size.x>0.0)

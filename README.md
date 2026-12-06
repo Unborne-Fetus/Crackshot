@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 348 (v0.348.0)
+
+- Follow up on the archived text-heavy museum report: mount specimen titles and scale captions on compact plinth-face plaques rather than floating above exhibits. Reduce title range to 5.5 m, retain close scale information, and fit both lines within existing plinth dimensions. Use one shared plaque instance batch; preserve specimen placement, collision, carry behavior, and section wayfinding.
+- Add plinth-face alignment, fitting, range and plaque-count checks to the museum gallery and specimen-carry regression. Visual acceptance of the wider text-clutter report remains pending.
+
 ## Field Test 347 (v0.347.0)
 
 - Rebuild Meridian as two independent keels with the exposed circular Skyway, a glass bridge below the track, port-side training and lift, and a single starboard museum. The arrival ramp meets the existing Basin road; old Meridian saves migrate to the new hub where needed.

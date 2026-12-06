@@ -207,8 +207,16 @@ func _run() -> void:
 	for id in DISPLAY_TOTAL:
 		var stand: Vector3 = room._positions[id]
 		var display_name: String = String(room._factory.catalog[id].title).to_upper()
-		var faces := labels.filter(func(node): return node.text==display_name and node.position.distance_to(stand+Vector3.UP*DisplayScale.caption_height(room._authored_bounds[id]))<.2)
+		var faces := labels.filter(func(node): return node.has_meta(&"specimen_name_caption") and node.get_meta(&"specimen_id")==id)
 		assert(faces.size()==2 and faces[0].basis.z.dot(faces[1].basis.z)<-.99,"both walking directions get a correctly oriented plinth name")
+		for label: Label3D in faces:
+			var normal := label.basis.z
+			var pad: Vector3 = room._pad_sizes[id]
+			var depth := (pad.x if absf(normal.x)>.5 else pad.z)*.5
+			var extent := Room.SignFit.dimensions(label)
+			assert(label.text==display_name and is_equal_approx(label.position.y,stand.y+Room.SPECIMEN_NAME_Y))
+			assert(absf((label.position-stand).dot(normal)-depth-Room.SPECIMEN_LABEL_OFFSET)<.001 and extent.y<=.161)
+			assert(label.visibility_range_end==Room.SPECIMEN_NAME_RANGE and label.position.y+extent.y*.5<stand.y+.66,"name is fitted below the model on its physical plinth")
 
 	var triangles := 0
 	var minis := 0
