@@ -527,3 +527,8 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 
 - Correct a duplicate local variable declaration in the foothill regression, identified by the actual v259 Windows packaging log. Preserve the baseline comparison and original safety checks. No changes to the terrain implementation; rerun all release gates.
 - v259 Windows build 47585484171, job 145879387038: duplicate local named original; native smoke skipped because packaging failed.
+
+### Field Test 261 — six habitat pigment palettes
+
+- Add distinct mature pigment casts to all six habitats, and enable four age-related casts for both canopy and ground foliage. Preserve alpha, existing random draws, mesh topology, placement budgets and species identities. Regression checks four separated colors per habitat and vegetation class, channel bounds and deterministic endpoints. Visual validation pending.
+- Partial response to `2438db340fc5a3113eff349423558b81`; v260 foothill regression passed 630 original vs 840 dense placements with identical collision vertices. Do not close broader biome-color and density request before visual validation.

@@ -19,23 +19,30 @@ const WEATHER := [Color("#ead5b0"),Color("#c5bdcc"),Color("#b6d0d9"),Color("#d7b
 const DRY_CAST := [Color("#fff1d4"),Color("#f8e6ce"),Color("#eef1ef"),Color("#ffe4d1"),Color("#ffe9ce"),Color("#eee3d8")]
 const WET_CAST := [Color("#c2c8ba"),Color("#afc5fa"),Color("#b6d1f2"),Color("#c0c1cf"),Color("#eee2b5"),Color("#bae0f9")]
 const ACCENT_CAST := [Color("#c2e6a2"),Color("#f4c3df"),Color("#9af0d1"),Color("#f7b7b4"),Color("#f3d9a2"),Color("#b5d9ff")]
+# Minority mature plants introduce contrasting pigment without replacing
+# the six habitat identities or changing the deterministic placement roll.
+const MATURE_CAST := [Color("#a6b67b"),Color("#9b86b0"),Color("#78a7a2"),Color("#b07e91"),Color("#a8a075"),Color("#8798c2")]
 const HEIGHTS := [Vector2(11,20),Vector2(6,13),Vector2(6.5,14),Vector2(13,23),Vector2(5,11),Vector2(8,18)]
 const WIDTH_RATIO := [Vector2(.50,.80),Vector2(.56,.81),Vector2(.31,.57),Vector2(.56,.91),Vector2(.55,.90),Vector2(.41,.69)]
 
 var trunks: Array[PackedVector3Array] = []
 
 static func canopy_tint(biome: int, roll: float) -> Color:
-	# Variations within the same species: different plants carry either a
-	# dusty pale cast or a cooler wax. Tint remains multiplicative for batches.
+	# Mature, dusty, waxy and fresh individuals share the same silhouette.
+	# Tint remains multiplicative and never modifies the wind-mask alpha.
 	var cast: Color = DRY_CAST[biome].lerp(WET_CAST[biome],smoothstep(.22,.78,roll))
-	return Color.WHITE.lerp(cast,.66)
+	cast=cast.lerp(MATURE_CAST[biome],1.0-smoothstep(.04,.22,roll))
+	cast=cast.lerp(ACCENT_CAST[biome],smoothstep(.78,.98,roll))
+	return Color.WHITE.lerp(cast,.74)
 
 static func ground_tint(biome: int, roll: float) -> Color:
 	# One random draw per original placement preserves the existing solid
-	# vegetation and geological seed. Alternate wax, dust and young growth.
-	var tint: Color = DRY_CAST[biome].lerp(WET_CAST[biome],smoothstep(.06,.58,roll))
+	# vegetation and geological seed. Alternate mature, dusty, waxy and
+	# fresh foliage using the same roll and the same instance buffers.
+	var tint: Color = DRY_CAST[biome].lerp(WET_CAST[biome],smoothstep(.25,.58,roll))
+	tint=tint.lerp(MATURE_CAST[biome],1.0-smoothstep(.04,.24,roll))
 	tint=tint.lerp(ACCENT_CAST[biome],smoothstep(.58,.94,roll))
-	return Color.WHITE.lerp(tint,.82)
+	return Color.WHITE.lerp(tint,.90)
 
 func canopy(kind: int, material: Material) -> Mesh:
 	var mesh := SurfaceTool.new()

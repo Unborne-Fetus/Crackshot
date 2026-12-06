@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 261 (v0.261.0)
+
+- Add distinct mature pigment casts to all six habitats, and enable four age-related casts for both canopy and ground foliage. Preserve alpha, existing random draws, mesh topology, placement budgets and species identities. Regression checks four separated colors per habitat and vegetation class, channel bounds and deterministic endpoints. Visual validation pending.
+
 ## Field Test 260 (v0.260.0)
 
 - Correct a duplicate local variable declaration in the foothill regression, identified by the actual v259 Windows packaging log. Preserve the baseline comparison and original safety checks. No changes to the terrain implementation; rerun all release gates.

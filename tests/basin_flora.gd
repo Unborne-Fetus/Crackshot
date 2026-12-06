@@ -175,11 +175,22 @@ func _run() -> void:
 					art_failed=true
 		var bounds := cover.get_aabb().size
 		cover_profiles[Vector2i(roundi(bounds.y*100.),roundi(maxf(bounds.x,bounds.z)*100.))]=true
-		var warm: Color = FLORA.ground_tint(biome,.10)
-		var cool: Color = FLORA.ground_tint(biome,.52)
-		var fresh: Color = FLORA.ground_tint(biome,.99)
-		if warm.is_equal_approx(cool) or cool.is_equal_approx(fresh):
-			art_failed=true
+		# Four distinct age/pigment casts for ground and canopy plants.
+		# Exact alpha and bounded channels preserve motion and lighting.
+		for tint_kind in 2:
+			var palette: Array[Color] = []
+			for roll: float in [0.0,.25,.62,1.0]:
+				var tint := FLORA.ground_tint(biome,roll) if tint_kind==0 else FLORA.canopy_tint(biome,roll)
+				if not is_equal_approx(tint.a,1.0) or minf(tint.r,minf(tint.g,tint.b))<0.0 or maxf(tint.r,maxf(tint.g,tint.b))>1.0:
+					art_failed=true
+				for prior: Color in palette:
+					if Vector3(tint.r-prior.r,tint.g-prior.g,tint.b-prior.b).length()<.025:
+						art_failed=true
+				palette.append(tint)
+			var repeated := FLORA.ground_tint(biome,0.0) if tint_kind==0 else FLORA.canopy_tint(biome,0.0)
+			if not palette[0].is_equal_approx(repeated):
+				art_failed=true
+	print("BASIN PIGMENT PALETTES: six habitats, four ground and four canopy casts")
 	if cover_profiles.size()!=6:
 		art_failed=true
 	# All five local meadow specimens have closed leaf and seed surfaces.
