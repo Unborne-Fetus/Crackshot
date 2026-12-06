@@ -201,12 +201,30 @@ func _run() -> void:
 	check(hall.find_children("WarmExhibitionCase*","MeshInstance3D",false,false).is_empty(),"empty panoramic cases are removed")
 	check(hall.find_children("WarmExhibitPlinth*","MeshInstance3D",false,false).is_empty(),"bulky wooden plinths removed")
 	check(hall.find_children("FittedExhibitShelf*","MeshInstance3D",false,false).size()==7,"seven compact replacement shelves retain the exhibits")
+	var shelves := hall.find_children("FittedExhibitShelf*","MeshInstance3D",false,false)
+	var shelf_bodies := hall.find_children("FittedExhibitShelf*","StaticBody3D",false,false)
+	check(shelves.size()==shelf_bodies.size(),"each shifted shelf retains one physical body")
+	for node in shelves:
+		var shelf:=node as MeshInstance3D
+		var bounds:AABB=shelf.transform*shelf.mesh.get_aabb()
+		check(bounds.position.x>99.0 and 109.89-bounds.end.x>2.5,"shifted shelf leaves both central aisle and window-side service clearance")
+		var matched:=false
+		for body in shelf_bodies:
+			if body.transform.is_equal_approx(shelf.transform):
+				matched=true
+		check(matched,"shifted shelf and collision stay aligned")
 	var restored := hall.find_children("MeridianFinishExhibit*","Node3D",false,false)
 	check(restored.size()==7,"each fitted shelf carries a legacy finish exhibition")
 	var finish_keys: Dictionary = {}
 	for group in restored:
 		var exhibit := group as Node3D
 		check(exhibit.get_child_count()==4,"each display has two supported material specimens")
+		var aligned:=false
+		for node in shelves:
+			var shelf:=node as MeshInstance3D
+			if is_equal_approx(exhibit.position.x,shelf.position.x) and is_equal_approx(exhibit.position.z,shelf.position.z):
+				aligned=true
+		check(aligned,"material exhibits move together with their shelf")
 		check(exhibit.find_children("*","CollisionShape3D",true,false).is_empty(),"decorative specimens introduce no new aisle collision")
 		for child in exhibit.get_children():
 			var specimen := child as MeshInstance3D

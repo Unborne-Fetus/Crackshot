@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 466 (v0.466.0)
+
+- Move the seven fitted material display shelves, supports and specimens two meters inward together. Preserve the central museum aisle and a window-side service strip, with collision and exhibit-alignment regressions.
+
 ## Field Test 465 (v0.465.0)
 
 - Construct the globe convex shape from unique authored mesh vertices instead of the mesh hull-cleaning helper; retain the bounds assertion and log the measured extents for diagnosis.

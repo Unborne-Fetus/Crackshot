@@ -33,6 +33,8 @@ const PORT_ROOF_Y := 18.77
 # The outer boundary of the continuous port roof, including its stern shoulder.
 static var _port_roof_outline := PackedVector2Array([Vector2(-67,-99),Vector2(-83,-108),Vector2(-110,-99),Vector2(-115,-88),Vector2(-115,77),Vector2(-104,94.8),Vector2(-78,94.8),Vector2(-67,77)])
 const MUSEUM_DOOR := Vector3(91,DECK_Y+.05,40)
+# Leave a service strip between the glass and the fitted material displays.
+const MUSEUM_EXHIBIT_X := 105.5
 const TRACK_CONNECT := Vector3(-55,TRACK_Y+.05,0)
 
 var _colors: Dictionary[String,StandardMaterial3D] = {}
@@ -993,9 +995,9 @@ func _museum() -> void:
 	for i in 7:
 		var z:=-70.0+i*15.0
 		# Compact fitted shelving keeps the specimens but frees the central aisle.
-		_box(n,"FittedExhibitShelf",Vector3(107.5,12.38,z),Vector3(3.5,.18,7.4),"frame",true)
+		_box(n,"FittedExhibitShelf",Vector3(MUSEUM_EXHIBIT_X,12.38,z),Vector3(3.5,.18,7.4),"frame",true)
 		for offset:float in [-2.6,2.6]:
-			_box(n,"ExhibitShelfSupport",Vector3(108.5,11.64,z+offset),Vector3(.35,1.30,.35),"frame",true)
+			_box(n,"ExhibitShelfSupport",Vector3(MUSEUM_EXHIBIT_X+1.0,11.64,z+offset),Vector3(.35,1.30,.35),"frame",true)
 		_box(n,"GalleryLightHousing",Vector3(101.0,21.74,z),Vector3(9.1,.18,.47),"rim")
 		_box(n,"MuseumPendantWarmth",Vector3(101.0,21.63,z),Vector3(8.9,.12,.33),"light")
 		_glow(n,Vector3(100,18.3,z),14,1.1)
@@ -1291,7 +1293,7 @@ func _restore_finish_exhibits(game: Dictionary) -> void:
 		var group := Node3D.new()
 		group.name=group_name
 		hall.add_child(group)
-		group.position=Vector3(107.5,12.47,-70.0+float(i)*15.0)
+		group.position=Vector3(MUSEUM_EXHIBIT_X,12.47,-70.0+float(i)*15.0)
 		group.rotation.y=PI*.5
 		for j in 2:
 			var key: StringName = LEGACY_FINISH_PAIRS[i][j]
