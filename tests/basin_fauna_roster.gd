@@ -19,6 +19,7 @@ func _run() -> void:
 	var styles := {}
 	var pigments := {}
 	var motion_profiles := {}
+	var skin_profiles := {}
 	var bounds := {}
 	var max_instances := 0
 	var worst_triangles := 0
@@ -30,7 +31,16 @@ func _run() -> void:
 		root.add_child(actor)
 		_check(actor.species==i and not names.has(actor.species_name) and actor.max_health>0, "unique playable identity %d"%i)
 		names[actor.species_name]=true
-		var body: Mesh = actor._rig.get_node("Body").mesh
+		var body_node := actor._rig.get_node("Body") as MeshInstance3D
+		var body: Mesh = body_node.mesh
+		var skin := body_node.material_override as ShaderMaterial
+		var surface_profile := Species.skin_profile(i)
+		_check(skin!=null and skin.get_shader_parameter(&"skin_profile").is_equal_approx(surface_profile),"authored species material: "+actor.species_name)
+		_check(not skin_profiles.has(surface_profile) and surface_profile.x>=29.0 and surface_profile.x<=81.0 and surface_profile.y>=.65 and surface_profile.y<=2.46 and surface_profile.z>=.50 and surface_profile.z<=.89 and surface_profile.w>=.044 and surface_profile.w<=.141,"distinct bounded skin profile: "+actor.species_name)
+		skin_profiles[surface_profile]=true
+		for part: MeshInstance3D in actor._limbs:
+			_check(part.material_override==skin,"body and limbs share one cached species skin")
+		_check(Fauna._species_paints[i]==skin,"species skin reused through the existing cache")
 		var aabb := body.get_aabb()
 		var geometry := body.surface_get_arrays(0)
 		var vertices: PackedVector3Array = geometry[Mesh.ARRAY_VERTEX]
@@ -82,6 +92,7 @@ func _run() -> void:
 			_check(actor._rig.position.is_finite() and actor._rig.rotation.is_finite(),"finite movement pose: "+actor.species_name)
 			_check(travel>.14 and sway>.02,"living articulation plays for "+actor.species_name+" %f/%f"%[travel,sway])
 		actor.free()
+	_check(skin_profiles.size()==20 and Fauna._species_paints.size()==20,"twenty cached distinct wildlife skin profiles")
 	_check(motion_profiles.size()==17,"seventeen individual newer species movement profiles")
 	_check(pigments.size()==17,"all seventeen newer species have individual body palettes")
 	_check(names.size()==20 and forms.size()==20 and bounds.size()>=18 and styles.size()==7,"20 distinct species and silhouettes, seven additional gait profiles")

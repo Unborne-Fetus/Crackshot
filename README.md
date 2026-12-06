@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 271 (v0.271.0)
+
+- Give all twenty Basin wildlife species separate skin roughness, grain direction, pore scale and pigment contrast. Cache one shared material per species across its body and articulated limbs. Filter pore variation by screen footprint and distance; preserve mesh counts, movement, collision and population. Extend roster tests to verify each unique material and shared cache.
+
 ## Field Test 270 (v0.270.0)
 
 - Extend the shared close-range foliage material to all five Meridian meadow species. Map both upper and lower folded leaf surfaces, including forked fan tips, while leaving seed pods on their existing pigment-only finish. Preserve each mesh's triangle count, scatter and collision. Validate per-species leaf/seed UV counts and prevent mixed sentinel triangles.

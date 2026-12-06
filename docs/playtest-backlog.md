@@ -556,3 +556,7 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 ### Field Test 270 — Meridian meadow leaf surfaces
 
 - Extend the shared close-range foliage material to all five Meridian meadow species. Map both upper and lower folded leaf surfaces, including forked fan tips, while leaving seed pods on their existing pigment-only finish. Preserve each mesh's triangle count, scatter and collision. Validate per-species leaf/seed UV counts and prevent mixed sentinel triangles. Partial environmental polish for the ground cover and palette reports; visual confirmation pending. Five archived v127 reports were reconciled with their existing implementations, not marked runtime-verified.
+
+### Field Test 271 — wildlife surface profiles
+
+- Partial follow-up to `042017717ee59b12bb14f3da96316447`. Give all twenty Basin wildlife species separate skin roughness, grain direction, pore scale and pigment contrast. Cache one shared material per species across its body and articulated limbs. Filter pore variation by screen footprint and distance; preserve mesh counts, movement, collision and population. Extend roster tests to verify each unique material and shared cache. Live materials only; static museum replicas are not claimed updated. Runtime and visual verification pending.

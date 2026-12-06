@@ -105,6 +105,33 @@ const MOTION_PROFILES := [
 static func motion_profile(kind: int) -> Array:
 	return MOTION_PROFILES[clampi(kind,0,MOTION_PROFILES.size()-1)]
 
+# Authored surface character: pore frequency, longitudinal grain stretch,
+# base roughness, and fine pigment contrast. These are visual only.
+const SKIN_PROFILES := [
+	Vector4(46.,1.25,.76,.105), # Emberback: pebbled hide
+	Vector4(57.,.82,.69,.075), # Glasshorn: smoother hide
+	Vector4(63.,1.85,.62,.060), # Lumawing: fine membrane
+	Vector4(41.,1.46,.74,.090), # Silt strider
+	Vector4(32.,.74,.86,.125), # Ash roller
+	Vector4(68.,1.22,.57,.080), # Glintweaver
+	Vector4(39.,1.60,.77,.095), # Sail crest
+	Vector4(55.,.92,.64,.070), # Mire skipper
+	Vector4(62.,1.36,.67,.100), # Crown mantis
+	Vector4(29.,.80,.83,.140), # Rust dredger
+	Vector4(76.,2.15,.79,.055), # Lantern moth
+	Vector4(72.,2.45,.73,.065), # Frost finch
+	Vector4(53.,1.70,.59,.060), # Tide manta
+	Vector4(66.,2.20,.75,.085), # Cinder kestrel
+	Vector4(81.,.85,.51,.045), # Vesper jelly
+	Vector4(34.,.66,.88,.135), # Shard tortoise
+	Vector4(44.,1.95,.72,.115), # Needle wyrm
+	Vector4(59.,1.53,.68,.080), # Veil runner
+	Vector4(37.,1.18,.82,.120), # Ridge antler
+	Vector4(71.,1.10,.58,.055), # Orchid siphon
+]
+static func skin_profile(kind: int) -> Vector4:
+	return SKIN_PROFILES[clampi(kind,0,SKIN_PROFILES.size()-1)]
+
 # Regional pools overlap only where the creature's adaptation fits both.
 const BIOMES := [
 	[3,4,5,9,13,16],

@@ -39,6 +39,7 @@ const ROOF_GUARD_MASK := 16
 const SCAN_DIRECTIONS := [0.0, .45, -.45, .94, -.94, 1.55, -1.55, 2.45, -2.45]
 static var _meshes: Dictionary = {}
 static var _paint: Material
+static var _species_paints: Dictionary = {}
 static var _emitter: Material
 var species := TERRITORIAL
 var _temperament := TERRITORIAL
@@ -584,13 +585,18 @@ func _build_visual() -> void:
 		var materials := Art.palette()
 		_paint = materials[0]
 		_emitter = materials[1]
+	if not _species_paints.has(species):
+		var skin := _paint.duplicate() as ShaderMaterial
+		skin.set_shader_parameter(&"skin_profile",Species.skin_profile(species))
+		_species_paints[species]=skin
+	var species_paint: ShaderMaterial = _species_paints[species]
 	if not _meshes.has(species):
 		_meshes[species] = Art.build(species)
 	var art: Dictionary = _meshes[species]
 	var torso := MeshInstance3D.new()
 	torso.name = "Body"
 	torso.mesh = art.body
-	torso.material_override = _paint
+	torso.material_override = species_paint
 	_rig.add_child(torso)
 	_signal_mesh = MeshInstance3D.new()
 	_signal_mesh.name = "Bioluminescence"
@@ -619,7 +625,7 @@ func _build_visual() -> void:
 		var limb := MeshInstance3D.new()
 		limb.mesh = component[0]
 		limb.position = component[1]
-		limb.material_override = _paint
+		limb.material_override = species_paint
 		limb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_limbs.append(limb)
 		_rig.add_child(limb)

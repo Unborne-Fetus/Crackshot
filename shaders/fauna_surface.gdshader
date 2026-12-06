@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx, cull_disabled;
 
 varying vec3 local_at;
+uniform vec4 skin_profile = vec4(52.0,1.0,.72,.095);
 
 float speckle(vec3 p) {
 	p = fract(p * vec3(0.1031,0.11369,0.13787));
@@ -24,11 +25,18 @@ void vertex() {
 
 void fragment() {
 	// Subtle, object-space pores and uneven patches, not contour stripes.
-	vec3 fine_at = local_at * 52.0;
-	float fine_weight = 1.0 - smoothstep(0.20, 0.86, length(fwidth(fine_at)));
-	float pore = smoothstep(0.62, 0.88, speckle(floor(fine_at))) * fine_weight;
-	float patina = weather(local_at * 7.2 + vec3(3.2,12.9,-4.1));
-	ALBEDO = COLOR.rgb * (0.91 + patina * 0.17 - pore * 0.095);
-	ROUGHNESS = 0.64 + patina * 0.16 + pore * 0.06;
-	SPECULAR = 0.32;
+	vec3 grain_at = local_at * vec3(1.0,1.0,skin_profile.y);
+	vec3 fine_at = grain_at * skin_profile.x;
+	float fine_weight = (1.0-smoothstep(.20,.86,length(fwidth(fine_at)))) *
+		(1.0-smoothstep(10.0,37.0,length(VERTEX)));
+	// Interpolate pores rather than switching entire cells at their edges.
+	// At distant footprints return to the existing broad pigment only.
+	float pore = 0.0;
+	if (fine_weight>.001) {
+		pore = smoothstep(.57,.82,weather(fine_at))*fine_weight;
+	}
+	float patina = weather(grain_at*7.2+vec3(3.2,12.9,-4.1));
+	ALBEDO = COLOR.rgb * (.91+patina*.17-pore*skin_profile.w);
+	ROUGHNESS = clamp(skin_profile.z+(patina-.5)*.16+pore*.06,.43,.99);
+	SPECULAR = .32;
 }
