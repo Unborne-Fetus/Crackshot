@@ -131,6 +131,27 @@ func _run() -> void:
 			var hit := arrival.get_world_3d().direct_space_state.intersect_ray(ray)
 			expect(hit.get("collider")==pane,"the matching panoramic pane blocks torso-height passage")
 	expect(glass_count==2,"both arrival glazing spans exist and were physically tested")
+	# Verify the actual outdoor endpoint at noon and midnight, plus
+	# intermediate lift illumination and the nonblack indoor endpoint.
+	a.sky_cycle_enabled=true
+	a._basin_overcast_target=0.0
+	a._basin_clock=fposmod(.5-a.BASIN_INITIAL_PHASE,1.0)*a.BASIN_DAY_SECONDS
+	a._sync_basin_sky()
+	switch(game,road)
+	var day_ambient:float=a._atmosphere.ambient_light_energy
+	var day_key:float=a._key_light.light_energy
+	a._basin_clock=fposmod(-a.BASIN_INITIAL_PHASE,1.0)*a.BASIN_DAY_SECONDS
+	a._sync_basin_sky()
+	var night_ambient:float=a._atmosphere.ambient_light_energy
+	var night_key:float=a._key_light.light_energy
+	print("MERIDIAN NIGHT CONTRAST ",day_ambient," -> ",night_ambient," key ",day_key," -> ",night_key)
+	expect(night_ambient>0.15 and night_ambient<day_ambient*.60 and night_key>0.08 and night_key<day_key*.25,"midnight outdoor lighting is pronounced but not black")
+	var previous_energy:float=-1.0
+	for i in 21:
+		a._apply_basin_illumination(float(i)/20.0)
+		var energy:float=a._atmosphere.ambient_light_energy
+		expect(energy>.15 and (previous_energy<0.0 or absf(energy-previous_energy)<.025),"midnight portal blend remains continuous and readable")
+		previous_energy=energy
 	game.queue_free()
 	await process_frame
 	if missed==0:

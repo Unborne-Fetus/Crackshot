@@ -463,9 +463,9 @@ func _apply_basin_illumination(mix: float) -> void:
 		fog = Color("#65729e").lerp(fog,daylight).lerp(warm,twilight*0.45)
 		sunlight = Color("#8299cf").lerp(sunlight,daylight).lerp(warm,twilight*0.63)
 		fill = Color("#7887bd").lerp(fill,daylight)
-		ambient_energy = lerpf(0.36,0.49,daylight)
-		key_energy = lerpf(0.22,1.01,daylight)
-		fill_energy = lerpf(0.15,0.19,daylight)
+		ambient_energy = lerpf(0.24,0.49,daylight)
+		key_energy = lerpf(0.14,1.01,daylight)
+		fill_energy = lerpf(0.09,0.19,daylight)
 		var incoming := Vector3(-0.42,0.42,-0.79).normalized().lerp(sun,smoothstep(-0.085,0.055,sun.y)).normalized()
 		solar_basis = Basis.looking_at(-incoming,Vector3.UP)
 	# Only the outdoor endpoint changes; the interior rig remains intact.
@@ -573,8 +573,9 @@ func _sync_basin_sky(apply_illumination: bool = true) -> void:
 	if changed:
 		_meridian_night = night
 		_update_meridian_fixtures()
-		if _radio_party:
-			set_radio_environment(true,false,0.0)
+		# A clock tick during the party fade must retain the current blend.
+		if _radio_party or _radio_party_strength>0.0:
+			set_radio_environment(_radio_party,_radio_storm,0.0)
 	if _atmosphere.sky==_basin_sky:
 		_basin_sky_material.set_shader_parameter(&"cycle_phase",_basin_cycle_phase)
 		_basin_sky_material.set_shader_parameter(&"cloud_phase",_basin_clock/BASIN_DAY_SECONDS)
