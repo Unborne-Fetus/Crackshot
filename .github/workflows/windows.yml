@@ -117,7 +117,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [core, meridian]
+        lane: [core, meridian, meridian-recovery]
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
@@ -199,10 +199,14 @@ jobs:
                 'meridian_quarters|CRACKSHOT MERIDIAN QUARTERS PASS'
                 'meridian_training_floor_guides|CRACKSHOT TRAINING FLOOR GUIDES PASS'
                 'water_effect_contact|WATER COSMETIC CONTACT PASS'
+                'utility_hand_presentation|CRACKSHOT UTILITY HAND PASS'
+              )
+              ;;
+            meridian-recovery)
+              suites=(
                 'checkpoint_boot|CRACKSHOT CHECKPOINT BOOT PASS'
                 'meridian_twin_checkpoint|CRACKSHOT TWIN KEELS CHECKPOINT PASS'
                 'pedestrian_water|CRACKSHOT PEDESTRIAN WATER PASS'
-                'utility_hand_presentation|CRACKSHOT UTILITY HAND PASS'
               )
               ;;
             *) echo "Unexpected Windows source lane" >&2; exit 1 ;;
@@ -449,7 +453,7 @@ jobs:
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
-        if: startsWith(matrix.lane, 'updater-') == false && matrix.lane != 'boot' && startsWith(matrix.lane, 'ride-') == false && matrix.lane != 'frontier-routing' && matrix.lane != 'frontier-c'
+        if: startsWith(matrix.lane, 'updater-') == false && matrix.lane != 'boot' && startsWith(matrix.lane, 'ride-') == false && matrix.lane != 'frontier-routing' && matrix.lane != 'frontier-c' && matrix.lane != 'frontier-museum'
         with:
           # These lanes read the game only from the verified embedded pack.
           # Checkout just the separately invoked test fixtures.
@@ -501,7 +505,7 @@ jobs:
         shell: pwsh
         env:
           FRONTIER_LANE: ${{ matrix.lane }}
-          GH_TOKEN: ${{ (matrix.lane == 'frontier-routing' || matrix.lane == 'frontier-c') && github.token || '' }}
+          GH_TOKEN: ${{ (matrix.lane == 'frontier-routing' || matrix.lane == 'frontier-c' || matrix.lane == 'frontier-museum') && github.token || '' }}
         run: |
           $ErrorActionPreference = "Stop"
           $candidate = (Resolve-Path windows-release/Crackshot-Windows-x64.exe).Path
@@ -518,7 +522,7 @@ jobs:
             default { throw "Unexpected native frontier lane" }
           }
           $fixtureRoot = "tests"
-          if ($env:FRONTIER_LANE -in @("frontier-routing", "frontier-c")) {
+          if ($env:FRONTIER_LANE -in @("frontier-routing", "frontier-c", "frontier-museum")) {
             # Only these audited suites have no dependencies outside the EXE.
             if ($env:GITHUB_SHA -cnotmatch '^[0-9a-f]{40}$') { throw "Invalid source commit for frontier fixtures" }
             $fixtureRoot = Join-Path $sandbox "fixtures"

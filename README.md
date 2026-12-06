@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 401 (v0.401.0)
+
+- Reduce first-time Meridian meadow placement work by sampling the already-loaded terrain grid. The same plants, slopes, colors, and ground collision remain.
+- Run the three existing checkpoint and water checks in a parallel Windows lane, and load the native museum fixture directly from its exact source revision. All release checks remain required.
+
 ## Field Test 400 (v0.400.0)
 
 - Refresh the standalone settlement regression for the seven current sites and fourteen residents; verify unique registry entries, vegetation clearance, half-open chunk ownership and per-site resident counts. Run it alongside the existing native Windows frontier tests.

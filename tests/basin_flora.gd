@@ -38,6 +38,34 @@ class RecordWorld extends "res://scripts/open_world.gd":
 func _initialize() -> void:
 	call_deferred("_run")
 
+func _resident_meadow_placement(world: RecordWorld) -> bool:
+	# The resident shortcut must match the ordinary terrain sampler for
+	# both meadow regions, including a live rim tap into the next tile.
+	var checked := {}
+	for patch: Rect2 in [MOSAIC.PATCH,MOSAIC.SOUTH_PATCH]:
+		var lo: Vector2i = world._cell(patch.position)
+		var hi: Vector2i = world._cell(patch.end)
+		for z in range(lo.y,hi.y+1):
+			for x in range(lo.x,hi.x+1):
+				var key := Vector2i(x,z)
+				if checked.has(key):
+					continue
+				checked[key] = true
+				var sample_tile := Rect2(world._origin(key),world._cell_extent(key))
+				world._ensure_chunk(key)
+				var ordinary: Array = MOSAIC.sample(sample_tile,world._growth_clearance,world._rendered_height,world.WATER_LEVEL)
+				var resident: Array = world._sample_meridian_meadow(sample_tile)
+				if var_to_bytes(resident)!=var_to_bytes(ordinary):
+					return false
+				var end_x := sample_tile.end.x
+				var mid_z := sample_tile.get_center().y
+				for probe: Vector2 in [Vector2(end_x-.2,mid_z),Vector2(end_x,mid_z),Vector2(end_x+.5,mid_z)]:
+					var from_grid: float = world._cover_height(probe,sample_tile.position,sample_tile.end,sample_tile.size/world.SUBDIVISIONS,world._terrain_samples[key])
+					if from_grid!=world._rendered_height(probe):
+						return false
+	print("MERIDIAN RESIDENT MEADOW PASS: eight streamed tiles retain exact transforms, order, pigments and rim samples")
+	return checked.size()==8
+
 func _meadow_placement(world: RecordWorld) -> bool:
 	var ok := true
 	var half: Vector2 = MOSAIC.PATCH.size*.5
@@ -132,6 +160,7 @@ func _meadow_placement(world: RecordWorld) -> bool:
 func _run() -> void:
 	var world := RecordWorld.new()
 	root.add_child(world)
+
 	var found: Dictionary = {}
 	var samples := 0
 	var all_canopy := 0
@@ -449,6 +478,9 @@ func _run() -> void:
 	if art_failed or secondary_seen.size()!=12 or found.size()!=6 or all_canopy<60 or all_understory<500 or not world.safe or collision_vertices<1000:
 		failed=true
 	var detail := "%d tiles, %d/6 biomes, %d canopy and %d understory, %d road-adjacent and %d identical collision vertices" % [samples,found.size(),all_canopy,all_understory,world.routed,collision_vertices]
+	if not _resident_meadow_placement(world):
+		failed = true
+		push_error("Meridian resident meadow differs from ordinary terrain")
 	if failed:
 		printerr("CRACKSHOT BASIN FLORA FAIL: placement, density, or budget mismatch; ",detail)
 	else:

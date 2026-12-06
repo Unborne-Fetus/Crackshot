@@ -3463,7 +3463,7 @@ func _meridian_meadow(holder: Node3D, p: Vector2, extent: Vector2) -> void:
 	var tile := Rect2(p,extent)
 	if not MeridianMosaic.intersects(tile):
 		return
-	var forms := MeridianMosaic.sample(tile,_growth_clearance,_rendered_height,WATER_LEVEL)
+	var forms := _sample_meridian_meadow(tile)
 	if _meridian_mosaic_meshes.is_empty():
 		for kind in MeridianMosaic.LABELS.size():
 			_meridian_mosaic_meshes.append(MeridianMosaic.make(kind,_undergrowth_mesh[0].surface_get_material(0)))
@@ -3480,6 +3480,16 @@ func _meridian_meadow(holder: Node3D, p: Vector2, extent: Vector2) -> void:
 		var batch := holder.get_node(NodePath(title)) as MultiMeshInstance3D
 		batch.extra_cull_margin = FOLIAGE_VIEW_BEND_MARGIN
 		_style_ground_foliage(batch)
+
+func _sample_meridian_meadow(tile: Rect2) -> Array:
+	var sample_height := Callable(self,&"_rendered_height")
+	var key := _cell(tile.position+tile.size*.5)
+	if tile.position==_origin(key) and tile.size==_cell_extent(key) and _terrain_samples.has(key):
+		# Most of the meadow's three height taps per plant stay on the
+		# resident fine tile. Slope taps crossing the rim still use the
+		# ordinary sampler, including when the neighbor is unloaded.
+		sample_height = _cover_height.bind(tile.position,tile.end,tile.size/SUBDIVISIONS,_terrain_samples[key])
+	return MeridianMosaic.sample(tile,_growth_clearance,sample_height,WATER_LEVEL)
 
 func field_cover_budget(key: Vector2i, enhanced := true, web := OS.has_feature("web")) -> Vector2:
 	if not enhanced:
