@@ -557,6 +557,7 @@ func _run() -> void:
 		for point:Vector3 in hull_points:
 			hull_bounds=hull_bounds.expand(point)
 		var visible_bounds:AABB=party_ball.mesh.get_aabb()
+		print("FIELD RADIO globe collision envelope: ",hull_bounds," authored mesh: ",visible_bounds)
 		check(hull_bounds.position.distance_to(visible_bounds.position)<.1 and hull_bounds.end.distance_to(visible_bounds.end)<.1,"faceted collision matches the visible mesh envelope")
 		check(hull_points.size()>12,"collider retains the faceted geometry instead of a coarse proxy")
 	check(hub._party_pedestal.visible and hub._party_pedestal_solid.collision_layer==1 and hub._party_pole_height>104.0,"the raised pedestal extends 104 meters from its well lip")

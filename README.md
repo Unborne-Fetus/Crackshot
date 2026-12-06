@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 465 (v0.465.0)
+
+- Construct the globe convex shape from unique authored mesh vertices instead of the mesh hull-cleaning helper; retain the bounds assertion and log the measured extents for diagnosis.
+
 ## Field Test 464 (v0.464.0)
 
 - Fit a single convex globe collider to the actual closed faceted mesh, including its dock inset and rotation. Keep collision disabled during unfolding and stowage; add shape-envelope and transform regressions.

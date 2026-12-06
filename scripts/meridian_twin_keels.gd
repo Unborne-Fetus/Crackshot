@@ -445,7 +445,18 @@ func _build_party_beams() -> void:
 	# The closed mesh is faceted and docked below the ideal sphere datum.
 	# A single convex hull bridges its tiny decorative seams without
 	# creating hundreds of independent physics bodies.
-	globe_collision.shape=_party_ball.mesh.create_convex_shape(true,false)
+	# Preserve the actual authored extrema. Mesh's optional clean pass
+	# simplifies the point set before the physics backend constructs its hull.
+	var globe_vertices:PackedVector3Array=_party_ball.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var unique:Dictionary={}
+	var points:=PackedVector3Array()
+	for vertex:Vector3 in globe_vertices:
+		if not unique.has(vertex):
+			unique[vertex]=true
+			points.append(vertex)
+	var globe_hull:=ConvexPolygonShape3D.new()
+	globe_hull.points=points
+	globe_collision.shape=globe_hull
 	_party_ball_solid.add_child(globe_collision)
 	_party_ball_solid.collision_layer=0
 	# Visible support spans from the bowl floor to the infield datum.
