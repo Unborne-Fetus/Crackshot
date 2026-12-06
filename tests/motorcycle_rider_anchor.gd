@@ -26,6 +26,15 @@ func _check_neck_join(bike: Node3D, player: Node3D) -> void:
 	var collar: Vector3 = bike._rider_spine.to_global(Vector3(0,.446,-.025))
 	var helmet_base: Vector3 = player.camera.global_position-Vector3.UP*Bike.RIDER_NECK_EYE_OFFSET
 	var gap: float = collar.distance_to(helmet_base)
+	check(bike._rider_neck.mesh is CylinderMesh and bike._rider_neck.mesh.top_radius>=.06 and bike._rider_neck.mesh.bottom_radius>=.06,
+		"neck fabric has a full cross-section rather than point contact")
+	check(bike._reflection_neck.visible and bike._reflection_neck.layers==1<<(Rider.LOWER_SUIT.REFLECTION_HEAD_LAYER-1),
+		"actual helmet seam connector appears in reflections only")
+	var reflected_seat: Vector3 = bike._reflection_helmet.to_global(bike._helmet_neck_local)
+	var reflected_axis: Vector3 = (reflected_seat-collar).normalized()
+	if reflected_seat.distance_to(collar)>.001:
+		check(bike._reflection_neck.to_global(Vector3.UP*.09).distance_to(reflected_seat+reflected_axis*Bike.RIDER_NECK_OVERLAP)<.006,
+			"reflected fabric overlaps actual helmet base")
 	if gap<.02:
 		return
 	check(bike._rider_neck.visible,"neck insert is visible across separated anchors")
@@ -106,7 +115,7 @@ func _run() -> void:
 		check(bike._upper_shell_height()<=player.camera.global_position.y-Bike.RIDER_EYE_CLEARANCE+.012,"banked upper shell clears the camera")
 	check(peak_shell_intrusion<=.012,"clearance retained throughout replay")
 	bike.set_mounted(false,false)
-	check(not bike._reflection_helmet.visible,"dismount hides mounted reflection helmet")
+	check(not bike._reflection_helmet.visible and not bike._reflection_neck.is_visible_in_tree(),"dismount hides mounted reflection helmet and neck connector")
 	check(bike.position.is_zero_approx() and not bike.visible, "dismount clears its visual offset")
 	if faults==0:
 		print("CRACKSHOT MOTORCYCLE RIDER ANCHOR PASS: %.3fm peak eye/root displacement" %peak_error)

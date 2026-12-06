@@ -84,6 +84,17 @@ func _run() -> void:
 		for height: float in [.30,1.0,2.1]:
 			var opening := ray(base,origin+Vector3(0,height,.50),origin+Vector3(0,height,-2.30))
 			check(opening.is_empty(),"museum entry remains clear at three walking heights")
+	check(rooms.has_node("BasinSurveyTable/SurveyServiceDetails"),"survey furnishing includes underside service fittings")
+	var service_vertices := [0,0,0,0,0]
+	for surface in silhouette.mesh.get_surface_count():
+		var points: PackedVector3Array = silhouette.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]
+		for vertex in points:
+			var p := vertex-Q.SURVEY_TABLE
+			if p.y>.87 and p.y<.96 and p.z>.75 and p.z<.787:
+				for i in 5:
+					if absf(p.x-float(i-2)*.31)<.123:
+						service_vertices[i]+=1
+	check(service_vertices.all(func(count): return count>12),"five distinct service slots and latches are baked into the existing desk")
 	check(rooms.has_node("BasinSurveyTable/SurveyReceivers"),"survey desk has two compact receiver assemblies")
 	var receiver_vertices := [0,0]
 	for surface in silhouette.mesh.get_surface_count():

@@ -101,6 +101,7 @@ func build(carbon: Material = null, cobalt: Material = null) -> void:
 	_build_bike_berth()
 	_build_gear_wall()
 	_build_survey_table()
+	_build_survey_service_detail()
 	_build_jukebox()
 	_build_museum_entrances()
 	_wall_mirrors=WallMirrors.new()
@@ -389,6 +390,25 @@ func _build_survey_table() -> void:
 		traces.material_override = _charge_lens if i==0 else _accent
 		table.add_child(traces)
 		_static.append(traces)
+
+# Detail the previously plain desk pedestal and underside without adding
+# furniture into the surrounding walking lanes or new material batches.
+func _build_survey_service_detail() -> void:
+	var table := get_node("BasinSurveyTable") as Node3D
+	var detail := _zone("SurveyServiceDetails",Vector3.ZERO,table)
+	for side: float in [-1.0,1.0]:
+		var x := side*1.34
+		_part(detail,"PedestalAccessPanel",Vector3(x,.48,.245),Vector3(.25,.40,.025),_frame,.018)
+		_part(detail,"PedestalHandle",Vector3(x,.59,.268),Vector3(.12,.039,.035),_accent,.008)
+		for i in 3:
+			_part(detail,"PedestalVent",Vector3(x,.35+float(i)*.046,.263),Vector3(.17,.018,.015),_glass,.004)
+		_part(detail,"PedestalStatus",Vector3(x,.68,.257),Vector3(.16,.019,.020),_charge_lens,.004)
+		_part(detail,"DeskEdgeReinforcement",Vector3(side*1.66,.88,.68),Vector3(.45,.10,.075),_frame,.018)
+		_part(detail,"DeskEdgeCap",Vector3(side*1.66,.88,.724),Vector3(.35,.048,.016),_accent,.006)
+	for i in 5:
+		var x := float(i-2)*.31
+		_part(detail,"DeskServiceSlot",Vector3(x,.906,.759),Vector3(.24,.085,.018),_frame,.010)
+		_part(detail,"DeskServiceLatch",Vector3(x,.916,.771),Vector3(.076,.022,.014),_metal,.004)
 
 func _survey_contour(strokes: Array[SurfaceTool],center: Vector2,radius: Vector2,phase: float,rise: float) -> void:
 	for tier in 4:

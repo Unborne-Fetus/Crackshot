@@ -83,9 +83,13 @@ var _rider_upper_shells: Array[MeshInstance3D] = []
 const RIDER_SPINE_HOME := Vector3(0,1.017,.132)
 const RIDER_EYE_CLEARANCE := .14
 const RIDER_VISUAL_DROP_LIMIT := .26
-const RIDER_NECK_OVERLAP := .026
+const RIDER_NECK_OVERLAP := .045
+const RIDER_NECK_MESH_HEIGHT := .18
+const RIDER_NECK_RADIUS := .067
 const RIDER_NECK_EYE_OFFSET := .26
 var _rider_neck: MeshInstance3D
+var _reflection_neck: MeshInstance3D
+var _helmet_neck_local := Vector3(0,-.18,.009)
 var _reflection_helmet: Node3D
 var _marshal_arm_parts: Array[MeshInstance3D] = []
 var _marshal_leg_parts: Array[MeshInstance3D] = []
@@ -1006,13 +1010,20 @@ func _build_rider(cloth: StandardMaterial3D,glove: StandardMaterial3D,seam: Stan
 	_rider_upper_shells.append(_part(_rider_spine,"RiderPaddedCollar",collar,jacket,Vector3.ZERO))
 	# Small flexible garment insert joins collar to the rendered neck line
 	# when the chassis banks. It is headless and never intersects the eye.
-	var neck := CapsuleMesh.new()
-	neck.radius=.067
-	neck.height=.18
-	neck.radial_segments=12
-	neck.rings=5
+	# A capped fabric tube keeps its full cross-section at both joins;
+	# the old capsule tapered to a point even when its endpoints met.
+	var neck := CylinderMesh.new()
+	neck.top_radius=RIDER_NECK_RADIUS
+	neck.bottom_radius=RIDER_NECK_RADIUS
+	neck.height=RIDER_NECK_MESH_HEIGHT
+	neck.radial_segments=16
 	_rider_neck=_part(_assembly,"RiderNeckInsert",neck,jacket,Vector3.ZERO)
 	_rider_neck.hide()
+	# Reflections use the same tube fitted directly to imported head geometry.
+	_reflection_neck=_part(_assembly,"MountedReflectionNeck",neck,jacket,Vector3.ZERO)
+	_reflection_neck.layers=1<<(PLAYER.LOWER_SUIT.REFLECTION_HEAD_LAYER-1)
+	_reflection_neck.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_reflection_neck.hide()
 	var zip := SOFT_MESH.sweep([
 		[Vector3(0,.035,-.107),.006,.005],[Vector3(0,.15,-.120),.006,.005],
 		[Vector3(0,.28,-.140),.006,.005],[Vector3(0,.398,-.132),.005,.004]],7)
@@ -1106,8 +1117,8 @@ func _pose_rider_arms() -> void:
 	_rider_spine.position=RIDER_SPINE_HOME
 	_rider_spine.rotation = Vector3(lerpf(-.105,-.34,_pose_tuck),-.15*_fork.rotation.y,-.12*_assembly.rotation.z)
 	_fit_seated_eye_clearance()
-	_sync_rider_neck()
 	_sync_reflection_helmet()
+	_sync_rider_neck()
 	for i in _rider_wrists.size():
 		var side := -1.0 if i==0 else 1.0
 		var wrist := _assembly.to_local(_rider_wrists[i].global_position)
@@ -1158,23 +1169,30 @@ func _sync_rider_neck() -> void:
 	var rider := get_parent() as PLAYER
 	if not _mounted or not is_instance_valid(rider) or not is_instance_valid(rider.camera) or _mount_remaining>0.0:
 		_rider_neck.hide()
+		_reflection_neck.hide()
 		return
-	# Fit the actual transformed collar to the bottom of the shared helmet.
-	# The old .24 m clamp left a visible gap when the chassis banked.
-	# Both ends overlap their garments, including after the spine correction.
 	var start := _rider_spine.to_global(Vector3(0,.446,-.025))
 	var finish := rider.camera.global_position-Vector3.UP*RIDER_NECK_EYE_OFFSET
+	_fit_neck_tube(_rider_neck,start,finish)
+	# Reflected helmets have a mesh-derived neck seat, not a guessed fixed
+	# eye offset. The additional connector is excluded from the primary eye.
+	if is_instance_valid(_reflection_helmet) and _reflection_helmet.visible:
+		_fit_neck_tube(_reflection_neck,start,_reflection_helmet.to_global(_helmet_neck_local))
+	else:
+		_reflection_neck.hide()
+
+func _fit_neck_tube(tube: MeshInstance3D,start: Vector3,finish: Vector3) -> void:
 	var a := _assembly.to_local(start)
 	var b := _assembly.to_local(finish)
 	var span := b-a
-	if span.length_squared()<.0004:
-		_rider_neck.hide()
+	if not span.is_finite():
+		tube.hide()
 		return
-	var axis := span.normalized()
+	var axis := span.normalized() if span.length_squared()>.000001 else Vector3.UP
 	var fitted_length := span.length()+2.0*RIDER_NECK_OVERLAP
-	_rider_neck.position=(a+b)*.5
-	_rider_neck.basis=Basis(Quaternion(Vector3.UP,axis)).scaled_local(Vector3(1.0,fitted_length/.18,1.0))
-	_rider_neck.show()
+	tube.position=(a+b)*.5
+	tube.basis=Basis(Quaternion(Vector3.UP,axis)).scaled_local(Vector3(1.0,fitted_length/RIDER_NECK_MESH_HEIGHT,1.0))
+	tube.show()
 
 func _sync_reflection_helmet() -> void:
 	var rider := get_parent() as PLAYER
@@ -1198,6 +1216,22 @@ func _sync_reflection_helmet() -> void:
 			piece.layers=source.layers
 			piece.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			_reflection_helmet.add_child(piece)
+		# Use vertices within the lowest narrow ring, rather than the
+		# helmet's overall width or a fixed offset. Compute once per model.
+		var low := INF
+		for piece: MeshInstance3D in _reflection_helmet.get_children():
+			low=minf(low,piece.mesh.get_aabb().position.y)
+		var sum := Vector3.ZERO
+		var count := 0
+		for piece: MeshInstance3D in _reflection_helmet.get_children():
+			for surface in piece.mesh.get_surface_count():
+				var points: PackedVector3Array = piece.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]
+				for point in points:
+					if point.y<=low+.025:
+						sum+=point
+						count+=1
+		if count>0:
+			_helmet_neck_local=sum/float(count)
 	# Follow the rendered eye and look yaw. The collar insert and helmet
 	# neck overlap; neither is part of the primary camera's render mask.
 	var forward := -rider.camera.global_basis.z

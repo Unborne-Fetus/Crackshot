@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 323 (v0.323.0)
+
+- Replace the seated rider's pointed capsule neck insert with a full-width capped fabric connection and deeper overlap. Fit a separate reflection-only connection to the lowest actual imported helmet geometry, preserving the existing first-person eye and physical riding behavior.
+- Add paired pedestal access panels, handles, vents, status lights, reinforcement plates and five individual service slots to the Meridian survey desk. Reuse existing furniture materials and clear walking lanes.
+- Extend rider and furnishings checks for the actual neck cross-section, reflected helmet attachment, dismount and batched service detail.
+
 ## Field Test 322 (v0.322.0)
 
 - Make the real outer Skyway and Atrium windows opaque from an exterior viewpoint, preserving tinted transparent glazing from inside, existing weathered glass finish, collision, geometry and draw counts. Keep the inner flight-deck glazing independent. Match Skyway zone boundaries to the actual hangar walls and sloped roof.
