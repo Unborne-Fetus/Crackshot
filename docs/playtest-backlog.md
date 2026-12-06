@@ -648,3 +648,7 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 ### Field Test 303 — Meridian promenade texture pass
 
 - Target `164d04b0b420608c4982d0bfb2cb388e` at the Meridian promenade: replace its flat solid batch with three shared atlas-backed finishes on 7 paving slabs, 12 steel supports and 2 oxide frame members. Retain the original emissive marker batch, transform order within each category and all collision transforms. Check material IDs, counts, original light batch and collision geometry in the existing road regression. Visual and runtime verification pending.
+
+### Field Test 304 — wildlife skin relief and live preview coverage
+
+- Follow-up to `042017717ee59b12bb14f3da96316447` (museum animals' idle and visual detail). Current source already provides distinct idle gestures for twenty species. Add bounded view-space pore relief to their shared near-detail shader, preserving mesh, pigment, distant proxy and shadow budgets. Exercise gallery animation dispatch and material binding for all twenty live museum fauna rather than direct actor calls. Visual and runtime verification pending.

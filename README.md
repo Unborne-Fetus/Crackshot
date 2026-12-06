@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 304 (v0.304.0)
+
+- Give all twenty wildlife species subtle close-range skin relief using the existing pore field. Check idle motion through the actual gallery animation binding instead of invoking each animal directly.
+
 ## Field Test 303 (v0.303.0)
 
 - Give the Meridian arrival promenade separate aggregate paving, painted steel and oxide material finishes, retaining every original road, light and collision placement.

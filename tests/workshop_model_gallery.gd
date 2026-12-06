@@ -343,8 +343,12 @@ func _run() -> void:
 			var initial_position: Vector3 = animal._rig.position
 			var initial_rotation: Vector3 = animal._rig.rotation
 			var peak_motion := 0.0
+			var skin := animal._rig.get_node("Body").material_override as ShaderMaterial
+			assert(skin!=null and skin.shader.resource_path=="res://shaders/fauna_surface.gdshader","live fauna uses detailed skin")
+			assert(is_equal_approx(float(skin.get_shader_parameter(&"micro_relief")),.65),"bounded pore relief is enabled")
+			assert(content.get_meta(&"preview_actor")==animal,"live model uses the gallery animation binding")
 			for _step in 180:
-				animal.preview_idle(1.0/60.0)
+				Room.Gallery.animate_asset(content,1.0/60.0)
 				peak_motion = maxf(peak_motion,animal._rig.position.distance_to(initial_position)+animal._rig.rotation.distance_to(initial_rotation))
 			assert(peak_motion>.006 and animal._rig.position.is_finite() and animal._rig.rotation.is_finite(),"live idle gesture for "+str(entry.id))
 			taxa[animal.species] = true
