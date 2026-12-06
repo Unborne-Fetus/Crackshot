@@ -560,3 +560,7 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 ### Field Test 271 — wildlife surface profiles
 
 - Partial follow-up to `042017717ee59b12bb14f3da96316447`. Give all twenty Basin wildlife species separate skin roughness, grain direction, pore scale and pigment contrast. Cache one shared material per species across its body and articulated limbs. Filter pore variation by screen footprint and distance; preserve mesh counts, movement, collision and population. Extend roster tests to verify each unique material and shared cache. Live materials only; static museum replicas are not claimed updated. Runtime and visual verification pending.
+
+### Field Test 273 — museum detail proximity
+
+- Follow-up to `0ea2eb9d7508ecb048d3b02d55a79be1`. Keep a nearby museum specimen eligible for full detail when the observer looks vertically or the caller supplies no horizontal view direction. Use the displayed surface distance for immediate priority, not just the plinth center. Preserve the forty-model budget, normal center-distance range and one-load-per-update limit. Add eight boundary and symmetry assertions. The archived report identifies an isolated inspector view, so this resolves a related walkable-gallery edge case, not a verified reproduction of the original screenshot. Keep report open pending visual recheck.

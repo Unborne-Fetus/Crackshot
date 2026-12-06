@@ -669,6 +669,15 @@ func carry_hint(feet: Vector3, view: Transform3D) -> String:
 func reset_carried_specimen() -> void:
 	_carry.restore(self)
 
+static func unoriented_detail_score(delta: Vector2,half_widths: Vector2) -> float:
+	# Looking vertically or using a proximity-only caller must not drop a
+	# nearby large specimen simply because its plinth center is far away.
+	var shell := (delta.abs()-half_widths).max(Vector2.ZERO).length()
+	if shell<IMMEDIATE_SHELL:
+		return shell-DISTANT_INSPECTION_START
+	var center_distance := delta.length_squared()
+	return center_distance if center_distance<LOAD_RADIUS*LOAD_RADIUS else INF
+
 func update_case(world_position: Vector3, world_look: Vector3 = Vector3.ZERO) -> void:
 	var at := to_local(world_position)
 	var look_3d := global_basis.inverse()*world_look
@@ -698,8 +707,9 @@ func update_case(world_position: Vector3, world_look: Vector3 = Vector3.ZERO) ->
 		if distance>FACING_LOAD_RADIUS*FACING_LOAD_RADIUS:
 			continue
 		if not facing:
-			if distance<LOAD_RADIUS*LOAD_RADIUS:
-				close.append(Vector2(distance,id))
+			var proximity_score := unoriented_detail_score(delta,_display_half_widths[id])
+			if is_finite(proximity_score):
+				close.append(Vector2(proximity_score,id))
 			continue
 		# Large commanders and arches enter the guaranteed near zone at their
 		# surface rather than only when the player reaches their plinth center.

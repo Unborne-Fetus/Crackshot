@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 273 (v0.273.0)
+
+- Keep a nearby museum specimen eligible for full detail when the observer looks vertically or the caller supplies no horizontal view direction. Use the displayed surface distance for immediate priority, not just the plinth center. Preserve the forty-model budget, normal center-distance range and one-load-per-update limit. Add eight boundary and symmetry assertions.
+
 ## Field Test 272 (v0.272.0)
 
 - Replace Gridline's regular wood stripes with varied, filtered grain. Filter the dark carbon weave and give the coolant a softer moving edge and more opal color variation, without changing the shell or Super timing.

@@ -258,6 +258,16 @@ func _run() -> void:
 
 	var distinct := {}
 	var families := {}
+	# No horizontal look direction (e.g. directly overhead) must retain
+	# the same immediate surface guarantee as ordinary facing selection.
+	assert(Room.unoriented_detail_score(Vector2(15,0),Vector2(12,1))<0.0)
+	assert(Room.unoriented_detail_score(Vector2(-15,0),Vector2(12,1))<0.0)
+	assert(Room.unoriented_detail_score(Vector2(0,15),Vector2(1,12))<0.0)
+	assert(Room.unoriented_detail_score(Vector2(1,1),Vector2(2,2))<0.0)
+	assert(is_equal_approx(Room.unoriented_detail_score(Vector2(8,0),Vector2(1,1)),64.0))
+	assert(is_inf(Room.unoriented_detail_score(Vector2(15,0),Vector2(1,1))))
+	assert(is_inf(Room.unoriented_detail_score(Vector2(16,0),Vector2(12,1))))
+	assert(Room.unoriented_detail_score(Vector2(14,0),Vector2(12,1))<Room.unoriented_detail_score(Vector2(15,0),Vector2(12,1)))
 	var max_loaded := 0
 	var taxa := {}
 	var plants := 0
