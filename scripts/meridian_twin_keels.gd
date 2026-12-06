@@ -52,6 +52,9 @@ var _party_sweep := 0.0
 var _party_strength := 0.0
 var _party_beam_heads: Array[MeshInstance3D] = []
 var _party_ball: MeshInstance3D
+var _party_ball_solid: StaticBody3D
+var _party_pedestal: MeshInstance3D
+var _party_pedestal_solid: StaticBody3D
 var _party_ball_rise := 0.0
 const PARTY_BALL_RADIUS := 8.0
 const PARTY_BALL_SHADER := preload("res://assets/party_mirror_ball.gdshader")
@@ -357,8 +360,8 @@ func _build_party_beams() -> void:
 			_party_beam_heads.append(head)
 			_party_beam_origins.append(origin)
 			_party_beams.append(beam)
-	# A decorative, non-solid ball rises through the recessed center and
-	# clears the walking surface. No new real-time lights or collision.
+	# The ball and telescoping pedestal are solid when fully deployed.
+	# Keep their parked and moving states clear of the walking surface.
 	_party_ball=MeshInstance3D.new()
 	_party_ball.name="PartyMirrorBall"
 	var sphere:=SphereMesh.new()
@@ -374,6 +377,24 @@ func _build_party_beams() -> void:
 	n.add_child(_party_ball)
 	_party_ball.position=Vector3(0.0,TRACK_Y-.52-PARTY_BALL_RADIUS,0.0)
 	_party_ball.hide()
+	_party_ball_solid=_body(n,"PartyMirrorBallBody")
+	var sphere_collision:=CollisionShape3D.new()
+	var sphere_shape:=SphereShape3D.new()
+	sphere_shape.radius=PARTY_BALL_RADIUS
+	sphere_collision.shape=sphere_shape
+	_party_ball_solid.add_child(sphere_collision)
+	_party_ball_solid.collision_layer=0
+	_party_pedestal=_thruster_ring(n,"PartyBallPedestal",Vector3(0,TRACK_Y-.52,0),1.7,2.5,1.0,"frame",true)
+	_party_pedestal.hide()
+	_party_pedestal_solid=_body(n,"PartyBallPedestalBody")
+	var pedestal_collision:=CollisionShape3D.new()
+	var pedestal_height:=12.0-PARTY_BALL_RADIUS+.52
+	var pedestal_mesh:=_party_pedestal.mesh.duplicate() as CylinderMesh
+	pedestal_mesh.height=pedestal_height
+	pedestal_collision.shape=pedestal_mesh.create_convex_shape()
+	_party_pedestal_solid.add_child(pedestal_collision)
+	_party_pedestal_solid.position=Vector3(0,TRACK_Y-.52+pedestal_height*.5,0)
+	_party_pedestal_solid.collision_layer=0
 
 func _update_party_ball(enabled:bool,delta:float) -> void:
 	_party_ball_rise=move_toward(_party_ball_rise,1.0 if enabled else 0.0,clampf(delta,0.0,.1)/2.4)
@@ -383,6 +404,17 @@ func _update_party_ball(enabled:bool,delta:float) -> void:
 	_party_ball.rotation.y=fposmod(_party_ball.rotation.y+clampf(delta,0.0,.1)*.17,TAU)
 	(_party_ball.material_override as ShaderMaterial).set_shader_parameter(&"palette_phase",_rainbow_phase)
 	_party_ball.visible=_party_ball_rise>0.0
+	var floor_y:=TRACK_Y-.52
+	var exposed_height:=maxf(0.0,_party_ball.position.y-PARTY_BALL_RADIUS-floor_y)
+	_party_pedestal.visible=exposed_height>.025
+	_party_pedestal.scale.y=maxf(.025,exposed_height)
+	_party_pedestal.position.y=floor_y+exposed_height*.5
+	# Only enable the two matching stationary shapes once fully raised.
+	# During retraction, leave no moving collision crossing the infield.
+	var deployed:=is_equal_approx(_party_ball_rise,1.0)
+	_party_ball_solid.position=_party_ball.position
+	_party_ball_solid.collision_layer=1 if deployed else 0
+	_party_pedestal_solid.collision_layer=1 if deployed else 0
 
 func _party_tint(hue:float,saturation:float=1.0) -> Color:
 	# Move between six distinct hues, one step per beat. Keep the

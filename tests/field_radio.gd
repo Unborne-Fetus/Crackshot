@@ -424,7 +424,11 @@ func _run() -> void:
 	for i in 25:
 		hub.set_underside_rainbow(true,.1)
 	check(absf(party_ball.position.y-(hub.TRACK_Y+12.0))<.01 and (party_ball.mesh as SphereMesh).radius==8.0,"large mirror ball rises above center infield with walking clearance")
-	check(party_ball.get_child_count()==0 and party_ball.material_override is ShaderMaterial,"mirror ball is decorative and uses rainbow finish")
+	check(party_ball.material_override is ShaderMaterial,"mirror ball retains tiled shader")
+	check(hub._party_ball_solid.collision_layer==1 and (hub._party_ball_solid.get_child(0).shape as SphereShape3D).radius==8.0,"deployed ball has matching solid sphere")
+	check(hub._party_pedestal.visible and hub._party_pedestal_solid.collision_layer==1,"deployed telescoping pedestal is solid")
+	check(is_equal_approx(hub._party_pedestal.position.y+hub._party_pedestal.scale.y*.5,party_ball.position.y-8.0),"pedestal joins ball bottom without a gap")
+	check((party_ball.material_override as ShaderMaterial).shader.code.contains("float land=continent"),"Earth-inspired geographic tile pattern")
 	check(hub._party_beam_heads.size()==11,"all eleven searchlights have physical visual fixtures")
 	check(is_equal_approx(hub._party_strength,1.0),"party lighting reaches full strength after fade-in")
 	var old_pose:Basis=hub._party_beams[0].basis
@@ -463,6 +467,7 @@ func _run() -> void:
 		game.arena.set_radio_environment(false,false,.1)
 	check(not hub._rainbow_active and hub._party_strength==0.0,"manual stop completes the fade")
 	check(not party_ball.visible and hub._party_ball_rise==0.0,"manual stop removes mirror ball and resets rise")
+	check(not hub._party_pedestal.visible and hub._party_ball_solid.collision_layer==0 and hub._party_pedestal_solid.collision_layer==0,"parked ball and pedestal do not obstruct the floor")
 	check(hub._rainbow_lenses.is_empty() and not game.arena._radio_party,"pause restores fixtures and ordinary clock")
 	check(game.arena.mats["window"].albedo_color.is_equal_approx(original_window),"party restores original diffuse window color")
 	for band in hub._rainbow_perimeter:
