@@ -145,11 +145,11 @@ func _run() -> void:
 	var baseline := Node3D.new()
 	world.add_child(baseline)
 	world._field_cover(baseline,foothill_key,world._origin(foothill_key),world._cell_extent(foothill_key),false)
-	var original := int(baseline.get_meta(&"flora_supplement_count",0))
+	var baseline_count := int(baseline.get_meta(&"flora_supplement_count",0))
 	baseline.free()
-	if boosted<=original or boosted>world.FOOTHILL_COVER_CAP or original>world.FIELD_COVER_CAP:
+	if boosted<=baseline_count or boosted>world.FOOTHILL_COVER_CAP or baseline_count>world.FIELD_COVER_CAP:
 		art_failed=true
-	print("BASIN FOOTHILL COVER: ",original," original, ",boosted," dense placements")
+	print("BASIN FOOTHILL COVER: ",baseline_count," original, ",boosted," dense placements")
 	world._forget_chunk(foothill_key)
 	await process_frame
 	var cover_profiles := {}

@@ -522,3 +522,8 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 
 - Increase noncolliding ground cover in the single Basin tile containing the reported foothill site (-856.9, 3890.69 map coordinates). Use 2.4 m scatter spacing and a local 840-instance ceiling rather than the normal 3.35 m / 630 budget. Preserve all slope, road, water and planted-meadow exclusions; other tile seeds and limits remain unchanged. Regression compares actual dense and original counts on live terrain. Visual density and performance validation pending.
 - Partial response to `2438db340fc5a3113eff349423558b81`. Do not claim a world-wide tripling or close the color/coverage report until broader validation. Windows v258 published; v257 web build passed, deployment pending.
+
+### Field Test 260 — repair foothill regression parser error
+
+- Correct a duplicate local variable declaration in the foothill regression, identified by the actual v259 Windows packaging log. Preserve the baseline comparison and original safety checks. No changes to the terrain implementation; rerun all release gates.
+- v259 Windows build 47585484171, job 145879387038: duplicate local named original; native smoke skipped because packaging failed.

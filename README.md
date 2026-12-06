@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 260 (v0.260.0)
+
+- Correct a duplicate local variable declaration in the foothill regression, identified by the actual v259 Windows packaging log. Preserve the baseline comparison and original safety checks. No changes to the terrain implementation; rerun all release gates.
+
 ## Field Test 259 (v0.259.0)
 
 - Increase noncolliding ground cover in the single Basin tile containing the reported foothill site (-856.9, 3890.69 map coordinates). Use 2.4 m scatter spacing and a local 840-instance ceiling rather than the normal 3.35 m / 630 budget. Preserve all slope, road, water and planted-meadow exclusions; other tile seeds and limits remain unchanged. Regression compares actual dense and original counts on live terrain. Visual density and performance validation pending.
