@@ -22,6 +22,9 @@ var _fascia: ShaderMaterial
 var _sign_face: ShaderMaterial
 var _glass: StandardMaterial3D
 var _lamp: StandardMaterial3D
+# Identical immutable geometry can share resources across the fixed hall.
+var _box_meshes: Dictionary = {}
+var _box_shapes: Dictionary = {}
 
 func build() -> void:
 	if _solid != null:
@@ -96,20 +99,24 @@ func _wall_size(along_x: bool, size: float, height: float, width: float) -> Vect
 	return Vector3(size,height,width) if along_x else Vector3(width,height,size)
 
 func _box(part_name: String, center: Vector3, size: Vector3, material: Material, collides := true) -> void:
-	var mesh := BoxMesh.new()
-	mesh.size = size
+	if not _box_meshes.has(size):
+		var mesh := BoxMesh.new()
+		mesh.size = size
+		_box_meshes[size] = mesh
 	var instance := MeshInstance3D.new()
 	instance.name = part_name
-	instance.mesh = mesh
+	instance.mesh = _box_meshes[size]
 	instance.material_override = material
 	instance.position = center
 	add_child(instance,true)
 	if collides:
-		var shape := BoxShape3D.new()
-		shape.size = size
+		if not _box_shapes.has(size):
+			var shape := BoxShape3D.new()
+			shape.size = size
+			_box_shapes[size] = shape
 		var hit := CollisionShape3D.new()
 		hit.position = center
-		hit.shape = shape
+		hit.shape = _box_shapes[size]
 		_solid.add_child(hit)
 
 func _sign(part_name: String, center: Vector3, caption: String, yaw: float) -> void:

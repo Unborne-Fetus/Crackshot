@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 342 (v0.342.0)
+
+- Continue the carrier coverage follow-up: close the undersides of both covered Atrium links with the exact reverse of their existing floor triangles. Use the existing deck material, leave collision unchanged and prevent duplicate shadow casting on all added corridor reverse faces.
+- Share immutable exact-size BoxMesh and BoxShape3D resources throughout the museum hall. Keep individual transforms, surface overrides and collider placement. This reduces redundant allocations but is not a demonstrated fix for the archived Atrium freeze (its timeline includes a 2,782 ms frame gap). Native regression coverage checks shared resources, preserved collision and floor underside normals; performance and rendered appearance still need measurement.
+
 ## Field Test 341 (v0.341.0)
 
 - Extend the exterior visibility report follow-up to the Skybridge: give its opaque deck, canopy and knee walls reverse render faces matching their original vertices and UVs, with the opposite normals. Retain one original collision mesh and the existing double-sided transparent glazing. Avoid duplicate shadow casters.

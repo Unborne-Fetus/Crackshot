@@ -81,6 +81,10 @@ func _run() -> void:
 			var inner := links.get_node(label+"/InteriorShell") as MeshInstance3D
 			var outer := links.get_node(label+"/ExteriorShell") as MeshInstance3D
 			var deck := links.get_node(label+"/WalkDeck") as MeshInstance3D
+			var underside := links.get_node(label+"/DeckUnderside") as MeshInstance3D
+			var lower_normals: PackedVector3Array = underside.mesh.surface_get_arrays(0)[Mesh.ARRAY_NORMAL]
+			check(lower_normals.size()==(route.size()-1)*6 and underside.material_override==deck.material_override,"deck underside has identical coverage and shared finish")
+			check(underside.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF and outer.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,"reverse corridor render meshes do not duplicate shadow casters")
 			var normals: PackedVector3Array = inner.mesh.surface_get_arrays(0)[Mesh.ARRAY_NORMAL]
 			var outer_normals: PackedVector3Array = outer.mesh.surface_get_arrays(0)[Mesh.ARRAY_NORMAL]
 			var deck_normals: PackedVector3Array = deck.mesh.surface_get_arrays(0)[Mesh.ARRAY_NORMAL]
@@ -88,6 +92,7 @@ func _run() -> void:
 			for i in route.size()-1:
 				var side := LINKS._side(route[i],route[i+1])
 				check(normals[i*18].dot(Vector3.DOWN)>.99 and deck_normals[i*6].dot(Vector3.UP)>.99,"ceiling and floor face the walkable corridor")
+				check(lower_normals[i*6].dot(Vector3.DOWN)>.99,"outside underside faces toward the ground")
 				check(normals[i*18+6].dot(side)>.25 and normals[i*18+12].dot(-side)>.25,"both walls face inward along each mitered segment")
 				for j in [0,6,12]:
 					check(normals[i*18+j].dot(outer_normals[i*18+j])<-.99,"outside shell has the opposite normal")
@@ -112,6 +117,26 @@ func _run() -> void:
 			var piece := hall.get_node_or_null(part) as MeshInstance3D
 			var finish := piece.material_override as ShaderMaterial if piece!=null else null
 			check(finish!=null and int(finish.get_shader_parameter(&"surface_material_id"))==SURFACES.id(profiles[part]),"museum surface uses intended atlas profile: "+part)
+		var mesh_by_size := {}
+		var instances := 0
+		for part: Node in hall.get_children():
+			if part is MeshInstance3D and part.mesh is BoxMesh:
+				var size: Vector3 = part.mesh.size
+				instances+=1
+				if mesh_by_size.has(size):
+					check(part.mesh==mesh_by_size[size],"identical museum boxes share immutable mesh resources")
+				else:
+					mesh_by_size[size]=part.mesh
+		check(mesh_by_size.size()<instances and mesh_by_size.size()==hall._box_meshes.size(),"repeated museum fittings no longer allocate duplicate mesh resources")
+		var shape_by_size := {}
+		for child: Node in hall.get_node("MuseumHallCollision").get_children():
+			if child is CollisionShape3D and child.shape is BoxShape3D:
+				var size: Vector3 = child.shape.size
+				if shape_by_size.has(size):
+					check(child.shape==shape_by_size[size],"matching solid boxes share shape resources")
+				else:
+					shape_by_size[size]=child.shape
+		check(shape_by_size.size()==hall._box_shapes.size(),"all original collider sizes remain represented")
 		var housing_count := 0
 		var bezel_count := 0
 		for node: Node in hall.get_children():

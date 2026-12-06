@@ -38,7 +38,8 @@ func _build_route(points: Array, label: String, deck: Material, shell: Material)
 	var floor := SurfaceTool.new()
 	var walls := SurfaceTool.new()
 	var exterior := SurfaceTool.new()
-	for tool: SurfaceTool in [floor,walls,exterior]:
+	var underside := SurfaceTool.new()
+	for tool: SurfaceTool in [floor,walls,exterior,underside]:
 		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 		tool.set_smooth_group(-1)
 	for i in points.size()-1:
@@ -47,7 +48,7 @@ func _build_route(points: Array, label: String, deck: Material, shell: Material)
 		var oa := _miter(points,i)*HALF_WIDTH
 		var ob := _miter(points,i+1)*HALF_WIDTH
 		var top := Vector3.UP*HEIGHT
-		_quad(floor,a+oa,a-oa,b-ob,b+ob)
+		_shell_quad(floor,underside,a+oa,a-oa,b-ob,b+ob)
 		# Interior ceiling faces down. The opposite faces keep the hull opaque outside.
 		_shell_quad(walls,exterior,a+oa+top,b+ob+top,b-ob+top,a-oa+top)
 		for side: float in [-1.0,1.0]:
@@ -77,12 +78,15 @@ func _build_route(points: Array, label: String, deck: Material, shell: Material)
 		hit.shape = shape
 		body.add_child(hit)
 	# Exterior faces are render-only; one original collision surface per wall/roof.
-	exterior.generate_normals()
-	var skin := MeshInstance3D.new()
-	skin.name = "ExteriorShell"
-	skin.mesh = exterior.commit()
-	skin.material_override = shell
-	body.add_child(skin)
+	for pair in [[exterior,shell,"ExteriorShell"],[underside,deck,"DeckUnderside"]]:
+		var builder: SurfaceTool = pair[0]
+		builder.generate_normals()
+		var skin := MeshInstance3D.new()
+		skin.name = pair[2]
+		skin.mesh = builder.commit()
+		skin.material_override = pair[1]
+		skin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		body.add_child(skin)
 
 func _fixture(title: String, at: Vector3, size: Vector3, material: Material) -> MeshInstance3D:
 	var piece := MeshInstance3D.new()
