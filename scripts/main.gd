@@ -2369,22 +2369,53 @@ func _checkpoint_in_meridian_hull(feet: Vector3) -> bool:
 	var base: Node3D = arena.open_world.base
 	if not is_instance_valid(base):
 		return false
-	var local := base.to_local(feet)
-	if absf(local.x)>64.0 or absf(local.z)>41.0 or local.y<5.0 or local.y>24.0:
-		return false
+	var legacy := base.to_local(feet)
+	var legacy_bounds := absf(legacy.x)<=64.0 and absf(legacy.z)<=41.0 and legacy.y>=5.0 and legacy.y<=24.0
 	var hull := base.get_node_or_null("HoverStationCollision") as StaticBody3D
-	if not is_instance_valid(hull):
+	var hub: Node3D = base._new_hub
+	var modern_bounds := false
+	if is_instance_valid(hub):
+		var local := hub.to_local(feet)
+		# Hull, glass bridges and lift landings form one station, but the
+		# distant Basin must not pay for a physics query on every Continue.
+		modern_bounds = absf(local.x)<=118.0 and local.z>=-113.0 and local.z<=152.0 and local.y>=hub.dry_ramp_foot().y-.25 and local.y<=34.0
+	if not (legacy_bounds and is_instance_valid(hull)) and not modern_bounds:
 		return false
 	var shape := CapsuleShape3D.new()
-	shape.radius = PLAYER.BODY_RADIUS*.92
-	shape.height = PLAYER.CROUCH_HEIGHT-.04
 	var probe := PhysicsShapeQueryParameters3D.new()
 	probe.shape=shape
-	probe.transform=Transform3D(Basis.IDENTITY,feet+Vector3.UP*(.07+shape.height*.5))
-	probe.collision_mask=hull.collision_layer
 	probe.exclude=[player.get_rid()]
-	for hit: Dictionary in player.get_world_3d().direct_space_state.intersect_shape(probe,16):
-		if hit.get("collider")==hull:
+	var space: PhysicsDirectSpaceState3D = player.get_world_3d().direct_space_state
+	if legacy_bounds and is_instance_valid(hull):
+		# The pre-Twin-Keels body has no per-wall metadata.
+		shape.radius = PLAYER.BODY_RADIUS*.92
+		shape.height = PLAYER.CROUCH_HEIGHT-.04
+		probe.transform=Transform3D(Basis.IDENTITY,feet+Vector3.UP*(.07+shape.height*.5))
+		probe.collision_mask=hull.collision_layer
+		for hit: Dictionary in space.intersect_shape(probe,16):
+			if hit.get("collider")==hull:
+				return true
+	if not modern_bounds:
+		return false
+	# A smaller core above the feet proves penetration, not touch contact.
+	# Only tagged, upright shell panels/glazing qualify. Road and stair
+	# contacts, beams under the player's feet, equipment and lift movement
+	# must not invalidate otherwise walkable checkpoint positions.
+	shape.radius=PLAYER.BODY_RADIUS*.70
+	shape.height=.60
+	probe.transform=Transform3D(Basis.IDENTITY,feet+Vector3.UP*.66)
+	probe.collision_mask=1
+	var temporary_gate := hub.get_node_or_null("PortGlassLift/UpperLiftGateBody")
+	for hit: Dictionary in space.intersect_shape(probe,24):
+		var body := hit.get("collider") as StaticBody3D
+		if not is_instance_valid(body) or body is AnimatableBody3D or body==temporary_gate or not hub.is_ancestor_of(body):
+			continue
+		var owner := body.shape_owner_get_owner(body.shape_find_owner(int(hit["shape"]))) as CollisionShape3D
+		if not is_instance_valid(owner) or not owner.shape is BoxShape3D:
+			continue
+		var kind: StringName = owner.get_meta(&"hub_polish_kind",&"")
+		var box := owner.shape as BoxShape3D
+		if kind in [&"wall",&"window"] and box.size.y>=1.25 and owner.global_basis.y.normalized().dot(Vector3.UP)>.98:
 			return true
 	return false
 

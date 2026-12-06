@@ -4,6 +4,13 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 398 (v0.398.0)
+
+- Restore safe Continue recovery for checkpoints embedded in a solid Meridian wall or window. Keep valid saves beside walls, on the deck, on the bridge, and around the lift in place.
+- Keep the first-person carried model out of the existing swimming stroke and restore it automatically on shore. Movement and firing are unchanged.
+- Replace the blocky utility wrist with the same padded glove and cuff used by the player suit. Keep the held prop and animation timing unchanged.
+- Run the existing shoreline ice and night render gates in parallel with Meridian lighting. Keep their screenshots, test commands and release requirements.
+
 ## Field Test 397 (v0.397.0)
 
 - Furnish the two unused Meridian arrival glazing bays with low fitted viewing benches. Each has a timber seat, back, two supports, two foot plates and a warm trim, with matching collision on the seat, back and supports. Keep the central arrival aisle and panoramic sightlines clear. Add native mesh, footprint and collider checks. This is a partial response to the archived empty-atrium report, pending visual confirmation.

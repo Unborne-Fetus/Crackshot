@@ -1,6 +1,7 @@
 extends SceneTree
 const World := preload("res://scripts/open_world.gd")
 const Player := preload("res://scripts/player.gd")
+const Arsenal := preload("res://scripts/arsenal.gd")
 const SHORE := Vector3(1341.43,0,-935.94)
 const DIRECTION := Vector3(-.70710678,0,-.70710678)
 const OLD_LAKEBED := Vector3(1121.43,-10.20,-877.94)
@@ -31,9 +32,14 @@ func _run() -> void:
 	p.position = shore
 	p.rotation.y = PI*.25
 	root.add_child(p)
+	# Actual player camera and arsenal setup, matching the game scene.
+	var arsenal := Arsenal.new()
+	root.add_child(arsenal)
+	arsenal.setup(p,p.camera)
 	await _ticks(15)
 	check(p.is_on_floor() and not p.is_swimming and p.position.y<World.WATER_LEVEL,
 		"dry movement wades in the actual shallow bank")
+	check(arsenal._view.is_visible_in_tree(),"the carried weapon is visible while wading")
 	var near := false
 	Input.action_press(&"move_forward")
 	for frame in 175:
@@ -49,6 +55,8 @@ func _run() -> void:
 	p._tick_swim_presentation(1.0/60.0)
 	check(is_instance_valid(p._swim_art) and p._swim_art.visible and p._swim_art.get_child_count()==6,
 		"surface swim displays two lightweight articulated arm silhouettes")
+	check(not arsenal._view.is_visible_in_tree(),
+		"surface stroke does not overlap the firearm viewmodel")
 	if is_instance_valid(p._swim_art):
 		var phase_before: float = p._swim_art.phase
 		p._tick_swim_presentation(.20)
@@ -69,6 +77,7 @@ func _run() -> void:
 	await _ticks(14)
 	check(not p.is_swimming and p.is_on_floor() and p.position.y>World.WATER_LEVEL-.75,
 		"shoreward movement exits swimming without teleport or latch (%.2f)"%p.position.y)
+	check(arsenal._view.is_visible_in_tree(),"original weapon viewmodel returns naturally on dry ground")
 	p._tick_swim_presentation(1.0/60.0)
 	check(not is_instance_valid(p._swim_art) or not p._swim_art.visible,"shore exit hides swimming-only art")
 	w.update_view(OLD_LAKEBED,false)
@@ -80,6 +89,7 @@ func _run() -> void:
 	over.y = World.WATER_LEVEL+2.0
 	check(not is_finite(w.pedestrian_water_surface_at(over)),
 		"a ledge above the lake is not misclassified as water")
+	arsenal.queue_free()
 	p.queue_free()
 	await process_frame
 	if failures==0:

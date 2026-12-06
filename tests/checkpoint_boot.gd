@@ -1,8 +1,8 @@
 extends SceneTree
 const Game := preload("res://main.tscn")
 const Base := preload("res://scripts/meridian_base.gd")
+const TwinKeels := preload("res://scripts/meridian_twin_keels.gd")
 const Save := preload("res://scripts/campaign_save.gd")
-const BURIED_CHECKPOINT := Vector3(-12.89,95.62,-5269.21)
 const FAR_CHECKPOINT := Vector3(1517.74,9.13,-5789.66)
 var failures := 0
 var file := ""
@@ -68,14 +68,58 @@ func _run() -> void:
 		"unusable checkpoint prewarms the same Meridian fallback as Continue")
 	game.play_button.pressed.emit()
 	check(game.player.global_position.distance_to(world.spawn_at_base())<.08,"invalid save relocates safely to Meridian")
+	# Find a genuine physical intersection in the current architectural
+	# shell before writing a fully epoch-tagged checkpoint. Old solid
+	# HoverStationCollision dimensions no longer describe this station.
+	for frame in 8:
+		await physics_frame
+	var source_hub: Node3D = game.arena.open_world.base._new_hub
+	var jamb := source_hub.get_node("StarboardArrival/RecessedPortalJambBody") as StaticBody3D
+	var feet := jamb.to_global(Vector3(0.,11.07-jamb.position.y,0.))
+	var capsule := CapsuleShape3D.new()
+	capsule.radius=game.PLAYER.BODY_RADIUS*.92
+	capsule.height=game.PLAYER.CROUCH_HEIGHT-.04
+	var probe := PhysicsShapeQueryParameters3D.new()
+	probe.shape=capsule
+	probe.transform=Transform3D(Basis.IDENTITY,feet+Vector3.UP*(.07+capsule.height*.5))
+	probe.collision_mask=1
+	var overlap := false
+	for hit: Dictionary in jamb.get_world_3d().direct_space_state.intersect_shape(probe,16):
+		overlap = overlap or hit.collider==jamb
+	check(overlap,"fixture independently intersects actual Twin Keels structural collision")
+	var payload := {"position":feet,"health":64.0,"ammo":[7,9,1,2],
+		"meridian_ramp_epoch":Base.CHECKPOINT_EPOCH,"meridian_rooms_epoch":game.ARENA.MERIDIAN_ROOMS_EPOCH,
+		"fort_layout_epoch":game.arena.open_world.FORT_LAYOUT_EPOCH}
+	var upper: Vector3 = TwinKeels.LIFT_TOP+Vector3(11.2,.055,0)
+	var ramp: Vector3 = source_hub.dry_ramp_foot().lerp(TwinKeels.ARRIVAL_THRESHOLD,.43)+Vector3.UP*.055
+	for row: Array in [
+		["near the same wall",jamb.to_global(Vector3(.79,11.055-jamb.position.y,0))],
+		["arrival deck",source_hub.to_global(Vector3(91.,11.055,79.))],
+		["bridge floor",source_hub.to_global(Vector3(0.,11.055,0.))],
+		["bridge-to-museum seam",source_hub.to_global(Vector3(68.,11.055,0.))],
+		["uninterrupted sloped ramp",source_hub.to_global(ramp)],
+		["docked lift carriage",source_hub.to_global(TwinKeels.LIFT_BOTTOM+Vector3.UP*.055)],
+		["upper lift apron",source_hub.to_global(upper)],
+	]:
+		var legal: Vector3 = row[1]
+		var floor_query := PhysicsRayQueryParameters3D.create(legal+Vector3.UP*.17,legal-Vector3.UP*.23,1,[game.player.get_rid()])
+		var floor_hit := jamb.get_world_3d().direct_space_state.intersect_ray(floor_query)
+		var floor_body := floor_hit.get("collider") as Node
+		check(is_instance_valid(floor_body) and source_hub.is_ancestor_of(floor_body),"fixture has real support: "+str(row[0]))
+		check(not game._checkpoint_in_meridian_hull(legal),"legitimate feet are not recovered: "+str(row[0]))
+		var legal_payload := payload.duplicate()
+		legal_payload.position=legal
+		game._campaign=legal_payload
+		check(game._campaign_landing().distance_to(legal)<.03,"checkpoint routing leaves legal feet unchanged: "+str(row[0]))
 	game.free()
 	check(Save.clear([file,rewards]),"clear invalid checkpoint fixture")
-	check(Save.write(file,{"position":BURIED_CHECKPOINT,"health":64.0,"ammo":[7,9,1,2]}),"create isolated embedded Meridian save")
+	check(Save.write(file,payload),"write current embedded Meridian position without legacy remaps")
 	game = _fixture()
 	for frame in 20:
 		await physics_frame
 	var safe: Vector3 = game.arena.open_world.spawn_at_base()
-	check(game._checkpoint_in_meridian_hull(BURIED_CHECKPOINT+Vector3.UP*Base.FLIGHT_RISE),"fixture overlaps Meridian hull")
+	check(game._campaign_landing().distance_to(feet)<.02,"fixture reaches the hull recovery stage unchanged")
+	check(game._checkpoint_in_meridian_hull(feet),"live structural overlap is recognized for recovery")
 	check(not game._checkpoint_in_meridian_hull(safe),"legal Atrium checkpoint is not rejected")
 	game.play_button.pressed.emit()
 	check(game.player.global_position.distance_to(safe)<.08,"embedded checkpoint recovers to the Atrium")

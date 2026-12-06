@@ -199,6 +199,9 @@ jobs:
                 'meridian_quarters|CRACKSHOT MERIDIAN QUARTERS PASS'
                 'meridian_training_floor_guides|CRACKSHOT TRAINING FLOOR GUIDES PASS'
                 'water_effect_contact|WATER COSMETIC CONTACT PASS'
+                'checkpoint_boot|CRACKSHOT CHECKPOINT BOOT PASS'
+                'pedestrian_water|CRACKSHOT PEDESTRIAN WATER PASS'
+                'utility_hand_presentation|CRACKSHOT UTILITY HAND PASS'
               )
               ;;
             *) echo "Unexpected Windows source lane" >&2; exit 1 ;;
@@ -726,7 +729,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [presentation-held, presentation-workshop, surface-water, world, meridian-finish, meridian-lighting]
+        lane: [presentation-held, presentation-workshop, surface-water, world, meridian-finish, meridian-lighting, meridian-weather]
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
@@ -937,7 +940,7 @@ jobs:
           path: build/meridian-ramp-render/*.png
           if-no-files-found: ignore
       - name: Verify the Basin shoreline ice and Meridian night mode
-        if: matrix.lane == 'meridian-lighting'
+        if: matrix.lane == 'meridian-weather'
         shell: bash
         env:
           LIBGL_ALWAYS_SOFTWARE: 1
@@ -951,7 +954,7 @@ jobs:
           grep -F 'CRACKSHOT MERIDIAN NIGHT PASS' "$night"
           grep -F 'CRACKSHOT BRINE ICE PASS (Compatibility pixels;' "$ice"
       - uses: actions/upload-artifact@v4
-        if: always() && matrix.lane == 'meridian-lighting'
+        if: always() && matrix.lane == 'meridian-weather'
         with:
           name: crackshot-shore-brine-ice-render
           path: build/shore-brine-ice/*.png

@@ -758,6 +758,10 @@ func _clear_held_gear_from_suit() -> void:
 func _weapon_visible() -> bool:
 	if workshop_observer or observing or hub_polisher_active or _motorcycle_active():
 		return false
+	# Surface swimming owns its own first-person stroke rig. Suppress only
+	# the carried viewmodel; the fire, aim and equipment state are unchanged.
+	if is_instance_valid(_actor) and "is_swimming" in _actor and bool(_actor.get("is_swimming")):
+		return false
 	if is_melee_active():
 		return _melee_chain_time<=0.0 and FINISHERS.uses_weapon(_finisher_style)
 	return _breach_hand_time<=0.0 and _climb_blend<.92
@@ -1992,13 +1996,14 @@ func _build_utility_hand() -> void:
 	_utility_hand.name = "UtilityHand"
 	_camera.add_child(_utility_hand)
 	var charcoal := _mat(Color("#203343"),0.30,0.58)
-	var plating := _mat(Color("#67808e"),0.35,0.52)
 	var amber := _mat(Color("#ffd087"),0.58,0.39,1.15)
 	var energy := _mat(Color("#7ef6ea"),0.42,0.41,1.4)
-	_box(_utility_hand,Vector3(0,-0.09,0.13),Vector3(0.15,0.14,0.36),charcoal)
-	_box(_utility_hand,Vector3(0,-0.035,-0.025),Vector3(0.17,0.10,0.15),plating)
-	for j in 4:
-		_box(_utility_hand,Vector3((float(j)-1.5)*0.039,-0.025,-0.114),Vector3(0.030,0.062,0.078),charcoal)
+	# Keep the proven gesture/gear root fixed. A copy of the shared padded
+	# left glove wraps the canister, with its fabric cuff meeting the sleeve.
+	var grip: Node3D = _model_artist.build_field_glove(_utility_hand,"UtilityFieldGlove",true,false).node
+	grip.position = Vector3(.020,-.010,-.022)
+	grip.rotation.z = PI-.23
+	grip.show()
 	_utility_emitter = _box(_utility_hand,Vector3(0,0.018,0.074),Vector3(0.093,0.019,0.13),energy)
 	_utility_canister = Node3D.new()
 	_utility_canister.name = "RackedPulseCanister"
