@@ -235,7 +235,12 @@ func _run() -> void:
 	assert(nozzle.distance_to(contacts[0].position)>.15 and nozzle.distance_to(contacts[0].position)<.27,"spray has clearance from the actual surface")
 	var mist := polisher.get_node("CleaningMist") as MultiMeshInstance3D
 	assert(mist.multimesh.instance_count==64 and mist.multimesh.use_colors and mist.multimesh.mesh is QuadMesh,"soft mist uses one bounded billboard batch")
-	assert(mist.multimesh.mesh.material.albedo_texture.get_width()==32,"droplets use an authored soft radial texture")
+	var droplet_atlas:Image=mist.multimesh.mesh.material.albedo_texture.get_image()
+	assert(droplet_atlas.get_size()==Vector2i(64,64) and droplet_atlas.has_mipmaps(),
+		"the current 64px mist texture keeps its mip chain")
+	assert(droplet_atlas.get_pixel(32,32).a>0.95 and droplet_atlas.get_pixel(16,32).a>0.15
+		and droplet_atlas.get_pixel(16,32).a<0.40 and droplet_atlas.get_pixel(0,0).a<0.01,
+		"droplets use the authored soft radial falloff, not an opaque square")
 	assert((polisher.get_node("ClothContact") as Node3D).global_position.distance_to(contacts[1].position)<.003)
 	assert(polisher.get_node("PolisherRightGlove").is_visible_in_tree())
 	assert(polisher.get_node("ClothContact/ClothLeftGlove").is_visible_in_tree())
