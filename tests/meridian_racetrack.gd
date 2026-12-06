@@ -257,20 +257,27 @@ func _run() -> void:
 	check(rear_area==Vector2(1.88,.43) and rear_size.x<=rear_area.x+.001 and rear_size.y<=rear_area.y+.001,"cabin plaque copy and outline remain inside the sign")
 	var floor_panel := track._lift.get_node("CarriageMat") as MeshInstance3D
 	var floor_finish := floor_panel.material_override as ShaderMaterial
+	var strip := (track._lift.get_node("FloorGlowLeft") as MeshInstance3D).material_override as ShaderMaterial
 	var ceiling_finish := ceiling.material_override as ShaderMaterial
 	var neutral_tint: Color = ceiling_finish.get_shader_parameter(&"steel_tint")
 	base.set_atrium_night(0.0)
 	var day_tint: Color = floor_finish.get_shader_parameter(&"steel_tint")
+	var day_strip: Color = strip.get_shader_parameter(&"steel_tint")
 	base.set_atrium_night(1.0)
 	var night_tint: Color = floor_finish.get_shader_parameter(&"steel_tint")
+	var night_strip: Color = strip.get_shader_parameter(&"steel_tint")
 	check(track._cabin_side_finish.get_shader_parameter(&"steel_tint")==Color("#ffce94") and track._signal.emission.is_equal_approx(Color("#ffad62")),"cabin side and landing signal lighting follow night phase")
 	base.set_atrium_night(.5)
 	var middle_tint: Color = floor_finish.get_shader_parameter(&"steel_tint")
-	check(day_tint.is_equal_approx(Color("#4edbd0")) and night_tint.is_equal_approx(Color("#ffc081"))
+	check(day_tint.is_equal_approx(Color("#485b61")) and night_tint.is_equal_approx(Color("#51463b"))
 		and middle_tint.is_equal_approx(day_tint.lerp(night_tint,.5))
-		and is_equal_approx(float(floor_finish.get_shader_parameter(&"powered_strip")),1.0)
+		and is_zero_approx(float(floor_finish.get_shader_parameter(&"powered_strip")))
+		and not is_same(strip,floor_finish)
+		and day_strip.is_equal_approx(Color("#54a6a0")) and night_strip.is_equal_approx(Color("#b78753"))
+		and (strip.get_shader_parameter(&"steel_tint") as Color).is_equal_approx(day_strip.lerp(night_strip,.5))
+		and is_equal_approx(float(strip.get_shader_parameter(&"powered_strip")),1.0)
 		and ceiling_finish.get_shader_parameter(&"steel_tint")==neutral_tint,
-		"elevator floor is self-lit teal by day, amber by night, with neutral cabin walls and ceiling")
+		"muted lift floor and distinct narrow powered strips fade with time while ceiling stays stable")
 	base.set_atrium_night(0.0)
 
 	var actor := Player.new()

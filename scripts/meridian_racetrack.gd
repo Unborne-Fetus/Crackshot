@@ -44,6 +44,7 @@ var _lift: AnimatableBody3D
 var _cabin_door_shape: CollisionShape3D
 var _cabin_doors: Array[MeshInstance3D] = []
 var _cabin_floor_finish: ShaderMaterial
+var _cabin_floor_strip: ShaderMaterial
 var _cabin_side_finish: ShaderMaterial
 var _rider: CharacterBody3D
 var _lower_caller: CharacterBody3D
@@ -559,7 +560,8 @@ func set_cabin_night(amount: float) -> void:
 	# Use the same clock transition as the Atrium, not the cabin's
 	# elevation. The rest of the cabin keeps its neutral stable finish.
 	var blend := smoothstep(0.0,1.0,clampf(amount,0.0,1.0))
-	_cabin_floor_finish.set_shader_parameter(&"steel_tint",Color("#4edbd0").lerp(Color("#ffc081"),blend))
+	_cabin_floor_finish.set_shader_parameter(&"steel_tint",Color("#485b61").lerp(Color("#51463b"),blend))
+	_cabin_floor_strip.set_shader_parameter(&"steel_tint",Color("#54a6a0").lerp(Color("#b78753"),blend))
 	if _cabin_side_finish!=null:
 		_cabin_side_finish.set_shader_parameter(&"steel_tint",Color("#acf4e7").lerp(Color("#ffce94"),blend))
 	_signal.albedo_color = Color("#3bbab3").lerp(Color("#ffad62"),blend)
@@ -593,7 +595,8 @@ func _build_lift() -> void:
 	var cabin_dark := _cabin_finish(Color("#26303b"))
 	var door_joint := _cabin_finish(Color("#111921"))
 	var door_edge := _cabin_finish(Color("#819098"))
-	_cabin_floor_finish = _cabin_finish(Color("#297b77"),true)
+	_cabin_floor_finish = _cabin_finish(Color("#485b61"))
+	_cabin_floor_strip = _cabin_finish(Color("#54a6a0"),true)
 	_cabin_side_finish = _cabin_finish(Color("#acf4e7"),true)
 	set_cabin_night(0.0)
 	var cabin_strip := _cabin_side_finish
@@ -613,7 +616,7 @@ func _build_lift() -> void:
 	for side: float in [-1.0,1.0]:
 		var name_suffix := "Left" if side<0.0 else "Right"
 		_box(_lift,"CabinSideCladding"+name_suffix,Vector3(side*2.12,1.73,0),Vector3(.15,2.52,4.28),cabin_steel,true)
-		_box(_lift,"FloorGlow"+name_suffix,Vector3(side*1.96,.025,0),Vector3(.13,.03,3.80),_cabin_floor_finish)
+		_box(_lift,"FloorGlow"+name_suffix,Vector3(side*1.96,.025,0),Vector3(.13,.03,3.80),_cabin_floor_strip)
 		_box(_lift,"CabinDoor"+name_suffix,Vector3(side*1.067,1.47,2.10),Vector3(2.114,2.94,.10),cabin_dark)
 		var door := _lift.get_node("CabinDoor"+name_suffix) as MeshInstance3D
 		_cabin_doors.append(door)

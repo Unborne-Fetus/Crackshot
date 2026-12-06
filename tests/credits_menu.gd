@@ -29,7 +29,7 @@ func _run() -> void:
 	for child in credits.get_children():
 		if child is Label:
 			actual.append(child.text)
-	_check(actual==["CREDITS","MODEL CREDITS","Kel-Tec KS7","Vasily","Desert Tech MDR","D_U","Taurus Judge","v-dubb"],"only requested credits appear in correct order")
+	_check(actual==["CREDITS","MODEL CREDITS","Kel-Tec KS7","Vasily","Desert Tech MDR","D_U"],"only requested credits appear in correct order")
 	_check(game._credits_back.has_focus(),"Back receives menu focus")
 	var escape := InputEventAction.new()
 	escape.action = &"ui_cancel"

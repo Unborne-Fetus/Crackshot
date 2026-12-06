@@ -130,7 +130,7 @@ func _run() -> void:
 	game.player.active = true
 	game.capture_confirmed = true
 	assert(game._can_polish_hub(),"must be on the actual Meridian floor")
-	assert(game._gear_name(&"")=="Hub Polisher" and game.arsenal.slot==0)
+	assert(game._gear_name(&"")=="Hub Cleaning Spray" and game.arsenal.slot==0)
 	var event := InputEventAction.new()
 	event.action = &"reward_use"
 	event.pressed = true

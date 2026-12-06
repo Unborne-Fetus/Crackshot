@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 291 (v0.291.0)
+
+- Remove the credit for the unused pistol asset.
+- Soften the Skyway elevator floor finish and restrict stronger color to the narrow guide strips.
+- Update the Web regression fixture to expect the shipped Hub Cleaning Spray label. Cleaning behavior remains unchanged.
+
 ## Field Test 290 (v0.290.0)
 
 - Add the Crimson Jasper sniper exterior with walnut, black forged carbon, dark brass-gold and no loose display props. Appearance only; weapon behavior is unchanged.
