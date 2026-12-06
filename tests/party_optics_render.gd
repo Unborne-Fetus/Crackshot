@@ -43,7 +43,7 @@ func _run() -> void:
 	viewport.add_child(env)
 	var camera:=Camera3D.new()
 	camera.projection=Camera3D.PROJECTION_ORTHOGONAL
-	camera.size=650.0
+	camera.size=1300.0
 	camera.far=2000.0
 	viewport.add_child(camera)
 	camera.position=Vector3(0,0,800)
@@ -51,7 +51,7 @@ func _run() -> void:
 	camera.make_current()
 	var beam:=MeshInstance3D.new()
 	var cylinder:=CylinderMesh.new()
-	cylinder.height=580.0
+	cylinder.height=1160.0
 	cylinder.top_radius=75.0
 	cylinder.bottom_radius=.85
 	cylinder.radial_segments=24
@@ -60,6 +60,7 @@ func _run() -> void:
 	beam.mesh=cylinder
 	var material:=ShaderMaterial.new()
 	material.shader=BEAM
+	material.set_shader_parameter(&"beam_length",1160.0)
 	material.set_shader_parameter(&"beam_tint",Color.WHITE)
 	beam.material_override=material
 	viewport.add_child(beam)
@@ -73,7 +74,7 @@ func _run() -> void:
 		return
 	var levels:=PackedFloat32Array()
 	for t:float in [.15,.45,.70,.90,.975]:
-		var at:=camera.unproject_position(Vector3(0,580.0*(t-.5),0))
+		var at:=camera.unproject_position(Vector3(0,1160.0*(t-.5),0))
 		print("PARTY OPTICS sample coordinate: ",at)
 		levels.append(sample(lit,control,at))
 	print("PARTY OPTICS brightness samples: ",levels)
@@ -82,6 +83,25 @@ func _run() -> void:
 	check(levels[4]<levels[0]*.16,"far end nearly disappears")
 	check(DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT))==OK,"capture directory")
 	check(lit.save_png(OUT+"01-searchlight.png")==OK and control.save_png(OUT+"02-control.png")==OK,"write real renderer witness")
+	# A beam at 12km must remain visible despite a 2km camera clip.
+	camera.projection=Camera3D.PROJECTION_PERSPECTIVE
+	camera.fov=60.0
+	camera.position=Vector3(0,0,12000)
+	camera.look_at(Vector3.ZERO)
+	beam.extra_cull_margin=35000.0
+	beam.hide()
+	var distant_control:=await capture()
+	beam.show()
+	material.set_shader_parameter(&"beam_view_far",2000.0)
+	var distant:=await capture()
+	var distant_energy:=0.0
+	var center_x:=int(distant.get_width()*.5)
+	for y in range(12,distant.get_height()-12):
+		for x in range(center_x-15,center_x+15):
+			distant_energy+=maxf(0.0,distant.get_pixel(x,y).get_luminance()-distant_control.get_pixel(x,y).get_luminance())
+	print("PARTY OPTICS 12km rendered energy: ",distant_energy)
+	check(distant_energy>.20,"remote beam visible beyond 2km gameplay camera clip")
+	check(distant.save_png(OUT+"03-distant-beacon.png")==OK,"capture remote beam")
 	if failures==0:
 		print("CRACKSHOT PARTY OPTICS PASS")
 	quit(int(failures>0))

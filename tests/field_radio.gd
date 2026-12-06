@@ -415,10 +415,25 @@ func _run() -> void:
 	for i in hub._party_beams.size():
 		var beam:MeshInstance3D=hub._party_beams[i]
 		var beam_mesh:=beam.mesh as CylinderMesh
-		check(beam.visible and is_equal_approx(beam_mesh.height,580.0),"sky beam extends five times the old length")
+		check(beam.visible and is_equal_approx(beam_mesh.height,1160.0),"sky beam doubles the previous 580m length")
 		check(beam.material_override is ShaderMaterial,"beam has tapered alpha shader")
 		var foot:=beam.position-beam.basis.y*beam_mesh.height*.5
 		check(foot.distance_to(hub._party_beam_origins[i])<.002 and foot.y<3.0,"sweeping beam stays anchored underneath")
+	hub.set_party_view_distance(1700.0)
+	for beam in hub._party_beams:
+		check(beam.extra_cull_margin>=30000.0 and is_equal_approx(float((beam.material_override as ShaderMaterial).get_shader_parameter(&"beam_view_far")),1700.0),"distant beam rendering bypasses ordinary mesh culling without changing camera")
+	var remote:=preload("res://scripts/party_settlement_beacons.gd").new()
+	root.add_child(remote)
+	var settlement_points:Array[Vector3]=[Vector3(9000,8,9000),Vector3(-8000,8,-8000)]
+	remote.build(settlement_points)
+	remote.tick(.2,1.0,.1,1700.0)
+	check(remote.beams.size()==4 and remote.spots.size()==4,"two sky and ground fixtures per settlement")
+	for i in remote.beams.size():
+		check(remote.beams[i].visible and remote.spots[i].visible and (remote.beams[i].position-remote.beams[i].basis.y*580.0).distance_to(remote.origins[i])<.01,"settlement spotlights remain anchored and active")
+	remote.tick(.2,0.0,.1,1700.0)
+	for beam in remote.beams:
+		check(not beam.visible,"remote party effects stop with the song")
+	remote.queue_free()
 	var party_ball:MeshInstance3D=hub._party_ball
 	check(hub._party_hatch_open>0.0,"party opens the infield hatch before ball deployment")
 	for i in 25:

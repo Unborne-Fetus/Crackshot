@@ -4,6 +4,13 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 433 (v0.433.0)
+
+- Double upward searchlights to 1,160m while preserving their optical fade.
+- Render remote decorative searchlights inside the camera clip without changing the gameplay camera or streamed world budget.
+- Give seven friendly settlements two sweeping sky lights and local ground pools each.
+- Test distant light visibility with a 12km renderer witness and a 2km camera clip.
+
 ## Field Test 432 (v0.432.0)
 
 - Open two recessed infield hatch panels before the mirror ball rises and close them after retraction.

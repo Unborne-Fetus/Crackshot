@@ -261,6 +261,7 @@ const ENTRY_LANDMARKS := [
 ]
 var enemies: Array[CharacterBody3D] = []
 var chunks: Dictionary = {}
+var _settlement_party_beacons: Node3D
 var colliders: Dictionary = {}
 var _terrain_samples: Dictionary = {}
 var _flora_collision: Dictionary = {}
@@ -481,9 +482,22 @@ func initialize(yield_frames: bool=false) -> void:
 	base.position = _world(HUB_MAP,height_at(HUB_MAP)+MeridianBase.FLIGHT_RISE)
 	add_child(base)
 	base.build(func() -> Array: return enemies)
+	if windows_expansion_enabled():
+		_settlement_party_beacons=preload("res://scripts/party_settlement_beacons.gd").new()
+		_settlement_party_beacons.name="SettlementPartyBeacons"
+		add_child(_settlement_party_beacons)
+		var points:Array[Vector3]=[]
+		for site:Dictionary in preload("res://scripts/friendly_frontier.gd").sites():
+			var point:Vector2=site["position"]
+			points.append(_world(point,height_at(point)+6.0))
+		_settlement_party_beacons.build(points)
 	initialized = true
 	if yield_frames:
 		print("CRACKSHOT WEB BOOT: Meridian base assembled")
+
+func update_settlement_party_beacons(phase:float,strength:float,delta:float,clip:float) -> void:
+	if is_instance_valid(_settlement_party_beacons):
+		_settlement_party_beacons.tick(phase,strength,delta,clip)
 
 func spawn_at_base() -> Vector3:
 	return base.to_global(MeridianBase.SPAWN_OFFSET)

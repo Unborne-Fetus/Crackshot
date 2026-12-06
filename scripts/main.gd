@@ -1561,6 +1561,8 @@ func _process(delta: float) -> void:
 		var hub: Node3D = arena.open_world.base._new_hub
 		if is_instance_valid(hub) and not _sidearm_time_stop.active:
 			hub.set_underside_rainbow(party_song,party_delta)
+			hub.set_party_view_distance(player.camera.far)
+			arena.open_world.update_settlement_party_beacons(arena._radio_party_phase,arena._radio_party_strength,party_delta,player.camera.far)
 	if is_instance_valid(_basin_weather):
 		var editing: bool = is_instance_valid(_playtest_marker_editor) and _playtest_marker_editor.visible
 		var outdoors: bool = playing and capture_confirmed and not dead and not atlas.travel_loading and not is_instance_valid(_surface_workshop) and current_range in [ARENA.RangeId.EXTERIOR,ARENA.RangeId.WORLD,ARENA.RangeId.RACETRACK] and arena._applied_outdoor_mix>.95

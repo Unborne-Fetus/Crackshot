@@ -63,7 +63,8 @@ var _party_reflections:Array[SpotLight3D]=[]
 const PARTY_HATCH_RADIUS:=9.0
 const PARTY_BALL_RADIUS := 8.0
 const PARTY_BALL_SHADER := preload("res://assets/party_mirror_ball.gdshader")
-const PARTY_BEAM_HEIGHT := 580.0
+const PARTY_BEAM_HEIGHT := 1160.0
+var _party_view_far := 0.0
 const PARTY_PHASE_RATE := 127.0/60.0/6.0
 const PARTY_BEAM_SHADER := preload("res://assets/party_searchlight.gdshader")
 var _rainbow_lenses: Array[MeshInstance3D] = []
@@ -356,6 +357,8 @@ func _build_party_beams() -> void:
 			var beam:=_thruster_ring(n,"PartySkyBeam",origin+Vector3.UP*PARTY_BEAM_HEIGHT*.5,75.0,.85,PARTY_BEAM_HEIGHT,"thruster_glow",false)
 			var material:=ShaderMaterial.new()
 			material.shader=PARTY_BEAM_SHADER
+			material.set_shader_parameter(&"beam_length",PARTY_BEAM_HEIGHT)
+			beam.extra_cull_margin=35000.0
 			beam.material_override=material
 			beam.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			beam.hide()
@@ -471,6 +474,13 @@ func _party_tint(hue:float,saturation:float=1.0) -> Color:
 	var first:=floorf(step)
 	var blend:=smoothstep(0.0,1.0,step-first)
 	return Color.from_hsv(first/6.0,saturation,1.0).lerp(Color.from_hsv(fposmod(first+1.0,6.0)/6.0,saturation,1.0),blend)
+
+func set_party_view_distance(clip:float) -> void:
+	if is_equal_approx(clip,_party_view_far):
+		return
+	_party_view_far=clip
+	for beam in _party_beams:
+		(beam.material_override as ShaderMaterial).set_shader_parameter(&"beam_view_far",clip)
 
 func _update_party_beam_pose(index:int) -> void:
 	var beam:=_party_beams[index]
