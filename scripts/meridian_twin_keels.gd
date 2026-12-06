@@ -431,7 +431,7 @@ func _racetrack() -> void:
 			# inboard glazing at x=72, including the rotated box corners.
 			# Seat its lower end into the exterior deck rather than the gallery.
 			var foot := Vector3(70.5,DECK_Y+.55,z) if side>0.0 else Vector3(-73,DECK_Y+1,z)
-			_beam(n,"ExternalRaceTruss",foot,Vector3(side*47,TRACK_Y-4,z),1.55,"rim")
+			_beam(n,"ExternalRaceTruss",foot,Vector3(side*47,TRACK_Y-4,z),1.55,"rim",true)
 
 func _museum() -> void:
 	var n:=_parent("StarboardPanoramicMuseum")
@@ -473,24 +473,23 @@ func _museum() -> void:
 	var roof_high:=Vector3(91,22.20,35.80)
 	var roof_low:=Vector3(91,17.85,53.45)
 	var pitch:=roof_low-roof_high
-	_box(link,"GalleryWalkCanopy",(roof_high+roof_low)*.5,Vector3(9.1,.46,pitch.length()),"panel",true,
+	_box(link,"GalleryWalkCanopy",(roof_high+roof_low)*.5,Vector3(38.4,.46,pitch.length()),"panel",true,
 		Basis(Vector3.RIGHT,atan2(-pitch.y,pitch.z)))
-	for side:float in [-1.0,1.0]:
-		var x:=91.0+side*4.28
-		_box(link,"GalleryWalkGlazing",Vector3(x,14.22,44.625),Vector3(.16,6.39,17.65),"glass",true)
-		var upper_glass:=_surface()
-		var a:=Vector3(x,17.36,35.80)
-		var b:=Vector3(x,17.36,53.45)
-		var c:=Vector3(x,17.70,53.45)
-		var d:=Vector3(x,22.00,35.80)
-		_quad(upper_glass,a,b,c,d)
-		_quad(upper_glass,d,c,b,a)
-		_finish(link,"GalleryWalkUpperGlazing",upper_glass,"glass",true)
-		_box(link,"GalleryWalkSill",Vector3(x,11.16,44.625),Vector3(.38,.32,17.65),"frame")
+	# Open the former narrow glass corridor into the covered side decks.
+	# The outer diagonal joins the outboard gallery glazing to the bow wing.
+	var wall_a:=Vector3(110.0,DECK_Y,36.0)
+	var wall_b:=Vector3(114.7,DECK_Y,54.0)
+	var wall_c:=Vector3(114.7,17.85,54.0)
+	var wall_d:=Vector3(110.0,22.20,36.0)
+	var return_wall:=_surface()
+	_quad(return_wall,wall_a,wall_b,wall_c,wall_d)
+	_finish(link,"OutboardDiagonalReturn",return_wall,"panel",true)
 	for i in 7:
 		var z:=-70.0+i*15.0
-		_box(n,"WarmExhibitPlinth",Vector3(101.0,11.68,z),Vector3(8.5,1.30,5.9),"wood",true)
-		_box(n,"BrightExhibitDatum",Vector3(101.0,12.38,z),Vector3(7.5,.18,4.90),"warm")
+		# Compact fitted shelving keeps the specimens but frees the central aisle.
+		_box(n,"FittedExhibitShelf",Vector3(107.5,12.38,z),Vector3(3.5,.18,7.4),"frame",true)
+		for offset:float in [-2.6,2.6]:
+			_box(n,"ExhibitShelfSupport",Vector3(108.5,11.64,z+offset),Vector3(.35,1.30,.35),"frame",true)
 		_box(n,"GalleryLightHousing",Vector3(101.0,21.74,z),Vector3(9.1,.18,.47),"rim")
 		_box(n,"MuseumPendantWarmth",Vector3(101.0,21.63,z),Vector3(8.9,.12,.33),"light")
 		_glow(n,Vector3(100,18.3,z),14,1.1)
@@ -713,8 +712,8 @@ var _dummy_source: Script
 var _lift_rider: CharacterBody3D
 var _lift_offset := Vector3.ZERO
 
-# Display the original Meridian finish palette on the seven existing
-# lit plinths. These are small decorative specimens, not new interactables.
+# Display the original Meridian finish palette on the seven fitted shelves.
+# These are small decorative specimens, not new interactables.
 const LEGACY_FINISH_PAIRS := [
 	[&"atrium_mahogany",&"atrium_resin"],
 	[&"atrium_celadon",&"atrium_palladium"],
@@ -734,7 +733,8 @@ func _restore_finish_exhibits(game: Dictionary) -> void:
 		var group := Node3D.new()
 		group.name=group_name
 		hall.add_child(group)
-		group.position=Vector3(101.0,12.47,-70.0+float(i)*15.0)
+		group.position=Vector3(107.5,12.47,-70.0+float(i)*15.0)
+		group.rotation.y=PI*.5
 		for j in 2:
 			var key: StringName = LEGACY_FINISH_PAIRS[i][j]
 			var material: Material = game.get(key)

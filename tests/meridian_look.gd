@@ -60,7 +60,7 @@ func _run() -> void:
 	# players walk along, not a room-center or a skybox-only material.
 	var gallery:Node3D=hub.get_node("StarboardPanoramicMuseum")
 	var covered_walk:Node3D=hub.get_node("CoveredMuseumAtriumWalk")
-	expect(gallery.has_node("EntranceSideGlass") and covered_walk.has_node("GalleryWalkUpperGlazing"),
+	expect(gallery.has_node("EntranceSideGlass") and covered_walk.has_node("OutboardDiagonalReturn"),
 		"the reported glass entrance and sloped adjoining wing are present")
 	for x:float in [71.02,80.5,111.0]:
 		var before:Vector3=hub.to_global(Vector3(x,11.05,36.95))

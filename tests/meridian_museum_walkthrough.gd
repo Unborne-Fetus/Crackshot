@@ -187,9 +187,10 @@ func _run() -> void:
 	check(glass.albedo_color.is_equal_approx(original_tint) and is_equal_approx(glass.roughness,original_roughness),"view changes do not overwrite original glass tint or wear")
 	var hall:=hub.get_node("StarboardPanoramicMuseum")
 	check(hall.find_children("WarmExhibitionCase*","MeshInstance3D",false,false).is_empty(),"empty panoramic cases are removed")
-	check(hall.find_children("WarmExhibitPlinth*","MeshInstance3D",false,false).size()==7,"the lit exhibition plinths remain")
+	check(hall.find_children("WarmExhibitPlinth*","MeshInstance3D",false,false).is_empty(),"bulky wooden plinths removed")
+	check(hall.find_children("FittedExhibitShelf*","MeshInstance3D",false,false).size()==7,"seven compact replacement shelves retain the exhibits")
 	var restored := hall.find_children("MeridianFinishExhibit*","Node3D",false,false)
-	check(restored.size()==7,"each existing plinth carries a legacy finish exhibition")
+	check(restored.size()==7,"each fitted shelf carries a legacy finish exhibition")
 	var finish_keys: Dictionary = {}
 	for group in restored:
 		var exhibit := group as Node3D
@@ -283,7 +284,16 @@ func _run() -> void:
 		for side:float in [-1.0,1.0]:
 			var side_line:=PhysicsRayQueryParameters3D.create(hub.to_global(Vector3(91,13.0,z)),hub.to_global(Vector3(91+side*4.6,13.0,z)),1)
 			var glazing_hit:=space.intersect_ray(side_line)
-			check(not glazing_hit.is_empty() and String(glazing_hit.collider.name).begins_with("GalleryWalkGlazing"),"both edges of the covered museum link are protected")
+			check(glazing_hit.is_empty(),"removed link glass and sill no longer block side access")
+			var outer_roof:=PhysicsRayQueryParameters3D.create(hub.to_global(Vector3(91+side*15.0,23.5,z)),hub.to_global(Vector3(91+side*15.0,16.0,z)),1)
+			var outer_hit:=space.intersect_ray(outer_roof)
+			check(not outer_hit.is_empty() and String(outer_hit.collider.name).begins_with("GalleryWalkCanopy"),"extended canopy covers the side walk")
+	var return_ray:=PhysicsRayQueryParameters3D.create(hub.to_global(Vector3(111,13,45)),hub.to_global(Vector3(114,13,45)),1,[game.player.get_rid()])
+	var return_hit:=space.intersect_ray(return_ray)
+	check(not return_hit.is_empty() and String(return_hit.collider.name).begins_with("OutboardDiagonalReturn"),"diagonal return wall matches visible collision")
+	for support_body: Node in track.find_children("ExternalRaceTruss*Body*","StaticBody3D",false,false):
+		check(support_body.get_child_count()==1 and support_body.get_child(0) is CollisionShape3D,"each structural truss has matching collision")
+	check(track.find_children("ExternalRaceTruss*Body*","StaticBody3D",false,false).size()==4,"four structural truss colliders")
 	var port_roof:=hub.get_node("ContinuousPortRoofAndGlazedTrainingElevation/PortFlushUpperDeck") as MeshInstance3D
 	var normals:PackedVector3Array=port_roof.mesh.surface_get_arrays(0)[Mesh.ARRAY_NORMAL]
 	var top_faces:=0
