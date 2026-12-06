@@ -76,8 +76,14 @@ func _capture_world(camera: Camera3D, at: Vector3, toward: Vector3,
 		material: ShaderMaterial, title: String, parameter: StringName = &"surface_material_mix", minimum_hits: int = 30) -> bool:
 	camera.global_position = at
 	camera.look_at(toward)
-	var strength: float = material.get_shader_parameter(parameter)
-	assert(strength > 0.0 and int(material.get_shader_parameter(&"surface_material_id")) >= 0)
+	var configured: Variant = material.get_shader_parameter(parameter)
+	if configured==null or not (configured is float or configured is int):
+		printerr("CRACKSHOT SURFACE RENDER FAIL: missing numeric material parameter ",parameter," on ",title)
+		return false
+	var strength := float(configured)
+	if strength<=0.0 or not is_finite(strength) or int(material.get_shader_parameter(&"surface_material_id"))<0:
+		printerr("CRACKSHOT SURFACE RENDER FAIL: invalid configured finish on ",title)
+		return false
 	material.set_shader_parameter(parameter,0.0)
 	var before := await _frame()
 	material.set_shader_parameter(parameter,strength)

@@ -580,3 +580,7 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 ### Field Test 277 — miniature terrain finish
 
 - Partial follow-up to `1819d8b6d4504ce90ae24e615335ecb8`. Feather abrupt flat-to-rock material transitions on the miniature terrain survey and add restrained slope-dependent relief shading from the surveyed surface. Preserve water color, site alignment, atlas IDs, mesh counts, road overlays and both platform extents. No additional texture reads or scene geometry; validate finish settings in both survey regressions. Archived visual request remains open pending visual approval. Tests check material bindings and preserved geometry; no new visual result is claimed.
+
+### Field Test 278 — road render gate repair
+
+- Explicitly initialize the pavement-character uniform on the shared road material. The v276 real-render gate reached the road atlas comparison (4,359 changed samples), then failed because an implicit shader default read back as Nil. Report missing or invalid numeric material parameters directly, preserving the before/after render checks and minimum changed-sample thresholds. Evidence: Windows v276 job 145901613641. v274 Windows published after passing all validation jobs. New render test pending; no gates disabled.
