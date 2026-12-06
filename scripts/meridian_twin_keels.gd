@@ -441,11 +441,12 @@ func _build_party_beams() -> void:
 	_party_ball.position=Vector3(0.0,PARTY_GLOBE_PARKED_Y,0.0)
 	_party_ball.hide()
 	_party_ball_solid=_body(n,"PartyMirrorBallBody")
-	var sphere_collision:=CollisionShape3D.new()
-	var sphere_shape:=SphereShape3D.new()
-	sphere_shape.radius=PARTY_BALL_RADIUS
-	sphere_collision.shape=sphere_shape
-	_party_ball_solid.add_child(sphere_collision)
+	var globe_collision:=CollisionShape3D.new()
+	# The closed mesh is faceted and docked below the ideal sphere datum.
+	# A single convex hull bridges its tiny decorative seams without
+	# creating hundreds of independent physics bodies.
+	globe_collision.shape=_party_ball.mesh.create_convex_shape(true,false)
+	_party_ball_solid.add_child(globe_collision)
 	_party_ball_solid.collision_layer=0
 	# Visible support spans from the bowl floor to the infield datum.
 	_party_pedestal_base=_thruster_ring(n,"PartyBallWellSupport",Vector3(0,TRACK_Y-.52-2.825,0),2.5,3.2,5.65,"frame",true)
@@ -539,7 +540,7 @@ func _update_party_ball(enabled:bool,delta:float) -> void:
 	# Only enable the two matching stationary shapes once fully raised.
 	# During retraction, leave no moving collision crossing the infield.
 	var deployed:=_party_ball_unfold>=1.0
-	_party_ball_solid.position=_party_ball.position+Vector3.UP*(PARTY_GLOBE_DOCK_INSET*spread)
+	_party_ball_solid.transform=_party_ball.transform
 	_party_ball_solid.collision_layer=1 if deployed else 0
 	_party_pedestal_solid.collision_layer=1 if deployed else 0
 	for i in _party_reflections.size():

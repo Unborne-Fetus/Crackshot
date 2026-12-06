@@ -547,7 +547,18 @@ func _run() -> void:
 	check(party_ball.mesh.get_meta(&"pentagons",0)==12 and party_ball.mesh.get_meta(&"hexagons",0)==350,"the shell has exactly 362 panels")
 	check(float(party_ball.mesh.get_meta(&"packed_radius",100.0))<hub.PARTY_HATCH_RADIUS-.3,"all folded tiles fit within the existing hatch")
 	check(party_ball.material_override is ShaderMaterial and bool(party_ball.material_override.get_shader_parameter(&"folding_tiles")),"the real hub uses the animated plate material")
-	check(hub._party_ball_solid.collision_layer==1 and (hub._party_ball_solid.get_child(0).shape as SphereShape3D).radius==640.0,"the closed 1,280-meter globe has a matching solid sphere")
+	var globe_body:StaticBody3D=hub._party_ball_solid
+	var globe_shape:CollisionShape3D=globe_body.get_child(0)
+	check(globe_body.collision_layer==1 and globe_shape.shape is ConvexPolygonShape3D,"the closed globe has one solid faceted hull")
+	check(globe_body.transform.is_equal_approx(party_ball.transform),"globe collider follows the actual dock inset and rotation")
+	if globe_shape.shape is ConvexPolygonShape3D:
+		var hull_points:PackedVector3Array=globe_shape.shape.points
+		var hull_bounds:=AABB(hull_points[0],Vector3.ZERO)
+		for point:Vector3 in hull_points:
+			hull_bounds=hull_bounds.expand(point)
+		var visible_bounds:AABB=party_ball.mesh.get_aabb()
+		check(hull_bounds.position.distance_to(visible_bounds.position)<.1 and hull_bounds.end.distance_to(visible_bounds.end)<.1,"faceted collision matches the visible mesh envelope")
+		check(hull_points.size()>12,"collider retains the faceted geometry instead of a coarse proxy")
 	check(hub._party_pedestal.visible and hub._party_pedestal_solid.collision_layer==1 and hub._party_pole_height>104.0,"the raised pedestal extends 104 meters from its well lip")
 	check(hub._party_pole_stage_length()+hub.PARTY_POLE_OVERLAP<=5.65,"one overlapped section fits into the existing storage depth when the sleeves nest")
 	var pole_top:MeshInstance3D=hub._party_pole_sleeves.back()
