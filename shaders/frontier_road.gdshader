@@ -11,6 +11,8 @@ uniform float shoulder_start = 4.32;
 uniform float road_half_width = 5.15;
 uniform float paint_period = 10.0;
 uniform float pavement_character : hint_range(0.0,1.0) = 1.0;
+uniform float paint_strength : hint_range(0.0,1.0) = 1.0;
+uniform float shoulder_detail : hint_range(0.0,1.0) = .65;
 varying vec2 world_xz;
 
 uniform int surface_material_id = -1;
@@ -38,6 +40,21 @@ float wear(vec2 p) {
 		mix(fleck(i+vec2(0.0,1.0)),fleck(i+vec2(1.0,1.0)),u.x),u.y);
 }
 
+// Integrate stripe coverage over the pixel footprint, rather than widening
+// the physical stripe as camera distance increases.
+float stripe_coverage(float x, float center, float half_width, float pixel) {
+	float left = x-pixel*.5;
+	float right = x+pixel*.5;
+	return clamp((min(right,center+half_width)-max(left,center-half_width))/pixel,0.0,1.0);
+}
+
+// Integral of a repeating dash (one interval per period), including negative
+// chainage. The difference over a pixel converges to its true duty cycle.
+float dash_integral(float station,float period,float dash_length) {
+	float x = station+dash_length*.5;
+	return floor(x/period)*dash_length+clamp(mod(x,period),0.0,dash_length);
+}
+
 void fragment() {
 	float section = abs(UV.x);
 	float feather = max(fwidth(UV.x), 0.003);
@@ -45,7 +62,11 @@ void fragment() {
 	float divided = 1.0 - clamp(COLOR.g, 0.0, 1.0);
 	// Rolled basalt gives way to compressed ash. Keep the tone shift wide
 	// enough to read like material, rather than a second painted border.
-	float verge = divided * smoothstep(shoulder_start - 0.55, road_half_width - 0.07, section);
+	// Local aggregate spill makes the shoulder transition less ruler-straight.
+	// Keep it within the existing shoulder and preserve junction suppression.
+	float shoulder_lod = 1.0-smoothstep(.13,.65,length(fwidth(world_xz*.58)));
+	float shoulder_noise = (wear(world_xz*.58+vec2(7.1,19.0))-.5)*.24*shoulder_detail*shoulder_lod;
+	float verge = divided * smoothstep(shoulder_start - 0.55 + shoulder_noise, road_half_width - 0.07, section);
 	float wash = wear(world_xz * .080 + vec2(18.7,22.1)) - 0.5;
 	float bedding = wear(world_xz * .32 + vec2(8.3,-6.7)) - 0.5;
 	vec2 pebble_grid = world_xz * 22.0;
@@ -89,15 +110,20 @@ void fragment() {
 
 	// Shared pavement may retain the owning lane's center dashes, but no
 	// shoulder stripe can cross another branch of the intersection.
-	float edge = divided * (1.0 - smoothstep(0.055, 0.055 + feather, abs(section - 4.21)));
-	float axispaint = 1.0 - smoothstep(0.082, 0.082 + feather, section);
-	float cadence = abs(mod(UV.y + paint_period * 0.5, paint_period) - paint_period * 0.5);
-	float dash = 1.0 - smoothstep(1.66, 1.66 + downroad, cadence);
-	float clarity = 1.0 - smoothstep(0.19, 0.67, feather);
-	float marking = clamp(max(edge, axispaint * dash), 0.0, 1.0) * clarity * (0.86 + wash * 0.038);
+	float edge = divided * clamp(stripe_coverage(UV.x,4.21,.055,feather)
+		+stripe_coverage(UV.x,-4.21,.055,feather),0.0,1.0);
+	float axispaint = stripe_coverage(UV.x,0.0,.082,feather);
+	float period = max(paint_period,3.32);
+	float dash = clamp((dash_integral(UV.y+downroad*.5,period,3.32)
+		-dash_integral(UV.y-downroad*.5,period,3.32))/downroad,0.0,1.0);
 	float street = clamp(COLOR.r, 0.0, 1.0);
-	marking *= 1.0 - age * .25;
-	ALBEDO = mix(base, mix(center_paint.rgb, edge_paint.rgb, edge), marking * street);
+	float paint_wear = (0.86+wash*.038)*(1.0-age*.25);
+	float paint_coverage = paint_wear*street*paint_strength;
+	float center = axispaint*dash;
+	float marking = clamp(edge+center,0.0,1.0)*paint_wear*paint_strength;
+	// Preserve each ink's own color even when both are subpixel.
+	ALBEDO = mix(base,center_paint.rgb,center*paint_coverage);
+	ALBEDO = mix(ALBEDO,edge_paint.rgb,edge*paint_coverage);
 	// Blue vertex channel is used only by compact city crossing decals;
 	// the usual road surface and shoulders remain identical.
 	ALBEDO = mix(ALBEDO, edge_paint.rgb, clamp(COLOR.b, 0.0, 1.0) * 0.73);

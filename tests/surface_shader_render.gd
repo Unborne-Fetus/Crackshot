@@ -123,6 +123,11 @@ func _capture_authored_world() -> bool:
 	var at: Vector3 = world._world(road_at,world._rendered_height(road_at)+2.55)
 	for i in 10:
 		world.update_view(at,false)
+	var road_mat := Road.material()
+	var paint_policy := is_equal_approx(float(road_mat.get_shader_parameter(&"paint_strength")),1.0) \
+		and is_equal_approx(float(road_mat.get_shader_parameter(&"shoulder_detail")),.65) \
+		and road_mat.shader.code.contains("dash_integral(UV.y+downroad*.5") \
+		and road_mat.shader.code.contains("stripe_coverage(UV.x,-4.21")
 	var road_ok := await _capture_world(camera,at,world._world(road_target,world._rendered_height(road_target)+.07),
 		Road.material(),"03-road")
 	var character_ok := await _capture_world(camera,at,world._world(road_target,world._rendered_height(road_target)+.07),
@@ -158,7 +163,7 @@ func _capture_authored_world() -> bool:
 	wet_ok=wet_ok and dry.save_png(Out+"05-terrain-dry.png")==OK and wet.save_png(Out+"06-terrain-wet.png")==OK
 	world.set_rain_wetness(0.)
 	level.free()
-	return road_ok and character_ok and terrain_ok and wet_ok
+	return paint_policy and road_ok and character_ok and terrain_ok and wet_ok
 
 
 func _run() -> void:

@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 344 (v0.344.0)
+
+- Follow up on the archived Basin road appearance report: use pixel-integrated physical stripe widths and a periodic dash integral, including negative road chainage, to preserve paint coverage as distance changes. Separate center and edge ink blending, retain junction suppression and the existing surveyed road meshes, and introduce bounded aggregate variation across the shoulder transition. Keep the existing atlas textures and collision. Add shader-policy checks to the real surface render suite; visual acceptance at the archived location remains open.
+
 ## Field Test 343 (v0.343.0)
 
 - Follow up on the archived miniature terrain detail request: preserve signed survey normals for opposing hillside illumination, add subtle elevation-based land contours with screen-space antialiasing and distance fade, and distinguish shallow water shelves by bed depth. Keep the same indexed geometry, shared atlas, surveyed elevations, routes and waterline. Add regression checks for the relief material settings and signed normal implementation. Visual acceptance remains pending.

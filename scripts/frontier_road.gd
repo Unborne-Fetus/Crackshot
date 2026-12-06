@@ -20,6 +20,8 @@ static func material() -> ShaderMaterial:
 		_material.set_shader_parameter(&"road_half_width",HALF_WIDTH)
 		_material.set_shader_parameter(&"paint_period",PAINT_PERIOD)
 		_material.set_shader_parameter(&"pavement_character",1.0)
+		_material.set_shader_parameter(&"paint_strength",1.0)
+		_material.set_shader_parameter(&"shoulder_detail",.65)
 	return _material
 
 static func miter(a: Vector2,b: Vector2) -> Vector2:
