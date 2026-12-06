@@ -61,12 +61,21 @@ var _party_pedestal_base: MeshInstance3D
 var _party_pedestal_solid: StaticBody3D
 var _party_pedestal_base_solid: StaticBody3D
 var _party_ball_rise := 0.0
+var _party_ball_unfold := 0.0
+var _party_ball_low_y := 0.0
+var _party_ball_high_y := 0.0
 var _party_hatch_open := 0.0
 var _party_hatch_panels:Array[MeshInstance3D]=[]
 var _party_hatch_bodies:Array[StaticBody3D]=[]
 var _party_reflections:Array[SpotLight3D]=[]
 const PARTY_HATCH_RADIUS:=9.0
-const PARTY_BALL_RADIUS := 8.0
+const PARTY_BALL_RADIUS := 28.0
+const PARTY_GLOBE_MESH := preload("res://scripts/meridian_folding_globe.gd")
+const PARTY_GLOBE_RAISED_Y := TRACK_Y+53.0
+const PARTY_GLOBE_PARKED_Y := TRACK_Y-.52-2.75
+const PARTY_GLOBE_STACK_UP_Y := TRACK_Y+27.37
+const PARTY_GLOBE_DEPLOY_SECONDS := 6.2
+const PARTY_GLOBE_RETURN_SECONDS := 5.4
 const PARTY_BALL_SHADER := preload("res://assets/party_mirror_ball.gdshader")
 const PARTY_BEAM_HEIGHT := 3480.0
 const PARTY_BEAM_CULL_MARGIN := 50000.0
@@ -388,21 +397,19 @@ func _build_party_beams() -> void:
 	# Keep their parked and moving states clear of the walking surface.
 	_party_ball=MeshInstance3D.new()
 	_party_ball.name="PartyMirrorBall"
-	var sphere:=SphereMesh.new()
-	sphere.radius=PARTY_BALL_RADIUS
-	sphere.height=PARTY_BALL_RADIUS*2.0
-	sphere.radial_segments=64
-	sphere.rings=32
-	_party_ball.mesh=sphere
+	_party_ball.mesh=PARTY_GLOBE_MESH.build(PARTY_BALL_RADIUS)
+	_party_ball.custom_aabb=AABB(Vector3.ONE*(-PARTY_BALL_RADIUS-5.0),Vector3.ONE*(PARTY_BALL_RADIUS+5.0)*2.0)
 	var mirror:=ShaderMaterial.new()
 	mirror.shader=PARTY_BALL_SHADER
 	mirror.set_shader_parameter(&"landmark_deployed",0.0)
+	mirror.set_shader_parameter(&"folding_tiles",true)
+	mirror.set_shader_parameter(&"shell_radius",PARTY_BALL_RADIUS)
+	mirror.set_shader_parameter(&"unfold",0.0)
 	_party_ball.material_override=mirror
 	_party_ball.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_party_ball.extra_cull_margin=PARTY_BEAM_CULL_MARGIN
 	n.add_child(_party_ball)
-	_party_ball.position=Vector3(0.0,TRACK_Y-.52-2.25,0.0)
-	_party_ball.scale=Vector3.ONE*.28
+	_party_ball.position=Vector3(0.0,PARTY_GLOBE_PARKED_Y,0.0)
 	_party_ball.hide()
 	_party_ball_solid=_body(n,"PartyMirrorBallBody")
 	var sphere_collision:=CollisionShape3D.new()
@@ -426,7 +433,7 @@ func _build_party_beams() -> void:
 	_party_pedestal_base_solid.collision_layer=0
 	_party_pedestal_solid=_body(n,"PartyBallPedestalBody")
 	var pedestal_collision:=CollisionShape3D.new()
-	var pedestal_height:=12.0-PARTY_BALL_RADIUS+.52
+	var pedestal_height:=PARTY_GLOBE_RAISED_Y-PARTY_BALL_RADIUS-(TRACK_Y-.52)
 	var pedestal_mesh:=_party_pedestal.mesh.duplicate() as CylinderMesh
 	pedestal_mesh.height=pedestal_height
 	pedestal_collision.shape=pedestal_mesh.create_convex_shape()
@@ -452,9 +459,9 @@ func _update_party_ball(enabled:bool,delta:float) -> void:
 	if enabled:
 		_party_hatch_open=move_toward(_party_hatch_open,1.0,dt/.3)
 		if is_equal_approx(_party_hatch_open,1.0):
-			_party_ball_rise=move_toward(_party_ball_rise,1.0,dt/2.0)
+			_party_ball_rise=move_toward(_party_ball_rise,1.0,dt/PARTY_GLOBE_DEPLOY_SECONDS)
 	else:
-		_party_ball_rise=move_toward(_party_ball_rise,0.0,dt/2.0)
+		_party_ball_rise=move_toward(_party_ball_rise,0.0,dt/PARTY_GLOBE_RETURN_SECONDS)
 		if is_zero_approx(_party_ball_rise):
 			_party_hatch_open=move_toward(_party_hatch_open,0.0,dt/.3)
 	var opening:=smoothstep(0.0,1.0,_party_hatch_open)
@@ -465,31 +472,37 @@ func _update_party_ball(enabled:bool,delta:float) -> void:
 		_party_hatch_bodies[i].position=slide
 		# The physical well floor and side wall remain solid while open.
 		_party_hatch_bodies[i].collision_layer=1 if is_zero_approx(_party_hatch_open) else 0
-	var rise:=smoothstep(0.0,1.0,_party_ball_rise)
-	# The storage bay is only 5.7m deep. Scale the stylized prop while
-	# emerging so it cannot protrude through the bridge roof below.
-	var radius_scale:=lerpf(.28,1.0,smoothstep(0.0,.70,rise))
-	_party_ball.scale=Vector3.ONE*radius_scale
-	_party_ball.position.y=lerpf(TRACK_Y-.52-2.25,TRACK_Y+12.0,rise)
-	# Integrate rotation directly; a zero-time update must preserve the pose.
-	_party_ball.rotation.y=fposmod(_party_ball.rotation.y+clampf(delta,0.0,.1)*.17,TAU)
+	# Finish lifting the packed plates before they fan out. On shutdown
+	# exactly the same path is reversed before the hatch can close.
+	var lift:=smoothstep(0.0,.46,_party_ball_rise)
+	var unfolding:=clampf((_party_ball_rise-.46)/.54,0.0,1.0)
+	var spread:=smoothstep(0.0,1.0,unfolding)
+	_party_ball_unfold=unfolding
+	_party_ball.position.y=lerpf(PARTY_GLOBE_PARKED_Y,PARTY_GLOBE_STACK_UP_Y,lift)+(PARTY_GLOBE_RAISED_Y-PARTY_GLOBE_STACK_UP_Y)*spread
+	var nominal_half_height:=lerpf(PARTY_GLOBE_MESH.STACK_HALF_HEIGHT,PARTY_BALL_RADIUS,spread)
+	# These bounds describe the settled stack and globe, and the nominal
+	# supporting envelope in between. The entire unfolding occurs above deck.
+	_party_ball_low_y=_party_ball.position.y-nominal_half_height
+	_party_ball_high_y=_party_ball.position.y+nominal_half_height
+	var turn_gain:=smoothstep(.7,1.0,spread)
+	_party_ball.rotation.y=fposmod(_party_ball.rotation.y+dt*.17*turn_gain,TAU)
+	if is_zero_approx(_party_ball_rise):
+		_party_ball.rotation.y=0.0
 	var mirror:=_party_ball.material_override as ShaderMaterial
 	mirror.set_shader_parameter(&"palette_phase",_rainbow_phase)
-	# The visual landmark should not grow out of the hatch until the
-	# real globe has cleared its infield storage bay.
-	mirror.set_shader_parameter(&"landmark_deployed",smoothstep(.70,1.0,rise))
-	# Never draw the parked prop under the track or through the bridge.
-	_party_ball.visible=_party_ball_rise>0.0 and _party_ball.position.y+PARTY_BALL_RADIUS*radius_scale>TRACK_Y-.52
+	mirror.set_shader_parameter(&"unfold",unfolding)
+	mirror.set_shader_parameter(&"landmark_deployed",turn_gain)
+	_party_ball.visible=_party_hatch_open>=.999 and _party_ball_high_y>TRACK_Y-.52
 	_party_pedestal_base.visible=_party_hatch_open>0.0
 	_party_pedestal_base_solid.collision_layer=1 if _party_pedestal_base.visible else 0
 	var floor_y:=TRACK_Y-.52
-	var exposed_height:=maxf(0.0,_party_ball.position.y-PARTY_BALL_RADIUS*radius_scale-floor_y)
+	var exposed_height:=maxf(0.0,_party_ball_low_y-floor_y)
 	_party_pedestal.visible=exposed_height>.025
 	_party_pedestal.scale.y=maxf(.025,exposed_height)
 	_party_pedestal.position.y=floor_y+exposed_height*.5
 	# Only enable the two matching stationary shapes once fully raised.
 	# During retraction, leave no moving collision crossing the infield.
-	var deployed:=is_equal_approx(_party_ball_rise,1.0)
+	var deployed:=_party_ball_unfold>=1.0
 	_party_ball_solid.position=_party_ball.position
 	_party_ball_solid.collision_layer=1 if deployed else 0
 	_party_pedestal_solid.collision_layer=1 if deployed else 0
@@ -498,10 +511,10 @@ func _update_party_ball(enabled:bool,delta:float) -> void:
 		var angle:=_party_ball.rotation.y+TAU*float(i)/float(_party_reflections.size())
 		var radial:=Vector3(cos(angle),0,sin(angle))
 		var direction:Vector3=(radial*.83+Vector3.DOWN*(.40+.17*sin(angle*2.0))).normalized()
-		lamp.position=_party_ball.position+direction*(PARTY_BALL_RADIUS*radius_scale+.05)
+		lamp.position=_party_ball.position+direction*(nominal_half_height+.05)
 		lamp.basis=Basis(Quaternion(Vector3.FORWARD,direction))
 		lamp.light_color=_party_tint(_rainbow_phase+float(i)/6.0,.68)
-		lamp.light_energy=12.0*smoothstep(.50,1.0,_party_ball_rise)*smoothstep(0.0,1.0,_party_strength)
+		lamp.light_energy=12.0*smoothstep(.55,1.0,_party_ball_rise)*smoothstep(0.0,1.0,_party_strength)
 		lamp.visible=lamp.light_energy>.001
 
 func _party_tint(hue:float,saturation:float=1.0) -> Color:

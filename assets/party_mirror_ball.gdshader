@@ -1,16 +1,44 @@
 shader_type spatial;
-render_mode shadows_disabled;
+render_mode shadows_disabled, cull_disabled;
 uniform float palette_phase = 0.0;
 uniform float ball_view_far = 0.0;
-// The world-space object and collision remain the real 16m globe. A
+// The landmark LOD is separate from the physical globe. A
 // shader-only landmark widens its angle after it would become subpixel.
 uniform float landmark_deployed : hint_range(0.0, 1.0) = 1.0;
+uniform bool folding_tiles = false;
+uniform float unfold : hint_range(0.0,1.0) = 1.0;
+uniform float shell_radius = 8.0;
 varying float far_detail;
+varying vec3 closed_surface;
+varying float plate_light;
+vec3 turn_about(vec3 x,vec3 axis,float angle) {
+	float co=cos(angle);
+	return x*co+cross(axis,x)*sin(angle)+axis*dot(axis,x)*(1.0-co);
+}
 void vertex() {
 	vec3 center=MODEL_MATRIX[3].xyz;
-	vec3 world_vertex=(MODEL_MATRIX*vec4(VERTEX,1.0)).xyz;
+	vec3 local=VERTEX;
+	closed_surface=VERTEX;
+	plate_light=1.0;
+	if (folding_tiles) {
+		vec3 tile_center=CUSTOM0.xyz;
+		float sequence=CUSTOM0.w;
+		vec3 packed=CUSTOM1.xyz;
+		vec3 normal=normalize(tile_center);
+		vec3 up=vec3(0.0,1.0,0.0);
+		vec3 raw_axis=cross(normal,up);
+		vec3 axis=length(raw_axis)>.001?normalize(raw_axis):vec3(1.0,0.0,0.0);
+		// Most plates open first; the pentagonal top layer locks last.
+		float p=smoothstep(0.0,1.0,clamp((unfold-sequence*.23)/.77,0.0,1.0));
+		float folded_angle=acos(clamp(normal.y,-1.0,1.0))*(1.0-p);
+		vec3 fan=normal; fan.y=0.0;
+		local=mix(packed,tile_center,p)+turn_about(VERTEX-tile_center,axis,folded_angle)+fan*(sin(p*3.14159265)*4.0);
+		NORMAL=turn_about(normal,axis,folded_angle);
+		plate_light=.70+.30*p;
+	}
+	vec3 world_vertex=(MODEL_MATRIX*vec4(local,1.0)).xyz;
 	float distance_to_center=length(center-CAMERA_POSITION_WORLD);
-	float near_radius=length(MODEL_MATRIX[0].xyz)*8.0;
+	float near_radius=length(MODEL_MATRIX[0].xyz)*shell_radius;
 	float landmark_blend=smoothstep(650.0,1350.0,distance_to_center)*landmark_deployed;
 	float radius=max(near_radius,distance_to_center*0.0125);
 	float expansion=mix(1.0,radius/max(0.01,near_radius),landmark_blend);
@@ -33,13 +61,18 @@ float continent(vec2 p,vec2 center,vec2 radii,float tilt) {
 	return 1.0-smoothstep(0.90,1.08,length(q/radii)+coast);
 }
 void fragment() {
-	vec2 tiles=UV*vec2(48.0,24.0);
+	vec2 globe_uv=UV;
+	if (folding_tiles) {
+		vec3 q=normalize(closed_surface);
+		globe_uv=vec2(fract(.5+atan(q.z,q.x)/6.2831853),acos(clamp(q.y,-1.0,1.0))/3.14159265);
+	}
+	vec2 tiles=globe_uv*(folding_tiles?vec2(80.0,40.0):vec2(48.0,24.0));
 	vec2 edge=abs(fract(tiles)-0.5);
 	float tile=1.0-smoothstep(0.455,0.49,max(edge.x,edge.y));
 	float shade=fract(sin(dot(floor(tiles),vec2(12.9898,78.233)))*43758.5453);
 	float hue=palette_phase+floor(tiles.x)/48.0+floor(tiles.y)/72.0;
 	vec3 rainbow=0.55+0.45*cos(6.2831853*(hue+vec3(0.0,0.6666667,0.3333333)));
-	vec2 p=mix((floor(tiles)+0.5)/vec2(48.0,24.0),UV,far_detail);
+	vec2 p=folding_tiles?globe_uv:mix((floor(tiles)+0.5)/vec2(48.0,24.0),UV,far_detail);
 	float land=continent(p,vec2(.21,.31),vec2(.11,.16),-.48);
 	land=max(land,continent(p,vec2(.30,.64),vec2(.067,.19),.30));
 	land=max(land,continent(p,vec2(.51,.33),vec2(.07,.09),-.2));
@@ -60,5 +93,5 @@ void fragment() {
 	vec3 landmark_light=mix(vec3(.025,.23,.73),vec3(.14,.73,.14),land);
 	landmark_light=mix(landmark_light,vec3(.68,.84,1.0),ice);
 	float sphere_shade=mix(.48,1.45,smoothstep(0.0,0.82,max(0.0,dot(normalize(NORMAL),normalize(VIEW)))));
-	EMISSION=mix(mirror_light,landmark_light*sphere_shade,far_detail);
+	EMISSION=mix(mirror_light,landmark_light*sphere_shade,far_detail)*plate_light;
 }

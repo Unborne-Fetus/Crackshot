@@ -384,6 +384,9 @@ func _run() -> void:
 		if Catalogue.TRACKS[index][0]=="YMCA":
 			ymca_index=index
 			break
+	# Establish an ordinary-lighting baseline independent of the shuffled radio history.
+	for i in 20:
+		game.arena.set_radio_environment(false,false,.1)
 	var original_window: Color=game.arena.mats["window"].albedo_color
 	game.arena.set_rain_overcast(1.0)
 	check(ymca_index>=0 and radio.select_track(ymca_index),"rainbow recording can be selected")
@@ -492,18 +495,26 @@ func _run() -> void:
 	remote.queue_free()
 	var party_ball:MeshInstance3D=hub._party_ball
 	check(hub._party_hatch_open>0.0,"party opens the infield hatch before ball deployment")
-	for i in 25:
+	var packed_lift_seen:=false
+	var shell_opening_seen:=false
+	for i in 70:
 		hub.set_underside_rainbow(true,.1)
-		var radius:float=hub.PARTY_BALL_RADIUS*party_ball.scale.y
-		var bottom:float=party_ball.position.y-radius
-		check(bottom>=hub.TRACK_Y-.52-5.65-.002,"rising sphere never crosses the solid storage-well floor")
+		check(hub._party_ball_low_y>=hub.TRACK_Y-.52-5.65-.002,"the packed lift stays above the storage well floor")
 		if party_ball.visible:
-			check(hub._party_hatch_open>=.999 and party_ball.position.y+radius>hub.TRACK_Y-.52,"visible globe emerges only from the open track hatch")
-	check(absf(party_ball.position.y-(hub.TRACK_Y+12.0))<.01 and (party_ball.mesh as SphereMesh).radius==8.0,"large mirror ball rises above center infield with walking clearance")
-	check(party_ball.material_override is ShaderMaterial,"mirror ball retains tiled shader")
-	check(hub._party_ball_solid.collision_layer==1 and (hub._party_ball_solid.get_child(0).shape as SphereShape3D).radius==8.0,"deployed ball has matching solid sphere")
-	check(hub._party_pedestal.visible and hub._party_pedestal_solid.collision_layer==1,"deployed telescoping pedestal is solid")
-	check(is_equal_approx(hub._party_pedestal.position.y+hub._party_pedestal.scale.y*.5,party_ball.position.y-8.0),"pedestal joins ball bottom without a gap")
+			check(hub._party_hatch_open>=.999 and hub._party_ball_high_y>hub.TRACK_Y-.52,"panels emerge only through the open infield hatch")
+		if party_ball.visible and is_zero_approx(hub._party_ball_unfold):
+			packed_lift_seen=true
+		if hub._party_ball_unfold>0.0 and hub._party_ball_unfold<1.0:
+			shell_opening_seen=true
+			check(party_ball.position.y>=hub.PARTY_GLOBE_STACK_UP_Y-.002 and hub._party_ball_solid.collision_layer==0,"panels unfold only overhead and have no moving collision")
+	check(packed_lift_seen and shell_opening_seen,"the sequence visibly lifts a stack before unfolding")
+	check(absf(party_ball.position.y-(hub.TRACK_Y+53.0))<.01 and hub._party_ball_low_y>hub.TRACK_Y+24.9,"the giant globe closes with at least 25 meters of racetrack clearance")
+	check(party_ball.mesh.get_meta(&"pentagons",0)==12 and party_ball.mesh.get_meta(&"hexagons",0)==350,"the shell has exactly 362 panels")
+	check(float(party_ball.mesh.get_meta(&"packed_radius",100.0))<hub.PARTY_HATCH_RADIUS-.3,"all folded tiles fit within the existing hatch")
+	check(party_ball.material_override is ShaderMaterial and bool(party_ball.material_override.get_shader_parameter(&"folding_tiles")),"the real hub uses the animated plate material")
+	check(hub._party_ball_solid.collision_layer==1 and (hub._party_ball_solid.get_child(0).shape as SphereShape3D).radius==28.0,"the closed 56-meter globe has a matching solid sphere")
+	check(hub._party_pedestal.visible and hub._party_pedestal_solid.collision_layer==1 and hub._party_pedestal.scale.y>25.0,"the raised pedestal extends 25 meters from its well lip")
+	check(is_equal_approx(hub._party_pedestal.position.y+hub._party_pedestal.scale.y*.5,party_ball.position.y-28.0),"pedestal joins ball bottom without a gap")
 	check((party_ball.material_override as ShaderMaterial).shader.code.contains("float land=continent"),"Earth-inspired geographic tile pattern")
 	check(hub._party_hatch_open==1.0 and hub._party_hatch_panels.size()==2,"two hatch leaves fully open")
 	for i in 2:
@@ -594,12 +605,13 @@ func _run() -> void:
 	check(not game.player.motorcycle_party_charge.call(),"song pause removes bonus without changing the ordinary charge")
 	var previous_ball_y:float=party_ball.position.y
 	hub.set_underside_rainbow(false,.1)
-	check(party_ball.visible and party_ball.position.y<previous_ball_y,"ball lowers gradually")
-	for i in 25:
+	check(party_ball.visible and party_ball.position.y<previous_ball_y and hub._party_ball_unfold<1.0,"globe begins folding and lowering smoothly")
+	for i in 65:
 		hub.set_underside_rainbow(false,.1)
 		game.arena.set_radio_environment(false,false,.1)
-		var radius:float=hub.PARTY_BALL_RADIUS*party_ball.scale.y
-		check(party_ball.position.y-radius>=hub.TRACK_Y-.52-5.65-.002,"retracting sphere stays above well floor")
+		check(hub._party_ball_low_y>=hub.TRACK_Y-.52-5.65-.002,"retracting stack stays above the well floor")
+		if party_ball.position.y<hub.PARTY_GLOBE_STACK_UP_Y-.02:
+			check(is_zero_approx(hub._party_ball_unfold),"only the packed stack can descend into the hatch")
 		if hub._party_hatch_open<.999:
 			check(not party_ball.visible and is_zero_approx(hub._party_ball_rise),"hatch never closes over visible globe")
 	check(not hub._rainbow_active and hub._party_strength==0.0,"manual stop completes the fade")

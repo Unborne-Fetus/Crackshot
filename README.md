@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 455 (v0.455.0)
+
+- Deploy a 56-meter Earth globe from the Meridian infield during YMCA. The 362 rigid plates (12 pentagons and 350 hexagons) rise in a packed stack, unfold into a shell overhead, then return through the original hatch.
+- Extend the pedestal about 25 meters above track level, keeping the racing lanes clear underneath. The fireworks are unchanged.
+
 ## Field Test 454 (v0.454.0)
 
 - Add the YMCA arcade bike charge bonus and smoothly changing rainbow headlight, retaining the regular charge state and restoring the warm headlight on exit. Add radio integration regressions.

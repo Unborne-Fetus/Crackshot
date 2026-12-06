@@ -214,6 +214,36 @@ func _run() -> void:
 	var occluded:=await capture()
 	check(absf(sample(occluded,earth_control,Vector2(occluded.get_size())*.5))<.02,"near solid foreground geometry still occludes the far Earth landmark")
 	occluder.queue_free()
+	# Render the exact batched panel mesh and show that unfolding changes
+	# real geometry coverage, not just the material's brightness.
+	camera.far=260.0
+	camera.position=Vector3(24,55,115)
+	camera.look_at(Vector3.ZERO)
+	globe.rotation=Vector3.ZERO
+	globe.mesh=preload("res://scripts/meridian_folding_globe.gd").build(28.0)
+	earth.set_shader_parameter(&"folding_tiles",true)
+	earth.set_shader_parameter(&"shell_radius",28.0)
+	earth.set_shader_parameter(&"ball_view_far",camera.far)
+	earth.set_shader_parameter(&"landmark_deployed",0.0)
+	globe.hide()
+	var shell_bg:=await capture()
+	globe.show()
+	var coverages:Array[int]=[]
+	var green_shell:=0
+	for open in [0.0,.52,1.0]:
+		earth.set_shader_parameter(&"unfold",open)
+		var reveal:=await capture()
+		var coverage:=0
+		for y in range(0,reveal.get_height(),2):
+			for x in range(0,reveal.get_width(),2):
+				var col:=reveal.get_pixel(x,y)
+				coverage+=int(col.get_luminance()-shell_bg.get_pixel(x,y).get_luminance()>.045)
+				if open==1.0:
+					green_shell+=int(col.g>col.b*1.1 and col.g>col.r*1.1 and col.g>.12)
+		coverages.append(coverage)
+		check(reveal.save_png(OUT+"05c-unfold-%.2f.png"%open)==OK,"capture real folding tiles")
+	print("PARTY OPTICS folding Earth coverage: ",coverages,"; green pixels ",green_shell)
+	check(coverages[0]>25 and coverages[1]>coverages[0]*2 and coverages[2]>coverages[0]*6 and green_shell>80,"the real planet grows from the packed plates and maintains Earth color")
 	# Render the same decorative billboard shader used at every settlement.
 	globe.hide()
 	camera.far=2000.0
