@@ -51,6 +51,35 @@ func _check_table(room: Room, world: World, records: Array, expanded: bool) -> v
 		"both shoreline texture IDs match the actual terrain")
 	_expect(vertices.size()==samples*samples and relief.mesh.surface_get_array_index_len(0)==(samples-1)*(samples-1)*6,
 		"single indexed relief remains bounded for each platform")
+	var cross_section := room.get_node_or_null("BasinReliefCrossSection") as MeshInstance3D
+	_expect(cross_section!=null,"the raised terrain has a closed cross-section on every table edge")
+	if cross_section!=null:
+		var side_arrays := cross_section.mesh.surface_get_arrays(0)
+		var side_vertices: PackedVector3Array = side_arrays[Mesh.ARRAY_VERTEX]
+		var side_colors: PackedColorArray = side_arrays[Mesh.ARRAY_COLOR]
+		var perimeter := PackedVector3Array()
+		for k in range(samples-1):
+			perimeter.append(vertices[k])
+		for k in range(samples-1):
+			perimeter.append(vertices[k*samples+samples-1])
+		for k in range(samples-1):
+			perimeter.append(vertices[samples*samples-1-k])
+		for k in range(samples-1):
+			perimeter.append(vertices[(samples-1-k)*samples])
+		_expect(side_vertices.size()==perimeter.size()*6 and side_colors.size()==side_vertices.size(),"all four cross-section faces share one bounded mesh")
+		var exact := side_vertices.size()==perimeter.size()*6
+		if exact:
+			for k in perimeter.size():
+				var p := perimeter[k]
+				var q := perimeter[(k+1)%perimeter.size()]
+				var pb := Vector3(p.x,1.06,p.z)
+				var qb := Vector3(q.x,1.06,q.z)
+				var expected: Array[Vector3] = [p,pb,q,q,pb,qb]
+				for j in 6:
+					exact = exact and side_vertices[k*6+j].is_equal_approx(expected[j])
+					exact = exact and is_equal_approx(side_colors[k*6+j].a,1.0)
+		_expect(exact,"cross-section joins every survey vertex and the tabletop without gaps")
+		_expect(cross_section.find_children("*","CollisionShape3D",true,false).is_empty(),"display sides introduce no collision")
 	var wet := 0
 	for i in vertices.size():
 		var coord := surface_uv[i]

@@ -455,6 +455,7 @@ func _build_basin_table(steel: Material, shell: Material, brass: Material) -> vo
 	relief.mesh = surf.commit()
 	relief.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(relief)
+	_build_relief_cross_section(relief.mesh)
 	_build_basin_routes(bounds,elevations,low,span)
 	_build_basin_sites(bounds,elevations,low,span)
 	var hub: Vector2 = terrain_source.HUB_MAP
@@ -469,6 +470,58 @@ func _build_basin_table(steel: Material, shell: Material, brass: Material) -> vo
 ## Miniatures use the live POI coordinates and surveyed fortress footprint.
 ## Small settlements and anomalies are deliberately enlarged symbols; no
 ## second terrain scene, physics bodies, AI or per-building draw calls.
+# Close the raised miniature at the actual perimeter samples. The tabletop
+# is already solid; this is a small display-only cross-section, not terrain.
+func _build_relief_cross_section(top: Mesh) -> void:
+	var arrays := top.surface_get_arrays(0)
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var pigments: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	var n := _survey_samples
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var finish := StandardMaterial3D.new()
+	finish.vertex_color_use_as_albedo=true
+	finish.roughness=.87
+	surface.set_material(finish)
+	for edge in 4:
+		for step in range(n-1):
+			var a := 0
+			var b := 0
+			match edge:
+				0:
+					a=step
+					b=step+1
+				1:
+					a=step*n+n-1
+					b=(step+1)*n+n-1
+				2:
+					a=n*n-1-step
+					b=a-1
+				3:
+					a=(n-1-step)*n
+					b=a-n
+			var p := vertices[a]
+			var q := vertices[b]
+			var pb := Vector3(p.x,1.06,p.z)
+			var qb := Vector3(q.x,1.06,q.z)
+			var ca := pigments[a].lerp(Color("#60574e"),.62)
+			var cb := pigments[b].lerp(Color("#60574e"),.62)
+			ca.a=1.0
+			cb.a=1.0
+			# Side face, continuous from the sampled edge to the table top.
+			var bottom := Color("#45413e")
+			var points: Array[Vector3] = [p,pb,q,q,pb,qb]
+			var shades: Array[Color] = [ca,bottom,cb,cb,bottom,bottom]
+			for i in points.size():
+				surface.set_color(shades[i])
+				surface.add_vertex(points[i])
+	surface.generate_normals()
+	var edge_mesh := MeshInstance3D.new()
+	edge_mesh.name="BasinReliefCrossSection"
+	edge_mesh.mesh=surface.commit()
+	edge_mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(edge_mesh)
+
 func _build_basin_sites(bounds: Rect2,elevations: PackedFloat32Array,low: float,span: float) -> void:
 	var groups: Array = [[],[],[],[],[],[],[],[]]
 	var locations: Array[Vector2] = []

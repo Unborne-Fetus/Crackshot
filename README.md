@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 389 (v0.389.0)
+
+- Close the miniature terrain's raised perimeter with an opaque, shaded geological cross-section fitted to every sampled boundary vertex and the existing tabletop. Preserve the top atlas, surveyed route and marker positions, collision and both map extents. Validate the entire perimeter in the existing native frontier-replica test.
+
 ## Field Test 388 (v0.388.0)
 
 - Extend the native Windows museum walkthrough to verify retained furnishings and the existing compact terrain-model plaque, title clearance, limited caption visibility and paired exhibit captions. This adds release-gated coverage for the archived museum display and text-clutter reports without changing their current visual layout.
