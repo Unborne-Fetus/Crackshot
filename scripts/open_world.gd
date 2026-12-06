@@ -360,6 +360,11 @@ const CANOPY_CAP := 48
 const UNDERSTORY_CAP := 112
 const FIELD_COVER_REFERENCE := Vector2(333.38,4994.35)
 const FIELD_COVER_STEP := 3.35
+# Localized denser ground cover at the reported Basin foothill site.
+# Other tiles retain their original placement sequence and budget.
+const FOOTHILL_COVER_REFERENCE := Vector2(-856.9,3890.69)
+const FOOTHILL_COVER_STEP := 2.40
+const FOOTHILL_COVER_CAP := 840
 var _undergrowth_quality := 0
 
 var _undergrowth_mesh: Array[Mesh] = []
@@ -3397,7 +3402,7 @@ func _meridian_meadow(holder: Node3D, p: Vector2, extent: Vector2) -> void:
 		batch.extra_cull_margin = FOLIAGE_VIEW_BEND_MARGIN
 		_style_ground_foliage(batch)
 
-func _field_cover(holder: Node3D,key: Vector2i, origin: Vector2, extent: Vector2) -> void:
+func _field_cover(holder: Node3D,key: Vector2i, origin: Vector2, extent: Vector2, allow_foothill := true) -> void:
 	# Fill suitable gaps with short, non-solid plants. Keep the original
 	# habitat roster and roaming/collision seed untouched, and leave the
 	# planted Meridian meadow, dry summits and submerged soil as authored.
@@ -3405,8 +3410,11 @@ func _field_cover(holder: Node3D,key: Vector2i, origin: Vector2, extent: Vector2
 	scatter.seed = 84173+key.x*913373+key.y*28471
 	var positions: Array = [[],[],[],[],[],[]]
 	var tones: Array = [[],[],[],[],[],[]]
-	var nx := ceili(extent.x/FIELD_COVER_STEP)
-	var nz := ceili(extent.y/FIELD_COVER_STEP)
+	var dense := allow_foothill and key==_cell(FOOTHILL_COVER_REFERENCE)
+	var step := FOOTHILL_COVER_STEP if dense else FIELD_COVER_STEP
+	var cap := FOOTHILL_COVER_CAP if dense else FIELD_COVER_CAP
+	var nx := ceili(extent.x/step)
+	var nz := ceili(extent.y/step)
 	var candidates: Array[Vector2i] = []
 	for z in nz:
 		for x in nx:
@@ -3420,7 +3428,7 @@ func _field_cover(holder: Node3D,key: Vector2i, origin: Vector2, extent: Vector2
 		candidates[i] = cell
 	var kept := 0
 	for slot: Vector2i in candidates:
-		var offset := (Vector2(slot)+Vector2(scatter.randf_range(.10,.90),scatter.randf_range(.10,.90)))*FIELD_COVER_STEP
+		var offset := (Vector2(slot)+Vector2(scatter.randf_range(.10,.90),scatter.randf_range(.10,.90)))*step
 		if offset.x>=extent.x or offset.y>=extent.y:
 			continue
 		var cover_at := origin+offset
@@ -3453,7 +3461,7 @@ func _field_cover(holder: Node3D,key: Vector2i, origin: Vector2, extent: Vector2
 		positions[kind].append(pose)
 		tones[kind].append(BasinFlora.ground_tint(kind,scatter.randf()))
 		kept += 1
-		if kept>=FIELD_COVER_CAP:
+		if kept>=cap:
 			break
 	for biome in positions.size():
 		if positions[biome].is_empty():

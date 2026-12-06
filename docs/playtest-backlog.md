@@ -517,3 +517,8 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 
 - Extend active wall-mirror regressions to check near/far reflected eye alignment, distance-independent capture dimensions, applied MSAA, nonrecursive frustum, viewport reuse and Off/re-enable behavior. An explicit Off quality now disables capture even if an enabled caller is stale. Keep the existing resolution and update cadence; runtime validation pending.
 - Follow-up to `0e2957ffc9929ea35e83ae0d9ba4d0d9` (quality on approach). The prior implementation already keeps resolution independent of distance; add direct regression coverage rather than claim visual improvements. v257 Windows release passed. Web full build pending at review.
+
+### Field Test 259 — localized Basin foothill ground cover
+
+- Increase noncolliding ground cover in the single Basin tile containing the reported foothill site (-856.9, 3890.69 map coordinates). Use 2.4 m scatter spacing and a local 840-instance ceiling rather than the normal 3.35 m / 630 budget. Preserve all slope, road, water and planted-meadow exclusions; other tile seeds and limits remain unchanged. Regression compares actual dense and original counts on live terrain. Visual density and performance validation pending.
+- Partial response to `2438db340fc5a3113eff349423558b81`. Do not claim a world-wide tripling or close the color/coverage report until broader validation. Windows v258 published; v257 web build passed, deployment pending.

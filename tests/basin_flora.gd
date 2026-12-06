@@ -135,6 +135,23 @@ func _run() -> void:
 	var art_failed := FLORA.LARGE_NAMES.size()+FLORA.GROUND_NAMES.size()!=24
 	if not _meadow_placement(world):
 		art_failed=true
+	# Compare the actual reported tile against the original field-cover
+	# budget, using the same live height, trail and clearance queries.
+	var foothill_key: Vector2i = world._cell(world.FOOTHILL_COVER_REFERENCE)
+	world.watched=foothill_key
+	world._ensure_chunk(foothill_key)
+	var foothill: Node3D = world.chunks[foothill_key]
+	var boosted := int(foothill.get_meta(&"flora_supplement_count",0))
+	var baseline := Node3D.new()
+	world.add_child(baseline)
+	world._field_cover(baseline,foothill_key,world._origin(foothill_key),world._cell_extent(foothill_key),false)
+	var original := int(baseline.get_meta(&"flora_supplement_count",0))
+	baseline.free()
+	if boosted<=original or boosted>world.FOOTHILL_COVER_CAP or original>world.FIELD_COVER_CAP:
+		art_failed=true
+	print("BASIN FOOTHILL COVER: ",original," original, ",boosted," dense placements")
+	world._forget_chunk(foothill_key)
+	await process_frame
 	var cover_profiles := {}
 	for biome in 6:
 		var cover: Mesh = world._field_cover_meshes[biome]
