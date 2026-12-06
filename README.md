@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 327 (v0.327.0)
+
+- Preserve the new mounted reflection neck's dedicated render layer through recursive chassis layer assignment. Verify both neck connectors after reassignment; address the v323 Web rider-anchor failure without changing the geometry or camera.
+
 ## Field Test 326 (v0.326.0)
 
 - Show concise offline release summaries by default and add an explicit full-notes toggle. Merge duplicate version headings without dropping distinct changes. Preserve past notes, version filtering, keyboard navigation and offline operation.

@@ -742,7 +742,9 @@ func _mark_bike_visuals(branch: Node) -> void:
 	if branch is VisualInstance3D:
 		var is_glass := branch is MeshInstance3D and _mirrors.has(branch as MeshInstance3D)
 		var layer := MOTION_LAYER if is_glass else BIKE_BODY_LAYER
-		if is_instance_valid(_reflection_helmet) and _reflection_helmet.is_ancestor_of(branch):
+		# The fitted neck is a sibling of the helmet, in assembly space.
+		# Preserve its reflection-only layer through the recursive assignment.
+		if branch==_reflection_neck or (is_instance_valid(_reflection_helmet) and _reflection_helmet.is_ancestor_of(branch)):
 			layer=PLAYER.LOWER_SUIT.REFLECTION_HEAD_LAYER
 		(branch as VisualInstance3D).layers=1<<(layer-1)
 	for child: Node in branch.get_children():

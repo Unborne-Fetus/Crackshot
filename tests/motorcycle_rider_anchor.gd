@@ -64,6 +64,9 @@ func _run() -> void:
 	bike.set_mounted(true,false)
 	check(is_instance_valid(bike._reflection_helmet) and bike._reflection_helmet.visible,"mounted reflection helmet is present")
 	check(not player.camera.get_cull_mask_value(Rider.LOWER_SUIT.REFLECTION_HEAD_LAYER),"primary eye excludes helmet layer")
+	bike._mark_bike_visuals(bike._assembly)
+	check(bike._reflection_neck.layers==1<<(Rider.LOWER_SUIT.REFLECTION_HEAD_LAYER-1),"recursive visual layer setup preserves the reflection-only neck")
+	check(bike._rider_neck.layers==1<<(Bike.BIKE_BODY_LAYER-1),"primary fabric remains on the rider layer")
 	player.velocity = -player.global_basis.z * MARK_SPEED
 	Input.action_press(&"move_forward")
 	var fractional_frames := 0
