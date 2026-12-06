@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 283 (v0.283.0)
+
+- Repair the multiple-specimen regression fixture after Windows v282 rejected its central floor placement. Probe three clear side-aisle approaches using the existing production collision query, require successful placement at the checked point, retain overlap, budget, pause and restoration assertions, and exit explicitly on fixture failure rather than timing out. The gameplay placement rules and Windows release gate remain unchanged.
+
 ## Field Test 282 (v0.282.0)
 
 - Add the multiple-specimen staging and connected Meridian floor-guide headless regressions to the Windows packaging gate. Both were previously gated by the longer Web suite. Require their existing explicit PASS markers, bounded runtime and script-error rejection before publishing. No gameplay changes or skipped tests.

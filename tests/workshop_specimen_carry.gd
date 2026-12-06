@@ -75,13 +75,25 @@ func _run() -> void:
 	_press_v(game)
 	assert(room._carry.specimen==second and room._carry.staged.has(id) and room._carry.reserved_count()==2)
 	assert(not room._carry._clear_stage(room,detail.position,second),"staged models cannot overlap")
-	# Stage on a distinct clear floor area in the central room.
-	game.player.relocate_player(room.to_global(Vector3(-3.0,.12,3.0)))
-	game.player.camera.look_at(room.to_global(Vector3(-3.0,.6,1.5)))
-	var floor_at: Variant = room._carry._floor_drop(room,game.player.global_position,game.player.camera.global_transform)
-	assert(floor_at!=null,"central aisle provides a second clear floor staging point")
+	# Probe actual floor clearance on the open side aisles, away from
+	# the central relief table and the already occupied staging table.
+	# The first fixture was too close to the relief's collision volume.
+	var floor_at: Variant = null
+	for location: Vector3 in [Vector3(-4.4,.12,4.5),Vector3(-4.4,.12,-4.5),Vector3(4.4,.12,-4.5)]:
+		game.player.relocate_player(room.to_global(location))
+		game.player.camera.look_at(room.to_global(location+Vector3(0,.48,-signf(location.z)*1.5)))
+		game.player.force_update_transform()
+		game.player.camera.force_update_transform()
+		floor_at=room._carry._floor_drop(room,game.player.global_position,game.player.camera.global_transform)
+		if floor_at!=null:
+			break
+	if floor_at==null:
+		printerr("CRACKSHOT WORKSHOP SPECIMEN CARRY FAIL: no clear side aisle staging position for ",room._factory.catalog[second].title)
+		quit(1)
+		return
 	_press_v(game)
 	assert(room._carry.staged.has(id) and room._carry.staged.has(second) and room._carry.specimen<0)
+	assert(Vector3(room._carry.staged[second]).is_equal_approx(floor_at),"input stages at the physically checked point")
 	assert(room._specimen_colliders[second].collision_layer==0)
 	game.player.relocate_player(approach)
 	game._tick_surface_workshop()

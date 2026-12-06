@@ -600,3 +600,7 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 ### Field Test 282 — Windows staging and floor-guide release gates
 
 - Add the multiple-specimen staging and connected Meridian floor-guide headless regressions to the Windows packaging gate. Both were previously gated by the longer Web suite. Require their existing explicit PASS markers, bounded runtime and script-error rejection before publishing. No gameplay changes or skipped tests. v281 Windows published after existing validation, but those logs did not independently exercise the staging regression. Keep staging and floor-guide reports pending until the new gates succeed.
+
+### Field Test 283 — staging clearance fixture
+
+- Repair the multiple-specimen regression fixture after Windows v282 rejected its central floor placement. Probe three clear side-aisle approaches using the existing production collision query, require successful placement at the checked point, retain overlap, budget, pause and restoration assertions, and exit explicitly on fixture failure rather than timing out. The gameplay placement rules and Windows release gate remain unchanged. Windows v282 job 145907884353 confirmed the rejected floor point. Hypothesis: relief-table proximity. New fixture and complete regression results pending.
