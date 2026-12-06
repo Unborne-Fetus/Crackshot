@@ -109,6 +109,20 @@ func _run() -> void:
 	_check(cast(Vector3(2,11.35,28),Vector3(2,8.5,28)).is_empty(),"open air separates the two lower keels outside their bridge")
 	_check(cast(Vector3(0,130,54),Vector3(0,25.10,54)).is_empty(),"no old hangar or canopy above the open race track")
 	_check(cast(Vector3(0,70,0),Vector3(0,25.12,0)).is_empty(),"open sky over the track infield")
+	# The marked report stood on the lower bridge roof and looked up
+	# at the visible bowl. Check the underside from that actual local
+	# position, including both ray directions, and the outer slope.
+	var track:=n.get_node("OpenSkyCircularTrack")
+	for part: String in ["StructuralRaceBowl","StructuralRaceBowlUnderside","InfieldDatumRiser"]:
+		var body:=track.get_node_or_null(part+"Body") as StaticBody3D
+		_check(body!=null and body.get_child_count()==1 and body.get_child(0).shape is ConcavePolygonShape3D,"matching structural collision: "+part)
+	var marked:=Vector3(12.03,17.0,-.38)
+	var ceiling:=Vector3(marked.x,20.0,marked.z)
+	var underside_body:=track.get_node("StructuralRaceBowlUndersideBody")
+	_check(cast(marked,ceiling).get("collider")==underside_body,"marked bridge-roof location cannot cross the bowl underside")
+	_check(cast(ceiling,marked).get("collider")==underside_body,"bowl underside also blocks from above")
+	_check(cast(Vector3(67,22,0),Vector3(49,22,0)).get("collider")==track.get_node("StructuralRaceBowlBody"),"visible outer bowl side has collision")
+
 	for i in 128:
 		var a := TAU*float(i)/128.
 		_check(_floor(Vector3(cos(a)*55,25,sin(a)*55)),"continuous track segment "+str(i))
