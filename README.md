@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 309 (v0.309.0)
+
+- Harden release metadata validation and add eleven valid/invalid fixture cases to both build preflights.
+
 ## Field Test 308 (v0.308.0)
 
 - Close Skyway guardrail undersides and exposed pit-inlet ends using the existing rail endpoints; leave the lane and pit opening unchanged.

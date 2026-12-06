@@ -26,7 +26,9 @@ jobs:
         with:
           python-version: "3.12"
       - name: Check version and packaged release notes
-        run: python3 tools/check_release_notes.py
+        run: |
+          python3 -m unittest discover -s tools -p test_check_release_notes.py
+          python3 tools/check_release_notes.py
       - uses: chickensoft-games/setup-godot@v2
         with:
           version: 4.7.2
