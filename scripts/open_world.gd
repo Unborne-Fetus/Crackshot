@@ -4569,6 +4569,8 @@ func _flush_landscape(holder: Node3D,land: RefCounted,label: String,bore: bool=f
 	if label=="MeridianPromenade":
 		var surface := SurfaceTool.new()
 		surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var edges := SurfaceTool.new()
+		edges.begin(Mesh.PRIMITIVE_TRIANGLES)
 		# Draw the straight approach's exact top with metre-space UVs, as on
 		# ordinary roads. The retired side turnouts contribute no geometry.
 		for i in land.groups[0].size():
@@ -4580,7 +4582,12 @@ func _flush_landscape(holder: Node3D,land: RefCounted,label: String,bore: bool=f
 				surface.set_uv(Vector2(vertex.x,vertex.z))
 				surface.set_color(Color(1,0,0))
 				surface.add_vertex(vertex)
+			var low := slab*points[0]+Vector3.UP*.006
+			var high := slab*points[2]+Vector3.UP*.006
+			Road.append_apron_edges(edges,low,high)
 		holder.add_child(Road.mesh_instance(surface,"MeridianPromenadeRoad"))
+		if not land.groups[0].is_empty():
+			holder.add_child(Road.mesh_instance(edges,"MeridianPromenadeEdges"))
 	else:
 		for i in _land_meshes.size():
 			_batch(holder,label+str(i),_liner_mesh if bore and i==0 else _land_meshes[i],land.groups[i],land.tints[i])

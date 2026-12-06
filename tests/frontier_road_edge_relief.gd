@@ -60,7 +60,24 @@ func _run() -> void:
 	var merge_set: Array[Dictionary] = [linear,fork]
 	var masks: bool = fake._road_edge_has_clear_shoulder(linear,clear_set) and not fake._road_edge_has_clear_shoulder(linear,merge_set)
 	fake.free()
-	var ok := clean and masks and relief.get_surface_count()==1 and verts.size()>original.size()
+	var apron := SurfaceTool.new()
+	apron.begin(Mesh.PRIMITIVE_TRIANGLES)
+	Road.append_apron_edges(apron,Vector3(-5.4,.016,65.0),Vector3(5.4,.016,187.0))
+	var apron_node := Road.mesh_instance(apron,"TestApronEdges")
+	var apron_verts: PackedVector3Array = apron_node.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var apron_uv: PackedVector2Array = apron_node.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV]
+	var apron_ok := apron_verts.size()==72 and apron_node.material_override==Road.material()
+	var max_height := -INF
+	for i in apron_verts.size():
+		var v := apron_verts[i]
+		apron_ok = apron_ok and absf(v.x)<=5.401 and absf(v.x)>=5.179 and v.z>=64.999 and v.z<=187.001
+		apron_ok = apron_ok and apron_uv[i].is_equal_approx(Vector2(v.x,v.z))
+		if absf(v.z-65.0)<.001 or absf(v.z-187.0)<.001:
+			apron_ok = apron_ok and absf(v.y-.016)<.004
+		max_height = maxf(max_height,v.y)
+	apron_ok = apron_ok and absf(max_height-.081)<.001
+	apron_node.free()
+	var ok := clean and masks and apron_ok and relief.get_surface_count()==1 and verts.size()>original.size()
 	var no_ridge: PackedVector3Array = protected.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 	ok = ok and no_ridge==original and upward==8 and outside==8 and left_side==4 and right_side==4
 	# Four clipped edge pieces at four triangles each: 48 more vertices

@@ -237,19 +237,41 @@ static func _road_plane_y(at: Vector2,ba: Vector2,ca: Vector2,cross: float,heigh
 	return heights.x+(heights.y-heights.x)*at.cross(ca)/cross+(heights.z-heights.x)*ba.cross(at)/cross
 
 static func _edge_lip(surface: SurfaceTool,line: Array,p: Vector2,q: Vector2,pin: Vector2,qin: Vector2,
-		hp: float,hq: float,origin: Vector2) -> int:
+		hp: float,hq: float,origin: Vector2,start_gain: float=1.0,end_gain: float=1.0) -> int:
 	# The cap stays inside the original road footprint. Keeping the inset
 	# at its edge station's elevation joins cleanly across terrain tiles:
 	# both sides compute the same endpoint, even on a different triangle.
 	var join := PackedVector2Array([p,q,pin,qin])
-	var height := PackedFloat32Array([hp+EDGE_LIP_HEIGHT,hq+EDGE_LIP_HEIGHT,
-		hp+EDGE_LIP_INNER_LIFT,hq+EDGE_LIP_INNER_LIFT,hp-.012,hq-.012])
+	var height := PackedFloat32Array([hp+EDGE_LIP_HEIGHT*start_gain,hq+EDGE_LIP_HEIGHT*end_gain,
+		hp+EDGE_LIP_INNER_LIFT*start_gain,hq+EDGE_LIP_INNER_LIFT*end_gain,hp-.012*start_gain,hq-.012*end_gain])
 	var inward_is_right := (q-p).cross(pin-p)<0.0
 	var winding := [0,1,2,2,1,3,4,5,0,0,5,1] if inward_is_right else [0,2,1,2,3,1,4,0,5,0,1,5]
 	for i: int in winding:
 		var point := join[i if i<4 else i-4]
 		_vertex(surface,point,height[i],origin,uv_at(line,point),false)
 	return winding.size()
+
+# The central promenade is a level slab rather than terrain-clipped asphalt.
+# Use the identical shoulder profile, with shallow fades at the ramp and
+# network joins. No additional physical edge or roadway height is introduced.
+static func append_apron_edges(surface: SurfaceTool,low: Vector3,high: Vector3) -> void:
+	var length := high.z-low.z
+	if length<=.01:
+		return
+	var taper := minf(.75,length*.25)
+	var stations := PackedFloat32Array([0.0,taper,length-taper,length])
+	var gains := PackedFloat32Array([.05,1.0,1.0,.05])
+	var center_x := (low.x+high.x)*.5
+	var a := Vector2(center_x,-low.z)
+	var b := Vector2(center_x,-high.z)
+	var line := [a,b,Vector2.RIGHT,Vector2.RIGHT,low.z]
+	for side: float in [-1.0,1.0]:
+		var x := low.x if side<0.0 else high.x
+		var inset := Vector2(side*EDGE_LIP_WIDTH,0)
+		for i in range(3):
+			var p := Vector2(x,-low.z-stations[i])
+			var q := Vector2(x,-low.z-stations[i+1])
+			_edge_lip(surface,line,p,q,p-inset,q-inset,low.y,high.y,Vector2.ZERO,gains[i],gains[i+1])
 
 static func flat_segment(surface: SurfaceTool,line: Array,origin: Vector2,ha: float,hb: float) -> void:
 	var ground := footprint(line)

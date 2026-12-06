@@ -38,6 +38,15 @@ func _run() -> void:
 		var pavement := fixture.get_node("MeridianPromenadeRoad") as MeshInstance3D
 		var solids := fixture.get_node("MeridianPromenadeCollision") as StaticBody3D
 		var bounds := pavement.mesh.get_aabb()
+		var edges := fixture.get_node("MeridianPromenadeEdges") as MeshInstance3D
+		var edge_bounds := edges.mesh.get_aabb()
+		_expect(edges.material_override==pavement.material_override
+			and absf(edge_bounds.position.x-bounds.position.x)<.002
+			and absf(edge_bounds.end.x-bounds.end.x)<.002
+			and absf(edge_bounds.position.z-bounds.position.z)<.002
+			and absf(edge_bounds.end.z-bounds.end.z)<.002
+			and absf(edge_bounds.end.y-(bounds.end.y+.065))<.002,
+			"both platform approaches add matching modeled edge relief without extending the pavement footprint")
 		var carrier: Node3D = world.base
 		var hub: Node3D = carrier.get_node("MeridianTwinKeels")
 		var ramp_foot: Vector3 = hub.call(&"dry_ramp_foot")
