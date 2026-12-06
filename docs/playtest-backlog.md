@@ -664,3 +664,7 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 ### Field Test 308 — Skyway rail shell closure
 
 - Revisited archived `08c78163a09ea4ef702af296dd24414c`: screenshot shows dark guardrail region; the earlier pit corner return already has regression coverage. Found remaining open underside on 247 rail spans and two open end faces. Close these with shared existing endpoints and matching rail collision triangles, without spanning the pit inlet or changing the drive surface. Add actual mesh face-count, normal, cap and existing clear-entry tests. Exact screenshot reproduction and visual/runtime verification pending.
+
+### Field Test 310 — mounted pavilion titles
+
+- Follow-up to `0f121b1a16c797196a686e0456cc7278`: mount seven previously floating pavilion labels on seven matching shallow fascia panels. Fit typography inside the physical panel, retain the existing accent/palette and preserve clear walking height. Test actual panel and label geometry for every settlement. The older Pressure Hall texture discontinuity (`4dab61f9d0c7023559d0f883a76a8564`) has a source-side shared floor material fix already; visual confirmation still needed. No report closed without runtime evidence.

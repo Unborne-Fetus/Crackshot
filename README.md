@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 310 (v0.310.0)
+
+- Mount and fit the pavilion title on a physical fascia at each of seven independent settlements; preserve the clear walking aperture.
+
 ## Field Test 309 (v0.309.0)
 
 - Harden release metadata validation and add eleven valid/invalid fixture cases to both build preflights.

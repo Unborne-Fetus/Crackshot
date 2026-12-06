@@ -45,6 +45,14 @@ func _run() -> void:
 					assert(part.mesh==previous_post.mesh and material==previous_post.material_override,"posts share immutable geometry and finish across sites")
 				previous_post=part
 		assert(profiles=={&"deck":1,&"footing":4,&"ramp":4,&"post":4,&"roof":1,&"wall":1,&"plaque":1},"all sixteen architectural pieces use the intended profiles")
+		var fascia := authored.get_node("PavilionFascia") as MeshInstance3D
+		var header := authored.get_node("PavilionName") as Label3D
+		var header_area: Vector2 = header.get_meta(&"sign_safe_area")
+		var header_size := SignFit.dimensions(header)
+		assert(fascia.get_child_count()==0 and fascia.mesh.size.is_equal_approx(Vector3(5.66,.66,.16)),"fascia is decorative and maintains the walkway")
+		assert(header.text==row.name and header_size.x<=header_area.x+.001 and header_size.y<=header_area.y+.001,"pavilion name fits")
+		assert(header.position.z>fascia.position.z+fascia.mesh.size.z*.5 and is_equal_approx(header.position.y,fascia.position.y),"pavilion header is centered and clear of its backing")
+		assert(fascia.position.y-fascia.mesh.size.y*.5>2.2,"fascia retains head clearance")
 		var message := authored.get_node("PavilionMessage") as Label3D
 		var arrival := authored.get_node("ArrivalName") as Label3D
 		assert(message.text==row.dialogue and arrival.text==row.name,"original sign copy preserved")
