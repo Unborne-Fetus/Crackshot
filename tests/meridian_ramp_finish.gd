@@ -50,9 +50,33 @@ func _verify() -> void:
 	var soffit:=hub.get_node_or_null("StarboardArrival/ArrivalRampSoffit") as MeshInstance3D
 	_check(soffit!=null and hub.get_node_or_null("StarboardArrival/ArrivalRampSoffitBody")==null,"arrival underside is a visible shell with no extra collider")
 	if soffit!=null:
-		var underside_normals:PackedVector3Array=soffit.mesh.surface_get_arrays(0)[Mesh.ARRAY_NORMAL]
-		for normal:Vector3 in underside_normals:
-			_check(normal.y<-.70,"the underside faces down to the Basin")
+		var regular: Array = soffit.mesh.surface_get_arrays(0)
+		var shell_faces: PackedVector3Array = regular[Mesh.ARRAY_VERTEX]
+		_check(soffit.mesh.get_surface_count()==1 and shell_faces.size()==30,
+			"underside, two outward sides and two flush caps share one original shell")
+		var down := 0
+		var left := 0
+		var right := 0
+		var ramp_axis := threshold-foot
+		var midpoint := (foot+threshold)*.5
+		for j in range(0,shell_faces.size(),3):
+			var a := shell_faces[j]
+			var b := shell_faces[j+1]
+			var c := shell_faces[j+2]
+			var normal := (c-a).cross(b-a).normalized()
+			var center := (a+b+c)/3.0
+			down += int(normal.y<-.70)
+			left += int(normal.x<-.99 and center.x < -5.49)
+			right += int(normal.x>.99 and center.x > 5.49)
+		_check(down==2 and left==2 and right==2,
+			"original underside faces down; both steel fascia faces are outward under culling")
+		for p: Vector3 in shell_faces:
+			var at := p+midpoint
+			var t := (at.z-foot.z)/ramp_axis.z
+			var grade := foot.y+ramp_axis.y*t
+			_check(t>=-.001 and t<=1.001 and absf(absf(p.x)-5.5)<.002 and
+				(at.y-grade)<.002 and (at.y-grade)>-.302,
+				"shell is fixed to the real slope and never projects into the roadway")
 	_check(ramp_mesh!=null and ramp_mesh.material_override==Look.kit("ramp"),"real visible ramp surface owns the candidate shader")
 	_check(Look.kit("ramp").get_shader_parameter(&"ramp_plating")==true,"ramp uses modeled traction finish")
 	var ramp_color: Color = Look.kit("ramp").get_shader_parameter(&"finish_color")
@@ -85,6 +109,14 @@ func _verify() -> void:
 			camera.global_position=hub.to_global(start+Vector3(0,float(sample[1]),0))
 			camera.look_at(hub.to_global(foot+Vector3(0,.32,7.0)))
 			await _pair(ramp_mesh,sample[2])
+		for side: float in [-1.0,1.0]:
+			var side_at: Vector3 = foot.lerp(threshold,.28)+Vector3(side*5.50,-.16,0.0)
+			camera.global_position=hub.to_global(side_at+Vector3(side*8.2,-1.8,4.2))
+			camera.look_at(hub.to_global(side_at))
+			var fascia := await _capture()
+			_check(fascia!=null and fascia.get_size()==FRAME_SIZE and
+				fascia.save_png(OUT+("ramp-side-left.png" if side<0.0 else "ramp-side-right.png"))==OK,
+				"capture each real exterior fascia without altering ramp shading")
 		camera.free()
 	arena.free()
 	if failures==0:

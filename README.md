@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 381 (v0.381.0)
+
+- Close the exposed sides of the Meridian ramp with steel panels. The road surface, guardrails and driving collision stay where they were.
+- Repair three Web regression fixtures to test the current hub and gameplay rather than the removed room and wall. Keep the destruction, display and enemy-form checks in place.
+- Measure Windows presentation checks by phase without dropping any screenshot or release check.
+
 ## Field Test 380 (v0.380.0)
 
 - Keep both starboard racetrack support beams outside the panoramic museum's inboard glazing and seat them into the exterior deck. Retain all four supports and their track attachments; add mesh-vertex clearance checks in the native museum walkthrough. This addresses a confirmed geometric overlap, pending visual reproduction of the reported clipping.

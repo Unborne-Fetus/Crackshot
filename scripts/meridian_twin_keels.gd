@@ -235,14 +235,30 @@ func _arrival() -> void:
 	_finish(n,"SlopingArrivalLane",road,"road",true)
 	(n.get_node("SlopingArrivalLane") as MeshInstance3D).position=midpoint
 	(n.get_node("SlopingArrivalLaneBody") as StaticBody3D).position=midpoint
-	# A steel soffit closes the one-sided road mesh from below. The original
-	# drivable collision and top finish stay exactly where they were.
+	# Close the steel section without altering the traction surface or its
+	# solid. The side faces terminate on the exact paved foot and threshold;
+	# their lower edges weld to the matching roadway soffit.
 	var soffit:=_surface()
 	var lower:=low-Vector3.UP*.30
 	var upper:=high-Vector3.UP*.30
-	_quad(soffit,lower+Vector3.LEFT*5.5,lower+Vector3.RIGHT*5.5,upper+Vector3.RIGHT*5.5,upper+Vector3.LEFT*5.5)
+	var low_left:=low+Vector3.LEFT*5.5
+	var low_right:=low+Vector3.RIGHT*5.5
+	var high_left:=high+Vector3.LEFT*5.5
+	var high_right:=high+Vector3.RIGHT*5.5
+	var lower_left:=lower+Vector3.LEFT*5.5
+	var lower_right:=lower+Vector3.RIGHT*5.5
+	var upper_left:=upper+Vector3.LEFT*5.5
+	var upper_right:=upper+Vector3.RIGHT*5.5
+	_quad(soffit,lower_left,lower_right,upper_right,upper_left)
+	_quad(soffit,low_left,lower_left,upper_left,high_left)
+	_quad(soffit,low_right,high_right,upper_right,lower_right)
+	# Fold the steel down at the two flush joins, never above their deck.
+	_quad(soffit,low_left,low_right,lower_right,lower_left)
+	_quad(soffit,high_right,high_left,upper_left,upper_right)
 	_finish(n,"ArrivalRampSoffit",soffit,"rim")
-	(n.get_node("ArrivalRampSoffit") as MeshInstance3D).position=midpoint
+	var shell := n.get_node("ArrivalRampSoffit") as MeshInstance3D
+	shell.position=midpoint
+	shell.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for i in range(1,14):
 		var t:=float(i)/14.
 		var a:=foot.lerp(ARRIVAL_THRESHOLD,t)+Vector3.UP*.023

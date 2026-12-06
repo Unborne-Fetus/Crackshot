@@ -172,8 +172,10 @@ func _run() -> void:
 	await _check_queue_status(game)
 	await _check_changelog(game)
 	_check_changelog_fit(game)
-	for zone: int in [game.ARENA.RangeId.TUTORIAL,game.ARENA.RangeId.PLATES,game.ARENA.RangeId.ROBOTS,game.ARENA.RangeId.STEALTH]:
+	for zone: int in [game.ARENA.RangeId.TUTORIAL,game.ARENA.RangeId.PLATES,game.ARENA.RangeId.ROBOTS]:
 		_check(game.meridian_zone_title(zone)=="MERIDIAN / "+game.RANGE_NAMES[zone],"training room retains its own identity under the Meridian hub")
+	_check(not game.meridian_zone_title(game.ARENA.RangeId.STEALTH).begins_with("MERIDIAN / ")
+		and game.arena.zone_enemies(game.ARENA.RangeId.STEALTH).is_empty(),"retired stealth zone does not present a live Meridian training room")
 	_check(game.meridian_zone_title(game.ARENA.RangeId.WORLD)=="ASHFALL BASIN" and game.meridian_zone_title(-1)=="MERIDIAN","zone naming preserves the Basin and handles an uninitialized zone")
 	var ordinary: Vector2 = game.hud.size
 	await _resize(Vector2i(1512, 648))

@@ -96,14 +96,12 @@ func _run() -> void:
 	stealth.set_meta(&"awareness_squad",&"meridian_stealth")
 	stealth.max_health = 45.0
 	root.add_child(stealth)
-	_expect(stealth.body_mat.albedo_color == tutorial.body_mat.albedo_color
-		and stealth._head.has_node("SculptedYellowFace")
-		and stealth.carried_carbine.has_node("CarbineReceiver/GridlineAutomaticDisplay"),
-		"Stealth Grounds matches the tutorial training fit without changing its separate squad")
+	_expect(not stealth.carried_carbine.has_node("CarbineReceiver/GridlineAutomaticDisplay"),
+		"the retired stealth squad tag no longer selects a separate training loadout")
 	_expect(stealth.visor.albedo_color == Color("#79e5bd")
 		and stealth._head_collision.transform.is_equal_approx(dummy._head_collision.transform)
 		and stealth.attack_damage == dummy.attack_damage,
-		"the matching shell leaves the scout lamp, hitbox and combat data intact")
+		"a legacy tag does not change the base lamp, hitbox or combat data")
 	var skyway := Enemy.new()
 	skyway.set_meta(&"awareness_squad",&"skyway_training")
 	skyway.position = Vector3(8,0,0)

@@ -1,5 +1,6 @@
 extends SceneTree
 
+const PROP = preload("res://scripts/arena_prop.gd")
 var failures := 0
 
 func _initialize() -> void:
@@ -21,7 +22,17 @@ func _run() -> void:
 	await physics_frame
 	game.player.global_position = game.arena.hall_room.to_global(Vector3(0,0.08,8))
 	game._sync_zone()
-	var wall = game.arena.barriers[0]
+	# The current Target Practice layout deliberately has no wall. Install
+	# one normal tracked breakaway in the open space to exercise real weapon
+	# rays, HUD signaling, material/collision behavior and room resets.
+	var wall = PROP.new()
+	game.arena.hall_room.add_child(wall)
+	wall.position = Vector3(0,.90,4.5)
+	wall.setup(Vector3(2.7,1.8,.20),game.arena.mats["slate"],Color("#ffa24c"),true,46.0)
+	wall.breach_changed.connect(func(): game.arena.wall_opened.emit())
+	game.arena.barriers.append(wall)
+	await physics_frame
+	await physics_frame
 	var arsenal = game.arsenal
 	var point: Vector3 = wall.to_global(wall.cells[17].at)
 	var outer: Vector3 = wall.to_global(wall.cells[34].at)
@@ -52,7 +63,7 @@ func _run() -> void:
 	var loft := first.global_position.y
 	for frame in 95:
 		await physics_frame
-	_expect(first.global_position.y < loft - 0.30 and first.global_position.y >= 0.0, "fragment drops and remains near the floor")
+	_expect(first.global_position.y < loft - 0.30 and first.global_position.y >= game.arena.hall_room.global_position.y-.04, "fragment drops and remains near the floor")
 	game._respawn_targets()
 	_expect(wall.broken_cell_count == 1 and wall.debris.get_child_count() == 1, "target-only respawn preserves holes and fragments")
 	game._reset()

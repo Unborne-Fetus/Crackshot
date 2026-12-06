@@ -2,6 +2,11 @@ extends SceneTree
 const Game := preload("res://main.tscn")
 const OUT := "res://build/model-render/"
 var failures:=0
+var _profile_enabled:=OS.get_environment("CRACKSHOT_PROFILE_PRESENTATION")=="1"
+
+func _profile(label:String,began:int)->void:
+	if _profile_enabled:
+		print("CRACKSHOT PRESENTATION TIME ",label," ",Time.get_ticks_usec()-began," us")
 
 func _initialize()->void:
 	call_deferred("_run")
@@ -18,12 +23,16 @@ func _frames(count:int)->void:
 func _shot(label:String)->void:
 	if DisplayServer.get_name()=="headless":
 		return
+	var before_draw:=Time.get_ticks_usec()
 	for i in 2:
 		await RenderingServer.frame_post_draw
+	_profile(label+" / wait for rendered frames",before_draw)
+	var before_image:=Time.get_ticks_usec()
 	var image:=root.get_texture().get_image()
 	_verify(image!=null and not image.is_empty(),"framebuffer exists")
 	if image!=null and not image.is_empty():
 		_verify(image.save_png(OUT+label+".png")==OK,"capture "+label)
+	_profile(label+" / readback and PNG",before_image)
 
 func _run()->void:
 	var args:=OS.get_cmdline_user_args()
@@ -35,12 +44,16 @@ func _run()->void:
 			return
 		fixture=args[0].trim_prefix("--fixture=")
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT))
+	var before_game:=Time.get_ticks_usec()
 	var game:=Game.instantiate()
 	game.campaign_save_path="user://weapon_visual_preview.cfg"
 	game.reward_save_path="user://weapon_visual_preview_rewards.cfg"
 	root.add_child(game)
 	game._start(false)
+	_profile("game instantiate and start",before_game)
+	var before_settle:=Time.get_ticks_usec()
 	await _frames(32)
+	_profile("32 startup ticks",before_settle)
 	var weapon: Node3D = game.arsenal
 	var person:CharacterBody3D=game.player
 	person.set_physics_process(false)
@@ -153,8 +166,12 @@ func _capture_held(arena:Node3D,view:Camera3D,weapon:Node3D)->void:
 
 func _capture_workshop(game:Node,person:CharacterBody3D,view:Camera3D)->void:
 	game.playing=false
+	var before_enter:=Time.get_ticks_usec()
 	game._enter_surface_workshop(true)
+	_profile("enter Workshop",before_enter)
+	var before_settle:=Time.get_ticks_usec()
 	await _frames(6)
+	_profile("6 Workshop ticks",before_settle)
 	var cases:Node3D=game._surface_workshop
 	for id: String in ["arsenal_0","arsenal_1","arsenal_2","arsenal_3"]:
 		var index:int=cases._factory.catalog.find_custom(func(row:Dictionary)->bool: return row.id==id)
@@ -166,8 +183,10 @@ func _capture_workshop(game:Node,person:CharacterBody3D,view:Camera3D)->void:
 		person.relocate_player(probe)
 		view.global_position=probe+Vector3.UP*1.08
 		view.look_at(aim)
+		var before_stream:=Time.get_ticks_usec()
 		for i in 4:
 			cases.update_case(view.global_position, -view.global_basis.z)
+		_profile(id+" / exhibit stream",before_stream)
 		_verify(cases._payloads.has(index) and not cases._static_specimens[index].visible,"real exhibit has streamed in")
 		if not cases._payloads.has(index):
 			continue
