@@ -221,6 +221,7 @@ var _bob_phase := 0.0
 var _bob_strength := 0.0
 var _step_distance := 0.0
 var _step_audio: AudioStreamPlayer
+var _slide_audio: AudioStreamPlayer
 var _landing_audio: AudioStreamPlayer
 var _step_index := 0
 var _sprint_recovery := 0.0
@@ -460,6 +461,23 @@ func _process(delta: float) -> void:
 		_render_view()
 	_update_lower_suit(delta)
 	_tick_swim_presentation(delta)
+	_tick_slide_audio()
+
+func _tick_slide_audio() -> void:
+	if not is_instance_valid(_slide_audio):
+		return
+	var speed := Vector2(velocity.x,velocity.z).length()
+	var sliding_now := active and is_sliding and is_on_floor() and not motorcycle_active and not is_swimming and not _finisher_locked and not directional_input_suspended and speed>.15
+	if not sliding_now:
+		_slide_audio.stop()
+		_slide_audio.volume_db=-60.0
+		return
+	if _slide_audio.stream==null:
+		_slide_audio.stream=SURFACE_ACOUSTICS.slide_loop()
+	_slide_audio.pitch_scale=lerpf(.78,1.25,clampf(speed/18.0,0.0,1.0))
+	_slide_audio.volume_db=lerpf(-28.0,-13.0,clampf(speed/18.0,0.0,1.0))
+	if not _slide_audio.playing:
+		_slide_audio.play()
 
 func _tick_swim_presentation(delta: float) -> void:
 	var showing := active and is_swimming and not motorcycle_active and not _finisher_locked
@@ -1571,6 +1589,11 @@ func _make_footsteps() -> void:
 	_step_audio.bus = &"SFX"
 	_step_audio.name = "FootstepAudio"
 	add_child(_step_audio)
+	_slide_audio=AudioStreamPlayer.new()
+	_slide_audio.name="SlideFoley"
+	_slide_audio.bus=&"SFX"
+	_slide_audio.volume_db=-60.0
+	add_child(_slide_audio)
 	_landing_audio = AudioStreamPlayer.new()
 	_landing_audio.bus = &"SFX"
 	_landing_audio.name = "LandingAudio"

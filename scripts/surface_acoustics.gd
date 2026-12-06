@@ -39,3 +39,37 @@ static func _sample(id: int, climb: bool, take: int, is_landing: bool) -> AudioS
 	if _latest.size() > CACHE_LIMIT:
 		_clips.erase(_latest.pop_front())
 	return clip
+
+# Original seamless fabric/grit scrape; one cached mono resource, independent
+# of footsteps and gameplay noise events.
+static var _slide_clip: AudioStreamWAV
+static func slide_loop() -> AudioStreamWAV:
+	if _slide_clip!=null:
+		return _slide_clip
+	const COUNT := 12000
+	const EDGE := 600
+	var rng := RandomNumberGenerator.new()
+	rng.seed=18372
+	var samples := PackedFloat32Array()
+	samples.resize(COUNT+EDGE)
+	var slow := 0.0
+	var mid := 0.0
+	for i in samples.size():
+		var raw := rng.randf_range(-1.0,1.0)
+		slow=lerpf(slow,raw,.03)
+		mid=lerpf(mid,raw,.26)
+		samples[i]=(mid-slow)*.62+(raw-mid)*.18
+	var bytes := PackedByteArray()
+	bytes.resize(COUNT*2)
+	for i in COUNT:
+		var value := samples[i]
+		if i<EDGE:
+			value=lerpf(samples[COUNT+i],value,smoothstep(0.0,float(EDGE),float(i)))
+		bytes.encode_s16(i*2,roundi(clampf(value,-1.0,1.0)*32767.0))
+	_slide_clip=AudioStreamWAV.new()
+	_slide_clip.format=AudioStreamWAV.FORMAT_16_BITS
+	_slide_clip.mix_rate=12000
+	_slide_clip.loop_mode=AudioStreamWAV.LOOP_FORWARD
+	_slide_clip.loop_end=COUNT
+	_slide_clip.data=bytes
+	return _slide_clip

@@ -1990,8 +1990,7 @@ func _begin_bunk_rest() -> void:
 		_playtest_stream.inactive()
 	_bunk_entry_stall = 0.0
 	if quarters.inside_rest_pod(player.global_position):
-		_bunk_entry_phase = 3
-		quarters.set_pod_open(false)
+		_bunk_entry_phase = 5
 	else:
 		_bunk_entry_phase = 0
 		quarters.set_pod_open(true)
@@ -2009,6 +2008,15 @@ func _tick_bunk_entry(delta: float) -> void:
 		if not quarters.pod_fully_open():
 			return
 		_bunk_entry_phase = 1 if quarters.rest_needs_alignment(player.global_position) else 2
+	if _bunk_entry_phase==5:
+		var yaw: float = quarters.rest_door_yaw()
+		player.rotation.y=rotate_toward(player.rotation.y,yaw,4.5*clampf(delta,0.0,.10))
+		if absf(wrapf(yaw-player.rotation.y,-PI,PI))>.025:
+			return
+		player.rotation.y=yaw
+		_bunk_entry_phase=3
+		quarters.set_pod_open(false)
+		return
 	if _bunk_entry_phase==3:
 		if not quarters.pod_fully_closed():
 			return
@@ -2031,8 +2039,7 @@ func _tick_bunk_entry(delta: float) -> void:
 		elif _bunk_entry_phase==1:
 			_bunk_entry_phase = 2
 		elif quarters.inside_rest_pod(before):
-			_bunk_entry_phase = 3
-			quarters.set_pod_open(false)
+			_bunk_entry_phase = 5
 		else:
 			_end_bunk_rest(true)
 		return

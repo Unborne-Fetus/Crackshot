@@ -32,6 +32,15 @@ func _run() -> void:
 		check(false,"requires a real renderer")
 		quit(1)
 		return
+	var bake := Weather.RainBake.new()
+	var complete := false
+	for slice in 64:
+		if bake.advance(4096):
+			complete=true
+			break
+	var rain_clip := bake.clip()
+	check(complete and rain_clip.loop_mode==AudioStreamWAV.LOOP_FORWARD and rain_clip.loop_end==Weather.RainBake.COUNT and rain_clip.data.size()==Weather.RainBake.COUNT*2,"original rain ambience is a bounded seven-second loop")
+	check(abs(rain_clip.data.decode_s16(0)-rain_clip.data.decode_s16(rain_clip.data.size()-2))<18000,"rain loop has a blended boundary")
 	var env := WorldEnvironment.new()
 	env.environment=Environment.new()
 	env.environment.background_mode=Environment.BG_COLOR

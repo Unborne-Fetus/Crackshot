@@ -1174,8 +1174,10 @@ func _sync_rider_neck() -> void:
 		_reflection_neck.hide()
 		return
 	var start := _rider_spine.to_global(Vector3(0,.446,-.025))
-	var finish := rider.camera.global_position-Vector3.UP*RIDER_NECK_EYE_OFFSET
-	_fit_neck_tube(_rider_neck,start,finish)
+	# The first-person eye is not an anatomical attachment. A tube
+	# stretched to it can intrude into the view on slopes and banking.
+	# The visible collar remains; the fitted connector belongs to mirrors.
+	_rider_neck.hide()
 	# Reflected helmets have a mesh-derived neck seat, not a guessed fixed
 	# eye offset. The additional connector is excluded from the primary eye.
 	if is_instance_valid(_reflection_helmet) and _reflection_helmet.visible:
@@ -1243,7 +1245,10 @@ func _sync_reflection_helmet() -> void:
 		forward.y=0.0
 	var z := -forward.normalized()
 	var x := Vector3.UP.cross(z).normalized()
-	_reflection_helmet.global_transform=Transform3D(Basis(x,Vector3.UP,z),rider.camera.global_position-Vector3.UP*.08)
+	var helmet_basis := Basis(x,Vector3.UP,z)
+	var collar := _rider_spine.to_global(Vector3(0,.446,-.025))
+	var seat := collar+_rider_spine.global_basis.y.normalized()*.045
+	_reflection_helmet.global_transform=Transform3D(helmet_basis,seat-helmet_basis*_helmet_neck_local)
 	_reflection_helmet.show()
 
 func _pose_sleeve(node: Node3D, a: Vector3, b: Vector3) -> void:

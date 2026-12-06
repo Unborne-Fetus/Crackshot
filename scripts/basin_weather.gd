@@ -14,7 +14,7 @@ const DRYING_RATE := .025
 var phase := 0.0
 var _rain_voice: AudioStreamPlayer
 var _rain_bake: RainBake
-const RAIN_VOLUME_DB := -25.0
+const RAIN_VOLUME_DB := -21.0
 const RAIN_MUSIC_ATTENUATION_DB := 9.0
 
 static func natural_intensity(clock: float) -> float:
@@ -114,7 +114,7 @@ func _update_rain_audio(song: bool) -> void:
 ## Generate in bounded slices; never load or reproduce a music recording.
 class RainBake extends RefCounted:
 	const RATE := 12000
-	const COUNT := RATE*3
+	const COUNT := RATE*7
 	const OVERLAP := 1200
 	var rng := RandomNumberGenerator.new()
 	var samples := PackedFloat32Array()
@@ -125,6 +125,8 @@ class RainBake extends RefCounted:
 	var mid := 0.0
 	var tap := 0.0
 	var tap_tone := 0.0
+	var shower := 0.0
+	var fine_tap := 0.0
 
 	func _init() -> void:
 		rng.seed=920347
@@ -137,12 +139,16 @@ class RainBake extends RefCounted:
 			var raw := rng.randf_range(-1.0,1.0)
 			low=lerpf(low,raw,.035)
 			mid=lerpf(mid,raw,.31)
-			if rng.randf()<.007:
-				tap=rng.randf_range(.10,.34)
-				tap_tone=rng.randf_range(.20,.82)
-			var patter := tap*(raw*.65+sin(float(i)*tap_tone)*.35)
-			tap*=.955
-			samples[i]=clampf((mid-low)*.48+(raw-mid)*.16+low*.18+patter,-.7,.7)
+			shower=lerpf(shower,absf(raw),.0009)
+			if rng.randf()<.009:
+				tap=rng.randf_range(.09,.32)
+				tap_tone=rng.randf_range(.14,.68)
+			if rng.randf()<.023:
+				fine_tap=rng.randf_range(.035,.13)
+			var patter := tap*(raw*.72+sin(float(i)*tap_tone)*.28)
+			tap*=.967
+			fine_tap*=.86
+			samples[i]=clampf(((mid-low)*.54+(raw-mid)*.23+low*.22)*(0.82+shower*.35)+patter+fine_tap*(raw-mid),-.76,.76)
 		generated+=take
 		var encode := mini(budget-take,COUNT-encoded)
 		for i in range(encoded,encoded+encode):

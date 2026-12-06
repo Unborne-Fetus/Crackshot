@@ -42,9 +42,13 @@ func _check() -> void:
 	Input.action_press(&"crouch")
 	await _wait(25)
 	_expect("Toggle crouch supports the entry burst without waiting for the latch", p.is_sliding and _planar_speed(p) > PLAYER.CROUCH_SPEED)
+	p._tick_slide_audio()
+	_expect("Sliding has a dedicated loop rather than footsteps", p._slide_audio.stream is AudioStreamWAV and p._slide_audio.stream.loop_mode==AudioStreamWAV.LOOP_FORWARD and p._slide_audio.volume_db>-30.0)
 	Input.action_release(&"crouch")
 	await _wait(2)
 	_expect("Releasing the slide key ends slide immediately but leaves toggle crouch latched", not p.is_sliding and p.is_crouched)
+	p._tick_slide_audio()
+	_expect("Ending the slide silences the dedicated voice", p._slide_audio.volume_db==-60.0 and not p._slide_audio.playing)
 	await _wait(40)
 	_expect("After releasing slide, a still-held movement key returns to ordinary crouch pace", absf(_planar_speed(p) - PLAYER.CROUCH_SPEED) < 0.05)
 
