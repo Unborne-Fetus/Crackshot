@@ -4245,6 +4245,7 @@ func _build_ui() -> void:
 	_utility_radio = FieldRadio.new()
 	_utility_radio.name = "FieldRadio"
 	add_child(_utility_radio)
+	player.motorcycle_radio_boost = _utility_radio.kickstart_playing
 	_utility_radio.station_changed.connect(_update_utility_label)
 	_utility_light = SpotLight3D.new()
 	_utility_light.name = "FieldFlashlight"

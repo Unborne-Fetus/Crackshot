@@ -368,6 +368,15 @@ func _run() -> void:
 	game._close_jukebox()
 	await frames(18)
 	check(radio.is_audible() and radio.track_index==wanted,"resume plays the explicitly selected bundled track")
+	check(not game.player.motorcycle_radio_boost.call(),"actual player does not boost during an ordinary song")
+	var kickstart_index := -1
+	for index in Catalogue.TRACKS.size():
+		if Catalogue.TRACKS[index][2]=="kickstartmyheart.mp3":
+			kickstart_index=index
+			break
+	check(kickstart_index>=0 and radio.select_track(kickstart_index),"the bundled Kickstart recording can be queued")
+	await frames(3)
+	check(radio.is_audible() and game.player.motorcycle_radio_boost.call(),"actual player boosts during the selected Kickstart recording")
 	game._open_jukebox()
 	picker.select(picker.get_item_index(106))
 	picker.item_selected.emit(picker.selected)

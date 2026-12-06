@@ -4,6 +4,13 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 408 (v0.408.0)
+
+- Spread out all ten Combat Sim dummies and add three solid cover obstacles while keeping both entrances clear.
+- Stop an empty Skyway lift before it can descend onto a player, and resume once the path is clear.
+- Open the marked Combat Sim connector by removing one wall segment; keep the opposite wall and live-fire separator.
+- Double the motorcycle’s forward speed while “Kickstart My Heart” is playing. Normal speed returns smoothly after the song stops or pauses; reverse is unchanged.
+
 ## Field Test 407 (v0.407.0)
 
 - Give the three Skybridge roof sections a dedicated matte charcoal finish, reducing their dependence on blue sky reflections without changing their geometry or the shared interior steel.

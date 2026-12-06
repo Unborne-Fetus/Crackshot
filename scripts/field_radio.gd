@@ -59,6 +59,10 @@ func _install_speaker_bus() -> void:
 func is_audible() -> bool:
 	return tuned and playing and not stream_paused and not _suspended and not manually_paused
 
+func kickstart_playing() -> bool:
+	return is_audible() and track_index>=0 and track_index<Catalogue.TRACKS.size() \
+		and Catalogue.TRACKS[track_index][2]=="kickstartmyheart.mp3"
+
 func rain_requested() -> bool:
 	# Both the portable station and the jukebox use this same track state.
 	return is_audible() and track_index>=0 and track_index<Catalogue.TRACKS.size() and Catalogue.TRACKS[track_index][0]=="It's Raining Men"

@@ -49,6 +49,19 @@ func _run() -> void:
 	var ray := PhysicsRayQueryParameters3D.create(tutorial+Vector3.UP*1.62,live+Vector3.UP*1.62,1,exclusions)
 	var space := arena.get_world_3d().direct_space_state
 	_check(space.intersect_ray(ray).is_empty(),"doorway physically connects both halves")
+	# The marked camera looks straight into the inboard connector side.
+	# Local coordinates keep this check valid if the carrier is repositioned.
+	var approach := hub.to_global(Vector3(-96.59,12.56,47.63))
+	var approach_end := hub.to_global(Vector3(-101.79,12.56,47.71))
+	var opening := PhysicsRayQueryParameters3D.create(approach,approach_end,1,exclusions)
+	_check(space.intersect_ray(opening).is_empty(),"marked inboard connector wall and collider are removed")
+	var far_wall := PhysicsRayQueryParameters3D.create(hub.to_global(Vector3(-104,12.56,47.5)),hub.to_global(Vector3(-109,12.56,47.5)),1,exclusions)
+	var opposite_hit := space.intersect_ray(far_wall)
+	_check(not opposite_hit.is_empty() and String(opposite_hit.collider.name).begins_with("LinkWall"),
+		"the opposite connector wall retains its matching solid barrier")
+	var link := hub.get_node("PortTraining/CombatSimConnection")
+	_check(link.find_children("LinkWall*","MeshInstance3D",false,false).size()==1 and link.has_node("LinkRoofBody"),
+		"the unmarked wall remains visible and the connector keeps overhead cover")
 	ray.to = hub.to_global(Vector3(-103.50,12.68,39.50))
 	var barrier := space.intersect_ray(ray)
 	_check(not barrier.is_empty() and String(barrier.collider.name).begins_with("LiveLaneBaffle"),

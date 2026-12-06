@@ -185,8 +185,20 @@ func build(yield_frames: bool=false) -> void:
 	_tick_pressure_runners(0)
 	_label("TARGET PRACTICE  /  PLATE DRILL",Vector3(-7,3.7,-9.0),"#f6dfbd",37,.012)
 	foundry_room = _section("SentryFoundry",0.0,to_local(open_world.base.new_hub_anchor(&"TrainingFoundry"))-Vector3.UP*.05)
-	for i in 10:
-		_spawn_robot(Vector3(-6.+(i%3)*4.1,.06,-7.+floorf(i/3.)*4.7))
+	# Alternate between short cover and taller route blockers. The left
+	# edge approach and the return dogleg stay clear.
+	_cover(Vector3(2.3,1.08,1.6),Vector3(-3.4,.54,-3.7),"mint",true)
+	_cover(Vector3(1.6,1.72,2.5),Vector3(3.9,.86,-4.7),"orange",true)
+	_cover(Vector3(2.0,.82,1.5),Vector3(-5.5,.41,4.9),"mint",true)
+	# Break the old tight grid across the full live floor, away from
+	# the crate footprints, bench and the tutorial link.
+	var live_spawns: Array[Vector2] = [
+		Vector2(-9.6,-7.9),Vector2(-5.5,-6.1),Vector2(.4,-7.1),
+		Vector2(7.1,-7.45),Vector2(9.1,-3.6),Vector2(-8.8,-1.4),
+		Vector2(-2.8,.2),Vector2(-7.7,6.9),Vector2(6.45,7.35),Vector2(9.1,3.2),
+	]
+	for spot: Vector2 in live_spawns:
+		_spawn_robot(Vector3(spot.x,.06,spot.y))
 		var guard: CharacterBody3D = enemies.back()
 		guard.arena_min_z=foundry_room.global_position.z-8.4
 		guard.arena_max_z=foundry_room.global_position.z+8.4

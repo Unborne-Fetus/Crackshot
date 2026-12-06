@@ -24,6 +24,9 @@ const PORT_LANDING := Vector3(-70,DECK_Y+.05,0)
 const STARBOARD_LANDING := Vector3(70,DECK_Y+.05,0)
 const LIFT_BOTTOM := Vector3(-88,DECK_Y,0)
 const LIFT_TOP := Vector3(-88,TRACK_Y,0)
+const LIFT_FLOOR_SIZE := Vector3(7.15,.48,7.7)
+const LIFT_TRAVEL_SECONDS := 3.8
+const LIFT_CLEARANCE := .12
 const GLASS_TINT_STRENGTH := .25
 const MUSEUM_DOOR := Vector3(91,DECK_Y+.05,40)
 const TRACK_CONNECT := Vector3(-55,TRACK_Y+.05,0)
@@ -43,6 +46,12 @@ const CABIN_FLOOR_NIGHT_GAIN := .30
 var _lift: AnimatableBody3D
 var _in_transit := false
 var _at_top := false
+var _lift_start := Vector3.ZERO
+var _lift_target := Vector3.ZERO
+var _lift_elapsed := 0.0
+var _lift_to_skyway := false
+var _lift_blocked := false
+var _lift_caller: CharacterBody3D
 var _upper_landing_guard: StaticBody3D
 var _upper_warning: MeshInstance3D
 var _lower_landing_guard: StaticBody3D
@@ -535,8 +544,9 @@ func _port_rooms() -> void:
 	link.name="CombatSimConnection"
 	n.add_child(link)
 	_box(link,"LinkRoof",Vector3(-103.50,18.10,47.50),Vector3(7.85,.72,2.42),"panel",true)
-	for x: float in [-107.25,-99.75]:
-		_box(link,"LinkWall",Vector3(x,14.40,47.50),Vector3(.58,6.8,3.12),"panel",true)
+	# Open the marked inboard edge to the existing deck. Keep the opposite
+	# wall, overhead link, and live-lane baffle separate from this opening.
+	_box(link,"LinkWall",Vector3(-107.25,14.40,47.50),Vector3(.58,6.8,3.12),"panel",true)
 	_box(link,"LinkCeilingLight",Vector3(-103.50,17.63,47.50),Vector3(3.7,.13,.4),"light")
 	# A dogleg breaks the line from the training route into the live lane.
 	# The overlap with the portal sightline is deliberate; both flanks
@@ -608,10 +618,10 @@ func _lift_tower() -> void:
 	_lift.collision_layer=1
 	_lift.collision_mask=0
 	n.add_child(_lift)
-	_lift.position=LIFT_BOTTOM-Vector3.UP*.24
+	_lift.position=LIFT_BOTTOM-Vector3.UP*(LIFT_FLOOR_SIZE.y*.5)
 	var s:=CollisionShape3D.new()
 	var bs:=BoxShape3D.new()
-	bs.size=Vector3(7.15,.48,7.7)
+	bs.size=LIFT_FLOOR_SIZE
 	s.shape=bs
 	_lift.add_child(s)
 	_box(_lift,"LiftCarFloor",Vector3.ZERO,bs.size,"floor")
@@ -626,20 +636,11 @@ func call_lift(to_skyway: bool) -> bool:
 	_in_transit=true
 	_set_upper_gate(true)
 	_set_lower_gate(true)
-	var target:Vector3=(LIFT_TOP if to_skyway else LIFT_BOTTOM)-Vector3.UP*.24
-	var move:=create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	move.tween_property(_lift,"position",target,3.8)
-	await move.finished
-	_at_top=to_skyway
-	_in_transit=false
-	_set_upper_gate(not _at_top)
-	_set_lower_gate(_at_top)
-	# Apply the exact arrival transform before releasing the rider.
-	if is_instance_valid(_lift_rider):
-		_lift_rider.global_position=_lift.global_position+_lift_offset
-		_lift_rider.velocity=Vector3.ZERO
-	_lift_rider=null
-	lift_arrived.emit(_at_top)
+	_lift_start=_lift.position
+	_lift_target=(LIFT_TOP if to_skyway else LIFT_BOTTOM)-Vector3.UP*(LIFT_FLOOR_SIZE.y*.5)
+	_lift_to_skyway=to_skyway
+	_lift_elapsed=0.0
+	await lift_arrived
 	return true
 
 func _glow(parent: Node3D,at: Vector3,reach: float,intensity: float) -> void:
@@ -923,8 +924,8 @@ func prompt(world_pos: Vector3) -> String:
 	if level<0:
 		return ""
 	if _in_transit:
-		return "Skyway lift moving"
-	var in_car:=absf(to_local(world_pos).x-LIFT_BOTTOM.x)<3.35
+		return "Clear the lift bay" if _lift_blocked else "Skyway lift moving"
+	var in_car:=_inside_lift_car(to_local(world_pos))
 	if _at_top!=(level==1):
 		return "Call the Skyway lift" if not in_car else "Step out of the lift opening"
 	if not in_car:
@@ -938,12 +939,14 @@ func start_lift_for_player(actor: CharacterBody3D) -> bool:
 	if level<0:
 		return false
 	var p:=to_local(actor.global_position)
-	var in_car:=absf(p.x-LIFT_BOTTOM.x)<3.35 and absf(p.z)<3.55
+	var in_car:=_inside_lift_car(p)
 	if _at_top!=(level==1):
 		if not in_car:
+			_lift_caller=actor
 			call_lift(level==1)
 		return true
-	if not in_car:
+	# An airborne or fallen actor is not a passenger, even inside the bay.
+	if not in_car or not actor.is_on_floor() or absf(p.y-(_lift.position.y+LIFT_FLOOR_SIZE.y*.5))>.24:
 		return true
 	if actor.get(&"motorcycle_active")==true and actor.has_method(&"_set_motorcycle_active"):
 		actor.call(&"_set_motorcycle_active",false)
@@ -954,14 +957,59 @@ func start_lift_for_player(actor: CharacterBody3D) -> bool:
 	cabin_point.z=clampf(cabin_point.z,-3.0,3.0)
 	cabin_point.y=.29
 	actor.global_position=_lift.to_global(cabin_point)
-	_lift_offset=actor.global_position-_lift.global_position
+	_lift_offset=cabin_point
 	call_lift(not _at_top)
 	return true
 
-func _physics_process(_dt:float) -> void:
-	if _in_transit and is_instance_valid(_lift_rider):
-		_lift_rider.global_position=_lift.global_position+_lift_offset
+func _inside_lift_car(p: Vector3) -> bool:
+	return absf(p.x-LIFT_BOTTOM.x)<3.35 and absf(p.z-LIFT_BOTTOM.z)<3.55
+
+func _descent_obstructed(next: Vector3) -> bool:
+	if not is_instance_valid(_lift_caller) or next.y>=_lift.position.y:
+		return false
+	var feet:=to_local(_lift_caller.global_position)
+	var body:=_lift_caller.get_node_or_null(^"BodyCapsule") as CollisionShape3D
+	var capsule:=body.shape as CapsuleShape3D if is_instance_valid(body) else null
+	var radius: float=capsule.radius if capsule!=null else .40
+	var height: float=capsule.height if capsule!=null else 1.9
+	var edge:=Vector2(maxf(absf(feet.x-next.x)-LIFT_FLOOR_SIZE.x*.5,0),
+		maxf(absf(feet.z-next.z)-LIFT_FLOOR_SIZE.z*.5,0))
+	var underside:=next.y-LIFT_FLOOR_SIZE.y*.5
+	# Test the swept underside before moving it into the caller's capsule.
+	# The bay has other approaches even when the landing gate is shut.
+	return edge.length_squared()<(radius+LIFT_CLEARANCE)*(radius+LIFT_CLEARANCE) \
+		and feet.y<(_lift.position.y+LIFT_FLOOR_SIZE.y*.5-.04) \
+		and feet.y+height+LIFT_CLEARANCE>=underside
+
+func _physics_process(dt:float) -> void:
+	if not _in_transit:
+		return
+	var elapsed:=minf(_lift_elapsed+dt,LIFT_TRAVEL_SECONDS)
+	var t:=.5-.5*cos(PI*elapsed/LIFT_TRAVEL_SECONDS)
+	var next:=_lift_start.lerp(_lift_target,t)
+	var blocked:=_descent_obstructed(next)
+	if blocked!=_lift_blocked:
+		_lift_blocked=blocked
+		# Do not trap a player behind the gate while waiting for them to leave.
+		_set_lower_gate(not blocked)
+	if blocked:
+		return
+	_lift_elapsed=elapsed
+	_lift.position=next
+	if is_instance_valid(_lift_rider):
+		# Use the same physics sample for the platform and its passenger.
+		_lift_rider.global_position=to_global(next+_lift_offset)
 		_lift_rider.velocity=Vector3.ZERO
+		if _lift_rider.has_method(&"_reset_view_samples"):
+			_lift_rider.call(&"_reset_view_samples")
+	if _lift_elapsed>=LIFT_TRAVEL_SECONDS:
+		_at_top=_lift_to_skyway
+		_in_transit=false
+		_set_upper_gate(not _at_top)
+		_set_lower_gate(_at_top)
+		_lift_rider=null
+		_lift_caller=null
+		lift_arrived.emit(_at_top)
 
 func in_transit() -> bool:
 	return _in_transit

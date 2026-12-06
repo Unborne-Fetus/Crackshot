@@ -1,5 +1,6 @@
 extends SceneTree
 const Rider := preload("res://scripts/player.gd")
+const Radio := preload("res://scripts/field_radio.gd")
 var bad := 0
 
 func _initialize() -> void:
@@ -76,6 +77,55 @@ func _run() -> void:
 	Input.action_release(&"move_forward")
 	rider.reset_player(Vector3.ZERO)
 	check(not rider.is_motorcycle_boosting() and rider.motorcycle_nitrous_fraction()==1.0 and not rider.motorcycle_active,"new life clears boost state and restores charge")
+	await _kickstart(rider)
 	if bad==0:
-		print("CRACKSHOT MOTORCYCLE NITROUS PASS: unchanged 160 mph base, 184 mph hold boost, smooth recovery, finite recharge and reverse safety")
+		print("CRACKSHOT MOTORCYCLE NITROUS PASS: unchanged 160 mph base, 184 mph hold boost, smooth recovery, finite recharge and reverse safety, and 320 mph only during Kickstart playback")
 	quit(int(bad>0))
+
+func _kickstart(rider: Rider) -> void:
+	# Use the real radio transport without needing the copyrighted build assets.
+	var radio := Radio.new()
+	root.add_child(radio)
+	rider.motorcycle_radio_boost = radio.kickstart_playing
+	var fixture := AudioStreamWAV.new()
+	var samples := PackedByteArray()
+	samples.resize(8000)
+	fixture.data=samples
+	fixture.mix_rate=8000
+	fixture.loop_mode=AudioStreamWAV.LOOP_FORWARD
+	fixture.loop_end=samples.size()
+	radio.stream=fixture
+	radio.tuned=true
+	radio.track_index=0
+	radio.play()
+	check(not radio.kickstart_playing(),"other songs do not unlock speed boost")
+	for index in Radio.Catalogue.TRACKS.size():
+		if Radio.Catalogue.TRACKS[index][2]=="kickstartmyheart.mp3":
+			radio.track_index=index
+			break
+	check(radio.kickstart_playing(),"active Kickstart enables the motorcycle boost")
+	await frames(10)
+	rider._set_motorcycle_active(true)
+	Input.action_press(&"move_forward")
+	await frames(310)
+	check(absf(rider.motorcycle_speed()-2.0*Rider.MOTORCYCLE_SPEED)<.12,"Kickstart doubles actual forward speed to 320 mph")
+	radio.toggle_station()
+	var doubled := rider.motorcycle_speed()
+	await frames(2)
+	check(not radio.kickstart_playing() and rider.motorcycle_speed()<doubled and rider.motorcycle_speed()>doubled-2.0,
+		"pausing the station removes the boost with no velocity snap")
+	await frames(255)
+	check(absf(rider.motorcycle_speed()-Rider.MOTORCYCLE_SPEED)<.12,"paused station returns the cap to 160 mph")
+	Input.action_release(&"move_forward")
+	radio.toggle_station()
+	radio.set_suspended(true)
+	check(not radio.kickstart_playing(),"menu suspension cancels the boost")
+	radio.set_suspended(false)
+	check(radio.kickstart_playing(),"resuming playback re-enables the boost")
+	Input.action_press(&"move_back")
+	await frames(240)
+	check(absf(rider.motorcycle_speed()-Rider.MOTORCYCLE_REVERSE_SPEED)<.12,"Kickstart does not change reverse")
+	Input.action_release(&"move_back")
+	radio.stop_station()
+	check(not radio.kickstart_playing(),"turning off the station removes the boost")
+	radio.queue_free()

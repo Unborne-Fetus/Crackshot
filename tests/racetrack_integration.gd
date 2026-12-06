@@ -153,8 +153,42 @@ func _run() -> void:
 	check(not base.racetrack_lift_in_transit() and rider.global_position.distance_to(lower)<.30
 		and game.current_range==Arena.RangeId.ATRIUM and rider.is_on_floor(),
 		"X returns the rider safely to a grounded lower floor")
+	# Call an empty car from below, then put the actual controller behind the
+	# gate (e.g. after entering by another side). The stationary lower deck
+	# must not be used to push a capsule through the hull.
+	var waiting := hub.to_global(Vector3(-81.20,11.10,0))
+	rider.relocate_player(waiting)
+	await settle(10)
+	await hub.call_lift(true)
+	await settle(5)
+	tap(game,KEY_X)
+	await settle(55)
+	rider.relocate_player(lower)
+	await settle(185)
+	var held_car_y := carriage.global_position.y
+	var capsule_node := rider.get_node("BodyCapsule") as CollisionShape3D
+	var head_y := capsule_node.global_position.y + (capsule_node.shape as CapsuleShape3D).height*.5
+	check(base.racetrack_lift_in_transit() and held_car_y-.24>head_y+.05,
+		"an empty descending lift holds before its underside reaches the player")
+	check(rider.is_on_floor() and rider.global_position.distance_to(lower)<.30
+		and is_equal_approx(initial_health,rider.health) and hub.prompt(rider.global_position)=="Clear the lift bay",
+		"obstruction stays grounded and unharmed with a clear lift prompt")
+	await settle(20)
+	check(is_equal_approx(held_car_y,carriage.global_position.y) and not hub._lower_warning.visible,
+		"lift waits while the sweep remains occupied and leaves the escape gate open")
+	rider.rotation.y = hub.global_rotation.y
+	Input.action_press(&"move_right")
+	for i in 100:
+		await settle(1)
+		if hub.to_local(rider.global_position).x>-81.6:
+			break
+	Input.action_release(&"move_right")
+	await settle(80)
+	check(hub.to_local(rider.global_position).x>-81.8 and not base.racetrack_lift_in_transit()
+		and absf(carriage.global_position.y-lower.y+.34)<.15,
+		"player can walk out and the lift returns to the atrium automatically")
 	game.free()
 	Store.clear([file,file+".rewards"])
 	if misses==0:
-		print("CRACKSHOT RACETRACK GAME PASS: actual Twin Keels elevator controls, supported landings, pause and checkpoint safety, lighting, and motorcycle mounting")
+		print("CRACKSHOT RACETRACK GAME PASS: actual Twin Keels elevator controls, supported landings, clear swept descent, pause and checkpoint safety, lighting, and motorcycle mounting")
 	quit(int(misses>0))

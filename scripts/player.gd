@@ -251,6 +251,7 @@ var _grapple_point := Vector3.ZERO
 var _motorcycle_added_enemy_mask := false
 var _frontier_ground: Node3D
 var _pavement_snap_remaining := 0.0
+var motorcycle_radio_boost: Callable
 var _motorcycle_nitrous := 1.0
 var _motorcycle_nitrous_active := false
 var _motorcycle_nitrous_spent := false
@@ -940,7 +941,9 @@ func _tick_motorcycle(delta: float, grounded: bool) -> void:
 			var turn_rate := lerpf(MOTORCYCLE_STEERING, 1.42, clampf(absf(speed) / MOTORCYCLE_SPEED, 0.0, 1.0))
 			rotation.y = wrapf(rotation.y - steering * turn_rate * delta * (-1.0 if reversing else 1.0), -PI, PI)
 		_update_motorcycle_nitrous(delta,true,throttle,speed)
-		var forward_limit := MOTORCYCLE_NITROUS_SPEED if _motorcycle_nitrous_active else MOTORCYCLE_SPEED
+		var radio_multiplier := 2.0 if motorcycle_radio_boost.is_valid() and bool(motorcycle_radio_boost.call()) else 1.0
+		var normal_limit := MOTORCYCLE_SPEED * radio_multiplier
+		var forward_limit := MOTORCYCLE_NITROUS_SPEED * radio_multiplier if _motorcycle_nitrous_active else normal_limit
 		var target := throttle * (MOTORCYCLE_REVERSE_SPEED if throttle < 0.0 else forward_limit)
 		# Stop at zero first when swapping direction, even with a large frame delta.
 		if speed * target < 0.0:
@@ -951,8 +954,8 @@ func _tick_motorcycle(delta: float, grounded: bool) -> void:
 			brake = lerpf(brake, MOTORCYCLE_HIGH_SPEED_BRAKE, fast) * (1.0 - throttle * 0.55)
 		var rate := brake
 		if absf(target) > absf(speed):
-			rate = MOTORCYCLE_REVERSE_ACCEL if target < 0.0 else (MOTORCYCLE_NITROUS_ACCEL if _motorcycle_nitrous_active else MOTORCYCLE_ACCEL)
-		elif not _motorcycle_nitrous_active and speed>MOTORCYCLE_SPEED and throttle>.99:
+			rate = MOTORCYCLE_REVERSE_ACCEL if target < 0.0 else (MOTORCYCLE_NITROUS_ACCEL if _motorcycle_nitrous_active else MOTORCYCLE_ACCEL) * radio_multiplier
+		elif not _motorcycle_nitrous_active and speed>normal_limit and speed<=MOTORCYCLE_NITROUS_SPEED*radio_multiplier+.1 and throttle>.99:
 			# As the boost expires, ease back to normal cruise speed.
 			rate = MOTORCYCLE_NITROUS_COAST
 		speed = move_toward(speed, target, rate * delta)

@@ -373,6 +373,19 @@ func _run() -> void:
 		for n in 6:
 			await physics_frame
 		check(not is_instance_valid(game._surface_workshop),"return does not retrigger entry")
+	var museum_pane := hub.get_node("StarboardPanoramicMuseum/MuseumGalleryGlass") as MeshInstance3D
+	var bridge_pane := bridge.get_node("ContinuousTurquoiseGlazing") as MeshInstance3D
+	check(museum_pane.material_override==glass and bridge_pane.material_override==glass,
+		"the actual museum and skybridge panes share the low-tint material")
+	for wear: float in [0.,.5,1.]:
+		hub.update_finish_wear(wear)
+		var former := Color("#7eb4b34a").lerp(Color("#aab8b958"),wear)
+		var current := glass.albedo_color
+		check(is_equal_approx(current.a,former.a*.25),
+			"clean to weathered glass blends at exactly a quarter of the original strength")
+		check(Vector3(current.r,current.g,current.b).is_equal_approx(Vector3(former.r,former.g,former.b))
+			and is_equal_approx(glass.roughness,lerpf(.11,.4,wear)),
+			"reducing tint preserves the hue and polishing response")
 	game.free()
 	check(not FileAccess.file_exists(State),"no new campaign saved during the navigation check")
 	Save.clear([State,State+".rewards"])
