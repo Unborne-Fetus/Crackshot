@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 320 (v0.320.0)
+
+- Apply the tall yellow training mannequin shell to every dummy, including Foundry and Skyway. Keep the existing role indicators, collision volumes and drill-specific carried props.
+- Correct Skyway guardrail shading at hard cross-section edges, separating underside, top, sides and pit-end cap normals while retaining the curved track's existing shape. Verify upward/downward normals and the outward-facing cap directions.
+
 ## Field Test 319 (v0.319.0)
 
 - Make charging-pod entry a single continuous interaction: open the doors, align and walk into the chamber using collision-aware movement, close the doors, and then offer the dawn/dusk rest choice. Cancel or an obstructed route opens the exit and restores controls.

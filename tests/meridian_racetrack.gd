@@ -64,15 +64,20 @@ func _run() -> void:
 	var spans := Skyway.COUNT*2-(Skyway.PIT_INLET_LAST-Skyway.PIT_INLET_FIRST)
 	check(rail_vertices.size()==(spans*4+2)*6,"each rail span has four closed sides and two end caps")
 	var bottom_vertices := 0
+	var top_vertices := 0
 	for i in rail_vertices.size():
 		if is_equal_approx(rail_vertices[i].y,upper.y) and rail_normals[i].y<-.99:
 			bottom_vertices+=1
+		if is_equal_approx(rail_vertices[i].y,upper.y+1.38) and rail_normals[i].y>.99:
+			top_vertices+=1
 	check(bottom_vertices==spans*6,"all guardrail underside faces point down")
+	check(top_vertices==spans*6,"all guardrail top faces point up with hard edges")
 	for cut: int in [Skyway.PIT_INLET_FIRST,Skyway.PIT_INLET_LAST]:
 		var end_at: Vector3 = track._point(cut,-Skyway.HALF_LANE)
 		var cap_vertices := 0
 		for i in rail_vertices.size():
-			if absf(rail_vertices[i].x-end_at.x)<.001 and absf(rail_normals[i].x)>.99:
+			var outward := 1.0 if cut==Skyway.PIT_INLET_FIRST else -1.0
+			if absf(rail_vertices[i].x-end_at.x)<.001 and rail_normals[i].x*outward>.99:
 				cap_vertices+=1
 		check(cap_vertices==6,"exposed pit rail end has a complete cap at %d"%cut)
 	var outside := Skyway.TURN+Skyway.HALF_LANE

@@ -225,14 +225,13 @@ func _set_collision_enabled(value: bool) -> void:
 		limb.set_deferred("disabled", not value)
 
 func _build_dummy() -> void:
-	# Use the same high-visibility training fit in the tutorial and its
-	# companion Stealth Grounds drill. Foundry retains orange calibration
-	# shells, and threat-size lighting still follows its own health tier.
+	# Every non-exterior mannequin shares the tall yellow safety shell.
+	# Keep the existing drill-specific held prop and threat-size indicator.
 	var training_fit: bool = get_meta(&"awareness_squad",&"") in [&"tutorial",&"meridian_stealth"]
-	var shell_tint := Color("#f9d532") if training_fit else Color("#ef861f")
+	var shell_tint := Color("#f9d532")
 	var orange := _mat(shell_tint, 0.0, 0.0)
 	orange.roughness = 0.38
-	var seams := _mat(Color("#a97d16") if training_fit else Color("#a85419"), 0.0, 0.0)
+	var seams := _mat(Color("#a97d16"), 0.0, 0.0)
 	var bellows := _mat(Color("#333535"), 0.0, 0.03)
 	var gray := _mat(Color("#697478"), 0.0, 0.13)
 	var chrome := _mat(Color("#a3acaf"), 0.0, 0.20)
@@ -268,8 +267,8 @@ func _build_dummy() -> void:
 	_head = _pivot(torso, "MoldedTestHead", Vector3(0, 0.711, 0.013))
 	# Keep the animated head pivot and all hit volumes at their original
 	# positions. The molded upper crown is a visibly taller, cosmetic shell.
-	var crown_margin := .069 if training_fit else 0.0
-	_loft(_head, "SculptedYellowFace" if training_fit else "SculptedOrangeFace", Vector3.ZERO, [
+	var crown_margin := .069
+	_loft(_head, "SculptedYellowFace", Vector3.ZERO, [
 		Vector4(-0.033, 0.040, 0.042, -0.036), Vector4(-0.015, 0.058, 0.052, -0.028),
 		Vector4(0.013, 0.068, 0.067, -0.013), Vector4(0.047, 0.078, 0.085, 0.0),
 		Vector4(0.082, 0.092, 0.093, 0.012), Vector4(0.119, 0.093, 0.091, 0.014),

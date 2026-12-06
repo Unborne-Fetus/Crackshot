@@ -176,14 +176,21 @@ func _build_lane() -> void:
 				# One double-sided barrier surface, joined at shared track samples.
 				var outer := edge+sign*0.47
 				var top := Vector3.UP*1.38
+				# Separate the four cross-section faces at their hard edges while
+				# retaining smooth normals along each curved side of the track.
+				rail.set_smooth_group(0)
 				_rail_quad(rail, a, a+top, b+top, b,sign)
 				var outer_a := _point(i,outer)
 				var outer_b := _point(i+1,outer)
+				rail.set_smooth_group(1)
 				_rail_quad(rail, outer_b, outer_b+top, outer_a+top, outer_a,sign)
+				rail.set_smooth_group(2)
 				_rail_quad(rail, a+top, outer_a+top, outer_b+top, b+top,sign)
 				# Close the underside and the two exposed pit-inlet ends.
 				# All use the exact existing endpoints, never span the opening.
+				rail.set_smooth_group(3)
 				_rail_quad(rail,a,b,outer_b,outer_a,sign)
+				rail.set_smooth_group(4)
 				if sign<0.0 and i==PIT_INLET_FIRST-1:
 					_rail_quad(rail,b,b+top,outer_b+top,outer_b,sign)
 				if sign<0.0 and i==PIT_INLET_LAST:

@@ -63,7 +63,7 @@ func _run() -> void:
 	_expect(dummy.carried_carbine.has_node("CarbineReceiver/InertRangeMagazine")
 		and dummy.cannon.global_position.distance_to(dummy.carried_carbine.global_position) > 0.40,
 		"training firearm has a visible receiver and magazine, not a hand-blaster origin")
-	_expect(dummy._head.has_node("SculptedOrangeFace")
+	_expect(dummy._head.has_node("SculptedYellowFace")
 		and dummy._head.find_children("CalibrationTemple*", "", true, false).size() == 2
 		and dummy._finisher_torso.has_node("RibbedRubberWaist")
 		and dummy._finisher_torso.has_node("ExposedInstrumentedNeck")
@@ -75,10 +75,12 @@ func _run() -> void:
 	tutorial.set_meta(&"awareness_squad",&"tutorial")
 	tutorial.max_health = dummy.max_health
 	root.add_child(tutorial)
-	var ordinary_face := dummy._head.get_node("SculptedOrangeFace") as MeshInstance3D
+	var ordinary_face := dummy._head.get_node("SculptedYellowFace") as MeshInstance3D
 	var training_face := tutorial._head.get_node_or_null("SculptedYellowFace") as MeshInstance3D
-	_expect(training_face!=null and training_face.mesh.get_aabb().end.y>ordinary_face.mesh.get_aabb().end.y+.065
-		and tutorial.body_mat.albedo_color==Color("#f9d532"),"tutorial mannequin has a taller yellow safety shell")
+	_expect(training_face!=null and training_face.mesh.get_aabb().is_equal_approx(ordinary_face.mesh.get_aabb())
+		and training_face.mesh.get_aabb().end.y>.25
+		and dummy.body_mat.albedo_color==Color("#f9d532")
+		and tutorial.body_mat.albedo_color==dummy.body_mat.albedo_color,"Foundry and tutorial share the same tall yellow safety shell")
 	var automatic := tutorial.carried_carbine.get_node_or_null("CarbineReceiver/GridlineAutomaticDisplay")
 	_expect(automatic!=null and automatic.has_node("RepeaterBridge") and automatic.has_node("DetachableMagazine")
 		and automatic.has_node("BlueOpaliteModule/WholeOpaliteTank"),
@@ -102,6 +104,13 @@ func _run() -> void:
 		and stealth._head_collision.transform.is_equal_approx(dummy._head_collision.transform)
 		and stealth.attack_damage == dummy.attack_damage,
 		"the matching shell leaves the scout lamp, hitbox and combat data intact")
+	var skyway := Enemy.new()
+	skyway.set_meta(&"awareness_squad",&"skyway_training")
+	skyway.position = Vector3(8,0,0)
+	root.add_child(skyway)
+	_expect(skyway.body_mat.albedo_color==dummy.body_mat.albedo_color
+		and skyway._head.has_node("SculptedYellowFace"),"Skyway uses the same yellow dummy fit")
+	skyway.free()
 	stealth.free()
 	tutorial.free()
 	dummy.warning = 0.3
