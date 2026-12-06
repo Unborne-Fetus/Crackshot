@@ -79,7 +79,7 @@ func _mode(mode:String,out:String,prefix:String) -> void:
 		root.size=Vector2i(960,540)
 		var save_dir:=ProjectSettings.globalize_path(out)
 		_require(DirAccess.make_dir_recursive_absolute(save_dir)==OK,"output capture directory")
-		var shots:Array[Array]=[
+		var shots:Array=[
 			["01-deck",Vector3(89,12.5,58),Vector3(88,11.01,49)],
 			["02-wall",Vector3(123,9.1,47),Vector3(114,9.7,44)],
 			["03-honed-roof",Vector3(122,55,-22),Vector3(93,22.1,-22)]

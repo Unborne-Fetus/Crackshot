@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 353 (v0.353.0)
+
+- Repair the observed floor-render test runtime error by keeping its conditional shot table an ordinary Array, matching Godot's array literal type. The three actual camera comparisons and all image thresholds remain intact.
+- Update the ramp finish verification to sample the active Twin Keels mesh using its live local foot, threshold and global transform, with expected collision slope derived from those endpoints instead of retired base coordinates. Preserve all 35 collision probes and both rendered A/B comparisons. Windows publication remains gated on the full suite.
+
 ## Field Test 352 (v0.352.0)
 
 - Update the Web release checks to ride the rebuilt Meridian’s open ring and render the new atrium and glass skybridge. Keep the existing render quality thresholds and Windows validation intact.

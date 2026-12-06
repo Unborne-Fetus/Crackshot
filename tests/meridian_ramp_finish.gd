@@ -2,7 +2,7 @@ extends SceneTree
 ## A structural check headless; real Compatibility displays also compare the
 ## authored surface from two ordinary rider heights on the real station.
 const Arena := preload("res://scripts/arena.gd")
-const Base := preload("res://scripts/meridian_base.gd")
+const Hub := preload("res://scripts/meridian_twin_keels.gd")
 const Look := preload("res://scripts/meridian_look.gd")
 const Catalog := preload("res://scripts/surface_catalog.gd")
 const FRAME_SIZE := Vector2i(960,540)
@@ -30,7 +30,12 @@ func _verify() -> void:
 	arena.set_outdoor_view(true)
 	var base: Node3D = arena.open_world.base
 	base.set_physics_process(false)
-	var ramp_mesh := base.get_node_or_null("MeridianTwinKeels/StarboardArrival/SlopingArrivalLane") as MeshInstance3D
+	var hub: Node3D = base._new_hub
+	var ramp_mesh := hub.get_node_or_null("StarboardArrival/SlopingArrivalLane") as MeshInstance3D
+	var foot: Vector3 = hub.dry_ramp_foot()
+	var threshold: Vector3 = Hub.ARRIVAL_THRESHOLD
+	var expected_up := (threshold-foot).cross(Vector3.RIGHT).normalized().y
+	expected_up = absf(expected_up)
 	_check(ramp_mesh!=null and ramp_mesh.mesh.get_surface_count()==1,"one continuous exterior ramp surface uses the finish")
 	_check(ramp_mesh!=null and ramp_mesh.material_override==Look.kit("ramp"),"real visible ramp surface owns the candidate shader")
 	_check(Look.kit("ramp").get_shader_parameter(&"ramp_plating")==true,"ramp uses modeled traction finish")
@@ -44,11 +49,11 @@ func _verify() -> void:
 	var space := base.get_world_3d().direct_space_state
 	for t: float in [.15,.29,.41,.56,.68,.78,.90]:
 		for x: float in [-3.40,-1.80,0.0,1.80,3.40]:
-			var center: Vector3 = base.to_global(Base.north_ramp_at(lerpf(Base.RAMP_TOP.z,Base.RAMP_FOOT.z,t))+Vector3(x,0,0))
+			var center: Vector3 = hub.to_global(threshold.lerp(foot,t)+Vector3(x,0,0))
 			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(center+Vector3.UP*.25,center-Vector3.UP*.25,1))
 			_check(not hit.is_empty() and String(hit.collider.name).begins_with("SlopingArrivalLane") and
-				absf((hit.position as Vector3).y-center.y)<.025 and absf((hit.normal as Vector3).y-55.0/sqrt(55.0*55.0+34.0*34.0))<.025,
-				"collision follows the curved ramp at %.2f / %.1f" % [t,x])
+				absf((hit.position as Vector3).y-center.y)<.025 and absf((hit.normal as Vector3).y-expected_up)<.025,
+				"collision follows the rebuilt straight ramp at %.2f / %.1f" % [t,x])
 	if not headless and failures==0:
 		var camera := Camera3D.new()
 		camera.fov=61.0
@@ -56,9 +61,9 @@ func _verify() -> void:
 		root.add_child(camera)
 		camera.make_current()
 		for sample: Array in [[.26,1.68,"foot"],[.60,1.33,"bike"]]:
-			var start: Vector3 = Base.north_ramp_at(lerpf(Base.RAMP_TOP.z,Base.RAMP_FOOT.z,float(sample[0])))
-			camera.global_position=base.to_global(start+Vector3(0,float(sample[1]),0))
-			camera.look_at(base.to_global(Base.RAMP_FOOT+Vector3(0,.32,7.0)))
+			var start: Vector3 = threshold.lerp(foot,float(sample[0]))
+			camera.global_position=hub.to_global(start+Vector3(0,float(sample[1]),0))
+			camera.look_at(hub.to_global(foot+Vector3(0,.32,7.0)))
 			await _pair(ramp_mesh,sample[2])
 		camera.free()
 	arena.free()
