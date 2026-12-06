@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 330 (v0.330.0)
+
+- Use the same Meridian training-room geographic names in the pause screen, live HUD, diagnostic capture and Web boot logging. Preserve room-specific practice rules, progression and gear handling. Handle an uninitialized zone without indexing the last array element.
+- Extend the widescreen regression with shared hub and unchanged Basin naming checks.
+
 ## Field Test 329 (v0.329.0)
 
 - Update the widescreen changelog regression to exercise the intended concise default, complete full notes, merged duplicate version headings, and existing navigation. Wire explicit controller focus through the new toggle.

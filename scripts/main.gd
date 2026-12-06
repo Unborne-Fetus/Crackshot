@@ -446,6 +446,13 @@ func _browser_startup(stage: String) -> void:
 	if page != null:
 		page.crackshotStage(stage)
 
+static func meridian_zone_title(zone: int) -> String:
+	if zone<0 or zone>=RANGE_NAMES.size():
+		return "MERIDIAN"
+	if zone in [ARENA.RangeId.TUTORIAL,ARENA.RangeId.PLATES,ARENA.RangeId.ROBOTS,ARENA.RangeId.STEALTH]:
+		return "MERIDIAN / "+RANGE_NAMES[zone]
+	return RANGE_NAMES[zone]
+
 func _sync_zone() -> void:
 	var at: Vector3 = player.global_position
 	var next_zone: int = arena.zone_at(at)
@@ -1657,9 +1664,9 @@ func _process(delta: float) -> void:
 	if playtest_active:
 		var now := Time.get_ticks_msec()
 		var fps := Engine.get_frames_per_second()
-		_playtest.tick(player,RANGE_NAMES[current_range],now,fps)
+		_playtest.tick(player,meridian_zone_title(current_range),now,fps)
 		if is_instance_valid(_playtest_stream) and _playtest_stream.enabled:
-			_playtest_stream.tick(player,RANGE_NAMES[current_range],now,fps,get_viewport())
+			_playtest_stream.tick(player,meridian_zone_title(current_range),now,fps,get_viewport())
 	else:
 		_playtest.inactive()
 		if is_instance_valid(_playtest_stream) and _playtest_stream.enabled:
@@ -2539,11 +2546,7 @@ func _update_score() -> void:
 	robot_down = not nearby_bots.is_empty() and robot_hits == nearby_bots.size()
 	if not is_instance_valid(score_label):
 		return
-	var zone_name: String = RANGE_NAMES[current_range]
-	# Geographic hub identity is independent from the existing room state,
-	# exit timers, progression and practice-room behavior.
-	if current_range in [ARENA.RangeId.TUTORIAL,ARENA.RangeId.PLATES,ARENA.RangeId.ROBOTS,ARENA.RangeId.STEALTH]:
-		zone_name="MERIDIAN / "+zone_name
+	var zone_name := meridian_zone_title(current_range)
 	var plates := "PLATES %d/%d" % [target_hits, nearby_targets.size()]
 	var threats := "%s %d/%d" % ["REMNANTS" if current_range in [ARENA.RangeId.WORLD,ARENA.RangeId.EXTERIOR] else "DUMMIES", robot_hits, nearby_bots.size()]
 	if current_range == ARENA.RangeId.WORLD:
@@ -2670,7 +2673,7 @@ func _apply_capture_state(delta: float, captured: bool) -> void:
 		var campaign_play := not is_instance_valid(_surface_workshop)
 		arena.set_physics_process(campaign_play)
 		if OS.has_feature("web") and campaign_play:
-			print("CRACKSHOT WEB BOOT: deployed into ", RANGE_NAMES[current_range])
+			print("CRACKSHOT WEB BOOT: deployed into ", meridian_zone_title(current_range))
 		arena.set_environment_motion_active(campaign_play)
 		arena.set_ai_active(campaign_play)
 		wildlife.set_habitat_paused(not campaign_play)
@@ -3100,7 +3103,7 @@ func _pause(on_death: bool) -> void:
 	menu.show()
 	title_label.text = "SIGNAL LOST" if on_death else ("PAUSED" if started else "CRACKSHOT")
 	_sync_zone()
-	subhead.text = RANGE_NAMES[current_range]
+	subhead.text = meridian_zone_title(current_range)
 	play_button.text = "REDEPLOY" if on_death else ("RESUME" if started else ("CONTINUE" if not _campaign.is_empty() else "NEW GAME"))
 	save_button.visible = started
 	save_button.disabled = dead
@@ -3426,7 +3429,7 @@ func _begin_playtest_marker() -> void:
 	var in_workshop := is_instance_valid(_surface_workshop)
 	var in_models := in_workshop and _surface_workshop.has_method(&"active_title")
 	var actor: CharacterBody3D = null if in_models else player
-	var zone: String = RANGE_NAMES[current_range]
+	var zone: String = meridian_zone_title(current_range)
 	if in_models:
 		zone = _surface_workshop.workshop_context()
 		var specimen: String = _surface_workshop.active_title()
