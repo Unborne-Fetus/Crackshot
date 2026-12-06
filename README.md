@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 429 (v0.429.0)
+
+- Extend Windows release validation to the lift, lighting and surface-wear suites.
+- Render the real party searchlight shader and measure its progressively fading brightness against a dark control frame.
+
 ## Field Test 428 (v0.428.0)
 
 - Add continuous metal glazing shoes and lower deck fascia to the skybridge and its necks.
