@@ -553,10 +553,13 @@ func _racetrack() -> void:
 			_box(n,"AmberRaceRim",norm*(ROAD_OUTER-.18)+h+Vector3.UP*1.12,Vector3(.39,.12,2.2),"light",false,rot)
 	_finish(n,"ContinuousRingRoad",deck,"road",true)
 	_finish(n,"RecessedInfield",center,"keel",true)
-	_finish(n,"StructuralRaceBowl",skirts,"panel")
-	_finish(n,"StructuralRaceBowlUnderside",underside,"keel")
-	_finish(n,"InfieldDatumRiser",inner_riser,"rim")
-	# The existing deck already supplies collision and upper shadow coverage.
+	# These three visible structural faces form the ceiling above the
+	# lower bridge and the sides of the track. The road and infield
+	# surfaces are separate and cannot stop a capsule crossing these faces.
+	_finish(n,"StructuralRaceBowl",skirts,"panel",true)
+	_finish(n,"StructuralRaceBowlUnderside",underside,"keel",true)
+	_finish(n,"InfieldDatumRiser",inner_riser,"rim",true)
+	# The existing deck supplies upper shadow coverage; avoid duplicate shadows.
 	(n.get_node("StructuralRaceBowlUnderside") as MeshInstance3D).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	(n.get_node("InfieldDatumRiser") as MeshInstance3D).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_finish(n,"OutsideTrackBarrier",outer_rail,"frame",true)
