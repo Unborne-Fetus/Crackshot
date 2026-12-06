@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 364 (v0.364.0)
+
+- Follow up on the archived cleaning-spray appearance report: use a cached 64-pixel soft mist texture with mipmaps, more evenly distributed radial samples, gentle end-of-travel fading and bounded droplet size variation. Update only visible instances and perform no instance writes when hidden. Keep the same 64-instance budget, contact distance and cleaning interaction. Extend the focused visual-policy test and run it in Windows packaging. Visual acceptance remains pending.
+
 ## Field Test 363 (v0.363.0)
 
 - Follow up on the archived outdated plant exhibit request: refresh all twelve secondary and tertiary understory previews from the current Basin plant factory even when an older mesh-library slot exists. Cache the twelve immutable preview meshes, retain the original authored bounds and scale, and check topology, pigments and resource identity in the Windows specimen regression. The twelve original canopy/understory proxies already use the live bake path. Visual review remains pending.

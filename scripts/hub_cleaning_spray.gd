@@ -5,6 +5,20 @@ var _mist: MultiMeshInstance3D
 var _trigger: Node3D
 const DROPLETS := 64
 const NOZZLE := Vector3(0,-.045,-.075)
+static var _mist_texture: ImageTexture
+
+static func mist_texture() -> ImageTexture:
+	if _mist_texture!=null:
+		return _mist_texture
+	var soft := Image.create(64,64,false,Image.FORMAT_RGBA8)
+	for y in 64:
+		for x in 64:
+			var radius := (Vector2(x+.5,y+.5)/32.0-Vector2.ONE).length()
+			var alpha := exp(-5.5*radius*radius)*(1.0-smoothstep(.65,1.0,radius))
+			soft.set_pixel(x,y,Color(1.0,1.0,1.0,alpha))
+	soft.generate_mipmaps()
+	_mist_texture=ImageTexture.create_from_image(soft)
+	return _mist_texture
 
 func _ready() -> void:
 	var shell := _paint(Color("#85c7c5"),.31,.08)
@@ -34,13 +48,9 @@ func _ready() -> void:
 	drops.use_colors=true
 	var bead := QuadMesh.new()
 	bead.size=Vector2(.015,.015)
-	var soft := Image.create(32,32,false,Image.FORMAT_RGBA8)
-	for y in 32:
-		for x in 32:
-			var radius := (Vector2(x+.5,y+.5)/16.0-Vector2.ONE).length()
-			soft.set_pixel(x,y,Color(1.,1.,1.,pow(maxf(0.,1.-radius),1.75)))
 	var translucent := _paint(Color("#d7ffff"),.20,.0)
-	translucent.albedo_texture=ImageTexture.create_from_image(soft)
+	translucent.albedo_texture=mist_texture()
+	translucent.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	translucent.vertex_color_use_as_albedo=true
 	translucent.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 	translucent.billboard_mode=BaseMaterial3D.BILLBOARD_ENABLED
@@ -58,16 +68,22 @@ func _ready() -> void:
 		_right_glove.position=Vector3(.008,.11,.105)
 
 func _update_mist(seconds: float, strength: float, distance: float) -> void:
-	_mist.multimesh.visible_instance_count=roundi(DROPLETS*clampf(strength,0.0,1.0))
-	_trigger.rotation.x=.22*strength*pow(.5+.5*sin(seconds*15.0),2.0)
-	for i in DROPLETS:
+	var amount := clampf(strength,0.0,1.0)
+	var count := roundi(DROPLETS*amount)
+	_mist.multimesh.visible_instance_count=count
+	_trigger.rotation.x=.22*amount*pow(.5+.5*sin(seconds*15.0),2.0)
+	# Hidden instances need no transform or color writes. Newly visible
+	# instances are initialized by the same loop before this frame renders.
+	for i in count:
 		var t := fposmod(seconds*2.6+float(i)*.61803399,1.0)
 		var angle := float(i)*2.399963
-		var radius := .055*t*sqrt(float(i%11+1)/11.0)
+		var radial_sample := fposmod(float(i)*.754877666+.11,1.0)
+		var radius := .055*t*sqrt(radial_sample)
 		var at := NOZZLE+Vector3(cos(angle)*radius,-distance*t,sin(angle)*radius)
-		var fade := smoothstep(0.,.14,t)*(1.-smoothstep(.72,1.,t))
-		_mist.multimesh.set_instance_transform(i,Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*(.42+.8*t)),at))
-		_mist.multimesh.set_instance_color(i,Color(1.,1.,1.,fade*.57*strength))
+		var fade := smoothstep(0.,.14,t)*(1.-smoothstep(.62,1.,t))
+		var size := (.42+.8*t)*lerpf(.83,1.17,radial_sample)
+		_mist.multimesh.set_instance_transform(i,Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*size),at))
+		_mist.multimesh.set_instance_color(i,Color(1.,1.,1.,fade*.50*amount))
 
 func animate_contact(seconds: float,brush: Vector3,brush_up: Vector3,cloth: Vector3,cloth_up: Vector3,
 		camera: Camera3D,shoulder_left: Vector3,shoulder_right: Vector3,engagement: float = 1.0) -> void:
