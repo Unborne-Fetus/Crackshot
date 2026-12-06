@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 373 (v0.373.0)
+
+- Reuse only the verified Windows x64 release template rather than restoring the full multi-platform export cache. Run the restart and normal-close updater cases independently; both must still pass before release.
+
 ## Field Test 372 (v0.372.0)
 
 - Transfer only the ZIP to the Windows publisher, verify and recover the exact EXE from it, and continue publishing both download formats. Run startup, saved ride, pairing, frontier and embedded-pack checks independently without removing any release gates.

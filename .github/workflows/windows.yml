@@ -30,11 +30,33 @@ jobs:
         run: |
           python3 -m unittest discover -s tools -p test_check_release_notes.py
           python3 tools/check_release_notes.py
+      - name: Reuse only the Windows x64 release template
+        id: win_template
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.local/share/godot/export_templates/4.7.2.stable/windows_release_x86_64.exe
+            ~/.local/share/godot/export_templates/4.7.2.stable/windows_release_x86_64.exe.sha256
+          key: godot-4.7.2-stable-windows-release-x64-v1-${{ runner.os }}
       - uses: chickensoft-games/setup-godot@v2
         with:
           version: 4.7.2
           use-dotnet: false
-          include-templates: true
+          # The pinned official setup action seeds the exact file on a cold cache.
+          include-templates: ${{ steps.win_template.outputs.cache-hit != 'true' }}
+      - name: Verify the cached release template or seed its digest
+        shell: bash
+        env:
+          WINDOWS_TEMPLATE_CACHE: ${{ steps.win_template.outputs.cache-hit }}
+        run: |
+          set -euo pipefail
+          cd "$HOME/.local/share/godot/export_templates/4.7.2.stable"
+          test -s windows_release_x86_64.exe
+          if [[ "$WINDOWS_TEMPLATE_CACHE" == "true" ]]; then
+            sha256sum --check windows_release_x86_64.exe.sha256
+          else
+            sha256sum windows_release_x86_64.exe > windows_release_x86_64.exe.sha256
+          fi
       - name: Reuse the checked soundtrack encode
         id: radio-cache
         uses: actions/cache@v4
@@ -344,16 +366,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [boot, ride, frontier-a, frontier-b, frontier-c, updater]
+        lane: [boot, ride, frontier-a, frontier-b, frontier-c, updater-restart, updater-close]
     runs-on: windows-latest
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
-        if: matrix.lane != 'updater' && matrix.lane != 'boot'
+        if: startsWith(matrix.lane, 'updater-') == false && matrix.lane != 'boot'
         with:
           persist-credentials: false
       - uses: chickensoft-games/setup-godot@v2
-        if: matrix.lane != 'updater' && matrix.lane != 'boot'
+        if: startsWith(matrix.lane, 'updater-') == false && matrix.lane != 'boot'
         with:
           version: 4.7.2
           use-dotnet: false
@@ -481,8 +503,10 @@ jobs:
             }
           }
       - name: Exercise Windows updates with explicit restart and normal exit
-        if: matrix.lane == 'updater'
+        if: startsWith(matrix.lane, 'updater-')
         shell: pwsh
+        env:
+          UPDATER_LANE: ${{ matrix.lane }}
         run: |
           $ErrorActionPreference = "Stop"
           $output = (Resolve-Path windows-release).Path
@@ -492,7 +516,12 @@ jobs:
           $previous = '06706f8c0d636112642ba770e369d9e8f50fb99d9ba0271c9092594f323a0bea'
           Invoke-WebRequest -Uri 'https://github.com/Unborne-Fetus/Crackshot/releases/download/v0.17.0/Crackshot-Windows-x64.exe' -OutFile $fixture
           if ((Get-FileHash $fixture -Algorithm SHA256).Hash.ToLowerInvariant() -ne $previous) { throw "Previous fixture failed verification" }
-          foreach ($relaunch in @($true, $false)) {
+          if ($env:UPDATER_LANE -notin @("updater-restart", "updater-close")) { throw "Unexpected updater lane" }
+          # These two branches already use independent installations/profiles.
+          # Run them in separate jobs while requiring both at publication.
+          $relaunch = $env:UPDATER_LANE -eq "updater-restart"
+          foreach ($scenario in @($relaunch)) {
+            $relaunch = $scenario
             $temp = Join-Path $env:RUNNER_TEMP ("Crackshot isolated updater "+[guid]::NewGuid().ToString("N"))
             $env:APPDATA = Join-Path $temp "AppData"
             # A graphical parent writes these settings before either update
