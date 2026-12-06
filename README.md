@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 365 (v0.365.0)
+
+- Finish the covered skybridge connection at the museum opening, keeping the centerline walkable and the glazed edges protected.
+- Keep indoor lighting at the bridge and central museum thresholds instead of briefly switching to Basin weather.
+- Add a visible steel underside to the arrival ramp without changing its driving surface or collision.
+
 ## Field Test 364 (v0.364.0)
 
 - Follow up on the archived cleaning-spray appearance report: use a cached 64-pixel soft mist texture with mipmaps, more evenly distributed radial samples, gentle end-of-travel fading and bounded droplet size variation. Update only visible instances and perform no instance writes when hidden. Keep the same 64-instance budget, contact distance and cleaning interaction. Extend the focused visual-policy test and run it in Windows packaging. Visual acceptance remains pending.

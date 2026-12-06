@@ -151,6 +151,14 @@ func _run() -> void:
 		for y: float in [11.35,12.65,14.5]:
 			var opening := PhysicsRayQueryParameters3D.create(hub.to_global(Vector3(89,y,z)),hub.to_global(Vector3(64,y,z)),1,[game.player.get_rid()])
 			check(space.intersect_ray(opening).is_empty(),"museum bridge doorway is open at multiple lateral positions and heights")
+	for x:float in [66.5,69.0,71.5]:
+		var canopy:=PhysicsRayQueryParameters3D.create(hub.to_global(Vector3(x,17.5,0)),hub.to_global(Vector3(x,15.5,0)),1)
+		var roof_hit:=space.intersect_ray(canopy)
+		check(not roof_hit.is_empty() and String(roof_hit.collider.name).begins_with("MuseumBridgeNeckRoof"),"bridge neck roof reaches the gallery opening")
+		for side:float in [-1.0,1.0]:
+			var pane:=PhysicsRayQueryParameters3D.create(hub.to_global(Vector3(x,13,side*3.7)),hub.to_global(Vector3(x,13,side*4.8)),1)
+			var wall_hit:=space.intersect_ray(pane)
+			check(not wall_hit.is_empty() and String(wall_hit.collider.name).begins_with("MuseumBridgeNeckGlass"),"the neck has continuous glazed side protection")
 	for z: float in [-6.0,6.0]:
 		var outside := PhysicsRayQueryParameters3D.create(hub.to_global(Vector3(76,12.5,z)),hub.to_global(Vector3(70,12.5,z)),1)
 		check(not space.intersect_ray(outside).is_empty(),"adjacent gallery glass remains solid")

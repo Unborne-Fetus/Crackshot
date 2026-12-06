@@ -30,6 +30,15 @@ func _run() -> void:
 	_expect(arena._meridian_night==0.0 and is_equal_approx(arena._atmosphere.ambient_light_energy,.67),"day keeps the authored interior profile")
 	var tutorial_guides: StandardMaterial3D = arena.mats["mint"]
 	var pressure_glass: StandardMaterial3D = hub._colors["glass"]
+	for x:float in [65.9,66.1,69.0,71.9,72.0,72.2,74.0,80.0]:
+		var seam:Vector3=hub.to_global(Vector3(x,11.05,0))
+		_expect(arena.zone_at(seam)==Arena.RangeId.ATRIUM,"bridge-to-gallery crossing keeps indoor lighting at x=%s"%x)
+		base.update_exterior_glazing(seam+Vector3.UP*1.65)
+		_expect(pressure_glass.transparency==BaseMaterial3D.TRANSPARENCY_ALPHA,"bridge camera retains transparent glass")
+	for z:float in [35.9,36.05,36.5,37.0,37.15]:
+		var threshold:Vector3=hub.to_global(Vector3(91,11.05,z))
+		_expect(arena.zone_at(threshold)==Arena.RangeId.ATRIUM,"gallery threshold does not trigger exterior weather at z=%s"%z)
+	_expect(arena.zone_at(hub.to_global(Vector3(69,11.05,7)))==Arena.RangeId.WORLD,"open air beside the connector remains outdoors")
 	var glass_day_tint := pressure_glass.albedo_color
 	var atrium_guides: StandardMaterial3D = base._materials[&"atrium_signal"]
 	var atrium_day_tint := atrium_guides.emission

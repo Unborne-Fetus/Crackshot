@@ -47,6 +47,12 @@ func _verify() -> void:
 		var normals:PackedVector3Array=ramp_mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_NORMAL]
 		for normal:Vector3 in normals:
 			_check(normal.y>.70,"traction mesh faces up; do not test the invisible back face")
+	var soffit:=hub.get_node_or_null("StarboardArrival/ArrivalRampSoffit") as MeshInstance3D
+	_check(soffit!=null and hub.get_node_or_null("StarboardArrival/ArrivalRampSoffitBody")==null,"arrival underside is a visible shell with no extra collider")
+	if soffit!=null:
+		var underside_normals:PackedVector3Array=soffit.mesh.surface_get_arrays(0)[Mesh.ARRAY_NORMAL]
+		for normal:Vector3 in underside_normals:
+			_check(normal.y<-.70,"the underside faces down to the Basin")
 	_check(ramp_mesh!=null and ramp_mesh.material_override==Look.kit("ramp"),"real visible ramp surface owns the candidate shader")
 	_check(Look.kit("ramp").get_shader_parameter(&"ramp_plating")==true,"ramp uses modeled traction finish")
 	for stable: String in ["deck","tread","cladding","rail","trim"]:

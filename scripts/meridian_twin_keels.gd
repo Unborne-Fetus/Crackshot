@@ -235,6 +235,14 @@ func _arrival() -> void:
 	_finish(n,"SlopingArrivalLane",road,"road",true)
 	(n.get_node("SlopingArrivalLane") as MeshInstance3D).position=midpoint
 	(n.get_node("SlopingArrivalLaneBody") as StaticBody3D).position=midpoint
+	# A steel soffit closes the one-sided road mesh from below. The original
+	# drivable collision and top finish stay exactly where they were.
+	var soffit:=_surface()
+	var lower:=low-Vector3.UP*.30
+	var upper:=high-Vector3.UP*.30
+	_quad(soffit,lower+Vector3.LEFT*5.5,lower+Vector3.RIGHT*5.5,upper+Vector3.RIGHT*5.5,upper+Vector3.LEFT*5.5)
+	_finish(n,"ArrivalRampSoffit",soffit,"rim")
+	(n.get_node("ArrivalRampSoffit") as MeshInstance3D).position=midpoint
 	for i in range(1,14):
 		var t:=float(i)/14.
 		var a:=foot.lerp(ARRIVAL_THRESHOLD,t)+Vector3.UP*.023
@@ -263,9 +271,12 @@ func _bridge() -> void:
 	var n:=_parent("SkybridgeBelowTrack")
 	_box(n,"BridgeDeck",Vector3(0,DECK_Y-.46,0),Vector3(132.3,.92,8.76),"frame",true)
 	_box(n,"BridgeRoof",Vector3(0,DECK_Y+5.22,0),Vector3(132.04,.55,9.0),"panel",true)
+	# Tie the centerline physically into the inboard gallery doorway.
+	_box(n,"MuseumBridgeNeckRoof",Vector3(69.075,DECK_Y+5.22,0),Vector3(6.45,.55,9.0),"panel",true)
 	for edge: float in [-1,1]:
 		var z:=edge*4.38
 		_box(n,"ContinuousTurquoiseGlazing",Vector3(0,DECK_Y+2.52,z),Vector3(131.8,5.0,.17),"glass",true)
+		_box(n,"MuseumBridgeNeckGlass",Vector3(69.025,DECK_Y+2.52,z),Vector3(6.55,5.0,.17),"glass",true)
 		_box(n,"LitSafetySil",Vector3(0,DECK_Y+1.12,z),Vector3(131.8,.105,.18),"light")
 		for i in 15:
 			var x:=-66.+float(i)*9.42857
@@ -509,7 +520,7 @@ func layout_zone(world_at: Vector3) -> StringName:
 			return &"track"
 		if p.x>=-92.0 and p.x<=-63.0 and absf(p.z)<4.25:
 			return &"track_access"
-	if p.y>=DECK_Y-.31 and p.y<DECK_Y+5.25 and absf(p.x)<INNER_X+.05 and absf(p.z)<4.40:
+	if p.y>=DECK_Y-.31 and p.y<DECK_Y+5.25 and p.x>-INNER_X-.05 and p.x<=72.05 and absf(p.z)<4.40:
 		return &"skybridge"
 	if p.y>=DECK_Y-.32 and p.y<18.05 and p.x>=-113.40 and p.x<=-86.70:
 		if absf(p.z-60)<11.2:
@@ -518,6 +529,9 @@ func layout_zone(world_at: Vector3) -> StringName:
 			return &"pressure_hall"
 		if absf(p.z+35)<11.2:
 			return &"sentry_foundry"
+	# The walkable gallery threshold is inside, not a slice of Basin weather.
+	if absf(p.x-91.0)<4.10 and p.z>=36.0 and p.z<=37.05 and p.y>=DECK_Y-.25 and p.y<17.80:
+		return &"hub"
 	if p.x>72.0 and p.x<110 and p.z>-82.0 and p.z<36.03 and p.y>=DECK_Y-.25 and p.y<21.80:
 		return &"museum"
 	if p.z>=96.0 and p.z<=151.0 and absf(p.x-91.0)<=5.7 and p.y>=-arrival_drop-.3:
