@@ -253,6 +253,7 @@ var _motorcycle_added_enemy_mask := false
 var _frontier_ground: Node3D
 var _pavement_snap_remaining := 0.0
 var motorcycle_radio_boost: Callable
+var motorcycle_party_charge: Callable
 var _motorcycle_nitrous := 1.0
 var _motorcycle_nitrous_active := false
 var _motorcycle_nitrous_spent := false
@@ -305,7 +306,10 @@ func motorcycle_speed() -> float:
 	return Vector2(velocity.x, velocity.z).length() if motorcycle_active else 0.0
 
 func motorcycle_nitrous_fraction() -> float:
-	return _motorcycle_nitrous
+	return 1.0 if _party_charge_available() else _motorcycle_nitrous
+
+func _party_charge_available() -> bool:
+	return motorcycle_party_charge.is_valid() and bool(motorcycle_party_charge.call())
 
 func is_motorcycle_boosting() -> bool:
 	return motorcycle_active and _motorcycle_nitrous_active
@@ -314,6 +318,11 @@ func _update_motorcycle_nitrous(delta: float, grounded: bool, throttle: float, s
 	var held := InputMap.has_action(&"sprint") and Input.is_action_pressed(&"sprint")
 	_motorcycle_nitrous_active = false
 	if directional_input_suspended:
+		return
+	# Song bonus is an independent arcade charge pool. Preserve the
+	# ordinary charge and depletion latch when the bonus expires.
+	if _party_charge_available():
+		_motorcycle_nitrous_active=held and grounded and throttle>=.3 and speed>=-.05
 		return
 	if not held:
 		_motorcycle_nitrous_spent = false

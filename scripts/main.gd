@@ -2161,6 +2161,7 @@ func _tick_lift_hint(delta: float) -> void:
 func _tick_bike_view(delta: float) -> void:
 	if not is_instance_valid(bike_view):
 		return
+	bike_view.set_party_headlight(arena._radio_party_phase,arena._radio_party_strength)
 	var mounted: bool=player.motorcycle_active
 	var audible:=playing and capture_confirmed and not dead
 	if _bike_visual_active!=mounted:
@@ -4296,6 +4297,7 @@ func _build_ui() -> void:
 	_utility_radio.name = "FieldRadio"
 	add_child(_utility_radio)
 	player.motorcycle_radio_boost = _utility_radio.kickstart_playing
+	player.motorcycle_party_charge = _utility_radio.rainbow_requested
 	_utility_radio.station_changed.connect(_update_utility_label)
 	_utility_light = SpotLight3D.new()
 	_utility_light.name = "FieldFlashlight"

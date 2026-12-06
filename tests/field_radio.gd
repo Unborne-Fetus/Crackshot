@@ -389,6 +389,19 @@ func _run() -> void:
 	check(ymca_index>=0 and radio.select_track(ymca_index),"rainbow recording can be selected")
 	await frames(4)
 	check(radio.rainbow_requested() and hub._rainbow_active and hub._rainbow_exhausts.size()==8,"radio activates eight underside outlets")
+	check(game.player.motorcycle_party_charge.call(),"YMCA enables the independent bike charge bonus")
+	var saved_charge:float=game.player._motorcycle_nitrous
+	game.player._motorcycle_nitrous=.25
+	check(is_equal_approx(game.player.motorcycle_nitrous_fraction(),1.0),"party meter displays full bonus charge")
+	game.player._update_motorcycle_nitrous(.1,false,0.0,0.0)
+	check(is_equal_approx(game.player._motorcycle_nitrous,.25),"party does not overwrite ordinary charge")
+	game.player._motorcycle_nitrous=saved_charge
+	game.bike_view.set_party_headlight(.25,1.0)
+	var first_party_color:Color=game.bike_view._headlamp.light_color
+	game.bike_view.set_party_headlight(.75,1.0)
+	check(first_party_color!=game.bike_view._headlamp.light_color,"headlamp follows rainbow phase")
+	game.bike_view.set_party_headlight(.75,0.0)
+	check(game.bike_view._headlamp.light_color.is_equal_approx(Color("#fff0ce")),"headlamp restores ordinary warm light")
 	check(hub._rainbow_perimeter.size()==16 and hub._rainbow_lenses.size()>16,"both full hull perimeters and architectural lamps participate")
 	check(game.arena._radio_party and not game.arena._radio_storm,"party drives night clock and suppresses storm")
 	check(is_zero_approx(game.arena._basin_overcast_target),"party clears stale outdoor overcast even indoors")
@@ -578,6 +591,7 @@ func _run() -> void:
 	radio.toggle_station()
 	await frames(2)
 	check(not radio.rainbow_requested() and hub._rainbow_active and hub._party_strength>0.0,"manual radio pause begins a fade instead of instantly stopping rainbow")
+	check(not game.player.motorcycle_party_charge.call(),"song pause removes bonus without changing the ordinary charge")
 	var previous_ball_y:float=party_ball.position.y
 	hub.set_underside_rainbow(false,.1)
 	check(party_ball.visible and party_ball.position.y<previous_ball_y,"ball lowers gradually")

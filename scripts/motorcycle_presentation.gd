@@ -685,6 +685,11 @@ func _build_headlight() -> void:
 	_headlamp.hide()
 	_fork.add_child(_headlamp)
 
+func set_party_headlight(phase:float,strength:float) -> void:
+	if is_instance_valid(_headlamp):
+		var palette:=preload("res://scripts/party_palette.gd")
+		_headlamp.light_color=Color("#fff0ce").lerp(palette.tint(phase,.85),smoothstep(0.0,1.0,strength))
+
 func _set_headlight(on: bool) -> void:
 	if is_instance_valid(_headlamp) and _headlamp.visible != on:
 		_headlamp.visible = on

@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 454 (v0.454.0)
+
+- Add the YMCA arcade bike charge bonus and smoothly changing rainbow headlight, retaining the regular charge state and restoring the warm headlight on exit. Add radio integration regressions.
+
 ## Field Test 453 (v0.453.0)
 
 - Give all eleven Meridian searchlight mounts and optical heads fitted collision. Head collision follows the existing animated pose and persists when the song stops; the visible beams remain cosmetic. Add regression checks.
