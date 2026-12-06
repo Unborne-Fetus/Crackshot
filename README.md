@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 383 (v0.383.0)
+
+- Add shallow modeled asphalt edges to the tunnel roadway and exposed approach meshes, using the shared road-edge profile and a continuous taper at the outer welds. Keep the structural deck, collision, gutter and asphalt top unchanged. Add geometric checks for the original top vertices, edge bounds and taper.
+
 ## Field Test 382 (v0.382.0)
 
 - Extend modeled ordinary-road shoulders to regular and stitched horizon meshes, using one shared per-cell edge-selection pass. Preserve the existing merge and tunnel exclusions, terrain grade, collision and batching. Add a regression comparing the actual stitched geometry against both original and raised-edge vertex arrays.

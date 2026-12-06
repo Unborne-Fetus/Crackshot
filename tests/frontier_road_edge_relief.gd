@@ -1,6 +1,7 @@
 extends SceneTree
 const Road := preload("res://scripts/frontier_road.gd")
 const World := preload("res://scripts/open_world.gd")
+const Tunnel := preload("res://scripts/frontier_tunnels.gd")
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -91,7 +92,30 @@ func _run() -> void:
 		max_height = maxf(max_height,v.y)
 	apron_ok = apron_ok and absf(max_height-.081)<.001
 	apron_node.free()
-	var ok := clean and masks and apron_ok and stitch_ok and relief.get_surface_count()==1 and verts.size()>original.size()
+	var tunnel_ok := true
+	var straight := [Vector2(0,0),Vector2(0,10),Vector2.RIGHT,Vector2.RIGHT,0.0]
+	var plain_flat := SurfaceTool.new()
+	plain_flat.begin(Mesh.PRIMITIVE_TRIANGLES)
+	Road.flat_segment(plain_flat,straight,Vector2.ZERO,2.0,3.0)
+	var plain_verts: PackedVector3Array = plain_flat.commit_to_arrays()[Mesh.ARRAY_VERTEX]
+	var raised_flat := SurfaceTool.new()
+	raised_flat.begin(Mesh.PRIMITIVE_TRIANGLES)
+	Road.flat_segment(raised_flat,straight,Vector2.ZERO,2.0,3.0,true,.05,1.0)
+	var raised_verts: PackedVector3Array = raised_flat.commit_to_arrays()[Mesh.ARRAY_VERTEX]
+	tunnel_ok = raised_verts.size()==30 and plain_verts.size()==6
+	for p: Vector3 in plain_verts:
+		tunnel_ok = tunnel_ok and raised_verts.has(p)
+	for p: Vector3 in raised_verts:
+		tunnel_ok = tunnel_ok and absf(p.x)<=Road.HALF_WIDTH+.002
+		if absf(p.z)<.001:
+			tunnel_ok = tunnel_ok and p.y<=2.0+Road.DRAW_BIAS+.004
+		elif absf(p.z+10.0)<.001:
+			tunnel_ok = tunnel_ok and p.y<=3.0+Road.DRAW_BIAS+Road.EDGE_LIP_HEIGHT+.001
+	var tunnel_data := {"length":100.0}
+	tunnel_ok = tunnel_ok and is_equal_approx(Tunnel._edge_gain(tunnel_data,-Tunnel.DECK_EXTENSION),.05)
+	tunnel_ok = tunnel_ok and is_equal_approx(Tunnel._edge_gain(tunnel_data,100.0+Tunnel.DECK_EXTENSION),.05)
+	tunnel_ok = tunnel_ok and is_equal_approx(Tunnel._edge_gain(tunnel_data,50.0),1.0)
+	var ok := clean and masks and apron_ok and stitch_ok and tunnel_ok and relief.get_surface_count()==1 and verts.size()>original.size()
 	var no_ridge: PackedVector3Array = protected.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 	ok = ok and no_ridge==original and upward==8 and outside==8 and left_side==4 and right_side==4
 	# Four clipped edge pieces at four triangles each: 48 more vertices

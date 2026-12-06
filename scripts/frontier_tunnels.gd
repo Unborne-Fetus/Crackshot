@@ -74,6 +74,10 @@ static func cut(data: Dictionary,p: Vector2,original: float) -> float:
 	var strength := cut_weight(data,pair)
 	return cut_sample(data,pair,original,strength) if strength>0.0 else original
 
+static func _edge_gain(data: Dictionary,distance: float) -> float:
+	var remaining := float(data.length)+DECK_EXTENSION-distance
+	return lerpf(.05,1.0,smoothstep(0.0,DECK_EXTENSION,minf(distance+DECK_EXTENSION,remaining)))
+
 static func append_segment(land: RefCounted, rock: SurfaceTool, origin: Vector2, data: Dictionary, lo: float, hi: float, raw: Callable, ordinal: int, ground: Callable=Callable(), roadway: SurfaceTool=null, tint: Callable=Callable()) -> void:
 	var a: Vector2 = data.a + data.dir*lo
 	var b: Vector2 = data.a + data.dir*hi
@@ -95,7 +99,11 @@ static func append_segment(land: RefCounted, rock: SurfaceTool, origin: Vector2,
 		var cross: Vector2 = data.cross
 		var direction := float(data.get("road_sign",1.0))
 		var station := float(data.get("road_station",Vector2(data.a).dot(Vector2(data.dir))))+lo*direction
-		Roadway.flat_segment(roadway,[a,b,cross,cross,station,false,direction],origin,from.y,to.y)
+		# Use the ordinary asphalt's shallow visual edge; taper at the two
+		# outer welds and share the same gain across adjacent segment ends.
+		var start_gain := _edge_gain(data,lo)
+		var end_gain := _edge_gain(data,hi)
+		Roadway.flat_segment(roadway,[a,b,cross,cross,station,false,direction],origin,from.y,to.y,true,start_gain,end_gain)
 	if not covered:
 		return
 	var gutter := WIDTH*.5-Roadway.HALF_WIDTH

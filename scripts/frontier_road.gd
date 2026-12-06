@@ -273,7 +273,8 @@ static func append_apron_edges(surface: SurfaceTool,low: Vector3,high: Vector3) 
 			var q := Vector2(x,-low.z-stations[i+1])
 			_edge_lip(surface,line,p,q,p-inset,q-inset,low.y,high.y,Vector2.ZERO,gains[i],gains[i+1])
 
-static func flat_segment(surface: SurfaceTool,line: Array,origin: Vector2,ha: float,hb: float) -> void:
+static func flat_segment(surface: SurfaceTool,line: Array,origin: Vector2,ha: float,hb: float,
+		shoulder_relief: bool=false,start_gain: float=1.0,end_gain: float=1.0) -> void:
 	var ground := footprint(line)
 	var points: PackedVector2Array = ground.outline
 	if (points[1]-points[0]).cross(points[2]-points[0])<0.0:
@@ -282,6 +283,17 @@ static func flat_segment(surface: SurfaceTool,line: Array,origin: Vector2,ha: fl
 	else:
 		for index: int in [0,2,1,0,3,2]:
 			_vertex(surface,points[index],ha+DRAW_BIAS if index in [0,3] else hb+DRAW_BIAS,origin,uv_at(line,points[index]),true)
+
+	if shoulder_relief:
+		var a: Vector2 = line[0]
+		var b: Vector2 = line[1]
+		var across_a: Vector2 = line[2]
+		var across_b: Vector2 = line[3]
+		for side: float in [-1.0,1.0]:
+			var p := a+across_a*HALF_WIDTH*side
+			var q := b+across_b*HALF_WIDTH*side
+			_edge_lip(surface,line,p,q,p-across_a*EDGE_LIP_WIDTH*side,q-across_b*EDGE_LIP_WIDTH*side,
+				ha+DRAW_BIAS,hb+DRAW_BIAS,origin,start_gain,end_gain)
 
 static func mesh_instance(surface: SurfaceTool,instance_name: String) -> MeshInstance3D:
 	surface.generate_normals()
