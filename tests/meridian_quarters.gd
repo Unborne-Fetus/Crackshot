@@ -65,6 +65,30 @@ func _run() -> void:
 					if absf(p.x-x)<.22:
 						receiver_vertices[i]+=1
 	check(receiver_vertices[0]>24 and receiver_vertices[1]>24,"both receiver faces exist in the batched geometry")
+	check(rooms.has_node("BasinSurveyTable/SurveyInstrumentBridge"),"rear-edge instrument bridge is authored")
+	var bridge_vertices := 0
+	var bridge_keys := [0,0,0]
+	var bridge_caps := [0,0]
+	var bridge_status := [0,0,0]
+	for surface in silhouette.mesh.get_surface_count():
+		var points: PackedVector3Array = silhouette.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]
+		for vertex in points:
+			var p := vertex-Q.SURVEY_TABLE
+			if absf(p.x)<.57 and p.y>1.18 and p.y<1.34 and p.z<-.58 and p.z>-.78:
+				bridge_vertices+=1
+				for i in 3:
+					if absf(p.x-float(i-1)*.29)<.074 and p.y>1.307:
+						if p.z>-.680:
+							bridge_keys[i]+=1
+						elif p.z<-.700:
+							bridge_status[i]+=1
+				if absf(absf(p.x)-.53)<.024 and p.y>1.20:
+					bridge_caps[0 if p.x<0.0 else 1]+=1
+	check(bridge_vertices>100,"instrument bridge geometry is retained in the shared furniture batch")
+	for i in 3:
+		check(bridge_keys[i]>8 and bridge_status[i]>8,"three separate key and status positions are retained")
+	for i in 2:
+		check(bridge_caps[i]>8,"both instrument end caps are retained")
 	check(ray(base,Q.SURVEY_TABLE+Vector3(0,1.0,1.25),Q.SURVEY_TABLE+Vector3(0,1.0,2.6)).is_empty(),
 		"survey desk detail adds no obstruction outside the existing footprint")
 	check(rooms._slots.size()==10 and not is_instance_valid(rooms._bike),"new game has no displayed rewards")

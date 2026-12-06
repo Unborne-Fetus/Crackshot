@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 275 (v0.275.0)
+
+- Add ten small modeled details to the Meridian survey table: a beveled rear instrument housing, inset face, three keys, three status lenses and two brass end caps. Keep the relief display and existing walkable space clear, use the same static furniture material batches and preserve collision. Verify each key, status lens and end cap in the actual baked mesh.
+
 ## Field Test 274 (v0.274.0)
 
 - Make Meridian floor-guide continuity checks run in headless CI using the actual authored MultiMesh placements. Check both rims, the Atrium sides of the two horizontal joints, the south threshold and render-transform agreement. Existing guide geometry, materials and collision remain unchanged.

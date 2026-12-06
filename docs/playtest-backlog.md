@@ -568,3 +568,7 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 ### Field Test 274 — guide continuity regression
 
 - Reviewed marked screenshot and Atrium timeline for `1118b7da445d4dff37ae0b31ff0152d2`. Current linked guide design already spans the reported transition. Make Meridian floor-guide continuity checks run in headless CI using the actual authored MultiMesh placements. Check both rims, the Atrium sides of the two horizontal joints, the south threshold and render-transform agreement. Existing guide geometry, materials and collision remain unchanged. Actual CI validation pending; leave archived report pending until the seam checks pass.
+
+### Field Test 275 — Atrium survey instrument detail
+
+- Reviewed archived frames for `18fbe16c04e11e57f8c5368acfdf410b` (empty Atrium window bay), `1819d8b6d4504ce90ae24e615335ecb8` (miniature terrain), and `164d04b0b420608c4982d0bfb2cb388e` (outdoor appearance). Add ten small modeled details to the Meridian survey table: a beveled rear instrument housing, inset face, three keys, three status lenses and two brass end caps. Keep the relief display and existing walkable space clear, use the same static furniture material batches and preserve collision. Verify each key, status lens and end cap in the actual baked mesh. The existing survey landmark partially addresses the empty-bay request; visual approval and larger outdoor improvements remain open.

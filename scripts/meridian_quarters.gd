@@ -340,6 +340,17 @@ func _build_survey_table() -> void:
 			_part(receivers,"ReceiverVent",Vector3(x+.10*(float(i)-1.),1.324,-.46),Vector3(.036,.012,.13),_frame,.004)
 		_part(receivers,"ReceiverIndicator",Vector3(x,1.324,-.32),Vector3(.23,.014,.033),_charge_lens,.005)
 		_part(receivers,"ReceiverTrim",Vector3(x,1.24,-.266),Vector3(.31,.025,.013),_accent,.004)
+	# A compact rear-edge instrument bridge leaves the contour display clear.
+	# All ten pieces share the existing furniture materials and footprint.
+	var bridge := _zone("SurveyInstrumentBridge",Vector3.ZERO,table)
+	_part(bridge,"BridgeHousing",Vector3(0,1.22,-.675),Vector3(1.12,.14,.18),_frame,.025)
+	_part(bridge,"BridgeFace",Vector3(0,1.296,-.675),Vector3(.96,.016,.14),_metal,.006)
+	for i in 3:
+		var x := float(i-1)*.29
+		_part(bridge,"BridgeKey",Vector3(x,1.318,-.64),Vector3(.12,.028,.062),_frame,.008)
+		_part(bridge,"BridgeStatus",Vector3(x,1.312,-.716),Vector3(.14,.016,.024),_charge_lens,.004)
+	for side: float in [-1.,1.]:
+		_part(bridge,"BridgeEndCap",Vector3(side*.53,1.255,-.675),Vector3(.035,.093,.15),_accent,.009)
 	# Small layered contour polygons give the impression of a lit terrain
 	# survey from the original camera without any new shaders or lights.
 	var strokes: Array[SurfaceTool] = [SurfaceTool.new(),SurfaceTool.new()]
