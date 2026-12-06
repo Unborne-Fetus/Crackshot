@@ -55,6 +55,55 @@ func _run() -> void:
 	expect(sun.directional_shadow_pancake_size>ARENA.STANDARD_SHADOW_PANCAKE,"close outdoor view retains elevated hull shadow caster")
 	a.update_carrier_shadow_receiver(hub.to_global(Vector3(-800.,4.,700.)))
 	expect(is_equal_approx(sun.directional_shadow_pancake_size,ARENA.STANDARD_SHADOW_PANCAKE),"distant Basin resets close-carrier shadow tuning")
+	# Reproduce the glazing corner at the museum-to-arrival joint, on both
+	# side walks and off the central doorway. Sample the real deck that
+	# players walk along, not a room-center or a skybox-only material.
+	var gallery:Node3D=hub.get_node("StarboardPanoramicMuseum")
+	var covered_walk:Node3D=hub.get_node("CoveredMuseumAtriumWalk")
+	expect(gallery.has_node("EntranceSideGlass") and covered_walk.has_node("GalleryWalkUpperGlazing"),
+		"the reported glass entrance and sloped adjoining wing are present")
+	for x:float in [71.02,80.5,111.0]:
+		var before:Vector3=hub.to_global(Vector3(x,11.05,36.95))
+		var after:Vector3=hub.to_global(Vector3(x,11.05,37.05))
+		var foot_ray:=PhysicsRayQueryParameters3D.create(before+Vector3.UP*.20,before-Vector3.UP*.40,1,[game.player.get_rid()])
+		expect(not gallery.get_world_3d().direct_space_state.intersect_ray(foot_ray).is_empty(),
+			"actual side-deck walk exists at the reported boundary")
+		var step_ray:=PhysicsRayQueryParameters3D.create(before+Vector3.UP*.9,after+Vector3.UP*.9,1,[game.player.get_rid()])
+		expect(gallery.get_world_3d().direct_space_state.intersect_ray(step_ray).is_empty(),
+			"no wall separates the two positions on the same walkable deck")
+		expect(switch(game,before)==ARENA.RangeId.WORLD,"edge still classifies as open-world outside the authored rooms")
+		var nearby:=rig(a)
+		var key_before:float=a._key_light.light_energy
+		var color_before:Color=a._key_light.light_color
+		var glass_before:int=hub._colors["glass"].transparency
+		var reflection_before:int=a._atmosphere.reflected_light_source
+		expect(switch(game,after)==ARENA.RangeId.ATRIUM,"step still enters the original Atrium trigger zone")
+		var key_jump:=absf(key_before-a._key_light.light_energy)
+		var color_after:Color=a._key_light.light_color
+		var color_jump:=Vector3(color_before.r-color_after.r,color_before.g-color_after.g,color_before.b-color_after.b).length()
+		print("MERIDIAN GLASS THRESHOLD x=%.2f: outdoor %.5f -> %.5f; key jump %.5f"%[x,nearby.w,a._applied_outdoor_mix,key_jump])
+		expect(absf(nearby.w-a._applied_outdoor_mix)<.035
+			and key_jump<.035 and color_jump<.035
+			and absf(nearby.x-a._atmosphere.ambient_light_energy)<.025
+			and absf(nearby.y-a._atmosphere.fog_density)<.001
+			and glass_before==hub._colors["glass"].transparency
+			and reflection_before==a._atmosphere.reflected_light_source,
+			"the 10cm step along the same glass does not flip global illumination or glazing")
+		expect(switch(game,before)==ARENA.RangeId.WORLD and rig(a).is_equal_approx(nearby),
+			"leaving the threshold reverses the same spatial light without history")
+	var open_side:Vector3=hub.to_global(Vector3(66.6,11.05,29.0))
+	expect(switch(game,open_side)==ARENA.RangeId.WORLD and rig(a).is_equal_approx(exterior)
+		and a._atmosphere.reflected_light_source==Environment.REFLECTION_SOURCE_SKY,
+		"open-air side walk away from the glazing keeps true Basin illumination")
+	var near_side:Vector3=hub.to_global(Vector3(69.,11.05,29.0))
+	expect(switch(game,near_side)==ARENA.RangeId.WORLD and a._applied_outdoor_mix>.25 and a._applied_outdoor_mix<.9,
+		"side-walk light feathers spatially toward the museum")
+	for roof_feet:Vector3 in [Vector3(91.,17.90,67.0),Vector3(91.,22.69,0.0)]:
+		expect(switch(game,hub.to_global(roof_feet))==ARENA.RangeId.WORLD and rig(a).is_equal_approx(exterior),
+			"walking atop the bow or museum roof still gets the full open-air rig")
+	var gallery_center:Vector3=hub.to_global(Vector3(91.,11.05,30.0))
+	expect(switch(game,gallery_center)==ARENA.RangeId.ATRIUM and rig(a).is_equal_approx(indoor),
+		"the interior museum still has the original clear lighting")
 	var arrival := hub.get_node("StarboardArrival") as Node3D
 	var glass_count := 0
 	for pane in arrival.get_children():

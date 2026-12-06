@@ -675,6 +675,23 @@ func layout_zone(world_at: Vector3) -> StringName:
 		return &"port_deck"
 	return &"outside"
 
+## Blend the visual rig on the outside approaches to the actual museum and
+## arrival volumes. The 36–37 m side threshold is on one continuous deck,
+## but the gameplay zones must remain separate for the HUD and interactions.
+func starboard_shelter_light_mix(local: Vector3) -> float:
+	const FEATHER := 4.6
+	if local.x<INNER_X-FEATHER or local.x>OUTER_X+FEATHER \
+			or local.z<-82.0-FEATHER or local.z>96.0+FEATHER \
+			or local.y<DECK_Y-1.25 or local.y>DECK_Y+5.72:
+		return -1.0
+	var gallery_horizontal:=maxf(absf(local.x-KEEL_CENTER)-19.0,absf(local.z+23.0)-59.0)
+	var arrival_horizontal:=maxf(absf(local.x-KEEL_CENTER)-25.0,absf(local.z-66.5)-29.5)
+	# Only the side walks and their jump clearance need this blend. Roof
+	# walkers and the Basin beneath the raised carrier keep full daylight.
+	var height_distance:=maxf(DECK_Y-.25-local.y,local.y-(DECK_Y+4.8))*5.0
+	var from_shelter:=maxf(minf(gallery_horizontal,arrival_horizontal),height_distance)
+	return smoothstep(.20,FEATHER,from_shelter) if from_shelter<FEATHER else -1.0
+
 func _set_upper_gate(closed:bool) -> void:
 	if is_instance_valid(_upper_landing_guard):
 		_upper_landing_guard.set_deferred(&"collision_layer",1 if closed else 0)

@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 403 (v0.403.0)
+
+- Blend the lighting at the Meridian museum glass corner instead of switching instantly between Atrium and Basin lighting. The room labels, glass, and walking surfaces are unchanged.
+
 ## Field Test 402 (v0.402.0)
 
 - Keep nearby ground and foliage collision ready when crossing a new terrain tile without adding distant terrain and horizon work to that same frame.
