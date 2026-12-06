@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 313 (v0.313.0)
+
+- Add matching physical colliders to the two Lantern Rest lamp posts and test the existing four Atrium pillars at two walking heights.
+
 ## Field Test 312 (v0.312.0)
 
 - Apply the bounded denser ground-cover policy to the original recorded Basin vegetation report site, preserving roads, terrain exclusions and solid canopy.

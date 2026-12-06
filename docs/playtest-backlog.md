@@ -676,3 +676,7 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 ### Field Test 312 — second surveyed dense cover tile
 
 - Follow-up `5135db219621aaccce501b1d6df18a00` (v145, recorded map reference 333.38,4994.35). Extend existing bounded dense ground-cover sampling (2.4 m grid, 840 ceiling) to the exact recorded tile in addition to the separate foothill site. Preserve existing exclusion and quality policies, solid canopy and other tiles. Test baseline vs boosted count on actual terrain and maintain limits. This is targeted density improvement, not global vegetation completion; runtime and visual performance pending.
+
+### Field Test 313 — pillar and lamp collision audit
+
+- Follow-up `29cd9ec5b8ded9b391ebadc4c5bea55d`: archived Atrium pillar is now represented by fitted solid cores and brass sides in current source. Add eight physical rays covering four uprights at two heights. Found two visible Lantern Rest lamp posts without colliders; add exact-size box shapes and verify both bindings. Low road markers, light lenses and decorative trim are unchanged. Runtime and exact visual verification pending; not a claim of worldwide collision completion.

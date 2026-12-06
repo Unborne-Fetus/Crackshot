@@ -45,6 +45,14 @@ func _run() -> void:
 					assert(part.mesh==previous_post.mesh and material==previous_post.material_override,"posts share immutable geometry and finish across sites")
 				previous_post=part
 		assert(profiles=={&"deck":1,&"footing":4,&"ramp":4,&"post":4,&"roof":1,&"wall":1,&"plaque":1},"all sixteen architectural pieces use the intended profiles")
+		if row.id=="lantern":
+			var lamps := authored.get_children().filter(func(node): return node.has_meta(&"lantern_support"))
+			assert(lamps.size()==2,"both lantern supports are present")
+			for lamp in lamps:
+				var body := lamp.get_child(0) as StaticBody3D
+				var hit := body.get_child(0) as CollisionShape3D
+				var box := hit.shape as BoxShape3D
+				assert(box.size.is_equal_approx(Vector3(.17,3.2,.17)) and not hit.disabled and body.collision_layer==1,"lamp post has exact physical bounds")
 		var fascia := authored.get_node("PavilionFascia") as MeshInstance3D
 		var header := authored.get_node("PavilionName") as Label3D
 		var header_area: Vector2 = header.get_meta(&"sign_safe_area")

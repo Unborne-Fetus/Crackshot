@@ -45,6 +45,15 @@ func _run() -> void:
 	base.build(Callable())
 	await physics_frame
 	await physics_frame
+	# The archived pillar report predates the fitted upright cores.
+	# Check the physical objects at walking height, not just their visuals.
+	for end: float in [-1.0,1.0]:
+		for side: float in [-1.0,1.0]:
+			var center := Vector3(side*5.03,10.1,end*18.8+end*.075)
+			for height: float in [0.0,1.0]:
+				var at := center+Vector3.UP*height
+				var hit := ray(base,at+Vector3.LEFT*.7,at+Vector3.RIGHT*.7)
+				check(not hit.is_empty() and hit.get("collider")==base._body,"each Atrium pillar blocks passage at two walking heights")
 	var rooms: Node3D = base.get_node("MeridianQuarters")
 	check(base.find_children("*AtriumFittedSeating*","MeshInstance3D",false,false).is_empty(),
 		"remove repeated seating meshes")
