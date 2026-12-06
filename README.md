@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 420 (v0.420.0)
+
+- Restore the original diffuse window color after the radio party. Clear stale overcast even when the party begins indoors.
+- Add explicit radio checks for the complete continuous night transition and normal window color restoration, and renderer checks for party rain suppression and subsequent storm recovery.
+- Include existing rider attachment, independent binocular controls, hull nozzles and lift geometry regressions in a dedicated Windows source validation lane.
+
 ## Field Test 419 (v0.419.0)
 
 - Rework Blondie’s Gun into a three-second close-up reload: an attached cylinder tilt, upward case drop, downward refill and final closing flick. Add separate hammer motion and a smoother inspection.

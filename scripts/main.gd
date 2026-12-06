@@ -1568,7 +1568,11 @@ func _process(delta: float) -> void:
 		var body: Node3D = player.first_person_rig()
 		if playing and capture_confirmed and not editing and not _bunk_modal_active() and is_instance_valid(body):
 			body.update_rain_finish(delta,_basin_weather.intensity if outdoors else 0.0)
-		if outdoors and not editing:
+		if party_song and not editing and not _sidearm_time_stop.active:
+			# A song selected indoors must also clear the previous outdoor
+			# overcast state before the observer reaches a window or exit.
+			arena.set_rain_overcast(0.0)
+		elif outdoors and not editing:
 			arena.set_rain_overcast(_basin_weather.intensity)
 		if is_instance_valid(arena.open_world):
 			arena.open_world.set_rain_wetness(_basin_weather.ground_wetness)

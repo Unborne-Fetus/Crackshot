@@ -117,7 +117,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [core, meridian, meridian-recovery]
+        lane: [core, meridian, meridian-recovery, presentation-regression]
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
@@ -210,6 +210,13 @@ jobs:
                 'checkpoint_boot|CRACKSHOT CHECKPOINT BOOT PASS'
                 'meridian_twin_checkpoint|CRACKSHOT TWIN KEELS CHECKPOINT PASS'
                 'pedestrian_water|CRACKSHOT PEDESTRIAN WATER PASS'
+              )
+              ;;
+            presentation-regression)
+              suites=(
+                'motorcycle_rider_anchor|CRACKSHOT MOTORCYCLE RIDER ANCHOR PASS'
+                'field_binoculars|CRACKSHOT BINOCULARS PASS'
+                'meridian_cleanroom_geometry|TWIN KEELS PASS'
               )
               ;;
             *) echo "Unexpected Windows source lane" >&2; exit 1 ;;

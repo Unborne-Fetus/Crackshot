@@ -384,11 +384,26 @@ func _run() -> void:
 		if Catalogue.TRACKS[index][0]=="YMCA":
 			ymca_index=index
 			break
+	var original_window: Color=game.arena.mats["window"].albedo_color
+	game.arena.set_rain_overcast(1.0)
 	check(ymca_index>=0 and radio.select_track(ymca_index),"rainbow recording can be selected")
 	await frames(4)
 	check(radio.rainbow_requested() and hub._rainbow_active and hub._rainbow_exhausts.size()==8,"radio activates eight underside outlets")
 	check(hub._rainbow_perimeter.size()==16 and hub._rainbow_lenses.size()>16,"both full hull perimeters and architectural lamps participate")
 	check(game.arena._radio_party and not game.arena._radio_storm,"party drives night clock and suppresses storm")
+	check(is_zero_approx(game.arena._basin_overcast_target),"party clears stale outdoor overcast even indoors")
+	check(game.arena.mats["window"].albedo_color!=original_window,"window lenses participate in party")
+	var target_clock: float=fposmod(22.0/24.0-game.arena.BASIN_INITIAL_PHASE,1.0)*game.arena.BASIN_DAY_SECONDS
+	var remaining: float=fposmod(target_clock-game.arena._basin_clock,game.arena.BASIN_DAY_SECONDS)
+	for i in 400:
+		game.arena._advance_basin_sky(.1)
+		var next_remaining: float=fposmod(target_clock-game.arena._basin_clock,game.arena.BASIN_DAY_SECONDS)
+		check(next_remaining<=remaining+.001 or is_equal_approx(next_remaining,game.arena.BASIN_DAY_SECONDS),"party advances monotonically toward night")
+		remaining=next_remaining
+		if absf(game.arena._basin_clock-target_clock)<.001:
+			break
+	check(absf(game.arena._basin_clock-target_clock)<.001,"party reaches and holds the night target")
+	check(game.arena._meridian_night>.98,"night lighting reaches full darkness")
 	var clock_before: float=game.arena._basin_clock
 	game.arena._advance_basin_sky(.1)
 	check(game.arena._basin_clock!=clock_before or is_equal_approx(clock_before,fposmod(22.0/24.0-game.arena.BASIN_INITIAL_PHASE,1.0)*game.arena.BASIN_DAY_SECONDS),"party clock advances toward night")
@@ -401,6 +416,7 @@ func _run() -> void:
 	await frames(2)
 	check(not radio.rainbow_requested() and not hub._rainbow_active,"manual radio pause stops rainbow")
 	check(hub._rainbow_lenses.is_empty() and not game.arena._radio_party,"pause restores fixtures and ordinary clock")
+	check(game.arena.mats["window"].albedo_color.is_equal_approx(original_window),"party restores original diffuse window color")
 	for band in hub._rainbow_perimeter:
 		check(not band.visible,"party perimeter is hidden when paused")
 	for mat: StandardMaterial3D in hub._rainbow_exhausts:

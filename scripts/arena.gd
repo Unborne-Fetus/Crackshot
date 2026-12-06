@@ -605,6 +605,9 @@ func _update_meridian_fixtures() -> void:
 		route_guides.emission_energy_multiplier = lerpf(.54,.34,warm)
 	var window_glow: StandardMaterial3D = mats.get("window")
 	if window_glow!=null:
+		# The party changes the diffuse color as well as emission. Restore
+		# the original window material when normal lighting resumes.
+		window_glow.albedo_color = Color("#254756")
 		window_glow.emission = Color("#254756").lerp(amber,warm)
 		window_glow.emission_energy_multiplier = lerpf(.13,.07,warm)
 	var room_lens: StandardMaterial3D = mats.get("lum")
