@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 385 (v0.385.0)
+
+- Restore a decorative exhibition of fourteen existing Meridian architectural finishes on the seven empty museum plinths. Keep the original material resources, aisle clearance and plinth collision unchanged. Check every display footprint and material binding in the native museum walkthrough. This is a partial response to the original-display restoration request.
+
 ## Field Test 384 (v0.384.0)
 
 - Add a short rear wall behind the marked starboard deck gap without narrowing the path to the armory or portal.

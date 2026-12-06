@@ -658,6 +658,40 @@ var _dummy_source: Script
 var _lift_rider: CharacterBody3D
 var _lift_offset := Vector3.ZERO
 
+# Display the original Meridian finish palette on the seven existing
+# lit plinths. These are small decorative specimens, not new interactables.
+const LEGACY_FINISH_PAIRS := [
+	[&"atrium_mahogany",&"atrium_resin"],
+	[&"atrium_celadon",&"atrium_palladium"],
+	[&"atrium_bronze",&"atrium_brass"],
+	[&"atrium_cobalt",&"atrium_carbon"],
+	[&"atrium_bismuth",&"atrium_adamantine"],
+	[&"atrium_gold_trim",&"atrium_copper_panels"],
+	[&"exposed_support",&"oxide"],
+]
+
+func _restore_finish_exhibits(game: Dictionary) -> void:
+	var hall := get_node("StarboardPanoramicMuseum") as Node3D
+	for i in LEGACY_FINISH_PAIRS.size():
+		var group_name := "MeridianFinishExhibit%d"%i
+		if hall.has_node(NodePath(group_name)):
+			continue
+		var group := Node3D.new()
+		group.name=group_name
+		hall.add_child(group)
+		group.position=Vector3(101.0,12.47,-70.0+float(i)*15.0)
+		for j in 2:
+			var key: StringName = LEGACY_FINISH_PAIRS[i][j]
+			var material: Material = game.get(key)
+			if not is_instance_valid(material):
+				continue
+			var x := -1.85 if j==0 else 1.85
+			var base_plate := _box(group,"SampleSupport%d"%j,Vector3(x,.12,0),Vector3(2.85,.24,2.8),"frame")
+			base_plate.material_override=game.get(&"trim",base_plate.material_override)
+			var sample := _box(group,"FinishSample%d"%j,Vector3(x,.59,0),Vector3(2.48,.70,2.42),"warm")
+			sample.material_override=material
+			sample.set_meta(&"legacy_finish",key)
+
 func use_game_materials(game: Dictionary) -> void:
 	var shader:=load("res://shaders/skyway_cabin.gdshader") as Shader
 	if shader!=null:
@@ -692,6 +726,7 @@ func use_game_materials(game: Dictionary) -> void:
 			mesh.material_override=game[&"floor_guide_amber"]
 		elif label_.begins_with("RecessedRouteLip") and game.has(&"floor_guide_lip"):
 			mesh.material_override=game[&"floor_guide_lip"]
+	_restore_finish_exhibits(game)
 	for fixture:Node in find_children("*","CollisionShape3D",true,false):
 		var part:=fixture.get_parent()
 		var label_:=String(part.name)

@@ -160,6 +160,25 @@ func _run() -> void:
 	var hall:=hub.get_node("StarboardPanoramicMuseum")
 	check(hall.find_children("WarmExhibitionCase*","MeshInstance3D",false,false).is_empty(),"empty panoramic cases are removed")
 	check(hall.find_children("WarmExhibitPlinth*","MeshInstance3D",false,false).size()==7,"the lit exhibition plinths remain")
+	var restored := hall.find_children("MeridianFinishExhibit*","Node3D",false,false)
+	check(restored.size()==7,"each existing plinth carries a legacy finish exhibition")
+	var finish_keys: Dictionary = {}
+	for group in restored:
+		var exhibit := group as Node3D
+		check(exhibit.get_child_count()==4,"each display has two supported material specimens")
+		check(exhibit.find_children("*","CollisionShape3D",true,false).is_empty(),"decorative specimens introduce no new aisle collision")
+		for child in exhibit.get_children():
+			var specimen := child as MeshInstance3D
+			if specimen==null:
+				check(false,"display contains only fixed mesh furnishings")
+				continue
+			var bounds: AABB = specimen.mesh.get_aabb()
+			check(absf(specimen.position.x)+bounds.size.x*.5<3.75 and absf(specimen.position.z)+bounds.size.z*.5<2.45,"each specimen stays on its existing lit datum")
+			if specimen.has_meta(&"legacy_finish"):
+				var key: StringName = specimen.get_meta(&"legacy_finish")
+				finish_keys[key]=true
+				check(specimen.material_override==rooms.get_parent()._materials.get(key),"specimen reuses the original Meridian material resource")
+	check(finish_keys.size()==14,"all fourteen selected legacy finishes are represented once")
 	var end_sills := hall.find_children("MuseumEndSill*","MeshInstance3D",false,false)
 	check(end_sills.size()==3 and hall.find_children("MuseumEndSill*","StaticBody3D",false,false).is_empty(),"three visible sill returns add no duplicate collision")
 	for node in end_sills:
