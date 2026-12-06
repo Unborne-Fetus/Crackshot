@@ -108,6 +108,9 @@ func _capture_ring_shadow() -> void:
 	const Clouds := preload("res://art/basin_cloud_projection.png")
 	var material := ShaderMaterial.new()
 	material.shader = BasinSky
+	# Isolate the shadow at the original authored reference bearing.
+	# The dedicated sky-cycle suite independently checks moving planets.
+	material.set_shader_parameter(&"planetary_motion",0.0)
 	material.set_shader_parameter(&"ring_body_shadow",0.0)
 	material.set_shader_parameter(&"cloud_projection",Clouds)
 	var sky := Sky.new()

@@ -588,3 +588,7 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 ### Field Test 279 — moving celestial bodies
 
 - Address `3f2943e90ee9b3fca44834535530019a`. Move all three sky planets along distinct apparent elliptical paths using the existing Basin day clock. The rocky world moves twice per day, the ringed and verdant worlds use separate phases and amplitudes. Keep the ring plane attached to its body, preserve cloud occlusion, midnight continuity and the existing radiance update cadence. Static fixtures retain their reference bearings. Add three real-render motion comparisons and three held-clock checks, retaining the existing optical detail tests. Stylized bounded apparent motion rather than an astronomical simulation. Runtime rendering and user approval pending.
+
+### Field Test 280 — isolated ring-shadow render fixture
+
+- Repair the isolated ring-shadow render fixture after introducing moving planets. The v279 Web comparison detected 83 shadow pixels and 68 outliers because the planet moved relative to its fixed analytical mask. Default standalone sky materials to their reference bearings and explicitly fix the isolated A/B comparison at that bearing. Production Arena still explicitly enables planetary motion on its active clock; retain both the ring-shadow thresholds and the dedicated three-body motion tests. Web job 145904801608 reproduced the failure. New validation pending. No test gate disabled.

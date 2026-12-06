@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 280 (v0.280.0)
+
+- Repair the isolated ring-shadow render fixture after introducing moving planets. The v279 Web comparison detected 83 shadow pixels and 68 outliers because the planet moved relative to its fixed analytical mask. Default standalone sky materials to their reference bearings and explicitly fix the isolated A/B comparison at that bearing. Production Arena still explicitly enables planetary motion on its active clock; retain both the ring-shadow thresholds and the dedicated three-body motion tests.
+
 ## Field Test 279 (v0.279.0)
 
 - Move all three sky planets along distinct apparent elliptical paths using the existing Basin day clock. The rocky world moves twice per day, the ringed and verdant worlds use separate phases and amplitudes. Keep the ring plane attached to its body, preserve cloud occlusion, midnight continuity and the existing radiance update cadence. Static fixtures retain their reference bearings. Add three real-render motion comparisons and three held-clock checks, retaining the existing optical detail tests.

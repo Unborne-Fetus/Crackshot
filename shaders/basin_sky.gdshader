@@ -15,7 +15,8 @@ uniform float cloud_phase : hint_range(0.0, 1.0) = 0.0;
 global uniform float crackshot_basin_sky_substep;
 uniform float ring_body_shadow : hint_range(0.0, 1.0) = 1.0;
 uniform float verdant_planet_visibility : hint_range(0.0, 1.0) = 1.0;
-uniform float planetary_motion : hint_range(0.0,1.0) = 1.0;
+// Production Arena explicitly enables motion when its clock is active.
+uniform float planetary_motion : hint_range(0.0,1.0) = 0.0;
 
 
 float sky_hash(vec2 p) {
