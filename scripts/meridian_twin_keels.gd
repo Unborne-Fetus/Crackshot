@@ -981,7 +981,12 @@ func _port_rooms() -> void:
 		_box(n,rooms[i]+"Bench",Vector3(-107.7,11.6,z),Vector3(6,1.2,4.5),"wood",true)
 		_box(n,rooms[i]+"Lintel",Vector3(-87,17.21,z),Vector3(.45,.70,10),"panel",true)
 		if i==1:
-			_box(n,"SharedRoomEntryInfill",Vector3(-87,14.4,z),Vector3(.32,6.8,10.16),"glass",true)
+			# The former middle garage opening now joins the adjacent fixed panes.
+			_box(n,"SharedRoomEntryInfill",Vector3(-87,14.4,z),Vector3(.50,6.8,10.16),"glass",true)
+			_box(n,"SharedRoomGlazingSill",Vector3(-87,11.29,z),Vector3(.65,.58,22.0),"frame",false)
+			_box(n,"SharedRoomGlazingHeader",Vector3(-87,17.64,z),Vector3(.65,.30,22.0),"frame",false)
+			for edge_z:float in [z-11.0,z-5.0,z,z+5.0,z+11.0]:
+				_box(n,"SharedRoomGlazingMullion",Vector3(-87,14.4,edge_z),Vector3(.63,6.8,.22),"frame",false)
 		_box(n,rooms[i]+"CeilingLight",Vector3(-100,17.63,z),Vector3(10.0,.13,.39),"light")
 		_glow(n,Vector3(-101,16,z),12,.8)
 	var link:=Node3D.new()
@@ -989,7 +994,12 @@ func _port_rooms() -> void:
 	n.add_child(link)
 	_box(link,"LinkRoof",Vector3(-100.0,18.10,47.50),Vector3(27.7,.72,3.12),"panel",true)
 	_box(link,"LinkExteriorGlass",Vector3(-113.4,14.4,47.50),Vector3(.27,6.8,3.12),"glass",true)
-	_box(link,"LinkEntryInfill",Vector3(-87.0,14.4,47.50),Vector3(.38,6.8,3.12),"panel",true)
+	# The short connector was an opaque interruption between the two
+	# fixed entrance windows. Match their thickness, plane and tint.
+	_box(link,"LinkEntryInfill",Vector3(-87.0,14.4,47.50),Vector3(.50,6.8,3.12),"glass",true)
+	_box(link,"LinkEntryGlazingSill",Vector3(-87.0,11.29,47.50),Vector3(.65,.58,3.12),"frame",false)
+	_box(link,"LinkEntryGlazingHeader",Vector3(-87.0,17.64,47.50),Vector3(.65,.30,3.12),"frame",false)
+	_box(link,"LinkEntryGlazingMullion",Vector3(-87.0,14.4,49.0),Vector3(.63,6.8,.22),"frame",false)
 	_box(link,"LinkCeilingLight",Vector3(-103.50,17.63,47.50),Vector3(3.7,.13,.4),"light")
 	# A dogleg breaks the line from the training route into the live lane.
 	# The overlap with the portal sightline is deliberate; both flanks

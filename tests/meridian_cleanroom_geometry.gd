@@ -169,6 +169,16 @@ func _run() -> void:
 		_check(not cover.is_empty() and String(cover.collider.name).begins_with("LinkRoof"),"shared passage roof spans its full width")
 	var front:=cast(Vector3(-85.8,13,47.5),Vector3(-88.2,13,47.5))
 	_check(not front.is_empty() and String(front.collider.name).begins_with("LinkEntryInfill"),"room-front gap closed")
+	var connector:=port.get_node("CombatSimConnection")
+	var link_glass:=connector.get_node("LinkEntryInfill") as MeshInstance3D
+	var middle_glass:=port.get_node("SharedRoomEntryInfill") as MeshInstance3D
+	_check(link_glass.material_override==glazing and middle_glass.material_override==glazing,"former opaque connector and garage opening use shared glass")
+	_check(is_equal_approx(link_glass.position.x,middle_glass.position.x) and is_equal_approx((link_glass.mesh as BoxMesh).size.x,(middle_glass.mesh as BoxMesh).size.x),"joined entry panes share plane and thickness")
+	for z:float in [30.0,35.0,40.0,43.0,46.0,47.5,49.0,52.0]:
+		_check(not cast(Vector3(-85.8,14.4,z),Vector3(-88.2,14.4,z)).is_empty(),"continuous solid glazed frontage at "+str(z))
+	_check(connector.has_node("LinkEntryGlazingSill") and connector.has_node("LinkEntryGlazingHeader"),"connector framing caps both ends of pane height")
+	_check(port.find_children("SharedRoomGlazingMullion*","MeshInstance3D",false,false).size()==5,"fixed middle frontage has five mullions")
+	_check(connector.find_children("LinkEntryGlazing*","StaticBody3D",false,false).is_empty(),"trim does not duplicate glass collision")
 	_check(cast(Vector3(2,11.35,28),Vector3(2,8.5,28)).is_empty(),"open air separates the two lower keels outside their bridge")
 	_check(cast(Vector3(0,130,54),Vector3(0,25.10,54)).is_empty(),"no old hangar or canopy above the open race track")
 	_check(cast(Vector3(0,70,0),Vector3(0,25.12,0)).is_empty(),"open sky over the track infield")
