@@ -67,6 +67,23 @@ func _run() -> void:
 	_trace(Vector3(91,0,150.9),Vector3(91,11.,95.99),35,"arrival ramp")
 	_trace(Vector3(91,11.,96),Vector3(91,11.,73),24,"portal directly to hub")
 	_trace(Vector3(91,11.,67),Vector3(91,11.,-77),45,"one continuous museum gallery")
+	# The former entry partitions must not force both wings through
+	# a narrow center doorway. The outside returns and their roofs
+	# must still form a physical envelope in both directions.
+	for x:float in [79.0,103.0]:
+		_trace(Vector3(x,11,40),Vector3(x,11,32),12,"open atrium-gallery wing")
+	var gallery_link:=n.get_node("CoveredMuseumAtriumWalk")
+	for side:float in [-1.0,1.0]:
+		var side_name:="Outboard" if side>0.0 else "Inboard"
+		var exterior:=Vector3(91.0+side*25.0,14.0,45.0)
+		var interior:=Vector3(91.0+side*14.0,14.0,45.0)
+		var wall:=gallery_link.get_node(side_name+"DiagonalReturnBody")
+		_check(cast(exterior,interior).get("collider")==wall,side_name+" diagonal seals exterior")
+		_check(cast(interior,exterior).get("collider")==wall,side_name+" glazing blocks passage in reverse")
+		var roof_name:="GalleryWalkCanopyReturnBody" if side>0.0 else "GalleryWalkInboardCanopyReturnBody"
+		var roof_at:=Vector3(91.0+side*20.4,16.5,49.5)
+		_check(cast(roof_at,roof_at+Vector3.UP*6.0).get("collider")==gallery_link.get_node(roof_name),side_name+" widened roof closes daylight gap")
+
 	_trace(Vector3(-69,11,0),Vector3(69,11,0),92,"lower bridge both directions")
 	_check(cast(Vector3(-66.55,15.5,3.40),Vector3(-66.55,18.5,3.40)).get("collider")==n.get_node("SkybridgeBelowTrack/PortBridgeNeckRoofBody"),"marked port return no longer sees daylight through the roof joint")
 	_check(cast(Vector3(-66.55,13.0,3.40),Vector3(-66.55,13.0,6.0)).get("collider")==n.get_node("SkybridgeBelowTrack/PortBridgeNeckWallNorthBody"),"visible return wall closes the broken side edge")
