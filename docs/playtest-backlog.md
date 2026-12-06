@@ -640,3 +640,7 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 ### Field Test 300 — synchronized world foliage motion
 
 - Source audit: canopy wind used engine TIME while ground foliage and water used the Arena's pause-aware environment clock. Set a dedicated world-only material switch shared by all six canopy meshes, preserving independent preview material animation and explicit fixture times. Existing mesh, UV, collision and placement budgets unchanged. Add binding checks for all six canopy species and preview isolation. Runtime and visual verification pending.
+
+### Field Test 301 — settlement architectural finishes
+
+- General outdoor art polish (related to `164d04b0b420608c4982d0bfb2cb388e`, which specifically depicts the Meridian promenade, not these settlements). Apply seven material profiles to sixteen structural pieces at each of seven independent settlements using the existing distance-filtered surface atlas. Preserve authored geometry, collisions, colors as base tint, emissive details and residents. Check actual mesh material bindings, profile counts and repeated material identity across every site. Runtime and visual quality pending.

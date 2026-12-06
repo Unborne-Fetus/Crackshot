@@ -1,5 +1,17 @@
 extends RefCounted
 const SignFit := preload("res://scripts/physical_sign_fit.gd")
+const SURFACES := preload("res://scripts/surface_catalog.gd")
+const FIELD_FINISH := preload("res://shaders/field_surfaces.gdshader")
+# Material type, architectural seam weight, atlas mix and tiles/metre.
+const STRUCTURAL_FINISHES := {
+	&"deck": [&"streaked_slabs",4,.35,.66,.48],
+	&"footing": [&"galvanized",0,.12,.60,.82],
+	&"ramp": [&"milled_steel",0,.18,.60,.76],
+	&"post": [&"meridian_oxide",0,.10,.55,.83],
+	&"roof": [&"chipped_enamel",0,.38,.60,.56],
+	&"wall": [&"meridian_enamel",0,.32,.55,.65],
+	&"plaque": [&"meridian_steel",0,.10,.40,.72],
+}
 const DIALOGUE_SIGN_AREA := Vector2(5.96,.80)
 const ARRIVAL_SIGN_AREA := Vector2(5.36,1.32)
 ## Windows frontier settlements. World coordinates stay on the legacy atlas grid.
@@ -62,25 +74,25 @@ func _build(holder: Node3D, origin: Vector2, ground: Callable, row: Dictionary) 
 	site.position = Vector3(p.x-origin.x,h+0.45,origin.y-p.y)
 	var accent: Color = row["accent"]
 	var canopy: Color = row["canopy"]
-	_box(site,Vector3(0,-0.18,0),Vector3(22.5,0.35,14.5),DECK,true)
+	_box(site,Vector3(0,-0.18,0),Vector3(22.5,0.35,14.5),DECK,true,false,&"deck")
 	for x: float in [-10.5,10.5]:
 		for z: float in [-6.6,6.6]:
 			var base := float(ground.call(p+Vector2(x,-z))) - site.position.y
-			_box(site,Vector3(x,base*0.5,z),Vector3(0.44,maxf(-base,0.45),0.44),DARK)
+			_box(site,Vector3(x,base*0.5,z),Vector3(0.44,maxf(-base,0.45),0.44),DARK,false,false,&"footing")
 	for direction: Vector2 in [Vector2.UP,Vector2.DOWN,Vector2.LEFT,Vector2.RIGHT]:
 		var half_length := 7.1 if direction.x == 0.0 else 11.1
 		var end_dist := half_length + 7.0
 		var end_y := float(ground.call(p+Vector2(direction.x,-direction.y)*end_dist)) - site.position.y + 0.07
 		var begin := Vector3(direction.x*half_length,0.0,direction.y*half_length)
 		var end := Vector3(direction.x*end_dist,end_y,direction.y*end_dist)
-		var ramp := _box(site,(begin+end)*0.5-Vector3(0,0.11,0),Vector3(2.8,0.23,begin.distance_to(end)+0.17),STEEL,true)
+		var ramp := _box(site,(begin+end)*0.5-Vector3(0,0.11,0),Vector3(2.8,0.23,begin.distance_to(end)+0.17),STEEL,true,false,&"ramp")
 		ramp.look_at(ramp.global_position + (end-begin).normalized(),Vector3.UP)
 	# Open-sided pavilion, signage readable on both approaches, plus local landmark.
 	for x: float in [-7.0,-1.0]:
 		for z: float in [-5.0,0.0]:
-			_box(site,Vector3(x,1.5,z),Vector3(0.26,3.0,0.26),DARK,true)
-	_box(site,Vector3(-4,3,-2.5),Vector3(6.9,0.22,5.9),canopy)
-	_box(site,Vector3(-4,1.1,-4.8),Vector3(6.2,2.2,0.18),STEEL,true)
+			_box(site,Vector3(x,1.5,z),Vector3(0.26,3.0,0.26),DARK,true,false,&"post")
+	_box(site,Vector3(-4,3,-2.5),Vector3(6.9,0.22,5.9),canopy,false,false,&"roof")
+	_box(site,Vector3(-4,1.1,-4.8),Vector3(6.2,2.2,0.18),STEEL,true,false,&"wall")
 	_label(site,Vector3(-4,2.48,0.16),row["name"],accent,40,0.012)
 	var dialogue_sign := _label(site,Vector3(-4,1.71,-4.68),row["dialogue"],LIGHT,25,0.0058)
 	dialogue_sign.name = "PavilionMessage"
@@ -90,7 +102,7 @@ func _build(holder: Node3D, origin: Vector2, ground: Callable, row: Dictionary) 
 	front.name = "ArrivalName"
 	front.rotation.y = PI
 	SignFit.fit(front,ARRIVAL_SIGN_AREA)
-	_box(site,Vector3(0,2.1,-6.65),Vector3(5.6,1.6,0.15),DARK)
+	_box(site,Vector3(0,2.1,-6.65),Vector3(5.6,1.6,0.15),DARK,false,false,&"plaque")
 	_citizen(site,Vector3(-4.8,0,-1.7),row["role"],accent,canopy,row["dialogue"])
 	_citizen(site,Vector3(6.0,0,3.5),"Free Settler",accent,DARK,"No patrols here. Just people keeping the lamps on.")
 	match String(row["id"]):
@@ -173,10 +185,26 @@ func _mesh(parent: Node3D, at: Vector3, shape: PrimitiveMesh, color: Color, lit:
 	mi.position = at
 	return mi
 
-func _box(parent: Node3D, at: Vector3, size: Vector3, color: Color, collides: bool = false, lit: bool = false) -> MeshInstance3D:
+func _structure_material(color: Color, profile: StringName) -> ShaderMaterial:
+	var key := "%s/%s"%[profile,color.to_html()]
+	if not _materials.has(key):
+		var spec: Array = STRUCTURAL_FINISHES[profile]
+		var material := ShaderMaterial.new()
+		material.shader = FIELD_FINISH
+		material.set_shader_parameter(&"paint",color)
+		material.set_shader_parameter(&"finish",int(spec[1]))
+		material.set_shader_parameter(&"architectural_scale",float(spec[2]))
+		SURFACES.finish(material,spec[0],float(spec[3]),float(spec[4]))
+		_materials[key]=material
+	return _materials[key] as ShaderMaterial
+
+func _box(parent: Node3D, at: Vector3, size: Vector3, color: Color, collides: bool = false, lit: bool = false, profile: StringName = &"") -> MeshInstance3D:
 	var shape := BoxMesh.new()
 	shape.size = size
 	var mi := _mesh(parent,at,shape,color,lit)
+	if STRUCTURAL_FINISHES.has(profile) and not lit:
+		mi.material_override=_structure_material(color,profile)
+		mi.set_meta(&"structure_finish",profile)
 	if collides:
 		var body := StaticBody3D.new()
 		var hit := CollisionShape3D.new()

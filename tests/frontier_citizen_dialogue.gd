@@ -3,6 +3,7 @@ const GAME := preload("res://main.tscn")
 const SETTLEMENT := preload("res://scripts/friendly_frontier.gd")
 const ARENA := preload("res://scripts/arena.gd")
 const SignFit := preload("res://scripts/physical_sign_fit.gd")
+const SURFACES := preload("res://scripts/surface_catalog.gd")
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -17,6 +18,23 @@ func _run() -> void:
 	for row: Dictionary in SETTLEMENT.sites():
 		SETTLEMENT.new()._build(fixture,row.position,flat_ground,row)
 		var authored := fixture.get_child(-1) as Node3D
+		var profiles := {}
+		var shared := {}
+		for node in authored.get_children():
+			if not node.has_meta(&"structure_finish"):
+				continue
+			var part := node as MeshInstance3D
+			var profile: StringName = part.get_meta(&"structure_finish")
+			var material := part.material_override as ShaderMaterial
+			assert(material!=null and material.shader==SETTLEMENT.FIELD_FINISH,"structural surfaces use world material")
+			var spec: Array = SETTLEMENT.STRUCTURAL_FINISHES[profile]
+			assert(material.get_shader_parameter(&"surface_material_id")==SURFACES.id(spec[0]),"atlas profile is applied")
+			assert(is_equal_approx(float(material.get_shader_parameter(&"surface_material_mix")),float(spec[3])),"authored mix retained")
+			if shared.has(profile):
+				assert(shared[profile]==material,"repeated structural surfaces share a material")
+			shared[profile]=material
+			profiles[profile]=int(profiles.get(profile,0))+1
+		assert(profiles=={&"deck":1,&"footing":4,&"ramp":4,&"post":4,&"roof":1,&"wall":1,&"plaque":1},"all sixteen architectural pieces use the intended profiles")
 		var message := authored.get_node("PavilionMessage") as Label3D
 		var arrival := authored.get_node("ArrivalName") as Label3D
 		assert(message.text==row.dialogue and arrival.text==row.name,"original sign copy preserved")

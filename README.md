@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 301 (v0.301.0)
+
+- Apply seven shared surface-library finishes to the decks, ramps, supports, posts, roofs, walls and sign backplates at every independent frontier settlement, preserving their geometry and palette.
+
 ## Field Test 300 (v0.300.0)
 
 - Synchronize world canopy wind and water movement with the existing pause-aware ground foliage clock; keep independent museum previews and explicit render fixture overrides.
