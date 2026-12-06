@@ -62,6 +62,7 @@ var _amber := StandardMaterial3D.new()
 var _light := StandardMaterial3D.new()
 var _deck_panel := StandardMaterial3D.new()
 var _deck_glass := StandardMaterial3D.new()
+var _hangar_glass := StandardMaterial3D.new()
 var _road_collision: StaticBody3D
 var _built := false
 
@@ -81,6 +82,9 @@ func build() -> void:
 	_finish(_deck_glass, Color("#96dce732"),.13,.14)
 	_deck_glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_deck_glass.cull_mode = BaseMaterial3D.CULL_DISABLED
+	# Outer glazing has an independent visibility mode; the inner track
+	# glazing always stays transparent from inside the ship.
+	_hangar_glass = _deck_glass.duplicate() as StandardMaterial3D
 	_road_collision = StaticBody3D.new()
 	_road_collision.name = "SkywayCollision"
 	_road_collision.collision_mask = 0
@@ -319,7 +323,7 @@ func _build_hangar_surround() -> void:
 				road+arc*s*3.0+inward*.55,.89,1.08)
 	_batch_boxes("SkywayHangarSteel",Vector3.ONE,_hull,structure)
 	_batch_boxes("SkywayHangarFascia",Vector3.ONE,_deck_panel,fascia)
-	_mesh(glazing,"SkywayHangarGlazing",_deck_glass,true)
+	_mesh(glazing,"SkywayHangarGlazing",_hangar_glass,true)
 	_mesh(skin,"SkywayHangarSpandrels",_deck_panel,true)
 	_build_hangar_caps()
 
@@ -782,9 +786,21 @@ func view_light_mix(world_position: Vector3) -> float:
 		return lerpf(LIFT_VIEW_LIGHT_CEILING,1.0,smoothstep(2.27,5.2,into_car.z))
 	return -1.0
 
+func _inside_hangar(at: Vector3) -> bool:
+	if not at.is_finite() or absf(at.x)>=HANGAR_HALF.x or absf(at.z)>=HANGAR_HALF.y:
+		return false
+	var ceiling := lerpf(HANGAR_RIDGE,HANGAR_CROWN,absf(at.z)/HANGAR_HALF.y)
+	return at.y>HANGAR_BASE and at.y<ceiling-.08
+
+func update_exterior_glazing(world_eye: Vector3) -> void:
+	var interior := _inside_hangar(to_local(world_eye))
+	var mode := BaseMaterial3D.TRANSPARENCY_ALPHA if interior else BaseMaterial3D.TRANSPARENCY_DISABLED
+	if _hangar_glass.transparency!=mode:
+		_hangar_glass.transparency=mode
+
 func contains_world(world_position: Vector3) -> bool:
 	var at := to_local(world_position)
-	return at.y > UPPER.y - 7.0 and at.y < UPPER.y+20.0 and absf(at.x)<HALF_STRAIGHT+TURN+HALF_LANE+3 and absf(at.z)<TURN+HALF_LANE+3
+	return at.y>UPPER.y-7.0 and _inside_hangar(at)
 
 func _station(at: Vector3) -> Vector3:
 	return LOWER if absf(at.y - LOWER.y) < absf(at.y - UPPER.y) else UPPER

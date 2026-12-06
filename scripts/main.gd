@@ -449,6 +449,7 @@ func _sync_zone() -> void:
 	var outdoor_light: bool = next_zone in [ARENA.RangeId.EXTERIOR,ARENA.RangeId.WORLD,ARENA.RangeId.RACETRACK] and not arena.open_world.command_arena_active()
 	arena.set_outdoor_view(outdoor_light,true,arena.surface_portal_light_mix(at,next_zone))
 	arena.update_carrier_shadow_receiver(at)
+	arena.open_world.base.update_exterior_glazing(player.camera.global_position)
 	if next_zone == current_range:
 		return
 	var previous_zone := current_range
@@ -1621,7 +1622,12 @@ func _process(delta: float) -> void:
 	_tick_stealth_retry(delta)
 	_tick_tutorial_return(delta)
 	var playtest_active := playing and capture_confirmed and not dead and not atlas.visible and not wheel_open and not gear_wheel.visible and not utility_wheel.visible and not _lift_in_transit()
-	_surface_age.advance(delta,playtest_active and player.active and not atlas.travel_loading)
+	var hull_rain := 0.0
+	if is_instance_valid(_basin_weather) and current_range in [ARENA.RangeId.EXTERIOR,ARENA.RangeId.WORLD]:
+		var local_eye: Vector3 = arena.open_world.base.to_local(player.camera.global_position)
+		if Vector2(local_eye.x,local_eye.z).length_squared()<220.0*220.0:
+			hull_rain = _basin_weather.intensity
+	_surface_age.advance(delta,playtest_active and player.active and not atlas.travel_loading,hull_rain)
 	_tick_hub_polisher(delta,playtest_active)
 	if playtest_active:
 		var now := Time.get_ticks_msec()

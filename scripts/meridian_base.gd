@@ -102,6 +102,20 @@ func set_earned_gear_on_display(rewards: Dictionary) -> void:
 	if is_instance_valid(_quarters):
 		_quarters.sync_rewards(rewards)
 
+# Exterior windows read as opaque reflective panels. Retain the actual
+# worn tint and roughness for the interior view, including polishing.
+func update_exterior_glazing(world_eye: Vector3) -> void:
+	if not world_eye.is_finite() or not _built:
+		return
+	var at := to_local(world_eye)
+	var inside := absf(at.x)<27.35 and absf(at.z)<20.30 and at.y>8.9 and at.y<ATRIUM_CEILING
+	var glass := _materials[&"glass"] as StandardMaterial3D
+	var mode := BaseMaterial3D.TRANSPARENCY_ALPHA if inside else BaseMaterial3D.TRANSPARENCY_DISABLED
+	if glass.transparency!=mode:
+		glass.transparency=mode
+	if is_instance_valid(_racetrack):
+		_racetrack.update_exterior_glazing(world_eye)
+
 func racetrack_lift_prompt(world_position: Vector3) -> String:
 	return _racetrack.prompt(world_position) if is_instance_valid(_racetrack) else ""
 

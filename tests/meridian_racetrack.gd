@@ -178,11 +178,28 @@ func _run() -> void:
 	var hangar_glass := track.get_node_or_null("SkywayHangarGlazing") as MeshInstance3D
 	check(hangar!=null and hangar.multimesh.instance_count<=80 and hangar.get_child_count()==0
 		and hangar_glass!=null and hangar_glass.mesh.get_surface_count()==1
-		and hangar_glass.material_override==pane,"rectangular outer steel and glazing keep a bounded draw budget")
+		and hangar_glass.material_override==track._hangar_glass and hangar_glass.material_override!=pane,
+		"outer glazing has independent visibility without increasing the draw budget")
 	if hangar and hangar_glass:
 		var bounds := hangar_glass.mesh.get_aabb()
 		check(bounds.size.x>=244.0 and bounds.size.z>=156.0 and bounds.size.y<17.0,
 			"the glass ribbon visibly surrounds all bends")
+		var outer_pane := hangar_glass.material_override as StandardMaterial3D
+		var original_tint := original_glass.albedo_color
+		var original_roughness := original_glass.roughness
+		for eye: Vector3 in [Vector3(140,42,0),Vector3(-140,42,0),Vector3(0,42,90),Vector3(0,42,-90),Vector3(0,60,0),Vector3(0,56,76)]:
+			base.update_exterior_glazing(base.to_global(eye))
+			check(outer_pane.transparency==BaseMaterial3D.TRANSPARENCY_DISABLED and original_glass.transparency==BaseMaterial3D.TRANSPARENCY_DISABLED,
+				"external view blocks the real hangar and Atrium glazing: %s"%eye)
+			check(not base.is_racetrack_at(base.to_global(eye)), "exterior and sloped roof are not racetrack interior")
+		for eye: Vector3 in [Vector3(0,42,0),Vector3(119,40,0),Vector3(0,40,76)]:
+			base.update_exterior_glazing(base.to_global(eye))
+			check(outer_pane.transparency==BaseMaterial3D.TRANSPARENCY_ALPHA and base.is_racetrack_at(base.to_global(eye)),
+				"interior hangar retains outward views and consistent zone classification")
+		base.update_exterior_glazing(base.to_global(Vector3(0,10.7,0)))
+		check(original_glass.transparency==BaseMaterial3D.TRANSPARENCY_ALPHA and original_glass.albedo_color==original_tint
+			and original_glass.roughness==original_roughness and pane.transparency==BaseMaterial3D.TRANSPARENCY_ALPHA,
+			"returning inside restores transparent Atrium glazing without changing its finish or the inner track panes")
 
 	var mounted := track.get_node_or_null("SkywayAtriumRootShoes") as MultiMeshInstance3D
 	var mounted_braces := track.get_node_or_null("SkywayAtriumLoadChords") as MeshInstance3D

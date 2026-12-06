@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 322 (v0.322.0)
+
+- Make the real outer Skyway and Atrium windows opaque from an exterior viewpoint, preserving tinted transparent glazing from inside, existing weathered glass finish, collision, geometry and draw counts. Keep the inner flight-deck glazing independent. Match Skyway zone boundaries to the actual hangar walls and sloped roof.
+- Nearby outdoor rain gradually washes the shared hub surface-age clock, including when wear is already saturated. Retain Basin wear, saved progress, manual polish preview, and the existing pause and wear-disable rules.
+- Extend the Meridian and surface-wear regressions with exterior, interior, roof, boundary, saturation, invalid input, pause, and polish-preview cases.
+
 ## Field Test 321 (v0.321.0)
 
 - Automatically restart a failed Stealth Grounds drill at the same room's entrance after a short retry notice, restoring local training targets without resetting the campaign. Preserve suspension while menus are open. Extend the native retry regression to verify the relocation and complete local reset.

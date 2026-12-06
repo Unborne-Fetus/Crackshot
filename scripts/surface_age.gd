@@ -4,6 +4,7 @@ signal hub_wear_changed(factor: float)
 ## extra wear is applied, and render parameters aren't written each frame.
 const MAX_SECONDS := 2700.0
 const UPDATE_SECONDS := 5.0
+const RAIN_WASH_RATE := 9.0
 var enabled := true
 var seconds := 0.0
 var hub_seconds := 0.0
@@ -23,12 +24,17 @@ func restore(value: Variant, hub_value: Variant = null) -> void:
 	_hub_polish_preview = 0.0
 	_sync()
 
-func advance(delta: float, active: bool) -> void:
-	if not enabled or not active or not is_finite(delta) or delta <= 0.0 or (seconds >= MAX_SECONDS and hub_seconds >= MAX_SECONDS):
+func advance(delta: float, active: bool, local_rain: float=0.0) -> void:
+	if not enabled or not active or not is_finite(delta) or delta<=0.0:
 		return
-	var step := minf(delta,0.25)
-	seconds = minf(seconds + step, MAX_SECONDS)
-	hub_seconds = minf(hub_seconds + step, MAX_SECONDS)
+	var rain := clampf(local_rain,0.0,1.0) if is_finite(local_rain) else 0.0
+	if seconds>=MAX_SECONDS and hub_seconds>=MAX_SECONDS and rain<=0.0:
+		return
+	var step := minf(delta,.25)
+	seconds = minf(seconds+step,MAX_SECONDS)
+	# Rain washes the existing shared hub finish slowly, never resetting
+	# the Basin wear or consuming the independent polishing preview.
+	hub_seconds = clampf(hub_seconds+step*(1.0-RAIN_WASH_RATE*rain),0.0,MAX_SECONDS)
 	_sync()
 
 func set_enabled(value: bool) -> void:
