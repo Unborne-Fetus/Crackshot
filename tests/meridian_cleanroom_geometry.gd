@@ -68,8 +68,23 @@ func _run() -> void:
 	_check(cast(Vector3(-66.55,13.0,3.40),Vector3(-66.55,13.0,6.0)).get("collider")==n.get_node("SkybridgeBelowTrack/PortBridgeNeckWallNorthBody"),"visible return wall closes the broken side edge")
 	_check(cast(Vector3(-65,13.3,3.40),Vector3(-68,13.3,3.40)).is_empty(),"return wall preserves walking clearance at the marked edge")
 	_trace(Vector3(-68.5,11,20),Vector3(-68.5,11,-44),40,"port deck")
-	for z:float in [-35,35,60]:
-		_trace(Vector3(-83,11,z),Vector3(-104,11,z),18,"port training")
+	# The redundant middle entry was deliberately glazed in Field Test
+	# 416. Verify the actual remaining shared route, not the retired door.
+	for z:float in [-35,60]:
+		_trace(Vector3(-83,11,z),Vector3(-104,11,z),18,"port training entry")
+	var sealed:=cast(Vector3(-83,12,35),Vector3(-90,12,35))
+	_check(not sealed.is_empty() and String(sealed.collider.name).begins_with("SharedRoomEntryInfill"),"redundant middle entry has solid glazing")
+	_trace(Vector3(-83,11,60),Vector3(-94,11,60),12,"shared entry approach")
+	_trace(Vector3(-94,11,60),Vector3(-94,11,35),28,"middle room reachable through shared passage")
+	_trace(Vector3(-94,11,35),Vector3(-104,11,35),12,"middle room interior access")
+	var port:=n.get_node("PortTraining")
+	_check(port.find_children("TutorialLinkJamb*","StaticBody3D",false,false).size()==1 and port.find_children("PressureHallLinkJamb*","StaticBody3D",false,false).size()==1,"both requested partitions removed")
+	_check(not port.get_node("CombatSimConnection").has_node("LinkWallBody"),"third requested partition removed")
+	for x:float in [-104.0,-98.0,-90.0]:
+		var cover:=cast(Vector3(x,17,47.5),Vector3(x,18.5,47.5))
+		_check(not cover.is_empty() and String(cover.collider.name).begins_with("LinkRoof"),"shared passage roof spans its full width")
+	var front:=cast(Vector3(-85.8,13,47.5),Vector3(-88.2,13,47.5))
+	_check(not front.is_empty() and String(front.collider.name).begins_with("LinkEntryInfill"),"room-front gap closed")
 	_check(cast(Vector3(2,11.35,28),Vector3(2,8.5,28)).is_empty(),"open air separates the two lower keels outside their bridge")
 	_check(cast(Vector3(0,130,54),Vector3(0,25.10,54)).is_empty(),"no old hangar or canopy above the open race track")
 	_check(cast(Vector3(0,70,0),Vector3(0,25.12,0)).is_empty(),"open sky over the track infield")
