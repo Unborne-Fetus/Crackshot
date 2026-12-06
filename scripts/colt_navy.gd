@@ -49,31 +49,19 @@ static func pose(rig: Dictionary,t: float,loading: bool,shot: float) -> void:
 	cylinder.rotation.z = -PI/3.0*shot
 	if not loading:
 		return
-	# A stylized spare-cylinder exchange fits the existing reload timer.
-	# The wood, brass frame and octagonal barrel stay on the firing hand.
+	# Animate the existing display mesh as a stylized silhouette only.
+	# The arc is a screen-space art beat, not a model of a mechanism.
 	var hand: Node3D = rig.offhand
 	var home: Vector3 = rig.feed_home
 	var rest: Vector3 = rig.hand_rest
-	var fit: float = rig.get("sidearm_scale",1.0)
-	var grab := home+PALM*fit
-	var lower := Vector3(-.18,-.42,.12)
-	var clear := smoothstep(.18,.35,t)*(1.0-smoothstep(.42,.65,t))
-	cylinder.position = home+lower*clear
-	cylinder.rotation = Vector3(.12,-.18,.32)*clear
-	cylinder.visible = t<.35 or t>=.40
-	if t<.18:
-		hand.position = rest.lerp(grab,smoothstep(.025,.18,t))
-	elif t<.65:
-		hand.position = cylinder.transform*PALM
-	else:
-		var reach := smoothstep(.65,.79,t)
-		var release := smoothstep(.86,1.0,t)
-		var cock := smoothstep(.72,.80,t)*(1.0-smoothstep(.84,.94,t))
-		hammer.rotation.x = -.62*cock
-		var touch: Vector3 = rig.contact
-		hand.position = grab.lerp(touch,reach).lerp(rest,release)
-	hand.rotation = Vector3(.28,-.06,-.48).lerp(Vector3(.38,.12,-.88),
-		smoothstep(.025,.18,t)*(1.0-smoothstep(.86,1.0,t)))
+	var fan := smoothstep(.13,.34,t)*(1.0-smoothstep(.61,.76,t))
+	var brush := smoothstep(.35,.50,t)*(1.0-smoothstep(.57,.69,t))
+	cylinder.position = home+Vector3(-.093,-.010,.054)*fan
+	cylinder.rotation = Vector3(-.24,-.81,.12)*fan
+	var entry := smoothstep(.18,.36,t)*(1.0-smoothstep(.70,.96,t))
+	var glance := cylinder.position+Vector3(-.018,-.077,.085)
+	hand.position = rest.lerp(glance,entry)+Vector3(.020,.049,-.030)*brush
+	hand.rotation = Vector3(.28,-.06,-.48).lerp(Vector3(.80,-.29,-.49),entry)
 
 static func dual_pose(rig: Dictionary,shot: float,side: int) -> void:
 	var left_hammer: Node3D = rig.second_slide

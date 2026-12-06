@@ -179,15 +179,14 @@ static func settle_rig(rig: Dictionary,t: float,equip_progress: float,shot: floa
 			var cycle := inverse_lerp(SHELL_START,SHELL_END,t)*float(maxi(1,shell_count))
 			thump = window(fposmod(cycle,1.0),.55,.74,.76,.93) if t>=SHELL_START and t<SHELL_END else 0.0
 		if role==2:
-			# Stylized presentation, settle, then a clean return to one-hand ready.
-			var show_side := window(t,.02,.225,.62,.94)
-			var settle := window(t,.61,.66,.70,.77)
-			var recover := window(t,.79,.89,.92,1.0)
-			var work_roll := -.39*show_side+.10*settle+.045*recover
-			rig["handling_at"] = Vector3(-.048,.046,-.040)*show_side+Vector3(.011,-.018,.020)*settle
-			rig["handling_rot"] = Vector3(.095*show_side-.06*settle,.12*show_side,work_roll)
+			# Reference-inspired close-up: sharply lift the prop, hold the
+			# silhouette long enough to read, then settle back into ready.
+			var show_side := window(t,.025,.23,.71,.96)
+			var settle := window(t,.69,.75,.79,.89)
+			rig["handling_at"] = Vector3(.036,.127,.044)*show_side+Vector3(.003,-.016,.020)*settle
+			rig["handling_rot"] = Vector3(1.05,.24,-.31)*show_side+Vector3(-.084,0,.10)*settle
 			firing.position = right_rest
-			firing.rotation = Vector3(.035*settle,-.05*show_side,-work_roll*.20)
+			firing.rotation = Vector3(.018,-.034,.054)*show_side
 			return
 		pitch = expose*(-.17 if role==0 else -.09)+thump*.074
 		roll = expose*[-.41,-.33,-.26,-.49][role]+thump*.07

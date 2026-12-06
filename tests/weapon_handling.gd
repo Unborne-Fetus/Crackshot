@@ -65,8 +65,8 @@ func _run() -> void:
 				"sidearm reload begins below the frame, without a spare idle hand")
 		sample(arsenal,length*(.29 if slot==2 else .31))
 		if slot==2:
-			expect(hand.visible and model.rotation.z<-.32 and model.position.y>.03,
-				"sidearm presents its distinct reload pose while the left glove is in view")
+			expect(hand.visible and model.rotation.x>.82 and model.rotation.z<-.25 and model.position.y>.095,
+				"sidearm lifts into the reference close-up while the left glove rises")
 		expect(feed.visible and not feed.position.is_equal_approx(Vector3(rig["feed_home"])) and model.rotation.z<-.15,"weapon presents loading interface with old feed or loose shell visible")
 		expect(arsenal.magazines[slot]==capacity-2,"pose never refills rounds early")
 		if slot==0:
@@ -77,17 +77,25 @@ func _run() -> void:
 			sample(arsenal,length*.279)
 		else:
 			sample(arsenal,length*.06)
-			expect(not feed.visible,"spent magazine clears screen")
-			sample(arsenal,length*.19)
-			var expected := Vector3(-.042,-.012,.012) if slot==2 else Vector3(-.049,-.095,.042)
-			expect(feed.visible and hand.position.is_equal_approx(feed.transform*expected),"new magazine travels in palm until seated")
+			if slot==2:
+				expect(feed.visible and feed.position.x<float(rig.feed_home.x)-.080 and feed.rotation.y<-.65,
+					"reference mid-beat keeps the offset presentation visible")
+				sample(arsenal,length*.19)
+				expect(feed.visible and hand.position.y<feed.position.y-.020 and model.rotation.x>.86,
+					"support hand rises beneath the held close-up")
+			else:
+				expect(not feed.visible,"spent magazine clears screen")
+				sample(arsenal,length*.19)
+				expect(feed.visible and hand.position.is_equal_approx(feed.transform*Vector3(-.049,-.095,.042)),
+					"new magazine travels in palm until seated")
 			sample(arsenal,length*.258)
-		expect(action.rotation.x<-.5 if slot==2 else action.position.z>float(rig["action_home"].z)+.06,
-			"physical action moves late in the unchanged reload window")
+		expect(feed.position.is_equal_approx(Vector3(rig.feed_home)) if slot==2 else action.position.z>float(rig.action_home.z)+.06,
+			"the reference silhouette returns, and the rifle still animates its late handling beat")
+
 		if slot==3:
 			expect(action.rotation.x<-.75,"rifle handle separately unlocks before sliding")
 		if slot==2:
-			expect(action.position.is_equal_approx(Vector3(rig.action_home)),"Colt hammer turns on its fixed pin")
+			expect(action.position.is_equal_approx(Vector3(rig.action_home)),"sidearm chassis contact stays seated during the camera beat")
 			sample(arsenal,length*.164)
 			expect(not hand.visible and hand.position.y<Vector3(rig["hand_rest"]).y-.26,
 				"the left glove peels away below frame before returning to ready")

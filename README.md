@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 415 (v0.415.0)
+
+- Rework Blondie's Gun reload into a stylized upright close-up, with a visible side presentation, an upward support-hand motion, and a return to the one-hand stance. Keep ammunition, reload duration, and Time Stop unchanged.
+
 ## Field Test 414 (v0.414.0)
 
 - Give Blondie's Gun a one-handed ready stance and a distinct first-person reload. Keep the existing art and the original reload duration.

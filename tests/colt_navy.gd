@@ -43,8 +43,11 @@ func _run() -> void:
 			artist.apply_pose(rig,t,true,0.0)
 			check(exterior.transform.is_equal_approx(fixed),"reload never detaches the barrel or grip")
 			check(rig.action.position.is_equal_approx(Vector3(rig.action_home)),"hammer remains pinned during reload")
-			if is_equal_approx(t,.31) or is_equal_approx(t,.56):
-				check(rig.offhand.position.is_equal_approx(rig.feed.transform*Models.ColtNavy.PALM),"support hand carries the cylinder")
+			if is_equal_approx(t,.37) or is_equal_approx(t,.56):
+				check(rig.feed.visible and rig.feed.position.x<float(rig.feed_home.x)-.080 and rig.feed.rotation.y<-.63,
+					"reference pose holds the exposed silhouette without hiding it")
+				check(rig.offhand.visible and rig.offhand.position.y<rig.feed.position.y-.020,
+					"the support glove rises underneath the exposed silhouette")
 		artist.apply_pose(rig,.0,false,.0)
 		check(rig.feed.visible and rig.feed.position.is_equal_approx(Vector3(rig.feed_home))
 			and rig.feed.rotation.is_zero_approx() and rig.action.rotation.is_zero_approx(),"interruption restores the complete seated revolver")
