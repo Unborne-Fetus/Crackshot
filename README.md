@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 281 (v0.281.0)
+
+- Separate held and staged museum specimens, allowing up to eight simultaneous temporary loans within the original forty-detail budget. Retain individual positions, prevent overlapping placements, select staged models by gaze/reach, preserve empty-plinth collision behavior, reserve loaned models against streaming eviction, and restore every loan on exit. Extend the staging regression to cover two natural specimens, independent reservations, overlap rejection, pause and exit cleanup.
+
 ## Field Test 280 (v0.280.0)
 
 - Repair the isolated ring-shadow render fixture after introducing moving planets. The v279 Web comparison detected 83 shadow pixels and 68 outliers because the planet moved relative to its fixed analytical mask. Default standalone sky materials to their reference bearings and explicitly fix the isolated A/B comparison at that bearing. Production Arena still explicitly enables planetary motion on its active clock; retain both the ring-shadow thresholds and the dedicated three-body motion tests.

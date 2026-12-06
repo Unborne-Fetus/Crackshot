@@ -660,7 +660,7 @@ func carry_toggle(feet: Vector3, view: Transform3D) -> void:
 	_carry.toggle(self,feet,view)
 
 func is_carrying_specimen() -> bool:
-	return _carry.specimen>=0 and not _carry.stage
+	return _carry.specimen>=0
 
 func carry_tick(view: Transform3D) -> void:
 	_carry.follow(self,view)
@@ -696,7 +696,7 @@ func update_case(world_position: Vector3, world_look: Vector3 = Vector3.ZERO) ->
 	var distant_inspection := -1
 	var distant_alignment := .999
 	for id in _positions.size():
-		if id==_carry.specimen:
+		if _carry.reserved(id):
 			continue
 		var base: Vector3 = _positions[id]
 		if absf(base.y-at.y)>2.8:
@@ -737,15 +737,16 @@ func update_case(world_position: Vector3, world_look: Vector3 = Vector3.ZERO) ->
 		close.append(Vector2(score,id))
 	close.sort_custom(func(a: Vector2,b: Vector2) -> bool:
 		return a.x<b.x if not is_equal_approx(a.x,b.x) else a.y<b.y)
-	var loan := _carry.specimen
-	close.resize(mini(close.size(),MAX_VISIBLE-int(loan>=0)))
+	close.resize(mini(close.size(),MAX_VISIBLE-_carry.reserved_count()))
 	if distant_inspection>=0 and not close.is_empty() and not close.any(func(item: Vector2): return int(item.y)==distant_inspection):
 		# Negative scores are immediate shell hits and must never be evicted.
 		if close[-1].x>=0.0:
 			close[-1] = Vector2(close[-1].x,distant_inspection)
 	var keep := {}
-	if loan>=0:
-		keep[loan] = true
+	for id: int in _carry.staged:
+		keep[id]=true
+	if _carry.specimen>=0:
+		keep[_carry.specimen]=true
 	for item in close:
 		keep[int(item.y)] = true
 	for id: int in _payloads.keys():

@@ -592,3 +592,7 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 ### Field Test 280 — isolated ring-shadow render fixture
 
 - Repair the isolated ring-shadow render fixture after introducing moving planets. The v279 Web comparison detected 83 shadow pixels and 68 outliers because the planet moved relative to its fixed analytical mask. Default standalone sky materials to their reference bearings and explicitly fix the isolated A/B comparison at that bearing. Production Arena still explicitly enables planetary motion on its active clock; retain both the ring-shadow thresholds and the dedicated three-body motion tests. Web job 145904801608 reproduced the failure. New validation pending. No test gate disabled.
+
+### Field Test 281 — multiple staged specimens
+
+- Address `4934141f8aa3f92b531629ad9712868b`. Separate held and staged museum specimens, allowing up to eight simultaneous temporary loans within the original forty-detail budget. Retain individual positions, prevent overlapping placements, select staged models by gaze/reach, preserve empty-plinth collision behavior, reserve loaned models against streaming eviction, and restore every loan on exit. Extend the staging regression to cover two natural specimens, independent reservations, overlap rejection, pause and exit cleanup. Staged specimens retain their previous visual-only placement behavior. Runtime verification pending.

@@ -11,8 +11,8 @@ const CARRY_RADIUS := 3.85
 const SOURCE_KINDS := [&"fauna",&"canopy",&"understory",&"polisher"]
 
 var specimen := -1
-var stage := false
-var _drop_at := Vector3.ZERO
+const MAX_LOANS := 8
+var staged: Dictionary = {}
 var _node: Node3D
 
 func build(room: Node3D, steel: Material, shell: Material, border: Material) -> void:
@@ -27,8 +27,59 @@ func build(room: Node3D, steel: Material, shell: Material, border: Material) -> 
 func _eligible(room: Node3D,id: int) -> bool:
 	return id>=0 and id<room._factory.catalog.size()
 
-func _at_drop(room: Node3D, feet: Vector3) -> bool:
-	return room.to_local(feet).distance_to(_drop_at)<3.0
+func reserved(id: int) -> bool:
+	return id==specimen or staged.has(id)
+
+func reserved_count() -> int:
+	return staged.size()+int(specimen>=0)
+
+func _stage_size(room: Node3D,id: int) -> Vector3:
+	var bounds: AABB = room._authored_bounds[id]
+	return bounds.size*DisplayScale.ratio(bounds)*_stage_scale(room,id)
+
+func _clear_stage(room: Node3D,at: Vector3,id: int) -> bool:
+	var size := _stage_size(room,id)
+	var volume := AABB(at-Vector3(size.x*.5,0,size.z*.5),size).grow(.025)
+	for other: int in staged:
+		var position: Vector3 = staged[other]
+		var dimensions := _stage_size(room,other)
+		if volume.intersects(AABB(position-Vector3(dimensions.x*.5,0,dimensions.z*.5),dimensions)):
+			return false
+	return true
+
+func _table_drop(room: Node3D) -> Variant:
+	var size := _stage_size(room,specimen)
+	for offset: Vector2 in [Vector2.ZERO,Vector2(-.85,-.85),Vector2(.85,-.85),Vector2(-.85,.85),Vector2(.85,.85),Vector2(-.9,0),Vector2(.9,0)]:
+		if absf(offset.x)+size.x*.5>1.35 or absf(offset.y)+size.z*.5>1.35:
+			continue
+		var at := STATION+Vector3(offset.x,TABLE_HEIGHT,offset.y)
+		if _clear_stage(room,at,specimen):
+			return at
+	return null
+
+func _pick_staged(room: Node3D,feet: Vector3,eye: Transform3D,allow_nearest: bool) -> int:
+	var best := .70
+	var result := -1
+	var nearest := -1
+	var distance := 3.0
+	for id: int in staged:
+		var at: Vector3 = staged[id]
+		var position: Vector3 = room.to_global(at)
+		var reach := feet.distance_to(position)
+		if reach>=3.0 or absf(position.y-feet.y)>1.55:
+			continue
+		var target := position+Vector3.UP*_stage_size(room,id).y*.5
+		var hit := room.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(eye.origin,target,1))
+		if not hit.is_empty():
+			continue
+		var aim := (-eye.basis.z).dot((target-eye.origin).normalized())
+		if aim>best:
+			best=aim
+			result=id
+		if reach<distance:
+			distance=reach
+			nearest=id
+	return result if result>=0 or not allow_nearest else nearest
 
 func _floor_drop(room: Node3D, feet: Vector3, eye: Transform3D) -> Variant:
 	var direction := -eye.basis.z
@@ -55,10 +106,11 @@ func _floor_drop(room: Node3D, feet: Vector3, eye: Transform3D) -> Variant:
 	query.transform=Transform3D(room.global_basis.orthonormalized(),Vector3(hit.position)+Vector3.UP*(.025+size.y*.5))
 	if not space.intersect_shape(query,1).is_empty():
 		return null
-	return room.to_local(hit.position)+Vector3.UP*.025
+	var at: Vector3 = room.to_local(hit.position)+Vector3.UP*.025
+	return at if _clear_stage(room,at,specimen) else null
 
-func _stage_scale(room: Node3D) -> float:
-	var bounds: AABB = room._authored_bounds[specimen]
+func _stage_scale(room: Node3D,id: int = -1) -> float:
+	var bounds: AABB = room._authored_bounds[specimen if id<0 else id]
 	var size := bounds.size*DisplayScale.ratio(bounds)
 	return minf(1.0,minf(MODEL_LIMIT.x/maxf(.01,size.x),minf(MODEL_LIMIT.y/maxf(.01,size.y),MODEL_LIMIT.z/maxf(.01,size.z))))
 
@@ -76,6 +128,8 @@ func _faced_case(room: Node3D, feet: Vector3, eye: Transform3D) -> int:
 	var best := .80
 	var result := -1
 	for id in room._positions.size():
+		if reserved(id):
+			continue
 		var stand: Vector3 = room._positions[id]
 		if absf(stand.y-local.y)>.66 or stand.distance_squared_to(local)>CARRY_RADIUS*CARRY_RADIUS:
 			continue
@@ -93,37 +147,46 @@ func _faced_case(room: Node3D, feet: Vector3, eye: Transform3D) -> int:
 
 func hint(room: Node3D, feet: Vector3, eye: Transform3D) -> String:
 	if is_instance_valid(_node):
-		if stage:
-			return "V: PICK UP STAGED MODEL" if _at_drop(room,feet) else ""
-		if _at_station(room,feet):
-			return "V: SET MODEL ON TABLE"
 		if _at_source(room,feet):
 			return "V: RETURN TO PLINTH"
+		if _at_station(room,feet) and _table_drop(room)!=null:
+			return "V: SET MODEL ON TABLE"
 		return "V: SET MODEL DOWN" if _floor_drop(room,feet,eye)!=null else "FIND A CLEAR SURFACE TO SET MODEL DOWN"
 	var id := _faced_case(room,feet,eye)
-	return "V: PICK UP MODEL" if id>=0 and _eligible(room,id) else ""
+	if _pick_staged(room,feet,eye,id<0)>=0:
+		return "V: PICK UP STAGED MODEL"
+	if id>=0 and _eligible(room,id):
+		return "V: PICK UP MODEL" if reserved_count()<MAX_LOANS else "RETURN A STAGED MODEL FIRST"
+	return ""
+
+func _put_down(room: Node3D,at: Vector3) -> void:
+	_node.transform=Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*_stage_scale(room)),at)
+	staged[specimen]=at
+	specimen=-1
+	_node=null
 
 func toggle(room: Node3D,feet: Vector3,eye: Transform3D) -> void:
 	if is_instance_valid(_node):
-		if stage:
-			if _at_drop(room,feet):
-				stage = false
-				follow(room,eye)
-		elif _at_station(room,feet):
-			stage = true
-			_drop_at = STATION+Vector3.UP*TABLE_HEIGHT
-			_node.transform = Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*_stage_scale(room)),_drop_at)
-		elif _at_source(room,feet):
-			restore(room)
-		else:
-			var at: Variant = _floor_drop(room,feet,eye)
-			if at!=null:
-				stage = true
-				_drop_at = at
-				_node.transform = Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*_stage_scale(room)),_drop_at)
+		if _at_source(room,feet):
+			_restore_one(room,specimen)
+			specimen=-1
+			_node=null
+			return
+		var at: Variant = _table_drop(room) if _at_station(room,feet) else null
+		if at==null:
+			at=_floor_drop(room,feet,eye)
+		if at!=null:
+			_put_down(room,at)
 		return
 	var id := _faced_case(room,feet,eye)
-	if id<0 or not _eligible(room,id):
+	var staged_id := _pick_staged(room,feet,eye,id<0)
+	if staged_id>=0:
+		specimen=staged_id
+		_node=room._payloads[specimen] as Node3D
+		staged.erase(specimen)
+		follow(room,eye)
+		return
+	if id<0 or not _eligible(room,id) or reserved_count()>=MAX_LOANS:
 		return
 	if not room._payloads.has(id):
 		# The looked-at eligible model is allowed to load even if the normal
@@ -132,6 +195,8 @@ func toggle(room: Node3D,feet: Vector3,eye: Transform3D) -> void:
 			var farthest := -1
 			var farthest_distance := -1.0
 			for loaded: int in room._payloads.keys():
+				if reserved(loaded):
+					continue
 				var distance: float = room.to_global(room._positions[loaded]).distance_squared_to(feet)
 				if distance>farthest_distance:
 					farthest_distance = distance
@@ -150,7 +215,7 @@ func toggle(room: Node3D,feet: Vector3,eye: Transform3D) -> void:
 	follow(room,eye)
 
 func follow(room: Node3D, eye: Transform3D) -> void:
-	if not is_instance_valid(_node) or stage:
+	if not is_instance_valid(_node):
 		return
 	var bounds: AABB = room._authored_bounds[specimen]
 	# Use a compact hand-held preview so the full tabletop model does
@@ -161,12 +226,19 @@ func follow(room: Node3D, eye: Transform3D) -> void:
 	_node.global_transform = Transform3D(eye.basis.orthonormalized().scaled(Vector3.ONE*preview),
 		eye*Vector3(.44,-.39,-.94))
 
+func _restore_one(room: Node3D,id: int) -> void:
+	if id<0:
+		return
+	var payload: Node3D = room._payloads.get(id)
+	if is_instance_valid(payload):
+		payload.reparent(room._mounts[id],false)
+		payload.transform=Transform3D.IDENTITY
+	room._specimen_colliders[id].collision_layer=1
+
 func restore(room: Node3D) -> void:
-	if is_instance_valid(_node):
-		_node.reparent(room._mounts[specimen],false)
-		_node.transform = Transform3D.IDENTITY
-	if specimen>=0:
-		room._specimen_colliders[specimen].collision_layer = 1
-	_node = null
-	specimen = -1
-	stage = false
+	for id: int in staged:
+		_restore_one(room,id)
+	staged.clear()
+	_restore_one(room,specimen)
+	_node=null
+	specimen=-1

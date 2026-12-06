@@ -60,23 +60,45 @@ func _run() -> void:
 	assert(detail.global_position.distance_to(first)>5.0 and room._payloads[id]==detail)
 	assert(game.navigation_hint.text=="V: SET MODEL ON TABLE")
 	_press_v(game)
-	assert(room._carry.stage and detail.position.is_equal_approx(Carry.STATION+Vector3.UP*Carry.TABLE_HEIGHT)
+	assert(room._carry.staged.has(id) and room._carry.specimen<0 and detail.position.is_equal_approx(Carry.STATION+Vector3.UP*Carry.TABLE_HEIGHT)
 		and detail.scale.is_equal_approx(Vector3.ONE) and not room._static_specimens[id].visible)
 	game._tick_surface_workshop()
 	assert(not room.is_carrying_specimen() and game._workshop_optics_model.visible,"staged model releases the lowered optics")
-	# A staged specimen keeps exactly one reserved detail slot as the
+	# Carry a second natural specimen while the first stays staged.
+	var second := -1
+	for i in room._factory.catalog.size():
+		if room._factory.catalog[i].source==&"fauna" and i!=id:
+			second=i
+			break
+	assert(second>=0)
+	_face(game,room,second)
+	_press_v(game)
+	assert(room._carry.specimen==second and room._carry.staged.has(id) and room._carry.reserved_count()==2)
+	assert(not room._carry._clear_stage(room,detail.position,second),"staged models cannot overlap")
+	# Stage on a distinct clear floor area in the central room.
+	game.player.relocate_player(room.to_global(Vector3(-3.0,.12,3.0)))
+	game.player.camera.look_at(room.to_global(Vector3(-3.0,.6,1.5)))
+	var floor_at: Variant = room._carry._floor_drop(room,game.player.global_position,game.player.camera.global_transform)
+	assert(floor_at!=null,"central aisle provides a second clear floor staging point")
+	_press_v(game)
+	assert(room._carry.staged.has(id) and room._carry.staged.has(second) and room._carry.specimen<0)
+	assert(room._specimen_colliders[second].collision_layer==0)
+	game.player.relocate_player(approach)
+	game._tick_surface_workshop()
+	# Staged specimens reserve their detail slots as the
 	# player moves into a distant crowded gallery.
 	for i in Room.MAX_VISIBLE+2:
 		room.update_case(room.inspect_position(12))
-	assert(room._payloads.has(id) and room._payloads.size()<=Room.MAX_VISIBLE and room._payloads.size()>=4)
+	assert(room._payloads.has(id) and room._payloads.has(second) and room._payloads.size()<=Room.MAX_VISIBLE and room._payloads.size()>=4)
 	game._pause(false)
-	assert(room._carry.stage and game.menu_card.visible)
+	assert(room._carry.staged.has(id) and game.menu_card.visible)
 	_press_v(game)
-	assert(room._carry.stage,"pausing doesn't unstage or accept the gameplay key")
+	assert(room._carry.staged.has(id),"pausing doesn't unstage or accept the gameplay key")
 	game.play_button.pressed.emit()
 	game._apply_capture_state(1.,true)
+	game.player.camera.look_at(detail.global_position+Vector3.UP*.3)
 	_press_v(game)
-	assert(not room._carry.stage and room._carry.specimen==id)
+	assert(not room._carry.staged.has(id) and room._carry.specimen==id)
 	_face(game,room,id)
 	_press_v(game)
 	assert(room._carry.specimen<0 and detail.get_parent()==room._mounts[id] and detail.transform==Transform3D.IDENTITY)
@@ -97,7 +119,8 @@ func _run() -> void:
 	detail = room._payloads[id]
 	game._pause(false)
 	game.main_menu_button.pressed.emit()
-	assert(room._carry.specimen<0 and detail.get_parent()==room._mounts[id])
+	assert(room._carry.specimen<0 and room._carry.staged.is_empty() and detail.get_parent()==room._mounts[id])
+	assert(room._payloads[second].get_parent()==room._mounts[second] and room._specimen_colliders[second].collision_layer==1)
 	assert(not is_instance_valid(game._surface_workshop) and not FileAccess.file_exists(save_path)
 		and game.player.global_position.is_equal_approx(origin))
 	game._enter_surface_workshop(false)
@@ -107,5 +130,5 @@ func _run() -> void:
 	game._pause(false)
 	game.main_menu_button.pressed.emit()
 	game.free()
-	print("CRACKSHOT WORKSHOP SPECIMEN CARRY PASS: V lifts Silt Strider, moves it to table, budgets one detail, resets on leave")
+	print("CRACKSHOT WORKSHOP SPECIMEN CARRY PASS: V lifts Silt Strider, moves it to table, reserves multiple details, resets all loans on leave")
 	quit()
