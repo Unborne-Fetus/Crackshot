@@ -4,6 +4,13 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 324 (v0.324.0)
+
+- Double the ordinary native ground-fill ceiling from 630 to 1260, with a closer 2.35 m scatter grid throughout the Basin. Raise the two previously reported sparse tiles to a bounded 1680 instances and 2.05 m spacing.
+- Keep smaller web-specific budgets, and give Reduced/Sparse ground-fill settings lower visible fractions. Preserve solid canopy, road and meadow clearances, existing wind animation and terrain collision.
+- Add a fifth mineral foliage pigment per biome and broader warm/cool mineral patina on terrain, reusing existing noise fields without adding texture samples.
+- Extend flora verification to compare six ordinary live tiles and both reported locations against the original scatter budget, check both platform policies and validate the new palette contrasts. Actual density and performance remain subject to live tests.
+
 ## Field Test 323 (v0.323.0)
 
 - Replace the seated rider's pointed capsule neck insert with a full-width capped fabric connection and deeper overlap. Fit a separate reflection-only connection to the lowest actual imported helmet geometry, preserving the existing first-person eye and physical riding behavior.

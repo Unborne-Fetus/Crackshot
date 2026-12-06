@@ -129,6 +129,8 @@ func _run() -> void:
 	var all_understory := 0
 	var supplemental := 0
 	var max_supplement := 0
+	var legacy_supplement := 0
+	var enhanced_samples := 0
 	var secondary_seen := {}
 	var collision_vertices := 0
 	var shapes := {}
@@ -147,7 +149,7 @@ func _run() -> void:
 	world._field_cover(baseline,foothill_key,world._origin(foothill_key),world._cell_extent(foothill_key),false)
 	var baseline_count := int(baseline.get_meta(&"flora_supplement_count",0))
 	baseline.free()
-	if boosted<=baseline_count or boosted>world.FOOTHILL_COVER_CAP or baseline_count>world.FIELD_COVER_CAP:
+	if boosted<=baseline_count or boosted>world.field_cover_budget(foothill_key).y or baseline_count>world.LEGACY_FIELD_COVER_CAP:
 		art_failed=true
 	print("BASIN FOOTHILL COVER: ",baseline_count," original, ",boosted," dense placements")
 	world._forget_chunk(foothill_key)
@@ -164,11 +166,18 @@ func _run() -> void:
 	world._field_cover(reference_baseline,reference_key,world._origin(reference_key),world._cell_extent(reference_key),false)
 	var reference_count := int(reference_baseline.get_meta(&"flora_supplement_count",0))
 	reference_baseline.free()
-	if denser<=reference_count or denser>world.FOOTHILL_COVER_CAP or reference_count>world.FIELD_COVER_CAP:
+	if denser<=reference_count or denser>world.field_cover_budget(reference_key).y or reference_count>world.LEGACY_FIELD_COVER_CAP:
 		art_failed=true
 	print("BASIN V145 COVER: ",reference_count," original, ",denser," dense placements")
 	world._forget_chunk(reference_key)
 	await process_frame
+	# Explicit platform budgets, independent of the test runner platform.
+	for key: Vector2i in [foothill_key,reference_key]:
+		if world.field_cover_budget(key,true,false)!=Vector2(2.05,1680) or world.field_cover_budget(key,true,true)!=Vector2(2.40,1120):
+			art_failed=true
+	var ordinary_key: Vector2i = world._cell(Vector2(-3350.0,300.0))
+	if world.field_cover_budget(ordinary_key,true,false)!=Vector2(2.35,1260) or world.field_cover_budget(ordinary_key,true,true)!=Vector2(2.75,840) or world.field_cover_budget(ordinary_key,false)!=Vector2(3.35,630):
+		art_failed=true
 	var cover_profiles := {}
 	var textured_cover := 0
 	var textured_understory := 0
@@ -217,7 +226,14 @@ func _run() -> void:
 			var repeated := FLORA.ground_tint(biome,0.0) if tint_kind==0 else FLORA.canopy_tint(biome,0.0)
 			if not palette[0].is_equal_approx(repeated):
 				art_failed=true
-	print("BASIN PIGMENT PALETTES: six habitats, four ground and four canopy casts")
+		var vein := FLORA.ground_tint(biome,.45)
+		var dry := FLORA.ground_tint(biome,.25)
+		var fresh := FLORA.ground_tint(biome,.62)
+		if not is_equal_approx(vein.a,1.0) or minf(vein.r,minf(vein.g,vein.b))<0.0 or maxf(vein.r,maxf(vein.g,vein.b))>1.0:
+			art_failed=true
+		if Vector3(vein.r-dry.r,vein.g-dry.g,vein.b-dry.b).length()<.025 or Vector3(vein.r-fresh.r,vein.g-fresh.g,vein.b-fresh.b).length()<.025:
+			art_failed=true
+	print("BASIN PIGMENT PALETTES: six habitats, five ground and four canopy casts")
 	if cover_profiles.size()!=6 or textured_cover!=6:
 		art_failed=true
 	for mesh: Mesh in world._undergrowth_mesh:
@@ -352,8 +368,15 @@ func _run() -> void:
 			var extra := int(h.get_meta(&"flora_supplement_count",0))
 			supplemental+=extra
 			max_supplement=maxi(max_supplement,extra)
-			if extra>world.FIELD_COVER_CAP:
+			if extra>world.field_cover_budget(key).y:
 				art_failed=true
+			if x==-3350.0:
+				var old := Node3D.new()
+				world.add_child(old)
+				world._field_cover(old,key,world._origin(key),world._cell_extent(key),false)
+				legacy_supplement+=int(old.get_meta(&"flora_supplement_count",0))
+				enhanced_samples+=extra
+				old.free()
 			var biome := world.biome_at(q)
 			if a>0 and b>0:
 				found[biome] = true
@@ -382,7 +405,10 @@ func _run() -> void:
 			collision_vertices+=packed.size()
 			world._forget_chunk(key)
 			await process_frame
-	if supplemental<=0 or max_supplement<=0 or world.FIELD_COVER_CAP!=630 or world.CANOPY_CAP!=48 or all_canopy<=original_canopy:
+	print("BASIN GLOBAL COVER: ",legacy_supplement," legacy versus ",enhanced_samples," enhanced placements across six ordinary sites")
+	if legacy_supplement<=0 or enhanced_samples<=legacy_supplement:
+		failed=true
+	if supplemental<=0 or max_supplement<=0 or world.FIELD_COVER_CAP!=1260 or world.CANOPY_CAP!=48 or all_canopy<=original_canopy:
 		failed=true
 	if art_failed or secondary_seen.size()!=12 or found.size()!=6 or all_canopy<60 or all_understory<500 or not world.safe or collision_vertices<1000:
 		failed=true

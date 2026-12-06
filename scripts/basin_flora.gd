@@ -22,6 +22,9 @@ const ACCENT_CAST := [Color("#c2e6a2"),Color("#f4c3df"),Color("#9af0d1"),Color("
 # Minority mature plants introduce contrasting pigment without replacing
 # the six habitat identities or changing the deterministic placement roll.
 const MATURE_CAST := [Color("#a6b67b"),Color("#9b86b0"),Color("#78a7a2"),Color("#b07e91"),Color("#a8a075"),Color("#8798c2")]
+# A second family of mineral stains makes neighboring foliage read as
+# separate individuals, not one hue. These remain multiplicative colors.
+const MINERAL_CAST := [Color("#9faed8"),Color("#d9c99a"),Color("#dfb096"),Color("#a1c3b3"),Color("#95bbd3"),Color("#d4b39f")]
 const HEIGHTS := [Vector2(11,20),Vector2(6,13),Vector2(6.5,14),Vector2(13,23),Vector2(5,11),Vector2(8,18)]
 const WIDTH_RATIO := [Vector2(.50,.80),Vector2(.56,.81),Vector2(.31,.57),Vector2(.56,.91),Vector2(.55,.90),Vector2(.41,.69)]
 
@@ -42,7 +45,9 @@ static func ground_tint(biome: int, roll: float) -> Color:
 	var tint: Color = DRY_CAST[biome].lerp(WET_CAST[biome],smoothstep(.25,.58,roll))
 	tint=tint.lerp(MATURE_CAST[biome],1.0-smoothstep(.04,.24,roll))
 	tint=tint.lerp(ACCENT_CAST[biome],smoothstep(.58,.94,roll))
-	return Color.WHITE.lerp(tint,.90)
+	var mineral_band := smoothstep(.29,.42,roll)*(1.0-smoothstep(.48,.59,roll))
+	tint=tint.lerp(MINERAL_CAST[biome],mineral_band*.86)
+	return Color.WHITE.lerp(tint,.94)
 
 func canopy(kind: int, material: Material) -> Mesh:
 	var mesh := SurfaceTool.new()

@@ -356,17 +356,23 @@ var _flora_species := BasinFlora.new()
 const UNDERGROWTH_RATIOS := [1.0,.66,.38]
 const UNDERGROWTH_RANGES := [184.0,145.0,105.0]
 const FIELD_COVER_PREFIX := "BasinGroundFill"
-const FIELD_COVER_CAP := 630
+const LEGACY_FIELD_COVER_CAP := 630
+const FIELD_COVER_CAP := 1260
+const WEB_FIELD_COVER_CAP := 840
 const ORIGINAL_CANOPY_CAP := 16
 const CANOPY_CAP := 48
 const UNDERSTORY_CAP := 112
 const FIELD_COVER_REFERENCE := Vector2(333.38,4994.35)
-const FIELD_COVER_STEP := 3.35
-# Localized denser ground cover at two recorded Basin sites.
-# Other tiles retain their original placement sequence and budget.
+const LEGACY_FIELD_COVER_STEP := 3.35
+const FIELD_COVER_STEP := 2.35
+const WEB_FIELD_COVER_STEP := 2.75
+# Give the two recorded sparse sites an additional density tier, while
+# keeping web geometry bounded and leaving solid vegetation untouched.
 const FOOTHILL_COVER_REFERENCE := Vector2(-856.9,3890.69)
-const FOOTHILL_COVER_STEP := 2.40
-const FOOTHILL_COVER_CAP := 840
+const FOOTHILL_COVER_STEP := 2.05
+const FOOTHILL_COVER_CAP := 1680
+const WEB_FOOTHILL_COVER_STEP := 2.40
+const WEB_FOOTHILL_COVER_CAP := 1120
 var _undergrowth_quality := 0
 
 var _undergrowth_mesh: Array[Mesh] = []
@@ -3406,7 +3412,12 @@ func _style_ground_foliage(batch: MultiMeshInstance3D) -> void:
 	# Never regenerate tiles or touch solid canopy transforms. Only
 	# noncolliding understory budgets change, including in loaded chunks.
 	var instances := batch.multimesh.instance_count
-	batch.multimesh.visible_instance_count = -1 if _undergrowth_quality==0 else mini(instances,ceili(instances*UNDERGROWTH_RATIOS[_undergrowth_quality]))
+	# Ground-fill batches have denser full-quality placement than the
+	# detailed understory models. Preserve lower-cost presets for them.
+	var ratio: float = UNDERGROWTH_RATIOS[_undergrowth_quality]
+	if str(batch.name).begins_with(FIELD_COVER_PREFIX):
+		ratio = [1.0,.48,.26][_undergrowth_quality]
+	batch.multimesh.visible_instance_count = -1 if _undergrowth_quality==0 else mini(instances,ceili(instances*ratio))
 	batch.visibility_range_end = UNDERGROWTH_RANGES[_undergrowth_quality]
 	batch.visibility_range_end_margin = 22.0
 
@@ -3432,7 +3443,15 @@ func _meridian_meadow(holder: Node3D, p: Vector2, extent: Vector2) -> void:
 		batch.extra_cull_margin = FOLIAGE_VIEW_BEND_MARGIN
 		_style_ground_foliage(batch)
 
-func _field_cover(holder: Node3D,key: Vector2i, origin: Vector2, extent: Vector2, allow_foothill := true) -> void:
+func field_cover_budget(key: Vector2i, enhanced := true, web := OS.has_feature("web")) -> Vector2:
+	if not enhanced:
+		return Vector2(LEGACY_FIELD_COVER_STEP,LEGACY_FIELD_COVER_CAP)
+	var recorded := key in [_cell(FOOTHILL_COVER_REFERENCE),_cell(FIELD_COVER_REFERENCE)]
+	if recorded:
+		return Vector2(WEB_FOOTHILL_COVER_STEP,WEB_FOOTHILL_COVER_CAP) if web else Vector2(FOOTHILL_COVER_STEP,FOOTHILL_COVER_CAP)
+	return Vector2(WEB_FIELD_COVER_STEP,WEB_FIELD_COVER_CAP) if web else Vector2(FIELD_COVER_STEP,FIELD_COVER_CAP)
+
+func _field_cover(holder: Node3D,key: Vector2i, origin: Vector2, extent: Vector2, enhanced := true) -> void:
 	# Fill suitable gaps with short, non-solid plants. Keep the original
 	# habitat roster and roaming/collision seed untouched, and leave the
 	# planted Meridian meadow, dry summits and submerged soil as authored.
@@ -3440,17 +3459,17 @@ func _field_cover(holder: Node3D,key: Vector2i, origin: Vector2, extent: Vector2
 	scatter.seed = 84173+key.x*913373+key.y*28471
 	var positions: Array = [[],[],[],[],[],[]]
 	var tones: Array = [[],[],[],[],[],[]]
-	var dense := allow_foothill and key in [_cell(FOOTHILL_COVER_REFERENCE),_cell(FIELD_COVER_REFERENCE)]
-	var step := FOOTHILL_COVER_STEP if dense else FIELD_COVER_STEP
-	var cap := FOOTHILL_COVER_CAP if dense else FIELD_COVER_CAP
+	var budget := field_cover_budget(key,enhanced)
+	var step := budget.x
+	var cap := int(budget.y)
 	var nx := ceili(extent.x/step)
 	var nz := ceili(extent.y/step)
 	var candidates: Array[Vector2i] = []
 	for z in nz:
 		for x in nx:
 			candidates.append(Vector2i(x,z))
-	# Tile-local shuffle gives a uniform cap at the higher foothill
-	# density, and graphics presets never strip a whole side of a tile.
+	# Tile-local shuffle distributes the cap over the entire tile.
+	# Reduced/Sparse presets retain coverage across the whole tile.
 	for i in range(candidates.size()-1,0,-1):
 		var swap := scatter.randi_range(0,i)
 		var cell := candidates[swap]

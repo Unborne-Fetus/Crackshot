@@ -238,6 +238,14 @@ void fragment() {
 	vec3 slate = vec3(.961,1.008,1.065);
 	vec3 feldspar = vec3(1.11,1.018,.920);
 	vec3 undertone = mix(slate,feldspar,oxidized*0.90+0.05);
+	// Reuse the existing mineral fields to give each region local veins
+	// of contrasting warm clay, pale dust and cool exposed stone.
+	// Preserve stable world-space color across terrain LOD seams.
+	float mineral_patch = smoothstep(.28,.73,deposit*.53+mineral_beds*.47);
+	float dusty_patch = smoothstep(.55,.86,bowls)*(1.0-exposed*.55);
+	vec3 patina = mix(vec3(.88,1.025,1.105),vec3(1.16,1.035,.87),mineral_patch);
+	undertone *= mix(vec3(1.0),patina,.63);
+	undertone *= mix(vec3(1.0),vec3(1.07,1.055,1.025),dusty_patch*.58);
 	float inclusions = (material_scan.b-.50)*scan_detail;
 	vec3 mineral = mix(vec3(.999,1.004,1.017),vec3(1.035,1.017,.979),.50+inclusions*.29);
 	float close_pores = (material_scan.r-.52)*mix(.72,.55,ash_coverage);
