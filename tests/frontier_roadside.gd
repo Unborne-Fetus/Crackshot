@@ -5,6 +5,7 @@ const World := preload("res://scripts/open_world.gd")
 const Road := preload("res://scripts/frontier_road.gd")
 const Land := preload("res://scripts/frontier_landscape.gd")
 const Legacy := preload("res://scripts/frontier_service_locations.gd")
+const SignFit := preload("res://scripts/physical_sign_fit.gd")
 const PUMPS := [
 	[5,Vector2(601.2869,416.7837),Vector2(-.982399,.186795),9.0],
 	[173,Vector2(-2470.158,8585.451),Vector2(.254606,.967045),6.3],
@@ -91,6 +92,22 @@ func _run() -> void:
 	var world := World.new()
 	root.add_child(world)
 	check(world._route_feature_positions.size()==Legacy.ROWS.size(),"legacy encounter IDs were retained")
+	# Exercise the same production plaque builder with every authored POI.
+	for poi in World.POIS:
+		var board := Node3D.new()
+		world.add_child(board)
+		world._direction_plaque(board,str(poi[0]),99.9)
+		var captions := board.find_children("DirectionCaption*","Label3D",false,false)
+		check(captions.size()==2,"direction plaque has both readable faces")
+		for sign: Label3D in captions:
+			var size := SignFit.dimensions(sign)
+			check(size.x<=2.481 and size.y<=.491 and sign.text.contains(str(poi[0]).to_upper()) and sign.text.contains("99.9 MI"),"complete destination fits its physical plaque")
+			check(sign.billboard==BaseMaterial3D.BILLBOARD_DISABLED,"caption remains fixed to its sign face")
+		board.free()
+	# This fixture uses the world's structure staging buffers; discard
+	# its visual-only pieces before streaming actual settlement geometry.
+	world._structure_groups.clear()
+	world._structure_bits.clear()
 	var moved := [5,9,11,64,76,122,173,182,205,206]
 	for fixture: Array in RECOVERED_LANES + RECOVERED_SHOULDERS + RECOVERED_PAVEMENT_EDGES:
 		moved.append(fixture[0])

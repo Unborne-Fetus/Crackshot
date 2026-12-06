@@ -4,6 +4,9 @@ extends Node3D
 signal unlocked(id: StringName)
 const World := preload("res://scripts/open_world.gd")
 const Frontier := preload("res://scripts/frontier_waypoints.gd")
+const SignFit := preload("res://scripts/physical_sign_fit.gd")
+const RELAY_SIGN_AREA := Vector2(3.18,.70)
+const SUMMIT_SIGN_AREA := Vector2(5.18,.75)
 const VIEW_RANGE := 575.0
 const EXIT_RANGE := 625.0
 const USE_RANGE := 12.0
@@ -411,6 +414,8 @@ func _build_tower(row: Dictionary) -> void:
 	_part(hub,"Crown",Vector3(3.4,.75,2.37),Vector3(0,summit+5.72,-9.40),TRACE_TINT,true)
 	_part(hub,"BeaconLens",Vector3(2.46,.69,1.28),Vector3(0,summit+6.28,-9.40),AMBER,false,1.65)
 	_part(hub,"ConsoleLamp",Vector3(1.31,.073,.43),Vector3(0,1.47,8.13),AMBER,false,.8,Basis(Vector3.RIGHT,-0.25))
+	_part(hub,"RelaySignBack",Vector3(3.40,.88,.09),Vector3(0,2.35,8.38),TRACE_TINT)
+	_part(hub,"SummitSignBack",Vector3(5.40,.93,.09),Vector3(0,summit+2.4,-8.99),TRACE_TINT)
 	var sign := Label3D.new()
 	sign.name = "RelaySign"
 	sign.position = Vector3(0,2.35,8.45)
@@ -435,6 +440,7 @@ func _refresh_light(id: StringName) -> void:
 	var lit := _unlocked.has(id)
 	var challenge := hub.get_node("SummitChallenge") as Label3D
 	challenge.text = "RELAY ONLINE" if lit else "◆  BOSS ARENA / COMMAND LIFT"
+	SignFit.fit(challenge,SUMMIT_SIGN_AREA)
 	var tint := MINT if lit else AMBER
 	var top := hub.get_node("BeaconLens") as MeshInstance3D
 	top.mesh = _mesh(Vector3(2.46,.69,1.28),tint,1.65)
@@ -443,3 +449,4 @@ func _refresh_light(id: StringName) -> void:
 	var sign := hub.get_node("RelaySign") as Label3D
 	sign.text = "%s  /  %02d FLOORS\n%s"%[get_title(id),_items[id].floors,"RELAY ONLINE" if lit else "BOSS AT SUMMIT: CLIMB LADDER"]
 	sign.modulate = Color("#b3fff2") if lit else Color("#ffce9c")
+	SignFit.fit(sign,RELAY_SIGN_AREA)

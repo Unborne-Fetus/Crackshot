@@ -3882,7 +3882,7 @@ func _landmark(holder: Node3D,cell_origin: Vector2,index: int) -> void:
 		board.position = Vector3(offset.x,height_at(pos+offset)-center.y,-offset.y)
 		place.add_child(board)
 		_block(board,Vector3(0.24,2.75,0.24),Vector3(0,1.375,0),_wood)
-		_sign(board,Vector3(0,2.25,0.12),"%s / %.1f MI" % [POIS[next][0],pos.distance_to(waypoint)/1609.344],Color("#f9d2f0"))
+		_direction_plaque(board,POIS[next][0],pos.distance_to(waypoint)/1609.344)
 	_flush_structure(place)
 
 func _road_sign_shoulder(index: int, center: Vector2, offset: Vector2, face: Vector2) -> Vector2:
@@ -3940,6 +3940,26 @@ func _anomaly(place: Node3D,index: int) -> void:
 	var heart := Transform3D(Basis().scaled(Vector3.ONE*(4.0+style)),Vector3.UP*(elevated+3.2))
 	lights.append(heart)
 	_batch(place,"AnomalyPhotophores",_glow_pin_mesh,lights,[tint,tint,tint,tint,tint,tint,tint,tint])
+
+# Direction plaques are fixed to the pole instead of floating billboard
+# lettering. Retain the pole collider and use only visual plaque geometry.
+func _direction_plaque(board: Node3D,destination: String,miles: float) -> void:
+	var size := Vector3(2.8,.69,.10)
+	var center := Vector3(0,2.48,0)
+	_block(board,size,center,_wood,false)
+	for side: float in [-1.0,1.0]:
+		_block(board,Vector3(2.66,.57,.018),center+Vector3(0,0,side*.055),_trim,false)
+		var sign := Label3D.new()
+		sign.name = "DirectionCaption"
+		sign.text = "%s\n%.1f MI" % [destination.to_upper(),miles]
+		sign.position = center+Vector3(0,0,side*.075)
+		sign.rotation.y = 0.0 if side>0.0 else PI
+		sign.pixel_size = .016
+		sign.font_size = 32
+		sign.outline_size = 3
+		sign.modulate = Color("#271e29")
+		SignFit.fit(sign,Vector2(2.48,.49))
+		board.add_child(sign,true)
 
 func _sign(holder: Node3D, at: Vector3, title: String, ink: Color) -> void:
 	var text := Label3D.new()

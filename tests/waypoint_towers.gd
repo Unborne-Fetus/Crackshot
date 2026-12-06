@@ -2,6 +2,7 @@ extends SceneTree
 const World := preload("res://scripts/open_world.gd")
 const Towers := preload("res://scripts/waypoint_towers.gd")
 const Player := preload("res://scripts/player.gd")
+const SignFit := preload("res://scripts/physical_sign_fit.gd")
 var failures := 0
 var claimed: Array[StringName] = []
 
@@ -102,6 +103,13 @@ func _run() -> void:
 	_check(claimed.is_empty() and not towers.command_lift_target(apron).is_finite(),
 		"no command arena access at the tower base")
 	var hub: StaticBody3D = towers._live[id]
+	var relay_label := hub.get_node("RelaySign") as Label3D
+	var summit_label := hub.get_node("SummitChallenge") as Label3D
+	_check(hub.has_node("RelaySignBack") and hub.has_node("SummitSignBack"),"both relay captions have fitted physical backing")
+	for caption: Label3D in [relay_label,summit_label]:
+		var size := SignFit.dimensions(caption)
+		var area: Vector2 = caption.get_meta(&"sign_safe_area",Vector2.ZERO)
+		_check(size.x<=area.x+.001 and size.y<=area.y+.001,"locked relay caption fits without truncation")
 	var ladder := hub.get_node("RelayLadder") as Marker3D
 	var ground_guide: Dictionary = towers.nearest_command_guide(apron)
 	_check(ground_guide.get("climb",false) and (ground_guide.get("target",Vector3.INF) as Vector3).distance_to(apron)<.01
@@ -141,6 +149,11 @@ func _run() -> void:
 	boss.take_damage(10000.0)
 	await _ticks(3)
 	_check(claimed==[id] and towers.unlocked_ids()==[id],"only clearing the summit challenge claims the stable ID")
+	for caption: Label3D in [relay_label,summit_label]:
+		if is_instance_valid(caption):
+			var size := SignFit.dimensions(caption)
+			var area: Vector2 = caption.get_meta(&"sign_safe_area",Vector2.ZERO)
+			_check(caption.text.contains("RELAY ONLINE") and size.x<=area.x+.001 and size.y<=area.y+.001,"unlocked caption refits to its authored size")
 	_check(world.command_lift_target(landing).is_finite(),"summit lift has a return route")
 	p.relocate_player(crest)
 	Input.action_press(&"move_back")

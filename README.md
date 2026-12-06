@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 333 (v0.333.0)
+
+- Extend the physical text-fit pass to roadside destination markers and relay tower plaques. Use two fixed readable faces, fit complete destination names and mileage without truncation, and preserve the existing roadside pole collider and road clearances.
+- Add fitted relay identification and summit backing panels; remeasure the live caption when the relay state changes. Verify every authored destination and locked/unlocked tower text in the existing regressions.
+
 ## Field Test 332 (v0.332.0)
 
 - Complete the charging pod's confirmed rest sequence with a collision-aware scripted walk out of the opened doorway. Keep the existing control lock, clock suspension and report-recording gap until the player clears the doorway. Early cancellation continues to restore manual control without committing a time skip.
