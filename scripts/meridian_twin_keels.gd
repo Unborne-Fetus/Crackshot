@@ -373,8 +373,14 @@ func _build_party_beams() -> void:
 			beam.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			beam.hide()
 			# Model the actual fixed mount and moving optical head, not just the light cone.
-			_box(n,"SearchlightMount",origin-Vector3.UP*.90,Vector3(2.5,.60,2.5),"keel")
+			_box(n,"SearchlightMount",origin-Vector3.UP*.90,Vector3(2.5,.60,2.5),"keel",true)
 			var head:=_thruster_ring(n,"SearchlightHead",origin,1.12,1.42,1.25,"frame",true)
+			# The moving optical housing owns its convex collider, so the
+			# sweep, pause and parked pose always match the visible head.
+			var solid:=_body(head,"SearchlightHeadBody")
+			var shape:=CollisionShape3D.new()
+			shape.shape=head.mesh.create_convex_shape()
+			solid.add_child(shape)
 			_party_beam_heads.append(head)
 			_party_beam_origins.append(origin)
 			_party_beams.append(beam)

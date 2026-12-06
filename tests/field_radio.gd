@@ -447,6 +447,19 @@ func _run() -> void:
 		# of a millimeter. Test the rendered foot against the actual head.
 		var head:MeshInstance3D=hub._party_beam_heads[i]
 		check(foot.distance_to(head.position)<.002 and absf(head.position.y-(hub.DECK_Y+1.20))<.0001,"sweeping beam stays within 2 mm of the actual deck housing")
+		var solid:=head.get_node_or_null("SearchlightHeadBody") as StaticBody3D
+		check(solid!=null and solid.collision_layer==1 and solid.global_transform.is_equal_approx(head.global_transform),"moving searchlight head retains matching solid transform")
+		if solid!=null:
+			check(solid.get_child_count()==1 and solid.get_child(0).shape is ConvexPolygonShape3D,"head collider matches tapered visible housing")
+		check(beam.find_children("*","CollisionObject3D",true,false).is_empty(),"cosmetic sky beam has no collision")
+	var fixture_parent:=hub.get_node("RadioPartyLighting")
+	var mounts:=fixture_parent.find_children("SearchlightMount*","MeshInstance3D",false,false)
+	var mount_bodies:=fixture_parent.find_children("SearchlightMount*","StaticBody3D",false,false)
+	check(mounts.size()==11 and mount_bodies.size()==11,"all eleven permanent mount housings are solid")
+	for i in mini(mounts.size(),mount_bodies.size()):
+		var mount:=mounts[i] as MeshInstance3D
+		var mount_body:=mount_bodies[i] as StaticBody3D
+		check(mount_body.position.is_equal_approx(mount.position) and (mount_body.get_child(0).shape as BoxShape3D).size.is_equal_approx((mount.mesh as BoxMesh).size),"fixed mount collision matches geometry")
 	hub.set_party_view_distance(1700.0)
 	for beam in hub._party_beams:
 		check(beam.extra_cull_margin>=30000.0 and is_equal_approx(float((beam.material_override as ShaderMaterial).get_shader_parameter(&"beam_view_far")),1700.0),"distant beam rendering bypasses ordinary mesh culling without changing camera")
@@ -576,6 +589,9 @@ func _run() -> void:
 		if hub._party_hatch_open<.999:
 			check(not party_ball.visible and is_zero_approx(hub._party_ball_rise),"hatch never closes over visible globe")
 	check(not hub._rainbow_active and hub._party_strength==0.0,"manual stop completes the fade")
+	for head:MeshInstance3D in hub._party_beam_heads:
+		var body:=head.get_node("SearchlightHeadBody") as StaticBody3D
+		check(body.collision_layer==1 and body.global_transform.is_equal_approx(head.global_transform),"parked spotlight stays physically solid after song exit")
 	var cabin_night:float=smoothstep(0.0,1.0,hub._last_cabin_night)
 	var normal_strip:=Color("#54a6a0").lerp(Color("#b78753"),cabin_night)
 	check(normal_strip.is_equal_approx(hub._cabin_floor_strip.get_shader_parameter(&"steel_tint")),"lift strips restore the normal day/night finish after the song")
