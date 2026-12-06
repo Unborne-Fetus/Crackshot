@@ -1,0 +1,35 @@
+extends SceneTree
+const Models := preload("res://scripts/arsenal_models.gd")
+func _initialize() -> void:
+	call_deferred("_run")
+func _run() -> void:
+	var models := Models.new()
+	var current: Dictionary = models.build(3,"Sniper",Color.WHITE)
+	var control: Dictionary = models.build(3,"Sniper",Color.WHITE,false)
+	var imported := current.chassis.get_node_or_null("CrimsonJasperExterior") as Node3D
+	var mounted := current.feed.get_node_or_null("ForgedCarbonDisplay") as Node3D
+	var ok := imported!=null and mounted!=null
+	if ok:
+		var seen := {}
+		for group: Node3D in [imported,mounted]:
+			for node: MeshInstance3D in group.find_children("*","MeshInstance3D",true,false):
+				var m := node.mesh.surface_get_material(0)
+				seen[m.resource_name]=seen.get(m.resource_name,0)+1
+		ok = (seen.get("06 Crimson Jasper")==3 and seen.get("Warm figured walnut")==1
+			and seen.get("Dark brass-gold")==7 and seen.get("Satin black forged carbon")==12
+			and mounted.find_children("*","MeshInstance3D",true,false).size()==2)
+		for name: String in ["Object_4","Object_5","Object_7","Object_8","Object_13","Object_14","Object_15","Object_16"]:
+			ok = ok and imported.find_child(name,true,false)==null
+	for key: String in ["muzzle","hand_rest","feed_home","action_home","recoil_move","action_travel"]:
+		ok = ok and current[key]==control[key]
+	models.apply_form(current,1.,0.)
+	ok = ok and not current.feed.visible and current.sleek_mag.visible
+	models.apply_form(current,0.,0.)
+	ok = ok and current.feed.visible and not current.sleek_mag.visible
+	current.model.free()
+	control.model.free()
+	if ok:
+		print("CRACKSHOT SNIPER JASPER FINISH PASS")
+	else:
+		printerr("CRACKSHOT SNIPER JASPER FINISH FAIL")
+	quit(int(not ok))

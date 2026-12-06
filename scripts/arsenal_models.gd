@@ -8,6 +8,7 @@ const Inspect := preload("res://scripts/weapon_inspect.gd")
 const SuperView := preload("res://scripts/super_view_choreography.gd")
 const BreakbeamExterior := preload("res://scripts/breakbeam_exterior.gd")
 const GridlineConcept := preload("res://scripts/gridline_concept_exterior.gd")
+const SniperJasper := preload("res://scripts/sniper_jasper_exterior.gd")
 const COMPACT_SIDEARM_SCALE := 0.85
 const SIDEARM_GRIP_CENTER := Vector3(0,-.105,.035)
 ## Original first-person art rig. Parts are visual only and have no collisions or gameplay dimensions.
@@ -104,6 +105,8 @@ func build(index: int, weapon_name: String, accent: Color, cosmetic_finish: bool
 	rig.merge(_install_conversion(index, chassis, accent, accent_mat, rig))
 	rig.merge({"model":gun,"chassis":chassis,"offhand":left_hand,"role":index,
 		"firing":right_hand,"firing_rest":right_hand.position,"fitted_firing":fitted_right,"fitted_support":fitted_left})
+	if index==3 and cosmetic_finish:
+		SniperJasper.install(rig)
 	if index==0:
 		if cosmetic_finish:
 			BreakbeamExterior.install(rig)

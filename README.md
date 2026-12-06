@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 290 (v0.290.0)
+
+- Add the Crimson Jasper sniper exterior with walnut, black forged carbon, dark brass-gold and no loose display props. Appearance only; weapon behavior is unchanged.
+
 ## Field Test 289 (v0.289.0)
 
 - Separate the outer rim regression into exact position, normal direction, exact color, reach and geometry-budget assertions. Match the existing north-rim angular tolerance for re-encoded mesh normals while retaining exact positions and colors, winding, adjacent seam and release gating checks. v288 failed the composite rim assertion; the re-encoded normal hypothesis still requires CI confirmation.

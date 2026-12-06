@@ -91,11 +91,22 @@ func _run()->void:
 	weapon._view.position=Vector3(.045,-.151,-.69)
 	weapon._view.rotation=Vector3(.14,.80,-.24)
 	await _shot("02-held-gridline-super")
+	weapon.tick_timers(weapon.SUPER_DURATION+.1)
+	weapon.select_weapon(3)
+	for i in range(60):
+		weapon._process(1.0/60.0)
+	weapon._view.position=Vector3(.045,-.151,-.69)
+	weapon._view.rotation=Vector3(.14,.80,-.24)
+	var rifle: Dictionary=weapon._viewmodel_rigs[3]
+	var finish := rifle.chassis.get_node_or_null("CrimsonJasperExterior") as Node3D
+	_verify(finish!=null and finish.is_visible_in_tree(),"actual held sniper displays the jasper exterior")
+	_verify(rifle.feed.has_node("ForgedCarbonDisplay"),"actual held sniper retains the attached cosmetic magazine")
+	await _shot("05-held-jasper-sniper")
 	game.playing=false
 	game._enter_surface_workshop(true)
 	await _frames(6)
 	var cases:Node3D=game._surface_workshop
-	for id: String in ["arsenal_0","arsenal_1"]:
+	for id: String in ["arsenal_0","arsenal_1","arsenal_3"]:
 		var index:int=cases._factory.catalog.find_custom(func(row:Dictionary)->bool: return row.id==id)
 		_verify(index>=0,"workshop includes "+id)
 		if index<0:
@@ -113,9 +124,13 @@ func _run()->void:
 		var specimen:Node3D=cases._payloads[index]
 		if id=="arsenal_0":
 			_verify(specimen.has_node("BreakbeamDisplayLights") and specimen.get_node("BreakbeamDisplayLights").get_child_count()==3,"only Breakbeam uses its bounded studio lights")
-		else:
+		elif id=="arsenal_1":
 			_verify(not specimen.find_children("GridlineConceptBase","MeshInstance3D",true,false).is_empty(),"actual Gridline exhibit shares the approved art")
+		else:
+			_verify(specimen.find_child("CrimsonJasperExterior",true,false)!=null,"actual sniper exhibit uses the jasper exterior")
 		await _shot("03-workshop-"+id)
+		if id=="arsenal_3":
+			continue
 		var cover_name := "ApprovedBreakbeamExterior" if id=="arsenal_0" else "GridlineConceptBase"
 		var nearby := specimen.find_children(cover_name,"MeshInstance3D",true,false)
 		if not nearby.is_empty():

@@ -360,7 +360,7 @@ jobs:
           timeout 115s xvfb-run -a godot --path . --rendering-method gl_compatibility --audio-driver Dummy --resolution 960x600 --max-fps 30 --script res://tests/weapon_presentation_render.gd 2>&1 | tee /tmp/crackshot-weapon-render.log
           bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|Shader compilation failed|SHADER ERROR:|ERROR: Failed to load' /tmp/crackshot-weapon-render.log
           grep -F 'CRACKSHOT WEAPON PRESENTATION PASS' /tmp/crackshot-weapon-render.log
-          for shot in 00-held-base 01-held-base 02-held-breakbeam-super 02-held-gridline-super 03-workshop-arsenal_0 03-workshop-arsenal_1; do
+          for shot in 00-held-base 01-held-base 02-held-breakbeam-super 02-held-gridline-super 03-workshop-arsenal_0 03-workshop-arsenal_1 05-held-jasper-sniper 03-workshop-arsenal_3; do
             test -s "build/model-render/$shot.png"
           done
       - uses: actions/upload-artifact@v4
