@@ -32,14 +32,18 @@ const LEVEL_DB := -8.0
 var voices: Array[AudioStreamPlayer] = []
 var gains := [0.0, 0.0]
 var active := -1
-var ambient_index := 0
-var riding_index := 0
+var _ambient_bag: Array[String] = []
+var _riding_bag: Array[String] = []
+var _last_ambient := ""
+var _last_riding := ""
+var _score_rng := RandomNumberGenerator.new()
 var current := Mood.ROAM
 var release_hold := 0.0
 var audible := false
 var desired := Mood.ROAM
 
 func _ready() -> void:
+	_score_rng.randomize()
 	for i in 2:
 		var voice := AudioStreamPlayer.new()
 		voice.bus = &"Music"
@@ -77,21 +81,40 @@ func _process(delta: float) -> void:
 	if not audible and active >= 0 and gains[active] == 0.0:
 		active = -1
 
-func _start(mood: Mood) -> void:
-	var title: String
+# Shuffle bags ensure every original score track is heard once per
+# cycle and prevent immediate repeats at the boundary of two cycles.
+func _draw_track(pool: Array,bag: Array[String],previous: String) -> String:
+	if bag.is_empty():
+		bag.assign(pool)
+		for i in range(bag.size()-1,0,-1):
+			var j := _score_rng.randi_range(0,i)
+			var value := bag[i]
+			bag[i]=bag[j]
+			bag[j]=value
+		if bag.size()>1 and bag[-1]==previous:
+			var j := _score_rng.randi_range(0,bag.size()-2)
+			var value := bag[j]
+			bag[j]=bag[-1]
+			bag[-1]=value
+	return bag.pop_back()
+
+func _next_score_title(mood: Mood) -> String:
 	match mood:
-		Mood.ROAM: title = AMBIENT[ambient_index]
-		Mood.RIDE: title = RIDING[riding_index]
-		_: title = SPECIAL[mood]
+		Mood.ROAM:
+			_last_ambient=_draw_track(AMBIENT,_ambient_bag,_last_ambient)
+			return _last_ambient
+		Mood.RIDE:
+			_last_riding=_draw_track(RIDING,_riding_bag,_last_riding)
+			return _last_riding
+		_: return SPECIAL[mood]
+
+func _start(mood: Mood) -> void:
+	var title := _next_score_title(mood)
 	var stream := load("res://audio/frontier_score/%s.ogg" % title) as AudioStreamOggVorbis
 	if stream == null:
 		return
 	active = 0 if active < 0 else 1-active
 	current = mood
-	if mood == Mood.ROAM:
-		ambient_index = (ambient_index+1)%AMBIENT.size()
-	elif mood == Mood.RIDE:
-		riding_index = (riding_index+1)%RIDING.size()
 	voices[active].stream = stream
 	voices[active].volume_db = -80
 	voices[active].play()

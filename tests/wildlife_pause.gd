@@ -17,6 +17,26 @@ func ticks(count: int) -> void:
 	for i in count:
 		await physics_frame
 
+func enter_pod(game: Node, rooms: Node3D, interact: InputEventKey) -> void:
+	game._input(interact)
+	for i in 160:
+		rooms.tick_pod_door(.05)
+		game._tick_bunk_entry(.05)
+		if game._bunk_rest_choice.visible:
+			break
+		await physics_frame
+
+func leave_pod(game: Node, rooms: Node3D) -> void:
+	rooms.tick_pod_door(.6)
+	if game._bunk_rest_elapsed>=0.0:
+		game._tick_bunk_rest(0.0)
+	for i in 120:
+		if not game._bunk_modal_active():
+			break
+		game._tick_bunk_entry(.05)
+		if game._bunk_modal_active():
+			await physics_frame
+
 func _run() -> void:
 	var game := Game.instantiate()
 	game.campaign_save_path = "user://wildlife-pause-test-campaign.cfg"
@@ -27,7 +47,7 @@ func _run() -> void:
 	game._apply_capture_state(1.0,true)
 	var world = game.arena.open_world
 	var rooms: Node3D = world.base._quarters
-	var near_bed := rooms.to_global(Vector3(Quarters.BED_X,Quarters.DECK_Y,Quarters.WALL_Z-2.0))
+	var near_bed := rooms.to_global(Vector3(Quarters.BED_X,Quarters.DECK_Y+.02,Quarters.WALL_Z-2.0))
 	var outside_bed := rooms.to_global(Vector3(Quarters.BED_X,Quarters.DECK_Y,Quarters.WALL_Z+2.0))
 	var interact := InputEventKey.new()
 	interact.pressed = true
@@ -43,12 +63,15 @@ func _run() -> void:
 	world._defeated["1000:1"] = true
 	world._defeated["%d:0"%World.COMMANDER_ID] = true
 	world._secured[0] = true
-	game._input(interact)
-	rooms.tick_pod_door(.6)
-	var standing_spot := rooms.to_global(Vector3(Quarters.BED_X,Quarters.DECK_Y+.02,Quarters.WALL_Z+.43))
-	game.player.relocate_player(standing_spot)
-	game._input(interact)
-	expect(game._bunk_rest_choice.visible and rooms.pod_fully_open(),"player steps into the open booth and chooses a time")
+	# Drive the actual modal sequence manually, rather than teleporting
+	# into the booth or pressing X again. Physics frames settle collisions.
+	game.set_process(false)
+	game.set_physics_process(false)
+	game.player.set_physics_process(false)
+	game.arena.set_physics_process(false)
+	await enter_pod(game,rooms,interact)
+	var standing_spot: Vector3 = game.player.global_position
+	expect(game._bunk_rest_choice.visible and rooms.pod_fully_closed() and rooms.inside_rest_pod(standing_spot),"one input physically enters the booth, faces the door and opens the rest choice")
 	game._bunk_rest_choice.get_node("DUSK").pressed.emit()
 	rooms.tick_pod_door(.6)
 	expect(game._bunk_eyelids.visible and game.player._finisher_locked and not game.arsenal.active and world._defeated.has("1000:1"),
@@ -68,18 +91,22 @@ func _run() -> void:
 	expect(is_equal_approx(game.arena._basin_cycle_phase,19.0/24.0) and game.arena.basin_rest_target()=="DAWN",
 		"chosen dusk reaches exactly 19:00")
 	game._tick_bunk_rest(2.05)
-	rooms.tick_pod_door(.6)
-	game._tick_bunk_rest(0.0)
-	expect(not game._bunk_eyelids.visible and not game.player._finisher_locked and game.hud.visible and rooms.pod_fully_open(),
-		"door reopens and normal controls and HUD return")
-	game._input(interact)
+	await leave_pod(game,rooms)
+	var exit_point: Vector3 = rooms.rest_exit_point(standing_spot)
+	expect(not game._bunk_eyelids.visible and not game.player._finisher_locked and game.hud.visible and rooms.pod_fully_open() and game.player.global_position.distance_to(exit_point)<.045,
+		"door reopens, player walks clear, and normal controls and HUD return")
+	await enter_pod(game,rooms,interact)
+	expect(game._bunk_rest_choice.visible,"player can repeat the full entry sequence from the exit point")
 	game._bunk_rest_choice.get_node("DAWN").pressed.emit()
 	rooms.tick_pod_door(.6)
 	game._tick_bunk_rest(game.BUNK_REST_SECONDS)
-	rooms.tick_pod_door(.6)
-	game._tick_bunk_rest(0.0)
-	expect(is_equal_approx(game.arena._basin_cycle_phase,7.0/24.0) and game.player.global_position.is_equal_approx(standing_spot),
-		"choosing dawn skips to 07:00 without teleporting the player")
+	await leave_pod(game,rooms)
+	expect(is_equal_approx(game.arena._basin_cycle_phase,7.0/24.0) and game.player.global_position.distance_to(exit_point)<.045,
+		"choosing dawn skips to 07:00 and the player physically exits again")
+	game.set_process(true)
+	game.set_physics_process(true)
+	game.player.set_physics_process(true)
+	game.arena.set_physics_process(true)
 	var at_map := Vector2(2015,2920)
 	var at: Vector3 = world._world(at_map,world._rendered_height(at_map))
 	world.update_view(at,false)

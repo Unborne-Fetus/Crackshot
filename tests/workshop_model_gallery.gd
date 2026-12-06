@@ -382,6 +382,25 @@ func _run() -> void:
 		gesture_profiles[profile] = true
 	assert(Fauna.IDLE_GESTURES.size()==taxa.size() and gesture_profiles.size()==taxa.size(),"each fauna species has a separate gesture profile")
 	assert(room._payloads.has(11) and room._payloads.has(12))
+	var witness: Vector3 = room.inspect_position(12)
+	var held: Node3D = room._payloads[12]
+	for height: float in [1.5,2.9,3.8,4.5,2.1,.1]:
+		room.update_case(witness+Vector3.UP*height)
+		assert(room._payloads.get(12)==held,"a jump above a plinth keeps its exact live detail payload")
+		assert(not room._static_specimens[12].visible,"jumping does not substitute the baked silhouette")
+	var upper_id := -1
+	for id in room._positions.size():
+		if room._positions[id].y>=room.ROOF:
+			upper_id=id
+			break
+	assert(upper_id>=0)
+	var upper_witness: Vector3 = room.inspect_position(upper_id)
+	for i in 4:
+		room.update_case(upper_witness)
+	assert(room._payloads.has(upper_id) and not room._payloads.has(12),"upper deck selects its own live models")
+	var upper_payload: Node3D = room._payloads[upper_id]
+	room.update_case(upper_witness+Vector3.UP*3.5)
+	assert(room._payloads.get(upper_id)==upper_payload,"upper deck jumping also preserves detail")
 	# Walk deeper into the extended wildlife hall with the real controller.
 	var wildlife_port: Vector3 = room._sections[2]
 	game.player.relocate_player(room.to_global(wildlife_port+Vector3.UP*.12))

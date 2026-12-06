@@ -3,6 +3,7 @@ const Game := preload("res://main.tscn")
 const Utility := preload("res://scripts/field_utility.gd")
 const FieldRadio := preload("res://scripts/field_radio.gd")
 const Catalogue := preload("res://scripts/field_radio_catalog.gd")
+const Score := preload("res://scripts/frontier_score.gd")
 var bad := 0
 
 func _initialize() -> void:
@@ -23,7 +24,30 @@ func frames(count: int) -> void:
 	for i in count:
 		await process_frame
 
+func _check_score_shuffle() -> void:
+	var score := Score.new()
+	score._score_rng.seed=48105
+	var previous := ""
+	for cycle in 3:
+		var heard := {}
+		for i in Score.AMBIENT.size():
+			var title := score._next_score_title(Score.Mood.ROAM)
+			check(title!=previous and title not in heard and title in Score.AMBIENT,"ambient shuffle plays every title once without adjacent repeats")
+			heard[title]=true
+			previous=title
+		check(heard.size()==Score.AMBIENT.size(),"ambient cycle covers the whole original soundtrack")
+	previous=""
+	for cycle in 4:
+		var heard := {}
+		for i in Score.RIDING.size():
+			var title := score._next_score_title(Score.Mood.RIDE)
+			check(title!=previous and title not in heard and title in Score.RIDING,"riding shuffle covers independent tracks without adjacent repeats")
+			heard[title]=true
+			previous=title
+	score.free()
+
 func _run() -> void:
+	_check_score_shuffle()
 	var game := Game.instantiate()
 	# Source and exported-pack CI runs share one runner home. Isolate each
 	# run so the first test's equipped reward cannot seed the second.

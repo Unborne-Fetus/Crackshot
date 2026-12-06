@@ -705,11 +705,16 @@ func update_case(world_position: Vector3, world_look: Vector3 = Vector3.ZERO) ->
 		if _carry.reserved(id):
 			continue
 		var base: Vector3 = _positions[id]
-		if absf(base.y-at.y)>2.8:
-			continue # Never light up a case or build a live specimen through the floor.
+		# Classify the physical deck, not absolute distance from each
+		# plinth. A jump over a plinth must not evict the entire floor.
+		var on_upper := at.y>=ROOF and absf(at.x)<HALF_WIDTH and at.z>=HALF_WIDTH and at.z<_wing_depths[SOUTH]
+		var case_on_upper := base.y>=ROOF
+		if case_on_upper!=on_upper:
+			continue
 		var delta := Vector2(base.x-at.x,base.z-at.z)
 		var distance := delta.length_squared()
-		if distance<caption_distance:
+		# Retain a tighter interaction radius than the rendering radius.
+		if absf(base.y-at.y)<=2.8 and distance<caption_distance:
 			_active_id = id
 			caption_distance = distance
 		if distance>FACING_LOAD_RADIUS*FACING_LOAD_RADIUS:

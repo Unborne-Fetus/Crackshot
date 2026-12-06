@@ -96,7 +96,11 @@ func _run() -> void:
 	for poi in World.POIS:
 		var board := Node3D.new()
 		world.add_child(board)
+		world._building=board
 		world._direction_plaque(board,str(poi[0]),99.9)
+		# Flush the real visual batches while their fixture root is alive.
+		world._flush_structure(board)
+		check(world._building==null and not board.has_node("SettlementCollision"),"sign plaque does not create a new solid collider")
 		var captions := board.find_children("DirectionCaption*","Label3D",false,false)
 		check(captions.size()==2,"direction plaque has both readable faces")
 		for sign: Label3D in captions:
@@ -104,10 +108,7 @@ func _run() -> void:
 			check(size.x<=2.481 and size.y<=.491 and sign.text.contains(str(poi[0]).to_upper()) and sign.text.contains("99.9 MI"),"complete destination fits its physical plaque")
 			check(sign.billboard==BaseMaterial3D.BILLBOARD_DISABLED,"caption remains fixed to its sign face")
 		board.free()
-	# This fixture uses the world's structure staging buffers; discard
-	# its visual-only pieces before streaming actual settlement geometry.
-	world._structure_groups.clear()
-	world._structure_bits.clear()
+	check(world._structure_groups.is_empty() and world._structure_bits.is_empty(),"plaque fixtures leave no pending structure geometry")
 	var moved := [5,9,11,64,76,122,173,182,205,206]
 	for fixture: Array in RECOVERED_LANES + RECOVERED_SHOULDERS + RECOVERED_PAVEMENT_EDGES:
 		moved.append(fixture[0])
