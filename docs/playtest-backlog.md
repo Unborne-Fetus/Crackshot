@@ -656,3 +656,7 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 ### Field Test 305 — frontier settlement resource reuse
 
 - Performance follow-up: report `090d8ba59a51a829327c5bf6e2b8005c` describes freezes in the Atrium but its final samples are 56 FPS/17 ms, insufficient to identify the stall. Independently remove avoidable settlement stream-in allocations by retaining immutable shared materials, caching exact-size primitives with a 192-entry limit per type, and bypassing unused fallback materials for textured structures. Keep all placement, collider, tint and resident behavior unchanged. Test resource identity across seven settlements and after free/reload, and cache bounds. Frame-time improvement and runtime verification pending; original Atrium report remains open.
+
+### Field Test 307 — museum entrance architectural trim
+
+- General hub furnishings follow-up to `05c8fe7dd972432d6dd919ca14d6a594`. Archived screenshot points mainly at the floor, so it does not identify a precise furnishing footprint. Add five fitted decorative details at each existing museum entrance (ten total), preserving all collision, corridor dimensions and existing shared material batches. Verify the actual baked geometry and clear approach rays. Visual/runtime review pending; original report not closed.

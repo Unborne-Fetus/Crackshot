@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 307 (v0.307.0)
+
+- Add ten fitted architectural trim details to the two museum entrances in Meridian, keeping the existing material batches and clear walkways.
+
 ## Field Test 306 (v0.306.0)
 
 - Replace the handgun with the supplied Colt Navy model, finished after the Blondie reference: blued steel, case-hardened frame, aged brass, walnut grips and silver snake inlays.

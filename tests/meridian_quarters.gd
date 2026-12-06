@@ -53,6 +53,28 @@ func _run() -> void:
 	check(rooms.has_node("BasinSurveyTable/SurveyInstruments"),"survey console remains within its existing table footprint")
 	var silhouette := rooms.get_node("FurnishingGeometry") as MeshInstance3D
 	check(silhouette.mesh.get_surface_count()<=9,"static furniture including display light remains within nine material batches")
+	# Confirm ten decorative pieces were actually baked, not merely
+	# authored as temporary nodes. Probe the five non-overlapping regions
+	# per entrance, and preserve the walk-through aperture.
+	for origin: Vector3 in Q.MUSEUM_ENTRANCES:
+		var hits := [0,0,0,0,0]
+		for surface in silhouette.mesh.get_surface_count():
+			var points: PackedVector3Array = silhouette.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]
+			for vertex in points:
+				var p := vertex-origin
+				if absf(p.z-.172)<.022:
+					for side in 2:
+						var x := -1.45 if side==0 else 1.45
+						if absf(p.x-x)<.050 and absf(p.y-1.62)<1.44 and p.y<3.06:
+							hits[side]+=1
+						if absf(p.x-x)<.085 and absf(p.y-3.19)<.05:
+							hits[side+2]+=1
+				if absf(p.z-.122)<.016 and absf(p.y-3.235)<.018 and absf(p.x)<1.14:
+					hits[4]+=1
+		check(hits.all(func(count): return count>=8),"five additional trim details are baked at each museum entrance")
+		for height: float in [.30,1.0,2.1]:
+			var opening := ray(base,origin+Vector3(0,height,.50),origin+Vector3(0,height,-2.30))
+			check(opening.is_empty(),"museum entry remains clear at three walking heights")
 	check(rooms.has_node("BasinSurveyTable/SurveyReceivers"),"survey desk has two compact receiver assemblies")
 	var receiver_vertices := [0,0]
 	for surface in silhouette.mesh.get_surface_count():

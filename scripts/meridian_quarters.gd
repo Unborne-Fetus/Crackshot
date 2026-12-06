@@ -222,6 +222,13 @@ func _build_museum_entrances() -> void:
 		var sign := _label(portal,"MATERIAL MUSEUM" if i==0 else "MODEL MUSEUM",Vector3(0,3.38,.125),.012,Color("#e7f5f0"))
 		sign.rotation.y=0.0
 		SignFit.fit(sign,Vector2(2.35,.24))
+		# Five flush architectural details per vestibule. Use existing
+		# materials so these remain in the established furniture batches.
+		# The front frame is outside the walking aperture and above its head.
+		for side: float in [-1.0,1.0]:
+			_part(portal,"MuseumJambInlay",Vector3(side*1.45,1.62,.172),Vector3(.090,2.87,.025),_metal,.008)
+			_part(portal,"MuseumJambCap",Vector3(side*1.45,3.19,.172),Vector3(.16,.085,.038),_accent,.010)
+		_part(portal,"MuseumHeaderRule",Vector3(0,3.235,.122),Vector3(2.27,.028,.025),_accent,.005)
 
 func _build_bunk() -> void:
 	var p := Vector3(BED_X,DECK_Y,WALL_Z)
