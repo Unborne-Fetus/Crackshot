@@ -3,7 +3,27 @@ extends Node
 enum Mood { ROAM, SEARCH, FIGHT }
 const AMBIENT := [
 	"meridian_daybreak", "the_salt_wire", "a_lantern_for_ghostlight", "copper_mile",
-	"under_the_water_tower", "ferrymans_waltz", "last_light_at_breakbeam", "the_long_way_to_meridian"
+	"under_the_water_tower", "ferrymans_waltz", "last_light_at_breakbeam", "the_long_way_to_meridian",
+	"seven_miles_of_sun",
+	"the_widows_lantern",
+	"wire_over_arroyo",
+	"a_letter_from_abajo",
+	"the_fiddlers_fare",
+	"sunday_at_the_dry_well",
+	"coyote_at_the_switchback",
+	"three_coins_for_the_ferry",
+	"boots_on_the_boardwalk",
+	"the_hanging_valley",
+	"crossing_the_alkali",
+	"spurs_in_the_rain",
+	"bell_at_san_lucero",
+	"noonday_stage",
+	"one_empty_saddle",
+	"judgment_at_shale_pass",
+	"the_mesquite_dance",
+	"a_match_in_the_canyon",
+	"prairie_post_at_midnight",
+	"home_by_the_north_star"
 ]
 const SPECIAL := ["", "a_spur_in_the_dark", "red_dust_reckoning"]
 const BLEND := 4.0
