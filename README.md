@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 468 (v0.468.0)
+
+- Skip repeated inactive and unchanged paused settlement party updates; update burst style and scale only at volley boundaries, and gain and far-clip uniforms only on changes. Preserve pause, fade, restart and distant visibility with regression coverage.
+
 ## Field Test 467 (v0.467.0)
 
 - Halve the folding Earth diameter from 1280 to 640 meters, preserving the fitted collider, storage and dock clearance. Cache fixed light fixture phases and perimeter membership once per activation; skip unchanged pole transforms. Update the actual geometry and optical tests.

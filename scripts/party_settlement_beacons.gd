@@ -20,6 +20,12 @@ var origins:Array[Vector3]=[]
 var heads:Array[MeshInstance3D]=[]
 var spots:Array[SpotLight3D]=[]
 var sweep:=0.0
+var _active:=false
+var _last_phase:float=-1.0
+var _last_gain:float=-1.0
+var _last_clip:float=-1.0
+var _settlement_volleys:Array[int]=[]
+var _meridian_volleys:Array[int]=[]
 
 func build(points:Array[Vector3],meridian_points:Array[Vector3]=[]) -> void:
 	var shape:=CylinderMesh.new()
@@ -43,6 +49,10 @@ func build(points:Array[Vector3],meridian_points:Array[Vector3]=[]) -> void:
 	ship_quad.size=Vector2.ONE*MERIDIAN_BURST_WIDTH
 	_settlement_launches.assign(points)
 	_meridian_launches.assign(meridian_points)
+	_settlement_volleys.resize(points.size())
+	_meridian_volleys.resize(meridian_points.size())
+	_settlement_volleys.fill(-2147483648)
+	_meridian_volleys.fill(-2147483648)
 	for point in meridian_points:
 		meridian_celebrations.append(_make_celebration(ship_quad,point,"MeridianFirework"))
 	for point in points:
@@ -94,7 +104,7 @@ func _make_celebration(quad:QuadMesh,point:Vector3,label:String) -> MeshInstance
 	display.hide()
 	return display
 
-func _firework_tick(displays:Array[MeshInstance3D],launches:Array[Vector3],phase:float,gain:float,height:float,beat_offset:float,index_stride:float,clip:float) -> void:
+func _firework_tick(displays:Array[MeshInstance3D],launches:Array[Vector3],phase:float,gain:float,height:float,beat_offset:float,index_stride:float,clip:float,volleys:Array[int],gain_changed:bool,clip_changed:bool) -> void:
 	for i in displays.size():
 		var display:=displays[i]
 		var slot:=sweep/CYCLE_SECONDS+float(i)*index_stride+beat_offset
@@ -106,16 +116,27 @@ func _firework_tick(displays:Array[MeshInstance3D],launches:Array[Vector3],phase
 		display.position=launches[i]+Vector3.UP*(8.0+height*lerpf(.87,1.13,float(posmod(i+volley*2,5))*.25)*rise)
 		var mat:=display.material_override as ShaderMaterial
 		mat.set_shader_parameter(&"progress",flight)
-		mat.set_shader_parameter(&"burst_style",pattern)
-		mat.set_shader_parameter(&"burst_scale",lerpf(.86,1.13,float(posmod(i*2+volley,5))*.25))
-		mat.set_shader_parameter(&"effect_view_far",maxf(clip,0.0))
+		if volleys[i]!=volley:
+			volleys[i]=volley
+			mat.set_shader_parameter(&"burst_style",pattern)
+			mat.set_shader_parameter(&"burst_scale",lerpf(.86,1.13,float(posmod(i*2+volley,5))*.25))
+		if clip_changed:
+			mat.set_shader_parameter(&"effect_view_far",maxf(clip,0.0))
 		mat.set_shader_parameter(&"tint",PALETTE.tint(phase+float(i)*.14+beat_offset+float(pattern)*.09,.75))
-		mat.set_shader_parameter(&"gain",gain)
-		display.show()
+		if gain_changed:
+			mat.set_shader_parameter(&"gain",gain)
+		if not _active:
+			display.show()
 
 func tick(phase:float,strength:float,delta:float,clip:float) -> void:
 	var gain:=smoothstep(0.0,1.0,strength)
 	if gain<=0.0:
+		if not _active:
+			return
+		_active=false
+		_last_phase=-1.0
+		_last_gain=-1.0
+		_last_clip=-1.0
 		for display in celebrations:
 			display.hide()
 		for display in meridian_celebrations:
@@ -125,9 +146,14 @@ func tick(phase:float,strength:float,delta:float,clip:float) -> void:
 			beams[i].hide()
 			spots[i].hide()
 		return
-	sweep+=clampf(delta,0.0,.1)
-	_firework_tick(celebrations,_settlement_launches,phase,gain,SETTLEMENT_BURST_HEIGHT,0.0,.19,clip)
-	_firework_tick(meridian_celebrations,_meridian_launches,phase,gain,MERIDIAN_BURST_HEIGHT,.04,1.0/3.0,clip)
+	var elapsed:=clampf(delta,0.0,.1)
+	var gain_changed:=not _active or gain!=_last_gain
+	var clip_changed:=not _active or clip!=_last_clip
+	if _active and elapsed==0.0 and not gain_changed and not clip_changed and phase==_last_phase:
+		return
+	sweep+=elapsed
+	_firework_tick(celebrations,_settlement_launches,phase,gain,SETTLEMENT_BURST_HEIGHT,0.0,.19,clip,_settlement_volleys,gain_changed,clip_changed)
+	_firework_tick(meridian_celebrations,_meridian_launches,phase,gain,MERIDIAN_BURST_HEIGHT,.04,1.0/3.0,clip,_meridian_volleys,gain_changed,clip_changed)
 	for i in beams.size():
 		var angle:=sweep*(1.08+float(i%5)*.13)+float(i)*2.399963
 		var direction:=Vector3(.45*sin(angle),1.0,.43*cos(angle*.83)).normalized()
@@ -138,12 +164,21 @@ func tick(phase:float,strength:float,delta:float,clip:float) -> void:
 		var tint:=PALETTE.tint(phase+float(i%6)/6.0,.86)
 		var mat:=beam.material_override as ShaderMaterial
 		mat.set_shader_parameter(&"beam_tint",tint)
-		mat.set_shader_parameter(&"party_gain",gain)
-		mat.set_shader_parameter(&"beam_view_far",clip)
-		beam.show()
+		if gain_changed:
+			mat.set_shader_parameter(&"party_gain",gain)
+		if clip_changed:
+			mat.set_shader_parameter(&"beam_view_far",clip)
+		if not _active:
+			beam.show()
 		# Godot spotlights emit along local -Z; align the illumination with
 		# the same direction as the visible searchlight cone.
 		spots[i].basis=Basis(Quaternion(Vector3.FORWARD,direction))
 		spots[i].light_color=tint
-		spots[i].light_energy=5.0*gain
-		spots[i].show()
+		if gain_changed:
+			spots[i].light_energy=5.0*gain
+		if not _active:
+			spots[i].show()
+	_active=true
+	_last_phase=phase
+	_last_gain=gain
+	_last_clip=clip
