@@ -8,6 +8,11 @@ signal lift_arrived(on_skyway: bool)
 const DECK_Y := 11.0
 const TRACK_Y := 25.0
 const TRACK_BARRIER_HEIGHT := 1.13
+const TRACK_DOME_HEIGHT := 22.0
+const TRACK_DOME_SHADER := preload("res://assets/track_retractable_glass.gdshader")
+var _track_dome:MeshInstance3D
+var _track_dome_body:StaticBody3D
+var _track_dome_open:=0.0
 const INNER_X := 66.0
 const OUTER_X := 116.0
 const KEEL_CENTER := 91.0
@@ -520,6 +525,7 @@ func _update_party_ball(enabled:bool,delta:float) -> void:
 		if is_zero_approx(_party_ball_rise):
 			_party_hatch_open=move_toward(_party_hatch_open,0.0,dt/.3)
 	var opening:=smoothstep(0.0,1.0,_party_hatch_open)
+	_update_track_dome(opening)
 	for i in _party_hatch_panels.size():
 		var sign_x:float=-1.0 if i==0 else 1.0
 		var slide:=Vector3(sign_x*PARTY_HATCH_RADIUS*1.15*opening,-.40*opening,0)
@@ -823,6 +829,49 @@ func _bridge() -> void:
 				var yy:=DECK_Y+4.95 if i%2==0 else DECK_Y+.29
 				_beam(n,"Diagonal",Vector3(x,y,z),Vector3(xx,yy,z),.20,"warm")
 
+# A shallow elliptical glazed roof retracts towards the outside ring.
+# Keep the existing lift approach as an actual opening in the shell.
+func _dome_vertex(surface:SurfaceTool,azimuth:float,latitude:float) -> void:
+	surface.set_uv(Vector2(azimuth/TAU,latitude/(PI*.5)))
+	surface.add_vertex(Vector3(cos(azimuth)*ROAD_OUTER*cos(latitude),TRACK_Y+TRACK_BARRIER_HEIGHT+TRACK_DOME_HEIGHT*sin(latitude),sin(azimuth)*ROAD_OUTER*cos(latitude)))
+
+func _build_track_dome(parent:Node3D) -> void:
+	var surface:=_surface()
+	for i in 128:
+		var a:=TAU*float(i)/128.0
+		var b:=TAU*float(i+1)/128.0
+		for band in 12:
+			if i>=62 and i<=65 and band<2:
+				continue
+			var lo:=PI*.5*float(band)/12.0
+			var hi:=PI*.5*float(band+1)/12.0
+			_dome_vertex(surface,a,lo)
+			_dome_vertex(surface,b,lo)
+			_dome_vertex(surface,b,hi)
+			if band<11:
+				_dome_vertex(surface,a,lo)
+				_dome_vertex(surface,b,hi)
+				_dome_vertex(surface,a,hi)
+	_finish(parent,"RetractableTrackDome",surface,"glass",true)
+	_track_dome=parent.get_node("RetractableTrackDome") as MeshInstance3D
+	_track_dome_body=parent.get_node("RetractableTrackDomeBody") as StaticBody3D
+	var skin:=ShaderMaterial.new()
+	skin.shader=TRACK_DOME_SHADER
+	skin.set_shader_parameter(&"radius",ROAD_OUTER)
+	skin.set_shader_parameter(&"height",TRACK_DOME_HEIGHT)
+	skin.set_shader_parameter(&"base_y",TRACK_Y+TRACK_BARRIER_HEIGHT)
+	_track_dome.material_override=skin
+	_track_dome.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+func _update_track_dome(opening:float) -> void:
+	if not is_instance_valid(_track_dome) or is_equal_approx(opening,_track_dome_open):
+		return
+	_track_dome_open=opening
+	# Moving glazing never leaves invisible collision across the aperture.
+	_track_dome_body.collision_layer=1 if is_zero_approx(opening) else 0
+	_track_dome.visible=opening<.999
+	(_track_dome.material_override as ShaderMaterial).set_shader_parameter(&"opening",opening)
+
 func _racetrack() -> void:
 	var n:=_parent("OpenSkyCircularTrack")
 	var deck:=_surface()
@@ -878,6 +927,7 @@ func _racetrack() -> void:
 			var rot:=Basis(Vector3.UP,-mid)
 			_box(n,"TrackDash",norm*((ROAD_INNER+ROAD_OUTER)*.5)+h+Vector3.UP*.02,Vector3(.14,.025,2.8),"paint",false,rot)
 			_box(n,"AmberRaceRim",norm*(ROAD_OUTER-.18)+h+Vector3.UP*(TRACK_BARRIER_HEIGHT-.01),Vector3(.39,.12,2.2),"light",false,rot)
+	_build_track_dome(n)
 	_finish(n,"ContinuousRingRoad",deck,"road",true)
 	_finish(n,"RecessedInfield",center,"keel",true)
 	_finish(n,"PartyHatchWellWall",hatch_wall,"rim",true)

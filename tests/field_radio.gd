@@ -546,6 +546,7 @@ func _run() -> void:
 
 	check(is_equal_approx(float(hub.PARTY_BALL_RADIUS),320.0) and party_ball.mesh.get_aabb().size.x<640.01,"globe diameter is halved")
 	check(hub._rainbow_lens_phases.size()==hub._rainbow_lenses.size() and hub._rainbow_lens_perimeter.size()==hub._rainbow_lenses.size(),"fixed fixture data is cached once per party activation")
+	check(not hub._track_dome.visible and hub._track_dome_body.collision_layer==0 and is_equal_approx(float(hub._track_dome_open),1.0),"dome fully opens before deployed globe")
 	check(party_ball.mesh.get_meta(&"pentagons",0)==12 and party_ball.mesh.get_meta(&"hexagons",0)==350,"the shell has exactly 362 panels")
 	check(float(party_ball.mesh.get_meta(&"packed_radius",100.0))<hub.PARTY_HATCH_RADIUS-.3,"all folded tiles fit within the existing hatch")
 	check(party_ball.material_override is ShaderMaterial and bool(party_ball.material_override.get_shader_parameter(&"folding_tiles")),"the real hub uses the animated plate material")
@@ -688,6 +689,7 @@ func _run() -> void:
 	check(not hub._party_pedestal.visible and not hub._party_pedestal_base.visible and hub._party_ball_solid.collision_layer==0 and hub._party_pedestal_solid.collision_layer==0,"parked ball and pedestal do not obstruct the floor")
 	check(hub._party_pedestal_base_solid.collision_layer==0,"hidden well support collision is disabled")
 	check(is_zero_approx(hub._party_hatch_open),"hatch closes after retraction")
+	check(hub._track_dome.visible and hub._track_dome_body.collision_layer==1 and is_zero_approx(float(hub._track_dome_open)),"dome closes only after globe stows")
 	for i in 2:
 		check(hub._party_hatch_panels[i].position.is_zero_approx() and hub._party_hatch_bodies[i].collision_layer==1,"closed hatch restores flush floor support")
 	for spot in hub._party_reflections:

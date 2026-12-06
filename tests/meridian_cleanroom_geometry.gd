@@ -180,8 +180,25 @@ func _run() -> void:
 	_check(port.find_children("SharedRoomGlazingMullion*","MeshInstance3D",false,false).size()==5,"fixed middle frontage has five mullions")
 	_check(connector.find_children("LinkEntryGlazing*","StaticBody3D",false,false).is_empty(),"trim does not duplicate glass collision")
 	_check(cast(Vector3(2,11.35,28),Vector3(2,8.5,28)).is_empty(),"open air separates the two lower keels outside their bridge")
-	_check(cast(Vector3(0,130,54),Vector3(0,25.10,54)).is_empty(),"no old hangar or canopy above the open race track")
-	_check(cast(Vector3(0,70,0),Vector3(0,25.12,0)).is_empty(),"open sky over the track infield")
+	var dome:=n.get_node("OpenSkyCircularTrack/RetractableTrackDome") as MeshInstance3D
+	var dome_body:=n.get_node("OpenSkyCircularTrack/RetractableTrackDomeBody") as StaticBody3D
+	_check(dome.visible and dome_body.collision_layer==1,"normally closed dome has physical glazing")
+	_check(cast(Vector3(0,130,54),Vector3(0,25.10,54)).get("collider")==dome_body,"closed dome covers the track")
+	_check(cast(Vector3(0,70,1),Vector3(0,25.12,1)).get("collider")==dome_body,"closed dome covers the infield")
+	_check(cast(Vector3(-70,28,0),Vector3(-60,28,0)).is_empty(),"dome retains the port entry opening")
+	n._update_track_dome(.5)
+	await physics_frame
+	await physics_frame
+	_check(dome.visible and dome_body.collision_layer==0,"moving dome has no invisible obstruction")
+	n._update_track_dome(1.0)
+	await physics_frame
+	await physics_frame
+	_check(not dome.visible and cast(Vector3(0,130,54),Vector3(0,25.10,54)).is_empty(),"party opens the entire race track to the sky")
+	_check(cast(Vector3(0,70,0),Vector3(0,25.12,0)).is_empty(),"party leaves the globe deployment corridor open")
+	n._update_track_dome(0.0)
+	await physics_frame
+	await physics_frame
+	_check(dome.visible and dome_body.collision_layer==1,"dome restores its solid closed state")
 	# The marked report stood on the lower bridge roof and looked up
 	# at the visible bowl. Check the underside from that actual local
 	# position, including both ray directions, and the outer slope.

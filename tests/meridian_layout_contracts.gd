@@ -72,7 +72,7 @@ func _run_mode(which:String, prefix:String) -> void:
 			for z:float in [-70,0,67]:
 				for side:float in [-1.,1.]:
 					_expect(_floor(hub,Vector3(side*80,11,z)),"continuous supporting deck on both platforms")
-			_expect(_ray(hub,Vector3(0,75,56),Vector3(0,25.2,56)).is_empty(),"open raceway unobstructed, no enclosing hangar")
+			_expect(_ray(hub,Vector3(0,75,56),Vector3(0,25.2,56)).get("collider")==hub.get_node("OpenSkyCircularTrack/RetractableTrackDomeBody"),"only the new retractable glazing encloses the raceway")
 			var highest:float=0.0
 			for side:float in [-1.,1.]:
 				for x:float in [67,84,104,115]:
