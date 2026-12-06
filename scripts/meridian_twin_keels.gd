@@ -235,8 +235,8 @@ func _keel(side: float) -> void:
 			_box(n,"QuartersRearWall",(rear_a+rear_b)*.5+Vector3.UP*2.19+outward*.29,
 				Vector3(rear_a.distance_to(rear_b),2.22,.22),"panel",true,rear_basis)
 	_finish(n,"FlightDeck",deck,"floor",true)
-	_finish(n,"ChamferedPlating",plating,"panel")
-	_finish(n,"ShadowChine",bottom,"keel")
+	_finish(n,"ChamferedPlating",plating,"panel",true)
+	_finish(n,"ShadowChine",bottom,"keel",true)
 	for z: float in [-56,-19,22,59]:
 		_box(n,"ThrusterHousing",Vector3(side*KEEL_CENTER,2.15,z),Vector3(13,2.7,10),"keel")
 		_box(n,"ThrusterCore",Vector3(side*KEEL_CENTER,.77,z),Vector3(8.3,.20,6.8),"frame")
@@ -808,6 +808,7 @@ func use_game_materials(game: Dictionary) -> Array[ShaderMaterial]:
 	var mapping:Dictionary={"floor":&"deck","panel":&"wall_steel","frame":&"trim","rim":&"dark"}
 	var charcoal: Dictionary = {}
 	var charcoal_shaders: Array[ShaderMaterial] = []
+	var bridge_coat: ShaderMaterial
 	for node:Node in find_children("*","MeshInstance3D",true,false):
 		var mesh:=node as MeshInstance3D
 		for finish:String in mapping:
@@ -837,6 +838,12 @@ func use_game_materials(game: Dictionary) -> Array[ShaderMaterial]:
 				charcoal_shaders.append(coat)
 				charcoal[original]=coat
 			mesh.material_override=charcoal[original]
+		if label_ in ["BridgeRoof","PortBridgeNeckRoof","MuseumBridgeNeckRoof"] and mesh.material_override is ShaderMaterial:
+			if not is_instance_valid(bridge_coat):
+				bridge_coat=mesh.material_override.duplicate() as ShaderMaterial
+				bridge_coat.set_shader_parameter(&"station_bridge_matte",true)
+				charcoal_shaders.append(bridge_coat)
+			mesh.material_override=bridge_coat
 	_restore_finish_exhibits(game)
 	for fixture:Node in find_children("*","CollisionShape3D",true,false):
 		var part:=fixture.get_parent()

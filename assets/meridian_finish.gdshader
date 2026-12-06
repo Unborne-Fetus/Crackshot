@@ -28,6 +28,7 @@ uniform float station_steel_night = 0.0;
 uniform bool station_finish_detail = false;
 // Enabled only by the renderer bindings for the outer hull plates.
 uniform bool station_exterior_charcoal = false;
+uniform bool station_bridge_matte = false;
 // An optical tint over the same steel base; alpha is the tint strength.
 uniform vec4 station_treatment_tint : source_color = vec4(1.0,1.0,1.0,0.0);
 uniform int station_steel_coating = 0;
@@ -338,6 +339,18 @@ void fragment() {
 		ROUGHNESS = max(ROUGHNESS,.29);
 		SPECULAR = min(SPECULAR,.44);
 		EMISSION *= .45;
+	}
+	// The walkable skybridge roof is painted steel rather than a mirror.
+	// Retain the authored texture, but keep sky reflections from driving
+	// the entire surface between saturated blue and near black.
+	if (station_bridge_matte) {
+		float value = dot(ALBEDO,vec3(.2126,.7152,.0722));
+		ALBEDO = mix(vec3(value),ALBEDO,.15);
+		ALBEDO = max(ALBEDO,vec3(.045));
+		METALLIC = min(METALLIC,.16);
+		ROUGHNESS = max(ROUGHNESS,.74);
+		SPECULAR = min(SPECULAR,.19);
+		EMISSION = vec3(dot(EMISSION,vec3(.2126,.7152,.0722))*.20);
 	}
 
 }

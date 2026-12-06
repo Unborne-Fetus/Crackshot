@@ -32,6 +32,14 @@ func _run() -> void:
 			var mesh:=outlet as MeshInstance3D
 			var finish:=mesh.material_override as StandardMaterial3D
 			_check(mesh.position.y<1.0 and finish!=null and finish.emission_enabled,"underside exhaust is luminous and below the hull")
+	for keel_name: String in ["PortKeel","StarboardKeel"]:
+		var keel: Node3D=n.get_node(keel_name)
+		for part: String in ["ChamferedPlating","ShadowChine"]:
+			var body:=keel.get_node_or_null(NodePath(part+"Body")) as StaticBody3D
+			_check(body!=null and body.get_child_count()==1 and body.get_child(0).shape is ConcavePolygonShape3D,"structural collision matches "+keel_name+"/"+part)
+	for side:float in [-1.0,1.0]:
+		var hit:=cast(Vector3(side*125,9,30),Vector3(side*100,9,30))
+		_check(not hit.is_empty() and String(hit.collider.name).begins_with("ChamferedPlating"),"outer keel plating blocks passage from the exterior")
 	var glazing: StandardMaterial3D=n._colors["glass"]
 	_check(is_equal_approx(glazing.albedo_color.a,.29*.25),"initial glazing tint reduced by 75 percent")
 	n.update_finish_wear(1.0)

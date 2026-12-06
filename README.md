@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 407 (v0.407.0)
+
+- Give the three Skybridge roof sections a dedicated matte charcoal finish, reducing their dependence on blue sky reflections without changing their geometry or the shared interior steel.
+- Match the two visible keel shells with their own structural collision meshes. Keep the decks, openings, road and cosmetic thruster outlets unchanged. Add shell and roof regression checks.
+
 ## Field Test 406 (v0.406.0)
 
 - Correct the mounted-radio Boolean declaration for Godot import. Preserve the existing build and release checks.

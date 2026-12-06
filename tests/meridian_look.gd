@@ -32,6 +32,10 @@ func _run() -> void:
 	for row:Array in [[&"TrainingTutorial",ARENA.RangeId.TUTORIAL],[&"TrainingPlates",ARENA.RangeId.PLATES],[&"TrainingFoundry",ARENA.RangeId.ROBOTS]]:
 		var at:Vector3=hub.service_anchor(row[0])
 		expect(switch(game,at)==row[1] and rig(a).is_equal_approx(indoor),"same indoor profile inside "+str(row[0]))
+	var roof: ShaderMaterial=hub.get_node("SkybridgeBelowTrack/BridgeRoof").material_override
+	expect(bool(roof.get_shader_parameter(&"station_bridge_matte")),"bridge roof uses dedicated low-reflection charcoal finish")
+	for name_: String in ["PortBridgeNeckRoof","MuseumBridgeNeckRoof"]:
+		expect(hub.get_node("SkybridgeBelowTrack/"+name_).material_override==roof,"bridge roof transitions share one matte material")
 	var bridge:Vector3=hub.to_global(Vector3(0,11.12,0))
 	expect(switch(game,bridge)==ARENA.RangeId.ATRIUM and rig(a).is_equal_approx(indoor),"glazed skybridge preserves the hub profile")
 	var t:=hub.to_global(Vector3(55,25.1,0))
