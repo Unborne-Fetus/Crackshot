@@ -120,8 +120,17 @@ func _run() -> void:
 	assert(detail.global_position.distance_to(first)>5.0 and room._payloads[id]==detail)
 	assert(game.navigation_hint.text=="V: SET MODEL ON TABLE")
 	_press_v(game)
-	assert(room._carry.staged.has(id) and room._carry.specimen<0 and detail.position.is_equal_approx(Carry.STATION+Vector3.UP*Carry.TABLE_HEIGHT)
+	assert(room._carry.staged.has(id) and room._carry.specimen<0
 		and detail.scale.is_equal_approx(Vector3.ONE) and not room._static_specimens[id].visible)
+	var table_landing: Vector3=Carry.STATION+Vector3.UP*Carry.TABLE_HEIGHT
+	assert(Vector3(room._carry.staged[id]).is_equal_approx(table_landing),"table reserves the original exact landing")
+	assert(room._carry._settling.has(id),"clear staging table uses the same gravity as floor placement")
+	var table_start: float=detail.position.y
+	assert(table_start>table_landing.y and table_start<=table_landing.y+Carry.DROP_MAX_HEIGHT+.001)
+	room._carry.advance_drops(room,.05)
+	assert(detail.position.y<table_start and detail.position.y>table_landing.y,"table drop advances smoothly")
+	room._carry.advance_drops(room,1.0)
+	assert(detail.position.is_equal_approx(table_landing) and not room._carry._settling.has(id),"table model lands at its reserved point")
 	game._tick_surface_workshop()
 	assert(not room.is_carrying_specimen() and game._workshop_optics_model.visible,"staged model releases the lowered optics")
 	# Carry a second natural specimen while the first stays staged.

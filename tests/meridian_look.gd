@@ -48,6 +48,14 @@ func _run() -> void:
 	var ramp:Vector3=hub.to_global(Vector3(91.0,h,101.0))
 	expect(switch(game,ramp)==ARENA.RangeId.EXTERIOR and a._applied_outdoor_mix>.15 and a._applied_outdoor_mix<.6,
 		"actual ramp near the canopy blends without a visual jump")
+	for x:float in [86.5,91.0,95.5]:
+		var low:float=lerpf(11.0,-hub.arrival_drop,(101.0-96.0)/55.0)
+		var previous:float=a.surface_portal_light_mix(hub.to_global(Vector3(x,low+5.0,101.0)),ARENA.RangeId.EXTERIOR)
+		for i:int in range(51,90):
+			var mix:float=a.surface_portal_light_mix(hub.to_global(Vector3(x,low+float(i)*.1,101.0)),ARENA.RangeId.WORLD)
+			expect(mix>=previous-.001 and mix-previous<.05,"airborne ramp blend stays continuous at 10 cm increments")
+			previous=mix
+		expect(previous>.99,"airborne ramp blend reaches outdoor light smoothly")
 	var inside:Vector3=hub.to_global(Vector3(91,11.10,92.))
 	expect(switch(game,inside)==ARENA.RangeId.ATRIUM and rig(a).is_equal_approx(indoor),
 		"whole bow deck stays dark up to the actual ramp join")

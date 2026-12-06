@@ -395,8 +395,11 @@ func surface_portal_light_mix(world_position: Vector3, _zone: int) -> float:
 	# the player steps onto the physical arrival ramp, not on the bow.
 	if x<=8.3 and local.z>=96.0 and local.z<=112.0:
 		var road_y:=lerpf(11.0,-hub.arrival_drop,clampf((local.z-96.0)/55.0,0.0,1.0))
-		if local.y>=road_y-.45 and local.y<road_y+5.2:
-			return smoothstep(96.0,112.0,local.z)
+		# Preserve the spatial blend while briefly airborne over the ramp.
+		# Fade upward smoothly instead of falling through to a binary zone.
+		if local.y>=road_y-.45 and local.y<road_y+9.0:
+			var ramp_mix:=smoothstep(96.0,112.0,local.z)
+			return lerpf(ramp_mix,1.0,smoothstep(5.2,9.0,local.y-road_y))
 	return -1.0
 
 func set_outdoor_view(value: bool, atrium_windows := false, portal_mix: float = -1.0) -> void:

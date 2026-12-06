@@ -228,7 +228,7 @@ func toggle(room: Node3D,feet: Vector3,eye: Transform3D) -> void:
 		if floor_placement:
 			at=_floor_drop(room,feet,eye)
 		if at!=null:
-			_put_down(room,at,floor_placement)
+			_put_down(room,at,true)
 		return
 	var id := _faced_case(room,feet,eye)
 	var staged_id := _pick_staged(room,feet,eye,id<0)

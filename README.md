@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 409 (v0.409.0)
+
+- Let workshop models settle under the same bounded gravity when released above the staging table as on the floor. Retain swept-volume clearance, exact landing points and reserved detail slots.
+- Extend the continuous arrival-ramp lighting blend over the supported jump clearance so elevation does not switch abruptly to the full outdoor rig while over the same approach. Add regression samples on both sides and above the ramp.
+
 ## Field Test 408 (v0.408.0)
 
 - Spread out all ten Combat Sim dummies and add three solid cover obstacles while keeping both entrances clear.
