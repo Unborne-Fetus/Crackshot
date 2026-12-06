@@ -517,7 +517,7 @@ func _run() -> void:
 	check(party_ball.is_visible_in_tree() and hub._party_beams[0].is_visible_in_tree(),"the actual five-mile party globe and beams are not hidden by ordinary ship streaming")
 	check(not hub._party_far_trim.is_empty() and hub._party_far_trim[0].is_visible_in_tree(),"distant hull strobes work without extending terrain")
 	check(packed_lift_seen and shell_opening_seen,"the sequence visibly lifts a stack before unfolding")
-	check(absf(party_ball.position.y-(hub.TRACK_Y+744.0-hub.PARTY_GLOBE_DOCK_INSET))<.01 and hub._party_ball_low_y>hub.TRACK_Y+103.9,"the giant globe closes more than 100 meters above the track")
+	check(absf(party_ball.position.y-(hub.TRACK_Y+424.0-hub.PARTY_GLOBE_DOCK_INSET))<.01 and hub._party_ball_low_y>hub.TRACK_Y+103.9,"the giant globe closes more than 100 meters above the track")
 	# Read the actual GPU mesh data and mirror the shader's vertex motion.
 	# Check the continuous flight path at much finer intervals than the
 	# gameplay ticks, including lower plates during both directions.
@@ -539,11 +539,13 @@ func _run() -> void:
 			var raw_axis:=normal.cross(Vector3.UP)
 			var axis:=raw_axis.normalized() if raw_axis.length()>.001 else Vector3.RIGHT
 			var angle:=acos(clampf(normal.y,-1.0,1.0))*(1.0-progress)
-			var piece:Vector3=(vertices[v]-tile).rotated(axis,angle)*lerpf(28.0/640.0,1.0,progress)
+			var piece:Vector3=(vertices[v]-tile).rotated(axis,angle)*lerpf(28.0/320.0,1.0,progress)
 			low_sweep=minf(low_sweep,center_y+lerpf(packed_y,tile.y,progress)+piece.y-hub.TRACK_Y)
 	print("FIELD RADIO giant globe minimum folding clearance: ",low_sweep,"m above track")
 	check(low_sweep>32.0,"all plate vertices stay above the roofline during deployment and reverse stowage")
 
+	check(is_equal_approx(float(hub.PARTY_BALL_RADIUS),320.0) and party_ball.mesh.get_aabb().size.x<640.01,"globe diameter is halved")
+	check(hub._rainbow_lens_phases.size()==hub._rainbow_lenses.size() and hub._rainbow_lens_perimeter.size()==hub._rainbow_lenses.size(),"fixed fixture data is cached once per party activation")
 	check(party_ball.mesh.get_meta(&"pentagons",0)==12 and party_ball.mesh.get_meta(&"hexagons",0)==350,"the shell has exactly 362 panels")
 	check(float(party_ball.mesh.get_meta(&"packed_radius",100.0))<hub.PARTY_HATCH_RADIUS-.3,"all folded tiles fit within the existing hatch")
 	check(party_ball.material_override is ShaderMaterial and bool(party_ball.material_override.get_shader_parameter(&"folding_tiles")),"the real hub uses the animated plate material")
@@ -563,7 +565,7 @@ func _run() -> void:
 	check(hub._party_pedestal.visible and hub._party_pedestal_solid.collision_layer==1 and hub._party_pole_height>104.0,"the raised pedestal extends 104 meters from its well lip")
 	check(hub._party_pole_stage_length()+hub.PARTY_POLE_OVERLAP<=5.65,"one overlapped section fits into the existing storage depth when the sleeves nest")
 	var pole_top:MeshInstance3D=hub._party_pole_sleeves.back()
-	check(is_equal_approx(pole_top.position.y+pole_top.scale.y*.5,party_ball.position.y-640.0+hub.PARTY_GLOBE_DOCK_INSET),"the top sleeve connects to the globe without a gap")
+	check(is_equal_approx(pole_top.position.y+pole_top.scale.y*.5,party_ball.position.y-320.0+hub.PARTY_GLOBE_DOCK_INSET),"the top sleeve connects to the globe without a gap")
 	var shell_contact:=INF
 	for i in range(0,vertices.size(),3):
 		var hit:Variant=Geometry3D.ray_intersects_triangle(Vector3(0,-700,0),Vector3.UP,vertices[i],vertices[i+1],vertices[i+2])

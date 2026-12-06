@@ -220,10 +220,10 @@ func _run() -> void:
 	camera.position=Vector3(380,1140,1680)
 	camera.look_at(Vector3.ZERO)
 	globe.rotation=Vector3.ZERO
-	globe.mesh=preload("res://scripts/meridian_folding_globe.gd").build(640.0)
+	globe.mesh=preload("res://scripts/meridian_folding_globe.gd").build(320.0)
 	earth.set_shader_parameter(&"folding_tiles",true)
-	earth.set_shader_parameter(&"shell_radius",640.0)
-	earth.set_shader_parameter(&"packed_panel_scale",28.0/640.0)
+	earth.set_shader_parameter(&"shell_radius",320.0)
+	earth.set_shader_parameter(&"packed_panel_scale",28.0/320.0)
 	earth.set_shader_parameter(&"ball_view_far",camera.far)
 	earth.set_shader_parameter(&"landmark_deployed",0.0)
 	globe.hide()
@@ -263,7 +263,7 @@ func _run() -> void:
 		for x in range(tiled_center.x-20,tiled_center.x+21):
 			if tiled_far.get_pixel(x,y).get_luminance()-tiled_control.get_pixel(x,y).get_luminance()>.06:
 				tiled_pixels+=1
-	print("PARTY OPTICS 44km tiled 1280m globe: ",tiled_pixels," lit pixels")
+	print("PARTY OPTICS 44km tiled 640m globe: ",tiled_pixels," lit pixels")
 	check(tiled_pixels>=100,"the full-size tiled globe survives low camera clipping from 44 km")
 	check(tiled_far.save_png(OUT+"05d-44km-tiled-earth.png")==OK,"capture the full-size globe at distance")
 	# Render the same decorative billboard shader used at every settlement.

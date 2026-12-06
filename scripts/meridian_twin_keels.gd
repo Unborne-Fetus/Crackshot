@@ -77,11 +77,11 @@ var _party_hatch_panels:Array[MeshInstance3D]=[]
 var _party_hatch_bodies:Array[StaticBody3D]=[]
 var _party_reflections:Array[SpotLight3D]=[]
 const PARTY_HATCH_RADIUS:=9.0
-const PARTY_BALL_RADIUS := 640.0
+const PARTY_BALL_RADIUS := 320.0
 const PARTY_GLOBE_CLEARANCE := 104.0
-# The faceted shell's axial underside is 4.507 m above a perfect sphere.
+# The half-size faceted shell's axial underside is 2.254 m above a perfect sphere.
 # Seat the shell on the existing collar without extending the telescopic pole.
-const PARTY_GLOBE_DOCK_INSET := 4.51
+const PARTY_GLOBE_DOCK_INSET := 2.255
 # Keep the deck light pools in range rather than moving them out with the art.
 const PARTY_REFLECTION_RADIUS := 160.0
 const PARTY_GLOBE_MESH := preload("res://scripts/meridian_folding_globe.gd")
@@ -102,6 +102,8 @@ const PARTY_PHASE_RATE := 127.0/60.0/6.0
 const PARTY_BEAM_SHADER := preload("res://assets/party_searchlight.gdshader")
 var _rainbow_lenses: Array[MeshInstance3D] = []
 var _rainbow_lens_materials: Array[StandardMaterial3D] = []
+var _rainbow_lens_phases:Array[float]=[]
+var _rainbow_lens_perimeter:Array[bool]=[]
 var _rainbow_perimeter: Array[MeshInstance3D] = []
 var _rainbow_active := false
 var _rainbow_phase := 0.0
@@ -586,6 +588,9 @@ func _party_pole_stage_length() -> float:
 	return (PARTY_GLOBE_RAISED_Y-PARTY_BALL_RADIUS-(TRACK_Y-.52))/float(PARTY_POLE_STAGES)
 
 func _update_party_pole(height:float) -> void:
+	# A settled pole needs no further mesh transforms until the next move.
+	if is_equal_approx(height,_party_pole_height):
+		return
 	_party_pole_height=height
 	var datum:=TRACK_Y-.52
 	var stage:=_party_pole_stage_length()
@@ -1620,6 +1625,9 @@ func set_underside_rainbow(enabled: bool,delta: float) -> void:
 					var lens:=(_colors["light"] as StandardMaterial3D).duplicate() as StandardMaterial3D
 					_rainbow_lenses.append(mesh)
 					_rainbow_lens_materials.append(lens)
+					var fixture_position:=to_local(mesh.global_position)
+					_rainbow_lens_phases.append(atan2(fixture_position.z,fixture_position.x)/TAU)
+					_rainbow_lens_perimeter.append(mesh in _rainbow_perimeter)
 					mesh.material_override=lens
 		_rainbow_phase=fposmod(_rainbow_phase+clampf(delta,0.0,.1)*PARTY_PHASE_RATE,1.0)
 		_party_sweep=fposmod(_party_sweep+clampf(delta,0.0,.1),TAU*100.0)
@@ -1631,15 +1639,15 @@ func set_underside_rainbow(enabled: bool,delta: float) -> void:
 			var mesh:=_rainbow_lenses[i]
 			if not is_instance_valid(mesh):
 				continue
-			var p:=to_local(mesh.global_position)
-			var hue:=fposmod(_rainbow_phase+atan2(p.z,p.x)/TAU,1.0)
+			var hue:=fposmod(_rainbow_phase+_rainbow_lens_phases[i],1.0)
+			var perimeter:=_rainbow_lens_perimeter[i]
 			var tint:=_party_tint(hue,.86)
 			var lens:=_rainbow_lens_materials[i]
 			var normal:StandardMaterial3D=_colors["light"]
 			lens.albedo_color=normal.albedo_color.lerp(tint,blend)
 			lens.emission=normal.emission.lerp(tint,blend)
-			lens.emission_energy_multiplier=lerpf(0.0 if mesh in _rainbow_perimeter else normal.emission_energy_multiplier,1.65,blend)
-			if mesh in _rainbow_perimeter:
+			lens.emission_energy_multiplier=lerpf(0.0 if perimeter else normal.emission_energy_multiplier,1.65,blend)
+			if perimeter:
 				lens.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA if blend<1.0 else BaseMaterial3D.TRANSPARENCY_DISABLED
 				lens.albedo_color.a=blend
 		for lamp in _authored_lamps:
@@ -1664,6 +1672,8 @@ func set_underside_rainbow(enabled: bool,delta: float) -> void:
 				_rainbow_lenses[i].material_override=_colors["light"]
 		_rainbow_lenses.clear()
 		_rainbow_lens_materials.clear()
+		_rainbow_lens_phases.clear()
+		_rainbow_lens_perimeter.clear()
 		for band in _rainbow_perimeter:
 			band.hide()
 		for spot in _party_spots:
