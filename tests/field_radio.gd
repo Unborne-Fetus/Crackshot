@@ -409,11 +409,21 @@ func _run() -> void:
 	check(absf(game.arena._basin_clock-target_clock)<.001,"night remains locked through repeated sky ticks")
 	game.arena.skip_basin_rest("DAWN")
 	check(absf(game.arena._basin_clock-target_clock)<.001,"rest does not override party night")
-	check(hub._party_spots.size()==8 and hub._party_beams.size()==4,"eight ground spotlights and four sky beams are present")
+	check(hub._party_spots.size()==8 and hub._party_beams.size()==11,"eight ground spotlights and eleven sky beams are present")
 	for spot in hub._party_spots:
 		check(spot.visible and spot.spot_range>=180.0 and not spot.shadow_enabled,"ground spotlight is visible with bounded shadow-free range")
-	for beam in hub._party_beams:
-		check(beam.visible,"sky beam is visible")
+	for i in hub._party_beams.size():
+		var beam:MeshInstance3D=hub._party_beams[i]
+		var beam_mesh:=beam.mesh as CylinderMesh
+		check(beam.visible and is_equal_approx(beam_mesh.height,580.0),"sky beam extends five times the old length")
+		check(beam.material_override is ShaderMaterial,"beam has tapered alpha shader")
+		var foot:=beam.position-beam.basis.y*beam_mesh.height*.5
+		check(foot.distance_to(hub._party_beam_origins[i])<.002 and foot.y<3.0,"sweeping beam stays anchored underneath")
+	var old_pose:Basis=hub._party_beams[0].basis
+	var old_phase:float=hub._rainbow_phase
+	hub.set_underside_rainbow(true,.1)
+	check(not old_pose.is_equal_approx(hub._party_beams[0].basis),"sky beams sweep")
+	check(is_equal_approx(fposmod(hub._rainbow_phase-old_phase,1.0),.1*127.0/60.0/6.0),"palette advances one sixth per beat at 127 BPM")
 	radio.set_suspended(true)
 	check(radio.rainbow_requested() and not radio.is_audible(),"game suspension retains selected party visual state")
 	var phase_before: float=hub._rainbow_phase
@@ -429,7 +439,9 @@ func _run() -> void:
 		for i in 20:
 			hub.set_underside_rainbow(true,.1)
 		check(hub._rainbow_exhausts[0].emission!=before,"hues change between distinct color bands")
-		check(hub._party_tint(.01)==hub._party_tint(.10),"palette has distinct stable colors rather than gradients")
+		var left:Color=hub._party_tint(1.0/6.0-.0001)
+		var right:Color=hub._party_tint(1.0/6.0+.0001)
+		check(Vector3(left.r,left.g,left.b).distance_to(Vector3(right.r,right.g,right.b))<.01,"color remains continuous across beat boundary")
 	radio.toggle_station()
 	await frames(2)
 	check(not radio.rainbow_requested() and not hub._rainbow_active,"manual radio pause stops rainbow")

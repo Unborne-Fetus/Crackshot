@@ -1,4 +1,5 @@
 extends Node3D
+const PartyPalette := preload("res://scripts/party_palette.gd")
 const SignFit := preload("res://scripts/physical_sign_fit.gd")
 ## Meridian's airborne dispatch station. All station elements share the Basin
 ## ground datum; the ramp has a continuous walkable surface from deck to plaza.
@@ -403,7 +404,7 @@ var _party_materials: Dictionary = {}
 func set_radio_lighting(enabled: bool,phase: float) -> void:
 	if enabled:
 		for i in _atrium_night_lights.size():
-			_atrium_night_lights[i].light_color=Color.from_hsv(floorf(fposmod(phase+float(i)*.13,1.0)*6.0)/6.0,.74,1.0)
+			_atrium_night_lights[i].light_color=PartyPalette.tint(phase+float(i%6)/6.0,.74)
 		var keys: Array[StringName]=[&"atrium_signal",&"ramp_signal",&"floor_guide_amber",&"amber",&"canopy_lamp"]
 		for i in keys.size():
 			var mat: StandardMaterial3D=_materials.get(keys[i])
@@ -411,7 +412,7 @@ func set_radio_lighting(enabled: bool,phase: float) -> void:
 				continue
 			if not _party_materials.has(mat):
 				_party_materials[mat]=[mat.albedo_color,mat.emission]
-			var tint:=Color.from_hsv(floorf(fposmod(phase+float(i)*.21,1.0)*6.0)/6.0,.85,1.0)
+			var tint:=PartyPalette.tint(phase+float(i%6)/6.0,.85)
 			mat.albedo_color=tint
 			mat.emission=tint
 	elif not _party_materials.is_empty():

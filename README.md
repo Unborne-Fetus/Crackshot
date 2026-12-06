@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 427 (v0.427.0)
+
+- Extend sky searchlights to 580 m, increase their count to eleven and smoothly fade the distant ends.
+- Mount the beams underneath the hull and sweep them while keeping the origin fixed.
+- Pace rainbow lighting to 127 BPM with continuous color transitions and no brightness flashing.
+
 ## Field Test 426 (v0.426.0)
 
 - Replace Blondie’s reload wrist roll with a fast left arm sweep and firm stop during the refill, then a fast right sweep to close.

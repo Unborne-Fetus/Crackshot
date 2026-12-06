@@ -47,6 +47,11 @@ var _exhaust_meshes: Array[MeshInstance3D] = []
 var _exhaust_phase := 0.0
 var _party_spots: Array[SpotLight3D] = []
 var _party_beams: Array[MeshInstance3D] = []
+var _party_beam_origins: Array[Vector3] = []
+var _party_sweep := 0.0
+const PARTY_BEAM_HEIGHT := 580.0
+const PARTY_PHASE_RATE := 127.0/60.0/6.0
+const PARTY_BEAM_SHADER := preload("res://assets/party_searchlight.gdshader")
 var _rainbow_lenses: Array[MeshInstance3D] = []
 var _rainbow_lens_materials: Array[StandardMaterial3D] = []
 var _rainbow_perimeter: Array[MeshInstance3D] = []
@@ -329,21 +334,35 @@ func _build_party_beams() -> void:
 			n.add_child(spot,true)
 			spot.hide()
 			_party_spots.append(spot)
-		for z:float in [-52.0,52.0]:
-			var beam:=_thruster_ring(n,"PartySkyBeam",Vector3(x,83.0,z),15.0,.85,116.0,"thruster_glow",false)
-			var material:=(_colors["thruster_glow"] as StandardMaterial3D).duplicate() as StandardMaterial3D
-			material.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
-			material.cull_mode=BaseMaterial3D.CULL_DISABLED
-			material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+		# Eleven sky beams in total, distributed along the underslung outer
+		# hull edges. Keep the bright origin on the carrier as they sweep.
+		var count:=6 if x>0.0 else 5
+		for i in count:
+			var origin:=Vector3(signf(x)*110.0,2.1,lerpf(-82.0,74.0,float(i)/float(count-1)))
+			var beam:=_thruster_ring(n,"PartySkyBeam",origin+Vector3.UP*PARTY_BEAM_HEIGHT*.5,75.0,.85,PARTY_BEAM_HEIGHT,"thruster_glow",false)
+			var material:=ShaderMaterial.new()
+			material.shader=PARTY_BEAM_SHADER
 			beam.material_override=material
 			beam.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			beam.hide()
+			_party_beam_origins.append(origin)
 			_party_beams.append(beam)
 
 func _party_tint(hue:float,saturation:float=1.0) -> Color:
-	# Six clearly separated colors, changing on a slow cadence, never
-	# rapid flashes or brightness pulses.
-	return Color.from_hsv(floorf(fposmod(hue,1.0)*6.0)/6.0,saturation,1.0)
+	# Move between six distinct hues, one step per beat. Keep the
+	# transitions continuous and avoid modulating brightness or alpha.
+	var step:=fposmod(hue,1.0)*6.0
+	var first:=floorf(step)
+	var blend:=smoothstep(0.0,1.0,step-first)
+	return Color.from_hsv(first/6.0,saturation,1.0).lerp(Color.from_hsv(fposmod(first+1.0,6.0)/6.0,saturation,1.0),blend)
+
+func _update_party_beam_pose(index:int) -> void:
+	var beam:=_party_beams[index]
+	var origin:=_party_beam_origins[index]
+	var angle:=_party_sweep*.31+float(index)*1.1
+	var direction:=Vector3(signf(origin.x)*(.20+.055*sin(angle)),1.0,.075*cos(angle)).normalized()
+	beam.basis=Basis(Quaternion(Vector3.UP,direction))
+	beam.position=origin+direction*PARTY_BEAM_HEIGHT*.5
 
 func _thruster_ring(parent: Node3D,label: String,at: Vector3,top: float,bottom: float,height: float,finish: String,capped: bool) -> MeshInstance3D:
 	var shape:=CylinderMesh.new()
@@ -1231,7 +1250,8 @@ func set_underside_rainbow(enabled: bool,delta: float) -> void:
 					_rainbow_lenses.append(mesh)
 					_rainbow_lens_materials.append(lens)
 					mesh.material_override=lens
-		_rainbow_phase=fposmod(_rainbow_phase+clampf(delta,0.0,.1)*.085,1.0)
+		_rainbow_phase=fposmod(_rainbow_phase+clampf(delta,0.0,.1)*PARTY_PHASE_RATE,1.0)
+		_party_sweep=fposmod(_party_sweep+clampf(delta,0.0,.1),TAU/.31)
 		for i in _rainbow_exhausts.size():
 			var tint:=_party_tint(_rainbow_phase+float(i)/8.0,.87)
 			_paint_exhaust(i,tint,2.35)
@@ -1252,14 +1272,14 @@ func set_underside_rainbow(enabled: bool,delta: float) -> void:
 		for i in _party_spots.size():
 			_party_spots[i].light_color=_party_tint(_rainbow_phase+float(i)/8.0,.88)
 		for i in _party_beams.size():
-			var tint:=_party_tint(_rainbow_phase+float(i)/4.0,.86)
-			var material:=_party_beams[i].material_override as StandardMaterial3D
-			material.albedo_color=Color(tint.r,tint.g,tint.b,.13)
-			material.emission=tint
-			material.emission_energy_multiplier=.8
+			var tint:=_party_tint(_rainbow_phase+float(i%6)/6.0,.86)
+			var material:=_party_beams[i].material_override as ShaderMaterial
+			material.set_shader_parameter(&"beam_tint",tint)
+			_update_party_beam_pose(i)
 	elif _rainbow_active:
 		_rainbow_active=false
 		_rainbow_phase=0.0
+		_party_sweep=0.0
 		for i in _rainbow_lenses.size():
 			if is_instance_valid(_rainbow_lenses[i]):
 				_rainbow_lenses[i].material_override=_colors["light"]

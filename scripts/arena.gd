@@ -1,4 +1,5 @@
 extends Node3D
+const PartyPalette := preload("res://scripts/party_palette.gd")
 ## The Pressure Hall: collision is kept simple; repeated non-interactive dressing is batched.
 const Chamfer := preload("res://scripts/field_chamfer.gd")
 const SignFit := preload("res://scripts/physical_sign_fit.gd")
@@ -525,14 +526,14 @@ func set_radio_environment(party: bool,storm: bool,delta: float) -> void:
 	_radio_party=party
 	_radio_storm=storm and not party
 	if party:
-		_radio_party_phase=fposmod(_radio_party_phase+clampf(delta,0.0,.1)*.085,1.0)
+		_radio_party_phase=fposmod(_radio_party_phase+clampf(delta,0.0,.1)*PartyPalette.PHASE_RATE,1.0)
 		for i in _interior_lights.size():
-			_interior_lights[i].light_color=Color.from_hsv(floorf(fposmod(_radio_party_phase+float(i)*.17,1.0)*6.0)/6.0,.74,1.0)
+			_interior_lights[i].light_color=PartyPalette.tint(_radio_party_phase+float(i%6)/6.0,.74)
 		for i in 3:
 			var key: String=["mint","window","lum"][i]
 			var mat: StandardMaterial3D=mats.get(key)
 			if mat!=null:
-				var tint:=Color.from_hsv(floorf(fposmod(_radio_party_phase+float(i)*.27,1.0)*6.0)/6.0,.85,1.0)
+				var tint:=PartyPalette.tint(_radio_party_phase+float(i%6)/6.0,.85)
 				mat.albedo_color=tint
 				mat.emission=tint
 		if is_instance_valid(open_world) and is_instance_valid(open_world.base):
