@@ -79,8 +79,8 @@ func _check_pistol_framing() -> void:
 		"hip pistol and attached hands occupy less of the frame than the old hold")
 	check(slim.get_center().distance_to(prior.get_center())<prior.size.y*.10,
 		"smaller hip view retains its vertical position at the new centered placement")
-	check(rig.firing.visible and rig.offhand.visible and rig.chassis.has_node("PivotSuppressor"),
-		"smaller framing preserves both hands and the suppressor")
+	check(rig.firing.visible and rig.offhand.visible and rig.chassis.has_node("ColtNavyExterior"),
+		"smaller framing preserves both hands and the Colt Navy")
 	var baseline := Models.new().build(2,"Full-size display sidearm",Color.CORAL)
 	view.add_child(baseline.model)
 	var artist: RefCounted = armory._model_artist
@@ -99,23 +99,21 @@ func _check_pistol_framing() -> void:
 			and rig.offhand.global_basis.get_scale().is_equal_approx(Vector3.ONE),
 			"both gloves retain their full world scale")
 		var muzzle: Vector3 = artist.apply_form(rig,amount,0.0)
-		var suppressor := rig.chassis.get_node("PivotSuppressor") as Node3D
-		check(view.to_global(muzzle).is_equal_approx(suppressor.to_global(Vector3(0,0,-.193))),
-			"primary tracer starts on the compact suppressor bore")
+		check(view.to_global(muzzle).distance_to(_barrel_tip(rig.chassis))<.0001,
+			"primary tracer starts on the compact Colt Navy bore")
 		if amount>0.0:
 			var off_ratio := _frame(rig.secondary,camera).size / _frame(baseline.secondary,camera).size
 			print("Offhand screen-size ratio: ",off_ratio)
 			check(off_ratio.x<.93 and off_ratio.y<.93 and off_ratio.x>.78 and off_ratio.y>.77,
 				"second pistol has a compact outline without narrowing the natural dual stance")
-			var off_suppressor := rig.secondary.get_node("PivotSuppressor") as Node3D
-			check(view.to_global(artist.secondary_muzzle(rig)).is_equal_approx(off_suppressor.to_global(Vector3(0,0,-.193))),
-				"offhand tracer starts on its own compact suppressor bore")
+			check(view.to_global(artist.secondary_muzzle(rig)).distance_to(_barrel_tip(rig.secondary))<.0001,
+				"offhand tracer starts on its own compact Colt Navy bore")
 			check(rig.offhand.position.is_equal_approx(rig.secondary.transform*Vector3(rig.second_grip)),
 				"offhand glove follows the deployed pistol")
 	baseline.model.queue_free()
 	artist.apply_pose(rig,.31,true,0.0)
-	check(rig.offhand.position.is_equal_approx(rig.feed.transform*Vector3(-.055,-.024,.048)),
-		"reload glove stays attached to the compact magazine")
+	check(rig.offhand.position.is_equal_approx(rig.feed.transform*Vector3(-.042,-.012,.012)),
+		"reload glove stays attached to the compact cylinder")
 	artist.apply_pose(rig,0.0,false,0.0)
 	artist.apply_form(rig,0.0,0.0)
 	var source := camera.global_transform
@@ -126,6 +124,24 @@ func _check_pistol_framing() -> void:
 		"the role-specific hip adjustment does not move the real aim or aligned view")
 	armory.queue_free()
 	actor.queue_free()
+
+
+# Measure the opening from the imported barrel vertices, independently of rig markers.
+func _barrel_tip(assembly: Node3D) -> Vector3:
+	var barrel := assembly.find_child("OctagonalBarrel",true,false) as MeshInstance3D
+	if barrel==null:
+		check(false,"imported Colt Navy barrel exists")
+		return Vector3.INF
+	var front := barrel.mesh.get_aabb().position.z
+	var lo := Vector3.INF
+	var hi := -Vector3.INF
+	for surface in barrel.mesh.get_surface_count():
+		var vertices: PackedVector3Array = barrel.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]
+		for vertex in vertices:
+			if absf(vertex.z-front)<.00001:
+				lo = lo.min(vertex)
+				hi = hi.max(vertex)
+	return barrel.to_global((lo+hi)*.5)
 
 
 func _run() -> void:

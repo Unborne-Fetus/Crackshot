@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 317 (v0.317.0)
+
+- Correct the remaining Windows and Web handgun fixtures to check the fitted Colt Navy, both imported barrel openings and the reload cylinder. Preserve all stealth, framing and error checks.
+- Run stealth combat and hand silhouette in the earlier Windows source gate and verify hand silhouette against the native packaged game.
+
 ## Field Test 316 (v0.316.0)
 
 - Correct a reserved-keyword variable in the carrier material builder that prevented the game scripts from compiling.

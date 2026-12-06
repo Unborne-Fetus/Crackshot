@@ -149,7 +149,9 @@ func _run() -> void:
 	guns.select_weapon(2)
 	await ticks(40)
 	expect(guns.fire_weapon() and not hearing.has_combat_reaction(),"suppressed pistol misses silently")
-	expect(view.find_child("PivotSuppressor",true,false)!=null,"pistol viewmodel visibly has a suppressor")
+	var barrel := view.find_child("OctagonalBarrel",true,false) as MeshInstance3D
+	expect(view.find_child("ColtNavyExterior",true,false)!=null and barrel!=null
+		and barrel.is_visible_in_tree(),"quiet handgun role displays the fitted Colt Navy barrel")
 	await _near_firearm_cases(actor,guns,view)
 	var wall := block(Vector3(4,1.55,0),Vector3(0.32,3.1,3.0))
 	var target := guard(Vector3(0,0.04,0))
