@@ -126,6 +126,14 @@ func _quad(surface: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3)
 	for point: Vector3 in [a,b,c,a,c,d]:
 		surface.add_vertex(point)
 
+func _rail_quad(surface: SurfaceTool,a: Vector3,b: Vector3,c: Vector3,d: Vector3,side: float) -> void:
+	# The inner edge reverses the radial cross-section; preserve outward
+	# clockwise winding on both sides instead of culling its visible faces.
+	if side<0.0:
+		_quad(surface,a,d,c,b)
+	else:
+		_quad(surface,a,b,c,d)
+
 func _ribbon(surface: SurfaceTool, i: int, left: float, right: float, raise: float) -> void:
 	var h := Vector3.UP * raise
 	_quad(surface, _point(i,right)+h, _point(i,left)+h, _point(i+1,left)+h, _point(i+1,right)+h)
@@ -168,11 +176,18 @@ func _build_lane() -> void:
 				# One double-sided barrier surface, joined at shared track samples.
 				var outer := edge+sign*0.47
 				var top := Vector3.UP*1.38
-				_quad(rail, a, a+top, b+top, b)
+				_rail_quad(rail, a, a+top, b+top, b,sign)
 				var outer_a := _point(i,outer)
 				var outer_b := _point(i+1,outer)
-				_quad(rail, outer_b, outer_b+top, outer_a+top, outer_a)
-				_quad(rail, a+top, outer_a+top, outer_b+top, b+top)
+				_rail_quad(rail, outer_b, outer_b+top, outer_a+top, outer_a,sign)
+				_rail_quad(rail, a+top, outer_a+top, outer_b+top, b+top,sign)
+				# Close the underside and the two exposed pit-inlet ends.
+				# All use the exact existing endpoints, never span the opening.
+				_rail_quad(rail,a,b,outer_b,outer_a,sign)
+				if sign<0.0 and i==PIT_INLET_FIRST-1:
+					_rail_quad(rail,b,b+top,outer_b+top,outer_b,sign)
+				if sign<0.0 and i==PIT_INLET_LAST:
+					_rail_quad(rail,a,outer_a,outer_a+top,a+top,sign)
 				var inner_a := a.lerp(_point(i,0.0),0.003)
 				var inner_b := b.lerp(_point(i+1,0.0),0.003)
 				_quad(stripes, inner_a+Vector3.UP*1.19, inner_a+Vector3.UP*1.24, inner_b+Vector3.UP*1.24, inner_b+Vector3.UP*1.19)

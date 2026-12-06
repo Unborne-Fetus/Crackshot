@@ -660,3 +660,7 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 ### Field Test 307 — museum entrance architectural trim
 
 - General hub furnishings follow-up to `05c8fe7dd972432d6dd919ca14d6a594`. Archived screenshot points mainly at the floor, so it does not identify a precise furnishing footprint. Add five fitted decorative details at each existing museum entrance (ten total), preserving all collision, corridor dimensions and existing shared material batches. Verify the actual baked geometry and clear approach rays. Visual/runtime review pending; original report not closed.
+
+### Field Test 308 — Skyway rail shell closure
+
+- Revisited archived `08c78163a09ea4ef702af296dd24414c`: screenshot shows dark guardrail region; the earlier pit corner return already has regression coverage. Found remaining open underside on 247 rail spans and two open end faces. Close these with shared existing endpoints and matching rail collision triangles, without spanning the pit inlet or changing the drive surface. Add actual mesh face-count, normal, cap and existing clear-entry tests. Exact screenshot reproduction and visual/runtime verification pending.

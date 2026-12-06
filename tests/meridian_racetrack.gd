@@ -57,6 +57,24 @@ func _run() -> void:
 	var mesh_normals: PackedVector3Array = visible_mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_NORMAL]
 	check(mesh_normals[0].y>.96,"road front-face and lighting point upward")
 	check(length>552.0 and absf(hi-lo)<.001 and is_equal_approx(lo,upper.y),"the entire loop is flat at the pit/apron level")
+	# Count and inspect the actual generated underside and end faces.
+	var rail_mesh := track.get_node("ContinuousGuardRails") as MeshInstance3D
+	var rail_vertices: PackedVector3Array = rail_mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var rail_normals: PackedVector3Array = rail_mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_NORMAL]
+	var spans := Skyway.COUNT*2-(Skyway.PIT_INLET_LAST-Skyway.PIT_INLET_FIRST)
+	check(rail_vertices.size()==(spans*4+2)*6,"each rail span has four closed sides and two end caps")
+	var bottom_vertices := 0
+	for i in rail_vertices.size():
+		if is_equal_approx(rail_vertices[i].y,upper.y) and rail_normals[i].y<-.99:
+			bottom_vertices+=1
+	check(bottom_vertices==spans*6,"all guardrail underside faces point down")
+	for cut: int in [Skyway.PIT_INLET_FIRST,Skyway.PIT_INLET_LAST]:
+		var end_at: Vector3 = track._point(cut,-Skyway.HALF_LANE)
+		var cap_vertices := 0
+		for i in rail_vertices.size():
+			if absf(rail_vertices[i].x-end_at.x)<.001 and absf(rail_normals[i].x)>.99:
+				cap_vertices+=1
+		check(cap_vertices==6,"exposed pit rail end has a complete cap at %d"%cut)
 	var outside := Skyway.TURN+Skyway.HALF_LANE
 	var pit_edge := -(Skyway.TURN-Skyway.HALF_LANE)
 	check(Skyway.HALF_LANE*2.0>=29.5 and not ray(base,Vector3(4,upper.y+.4,-outside+1),Vector3(4,upper.y+.4,-outside-2)).is_empty(),
