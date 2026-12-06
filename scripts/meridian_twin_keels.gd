@@ -601,15 +601,12 @@ func _museum() -> void:
 			if face_x==72.0 and z==0:
 				continue
 			_box(n,"MuseumGlazingMullion",Vector3(face_x,16.75,z),Vector3(.37,10.9,.35),"frame")
-	for side: float in [-1,1]:
-		var wing_x := 91.0+side*11.48
-		_box(n,"EntranceSideGlass",Vector3(wing_x,16.62,36.0),Vector3(14.8,10.73,.22),"glass",true)
-		# Return the dark sill around the entrance wings without crossing the door.
-		_box(n,"MuseumEndSill",Vector3(wing_x,11.52,36.0),Vector3(14.8,1.04,.44),"rim")
+	# Both museum wings open into the covered atrium, rather than
+	# leaving an internal glass wall and a single narrow doorway.
+	# The boundary glazing below now follows the exterior shoulders.
 	_box(n,"MuseumEndGlass",Vector3(91,16.62,-82.0),Vector3(38,10.73,.24),"glass",true)
 	# The glass already supplies the collision at both ends.
 	_box(n,"MuseumEndSill",Vector3(91,11.52,-82.0),Vector3(38.44,1.04,.44),"rim")
-	_box(n,"DoorHead",Vector3(91,19.91,36.0),Vector3(8.2,4.31,.42),"panel",true)
 	# The museum roof steps down to the lower atrium canopy through
 	# one pitched, physically covered link. Both ends overlap by a
 	# small amount so there's no daylight crack or invisible ledge.
@@ -619,30 +616,43 @@ func _museum() -> void:
 	var pitch:=roof_low-roof_high
 	_box(link,"GalleryWalkCanopy",(roof_high+roof_low)*.5,Vector3(38.4,.46,pitch.length()),"panel",true,
 		Basis(Vector3.RIGHT,atan2(-pitch.y,pitch.z)))
-	# Open the former narrow glass corridor into the covered side decks.
-	# The outer diagonal joins the outboard gallery glazing to the bow wing.
-	var wall_a:=Vector3(110.0,DECK_Y,36.0)
-	var shoulder:=_bow_shoulder_profile(1.0)
-	# Allow 6 cm overlap into the pane's actual centerline. Stopping at
-	# the shoulder datum left an exposed 75 cm slit before the glass.
-	var join:=shoulder[0].lerp(shoulder[1],BOW_GLAZING_NEAR_T+.06/37.0)
-	var wall_b:=Vector3(join.x,DECK_Y,join.z)
-	var wall_c:=Vector3(join.x,17.85,join.z)
-	var wall_d:=Vector3(110.0,22.20,36.0)
-	var return_wall:=_surface()
-	_quad(return_wall,wall_a,wall_b,wall_c,wall_d)
-	_finish(link,"OutboardDiagonalReturn",return_wall,"glass",true)
-	# Extend the sloping roof over the widening diagonal shoulder.
-	var canopy_a:=Vector3(110.10,22.20,35.80)
-	var canopy_b:=Vector3(110.30,22.20,35.80)
-	var canopy_c:=Vector3(join.x+.18,17.85,join.z)
-	var canopy_d:=Vector3(110.10,17.85,join.z)
-	var canopy_return:=_surface()
-	_quad(canopy_return,canopy_a,canopy_b,canopy_c,canopy_d)
-	_finish(link,"GalleryWalkCanopyReturn",canopy_return,"panel",true)
-	var underside:=_surface()
-	_quad(underside,canopy_a,canopy_d,canopy_c,canopy_b)
-	_finish(link,"GalleryWalkCanopyReturnSoffit",underside,"panel")
+	# Both exterior walls meet the existing bow glazing at its actual
+	# near edge. The port-side charging pod clearance at the entry is
+	# unchanged; this closes only the museum-to-bow joint.
+	for side:float in [-1.0,1.0]:
+		var shoulder:=_bow_shoulder_profile(side)
+		var join:=shoulder[0].lerp(shoulder[1],BOW_GLAZING_NEAR_T+.06/37.0)
+		var museum_x:=91.0+side*19.0
+		var wall_a:=Vector3(museum_x,DECK_Y,35.90)
+		var wall_b:=Vector3(join.x,DECK_Y,join.z)
+		var wall_c:=Vector3(join.x,17.85,join.z)
+		var wall_d:=Vector3(museum_x,22.20,35.90)
+		var return_wall:=_surface()
+		if side>0.0:
+			_quad(return_wall,wall_a,wall_b,wall_c,wall_d)
+		else:
+			_quad(return_wall,wall_d,wall_c,wall_b,wall_a)
+		var suffix:="Outboard" if side>0.0 else "Inboard"
+		_finish(link,suffix+"DiagonalReturn",return_wall,"glass",true)
+		_beam(link,suffix+"ReturnSill",wall_a+Vector3.UP*.28,wall_b+Vector3.UP*.28,.56,"rim",true)
+		_beam(link,suffix+"ReturnCrown",wall_d,wall_c,.30,"panel")
+		# Fill the widening side of the link, overlapping the central
+		# canopy and the existing bow roof at both ends.
+		var canopy_a:=Vector3(91.0+side*19.10,22.20,35.80)
+		var canopy_b:=Vector3(museum_x+side*.30,22.20,35.80)
+		var canopy_c:=Vector3(join.x+side*.18,17.85,join.z)
+		var canopy_d:=Vector3(91.0+side*19.10,17.85,join.z)
+		var canopy_return:=_surface()
+		var underside:=_surface()
+		if side>0.0:
+			_quad(canopy_return,canopy_a,canopy_b,canopy_c,canopy_d)
+			_quad(underside,canopy_a,canopy_d,canopy_c,canopy_b)
+		else:
+			_quad(canopy_return,canopy_d,canopy_c,canopy_b,canopy_a)
+			_quad(underside,canopy_a,canopy_b,canopy_c,canopy_d)
+		var canopy_label:="GalleryWalkCanopyReturn" if side>0.0 else "GalleryWalkInboardCanopyReturn"
+		_finish(link,canopy_label,canopy_return,"panel",true)
+		_finish(link,canopy_label+"Soffit",underside,"panel")
 	for i in 7:
 		var z:=-70.0+i*15.0
 		# Compact fitted shelving keeps the specimens but frees the central aisle.
