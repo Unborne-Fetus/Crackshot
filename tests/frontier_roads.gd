@@ -4,6 +4,8 @@ const World = preload("res://scripts/open_world.gd")
 const Player = preload("res://scripts/player.gd")
 const Road = preload("res://scripts/frontier_road.gd")
 const Tunnel = preload("res://scripts/frontier_tunnels.gd")
+const Land := preload("res://scripts/frontier_landscape.gd")
+const Surfaces := preload("res://scripts/surface_catalog.gd")
 var failures := 0
 var world: Node3D
 
@@ -21,6 +23,31 @@ func _run() -> void:
 			InputMap.add_action(action)
 	world = World.new()
 	root.add_child(world)
+	# Exercise the actual promenade emission path without changing the live
+	# route fixtures below. Every original transform remains represented.
+	var land := Land.new()
+	land.build_hub(Vector3.ZERO)
+	var visual := Node3D.new()
+	root.add_child(visual)
+	world._flush_landscape(visual,land,"MeridianPromenade")
+	var expected := [7,12,2]
+	var names := ["0","Steel","Oxide"]
+	var materials := [&"road_aggregate",&"meridian_steel",&"meridian_oxide"]
+	for slot in 3:
+		var batch := visual.get_node_or_null("MeridianPromenade"+names[slot]) as MultiMeshInstance3D
+		check(batch!=null and batch.multimesh.instance_count==expected[slot],"promenade structural batch retains count")
+		if batch!=null:
+			var material := batch.multimesh.mesh.surface_get_material(0) as ShaderMaterial
+			check(material!=null and material.get_shader_parameter(&"surface_material_id")==Surfaces.id(materials[slot]),"promenade uses intended atlas finish")
+	var lights := visual.get_node_or_null("MeridianPromenade1") as MultiMeshInstance3D
+	check(lights!=null and lights.multimesh.mesh==world._land_meshes[1] and lights.multimesh.instance_count==land.groups[1].size(),"original markers unchanged")
+	var bodies := visual.get_node("MeridianPromenadeCollision")
+	check(bodies.get_child_count()==land.solids.size() and not visual.has_node("MeridianPromenadeOther"),"all original solids retained with no unmapped palette")
+	for i in bodies.get_child_count():
+		var shape := bodies.get_child(i) as CollisionShape3D
+		var data: Array = land.solids[i]
+		check(shape.transform.is_equal_approx(Transform3D(data[0],data[1])) and shape.shape.size.is_equal_approx(data[2]),"promenade collision unchanged")
+	visual.free()
 	var sections: Array = [[36,16,360.0],[36,12,360.0],[8,10,460.0],[36,34,260.0],[36,10,260.0]]
 	for row: Array in sections:
 		var points: PackedVector2Array = world._road_courseways[Vector2i(row[0],row[1])]

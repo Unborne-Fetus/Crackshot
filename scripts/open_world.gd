@@ -339,6 +339,7 @@ var _near_site: int = -1
 var _secured: Dictionary = {}
 var _land_meshes: Array[Mesh] = []
 var _liner_mesh: BoxMesh
+var _promenade_meshes: Array[Mesh] = []
 var base: Node3D
 var _water_mat: ShaderMaterial
 var _water_disturbance := preload("res://scripts/basin_disturbance.gd").new()
@@ -430,6 +431,19 @@ func initialize(yield_frames: bool=false) -> void:
 			material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		mesh.material = material
 		_land_meshes.append(mesh)
+	# Only the detailed Meridian promenade uses these three finishes.
+	# Keep the broad roadside/skyline batching and emissive markers unchanged.
+	for spec: Array in [[&"road_aggregate",4,.28,.68,.48],[&"meridian_steel",0,.14,.60,.67],[&"meridian_oxide",0,.20,.58,.72]]:
+		var finish := ShaderMaterial.new()
+		finish.shader = FIELD_FINISH
+		finish.set_shader_parameter(&"finish",int(spec[1]))
+		finish.set_shader_parameter(&"instanced_color",true)
+		finish.set_shader_parameter(&"architectural_scale",float(spec[2]))
+		SURFACES.finish(finish,spec[0],float(spec[3]),float(spec[4]))
+		var slab := BoxMesh.new()
+		slab.size = Vector3.ONE
+		slab.material = finish
+		_promenade_meshes.append(slab)
 	var liner := ShaderMaterial.new()
 	liner.shader = FIELD_FINISH
 	SURFACES.finish(liner,&"streaked_slabs",.38,.24)
@@ -4504,8 +4518,21 @@ func _sample_lattice(p: Vector2,coarse: bool,sample_cache: Variant) -> float:
 	return sample_cache[p]
 
 func _flush_landscape(holder: Node3D,land: RefCounted,label: String,bore: bool=false) -> void:
-	for i in _land_meshes.size():
-		_batch(holder,label+str(i),_liner_mesh if bore and i==0 else _land_meshes[i],land.groups[i],land.tints[i])
+	if label=="MeridianPromenade":
+		var forms: Array = [[],[],[],[]]
+		var colors: Array = [[],[],[],[]]
+		for i in land.groups[0].size():
+			var tint: Color = land.tints[0][i]
+			var slot := 0 if tint==FrontierLand.TARMAC else (1 if tint==FrontierLand.STEEL else (2 if tint==FrontierLand.OXIDE else 3))
+			forms[slot].append(land.groups[0][i])
+			colors[slot].append(tint)
+		for slot in 3:
+			_batch(holder,label+["0","Steel","Oxide"][slot],_promenade_meshes[slot],forms[slot],colors[slot])
+		_batch(holder,label+"Other",_land_meshes[0],forms[3],colors[3])
+		_batch(holder,label+"1",_land_meshes[1],land.groups[1],land.tints[1])
+	else:
+		for i in _land_meshes.size():
+			_batch(holder,label+str(i),_liner_mesh if bore and i==0 else _land_meshes[i],land.groups[i],land.tints[i])
 	if land.solids.is_empty():
 		return
 	var body := StaticBody3D.new()

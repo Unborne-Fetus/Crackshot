@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 303 (v0.303.0)
+
+- Give the Meridian arrival promenade separate aggregate paving, painted steel and oxide material finishes, retaining every original road, light and collision placement.
+
 ## Field Test 302 (v0.302.0)
 
 - Mount the motorcycle to hear three original Western riding songs. The riding playlist cycles on longer trips and continues with the next song when you remount. Active combat takes priority.

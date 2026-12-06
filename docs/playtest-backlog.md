@@ -644,3 +644,7 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 ### Field Test 301 — settlement architectural finishes
 
 - General outdoor art polish (related to `164d04b0b420608c4982d0bfb2cb388e`, which specifically depicts the Meridian promenade, not these settlements). Apply seven material profiles to sixteen structural pieces at each of seven independent settlements using the existing distance-filtered surface atlas. Preserve authored geometry, collisions, colors as base tint, emissive details and residents. Check actual mesh material bindings, profile counts and repeated material identity across every site. Runtime and visual quality pending.
+
+### Field Test 303 — Meridian promenade texture pass
+
+- Target `164d04b0b420608c4982d0bfb2cb388e` at the Meridian promenade: replace its flat solid batch with three shared atlas-backed finishes on 7 paving slabs, 12 steel supports and 2 oxide frame members. Retain the original emissive marker batch, transform order within each category and all collision transforms. Check material IDs, counts, original light batch and collision geometry in the existing road regression. Visual and runtime verification pending.
