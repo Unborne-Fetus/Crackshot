@@ -1,0 +1,73 @@
+extends SceneTree
+const Road := preload("res://scripts/frontier_road.gd")
+const World := preload("res://scripts/open_world.gd")
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+func _mesh(lip: bool,junction := false) -> Mesh:
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var line := [Vector2(0,-10),Vector2(0,10),Vector2.RIGHT,Vector2.RIGHT,0.0]
+	var strip := Road.footprint(line)
+	strip["junction"]=junction
+	Road.emit_triangle(surface,strip,PackedVector2Array([Vector2(-6,-10),Vector2(-6,10),Vector2(6,-10)]),Vector3(2,4,2),Vector2.ZERO,Road.DRAW_BIAS,true,lip)
+	Road.emit_triangle(surface,strip,PackedVector2Array([Vector2(-6,10),Vector2(6,10),Vector2(6,-10)]),Vector3(4,4,2),Vector2.ZERO,Road.DRAW_BIAS,true,lip)
+	surface.generate_normals()
+	return surface.commit()
+
+func _run() -> void:
+	var level := _mesh(false)
+	var relief := _mesh(true)
+	var protected := _mesh(true,true)
+	var original: PackedVector3Array = level.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var verts: PackedVector3Array = relief.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var upward := 0
+	var outside := 0
+	var left_side := 0
+	var right_side := 0
+	for i in range(0,verts.size(),3):
+		var p := verts[i]
+		var q := verts[i+1]
+		var r := verts[i+2]
+		var face := (r-p).cross(q-p).normalized()
+		var center := (p+q+r)/3.0
+		var asphalt_y := 3.0-center.z*.10+Road.DRAW_BIAS
+		# Inspect geometric face normals, not SurfaceTool's averaged shading
+		# normals along the shared crease. Check that the outside is front
+		# facing under ordinary Godot backface culling on BOTH sides.
+		if center.y>asphalt_y+.020 and face.y>.15 and absf(center.x)>4.9:
+			upward += 1
+		if absf(p.x)>5.13 and absf(q.x)>5.13 and absf(r.x)>5.13 \
+				and absf(p.x-q.x)<.002 and absf(p.x-r.x)<.002 and face.x*signf(center.x)>.97:
+			outside += 1
+			if center.x<0:
+				left_side += 1
+			else:
+				right_side += 1
+	# Share both sides of the actual terrain diagonal without a seam; no
+	# geometry can protrude into the shoulder at the original grade.
+	var clean := true
+	for v: Vector3 in verts:
+		clean = clean and absf(v.x)<=Road.HALF_WIDTH+.002 and absf(v.z)<=10.002
+	for v: Vector3 in original:
+		clean = clean and verts.has(v)
+	var linear := Road.footprint([Vector2(0,-10),Vector2(0,10),Vector2.RIGHT,Vector2.RIGHT,0.0])
+	var miter := Road.footprint([Vector2(0,10),Vector2(2,20),Vector2.RIGHT,Vector2.RIGHT,0.0])
+	var fork := Road.footprint([Vector2(-4,0),Vector2(8,4),Vector2.UP,Vector2.UP,0.0])
+	var fake := World.new()
+	var clear_set: Array[Dictionary] = [linear,miter]
+	var merge_set: Array[Dictionary] = [linear,fork]
+	var masks: bool = fake._road_edge_has_clear_shoulder(linear,clear_set) and not fake._road_edge_has_clear_shoulder(linear,merge_set)
+	fake.free()
+	var ok := clean and masks and relief.get_surface_count()==1 and verts.size()>original.size()
+	var no_ridge: PackedVector3Array = protected.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	ok = ok and no_ridge==original and upward==8 and outside==8 and left_side==4 and right_side==4
+	# Four clipped edge pieces at four triangles each: 48 more vertices
+	# in this representative split tile, with no per-road draw overhead.
+	ok = ok and verts.size()-original.size()==48
+	if ok:
+		print("CRACKSHOT FRONTIER ROAD EDGE PASS: one batched surface, actual 3D perimeter, original grade and protected merge")
+	else:
+		printerr("CRACKSHOT FRONTIER ROAD EDGE FAIL: verts=",verts.size()," top=",upward," outer=",outside," original=",original.size()," grade/bounds=",clean," junction mask=",masks)
+	quit(int(not ok))

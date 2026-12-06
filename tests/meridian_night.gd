@@ -96,6 +96,7 @@ func _run() -> void:
 		arena.set_outdoor_view(false,true,blend)
 		_expect(is_equal_approx(arena._applied_outdoor_mix,blend),"repeated state remains stable")
 	_check_lift_portal(arena,hub)
+	_check_exterior_glass(base,hub)
 	arena.free()
 	if fails == 0:
 		print("CRACKSHOT MERIDIAN NIGHT PASS: sunset blend, amber midnight, day restoration, unchanged Basin")
@@ -126,3 +127,18 @@ func _check_lift_portal(arena: Node3D,hub: Node3D) -> void:
 	_expect(is_equal_approx(prior,1.0),"ring road reaches the full Basin profile")
 	var outside: Vector3 = hub.to_global(Vector3(-88.0,17.0,9.0))
 	_expect(arena.surface_portal_light_mix(outside,arena.zone_at(outside))<0.0,"air alongside the lift does not inherit the portal")
+
+func _check_exterior_glass(base: Node3D,hub: Node3D) -> void:
+	var glass: StandardMaterial3D = hub._colors["glass"]
+	var tint := glass.albedo_color
+	# Replay the recorded path around the east end of the gallery. The
+	# first points are not indoor zones; the player's feet never leave the deck.
+	var open_walk := hub.to_global(Vector3(70.38,12.65,36.28))
+	_expect(hub.layout_zone(open_walk)==&"outside","open gallery side path keeps its outdoor zone")
+	for at: Vector3 in [Vector3(70.38,12.65,36.28),Vector3(70.64,12.65,37.03),
+			Vector3(71.02,12.65,37.95),Vector3(-65.64,18.12,1.65),Vector3(0,17.86,0)]:
+		base.update_exterior_glazing(hub.to_global(at))
+		_expect(glass.transparency==BaseMaterial3D.TRANSPARENCY_ALPHA
+			and glass.albedo_color==tint,"glazing stays transparent across the actual walkable station sites")
+	base.update_exterior_glazing(hub.to_global(Vector3(26,12.65,-52)))
+	_expect(glass.transparency==BaseMaterial3D.TRANSPARENCY_DISABLED,"Basin/exterior view retains reflective panes")

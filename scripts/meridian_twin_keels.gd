@@ -810,7 +810,17 @@ func update_exterior_glazing(where:Vector3) -> void:
 	# classified as a room. Retain transparent glazing throughout its ride.
 	var in_lift := local.x>=-92.0 and local.x<=-80.7 and absf(local.z)<5.25 \
 		and local.y>=DECK_Y-.3 and local.y<=32.1
-	var on_station := in_lift or layout_zone(where)!=&"outside"
+	# The side paths are open-air (and keep Basin lighting) but still on
+	# the physical keel. A room/portal boundary here must not switch every
+	# pane from transparent to opaque as someone walks past the gallery.
+	var along_gallery := local.x>=INNER_X and local.x<=OUTER_X \
+		and local.z>=-82.0 and local.z<=37.0 \
+		and local.y>=DECK_Y-.3 and local.y<=DECK_Y+5.25
+	# A rider can land on the bridge roof after jumping off the track.
+	# Treat this narrow, walkable surface as station for glazing only.
+	var on_bridge_roof := absf(local.x)<66.01 and absf(local.z)<4.45 \
+		and local.y>=DECK_Y+5.29 and local.y<=DECK_Y+8.0
+	var on_station := in_lift or along_gallery or on_bridge_roof or layout_zone(where)!=&"outside"
 	var glass: StandardMaterial3D = _colors["glass"]
 	var mode := BaseMaterial3D.TRANSPARENCY_ALPHA if on_station else BaseMaterial3D.TRANSPARENCY_DISABLED
 	# Keep the authored tint, wear, roughness and material identity. Only

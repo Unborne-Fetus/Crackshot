@@ -5,6 +5,9 @@ const SURFACES := preload("res://scripts/surface_catalog.gd")
 const HALF_WIDTH := 5.15
 const SHOULDER_START := 4.32
 const DRAW_BIAS := .075
+const EDGE_LIP_WIDTH := .22
+const EDGE_LIP_HEIGHT := .065
+const EDGE_LIP_INNER_LIFT := .008
 const PAINT_PERIOD := 10.0
 const NEUTRAL_BASE := Color("#424646")
 
@@ -162,7 +165,7 @@ static func overlaps(strip: Dictionary, lo: Vector2, hi: Vector2) -> bool:
 	return lower.x<=hi.x and upper.x>=lo.x and lower.y<=hi.y and upper.y>=lo.y
 
 static func emit_triangle(surface: SurfaceTool,strip: Dictionary,triangle: PackedVector2Array,
-		heights: Vector3,origin: Vector2,lift: float=DRAW_BIAS,markings: bool=true) -> int:
+		heights: Vector3,origin: Vector2,lift: float=DRAW_BIAS,markings: bool=true,lip: bool=false) -> int:
 	var points: PackedVector2Array = strip.outline
 	var junction: bool = strip.get("junction",false)
 	var center_only: bool = strip.get("junction_center",false)
@@ -203,7 +206,50 @@ static func emit_triangle(surface: SurfaceTool,strip: Dictionary,triangle: Packe
 			var h := heights.x+(heights.y-heights.x)*u+(heights.z-heights.x)*v
 			_vertex(surface,p,h+lift,origin,uv_at(strip.line,p),markings and (not junction or center_only),junction)
 			count += 1
+	if lip and not junction and count>0:
+		# Only vertices on the authored longitudinal boundaries qualify.
+		# Terrain diagonals, tile boundaries, and segment caps are not rims.
+		var outline: PackedVector2Array = strip.outline
+		var line: Array = strip.line
+		for side: int in [-1,1]:
+			var start := outline[0 if side<0 else 3]
+			var edge := outline[1 if side<0 else 2]-start
+			var length := edge.length()
+			if length<.05:
+				continue
+			for i in points.size():
+				var p := points[i]
+				var q := points[(i+1)%points.size()]
+				if p.distance_squared_to(q)<.001 or absf(edge.cross(p-start))>.012*length or absf(edge.cross(q-start))>.012*length:
+					continue
+				var tp := clampf((p-start).dot(edge)/(length*length),0.0,1.0)
+				var tq := clampf((q-start).dot(edge)/(length*length),0.0,1.0)
+				var start_cross: Vector2 = line[2]
+				var end_cross: Vector2 = line[3]
+				var pin := p-start_cross.lerp(end_cross,tp)*(side*EDGE_LIP_WIDTH)
+				var qin := q-start_cross.lerp(end_cross,tq)*(side*EDGE_LIP_WIDTH)
+				var hp := _road_plane_y(p-head,ba,ca,cross,heights)+lift
+				var hq := _road_plane_y(q-head,ba,ca,cross,heights)+lift
+				count += _edge_lip(surface,line,p,q,pin,qin,hp,hq,origin)
 	return count
+
+static func _road_plane_y(at: Vector2,ba: Vector2,ca: Vector2,cross: float,heights: Vector3) -> float:
+	return heights.x+(heights.y-heights.x)*at.cross(ca)/cross+(heights.z-heights.x)*ba.cross(at)/cross
+
+static func _edge_lip(surface: SurfaceTool,line: Array,p: Vector2,q: Vector2,pin: Vector2,qin: Vector2,
+		hp: float,hq: float,origin: Vector2) -> int:
+	# The cap stays inside the original road footprint. Keeping the inset
+	# at its edge station's elevation joins cleanly across terrain tiles:
+	# both sides compute the same endpoint, even on a different triangle.
+	var join := PackedVector2Array([p,q,pin,qin])
+	var height := PackedFloat32Array([hp+EDGE_LIP_HEIGHT,hq+EDGE_LIP_HEIGHT,
+		hp+EDGE_LIP_INNER_LIFT,hq+EDGE_LIP_INNER_LIFT,hp-.012,hq-.012])
+	var inward_is_right := (q-p).cross(pin-p)<0.0
+	var winding := [0,1,2,2,1,3,4,5,0,0,5,1] if inward_is_right else [0,2,1,2,3,1,4,0,5,0,1,5]
+	for i: int in winding:
+		var point := join[i if i<4 else i-4]
+		_vertex(surface,point,height[i],origin,uv_at(line,point),false)
+	return winding.size()
 
 static func flat_segment(surface: SurfaceTool,line: Array,origin: Vector2,ha: float,hb: float) -> void:
 	var ground := footprint(line)

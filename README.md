@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 376 (v0.376.0)
+
+- Meridian glass stays transparent when walking around the open gallery side or landing on the bridge roof, without changing the exterior glass finish viewed from the Basin.
+- Ordinary nearby roads get shallow, modeled edges rather than painted lines alone. This first pass keeps the original pavement, grade, collision and draw count; it leaves protected merges, tunnels, distant roads and special roads unchanged.
+- Run Meridian finish and lighting render checks in separate required Windows jobs. Divide source regressions into two groups, keeping every check and adding a geometric road-edge test.
+
 ## Field Test 375 (v0.375.0)
 
 - Meridian training: connect Tutorial and the old Pressure Hall as a Combat Sim with a protected tutorial side and a gated live drill. Move all 15 plates, including three moving targets, into the former Sentry Foundry as Target Practice.

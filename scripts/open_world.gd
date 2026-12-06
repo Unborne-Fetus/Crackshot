@@ -4444,11 +4444,15 @@ func _road_on_regular_cell(surface: SurfaceTool,key: Vector2i,origin: Vector2,me
 	var step := extent/resolution
 	if step.x<.001 or step.y<.001:
 		return 0
+	# Use only ordinary live pavement for the first shoulder pass. Coarse
+	# terrain, protected merge cells, and tunnel approaches stay unchanged.
+	var shoulders := not coarse and _paint_junction_for_cell(key)<0 and not _tunnel_bins.has(key)
 	var count := 0
 	var cached: Dictionary = {}
 	var rows: PackedFloat32Array = _terrain_samples.get(key,PackedFloat32Array()) if not coarse else PackedFloat32Array()
 	var stride := resolution+1
 	for strip: Dictionary in strips:
+		var lip := shoulders and _road_edge_has_clear_shoulder(strip,strips)
 		var first := Vector2i(((Vector2(strip.lower)-origin)/step).floor()).clamp(Vector2i.ZERO,Vector2i.ONE*(resolution-1))
 		var last := Vector2i(((Vector2(strip.upper)-origin)/step).floor()).clamp(Vector2i.ZERO,Vector2i.ONE*(resolution-1))
 		for y in range(first.y,last.y+1):
@@ -4467,9 +4471,22 @@ func _road_on_regular_cell(surface: SurfaceTool,key: Vector2i,origin: Vector2,me
 							cached[point] = _baked_height(point,bake_cache) if coarse else height_at(point)
 					levels = Vector4(cached[from],cached[right],cached[rear],cached[far])
 				var marking: bool = strip.get("markings",true)
-				count += Road.emit_triangle(surface,strip,PackedVector2Array([from,rear,right]),Vector3(levels.x,levels.z,levels.y),mesh_origin,Road.DRAW_BIAS,marking)
-				count += Road.emit_triangle(surface,strip,PackedVector2Array([rear,far,right]),Vector3(levels.z,levels.w,levels.y),mesh_origin,Road.DRAW_BIAS,marking)
+				count += Road.emit_triangle(surface,strip,PackedVector2Array([from,rear,right]),Vector3(levels.x,levels.z,levels.y),mesh_origin,Road.DRAW_BIAS,marking,lip)
+				count += Road.emit_triangle(surface,strip,PackedVector2Array([rear,far,right]),Vector3(levels.z,levels.w,levels.y),mesh_origin,Road.DRAW_BIAS,marking,lip)
 	return count
+
+func _road_edge_has_clear_shoulder(strip: Dictionary,strips: Array[Dictionary]) -> bool:
+	var line: Array = strip.line
+	for other: Dictionary in strips:
+		var neighbor: Array = other.line
+		# The same strip or its directly mitered continuation shares its
+		# cross-section. Any other overlapping footprint stands down.
+		if line==neighbor or (line[0]==neighbor[1] and line[2]==neighbor[3]) \
+				or (line[1]==neighbor[0] and line[3]==neighbor[2]):
+			continue
+		if Road.overlaps(strip,other.lower,other.upper):
+			return false
+	return true
 
 func _stitch_road_triangle(surface: SurfaceTool,strips: Array[Dictionary],points: PackedVector2Array,
 		levels: Vector3,origin: Vector2) -> int:

@@ -109,7 +109,11 @@ jobs:
           if-no-files-found: ignore
 
   source-check:
-    name: Verify Windows source regressions
+    name: Windows source / ${{ matrix.lane }}
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [core, meridian]
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
@@ -146,19 +150,53 @@ jobs:
           python3 tools/stage_vector_radio.py
       - name: Verify source update, mirror, and focused regressions
         shell: bash
+        env:
+          SOURCE_LANE: ${{ matrix.lane }}
         run: |
           set -euo pipefail
           mkdir -p build/windows
           touch build/.gdignore
           godot --headless --path . --editor --import --quit 2>&1 | tee build/windows/import.log
-          godot --headless --path . --script res://tests/windows_updates.gd 2>&1 | tee build/windows/updater.log
-          if grep -E 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' build/windows/*.log; then exit 1; fi
-          grep -F 'CRACKSHOT WINDOWS UPDATES PASS' build/windows/updater.log
-          godot --headless --path . --script res://tests/atrium_mirror_policy.gd 2>&1 | tee build/windows/mirror-policy.log
-          grep -F 'CRACKSHOT WALL MIRROR POLICY PASS' build/windows/mirror-policy.log
+          bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' build/windows/import.log
+          if [[ "$SOURCE_LANE" == core ]]; then
+            godot --headless --path . --script res://tests/windows_updates.gd 2>&1 | tee build/windows/updater.log
+            bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' build/windows/updater.log
+            grep -F 'CRACKSHOT WINDOWS UPDATES PASS' build/windows/updater.log
+            godot --headless --path . --script res://tests/atrium_mirror_policy.gd 2>&1 | tee build/windows/mirror-policy.log
+            bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' build/windows/mirror-policy.log
+            grep -F 'CRACKSHOT WALL MIRROR POLICY PASS' build/windows/mirror-policy.log
+          fi
           # Run focused source regressions before accepting the Windows package.
           # Each check has a bounded runtime, a specific success marker and log.
-          for entry in 'workshop_frontier_replica|CRACKSHOT WORKSHOP FRONTIER REPLICA PASS' 'stealth_combat|CRACKSHOT STEALTH COMBAT PASS' 'hand_silhouette|CRACKSHOT HAND SILHOUETTE PASS' 'colt_navy|CRACKSHOT COLT NAVY PASS' 'basin_flora|CRACKSHOT BASIN FLORA PASS' 'surface_workshop|CRACKSHOT SURFACE WORKSHOP PASS' 'training_horizon|CRACKSHOT TRAINING HORIZON PASS' 'meridian_pressure_link_identity|CRACKSHOT PRESSURE LINKS PASS' 'audio_volume_reset|CRACKSHOT AUDIO VOLUME RESET PASS' 'workshop_specimen_carry|CRACKSHOT WORKSHOP SPECIMEN CARRY PASS' 'workshop_cleaning_spray|CRACKSHOT WORKSHOP CLEANING SPRAY PASS' 'meridian_tutorial_garage|CRACKSHOT TUTORIAL GARAGE PASS' 'meridian_quarters|CRACKSHOT MERIDIAN QUARTERS PASS' 'meridian_training_floor_guides|CRACKSHOT TRAINING FLOOR GUIDES PASS' 'basin_boundary_climb|CRACKSHOT BASIN BOUNDARY PASS' 'western_shoreline|CRACKSHOT WESTERN SHORELINE PASS'; do
+          case "$SOURCE_LANE" in
+            core)
+              suites=(
+                'workshop_frontier_replica|CRACKSHOT WORKSHOP FRONTIER REPLICA PASS'
+                'stealth_combat|CRACKSHOT STEALTH COMBAT PASS'
+                'hand_silhouette|CRACKSHOT HAND SILHOUETTE PASS'
+                'colt_navy|CRACKSHOT COLT NAVY PASS'
+                'basin_flora|CRACKSHOT BASIN FLORA PASS'
+                'surface_workshop|CRACKSHOT SURFACE WORKSHOP PASS'
+                'audio_volume_reset|CRACKSHOT AUDIO VOLUME RESET PASS'
+                'workshop_cleaning_spray|CRACKSHOT WORKSHOP CLEANING SPRAY PASS'
+                'basin_boundary_climb|CRACKSHOT BASIN BOUNDARY PASS'
+                'western_shoreline|CRACKSHOT WESTERN SHORELINE PASS'
+                'frontier_road_edge_relief|CRACKSHOT FRONTIER ROAD EDGE PASS'
+              )
+              ;;
+            meridian)
+              suites=(
+                'training_horizon|CRACKSHOT TRAINING HORIZON PASS'
+                'meridian_pressure_link_identity|CRACKSHOT PRESSURE LINKS PASS'
+                'workshop_specimen_carry|CRACKSHOT WORKSHOP SPECIMEN CARRY PASS'
+                'meridian_tutorial_garage|CRACKSHOT TUTORIAL GARAGE PASS'
+                'meridian_quarters|CRACKSHOT MERIDIAN QUARTERS PASS'
+                'meridian_training_floor_guides|CRACKSHOT TRAINING FLOOR GUIDES PASS'
+              )
+              ;;
+            *) echo "Unexpected Windows source lane" >&2; exit 1 ;;
+          esac
+          for entry in "${suites[@]}"; do
             IFS='|' read -r suite marker <<< "$entry"
             log="build/windows/$suite.log"
             timeout 90s godot --headless --fixed-fps 60 --path . --script "res://tests/$suite.gd" 2>&1 | tee "$log"
@@ -168,7 +206,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: crackshot-windows-source-logs
+          name: crackshot-windows-source-${{ matrix.lane }}-logs
           path: build/windows/*.log
           if-no-files-found: ignore
 
@@ -614,7 +652,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [presentation, surface-water, world, meridian]
+        lane: [presentation, surface-water, world, meridian-finish, meridian-lighting]
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
@@ -732,7 +770,7 @@ jobs:
             build/basin-rain-render/*.png
           if-no-files-found: ignore
       - name: Verify brushed steel in the actual Meridian hub
-        if: matrix.lane == 'meridian'
+        if: matrix.lane == 'meridian-finish'
         shell: bash
         env:
           LIBGL_ALWAYS_SOFTWARE: 1
@@ -743,7 +781,7 @@ jobs:
           bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|Shader compilation failed|SHADER ERROR:|ERROR: Failed to load' "$log"
           grep -F 'CRACKSHOT MERIDIAN STEEL RENDER PASS' "$log"
       - name: Verify floor channels and the expanded Meridian finishes
-        if: matrix.lane == 'meridian'
+        if: matrix.lane == 'meridian-finish'
         shell: bash
         env:
           LIBGL_ALWAYS_SOFTWARE: 1
@@ -754,13 +792,13 @@ jobs:
           bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|Shader compilation failed|SHADER ERROR:|ERROR: Failed to load' "$log"
           grep -F 'CRACKSHOT MERIDIAN FLOOR LIGHTS PASS (Compatibility)' "$log"
       - uses: actions/upload-artifact@v4
-        if: always() && matrix.lane == 'meridian'
+        if: always() && matrix.lane == 'meridian-finish'
         with:
           name: crackshot-meridian-floor-lights
           path: build/meridian-floor-lights/*.png
           if-no-files-found: ignore
       - name: Verify Meridian steel finish variations
-        if: matrix.lane == 'meridian'
+        if: matrix.lane == 'meridian-finish'
         shell: bash
         env:
           LIBGL_ALWAYS_SOFTWARE: 1
@@ -771,13 +809,13 @@ jobs:
           bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|Shader compilation failed|SHADER ERROR:|ERROR: Failed to load' "$log"
           grep -F 'CRACKSHOT MERIDIAN FINISH VARIATIONS PASS (Compatibility)' "$log"
       - uses: actions/upload-artifact@v4
-        if: always() && matrix.lane == 'meridian'
+        if: always() && matrix.lane == 'meridian-finish'
         with:
           name: crackshot-meridian-steel-finishes
           path: build/meridian-steel-finishes/*.png
           if-no-files-found: ignore
       - name: Verify the single-steel atrium and recessed lights
-        if: matrix.lane == 'meridian'
+        if: matrix.lane == 'meridian-lighting'
         shell: bash
         env:
           LIBGL_ALWAYS_SOFTWARE: 1
@@ -788,13 +826,13 @@ jobs:
           bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|Shader compilation failed|SHADER ERROR:|ERROR: Failed to load' "$log"
           grep -F 'CRACKSHOT MERIDIAN UNIFIED STEEL PASS (Compatibility)' "$log"
       - uses: actions/upload-artifact@v4
-        if: always() && matrix.lane == 'meridian'
+        if: always() && matrix.lane == 'meridian-lighting'
         with:
           name: crackshot-meridian-unified-steel
           path: build/meridian-unified-steel/*.png
           if-no-files-found: ignore
       - name: Verify Meridian access ramp traction sheen
-        if: matrix.lane == 'meridian'
+        if: matrix.lane == 'meridian-lighting'
         shell: bash
         env:
           LIBGL_ALWAYS_SOFTWARE: 1
@@ -805,13 +843,13 @@ jobs:
           bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|Shader compilation failed|SHADER ERROR:|ERROR: Failed to load' "$log"
           grep -F 'CRACKSHOT MERIDIAN RAMP FINISH RENDER PASS' "$log"
       - uses: actions/upload-artifact@v4
-        if: always() && matrix.lane == 'meridian'
+        if: always() && matrix.lane == 'meridian-lighting'
         with:
           name: crackshot-meridian-ramp-render
           path: build/meridian-ramp-render/*.png
           if-no-files-found: ignore
       - name: Verify the Basin shoreline ice and Meridian night mode
-        if: matrix.lane == 'meridian'
+        if: matrix.lane == 'meridian-lighting'
         shell: bash
         env:
           LIBGL_ALWAYS_SOFTWARE: 1
@@ -825,13 +863,13 @@ jobs:
           grep -F 'CRACKSHOT MERIDIAN NIGHT PASS' "$night"
           grep -F 'CRACKSHOT BRINE ICE PASS (Compatibility pixels;' "$ice"
       - uses: actions/upload-artifact@v4
-        if: always() && matrix.lane == 'meridian'
+        if: always() && matrix.lane == 'meridian-lighting'
         with:
           name: crackshot-shore-brine-ice-render
           path: build/shore-brine-ice/*.png
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
-        if: always() && matrix.lane == 'meridian'
+        if: always() && matrix.lane == 'meridian-finish'
         with:
           name: crackshot-meridian-steel-render
           path: build/meridian-steel-render/*.png
