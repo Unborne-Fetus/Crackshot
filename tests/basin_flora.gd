@@ -152,6 +152,23 @@ func _run() -> void:
 	print("BASIN FOOTHILL COVER: ",baseline_count," original, ",boosted," dense placements")
 	world._forget_chunk(foothill_key)
 	await process_frame
+	# The earlier v145 density report records a different tile. Compare
+	# that exact tile independently without changing solid canopy.
+	var reference_key: Vector2i = world._cell(world.FIELD_COVER_REFERENCE)
+	world.watched=reference_key
+	world._ensure_chunk(reference_key)
+	var reference_tile: Node3D = world.chunks[reference_key]
+	var denser := int(reference_tile.get_meta(&"flora_supplement_count",0))
+	var reference_baseline := Node3D.new()
+	world.add_child(reference_baseline)
+	world._field_cover(reference_baseline,reference_key,world._origin(reference_key),world._cell_extent(reference_key),false)
+	var reference_count := int(reference_baseline.get_meta(&"flora_supplement_count",0))
+	reference_baseline.free()
+	if denser<=reference_count or denser>world.FOOTHILL_COVER_CAP or reference_count>world.FIELD_COVER_CAP:
+		art_failed=true
+	print("BASIN V145 COVER: ",reference_count," original, ",denser," dense placements")
+	world._forget_chunk(reference_key)
+	await process_frame
 	var cover_profiles := {}
 	var textured_cover := 0
 	var textured_understory := 0

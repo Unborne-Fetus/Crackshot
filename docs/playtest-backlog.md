@@ -672,3 +672,7 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 ### Field Test 311 — museum text decluttering
 
 - Target `2c34a69dec6ae49c89cc097afde6e92f`: archived screenshot shows the floating terrain model title obscuring exhibits. Replace it with a short fitted front plaque within the table footprint and reduce its range. Make both secondary scale captions at every specimen close-inspection only (3.8 m rather than 7 m). Preserve exhibit names, scale information, map legend and existing collision. Test plaque bounds and all secondary caption ranges; visual/runtime confirmation pending. Hub tutorial sign in `4b28cd693797bd6dcad6c0ce6108abb3` is already shortened in current source.
+
+### Field Test 312 — second surveyed dense cover tile
+
+- Follow-up `5135db219621aaccce501b1d6df18a00` (v145, recorded map reference 333.38,4994.35). Extend existing bounded dense ground-cover sampling (2.4 m grid, 840 ceiling) to the exact recorded tile in addition to the separate foothill site. Preserve existing exclusion and quality policies, solid canopy and other tiles. Test baseline vs boosted count on actual terrain and maintain limits. This is targeted density improvement, not global vegetation completion; runtime and visual performance pending.
