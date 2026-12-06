@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 371 (v0.371.0)
+
+- Follow up on the archived Meridian frame-stall report: avoid reassigning the same sky resource and unchanged discrete fog/reflection state as the portal mix changes. Synchronize the Basin sky without applying illumination twice on entry; preserve the clock, fixture updates, and continuous light and fog blending. Extend the existing Meridian night regression with nine forward/reverse blend samples and repeat-state checks. This is a bounded renderer-state optimization, not a verified resolution of the original frame stalls.
+
 ## Field Test 370 (v0.370.0)
 
 - Restore the Tutorial’s working garage door, with verified approach, clearance, closure and reset. No change to other training rooms.

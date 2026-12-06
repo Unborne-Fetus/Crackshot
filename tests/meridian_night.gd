@@ -80,6 +80,21 @@ func _run() -> void:
 		"atrium and Pressure Hall restore their daytime fixture channels exactly")
 	_expect(tutorial_guides.emission.is_equal_approx(guide_day_tint) and is_equal_approx(tutorial_guides.emission_energy_multiplier,.54),
 		"day resets the tutorial guide exactly after the night transition")
+	# The visual endpoints and intermediate portal blend must stay identical
+	# when sky synchronization and discrete renderer state changes are deduplicated.
+	arena.set_outdoor_view(false,false)
+	var indoor_energy: float = arena._atmosphere.ambient_light_energy
+	arena.set_outdoor_view(true)
+	var outdoor_energy: float = arena._atmosphere.ambient_light_energy
+	for blend: float in [0.0,.25,.5,.75,1.0,.75,.5,.25,0.0]:
+		arena.set_outdoor_view(false,true,blend)
+		_expect(arena._atmosphere.sky==arena._basin_sky,"portal keeps its selected sky")
+		_expect(is_equal_approx(arena._atmosphere.ambient_light_energy,lerpf(indoor_energy,outdoor_energy,blend)),"portal light retains its continuous blend")
+		_expect(arena._atmosphere.fog_enabled==(blend>0.0001) and is_equal_approx(arena._atmosphere.fog_density,arena._basin_fog_density*blend),"portal fog retains exact mix")
+		var expected := Environment.REFLECTION_SOURCE_SKY if blend>=1.0 else Environment.REFLECTION_SOURCE_DISABLED
+		_expect(arena._atmosphere.reflected_light_source==expected,"portal reflection changes only at outdoor endpoint")
+		arena.set_outdoor_view(false,true,blend)
+		_expect(is_equal_approx(arena._applied_outdoor_mix,blend),"repeated state remains stable")
 	arena.free()
 	if fails == 0:
 		print("CRACKSHOT MERIDIAN NIGHT PASS: sunset blend, amber midnight, day restoration, unchanged Basin")

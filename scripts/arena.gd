@@ -385,16 +385,21 @@ func set_outdoor_view(value: bool, atrium_windows := false, portal_mix: float = 
 		return
 	var entering_basin := _atmosphere.sky!=_basin_sky and sky==_basin_sky
 	_applied_outdoor_mix = mix
-	_atmosphere.sky = sky
+	# A varying portal blend does not require rebinding the same sky or
+	# toggling discrete fog/reflection modes on every rendered frame.
+	if _atmosphere.sky!=sky:
+		_atmosphere.sky = sky
 	if entering_basin and sky_cycle_enabled:
-		_sync_basin_sky()
-	_atmosphere.fog_enabled = mix>0.0001
+		_sync_basin_sky(false)
+	var fog_on := mix>0.0001
+	if _atmosphere.fog_enabled!=fog_on:
+		_atmosphere.fog_enabled = fog_on
 	_atmosphere.fog_density = _basin_fog_density*mix
 	_atmosphere.fog_height_density = BASIN_FOG_HEIGHT_DENSITY*mix
-	# Reflection source is discrete; keep it stable across the doorway and
-	# restore the outdoor source only once clear of the entire transition.
-	_atmosphere.reflected_light_source = (Environment.REFLECTION_SOURCE_SKY if mix>=1.0
-		else Environment.REFLECTION_SOURCE_DISABLED)
+	# Reflection source is discrete; restore it only once clear of the portal.
+	var reflection := Environment.REFLECTION_SOURCE_SKY if mix>=1.0 else Environment.REFLECTION_SOURCE_DISABLED
+	if _atmosphere.reflected_light_source!=reflection:
+		_atmosphere.reflected_light_source = reflection
 	_apply_basin_illumination(mix)
 
 func _apply_basin_illumination(mix: float) -> void:
@@ -474,7 +479,7 @@ func set_rain_overcast(intensity: float) -> void:
 	# Sample at the existing radiance cadence instead of every frame.
 	_basin_overcast_target = smoothstep(0.0,.65,clampf(intensity,0.0,1.0))
 
-func _sync_basin_sky() -> void:
+func _sync_basin_sky(apply_illumination: bool = true) -> void:
 	_basin_overcast = _basin_overcast_target
 	_basin_sky_anchor = _basin_clock
 	RenderingServer.global_shader_parameter_set(&"crackshot_basin_sky_substep",0.0)
@@ -491,7 +496,7 @@ func _sync_basin_sky() -> void:
 		_basin_sky_material.set_shader_parameter(&"cycle_phase",_basin_cycle_phase)
 		_basin_sky_material.set_shader_parameter(&"cloud_phase",_basin_clock/BASIN_DAY_SECONDS)
 		_basin_sky_material.set_shader_parameter(&"rain_overcast",_basin_overcast)
-	if changed or _applied_outdoor_mix>0.0001:
+	if apply_illumination and (changed or _applied_outdoor_mix>0.0001):
 		_apply_basin_illumination(clampf(_applied_outdoor_mix,0.0,1.0))
 
 func _build_surface_ramp_bounce() -> void:
