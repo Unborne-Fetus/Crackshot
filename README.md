@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 331 (v0.331.0)
+
+- Update the standalone motorcycle presentation regression for the full-width neckline introduced in v323. Explicitly check both hidden connectors and the reflection render layer without a player camera. The previous check still required the retired capsule mesh and blocked Web deployment.
+
 ## Field Test 330 (v0.330.0)
 
 - Use the same Meridian training-room geographic names in the pause screen, live HUD, diagnostic capture and Web boot logging. Preserve room-specific practice rules, progression and gear handling. Handle an uninitialized zone without indexing the last array element.
