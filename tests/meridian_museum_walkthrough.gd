@@ -87,6 +87,18 @@ func _run() -> void:
 			top=top or norm.y>.95
 			bottom=bottom or norm.y<-.95
 		check(top and bottom,"new bridge's opaque "+label_+" has outward and inward faces")
+	var glass: StandardMaterial3D = hub._colors["glass"]
+	var original_tint := glass.albedo_color
+	var original_roughness := glass.roughness
+	for local_eye: Vector3 in [Vector3(91,4,0),Vector3(140,15,0),Vector3(0,9,120)]:
+		hub.update_exterior_glazing(hub.to_global(local_eye))
+		check(glass.transparency==BaseMaterial3D.TRANSPARENCY_DISABLED,"outside view cannot see through station windows")
+		hub.update_exterior_glazing(Vector3.INF)
+		check(glass.transparency==BaseMaterial3D.TRANSPARENCY_DISABLED,"invalid observer does not change glazing")
+	for local_eye: Vector3 in [Vector3(91,13,0),Vector3(0,13,0),Vector3(-86.5,21,0),Vector3(54,26,0),Vector3(91,13,65)]:
+		hub.update_exterior_glazing(hub.to_global(local_eye))
+		check(glass.transparency==BaseMaterial3D.TRANSPARENCY_ALPHA,"museum, skybridge, lift, track and arrival retain transparent views")
+	check(glass.albedo_color.is_equal_approx(original_tint) and is_equal_approx(glass.roughness,original_roughness),"view changes do not overwrite original glass tint or wear")
 	var hall:=hub.get_node("StarboardPanoramicMuseum")
 	var tops:Dictionary={}
 	var solids:Dictionary={}

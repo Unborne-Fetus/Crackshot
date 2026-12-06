@@ -686,8 +686,21 @@ func set_cabin_night(amount:float) -> void:
 		lamp.light_color=Color("#d9e9ed").lerp(Color("#ffb16b"),night)
 		lamp.light_energy=lerpf(day,day*.73,night)
 
-func update_exterior_glazing(_where:Vector3) -> void:
-	pass
+func update_exterior_glazing(where:Vector3) -> void:
+	if not where.is_finite() or not _colors.has("glass"):
+		return
+	var local := to_local(where)
+	# The glass lift spans both decks, including heights that are not
+	# classified as a room. Retain transparent glazing throughout its ride.
+	var in_lift := local.x>=-92.0 and local.x<=-80.7 and absf(local.z)<5.25 \
+		and local.y>=DECK_Y-.3 and local.y<=32.1
+	var on_station := in_lift or layout_zone(where)!=&"outside"
+	var glass: StandardMaterial3D = _colors["glass"]
+	var mode := BaseMaterial3D.TRANSPARENCY_ALPHA if on_station else BaseMaterial3D.TRANSPARENCY_DISABLED
+	# Keep the authored tint, wear, roughness and material identity. Only
+	# update the render mode when the observer crosses the station boundary.
+	if glass.transparency!=mode:
+		glass.transparency=mode
 
 func build_track_targets(from: Script) -> void:
 	_dummy_source=from
