@@ -96,7 +96,7 @@ func _mode(mode:String,out:String,prefix:String) -> void:
 			var toned: bool = (material.get_shader_parameter(&"station_exterior_charcoal")==true) if material is ShaderMaterial else (
 				material is StandardMaterial3D and material.albedo_color.get_luminance()<.18 and material.roughness>=.43)
 			_require(toned,"actual outer surface dark on every viewing route: "+path)
-		for path: String in ["StarboardArrival/SlopingArrivalLane","SkybridgeBelowTrack/BridgeDeck","OpenSkyCircularTrack/ContinuousRingRoad","StarboardPanoramicMuseum/EntranceSideGlass"]:
+		for path: String in ["StarboardArrival/SlopingArrivalLane","SkybridgeBelowTrack/BridgeDeck","OpenSkyCircularTrack/ContinuousRingRoad","StarboardPanoramicMuseum/MuseumEndGlass","CoveredMuseumAtriumWalk/OutboardDiagonalReturn","CoveredMuseumAtriumWalk/InboardDiagonalReturn"]:
 			var mesh := hub.get_node_or_null(path) as MeshInstance3D
 			var material := mesh.material_override if mesh!=null else null
 			_require(material!=null and (not material is ShaderMaterial or not (material.get_shader_parameter(&"station_exterior_charcoal")==true)),

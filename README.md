@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 425 (v0.425.0)
+
+- Connect the museum and atrium interior with exterior diagonal glazing and a widened covered transition.
+- Preserve atlas grain on unified steel and align indoor lighting with the covered gallery.
+- Add matching racetrack shell collision and update glazing, geometry and surface-wear regression checks.
+
 ## Field Test 424 (v0.424.0)
 
 - Carry player movement into Blondie’s falling cases, and give the opening and closing wrist flicks a sharper wind-up and snap.

@@ -331,9 +331,11 @@ func _run() -> void:
 
 	game._surface_age.restore(1800,1800)
 	var glass: StandardMaterial3D = station._colors["glass"]
-	var fresh_glass := Color("#7eb4b34a")
+	var fresh_glass := Color("#eeeeee4a")
+	fresh_glass.a*=.25
 	var aged_glass := glass.albedo_color
 	assert(aged_glass.a>fresh_glass.a and glass.roughness>.13)
+	assert(is_equal_approx(aged_glass.r,aged_glass.g) and is_equal_approx(aged_glass.g,aged_glass.b),"weathered glazing retains neutral tint")
 	game._input(event)
 	game._tick_hub_polisher(.25,true)
 	assert(polisher.visible and polisher.get_node("ClothContact").global_position.distance_to(game._polisher_contacts(0.0)[1].position)<.003)

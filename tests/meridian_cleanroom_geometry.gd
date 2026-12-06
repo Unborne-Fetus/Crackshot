@@ -67,6 +67,31 @@ func _run() -> void:
 	_trace(Vector3(91,0,150.9),Vector3(91,11.,95.99),35,"arrival ramp")
 	_trace(Vector3(91,11.,96),Vector3(91,11.,73),24,"portal directly to hub")
 	_trace(Vector3(91,11.,67),Vector3(91,11.,-77),45,"one continuous museum gallery")
+	# The former entry partitions must not force both wings through
+	# a narrow center doorway. The outside returns and their roofs
+	# must still form a physical envelope in both directions.
+	for x:float in [79.0,103.0]:
+		_trace(Vector3(x,11,40),Vector3(x,11,32),12,"open atrium-gallery wing")
+	# Include the former side partitions and the upper volume; neither
+	# should transition to outdoor lighting while still under the roof.
+	for z:float in [36.0,41.0,47.0,52.0]:
+		for x:float in [73.0,79.0,91.0,103.0,109.0]:
+			_check(n.layout_zone(n.to_global(Vector3(x,12.5,z)))==&"hub","continuous indoor side-wing lighting zone")
+	for x:float in [79.0,91.0,103.0]:
+		_check(n.layout_zone(n.to_global(Vector3(x,19.0,41.0)))==&"hub","upper enclosed gallery volume stays indoors")
+	_check(n.layout_zone(n.to_global(Vector3(91.0,24.0,41.0)))==&"outside","sky above gallery remains outdoors")
+	var gallery_link:=n.get_node("CoveredMuseumAtriumWalk")
+	for side:float in [-1.0,1.0]:
+		var side_name:="Outboard" if side>0.0 else "Inboard"
+		var exterior:=Vector3(91.0+side*25.0,14.0,45.0)
+		var interior:=Vector3(91.0+side*14.0,14.0,45.0)
+		var wall:=gallery_link.get_node(side_name+"DiagonalReturnBody")
+		_check(cast(exterior,interior).get("collider")==wall,side_name+" diagonal seals exterior")
+		_check(cast(interior,exterior).get("collider")==wall,side_name+" glazing blocks passage in reverse")
+		var roof_name:="GalleryWalkCanopyReturnBody" if side>0.0 else "GalleryWalkInboardCanopyReturnBody"
+		var roof_at:=Vector3(91.0+side*20.4,16.5,49.5)
+		_check(cast(roof_at,roof_at+Vector3.UP*6.0).get("collider")==gallery_link.get_node(roof_name),side_name+" widened roof closes daylight gap")
+
 	_trace(Vector3(-69,11,0),Vector3(69,11,0),92,"lower bridge both directions")
 	_check(cast(Vector3(-66.55,15.5,3.40),Vector3(-66.55,18.5,3.40)).get("collider")==n.get_node("SkybridgeBelowTrack/PortBridgeNeckRoofBody"),"marked port return no longer sees daylight through the roof joint")
 	_check(cast(Vector3(-66.55,13.0,3.40),Vector3(-66.55,13.0,6.0)).get("collider")==n.get_node("SkybridgeBelowTrack/PortBridgeNeckWallNorthBody"),"visible return wall closes the broken side edge")
@@ -92,6 +117,20 @@ func _run() -> void:
 	_check(cast(Vector3(2,11.35,28),Vector3(2,8.5,28)).is_empty(),"open air separates the two lower keels outside their bridge")
 	_check(cast(Vector3(0,130,54),Vector3(0,25.10,54)).is_empty(),"no old hangar or canopy above the open race track")
 	_check(cast(Vector3(0,70,0),Vector3(0,25.12,0)).is_empty(),"open sky over the track infield")
+	# The marked report stood on the lower bridge roof and looked up
+	# at the visible bowl. Check the underside from that actual local
+	# position, including both ray directions, and the outer slope.
+	var track:=n.get_node("OpenSkyCircularTrack")
+	for part: String in ["StructuralRaceBowl","StructuralRaceBowlUnderside","InfieldDatumRiser"]:
+		var body:=track.get_node_or_null(part+"Body") as StaticBody3D
+		_check(body!=null and body.get_child_count()==1 and body.get_child(0).shape is ConcavePolygonShape3D,"matching structural collision: "+part)
+	var marked:=Vector3(12.03,17.0,-.38)
+	var ceiling:=Vector3(marked.x,20.0,marked.z)
+	var underside_body:=track.get_node("StructuralRaceBowlUndersideBody")
+	_check(cast(marked,ceiling).get("collider")==underside_body,"marked bridge-roof location cannot cross the bowl underside")
+	_check(cast(ceiling,marked).get("collider")==underside_body,"bowl underside also blocks from above")
+	_check(cast(Vector3(67,22,0),Vector3(49,22,0)).get("collider")==track.get_node("StructuralRaceBowlBody"),"visible outer bowl side has collision")
+
 	for i in 128:
 		var a := TAU*float(i)/128.
 		_check(_floor(Vector3(cos(a)*55,25,sin(a)*55)),"continuous track segment "+str(i))
