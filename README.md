@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 316 (v0.316.0)
+
+- Correct a reserved-keyword variable in the carrier material builder that prevented the game scripts from compiling.
+
 ## Field Test 315 (v0.315.0)
 
 - Preserve viewpoint pitch, doorway-relative facing and lateral walking motion when returning from either museum to Meridian; test ten bounded motion cases and both live return paths.

@@ -266,15 +266,15 @@ func _commit_batches() -> void:
 	for i in _batches.size():
 		var mat: Material
 		if i==3:
-			var signal := StandardMaterial3D.new()
-			signal.vertex_color_use_as_albedo = true
-			signal.albedo_color = Color("#8bd8d3")
-			signal.roughness = ROUGHNESS[i]
-			signal.metallic = METALNESS[i]
-			signal.emission_enabled = true
-			signal.emission = signal.albedo_color
-			signal.emission_energy_multiplier = .46
-			mat=signal
+			var navigation_finish := StandardMaterial3D.new()
+			navigation_finish.vertex_color_use_as_albedo = true
+			navigation_finish.albedo_color = Color("#8bd8d3")
+			navigation_finish.roughness = ROUGHNESS[i]
+			navigation_finish.metallic = METALNESS[i]
+			navigation_finish.emission_enabled = true
+			navigation_finish.emission = navigation_finish.albedo_color
+			navigation_finish.emission_energy_multiplier = .46
+			mat=navigation_finish
 		else:
 			var finish := ShaderMaterial.new()
 			finish.shader=SKIN_FINISH

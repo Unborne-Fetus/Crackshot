@@ -688,3 +688,7 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 ### Field Test 315 — museum return motion continuity
 
 - Partial follow-up `5e08c9229e0fa00f6fa369e2f46abaa2`: existing doors support ordinary walk-through entry and exit but isolated rooms still relocate the player. Preserve the return view pitch and doorway-relative heading, retain sideways walking velocity and cap the horizontal total speed while discarding inward/vertical velocity. Keep the menu-return behavior unchanged. Add ten bounded velocity cases and both existing live walk-through pitch checks. This does not implement a physically connected museum or remove synchronous loading. Runtime confirmation pending.
+
+### Field Test 316 — carrier compilation repair
+
+- v314/v315 Windows export and shader-render jobs failed to parse the carrier script. Source inspection found a local variable named `signal`, a reserved GDScript keyword. Rename it consistently to `navigation_finish` without changing material behavior. Verify import and export before claiming resolution.
