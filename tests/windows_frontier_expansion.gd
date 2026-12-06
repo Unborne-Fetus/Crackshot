@@ -88,7 +88,7 @@ func _run() -> void:
 				if mesh==null:
 					continue
 				var footing := bool(mesh.get_meta(&"settlement_footing",false))
-				var pavilion := mesh.get_meta(&"structure_finish",&"")==&"post"
+				var pavilion: bool = mesh.get_meta(&"structure_finish",&"")==&"post"
 				var lantern := bool(mesh.get_meta(&"lantern_support",false))
 				if not (footing or pavilion or lantern):
 					continue
