@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 396 (v0.396.0)
+
+- Add a short visual ripple when an existing effect reports a water-surface contact. Keep the same movement wakes, damage, collision and water level.
+- Update seven stale Web regression fixtures to exercise the current approach, visibility, glass panels, map ramp, lift, slide and Workshop display bounds.
+- Reuse the exact-commit fixture download for both Windows ride checks. The resume and route checks themselves are unchanged.
+
 ## Field Test 395 (v0.395.0)
 
 - Restore the intentional non-solid pavilion sign fascia after the native citizen-dialogue regression caught a conflict in v393. Preserve seven solid pavilion roofs, the solid Brasswater awning and all earlier footing and pillar collision checks. The expansion regression now checks the existing decorative fascia policy separately from structural collision.

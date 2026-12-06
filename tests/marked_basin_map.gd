@@ -64,9 +64,17 @@ func _run() -> void:
 		check(hit.is_empty() or hit.collider.name!=&"MeridianPromenadeCollision","the marked line of sight is clear of the old yard structure at "+str(point))
 	var apron := w.base.to_global(Vector3(0.0,w.MeridianBase.RAMP_FOOT.y,w.MeridianBase.RAMP_APRON_END-2.5))
 	check(not w.road_supports_travel(apron),"the short indexed road slice is gone beneath the apron")
-	var on_apron := _ray(w,apron+Vector3.UP*.30,-Vector3.UP*.006)
-	check(not on_apron.is_empty() and on_apron.collider.name==&"HoverStationCollision",
-		"the original structural ramp receiver still connects to the main pavement")
+	# Test both ends of the live ramp-to-promenade interface, rather
+	# than requiring the replaced pre-Twin-Keels structural receiver name.
+	var station: Node3D = w.base._new_hub
+	var foot: Vector3 = station.dry_ramp_foot()
+	for x: float in [-4.6,0.,4.6]:
+		for offset: float in [-.35,.12,1.0]:
+			var sample := station.to_global(foot+Vector3(x,0,offset))
+			var hit := _ray(w,sample+Vector3.UP*.36,-Vector3.UP*.006)
+			var expected := &"SlopingArrivalLaneBody" if offset<0.0 else &"MeridianPromenadeCollision"
+			check(not hit.is_empty() and hit.collider.name==expected and absf(hit.position.y-sample.y)<.38,
+				"the current structural ramp joins the named promenade across the full lane")
 	for z: float in [71.0,92.0,97.0,110.0,169.0,178.0]:
 		var spot := w._world(w.HUB_MAP+Vector2(0,z),apron.y+.25)
 		var lane := _ray(w,spot+Vector3.UP*2.0,-Vector3.UP*.03)

@@ -2,7 +2,7 @@ extends SceneTree
 const Game = preload("res://main.tscn")
 const Quarters = preload("res://scripts/meridian_quarters.gd")
 const World = preload("res://scripts/open_world.gd")
-const Skyway = preload("res://scripts/meridian_racetrack.gd")
+const TwinKeels = preload("res://scripts/meridian_twin_keels.gd")
 var failures := 0
 
 func _initialize() -> void:
@@ -158,7 +158,7 @@ func _run() -> void:
 	# A mark made while riding must retain the original snapshot even though
 	# the paused actor is transported by the car while the editor is open.
 	var track: Node3D = world.base._racetrack
-	game.player.relocate_player(track.to_global(Skyway.LOWER+Vector3.UP*.1))
+	game.player.relocate_player(track.to_global(TwinKeels.LIFT_BOTTOM+Vector3.UP*.1))
 	await ticks(14)
 	expect(world.base.call_racetrack_lift(game.player) and track.in_transit(),"live actor boards the elevator")
 	await ticks(45)
@@ -180,7 +180,7 @@ func _run() -> void:
 		"described elevator marker is retained and movement resumes")
 	await ticks(300)
 	expect(not track.in_transit() and game.player.active
-		and absf(track.to_local(game.player.global_position).y-Skyway.UPPER.y)<.25,
+		and absf(track.to_local(game.player.global_position).y-TwinKeels.LIFT_TOP.y)<.25,
 		"ride completes normally after a described mark")
 	game.queue_free()
 	if failures==0:

@@ -69,6 +69,31 @@ func _visible_test(world: Node3D, center: Vector3) -> void:
 	_check(settled<maxi(5,nearby/10),"wave fades back to the undisturbed pixels: %d residual samples" % settled)
 	for entry: Array in [[wind,"01-undisturbed"],[ring,"02-player-contact"],[expired,"03-settled"]]:
 		_check(entry[0].save_png(OUTPUT+entry[1]+".png")==OK,"save %s" % entry[1])
+	# A gameplay effect shares the same shader but is driven by an already
+	# reported visual contact, not by the player or motorcycle wake.
+	_check(world.emit_water_effect_ripple(center),"cosmetic contact reaches the existing water material")
+	world.update_water_disturbance(.66,center,false,false)
+	var effect := await _frame()
+	world.update_water_disturbance(2.0,center,false,false)
+	var effect_settled := await _frame()
+	var effect_nearby := 0
+	var effect_distant := 0
+	var effect_residual := 0
+	for y in range(0,expired.get_height(),4):
+		for x in range(0,expired.get_width(),4):
+			var original := expired.get_pixel(x,y)
+			var affected := effect.get_pixel(x,y)
+			var restored := effect_settled.get_pixel(x,y)
+			var change := absf(original.r-affected.r)+absf(original.g-affected.g)+absf(original.b-affected.b)
+			if change>.025:
+				if Vector2(x,y).distance_to(target)<325.0:
+					effect_nearby+=1
+				else:
+					effect_distant+=1
+			effect_residual+=int(absf(original.r-restored.r)+absf(original.g-restored.g)+absf(original.b-restored.b)>.025)
+	_check(effect_nearby>40 and effect_distant<effect_nearby*.23,"cosmetic ripple changes local water: %d near / %d distant" % [effect_nearby,effect_distant])
+	_check(effect_residual<maxi(5,effect_nearby/10),"cosmetic ripple settles without changing movement wakes")
+	_check(effect.save_png(OUTPUT+"04-surface-effect.png")==OK,"save cosmetic surface contact")
 	camera.free()
 
 func _run() -> void:

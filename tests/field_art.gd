@@ -23,7 +23,11 @@ func _check_open_promenade() -> void:
 	for piece: Array in land.solids:
 		var center: Vector3 = piece[1]
 		var size: Vector3 = piece[2]
-		_check(center.is_equal_approx(Vector3(0,-.110,9.0)) and size.is_equal_approx(Vector3(10.8,.24,120.02)),"central approach keeps its original footprint and recessed deck height")
+		_check(is_zero_approx(center.x) and absf(center.y+size.y*.5-.01)<.0001
+			and absf(size.x-10.8)<.001 and absf(size.y-.24)<.001,
+			"central approach keeps the exact recessed drive height, thickness and paved width")
+		_check(absf(center.z-size.z*.5+53.05)<.001 and absf(center.z+size.z*.5-69.01)<.001,
+			"continuous apron extends 5 cm under the ramp while preserving the far road weld")
 
 func _run() -> void:
 	var level := Arena.new()
@@ -119,8 +123,18 @@ func _run() -> void:
 	paving.begin(Mesh.PRIMITIVE_TRIANGLES)
 	Tunnels.append_segment(bare,rock,Vector2.ZERO,tunnel,-Tunnels.DECK_EXTENSION,-8.0,func(_p: Vector2) -> float: return 0.0,0,Callable(),paving)
 	var under := Vector3(bare.solids[0][2]) if bare.solids.size()==1 else Vector3.ZERO
+	var surface := paving.commit().surface_get_arrays(0)
+	var colors: PackedColorArray = surface[Mesh.ARRAY_COLOR]
+	var coords: PackedVector2Array = surface[Mesh.ARRAY_TEX_UV]
+	var center_vertices := 0
+	for i in coords.size():
+		if colors[i].r>.5:
+			center_vertices+=1
+		else:
+			_check(absf(coords[i].x) > Roadway.HALF_WIDTH-Roadway.EDGE_LIP_WIDTH-.002
+				and absf(coords[i].x) <= Roadway.HALF_WIDTH+.002,"tapered tunnel lip stays within the asphalt shoulder")
 	_check(bare.groups[0].is_empty() and bare.groups[1].is_empty() and absf(under.x-Roadway.HALF_WIDTH*2.0)<.001
-		and paving.commit().get_faces().size()==6,"exposed approach has only the common surface and no old raised shoulders")
+		and center_vertices==6 and coords.size()==30,"real exposed approach retains only the common pavement collider and two shallow visual lips")
 	level.queue_free()
 	await process_frame
 	if failures==0:
@@ -445,13 +459,28 @@ func _check_optic_proxy_and_road(world: Node3D) -> void:
 	_check(mesh != null,"a road across a cell boundary yields a clipped surface")
 	if mesh == null:
 		return
-	var faces := mesh.get_faces()
+	var surface := mesh.surface_get_arrays(0)
+	var faces: PackedVector3Array = surface[Mesh.ARRAY_VERTEX]
+	var colors: PackedColorArray = surface[Mesh.ARRAY_COLOR]
+	var coords: PackedVector2Array = surface[Mesh.ARRAY_TEX_UV]
 	_check(faces.size()>6,"ribbon tessellates against the actual triangulated hill")
+	var center_triangles := 0
+	var rim_triangles := 0
 	for i in range(0,faces.size(),3):
 		var mid := (faces[i]+faces[i+1]+faces[i+2])/3.0
 		var map := origin+Vector2(mid.x,-mid.z)
-		_check(mid.x>=-.002 and absf(mid.y-world._rendered_height(map)-Roadway.DRAW_BIAS)<.017,
-			"road stays on top of the triangulated terrain without hovering")
+		var delta: float = mid.y-world._rendered_height(map)-Roadway.DRAW_BIAS
+		_check(mid.x>=-.002,"road stays inside the clipped terrain cell")
+		if colors[i].r>.5:
+			center_triangles+=1
+			_check(absf(delta)<.017,"drivable top stays on the triangulated terrain without hovering")
+		else:
+			rim_triangles+=1
+			for k in range(i,i+3):
+				_check(absf(coords[k].x) >= Roadway.HALF_WIDTH-Roadway.EDGE_LIP_WIDTH-.012
+					and absf(coords[k].x) <= Roadway.HALF_WIDTH+.012,"visual lip remains in the original shoulder")
+			_check(absf(delta)<.11,"shallow shoulder relief remains attached to the clipped terrain")
+	_check(center_triangles>2 and rim_triangles>0,"the fixture sees both real top pavement and the new visual shoulder")
 
 
 func _dash_phase(t: float) -> float:

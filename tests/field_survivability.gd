@@ -111,20 +111,28 @@ func _run() -> void:
 		actor.queue_free()
 	await ticks(3)
 
-	# Separate stealth fixture. The crouched guard is still detectable,
-	# but has time to clear a peripheral sightline before a callout.
+	# The crouched stance provides no invisibility; only real cover gates
+	# awareness and incoming fire. Isolate that contract from the big squad.
 	target.position = Vector3(50,.03,-8.0)
 	target.is_crouched = true
 	capsule.height = 1.08
 	hit.position.y = 0.54
+	var shield := block(Vector3(50,2.5,-4),Vector3(12,5,.31))
 	var scout := guard(Vector3(50,.02,0))
 	await ticks(16)
-	expect(scout.stealth_status()>0.0 and scout.stealth_status()<0.40 and not scout.is_pursuing(),
-		"crouched exposure raises suspicion gradually, not confirmed alarm")
+	expect(not scout.is_pursuing() and not scout.knows_player_whereabouts(),
+		"solid cover hides the crouched player even at close range")
+	shield.queue_free()
+	await ticks(28)
+	expect(scout.is_pursuing() and scout.knows_player_whereabouts(),
+		"exposed crouching gives no stealth grace period against an actual nearby guard")
+	var last_seen: Vector3 = scout._last_seen_player
+	var prior_hits := target.impacts.size()
 	block(Vector3(50,2.5,-4),Vector3(12,5,.31))
+	target.position.x=53
 	await ticks(29)
-	expect(scout.stealth_status()==0.0 and not scout.knows_player_whereabouts(),
-		"a crouched peek can be broken behind cover and clear suspicion in half a second")
+	expect(target.impacts.size()==prior_hits and scout.warning<=0.0 and scout._last_seen_player==last_seen,
+		"solid cover cancels attacks and does not transmit moved player coordinates at crouch height")
 	scout.queue_free()
 	await ticks(2)
 

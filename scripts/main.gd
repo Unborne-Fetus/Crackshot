@@ -359,6 +359,7 @@ func _ready() -> void:
 	arsenal = ARSENAL.new()
 	add_child(arsenal)
 	arsenal.setup(player, player.camera)
+	arsenal.grenade_detonated.connect(arena.open_world.emit_water_effect_ripple)
 	arsenal.touch_input = touch_mode
 	arsenal.awareness_squad = _combat_squad
 	arsenal.neighboring_fire_listener = arena.report_foundry_doorway_shot

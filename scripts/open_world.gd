@@ -2002,6 +2002,13 @@ func update_water_disturbance(delta: float, feet: Vector3, riding: bool, active:
 	if initialized:
 		_water_disturbance.wake(self,delta,feet,riding,active)
 
+## Draw a ring only for already-reported effects at the real water plane.
+## The contact is read-only: no new collision, physics query or game response.
+func emit_water_effect_ripple(point: Vector3) -> bool:
+	if not initialized or not point.is_finite() or point.y<WATER_LEVEL-.48 or not water_disturbance_contact_at(point):
+		return false
+	return _water_disturbance.effect(point)
+
 func water_disturbance_contact_at(feet: Vector3) -> bool:
 	if not contains_position(feet) or feet.y>WATER_LEVEL+.12:
 		return false

@@ -1,6 +1,7 @@
 extends SceneTree
 const PLAYER := preload("res://scripts/player.gd")
-const STATION := preload("res://scripts/meridian_base.gd")
+const Arena := preload("res://scripts/arena.gd")
+const TwinKeels := preload("res://scripts/meridian_twin_keels.gd")
 
 var failures := 0
 
@@ -67,24 +68,21 @@ func _verify() -> void:
 	Input.action_release(&"crouch")
 	await _wait(3)
 
-	# Use the game's Meridian ramp collision, located and oriented
-	# like the reported ascent. The telemetry showed the approaching rise
-	# along +Z on a [0,.97,-.26] floor.
-	var station := STATION.new()
-	station.position = Vector3(0,87.95,-5280.78)
-	station.rotation.y = PI
-	root.add_child(station)
-	station._body = StaticBody3D.new()
-	station._body.collision_layer = 1
-	station.add_child(station._body)
-	station._set_materials()
-	station._build_ramp()
-	var ascent := STATION.RAMP_TOP.lerp(STATION.RAMP_FOOT,.84)+Vector3.UP*.11
-	p = _controller(station.to_global(ascent),PI)
+	# Use the current map and its actual ramp and approach collision, not
+	# geometry from the retired hull.
+	var arena := Arena.new()
+	root.add_child(arena)
+	arena.build()
+	var station: Node3D = arena.open_world.base._new_hub
+	var foot: Vector3 = station.dry_ramp_foot()
+	var rise: Vector3 = TwinKeels.ARRIVAL_THRESHOLD
+	var motor_yaw := station.global_rotation.y
+	var ascent := rise.lerp(foot,.84)+Vector3.UP*.11
+	p = _controller(station.to_global(ascent),motor_yaw)
 	await _wait(11)
 	_set_drive(true)
 	await _wait(22)
-	_check(p.is_on_floor() and p.get_floor_normal().z<-.23 and _speed(p)>PLAYER.SLIDE_MIN_SPEED,"actual ramp climb remains traversable at sprint")
+	_check(p.is_on_floor() and p.get_floor_normal().dot(station.global_basis.z)>.23 and _speed(p)>PLAYER.SLIDE_MIN_SPEED,"actual ramp climb remains traversable at sprint")
 	var before_y := p.position.y
 	Input.action_press(&"crouch")
 	var uphill_slide := false
@@ -97,8 +95,8 @@ func _verify() -> void:
 	p.queue_free()
 	await _wait(3)
 
-	var descent := STATION.RAMP_TOP.lerp(STATION.RAMP_FOOT,.10)+Vector3.UP*.11
-	p = _controller(station.to_global(descent),0)
+	var descent := rise.lerp(foot,.10)+Vector3.UP*.11
+	p = _controller(station.to_global(descent),motor_yaw+PI)
 	await _wait(11)
 	_set_drive(true)
 	await _wait(20)
@@ -107,13 +105,13 @@ func _verify() -> void:
 	_set_drive(false)
 	var downhill_start := _speed(p)
 	await _wait(21)
-	_check(p.is_on_floor() and p.is_sliding and p.get_floor_normal().z<-.23 and _speed(p)>downhill_start+.8,"ramp sustains downhill with no steering input")
+	_check(p.is_on_floor() and p.is_sliding and p.get_floor_normal().dot(station.global_basis.z)>.23 and _speed(p)>downhill_start+.8,"ramp sustains downhill with no steering input")
 	await _wait(31)
-	_check(p.is_on_floor() and p.is_sliding and p.get_floor_normal().z<-.23
+	_check(p.is_on_floor() and p.is_sliding and p.get_floor_normal().dot(station.global_basis.z)>.23
 		and absf(_speed(p)-PLAYER.SLIDE_SPEED_LIMIT)<.05,"the real downhill sustains its 45 mph cap without movement input")
 	Input.action_release(&"crouch")
 	await _wait(2)
 	_check(not p.is_sliding,"release cancels even a gravity-assisted slide")
 	if failures==0:
-		print("CRACKSHOT SLIDE TERRAIN PASS: flat coast, original ramp uphill/downhill, speed cap and release")
+		print("CRACKSHOT SLIDE TERRAIN PASS: flat coast, active ramp uphill/downhill, speed cap and release")
 	quit(1 if failures else 0)

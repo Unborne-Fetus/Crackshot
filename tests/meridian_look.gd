@@ -55,10 +55,18 @@ func _run() -> void:
 	expect(sun.directional_shadow_pancake_size>ARENA.STANDARD_SHADOW_PANCAKE,"close outdoor view retains elevated hull shadow caster")
 	a.update_carrier_shadow_receiver(hub.to_global(Vector3(-800.,4.,700.)))
 	expect(is_equal_approx(sun.directional_shadow_pancake_size,ARENA.STANDARD_SHADOW_PANCAKE),"distant Basin resets close-carrier shadow tuning")
-	var two_glass:=hub.get_node("StarboardArrival")
-	for x:float in [73.4,108.6]:
-		var ray:=PhysicsRayQueryParameters3D.create(hub.to_global(Vector3(x-.7,14.,65.)),hub.to_global(Vector3(x+.7,14.,65.)),1,[game.player.get_rid()])
-		expect(not two_glass.get_world_3d().direct_space_state.intersect_ray(ray).is_empty(),"real panoramic hub glazing blocks torso-height passage")
+	var arrival := hub.get_node("StarboardArrival") as Node3D
+	var glass_count := 0
+	for pane in arrival.get_children():
+		if not pane is StaticBody3D or not String(pane.name).begins_with("HubGlazedWingBody"):
+			continue
+		glass_count+=1
+		for along: float in [-4.,0.,4.]:
+			var ray:=PhysicsRayQueryParameters3D.create(pane.to_global(Vector3(-.7,-.5,along)),
+				pane.to_global(Vector3(.7,-.5,along)),1,[game.player.get_rid()])
+			var hit := arrival.get_world_3d().direct_space_state.intersect_ray(ray)
+			expect(hit.get("collider")==pane,"the matching panoramic pane blocks torso-height passage")
+	expect(glass_count==2,"both arrival glazing spans exist and were physically tested")
 	game.queue_free()
 	await process_frame
 	if missed==0:
