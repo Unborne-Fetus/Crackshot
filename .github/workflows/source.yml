@@ -1,0 +1,53 @@
+name: Crackshot source checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: crackshot-source-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out source only
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.github/workflows/
+            /project.godot
+            /scripts/
+            /shaders/
+            /tests/
+      - name: Validate source and release boundaries
+        run: |
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+
+          project = Path("project.godot").read_text(encoding="utf-8")
+          assert re.search(r'^config/version="[0-9]+\.[0-9]+\.[0-9]+"$', project, re.M), "Missing game version"
+          for file in ("windows.yml", "web.yml"):
+              text = (Path(".github/workflows") / file).read_text(encoding="utf-8")
+              trigger = re.search(r'^on:\s*\n((?:[ \t]+[^\n]+\n|\n)*)', text, re.M)
+              assert trigger and trigger[1].strip() == "workflow_dispatch:", f"{file} must be manual only"
+          conflicts = []
+          for folder, extensions in (("scripts", {".gd", ".gdshader", ".gdshaderinc"}), ("shaders", {".gdshader", ".gdshaderinc"}), ("tests", {".gd"})):
+              for file in Path(folder).rglob("*"):
+                  if file.suffix in extensions:
+                      content = file.read_text(encoding="utf-8")
+                      if re.search(r'^(?:<<<<<<<(?: |$)|\|{7}(?: |$)|>>>>>>>(?: |$))', content, re.M):
+                          conflicts.append(str(file))
+          assert not conflicts, "Unresolved merge markers: " + ", ".join(conflicts)
+          assert not Path("art").exists() and not Path("assets").exists(), "Source checks must not fetch art assets"
+          print("Source checks passed. No game assets were packaged.")
+          PY

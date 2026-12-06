@@ -1,8 +1,6 @@
 name: Build Crackshot Windows
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -538,7 +536,7 @@ jobs:
           if-no-files-found: ignore
 
   publish:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     needs: [build, smoke-windows, surface-render]
     concurrency:
       group: crackshot-win-publish-main
