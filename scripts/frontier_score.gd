@@ -1,6 +1,6 @@
 extends Node
 ## Two compressed streams overlap at phrase endings and gameplay changes.
-enum Mood { ROAM, SEARCH, FIGHT }
+enum Mood { ROAM, RIDE, SEARCH, FIGHT }
 const AMBIENT := [
 	"meridian_daybreak", "the_salt_wire", "a_lantern_for_ghostlight", "copper_mile",
 	"under_the_water_tower", "ferrymans_waltz", "last_light_at_breakbeam", "the_long_way_to_meridian",
@@ -25,13 +25,15 @@ const AMBIENT := [
 	"prairie_post_at_midnight",
 	"home_by_the_north_star"
 ]
-const SPECIAL := ["", "a_spur_in_the_dark", "red_dust_reckoning"]
+const RIDING := ["iron_horse_overdrive", "switchback_express", "headlamp_serenade"]
+const SPECIAL := {Mood.SEARCH: "a_spur_in_the_dark", Mood.FIGHT: "red_dust_reckoning"}
 const BLEND := 4.0
 const LEVEL_DB := -14.0
 var voices: Array[AudioStreamPlayer] = []
 var gains := [0.0, 0.0]
 var active := -1
 var ambient_index := 0
+var riding_index := 0
 var current := Mood.ROAM
 var release_hold := 0.0
 var audible := false
@@ -52,7 +54,9 @@ func direct(enabled: bool, mood: Mood) -> void:
 
 func _process(delta: float) -> void:
 	var fading := active >= 0 and float(gains[1-active]) > 0.0
-	if desired >= current:
+	if current == Mood.RIDE:
+		release_hold = 0.0
+	elif desired >= current:
 		release_hold = 4.0
 	else:
 		release_hold = maxf(0.0, release_hold-delta)
@@ -74,7 +78,11 @@ func _process(delta: float) -> void:
 		active = -1
 
 func _start(mood: Mood) -> void:
-	var title: String = AMBIENT[ambient_index] if mood == Mood.ROAM else SPECIAL[mood]
+	var title: String
+	match mood:
+		Mood.ROAM: title = AMBIENT[ambient_index]
+		Mood.RIDE: title = RIDING[riding_index]
+		_: title = SPECIAL[mood]
 	var stream := load("res://audio/frontier_score/%s.ogg" % title) as AudioStreamOggVorbis
 	if stream == null:
 		return
@@ -82,6 +90,8 @@ func _start(mood: Mood) -> void:
 	current = mood
 	if mood == Mood.ROAM:
 		ambient_index = (ambient_index+1)%AMBIENT.size()
+	elif mood == Mood.RIDE:
+		riding_index = (riding_index+1)%RIDING.size()
 	voices[active].stream = stream
 	voices[active].volume_db = -80
 	voices[active].play()

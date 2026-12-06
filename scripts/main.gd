@@ -1513,6 +1513,8 @@ func _process(delta: float) -> void:
 		var mood := FrontierScore.Mood.ROAM
 		if _stealth_mark == StealthMark.SPOTTED or boss_panel.visible:
 			mood = FrontierScore.Mood.FIGHT
+		elif player.motorcycle_active:
+			mood = FrontierScore.Mood.RIDE
 		elif _stealth_mark != StealthMark.NONE or current_range == ARENA.RangeId.STEALTH or (player.is_crouched and _stealth_squad() != &""):
 			mood = FrontierScore.Mood.SEARCH
 		var enabled: bool = playing and capture_confirmed and not dead and not atlas.travel_loading and _bunk_rest_elapsed < 0.0

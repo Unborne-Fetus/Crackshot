@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 302 (v0.302.0)
+
+- Mount the motorcycle to hear three original Western riding songs. The riding playlist cycles on longer trips and continues with the next song when you remount. Active combat takes priority.
+
 ## Field Test 301 (v0.301.0)
 
 - Apply seven shared surface-library finishes to the decks, ramps, supports, posts, roofs, walls and sign backplates at every independent frontier settlement, preserving their geometry and palette.
