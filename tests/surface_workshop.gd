@@ -17,7 +17,43 @@ func hit(room: Node3D, a: Vector3, b: Vector3, ignore: Array[RID] = []) -> Dicti
 	var ray := PhysicsRayQueryParameters3D.create(room.to_global(a),room.to_global(b),1,ignore)
 	return room.get_world_3d().direct_space_state.intersect_ray(ray)
 
+func _verify_caption_refit() -> void:
+	var sign := Label3D.new()
+	sign.font_size=40
+	sign.outline_size=5
+	sign.pixel_size=.012
+	sign.text="ATRIUM"
+	var original := sign.pixel_size
+	var natural: Vector2 = WORKSHOP.SignFit.dimensions(sign)
+	var space := natural*1.10
+	WORKSHOP.SignFit.fit(sign,space)
+	expect(is_equal_approx(sign.pixel_size,original),"short text keeps its authored scale")
+	sign.text="A MUCH LONGER MUSEUM DIRECTION / RETURN THROUGH THE ENTRANCE"
+	WORKSHOP.SignFit.fit(sign,space)
+	var fitted := sign.pixel_size
+	var long_extent: Vector2 = WORKSHOP.SignFit.dimensions(sign)
+	expect(fitted<original and long_extent.x<=space.x+.001 and long_extent.y<=space.y+.001,"long text fits both outlined bounds")
+	WORKSHOP.SignFit.fit(sign,space)
+	expect(is_equal_approx(sign.pixel_size,fitted),"identical refits do not accumulate shrinkage")
+	sign.text="ATRIUM"
+	WORKSHOP.SignFit.fit(sign,space)
+	expect(is_equal_approx(sign.pixel_size,original),"short replacement restores the authored scale")
+	sign.text="UPPER\nLOWER"
+	var multi_space := Vector2(8.0,.25)
+	WORKSHOP.SignFit.fit(sign,multi_space)
+	var multi_extent: Vector2 = WORKSHOP.SignFit.dimensions(sign)
+	expect(multi_extent.y<=multi_space.y+.001,"multiline caption fits the height including its outline")
+	var before_invalid := sign.pixel_size
+	WORKSHOP.SignFit.fit(sign,Vector2.ZERO)
+	expect(is_equal_approx(sign.pixel_size,before_invalid),"invalid bounds do not zero the label scale")
+	WORKSHOP.SignFit.fit(sign,Vector2.INF)
+	expect(is_equal_approx(sign.pixel_size,before_invalid),"nonfinite bounds do not change the label")
+	WORKSHOP.SignFit.fit(sign,Vector2(8.0,8.0))
+	expect(is_equal_approx(sign.pixel_size,original),"a larger panel restores scale but never enlarges beyond it")
+	sign.free()
+
 func _run() -> void:
+	_verify_caption_refit()
 	var room: Node3D = WORKSHOP.new()
 	root.add_child(room)
 	await physics_frame

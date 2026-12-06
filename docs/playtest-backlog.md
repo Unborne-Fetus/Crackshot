@@ -540,3 +540,7 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 ### Field Test 265 — ten physical wayfinding placements
 
 - Follow-up to `0f121b1a16c797196a686e0456cc7278`. Fit ten authored physical sign placements: three Farlight arrival rows, two fortress fascia faces, two Meridian dispatch plaques, and three interior headings. Use the existing font-aware fitting helper with actual panel margins; preserve lettering, geometry, collision, and draw batches. Add checks to the arrival, gate and focused Windows interior tests. This is one report with ten placement-level improvements; wider visual audit and runtime verification remain open.
+
+### Field Test 266 — repeatable physical sign fitting
+
+- Follow-up to `0f121b1a16c797196a686e0456cc7278`. Keep dynamic physical signs at their authored scale whenever text fits, instead of permanently shrinking after a longer caption. Ignore invalid fit areas, and test long/short transitions, repeat fitting, multiline bounds, and restored scale. Correct the Farlight regression's exact floating-point comparison. Shared helper and focused Windows regression; runtime confirmation pending. v264 Windows publication confirmed.

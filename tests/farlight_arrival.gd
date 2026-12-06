@@ -66,7 +66,7 @@ func _check_approach(world: World,i: int) -> void:
 			_check(width<4.92,"the full %s legend fits its sign face"%row[0])
 			var safe_area: Vector2 = label.get_meta(&"sign_safe_area",Vector2.ZERO)
 			var measured := SignFit.dimensions(label)
-			_check(safe_area.x==4.60 and is_equal_approx(safe_area.y,.46 if row[0]=="ColonyName" else .40),"each legend has its own row bounds")
+			_check(is_equal_approx(safe_area.x,4.60) and is_equal_approx(safe_area.y,.46 if row[0]=="ColonyName" else .40),"each legend has its own row bounds")
 			_check(measured.x<=safe_area.x+.001 and measured.y<=safe_area.y+.001,"outlined legend fits both row axes")
 	var metal := arrive.get_node_or_null("FarlightWayfinding0") as MultiMeshInstance3D
 	var emit := arrive.get_node_or_null("FarlightWayfinding1") as MultiMeshInstance3D
