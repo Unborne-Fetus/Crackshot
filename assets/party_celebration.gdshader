@@ -2,16 +2,28 @@ shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled, blend_add;
 uniform float progress = 0.0;
 uniform float gain = 0.0;
+uniform int burst_style = 0;
+uniform float burst_scale = 1.0;
+uniform float effect_view_far = 0.0;
 uniform vec4 tint : source_color = vec4(1.0,0.8,0.3,1.0);
 
 void vertex(){
 	// A cosmetic camera-facing billboard. Nothing collides or applies force.
 	MODELVIEW_MATRIX=VIEW_MATRIX*mat4(INV_VIEW_MATRIX[0],INV_VIEW_MATRIX[1],INV_VIEW_MATRIX[2],MODEL_MATRIX[3]);
+	vec4 view_vertex=MODELVIEW_MATRIX*vec4(VERTEX*burst_scale,1.0);
+	float center_depth=-MODELVIEW_MATRIX[3].z;
+	// Preserve the bearing and angular size beyond the ordinary far plane
+	// without asking the terrain renderer to draw more of the map.
+	if (effect_view_far>0.0 && center_depth>0.0){
+		view_vertex.xyz*=min(1.0,effect_view_far*.92/(center_depth+.1));
+	}
+	POSITION=PROJECTION_MATRIX*view_vertex;
 }
 
 void fragment(){
 	vec2 p=UV*2.0-1.0;
 	float ink=0.0;
+	float gold=0.0;
 	if (progress<.23){
 		float core=exp(-dot(p,p)*480.0);
 		float trail=exp(-pow(p.x/.023,2.0))*smoothstep(0.0,.06,p.y)*(1.0-smoothstep(.12,.48,p.y));
@@ -29,8 +41,30 @@ void fragment(){
 		float tail=exp(-pow((radius-wave*.64*variation)/.12,2.0))*rays*.32;
 		float envelope=(1.0-smoothstep(.39,.97,burst));
 		float flash=exp(-dot(fall,fall)*100.0)*(1.0-smoothstep(0.0,.18,burst));
-		ink=(ring*rays+smaller*.77+tail+flash)*envelope;
+		ink=ring*rays+smaller*.77+tail+flash;
+		if (burst_style==1){
+			// Willow: long gold branches curve down as the tips cool.
+			vec2 willow=p-vec2(0.0,burst*burst*.41);
+			float wr=length(vec2(willow.x,willow.y*.88));
+			float wa=atan(willow.y,willow.x);
+			float spokes=pow(.5+.5*cos(wa*15.0-wr*7.0),4.0);
+			float skirts=smoothstep(.13,.31,wr)*(1.0-smoothstep(wave*.62,wave*.62+.11,wr));
+			ink=spokes*skirts*.82+flash;
+			gold=.7;
+		} else if (burst_style==2){
+			// Double halo: a broad bright outer ring and a tighter inner one.
+			float outer=exp(-pow((radius-wave*.73)/.057,2.0));
+			float inner=exp(-pow((radius-wave*.42)/.041,2.0));
+			ink=outer*(.44+.56*rays)+inner*.73+flash;
+		} else if (burst_style==3){
+			// Palm: fewer, much wider curved sprays with hotter tips.
+			float spoke=pow(.5+.5*cos((angle+radius*.38)*6.0),5.0);
+			float leaf=smoothstep(.075,.20,radius)*(1.0-smoothstep(wave*.68,wave*.68+.13,radius));
+			ink=spoke*(leaf*.82+ring*.58)+flash;
+			gold=.33;
+		}
+		ink*=envelope;
 	}
-	ALBEDO=mix(tint.rgb,vec3(1.0),clamp(ink-.46,0.0,.44));
+	ALBEDO=mix(mix(tint.rgb,vec3(1.0,.63,.22),gold),vec3(1.0),clamp(ink-.46,0.0,.44));
 	ALPHA=clamp(ink*gain*.88,0.0,1.0);
 }

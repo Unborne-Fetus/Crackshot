@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 450 (v0.450.0)
+
+- YMCA fireworks now launch much higher and burst substantially larger. Settlements rotate four shapes: chrysanthemum, willow, double halo and palm, with the same styles also used on the Meridian.
+- Keep distant fireworks visible beyond the normal camera cutoff without drawing more terrain. The Earth globe is unchanged.
+
 ## Field Test 449 (v0.449.0)
 
 - Extend port training glazing and framing to both straight roof endpoints. Give the eight thruster housings and eight core plates matching static collision, while keeping luminous exhaust cosmetic. Add physical geometry regressions.

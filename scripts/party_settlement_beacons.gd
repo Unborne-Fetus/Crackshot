@@ -5,7 +5,12 @@ const PALETTE := preload("res://scripts/party_palette.gd")
 const HEIGHT := 3480.0
 const CELEBRATION := preload("res://assets/party_celebration.gdshader")
 const FLIGHT_END := .23
-const CYCLE_SECONDS := 4.5
+const CYCLE_SECONDS := 5.5
+const SETTLEMENT_BURST_HEIGHT := 610.0
+const MERIDIAN_BURST_HEIGHT := 240.0
+const SETTLEMENT_BURST_WIDTH := 340.0
+const MERIDIAN_BURST_WIDTH := 195.0
+const SHOW_CULL_MARGIN := 50000.0
 var celebrations:Array[MeshInstance3D]=[]
 var meridian_celebrations:Array[MeshInstance3D]=[]
 var _settlement_launches:Array[Vector3]=[]
@@ -32,14 +37,16 @@ func build(points:Array[Vector3],meridian_points:Array[Vector3]=[]) -> void:
 	steel.albedo_color=Color("#41474a")
 	steel.metallic=.65
 	housing.material=steel
-	var quad:=QuadMesh.new()
-	quad.size=Vector2(90,90)
+	var coast_quad:=QuadMesh.new()
+	coast_quad.size=Vector2.ONE*SETTLEMENT_BURST_WIDTH
+	var ship_quad:=QuadMesh.new()
+	ship_quad.size=Vector2.ONE*MERIDIAN_BURST_WIDTH
 	_settlement_launches.assign(points)
 	_meridian_launches.assign(meridian_points)
 	for point in meridian_points:
-		meridian_celebrations.append(_make_celebration(quad,point,"MeridianFirework"))
+		meridian_celebrations.append(_make_celebration(ship_quad,point,"MeridianFirework"))
 	for point in points:
-		celebrations.append(_make_celebration(quad,point,"SettlementCelebration"))
+		celebrations.append(_make_celebration(coast_quad,point,"SettlementCelebration"))
 		for side:float in [-1.0,1.0]:
 			var origin:=point+Vector3(side*8.0,0.0,0.0)
 			var head:=MeshInstance3D.new()
@@ -75,6 +82,7 @@ func _make_celebration(quad:QuadMesh,point:Vector3,label:String) -> MeshInstance
 	var display:=MeshInstance3D.new()
 	display.name=label
 	display.mesh=quad
+	display.extra_cull_margin=SHOW_CULL_MARGIN
 	var sparkle:=ShaderMaterial.new()
 	sparkle.shader=CELEBRATION
 	display.material_override=sparkle
@@ -84,16 +92,22 @@ func _make_celebration(quad:QuadMesh,point:Vector3,label:String) -> MeshInstance
 	display.hide()
 	return display
 
-func _firework_tick(displays:Array[MeshInstance3D],launches:Array[Vector3],phase:float,gain:float,height:float,beat_offset:float,index_stride:float) -> void:
+func _firework_tick(displays:Array[MeshInstance3D],launches:Array[Vector3],phase:float,gain:float,height:float,beat_offset:float,index_stride:float,clip:float) -> void:
 	for i in displays.size():
 		var display:=displays[i]
-		var flight:=fposmod(sweep/CYCLE_SECONDS+float(i)*index_stride+beat_offset,1.0)
+		var slot:=sweep/CYCLE_SECONDS+float(i)*index_stride+beat_offset
+		var volley:=floori(slot)
+		var flight:=fposmod(slot,1.0)
+		var pattern:=posmod(i+volley,4)
 		var climb:=clampf(flight/FLIGHT_END,0.0,1.0)
 		var rise:=1.0-(1.0-climb)*(1.0-climb)
-		display.position=launches[i]+Vector3.UP*(8.0+height*rise)
+		display.position=launches[i]+Vector3.UP*(8.0+height*lerpf(.87,1.13,float(posmod(i+volley*2,5))*.25)*rise)
 		var mat:=display.material_override as ShaderMaterial
 		mat.set_shader_parameter(&"progress",flight)
-		mat.set_shader_parameter(&"tint",PALETTE.tint(phase+float(i)*.14+beat_offset,.75))
+		mat.set_shader_parameter(&"burst_style",pattern)
+		mat.set_shader_parameter(&"burst_scale",lerpf(.86,1.13,float(posmod(i*2+volley,5))*.25))
+		mat.set_shader_parameter(&"effect_view_far",maxf(clip,0.0))
+		mat.set_shader_parameter(&"tint",PALETTE.tint(phase+float(i)*.14+beat_offset+float(pattern)*.09,.75))
 		mat.set_shader_parameter(&"gain",gain)
 		display.show()
 
@@ -110,8 +124,8 @@ func tick(phase:float,strength:float,delta:float,clip:float) -> void:
 			spots[i].hide()
 		return
 	sweep+=clampf(delta,0.0,.1)
-	_firework_tick(celebrations,_settlement_launches,phase,gain,95.0,0.0,.19)
-	_firework_tick(meridian_celebrations,_meridian_launches,phase,gain,77.0,.04,1.0/3.0)
+	_firework_tick(celebrations,_settlement_launches,phase,gain,SETTLEMENT_BURST_HEIGHT,0.0,.19,clip)
+	_firework_tick(meridian_celebrations,_meridian_launches,phase,gain,MERIDIAN_BURST_HEIGHT,.04,1.0/3.0,clip)
 	for i in beams.size():
 		var angle:=sweep*(1.08+float(i%5)*.13)+float(i)*2.399963
 		var direction:=Vector3(.45*sin(angle),1.0,.43*cos(angle*.83)).normalized()

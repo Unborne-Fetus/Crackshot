@@ -248,6 +248,41 @@ func _run() -> void:
 		for x in range(0,off_frame.get_width(),4):
 			off_energy+=absf(off_frame.get_pixel(x,y).get_luminance()-burst_control.get_pixel(x,y).get_luminance())
 	check(off_energy<.1,"settlement celebration fully disappears after fade")
+	# Check the enlarged, high burst at realistic cross-basin distance
+	# with conservative camera settings. Only the cosmetic viewport
+	# fixture is moved; this is not a guarantee through all terrain.
+	camera.far=1760.0
+	camera.position=Vector3(0,48,9200)
+	burst.position=Vector3(0,560,0)
+	quad.size=Vector2(340,340)
+	burst.extra_cull_margin=50000.0
+	camera.look_at(burst.position)
+	effect.set_shader_parameter(&"effect_view_far",camera.far)
+	burst.hide()
+	var distant_background:=await capture()
+	burst.show()
+	effect.set_shader_parameter(&"gain",1.0)
+	effect.set_shader_parameter(&"progress",.47)
+	var first_pattern:Image
+	for style in 4:
+		effect.set_shader_parameter(&"burst_style",style)
+		var frame:=await capture()
+		var center:=frame.get_size()/2
+		var changes:=0
+		var different:=0
+		for y in range(center.y-24,center.y+25):
+			for x in range(center.x-24,center.x+25):
+				var light:=frame.get_pixel(x,y).get_luminance()
+				changes+=int(light>distant_background.get_pixel(x,y).get_luminance()+.025)
+				if first_pattern!=null:
+					different+=int(absf(light-first_pattern.get_pixel(x,y).get_luminance())>.025)
+		print("PARTY OPTICS 9.2km firework style ",style,": ",changes," lit pixels, ",different," changed")
+		check(changes>=6,"all four styles remain visible at 9.2 km with low clip")
+		if style==0:
+			first_pattern=frame
+		else:
+			check(different>=6,"the distant firework shape changes between styles")
+		check(frame.save_png(OUT+"06b-distant-firework-"+str(style)+".png")==OK,"capture distant firework style")
 	if failures==0:
 		print("CRACKSHOT PARTY OPTICS PASS")
 	quit(int(failures>0))

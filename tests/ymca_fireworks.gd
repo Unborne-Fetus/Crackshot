@@ -38,12 +38,20 @@ func _run() -> void:
 		check(spot.position.is_equal_approx(effects.origins[i]),"settlement lamp retains its launch origin")
 		check(spot.visible and spot.light_energy>0.0,"settlement spotlight is enabled with its beam")
 	var rising_height:=settlement.position.y
-	check(rising_height>settled_pos.y and rising_height<settled_pos.y+80.0,"firework launches upward before bursting")
+	check(rising_height>settled_pos.y and rising_height<settled_pos.y+200.0,"firework launches upward before bursting")
 	for i in 18:
 		world.update_settlement_party_beacons(.21,1.0,.10,1800.0)
 	var settled_skin:=settlement.material_override as ShaderMaterial
 	var ship_skin:=ship.material_override as ShaderMaterial
-	check(settlement.position.y>rising_height+15.0,"firework reaches its higher overhead burst")
+	check(settlement.position.y>settled_pos.y+500.0 and settlement.position.y>rising_height+300.0,"settlement fireworks clear a 500 m height envelope before bursting")
+	check(ship.position.y>ship_pos.y+200.0,"Meridian bursts rise more than 200 m above their launch")
+	check((settlement.mesh as QuadMesh).size.x>=300.0 and (ship.mesh as QuadMesh).size.x>=180.0,"both sets use significantly larger burst canvases")
+	var styles:Dictionary={}
+	for display:MeshInstance3D in effects.celebrations:
+		var display_skin:=display.material_override as ShaderMaterial
+		styles[display_skin.get_shader_parameter(&"burst_style")]=true
+	check(styles.size()==4,"all four fireworks motifs are in the settlement rotation")
+	check(is_equal_approx(float(settled_skin.get_shader_parameter(&"effect_view_far")),1800.0) and settlement.extra_cull_margin>=30000.0,"decorative bursts survive the ordinary draw distance without extending terrain rendering")
 	check(float(settled_skin.get_shader_parameter(&"progress"))>.23 and float(ship_skin.get_shader_parameter(&"progress"))>.23,"settlement and Meridian both reach the starburst stage")
 	var frozen_spot_basis:Basis=effects.spots[0].basis
 	var burst_pos:=ship.position
