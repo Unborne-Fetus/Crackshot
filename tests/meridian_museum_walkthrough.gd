@@ -162,6 +162,7 @@ func _run() -> void:
 		var b: PackedVector3Array = back.mesh.surface_get_arrays(0)[Mesh.ARRAY_NORMAL]
 		check(a.size()==b.size() and front.material_override==back.material_override,"guard shell renders both sides of every original barrier span")
 		check(track.get_node_or_null(title+"ReverseBody")==null,"reverse faces do not duplicate barrier collision")
+		check(is_equal_approx(front.get_aabb().size.y,hub.TRACK_BARRIER_HEIGHT) and is_equal_approx(back.get_aabb().size.y,hub.TRACK_BARRIER_HEIGHT),"matching full-height inner and outer guard faces")
 		for i in range(0,a.size(),6):
 			check(a[i].dot(b[i])<-.98,"paired guard faces have opposite normals")
 	var signs := hub.get_node("KeelWayfinding")

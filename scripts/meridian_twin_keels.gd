@@ -7,6 +7,7 @@ const WAYFINDING_SAFE_AREA := Vector2(8.65,1.24)
 signal lift_arrived(on_skyway: bool)
 const DECK_Y := 11.0
 const TRACK_Y := 25.0
+const TRACK_BARRIER_HEIGHT := 1.13
 const INNER_X := 66.0
 const OUTER_X := 116.0
 const KEEL_CENTER := 91.0
@@ -816,16 +817,19 @@ func _racetrack() -> void:
 		_quad(inner_riser,ia,ca,cb,ib)
 		# Omit both sets of barriers at the single port entry throat.
 		if not (absf(oa.z)<5.0 and absf(ob.z)<5.0 and oa.x<0):
-			_quad(outer_rail,oa,ob,ob+Vector3.UP*1.13,oa+Vector3.UP*1.13)
-			_quad(inner_rail,ia,ib,ib+Vector3.UP*.52,ia+Vector3.UP*.52)
-			_quad(outer_inside,oa,oa+Vector3.UP*1.13,ob+Vector3.UP*1.13,ob)
-			_quad(inner_inside,ia,ia+Vector3.UP*.52,ib+Vector3.UP*.52,ib)
+			# Match the recessed-infield barrier to the outer guard height.
+			# Both rendered faces and the solid use the same endpoints.
+			var rail_top:=Vector3.UP*TRACK_BARRIER_HEIGHT
+			_quad(outer_rail,oa,ob,ob+rail_top,oa+rail_top)
+			_quad(inner_rail,ia,ib,ib+rail_top,ia+rail_top)
+			_quad(outer_inside,oa,oa+rail_top,ob+rail_top,ob)
+			_quad(inner_inside,ia,ia+rail_top,ib+rail_top,ib)
 		if i%4==0:
 			var mid:=a+TAU/256.
 			var norm:=Vector3(cos(mid),0,sin(mid))
 			var rot:=Basis(Vector3.UP,-mid)
 			_box(n,"TrackDash",norm*((ROAD_INNER+ROAD_OUTER)*.5)+h+Vector3.UP*.02,Vector3(.14,.025,2.8),"paint",false,rot)
-			_box(n,"AmberRaceRim",norm*(ROAD_OUTER-.18)+h+Vector3.UP*1.12,Vector3(.39,.12,2.2),"light",false,rot)
+			_box(n,"AmberRaceRim",norm*(ROAD_OUTER-.18)+h+Vector3.UP*(TRACK_BARRIER_HEIGHT-.01),Vector3(.39,.12,2.2),"light",false,rot)
 	_finish(n,"ContinuousRingRoad",deck,"road",true)
 	_finish(n,"RecessedInfield",center,"keel",true)
 	_finish(n,"PartyHatchWellWall",hatch_wall,"rim",true)
