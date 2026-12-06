@@ -59,7 +59,7 @@ static func build(azimuth: Node3D,artist: RefCounted,signal_color: Color) -> Dic
 		[Vector3(.27,.47,.34),Vector3(0,-.44,-.46)],
 	]:
 		Parts._box_collision(casting,part[0],Transform3D(Basis.IDENTITY,part[1]))
-	return {"pivot":azimuth,"pitch":pitch,"casing":casting,"tip":tip}
+	return {"pivot":azimuth,"pitch":pitch,"casing":casting,"tip":tip,"party_model":cosmetic,"party_pose":cosmetic.rotation}
 
 static func _brace(holder: Node3D,a: Vector3,b: Vector3,width: Vector2,color: Color) -> MeshInstance3D:
 	var axis := b-a

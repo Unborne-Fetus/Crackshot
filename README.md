@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 438 (v0.438.0)
+
+- Give the North Ramp sentry shells mirrored sway and head nods in time with YMCA, without changing collisions or their normal behavior.
+- Include the lift cabin lantern and floor strips in the rainbow lighting.
+- Clear rain visuals and sound during YMCA even when opening an editor would otherwise freeze the shower.
+
 ## Field Test 437 (v0.437.0)
 
 - Triple the previous sky beam length to 3,480m, increase brightness, and mount the Meridian housings on the deck.

@@ -921,6 +921,23 @@ func _build_guard(s: float,artist: RefCounted) -> void:
 	turret.merge({"beam":beam,"last":-1.05-float(_turrets.size())*0.22,"flash_to":0.0,"pulses":0})
 	_turrets.append(turret)
 
+# Choreograph only the rendered shells. The mount, collision and ordinary
+# sentry behavior remain in the original physics update.
+func update_sentry_party(phase: float,strength: float) -> void:
+	var gain := smoothstep(0.0,1.0,strength)
+	for i in _turrets.size():
+		var sentry := _turrets[i]
+		var model: Node3D = sentry["party_model"]
+		var rest: Vector3 = sentry["party_pose"]
+		if gain <= 0.0 or sentry["beam"].visible:
+			model.rotation = rest
+			continue
+		var beat := phase*TAU*3.0
+		var side := -1.0 if i%2==0 else 1.0
+		var sway := sin(beat)*side
+		var nod := cos(beat*2.0)*.5+.5
+		model.rotation = rest+Vector3(-.16*nod,sway*.30,sway*.12)*gain
+
 func _physics_process(delta: float) -> void:
 	if not _built:
 		return

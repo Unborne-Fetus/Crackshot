@@ -392,6 +392,13 @@ func _run() -> void:
 	check(hub._rainbow_perimeter.size()==16 and hub._rainbow_lenses.size()>16,"both full hull perimeters and architectural lamps participate")
 	check(game.arena._radio_party and not game.arena._radio_storm,"party drives night clock and suppresses storm")
 	check(is_zero_approx(game.arena._basin_overcast_target),"party clears stale outdoor overcast even indoors")
+	weather.tick(.1,Vector3.ZERO,370.0,true,true,false)
+	var damp:float=weather.ground_wetness
+	check(weather.visible,"test begins with an active outdoor shower")
+	weather.tick(.1,Vector3.ZERO,370.0,true,true,true,true)
+	check(not weather.visible and weather.intensity==0.0 and not rain_voice.playing and is_equal_approx(weather.ground_wetness,damp),"YMCA clears rain visuals and audio even when weather would otherwise freeze")
+	weather.tick(.1,Vector3.ZERO,370.0,true,false,false,true)
+	check(not weather.visible and weather.intensity==0.0,"YMCA blocks natural rain outdoors")
 	check(game.arena.mats["window"].albedo_color!=original_window,"window lenses participate in party")
 	var target_clock: float=fposmod(22.0/24.0-game.arena.BASIN_INITIAL_PHASE,1.0)*game.arena.BASIN_DAY_SECONDS
 	var remaining: float=absf(fposmod(target_clock-game.arena._basin_clock+game.arena.BASIN_DAY_SECONDS*.5,game.arena.BASIN_DAY_SECONDS)-game.arena.BASIN_DAY_SECONDS*.5)
@@ -436,7 +443,10 @@ func _run() -> void:
 		check(beam.visible and is_equal_approx(beam_mesh.height,3480.0),"sky beam triples the previous 1160m length")
 		check(beam.material_override is ShaderMaterial,"beam has tapered alpha shader")
 		var foot:=beam.position-beam.basis.y*beam_mesh.height*.5
-		check(foot.distance_to(hub._party_beam_origins[i])<.002 and is_equal_approx(foot.y,hub.DECK_Y+1.20),"sweeping beam stays anchored to deck housing")
+		# Subtracting a 1.74 km float32 half-beam can lose a fraction
+		# of a millimeter. Test the rendered foot against the actual head.
+		var head:MeshInstance3D=hub._party_beam_heads[i]
+		check(foot.distance_to(head.position)<.002 and absf(head.position.y-(hub.DECK_Y+1.20))<.0001,"sweeping beam stays within 2 mm of the actual deck housing")
 	hub.set_party_view_distance(1700.0)
 	for beam in hub._party_beams:
 		check(beam.extra_cull_margin>=30000.0 and is_equal_approx(float((beam.material_override as ShaderMaterial).get_shader_parameter(&"beam_view_far")),1700.0),"distant beam rendering bypasses ordinary mesh culling without changing camera")
@@ -473,10 +483,27 @@ func _run() -> void:
 		check(spot.visible and spot.light_energy>10.0 and spot.spot_angle<=6.0 and spot.spot_range==120.0,"reflection projects narrow actual light onto surroundings")
 	check(hub._party_beam_heads.size()==11,"all eleven searchlights have physical visual fixtures")
 	check(is_equal_approx(hub._party_strength,1.0),"party lighting reaches full strength after fade-in")
+	var meridian:Node3D=game.arena.open_world.base
+	check(meridian._turrets.size()==2,"two real North Ramp sentries can join the party")
+	if meridian._turrets.size()==2:
+		var left:Dictionary=meridian._turrets[0]
+		var right:Dictionary=meridian._turrets[1]
+		var pivot_before:Transform3D=left.pivot.transform
+		var casing_before:Transform3D=left.casing.global_transform
+		meridian.update_sentry_party(1.0/12.0,1.0)
+		check(left.party_model.rotation.y<left.party_pose.y-.25 and right.party_model.rotation.y>right.party_pose.y+.25,"sentries visibly sway in opposite directions on beat")
+		check(left.pivot.transform.is_equal_approx(pivot_before) and left.casing.global_transform.is_equal_approx(casing_before),"dance leaves the base and its collision untouched")
+		meridian.update_sentry_party(0.0,1.0)
+		check(left.party_model.rotation.x<left.party_pose.x-.15,"sentries visibly nod on beat")
+		meridian.update_sentry_party(0.0,0.0)
+		check(left.party_model.rotation.is_equal_approx(left.party_pose) and right.party_model.rotation.is_equal_approx(right.party_pose),"both shells return to their ordinary pose")
+	var cabin_tint:Color=hub._cabin_floor_strip.get_shader_parameter(&"steel_tint")
+	var cabin_lantern:Color=hub._cabin_side_finish.get_shader_parameter(&"steel_tint")
 	var old_pose:Basis=hub._party_beams[0].basis
 	var old_phase:float=hub._rainbow_phase
 	hub.set_underside_rainbow(true,.1)
 	check(not old_pose.is_equal_approx(hub._party_beams[0].basis),"sky beams sweep")
+	check(not cabin_tint.is_equal_approx(hub._cabin_floor_strip.get_shader_parameter(&"steel_tint")) and not cabin_lantern.is_equal_approx(hub._cabin_side_finish.get_shader_parameter(&"steel_tint")),"lift floor strips and cabin lantern join the rainbow palette")
 	check(is_equal_approx(fposmod(hub._rainbow_phase-old_phase,1.0),.1*127.0/60.0/6.0),"palette advances one sixth per beat at 127 BPM")
 	radio.set_suspended(true)
 	check(radio.rainbow_requested() and not radio.is_audible(),"game suspension retains selected party visual state")
@@ -508,6 +535,9 @@ func _run() -> void:
 		hub.set_underside_rainbow(false,.1)
 		game.arena.set_radio_environment(false,false,.1)
 	check(not hub._rainbow_active and hub._party_strength==0.0,"manual stop completes the fade")
+	var cabin_night:float=smoothstep(0.0,1.0,hub._last_cabin_night)
+	var normal_strip:=Color("#54a6a0").lerp(Color("#b78753"),cabin_night)
+	check(normal_strip.is_equal_approx(hub._cabin_floor_strip.get_shader_parameter(&"steel_tint")),"lift strips restore the normal day/night finish after the song")
 	check(not party_ball.visible and hub._party_ball_rise==0.0,"manual stop removes mirror ball and resets rise")
 	check(not hub._party_pedestal.visible and not hub._party_pedestal_base.visible and hub._party_ball_solid.collision_layer==0 and hub._party_pedestal_solid.collision_layer==0,"parked ball and pedestal do not obstruct the floor")
 	check(is_zero_approx(hub._party_hatch_open),"hatch closes after retraction")

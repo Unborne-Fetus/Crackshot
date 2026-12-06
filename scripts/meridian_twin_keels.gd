@@ -1453,6 +1453,7 @@ func set_underside_rainbow(enabled: bool,delta: float) -> void:
 		for lamp in _authored_lamps:
 			var p:=to_local(lamp.global_position)
 			lamp.light_color=Color("#d9e9ed").lerp(Color("#ffb16b"),_last_cabin_night).lerp(_party_tint(_rainbow_phase+atan2(p.z,p.x)/TAU,.74),blend)
+		_update_cabin_light_finishes(blend)
 		for i in _party_spots.size():
 			_party_spots[i].light_color=_party_tint(_rainbow_phase+float(i)/8.0,.88)
 			_party_spots[i].light_energy=10.0*blend
@@ -1479,6 +1480,16 @@ func set_underside_rainbow(enabled: bool,delta: float) -> void:
 			beam.hide()
 		set_cabin_night(_last_cabin_night)
 
+func _update_cabin_light_finishes(party:float) -> void:
+	var night := smoothstep(0.0,1.0,_last_cabin_night)
+	if _cabin_floor_strip!=null:
+		var ordinary := Color("#54a6a0").lerp(Color("#b78753"),night)
+		_cabin_floor_strip.set_shader_parameter(&"steel_tint",ordinary.lerp(_party_tint(_rainbow_phase+.17,.86),party))
+		_cabin_floor_strip.set_shader_parameter(&"strip_gain",lerpf(lerpf(CABIN_FLOOR_DAY_GAIN,CABIN_FLOOR_NIGHT_GAIN,night),1.0,party))
+	if _cabin_side_finish!=null:
+		var ordinary := Color("#acf4e7").lerp(Color("#ffce94"),night)
+		_cabin_side_finish.set_shader_parameter(&"steel_tint",ordinary.lerp(_party_tint(_rainbow_phase+.53,.86),party))
+
 func set_cabin_night(amount:float) -> void:
 	var night:=clampf(amount,0.0,1.0)
 	_last_cabin_night=night
@@ -1489,11 +1500,7 @@ func set_cabin_night(amount:float) -> void:
 	if not _rainbow_active:
 		for i in _rainbow_exhausts.size():
 			_paint_exhaust(i,normal.emission,1.45)
-	if _cabin_floor_strip!=null:
-		_cabin_floor_strip.set_shader_parameter(&"steel_tint",Color("#54a6a0").lerp(Color("#b78753"),blend))
-		_cabin_floor_strip.set_shader_parameter(&"strip_gain",lerpf(CABIN_FLOOR_DAY_GAIN,CABIN_FLOOR_NIGHT_GAIN,blend))
-	if _cabin_side_finish!=null:
-		_cabin_side_finish.set_shader_parameter(&"steel_tint",Color("#acf4e7").lerp(Color("#ffce94"),blend))
+	_update_cabin_light_finishes(smoothstep(0.0,1.0,_party_strength))
 	var panel_lamp:StandardMaterial3D=_colors["light"]
 	panel_lamp.emission_energy_multiplier=lerpf(.04,.85,night)
 	for lamp:OmniLight3D in _authored_lamps:
