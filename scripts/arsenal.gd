@@ -2358,6 +2358,9 @@ func _drop_sidearm_cases() -> void:
 	var feed: Node3D = _viewmodel_rigs[PISTOL_SLOT].get("feed")
 	var face: Node3D = _viewmodel_rigs[PISTOL_SLOT].get("seated_visual")
 	var art_origin := face.global_position if is_instance_valid(face) else (feed.global_position if is_instance_valid(feed) else _view.global_position)
+	# Capture resolved world velocity once. Cases remain independent when the
+	# player stops, turns, lands, or changes direction later in the animation.
+	var inherited := _actor.get_real_velocity() if is_instance_valid(_actor) else Vector3.ZERO
 	var origin := art_origin
 	var distance := clampf((origin - _camera.global_position).dot(ahead), .38, .70)
 	origin = Vector3(origin.x, minf(origin.y, _camera.global_position.y + .15), origin.z)
@@ -2378,7 +2381,7 @@ func _drop_sidearm_cases() -> void:
 			offset = bit.global_position-art_origin
 		case_mesh.global_position = origin + offset
 		_sidearm_cases.append({"node": case_mesh, "life": 3.5, "bounces": 0,
-			"velocity": ahead * (.78 + .14 * (i % 3)) + right * (.29 * (i - 2.5)) + Vector3.DOWN * (.42 + .19 * i),
+			"velocity": inherited + ahead * (.78 + .14 * (i % 3)) + right * (.29 * (i - 2.5)) + Vector3.DOWN * (.42 + .19 * i),
 			"spin": Vector3(7.0 + i, 3.0 - i, -5.0 + 2 * i)})
 
 func _tick_sidearm_cases(delta: float) -> void:

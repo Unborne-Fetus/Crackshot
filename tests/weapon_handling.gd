@@ -67,9 +67,12 @@ func _run() -> void:
 			expect(not hand.visible and feed.position.is_equal_approx(Vector3(rig.feed_home)),
 				"sidearm starts seated with no support hand in view")
 		if slot==2:
-			sample(arsenal,length*.128)
-			expect(firing_roll(rig)<-.07 and not hand.visible,"the shooting wrist leads the opening flick")
-			sample(arsenal,length*.162)
+			sample(arsenal,length*.091)
+			var open_windup := firing_roll(rig)
+			sample(arsenal,length*.036)
+			expect(open_windup>.04 and firing_roll(rig)<-.19 and not hand.visible,
+				"the opening wrist crosses rapidly from counter-move to snap")
+			sample(arsenal,length*.163)
 		else:
 			sample(arsenal,length*.31)
 		expect(arsenal.magazines[slot]==capacity-2,"pose never refills rounds early")
@@ -93,9 +96,12 @@ func _run() -> void:
 			sample(arsenal,length*.30)
 			expect(hand.visible and rig.refill_visual.visible and model.rotation.x<0.0,
 				"the view tilts down and the support hand visibly brings up the refill")
-			sample(arsenal,length*.240)
-			expect(firing_roll(rig)>.11 and not hand.visible,"the shooting wrist leads the closing flick")
-			sample(arsenal,length*.040)
+			sample(arsenal,length*.195)
+			var close_windup := firing_roll(rig)
+			sample(arsenal,length*.041)
+			expect(close_windup<-.04 and firing_roll(rig)>.23 and not hand.visible,
+				"the closing wrist crosses rapidly from counter-move to snap")
+			sample(arsenal,length*.044)
 			expect(feed.position.is_equal_approx(Vector3(rig.feed_home)) and feed.rotation.is_zero_approx() and not rig.refill_visual.visible,
 				"the final flick returns the cylinder and clears the refill effect")
 		elif slot==0:
@@ -146,7 +152,7 @@ func _run() -> void:
 	var floor_body := StaticBody3D.new()
 	var floor_shape := CollisionShape3D.new()
 	var floor_box := BoxShape3D.new()
-	floor_box.size = Vector3(20, .2, 20)
+	floor_box.size = Vector3(60, .2, 60)
 	floor_shape.shape = floor_box
 	floor_body.position = Vector3(0, -.10, 0)
 	floor_body.add_child(floor_shape)
@@ -166,6 +172,9 @@ func _run() -> void:
 	sample(arsenal, sidearm_duration * .25)
 	expect(arsenal._sidearm_cases.size() == 6 and arsenal.magazines[2] == 0,
 		"drop fires only once and cannot alter actual ammo")
+	var stationary: Array[Vector3] = []
+	for fx: Dictionary in arsenal._sidearm_cases:
+		stationary.append(fx.velocity)
 	for step in 120:
 		arsenal._tick_sidearm_cases(1.0 / 60.0)
 	var landing_spots: Array[Vector3] = []
@@ -178,6 +187,25 @@ func _run() -> void:
 	expect(arsenal.magazines[2] == 6, "six-shot capacity is unchanged")
 	arsenal._tick_sidearm_cases(2.0)
 	expect(arsenal._sidearm_cases.is_empty(), "spent cases expire instead of accumulating")
+	arsenal.magazines[2] = 0
+	expect(arsenal.reload_weapon(), "start the moving reload")
+	actor.velocity = Vector3(13.0, 3.2, -8.0)
+	actor.move_and_slide()
+	var carried: Vector3 = actor.get_real_velocity()
+	expect(carried.length()>10.0 and carried.y>2.0, "fixture moves and rises through real body motion")
+	sample(arsenal, sidearm_duration * .41)
+	actor.velocity = Vector3.ZERO
+	actor.move_and_slide()
+	var start: Vector3 = arsenal._sidearm_cases[0].node.global_position
+	for i in stationary.size():
+		var fx: Dictionary = arsenal._sidearm_cases[i]
+		expect(Vector3(fx.velocity).is_equal_approx(stationary[i]+carried),
+			"each moving case adds the resolved horizontal and vertical player velocity once")
+	arsenal._tick_sidearm_cases(1.0 / 60.0)
+	var travel: Vector3 = arsenal._sidearm_cases[0].node.global_position-start
+	expect(travel.x>.15 and travel.z<-.08 and travel.y>0.0,
+		"cases keep moving independently even after the player stops")
+
 	if failures==0:
 		print("CRACKSHOT WEAPON HANDLING PASS: real draw, shot and ammo-timed reload dispatch; differentiated hand and part motion")
 	quit(0 if failures==0 else 1)
