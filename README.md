@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 300 (v0.300.0)
+
+- Synchronize world canopy wind and water movement with the existing pause-aware ground foliage clock; keep independent museum previews and explicit render fixture overrides.
+
 ## Field Test 299 (v0.299.0)
 
 - Add twenty original Western songs to the roaming score, bringing the ambient rotation to twenty-eight. New arrangements include fiddle reels, border waltzes, trail ballads, and trumpet-led showdown themes.

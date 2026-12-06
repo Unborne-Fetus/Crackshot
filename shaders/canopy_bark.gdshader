@@ -1,7 +1,10 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 
+global uniform float crackshot_basin_motion_seconds;
 uniform float flora_time = -1.0;
+// World instances share a pause-aware clock; museum previews keep TIME.
+uniform bool use_environment_clock = false;
 // One mipmapped tap contains tangent relief (RG) and fissure pigment (B).
 // Keep this data linear; RGB is not a display-color image.
 uniform sampler2D bark_relief : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -13,7 +16,7 @@ void vertex() {
 	// Per-tree offsets preserve the cylinder seam and avoid copied scars.
 	bark_phase=fract(sin(dot(MODEL_MATRIX[3].xz,vec2(.411,.615)))*1991.37);
 	basin_bend_foliage(VERTEX,NORMAL,MODEL_MATRIX,clamp(1.0-COLOR.a,0.0,1.0),
-		1.0,UV2.x,flora_time<0.0 ? TIME : flora_time);
+		1.0,UV2.x,flora_time<0.0 ? (use_environment_clock ? crackshot_basin_motion_seconds : TIME) : flora_time);
 }
 
 void fragment() {
@@ -26,8 +29,8 @@ void fragment() {
 		ALBEDO *= leaf.x;
 		ROUGHNESS = clamp(ROUGHNESS-leaf.y,.76,.92);
 	}
-	// Canopy sidewalls alone have actual wrapped UVs. All leaf, seed,
-	// petal and trunk-end UVs use the negative sentinel; don't texture them.
+	// Bark sidewalls alone have wrapped positive UVs. Mapped foliage uses
+	// its separate negative range; seed cores and trunk ends stay untextured.
 	float detail = 1.0-smoothstep(37.0,108.0,length(VERTEX));
 	if (UV.x>=0.0 && detail>.001) {
 		vec2 bark_uv = UV + vec2(bark_phase,1.699*bark_phase);

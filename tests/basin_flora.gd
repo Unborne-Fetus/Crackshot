@@ -218,6 +218,23 @@ func _run() -> void:
 	print("BASIN LEAF DETAIL: ",textured_cover," cover profiles, ",textured_understory," mapped understory species")
 	# All six canopy silhouettes now use the existing close-range leaf
 	# detail channel, including the filter crowns and Moonspindle ribs.
+	# The actual six world canopy meshes must share the pause-aware
+	# environment clock; the source preview material must stay independent.
+	var preview_material := preload("res://materials/basin_canopy_bark.tres") as ShaderMaterial
+	var world_canopy_material: ShaderMaterial
+	for kind in FLORA.LARGE_NAMES.size():
+		var world_mesh: Mesh = world._growth_mesh[6+kind]
+		var clock_material := world_mesh.surface_get_material(0) as ShaderMaterial
+		if clock_material==null:
+			art_failed=true
+			continue
+		if kind==0:
+			world_canopy_material=clock_material
+		if clock_material!=world_canopy_material or clock_material==preview_material or clock_material.get_shader_parameter(&"use_environment_clock")!=true:
+			art_failed=true
+	if preview_material.get_shader_parameter(&"use_environment_clock")==true:
+		art_failed=true
+	print("BASIN CANOPY CLOCK: six world meshes share the environment clock")
 	var canopy_detail := FLORA.new()
 	var canopy_mapped := 0
 	for kind in FLORA.LARGE_NAMES.size():

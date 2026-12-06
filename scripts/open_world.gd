@@ -3290,6 +3290,7 @@ func _create_growth_meshes() -> void:
 	var understory := ShaderMaterial.new()
 	understory.shader = UNDERSTORY_SHADER
 	var canopy_motion := preload("res://materials/basin_canopy_bark.tres").duplicate() as ShaderMaterial
+	canopy_motion.set_shader_parameter(&"use_environment_clock",true)
 	for biome in BIOME_BASE.size():
 		_growth_mesh.append(_flora_species.canopy(biome,canopy_motion))
 		_undergrowth_mesh.append(_flora_species.understory(biome,understory))

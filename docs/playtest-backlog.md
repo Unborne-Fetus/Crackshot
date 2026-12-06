@@ -636,3 +636,7 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 ### Field Test 298 — settlement sign fitting
 
 - Partial follow-up to `0f121b1a16c797196a686e0456cc7278`. Fit two physical plaque types at all seven independent frontier settlements (14 placements). Center the outward-facing arrival names and move the text outside the backplate. Preserve original wording, collision, and dialogue interaction. Exercise all fourteen actual authored nodes in the existing Windows frontier dialogue regression. Visual and runtime verification pending; no claim of worldwide sign completion.
+
+### Field Test 300 — synchronized world foliage motion
+
+- Source audit: canopy wind used engine TIME while ground foliage and water used the Arena's pause-aware environment clock. Set a dedicated world-only material switch shared by all six canopy meshes, preserving independent preview material animation and explicit fixture times. Existing mesh, UV, collision and placement budgets unchanged. Add binding checks for all six canopy species and preview isolation. Runtime and visual verification pending.
