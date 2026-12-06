@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 298 (v0.298.0)
+
+- Fit fourteen physical settlement signs to their backing plates across all seven independent frontier settlements; center and clear the outward-facing arrival signs.
+
 ## Field Test 297 (v0.297.0)
 
 - Restore the missing in-game release notes for the recent patches and synchronize the Web version label.

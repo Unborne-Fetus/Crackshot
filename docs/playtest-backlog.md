@@ -632,3 +632,7 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 ### Field Test 296 — softened Skyway floor lighting
 
 - Addresses `542d4e8f5cb427b7a268c86a2d2e2083`. Report timeline locates the player on the Skyway elevator. Separate floor strip brightness from the handrail lighting and apply a restrained day/night intensity curve without changing floor tint, collision, lighting geometry or other cabin materials. Add checks for both strip bindings, seven clock samples, restored daylight and unchanged rail/steel settings. Runtime and visual confirmation pending.
+
+### Field Test 298 — settlement sign fitting
+
+- Partial follow-up to `0f121b1a16c797196a686e0456cc7278`. Fit two physical plaque types at all seven independent frontier settlements (14 placements). Center the outward-facing arrival names and move the text outside the backplate. Preserve original wording, collision, and dialogue interaction. Exercise all fourteen actual authored nodes in the existing Windows frontier dialogue regression. Visual and runtime verification pending; no claim of worldwide sign completion.

@@ -1,4 +1,7 @@
 extends RefCounted
+const SignFit := preload("res://scripts/physical_sign_fit.gd")
+const DIALOGUE_SIGN_AREA := Vector2(5.96,.80)
+const ARRIVAL_SIGN_AREA := Vector2(5.36,1.32)
 ## Windows frontier settlements. World coordinates stay on the legacy atlas grid.
 ## A site belongs to exactly one terrain chunk and leaves with that chunk.
 
@@ -79,9 +82,14 @@ func _build(holder: Node3D, origin: Vector2, ground: Callable, row: Dictionary) 
 	_box(site,Vector3(-4,3,-2.5),Vector3(6.9,0.22,5.9),canopy)
 	_box(site,Vector3(-4,1.1,-4.8),Vector3(6.2,2.2,0.18),STEEL,true)
 	_label(site,Vector3(-4,2.48,0.16),row["name"],accent,40,0.012)
-	_label(site,Vector3(-4,1.71,-4.68),row["dialogue"],LIGHT,25,0.0058)
-	var front := _label(site,Vector3(0,2.7,-6.7),row["name"],accent,35,0.010)
+	var dialogue_sign := _label(site,Vector3(-4,1.71,-4.68),row["dialogue"],LIGHT,25,0.0058)
+	dialogue_sign.name = "PavilionMessage"
+	SignFit.fit(dialogue_sign,DIALOGUE_SIGN_AREA)
+	# The outward-facing plaque is centered and clear of its backplate.
+	var front := _label(site,Vector3(0,2.1,-6.75),row["name"],accent,35,0.010)
+	front.name = "ArrivalName"
 	front.rotation.y = PI
+	SignFit.fit(front,ARRIVAL_SIGN_AREA)
 	_box(site,Vector3(0,2.1,-6.65),Vector3(5.6,1.6,0.15),DARK)
 	_citizen(site,Vector3(-4.8,0,-1.7),row["role"],accent,canopy,row["dialogue"])
 	_citizen(site,Vector3(6.0,0,3.5),"Free Settler",accent,DARK,"No patrols here. Just people keeping the lamps on.")

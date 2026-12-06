@@ -2,11 +2,34 @@ extends SceneTree
 const GAME := preload("res://main.tscn")
 const SETTLEMENT := preload("res://scripts/friendly_frontier.gd")
 const ARENA := preload("res://scripts/arena.gd")
+const SignFit := preload("res://scripts/physical_sign_fit.gd")
 
 func _initialize() -> void:
 	call_deferred("_run")
 
 func _run() -> void:
+	# Instantiate the same authored sign geometry for each settlement,
+	# independent of which live frontier chunk is currently streamed.
+	var fixture := Node3D.new()
+	root.add_child(fixture)
+	var flat_ground := func(_p: Vector2) -> float: return 10.0
+	var checked := 0
+	for row: Dictionary in SETTLEMENT.sites():
+		SETTLEMENT.new()._build(fixture,row.position,flat_ground,row)
+		var authored := fixture.get_child(-1) as Node3D
+		var message := authored.get_node("PavilionMessage") as Label3D
+		var arrival := authored.get_node("ArrivalName") as Label3D
+		assert(message.text==row.dialogue and arrival.text==row.name,"original sign copy preserved")
+		for sign: Label3D in [message,arrival]:
+			var area: Vector2 = sign.get_meta(&"sign_safe_area")
+			var measured := SignFit.dimensions(sign)
+			assert(measured.x<=area.x+.001 and measured.y<=area.y+.001,"settlement sign fits within its plaque")
+			assert(sign.pixel_size>0.0 and sign.no_depth_test==false,"physical sign remains depth tested")
+			checked+=1
+		assert(arrival.position.is_equal_approx(Vector3(0,2.1,-6.75)) and is_equal_approx(arrival.rotation.y,PI),"arrival sign centered outside backing")
+		assert(message.position.z>-4.71,"pavilion lettering sits outside the wall")
+	assert(checked==14,"both plaque types checked at all seven settlements")
+	fixture.free()
 	var game = GAME.instantiate()
 	game.campaign_save_path = "user://test_frontier_dialogue_no_campaign.cfg"
 	game.reward_save_path = "user://test_frontier_dialogue_no_rewards.cfg"
