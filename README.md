@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 289 (v0.289.0)
+
+- Separate the outer rim regression into exact position, normal direction, exact color, reach and geometry-budget assertions. Match the existing north-rim angular tolerance for re-encoded mesh normals while retaining exact positions and colors, winding, adjacent seam and release gating checks. v288 failed the composite rim assertion; the re-encoded normal hypothesis still requires CI confirmation.
+
 ## Field Test 288 (v0.288.0)
 
 - Pin the archived rim fixture to the original map layout, verify upward-facing cliff triangle winding and adjacent western cliff seams, and require both existing rim and shoreline regressions before Windows publication. Preserve the release policy and existing world geometry.

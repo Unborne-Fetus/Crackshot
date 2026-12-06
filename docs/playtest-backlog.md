@@ -620,3 +620,7 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 ### Field Test 288 — western scenery release checks
 
 - Pin the archived rim fixture to the original map layout, verify upward-facing cliff triangle winding and adjacent western cliff seams, and require both existing rim and shoreline regressions before Windows publication. Preserve the release policy and existing world geometry. Actual expanded-map boundary and visual appearance remain to be validated. CI pending.
+
+### Field Test 289 — rim validation diagnostics
+
+- Separate the outer rim regression into exact position, normal direction, exact color, reach and geometry-budget assertions. Match the existing north-rim angular tolerance for re-encoded mesh normals while retaining exact positions and colors, winding, adjacent seam and release gating checks. v288 failed the composite rim assertion; the re-encoded normal hypothesis still requires CI confirmation. Windows job 145914342247 failed the combined assertion on all five outer apron probes, but emitted no winding or adjacent-seam failures. No production mesh changes.

@@ -101,11 +101,15 @@ func _verify_outer_apron(world: World,key: Vector2i,label: String,outward: Vecto
 	expect(is_instance_valid(apron),label+" is present")
 	if not is_instance_valid(apron):
 		return
-	var original: PackedVector3Array = source.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var source_arrays := source.mesh.surface_get_arrays(0)
+	var original: PackedVector3Array = source_arrays[Mesh.ARRAY_VERTEX]
 	var arrays := apron.mesh.surface_get_arrays(0)
 	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var stride := World.SUBDIVISIONS+1
 	var welded := true
+	var normal_match := true
+	var color_match := true
+	var reach_match := true
 	for i in stride:
 		var index := World.SUBDIVISIONS*stride+i
 		if outward==Vector3.RIGHT:
@@ -113,11 +117,17 @@ func _verify_outer_apron(world: World,key: Vector2i,label: String,outward: Vecto
 		elif outward==Vector3.LEFT:
 			index=i*stride
 		welded=welded and original[index].is_equal_approx(vertices[i])
-		welded=welded and arrays[Mesh.ARRAY_NORMAL][i].is_equal_approx(source.mesh.surface_get_arrays(0)[Mesh.ARRAY_NORMAL][index])
-		welded=welded and arrays[Mesh.ARRAY_COLOR][i].is_equal_approx(source.mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR][index])
-		welded=welded and (vertices[stride*5+i]-vertices[i]).dot(outward)>1000.0
-	expect(welded and apron.get_child_count()==0 and arrays[Mesh.ARRAY_INDEX].size()==World.SUBDIVISIONS*5*6,
-		label+" shares the exact rim and extends visual terrain only")
+		# Mesh storage may quantize a re-encoded unit normal. Use the
+		# north apron check's angular tolerance, not component identity.
+		normal_match=normal_match and arrays[Mesh.ARRAY_NORMAL][i].dot(source_arrays[Mesh.ARRAY_NORMAL][index])>.9999
+		color_match=color_match and arrays[Mesh.ARRAY_COLOR][i].is_equal_approx(source_arrays[Mesh.ARRAY_COLOR][index])
+		reach_match=reach_match and (vertices[stride*5+i]-vertices[i]).dot(outward)>1000.0
+	expect(welded,label+" welds to exact rim vertices")
+	expect(normal_match,label+" retains rim normal direction")
+	expect(color_match,label+" retains rim color")
+	expect(reach_match,label+" extends more than 1000 m")
+	expect(apron.get_child_count()==0 and arrays[Mesh.ARRAY_INDEX].size()==World.SUBDIVISIONS*5*6,
+		label+" has the expected mesh budget and no collision")
 
 	# Godot's visible front faces use clockwise winding. Reject a strip
 	# which has the right vertices but disappears when viewed from above.
