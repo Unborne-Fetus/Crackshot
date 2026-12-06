@@ -822,7 +822,7 @@ jobs:
           case "$PRESENTATION_LANE" in
             presentation-held)
               mode=held
-              captures=(00-held-base 01-held-base 02-held-breakbeam-super 02-held-gridline-super 05-held-jasper-sniper 06-held-colt-navy 07-aimed-colt-navy 08-inspect-colt-navy 09-reload-colt-navy 10-time-stop-colt-navy)
+              captures=(00-held-base 01-held-base 02-held-breakbeam-super 02-held-gridline-super 05-held-jasper-sniper 06-held-colt-navy 07-aimed-colt-navy 08-inspect-colt-navy 09-reload-colt-navy 09b-reload-case-drop 09c-reload-refilled 10-time-stop-colt-navy)
               ;;
             presentation-workshop)
               mode=workshop

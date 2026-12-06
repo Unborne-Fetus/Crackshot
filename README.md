@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 423 (v0.423.0)
+
+- Make Blondie’s reload show seated rounds before the drop and after the refill, plant the support hand at the cylinder, and give the shooting wrist a clear opening and closing flick.
+
 ## Field Test 422 (v0.422.0)
 
 - YMCA retains the selected effect through game pause, freezes its color phase, and uses distinct slowly changing color bands. Manual radio pause or track changes restore ordinary lighting.

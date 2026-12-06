@@ -40,13 +40,23 @@ func _run() -> void:
 		var bore_bounds: AABB = barrel_in_rig*barrel.mesh.get_aabb()
 		check(absf(bore_bounds.position.z-Vector3(rig.muzzle).z)<.002,"visual muzzle matches the end of the actual uploaded barrel")
 		var fixed := exterior.transform
-		for t: float in [.0,.20,.31,.37,.56,.81,.99,1.0]:
+		for t: float in [.0,.20,.31,.37,.40,.56,.675,.81,.99,1.0]:
 			artist.apply_pose(rig,t,true,0.0)
 			check(exterior.transform.is_equal_approx(fixed),"reload never detaches the barrel or grip")
 			check(rig.action.position.is_equal_approx(Vector3(rig.action_home)),"hammer remains pinned during reload")
 			var anchor: Vector3 = rig.feed.transform*Navy.VISUAL_ANCHOR
-			check(anchor.is_equal_approx(Vector3(rig.feed_home)+Navy.VISUAL_ANCHOR),
+			check(anchor.is_equal_approx(Vector3(rig.feed_home)+Navy.VISUAL_ANCHOR*float(rig.get("sidearm_scale",1.0))),
 				"cylinder keeps the same contact point throughout the reload")
+			if is_equal_approx(t,.37) or is_equal_approx(t,.675):
+				check(rig.seated_visual.visible and rig.seated_visual.get_child_count()==6 and not rig.refill_visual.visible,
+					"six face accents show before the drop and after the refill")
+			if is_equal_approx(t,.40) or is_equal_approx(t,.56):
+				check(not rig.seated_visual.visible,"the displayed cylinder is empty between the two beats")
+			if is_equal_approx(t,.675):
+				var palm: Node3D = rig.offhand.get_node("PaddedGlove")
+				var mark := palm.to_global(Vector3(.007,.012,-.030))
+				var seat: Vector3 = rig.feed.to_global(Vector3(-.012,-.019,.042))
+				check(mark.distance_to(seat)<.002,"palm contacts the animated cylinder, not an offset float")
 			if is_equal_approx(t,.37):
 				check(rig.feed.visible and rig.feed.rotation.length()>.50
 					and rig.action.rotation.x<-.65,"open frame shows the cylinder pivot and clearly pronounced hammer motion")

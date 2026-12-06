@@ -172,15 +172,19 @@ static func settle_rig(rig: Dictionary,t: float,equip_progress: float,shot: floa
 			thump = window(fposmod(cycle,1.0),.55,.74,.76,.93) if t>=SHELL_START and t<SHELL_END else 0.0
 		if role==2:
 			var present := window(t,.018,.24,.87,.996)
-			var first_flick := window(t,.045,.105,.13,.22)
+			var first_flick := window(t,.065,.147,.15,.235)-.34*window(t,.025,.062,.076,.105)
 			var lift := window(t,.19,.327,.435,.53)
 			var lower := window(t,.46,.585,.715,.81)
-			var last_flick := window(t,.765,.826,.855,.94)
-			rig["handling_at"] = Vector3(.012,.105,-.058)*present+Vector3(.051,.015,.012)*lift
+			var last_flick := window(t,.775,.852,.865,.958)-.38*window(t,.725,.774,.79,.824)
+			# Lead with the wrist and forearm, with distinct load and follow-through.
+			var wrist := Vector3(-.22,.25,-.56)*first_flick+Vector3(.23,-.48,.59)*last_flick
+			var stroke := Vector3(-.043,.043,.013)*first_flick+Vector3(.050,-.025,.028)*last_flick
+			rig["handling_at"] = Vector3(.012,.105,-.058)*present+Vector3(.051,.015,.012)*lift \
+				+stroke+right_rest-Basis.from_euler(wrist)*right_rest
 			rig["handling_rot"] = Vector3(.26,.66,-.17)*present+Vector3(.22,.10,.02)*lift \
-				+Vector3(-.47,.09,-.11)*lower+Vector3(-.12,.11,-.26)*first_flick+Vector3(.13,-.35,.31)*last_flick
+				+Vector3(-.47,.09,-.11)*lower+wrist
 			firing.position = right_rest
-			firing.rotation = Vector3(.02,-.035,.045)*present
+			firing.rotation = Vector3(.02,-.035,.045)*present+wrist*.25
 			return
 		pitch = expose*(-.17 if role==0 else -.09)+thump*.074
 		roll = expose*[-.41,-.33,-.26,-.49][role]+thump*.07

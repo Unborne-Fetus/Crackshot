@@ -166,10 +166,22 @@ func _capture_held(arena:Node3D,view:Camera3D,weapon:Node3D)->void:
 	for i in 100:
 		weapon._process(1.0/60.0)
 	weapon.magazines[2] -= 3
-	_verify(weapon.reload_weapon(),"Colt starts the original timed reload")
-	weapon.tick_timers(float(weapon.WEAPONS[2].reload)*.31)
+	_verify(weapon.reload_weapon(),"Colt starts the two-second reload")
+	var duration: float = weapon.WEAPONS[2].reload
+	weapon.tick_timers(duration*.31)
 	weapon._process(.01)
+	_verify(navy.seated_visual.is_visible_in_tree(),"six seated game rounds are shown before the drop")
 	await _shot("09-reload-colt-navy")
+	weapon.tick_timers(duration*.14)
+	weapon._process(.01)
+	_verify(not navy.seated_visual.visible and weapon._sidearm_cases.size() == 6,
+		"drop clears the display and shows six world-space cases")
+	await _shot("09b-reload-case-drop")
+	weapon.tick_timers(duration*.232)
+	weapon._process(.01)
+	_verify(navy.seated_visual.is_visible_in_tree() and navy.offhand.is_visible_in_tree() and not navy.refill_visual.visible,
+		"refill finishes against the cylinder and leaves the seated display visible")
+	await _shot("09c-reload-refilled")
 	weapon.tick_timers(float(weapon.WEAPONS[2].reload))
 	for i in 40:
 		weapon._process(1.0/60.0)

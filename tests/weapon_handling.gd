@@ -16,6 +16,9 @@ func sample(arsenal: Node3D, time: float) -> void:
 	arsenal.tick_timers(time)
 	arsenal._process(time)
 
+func firing_roll(rig: Dictionary) -> float:
+	return rig.firing.rotation.z
+
 func _run() -> void:
 	var actor := Actor.new()
 	root.add_child(actor)
@@ -63,7 +66,12 @@ func _run() -> void:
 			sample(arsenal,length*.02)
 			expect(not hand.visible and feed.position.is_equal_approx(Vector3(rig.feed_home)),
 				"sidearm starts seated with no support hand in view")
-		sample(arsenal,length*(.29 if slot==2 else .31))
+		if slot==2:
+			sample(arsenal,length*.128)
+			expect(firing_roll(rig)<-.07 and not hand.visible,"the shooting wrist leads the opening flick")
+			sample(arsenal,length*.162)
+		else:
+			sample(arsenal,length*.31)
 		expect(arsenal.magazines[slot]==capacity-2,"pose never refills rounds early")
 		if slot==2:
 			expect(feed.visible and feed.rotation.length()>.50 and model.rotation.x>.36 and model.rotation.x<.60 and model.rotation.y>.65 and action.rotation.x<-.65,
@@ -85,7 +93,9 @@ func _run() -> void:
 			sample(arsenal,length*.30)
 			expect(hand.visible and rig.refill_visual.visible and model.rotation.x<0.0,
 				"the view tilts down and the support hand visibly brings up the refill")
-			sample(arsenal,length*.28)
+			sample(arsenal,length*.240)
+			expect(firing_roll(rig)>.11 and not hand.visible,"the shooting wrist leads the closing flick")
+			sample(arsenal,length*.040)
 			expect(feed.position.is_equal_approx(Vector3(rig.feed_home)) and feed.rotation.is_zero_approx() and not rig.refill_visual.visible,
 				"the final flick returns the cylinder and clears the refill effect")
 		elif slot==0:
