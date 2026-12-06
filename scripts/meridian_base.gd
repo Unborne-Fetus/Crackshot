@@ -401,10 +401,10 @@ func set_atrium_night(amount: float) -> void:
 
 var _party_materials: Dictionary = {}
 
-func set_radio_lighting(enabled: bool,phase: float) -> void:
+func set_radio_lighting(enabled: bool,phase: float,blend:float=1.0,night:float=0.0) -> void:
 	if enabled:
 		for i in _atrium_night_lights.size():
-			_atrium_night_lights[i].light_color=PartyPalette.tint(phase+float(i%6)/6.0,.74)
+			_atrium_night_lights[i].light_color=_atrium_day_colors[i].lerp(Color("#ffad62"),night).lerp(PartyPalette.tint(phase+float(i%6)/6.0,.74),blend)
 		var keys: Array[StringName]=[&"atrium_signal",&"ramp_signal",&"floor_guide_amber",&"amber",&"canopy_lamp"]
 		for i in keys.size():
 			var mat: StandardMaterial3D=_materials.get(keys[i])
@@ -413,8 +413,12 @@ func set_radio_lighting(enabled: bool,phase: float) -> void:
 			if not _party_materials.has(mat):
 				_party_materials[mat]=[mat.albedo_color,mat.emission]
 			var tint:=PartyPalette.tint(phase+float(i%6)/6.0,.85)
-			mat.albedo_color=tint
-			mat.emission=tint
+			var amber:=Color("#ffad62")
+			var warm:=smoothstep(0.0,1.0,night)
+			var normal:Color=[BLUE.lerp(amber,warm),BLUE.lerp(amber,warm),Color("#323b43").lerp(amber,night),_party_materials[mat][0],Color("#b4e2e5").lerp(amber,night)][i]
+			var normal_emission:Color=amber if i==2 else (_party_materials[mat][1] if i==3 else normal)
+			mat.albedo_color=normal.lerp(tint,blend)
+			mat.emission=normal_emission.lerp(tint,blend)
 	elif not _party_materials.is_empty():
 		for mat: StandardMaterial3D in _party_materials:
 			mat.albedo_color=_party_materials[mat][0]

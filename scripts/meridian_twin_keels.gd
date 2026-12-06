@@ -49,6 +49,8 @@ var _party_spots: Array[SpotLight3D] = []
 var _party_beams: Array[MeshInstance3D] = []
 var _party_beam_origins: Array[Vector3] = []
 var _party_sweep := 0.0
+var _party_strength := 0.0
+var _party_beam_heads: Array[MeshInstance3D] = []
 var _party_ball: MeshInstance3D
 var _party_ball_rise := 0.0
 const PARTY_BALL_RADIUS := 8.0
@@ -349,6 +351,10 @@ func _build_party_beams() -> void:
 			beam.material_override=material
 			beam.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			beam.hide()
+			# Model the actual fixed mount and moving optical head, not just the light cone.
+			_box(n,"SearchlightMount",origin-Vector3.UP*.28,Vector3(2.5,.56,2.5),"keel")
+			var head:=_thruster_ring(n,"SearchlightHead",origin,1.12,1.42,1.25,"frame",true)
+			_party_beam_heads.append(head)
 			_party_beam_origins.append(origin)
 			_party_beams.append(beam)
 	# A decorative, non-solid ball rises through the recessed center and
@@ -369,8 +375,8 @@ func _build_party_beams() -> void:
 	_party_ball.position=Vector3(0.0,TRACK_Y-.52-PARTY_BALL_RADIUS,0.0)
 	_party_ball.hide()
 
-func _update_party_ball(delta:float) -> void:
-	_party_ball_rise=move_toward(_party_ball_rise,1.0,clampf(delta,0.0,.1)/2.4)
+func _update_party_ball(enabled:bool,delta:float) -> void:
+	_party_ball_rise=move_toward(_party_ball_rise,1.0 if enabled else 0.0,clampf(delta,0.0,.1)/2.4)
 	var rise:=smoothstep(0.0,1.0,_party_ball_rise)
 	_party_ball.position.y=lerpf(TRACK_Y-.52-PARTY_BALL_RADIUS,TRACK_Y+12.0,rise)
 	_party_ball.rotation.y=_party_sweep*.17
@@ -388,10 +394,14 @@ func _party_tint(hue:float,saturation:float=1.0) -> Color:
 func _update_party_beam_pose(index:int) -> void:
 	var beam:=_party_beams[index]
 	var origin:=_party_beam_origins[index]
-	var angle:=_party_sweep*.31+float(index)*1.1
-	var direction:=Vector3(signf(origin.x)*(.20+.055*sin(angle)),1.0,.075*cos(angle)).normalized()
+	# Independent, incommensurate smooth paths give each light a different sweep.
+	var phase:=float(index)*2.399963
+	var speed:=1.08+float(index%5)*.13
+	var angle:=_party_sweep*speed+phase
+	var direction:=Vector3(signf(origin.x)*(.49+.26*sin(angle)+.11*sin(angle*1.73+phase)),1.0,.43*cos(angle*.83+phase)+.13*sin(angle*1.31)).normalized()
 	beam.basis=Basis(Quaternion(Vector3.UP,direction))
 	beam.position=origin+direction*PARTY_BEAM_HEIGHT*.5
+	_party_beam_heads[index].basis=beam.basis
 
 func _thruster_ring(parent: Node3D,label: String,at: Vector3,top: float,bottom: float,height: float,finish: String,capped: bool) -> MeshInstance3D:
 	var shape:=CylinderMesh.new()
@@ -1269,7 +1279,10 @@ func set_underside_rainbow(enabled: bool,delta: float) -> void:
 		var p:=_exhaust_meshes[i]
 		var pulse:=sin(_exhaust_phase*2.1+float(i)*1.73)
 		p.scale=Vector3(1.0+.13*pulse,1.0+.23*sin(_exhaust_phase*1.6+float(i)),1.0-.10*pulse)
-	if enabled:
+	_party_strength=move_toward(_party_strength,1.0 if enabled else 0.0,clampf(delta,0.0,.1)/1.8)
+	var blend:=smoothstep(0.0,1.0,_party_strength)
+	_update_party_ball(enabled,delta)
+	if enabled or _party_strength>0.0:
 		if not _rainbow_active:
 			_rainbow_active=true
 			for band in _rainbow_perimeter:
@@ -1289,10 +1302,10 @@ func set_underside_rainbow(enabled: bool,delta: float) -> void:
 					mesh.material_override=lens
 		_rainbow_phase=fposmod(_rainbow_phase+clampf(delta,0.0,.1)*PARTY_PHASE_RATE,1.0)
 		_party_sweep=fposmod(_party_sweep+clampf(delta,0.0,.1),TAU*100.0)
-		_update_party_ball(delta)
 		for i in _rainbow_exhausts.size():
 			var tint:=_party_tint(_rainbow_phase+float(i)/8.0,.87)
-			_paint_exhaust(i,tint,2.35)
+			var normal:StandardMaterial3D=_colors["thruster_glow"]
+			_paint_exhaust(i,normal.emission.lerp(tint,blend),lerpf(1.45,2.35,blend))
 		for i in _rainbow_lenses.size():
 			var mesh:=_rainbow_lenses[i]
 			if not is_instance_valid(mesh):
@@ -1301,26 +1314,29 @@ func set_underside_rainbow(enabled: bool,delta: float) -> void:
 			var hue:=fposmod(_rainbow_phase+atan2(p.z,p.x)/TAU,1.0)
 			var tint:=_party_tint(hue,.86)
 			var lens:=_rainbow_lens_materials[i]
-			lens.albedo_color=tint
-			lens.emission=tint
-			lens.emission_energy_multiplier=1.65
+			var normal:StandardMaterial3D=_colors["light"]
+			lens.albedo_color=normal.albedo_color.lerp(tint,blend)
+			lens.emission=normal.emission.lerp(tint,blend)
+			lens.emission_energy_multiplier=lerpf(0.0 if mesh in _rainbow_perimeter else normal.emission_energy_multiplier,1.65,blend)
+			if mesh in _rainbow_perimeter:
+				lens.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA if blend<1.0 else BaseMaterial3D.TRANSPARENCY_DISABLED
+				lens.albedo_color.a=blend
 		for lamp in _authored_lamps:
 			var p:=to_local(lamp.global_position)
-			lamp.light_color=_party_tint(_rainbow_phase+atan2(p.z,p.x)/TAU,.74)
+			lamp.light_color=Color("#d9e9ed").lerp(Color("#ffb16b"),_last_cabin_night).lerp(_party_tint(_rainbow_phase+atan2(p.z,p.x)/TAU,.74),blend)
 		for i in _party_spots.size():
 			_party_spots[i].light_color=_party_tint(_rainbow_phase+float(i)/8.0,.88)
+			_party_spots[i].light_energy=7.0*blend
 		for i in _party_beams.size():
 			var tint:=_party_tint(_rainbow_phase+float(i%6)/6.0,.86)
 			var material:=_party_beams[i].material_override as ShaderMaterial
 			material.set_shader_parameter(&"beam_tint",tint)
+			material.set_shader_parameter(&"party_gain",blend)
 			_update_party_beam_pose(i)
 	elif _rainbow_active:
 		_rainbow_active=false
 		_rainbow_phase=0.0
 		_party_sweep=0.0
-		_party_ball_rise=0.0
-		_party_ball.hide()
-		_party_ball.position.y=TRACK_Y-.52-PARTY_BALL_RADIUS
 		for i in _rainbow_lenses.size():
 			if is_instance_valid(_rainbow_lenses[i]):
 				_rainbow_lenses[i].material_override=_colors["light"]

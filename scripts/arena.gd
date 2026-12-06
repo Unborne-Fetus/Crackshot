@@ -118,6 +118,7 @@ var _basin_overcast_target := 0.0
 var _radio_party := false
 var _radio_storm := false
 var _radio_party_phase := 0.0
+var _radio_party_strength := 0.0
 var _basin_overcast := 0.0
 var _ramp_bounce: OmniLight3D
 var _environment_motion_active := true
@@ -522,22 +523,27 @@ func skip_basin_rest(chosen := "") -> void:
 	_sync_basin_sky()
 
 func set_radio_environment(party: bool,storm: bool,delta: float) -> void:
-	var previous:=_radio_party
+	var previous:=_radio_party_strength>0.0
 	_radio_party=party
+	_radio_party_strength=move_toward(_radio_party_strength,1.0 if party else 0.0,clampf(delta,0.0,.1)/1.8)
+	var blend:=smoothstep(0.0,1.0,_radio_party_strength)
 	_radio_storm=storm and not party
-	if party:
+	if party or _radio_party_strength>0.0:
 		_radio_party_phase=fposmod(_radio_party_phase+clampf(delta,0.0,.1)*PartyPalette.PHASE_RATE,1.0)
 		for i in _interior_lights.size():
-			_interior_lights[i].light_color=PartyPalette.tint(_radio_party_phase+float(i%6)/6.0,.74)
+			var normal:=_interior_light_colors[i].lerp(Color("#ffaf69"),_meridian_night)
+			_interior_lights[i].light_color=normal.lerp(PartyPalette.tint(_radio_party_phase+float(i%6)/6.0,.74),blend)
 		for i in 3:
 			var key: String=["mint","window","lum"][i]
 			var mat: StandardMaterial3D=mats.get(key)
 			if mat!=null:
 				var tint:=PartyPalette.tint(_radio_party_phase+float(i%6)/6.0,.85)
-				mat.albedo_color=tint
-				mat.emission=tint
+				var normal:Color=[Color("#74f4d9").lerp(Color("#ffaf69"),smoothstep(0.0,1.0,_meridian_night)),Color("#254756"),Color("#d9ffee").lerp(Color("#ffaf69"),_meridian_night)][i]
+				var normal_emission:=normal.lerp(Color("#ffaf69"),smoothstep(0.0,1.0,_meridian_night)) if i==1 else normal
+				mat.albedo_color=normal.lerp(tint,blend)
+				mat.emission=normal_emission.lerp(tint,blend)
 		if is_instance_valid(open_world) and is_instance_valid(open_world.base):
-			open_world.base.set_radio_lighting(true,_radio_party_phase)
+			open_world.base.set_radio_lighting(true,_radio_party_phase,blend,_meridian_night)
 	elif previous:
 		_radio_party_phase=0.0
 		if is_instance_valid(open_world) and is_instance_valid(open_world.base):

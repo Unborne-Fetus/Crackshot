@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 430 (v0.430.0)
+
+- Fade party lighting in and out over 1.8 seconds and retract the mirror ball over 2.4 seconds.
+- Add actual searchlight housings and wider, independently paced smooth sweeps.
+- Test transition states, final restoration and synchronized optics.
+
 ## Field Test 429 (v0.429.0)
 
 - Extend Windows release validation to the lift, lighting and surface-wear suites.

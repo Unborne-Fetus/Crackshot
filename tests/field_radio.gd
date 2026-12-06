@@ -425,6 +425,8 @@ func _run() -> void:
 		hub.set_underside_rainbow(true,.1)
 	check(absf(party_ball.position.y-(hub.TRACK_Y+12.0))<.01 and (party_ball.mesh as SphereMesh).radius==8.0,"large mirror ball rises above center infield with walking clearance")
 	check(party_ball.get_child_count()==0 and party_ball.material_override is ShaderMaterial,"mirror ball is decorative and uses rainbow finish")
+	check(hub._party_beam_heads.size()==11,"all eleven searchlights have physical visual fixtures")
+	check(is_equal_approx(hub._party_strength,1.0),"party lighting reaches full strength after fade-in")
 	var old_pose:Basis=hub._party_beams[0].basis
 	var old_phase:float=hub._rainbow_phase
 	hub.set_underside_rainbow(true,.1)
@@ -452,7 +454,14 @@ func _run() -> void:
 		check(Vector3(left.r,left.g,left.b).distance_to(Vector3(right.r,right.g,right.b))<.01,"color remains continuous across beat boundary")
 	radio.toggle_station()
 	await frames(2)
-	check(not radio.rainbow_requested() and not hub._rainbow_active,"manual radio pause stops rainbow")
+	check(not radio.rainbow_requested() and hub._rainbow_active and hub._party_strength>0.0,"manual radio pause begins a fade instead of instantly stopping rainbow")
+	var previous_ball_y:float=party_ball.position.y
+	hub.set_underside_rainbow(false,.1)
+	check(party_ball.visible and party_ball.position.y<previous_ball_y,"ball lowers gradually")
+	for i in 25:
+		hub.set_underside_rainbow(false,.1)
+		game.arena.set_radio_environment(false,false,.1)
+	check(not hub._rainbow_active and hub._party_strength==0.0,"manual stop completes the fade")
 	check(not party_ball.visible and hub._party_ball_rise==0.0,"manual stop removes mirror ball and resets rise")
 	check(hub._rainbow_lenses.is_empty() and not game.arena._radio_party,"pause restores fixtures and ordinary clock")
 	check(game.arena.mats["window"].albedo_color.is_equal_approx(original_window),"party restores original diffuse window color")
