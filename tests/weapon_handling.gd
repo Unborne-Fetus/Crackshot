@@ -61,49 +61,53 @@ func _run() -> void:
 		var action: Node3D = rig["action"]
 		if slot==2:
 			sample(arsenal,length*.02)
-			expect(not hand.visible and hand.position.y<Vector3(rig["hand_rest"]).y-.3,
-				"sidearm reload begins below the frame, without a spare idle hand")
+			expect(not hand.visible and feed.position.is_equal_approx(Vector3(rig.feed_home)),
+				"sidearm starts seated with no support hand in view")
 		sample(arsenal,length*(.29 if slot==2 else .31))
-		if slot==2:
-			expect(hand.visible and model.rotation.x>.82 and model.rotation.z<-.25 and model.position.y>.095,
-				"sidearm lifts into the reference close-up while the left glove rises")
-		expect(feed.visible and not feed.position.is_equal_approx(Vector3(rig["feed_home"])) and model.rotation.z<-.15,"weapon presents loading interface with old feed or loose shell visible")
 		expect(arsenal.magazines[slot]==capacity-2,"pose never refills rounds early")
-		if slot==0:
+		if slot==2:
+			expect(feed.visible and feed.rotation.length()>.50 and model.rotation.x>.75 and action.rotation.x<-.25,
+				"the initial flick opens the connected cylinder; the view lifts and hammer moves")
+			expect(actor.reload_presentation_zoom>.9,"close-up is requested during the middle of the reload")
+			actor._process(.35)
+			expect(actor.camera.fov<actor.base_fov-6.0,"the player camera eases into the close-up")
+			actor.aim_fov = actor.base_fov-18.0
+			actor._camera_fov_target = actor.aim_fov
+			actor._process(.5)
+			expect(absf(actor.camera.fov-(actor.base_fov-8.0))<.15,"holding aim cannot override the reload framing")
+			actor.aim_fov = 0.0
+			actor._camera_fov_target = actor.base_fov
+			sample(arsenal,length*.30)
+			expect(hand.visible and rig.refill_visual.visible and model.rotation.x<0.0,
+				"the view tilts down and the support hand visibly brings up the refill")
+			sample(arsenal,length*.28)
+			expect(feed.position.is_equal_approx(Vector3(rig.feed_home)) and feed.rotation.is_zero_approx() and not rig.refill_visual.visible,
+				"the final flick returns the cylinder and clears the refill effect")
+		elif slot==0:
+			expect(feed.visible and not feed.position.is_equal_approx(Vector3(rig.feed_home)) and model.rotation.z<-.15,
+				"shotgun shows the first loose shell")
 			sample(arsenal,length*.095)
 			expect(not feed.visible,"first shell disappears in port before the second pickup")
 			sample(arsenal,length*.134)
-			expect(feed.visible and hand.position.distance_to(Vector3(rig["hand_rest"]))>.12,"same real reload draws a second shell")
+			expect(feed.visible and hand.position.distance_to(Vector3(rig.hand_rest))>.12,"same real reload draws a second shell")
 			sample(arsenal,length*.279)
 		else:
 			sample(arsenal,length*.06)
-			if slot==2:
-				expect(feed.visible and feed.position.x<float(rig.feed_home.x)-.080 and feed.rotation.y<-.65,
-					"reference mid-beat keeps the offset presentation visible")
-				sample(arsenal,length*.19)
-				expect(feed.visible and hand.position.y<feed.position.y-.020 and model.rotation.x>.86,
-					"support hand rises beneath the held close-up")
-			else:
-				expect(not feed.visible,"spent magazine clears screen")
-				sample(arsenal,length*.19)
-				expect(feed.visible and hand.position.is_equal_approx(feed.transform*Vector3(-.049,-.095,.042)),
-					"new magazine travels in palm until seated")
+			expect(not feed.visible,"spent magazine clears screen")
+			sample(arsenal,length*.19)
+			expect(feed.visible and hand.position.is_equal_approx(feed.transform*Vector3(-.049,-.095,.042)),
+				"new magazine travels in palm until seated")
 			sample(arsenal,length*.258)
-		expect(feed.position.is_equal_approx(Vector3(rig.feed_home)) if slot==2 else action.position.z>float(rig.action_home.z)+.06,
-			"the reference silhouette returns, and the rifle still animates its late handling beat")
-
-		if slot==3:
-			expect(action.rotation.x<-.75,"rifle handle separately unlocks before sliding")
+			expect(action.position.z>float(rig.action_home.z)+.06 and action.rotation.x<-.75,
+				"rifle still animates its late handle release")
+		sample(arsenal,length*.22)
 		if slot==2:
-			expect(action.position.is_equal_approx(Vector3(rig.action_home)),"sidearm chassis contact stays seated during the camera beat")
-			sample(arsenal,length*.164)
-			expect(not hand.visible and hand.position.y<Vector3(rig["hand_rest"]).y-.26,
-				"the left glove peels away below frame before returning to ready")
-		sample(arsenal,length*.20)
-		if slot==2:
-			expect(not hand.visible and model.transform.is_equal_approx(Transform3D.IDENTITY),
-				"completed sidearm reload restores the exact one-hand ready pose")
-		expect(arsenal.magazines[slot]==capacity and action.position.is_equal_approx(Vector3(rig["action_home"])),"ammo refills only when the existing timer completes, pose restores")
+			expect(not hand.visible and model.transform.is_equal_approx(Transform3D.IDENTITY)
+				and is_zero_approx(actor.reload_presentation_zoom),"completed reload restores the one-hand stance")
+			actor._process(.6)
+			expect(absf(actor.camera.fov-actor.base_fov)<.1,"camera returns to normal field of view")
+		expect(arsenal.magazines[slot]==capacity and action.position.is_equal_approx(Vector3(rig.action_home)),
+			"ammo refills only on completion and rest position returns")
 		arsenal.magazines[slot] = capacity-1
 		expect(arsenal.reload_weapon(),"repeat reload for cancel")
 		sample(arsenal,length*.47)
@@ -139,8 +143,8 @@ func _run() -> void:
 	sample(arsenal, .2)
 	arsenal.magazines[2] = 0
 	var sidearm_duration: float = Arsenal.WEAPONS[2].reload
-	expect(sidearm_duration > 1.0 and arsenal.reload_weapon(), "sidearm reload gives the close-up more than a second")
-	sample(arsenal, sidearm_duration * .42)
+	expect(is_equal_approx(sidearm_duration,3.0) and arsenal.reload_weapon(), "sidearm reload is exactly three seconds")
+	sample(arsenal, sidearm_duration * .38)
 	expect(arsenal._sidearm_cases.is_empty(), "no spent cases before the drop beat")
 	sample(arsenal, sidearm_duration * .03)
 	expect(arsenal._sidearm_cases.size() == 6, "drop beat spawns exactly six visual spent cases")

@@ -206,6 +206,7 @@ jobs:
               suites=(
                 'sidearm_time_stop|CRACKSHOT SIDEARM TIME STOP PASS'
                 'weapon_handling|CRACKSHOT WEAPON HANDLING PASS'
+                'weapon_inspect|CRACKSHOT WEAPON INSPECT PASS'
                 'checkpoint_boot|CRACKSHOT CHECKPOINT BOOT PASS'
                 'meridian_twin_checkpoint|CRACKSHOT TWIN KEELS CHECKPOINT PASS'
                 'pedestrian_water|CRACKSHOT PEDESTRIAN WATER PASS'

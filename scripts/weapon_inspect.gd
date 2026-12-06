@@ -2,7 +2,7 @@ extends RefCounted
 ## Cosmetic held-assembly and rig poses. Inspection never owns the camera,
 ## gameplay ammo, action timers, or hit logic.
 
-const TIMES := [1.48,1.62,1.53,1.96]
+const TIMES := [1.48,1.62,1.94,1.96]
 const FINGER_PIVOT := Vector3(.021,-.075,-.051)
 const ZERO := Transform3D.IDENTITY
 # Each sequence is a separate reveal, glance, and return. Values stay in
@@ -62,7 +62,9 @@ static func pose_parts(rig: Dictionary,role: int,time: float,enhanced: bool,roun
 		var secondary: Node3D = rig.secondary
 		rig["inspect_restore"] = [[chassis,chassis.transform,chassis.visible],
 			[secondary,secondary.transform,secondary.visible],[hand,hand.transform,hand.visible]]
-		var twist := Basis(Vector3.RIGHT,TAU*smoothstep(.215,.75,t))
+		var spin := clampf(inverse_lerp(.145,.87,t),0.0,1.0)
+		var easing := spin*spin*spin*(spin*(spin*6.0-15.0)+10.0)
+		var twist := Basis(Vector3.RIGHT,TAU*easing)
 		chassis.transform = Transform3D(twist,FINGER_PIVOT-twist*FINGER_PIVOT)
 		# The pivot rides the right index finger. Don't drag the deployed
 		# offhand weapon along with the right-hand twirl.
@@ -112,6 +114,14 @@ static func sample(role: int, time: float, enhanced: bool) -> Transform3D:
 	var elapsed := time/duration(role,enhanced)
 	if elapsed<=0.0 or elapsed>=1.0:
 		return ZERO
+	if role == 2:
+		# One continuous sweep, with zero velocity at both endpoints.
+		# Unlike adjacent eased keys, it doesn't brake between glimpses.
+		var arch := pow(sin(PI*elapsed),2.0)
+		var turn := sin(TAU*elapsed)*arch
+		var at := Vector3(-.205,.128,-.202)*arch+Vector3(.049,-.015,.046)*turn
+		var angles := Vector3(.145,.39,-.29)*arch+Vector3(-.24,.14,-.27)*turn
+		return Transform3D(Basis.from_euler(angles),at)
 	var track: Array = TRACKS[clampi(role,0,TRACKS.size()-1)]
 	for i in range(1,track.size()):
 		var into: Array = track[i]

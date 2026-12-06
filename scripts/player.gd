@@ -141,6 +141,7 @@ var _regen_wait := 0.0
 var _melee_invulnerable := false
 var camera: Camera3D
 var aim_fov: float = 0.0
+var reload_presentation_zoom := 0.0
 var observation_fov := false
 var movement_state := "READY"
 var is_sprinting := false
@@ -458,6 +459,8 @@ func _process(delta: float) -> void:
 		# The scope overlay disappears during a finish; smoothly release the
 		# matching optical zoom without touching the locked camera orientation.
 		var view_fov := base_fov if _finisher_locked else _camera_fov_target
+		if not _finisher_locked and camera_motion and not observation_fov:
+			view_fov = lerpf(view_fov,base_fov-8.0,clampf(reload_presentation_zoom,0.0,1.0))
 		camera.fov = lerpf(camera.fov, view_fov, 1.0 - exp(-9.0 * delta))
 		_render_view()
 	_update_lower_suit(delta)
@@ -1731,6 +1734,7 @@ func reset_player(at: Vector3) -> void:
 		_step_audio.stop()
 	_sprint_recovery = 0.0
 	aim_fov = 0.0
+	reload_presentation_zoom = 0.0
 	observation_fov = false
 	is_sliding = false
 	is_sprinting = false

@@ -111,7 +111,7 @@ func _check_pistol_framing() -> void:
 			check(rig.offhand.position.is_equal_approx(rig.secondary.transform*Vector3(rig.second_grip)),
 				"offhand glove follows the deployed pistol")
 	baseline.model.queue_free()
-	artist.apply_pose(rig,.50,true,0.0)
+	artist.apply_pose(rig,.59,true,0.0)
 	artist.apply_form(rig,0.0,0.0)
 	var pose_feed := camera.unproject_position(rig.feed.global_position)
 	var pose_glove := camera.unproject_position(rig.offhand.global_position)

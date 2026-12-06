@@ -1,5 +1,6 @@
 extends SceneTree
 const Models := preload("res://scripts/arsenal_models.gd")
+const Navy := preload("res://scripts/colt_navy.gd")
 const Finish := preload("res://shaders/colt_navy_finish.gdshader")
 const Gallery := preload("res://scripts/workshop_model_gallery.gd")
 const Room := preload("res://scripts/workshop_model_room.gd")
@@ -43,11 +44,15 @@ func _run() -> void:
 			artist.apply_pose(rig,t,true,0.0)
 			check(exterior.transform.is_equal_approx(fixed),"reload never detaches the barrel or grip")
 			check(rig.action.position.is_equal_approx(Vector3(rig.action_home)),"hammer remains pinned during reload")
-			if is_equal_approx(t,.37) or is_equal_approx(t,.56):
-				check(rig.feed.visible and rig.feed.position.x<float(rig.feed_home.x)-.080 and rig.feed.rotation.y<-.63,
-					"reference pose holds the exposed silhouette without hiding it")
-				check(rig.offhand.visible and rig.offhand.position.y<rig.feed.position.y-.020,
-					"the support glove rises underneath the exposed silhouette")
+			var anchor: Vector3 = rig.feed.transform*Navy.VISUAL_ANCHOR
+			check(anchor.is_equal_approx(Vector3(rig.feed_home)+Navy.VISUAL_ANCHOR),
+				"cylinder keeps the same contact point throughout the reload")
+			if is_equal_approx(t,.37):
+				check(rig.feed.visible and rig.feed.rotation.length()>.50
+					and rig.action.rotation.x<-.25,"open frame shows the cylinder pivot and separate hammer motion")
+			if is_equal_approx(t,.56):
+				check(rig.offhand.visible and rig.refill_visual.visible,
+					"the support hand brings in the visible refill cluster")
 		artist.apply_pose(rig,.0,false,.0)
 		check(rig.feed.visible and rig.feed.position.is_equal_approx(Vector3(rig.feed_home))
 			and rig.feed.rotation.is_zero_approx() and rig.action.rotation.is_zero_approx(),"interruption restores the complete seated revolver")

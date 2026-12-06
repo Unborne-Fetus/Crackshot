@@ -93,7 +93,12 @@ func _run() -> void:
 		arsenal.select_weapon(role)
 		arsenal.tick_timers(.20)
 		arsenal.super_charge = 100  # Isolated weapon transformation fixture.
-		expect(arsenal.activate_super() and not arsenal.inspect_weapon(),"inspection waits for role %d conversion"%role)
+		expect(arsenal.activate_super(),"role %d activates its Super"%role)
+		if role==2:
+			expect(arsenal.sidearm_time_stop_active() and arsenal.inspect_weapon(),"Time Stop keeps the single sidearm available to inspect")
+			arsenal._cancel_inspect()
+		else:
+			expect(not arsenal.inspect_weapon(),"inspection waits for role %d conversion"%role)
 		arsenal.tick_timers(.30)
 		arsenal._process(.30)
 		if role in [0,3]:
@@ -105,7 +110,7 @@ func _run() -> void:
 		var form := model.transform
 		expect(arsenal.inspect_weapon(),"role %d can inspect its live super form"%role)
 		arsenal._process(.57)
-		expect(arsenal.is_inspecting() and is_equal_approx(arsenal._super_blend,1.0)
+		expect(arsenal.is_inspecting() and is_equal_approx(arsenal._super_blend,0.0 if role==2 else 1.0)
 			and is_equal_approx(arsenal.super_remaining,time) and model.transform.is_equal_approx(form),
 			"inspection presents role %d live form without folding it or owning the super timer"%role)
 		arsenal.tick_timers(time+.01)

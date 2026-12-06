@@ -98,7 +98,7 @@ const Viewmodels = preload("res://scripts/arsenal_models.gd")
 const WEAPONS := [
 	{"name": "Breakbeam Shotgun", "super": "CLOSE COLLAPSE", "detail": "Semi-automatic. Super: +50% pellet damage with a much tighter spread.", "capacity": SHOTGUN_CAPACITY, "reload": 0.88, "interval": SHOTGUN_SEMI_INTERVAL, "damage": 35.0, "range": 46.5, "spread": 0.087, "pellets": 10, "auto": false, "accent": Color("#ffb36d")},
 	{"name": "Gridline Automatic", "super": "COLD CIRCUIT", "detail": "Burst fire to manage heat. Coolant prevents overheating until the conversion ends.", "capacity": 40, "reload": 0.92, "interval": 0.064, "damage": 23.0, "range": 186.0, "spread": 0.018, "pellets": 1, "auto": true, "accent": Color("#64e9d0")},
-	{"name": "Blondie's Gun", "super": "TIME STOP", "detail": "Sprint-ready sidearm. Time Stop freezes the world while you move and fire.", "capacity": 6, "reload": 1.12, "interval": 0.25, "damage": 31.0, "range": 96.0, "spread": 0.012, "pellets": 1, "auto": false, "accent": Color("#c09cff")},
+	{"name": "Blondie's Gun", "super": "TIME STOP", "detail": "Sprint-ready sidearm. Time Stop freezes the world while you move and fire.", "capacity": 6, "reload": 3.0, "interval": 0.25, "damage": 31.0, "range": 96.0, "spread": 0.012, "pellets": 1, "auto": false, "accent": Color("#c09cff")},
 	{"name": "Farline Rifle", "super": "THROUGH LINE", "detail": "Head hits refill the magazine. Super: 12 rounds, twice the rate, 50% more damage.", "capacity": 6, "reload": 1.04, "interval": 0.82, "damage": 116.0, "range": RIFLE_RANGE, "spread": 0.0, "pellets": 1, "auto": false, "accent": Color("#8ab8ff")},
 ]
 const WEAPON_ACTIONS := [&"weapon_1", &"weapon_2", &"weapon_3", &"weapon_4"]
@@ -221,7 +221,7 @@ var _shot_cooldowns: Array[float] = [0.0, 0.0, 0.0, 0.0]
 var _reload_remaining: float = 0.0
 var _reload_slot: int = -1
 var _reload_duration := 0.0
-const SIDEARM_CASE_PHASE := 0.43
+const SIDEARM_CASE_PHASE := 0.395
 const SIDEARM_CASE_COUNT := 6
 const SIDEARM_CASE_LIMIT := 24
 var _sidearm_cases: Array[Dictionary] = []
@@ -349,6 +349,10 @@ func reset_arsenal() -> void:
 		if is_instance_valid(r["mesh"]):
 			r["mesh"].queue_free()
 	_effects.clear()
+	for case in _sidearm_cases:
+		if is_instance_valid(case.node):
+			case.node.queue_free()
+	_sidearm_cases.clear()
 	_shot_visuals.clear()
 	_grenades.clear()
 	_commander_rockets.clear()
@@ -504,10 +508,10 @@ func tick_timers(delta: float) -> void:
 						# Alternate the impact variant, not the number of seated rounds.
 						_play_sound(&"shell_seat" if i%2==0 else &"seat",1.06 if i%2==0 else .90,-18.0)
 			else:
-				var seat := full*float([0.43,0.34,0.37,0.31][_reload_slot])
+				var seat := full*float([0.43,0.34,0.335,0.31][_reload_slot])
 				if before_reload>seat and _reload_remaining<=seat:
 					_play_sound(&"seat",1.20 if _reload_slot==PISTOL_SLOT else 0.90,-16.0)
-			var close := full*float([0.05,0.085,0.105,0.062][_reload_slot])
+			var close := full*float([0.05,0.085,0.16,0.062][_reload_slot])
 			if before_reload>close and _reload_remaining<=close:
 				_play_sound(&"close_action",0.82 if _reload_slot==3 else 1.03,-18.0)
 		if _reload_remaining == 0.0 and _reload_slot >= 0:
@@ -656,7 +660,10 @@ func _process(delta: float) -> void:
 	var dip: float = (0.0 if stock_sweep else equip*0.24 + melee_lower * 0.52) + smoothstep(0.0, 1.0, _grenade_stow) * 0.26
 	var loading: bool = _reload_remaining > 0.0 and _reload_slot == slot
 	var reload_fraction: float = 1.0 - _reload_remaining / _reload_duration if loading else 0.0
-	var hands_working := _handling_reload(slot,reload_fraction) if loading else Vector3.ZERO
+	var sidearm_closeup := smoothstep(.015,.23,reload_fraction)*(1.0-smoothstep(.84,.995,reload_fraction))
+	if is_instance_valid(_actor) and "reload_presentation_zoom" in _actor:
+		_actor.reload_presentation_zoom = sidearm_closeup if loading and slot == PISTOL_SLOT and active and not input_suspended and _weapon_visible() else 0.0
+	var hands_working := _handling_reload(slot,reload_fraction) if loading and slot != PISTOL_SLOT else Vector3.ZERO
 	var target_super: float = 1.0 if super_remaining > 0.0 and slot != PISTOL_SLOT else 0.0
 	var deploy_time := HEAVY_CONVERSION_TIME if _is_heavy_conversion() else SUPER_DEPLOY_TIME
 	var form_time: float = deploy_time if target_super > 0.0 else SUPER_REVERT_TIME

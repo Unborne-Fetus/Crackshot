@@ -156,14 +156,6 @@ static func shell_feed(rig: Dictionary,t: float,count: int) -> void:
 		hand.position = low.lerp(rest+travel,reach)
 		hand.rotation = HOME + Vector3(.21,.06,-.10)*pump
 
-static func stage_sidearm_offhand(hand: Node3D,t: float) -> void:
-	# Let the glove roll in and out below frame, not snap to the ready grip.
-	# Keep the authored middle contact path and all prop transforms intact.
-	var offscreen := 1.0-smoothstep(.025,.18,t)+smoothstep(.89,.995,t)
-	hand.position += Vector3(-.15,-.37,.086)*offscreen
-	hand.rotation += Vector3(.32,-.23,.27)*offscreen
-	hand.visible = t>.045 and t<.975
-
 static func settle_rig(rig: Dictionary,t: float,equip_progress: float,shot: float,reloading: bool,shell_count: int) -> void:
 	var role: int = rig["role"]
 	var firing: Node3D = rig["firing"]
@@ -179,14 +171,16 @@ static func settle_rig(rig: Dictionary,t: float,equip_progress: float,shot: floa
 			var cycle := inverse_lerp(SHELL_START,SHELL_END,t)*float(maxi(1,shell_count))
 			thump = window(fposmod(cycle,1.0),.55,.74,.76,.93) if t>=SHELL_START and t<SHELL_END else 0.0
 		if role==2:
-			# Reference-inspired close-up: sharply lift the prop, hold the
-			# silhouette long enough to read, then settle back into ready.
-			var show_side := window(t,.025,.23,.71,.96)
-			var settle := window(t,.69,.75,.79,.89)
-			rig["handling_at"] = Vector3(.036,.127,.044)*show_side+Vector3(.003,-.016,.020)*settle
-			rig["handling_rot"] = Vector3(1.05,.24,-.31)*show_side+Vector3(-.084,0,.10)*settle
+			var present := window(t,.018,.24,.87,.996)
+			var first_flick := window(t,.045,.105,.13,.22)
+			var lift := window(t,.19,.327,.435,.53)
+			var lower := window(t,.46,.585,.715,.81)
+			var last_flick := window(t,.765,.826,.855,.94)
+			rig["handling_at"] = Vector3(-.032,.093,-.041)*present+Vector3(.022,.041,.018)*lift
+			rig["handling_rot"] = Vector3(.33,.12,-.23)*present+Vector3(.67,-.04,.05)*lift \
+				+Vector3(-.66,.085,-.02)*lower+Vector3(-.12,.13,-.22)*first_flick+Vector3(.13,-.17,.27)*last_flick
 			firing.position = right_rest
-			firing.rotation = Vector3(.018,-.034,.054)*show_side
+			firing.rotation = Vector3(.02,-.035,.045)*present
 			return
 		pitch = expose*(-.17 if role==0 else -.09)+thump*.074
 		roll = expose*[-.41,-.33,-.26,-.49][role]+thump*.07

@@ -160,8 +160,6 @@ func apply_pose(rig: Dictionary, progress: float, reloading: bool, shot_pose: fl
 	Handling.settle_rig(rig,t,equip_progress,shot_pose,reloading,shell_count)
 	if rig.get("colt_navy",false):
 		ColtNavy.pose(rig,t,reloading,shot_pose)
-		if reloading:
-			Handling.stage_sidearm_offhand(hand,t)
 		return
 	if not reloading:
 		moving.position.z += pow(clampf(shot_pose,0.0,1.0),1.7)*float(rig["recoil_move"])
