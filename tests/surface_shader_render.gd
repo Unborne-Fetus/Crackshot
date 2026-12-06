@@ -73,14 +73,14 @@ func _capture_studies(plates: MultiMesh, mats: ShaderMaterial, cam: Camera3D) ->
 
 
 func _capture_world(camera: Camera3D, at: Vector3, toward: Vector3,
-		material: ShaderMaterial, title: String) -> bool:
+		material: ShaderMaterial, title: String, parameter: StringName = &"surface_material_mix", minimum_hits: int = 30) -> bool:
 	camera.global_position = at
 	camera.look_at(toward)
-	var strength: float = material.get_shader_parameter(&"surface_material_mix")
+	var strength: float = material.get_shader_parameter(parameter)
 	assert(strength > 0.0 and int(material.get_shader_parameter(&"surface_material_id")) >= 0)
-	material.set_shader_parameter(&"surface_material_mix",0.0)
+	material.set_shader_parameter(parameter,0.0)
 	var before := await _frame()
-	material.set_shader_parameter(&"surface_material_mix",strength)
+	material.set_shader_parameter(parameter,strength)
 	var after := await _frame()
 	if before == null or after == null or before.is_empty() or after.is_empty() or before.get_size()!=after.get_size():
 		return false
@@ -91,8 +91,8 @@ func _capture_world(camera: Camera3D, at: Vector3, toward: Vector3,
 			var a := before.get_pixel(x,y)
 			var b := after.get_pixel(x,y)
 			hits += int(absf(a.r-b.r)+absf(a.g-b.g)+absf(a.b-b.b) > .013)
-	if hits < 30:
-		printerr("CRACKSHOT SURFACE RENDER FAIL: no authored ",title," atlas effect (",hits,")")
+	if hits < minimum_hits:
+		printerr("CRACKSHOT SURFACE RENDER FAIL: no authored ",title," material effect (",hits,")")
 		return false
 	print("CRACKSHOT WORLD SURFACE changed samples ",title," ",hits)
 	return before.save_png(Out+title+"-before.png")==OK and after.save_png(Out+title+"-after.png")==OK
@@ -119,6 +119,8 @@ func _capture_authored_world() -> bool:
 		world.update_view(at,false)
 	var road_ok := await _capture_world(camera,at,world._world(road_target,world._rendered_height(road_target)+.07),
 		Road.material(),"03-road")
+	var character_ok := await _capture_world(camera,at,world._world(road_target,world._rendered_height(road_target)+.07),
+		Road.material(),"03-road-character",&"pavement_character",20)
 	var patch := World.HUB_MAP+Vector2(-251.0,233.0)
 	var next := patch+Vector2(-3.0,6.5)
 	var foot: Vector3 = world._world(patch,world._rendered_height(patch)+2.45)
@@ -150,7 +152,7 @@ func _capture_authored_world() -> bool:
 	wet_ok=wet_ok and dry.save_png(Out+"05-terrain-dry.png")==OK and wet.save_png(Out+"06-terrain-wet.png")==OK
 	world.set_rain_wetness(0.)
 	level.free()
-	return road_ok and terrain_ok and wet_ok
+	return road_ok and character_ok and terrain_ok and wet_ok
 
 
 func _run() -> void:

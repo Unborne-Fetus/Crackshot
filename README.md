@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 276 (v0.276.0)
+
+- Enrich the shared outdoor road material with irregular binder weathering, warmer exposed aggregate, stronger fine-grain contrast, and localized roughness variation. Fade the additional surface character by distance and retain all markings, intersections, material IDs, mesh geometry and collision. Reuse existing noise evaluations and atlas fetches; add a real renderer before/after comparison for the added material character.
+
 ## Field Test 275 (v0.275.0)
 
 - Add ten small modeled details to the Meridian survey table: a beveled rear instrument housing, inset face, three keys, three status lenses and two brass end caps. Keep the relief display and existing walkable space clear, use the same static furniture material batches and preserve collision. Verify each key, status lens and end cap in the actual baked mesh.

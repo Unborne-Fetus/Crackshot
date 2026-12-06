@@ -10,6 +10,7 @@ uniform vec4 center_paint : source_color = vec4(0.85, 0.65, 0.38, 1.0);
 uniform float shoulder_start = 4.32;
 uniform float road_half_width = 5.15;
 uniform float paint_period = 10.0;
+uniform float pavement_character : hint_range(0.0,1.0) = 1.0;
 varying vec2 world_xz;
 
 uniform int surface_material_id = -1;
@@ -50,10 +51,19 @@ void fragment() {
 	vec2 pebble_grid = world_xz * 22.0;
 	float grain_cover = 1.0 - smoothstep(0.14,0.74,length(fwidth(pebble_grid)));
 	float grains = (fleck(floor(pebble_grid)) - 0.5) * grain_cover;
+	// A continuous, filtered aggregate bed and irregular patches of
+	// weathered binder break up the broad flat color without changing UVs.
+	float surface_depth = 1.0-smoothstep(35.0,100.0,length(VERTEX));
+	float character = pavement_character * surface_depth;
+	float patch = smoothstep(-.12,.20,wash);
+	float ravel = smoothstep(.02,.35,bedding);
+	float exposed = character * (patch*.12 + ravel*.085);
+	float grain_detail = grains * character * .15;
 	float track_near = (section - 1.55) * 1.43;
 	float track_far = (section - 3.03) * 1.43;
 	float track = divided * (exp(-track_near * track_near) + exp(-track_far * track_far));
 	float tone = 0.997 + wash * .057 + bedding * .021 + grains * .060 - track * .022;
+	tone += character*(wash*.10+bedding*.07-track*.023)+grain_detail;
 	float age = surface_wear(clamp(.5 + wash*.50 + bedding*.50,0.0,1.0), .91);
 	vec3 base = mix(deck.rgb, shoulder.rgb, verge) * tone;
 	base = mix(base, base * vec3(1.24,1.20,1.12), age * (.64 + verge*.24));
@@ -75,6 +85,7 @@ void fragment() {
 		cover = mix(cover,grit.coverage*asphalt_visibility,shoulder_weight);
 	}
 	base = surface_book_tint(base,asphalt.tint,cover);
+	base = mix(base,base*vec3(1.17,1.13,1.08),exposed*(.65+verge*.35));
 
 	// Shared pavement may retain the owning lane's center dashes, but no
 	// shoulder stripe can cross another branch of the intersection.
@@ -91,7 +102,8 @@ void fragment() {
 	// the usual road surface and shoulders remain identical.
 	ALBEDO = mix(ALBEDO, edge_paint.rgb, clamp(COLOR.b, 0.0, 1.0) * 0.73);
 	float underpaint = clamp(1.0-max(marking*street,clamp(COLOR.b,0.0,1.0)),0.0,1.0);
-	ROUGHNESS = mix(mix(.92,.97,verge),min(1.0,asphalt.orm.g + age*.06),cover*underpaint*.67);
+	ROUGHNESS = clamp(mix(mix(.92,.97,verge),min(1.0,asphalt.orm.g + age*.06),cover*underpaint*.67)
+		+ (exposed*.10-character*track*.025)*underpaint,.55,1.0);
 	if (cover > .001) {
 		AO = mix(1.0,asphalt.orm.r,cover*.35);
 		NORMAL = surface_book_projected_normal(NORMAL,VIEW_MATRIX,true,false,asphalt.normal_xy,cover*underpaint*.22);

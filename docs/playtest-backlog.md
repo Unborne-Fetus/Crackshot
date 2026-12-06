@@ -572,3 +572,7 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 ### Field Test 275 — Atrium survey instrument detail
 
 - Reviewed archived frames for `18fbe16c04e11e57f8c5368acfdf410b` (empty Atrium window bay), `1819d8b6d4504ce90ae24e615335ecb8` (miniature terrain), and `164d04b0b420608c4982d0bfb2cb388e` (outdoor appearance). Add ten small modeled details to the Meridian survey table: a beveled rear instrument housing, inset face, three keys, three status lenses and two brass end caps. Keep the relief display and existing walkable space clear, use the same static furniture material batches and preserve collision. Verify each key, status lens and end cap in the actual baked mesh. The existing survey landmark partially addresses the empty-bay request; visual approval and larger outdoor improvements remain open.
+
+### Field Test 276 — outdoor road surface character
+
+- Partial visual follow-up to `164d04b0b420608c4982d0bfb2cb388e`. Enrich the shared outdoor road material with irregular binder weathering, warmer exposed aggregate, stronger fine-grain contrast, and localized roughness variation. Fade the additional surface character by distance and retain all markings, intersections, material IDs, mesh geometry and collision. Reuse existing noise evaluations and atlas fetches; add a real renderer before/after comparison for the added material character. Visual parity with a commercial game is not claimed; real renderer comparison and runtime approval pending.
