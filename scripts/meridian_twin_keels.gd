@@ -24,6 +24,7 @@ const PORT_LANDING := Vector3(-70,DECK_Y+.05,0)
 const STARBOARD_LANDING := Vector3(70,DECK_Y+.05,0)
 const LIFT_BOTTOM := Vector3(-88,DECK_Y,0)
 const LIFT_TOP := Vector3(-88,TRACK_Y,0)
+const GLASS_TINT_STRENGTH := .25
 const MUSEUM_DOOR := Vector3(91,DECK_Y+.05,40)
 const TRACK_CONNECT := Vector3(-55,TRACK_Y+.05,0)
 
@@ -44,6 +45,8 @@ var _in_transit := false
 var _at_top := false
 var _upper_landing_guard: StaticBody3D
 var _upper_warning: MeshInstance3D
+var _lower_landing_guard: StaticBody3D
+var _lower_warning: MeshInstance3D
 
 func _ready() -> void:
 	_style()
@@ -84,7 +87,7 @@ func _style() -> void:
 		_colors[spec[0]]=mat
 	var glass_mat: StandardMaterial3D=_colors["glass"]
 	glass_mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
-	glass_mat.albedo_color.a=.29
+	glass_mat.albedo_color.a=.29*GLASS_TINT_STRENGTH
 	var lm: StandardMaterial3D=_colors["light"]
 	lm.emission_enabled=true
 	lm.emission=Color("#ffb873")
@@ -586,6 +589,10 @@ func _lift_tower() -> void:
 			_box(n,"LiftFloorBand",Vector3(-86.5,y,z),Vector3(12.01,.27,.31),"frame")
 	_upper_warning=_box(n,"UpperLiftGate",Vector3(-84.9,TRACK_Y+1.26,0),Vector3(.21,2.52,8.16),"glass",true)
 	_upper_landing_guard=n.get_node("UpperLiftGateBody") as StaticBody3D
+	_lower_warning=_box(n,"LowerLiftGate",Vector3(-84.9,DECK_Y+1.26,0),Vector3(.21,2.52,8.16),"glass",true)
+	_lower_landing_guard=n.get_node("LowerLiftGateBody") as StaticBody3D
+	_lower_landing_guard.collision_layer=0
+	_lower_warning.visible=false
 	_box(n,"LowerLiftWaitDeck",Vector3(-80.2,DECK_Y-.23,0),Vector3(7.5,.45,8.1),"frame")
 	_lift=AnimatableBody3D.new()
 	_lift.name="LiftCar"
@@ -610,6 +617,7 @@ func call_lift(to_skyway: bool) -> bool:
 		return false
 	_in_transit=true
 	_set_upper_gate(true)
+	_set_lower_gate(true)
 	var target:Vector3=(LIFT_TOP if to_skyway else LIFT_BOTTOM)-Vector3.UP*.24
 	var move:=create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	move.tween_property(_lift,"position",target,3.8)
@@ -617,6 +625,11 @@ func call_lift(to_skyway: bool) -> bool:
 	_at_top=to_skyway
 	_in_transit=false
 	_set_upper_gate(not _at_top)
+	_set_lower_gate(_at_top)
+	# Apply the exact arrival transform before releasing the rider.
+	if is_instance_valid(_lift_rider):
+		_lift_rider.global_position=_lift.global_position+_lift_offset
+		_lift_rider.velocity=Vector3.ZERO
 	_lift_rider=null
 	lift_arrived.emit(_at_top)
 	return true
@@ -689,6 +702,11 @@ func _set_upper_gate(closed:bool) -> void:
 	if is_instance_valid(_upper_landing_guard):
 		_upper_landing_guard.set_deferred(&"collision_layer",1 if closed else 0)
 		_upper_warning.visible=closed
+
+func _set_lower_gate(closed:bool) -> void:
+	if is_instance_valid(_lower_landing_guard):
+		_lower_landing_guard.set_deferred(&"collision_layer",1 if closed else 0)
+		_lower_warning.visible=closed
 
 var dummies: Array[CharacterBody3D] = []
 var _dummy_source: Script
@@ -914,6 +932,12 @@ func start_lift_for_player(actor: CharacterBody3D) -> bool:
 	if actor.get(&"motorcycle_active")==true and actor.has_method(&"_set_motorcycle_active"):
 		actor.call(&"_set_motorcycle_active",false)
 	_lift_rider=actor
+	# Center the feet on the car and keep the capsule clear of the closing gates.
+	var cabin_point:=_lift.to_local(actor.global_position)
+	cabin_point.x=clampf(cabin_point.x,-2.5,2.5)
+	cabin_point.z=clampf(cabin_point.z,-3.0,3.0)
+	cabin_point.y=.29
+	actor.global_position=_lift.to_global(cabin_point)
 	_lift_offset=actor.global_position-_lift.global_position
 	call_lift(not _at_top)
 	return true
@@ -1008,7 +1032,9 @@ func update_finish_wear(wear:float) -> void:
 	var t:=clampf(wear,0.0,1.0)
 	var glass: StandardMaterial3D = _colors["glass"]
 	glass.roughness=lerpf(.11,.4,t)
-	glass.albedo_color=Color("#7eb4b34a").lerp(Color("#aab8b958"),t)
+	var tint:=Color("#7eb4b34a").lerp(Color("#aab8b958"),t)
+	tint.a*=GLASS_TINT_STRENGTH
+	glass.albedo_color=tint
 	for name_:String in ["panel","floor","frame"]:
 		var m:StandardMaterial3D=_colors[name_]
 		m.roughness=lerpf(.42,.77,t)

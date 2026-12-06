@@ -23,6 +23,12 @@ func _run() -> void:
 	root.add_child(n)
 	await physics_frame
 	await physics_frame
+	var glazing: StandardMaterial3D=n._colors["glass"]
+	_check(is_equal_approx(glazing.albedo_color.a,.29*.25),"initial glazing tint reduced by 75 percent")
+	n.update_finish_wear(1.0)
+	_check(is_equal_approx(glazing.albedo_color.a,Color("#aab8b958").a*.25),"worn glazing retains reduced tint")
+	n.update_finish_wear(0.0)
+	_check(is_equal_approx(glazing.albedo_color.a,Color("#7eb4b34a").a*.25),"cleaned glazing retains reduced tint")
 	_trace(Vector3(91,0,150.9),Vector3(91,11.,95.99),35,"arrival ramp")
 	_trace(Vector3(91,11.,96),Vector3(91,11.,73),24,"portal directly to hub")
 	_trace(Vector3(91,11.,67),Vector3(91,11.,-77),45,"one continuous museum gallery")
@@ -39,12 +45,19 @@ func _run() -> void:
 	for i in 128:
 		var a := TAU*float(i)/128.
 		_check(_floor(Vector3(cos(a)*55,25,sin(a)*55)),"continuous track segment "+str(i))
-	_check(await n.call_lift(true),"lift calls upward")
+	_check(cast(Vector3(-83,12,0),Vector3(-88,12,0)).is_empty(),"lower entry is open when lift is docked")
+	n.call_lift(true)
+	await physics_frame
+	await physics_frame
+	_check(cast(Vector3(-83,12,0),Vector3(-88,12,0)).get("collider")==n.get_node("PortGlassLift/LowerLiftGateBody"),"moving car closes the lower shaft entrance")
+	await n.lift_arrived
 	await physics_frame
 	_trace(Vector3(-88,25,0),Vector3(-58,25,0),50,"lift exits directly onto race track")
+	_check(cast(Vector3(-83,12,0),Vector3(-88,12,0)).get("collider")==n.get_node("PortGlassLift/LowerLiftGateBody"),"lower entry remains closed while lift is upstairs")
 	_check(await n.call_lift(false),"lift returns down")
 	await physics_frame
 	_trace(Vector3(-88,11,0),Vector3(-70,11,0),18,"lift exits onto port deck")
+	_check(cast(Vector3(-83,12,0),Vector3(-88,12,0)).is_empty(),"lower entry reopens upon return")
 	_check(n.find_child("*Stealth*",true,false)==null,"no stealth room or labels")
 	for check: Array in [[&"ArrivalCheckpoint",&"hub"],[&"PortLanding",&"port_deck"],
 		[&"TrackAccess",&"track"],[&"TrainingTutorial",&"tutorial"],
