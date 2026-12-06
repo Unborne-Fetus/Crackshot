@@ -55,6 +55,16 @@ func _check_target_practice(arena: Node3D, hub: Node3D, player: CharacterBody3D)
 	_check(is_instance_valid(mount) and absf(mount.position.z-Z)<.01,"new door is at marked Target Practice mouth")
 	if not is_instance_valid(mount):
 		return
+	var header:=mount.get_node("TargetPracticeGarageShutterHeader") as StaticBody3D
+	var upper:=mount.get_node("TargetPracticeGarageShutterUpperClosure") as StaticBody3D
+	for fixed:StaticBody3D in [header,upper]:
+		var finish:=fixed.find_children("*","MeshInstance3D",false,false)
+		_check(finish.size()==1 and finish[0].material_override==arena.mats["garage_clean_steel"],"fixed garage trim uses clean shutter steel")
+		if finish.size()==1:
+			var visual:=finish[0] as MeshInstance3D
+			var solid:=fixed.get_child(0) as CollisionShape3D
+			_check((visual.mesh as BoxMesh).size.is_equal_approx((solid.shape as BoxShape3D).size),"fixed garage trim collision matches its visible dimensions")
+	_check(_crossing(hub,player,17.65,0,Z).get("collider")==upper,"upper closure seals the seam between lintel and roof")
 	var leaf := mount.get_node_or_null("TargetPracticeGarageShutter") as AnimatableBody3D
 	_check(is_instance_valid(leaf),"Target Practice has its own powered collision leaf")
 	if not is_instance_valid(leaf):

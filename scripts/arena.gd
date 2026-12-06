@@ -250,7 +250,22 @@ func _mount_port_garage(shutter_name: String, bay_z: float) -> AnimatableBody3D:
 	var header_collision := CollisionShape3D.new()
 	header_collision.shape = header_shape
 	header.add_child(header_collision)
-	_door_mesh(header,header_shape.size,Vector3.ZERO,"foundation")
+	# Use the same clean steel as the shutter, not the weathered foundation.
+	_door_mesh(header,header_shape.size,Vector3.ZERO,"garage_clean_steel")
+	# Close the narrow seam above the original fixed lintel (17.56 m)
+	# up to the room roof underside (17.74 m). Keep the moving leaf clear.
+	var top:=StaticBody3D.new()
+	top.name=shutter_name+"UpperClosure"
+	top.position.y=6.65
+	top.collision_layer=1
+	top.collision_mask=0
+	mount.add_child(top)
+	var top_shape:=BoxShape3D.new()
+	top_shape.size=Vector3(10.12,.20,.45)
+	var top_collision:=CollisionShape3D.new()
+	top_collision.shape=top_shape
+	top.add_child(top_collision)
+	_door_mesh(top,top_shape.size,Vector3.ZERO,"garage_clean_steel")
 
 	var leaf := AnimatableBody3D.new()
 	leaf.name = shutter_name

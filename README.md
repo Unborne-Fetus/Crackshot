@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 470 (v0.470.0)
+
+- Match the fixed garage header to the clean shutter steel and seal the narrow upper lintel-to-roof seam with a fitted solid closure. Preserve the existing shutter movement and add material and geometry regressions.
+
 ## Field Test 469 (v0.469.0)
 
 - Add a retractable one-way tinted glass racetrack dome with a clear port entry, solid closed shell, and a full opening synchronized with the globe hatch. Cover normal, moving, fully open and restored states in regressions.
