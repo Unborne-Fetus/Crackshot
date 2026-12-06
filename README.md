@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 395 (v0.395.0)
+
+- Restore the intentional non-solid pavilion sign fascia after the native citizen-dialogue regression caught a conflict in v393. Preserve seven solid pavilion roofs, the solid Brasswater awning and all earlier footing and pillar collision checks. The expansion regression now checks the existing decorative fascia policy separately from structural collision.
+
 ## Field Test 394 (v0.394.0)
 
 - Render the underside of the Meridian arrival canopy using its existing cladding, without adding collision or changing the roofline. Compare both views from the recorded Atrium position in the graphics check.

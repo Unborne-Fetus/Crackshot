@@ -101,6 +101,9 @@ func _run() -> void:
 				roof_count+=int(roof)
 				fascia_count+=int(fascia)
 				awning_count+=int(awning)
+				if fascia:
+					expect(mesh.get_child_count()==0,"decorative fascia remains non-solid")
+					continue
 				support_count+=int(footing)
 				pavilion_count+=int(pavilion)
 				lantern_count+=int(lantern)
@@ -116,7 +119,7 @@ func _run() -> void:
 						expect(box!=null and not collider.disabled and box.size.is_equal_approx(mesh.mesh.get_aabb().size),
 							"support collision fits the visible geometry")
 						expect(body.position.is_zero_approx() and collider.position.is_zero_approx(),"support collider is centered in the visible mesh")
-				if roof or fascia or awning:
+				if roof or awning:
 					var lower := INF
 					var bounds := mesh.mesh.get_aabb()
 					for corner in 8:
@@ -128,7 +131,7 @@ func _run() -> void:
 			expect(support_count==4 and pavilion_count==4 and lantern_count==(2 if row.id=="lantern" else 0),
 				"every original footing and pavilion support remains present at %s"%row.id)
 			expect(roof_count==1 and fascia_count==1 and awning_count==(1 if row.id=="brasswater" else 0),
-				"all original overhead structural pieces have matching collision at %s"%row.id)
+				"roof, decorative fascia and shelter awning remain present at %s"%row.id)
 		expect(not wide._growth_clearance(p,20.0),"vegetation stays out of the settlement's approaches")
 		var cursor := display._screen(p,display._map_rect())
 		var target := display._pointer_target(cursor)

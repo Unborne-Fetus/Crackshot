@@ -123,7 +123,7 @@ func _build(holder: Node3D, origin: Vector2, ground: Callable, row: Dictionary) 
 	_box(site,Vector3(-4,1.1,-4.8),Vector3(6.2,2.2,0.18),STEEL,true,false,&"wall")
 	# The canopy name is now mounted to a shallow fascia under the front
 	# roof edge, not suspended in the open pavilion.
-	var fascia := _box(site,Vector3(-4,2.56,.39),Vector3(5.66,.66,.16),DARK,true)
+	var fascia := _box(site,Vector3(-4,2.56,.39),Vector3(5.66,.66,.16),DARK)
 	fascia.name = "PavilionFascia"
 	var header := _label(site,Vector3(-4,2.56,.49),row["name"],accent,40,.012)
 	header.name = "PavilionName"
