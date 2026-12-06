@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 435 (v0.435.0)
+
+- Give the two North Ramp sentries the current Gridline Super appearance, including its opalite reservoir. Sentry behavior and mounts are unchanged.
+
 ## Field Test 434 (v0.434.0)
 
 - Broaden the underside party pools and add four central pools; survey the actual terrain beneath the station.

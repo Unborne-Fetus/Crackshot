@@ -3,7 +3,6 @@ extends RefCounted
 ## stays anchored to the carrier; the upper trunnion gives the model pitch.
 
 const Parts := preload("res://scripts/fortress_turret.gd")
-const GridlineFinish := preload("res://scripts/gridline_finish.gd")
 const SCALE := 2.45
 const HEAD_Y := 1.74
 const FRAME := Color("#43484b")
@@ -37,28 +36,10 @@ static func build(azimuth: Node3D,artist: RefCounted,signal_color: Color) -> Dic
 	azimuth.add_child(pitch)
 	Parts._tube(pitch,.127,.127,1.20,Vector3(0,-.15,.045),ALLOY).rotation.z = PI*.5
 	Parts._block(pitch,Vector3(.47,.18,.36),Vector3(0,-.08,.043),GASKET).name = "GridlineMount"
-	var display: Dictionary = artist.build_mounted_gridline(signal_color)
+	var display: Dictionary = artist.build_mounted_gridline()
 	var cosmetic: Node3D = display.model
 	cosmetic.scale = Vector3.ONE*SCALE
 	pitch.add_child(cosmetic)
-	# The North Ramp's military-industrial finish is distinct from the
-	# player's decorative wood and opal field model. Preserve signal lights
-	# and coolant assemblies, which the Gridline finish already excludes.
-	var decorated: Dictionary = GridlineFinish.apply(display)
-	var gray_finishes: Dictionary = {}
-	for piece: MeshInstance3D in decorated:
-		var original := decorated[piece] as StandardMaterial3D
-		if original == null:
-			continue
-		var key := original.albedo_color
-		if not gray_finishes.has(key):
-			var steel := StandardMaterial3D.new()
-			var shade := clampf(key.get_luminance(),0.0,1.0)
-			steel.albedo_color = Color("#30363b").lerp(Color("#7f878a"),shade)
-			steel.metallic = .68
-			steel.roughness = .43
-			gray_finishes[key] = steel
-		piece.material_override = gray_finishes[key]
 	var tip: Vector3 = display.muzzle*SCALE
 	var pilot := Parts._tube(pitch,.044,.044,.017,tip+Vector3(0,0,.027),signal_color,true)
 	pilot.name = "LuminousEmitter"

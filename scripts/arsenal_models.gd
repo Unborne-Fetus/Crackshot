@@ -121,15 +121,16 @@ func build(index: int, weapon_name: String, accent: Color, cosmetic_finish: bool
 	apply_form(rig, 0.0, 0.0)
 	return rig
 
-## Cosmetic Gridline chassis for the Meridian sentry: no view hands,
-## conversion equipment, aim state, or combat logic.
-func build_mounted_gridline(accent: Color) -> Dictionary:
+## Presentation only: use exactly the held Gridline Super art and finishes
+## on the North Ramp mounts, with no hands or player combat state.
+func build_mounted_gridline() -> Dictionary:
 	var model := Node3D.new()
 	model.name = "MountedGridline"
 	var chassis := _pivot(model,Vector3.ZERO,"PersistentChassis")
-	var rig := _automatic(chassis)
-	_add_weapon_trim(chassis,1,_material(accent.darkened(.08),.26,.40,null,.78))
-	rig.merge({"model":model,"chassis":chassis})
+	var rig := {"model":model,"chassis":chassis,"muzzle":Vector3(0,.040,-.714)}
+	GridlineConcept.install(rig)
+	GridlineConcept.show_form(rig,1.0,false)
+	GridlineConcept.update_liquid(rig,.86,Vector2.ZERO)
 	return rig
 
 ## Called each frame, always restoring rest transforms after interruption or swap.

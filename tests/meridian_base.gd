@@ -75,6 +75,19 @@ func _run() -> void:
 	for id:String in ["RampSentinelLeft","RampSentinelRight"]:
 		var prop:=base.get_node_or_null(id) as Node3D
 		expect(is_instance_valid(prop) and absf(prop.position.x)>BASE.RAMP_WIDTH*.5,"existing defense fixture mounts beyond travel corridor")
+		var spine:=prop.get_node("PitchTrunnion/MountedGridline/PersistentChassis")
+		var stocked:=spine.get_node("GridlineConceptBase") as MeshInstance3D
+		var converted:=spine.get_node("GridlineConceptSuper") as MeshInstance3D
+		expect(converted.visible and not stocked.visible,"both ramp sentries carry the current Gridline Super visual")
+		var reservoir:=false
+		for i in converted.mesh.get_surface_count():
+			var m:=converted.get_surface_override_material(i) as ShaderMaterial
+			if m!=null and m.resource_name=="OpalSuper":
+				reservoir=bool(m.get_shader_parameter(&"super_shell")) and float(m.get_shader_parameter(&"reservoir"))>.75
+		expect(reservoir,"the new sentry visual has the actual Super opalite reservoir")
+		var housing:=prop.get_node("PitchTrunnion/SentinelEmitterHousing") as AnimatableBody3D
+		expect(housing.collision_layer==1 and housing.get_child_count()==4,"mount collision stays intact")
+
 	expect(_ray(base,hub.to_global(Vector3(0,70,56)),hub.to_global(Vector3(0,25.2,56))).is_empty(),"no enclosed legacy hangar above the raceway")
 	base.queue_free()
 	await process_frame
