@@ -548,3 +548,7 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 ### Field Test 268 — foliage surface character
 
 - Partial environmental polish for `2438db340fc5a3113eff349423558b81`. Add close-range procedural leaf veins, central ribs and subtle wax/pigment variation to six ground-cover profiles and the existing mapped blades and fronds. Keep separate bark coordinates, untouched untextured stems, original mesh topology and wind mask. Fade detail by distance and screen footprint, with no additional texture fetches. Add production-mesh UV checks to the focused flora regression. Not a claim of global coverage/density completion or visual parity with another game. Runtime and screenshot review pending.
+
+### Field Test 269 — Web simulation gate repair
+
+- Repair Web CI's simulation success-marker list for the Credits menu test, which already passed in v267 but stopped deployment because its marker was missing. Add explicit suite names and actionable missing-marker diagnostics; preserve the actual runtime checks and failure gates. Evidence: Web run 47588724713, build job 145889832498 emitted the Credits PASS marker immediately before exit 1. No tests skipped. Subsequent suites and deployment remain unverified. Windows v267 release confirmed.

@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 269 (v0.269.0)
+
+- Repair Web CI's simulation success-marker list for the Credits menu test, which already passed in v267 but stopped deployment because its marker was missing. Add explicit suite names and actionable missing-marker diagnostics; preserve the actual runtime checks and failure gates.
+
 ## Field Test 268 (v0.268.0)
 
 - Add close-range procedural leaf veins, central ribs and subtle wax/pigment variation to six ground-cover profiles and the existing mapped blades and fronds. Keep separate bark coordinates, untouched untextured stems, original mesh topology and wind mask. Fade detail by distance and screen footprint, with no additional texture fetches. Add production-mesh UV checks to the focused flora regression.
