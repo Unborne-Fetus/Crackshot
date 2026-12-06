@@ -165,11 +165,14 @@ func _run() -> void:
 	var materials: Array=[]
 	_collect_materials(_level,Hub.FINISH.resource_path,materials)
 	var hub_set:=_mix_for(materials)
-	var deck: Vector3=_level._deck_origin
+	var hub:Node3D=_world.base._new_hub
 	_level.set_outdoor_view(false,true)
-	_pose(deck+Vector3(-11.0,2.7,9.2),deck+Vector3(3.0,.42,-5.1),63.,false)
+	_pose(hub.to_global(Vector3(93.5,13.3,62.0)),hub.to_global(Vector3(96.25,11.08,53.0)),63.,false)
 	await _pair("01-meridian-atrium-floor-and-trim",hub_set)
-	_pose(deck+Vector3(-20.3,2.0,3.6),deck+Vector3(-29.5,.9,-1.45),58.,false)
+	# The west portal is now the port-keel landing of the glazed bridge.
+	# Aim into its floor and real near-side steel mullions, not the
+	# elevated old world-coordinate corridor which no longer exists.
+	_pose(hub.to_global(Vector3(-57.6,12.65,-.85)),hub.to_global(Vector3(-64.3,11.0,-3.0)),58.,false)
 	await _pair("02-meridian-west-threshold-and-rail",hub_set)
 
 	_level.set_outdoor_view(true)

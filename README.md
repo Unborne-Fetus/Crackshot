@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 352 (v0.352.0)
+
+- Update the Web release checks to ride the rebuilt Meridian’s open ring and render the new atrium and glass skybridge. Keep the existing render quality thresholds and Windows validation intact.
+
 ## Field Test 351 (v0.351.0)
 
 - Address the archived approach-road offshoot report: remove all six old lateral pavement slabs from the Meridian promenade's shared visible and solid geometry. Retain the original 10.8 m wide central lane, length, height and road finish. Update the source-level geometry contract and add checks of the actual shared mesh and collision builder for both world extents. Runtime visual acceptance remains pending.

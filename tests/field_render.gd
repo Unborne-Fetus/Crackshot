@@ -321,8 +321,12 @@ func _run() -> void:
 	camera.make_current()
 	var skyway: Node3D = world.base._racetrack
 	skyway.ensure_targets()
-	var course_point: Vector3 = skyway.to_global(skyway._point(4,-4.0))
-	var course_ahead: Vector3 = skyway.to_global(skyway._point(12,-4.0))
+	# Sample the actual new ring's inside lane, not the retired Skyway spline.
+	var r:float=skyway.ROAD_INNER+3.5
+	var angle:=TAU*4.0/128.0
+	var look:=TAU*12.0/128.0
+	var course_point:Vector3=skyway.to_global(Vector3(cos(angle)*r,skyway.TRACK_Y,sin(angle)*r))
+	var course_ahead:Vector3=skyway.to_global(Vector3(cos(look)*r,skyway.TRACK_Y,sin(look)*r))
 	var motorcycle := BIKE.new()
 	root.add_child(motorcycle)
 	motorcycle.global_position=course_point
