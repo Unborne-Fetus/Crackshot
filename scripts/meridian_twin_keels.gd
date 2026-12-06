@@ -10,6 +10,11 @@ const TRACK_Y := 25.0
 const INNER_X := 66.0
 const OUTER_X := 116.0
 const KEEL_CENTER := 91.0
+# This exact chamfered plan supplies each lower flight deck's mesh,
+# collider and location fallback. Mirror it for the port keel.
+static var _keel_footprint := PackedVector2Array([Vector2(INNER_X,-101),Vector2(83,-110),Vector2(110,-101),
+	Vector2(OUTER_X,-87),Vector2(OUTER_X,78),Vector2(104,96),Vector2(78,96),
+	Vector2(INNER_X,78)])
 const ROAD_INNER := 49.0
 const ROAD_OUTER := 64.0
 const ARRIVAL_FOOT := Vector3(91,0,151)
@@ -113,7 +118,7 @@ func _box(parent: Node3D,label: String,at: Vector3,size: Vector3,finish: String,
 		_mesh_pool[size]=fresh
 	out.mesh=_mesh_pool[size]
 	out.name=label
-	out.material_override=_colors[finish]
+	out.material_override=_authored_hull_finish(label,finish)
 	parent.add_child(out,true)
 	out.position=at
 	out.basis=orientation
@@ -158,7 +163,7 @@ func _finish(parent: Node3D,label: String,build: SurfaceTool,material_name: Stri
 	var m:=MeshInstance3D.new()
 	m.name=label
 	m.mesh=build.commit()
-	m.material_override=_colors[material_name]
+	m.material_override=_authored_hull_finish(label,material_name)
 	parent.add_child(m)
 	if solid:
 		var b:=_body(parent,label+"Body")
@@ -171,9 +176,7 @@ func _finish(parent: Node3D,label: String,build: SurfaceTool,material_name: Stri
 func _keel(side: float) -> void:
 	var n:=_parent("PortKeel" if side<0.0 else "StarboardKeel")
 	# Identical plan families split by a 132 m void, instead of one wide carrier.
-	var plan:=PackedVector2Array([Vector2(INNER_X,-101),Vector2(83,-110),Vector2(110,-101),
-		Vector2(OUTER_X,-87),Vector2(OUTER_X,78),Vector2(104,96),Vector2(78,96),
-		Vector2(INNER_X,78)])
+	var plan:=_keel_footprint
 	var deck:=_surface()
 	var plating:=_surface()
 	var bottom:=_surface()
@@ -673,24 +676,14 @@ func layout_zone(world_at: Vector3) -> StringName:
 		return &"hub"
 	if p.x<=-66.0 and p.x>=-116.0 and absf(p.z)<96.0 and p.y>=DECK_Y-.3 and p.y<18.75:
 		return &"port_deck"
+	# Open-looking catwalks and angled ends are still the lower hub
+	# deck, not Basin terrain. Keep authored bays and ramp/track
+	# semantics above, and use the exact physical footprint as fallback.
+	if p.y>=DECK_Y-.30 and p.y<DECK_Y+5.72 and p.z>=-110.0 and p.z<=96.0:
+		var x:=absf(p.x)
+		if x>=INNER_X and x<=OUTER_X and Geometry2D.is_point_in_polygon(Vector2(x,p.z),_keel_footprint):
+			return &"hub"
 	return &"outside"
-
-## Blend the visual rig on the outside approaches to the actual museum and
-## arrival volumes. The 36–37 m side threshold is on one continuous deck,
-## but the gameplay zones must remain separate for the HUD and interactions.
-func starboard_shelter_light_mix(local: Vector3) -> float:
-	const FEATHER := 4.6
-	if local.x<INNER_X-FEATHER or local.x>OUTER_X+FEATHER \
-			or local.z<-82.0-FEATHER or local.z>96.0+FEATHER \
-			or local.y<DECK_Y-1.25 or local.y>DECK_Y+5.72:
-		return -1.0
-	var gallery_horizontal:=maxf(absf(local.x-KEEL_CENTER)-19.0,absf(local.z+23.0)-59.0)
-	var arrival_horizontal:=maxf(absf(local.x-KEEL_CENTER)-25.0,absf(local.z-66.5)-29.5)
-	# Only the side walks and their jump clearance need this blend. Roof
-	# walkers and the Basin beneath the raised carrier keep full daylight.
-	var height_distance:=maxf(DECK_Y-.25-local.y,local.y-(DECK_Y+4.8))*5.0
-	var from_shelter:=maxf(minf(gallery_horizontal,arrival_horizontal),height_distance)
-	return smoothstep(.20,FEATHER,from_shelter) if from_shelter<FEATHER else -1.0
 
 func _set_upper_gate(closed:bool) -> void:
 	if is_instance_valid(_upper_landing_guard):
@@ -736,7 +729,44 @@ func _restore_finish_exhibits(game: Dictionary) -> void:
 			sample.material_override=material
 			sample.set_meta(&"legacy_finish",key)
 
-func use_game_materials(game: Dictionary) -> void:
+# These are the outer silhouette from the Basin, from below and from
+# elevated viewpoints. Do not tint glazing, lights, safety markings,
+# furnished interiors or the drivable/walkable surfaces.
+const CHARCOAL_HULL_PARTS := [
+	"ChamferedPlating", "ShadowChine", "ThrusterHousing", "RecessedDeckRim",
+	"QuartersRearWall", "ArrivalRampSoffit", "IntegratedBowOverhang",
+	"IntegratedBowSoffit", "BowShoulder", "RecessedPortalJamb", "RecessedPortalLintel",
+	"HubLowerGlazingSill", "StructuralRaceBowl",
+	"StructuralRaceBowlUnderside", "ExternalRaceTruss",
+	"OutsideTrackBarrier", "OutsideTrackBarrierReverse", "ContinuousMuseumRoof", "MuseumCrownRail", "BridgeRoof",
+	"MuseumBridgeNeckRoof", "PortBridgeNeckRoof", "PortReturnBulkhead", "GalleryWalkCanopy",
+	"PortFlushUpperDeck", "ChamferedSternShoulder", "IntegratedOutboardBrow",
+	"IntegratedOutboardSill"
+]
+
+func _charcoal_hull_part(label_: String) -> bool:
+	# Repeated add_child names receive a numeric suffix from Godot.
+	for part: String in CHARCOAL_HULL_PARTS:
+		if label_==part or (label_.begins_with(part) and label_.trim_prefix(part).is_valid_int()):
+			return true
+	return false
+
+# Keep the same dark shell when instantiated directly in previews and
+# when the full Meridian finish set is not yet available.
+var _charcoal_fallbacks: Dictionary = {}
+
+func _authored_hull_finish(label_: String, finish: String) -> Material:
+	var original: StandardMaterial3D = _colors[finish]
+	if not _charcoal_hull_part(label_):
+		return original
+	if not _charcoal_fallbacks.has(finish):
+		var coat := original.duplicate() as StandardMaterial3D
+		coat.albedo_color=coat.albedo_color.lerp(Color("#24282a"),.70)
+		coat.roughness=maxf(coat.roughness,.43)
+		_charcoal_fallbacks[finish]=coat
+	return _charcoal_fallbacks[finish]
+
+func use_game_materials(game: Dictionary) -> Array[ShaderMaterial]:
 	var shader:=load("res://shaders/skyway_cabin.gdshader") as Shader
 	if shader!=null:
 		_cabin_floor_finish=_lift_finish(shader,Color("#404d50"),false)
@@ -749,10 +779,12 @@ func use_game_materials(game: Dictionary) -> void:
 	# Same game finish recipes on newly authored geometry. Materials remain
 	# distinct: machined deck, brushed plates, polished rails, honed cladding.
 	var mapping:Dictionary={"floor":&"deck","panel":&"wall_steel","frame":&"trim","rim":&"dark"}
+	var charcoal: Dictionary = {}
+	var charcoal_shaders: Array[ShaderMaterial] = []
 	for node:Node in find_children("*","MeshInstance3D",true,false):
 		var mesh:=node as MeshInstance3D
 		for finish:String in mapping:
-			if mesh.material_override==_colors[finish] and game.has(mapping[finish]):
+			if (mesh.material_override==_colors[finish] or mesh.material_override==_charcoal_fallbacks.get(finish)) and game.has(mapping[finish]):
 				mesh.material_override=game[mapping[finish]]
 				break
 		var label_:=String(mesh.name)
@@ -770,6 +802,14 @@ func use_game_materials(game: Dictionary) -> void:
 			mesh.material_override=game[&"floor_guide_amber"]
 		elif label_.begins_with("RecessedRouteLip") and game.has(&"floor_guide_lip"):
 			mesh.material_override=game[&"floor_guide_lip"]
+		if _charcoal_hull_part(label_) and mesh.material_override is ShaderMaterial:
+			var original := mesh.material_override as ShaderMaterial
+			if not charcoal.has(original):
+				var coat := original.duplicate() as ShaderMaterial
+				coat.set_shader_parameter(&"station_exterior_charcoal",true)
+				charcoal_shaders.append(coat)
+				charcoal[original]=coat
+			mesh.material_override=charcoal[original]
 	_restore_finish_exhibits(game)
 	for fixture:Node in find_children("*","CollisionShape3D",true,false):
 		var part:=fixture.get_parent()
@@ -785,6 +825,8 @@ func use_game_materials(game: Dictionary) -> void:
 			var id:Variant = mat.get_shader_parameter(&"surface_material_id")
 			if id is int and id>=0:
 				fixture.set_meta(&"crackshot_surface_id",id)
+
+	return charcoal_shaders
 
 func _lift_finish(shader:Shader,tint:Color,powered:bool) -> ShaderMaterial:
 	var material:=ShaderMaterial.new()

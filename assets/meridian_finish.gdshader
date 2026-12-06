@@ -26,6 +26,8 @@ uniform vec3 station_steel_finish = vec3(.23,.65,.0);
 uniform vec3 station_meridian_origin = vec3(0.0);
 uniform float station_steel_night = 0.0;
 uniform bool station_finish_detail = false;
+// Enabled only by the renderer bindings for the outer hull plates.
+uniform bool station_exterior_charcoal = false;
 // An optical tint over the same steel base; alpha is the tint strength.
 uniform vec4 station_treatment_tint : source_color = vec4(1.0,1.0,1.0,0.0);
 uniform int station_steel_coating = 0;
@@ -326,6 +328,16 @@ void fragment() {
 		SPECULAR = mix(underlying_specular,SPECULAR,station_weight);
 		EMISSION += station_weight*(reflected*reflection_tint + mix(vec3(.049,.059,.071),vec3(.021,.020,.027),station_steel_night)*value*reflection_tint);
 		EMISSION += station_weight*tint*.043*station_treatment_tint.a*mix(1.0,.27,station_steel_night);
+	}
+
+	// Pigment the ship, not the observer's light rig. Keep fine steel
+	// detail and neutral reflected highlights without letting the indoor
+	// reflection recipe wash the exterior back to silver.
+	if (station_exterior_charcoal) {
+		ALBEDO *= vec3(.33,.35,.36);
+		ROUGHNESS = max(ROUGHNESS,.29);
+		SPECULAR = min(SPECULAR,.44);
+		EMISSION *= .45;
 	}
 
 }

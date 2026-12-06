@@ -42,11 +42,11 @@ func _run() -> void:
 	expect(a._applied_outdoor_mix>.99,"ramp foot inherits the outdoor Basin rig")
 	var h:float=lerpf(11.0,-hub.arrival_drop,(101.0-96.0)/55.0)+.10
 	var ramp:Vector3=hub.to_global(Vector3(91.0,h,101.0))
-	expect(switch(game,ramp)==ARENA.RangeId.EXTERIOR and a._applied_outdoor_mix>.3 and a._applied_outdoor_mix<.99,
+	expect(switch(game,ramp)==ARENA.RangeId.EXTERIOR and a._applied_outdoor_mix>.15 and a._applied_outdoor_mix<.6,
 		"actual ramp near the canopy blends without a visual jump")
 	var inside:Vector3=hub.to_global(Vector3(91,11.10,92.))
-	expect(switch(game,inside)==ARENA.RangeId.ATRIUM and a._applied_outdoor_mix>.05 and a._applied_outdoor_mix<.7,
-		"covered half of the real threshold fades toward interior")
+	expect(switch(game,inside)==ARENA.RangeId.ATRIUM and rig(a).is_equal_approx(indoor),
+		"whole bow deck stays dark up to the actual ramp join")
 	switch(game,origin)
 	expect(rig(a).is_equal_approx(indoor) and a._atmosphere.sky==dawn_sky,"returning indoors restores the exact interior without changing the sky")
 	switch(game,road)
@@ -71,7 +71,8 @@ func _run() -> void:
 		var step_ray:=PhysicsRayQueryParameters3D.create(before+Vector3.UP*.9,after+Vector3.UP*.9,1,[game.player.get_rid()])
 		expect(gallery.get_world_3d().direct_space_state.intersect_ray(step_ray).is_empty(),
 			"no wall separates the two positions on the same walkable deck")
-		expect(switch(game,before)==ARENA.RangeId.WORLD,"edge still classifies as open-world outside the authored rooms")
+		expect(switch(game,before)==ARENA.RangeId.ATRIUM and game.score_label.text.begins_with("MERIDIAN ATRIUM"),
+			"looking along the glass always displays Atrium on this same deck")
 		var nearby:=rig(a)
 		var key_before:float=a._key_light.light_energy
 		var color_before:Color=a._key_light.light_color
@@ -89,15 +90,17 @@ func _run() -> void:
 			and glass_before==hub._colors["glass"].transparency
 			and reflection_before==a._atmosphere.reflected_light_source,
 			"the 10cm step along the same glass does not flip global illumination or glazing")
-		expect(switch(game,before)==ARENA.RangeId.WORLD and rig(a).is_equal_approx(nearby),
-			"leaving the threshold reverses the same spatial light without history")
-	var open_side:Vector3=hub.to_global(Vector3(66.6,11.05,29.0))
-	expect(switch(game,open_side)==ARENA.RangeId.WORLD and rig(a).is_equal_approx(exterior)
-		and a._atmosphere.reflected_light_source==Environment.REFLECTION_SOURCE_SKY,
-		"open-air side walk away from the glazing keeps true Basin illumination")
-	var near_side:Vector3=hub.to_global(Vector3(69.,11.05,29.0))
-	expect(switch(game,near_side)==ARENA.RangeId.WORLD and a._applied_outdoor_mix>.25 and a._applied_outdoor_mix<.9,
-		"side-walk light feathers spatially toward the museum")
+		expect(switch(game,before)==ARENA.RangeId.ATRIUM and rig(a).is_equal_approx(nearby),
+			"turning back across the old threshold keeps the Atrium rig")
+	for local:Vector3 in [Vector3(66.6,11.05,29.0),Vector3(69.,11.05,29.0),
+			Vector3(113.,11.05,-38.0),Vector3(90.,11.05,-104.0),Vector3(-91.,11.05,-104.0)]:
+		var at:Vector3=hub.to_global(local)
+		expect(switch(game,at)==ARENA.RangeId.ATRIUM and game.score_label.text.begins_with("MERIDIAN ATRIUM")
+			and rig(a).is_equal_approx(indoor) and a._atmosphere.reflected_light_source==Environment.REFLECTION_SOURCE_DISABLED,
+			"former outdoor-looking deck section uses dark Meridian Atrium treatment: "+str(local))
+		expect(switch(game,at+Vector3.UP*1.65)==ARENA.RangeId.ATRIUM and rig(a).is_equal_approx(indoor),
+			"ordinary jumping on the same deck does not flip the rig")
+	_check_keel_perimeters(game,hub,indoor)
 	for roof_feet:Vector3 in [Vector3(91.,17.90,67.0),Vector3(91.,22.69,0.0)]:
 		expect(switch(game,hub.to_global(roof_feet))==ARENA.RangeId.WORLD and rig(a).is_equal_approx(exterior),
 			"walking atop the bow or museum roof still gets the full open-air rig")
@@ -121,3 +124,29 @@ func _run() -> void:
 	if missed==0:
 		print("CRACKSHOT MERIDIAN LOOK PASS: continuous portal light, exposed raceway, three port rooms, ambient recovery and distinct Basin shadow")
 	quit(int(missed>0))
+
+func _check_keel_perimeters(game:Node3D,hub:Node3D,indoor:Vector4) -> void:
+	var outline:=[Vector2(66,-101),Vector2(83,-110),Vector2(110,-101),Vector2(116,-87),
+		Vector2(116,78),Vector2(104,96),Vector2(78,96),Vector2(66,78)]
+	var matched:=0
+	var continuity_misses:=0
+	for side:float in [-1.0,1.0]:
+		for i in outline.size():
+			for phase:float in [.21,.5,.79]:
+				var sample:Vector2=outline[i].lerp(outline[(i+1)%outline.size()],phase).lerp(Vector2(91,0),.045)
+				var at:Vector3=hub.to_global(Vector3(sample.x*side,11.05,sample.y))
+				var ray:=PhysicsRayQueryParameters3D.create(at+Vector3.UP*.22,at-Vector3.UP*.30,1,[game.player.get_rid()])
+				var deck:Dictionary=hub.get_world_3d().direct_space_state.intersect_ray(ray)
+				if deck.is_empty() or not str(deck["collider"].name).begins_with("FlightDeckBody"):
+					continue
+				matched+=1
+				var zone:=switch(game,at)
+				var is_training:=zone in [ARENA.RangeId.TUTORIAL,ARENA.RangeId.PLATES,ARENA.RangeId.ROBOTS]
+				if (not rig(game.arena).is_equal_approx(indoor)
+					or not (is_training or (zone==ARENA.RangeId.ATRIUM
+						and game.score_label.text.begins_with("MERIDIAN ATRIUM")))):
+					continuity_misses+=1
+					printerr("MERIDIAN DECK MIX: unsupported lighting/HUD ",hub.to_local(at)," mix=",game.arena._applied_outdoor_mix)
+	expect(matched>=40,"at least 40 perimeter samples bear on the actual twin FlightDeck collision")
+	expect(continuity_misses==0,"every physically sampled deck edge stays Atrium unless it is a named indoor training bay")
+	print("MERIDIAN DECK LIGHT: %d actual flight-deck samples, %d continuity misses"%[matched,continuity_misses])

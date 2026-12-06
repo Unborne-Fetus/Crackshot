@@ -356,7 +356,7 @@ func _pressure_link_header(center: Vector3, yaw: float) -> void:
 	back.name = "PressureLinkAtrium"
 	back.rotation.y = yaw
 
-func surface_portal_light_mix(world_position: Vector3, zone: int) -> float:
+func surface_portal_light_mix(world_position: Vector3, _zone: int) -> float:
 	if not is_instance_valid(open_world) or not is_instance_valid(open_world.base):
 		return -1.0
 	var base:Node3D=open_world.base
@@ -379,14 +379,12 @@ func surface_portal_light_mix(world_position: Vector3, zone: int) -> float:
 	if lift_mix>=0.0:
 		return lift_mix
 	var x:=absf(local.x-91.0)
-	if x<=8.3 and local.z>=81.0 and local.z<=112.0:
+	# The whole flight deck keeps the Atrium rig. Start the fade once
+	# the player steps onto the physical arrival ramp, not on the bow.
+	if x<=8.3 and local.z>=96.0 and local.z<=112.0:
 		var road_y:=lerpf(11.0,-hub.arrival_drop,clampf((local.z-96.0)/55.0,0.0,1.0))
 		if local.y>=road_y-.45 and local.y<road_y+5.2:
-			return smoothstep(82.0,108.0,local.z)
-	# A room label can change in one step on the starboard side deck.
-	# Keep lighting spatial rather than snapping with that gameplay zone.
-	if zone==RangeId.WORLD:
-		return hub.starboard_shelter_light_mix(local)
+			return smoothstep(96.0,112.0,local.z)
 	return -1.0
 
 func set_outdoor_view(value: bool, atrium_windows := false, portal_mix: float = -1.0) -> void:

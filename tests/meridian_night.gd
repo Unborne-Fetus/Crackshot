@@ -38,7 +38,8 @@ func _run() -> void:
 	for z:float in [35.9,36.05,36.5,37.0,37.15]:
 		var threshold:Vector3=hub.to_global(Vector3(91,11.05,z))
 		_expect(arena.zone_at(threshold)==Arena.RangeId.ATRIUM,"gallery threshold does not trigger exterior weather at z=%s"%z)
-	_expect(arena.zone_at(hub.to_global(Vector3(69,11.05,7)))==Arena.RangeId.WORLD,"open air beside the connector remains outdoors")
+	_expect(arena.zone_at(hub.to_global(Vector3(69,11.05,7)))==Arena.RangeId.ATRIUM,"the real deck alongside the connector remains Atrium")
+	_expect(arena.zone_at(hub.to_global(Vector3(64,11.05,7)))==Arena.RangeId.WORLD,"the actual open gap beside the connector remains outdoors")
 	var glass_day_tint := pressure_glass.albedo_color
 	var atrium_guides: StandardMaterial3D = base._materials[&"atrium_signal"]
 	var atrium_day_tint := atrium_guides.emission
@@ -132,9 +133,9 @@ func _check_exterior_glass(base: Node3D,hub: Node3D) -> void:
 	var glass: StandardMaterial3D = hub._colors["glass"]
 	var tint := glass.albedo_color
 	# Replay the recorded path around the east end of the gallery. The
-	# first points are not indoor zones; the player's feet never leave the deck.
+	# original outside seam is now inside the unified, physically walkable deck.
 	var open_walk := hub.to_global(Vector3(70.38,12.65,36.28))
-	_expect(hub.layout_zone(open_walk)==&"outside","open gallery side path keeps its outdoor zone")
+	_expect(hub.layout_zone(open_walk)==&"hub","open gallery side path shares the Atrium zone on the lower deck")
 	for at: Vector3 in [Vector3(70.38,12.65,36.28),Vector3(70.64,12.65,37.03),
 			Vector3(71.02,12.65,37.95),Vector3(-65.64,18.12,1.65),Vector3(0,17.86,0)]:
 		base.update_exterior_glazing(hub.to_global(at))

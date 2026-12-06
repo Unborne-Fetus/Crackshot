@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 404 (v0.404.0)
+
+- Keep the walkable Meridian decks, including the outer museum walk, in the darker Atrium lighting. The ramp blends into the Basin after the edge of the deck, and the open racetrack stays outdoors.
+- Use dark charcoal steel on Meridian’s exterior hull, visible both at the ship and from the ground. Keep glazing, signal lights and the surrounding world unchanged.
+
 ## Field Test 403 (v0.403.0)
 
 - Blend the lighting at the Meridian museum glass corner instead of switching instantly between Atrium and Basin lighting. The room labels, glass, and walking surfaces are unchanged.

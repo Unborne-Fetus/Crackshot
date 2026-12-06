@@ -1,5 +1,6 @@
 extends SceneTree
 const ARENA := preload("res://scripts/arena.gd")
+const TWIN_KEELS := preload("res://scripts/meridian_twin_keels.gd")
 var problems:=0
 func _require(ok:bool,message:String) -> void:
 	if not ok:
@@ -20,6 +21,18 @@ func _sample(a:Image,b:Image) -> Vector2i:
 			hits.x+=int(delta>.027)
 			hits.y+=int(delta<.005)
 	return hits
+func _darkened_samples(original: Image,darkened: Image) -> Vector2i:
+	if original==null or darkened==null or original.get_size()!=darkened.get_size():
+		return Vector2i.ZERO
+	var samples := Vector2i.ZERO
+	for y in range(20,original.get_height()-20,4):
+		for x in range(20,original.get_width()-20,4):
+			var a := original.get_pixel(x,y).get_luminance()
+			var b := darkened.get_pixel(x,y).get_luminance()
+			samples.x+=int(a-b>.022)
+			samples.y+=int(absf(a-b)<.009)
+	return samples
+
 func _mode(mode:String,out:String,prefix:String) -> void:
 	var arena:=ARENA.new()
 	root.add_child(arena)
@@ -39,7 +52,16 @@ func _mode(mode:String,out:String,prefix:String) -> void:
 		["StarboardPanoramicMuseum/ContinuousMuseumRoof",cladding],
 		["OpenSkyCircularTrack/OutsideTrackBarrier",trim],["PortKeel/RecessedDeckRim",dark]
 	]
+	var comparison: Array[ShaderMaterial] = [panel,deck,cladding,trim,dark]
 	if mode in ["unified","finish"]:
+		var fresh := TWIN_KEELS.new()
+		root.add_child(fresh)
+		for side: String in ["PortKeel","StarboardKeel"]:
+			var fallback: StandardMaterial3D = fresh.get_node(side+"/ChamferedPlating").material_override
+			var walking: StandardMaterial3D = fresh.get_node(side+"/FlightDeck").material_override
+			_require(fallback.albedo_color.get_luminance()<.30
+				and walking.albedo_color.get_luminance()>.55,"cold hull is charcoal but the flight deck is uncoated: "+side)
+		fresh.free()
 		var bridge_deck := hub.get_node_or_null("SkybridgeBelowTrack/BridgeDeck") as MeshInstance3D
 		_require(bridge_deck!=null and bridge_deck.material_override==deck,"skybridge uses the same walking finish as both flight decks")
 		var seen:Dictionary={}
@@ -47,9 +69,38 @@ func _mode(mode:String,out:String,prefix:String) -> void:
 			var mesh:=hub.get_node_or_null(actual[i][0]) as MeshInstance3D
 			var finish:ShaderMaterial=actual[i][1]
 			var code:Vector3=finish.get_shader_parameter(&"station_steel_finish")
-			_require(mesh!=null and mesh.material_override==finish and finish.get_shader_parameter(&"station_finish_detail"),"live finish is bound to "+actual[i][0])
+			var bound := mesh.material_override as ShaderMaterial if mesh!=null else null
+			_require(bound!=null and bound.shader==finish.shader
+				and bound.get_shader_parameter(&"station_steel_finish")==code
+				and bound.get_shader_parameter(&"station_finish_detail"),"live finish is bound to "+actual[i][0])
+			_require(bound!=null and (bound.get_shader_parameter(&"station_exterior_charcoal")==true)==(i>0)
+				and (bound!=finish)==(i>0),"charcoal binds only to the outer silhouette: "+actual[i][0])
+			if bound!=null and bound not in comparison:
+				comparison.append(bound)
 			_require(not seen.has(code.z),"each finish has a distinct recipe")
 			seen[code.z]=true
+		# Assert broad silhouette coverage, plus witnesses for unaffected
+		# finishes and glass. For the primitive dark parts, compare their
+		# actual authored material, not an inferred function or flag.
+		for path: String in [
+			"PortKeel/ShadowChine", "StarboardKeel/ShadowChine", "PortKeel/ChamferedPlating",
+			"StarboardKeel/ThrusterHousing", "StarboardArrival/RecessedPortalLintel",
+			"StarboardArrival/IntegratedBowOverhang", "StarboardArrival/IntegratedBowSoffit",
+			"StarboardArrival/ArrivalRampSoffit", "CoveredMuseumAtriumWalk/GalleryWalkCanopy",
+			"OpenSkyCircularTrack/StructuralRaceBowl", "OpenSkyCircularTrack/StructuralRaceBowlUnderside",
+			"ContinuousPortRoofAndGlazedTrainingElevation/PortFlushUpperDeck",
+			"SkybridgeBelowTrack/BridgeRoof", "OpenSkyCircularTrack/OutsideTrackBarrierReverse"
+		]:
+			var mesh := hub.get_node_or_null(path) as MeshInstance3D
+			var material := mesh.material_override if mesh!=null else null
+			var toned: bool = (material.get_shader_parameter(&"station_exterior_charcoal")==true) if material is ShaderMaterial else (
+				material is StandardMaterial3D and material.albedo_color.get_luminance()<.18 and material.roughness>=.43)
+			_require(toned,"actual outer surface dark on every viewing route: "+path)
+		for path: String in ["StarboardArrival/SlopingArrivalLane","SkybridgeBelowTrack/BridgeDeck","OpenSkyCircularTrack/ContinuousRingRoad","StarboardPanoramicMuseum/EntranceSideGlass"]:
+			var mesh := hub.get_node_or_null(path) as MeshInstance3D
+			var material := mesh.material_override if mesh!=null else null
+			_require(material!=null and (not material is ShaderMaterial or not (material.get_shader_parameter(&"station_exterior_charcoal")==true)),
+				"walking/driving and glazing finishes are unchanged: "+path)
 	if mode=="floor":
 		var count:=0
 		for n:Node in guides.get_children():
@@ -96,14 +147,29 @@ func _mode(mode:String,out:String,prefix:String) -> void:
 			var before:Image
 			var after:Image
 			if mode=="finish":
-				for material:ShaderMaterial in [panel,deck,cladding,trim,dark]:
+				for material:ShaderMaterial in comparison:
 					material.set_shader_parameter(&"station_finish_detail",false)
 				before=await _frame()
-				for material:ShaderMaterial in [panel,deck,cladding,trim,dark]:
+				for material:ShaderMaterial in comparison:
 					material.set_shader_parameter(&"station_finish_detail",true)
 				after=await _frame()
 				var dif:=_sample(before,after)
 				_require(dif.x>100 and dif.y>500,"actual finish contrast and control pixels "+shot[0]+" "+str(dif))
+				if shot[0] in ["02-wall","03-honed-roof"]:
+					var exterior: Array[ShaderMaterial] = []
+					for material:ShaderMaterial in comparison:
+						if material.get_shader_parameter(&"station_exterior_charcoal"):
+							exterior.append(material)
+							material.set_shader_parameter(&"station_exterior_charcoal",false)
+					var uncoated := await _frame()
+					for material:ShaderMaterial in exterior:
+						material.set_shader_parameter(&"station_exterior_charcoal",true)
+					var toned := await _frame()
+					var witness := _darkened_samples(uncoated,toned)
+					_require(witness.x>=28 and witness.y>=500,
+						"charcoal lowers exterior lightness while retaining surrounding control pixels: "+shot[0]+" "+str(witness))
+					_require(uncoated.save_png(out+shot[0]+"-uncoated.png")==OK
+						and toned.save_png(out+shot[0]+"-charcoal.png")==OK,"capture the actual outer finish from "+shot[0])
 			else:
 				base.set_atrium_night(0.0)
 				before=await _frame()

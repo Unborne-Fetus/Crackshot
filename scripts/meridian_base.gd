@@ -106,7 +106,7 @@ func build(enemy_provider: Callable) -> void:
 		if window.position.x>91.0:
 			_quarters.fit_mirrors_to_glazing(window)
 			break
-	_new_hub.use_game_materials(_materials)
+	_atrium_steel_materials.append_array(_new_hub.use_game_materials(_materials))
 	_bind_rebuilt_material_envelopes()
 	_new_hub.set_cabin_night(0.0)
 	_new_hub.build_track_targets(Skyway.Dummy)
