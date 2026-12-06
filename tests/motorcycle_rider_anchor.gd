@@ -24,8 +24,7 @@ func _flat(v: Vector3) -> Vector2:
 
 func _check_neck_join(bike: Node3D, player: Node3D) -> void:
 	var collar: Vector3 = bike._rider_spine.to_global(Vector3(0,.446,-.025))
-	var helmet_base: Vector3 = player.camera.global_position-Vector3.UP*Bike.RIDER_NECK_EYE_OFFSET
-	var gap: float = collar.distance_to(helmet_base)
+	check(not bike._rider_neck.visible,"first-person camera never sees a stretched eye-to-collar tube")
 	check(bike._rider_neck.mesh is CylinderMesh and bike._rider_neck.mesh.top_radius>=.06 and bike._rider_neck.mesh.bottom_radius>=.06,
 		"neck fabric has a full cross-section rather than point contact")
 	check(bike._reflection_neck.visible and bike._reflection_neck.layers==1<<(Rider.LOWER_SUIT.REFLECTION_HEAD_LAYER-1),
@@ -35,14 +34,9 @@ func _check_neck_join(bike: Node3D, player: Node3D) -> void:
 	if reflected_seat.distance_to(collar)>.001:
 		check(bike._reflection_neck.to_global(Vector3.UP*.09).distance_to(reflected_seat+reflected_axis*Bike.RIDER_NECK_OVERLAP)<.006,
 			"reflected fabric overlaps actual helmet base")
-	if gap<.02:
-		return
-	check(bike._rider_neck.visible,"neck insert is visible across separated anchors")
-	var axis: Vector3 = (helmet_base-collar).normalized()
-	var bottom: Vector3 = bike._rider_neck.to_global(Vector3.DOWN*.09)
-	var top: Vector3 = bike._rider_neck.to_global(Vector3.UP*.09)
-	check(bottom.distance_to(collar-axis*Bike.RIDER_NECK_OVERLAP)<.006,"neck overlaps transformed collar")
-	check(top.distance_to(helmet_base+axis*Bike.RIDER_NECK_OVERLAP)<.006,"neck overlaps helmet base without bank-dependent gap")
+	check(absf(reflected_seat.distance_to(collar)-.045)<.003,"helmet follows the collar with a bounded anatomical seam")
+	var bottom: Vector3 = bike._reflection_neck.to_global(Vector3.DOWN*.09)
+	check(bottom.distance_to(collar-reflected_axis*Bike.RIDER_NECK_OVERLAP)<.006,"reflection fabric overlaps the transformed collar")
 
 func _run() -> void:
 	for action: StringName in [&"move_left",&"move_right",&"move_forward",&"move_back",&"jump",&"crouch",&"dash",&"sprint"]:
@@ -85,7 +79,7 @@ func _run() -> void:
 			1.0,1.0 if steer_right else -1.0,false)
 		# The horizontal root test alone missed an imported shoulder shell
 		# reaching the eye on a bank. Check the actual transformed meshes.
-		check(bike._reflection_helmet.global_position.distance_to(player.camera.global_position-Vector3.UP*.08)<.005,"mounted reflection helmet tracks rendered eye")
+		check(not bike._rider_neck.visible,"no camera-anchored neckline can enter first-person view")
 		for piece: MeshInstance3D in bike._reflection_helmet.get_children():
 			check(piece.layers==1<<(Rider.LOWER_SUIT.REFLECTION_HEAD_LAYER-1),"mounted helmet remains reflection-only")
 		_check_neck_join(bike,player)

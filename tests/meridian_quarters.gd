@@ -383,6 +383,7 @@ func _exercise_rest_timeline() -> void:
 	var inside: Vector3 = game.player.global_position
 	check(pod_room.inside_rest_pod(inside),"scripted entry physically moves the player past the doorway")
 	check(game._bunk_rest_choice.visible and pod_room.pod_fully_closed(),"one use enters the pod and closes the doors before offering rest")
+	check(absf(wrapf(game.player.rotation.y-pod_room.rest_door_yaw(),-PI,PI))<.026,"player turns to face the actual door before choosing a rest time")
 	check(game._bunk_modal_active() and not game.arena._environment_motion_active and is_equal_approx(game.arena._basin_clock,old_clock),"rest selection remains modal with no natural clock drift")
 	game._bunk_rest_choice.get_node("DAWN").pressed.emit()
 	pod_room.tick_pod_door(.5)
@@ -409,10 +410,15 @@ func _exercise_rest_timeline() -> void:
 	game._playtest.set_enabled(true)
 	game._playtest.tick(game.player,"MERIDIAN ATRIUM",1000,60)
 	upload.tick(game.player,"MERIDIAN ATRIUM",1000,60,null)
+	game.player.rotation.y=pod_room.rest_door_yaw()+PI
 	game._begin_bunk_rest()
-	pod_room.tick_pod_door(.6)
-	game._tick_bunk_entry(.05)
-	check(game._bunk_rest_choice.visible and pod_room.pod_fully_closed(),"already-inside use closes the door before choice")
+	for i in 100:
+		pod_room.tick_pod_door(.05)
+		game._tick_bunk_entry(.05)
+		if game._bunk_rest_choice.visible:
+			break
+		await physics_frame
+	check(game._bunk_rest_choice.visible and pod_room.pod_fully_closed() and absf(wrapf(game.player.rotation.y-pod_room.rest_door_yaw(),-PI,PI))<.026,"already-inside use turns toward the door before choice")
 	game._bunk_rest_choice.get_node("DUSK").pressed.emit()
 	pod_room.tick_pod_door(.5)
 	check(game._bunk_rest_elapsed>=0.0 and not pod_room.pod_fully_open(),"confirmed dusk starts timed rest and shuts the real door")
