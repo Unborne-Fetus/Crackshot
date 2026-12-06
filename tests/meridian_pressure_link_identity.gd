@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Arena := preload("res://scripts/arena.gd")
+const SignFit := preload("res://scripts/physical_sign_fit.gd")
 var failures := 0
 
 func _initialize() -> void:
@@ -15,6 +16,22 @@ func _run() -> void:
 	var a := Arena.new()
 	root.add_child(a)
 	a.build()
+	# Match the exact physical placements; identical headings elsewhere are separate signs.
+	var bounded := {"LOADOUT SERVICE":Vector2(5.4,.55),"SURVEY OPERATIONS":Vector2(5.4,.55),"PRESSURE HALL":Vector2(10.5,1.05),"TUTORIAL":Vector2(10.9,.72),"SENTRY FOUNDRY":Vector2(17.0,1.8)}
+	var found := {}
+	for room: Node3D in [a.hall_room,a.tutorial_room,a.foundry_room]:
+		for n: Node in room.find_children("*","Label3D",true,false):
+			var label := n as Label3D
+			if not bounded.has(label.text):
+				continue
+			var expected_area: Vector2 = bounded[label.text]
+			var actual_area: Vector2 = label.get_meta(&"sign_safe_area",Vector2.ZERO)
+			if not actual_area.is_equal_approx(expected_area):
+				continue
+			var measured := SignFit.dimensions(label)
+			check(measured.x<=actual_area.x+.001 and measured.y<=actual_area.y+.001,"physical panel fits outlined text: "+label.text)
+			found[label.text]=true
+	check(found.size()==bounded.size(),"all five specified interior signs have fitted panel margins")
 	var origin := a._deck_origin
 	var back: Array[Label3D] = []
 	for n: Node in a.find_children("PressureLink*","Label3D",true,false):

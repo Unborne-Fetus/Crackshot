@@ -4,6 +4,7 @@ extends Node3D
 ## moves. Architectural skin and details remain in static draw batches.
 const FINISH = preload("res://shaders/field_surfaces.gdshader")
 const SURFACES := preload("res://scripts/surface_catalog.gd")
+const SignFit := preload("res://scripts/physical_sign_fit.gd")
 const OPEN_DEPTH := 14.0
 const OPEN_HALF_WIDTH := 13.0
 const HOLD := 1.65
@@ -231,4 +232,6 @@ func _sign(text:String,p:Vector3,face:float) -> void:
 	label.outline_size=4
 	label.double_sided=false
 	label.alpha_cut=Label3D.ALPHA_CUT_OPAQUE_PREPASS
+	# The 7.45 x 1.12 fascia has a raised brass strip below the letters.
+	SignFit.fit(label,Vector2(7.05,.82))
 	_frame.add_child(label)

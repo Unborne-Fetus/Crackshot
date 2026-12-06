@@ -536,3 +536,7 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 ### Field Test 264 — transit fascia text fitting
 
 - Follow-up to `0f121b1a16c797196a686e0456cc7278`. Fit all mountain transit-bore fascia labels to their actual backplates, including font outlines and an explicit border. Preserve the existing panel geometry, orientation, and clearance; add per-mouth fit checks to the existing approach sightline regression. Runtime and visual verification pending. This is partial progress on the wider text audit, not closure of the original report.
+
+### Field Test 265 — ten physical wayfinding placements
+
+- Follow-up to `0f121b1a16c797196a686e0456cc7278`. Fit ten authored physical sign placements: three Farlight arrival rows, two fortress fascia faces, two Meridian dispatch plaques, and three interior headings. Use the existing font-aware fitting helper with actual panel margins; preserve lettering, geometry, collision, and draw batches. Add checks to the arrival, gate and focused Windows interior tests. This is one report with ten placement-level improvements; wider visual audit and runtime verification remain open.

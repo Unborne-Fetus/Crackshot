@@ -1,6 +1,7 @@
 extends SceneTree
 const WALL = preload("res://scripts/fortress_wall.gd")
 const GATE = preload("res://scripts/fortress_gate.gd")
+const SignFit := preload("res://scripts/physical_sign_fit.gd")
 const PLAYER = preload("res://scripts/player.gd")
 var misses := 0
 
@@ -51,6 +52,13 @@ func _run() -> void:
 	await _settle(4)
 	for i in gates.size():
 		var gate:Node3D=gates[i]
+		var signs := gate.find_children("*","Label3D",true,false)
+		expect(signs.size()==2,"both gate fascia faces have labels")
+		for n: Node in signs:
+			var label := n as Label3D
+			var safe_area: Vector2 = label.get_meta(&"sign_safe_area",Vector2.ZERO)
+			var measured := SignFit.dimensions(label)
+			expect(safe_area.is_equal_approx(Vector2(7.05,.82)) and measured.x<=safe_area.x+.001 and measured.y<=safe_area.y+.001,"outlined fascia text stays above brass trim")
 		var sign_dir := -1.0 if i%2==0 else 1.0
 		expect(_cross(gate,1.4).get("collider")==gate._leaf,"side %d closed shutter blocks sight/shots"%i)
 		expect(_cross(gate,14.0).get("collider")==gate._frame,"side %d tall entrance includes a solid lintel"%i)

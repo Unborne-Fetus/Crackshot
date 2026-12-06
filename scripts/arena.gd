@@ -1167,7 +1167,7 @@ func _range_ready_bays() -> void:
 			_trim(Vector3(0.71, 0.073, 0.06), Vector3(hatch_x, 1.39, 6.19), "dark")
 			_trim(Vector3(0.12, 0.049, 0.06), Vector3(hatch_x + 0.30, 1.33, 6.21), "mint" if j % 2 == 0 else "orange")
 		_trim(Vector3(5.80, 1.13, 0.08), Vector3(bx, 2.55, 6.12), "dark")
-		_label("LOADOUT SERVICE" if dir < 0.0 else "SURVEY OPERATIONS", Vector3(bx, 2.77, 6.18), "#defff4", 36, 0.009)
+		_label("LOADOUT SERVICE" if dir < 0.0 else "SURVEY OPERATIONS", Vector3(bx, 2.77, 6.18), "#defff4", 36, 0.009,Vector2(5.4,.55))
 		for end: float in [-1.0, 1.0]:
 			_solid("Bench support", Vector3(0.24, 0.47, 0.57), Vector3(bx + end * 2.18, 0.21, 9.64), "dark")
 		_solid("Ready-room bench", Vector3(5.0, 0.16, 0.72), Vector3(bx, 0.48, 9.64), "slate")
@@ -1176,7 +1176,7 @@ func _range_ready_bays() -> void:
 		_omni(Vector3(bx, 4.95, 7.8), Color("#abebec") if dir < 0.0 else Color("#ffcb9d"), 0.42, 8.8)
 	_blocking_dressing("Dispatch overhead sign", Vector3(11.2, 1.73, 0.23), Vector3(0, 5.15, 2.65), "dark")
 	_trim(Vector3(11.3, 0.07, 0.34), Vector3(0, 6.05, 2.65), "mint")
-	_label("PRESSURE HALL", Vector3(0, 5.43, 2.79), "#e7fff7", 63, 0.011)
+	_label("PRESSURE HALL", Vector3(0, 5.43, 2.79), "#e7fff7", 63, 0.011,Vector2(10.5,1.05))
 
 func _course() -> void:
 	# Keep the proven route and colliders near spawn, then extend into a deeper two-lane back range.
@@ -1460,7 +1460,7 @@ func _tutorial_entry_shutter(z: float) -> void:
 	lift.closed_y = leaf.position.y
 	_doors.append(lift)
 	tutorial_door = leaf
-	_label("TUTORIAL",Vector3(0,5.66,z+0.31),"#ebfff5",39,0.012)
+	_label("TUTORIAL",Vector3(0,5.66,z+0.31),"#ebfff5",39,0.012,Vector2(10.9,.72))
 
 func _tutorial_baffle(name_text: String, x: float, z: float, hue: String) -> void:
 	_solid(name_text, Vector3(7.56, 6.62, 0.54), Vector3(x, 3.27, z), "foundation")
@@ -1526,7 +1526,7 @@ func _robot_range() -> void:
 		_trim(Vector3(0.059, 0.025, 47), Vector3(x, -0.02, CENTRE_Z), "orange")
 	_blocking_dressing("Foundry end face", Vector3(18.5, 6.7, 0.36), Vector3(0, 3.7, -36.44), "slate")
 	_trim(Vector3(17.7, 0.11, 0.21), Vector3(0, 6.7, -36.18), "orange")
-	_label("SENTRY FOUNDRY", Vector3(0, 4.93, -36.20), "#f9d5ae", 86, 0.014)
+	_label("SENTRY FOUNDRY", Vector3(0, 4.93, -36.20), "#f9d5ae", 86, 0.014,Vector2(17.0,1.8))
 	_label("PRESSURE HALL", Vector3(0, 5.70, 12.45), "#dbf8ec", 32, 0.010).rotation.y = PI
 	for dir: float in [-1.0, 1.0]:
 		_cover(Vector3(2.82, 1.09, 1.61), Vector3(dir * 8.9, 0.545, 2.7), "orange")

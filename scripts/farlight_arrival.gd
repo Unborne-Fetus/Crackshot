@@ -2,6 +2,7 @@ extends RefCounted
 ## The paved service roads terminate outside Farlight's village pad.
 ## A matched pair of shoulder assemblies marks each authored approach.
 const Land := preload("res://scripts/frontier_landscape.gd")
+const SignFit := preload("res://scripts/physical_sign_fit.gd")
 const SITE := Vector2(2250,8840)
 const APPROACHES := [
 	[Vector2(2292.178,8862.913),Vector2(-.87871,-.47735)],
@@ -80,4 +81,6 @@ static func _label(parent: Node3D,at: Vector3,title: String,size: int,ink: Color
 	label.modulate = ink
 	label.double_sided = false
 	label.position = at
+	# Three independent text rows stay inside the inset board and its accent stripe.
+	SignFit.fit(label,Vector2(4.60,.46 if label_name=="ColonyName" else .40))
 	parent.add_child(label)

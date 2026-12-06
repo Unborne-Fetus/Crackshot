@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 265 (v0.265.0)
+
+- Fit ten authored physical sign placements: three Farlight arrival rows, two fortress fascia faces, two Meridian dispatch plaques, and three interior headings. Use the existing font-aware fitting helper with actual panel margins; preserve lettering, geometry, collision, and draw batches. Add checks to the arrival, gate and focused Windows interior tests.
+
 ## Field Test 264 (v0.264.0)
 
 - Fit all mountain transit-bore fascia labels to their actual backplates, including font outlines and an explicit border. Preserve the existing panel geometry, orientation, and clearance; add per-mouth fit checks to the existing approach sightline regression. Runtime and visual verification pending.

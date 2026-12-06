@@ -2,6 +2,7 @@ extends SceneTree
 ## Farlight's pavement end is deliberate. Stream the route arrivals and
 ## verify they explain it without adding road geometry or obstacles.
 const World := preload("res://scripts/open_world.gd")
+const SignFit := preload("res://scripts/physical_sign_fit.gd")
 const Player := preload("res://scripts/player.gd")
 const APPROACHES := [
 	[Vector2(2292.178,8862.913),Vector2(-.87871,-.47735)],
@@ -63,6 +64,10 @@ func _check_approach(world: World,i: int) -> void:
 		if is_instance_valid(label):
 			var width := ThemeDB.fallback_font.get_string_size(label.text,HORIZONTAL_ALIGNMENT_LEFT,-1,label.font_size).x*label.pixel_size
 			_check(width<4.92,"the full %s legend fits its sign face"%row[0])
+			var safe_area: Vector2 = label.get_meta(&"sign_safe_area",Vector2.ZERO)
+			var measured := SignFit.dimensions(label)
+			_check(safe_area.x==4.60 and is_equal_approx(safe_area.y,.46 if row[0]=="ColonyName" else .40),"each legend has its own row bounds")
+			_check(measured.x<=safe_area.x+.001 and measured.y<=safe_area.y+.001,"outlined legend fits both row axes")
 	var metal := arrive.get_node_or_null("FarlightWayfinding0") as MultiMeshInstance3D
 	var emit := arrive.get_node_or_null("FarlightWayfinding1") as MultiMeshInstance3D
 	_check(is_instance_valid(metal) and is_instance_valid(emit)
