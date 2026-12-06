@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 262 (v0.262.0)
+
+- Add a Credits screen to the main and pause menus. It lists Vasily for the Kel-Tec KS7 and D_U for the Desert Tech MDR.
+
 ## Field Test 261 (v0.261.0)
 
 - Add distinct mature pigment casts to all six habitats, and enable four age-related casts for both canopy and ground foliage. Preserve alpha, existing random draws, mesh topology, placement budgets and species identities. Regression checks four separated colors per habitat and vegetation class, channel bounds and deterministic endpoints. Visual validation pending.

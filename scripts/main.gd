@@ -194,6 +194,9 @@ var options_button: Button
 var graphics_card: Panel
 var graphics_open: Button
 const RELEASE_NOTES := preload("res://scripts/changelog.gd")
+var _credits_card: Panel
+var _credits_open: Button
+var _credits_back: Button
 var _changelog_open: Button
 var _changelog_menu_open: Button
 var _changelog_card: Panel
@@ -811,6 +814,11 @@ func _input(event: InputEvent) -> void:
 				return
 		_close_graphics()
 		get_viewport().set_input_as_handled()
+		return
+	if is_instance_valid(_credits_card) and _credits_card.visible:
+		if event.is_action_pressed(&"ui_cancel") or _workshop_pause_pressed(event):
+			_close_credits()
+			get_viewport().set_input_as_handled()
 		return
 	if is_instance_valid(_changelog_card) and _changelog_card.visible:
 		if event.is_action_pressed(&"ui_cancel"):
@@ -3725,6 +3733,57 @@ func _build_options() -> void:
 	_build_changelog()
 	_build_graphics_options()
 
+func _build_credits() -> void:
+	_credits_card = Panel.new()
+	_credits_card.name = "CreditsCard"
+	_credits_card.add_theme_stylebox_override("panel",_style(Color("#0b1a25fa"),Color("#33586a"),16))
+	menu.add_child(_credits_card)
+	_place(_label(_credits_card,"CREDITS",32),Vector2(28,20),Vector2(444,45))
+	_place(_label(_credits_card,"MODEL CREDITS",13,AQUA),Vector2(29,70),Vector2(442,24))
+	var ks7 := _label(_credits_card,"Kel-Tec KS7",20,PAPER)
+	ks7.name = "KelTecKS7Credit"
+	_place(ks7,Vector2(29,107),Vector2(278,34))
+	var vasily := _label(_credits_card,"Vasily",20,GOLD)
+	vasily.name = "VasilyCredit"
+	vasily.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_place(vasily,Vector2(309,107),Vector2(162,34))
+	var mdr := _label(_credits_card,"Desert Tech MDR",20,PAPER)
+	mdr.name = "DesertTechMDRCredit"
+	_place(mdr,Vector2(29,150),Vector2(278,34))
+	var du := _label(_credits_card,"D_U",20,GOLD)
+	du.name = "DUCredit"
+	du.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_place(du,Vector2(309,150),Vector2(162,34))
+	_credits_back = _menu_button(_credits_card,"BACK",Vector2(29,216),Vector2(123,47),false)
+	_credits_back.name = "CreditsBack"
+	_credits_back.pressed.connect(_close_credits)
+	_credits_card.hide()
+	get_viewport().size_changed.connect(_update_credits_layout)
+	_update_credits_layout()
+
+func _update_credits_layout() -> void:
+	_layout_credits_for(get_viewport().get_visible_rect().size)
+
+func _layout_credits_for(visible_size: Vector2) -> void:
+	const CARD := Vector2(500,288)
+	_dock(_credits_card,Vector2(.5,.5),-CARD*.5,CARD)
+	_credits_card.pivot_offset = CARD*.5
+	var available := visible_size-Vector2(28,28)
+	_credits_card.scale = Vector2.ONE*clampf(minf(available.x/CARD.x,available.y/CARD.y),.20,1.0)
+
+func _open_credits() -> void:
+	if playing or not menu.visible or not menu_card.visible:
+		return
+	menu_card.hide()
+	_credits_card.show()
+	_credits_back.grab_focus()
+
+func _close_credits() -> void:
+	_credits_card.hide()
+	menu_card.show()
+	if menu.visible:
+		_credits_open.grab_focus()
+
 func _build_changelog() -> void:
 	_changelog_card = Panel.new()
 	_changelog_card.name = "ChangelogCard"
@@ -4234,10 +4293,15 @@ func _build_ui() -> void:
 	_workshop_models_button = _menu_button(card,"WORKSHOP: MODELS",Vector2(258,420),Vector2(213,42),false)
 	_workshop_models_button.name = "WorkshopModelGallery"
 	_workshop_models_button.pressed.connect(_open_workshop_models)
-	_changelog_menu_open = _menu_button(card,"CHANGELOG ›",Vector2(29,474),Vector2(442,42),false)
+	_changelog_menu_open = _menu_button(card,"CHANGELOG ›",Vector2(29,474),Vector2(213,42),false)
 	_changelog_menu_open.name = "OpenMenuChangelog"
 	_changelog_menu_open.accessibility_name = "Open the local game changelog"
 	_changelog_menu_open.pressed.connect(_open_changelog.bind(card,_changelog_menu_open))
+	_credits_open = _menu_button(card,"CREDITS ›",Vector2(258,474),Vector2(213,42),false)
+	_credits_open.name = "OpenCredits"
+	_credits_open.accessibility_name = "Open game credits"
+	_credits_open.pressed.connect(_open_credits)
+	_build_credits()
 	_build_options()
 	_build_playtest()
 	clear_card=Panel.new()
