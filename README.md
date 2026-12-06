@@ -4,6 +4,24 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 297 (v0.297.0)
+
+- Restore the missing in-game release notes for the recent patches and synchronize the Web version label.
+- Check version metadata before expensive Windows and Web build steps.
+- Include the concurrent addition of ten original Western score cues.
+
+## Field Test 296 (v0.296.0)
+
+- Reduce Skyway elevator floor-guide brightness independently of the handrail lights, with a smooth day/night adjustment.
+
+## Field Test 295 (v0.295.0)
+
+- Extend existing close-range foliage material detail to filter crowns, ceramic cup exteriors and seed-cage ribs. Preserve mesh and collision geometry.
+
+## Field Test 294 (v0.294.0)
+
+- Ignore malformed or conflicting optional Windows delta-release metadata while preserving full executable verification.
+
 ## Field Test 293 (v0.293.0)
 
 - Add three persistent difficulty modes in Options. Normal keeps the existing damage and recovery balance.

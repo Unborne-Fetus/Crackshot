@@ -25,6 +25,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Check version and packaged release notes
+        run: python3 tools/check_release_notes.py
       - uses: chickensoft-games/setup-godot@v2
         with:
           version: 4.7.2
