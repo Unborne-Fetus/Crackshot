@@ -2,6 +2,9 @@ extends Node3D
 
 const Binoculars := preload("res://scripts/field_binoculars.gd")
 const Utility := preload("res://scripts/field_utility.gd")
+const FrontierScore := preload("res://scripts/frontier_score.gd")
+var frontier_score: FrontierScore
+
 const FieldRadio := preload("res://scripts/field_radio.gd")
 const MOBILE_TOUCH = preload("res://scripts/mobile_touch.gd")
 var touch_mode := false
@@ -390,6 +393,8 @@ func _ready() -> void:
 		ambience = WORLD_AMBIENCE.new()
 		ambience.name = "WorldAmbience"
 		add_child(ambience)
+		frontier_score = FrontierScore.new()
+		add_child(frontier_score)
 	if touch_mode:
 		touch_controls = MOBILE_TOUCH.new()
 		add_child(touch_controls)
@@ -1504,6 +1509,15 @@ func _process(delta: float) -> void:
 	if not is_instance_valid(arsenal):
 		return
 	_tick_frontier_dialogue(delta)
+	if is_instance_valid(frontier_score):
+		var mood := FrontierScore.Mood.ROAM
+		if _stealth_mark == StealthMark.SPOTTED or boss_panel.visible:
+			mood = FrontierScore.Mood.FIGHT
+		elif _stealth_mark != StealthMark.NONE or current_range == ARENA.RangeId.STEALTH or (player.is_crouched and _stealth_squad() != &""):
+			mood = FrontierScore.Mood.SEARCH
+		var enabled: bool = playing and capture_confirmed and not dead and not atlas.travel_loading and _bunk_rest_elapsed < 0.0
+		frontier_score.direct(enabled and _jukebox_ambience < 0 and not _utility_radio.suppresses_ambient_weather() and not ambience._playback_suspended, mood)
+
 	if is_instance_valid(_utility_radio):
 		_utility_radio.set_suspended(not playing or not capture_confirmed or dead or atlas.travel_loading or _bunk_rest_elapsed>=0.0 or (_playtest_marker_editor and _playtest_marker_editor.visible))
 	if is_instance_valid(_basin_weather):

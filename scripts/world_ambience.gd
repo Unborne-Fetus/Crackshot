@@ -148,7 +148,7 @@ func _process(delta: float) -> void:
 			if gain<=.0008 and target==0.0 and voice.playing:
 				voice.stop()
 		moving = moving or absf(float(lane.gain)-target)>.0001
-	var score_wanted := _wanted and (_manual_selection==6 or (_manual_selection<0 and _scene in [Zone.DECK, Zone.BASIN]))
+	var score_wanted := _wanted and _manual_selection==6
 	# Share the ambience bake budget: don't compete with a cold zone.
 	if not bed_work and _bakes.is_empty() and _score.stream == null:
 		_bake_score_slice()

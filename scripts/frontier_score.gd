@@ -1,0 +1,67 @@
+extends Node
+## Two compressed streams overlap at phrase endings and gameplay changes.
+enum Mood { ROAM, SEARCH, FIGHT }
+const AMBIENT := [
+	"meridian_daybreak", "the_salt_wire", "a_lantern_for_ghostlight", "copper_mile",
+	"under_the_water_tower", "ferrymans_waltz", "last_light_at_breakbeam", "the_long_way_to_meridian"
+]
+const SPECIAL := ["", "a_spur_in_the_dark", "red_dust_reckoning"]
+const BLEND := 4.0
+const LEVEL_DB := -14.0
+var voices: Array[AudioStreamPlayer] = []
+var gains := [0.0, 0.0]
+var active := -1
+var ambient_index := 0
+var current := Mood.ROAM
+var release_hold := 0.0
+var audible := false
+var desired := Mood.ROAM
+
+func _ready() -> void:
+	for i in 2:
+		var voice := AudioStreamPlayer.new()
+		voice.bus = &"Music"
+		voice.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
+		voice.volume_db = -80
+		add_child(voice)
+		voices.append(voice)
+
+func direct(enabled: bool, mood: Mood) -> void:
+	audible = enabled
+	desired = mood
+
+func _process(delta: float) -> void:
+	var fading := active >= 0 and float(gains[1-active]) > 0.0
+	if desired >= current:
+		release_hold = 4.0
+	else:
+		release_hold = maxf(0.0, release_hold-delta)
+	var next := desired if release_hold <= 0.0 or desired >= current else current
+	if audible and not fading:
+		var ending := active < 0
+		if active >= 0:
+			var voice := voices[active]
+			ending = not voice.playing or voice.stream.get_length()-voice.get_playback_position() <= BLEND
+		if ending or current != next:
+			_start(next)
+	for i in voices.size():
+		var target := 1.0 if audible and i == active else 0.0
+		gains[i] = move_toward(gains[i], target, delta/BLEND)
+		voices[i].volume_db = LEVEL_DB + linear_to_db(maxf(.0001, sin(float(gains[i])*PI*.5)))
+		if gains[i] == 0.0 and target == 0.0 and voices[i].playing:
+			voices[i].stop()
+	if not audible and active >= 0 and gains[active] == 0.0:
+		active = -1
+
+func _start(mood: Mood) -> void:
+	var title: String = AMBIENT[ambient_index] if mood == Mood.ROAM else SPECIAL[mood]
+	var stream := load("res://audio/frontier_score/%s.ogg" % title) as AudioStreamOggVorbis
+	if stream == null:
+		return
+	active = 0 if active < 0 else 1-active
+	current = mood
+	if mood == Mood.ROAM:
+		ambient_index = (ambient_index+1)%AMBIENT.size()
+	voices[active].stream = stream
+	voices[active].volume_db = -80
+	voices[active].play()
