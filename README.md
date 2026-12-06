@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 369 (v0.369.0)
+
+- Follow up on the archived frame-stall report with a bounded score resource optimization: release inactive audio streams only after their fade reaches silence, avoid unchanged per-frame mixer gain assignments, and retain the two active resources throughout a transition. Extend the existing field-radio score tests to check resource release, stable silence and fade-in after re-enabling music. This does not change the soundtrack, and the original frame stalls have not been reproduced.
+
 ## Field Test 368 (v0.368.0)
 
 - Run independent Windows source, native, and graphics checks in parallel. Publishing still requires every check and verifies the exact same executable and release assets. Includes the Meridian report fixes and cleaning-mist test repairs from Field Tests 365–367.

@@ -75,9 +75,16 @@ func _process(delta: float) -> void:
 	for i in voices.size():
 		var target := 1.0 if audible and i == active else 0.0
 		gains[i] = move_toward(gains[i], target, delta/BLEND)
-		voices[i].volume_db = LEVEL_DB + linear_to_db(maxf(.0001, sin(float(gains[i])*PI*.5)))
-		if gains[i] == 0.0 and target == 0.0 and voices[i].playing:
-			voices[i].stop()
+		var level := LEVEL_DB + linear_to_db(maxf(.0001, sin(float(gains[i])*PI*.5)))
+		# Stable gain requires no repeated mixer update. Release only a fully
+		# silent, non-target voice; retain both resources throughout crossfades.
+		if not is_equal_approx(voices[i].volume_db,level):
+			voices[i].volume_db = level
+		if gains[i] == 0.0 and target == 0.0:
+			if voices[i].playing:
+				voices[i].stop()
+			if voices[i].stream!=null:
+				voices[i].stream=null
 	if not audible and active >= 0 and gains[active] == 0.0:
 		active = -1
 

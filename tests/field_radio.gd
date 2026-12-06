@@ -60,6 +60,13 @@ func _check_score_fade() -> void:
 		check(is_equal_approx(score.gains[voice],.75),"disabling score fades rather than cutting immediately")
 		score._process(Score.BLEND*.75)
 		check(score.active==-1 and is_zero_approx(score.gains[voice]) and not score.voices[voice].playing,"fade ends with a silent stopped voice")
+		check(score.voices[voice].stream==null,"fully faded score releases its old audio resource")
+		var silent_level: float = score.voices[voice].volume_db
+		score._process(1.0)
+		check(score.voices[voice].stream==null and is_equal_approx(score.voices[voice].volume_db,silent_level),"silent score remains stable")
+		score.direct(true,Score.Mood.ROAM)
+		score._process(Score.BLEND*.25)
+		check(score.active>=0 and score.voices[score.active].stream!=null and is_equal_approx(score.gains[score.active],.25),"resuming music loads a track and fades it in")
 	score.free()
 
 func _run() -> void:
