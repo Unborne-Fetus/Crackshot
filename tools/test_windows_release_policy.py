@@ -42,6 +42,43 @@ class ReleasePolicyTests(unittest.TestCase):
     def test_no_older_bases(self):
         self.assertEqual(delta_bases("v0.224.0", [release("v0.225.0")]), [])
 
+    def test_non_list_response(self):
+        for invalid in (None, {}, "bad", 7):
+            with self.subTest(invalid=invalid):
+                self.assertEqual(delta_bases("v0.225.0", invalid), [])
+
+    def test_malformed_rows_do_not_hide_valid_release(self):
+        valid = release("v0.220.0")
+        for invalid in (None, 7, "bad", {"tag_name": None}, {"tag_name": 224},
+                        {**release("v0.224.0"), "assets": None},
+                        {**release("v0.224.0"), "assets": [None, 7, "bad"]},
+                        {**release("v0.224.0"), "draft": None},
+                        {**release("v0.224.0"), "prerelease": None}):
+            with self.subTest(invalid=invalid):
+                self.assertEqual(delta_bases("v0.225.0", [invalid, valid]),
+                                 [("v0.220.0", "sha256:" + "a" * 64)])
+
+    def test_non_string_digest_is_ignored(self):
+        invalid = release("v0.224.0", digest=7)
+        self.assertEqual(delta_bases("v0.225.0", [invalid]), [])
+
+    def test_conflicting_digests_exclude_tag_regardless_of_order(self):
+        first = release("v0.224.0")
+        second = release("v0.224.0", digest="sha256:" + "b" * 64)
+        valid = release("v0.223.0")
+        for rows in ([first, second, valid], [second, first, valid]):
+            with self.subTest(rows=rows):
+                self.assertEqual(delta_bases("v0.225.0", rows), [("v0.223.0", "sha256:" + "a" * 64)])
+
+    def test_identical_digests_still_deduplicate(self):
+        row = release("v0.224.0")
+        self.assertEqual(delta_bases("v0.225.0", [row, row]), [("v0.224.0", "sha256:" + "a" * 64)])
+
+    def test_conflicting_assets_in_one_release_exclude_tag(self):
+        row = release("v0.224.0")
+        row["assets"] += release("v0.224.0", digest="sha256:" + "b" * 64)["assets"]
+        self.assertEqual(delta_bases("v0.225.0", [row]), [])
+
 
 if __name__ == "__main__":
     unittest.main()

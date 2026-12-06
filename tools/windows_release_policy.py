@@ -22,18 +22,33 @@ def latest_flag(candidate, latest):
 def delta_bases(candidate, releases):
     target = version(candidate)
     eligible = {}
+    ambiguous = set()
+    if not isinstance(releases, list):
+        return []
     for release in releases:
-        tag = release.get("tag_name", "")
-        if release.get("draft") or release.get("prerelease") or not TAG.fullmatch(tag):
+        if not isinstance(release, dict):
+            continue
+        tag = release.get("tag_name")
+        if (not isinstance(tag, str) or release.get("draft") is not False
+                or release.get("prerelease") is not False or not TAG.fullmatch(tag)):
             continue
         if version(tag) >= target:
             continue
-        for asset in release.get("assets", []):
-            digest = asset.get("digest") or ""
+        assets = release.get("assets")
+        if not isinstance(assets, list):
+            continue
+        for asset in assets:
+            if not isinstance(asset, dict):
+                continue
+            digest = asset.get("digest")
             if (asset.get("name") == "Crackshot-Windows-x64.exe"
-                    and asset.get("state") == "uploaded" and DIGEST.fullmatch(digest)):
+                    and asset.get("state") == "uploaded" and isinstance(digest, str)
+                    and DIGEST.fullmatch(digest)):
+                if tag in eligible and eligible[tag] != digest:
+                    ambiguous.add(tag)
                 eligible.setdefault(tag, digest)
-    return sorted(eligible.items(), key=lambda entry: version(entry[0]), reverse=True)[:3]
+    return sorted(((tag, digest) for tag, digest in eligible.items() if tag not in ambiguous),
+                  key=lambda entry: version(entry[0]), reverse=True)[:3]
 
 
 def main():
