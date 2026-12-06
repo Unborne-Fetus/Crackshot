@@ -79,6 +79,25 @@ func _run() -> void:
 		check(absf(plan_offset.dot(pane.basis.x))<.001 and pane.basis.z.dot(shoulder.basis.y)>.999,"the pane is centered and parallel to the upper trim")
 		check(Vector2(pane.position.x,pane.position.z).is_equal_approx(Vector2(sill.position.x,sill.position.z)) and pane.basis.is_equal_approx(sill.basis),"window and sill align with the same slanted rail")
 	var track := hub.get_node("OpenSkyCircularTrack")
+	var trusses := track.find_children("ExternalRaceTruss*","MeshInstance3D",false,false)
+	check(trusses.size()==4,"all four external track supports remain")
+	var starboard_supports := 0
+	for child in trusses:
+		var support := child as MeshInstance3D
+		if support.position.x<=0.0:
+			continue
+		starboard_supports+=1
+		var corners: PackedVector3Array = support.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		var max_x := -INF
+		var min_y := INF
+		var max_y := -INF
+		for corner: Vector3 in corners:
+			var p: Vector3 = support.transform*corner
+			max_x=maxf(max_x,p.x)
+			min_y=minf(min_y,p.y)
+			max_y=maxf(max_y,p.y)
+		check(max_x<71.5 and min_y<=11.0 and max_y>=21.0,"starboard support seats on deck and meets track without piercing gallery glass or sill")
+	check(starboard_supports==2,"both starboard supports retain their original track attachment")
 	var bowl := track.get_node("StructuralRaceBowlUnderside") as MeshInstance3D
 	var riser := track.get_node("InfieldDatumRiser") as MeshInstance3D
 	var cap_vertices: PackedVector3Array = bowl.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]

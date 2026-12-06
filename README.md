@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 380 (v0.380.0)
+
+- Keep both starboard racetrack support beams outside the panoramic museum's inboard glazing and seat them into the exterior deck. Retain all four supports and their track attachments; add mesh-vertex clearance checks in the native museum walkthrough. This addresses a confirmed geometric overlap, pending visual reproduction of the reported clipping.
+
 ## Field Test 379 (v0.379.0)
 
 - Load the same motorcycle startup, idle and driving sounds from a small prebuilt bank on first use instead of synthesizing all three while mounting. Missing clips still use the original synthesis; startup does not preload the bank.

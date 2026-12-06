@@ -368,7 +368,11 @@ func _racetrack() -> void:
 			_box(n,"TrainingInfieldPlinth",Vector3(x*15,TRACK_Y-.33,z*14),Vector3(10,.39,8),"warm",true,Basis(Vector3.UP,(x*z)*.24))
 	for z: float in [-18,18]:
 		for side: float in [-1,1]:
-			_beam(n,"ExternalRaceTruss",Vector3(side*73,DECK_Y+1,z),Vector3(side*47,TRACK_Y-4,z),1.55,"rim")
+			# Keep the starboard support entirely outside the museum's
+			# inboard glazing at x=72, including the rotated box corners.
+			# Seat its lower end into the exterior deck rather than the gallery.
+			var foot := Vector3(70.5,DECK_Y+.55,z) if side>0.0 else Vector3(-73,DECK_Y+1,z)
+			_beam(n,"ExternalRaceTruss",foot,Vector3(side*47,TRACK_Y-4,z),1.55,"rim")
 
 func _museum() -> void:
 	var n:=_parent("StarboardPanoramicMuseum")
