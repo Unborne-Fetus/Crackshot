@@ -56,6 +56,7 @@ var _party_ball_solid: StaticBody3D
 var _party_pedestal: MeshInstance3D
 var _party_pedestal_base: MeshInstance3D
 var _party_pedestal_solid: StaticBody3D
+var _party_pedestal_base_solid: StaticBody3D
 var _party_ball_rise := 0.0
 var _party_hatch_open := 0.0
 var _party_hatch_panels:Array[MeshInstance3D]=[]
@@ -404,6 +405,14 @@ func _build_party_beams() -> void:
 	# Visible support spans from the bowl floor to the infield datum.
 	_party_pedestal_base=_thruster_ring(n,"PartyBallWellSupport",Vector3(0,TRACK_Y-.52-2.825,0),2.5,3.2,5.65,"frame",true)
 	_party_pedestal_base.hide()
+	# The fixed support is visible from inside the open well. Match its
+	# tapered mesh exactly rather than obstructing the entire hatch.
+	_party_pedestal_base_solid=_body(n,"PartyBallWellSupportBody")
+	_party_pedestal_base_solid.position=_party_pedestal_base.position
+	var support_collision:=CollisionShape3D.new()
+	support_collision.shape=_party_pedestal_base.mesh.create_convex_shape()
+	_party_pedestal_base_solid.add_child(support_collision)
+	_party_pedestal_base_solid.collision_layer=0
 	_party_pedestal_solid=_body(n,"PartyBallPedestalBody")
 	var pedestal_collision:=CollisionShape3D.new()
 	var pedestal_height:=12.0-PARTY_BALL_RADIUS+.52
@@ -461,6 +470,7 @@ func _update_party_ball(enabled:bool,delta:float) -> void:
 	# Never draw the parked prop under the track or through the bridge.
 	_party_ball.visible=_party_ball_rise>0.0 and _party_ball.position.y+PARTY_BALL_RADIUS*radius_scale>TRACK_Y-.52
 	_party_pedestal_base.visible=_party_hatch_open>0.0
+	_party_pedestal_base_solid.collision_layer=1 if _party_pedestal_base.visible else 0
 	var floor_y:=TRACK_Y-.52
 	var exposed_height:=maxf(0.0,_party_ball.position.y-PARTY_BALL_RADIUS*radius_scale-floor_y)
 	_party_pedestal.visible=exposed_height>.025
@@ -628,6 +638,9 @@ func _arrival() -> void:
 		var glazing_length:=glazing_axis.length()*(BOW_GLAZING_FAR_T-BOW_GLAZING_NEAR_T)
 		_box(n,"HubGlazedWing",Vector3(midpoint_at_glass.x,14.50,midpoint_at_glass.z),Vector3(.24,6.70,glazing_length),"glass",true,glazing_basis)
 		_box(n,"HubLowerGlazingSill",Vector3(midpoint_at_glass.x,11.37,midpoint_at_glass.z),Vector3(.48,.73,glazing_length),"rim",true,glazing_basis)
+		# Frame the nearly transparent pane along its exact diagonal datum.
+		# Decorative trim shares the glazing envelope, not a second collider.
+		_box(n,"BowWindowHeader",Vector3(midpoint_at_glass.x,17.63,midpoint_at_glass.z),Vector3(.32,.22,glazing_length),"frame",false,glazing_basis)
 		# Preserve the port charging-pod and display approach; the previous
 		# full-width mirror blocked the quarters regression.
 		if edge>0.0:
@@ -817,6 +830,9 @@ func _museum() -> void:
 	_box(n,"MuseumEndGlass",Vector3(91,16.62,-82.0),Vector3(38,10.73,.24),"glass",true)
 	# The glass already supplies the collision at both ends.
 	_box(n,"MuseumEndSill",Vector3(91,11.52,-82.0),Vector3(38.44,1.04,.44),"rim")
+	_box(n,"MuseumEndHeader",Vector3(91,21.78,-82.0),Vector3(38.44,.75,.42),"panel")
+	for x:float in [72.0,81.5,91.0,100.5,110.0]:
+		_box(n,"MuseumEndWindowMullion",Vector3(x,16.75,-82.0),Vector3(.35,10.9,.37),"frame")
 	# The museum roof steps down to the lower atrium canopy through
 	# one pitched, physically covered link. Both ends overlap by a
 	# small amount so there's no daylight crack or invisible ledge.

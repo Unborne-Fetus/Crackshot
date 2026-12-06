@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 448 (v0.448.0)
+
+- Add matching stationary collision to the YMCA globe well support, active only when visible. Frame the bow and museum end windows without changing clear-glass tint or adding duplicate collision. Add geometry and deployment regressions.
+
 ## Field Test 447 (v0.447.0)
 
 - Align the friendly-settlement YMCA spotlights with their animated rainbow cones; add regression checks for orientation, origin, pause and song exit.

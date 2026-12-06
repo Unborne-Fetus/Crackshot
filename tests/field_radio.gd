@@ -484,6 +484,8 @@ func _run() -> void:
 		check(absf(hub._party_hatch_panels[i].position.x)>9.0 and hub._party_hatch_bodies[i].collision_layer==0,"open leaf retracts beneath the surrounding floor")
 	check(hub._party_reflections.size()==12,"twelve bounded reflected light pools")
 	check(hub._party_pedestal_base.visible and is_equal_approx(hub._party_pedestal_base.position.y+2.825,hub.TRACK_Y-.52),"pedestal base reaches the track floor")
+	check(hub._party_pedestal_base_solid.collision_layer==1 and hub._party_pedestal_base_solid.position.is_equal_approx(hub._party_pedestal_base.position),"visible well support has matching stationary collision")
+	check(hub._party_pedestal_base_solid.get_child(0).shape is ConvexPolygonShape3D,"well support collider follows its tapered mesh")
 	for spot in hub._party_reflections:
 		check(spot.visible and spot.light_energy>10.0 and spot.spot_angle<=6.0 and spot.spot_range==120.0,"reflection projects narrow actual light onto surroundings")
 	check(hub._party_beam_heads.size()==11,"all eleven searchlights have physical visual fixtures")
@@ -579,6 +581,7 @@ func _run() -> void:
 	check(normal_strip.is_equal_approx(hub._cabin_floor_strip.get_shader_parameter(&"steel_tint")),"lift strips restore the normal day/night finish after the song")
 	check(not party_ball.visible and hub._party_ball_rise==0.0,"manual stop removes mirror ball and resets rise")
 	check(not hub._party_pedestal.visible and not hub._party_pedestal_base.visible and hub._party_ball_solid.collision_layer==0 and hub._party_pedestal_solid.collision_layer==0,"parked ball and pedestal do not obstruct the floor")
+	check(hub._party_pedestal_base_solid.collision_layer==0,"hidden well support collision is disabled")
 	check(is_zero_approx(hub._party_hatch_open),"hatch closes after retraction")
 	for i in 2:
 		check(hub._party_hatch_panels[i].position.is_zero_approx() and hub._party_hatch_bodies[i].collision_layer==1,"closed hatch restores flush floor support")

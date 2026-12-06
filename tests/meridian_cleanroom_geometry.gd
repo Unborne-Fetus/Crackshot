@@ -65,6 +65,17 @@ func _run() -> void:
 	_check(is_equal_approx(glazing.albedo_color.a,Color("#eeeeee4a").a*.25),"cleaned glazing retains reduced tint")
 	_check(is_equal_approx(glazing.albedo_color.r,glazing.albedo_color.b),"cleaned glazing remains neutral")
 	_trace(Vector3(91,0,150.9),Vector3(91,11.,95.99),35,"arrival ramp")
+	var arrival:=n.get_node("StarboardArrival")
+	var headers:=arrival.find_children("BowWindowHeader*","MeshInstance3D",false,false)
+	var panes:=arrival.find_children("HubGlazedWing*","MeshInstance3D",false,false)
+	_check(headers.size()==2 and panes.size()==2,"both bow panes have upper framing")
+	for i in mini(headers.size(),panes.size()):
+		var header:=headers[i] as MeshInstance3D
+		var pane:=panes[i] as MeshInstance3D
+		_check(header.basis.is_equal_approx(pane.basis) and Vector2(header.position.x,header.position.z).is_equal_approx(Vector2(pane.position.x,pane.position.z)),"bow header aligned with actual glass")
+		_check(is_equal_approx((header.mesh as BoxMesh).size.z,(pane.mesh as BoxMesh).size.z),"header spans complete pane")
+	var museum:=n.get_node("StarboardPanoramicMuseum")
+	_check(museum.has_node("MuseumEndHeader") and museum.find_children("MuseumEndWindowMullion*","MeshInstance3D",false,false).size()==5,"museum end glass has continuous header and five profiles")
 	_trace(Vector3(91,11.,96),Vector3(91,11.,73),24,"portal directly to hub")
 	_trace(Vector3(91,11.,67),Vector3(91,11.,-77),45,"one continuous museum gallery")
 	# The former entry partitions must not force both wings through
