@@ -4,6 +4,14 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 405 (v0.405.0)
+
+- Reduce Meridian glazing tint strength by 75 percent, including worn and cleaned states. Close both Skyway lift landings during transit and keep the rider centered on the car.
+- Open the covered gallery side walk, extend the roof, close the outboard diagonal gap, and fit collision to the visible structural race trusses.
+- Replace bulky wooden display pedestals with compact shelves retaining the existing finish specimens.
+- Align the mounted reflection helmet with the actual collar on banks and slopes, keeping its mesh-derived attachment fixed through steering and high-speed presentation.
+- Keep the shared Atrium reflection active at longer visible distances without creating extra viewports or raising its far-distance capture rate.
+
 ## Field Test 404 (v0.404.0)
 
 - Keep the walkable Meridian decks, including the outer museum walk, in the darker Atrium lighting. The ramp blends into the Basin after the edge of the deck, and the open racetrack stays outdoors.

@@ -1236,18 +1236,20 @@ func _sync_reflection_helmet() -> void:
 						count+=1
 		if count>0:
 			_helmet_neck_local=sum/float(count)
-	# Follow the rendered eye and look yaw. The collar insert and helmet
-	# neck overlap; neither is part of the primary camera's render mask.
+	# Match the anatomical collar axis, not world up. A world-upright
+	# helmet on a pitched or banked torso can expose the side of the seam
+	# even when the center points still meet. Project look direction onto
+	# the collar plane and use the spine direction for near-vertical views.
+	var up := _rider_spine.global_basis.y.normalized()
 	var forward := -rider.camera.global_basis.z
-	forward.y=0.0
+	forward -= up*forward.dot(up)
 	if forward.length_squared()<.001:
-		forward=-rider.global_basis.z
-		forward.y=0.0
+		forward=-_rider_spine.global_basis.z
 	var z := -forward.normalized()
-	var x := Vector3.UP.cross(z).normalized()
-	var helmet_basis := Basis(x,Vector3.UP,z)
+	var x := up.cross(z).normalized()
+	var helmet_basis := Basis(x,up,z).orthonormalized()
 	var collar := _rider_spine.to_global(Vector3(0,.446,-.025))
-	var seat := collar+_rider_spine.global_basis.y.normalized()*.045
+	var seat := collar+up*.045
 	_reflection_helmet.global_transform=Transform3D(helmet_basis,seat-helmet_basis*_helmet_neck_local)
 	_reflection_helmet.show()
 

@@ -35,6 +35,7 @@ func _check_neck_join(bike: Node3D, player: Node3D) -> void:
 		check(bike._reflection_neck.to_global(Vector3.UP*.09).distance_to(reflected_seat+reflected_axis*Bike.RIDER_NECK_OVERLAP)<.006,
 			"reflected fabric overlaps actual helmet base")
 	check(absf(reflected_seat.distance_to(collar)-.045)<.003,"helmet follows the collar with a bounded anatomical seam")
+	check(bike._reflection_helmet.global_basis.y.normalized().dot(bike._rider_spine.global_basis.y.normalized())>.999,"helmet attachment axis follows the banked or pitched collar")
 	var bottom: Vector3 = bike._reflection_neck.to_global(Vector3.DOWN*.09)
 	check(bottom.distance_to(collar-reflected_axis*Bike.RIDER_NECK_OVERLAP)<.006,"reflection fabric overlaps the transformed collar")
 
@@ -105,11 +106,15 @@ func _run() -> void:
 		"camera and seated-rider root stay together laterally during free look (%.3fm peak error)" % peak_error)
 	# Recreate the newer report's banked visual pose without altering
 	# controller speed, collider or physics. The visual correction is bounded.
-	for bank: float in [-.35,-.13,.13,.35]:
-		bike._assembly.rotation=Vector3(-.17,0.,bank)
-		bike._pose_rider_arms()
-		_check_neck_join(bike,player)
-		check(bike._upper_shell_height()<=player.camera.global_position.y-Bike.RIDER_EYE_CLEARANCE+.012,"banked upper shell clears the camera")
+	for pitch: float in [-.30,-.17,0.0,.17,.30]:
+		for bank: float in [-.35,-.13,.13,.35]:
+			bike._assembly.rotation=Vector3(pitch,0.,bank)
+			bike._pose_rider_arms()
+			_check_neck_join(bike,player)
+			# The synthetic slope extremes exercise the seam separately from
+			# the measured camera-clearance envelope at the recorded pitch.
+			if is_equal_approx(pitch,-.17):
+				check(bike._upper_shell_height()<=player.camera.global_position.y-Bike.RIDER_EYE_CLEARANCE+.012,"banked upper shell clears the camera")
 	check(peak_shell_intrusion<=.012,"clearance retained throughout replay")
 	bike.set_mounted(false,false)
 	check(not bike._reflection_helmet.visible and not bike._reflection_neck.is_visible_in_tree(),"dismount hides mounted reflection helmet and neck connector")

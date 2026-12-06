@@ -50,7 +50,7 @@ func _run() -> void:
 	var panel: MeshInstance3D = mirrors._panels[0]
 	var normal := panel.global_basis.z
 	var near_eye := panel.global_position+normal*.5
-	var far_eye := panel.global_position+normal*30.0
+	var far_eye := panel.global_position+normal*75.0
 	mirrors.set_quality(2,true)
 	mirrors.tick(.1,near_eye,true)
 	var capture_size: Vector2i = view.size
@@ -59,7 +59,7 @@ func _run() -> void:
 	check(view.msaa_3d==Mirror.capture_msaa(2,true,OS.has_feature("web")),"active viewport honors selected edge smoothing")
 	mirrors.tick(.1,far_eye,true)
 	check(view.size==capture_size and mirrors._view==view,"distance does not resize or recreate the capture")
-	check(mirrors._camera.global_position.is_equal_approx(panel.global_position-normal*30.0),"far reflection uses the reflected eye")
+	check(mirrors._camera.global_position.is_equal_approx(panel.global_position-normal*75.0),"far reflection uses the reflected eye")
 	check(mirrors._camera.projection==Camera3D.PROJECTION_FRUSTUM and not mirrors._camera.get_cull_mask_value(Mirror.REFLECTION_LAYER),"frustum capture excludes recursive glass")
 	mirrors.set_quality(1,false)
 	mirrors.tick(.1,near_eye,true)
