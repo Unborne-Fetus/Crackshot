@@ -67,6 +67,9 @@ func rainbow_requested() -> bool:
 	return is_audible() and track_index>=0 and track_index<Catalogue.TRACKS.size() \
 		and Catalogue.TRACKS[track_index][0]=="YMCA"
 
+func storm_requested() -> bool:
+	return is_audible() and track_index>=0 and track_index<Catalogue.TRACKS.size() and Catalogue.TRACKS[track_index][0]=="Thunderstruck"
+
 func rain_requested() -> bool:
 	# Both the portable station and the jukebox use this same track state.
 	return is_audible() and track_index>=0 and track_index<Catalogue.TRACKS.size() and Catalogue.TRACKS[track_index][0]=="It's Raining Men"

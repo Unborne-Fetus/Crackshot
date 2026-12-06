@@ -398,6 +398,28 @@ func set_atrium_night(amount: float) -> void:
 		diffuser.emission = tint
 		diffuser.emission_energy_multiplier = lerpf(0.56,0.43,amount)
 
+var _party_materials: Dictionary = {}
+
+func set_radio_lighting(enabled: bool,phase: float) -> void:
+	if enabled:
+		for i in _atrium_night_lights.size():
+			_atrium_night_lights[i].light_color=Color.from_hsv(fposmod(phase+float(i)*.13,1.0),.74,1.0)
+		var keys: Array[StringName]=[&"atrium_signal",&"ramp_signal",&"floor_guide_amber",&"amber",&"canopy_lamp"]
+		for i in keys.size():
+			var mat: StandardMaterial3D=_materials.get(keys[i])
+			if mat==null:
+				continue
+			if not _party_materials.has(mat):
+				_party_materials[mat]=[mat.albedo_color,mat.emission]
+			var tint:=Color.from_hsv(fposmod(phase+float(i)*.21,1.0),.85,1.0)
+			mat.albedo_color=tint
+			mat.emission=tint
+	elif not _party_materials.is_empty():
+		for mat: StandardMaterial3D in _party_materials:
+			mat.albedo_color=_party_materials[mat][0]
+			mat.emission=_party_materials[mat][1]
+		_party_materials.clear()
+
 func _canopy_point(angle: float, edge: Vector2) -> Vector3:
 	return Vector3(sin(angle)*(9.3+edge.x),edge.y,cos(angle)*(6.8+edge.x))
 

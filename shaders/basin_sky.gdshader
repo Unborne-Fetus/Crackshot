@@ -6,6 +6,7 @@ uniform sampler2D cloud_projection : filter_linear_mipmap, repeat_enable;
 uniform sampler2D planet_detail : filter_linear_mipmap, repeat_disable;
 uniform float planet_detail_strength : hint_range(0.0,1.0) = 1.0;
 uniform float rain_overcast : hint_range(0.0,1.0) = 0.0;
+uniform float radio_storm : hint_range(0.0,1.0) = 0.0;
 // Normalized shared Basin clock (0 = midnight). Keep uniforms controllable
 // by Arena so captures are deterministic and radiance is not rebuilt per frame.
 uniform float cycle_phase : hint_range(0.0, 1.0) = 0.5208333333;
@@ -387,6 +388,12 @@ void sky() {
 			}
 			vec3 upland=mix(vec3(.43,.45,.23),vec3(.68,.67,.49),strata);
 			forest=mix(forest,upland,highland*strength*.82);
+			// More legible regional vegetation and exposed layered rock.
+			float biome=sky_noise(warped*8.0+vec2(42.3,17.1));
+			float drylands=smoothstep(.52,.79,biome)*(1.0-moisture)*(1.0-smoothstep(.64,.92,latitude));
+			forest=mix(forest,vec3(.52,.43,.19),drylands*strength*.75);
+			float terraces=.5+.5*sin(continent*85.0+strata*4.0);
+			forest*=1.0+fine*highland*(terraces-.5)*.24;
 			float river=1.0-smoothstep(.015,.065,abs(2.0*sky_noise(warped*vec2(15.0,22.0)+8.1)-1.0));
 			float valley=river*(1.0-highland)*fine;
 			forest=mix(forest,vec3(.045,.24,.22),valley*.52);
@@ -484,6 +491,17 @@ void sky() {
 		gray *= mix(1.08,.90,smoothstep(0.0,.85,d.y));
 		float veil = rain_overcast*mix(.88,.98,smoothstep(-.08,.25,d.y));
 		sky = mix(sky,gray,veil);
+	}
+	// Distant lightning silhouette and a restrained cloud glow, visible
+	// only in the sky pass. Long, gentle envelope rather than a strobe.
+	if (!AT_CUBEMAP_PASS && radio_storm>.001 && rain_overcast>.2) {
+		float timer=fract(cloud_phase*100.0);
+		float pulse=smoothstep(.20,.37,timer)*(1.0-smoothstep(.42,.72,timer));
+		float height=smoothstep(.08,.14,d.y)*(1.0-smoothstep(.45,.57,d.y));
+		float zig=.13+.035*sin(d.y*43.0)+.014*sin(d.y*91.0);
+		float bolt=(1.0-smoothstep(.003,.009,abs(d.x-zig)))*height*smoothstep(.1,.6,d.z);
+		float branch=(1.0-smoothstep(.002,.007,abs(d.x-zig-.4*(d.y-.27))))*smoothstep(.23,.27,d.y)*(1.0-smoothstep(.34,.40,d.y))*smoothstep(.1,.6,d.z);
+		sky+=vec3(.52,.65,.83)*pulse*rain_overcast*radio_storm*(max(bolt,branch*.65)*.44+height*.035);
 	}
 	COLOR = max(sky,vec3(0.0));
 }

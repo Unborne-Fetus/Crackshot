@@ -4,6 +4,14 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 418 (v0.418.0)
+
+- Expand the YMCA effect across both full underside perimeters, existing architectural lamps and engine exhausts with slow, spatially varying hues. Advance continuously to night and suppress rain during the recording.
+- Give the eight nozzles visible decorative exhaust plumes; use orange night and teal daytime finishes outside the party.
+- Trigger sustained rain and restrained distant lightning during Thunderstruck.
+- Add more green-planet regional biomes and relief and increase the readability of existing shallow ground puddles.
+- Add radio and engine regression checks.
+
 ## Field Test 417 (v0.417.0)
 
 - Give Blondie’s reload a longer close-up and drop six cosmetic spent cases that bounce and settle on the floor. Capacity and Time Stop are unchanged.

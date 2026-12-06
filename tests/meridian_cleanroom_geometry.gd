@@ -27,6 +27,7 @@ func _run() -> void:
 		var keel: Node3D=n.get_node(keel_name)
 		var outlets:=keel.find_children("ThrusterExhaust*","MeshInstance3D",false,false)
 		_check(outlets.size()==4,"four visible exhaust outlets per keel")
+		_check(keel.find_children("ThrusterPlume*","MeshInstance3D",false,false).size()==4,"four visible exhaust plumes per keel")
 		_check(keel.find_children("ThrusterVane*","MeshInstance3D",false,false).is_empty(),"old grate louvers removed")
 		var bells:=keel.find_children("ThrusterNozzle*","MeshInstance3D",false,false)
 		_check(bells.size()==4,"four tapered nozzle bells per keel")
@@ -46,6 +47,10 @@ func _run() -> void:
 	for side:float in [-1.0,1.0]:
 		var hit:=cast(Vector3(side*125,9,30),Vector3(side*100,9,30))
 		_check(not hit.is_empty() and String(hit.collider.name).begins_with("ChamferedPlating"),"outer keel plating blocks passage from the exterior")
+	n.set_cabin_night(1.0)
+	_check(n._rainbow_exhausts[0].emission.r>n._rainbow_exhausts[0].emission.b,"night exhaust is orange")
+	n.set_cabin_night(0.0)
+	_check(n._rainbow_exhausts[0].emission.b>n._rainbow_exhausts[0].emission.r,"day exhaust is teal")
 	var glazing: StandardMaterial3D=n._colors["glass"]
 	_check(is_equal_approx(glazing.albedo_color.a,.29*.25),"initial glazing tint reduced by 75 percent")
 	_check(is_equal_approx(glazing.albedo_color.r,glazing.albedo_color.b),"initial glazing has neutral white tint")

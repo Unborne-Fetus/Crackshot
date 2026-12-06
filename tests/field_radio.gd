@@ -387,6 +387,11 @@ func _run() -> void:
 	check(ymca_index>=0 and radio.select_track(ymca_index),"rainbow recording can be selected")
 	await frames(4)
 	check(radio.rainbow_requested() and hub._rainbow_active and hub._rainbow_exhausts.size()==8,"radio activates eight underside outlets")
+	check(hub._rainbow_perimeter.size()==16 and hub._rainbow_lenses.size()>16,"both full hull perimeters and architectural lamps participate")
+	check(game.arena._radio_party and not game.arena._radio_storm,"party drives night clock and suppresses storm")
+	var clock_before: float=game.arena._basin_clock
+	game.arena._advance_basin_sky(.1)
+	check(game.arena._basin_clock!=clock_before or is_equal_approx(clock_before,fposmod(22.0/24.0-game.arena.BASIN_INITIAL_PHASE,1.0)*game.arena.BASIN_DAY_SECONDS),"party clock advances toward night")
 	if hub._rainbow_exhausts.size()==8:
 		check(hub._rainbow_exhausts[0].emission!=hub._rainbow_exhausts[4].emission,"different outlets show distinct rainbow colors")
 		var before: Color=hub._rainbow_exhausts[0].emission
@@ -395,11 +400,22 @@ func _run() -> void:
 	radio.toggle_station()
 	await frames(2)
 	check(not radio.rainbow_requested() and not hub._rainbow_active,"manual radio pause stops rainbow")
+	check(hub._rainbow_lenses.is_empty() and not game.arena._radio_party,"pause restores fixtures and ordinary clock")
+	for band in hub._rainbow_perimeter:
+		check(not band.visible,"party perimeter is hidden when paused")
 	for mat: StandardMaterial3D in hub._rainbow_exhausts:
 		check(mat.emission==hub._colors["thruster_glow"].emission,"paused radio restores normal exhaust finish")
 	radio.toggle_station()
 	await frames(3)
 	check(radio.rainbow_requested() and hub._rainbow_active,"resuming the recording restores the effect")
+	var storm_index: int=-1
+	for index in Catalogue.TRACKS.size():
+		if Catalogue.TRACKS[index][0]=="Thunderstruck":
+			storm_index=index
+			break
+	check(storm_index>=0 and radio.select_track(storm_index),"storm recording is selectable")
+	await frames(3)
+	check(radio.storm_requested() and game.arena._radio_storm and not game.arena._radio_party,"storm replaces party state")
 	game._open_jukebox()
 	picker.select(picker.get_item_index(106))
 	picker.item_selected.emit(picker.selected)

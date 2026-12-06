@@ -42,8 +42,13 @@ var _cabin_floor_finish: ShaderMaterial
 var _cabin_floor_strip: ShaderMaterial
 var _cabin_side_finish: ShaderMaterial
 var _rainbow_exhausts: Array[StandardMaterial3D] = []
+var _exhaust_plumes: Array[StandardMaterial3D] = []
+var _rainbow_lenses: Array[MeshInstance3D] = []
+var _rainbow_lens_materials: Array[StandardMaterial3D] = []
+var _rainbow_perimeter: Array[MeshInstance3D] = []
 var _rainbow_active := false
 var _rainbow_phase := 0.0
+var _last_cabin_night := 0.0
 const CABIN_FLOOR_DAY_GAIN := .40
 const CABIN_FLOOR_NIGHT_GAIN := .30
 var _lift: AnimatableBody3D
@@ -236,6 +241,14 @@ func _keel(side: float) -> void:
 				var q:=at.lerp(bt,span.y)
 				_beam(n,"RecessedDeckRim",p+Vector3.UP*.57,q+Vector3.UP*.57,1.12,"rim",true)
 				_beam(n,"WarmRim",p+Vector3.UP*1.145,q+Vector3.UP*1.145,.09,"light")
+		# Full underslung perimeter, following the actual chamfered hull.
+		var low_a:=am.lerp(ab,.72)
+		var low_b:=bm.lerp(bb,.72)
+		_beam(n,"RainbowHullBand",low_a,low_b,.20,"light")
+		var band:=n.get_child(n.get_child_count()-1) as MeshInstance3D
+		if is_instance_valid(band):
+			band.hide()
+			_rainbow_perimeter.append(band)
 		# The small raised quarters-side infill is intentionally absent.
 		# Keep the lower recessed rim and the actual quarters building.
 	_finish(n,"FlightDeck",deck,"floor",true)
@@ -253,6 +266,16 @@ func _keel(side: float) -> void:
 		var individual := (_colors["thruster_glow"] as StandardMaterial3D).duplicate() as StandardMaterial3D
 		outlet.material_override=individual
 		_rainbow_exhausts.append(individual)
+		# Stylized luminous exhaust, purely decorative and collision-free.
+		var plume:=_thruster_ring(n,"ThrusterPlume",center-Vector3.UP*3.28,1.88,.25,5.1,"thruster_glow",false)
+		var vapor:=individual.duplicate() as StandardMaterial3D
+		vapor.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+		vapor.cull_mode=BaseMaterial3D.CULL_DISABLED
+		vapor.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+		vapor.albedo_color.a=.32
+		plume.material_override=vapor
+		plume.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_exhaust_plumes.append(vapor)
 
 func _thruster_ring(parent: Node3D,label: String,at: Vector3,top: float,bottom: float,height: float,finish: String,capped: bool) -> MeshInstance3D:
 	var shape:=CylinderMesh.new()
@@ -1083,26 +1106,72 @@ func contains_world(where:Vector3) -> bool:
 func recover_legacy_checkpoint(where:Vector3) -> Vector3:
 	return where
 
+func _paint_exhaust(index: int,tint: Color,energy: float) -> void:
+	var core:=_rainbow_exhausts[index]
+	core.albedo_color=tint
+	core.emission=tint
+	core.emission_energy_multiplier=energy
+	if index<_exhaust_plumes.size():
+		var plume:=_exhaust_plumes[index]
+		plume.albedo_color=Color(tint.r,tint.g,tint.b,.32)
+		plume.emission=tint
+		plume.emission_energy_multiplier=energy*.70
+
 func set_underside_rainbow(enabled: bool,delta: float) -> void:
 	if enabled:
-		_rainbow_active=true
-		# Slow continuous hue motion, not a strobe or additional light source.
+		if not _rainbow_active:
+			_rainbow_active=true
+			for band in _rainbow_perimeter:
+				band.show()
+			# Temporary per-fixture finishes avoid changing ordinary materials
+			# or creating additional dynamic lights.
+			for child in find_children("*","MeshInstance3D",true,false):
+				var mesh:=child as MeshInstance3D
+				if mesh.material_override==_colors["light"]:
+					var lens:=(_colors["light"] as StandardMaterial3D).duplicate() as StandardMaterial3D
+					_rainbow_lenses.append(mesh)
+					_rainbow_lens_materials.append(lens)
+					mesh.material_override=lens
 		_rainbow_phase=fposmod(_rainbow_phase+clampf(delta,0.0,.1)*.085,1.0)
 		for i in _rainbow_exhausts.size():
-			var color := Color.from_hsv(fposmod(_rainbow_phase+float(i)/8.0,1.0),.82,1.0)
-			_rainbow_exhausts[i].albedo_color=color
-			_rainbow_exhausts[i].emission=color
+			var tint:=Color.from_hsv(fposmod(_rainbow_phase+float(i)/8.0,1.0),.87,1.0)
+			_paint_exhaust(i,tint,2.35)
+		for i in _rainbow_lenses.size():
+			var mesh:=_rainbow_lenses[i]
+			if not is_instance_valid(mesh):
+				continue
+			var p:=to_local(mesh.global_position)
+			var hue:=fposmod(_rainbow_phase+atan2(p.z,p.x)/TAU,1.0)
+			var tint:=Color.from_hsv(hue,.86,1.0)
+			var lens:=_rainbow_lens_materials[i]
+			lens.albedo_color=tint
+			lens.emission=tint
+			lens.emission_energy_multiplier=1.65
+		for lamp in _authored_lamps:
+			var p:=to_local(lamp.global_position)
+			lamp.light_color=Color.from_hsv(fposmod(_rainbow_phase+atan2(p.z,p.x)/TAU,1.0),.74,1.0)
 	elif _rainbow_active:
 		_rainbow_active=false
 		_rainbow_phase=0.0
-		var normal: StandardMaterial3D=_colors["thruster_glow"]
-		for outlet in _rainbow_exhausts:
-			outlet.albedo_color=normal.albedo_color
-			outlet.emission=normal.emission
+		for i in _rainbow_lenses.size():
+			if is_instance_valid(_rainbow_lenses[i]):
+				_rainbow_lenses[i].material_override=_colors["light"]
+		_rainbow_lenses.clear()
+		_rainbow_lens_materials.clear()
+		for band in _rainbow_perimeter:
+			band.hide()
+		set_cabin_night(_last_cabin_night)
 
 func set_cabin_night(amount:float) -> void:
 	var night:=clampf(amount,0.0,1.0)
+	_last_cabin_night=night
 	var blend:=smoothstep(0.0,1.0,night)
+	var normal: StandardMaterial3D=_colors["thruster_glow"]
+	normal.emission=Color("#83e8dc").lerp(Color("#ff9b44"),blend)
+	normal.albedo_color=Color("#77b9b8").lerp(Color("#ff9b44"),blend)
+	if not _rainbow_active:
+		for i in _rainbow_exhausts.size():
+			_paint_exhaust(i,normal.emission,1.45)
 	if _cabin_floor_strip!=null:
 		_cabin_floor_strip.set_shader_parameter(&"steel_tint",Color("#54a6a0").lerp(Color("#b78753"),blend))
 		_cabin_floor_strip.set_shader_parameter(&"strip_gain",lerpf(CABIN_FLOOR_DAY_GAIN,CABIN_FLOOR_NIGHT_GAIN,blend))

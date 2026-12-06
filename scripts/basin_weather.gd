@@ -56,7 +56,7 @@ func _build() -> void:
 	_batch.material_override=_material
 	add_child(_batch)
 
-func tick(delta: float, eye: Vector3, clock: float, outside: bool, song: bool, frozen: bool=false) -> void:
+func tick(delta: float, eye: Vector3, clock: float, outside: bool, song: bool, frozen: bool=false, clear: bool=false) -> void:
 	if frozen:
 		if is_instance_valid(_rain_voice):
 			_rain_voice.stream_paused=true
@@ -66,8 +66,8 @@ func tick(delta: float, eye: Vector3, clock: float, outside: bool, song: bool, f
 		_stop_rain_audio()
 		hide()
 		return
-	var target := 1.0 if song else natural_intensity(clock)
-	intensity=move_toward(intensity,target,maxf(delta,0.0)*.65)
+	var target := 0.0 if clear else (1.0 if song else natural_intensity(clock))
+	intensity=0.0 if clear else move_toward(intensity,target,maxf(delta,0.0)*.65)
 	# Ground remains damp after a shower. Indoors and paused states retain
 	# the last exterior condition instead of instantly resetting it.
 	var rate := WETTING_RATE if intensity>ground_wetness else DRYING_RATE

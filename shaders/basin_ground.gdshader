@@ -408,12 +408,13 @@ void fragment() {
 	float damp = rain_wetness*exposed_to_rain*retention*mix(.56,.96,bowls);
 	// Discrete, world-anchored shallow puddle patches on flatter ground.
 	// No extra geometry or change to the actual walking/water collision.
+	// Irregular shallow pools become readable earlier in a rainstorm.
 	float pool_field = deposit*.55 + bowls*.35 + mill*.10;
-	float pool = smoothstep(.32,.72,rain_wetness)*exposed_to_rain*smoothstep(.93,.995,axis.y)*smoothstep(.61,.69,pool_field);
+	float pool = smoothstep(.20,.65,rain_wetness)*exposed_to_rain*smoothstep(.91,.99,axis.y)*smoothstep(.56,.67,pool_field);
 	ALBEDO *= mix(vec3(1.0),vec3(.62,.70,.76),damp);
 	ALBEDO *= mix(vec3(1.0),vec3(.56,.65,.71),pool*.72);
 	ROUGHNESS = mix(ROUGHNESS,.32,damp*.76);
-	ROUGHNESS = mix(ROUGHNESS,.10,pool*.88);
+	ROUGHNESS = mix(ROUGHNESS,.075,pool*.94);
 	SPECULAR = mix(SPECULAR,.54,max(damp,pool));
 	NORMAL = normalize(mix(NORMAL,(VIEW_MATRIX*vec4(0.0,1.0,0.0,0.0)).xyz,pool*.82));
 	ALBEDO *= vec3(1.0)+focusing*vec3(.88,1.10,1.15);

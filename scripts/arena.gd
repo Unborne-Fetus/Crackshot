@@ -114,6 +114,9 @@ var _basin_sky: Sky
 var sky_cycle_enabled := false
 var _basin_sky_material: ShaderMaterial
 var _basin_overcast_target := 0.0
+var _radio_party := false
+var _radio_storm := false
+var _radio_party_phase := 0.0
 var _basin_overcast := 0.0
 var _ramp_bounce: OmniLight3D
 var _environment_motion_active := true
@@ -483,7 +486,15 @@ func _apply_basin_illumination(mix: float) -> void:
 func _advance_basin_sky(delta: float) -> void:
 	if not sky_cycle_enabled or not is_instance_valid(_basin_sky_material):
 		return
-	_basin_clock = fposmod(_basin_clock+delta,BASIN_DAY_SECONDS)
+	if _radio_party:
+		# Advance continuously to 22:00; never teleport the sky or rewind
+		# the forward-only cloud interpolation. Resume ordinary time after.
+		var goal:=fposmod(22.0/24.0-BASIN_INITIAL_PHASE,1.0)*BASIN_DAY_SECONDS
+		var remaining:=fposmod(goal-_basin_clock,BASIN_DAY_SECONDS)
+		if remaining>0.001:
+			_basin_clock=fposmod(_basin_clock+minf(remaining,maxf(0.0,delta)*42.0),BASIN_DAY_SECONDS)
+	else:
+		_basin_clock = fposmod(_basin_clock+delta,BASIN_DAY_SECONDS)
 	_basin_clock_tick += delta
 	if _basin_clock_tick<BASIN_SKY_UPDATE:
 		if _atmosphere.sky==_basin_sky:
@@ -505,6 +516,29 @@ func skip_basin_rest(chosen := "") -> void:
 	_basin_clock = fposmod(target/24.0-BASIN_INITIAL_PHASE,1.0)*BASIN_DAY_SECONDS
 	_basin_clock_tick = 0.0
 	_sync_basin_sky()
+
+func set_radio_environment(party: bool,storm: bool,delta: float) -> void:
+	var previous:=_radio_party
+	_radio_party=party
+	_radio_storm=storm and not party
+	if party:
+		_radio_party_phase=fposmod(_radio_party_phase+clampf(delta,0.0,.1)*.085,1.0)
+		for i in _interior_lights.size():
+			_interior_lights[i].light_color=Color.from_hsv(fposmod(_radio_party_phase+float(i)*.17,1.0),.74,1.0)
+		for i in 3:
+			var key: String=["mint","window","lum"][i]
+			var mat: StandardMaterial3D=mats.get(key)
+			if mat!=null:
+				var tint:=Color.from_hsv(fposmod(_radio_party_phase+float(i)*.27,1.0),.85,1.0)
+				mat.albedo_color=tint
+				mat.emission=tint
+		if is_instance_valid(open_world) and is_instance_valid(open_world.base):
+			open_world.base.set_radio_lighting(true,_radio_party_phase)
+	elif previous:
+		_radio_party_phase=0.0
+		if is_instance_valid(open_world) and is_instance_valid(open_world.base):
+			open_world.base.set_radio_lighting(false,0.0)
+		_update_meridian_fixtures()
 
 func set_rain_overcast(intensity: float) -> void:
 	# The weather controller already ramps the visual rain intensity.
@@ -528,6 +562,7 @@ func _sync_basin_sky(apply_illumination: bool = true) -> void:
 		_basin_sky_material.set_shader_parameter(&"cycle_phase",_basin_cycle_phase)
 		_basin_sky_material.set_shader_parameter(&"cloud_phase",_basin_clock/BASIN_DAY_SECONDS)
 		_basin_sky_material.set_shader_parameter(&"rain_overcast",_basin_overcast)
+		_basin_sky_material.set_shader_parameter(&"radio_storm",1.0 if _radio_storm else 0.0)
 	if apply_illumination and (changed or _applied_outdoor_mix>0.0001):
 		_apply_basin_illumination(clampf(_applied_outdoor_mix,0.0,1.0))
 
