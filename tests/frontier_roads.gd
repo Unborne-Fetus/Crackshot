@@ -23,30 +23,32 @@ func _run() -> void:
 			InputMap.add_action(action)
 	world = World.new()
 	root.add_child(world)
-	# Exercise the actual promenade emission path without changing the live
-	# route fixtures below. Every original transform remains represented.
+	# The exact seven recessed roadway slabs remain drivable, without
+	# emissive road markings, streetlights or a floating arrival sign.
 	var land := Land.new()
 	land.build_hub(Vector3.ZERO)
 	var visual := Node3D.new()
 	root.add_child(visual)
 	world._flush_landscape(visual,land,"MeridianPromenade")
-	var expected := [7,12,2]
-	var names := ["0","Steel","Oxide"]
-	var materials := [&"road_aggregate",&"meridian_steel",&"meridian_oxide"]
-	for slot in 3:
-		var batch := visual.get_node_or_null("MeridianPromenade"+names[slot]) as MultiMeshInstance3D
-		check(batch!=null and batch.multimesh.instance_count==expected[slot],"promenade structural batch retains count")
-		if batch!=null:
-			var material := batch.multimesh.mesh.surface_get_material(0) as ShaderMaterial
-			check(material!=null and material.get_shader_parameter(&"surface_material_id")==Surfaces.id(materials[slot]),"promenade uses intended atlas finish")
-	var lights := visual.get_node_or_null("MeridianPromenade1") as MultiMeshInstance3D
-	check(lights!=null and lights.multimesh.mesh==world._land_meshes[1] and lights.multimesh.instance_count==land.groups[1].size(),"original markers unchanged")
+	var road := visual.get_node_or_null("MeridianPromenadeRoad") as MeshInstance3D
+	check(road!=null and road.material_override==Road.material(),"promenade uses the same regular road shader resource")
+	check(land.solids.size()==7 and land.groups[0].size()==7 and land.groups[1].is_empty(),"only the original road slabs remain, no streetlights or luminous strips")
+	if road!=null:
+		var arrays: Array = road.mesh.surface_get_arrays(0)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+		var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+		var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+		check(vertices.size()==42 and uv.size()==42,"seven slab tops are emitted without overlapping extra surfaces")
+		for i in vertices.size():
+			check(uv[i].is_equal_approx(Vector2(vertices[i].x,vertices[i].z)) and normals[i].y>.99,"road uses metre UVs and upward faces")
+			check(colors[i].is_equal_approx(Color(1,0,0) if i<6 else Color(0,1,0)),"main lane receives road paint; turnouts are neutral")
 	var bodies := visual.get_node("MeridianPromenadeCollision")
-	check(bodies.get_child_count()==land.solids.size() and not visual.has_node("MeridianPromenadeOther"),"all original solids retained with no unmapped palette")
+	check(bodies.get_child_count()==land.solids.size(),"all seven pavement colliders remain")
 	for i in bodies.get_child_count():
 		var shape := bodies.get_child(i) as CollisionShape3D
 		var data: Array = land.solids[i]
-		check(shape.transform.is_equal_approx(Transform3D(data[0],data[1])) and shape.shape.size.is_equal_approx(data[2]),"promenade collision unchanged")
+		check(shape.transform.is_equal_approx(Transform3D(data[0],data[1])) and shape.shape.size.is_equal_approx(data[2]),"promenade pavement collision unchanged")
 	visual.free()
 	var sections: Array = [[36,16,360.0],[36,12,360.0],[8,10,460.0],[36,34,260.0],[36,10,260.0]]
 	for row: Array in sections:

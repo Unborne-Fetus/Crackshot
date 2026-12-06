@@ -159,37 +159,15 @@ func _brine_loom(riser: Vector3, route: Vector3, outside: Vector3) -> void:
 		put(throat+frame.z*face*.66,Vector3(1.62,.13,.072),frame,TEAL,false,true)
 
 func build_hub(at: Vector3) -> void:
-	# Meridian Exchange: keep the open arrival promenade, its lane
-	# markers, and the signed frame; no outlying built-up yard.
-	# One main slab keeps the old footprint without overlapping identical tops
-	# at every paved module seam. Wings abut the main slab's outside edge.
-	# Recess the drive surface into the graded plaza. A 19.5 cm vertical
-	# rim used to snag the motorcycle when entering from either side.
+	# Match the standard Basin road appearance. Preserve the original
+	# seven low slabs and turnout footprint; remove the luminous street
+	# poles, lane strips and decorative arrival frame.
 	const PAVEMENT_CENTER_Y := -0.110
-	const PAVEMENT_MARK_Y := 0.024
 	part(at+Vector3(0,PAVEMENT_CENTER_Y,9.0),Vector3(10.8,0.24,120.02),0,TARMAC,true)
-	for i in 12:
-		var z := 64.0-float(i)*10.0
-		part(at+Vector3(-4.7,PAVEMENT_MARK_Y,z),Vector3(0.11,0.025,9.2),0,AMBER,false,true)
-		part(at+Vector3(4.7,PAVEMENT_MARK_Y,z),Vector3(0.11,0.025,9.2),0,AMBER,false,true)
 	for side: float in [-1.0,1.0]:
-		for i in 5:
-			var z := 54.0-float(i)*18.0
-			part(at+Vector3(side*6.4,1.49,z),Vector3(0.21,3.08,0.20),0,STEEL,true)
-			part(at+Vector3(side*6.03,3.03,z),Vector3(1.10,0.16,0.32),0,TEAL,false,true)
-	for side: float in [-1.0,1.0]:
-		# Keep the existing turnouts and usable surface on both shoulders;
-		# the edge meets the main slab and does not stand proud of terrain.
 		part(at+Vector3(side*7.1,PAVEMENT_CENTER_Y,-21.0),Vector3(3.37,.24,25.0),0,TARMAC,true)
-		for z: float in [-31.5,-26.2,-21.0,-15.8,-10.5]:
-			part(at+Vector3(side*8.29,PAVEMENT_MARK_Y,z),Vector3(.12,.025,2.2),0,AMBER,false,true)
-		part(at+Vector3(side*11.9,PAVEMENT_CENTER_Y,14.0),Vector3(13.0,0.24,4.8),0,TARMAC,true)
-		part(at+Vector3(side*11.9,PAVEMENT_CENTER_Y,-36.0),Vector3(13.0,0.24,4.8),0,TARMAC,true)
-	# Visible arrival frame on the open end facing the tower.
-	for side: float in [-1.0,1.0]:
-		bar(at+Vector3(side*5.6,0,66),at+Vector3(side*4.3,6.2,66),0.7,STEEL,true)
-		bar(at+Vector3(side*4.3,6.2,66),at+Vector3(side*0.65,7.0,66),0.48,OXIDE,true)
-		bar(at+Vector3(side*4.2,5.95,66.33),at+Vector3(side*0.55,6.76,66.33),0.15,TEAL,false,true)
+		part(at+Vector3(side*11.9,PAVEMENT_CENTER_Y,14.0),Vector3(13.0,.24,4.8),0,TARMAC,true)
+		part(at+Vector3(side*11.9,PAVEMENT_CENTER_Y,-36.0),Vector3(13.0,.24,4.8),0,TARMAC,true)
 
 func bar(a: Vector3,b: Vector3,width: float,tint: Color,solid: bool=false,glow: bool=false) -> void:
 	var v := b-a

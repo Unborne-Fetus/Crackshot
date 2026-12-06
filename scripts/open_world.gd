@@ -339,7 +339,6 @@ var _near_site: int = -1
 var _secured: Dictionary = {}
 var _land_meshes: Array[Mesh] = []
 var _liner_mesh: BoxMesh
-var _promenade_meshes: Array[Mesh] = []
 var base: Node3D
 var _water_mat: ShaderMaterial
 var _water_disturbance := preload("res://scripts/basin_disturbance.gd").new()
@@ -437,19 +436,6 @@ func initialize(yield_frames: bool=false) -> void:
 			material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		mesh.material = material
 		_land_meshes.append(mesh)
-	# Only the detailed Meridian promenade uses these three finishes.
-	# Keep the broad roadside/skyline batching and emissive markers unchanged.
-	for spec: Array in [[&"road_aggregate",4,.28,.68,.48],[&"meridian_steel",0,.14,.60,.67],[&"meridian_oxide",0,.20,.58,.72]]:
-		var finish := ShaderMaterial.new()
-		finish.shader = FIELD_FINISH
-		finish.set_shader_parameter(&"finish",int(spec[1]))
-		finish.set_shader_parameter(&"instanced_color",true)
-		finish.set_shader_parameter(&"architectural_scale",float(spec[2]))
-		SURFACES.finish(finish,spec[0],float(spec[3]),float(spec[4]))
-		var slab := BoxMesh.new()
-		slab.size = Vector3.ONE
-		slab.material = finish
-		_promenade_meshes.append(slab)
 	var liner := ShaderMaterial.new()
 	liner.shader = FIELD_FINISH
 	SURFACES.finish(liner,&"streaked_slabs",.38,.24)
@@ -3818,7 +3804,6 @@ func _landmark(holder: Node3D,cell_origin: Vector2,index: int) -> void:
 		place.add_child(approach)
 		land.build_hub(Vector3(0,0,118.0))
 		_flush_landscape(approach,land,"MeridianPromenade")
-		_sign(approach,Vector3(0,6.7,184.42),"MERIDIAN  /  EXCHANGE",Color("#ddfff8"))
 	elif poi[2] == "anomaly":
 		_anomaly(place,index)
 		_sign(place,Vector3(0,3.1,-10.7),poi[0],Color("#ffdbb7"))
@@ -4558,17 +4543,20 @@ func _sample_lattice(p: Vector2,coarse: bool,sample_cache: Variant) -> float:
 
 func _flush_landscape(holder: Node3D,land: RefCounted,label: String,bore: bool=false) -> void:
 	if label=="MeridianPromenade":
-		var forms: Array = [[],[],[],[]]
-		var colors: Array = [[],[],[],[]]
+		var surface := SurfaceTool.new()
+		surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+		# Draw the exact top of each slab with metre-space UVs, as on
+		# ordinary roads. Turnouts use neutral junction pavement.
 		for i in land.groups[0].size():
-			var tint: Color = land.tints[0][i]
-			var slot := 0 if tint==FrontierLand.TARMAC else (1 if tint==FrontierLand.STEEL else (2 if tint==FrontierLand.OXIDE else 3))
-			forms[slot].append(land.groups[0][i])
-			colors[slot].append(tint)
-		for slot in 3:
-			_batch(holder,label+["0","Steel","Oxide"][slot],_promenade_meshes[slot],forms[slot],colors[slot])
-		_batch(holder,label+"Other",_land_meshes[0],forms[3],colors[3])
-		_batch(holder,label+"1",_land_meshes[1],land.groups[1],land.tints[1])
+			var slab: Transform3D = land.groups[0][i]
+			var points := [Vector3(-.5,.5,-.5),Vector3(.5,.5,-.5),Vector3(.5,.5,.5),Vector3(-.5,.5,.5)]
+			for index: int in [0,1,2,0,2,3]:
+				var vertex: Vector3 = slab*points[index]
+				vertex.y+=.006
+				surface.set_uv(Vector2(vertex.x,vertex.z))
+				surface.set_color(Color(1,0,0) if i==0 else Color(0,1,0))
+				surface.add_vertex(vertex)
+		holder.add_child(Road.mesh_instance(surface,"MeridianPromenadeRoad"))
 	else:
 		for i in _land_meshes.size():
 			_batch(holder,label+str(i),_liner_mesh if bore and i==0 else _land_meshes[i],land.groups[i],land.tints[i])
