@@ -26,6 +26,15 @@ func sample(image:Image,control:Image,point:Vector2) -> float:
 			sum+=image.get_pixel(x,y).get_luminance()-control.get_pixel(x,y).get_luminance()
 	return sum/49.0
 
+# Measure the optical centerline rather than averaging dark pixels next
+# to the narrow projected base. Keep the seven vertical witness pixels.
+func centerline(image:Image,control:Image,point:Vector2) -> float:
+	var sum:=0.0
+	var center:=Vector2i(point)
+	for y in range(center.y-3,center.y+4):
+		sum+=image.get_pixel(center.x,y).get_luminance()-control.get_pixel(center.x,y).get_luminance()
+	return sum/7.0
+
 func _run() -> void:
 	if DisplayServer.get_name()=="headless":
 		check(false,"requires Compatibility renderer")
@@ -76,7 +85,7 @@ func _run() -> void:
 	for t:float in [.15,.45,.70,.90,.975]:
 		var at:=camera.unproject_position(Vector3(0,3480.0*(t-.5),0))
 		print("PARTY OPTICS sample coordinate: ",at)
-		levels.append(sample(lit,control,at))
+		levels.append(centerline(lit,control,at))
 	print("PARTY OPTICS brightness samples: ",levels)
 	check(levels[0]>.30,"near beam is visibly brighter than background")
 	check(levels[0]>levels[1] and levels[1]>levels[2] and levels[2]>levels[3],"progressively dimmer beam")
