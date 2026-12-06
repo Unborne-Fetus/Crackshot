@@ -14,6 +14,8 @@ uniform float surf_scale = 0.40;
 uniform float surf_weight = 0.0;
 
 uniform bool station_all_steel = false;
+// A narrow blend at the room boundary prevents a hard material-shaped light edge.
+uniform float station_boundary_blend : hint_range(.05, .75) = .30;
 uniform bool station_training_steel = false;
 uniform int station_shared_steel_id = -1;
 uniform vec3 station_steel_finish = vec3(.23,.65,.0);
@@ -127,12 +129,19 @@ void fragment() {
 	vec2 hub_finish_dx = dFdx(hub_finish_uv);
 	vec2 hub_finish_dy = dFdy(hub_finish_uv);
 	vec3 local_station = hull_pos-station_meridian_origin;
-	bool atrium_steel = station_all_steel && abs(local_station.x)<27.45
-		&& abs(local_station.z)<20.5 && local_station.y>=8.30 && local_station.y<19.43;
+	float atrium_margin = min(min(27.45-abs(local_station.x),20.5-abs(local_station.z)),
+		min(local_station.y-8.30,19.43-local_station.y));
+	float atrium_weight = station_all_steel ? smoothstep(0.0,station_boundary_blend,atrium_margin) : 0.0;
 	bool training_steel = station_training_steel && local_station.y>=-.86 && local_station.y<=13.5;
-	bool station_steel = atrium_steel || training_steel;
+	float station_weight = training_steel ? 1.0 : atrium_weight;
+	bool station_steel = station_weight>.0;
 	int finish_id = station_steel ? station_shared_steel_id : surface_material_id;
 	float hub_finish_visibility = (surface_book_planar(axis) * (1.0-smoothstep(27.0,80.0,length(VERTEX)))) * surface_material_mix;
+	// At the atlas-ID switch, reduce the sampled grain on both sides before
+	// blending the local finish, rather than abruptly changing a full-strength texture.
+	if (station_all_steel && !training_steel) {
+		hub_finish_visibility *= smoothstep(0.0,station_boundary_blend,abs(atrium_margin));
+	}
 	SurfaceFinish hub_finish = surface_book_sample(hub_finish_visibility > .001 ? finish_id : -1,
 		hub_finish_uv,hub_finish_dx,hub_finish_dy);
 	float cover = hub_finish.coverage*hub_finish_visibility;
@@ -178,6 +187,10 @@ void fragment() {
 		NORMAL = surface_book_normal(normal,u,v,relief,1.0 + age * (exposed_bare_metal ? .42 : .12));
 	}
 	if (station_steel) {
+		vec3 underlying_albedo = ALBEDO;
+		float underlying_roughness = ROUGHNESS;
+		float underlying_metallic = METALLIC;
+		float underlying_specular = SPECULAR;
 		vec3 n = normalize((INV_VIEW_MATRIX * vec4(normalize(NORMAL),0.0)).xyz);
 		vec3 q = local_station;
 		if (training_steel) {
@@ -295,8 +308,12 @@ void fragment() {
 		vec3 reflected = (lamps*(pool+.29*lobe)+window_tint*.125*window)*fresnel*(training_steel ? .59 : 1.0);
 		// Local fixture reflections inherit the colored finish, not the light's wavelength.
 		vec3 reflection_tint = mix(vec3(1.0),normalize(tint)*1.59,station_treatment_tint.a*.85);
-		EMISSION += reflected*reflection_tint + mix(vec3(.049,.059,.071),vec3(.021,.020,.027),station_steel_night)*value*reflection_tint;
-		EMISSION += tint*.043*station_treatment_tint.a*mix(1.0,.27,station_steel_night);
+		ALBEDO = mix(underlying_albedo,ALBEDO,station_weight);
+		ROUGHNESS = mix(underlying_roughness,ROUGHNESS,station_weight);
+		METALLIC = mix(underlying_metallic,METALLIC,station_weight);
+		SPECULAR = mix(underlying_specular,SPECULAR,station_weight);
+		EMISSION += station_weight*(reflected*reflection_tint + mix(vec3(.049,.059,.071),vec3(.021,.020,.027),station_steel_night)*value*reflection_tint);
+		EMISSION += station_weight*tint*.043*station_treatment_tint.a*mix(1.0,.27,station_steel_night);
 	}
 
 }

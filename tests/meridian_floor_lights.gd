@@ -1,6 +1,7 @@
 extends SceneTree
 const Arena := preload("res://scripts/arena.gd")
 const Base := preload("res://scripts/meridian_base.gd")
+const Track := preload("res://scripts/meridian_racetrack.gd")
 const Book := preload("res://scripts/surface_catalog.gd")
 const OUTPUT := "res://build/meridian-floor-lights/"
 var failed := 0
@@ -111,6 +112,21 @@ func _run() -> void:
 		var mat: ShaderMaterial=base._materials[slot]
 		var tint: Color=mat.get_shader_parameter(&"station_treatment_tint")
 		_need(tint.a>.60 and mat.get_shader_parameter(&"station_shared_steel_id")==Book.id(&"meridian_steel"),"colored treatment uses the single shared alloy")
+	var skyway: Node3D = base.get_node("MeridianSkyway")
+	var mat := skyway._lift.get_node("CarriageMat") as MeshInstance3D
+	var plate := mat.material_override as ShaderMaterial
+	var strip := skyway._cabin_floor_strip as ShaderMaterial
+	for phase: float in [0.0,.25,.5,.75,1.0,0.0]:
+		skyway.set_cabin_night(phase)
+		_need(is_zero_approx(float(plate.get_shader_parameter(&"powered_strip"))),"whole elevator floor stays non-powered at every phase")
+		_need(is_equal_approx(float(strip.get_shader_parameter(&"strip_gain")),lerpf(Track.FLOOR_STRIP_DAY_GAIN,Track.FLOOR_STRIP_NIGHT_GAIN,smoothstep(0.0,1.0,phase))),"both floor guide lenses stay attenuated")
+		_need(is_equal_approx(float(skyway._cabin_side_finish.get_shader_parameter(&"strip_gain")),1.0),"side lights stay independent of dimmed floor")
+	for suffix: String in ["Left","Right"]:
+		var guide := skyway._lift.get_node("FloorGlow"+suffix) as MeshInstance3D
+		_need(guide.material_override==strip and (guide.mesh as BoxMesh).size.x<=.131,"only the two narrow floor strips receive powered shading")
+	for finish: ShaderMaterial in base._atrium_steel_materials:
+		_need(is_equal_approx(float(finish.get_shader_parameter(&"station_boundary_blend")),.30),"atrium finishes share the same narrow spatial blend")
+		_need(finish.shader.code.contains("station_weight*(reflected") and finish.shader.code.contains("mix(underlying_albedo,ALBEDO,station_weight)"),"material and reflection both fade across the room boundary")
 	if render and failed==0:
 		var camera:=Camera3D.new()
 		camera.fov=60
@@ -141,6 +157,15 @@ func _run() -> void:
 		var hall_night := await _frame()
 		_need(hall_day!=null and hall_night!=null and hall_day.save_png(OUTPUT+"04-steel-training-day.png")==OK
 			and hall_night.save_png(OUTPUT+"05-steel-training-night.png")==OK,"visible steel teaching room in both actual modes")
+		# Capture the actual dimmed cabin floor in both phases, with no weapon
+		# or HUD in the frame and the existing floor dimensions unchanged.
+		camera.position=skyway._lift.to_global(Vector3(0,1.60,.65))
+		camera.look_at(skyway._lift.to_global(Vector3(0,.025,-.65)))
+		skyway.set_cabin_night(0.0)
+		var cabin_day := await _frame()
+		skyway.set_cabin_night(1.0)
+		var cabin_night := await _frame()
+		_need(cabin_day!=null and cabin_night!=null and cabin_day.save_png(OUTPUT+"06-cabin-floor-day.png")==OK and cabin_night.save_png(OUTPUT+"07-cabin-floor-night.png")==OK,"actual cabin floor captures use both lighting phases")
 		camera.free()
 	arena.free()
 	if failed==0:

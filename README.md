@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 345 (v0.345.0)
+
+- Follow up on the archived Atrium lighting artifact: blend the shared steel finish and local fixture reflections across the existing 30 cm room-edge region instead of abruptly switching the entire material. Fade atlas influence at the material-ID boundary; preserve the core room finish and training-room treatment. The original screenshot has not been reproduced.
+- Extend the Windows floor-light rendering gate to check the existing dimmed Skyway floor guides at six day/night phases, confirm the broad floor stays non-powered and guide geometry stays narrow, and capture actual day/night cabin floor images. This verifies the existing v337 gain policy more directly without further dimming the lights or changing geometry.
+
 ## Field Test 344 (v0.344.0)
 
 - Follow up on the archived Basin road appearance report: use pixel-integrated physical stripe widths and a periodic dash integral, including negative road chainage, to preserve paint coverage as distance changes. Separate center and edge ink blending, retain junction suppression and the existing surveyed road meshes, and introduce bounded aggregate variation across the shoulder transition. Keep the existing atlas textures and collision. Add shader-policy checks to the real surface render suite; visual acceptance at the archived location remains open.
