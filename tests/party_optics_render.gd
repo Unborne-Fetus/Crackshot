@@ -3,6 +3,7 @@ extends SceneTree
 const BEAM := preload("res://assets/party_searchlight.gdshader")
 const OUT := "res://build/party-optics/"
 var failures := 0
+var viewport: SubViewport
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -15,7 +16,7 @@ func check(ok:bool, reason:String) -> void:
 func capture() -> Image:
 	for i in 5:
 		await RenderingServer.frame_post_draw
-	return root.get_texture().get_image()
+	return viewport.get_texture().get_image()
 
 func sample(image:Image,control:Image,point:Vector2) -> float:
 	var sum:=0.0
@@ -30,18 +31,23 @@ func _run() -> void:
 		check(false,"requires Compatibility renderer")
 		quit(1)
 		return
-	root.size=Vector2i(960,540)
+	viewport=SubViewport.new()
+	viewport.size=Vector2i(960,540)
+	viewport.own_world_3d=true
+	viewport.render_target_update_mode=SubViewport.UPDATE_ALWAYS
+	root.add_child(viewport)
 	var env:=WorldEnvironment.new()
 	env.environment=Environment.new()
 	env.environment.background_mode=Environment.BG_COLOR
 	env.environment.background_color=Color.BLACK
-	root.add_child(env)
+	viewport.add_child(env)
 	var camera:=Camera3D.new()
 	camera.projection=Camera3D.PROJECTION_ORTHOGONAL
 	camera.size=650.0
 	camera.far=2000.0
-	root.add_child(camera)
+	viewport.add_child(camera)
 	camera.position=Vector3(0,0,800)
+	camera.look_at(Vector3.ZERO)
 	camera.make_current()
 	var beam:=MeshInstance3D.new()
 	var cylinder:=CylinderMesh.new()
@@ -56,18 +62,19 @@ func _run() -> void:
 	material.shader=BEAM
 	material.set_shader_parameter(&"beam_tint",Color.WHITE)
 	beam.material_override=material
-	root.add_child(beam)
+	viewport.add_child(beam)
 	beam.hide()
 	var control:=await capture()
 	beam.show()
 	var lit:=await capture()
-	check(lit!=null and control!=null and not lit.is_empty() and lit.get_size()==control.get_size(),"control and beam images are valid")
+	check(lit!=null and control!=null and not lit.is_empty() and lit.get_size()==control.get_size() and lit.get_size()==viewport.size,"control and beam images are valid")
 	if failures>0:
 		quit(1)
 		return
 	var levels:=PackedFloat32Array()
 	for t:float in [.15,.45,.70,.90,.975]:
 		var at:=camera.unproject_position(Vector3(0,580.0*(t-.5),0))
+		print("PARTY OPTICS sample coordinate: ",at)
 		levels.append(sample(lit,control,at))
 	print("PARTY OPTICS brightness samples: ",levels)
 	check(levels[0]>.025,"near beam is visibly brighter than background")
