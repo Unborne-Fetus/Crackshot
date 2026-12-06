@@ -64,6 +64,10 @@ var _party_beam_origins: Array[Vector3] = []
 var _party_sweep := 0.0
 var _party_strength := 0.0
 var _party_beam_heads: Array[MeshInstance3D] = []
+const KickstartChopper := preload("res://scripts/meridian_kickstart_chopper.gd")
+enum PartyPayload { NONE, EARTH, CHOPPER }
+var _party_payload:=PartyPayload.NONE
+var _kickstart_chopper:Node3D
 var _party_ball: MeshInstance3D
 var _party_ball_solid: StaticBody3D
 var _party_pedestal: MeshInstance3D
@@ -512,8 +516,12 @@ func _build_party_beams() -> void:
 		spot.hide()
 		_party_reflections.append(spot)
 
-func _update_party_ball(enabled:bool,delta:float) -> void:
+func _update_party_ball(earth_requested:bool,delta:float,chopper_requested:=false) -> void:
 	var dt:=clampf(delta,0.0,.1)
+	var wanted:=PartyPayload.EARTH if earth_requested else (PartyPayload.CHOPPER if chopper_requested else PartyPayload.NONE)
+	if is_zero_approx(_party_hatch_open) and is_zero_approx(_party_ball_rise):
+		_party_payload=wanted
+	var enabled:=wanted!=PartyPayload.NONE and wanted==_party_payload
 	# Open the two deck leaves first. On shutdown, retract the ball
 	# completely before the leaves close over the shallow recessed bay.
 	if enabled:
@@ -539,6 +547,12 @@ func _update_party_ball(enabled:bool,delta:float) -> void:
 	var unfolding:=clampf((_party_ball_rise-.46)/.54,0.0,1.0)
 	var spread:=_party_globe_spread(unfolding)
 	_party_ball_unfold=unfolding
+	if _party_payload==PartyPayload.CHOPPER:
+		_update_kickstart_chopper(lift,unfolding,dt)
+		return
+	if is_instance_valid(_kickstart_chopper) and _kickstart_chopper.visible:
+		_kickstart_chopper.hide()
+		_kickstart_chopper.tick(0.0,0.0)
 	_party_ball.position.y=lerpf(PARTY_GLOBE_PARKED_Y,PARTY_GLOBE_STACK_UP_Y,lift)+(PARTY_GLOBE_RAISED_Y-PARTY_GLOBE_STACK_UP_Y)*spread
 	var nominal_half_height:=lerpf(PARTY_GLOBE_MESH.STACK_HALF_HEIGHT,PARTY_BALL_RADIUS,spread)
 	# These bounds describe the settled stack and globe, and the nominal
@@ -576,6 +590,34 @@ func _update_party_ball(enabled:bool,delta:float) -> void:
 		lamp.light_color=_party_tint(_rainbow_phase+float(i)/6.0,.68)
 		lamp.light_energy=12.0*smoothstep(.55,1.0,_party_ball_rise)*smoothstep(0.0,1.0,_party_strength)
 		lamp.visible=lamp.light_energy>.001
+
+func _update_kickstart_chopper(lift:float,unfolding:float,dt:float) -> void:
+	if not is_instance_valid(_kickstart_chopper):
+		_kickstart_chopper=KickstartChopper.new()
+		_kickstart_chopper.name="KickstartChopperShow"
+		_party_ball.get_parent().add_child(_kickstart_chopper)
+		_kickstart_chopper.build()
+		_kickstart_chopper.set_party_view_distance(_party_view_far)
+	_party_ball.hide()
+	_party_ball_solid.collision_layer=0
+	for lamp in _party_reflections:
+		if lamp.visible:
+			lamp.hide()
+			lamp.light_energy=0.0
+	var datum:=TRACK_Y-.52
+	var dock:=TRACK_Y+PARTY_GLOBE_CLEARANCE
+	var parked:float=datum-_kickstart_chopper.packed_top-.12
+	var packed_at_top:float=dock-_kickstart_chopper.packed_bottom
+	var y:=lerpf(parked,packed_at_top,lift)
+	if unfolding>0.0:
+		y=lerpf(packed_at_top,dock,smoothstep(0.0,1.0,unfolding))
+	_kickstart_chopper.position.y=y
+	_kickstart_chopper.visible=_party_hatch_open>=.999 and y+_kickstart_chopper.packed_top>datum
+	_kickstart_chopper.tick(unfolding,dt)
+	_party_pedestal_base.visible=_party_hatch_open>0.0
+	_party_pedestal_base_solid.collision_layer=1 if _party_pedestal_base.visible else 0
+	_update_party_pole((dock-datum)*lift)
+	_party_pedestal_solid.collision_layer=1 if _kickstart_chopper.show_locked else 0
 
 static func _party_globe_spread(unfolding:float) -> float:
 	# Mostly follow the earliest plate to clear the roof; retain a small
@@ -616,6 +658,8 @@ func set_party_view_distance(clip:float) -> void:
 	if is_equal_approx(clip,_party_view_far):
 		return
 	_party_view_far=clip
+	if is_instance_valid(_kickstart_chopper):
+		_kickstart_chopper.set_party_view_distance(clip)
 	(_party_ball.material_override as ShaderMaterial).set_shader_parameter(&"ball_view_far",clip)
 	for beam in _party_beams:
 		(beam.material_override as ShaderMaterial).set_shader_parameter(&"beam_view_far",clip)
@@ -1642,7 +1686,7 @@ func _paint_exhaust(index: int,tint: Color,energy: float) -> void:
 		plume.emission=tint
 		plume.emission_energy_multiplier=energy*.70
 
-func set_underside_rainbow(enabled: bool,delta: float) -> void:
+func set_underside_rainbow(enabled: bool,delta: float,kickstart:=false) -> void:
 	_exhaust_phase=fposmod(_exhaust_phase+clampf(delta,0.0,.1),120.0)
 	for i in _exhaust_meshes.size():
 		var p:=_exhaust_meshes[i]
@@ -1657,7 +1701,7 @@ func set_underside_rainbow(enabled: bool,delta: float) -> void:
 			var mat:=accent.material_override as ShaderMaterial
 			mat.set_shader_parameter(&"show_gain",blend)
 			mat.set_shader_parameter(&"tint",_party_tint(_rainbow_phase+float(i)*.16,.86))
-	_update_party_ball(enabled,delta)
+	_update_party_ball(enabled,delta,kickstart)
 	if enabled or _party_strength>0.0:
 		if not _rainbow_active:
 			_rainbow_active=true

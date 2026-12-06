@@ -373,6 +373,36 @@ func _run() -> void:
 	check(trim_energy>.20,"the real hull accent shader is visible at 9.2 km")
 	check(ship_trim.save_png(OUT+"08-distant-ship-hull-trim.png")==OK,"capture distant Meridian hull lights")
 
+	# Render the exact imported Kickstart show mesh and its real exhaust
+	# material on the Compatibility renderer, with the same geometry in
+	# both exposures to isolate the exhaust pixels.
+	trim.hide()
+	var chopper:=preload("res://scripts/meridian_kickstart_chopper.gd").new()
+	viewport.add_child(chopper)
+	chopper.build()
+	camera.far=1700.0
+	camera.position=Vector3(-92.0,70.0,405.0)
+	camera.look_at(Vector3(0,58.0,0))
+	chopper.show()
+	chopper.tick(.53,.0)
+	var deploy_shot:=await capture()
+	check(deploy_shot.save_png(OUT+"09-kickstart-deploy.png")==OK,"capture Kickstart's deployed plates")
+	chopper.tick(1.0,.39)
+	chopper.smoke.hide()
+	var clean:=await capture()
+	chopper.smoke.show()
+	var with_smoke:=await capture()
+	var exhaust_energy:=0.0
+	var prop_pixels:=0
+	for y in range(0,with_smoke.get_height(),2):
+		for x in range(0,with_smoke.get_width(),2):
+			var plain:=clean.get_pixel(x,y).get_luminance()
+			exhaust_energy+=maxf(0.0,with_smoke.get_pixel(x,y).get_luminance()-plain)
+			prop_pixels+=int(plain>.10)
+	print("PARTY OPTICS Kickstart: ",prop_pixels," lit chopper pixels; exhaust energy ",exhaust_energy)
+	check(prop_pixels>120 and exhaust_energy>.25,"the assembled chopper and animated exhaust both render")
+	check(with_smoke.save_png(OUT+"10-kickstart-chopper-exhaust.png")==OK,"capture the exhaust from both pipe mouths")
+
 	if failures==0:
 		print("CRACKSHOT PARTY OPTICS PASS")
 	quit(int(failures>0))

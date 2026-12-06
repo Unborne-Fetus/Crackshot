@@ -63,6 +63,11 @@ func kickstart_playing() -> bool:
 	return is_audible() and track_index>=0 and track_index<Catalogue.TRACKS.size() \
 		and Catalogue.TRACKS[track_index][2]=="kickstartmyheart.mp3"
 
+func kickstart_show_requested() -> bool:
+	# Match the party freeze contract without changing the audible bike boost.
+	return tuned and not manually_paused and (playing or stream_paused) and track_index>=0 and track_index<Catalogue.TRACKS.size() \
+		and Catalogue.TRACKS[track_index][2]=="kickstartmyheart.mp3"
+
 func rainbow_requested() -> bool:
 	# Game/menu suspension freezes the effect rather than removing it.
 	# Deliberate radio pause, skip and station off still end the party.

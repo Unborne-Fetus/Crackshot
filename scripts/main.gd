@@ -1564,7 +1564,7 @@ func _process(delta: float) -> void:
 	if is_instance_valid(_utility_radio) and is_instance_valid(arena.open_world) and is_instance_valid(arena.open_world.base):
 		var hub: Node3D = arena.open_world.base._new_hub
 		if is_instance_valid(hub) and not _sidearm_time_stop.active:
-			hub.set_underside_rainbow(party_song,party_delta)
+			hub.set_underside_rainbow(party_song,party_delta,_utility_radio.kickstart_show_requested())
 			var meridian: Node3D = arena.open_world.base
 			meridian.update_sentry_party(hub._rainbow_phase,hub._party_strength)
 			hub.set_party_view_distance(player.camera.far)
