@@ -2,6 +2,7 @@ extends SceneTree
 const Game := preload("res://main.tscn")
 const Room := preload("res://scripts/workshop_model_room.gd")
 const Carry := preload("res://scripts/workshop_specimen_carry.gd")
+const Fauna := preload("res://scripts/basin_fauna_actor.gd")
 
 func _initialize() -> void:
 	call_deferred(&"_run")
@@ -21,6 +22,23 @@ func _face(game: Node, room: Node3D, id: int) -> void:
 	game._tick_surface_workshop()
 
 func _run() -> void:
+	# The gallery shares the same visual animation clock as living specimens.
+	# Exercise full/half cycles across wrap and abrupt cadence changes without
+	# instantiating a second world or changing habitat simulation.
+	var clock := Fauna.new()
+	clock._wing_phase=TAU*2.0-.015
+	clock._wing_secondary_phase=TAU-.004
+	var prior := Vector3(sin(clock._wing_phase),sin(clock._wing_phase*.5),sin(clock._wing_secondary_phase))
+	clock._advance_wing_phase(.01,3.0)
+	var next_pose := Vector3(sin(clock._wing_phase),sin(clock._wing_phase*.5),sin(clock._wing_secondary_phase))
+	assert(prior.distance_to(next_pose)<.05,"wing poses are continuous through both clock wraps")
+	var prior_phase: float = clock._wing_phase
+	clock._advance_wing_phase(.01,9.0)
+	assert(is_equal_approx(clock._wing_phase,prior_phase+.09),"rate changes affect the next increment, not the entire animation history")
+	prior_phase=clock._wing_phase
+	clock._advance_wing_phase(0.0,100.0)
+	assert(is_equal_approx(clock._wing_phase,prior_phase),"paused presentation holds the wing pose")
+	clock.free()
 	var game := Game.instantiate()
 	var save_path := "user://qa-workshop-carry-%d.cfg" % OS.get_process_id()
 	game.campaign_save_path = save_path

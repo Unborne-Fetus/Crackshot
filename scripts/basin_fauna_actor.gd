@@ -74,6 +74,9 @@ var _roam_pick := 0
 var _roam_at := 0.0
 var _roam_target := Vector3.ZERO
 var _phase := 0.0
+# Integrate the visual wing cadence instead of multiplying an accumulated clock by changing rates.
+var _wing_phase := 0.0
+var _wing_secondary_phase := 0.0
 var _idle_phase := 0.0
 var _idle_break_phase := 0.0
 var _stride_phase := 0.0
@@ -123,6 +126,8 @@ func prepare_preview(kind: int) -> void:
 	# Deliberately no habitat, collision shapes, or encounter simulation.
 	_configure_profile(kind)
 	_phase = fposmod(float(species)*1.31,TAU)
+	_wing_phase = _phase
+	_wing_secondary_phase = _phase*.31
 	_idle_phase = fposmod(float(species)*2.39996,TAU)
 	_idle_break_phase=fposmod(float(species)*1.618,TAU)
 
@@ -146,6 +151,8 @@ func _assemble() -> void:
 	global_position = home
 	global_rotation.y = fposmod(home.x*.17+home.z*.39,TAU)
 	_phase = fposmod(home.x*.21+home.z*.55,TAU)
+	_wing_phase = _phase
+	_wing_secondary_phase = _phase*.31
 	_idle_phase = fposmod(_phase+float(species)*2.39996,TAU)
 	_idle_break_phase=fposmod(_phase+float(species)*1.618,TAU)
 	_stride_phase = _phase/TAU
@@ -443,13 +450,13 @@ func _update_rig(delta: float, actual_speed: float) -> void:
 		var glide_target := 1.0 if _moving_mix>.54 and sin(_phase*.117+home.x*.17)>.15 else 0.0
 		_glide = lerpf(_glide,glide_target,1.0-exp(-delta*4.3))
 		var idle_rate := float(Species.idle_profile(species)[0])
-		var beat := sin(_phase*1.42*lerpf(idle_rate,1.0,_moving_mix))
+		var beat := sin(_advance_wing_phase(delta,(4.1+actual_speed*1.65)*1.42*lerpf(idle_rate,1.0,_moving_mix)))
 		_rig.position = Vector3(0,.085+ .41*_moving_mix +.079*beat*(1.0-_glide)+.053*sin(_phase*.43)*_glide+idle_pose.w,0)
 		_rig.rotation = Vector3(-.10*_moving_mix+.046*cos(_phase*.58)+idle_pose.x,idle_pose.y,.105*sin(_phase*.38)*_moving_mix+idle_pose.z)
 		for i in _limbs.size():
 			var side := -1.0 if i%2==0 else 1.0
 			var row := float(i >> 1)
-			var cycle := _phase*(1.42+row*.037)-row*.70
+			var cycle := _wing_phase-row*.70
 			var flex := sin(cycle) + .20*sin(cycle*2.0)
 			var flight := lerpf(.43+.43*_moving_mix,.10,_glide)
 			_limbs[i].rotation.z = side*(.14+flight*flex)
@@ -524,6 +531,13 @@ func _resting_gesture(delta: float) -> Vector4:
 	var secondary := Vector4(amplitude.y*.32,amplitude.z*.50,amplitude.x*.28,amplitude.w*.80)*accent
 	return (Vector4(amplitude.x*pulse,amplitude.y*sweep,amplitude.z*sin(_idle_phase*2.0),amplitude.w*pulse)+secondary)*rest
 
+func _advance_wing_phase(delta: float,rate: float) -> float:
+	var step := maxf(delta,0.0)*maxf(rate,0.0)
+	# Half-rate twist uses a 4 PI period; slower sway has its own bounded clock.
+	_wing_phase = fposmod(_wing_phase+step,TAU*2.0)
+	_wing_secondary_phase = fposmod(_wing_secondary_phase+step*.31,TAU)
+	return _wing_phase
+
 func _pose_new_airborne(actual_speed: float,delta: float,idle_pose: Vector4) -> void:
 	var motion := Species.motion_profile(species)
 	if _gait==Species.Gait.UNDULATE:
@@ -541,9 +555,10 @@ func _pose_new_airborne(actual_speed: float,delta: float,idle_pose: Vector4) -> 
 	var hover := _gait==Species.Gait.HOVER
 	var glide_target := 1.0 if not hover and actual_speed>2.6 else 0.0
 	_glide = lerpf(_glide,glide_target,1.0-exp(-4.0*delta))
-	var beat := _phase*lerpf(float(idle[0])*(1.58 if hover else 1.18),1.58 if hover else 1.18,_moving_mix)*float(motion[3])
+	var rate := (4.1+actual_speed*1.65)*lerpf(float(idle[0])*(1.58 if hover else 1.18),1.58 if hover else 1.18,_moving_mix)*float(motion[3])
+	var beat := _advance_wing_phase(delta,rate)
 	_rig.position = Vector3(0,.16+(.18 if hover else .26)*_moving_mix+.07*sin(_phase*.68)*float(motion[5])+idle_pose.w,0)
-	_rig.rotation = Vector3(-.16*_moving_mix+.05*cos(beat)+idle_pose.x,idle_pose.y,.11*sin(_phase*.36)*_moving_mix*float(motion[4])+float(idle[2])*sin(beat*.31)*(1.0-_moving_mix)+idle_pose.z)
+	_rig.rotation = Vector3(-.16*_moving_mix+.05*cos(beat)+idle_pose.x,idle_pose.y,.11*sin(_phase*.36)*_moving_mix*float(motion[4])+float(idle[2])*sin(_wing_secondary_phase)*(1.0-_moving_mix)+idle_pose.z)
 	for i in _limbs.size():
 		var side := -1.0 if i%2==0 else 1.0
 		var cadence := beat-float(motion[6])*float(i >> 1)

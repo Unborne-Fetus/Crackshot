@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 346 (v0.346.0)
+
+- Follow up on the archived wildlife animation request: integrate a bounded wing-cycle clock for Lumawing and newer flying specimens instead of rescaling accumulated animation time when cadence changes. Preserve independent species-specific profiles, phase offsets, and half-rate wing twist across wrap; add a separate slow sway clock. This is a visual-only change; habitat and simulation rules are unchanged.
+- Extend the existing gallery specimen regression with clock wrap, cadence transition and paused-pose checks. The broader creature-animation report still requires visual inspection.
+
 ## Field Test 345 (v0.345.0)
 
 - Follow up on the archived Atrium lighting artifact: blend the shared steel finish and local fixture reflections across the existing 30 cm room-edge region instead of abruptly switching the entire material. Fade atlas influence at the material-ID boundary; preserve the core room finish and training-room treatment. The original screenshot has not been reproduced.
