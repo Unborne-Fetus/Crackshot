@@ -7,7 +7,6 @@ An original first-person Godot prototype about carrying one super-weapon window 
 ## Field Test 444 (v0.444.0)
 
 - Deepen outdoor night lighting while preserving daytime and readable portal transitions.
-- Preserve the YMCA fade when the fixture clock ticks.
 - Verify actual midnight illumination against midday and sample the full portal blend.
 
 ## Field Test 443 (v0.443.0)

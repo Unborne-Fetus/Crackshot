@@ -573,9 +573,8 @@ func _sync_basin_sky(apply_illumination: bool = true) -> void:
 	if changed:
 		_meridian_night = night
 		_update_meridian_fixtures()
-		# A clock tick during the party fade must retain the current blend.
-		if _radio_party or _radio_party_strength>0.0:
-			set_radio_environment(_radio_party,_radio_storm,0.0)
+		if _radio_party:
+			set_radio_environment(true,false,0.0)
 	if _atmosphere.sky==_basin_sky:
 		_basin_sky_material.set_shader_parameter(&"cycle_phase",_basin_cycle_phase)
 		_basin_sky_material.set_shader_parameter(&"cloud_phase",_basin_clock/BASIN_DAY_SECONDS)

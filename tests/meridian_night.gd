@@ -72,7 +72,10 @@ func _run() -> void:
 		and is_equal_approx(tutorial_guides.emission_energy_multiplier,.34),
 		"tutorial route and return lane use only dim amber at midnight rather than glowing teal")
 	arena.set_outdoor_view(true)
-	_expect(is_equal_approx(arena._atmosphere.ambient_light_energy,.36),"night leaves the Basin moonlight profile intact")
+	_expect(is_equal_approx(arena._atmosphere.ambient_light_energy,.24)
+		and is_equal_approx(arena._key_light.light_energy,.14)
+		and is_equal_approx(arena._fill_light.light_energy,.09),
+		"midnight uses the deeper outdoor ambient, moon key and fill profile")
 	arena.set_outdoor_view(false,false)
 	_phase(arena,.50)
 	_expect(hub._authored_lamps[0].light_color.is_equal_approx(local_tint) and is_equal_approx(hub._authored_lamps[0].light_energy,light_energy),"day values restore without drift even from a windowless wing")
@@ -100,7 +103,7 @@ func _run() -> void:
 	_check_exterior_glass(base,hub)
 	arena.free()
 	if fails == 0:
-		print("CRACKSHOT MERIDIAN NIGHT PASS: sunset blend, amber midnight, day restoration, unchanged Basin")
+		print("CRACKSHOT MERIDIAN NIGHT PASS: sunset blend, amber midnight, deeper Basin night, day restoration")
 	quit(fails)
 
 func _check_lift_portal(arena: Node3D,hub: Node3D) -> void:
