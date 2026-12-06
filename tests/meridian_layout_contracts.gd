@@ -84,6 +84,18 @@ func _run_mode(which:String, prefix:String) -> void:
 			for pair:Array in [["COMBAT SIM / LIVE DRILL",36.4],["TARGET PRACTICE",-33.6],["COMBAT SIM / TUTORIAL",61.4]]:
 				_expect(absf(float(sign_z.get(pair[0],INF))-pair[1])<.25,"sign mounted at the correct physical entrance: "+pair[0])
 			_expect(_floor(hub,Vector3(66,11,0)) and _floor(hub,Vector3(-66,11,0)),"sign placement does not interrupt shared threshold floors")
+			var port:=hub.get_node("PortTraining")
+			_expect(port.find_children("TutorialLinkJamb*","StaticBody3D",false,false).size()==1 and port.find_children("PressureHallLinkJamb*","StaticBody3D",false,false).size()==1,"both inboard partitions removed")
+			_expect(not port.get_node("CombatSimConnection").has_node("LinkWallBody"),"marked link partition removed")
+			for x:float in [-104.0,-98.0,-90.0]:
+				var roof_hit:=_ray(hub,Vector3(x,17,47.5),Vector3(x,18.5,47.5))
+				_expect(not roof_hit.is_empty() and String(roof_hit.collider.name).begins_with("LinkRoof"),"roof gap closed")
+			for z:float in [46.0,49.0]:
+				_expect(_ray(hub,Vector3(-94,12.2,z-.5),Vector3(-94,12.2,z+.5)).is_empty(),"shared opening clear")
+			var entry_hit:=_ray(hub,Vector3(-85.8,13.0,35),Vector3(-88.2,13.0,35))
+			_expect(not entry_hit.is_empty() and String(entry_hit.collider.name).begins_with("SharedRoomEntryInfill"),"redundant opening glazed")
+			var gap_hit:=_ray(hub,Vector3(-85.8,13.0,47.5),Vector3(-88.2,13.0,47.5))
+			_expect(not gap_hit.is_empty() and String(gap_hit.collider.name).begins_with("LinkEntryInfill"),"gap between room fronts closed")
 	arena.queue_free()
 	await process_frame
 	if bad==0:

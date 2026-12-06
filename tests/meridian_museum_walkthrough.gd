@@ -288,6 +288,25 @@ func _run() -> void:
 			var outer_roof:=PhysicsRayQueryParameters3D.create(hub.to_global(Vector3(91+side*15.0,23.5,z)),hub.to_global(Vector3(91+side*15.0,16.0,z)),1)
 			var outer_hit:=space.intersect_ray(outer_roof)
 			check(not outer_hit.is_empty() and String(outer_hit.collider.name).begins_with("GalleryWalkCanopy"),"extended canopy covers the side walk")
+	var diagonal:=hub.get_node("CoveredMuseumAtriumWalk/OutboardDiagonalReturn") as MeshInstance3D
+	check(diagonal.material_override==hub._colors["glass"],"diagonal gap uses transparent glazing")
+	for z:float in [43.0,48.0,52.5]:
+		var x:=lerpf(110.2,114.2,(z-35.8)/19.0)-.10
+		var roof_ray:=PhysicsRayQueryParameters3D.create(hub.to_global(Vector3(x,24,z)),hub.to_global(Vector3(x,17,z)),1,[game.player.get_rid()])
+		var taper_hit:=space.intersect_ray(roof_ray)
+		check(not taper_hit.is_empty() and String(taper_hit.collider.name).begins_with("GalleryWalkCanopy"),"tapered cover reaches diagonal pane")
+	for child in arrival.find_children("PortalGlazingReturn*","MeshInstance3D",false,false):
+		var return_pane:=child as MeshInstance3D
+		if not String(return_pane.name).contains("Sill"):
+			check(return_pane.material_override==hub._colors["glass"],"pillar return uses same glass")
+			var edge_ray:=PhysicsRayQueryParameters3D.create(return_pane.to_global(Vector3(-.7,0,0)),return_pane.to_global(Vector3(.7,0,0)),1,[game.player.get_rid()])
+			var edge_hit:=space.intersect_ray(edge_ray)
+			check(not edge_hit.is_empty() and String(edge_hit.collider.name).begins_with("PortalGlazingReturn"),"pillar connection has matching collision")
+	check(arrival.find_children("PortalGlazingReturnBody*","StaticBody3D",false,false).size()==2,"both pillar connections solid")
+	for at:Vector3 in [Vector3(65.92,12.14,63.5),Vector3(-65.92,12.14,63.5)]:
+		check(hub.layout_zone(hub.to_global(at))==&"hub","reported rim position retains station zone")
+		hub.update_exterior_glazing(hub.to_global(at+Vector3.UP*1.6))
+		check(hub._colors["glass"].transparency==BaseMaterial3D.TRANSPARENCY_ALPHA,"rim observer never turns every window opaque")
 	var return_ray:=PhysicsRayQueryParameters3D.create(hub.to_global(Vector3(111,13,45)),hub.to_global(Vector3(114,13,45)),1,[game.player.get_rid()])
 	var return_hit:=space.intersect_ray(return_ray)
 	check(not return_hit.is_empty() and String(return_hit.collider.name).begins_with("OutboardDiagonalReturn"),"diagonal return wall matches visible collision")

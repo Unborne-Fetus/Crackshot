@@ -29,51 +29,24 @@ func _run() -> void:
 	var arena: Node3D = game.arena
 	var player: CharacterBody3D = game.player
 	var hub: Node3D = arena.open_world.base._new_hub
-	var leaf: AnimatableBody3D = arena.tutorial_door
-	_check(is_instance_valid(leaf) and leaf.name=="TutorialGarageShutter","normal startup builds the Tutorial shutter")
-	if not is_instance_valid(leaf):
-		game.free()
-		quit(1)
-		return
+	_check(arena.tutorial_door==null and not hub.has_node("PortTraining/TutorialGarageShutterMount"),"marked Tutorial shutter removed")
 	game.set_physics_process(false)
 	player.set_physics_process(false)
 	arena._player = player
-	player.relocate_player(hub.to_global(Vector3(-77.5,11.06,60.0)))
+	player.relocate_player(hub.to_global(Vector3(-83.8,11.06,60.0)))
 	for i in 2:
 		await physics_frame
-	_check(_crossing(hub,player,12.4,0.0).get("collider")==leaf,"closed door physically blocks the marked opening")
-
-	player.relocate_player(hub.to_global(Vector3(-83.8,11.06,60.0)))
-	for i in 22:
-		await physics_frame
-	_check(absf(leaf.position.y-4.88)<.02,"existing approach opener raises the leaf completely")
 	for lane: float in [-4.4,0.0,4.4]:
-		_check(_crossing(hub,player,12.4,lane).is_empty(),"full doorway remains walkable, lane %s"%lane)
-		_check(_crossing(hub,player,14.05,lane).is_empty(),"raised leaf clears the upper opening, lane %s"%lane)
-	var header := leaf.get_parent().get_node("TutorialGarageShutterHeader")
-	_check(_crossing(hub,player,14.5,0.0).get("collider")==header,"fixed head conceals the raised door hardware")
-	player.relocate_player(hub.to_global(Vector3(-90.2,11.06,60.0)))
-	for i in 4:
-		await physics_frame
-	_check(_crossing(hub,player,12.4,0.0).is_empty(),"interior approach holds the same door open")
-	_check(arena.zone_at(player.global_position)==Arena.RangeId.TUTORIAL,"arrival remains in the original Tutorial zone")
-
-	player.relocate_player(hub.to_global(Vector3(-77.5,11.06,60.0)))
-	for i in 150:
-		await physics_frame
-	_check(_crossing(hub,player,12.4,0.0).get("collider")==leaf,"shutter closes again after the visitor leaves")
-	player.relocate_player(hub.to_global(Vector3(-83.8,11.06,60.0)))
-	for i in 22:
-		await physics_frame
-	player.relocate_player(hub.to_global(Vector3(-77.5,11.06,60.0)))
-	arena.reset_arena()
+		_check(_crossing(hub,player,12.4,lane).is_empty(),"Tutorial opening clear")
+		_check(_crossing(hub,player,14.05,lane).is_empty(),"no hidden raised leaf")
+	_check(_crossing(hub,player,17.21,0.0).get("collider")==hub.get_node("PortTraining/TutorialLintelBody"),"original lintel remains")
+	player.relocate_player(hub.to_global(Vector3(-77.5,11.06,-35.0)))
 	for i in 2:
 		await physics_frame
-	_check(_crossing(hub,player,12.4,0.0).get("collider")==leaf,"arena reset restores the closed collision")
 	await _check_target_practice(arena,hub,player)
 	game.free()
 	if failures==0:
-		print("CRACKSHOT TUTORIAL GARAGE PASS: Tutorial and Target Practice physical doors, independent motion, close and reset")
+		print("CRACKSHOT TUTORIAL GARAGE PASS: Tutorial open; Target Practice clean steel shutter, independent motion, close and reset")
 	quit(int(failures!=0))
 
 func _check_target_practice(arena: Node3D, hub: Node3D, player: CharacterBody3D) -> void:
@@ -86,6 +59,8 @@ func _check_target_practice(arena: Node3D, hub: Node3D, player: CharacterBody3D)
 	_check(is_instance_valid(leaf),"Target Practice has its own powered collision leaf")
 	if not is_instance_valid(leaf):
 		return
+	var panels:=leaf.find_children("*","MeshInstance3D",false,false)
+	_check(panels.size()==10 and panels[0].material_override==arena.mats["garage_clean_steel"],"clean steel leaf and accent geometry")
 	player.relocate_player(hub.to_global(Vector3(-77.5,11.06,Z)))
 	for i in 2:
 		await physics_frame
@@ -98,7 +73,7 @@ func _check_target_practice(arena: Node3D, hub: Node3D, player: CharacterBody3D)
 	for lane: float in [-4.4,0.0,4.4]:
 		_check(_crossing(hub,player,12.4,lane,Z).is_empty(),"new door opens physically across width")
 		_check(_crossing(hub,player,14.05,lane,Z).is_empty(),"raised leaf clears upper opening")
-	_check(absf(arena.tutorial_door.position.y-1.6)<.02,"second garage never moves the Tutorial door")
+	_check(arena.tutorial_door==null,"Target Practice remains independent")
 	player.relocate_player(hub.to_global(Vector3(-90.2,11.06,Z)))
 	for i in 4:
 		await physics_frame

@@ -361,6 +361,13 @@ func _arrival() -> void:
 		var glazing_length:=glazing_axis.length()*(BOW_GLAZING_FAR_T-BOW_GLAZING_NEAR_T)
 		_box(n,"HubGlazedWing",Vector3(midpoint_at_glass.x,14.50,midpoint_at_glass.z),Vector3(.24,6.70,glazing_length),"glass",true,glazing_basis)
 		_box(n,"HubLowerGlazingSill",Vector3(midpoint_at_glass.x,11.37,midpoint_at_glass.z),Vector3(.48,.73,glazing_length),"rim",true,glazing_basis)
+		var pane_end:=shoulder_start.lerp(shoulder_end,BOW_GLAZING_FAR_T)
+		var pillar:=Vector3(91+edge*7.2,17.60,89.0)
+		var return_axis:=pillar-pane_end
+		var return_mid:=(pillar+pane_end)*.5
+		var return_basis:=Basis(Vector3.UP,atan2(return_axis.x,return_axis.z))
+		_box(n,"PortalGlazingReturn",Vector3(return_mid.x,14.50,return_mid.z),Vector3(.24,6.70,return_axis.length()+.22),"glass",true,return_basis)
+		_box(n,"PortalGlazingReturnSill",Vector3(return_mid.x,11.37,return_mid.z),Vector3(.48,.73,return_axis.length()+.22),"rim",true,return_basis)
 		# Small viewing seats in the unused side bays, aligned to the
 		# glazing rather than protruding into the central arrival lane.
 		var inward := glazing_basis.x*(-edge)
@@ -530,7 +537,18 @@ func _museum() -> void:
 	var wall_d:=Vector3(110.0,22.20,36.0)
 	var return_wall:=_surface()
 	_quad(return_wall,wall_a,wall_b,wall_c,wall_d)
-	_finish(link,"OutboardDiagonalReturn",return_wall,"panel",true)
+	_finish(link,"OutboardDiagonalReturn",return_wall,"glass",true)
+	# Extend the sloping roof over the widening diagonal shoulder.
+	var canopy_a:=Vector3(110.10,22.20,35.80)
+	var canopy_b:=Vector3(110.30,22.20,35.80)
+	var canopy_c:=Vector3(join.x+.18,17.85,join.z)
+	var canopy_d:=Vector3(110.10,17.85,join.z)
+	var canopy_return:=_surface()
+	_quad(canopy_return,canopy_a,canopy_b,canopy_c,canopy_d)
+	_finish(link,"GalleryWalkCanopyReturn",canopy_return,"panel",true)
+	var underside:=_surface()
+	_quad(underside,canopy_a,canopy_d,canopy_c,canopy_b)
+	_finish(link,"GalleryWalkCanopyReturnSoffit",underside,"panel")
 	for i in 7:
 		var z:=-70.0+i*15.0
 		# Compact fitted shelving keeps the specimens but frees the central aisle.
@@ -559,23 +577,23 @@ func _port_rooms() -> void:
 			# the original upper planes and the two exterior entries intact.
 			if (i==0 and dz<0) or (i==1 and dz>0):
 				_box(n,rooms[i]+"LinkJamb",Vector3(-110.25,14.4,z+dz),Vector3(6.5,6.8,.38),"panel",true)
-				_box(n,rooms[i]+"LinkJamb",Vector3(-93.25,14.4,z+dz),Vector3(13.5,6.8,.38),"panel",true)
-				_box(n,rooms[i]+"LinkHeader",Vector3(-103.50,16.56,z+dz),Vector3(7.0,2.48,.38),"panel",true)
+				_box(n,rooms[i]+"LinkHeader",Vector3(-96.75,16.56,z+dz),Vector3(20.5,2.48,.38),"panel",true)
 			else:
 				_box(n,rooms[i]+"SideWall",Vector3(-100,14.4,z+dz),Vector3(27,6.8,.38),"panel",true)
 		for dz: float in [-8.,8.]:
 			_box(n,rooms[i]+"EntryWing",Vector3(-87,14.4,z+dz),Vector3(.50,6.8,6.0),"glass",true)
 		_box(n,rooms[i]+"Bench",Vector3(-107.7,11.6,z),Vector3(6,1.2,4.5),"wood",true)
 		_box(n,rooms[i]+"Lintel",Vector3(-87,17.21,z),Vector3(.45,.70,10),"panel",true)
+		if i==1:
+			_box(n,"SharedRoomEntryInfill",Vector3(-87,14.4,z),Vector3(.32,6.8,10.16),"glass",true)
 		_box(n,rooms[i]+"CeilingLight",Vector3(-100,17.63,z),Vector3(10.0,.13,.39),"light")
 		_glow(n,Vector3(-101,16,z),12,.8)
 	var link:=Node3D.new()
 	link.name="CombatSimConnection"
 	n.add_child(link)
-	_box(link,"LinkRoof",Vector3(-103.50,18.10,47.50),Vector3(7.85,.72,2.42),"panel",true)
-	# Open the marked inboard edge to the existing deck. Keep the opposite
-	# wall, overhead link, and live-lane baffle separate from this opening.
-	_box(link,"LinkWall",Vector3(-107.25,14.40,47.50),Vector3(.58,6.8,3.12),"panel",true)
+	_box(link,"LinkRoof",Vector3(-100.0,18.10,47.50),Vector3(27.7,.72,3.12),"panel",true)
+	_box(link,"LinkExteriorGlass",Vector3(-113.4,14.4,47.50),Vector3(.27,6.8,3.12),"glass",true)
+	_box(link,"LinkEntryInfill",Vector3(-87.0,14.4,47.50),Vector3(.38,6.8,3.12),"panel",true)
 	_box(link,"LinkCeilingLight",Vector3(-103.50,17.63,47.50),Vector3(3.7,.13,.4),"light")
 	# A dogleg breaks the line from the training route into the live lane.
 	# The overlap with the portal sightline is deliberate; both flanks
@@ -732,8 +750,15 @@ func layout_zone(world_at: Vector3) -> StringName:
 	# semantics above, and use the exact physical footprint as fallback.
 	if p.y>=DECK_Y-.30 and p.y<DECK_Y+5.72 and p.z>=-110.0 and p.z<=96.0:
 		var x:=absf(p.x)
-		if x>=INNER_X and x<=OUTER_X and Geometry2D.is_point_in_polygon(Vector2(x,p.z),_keel_footprint):
-			return &"hub"
+		var plan_point:=Vector2(x,p.z)
+		if x>=INNER_X-.62 and x<=OUTER_X+.62:
+			if Geometry2D.is_point_in_polygon(plan_point,_keel_footprint):
+				return &"hub"
+			# The visible 1.12 m structural rim straddles the outline.
+			for i in _keel_footprint.size():
+				var closest:=Geometry2D.get_closest_point_to_segment(plan_point,_keel_footprint[i],_keel_footprint[(i+1)%_keel_footprint.size()])
+				if closest.distance_squared_to(plan_point)<=.62*.62:
+					return &"hub"
 	return &"outside"
 
 func _set_upper_gate(closed:bool) -> void:

@@ -4,6 +4,14 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 416 (v0.416.0)
+
+- Fit a tapered covered gallery roof and transparent diagonal return to meet the bow glazing; connect both angled pane ends to the recessed portal jambs.
+- Preserve station lighting and glazing on the narrow walkable keel rim.
+- Remove three marked partitions between adjacent rooms, close the roof and exterior gaps, and fit the redundant entry with glass. Remove the Tutorial shutter and retain its original lintel.
+- Restore the remaining garage shutter's clean dark steel finish and accent strips, preserving its leaf and travel.
+- Add regression checks for joins, panes, shutter and rim classification.
+
 ## Field Test 415 (v0.415.0)
 
 - Rework Blondie's Gun reload into a stylized upright close-up, with a visible side presentation, an upward support-hand motion, and a return to the one-hand stance. Keep ammunition, reload duration, and Time Stop unchanged.

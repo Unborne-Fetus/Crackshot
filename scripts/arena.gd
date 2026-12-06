@@ -221,7 +221,7 @@ func build(yield_frames: bool=false) -> void:
 	_room_parent = self
 	_room_transform = Transform3D.IDENTITY
 	_flush_batches()
-	tutorial_door = _mount_port_garage("TutorialGarageShutter",60.0)
+	tutorial_door = null
 	_mount_port_garage("TargetPracticeGarageShutter",-35.0)
 
 func _mount_port_garage(shutter_name: String, bay_z: float) -> AnimatableBody3D:
@@ -257,9 +257,12 @@ func _mount_port_garage(shutter_name: String, bay_z: float) -> AnimatableBody3D:
 	hit.shape = shape
 	leaf.add_child(hit)
 	mount.add_child(leaf)
-	_door_mesh(leaf,shape.size,Vector3.ZERO,"slate")
+	_door_mesh(leaf,shape.size,Vector3.ZERO,"garage_clean_steel")
 	for index in 6:
-		_door_mesh(leaf,Vector3(9.95,.045,.267),Vector3(0,-1.25+index*.5,0),"dark")
+		_door_mesh(leaf,Vector3(9.95,.045,.267),Vector3(0,-1.25+index*.5,0),"garage_dark_seam")
+	for x: float in [-4.68,4.68]:
+		_door_mesh(leaf,Vector3(.075,3.14,.28),Vector3(x,0,0),"orange_paint")
+	_door_mesh(leaf,Vector3(9.95,.075,.28),Vector3(0,-1.54,0),"garage_clean_steel")
 	var lift := LiftDoor.new()
 	lift.body = leaf
 	lift.closed_y = leaf.position.y
@@ -900,6 +903,8 @@ func _materials() -> void:
 	mats["floor_alt"] = ROOM_LOOK.kit("tread")
 	mats["concrete"] = ROOM_LOOK.kit("cladding")
 	mats["slate"] = ROOM_LOOK.kit("chassis")
+	mats["garage_clean_steel"] = _mat("#354249",0.0,.52)
+	mats["garage_dark_seam"] = _mat("#161e23",0.0,.22)
 	mats["rail"] = ROOM_LOOK.kit("rail")
 	mats["shell"] = ROOM_LOOK.kit("ceramic")
 	mats["orange"] = _mat("#ec8958", 0.31)
