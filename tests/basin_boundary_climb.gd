@@ -20,6 +20,11 @@ func _run() -> void:
 	await _verify_north_apron(world)
 	_verify_outer_apron(world,Vector2i(World.CELLS-1,34),"EastCliffApron",Vector3.RIGHT)
 	_verify_outer_apron(world,Vector2i(32,World.CELLS-1),"SouthCliffApron",Vector3.FORWARD)
+	# The later western void report is well south of the local ocean.
+	var marked := world._cell(world._map(Vector3(-5088.35,.3,-6158.59)))
+	_verify_outer_apron(world,marked,"WestCliffApron",Vector3.LEFT)
+	_verify_outer_apron(world,marked+Vector2i(0,1),"WestCliffApron",Vector3.LEFT)
+	_verify_outer_apron(world,world._cell(Vector2(-World.HALF+.1,505.0)),"WestCliffApron",Vector3.LEFT)
 	var edge := World.NORTH-World.SIDE_METERS
 	var at := Vector3(-1384.06,0,edge+1.15)
 	world.update_view(at,false)
@@ -99,8 +104,14 @@ func _verify_outer_apron(world: World,key: Vector2i,label: String,outward: Vecto
 	var stride := World.SUBDIVISIONS+1
 	var welded := true
 	for i in stride:
-		var index := i*stride+World.SUBDIVISIONS if outward==Vector3.RIGHT else World.SUBDIVISIONS*stride+i
+		var index := World.SUBDIVISIONS*stride+i
+		if outward==Vector3.RIGHT:
+			index=i*stride+World.SUBDIVISIONS
+		elif outward==Vector3.LEFT:
+			index=i*stride
 		welded=welded and original[index].is_equal_approx(vertices[i])
+		welded=welded and arrays[Mesh.ARRAY_NORMAL][i].is_equal_approx(source.mesh.surface_get_arrays(0)[Mesh.ARRAY_NORMAL][index])
+		welded=welded and arrays[Mesh.ARRAY_COLOR][i].is_equal_approx(source.mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR][index])
 		welded=welded and (vertices[stride*5+i]-vertices[i]).dot(outward)>1000.0
 	expect(welded and apron.get_child_count()==0 and arrays[Mesh.ARRAY_INDEX].size()==World.SUBDIVISIONS*5*6,
 		label+" shares the exact rim and extends visual terrain only")

@@ -612,3 +612,7 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 ### Field Test 285 — surface-wear preview input boundary
 
 - Reject non-finite hub surface-wear preview input before it can affect shader age or render-step quantization. Normalize finite out-of-range progress before comparing against the existing preview. Add boundary coverage for NaN, both infinities, negative and excessive progress, hidden wear and restoring the display option; keep actual saved wear unchanged. Source audit identified missing finite-value guard; no claim that this reproduces the archived tile artifact. Runtime regression pending.
+
+### Field Test 287 — western rim scenery
+
+- Addresses `5ff87a583c26f12cc6f691cfcf83c1ca` and western portion of `621e982cc72b44aaff54718c4540a612`. Extend decorative cliff aprons along the western Basin rim, including the marked southern-western void. Preserve the exact terrain seam, correct west-facing triangle winding, existing local offshore water and original playable bounds. Keep submerged apron rows beneath the water surface. Extend rim regression to the marked western cell, adjacent cell and original coast, including exact normals and colors. Actual render and runtime validation pending.

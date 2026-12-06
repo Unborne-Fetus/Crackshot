@@ -2879,6 +2879,8 @@ func _ensure_chunk(key: Vector2i) -> void:
 		_add_outer_apron(holder,visual.mesh as ArrayMesh,Vector3.FORWARD,"SouthCliffApron")
 	if key.x==_grid_max():
 		_add_outer_apron(holder,visual.mesh as ArrayMesh,Vector3.RIGHT,"EastCliffApron")
+	if key.x==_grid_min():
+		_add_outer_apron(holder,visual.mesh as ArrayMesh,Vector3.LEFT,"WestCliffApron")
 	if contains_water:
 		var water := MeshInstance3D.new()
 		water.name = "WaterSurface"
@@ -3036,7 +3038,7 @@ func _add_north_cliff_apron(holder: Node3D,terrain_mesh: ArrayMesh) -> void:
 	holder.add_child(apron)
 
 
-# Extend the non-playable scenery outside the eastern and southern rim.
+# Extend the non-playable scenery outside the eastern, western and southern rims.
 # The first row is identical to the streamed terrain. No new physics body.
 func _add_outer_apron(holder: Node3D,terrain_mesh: ArrayMesh,outward: Vector3,label: String) -> void:
 	const REACH := [0.0,18.0,70.0,190.0,460.0,1050.0]
@@ -3050,13 +3052,21 @@ func _add_outer_apron(holder: Node3D,terrain_mesh: ArrayMesh,outward: Vector3,la
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for row in REACH.size():
 		for i in stride:
-			var index := i*stride+SUBDIVISIONS if outward==Vector3.RIGHT else SUBDIVISIONS*stride+i
+			var index := SUBDIVISIONS*stride+i
+			if outward==Vector3.RIGHT:
+				index=i*stride+SUBDIVISIONS
+			elif outward==Vector3.LEFT:
+				index=i*stride
 			var at := vertices[index]
 			var world_at := holder.position+at
-			var cross_axis := world_at.z if outward==Vector3.RIGHT else world_at.x
+			var cross_axis := world_at.z if not is_zero_approx(outward.x) else world_at.x
 			var fold := sin(cross_axis*.013)+.35*sin(cross_axis*.043+1.7)
 			at+=outward*REACH[row]
 			at.y+=fold*float(row)*3.4-FALL[row]
+			# At the original western shelf, keep decorative seabed below
+			# the continuous offshore surface after the exact welded rim.
+			if outward==Vector3.LEFT and row>0 and vertices[index].y<WATER_LEVEL:
+				at.y=minf(at.y,WATER_LEVEL-.5)
 			var n := normals[index] if row==0 else (Vector3.UP+outward*.46).normalized()
 			var tint := colors[index] if row==0 else colors[index].lerp(Color("#65727b"),minf(.76,.13*row))
 			surface.set_normal(n)
