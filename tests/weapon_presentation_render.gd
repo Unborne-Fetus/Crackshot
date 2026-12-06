@@ -123,11 +123,14 @@ func _run()->void:
 			var focus:=piece.to_global(piece.mesh.get_aabb().get_center())
 			var basis:=piece.global_basis.orthonormalized()
 			var span:=maxf(.34,(piece.global_basis*Vector3(0,0,piece.mesh.get_aabb().size.z)).length())
-			weapon._view.hide()
-			view.global_position=focus+(basis.x*.96+basis.y*.09)*span*1.38
-			view.look_at(focus,basis.y)
+			var proof_camera:=Camera3D.new()
+			root.add_child(proof_camera)
+			proof_camera.global_position=focus+(basis.x*.96+basis.y*.09)*span*1.38
+			proof_camera.look_at(focus,basis.y)
+			proof_camera.make_current()
 			await _shot("04-workshop-close-"+id)
-			weapon._view.show()
+			proof_camera.free()
+			view.make_current()
 	if failures==0:
 		print("CRACKSHOT WEAPON PRESENTATION PASS")
 	quit(int(failures>0))

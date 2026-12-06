@@ -28,24 +28,12 @@ static func install(rig: Dictionary) -> void:
 	# The mesh was authored in chassis space; cancel the inherited rest offset.
 	grip.position = -Vector3(rig.action_home)
 	rig["approved_front"] = front
-	# This is a solid cosmetic cuff, fitted against the existing exterior tip.
-	# It has no physical, collision, or mechanical role.
+	# A solid arcade ornament replaces the old finish. The original
+	# presentation mount still controls visibility; no gameplay changes.
 	var cuff := Node3D.new()
-	cuff.name = "BreakbeamCarbonCollar"
+	cuff.name = "BreakbeamCeramicCrown"
 	chassis.add_child(cuff)
-	var cap := MeshInstance3D.new()
-	cap.name = &"CarbonFiberEndCap"
-	var blank := CylinderMesh.new()
-	blank.top_radius = .043
-	blank.bottom_radius = .050
-	blank.height = .082
-	blank.radial_segments = 20
-	blank.rings = 1
-	cap.mesh = blank
-	cap.rotation.x = -PI*.5
-	cap.material_override = _carbon_cuff_material()
-	cap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	cuff.add_child(cap)
+	_build_ceramic_crown(cuff)
 	var bounds:=front.mesh.get_aabb()
 	var tip:=Vector3(rig.muzzle)
 	tip.z = bounds.position.z+.010
@@ -53,6 +41,72 @@ static func install(rig: Dictionary) -> void:
 	cuff.hide()
 	rig["carbon_collar"]=cuff
 	rig["carbon_collar_seat"]=tip
+
+static func _build_ceramic_crown(parent: Node3D) -> void:
+	var porcelain:=StandardMaterial3D.new()
+	porcelain.resource_name="BoneCeramic"
+	porcelain.albedo_color=Color("#d4c2a1")
+	porcelain.roughness=.37
+	porcelain.metallic=.04
+	porcelain.set_meta(&"workshop_bake_tint",porcelain.albedo_color)
+	var ink:=StandardMaterial3D.new()
+	ink.resource_name="OxbloodEnamel"
+	ink.albedo_color=Color("#2e2022")
+	ink.roughness=.46
+	ink.set_meta(&"workshop_bake_tint",ink.albedo_color)
+	var shell:=CylinderMesh.new()
+	shell.top_radius=.047
+	shell.bottom_radius=.046
+	shell.height=.105
+	shell.radial_segments=30
+	_crown_part(parent,&"BoneCeramicSolidCore",shell,porcelain,Vector3(0,0,-.028),Vector3(PI*.5,0,0))
+	var base:=CylinderMesh.new()
+	base.top_radius=.051
+	base.bottom_radius=.051
+	base.height=.027
+	base.radial_segments=36
+	_crown_part(parent,&"CarbonBand",base,_carbon_cuff_material(),Vector3(0,0,.021),Vector3(PI*.5,0,0))
+	var badge:=CylinderMesh.new()
+	badge.top_radius=.032
+	badge.bottom_radius=.030
+	badge.height=.006
+	badge.radial_segments=18
+	_crown_part(parent,&"SealedOxbloodBadge",badge,ink,Vector3(0,0,-.083),Vector3(PI*.5,0,0))
+	var tooth:=PrismMesh.new()
+	tooth.size=Vector3(.020,.019,.012)
+	_ring_details(parent,&"GlazedCrest",tooth,porcelain,8,1,.043,-.076,0.,PI*.5)
+	var rib:=BoxMesh.new()
+	rib.size=Vector3(.004,.005,.024)
+	_ring_details(parent,&"GlazedRibs",rib,porcelain,22,1,.051,.021,0.,0.)
+	# These round face details are raised pigment only, not openings.
+	var dot:=CylinderMesh.new()
+	dot.top_radius=.010
+	dot.bottom_radius=.010
+	dot.height=.002
+	dot.radial_segments=16
+	_ring_details(parent,&"EnamelRoundels",dot,ink,5,3,.046,-.010,-.025,0.)
+
+static func _ring_details(parent:Node3D,label:StringName,mesh:Mesh,mat:Material,columns:int,rows:int,radius:float,at:float,spacing:float,tilt:float) -> void:
+	# Same-material ornaments share one surface each.
+	var batch:=SurfaceTool.new()
+	batch.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for row in rows:
+		for column in columns:
+			var ring:=TAU*(float(column)+.5*float(row%2))/float(columns)
+			var pose:=Transform3D(Basis.from_euler(Vector3(tilt,0,-ring)),Vector3(sin(ring)*radius,cos(ring)*radius,at+float(row)*spacing))
+			batch.append_from(mesh,0,pose)
+	_crown_part(parent,label,batch.commit(),mat,Vector3.ZERO,Vector3.ZERO)
+
+static func _crown_part(parent:Node3D,label:StringName,mesh:Mesh,material:Material,offset:Vector3,angles:Vector3) -> MeshInstance3D:
+	var piece:=MeshInstance3D.new()
+	piece.name=label
+	piece.mesh=mesh
+	piece.material_override=material
+	piece.position=offset
+	piece.rotation=angles
+	piece.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(piece,true)
+	return piece
 
 static func _mount(parent: Node3D, label: StringName, source_label: StringName) -> MeshInstance3D:
 	if _meshes.is_empty():

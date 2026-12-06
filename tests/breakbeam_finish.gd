@@ -31,7 +31,7 @@ func _run() -> void:
 	var grip := rig.short_grip.get_node("CarbonForegrip") as MeshInstance3D
 	_check((rig.action.transform * (rig.short_grip.transform * grip.transform)).origin.length()<.005,
 		"pump grip authored in chassis space sits correctly at rest")
-	var cap := rig.carbon_collar.get_node("CarbonFiberEndCap") as MeshInstance3D
+	var cap := rig.carbon_collar.get_node("BoneCeramicSolidCore") as MeshInstance3D
 	_check(body.is_visible_in_tree() and front.is_visible_in_tree() and grip.is_visible_in_tree() and not cap.is_visible_in_tree(),
 		"ordinary view contains the approved shell, full forepiece and carbon grips, but not the Super end cap")
 	var found: Dictionary = {}
@@ -54,8 +54,10 @@ func _run() -> void:
 			and Color(white.get_meta(&"workshop_bake_tint")).get_luminance()
 				> Color(black.get_meta(&"workshop_bake_tint")).get_luminance()+.4,
 			"polished copper and warm ceramic/obsidian contrast survive both baked and detailed visuals")
-	_check(cap.material_override.resource_name=="Weave" and cap.material_override.albedo_texture!=null,
-		"the pre-existing Super end cap retains its woven-carbon finish")
+	_check(cap.material_override.resource_name=="BoneCeramic" and cap.mesh is CylinderMesh
+		and rig.carbon_collar.has_node("SealedOxbloodBadge") and rig.carbon_collar.get_child_count()==6
+		and rig.carbon_collar.get_node("CarbonBand").material_override.albedo_texture!=null,
+		"Super-only bone ceramic ornament keeps its solid graphic face and a woven-carbon band")
 	_check(body.mesh.get_aabb().size.z>.75 and front.mesh.get_aabb().get_center().z<-.20
 		and rig.chassis.find_children("*Shell*", "Skeleton3D", true, false).is_empty(),
 		"the uploaded art is aligned and stripped to a static exterior")

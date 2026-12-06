@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 272 (v0.272.0)
+
+- Replace Gridline's regular wood stripes with varied, filtered grain. Filter the dark carbon weave and give the coolant a softer moving edge and more opal color variation, without changing the shell or Super timing.
+- Give Breakbeam’s Super a bone-ceramic crown with a charcoal woven band and decorative enamel roundels. The solid fictional ornament replaces the previous cap; the base look and gameplay are unchanged.
+
 ## Field Test 271 (v0.271.0)
 
 - Give all twenty Basin wildlife species separate skin roughness, grain direction, pore scale and pigment contrast. Cache one shared material per species across its body and articulated limbs. Filter pore variation by screen footprint and distance; preserve mesh counts, movement, collision and population. Extend roster tests to verify each unique material and shared cache.
