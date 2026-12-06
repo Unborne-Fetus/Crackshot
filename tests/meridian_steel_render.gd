@@ -20,7 +20,7 @@ func _frame() -> Image:
 		await RenderingServer.frame_post_draw
 	return root.get_texture().get_image()
 
-func _pair(label: String, target: MultiMeshInstance3D, previous: Material) -> void:
+func _pair(label: String, target: GeometryInstance3D, previous: Material) -> void:
 	var initial := await _frame()
 	var override := target.material_override
 	target.material_override = previous
@@ -51,11 +51,6 @@ func _pair(label: String, target: MultiMeshInstance3D, previous: Material) -> vo
 	print("MERIDIAN STEEL ",label,": ",hits," confirmed comparison samples, ",stable," unchanged")
 	_check(hits>=28 and stable>=500,label+" material changes visibly while surroundings remain unchanged")
 
-func _mat_of(group: MultiMeshInstance3D) -> ShaderMaterial:
-	if group == null or group.multimesh == null or group.multimesh.mesh == null:
-		return null
-	return group.multimesh.mesh.surface_get_material(0) as ShaderMaterial
-
 func _run() -> void:
 	var headless := DisplayServer.get_name()=="headless"
 	if not headless:
@@ -70,23 +65,24 @@ func _run() -> void:
 	arena.set_outdoor_view(false,true)
 	var base: Node3D = arena.open_world.base
 	base.set_physics_process(false)
-	var walls := base.get_node_or_null("Station_wall_steel") as MultiMeshInstance3D
-	var beams := base.get_node_or_null("Station_exposed_support") as MultiMeshInstance3D
-	var wall := _mat_of(walls)
-	var beam := _mat_of(beams)
-	for mat: ShaderMaterial in [wall,beam]:
-		_check(mat!=null and mat.get_shader_parameter(&"surface_material_id")==Catalog.id(&"meridian_steel")
-			and mat.get_shader_parameter(&"exposed_bare_metal")==true,
-			"actual station wall and support batches bind brushed structural steel with polishing enabled")
-	_check(walls!=null and walls.multimesh.instance_count>=20,"main wall panels form a single real instance batch")
-	_check(beams!=null and beams.multimesh.instance_count>=39,"exposed beam bodies share the existing support batch")
-	for pair: Array in [["deck",&"terrazzo"],["tread",&"ribbed_rubber"],["cladding",&"ceramic_tile"]]:
-		var other := _mat_of(base.get_node_or_null("Station_"+pair[0]) as MultiMeshInstance3D)
-		_check(other!=null and other.get_shader_parameter(&"surface_material_id")==Catalog.id(pair[1]),
-			"real station still uses "+String(pair[1]))
+	var hub: Node3D = base._new_hub
+	var walls := hub.find_children("RecessedPortalJamb*","MeshInstance3D",true,false)
+	var beams := hub.find_children("MuseumGlazingMullion*","MeshInstance3D",true,false)
+	_check(walls.size()==2,"two real brushed steel arrival jambs")
+	_check(beams.size()==24,"both museum glazing banks have twelve support mullions")
+	for fixtures: Array in [walls,beams]:
+		for fixture: MeshInstance3D in fixtures:
+			var mat := fixture.material_override as ShaderMaterial
+			_check(mat!=null and mat.get_shader_parameter(&"surface_material_id")==Catalog.id(&"meridian_steel")
+				and mat.get_shader_parameter(&"exposed_bare_metal")==true,
+				"actual rebuilt structural steel is atlas-bound and polished: "+String(fixture.name))
+			_check(mat==base._materials[&"wall_steel" if fixtures==walls else &"exposed_support"],"fixture uses intended shared material")
+	for pair: Array in [["PortKeel/FlightDeck",&"terrazzo"],["StarboardArrival/SlopingArrivalLane",&"ribbed_rubber"],["StarboardPanoramicMuseum/ContinuousMuseumRoof",&"ceramic_tile"]]:
+		var part := hub.get_node_or_null(pair[0]) as MeshInstance3D
+		var mat := part.material_override as ShaderMaterial if part!=null else null
+		_check(mat!=null and mat.get_shader_parameter(&"surface_material_id")==Catalog.id(pair[1]),"real rebuilt surface retains "+String(pair[1]))
 	if failures==0 and not headless:
-		# This gate still guards the underlying steel bindings independently
-		# from the new station-local single-alloy lighting and finish mode.
+		# Test the underlying steel independently of the station-local lighting.
 		for mat: ShaderMaterial in base._atrium_steel_materials:
 			mat.set_shader_parameter(&"station_all_steel",false)
 		var camera := Camera3D.new()
@@ -94,12 +90,14 @@ func _run() -> void:
 		camera.far = 2800.0
 		root.add_child(camera)
 		camera.make_current()
-		camera.global_position = base.to_global(Vector3(4.0,12.1,-7.0))
-		camera.look_at(base.to_global(Vector3(8.4,13.8,-19.6)))
-		await _pair("01-main-wall-panels",walls,base._materials[&"steel"])
-		camera.global_position = base.to_global(Vector3(4.0,13.0,-9.3))
-		camera.look_at(base.to_global(Vector3(3.6,18.74,-16.0)))
-		await _pair("02-exposed-ceiling-beams",beams,base._materials[&"trim"])
+		var wall := walls[0] as MeshInstance3D
+		camera.global_position = hub.to_global(wall.position+Vector3(6.8,.5,14.0))
+		camera.look_at(hub.to_global(wall.position+Vector3(0,0,9.7)))
+		await _pair("01-main-wall-panels",wall,base._materials[&"steel"])
+		var beam := beams[3] as MeshInstance3D
+		camera.global_position = hub.to_global(beam.position+Vector3(3.8,-1.3,2.8))
+		camera.look_at(hub.to_global(beam.position+Vector3(0,-1.3,0)))
+		await _pair("02-exposed-museum-mullion",beam,base._materials[&"trim"])
 		camera.free()
 	arena.free()
 	if failures==0:

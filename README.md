@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 349 (v0.349.0)
+
+- Repair the Windows steel rendering gate for the rebuilt Twin Keels hub: inspect the actual arrival jambs and museum glazing supports, check their atlas bindings and shared finishes, and capture real material comparisons at the new geometry. Bind museum mullions and lift tower posts to the existing exposed-support finish. Preserve the original pixel-change and stable-background thresholds, and check the live deck, ramp and roof finish IDs.
+
 ## Field Test 348 (v0.348.0)
 
 - Follow up on the archived text-heavy museum report: mount specimen titles and scale captions on compact plinth-face plaques rather than floating above exhibits. Reduce title range to 5.5 m, retain close scale information, and fit both lines within existing plinth dimensions. Use one shared plaque instance batch; preserve specimen placement, collision, carry behavior, and section wayfinding.

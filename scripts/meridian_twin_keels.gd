@@ -506,6 +506,8 @@ func use_game_materials(game: Dictionary) -> void:
 		var label_:=String(mesh.name)
 		if label_=="SlopingArrivalLane" and game.has(&"ramp"):
 			mesh.material_override=game[&"ramp"]
+		elif (label_.begins_with("MuseumGlazingMullion") or label_.begins_with("LiftTowerPost")) and game.has(&"exposed_support"):
+			mesh.material_override=game[&"exposed_support"]
 		elif (label_.begins_with("RoadGuard") or label_.begins_with("ThrusterCore")) and game.has(&"exposed_rail"):
 			mesh.material_override=game[&"exposed_rail"]
 		elif label_ in ["ContinuousMuseumRoof","PortFlushUpperDeck","IntegratedBowOverhang"] and game.has(&"cladding"):
