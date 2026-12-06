@@ -371,6 +371,7 @@ func _exercise_rest_timeline() -> void:
 	check(game._bunk_rest_elapsed<0.0 and pod_room._pod_target_open and game.player._finisher_locked,
 		"first use starts the locked entry sequence without skipping time")
 	check(not game._bunk_rest_choice.visible,"rest choice waits until the player enters and doors close")
+	check(game._bunk_modal_active() and not game.arena._environment_motion_active,"scripted entry suspends the normal environment clock")
 	game.set_physics_process(false)
 	await physics_frame
 	for i in 100:
@@ -382,6 +383,7 @@ func _exercise_rest_timeline() -> void:
 	var inside: Vector3 = game.player.global_position
 	check(pod_room.inside_rest_pod(inside),"scripted entry physically moves the player past the doorway")
 	check(game._bunk_rest_choice.visible and pod_room.pod_fully_closed(),"one use enters the pod and closes the doors before offering rest")
+	check(game._bunk_modal_active() and not game.arena._environment_motion_active and is_equal_approx(game.arena._basin_clock,old_clock),"rest selection remains modal with no natural clock drift")
 	game._bunk_rest_choice.get_node("DAWN").pressed.emit()
 	pod_room.tick_pod_door(.5)
 	check(game._bunk_rest_elapsed>=0.0 and not pod_room.pod_fully_open(),"chosen rest closes the door")
@@ -393,6 +395,7 @@ func _exercise_rest_timeline() -> void:
 	check(is_equal_approx(game.arena._basin_clock,old_clock) and pod_room.pod_fully_open()
 		and not game.player._finisher_locked and not game._bunk_cancel.visible,
 		"early cancel safely restores movement without skipping time")
+	check(not game._bunk_modal_active() and game.arena._environment_motion_active,"cancel restores the previously active environment clock")
 	pod_room.set_pod_open(false)
 	pod_room.tick_pod_door(.6)
 	game._process(.6)
@@ -421,6 +424,7 @@ func _exercise_rest_timeline() -> void:
 	game._tick_bunk_rest(game.BUNK_REST_SECONDS+.04)
 	check(game._bunk_rest_elapsed<0.0 and not game.player._finisher_locked and pod_room.pod_fully_open()
 		and game.player.global_position.is_equal_approx(inside),"door reopens, movement returns, and the player stays physically inside")
+	check(not game._bunk_modal_active() and game.arena._environment_motion_active,"completed rest resumes the normal day cycle")
 	game._playtest.tick(game.player,"MERIDIAN ATRIUM",3984,60)
 	upload.tick(game.player,"MERIDIAN ATRIUM",3984,60,null)
 	upload.inactive()

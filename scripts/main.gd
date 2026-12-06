@@ -127,6 +127,7 @@ const BUNK_COMMIT_SECONDS := 1.54
 const BUNK_EYELID_SHADER := preload("res://shaders/meridian_rest_eyelids.gdshader")
 var _bunk_eyelids: ColorRect
 var _bunk_entry_phase := -1
+var _bunk_environment_was_active := false
 var _bunk_entry_stall := 0.0
 const BUNK_ENTRY_SPEED := 1.65
 var _bunk_rest_elapsed := -1.0
@@ -1547,11 +1548,11 @@ func _process(delta: float) -> void:
 			mood = FrontierScore.Mood.RIDE
 		elif _stealth_mark != StealthMark.NONE or current_range == ARENA.RangeId.STEALTH or (player.is_crouched and _stealth_squad() != &""):
 			mood = FrontierScore.Mood.SEARCH
-		var enabled: bool = playing and capture_confirmed and not dead and not atlas.travel_loading and _bunk_rest_elapsed < 0.0 and _bunk_entry_phase<0
+		var enabled: bool = playing and capture_confirmed and not dead and not atlas.travel_loading and not _bunk_modal_active()
 		frontier_score.direct(enabled and _jukebox_ambience < 0 and not _utility_radio.suppresses_ambient_weather() and not ambience._playback_suspended, mood)
 
 	if is_instance_valid(_utility_radio):
-		_utility_radio.set_suspended(not playing or not capture_confirmed or dead or atlas.travel_loading or _bunk_rest_elapsed>=0.0 or _bunk_entry_phase>=0 or (_playtest_marker_editor and _playtest_marker_editor.visible))
+		_utility_radio.set_suspended(not playing or not capture_confirmed or dead or atlas.travel_loading or _bunk_modal_active() or (_playtest_marker_editor and _playtest_marker_editor.visible))
 	if is_instance_valid(_basin_weather):
 		var editing: bool = is_instance_valid(_playtest_marker_editor) and _playtest_marker_editor.visible
 		var outdoors: bool = playing and capture_confirmed and not dead and not atlas.travel_loading and not is_instance_valid(_surface_workshop) and current_range in [ARENA.RangeId.EXTERIOR,ARENA.RangeId.WORLD,ARENA.RangeId.RACETRACK] and arena._applied_outdoor_mix>.95
@@ -1884,6 +1885,9 @@ func _crew_quarters() -> Node3D:
 	var base: Node3D = arena.open_world.base
 	return base._quarters if is_instance_valid(base) else null
 
+func _bunk_modal_active() -> bool:
+	return _bunk_entry_phase>=0 or _bunk_rest_elapsed>=0.0 or (is_instance_valid(_bunk_rest_choice) and _bunk_rest_choice.visible)
+
 func _can_use_crew_bunk() -> bool:
 	if _bunk_rest_elapsed>=0.0 or not playing or not capture_confirmed or dead or current_range!=ARENA.RangeId.ATRIUM \
 		or atlas.visible or wheel_open or gear_wheel.visible or utility_wheel.visible or player.motorcycle_active \
@@ -1941,6 +1945,10 @@ func _begin_bunk_rest() -> void:
 	arsenal.active = false
 	player.clear_stance_input()
 	player.set_finisher_locked(true)
+	# The choice and scripted approach are one modal sequence. Freeze the
+	# normal day cycle until a rest choice commits or the player leaves.
+	_bunk_environment_was_active = arena._environment_motion_active
+	arena.set_environment_motion_active(false)
 	if is_instance_valid(touch_controls):
 		touch_controls.set_mode(false,false)
 	hud.hide()
@@ -2051,6 +2059,8 @@ func _end_bunk_rest(return_to_game: bool) -> void:
 	_bunk_cancel.hide()
 	_bunk_eyelids.hide()
 	player.set_finisher_locked(false)
+	arena.set_environment_motion_active(return_to_game and playing and capture_confirmed and not dead and _bunk_environment_was_active)
+	_bunk_environment_was_active = false
 	arsenal.observing = false
 	arsenal.input_suspended = false
 	if return_to_game:

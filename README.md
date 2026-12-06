@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 325 (v0.325.0)
+
+- Fix the charging-pod cancellation regression identified by the v320 Web run: suspend the normal environment clock for scripted entry, time selection and rest; resume the prior state on exit. Keep the actual chosen dawn/dusk commit unchanged.
+- Use the same modal predicate for radio and score suspension so the rest-choice panel does not unexpectedly restart playback.
+- Extend the original cancellation regression to check the clock and modal lifecycle explicitly.
+
 ## Field Test 324 (v0.324.0)
 
 - Double the ordinary native ground-fill ceiling from 630 to 1260, with a closer 2.35 m scatter grid throughout the Basin. Raise the two previously reported sparse tiles to a bounded 1680 instances and 2.05 m spacing.
