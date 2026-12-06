@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 268 (v0.268.0)
+
+- Add close-range procedural leaf veins, central ribs and subtle wax/pigment variation to six ground-cover profiles and the existing mapped blades and fronds. Keep separate bark coordinates, untouched untextured stems, original mesh topology and wind mask. Fade detail by distance and screen footprint, with no additional texture fetches. Add production-mesh UV checks to the focused flora regression.
+
 ## Field Test 267 (v0.267.0)
 
 - Add the approved Gridline exterior to first person and Workshop: broad deep-brown panels, jet-black carbon weave, a dark crimson shroud and raised iridescent coolant tank. Preserve the existing Super timer, reward model and gameplay.

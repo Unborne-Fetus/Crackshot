@@ -7,6 +7,7 @@ uniform float flora_time = -1.0;
 uniform sampler2D bark_relief : filter_linear_mipmap_anisotropic, repeat_enable;
 varying float bark_phase;
 #include "res://shaders/basin_foliage_motion.gdshaderinc"
+#include "res://shaders/basin_leaf_detail.gdshaderinc"
 
 void vertex() {
 	// Per-tree offsets preserve the cylinder seam and avoid copied scars.
@@ -20,6 +21,11 @@ void fragment() {
 	ROUGHNESS = .88;
 	METALLIC = 0.0;
 	SPECULAR = .50;
+	if (UV.x < -2.9) {
+		vec2 leaf = basin_leaf_detail(UV,length(VERTEX));
+		ALBEDO *= leaf.x;
+		ROUGHNESS = clamp(ROUGHNESS-leaf.y,.76,.92);
+	}
 	// Canopy sidewalls alone have actual wrapped UVs. All leaf, seed,
 	// petal and trunk-end UVs use the negative sentinel; don't texture them.
 	float detail = 1.0-smoothstep(37.0,108.0,length(VERTEX));

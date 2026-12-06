@@ -153,9 +153,19 @@ func _run() -> void:
 	world._forget_chunk(foothill_key)
 	await process_frame
 	var cover_profiles := {}
+	var textured_cover := 0
+	var textured_understory := 0
 	for biome in 6:
 		var cover: Mesh = world._field_cover_meshes[biome]
 		var faces: PackedVector3Array = cover.get_faces()
+		var uv: PackedVector2Array = cover.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV]
+		var uv_valid := uv.size()==faces.size() and not uv.is_empty()
+		for q: Vector2 in uv:
+			uv_valid=uv_valid and q.x>=-4.001 and q.x<=-2.999 and q.y>=-.001 and q.y<=1.001
+		if not uv_valid:
+			art_failed=true
+		else:
+			textured_cover+=1
 		var signed_volume := 0.0
 		for j in range(0,faces.size(),3):
 			signed_volume+=faces[j].dot(faces[j+1].cross(faces[j+2]))/6.0
@@ -191,8 +201,21 @@ func _run() -> void:
 			if not palette[0].is_equal_approx(repeated):
 				art_failed=true
 	print("BASIN PIGMENT PALETTES: six habitats, four ground and four canopy casts")
-	if cover_profiles.size()!=6:
+	if cover_profiles.size()!=6 or textured_cover!=6:
 		art_failed=true
+	for mesh: Mesh in world._undergrowth_mesh:
+		var leaf_uvs: PackedVector2Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV]
+		var mapped := 0
+		for q: Vector2 in leaf_uvs:
+			if q.x<-2.9:
+				mapped+=1
+				if q.x<-4.001 or q.x>-2.999 or q.y<-.001 or q.y>1.001:
+					art_failed=true
+		if mapped>0:
+			textured_understory+=1
+	if textured_understory<6:
+		art_failed=true
+	print("BASIN LEAF DETAIL: ",textured_cover," cover profiles, ",textured_understory," mapped understory species")
 	# All five local meadow specimens have closed leaf and seed surfaces.
 	# Verify topology and cap triangles independently of placement density.
 	var meadow_shapes := {}

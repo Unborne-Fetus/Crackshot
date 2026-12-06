@@ -544,3 +544,7 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 ### Field Test 266 — repeatable physical sign fitting
 
 - Follow-up to `0f121b1a16c797196a686e0456cc7278`. Keep dynamic physical signs at their authored scale whenever text fits, instead of permanently shrinking after a longer caption. Ignore invalid fit areas, and test long/short transitions, repeat fitting, multiline bounds, and restored scale. Correct the Farlight regression's exact floating-point comparison. Shared helper and focused Windows regression; runtime confirmation pending. v264 Windows publication confirmed.
+
+### Field Test 268 — foliage surface character
+
+- Partial environmental polish for `2438db340fc5a3113eff349423558b81`. Add close-range procedural leaf veins, central ribs and subtle wax/pigment variation to six ground-cover profiles and the existing mapped blades and fronds. Keep separate bark coordinates, untouched untextured stems, original mesh topology and wind mask. Fade detail by distance and screen footprint, with no additional texture fetches. Add production-mesh UV checks to the focused flora regression. Not a claim of global coverage/density completion or visual parity with another game. Runtime and screenshot review pending.

@@ -367,17 +367,22 @@ func field_cover(kind: int, material: Material) -> Mesh:
 		if normal.y<0.:
 			normal=-normal
 		var ridge := stem+normal*float(COVER_RIDGE[kind])
-		_triangle(mesh,root,stem-side*half_width,ridge,STEM[kind],LEAF[kind],TIP[kind])
-		_triangle(mesh,root,ridge,stem+side*half_width,STEM[kind],TIP[kind],LEAF[kind])
-		_triangle(mesh,ridge,stem-side*half_width,tip,TIP[kind],LEAF[kind],TIP[kind])
-		_triangle(mesh,ridge,tip,stem+side*half_width,TIP[kind],TIP[kind],LEAF[kind])
+		var root_uv := _leaf_uv(.5,0.0)
+		var left_uv := _leaf_uv(0.0,float(COVER_SHOULDER[kind]))
+		var ridge_uv := _leaf_uv(.5,float(COVER_SHOULDER[kind]))
+		var right_uv := _leaf_uv(1.0,float(COVER_SHOULDER[kind]))
+		var tip_uv := _leaf_uv(.5,1.0)
+		_triangle(mesh,root,stem-side*half_width,ridge,STEM[kind],LEAF[kind],TIP[kind],root_uv,left_uv,ridge_uv)
+		_triangle(mesh,root,ridge,stem+side*half_width,STEM[kind],TIP[kind],LEAF[kind],root_uv,ridge_uv,right_uv)
+		_triangle(mesh,ridge,stem-side*half_width,tip,TIP[kind],LEAF[kind],TIP[kind],ridge_uv,left_uv,tip_uv)
+		_triangle(mesh,ridge,tip,stem+side*half_width,TIP[kind],TIP[kind],LEAF[kind],ridge_uv,tip_uv,right_uv)
 		# Close the silhouette with an underside spine and shared edges.
 		var underside := stem-normal*float(COVER_DEPTH[kind])
 		var shade: Color = LEAF[kind].darkened(.20)
-		_triangle(mesh,root,underside,stem-side*half_width,STEM[kind],shade,LEAF[kind])
-		_triangle(mesh,root,stem+side*half_width,underside,STEM[kind],LEAF[kind],shade)
-		_triangle(mesh,underside,tip,stem-side*half_width,shade,TIP[kind],LEAF[kind])
-		_triangle(mesh,underside,stem+side*half_width,tip,shade,LEAF[kind],TIP[kind])
+		_triangle(mesh,root,underside,stem-side*half_width,STEM[kind],shade,LEAF[kind],root_uv,ridge_uv,left_uv)
+		_triangle(mesh,root,stem+side*half_width,underside,STEM[kind],LEAF[kind],shade,root_uv,right_uv,ridge_uv)
+		_triangle(mesh,underside,tip,stem-side*half_width,shade,TIP[kind],LEAF[kind],ridge_uv,tip_uv,left_uv)
+		_triangle(mesh,underside,stem+side*half_width,tip,shade,LEAF[kind],TIP[kind],ridge_uv,right_uv,tip_uv)
 	return _finish(mesh,material)
 
 func _finish(surface: SurfaceTool, material: Material) -> Mesh:
@@ -467,8 +472,17 @@ func _blade(surface: SurfaceTool,a: Vector3,b: Vector3,across: Vector3,width: fl
 			var tb := pigments[i][j+1]
 			var tc := pigments[i+1][j]
 			var td := pigments[i+1][j+1]
-			_triangle(surface,a1,a2,b1,ta,tb,tc)
-			_triangle(surface,a2,b2,b1,tb,td,tc)
+			var f0 := float(i)/float(segments)
+			var f1 := float(i+1)/float(segments)
+			var u0 := float(j)*.5
+			var u1 := float(j+1)*.5
+			_triangle(surface,a1,a2,b1,ta,tb,tc,_leaf_uv(u0,f0),_leaf_uv(u1,f0),_leaf_uv(u0,f1))
+			_triangle(surface,a2,b2,b1,tb,td,tc,_leaf_uv(u1,f0),_leaf_uv(u1,f1),_leaf_uv(u0,f1))
+
+# Negative U reserves leaf coordinates without colliding with bark (U>=0)
+# or the existing untextured sentinel (-2,-2).
+static func _leaf_uv(across: float,along: float) -> Vector2:
+	return Vector2(-3.0-across,along)
 
 func _triangle(s: SurfaceTool,a: Vector3,b: Vector3,c: Vector3,ta: Color,tb: Color,tc: Color,
 		uva: Vector2=Vector2(-2,-2),uvb: Vector2=Vector2(-2,-2),uvc: Vector2=Vector2(-2,-2),flex: float=1.0) -> void:
@@ -529,10 +543,15 @@ func _frond(s: SurfaceTool,a: Vector3,b: Vector3,across: Vector3,width: float,lo
 	var ridge := mid+Vector3.UP*(width*(.43 if pleated else .19))
 	var left := mid+across*width
 	var right := mid-across*width
-	_triangle(s,a,left,ridge,lo,hi,lo)
-	_triangle(s,a,ridge,right,lo,lo,hi)
-	_triangle(s,left,b,ridge,hi,hi,lo)
-	_triangle(s,ridge,b,right,lo,hi,hi)
+	var a_uv := _leaf_uv(.5,0.0)
+	var l_uv := _leaf_uv(0.0,.48)
+	var r_uv := _leaf_uv(1.0,.48)
+	var mid_uv := _leaf_uv(.5,.48)
+	var b_uv := _leaf_uv(.5,1.0)
+	_triangle(s,a,left,ridge,lo,hi,lo,a_uv,l_uv,mid_uv)
+	_triangle(s,a,ridge,right,lo,lo,hi,a_uv,mid_uv,r_uv)
+	_triangle(s,left,b,ridge,hi,hi,lo,l_uv,b_uv,mid_uv)
+	_triangle(s,ridge,b,right,lo,hi,hi,mid_uv,b_uv,r_uv)
 
 func _filter_stalk(s: SurfaceTool,root: Vector3,elbow: Vector3,tip: Vector3,
 		axis: Vector3,phase: float) -> void:
