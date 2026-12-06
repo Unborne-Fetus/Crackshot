@@ -105,7 +105,8 @@ func _build(holder: Node3D, origin: Vector2, ground: Callable, row: Dictionary) 
 	for x: float in [-10.5,10.5]:
 		for z: float in [-6.6,6.6]:
 			var base := float(ground.call(p+Vector2(x,-z))) - site.position.y
-			_box(site,Vector3(x,base*0.5,z),Vector3(0.44,maxf(-base,0.45),0.44),DARK,false,false,&"footing")
+			var footing := _box(site,Vector3(x,base*0.5,z),Vector3(0.44,maxf(-base,0.45),0.44),DARK,true,false,&"footing")
+			footing.set_meta(&"settlement_footing",true)
 	for direction: Vector2 in [Vector2.UP,Vector2.DOWN,Vector2.LEFT,Vector2.RIGHT]:
 		var half_length := 7.1 if direction.x == 0.0 else 11.1
 		var end_dist := half_length + 7.0

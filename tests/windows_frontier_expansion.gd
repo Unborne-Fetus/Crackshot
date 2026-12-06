@@ -79,6 +79,39 @@ func _run() -> void:
 		var stop := holder.get_node_or_null(NodePath(String(row.id)))
 		expect(stop!=null and stop.get_node_or_null(NodePath(String(row.role).validate_node_name()))!=null,
 			"friendly places contain actual residents, not only a label")
+		if is_instance_valid(stop):
+			var support_count := 0
+			var pavilion_count := 0
+			var lantern_count := 0
+			for child in stop.get_children():
+				var mesh := child as MeshInstance3D
+				if mesh==null:
+					continue
+				var footing := bool(mesh.get_meta(&"settlement_footing",false))
+				var pavilion := mesh.get_meta(&"structure_finish",&"")==&"post"
+				var lantern := bool(mesh.get_meta(&"lantern_support",false))
+				if not (footing or pavilion or lantern):
+					continue
+				support_count+=int(footing)
+				pavilion_count+=int(pavilion)
+				lantern_count+=int(lantern)
+				var bodies := mesh.find_children("*","StaticBody3D",false,false)
+				expect(bodies.size()==1,"each solid support has exactly one collision body at %s"%row.id)
+				if bodies.size()==1:
+					var body := bodies[0] as StaticBody3D
+					var shapes := body.find_children("*","CollisionShape3D",false,false)
+					expect(body.collision_layer==1 and shapes.size()==1,"support has one active world collision shape")
+					if shapes.size()==1:
+						var collider := shapes[0] as CollisionShape3D
+						var box := collider.shape as BoxShape3D
+						expect(box!=null and not collider.disabled and box.size.is_equal_approx(mesh.mesh.get_aabb().size),
+							"support collision fits the visible geometry")
+						expect(body.position.is_zero_approx() and collider.position.is_zero_approx(),"support collider is centered in the visible mesh")
+				if footing:
+					expect(is_equal_approx(absf(mesh.position.x),10.5) and is_equal_approx(absf(mesh.position.z),6.6),
+						"footing remains at the corner, clear of the four central approaches")
+			expect(support_count==4 and pavilion_count==4 and lantern_count==(2 if row.id=="lantern" else 0),
+				"every original footing and pavilion support remains present at %s"%row.id)
 		expect(not wide._growth_clearance(p,20.0),"vegetation stays out of the settlement's approaches")
 		var cursor := display._screen(p,display._map_rect())
 		var target := display._pointer_target(cursor)

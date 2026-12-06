@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 391 (v0.391.0)
+
+- Give all 28 visible frontier settlement deck footings matching solid collision. Keep their original corner placement and the central access ramps unchanged. Verify exact collision bounds, support counts and approach clearance across all seven settlements, including the existing pavilion and Lantern Rest lamp posts.
+
 ## Field Test 390 (v0.390.0)
 
 - Reduce repeat terrain-streaming hitches near Meridian by reusing recently disabled plant collision shapes. Preserve exact collision faces and the existing activation radius, cap retained memory, and verify the same live ray hit before and after reactivation.
