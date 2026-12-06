@@ -138,7 +138,7 @@ func _run() -> void:
 	expect(guns.fire_weapon(), "pistol still fires")
 	expect(is_equal_approx(mid.damage - prior, 31.0) and mid.reactions.is_empty(), "pistol preserves close aimed damage and adds no hidden suppression")
 	var spec: Dictionary = Arsenal.WEAPONS[2]
-	expect(spec["capacity"] == 6 and spec["reload"] == 3.0 and spec["interval"] == 0.25 and spec["damage"] == 31.0 and spec["range"] == 96.0 and spec["spread"] == 0.012, "pistol core weapon values exact")
+	expect(spec["capacity"] == 6 and spec["reload"] == 2.0 and spec["interval"] == 0.25 and spec["damage"] == 31.0 and spec["range"] == 96.0 and spec["spread"] == 0.012, "pistol core weapon values exact")
 	expect(Arsenal.SUPER_DURATION == 6.0 and Arsenal.RECOIL_PITCH[2] == 0.023 and Arsenal.RECOIL_YAW[2] == 0.005 and Arsenal.FALL_OFF_START[2] == 12.0 and Arsenal.FALL_OFF_FLOOR[2] == 0.44, "time window and pistol behavior constants exact")
 	mid.queue_free()
 	var broad := _target(Vector3(0, 1.2, -4.0), 2.0)

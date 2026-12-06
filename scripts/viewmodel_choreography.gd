@@ -176,9 +176,9 @@ static func settle_rig(rig: Dictionary,t: float,equip_progress: float,shot: floa
 			var lift := window(t,.19,.327,.435,.53)
 			var lower := window(t,.46,.585,.715,.81)
 			var last_flick := window(t,.765,.826,.855,.94)
-			rig["handling_at"] = Vector3(-.032,.093,-.041)*present+Vector3(.022,.041,.018)*lift
-			rig["handling_rot"] = Vector3(.33,.12,-.23)*present+Vector3(.67,-.04,.05)*lift \
-				+Vector3(-.66,.085,-.02)*lower+Vector3(-.12,.13,-.22)*first_flick+Vector3(.13,-.17,.27)*last_flick
+			rig["handling_at"] = Vector3(.012,.105,-.058)*present+Vector3(.051,.015,.012)*lift
+			rig["handling_rot"] = Vector3(.26,.66,-.17)*present+Vector3(.22,.10,.02)*lift \
+				+Vector3(-.47,.09,-.11)*lower+Vector3(-.12,.11,-.26)*first_flick+Vector3(.13,-.35,.31)*last_flick
 			firing.position = right_rest
 			firing.rotation = Vector3(.02,-.035,.045)*present
 			return

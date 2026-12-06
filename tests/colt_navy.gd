@@ -49,7 +49,7 @@ func _run() -> void:
 				"cylinder keeps the same contact point throughout the reload")
 			if is_equal_approx(t,.37):
 				check(rig.feed.visible and rig.feed.rotation.length()>.50
-					and rig.action.rotation.x<-.25,"open frame shows the cylinder pivot and separate hammer motion")
+					and rig.action.rotation.x<-.65,"open frame shows the cylinder pivot and clearly pronounced hammer motion")
 			if is_equal_approx(t,.56):
 				check(rig.offhand.visible and rig.refill_visual.visible,
 					"the support hand brings in the visible refill cluster")

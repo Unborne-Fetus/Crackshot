@@ -151,7 +151,7 @@ func _check_finger_twirl(arsenal: Node3D) -> void:
 			last = now
 			anchored = anchored and (chassis.transform*finger).distance_to(finger)<.0001
 			second_stays = second_stays and (not enhanced or (chassis.transform*second.transform).is_equal_approx(resting))
-		expect(absf(angle-TAU)<.02 and anchored,"pistol completes a full anchored turn in either form")
+		expect(absf(angle-3.0*TAU)<.025 and Inspect.duration(2,false)<1.65 and anchored,"pistol completes three fast, anchored turns")
 		expect(second_stays and chassis.transform.is_equal_approx(Transform3D.IDENTITY),"only the right pistol turns; its chassis resets exactly")
 		expect(arsenal.magazines==initial_mag,"pistol twirl never changes ammo")
 

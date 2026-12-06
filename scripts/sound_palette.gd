@@ -3,7 +3,7 @@ extends RefCounted
 ## and mechanical layers. Small, deterministic mono clips, cached on demand.
 const RATE := 24000
 const LENGTH := {
-	&"scatter": .24, &"automatic": .13, &"pistol": .095, &"long": .32,
+	&"scatter": .24, &"automatic": .13, &"pistol": .185, &"long": .32,
 	&"minigun": .115, &"rocket": .49, &"blast": .66, &"blade": .22, &"swing": .22,
 	&"reload": .19, &"equip": .21, &"seat": .11, &"shell_seat": .11,
 	&"close_action": .14, &"pump": .27, &"overheat": .47, &"charge": .49,
@@ -150,10 +150,13 @@ static func sample(cue: StringName, take: int=0) -> AudioStreamWAV:
 				out += sweep(t,224.0+shift,-460.0)*when(t,0.0,.0015,.017)*.26
 				out += chime(t,.023,1180.0+shift*11.0,.015)*.104+snap*.22*when(t,.043,.0006,.009)
 			&"pistol":
-				# Suppressed air puff, slide clack, and a completely dry tail.
-				out = (warm*.88+air*.27)*when(t,0.0,.0015,.013)
-				out += (snap*.64+middle*.39)*when(t,.012,.0005,.006)
-				out += chime(t,.031,772.0+shift*6.0,.008)*.19+snap*.51*when(t,.035,.0007,.007)
+				# A single cinematic crack, a chesty body, and a fast diffuse decay.
+				# Controls stay on the ordinary effects bus, not a separate loudness path.
+				out = .69*pressure_crack(t,.0038) + (.74*air+.40*snap)*when(t,0.0,.0005,.009)
+				out += .49*sweep(t,117.0+shift,-320.0)*when(t,.001,.0017,.023)
+				out += .37*warm*when(t,.002,.002,.026) + .17*middle*when(t,.011,.004,.034)
+				out += .16*pressure_crack(t-.027,.0057) + .085*pressure_crack(t-.049,.0048)
+				out += (air*.13+warm*.16)*when(t,.039,.009,.039)
 			&"minigun":
 				out = (air*.66+snap*.59)*when(t,0.0,.0004,.019)
 				out += sweep(t,276.0+shift,-1080.0)*when(t,.004,.001,.023)*.32

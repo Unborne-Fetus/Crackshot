@@ -76,11 +76,11 @@ static func pose(rig: Dictionary,t: float,loading: bool,shot: float) -> void:
 	var home: Vector3 = rig.feed_home
 	var rest: Vector3 = rig.hand_rest
 	var opened := smoothstep(.068,.185,t) * (1.0-smoothstep(.785,.865,t))
-	var turn := Basis.from_euler(Vector3(-.13,-.46,.48)*opened)
+	var turn := Basis.from_euler(Vector3(-.17,-.39,.64)*opened)
 	cylinder.transform = Transform3D(turn,home+VISUAL_ANCHOR-turn*VISUAL_ANCHOR)
-	var hammer_back := smoothstep(.08,.21,t)*(1.0-smoothstep(.70,.82,t))
-	var hammer_settle := smoothstep(.825,.87,t)*(1.0-smoothstep(.885,.94,t))
-	hammer.rotation.x = -.38*hammer_back+.10*hammer_settle
+	var hammer_back := smoothstep(.095,.19,t)*(1.0-smoothstep(.805,.87,t))
+	var hammer_settle := smoothstep(.846,.88,t)*(1.0-smoothstep(.897,.965,t))
+	hammer.rotation.x = -.76*hammer_back+.18*hammer_settle
 	var reach := smoothstep(.445,.595,t)*(1.0-smoothstep(.705,.81,t))
 	var seat := smoothstep(.58,.675,t)
 	var below := rest + Vector3(-.11,-.21,.055)

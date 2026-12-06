@@ -66,8 +66,13 @@ func _run() -> void:
 		sample(arsenal,length*(.29 if slot==2 else .31))
 		expect(arsenal.magazines[slot]==capacity-2,"pose never refills rounds early")
 		if slot==2:
-			expect(feed.visible and feed.rotation.length()>.50 and model.rotation.x>.75 and action.rotation.x<-.25,
-				"the initial flick opens the connected cylinder; the view lifts and hammer moves")
+			expect(feed.visible and feed.rotation.length()>.50 and model.rotation.x>.36 and model.rotation.x<.60 and model.rotation.y>.65 and action.rotation.x<-.65,
+				"the initial flick presents a diagonal side view with the connected cylinder and pronounced hammer")
+			var muzzle_screen := actor.camera.unproject_position(rig.chassis.to_global(rig.muzzle))
+			var center_screen := actor.camera.unproject_position(feed.global_position)
+			var diagonal := muzzle_screen-center_screen
+			expect(diagonal.x<0.0 and diagonal.y<0.0 and absf(diagonal.x)>absf(diagonal.y)*.50,
+				"camera sees an upper-left diagonal, not an upright silhouette")
 			expect(actor.reload_presentation_zoom>.9,"close-up is requested during the middle of the reload")
 			actor._process(.35)
 			expect(actor.camera.fov<actor.base_fov-6.0,"the player camera eases into the close-up")
@@ -143,7 +148,7 @@ func _run() -> void:
 	sample(arsenal, .2)
 	arsenal.magazines[2] = 0
 	var sidearm_duration: float = Arsenal.WEAPONS[2].reload
-	expect(is_equal_approx(sidearm_duration,3.0) and arsenal.reload_weapon(), "sidearm reload is exactly three seconds")
+	expect(is_equal_approx(sidearm_duration,2.0) and arsenal.reload_weapon(), "sidearm reload is exactly two seconds")
 	sample(arsenal, sidearm_duration * .38)
 	expect(arsenal._sidearm_cases.is_empty(), "no spent cases before the drop beat")
 	sample(arsenal, sidearm_duration * .03)

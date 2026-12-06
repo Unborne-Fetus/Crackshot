@@ -79,7 +79,7 @@ const AUTO_RECOVERY_TEMP := 0.12
 const LETHAL_HEAD_DAMAGE := 1000000.0
 const VIEW_KICK := [1.50, 0.63, 1.0, 1.68]
 const VIEW_RETURN := [6.7, 13.0, 8.0, 5.8]
-const REPORT_VOLUME := [-9.0, -13.5, -13.0, -8.5]
+const REPORT_VOLUME := [-9.0, -13.5, -10.0, -8.5]
 const DEADLOCK_DAMAGE := 180.0
 const SHOTGUN_PRESSURE_RANGE := 9.0
 const SHOTGUN_CONTACT_LIM := 2.65
@@ -98,7 +98,7 @@ const Viewmodels = preload("res://scripts/arsenal_models.gd")
 const WEAPONS := [
 	{"name": "Breakbeam Shotgun", "super": "CLOSE COLLAPSE", "detail": "Semi-automatic. Super: +50% pellet damage with a much tighter spread.", "capacity": SHOTGUN_CAPACITY, "reload": 0.88, "interval": SHOTGUN_SEMI_INTERVAL, "damage": 35.0, "range": 46.5, "spread": 0.087, "pellets": 10, "auto": false, "accent": Color("#ffb36d")},
 	{"name": "Gridline Automatic", "super": "COLD CIRCUIT", "detail": "Burst fire to manage heat. Coolant prevents overheating until the conversion ends.", "capacity": 40, "reload": 0.92, "interval": 0.064, "damage": 23.0, "range": 186.0, "spread": 0.018, "pellets": 1, "auto": true, "accent": Color("#64e9d0")},
-	{"name": "Blondie's Gun", "super": "TIME STOP", "detail": "Sprint-ready sidearm. Time Stop freezes the world while you move and fire.", "capacity": 6, "reload": 3.0, "interval": 0.25, "damage": 31.0, "range": 96.0, "spread": 0.012, "pellets": 1, "auto": false, "accent": Color("#c09cff")},
+	{"name": "Blondie's Gun", "super": "TIME STOP", "detail": "Sprint-ready sidearm. Time Stop freezes the world while you move and fire.", "capacity": 6, "reload": 2.0, "interval": 0.25, "damage": 31.0, "range": 96.0, "spread": 0.012, "pellets": 1, "auto": false, "accent": Color("#c09cff")},
 	{"name": "Farline Rifle", "super": "THROUGH LINE", "detail": "Head hits refill the magazine. Super: 12 rounds, twice the rate, 50% more damage.", "capacity": 6, "reload": 1.04, "interval": 0.82, "damage": 116.0, "range": RIFLE_RANGE, "spread": 0.0, "pellets": 1, "auto": false, "accent": Color("#8ab8ff")},
 ]
 const WEAPON_ACTIONS := [&"weapon_1", &"weapon_2", &"weapon_3", &"weapon_4"]
@@ -1406,7 +1406,7 @@ func _fire_round(locked: Dictionary) -> bool:
 	_pistol_shot_side = 0
 	_i += 1
 	var report: StringName = [&"scatter", &"automatic", &"pistol", &"long"][slot]
-	var report_gain := (-21.0 if slot==PISTOL_SLOT else float(REPORT_VOLUME[slot]))+(2.0 if is_super else 0.0)
+	var report_gain := float(REPORT_VOLUME[slot])+(2.0 if is_super else 0.0)
 	if _reward_active(&"minigun"):
 		report = &"minigun"
 		report_gain -= 1.5

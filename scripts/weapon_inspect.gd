@@ -2,7 +2,7 @@ extends RefCounted
 ## Cosmetic held-assembly and rig poses. Inspection never owns the camera,
 ## gameplay ammo, action timers, or hit logic.
 
-const TIMES := [1.48,1.62,1.94,1.96]
+const TIMES := [1.48,1.62,1.58,1.96]
 const FINGER_PIVOT := Vector3(.021,-.075,-.051)
 const ZERO := Transform3D.IDENTITY
 # Each sequence is a separate reveal, glance, and return. Values stay in
@@ -64,7 +64,7 @@ static func pose_parts(rig: Dictionary,role: int,time: float,enhanced: bool,roun
 			[secondary,secondary.transform,secondary.visible],[hand,hand.transform,hand.visible]]
 		var spin := clampf(inverse_lerp(.145,.87,t),0.0,1.0)
 		var easing := spin*spin*spin*(spin*(spin*6.0-15.0)+10.0)
-		var twist := Basis(Vector3.RIGHT,TAU*easing)
+		var twist := Basis(Vector3.RIGHT,3.0*TAU*easing)
 		chassis.transform = Transform3D(twist,FINGER_PIVOT-twist*FINGER_PIVOT)
 		# The pivot rides the right index finger. Don't drag the deployed
 		# offhand weapon along with the right-hand twirl.
