@@ -72,6 +72,14 @@ func _run() -> void:
 	# must still form a physical envelope in both directions.
 	for x:float in [79.0,103.0]:
 		_trace(Vector3(x,11,40),Vector3(x,11,32),12,"open atrium-gallery wing")
+	# Include the former side partitions and the upper volume; neither
+	# should transition to outdoor lighting while still under the roof.
+	for z:float in [36.0,41.0,47.0,52.0]:
+		for x:float in [73.0,79.0,91.0,103.0,109.0]:
+			_check(n.layout_zone(n.to_global(Vector3(x,12.5,z)))==&"hub","continuous indoor side-wing lighting zone")
+	for x:float in [79.0,91.0,103.0]:
+		_check(n.layout_zone(n.to_global(Vector3(x,19.0,41.0)))==&"hub","upper enclosed gallery volume stays indoors")
+	_check(n.layout_zone(n.to_global(Vector3(91.0,24.0,41.0)))==&"outside","sky above gallery remains outdoors")
 	var gallery_link:=n.get_node("CoveredMuseumAtriumWalk")
 	for side:float in [-1.0,1.0]:
 		var side_name:="Outboard" if side>0.0 else "Inboard"
