@@ -54,7 +54,7 @@ func build(points:Array[Vector3]) -> void:
 			mat.shader=BEAM
 			mat.set_shader_parameter(&"beam_length",HEIGHT)
 			beam.material_override=mat
-			beam.extra_cull_margin=35000.0
+			beam.extra_cull_margin=50000.0
 			beam.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(beam)
 			beam.position=origin+Vector3.UP*HEIGHT*.5

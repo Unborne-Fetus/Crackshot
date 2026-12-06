@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 440 (v0.440.0)
+
+- Initialize the Earth globe entirely inside the racetrack well and verify its full rise and retraction sequence.
+- Extend decorative beam culling and render a 44km witness against the historical 1,760m low-distance clip.
+- Render settlement starbursts from an angled camera and verify their complete fade-out.
+
 ## Field Test 439 (v0.439.0)
 
 - Replace the North Ramp sentries' rigid stands with visibly jointed shoulder, elbow, and wrist arms. The arms carry the existing Gridline Super shells through their YMCA dance while the normal collision and behavior stay unchanged.

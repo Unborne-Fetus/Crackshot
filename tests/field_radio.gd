@@ -468,6 +468,11 @@ func _run() -> void:
 	check(hub._party_hatch_open>0.0,"party opens the infield hatch before ball deployment")
 	for i in 25:
 		hub.set_underside_rainbow(true,.1)
+		var radius:float=hub.PARTY_BALL_RADIUS*party_ball.scale.y
+		var bottom:float=party_ball.position.y-radius
+		check(bottom>=hub.TRACK_Y-.52-5.65-.002,"rising sphere never crosses the solid storage-well floor")
+		if party_ball.visible:
+			check(hub._party_hatch_open>=.999 and party_ball.position.y+radius>hub.TRACK_Y-.52,"visible globe emerges only from the open track hatch")
 	check(absf(party_ball.position.y-(hub.TRACK_Y+12.0))<.01 and (party_ball.mesh as SphereMesh).radius==8.0,"large mirror ball rises above center infield with walking clearance")
 	check(party_ball.material_override is ShaderMaterial,"mirror ball retains tiled shader")
 	check(hub._party_ball_solid.collision_layer==1 and (hub._party_ball_solid.get_child(0).shape as SphereShape3D).radius==8.0,"deployed ball has matching solid sphere")
@@ -544,6 +549,10 @@ func _run() -> void:
 	for i in 25:
 		hub.set_underside_rainbow(false,.1)
 		game.arena.set_radio_environment(false,false,.1)
+		var radius:float=hub.PARTY_BALL_RADIUS*party_ball.scale.y
+		check(party_ball.position.y-radius>=hub.TRACK_Y-.52-5.65-.002,"retracting sphere stays above well floor")
+		if hub._party_hatch_open<.999:
+			check(not party_ball.visible and is_zero_approx(hub._party_ball_rise),"hatch never closes over visible globe")
 	check(not hub._rainbow_active and hub._party_strength==0.0,"manual stop completes the fade")
 	var cabin_night:float=smoothstep(0.0,1.0,hub._last_cabin_night)
 	var normal_strip:=Color("#54a6a0").lerp(Color("#b78753"),cabin_night)

@@ -65,6 +65,7 @@ const PARTY_HATCH_RADIUS:=9.0
 const PARTY_BALL_RADIUS := 8.0
 const PARTY_BALL_SHADER := preload("res://assets/party_mirror_ball.gdshader")
 const PARTY_BEAM_HEIGHT := 3480.0
+const PARTY_BEAM_CULL_MARGIN := 50000.0
 var _party_view_far := 0.0
 const PARTY_PHASE_RATE := 127.0/60.0/6.0
 const PARTY_BEAM_SHADER := preload("res://assets/party_searchlight.gdshader")
@@ -361,7 +362,7 @@ func _build_party_beams() -> void:
 			var material:=ShaderMaterial.new()
 			material.shader=PARTY_BEAM_SHADER
 			material.set_shader_parameter(&"beam_length",PARTY_BEAM_HEIGHT)
-			beam.extra_cull_margin=35000.0
+			beam.extra_cull_margin=PARTY_BEAM_CULL_MARGIN
 			beam.material_override=material
 			beam.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			beam.hide()
@@ -387,7 +388,8 @@ func _build_party_beams() -> void:
 	_party_ball.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_party_ball.extra_cull_margin=35000.0
 	n.add_child(_party_ball)
-	_party_ball.position=Vector3(0.0,TRACK_Y-.52-PARTY_BALL_RADIUS,0.0)
+	_party_ball.position=Vector3(0.0,TRACK_Y-.52-2.25,0.0)
+	_party_ball.scale=Vector3.ONE*.28
 	_party_ball.hide()
 	_party_ball_solid=_body(n,"PartyMirrorBallBody")
 	var sphere_collision:=CollisionShape3D.new()

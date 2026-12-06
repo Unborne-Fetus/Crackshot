@@ -111,6 +111,25 @@ func _run() -> void:
 	print("PARTY OPTICS 12km rendered energy: ",distant_energy)
 	check(distant_energy>.20,"remote beam visible beyond 2km gameplay camera clip")
 	check(distant.save_png(OUT+"03-distant-beacon.png")==OK,"capture remote beam")
+	# The 0.427.0 low-distance camera used a 1,760m far clip. Prove
+	# 25x that specific baseline; this is an isolated optical witness,
+	# not a claim that the physical map extends 44km.
+	camera.far=1760.0
+	camera.position=Vector3(0,0,44000)
+	camera.look_at(Vector3.ZERO)
+	beam.extra_cull_margin=50000.0
+	beam.hide()
+	var range_control:=await capture()
+	beam.show()
+	material.set_shader_parameter(&"beam_view_far",1760.0)
+	var range_image:=await capture()
+	var range_energy:=0.0
+	for y in range(12,range_image.get_height()-12):
+		for x in range(center_x-6,center_x+6):
+			range_energy+=maxf(0.0,range_image.get_pixel(x,y).get_luminance()-range_control.get_pixel(x,y).get_luminance())
+	print("PARTY OPTICS 44km low-clip energy: ",range_energy)
+	check(range_energy>.20,"25x historical low camera clip still renders a beam")
+	check(range_image.save_png(OUT+"03b-44km-beacon.png")==OK,"capture 25x low-clip witness")
 	# Render the actual Earth-inspired mirror material in isolation.
 	beam.hide()
 	camera.projection=Camera3D.PROJECTION_PERSPECTIVE
@@ -155,6 +174,40 @@ func _run() -> void:
 	print("PARTY OPTICS remote globe energy: ",globe_energy)
 	check(globe_energy>.02,"Earth globe visible beyond normal camera clip")
 	check(globe_remote.save_png(OUT+"05-distant-earth.png")==OK,"capture remote globe")
+	# Render the same decorative billboard shader used at every settlement.
+	globe.hide()
+	camera.far=2000.0
+	camera.position=Vector3(70,25,140)
+	camera.look_at(Vector3.ZERO)
+	var burst:=MeshInstance3D.new()
+	var quad:=QuadMesh.new()
+	quad.size=Vector2(90,90)
+	burst.mesh=quad
+	var effect:=ShaderMaterial.new()
+	effect.shader=preload("res://assets/party_celebration.gdshader")
+	effect.set_shader_parameter(&"tint",Color(1.0,.5,.2))
+	effect.set_shader_parameter(&"progress",.40)
+	effect.set_shader_parameter(&"gain",1.0)
+	burst.material_override=effect
+	viewport.add_child(burst)
+	burst.hide()
+	var burst_control:=await capture()
+	burst.show()
+	var burst_frame:=await capture()
+	var burst_energy:=0.0
+	for y in range(0,burst_frame.get_height(),2):
+		for x in range(0,burst_frame.get_width(),2):
+			burst_energy+=maxf(0.0,burst_frame.get_pixel(x,y).get_luminance()-burst_control.get_pixel(x,y).get_luminance())
+	print("PARTY OPTICS settlement celebration energy: ",burst_energy)
+	check(burst_energy>1.0,"settlement starburst renders in an oblique camera")
+	check(burst_frame.save_png(OUT+"06-settlement-celebration.png")==OK,"capture actual celebration shader")
+	effect.set_shader_parameter(&"gain",0.0)
+	var off_frame:=await capture()
+	var off_energy:=0.0
+	for y in range(0,off_frame.get_height(),4):
+		for x in range(0,off_frame.get_width(),4):
+			off_energy+=absf(off_frame.get_pixel(x,y).get_luminance()-burst_control.get_pixel(x,y).get_luminance())
+	check(off_energy<.1,"settlement celebration fully disappears after fade")
 	if failures==0:
 		print("CRACKSHOT PARTY OPTICS PASS")
 	quit(int(failures>0))
