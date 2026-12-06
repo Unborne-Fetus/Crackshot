@@ -94,16 +94,41 @@ def package(source: Path, output: Path, version: str, commit: str) -> None:
     print(f"SHA-256: {assets[0]['sha256']}")
 
 
+def restore_packaged_exe(output: Path) -> None:
+    manifest = json.loads((output / MANIFEST).read_text(encoding="utf-8"))
+    expected = next((asset for asset in manifest["assets"] if asset["name"] == EXE), None)
+    if expected is None or not isinstance(expected["size"], int) or expected["size"] <= 0:
+        raise ValueError("Release manifest lacks an executable witness.")
+    with zipfile.ZipFile(output / ARCHIVE) as archive:
+        if archive.namelist() != [EXE] or archive.getinfo(EXE).file_size != expected["size"]:
+            raise ValueError("Release ZIP does not contain exactly the expected executable.")
+        binary = archive.read(EXE)
+    validate_exe(binary)
+    if hashlib.sha256(binary).hexdigest() != expected["sha256"]:
+        raise ValueError("EXE from the ZIP does not match the release manifest.")
+    exe_path = output / EXE
+    if exe_path.exists():
+        raise ValueError("Unexpected loose EXE in the ZIP-only transfer.")
+    exe_path.write_bytes(binary)
+    print("Restored and verified the exact EXE from the release ZIP.")
+
+
 def main() -> None:
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--project", type=Path, default=Path("project.godot"))
     cli.add_argument("--print-version", action="store_true")
     cli.add_argument("--native-input", action="store_true", help="Write the verified EXE-only input for native tests, without release packaging.")
+    cli.add_argument("--restore-exe", action="store_true", help="Recover the exact verified EXE from a ZIP-only release transfer.")
     cli.add_argument("--exe", type=Path)
     cli.add_argument("--output", type=Path)
     cli.add_argument("--commit", default="")
     args = cli.parse_args()
     try:
+        if args.restore_exe:
+            if args.output is None or args.native_input or args.print_version or args.exe is not None:
+                cli.error("--restore-exe needs only --output")
+            restore_packaged_exe(args.output)
+            return
         version = project_version(args.project)
         if args.print_version:
             print(version)
@@ -116,7 +141,7 @@ def main() -> None:
             prepare_native_input(args.exe, args.output, version, args.commit)
         else:
             package(args.exe, args.output, version, args.commit)
-    except (ValueError, OSError) as error:
+    except (ValueError, OSError, KeyError, zipfile.BadZipFile) as error:
         cli.error(str(error))
 
 

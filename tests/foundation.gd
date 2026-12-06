@@ -68,11 +68,21 @@ func _run() -> void:
 	expect(exposed.health < exposed.capacity, "grenade blast damages an exposed ordinary plate")
 	expect(sheltered.health == sheltered.capacity, "solid cover blocks grenade blast damage")
 
+	# The rebuilt Pressure Hall no longer puts a breakable wall in its layout.
+	# Supply one real tracked barrier to exercise ordinary restart semantics,
+	# without reintroducing a removed obstruction in the playable room.
+	var restart_panel:=PROP.new()
+	arena.hall_room.add_child(restart_panel)
+	restart_panel.position=Vector3(3.5,1.25,4.0)
+	restart_panel.setup(Vector3(2.2,2.5,.35),StandardMaterial3D.new(),Color("#ffa24c"),true,46.0)
+	restart_panel.breach_changed.connect(func(): arena.wall_opened.emit())
+	arena.barriers.append(restart_panel)
+	await physics_frame
 	# Exercise real restart logic several times after combining game-over,
 	# exhausted equipment, damaged props, and a breached wall in the plate range.
 	for attempt in 3:
 		var target = arena.targets[0]
-		var barrier = arena.barriers[0]
+		var barrier = restart_panel
 		target.take_damage(target.capacity + 1.0)
 		barrier.damage_at(100.0, barrier.global_position)
 		arsenal.super_charge = 100  # Isolated weapon transformation fixture.
@@ -88,7 +98,7 @@ func _run() -> void:
 		expect(game.target_hits == 0 and not game.robot_down and not game.breached, "HUD progress restored")
 		expect(not target.gone and target.health == target.capacity and not target.shape.disabled, "plate collision and health restored")
 		expect(is_equal_approx(target.ring.emission_energy_multiplier, 0.75), "target hit flash cannot leak across restart")
-		expect(barrier.broken_cell_count == 0 and barrier.broken_cell_count == 0 and not barrier.cells[0].collider.disabled and barrier.debris.get_child_count() == 0, "barrier restored")
+		expect(barrier.broken_cell_count == 0 and not barrier.cells[0].collider.disabled and barrier.debris.get_child_count() == 0, "barrier restored")
 		expect(arsenal._grenades.is_empty() and arsenal._effects.is_empty(), "old grenade and effects removed")
 		expect(state.magazine == state.capacity and state.super_remaining == 0.0 and state.grenade_remaining == 0.0, "all weapon state restored")
 		arsenal.active = true
@@ -97,10 +107,10 @@ func _run() -> void:
 	var prior_position: Vector3 = game.player.global_position
 	var prior_slot: int = arsenal.slot
 	arena.targets[0].take_damage(10000.0)
-	arena.barriers[0].damage_at(100.0, arena.barriers[0].global_position)
+	restart_panel.damage_at(100.0, restart_panel.global_position)
 	game._respawn_targets()
 	expect(game.target_hits == 0 and game.current_range == ARENA.RangeId.PLATES and not arena.targets[0].gone, "respawn button restores the practice plates without adding enemies")
-	expect(game.breached and arena.barriers[0].broken_cell_count > 0 and game.player.global_position == prior_position and arsenal.slot == prior_slot, "respawn keeps the player, loadout and destroyed cover")
+	expect(game.breached and restart_panel.broken_cell_count > 0 and game.player.global_position == prior_position and arsenal.slot == prior_slot, "respawn keeps the player, loadout and destroyed cover")
 
 	if failures == 0:
 		print("CRACKSHOT FOUNDATION PASS: weapon swaps, close-cover grenades, repeated restart")
