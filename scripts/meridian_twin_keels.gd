@@ -379,7 +379,8 @@ func _update_party_ball(enabled:bool,delta:float) -> void:
 	_party_ball_rise=move_toward(_party_ball_rise,1.0 if enabled else 0.0,clampf(delta,0.0,.1)/2.4)
 	var rise:=smoothstep(0.0,1.0,_party_ball_rise)
 	_party_ball.position.y=lerpf(TRACK_Y-.52-PARTY_BALL_RADIUS,TRACK_Y+12.0,rise)
-	_party_ball.rotation.y=_party_sweep*.17
+	# Integrate rotation directly; a zero-time update must preserve the pose.
+	_party_ball.rotation.y=fposmod(_party_ball.rotation.y+clampf(delta,0.0,.1)*.17,TAU)
 	(_party_ball.material_override as ShaderMaterial).set_shader_parameter(&"palette_phase",_rainbow_phase)
 	_party_ball.visible=_party_ball_rise>0.0
 
