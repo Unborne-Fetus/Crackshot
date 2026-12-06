@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 334 (v0.334.0)
+
+- Add Meridian Twin Keels with a walkable glass skybridge and a 377 m circular racetrack. Preserve the existing lift and migrate older Skyway checkpoints onto supported landings.
+- Refine rain and slide feedback, rider presentation, and charging-pod behavior. Keep Workshop specimens detailed during plinth jumps and shuffle the original Western score.
+- Separate source checks from manual Windows and Web releases. Correct the rain readiness regression and update release metadata without replacing the existing 333 release.
+
 ## Field Test 333 (v0.333.0)
 
 - Extend the physical text-fit pass to roadside destination markers and relay tower plaques. Use two fixed readable faces, fit complete destination names and mileage without truncation, and preserve the existing roadside pole collider and road clearances.
