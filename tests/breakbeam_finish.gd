@@ -36,19 +36,26 @@ func _run() -> void:
 	for n in body.mesh.get_surface_count():
 		var role: String = body.mesh.surface_get_name(n)
 		found[role]=body.mesh.surface_get_material(n)
-	_check(found.size()==4 and not found.has("Shadow") and front.mesh.get_surface_count()==3 and grip.mesh.get_surface_count()==1,
-		"detached bodies are removed and the attached front details remain in eight batches")
+	_check(found.size()==4 and not found.has("Shadow") and front.mesh.get_surface_count()==2 and grip.mesh.get_surface_count()==2,
+		"exterior sectors are shared with only their dedicated finish batches")
 	var white: StandardMaterial3D = found.get("Ceramic")
 	var black: StandardMaterial3D = found.get("Obsidian")
 	var copper: StandardMaterial3D = found.get("Copper")
 	var carbon: StandardMaterial3D = found.get("Weave")
-	_check(white.albedo_texture.get_image().get_pixel(128,128).get_luminance() >
-		black.albedo_texture.get_image().get_pixel(128,128).get_luminance()+.2,
-		"woven grips + genuine bone/obsidian swatches, not swapped texture bindings")
-	_check(copper.metallic>=.75 and copper.metallic<=.86 and copper.albedo_color.r>copper.albedo_color.b and copper.roughness<.22,
-		"polished copper is retained")
-	_check(grip.mesh.surface_get_material(0)==carbon and cap.material_override==carbon and carbon.albedo_texture!=null,
-		"both grips and Super end cap share the woven carbon finish")
+	_check(white != null and black != null and copper != null and carbon != null, "the four imported finish roles exist")
+	if white!=null and black!=null and copper!=null and carbon!=null:
+		_check(white.albedo_texture!=null and white.albedo_texture==black.albedo_texture
+			and white.albedo_texture==carbon.albedo_texture and copper.normal_texture!=null,
+			"the approved atlas and normal map survive import and are shared among mapped materials")
+		_check(copper.metallic_texture!=null and copper.roughness_texture!=null
+			and Color(white.get_meta(&"workshop_bake_tint")).get_luminance()
+				> Color(black.get_meta(&"workshop_bake_tint")).get_luminance()+.4,
+			"polished copper and warm ceramic/obsidian contrast survive both baked and detailed visuals")
+	_check(cap.material_override.resource_name=="Weave" and cap.material_override.albedo_texture!=null,
+		"the pre-existing Super end cap retains its woven-carbon finish")
+	_check(body.mesh.get_aabb().size.z>.75 and front.mesh.get_aabb().get_center().z<-.20
+		and rig.chassis.find_children("*Shell*", "Skeleton3D", true, false).is_empty(),
+		"the uploaded art is aligned and stripped to a static exterior")
 
 	arsenal.super_charge=100
 	_check(arsenal.activate_super(),"gameplay activates a real shotgun Super")
@@ -60,7 +67,6 @@ func _run() -> void:
 	arsenal.super_remaining=0.0
 	arsenal._process(Arsenal.SUPER_REVERT_TIME+.05)
 	_check(front.is_visible_in_tree() and not cap.is_visible_in_tree(),"expiry restores the approved base exterior")
-	_check(black.get_meta(&"workshop_bake_tint")!=black.albedo_color and copper.has_meta(&"workshop_bake_tint"),"proxy uses the authored finish color")
 	var display := Node3D.new()
 	root.add_child(display)
 	var just_display := Artist.new().build(0,"Breakbeam case",Color.WHITE)

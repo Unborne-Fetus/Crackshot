@@ -51,7 +51,10 @@ func _run()->void:
 		var rig:Dictionary=weapon._viewmodel_rigs[slot]
 		if slot==0:
 			var shell:=rig.chassis.get_node("ApprovedBreakbeamExterior") as MeshInstance3D
-			_verify(shell.is_visible_in_tree() and shell.mesh.get_surface_count()==4,"Breakbeam uses cleaned painted shell")
+			_verify(shell.is_visible_in_tree() and shell.mesh.get_surface_count()==4,"Breakbeam uses the painted upload exterior")
+			var palette: StandardMaterial3D = shell.mesh.surface_get_material(0)
+			_verify(palette != null and palette.albedo_texture != null and palette.metallic_texture != null,
+				"real held exterior uses the uploaded color and metalness maps")
 		else:
 			var base:MeshInstance3D=rig.concept_base
 			var cover:ShaderMaterial=base.get_surface_override_material(0)

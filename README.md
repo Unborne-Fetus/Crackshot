@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 263 (v0.263.0)
+
+- Update Breakbeam’s first-person and Workshop exterior with the approved bone ceramic, obsidian, copper and carbon-fiber palette. Retain the existing Super presentation and gameplay.
+- Breakbeam exterior adapts [Kel-Tec KS7](https://sketchfab.com/3d-models/kel-tec-ks7-3c5981de236446f09c40e717236d9b87) by Vasily under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), with cosmetic recoloring and exterior-only game integration.
+
 ## Field Test 262 (v0.262.0)
 
 - Add a Credits screen to the main and pause menus. It lists Vasily for the Kel-Tec KS7 and D_U for the Desert Tech MDR.
