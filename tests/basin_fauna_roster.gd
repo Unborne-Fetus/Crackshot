@@ -57,6 +57,28 @@ func _run() -> void:
 				draws+=1
 				var mesh_arrays: Array = node.mesh.surface_get_arrays(surface)
 				triangles+=int(mesh_arrays[Mesh.ARRAY_INDEX].size()/3.0)
+		if i==18:
+			var eye_mesh: Mesh = actor._signal_mesh.mesh
+			var seats: PackedVector3Array = eye_mesh.get_meta(&"eye_seats",PackedVector3Array())
+			var faces: PackedVector3Array = eye_mesh.get_meta(&"eye_head_faces",PackedVector3Array())
+			_check(seats.size()==2 and not faces.is_empty(),"Ridge Antler eyes use the actual head geometry")
+			var eye_points: PackedVector3Array = eye_mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+			for seat: Vector3 in seats:
+				var attached := false
+				for j in range(0,faces.size(),3):
+					# Ray across the exact head, through the fitted seat.
+					var axis := Vector3(signf(seat.x),0,0)
+					var hit: Variant = Geometry3D.ray_intersects_triangle(seat+axis*.25,-axis,faces[j],faces[j+1],faces[j+2])
+					if hit is Vector3 and seat.distance_to(hit)<.001:
+						attached=true
+						break
+				var inward := false
+				var outward := false
+				for point: Vector3 in eye_points:
+					if point.distance_to(seat)<.08:
+						inward=inward or absf(point.x)<absf(seat.x)-.005
+						outward=outward or absf(point.x)>absf(seat.x)+.005
+				_check(attached and inward and outward,"Ridge Antler eye crosses the actual head surface rather than floating")
 		if i>=Species.FIRST:
 			max_instances=maxi(max_instances,draws)
 			worst_triangles=maxi(worst_triangles,triangles)

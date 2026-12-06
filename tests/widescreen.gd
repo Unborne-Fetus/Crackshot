@@ -83,7 +83,7 @@ func _check_changelog(game: Node) -> void:
 	var parsed := Notes.parse(fixture,"0.145.0")
 	_check(parsed.size()==3 and parsed[0].version=="0.145.0" and parsed[1].version=="0.144.1"
 		and parsed[2].version=="0.17.0" and parsed[0].body.contains("[url]")
-		and not parsed[0].body.contains("Future") and not parsed[0].body.contains("Duplicate"),
+		and not parsed[0].body.contains("Future") and parsed[0].body.contains("Duplicate"),
 		"changelog parses, orders and filters only current or earlier real release headings")
 	_check(Notes.parse(fixture,"invalid").is_empty(),"changelog never guesses a running version")
 	var bundled := Notes.read_for(game.version)
@@ -100,8 +100,18 @@ func _check_changelog(game: Node) -> void:
 		var heading := sections.get_node_or_null("ReleaseHeading"+str(i)) as Label
 		var body := sections.get_node_or_null("ReleaseBody"+str(i)) as Label
 		_check(heading!=null and heading.text.contains(bundled[i].version)
-			and body!=null and body.text==bundled[i].body,
-			"each real local release has its own plain-text heading and body in one scroll")
+			and body!=null and body.text==bundled[i].summary,
+			"each real local release has its own concise plain-text heading and summary in one scroll")
+	game._changelog_detail.pressed.emit()
+	await process_frame
+	_check(game._changelog_full and game._changelog_detail.has_focus(),"full notes toggle is available and keeps keyboard focus")
+	for i in bundled.size():
+		var full_body := sections.get_node_or_null("ReleaseBody"+str(i)) as Label
+		_check(full_body!=null and full_body.text==bundled[i].body,"full notes retain every distinct bundled change")
+	game._changelog_detail.pressed.emit()
+	await process_frame
+	scrolling.grab_focus()
+	_check(not game._changelog_full,"short notes restore the default view")
 	_check(scrolling.scroll_vertical==0 and game._changelog_card.find_child("ChangelogOlder",true,false)==null
 		and game._changelog_card.find_child("ChangelogNewer",true,false)==null,
 		"scroll starts at the current release and has no pagination")

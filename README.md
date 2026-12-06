@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 329 (v0.329.0)
+
+- Update the widescreen changelog regression to exercise the intended concise default, complete full notes, merged duplicate version headings, and existing navigation. Wire explicit controller focus through the new toggle.
+- Refine Ridge Antler eyes with a dark orbital rim, iris and pupil in a single fitted surface. Use the actual sculpted head triangles to seat the eyes, and embed both antler roots into the head rather than starting outside its elliptical section.
+- Test eye attachment against the actual head triangles and ensure the visible eye mesh crosses that surface. Retain the existing wildlife geometry and surface budgets.
+
 ## Field Test 328 (v0.328.0)
 
 - Enable the existing radio transport in both Workshop galleries with E to start/pause/resume and J to skip, plus touch Radio and Skip controls. Keep the campaign tool selection unchanged and disallow the campaign equipment wheel.

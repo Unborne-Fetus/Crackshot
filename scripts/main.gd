@@ -3984,9 +3984,11 @@ func _build_changelog() -> void:
 	_changelog_detail.name = "ReleaseDetailToggle"
 	_changelog_detail.pressed.connect(_toggle_changelog_detail)
 	_changelog_scroll.focus_neighbor_left = _changelog_scroll.get_path_to(_changelog_back)
-	_changelog_scroll.focus_neighbor_right = _changelog_scroll.get_path_to(_changelog_back)
+	_changelog_scroll.focus_neighbor_right = _changelog_scroll.get_path_to(_changelog_detail)
 	_changelog_back.focus_neighbor_left = _changelog_back.get_path_to(_changelog_scroll)
-	_changelog_back.focus_neighbor_right = _changelog_back.get_path_to(_changelog_scroll)
+	_changelog_back.focus_neighbor_right = _changelog_back.get_path_to(_changelog_detail)
+	_changelog_detail.focus_neighbor_left = _changelog_detail.get_path_to(_changelog_back)
+	_changelog_detail.focus_neighbor_right = _changelog_detail.get_path_to(_changelog_scroll)
 	_changelog_card.hide()
 	get_viewport().size_changed.connect(_update_changelog_layout)
 	_update_changelog_layout()
