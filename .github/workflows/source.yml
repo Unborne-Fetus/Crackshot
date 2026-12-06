@@ -39,7 +39,8 @@ jobs:
           for file in ("windows.yml", "web.yml"):
               text = (Path(".github/workflows") / file).read_text(encoding="utf-8")
               trigger = re.search(r'^on:\s*\n((?:[ \t]+[^\n]+\n|\n)*)', text, re.M)
-              assert trigger and trigger[1].strip() == "workflow_dispatch:", f"{file} must be manual only"
+              expected = "push:\n    branches: [main]\n" + ("  pull_request:\n" if file == "web.yml" else "") + "  workflow_dispatch:"
+              assert trigger and trigger[1].strip() == expected, f"{file} has unexpected build triggers"
           conflicts = []
           for folder, extensions in (("scripts", {".gd", ".gdshader", ".gdshaderinc"}), ("shaders", {".gdshader", ".gdshaderinc"}), ("tests", {".gd"})):
               for file in Path(folder).rglob("*"):
