@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 359 (v0.359.0)
+
+- Follow up on the archived racetrack shell-gap and exterior-visibility reports: close the structural bowl's open underside and the 0.52 m vertical edge between the ring deck and recessed infield with two shared-finish meshes. Match every existing angular endpoint, retain the driving surface, access opening, collision and shadow policy, and check all 128 segments in the native walkthrough. These surfaces address missing coverage; visual acceptance and the wider exterior silhouette report remain open.
+
 ## Field Test 358 (v0.358.0)
 
 - Restore the rebuilt Meridian's view-dependent glazing policy: the shared glass is opaque to an exterior observer and transparent aboard the station, including the lift between landings. Keep its authored tint, polishing wear, roughness, collision and material identity. Update only on mode changes, ignore invalid observer coordinates, and test actual station and exterior locations. This is a partial follow-up to the archived exterior-visibility request; the open-air track silhouette is unchanged.

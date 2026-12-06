@@ -281,6 +281,8 @@ func _racetrack() -> void:
 	var deck:=_surface()
 	var center:=_surface()
 	var skirts:=_surface()
+	var underside:=_surface()
+	var inner_riser:=_surface()
 	var outer_rail:=_surface()
 	var inner_rail:=_surface()
 	var outer_inside:=_surface()
@@ -299,7 +301,13 @@ func _racetrack() -> void:
 		var ca:=ia-Vector3.UP*.52
 		var cb:=ib-Vector3.UP*.52
 		_tri(center,ca,cb,h-Vector3.UP*.52)
-		_quad(skirts,oa,da*48+Vector3.UP*(TRACK_Y-6.2),db*48+Vector3.UP*(TRACK_Y-6.2),ob)
+		var lower_a := da*48+Vector3.UP*(TRACK_Y-6.2)
+		var lower_b := db*48+Vector3.UP*(TRACK_Y-6.2)
+		_quad(skirts,oa,lower_a,lower_b,ob)
+		# Close the underside of the structural bowl and the vertical
+		# datum between ring and infield; match existing segment endpoints.
+		_tri(underside,lower_a,Vector3.UP*(TRACK_Y-6.2),lower_b)
+		_quad(inner_riser,ia,ca,cb,ib)
 		# Omit both sets of barriers at the single port entry throat.
 		if not (absf(oa.z)<5.0 and absf(ob.z)<5.0 and oa.x<0):
 			_quad(outer_rail,oa,ob,ob+Vector3.UP*1.13,oa+Vector3.UP*1.13)
@@ -315,6 +323,11 @@ func _racetrack() -> void:
 	_finish(n,"ContinuousRingRoad",deck,"road",true)
 	_finish(n,"RecessedInfield",center,"keel",true)
 	_finish(n,"StructuralRaceBowl",skirts,"panel")
+	_finish(n,"StructuralRaceBowlUnderside",underside,"keel")
+	_finish(n,"InfieldDatumRiser",inner_riser,"rim")
+	# The existing deck already supplies collision and upper shadow coverage.
+	(n.get_node("StructuralRaceBowlUnderside") as MeshInstance3D).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	(n.get_node("InfieldDatumRiser") as MeshInstance3D).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_finish(n,"OutsideTrackBarrier",outer_rail,"frame",true)
 	_finish(n,"InsideTrackBarrier",inner_rail,"rim",true)
 	# Reverse render faces follow exactly the same openings; do not add collision.

@@ -55,6 +55,21 @@ func _run() -> void:
 			radial.y=0
 			check(skin_normals[i].dot(radial)>0.0,"mirrored carrier plating faces outward")
 	var track := hub.get_node("OpenSkyCircularTrack")
+	var bowl := track.get_node("StructuralRaceBowlUnderside") as MeshInstance3D
+	var riser := track.get_node("InfieldDatumRiser") as MeshInstance3D
+	var cap_vertices: PackedVector3Array = bowl.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var cap_normals: PackedVector3Array = bowl.mesh.surface_get_arrays(0)[Mesh.ARRAY_NORMAL]
+	var riser_vertices: PackedVector3Array = riser.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var riser_normals: PackedVector3Array = riser.mesh.surface_get_arrays(0)[Mesh.ARRAY_NORMAL]
+	check(cap_vertices.size()==128*3 and riser_vertices.size()==128*6,"all 128 bowl and infield sections have closed visual surfaces")
+	for i in range(0,cap_vertices.size(),3):
+		var a := cap_vertices[i]
+		var b := cap_vertices[i+2]
+		check(absf(Vector2(a.x,a.z).length()-48.0)<.001 and absf(Vector2(b.x,b.z).length()-48.0)<.001 and absf(a.y-18.8)<.001 and cap_normals[i].y<-.99,"underside meets skirt and faces the exterior below")
+	for i in range(0,riser_vertices.size(),6):
+		var radial := Vector3(riser_vertices[i].x,0,riser_vertices[i].z).normalized()
+		check(absf(Vector2(riser_vertices[i].x,riser_vertices[i].z).length()-49.0)<.001 and riser_normals[i].dot(radial)>.98,"inner datum closes the edge facing the ring road")
+	check(track.get_node_or_null("StructuralRaceBowlUndersideBody")==null and track.get_node_or_null("InfieldDatumRiserBody")==null,"visual shell does not add hidden collision")
 	var road := track.get_node("ContinuousRingRoad") as MeshInstance3D
 	for normal: Vector3 in road.mesh.surface_get_arrays(0)[Mesh.ARRAY_NORMAL]:
 		check(normal.y>.99,"ring road lighting uses upward surface normals")
