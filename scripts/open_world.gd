@@ -4545,8 +4545,8 @@ func _flush_landscape(holder: Node3D,land: RefCounted,label: String,bore: bool=f
 	if label=="MeridianPromenade":
 		var surface := SurfaceTool.new()
 		surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-		# Draw the exact top of each slab with metre-space UVs, as on
-		# ordinary roads. Turnouts use neutral junction pavement.
+		# Draw the straight approach's exact top with metre-space UVs, as on
+		# ordinary roads. The retired side turnouts contribute no geometry.
 		for i in land.groups[0].size():
 			var slab: Transform3D = land.groups[0][i]
 			var points := [Vector3(-.5,.5,-.5),Vector3(.5,.5,-.5),Vector3(.5,.5,.5),Vector3(-.5,.5,.5)]
@@ -4554,7 +4554,7 @@ func _flush_landscape(holder: Node3D,land: RefCounted,label: String,bore: bool=f
 				var vertex: Vector3 = slab*points[index]
 				vertex.y+=.006
 				surface.set_uv(Vector2(vertex.x,vertex.z))
-				surface.set_color(Color(1,0,0) if i==0 else Color(0,1,0))
+				surface.set_color(Color(1,0,0))
 				surface.add_vertex(vertex)
 		holder.add_child(Road.mesh_instance(surface,"MeridianPromenadeRoad"))
 	else:

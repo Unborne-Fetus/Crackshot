@@ -19,11 +19,11 @@ func _check(value: bool, error: String) -> void:
 func _check_open_promenade() -> void:
 	var land := Landscape.new()
 	land.build_hub(Vector3.ZERO)
-	_check(land.solids.size()==7 and land.groups[0].size()==7 and land.groups[1].is_empty(),"seven original roadway slabs remain with no lights or arrival frame")
+	_check(land.solids.size()==1 and land.groups[0].size()==1 and land.groups[1].is_empty(),"only the straight roadway remains, without the six offshoots, lights or arrival frame")
 	for piece: Array in land.solids:
 		var center: Vector3 = piece[1]
 		var size: Vector3 = piece[2]
-		_check(is_equal_approx(center.y,-.110) and is_equal_approx(size.y,.24),"all remaining promenade solids are recessed pavement, not obstructions")
+		_check(center.is_equal_approx(Vector3(0,-.110,9.0)) and size.is_equal_approx(Vector3(10.8,.24,120.02)),"central approach keeps its original footprint and recessed deck height")
 
 func _run() -> void:
 	var level := Arena.new()

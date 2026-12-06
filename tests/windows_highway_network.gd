@@ -5,6 +5,7 @@ const Route := preload("res://scripts/atlas_route.gd")
 const Stops := preload("res://scripts/friendly_frontier.gd")
 const Beacons := preload("res://scripts/frontier_waypoints.gd")
 const Hwy := preload("res://scripts/frontier_highways.gd")
+const Landscape := preload("res://scripts/frontier_landscape.gd")
 const Rider := preload("res://scripts/player.gd")
 var failures := 0
 
@@ -27,6 +28,22 @@ func _run() -> void:
 	root.add_child(core)
 	_expect(core._frontier_highway_road_ids.is_empty() and core._road_courseways.size()==World.LINKS.size()+World.HUB_LINKS.size(),
 		"the browser's legacy road indices are unchanged")
+	# Exercise the same mesh/collider builder as the streamed Meridian approach.
+	for world: World in [wide,core]:
+		var land := Landscape.new()
+		land.build_hub(Vector3.ZERO)
+		var fixture := Node3D.new()
+		world.add_child(fixture)
+		world._flush_landscape(fixture,land,"MeridianPromenade")
+		var pavement := fixture.get_node("MeridianPromenadeRoad") as MeshInstance3D
+		var solids := fixture.get_node("MeridianPromenadeCollision") as StaticBody3D
+		var bounds := pavement.mesh.get_aabb()
+		_expect(bounds.size.x>=10.799 and bounds.size.x<=10.801 and absf(bounds.size.z-120.02)<.002,
+			"both platform approaches render only the original central lane")
+		_expect(solids.get_child_count()==1,"obsolete turnout collision is also removed")
+		var shape := solids.get_child(0) as CollisionShape3D
+		_expect((shape.shape as BoxShape3D).size.is_equal_approx(Vector3(10.8,.24,120.02)),"straight approach retains its original solid footprint")
+		fixture.free()
 	var network_data := wide.road_network_inputs()
 	var network := Route.build_network(network_data.roads,network_data.count)
 	var origins: Array[Vector2] = [World.HUB_MAP,Vector2(-8700,7500),Vector2(7100,-3700)]

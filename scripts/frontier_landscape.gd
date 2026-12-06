@@ -159,15 +159,10 @@ func _brine_loom(riser: Vector3, route: Vector3, outside: Vector3) -> void:
 		put(throat+frame.z*face*.66,Vector3(1.62,.13,.072),frame,TEAL,false,true)
 
 func build_hub(at: Vector3) -> void:
-	# Match the standard Basin road appearance. Preserve the original
-	# seven low slabs and turnout footprint; remove the luminous street
-	# poles, lane strips and decorative arrival frame.
+	# Keep only the continuous central approach. The six obsolete side
+	# turnouts are removed from both the visible pavement and solid list.
 	const PAVEMENT_CENTER_Y := -0.110
 	part(at+Vector3(0,PAVEMENT_CENTER_Y,9.0),Vector3(10.8,0.24,120.02),0,TARMAC,true)
-	for side: float in [-1.0,1.0]:
-		part(at+Vector3(side*7.1,PAVEMENT_CENTER_Y,-21.0),Vector3(3.37,.24,25.0),0,TARMAC,true)
-		part(at+Vector3(side*11.9,PAVEMENT_CENTER_Y,14.0),Vector3(13.0,.24,4.8),0,TARMAC,true)
-		part(at+Vector3(side*11.9,PAVEMENT_CENTER_Y,-36.0),Vector3(13.0,.24,4.8),0,TARMAC,true)
 
 func bar(a: Vector3,b: Vector3,width: float,tint: Color,solid: bool=false,glow: bool=false) -> void:
 	var v := b-a

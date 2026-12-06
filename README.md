@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 351 (v0.351.0)
+
+- Address the archived approach-road offshoot report: remove all six old lateral pavement slabs from the Meridian promenade's shared visible and solid geometry. Retain the original 10.8 m wide central lane, length, height and road finish. Update the source-level geometry contract and add checks of the actual shared mesh and collision builder for both world extents. Runtime visual acceptance remains pending.
+
 ## Field Test 350 (v0.350.0)
 
 - Fix the new mounted-caption regression in Windows export validation: compare engine-stored visibility distances with floating-point tolerance in both gallery and specimen-carry tests. Preserve the actual 5.5 m title and 3.8 m scale distances, placement, fitting and plaque count checks. The v348 CI log identified the exact failing assertion; the v349 steel gate repair remains included.
