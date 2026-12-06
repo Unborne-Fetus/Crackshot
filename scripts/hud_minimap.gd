@@ -235,7 +235,15 @@ func _draw() -> void:
 		var offset := map_offset(waypoint.map,at,radius)
 		if offset.length_squared()<pow(radius-6.0,2.0):
 			var ink := AQUA if waypoint.unlocked else Color("#d5c6aa")
-			if waypoint.get("boss",false):
+			if atlas.is_meridian_marker(waypoint):
+				var station_at:=center+offset
+				var hull:PackedVector2Array=atlas.meridian_outline(station_at,5.5)
+				draw_colored_polygon(hull.slice(0,hull.size()-1),Color("#131b29"))
+				draw_polyline(hull,AMBER,1.3,true)
+				for side:float in [-1.0,1.0]:
+					draw_line(station_at+Vector2(side*1.9,-2.1),station_at+Vector2(side*1.9,2.1),AMBER,1.1,true)
+				draw_line(station_at+Vector2(-1.9,0),station_at+Vector2(1.9,0),AMBER,1.0,true)
+			elif waypoint.get("boss",false):
 				_draw_boss_diamond(center+offset)
 			else:
 				draw_arc(center+offset,4.0,0,TAU,16,ink,1.2,true)

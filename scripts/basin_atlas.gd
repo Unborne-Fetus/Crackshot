@@ -15,6 +15,7 @@ const AMBER := Color("#ffd575")
 const ANOMALY := Color("#ef9dfa")
 const TOWER_LOCKED := Color("#d5c6aa")
 const TOWER_ONLINE := Color("#96ffe9")
+const MERIDIAN_INK := Color("#ffd575")
 const WAYPOINT_RADIUS := 15.0
 const FRIENDLY_INK := Color("#9bd7a5")
 const SITE_RADIUS := 10.0
@@ -723,6 +724,16 @@ func _draw_target_card(map: Rect2,font: Font,title: String,help: String,ink: Col
 	draw_string(font,Vector2(left,map.end.y+51*ui),_fit_text(font,title.to_upper(),width,heading_size),HORIZONTAL_ALIGNMENT_LEFT,-1,heading_size,ink)
 	draw_string(font,Vector2(left,map.end.y+66*ui),_fit_text(font,help,width,help_size),HORIZONTAL_ALIGNMENT_LEFT,-1,help_size,ink)
 
+# The twin-keel station uses a unique silhouette on both maps.
+func is_meridian_marker(point:Dictionary) -> bool:
+	return StringName(point.get("id",&""))==&"meridian"
+
+func meridian_outline(center:Vector2,radius:float) -> PackedVector2Array:
+	var shape:=PackedVector2Array()
+	for p:Vector2 in [Vector2(-1,-.42),Vector2(-.50,-.83),Vector2(.50,-.83),Vector2(1,-.42),Vector2(1,.42),Vector2(.50,.83),Vector2(-.50,.83),Vector2(-1,.42),Vector2(-1,-.42)]:
+		shape.append(center+p*radius)
+	return shape
+
 func _draw_waypoints(map: Rect2,font: Font,target: Vector2i) -> void:
 	var ui := _ui_scale()
 	var captured := _use_virtual_cursor
@@ -747,6 +758,15 @@ func _draw_waypoints(map: Rect2,font: Font,target: Vector2i) -> void:
 			continue
 		draw_set_transform(center,0.0,Vector2.ONE*ui)
 		center = Vector2.ZERO
+		if is_meridian_marker(point):
+			var r:=10.0 if active else 8.0
+			var hull:=meridian_outline(center,r)
+			draw_colored_polygon(hull.slice(0,hull.size()-1),Color("#131b29"))
+			draw_polyline(hull,MERIDIAN_INK,2.1 if active else 1.5,true)
+			for side:float in [-1.0,1.0]:
+				draw_line(Vector2(side*r*.35,-r*.43),Vector2(side*r*.35,r*.43),MERIDIAN_INK,1.8,true)
+			draw_line(Vector2(-r*.35,0),Vector2(r*.35,0),MERIDIAN_INK,1.3,true)
+			continue
 		draw_circle(center,10.5 if active else 8.3,Color("#131b29"),true,-1,true)
 		draw_arc(center,10.0 if active else 7.8,0,TAU,28,edge,2.1 if active else 1.25,true)
 		if point["unlocked"]:

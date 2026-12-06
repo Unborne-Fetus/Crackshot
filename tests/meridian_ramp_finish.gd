@@ -77,11 +77,17 @@ func _verify() -> void:
 			_check(t>=-.001 and t<=1.001 and absf(absf(p.x)-5.5)<.002 and
 				(at.y-grade)<.002 and (at.y-grade)>-.302,
 				"shell is fixed to the real slope and never projects into the roadway")
+	var shoulders:=hub.get_node("StarboardArrival").find_children("ArrivalRampMetalShoulder*","MeshInstance3D",false,false)
+	_check(shoulders.size()==2,"both arrival ramp edges have a visible metal extension")
+	for shoulder in shoulders:
+		var span: AABB=shoulder.mesh.get_aabb()
+		_check(is_equal_approx(span.size.x,1.1),"each shoulder extends metal width by 1.1m")
+		_check(shoulder.get_parent().get_node_or_null(String(shoulder.name)+"Body")!=null,"each metal shoulder has matching collision")
 	_check(ramp_mesh!=null and ramp_mesh.material_override==Look.kit("ramp"),"real visible ramp surface owns the candidate shader")
 	_check(Look.kit("ramp").get_shader_parameter(&"ramp_plating")==true,"ramp uses modeled traction finish")
 	var ramp_color: Color = Look.kit("ramp").get_shader_parameter(&"finish_color")
 	var deck_color: Color = Look.kit("deck").get_shader_parameter(&"finish_color")
-	_check(ramp_color.get_luminance() < deck_color.get_luminance() * .55 and ramp_color.s < .18,
+	_check(ramp_color.get_luminance() < deck_color.get_luminance() * .40 and ramp_color.s < .18,
 		"arrival lane reads as neutral charcoal rather than the standard blue-grey deck")
 	for stable: String in ["deck","tread","cladding","rail","trim"]:
 		_check(Look.kit(stable).get_shader_parameter(&"ramp_plating")!=true,stable+" does not inherit traction finish")

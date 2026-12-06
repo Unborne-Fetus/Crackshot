@@ -575,6 +575,16 @@ func _arrival() -> void:
 		_box(n,"RoadCentreDash",a,Vector3(.14,.035,1.9),"paint",false,
 			Basis(Vector3.RIGHT,atan2(DECK_Y-foot.y,55.0)))
 	for side: float in [-1,1]:
+		# Exposed metal shoulder extends beyond the road guard; its solid
+		# surface stays below the lane datum and never crosses the drive path.
+		var apron:=_surface()
+		var inner:=Vector3(side*5.5,-.08,0)
+		var outer:=Vector3(side*6.6,-.08,0)
+		if side>0.0:
+			_quad(apron,foot+inner,ARRIVAL_THRESHOLD+inner,ARRIVAL_THRESHOLD+outer,foot+outer)
+		else:
+			_quad(apron,foot+outer,ARRIVAL_THRESHOLD+outer,ARRIVAL_THRESHOLD+inner,foot+inner)
+		_finish(n,"ArrivalRampMetalShoulder",apron,"rim",true)
 		var o:=Vector3(side*5.52,.16,0)
 		_beam(n,"RoadGuard",foot+o+Vector3.UP*.40,ARRIVAL_THRESHOLD+o+Vector3.UP*.40,.83,"rim",true)
 		_beam(n,"RoadEdgeLight",foot+o+Vector3.UP*.84,ARRIVAL_THRESHOLD+o+Vector3.UP*.84,.08,"light")

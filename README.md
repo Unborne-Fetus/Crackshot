@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 441 (v0.441.0)
+
+- Give Meridian a distinct gold twin-keel waypoint silhouette in both atlas and minimap.
+- Darken the arrival ramp finish and extend its two metal shoulders with matching collision.
+
 ## Field Test 440 (v0.440.0)
 
 - Initialize the Earth globe entirely inside the racetrack well and verify its full rise and retraction sequence.
