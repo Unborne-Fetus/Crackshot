@@ -129,10 +129,15 @@ func _run() -> void:
 	_expect(int(a.get_status().get("magazine", -1)) == pistol_mag - 1, "the buffered click fires only once")
 	_expect(a.reload_weapon(), "pistol can begin reload")
 	_expect(not a.request_fire(), "early reload input is not an immediate shot")
-	a.tick_timers(0.55)
-	_expect(float(a.get_status().get("reload_progress", 0.0)) > 0.75, "reload reports visible progress")
+	# This checks the last part of the current animation, not the old
+	# reload duration from before the sidearm animation was replaced.
+	var remaining: float = a.FIRE_BUFFER_WINDOW*.5
+	var reload_duration: float = a.WEAPONS[2]["reload"]
+	a.tick_timers(reload_duration-remaining)
+	var progress:float=float(a.get_status().get("reload_progress",0.0))
+	_expect(progress > 0.75 and progress < 1.0, "reload reports visible progress before completion")
 	_expect(not a.request_fire(), "end-of-reload press waits until the magazine is ready")
-	a.tick_timers(0.09)
+	a.tick_timers(remaining+.02)
 	_expect(int(a.get_status().get("magazine", -1)) == pistol_mag - 1, "click near reload finish fires once after refill")
 	a.select_weapon(3)
 	a.request_fire()

@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 443 (v0.443.0)
+
+- Give both North Ramp sentries a darker gunmetal finish, preserving their articulated arms and illuminated opalite tanks.
+- Correct the Web smoke fixture to test the current reload duration and still require a queued input to fire exactly once.
+
 ## Field Test 442 (v0.442.0)
 
 - Keep the moving Skyway lift's environmental view synchronized during report descriptions, while preserving the original mark and disabled player input.
