@@ -13,6 +13,10 @@ const SOURCE_KINDS := [&"fauna",&"canopy",&"understory",&"polisher"]
 var specimen := -1
 const MAX_LOANS := 8
 var staged: Dictionary = {}
+# Visual settling only: final placement is still validated and reserved.
+const DROP_GRAVITY := 9.8
+const DROP_MAX_HEIGHT := .65
+var _settling: Dictionary = {}
 var _node: Node3D
 
 func build(room: Node3D, steel: Material, shell: Material, border: Material) -> void:
@@ -159,11 +163,58 @@ func hint(room: Node3D, feet: Vector3, eye: Transform3D) -> String:
 		return "V: PICK UP MODEL" if reserved_count()<MAX_LOANS else "RETURN A STAGED MODEL FIRST"
 	return ""
 
-func _put_down(room: Node3D,at: Vector3) -> void:
-	_node.transform=Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*_stage_scale(room)),at)
+func _drop_height(room: Node3D,at: Vector3,id: int) -> float:
+	# Validate the entire vertical swept volume, not just the landing.
+	# If a low ceiling/fixture prevents settling, use the exact safe pose.
+	var size := _stage_size(room,id)
+	for height: float in [DROP_MAX_HEIGHT,.32,.12]:
+		var swept := size+Vector3.UP*height
+		var volume := AABB(at-Vector3(size.x*.5,0,size.z*.5),swept)
+		var occupied := false
+		for other: int in staged:
+			var position: Vector3 = staged[other]
+			var dimensions := _stage_size(room,other)
+			if volume.intersects(AABB(position-Vector3(dimensions.x*.5,0,dimensions.z*.5),dimensions)):
+				occupied=true
+				break
+		if occupied:
+			continue
+		var shape := BoxShape3D.new()
+		shape.size=Vector3(maxf(.03,swept.x-.035),maxf(.03,swept.y-.035),maxf(.03,swept.z-.035))
+		var query := PhysicsShapeQueryParameters3D.new()
+		query.shape=shape
+		query.collision_mask=1
+		query.transform=Transform3D(room.global_basis.orthonormalized(),room.to_global(at+Vector3.UP*swept.y*.5))
+		if room.get_world_3d().direct_space_state.intersect_shape(query,1).is_empty():
+			return height
+	return 0.0
+
+func _put_down(room: Node3D,at: Vector3,settle: bool = false) -> void:
+	var height := _drop_height(room,at,specimen) if settle else 0.0
+	_node.transform=Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*_stage_scale(room)),at+Vector3.UP*height)
 	staged[specimen]=at
+	if height>0.0:
+		_settling[specimen]=Vector2(height,0.0)
 	specimen=-1
 	_node=null
+
+func advance_drops(room: Node3D,delta: float) -> void:
+	if not is_finite(delta) or delta<=0.0:
+		return
+	for id: int in _settling.keys():
+		var payload: Node3D = room._payloads.get(id)
+		if not is_instance_valid(payload) or not staged.has(id):
+			_settling.erase(id)
+			continue
+		var state: Vector2 = _settling[id]
+		var elapsed := state.y+delta
+		var remaining := maxf(0.0,state.x-.5*DROP_GRAVITY*elapsed*elapsed)
+		var at: Vector3 = staged[id]
+		payload.position=at+Vector3.UP*remaining
+		if remaining<=0.0:
+			_settling.erase(id)
+		else:
+			_settling[id]=Vector2(state.x,elapsed)
 
 func toggle(room: Node3D,feet: Vector3,eye: Transform3D) -> void:
 	if is_instance_valid(_node):
@@ -173,10 +224,11 @@ func toggle(room: Node3D,feet: Vector3,eye: Transform3D) -> void:
 			_node=null
 			return
 		var at: Variant = _table_drop(room) if _at_station(room,feet) else null
-		if at==null:
+		var floor_placement := at==null
+		if floor_placement:
 			at=_floor_drop(room,feet,eye)
 		if at!=null:
-			_put_down(room,at)
+			_put_down(room,at,floor_placement)
 		return
 	var id := _faced_case(room,feet,eye)
 	var staged_id := _pick_staged(room,feet,eye,id<0)
@@ -184,6 +236,7 @@ func toggle(room: Node3D,feet: Vector3,eye: Transform3D) -> void:
 		specimen=staged_id
 		_node=room._payloads[specimen] as Node3D
 		staged.erase(specimen)
+		_settling.erase(specimen)
 		follow(room,eye)
 		return
 	if id<0 or not _eligible(room,id) or reserved_count()>=MAX_LOANS:
@@ -239,6 +292,7 @@ func restore(room: Node3D) -> void:
 	for id: int in staged:
 		_restore_one(room,id)
 	staged.clear()
+	_settling.clear()
 	_restore_one(room,specimen)
 	_node=null
 	specimen=-1

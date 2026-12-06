@@ -95,6 +95,17 @@ func _run() -> void:
 	assert(room._carry.staged.has(id) and room._carry.staged.has(second) and room._carry.specimen<0)
 	assert(Vector3(room._carry.staged[second]).is_equal_approx(floor_at),"input stages at the physically checked point")
 	assert(room._specimen_colliders[second].collision_layer==0)
+	var dropped: Node3D = room._payloads[second]
+	var landing: Vector3 = floor_at
+	assert(room._carry._settling.has(second),"clear aisle allows gravity settling")
+	var start_height := dropped.position.y
+	assert(start_height>landing.y and start_height<=landing.y+Carry.DROP_MAX_HEIGHT+.001)
+	room._carry.advance_drops(room,0.0)
+	assert(is_equal_approx(dropped.position.y,start_height),"zero clock advance holds the pose")
+	room._carry.advance_drops(room,.05)
+	assert(dropped.position.y<start_height and dropped.position.y>landing.y,"fall advances without snapping")
+	room._carry.advance_drops(room,1.0)
+	assert(dropped.position.is_equal_approx(landing) and not room._carry._settling.has(second),"land exactly at the reserved safe point")
 	game.player.relocate_player(approach)
 	game._tick_surface_workshop()
 	# Staged specimens reserve their detail slots as the
@@ -131,7 +142,7 @@ func _run() -> void:
 	detail = room._payloads[id]
 	game._pause(false)
 	game.main_menu_button.pressed.emit()
-	assert(room._carry.specimen<0 and room._carry.staged.is_empty() and detail.get_parent()==room._mounts[id])
+	assert(room._carry.specimen<0 and room._carry.staged.is_empty() and room._carry._settling.is_empty() and detail.get_parent()==room._mounts[id])
 	assert(room._payloads[second].get_parent()==room._mounts[second] and room._specimen_colliders[second].collision_layer==1)
 	assert(not is_instance_valid(game._surface_workshop) and not FileAccess.file_exists(save_path)
 		and game.player.global_position.is_equal_approx(origin))

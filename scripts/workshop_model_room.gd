@@ -768,6 +768,7 @@ func detail_camera_far() -> float:
 	return CAMERA_FAR
 
 func animate_previews(delta: float) -> void:
+	_carry.advance_drops(self,delta)
 	# Only the already-loaded detail payloads animate; the distant mesh
 	# library stays static outside the forty-specimen streaming budget.
 	for payload: Node3D in _payloads.values():

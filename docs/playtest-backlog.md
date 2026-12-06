@@ -604,3 +604,7 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 ### Field Test 283 — staging clearance fixture
 
 - Repair the multiple-specimen regression fixture after Windows v282 rejected its central floor placement. Probe three clear side-aisle approaches using the existing production collision query, require successful placement at the checked point, retain overlap, budget, pause and restoration assertions, and exit explicitly on fixture failure rather than timing out. The gameplay placement rules and Windows release gate remain unchanged. Windows v282 job 145907884353 confirmed the rejected floor point. Hypothesis: relief-table proximity. New fixture and complete regression results pending.
+
+### Field Test 284 — gravity-settled specimen placement
+
+- Partial follow-up to `6c7d0df873baea5c104641d7cbba02fc`. Give floor-staged museum specimens a short gravity-driven visual descent to their validated landing point. Check the entire vertical swept volume, reserve the destination immediately, settle without bounce or penetration, cancel motion on pickup and clear it on exit. Preserve deliberate tabletop placement, the eight-loan limit, existing collision and rendering budgets. Add deterministic start, hold, intermediate and exact landing assertions. This is bounded visual settling, not free rigid-body physics; low clearance uses a safe immediate landing. Validation pending.
