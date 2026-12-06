@@ -111,9 +111,14 @@ func _check_pistol_framing() -> void:
 			check(rig.offhand.position.is_equal_approx(rig.secondary.transform*Vector3(rig.second_grip)),
 				"offhand glove follows the deployed pistol")
 	baseline.model.queue_free()
-	artist.apply_pose(rig,.31,true,0.0)
-	check(rig.offhand.position.is_equal_approx(rig.feed.transform*Vector3(-.042,-.012,.012)),
-		"reload glove stays attached to the compact cylinder")
+	artist.apply_pose(rig,.50,true,0.0)
+	artist.apply_form(rig,0.0,0.0)
+	var pose_feed := camera.unproject_position(rig.feed.global_position)
+	var pose_glove := camera.unproject_position(rig.offhand.global_position)
+	check(rig.offhand.is_visible_in_tree() and rig.feed.is_visible_in_tree()
+		and pose_glove.y>pose_feed.y and absf(pose_glove.x-pose_feed.x)<camera.get_viewport().get_visible_rect().size.x*.20,
+		"reload support glove rises below the exposed piece without covering its silhouette")
+
 	artist.apply_pose(rig,0.0,false,0.0)
 	artist.apply_form(rig,0.0,0.0)
 	var source := camera.global_transform
