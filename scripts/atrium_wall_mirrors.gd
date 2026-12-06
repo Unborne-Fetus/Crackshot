@@ -86,7 +86,16 @@ func set_quality(value: int,smoothing: bool=false) -> void:
 		_view.msaa_3d=capture_msaa(_quality,_edge_smoothing,OS.has_feature("web"))
 	_remaining=0.0
 
-func _select(observer: Vector3) -> int:
+# A conservative half-space check: only reject a panel when its entire
+# bounding sphere is behind the viewer. Peripheral and close-up panels
+# remain eligible; a missing direction preserves the old proximity policy.
+func _in_view_half_space(panel: MeshInstance3D,observer: Vector3,forward: Vector3) -> bool:
+	if not forward.is_finite() or forward.length_squared()<.0001:
+		return true
+	var radius := .5*sqrt(pow(PANEL_SIZE.x*panel.global_basis.x.length(),2.0)+pow(PANEL_SIZE.y*panel.global_basis.y.length(),2.0))+.1
+	return (panel.global_position-observer).dot(forward.normalized())>=-radius
+
+func _select(observer: Vector3,forward: Vector3=Vector3.ZERO) -> int:
 	var nearest := MAX_RANGE*MAX_RANGE
 	var selected := -1
 	for i in _panels.size():
@@ -94,7 +103,7 @@ func _select(observer: Vector3) -> int:
 		var relative := observer-panel.global_position
 		var depth := relative.dot(panel.global_basis.z)
 		var distance := relative.length_squared()
-		if depth>.12 and distance<nearest:
+		if depth>.12 and distance<nearest and _in_view_half_space(panel,observer,forward):
 			nearest=distance
 			selected=i
 	# Keep the current panel until the alternative is meaningfully closer.
@@ -102,7 +111,7 @@ func _select(observer: Vector3) -> int:
 	if selected>=0 and _active>=0 and selected!=_active:
 		var current := _panels[_active]
 		var relative := observer-current.global_position
-		if relative.dot(current.global_basis.z)>.12 and relative.length()<MAX_RANGE:
+		if relative.dot(current.global_basis.z)>.12 and relative.length()<MAX_RANGE and _in_view_half_space(current,observer,forward):
 			if relative.length()<=sqrt(nearest)+SWITCH_MARGIN:
 				return _active
 	return selected
@@ -116,8 +125,8 @@ func _deactivate() -> void:
 	if is_instance_valid(_view):
 		_view.render_target_update_mode=SubViewport.UPDATE_DISABLED
 
-func tick(delta: float,observer: Vector3,enabled: bool) -> void:
-	var chosen := _select(observer) if enabled and _quality>0 and is_visible_in_tree() else -1
+func tick(delta: float,observer: Vector3,enabled: bool,forward: Vector3=Vector3.ZERO) -> void:
+	var chosen := _select(observer,forward) if enabled and _quality>0 and is_visible_in_tree() else -1
 	if chosen<0:
 		_deactivate()
 		return

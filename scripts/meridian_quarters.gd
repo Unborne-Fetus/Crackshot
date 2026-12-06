@@ -158,10 +158,10 @@ func sync_rewards(rewards: Dictionary) -> void:
 		_slots[id].display.visible = unlocked
 		_slots[id].placeholder.visible = not unlocked
 
-func tick_display_mirror(delta: float,observer: Vector3,enabled: bool,_describing := false,quality := 1,smoothing := false) -> void:
+func tick_display_mirror(delta: float,observer: Vector3,enabled: bool,_describing := false,quality := 1,smoothing := false,forward: Vector3=Vector3.ZERO) -> void:
 	if is_instance_valid(_wall_mirrors):
 		_wall_mirrors.set_quality(quality,smoothing)
-		_wall_mirrors.tick(delta,observer,enabled)
+		_wall_mirrors.tick(delta,observer,enabled,forward)
 	if is_instance_valid(_bike):
 		# A report editor keeps the camera visible, so preserve the same
 		# bounded exhibit feed as during normal observation.

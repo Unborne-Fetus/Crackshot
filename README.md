@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 357 (v0.357.0)
+
+- Follow up on the archived Atrium frame-stall report: skip live wall-mirror captures only when the entire panel bounding sphere is behind the current view. Retain peripheral and close-up panels, current quality settings, report-editor behavior, nearest-panel hysteresis for eligible panels and the existing shared viewport. Restore the same target on turning back. Add tests for direction changes, hidden-panel hysteresis, near-field eligibility and viewport reuse. Original frame stalls remain unverified.
+
 ## Field Test 356 (v0.356.0)
 
 - Preserve the corrected upward arrival ramp face from v355 and center its local mesh coordinates for the existing traction finish. Offset its mesh and solid together, keeping the same surveyed world footprint and slope. Add local-bounds and transform checks to the existing ramp gate.

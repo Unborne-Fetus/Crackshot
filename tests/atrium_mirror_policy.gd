@@ -26,6 +26,13 @@ func _run() -> void:
 	check(mirrors._select(Vector3(20,11,3))==1,"meaningfully nearer panel switches")
 	check(mirrors._select(Vector3(29,11,0))==-1,"observer behind both panels selects neither")
 	check(mirrors._select(Vector3(-100,11,0))==-1,"out of range selects neither")
+	mirrors._active=-1
+	check(mirrors._select(Vector3(20,11,-11),Vector3.RIGHT)==0,"forward-facing mirror remains eligible")
+	check(mirrors._select(Vector3(20,11,-11),Vector3.LEFT)==-1,"both fully behind camera do not request capture")
+	check(mirrors._select(Vector3(20,11,0),Vector3.BACK)==1,"farther visible panel is preferred over a behind-camera panel")
+	mirrors._active=0
+	check(mirrors._select(Vector3(20,11,0),Vector3.BACK)==1,"hysteresis cannot retain a behind-camera panel")
+	check(mirrors._select(Vector3(26,11,-11),Vector3.LEFT)==0,"conservative near-field bound preserves edge visibility")
 	# The active panel remains live while the report UI is visible;
 	# the caller continues to enable it without advancing simulation.
 	mirrors._active=-1
@@ -34,6 +41,10 @@ func _run() -> void:
 	var view := mirrors._view
 	mirrors.tick(.05,Vector3(20,11,-11),true)
 	check(mirrors._active==0 and mirrors._view==view,"stationary observation retains the single capture target")
+	mirrors.tick(.05,Vector3(20,11,-11),true,Vector3.LEFT)
+	check(mirrors._active==-1 and view.render_target_update_mode==SubViewport.UPDATE_DISABLED,"looking away disables the capture without reallocating")
+	mirrors.tick(.05,Vector3(20,11,-11),true,Vector3.RIGHT)
+	check(mirrors._active==0 and mirrors._view==view,"looking back reactivates the same reflection target")
 	# Exercise distance and quality changes on the actual capture,
 	# rather than checking only the static quality lookup.
 	var panel: MeshInstance3D = mirrors._panels[0]
