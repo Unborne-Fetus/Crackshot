@@ -6,7 +6,7 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 ## Field Test 416 (v0.416.0)
 
-- Fit a tapered covered gallery roof and transparent diagonal return to meet the bow glazing; connect both angled pane ends to the recessed portal jambs.
+- Fit a tapered covered gallery roof and transparent diagonal return to meet the bow glazing; connect the reported starboard pane to its recessed portal jamb while preserving the port-side rest pod and display access.
 - Preserve station lighting and glazing on the narrow walkable keel rim.
 - Remove three marked partitions between adjacent rooms, close the roof and exterior gaps, and fit the redundant entry with glass. Remove the Tutorial shutter and retain its original lintel.
 - Restore the remaining garage shutter's clean dark steel finish and accent strips, preserving its leaf and travel.

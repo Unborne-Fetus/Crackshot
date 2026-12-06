@@ -361,13 +361,16 @@ func _arrival() -> void:
 		var glazing_length:=glazing_axis.length()*(BOW_GLAZING_FAR_T-BOW_GLAZING_NEAR_T)
 		_box(n,"HubGlazedWing",Vector3(midpoint_at_glass.x,14.50,midpoint_at_glass.z),Vector3(.24,6.70,glazing_length),"glass",true,glazing_basis)
 		_box(n,"HubLowerGlazingSill",Vector3(midpoint_at_glass.x,11.37,midpoint_at_glass.z),Vector3(.48,.73,glazing_length),"rim",true,glazing_basis)
-		var pane_end:=shoulder_start.lerp(shoulder_end,BOW_GLAZING_FAR_T)
-		var pillar:=Vector3(91+edge*7.2,17.60,89.0)
-		var return_axis:=pillar-pane_end
-		var return_mid:=(pillar+pane_end)*.5
-		var return_basis:=Basis(Vector3.UP,atan2(return_axis.x,return_axis.z))
-		_box(n,"PortalGlazingReturn",Vector3(return_mid.x,14.50,return_mid.z),Vector3(.24,6.70,return_axis.length()+.22),"glass",true,return_basis)
-		_box(n,"PortalGlazingReturnSill",Vector3(return_mid.x,11.37,return_mid.z),Vector3(.48,.73,return_axis.length()+.22),"rim",true,return_basis)
+		# The report identifies the starboard pane only. The port-side gap
+		# is the clearance for the charging pod and nearby furniture.
+		if edge>0.0:
+			var pane_end:=shoulder_start.lerp(shoulder_end,BOW_GLAZING_FAR_T)
+			var pillar:=Vector3(91+edge*7.2,17.60,89.0)
+			var return_axis:=pillar-pane_end
+			var return_mid:=(pillar+pane_end)*.5
+			var return_basis:=Basis(Vector3.UP,atan2(return_axis.x,return_axis.z))
+			_box(n,"PortalGlazingReturn",Vector3(return_mid.x,14.50,return_mid.z),Vector3(.24,6.70,return_axis.length()+.22),"glass",true,return_basis)
+			_box(n,"PortalGlazingReturnSill",Vector3(return_mid.x,11.37,return_mid.z),Vector3(.48,.73,return_axis.length()+.22),"rim",true,return_basis)
 		# Small viewing seats in the unused side bays, aligned to the
 		# glazing rather than protruding into the central arrival lane.
 		var inward := glazing_basis.x*(-edge)
