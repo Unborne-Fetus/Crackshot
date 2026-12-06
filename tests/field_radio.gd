@@ -420,7 +420,7 @@ func _run() -> void:
 		var foot:=beam.position-beam.basis.y*beam_mesh.height*.5
 		check(foot.distance_to(hub._party_beam_origins[i])<.002 and foot.y<3.0,"sweeping beam stays anchored underneath")
 	var party_ball:MeshInstance3D=hub._party_ball
-	check(party_ball.visible and party_ball.position.y>hub.TRACK_Y-.52-hub.PARTY_BALL_RADIUS,"mirror ball begins rising during party")
+	check(hub._party_hatch_open>0.0,"party opens the infield hatch before ball deployment")
 	for i in 25:
 		hub.set_underside_rainbow(true,.1)
 	check(absf(party_ball.position.y-(hub.TRACK_Y+12.0))<.01 and (party_ball.mesh as SphereMesh).radius==8.0,"large mirror ball rises above center infield with walking clearance")
@@ -429,6 +429,12 @@ func _run() -> void:
 	check(hub._party_pedestal.visible and hub._party_pedestal_solid.collision_layer==1,"deployed telescoping pedestal is solid")
 	check(is_equal_approx(hub._party_pedestal.position.y+hub._party_pedestal.scale.y*.5,party_ball.position.y-8.0),"pedestal joins ball bottom without a gap")
 	check((party_ball.material_override as ShaderMaterial).shader.code.contains("float land=continent"),"Earth-inspired geographic tile pattern")
+	check(hub._party_hatch_open==1.0 and hub._party_hatch_panels.size()==2,"two hatch leaves fully open")
+	for i in 2:
+		check(absf(hub._party_hatch_panels[i].position.x)>9.0 and hub._party_hatch_bodies[i].collision_layer==0,"open leaf retracts beneath the surrounding floor")
+	check(hub._party_reflections.size()==6,"six bounded reflected light pools")
+	for spot in hub._party_reflections:
+		check(spot.visible and spot.light_energy>0.0 and spot.spot_angle<5.0 and spot.spot_range<=65.0,"reflection projects narrow actual light onto surroundings")
 	check(hub._party_beam_heads.size()==11,"all eleven searchlights have physical visual fixtures")
 	check(is_equal_approx(hub._party_strength,1.0),"party lighting reaches full strength after fade-in")
 	var old_pose:Basis=hub._party_beams[0].basis
@@ -468,6 +474,11 @@ func _run() -> void:
 	check(not hub._rainbow_active and hub._party_strength==0.0,"manual stop completes the fade")
 	check(not party_ball.visible and hub._party_ball_rise==0.0,"manual stop removes mirror ball and resets rise")
 	check(not hub._party_pedestal.visible and hub._party_ball_solid.collision_layer==0 and hub._party_pedestal_solid.collision_layer==0,"parked ball and pedestal do not obstruct the floor")
+	check(is_zero_approx(hub._party_hatch_open),"hatch closes after retraction")
+	for i in 2:
+		check(hub._party_hatch_panels[i].position.is_zero_approx() and hub._party_hatch_bodies[i].collision_layer==1,"closed hatch restores flush floor support")
+	for spot in hub._party_reflections:
+		check(not spot.visible,"mirror reflections stop after retraction")
 	check(hub._rainbow_lenses.is_empty() and not game.arena._radio_party,"pause restores fixtures and ordinary clock")
 	check(game.arena.mats["window"].albedo_color.is_equal_approx(original_window),"party restores original diffuse window color")
 	for band in hub._rainbow_perimeter:

@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 432 (v0.432.0)
+
+- Open two recessed infield hatch panels before the mirror ball rises and close them after retraction.
+- Add six narrow rotating colored light pools projected onto surrounding surfaces.
+- Keep the hatch well enclosed and the closed floor physically supported.
+
 ## Field Test 431 (v0.431.0)
 
 - Give the mirror ball stylized Earth-like ocean, continent and polar mirror tiles.

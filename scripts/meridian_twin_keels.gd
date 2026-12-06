@@ -56,6 +56,11 @@ var _party_ball_solid: StaticBody3D
 var _party_pedestal: MeshInstance3D
 var _party_pedestal_solid: StaticBody3D
 var _party_ball_rise := 0.0
+var _party_hatch_open := 0.0
+var _party_hatch_panels:Array[MeshInstance3D]=[]
+var _party_hatch_bodies:Array[StaticBody3D]=[]
+var _party_reflections:Array[SpotLight3D]=[]
+const PARTY_HATCH_RADIUS:=9.0
 const PARTY_BALL_RADIUS := 8.0
 const PARTY_BALL_SHADER := preload("res://assets/party_mirror_ball.gdshader")
 const PARTY_BEAM_HEIGHT := 580.0
@@ -395,17 +400,50 @@ func _build_party_beams() -> void:
 	_party_pedestal_solid.add_child(pedestal_collision)
 	_party_pedestal_solid.position=Vector3(0,TRACK_Y-.52+pedestal_height*.5,0)
 	_party_pedestal_solid.collision_layer=0
+	for i in 6:
+		var spot:=SpotLight3D.new()
+		spot.name="MirrorBallReflection"
+		spot.spot_range=65.0
+		spot.spot_angle=3.8
+		spot.spot_attenuation=.6
+		spot.light_energy=0.0
+		spot.shadow_enabled=false
+		n.add_child(spot,true)
+		spot.hide()
+		_party_reflections.append(spot)
 
 func _update_party_ball(enabled:bool,delta:float) -> void:
-	_party_ball_rise=move_toward(_party_ball_rise,1.0 if enabled else 0.0,clampf(delta,0.0,.1)/2.4)
+	var dt:=clampf(delta,0.0,.1)
+	# Open the two deck leaves first. On shutdown, retract the ball
+	# completely before the leaves close over the shallow recessed bay.
+	if enabled:
+		_party_hatch_open=move_toward(_party_hatch_open,1.0,dt/.3)
+		if is_equal_approx(_party_hatch_open,1.0):
+			_party_ball_rise=move_toward(_party_ball_rise,1.0,dt/2.0)
+	else:
+		_party_ball_rise=move_toward(_party_ball_rise,0.0,dt/2.0)
+		if is_zero_approx(_party_ball_rise):
+			_party_hatch_open=move_toward(_party_hatch_open,0.0,dt/.3)
+	var opening:=smoothstep(0.0,1.0,_party_hatch_open)
+	for i in _party_hatch_panels.size():
+		var sign_x:float=-1.0 if i==0 else 1.0
+		var slide:=Vector3(sign_x*PARTY_HATCH_RADIUS*1.15*opening,-.40*opening,0)
+		_party_hatch_panels[i].position=slide
+		_party_hatch_bodies[i].position=slide
+		# The physical well floor and side wall remain solid while open.
+		_party_hatch_bodies[i].collision_layer=1 if is_zero_approx(_party_hatch_open) else 0
 	var rise:=smoothstep(0.0,1.0,_party_ball_rise)
-	_party_ball.position.y=lerpf(TRACK_Y-.52-PARTY_BALL_RADIUS,TRACK_Y+12.0,rise)
+	# The storage bay is only 5.7m deep. Scale the stylized prop while
+	# emerging so it cannot protrude through the bridge roof below.
+	var radius_scale:=lerpf(.28,1.0,smoothstep(0.0,.70,rise))
+	_party_ball.scale=Vector3.ONE*radius_scale
+	_party_ball.position.y=lerpf(TRACK_Y-.52-2.25,TRACK_Y+12.0,rise)
 	# Integrate rotation directly; a zero-time update must preserve the pose.
 	_party_ball.rotation.y=fposmod(_party_ball.rotation.y+clampf(delta,0.0,.1)*.17,TAU)
 	(_party_ball.material_override as ShaderMaterial).set_shader_parameter(&"palette_phase",_rainbow_phase)
 	_party_ball.visible=_party_ball_rise>0.0
 	var floor_y:=TRACK_Y-.52
-	var exposed_height:=maxf(0.0,_party_ball.position.y-PARTY_BALL_RADIUS-floor_y)
+	var exposed_height:=maxf(0.0,_party_ball.position.y-PARTY_BALL_RADIUS*radius_scale-floor_y)
 	_party_pedestal.visible=exposed_height>.025
 	_party_pedestal.scale.y=maxf(.025,exposed_height)
 	_party_pedestal.position.y=floor_y+exposed_height*.5
@@ -415,6 +453,16 @@ func _update_party_ball(enabled:bool,delta:float) -> void:
 	_party_ball_solid.position=_party_ball.position
 	_party_ball_solid.collision_layer=1 if deployed else 0
 	_party_pedestal_solid.collision_layer=1 if deployed else 0
+	for i in _party_reflections.size():
+		var lamp:=_party_reflections[i]
+		var angle:=_party_ball.rotation.y+TAU*float(i)/float(_party_reflections.size())
+		var radial:=Vector3(cos(angle),0,sin(angle))
+		var direction:Vector3=(radial*.83+Vector3.DOWN*(.40+.17*sin(angle*2.0))).normalized()
+		lamp.position=_party_ball.position+direction*(PARTY_BALL_RADIUS*radius_scale+.05)
+		lamp.basis=Basis(Quaternion(Vector3.FORWARD,direction))
+		lamp.light_color=_party_tint(_rainbow_phase+float(i)/6.0,.68)
+		lamp.light_energy=3.5*smoothstep(.50,1.0,_party_ball_rise)*smoothstep(0.0,1.0,_party_strength)
+		lamp.visible=lamp.light_energy>.001
 
 func _party_tint(hue:float,saturation:float=1.0) -> Color:
 	# Move between six distinct hues, one step per beat. Keep the
@@ -610,6 +658,8 @@ func _racetrack() -> void:
 	var n:=_parent("OpenSkyCircularTrack")
 	var deck:=_surface()
 	var center:=_surface()
+	var hatch_wall:=_surface()
+	var hatch_leaves:Array[SurfaceTool]=[_surface(),_surface()]
 	var skirts:=_surface()
 	var underside:=_surface()
 	var inner_riser:=_surface()
@@ -630,7 +680,13 @@ func _racetrack() -> void:
 		_quad(deck,ia,oa,ob,ib)
 		var ca:=ia-Vector3.UP*.52
 		var cb:=ib-Vector3.UP*.52
-		_tri(center,ca,cb,h-Vector3.UP*.52)
+		var floor_y:=TRACK_Y-.52
+		var ha:=da*PARTY_HATCH_RADIUS+Vector3.UP*floor_y
+		var hb:=db*PARTY_HATCH_RADIUS+Vector3.UP*floor_y
+		_quad(center,ca,cb,hb,ha)
+		_quad(hatch_wall,ha,hb,hb-Vector3.UP*5.65,ha-Vector3.UP*5.65)
+		var leaf:=0 if cos((a+b)*.5)<0.0 else 1
+		_tri(hatch_leaves[leaf],ha,hb,Vector3.UP*floor_y)
 		var lower_a := da*48+Vector3.UP*(TRACK_Y-6.2)
 		var lower_b := db*48+Vector3.UP*(TRACK_Y-6.2)
 		_quad(skirts,oa,lower_a,lower_b,ob)
@@ -652,6 +708,12 @@ func _racetrack() -> void:
 			_box(n,"AmberRaceRim",norm*(ROAD_OUTER-.18)+h+Vector3.UP*1.12,Vector3(.39,.12,2.2),"light",false,rot)
 	_finish(n,"ContinuousRingRoad",deck,"road",true)
 	_finish(n,"RecessedInfield",center,"keel",true)
+	_finish(n,"PartyHatchWellWall",hatch_wall,"rim",true)
+	for i in 2:
+		var label:="PartyHatchLeft" if i==0 else "PartyHatchRight"
+		_finish(n,label,hatch_leaves[i],"frame",true)
+		_party_hatch_panels.append(n.get_node(label) as MeshInstance3D)
+		_party_hatch_bodies.append(n.get_node(label+"Body") as StaticBody3D)
 	# These three visible structural faces form the ceiling above the
 	# lower bridge and the sides of the track. The road and infield
 	# surfaces are separate and cannot stop a capsule crossing these faces.
