@@ -23,32 +23,70 @@ func _run() -> void:
 			InputMap.add_action(action)
 	world = World.new()
 	root.add_child(world)
-	# The exact seven recessed roadway slabs remain drivable, without
-	# emissive road markings, streetlights or a floating arrival sign.
+	# The live approach now has one continuous central slab, not the retired
+	# six turnouts. Preserve exact deck, painted UVs, and collider even with
+	# a separate rendered perimeter profile.
 	var land := Land.new()
-	land.build_hub(Vector3.ZERO)
+	land.build_hub(Vector3(0,0,118.0))
 	var visual := Node3D.new()
 	root.add_child(visual)
 	world._flush_landscape(visual,land,"MeridianPromenade")
 	var road := visual.get_node_or_null("MeridianPromenadeRoad") as MeshInstance3D
+	var edges := visual.get_node_or_null("MeridianPromenadeEdges") as MeshInstance3D
+	var bodies := visual.get_node_or_null("MeridianPromenadeCollision") as StaticBody3D
 	check(road!=null and road.material_override==Road.material(),"promenade uses the same regular road shader resource")
-	check(land.solids.size()==7 and land.groups[0].size()==7 and land.groups[1].is_empty(),"only the original road slabs remain, no streetlights or luminous strips")
-	if road!=null:
+	check(land.solids.size()==1 and land.groups[0].size()==1 and land.groups[1].is_empty(),
+		"one central slab; no obsolete turnouts, streetlights or luminous strips")
+	if road!=null and land.groups[0].size()==1:
 		var arrays: Array = road.mesh.surface_get_arrays(0)
 		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 		var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
 		var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
 		var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
-		check(vertices.size()==42 and uv.size()==42,"seven slab tops are emitted without overlapping extra surfaces")
-		for i in vertices.size():
-			check(uv[i].is_equal_approx(Vector2(vertices[i].x,vertices[i].z)) and normals[i].y>.99,"road uses metre UVs and upward faces")
-			check(colors[i].is_equal_approx(Color(1,0,0) if i<6 else Color(0,1,0)),"main lane receives road paint; turnouts are neutral")
-	var bodies := visual.get_node("MeridianPromenadeCollision")
-	check(bodies.get_child_count()==land.solids.size(),"all seven pavement colliders remain")
-	for i in bodies.get_child_count():
-		var shape := bodies.get_child(i) as CollisionShape3D
-		var data: Array = land.solids[i]
-		check(shape.transform.is_equal_approx(Transform3D(data[0],data[1])) and shape.shape.size.is_equal_approx(data[2]),"promenade pavement collision unchanged")
+		check(road.mesh.get_surface_count()==1 and vertices.size()==6 and uv.size()==6,
+			"only two triangles cover the one road top, with no duplicate pavement")
+		var bounds := road.mesh.get_aabb()
+		check(absf(bounds.position.x+5.4)<.002 and absf(bounds.end.x-5.4)<.002 and
+			absf(bounds.position.y-.016)<.002 and absf(bounds.position.z-64.95)<.002 and
+			absf(bounds.end.z-187.01)<.002,"ramp has 5 cm paved overlap, unchanged lane width, grade and far join")
+		if vertices.size()==6:
+			var transform: Transform3D = land.groups[0][0]
+			var corners := [Vector3(-.5,.5,-.5),Vector3(.5,.5,-.5),Vector3(.5,.5,.5),Vector3(-.5,.5,.5)]
+			var indices := [0,1,2,0,2,3]
+			for i in vertices.size():
+				var expected: Vector3 = transform*corners[indices[i]]+Vector3.UP*.006
+				check(vertices[i].is_equal_approx(expected), "road top is welded to the exact slab")
+				check(uv[i].is_equal_approx(Vector2(vertices[i].x,vertices[i].z)) and normals[i].y>.99,"road uses metre UVs and upward faces")
+				check(colors[i].is_equal_approx(Color(1,0,0)),"entire continuous lane receives the original road paint")
+	check(edges!=null and edges.material_override==Road.material() and edges.mesh.get_surface_count()==1,
+		"the separate perimeter finish uses the regular road material")
+	if edges!=null:
+		var rim: PackedVector3Array = edges.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		var raised := 0
+		for i in range(0,rim.size(),3):
+			var a := rim[i]
+			var b := rim[i+1]
+			var c := rim[i+2]
+			var normal := (c-a).cross(b-a)
+			if normal.length_squared()<.0000001:
+				continue # The tapered metal fades down at the two road joins.
+			for p: Vector3 in [a,b,c]:
+				check(absf(p.x)>=5.4-Road.EDGE_LIP_WIDTH-.002 and absf(p.x)<=5.402,
+					"modeled relief never overlaps the drivable central pavement")
+			var center := (a+b+c)/3.0
+			check(absf(a.y-.016)>.0005 or absf(b.y-.016)>.0005 or absf(c.y-.016)>.0005,
+				"the perimeter contains no duplicate coplanar asphalt triangle")
+			raised+=int(center.y>.025)
+		check(raised>0,"the perimeter has actual raised geometry, not a second asphalt plane")
+	check(bodies!=null and bodies.get_child_count()==1 and visual.get_child_count()==3,
+		"one existing road solid; the separate perimeter has no physics body")
+	if bodies!=null and bodies.get_child_count()==1 and land.solids.size()==1:
+		var shape := bodies.get_child(0) as CollisionShape3D
+		var data: Array = land.solids[0]
+		var box := shape.shape as BoxShape3D
+		check(shape.transform.is_equal_approx(Transform3D(data[0],data[1])) and box.size.is_equal_approx(data[2]) and
+			box.size.is_equal_approx(Vector3(10.8,.24,122.06)),
+			"central collision is the original width/height with the matching apron extension")
 	visual.free()
 	var sections: Array = [[36,16,360.0],[36,12,360.0],[8,10,460.0],[36,34,260.0],[36,10,260.0]]
 	for row: Array in sections:
