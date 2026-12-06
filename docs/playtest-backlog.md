@@ -596,3 +596,7 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 ### Field Test 281 — multiple staged specimens
 
 - Address `4934141f8aa3f92b531629ad9712868b`. Separate held and staged museum specimens, allowing up to eight simultaneous temporary loans within the original forty-detail budget. Retain individual positions, prevent overlapping placements, select staged models by gaze/reach, preserve empty-plinth collision behavior, reserve loaned models against streaming eviction, and restore every loan on exit. Extend the staging regression to cover two natural specimens, independent reservations, overlap rejection, pause and exit cleanup. Staged specimens retain their previous visual-only placement behavior. Runtime verification pending.
+
+### Field Test 282 — Windows staging and floor-guide release gates
+
+- Add the multiple-specimen staging and connected Meridian floor-guide headless regressions to the Windows packaging gate. Both were previously gated by the longer Web suite. Require their existing explicit PASS markers, bounded runtime and script-error rejection before publishing. No gameplay changes or skipped tests. v281 Windows published after existing validation, but those logs did not independently exercise the staging regression. Keep staging and floor-guide reports pending until the new gates succeed.

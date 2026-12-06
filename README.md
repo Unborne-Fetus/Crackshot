@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 282 (v0.282.0)
+
+- Add the multiple-specimen staging and connected Meridian floor-guide headless regressions to the Windows packaging gate. Both were previously gated by the longer Web suite. Require their existing explicit PASS markers, bounded runtime and script-error rejection before publishing. No gameplay changes or skipped tests.
+
 ## Field Test 281 (v0.281.0)
 
 - Separate held and staged museum specimens, allowing up to eight simultaneous temporary loans within the original forty-detail budget. Retain individual positions, prevent overlapping placements, select staged models by gaze/reach, preserve empty-plinth collision behavior, reserve loaned models against streaming eviction, and restore every loan on exit. Extend the staging regression to cover two natural specimens, independent reservations, overlap rejection, pause and exit cleanup.
