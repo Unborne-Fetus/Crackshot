@@ -316,7 +316,17 @@ func _run() -> void:
 			var edge_ray:=PhysicsRayQueryParameters3D.create(return_pane.to_global(Vector3(-.7,0,0)),return_pane.to_global(Vector3(.7,0,0)),1,[game.player.get_rid()])
 			var edge_hit:=space.intersect_ray(edge_ray)
 			check(not edge_hit.is_empty() and String(edge_hit.collider.name).begins_with("PortalGlazingReturn"),"pillar connection has matching collision")
-	check(arrival.find_children("PortalGlazingReturnBody*","StaticBody3D",false,false).size()==1,"only the reported starboard pillar connection is solid")
+	check(arrival.find_children("PortalGlazingReturnBody*","StaticBody3D",false,false).size()==2,"both requested pillar connections are solid")
+	check(arrival.find_children("PortalReturnMullion*","MeshInstance3D",false,false).size()==6,"three visible return profiles per side")
+	check(arrival.find_children("BowWindowMullion*","MeshInstance3D",false,false).size()==6,"three visible bow glazing profiles per side")
+	check(arrival.find_children("PortalReturnMullion*","StaticBody3D",false,false).is_empty(),"decorative window frames do not duplicate glass colliders")
+	for x:float in [85.0,91.0,97.0]:
+		var portal_ray:=PhysicsRayQueryParameters3D.create(hub.to_global(Vector3(x,13,82)),hub.to_global(Vector3(x,13,95)),1,[game.player.get_rid()])
+		check(space.intersect_ray(portal_ray).is_empty(),"central portal remains unobstructed at "+str(x))
+	var framed_link:=hub.get_node("CoveredMuseumAtriumWalk")
+	for side_name:String in ["Inboard","Outboard"]:
+		check(framed_link.find_children(side_name+"WindowMullion*","MeshInstance3D",false,false).size()==3,"readable glass profiles on "+side_name)
+		check(framed_link.find_children(side_name+"WindowMullion*","StaticBody3D",false,false).is_empty(),"glazing profiles do not duplicate collision")
 	for at:Vector3 in [Vector3(65.92,12.14,63.5),Vector3(-65.92,12.14,63.5)]:
 		check(hub.layout_zone(hub.to_global(at))==&"hub","reported rim position retains station zone")
 		hub.update_exterior_glazing(hub.to_global(at+Vector3.UP*1.6))

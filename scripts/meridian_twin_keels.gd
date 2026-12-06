@@ -603,16 +603,24 @@ func _arrival() -> void:
 		var glazing_length:=glazing_axis.length()*(BOW_GLAZING_FAR_T-BOW_GLAZING_NEAR_T)
 		_box(n,"HubGlazedWing",Vector3(midpoint_at_glass.x,14.50,midpoint_at_glass.z),Vector3(.24,6.70,glazing_length),"glass",true,glazing_basis)
 		_box(n,"HubLowerGlazingSill",Vector3(midpoint_at_glass.x,11.37,midpoint_at_glass.z),Vector3(.48,.73,glazing_length),"rim",true,glazing_basis)
-		# The report identifies the starboard pane only. The port-side gap
-		# is the clearance for the charging pod and nearby furniture.
-		if edge>0.0:
-			var pane_end:=shoulder_start.lerp(shoulder_end,BOW_GLAZING_FAR_T)
-			var pillar:=Vector3(91+edge*7.2,17.60,89.0)
-			var return_axis:=pillar-pane_end
-			var return_mid:=(pillar+pane_end)*.5
-			var return_basis:=Basis(Vector3.UP,atan2(return_axis.x,return_axis.z))
-			_box(n,"PortalGlazingReturn",Vector3(return_mid.x,14.50,return_mid.z),Vector3(.24,6.70,return_axis.length()+.22),"glass",true,return_basis)
-			_box(n,"PortalGlazingReturnSill",Vector3(return_mid.x,11.37,return_mid.z),Vector3(.48,.73,return_axis.length()+.22),"rim",true,return_basis)
+		# Both reported entrance wings now terminate at the corresponding
+		# pillar; the central 13.5m portal remains open.
+		var pane_end:=shoulder_start.lerp(shoulder_end,BOW_GLAZING_FAR_T)
+		var pillar:=Vector3(91+edge*7.2,17.60,89.0)
+		var return_axis:=pillar-pane_end
+		var return_mid:=(pillar+pane_end)*.5
+		var return_basis:=Basis(Vector3.UP,atan2(return_axis.x,return_axis.z))
+		_box(n,"PortalGlazingReturn",Vector3(return_mid.x,14.50,return_mid.z),Vector3(.24,6.70,return_axis.length()+.22),"glass",true,return_basis)
+		_box(n,"PortalGlazingReturnSill",Vector3(return_mid.x,11.37,return_mid.z),Vector3(.48,.73,return_axis.length()+.22),"rim",true,return_basis)
+		# Readable framing on the nearly clear glazing; these skins do not
+		# create additional collision or alter the shared glass material.
+		_box(n,"PortalReturnHeader",Vector3(return_mid.x,17.63,return_mid.z),Vector3(.32,.22,return_axis.length()+.22),"frame",false,return_basis)
+		for t:float in [0.0,.5,1.0]:
+			var post:=pane_end.lerp(pillar,t)
+			_box(n,"PortalReturnMullion",Vector3(post.x,14.51,post.z),Vector3(.32,6.20,.20),"frame",false,return_basis)
+		for t:float in [BOW_GLAZING_NEAR_T,(BOW_GLAZING_NEAR_T+BOW_GLAZING_FAR_T)*.5,BOW_GLAZING_FAR_T]:
+			var post:=shoulder_start.lerp(shoulder_end,t)
+			_box(n,"BowWindowMullion",Vector3(post.x,14.51,post.z),Vector3(.32,6.20,.20),"frame",false,glazing_basis)
 		# Small viewing seats in the unused side bays, aligned to the
 		# glazing rather than protruding into the central arrival lane.
 		var inward := glazing_basis.x*(-edge)
@@ -793,8 +801,7 @@ func _museum() -> void:
 	_box(link,"GalleryWalkCanopy",(roof_high+roof_low)*.5,Vector3(38.4,.46,pitch.length()),"panel",true,
 		Basis(Vector3.RIGHT,atan2(-pitch.y,pitch.z)))
 	# Both exterior walls meet the existing bow glazing at its actual
-	# near edge. The port-side charging pod clearance at the entry is
-	# unchanged; this closes only the museum-to-bow joint.
+	# near edge. The entrance connection is handled separately in _arrival.
 	for side:float in [-1.0,1.0]:
 		var shoulder:=_bow_shoulder_profile(side)
 		var join:=shoulder[0].lerp(shoulder[1],BOW_GLAZING_NEAR_T+.06/37.0)
@@ -812,6 +819,12 @@ func _museum() -> void:
 		_finish(link,suffix+"DiagonalReturn",return_wall,"glass",true)
 		_beam(link,suffix+"ReturnSill",wall_a+Vector3.UP*.28,wall_b+Vector3.UP*.28,.56,"rim",true)
 		_beam(link,suffix+"ReturnCrown",wall_d,wall_c,.30,"panel")
+		# Three thin vertical architectural profiles reveal the glass
+		# silhouette without tinting the panoramic view or narrowing the aisle.
+		for t:float in [.08,.50,.92]:
+			var foot:=wall_a.lerp(wall_b,t)+Vector3.UP*.55
+			var top:=wall_d.lerp(wall_c,t)-Vector3.UP*.14
+			_beam(link,suffix+"WindowMullion",foot,top,.20,"frame")
 		# Fill the widening side of the link, overlapping the central
 		# canopy and the existing bow roof at both ends.
 		var canopy_a:=Vector3(91.0+side*19.10,22.20,35.80)

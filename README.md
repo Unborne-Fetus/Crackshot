@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 436 (v0.436.0)
+
+- Frame both covered gallery windows with thin architectural profiles while preserving neutral transparency.
+- Connect both bow glazing wings to entrance pillars, retaining the central passage and matching glass collision.
+- Extend native museum walkthrough checks for the paired returns and clear portal.
+
 ## Field Test 435 (v0.435.0)
 
 - Give the two North Ramp sentries the current Gridline Super appearance, including its opalite reservoir. Sentry behavior and mounts are unchanged.
