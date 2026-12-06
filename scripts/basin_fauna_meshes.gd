@@ -7,6 +7,8 @@ const SKIN = preload("res://shaders/fauna_surface.gdshader")
 static func palette() -> Array[Material]:
 	var skin := ShaderMaterial.new()
 	skin.shader = SKIN
+	# Keep the existing finish explicit when headless exports cannot reflect defaults.
+	skin.set_shader_parameter(&"micro_relief",.65)
 	var eye := StandardMaterial3D.new()
 	eye.vertex_color_use_as_albedo = true
 	eye.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED

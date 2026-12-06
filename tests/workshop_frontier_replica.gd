@@ -29,6 +29,8 @@ func _model_point(p: Vector2, bounds: Rect2) -> Vector2:
 
 func _check_table(room: Room, world: World, records: Array, expanded: bool) -> void:
 	var bounds := world.map_bounds()
+	_expect(world.map_area_sq_miles()==(160 if expanded else 40),
+		"table retains the selected expanded or core survey extent")
 	var samples := Room.FRONTIER_MAP_SAMPLES if expanded else Room.MAP_SAMPLES
 	var relief := room.get_node("BasinRelief") as MeshInstance3D
 	var tint := relief.mesh.surface_get_material(0) as ShaderMaterial
@@ -111,8 +113,15 @@ func _check_table(room: Room, world: World, records: Array, expanded: bool) -> v
 			var pose: Transform3D = stop_poses[i*3]
 			_expect(Vector2(pose.origin.x,pose.origin.z).distance_to(_model_point(row.position,bounds))<.001,
 				"center of each friendly symbol projects to its actual survey position")
-		_expect(room.has_node("BasinMapLegend7") and room.get_node("BasinSurveyTitle").text.contains("160 SQ MI"),"expanded scope and green markers are explained on the table")
+		_expect(room.get_node("BasinSurveyTitle").text=="BASIN + FRONTIER",
+			"expanded survey uses the current fitted front-plaque title")
+		var legend := room.get_node_or_null("BasinMapLegend7") as Label3D
+		_expect(legend!=null and legend.text==Room.MAP_SITE_LEGEND[7]
+			and legend.modulate==Room.MAP_SITE_COLORS[7].lightened(.23),
+			"friendly settlement markers retain their matching legend and color")
 	else:
+		_expect(room.get_node("BasinSurveyTitle").text=="ASHFALL BASIN",
+			"core survey keeps its own fitted front-plaque title")
 		_expect(friendly.is_empty() and not site_holder.has_node("FriendlyStops") and not room.has_node("BasinMapLegend7"),"Web keeps original Basin and legend, with no Windows-only icons")
 
 func _run() -> void:
