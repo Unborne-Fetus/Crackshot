@@ -680,3 +680,7 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 ### Field Test 313 — pillar and lamp collision audit
 
 - Follow-up `29cd9ec5b8ded9b391ebadc4c5bea55d`: archived Atrium pillar is now represented by fitted solid cores and brass sides in current source. Add eight physical rays covering four uprights at two heights. Found two visible Lantern Rest lamp posts without colliders; add exact-size box shapes and verify both bindings. Low road markers, light lenses and decorative trim are unchanged. Runtime and exact visual verification pending; not a claim of worldwide collision completion.
+
+### Field Test 314 — carrier exterior material pass
+
+- Revisited `1f57a22de90b6b9bfc61e13b46292a4f` (v144 carrier visibility). Current hull has extensive later geometry changes; original coverage must be re-rendered before closing the report. Independently improve four previously flat carrier material surfaces with atlas tint, roughness, normal and ambient occlusion detail, fading to the original authored palette at distance. Preserve geometry, collision, window openings and the fifth emissive finish. Check the material bindings and five-batch budget. Runtime and rendered verification pending.
