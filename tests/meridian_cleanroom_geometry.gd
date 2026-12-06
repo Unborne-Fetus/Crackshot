@@ -27,7 +27,13 @@ func _run() -> void:
 		var keel: Node3D=n.get_node(keel_name)
 		var outlets:=keel.find_children("ThrusterExhaust*","MeshInstance3D",false,false)
 		_check(outlets.size()==4,"four visible exhaust outlets per keel")
-		_check(keel.find_children("ThrusterVane*","MeshInstance3D",false,false).size()==20,"five louvers per outlet")
+		_check(keel.find_children("ThrusterVane*","MeshInstance3D",false,false).is_empty(),"old grate louvers removed")
+		var bells:=keel.find_children("ThrusterNozzle*","MeshInstance3D",false,false)
+		_check(bells.size()==4,"four tapered nozzle bells per keel")
+		for bell in bells:
+			var shape:=bell.mesh as CylinderMesh
+			_check(shape!=null and not shape.cap_bottom and shape.bottom_radius>shape.top_radius,"open nozzle expands downward")
+		_check(keel.find_children("ThrusterLip*","MeshInstance3D",false,false).size()==4,"four finished nozzle rims per keel")
 		for outlet: Node in outlets:
 			var mesh:=outlet as MeshInstance3D
 			var finish:=mesh.material_override as StandardMaterial3D
@@ -42,10 +48,13 @@ func _run() -> void:
 		_check(not hit.is_empty() and String(hit.collider.name).begins_with("ChamferedPlating"),"outer keel plating blocks passage from the exterior")
 	var glazing: StandardMaterial3D=n._colors["glass"]
 	_check(is_equal_approx(glazing.albedo_color.a,.29*.25),"initial glazing tint reduced by 75 percent")
+	_check(is_equal_approx(glazing.albedo_color.r,glazing.albedo_color.b),"initial glazing has neutral white tint")
 	n.update_finish_wear(1.0)
-	_check(is_equal_approx(glazing.albedo_color.a,Color("#aab8b958").a*.25),"worn glazing retains reduced tint")
+	_check(is_equal_approx(glazing.albedo_color.a,Color("#d8d8d858").a*.25),"worn glazing retains reduced tint")
+	_check(is_equal_approx(glazing.albedo_color.r,glazing.albedo_color.b),"worn glazing remains neutral")
 	n.update_finish_wear(0.0)
-	_check(is_equal_approx(glazing.albedo_color.a,Color("#7eb4b34a").a*.25),"cleaned glazing retains reduced tint")
+	_check(is_equal_approx(glazing.albedo_color.a,Color("#eeeeee4a").a*.25),"cleaned glazing retains reduced tint")
+	_check(is_equal_approx(glazing.albedo_color.r,glazing.albedo_color.b),"cleaned glazing remains neutral")
 	_trace(Vector3(91,0,150.9),Vector3(91,11.,95.99),35,"arrival ramp")
 	_trace(Vector3(91,11.,96),Vector3(91,11.,73),24,"portal directly to hub")
 	_trace(Vector3(91,11.,67),Vector3(91,11.,-77),45,"one continuous museum gallery")

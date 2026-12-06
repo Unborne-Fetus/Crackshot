@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 413 (v0.413.0)
+
+- Replace the eight underside grates with tapered, open engine nozzles and recessed circular luminous cores. Retain their radio-driven rainbow colors and keep the effect free of extra dynamic lights.
+- Use neutral white glazing instead of turquoise, retaining the existing 75-percent opacity reduction even as glass wears.
+- Enlarge remote canopy trees by up to 25 percent in height and 12 percent in width where the existing road and structure clearances permit. Keep the documented Meridian ribbonwood and its neighbors unchanged, and use identical visual and solid trunk transforms.
+
 ## Field Test 412 (v0.412.0)
 
 - Add the YMCA radio Easter egg: eight underside exhaust outlets display a slowly shifting rainbow while the selected recording is playing, restoring normal teal when paused, skipped or stopped. No additional dynamic lights or flashing.

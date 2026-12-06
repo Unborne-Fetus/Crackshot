@@ -87,7 +87,7 @@ func _style() -> void:
 		["panel","#64717c",.62,.47],["floor","#9a9c9a",.55,.55],
 		["keel","#34383c",.62,.45],["frame","#788387",.50,.54],
 		["road","#24272b",.93,.04],["paint","#d4cabc",.75,.04],
-		["light","#efad68",.38,.05],["thruster_glow","#77b9b8",.38,.05],["glass","#7eb4b3",.11,.11],
+		["light","#efad68",.38,.05],["thruster_glow","#77b9b8",.38,.05],["glass","#eeeeee",.11,.11],
 		["rim","#414b54",.63,.47],["wood","#906d4c",.55,.04],
 		["warm","#e9bf86",.46,.22],["interior","#d3b28e",.72,.09]
 	]:
@@ -244,14 +244,32 @@ func _keel(side: float) -> void:
 	for z: float in [-56,-19,22,59]:
 		_box(n,"ThrusterHousing",Vector3(side*KEEL_CENTER,2.15,z),Vector3(13,2.7,10),"keel")
 		_box(n,"ThrusterCore",Vector3(side*KEEL_CENTER,.77,z),Vector3(8.3,.20,6.8),"frame")
-		# A recessed luminous outlet and dark louvers read as an actual
-		# underside drive assembly rather than a featureless hanging box.
-		var outlet := _box(n,"ThrusterExhaust",Vector3(side*KEEL_CENTER,.60,z),Vector3(7.5,.15,5.9),"thruster_glow")
+		# Open tapered bell: the glowing circular throat remains recessed
+		# inside the dark nozzle. The same eight finishes drive the easter egg.
+		var center:=Vector3(side*KEEL_CENTER,0.0,z)
+		_thruster_ring(n,"ThrusterNozzle",center+Vector3.UP*.02,2.18,3.25,1.45,"keel",false)
+		_thruster_ring(n,"ThrusterLip",center-Vector3.UP*.69,3.26,3.26,.16,"frame",false)
+		var outlet:=_thruster_ring(n,"ThrusterExhaust",center+Vector3.UP*.65,2.05,2.05,.13,"thruster_glow",true)
 		var individual := (_colors["thruster_glow"] as StandardMaterial3D).duplicate() as StandardMaterial3D
 		outlet.material_override=individual
 		_rainbow_exhausts.append(individual)
-		for vane: int in range(-2,3):
-			_box(n,"ThrusterVane",Vector3(side*KEEL_CENTER,.45,z+float(vane)*1.12),Vector3(7.7,.18,.24),"keel")
+
+func _thruster_ring(parent: Node3D,label: String,at: Vector3,top: float,bottom: float,height: float,finish: String,capped: bool) -> MeshInstance3D:
+	var shape:=CylinderMesh.new()
+	shape.top_radius=top
+	shape.bottom_radius=bottom
+	shape.height=height
+	shape.radial_segments=24
+	shape.rings=1
+	shape.cap_top=capped
+	shape.cap_bottom=capped
+	var mesh:=MeshInstance3D.new()
+	mesh.name=label
+	mesh.mesh=shape
+	mesh.material_override=_colors[finish]
+	parent.add_child(mesh,true)
+	mesh.position=at
+	return mesh
 
 # Derive the clear pane's two ends from the bow shoulders so adjoining
 # walls reuse the same slanted plan instead of rounding past the edge.
@@ -1124,7 +1142,7 @@ func update_finish_wear(wear:float) -> void:
 	var t:=clampf(wear,0.0,1.0)
 	var glass: StandardMaterial3D = _colors["glass"]
 	glass.roughness=lerpf(.11,.4,t)
-	var tint:=Color("#7eb4b34a").lerp(Color("#aab8b958"),t)
+	var tint:=Color("#eeeeee4a").lerp(Color("#d8d8d858"),t)
 	tint.a*=GLASS_TINT_STRENGTH
 	glass.albedo_color=tint
 	for name_:String in ["panel","floor","frame"]:

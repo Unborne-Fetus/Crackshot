@@ -3785,6 +3785,11 @@ func _add_growth(q: Vector2,p: Vector2,h: float,form: int,width: float,height: f
 	var tint := BasinFlora.canopy_tint(biome,_rng.randf()) if form>=6 else Color.WHITE.lerp(BIOME_GLOW[biome],_rng.randf_range(0.30,0.70))
 	var yaw := _rng.randf_range(-PI,PI)
 	var delta := q-p
+	# Keep all marked station trees and road-edge specimens at their original
+	# scale. Grow only the more remote, clear canopy sites.
+	if form>=6 and q.distance_squared_to(site_map(HUB_SITE))>400.0*400.0 and _growth_clearance(q,24.0):
+		height*=1.25
+		width*=1.12
 	# Seat the whole footprint in the triangle surface, not just its center.
 	var base_y := h-0.26
 	var seat := width*0.30
