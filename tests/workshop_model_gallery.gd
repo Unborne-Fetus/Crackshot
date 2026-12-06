@@ -62,6 +62,12 @@ func _run() -> void:
 	var terrain := room.get_node("BasinRelief") as MeshInstance3D
 	assert(terrain!=null and terrain.mesh.get_aabb().size.y>.4)
 	assert(room.has_node("MeridianMapPin") and room.has_node("BasinMapTableBody"))
+	var survey_title := room.get_node("BasinSurveyTitle") as Label3D
+	var survey_plaque := room.get_node("BasinSurveyPlaque") as MeshInstance3D
+	var title_extent := Room.SignFit.dimensions(survey_title)
+	assert(survey_title.text in ["ASHFALL BASIN","BASIN + FRONTIER"] and survey_title.visibility_range_end==Room.SURVEY_TITLE_RANGE)
+	assert(title_extent.x<=1.801 and title_extent.y<=.171 and survey_title.position.z>survey_plaque.position.z+.05)
+	assert(survey_title.position.y+title_extent.y*.5<.96 and survey_title.position.z>Room.MODEL_SPAN*.5,"title is below the relief, not floating over it")
 	var world: Node3D = game.arena.open_world
 	var sites := room.get_node("BasinSiteMiniatures") as Node3D
 	assert(sites.get_child_count()==7)
@@ -190,6 +196,8 @@ func _run() -> void:
 	assert(room._distant.get_item_list().size()>=DISPLAY_TOTAL,"the mesh library contains every catalog item")
 	var labels := room.get_children().filter(func(node): return node is Label3D)
 	assert(labels.all(func(node): return not node.double_sided and not node.no_depth_test),"signs must never render mirror text through their backs")
+	var scales := labels.filter(func(node): return node.has_meta(&"specimen_scale_caption"))
+	assert(scales.size()==2*DISPLAY_TOTAL and scales.all(func(node): return is_equal_approx(node.visibility_range_end,Room.SPECIMEN_SIZE_RANGE)),"all secondary scale captions are close-inspection only")
 	var header := labels.filter(func(node): return node.text=="SURFACE WORKSHOP / MODELS")
 	assert(header.size()==1 and header[0].basis.z.is_equal_approx(Vector3.BACK),"the gallery header faces the arrival aisle only")
 	for id in DISPLAY_TOTAL:

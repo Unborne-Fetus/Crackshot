@@ -668,3 +668,7 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 ### Field Test 310 — mounted pavilion titles
 
 - Follow-up to `0f121b1a16c797196a686e0456cc7278`: mount seven previously floating pavilion labels on seven matching shallow fascia panels. Fit typography inside the physical panel, retain the existing accent/palette and preserve clear walking height. Test actual panel and label geometry for every settlement. The older Pressure Hall texture discontinuity (`4dab61f9d0c7023559d0f883a76a8564`) has a source-side shared floor material fix already; visual confirmation still needed. No report closed without runtime evidence.
+
+### Field Test 311 — museum text decluttering
+
+- Target `2c34a69dec6ae49c89cc097afde6e92f`: archived screenshot shows the floating terrain model title obscuring exhibits. Replace it with a short fitted front plaque within the table footprint and reduce its range. Make both secondary scale captions at every specimen close-inspection only (3.8 m rather than 7 m). Preserve exhibit names, scale information, map legend and existing collision. Test plaque bounds and all secondary caption ranges; visual/runtime confirmation pending. Hub tutorial sign in `4b28cd693797bd6dcad6c0ce6108abb3` is already shortened in current source.

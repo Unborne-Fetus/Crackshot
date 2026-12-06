@@ -31,6 +31,8 @@ const MAX_VISIBLE := 40
 const MAP_SAMPLES := 73
 const FRONTIER_MAP_SAMPLES := 97
 const MODEL_SPAN := 2.94
+const SPECIMEN_SIZE_RANGE := 3.8
+const SURVEY_TITLE_RANGE := 4.5
 const MODEL_FLOOR := 1.071
 const MODEL_RISE := .43
 const MAP_ROUTE_STEP := 42.0
@@ -288,7 +290,8 @@ func build() -> void:
 			label.rotation.y = atan2(normal.x,normal.z)
 			var caption_width := (pad.z if absf(axis.x)>.5 else pad.x)-.22
 			SignFit.fit(label,Vector2(caption_width,.19))
-			var size_label := _cloth_label(size_text,anchor-Vector3.UP*.16,Color("#ccdbe3"),.0045,7.0)
+			var size_label := _cloth_label(size_text,anchor-Vector3.UP*.16,Color("#ccdbe3"),.0045,SPECIMEN_SIZE_RANGE)
+			size_label.set_meta(&"specimen_scale_caption",true)
 			size_label.rotation.y = label.rotation.y
 			SignFit.fit(size_label,Vector2(caption_width,.125))
 		var mount := Node3D.new()
@@ -340,11 +343,13 @@ func _build_basin_table(steel: Material, shell: Material, brass: Material) -> vo
 		_box(Vector3(side*1.56,1.08,0),Vector3(.045,.035,3.15),brass,"BasinMapTrim")
 		_box(Vector3(0,1.08,side*1.56),Vector3(3.15,.035,.045),brass,"BasinMapTrim")
 	var expanded: bool = is_instance_valid(terrain_source) and terrain_source.windows_expansion_enabled()
-	var title_text := "ASHFALL BASIN + FRONTIER / 160 SQ MI" if expanded else "ASHFALL BASIN / TERRAIN MODEL"
-	var title := _cloth_label(title_text,Vector3(0,1.79,.57),Color("#ffe1a9"),.006,7.0)
+	# Put the title on a low front fascia, not over the terrain itself.
+	# The plaque remains inside the existing table's collision footprint.
+	_box(Vector3(0,.80,1.56),Vector3(1.94,.23,.10),shell,"BasinSurveyPlaque")
+	var title_text := "BASIN + FRONTIER" if expanded else "ASHFALL BASIN"
+	var title := _cloth_label(title_text,Vector3(0,.80,1.616),Color("#ffe1a9"),.005,SURVEY_TITLE_RANGE)
 	title.name = "BasinSurveyTitle"
-	title.rotation.x = -.22
-	SignFit.fit(title,Vector2(2.84,.26))
+	SignFit.fit(title,Vector2(1.80,.17))
 	# North is negative table Z, matching the actual survey transform.
 	for cardinal: Array in [["N",Vector3(0,1.09,-1.535)],["S",Vector3(0,1.09,1.535)],["W",Vector3(-1.535,1.09,0)],["E",Vector3(1.535,1.09,0)]]:
 		var letter := _cloth_label(cardinal[0],cardinal[1],Color("#fff0cb"),.003,5.)

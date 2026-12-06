@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 311 (v0.311.0)
+
+- Reduce museum text clutter: move the terrain title onto a fitted front plaque, shorten it and make every secondary specimen scale caption visible only at close inspection.
+
 ## Field Test 310 (v0.310.0)
 
 - Mount and fit the pavilion title on a physical fascia at each of seven independent settlements; preserve the clear walking aperture.
