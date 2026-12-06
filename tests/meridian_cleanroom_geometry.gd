@@ -189,9 +189,9 @@ func _run() -> void:
 	for segment:float in [.5,32.5,96.5,127.5]:
 		var theta:=TAU*segment/128.0
 		var radial:=Vector3(cos(theta),0,sin(theta))
-		var elevation:=Vector3.UP*(n.TRACK_Y+.85)
-		var a:=radial*50.5+elevation
-		var b:=radial*47.5+elevation
+		var elevation:Vector3=Vector3.UP*(float(n.TRACK_Y)+.85)
+		var a:Vector3=radial*50.5+elevation
+		var b:Vector3=radial*47.5+elevation
 		var guard:=track.get_node("InsideTrackBarrierBody")
 		_check(cast(a,b).get("collider")==guard and cast(b,a).get("collider")==guard,"raised inner guard is solid from both sides")
 	_check(cast(Vector3(-66,25.85,0),Vector3(-47,25.85,0)).is_empty(),"port access throat remains open above the road")

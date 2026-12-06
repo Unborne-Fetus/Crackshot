@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 461 (v0.461.0)
+
+- Fix explicit Vector3 typing in the raised racetrack guard regression after Windows CI exposed a test parse error. Preserve the barrier geometry and all assertions.
+
 ## Field Test 460 (v0.460.0)
 
 - Raise the inner racetrack guard from 0.52 m to 1.13 m to match the outer barrier. Keep both render faces and collision aligned, preserve the lift entry, and test the raised guard from both sides.
