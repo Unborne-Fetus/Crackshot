@@ -22,6 +22,7 @@ func _run() -> void:
 	game.reward_save_path = "user://stealth_training_attempt_rewards.cfg"
 	root.add_child(game)
 	game._start(false)
+	game._apply_capture_state(1.0,true)
 	await frames(24)
 	var player: CharacterBody3D = game.player
 	var arena: Node3D = game.arena
@@ -46,17 +47,19 @@ func _run() -> void:
 	check(arena.stealth_enemies.all(func(bot): return not bot.active),
 		"failed drill stops its guards, not the whole game")
 	check(game.playing and player.active and not game.dead, "training failure does not defeat or trap the player")
+	var start: Vector3 = course.to_global(Vector3(0,.11,31.5))
+	game._tick_stealth_retry(game.STEALTH_RETRY_DELAY)
+	check(not arena.stealth_attempt_failed and guard.health==guard.max_health, "automatic retry resets all local targets")
+	check(player.global_position.distance_to(start)<.04 and game.current_range==Arena.RangeId.STEALTH,
+		"failed attempt relocates to the start of the same room, not the Atrium")
+	check(not game.score_label.text.contains("FAILED"), "fresh attempt clears the failure message")
+	check(arena.stealth_enemies.all(func(bot): return bot.health==bot.max_health and bot.enabled),
+		"every mannequin is restored")
 	player.relocate_player(atrium)
-	await frames(12)
-	check(arena.stealth_attempt_failed, "short doorway visit does not clear failure")
-	await frames(83)
-	check(not arena.stealth_attempt_failed and guard.health==guard.max_health, "leaving for the Atrium resets failed training")
+	await frames(3)
 	guard.player_spotted.emit(guard, player.global_position)
 	await frames(3)
 	check(not arena.stealth_attempt_failed and not game.score_label.text.contains("FAILED"), "off-course sighting is ignored")
-	player.relocate_player(course.to_global(Vector3(0,.11,31.5)))
-	await frames(6)
-	check(game.current_range==Arena.RangeId.STEALTH and not game.score_label.text.contains("FAILED"), "re-entering shows a fresh attempt")
 	if failures==0:
 		print("CRACKSHOT STEALTH TRAINING ATTEMPT PASS")
 	quit(int(failures>0))

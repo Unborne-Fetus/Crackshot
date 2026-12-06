@@ -144,6 +144,8 @@ const TRAINING_ROOMS := [ARENA.RangeId.PLATES,ARENA.RangeId.ROBOTS,ARENA.RangeId
 const TRAINING_EXIT_GRACE := 1.10
 const TUTORIAL_RETURN_DWELL := 0.42
 var _tutorial_return_elapsed := 0.0
+const STEALTH_RETRY_DELAY := 1.20
+var _stealth_retry_elapsed := 0.0
 var _last_training_room := -1
 var _training_exit_timers: Dictionary = {}
 var _world_score_tick := 0.0
@@ -493,6 +495,25 @@ func _tick_training_room_exits(delta: float) -> void:
 				dummy.call(&"reset_enemy")
 		else:
 			arena.reset_zone(departed)
+
+func _tick_stealth_retry(delta: float) -> void:
+	# Reset only the local drill, never the persistent campaign or other rooms.
+	if not playing or dead or not player.active or current_range!=ARENA.RangeId.STEALTH or not arena.stealth_attempt_failed:
+		_stealth_retry_elapsed = 0.0
+		return
+	if not capture_confirmed or atlas.visible or atlas.travel_loading or wheel_open or gear_wheel.visible or utility_wheel.visible or _lift_in_transit() or arsenal.is_melee_active():
+		return
+	_stealth_retry_elapsed += maxf(0.0,delta)
+	if _stealth_retry_elapsed<STEALTH_RETRY_DELAY:
+		return
+	_stealth_retry_elapsed = 0.0
+	var start: Vector3 = arena.stealth_room.to_global(Vector3(0,.11,31.5))
+	player.relocate_player(start)
+	arena.reset_zone(ARENA.RangeId.STEALTH)
+	fire_release_needed = true
+	arsenal.active = false
+	_sync_zone()
+	_update_score()
 
 func _tick_tutorial_return(delta: float) -> void:
 	var pending: bool = current_range==ARENA.RangeId.TUTORIAL and arena.tutorial_dummies_remaining()>0
@@ -1597,6 +1618,7 @@ func _process(delta: float) -> void:
 		_update_utility_label()
 	_sync_zone()
 	_tick_training_room_exits(delta)
+	_tick_stealth_retry(delta)
 	_tick_tutorial_return(delta)
 	var playtest_active := playing and capture_confirmed and not dead and not atlas.visible and not wheel_open and not gear_wheel.visible and not utility_wheel.visible and not _lift_in_transit()
 	_surface_age.advance(delta,playtest_active and player.active and not atlas.travel_loading)
@@ -2511,7 +2533,7 @@ func _update_score() -> void:
 	elif current_range == ARENA.RangeId.TUTORIAL:
 		score_label.text = "%s  /  %s\n%s" % [zone_name, plates, threats]
 	elif current_range == ARENA.RangeId.STEALTH and arena.stealth_attempt_failed:
-		score_label.text = zone_name + "  /  FAILED: SPOTTED\nRETRY: WAIT IN ATRIUM, THEN RE-ENTER"
+		score_label.text = zone_name + "  /  FAILED: SPOTTED\nRETRY: RETURNING TO START"
 	elif current_range == ARENA.RangeId.RACETRACK:
 		var instructions := ("KIT / EQUIP   GEAR / RIDE" if touch_mode else "B / EQUIP BIKE   V / RIDE") if commander_rewards.has(&"motorcycle") else "MOTORCYCLE: GHOSTLIGHT STOOP"
 		if player.motorcycle_active:

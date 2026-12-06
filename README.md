@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 321 (v0.321.0)
+
+- Automatically restart a failed Stealth Grounds drill at the same room's entrance after a short retry notice, restoring local training targets without resetting the campaign. Preserve suspension while menus are open. Extend the native retry regression to verify the relocation and complete local reset.
+- Raise the original Western score's playback level by 6 dB while preserving the Music slider and crossfade envelope.
+
 ## Field Test 320 (v0.320.0)
 
 - Apply the tall yellow training mannequin shell to every dummy, including Foundry and Skyway. Keep the existing role indicators, collision volumes and drill-specific carried props.
