@@ -2,6 +2,7 @@ extends SceneTree
 const World := preload("res://scripts/open_world.gd")
 const Player := preload("res://scripts/player.gd")
 const Arsenal := preload("res://scripts/arsenal.gd")
+const Contacts := preload("res://scripts/marshal_contact_parts.gd")
 const SHORE := Vector3(1341.43,0,-935.94)
 const DIRECTION := Vector3(-.70710678,0,-.70710678)
 const OLD_LAKEBED := Vector3(1121.43,-10.20,-877.94)
@@ -54,7 +55,26 @@ func _run() -> void:
 		"surface swimming settles the camera above the real waterline")
 	p._tick_swim_presentation(1.0/60.0)
 	check(is_instance_valid(p._swim_art) and p._swim_art.visible and p._swim_art.get_child_count()==6,
-		"surface swim displays two lightweight articulated arm silhouettes")
+		"surface swim displays both equipped arms")
+	if is_instance_valid(p._swim_art):
+		var swim: Node3D = p._swim_art
+		for side: String in ["Left","Right"]:
+			var upper := swim.get_node_or_null("Marshal"+side+"UpperArm") as MeshInstance3D
+			var forearm := swim.get_node_or_null("Marshal"+side+"Forearm") as MeshInstance3D
+			var hand := swim.get_node_or_null("SwimGlove"+side) as Node3D
+			var witness := Contacts.create_part(side+"Forearm",p.camera)
+			check(is_instance_valid(upper) and upper.is_visible_in_tree() and upper.mesh is ArrayMesh
+				and is_instance_valid(forearm) and forearm.is_visible_in_tree() and is_instance_valid(witness)
+				and forearm.mesh==witness.mesh,"swimming uses the actual armored %s forearm asset"%side)
+			if is_instance_valid(witness):
+				witness.free()
+			check(is_instance_valid(hand) and hand.is_visible_in_tree()
+				and hand.has_node("PaddedGlove/OpposedThumb") and hand.has_node("PaddedGlove/Finger3")
+				and hand.has_node("SegmentedFlightSleeve"),"open Marshal glove has thumb, fingers and fitted cuff")
+			if is_instance_valid(forearm) and is_instance_valid(hand):
+				var wrist := forearm.transform*Vector3.UP
+				check(hand.position.distance_to(wrist)<.04 and -hand.basis.z.dot(forearm.basis.y.normalized())>.98,
+					"the palm and suit cuff follow the live wrist axis")
 	check(not arsenal._view.is_visible_in_tree(),
 		"surface stroke does not overlap the firearm viewmodel")
 	if is_instance_valid(p._swim_art):

@@ -2165,6 +2165,15 @@ func _surveyed_approach_grade(p: Vector2, h: float) -> float:
 			var lead := maxf(0.0,dist-27.0)
 			var descent := .466*(lead-4.0*(1.0-exp(-lead*.25)))
 			h = lerpf(h,59.83717-descent,influence)
+	# The fixed Meridian apron already meets the indexed boulevard in
+	# plan. In the marked stretch, the terrain rose above its deck and
+	# concealed a section of asphalt. Use the original plaza datum in
+	# the lane and fade into the existing paved grade after the join.
+	var local := p-HUB_MAP
+	if local.y>156.0 and local.y<229.0 and absf(local.x)<27.0 and _site_heights.size()>HUB_SITE:
+		var shoulder := 1.0-smoothstep(8.0,27.0,absf(local.x))
+		var approach := smoothstep(156.0,166.0,local.y) * (1.0-smoothstep(196.0,229.0,local.y))
+		h = lerpf(h,minf(h,_site_heights[HUB_SITE]),shoulder*approach)
 	return _cinder_crossing_grade(p,h)
 
 func _cinder_crossing_grade(p: Vector2, h: float) -> float:

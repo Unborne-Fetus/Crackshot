@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 411 (v0.411.0)
+
+- Keep terrain below the Meridian arrival road where its apron meets the paved boulevard, so the continuous lane stays visible and rideable in both directions.
+- Use the Marshal’s armored sleeves and padded gloves for the first-person swimming stroke instead of placeholder arms, without changing movement.
+
 ## Field Test 410 (v0.410.0)
 
 - Add a working proximity garage shutter at the Target Practice entrance; retain the separate Tutorial shutter.

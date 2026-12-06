@@ -104,6 +104,19 @@ func _run() -> void:
 	check(await _ride(plaza_run,0.0,102.0),"real rider clears the opened Meridian promenade outbound")
 	plaza_run.reverse()
 	check(await _ride(plaza_run,0.0,102.0),"real rider clears the opened Meridian promenade inbound")
+	# The 403 report walked past buried asphalt at x≈11, 170 m north
+	# of the landing. The original road slabs are continuous in plan;
+	# check the streamed ground and the full physical seam both ways.
+	var datum: float = world.height_at(World.HUB_MAP)
+	for station: int in range(165,188,2):
+		for side: float in [-5.2,0.0,5.2]:
+			var mapped := World.HUB_MAP+Vector2(side,float(station))
+			check(world._rendered_height(mapped)<=datum+.012,
+				"streamed terrain does not cover Meridian apron asphalt: %s"%Vector2(side,station))
+	var marked_join := PackedVector2Array([World.HUB_MAP+Vector2(0,143),World.HUB_MAP+Vector2(0,239)])
+	check(await _ride(marked_join,0.0,90.0),"mounted rider crosses the revealed apron into the boulevard")
+	marked_join.reverse()
+	check(await _ride(marked_join,0.0,90.0),"mounted rider crosses the same boulevard join inbound")
 	var cairn := PackedVector2Array([Vector2(261.56,5319.34),Vector2(260.66,5326.66),Vector2(259.32,5333.88),
 		Vector2(257.55,5341.00),Vector2(255.34,5348.03),Vector2(252.69,5354.97)])
 	var worst := 0.0
