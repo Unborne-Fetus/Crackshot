@@ -304,6 +304,13 @@ func rest_entry_point(world_point: Vector3, align: bool) -> Vector3:
 	var p := to_local(world_point)-origin
 	return to_global(origin+Vector3(0,p.y,minf(p.z,-1.30) if align else .43))
 
+func rest_exit_point(world_point: Vector3) -> Vector3:
+	var origin := Vector3(BED_X,DECK_Y,WALL_Z)
+	var p := to_local(world_point)-origin
+	# Clear the full doorway by more than a player radius before returning
+	# control. Preserve the actual floor height from the entry sequence.
+	return to_global(origin+Vector3(0,p.y,POD_FACE-.75))
+
 func pod_fully_closed() -> bool:
 	return _pod_open<=0.0
 

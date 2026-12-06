@@ -1920,7 +1920,7 @@ func _bunk_modal_active() -> bool:
 	return _bunk_entry_phase>=0 or _bunk_rest_elapsed>=0.0 or (is_instance_valid(_bunk_rest_choice) and _bunk_rest_choice.visible)
 
 func _can_use_crew_bunk() -> bool:
-	if _bunk_rest_elapsed>=0.0 or not playing or not capture_confirmed or dead or current_range!=ARENA.RangeId.ATRIUM \
+	if _bunk_modal_active() or not playing or not capture_confirmed or dead or current_range!=ARENA.RangeId.ATRIUM \
 		or atlas.visible or wheel_open or gear_wheel.visible or utility_wheel.visible or player.motorcycle_active \
 		or player._finisher_locked or arsenal.is_melee_active() or arsenal.is_grenade_prepared() or _lift_in_transit():
 		return false
@@ -2017,11 +2017,18 @@ func _tick_bunk_entry(delta: float) -> void:
 		_bunk_rest_choice.show()
 		_bunk_rest_choice.get_node(arena.basin_rest_target()).grab_focus()
 		return
-	var target: Vector3 = quarters.rest_entry_point(player.global_position,_bunk_entry_phase==1)
+	# Phase four is the post-rest departure. Keep the same collision-aware
+	# walk and camera sampling used on entry; never teleport across the door.
+	var leaving := _bunk_entry_phase==4
+	if leaving and not quarters.pod_fully_open():
+		return
+	var target: Vector3 = quarters.rest_exit_point(player.global_position) if leaving else quarters.rest_entry_point(player.global_position,_bunk_entry_phase==1)
 	var before: Vector3 = player.global_position
 	var displacement := target-before
 	if displacement.length()<=.035:
-		if _bunk_entry_phase==1:
+		if leaving:
+			_end_bunk_rest(true)
+		elif _bunk_entry_phase==1:
 			_bunk_entry_phase = 2
 		elif quarters.inside_rest_pod(before):
 			_bunk_entry_phase = 3
@@ -2074,7 +2081,12 @@ func _tick_bunk_rest(delta: float) -> void:
 	if t>=1.84:
 		_crew_quarters().set_pod_open(true)
 	if t>=BUNK_REST_SECONDS and _crew_quarters().pod_fully_open():
-		_end_bunk_rest(true)
+		_bunk_rest_elapsed = -1.0
+		_bunk_entry_phase = 4
+		_bunk_entry_stall = 0.0
+		_bunk_eyelids.hide()
+		_bunk_cancel.hide()
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if touch_mode else Input.MOUSE_MODE_CAPTURED
 
 func _end_bunk_rest(return_to_game: bool) -> void:
 	var choosing := is_instance_valid(_bunk_rest_choice) and _bunk_rest_choice.visible

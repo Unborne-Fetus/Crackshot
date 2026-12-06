@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 332 (v0.332.0)
+
+- Complete the charging pod's confirmed rest sequence with a collision-aware scripted walk out of the opened doorway. Keep the existing control lock, clock suspension and report-recording gap until the player clears the doorway. Early cancellation continues to restore manual control without committing a time skip.
+- Add an explicit exit target using the real pod coordinates and verify physical departure, modal isolation and restoration of the original environment clock.
+
 ## Field Test 331 (v0.331.0)
 
 - Update the standalone motorcycle presentation regression for the full-width neckline introduced in v323. Explicitly check both hidden connectors and the reflection render layer without a player camera. The previous check still required the retired capsule mesh and blocked Web deployment.

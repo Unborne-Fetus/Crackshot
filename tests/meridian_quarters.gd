@@ -422,9 +422,18 @@ func _exercise_rest_timeline() -> void:
 		"chosen dusk updates the real Basin clock before reopening")
 	pod_room.tick_pod_door(.5)
 	game._tick_bunk_rest(game.BUNK_REST_SECONDS+.04)
-	check(game._bunk_rest_elapsed<0.0 and not game.player._finisher_locked and pod_room.pod_fully_open()
-		and game.player.global_position.is_equal_approx(inside),"door reopens, movement returns, and the player stays physically inside")
-	check(not game._bunk_modal_active() and game.arena._environment_motion_active,"completed rest resumes the normal day cycle")
+	check(game._bunk_rest_elapsed<0.0 and game._bunk_entry_phase==4 and game.player._finisher_locked and pod_room.pod_fully_open()
+		and game.player.global_position.is_equal_approx(inside),"rest opens the door and starts a locked physical departure")
+	check(game._bunk_modal_active() and not game.arena._environment_motion_active and not game._can_use_crew_bunk(),"departure remains modal and cannot retrigger the pod")
+	var exit_point: Vector3 = pod_room.rest_exit_point(inside)
+	for i in 100:
+		game._tick_bunk_entry(.05)
+		if not game._bunk_modal_active():
+			break
+		await physics_frame
+	check(not game.player._finisher_locked and pod_room.pod_fully_open() and game.player.global_position.distance_to(exit_point)<.045
+		and not pod_room.pod_contains_feet(game.player.global_position),"automatic departure walks clear of the doorway before restoring movement")
+	check(not game._bunk_modal_active() and game.arena._environment_motion_active,"completed departure resumes the normal day cycle")
 	game._playtest.tick(game.player,"MERIDIAN ATRIUM",3984,60)
 	upload.tick(game.player,"MERIDIAN ATRIUM",3984,60,null)
 	upload.inactive()
