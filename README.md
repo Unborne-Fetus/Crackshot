@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 378 (v0.378.0)
+
+- Correct the typed promenade edge coordinates after the v377 Windows export caught a GDScript inference error. Keep the original road geometry, collision and required regression checks.
+
 ## Field Test 377 (v0.377.0)
 
 - Extend the ordinary-road edge profile to the reported Meridian promenade, using shallow modeled shoulders with tapered joins and the existing asphalt finish. Leave its existing slab top, grade and collision unchanged. Add geometry and live footprint regression checks; other special roads still require review.

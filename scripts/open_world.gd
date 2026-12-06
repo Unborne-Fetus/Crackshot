@@ -4575,15 +4575,15 @@ func _flush_landscape(holder: Node3D,land: RefCounted,label: String,bore: bool=f
 		# ordinary roads. The retired side turnouts contribute no geometry.
 		for i in land.groups[0].size():
 			var slab: Transform3D = land.groups[0][i]
-			var points := [Vector3(-.5,.5,-.5),Vector3(.5,.5,-.5),Vector3(.5,.5,.5),Vector3(-.5,.5,.5)]
+			var points: Array[Vector3] = [Vector3(-.5,.5,-.5),Vector3(.5,.5,-.5),Vector3(.5,.5,.5),Vector3(-.5,.5,.5)]
 			for index: int in [0,1,2,0,2,3]:
 				var vertex: Vector3 = slab*points[index]
 				vertex.y+=.006
 				surface.set_uv(Vector2(vertex.x,vertex.z))
 				surface.set_color(Color(1,0,0))
 				surface.add_vertex(vertex)
-			var low := slab*points[0]+Vector3.UP*.006
-			var high := slab*points[2]+Vector3.UP*.006
+			var low: Vector3 = slab*points[0]+Vector3.UP*.006
+			var high: Vector3 = slab*points[2]+Vector3.UP*.006
 			Road.append_apron_edges(edges,low,high)
 		holder.add_child(Road.mesh_instance(surface,"MeridianPromenadeRoad"))
 		if not land.groups[0].is_empty():
