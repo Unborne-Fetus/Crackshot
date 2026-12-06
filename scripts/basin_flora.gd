@@ -530,8 +530,8 @@ func _censer_cup(mesh: SurfaceTool, neck: Vector3, axis: Vector3, aperture: floa
 		var f := mouth+v*(aperture-.013)
 		var g := basin+u*.023
 		var h := basin+v*.023
-		_triangle(mesh,a,b,c,wax,wax,rim)
-		_triangle(mesh,b,d,c,wax,rim,rim)
+		_triangle(mesh,a,b,c,wax,wax,rim,_leaf_uv(0.,0.),_leaf_uv(1.,0.),_leaf_uv(0.,1.))
+		_triangle(mesh,b,d,c,wax,rim,rim,_leaf_uv(1.,0.),_leaf_uv(1.,1.),_leaf_uv(0.,1.))
 		_triangle(mesh,c,d,e,rim,rim,rim)
 		_triangle(mesh,d,f,e,rim,rim,rim)
 		_triangle(mesh,e,f,g,rim,rim,inner)
@@ -598,14 +598,14 @@ func _filter_crown(s: SurfaceTool,origin: Vector3,axis: Vector3,foot: float,
 		var n := (i+1)%SIDES
 		var high := rim if i%2==0 else wax
 		var next_high := wax if i%2==0 else rim
-		_triangle(s,rings[0][i],rings[0][n],rings[1][i],oxide,oxide,wax)
-		_triangle(s,rings[0][n],rings[1][n],rings[1][i],oxide,LEAF[2],wax)
+		_triangle(s,rings[0][i],rings[0][n],rings[1][i],oxide,oxide,wax,_leaf_uv(0.,0.),_leaf_uv(1.,0.),_leaf_uv(0.,.54))
+		_triangle(s,rings[0][n],rings[1][n],rings[1][i],oxide,LEAF[2],wax,_leaf_uv(1.,0.),_leaf_uv(1.,.54),_leaf_uv(0.,.54))
 		# Leave narrow gaps in the upper crown, especially the broad top sail.
 		# Real silhouettes and shadows, not alpha-cut materials.
 		if i==5 or (flagship and i==1):
 			continue
-		_triangle(s,rings[1][i],rings[1][n],rings[2][i],LEAF[2],wax,high)
-		_triangle(s,rings[1][n],rings[2][n],rings[2][i],wax,next_high,high)
+		_triangle(s,rings[1][i],rings[1][n],rings[2][i],LEAF[2],wax,high,_leaf_uv(0.,.54),_leaf_uv(1.,.54),_leaf_uv(0.,1.))
+		_triangle(s,rings[1][n],rings[2][n],rings[2][i],wax,next_high,high,_leaf_uv(1.,.54),_leaf_uv(1.,1.),_leaf_uv(0.,1.))
 		_triangle(s,rings[2][n],rings[3][i],rings[2][i],next_high,throat,high)
 		_triangle(s,rings[2][n],rings[3][n],rings[3][i],next_high,throat,throat)
 
@@ -646,10 +646,10 @@ func _seed_cage(s: SurfaceTool,hinge: Vector3,tail: Vector3,width: float,
 		var b := shoulder+normal*width*.15+ray*width*.22
 		var c := hip-normal*width*.10
 		var d := hip+normal*width*.10+ray*width*.16
-		_triangle(s,hinge,a,b,root_oxide,umber,rind)
-		_triangle(s,a,c,b,umber,root_oxide,rind)
-		_triangle(s,b,c,d,rind,root_oxide,rind)
-		_triangle(s,c,tail,d,root_oxide,umber,rind)
+		_triangle(s,hinge,a,b,root_oxide,umber,rind,_leaf_uv(.5,0.),_leaf_uv(0.,.28),_leaf_uv(1.,.28))
+		_triangle(s,a,c,b,umber,root_oxide,rind,_leaf_uv(0.,.28),_leaf_uv(0.,.64),_leaf_uv(1.,.28))
+		_triangle(s,b,c,d,rind,root_oxide,rind,_leaf_uv(1.,.28),_leaf_uv(0.,.64),_leaf_uv(1.,.64))
+		_triangle(s,c,tail,d,root_oxide,umber,rind,_leaf_uv(0.,.64),_leaf_uv(.5,1.),_leaf_uv(1.,.64))
 	if has_seed:
 		# Internal seed is shaped as two crossed nacre slivers.
 		var a := hinge.lerp(tail,.14)

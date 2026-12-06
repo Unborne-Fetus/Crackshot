@@ -216,6 +216,38 @@ func _run() -> void:
 	if textured_understory<6:
 		art_failed=true
 	print("BASIN LEAF DETAIL: ",textured_cover," cover profiles, ",textured_understory," mapped understory species")
+	# All six canopy silhouettes now use the existing close-range leaf
+	# detail channel, including the filter crowns and Moonspindle ribs.
+	var canopy_detail := FLORA.new()
+	var canopy_mapped := 0
+	for kind in FLORA.LARGE_NAMES.size():
+		var canopy_mesh: Mesh = canopy_detail.canopy(kind,world._field_cover_meshes[0].surface_get_material(0))
+		var coordinates: PackedVector2Array = canopy_mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV]
+		var mapped_count := 0
+		if coordinates.size()!=canopy_mesh.get_faces().size() or coordinates.size()%3!=0:
+			art_failed=true
+			continue
+		for j in range(0,coordinates.size(),3):
+			var mapped := coordinates[j].x<-2.9
+			for k in 3:
+				var q := coordinates[j+k]
+				if (q.x<-2.9)!=mapped:
+					art_failed=true
+				if mapped:
+					mapped_count+=1
+					if q.x<-4.001 or q.x>-2.999 or q.y<-.001 or q.y>1.001:
+						art_failed=true
+		if mapped_count==0:
+			art_failed=true
+		else:
+			canopy_mapped+=1
+		if kind==2 and mapped_count!= (5*30+28)*3:
+			art_failed=true
+		if kind==5 and mapped_count<6*16*3:
+			art_failed=true
+	if canopy_mapped!=6:
+		art_failed=true
+	print("BASIN CANOPY DETAIL: ",canopy_mapped," mapped canopy silhouettes")
 	# All five local meadow specimens have closed leaf and seed surfaces.
 	# Verify topology and cap triangles independently of placement density.
 	var meadow_shapes := {}

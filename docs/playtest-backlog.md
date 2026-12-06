@@ -624,3 +624,7 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 ### Field Test 289 — rim validation diagnostics
 
 - Separate the outer rim regression into exact position, normal direction, exact color, reach and geometry-budget assertions. Match the existing north-rim angular tolerance for re-encoded mesh normals while retaining exact positions and colors, winding, adjacent seam and release gating checks. v288 failed the composite rim assertion; the re-encoded normal hypothesis still requires CI confirmation. Windows job 145914342247 failed the combined assertion on all five outer apron probes, but emitted no winding or adjacent-seam failures. No production mesh changes.
+
+### Field Test 295 — canopy surface detail
+
+- Extend existing distance-filtered foliage UV detail to ten triangle emission sites across the brine filter crowns, ceramic cup exteriors and Moonspindle seed-cage ribs, including shared understory forms. Preserve geometry, pigments, untextured cup interiors and seed cores, collision and material batches. Add production canopy mesh checks for all six species and exact filter crown mapped counts. Partial environmental polish for `2438db340fc5a3113eff349423558b81`; CI and visual confirmation pending.
