@@ -392,12 +392,13 @@ func _run() -> void:
 	for wear: float in [0.,.5,1.]:
 		hub.update_finish_wear(wear)
 		var former := Color("#7eb4b34a").lerp(Color("#aab8b958"),wear)
+		var neutral := Color("#eeeeee").lerp(Color("#d8d8d8"),wear)
 		var current := glass.albedo_color
 		check(is_equal_approx(current.a,former.a*.25),
 			"clean to weathered glass blends at exactly a quarter of the original strength")
-		check(Vector3(current.r,current.g,current.b).is_equal_approx(Vector3(former.r,former.g,former.b))
+		check(Vector3(current.r,current.g,current.b).is_equal_approx(Vector3(neutral.r,neutral.g,neutral.b))
 			and is_equal_approx(glass.roughness,lerpf(.11,.4,wear)),
-			"reducing tint preserves the hue and polishing response")
+			"neutral white glazing preserves the polishing response")
 	game.free()
 	check(not FileAccess.file_exists(State),"no new campaign saved during the navigation check")
 	Save.clear([State,State+".rewards"])
