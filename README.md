@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 267 (v0.267.0)
+
+- Add the approved Gridline exterior to first person and Workshop: broad deep-brown panels, jet-black carbon weave, a dark crimson shroud and raised iridescent coolant tank. Preserve the existing Super timer, reward model and gameplay.
+- Seat Breakbeam’s carbon pump grip at its intended rest position while keeping its current visual animation. Reduce ceramic tint and Workshop exhibit lighting to retain white detail.
+- Gridline game art adapts [low-poly Desert Tech MDR](https://sketchfab.com/3d-models/low-poly-desert-tech-mdr-9e69123b648a49f1b74ff87495af40d9) by D_U under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), with exterior-only cosmetic edits.
+
 ## Field Test 266 (v0.266.0)
 
 - Keep dynamic physical signs at their authored scale whenever text fits, instead of permanently shrinking after a longer caption. Ignore invalid fit areas, and test long/short transitions, repeat fitting, multiline bounds, and restored scale. Correct the Farlight regression's exact floating-point comparison.

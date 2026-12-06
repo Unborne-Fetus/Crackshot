@@ -809,9 +809,9 @@ static func _add_breakbeam_display_lights(specimen: Node3D, content: Node3D) -> 
 	rig.name = "BreakbeamDisplayLights"
 	specimen.add_child(rig)
 	for sample: Array in [
-		[Vector3(-.72,.66,.27),Color("#fff3e7"),1.28],
-		[Vector3(.72,.66,.27),Color("#fff3e7"),1.28],
-		[Vector3(.20,.80,-.56),Color("#d7e7ff"),.72],
+		[Vector3(-.72,.66,.27),Color("#fff3e7"),.62],
+		[Vector3(.72,.66,.27),Color("#fff3e7"),.62],
+		[Vector3(.20,.80,-.56),Color("#d7e7ff"),.40],
 	]:
 		var lamp := OmniLight3D.new()
 		lamp.position = sample[0]

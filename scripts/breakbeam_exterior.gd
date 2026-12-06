@@ -3,7 +3,7 @@ extends RefCounted
 const SOURCE := preload("res://art/shotgun/breakbeam_palette.glb")
 const COLLAR_SWATCH := preload("res://art/shotgun/Tex_Weave.tres")
 const DISPLAY_TINTS := {
- "Ceramic": Color("#ddd5c0"), "Obsidian": Color("#282d37"),
+ "Ceramic": Color("#ccc2aa"), "Obsidian": Color("#282d37"),
  "Copper": Color("#bd764d"), "Weave": Color("#363b43"),
 }
 static var _collar_material: StandardMaterial3D
@@ -24,7 +24,9 @@ static func install(rig: Dictionary) -> void:
 	rig.short_grip.show()
 	for legacy: Node3D in rig.short_grip.get_children():
 		legacy.hide()
-	_mount(rig.short_grip, &"CarbonForegrip", &"BreakbeamGrip")
+	var grip := _mount(rig.short_grip, &"CarbonForegrip", &"BreakbeamGrip")
+	# The mesh was authored in chassis space; cancel the inherited rest offset.
+	grip.position = -Vector3(rig.action_home)
 	rig["approved_front"] = front
 	# This is a solid cosmetic cuff, fitted against the existing exterior tip.
 	# It has no physical, collision, or mechanical role.
@@ -63,6 +65,8 @@ static func _mount(parent: Node3D, label: StringName, source_label: StringName) 
 				var material := asset.surface_get_material(surface) as StandardMaterial3D
 				if material != null and DISPLAY_TINTS.has(material.resource_name):
 					asset.surface_set_name(surface, material.resource_name)
+					if material.resource_name == "Ceramic":
+						material.albedo_color = Color("#d7d0bc")
 					material.set_meta(&"workshop_bake_tint", DISPLAY_TINTS[material.resource_name])
 			_meshes[StringName(node.name)] = asset
 		imported.free()

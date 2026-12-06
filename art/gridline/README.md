@@ -1,0 +1,2 @@
+# Gridline exterior
+`gridline_approved.glb` adapts [low-poly Desert Tech MDR](https://sketchfab.com/3d-models/low-poly-desert-tech-mdr-9e69123b648a49f1b74ff87495af40d9) by [D_U](https://sketchfab.com/DU1701), under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changes include a game-only cosmetic silhouette, larger figured-wood panels, black woven grips, crimson shroud, and opalite coolant art. Imported content is limited to static decorative meshes. There is no imported rig, loose ammunition, animation, collision or gameplay.

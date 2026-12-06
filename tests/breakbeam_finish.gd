@@ -29,6 +29,8 @@ func _run() -> void:
 	var body := rig.chassis.get_node("ApprovedBreakbeamExterior") as MeshInstance3D
 	var front := rig.extension.get_node("ReplaceableExteriorFront") as MeshInstance3D
 	var grip := rig.short_grip.get_node("CarbonForegrip") as MeshInstance3D
+	_check((rig.action.transform * (rig.short_grip.transform * grip.transform)).origin.length()<.005,
+		"pump grip authored in chassis space sits correctly at rest")
 	var cap := rig.carbon_collar.get_node("CarbonFiberEndCap") as MeshInstance3D
 	_check(body.is_visible_in_tree() and front.is_visible_in_tree() and grip.is_visible_in_tree() and not cap.is_visible_in_tree(),
 		"ordinary view contains the approved shell, full forepiece and carbon grips, but not the Super end cap")
@@ -47,6 +49,7 @@ func _run() -> void:
 		_check(white.albedo_texture!=null and white.albedo_texture==black.albedo_texture
 			and white.albedo_texture==carbon.albedo_texture and copper.normal_texture!=null,
 			"the approved atlas and normal map survive import and are shared among mapped materials")
+		_check(white.albedo_color.get_luminance()<.86,"ceramic tint leaves highlight headroom")
 		_check(copper.metallic_texture!=null and copper.roughness_texture!=null
 			and Color(white.get_meta(&"workshop_bake_tint")).get_luminance()
 				> Color(black.get_meta(&"workshop_bake_tint")).get_luminance()+.4,

@@ -59,7 +59,7 @@ func _run()->void:
 			var base:MeshInstance3D=rig.concept_base
 			var cover:ShaderMaterial=base.get_surface_override_material(0)
 			_verify(base.is_visible_in_tree() and not rig.concept_super.visible,"Gridline starts in concept base form")
-			_verify(cover.get_shader_parameter(&"concept_paint")!=null and not cover.get_shader_parameter(&"super_shell"),"base uses loaded approved art")
+			_verify(base.mesh.get_surface_count()>=7 and cover.shader==preload("res://shaders/gridline_approved.gdshader") and not cover.get_shader_parameter(&"super_shell"),"base uses loaded approved art")
 		await _shot("0%d-held-base"%slot)
 		if slot==0:
 			weapon.super_charge=100
@@ -82,7 +82,7 @@ func _run()->void:
 		weapon._process(1.0/60.0)
 	weapon._view.position=Vector3(.045,-.151,-.69)
 	weapon._view.rotation=Vector3(.14,.80,-.24)
-	var liquid:ShaderMaterial=grid.concept_super.get_surface_override_material(0)
+	var liquid:ShaderMaterial=grid.gridline_super_liquid
 	_verify(grid.concept_super.is_visible_in_tree() and not grid.concept_base.visible,"Gridline Super swaps only the cosmetic shell")
 	var first_fill:float=liquid.get_shader_parameter(&"reservoir")
 	weapon.tick_timers(weapon.SUPER_DURATION*.38)
@@ -116,6 +116,18 @@ func _run()->void:
 		else:
 			_verify(not specimen.find_children("GridlineConceptBase","MeshInstance3D",true,false).is_empty(),"actual Gridline exhibit shares the approved art")
 		await _shot("03-workshop-"+id)
+		var cover_name := "ApprovedBreakbeamExterior" if id=="arsenal_0" else "GridlineConceptBase"
+		var nearby := specimen.find_children(cover_name,"MeshInstance3D",true,false)
+		if not nearby.is_empty():
+			var piece: MeshInstance3D=nearby[0]
+			var focus:=piece.to_global(piece.mesh.get_aabb().get_center())
+			var basis:=piece.global_basis.orthonormalized()
+			var span:=maxf(.34,(piece.global_basis*Vector3(0,0,piece.mesh.get_aabb().size.z)).length())
+			weapon._view.hide()
+			view.global_position=focus+(basis.x*.96+basis.y*.09)*span*1.38
+			view.look_at(focus,basis.y)
+			await _shot("04-workshop-close-"+id)
+			weapon._view.show()
 	if failures==0:
 		print("CRACKSHOT WEAPON PRESENTATION PASS")
 	quit(int(failures>0))
