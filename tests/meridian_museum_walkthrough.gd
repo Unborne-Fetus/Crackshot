@@ -316,8 +316,8 @@ func _run() -> void:
 			var edge_ray:=PhysicsRayQueryParameters3D.create(return_pane.to_global(Vector3(-.7,0,0)),return_pane.to_global(Vector3(.7,0,0)),1,[game.player.get_rid()])
 			var edge_hit:=space.intersect_ray(edge_ray)
 			check(not edge_hit.is_empty() and String(edge_hit.collider.name).begins_with("PortalGlazingReturn"),"pillar connection has matching collision")
-	check(arrival.find_children("PortalGlazingReturnBody*","StaticBody3D",false,false).size()==2,"both requested pillar connections are solid")
-	check(arrival.find_children("PortalReturnMullion*","MeshInstance3D",false,false).size()==6,"three visible return profiles per side")
+	check(arrival.find_children("PortalGlazingReturnBody*","StaticBody3D",false,false).size()==1,"starboard return remains solid and the charging pod stays clear")
+	check(arrival.find_children("PortalReturnMullion*","MeshInstance3D",false,false).size()==3,"three visible return profiles on the enclosed side")
 	check(arrival.find_children("BowWindowMullion*","MeshInstance3D",false,false).size()==6,"three visible bow glazing profiles per side")
 	check(arrival.find_children("PortalReturnMullion*","StaticBody3D",false,false).is_empty(),"decorative window frames do not duplicate glass colliders")
 	for x:float in [85.0,91.0,97.0]:

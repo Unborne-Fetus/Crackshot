@@ -11,6 +11,7 @@ uniform float radio_storm : hint_range(0.0,1.0) = 0.0;
 // by Arena so captures are deterministic and radiance is not rebuilt per frame.
 uniform float cycle_phase : hint_range(0.0, 1.0) = 0.5208333333;
 uniform float cloud_phase : hint_range(0.0, 1.0) = 0.0;
+uniform float party_motion = 0.0;
 // Update the displayed sky between the slower IBL clock samples. Never
 // reference TIME: that would dirty the radiance cubemap every frame.
 global uniform float crackshot_basin_sky_substep;
@@ -86,6 +87,7 @@ void sky() {
 	float render_substep = AT_CUBEMAP_PASS ? 0.0 : crackshot_basin_sky_substep;
 	float body_phase = fract(cycle_phase + render_substep);
 	float theta = (body_phase - 0.25) * orbit;
+	float moving_phase=fract(body_phase+party_motion);
 	// An inclined orbit with sunrise in the Basin's west-facing panorama
 	// and sunset on its opposite shoulder. Arena uses exactly this same vector.
 	vec3 sun_vector = normalize(vec3(0.18 * sin(theta) - 0.93 * cos(theta), sin(theta) * 0.78, 0.81 * sin(theta) + 0.37 * cos(theta)));
@@ -108,7 +110,7 @@ void sky() {
 	vec3 solar_glow = mix(vec3(1.0, 0.53, 0.29), vec3(1.0, 0.96, 0.77), daylight);
 	sky += solar_glow * sun_visible * (disc(sun_dist, 0.0105) * 0.82 + exp(-sun_dist * 15.0) * 0.19);
 	if (daylight < 0.42 && d.y > 0.035) {
-		vec2 star_grid = SKY_COORDS * vec2(368.0, 183.0);
+		vec2 star_grid = vec2(fract(SKY_COORDS.x+party_motion),SKY_COORDS.y) * vec2(368.0, 183.0);
 		vec2 cell = floor(star_grid);
 		float star_seed = sky_hash(cell);
 		vec2 place = vec2(sky_hash(cell + 38.0), sky_hash(cell + 87.0)) * 0.56 + 0.22;
@@ -121,7 +123,7 @@ void sky() {
 	// Intersect the actual sphere and inclined ring plane in one common
 	// planet space. This makes occlusion and the curved shadow track the
 	// camera ray instead of painting an ellipse over a translucent disc.
-	vec3 primary = moving_body(vec3(0.40,0.37,-0.82),body_phase,vec2(.14,.065),.0);
+	vec3 primary = moving_body(vec3(0.40,0.37,-0.82),moving_phase,vec2(.14,.065),.0);
 	vec3 axis = normalize(vec3(0.33, 0.92, 0.18));
 	vec3 east = normalize(cross(axis, primary));
 	vec3 up = normalize(cross(primary, east));
@@ -269,7 +271,7 @@ void sky() {
 		}
 	}
 
-	vec3 satellite = moving_body(vec3(-0.63,0.41,-0.70),fract(body_phase*2.0),vec2(.19,.09),1.2);
+	vec3 satellite = moving_body(vec3(-0.63,0.41,-0.70),fract(moving_phase*2.0),vec2(.19,.09),1.2);
 	const float satellite_radius = 0.037;
 	float small_d = length(d - satellite);
 	float smaller = disc(small_d, satellite_radius);
@@ -344,7 +346,7 @@ void sky() {
 
 	// A third, green terrestrial world follows its own apparent path.
 	// Preserve the existing two planets, cloud occlusion and IBL budget.
-	vec3 verdant = moving_body(vec3(.24,.42,.87),body_phase,vec2(.16,.085),2.4);
+	vec3 verdant = moving_body(vec3(.24,.42,.87),moving_phase,vec2(.16,.085),2.4);
 	if (!AT_CUBEMAP_PASS && verdant_planet_visibility > 0.0 && dot(d,verdant)>0.985) {
 		const float green_radius=0.118;
 		float center_dot=dot(d,verdant);
@@ -436,7 +438,7 @@ void sky() {
 	vec2 plane = d.xz / max(0.11, d.y + 0.10);
 	vec2 lower_uv = plane * vec2(1.31, 1.02) + vec2(5.8, 1.2);
 	vec2 upper_uv = plane * vec2(1.68, 1.94) + vec2(1.6, 7.8);
-	float rendered_wind = fract(cloud_phase + render_substep);
+	float rendered_wind = fract(cloud_phase + render_substep + party_motion);
 	vec2 bank_drift = rendered_wind * vec2(44.0, 0.0);
 	vec2 cirrus_drift = rendered_wind * vec2(-22.0, 17.2);
 	float cirrus = smoothstep(0.52, 0.76, cloud_packet(upper_uv - cirrus_drift).a);

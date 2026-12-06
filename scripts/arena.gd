@@ -124,6 +124,7 @@ var _ramp_bounce: OmniLight3D
 var _environment_motion_active := true
 var _environment_motion_seconds := 0.0
 var _basin_clock := 0.0
+var _party_sky_offset := 0.0
 var _basin_clock_tick := 0.0
 var _basin_sky_anchor := 0.0
 var _basin_cycle_phase := BASIN_INITIAL_PHASE
@@ -489,6 +490,10 @@ func _advance_basin_sky(delta: float) -> void:
 	if not sky_cycle_enabled or not is_instance_valid(_basin_sky_material):
 		return
 	if _radio_party:
+		# The sun clock locks to night; clouds and celestial bodies retain
+		# independent continuous visual motion, even after the song ends.
+		_party_sky_offset=fposmod(_party_sky_offset+maxf(0.0,delta)/BASIN_DAY_SECONDS,1.0)
+		_basin_sky_material.set_shader_parameter(&"party_motion",_party_sky_offset)
 		# Approach 22:00 by the shortest arc, not through a full day
 		# when the recording starts after midnight. Snap exactly once
 		# the remaining step fits, eliminating wraparound drift.
@@ -573,6 +578,7 @@ func _sync_basin_sky(apply_illumination: bool = true) -> void:
 	if _atmosphere.sky==_basin_sky:
 		_basin_sky_material.set_shader_parameter(&"cycle_phase",_basin_cycle_phase)
 		_basin_sky_material.set_shader_parameter(&"cloud_phase",_basin_clock/BASIN_DAY_SECONDS)
+		_basin_sky_material.set_shader_parameter(&"party_motion",_party_sky_offset)
 		_basin_sky_material.set_shader_parameter(&"rain_overcast",_basin_overcast)
 		_basin_sky_material.set_shader_parameter(&"radio_storm",1.0 if _radio_storm else 0.0)
 	if apply_illumination and (changed or _applied_outdoor_mix>0.0001):

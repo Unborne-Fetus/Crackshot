@@ -13,7 +13,7 @@ void vertex() {
 	vec3 world_center=MODEL_MATRIX[3].xyz;
 	float distance_to_center=length(world_center-CAMERA_POSITION_WORLD);
 	float proxy_scale=1.0;
-	if (beam_view_far>0.0 && distance_to_center>beam_view_far*0.80) {
+	if (beam_view_far>0.0 && distance_to_center+beam_length*0.6>beam_view_far*0.88) {
 		proxy_scale=min(1.0,beam_view_far*0.88/(distance_to_center+beam_length*0.6));
 	}
 	vec3 render_vertex=CAMERA_POSITION_WORLD+(world_vertex-CAMERA_POSITION_WORLD)*proxy_scale;
@@ -21,5 +21,5 @@ void vertex() {
 }
 void fragment() {
 	ALBEDO=beam_tint.rgb;
-	ALPHA=party_gain*0.13*(1.0-0.40*beam_height)*(1.0-smoothstep(0.35,1.0,beam_height));
+	ALPHA=party_gain*0.26*(1.0-0.40*beam_height)*(1.0-smoothstep(0.35,1.0,beam_height));
 }

@@ -1,6 +1,16 @@
 shader_type spatial;
 render_mode shadows_disabled;
 uniform float palette_phase = 0.0;
+uniform float ball_view_far = 0.0;
+void vertex() {
+	vec3 world_vertex=(MODEL_MATRIX*vec4(VERTEX,1.0)).xyz;
+	float distance_to_center=length(MODEL_MATRIX[3].xyz-CAMERA_POSITION_WORLD);
+	float proxy=1.0;
+	if (ball_view_far>0.0) {
+		proxy=min(1.0,ball_view_far*0.88/(distance_to_center+8.0));
+	}
+	POSITION=PROJECTION_MATRIX*VIEW_MATRIX*vec4(CAMERA_POSITION_WORLD+(world_vertex-CAMERA_POSITION_WORLD)*proxy,1.0);
+}
 // Stylized geographic silhouettes in equirectangular UV coordinates.
 float continent(vec2 p,vec2 center,vec2 radii,float tilt) {
 	vec2 q=p-center;
@@ -31,5 +41,5 @@ void fragment() {
 	ALBEDO=mix(vec3(0.035),mix(silver,rainbow,0.22),tile);
 	METALLIC=0.85;
 	ROUGHNESS=mix(0.68,0.17,tile);
-	EMISSION=mix(earth,rainbow,.30)*tile*.32;
+	EMISSION=mix(earth,rainbow,.24)*tile*1.10;
 }

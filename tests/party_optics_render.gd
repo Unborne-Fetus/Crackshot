@@ -43,7 +43,7 @@ func _run() -> void:
 	viewport.add_child(env)
 	var camera:=Camera3D.new()
 	camera.projection=Camera3D.PROJECTION_ORTHOGONAL
-	camera.size=1300.0
+	camera.size=3900.0
 	camera.far=2000.0
 	viewport.add_child(camera)
 	camera.position=Vector3(0,0,800)
@@ -51,7 +51,7 @@ func _run() -> void:
 	camera.make_current()
 	var beam:=MeshInstance3D.new()
 	var cylinder:=CylinderMesh.new()
-	cylinder.height=1160.0
+	cylinder.height=3480.0
 	cylinder.top_radius=75.0
 	cylinder.bottom_radius=.85
 	cylinder.radial_segments=24
@@ -60,7 +60,7 @@ func _run() -> void:
 	beam.mesh=cylinder
 	var material:=ShaderMaterial.new()
 	material.shader=BEAM
-	material.set_shader_parameter(&"beam_length",1160.0)
+	material.set_shader_parameter(&"beam_length",3480.0)
 	material.set_shader_parameter(&"beam_tint",Color.WHITE)
 	beam.material_override=material
 	viewport.add_child(beam)
@@ -74,11 +74,11 @@ func _run() -> void:
 		return
 	var levels:=PackedFloat32Array()
 	for t:float in [.15,.45,.70,.90,.975]:
-		var at:=camera.unproject_position(Vector3(0,1160.0*(t-.5),0))
+		var at:=camera.unproject_position(Vector3(0,3480.0*(t-.5),0))
 		print("PARTY OPTICS sample coordinate: ",at)
 		levels.append(sample(lit,control,at))
 	print("PARTY OPTICS brightness samples: ",levels)
-	check(levels[0]>.025,"near beam is visibly brighter than background")
+	check(levels[0]>.30,"near beam is visibly brighter than background")
 	check(levels[0]>levels[1] and levels[1]>levels[2] and levels[2]>levels[3],"progressively dimmer beam")
 	check(levels[4]<levels[0]*.16,"far end nearly disappears")
 	check(DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT))==OK,"capture directory")
@@ -132,6 +132,20 @@ func _run() -> void:
 		check(globe_frame.save_png(OUT+"04-earth-"+str(i)+".png")==OK,"capture both globe hemispheres")
 	print("PARTY OPTICS Earth tile witnesses: ",blue," blue; ",green," green")
 	check(blue>100 and green>100,"actual globe renders distinct ocean and continent colors")
+	# Check the globe proxy with a 200m clip and a 1km viewing distance.
+	camera.far=200.0
+	camera.position=Vector3(0,0,1000)
+	camera.look_at(Vector3.ZERO)
+	globe.extra_cull_margin=35000.0
+	globe.hide()
+	var globe_control:=await capture()
+	globe.show()
+	earth.set_shader_parameter(&"ball_view_far",200.0)
+	var globe_remote:=await capture()
+	var globe_energy:=sample(globe_remote,globe_control,Vector2(globe_remote.get_width()*.5,globe_remote.get_height()*.5))
+	print("PARTY OPTICS remote globe energy: ",globe_energy)
+	check(globe_energy>.02,"Earth globe visible beyond normal camera clip")
+	check(globe_remote.save_png(OUT+"05-distant-earth.png")==OK,"capture remote globe")
 	if failures==0:
 		print("CRACKSHOT PARTY OPTICS PASS")
 	quit(int(failures>0))

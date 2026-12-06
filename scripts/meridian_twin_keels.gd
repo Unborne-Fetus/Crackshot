@@ -54,6 +54,7 @@ var _party_beam_heads: Array[MeshInstance3D] = []
 var _party_ball: MeshInstance3D
 var _party_ball_solid: StaticBody3D
 var _party_pedestal: MeshInstance3D
+var _party_pedestal_base: MeshInstance3D
 var _party_pedestal_solid: StaticBody3D
 var _party_ball_rise := 0.0
 var _party_hatch_open := 0.0
@@ -63,7 +64,7 @@ var _party_reflections:Array[SpotLight3D]=[]
 const PARTY_HATCH_RADIUS:=9.0
 const PARTY_BALL_RADIUS := 8.0
 const PARTY_BALL_SHADER := preload("res://assets/party_mirror_ball.gdshader")
-const PARTY_BEAM_HEIGHT := 1160.0
+const PARTY_BEAM_HEIGHT := 3480.0
 var _party_view_far := 0.0
 const PARTY_PHASE_RATE := 127.0/60.0/6.0
 const PARTY_BEAM_SHADER := preload("res://assets/party_searchlight.gdshader")
@@ -355,7 +356,7 @@ func _build_party_beams() -> void:
 		# hull edges. Keep the bright origin on the carrier as they sweep.
 		var count:=6 if x>0.0 else 5
 		for i in count:
-			var origin:=Vector3(signf(x)*110.0,2.1,lerpf(-82.0,74.0,float(i)/float(count-1)))
+			var origin:=Vector3(signf(x)*113.0,DECK_Y+1.20,lerpf(-82.0,74.0,float(i)/float(count-1)))
 			var beam:=_thruster_ring(n,"PartySkyBeam",origin+Vector3.UP*PARTY_BEAM_HEIGHT*.5,75.0,.85,PARTY_BEAM_HEIGHT,"thruster_glow",false)
 			var material:=ShaderMaterial.new()
 			material.shader=PARTY_BEAM_SHADER
@@ -365,7 +366,7 @@ func _build_party_beams() -> void:
 			beam.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			beam.hide()
 			# Model the actual fixed mount and moving optical head, not just the light cone.
-			_box(n,"SearchlightMount",origin-Vector3.UP*.28,Vector3(2.5,.56,2.5),"keel")
+			_box(n,"SearchlightMount",origin-Vector3.UP*.90,Vector3(2.5,.60,2.5),"keel")
 			var head:=_thruster_ring(n,"SearchlightHead",origin,1.12,1.42,1.25,"frame",true)
 			_party_beam_heads.append(head)
 			_party_beam_origins.append(origin)
@@ -384,6 +385,7 @@ func _build_party_beams() -> void:
 	mirror.shader=PARTY_BALL_SHADER
 	_party_ball.material_override=mirror
 	_party_ball.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_party_ball.extra_cull_margin=35000.0
 	n.add_child(_party_ball)
 	_party_ball.position=Vector3(0.0,TRACK_Y-.52-PARTY_BALL_RADIUS,0.0)
 	_party_ball.hide()
@@ -396,6 +398,9 @@ func _build_party_beams() -> void:
 	_party_ball_solid.collision_layer=0
 	_party_pedestal=_thruster_ring(n,"PartyBallPedestal",Vector3(0,TRACK_Y-.52,0),1.7,2.5,1.0,"frame",true)
 	_party_pedestal.hide()
+	# Visible support spans from the bowl floor to the infield datum.
+	_party_pedestal_base=_thruster_ring(n,"PartyBallWellSupport",Vector3(0,TRACK_Y-.52-2.825,0),2.5,3.2,5.65,"frame",true)
+	_party_pedestal_base.hide()
 	_party_pedestal_solid=_body(n,"PartyBallPedestalBody")
 	var pedestal_collision:=CollisionShape3D.new()
 	var pedestal_height:=12.0-PARTY_BALL_RADIUS+.52
@@ -405,11 +410,11 @@ func _build_party_beams() -> void:
 	_party_pedestal_solid.add_child(pedestal_collision)
 	_party_pedestal_solid.position=Vector3(0,TRACK_Y-.52+pedestal_height*.5,0)
 	_party_pedestal_solid.collision_layer=0
-	for i in 6:
+	for i in 12:
 		var spot:=SpotLight3D.new()
 		spot.name="MirrorBallReflection"
-		spot.spot_range=65.0
-		spot.spot_angle=3.8
+		spot.spot_range=120.0
+		spot.spot_angle=6.0
 		spot.spot_attenuation=.6
 		spot.light_energy=0.0
 		spot.shadow_enabled=false
@@ -446,7 +451,9 @@ func _update_party_ball(enabled:bool,delta:float) -> void:
 	# Integrate rotation directly; a zero-time update must preserve the pose.
 	_party_ball.rotation.y=fposmod(_party_ball.rotation.y+clampf(delta,0.0,.1)*.17,TAU)
 	(_party_ball.material_override as ShaderMaterial).set_shader_parameter(&"palette_phase",_rainbow_phase)
-	_party_ball.visible=_party_ball_rise>0.0
+	# Never draw the parked prop under the track or through the bridge.
+	_party_ball.visible=_party_ball_rise>0.0 and _party_ball.position.y+PARTY_BALL_RADIUS*radius_scale>TRACK_Y-.52
+	_party_pedestal_base.visible=_party_hatch_open>0.0
 	var floor_y:=TRACK_Y-.52
 	var exposed_height:=maxf(0.0,_party_ball.position.y-PARTY_BALL_RADIUS*radius_scale-floor_y)
 	_party_pedestal.visible=exposed_height>.025
@@ -466,7 +473,7 @@ func _update_party_ball(enabled:bool,delta:float) -> void:
 		lamp.position=_party_ball.position+direction*(PARTY_BALL_RADIUS*radius_scale+.05)
 		lamp.basis=Basis(Quaternion(Vector3.FORWARD,direction))
 		lamp.light_color=_party_tint(_rainbow_phase+float(i)/6.0,.68)
-		lamp.light_energy=3.5*smoothstep(.50,1.0,_party_ball_rise)*smoothstep(0.0,1.0,_party_strength)
+		lamp.light_energy=12.0*smoothstep(.50,1.0,_party_ball_rise)*smoothstep(0.0,1.0,_party_strength)
 		lamp.visible=lamp.light_energy>.001
 
 func _party_tint(hue:float,saturation:float=1.0) -> Color:
@@ -481,6 +488,7 @@ func set_party_view_distance(clip:float) -> void:
 	if is_equal_approx(clip,_party_view_far):
 		return
 	_party_view_far=clip
+	(_party_ball.material_override as ShaderMaterial).set_shader_parameter(&"ball_view_far",clip)
 	for beam in _party_beams:
 		(beam.material_override as ShaderMaterial).set_shader_parameter(&"beam_view_far",clip)
 
@@ -603,21 +611,22 @@ func _arrival() -> void:
 		var glazing_length:=glazing_axis.length()*(BOW_GLAZING_FAR_T-BOW_GLAZING_NEAR_T)
 		_box(n,"HubGlazedWing",Vector3(midpoint_at_glass.x,14.50,midpoint_at_glass.z),Vector3(.24,6.70,glazing_length),"glass",true,glazing_basis)
 		_box(n,"HubLowerGlazingSill",Vector3(midpoint_at_glass.x,11.37,midpoint_at_glass.z),Vector3(.48,.73,glazing_length),"rim",true,glazing_basis)
-		# Both reported entrance wings now terminate at the corresponding
-		# pillar; the central 13.5m portal remains open.
-		var pane_end:=shoulder_start.lerp(shoulder_end,BOW_GLAZING_FAR_T)
-		var pillar:=Vector3(91+edge*7.2,17.60,89.0)
-		var return_axis:=pillar-pane_end
-		var return_mid:=(pillar+pane_end)*.5
-		var return_basis:=Basis(Vector3.UP,atan2(return_axis.x,return_axis.z))
-		_box(n,"PortalGlazingReturn",Vector3(return_mid.x,14.50,return_mid.z),Vector3(.24,6.70,return_axis.length()+.22),"glass",true,return_basis)
-		_box(n,"PortalGlazingReturnSill",Vector3(return_mid.x,11.37,return_mid.z),Vector3(.48,.73,return_axis.length()+.22),"rim",true,return_basis)
-		# Readable framing on the nearly clear glazing; these skins do not
-		# create additional collision or alter the shared glass material.
-		_box(n,"PortalReturnHeader",Vector3(return_mid.x,17.63,return_mid.z),Vector3(.32,.22,return_axis.length()+.22),"frame",false,return_basis)
-		for t:float in [0.0,.5,1.0]:
-			var post:=pane_end.lerp(pillar,t)
-			_box(n,"PortalReturnMullion",Vector3(post.x,14.51,post.z),Vector3(.32,6.20,.20),"frame",false,return_basis)
+		# Preserve the port charging-pod and display approach; the previous
+		# full-width mirror blocked the quarters regression.
+		if edge>0.0:
+			var pane_end:=shoulder_start.lerp(shoulder_end,BOW_GLAZING_FAR_T)
+			var pillar:=Vector3(91+edge*7.2,17.60,89.0)
+			var return_axis:=pillar-pane_end
+			var return_mid:=(pillar+pane_end)*.5
+			var return_basis:=Basis(Vector3.UP,atan2(return_axis.x,return_axis.z))
+			_box(n,"PortalGlazingReturn",Vector3(return_mid.x,14.50,return_mid.z),Vector3(.24,6.70,return_axis.length()+.22),"glass",true,return_basis)
+			_box(n,"PortalGlazingReturnSill",Vector3(return_mid.x,11.37,return_mid.z),Vector3(.48,.73,return_axis.length()+.22),"rim",true,return_basis)
+			# Readable framing on the nearly clear glazing; these skins do not
+			# create additional collision or alter the shared glass material.
+			_box(n,"PortalReturnHeader",Vector3(return_mid.x,17.63,return_mid.z),Vector3(.32,.22,return_axis.length()+.22),"frame",false,return_basis)
+			for t:float in [0.0,.5,1.0]:
+				var post:=pane_end.lerp(pillar,t)
+				_box(n,"PortalReturnMullion",Vector3(post.x,14.51,post.z),Vector3(.32,6.20,.20),"frame",false,return_basis)
 		for t:float in [BOW_GLAZING_NEAR_T,(BOW_GLAZING_NEAR_T+BOW_GLAZING_FAR_T)*.5,BOW_GLAZING_FAR_T]:
 			var post:=shoulder_start.lerp(shoulder_end,t)
 			_box(n,"BowWindowMullion",Vector3(post.x,14.51,post.z),Vector3(.32,6.20,.20),"frame",false,glazing_basis)
@@ -1446,7 +1455,7 @@ func set_underside_rainbow(enabled: bool,delta: float) -> void:
 			lamp.light_color=Color("#d9e9ed").lerp(Color("#ffb16b"),_last_cabin_night).lerp(_party_tint(_rainbow_phase+atan2(p.z,p.x)/TAU,.74),blend)
 		for i in _party_spots.size():
 			_party_spots[i].light_color=_party_tint(_rainbow_phase+float(i)/8.0,.88)
-			_party_spots[i].light_energy=7.0*blend
+			_party_spots[i].light_energy=10.0*blend
 		for i in _party_beams.size():
 			var tint:=_party_tint(_rainbow_phase+float(i%6)/6.0,.86)
 			var material:=_party_beams[i].material_override as ShaderMaterial

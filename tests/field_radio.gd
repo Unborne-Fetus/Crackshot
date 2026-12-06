@@ -404,9 +404,11 @@ func _run() -> void:
 			break
 	check(absf(game.arena._basin_clock-target_clock)<.001,"party reaches and holds the night target")
 	check(game.arena._meridian_night>.98,"night lighting reaches full darkness")
+	var motion_before:float=game.arena._party_sky_offset
 	for i in 40:
 		game.arena._advance_basin_sky(.1)
-	check(absf(game.arena._basin_clock-target_clock)<.001,"night remains locked through repeated sky ticks")
+	check(absf(game.arena._basin_clock-target_clock)<.001 and game.arena._meridian_night>.98,"night remains locked through repeated sky ticks")
+	check(game.arena._party_sky_offset>motion_before,"night sky continues independent celestial and cloud motion")
 	game.arena.skip_basin_rest("DAWN")
 	check(absf(game.arena._basin_clock-target_clock)<.001,"rest does not override party night")
 	check(hub._party_spots.size()==12 and hub._party_beams.size()==11,"twelve ground spotlights and eleven sky beams are present")
@@ -431,10 +433,10 @@ func _run() -> void:
 	for i in hub._party_beams.size():
 		var beam:MeshInstance3D=hub._party_beams[i]
 		var beam_mesh:=beam.mesh as CylinderMesh
-		check(beam.visible and is_equal_approx(beam_mesh.height,1160.0),"sky beam doubles the previous 580m length")
+		check(beam.visible and is_equal_approx(beam_mesh.height,3480.0),"sky beam triples the previous 1160m length")
 		check(beam.material_override is ShaderMaterial,"beam has tapered alpha shader")
 		var foot:=beam.position-beam.basis.y*beam_mesh.height*.5
-		check(foot.distance_to(hub._party_beam_origins[i])<.002 and foot.y<3.0,"sweeping beam stays anchored underneath")
+		check(foot.distance_to(hub._party_beam_origins[i])<.002 and is_equal_approx(foot.y,hub.DECK_Y+1.20),"sweeping beam stays anchored to deck housing")
 	hub.set_party_view_distance(1700.0)
 	for beam in hub._party_beams:
 		check(beam.extra_cull_margin>=30000.0 and is_equal_approx(float((beam.material_override as ShaderMaterial).get_shader_parameter(&"beam_view_far")),1700.0),"distant beam rendering bypasses ordinary mesh culling without changing camera")
@@ -445,8 +447,10 @@ func _run() -> void:
 	remote.tick(.2,1.0,.1,1700.0)
 	check(remote.beams.size()==4 and remote.spots.size()==4,"two sky and ground fixtures per settlement")
 	for i in remote.beams.size():
-		check(remote.beams[i].visible and remote.spots[i].visible and (remote.beams[i].position-remote.beams[i].basis.y*580.0).distance_to(remote.origins[i])<.01,"settlement spotlights remain anchored and active")
+		check(remote.beams[i].visible and remote.spots[i].visible and (remote.beams[i].position-remote.beams[i].basis.y*1740.0).distance_to(remote.origins[i])<.01,"settlement spotlights remain anchored and active")
+	check(remote.celebrations.size()==2 and remote.celebrations[0].visible,"each settlement displays a decorative starburst")
 	remote.tick(.2,0.0,.1,1700.0)
+	check(not remote.celebrations[0].visible,"settlement celebrations stop with the song")
 	for beam in remote.beams:
 		check(not beam.visible,"remote party effects stop with the song")
 	remote.queue_free()
@@ -463,9 +467,10 @@ func _run() -> void:
 	check(hub._party_hatch_open==1.0 and hub._party_hatch_panels.size()==2,"two hatch leaves fully open")
 	for i in 2:
 		check(absf(hub._party_hatch_panels[i].position.x)>9.0 and hub._party_hatch_bodies[i].collision_layer==0,"open leaf retracts beneath the surrounding floor")
-	check(hub._party_reflections.size()==6,"six bounded reflected light pools")
+	check(hub._party_reflections.size()==12,"twelve bounded reflected light pools")
+	check(hub._party_pedestal_base.visible and is_equal_approx(hub._party_pedestal_base.position.y+2.825,hub.TRACK_Y-.52),"pedestal base reaches the track floor")
 	for spot in hub._party_reflections:
-		check(spot.visible and spot.light_energy>0.0 and spot.spot_angle<5.0 and spot.spot_range<=65.0,"reflection projects narrow actual light onto surroundings")
+		check(spot.visible and spot.light_energy>10.0 and spot.spot_angle<=6.0 and spot.spot_range==120.0,"reflection projects narrow actual light onto surroundings")
 	check(hub._party_beam_heads.size()==11,"all eleven searchlights have physical visual fixtures")
 	check(is_equal_approx(hub._party_strength,1.0),"party lighting reaches full strength after fade-in")
 	var old_pose:Basis=hub._party_beams[0].basis
@@ -504,7 +509,7 @@ func _run() -> void:
 		game.arena.set_radio_environment(false,false,.1)
 	check(not hub._rainbow_active and hub._party_strength==0.0,"manual stop completes the fade")
 	check(not party_ball.visible and hub._party_ball_rise==0.0,"manual stop removes mirror ball and resets rise")
-	check(not hub._party_pedestal.visible and hub._party_ball_solid.collision_layer==0 and hub._party_pedestal_solid.collision_layer==0,"parked ball and pedestal do not obstruct the floor")
+	check(not hub._party_pedestal.visible and not hub._party_pedestal_base.visible and hub._party_ball_solid.collision_layer==0 and hub._party_pedestal_solid.collision_layer==0,"parked ball and pedestal do not obstruct the floor")
 	check(is_zero_approx(hub._party_hatch_open),"hatch closes after retraction")
 	for i in 2:
 		check(hub._party_hatch_panels[i].position.is_zero_approx() and hub._party_hatch_bodies[i].collision_layer==1,"closed hatch restores flush floor support")

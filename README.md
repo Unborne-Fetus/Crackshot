@@ -4,6 +4,15 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 437 (v0.437.0)
+
+- Triple the previous sky beam length to 3,480m, increase brightness, and mount the Meridian housings on the deck.
+- Keep celestial and cloud motion separate from the locked nighttime sun clock.
+- Brighten the Earth globe, extend remote visibility, and strengthen its twelve reflected light pools.
+- Ground the pedestal in the recessed well and hide the parked globe below the infield.
+- Add decorative starburst celebrations at friendly settlements.
+- Restore charging-pod clearance while retaining the new visible gallery frames.
+
 ## Field Test 436 (v0.436.0)
 
 - Frame both covered gallery windows with thin architectural profiles while preserving neutral transparency.

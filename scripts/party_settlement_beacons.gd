@@ -2,7 +2,9 @@ extends Node3D
 ## Permanent low-cost settlement landmarks do not depend on streamed chunks.
 const BEAM := preload("res://assets/party_searchlight.gdshader")
 const PALETTE := preload("res://scripts/party_palette.gd")
-const HEIGHT := 1160.0
+const HEIGHT := 3480.0
+const CELEBRATION := preload("res://assets/party_celebration.gdshader")
+var celebrations:Array[MeshInstance3D]=[]
 var beams:Array[MeshInstance3D]=[]
 var origins:Array[Vector3]=[]
 var heads:Array[MeshInstance3D]=[]
@@ -26,6 +28,19 @@ func build(points:Array[Vector3]) -> void:
 	steel.metallic=.65
 	housing.material=steel
 	for point in points:
+		var display:=MeshInstance3D.new()
+		display.name="SettlementCelebration"
+		var quad:=QuadMesh.new()
+		quad.size=Vector2(90,90)
+		display.mesh=quad
+		var sparkle:=ShaderMaterial.new()
+		sparkle.shader=CELEBRATION
+		display.material_override=sparkle
+		display.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(display)
+		display.position=point+Vector3.UP*95.0
+		display.hide()
+		celebrations.append(display)
 		for side:float in [-1.0,1.0]:
 			var origin:=point+Vector3(side*8.0,0.0,0.0)
 			var head:=MeshInstance3D.new()
@@ -60,11 +75,20 @@ func build(points:Array[Vector3]) -> void:
 func tick(phase:float,strength:float,delta:float,clip:float) -> void:
 	var gain:=smoothstep(0.0,1.0,strength)
 	if gain<=0.0:
+		for display in celebrations:
+			display.hide()
 		for i in beams.size():
 			beams[i].hide()
 			spots[i].hide()
 		return
 	sweep+=clampf(delta,0.0,.1)
+	for i in celebrations.size():
+		var display:=celebrations[i]
+		var mat:=display.material_override as ShaderMaterial
+		mat.set_shader_parameter(&"progress",fposmod(sweep/4.5+float(i)*.19,1.0))
+		mat.set_shader_parameter(&"tint",PALETTE.tint(phase+float(i)*.14,.75))
+		mat.set_shader_parameter(&"gain",gain)
+		display.show()
 	for i in beams.size():
 		var angle:=sweep*(1.08+float(i%5)*.13)+float(i)*2.399963
 		var direction:=Vector3(.45*sin(angle),1.0,.43*cos(angle*.83)).normalized()
