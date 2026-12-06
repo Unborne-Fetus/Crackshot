@@ -218,6 +218,9 @@ jobs:
                 'motorcycle_rider_anchor|CRACKSHOT MOTORCYCLE RIDER ANCHOR PASS'
                 'field_binoculars|CRACKSHOT BINOCULARS PASS'
                 'meridian_cleanroom_geometry|TWIN KEELS PASS'
+                'racetrack_integration|CRACKSHOT RACETRACK GAME PASS'
+                'meridian_look|CRACKSHOT MERIDIAN LOOK PASS'
+                'world_surface_wear|CRACKSHOT WORLD SURFACE WEAR PASS'
               )
               ;;
             *) echo "Unexpected Windows source lane" >&2; exit 1 ;;
