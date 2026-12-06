@@ -296,8 +296,14 @@ void fragment() {
 			finish_rough = .28 + (.075-.133*strand)*aa;
 			coat_metal = .39; // visible laminated finish over the steel core
 		}
-		ALBEDO = clamp(tint*value*character,vec3(.0),vec3(1.0));
-		ROUGHNESS = clamp(finish_rough + .20*age + abs(physical_wear)*.30,.10,.54);
+		// Unified steel must retain the same sampled alloy's fine finish.
+		// The preceding generic finish is replaced at full station weight,
+		// so apply the atlas here too without introducing a second pigment.
+		float alloy_grain = dot(hub_finish.tint,vec3(.2126,.7152,.0722));
+		float alloy_relief = mix(1.0,clamp(alloy_grain*1.55,.72,1.18),cover*.65);
+		ALBEDO = clamp(tint*value*character*alloy_relief,vec3(.0),vec3(1.0));
+		float alloy_rough = (hub_finish.orm.g-.45)*cover*.16;
+		ROUGHNESS = clamp(finish_rough + .20*age + abs(physical_wear)*.30+alloy_rough,.10,.54);
 		METALLIC = coat_metal;
 		SPECULAR = .68;
 		// Mirror the main canopy and window banks through the local probe,
