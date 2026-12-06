@@ -931,16 +931,28 @@ func update_sentry_party(phase: float,strength: float) -> void:
 		var rest: Vector3 = sentry["party_pose"]
 		var home: Vector3 = sentry["party_position"]
 		var local_gain := 0.0 if sentry["beam"].visible else gain
-		var beat := phase*TAU*3.0
+		var phrase := fposmod(phase,1.0)*6.0
+		var beat := phrase*PI
 		var side := -1.0 if i%2==0 else 1.0
 		var sway := sin(beat)*side
 		var nod := cos(beat*2.0)*.5+.5
-		var travel := Vector3(sway*.19,-nod*.09,nod*.05)*local_gain
-		model.rotation = rest+Vector3(-.16*nod,sway*.30,sway*.12)*local_gain
+		# Three motifs share an even beat grid and blend at phrase edges:
+		# mirrored sway, a double dip, and a rolling figure-eight.
+		var dip_mix := smoothstep(1.35,1.85,phrase)*(1.0-smoothstep(3.15,3.70,phrase))
+		var roll_mix := smoothstep(3.45,4.00,phrase)*(1.0-smoothstep(5.30,5.90,phrase))
+		var orbit := cos(beat)*side
+		var dip := pow(nod,2.0)
+		var travel := Vector3(sway*.25,-nod*.09,nod*.05)
+		travel=travel.lerp(Vector3(orbit*.07,-dip*.24,-dip*.14),dip_mix)
+		travel=travel.lerp(Vector3(orbit*.28,sin(beat*2.0)*.12,absf(sway)*.20),roll_mix)*local_gain
+		var pose := Vector3(-.16*nod,sway*.32,sway*.12)
+		pose=pose.lerp(Vector3(-.27*dip,orbit*.11,-orbit*.14),dip_mix)
+		pose=pose.lerp(Vector3(sin(beat*2.0)*.15,orbit*.29,-sway*.23),roll_mix)
+		model.rotation = rest+pose*local_gain
 		var local_travel := model.get_parent_node_3d().basis.inverse()*travel
 		model.position = home+local_travel
 		sentry["saddle"].position = sentry["saddle_position"]+local_travel
-		RampSentinel.pose_arm(sentry["articulated_arm"],travel,sway*.34*local_gain)
+		RampSentinel.pose_arm(sentry["articulated_arm"],travel,lerpf(sway*.34,orbit*.48,roll_mix)*local_gain)
 
 func _physics_process(delta: float) -> void:
 	if not _built:

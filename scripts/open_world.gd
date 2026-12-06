@@ -482,15 +482,22 @@ func initialize(yield_frames: bool=false) -> void:
 	base.position = _world(HUB_MAP,height_at(HUB_MAP)+MeridianBase.FLIGHT_RISE)
 	add_child(base)
 	base.build(func() -> Array: return enemies)
+	_settlement_party_beacons=preload("res://scripts/party_settlement_beacons.gd").new()
+	_settlement_party_beacons.name="SettlementPartyBeacons"
+	add_child(_settlement_party_beacons)
+	var points:Array[Vector3]=[]
 	if windows_expansion_enabled():
-		_settlement_party_beacons=preload("res://scripts/party_settlement_beacons.gd").new()
-		_settlement_party_beacons.name="SettlementPartyBeacons"
-		add_child(_settlement_party_beacons)
-		var points:Array[Vector3]=[]
 		for site:Dictionary in preload("res://scripts/friendly_frontier.gd").sites():
 			var point:Vector2=site["position"]
 			points.append(_world(point,height_at(point)+6.0))
-		_settlement_party_beacons.build(points)
+	var ship_launches:Array[Vector3]=[]
+	var hub:Node3D=base._new_hub
+	if is_instance_valid(hub):
+		# Launch along the open upper perimeter, away from the globe
+		# and the indoor arrival ceiling. These anchors have no gameplay.
+		for launch:Vector3 in [Vector3(-93,25,-57),Vector3(91,25,-57),Vector3(-82,25,56)]:
+			ship_launches.append(to_local(hub.to_global(launch)))
+	_settlement_party_beacons.build(points,ship_launches)
 	initialized = true
 	if yield_frames:
 		print("CRACKSHOT WEB BOOT: Meridian base assembled")

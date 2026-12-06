@@ -498,6 +498,13 @@ func _run() -> void:
 		meridian.update_sentry_party(0.0,0.0)
 		var left_home:Vector3=left_arm.elbow.position
 		var shoulder_home:Vector3=left_arm.shoulder.position
+		var sockets:Array[Basis]=[]
+		for name:String in ["shoulder","elbow","wrist"]:
+			var joint:Node3D=left_arm[name]
+			var bearing:=joint.get_node_or_null("SphericalBearing") as MeshInstance3D
+			var cup:=joint.get_node_or_null("SocketRim") as MeshInstance3D
+			check(bearing!=null and bearing.mesh is SphereMesh and cup!=null and cup.mesh is TorusMesh,"all three arm points use ball-and-socket visual joints")
+			sockets.append(joint.basis)
 		var pivot_before:Transform3D=left.pivot.transform
 		var casing_before:Transform3D=left.casing.global_transform
 		meridian.update_sentry_party(1.0/12.0,1.0)
@@ -505,10 +512,23 @@ func _run() -> void:
 		check(left_arm.elbow.position.distance_to(left_home)>.1 and left_arm.shoulder.position.is_equal_approx(shoulder_home),"the visible elbow flexes around the anchored shoulder")
 		check(left_arm.wrist.position.x<-.15 and right_arm.wrist.position.x>.15,"articulated wrists swing opposite directions")
 		for arm:Dictionary in [left_arm,right_arm]:
-			check(is_equal_approx(arm.shoulder.position.distance_to(arm.elbow.position),1.08) and is_equal_approx(arm.elbow.position.distance_to(arm.wrist.position),.91),"both solid arm links keep their length through the dance")
+			check(is_equal_approx(arm.shoulder.position.distance_to(arm.elbow.position),1.31) and is_equal_approx(arm.elbow.position.distance_to(arm.wrist.position),1.11),"both solid arm links keep their length through the dance")
 		check(left.pivot.transform.is_equal_approx(pivot_before) and left.casing.global_transform.is_equal_approx(casing_before),"dance leaves the base and its collision untouched")
 		meridian.update_sentry_party(0.0,1.0)
 		check(left.party_model.rotation.x<left.party_pose.x-.15,"sentries visibly nod on beat")
+		meridian.update_sentry_party(2.0/6.0,1.0)
+		var dipped:Vector3=left_arm.wrist.position
+		check(dipped.y<1.40 and dipped.z<0.0,"the dip motif retracts the wrist and lowers the forearm")
+		meridian.update_sentry_party(4.0/6.0,1.0)
+		check(left_arm.wrist.position.distance_to(dipped)>.30 and absf(left_arm.wrist.position.x)>.24,"the rolling motif sweeps sideways instead of repeating the dip")
+		meridian.update_sentry_party(.9999,1.0)
+		var before_wrap:Vector3=left_arm.wrist.position
+		meridian.update_sentry_party(.0001,1.0)
+		check(left_arm.wrist.position.distance_to(before_wrap)<.003,"dance loop has no jump at the phrase seam")
+		var joint_index:=0
+		for name:String in ["shoulder","elbow","wrist"]:
+			check(left_arm[name].basis.is_equal_approx(sockets[joint_index]),"socket collars do not tilt as the attached links dance")
+			joint_index+=1
 		meridian.update_sentry_party(0.0,0.0)
 		check(left_arm.elbow.position.is_equal_approx(left_home) and left.party_model.position.is_equal_approx(left.party_position),"linked arm and shell both return to their original position")
 		check(left.party_model.rotation.is_equal_approx(left.party_pose) and right.party_model.rotation.is_equal_approx(right.party_pose),"both shells return to their ordinary pose")

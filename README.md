@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 446 (v0.446.0)
+
+- Restore the North Ramp sentries' gunmetal colorway, lengthen the arms, fit ball joints at shoulder, elbow, and wrist, and vary their YMCA choreography with a sway, a dip and a rolling sweep.
+- Launch cosmetic fireworks from both the Meridian and friendly settlements; keep the Earth disco ball recognizable at longer distances without changing its up-close size.
+
 ## Field Test 445 (v0.445.0)
 
 - Restore the North Ramp sentries' original Gridline Super finish. Keep the jointed arms, YMCA choreography, and opalite tanks.

@@ -384,9 +384,10 @@ func _build_party_beams() -> void:
 	_party_ball.mesh=sphere
 	var mirror:=ShaderMaterial.new()
 	mirror.shader=PARTY_BALL_SHADER
+	mirror.set_shader_parameter(&"landmark_deployed",0.0)
 	_party_ball.material_override=mirror
 	_party_ball.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_party_ball.extra_cull_margin=35000.0
+	_party_ball.extra_cull_margin=PARTY_BEAM_CULL_MARGIN
 	n.add_child(_party_ball)
 	_party_ball.position=Vector3(0.0,TRACK_Y-.52-2.25,0.0)
 	_party_ball.scale=Vector3.ONE*.28
@@ -452,7 +453,11 @@ func _update_party_ball(enabled:bool,delta:float) -> void:
 	_party_ball.position.y=lerpf(TRACK_Y-.52-2.25,TRACK_Y+12.0,rise)
 	# Integrate rotation directly; a zero-time update must preserve the pose.
 	_party_ball.rotation.y=fposmod(_party_ball.rotation.y+clampf(delta,0.0,.1)*.17,TAU)
-	(_party_ball.material_override as ShaderMaterial).set_shader_parameter(&"palette_phase",_rainbow_phase)
+	var mirror:=_party_ball.material_override as ShaderMaterial
+	mirror.set_shader_parameter(&"palette_phase",_rainbow_phase)
+	# The visual landmark should not grow out of the hatch until the
+	# real globe has cleared its infield storage bay.
+	mirror.set_shader_parameter(&"landmark_deployed",smoothstep(.70,1.0,rise))
 	# Never draw the parked prop under the track or through the bridge.
 	_party_ball.visible=_party_ball_rise>0.0 and _party_ball.position.y+PARTY_BALL_RADIUS*radius_scale>TRACK_Y-.52
 	_party_pedestal_base.visible=_party_hatch_open>0.0

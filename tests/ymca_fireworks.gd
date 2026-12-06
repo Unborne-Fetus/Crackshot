@@ -1,0 +1,55 @@
+extends SceneTree
+## Integration witness for the exact in-game world and radio effect entry point.
+const World := preload("res://scripts/open_world.gd")
+const MatchSites := preload("res://scripts/friendly_frontier.gd")
+var failed := 0
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+func check(ok:bool,detail:String) -> void:
+	if not ok:
+		failed+=1
+		printerr("YMCA FIREWORKS FAIL: ",detail)
+
+func _run() -> void:
+	var world:=World.new()
+	world.expansion_mode=1
+	root.add_child(world)
+	await world.initialize()
+	var effects:Node3D=world.get_node("SettlementPartyBeacons")
+	check(effects.celebrations.size()==7 and effects.celebrations.size()==MatchSites.sites().size(),"one firework per friendly settlement")
+	check(effects.meridian_celebrations.size()==3,"three in-world Meridian launch points")
+	var settlement:MeshInstance3D=effects.celebrations[0]
+	var ship:MeshInstance3D=effects.meridian_celebrations[0]
+	check(not settlement.visible and not ship.visible,"no fireworks on game load")
+	var settled_pos:Vector3=settlement.position
+	var ship_pos:Vector3=ship.position
+	check(ship_pos.distance_to(world.base._new_hub.position+world.base.position)<150.0,"ship launch is part of the Meridian, not a settlement")
+	var site:Dictionary=MatchSites.sites()[0]
+	var site_pos:Vector3=world._world(site.position)
+	check(Vector2(settled_pos.x,settled_pos.z).distance_to(Vector2(site_pos.x,site_pos.z))<.01,"firework is anchored to a canonically placed settlement")
+	world.update_settlement_party_beacons(.2,1.0,.10,1800.0)
+	check(settlement.visible and ship.visible,"YMCA enables both kinds of display")
+	var rising_height:=settlement.position.y
+	check(rising_height>settled_pos.y and rising_height<settled_pos.y+80.0,"firework launches upward before bursting")
+	for i in 18:
+		world.update_settlement_party_beacons(.21,1.0,.10,1800.0)
+	var settled_skin:=settlement.material_override as ShaderMaterial
+	var ship_skin:=ship.material_override as ShaderMaterial
+	check(settlement.position.y>rising_height+15.0,"firework reaches its higher overhead burst")
+	check(float(settled_skin.get_shader_parameter(&"progress"))>.23 and float(ship_skin.get_shader_parameter(&"progress"))>.23,"settlement and Meridian both reach the starburst stage")
+	var burst_pos:=ship.position
+	var burst_phase:Variant=ship_skin.get_shader_parameter(&"progress")
+	world.update_settlement_party_beacons(.21,1.0,0.0,1800.0)
+	check(ship.position.is_equal_approx(burst_pos) and ship_skin.get_shader_parameter(&"progress")==burst_phase,"paused view holds the exact firework pose")
+	world.update_settlement_party_beacons(.21,.5,.10,1800.0)
+	check(is_equal_approx(float(settled_skin.get_shader_parameter(&"gain")),.5) and is_equal_approx(float(ship_skin.get_shader_parameter(&"gain")),.5),"song exit attenuates both displays together")
+	world.update_settlement_party_beacons(.21,0.0,.10,1800.0)
+	check(not settlement.visible and not ship.visible and effects.sweep==0.0,"lights and fireworks stop and reset with the song")
+	check(effects.find_children("*","CollisionObject3D",true,false).is_empty(),"cosmetic displays never add colliders")
+	world.queue_free()
+	await process_frame
+	if failed==0:
+		print("CRACKSHOT YMCA FIREWORKS PASS: all seven settlements, Meridian launch sites, ascent, bursts, fade, pause and stop")
+	quit(int(failed>0))

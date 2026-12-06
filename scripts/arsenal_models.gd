@@ -121,7 +121,7 @@ func build(index: int, weapon_name: String, accent: Color, cosmetic_finish: bool
 	apply_form(rig, 0.0, 0.0)
 	return rig
 
-## Presentation only: use exactly the held Gridline Super art and finishes
+## Presentation only: use the held Gridline Super silhouette with a sentry-only finish
 ## on the North Ramp mounts, with no hands or player combat state.
 func build_mounted_gridline() -> Dictionary:
 	var model := Node3D.new()
@@ -129,6 +129,7 @@ func build_mounted_gridline() -> Dictionary:
 	var chassis := _pivot(model,Vector3.ZERO,"PersistentChassis")
 	var rig := {"model":model,"chassis":chassis,"muzzle":Vector3(0,.040,-.714)}
 	GridlineConcept.install(rig)
+	GridlineConcept.apply_sentry_gunmetal(rig)
 	GridlineConcept.show_form(rig,1.0,false)
 	GridlineConcept.update_liquid(rig,.86,Vector2.ZERO)
 	return rig

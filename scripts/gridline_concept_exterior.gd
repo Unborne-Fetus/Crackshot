@@ -42,6 +42,25 @@ static func install(rig: Dictionary) -> void:
 		rig["concept_super" if idx else "concept_base"]=piece
 	show_form(rig,0.0,false)
 
+# Each installed shell has per-instance material overrides, so the player
+# and Workshop finishes never inherit the North Ramp colorway.
+const SENTRY_PAINT := {
+	"Sand": Color("#4a5158"), "Slate": Color("#272e33"), "Steel": Color("#626c75"),
+	"Wood": Color("#3a444a"), "Weave": Color("#151b20"), "Crimson": Color("#535b61"),
+}
+
+static func apply_sentry_gunmetal(rig: Dictionary) -> void:
+	for shell: MeshInstance3D in [rig.concept_base,rig.concept_super]:
+		for index in shell.mesh.get_surface_count():
+			var skin := shell.get_surface_override_material(index) as ShaderMaterial
+			if skin==null or not SENTRY_PAINT.has(skin.resource_name):
+				continue
+			var tint: Color = SENTRY_PAINT[skin.resource_name]
+			skin.set_shader_parameter(&"finish_color",tint)
+			skin.set_meta(&"workshop_bake_tint",tint)
+			if skin.resource_name=="Wood":
+				skin.set_shader_parameter(&"finish_kind",0)
+
 static func show_form(rig: Dictionary,form: float,rewarded: bool) -> void:
 	if not rig.has("concept_base"):
 		return

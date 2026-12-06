@@ -219,6 +219,7 @@ jobs:
                 'field_binoculars|CRACKSHOT BINOCULARS PASS'
                 'meridian_cleanroom_geometry|TWIN KEELS PASS'
                 'racetrack_integration|CRACKSHOT RACETRACK GAME PASS'
+                'ymca_fireworks|CRACKSHOT YMCA FIREWORKS PASS'
                 'meridian_look|CRACKSHOT MERIDIAN LOOK PASS'
                 'world_surface_wear|CRACKSHOT WORLD SURFACE WEAR PASS'
               )

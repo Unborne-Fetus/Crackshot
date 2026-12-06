@@ -80,15 +80,15 @@ func _run() -> void:
 		var converted:=spine.get_node("GridlineConceptSuper") as MeshInstance3D
 		expect(converted.visible and not stocked.visible,"both ramp sentries carry the current Gridline Super visual")
 		var reservoir:=false
-		var crimson_trim:=false
+		var gunmetal_trim:=false
 		for i in converted.mesh.get_surface_count():
 			var m:=converted.get_surface_override_material(i) as ShaderMaterial
 			if m!=null and m.resource_name=="OpalSuper":
 				reservoir=bool(m.get_shader_parameter(&"super_shell")) and float(m.get_shader_parameter(&"reservoir"))>.75
 			if m!=null and m.resource_name=="Crimson":
 				var tint:Color=m.get_shader_parameter(&"finish_color")
-				crimson_trim=tint.is_equal_approx(Color("#691d2e"))
-		expect(crimson_trim,"the sentry retains the original Gridline crimson finish")
+				gunmetal_trim=tint.is_equal_approx(Color("#535b61"))
+		expect(gunmetal_trim,"the mounted shell uses the requested neutral gunmetal finish")
 		expect(reservoir,"the new sentry visual has the actual Super opalite reservoir")
 		var housing:=prop.get_node("PitchTrunnion/SentinelEmitterHousing") as AnimatableBody3D
 		expect(housing.collision_layer==1 and housing.get_child_count()==4,"mount collision stays intact")

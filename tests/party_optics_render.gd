@@ -174,6 +174,46 @@ func _run() -> void:
 	print("PARTY OPTICS remote globe energy: ",globe_energy)
 	check(globe_energy>.02,"Earth globe visible beyond normal camera clip")
 	check(globe_remote.save_png(OUT+"05-distant-earth.png")==OK,"capture remote globe")
+	# Prove the landmark LOD, not just a warm subpixel speck. The
+	# camera is 44 km away with the historical low-distance clip.
+	camera.far=1760.0
+	camera.position=Vector3(0,0,44000)
+	camera.look_at(Vector3.ZERO)
+	globe.extra_cull_margin=50000.0
+	earth.set_shader_parameter(&"ball_view_far",camera.far)
+	globe.hide()
+	var earth_control:=await capture()
+	globe.show()
+	blue=0
+	green=0
+	var land_energy:=0.0
+	for i in 2:
+		globe.rotation.y=PI*float(i)
+		var far_earth:=await capture()
+		var center:=far_earth.get_size()/2
+		for y in range(center.y-14,center.y+15):
+			for x in range(center.x-14,center.x+15):
+				var c:=far_earth.get_pixel(x,y)
+				if c.get_luminance()-earth_control.get_pixel(x,y).get_luminance()>.06:
+					land_energy+=1.0
+				blue+=int(c.b>c.g*1.20 and c.b>c.r*1.25 and c.b>.14)
+				green+=int(c.g>c.b*1.20 and c.g>c.r*1.25 and c.g>.14)
+		check(far_earth.save_png(OUT+"05b-44km-earth-"+str(i)+".png")==OK,"capture distant Earth landmark")
+	print("PARTY OPTICS 44km Earth landmark: ",blue," blue; ",green," green; ",land_energy," lit pixels")
+	check(blue>=12 and green>=12 and land_energy>=60.0,"low clip preserves a recognizable blue and green globe at 44 km")
+	var occluder:=MeshInstance3D.new()
+	var screen:=BoxMesh.new()
+	screen.size=Vector3(20.0,20.0,1.0)
+	occluder.mesh=screen
+	var ink:=StandardMaterial3D.new()
+	ink.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	ink.albedo_color=Color.BLACK
+	occluder.material_override=ink
+	viewport.add_child(occluder)
+	occluder.position=camera.position-Vector3(0,0,60)
+	var occluded:=await capture()
+	check(absf(sample(occluded,earth_control,Vector2(occluded.get_size())*.5))<.02,"near solid foreground geometry still occludes the far Earth landmark")
+	occluder.queue_free()
 	# Render the same decorative billboard shader used at every settlement.
 	globe.hide()
 	camera.far=2000.0

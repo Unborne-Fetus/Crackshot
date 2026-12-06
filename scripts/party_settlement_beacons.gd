@@ -4,14 +4,19 @@ const BEAM := preload("res://assets/party_searchlight.gdshader")
 const PALETTE := preload("res://scripts/party_palette.gd")
 const HEIGHT := 3480.0
 const CELEBRATION := preload("res://assets/party_celebration.gdshader")
+const FLIGHT_END := .23
+const CYCLE_SECONDS := 4.5
 var celebrations:Array[MeshInstance3D]=[]
+var meridian_celebrations:Array[MeshInstance3D]=[]
+var _settlement_launches:Array[Vector3]=[]
+var _meridian_launches:Array[Vector3]=[]
 var beams:Array[MeshInstance3D]=[]
 var origins:Array[Vector3]=[]
 var heads:Array[MeshInstance3D]=[]
 var spots:Array[SpotLight3D]=[]
 var sweep:=0.0
 
-func build(points:Array[Vector3]) -> void:
+func build(points:Array[Vector3],meridian_points:Array[Vector3]=[]) -> void:
 	var shape:=CylinderMesh.new()
 	shape.height=HEIGHT
 	shape.bottom_radius=.85
@@ -27,20 +32,14 @@ func build(points:Array[Vector3]) -> void:
 	steel.albedo_color=Color("#41474a")
 	steel.metallic=.65
 	housing.material=steel
+	var quad:=QuadMesh.new()
+	quad.size=Vector2(90,90)
+	_settlement_launches.assign(points)
+	_meridian_launches.assign(meridian_points)
+	for point in meridian_points:
+		meridian_celebrations.append(_make_celebration(quad,point,"MeridianFirework"))
 	for point in points:
-		var display:=MeshInstance3D.new()
-		display.name="SettlementCelebration"
-		var quad:=QuadMesh.new()
-		quad.size=Vector2(90,90)
-		display.mesh=quad
-		var sparkle:=ShaderMaterial.new()
-		sparkle.shader=CELEBRATION
-		display.material_override=sparkle
-		display.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(display)
-		display.position=point+Vector3.UP*95.0
-		display.hide()
-		celebrations.append(display)
+		celebrations.append(_make_celebration(quad,point,"SettlementCelebration"))
 		for side:float in [-1.0,1.0]:
 			var origin:=point+Vector3(side*8.0,0.0,0.0)
 			var head:=MeshInstance3D.new()
@@ -72,23 +71,47 @@ func build(points:Array[Vector3]) -> void:
 			spot.hide()
 			spots.append(spot)
 
+func _make_celebration(quad:QuadMesh,point:Vector3,label:String) -> MeshInstance3D:
+	var display:=MeshInstance3D.new()
+	display.name=label
+	display.mesh=quad
+	var sparkle:=ShaderMaterial.new()
+	sparkle.shader=CELEBRATION
+	display.material_override=sparkle
+	display.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(display,true)
+	display.position=point
+	display.hide()
+	return display
+
+func _firework_tick(displays:Array[MeshInstance3D],launches:Array[Vector3],phase:float,gain:float,height:float,beat_offset:float,index_stride:float) -> void:
+	for i in displays.size():
+		var display:=displays[i]
+		var flight:=fposmod(sweep/CYCLE_SECONDS+float(i)*index_stride+beat_offset,1.0)
+		var climb:=clampf(flight/FLIGHT_END,0.0,1.0)
+		var rise:=1.0-(1.0-climb)*(1.0-climb)
+		display.position=launches[i]+Vector3.UP*(8.0+height*rise)
+		var mat:=display.material_override as ShaderMaterial
+		mat.set_shader_parameter(&"progress",flight)
+		mat.set_shader_parameter(&"tint",PALETTE.tint(phase+float(i)*.14+beat_offset,.75))
+		mat.set_shader_parameter(&"gain",gain)
+		display.show()
+
 func tick(phase:float,strength:float,delta:float,clip:float) -> void:
 	var gain:=smoothstep(0.0,1.0,strength)
 	if gain<=0.0:
 		for display in celebrations:
 			display.hide()
+		for display in meridian_celebrations:
+			display.hide()
+		sweep=0.0
 		for i in beams.size():
 			beams[i].hide()
 			spots[i].hide()
 		return
 	sweep+=clampf(delta,0.0,.1)
-	for i in celebrations.size():
-		var display:=celebrations[i]
-		var mat:=display.material_override as ShaderMaterial
-		mat.set_shader_parameter(&"progress",fposmod(sweep/4.5+float(i)*.19,1.0))
-		mat.set_shader_parameter(&"tint",PALETTE.tint(phase+float(i)*.14,.75))
-		mat.set_shader_parameter(&"gain",gain)
-		display.show()
+	_firework_tick(celebrations,_settlement_launches,phase,gain,95.0,0.0,.19)
+	_firework_tick(meridian_celebrations,_meridian_launches,phase,gain,77.0,.04,1.0/3.0)
 	for i in beams.size():
 		var angle:=sweep*(1.08+float(i%5)*.13)+float(i)*2.399963
 		var direction:=Vector3(.45*sin(angle),1.0,.43*cos(angle*.83)).normalized()

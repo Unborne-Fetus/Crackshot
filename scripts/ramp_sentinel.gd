@@ -17,9 +17,9 @@ static func build(azimuth: Node3D,artist: RefCounted,signal_color: Color) -> Dic
 	# A low deck shoe under a clear shoulder / elbow / wrist silhouette.
 	Parts._block(bracket,Vector3(1.42,.24,1.24),Vector3(0,.12,.12),FRAME).name = "DeckShoe"
 	Parts._block(bracket,Vector3(.69,.11,.16),Vector3(0,.24,-.51),BADGE)
-	var shoulder := _joint(bracket,"ShoulderJoint",.31,1.05,signal_color)
-	var elbow := _joint(bracket,"ElbowJoint",.25,.91,signal_color)
-	var wrist := _joint(bracket,"WristJoint",.17,.64,signal_color)
+	var shoulder := _joint(bracket,"ShoulderJoint",.35,signal_color)
+	var elbow := _joint(bracket,"ElbowJoint",.28,signal_color)
+	var wrist := _joint(bracket,"WristJoint",.20,signal_color)
 	var upper := _link(bracket,"UpperArm",UPPER_LENGTH,.69,.42)
 	var fore := _link(bracket,"Forearm",FORE_LENGTH,.50,.36)
 	var arm: Dictionary = {"shoulder":shoulder,"elbow":elbow,"wrist":wrist,"upper":upper,"fore":fore}
@@ -59,8 +59,8 @@ static func build(azimuth: Node3D,artist: RefCounted,signal_color: Color) -> Dic
 # steers the rendered arm and its shell; the existing physics rig is separate.
 const SHOULDER := Vector3(0,.40,.38)
 const WRIST := Vector3(0,HEAD_Y-.15,.045)
-const UPPER_LENGTH := 1.08
-const FORE_LENGTH := .91
+const UPPER_LENGTH := 1.31
+const FORE_LENGTH := 1.11
 
 static func pose_arm(arm: Dictionary, offset: Vector3, flourish: float) -> void:
 	var end := WRIST+offset
@@ -80,23 +80,48 @@ static func pose_arm(arm: Dictionary, offset: Vector3, flourish: float) -> void:
 	wrist.position = end
 	_place_link(arm.upper,SHOULDER,knee)
 	_place_link(arm.fore,knee,end)
-	shoulder.basis = (arm.upper as Node3D).basis
-	elbow.basis = (arm.fore as Node3D).basis
+	# Only the links tilt. The spherical bearings have no hinge axis, and
+	# their cups stay aligned with the mounting frame as the limbs move.
 
 static func _place_link(link: Node3D,a: Vector3,b: Vector3) -> void:
 	link.position = (a+b)*.5
 	link.basis = Basis(Quaternion(Vector3.UP,(b-a).normalized()))
 
-static func _joint(holder: Node3D, label: String, radius: float, width: float, signal_color: Color) -> Node3D:
+static func _joint(holder: Node3D, label: String, radius: float, signal_color: Color) -> Node3D:
 	var joint := Node3D.new()
 	joint.name = label
 	holder.add_child(joint)
-	Parts._tube(joint,radius,radius,width,Vector3.ZERO,GASKET).rotation.z = PI*.5
+	var ball_mesh := SphereMesh.new()
+	ball_mesh.radius = radius
+	ball_mesh.height = radius*2.0
+	ball_mesh.radial_segments = 20
+	ball_mesh.rings = 10
+	var steel := StandardMaterial3D.new()
+	steel.albedo_color = ALLOY
+	steel.metallic = .83
+	steel.roughness = .27
+	var bearing := MeshInstance3D.new()
+	bearing.name = "SphericalBearing"
+	bearing.mesh = ball_mesh
+	bearing.material_override = steel
+	joint.add_child(bearing)
+	var cup_mesh := TorusMesh.new()
+	cup_mesh.inner_radius = radius*.77
+	cup_mesh.outer_radius = radius*1.14
+	cup_mesh.rings = 20
+	cup_mesh.ring_segments = 8
+	var coating := StandardMaterial3D.new()
+	coating.albedo_color = GASKET
+	coating.metallic = .46
+	coating.roughness = .42
+	var cup := MeshInstance3D.new()
+	cup.name = "SocketRim"
+	cup.mesh = cup_mesh
+	cup.material_override = coating
+	cup.position.y = -radius*.42
+	joint.add_child(cup)
 	for side: float in [-1.0,1.0]:
-		var cap := Vector3(side*(width*.5+.025),0,0)
-		Parts._tube(joint,radius*.76,radius*.76,.09,cap,ALLOY).rotation.z = PI*.5
-		Parts._tube(joint,radius*.47,radius*.47,.11,cap+Vector3.RIGHT*side*.03,FRAME).rotation.z = PI*.5
-		Parts._tube(joint,radius*.22,radius*.22,.052,cap+Vector3.RIGHT*side*.08,signal_color,true).rotation.z = PI*.5
+		Parts._block(joint,Vector3(.06,.041,.055),Vector3(side*radius*.88,-radius*.38,0),signal_color,true)
 	return joint
 
 static func _link(holder: Node3D, label: String, length: float, width: float, depth: float) -> Node3D:
