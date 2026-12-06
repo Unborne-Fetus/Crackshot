@@ -31,6 +31,12 @@ func _run() -> void:
 	check(Vector2(settled_pos.x,settled_pos.z).distance_to(Vector2(site_pos.x,site_pos.z))<.01,"firework is anchored to a canonically placed settlement")
 	world.update_settlement_party_beacons(.2,1.0,.10,1800.0)
 	check(settlement.visible and ship.visible,"YMCA enables both kinds of display")
+	for i in effects.beams.size():
+		var beam:MeshInstance3D=effects.beams[i]
+		var spot:SpotLight3D=effects.spots[i]
+		check((-spot.basis.z).dot(beam.basis.y)>.9999,"settlement light follows its visible beam")
+		check(spot.position.is_equal_approx(effects.origins[i]),"settlement lamp retains its launch origin")
+		check(spot.visible and spot.light_energy>0.0,"settlement spotlight is enabled with its beam")
 	var rising_height:=settlement.position.y
 	check(rising_height>settled_pos.y and rising_height<settled_pos.y+80.0,"firework launches upward before bursting")
 	for i in 18:
@@ -39,14 +45,18 @@ func _run() -> void:
 	var ship_skin:=ship.material_override as ShaderMaterial
 	check(settlement.position.y>rising_height+15.0,"firework reaches its higher overhead burst")
 	check(float(settled_skin.get_shader_parameter(&"progress"))>.23 and float(ship_skin.get_shader_parameter(&"progress"))>.23,"settlement and Meridian both reach the starburst stage")
+	var frozen_spot_basis:Basis=effects.spots[0].basis
 	var burst_pos:=ship.position
 	var burst_phase:Variant=ship_skin.get_shader_parameter(&"progress")
 	world.update_settlement_party_beacons(.21,1.0,0.0,1800.0)
 	check(ship.position.is_equal_approx(burst_pos) and ship_skin.get_shader_parameter(&"progress")==burst_phase,"paused view holds the exact firework pose")
+	check(effects.spots[0].basis.is_equal_approx(frozen_spot_basis),"paused view retains the spotlight orientation")
 	world.update_settlement_party_beacons(.21,.5,.10,1800.0)
 	check(is_equal_approx(float(settled_skin.get_shader_parameter(&"gain")),.5) and is_equal_approx(float(ship_skin.get_shader_parameter(&"gain")),.5),"song exit attenuates both displays together")
 	world.update_settlement_party_beacons(.21,0.0,.10,1800.0)
 	check(not settlement.visible and not ship.visible and effects.sweep==0.0,"lights and fireworks stop and reset with the song")
+	for i in effects.beams.size():
+		check(not effects.spots[i].visible and not effects.beams[i].visible,"settlement light and cone hide together on song exit")
 	check(effects.find_children("*","CollisionObject3D",true,false).is_empty(),"cosmetic displays never add colliders")
 	world.queue_free()
 	await process_frame

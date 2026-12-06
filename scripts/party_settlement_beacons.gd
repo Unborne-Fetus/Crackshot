@@ -125,6 +125,9 @@ func tick(phase:float,strength:float,delta:float,clip:float) -> void:
 		mat.set_shader_parameter(&"party_gain",gain)
 		mat.set_shader_parameter(&"beam_view_far",clip)
 		beam.show()
+		# Godot spotlights emit along local -Z; align the illumination with
+		# the same direction as the visible searchlight cone.
+		spots[i].basis=Basis(Quaternion(Vector3.FORWARD,direction))
 		spots[i].light_color=tint
 		spots[i].light_energy=5.0*gain
 		spots[i].show()

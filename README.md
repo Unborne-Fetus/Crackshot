@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 447 (v0.447.0)
+
+- Align the friendly-settlement YMCA spotlights with their animated rainbow cones; add regression checks for orientation, origin, pause and song exit.
+
 ## Field Test 446 (v0.446.0)
 
 - Restore the North Ramp sentries' gunmetal colorway, lengthen the arms, fit ball joints at shoulder, elbow, and wrist, and vary their YMCA choreography with a sway, a dip and a rolling sweep.
