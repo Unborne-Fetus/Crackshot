@@ -167,6 +167,25 @@ func _run() -> void:
 	for route:Array in [[Vector3(91,12,47),Vector3(91,12,-72)],[Vector3(70,12,0),Vector3(-70,12,0)]]:
 		var clear:=PhysicsRayQueryParameters3D.create(hub.to_global(route[0]),hub.to_global(route[1]),1,[game.player.get_rid()])
 		check(space.intersect_ray(clear).is_empty(),"museum and skybridge remain walkable along their continuous interior paths")
+	for z:float in [39.0,45.0,51.0]:
+		var roof_line:=PhysicsRayQueryParameters3D.create(hub.to_global(Vector3(91,19.0,z)),hub.to_global(Vector3(91,16.0,z)),1)
+		var link_roof:=space.intersect_ray(roof_line)
+		check(not link_roof.is_empty() and String(link_roof.collider.name).begins_with("GalleryWalkCanopy"),"the gallery-to-atrium walkway has uninterrupted cover")
+		for side:float in [-1.0,1.0]:
+			var side_line:=PhysicsRayQueryParameters3D.create(hub.to_global(Vector3(91,13.0,z)),hub.to_global(Vector3(91+side*4.6,13.0,z)),1)
+			var glazing_hit:=space.intersect_ray(side_line)
+			check(not glazing_hit.is_empty() and String(glazing_hit.collider.name).begins_with("GalleryWalkGlazing"),"both edges of the covered museum link are protected")
+	var port_roof:=hub.get_node("ContinuousPortRoofAndGlazedTrainingElevation/PortFlushUpperDeck") as MeshInstance3D
+	var normals:PackedVector3Array=port_roof.mesh.surface_get_arrays(0)[Mesh.ARRAY_NORMAL]
+	var top_faces:=0
+	var bottom_faces:=0
+	for normal:Vector3 in normals:
+		top_faces+=int(normal.y>.95)
+		bottom_faces+=int(normal.y<-.95)
+	check(top_faces==bottom_faces and top_faces>0,"the port roof is visible from above and below")
+	var observed_floor:=PhysicsRayQueryParameters3D.create(hub.to_global(Vector3(-75.22,19.6,-1.67)),hub.to_global(Vector3(-75.22,18.5,-1.67)),1)
+	var reported_roof:=space.intersect_ray(observed_floor)
+	check(not reported_roof.is_empty() and String(reported_roof.collider.name).begins_with("PortFlushUpperDeck"),"marked port roof retains its matched visible collision surface")
 	var rail:=PhysicsRayQueryParameters3D.create(hub.to_global(Vector3(0,11.7,0)),hub.to_global(Vector3(0,11.7,9)),1,[game.player.get_rid()])
 	check(not space.intersect_ray(rail).is_empty(),"bridge side guards against drops")
 	for i in 2:

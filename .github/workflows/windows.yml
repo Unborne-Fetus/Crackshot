@@ -17,7 +17,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     outputs:
-      version: ${{ steps.package.outputs.version }}
+      version: ${{ steps.candidate.outputs.version }}
+      exe_sha: ${{ steps.candidate.outputs.exe_sha }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -64,22 +65,18 @@ jobs:
           godot --headless --path . --editor --import --quit 2>&1 | tee build/windows/import.log
           godot --headless --path . --export-release "Windows Desktop" build/windows/Crackshot-Windows-x64.exe 2>&1 | tee build/windows/export.log
           if grep -E 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' build/windows/*.log; then exit 1; fi
-          godot --headless --main-pack build/windows/Crackshot-Windows-x64.exe --fixed-fps 60 --script "$PWD/tests/field_radio.gd" 2>&1 | tee build/windows/offline-radio.log
-          grep -F "CRACKSHOT FIELD RADIO PASS" build/windows/offline-radio.log
-          python3 tools/check_windows_delta.py build/windows/Crackshot-Windows-x64.exe 2>&1 | tee build/windows/delta.log
-          grep -F 'CRACKSHOT WINDOWS DELTA PASS' build/windows/delta.log
-      - name: Check PE and embedded game resources; package release files
-        id: package
+      - name: Validate and hand off the exact EXE for native tests
+        id: candidate
         shell: bash
         run: |
           set -euo pipefail
-          python3 tools/package_windows.py --exe build/windows/Crackshot-Windows-x64.exe --output build/windows-release --commit "$GITHUB_SHA"
+          python3 tools/package_windows.py --native-input --exe build/windows/Crackshot-Windows-x64.exe --output native-input --commit "$GITHUB_SHA"
           echo "version=$(python3 tools/package_windows.py --print-version)" >> "$GITHUB_OUTPUT"
+          echo "exe_sha=$(cut -d' ' -f1 < native-input/SHA256SUMS-windows.txt)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
-          name: crackshot-windows-x64
-          path: build/windows-release/
-          # The shipped ZIP and the embedded game data are already compressed.
+          name: crackshot-windows-native-input
+          path: native-input/
           compression-level: 0
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
@@ -139,7 +136,7 @@ jobs:
           grep -F 'CRACKSHOT WALL MIRROR POLICY PASS' build/windows/mirror-policy.log
           # Run focused source regressions before accepting the Windows package.
           # Each check has a bounded runtime, a specific success marker and log.
-          for entry in 'workshop_frontier_replica|CRACKSHOT WORKSHOP FRONTIER REPLICA PASS' 'stealth_combat|CRACKSHOT STEALTH COMBAT PASS' 'hand_silhouette|CRACKSHOT HAND SILHOUETTE PASS' 'colt_navy|CRACKSHOT COLT NAVY PASS' 'basin_flora|CRACKSHOT BASIN FLORA PASS' 'surface_workshop|CRACKSHOT SURFACE WORKSHOP PASS' 'training_horizon|CRACKSHOT TRAINING HORIZON PASS' 'meridian_pressure_link_identity|CRACKSHOT PRESSURE LINKS PASS' 'audio_volume_reset|CRACKSHOT AUDIO VOLUME RESET PASS' 'workshop_specimen_carry|CRACKSHOT WORKSHOP SPECIMEN CARRY PASS' 'workshop_cleaning_spray|CRACKSHOT WORKSHOP CLEANING SPRAY PASS' 'meridian_training_floor_guides|CRACKSHOT TRAINING FLOOR GUIDES PASS' 'basin_boundary_climb|CRACKSHOT BASIN BOUNDARY PASS' 'western_shoreline|CRACKSHOT WESTERN SHORELINE PASS'; do
+          for entry in 'workshop_frontier_replica|CRACKSHOT WORKSHOP FRONTIER REPLICA PASS' 'stealth_combat|CRACKSHOT STEALTH COMBAT PASS' 'hand_silhouette|CRACKSHOT HAND SILHOUETTE PASS' 'colt_navy|CRACKSHOT COLT NAVY PASS' 'basin_flora|CRACKSHOT BASIN FLORA PASS' 'surface_workshop|CRACKSHOT SURFACE WORKSHOP PASS' 'training_horizon|CRACKSHOT TRAINING HORIZON PASS' 'meridian_pressure_link_identity|CRACKSHOT PRESSURE LINKS PASS' 'audio_volume_reset|CRACKSHOT AUDIO VOLUME RESET PASS' 'workshop_specimen_carry|CRACKSHOT WORKSHOP SPECIMEN CARRY PASS' 'workshop_cleaning_spray|CRACKSHOT WORKSHOP CLEANING SPRAY PASS' 'meridian_tutorial_garage|CRACKSHOT TUTORIAL GARAGE PASS' 'meridian_quarters|CRACKSHOT MERIDIAN QUARTERS PASS' 'meridian_training_floor_guides|CRACKSHOT TRAINING FLOOR GUIDES PASS' 'basin_boundary_climb|CRACKSHOT BASIN BOUNDARY PASS' 'western_shoreline|CRACKSHOT WESTERN SHORELINE PASS'; do
             IFS='|' read -r suite marker <<< "$entry"
             log="build/windows/$suite.log"
             timeout 90s godot --headless --fixed-fps 60 --path . --script "res://tests/$suite.gd" 2>&1 | tee "$log"
@@ -150,6 +147,116 @@ jobs:
         if: always()
         with:
           name: crackshot-windows-source-logs
+          path: build/windows/*.log
+          if-no-files-found: ignore
+
+  package-windows:
+    name: Package verified Windows release assets
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: chickensoft-games/setup-godot@v2
+        with:
+          version: 4.7.2
+          use-dotnet: false
+          include-templates: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: crackshot-windows-native-input
+          path: native-input
+      - name: Verify the native input and embedded release behavior
+        shell: bash
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          EXE_SHA: ${{ needs.build.outputs.exe_sha }}
+        run: |
+          set -euo pipefail
+          (cd native-input && sha256sum --check SHA256SUMS-windows.txt)
+          jq -e --arg version "$VERSION" --arg commit "$GITHUB_SHA" --arg sha "$EXE_SHA" \
+            '.version == $version and .commit == $commit and .assets[0].sha256 == $sha' native-input/windows-release.json
+          mkdir -p build/windows
+          touch build/.gdignore
+          godot --headless --main-pack native-input/Crackshot-Windows-x64.exe --fixed-fps 60 --script "$PWD/tests/field_radio.gd" 2>&1 | tee build/windows/offline-radio.log
+          grep -F "CRACKSHOT FIELD RADIO PASS" build/windows/offline-radio.log
+          python3 tools/check_windows_delta.py native-input/Crackshot-Windows-x64.exe 2>&1 | tee build/windows/delta.log
+          grep -F 'CRACKSHOT WINDOWS DELTA PASS' build/windows/delta.log
+      - name: Package the identical executable and verify ZIP round-trip
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/package_windows.py --exe native-input/Crackshot-Windows-x64.exe --output windows-release --commit "$GITHUB_SHA"
+      - name: Prepare verified optional update deltas
+        shell: bash
+        working-directory: windows-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+          # Build direct patches from up to three recent releases to this one.
+          # Every patch is optional: unsupported or older builds still get the full EXE.
+          # Do not key this on consecutive version numbers; releases can be skipped.
+          prepare_delta() {
+            local base_tag="$1" base_digest="$2" base_dir="$3" delta="$4"
+            if timeout 55s gh release download "$base_tag" --repo "$GH_REPO" --pattern 'Crackshot-Windows-x64.exe' --dir "$base_dir" &&
+               printf '%s  %s\n' "${base_digest#sha256:}" "$base_dir/Crackshot-Windows-x64.exe" | sha256sum --check --status; then
+              python3 "$GITHUB_WORKSPACE/tools/windows_delta.py" "$base_dir/Crackshot-Windows-x64.exe" Crackshot-Windows-x64.exe "$base_dir/$delta" &&
+                [[ -s "$base_dir/$delta" ]]
+            else
+              echo "::warning::Could not verify the official $base_tag EXE; skipping its optional delta."
+              return 1
+            fi
+          }
+          if recent="$(gh api "repos/$GH_REPO/releases?per_page=10")" &&
+             bases="$(python3 "$GITHUB_WORKSPACE/tools/windows_release_policy.py" delta-bases "$tag" <<< "$recent")" &&
+             [[ -n "$bases" ]]; then
+            work_dir="$(mktemp -d)"
+            trap 'rm -rf -- "$work_dir"' EXIT
+            worker_pids=()
+            worker_deltas=()
+            worker_dirs=()
+            while IFS=$'\t' read -r base_tag base_digest; do
+              [[ -n "$base_tag" && "$base_tag" != "$tag" ]] || continue
+              base_dir="$(mktemp -d "$work_dir/base.XXXXXXXX")"
+              delta="Crackshot-Windows-x64-from-$base_tag.patch"
+              prepare_delta "$base_tag" "$base_digest" "$base_dir" "$delta" > "$base_dir/worker.log" 2>&1 &
+              worker_pids+=("$!")
+              worker_dirs+=("$base_dir")
+              worker_deltas+=("$delta")
+            done <<< "$bases"
+            # Join and merge in policy order; workers never touch the manifest or checksums.
+            for i in "${!worker_pids[@]}"; do
+              base_dir="${worker_dirs[i]}"
+              delta="${worker_deltas[i]}"
+              if wait "${worker_pids[i]}"; then
+                mv -- "$base_dir/$delta" "$delta"
+                sha256sum "$delta" >> SHA256SUMS-windows.txt
+                jq --arg file "$delta" --argjson bytes "$(stat -c%s "$delta")" --arg digest "$(sha256sum "$delta" | cut -d' ' -f1)" \
+                  '.assets += [{name:$file,size:$bytes,sha256:$digest}]' windows-release.json > windows-release-with-delta.json
+                mv windows-release-with-delta.json windows-release.json
+              fi
+              cat "$base_dir/worker.log"
+            done
+            rm -rf -- "$work_dir"
+            trap - EXIT
+          fi
+          sha256sum --check SHA256SUMS-windows.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: crackshot-windows-x64
+          path: windows-release/
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: crackshot-windows-package-logs
           path: build/windows/*.log
           if-no-files-found: ignore
 
@@ -166,6 +273,7 @@ jobs:
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
+        if: matrix.lane != 'updater'
         with:
           persist-credentials: false
       - uses: chickensoft-games/setup-godot@v2
@@ -197,16 +305,19 @@ jobs:
           }
       - uses: actions/download-artifact@v4
         with:
-          name: crackshot-windows-x64
+          name: crackshot-windows-native-input
           path: windows-release
       - name: Verify the same artifact in every native lane
         shell: pwsh
+        env:
+          CANDIDATE_SHA: ${{ needs.build.outputs.exe_sha }}
+          CANDIDATE_VERSION: ${{ needs.build.outputs.version }}
         run: |
           $output = (Resolve-Path windows-release).Path
           $exe = Join-Path $output "Crackshot-Windows-x64.exe"
           $manifest = Get-Content (Join-Path $output "windows-release.json") -Raw | ConvertFrom-Json
           $expected = ((Get-Content (Join-Path $output "SHA256SUMS-windows.txt") | Select-String 'Crackshot-Windows-x64.exe').Line -split ' ')[0]
-          if ($manifest.commit -ne $env:GITHUB_SHA -or (Get-FileHash $exe -Algorithm SHA256).Hash -ne $expected) { throw "Artifact provenance mismatch" }
+          if ($manifest.commit -ne $env:GITHUB_SHA -or $manifest.version -ne $env:CANDIDATE_VERSION -or $expected -ne $env:CANDIDATE_SHA -or (Get-FileHash $exe -Algorithm SHA256).Hash -ne $expected) { throw "Artifact provenance mismatch" }
       - name: Verify and boot the standalone executable on Windows
         if: matrix.lane == 'boot-ride'
         shell: pwsh
@@ -414,7 +525,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [presentation, world]
+        lane: [presentation, world, meridian]
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
@@ -532,7 +643,7 @@ jobs:
             build/basin-rain-render/*.png
           if-no-files-found: ignore
       - name: Verify brushed steel in the actual Meridian hub
-        if: matrix.lane == 'world'
+        if: matrix.lane == 'meridian'
         shell: bash
         env:
           LIBGL_ALWAYS_SOFTWARE: 1
@@ -543,7 +654,7 @@ jobs:
           bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|Shader compilation failed|SHADER ERROR:|ERROR: Failed to load' "$log"
           grep -F 'CRACKSHOT MERIDIAN STEEL RENDER PASS' "$log"
       - name: Verify floor channels and the expanded Meridian finishes
-        if: matrix.lane == 'world'
+        if: matrix.lane == 'meridian'
         shell: bash
         env:
           LIBGL_ALWAYS_SOFTWARE: 1
@@ -554,13 +665,13 @@ jobs:
           bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|Shader compilation failed|SHADER ERROR:|ERROR: Failed to load' "$log"
           grep -F 'CRACKSHOT MERIDIAN FLOOR LIGHTS PASS (Compatibility)' "$log"
       - uses: actions/upload-artifact@v4
-        if: always() && matrix.lane == 'world'
+        if: always() && matrix.lane == 'meridian'
         with:
           name: crackshot-meridian-floor-lights
           path: build/meridian-floor-lights/*.png
           if-no-files-found: ignore
       - name: Verify Meridian steel finish variations
-        if: matrix.lane == 'world'
+        if: matrix.lane == 'meridian'
         shell: bash
         env:
           LIBGL_ALWAYS_SOFTWARE: 1
@@ -571,13 +682,13 @@ jobs:
           bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|Shader compilation failed|SHADER ERROR:|ERROR: Failed to load' "$log"
           grep -F 'CRACKSHOT MERIDIAN FINISH VARIATIONS PASS (Compatibility)' "$log"
       - uses: actions/upload-artifact@v4
-        if: always() && matrix.lane == 'world'
+        if: always() && matrix.lane == 'meridian'
         with:
           name: crackshot-meridian-steel-finishes
           path: build/meridian-steel-finishes/*.png
           if-no-files-found: ignore
       - name: Verify the single-steel atrium and recessed lights
-        if: matrix.lane == 'world'
+        if: matrix.lane == 'meridian'
         shell: bash
         env:
           LIBGL_ALWAYS_SOFTWARE: 1
@@ -588,13 +699,13 @@ jobs:
           bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|Shader compilation failed|SHADER ERROR:|ERROR: Failed to load' "$log"
           grep -F 'CRACKSHOT MERIDIAN UNIFIED STEEL PASS (Compatibility)' "$log"
       - uses: actions/upload-artifact@v4
-        if: always() && matrix.lane == 'world'
+        if: always() && matrix.lane == 'meridian'
         with:
           name: crackshot-meridian-unified-steel
           path: build/meridian-unified-steel/*.png
           if-no-files-found: ignore
       - name: Verify Meridian access ramp traction sheen
-        if: matrix.lane == 'world'
+        if: matrix.lane == 'meridian'
         shell: bash
         env:
           LIBGL_ALWAYS_SOFTWARE: 1
@@ -605,13 +716,13 @@ jobs:
           bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|Shader compilation failed|SHADER ERROR:|ERROR: Failed to load' "$log"
           grep -F 'CRACKSHOT MERIDIAN RAMP FINISH RENDER PASS' "$log"
       - uses: actions/upload-artifact@v4
-        if: always() && matrix.lane == 'world'
+        if: always() && matrix.lane == 'meridian'
         with:
           name: crackshot-meridian-ramp-render
           path: build/meridian-ramp-render/*.png
           if-no-files-found: ignore
       - name: Verify the Basin shoreline ice and Meridian night mode
-        if: matrix.lane == 'world'
+        if: matrix.lane == 'meridian'
         shell: bash
         env:
           LIBGL_ALWAYS_SOFTWARE: 1
@@ -625,13 +736,13 @@ jobs:
           grep -F 'CRACKSHOT MERIDIAN NIGHT PASS' "$night"
           grep -F 'CRACKSHOT BRINE ICE PASS (Compatibility pixels;' "$ice"
       - uses: actions/upload-artifact@v4
-        if: always() && matrix.lane == 'world'
+        if: always() && matrix.lane == 'meridian'
         with:
           name: crackshot-shore-brine-ice-render
           path: build/shore-brine-ice/*.png
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
-        if: always() && matrix.lane == 'world'
+        if: always() && matrix.lane == 'meridian'
         with:
           name: crackshot-meridian-steel-render
           path: build/meridian-steel-render/*.png
@@ -639,7 +750,7 @@ jobs:
 
   publish:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [build, source-check, smoke-windows, surface-render]
+    needs: [build, package-windows, source-check, smoke-windows, surface-render]
     concurrency:
       group: crackshot-win-publish-main
       # Do not let a late older smoke test evict a valid pending publisher.
@@ -665,11 +776,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           VERSION: ${{ needs.build.outputs.version }}
+          EXE_SHA: ${{ needs.build.outputs.exe_sha }}
         run: |
           set -euo pipefail
           [[ "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
           sha256sum --check SHA256SUMS-windows.txt
-          jq -e --arg version "$VERSION" --arg commit "$GITHUB_SHA" '.version == $version and .commit == $commit' windows-release.json
+          jq -e --arg version "$VERSION" --arg commit "$GITHUB_SHA" --arg sha "$EXE_SHA" '.version == $version and .commit == $commit and .assets[0].sha256 == $sha' windows-release.json
+          printf '%s  %s\n' "$EXE_SHA" Crackshot-Windows-x64.exe | sha256sum --check
           tag="v$VERSION"
           # Immutable version: a rerun is a no-op only for the same source commit.
           if gh release view "$tag" --repo "$GH_REPO" >/dev/null 2>&1; then
@@ -685,31 +798,12 @@ jobs:
             echo "Tag $tag already exists; refusing to replace it." >&2
             exit 1
           fi
-          delta_assets=()
-          # Build direct patches from up to three recent releases to this one.
-          # Every patch is optional: unsupported or older builds still get the full EXE.
-          # Do not key this on consecutive version numbers; releases can be skipped.
-          if recent="$(gh api "repos/$GH_REPO/releases?per_page=10")"; then
-            while IFS=$'\t' read -r base_tag base_digest; do
-              [[ -n "$base_tag" && "$base_tag" != "$tag" ]] || continue
-              base_dir="$(mktemp -d)"
-              if timeout 55s gh release download "$base_tag" --repo "$GH_REPO" --pattern 'Crackshot-Windows-x64.exe' --dir "$base_dir" &&
-                 printf '%s  %s\n' "${base_digest#sha256:}" "$base_dir/Crackshot-Windows-x64.exe" | sha256sum --check --status; then
-                delta="Crackshot-Windows-x64-from-$base_tag.patch"
-                if python3 ../tools/windows_delta.py "$base_dir/Crackshot-Windows-x64.exe" Crackshot-Windows-x64.exe "$delta" &&
-                   [[ -s "$delta" ]]; then
-                  delta_assets+=("$delta")
-                  sha256sum "$delta" >> SHA256SUMS-windows.txt
-                  jq --arg file "$delta" --argjson bytes "$(stat -c%s "$delta")" --arg digest "$(sha256sum "$delta" | cut -d' ' -f1)" \
-                    '.assets += [{name:$file,size:$bytes,sha256:$digest}]' windows-release.json > windows-release-with-delta.json
-                  mv windows-release-with-delta.json windows-release.json
-                fi
-              else
-                echo "::warning::Could not verify the official $base_tag EXE; skipping its optional delta."
-              fi
-              rm -rf -- "$base_dir"
-            done < <(python3 ../tools/windows_release_policy.py delta-bases "$tag" <<< "$recent")
-          fi
+          # Assets were built and individually checksum-verified before the release gate.
+          mapfile -t delta_assets < <(jq -r '.assets[].name | select(startswith("Crackshot-Windows-x64-from-") and endswith(".patch"))' windows-release.json)
+          for delta in "${delta_assets[@]}"; do
+            [[ "$delta" =~ ^Crackshot-Windows-x64-from-v[0-9]+\.[0-9]+\.[0-9]+\.patch$ && -s "$delta" ]]
+            grep -Fq "  $delta" SHA256SUMS-windows.txt
+          done
           # Read Latest inside the serialized publisher, immediately before release creation.
           latest_tag="$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)"
           latest_flag="$(python3 ../tools/windows_release_policy.py latest-flag "$tag" "$latest_tag")"

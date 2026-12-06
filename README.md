@@ -4,6 +4,13 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 370 (v0.370.0)
+
+- Restore the Tutorial’s working garage door, with verified approach, clearance, closure and reset. No change to other training rooms.
+- Cover the museum-to-atrium walking link and render the port upper roof from above and below while preserving the original collision mesh.
+- Move the earned bike display out of the arrival wall without changing its model or unlock behavior.
+- Start native Windows checks from the verified EXE before ZIP packaging. Prepare optional updates in parallel, verify the exact same binary at publication, and retain every release gate.
+
 ## Field Test 369 (v0.369.0)
 
 - Follow up on the archived frame-stall report with a bounded score resource optimization: release inactive audio streams only after their fade reaches silence, avoid unchanged per-frame mixer gain assignments, and retain the two active resources throughout a transition. Extend the existing field-radio score tests to check resource release, stable silence and fade-in after re-enabling music. This does not change the soundtrack, and the original frame stalls have not been reproduced.

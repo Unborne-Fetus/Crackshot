@@ -536,7 +536,8 @@ func _bake_display_geometry(model: Node3D, slot: Node3D, display_name: String) -
 	return display
 
 func _build_bike_berth() -> void:
-	var p := Vector3(BIKE_X,DECK_Y,WALL_Z-.20)
+	# Keep the displayed bike clear of the taller rebuilt arrival jamb.
+	var p := Vector3(BIKE_X,DECK_Y,-3.0 if _rebuilt_layout else WALL_Z-.20)
 	_park = _zone("MotorcycleBerth",p)
 	_part(_park,"Platform",Vector3(0,.11,0),Vector3(4.72,.22,2.12),_frame,.052)
 	_part(_park,"DeckInset",Vector3(0,.217,0),Vector3(4.52,.031,1.94),_rubber,.014)

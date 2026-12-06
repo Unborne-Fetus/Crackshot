@@ -59,6 +59,7 @@ enum RangeId { PLATES, ROBOTS, TUTORIAL, EXTERIOR, WORLD, ATRIUM, STEALTH, RACET
 class LiftDoor:
 	var body: AnimatableBody3D
 	var closed_y: float
+	var lift_travel := 5.25
 	var open_amount := 0.0
 	var hold := 0.0
 
@@ -208,6 +209,50 @@ func build(yield_frames: bool=false) -> void:
 	_room_parent = self
 	_room_transform = Transform3D.IDENTITY
 	_flush_batches()
+	_restore_tutorial_shutter()
+
+func _restore_tutorial_shutter() -> void:
+	var mount := Node3D.new()
+	mount.name = "TutorialGarageShutterMount"
+	mount.position = Vector3(-87.0,11.0,60.0)
+	mount.rotation.y = PI*.5
+	open_world.base._new_hub.get_node("PortTraining").add_child(mount)
+
+	# The fixed header conceals the raised leaf below the existing lintel
+	# and roof. Leave a 3.2 m clear opening instead of filling the tall bay.
+	var header := StaticBody3D.new()
+	header.name = "TutorialGarageShutterHeader"
+	header.position.y = 4.53
+	header.collision_layer = 1
+	header.collision_mask = 0
+	mount.add_child(header)
+	var header_shape := BoxShape3D.new()
+	header_shape.size = Vector3(10.12,2.67,.63)
+	var header_collision := CollisionShape3D.new()
+	header_collision.shape = header_shape
+	header.add_child(header_collision)
+	_door_mesh(header,header_shape.size,Vector3.ZERO,"foundation")
+
+	var leaf := AnimatableBody3D.new()
+	leaf.name = "TutorialGarageShutter"
+	leaf.position.y = 1.60
+	leaf.collision_layer = 1
+	leaf.collision_mask = 0
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(10.025,3.23,.25)
+	var hit := CollisionShape3D.new()
+	hit.shape = shape
+	leaf.add_child(hit)
+	mount.add_child(leaf)
+	_door_mesh(leaf,shape.size,Vector3.ZERO,"slate")
+	for index in 6:
+		_door_mesh(leaf,Vector3(9.95,.045,.267),Vector3(0,-1.25+index*.5,0),"dark")
+	var lift := LiftDoor.new()
+	lift.body = leaf
+	lift.closed_y = leaf.position.y
+	lift.lift_travel = 3.28
+	_doors.append(lift)
+	tutorial_door = leaf
 
 func _section(label_text: String,yaw: float,at: Vector3) -> Node3D:
 	var section := Node3D.new()
@@ -733,7 +778,7 @@ func _physics_process(delta: float) -> void:
 		var desired := 1.0 if door.hold > 0.0 else 0.0
 		if not is_equal_approx(door.open_amount, desired):
 			door.open_amount = move_toward(door.open_amount, desired, delta * (4.8 if desired > 0.0 else 0.93))
-			door.body.position.y = door.closed_y + smoothstep(0.0, 1.0, door.open_amount) * 5.25
+			door.body.position.y = door.closed_y + smoothstep(0.0, 1.0, door.open_amount) * door.lift_travel
 
 func reset_arena() -> void:
 	respawn_targets_and_enemies()

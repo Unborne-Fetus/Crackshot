@@ -18,6 +18,7 @@ ARCHIVE = BUILD_NAME + ".zip"
 SUMS = "SHA256SUMS-windows.txt"
 MANIFEST = "windows-release.json"
 RELEASES_URL = "https://github.com/Unborne-Fetus/Crackshot/releases/latest"
+ZIP_COMPRESSION_LEVEL = 6
 
 
 def project_version(project: Path) -> str:
@@ -50,6 +51,26 @@ def validate_exe(binary: bytes) -> None:
     raise ValueError("Could not find a valid embedded Godot resource pack.")
 
 
+def write_integrity(output: Path, version: str, commit: str, assets: list[dict]) -> None:
+    (output / SUMS).write_text("".join(f"{item['sha256']}  {item['name']}\n" for item in assets), encoding="ascii", newline="\n")
+    (output / MANIFEST).write_text(json.dumps({
+        "version": version, "platform": "windows", "arch": "x86_64",
+        "commit": commit, "release_page": RELEASES_URL, "signed": False, "assets": assets,
+    }, indent=2) + "\n", encoding="utf-8", newline="\n")
+
+
+def prepare_native_input(source: Path, output: Path, version: str, commit: str) -> None:
+    binary = source.read_bytes()
+    validate_exe(binary)
+    output.mkdir(parents=True, exist_ok=True)
+    exe_path = output / EXE
+    if source.resolve() != exe_path.resolve():
+        shutil.copyfile(source, exe_path)
+    assets = [{"name": exe_path.name, "size": len(binary), "sha256": hashlib.sha256(binary).hexdigest()}]
+    write_integrity(output, version, commit, assets)
+    print(f"Verified Windows x64 native test input v{version} ({len(binary):,} bytes).")
+
+
 def package(source: Path, output: Path, version: str, commit: str) -> None:
     binary = source.read_bytes()
     validate_exe(binary)
@@ -58,21 +79,17 @@ def package(source: Path, output: Path, version: str, commit: str) -> None:
     if source.resolve() != exe_path.resolve():
         shutil.copyfile(source, exe_path)
     zip_path = output / ARCHIVE
-    with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
+    with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=ZIP_COMPRESSION_LEVEL) as archive:
         member = zipfile.ZipInfo(EXE, date_time=(2020, 1, 1, 0, 0, 0))
         member.external_attr = 0o644 << 16
-        archive.writestr(member, binary, compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
+        archive.writestr(member, binary, compress_type=zipfile.ZIP_DEFLATED, compresslevel=ZIP_COMPRESSION_LEVEL)
     with zipfile.ZipFile(zip_path) as archive:
         if archive.namelist() != [EXE] or archive.read(EXE) != binary:
             raise ValueError("Packaged executable failed the ZIP round-trip.")
     assets = []
     for asset in (exe_path, zip_path):
         assets.append({"name": asset.name, "size": asset.stat().st_size, "sha256": hashlib.sha256(asset.read_bytes()).hexdigest()})
-    (output / SUMS).write_text("".join(f"{item['sha256']}  {item['name']}\n" for item in assets), encoding="ascii", newline="\n")
-    (output / MANIFEST).write_text(json.dumps({
-        "version": version, "platform": "windows", "arch": "x86_64",
-        "commit": commit, "release_page": RELEASES_URL, "signed": False, "assets": assets,
-    }, indent=2) + "\n", encoding="utf-8", newline="\n")
+    write_integrity(output, version, commit, assets)
     print(f"Packaged Crackshot Windows x64 v{version} ({len(binary):,} bytes).")
     print(f"SHA-256: {assets[0]['sha256']}")
 
@@ -81,6 +98,7 @@ def main() -> None:
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--project", type=Path, default=Path("project.godot"))
     cli.add_argument("--print-version", action="store_true")
+    cli.add_argument("--native-input", action="store_true", help="Write the verified EXE-only input for native tests, without release packaging.")
     cli.add_argument("--exe", type=Path)
     cli.add_argument("--output", type=Path)
     cli.add_argument("--commit", default="")
@@ -94,7 +112,10 @@ def main() -> None:
             cli.error("--exe and --output are required for packaging")
         if args.commit and not re.fullmatch(r"[a-f0-9]{40}", args.commit):
             cli.error("--commit must be a full lowercase commit hash")
-        package(args.exe, args.output, version, args.commit)
+        if args.native_input:
+            prepare_native_input(args.exe, args.output, version, args.commit)
+        else:
+            package(args.exe, args.output, version, args.commit)
     except (ValueError, OSError) as error:
         cli.error(str(error))
 

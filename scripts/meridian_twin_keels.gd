@@ -381,6 +381,14 @@ func _museum() -> void:
 		_box(n,"EntranceSideGlass",Vector3(91+side*11.48,16.62,36.0),Vector3(14.8,10.73,.22),"glass",true)
 	_box(n,"MuseumEndGlass",Vector3(91,16.62,-82.0),Vector3(38,10.73,.24),"glass",true)
 	_box(n,"DoorHead",Vector3(91,19.91,36.0),Vector3(8.2,4.31,.42),"panel",true)
+	# A sheltered walking link from the gallery door to the existing atrium
+	# canopy. Its sides stay outside the existing clear doorway width.
+	var link:=_parent("CoveredMuseumAtriumWalk")
+	_box(link,"GalleryWalkCanopy",Vector3(91,17.62,44.73),Vector3(9.1,.46,17.38),"panel",true)
+	for side:float in [-1.0,1.0]:
+		var x:=91.0+side*4.28
+		_box(link,"GalleryWalkGlazing",Vector3(x,14.22,44.73),Vector3(.16,6.39,17.38),"glass",true)
+		_box(link,"GalleryWalkSill",Vector3(x,11.16,44.73),Vector3(.38,.32,17.38),"frame")
 	for i in 7:
 		var z:=-70.0+i*15.0
 		_box(n,"WarmExhibitPlinth",Vector3(101.0,11.68,z),Vector3(8.5,1.30,5.9),"wood",true)
@@ -417,14 +425,26 @@ func _port_profile() -> void:
 	# Flat top follows the port keel perimeter; its center slot is the
 	# real lift opening, not a continuous plate over the moving car.
 	var top:=18.77
-	var s:=_surface()
-	_quad(s,Vector3(-67,top,-99),Vector3(-83,top,-108),Vector3(-115,top,-88),Vector3(-67,top,-88))
-	_quad(s,Vector3(-67,top,-88),Vector3(-115,top,-88),Vector3(-115,top,-6),Vector3(-67,top,-6))
-	_quad(s,Vector3(-67,top,6),Vector3(-115,top,6),Vector3(-115,top,77),Vector3(-67,top,77))
-	_quad(s,Vector3(-67,top,77),Vector3(-115,top,77),Vector3(-104,top,94.8),Vector3(-78,top,94.8))
-	_quad(s,Vector3(-67,top,-6),Vector3(-81,top,-6),Vector3(-81,top,6),Vector3(-67,top,6))
-	_quad(s,Vector3(-93,top,-6),Vector3(-115,top,-6),Vector3(-115,top,6),Vector3(-93,top,6))
-	_finish(n,"PortFlushUpperDeck",s,"floor",true)
+	var spans:Array[PackedVector3Array]=[
+		PackedVector3Array([Vector3(-67,top,-99),Vector3(-83,top,-108),Vector3(-115,top,-88),Vector3(-67,top,-88)]),
+		PackedVector3Array([Vector3(-67,top,-88),Vector3(-115,top,-88),Vector3(-115,top,-6),Vector3(-67,top,-6)]),
+		PackedVector3Array([Vector3(-67,top,6),Vector3(-115,top,6),Vector3(-115,top,77),Vector3(-67,top,77)]),
+		PackedVector3Array([Vector3(-67,top,77),Vector3(-115,top,77),Vector3(-104,top,94.8),Vector3(-78,top,94.8)]),
+		PackedVector3Array([Vector3(-67,top,-6),Vector3(-81,top,-6),Vector3(-81,top,6),Vector3(-67,top,6)]),
+		PackedVector3Array([Vector3(-93,top,-6),Vector3(-115,top,-6),Vector3(-115,top,6),Vector3(-93,top,6)]),
+	]
+	var collision:=_surface()
+	var visible:=_surface()
+	visible.set_smooth_group(-1)
+	for face:PackedVector3Array in spans:
+		_quad(collision,face[0],face[1],face[2],face[3])
+		_quad(visible,face[0],face[1],face[2],face[3])
+		_quad(visible,face[0],face[3],face[2],face[1])
+	# Keep one render surface and the exact original single collision shell;
+	# the port roof no longer disappears under the player above it.
+	_finish(n,"PortFlushUpperDeck",collision,"floor",true)
+	visible.generate_normals()
+	(n.get_node("PortFlushUpperDeck") as MeshInstance3D).mesh=visible.commit()
 	var rear:=_surface()
 	_tri(rear,Vector3(-83,top,-108),Vector3(-110,top,-99),Vector3(-115,top,-88))
 	_finish(n,"ChamferedSternShoulder",rear,"floor",true)

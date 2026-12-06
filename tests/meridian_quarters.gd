@@ -284,10 +284,14 @@ func _run() -> void:
 	check(is_instance_valid(front) and front.position.is_equal_approx(Bike.FRONT_VISUAL_AXLE*1.25) and
 		(front.shape as BoxShape3D).size.is_equal_approx(Vector3(.38,.63,.58)*1.25),
 		"showcase front-wheel collider follows enlarged wheel without scaling physics nodes")
-	check(is_instance_valid(proxy) and ray(base,Vector3(Q.BIKE_X,9.8,Q.WALL_Z-1.4),Vector3(Q.BIKE_X,9.8,Q.WALL_Z+.4)).get("collider")==proxy,
+	var berth_origin := rooms.to_local(rooms._park.global_position)
+	var wheel := rooms.to_local(front.global_position) if is_instance_valid(front) else berth_origin
+	check(is_instance_valid(front) and ray(base,wheel+Vector3(0,0,-1.2),wheel+Vector3(0,0,1.2)).get("collider")==proxy,
 		"earned display has a physical silhouette rather than walking through the engine")
-	check(ray(base,Vector3(Q.BIKE_X,10.8,Q.WALL_Z-1.4),Vector3(Q.BIKE_X,10.8,Q.WALL_Z+.4)).is_empty(),
+	check(ray(base,berth_origin+Vector3(0,1.8,-1.2),berth_origin+Vector3(0,1.8,.6)).is_empty(),
 		"collision does not extend into empty air over the parked bike")
+	check(ray(base,berth_origin+Vector3(-7,1.8,0),berth_origin+Vector3(0,1.8,0)).is_empty(),
+		"the walk-up from the arrival aisle to the berth is clear of the rebuilt portal jamb")
 	check(is_equal_approx(rooms._slots[&"grapple"].display.rotation.z,-.36),"gear keeps its diagonal orientation without brackets")
 	check(bike.find_children("*","SubViewport",true,false).is_empty()
 		and bike.find_children("*","AudioStreamPlayer",true,false).is_empty()
