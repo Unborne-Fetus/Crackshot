@@ -552,3 +552,7 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 ### Field Test 269 — Web simulation gate repair
 
 - Repair Web CI's simulation success-marker list for the Credits menu test, which already passed in v267 but stopped deployment because its marker was missing. Add explicit suite names and actionable missing-marker diagnostics; preserve the actual runtime checks and failure gates. Evidence: Web run 47588724713, build job 145889832498 emitted the Credits PASS marker immediately before exit 1. No tests skipped. Subsequent suites and deployment remain unverified. Windows v267 release confirmed.
+
+### Field Test 270 — Meridian meadow leaf surfaces
+
+- Extend the shared close-range foliage material to all five Meridian meadow species. Map both upper and lower folded leaf surfaces, including forked fan tips, while leaving seed pods on their existing pigment-only finish. Preserve each mesh's triangle count, scatter and collision. Validate per-species leaf/seed UV counts and prevent mixed sentinel triangles. Partial environmental polish for the ground cover and palette reports; visual confirmation pending. Five archived v127 reports were reconciled with their existing implementations, not marked runtime-verified.

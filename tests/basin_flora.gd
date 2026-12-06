@@ -222,9 +222,33 @@ func _run() -> void:
 	# Seven needles, four forked fans, four leaves plus three pods,
 	# five silver leaves, and five crown leaves plus one pod respectively.
 	var expected_triangles: Array[int] = [56,48,56,40,48]
+	var expected_leaf_triangles: Array[int] = [56,48,32,40,40]
 	for kind in MOSAIC.LABELS.size():
 		var meadow: Mesh = MOSAIC.make(kind,world._undergrowth_mesh[0].surface_get_material(0))
 		var meadow_faces: PackedVector3Array = meadow.get_faces()
+		var meadow_uvs: PackedVector2Array = meadow.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV]
+		var mapped_vertices := 0
+		var seed_vertices := 0
+		var seen_coordinates := {}
+		for q: Vector2 in meadow_uvs:
+			if q.x<-2.9:
+				mapped_vertices+=1
+				seen_coordinates[q]=true
+				if q.x<-4.001 or q.x>-2.999 or q.y<-.001 or q.y>1.001:
+					art_failed=true
+			elif q.is_equal_approx(Vector2(-2,-2)):
+				seed_vertices+=1
+			else:
+				art_failed=true
+		if meadow_uvs.size()!=meadow_faces.size() or mapped_vertices!=expected_leaf_triangles[kind]*3 or seed_vertices!=(expected_triangles[kind]-expected_leaf_triangles[kind])*3 or seen_coordinates.size()<5:
+			art_failed=true
+		for j in range(0,meadow_uvs.size(),3):
+			if j+2>=meadow_uvs.size():
+				art_failed=true
+				break
+			var mapped := meadow_uvs[j].x<-2.9
+			if mapped!=(meadow_uvs[j+1].x<-2.9) or mapped!=(meadow_uvs[j+2].x<-2.9):
+				art_failed=true
 		var edges := {}
 		for j in range(0,meadow_faces.size(),3):
 			for k in 3:

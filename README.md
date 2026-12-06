@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 270 (v0.270.0)
+
+- Extend the shared close-range foliage material to all five Meridian meadow species. Map both upper and lower folded leaf surfaces, including forked fan tips, while leaving seed pods on their existing pigment-only finish. Preserve each mesh's triangle count, scatter and collision. Validate per-species leaf/seed UV counts and prevent mixed sentinel triangles.
+
 ## Field Test 269 (v0.269.0)
 
 - Repair Web CI's simulation success-marker list for the Credits menu test, which already passed in v267 but stopped deployment because its marker was missing. Add explicit suite names and actionable missing-marker diagnostics; preserve the actual runtime checks and failure gates.

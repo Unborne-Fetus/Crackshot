@@ -151,25 +151,35 @@ static func _fold(tool: SurfaceTool,kind: int,root: Vector3,tip: Vector3,width: 
 	# silhouettes, branching positions and wind-compatible material stay intact.
 	var underside := mid-Vector3.UP*maxf(.012,ridge*.24)
 	var shade: Color = STEM[kind].darkened(.12)
-	_triangle(tool,root,underside,mid-cross,STEM[kind],shade,TIP[kind])
-	_triangle(tool,root,mid+cross,underside,STEM[kind],TIP[kind],shade)
-	_triangle(tool,root,mid-cross,seam,STEM[kind],TIP[kind],TIP[kind].lightened(.15))
-	_triangle(tool,root,seam,mid+cross,STEM[kind],TIP[kind],STEM[kind].lerp(TIP[kind],.53))
+	# Match the Basin leaf shader's reserved UV range on both closed faces.
+	# Seed pods keep the untextured sentinel rather than acquiring leaf veins.
+	var root_uv := _leaf_uv(.5,0.0)
+	var left_uv := _leaf_uv(0.0,.58)
+	var right_uv := _leaf_uv(1.0,.58)
+	var seam_uv := _leaf_uv(.5,.58)
+	var tip_uv := _leaf_uv(.5,1.0)
+	_triangle(tool,root,underside,mid-cross,STEM[kind],shade,TIP[kind],root_uv,seam_uv,left_uv)
+	_triangle(tool,root,mid+cross,underside,STEM[kind],TIP[kind],shade,root_uv,right_uv,seam_uv)
+	_triangle(tool,root,mid-cross,seam,STEM[kind],TIP[kind],TIP[kind].lightened(.15),root_uv,left_uv,seam_uv)
+	_triangle(tool,root,seam,mid+cross,STEM[kind],TIP[kind],STEM[kind].lerp(TIP[kind],.53),root_uv,seam_uv,right_uv)
 	if fork:
 		var notch := mid.lerp(tip,.63)+Vector3.UP*.025
-		_triangle(tool,seam,mid-cross,tip-cross*.55,TIP[kind],TIP[kind],BLOOM[kind])
-		_triangle(tool,seam,tip-cross*.55,notch,TIP[kind],BLOOM[kind],TIP[kind])
-		_triangle(tool,seam,notch,tip+cross*.52,TIP[kind],TIP[kind],BLOOM[kind])
-		_triangle(tool,seam,tip+cross*.52,mid+cross,TIP[kind],BLOOM[kind],TIP[kind])
-		_triangle(tool,underside,tip-cross*.55,mid-cross,shade,BLOOM[kind],TIP[kind])
-		_triangle(tool,underside,notch,tip-cross*.55,shade,TIP[kind],BLOOM[kind])
-		_triangle(tool,underside,tip+cross*.52,notch,shade,BLOOM[kind],TIP[kind])
-		_triangle(tool,underside,mid+cross,tip+cross*.52,shade,TIP[kind],BLOOM[kind])
+		var notch_uv := _leaf_uv(.5,lerpf(.58,1.0,.63))
+		var tip_left_uv := _leaf_uv(.16,1.0)
+		var tip_right_uv := _leaf_uv(.84,1.0)
+		_triangle(tool,seam,mid-cross,tip-cross*.55,TIP[kind],TIP[kind],BLOOM[kind],seam_uv,left_uv,tip_left_uv)
+		_triangle(tool,seam,tip-cross*.55,notch,TIP[kind],BLOOM[kind],TIP[kind],seam_uv,tip_left_uv,notch_uv)
+		_triangle(tool,seam,notch,tip+cross*.52,TIP[kind],TIP[kind],BLOOM[kind],seam_uv,notch_uv,tip_right_uv)
+		_triangle(tool,seam,tip+cross*.52,mid+cross,TIP[kind],BLOOM[kind],TIP[kind],seam_uv,tip_right_uv,right_uv)
+		_triangle(tool,underside,tip-cross*.55,mid-cross,shade,BLOOM[kind],TIP[kind],seam_uv,tip_left_uv,left_uv)
+		_triangle(tool,underside,notch,tip-cross*.55,shade,TIP[kind],BLOOM[kind],seam_uv,notch_uv,tip_left_uv)
+		_triangle(tool,underside,tip+cross*.52,notch,shade,BLOOM[kind],TIP[kind],seam_uv,tip_right_uv,notch_uv)
+		_triangle(tool,underside,mid+cross,tip+cross*.52,shade,TIP[kind],BLOOM[kind],seam_uv,right_uv,tip_right_uv)
 	else:
-		_triangle(tool,seam,mid-cross,tip,TIP[kind],TIP[kind],BLOOM[kind])
-		_triangle(tool,seam,tip,mid+cross,TIP[kind],BLOOM[kind],TIP[kind])
-		_triangle(tool,underside,tip,mid-cross,shade,BLOOM[kind],TIP[kind])
-		_triangle(tool,underside,mid+cross,tip,shade,TIP[kind],BLOOM[kind])
+		_triangle(tool,seam,mid-cross,tip,TIP[kind],TIP[kind],BLOOM[kind],seam_uv,left_uv,tip_uv)
+		_triangle(tool,seam,tip,mid+cross,TIP[kind],BLOOM[kind],TIP[kind],seam_uv,tip_uv,right_uv)
+		_triangle(tool,underside,tip,mid-cross,shade,BLOOM[kind],TIP[kind],seam_uv,tip_uv,left_uv)
+		_triangle(tool,underside,mid+cross,tip,shade,TIP[kind],BLOOM[kind],seam_uv,right_uv,tip_uv)
 
 static func _seed(tool: SurfaceTool,kind: int,base: Vector3,radius: float,height: float) -> void:
 	var top := base+Vector3.UP*height
@@ -179,8 +189,13 @@ static func _seed(tool: SurfaceTool,kind: int,base: Vector3,radius: float,height
 		_triangle(tool,base-Vector3.UP*height*.48,a,b,STEM[kind],TIP[kind],TIP[kind])
 		_triangle(tool,a,top,b,TIP[kind],BLOOM[kind],TIP[kind])
 
-static func _triangle(tool: SurfaceTool,a: Vector3,b: Vector3,c: Vector3,x: Color,y: Color,z: Color) -> void:
+static func _leaf_uv(across: float,along: float) -> Vector2:
+	return Vector2(-3.0-across,along)
+
+static func _triangle(tool: SurfaceTool,a: Vector3,b: Vector3,c: Vector3,x: Color,y: Color,z: Color,
+		uva: Vector2=Vector2(-2,-2),uvb: Vector2=Vector2(-2,-2),uvc: Vector2=Vector2(-2,-2)) -> void:
 	for i in 3:
 		var pigment: Color = [x,y,z][i]
 		tool.set_color(pigment.srgb_to_linear())
+		tool.set_uv([uva,uvb,uvc][i])
 		tool.add_vertex([a,b,c][i])
