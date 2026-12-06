@@ -4,6 +4,14 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 422 (v0.422.0)
+
+- YMCA retains the selected effect through game pause, freezes its color phase, and uses distinct slowly changing color bands. Manual radio pause or track changes restore ordinary lighting.
+- Approach and hold 22:00 by the shortest clock arc, suppress rest-time overrides during the party, and retain the existing rain suppression.
+- Add eight downward, shadow-free ground spotlights and four upward decorative searchlight beams, enabled only by the party.
+- Replace translucent exhaust cones with longer, asymmetrical, seeded and gently moving luminous plume meshes.
+- Expand radio and isolated hull regressions for the locked clock, suspension, beams and irregular exhaust.
+
 ## Field Test 421 (v0.421.0)
 
 - Give Blondie’s Gun a sharp, full-bodied report, a two-second diagonal reload close-up with clearer hammer movement, and a faster three-turn inspection.

@@ -43,6 +43,10 @@ var _cabin_floor_strip: ShaderMaterial
 var _cabin_side_finish: ShaderMaterial
 var _rainbow_exhausts: Array[StandardMaterial3D] = []
 var _exhaust_plumes: Array[StandardMaterial3D] = []
+var _exhaust_meshes: Array[MeshInstance3D] = []
+var _exhaust_phase := 0.0
+var _party_spots: Array[SpotLight3D] = []
+var _party_beams: Array[MeshInstance3D] = []
 var _rainbow_lenses: Array[MeshInstance3D] = []
 var _rainbow_lens_materials: Array[StandardMaterial3D] = []
 var _rainbow_perimeter: Array[MeshInstance3D] = []
@@ -69,6 +73,7 @@ func _ready() -> void:
 	_style()
 	_keel(-1.0)
 	_keel(1.0)
+	_build_party_beams()
 	_arrival()
 	_museum()
 	_port_rooms()
@@ -267,15 +272,78 @@ func _keel(side: float) -> void:
 		outlet.material_override=individual
 		_rainbow_exhausts.append(individual)
 		# Stylized luminous exhaust, purely decorative and collision-free.
-		var plume:=_thruster_ring(n,"ThrusterPlume",center-Vector3.UP*3.28,1.88,.25,5.1,"thruster_glow",false)
+		var plume:=_build_exhaust_plume(n,center,_rainbow_exhausts.size())
 		var vapor:=individual.duplicate() as StandardMaterial3D
 		vapor.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
 		vapor.cull_mode=BaseMaterial3D.CULL_DISABLED
 		vapor.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-		vapor.albedo_color.a=.32
+		vapor.albedo_color.a=.64
 		plume.material_override=vapor
 		plume.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_exhaust_plumes.append(vapor)
+		_exhaust_meshes.append(plume)
+
+func _build_exhaust_plume(parent:Node3D,center:Vector3,seed_index:int) -> MeshInstance3D:
+	# A deterministic lumpy, asymmetric stream, rather than a straight cone.
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=8123+seed_index*103
+	var rows:Array[PackedVector3Array]=[]
+	for i in 10:
+		var u:=float(i)/9.0
+		var radius:=lerpf(2.0,.55,u)*(1.0+.34*sin(u*TAU*2.6)+rng.randf_range(-.12,.12))
+		var drift:=Vector3(rng.randf_range(-.9,.9)*u,-.76-u*14.0,rng.randf_range(-.9,.9)*u)
+		var ring:=PackedVector3Array()
+		for j in 12:
+			var angle:=float(j)*TAU/12.0
+			var edge:=radius*rng.randf_range(.73,1.26)
+			ring.append(drift+Vector3(cos(angle)*edge,0,sin(angle)*edge))
+		rows.append(ring)
+	var surface:=_surface()
+	for i in range(rows.size()-1):
+		for j in 12:
+			var k:=(j+1)%12
+			_quad(surface,rows[i][j],rows[i][k],rows[i+1][k],rows[i+1][j])
+	surface.generate_normals()
+	var mesh:=MeshInstance3D.new()
+	mesh.name="ThrusterPlume"
+	mesh.mesh=surface.commit()
+	parent.add_child(mesh,true)
+	mesh.position=center
+	return mesh
+
+func _build_party_beams() -> void:
+	var n:=_parent("RadioPartyLighting")
+	# Eight bounded shadow-free pools use the real ground lighting. Four
+	# upward searchlight beams are decorative, not collision or fog volumes.
+	for x:float in [-91.0,91.0]:
+		for z:float in [-56.0,-19.0,22.0,59.0]:
+			var spot:=SpotLight3D.new()
+			spot.name="PartyGroundSpot"
+			spot.position=Vector3(x,-1.0,z)
+			spot.rotation.x=-PI*.5
+			spot.spot_range=190.0
+			spot.spot_angle=48.0
+			spot.spot_attenuation=.75
+			spot.light_energy=7.0
+			spot.shadow_enabled=false
+			n.add_child(spot,true)
+			spot.hide()
+			_party_spots.append(spot)
+		for z:float in [-52.0,52.0]:
+			var beam:=_thruster_ring(n,"PartySkyBeam",Vector3(x,83.0,z),15.0,.85,116.0,"thruster_glow",false)
+			var material:=(_colors["thruster_glow"] as StandardMaterial3D).duplicate() as StandardMaterial3D
+			material.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+			material.cull_mode=BaseMaterial3D.CULL_DISABLED
+			material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+			beam.material_override=material
+			beam.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			beam.hide()
+			_party_beams.append(beam)
+
+func _party_tint(hue:float,saturation:float=1.0) -> Color:
+	# Six clearly separated colors, changing on a slow cadence, never
+	# rapid flashes or brightness pulses.
+	return Color.from_hsv(floorf(fposmod(hue,1.0)*6.0)/6.0,saturation,1.0)
 
 func _thruster_ring(parent: Node3D,label: String,at: Vector3,top: float,bottom: float,height: float,finish: String,capped: bool) -> MeshInstance3D:
 	var shape:=CylinderMesh.new()
@@ -1113,16 +1181,25 @@ func _paint_exhaust(index: int,tint: Color,energy: float) -> void:
 	core.emission_energy_multiplier=energy
 	if index<_exhaust_plumes.size():
 		var plume:=_exhaust_plumes[index]
-		plume.albedo_color=Color(tint.r,tint.g,tint.b,.32)
+		plume.albedo_color=Color(tint.r,tint.g,tint.b,.64)
 		plume.emission=tint
 		plume.emission_energy_multiplier=energy*.70
 
 func set_underside_rainbow(enabled: bool,delta: float) -> void:
+	_exhaust_phase=fposmod(_exhaust_phase+clampf(delta,0.0,.1),120.0)
+	for i in _exhaust_meshes.size():
+		var p:=_exhaust_meshes[i]
+		var pulse:=sin(_exhaust_phase*2.1+float(i)*1.73)
+		p.scale=Vector3(1.0+.13*pulse,1.0+.23*sin(_exhaust_phase*1.6+float(i)),1.0-.10*pulse)
 	if enabled:
 		if not _rainbow_active:
 			_rainbow_active=true
 			for band in _rainbow_perimeter:
 				band.show()
+			for spot in _party_spots:
+				spot.show()
+			for beam in _party_beams:
+				beam.show()
 			# Temporary per-fixture finishes avoid changing ordinary materials
 			# or creating additional dynamic lights.
 			for child in find_children("*","MeshInstance3D",true,false):
@@ -1134,7 +1211,7 @@ func set_underside_rainbow(enabled: bool,delta: float) -> void:
 					mesh.material_override=lens
 		_rainbow_phase=fposmod(_rainbow_phase+clampf(delta,0.0,.1)*.085,1.0)
 		for i in _rainbow_exhausts.size():
-			var tint:=Color.from_hsv(fposmod(_rainbow_phase+float(i)/8.0,1.0),.87,1.0)
+			var tint:=_party_tint(_rainbow_phase+float(i)/8.0,.87)
 			_paint_exhaust(i,tint,2.35)
 		for i in _rainbow_lenses.size():
 			var mesh:=_rainbow_lenses[i]
@@ -1142,14 +1219,22 @@ func set_underside_rainbow(enabled: bool,delta: float) -> void:
 				continue
 			var p:=to_local(mesh.global_position)
 			var hue:=fposmod(_rainbow_phase+atan2(p.z,p.x)/TAU,1.0)
-			var tint:=Color.from_hsv(hue,.86,1.0)
+			var tint:=_party_tint(hue,.86)
 			var lens:=_rainbow_lens_materials[i]
 			lens.albedo_color=tint
 			lens.emission=tint
 			lens.emission_energy_multiplier=1.65
 		for lamp in _authored_lamps:
 			var p:=to_local(lamp.global_position)
-			lamp.light_color=Color.from_hsv(fposmod(_rainbow_phase+atan2(p.z,p.x)/TAU,1.0),.74,1.0)
+			lamp.light_color=_party_tint(_rainbow_phase+atan2(p.z,p.x)/TAU,.74)
+		for i in _party_spots.size():
+			_party_spots[i].light_color=_party_tint(_rainbow_phase+float(i)/8.0,.88)
+		for i in _party_beams.size():
+			var tint:=_party_tint(_rainbow_phase+float(i)/4.0,.86)
+			var material:=_party_beams[i].material_override as StandardMaterial3D
+			material.albedo_color=Color(tint.r,tint.g,tint.b,.13)
+			material.emission=tint
+			material.emission_energy_multiplier=.8
 	elif _rainbow_active:
 		_rainbow_active=false
 		_rainbow_phase=0.0
@@ -1160,6 +1245,10 @@ func set_underside_rainbow(enabled: bool,delta: float) -> void:
 		_rainbow_lens_materials.clear()
 		for band in _rainbow_perimeter:
 			band.hide()
+		for spot in _party_spots:
+			spot.hide()
+		for beam in _party_beams:
+			beam.hide()
 		set_cabin_night(_last_cabin_night)
 
 func set_cabin_night(amount:float) -> void:
@@ -1181,7 +1270,8 @@ func set_cabin_night(amount:float) -> void:
 	panel_lamp.emission_energy_multiplier=lerpf(.04,.85,night)
 	for lamp:OmniLight3D in _authored_lamps:
 		var day:float=lamp.get_meta(&"day_energy",1.0)
-		lamp.light_color=Color("#d9e9ed").lerp(Color("#ffb16b"),night)
+		if not _rainbow_active:
+			lamp.light_color=Color("#d9e9ed").lerp(Color("#ffb16b"),night)
 		lamp.light_energy=lerpf(day,day*.73,night)
 
 func update_exterior_glazing(where:Vector3) -> void:

@@ -394,31 +394,53 @@ func _run() -> void:
 	check(is_zero_approx(game.arena._basin_overcast_target),"party clears stale outdoor overcast even indoors")
 	check(game.arena.mats["window"].albedo_color!=original_window,"window lenses participate in party")
 	var target_clock: float=fposmod(22.0/24.0-game.arena.BASIN_INITIAL_PHASE,1.0)*game.arena.BASIN_DAY_SECONDS
-	var remaining: float=fposmod(target_clock-game.arena._basin_clock,game.arena.BASIN_DAY_SECONDS)
+	var remaining: float=absf(fposmod(target_clock-game.arena._basin_clock+game.arena.BASIN_DAY_SECONDS*.5,game.arena.BASIN_DAY_SECONDS)-game.arena.BASIN_DAY_SECONDS*.5)
 	for i in 400:
 		game.arena._advance_basin_sky(.1)
-		var next_remaining: float=fposmod(target_clock-game.arena._basin_clock,game.arena.BASIN_DAY_SECONDS)
+		var next_remaining: float=absf(fposmod(target_clock-game.arena._basin_clock+game.arena.BASIN_DAY_SECONDS*.5,game.arena.BASIN_DAY_SECONDS)-game.arena.BASIN_DAY_SECONDS*.5)
 		check(next_remaining<=remaining+.001 or is_equal_approx(next_remaining,game.arena.BASIN_DAY_SECONDS),"party advances monotonically toward night")
 		remaining=next_remaining
 		if absf(game.arena._basin_clock-target_clock)<.001:
 			break
 	check(absf(game.arena._basin_clock-target_clock)<.001,"party reaches and holds the night target")
 	check(game.arena._meridian_night>.98,"night lighting reaches full darkness")
+	for i in 40:
+		game.arena._advance_basin_sky(.1)
+	check(absf(game.arena._basin_clock-target_clock)<.001,"night remains locked through repeated sky ticks")
+	game.arena.skip_basin_rest("DAWN")
+	check(absf(game.arena._basin_clock-target_clock)<.001,"rest does not override party night")
+	check(hub._party_spots.size()==8 and hub._party_beams.size()==4,"eight ground spotlights and four sky beams are present")
+	for spot in hub._party_spots:
+		check(spot.visible and spot.spot_range>=180.0 and not spot.shadow_enabled,"ground spotlight is visible with bounded shadow-free range")
+	for beam in hub._party_beams:
+		check(beam.visible,"sky beam is visible")
+	radio.set_suspended(true)
+	check(radio.rainbow_requested() and not radio.is_audible(),"game suspension retains selected party visual state")
+	var phase_before: float=hub._rainbow_phase
+	hub.set_underside_rainbow(radio.rainbow_requested(),0.0)
+	check(hub._rainbow_active and hub._rainbow_phase==phase_before,"pause freezes rather than removes lights")
+	radio.set_suspended(false)
 	var clock_before: float=game.arena._basin_clock
 	game.arena._advance_basin_sky(.1)
 	check(game.arena._basin_clock!=clock_before or is_equal_approx(clock_before,fposmod(22.0/24.0-game.arena.BASIN_INITIAL_PHASE,1.0)*game.arena.BASIN_DAY_SECONDS),"party clock advances toward night")
 	if hub._rainbow_exhausts.size()==8:
 		check(hub._rainbow_exhausts[0].emission!=hub._rainbow_exhausts[4].emission,"different outlets show distinct rainbow colors")
 		var before: Color=hub._rainbow_exhausts[0].emission
-		hub.set_underside_rainbow(true,.1)
-		check(hub._rainbow_exhausts[0].emission!=before,"hues progress continuously")
+		for i in 20:
+			hub.set_underside_rainbow(true,.1)
+		check(hub._rainbow_exhausts[0].emission!=before,"hues change between distinct color bands")
+		check(hub._party_tint(.01)==hub._party_tint(.10),"palette has distinct stable colors rather than gradients")
 	radio.toggle_station()
 	await frames(2)
 	check(not radio.rainbow_requested() and not hub._rainbow_active,"manual radio pause stops rainbow")
 	check(hub._rainbow_lenses.is_empty() and not game.arena._radio_party,"pause restores fixtures and ordinary clock")
 	check(game.arena.mats["window"].albedo_color.is_equal_approx(original_window),"party restores original diffuse window color")
 	for band in hub._rainbow_perimeter:
-		check(not band.visible,"party perimeter is hidden when paused")
+		check(not band.visible,"party perimeter is hidden when manually paused")
+	for spot in hub._party_spots:
+		check(not spot.visible,"ground spots stop on manual radio pause")
+	for beam in hub._party_beams:
+		check(not beam.visible,"sky beams stop on manual radio pause")
 	for mat: StandardMaterial3D in hub._rainbow_exhausts:
 		check(mat.emission==hub._colors["thruster_glow"].emission,"paused radio restores normal exhaust finish")
 	radio.toggle_station()

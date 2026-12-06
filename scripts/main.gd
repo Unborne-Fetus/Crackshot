@@ -1554,12 +1554,13 @@ func _process(delta: float) -> void:
 		_utility_radio.set_suspended(not playing or not capture_confirmed or dead or atlas.travel_loading or _bunk_modal_active() or (_playtest_marker_editor and _playtest_marker_editor.visible))
 	var party_song: bool=is_instance_valid(_utility_radio) and _utility_radio.rainbow_requested()
 	var storm_song: bool=is_instance_valid(_utility_radio) and _utility_radio.storm_requested()
+	var party_delta: float=delta if playing and capture_confirmed else 0.0
 	if not _sidearm_time_stop.active:
-		arena.set_radio_environment(party_song,storm_song,delta)
+		arena.set_radio_environment(party_song,storm_song,party_delta)
 	if is_instance_valid(_utility_radio) and is_instance_valid(arena.open_world) and is_instance_valid(arena.open_world.base):
 		var hub: Node3D = arena.open_world.base._new_hub
 		if is_instance_valid(hub) and not _sidearm_time_stop.active:
-			hub.set_underside_rainbow(party_song,delta)
+			hub.set_underside_rainbow(party_song,party_delta)
 	if is_instance_valid(_basin_weather):
 		var editing: bool = is_instance_valid(_playtest_marker_editor) and _playtest_marker_editor.visible
 		var outdoors: bool = playing and capture_confirmed and not dead and not atlas.travel_loading and not is_instance_valid(_surface_workshop) and current_range in [ARENA.RangeId.EXTERIOR,ARENA.RangeId.WORLD,ARENA.RangeId.RACETRACK] and arena._applied_outdoor_mix>.95

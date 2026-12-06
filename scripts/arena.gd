@@ -487,12 +487,13 @@ func _advance_basin_sky(delta: float) -> void:
 	if not sky_cycle_enabled or not is_instance_valid(_basin_sky_material):
 		return
 	if _radio_party:
-		# Advance continuously to 22:00; never teleport the sky or rewind
-		# the forward-only cloud interpolation. Resume ordinary time after.
+		# Approach 22:00 by the shortest arc, not through a full day
+		# when the recording starts after midnight. Snap exactly once
+		# the remaining step fits, eliminating wraparound drift.
 		var goal:=fposmod(22.0/24.0-BASIN_INITIAL_PHASE,1.0)*BASIN_DAY_SECONDS
-		var remaining:=fposmod(goal-_basin_clock,BASIN_DAY_SECONDS)
-		if remaining>0.001:
-			_basin_clock=fposmod(_basin_clock+minf(remaining,maxf(0.0,delta)*42.0),BASIN_DAY_SECONDS)
+		var remaining:=fposmod(goal-_basin_clock+BASIN_DAY_SECONDS*.5,BASIN_DAY_SECONDS)-BASIN_DAY_SECONDS*.5
+		var step:=maxf(0.0,delta)*90.0
+		_basin_clock=goal if absf(remaining)<=maxf(step,.001) else fposmod(_basin_clock+signf(remaining)*step,BASIN_DAY_SECONDS)
 	else:
 		_basin_clock = fposmod(_basin_clock+delta,BASIN_DAY_SECONDS)
 	_basin_clock_tick += delta
@@ -511,6 +512,8 @@ func basin_rest_target() -> String:
 	return "DUSK" if hour>=6.5 and hour<18.5 else "DAWN"
 
 func skip_basin_rest(chosen := "") -> void:
+	if _radio_party:
+		return
 	var period := chosen if chosen in ["DAWN","DUSK"] else basin_rest_target()
 	var target := 19.0 if period=="DUSK" else 7.0
 	_basin_clock = fposmod(target/24.0-BASIN_INITIAL_PHASE,1.0)*BASIN_DAY_SECONDS
@@ -524,12 +527,12 @@ func set_radio_environment(party: bool,storm: bool,delta: float) -> void:
 	if party:
 		_radio_party_phase=fposmod(_radio_party_phase+clampf(delta,0.0,.1)*.085,1.0)
 		for i in _interior_lights.size():
-			_interior_lights[i].light_color=Color.from_hsv(fposmod(_radio_party_phase+float(i)*.17,1.0),.74,1.0)
+			_interior_lights[i].light_color=Color.from_hsv(floorf(fposmod(_radio_party_phase+float(i)*.17,1.0)*6.0)/6.0,.74,1.0)
 		for i in 3:
 			var key: String=["mint","window","lum"][i]
 			var mat: StandardMaterial3D=mats.get(key)
 			if mat!=null:
-				var tint:=Color.from_hsv(fposmod(_radio_party_phase+float(i)*.27,1.0),.85,1.0)
+				var tint:=Color.from_hsv(floorf(fposmod(_radio_party_phase+float(i)*.27,1.0)*6.0)/6.0,.85,1.0)
 				mat.albedo_color=tint
 				mat.emission=tint
 		if is_instance_valid(open_world) and is_instance_valid(open_world.base):
@@ -558,6 +561,8 @@ func _sync_basin_sky(apply_illumination: bool = true) -> void:
 	if changed:
 		_meridian_night = night
 		_update_meridian_fixtures()
+		if _radio_party:
+			set_radio_environment(true,false,0.0)
 	if _atmosphere.sky==_basin_sky:
 		_basin_sky_material.set_shader_parameter(&"cycle_phase",_basin_cycle_phase)
 		_basin_sky_material.set_shader_parameter(&"cloud_phase",_basin_clock/BASIN_DAY_SECONDS)

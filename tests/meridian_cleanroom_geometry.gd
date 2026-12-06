@@ -27,7 +27,11 @@ func _run() -> void:
 		var keel: Node3D=n.get_node(keel_name)
 		var outlets:=keel.find_children("ThrusterExhaust*","MeshInstance3D",false,false)
 		_check(outlets.size()==4,"four visible exhaust outlets per keel")
-		_check(keel.find_children("ThrusterPlume*","MeshInstance3D",false,false).size()==4,"four visible exhaust plumes per keel")
+		var plumes:=keel.find_children("ThrusterPlume*","MeshInstance3D",false,false)
+		_check(plumes.size()==4,"four visible exhaust plumes per keel")
+		for child in plumes:
+			var plume:=child as MeshInstance3D
+			_check(plume.mesh is ArrayMesh and plume.get_aabb().size.y>13.0,"long irregular modeled exhaust replaces cone")
 		_check(keel.find_children("ThrusterVane*","MeshInstance3D",false,false).is_empty(),"old grate louvers removed")
 		var bells:=keel.find_children("ThrusterNozzle*","MeshInstance3D",false,false)
 		_check(bells.size()==4,"four tapered nozzle bells per keel")

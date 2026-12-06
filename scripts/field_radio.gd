@@ -64,7 +64,9 @@ func kickstart_playing() -> bool:
 		and Catalogue.TRACKS[track_index][2]=="kickstartmyheart.mp3"
 
 func rainbow_requested() -> bool:
-	return is_audible() and track_index>=0 and track_index<Catalogue.TRACKS.size() \
+	# Game/menu suspension freezes the effect rather than removing it.
+	# Deliberate radio pause, skip and station off still end the party.
+	return tuned and not manually_paused and (playing or stream_paused) and track_index>=0 and track_index<Catalogue.TRACKS.size() \
 		and Catalogue.TRACKS[track_index][0]=="YMCA"
 
 func storm_requested() -> bool:
