@@ -25,6 +25,15 @@ func _run() -> void:
 	await physics_frame
 	for keel_name: String in ["PortKeel","StarboardKeel"]:
 		var keel: Node3D=n.get_node(keel_name)
+		for part:String in ["ThrusterHousing","ThrusterCore"]:
+			var meshes:=keel.find_children(part+"*","MeshInstance3D",false,false)
+			var bodies:=keel.find_children(part+"*","StaticBody3D",false,false)
+			_check(meshes.size()==4 and bodies.size()==4,"all four "+part+" solids per keel")
+			for i in mini(meshes.size(),bodies.size()):
+				var mesh:=meshes[i] as MeshInstance3D
+				var body:=bodies[i] as StaticBody3D
+				_check(body.position.is_equal_approx(mesh.position) and (body.get_child(0).shape as BoxShape3D).size.is_equal_approx((mesh.mesh as BoxMesh).size),"matching static collision: "+part)
+		_check(keel.find_children("ThrusterPlume*","StaticBody3D",false,false).is_empty(),"decorative exhaust remains non-solid")
 		var outlets:=keel.find_children("ThrusterExhaust*","MeshInstance3D",false,false)
 		_check(outlets.size()==4,"four visible exhaust outlets per keel")
 		var plumes:=keel.find_children("ThrusterPlume*","MeshInstance3D",false,false)
@@ -103,6 +112,11 @@ func _run() -> void:
 		var roof_at:=Vector3(91.0+side*20.4,16.5,49.5)
 		_check(cast(roof_at,roof_at+Vector3.UP*6.0).get("collider")==gallery_link.get_node(roof_name),side_name+" widened roof closes daylight gap")
 
+	var port_elevation:=n.get_node("ContinuousPortRoofAndGlazedTrainingElevation")
+	var port_glass:=port_elevation.get_node("IntegratedOutboardTrainingGlass") as MeshInstance3D
+	var port_span:float=(port_glass.mesh as BoxMesh).size.z
+	_check(is_equal_approx(port_glass.position.z-port_span*.5,-88.0) and is_equal_approx(port_glass.position.z+port_span*.5,77.0),"port glazing matches both straight roof endpoints")
+	_check(cast(Vector3(-115.8,14.0,-86.5),Vector3(-114.3,14.0,-86.5)).get("collider")==port_elevation.get_node("IntegratedOutboardTrainingGlassBody"),"formerly unglazed stern edge is now solid")
 	var bridge:=n.get_node("SkybridgeBelowTrack")
 	for part:String in ["BridgeLowerGlazingTrim","MuseumNeckLowerGlazingTrim","PortNeckLowerGlazingTrim","BridgeLowerDeckTrim"]:
 		var trims:=bridge.find_children(part+"*","MeshInstance3D",false,false)

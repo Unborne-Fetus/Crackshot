@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 449 (v0.449.0)
+
+- Extend port training glazing and framing to both straight roof endpoints. Give the eight thruster housings and eight core plates matching static collision, while keeping luminous exhaust cosmetic. Add physical geometry regressions.
+
 ## Field Test 448 (v0.448.0)
 
 - Add matching stationary collision to the YMCA globe well support, active only when visible. Frame the bow and museum end windows without changing clear-glass tint or adding duplicate collision. Add geometry and deployment regressions.

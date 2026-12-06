@@ -283,8 +283,10 @@ func _keel(side: float) -> void:
 	_finish(n,"ChamferedPlating",plating,"panel",true)
 	_finish(n,"ShadowChine",bottom,"keel",true)
 	for z: float in [-56,-19,22,59]:
-		_box(n,"ThrusterHousing",Vector3(side*KEEL_CENTER,2.15,z),Vector3(13,2.7,10),"keel")
-		_box(n,"ThrusterCore",Vector3(side*KEEL_CENTER,.77,z),Vector3(8.3,.20,6.8),"frame")
+		# Physical housings and core plates share the existing hull collision layer.
+		# The decorative luminous exhaust remains non-solid.
+		_box(n,"ThrusterHousing",Vector3(side*KEEL_CENTER,2.15,z),Vector3(13,2.7,10),"keel",true)
+		_box(n,"ThrusterCore",Vector3(side*KEEL_CENTER,.77,z),Vector3(8.3,.20,6.8),"frame",true)
 		# Open tapered bell: the glowing circular throat remains recessed
 		# inside the dark nozzle. The same eight finishes drive the easter egg.
 		var center:=Vector3(side*KEEL_CENTER,0.0,z)
@@ -963,11 +965,17 @@ func _port_profile() -> void:
 	var rear:=_surface()
 	_tri(rear,Vector3(-83,top,-108),Vector3(-110,top,-99),Vector3(-115,top,-88))
 	_finish(n,"ChamferedSternShoulder",rear,"floor",true)
-	_box(n,"IntegratedOutboardTrainingGlass",Vector3(-115,14.92,-4),Vector3(.21,7.30,162),"glass",true)
-	_box(n,"IntegratedOutboardBrow",Vector3(-115,18.36,-4),Vector3(.63,.76,162),"frame")
-	_box(n,"IntegratedOutboardSill",Vector3(-115,11.32,-4),Vector3(.71,.63,162),"frame")
+	# Match the full straight roof span (-88 to 77) instead of leaving
+	# the last three metres at the stern without glazing or framing.
+	const GLAZING_STERN := -88.0
+	const GLAZING_BOW := 77.0
+	var glazing_mid:float=(GLAZING_STERN+GLAZING_BOW)*.5
+	var glazing_span:float=GLAZING_BOW-GLAZING_STERN
+	_box(n,"IntegratedOutboardTrainingGlass",Vector3(-115,14.92,glazing_mid),Vector3(.21,7.30,glazing_span),"glass",true)
+	_box(n,"IntegratedOutboardBrow",Vector3(-115,18.36,glazing_mid),Vector3(.63,.76,glazing_span),"frame")
+	_box(n,"IntegratedOutboardSill",Vector3(-115,11.32,glazing_mid),Vector3(.71,.63,glazing_span),"frame")
 	for i in 22:
-		var z:=-85.0+i*7.71
+		var z:=lerpf(GLAZING_STERN,GLAZING_BOW,float(i)/21.0)
 		_box(n,"TrainingElevationMullion",Vector3(-115,14.80,z),Vector3(.33,7.65,.34),"frame")
 		if i%3==1:
 			_box(n,"TrainingWarmWindowStrip",Vector3(-114.77,16.88,z),Vector3(.12,.08,3.7),"light")
