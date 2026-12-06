@@ -225,10 +225,16 @@ func _arrival() -> void:
 	var foot := dry_ramp_foot()
 	var n:=_parent("StarboardArrival")
 	var road:=_surface()
-	# Clockwise from above: keep the traction face visible when approaching.
-	_quad(road,foot+Vector3.LEFT*5.5,ARRIVAL_THRESHOLD+Vector3.LEFT*5.5,
-		ARRIVAL_THRESHOLD+Vector3.RIGHT*5.5,foot+Vector3.RIGHT*5.5)
+	# Preserve the corrected winding. Center local metres for the traction shader,
+	# moving both render and collision nodes by exactly the same offset.
+	var midpoint := (foot+ARRIVAL_THRESHOLD)*.5
+	var low := foot-midpoint
+	var high := ARRIVAL_THRESHOLD-midpoint
+	_quad(road,low+Vector3.LEFT*5.5,high+Vector3.LEFT*5.5,
+		high+Vector3.RIGHT*5.5,low+Vector3.RIGHT*5.5)
 	_finish(n,"SlopingArrivalLane",road,"road",true)
+	(n.get_node("SlopingArrivalLane") as MeshInstance3D).position=midpoint
+	(n.get_node("SlopingArrivalLaneBody") as StaticBody3D).position=midpoint
 	for i in range(1,14):
 		var t:=float(i)/14.
 		var a:=foot.lerp(ARRIVAL_THRESHOLD,t)+Vector3.UP*.023

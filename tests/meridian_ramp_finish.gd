@@ -38,6 +38,12 @@ func _verify() -> void:
 	expected_up = absf(expected_up)
 	_check(ramp_mesh!=null and ramp_mesh.mesh.get_surface_count()==1,"one continuous exterior ramp surface uses the finish")
 	if ramp_mesh!=null:
+		var bounds := ramp_mesh.mesh.get_aabb()
+		var midpoint := (foot+threshold)*.5
+		_check(bounds.get_center().is_equal_approx(Vector3.ZERO) and is_equal_approx(bounds.size.x,11.0),"traction shader receives centered local metres")
+		_check(ramp_mesh.position.is_equal_approx(midpoint),"mesh retains original world position")
+		var lane_body := hub.get_node("StarboardArrival/SlopingArrivalLaneBody") as StaticBody3D
+		_check(lane_body.position.is_equal_approx(midpoint),"collision and rendered lane transforms match")
 		var normals:PackedVector3Array=ramp_mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_NORMAL]
 		for normal:Vector3 in normals:
 			_check(normal.y>.70,"traction mesh faces up; do not test the invisible back face")

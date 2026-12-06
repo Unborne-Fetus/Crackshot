@@ -37,9 +37,11 @@ func _mode(mode:String,out:String,prefix:String) -> void:
 	var actual:Array[Array]=[
 		["PortKeel/FlightDeck",deck],["StarboardKeel/ChamferedPlating",panel],
 		["StarboardPanoramicMuseum/ContinuousMuseumRoof",cladding],
-		["SkybridgeBelowTrack/BridgeDeck",trim],["PortKeel/RecessedDeckRim",dark]
+		["OpenSkyCircularTrack/OutsideTrackBarrier",trim],["PortKeel/RecessedDeckRim",dark]
 	]
 	if mode in ["unified","finish"]:
+		var bridge_deck := hub.get_node_or_null("SkybridgeBelowTrack/BridgeDeck") as MeshInstance3D
+		_require(bridge_deck!=null and bridge_deck.material_override==deck,"skybridge uses the same walking finish as both flight decks")
 		var seen:Dictionary={}
 		for i in actual.size():
 			var mesh:=hub.get_node_or_null(actual[i][0]) as MeshInstance3D

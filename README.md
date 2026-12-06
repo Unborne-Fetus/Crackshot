@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 356 (v0.356.0)
+
+- Preserve the corrected upward arrival ramp face from v355 and center its local mesh coordinates for the existing traction finish. Offset its mesh and solid together, keeping the same surveyed world footprint and slope. Add local-bounds and transform checks to the existing ramp gate.
+- Reconcile the five distinct material recipe checks with the v355 skybridge deck material assignment: check the actual track barrier for the buffed trim recipe and independently require the bridge deck to use the shared walking finish. Preserve image thresholds and the release gates.
+
 ## Field Test 355 (v0.355.0)
 
 - Face the Meridian approach ramp’s traction surface upward so it renders from the road. Check that the actual surface normals face up without altering the collision or relaxing the render check.
