@@ -69,7 +69,11 @@ func _run() -> void:
 	var walls := hub.find_children("RecessedPortalJamb*","MeshInstance3D",true,false)
 	var beams := hub.find_children("MuseumGlazingMullion*","MeshInstance3D",true,false)
 	_check(walls.size()==2,"two real brushed steel arrival jambs")
-	_check(beams.size()==24,"both museum glazing banks have twelve support mullions")
+	_check(beams.size()==23,"museum retains 23 glazing mullions outside the new bridge opening")
+	var jambs := hub.find_children("MuseumBridgeJamb*","MeshInstance3D",true,false)
+	_check(jambs.size()==2,"two steel jambs frame the new passage")
+	for jamb: MeshInstance3D in jambs:
+		_check(jamb.material_override==base._materials[&"exposed_support"],"doorway jamb retains structural steel finish")
 	for fixtures: Array in [walls,beams]:
 		for fixture: MeshInstance3D in fixtures:
 			var mat := fixture.material_override as ShaderMaterial

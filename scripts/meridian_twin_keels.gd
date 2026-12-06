@@ -346,10 +346,25 @@ func _museum() -> void:
 	var n:=_parent("StarboardPanoramicMuseum")
 	_box(n,"ContinuousMuseumRoof",Vector3(91,22.2,-23),Vector3(38.4,.88,121),"panel",true)
 	for face_x: float in [72.0,110.0]:
-		_box(n,"MuseumGalleryGlass",Vector3(face_x,16.7,-23),Vector3(.22,10.0,118),"glass",true)
-		_box(n,"MuseumBaseRail",Vector3(face_x,11.52,-23),Vector3(.44,1.04,119),"rim",true)
+		if face_x==72.0:
+			# Open the inboard glazing directly in line with the bridge's
+			# 8.76 m deck. Cut both glazing and sill collision, not just art.
+			for span: Vector2 in [Vector2(-82.0,-4.40),Vector2(4.40,36.0)]:
+				var mid := (span.x+span.y)*.5
+				_box(n,"MuseumGalleryGlass",Vector3(face_x,16.7,mid),Vector3(.22,10.0,span.y-span.x),"glass",true)
+			for span: Vector2 in [Vector2(-82.5,-4.40),Vector2(4.40,36.5)]:
+				_box(n,"MuseumBaseRail",Vector3(face_x,11.52,(span.x+span.y)*.5),Vector3(.44,1.04,span.y-span.x),"rim",true)
+			_box(n,"MuseumBridgeTransom",Vector3(face_x,19.05,0),Vector3(.22,5.30,8.80),"glass",true)
+			_box(n,"MuseumBridgeLintel",Vector3(face_x,16.55,0),Vector3(.56,.30,8.80),"panel",true)
+			for z: float in [-4.65,4.65]:
+				_box(n,"MuseumBridgeJamb",Vector3(face_x,13.77,z),Vector3(.58,5.54,.44),"frame",true)
+		else:
+			_box(n,"MuseumGalleryGlass",Vector3(face_x,16.7,-23),Vector3(.22,10.0,118),"glass",true)
+			_box(n,"MuseumBaseRail",Vector3(face_x,11.52,-23),Vector3(.44,1.04,119),"rim",true)
 		_box(n,"MuseumCrownRail",Vector3(face_x,21.78,-23),Vector3(.42,.75,119),"panel")
 		for z: int in range(-80,38,10):
+			if face_x==72.0 and z==0:
+				continue
 			_box(n,"MuseumGlazingMullion",Vector3(face_x,16.75,z),Vector3(.37,10.9,.35),"frame")
 	for side: float in [-1,1]:
 		_box(n,"EntranceSideGlass",Vector3(91+side*11.48,16.62,36.0),Vector3(14.8,10.73,.22),"glass",true)
@@ -549,7 +564,7 @@ func use_game_materials(game: Dictionary) -> void:
 			mesh.material_override=game[&"ramp"]
 		elif label_=="BridgeDeck" and game.has(&"deck"):
 			mesh.material_override=game[&"deck"]
-		elif (label_.begins_with("MuseumGlazingMullion") or label_.begins_with("BridgeGlazingMullion") or label_.begins_with("LiftTowerPost")) and game.has(&"exposed_support"):
+		elif (label_.begins_with("MuseumGlazingMullion") or label_.begins_with("BridgeGlazingMullion") or label_.begins_with("MuseumBridgeJamb") or label_.begins_with("LiftTowerPost")) and game.has(&"exposed_support"):
 			mesh.material_override=game[&"exposed_support"]
 		elif (label_.begins_with("RoadGuard") or label_.begins_with("ThrusterCore")) and game.has(&"exposed_rail"):
 			mesh.material_override=game[&"exposed_rail"]

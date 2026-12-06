@@ -138,8 +138,19 @@ func _run() -> void:
 				if solids.has(shape.size):
 					check(solids[shape.size]==shape,"repeated solid gallery fixtures reuse their shapes")
 				solids[shape.size]=shape
-	check(glazing==2 and housings==9 and trim==4,"one continuous gallery has two transparent sides, nine housed lights and four fitted trims")
+	check(glazing==3 and housings==9 and trim==4,"gallery retains outer glazing and two inboard spans, nine housed lights and four fitted trims")
 	var space:=hub.get_world_3d().direct_space_state
+	await physics_frame
+	await physics_frame
+	for z: float in [-3.4,0.0,3.4]:
+		for y: float in [11.35,12.65,14.5]:
+			var opening := PhysicsRayQueryParameters3D.create(hub.to_global(Vector3(89,y,z)),hub.to_global(Vector3(64,y,z)),1,[game.player.get_rid()])
+			check(space.intersect_ray(opening).is_empty(),"museum bridge doorway is open at multiple lateral positions and heights")
+	for z: float in [-6.0,6.0]:
+		var outside := PhysicsRayQueryParameters3D.create(hub.to_global(Vector3(76,12.5,z)),hub.to_global(Vector3(70,12.5,z)),1)
+		check(not space.intersect_ray(outside).is_empty(),"adjacent gallery glass remains solid")
+	var above := PhysicsRayQueryParameters3D.create(hub.to_global(Vector3(76,19.5,0)),hub.to_global(Vector3(70,19.5,0)),1)
+	check(not space.intersect_ray(above).is_empty(),"doorway retains its upper transom")
 	for route:Array in [[Vector3(91,12,47),Vector3(91,12,-72)],[Vector3(70,12,0),Vector3(-70,12,0)]]:
 		var clear:=PhysicsRayQueryParameters3D.create(hub.to_global(route[0]),hub.to_global(route[1]),1,[game.player.get_rid()])
 		check(space.intersect_ray(clear).is_empty(),"museum and skybridge remain walkable along their continuous interior paths")

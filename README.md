@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 361 (v0.361.0)
+
+- Address the v356 request for a passage toward the Skybridge: cut the inboard museum glazing and solid sill into two spans around an 8.8 m doorway aligned with the bridge deck. Retain outboard glazing, crown rail and neighboring panels; add two structural jambs, lintel and upper glass transom. Remove the central blocking mullion. Test the actual passage with nine collision rays, both adjacent glass spans and the transom, and verify structural material bindings. Exact archived visual match remains pending.
+
 ## Field Test 360 (v0.360.0)
 
 - Freeze the scene’s water, sky, and foliage motion for the Web shoreline ice comparison. Add an unchanged control frame so the same visibility bounds measure the ice, not the waves. No change to gameplay or shoreline art.
