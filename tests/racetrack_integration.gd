@@ -66,6 +66,28 @@ func _run() -> void:
 	Input.action_release(&"jump")
 	check(rider.active and carriage.to_local(rider.global_position).distance_to(local_start)<.25,
 		"open platform keeps the rider safely on their boarded side during movement and jump input")
+	# A description can be opened on a moving lift without stopping
+	# or teleporting the carriage. The original report sample stays intact.
+	game._playtest.set_enabled(true)
+	game._begin_playtest_marker()
+	var marked:int=game._playtest_marker_pressed
+	var before_editor_y:float=rider.global_position.y
+	var editor_offset:=carriage.to_local(rider.global_position)
+	game._tick_playtest_marker_hold(marked+game.MARKER_HOLD_MS)
+	check(marked>=0 and game._playtest_marker_editor.visible and game._playtest_marker_lift_view and not rider.active,"moving lift opens report editor without active input")
+	var last_editor_y:=before_editor_y
+	var smooth_ride:=true
+	for frame in 12:
+		await settle(1)
+		var y:float=rider.global_position.y
+		smooth_ride=smooth_ride and y>=last_editor_y-.005 and y-last_editor_y<.20
+		last_editor_y=y
+		await process_frame
+	check(smooth_ride and rider.global_position.y>before_editor_y+.2 and carriage.to_local(rider.global_position).distance_to(editor_offset)<.05,"description editor preserves continuous lift motion and rider offset")
+	check(game._playtest.pending_important(marked),"original mark remains pending while carriage moves")
+	game._finish_playtest_marker("",true,true)
+	check(not game._playtest_marker_editor.visible and rider.active and not game._playtest_marker_lift_view,"closing editor restores controls without relocating rider")
+	game._playtest.set_enabled(false)
 	var before_pause := carriage.to_local(rider.global_position)
 	var before_y := rider.global_position.y
 	game._pause(false)
@@ -85,7 +107,7 @@ func _run() -> void:
 	var max_mix_change := 0.0
 	var max_ambient_change := 0.0
 	var no_sky_flash := true
-	for frame in 110:
+	for frame in 98:
 		await settle(1)
 		game._sync_zone()
 		var mix: float = game.arena._applied_outdoor_mix

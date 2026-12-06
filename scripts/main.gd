@@ -255,6 +255,7 @@ var _playtest_marker_editor: Panel
 var _playtest_marker_text: LineEdit
 var _playtest_marker_detail: Label
 var _playtest_marker_was_active := false
+var _playtest_marker_lift_view := false
 var _playtest_marker_open_key_pending := false
 var _playtest_marker_ai := false
 var volume_slider: HSlider
@@ -453,13 +454,16 @@ static func meridian_zone_title(zone: int) -> String:
 		return "MERIDIAN / "+RANGE_NAMES[zone]
 	return RANGE_NAMES[zone]
 
-func _sync_zone() -> void:
-	var at: Vector3 = player.global_position
-	var next_zone: int = arena.zone_at(at)
+func _sync_zone_view(at:Vector3,next_zone:int) -> void:
 	var outdoor_light: bool = next_zone in [ARENA.RangeId.EXTERIOR,ARENA.RangeId.WORLD,ARENA.RangeId.RACETRACK] and not arena.open_world.command_arena_active()
 	arena.set_outdoor_view(outdoor_light,true,arena.surface_portal_light_mix(at,next_zone))
 	arena.update_carrier_shadow_receiver(at)
 	arena.open_world.base.update_exterior_glazing(player.camera.global_position)
+
+func _sync_zone() -> void:
+	var at: Vector3 = player.global_position
+	var next_zone: int = arena.zone_at(at)
+	_sync_zone_view(at,next_zone)
 	if next_zone == current_range:
 		return
 	var previous_zone := current_range
@@ -1602,6 +1606,11 @@ func _process(delta: float) -> void:
 		_playtest_marker_hint.hide()
 	_tick_playtest_marker_hold()
 	if is_instance_valid(_playtest_marker_editor) and _playtest_marker_editor.visible:
+		# The lift keeps moving independently of input. Follow its view
+		# continuously without changing the saved report's original pose,
+		# activating movement, or updating equipment while the editor owns focus.
+		if _playtest_marker_lift_view:
+			_sync_zone_view(player.global_position,arena.zone_at(player.global_position))
 		# Keep the stationary display feeds alive without animating
 		# previews or advancing movement while the report is described.
 		if playing and is_instance_valid(_surface_workshop) and _surface_workshop.has_method(&"tick_display_mirrors"):
@@ -3590,6 +3599,7 @@ func _tick_playtest_marker_hold(now_ms: int = -1) -> void:
 		return
 	_playtest_marker_editor_started = Time.get_ticks_msec()
 	_playtest_marker_was_active = player.active
+	_playtest_marker_lift_view = _lift_in_transit()
 	_playtest_marker_ai = arena._ai_requested
 	arena.set_environment_motion_active(false)
 	player.set_report_pose_frozen(true)
@@ -3644,6 +3654,7 @@ func _finish_playtest_marker(description: String, resume: bool, cancel := false)
 		_playtest_stream.inactive()
 	_playtest_marker_text.release_focus()
 	_playtest_marker_editor.hide()
+	_playtest_marker_lift_view = false
 	if is_instance_valid(ambience):
 		ambience.set_playback_suspended(false)
 	_playtest_marker_editor_closed = Time.get_ticks_msec()
