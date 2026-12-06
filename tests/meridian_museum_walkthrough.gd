@@ -140,7 +140,18 @@ func _run() -> void:
 	for i in range(0,riser_vertices.size(),6):
 		var radial := Vector3(riser_vertices[i].x,0,riser_vertices[i].z).normalized()
 		check(absf(Vector2(riser_vertices[i].x,riser_vertices[i].z).length()-49.0)<.001 and riser_normals[i].dot(radial)>.98,"inner datum closes the edge facing the ring road")
-	check(track.get_node_or_null("StructuralRaceBowlUndersideBody")==null and track.get_node_or_null("InfieldDatumRiserBody")==null,"visual shell does not add hidden collision")
+	# Each structural collider must match an actual rendered surface.
+	# The reverse barrier faces below still must not duplicate collision.
+	for shell_name: String in ["StructuralRaceBowl","StructuralRaceBowlUnderside","InfieldDatumRiser"]:
+		var visual:=track.get_node(shell_name) as MeshInstance3D
+		var solid:=track.get_node_or_null(shell_name+"Body") as StaticBody3D
+		check(solid!=null and solid.transform.is_equal_approx(visual.transform),"shell collision aligns with rendered "+shell_name)
+		if solid!=null:
+			var shape:=solid.get_child(0) as CollisionShape3D
+			check(shape!=null and shape.shape is ConcavePolygonShape3D,"shell uses matching concave surface "+shell_name)
+			if shape!=null and shape.shape is ConcavePolygonShape3D:
+				var faces:PackedVector3Array=shape.shape.get_faces()
+				check(faces.size()==visual.mesh.get_faces().size(),"shell collider retains actual triangle count "+shell_name)
 	var road := track.get_node("ContinuousRingRoad") as MeshInstance3D
 	for normal: Vector3 in road.mesh.surface_get_arrays(0)[Mesh.ARRAY_NORMAL]:
 		check(normal.y>.99,"ring road lighting uses upward surface normals")
