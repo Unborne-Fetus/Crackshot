@@ -98,7 +98,7 @@ const Viewmodels = preload("res://scripts/arsenal_models.gd")
 const WEAPONS := [
 	{"name": "Breakbeam Shotgun", "super": "CLOSE COLLAPSE", "detail": "Semi-automatic. Super: +50% pellet damage with a much tighter spread.", "capacity": SHOTGUN_CAPACITY, "reload": 0.88, "interval": SHOTGUN_SEMI_INTERVAL, "damage": 35.0, "range": 46.5, "spread": 0.087, "pellets": 10, "auto": false, "accent": Color("#ffb36d")},
 	{"name": "Gridline Automatic", "super": "COLD CIRCUIT", "detail": "Burst fire to manage heat. Coolant prevents overheating until the conversion ends.", "capacity": 40, "reload": 0.92, "interval": 0.064, "damage": 23.0, "range": 186.0, "spread": 0.018, "pellets": 1, "auto": true, "accent": Color("#64e9d0")},
-	{"name": "Blondie's Gun", "super": "TIME STOP", "detail": "Sprint-ready sidearm. Time Stop freezes the world while you move and fire.", "capacity": 6, "reload": 0.63, "interval": 0.25, "damage": 31.0, "range": 96.0, "spread": 0.012, "pellets": 1, "auto": false, "accent": Color("#c09cff")},
+	{"name": "Blondie's Gun", "super": "TIME STOP", "detail": "Sprint-ready sidearm. Time Stop freezes the world while you move and fire.", "capacity": 6, "reload": 1.12, "interval": 0.25, "damage": 31.0, "range": 96.0, "spread": 0.012, "pellets": 1, "auto": false, "accent": Color("#c09cff")},
 	{"name": "Farline Rifle", "super": "THROUGH LINE", "detail": "Head hits refill the magazine. Super: 12 rounds, twice the rate, 50% more damage.", "capacity": 6, "reload": 1.04, "interval": 0.82, "damage": 116.0, "range": RIFLE_RANGE, "spread": 0.0, "pellets": 1, "auto": false, "accent": Color("#8ab8ff")},
 ]
 const WEAPON_ACTIONS := [&"weapon_1", &"weapon_2", &"weapon_3", &"weapon_4"]
@@ -221,6 +221,11 @@ var _shot_cooldowns: Array[float] = [0.0, 0.0, 0.0, 0.0]
 var _reload_remaining: float = 0.0
 var _reload_slot: int = -1
 var _reload_duration := 0.0
+const SIDEARM_CASE_PHASE := 0.43
+const SIDEARM_CASE_COUNT := 6
+const SIDEARM_CASE_LIMIT := 24
+var _sidearm_cases: Array[Dictionary] = []
+var _sidearm_case_mesh: CylinderMesh
 var _reload_shell_count := 0
 var _equip_remaining: float = 0.0
 var _pending_fire_remaining: float = 0.0
@@ -489,6 +494,9 @@ func tick_timers(delta: float) -> void:
 		_reload_remaining = maxf(_reload_remaining - delta, 0.0)
 		if _reload_slot>=0:
 			var full := _reload_duration
+			var drop := full * (1.0 - SIDEARM_CASE_PHASE)
+			if _reload_slot == PISTOL_SLOT and before_reload > drop and _reload_remaining <= drop:
+				_drop_sidearm_cases()
 			if _reload_shell_count>0 and _reload_slot==0:
 				for i in _reload_shell_count:
 					var seat := full*(1.0-WeaponHandling.shell_seat_phase(i,_reload_shell_count))
@@ -579,6 +587,7 @@ func request_fire() -> bool:
 
 func _physics_process(delta: float) -> void:
 	_tick_effects(delta)
+	_tick_sidearm_cases(delta)
 	if not active:
 		return
 	_role_clock += delta
@@ -2322,6 +2331,76 @@ func _puff(at: Vector3, tint: Color, radius: float, life: float, grow: float = 1
 		add_child(mesh_instance)
 		mesh_instance.global_position = at
 	_effects.append({"mesh": mesh_instance, "life": life, "total": life, "grow":grow,"opacity":opacity})
+
+# Decorative world-space particles, not ammunition, projectiles, or pickups.
+func _drop_sidearm_cases() -> void:
+	if not is_instance_valid(_camera) or not is_instance_valid(_view):
+		return
+	if _sidearm_case_mesh == null:
+		_sidearm_case_mesh = CylinderMesh.new()
+		_sidearm_case_mesh.top_radius = .013
+		_sidearm_case_mesh.bottom_radius = .017
+		_sidearm_case_mesh.height = .071
+		_sidearm_case_mesh.radial_segments = 10
+		_sidearm_case_mesh.material = _mat(Color("#c49a55"), .76, .36)
+	var right := _camera.global_basis.x.normalized()
+	var ahead := -_camera.global_basis.z
+	ahead = Vector3(ahead.x, 0, ahead.z).normalized()
+	if ahead.is_zero_approx():
+		ahead = Vector3.UP.cross(right)
+	var feed: Node3D = _viewmodel_rigs[PISTOL_SLOT].get("feed")
+	var origin := feed.global_position if is_instance_valid(feed) else _view.global_position
+	var distance := clampf((origin - _camera.global_position).dot(ahead), .38, .70)
+	origin = Vector3(origin.x, minf(origin.y, _camera.global_position.y + .15), origin.z)
+	origin += ahead * (distance - (origin - _camera.global_position).dot(ahead))
+	for i in SIDEARM_CASE_COUNT:
+		if _sidearm_cases.size() >= SIDEARM_CASE_LIMIT:
+			var oldest: Dictionary = _sidearm_cases.pop_front()
+			oldest.node.queue_free()
+		var case_mesh := MeshInstance3D.new()
+		case_mesh.name = "SpentCase"
+		case_mesh.mesh = _sidearm_case_mesh
+		case_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(case_mesh)
+		case_mesh.top_level = true
+		case_mesh.global_position = origin + right * (.018 * (i - 2.5)) + Vector3.DOWN * (.013 * i)
+		_sidearm_cases.append({"node": case_mesh, "life": 3.5, "bounces": 0,
+			"velocity": ahead * (.78 + .14 * (i % 3)) + right * (.29 * (i - 2.5)) + Vector3.DOWN * (.42 + .19 * i),
+			"spin": Vector3(7.0 + i, 3.0 - i, -5.0 + 2 * i)})
+
+func _tick_sidearm_cases(delta: float) -> void:
+	if _sidearm_cases.is_empty():
+		return
+	var space := get_world_3d().direct_space_state
+	var exclude: Array[RID] = []
+	if is_instance_valid(_actor):
+		exclude.append(_actor.get_rid())
+	for index in range(_sidearm_cases.size() - 1, -1, -1):
+		var fx: Dictionary = _sidearm_cases[index]
+		var case_mesh: MeshInstance3D = fx.node
+		fx.life = float(fx.life) - delta
+		if fx.life <= 0.0:
+			case_mesh.queue_free()
+			_sidearm_cases.remove_at(index)
+			continue
+		case_mesh.transparency = 1.0 - smoothstep(0.0, .35, float(fx.life))
+		if fx.bounces >= 2:
+			continue
+		var velocity: Vector3 = fx.velocity + Vector3.DOWN * 12.0 * delta
+		var start := case_mesh.global_position
+		var finish := start + velocity * delta
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(start, finish, 1, exclude))
+		case_mesh.rotation += Vector3(fx.spin) * delta
+		if not hit.is_empty():
+			var normal: Vector3 = hit.normal
+			finish = Vector3(hit.position) + normal * .018
+			velocity = velocity.bounce(normal) * .32
+			if normal.y > .50:
+				fx.bounces += 1
+				if fx.bounces == 2:
+					case_mesh.rotation = Vector3(0, case_mesh.rotation.y, PI * .5)
+		case_mesh.global_position = finish
+		fx.velocity = velocity
 
 func _tick_effects(delta: float) -> void:
 	for index: int in range(_effects.size() - 1, -1, -1):

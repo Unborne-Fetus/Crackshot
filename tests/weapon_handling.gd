@@ -123,6 +123,42 @@ func _run() -> void:
 		"semiauto foregrip and hand stay seated without the manual pump pose")
 	sample(arsenal,.15)
 	expect(arsenal.fire_weapon(),"third round has exactly the same fixed recovery")
+	# Exercise the actual world-space effect above a real collision floor.
+	var floor_body := StaticBody3D.new()
+	var floor_shape := CollisionShape3D.new()
+	var floor_box := BoxShape3D.new()
+	floor_box.size = Vector3(20, .2, 20)
+	floor_shape.shape = floor_box
+	floor_body.position = Vector3(0, -.10, 0)
+	floor_body.add_child(floor_shape)
+	root.add_child(floor_body)
+	await physics_frame
+	await process_frame
+	arsenal._tick_sidearm_cases(4.0)
+	arsenal.select_weapon(2)
+	sample(arsenal, .2)
+	arsenal.magazines[2] = 0
+	var sidearm_duration: float = Arsenal.WEAPONS[2].reload
+	expect(sidearm_duration > 1.0 and arsenal.reload_weapon(), "sidearm reload gives the close-up more than a second")
+	sample(arsenal, sidearm_duration * .42)
+	expect(arsenal._sidearm_cases.is_empty(), "no spent cases before the drop beat")
+	sample(arsenal, sidearm_duration * .03)
+	expect(arsenal._sidearm_cases.size() == 6, "drop beat spawns exactly six visual spent cases")
+	sample(arsenal, sidearm_duration * .25)
+	expect(arsenal._sidearm_cases.size() == 6 and arsenal.magazines[2] == 0,
+		"drop fires only once and cannot alter actual ammo")
+	for step in 120:
+		arsenal._tick_sidearm_cases(1.0 / 60.0)
+	var landing_spots: Array[Vector3] = []
+	for fx: Dictionary in arsenal._sidearm_cases:
+		var at: Vector3 = fx.node.global_position
+		expect(fx.bounces == 2 and absf(at.y - .018) < .005, "case reaches and settles on the collision floor")
+		expect(not landing_spots.has(at), "cases scatter instead of stacking")
+		landing_spots.append(at)
+	sample(arsenal, sidearm_duration * .35)
+	expect(arsenal.magazines[2] == 6, "six-shot capacity is unchanged")
+	arsenal._tick_sidearm_cases(2.0)
+	expect(arsenal._sidearm_cases.is_empty(), "spent cases expire instead of accumulating")
 	if failures==0:
 		print("CRACKSHOT WEAPON HANDLING PASS: real draw, shot and ammo-timed reload dispatch; differentiated hand and part motion")
 	quit(0 if failures==0 else 1)

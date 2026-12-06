@@ -71,6 +71,8 @@ func _run() -> void:
 	await frames(16)
 	check(arsenal.reload_weapon(),"ordinary reload is available while the world is stopped")
 	await frames(48)
+	check(arsenal.magazines[2]==5 and arsenal.get_status().reloading, "longer reload stays in progress through the close-up")
+	await frames(26)
 	check(arsenal.magazines[2]==6 and witness.steps==witness_steps,"reload finishes in player time only")
 	arsenal.select_weapon(1)
 	await frames(4)

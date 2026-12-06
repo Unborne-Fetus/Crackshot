@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 417 (v0.417.0)
+
+- Give Blondie’s reload a longer close-up and drop six cosmetic spent cases that bounce and settle on the floor. Capacity and Time Stop are unchanged.
+
 ## Field Test 416 (v0.416.0)
 
 - Fit a tapered covered gallery roof and transparent diagonal return to meet the bow glazing; connect the reported starboard pane to its recessed portal jamb while preserving the port-side rest pod and display access.
