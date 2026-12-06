@@ -130,6 +130,10 @@ func _run() -> void:
 		_check(brow.basis.is_equal_approx(pane.basis) and sill.basis.is_equal_approx(pane.basis),"return trim follows glass angle: "+label)
 		_check(is_equal_approx((brow.mesh as BoxMesh).size.z,(pane.mesh as BoxMesh).size.z) and is_equal_approx((sill.mesh as BoxMesh).size.z,(pane.mesh as BoxMesh).size.z),"return trim spans full pane: "+label)
 		_check(port_elevation.find_children("Port"+label+"Mullion*","MeshInstance3D",false,false).size()>0,"visible framing on "+label)
+	for at:Vector3 in [Vector3(-83,17.5,-102),Vector3(-92,17.5,-100),Vector3(-100,17.5,-98)]:
+		_check(n.layout_zone(n.to_global(at))==&"port_deck","covered port stern retains indoor lighting above head height")
+		_check(n.layout_zone(n.to_global(Vector3(at.x,20.5,at.z)))==&"outside","port roof remains outdoor above the structure")
+	_check(not n._port_roof_contains(Vector3(-88,20.5,0)),"roof footprint excludes the lift shaft")
 	var bridge:=n.get_node("SkybridgeBelowTrack")
 	for part:String in ["BridgeLowerGlazingTrim","MuseumNeckLowerGlazingTrim","PortNeckLowerGlazingTrim","BridgeLowerDeckTrim"]:
 		var trims:=bridge.find_children(part+"*","MeshInstance3D",false,false)

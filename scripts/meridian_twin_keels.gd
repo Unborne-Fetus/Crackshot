@@ -28,6 +28,9 @@ const LIFT_FLOOR_SIZE := Vector3(7.15,.48,7.7)
 const LIFT_TRAVEL_SECONDS := 3.8
 const LIFT_CLEARANCE := .12
 const GLASS_TINT_STRENGTH := .25
+const PORT_ROOF_Y := 18.77
+# The outer boundary of the continuous port roof, including its stern shoulder.
+static var _port_roof_outline := PackedVector2Array([Vector2(-67,-99),Vector2(-83,-108),Vector2(-110,-99),Vector2(-115,-88),Vector2(-115,77),Vector2(-104,94.8),Vector2(-78,94.8),Vector2(-67,77)])
 const MUSEUM_DOOR := Vector3(91,DECK_Y+.05,40)
 const TRACK_CONNECT := Vector3(-55,TRACK_Y+.05,0)
 
@@ -941,7 +944,7 @@ func _port_profile() -> void:
 	var n:=_parent("ContinuousPortRoofAndGlazedTrainingElevation")
 	# Flat top follows the port keel perimeter; its center slot is the
 	# real lift opening, not a continuous plate over the moving car.
-	var top:=18.77
+	var top:=PORT_ROOF_Y
 	var spans:Array[PackedVector3Array]=[
 		PackedVector3Array([Vector3(-67,top,-99),Vector3(-83,top,-108),Vector3(-115,top,-88),Vector3(-67,top,-88)]),
 		PackedVector3Array([Vector3(-67,top,-88),Vector3(-115,top,-88),Vector3(-115,top,-6),Vector3(-67,top,-6)]),
@@ -1075,6 +1078,12 @@ func service_anchor(key: StringName) -> Vector3:
 	var anchor := get_node_or_null(NodePath(String(key))) as Marker3D
 	return anchor.global_position if anchor!=null else Vector3.INF
 
+## Shared roof footprint for indoor lighting and roof-top glass visibility.
+static func _port_roof_contains(p:Vector3) -> bool:
+	if p.x>-93.0 and p.x<-81.0 and absf(p.z)<6.0:
+		return false
+	return Geometry2D.is_point_in_polygon(Vector2(p.x,p.z),_port_roof_outline)
+
 ## Pure layout classification, independent of the old room enumeration.
 func layout_zone(world_at: Vector3) -> StringName:
 	var p:=to_local(world_at)
@@ -1114,6 +1123,9 @@ func layout_zone(world_at: Vector3) -> StringName:
 			return &"arrival_ramp"
 	if p.x>=66.0 and p.x<=116.0 and p.z>37.0 and p.z<=96.0 and p.y>=DECK_Y-.3 and p.y<17.80:
 		return &"hub"
+	# The covered stern extends beyond the legacy rectangular cutoff.
+	if p.y>=DECK_Y-.3 and p.y<PORT_ROOF_Y-.02 and _port_roof_contains(p):
+		return &"port_deck"
 	if p.x<=-66.0 and p.x>=-116.0 and absf(p.z)<96.0 and p.y>=DECK_Y-.3 and p.y<18.75:
 		return &"port_deck"
 	# Open-looking catwalks and angled ends are still the lower hub
@@ -1587,7 +1599,10 @@ func update_exterior_glazing(where:Vector3) -> void:
 	# Treat this narrow, walkable surface as station for glazing only.
 	var on_bridge_roof := absf(local.x)<66.01 and absf(local.z)<4.45 \
 		and local.y>=DECK_Y+5.29 and local.y<=DECK_Y+8.0
-	var on_station := in_lift or along_gallery or on_bridge_roof or layout_zone(where)!=&"outside"
+	# The port roof is itself walkable. Keep panes clear while standing
+	# on its covered footprint, without changing its outdoor lighting.
+	var on_port_roof := local.y>=PORT_ROOF_Y and local.y<=PORT_ROOF_Y+3.0 and _port_roof_contains(local)
+	var on_station := in_lift or along_gallery or on_bridge_roof or on_port_roof or layout_zone(where)!=&"outside"
 	var glass: StandardMaterial3D = _colors["glass"]
 	var mode := BaseMaterial3D.TRANSPARENCY_ALPHA if on_station else BaseMaterial3D.TRANSPARENCY_DISABLED
 	# Keep the authored tint, wear, roughness and material identity. Only

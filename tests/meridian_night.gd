@@ -140,9 +140,12 @@ func _check_exterior_glass(base: Node3D,hub: Node3D) -> void:
 	var open_walk := hub.to_global(Vector3(70.38,12.65,36.28))
 	_expect(hub.layout_zone(open_walk)==&"hub","open gallery side path shares the Atrium zone on the lower deck")
 	for at: Vector3 in [Vector3(70.38,12.65,36.28),Vector3(70.64,12.65,37.03),
-			Vector3(71.02,12.65,37.95),Vector3(-65.64,18.12,1.65),Vector3(0,17.86,0)]:
+			Vector3(71.02,12.65,37.95),Vector3(-65.64,18.12,1.65),Vector3(0,17.86,0),
+			Vector3(-83,20.42,-102),Vector3(-100,20.42,-98),Vector3(-105,20.42,40),Vector3(-72,20.42,12)]:
 		base.update_exterior_glazing(hub.to_global(at))
 		_expect(glass.transparency==BaseMaterial3D.TRANSPARENCY_ALPHA
 			and glass.albedo_color==tint,"glazing stays transparent across the actual walkable station sites")
+	base.update_exterior_glazing(hub.to_global(Vector3(-125,20.42,-98)))
+	_expect(glass.transparency==BaseMaterial3D.TRANSPARENCY_DISABLED,"outside the port roof footprint retains reflective panes")
 	base.update_exterior_glazing(hub.to_global(Vector3(26,12.65,-52)))
 	_expect(glass.transparency==BaseMaterial3D.TRANSPARENCY_DISABLED,"Basin/exterior view retains reflective panes")

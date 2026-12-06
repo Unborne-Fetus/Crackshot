@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 452 (v0.452.0)
+
+- Extend indoor classification beneath the covered port stern and preserve transparent glass when standing on the port roof. Share the roof height and footprint, excluding the lift opening; keep rooftop lighting outdoors. Add boundary and glazing regression checks.
+
 ## Field Test 451 (v0.451.0)
 
 - Continue port training glazing along three covered exterior chamfers, with matching solid panes, brow, sill and mullions. Keep the bow entry and inboard access open. Add two-way ray and framing regressions.
