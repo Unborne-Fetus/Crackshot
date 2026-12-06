@@ -4,10 +4,13 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 314 (v0.314.0)
+
+- Apply four close-range atlas-backed finishes to the existing Meridian carrier skin, retaining the five surface batches, navigation glow, glass openings and hull geometry.
+
 ## Field Test 313 (v0.313.0)
 
-- Repair Windows release regressions that still required the retired pistol suppressor. Check the visible Colt Navy, measure both muzzle openings from its imported barrel vertices, and follow the actual reload cylinder with the support hand.
-- Retain stealth behavior, hand framing and release gates. Run both focused fixtures before Windows publication and include hand silhouette in the native packaged checks.
+- Add matching physical colliders to the two Lantern Rest lamp posts and test the existing four Atrium pillars at two walking heights.
 
 ## Field Test 312 (v0.312.0)
 

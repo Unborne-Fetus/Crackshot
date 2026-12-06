@@ -32,6 +32,17 @@ func _run() -> void:
 	var a: Node3D = game.arena
 	var station_base: Node3D = a.open_world.base
 	await physics_frame
+	var hull := station_base.get_node("MeridianCarrierHull")
+	var skin := hull.get_node("CarrierSkin") as MeshInstance3D
+	_expect(skin.mesh.get_surface_count()==5,"carrier maintains its five original draw surfaces")
+	for i in 5:
+		var paint := skin.mesh.surface_get_material(i)
+		if i==3:
+			_expect(paint is StandardMaterial3D and paint.emission_enabled,"original navigation emission retained")
+		else:
+			_expect(paint is ShaderMaterial and paint.shader==hull.SKIN_FINISH,"carrier structural finish uses shared atlas shader")
+			_expect(paint.get_shader_parameter(&"surface_material_id")==hull.SURFACES.id(hull.FINISH_PROFILES[i]),"carrier finish profile is assigned")
+			_expect(is_equal_approx(float(paint.get_shader_parameter(&"base_roughness")),hull.ROUGHNESS[i]),"original roughness baseline retained")
 	# The screenshot's lateral sightline crosses the stack between lower
 	# and upper window rails. Test both sides and both ends of every bay.
 	var panel_space := station_base.get_world_3d().direct_space_state

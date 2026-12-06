@@ -3,6 +3,9 @@ extends Node3D
 ## The gameplay decks, docking clearance, glazing, and lift pods are owned by Meridian.
 ## Fixed geometry is grouped by finish rather than creating an instance for every panel.
 
+const SURFACES := preload("res://scripts/surface_catalog.gd")
+const SKIN_FINISH := preload("res://shaders/carrier_skin.gdshader")
+const FINISH_PROFILES := [&"meridian_enamel",&"meridian_oxide",&"meridian_steel",&"",&"galvanized"]
 const PRIMARY_TINTS := [Color("#859da7"),Color("#526d79"),Color.WHITE,Color.WHITE,Color("#647f89")]
 const ROUGHNESS := [.53,.73,.58,.41,.60]
 const METALNESS := [.43,.34,.36,.2,.43]
@@ -261,15 +264,24 @@ static func _plating_tint(p: Vector3, outward: Vector3, finish: int) -> Color:
 func _commit_batches() -> void:
 	var skin := ArrayMesh.new()
 	for i in _batches.size():
-		var mat := StandardMaterial3D.new()
-		mat.vertex_color_use_as_albedo = true
-		mat.albedo_color = Color("#8bd8d3") if i == 3 else Color.WHITE
-		mat.roughness = ROUGHNESS[i]
-		mat.metallic = METALNESS[i]
-		if i == 3:
-			mat.emission_enabled = true
-			mat.emission = mat.albedo_color
-			mat.emission_energy_multiplier = 0.46
+		var mat: Material
+		if i==3:
+			var signal := StandardMaterial3D.new()
+			signal.vertex_color_use_as_albedo = true
+			signal.albedo_color = Color("#8bd8d3")
+			signal.roughness = ROUGHNESS[i]
+			signal.metallic = METALNESS[i]
+			signal.emission_enabled = true
+			signal.emission = signal.albedo_color
+			signal.emission_energy_multiplier = .46
+			mat=signal
+		else:
+			var finish := ShaderMaterial.new()
+			finish.shader=SKIN_FINISH
+			finish.set_shader_parameter(&"base_roughness",ROUGHNESS[i])
+			finish.set_shader_parameter(&"base_metalness",METALNESS[i])
+			SURFACES.finish(finish,FINISH_PROFILES[i],.48,.32)
+			mat=finish
 		var batch := _batches[i]
 		batch.set_material(mat)
 		batch.commit(skin)

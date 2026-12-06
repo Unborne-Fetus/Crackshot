@@ -146,7 +146,8 @@ func _build(holder: Node3D, origin: Vector2, ground: Callable, row: Dictionary) 
 				_box(site,Vector3(7,y,-3),Vector3(0.12,0.10,2.2),STEEL)
 		"lantern":
 			for z: float in [-3.0,4.4]:
-				_box(site,Vector3(8.5,1.6,z),Vector3(0.17,3.2,0.17),DARK)
+				var post := _box(site,Vector3(8.5,1.6,z),Vector3(0.17,3.2,0.17),DARK,true)
+				post.set_meta(&"lantern_support",true)
 				_box(site,Vector3(8.5,3,z),Vector3(0.55,0.6,0.55),accent,false,true)
 		"rainwell":
 			for x: float in [4.4,7.8]:
