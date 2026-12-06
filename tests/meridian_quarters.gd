@@ -357,13 +357,20 @@ func _exercise_rest_timeline() -> void:
 	check(game._can_use_crew_bunk(),"player can use the real pod from the entry side")
 	var old_clock: float = game.arena._basin_clock
 	game._begin_bunk_rest()
-	check(game._bunk_rest_elapsed<0.0 and pod_room._pod_target_open and not game.player._finisher_locked,
-		"first use opens the door without starting rest or disabling movement")
-	pod_room.tick_pod_door(.6)
-	var inside: Vector3 = base_facility.to_global(origin+Vector3(0,.02,.44))
-	game.player.relocate_player(inside)
-	game._begin_bunk_rest()
-	check(game._bunk_rest_choice.visible and pod_room.pod_fully_open(),"walk inside, then use to pick dawn or dusk while the door is open")
+	check(game._bunk_rest_elapsed<0.0 and pod_room._pod_target_open and game.player._finisher_locked,
+		"first use starts the locked entry sequence without skipping time")
+	check(not game._bunk_rest_choice.visible,"rest choice waits until the player enters and doors close")
+	game.set_physics_process(false)
+	await physics_frame
+	for i in 100:
+		pod_room.tick_pod_door(.05)
+		game._tick_bunk_entry(.05)
+		if game._bunk_rest_choice.visible:
+			break
+		await physics_frame
+	var inside: Vector3 = game.player.global_position
+	check(pod_room.inside_rest_pod(inside),"scripted entry physically moves the player past the doorway")
+	check(game._bunk_rest_choice.visible and pod_room.pod_fully_closed(),"one use enters the pod and closes the doors before offering rest")
 	game._bunk_rest_choice.get_node("DAWN").pressed.emit()
 	pod_room.tick_pod_door(.5)
 	check(game._bunk_rest_elapsed>=0.0 and not pod_room.pod_fully_open(),"chosen rest closes the door")
@@ -389,6 +396,9 @@ func _exercise_rest_timeline() -> void:
 	game._playtest.tick(game.player,"MERIDIAN ATRIUM",1000,60)
 	upload.tick(game.player,"MERIDIAN ATRIUM",1000,60,null)
 	game._begin_bunk_rest()
+	pod_room.tick_pod_door(.6)
+	game._tick_bunk_entry(.05)
+	check(game._bunk_rest_choice.visible and pod_room.pod_fully_closed(),"already-inside use closes the door before choice")
 	game._bunk_rest_choice.get_node("DUSK").pressed.emit()
 	pod_room.tick_pod_door(.5)
 	check(game._bunk_rest_elapsed>=0.0 and not pod_room.pod_fully_open(),"confirmed dusk starts timed rest and shuts the real door")

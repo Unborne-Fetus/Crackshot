@@ -294,6 +294,18 @@ func inside_rest_pod(world_point: Vector3) -> bool:
 	# The holder must clear the doorway with the entire player capsule.
 	return _built and absf(p.y)<.32 and absf(p.x)<.45 and p.z>.29 and p.z<.54
 
+func rest_needs_alignment(world_point: Vector3) -> bool:
+	var p := to_local(world_point)-Vector3(BED_X,DECK_Y,WALL_Z)
+	return p.z<POD_FACE-.25 and absf(p.x)>.035
+
+func rest_entry_point(world_point: Vector3, align: bool) -> Vector3:
+	var origin := Vector3(BED_X,DECK_Y,WALL_Z)
+	var p := to_local(world_point)-origin
+	return to_global(origin+Vector3(0,p.y,minf(p.z,-1.30) if align else .43))
+
+func pod_fully_closed() -> bool:
+	return _pod_open<=0.0
+
 func set_pod_open(value: bool) -> void:
 	if _pod_target_open==value:
 		return

@@ -126,6 +126,9 @@ const BUNK_REST_SECONDS := 2.95
 const BUNK_COMMIT_SECONDS := 1.54
 const BUNK_EYELID_SHADER := preload("res://shaders/meridian_rest_eyelids.gdshader")
 var _bunk_eyelids: ColorRect
+var _bunk_entry_phase := -1
+var _bunk_entry_stall := 0.0
+const BUNK_ENTRY_SPEED := 1.65
 var _bunk_rest_elapsed := -1.0
 var _bunk_rest_applied := false
 var _bunk_rest_choice: Panel
@@ -733,6 +736,11 @@ func _input(event: InputEvent) -> void:
 		if event.is_action_pressed(&"ui_cancel") or _workshop_pause_pressed(event):
 			_end_bunk_rest(true)
 			get_viewport().set_input_as_handled()
+		return
+	if _bunk_entry_phase>=0:
+		if event.is_action_pressed(&"ui_cancel") or _workshop_pause_pressed(event):
+			_end_bunk_rest(true)
+		get_viewport().set_input_as_handled()
 		return
 	if _bunk_rest_elapsed>=0.0:
 		if event.is_action_pressed(&"ui_cancel") or _workshop_pause_pressed(event) \
@@ -1517,11 +1525,11 @@ func _process(delta: float) -> void:
 			mood = FrontierScore.Mood.RIDE
 		elif _stealth_mark != StealthMark.NONE or current_range == ARENA.RangeId.STEALTH or (player.is_crouched and _stealth_squad() != &""):
 			mood = FrontierScore.Mood.SEARCH
-		var enabled: bool = playing and capture_confirmed and not dead and not atlas.travel_loading and _bunk_rest_elapsed < 0.0
+		var enabled: bool = playing and capture_confirmed and not dead and not atlas.travel_loading and _bunk_rest_elapsed < 0.0 and _bunk_entry_phase<0
 		frontier_score.direct(enabled and _jukebox_ambience < 0 and not _utility_radio.suppresses_ambient_weather() and not ambience._playback_suspended, mood)
 
 	if is_instance_valid(_utility_radio):
-		_utility_radio.set_suspended(not playing or not capture_confirmed or dead or atlas.travel_loading or _bunk_rest_elapsed>=0.0 or (_playtest_marker_editor and _playtest_marker_editor.visible))
+		_utility_radio.set_suspended(not playing or not capture_confirmed or dead or atlas.travel_loading or _bunk_rest_elapsed>=0.0 or _bunk_entry_phase>=0 or (_playtest_marker_editor and _playtest_marker_editor.visible))
 	if is_instance_valid(_basin_weather):
 		var editing: bool = is_instance_valid(_playtest_marker_editor) and _playtest_marker_editor.visible
 		var outdoors: bool = playing and capture_confirmed and not dead and not atlas.travel_loading and not is_instance_valid(_surface_workshop) and current_range in [ARENA.RangeId.EXTERIOR,ARENA.RangeId.WORLD,ARENA.RangeId.RACETRACK] and arena._applied_outdoor_mix>.95
@@ -1534,12 +1542,14 @@ func _process(delta: float) -> void:
 	var quarters := _crew_quarters()
 	if is_instance_valid(quarters):
 		# A reload or forced relocation into the chamber must open the exit.
-		if _bunk_rest_elapsed<0.0 and playing and quarters.pod_contains_feet(player.global_position):
+		if _bunk_entry_phase<0 and _bunk_rest_elapsed<0.0 and not (is_instance_valid(_bunk_rest_choice) and _bunk_rest_choice.visible) and playing and quarters.pod_contains_feet(player.global_position):
 			quarters.set_pod_open(true)
 		quarters.tick_pod_door(delta)
 		var describing: bool = is_instance_valid(_playtest_marker_editor) and _playtest_marker_editor.visible
 		var mirror_quality: int = int(_graphics[&"mirrors"])
 		quarters.tick_display_mirror(delta,player.camera.global_position,playing and (capture_confirmed or describing) and current_range==ARENA.RangeId.ATRIUM and not is_instance_valid(_surface_workshop) and mirror_quality!=0,describing,mirror_quality,int(_graphics[&"edge_smoothing"])==1)
+	if _bunk_entry_phase>=0:
+		return
 	if _bunk_rest_elapsed>=0.0:
 		_tick_bunk_rest(delta)
 		return
@@ -1894,9 +1904,6 @@ func _begin_bunk_rest() -> void:
 	if not _can_use_crew_bunk():
 		return
 	var quarters := _crew_quarters()
-	quarters.set_pod_open(true)
-	if not quarters.pod_fully_open() or not quarters.inside_rest_pod(player.global_position):
-		return
 	if not is_instance_valid(_bunk_eyelids):
 		_build_pod_rest_ui()
 	_set_aim(false)
@@ -1908,10 +1915,64 @@ func _begin_bunk_rest() -> void:
 	player.set_finisher_locked(true)
 	if is_instance_valid(touch_controls):
 		touch_controls.set_mode(false,false)
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	hud.hide()
-	_bunk_rest_choice.show()
-	_bunk_rest_choice.get_node(arena.basin_rest_target()).grab_focus()
+	lift_hint.hide()
+	_lift_hint_text = ""
+	_playtest.inactive()
+	if is_instance_valid(_playtest_stream) and _playtest_stream.enabled:
+		_playtest_stream.inactive()
+	_bunk_entry_stall = 0.0
+	if quarters.inside_rest_pod(player.global_position):
+		_bunk_entry_phase = 3
+		quarters.set_pod_open(false)
+	else:
+		_bunk_entry_phase = 0
+		quarters.set_pod_open(true)
+
+func _physics_process(delta: float) -> void:
+	if _bunk_entry_phase>=0:
+		_tick_bunk_entry(delta)
+
+func _tick_bunk_entry(delta: float) -> void:
+	var quarters := _crew_quarters()
+	if not playing or dead or not is_instance_valid(quarters):
+		_end_bunk_rest(false)
+		return
+	if _bunk_entry_phase==0:
+		if not quarters.pod_fully_open():
+			return
+		_bunk_entry_phase = 1 if quarters.rest_needs_alignment(player.global_position) else 2
+	if _bunk_entry_phase==3:
+		if not quarters.pod_fully_closed():
+			return
+		_bunk_entry_phase = -1
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		_bunk_rest_choice.show()
+		_bunk_rest_choice.get_node(arena.basin_rest_target()).grab_focus()
+		return
+	var target: Vector3 = quarters.rest_entry_point(player.global_position,_bunk_entry_phase==1)
+	var before: Vector3 = player.global_position
+	var displacement := target-before
+	if displacement.length()<=.035:
+		if _bunk_entry_phase==1:
+			_bunk_entry_phase = 2
+		elif quarters.inside_rest_pod(before):
+			_bunk_entry_phase = 3
+			quarters.set_pod_open(false)
+		else:
+			_end_bunk_rest(true)
+		return
+	var step := displacement.limit_length(BUNK_ENTRY_SPEED*clampf(delta,0.0,.10))
+	if step.is_zero_approx():
+		return
+	player.rotation.y = rotate_toward(player.rotation.y,atan2(-step.x,-step.z),4.5*delta)
+	player.move_and_collide(step)
+	var travelled: Vector3 = player.global_position-before
+	player.advance_finisher_camera(travelled)
+	player._sample_lower_suit_feet()
+	_bunk_entry_stall = _bunk_entry_stall+delta if travelled.length()<step.length()*.15 else 0.0
+	if _bunk_entry_stall>.35:
+		_end_bunk_rest(true)
 
 func _start_pod_rest(target: String) -> void:
 	var quarters := _crew_quarters()
@@ -1950,8 +2011,10 @@ func _tick_bunk_rest(delta: float) -> void:
 
 func _end_bunk_rest(return_to_game: bool) -> void:
 	var choosing := is_instance_valid(_bunk_rest_choice) and _bunk_rest_choice.visible
-	if _bunk_rest_elapsed<0.0 and not choosing:
+	if _bunk_rest_elapsed<0.0 and _bunk_entry_phase<0 and not choosing:
 		return
+	_bunk_entry_phase = -1
+	_bunk_entry_stall = 0.0
 	var quarters := _crew_quarters()
 	if is_instance_valid(quarters):
 		quarters.set_pod_open(true)
@@ -1988,11 +2051,7 @@ func _tick_lift_hint(delta: float) -> void:
 	if prompt.is_empty() and _can_use_jukebox():
 		prompt = ("USE / " if touch_mode else "X / ")+"Meridian jukebox"
 	if prompt.is_empty() and _can_use_crew_bunk():
-		var quarters := _crew_quarters()
-		var action := "Open charging pod"
-		if quarters._pod_target_open:
-			action = "Choose rest time" if quarters.inside_rest_pod(player.global_position) else "Walk into charging pod"
-		prompt = ("USE / " if touch_mode else "X / ")+action
+		prompt = ("USE / " if touch_mode else "X / ")+"Rest in charging pod"
 	if _lift_hint_text!=prompt:
 		_lift_hint_text=prompt
 		lift_hint.text=prompt

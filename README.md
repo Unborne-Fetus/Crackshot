@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 319 (v0.319.0)
+
+- Make charging-pod entry a single continuous interaction: open the doors, align and walk into the chamber using collision-aware movement, close the doors, and then offer the dawn/dusk rest choice. Cancel or an obstructed route opens the exit and restores controls.
+- Extend the existing Meridian quarters regression to exercise the real automated entry, door timing and already-inside rest flow.
+
 ## Field Test 318 (v0.318.0)
 
 - Align the packaged Workshop frontier regression with the shortened front-plaque titles. Verify expanded/core titles separately and retain the friendly-stop legend text and color checks alongside all geometry and survey assertions.
