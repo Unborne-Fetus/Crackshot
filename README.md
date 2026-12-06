@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 386 (v0.386.0)
+
+- Refit both legacy atrium mirrors to the actual angled starboard glazing, preserving their original panel sizes, shared reflection viewport and quality settings. Verify that the complete frames remain on the interior glass face, inside the window bounds and separated.
+
 ## Field Test 385 (v0.385.0)
 
 - Restore a decorative exhibition of fourteen existing Meridian architectural finishes on the seven empty museum plinths. Keep the original material resources, aisle clearance and plinth collision unchanged. Check every display footprint and material binding in the native museum walkthrough. This is a partial response to the original-display restoration request.

@@ -99,6 +99,13 @@ func build(enemy_provider: Callable) -> void:
 	_quarters.position = Vector3(-1.2,RIDGE_CLEARANCE_RISE-1.2,-18.0)
 	add_child(_quarters)
 	_quarters.build(_materials[&"atrium_carbon"],_materials[&"atrium_cobalt"],true)
+	# Follow the actual angled starboard window rather than a retired
+	# straight-wall coordinate; the original reflection resources are reused.
+	for pane in _new_hub.get_node("StarboardArrival").find_children("HubGlazedWing*","MeshInstance3D",false,false):
+		var window := pane as MeshInstance3D
+		if window.position.x>91.0:
+			_quarters.fit_mirrors_to_glazing(window)
+			break
 	_new_hub.use_game_materials(_materials)
 	_bind_rebuilt_material_envelopes()
 	_new_hub.set_cabin_night(0.0)

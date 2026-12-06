@@ -114,11 +114,23 @@ func build(carbon: Material = null, cobalt: Material = null, rebuilt_layout := f
 	_wall_mirrors.name="AtriumWallMirrors"
 	add_child(_wall_mirrors)
 	_wall_mirrors.build()
-	if _rebuilt_layout:
-		for i in 2:
-			var mounting := _wall_mirrors.get_node("AtriumMirror%d" % i) as Node3D
-			mounting.position.x = 18.61
 	_batch_static_furniture()
+
+func fit_mirrors_to_glazing(pane: MeshInstance3D) -> void:
+	if not _rebuilt_layout or not is_instance_valid(pane) or not pane.mesh is BoxMesh:
+		return
+	var dimensions: Vector3 = (pane.mesh as BoxMesh).size
+	var along := pane.global_basis.z.normalized()
+	var inward := -pane.global_basis.x.normalized()
+	var orientation := Basis(along,Vector3.UP,inward)
+	var end_margin := maxf(0.0,dimensions.z*.5-WallMirrors.PANEL_SIZE.x*.5-.70)
+	for i in 2:
+		var mounting := _wall_mirrors.get_node("AtriumMirror%d" % i) as Node3D
+		var center := pane.global_position+along*end_margin*(-1.0 if i==0 else 1.0)
+		center.y=to_global(Vector3(0,11.05,0)).y
+		# The .065 m frame sits directly against the interior glass face.
+		center+=inward*(dimensions.x*.5+.0325+.012)
+		mounting.global_transform=Transform3D(orientation,center)
 
 func set_night_phase(amount: float) -> void:
 	if not _built:

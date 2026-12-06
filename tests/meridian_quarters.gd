@@ -140,6 +140,24 @@ func _run() -> void:
 	check(rooms.museum_at(rooms.to_global(Vector3(0,9,0)))==-1,"no remote museum activation")
 	var wall_mirrors = rooms._wall_mirrors
 	check(wall_mirrors._panels.size()==2 and not is_instance_valid(wall_mirrors._view),"two panels share a lazy reflection target")
+	var window: MeshInstance3D
+	for child in hub.get_node("StarboardArrival").find_children("HubGlazedWing*","MeshInstance3D",false,false):
+		var pane := child as MeshInstance3D
+		if pane.position.x>91.0:
+			window=pane
+			break
+	check(is_instance_valid(window),"starboard glazing is available for retained mirrors")
+	if is_instance_valid(window):
+		var pane_size: Vector3 = (window.mesh as BoxMesh).size
+		var centers: Array[Vector3] = []
+		for mirror_index in 2:
+			var mount := wall_mirrors.get_node("AtriumMirror%d"%mirror_index) as Node3D
+			var local_center := window.to_local(mount.global_position)
+			centers.append(local_center)
+			check(mount.global_basis.z.dot(-window.global_basis.x)>.999,"mirror faces inward along the actual sloping window")
+			check(absf(local_center.x+pane_size.x*.5+.0445)<.003,"frame is flush with glass instead of intersecting it")
+			check(absf(local_center.z)+2.465<pane_size.z*.5 and absf(local_center.y)+1.265<pane_size.y*.5,"the full mirror frame fits the glazing envelope")
+		check(centers[0].distance_to(centers[1])>5.0,"retained mirrors remain separate")
 	var panel: MeshInstance3D = wall_mirrors._panels[0]
 	var observer := panel.global_position+panel.global_basis.z*3.0
 	wall_mirrors.tick(.1,observer,true)
