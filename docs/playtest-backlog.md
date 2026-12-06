@@ -628,3 +628,7 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 ### Field Test 295 — canopy surface detail
 
 - Extend existing distance-filtered foliage UV detail to ten triangle emission sites across the brine filter crowns, ceramic cup exteriors and Moonspindle seed-cage ribs, including shared understory forms. Preserve geometry, pigments, untextured cup interiors and seed cores, collision and material batches. Add production canopy mesh checks for all six species and exact filter crown mapped counts. Partial environmental polish for `2438db340fc5a3113eff349423558b81`; CI and visual confirmation pending.
+
+### Field Test 296 — softened Skyway floor lighting
+
+- Addresses `542d4e8f5cb427b7a268c86a2d2e2083`. Report timeline locates the player on the Skyway elevator. Separate floor strip brightness from the handrail lighting and apply a restrained day/night intensity curve without changing floor tint, collision, lighting geometry or other cabin materials. Add checks for both strip bindings, seven clock samples, restored daylight and unchanged rail/steel settings. Runtime and visual confirmation pending.

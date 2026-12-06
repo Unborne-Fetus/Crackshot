@@ -13,6 +13,9 @@ const SHAFT_CLEARANCE := 2.53
 const PORTAL_WIDTH := 4.42
 const PORTAL_HEIGHT := 3.16
 const LIFT_VIEW_LIGHT_CEILING := .9994
+# Low-mounted guidance is deliberately softer than the handrail lights.
+const FLOOR_STRIP_DAY_GAIN := .68
+const FLOOR_STRIP_NIGHT_GAIN := .52
 const HALF_STRAIGHT := 44.0
 const TURN := 60.0
 const HALF_LANE := 15.0
@@ -552,6 +555,7 @@ func _cabin_finish(tint: Color,strip := false) -> ShaderMaterial:
 	material.shader = CabinShader
 	material.set_shader_parameter(&"steel_tint",tint)
 	material.set_shader_parameter(&"powered_strip",1.0 if strip else 0.0)
+	material.set_shader_parameter(&"strip_gain",1.0)
 	return material
 
 func set_cabin_night(amount: float) -> void:
@@ -562,6 +566,7 @@ func set_cabin_night(amount: float) -> void:
 	var blend := smoothstep(0.0,1.0,clampf(amount,0.0,1.0))
 	_cabin_floor_finish.set_shader_parameter(&"steel_tint",Color("#485b61").lerp(Color("#51463b"),blend))
 	_cabin_floor_strip.set_shader_parameter(&"steel_tint",Color("#54a6a0").lerp(Color("#b78753"),blend))
+	_cabin_floor_strip.set_shader_parameter(&"strip_gain",lerpf(FLOOR_STRIP_DAY_GAIN,FLOOR_STRIP_NIGHT_GAIN,blend))
 	if _cabin_side_finish!=null:
 		_cabin_side_finish.set_shader_parameter(&"steel_tint",Color("#acf4e7").lerp(Color("#ffce94"),blend))
 	_signal.albedo_color = Color("#3bbab3").lerp(Color("#ffad62"),blend)

@@ -251,6 +251,18 @@ func _run() -> void:
 					"car lighting does not inherit a different rendering environment between floors")
 	check(interior_materials==17,"all cabin surfaces consistently use lighting baked into the moving car")
 	check(track._lift.find_children("CabinCeilingLight*","MeshInstance3D",false,false).is_empty() and track._lift.find_children("FloorGlow*","MeshInstance3D",false,false).size()==2,"overhead lights replaced by two floor glow strips")
+	# Both floor strips share the attenuated material, not the brighter rail
+	# finish. Check endpoints, midpoint, restored day, and stable steel.
+	for phase: float in [0.0,.25,.5,.75,1.0,.5,0.0]:
+		track.set_cabin_night(phase)
+		var blend := smoothstep(0.0,1.0,phase)
+		var expected_gain := lerpf(Skyway.FLOOR_STRIP_DAY_GAIN,Skyway.FLOOR_STRIP_NIGHT_GAIN,blend)
+		check(is_equal_approx(float(track._cabin_floor_strip.get_shader_parameter(&"strip_gain")),expected_gain),"floor guide luminance follows a softer day/night curve")
+		check(is_equal_approx(float(track._cabin_side_finish.get_shader_parameter(&"strip_gain")),1.0),"handrail lights remain at their original gain")
+		check(is_equal_approx(float(track._cabin_floor_finish.get_shader_parameter(&"powered_strip")),0.0),"floor plate retains baked steel lighting")
+		for suffix: String in ["Left","Right"]:
+			var guide := track._lift.get_node("FloorGlow"+suffix) as MeshInstance3D
+			check(guide.material_override==track._cabin_floor_strip,"both floor guides use the same softened finish")
 	var rear_sign := track._lift.get_node("CabinIdentification") as Label3D
 	var rear_area: Vector2 = rear_sign.get_meta(&"sign_safe_area",Vector2.ZERO)
 	var rear_size: Vector2 = SignFit.dimensions(rear_sign)
