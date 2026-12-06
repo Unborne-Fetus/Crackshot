@@ -15,11 +15,18 @@ uniform float water_level = -3.2;
 uniform float texture_influence : hint_range(0.0,1.0) = .86;
 uniform float slope_transition : hint_range(.01,.15) = .055;
 uniform float relief_shading : hint_range(0.0,1.0) = .60;
+uniform float contour_detail : hint_range(0.0,1.0) = .16;
+uniform float contour_interval : hint_range(10.0,200.0) = 80.0;
+uniform float water_detail : hint_range(0.0,1.0) = .12;
 
 void fragment() {
 	vec2 map_at = basin_min + vec2(UV.x,1.0-UV.y)*basin_span;
 	vec3 survey = vec3(map_at.x,UV2.x,-map_at.y);
-	vec3 survey_normal = abs(normalize(cross(dFdx(survey),dFdy(survey))));
+	vec3 survey_cross = cross(dFdx(survey),dFdy(survey));
+	// Orient the normal upward without discarding its signed horizontal components.
+	// Opposite hillsides must respond differently to the same survey light.
+	vec3 survey_normal = length(survey_cross)>0.000001 ? normalize(survey_cross) : vec3(0.0,1.0,0.0);
+	if (survey_normal.y<0.0) { survey_normal = -survey_normal; }
 	float slope = clamp(1.0-survey_normal.y,0.0,1.0);
 	float province_at = map_at.y+sin(map_at.x*.0022)*240.0;
 	int region = province_at>8500.0 ? 5 : (province_at>6500.0 ? 4 : (province_at>4240.0 ? 3 : (province_at>2290.0 ? 2 : (province_at>600.0 ? 1 : 0))));
@@ -76,10 +83,20 @@ void fragment() {
 	// artificial lines or additional geometry. Keep water and legend ink
 	// separate, and retain the province color across the slope transition.
 	float ridge = smoothstep(.12,.64,slope);
-	float hillside = clamp((survey_normal.x-survey_normal.z)*.5,-.5,.5);
-	float shade = 1.0+relief_shading*(1.0-water)*(-.12*ridge+.10*hillside);
-	ALBEDO = mix(base,grained,cover)*shade;
-	ROUGHNESS = mix(mix(.83,.44,water),finish.orm.g,cover*.60);
+	float hillside = clamp(dot(survey_normal.xz,normalize(vec2(-.72,.49))),-1.0,1.0);
+	float shade = 1.0+relief_shading*(1.0-water)*(-.12*ridge+.19*hillside);
+	// Thin, subdued survey contours only on land, using the true bed elevation.
+	// Suppress the entire pattern when contours fall below the pixel footprint.
+	float contour_coord = UV2.x/contour_interval;
+	float contour_px = max(fwidth(contour_coord),.0001);
+	float contour_dist = abs(fract(contour_coord+.5)-.5);
+	float contour = (1.0-smoothstep(.012,.012+contour_px,contour_dist))
+		*(1.0-smoothstep(.05,.23,contour_px))*smoothstep(.025,.18,slope)*(1.0-water);
+	// Use bed depth for a gentle shelf transition within the existing level lake.
+	float shelf = (1.0-smoothstep(0.0,18.0,max(0.0,water_level-UV2.x)))*water;
+	vec3 shaded = mix(base,grained,cover)*shade*(1.0-contour*contour_detail);
+	ALBEDO = mix(shaded,shaded*vec3(1.10,1.16,1.10),shelf*water_detail);
+	ROUGHNESS = mix(mix(.83,.44+.12*shelf,water),finish.orm.g,cover*.60);
 	AO = mix(1.0,finish.orm.r,cover*.44);
 	SPECULAR = mix(.22,.32,water);
 	NORMAL = surface_book_projected_normal(NORMAL,VIEW_MATRIX,true,false,finish.normal_xy,cover*.24);

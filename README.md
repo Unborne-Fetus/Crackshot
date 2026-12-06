@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 343 (v0.343.0)
+
+- Follow up on the archived miniature terrain detail request: preserve signed survey normals for opposing hillside illumination, add subtle elevation-based land contours with screen-space antialiasing and distance fade, and distinguish shallow water shelves by bed depth. Keep the same indexed geometry, shared atlas, surveyed elevations, routes and waterline. Add regression checks for the relief material settings and signed normal implementation. Visual acceptance remains pending.
+
 ## Field Test 342 (v0.342.0)
 
 - Continue the carrier coverage follow-up: close the undersides of both covered Atrium links with the exact reverse of their existing floor triangles. Use the existing deck material, leave collision unchanged and prevent duplicate shadow casting on all added corridor reverse faces.
