@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 388 (v0.388.0)
+
+- Extend the native Windows museum walkthrough to verify retained furnishings and the existing compact terrain-model plaque, title clearance, limited caption visibility and paired exhibit captions. This adds release-gated coverage for the archived museum display and text-clutter reports without changing their current visual layout.
+
 ## Field Test 387 (v0.387.0)
 
 - Repair the Web road regression to verify the current continuous Meridian promenade, its beveled edges, and the existing collision and drive tests.

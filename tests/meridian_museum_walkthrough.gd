@@ -3,6 +3,7 @@ const Game := preload("res://main.tscn")
 const Save := preload("res://scripts/campaign_save.gd")
 const Quarters := preload("res://scripts/meridian_quarters.gd")
 const Museum := preload("res://scripts/meridian_museum.gd")
+const ModelRoom := preload("res://scripts/workshop_model_room.gd")
 const SignFit := preload("res://scripts/physical_sign_fit.gd")
 const SURFACES := preload("res://scripts/surface_catalog.gd")
 const LINKS := preload("res://scripts/meridian_layout_links.gd")
@@ -35,6 +36,10 @@ func _run() -> void:
 	root.add_child(game)
 	await process_frame
 	var rooms: Node3D = game._crew_quarters()
+	# Verify the retained non-interactive furniture and both public
+	# museum entrances in the actual rebuilt station.
+	for fixture: String in ["CrewBunk","BasinSurveyTable","MeridianJukebox","AtriumWallMirrors","MaterialMuseumEntrance","ModelMuseumEntrance"]:
+		check(rooms.has_node(fixture),"legacy furnishing remains present: "+fixture)
 	# Two archived reports explicitly requested removing these display captions.
 	# Check actual scene descendants rather than merely checking source strings.
 	for title: String in ["MotorcycleBerth","GearDisplay"]:
@@ -296,6 +301,29 @@ func _run() -> void:
 			var bounds: Vector2 = gallery.SignFit.dimensions(exit_sign)
 			var area: Vector2 = gallery._exit_wayfinding_area
 			check(bounds.x<=area.x+.001 and bounds.y<=area.y+.001,"return sign fits the original sign face")
+		if i==1:
+			var title := gallery.get_node_or_null("BasinSurveyTitle") as Label3D
+			var plaque := gallery.get_node_or_null("BasinSurveyPlaque") as MeshInstance3D
+			check(title!=null and plaque!=null,"the terrain model uses a fitted physical title")
+			if title!=null and plaque!=null:
+				var title_extent: Vector2 = SignFit.dimensions(title)
+				check(title.text in ["ASHFALL BASIN","BASIN + FRONTIER"],"survey title remains short")
+				check(title_extent.x<=1.801 and title_extent.y<=.171 and title.position.y+title_extent.y*.5<.96,"the title stays below the terrain relief")
+				check(title.position.z>plaque.position.z+.05 and title.position.z>ModelRoom.MODEL_SPAN*.5,"the title is mounted at the table face")
+				check(is_equal_approx(title.visibility_range_end,ModelRoom.SURVEY_TITLE_RANGE),"terrain title fades at its close-inspection distance")
+			var names := 0
+			var scales := 0
+			for node in gallery.get_children():
+				var caption := node as Label3D
+				if caption==null:
+					continue
+				if caption.has_meta(&"specimen_name_caption"):
+					names+=1
+					check(is_equal_approx(caption.visibility_range_end,ModelRoom.SPECIMEN_NAME_RANGE),"exhibit name retains bounded visibility")
+				elif caption.has_meta(&"specimen_scale_caption"):
+					scales+=1
+					check(is_equal_approx(caption.visibility_range_end,ModelRoom.SPECIMEN_SIZE_RANGE),"secondary text appears only at close inspection")
+			check(names>0 and names==scales and names==2*gallery._positions.size(),"all exhibits have paired name and scale captions")
 		check(not game._save_campaign(false),"museum visit cannot replace campaign save")
 		game.player.rotation.y = PI
 		game.player._pitch = -.19 if i==0 else .17
