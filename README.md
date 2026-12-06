@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 379 (v0.379.0)
+
+- Load the same motorcycle startup, idle and driving sounds from a small prebuilt bank on first use instead of synthesizing all three while mounting. Missing clips still use the original synthesis; startup does not preload the bank.
+- Exercise grounded hub polishing at the actual arrival jamb and window in the current layout.
+- Run both cold saved-ride checks and all 16 presentation captures in independent required Windows lanes, retaining the complete original test paths.
+
 ## Field Test 378 (v0.378.0)
 
 - Correct the typed promenade edge coordinates after the v377 Windows export caught a GDScript inference error. Keep the original road geometry, collision and required regression checks.

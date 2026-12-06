@@ -35,7 +35,15 @@ func check(ok: bool,label: String) -> void:
 
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
+	var fixture := ""
 	for arg: String in args:
+		if arg=="--fixture" or arg.begins_with("--fixture="):
+			var requested := arg.trim_prefix("--fixture=")
+			if not fixture.is_empty() or requested not in ["moving","parked"]:
+				check(false,"specify a single --fixture=moving or --fixture=parked")
+				quit(1)
+				return
+			fixture=requested
 		if arg.begins_with("--expected-version="):
 			var expected := arg.trim_prefix("--expected-version=")
 			var packaged := str(ProjectSettings.get_setting("application/config/version",""))
@@ -44,6 +52,10 @@ func _run() -> void:
 				quit(1)
 				return
 	if args.has("--seed-riding-checkpoint"):
+		if not fixture.is_empty():
+			check(false,"--fixture selects continuation only; seed without it")
+			quit(1)
+			return
 		var err := DirAccess.make_dir_recursive_absolute(FIXTURE_DIRECTORY)
 		check(err==OK and _seed_checkpoint("ride",RIDE_CHECKPOINT) and _seed_checkpoint("parked",RESTART_POSE),
 			"real save helper writes isolated fixtures for the next process")
@@ -51,25 +63,32 @@ func _run() -> void:
 			print("CRACKSHOT RIDING CHECKPOINT SEEDED")
 		quit(int(failures>0))
 		return
-	var game := await _resume_checkpoint("ride",RIDE_CHECKPOINT)
-	if game!=null:
-		await _ride(game)
-		_release_scene(game)
-		await process_frame
-	game = await _resume_checkpoint("parked",RESTART_POSE)
-	if game!=null:
-		for frame in 60:
-			await physics_frame
-		check(game.player.is_on_floor() and not game.dead and game.player.global_position.distance_to(RESTART_POSE)<.15,
-			"the second recorded restart position remains stable for 60 live physics ticks")
-		_release_scene(game)
-		await process_frame
+	if fixture!="parked":
+		var game := await _resume_checkpoint("ride",RIDE_CHECKPOINT)
+		if game!=null:
+			await _ride(game)
+			_release_scene(game)
+			await process_frame
+	if fixture!="moving":
+		var game := await _resume_checkpoint("parked",RESTART_POSE)
+		if game!=null:
+			for frame in 60:
+				await physics_frame
+			check(game.player.is_on_floor() and not game.dead and game.player.global_position.distance_to(RESTART_POSE)<.15,
+				"the second recorded restart position remains stable for 60 live physics ticks")
+			_release_scene(game)
+			await process_frame
 	for tag: String in ["ride","parked"]:
 		var profile := prefix+"-"+tag
 		Save.clear([profile+".run.cfg",profile+".reward.cfg",profile+".audio.cfg",profile+".graphics.cfg"])
 	DirAccess.remove_absolute(FIXTURE_DIRECTORY)
 	if failures==0:
-		print("CRACKSHOT COLD RIDING PASS: two cold checkpoint loads, live mounted ride, wide horizon and bounded streaming")
+		if fixture=="moving":
+			print("CRACKSHOT COLD RIDING MOVING PASS: live mounted ride, wide horizon and bounded streaming")
+		elif fixture=="parked":
+			print("CRACKSHOT COLD RIDING PARKED PASS: older checkpoint stable for 60 live physics ticks")
+		else:
+			print("CRACKSHOT COLD RIDING PASS: two cold checkpoint loads, live mounted ride, wide horizon and bounded streaming")
 	quit(int(failures>0))
 
 func _seed_checkpoint(tag: String,at: Vector3) -> bool:

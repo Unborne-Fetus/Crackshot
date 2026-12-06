@@ -26,6 +26,14 @@ func _shot(label:String)->void:
 		_verify(image.save_png(OUT+label+".png")==OK,"capture "+label)
 
 func _run()->void:
+	var args:=OS.get_cmdline_user_args()
+	var fixture:=""
+	if not args.is_empty():
+		if args.size()!=1 or args[0] not in ["--fixture=held","--fixture=workshop"]:
+			printerr("CRACKSHOT WEAPON PRESENTATION FAIL: expected no fixture or exactly one --fixture=held|workshop")
+			quit(2)
+			return
+		fixture=args[0].trim_prefix("--fixture=")
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT))
 	var game:=Game.instantiate()
 	game.campaign_save_path="user://weapon_visual_preview.cfg"
@@ -38,8 +46,16 @@ func _run()->void:
 	person.set_physics_process(false)
 	weapon.set_process(false)
 	weapon.set_physics_process(false)
-	var arena:Node3D=game.arena
 	var view:Camera3D=person.camera
+	if fixture!="workshop":
+		await _capture_held(game.arena,view,weapon)
+	if fixture!="held":
+		await _capture_workshop(game,person,view)
+	if failures==0:
+		print("CRACKSHOT WEAPON PRESENTATION PASS")
+	quit(int(failures>0))
+
+func _capture_held(arena:Node3D,view:Camera3D,weapon:Node3D)->void:
 	view.global_position=arena.hall_room.to_global(Vector3(-1.7,2.12,8.6))
 	view.look_at(arena.hall_room.to_global(Vector3(-3.1,2.22,-9.0)))
 	for slot in [0,1]:
@@ -134,6 +150,8 @@ func _run()->void:
 		weapon._process(1.0/60.0)
 	_verify(navy.secondary.visible and navy.secondary.has_node("ColtNavyExterior"),"both held revolvers use the replacement")
 	await _shot("10-dual-colt-navy")
+
+func _capture_workshop(game:Node,person:CharacterBody3D,view:Camera3D)->void:
 	game.playing=false
 	game._enter_surface_workshop(true)
 	await _frames(6)
@@ -180,6 +198,3 @@ func _run()->void:
 			await _shot("04-workshop-close-"+id)
 			proof_camera.free()
 			view.make_current()
-	if failures==0:
-		print("CRACKSHOT WEAPON PRESENTATION PASS")
-	quit(int(failures>0))

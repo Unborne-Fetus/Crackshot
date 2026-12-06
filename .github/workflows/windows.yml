@@ -348,6 +348,9 @@ jobs:
           touch build/.gdignore
           godot --headless --main-pack native-input/Crackshot-Windows-x64.exe --fixed-fps 60 --script "$PWD/tests/field_radio.gd" 2>&1 | tee build/windows/offline-radio.log
           grep -F "CRACKSHOT FIELD RADIO PASS" build/windows/offline-radio.log
+          godot --headless --main-pack native-input/Crackshot-Windows-x64.exe --fixed-fps 60 --script "$PWD/tests/motorcycle_audio_bank.gd" 2>&1 | tee build/windows/motorcycle-audio-bank.log
+          bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' build/windows/motorcycle-audio-bank.log
+          grep -F 'CRACKSHOT VEHICLE AUDIO PASS' build/windows/motorcycle-audio-bank.log
           python3 tools/check_windows_delta.py native-input/Crackshot-Windows-x64.exe 2>&1 | tee build/windows/delta.log
           grep -F 'CRACKSHOT WINDOWS DELTA PASS' build/windows/delta.log
       - uses: actions/upload-artifact@v4
@@ -405,7 +408,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [boot, ride, frontier-a, frontier-b, frontier-c, frontier-museum, updater-restart, updater-close]
+        lane: [boot, ride-moving, ride-parked, frontier-a, frontier-b, frontier-c, frontier-museum, updater-restart, updater-close]
     runs-on: windows-latest
     timeout-minutes: 12
     steps:
@@ -501,10 +504,18 @@ jobs:
             }
           }
       - name: Continue a saved ride in the native Windows engine
-        if: matrix.lane == 'ride'
+        if: startsWith(matrix.lane, 'ride-')
         shell: pwsh
+        env:
+          RIDE_LANE: ${{ matrix.lane }}
         run: |
           $ErrorActionPreference = "Stop"
+          $mode = switch ($env:RIDE_LANE) {
+            'ride-moving' { "moving"; break }
+            'ride-parked' { "parked"; break }
+            default { throw "Unexpected Windows saved-ride lane" }
+          }
+          $continuedMarker = if ($mode -eq "moving") { "CRACKSHOT COLD RIDING MOVING PASS" } else { "CRACKSHOT COLD RIDING PARKED PASS" }
           $output = (Resolve-Path windows-release).Path
           $candidate = Join-Path $output "Crackshot-Windows-x64.exe"
           $manifest = Get-Content (Join-Path $output "windows-release.json") -Raw | ConvertFrom-Json
@@ -518,14 +529,18 @@ jobs:
           New-Item -ItemType Directory -Force -Path $env:APPDATA, $empty | Out-Null
           foreach ($phase in @("seed", "continue")) {
             $log = Join-Path $output ("cold-ride-"+$phase+"-runtime.log")
-            $marker = if ($phase -eq "seed") { "CRACKSHOT RIDING CHECKPOINT SEEDED" } else { "CRACKSHOT COLD RIDING PASS" }
+            $marker = if ($phase -eq "seed") { "CRACKSHOT RIDING CHECKPOINT SEEDED" } else { $continuedMarker }
             $options = [System.Diagnostics.ProcessStartInfo]::new($engine)
             $options.WorkingDirectory = $empty
             $options.UseShellExecute = $false
             foreach ($arg in @("--headless", "--fixed-fps", "60", "--main-pack", $candidate, "--log-file", $log, "--script", $fixture, "--", ("--expected-version="+$manifest.version))) {
               $options.ArgumentList.Add($arg)
             }
-            if ($phase -eq "seed") { $options.ArgumentList.Add("--seed-riding-checkpoint") }
+            if ($phase -eq "seed") {
+              $options.ArgumentList.Add("--seed-riding-checkpoint")
+            } else {
+              $options.ArgumentList.Add("--fixture=$mode")
+            }
             $run = [System.Diagnostics.Process]::Start($options)
             try {
               if (-not $run.WaitForExit(150000)) {
@@ -652,7 +667,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [presentation, surface-water, world, meridian-finish, meridian-lighting]
+        lane: [presentation-held, presentation-workshop, surface-water, world, meridian-finish, meridian-lighting]
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
@@ -684,22 +699,34 @@ jobs:
           grep -F 'CRACKSHOT SURFACE RENDER PASS' /tmp/crackshot-surface-render.log
 
       - name: Verify approved weapon models in actual gameplay and Workshop
-        if: matrix.lane == 'presentation'
+        if: startsWith(matrix.lane, 'presentation-')
         shell: bash
         env:
           LIBGL_ALWAYS_SOFTWARE: 1
+          PRESENTATION_LANE: ${{ matrix.lane }}
         run: |
           set -euo pipefail
-          timeout 115s xvfb-run -a godot --path . --rendering-method gl_compatibility --audio-driver Dummy --resolution 960x600 --max-fps 30 --script res://tests/weapon_presentation_render.gd 2>&1 | tee /tmp/crackshot-weapon-render.log
+          case "$PRESENTATION_LANE" in
+            presentation-held)
+              mode=held
+              captures=(00-held-base 01-held-base 02-held-breakbeam-super 02-held-gridline-super 05-held-jasper-sniper 06-held-colt-navy 07-aimed-colt-navy 08-inspect-colt-navy 09-reload-colt-navy 10-dual-colt-navy)
+              ;;
+            presentation-workshop)
+              mode=workshop
+              captures=(03-workshop-arsenal_0 03-workshop-arsenal_1 03-workshop-arsenal_2 03-workshop-arsenal_3 04-workshop-close-arsenal_0 04-workshop-close-arsenal_1)
+              ;;
+            *) echo "Unexpected Windows presentation lane" >&2; exit 1 ;;
+          esac
+          timeout 115s xvfb-run -a godot --path . --rendering-method gl_compatibility --audio-driver Dummy --resolution 960x600 --max-fps 30 --script res://tests/weapon_presentation_render.gd -- "--fixture=$mode" 2>&1 | tee /tmp/crackshot-weapon-render.log
           bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|Shader compilation failed|SHADER ERROR:|ERROR: Failed to load' /tmp/crackshot-weapon-render.log
           grep -F 'CRACKSHOT WEAPON PRESENTATION PASS' /tmp/crackshot-weapon-render.log
-          for shot in 00-held-base 01-held-base 02-held-breakbeam-super 02-held-gridline-super 03-workshop-arsenal_0 03-workshop-arsenal_1 05-held-jasper-sniper 03-workshop-arsenal_3; do
+          for shot in "${captures[@]}"; do
             test -s "build/model-render/$shot.png"
           done
       - uses: actions/upload-artifact@v4
-        if: always() && matrix.lane == 'presentation'
+        if: always() && startsWith(matrix.lane, 'presentation-')
         with:
-          name: crackshot-windows-weapon-presentation
+          name: crackshot-windows-weapon-${{ matrix.lane }}
           path: build/model-render/*.png
           if-no-files-found: ignore
       - name: Verify clear water on the actual Basin and western coast

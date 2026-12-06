@@ -250,16 +250,30 @@ func _run() -> void:
 	assert(not polisher.visible and game._polish_elapsed==0.0 and not game.arsenal.input_suspended)
 	game.player.relocate_player(base.to_global(base.north_ramp_at(34.)+Vector3.UP*3.0))
 	assert(game._polisher_contacts(0).is_empty(),"an airborne camera cannot start a cleaning pass")
-	# Use actual back-wall steel and atrium glazing collisions, not mock hits.
+	# Use real arrival steel and glazing collisions, following the live rotated panels.
 	var hub_base: Node3D = game.arena.open_world.base
-	game.player.relocate_player(station.to_global(Vector3(97.75,11.055,88.0)))
+	var arrival := station.get_node("StarboardArrival") as Node3D
+	var jamb: StaticBody3D
+	var pane: StaticBody3D
+	for child: Node in arrival.get_children():
+		if not child is StaticBody3D or child.position.x < 91.0:
+			continue
+		if String(child.name).begins_with("RecessedPortalJambBody"):
+			jamb = child
+		elif String(child.name).begins_with("HubGlazedWingBody"):
+			pane = child
+	assert(is_instance_valid(jamb) and is_instance_valid(pane),"live arrival steel and glazing bodies exist")
+	var jamb_shape := jamb.get_child(0) as CollisionShape3D
+	var jamb_width: float = (jamb_shape.shape as BoxShape3D).size.x
+	var wall_surface: float = -.5*jamb_width
+	game.player.relocate_player(jamb.to_global(Vector3(wall_surface-1.0,11.055-jamb.position.y,0)))
 	for i in 16:
 		await physics_frame
 	game._sync_zone()
-	var wall_point: Vector3 = station.to_global(Vector3(96.86,12.70,88.0))
+	var wall_point: Vector3 = jamb.to_global(Vector3(wall_surface,12.70-jamb.position.y,0))
 	_aim_at(game,wall_point)
 	contacts = game._polisher_contacts(.24)
-	assert(contacts.size()==2 and contacts[0].polish_kind==&"wall" and absf(contacts[0].normal.y)<.18,
+	assert(game.player.is_on_floor() and contacts.size()==2 and contacts[0].polish_kind==&"wall" and contacts[0].shape==contacts[1].shape and absf(contacts[0].normal.y)<.18,
 		"grounded position reaches real vertical hub steel")
 	game._input(event)
 	game._tick_hub_polisher(.25,true)
@@ -268,28 +282,33 @@ func _run() -> void:
 	assert(polisher.get_node("ClothContact/YellowMicrofiberCloth")!=null and polisher.get_node("ClothContact/ClothLeftGlove").is_visible_in_tree())
 	game._end_hub_polish()
 
-	game.player.relocate_player(station.to_global(Vector3(107.55,11.055,68.0)))
+	var pane_shape := pane.get_child(0) as CollisionShape3D
+	var pane_size: Vector3 = (pane_shape.shape as BoxShape3D).size
+	var pane_surface: float = -.5*pane_size.x
+	var approach: Vector3 = pane.to_global(Vector3(pane_surface-1.05,11.055-pane.position.y,0.0))
+	game.player.relocate_player(approach)
 	for i in 16:
 		await physics_frame
 	game._sync_zone()
-	var pane_point: Vector3 = station.to_global(Vector3(108.6,12.62,68.0))
+	var pane_point: Vector3 = pane.to_global(Vector3(pane_surface,12.62-pane.position.y,0.0))
 	_aim_at(game,pane_point)
 	contacts = game._polisher_contacts(.11)
-	assert(contacts.size()==2 and contacts[0].polish_kind==&"window" and contacts[0].shape==contacts[1].shape,
+	assert(game.player.is_on_floor() and contacts.size()==2 and contacts[0].polish_kind==&"window" and contacts[0].shape==contacts[1].shape,
 		"both tools stay on one physical pane")
 
 	# A centre hit near the frame is not enough when the brush/rag cannot
 	# both remain on the same physical pane.
-	game.player.relocate_player(station.to_global(Vector3(107.55,11.055,81.14)))
+	var edge_z := pane_size.z*.5-.07
+	game.player.relocate_player(pane.to_global(Vector3(pane_surface-1.05,11.055-pane.position.y,edge_z)))
 	for i in 16:
 		await physics_frame
-	_aim_at(game,station.to_global(Vector3(108.6,12.63,81.14)))
+	_aim_at(game,pane.to_global(Vector3(pane_surface,12.63-pane.position.y,edge_z)))
 	var pane_eye: Vector3 = game.player.camera.global_position
 	var pane_front: Vector3 = -game.player.camera.global_basis.z
 	var pane_edge: Dictionary = game._polish_raycast(pane_eye,pane_eye+pane_front*game.POLISH_REACH,hub_base._body)
 	assert(not pane_edge.is_empty() and pane_edge.polish_kind==&"window" and game._polisher_contacts(0).is_empty(),
 		"contact cannot hang off the pane or cross the mullion")
-	game.player.relocate_player(station.to_global(Vector3(107.55,11.055,68.0)))
+	game.player.relocate_player(approach)
 	for i in 16:
 		await physics_frame
 	_aim_at(game,pane_point)
@@ -302,7 +321,7 @@ func _run() -> void:
 	blocker.shape=box
 	obstacle.add_child(blocker)
 	root.add_child(obstacle)
-	obstacle.global_position=station.to_global(Vector3(108.04,12.66,68.0))
+	obstacle.global_position=pane.to_global(Vector3(pane_surface-.52,12.66-pane.position.y,0.0))
 	await physics_frame
 	await physics_frame
 	assert(game._polisher_contacts(0).is_empty(),"an intervening prop blocks the cleaning ray")
@@ -329,7 +348,7 @@ func _run() -> void:
 		"completing the real pane contact restores the hub glass")
 	assert(game._surface_age.checkpoint()>=1800 and Save.read(SavePath).surface_hub_age_seconds==0,
 		"glass completion preserves planet age and saves only the normal hub checkpoint")
-	game.player.relocate_player(station.to_global(Vector3(103.0,11.055,68.0)))
+	game.player.relocate_player(pane.to_global(Vector3(pane_surface-5.6,11.055-pane.position.y,0.0)))
 	for i in 16:
 		await physics_frame
 	_aim_at(game,pane_point)

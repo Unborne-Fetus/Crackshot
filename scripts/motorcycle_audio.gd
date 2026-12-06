@@ -4,20 +4,49 @@ extends RefCounted
 const RATE := 22050
 static var _clips: Dictionary = {}
 
+## Bake only the three clips that are requested on a first mount. They
+## use native resources and lazy loading, so neither title nor arena
+## boot has to decode audio for someone who does not ride.
+const BANK := {
+	&"start": "res://assets/motorcycle_audio/start.res",
+	&"idle": "res://assets/motorcycle_audio/idle.res",
+	&"drive": "res://assets/motorcycle_audio/drive.res",
+}
+
 static func clip(cue: StringName) -> AudioStreamWAV:
 	if not _clips.has(cue):
-		var stream := AudioStreamWAV.new()
-		stream.format = AudioStreamWAV.FORMAT_16_BITS
-		stream.mix_rate = RATE
-		match cue:
-			&"idle", &"drive":
-				stream.data = _engine(cue==&"drive")
-				stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
-				stream.loop_end = RATE
-			_:
-				stream.data = _effect(cue)
-		_clips[cue] = stream
+		var stream := _load_baked(cue)
+		_clips[cue] = _synthesize(cue) if stream == null else stream
 	return _clips[cue]
+
+static func _load_baked(cue: StringName) -> AudioStreamWAV:
+	var path: String = BANK.get(cue, "")
+	if path.is_empty() or not ResourceLoader.exists(path, "AudioStreamWAV"):
+		return null
+	# The cue cache already owns playback; avoid registering a second resource cache.
+	var stream := ResourceLoader.load(path, "AudioStreamWAV", ResourceLoader.CACHE_MODE_IGNORE) as AudioStreamWAV
+	if stream == null or stream.stereo or stream.mix_rate != RATE or stream.format != AudioStreamWAV.FORMAT_16_BITS:
+		return null
+	var looped := cue in [&"idle", &"drive"]
+	if looped and (stream.loop_mode != AudioStreamWAV.LOOP_FORWARD or stream.loop_begin != 0 or stream.loop_end != RATE):
+		return null
+	if not looped and stream.loop_mode != AudioStreamWAV.LOOP_DISABLED:
+		return null
+	var frames := RATE if looped else roundi(float(RATE)*.73)
+	return stream if stream.data.size() == frames*2 else null
+
+static func _synthesize(cue: StringName) -> AudioStreamWAV:
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = RATE
+	match cue:
+		&"idle", &"drive":
+			stream.data = _engine(cue==&"drive")
+			stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+			stream.loop_end = RATE
+		_:
+			stream.data = _effect(cue)
+	return stream
 
 static func _engine(drive: bool) -> PackedByteArray:
 	# Two unequal exhaust pulses per crank envelope, not a smooth sine.
