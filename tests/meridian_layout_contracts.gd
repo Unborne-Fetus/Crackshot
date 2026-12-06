@@ -11,8 +11,22 @@ func _ray(hub:Node3D,a:Vector3,b:Vector3) -> Dictionary:
 	var r:=PhysicsRayQueryParameters3D.create(hub.to_global(a),hub.to_global(b),1)
 	return hub.get_world_3d().direct_space_state.intersect_ray(r)
 func _floor(hub:Node3D,p:Vector3) -> bool:
-	var hit:=_ray(hub,p+Vector3.UP*.35,p-Vector3.UP*.35)
-	return not hit.is_empty() and absf(hub.to_local(hit.position).y-p.y)<.03 and (hit.normal as Vector3).y>.98
+	var query:=PhysicsRayQueryParameters3D.create(hub.to_global(p+Vector3.UP*.35),hub.to_global(p-Vector3.UP*.35),1)
+	var excluded:Array[RID]=[]
+	# At an exact coplanar hull/deck edge, the ray can return the sloped
+	# hull triangle rather than the deck. Require real upward support at
+	# the same elevation; never ignore an obstruction above the floor.
+	for attempt in 4:
+		query.exclude=excluded
+		var hit:=hub.get_world_3d().direct_space_state.intersect_ray(query)
+		if hit.is_empty() or absf(hub.to_local(hit.position).y-p.y)>=.03:
+			printerr("Floor witness at ",p,": ",hit)
+			return false
+		if (hit.normal as Vector3).y>.98:
+			return true
+		excluded.append(hit.rid)
+	printerr("No horizontal support at ",p," after coincident face checks")
+	return false
 func _run_mode(which:String, prefix:String) -> void:
 	var arena:=Arena.new()
 	root.add_child(arena)
@@ -83,7 +97,9 @@ func _run_mode(which:String, prefix:String) -> void:
 				_expect(not counts.has(retired),"no retired signage: "+retired)
 			for pair:Array in [["COMBAT SIM / LIVE DRILL",36.4],["TARGET PRACTICE",-33.6],["COMBAT SIM / TUTORIAL",61.4]]:
 				_expect(absf(float(sign_z.get(pair[0],INF))-pair[1])<.25,"sign mounted at the correct physical entrance: "+pair[0])
-			_expect(_floor(hub,Vector3(66,11,0)) and _floor(hub,Vector3(-66,11,0)),"sign placement does not interrupt shared threshold floors")
+			for side:float in [-1.0,1.0]:
+				for dx:float in [-.08,0.0,.08]:
+					_expect(_floor(hub,Vector3(side*(66.0+dx),11,0)),"sign placement does not interrupt shared threshold floor "+str([side,dx]))
 			var port:=hub.get_node("PortTraining")
 			_expect(port.find_children("TutorialLinkJamb*","StaticBody3D",false,false).size()==1 and port.find_children("PressureHallLinkJamb*","StaticBody3D",false,false).size()==1,"both inboard partitions removed")
 			_expect(not port.get_node("CombatSimConnection").has_node("LinkWallBody"),"marked link partition removed")
