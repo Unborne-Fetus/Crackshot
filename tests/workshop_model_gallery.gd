@@ -306,9 +306,9 @@ func _run() -> void:
 		if entry.id=="hub_polisher":
 			assert(room._static_specimens[id].mesh==Room.PreviewBake.build(room._factory,room,entry),
 				"distant Cleaning Spray uses the current model, not the retired Polisher")
-		if entry.id in ["arsenal_3","super_3"]:
+		if entry.id in ["arsenal_2","super_2","arsenal_3","super_3"]:
 			assert(room._static_specimens[id].mesh==Room.PreviewBake.build(room._factory,room,entry),
-				"distant Crimson Jasper shows the currently shipped model")
+				"distant Colt Navy and Crimson Jasper show the currently shipped models")
 		if entry.id=="cleaning_cloth":
 			assert(absf(authored.size.x-.621)<.005 and absf(authored.size.z-.504)<.005,"the distant cloth matches the enlarged live exhibit")
 		if entry.id=="basin_arch":

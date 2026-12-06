@@ -810,7 +810,7 @@ func _build_specimen(id: int) -> void:
 const BREAKBEAM_DISPLAY_MASK := 1 << 17
 
 static func _is_painted_weapon_display(row: Dictionary) -> bool:
-	return int(row.variant) in [0,1,3] and row.source in [&"weapon",&"super"]
+	return int(row.variant) in [0,1,2,3] and row.source in [&"weapon",&"super"]
 
 static func _is_breakbeam_display(row: Dictionary) -> bool:
 	return int(row.variant)==0 and row.source in [&"weapon",&"super"]

@@ -56,12 +56,13 @@ func _run() -> void:
 	var ammo: int = gun.magazines[2]
 	check(gun.fire_weapon(),"first powered shot dispatches")
 	gun._process(.010)
-	var recoil: float = pistol.action.position.z-float(pistol.action_home.z)
-	check(gun._pistol_shot_side==0 and recoil>.026,"first shot cycles only the main slide")
+	check(gun._pistol_shot_side==0 and pistol.action.rotation.x<-.2
+		and pistol.second_slide.rotation.is_zero_approx(),"first shot cycles only the main hammer")
 	advance(gun,.35)
 	check(gun.fire_weapon(),"second powered shot dispatches")
 	gun._process(.010)
-	check(gun._pistol_shot_side==1 and pistol.second_slide.position.z>float(pistol.second_slide_home.z)+.04 and pistol.action.position.is_equal_approx(Vector3(pistol.action_home)),"second shot cycles only the left slide")
+	check(gun._pistol_shot_side==1 and pistol.second_slide.rotation.x<-.2
+		and pistol.action.rotation.is_zero_approx(),"second shot cycles only the left hammer")
 	check(gun.magazines[2]==ammo,"temporary cinematic forms do not consume a separate ammo pool")
 	advance(gun,gun.super_remaining+Arsenal.SUPER_REVERT_TIME+.06)
 	check(not pistol.secondary.visible and pistol.offhand.position.is_equal_approx(Vector3(pistol.hand_rest)),"expiry reholsters the left sidearm and reconnects the support glove")
@@ -69,5 +70,5 @@ func _run() -> void:
 	advance(gun,Arsenal.SUPER_DEPLOY_TIME+.025)
 	check(not scatter.short_bore.visible and scatter.extension.visible and not scatter.cutter.visible and not scatter.carbon_collar.visible,"after expiry swapping back restores ordinary front without a stale sawing prop")
 	if failures==0:
-		print("CRACKSHOT SUPER VISUAL PASS: real temporary window and all four props; dual-slide dispatch and exact reversion")
+		print("CRACKSHOT SUPER VISUAL PASS: real temporary window and all four props; dual-hammer dispatch and exact reversion")
 	quit(1 if failures else 0)

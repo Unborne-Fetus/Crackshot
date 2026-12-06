@@ -102,11 +102,43 @@ func _run()->void:
 	_verify(finish!=null and finish.is_visible_in_tree(),"actual held sniper displays the jasper exterior")
 	_verify(rifle.feed.has_node("ForgedCarbonDisplay"),"actual held sniper retains the attached cosmetic magazine")
 	await _shot("05-held-jasper-sniper")
+	weapon.select_weapon(2)
+	for i in 45:
+		weapon.tick_timers(1.0/60.0)
+		weapon._process(1.0/60.0)
+	var navy: Dictionary = weapon._viewmodel_rigs[2]
+	_verify(navy.chassis.has_node("ColtNavyExterior"),"actual held handgun uses the supplied Colt Navy")
+	await _shot("06-held-colt-navy")
+	weapon.aiming = true
+	for i in 40:
+		weapon._process(1.0/60.0)
+	await _shot("07-aimed-colt-navy")
+	weapon.aiming = false
+	_verify(weapon.inspect_weapon(),"Colt retains its real inspection input")
+	for i in 21:
+		weapon._process(1.0/60.0)
+	await _shot("08-inspect-colt-navy")
+	for i in 100:
+		weapon._process(1.0/60.0)
+	weapon.magazines[2] -= 3
+	_verify(weapon.reload_weapon(),"Colt starts the original timed reload")
+	weapon.tick_timers(float(weapon.WEAPONS[2].reload)*.31)
+	weapon._process(.01)
+	await _shot("09-reload-colt-navy")
+	weapon.tick_timers(float(weapon.WEAPONS[2].reload))
+	for i in 40:
+		weapon._process(1.0/60.0)
+	weapon.super_charge = 100
+	_verify(weapon.activate_super(),"Colt deploys the existing dual wield")
+	for i in 100:
+		weapon._process(1.0/60.0)
+	_verify(navy.secondary.visible and navy.secondary.has_node("ColtNavyExterior"),"both held revolvers use the replacement")
+	await _shot("10-dual-colt-navy")
 	game.playing=false
 	game._enter_surface_workshop(true)
 	await _frames(6)
 	var cases:Node3D=game._surface_workshop
-	for id: String in ["arsenal_0","arsenal_1","arsenal_3"]:
+	for id: String in ["arsenal_0","arsenal_1","arsenal_2","arsenal_3"]:
 		var index:int=cases._factory.catalog.find_custom(func(row:Dictionary)->bool: return row.id==id)
 		_verify(index>=0,"workshop includes "+id)
 		if index<0:
@@ -126,6 +158,8 @@ func _run()->void:
 			_verify(specimen.has_node("BreakbeamDisplayLights") and specimen.get_node("BreakbeamDisplayLights").get_child_count()==3,"only Breakbeam uses its bounded studio lights")
 		elif id=="arsenal_1":
 			_verify(not specimen.find_children("GridlineConceptBase","MeshInstance3D",true,false).is_empty(),"actual Gridline exhibit shares the approved art")
+		elif id=="arsenal_2":
+			_verify(specimen.find_child("ColtNavyExterior",true,false)!=null,"actual handgun exhibit shares the supplied Colt Navy")
 		else:
 			_verify(specimen.find_child("CrimsonJasperExterior",true,false)!=null,"actual sniper exhibit uses the jasper exterior")
 		await _shot("03-workshop-"+id)
