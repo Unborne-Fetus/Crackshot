@@ -70,7 +70,7 @@ jobs:
           grep -F 'CRACKSHOT WALL MIRROR POLICY PASS' build/windows/mirror-policy.log
           # Run focused source regressions before accepting the Windows package.
           # Each check has a bounded runtime, a specific success marker and log.
-          for entry in 'colt_navy|CRACKSHOT COLT NAVY PASS' 'basin_flora|CRACKSHOT BASIN FLORA PASS' 'surface_workshop|CRACKSHOT SURFACE WORKSHOP PASS' 'training_horizon|CRACKSHOT TRAINING HORIZON PASS' 'meridian_pressure_link_identity|CRACKSHOT PRESSURE LINKS PASS' 'audio_volume_reset|CRACKSHOT AUDIO VOLUME RESET PASS' 'workshop_specimen_carry|CRACKSHOT WORKSHOP SPECIMEN CARRY PASS' 'meridian_training_floor_guides|CRACKSHOT TRAINING FLOOR GUIDES PASS' 'basin_boundary_climb|CRACKSHOT BASIN BOUNDARY PASS' 'western_shoreline|CRACKSHOT WESTERN SHORELINE PASS'; do
+          for entry in 'stealth_combat|CRACKSHOT STEALTH COMBAT PASS' 'hand_silhouette|CRACKSHOT HAND SILHOUETTE PASS' 'colt_navy|CRACKSHOT COLT NAVY PASS' 'basin_flora|CRACKSHOT BASIN FLORA PASS' 'surface_workshop|CRACKSHOT SURFACE WORKSHOP PASS' 'training_horizon|CRACKSHOT TRAINING HORIZON PASS' 'meridian_pressure_link_identity|CRACKSHOT PRESSURE LINKS PASS' 'audio_volume_reset|CRACKSHOT AUDIO VOLUME RESET PASS' 'workshop_specimen_carry|CRACKSHOT WORKSHOP SPECIMEN CARRY PASS' 'meridian_training_floor_guides|CRACKSHOT TRAINING FLOOR GUIDES PASS' 'basin_boundary_climb|CRACKSHOT BASIN BOUNDARY PASS' 'western_shoreline|CRACKSHOT WESTERN SHORELINE PASS'; do
             IFS='|' read -r suite marker <<< "$entry"
             log="build/windows/$suite.log"
             timeout 90s godot --headless --fixed-fps 60 --path . --script "res://tests/$suite.gd" 2>&1 | tee "$log"
@@ -167,7 +167,7 @@ jobs:
           $sandbox = Join-Path $env:RUNNER_TEMP ("Crackshot isolated frontier "+[guid]::NewGuid().ToString("N"))
           $env:APPDATA = Join-Path $sandbox "AppData"
           New-Item -ItemType Directory -Force -Path $env:APPDATA | Out-Null
-          foreach ($suite in @("windows_frontier_expansion","frontier_citizen_dialogue","commander_cover","commander_orbit","stealth_combat","workshop_frontier_replica","stealth_training_attempt","meridian_museum_walkthrough","windows_display_preferences","windows_outpost_relayout","frontier_waypoint_spacing","windows_highway_network","breakbeam_finish")) {
+          foreach ($suite in @("windows_frontier_expansion","frontier_citizen_dialogue","commander_cover","commander_orbit","stealth_combat","hand_silhouette","workshop_frontier_replica","stealth_training_attempt","meridian_museum_walkthrough","windows_display_preferences","windows_outpost_relayout","frontier_waypoint_spacing","windows_highway_network","breakbeam_finish")) {
             $fixture = (Resolve-Path ("tests/"+$suite+".gd")).Path
             $log = Join-Path $sandbox ($suite+".log")
             $options = [System.Diagnostics.ProcessStartInfo]::new($engine)

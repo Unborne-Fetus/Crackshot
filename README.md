@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 312 (v0.312.0)
+
+- Repair Windows release regressions that still required the retired pistol suppressor. Check the visible Colt Navy, measure both muzzle openings from its imported barrel vertices, and follow the actual reload cylinder with the support hand.
+- Retain stealth behavior, hand framing and release gates. Run both focused fixtures before Windows publication and include hand silhouette in the native packaged checks.
+
 ## Field Test 311 (v0.311.0)
 
 - Reduce museum text clutter: move the terrain title onto a fitted front plaque, shorten it and make every secondary specimen scale caption visible only at close inspection.
