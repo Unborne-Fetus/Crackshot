@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 305 (v0.305.0)
+
+- Reuse immutable frontier settlement box and capsule meshes and material palettes across chunk reloads. Bound primitive caches and avoid redundant fallback material creation.
+
 ## Field Test 304 (v0.304.0)
 
 - Give all twenty wildlife species subtle close-range skin relief using the existing pore field. Check idle motion through the actual gallery animation binding instead of invoking each animal directly.

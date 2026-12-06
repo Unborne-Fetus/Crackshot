@@ -15,6 +15,8 @@ func _run() -> void:
 	root.add_child(fixture)
 	var flat_ground := func(_p: Vector2) -> float: return 10.0
 	var checked := 0
+	var previous_deck: MeshInstance3D
+	var previous_post: MeshInstance3D
 	for row: Dictionary in SETTLEMENT.sites():
 		SETTLEMENT.new()._build(fixture,row.position,flat_ground,row)
 		var authored := fixture.get_child(-1) as Node3D
@@ -34,6 +36,14 @@ func _run() -> void:
 				assert(shared[profile]==material,"repeated structural surfaces share a material")
 			shared[profile]=material
 			profiles[profile]=int(profiles.get(profile,0))+1
+			if profile==&"deck":
+				if is_instance_valid(previous_deck):
+					assert(part.mesh==previous_deck.mesh and material==previous_deck.material_override,"decks share immutable geometry and finish across sites")
+				previous_deck=part
+			if profile==&"post":
+				if is_instance_valid(previous_post):
+					assert(part.mesh==previous_post.mesh and material==previous_post.material_override,"posts share immutable geometry and finish across sites")
+				previous_post=part
 		assert(profiles=={&"deck":1,&"footing":4,&"ramp":4,&"post":4,&"roof":1,&"wall":1,&"plaque":1},"all sixteen architectural pieces use the intended profiles")
 		var message := authored.get_node("PavilionMessage") as Label3D
 		var arrival := authored.get_node("ArrivalName") as Label3D
@@ -47,7 +57,21 @@ func _run() -> void:
 		assert(arrival.position.is_equal_approx(Vector3(0,2.1,-6.75)) and is_equal_approx(arrival.rotation.y,PI),"arrival sign centered outside backing")
 		assert(message.position.z>-4.71,"pavilion lettering sits outside the wall")
 	assert(checked==14,"both plaque types checked at all seven settlements")
+	var cached_deck := previous_deck.mesh
+	var cached_finish := previous_deck.material_override
 	fixture.free()
+	var reload_fixture := Node3D.new()
+	root.add_child(reload_fixture)
+	var first: Dictionary = SETTLEMENT.sites()[0]
+	SETTLEMENT.new()._build(reload_fixture,first.position,flat_ground,first)
+	var deck: MeshInstance3D
+	for part in reload_fixture.get_child(0).get_children():
+		if part.get_meta(&"structure_finish",&"")==&"deck":
+			deck=part as MeshInstance3D
+			break
+	assert(deck!=null and deck.mesh==cached_deck and deck.material_override==cached_finish,"stream reload reuses the original resources")
+	assert(SETTLEMENT._box_meshes.size()<=SETTLEMENT.PRIMITIVE_CACHE_LIMIT and SETTLEMENT._capsule_meshes.size()<=SETTLEMENT.PRIMITIVE_CACHE_LIMIT,"primitive caches remain bounded")
+	reload_fixture.free()
 	var game = GAME.instantiate()
 	game.campaign_save_path = "user://test_frontier_dialogue_no_campaign.cfg"
 	game.reward_save_path = "user://test_frontier_dialogue_no_rewards.cfg"
