@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
+render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
 uniform float beam_length = 580.0;
 uniform float beam_view_far = 0.0;
 uniform float party_gain : hint_range(0.0,1.0) = 1.0;
@@ -11,10 +11,12 @@ void vertex() {
 	// beacons without extending the gameplay camera or streamed terrain.
 	vec3 world_vertex=(MODEL_MATRIX*vec4(VERTEX,1.0)).xyz;
 	vec3 world_center=MODEL_MATRIX[3].xyz;
-	float distance_to_center=length(world_center-CAMERA_POSITION_WORLD);
+	float center_depth=-(VIEW_MATRIX*vec4(world_center,1.0)).z;
+	float axis_depth=abs((VIEW_MATRIX*vec4(normalize(MODEL_MATRIX[1].xyz),0.0)).z);
+	float farthest_depth=center_depth+axis_depth*beam_length*.5+80.0;
 	float proxy_scale=1.0;
-	if (beam_view_far>0.0 && distance_to_center+beam_length*0.6>beam_view_far*0.88) {
-		proxy_scale=min(1.0,beam_view_far*0.88/(distance_to_center+beam_length*0.6));
+	if (beam_view_far>0.0 && farthest_depth>beam_view_far*.98) {
+		proxy_scale=min(1.0,beam_view_far*.98/farthest_depth);
 	}
 	vec3 render_vertex=CAMERA_POSITION_WORLD+(world_vertex-CAMERA_POSITION_WORLD)*proxy_scale;
 	POSITION=PROJECTION_MATRIX*VIEW_MATRIX*vec4(render_vertex,1.0);

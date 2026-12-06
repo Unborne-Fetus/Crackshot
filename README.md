@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 462 (v0.462.0)
+
+- Expand the YMCA Earth globe to 1,280 meters across with the same 362 folding panels and twenty-stage pole.
+- Keep the globe, searchlights, fireworks and hull accents visible from five miles and beyond, and relocate the ridge blocking the Meridian's northeast approach.
+
 ## Field Test 461 (v0.461.0)
 
 - Fix explicit Vector3 typing in the raised racetrack guard regression after Windows CI exposed a test parse error. Preserve the barrier geometry and all assertions.

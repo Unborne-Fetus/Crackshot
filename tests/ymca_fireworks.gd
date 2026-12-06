@@ -31,6 +31,8 @@ func _run() -> void:
 	check(Vector2(settled_pos.x,settled_pos.z).distance_to(Vector2(site_pos.x,site_pos.z))<.01,"firework is anchored to a canonically placed settlement")
 	world.update_settlement_party_beacons(.2,1.0,.10,1800.0)
 	check(settlement.visible and ship.visible,"YMCA enables both kinds of display")
+	world._update_party_ship_visibility(pow(8046.72,2))
+	check(world.base.visible,"main-game streaming keeps the globe and Meridian lights visible at five miles")
 	for i in effects.beams.size():
 		var beam:MeshInstance3D=effects.beams[i]
 		var spot:SpotLight3D=effects.spots[i]
@@ -66,6 +68,31 @@ func _run() -> void:
 	for i in effects.beams.size():
 		check(not effects.spots[i].visible and not effects.beams[i].visible,"settlement light and cone hide together on song exit")
 	check(effects.find_children("*","CollisionObject3D",true,false).is_empty(),"cosmetic displays never add colliders")
+	world._update_party_ship_visibility(pow(8046.72,2))
+	check(not world.base.visible,"ordinary ship streaming resumes after YMCA")
+	var hub:Node3D=world.base._new_hub
+	var target:Vector3=hub.to_global(Vector3(0,hub.TRACK_Y+110.0,0))
+	var center:=world._map(target)
+	for bearing in [15.0,30.0]:
+		var eye_map:=center+Vector2.from_angle(deg_to_rad(bearing))*8046.72
+		var eye_y:=world.height_at(eye_map)+2.0
+		var near_clearance:=INF
+		for meters in range(25,1050,10):
+			var mix:=float(meters)/8046.72
+			var ground:=center.lerp(eye_map,mix)
+			var ray:=lerpf(target.y,eye_y,mix)
+			near_clearance=minf(near_clearance,ray-maxf(world.height_at(ground),world._horizon_height(ground)))
+		print("YMCA five-mile bearing ",bearing," nearby ridge clearance: ",near_clearance,"m")
+		check(near_clearance>=5.0,"the moved ridge clears the two obstructed five-mile approaches")
+	var old_crest:=Vector2(320,5300)
+	var moved_crest:Vector2=world.MERIDIAN_VISIBLE_PEAK
+	var old_drop:=world._base_height(old_crest,world._cell(old_crest))-world._base_height(old_crest,world._cell(old_crest),true)
+	var rise:=world.height_at(moved_crest)-world._raw_height(moved_crest)
+	print("YMCA ridge moved: old amplitude reduced ",old_drop,"m; moved terrain rises ",rise,"m")
+	check(old_drop>200.0 and rise>135.0,"the world lowers the old ridge and raises the relocated crest in physical terrain")
+	for degrees in [0.0,90.0]:
+		var crossing:Vector2=world.EAST_RIDGE_CROSSING+Vector2.from_angle(deg_to_rad(degrees))*2.0
+		check(absf(world.height_at(crossing)-world.height_at(world.EAST_RIDGE_CROSSING))<3.0,"the existing road grade still matches across the crossing")
 	world.queue_free()
 	await process_frame
 	if failed==0:

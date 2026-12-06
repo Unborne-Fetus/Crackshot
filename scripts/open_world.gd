@@ -220,12 +220,16 @@ const BASINS := [
 	Vector4(-1900, 3860, 530, 740), Vector4(1960, 7300, 410, 530),
 	Vector4(-1610, 9180, 370, 525), Vector4(2220, 3800, 402, 425),
 ]
+# Keep the original survey datum for existing road/site elevations.
+# Native terrain and the Web horizon relocate the physical peak below.
+const MERIDIAN_SURVEY_PEAK := Vector4(320,5300,650,385)
+const MERIDIAN_VISIBLE_PEAK := Vector2(1510,5790)
 const PEAKS := [
 	Vector4(-760, 720, 600, 305), Vector4(870, 780, 605, 284),
 	Vector4(-1760, 1550, 750, 480), Vector4(1840, 1400, 665, 415),
 	Vector4(-2330, 3280, 650, 510), Vector4(2440, 3020, 645, 570),
 	Vector4(-1440, 4400, 620, 380), Vector4(2510, 4770, 700, 495),
-	Vector4(320, 5300, 650, 385), Vector4(-2220, 5800, 750, 455),
+	MERIDIAN_SURVEY_PEAK, Vector4(-2220, 5800, 750, 455),
 	Vector4(-3970, 1970, 940, 610), Vector4(4090, 5640, 800, 530),
 	Vector4(-3620, 7500, 990, 775), Vector4(3160, 8180, 890, 735),
 	Vector4(-2250, 9740, 1160, 670), Vector4(4340, 9770, 760, 680),
@@ -261,7 +265,11 @@ const ENTRY_LANDMARKS := [
 ]
 var enemies: Array[CharacterBody3D] = []
 var chunks: Dictionary = {}
+# Keep the ship's party drawables in the scene tree far beyond normal
+# interaction range. Terrain streaming and sentry activation stay unchanged.
+const MERIDIAN_PARTY_VIEW_METERS := 12000.0
 var _settlement_party_beacons: Node3D
+var _party_ship_show := false
 var colliders: Dictionary = {}
 var _terrain_samples: Dictionary = {}
 var _flora_collision: Dictionary = {}
@@ -505,6 +513,9 @@ func initialize(yield_frames: bool=false) -> void:
 func update_settlement_party_beacons(phase:float,strength:float,delta:float,clip:float) -> void:
 	if is_instance_valid(_settlement_party_beacons):
 		_settlement_party_beacons.tick(phase,strength,delta,clip)
+	if is_instance_valid(base) and is_instance_valid(base._new_hub):
+		var hub:Node3D=base._new_hub
+		_party_ship_show=strength>0.0 or hub._rainbow_active or hub._party_ball_rise>0.0 or hub._party_hatch_open>0.0
 
 func spawn_at_base() -> Vector3:
 	return base.to_global(MeridianBase.SPAWN_OFFSET)
@@ -1973,7 +1984,7 @@ func _water_depth(p: Vector2, key: Vector2i) -> float:
 		depth = maxf(depth,9.5-absf(p.x-river_x)*0.50)
 	return depth
 
-func _base_height(p: Vector2,key: Vector2i) -> float:
+func _base_height(p: Vector2,key: Vector2i,relocate_meridian_peak:=false) -> float:
 	if windows_expansion_enabled() and not _core_key(key):
 		var edge := p.clamp(Vector2(-HALF,0.0),Vector2(HALF,SIDE_METERS))
 		var distance := edge.distance_to(p)
@@ -1982,11 +1993,17 @@ func _base_height(p: Vector2,key: Vector2i) -> float:
 		var ridges := _noise.get_noise_2d(p.x*.38-730.0,p.y*.38+420.0)
 		var detail := _noise.get_noise_2d(p.x*1.4,p.y*1.4)
 		var upland := WATER_LEVEL+21.0+broad*46.0+pow(absf(ridges),1.4)*88.0+detail*4.0
-		return lerpf(_base_height(edge,_core_cell(edge)),upland,transition)
+		return lerpf(_base_height(edge,_core_cell(edge),relocate_meridian_peak),upland,transition)
 	var peaks := 0.0
 	for peak: Vector4 in _peak_bins.get(key,_empty):
 		var fraction := maxf(0.0,1.0-p.distance_to(Vector2(peak.x,peak.y))/peak.z)
 		peaks += fraction*fraction*peak.w
+	if relocate_meridian_peak and p.x>-330.0 and p.x<2160.0 and p.y>4650.0 and p.y<6440.0:
+		var old_center:=Vector2(MERIDIAN_SURVEY_PEAK.x,MERIDIAN_SURVEY_PEAK.y)
+		var old:=maxf(0.0,1.0-p.distance_to(old_center)/MERIDIAN_SURVEY_PEAK.z)
+		var moved:=maxf(0.0,1.0-p.distance_to(MERIDIAN_VISIBLE_PEAK)/MERIDIAN_SURVEY_PEAK.z)
+		var preserve_hub:=smoothstep(200.0,410.0,p.distance_to(HUB_MAP))
+		peaks+=MERIDIAN_SURVEY_PEAK.w*(moved*moved-old*old*preserve_hub)
 	var broad := _noise.get_noise_2d(p.x*0.34,p.y*0.34)
 	var grit := _noise.get_noise_2d(p.x,p.y)
 	var wear := 0.74 + broad*0.32 + absf(grit)*0.19
@@ -2141,7 +2158,7 @@ func _height_sample(p: Vector2,key: Vector2i) -> float:
 		# Outer-band routes must grade the same surface used by the streamed
 		# visibility lattice and terrain collision, not only draw asphalt.
 		return _roadbed_height(p,expanded_ground) if fort_index_at(p)<0 else expanded_ground
-	var h := _uncut_height(p,key)
+	var h := _uncut_height(p,key,true)
 	if fort_index_at(p)<0 and _legacy_fort_at(p)<0:
 		h = _roadbed_height(p,h)
 	var strength := 0.0
@@ -2234,8 +2251,8 @@ func _cinder_crossing_grade(p: Vector2, h: float) -> float:
 			h = lerpf(h,terrace,blend)
 	return h
 
-func _uncut_height(p: Vector2,key: Vector2i) -> float:
-	var h := _base_height(p,key)
+func _uncut_height(p: Vector2,key: Vector2i,relocate_meridian_peak:=false) -> float:
+	var h := _base_height(p,key,relocate_meridian_peak)
 	var depth := _water_depth(p,key)
 	if depth>0.0:
 		h = lerpf(h,WATER_LEVEL-depth*0.38,smoothstep(0.0,7.0,depth))
@@ -2327,6 +2344,10 @@ func _ground_color(p: Vector2, h: float, key: Vector2i, _near: bool=true) -> Col
 	finish.a = sediment_bank if sediment_bank>0.0 and not _in_tunnel(p,18.0) else 0.0
 	return finish
 
+func _update_party_ship_visibility(distance_squared:float) -> void:
+	var range_m:=MERIDIAN_PARTY_VIEW_METERS if _party_ship_show else 1700.0
+	base.visible=distance_squared<range_m*range_m
+
 func update_view(player_position: Vector3, ai_enabled: bool, landing_only := false) -> void:
 	if command_arena_active():
 		var inside := _command_arena.contains_feet(player_position)
@@ -2336,7 +2357,7 @@ func update_view(player_position: Vector3, ai_enabled: bool, landing_only := fal
 		return
 	var mapped := _map(player_position)
 	if is_instance_valid(base):
-		base.visible = mapped.distance_squared_to(HUB_MAP) < 1700.0*1700.0
+		_update_party_ship_visibility(mapped.distance_squared_to(HUB_MAP))
 		base.set_defense_active(ai_enabled and mapped.distance_squared_to(HUB_MAP) < 135.0*135.0)
 	if not windows_expansion_enabled() and mapped.y < -15.0:
 		for id: String in _fort_live.keys():
@@ -2841,7 +2862,7 @@ func _baked_height(p: Vector2,cache: Dictionary,fine := false) -> float:
 	if history.has(source_key):
 		height = history[source_key]
 	else:
-		height = height_at(p) if use_fine else maxf(_roadbed_height(p,_raw_height(p)),WATER_LEVEL)
+		height = height_at(p) if use_fine else maxf(_roadbed_height(p,_uncut_height(p,_cell(p),true)),WATER_LEVEL)
 		if history.size()<HORIZON_HEIGHTS_PER_GROUP:
 			history[source_key] = height
 	cache[sample_key] = height
@@ -2872,7 +2893,7 @@ func _horizon_shared(q: Vector2) -> bool:
 	return low.x!=high.x and low.y!=high.y and (chunks.has(Vector2i(low.x,high.y)) or chunks.has(Vector2i(high.x,low.y)))
 
 func _horizon_height(q: Vector2) -> float:
-	return height_at(q) if _horizon_shared(q) else maxf(_roadbed_height(q,_raw_height(q)),WATER_LEVEL)
+	return height_at(q) if _horizon_shared(q) else maxf(_roadbed_height(q,_uncut_height(q,_cell(q),true)),WATER_LEVEL)
 
 func _ensure_chunk(key: Vector2i) -> void:
 	if chunks.has(key):

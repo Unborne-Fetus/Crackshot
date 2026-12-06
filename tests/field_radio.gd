@@ -510,19 +510,54 @@ func _run() -> void:
 		if hub._party_ball_unfold>0.0 and hub._party_ball_unfold<1.0:
 			shell_opening_seen=true
 			check(party_ball.position.y>=hub.PARTY_GLOBE_STACK_UP_Y-.002 and hub._party_ball_solid.collision_layer==0,"panels unfold only overhead and have no moving collision")
-			var earliest:float=smoothstep(0.0,1.0,minf(1.0,hub._party_ball_unfold/.77))
-			var low_bound:float=party_ball.position.y-160.0*earliest-2.37-float(party_ball.mesh.get_meta(&"max_plate_radius",100.0))
-			check(low_bound>hub.TRACK_Y+32.0,"even the broadest panel sweep stays clear of the track and roofline")
+
+	var party_world:Node3D=game.arena.open_world
+	party_world.update_settlement_party_beacons(.2,1.0,0.0,1760.0)
+	party_world._update_party_ship_visibility(8046.72*8046.72)
+	check(party_ball.is_visible_in_tree() and hub._party_beams[0].is_visible_in_tree(),"the actual five-mile party globe and beams are not hidden by ordinary ship streaming")
+	check(not hub._party_far_trim.is_empty() and hub._party_far_trim[0].is_visible_in_tree(),"distant hull strobes work without extending terrain")
 	check(packed_lift_seen and shell_opening_seen,"the sequence visibly lifts a stack before unfolding")
-	check(absf(party_ball.position.y-(hub.TRACK_Y+264.0))<.01 and hub._party_ball_low_y>hub.TRACK_Y+103.9,"the giant globe closes more than 100 meters above the track")
+	check(absf(party_ball.position.y-(hub.TRACK_Y+744.0-hub.PARTY_GLOBE_DOCK_INSET))<.01 and hub._party_ball_low_y>hub.TRACK_Y+103.9,"the giant globe closes more than 100 meters above the track")
+	# Read the actual GPU mesh data and mirror the shader's vertex motion.
+	# Check the continuous flight path at much finer intervals than the
+	# gameplay ticks, including lower plates during both directions.
+	var arrays:Array=party_ball.mesh.surface_get_arrays(0)
+	var vertices:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
+	var caps:PackedFloat32Array=arrays[Mesh.ARRAY_CUSTOM0]
+	var stacks:PackedFloat32Array=arrays[Mesh.ARRAY_CUSTOM1]
+	var low_sweep:=INF
+	for tick in range(0,257):
+		var unfold:=float(tick)/256.0
+		var center_y:=lerpf(hub.PARTY_GLOBE_STACK_UP_Y,hub.PARTY_GLOBE_RAISED_Y-hub.PARTY_GLOBE_DOCK_INSET,hub._party_globe_spread(unfold))
+		for v in vertices.size():
+			var offset:=v*4
+			var tile:=Vector3(caps[offset],caps[offset+1],caps[offset+2])
+			var step:=caps[offset+3]
+			var packed_y:=stacks[offset+1]
+			var progress:=smoothstep(0.0,1.0,clampf((unfold-step*.23)/.77,0.0,1.0))
+			var normal:=tile.normalized()
+			var raw_axis:=normal.cross(Vector3.UP)
+			var axis:=raw_axis.normalized() if raw_axis.length()>.001 else Vector3.RIGHT
+			var angle:=acos(clampf(normal.y,-1.0,1.0))*(1.0-progress)
+			var piece:Vector3=(vertices[v]-tile).rotated(axis,angle)*lerpf(28.0/640.0,1.0,progress)
+			low_sweep=minf(low_sweep,center_y+lerpf(packed_y,tile.y,progress)+piece.y-hub.TRACK_Y)
+	print("FIELD RADIO giant globe minimum folding clearance: ",low_sweep,"m above track")
+	check(low_sweep>32.0,"all plate vertices stay above the roofline during deployment and reverse stowage")
+
 	check(party_ball.mesh.get_meta(&"pentagons",0)==12 and party_ball.mesh.get_meta(&"hexagons",0)==350,"the shell has exactly 362 panels")
 	check(float(party_ball.mesh.get_meta(&"packed_radius",100.0))<hub.PARTY_HATCH_RADIUS-.3,"all folded tiles fit within the existing hatch")
 	check(party_ball.material_override is ShaderMaterial and bool(party_ball.material_override.get_shader_parameter(&"folding_tiles")),"the real hub uses the animated plate material")
-	check(hub._party_ball_solid.collision_layer==1 and (hub._party_ball_solid.get_child(0).shape as SphereShape3D).radius==160.0,"the closed 320-meter globe has a matching solid sphere")
+	check(hub._party_ball_solid.collision_layer==1 and (hub._party_ball_solid.get_child(0).shape as SphereShape3D).radius==640.0,"the closed 1,280-meter globe has a matching solid sphere")
 	check(hub._party_pedestal.visible and hub._party_pedestal_solid.collision_layer==1 and hub._party_pole_height>104.0,"the raised pedestal extends 104 meters from its well lip")
 	check(hub._party_pole_stage_length()+hub.PARTY_POLE_OVERLAP<=5.65,"one overlapped section fits into the existing storage depth when the sleeves nest")
 	var pole_top:MeshInstance3D=hub._party_pole_sleeves.back()
-	check(is_equal_approx(pole_top.position.y+pole_top.scale.y*.5,party_ball.position.y-160.0),"the top sleeve connects to the globe without a gap")
+	check(is_equal_approx(pole_top.position.y+pole_top.scale.y*.5,party_ball.position.y-640.0+hub.PARTY_GLOBE_DOCK_INSET),"the top sleeve connects to the globe without a gap")
+	var shell_contact:=INF
+	for i in range(0,vertices.size(),3):
+		var hit:Variant=Geometry3D.ray_intersects_triangle(Vector3(0,-700,0),Vector3.UP,vertices[i],vertices[i+1],vertices[i+2])
+		if hit is Vector3:
+			shell_contact=minf(shell_contact,(hit as Vector3).y)
+	check(absf(shell_contact+party_ball.position.y-(pole_top.position.y+pole_top.scale.y*.5))<.02,"the collar touches the actual faceted shell")
 	check(staged_pole_seen and hub._party_pole_sleeves.size()==20 and hub._party_pedestal_solid.get_child_count()==20,"twenty telescopic sleeves extend in stages, with matching settled collision")
 	for i in range(1,hub._party_pole_sleeves.size()):
 		var lower:MeshInstance3D=hub._party_pole_sleeves[i-1]

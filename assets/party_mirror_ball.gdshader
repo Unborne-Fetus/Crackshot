@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode shadows_disabled, cull_disabled;
+render_mode shadows_disabled, cull_disabled, fog_disabled;
 uniform float palette_phase = 0.0;
 uniform float ball_view_far = 0.0;
 // The landmark LOD is separate from the physical globe. A

@@ -216,14 +216,14 @@ func _run() -> void:
 	occluder.queue_free()
 	# Render the exact batched panel mesh and show that unfolding changes
 	# real geometry coverage, not just the material's brightness.
-	camera.far=900.0
-	camera.position=Vector3(95,285,420)
+	camera.far=3500.0
+	camera.position=Vector3(380,1140,1680)
 	camera.look_at(Vector3.ZERO)
 	globe.rotation=Vector3.ZERO
-	globe.mesh=preload("res://scripts/meridian_folding_globe.gd").build(160.0)
+	globe.mesh=preload("res://scripts/meridian_folding_globe.gd").build(640.0)
 	earth.set_shader_parameter(&"folding_tiles",true)
-	earth.set_shader_parameter(&"shell_radius",160.0)
-	earth.set_shader_parameter(&"packed_panel_scale",.175)
+	earth.set_shader_parameter(&"shell_radius",640.0)
+	earth.set_shader_parameter(&"packed_panel_scale",28.0/640.0)
 	earth.set_shader_parameter(&"ball_view_far",camera.far)
 	earth.set_shader_parameter(&"landmark_deployed",0.0)
 	globe.hide()
@@ -245,6 +245,25 @@ func _run() -> void:
 		check(reveal.save_png(OUT+"05c-unfold-%.2f.png"%open)==OK,"capture real folding tiles")
 	print("PARTY OPTICS folding Earth coverage: ",coverages,"; green pixels ",green_shell)
 	check(coverages[0]>4 and coverages[1]>coverages[0]*5 and coverages[2]>coverages[0]*20 and green_shell>80,"the real planet grows from the packed plates and maintains Earth color")
+	# Exercise the actual full-size tiled mesh at map-scale distance, too.
+	camera.far=1760.0
+	camera.position=Vector3(0,0,44000)
+	camera.look_at(Vector3.ZERO)
+	earth.set_shader_parameter(&"ball_view_far",camera.far)
+	earth.set_shader_parameter(&"landmark_deployed",1.0)
+	globe.hide()
+	var tiled_control:=await capture()
+	globe.show()
+	var tiled_far:=await capture()
+	var tiled_center:=tiled_far.get_size()/2
+	var tiled_pixels:=0
+	for y in range(tiled_center.y-20,tiled_center.y+21):
+		for x in range(tiled_center.x-20,tiled_center.x+21):
+			if tiled_far.get_pixel(x,y).get_luminance()-tiled_control.get_pixel(x,y).get_luminance()>.06:
+				tiled_pixels+=1
+	print("PARTY OPTICS 44km tiled 1280m globe: ",tiled_pixels," lit pixels")
+	check(tiled_pixels>=100,"the full-size tiled globe survives low camera clipping from 44 km")
+	check(tiled_far.save_png(OUT+"05d-44km-tiled-earth.png")==OK,"capture the full-size globe at distance")
 	# Render the same decorative billboard shader used at every settlement.
 	globe.hide()
 	camera.far=2000.0
@@ -314,6 +333,42 @@ func _run() -> void:
 		else:
 			check(different>=6,"the distant firework shape changes between styles")
 		check(frame.save_png(OUT+"06b-distant-firework-"+str(style)+".png")==OK,"capture distant firework style")
+	# Check both smaller ship fireworks and hull accents at the same
+	# distance and normal low-detail far clip, not merely in the near view.
+	quad.size=Vector2(195,195)
+	effect.set_shader_parameter(&"effect_width",195.0)
+	effect.set_shader_parameter(&"remote_min_angle",.052)
+	effect.set_shader_parameter(&"burst_style",2)
+	var ship_remote:=await capture()
+	var ship_energy:=0.0
+	var center:=ship_remote.get_size()/2
+	for y in range(center.y-24,center.y+25):
+		for x in range(center.x-24,center.x+25):
+			ship_energy+=maxf(0.0,ship_remote.get_pixel(x,y).get_luminance()-distant_background.get_pixel(x,y).get_luminance())
+	check(ship_energy>1.0,"the smaller Meridian firework is visible at 9.2 km")
+	check(ship_remote.save_png(OUT+"07-meridian-firework.png")==OK,"capture distant ship fireworks")
+	burst.hide()
+	var trim:=MeshInstance3D.new()
+	var strip:=BoxMesh.new()
+	strip.size=Vector3(110.0,12.0,12.0)
+	trim.mesh=strip
+	trim.extra_cull_margin=50000.0
+	var accent:=ShaderMaterial.new()
+	accent.shader=preload("res://assets/party_distant_trim.gdshader")
+	accent.set_shader_parameter(&"clip_far",camera.far)
+	accent.set_shader_parameter(&"show_gain",1.0)
+	accent.set_shader_parameter(&"tint",Color(.28,.95,1.0))
+	trim.material_override=accent
+	viewport.add_child(trim)
+	trim.position=burst.position
+	var ship_trim:=await capture()
+	var trim_energy:=0.0
+	for y in range(center.y-3,center.y+4):
+		for x in range(center.x-10,center.x+11):
+			trim_energy+=maxf(0.0,ship_trim.get_pixel(x,y).get_luminance()-distant_background.get_pixel(x,y).get_luminance())
+	check(trim_energy>.20,"the real hull accent shader is visible at 9.2 km")
+	check(ship_trim.save_png(OUT+"08-distant-ship-hull-trim.png")==OK,"capture distant Meridian hull lights")
+
 	if failures==0:
 		print("CRACKSHOT PARTY OPTICS PASS")
 	quit(int(failures>0))

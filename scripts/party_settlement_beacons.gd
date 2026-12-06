@@ -85,6 +85,8 @@ func _make_celebration(quad:QuadMesh,point:Vector3,label:String) -> MeshInstance
 	display.extra_cull_margin=SHOW_CULL_MARGIN
 	var sparkle:=ShaderMaterial.new()
 	sparkle.shader=CELEBRATION
+	sparkle.set_shader_parameter(&"effect_width",(quad.size.x))
+	sparkle.set_shader_parameter(&"remote_min_angle",.052 if label=="MeridianFirework" else .05)
 	display.material_override=sparkle
 	display.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(display,true)

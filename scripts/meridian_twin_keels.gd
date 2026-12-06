@@ -45,6 +45,8 @@ var _shape_pool: Dictionary[Vector3,BoxShape3D] = {}
 var _cabin_floor_finish: ShaderMaterial
 var _cabin_floor_strip: ShaderMaterial
 var _cabin_side_finish: ShaderMaterial
+const DISTANT_TRIM_SHADER := preload("res://assets/party_distant_trim.gdshader")
+var _party_far_trim:Array[MeshInstance3D]=[]
 var _rainbow_exhausts: Array[StandardMaterial3D] = []
 var _exhaust_plumes: Array[StandardMaterial3D] = []
 var _exhaust_meshes: Array[MeshInstance3D] = []
@@ -73,11 +75,17 @@ var _party_hatch_panels:Array[MeshInstance3D]=[]
 var _party_hatch_bodies:Array[StaticBody3D]=[]
 var _party_reflections:Array[SpotLight3D]=[]
 const PARTY_HATCH_RADIUS:=9.0
-const PARTY_BALL_RADIUS := 160.0
+const PARTY_BALL_RADIUS := 640.0
+const PARTY_GLOBE_CLEARANCE := 104.0
+# The faceted shell's axial underside is 4.507 m above a perfect sphere.
+# Seat the shell on the existing collar without extending the telescopic pole.
+const PARTY_GLOBE_DOCK_INSET := 4.51
+# Keep the deck light pools in range rather than moving them out with the art.
+const PARTY_REFLECTION_RADIUS := 160.0
 const PARTY_GLOBE_MESH := preload("res://scripts/meridian_folding_globe.gd")
-const PARTY_GLOBE_RAISED_Y := TRACK_Y+264.0
+const PARTY_GLOBE_RAISED_Y := TRACK_Y+PARTY_GLOBE_CLEARANCE+PARTY_BALL_RADIUS
 const PARTY_GLOBE_PARKED_Y := TRACK_Y-.52-2.75
-const PARTY_GLOBE_STACK_UP_Y := TRACK_Y+106.37
+const PARTY_GLOBE_STACK_UP_Y := TRACK_Y+PARTY_GLOBE_CLEARANCE+PARTY_GLOBE_MESH.STACK_HALF_HEIGHT
 const PARTY_GLOBE_DEPLOY_SECONDS := 7.8
 const PARTY_GLOBE_RETURN_SECONDS := 6.7
 const PARTY_POLE_STAGES := 20
@@ -297,6 +305,7 @@ func _keel(side: float) -> void:
 		if is_instance_valid(band):
 			band.hide()
 			_rainbow_perimeter.append(band)
+			_add_party_far_trim(n,band.position,Vector3(12,(low_b-low_a).length(),12),band.basis)
 		# The small raised quarters-side infill is intentionally absent.
 		# Keep the lower recessed rim and the actual quarters building.
 	_finish(n,"FlightDeck",deck,"floor",true)
@@ -327,6 +336,17 @@ func _keel(side: float) -> void:
 		plume.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_exhaust_plumes.append(vapor)
 		_exhaust_meshes.append(plume)
+		_add_party_far_trim(n,center-Vector3.UP*14.0,Vector3(14.0,27.0,14.0),Basis.IDENTITY)
+
+func _add_party_far_trim(parent:Node3D,at:Vector3,size:Vector3,orientation:Basis) -> void:
+	var accent:=_box(parent,"DistantRainbowTrim",at,size,"light",false,orientation)
+	var mat:=ShaderMaterial.new()
+	mat.shader=DISTANT_TRIM_SHADER
+	accent.material_override=mat
+	accent.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	accent.extra_cull_margin=PARTY_BEAM_CULL_MARGIN
+	accent.hide()
+	_party_far_trim.append(accent)
 
 func _build_exhaust_plume(parent:Node3D,center:Vector3,seed_index:int) -> MeshInstance3D:
 	# A deterministic lumpy, asymmetric stream, rather than a straight cone.
@@ -495,15 +515,16 @@ func _update_party_ball(enabled:bool,delta:float) -> void:
 	# exactly the same path is reversed before the hatch can close.
 	var lift:=smoothstep(0.0,.46,_party_ball_rise)
 	var unfolding:=clampf((_party_ball_rise-.46)/.54,0.0,1.0)
-	var spread:=smoothstep(0.0,1.0,unfolding)
+	var spread:=_party_globe_spread(unfolding)
 	_party_ball_unfold=unfolding
 	_party_ball.position.y=lerpf(PARTY_GLOBE_PARKED_Y,PARTY_GLOBE_STACK_UP_Y,lift)+(PARTY_GLOBE_RAISED_Y-PARTY_GLOBE_STACK_UP_Y)*spread
 	var nominal_half_height:=lerpf(PARTY_GLOBE_MESH.STACK_HALF_HEIGHT,PARTY_BALL_RADIUS,spread)
 	# These bounds describe the settled stack and globe, and the nominal
 	# supporting envelope in between. The entire unfolding occurs above deck.
 	_party_ball_low_y=_party_ball.position.y-nominal_half_height
+	_party_ball.position.y-=PARTY_GLOBE_DOCK_INSET*spread
 	_party_ball_high_y=_party_ball.position.y+nominal_half_height
-	var turn_gain:=smoothstep(.7,1.0,spread)
+	var turn_gain:=smoothstep(.85,1.0,unfolding)
 	_party_ball.rotation.y=fposmod(_party_ball.rotation.y+dt*.17*turn_gain,TAU)
 	if is_zero_approx(_party_ball_rise):
 		_party_ball.rotation.y=0.0
@@ -518,7 +539,7 @@ func _update_party_ball(enabled:bool,delta:float) -> void:
 	# Only enable the two matching stationary shapes once fully raised.
 	# During retraction, leave no moving collision crossing the infield.
 	var deployed:=_party_ball_unfold>=1.0
-	_party_ball_solid.position=_party_ball.position
+	_party_ball_solid.position=_party_ball.position+Vector3.UP*(PARTY_GLOBE_DOCK_INSET*spread)
 	_party_ball_solid.collision_layer=1 if deployed else 0
 	_party_pedestal_solid.collision_layer=1 if deployed else 0
 	for i in _party_reflections.size():
@@ -527,11 +548,17 @@ func _update_party_ball(enabled:bool,delta:float) -> void:
 		var radial:=Vector3(cos(angle),0,sin(angle))
 		var source_dir:Vector3=(radial*.83+Vector3.DOWN*.52).normalized()
 		var direction:Vector3=(radial*(.45+.12*sin(angle*2.0))+Vector3.DOWN*.90).normalized()
-		lamp.position=_party_ball.position+source_dir*(nominal_half_height+.05)
+		var reflection_radius:=lerpf(PARTY_GLOBE_MESH.STACK_HALF_HEIGHT,PARTY_REFLECTION_RADIUS,spread)
+		lamp.position=Vector3(_party_ball.position.x,_party_ball_low_y+reflection_radius,_party_ball.position.z)+source_dir*(reflection_radius+.05)
 		lamp.basis=Basis(Quaternion(Vector3.FORWARD,direction))
 		lamp.light_color=_party_tint(_rainbow_phase+float(i)/6.0,.68)
 		lamp.light_energy=12.0*smoothstep(.55,1.0,_party_ball_rise)*smoothstep(0.0,1.0,_party_strength)
 		lamp.visible=lamp.light_energy>.001
+
+static func _party_globe_spread(unfolding:float) -> float:
+	# Mostly follow the earliest plate to clear the roof; retain a small
+	# full-span component so the center lowers as soon as folding resumes.
+	return lerpf(smoothstep(0.0,1.0,minf(1.0,unfolding/.77)),smoothstep(0.0,1.0,unfolding),.05)
 
 func _party_tint(hue:float,saturation:float=1.0) -> Color:
 	# Move between six distinct hues, one step per beat. Keep the
@@ -567,6 +594,8 @@ func set_party_view_distance(clip:float) -> void:
 	(_party_ball.material_override as ShaderMaterial).set_shader_parameter(&"ball_view_far",clip)
 	for beam in _party_beams:
 		(beam.material_override as ShaderMaterial).set_shader_parameter(&"beam_view_far",clip)
+	for accent in _party_far_trim:
+		(accent.material_override as ShaderMaterial).set_shader_parameter(&"clip_far",clip)
 
 func _update_party_beam_pose(index:int) -> void:
 	var beam:=_party_beams[index]
@@ -1552,6 +1581,13 @@ func set_underside_rainbow(enabled: bool,delta: float) -> void:
 		p.scale=Vector3(1.0+.13*pulse,1.0+.23*sin(_exhaust_phase*1.6+float(i)),1.0-.10*pulse)
 	_party_strength=move_toward(_party_strength,1.0 if enabled else 0.0,clampf(delta,0.0,.1)/1.8)
 	var blend:=smoothstep(0.0,1.0,_party_strength)
+	for i in _party_far_trim.size():
+		var accent:=_party_far_trim[i]
+		accent.visible=blend>0.0
+		if accent.visible:
+			var mat:=accent.material_override as ShaderMaterial
+			mat.set_shader_parameter(&"show_gain",blend)
+			mat.set_shader_parameter(&"tint",_party_tint(_rainbow_phase+float(i)*.16,.86))
 	_update_party_ball(enabled,delta)
 	if enabled or _party_strength>0.0:
 		if not _rainbow_active:
