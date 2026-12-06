@@ -4,10 +4,14 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
-## Field Test 305 (v0.305.0)
+## Field Test 306 (v0.306.0)
 
 - Replace the handgun with the supplied Colt Navy model, finished after the Blondie reference: blued steel, case-hardened frame, aged brass, walnut grips and silver snake inlays.
 - Share the new art across held, dual-wield and near/distant Workshop models. Fit cosmetic hammer and cylinder motion to the existing fire, inspection and reload timing; retain weapon balance and ammunition.
+
+## Field Test 305 (v0.305.0)
+
+- Reuse immutable frontier settlement box and capsule meshes and material palettes across chunk reloads. Bound primitive caches and avoid redundant fallback material creation.
 
 ## Field Test 304 (v0.304.0)
 

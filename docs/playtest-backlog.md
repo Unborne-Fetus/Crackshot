@@ -652,3 +652,7 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 ### Field Test 304 — wildlife skin relief and live preview coverage
 
 - Follow-up to `042017717ee59b12bb14f3da96316447` (museum animals' idle and visual detail). Current source already provides distinct idle gestures for twenty species. Add bounded view-space pore relief to their shared near-detail shader, preserving mesh, pigment, distant proxy and shadow budgets. Exercise gallery animation dispatch and material binding for all twenty live museum fauna rather than direct actor calls. Visual and runtime verification pending.
+
+### Field Test 305 — frontier settlement resource reuse
+
+- Performance follow-up: report `090d8ba59a51a829327c5bf6e2b8005c` describes freezes in the Atrium but its final samples are 56 FPS/17 ms, insufficient to identify the stall. Independently remove avoidable settlement stream-in allocations by retaining immutable shared materials, caching exact-size primitives with a 192-entry limit per type, and bypassing unused fallback materials for textured structures. Keep all placement, collider, tint and resident behavior unchanged. Test resource identity across seven settlements and after free/reload, and cache bounds. Frame-time improvement and runtime verification pending; original Atrium report remains open.

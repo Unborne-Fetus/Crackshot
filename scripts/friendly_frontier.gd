@@ -59,7 +59,34 @@ static func build_chunk(holder: Node3D, origin: Vector2, extent: Vector2, ground
 		if rect.has_point(p):
 			load("res://scripts/friendly_frontier.gd").new()._build(holder, origin, ground, row)
 
-var _materials: Dictionary = {}
+# Shared immutable palette and primitive resources survive chunk eviction.
+# Bound the variable-dimension cache; unique slopes need not remain resident.
+const PRIMITIVE_CACHE_LIMIT := 192
+static var _materials: Dictionary = {}
+static var _box_meshes: Dictionary = {}
+static var _capsule_meshes: Dictionary = {}
+
+static func _box_geometry(size: Vector3) -> BoxMesh:
+	if _box_meshes.has(size):
+		return _box_meshes[size] as BoxMesh
+	var shape := BoxMesh.new()
+	shape.size = size
+	if _box_meshes.size()<PRIMITIVE_CACHE_LIMIT:
+		_box_meshes[size]=shape
+	return shape
+
+static func _capsule_geometry(radius: float,height: float) -> CapsuleMesh:
+	var key := Vector2(radius,height)
+	if _capsule_meshes.has(key):
+		return _capsule_meshes[key] as CapsuleMesh
+	var mesh := CapsuleMesh.new()
+	mesh.radius = radius
+	mesh.height = height
+	mesh.radial_segments = 8
+	mesh.rings = 3
+	if _capsule_meshes.size()<PRIMITIVE_CACHE_LIMIT:
+		_capsule_meshes[key]=mesh
+	return mesh
 
 func _build(holder: Node3D, origin: Vector2, ground: Callable, row: Dictionary) -> void:
 	var p: Vector2 = row["position"]
@@ -199,9 +226,17 @@ func _structure_material(color: Color, profile: StringName) -> ShaderMaterial:
 	return _materials[key] as ShaderMaterial
 
 func _box(parent: Node3D, at: Vector3, size: Vector3, color: Color, collides: bool = false, lit: bool = false, profile: StringName = &"") -> MeshInstance3D:
-	var shape := BoxMesh.new()
-	shape.size = size
-	var mi := _mesh(parent,at,shape,color,lit)
+	var shape := _box_geometry(size)
+	# Avoid constructing a plain fallback material before replacing it.
+	var mi: MeshInstance3D
+	if STRUCTURAL_FINISHES.has(profile) and not lit:
+		mi = MeshInstance3D.new()
+		mi.mesh = shape
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(mi)
+		mi.position = at
+	else:
+		mi = _mesh(parent,at,shape,color,lit)
 	if STRUCTURAL_FINISHES.has(profile) and not lit:
 		mi.material_override=_structure_material(color,profile)
 		mi.set_meta(&"structure_finish",profile)
@@ -216,12 +251,7 @@ func _box(parent: Node3D, at: Vector3, size: Vector3, color: Color, collides: bo
 	return mi
 
 func _capsule(parent: Node3D, at: Vector3, radius: float, height: float, color: Color) -> MeshInstance3D:
-	var mesh := CapsuleMesh.new()
-	mesh.radius = radius
-	mesh.height = height
-	mesh.radial_segments = 8
-	mesh.rings = 3
-	return _mesh(parent,at,mesh,color)
+	return _mesh(parent,at,_capsule_geometry(radius,height),color)
 
 func _label(parent: Node3D, at: Vector3, caption: String, color: Color, px: int, scale_per_px: float) -> Label3D:
 	var label := Label3D.new()
