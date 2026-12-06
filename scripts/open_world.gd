@@ -2667,8 +2667,9 @@ func _bake_coarse_cell(cell: Vector2i,start: Vector2,mask: int,bake_cache: Dicti
 	if true in borders:
 		var emit_road := Callable()
 		if not strips.is_empty():
+			var edge_flags := _road_edge_flags(cell,strips)
 			emit_road = func(points: PackedVector2Array,levels: Vector3) -> void:
-				road_count[0] += _stitch_road_triangle(roads,strips,points,levels,start)
+				road_count[0] += _stitch_road_triangle(roads,strips,points,levels,start,edge_flags)
 		_stitch_coarse_cell(surface,origin,start,step,borders,0,bake_cache,emit_road)
 	else:
 		for y in COARSE_RESOLUTION + 1:
@@ -4444,15 +4445,17 @@ func _road_on_regular_cell(surface: SurfaceTool,key: Vector2i,origin: Vector2,me
 	var step := extent/resolution
 	if step.x<.001 or step.y<.001:
 		return 0
-	# Use only ordinary live pavement for the first shoulder pass. Coarse
-	# terrain, protected merge cells, and tunnel approaches stay unchanged.
-	var shoulders := not coarse and _paint_junction_for_cell(key)<0 and not _tunnel_bins.has(key)
+	# The same edge selection is shared by fine, regular coarse and
+	# stitched coarse meshes. Protected merges and tunnel approaches
+	# retain the original unobstructed pavement.
+	var edge_flags := _road_edge_flags(key,strips)
 	var count := 0
 	var cached: Dictionary = {}
 	var rows: PackedFloat32Array = _terrain_samples.get(key,PackedFloat32Array()) if not coarse else PackedFloat32Array()
 	var stride := resolution+1
-	for strip: Dictionary in strips:
-		var lip := shoulders and _road_edge_has_clear_shoulder(strip,strips)
+	for strip_index in strips.size():
+		var strip: Dictionary = strips[strip_index]
+		var lip: bool = edge_flags[strip_index]
 		var first := Vector2i(((Vector2(strip.lower)-origin)/step).floor()).clamp(Vector2i.ZERO,Vector2i.ONE*(resolution-1))
 		var last := Vector2i(((Vector2(strip.upper)-origin)/step).floor()).clamp(Vector2i.ZERO,Vector2i.ONE*(resolution-1))
 		for y in range(first.y,last.y+1):
@@ -4475,6 +4478,13 @@ func _road_on_regular_cell(surface: SurfaceTool,key: Vector2i,origin: Vector2,me
 				count += Road.emit_triangle(surface,strip,PackedVector2Array([rear,far,right]),Vector3(levels.z,levels.w,levels.y),mesh_origin,Road.DRAW_BIAS,marking,lip)
 	return count
 
+func _road_edge_flags(key: Vector2i,strips: Array[Dictionary]) -> Array[bool]:
+	var result: Array[bool] = []
+	var shoulders := _paint_junction_for_cell(key)<0 and not _tunnel_bins.has(key)
+	for strip: Dictionary in strips:
+		result.append(shoulders and _road_edge_has_clear_shoulder(strip,strips))
+	return result
+
 func _road_edge_has_clear_shoulder(strip: Dictionary,strips: Array[Dictionary]) -> bool:
 	var line: Array = strip.line
 	for other: Dictionary in strips:
@@ -4489,13 +4499,14 @@ func _road_edge_has_clear_shoulder(strip: Dictionary,strips: Array[Dictionary]) 
 	return true
 
 func _stitch_road_triangle(surface: SurfaceTool,strips: Array[Dictionary],points: PackedVector2Array,
-		levels: Vector3,origin: Vector2) -> int:
+		levels: Vector3,origin: Vector2,edge_flags: Array[bool]) -> int:
 	var lower := points[0].min(points[1]).min(points[2])
 	var upper := points[0].max(points[1]).max(points[2])
 	var count := 0
-	for strip: Dictionary in strips:
+	for i in strips.size():
+		var strip: Dictionary = strips[i]
 		if Road.overlaps(strip,lower,upper):
-			count += Road.emit_triangle(surface,strip,points,levels,origin,Road.DRAW_BIAS,strip.get("markings",true))
+			count += Road.emit_triangle(surface,strip,points,levels,origin,Road.DRAW_BIAS,strip.get("markings",true),edge_flags[i])
 	return count
 
 # Reject a collision-solver correction through solid terrain. Height data

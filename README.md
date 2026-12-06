@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 382 (v0.382.0)
+
+- Extend modeled ordinary-road shoulders to regular and stitched horizon meshes, using one shared per-cell edge-selection pass. Preserve the existing merge and tunnel exclusions, terrain grade, collision and batching. Add a regression comparing the actual stitched geometry against both original and raised-edge vertex arrays.
+
 ## Field Test 381 (v0.381.0)
 
 - Close the exposed sides of the Meridian ramp with steel panels. The road surface, guardrails and driving collision stay where they were.

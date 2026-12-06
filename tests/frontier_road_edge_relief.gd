@@ -59,6 +59,20 @@ func _run() -> void:
 	var clear_set: Array[Dictionary] = [linear,miter]
 	var merge_set: Array[Dictionary] = [linear,fork]
 	var masks: bool = fake._road_edge_has_clear_shoulder(linear,clear_set) and not fake._road_edge_has_clear_shoulder(linear,merge_set)
+	# The actual horizon stitch must reproduce the same clipped shoulder
+	# vertices as a regular cell, including the original no-edge path.
+	var stitch_strips: Array[Dictionary] = [linear]
+	var stitch_ok := true
+	for enabled: bool in [false,true]:
+		var stitched := SurfaceTool.new()
+		stitched.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var flags: Array[bool] = [enabled]
+		fake._stitch_road_triangle(stitched,stitch_strips,PackedVector2Array([Vector2(-6,-10),Vector2(-6,10),Vector2(6,-10)]),Vector3(2,4,2),Vector2.ZERO,flags)
+		fake._stitch_road_triangle(stitched,stitch_strips,PackedVector2Array([Vector2(-6,10),Vector2(6,10),Vector2(6,-10)]),Vector3(4,4,2),Vector2.ZERO,flags)
+		stitched.generate_normals()
+		var stitched_mesh := stitched.commit()
+		var stitched_vertices: PackedVector3Array = stitched_mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		stitch_ok = stitch_ok and stitched_vertices==(verts if enabled else original)
 	fake.free()
 	var apron := SurfaceTool.new()
 	apron.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -77,7 +91,7 @@ func _run() -> void:
 		max_height = maxf(max_height,v.y)
 	apron_ok = apron_ok and absf(max_height-.081)<.001
 	apron_node.free()
-	var ok := clean and masks and apron_ok and relief.get_surface_count()==1 and verts.size()>original.size()
+	var ok := clean and masks and apron_ok and stitch_ok and relief.get_surface_count()==1 and verts.size()>original.size()
 	var no_ridge: PackedVector3Array = protected.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 	ok = ok and no_ridge==original and upward==8 and outside==8 and left_side==4 and right_side==4
 	# Four clipped edge pieces at four triangles each: 48 more vertices
