@@ -27,6 +27,9 @@ func _run() -> void:
 	arena.build()
 	arena.set_physics_process(false)
 	arena.set_outdoor_view(true)
+	# Advance neither ripples nor sky/foliage between the before and after frames.
+	# The only change in the capture must be visibility of the same ice mesh.
+	arena.set_environment_motion_active(false)
 	var world: Node3D=arena.open_world
 	var center: Vector3=world._world(Ice.ANCHOR,world.height_at(Ice.ANCHOR))
 	for i in range(24):
@@ -78,13 +81,21 @@ func _run() -> void:
 		var before := await _frame()
 		ice.show()
 		var after := await _frame()
+		ice.hide()
+		var control := await _frame()
+		ice.show()
 		var count := 0
+		var drift := 0
 		for y in range(after.get_height()):
 			for x in range(after.get_width()):
 				var a:=before.get_pixel(x,y)
 				var b:=after.get_pixel(x,y)
-				if absf(a.r-b.r)+absf(a.g-b.g)+absf(a.b-b.b)>.045:
+				var c:=control.get_pixel(x,y)
+				var background:=absf(a.r-c.r)+absf(a.g-c.g)+absf(a.b-c.b)
+				drift+=int(background>.045)
+				if absf(a.r-b.r)+absf(a.g-b.g)+absf(a.b-b.b)>maxf(.045,2.0*background+.004):
 					count+=1
+		_check(drift<1500,"unchanged shoreline control outside the ice toggle (%d changed pixels)" % drift)
 		_check(count>700 and count<100000,"visible but bounded shoreline dressing (%d changed pixels)" % count)
 		_check(before.save_png(OUTPUT+"01-original-shore.png")==OK and after.save_png(OUTPUT+"02-blended-ice.png")==OK,"save same-camera shore comparison")
 	if failures==0:
