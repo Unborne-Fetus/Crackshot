@@ -216,7 +216,7 @@ func _run() -> void:
 			var extent := Room.SignFit.dimensions(label)
 			assert(label.text==display_name and is_equal_approx(label.position.y,stand.y+Room.SPECIMEN_NAME_Y))
 			assert(absf((label.position-stand).dot(normal)-depth-Room.SPECIMEN_LABEL_OFFSET)<.001 and extent.y<=.161)
-			assert(label.visibility_range_end==Room.SPECIMEN_NAME_RANGE and label.position.y+extent.y*.5<stand.y+.66,"name is fitted below the model on its physical plinth")
+			assert(is_equal_approx(label.visibility_range_end,Room.SPECIMEN_NAME_RANGE) and label.position.y+extent.y*.5<stand.y+.66,"name is fitted below the model on its physical plinth")
 
 	var triangles := 0
 	var minis := 0

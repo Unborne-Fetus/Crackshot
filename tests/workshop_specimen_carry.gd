@@ -73,7 +73,8 @@ func _run() -> void:
 		var expected_y := Room.SPECIMEN_NAME_Y if is_name else Room.SPECIMEN_SCALE_Y
 		assert(absf(node.position.y-stand.y-expected_y)<.001)
 		assert(absf((node.position-stand).dot(normal)-depth-Room.SPECIMEN_LABEL_OFFSET)<.001)
-		assert(node.visibility_range_end==(Room.SPECIMEN_NAME_RANGE if is_name else Room.SPECIMEN_SIZE_RANGE))
+		var expected_range: float = Room.SPECIMEN_NAME_RANGE if is_name else Room.SPECIMEN_SIZE_RANGE
+		assert(is_equal_approx(node.visibility_range_end,expected_range),"caption uses its intended close inspection range")
 		assert(not node.no_depth_test and not node.double_sided)
 	assert(titles==room._factory.catalog.size()*2 and scales==titles,"every specimen has two close-range mounted caption pairs, not floating text")
 	for collider in room._specimen_colliders:
