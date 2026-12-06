@@ -2316,6 +2316,7 @@ func update_view(player_position: Vector3, ai_enabled: bool, landing_only := fal
 				enemy.active = false
 		return
 	var center := _cell(mapped)
+	var cold_walk_handoff := false
 	if center != _focus:
 		_focus = center
 		if landing_only:
@@ -2332,9 +2333,14 @@ func update_view(player_position: Vector3, ai_enabled: bool, landing_only := fal
 			for x in range(-WALK_RADIUS,WALK_RADIUS+1):
 				var key := center+Vector2i(x,y)
 				if _valid_cell(key):
+					if not chunks.has(key):
+						cold_walk_handoff = true
 					_ensure_chunk(key)
 					_set_collision(key,true)
+					var may_bake_growth := not _flora_collision.has(key) and not _dormant_flora.has(key)
 					_set_flora_collision(key,true)
+					if may_bake_growth and _flora_collision.has(key):
+						cold_walk_handoff = true
 		for key: Vector2i in _flora_collision.keys():
 			var diff: Vector2i = (key-center).abs()
 			if maxi(diff.x,diff.y)>WALK_RADIUS:
@@ -2363,7 +2369,11 @@ func update_view(player_position: Vector3, ai_enabled: bool, landing_only := fal
 	var background_step := not landing_only
 	if background_step and Engine.is_in_physics_frame():
 		var frame := Engine.get_process_frames()
-		background_step = frame != _background_stream_frame
+		# Required walking terrain and a first-time foliage collider already
+		# spent the present frame's streaming budget. Do not stack a distant
+		# fine tile and horizon bake on top; same-frame catch-up still cannot
+		# run them, while already-visible ownership below remains atomic.
+		background_step = frame != _background_stream_frame and not cold_walk_handoff
 		_background_stream_frame = frame
 	# Web also retains its wall-clock limits for the shared main thread.
 	var web := OS.has_feature("web")
@@ -3173,8 +3183,9 @@ func _set_flora_collision(key: Vector2i,enabled: bool) -> void:
 	else:
 		var faces := _growth_collision_faces(data_list)
 		fitted = ConcavePolygonShape3D.new()
-		fitted.set_faces(faces)
+		# Set the final sidedness before loading faces to avoid baking twice.
 		fitted.backface_collision = true
+		fitted.set_faces(faces)
 		face_bytes = faces.size() * 12
 	body.set_meta(&"fitted_face_bytes",face_bytes)
 	_add_prop_collider(body,fitted,Vector3.ZERO)
@@ -3543,7 +3554,7 @@ func _field_cover(holder: Node3D,key: Vector2i, origin: Vector2, extent: Vector2
 			continue
 		if MeridianMosaic.contains(cover_at) and MeridianMosaic.coverage(cover_at)>.35:
 			continue
-		if _cell(cover_at)!=key or not _growth_clearance_in_cell(cover_at,12.0,key):
+		if _cell(cover_at)!=key:
 			continue
 		var h := _cover_height(cover_at,origin,tile_end,lattice_step,grid)
 		if h<WATER_LEVEL+.80 or h>360.0:
@@ -3555,6 +3566,9 @@ func _field_cover(holder: Node3D,key: Vector2i, origin: Vector2, extent: Vector2
 		var dx := (_cover_height(cover_at+Vector2(x_tap,0.0),origin,tile_end,lattice_step,grid)-h)*signf(x_tap)
 		var dy := (_cover_height(cover_at+Vector2(0.0,y_tap),origin,tile_end,lattice_step,grid)-h)*signf(y_tap)
 		if maxf(absf(dx),absf(dy))>.62:
+			continue
+		# Reject unsuitable ground before walking road and structure bins.
+		if not _growth_clearance_in_cell(cover_at,12.0,key):
 			continue
 		var kind := biome_at(cover_at)
 		var width := scatter.randf_range(1.45,4.10)

@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 402 (v0.402.0)
+
+- Keep nearby ground and foliage collision ready when crossing a new terrain tile without adding distant terrain and horizon work to that same frame.
+- Set up solid foliage more efficiently without changing its shape or how it blocks from either side.
+- Reject steep or submerged ground-cover samples before checking nearby roads and structures. Keep the same plants, colors, distribution, and clearances.
+
 ## Field Test 401 (v0.401.0)
 
 - Reduce first-time Meridian meadow placement work by sampling the already-loaded terrain grid. The same plants, slopes, colors, and ground collision remain.

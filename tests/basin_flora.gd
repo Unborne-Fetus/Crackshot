@@ -510,6 +510,11 @@ func _check_dormant_flora(world: RecordWorld,key: Vector2i) -> bool:
 	var before := space.intersect_ray(ray)
 	if before.get("collider")!=original:
 		return false
+	# Probe the reverse side of the same triangle while the fresh shape is live.
+	var reverse_ray := PhysicsRayQueryParameters3D.create(ray.to,ray.from,1)
+	var reverse_hit := space.intersect_ray(reverse_ray)
+	if reverse_hit.get("collider")!=original or not Vector3(reverse_hit.position).is_equal_approx(before.position):
+		return false
 	world._set_flora_collision(key,false)
 	if original.collision_layer!=0 or world._flora_collision.has(key) or not world._dormant_flora.has(key):
 		return false
