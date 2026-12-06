@@ -17,7 +17,7 @@ const FaunaSpecies = preload("res://scripts/basin_fauna_species.gd")
 const Flora = preload("res://scripts/basin_flora.gd")
 const Turret = preload("res://scripts/fortress_turret.gd")
 const RampSentinel := preload("res://scripts/ramp_sentinel.gd")
-const Polisher = preload("res://scripts/hub_polisher.gd")
+const CleaningSpray := preload("res://scripts/hub_cleaning_spray.gd")
 const CleaningCloth := preload("res://scripts/cleaning_cloth.gd")
 const Geology = preload("res://scripts/basin_geology.gd")
 const Nature := preload("res://scripts/basin_natural_formations.gd")
@@ -53,7 +53,7 @@ func _add(group: int, id: String, title: String, source: StringName, variant: in
 func _build_catalog() -> void:
 	_add(0,"field_suit","Bronze Marshal" if Marshal.available() else "Meridian field suit",&"suit")
 	_add(0,"sugilite_cruiser","Sugilite cruiser",&"bike")
-	_add(0,"hub_polisher","Hub surface polisher",&"polisher")
+	_add(0,"hub_polisher","Hub cleaning spray",&"polisher")
 	_add(0,"siege_bore","Siege Bore / Reward",&"reward",0)
 	_add(0,"warden_rotor","Warden Rotor / Reward",&"reward",1)
 	for i in Arsenal.WEAPONS.size():
@@ -306,7 +306,7 @@ func _build_asset(target: Node3D, source: StringName, variant: int) -> void:
 			target.add_child(model)
 			model.show()
 		&"polisher":
-			target.add_child(Polisher.new())
+			target.add_child(CleaningSpray.new())
 		&"cloth":
 			target.add_child(CleaningCloth.new())
 		&"dummy", &"remnant", &"commander":

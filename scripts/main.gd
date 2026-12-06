@@ -578,7 +578,7 @@ func _unlocked_gear() -> Array[StringName]:
 
 func _gear_name(id: StringName) -> String:
 	var index := WORLD.COMMANDER_REWARDS.find(id)
-	return "Hub Polisher" if index<0 else WORLD.REWARD_NAMES[index]
+	return "Hub Cleaning Spray" if index<0 else WORLD.REWARD_NAMES[index]
 
 func _equip_gear(id: StringName) -> void:
 	if id==reward_mode:
@@ -3740,21 +3740,22 @@ func _build_credits() -> void:
 	menu.add_child(_credits_card)
 	_place(_label(_credits_card,"CREDITS",32),Vector2(28,20),Vector2(444,45))
 	_place(_label(_credits_card,"MODEL CREDITS",13,AQUA),Vector2(29,70),Vector2(442,24))
-	var ks7 := _label(_credits_card,"Kel-Tec KS7",20,PAPER)
-	ks7.name = "KelTecKS7Credit"
-	_place(ks7,Vector2(29,107),Vector2(278,34))
-	var vasily := _label(_credits_card,"Vasily",20,GOLD)
-	vasily.name = "VasilyCredit"
-	vasily.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_place(vasily,Vector2(309,107),Vector2(162,34))
-	var mdr := _label(_credits_card,"Desert Tech MDR",20,PAPER)
-	mdr.name = "DesertTechMDRCredit"
-	_place(mdr,Vector2(29,150),Vector2(278,34))
-	var du := _label(_credits_card,"D_U",20,GOLD)
-	du.name = "DUCredit"
-	du.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_place(du,Vector2(309,150),Vector2(162,34))
-	_credits_back = _menu_button(_credits_card,"BACK",Vector2(29,216),Vector2(123,47),false)
+	const MODEL_CREDITS := [
+		["Kel-Tec KS7","Vasily","KelTecKS7Credit","VasilyCredit"],
+		["Desert Tech MDR","D_U","DesertTechMDRCredit","DUCredit"],
+		["Taurus Judge","v-dubb","TaurusJudgeCredit","VDubbCredit"],
+	]
+	for i in MODEL_CREDITS.size():
+		var entry: Array = MODEL_CREDITS[i]
+		var y := 107.0 + float(i)*43.0
+		var model := _label(_credits_card,entry[0],20,PAPER)
+		model.name = entry[2]
+		_place(model,Vector2(29,y),Vector2(278,34))
+		var author := _label(_credits_card,entry[1],20,GOLD)
+		author.name = entry[3]
+		author.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		_place(author,Vector2(309,y),Vector2(162,34))
+	_credits_back = _menu_button(_credits_card,"BACK",Vector2(29,259),Vector2(123,47),false)
 	_credits_back.name = "CreditsBack"
 	_credits_back.pressed.connect(_close_credits)
 	_credits_card.hide()
@@ -3765,7 +3766,7 @@ func _update_credits_layout() -> void:
 	_layout_credits_for(get_viewport().get_visible_rect().size)
 
 func _layout_credits_for(visible_size: Vector2) -> void:
-	const CARD := Vector2(500,288)
+	const CARD := Vector2(500,331)
 	_dock(_credits_card,Vector2(.5,.5),-CARD*.5,CARD)
 	_credits_card.pivot_offset = CARD*.5
 	var available := visible_size-Vector2(28,28)

@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 286 (v0.286.0)
+
+- Credit Taurus Judge by v-dubb in the Credits screen. No model included.
+- Replace the outdated Hub Polisher exhibit with the existing cleaning spray and align its gear label.
+
 ## Field Test 285 (v0.285.0)
 
 - Reject non-finite hub surface-wear preview input before it can affect shader age or render-step quantization. Normalize finite out-of-range progress before comparing against the existing preview. Add boundary coverage for NaN, both infinities, negative and excessive progress, hidden wear and restoring the display option; keep actual saved wear unchanged.
