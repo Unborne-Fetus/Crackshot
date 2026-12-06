@@ -44,6 +44,7 @@ func _run() -> void:
 	for index in Skyway.COUNT:
 		var center: Vector3 = track._point(index)
 		var next_point: Vector3 = track._point(index+1)
+		check(is_equal_approx(Vector2(center.x,center.z).length(),Skyway.TURN),"constant bowl radius at sample %d" % index)
 		length += center.distance_to(next_point)
 		lo = minf(center.y,lo)
 		hi = maxf(center.y,hi)
@@ -56,7 +57,7 @@ func _run() -> void:
 	var visible_mesh := track.get_node("ElevatedTrackSurface") as MeshInstance3D
 	var mesh_normals: PackedVector3Array = visible_mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_NORMAL]
 	check(mesh_normals[0].y>.96,"road front-face and lighting point upward")
-	check(length>552.0 and absf(hi-lo)<.001 and is_equal_approx(lo,upper.y),"the entire loop is flat at the pit/apron level")
+	check(absf(length-TAU*Skyway.TURN)<.10 and absf(hi-lo)<.001 and is_equal_approx(lo,upper.y),"the entire loop is flat at the pit/apron level")
 	# Count and inspect the actual generated underside and end faces.
 	var rail_mesh := track.get_node("ContinuousGuardRails") as MeshInstance3D
 	var rail_vertices: PackedVector3Array = rail_mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
@@ -76,12 +77,24 @@ func _run() -> void:
 		var end_at: Vector3 = track._point(cut,-Skyway.HALF_LANE)
 		var cap_vertices := 0
 		for i in rail_vertices.size():
-			var outward := 1.0 if cut==Skyway.PIT_INLET_FIRST else -1.0
-			if absf(rail_vertices[i].x-end_at.x)<.001 and rail_normals[i].x*outward>.99:
+			var radial := Vector3(end_at.x,0.0,end_at.z).normalized()
+			var outward := Vector3(-radial.z,0.0,radial.x)
+			if cut==Skyway.PIT_INLET_LAST:
+				outward = -outward
+			if absf((rail_vertices[i]-end_at).dot(outward))<.001 and rail_normals[i].dot(outward)>.99:
 				cap_vertices+=1
 		check(cap_vertices==6,"exposed pit rail end has a complete cap at %d"%cut)
 	var outside := Skyway.TURN+Skyway.HALF_LANE
-	var pit_edge := -(Skyway.TURN-Skyway.HALF_LANE)
+	for old_position: Vector3 in [Vector3(104,upper.y+.06,0),Vector3(-104,upper.y+.06,0),Vector3(35,upper.y+.06,-6),upper]:
+		var recovered: Vector3 = base.to_local(track.recover_legacy_checkpoint(base.to_global(old_position)))
+		check(recovered.distance_to(old_position)>1.0 and
+			ray(base,recovered+Vector3.UP*.12,recovered-Vector3.UP*.24).get("collider")==track._road_collision,
+			"retired stadium position migrates to a physically supported landing: %s" % [old_position])
+	for safe: Vector3 in [track._point(42),upper+Vector3(0,0,4),Vector3(104,9.0,0)]:
+		check(track.recover_legacy_checkpoint(base.to_global(safe)).is_equal_approx(base.to_global(safe)),
+			"valid track, lift and lower-deck checkpoints do not move: %s" % [safe])
+	var pit_ray_x := 14.0
+	var pit_edge := -sqrt(pow(Skyway.TURN-Skyway.HALF_LANE,2)-pit_ray_x*pit_ray_x)
 	check(Skyway.HALF_LANE*2.0>=29.5 and not ray(base,Vector3(4,upper.y+.4,-outside+1),Vector3(4,upper.y+.4,-outside-2)).is_empty(),
 		"wider track retains a solid guard rail beyond the wider lane")
 	check(ray(base,Vector3(14,upper.y+.4,pit_edge-1),Vector3(14,upper.y+.4,pit_edge+1)).is_empty(),"pit opening has no hidden blocker")
@@ -361,49 +374,40 @@ func _run() -> void:
 		check(item is CharacterBody3D and item.is_in_group("arena_enemy") and item.enabled and not item.active,"dummy can be rammed but does not aggro")
 		var dummy_at := base.to_local(item.global_position)
 		check(ray(base,dummy_at+Vector3.UP*0.6+Vector3.RIGHT,dummy_at+Vector3.UP*.60-Vector3.RIGHT,2).get("collider")==item,"dummy has actual body collision")
-	# Enter the real east bend at speed on the outside lane, away from the dummies.
-	actor.reset_player(base.to_global(Vector3(38.0,upper.y+.07,-Skyway.TURN-7.0)))
-	actor.rotation.y = base.rotation.y-PI*0.5
-	actor.set_traversal_mode(&"motorcycle")
-	await ticks(12)
-	check(actor.use_traversal(),"motorcycle mounts on the high-speed lane")
-	actor.velocity = -actor.global_basis.z*Player.MOTORCYCLE_SPEED
-	Input.action_press(&"move_forward")
-	await ticks(6)
-	Input.action_press(&"move_right",.84)
-	await ticks(50)
-	Input.action_release(&"move_right")
-	Input.action_release(&"move_forward")
-	var bend := base.to_local(actor.global_position)
-	var radius := Vector2(bend.x-Skyway.HALF_STRAIGHT,bend.z).length()
-	check(bend.x>80.0 and bend.z>-Skyway.TURN+11.0
-		and radius>Skyway.TURN-2.0 and radius<Skyway.TURN+Skyway.HALF_LANE-1.0
-		and actor.is_on_floor() and actor.motorcycle_speed()>68.0,
-		"the motorcycle steers through the Skyway bend at highway speed: %s / %.1f" % [bend,actor.motorcycle_speed()])
-	check(actor.use_traversal(),"motorcycle dismounts on the high-speed lane")
-	# Real marked line: the caller coasted clockwise out of the low bend
-	# at 139.8 mph and clipped its outside rail, shedding about half its speed.
-	# Replay the marked XYZ projected onto the new physical pavement.
-	var marked_xz := Vector3(-99.37,upper.y,6.19)
-	var marked_floor := ray(base,marked_xz+Vector3.UP*10.0,marked_xz-Vector3.UP*10.0)
-	check(not marked_floor.is_empty(),"the marked fast line has physical pavement")
-	var marked_y: float = base.to_local(marked_floor.get("position",base.to_global(marked_xz))).y
-	actor.reset_player(base.to_global(Vector3(marked_xz.x,marked_y+.07,marked_xz.z)))
-	actor.rotation.y = deg_to_rad(-166.2)
-	actor.set_traversal_mode(&"motorcycle")
-	await ticks(12)
-	check(actor.use_traversal(),"motorcycle mounts at the recorded low-turn entry")
-	actor.velocity = -actor.global_basis.z*(Player.MOTORCYCLE_SPEED*(139.8/160.0))
-	await ticks(28)
-	var marked_exit := base.to_local(actor.global_position)
-	var exit_mph := actor.motorcycle_speed()*2.23693629
-	check(marked_exit.z<-16.5 and exit_mph>104.0 and actor.is_on_floor(),
-		"recorded coast clears the wider bend without a rail stop: %s at %.1f mph" % [marked_exit,exit_mph])
-	print("SKYWAY MARKED COAST: %.1f mph after approaching at 139.8 mph" % exit_mph)
-	check(actor.use_traversal(),"motorcycle can dismount after the recorded bend")
+	# The closed circular lane is drivable at full throttle in either
+	# direction, including the seam and pit inlet. Dummies leave its center clear.
+	for side: float in [-1.0,1.0]:
+		var start: Vector3 = track._point(Skyway.NORTH_SAMPLE)
+		actor.reset_player(base.to_global(start+Vector3.UP*.07))
+		actor.rotation.y = base.rotation.y-side*PI*.5
+		actor.set_traversal_mode(&"motorcycle")
+		await ticks(12)
+		check(actor.use_traversal(),"motorcycle mounts on the circular lane")
+		actor.velocity = -actor.global_basis.z*Player.MOTORCYCLE_SPEED
+		var steering := &"move_right" if side>0.0 else &"move_left"
+		Input.action_press(&"move_forward")
+		Input.action_press(steering,Player.MOTORCYCLE_SPEED/(Skyway.TURN*1.42))
+		var grounded_ticks := 0
+		var total_angle := 0.0
+		var last_angle := 0.0
+		for frame in 327:
+			await ticks(1)
+			var at := base.to_local(actor.global_position)
+			var angle := atan2(at.x,-at.z)
+			total_angle += wrapf(angle-last_angle,-PI,PI)
+			last_angle = angle
+			if actor.is_on_floor():
+				grounded_ticks += 1
+		Input.action_release(steering)
+		Input.action_release(&"move_forward")
+		check(total_angle*side>TAU and grounded_ticks==327 and actor.motorcycle_speed()>68.0,
+			"uninterrupted full-speed lap %s: %s rad, %s grounded ticks, %.1f m/s" %
+			[side,total_angle,grounded_ticks,actor.motorcycle_speed()])
+		check(actor.use_traversal(),"motorcycle dismounts after full lap")
 	var first_at := base.to_local(dummies[0].global_position)
-	actor.relocate_player(base.to_global(first_at+Vector3.LEFT*8.5))
-	actor.rotation.y = base.rotation.y-PI*0.5
+	var ahead: Vector3 = (track._point(6)-track._point(5)).normalized()
+	actor.relocate_player(base.to_global(first_at-ahead*8.5))
+	actor.rotation.y = base.rotation.y+atan2(-ahead.x,-ahead.z)
 	actor.set_traversal_mode(&"motorcycle")
 	actor.motorcycle_impact.connect(func(speed: float): ram_speed = speed)
 	await ticks(4)

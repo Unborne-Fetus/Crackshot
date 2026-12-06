@@ -22,6 +22,7 @@ const ROOM_CLEARANCES: Array[AABB] = [
 
 var _batches: Array[SurfaceTool] = []
 var _collision_faces := PackedVector3Array()
+var _split_stern_skin := false
 
 func build() -> void:
 	name = "MeridianCarrierHull"
@@ -48,6 +49,7 @@ func build() -> void:
 		# leave existing pod mouths/exhausts exposed along the two wings.
 		var low := 5.9 if absf(p.x) < 56.0 else 5.65
 		keel.append(Vector3(p.x * 0.905, low, p.y * 0.84))
+	_split_stern_skin = true
 	for i in rim.size():
 		var j := (i + 1) % rim.size()
 		var mirrored := posmod(rim.size() - 2 - i, rim.size())
@@ -68,10 +70,79 @@ func build() -> void:
 			var b := a + axis.normalized() * forward * minf(1.9, axis.length() * 0.08)
 			_quad(a + Vector3.UP * 0.18, b + Vector3.UP * 0.18, b + Vector3.UP * 0.52,
 				a + Vector3.UP * 0.52, out, 3 if lane == 0 else 2, false)
+	_split_stern_skin = false
 	_skyway_skin()
 	for side: float in [-1.0, 1.0]:
 		_sponson(side)
+		_twin_keel(side)
+	_cargo_deck()
 	_commit_batches()
+
+func _twin_keel(side: float) -> void:
+	# The two low, straight bodies extend fore/aft of the shared decks.
+	# Their separate undersides keep the central channel visible.
+	var plan := PackedVector2Array([
+		Vector2(36, 54), Vector2(52, 71), Vector2(102, 70), Vector2(130, 47),
+		Vector2(150, 19), Vector2(163, 1), Vector2(151, -28), Vector2(129, -59),
+		Vector2(101, -85), Vector2(61, -91), Vector2(43, -79), Vector2(35, -49),
+		Vector2(39, -19), Vector2(39, 31),
+	])
+	var cap_center := Vector3(87 * side, 8.78, -9)
+	var sole_center := Vector3(87 * side, 4.0, -9)
+	for i in plan.size():
+		var j := (i + 1) % plan.size()
+		var a := Vector3(plan[i].x * side, 8.78, plan[i].y)
+		var b := Vector3(plan[j].x * side, 8.78, plan[j].y)
+		var normal := Vector3(a.z - b.z, 0, b.x - a.x).normalized() * side
+		var c := a.lerp(cap_center, .09)
+		var d := b.lerp(cap_center, .09)
+		c.y = 5.98
+		d.y = 5.98
+		var e := c.lerp(sole_center, .12)
+		var f := d.lerp(sole_center, .12)
+		e.y = 4.0
+		f.y = 4.0
+		_tri(a, b, cap_center, Vector3.UP, 0)
+		_quad(a, b, d, c, normal, 4 if i % 3 != 1 else 0)
+		_quad(c, d, f, e, normal + Vector3.DOWN * .35, 1)
+		_tri(e, f, sole_center, Vector3.DOWN, 1)
+		if i in [5, 6, 7, 8, 9, 10, 11, 12]:
+			var offset := normal * .06
+			var strip_a := a.lerp(c, .20) + offset
+			var strip_b := b.lerp(d, .20) + offset
+			_quad(strip_a, strip_b, strip_b.lerp(d, .08) + offset * .08,
+				strip_a.lerp(c, .08) + offset * .08, normal, 2, false)
+
+func _cargo_deck() -> void:
+	# Cargo on starboard, low flight-service stack on port, outside the
+	# pressurized rooms and clear of the bridge approach and lift.
+	for i in 3:
+		var x := 104.0 + float(i) * 15.0
+		var z := -58.0 + float(i) * 10.0
+		var base := Vector3(x, 8.79, z)
+		_deck_block(base, Vector3(18, 2, 14), 1)
+		_deck_block(base + Vector3.UP * 2.0, Vector3(16, 8.0 + i * 1.65, 12), 0)
+		_deck_block(base + Vector3.UP * (10.0 + i * 1.65), Vector3(17, .8, 13), 4)
+		for rib in [-.30, .30]:
+			_deck_block(base + Vector3(16 * rib, 2.2, 6.07), Vector3(.6, 6, .20), 2)
+	for storey in 3:
+		var y := 8.79 + storey * 2.25
+		var xz := Vector3(-111, y, -49)
+		_deck_block(xz, Vector3(30, .36, 18), 0)
+		_deck_block(xz + Vector3.UP * .36, Vector3(27, 1.89, 15.5), 1)
+		_deck_block(xz + Vector3(-14.04, 1.08, 0), Vector3(.16, .19, 14.1), 2)
+	_deck_block(Vector3(-111, 15.54, -49), Vector3(32, .72, 20), 4)
+
+func _deck_block(base: Vector3, size: Vector3, finish: int) -> void:
+	var x := Vector3.RIGHT * size.x * .5
+	var z := Vector3.BACK * size.z * .5
+	var h := Vector3.UP * size.y
+	var corners: Array[Vector3] = [base - x - z, base + x - z, base + x + z, base - x + z]
+	for i in 4:
+		var a := corners[i]
+		var b := corners[(i + 1) % 4]
+		_quad(a, b, b + h, a + h, (a + b) * .5 - base, finish, false)
+	_quad(corners[0] + h, corners[1] + h, corners[2] + h, corners[3] + h, Vector3.UP, finish, false)
 
 func _skyway_skin() -> void:
 	# Extended lips around the existing racetrack give the enclosed track a
@@ -229,13 +300,30 @@ func _emit_triangle(a: Vector3, b: Vector3, c: Vector3, hint: Vector3, finish: i
 	if normal.dot(hint) < 0.0:
 		normal = -normal
 		points = [a,c,b]
+	if _split_stern_skin:
+		# Trim the center apron behind the original service rooms, including its
+		# collision, so the split doesn't leave an invisible floor across the gap.
+		var regions: Array = [
+			_clip(points, 2, -33.0, true),
+			_clip(_clip(points, 2, -33.0, false), 0, -35.0, false),
+			_clip(_clip(points, 2, -33.0, false), 0, 35.0, true),
+		]
+		for region: Array[Vector3] in regions:
+			for i in range(1, region.size() - 1):
+				_render_triangle([region[0], region[i], region[i + 1]], normal, finish, structural)
+		return
+	_render_triangle(points, normal, finish, structural)
+
+func _render_triangle(points: Array[Vector3], normal: Vector3, finish: int, structural: bool) -> void:
+	if (points[1] - points[0]).cross(points[2] - points[0]).length_squared() < 0.000001:
+		return
+	if structural:
+		_collision_faces.append_array(PackedVector3Array(points))
 	var batch := _batches[finish]
 	for p in points:
 		batch.set_normal(normal)
 		batch.set_color(_plating_tint(p,normal,finish))
 		batch.add_vertex(p)
-		if structural:
-			_collision_faces.append(p)
 
 func _quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, hint: Vector3, finish: int, structural := true) -> void:
 	_tri(a, b, c, hint, finish, structural)

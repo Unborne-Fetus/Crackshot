@@ -2399,8 +2399,8 @@ func _campaign_landing() -> Vector3:
 			if SAVE.number(_campaign.get("fort_layout_epoch",0),0)<world.FORT_LAYOUT_EPOCH:
 				position = world.relocate_legacy_checkpoint(position)
 			if SAVE.number(_campaign.get("meridian_ramp_epoch",0),0)<world.base.CHECKPOINT_EPOCH:
-				return _migrate_meridian_checkpoint(position)
-			return position
+				position = _migrate_meridian_checkpoint(position)
+			return world.base.recover_racetrack_checkpoint(position)
 	return world.spawn_at_base()
 
 # v0.143 and older stored absolute X/Y/Z. Translate elevated structure

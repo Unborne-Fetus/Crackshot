@@ -38,7 +38,11 @@ func _run() -> void:
 	check(is_zero_approx(weather.natural_intensity(0.)) and weather.natural_intensity(384.)>.6,"natural weather includes clear periods and showers")
 	weather.tick(2.,Vector3.ZERO,0.,true,true)
 	check(weather.visible and is_equal_approx(weather.intensity,1.) and weather.find_children("*","MeshInstance3D",true,false).size()==1,"radio override starts a single visual rain batch")
-	for i in 20:
+	# Rain PCM generation and encoding share a bounded per-tick budget. Wait
+	# for observable readiness rather than assuming a fixed waveform length.
+	for i in 48:
+		if is_instance_valid(weather._rain_voice) and weather._rain_voice.stream!=null:
+			break
 		weather.tick(.016,Vector3.ZERO,0.,true,true)
 	var rain_voice: AudioStreamPlayer = weather._rain_voice
 	check(is_instance_valid(rain_voice) and rain_voice.stream is AudioStreamWAV and rain_voice.stream.loop_mode==AudioStreamWAV.LOOP_FORWARD,"rain synthesizes a bounded seamless original loop")

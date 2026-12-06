@@ -16,17 +16,17 @@ const LIFT_VIEW_LIGHT_CEILING := .9994
 # Low-mounted guidance is deliberately softer than the handrail lights.
 const FLOOR_STRIP_DAY_GAIN := .68
 const FLOOR_STRIP_NIGHT_GAIN := .52
-const HALF_STRAIGHT := 44.0
+const LEGACY_HALF_STRAIGHT := 44.0 # Preserve the station/reporting envelope.
 const TURN := 60.0
 const HALF_LANE := 15.0
 const PRACTICE_DUMMY_COUNT := 8
-const STRAIGHT_SAMPLES := 22
-const TURN_SAMPLES := 42
-const COUNT := 2 * (STRAIGHT_SAMPLES + TURN_SAMPLES)
+const COUNT := 128
+const NORTH_SAMPLE := 14
 const LIFT_SECONDS := 4.9
 const CABIN_DOOR_SECONDS := .24
 const PIT_INLET_FIRST := 11
-const PIT_INLET_LAST := 20
+const PIT_INLET_LAST := 29
+const PIT_FRONT_Z := -4.25
 const FLOOR_SLOP := 0.074
 const LIFT_HALF_WIDTH := 2.18
 const NOSE_CLEARANCE := 2.22
@@ -105,21 +105,20 @@ func _finish(material: StandardMaterial3D, tint: Color, rough: float, metal: flo
 		material.emission = tint
 		material.emission_energy_multiplier = glow
 
-# Stadium oval: each half joins a straight to a tangent 197-ft radius turn.
-# Keep both straights and tangent turns level with the existing pit apron.
+# Twin Keels race bowl: one closed, level ring with an off-line pit.
 func _point(index: int, lateral: float = 0.0) -> Vector3:
-	var i := posmod(index, COUNT)
-	var half := STRAIGHT_SAMPLES + TURN_SAMPLES
-	var direction := 1.0 if i < half else -1.0
-	var offset := i % half
+	var angle := TAU * float(posmod(index - NORTH_SAMPLE, COUNT)) / COUNT
 	var radial := TURN + lateral
-	if offset < STRAIGHT_SAMPLES:
-		var t := float(offset) / STRAIGHT_SAMPLES
-		var x := lerpf(-HALF_STRAIGHT, HALF_STRAIGHT, t)
-		return Vector3(x * direction, UPPER.y, -radial * direction)
-	var t := float(offset - STRAIGHT_SAMPLES) / TURN_SAMPLES
-	var angle := PI * t
-	return Vector3((HALF_STRAIGHT + radial * sin(angle)) * direction, UPPER.y, -radial * cos(angle) * direction)
+	return Vector3(radial * sin(angle), UPPER.y, -radial * cos(angle))
+
+# Each pit strip borrows its first edge from the ring. Batching the join as
+# quads follows the curved opening exactly without chord gaps or overlapping
+# collision faces. Every point past the join remains on the same floor level.
+func _pit_join(surface: SurfaceTool, lateral: float, end_z: float, rise: float = 0.0) -> void:
+	for i in range(PIT_INLET_FIRST, PIT_INLET_LAST):
+		var a := _point(i,lateral) + Vector3.UP * rise
+		var b := _point(i + 1,lateral) + Vector3.UP * rise
+		_quad(surface,a,Vector3(a.x,a.y,end_z),Vector3(b.x,b.y,end_z),b)
 
 func _batch_surface() -> SurfaceTool:
 	var surface := SurfaceTool.new()
@@ -237,7 +236,7 @@ func _straight_glazing(panels: SurfaceTool, windows: SurfaceTool, from: Vector3,
 		_glazed_wall_span(panels,windows,from.lerp(to,float(i)/bays),from.lerp(to,float(i+1)/bays),true)
 
 func _enclose_flight_deck() -> void:
-	# Only cap the track ribbon, not the entire oval: the large open center
+	# Only cap the track ribbon, not the whole bowl: the large open center
 	# still exposes the base beneath it, while racing is indoors all the way.
 	var roof := _batch_surface()
 	var panels := _batch_surface()
@@ -257,17 +256,17 @@ func _enclose_flight_deck() -> void:
 	# existing elevator apron, without adding any volume across the doorway.
 	var west_road := _point(PIT_INLET_FIRST,-wall)
 	var east_road := _point(PIT_INLET_LAST,-wall)
-	var west_front := Vector3(west_road.x,UPPER.y,-4.25)
-	var east_front := Vector3(east_road.x,UPPER.y,-4.25)
-	var raised := Vector3.UP*FLIGHT_DECK_CLEARANCE
-	_quad(roof,west_road+raised,west_front+raised,east_front+raised,east_road+raised)
+	var west_front := Vector3(west_road.x,UPPER.y,PIT_FRONT_Z)
+	var east_front := Vector3(east_road.x,UPPER.y,PIT_FRONT_Z)
+	_pit_join(roof,-wall,PIT_FRONT_Z,FLIGHT_DECK_CLEARANCE)
 	_straight_glazing(panels,windows,west_road,west_front)
 	_straight_glazing(panels,windows,west_front,east_front)
 	_straight_glazing(panels,windows,east_front,east_road)
 	var lamp_y := UPPER.y+FLIGHT_DECK_CLEARANCE-.028
 	for at: float in [west_road.x+4.5,east_road.x-4.5]:
-		_quad(lamps,Vector3(at-.11,lamp_y,west_road.z),Vector3(at-.11,lamp_y,west_front.z),
-			Vector3(at+.11,lamp_y,west_front.z),Vector3(at+.11,lamp_y,west_road.z))
+		var lamp_start := -sqrt(pow(TURN-wall,2)-at*at)+.42
+		_quad(lamps,Vector3(at-.11,lamp_y,lamp_start),Vector3(at-.11,lamp_y,west_front.z),
+			Vector3(at+.11,lamp_y,west_front.z),Vector3(at+.11,lamp_y,lamp_start))
 	# Four shared draws, three fitted collision surfaces; no dynamic lamps,
 	# no per-bay nodes, and the roof/window silhouettes match their colliders.
 	_mesh(roof,"FlightDeckCanopy",_deck_panel,true)
@@ -315,7 +314,7 @@ func _build_hangar_surround() -> void:
 		# the four cardinal track edges. These never cross the race surface.
 		var middle := from.lerp(to,.5)
 		var inward := -middle.normalized()
-		var index: int = [11,43,75,107][i]
+		var index := NORTH_SAMPLE + (COUNT / 4) * i
 		var road := _point(index,HALF_LANE)-Vector3.UP*1.32
 		_strut(structure,middle+Vector3.UP*HANGAR_BASE,road,1.4,1.7)
 		for s: float in [-1.0,1.0]:
@@ -477,19 +476,21 @@ func _label(parent: Node3D, title: String, at: Vector3, size_px: float, text_col
 	parent.add_child(sign)
 
 func _build_pit() -> void:
-	# An open infield apron merges tangentially into the first straight.
-	# Use edges from the same sampled ribbon to avoid tire-sized collision seams.
-	var road_edge := -(TURN-HALF_LANE)
-	var west := _point(PIT_INLET_FIRST,-HALF_LANE).x
-	var east := _point(PIT_INLET_LAST,-HALF_LANE).x
-	var front := -4.25
+	# Preserve the elevator aperture; only the road-facing connector bends.
+	var west_edge := _point(PIT_INLET_FIRST,-HALF_LANE)
+	var east_edge := _point(PIT_INLET_LAST,-HALF_LANE)
+	var west := west_edge.x
+	var east := east_edge.x
+	var front := PIT_FRONT_Z
 	var back := UPPER.z-3.2
+	var apron := _batch_surface()
+	_pit_join(apron,-HALF_LANE,back)
+	_mesh(apron,"CurvedPitApron",_road,true)
 	var y := UPPER.y
 	var x := UPPER.x
 	var z := UPPER.z
 	var hole := 2.2
 	var roof_sections := [
-		Rect2(west,road_edge,east-west,back-road_edge),
 		Rect2(west,back,x-hole-west,front-back),
 		Rect2(x+hole,back,east-x-hole,front-back),
 		Rect2(x-hole,back,2.0*hole,z-hole-back),
@@ -498,22 +499,19 @@ func _build_pit() -> void:
 	for section: Rect2 in roof_sections:
 		_box(self,"PitRoad",Vector3(section.get_center().x,y-0.49,section.get_center().y),
 			Vector3(section.size.x,0.98,section.size.y),_road,true)
-	for side: float in [west,east]:
-		_box(self,"PitLaneRail",Vector3(side,y+0.53,(front+road_edge)*0.5),Vector3(.48,1.06,front-road_edge),_hull,true)
-		_box(self,"PitLaneGuide",Vector3(side,y+1.08,(front+road_edge)*0.5),Vector3(.3,.052,front-road_edge),_signal)
-		# A full-depth welded return links the open end of the race rail
-		# to each perpendicular pit rail. Do not insert rails across the
-		# inlet itself; the original vehicle lane remains the same width.
-		_box(self,"PitRailCornerSleeve",Vector3(side,y+.693,road_edge+.17),
-			Vector3(.60,1.386,.60),_hull,true)
-		_box(self,"PitRailCornerCap",Vector3(side,y+1.402,road_edge+.17),
-			Vector3(.49,.038,.49),_deck_panel)
-		_box(self,"PitRailCornerGuide",Vector3(side,y+1.098,road_edge+.474),
-			Vector3(.32,.053,.024),_signal)
+	for edge: Vector3 in [west_edge,east_edge]:
+		var rail_mid := (front + edge.z) * .5
+		var rail_length := front - edge.z
+		_box(self,"PitLaneRail",Vector3(edge.x,y+.53,rail_mid),Vector3(.48,1.06,rail_length),_hull,true)
+		_box(self,"PitLaneGuide",Vector3(edge.x,y+1.08,rail_mid),Vector3(.3,.052,rail_length),_signal)
+		# Weld the rail ends without closing the new arc's pit entrance.
+		_box(self,"PitRailCornerSleeve",edge+Vector3(0,.693,.17),Vector3(.60,1.386,.60),_hull,true)
+		_box(self,"PitRailCornerCap",edge+Vector3(0,1.402,.17),Vector3(.49,.038,.49),_deck_panel)
+		_box(self,"PitRailCornerGuide",edge+Vector3(0,1.098,.474),Vector3(.32,.053,.024),_signal)
 	_box(self,"ApronGuard",Vector3((east+west)*0.5,y+0.55,front),Vector3(east-west,1.10,.46),_hull,true)
 	_box(self,"FrontRailLight",Vector3((east+west)*0.5,y+1.11,front),Vector3(east-west,.04,.26),_signal)
 	_build_support_pack()
-	_label(self,"MERIDIAN SKYWAY   /   PIT LANE",Vector3((west+east)*0.5,y+2.62,road_edge-.40),.017,Color("#a8ede5"))
+	_label(self,"MERIDIAN SKYWAY   /   PIT LANE",_point((PIT_INLET_FIRST+PIT_INLET_LAST)/2,-HALF_LANE+.4)+Vector3.UP*2.62,.017,Color("#a8ede5"))
 
 func _strut(list: Array[Transform3D], a: Vector3, b: Vector3, width: float, depth: float) -> void:
 	var up := (b-a).normalized()
@@ -802,6 +800,38 @@ func contains_world(world_position: Vector3) -> bool:
 	var at := to_local(world_position)
 	return at.y>UPPER.y-7.0 and _inside_hangar(at)
 
+
+# Older campaign checkpoints can stand at either long end of the former
+# oval, where the new circular track no longer has a floor. Preserve
+# checkpoints that still have a safe landing. An empty shaft is not a floor.
+func recover_legacy_checkpoint(world_position: Vector3) -> Vector3:
+	var at := to_local(world_position)
+	if absf(at.y-UPPER.y)>.65:
+		return world_position
+	var in_upper_car := absf(at.x-UPPER.x)<LIFT_HALF_WIDTH and absf(at.z-UPPER.z)<LIFT_HALF_WIDTH
+	if in_upper_car and (not is_instance_valid(_lift) or not _lift.position.is_equal_approx(UPPER)):
+		return to_global(Vector3(UPPER.x,UPPER.y+.06,ATRIUM_PORTAL_Z+4.0))
+	var legacy_radius := Vector2(maxf(0.0,absf(at.x)-LEGACY_HALF_STRAIGHT),at.z).length()
+	var legacy_lane := legacy_radius>=TURN-HALF_LANE-.12 and legacy_radius<=TURN+HALF_LANE+.12
+	var legacy_pit := at.x>=-.12 and at.x<=36.12 and at.z>=-(TURN-HALF_LANE)-.12 and at.z<=PIT_FRONT_Z+.12
+	if not legacy_lane and not legacy_pit:
+		return world_position
+	var radius := Vector2(at.x,at.z).length()
+	if radius>=TURN-HALF_LANE+.38 and radius<=TURN+HALF_LANE-.38:
+		return world_position
+	var apron_west := _point(PIT_INLET_FIRST,-HALF_LANE).x
+	var apron_east := _point(PIT_INLET_LAST,-HALF_LANE).x
+	var apron_back := -sqrt(maxf(0.0,pow(TURN-HALF_LANE,2)-at.x*at.x))
+	var in_apron := (at.x>apron_west+.42 and at.x<apron_east-.42 and
+		at.z>=apron_back-.16 and at.z<=PIT_FRONT_Z-.28)
+	if in_apron:
+		return world_position
+	if legacy_pit and not legacy_lane:
+		return to_global(Vector3(UPPER.x,UPPER.y+.06,ATRIUM_PORTAL_Z+4.0))
+	var safe_radius := clampf(legacy_radius,TURN-HALF_LANE+2.0,TURN+HALF_LANE-2.0)
+	var projected := Vector2(at.x,at.z).normalized()*safe_radius
+	return to_global(Vector3(projected.x,UPPER.y+.06,projected.y))
+
 func _station(at: Vector3) -> Vector3:
 	return LOWER if absf(at.y - LOWER.y) < absf(at.y - UPPER.y) else UPPER
 
@@ -916,7 +946,7 @@ func ensure_targets() -> void:
 		return
 	# Sparse solo stations alternate sides. Wide outside paths remain free
 	# for timed laps even with every breakable dummy enabled.
-	var places := [[5,0.0],[24,5.5],[40,-6.2],[55,5.5],[70,-6.5],
+	var places := [[5,-6.0],[24,5.5],[40,-6.2],[55,5.5],[70,-6.5],
 		[86,6.0],[102,-5.8],[117,6.25]]
 	for index in PRACTICE_DUMMY_COUNT:
 		var entry: Array = places[index]

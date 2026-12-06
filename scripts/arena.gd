@@ -610,6 +610,8 @@ func _update_meridian_fixtures() -> void:
 		open_world.base.set_atrium_night(_meridian_night)
 
 func zone_at(world_position: Vector3) -> int:
+	if is_instance_valid(open_world) and is_instance_valid(open_world.base) and open_world.base.is_twin_bridge_at(world_position):
+		return RangeId.ATRIUM
 	if is_instance_valid(open_world) and is_instance_valid(open_world.base) and open_world.base.has_method(&"is_racetrack_at") and open_world.base.is_racetrack_at(world_position):
 		return RangeId.RACETRACK
 	if is_instance_valid(open_world) and is_instance_valid(open_world.base) and open_world.base.is_lower_lift_at(world_position):

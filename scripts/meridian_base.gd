@@ -4,6 +4,7 @@ const SignFit := preload("res://scripts/physical_sign_fit.gd")
 ## ground datum; the ramp has a continuous walkable surface from deck to plaza.
 const Chamfer := preload("res://scripts/field_chamfer.gd")
 const Skyway := preload("res://scripts/meridian_racetrack.gd")
+const TwinBridge := preload("res://scripts/meridian_twin_skybridge.gd")
 const Quarters := preload("res://scripts/meridian_quarters.gd")
 const CarrierHull := preload("res://scripts/meridian_carrier_hull.gd")
 const ROOM_LOOK = preload("res://scripts/meridian_look.gd")
@@ -65,6 +66,7 @@ var _atrium_steel_materials: Array[ShaderMaterial] = []
 
 var _racetrack: Node3D
 var _quarters: Node3D
+var _twin_bridge: Node3D
 
 func build(enemy_provider: Callable) -> void:
 	if _built:
@@ -94,6 +96,9 @@ func build(enemy_provider: Callable) -> void:
 	_quarters = Quarters.new()
 	add_child(_quarters)
 	_quarters.build(_materials[&"atrium_carbon"],_materials[&"atrium_cobalt"])
+	_twin_bridge = TwinBridge.new()
+	add_child(_twin_bridge)
+	_twin_bridge.build(_materials[&"deck"],_materials[&"exposed_support"],_materials[&"glass"],_materials[&"atrium_signal"])
 	var hull := CarrierHull.new()
 	add_child(hull)
 	hull.build()
@@ -134,6 +139,14 @@ func is_lower_lift_at(world_position: Vector3) -> bool:
 	var offset := to_local(world_position)-Skyway.LOWER
 	return absf(offset.x)<Skyway.SHAFT_CLEARANCE and absf(offset.z)<Skyway.SHAFT_CLEARANCE \
 		and offset.y>=-.5 and offset.y<Skyway.PORTAL_HEIGHT
+
+func is_twin_bridge_at(world_position: Vector3) -> bool:
+	return is_instance_valid(_twin_bridge) and _twin_bridge.contains_world(world_position)
+
+func recover_racetrack_checkpoint(world_position: Vector3) -> Vector3:
+	if is_instance_valid(_racetrack):
+		return _racetrack.recover_legacy_checkpoint(world_position)
+	return world_position
 
 func is_racetrack_at(world_position: Vector3) -> bool:
 	return is_instance_valid(_racetrack) and _racetrack.contains_world(world_position)
@@ -556,6 +569,12 @@ func _build_deck() -> void:
 		if absf(x)<7.85 or is_equal_approx(x,Skyway.LOWER.x):
 			continue
 		for h: float in [11.02,15.09]:
+			if is_equal_approx(absf(x),TwinBridge.PORTAL_X) and h<12.0:
+				# Two real portals in the lower window bays, separate from museum and elevator doors.
+				for side: float in [-1.0,1.0]:
+					_box(Vector3(x+side*2.39,11.02,-19.95),Vector3(.58,4.05,.58),&"wall_steel",true)
+				_label("SKYBRIDGE",Vector3(x,12.82,-19.58),0.0,44,.012,INK,true,Vector2(4.10,.37))
+				continue
 			_frame(Vector3(x,h,-19.95),5.22,0)
 	_box(Vector3(0,15.92,-19.95),Vector3(10.65,1.02,0.6),&"trim",true)
 	_box(Vector3(0,16.81,-19.95),Vector3(14.68,0.76,0.6),&"steel",true)
