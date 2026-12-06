@@ -36,6 +36,20 @@ func _run() -> void:
 		check((rooms.global_basis.inverse()*rooms.museum_return_motion(sample)).is_equal_approx(expected),"doorway motion preserves sideways speed and bounds forward speed")
 	game._start(false)
 	game._apply_capture_state(1.,true)
+	var hall := rooms.get_parent().get_node_or_null("MeridianMuseumHall") as Node3D
+	check(hall!=null,"one starboard hall contains both original museum doors")
+	if hall!=null:
+		var test_space := hall.get_world_3d().direct_space_state
+		var exclude: Array[RID] = [game.player.get_rid()]
+		for route: Array in [
+			[Vector3(90,10,-38),Vector3(103,10,-38)],
+			[Vector3(109.5,10,-23.6),Vector3(109.5,10,-30.)],
+			[Vector3(106,10,-49),Vector3(136,10,-49)],
+		]:
+			var clear := PhysicsRayQueryParameters3D.create(hall.to_global(route[0]),hall.to_global(route[1]),1,exclude)
+			check(test_space.intersect_ray(clear).is_empty(),"museum approaches and shared interior are free of hull collision")
+		var rail := PhysicsRayQueryParameters3D.create(hall.to_global(Vector3(109.5,9.7,-24)),hall.to_global(Vector3(109.5,9.7,-21)),1,exclude)
+		check(not test_space.intersect_ray(rail).is_empty(),"front overlook is guarded against drops")
 	for i in 2:
 		var marker: Vector3 = Quarters.MUSEUM_ENTRANCES[i]
 		var toe: Vector3 = rooms.to_global(marker+Vector3(0,.08,1.36))

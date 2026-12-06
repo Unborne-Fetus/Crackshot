@@ -1778,8 +1778,10 @@ func _can_polish_hub() -> bool:
 	var foot: Vector3 = ARENA.MERIDIAN_BASE.RAMP_FOOT
 	if absf(local.x)>28.0 or local.z< -21.0 or local.z>foot.z+.6:
 		return false
-	var expected_floor := lerpf(top.y,foot.y,clampf((local.z-top.z)/(foot.z-top.z),0.0,1.0))
-	return absf(local.y-expected_floor)<.73
+	if local.z<=top.z:
+		return absf(local.y-top.y)<.73
+	var ramp: Vector3 = base.north_ramp_at(local.z)
+	return absf(local.x-ramp.x)<ARENA.MERIDIAN_BASE.RAMP_WIDTH*.5 and absf(local.y-ramp.y)<.73
 
 func _polish_raycast(from: Vector3, to: Vector3, deck: StaticBody3D) -> Dictionary:
 	var ray := PhysicsRayQueryParameters3D.create(from,to,1,[player.get_rid()])
@@ -2403,6 +2405,9 @@ func _campaign_landing() -> Vector3:
 				position = world.relocate_legacy_checkpoint(position)
 			if SAVE.number(_campaign.get("meridian_ramp_epoch",0),0)<world.base.CHECKPOINT_EPOCH:
 				position = _migrate_meridian_checkpoint(position)
+			position = world.base.recover_north_ramp_checkpoint(position)
+			if SAVE.number(_campaign.get("meridian_rooms_epoch",0),0)<ARENA.MERIDIAN_ROOMS_EPOCH:
+				position = arena.recover_meridian_room_checkpoint(position)
 			return world.base.recover_racetrack_checkpoint(position)
 	return world.spawn_at_base()
 
@@ -2519,7 +2524,7 @@ func _save_campaign(manual: bool) -> bool:
 		bosses[world._commander_site] = world._commander.health
 	var data := {
 		"atlas_pin":atlas.checkpoint_pin() if is_instance_valid(atlas) else {},
-		"position":checkpoint,"meridian_ramp_epoch":world.base.CHECKPOINT_EPOCH,"fort_layout_epoch":world.FORT_LAYOUT_EPOCH,"health":player.health,"shield_kills":player.shield_kills,"super_charge":arsenal.super_charge,
+		"position":checkpoint,"meridian_ramp_epoch":world.base.CHECKPOINT_EPOCH,"meridian_rooms_epoch":ARENA.MERIDIAN_ROOMS_EPOCH,"fort_layout_epoch":world.FORT_LAYOUT_EPOCH,"health":player.health,"shield_kills":player.shield_kills,"super_charge":arsenal.super_charge,
 		"surface_age_seconds":_surface_age.checkpoint(),"surface_hub_age_seconds":_surface_age.hub_checkpoint(),
 		"weapon":arsenal.slot,"ammo":arsenal.magazines.duplicate(),
 		"waypoints":waypoint_towers.unlocked_ids(),"wildlife_defeated":wildlife.defeated_ids(),"defeated":world._defeated.duplicate(),

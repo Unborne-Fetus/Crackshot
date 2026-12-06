@@ -19,7 +19,7 @@ const TRAINING_VOLUMES := {
 }
 const EXTERIOR_RAYS: Array[Vector3] = [
 	Vector3(158,-10,2),Vector3(119,-10,33),Vector3(85,-10,47),
-	Vector3(154,42,-46),Vector3(90,71,-35),Vector3(65,68,61),
+	Vector3(154,42,-46),Vector3(67,71,-35),Vector3(41,68,61),
 ]
 
 func _initialize() -> void:
@@ -33,13 +33,13 @@ func _run() -> void:
 	var hull := base.get_node("MeridianCarrierHull") as Node3D
 	var skin := hull.get_node("CarrierSkin") as MeshInstance3D
 	var bounds := skin.mesh.get_aabb()
-	if hull.get_child_count() != 2 or skin.mesh.get_surface_count() != 5 or bounds.size.x < 325 or bounds.size.y < 53.8 or bounds.size.z < 197:
+	if hull.get_child_count() != 2 or skin.mesh.get_surface_count() != 5 or bounds.size.x < 325 or bounds.size.y < 53.8 or bounds.size.z < 165:
 		_fail("expected one batched skin reaching all decks and both wings")
 		return
 	# Geometry must not render in the lift center nor in the approach lane.
 	var probes: Array[Array] = [
-		[Vector3(13, 23, -21.95), Vector3.UP, 12.0],
-		[Vector3(14.8, 23, -23.8), Vector3.UP, 12.0],
+		[Vector3(-13, 23, -21.95), Vector3.UP, 12.0],
+		[Vector3(-14.8, 23, -23.8), Vector3.UP, 12.0],
 		[Vector3(0, 0.5, 54), Vector3(0, 0.266, -1).normalized(), 34.0],
 		[Vector3(16, 13, 21), Vector3(0, 0, -1), 4.0],
 	]
@@ -75,12 +75,15 @@ func _run() -> void:
 		if _triangle_area_in_box(triangles,room)>.002 or _triangle_area_in_box(physics_triangles,room)>.002:
 			_fail("carrier armour intersects actual playable interior or its mirrored clearance: %s" % label)
 			return
+	var exterior := triangles.duplicate()
+	var roof := base.get_node("MeridianSkyway").get_node("SkywayHangarRoof") as MeshInstance3D
+	exterior.append_array(roof.mesh.get_faces())
 	for start in EXTERIOR_RAYS:
 		var direction := Vector3.DOWN if start.y>55.0 else (Vector3.UP if start.y<0.0 else Vector3.LEFT)
 		var reflected_start := Vector3(-start.x,start.y,start.z)
 		var reflected_dir := Vector3(-direction.x,direction.y,direction.z)
-		var first := _nearest(triangles,start,direction)
-		var reflected := _nearest(triangles,reflected_start,reflected_dir)
+		var first := _nearest(exterior,start,direction)
+		var reflected := _nearest(exterior,reflected_start,reflected_dir)
 		if first==INF or reflected==INF or absf(first-reflected)>.06:
 			_fail("wing silhouette lost or asymmetric at %s (%s, %s)" % [start,first,reflected])
 			return
@@ -89,8 +92,8 @@ func _run() -> void:
 	await physics_frame
 	await physics_frame
 	var jumps: Array[Array] = [
-		[Vector3(13.39,8.1265,24.158),Vector3(16.07,8.8665,24.198)],
-		[Vector3(18.70,8.5565,24.648),Vector3(23.20,4.8265,27.058)],
+		[Vector3(-13.39,8.1265,24.158),Vector3(-16.07,8.8665,24.198)],
+		[Vector3(-18.70,8.5565,24.648),Vector3(-23.20,4.8265,27.058)],
 	]
 	var space := hull_body.get_world_3d().direct_space_state
 	for jump in jumps:

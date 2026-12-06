@@ -93,11 +93,11 @@ func _run() -> void:
 	for safe: Vector3 in [track._point(42),upper+Vector3(0,0,4),Vector3(104,9.0,0)]:
 		check(track.recover_legacy_checkpoint(base.to_global(safe)).is_equal_approx(base.to_global(safe)),
 			"valid track, lift and lower-deck checkpoints do not move: %s" % [safe])
-	var pit_ray_x := 14.0
+	var pit_ray_x: float = Skyway.UPPER.x
 	var pit_edge := -sqrt(pow(Skyway.TURN-Skyway.HALF_LANE,2)-pit_ray_x*pit_ray_x)
 	check(Skyway.HALF_LANE*2.0>=29.5 and not ray(base,Vector3(4,upper.y+.4,-outside+1),Vector3(4,upper.y+.4,-outside-2)).is_empty(),
 		"wider track retains a solid guard rail beyond the wider lane")
-	check(ray(base,Vector3(14,upper.y+.4,pit_edge-1),Vector3(14,upper.y+.4,pit_edge+1)).is_empty(),"pit opening has no hidden blocker")
+	check(ray(base,Vector3(pit_ray_x,upper.y+.4,pit_edge-1),Vector3(pit_ray_x,upper.y+.4,pit_edge+1)).is_empty(),"pit opening has no hidden blocker")
 	for cut: int in [Skyway.PIT_INLET_FIRST,Skyway.PIT_INLET_LAST]:
 		var join: Vector3 = track._point(cut,-Skyway.HALF_LANE)
 		for height: float in [.22,.96,1.27]:
@@ -105,7 +105,7 @@ func _run() -> void:
 			check(seam.get("collider")==track._road_collision,
 				"pit/race rail return has no physical slit at %s and %.2f m" % [cut,height])
 
-	check(not ray(base,Vector3(14,upper.y+1,-30),Vector3(14,upper.y-1,-30)).is_empty(),"pit apron joins main lane")
+	check(not ray(base,Vector3(pit_ray_x,upper.y+1,-30),Vector3(pit_ray_x,upper.y-1,-30)).is_empty(),"pit apron joins main lane")
 	check(ray(base,lower+Vector3.UP*8,lower+Vector3.UP*12).is_empty(),"atrium roof has a shaft opening")
 	var lower_front := lower+Vector3(0,1.07,3.47)
 	var lower_back := lower+Vector3(0,1.07,1.73)
@@ -142,12 +142,12 @@ func _run() -> void:
 		var beyond: Vector3 = track._point(i,outer_wall+.8).lerp(track._point(i+1,outer_wall+.8),.5)+Vector3.UP*4.2
 		check(ray(base,inner,beyond).get("collider")==track._road_collision,
 			"glazed outer walls are continuous and physical at track segment %d" % i)
-	check(ray(base,Vector3(14,upper.y+4,pit_edge-2),Vector3(14,upper.y+4,pit_edge+3)).is_empty(),
+	check(ray(base,Vector3(pit_ray_x,upper.y+4,pit_edge-2),Vector3(pit_ray_x,upper.y+4,pit_edge+3)).is_empty(),
 		"the tall enclosed pit doorway remains unobstructed")
 	var lift_cover := ray(base,upper+Vector3.UP*16.3,upper+Vector3.UP*13)
 	check(lift_cover.get("collider")==track._road_collision and absf(base.to_local(lift_cover.position).y-upper.y-COVER)<.02,
 		"the pit and elevator arrival are enclosed too")
-	var pit_wall := ray(base,Vector3(14,upper.y+4,-5),Vector3(14,upper.y+4,-3))
+	var pit_wall := ray(base,Vector3(pit_ray_x,upper.y+4,-5),Vector3(pit_ray_x,upper.y+4,-3))
 	check(pit_wall.get("collider")==track._road_collision,"pit facade closes the full flight deck")
 	check(ray(base,Vector3(-20,upper.y+12,0),Vector3(-20,upper.y+4,0)).is_empty(),
 		"the original inner enclosure leaves headroom above the center court")
@@ -165,6 +165,16 @@ func _run() -> void:
 			var center := Vector3(0,height,0)
 			check(ray(base,center+axis*(margin+2),center+axis*(margin-2)).get("collider")==track._road_collision,
 				"the outer shell has no exposed side at %s %.1f" % [axis,height])
+	# Removed stadium corners stay open to the sky; every diagonal chord of
+	# the new footprint still physically encloses the 75 m race-lane radius.
+	for i in Skyway.HANGAR_PLAN.size():
+		var edge: Vector2 = (Skyway.HANGAR_PLAN[i]+Skyway.HANGAR_PLAN[(i+1)%Skyway.HANGAR_PLAN.size()])*.5
+		var delta := Vector3(edge.x,0,edge.y).normalized()
+		var center := Vector3(edge.x,42,edge.y)
+		check(edge.length()>Skyway.TURN+Skyway.HALF_LANE+4.0,"rounded hull stays outside the driving lane")
+		check(ray(base,center+delta*2,center-delta*2).get("collider")==track._road_collision,"every glass bay physically seals")
+	check(ray(base,Vector3(109,61,65),Vector3(109,30,65)).get("collider")!=track._road_collision,
+		"retired stadium corner no longer blocks open sky")
 	var canopy_mesh := track.get_node_or_null("FlightDeckCanopy") as MeshInstance3D
 	var frame_mesh := track.get_node_or_null("FlightDeckWindowFrames") as MeshInstance3D
 	var glass_mesh := track.get_node_or_null("FlightDeckGlazing") as MeshInstance3D
@@ -195,17 +205,17 @@ func _run() -> void:
 		"outer glazing has independent visibility without increasing the draw budget")
 	if hangar and hangar_glass:
 		var bounds := hangar_glass.mesh.get_aabb()
-		check(bounds.size.x>=244.0 and bounds.size.z>=156.0 and bounds.size.y<17.0,
+		check(is_equal_approx(bounds.size.x,Skyway.HANGAR_HALF.x*2.0) and is_equal_approx(bounds.size.z,Skyway.HANGAR_HALF.y*2.0) and bounds.size.y<14.0,
 			"the glass ribbon visibly surrounds all bends")
 		var outer_pane := hangar_glass.material_override as StandardMaterial3D
 		var original_tint := original_glass.albedo_color
 		var original_roughness := original_glass.roughness
-		for eye: Vector3 in [Vector3(140,42,0),Vector3(-140,42,0),Vector3(0,42,90),Vector3(0,42,-90),Vector3(0,60,0),Vector3(0,56,76)]:
+		for eye: Vector3 in [Vector3(140,42,0),Vector3(-140,42,0),Vector3(0,42,90),Vector3(0,42,-90),Vector3(0,60,0),Vector3(0,56,76),Vector3(78,42,70)]:
 			base.update_exterior_glazing(base.to_global(eye))
 			check(outer_pane.transparency==BaseMaterial3D.TRANSPARENCY_DISABLED and original_glass.transparency==BaseMaterial3D.TRANSPARENCY_DISABLED,
 				"external view blocks the real hangar and Atrium glazing: %s"%eye)
 			check(not base.is_racetrack_at(base.to_global(eye)), "exterior and sloped roof are not racetrack interior")
-		for eye: Vector3 in [Vector3(0,42,0),Vector3(119,40,0),Vector3(0,40,76)]:
+		for eye: Vector3 in [Vector3(0,42,0),Vector3(Skyway.HANGAR_HALF.x-3,40,0),Vector3(0,40,76)]:
 			base.update_exterior_glazing(base.to_global(eye))
 			check(outer_pane.transparency==BaseMaterial3D.TRANSPARENCY_ALPHA and base.is_racetrack_at(base.to_global(eye)),
 				"interior hangar retains outward views and consistent zone classification")

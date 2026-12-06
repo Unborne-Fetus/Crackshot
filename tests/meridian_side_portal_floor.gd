@@ -25,7 +25,7 @@ func _run() -> void:
 		if not child is StaticBody3D:
 			continue
 		var at: float = child.position.x-origin.x
-		if absf(absf(at)-30.375)>.001 or absf(child.position.y-origin.y+.23)>.001:
+		if absf(at-30.375)>.001 or absf(child.position.y-origin.y+.23)>.001:
 			continue
 		count += 1
 		var collision := child.get_child(0) as CollisionShape3D
@@ -42,7 +42,7 @@ func _run() -> void:
 			_need(absf(at+visual.position.x-draw_half-hall_edge)<.001,
 				"the west bridge and Pressure Hall no longer draw two floors over the same area")
 		_need(is_equal_approx(col_half,3.725) and absf(at)-col_half < 27.05-.39,"original collision overlap stays in place")
-	_need(count==2,"east and west actual link floors located")
+	_need(count==1,"one original side link remains for the tutorial")
 	if DisplayServer.get_name()!="headless":
 		var floor := base.get_node("Station_tread") as MultiMeshInstance3D
 		for s: float in [-1.0,1.0]:
@@ -59,13 +59,21 @@ func _run() -> void:
 	await physics_frame
 	await physics_frame
 	var space := arena.get_world_3d().direct_space_state
-	for s: float in [-1.0,1.0]:
+	for s: float in [1.0]:
 		for x: float in [26.39,26.50,26.65,26.85,27.04,27.06,27.45]:
 			for z: float in [-5.23,0.0,1.63,5.0]:
 				var point := origin+Vector3(s*x,0,z)
 				var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(point+Vector3.UP*.50,point-Vector3.UP*.30,1))
 				_need(not hit.is_empty() and absf(hit.position.y-point.y+.04)<.003 and hit.normal.dot(Vector3.UP)>.999,
 					"marked threshold retains smooth physical floor at (%s,%s)" % [s*x,z])
+	var link := base.get_node("MeridianLayoutLinks")
+	for side in [link.PORT,link.STARBOARD]:
+		for i in side.size()-1:
+			var point: Vector3 = side[i].lerp(side[i+1],.5)
+			var p := base.to_global(point)
+			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(p+Vector3.UP*.34,p-Vector3.UP*.30,1))
+			_need(not hit.is_empty() and absf(hit.position.y-p.y)<.01 and hit.normal.dot(Vector3.UP)>.999,
+				"relocated passage retains a smooth physical floor")
 	arena.free()
 	if failed==0:
 		print("CRACKSHOT MERIDIAN SIDE PORTAL FLOOR PASS")

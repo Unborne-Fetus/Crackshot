@@ -1,15 +1,19 @@
 extends Node3D
-## An aft pedestrian loop between Meridian's two keels. Deck, roof and
-## glass-side collision are continuous through the sloped approach corners.
+## The pedestrian crossing sits under the center of the Skyway race bowl.
+## Its two keel approaches and full-width glazed span share real collision.
 const HALF_WIDTH := 2.10
 const CLEAR_HEIGHT := 3.15
 const BAY_LENGTH := 4.2
 const PORTAL_X := 23.4
+const SPAN_X := 63.0
+const SPAN_DECK_Y := 23.0
+const SPAN_Z := 0.0
 const ROUTE := [
 	Vector3(PORTAL_X,9.0,-19.45), Vector3(PORTAL_X,9.0,-24.8),
-	Vector3(63.0,23.0,-34.5), Vector3(63.0,23.0,-44.0),
-	Vector3(-63.0,23.0,-44.0), Vector3(-63.0,23.0,-34.5),
-	Vector3(-PORTAL_X,9.0,-24.8), Vector3(-PORTAL_X,9.0,-19.45),
+	Vector3(SPAN_X,SPAN_DECK_Y,-34.5), Vector3(SPAN_X,SPAN_DECK_Y,SPAN_Z),
+	Vector3(-SPAN_X,SPAN_DECK_Y,SPAN_Z), Vector3(-SPAN_X,SPAN_DECK_Y,-34.5),
+	Vector3(-PORTAL_X,SPAN_DECK_Y,-69.0), Vector3(-PORTAL_X,9.0,-24.8),
+	Vector3(-PORTAL_X,9.0,-19.45),
 ]
 
 func build(floor_material: Material, frame: Material, glass: Material, light_strip: Material) -> void:
@@ -81,6 +85,18 @@ func build(floor_material: Material, frame: Material, glass: Material, light_str
 	_batch("OverheadServiceRuns",soffit_pose,frame)
 	_batch("RecessedFloorCrossbars",guide_pose,light_strip)
 	_batch("RoofDiffusers",skylight_pose,light_strip)
+
+func recover_shifted_checkpoint(world_point: Vector3) -> Vector3:
+	var p := to_local(world_point)
+	if not p.is_finite() or absf(p.y-SPAN_DECK_Y)>.65 or contains_world(world_point):
+		return world_point
+	# The discarded aft span and only the parts of its elbows that moved.
+	# Reuse the same central deck and preserve the player's across-ship position.
+	var old_span := absf(p.x)<=SPAN_X+HALF_WIDTH+.18 and absf(p.z+44.0)<=HALF_WIDTH+.18
+	var old_approach := absf(absf(p.x)-SPAN_X)<=HALF_WIDTH+.18 and p.z>=-44.0 and p.z<=-34.5
+	if not old_span and not old_approach:
+		return world_point
+	return to_global(Vector3(clampf(p.x,-SPAN_X+1.15,SPAN_X-1.15),SPAN_DECK_Y+.06,SPAN_Z))
 
 func contains_world(world_point: Vector3) -> bool:
 	var p := to_local(world_point)

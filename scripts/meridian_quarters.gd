@@ -26,7 +26,8 @@ const SURVEY_TABLE := Vector3(-17.10,DECK_Y,-16.02)
 const MUSEUM_HALF_OPENING := 1.34
 const MUSEUM_CLEAR_HEIGHT := 3.18
 const MUSEUM_THRESHOLD := -2.58
-const MUSEUM_ENTRANCES := [Vector3(-8.46,DECK_Y,-19.12),Vector3(8.46,DECK_Y,-19.12)]
+const MuseumHall := preload("res://scripts/meridian_museum.gd")
+const MUSEUM_ENTRANCES := [MuseumHall.MATERIAL_ENTRANCE,MuseumHall.MODEL_ENTRANCE]
 const GEAR := [
 	&"minigun",&"rocket",&"grapple",&"impulse",&"glider",
 	&"aegis",&"trailblazer",&"overdrive",&"medweave",&"phase"
@@ -205,8 +206,12 @@ func museum_return_motion(velocity: Vector3) -> Vector3:
 	# oriented doorway frame; never carry inward or vertical speed across.
 	return global_basis*Vector3(velocity.x,0.,maxf(0.,velocity.z)).limit_length(11.)
 
+func museum_hall_at(world_point: Vector3) -> bool:
+	var p := to_local(world_point)
+	return MuseumHall.HALL_BOUNDS.has_point(p) or MuseumHall.FRONT_LANDING_BOUNDS.has_point(p)
+
 func _build_museum_entrances() -> void:
-	# Walkable, roofed vestibules behind the cutouts in the Atrium wall.
+	# The two public galleries use their original walk-through vestibules in the shared museum hall.
 	# End cap is beyond the transfer threshold, so a disabled transition
 	# (e.g. while a menu is open) can never drop the player off the station.
 	for i in MUSEUM_ENTRANCES.size():

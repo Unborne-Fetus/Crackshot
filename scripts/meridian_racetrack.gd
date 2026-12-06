@@ -7,7 +7,7 @@ const Dummy := preload("res://scripts/enemy.gd")
 # The lower threshold sits in the back Atrium facade rather than in the
 # walking lane. Both landings use the same straight vertical shaft.
 const ATRIUM_PORTAL_Z := -19.66
-const LOWER := Vector3(13.0,9.0,ATRIUM_PORTAL_Z-2.29)
+const LOWER := Vector3(-13.0,9.0,ATRIUM_PORTAL_Z-2.29)
 const UPPER := Vector3(LOWER.x,37.0,LOWER.z)
 const SHAFT_CLEARANCE := 2.53
 const PORTAL_WIDTH := 4.42
@@ -21,7 +21,7 @@ const TURN := 60.0
 const HALF_LANE := 15.0
 const PRACTICE_DUMMY_COUNT := 8
 const COUNT := 128
-const NORTH_SAMPLE := 14
+const NORTH_SAMPLE := 26
 const LIFT_SECONDS := 4.9
 const CABIN_DOOR_SECONDS := .24
 const PIT_INLET_FIRST := 11
@@ -35,7 +35,13 @@ const FLIGHT_DECK_CLEARANCE := 15.2
 const FLIGHT_DECK_WALL_OFFSET := .55
 const WINDOW_SILL := 1.76
 const WINDOW_HEAD := 11.92
-const HANGAR_HALF := Vector2(122.0,78.0)
+const HANGAR_HALF := Vector2(88.0,84.0)
+# Twelve flat bays follow the race bowl, not the retired stadium footprint.
+const HANGAR_PLAN := [
+	Vector2(88,0),Vector2(76,42),Vector2(44,73),Vector2(0,84),
+	Vector2(-44,73),Vector2(-76,42),Vector2(-88,0),Vector2(-76,-42),
+	Vector2(-44,-73),Vector2(0,-84),Vector2(44,-73),Vector2(76,-42),
+]
 const HANGAR_BASE := 29.0
 const HANGAR_CROWN := 54.6
 const HANGAR_RIDGE := 57.25
@@ -63,6 +69,8 @@ var _light := StandardMaterial3D.new()
 var _deck_panel := StandardMaterial3D.new()
 var _deck_glass := StandardMaterial3D.new()
 var _hangar_glass := StandardMaterial3D.new()
+var _hangar_outline := PackedVector2Array(HANGAR_PLAN)
+var _hangar_roof_faces := PackedVector3Array()
 var _road_collision: StaticBody3D
 var _built := false
 
@@ -278,10 +286,7 @@ func _build_hangar_surround() -> void:
 	# The ring's original glazed run stays unchanged inside a sealed
 	# outer hull. Its only bottom opening is occupied by the service shaft.
 	# Façade and roof use single shared batches, not per-bay lights or bodies.
-	var perimeter := [
-		Vector2(-HANGAR_HALF.x,-HANGAR_HALF.y),Vector2(HANGAR_HALF.x,-HANGAR_HALF.y),
-		Vector2(HANGAR_HALF.x,HANGAR_HALF.y),Vector2(-HANGAR_HALF.x,HANGAR_HALF.y)
-	]
+	var perimeter := HANGAR_PLAN
 	var structure: Array[Transform3D] = []
 	var fascia: Array[Transform3D] = []
 	var glazing := _batch_surface()
@@ -292,16 +297,16 @@ func _build_hangar_surround() -> void:
 		var from := Vector3(a.x,0,a.y)
 		var to := Vector3(b.x,0,b.y)
 		var arc := (to-from).normalized()
-		var panels := ceili(from.distance_to(to)/14.7)
+		var panels := ceili(from.distance_to(to)/16.0)
 		for height: float in [HANGAR_BASE,HANGAR_CROWN]:
 			_strut(structure,from+Vector3.UP*height,to+Vector3.UP*height,1.12,1.05)
-		_strut(fascia,from+Vector3.UP*32.1,to+Vector3.UP*32.1,3.03,.74)
+		_strut(fascia,from+Vector3.UP*33.65,to+Vector3.UP*33.65,4.1,.92)
 		_strut(fascia,from+Vector3.UP*50.9,to+Vector3.UP*50.9,1.95,.74)
 		# Spandrels overlap the glazing continuously behind the standing
 		# mullions; keep the same tinted glass without open perimeter slots.
-		_wall_strip(skin,from,to,HANGAR_BASE,34.08)
+		_wall_strip(skin,from,to,HANGAR_BASE,36.28)
 		_wall_strip(skin,from,to,49.86,HANGAR_CROWN)
-		_wall_strip(glazing,from,to,33.97,49.94)
+		_wall_strip(glazing,from,to,36.16,49.94)
 		_strut(fascia,from+Vector3.UP*39.14,to+Vector3.UP*39.14,.22,.92)
 		for j in panels:
 			var left := from.lerp(to,float(j)/panels)
@@ -312,14 +317,14 @@ func _build_hangar_surround() -> void:
 				_strut(fascia,accent+Vector3.UP*29.83,accent+Vector3.UP*32.68,.26,1.02)
 		# Mid-span outrigger finishes tie the shape into real path beneath
 		# the four cardinal track edges. These never cross the race surface.
-		var middle := from.lerp(to,.5)
-		var inward := -middle.normalized()
-		var index := NORTH_SAMPLE + (COUNT / 4) * i
-		var road := _point(index,HALF_LANE)-Vector3.UP*1.32
-		_strut(structure,middle+Vector3.UP*HANGAR_BASE,road,1.4,1.7)
-		for s: float in [-1.0,1.0]:
-			_strut(structure,middle+arc*s*5.5+Vector3.UP*32.0,
-				road+arc*s*3.0+inward*.55,.89,1.08)
+		if i%3==0:
+			var middle := from.lerp(to,.5)
+			var inward := -middle.normalized()
+			var road := -inward*(TURN+HALF_LANE)+Vector3.UP*(UPPER.y-1.32)
+			_strut(structure,middle+Vector3.UP*HANGAR_BASE,road,1.4,1.7)
+			for side: float in [-1.0,1.0]:
+				_strut(structure,middle+arc*side*5.5+Vector3.UP*32.0,
+					road+arc*side*3.0+inward*.55,.89,1.08)
 	_batch_boxes("SkywayHangarSteel",Vector3.ONE,_hull,structure)
 	_batch_boxes("SkywayHangarFascia",Vector3.ONE,_deck_panel,fascia)
 	_mesh(glazing,"SkywayHangarGlazing",_hangar_glass,true)
@@ -337,14 +342,19 @@ func _build_hangar_caps() -> void:
 	var maintenance_marks: Array[Transform3D] = []
 	var hx := HANGAR_HALF.x
 	var hz := HANGAR_HALF.y
-	for side: float in [-1.0,1.0]:
-		_quad(roof,_hangar_roof_point(-hx,0),_hangar_roof_point(hx,0),
-			_hangar_roof_point(hx,side*hz),_hangar_roof_point(-hx,side*hz))
-		# The vertical end gable closes the entire ridge above the side wall.
-		var edge := side*hx
-		roof.add_vertex(Vector3(edge,HANGAR_CROWN,-hz))
-		roof.add_vertex(Vector3(edge,HANGAR_RIDGE,0))
-		roof.add_vertex(Vector3(edge,HANGAR_CROWN,hz))
+	var outline := _hangar_outline
+	var crown := Vector3(0,HANGAR_RIDGE,0)
+	for i in outline.size():
+		var a := outline[i]
+		var b := outline[(i+1)%outline.size()]
+		var edge_a := Vector3(a.x,HANGAR_CROWN,a.y)
+		var edge_b := Vector3(b.x,HANGAR_CROWN,b.y)
+		# The inset lip is part of the closed roof rather than a floating slab.
+		var bevel_a := Vector3(a.x*.94,_hangar_roof_point(0,a.y*.94).y,a.y*.94)
+		var bevel_b := Vector3(b.x*.94,_hangar_roof_point(0,b.y*.94).y,b.y*.94)
+		_quad(roof,edge_b,edge_a,bevel_a,bevel_b)
+		for point: Vector3 in [bevel_b,bevel_a,crown]:
+			roof.add_vertex(point)
 	# A fitted service opening follows the actual elevator XY across the
 	# shell. No collision face may be added across the moving car's sweep.
 	var x0 := LOWER.x-SHAFT_CLEARANCE
@@ -356,20 +366,31 @@ func _build_hangar_caps() -> void:
 		Rect2(x0,-hz,x1-x0,hz+z0),Rect2(x0,z1,x1-x0,hz-z1),
 	]
 	for patch: Rect2 in patches:
-		var start := patch.position
-		var end := patch.end
-		_quad(floor_skin,Vector3(start.x,HANGAR_BASE,start.y),Vector3(end.x,HANGAR_BASE,start.y),
-			Vector3(end.x,HANGAR_BASE,end.y),Vector3(start.x,HANGAR_BASE,end.y))
-	for x: float in [-108.0,-81.0,-54.0,-27.0,0.0,27.0,54.0,81.0,108.0]:
-		_strut(floor_spines,Vector3(x,HANGAR_BASE-.23,-hz),Vector3(x,HANGAR_BASE-.23,hz),.68,.67)
-	for z: float in [-77.8,77.8]:
-		_strut(floor_spines,Vector3(-hx,HANGAR_BASE-.14,z),Vector3(hx,HANGAR_BASE-.14,z),1.2,1.24)
+		var a := patch.position
+		var b := patch.end
+		var region := PackedVector2Array([a,Vector2(b.x,a.y),b,Vector2(a.x,b.y)])
+		for clipped: PackedVector2Array in Geometry2D.intersect_polygons(outline,region):
+			var triangles := Geometry2D.triangulate_polygon(clipped)
+			for index in triangles:
+				var point := clipped[index]
+				floor_skin.add_vertex(Vector3(point.x,HANGAR_BASE,point.y))
+	for x: float in [-68.0,-51.0,-34.0,-17.0,0.0,17.0,34.0,51.0,68.0]:
+		# Conservative inscribed circle keeps all ribs clear of the hull rim.
+		var rim := sqrt(80.0*80.0-x*x)
+		_strut(floor_spines,Vector3(x,HANGAR_BASE-.23,-rim),Vector3(x,HANGAR_BASE-.23,rim),.68,.67)
+	# Join the window posts to the underside on the same twelve-sided plan.
+	for i in outline.size():
+		var a := outline[i]*.98
+		var b := outline[(i+1)%outline.size()]*.98
+		_strut(floor_spines,Vector3(a.x,HANGAR_BASE-.14,a.y),Vector3(b.x,HANGAR_BASE-.14,b.y),1.2,1.24)
 	# Recessed belly cassettes and sightline markers articulate the broad
 	# overhead surface, without scattering separate props or light nodes.
-	for x: float in [-94.5,-67.5,-40.5,-13.5,13.5,40.5,67.5,94.5]:
+	for x: float in [-67.5,-40.5,-13.5,13.5,40.5,67.5]:
 		for z: float in [-57.0,-19.0,19.0,57.0]:
 			if absf(x-LOWER.x)<17.0 and z==-19.0:
 				continue # Remain clear of the existing service-core hatch.
+			if Vector2(absf(x)+11.6,absf(z)+17.25).length()>80.0:
+				continue
 			var cassette := Vector3(x,HANGAR_BASE-.095,z)
 			armor_cassettes.append(Transform3D(Basis.IDENTITY,cassette))
 			for end: float in [-1.0,1.0]:
@@ -379,6 +400,7 @@ func _build_hangar_caps() -> void:
 				for end: float in [-1.0,1.0]:
 					maintenance_marks.append(Transform3D(Basis.IDENTITY,cassette+Vector3(end*8.30,-.10,-14.60)))
 	_mesh(roof,"SkywayHangarRoof",_deck_panel,true)
+	_hangar_roof_faces = (get_node("SkywayHangarRoof") as MeshInstance3D).mesh.get_faces()
 	_mesh(floor_skin,"SkywayHangarUnderdeck",_deck_panel,true)
 	_batch_boxes("SkywayHangarFloorStringers",Vector3.ONE,_hull,floor_spines)
 	var armor := StandardMaterial3D.new()
@@ -549,7 +571,7 @@ func _build_support_pack() -> void:
 	# side of the lift shaft and well below the raised training slab.
 	for side: float in [-1.0,1.0]:
 		var seat := Vector3(12.0+side*10.3,19.6,-16.4)
-		var crown := Vector3(13.0+side*12.6,UPPER.y-.89,-19.3)
+		var crown := Vector3(LOWER.x+side*12.6,UPPER.y-.89,-19.3)
 		_strut(frame,seat,crown,1.15,1.12)
 		_strut(gussets,seat,crown+Vector3(0,0,-10.25),.73,.84)
 	_batch_boxes("LoadCrossbeams",Vector3(HALF_LANE*2.0+2.04,1.03,1.04),_hull,beams)
@@ -744,7 +766,13 @@ func _build_shaft_shell() -> void:
 	_box(shaft,"GroundedLowerDeck",Vector3(LOWER.x,LOWER.y-.33,middle),
 		Vector3(SHAFT_CLEARANCE*2.0,.63,depth),_hull,true)
 	_box(shaft,"StationFrontShaftWall",Vector3(LOWER.x,(19.05+top)*.5,face),
-		Vector3(5.24,top-19.05,.19),_deck_panel,true)
+		Vector3(5.24,top-19.05,.19),_deck_glass,true)
+	for x: float in [-2.57,-.86,.86,2.57]:
+		_box(shaft,"PortElevatorMullion",Vector3(LOWER.x+x,(19.05+top)*.5,face+.14),
+			Vector3(.19,top-19.05,.24),_deck_panel)
+	for y: float in [19.24,24.3,29.4,34.5,36.35]:
+		_box(shaft,"PortElevatorFloorBand",Vector3(LOWER.x,y,face+.14),Vector3(5.36,.27,.26),_deck_panel)
+	_label(shaft,"SKYWAY LIFT",Vector3(LOWER.x,25.4,face+.30),.013,Color("#e5c491"))
 
 func _landing_gate(at: Vector3,label: String) -> StaticBody3D:
 	var gate := StaticBody3D.new()
@@ -785,10 +813,20 @@ func view_light_mix(world_position: Vector3) -> float:
 	return -1.0
 
 func _inside_hangar(at: Vector3) -> bool:
-	if not at.is_finite() or absf(at.x)>=HANGAR_HALF.x or absf(at.z)>=HANGAR_HALF.y:
+	if not at.is_finite() or at.y<=HANGAR_BASE or at.y>=HANGAR_RIDGE-.08:
 		return false
-	var ceiling := lerpf(HANGAR_RIDGE,HANGAR_CROWN,absf(at.z)/HANGAR_HALF.y)
-	return at.y>HANGAR_BASE and at.y<ceiling-.08
+	if not Geometry2D.is_point_in_polygon(Vector2(at.x,at.z),_hangar_outline):
+		return false
+	if at.y<HANGAR_CROWN-.08:
+		return true
+	# Near the bevel, query the same triangles used by the visible roof.
+	var start := Vector3(at.x,HANGAR_RIDGE+1.0,at.z)
+	for i in range(0,_hangar_roof_faces.size(),3):
+		var roof_hit: Variant = Geometry3D.ray_intersects_triangle(start,Vector3.DOWN,
+			_hangar_roof_faces[i],_hangar_roof_faces[i+1],_hangar_roof_faces[i+2])
+		if roof_hit is Vector3:
+			return at.y<roof_hit.y-.08
+	return false
 
 func update_exterior_glazing(world_eye: Vector3) -> void:
 	var interior := _inside_hangar(to_local(world_eye))

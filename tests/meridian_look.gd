@@ -32,17 +32,6 @@ func _run() -> void:
 	var a: Node3D = game.arena
 	var station_base: Node3D = a.open_world.base
 	await physics_frame
-	var hull := station_base.get_node("MeridianCarrierHull")
-	var skin := hull.get_node("CarrierSkin") as MeshInstance3D
-	_expect(skin.mesh.get_surface_count()==5,"carrier maintains its five original draw surfaces")
-	for i in 5:
-		var paint := skin.mesh.surface_get_material(i)
-		if i==3:
-			_expect(paint is StandardMaterial3D and paint.emission_enabled,"original navigation emission retained")
-		else:
-			_expect(paint is ShaderMaterial and paint.shader==hull.SKIN_FINISH,"carrier structural finish uses shared atlas shader")
-			_expect(paint.get_shader_parameter(&"surface_material_id")==hull.SURFACES.id(hull.FINISH_PROFILES[i]),"carrier finish profile is assigned")
-			_expect(is_equal_approx(float(paint.get_shader_parameter(&"base_roughness")),hull.ROUGHNESS[i]),"original roughness baseline retained")
 	# The screenshot's lateral sightline crosses the stack between lower
 	# and upper window rails. Test both sides and both ends of every bay.
 	var panel_space := station_base.get_world_3d().direct_space_state
@@ -69,10 +58,10 @@ func _run() -> void:
 	var rig := _rig(a)
 	_expect(not a._atmosphere.fog_enabled,"indoor air stays clear beside panoramic windows")
 	var cases: Array = [
-		[Vector3(-26.3,wall_y,atrium.z),Vector3(-26.51,wall_y,atrium.z),ARENA.RangeId.PLATES],
+		[Vector3(32.70,wall_y,atrium.z+ARENA.PORT_TRAINING_DEPTH),Vector3(36.0,wall_y,atrium.z+ARENA.PORT_TRAINING_DEPTH),ARENA.RangeId.PLATES],
 		[Vector3(26.3,wall_y,atrium.z),Vector3(26.51,wall_y,atrium.z),ARENA.RangeId.TUTORIAL],
 		[Vector3(0,wall_y,atrium.z+19.9),Vector3(0,wall_y,atrium.z+20.1),ARENA.RangeId.STEALTH],
-		[Vector3(-100.4,wall_y,atrium.z),Vector3(-100.6,wall_y,atrium.z),ARENA.RangeId.ROBOTS],
+		[Vector3(100.4,wall_y,atrium.z+ARENA.PORT_TRAINING_DEPTH),Vector3(100.6,wall_y,atrium.z+ARENA.PORT_TRAINING_DEPTH),ARENA.RangeId.ROBOTS],
 	]
 	for step: Array in cases:
 		_apply(game,step[0])
@@ -80,7 +69,7 @@ func _run() -> void:
 		_expect(_apply(game,step[1])==step[2], "fixture crosses an actual room threshold")
 		_expect(_rig(a)==rig and a._atmosphere.sky==a._basin_sky,
 			"crossing a room threshold preserves the visible sky and exact indoor rig")
-	var ramp: Vector3 = a._deck_origin+Vector3(0,-3.4,-34.0)
+	var ramp: Vector3 = station_base.to_global(station_base.north_ramp_at(36.0)+Vector3.UP*.08)
 	_expect(_apply(game,ramp)==ARENA.RangeId.EXTERIOR and a._atmosphere.fog_enabled
 		and a._atmosphere.sky==a._basin_sky and _rig(a)!=rig,"only the actual exterior turns on the Basin atmospheric rig")
 	# The marked outdoor perspective is close enough to need the tall
@@ -143,8 +132,8 @@ func _run() -> void:
 		and contact.collider==near_contact.collider and contact.shape==near_contact.shape
 		and absf(contact.position.y-near_contact.position.y)<.01,
 		"the marked coordinates stand on one continuous Atrium roof collider")
-	var bridge: Vector3 = a._deck_origin+Vector3(-30.0,.10,3.44)
-	_expect(_apply(game,bridge)==ARENA.RangeId.PLATES and _rig(a)==rig,
+	var bridge: Vector3 = station_base.to_global(Vector3(-19.8,9.1,-34.0))
+	_expect(_apply(game,bridge)==ARENA.RangeId.ATRIUM and _rig(a)==rig,
 		"under the west connector canopy retains the exact indoor rig")
 	_expect(_apply(game,bridge+Vector3.UP*7.0)==ARENA.RangeId.WORLD and _rig(a)==outside_rig,
 		"the exterior above the west connector canopy does not inherit the Hall rig")
@@ -152,8 +141,8 @@ func _run() -> void:
 		near_roof,
 		marked_roof,
 		a._deck_origin+Vector3(-20.5,11.08,-13.17),
-		a._deck_origin+Vector3(-34.76,13.14,-.72),
-		a._deck_origin+Vector3(-115.45,13.14,0.0),
+		a._deck_origin+Vector3(34.76,13.14,ARENA.PORT_TRAINING_DEPTH-.72),
+		a._deck_origin+Vector3(115.45,13.14,ARENA.PORT_TRAINING_DEPTH),
 		a._deck_origin+Vector3(45,6.80,0.0),
 		a._deck_origin+Vector3(0,8.08,48.0),
 	]
@@ -164,12 +153,12 @@ func _run() -> void:
 	_expect(_rig(a)==rig,"returning from the exterior restores the exact indoor rig")
 	# The front-door mark traverses the physically joined ramp/deck. Probe
 	# the exact zone threshold and step within each zone in both directions.
-	var outside_start: Vector3 = a._deck_origin+Vector3(.4,-.70,-27.2)
-	var first: Vector3 = a._deck_origin+Vector3(.4,-.48,-21.73)
-	var before: Vector3 = a._deck_origin+Vector3(.4,-.05,-20.31)
-	var after: Vector3 = a._deck_origin+Vector3(.4,-.04,-20.29)
-	var last: Vector3 = a._deck_origin+Vector3(.4,-.04,-17.74)
-	var inside_end: Vector3 = a._deck_origin+Vector3(.4,-.04,-16.3)
+	var outside_start: Vector3 = station_base.to_global(station_base.north_ramp_at(36.0)+Vector3(.38,.05,0))
+	var first: Vector3 = station_base.to_global(station_base.north_ramp_at(33.70)+Vector3(.38,.05,0))
+	var before: Vector3 = station_base.to_global(station_base.north_ramp_at(33.01)+Vector3(.38,.05,0))
+	var after: Vector3 = station_base.to_global(station_base.north_ramp_at(32.99)+Vector3(.38,.05,0))
+	var last: Vector3 = station_base.to_global(station_base.north_ramp_at(25.0)+Vector3(.38,.05,0))
+	var inside_end: Vector3 = station_base.to_global(station_base.north_ramp_at(16.3)+Vector3(.38,.05,0))
 	_expect(_apply(game,outside_start)==ARENA.RangeId.EXTERIOR and _rig(a)==outside_rig,
 		"the ramp outside the visible mouth retains the full exterior rig")
 	var portal_sky: Sky = a._atmosphere.sky

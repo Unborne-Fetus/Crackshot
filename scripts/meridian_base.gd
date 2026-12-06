@@ -4,6 +4,9 @@ const SignFit := preload("res://scripts/physical_sign_fit.gd")
 ## ground datum; the ramp has a continuous walkable surface from deck to plaza.
 const Chamfer := preload("res://scripts/field_chamfer.gd")
 const Skyway := preload("res://scripts/meridian_racetrack.gd")
+const MuseumLayout := preload("res://scripts/meridian_museum.gd")
+const LayoutLinks := preload("res://scripts/meridian_layout_links.gd")
+var _layout_links: Node3D
 const TwinBridge := preload("res://scripts/meridian_twin_skybridge.gd")
 const Quarters := preload("res://scripts/meridian_quarters.gd")
 const CarrierHull := preload("res://scripts/meridian_carrier_hull.gd")
@@ -19,6 +22,8 @@ const RAMP_APRON_END := 69.0
 const CHECKPOINT_EPOCH := 1
 const RAMP_TOP := Vector3(0.0,9.0,20.0)
 const RAMP_WIDTH := 8.8
+const NORTH_RAMP_ENTRY := Vector3(21.33,6.0,33.0)
+const NORTH_RAMP_ATRIUM := Vector3(21.33,9.0,20.30)
 const DECK_TOP := 9.0
 const ATRIUM_GLASS_TINT := Color("#96dce732")
 const ATRIUM_DECK_HALF_X := 27.05
@@ -102,6 +107,15 @@ func build(enemy_provider: Callable) -> void:
 	var hull := CarrierHull.new()
 	add_child(hull)
 	hull.build()
+	var museum := MuseumLayout.new()
+	add_child(museum)
+	museum.build()
+	_layout_links = LayoutLinks.new()
+	add_child(_layout_links)
+	_layout_links.build(_materials[&"deck"],_materials[&"wall_steel"])
+
+func layout_link_zone(world_position: Vector3) -> int:
+	return _layout_links.zone(world_position) if is_instance_valid(_layout_links) else -1
 
 func set_earned_gear_on_display(rewards: Dictionary) -> void:
 	if is_instance_valid(_quarters):
@@ -144,9 +158,12 @@ func is_twin_bridge_at(world_position: Vector3) -> bool:
 	return is_instance_valid(_twin_bridge) and _twin_bridge.contains_world(world_position)
 
 func recover_racetrack_checkpoint(world_position: Vector3) -> Vector3:
+	var recovered := world_position
 	if is_instance_valid(_racetrack):
-		return _racetrack.recover_legacy_checkpoint(world_position)
-	return world_position
+		recovered = _racetrack.recover_legacy_checkpoint(recovered)
+	if is_instance_valid(_twin_bridge):
+		recovered = _twin_bridge.recover_shifted_checkpoint(recovered)
+	return recovered
 
 func is_racetrack_at(world_position: Vector3) -> bool:
 	return is_instance_valid(_racetrack) and _racetrack.contains_world(world_position)
@@ -553,6 +570,8 @@ func _build_deck() -> void:
 		for m in 4:
 			var x := s*(7.27+float(m)*5.62)
 			for h: float in [11.02,15.09]:
+				if s>0.0 and m>=2 and h<12.0:
+					continue # Clear the right-hand arrival below the upper windows.
 				_frame(Vector3(x,h,19.95),5.63,0)
 			_box(Vector3(x,17.70,19.95),Vector3(5.80,2.77,0.55),&"wall_steel",true)
 
@@ -592,10 +611,10 @@ func _build_deck() -> void:
 		var wall_top := 12.84+7.72*.5
 		_box(Vector3(museum_x,(opening_y+wall_top)*.5,-19.95),Vector3(Quarters.MUSEUM_HALF_OPENING*2.0,wall_top-opening_y,.58),&"wall_steel",true)
 		_box(Vector3(side*26.42,12.84,-19.95),Vector3(1.49,7.72,0.60),&"wall_steel",true)
-		if side<0.0:
+		if side>0.0:
 			_box(Vector3(side*18.42,13.085,ATRIUM_BACK_WALL_Z),Vector3(16.3,0.17,0.47),&"wall_steel",true)
 		else:
-			_rear_around_lift(10.27,26.57,13.085,.17,.47,&"wall_steel")
+			_rear_around_lift(-26.57,-10.27,13.085,.17,.47,&"wall_steel")
 	_rear_around_lift(-27.0,27.0,17.71,2.81,.55,&"wall_steel")
 	# Deck-height windows and roofed lintel frame the north surface opening.
 	_box(Vector3(0,17.60,19.95),Vector3(10.85,3.08,0.62),&"wall_steel",true)
@@ -603,7 +622,7 @@ func _build_deck() -> void:
 	for z: float in [-15,-7.6,0,7.6,15.0]:
 		_box(Vector3(0,18.91,z),Vector3(52.0,0.24,0.38),&"exposed_support",true)
 		for side: float in [-1.0,1.0]:
-			if side > 0.0 and z < -14.9:
+			if side < 0.0 and z < -14.9:
 				continue  # Keep the elevator shaft visually open.
 			_box(Vector3(side*16.2,19.0,z),Vector3(8.2,0.22,4.20),&"cladding")
 			_box(Vector3(side*16.2,18.86,z),Vector3(7.9,0.12,4.00),&"porcelain")
@@ -625,10 +644,16 @@ func _build_deck() -> void:
 	_label("STEALTH",Vector3(0,15.87,-19.56),0.0,47,0.015,INK,true,Vector2(10.1,.83))
 	_label("MERIDIAN ATRIUM",Vector3(0,17.48,-19.55),0.0,61,0.017,INK,false,Vector2(14.1,.62))
 	_box(Vector3(0,9.035,-10),Vector3(4.6,0.034,0.18),&"atrium_signal")
-	_label("SURFACE EXIT",Vector3(0,15.62,19.48),PI,49,.012,INK,true,Vector2(9.4,.65))
+	_label("SURFACE EXIT",Vector3(NORTH_RAMP_ATRIUM.x,12.68,19.48),PI,49,.012,INK,true,Vector2(8.2,.48))
+	for h: float in [9.55,10.12]:
+		_shaft(Vector3(-4.48,h,20.07),Vector3(4.48,h,20.07),0.14,&"exposed_rail",true)
+	for x: float in [-4.33,0.0,4.33]:
+		_box(Vector3(x,9.59,20.07),Vector3(.18,1.17,.18),&"steel",true)
 	# Rotation turns local -X into world east and +X into world west.
 	_label("TUTORIAL",Vector3(-26.45,15.36,0),PI*0.5,54,0.017,INK,true,Vector2(12.4,.64))
-	_label("RANGES",Vector3(26.45,15.36,0),-PI*0.5,54,0.017,INK,true,Vector2(12.4,.64))
+	_box(Vector3(26.92,12.61,0),Vector3(.58,7.24,13.42),&"wall_steel",true)
+	_label("MUSEUM",Vector3(8.46,12.92,-19.58),0.0,43,.012,INK,true,Vector2(3.0,.38))
+	_label("TRAINING",Vector3(-8.46,12.92,-19.58),0.0,43,.012,INK,true,Vector2(3.0,.38))
 
 func _rear_around_lift(left: float, right: float, y: float, height: float, depth: float, paint: StringName) -> void:
 	for span: Vector2 in [Vector2(left,Skyway.LOWER.x-2.60),Vector2(Skyway.LOWER.x+2.60,right)]:
@@ -674,6 +699,8 @@ func _build_north_facade_relief() -> void:
 		var outward := Basis(Vector3.UP,side*.135)
 		for each: float in [5.65,10.09,15.71,21.33,26.88]:
 			var x := side*each
+			if side>0.0 and each==21.33:
+				continue
 			_box(Vector3(x,13.47,20.28),Vector3(.33,8.05,.67),&"atrium_carbon")
 			_box(Vector3(x+side*.09,13.45,20.59),Vector3(.16,7.6,.24),&"exposed_support",false,outward)
 			_box(Vector3(x,10.05,20.54),Vector3(.57,.72,.32),&"atrium_adamantine")
@@ -685,7 +712,8 @@ func _build_north_facade_relief() -> void:
 			for slot in 5:
 				_box(Vector3(x+side*(.30+slot*.25),18.03,20.45),Vector3(.085,.26,.12),&"atrium_carbon",false,outward)
 			_box(Vector3(x,13.03,20.32),Vector3(5.2,.12,.33),&"exposed_support")
-			_box(Vector3(x,9.29,20.38),Vector3(5.28,.26,.45),&"atrium_carbon")
+			if side<0.0 or bay<2:
+				_box(Vector3(x,9.29,20.38),Vector3(5.28,.26,.45),&"atrium_carbon")
 		_box(Vector3(side*5.03,13.4,20.37),Vector3(.92,8.72,.74),&"atrium_adamantine",true)
 		_box(Vector3(side*5.03,13.41,20.78),Vector3(.48,8.04,.23),&"exposed_support",true)
 		_box(Vector3(side*5.02,13.4,20.904),Vector3(.115,7.18,.059),&"atrium_gold_trim")
@@ -693,27 +721,81 @@ func _build_north_facade_relief() -> void:
 	_box(Vector3(0,18.92,20.51),Vector3(53.71,.104,.64),&"exposed_support")
 	_box(Vector3(0,17.78,20.37),Vector3(9.8,1.08,.49),&"atrium_adamantine")
 	_box(Vector3(0,17.24,20.55),Vector3(9.43,.11,.51),&"atrium_copper_panels")
-	_label("NORTH RAMP",Vector3(0,17.83,20.625),0.0,44,.013,INK, false, Vector2(9.3,.83))
+	_label("NORTH RAMP",Vector3(NORTH_RAMP_ATRIUM.x,12.68,20.625),0.0,44,.013,INK,false,Vector2(8.4,.54))
+
+## Local drive surface, from the south edge of the existing approach apron
+## through the lower right-hull threshold to the atrium floor.
+static func north_ramp_at(z: float) -> Vector3:
+	if z>=RAMP_FOOT.z:
+		return Vector3(RAMP_FOOT.x,RAMP_FOOT.y,z)
+	if z<=NORTH_RAMP_ENTRY.z:
+		var t := clampf(inverse_lerp(NORTH_RAMP_ENTRY.z,NORTH_RAMP_ATRIUM.z,z),0.0,1.0)
+		return Vector3(NORTH_RAMP_ENTRY.x,lerpf(NORTH_RAMP_ENTRY.y,NORTH_RAMP_ATRIUM.y,t),z)
+	var t := inverse_lerp(RAMP_FOOT.z,NORTH_RAMP_ENTRY.z,z)
+	return Vector3(lerpf(RAMP_FOOT.x,NORTH_RAMP_ENTRY.x,smoothstep(0.0,1.0,t)),lerpf(RAMP_FOOT.y,NORTH_RAMP_ENTRY.y,t),z)
+
+## Move only saves that were actually on the former straight ramp.
+func recover_north_ramp_checkpoint(world: Vector3) -> Vector3:
+	var pos := to_local(world)
+	if pos.z<=RAMP_TOP.z+0.40 or pos.z>=RAMP_FOOT.z-0.12 or absf(pos.x)>=RAMP_WIDTH*0.5:
+		return world
+	var prior_y := lerpf(RAMP_TOP.y,RAMP_FOOT.y,inverse_lerp(RAMP_TOP.z,RAMP_FOOT.z,pos.z))
+	if absf(pos.y-prior_y)>0.42:
+		return world
+	var new_spot := north_ramp_at(pos.z)
+	if absf(pos.x-new_spot.x)<RAMP_WIDTH*0.5 and absf(pos.y-new_spot.y)<0.42:
+		return world
+	return to_global(new_spot+Vector3(pos.x,maxf(pos.y-prior_y,0.025),0.0))
 
 func _build_ramp() -> void:
-	var span := RAMP_FOOT - RAMP_TOP
-	var ramp_forward := span.normalized()
-	var ramp_up := ramp_forward.cross(Vector3.RIGHT)
-	var incline := Basis(Vector3.RIGHT,ramp_up,ramp_forward)
-	var center := (RAMP_TOP+RAMP_FOOT)*0.5
-	_box(center-ramp_up*0.268,Vector3(RAMP_WIDTH,0.54,span.length()+0.16),&"ramp",true,incline)
-	var joints := ceili(span.length()/2.2)
-	for i in joints:
-		var t := (float(i)+0.5)/float(joints)
-		var station := RAMP_TOP.lerp(RAMP_FOOT,t)
-		_box(station+ramp_up*0.014,Vector3(7.29,0.026,0.125),&"trim",false,incline)
+	var surf := SurfaceTool.new()
+	surf.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var stations: Array[Vector3] = []
+	for i in 25:
+		stations.append(north_ramp_at(lerpf(RAMP_FOOT.z,NORTH_RAMP_ENTRY.z,float(i)/24.0)))
+	for i in range(1,11):
+		stations.append(north_ramp_at(lerpf(NORTH_RAMP_ENTRY.z,NORTH_RAMP_ATRIUM.z,float(i)/10.0)))
+	stations.append(north_ramp_at(20.0))
+	var half := RAMP_WIDTH*0.5
+	for i in range(stations.size()-1):
+		var a := stations[i]
+		var b := stations[i+1]
+		var left := Vector3.RIGHT*half
+		# Clockwise from above, with a single continuous collision surface.
+		for v: Vector3 in [a-left,b-left,a+left,a+left,b-left,b+left]:
+			surf.set_uv(Vector2((v.x-north_ramp_at(v.z).x+half)/RAMP_WIDTH,(RAMP_FOOT.z-v.z)*0.21))
+			surf.add_vertex(v)
+		var tangent := (b-a).normalized()
+		var incline := Basis(Vector3.UP.cross(-tangent).normalized(),(-tangent).cross(Vector3.UP.cross(-tangent)).normalized(),-tangent)
+		if i%2==0:
+			_box(a+Vector3.UP*.022,Vector3(7.24,.027,.115),&"trim",false,incline)
 		for s: float in [-1.0,1.0]:
-			_box(station+Vector3(s*3.92,0.024,0),Vector3(0.18,0.041,span.length()/float(joints)-.045),&"amber",false,incline)
-			_box(station+Vector3(s*4.24,0.575,0),Vector3(0.16,1.21,0.17),&"exposed_support",true)
+			var line := Vector3(s*3.92,.029,0)
+			_shaft(a+line,b+line,.045,&"amber")
+			var rail := Vector3(s*4.24,1.16,0)
+			_shaft(a+rail,b+rail,.15,&"exposed_rail",true)
+			_shaft(a+rail-Vector3.UP*.56,b+rail-Vector3.UP*.56,.09,&"exposed_support",true)
+			if i%2==0:
+				_box(a+Vector3(s*4.24,.59,0),Vector3(.17,1.21,.17),&"exposed_support",true)
+	surf.generate_normals()
+	var ramp := MeshInstance3D.new()
+	ramp.name = "NorthRampDeck"
+	ramp.mesh = surf.commit()
+	ramp.material_override = _materials[&"ramp"]
+	add_child(ramp)
+	_shape(ramp.mesh.create_trimesh_shape(),Vector3.ZERO,Basis.IDENTITY,&"ramp")
+	# Covered arrival tunnel rises the remaining half level, flush into
+	# the right-hand edge of the original atrium floor.
+	for z: float in [32.7,28.7,24.6,20.13]:
+		var center := north_ramp_at(z)
+		for s: float in [-1.0,1.0]:
+			_box(Vector3(center.x+s*4.67,(center.y+13.05)*.5,z),Vector3(.42,13.05-center.y,.42),&"wall_steel",true)
+		_box(Vector3(center.x,13.15,z),Vector3(9.76,.31,.52),&"cladding",true)
+	_box(Vector3(NORTH_RAMP_ENTRY.x,13.32,26.55),Vector3(9.76,.28,13.35),&"cladding",true)
 	for s: float in [-1.0,1.0]:
-		var cross := Vector3(s*4.24,1.15,0)
-		_shaft(RAMP_TOP+cross,RAMP_FOOT+cross,0.16,&"exposed_rail",true)
-		_shaft(RAMP_TOP+cross-Vector3.UP*0.53,RAMP_FOOT+cross-Vector3.UP*0.53,0.10,&"exposed_support",true)
+		for z: float in [30.7,26.65,22.38]:
+			var center := north_ramp_at(z)
+			_box(Vector3(center.x+s*4.67,center.y+2.82,z),Vector3(.105,2.03,3.71),&"glass",true)
 		_box(RAMP_FOOT+Vector3(s*5.47,.62,.1),Vector3(0.74,1.25,1.26),&"exposed_support",true)
 		_box(RAMP_FOOT+Vector3(s*5.47,1.28,.1),Vector3(0.67,0.18,1.15),&"ramp_signal")
 	var apron_start := RAMP_FOOT.z-.16

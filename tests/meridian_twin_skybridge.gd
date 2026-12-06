@@ -57,6 +57,19 @@ func _run() -> void:
 	actor.global_position = base.to_global(Vector3(Bridge.PORTAL_X,9.07,-16.8))
 	for _i in 5:
 		await physics_frame
+	var center := Vector3(0.0,Bridge.SPAN_DECK_Y,0.0)
+	var span_hit := _trace(base,center+Vector3.UP*.30,center-Vector3.UP*.30,actor.get_rid())
+	var old_center := Vector3(0.0,Bridge.SPAN_DECK_Y,-44.0)
+	var old_hit := _trace(base,old_center+Vector3.UP*.30,old_center-Vector3.UP*.30,actor.get_rid())
+	_check(span_hit.get("collider")==bridge.get_node("SkybridgeCollision"),"crossing is physically beneath the middle of the race bowl")
+	_check(old_hit.get("collider")!=bridge.get_node("SkybridgeCollision"),"retired aft crossing does not remain")
+	_check(Bridge.SPAN_DECK_Y+Bridge.CLEAR_HEIGHT<29.0,"bridge canopy fits below the Skyway belly")
+	_check(bridge.contains_world(base.to_global(center+Vector3.UP*1.0)),"under-bowl crossing stays classified inside")
+	var recovered: Vector3 = bridge.recover_shifted_checkpoint(base.to_global(old_center))
+	_check(absf(base.to_local(recovered).z)<.001 and recovered.distance_to(base.to_global(old_center))>40.0,
+		"old aft bridge checkpoint migrates to the new deck")
+	var unrelated := base.to_global(Vector3(7.0,10.0,-44.0))
+	_check(bridge.recover_shifted_checkpoint(unrelated).is_equal_approx(unrelated),"ordinary lower-deck checkpoint remains unchanged")
 	var boundaries := 0
 	for i in Bridge.ROUTE.size()-1:
 		var a := Bridge.ROUTE[i] as Vector3
@@ -67,7 +80,7 @@ func _run() -> void:
 			var p := a.lerp(b,u)+side*.034
 			var deck_hit := _trace(base,p+Vector3.UP*.38,p-Vector3.UP*.36,actor.get_rid())
 			var roof_hit := _trace(base,p+Vector3.UP*2.64,p+Vector3.UP*3.40,actor.get_rid())
-			_check(deck_hit.get("collider")==bridge.get_node("SkybridgeCollision"),"seamless constructed deck %s hit %s" % [p,deck_hit.get("collider")])
+			_check((deck_hit.get("collider")==bridge.get_node("SkybridgeCollision") or (p.z>-20.15 and absf(absf(p.x)-Bridge.PORTAL_X)<.4 and deck_hit.get("collider")==base._body)),"seamless constructed deck %s hit %s" % [p,deck_hit.get("collider")])
 			_check(roof_hit.get("collider")==bridge.get_node("SkybridgeCollision"),"covered ceiling along the whole route %s hit %s" % [p,roof_hit.get("collider")])
 			_check(arena.zone_at(base.to_global(p+Vector3.UP*.10))==Arena.RangeId.ATRIUM,"bridge keeps indoor world/room policy")
 			# Far enough from either open bend/portal that a normal ray is
@@ -75,7 +88,9 @@ func _run() -> void:
 			if a.distance_to(b)<12.0 and j in [0,4]:
 				continue
 			for direction in [-1.0,1.0]:
-				var pane := _trace(base,p+Vector3.UP*1.60,p+Vector3.UP*1.60+side*3.0*direction,actor.get_rid())
+				var miter := Bridge._miter(i).lerp(Bridge._miter(i+1),u)
+				var origin := a.lerp(b,u)+Vector3.UP*1.60
+				var pane := _trace(base,origin,origin+miter*(Bridge.HALF_WIDTH+.18)*direction,actor.get_rid())
 				_check(pane.get("collider")==bridge.get_node("SkybridgeCollision"),"glazed side really keeps player in %s %s hit %s" % [p,direction,pane.get("collider")])
 				boundaries += 1
 	var route: Array[Vector3] = []

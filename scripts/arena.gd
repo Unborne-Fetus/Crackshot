@@ -21,6 +21,8 @@ const FLOOR_WIDTH := 48.0
 const FLOOR_LENGTH := 66.0
 const FLOOR_CENTER_Z := -19.5
 const PRESSURE_HALL_X := -47.0
+const PORT_TRAINING_DEPTH := 42.0
+const MERIDIAN_ROOMS_EPOCH := 1
 const WEST_LINK_HALL_X := -34.1
 const WEST_LINK_ATRIUM_X := -26.65
 const LINK_CANOPY_Y := 6.69
@@ -176,7 +178,7 @@ func build(yield_frames: bool=false) -> void:
 		mats[channel] = open_world.base.floor_guide_material(StringName(channel))
 	if yield_frames:
 		await get_tree().process_frame
-	hall_room = _section("PressureHall",PI*0.5, _deck_origin+Vector3(PRESSURE_HALL_X,0,0))
+	hall_room = _section("PressureHall",-PI*0.5, _deck_origin+Vector3(-PRESSURE_HALL_X,0,PORT_TRAINING_DEPTH))
 	_envelope()
 	_course()
 	_landmarks()
@@ -185,7 +187,7 @@ func build(yield_frames: bool=false) -> void:
 	_targets()
 	if yield_frames:
 		await get_tree().process_frame
-	foundry_room = _section("SentryFoundry",PI*0.5,_deck_origin+Vector3(-115.45,0,0))
+	foundry_room = _section("SentryFoundry",-PI*0.5,_deck_origin+Vector3(115.45,0,PORT_TRAINING_DEPTH))
 	_robot_range()
 	_art_range(1)
 	if yield_frames:
@@ -198,8 +200,7 @@ func build(yield_frames: bool=false) -> void:
 		await get_tree().process_frame
 	_room_parent = self
 	_room_transform = Transform3D.IDENTITY
-	_join_deck(_deck_origin.x+WEST_LINK_HALL_X,_deck_origin.x+WEST_LINK_ATRIUM_X,_deck_origin, "WEST / SHOOTING RANGES")
-	_join_deck(_deck_origin.x-103.1,_deck_origin.x-98.5,_deck_origin, "")
+	_join_deck(_deck_origin.x+98.5,_deck_origin.x+103.1,_deck_origin+Vector3.BACK*PORT_TRAINING_DEPTH, "")
 	_join_deck(_deck_origin.x+26.65,_deck_origin.x+34.1,_deck_origin, "EAST / TUTORIAL")
 	stealth_room = _section("StealthTraining",0.0,_deck_origin)
 	_build_stealth_course()
@@ -268,8 +269,8 @@ func _join_deck(a: float,b: float,deck: Vector3,label_text: String) -> void:
 			guide_a = deck.x+26.5
 			guide_b = deck.x+33.19
 		else:
-			guide_a = deck.x-101.95
-			guide_b = deck.x-99.5
+			guide_a = a+.35
+			guide_b = b-.35
 		_recessed_floor_guide(Vector3((guide_a+guide_b)*.5,y,z+side*4.60),guide_b-guide_a,true,"floor_guide_amber")
 		if label_text.is_empty():
 			_trim(Vector3(span,.087,.28),Vector3(x,y+1.0,z+side*6.48),"mint")
@@ -416,6 +417,11 @@ func surface_portal_light_mix(world_position: Vector3, zone: int) -> float:
 		var lift_mix: float = open_world.base.skyway_view_light_mix(world_position)
 		if lift_mix>=0.0:
 			return lift_mix
+		var local: Vector3 = open_world.base.to_local(world_position)
+		if local.z>=14.0 and local.z<37.0:
+			var ramp: Vector3 = open_world.base.north_ramp_at(local.z)
+			if absf(local.x-ramp.x)<5.0 and local.y>=ramp.y-.45 and local.y<ramp.y+4.0:
+				return smoothstep(16.7,MERIDIAN_BASE.NORTH_RAMP_ENTRY.z+1.3,local.z)
 	if zone not in [RangeId.ATRIUM,RangeId.EXTERIOR,RangeId.WORLD]:
 		return -1.0
 	var offset := to_local(world_position)-_deck_origin
@@ -617,9 +623,12 @@ func zone_at(world_position: Vector3) -> int:
 	if is_instance_valid(open_world) and is_instance_valid(open_world.base) and open_world.base.is_lower_lift_at(world_position):
 		return RangeId.ATRIUM
 	var offset := to_local(world_position)-_deck_origin
-	if is_instance_valid(open_world) and is_instance_valid(open_world.base) and is_instance_valid(open_world.base._quarters) \
-			and open_world.base._quarters.museum_corridor_at(world_position)>=0:
-		return RangeId.ATRIUM
+	if is_instance_valid(open_world) and is_instance_valid(open_world.base):
+		var quarters: Node3D = open_world.base._quarters
+		if is_instance_valid(quarters) and (quarters.museum_corridor_at(world_position)>=0 or quarters.museum_hall_at(world_position)):
+			return RangeId.ATRIUM
+		if open_world.base.layout_link_zone(world_position)>=0:
+			return RangeId.ATRIUM
 	# Zone footprints also cover the playable roofs. Use each built ceiling
 	# instead of one tall slab, or the outdoor lighting follows room outlines
 	# even while the player is standing above them.
@@ -631,19 +640,43 @@ func zone_at(world_position: Vector3) -> int:
 		# The Pressure Hall ceiling does not extend to the Atrium edge.
 		# Its first few meters are a narrower, lower connector and must not
 		# borrow the taller room footprint over the exterior roof.
-		var hall_east := PRESSURE_HALL_X+FLOOR_CENTER_Z+FLOOR_LENGTH*.5
-		var in_hall := offset.y<ROOF_UNDERSIDE and absf(offset.z)<23.9 and offset.x<=hall_east and offset.x>-100.5
-		var in_west_link := offset.x>=WEST_LINK_HALL_X and offset.x<=WEST_LINK_ATRIUM_X+.25 \
-			and offset.y<LINK_CANOPY_Y-LINK_CANOPY_THICKNESS*.5 and absf(offset.z)<LINK_CANOPY_WIDTH*.5
-		if in_hall or in_west_link:
+		var port_z := absf(offset.z-PORT_TRAINING_DEPTH)
+		var hall_start := -(PRESSURE_HALL_X+FLOOR_CENTER_Z+FLOOR_LENGTH*.5)
+		if offset.y<ROOF_UNDERSIDE and port_z<23.9 and offset.x>=hall_start and offset.x<100.5:
 			return RangeId.PLATES
-		if offset.y<ROOF_UNDERSIDE and absf(offset.z)<20.6 and offset.x<=-100.5 and offset.x>-153.2:
+		if offset.y<ROOF_UNDERSIDE and port_z<20.6 and offset.x>=100.5 and offset.x<153.2:
 			return RangeId.ROBOTS
 		if offset.y<MERIDIAN_BASE.ATRIUM_CEILING-MERIDIAN_BASE.DECK_TOP and absf(offset.x)<27.35 and offset.z>-20.3 and offset.z<21.6:
 			return RangeId.ATRIUM
-	if absf(offset.x)<7.1 and offset.z<=-19.7 and offset.z>-MERIDIAN_BASE.RAMP_APRON_END and offset.y>-9.3-MERIDIAN_BASE.FLIGHT_RISE:
-		return RangeId.EXTERIOR
+	if is_instance_valid(open_world) and is_instance_valid(open_world.base):
+		var local: Vector3 = open_world.base.to_local(world_position)
+		if local.z>MERIDIAN_BASE.NORTH_RAMP_ATRIUM.z and local.z<MERIDIAN_BASE.RAMP_APRON_END:
+			var ramp: Vector3 = open_world.base.north_ramp_at(local.z)
+			if absf(local.x-ramp.x)<6.9 and local.y>ramp.y-.65 and local.y<ramp.y+6.9:
+				if local.z<=MERIDIAN_BASE.NORTH_RAMP_ENTRY.z and absf(local.x-ramp.x)<4.63 and local.y<13.0:
+					return RangeId.ATRIUM
+				return RangeId.EXTERIOR
 	return RangeId.WORLD
+
+# The authored rooms were mirrored to port at the same deck level. Move
+# old room checkpoints once, preserving their planar offset in the room.
+func recover_meridian_room_checkpoint(world_position: Vector3) -> Vector3:
+	var at := to_local(world_position)-_deck_origin
+	if at.y>=-.16 and at.y<ROOF_UNDERSIDE and at.x<-27.0 and at.x>-153.2:
+		var bound := 20.25 if at.x<-100.5 else (6.3 if at.x>-33.5 else 23.6)
+		if absf(at.z)<bound:
+			if at.x>-33.5:
+				return to_global(_deck_origin+Vector3(35.0,.06,PORT_TRAINING_DEPTH))
+			return to_global(_deck_origin+Vector3(-at.x,at.y,at.z+PORT_TRAINING_DEPTH))
+	var carrier: Node3D = open_world.base
+	var p := carrier.to_local(world_position)
+	if absf(p.x-13.0)<2.58 and absf(p.z+21.95)<2.60 and p.y>=8.85 and p.y<=37.28:
+		# Former shaft is gone. Keep the checkpoint on a fixed landing,
+		# never on a moving car which may be at the opposite floor.
+		return carrier.to_global(Vector3(-13.0,9.06,-16.7))
+	if absf(absf(p.x)-8.46)<1.8 and p.y>=8.85 and p.y<=12.15 and p.z<=-19.4 and p.z>=-24.0:
+		return carrier.to_global(Vector3(p.x,9.06,-17.6))
+	return world_position
 
 func tutorial_dummies_remaining() -> int:
 	var remaining := 0
@@ -1578,8 +1611,8 @@ func _spawn_robot(at: Vector3) -> void:
 	bot.spawn_delay = 0.85 + fmod(float(index) * 0.41, 1.89)
 	bot.attack_repeat_delay = 2.36 + fmod(float(index) * 0.19, 0.76)
 	bot.notice_radius = 20.5
-	bot.arena_min_z = _deck_origin.z - 19.2
-	bot.arena_max_z = _deck_origin.z + 19.2
+	bot.arena_min_z = _deck_origin.z + PORT_TRAINING_DEPTH - 19.2
+	bot.arena_max_z = _deck_origin.z + PORT_TRAINING_DEPTH + 19.2
 	_room_parent.add_child(bot)
 	bot.active = false
 	bot.defeated.connect(func(): enemy_down.emit())

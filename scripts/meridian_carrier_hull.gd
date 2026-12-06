@@ -3,6 +3,7 @@ extends Node3D
 ## The gameplay decks, docking clearance, glazing, and lift pods are owned by Meridian.
 ## Fixed geometry is grouped by finish rather than creating an instance for every panel.
 
+const SKYWAY := preload("res://scripts/meridian_racetrack.gd")
 const SURFACES := preload("res://scripts/surface_catalog.gd")
 const SKIN_FINISH := preload("res://shaders/carrier_skin.gdshader")
 const FINISH_PROFILES := [&"meridian_enamel",&"meridian_oxide",&"meridian_steel",&"",&"galvanized"]
@@ -14,10 +15,16 @@ const METALNESS := [.43,.34,.36,.2,.43]
 # Mirror each cut to keep the underlying external plating symmetric. The
 # east tutorial's deep end also intersects the mirrored Foundry bounds.
 const ROOM_CLEARANCES: Array[AABB] = [
+	AABB(Vector3(-101.0,9,-66.1),Vector3(68,12.95,48.2)),
+	AABB(Vector3(-153.4,9,-63.0),Vector3(53,12.95,42.0)),
 	AABB(Vector3(102.45,9.02,-20.46),Vector3(50.50,12.84,40.92)),
 	AABB(Vector3(-152.95,9.02,-20.46),Vector3(50.50,12.84,40.92)),
 	AABB(Vector3(33.50,9.02,-23.13),Vector3(66.00,12.84,46.26)),
 	AABB(Vector3(-99.50,9.02,-23.13),Vector3(66.00,12.84,46.26)),
+	# Right-side museum and lower bow dock: keep collision and plating out of their public decks.
+	AABB(Vector3(91.70,9.015,-63.10),Vector3(59.45,12.42,40.58)),
+	AABB(Vector3(15.70,5.00,19.70),Vector3(11.75,7.50,20.50)),
+	AABB(Vector3(8.20,3.40,39.5),Vector3(18.15,6.10,14.60)),
 ]
 
 var _batches: Array[SurfaceTool] = []
@@ -114,17 +121,7 @@ func _twin_keel(side: float) -> void:
 				strip_a.lerp(c, .08) + offset * .08, normal, 2, false)
 
 func _cargo_deck() -> void:
-	# Cargo on starboard, low flight-service stack on port, outside the
-	# pressurized rooms and clear of the bridge approach and lift.
-	for i in 3:
-		var x := 104.0 + float(i) * 15.0
-		var z := -58.0 + float(i) * 10.0
-		var base := Vector3(x, 8.79, z)
-		_deck_block(base, Vector3(18, 2, 14), 1)
-		_deck_block(base + Vector3.UP * 2.0, Vector3(16, 8.0 + i * 1.65, 12), 0)
-		_deck_block(base + Vector3.UP * (10.0 + i * 1.65), Vector3(17, .8, 13), 4)
-		for rib in [-.30, .30]:
-			_deck_block(base + Vector3(16 * rib, 2.2, 6.07), Vector3(.6, 6, .20), 2)
+	# The port flight-service stack remains; the starboard crates became the museum.
 	for storey in 3:
 		var y := 8.79 + storey * 2.25
 		var xz := Vector3(-111, y, -49)
@@ -145,27 +142,14 @@ func _deck_block(base: Vector3, size: Vector3, finish: int) -> void:
 	_quad(corners[0] + h, corners[1] + h, corners[2] + h, corners[3] + h, Vector3.UP, finish, false)
 
 func _skyway_skin() -> void:
-	# Extended lips around the existing racetrack give the enclosed track a
-	# wedge-shaped prow and split stern, without crossing the glass viewing band.
-	# The Skyway already has its own closed, physical hangar. Its cosmetic
-	# skins and braces must not add a second roof or steal pillar footing rays.
-	var plan := PackedVector2Array([
-		Vector2(0, 105), Vector2(-31, 100), Vector2(-83, 89), Vector2(-123, 79),
-		Vector2(-132, 52), Vector2(-130, -42), Vector2(-124, -78), Vector2(-104, -91),
-		Vector2(-67, -101), Vector2(-45, -88), Vector2(0, -82),
-		Vector2(45, -88), Vector2(67, -101), Vector2(104, -91), Vector2(124, -78),
-		Vector2(130, -42), Vector2(132, 52), Vector2(123, 79),
-		Vector2(83, 89), Vector2(31, 100),
-	])
+	# A tapered bowl skirt follows the same perimeter as the physical
+	# hangar. The roof is already closed by SkywayHangarRoof.
+	var plan := PackedVector2Array(SKYWAY.HANGAR_PLAN)
 	var upper: Array[Vector3] = []
 	var lower: Array[Vector3] = []
-	var coping: Array[Vector3] = []
-	var crown: Array[Vector3] = []
 	for p in plan:
 		upper.append(Vector3(p.x, 32.6, p.y))
 		lower.append(Vector3(p.x * 0.91, 27.1 if absf(p.x) < 83.0 else 27.9, p.y * 0.89))
-		coping.append(Vector3(p.x * 1.047, 53.9, p.y * 1.05))
-		crown.append(Vector3(p.x * 1.015, 57.62, p.y * 1.02))
 	for i in plan.size():
 		var j := (i + 1) % plan.size()
 		var mirrored := plan.size() - 1 - i
@@ -176,8 +160,6 @@ func _skyway_skin() -> void:
 		_quad(upper[i], upper[j], lower[j], lower[i], out + Vector3.DOWN * 0.45, 4 if finish_lane % 3 == 0 else 0, false)
 		_lift_clear_tri(upper[i], upper[j], Vector3(0, 32.6, -2), Vector3.UP, 0)
 		_lift_clear_tri(lower[i], lower[j], center, Vector3.DOWN, 1 if finish_lane % 3 != 0 else 4)
-		_quad(coping[i], coping[j], crown[j], crown[i], out + Vector3.UP * 0.5, 0, false)
-		_tri(crown[i], crown[j], Vector3(0, 59.1, -2), Vector3.UP, 0, false)
 		var t := Vector3.DOWN * 0.14 + out * 0.08
 		var low_a := lower[i].lerp(center, 0.18) + t
 		var low_b := lower[j].lerp(center, 0.18) + t
@@ -235,7 +217,7 @@ func _sponson(side: float) -> void:
 func _lift_clear_tri(a: Vector3, b: Vector3, c: Vector3, hint: Vector3, finish: int) -> void:
 	# Preserve an actual visual opening along the existing lift shaft. The
 	# complement of the clearance box is four non-overlapping regions.
-	const SHAFT_X := 13.0
+	const SHAFT_X := -13.0
 	const SHAFT_Z := -21.95
 	const CLEARANCE := 2.9
 	var source: Array[Vector3] = [a, b, c]

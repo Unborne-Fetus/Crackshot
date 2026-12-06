@@ -52,7 +52,7 @@ func _run() -> void:
 	var shielded := RemnantProbe.new()
 	# At the broadened arrival, an exterior actor on the lane shoulder is
 	# reached by the adjacent sentinel without shooting through the railing.
-	shielded.position = BASE.RAMP_FOOT+Vector3(6.35,.05,.5)
+	shielded.position = BASE.RAMP_FOOT+Vector3(-6.35,.05,.5)
 	root.add_child(shielded)
 	var dummy := RemnantProbe.new()
 	dummy.position = Vector3(-9,0.01,44)
@@ -76,7 +76,7 @@ func _run() -> void:
 		if layer:
 			nav_faces += int(layer.mesh.surface_get_array_len(0)/3.0)
 	expect(nav_faces>=1500 and nav_faces<=1600,"the recessed canopy stays within 1,600 triangles and four visual draws")
-	expect(_ray(base,Vector3(0,10.0,-17),Vector3(0,10.0,20.15)).is_empty(),
+	expect(_ray(base,Vector3(0,10.0,-17),Vector3(0,10.0,19.65)).is_empty(),
 		"canopy work leaves the main aisle open")
 	expect(_ray(base,Vector3(0,11.0,0),Vector3(0,17.8,0)).is_empty(),
 		"the new baffles and navigation ring add no collision")
@@ -178,21 +178,47 @@ func _run() -> void:
 	traveler.free()
 	var underneath := _ray(base,Vector3(0,5.25,1),Vector3(0,0.1,1))
 	expect(underneath.is_empty(),"station underside is visibly and physically suspended")
-	for z: float in [12.0,21.0,31.0,43.0,52.7,62.0,65.4,68.5]:
-		var floor_hit := _ray(base,Vector3(0,9.5,z),Vector3(0,BASE.RAMP_FOOT.y-1.0,z))
-		var expected := lerpf(BASE.RAMP_TOP.y,BASE.RAMP_FOOT.y,clampf(inverse_lerp(BASE.RAMP_TOP.z,BASE.RAMP_FOOT.z,z),0.,1.))
-		expect(not floor_hit.is_empty() and absf(floor_hit["position"].y-expected)<0.2,"walkable ramp matches terrain at z %.1f" % z)
-	for action: StringName in [&"move_forward",&"move_back",&"move_left",&"move_right",&"sprint",&"crouch",&"dash",&"jump"]:
-		if not InputMap.has_action(action):
-			InputMap.add_action(action)
-	var player := PLAYER.new()
-	player.position = BASE.SPAWN_OFFSET
-	root.add_child(player)
-	await _ticks(8)
-	Input.action_press(&"move_back")
-	await _ticks(715)
-	Input.action_release(&"move_back")
-	expect(player.position.z>BASE.RAMP_APRON_END and absf(player.position.y-BASE.RAMP_FOOT.y)<0.20, "a real player can walk from spawn to the ground without teleporting")
+	var portal: Vector3 = BASE.NORTH_RAMP_ENTRY
+	expect(is_equal_approx(BASE.DECK_TOP-portal.y,3.0) and portal.x>20.0,"right-hull threshold is half a level below the atrium")
+	for z: float in [12.0,20.1,21.0,31.0,33.0,43.0,52.7,62.0,65.4,68.5]:
+		var lane := BASE.north_ramp_at(z)
+		for x: float in [-3.42,0,3.42]:
+			var spot := lane+Vector3(x,0,0)
+			var hit := _ray(base,spot+Vector3.UP*.45,spot-Vector3.UP*.45)
+			expect(not hit.is_empty() and absf(hit["position"].y-lane.y)<0.1,"walkable ramp across width at (%.1f, %.1f)" % [x,z])
+	var old_pos := BASE.RAMP_TOP.lerp(BASE.RAMP_FOOT,.42)
+	var recovered := base.recover_north_ramp_checkpoint(old_pos)
+	expect(recovered.distance_to(BASE.north_ramp_at(old_pos.z))<.1,"old ramp saves moved onto the curving drive surface")
+	expect(base.recover_north_ramp_checkpoint(recovered).is_equal_approx(recovered),"migration leaves the new ramp position intact")
+	expect(base.recover_north_ramp_checkpoint(BASE.SPAWN_OFFSET).is_equal_approx(BASE.SPAWN_OFFSET),"the atrium spawn is not migrated")
+	var ramp_traveler := CharacterBody3D.new()
+	ramp_traveler.collision_mask=1
+	ramp_traveler.floor_snap_length=.45
+	ramp_traveler.position=BASE.north_ramp_at(68.0)+Vector3.UP*1.0
+	var feet := CollisionShape3D.new()
+	var ramp_capsule := CapsuleShape3D.new()
+	ramp_capsule.radius=.39
+	ramp_capsule.height=1.82
+	feet.shape=ramp_capsule
+	ramp_traveler.add_child(feet)
+	root.add_child(ramp_traveler)
+	await _ticks(3)
+	for stop: float in [18.0,68.2]:
+		for tick in 650:
+			await physics_frame
+			var remaining := stop-ramp_traveler.position.z
+			if absf(remaining)<.27:
+				break
+			var next := BASE.north_ramp_at(ramp_traveler.position.z+signf(remaining)*1.3)
+			var heading := Vector3(next.x-ramp_traveler.position.x,0.0,next.z-ramp_traveler.position.z).normalized()
+			ramp_traveler.velocity.x=heading.x*10.0
+			ramp_traveler.velocity.z=heading.z*10.0
+			ramp_traveler.velocity.y-=.42
+			ramp_traveler.move_and_slide()
+		var expected_y := BASE.north_ramp_at(stop).y+.91
+		expect(absf(ramp_traveler.position.z-stop)<.28 and absf(ramp_traveler.position.y-expected_y)<.2,
+			"continuous bidirectional travel to z %.1f at the correct height" % stop)
+	ramp_traveler.queue_free()
 	var cover := _box(Vector3(0,BASE.RAMP_FOOT.y+4,BASE.RAMP_FOOT.z-2.5),Vector3(20,8,0.50))
 	await _ticks(72)
 	expect(is_equal_approx(clear.health,clear.max_health),"paused defense produces no pulse")

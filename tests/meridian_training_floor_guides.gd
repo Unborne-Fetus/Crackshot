@@ -34,7 +34,7 @@ func _run() -> void:
 	var amber := arena.get_node("Shell_floor_guide_amber") as MultiMeshInstance3D
 	var teal := arena.get_node("Shell_floor_guide_cyan") as MultiMeshInstance3D
 	var rim := arena.get_node("Shell_floor_guide_lip") as MultiMeshInstance3D
-	_need(amber.multimesh.instance_count==12 and teal.multimesh.instance_count==2 and rim.multimesh.instance_count==28,
+	_need(amber.multimesh.instance_count==10 and teal.multimesh.instance_count==2 and rim.multimesh.instance_count==24,
 		"all fixtures in three fixed draw batches, not per segment")
 	_need(amber.material_override==base.floor_guide_material(&"floor_guide_amber")
 		and teal.material_override==base.floor_guide_material(&"floor_guide_cyan"),
@@ -50,10 +50,13 @@ func _run() -> void:
 				var authored: Transform3D=placements[i]
 				_need(authored.is_equal_approx(group.multimesh.get_instance_transform(i)),"retained guide matches the rendered instance")
 	for side: float in [-1.0,1.0]:
-		for x: float in [-104.0,-101.95,-100.99,-99.5,-99.2,-72.1,-50.0,-35.3,-33.5,-26.501,26.501,31.25,33.19,34.0]:
-			_need(_lens_at(amber,origin+Vector3(x,lens_y,side*4.60)),"unbroken warm seam at %s" % x)
+		for point: Vector2 in [Vector2(26.501,0),Vector2(31.25,0),Vector2(33.19,0),Vector2(34.0,0),
+				Vector2(36, Arena.PORT_TRAINING_DEPTH),Vector2(50,Arena.PORT_TRAINING_DEPTH),
+				Vector2(72.1,Arena.PORT_TRAINING_DEPTH),Vector2(101.0,Arena.PORT_TRAINING_DEPTH),Vector2(104.0,Arena.PORT_TRAINING_DEPTH)]:
+			var z := point.y+side*4.60
+			_need(_lens_at(amber,origin+Vector3(point.x,lens_y,z)),"unbroken warm route at %s" % point)
 			for edge: float in [-1.0,1.0]:
-				_need(_lens_at(rim,origin+Vector3(x,rim_y,side*4.60+edge*.071)),"both raised steel bezels at %s" % x)
+				_need(_lens_at(rim,origin+Vector3(point.x,rim_y,z+edge*.071)),"both raised steel bezels at %s" % point)
 		for x: float in [-26.499,-26.0,26.0,26.499]:
 			var lens_point: Vector3=base.to_local(arena.to_global(origin+Vector3(x,lens_y,side*4.60)))
 			_need(_lens_at(base_amber,lens_point),"Atrium lens reaches the link seam at %s" % x)
@@ -83,16 +86,17 @@ func _run() -> void:
 	await physics_frame
 	await physics_frame
 	var space := arena.get_world_3d().direct_space_state
-	for x: float in [-25.2,-26.501,-27.3,-32.9,-34.0,-39.33,26.501,29.8,33.5]:
-		var point := origin+Vector3(x,0,4.60)
+	for slot: Vector2 in [Vector2(26.501,0),Vector2(29.8,0),Vector2(33.5,0),Vector2(36.0,Arena.PORT_TRAINING_DEPTH),
+			Vector2(39.33,Arena.PORT_TRAINING_DEPTH),Vector2(102.2,Arena.PORT_TRAINING_DEPTH)]:
+		var point := origin+Vector3(slot.x,0,slot.y+4.60)
 		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(point+Vector3.UP*.2,point-Vector3.UP*.3,1))
-		_need(not hit.is_empty() and absf(hit.position.y-point.y+.04)<.006,"no change to floor collision across strip at %s" % x)
-	for route: Array in [[-24.0,-40.0],[-40.0,-24.0]]:
-		body.position=origin+Vector3(route[0],.80,0)
+		_need(not hit.is_empty() and absf(hit.position.y-point.y+.04)<.006,"no change to floor collision across strip at %s" % slot)
+	for route: Array in [[32.7,38.2],[38.2,32.7]]:
+		body.position=origin+Vector3(route[0],.80,Arena.PORT_TRAINING_DEPTH)
 		for i in 32:
 			var step := Vector3((route[1]-route[0])/32.0,0,0)
 			_need(body.move_and_collide(step)==null,"walking capsule enters and exits Pressure Hall uninterrupted")
-		var expected: int = Arena.RangeId.PLATES if route[1]<-35.0 else Arena.RangeId.ATRIUM
+		var expected: int = Arena.RangeId.PLATES if route[1]>35.0 else Arena.RangeId.ATRIUM
 		_need(arena.zone_at(body.position)==expected,"entry ends in the actual authored gameplay zone")
 	body.free()
 	arena.free()

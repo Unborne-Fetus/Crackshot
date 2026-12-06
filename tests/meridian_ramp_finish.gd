@@ -30,9 +30,9 @@ func _verify() -> void:
 	arena.set_outdoor_view(true)
 	var base: Node3D = arena.open_world.base
 	base.set_physics_process(false)
-	var fixture := base.get_node_or_null("Station_ramp") as MultiMeshInstance3D
-	_check(fixture!=null and fixture.multimesh.instance_count==1,"exactly one exterior ramp slab uses the finish")
-	_check(fixture!=null and fixture.multimesh.mesh.surface_get_material(0)==Look.kit("ramp"),"real visual batch owns the candidate shader")
+	var ramp_mesh := base.get_node_or_null("NorthRampDeck") as MeshInstance3D
+	_check(ramp_mesh!=null and ramp_mesh.mesh.get_surface_count()==1,"one continuous exterior ramp surface uses the finish")
+	_check(ramp_mesh!=null and ramp_mesh.material_override==Look.kit("ramp"),"real visible ramp surface owns the candidate shader")
 	_check(Look.kit("ramp").get_shader_parameter(&"ramp_plating")==true,"ramp uses modeled traction finish")
 	for stable: String in ["deck","tread","cladding","rail","trim"]:
 		_check(Look.kit(stable).get_shader_parameter(&"ramp_plating")!=true,stable+" does not inherit traction finish")
@@ -44,11 +44,11 @@ func _verify() -> void:
 	var space := base.get_world_3d().direct_space_state
 	for t: float in [.15,.29,.41,.56,.68,.78,.90]:
 		for x: float in [-3.40,-1.80,0.0,1.80,3.40]:
-			var center: Vector3 = base.to_global(Base.RAMP_TOP.lerp(Base.RAMP_FOOT,t)+Vector3(x,0,0))
+			var center: Vector3 = base.to_global(Base.north_ramp_at(lerpf(Base.RAMP_TOP.z,Base.RAMP_FOOT.z,t))+Vector3(x,0,0))
 			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(center+Vector3.UP*.25,center-Vector3.UP*.25,1))
 			_check(not hit.is_empty() and hit.collider.name=="HoverStationCollision" and
-				absf((hit.position as Vector3).y-center.y)<.025 and (hit.normal as Vector3).y>.96,
-				"collision still follows the original slope at %.2f / %.1f" % [t,x])
+				absf((hit.position as Vector3).y-center.y)<.025 and (hit.normal as Vector3).y>.94,
+				"collision follows the curved ramp at %.2f / %.1f" % [t,x])
 	if not headless and failures==0:
 		var camera := Camera3D.new()
 		camera.fov=61.0
@@ -56,22 +56,22 @@ func _verify() -> void:
 		root.add_child(camera)
 		camera.make_current()
 		for sample: Array in [[.26,1.68,"foot"],[.60,1.33,"bike"]]:
-			var start: Vector3 = Base.RAMP_TOP.lerp(Base.RAMP_FOOT,float(sample[0]))
+			var start: Vector3 = Base.north_ramp_at(lerpf(Base.RAMP_TOP.z,Base.RAMP_FOOT.z,float(sample[0])))
 			camera.global_position=base.to_global(start+Vector3(0,float(sample[1]),0))
 			camera.look_at(base.to_global(Base.RAMP_FOOT+Vector3(0,.32,7.0)))
-			await _pair(fixture,sample[2])
+			await _pair(ramp_mesh,sample[2])
 		camera.free()
 	arena.free()
 	if failures==0:
 		print("CRACKSHOT MERIDIAN RAMP FINISH SETUP PASS" if headless else "CRACKSHOT MERIDIAN RAMP FINISH RENDER PASS")
 	quit(int(failures>0))
 
-func _pair(fixture: MultiMeshInstance3D, label: String) -> void:
-	fixture.material_override=null
+func _pair(fixture: MeshInstance3D, label: String) -> void:
+	fixture.material_override=Look.kit("ramp")
 	var initial := await _capture()
 	fixture.material_override=Look.kit("deck")
 	var before := await _capture()
-	fixture.material_override=null
+	fixture.material_override=Look.kit("ramp")
 	var after := await _capture()
 	if before==null or after==null or initial==null or before.get_size()!=FRAME_SIZE or after.get_size()!=FRAME_SIZE or initial.get_size()!=FRAME_SIZE:
 		_check(false,label+" requires three real same-size frames")

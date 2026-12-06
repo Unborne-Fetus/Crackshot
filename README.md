@@ -4,6 +4,13 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 336 (v0.336.0)
+
+- Rework Meridian Twin Keels around the approved layout: put the glass skybridge directly beneath the circular Skyway and replace the oversized rectangular exterior with a fitted round shell.
+- Lower and curve North Ramp into the starboard-side hub entrance, and join the two museum entrances in one walkable starboard exhibition hall.
+- Move the Skyway lift, Pressure Hall and Sentry Foundry to port with the tutorial. Retain the existing race loop, lift action, gallery links and the hub's grounded road approach.
+- Migrate checkpoints on the old ramp, aft bridge, lift or relocated training rooms, and verify both directions and the new museum/training paths.
+
 ## Field Test 335 (v0.335.0)
 
 - Address the recorded Meridian promenade requests: use the ordinary Basin road material and remove luminous lane strips, streetlights, the decorative arrival frame and floating Exchange sign. Preserve the seven original pavement colliders.

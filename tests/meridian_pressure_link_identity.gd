@@ -40,10 +40,12 @@ func _run() -> void:
 			"the connector does not repeat the Atrium-facing destination text")
 		if String(label.name).begins_with("PressureLinkAtrium"):
 			back.append(label)
-	check(back.size()==3,"one return sign per training branch")
+	var port := a.open_world.base.get_node_or_null("MeridianLayoutLinks/PortTrainingAtriumReturn") as Label3D
+	check(back.size()==2 and port!=null and port.text=="ATRIUM" and not port.double_sided,
+		"one return sign per training branch, including the relocated port link")
 	# The later signage simplification intentionally removed redundant
 	# compass directions. Verify exactly one of each short destination.
-	var base_signs := {"TUTORIAL":0,"RANGES":0,"STEALTH":0}
+	var base_signs := {"TUTORIAL":0,"TRAINING":0,"STEALTH":0}
 	for n: Node in a.open_world.base.find_children("*","Label3D",true,false):
 		var sign_ := n as Label3D
 		if base_signs.has(sign_.text):
@@ -60,7 +62,7 @@ func _run() -> void:
 	var foundation := a.hall_room.get_node("Foundation").get_child(1) as MeshInstance3D
 	check(foundation.material_override==a.open_world.base.side_portal_tread_material(),
 		"Pressure Hall shares the same walking finish as the adjoining inset walkway")
-	var expected := [origin+Vector3(31.67,6.298,0),origin+Vector3(-31.67,6.298,0),origin+Vector3(0,6.228,25.12)]
+	var expected := [origin+Vector3(31.67,6.298,0),origin+Vector3(0,6.228,25.12)]
 	var batches := 0
 	var lens := a.get_node("Shell_lum") as MultiMeshInstance3D
 	for n: Node in a.get_children():
@@ -78,7 +80,7 @@ func _run() -> void:
 	# The visual update does not add a collision body to those passages.
 	await physics_frame
 	await physics_frame
-	for offset: Vector3 in [Vector3(30.1,.1,0),Vector3(-30.1,.1,0),Vector3(0,.1,23.0)]:
+	for offset: Vector3 in [Vector3(30.1,.1,0),Vector3(28.0,.1,Arena.PORT_TRAINING_DEPTH),Vector3(0,.1,23.0)]:
 		var pos := origin+offset
 		var floor_ray := PhysicsRayQueryParameters3D.create(pos,pos-Vector3.UP*.4,1)
 		var hit := a.get_world_3d().direct_space_state.intersect_ray(floor_ray)
