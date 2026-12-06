@@ -7,7 +7,7 @@ const FIXTURE_WHITE := Color("#e2eaeb")
 const PALETTE := {
 	"deck": ["#59666c","slab",.37,.73,.12,.37],
 	"tread": ["#454f54","slab",.37,.82,.08,.31],
-	"ramp": ["#496067","slab",.29,.84,.07,.31],
+	"ramp": ["#303337","slab",.29,.84,.07,.31],
 	"cladding": ["#68747a","ceramic",.36,.73,.15,.38],
 	"chassis": ["#48545d","brushed",.54,.66,.25,.29],
 	"rail": ["#879499","brushed",.68,.52,.35,.28],

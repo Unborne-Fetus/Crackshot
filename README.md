@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 374 (v0.374.0)
+
+- Meridian: join the approach road to the darkened ramp with matching pavement and collision. Blend the lift's outdoor lighting through the upper exit instead of switching as soon as the car leaves the lower floor.
+- Close the daylight gap and side opening at the port bridge return without narrowing the walkway. Pitch the covered museum route down into the atrium, wrap the museum's dark trim around its end glazing, and remove seven empty glass cases while keeping the lit plinths and furnished galleries.
+- Run the museum walkthrough in its own required native test lane. Prepare verified optional update patches while the Windows EXE and ZIP are being packaged, retaining the same checks and release downloads.
+
 ## Field Test 373 (v0.373.0)
 
 - Reuse only the verified Windows x64 release template rather than restoring the full multi-platform export cache. Run the restart and normal-close updater cases independently; both must still pass before release.

@@ -95,7 +95,34 @@ func _run() -> void:
 		_expect(arena._atmosphere.reflected_light_source==expected,"portal reflection changes only at outdoor endpoint")
 		arena.set_outdoor_view(false,true,blend)
 		_expect(is_equal_approx(arena._applied_outdoor_mix,blend),"repeated state remains stable")
+	_check_lift_portal(arena,hub)
 	arena.free()
 	if fails == 0:
 		print("CRACKSHOT MERIDIAN NIGHT PASS: sunset blend, amber midnight, day restoration, unchanged Basin")
 	quit(fails)
+
+func _check_lift_portal(arena: Node3D,hub: Node3D) -> void:
+	# Sample the real twin-keels transforms used by the player, not the
+	# removed MeridianSkyway lift. The report lands near (-67.91,25,.947).
+	var prior := 0.0
+	for step: int in range(141):
+		var at: Vector3 = hub.to_global(Vector3(-88.0,11.0+step*.1,0.0))
+		var zone: int = arena.zone_at(at)
+		var blend: float = arena.surface_portal_light_mix(at,zone)
+		_expect(blend>=prior and blend-prior<.02,"lift crosses the former 1.2m snap threshold smoothly")
+		arena.set_outdoor_view(zone==Arena.RangeId.WORLD or zone==Arena.RangeId.RACETRACK,true,blend)
+		_expect(arena._atmosphere.reflected_light_source==Environment.REFLECTION_SOURCE_DISABLED,"glass cabin never switches to outdoor reflections mid-ride")
+		prior = blend
+	for step: int in range(241):
+		var x := -88.0+step*.1
+		var at: Vector3 = hub.to_global(Vector3(x,25.0,.947))
+		var zone: int = arena.zone_at(at)
+		var blend: float = arena.surface_portal_light_mix(at,zone)
+		_expect(blend>=prior-.00001 and blend-prior<.02,"upper apron reaches outdoor light without a landing flash")
+		if step==201:
+			var jump: Vector3 = at+Vector3.UP*1.76
+			_expect(is_equal_approx(blend,arena.surface_portal_light_mix(jump,arena.zone_at(jump))),"upper landing jump matches the marked walk")
+		prior = blend
+	_expect(is_equal_approx(prior,1.0),"ring road reaches the full Basin profile")
+	var outside: Vector3 = hub.to_global(Vector3(-88.0,17.0,9.0))
+	_expect(arena.surface_portal_light_mix(outside,arena.zone_at(outside))<0.0,"air alongside the lift does not inherit the portal")

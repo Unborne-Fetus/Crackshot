@@ -27,6 +27,9 @@ func _run() -> void:
 	_trace(Vector3(91,11.,96),Vector3(91,11.,73),24,"portal directly to hub")
 	_trace(Vector3(91,11.,67),Vector3(91,11.,-77),45,"one continuous museum gallery")
 	_trace(Vector3(-69,11,0),Vector3(69,11,0),92,"lower bridge both directions")
+	_check(cast(Vector3(-66.55,15.5,3.40),Vector3(-66.55,18.5,3.40)).get("collider")==n.get_node("SkybridgeBelowTrack/PortBridgeNeckRoofBody"),"marked port return no longer sees daylight through the roof joint")
+	_check(cast(Vector3(-66.55,13.0,3.40),Vector3(-66.55,13.0,6.0)).get("collider")==n.get_node("SkybridgeBelowTrack/PortBridgeNeckWallNorthBody"),"visible return wall closes the broken side edge")
+	_check(cast(Vector3(-65,13.3,3.40),Vector3(-68,13.3,3.40)).is_empty(),"return wall preserves walking clearance at the marked edge")
 	_trace(Vector3(-68.5,11,20),Vector3(-68.5,11,-44),40,"port deck")
 	for z:float in [-35,35,60]:
 		_trace(Vector3(-83,11,z),Vector3(-104,11,z),18,"port training")

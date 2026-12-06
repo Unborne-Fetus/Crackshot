@@ -120,6 +120,16 @@ func _run() -> void:
 		check(glass.transparency==BaseMaterial3D.TRANSPARENCY_ALPHA,"museum, skybridge, lift, track and arrival retain transparent views")
 	check(glass.albedo_color.is_equal_approx(original_tint) and is_equal_approx(glass.roughness,original_roughness),"view changes do not overwrite original glass tint or wear")
 	var hall:=hub.get_node("StarboardPanoramicMuseum")
+	check(hall.find_children("WarmExhibitionCase*","MeshInstance3D",false,false).is_empty(),"empty panoramic cases are removed")
+	check(hall.find_children("WarmExhibitPlinth*","MeshInstance3D",false,false).size()==7,"the lit exhibition plinths remain")
+	var end_sills := hall.find_children("MuseumEndSill*","MeshInstance3D",false,false)
+	check(end_sills.size()==3 and hall.find_children("MuseumEndSill*","StaticBody3D",false,false).is_empty(),"three visible sill returns add no duplicate collision")
+	for node in end_sills:
+		var sill:=node as MeshInstance3D
+		var size:Vector3=sill.mesh.size
+		check(is_equal_approx(sill.position.y,11.52) and is_equal_approx(size.y,1.04),"sill returns match the existing base height")
+		if sill.position.z>0:
+			check(absf(sill.position.x-91.0)-size.x*.5>4.0,"front sill returns keep the center doorway open")
 	var tops:Dictionary={}
 	var solids:Dictionary={}
 	var housings:=0
@@ -167,10 +177,15 @@ func _run() -> void:
 	for route:Array in [[Vector3(91,12,47),Vector3(91,12,-72)],[Vector3(70,12,0),Vector3(-70,12,0)]]:
 		var clear:=PhysicsRayQueryParameters3D.create(hub.to_global(route[0]),hub.to_global(route[1]),1,[game.player.get_rid()])
 		check(space.intersect_ray(clear).is_empty(),"museum and skybridge remain walkable along their continuous interior paths")
+	var previous_canopy_height := INF
 	for z:float in [39.0,45.0,51.0]:
-		var roof_line:=PhysicsRayQueryParameters3D.create(hub.to_global(Vector3(91,19.0,z)),hub.to_global(Vector3(91,16.0,z)),1)
+		var roof_line:=PhysicsRayQueryParameters3D.create(hub.to_global(Vector3(91,23.5,z)),hub.to_global(Vector3(91,16.0,z)),1)
 		var link_roof:=space.intersect_ray(roof_line)
 		check(not link_roof.is_empty() and String(link_roof.collider.name).begins_with("GalleryWalkCanopy"),"the gallery-to-atrium walkway has uninterrupted cover")
+		if not link_roof.is_empty():
+			var canopy_height := hub.to_local(link_roof.position).y
+			check(canopy_height+1.20 < previous_canopy_height,"covered link slopes down rather than stepping or flattening")
+			previous_canopy_height=canopy_height
 		for side:float in [-1.0,1.0]:
 			var side_line:=PhysicsRayQueryParameters3D.create(hub.to_global(Vector3(91,13.0,z)),hub.to_global(Vector3(91+side*4.6,13.0,z)),1)
 			var glazing_hit:=space.intersect_ray(side_line)

@@ -55,6 +55,10 @@ func _verify() -> void:
 			_check(normal.y<-.70,"the underside faces down to the Basin")
 	_check(ramp_mesh!=null and ramp_mesh.material_override==Look.kit("ramp"),"real visible ramp surface owns the candidate shader")
 	_check(Look.kit("ramp").get_shader_parameter(&"ramp_plating")==true,"ramp uses modeled traction finish")
+	var ramp_color: Color = Look.kit("ramp").get_shader_parameter(&"finish_color")
+	var deck_color: Color = Look.kit("deck").get_shader_parameter(&"finish_color")
+	_check(ramp_color.get_luminance() < deck_color.get_luminance() * .55 and ramp_color.s < .18,
+		"arrival lane reads as neutral charcoal rather than the standard blue-grey deck")
 	for stable: String in ["deck","tread","cladding","rail","trim"]:
 		_check(Look.kit(stable).get_shader_parameter(&"ramp_plating")!=true,stable+" does not inherit traction finish")
 	_check(Look.kit("ramp").get_shader_parameter(&"surface_atlas")==Look.kit("deck").get_shader_parameter(&"surface_atlas"),"same original texture")

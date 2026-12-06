@@ -271,6 +271,12 @@ func _bridge() -> void:
 	var n:=_parent("SkybridgeBelowTrack")
 	_box(n,"BridgeDeck",Vector3(0,DECK_Y-.46,0),Vector3(132.3,.92,8.76),"frame",true)
 	_box(n,"BridgeRoof",Vector3(0,DECK_Y+5.22,0),Vector3(132.04,.55,9.0),"panel",true)
+	# Close the daylight slit where the lower bridge returns to the port keel.
+	# The transom sits above the original 5 m clear opening.
+	_box(n,"PortBridgeNeckRoof",Vector3(-66.51,DECK_Y+5.22,0),Vector3(1.10,.55,9.0),"panel",true)
+	_box(n,"PortReturnBulkhead",Vector3(-67.10,DECK_Y+6.615,0),Vector3(.42,2.31,9.0),"panel",true)
+	for edge: float in [-1,1]:
+		_box(n,"PortBridgeNeckWallNorth" if edge>0.0 else "PortBridgeNeckWallSouth",Vector3(-66.46,DECK_Y+2.52,edge*4.38),Vector3(1.12,5.0,.20),"panel",true)
 	# Tie the centerline physically into the inboard gallery doorway.
 	_box(n,"MuseumBridgeNeckRoof",Vector3(69.075,DECK_Y+5.22,0),Vector3(6.45,.55,9.0),"panel",true)
 	for edge: float in [-1,1]:
@@ -378,21 +384,38 @@ func _museum() -> void:
 				continue
 			_box(n,"MuseumGlazingMullion",Vector3(face_x,16.75,z),Vector3(.37,10.9,.35),"frame")
 	for side: float in [-1,1]:
-		_box(n,"EntranceSideGlass",Vector3(91+side*11.48,16.62,36.0),Vector3(14.8,10.73,.22),"glass",true)
+		var wing_x := 91.0+side*11.48
+		_box(n,"EntranceSideGlass",Vector3(wing_x,16.62,36.0),Vector3(14.8,10.73,.22),"glass",true)
+		# Return the dark sill around the entrance wings without crossing the door.
+		_box(n,"MuseumEndSill",Vector3(wing_x,11.52,36.0),Vector3(14.8,1.04,.44),"rim")
 	_box(n,"MuseumEndGlass",Vector3(91,16.62,-82.0),Vector3(38,10.73,.24),"glass",true)
+	# The glass already supplies the collision at both ends.
+	_box(n,"MuseumEndSill",Vector3(91,11.52,-82.0),Vector3(38.44,1.04,.44),"rim")
 	_box(n,"DoorHead",Vector3(91,19.91,36.0),Vector3(8.2,4.31,.42),"panel",true)
-	# A sheltered walking link from the gallery door to the existing atrium
-	# canopy. Its sides stay outside the existing clear doorway width.
+	# The museum roof steps down to the lower atrium canopy through
+	# one pitched, physically covered link. Both ends overlap by a
+	# small amount so there's no daylight crack or invisible ledge.
 	var link:=_parent("CoveredMuseumAtriumWalk")
-	_box(link,"GalleryWalkCanopy",Vector3(91,17.62,44.73),Vector3(9.1,.46,17.38),"panel",true)
+	var roof_high:=Vector3(91,22.20,35.80)
+	var roof_low:=Vector3(91,17.85,53.45)
+	var pitch:=roof_low-roof_high
+	_box(link,"GalleryWalkCanopy",(roof_high+roof_low)*.5,Vector3(9.1,.46,pitch.length()),"panel",true,
+		Basis(Vector3.RIGHT,atan2(-pitch.y,pitch.z)))
 	for side:float in [-1.0,1.0]:
 		var x:=91.0+side*4.28
-		_box(link,"GalleryWalkGlazing",Vector3(x,14.22,44.73),Vector3(.16,6.39,17.38),"glass",true)
-		_box(link,"GalleryWalkSill",Vector3(x,11.16,44.73),Vector3(.38,.32,17.38),"frame")
+		_box(link,"GalleryWalkGlazing",Vector3(x,14.22,44.625),Vector3(.16,6.39,17.65),"glass",true)
+		var upper_glass:=_surface()
+		var a:=Vector3(x,17.36,35.80)
+		var b:=Vector3(x,17.36,53.45)
+		var c:=Vector3(x,17.70,53.45)
+		var d:=Vector3(x,22.00,35.80)
+		_quad(upper_glass,a,b,c,d)
+		_quad(upper_glass,d,c,b,a)
+		_finish(link,"GalleryWalkUpperGlazing",upper_glass,"glass",true)
+		_box(link,"GalleryWalkSill",Vector3(x,11.16,44.625),Vector3(.38,.32,17.65),"frame")
 	for i in 7:
 		var z:=-70.0+i*15.0
 		_box(n,"WarmExhibitPlinth",Vector3(101.0,11.68,z),Vector3(8.5,1.30,5.9),"wood",true)
-		_box(n,"WarmExhibitionCase",Vector3(101.0,13.52,z),Vector3(7.8,2.25,5.1),"glass")
 		_box(n,"BrightExhibitDatum",Vector3(101.0,12.38,z),Vector3(7.5,.18,4.90),"warm")
 		_box(n,"GalleryLightHousing",Vector3(101.0,21.74,z),Vector3(9.1,.18,.47),"rim")
 		_box(n,"MuseumPendantWarmth",Vector3(101.0,21.63,z),Vector3(8.9,.12,.33),"light")

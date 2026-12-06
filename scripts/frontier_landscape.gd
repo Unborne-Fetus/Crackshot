@@ -162,7 +162,13 @@ func build_hub(at: Vector3) -> void:
 	# Keep only the continuous central approach. The six obsolete side
 	# turnouts are removed from both the visible pavement and solid list.
 	const PAVEMENT_CENTER_Y := -0.110
-	part(at+Vector3(0,PAVEMENT_CENTER_Y,9.0),Vector3(10.8,0.24,120.02),0,TARMAC,true)
+	# The carrier ramp starts 65 m north of the Basin anchor, while the
+	# landscape holder starts at 118 m. Continue the paved top and its
+	# collider 5 cm under the ramp, keeping the far road join untouched.
+	const NEAR_EDGE := 65.0 - 118.0 - .05
+	const FAR_EDGE := 69.01
+	part(at+Vector3(0,PAVEMENT_CENTER_Y,(NEAR_EDGE+FAR_EDGE)*.5),
+		Vector3(10.8,0.24,FAR_EDGE-NEAR_EDGE),0,TARMAC,true)
 
 func bar(a: Vector3,b: Vector3,width: float,tint: Color,solid: bool=false,glow: bool=false) -> void:
 	var v := b-a

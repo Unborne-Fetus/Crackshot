@@ -38,6 +38,27 @@ func _run() -> void:
 	_expect(arena.zone_at(world.spawn_at_base())==Arena.RangeId.ATRIUM,"spawn is on the new starboard hub deck")
 	var sample_road:Vector3=carrier.to_global(carrier.RAMP_FOOT)
 	_expect(hub.to_global(hub.dry_ramp_foot()).distance_to(sample_road)<.03,"actual arrival road joins existing Basin datum")
+	# Match the actual screenshot location: stand at the foot and survey
+	# the old sand gap along the center and on both sides of the lane.
+	world.update_view(sample_road,false)
+	await physics_frame
+	await physics_frame
+	var promenade := world.find_child("MeridianPromenadeRoad",true,false) as MeshInstance3D
+	_expect(is_instance_valid(promenade),"arrival tile streams the actual paved promenade")
+	if is_instance_valid(promenade):
+		var asphalt := promenade.to_local(sample_road)
+		var edge := promenade.mesh.get_aabb()
+		_expect(asphalt.z > edge.position.z and asphalt.z < edge.position.z+.10,
+			"the rendered pavement extends 5 cm underneath the foot")
+	for lateral:float in [-4.8,0.,4.8]:
+		for setback:float in [.08,.5,1.,1.75,2.25]:
+			var p:=sample_road+carrier.global_basis*Vector3(lateral,0,setback)
+			var ray:=PhysicsRayQueryParameters3D.create(p+Vector3.UP*.36,p-Vector3.UP*.18,1)
+			var hit:=carrier.get_world_3d().direct_space_state.intersect_ray(ray)
+			var body:=hit.get("collider") as StaticBody3D
+			_expect(is_instance_valid(body) and body.name==&"MeridianPromenadeCollision"
+				and absf(hit.position.y-sample_road.y)<.04 and hit.normal.y>.99,
+				"continuous level pavement before ramp at lateral %.1f, setback %.2f" %[lateral,setback])
 	for spec:Array in [[&"TrainingTutorial",Arena.RangeId.TUTORIAL],[&"TrainingPlates",Arena.RangeId.PLATES],
 			[&"TrainingFoundry",Arena.RangeId.ROBOTS],[&"TrackAccess",Arena.RangeId.RACETRACK]]:
 		_expect(arena.zone_at(hub.service_anchor(spec[0]))==spec[1],"new game anchor "+str(spec[0]))

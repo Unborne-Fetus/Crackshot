@@ -360,13 +360,24 @@ func surface_portal_light_mix(world_position: Vector3, _zone: int) -> float:
 	if not is_instance_valid(open_world) or not is_instance_valid(open_world.base):
 		return -1.0
 	var base:Node3D=open_world.base
-	var lift_mix:float=base.skyway_view_light_mix(world_position)
-	if lift_mix>=0.0:
-		return lift_mix
 	var hub:Node3D=base._new_hub
 	if not is_instance_valid(hub):
 		return -1.0
 	var local:=hub.to_local(world_position)
+	# The moving glass car rises from the sheltered port deck into open air.
+	# Its HUD zone can be WORLD mid-ride; use the actual shaft and landing
+	# instead of that zone or the old binary lift-floor interaction radius.
+	if (local.x>=-92.05 and local.x<=-84.40 and absf(local.z)<=4.65
+			and local.y>=10.70 and local.y<29.0):
+		return .94*smoothstep(11.25,24.70,local.y)
+	# The upper deck is open. Finish the remaining blend on the actual
+	# apron before the ring road, retaining the same level over small jumps.
+	if local.x>=-84.90 and local.x<=-63.0 and absf(local.z)<4.25 and local.y>=24.45 and local.y<29.0:
+		var shaft_mix := .94*smoothstep(11.25,24.70,local.y)
+		return lerpf(shaft_mix,1.0,smoothstep(-84.40,-64.0,local.x))
+	var lift_mix:float=base.skyway_view_light_mix(world_position)
+	if lift_mix>=0.0:
+		return lift_mix
 	var x:=absf(local.x-91.0)
 	if x<=8.3 and local.z>=81.0 and local.z<=112.0:
 		var road_y:=lerpf(11.0,-hub.arrival_drop,clampf((local.z-96.0)/55.0,0.0,1.0))

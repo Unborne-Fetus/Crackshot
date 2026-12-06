@@ -195,20 +195,25 @@ jobs:
           (cd native-input && sha256sum --check SHA256SUMS-windows.txt)
           jq -e --arg version "$VERSION" --arg commit "$GITHUB_SHA" --arg sha "$EXE_SHA" \
             '.version == $version and .commit == $commit and .assets[0].sha256 == $sha' native-input/windows-release.json
-      - name: Package the identical executable and verify ZIP round-trip
+      - name: Verify the ZIP round-trip and prepare optional deltas in parallel
         shell: bash
-        run: |
-          set -euo pipefail
-          python3 tools/package_windows.py --exe native-input/Crackshot-Windows-x64.exe --output windows-release --commit "$GITHUB_SHA"
-      - name: Prepare verified optional update deltas
-        shell: bash
-        working-directory: windows-release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           VERSION: ${{ needs.build.outputs.version }}
         run: |
           set -euo pipefail
+          # Both phases read the same already-verified native candidate. Only
+          # package_windows writes the release directory until the join.
+          candidate="$GITHUB_WORKSPACE/native-input/Crackshot-Windows-x64.exe"
+          release_dir="$GITHUB_WORKSPACE/windows-release"
+          work_dir="$(mktemp -d)"
+          trap 'rm -rf -- "$work_dir"' EXIT
+          python3 tools/package_windows.py --exe "$candidate" --output "$release_dir" --commit "$GITHUB_SHA" &
+          package_pid=$!
+          worker_pids=()
+          worker_deltas=()
+          worker_dirs=()
           tag="v$VERSION"
           # Build direct patches from up to three recent releases to this one.
           # Every patch is optional: unsupported or older builds still get the full EXE.
@@ -217,7 +222,7 @@ jobs:
             local base_tag="$1" base_digest="$2" base_dir="$3" delta="$4"
             if timeout 55s gh release download "$base_tag" --repo "$GH_REPO" --pattern 'Crackshot-Windows-x64.exe' --dir "$base_dir" &&
                printf '%s  %s\n' "${base_digest#sha256:}" "$base_dir/Crackshot-Windows-x64.exe" | sha256sum --check --status; then
-              python3 "$GITHUB_WORKSPACE/tools/windows_delta.py" "$base_dir/Crackshot-Windows-x64.exe" Crackshot-Windows-x64.exe "$base_dir/$delta" &&
+              python3 "$GITHUB_WORKSPACE/tools/windows_delta.py" "$base_dir/Crackshot-Windows-x64.exe" "$candidate" "$base_dir/$delta" &&
                 [[ -s "$base_dir/$delta" ]]
             else
               echo "::warning::Could not verify the official $base_tag EXE; skipping its optional delta."
@@ -227,11 +232,6 @@ jobs:
           if recent="$(gh api "repos/$GH_REPO/releases?per_page=10")" &&
              bases="$(python3 "$GITHUB_WORKSPACE/tools/windows_release_policy.py" delta-bases "$tag" <<< "$recent")" &&
              [[ -n "$bases" ]]; then
-            work_dir="$(mktemp -d)"
-            trap 'rm -rf -- "$work_dir"' EXIT
-            worker_pids=()
-            worker_deltas=()
-            worker_dirs=()
             while IFS=$'\t' read -r base_tag base_digest; do
               [[ -n "$base_tag" && "$base_tag" != "$tag" ]] || continue
               base_dir="$(mktemp -d "$work_dir/base.XXXXXXXX")"
@@ -241,22 +241,23 @@ jobs:
               worker_dirs+=("$base_dir")
               worker_deltas+=("$delta")
             done <<< "$bases"
-            # Join and merge in policy order; workers never touch the manifest or checksums.
-            for i in "${!worker_pids[@]}"; do
-              base_dir="${worker_dirs[i]}"
-              delta="${worker_deltas[i]}"
-              if wait "${worker_pids[i]}"; then
-                mv -- "$base_dir/$delta" "$delta"
-                sha256sum "$delta" >> SHA256SUMS-windows.txt
-                jq --arg file "$delta" --argjson bytes "$(stat -c%s "$delta")" --arg digest "$(sha256sum "$delta" | cut -d' ' -f1)" \
-                  '.assets += [{name:$file,size:$bytes,sha256:$digest}]' windows-release.json > windows-release-with-delta.json
-                mv windows-release-with-delta.json windows-release.json
-              fi
-              cat "$base_dir/worker.log"
-            done
-            rm -rf -- "$work_dir"
-            trap - EXIT
           fi
+          # ZIP / EXE checks are required even when the optional discovery or
+          # all of its workers fail. No worker can mutate release assets.
+          wait "$package_pid"
+          cd "$release_dir"
+          for i in "${!worker_pids[@]}"; do
+            base_dir="${worker_dirs[i]}"
+            delta="${worker_deltas[i]}"
+            if wait "${worker_pids[i]}"; then
+              mv -- "$base_dir/$delta" "$delta"
+              sha256sum "$delta" >> SHA256SUMS-windows.txt
+              jq --arg file "$delta" --argjson bytes "$(stat -c%s "$delta")" --arg digest "$(sha256sum "$delta" | cut -d' ' -f1)" \
+                '.assets += [{name:$file,size:$bytes,sha256:$digest}]' windows-release.json > windows-release-with-delta.json
+              mv windows-release-with-delta.json windows-release.json
+            fi
+            cat "$base_dir/worker.log"
+          done
           sha256sum --check SHA256SUMS-windows.txt
       - uses: actions/upload-artifact@v4
         with:
@@ -366,7 +367,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [boot, ride, frontier-a, frontier-b, frontier-c, updater-restart, updater-close]
+        lane: [boot, ride, frontier-a, frontier-b, frontier-c, frontier-museum, updater-restart, updater-close]
     runs-on: windows-latest
     timeout-minutes: 12
     steps:
@@ -429,7 +430,8 @@ jobs:
           New-Item -ItemType Directory -Force -Path $env:APPDATA | Out-Null
           $suites = switch ($env:FRONTIER_LANE) {
             "frontier-a" { @("windows_frontier_expansion","frontier_citizen_dialogue","stealth_combat","hand_silhouette","breakbeam_finish"); break }
-            "frontier-b" { @("commander_cover","commander_orbit","stealth_training_attempt","meridian_museum_walkthrough"); break }
+            "frontier-b" { @("commander_cover","commander_orbit","stealth_training_attempt"); break }
+            "frontier-museum" { @("meridian_museum_walkthrough"); break }
             "frontier-c" { @("workshop_frontier_replica","windows_display_preferences","windows_outpost_relayout","frontier_waypoint_spacing","windows_highway_network"); break }
             default { throw "Unexpected native frontier lane" }
           }
