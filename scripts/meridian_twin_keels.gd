@@ -214,6 +214,16 @@ func _keel(side: float) -> void:
 				var q:=at.lerp(bt,span.y)
 				_beam(n,"RecessedDeckRim",p+Vector3.UP*.57,q+Vector3.UP*.57,1.12,"rim",true)
 				_beam(n,"WarmRim",p+Vector3.UP*1.145,q+Vector3.UP*1.145,.09,"light")
+		# Raised backing only behind the starboard quarters, over the
+		# existing bevel guard. Keep it outboard of the walking edge.
+		if i==6 and side>0.0:
+			var rear_a := at.lerp(bt,1.0/6.0)
+			var rear_b := at.lerp(bt,23.0/36.0)
+			var along := (rear_b-rear_a).normalized()
+			var outward := along.cross(Vector3.UP)
+			var rear_basis := Basis(-along,Vector3.UP,-outward)
+			_box(n,"QuartersRearWall",(rear_a+rear_b)*.5+Vector3.UP*2.19+outward*.29,
+				Vector3(rear_a.distance_to(rear_b),2.22,.22),"panel",true,rear_basis)
 	_finish(n,"FlightDeck",deck,"floor",true)
 	_finish(n,"ChamferedPlating",plating,"panel")
 	_finish(n,"ShadowChine",bottom,"keel")

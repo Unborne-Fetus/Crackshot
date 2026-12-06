@@ -172,6 +172,7 @@ jobs:
             core)
               suites=(
                 'workshop_frontier_replica|CRACKSHOT WORKSHOP FRONTIER REPLICA PASS'
+                'fortress_road_edge_relief|FORTRESS ROAD EDGE:'
                 'stealth_combat|CRACKSHOT STEALTH COMBAT PASS'
                 'hand_silhouette|CRACKSHOT HAND SILHOUETTE PASS'
                 'colt_navy|CRACKSHOT COLT NAVY PASS'
@@ -190,6 +191,7 @@ jobs:
                 'meridian_pressure_link_identity|CRACKSHOT PRESSURE LINKS PASS'
                 'workshop_specimen_carry|CRACKSHOT WORKSHOP SPECIMEN CARRY PASS'
                 'meridian_tutorial_garage|CRACKSHOT TUTORIAL GARAGE PASS'
+                'meridian_quarters_rear_wall|CRACKSHOT MERIDIAN QUARTERS REAR WALL PASS'
                 'meridian_quarters|CRACKSHOT MERIDIAN QUARTERS PASS'
                 'meridian_training_floor_guides|CRACKSHOT TRAINING FLOOR GUIDES PASS'
               )
@@ -408,7 +410,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [boot, ride-moving, ride-parked, frontier-a, frontier-b, frontier-c, frontier-museum, updater-restart, updater-close]
+        lane: [boot, ride-moving, ride-parked, frontier-a, frontier-b, frontier-c, frontier-routing, frontier-museum, updater-restart, updater-close]
     runs-on: windows-latest
     timeout-minutes: 12
     steps:
@@ -476,7 +478,8 @@ jobs:
             "frontier-a" { @("windows_frontier_expansion","frontier_citizen_dialogue","stealth_combat","hand_silhouette","breakbeam_finish"); break }
             "frontier-b" { @("commander_cover","commander_orbit","stealth_training_attempt"); break }
             "frontier-museum" { @("meridian_museum_walkthrough"); break }
-            "frontier-c" { @("workshop_frontier_replica","windows_display_preferences","windows_outpost_relayout","frontier_waypoint_spacing","windows_highway_network"); break }
+            "frontier-c" { @("workshop_frontier_replica","windows_display_preferences","windows_outpost_relayout"); break }
+            "frontier-routing" { @("frontier_waypoint_spacing","windows_highway_network"); break }
             default { throw "Unexpected native frontier lane" }
           }
           foreach ($suite in $suites) {
@@ -705,6 +708,7 @@ jobs:
           LIBGL_ALWAYS_SOFTWARE: 1
           PRESENTATION_LANE: ${{ matrix.lane }}
           CRACKSHOT_PROFILE_PRESENTATION: "1"
+          CRACKSHOT_SKIP_UNASSERTED_WARMUP_DRAWS: "1"
         run: |
           set -euo pipefail
           case "$PRESENTATION_LANE" in

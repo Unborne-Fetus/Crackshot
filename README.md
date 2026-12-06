@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 384 (v0.384.0)
+
+- Add a short rear wall behind the marked starboard deck gap without narrowing the path to the armory or portal.
+- Add shallow modeled shoulders to exposed fortress roads. Keep gates, alley joins, crossings and collision unchanged.
+- Avoid drawing unasserted startup frames in Windows presentation tests. Keep the same startup waits, run all 16 actual captures and checks, and run the independent road-network tests in parallel.
+
 ## Field Test 383 (v0.383.0)
 
 - Add shallow modeled asphalt edges to the tunnel roadway and exposed approach meshes, using the shared road-edge profile and a continuous taper at the outer welds. Keep the structural deck, collision, gutter and asphalt top unchanged. Add geometric checks for the original top vertices, edge bounds and taper.

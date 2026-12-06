@@ -9,6 +9,8 @@ const Road := preload("res://scripts/frontier_road.gd")
 const SIDE: float = 1609.344 * sqrt(0.125)
 const EDGE: float = 5.0
 const CLEAR_AXIS := 11.5
+const ROAD_EDGE_GATE_BUFFER := 12.0
+const ROAD_EDGE_ALLEY_BUFFER := 6.5
 const STORY := 4.65
 const STAIR_RADIUS_X := 4.35
 const STAIR_END := 8.10
@@ -597,7 +599,24 @@ func _service_paving(area: Rect2, center: Vector2) -> void:
 		for y: Vector2 in [Vector2(area.position.y,minf(area.end.y,center.y-half)),Vector2(maxf(area.position.y,center.y+half),area.end.y)]:
 			_pave(Vector2(x.x,y.x),Vector2(x.y,y.y),Color("#424646"))
 
-func _through_roads(tile: Rect2,center: Vector2) -> MeshInstance3D:
+# Do not draw an edge across flush service alleys, the core crossing or gates.
+static func _arterial_edge_clear(lo: Vector2,hi: Vector2,center: Vector2,area: Rect2,along_x: bool) -> bool:
+	if area.size.x<16.0 or area.size.y<16.0:
+		return false
+	var start := (lo.x-center.x) if along_x else (lo.y-center.y)
+	var end := (hi.x-center.x) if along_x else (hi.y-center.y)
+	var limit := SIDE*.5-ROAD_EDGE_GATE_BUFFER
+	if maxf(absf(start),absf(end))>=limit or (start<CLEAR_AXIS and end> -CLEAR_AXIS):
+		return false
+	var alley := area.get_center()-center
+	var across := alley.y if along_x else alley.x
+	var crossing := alley.x if along_x else alley.y
+	# A 7.4m-wide parallel alley can share the asphalt's edge. The
+	# crossing buffer includes the painted strips in _street_details.
+	return absf(across)>Road.HALF_WIDTH+3.7+.30 and (
+		end<crossing-ROAD_EDGE_ALLEY_BUFFER or start>crossing+ROAD_EDGE_ALLEY_BUFFER)
+
+func _through_roads(tile: Rect2,center: Vector2,draw_relief: bool=true) -> MeshInstance3D:
 	var road := SurfaceTool.new()
 	road.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var count := 0
@@ -605,9 +624,12 @@ func _through_roads(tile: Rect2,center: Vector2) -> MeshInstance3D:
 	if step.x<=.0001 or step.y<=.0001:
 		return null
 	var ground_cache: Dictionary = {}
+	var district := build_bounds(tile.position,tile.size,center)
 	for line: Array in Road.fort_arterials(center,SIDE):
 		var mark: bool = line[5]
 		var stripe := Road.footprint(line)
+		var axis: Vector2 = line[1]-line[0]
+		var along_x := absf(axis.x)>absf(axis.y)
 		if not Road.overlaps(stripe,tile.position,tile.end):
 			continue
 		var lo := Vector2i(((Vector2(stripe.lower)-tile.position)/step).floor()).clamp(Vector2i.ZERO,Vector2i.ONE*15)
@@ -621,10 +643,11 @@ func _through_roads(tile: Rect2,center: Vector2) -> MeshInstance3D:
 				for point: Vector2 in [start,right,rear,far]:
 					if not ground_cache.has(point):
 						ground_cache[point] = float(_terrain.call(point))
+				var lip := draw_relief and mark and _arterial_edge_clear(start,far,center,district,along_x)
 				count += Road.emit_triangle(road,stripe,PackedVector2Array([start,rear,right]),
-					Vector3(ground_cache[start],ground_cache[rear],ground_cache[right]),_origin,Road.DRAW_BIAS,mark)
+					Vector3(ground_cache[start],ground_cache[rear],ground_cache[right]),_origin,Road.DRAW_BIAS,mark,lip)
 				count += Road.emit_triangle(road,stripe,PackedVector2Array([rear,far,right]),
-					Vector3(ground_cache[rear],ground_cache[far],ground_cache[right]),_origin,Road.DRAW_BIAS,mark)
+					Vector3(ground_cache[rear],ground_cache[far],ground_cache[right]),_origin,Road.DRAW_BIAS,mark,lip)
 	return Road.mesh_instance(road,"DistrictThroughRoad") if count>0 else null
 
 func _pave(a: Vector2,b: Vector2,c: Color) -> void:

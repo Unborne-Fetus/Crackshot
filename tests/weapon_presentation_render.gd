@@ -52,7 +52,23 @@ func _run()->void:
 	game._start(false)
 	_profile("game instantiate and start",before_game)
 	var before_settle:=Time.get_ticks_usec()
+	# This settling window does not inspect or capture a framebuffer. Keep
+	# normal process/physics work and restore the renderer before fixtures.
+	var renderer_was_enabled:=RenderingServer.render_loop_enabled
+	var skip_startup_draws:=renderer_was_enabled and DisplayServer.get_name()!="headless" \
+		and OS.get_environment("CRACKSHOT_SKIP_UNASSERTED_WARMUP_DRAWS")=="1"
+	if skip_startup_draws:
+		RenderingServer.render_loop_enabled=false
+		_verify(not RenderingServer.render_loop_enabled,"unasserted startup draws are paused")
 	await _frames(32)
+	if skip_startup_draws:
+		var pause_was_retained:=not RenderingServer.render_loop_enabled
+		RenderingServer.render_loop_enabled=renderer_was_enabled
+		_verify(pause_was_retained and RenderingServer.render_loop_enabled,
+			"startup render pause stayed scoped; renderer restored before captures")
+		if not RenderingServer.render_loop_enabled:
+			quit(1)
+			return
 	_profile("32 startup ticks",before_settle)
 	var weapon: Node3D = game.arsenal
 	var person:CharacterBody3D=game.player
