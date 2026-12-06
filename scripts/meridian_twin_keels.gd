@@ -333,22 +333,24 @@ func _build_exhaust_plume(parent:Node3D,center:Vector3,seed_index:int) -> MeshIn
 
 func _build_party_beams() -> void:
 	var n:=_parent("RadioPartyLighting")
-	# Eight bounded shadow-free pools use the real ground lighting. Four
-	# upward searchlight beams are decorative, not collision or fog volumes.
-	for x:float in [-91.0,91.0]:
-		for z:float in [-56.0,-19.0,22.0,59.0]:
+	# Broaden the eight hull pools and add four bridge/bowl pools to
+	# fill the gap between keels without changing ordinary scene lighting.
+	for x:float in [-91.0,0.0,91.0]:
+		for z:float in [-81.0,-27.0,27.0,81.0]:
 			var spot:=SpotLight3D.new()
 			spot.name="PartyGroundSpot"
-			spot.position=Vector3(x,-1.0,z)
+			spot.position=Vector3(x,18.6 if is_zero_approx(x) else -1.0,z)
 			spot.rotation.x=-PI*.5
-			spot.spot_range=190.0
-			spot.spot_angle=48.0
+			spot.spot_range=260.0
+			spot.spot_angle=78.0
 			spot.spot_attenuation=.75
 			spot.light_energy=7.0
 			spot.shadow_enabled=false
 			n.add_child(spot,true)
 			spot.hide()
 			_party_spots.append(spot)
+		if is_zero_approx(x):
+			continue
 		# Eleven sky beams in total, distributed along the underslung outer
 		# hull edges. Keep the bright origin on the carrier as they sweep.
 		var count:=6 if x>0.0 else 5

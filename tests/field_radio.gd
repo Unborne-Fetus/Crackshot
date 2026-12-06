@@ -409,9 +409,25 @@ func _run() -> void:
 	check(absf(game.arena._basin_clock-target_clock)<.001,"night remains locked through repeated sky ticks")
 	game.arena.skip_basin_rest("DAWN")
 	check(absf(game.arena._basin_clock-target_clock)<.001,"rest does not override party night")
-	check(hub._party_spots.size()==8 and hub._party_beams.size()==11,"eight ground spotlights and eleven sky beams are present")
+	check(hub._party_spots.size()==12 and hub._party_beams.size()==11,"twelve ground spotlights and eleven sky beams are present")
 	for spot in hub._party_spots:
 		check(spot.visible and spot.spot_range>=180.0 and not spot.shadow_enabled,"ground spotlight is visible with bounded shadow-free range")
+	# Check the true terrain directly under the two hulls and central bowl,
+	# including the middle corridor formerly outside narrow cone coverage.
+	var covered:=0
+	var surveyed:=0
+	for x in range(-110,111,10):
+		for z in range(-80,81,10):
+			var point:Vector3=hub.to_global(Vector3(x,0,z))
+			point.y=game.arena.open_world.height_at(game.arena.open_world._map(point))
+			surveyed+=1
+			for spot in hub._party_spots:
+				var ray:Vector3=point-spot.global_position
+				if ray.length()<=spot.spot_range and ray.normalized().dot(-spot.global_basis.z)>=cos(deg_to_rad(spot.spot_angle)):
+					covered+=1
+					break
+	print("PARTY GROUND COVERAGE ",covered,"/",surveyed)
+	check(covered>=ceili(surveyed*.90),"wide ground pools reach at least 90 percent of surveyed terrain under the station")
 	for i in hub._party_beams.size():
 		var beam:MeshInstance3D=hub._party_beams[i]
 		var beam_mesh:=beam.mesh as CylinderMesh

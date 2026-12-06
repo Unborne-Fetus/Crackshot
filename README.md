@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 434 (v0.434.0)
+
+- Broaden the underside party pools and add four central pools; survey the actual terrain beneath the station.
+- Render both hemispheres of the Earth-inspired mirror ball and verify distinct ocean and continent colors.
+
 ## Field Test 433 (v0.433.0)
 
 - Double upward searchlights to 1,160m while preserving their optical fade.

@@ -102,6 +102,36 @@ func _run() -> void:
 	print("PARTY OPTICS 12km rendered energy: ",distant_energy)
 	check(distant_energy>.20,"remote beam visible beyond 2km gameplay camera clip")
 	check(distant.save_png(OUT+"03-distant-beacon.png")==OK,"capture remote beam")
+	# Render the actual Earth-inspired mirror material in isolation.
+	beam.hide()
+	camera.projection=Camera3D.PROJECTION_PERSPECTIVE
+	camera.position=Vector3(0,0,30)
+	camera.look_at(Vector3.ZERO)
+	var globe:=MeshInstance3D.new()
+	var sphere:=SphereMesh.new()
+	sphere.radius=8.0
+	sphere.height=16.0
+	sphere.radial_segments=64
+	sphere.rings=32
+	globe.mesh=sphere
+	var earth:=ShaderMaterial.new()
+	earth.shader=preload("res://assets/party_mirror_ball.gdshader")
+	earth.set_shader_parameter(&"palette_phase",.15)
+	globe.material_override=earth
+	viewport.add_child(globe)
+	var blue:=0
+	var green:=0
+	for i in 2:
+		globe.rotation.y=PI*float(i)
+		var globe_frame:=await capture()
+		for y in range(0,globe_frame.get_height(),2):
+			for x in range(0,globe_frame.get_width(),2):
+				var c:=globe_frame.get_pixel(x,y)
+				blue+=int(c.b>c.g*1.10 and c.b>c.r*1.15 and c.b>.08)
+				green+=int(c.g>c.b*1.10 and c.g>c.r*1.15 and c.g>.08)
+		check(globe_frame.save_png(OUT+"04-earth-"+str(i)+".png")==OK,"capture both globe hemispheres")
+	print("PARTY OPTICS Earth tile witnesses: ",blue," blue; ",green," green")
+	check(blue>100 and green>100,"actual globe renders distinct ocean and continent colors")
 	if failures==0:
 		print("CRACKSHOT PARTY OPTICS PASS")
 	quit(int(failures>0))
