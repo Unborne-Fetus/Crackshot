@@ -564,3 +564,7 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 ### Field Test 273 — museum detail proximity
 
 - Follow-up to `0ea2eb9d7508ecb048d3b02d55a79be1`. Keep a nearby museum specimen eligible for full detail when the observer looks vertically or the caller supplies no horizontal view direction. Use the displayed surface distance for immediate priority, not just the plinth center. Preserve the forty-model budget, normal center-distance range and one-load-per-update limit. Add eight boundary and symmetry assertions. The archived report identifies an isolated inspector view, so this resolves a related walkable-gallery edge case, not a verified reproduction of the original screenshot. Keep report open pending visual recheck.
+
+### Field Test 274 — guide continuity regression
+
+- Reviewed marked screenshot and Atrium timeline for `1118b7da445d4dff37ae0b31ff0152d2`. Current linked guide design already spans the reported transition. Make Meridian floor-guide continuity checks run in headless CI using the actual authored MultiMesh placements. Check both rims, the Atrium sides of the two horizontal joints, the south threshold and render-transform agreement. Existing guide geometry, materials and collision remain unchanged. Actual CI validation pending; leave archived report pending until the seam checks pass.

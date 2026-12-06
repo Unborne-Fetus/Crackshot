@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 274 (v0.274.0)
+
+- Make Meridian floor-guide continuity checks run in headless CI using the actual authored MultiMesh placements. Check both rims, the Atrium sides of the two horizontal joints, the south threshold and render-transform agreement. Existing guide geometry, materials and collision remain unchanged.
+
 ## Field Test 273 (v0.273.0)
 
 - Keep a nearby museum specimen eligible for full detail when the observer looks vertically or the caller supplies no horizontal view direction. Use the displayed surface distance for immediate priority, not just the plinth center. Preserve the forty-model budget, normal center-distance range and one-load-per-update limit. Add eight boundary and symmetry assertions.

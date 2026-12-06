@@ -12,8 +12,8 @@ func _need(ok: bool, message: String) -> void:
 		printerr("CRACKSHOT TRAINING FLOOR GUIDES FAIL: ",message)
 
 func _lens_at(group: MultiMeshInstance3D,local: Vector3) -> bool:
-	for i in group.multimesh.instance_count:
-		var t := group.multimesh.get_instance_transform(i)
+	var placements: Array = group.get_meta(&"floor_guide_placements",[])
+	for t: Transform3D in placements:
 		var d := t.basis.inverse()*(local-t.origin)
 		if absf(d.x)<=.505 and absf(d.z)<=.505 and absf(d.y)<.1:
 			return true
@@ -39,13 +39,31 @@ func _run() -> void:
 	_need(amber.material_override==base.floor_guide_material(&"floor_guide_amber")
 		and teal.material_override==base.floor_guide_material(&"floor_guide_cyan"),
 		"same instance used on both sides of each transition")
-	if DisplayServer.get_name()!="headless":
-		for side: float in [-1.0,1.0]:
-			for x: float in [-104.0,-101.95,-100.99,-99.5,-99.2,-72.1,-50.0,-35.3,-33.5,-26.501,26.501,31.25,33.19,34.0]:
-				_need(_lens_at(amber,origin+Vector3(x,lens_y,side*4.60)),"unbroken warm seam at %s" % x)
-				_need(_lens_at(rim,origin+Vector3(x,rim_y,side*4.60+.071)),"raised steel bezel at %s" % x)
-			for z: float in [19.801,20.0,24.9,30.4]:
-				_need(_lens_at(teal,origin+Vector3(side*4.44,lens_y,z)),"unbroken south seam at %s" % z)
+	var base_amber := base.get_node("Station_floor_guide_amber") as MultiMeshInstance3D
+	var base_teal := base.get_node("Station_floor_guide_cyan") as MultiMeshInstance3D
+	var base_rim := base.get_node("Station_floor_guide_lip") as MultiMeshInstance3D
+	for group: MultiMeshInstance3D in [amber,teal,rim,base_amber,base_teal,base_rim]:
+		var placements: Array=group.get_meta(&"floor_guide_placements",[])
+		_need(placements.size()==group.multimesh.instance_count,"all actual guide placements retained")
+		if DisplayServer.get_name()!="headless":
+			for i in placements.size():
+				var authored: Transform3D=placements[i]
+				_need(authored.is_equal_approx(group.multimesh.get_instance_transform(i)),"retained guide matches the rendered instance")
+	for side: float in [-1.0,1.0]:
+		for x: float in [-104.0,-101.95,-100.99,-99.5,-99.2,-72.1,-50.0,-35.3,-33.5,-26.501,26.501,31.25,33.19,34.0]:
+			_need(_lens_at(amber,origin+Vector3(x,lens_y,side*4.60)),"unbroken warm seam at %s" % x)
+			for edge: float in [-1.0,1.0]:
+				_need(_lens_at(rim,origin+Vector3(x,rim_y,side*4.60+edge*.071)),"both raised steel bezels at %s" % x)
+		for x: float in [-26.499,-26.0,26.0,26.499]:
+			var lens_point: Vector3=base.to_local(arena.to_global(origin+Vector3(x,lens_y,side*4.60)))
+			_need(_lens_at(base_amber,lens_point),"Atrium lens reaches the link seam at %s" % x)
+			for edge: float in [-1.0,1.0]:
+				var rim_point: Vector3=base.to_local(arena.to_global(origin+Vector3(x,rim_y,side*4.60+edge*.071)))
+				_need(_lens_at(base_rim,rim_point),"Atrium bezels reach the link seam")
+		for z: float in [19.801,20.0,24.9,30.4]:
+			_need(_lens_at(teal,origin+Vector3(side*4.44,lens_y,z)),"unbroken south seam at %s" % z)
+		var south_lens: Vector3=base.to_local(arena.to_global(origin+Vector3(side*4.44,lens_y,19.799)))
+		_need(_lens_at(base_teal,south_lens),"Atrium teal lens reaches the south seam")
 	arena.set_outdoor_view(false,true)
 	_need(is_zero_approx(amber.material_override.emission_energy_multiplier),"orange off by day")
 	arena.set_outdoor_view(false,false)

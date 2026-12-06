@@ -1731,6 +1731,10 @@ func _flush_one(batches: Dictionary, mesh: Mesh, prefix: String) -> void:
 		part.multimesh = packed
 		part.material_override = mats[key]
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if key.begins_with("floor_guide_"):
+			# Headless renderers do not retain MultiMesh transforms. Preserve
+			# these small authored batches for deterministic seam validation.
+			part.set_meta(&"floor_guide_placements",transforms.duplicate())
 		add_child(part)
 	batches.clear()
 
