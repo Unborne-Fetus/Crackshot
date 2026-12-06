@@ -291,6 +291,18 @@ func _run() -> void:
 	var return_ray:=PhysicsRayQueryParameters3D.create(hub.to_global(Vector3(111,13,45)),hub.to_global(Vector3(114,13,45)),1,[game.player.get_rid()])
 	var return_hit:=space.intersect_ray(return_ray)
 	check(not return_hit.is_empty() and String(return_hit.collider.name).begins_with("OutboardDiagonalReturn"),"diagonal return wall matches visible collision")
+	# Rays around the join must hit either the diagonal wall or glass
+	# from both sides, including the old slit at z=54.0–54.75.
+	for z: float in [53.8,54.05,54.35,54.65,54.77,54.92,55.10]:
+		for y: float in [11.22,13.0,17.7]:
+			for side: float in [-1.0,1.0]:
+				var from:=hub.to_global(Vector3(114.35-side*1.0,y,z))
+				var to:=hub.to_global(Vector3(114.35+side*1.0,y,z))
+				var join_ray:=PhysicsRayQueryParameters3D.create(from,to,1,[game.player.get_rid()])
+				var join_hit:=space.intersect_ray(join_ray)
+				check(not join_hit.is_empty() and (String(join_hit.collider.name).begins_with("OutboardDiagonalReturn")
+					or String(join_hit.collider.name).begins_with("HubGlazedWing") or String(join_hit.collider.name).begins_with("HubLowerGlazingSill")),
+					"no visible or solid seam between diagonal and bow glazing at %s m / %s m"%[z,y])
 	for support_body: Node in track.find_children("ExternalRaceTruss*Body*","StaticBody3D",false,false):
 		check(support_body.get_child_count()==1 and support_body.get_child(0) is CollisionShape3D,"each structural truss has matching collision")
 	check(track.find_children("ExternalRaceTruss*Body*","StaticBody3D",false,false).size()==4,"four structural truss colliders")

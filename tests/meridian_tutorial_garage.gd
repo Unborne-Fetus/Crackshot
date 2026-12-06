@@ -12,9 +12,9 @@ func _check(ok: bool, message: String) -> void:
 		failures += 1
 		printerr("CRACKSHOT TUTORIAL GARAGE FAIL: ",message)
 
-func _crossing(hub: Node3D, player: CharacterBody3D, local_y: float, offset_z: float) -> Dictionary:
-	var start := hub.to_global(Vector3(-85.8,local_y,60.0+offset_z))
-	var end := hub.to_global(Vector3(-88.2,local_y,60.0+offset_z))
+func _crossing(hub: Node3D, player: CharacterBody3D, local_y: float, offset_z: float, bay_z := 60.0) -> Dictionary:
+	var start := hub.to_global(Vector3(-85.8,local_y,bay_z+offset_z))
+	var end := hub.to_global(Vector3(-88.2,local_y,bay_z+offset_z))
 	return hub.get_world_3d().direct_space_state.intersect_ray(
 		PhysicsRayQueryParameters3D.create(start,end,1,[player.get_rid()]))
 
@@ -70,7 +70,41 @@ func _run() -> void:
 	for i in 2:
 		await physics_frame
 	_check(_crossing(hub,player,12.4,0.0).get("collider")==leaf,"arena reset restores the closed collision")
+	await _check_target_practice(arena,hub,player)
 	game.free()
 	if failures==0:
-		print("CRACKSHOT TUTORIAL GARAGE PASS: normal boot, both sides, physical clearance, close and reset")
+		print("CRACKSHOT TUTORIAL GARAGE PASS: Tutorial and Target Practice physical doors, independent motion, close and reset")
 	quit(int(failures!=0))
+
+func _check_target_practice(arena: Node3D, hub: Node3D, player: CharacterBody3D) -> void:
+	const Z := -35.0
+	var mount := hub.get_node_or_null("PortTraining/TargetPracticeGarageShutterMount") as Node3D
+	_check(is_instance_valid(mount) and absf(mount.position.z-Z)<.01,"new door is at marked Target Practice mouth")
+	if not is_instance_valid(mount):
+		return
+	var leaf := mount.get_node_or_null("TargetPracticeGarageShutter") as AnimatableBody3D
+	_check(is_instance_valid(leaf),"Target Practice has its own powered collision leaf")
+	if not is_instance_valid(leaf):
+		return
+	player.relocate_player(hub.to_global(Vector3(-77.5,11.06,Z)))
+	for i in 2:
+		await physics_frame
+	_check(_crossing(hub,player,12.4,0,Z).get("collider")==leaf,"new garage starts closed")
+	# Approximate the recorded deck-side approach, north of this opening's center.
+	player.relocate_player(hub.to_global(Vector3(-81.5,11.06,Z+1.7)))
+	for i in 22:
+		await physics_frame
+	_check(absf(leaf.position.y-4.88)<.02,"marked approach fully raises this door")
+	for lane: float in [-4.4,0.0,4.4]:
+		_check(_crossing(hub,player,12.4,lane,Z).is_empty(),"new door opens physically across width")
+		_check(_crossing(hub,player,14.05,lane,Z).is_empty(),"raised leaf clears upper opening")
+	_check(absf(arena.tutorial_door.position.y-1.6)<.02,"second garage never moves the Tutorial door")
+	player.relocate_player(hub.to_global(Vector3(-90.2,11.06,Z)))
+	for i in 4:
+		await physics_frame
+	_check(_crossing(hub,player,12.4,0,Z).is_empty()
+		and arena.zone_at(player.global_position)==Arena.RangeId.PLATES,"walk into the existing Target Practice zone")
+	player.relocate_player(hub.to_global(Vector3(-77.5,11.06,Z)))
+	for i in 150:
+		await physics_frame
+	_check(_crossing(hub,player,12.4,0,Z).get("collider")==leaf,"new door automatically closes once clear")

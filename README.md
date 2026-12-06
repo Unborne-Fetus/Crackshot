@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 410 (v0.410.0)
+
+- Add a working proximity garage shutter at the Target Practice entrance; retain the separate Tutorial shutter.
+- Extend the museum’s diagonal wall to meet the bow glass without an open seam.
+- Remove the small outer wall infill beside the crew quarters, leaving the building and lower hull rim in place.
+
 ## Field Test 409 (v0.409.0)
 
 - Let workshop models settle under the same bounded gravity when released above the staging table as on the floor. Retain swept-volume clearance, exact landing points and reserved detail slots.

@@ -221,19 +221,20 @@ func build(yield_frames: bool=false) -> void:
 	_room_parent = self
 	_room_transform = Transform3D.IDENTITY
 	_flush_batches()
-	_restore_tutorial_shutter()
+	tutorial_door = _mount_port_garage("TutorialGarageShutter",60.0)
+	_mount_port_garage("TargetPracticeGarageShutter",-35.0)
 
-func _restore_tutorial_shutter() -> void:
+func _mount_port_garage(shutter_name: String, bay_z: float) -> AnimatableBody3D:
 	var mount := Node3D.new()
-	mount.name = "TutorialGarageShutterMount"
-	mount.position = Vector3(-87.0,11.0,60.0)
+	mount.name = shutter_name+"Mount"
+	mount.position = Vector3(-87.0,11.0,bay_z)
 	mount.rotation.y = PI*.5
 	open_world.base._new_hub.get_node("PortTraining").add_child(mount)
 
 	# The fixed header conceals the raised leaf below the existing lintel
 	# and roof. Leave a 3.2 m clear opening instead of filling the tall bay.
 	var header := StaticBody3D.new()
-	header.name = "TutorialGarageShutterHeader"
+	header.name = shutter_name+"Header"
 	header.position.y = 4.53
 	header.collision_layer = 1
 	header.collision_mask = 0
@@ -246,7 +247,7 @@ func _restore_tutorial_shutter() -> void:
 	_door_mesh(header,header_shape.size,Vector3.ZERO,"foundation")
 
 	var leaf := AnimatableBody3D.new()
-	leaf.name = "TutorialGarageShutter"
+	leaf.name = shutter_name
 	leaf.position.y = 1.60
 	leaf.collision_layer = 1
 	leaf.collision_mask = 0
@@ -264,7 +265,7 @@ func _restore_tutorial_shutter() -> void:
 	lift.closed_y = leaf.position.y
 	lift.lift_travel = 3.28
 	_doors.append(lift)
-	tutorial_door = leaf
+	return leaf
 
 func _section(label_text: String,yaw: float,at: Vector3) -> Node3D:
 	var section := Node3D.new()

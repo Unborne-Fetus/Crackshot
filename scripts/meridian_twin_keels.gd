@@ -233,16 +233,8 @@ func _keel(side: float) -> void:
 				var q:=at.lerp(bt,span.y)
 				_beam(n,"RecessedDeckRim",p+Vector3.UP*.57,q+Vector3.UP*.57,1.12,"rim",true)
 				_beam(n,"WarmRim",p+Vector3.UP*1.145,q+Vector3.UP*1.145,.09,"light")
-		# Raised backing only behind the starboard quarters, over the
-		# existing bevel guard. Keep it outboard of the walking edge.
-		if i==6 and side>0.0:
-			var rear_a := at.lerp(bt,1.0/6.0)
-			var rear_b := at.lerp(bt,23.0/36.0)
-			var along := (rear_b-rear_a).normalized()
-			var outward := along.cross(Vector3.UP)
-			var rear_basis := Basis(-along,Vector3.UP,-outward)
-			_box(n,"QuartersRearWall",(rear_a+rear_b)*.5+Vector3.UP*2.19+outward*.29,
-				Vector3(rear_a.distance_to(rear_b),2.22,.22),"panel",true,rear_basis)
+		# The small raised quarters-side infill is intentionally absent.
+		# Keep the lower recessed rim and the actual quarters building.
 	_finish(n,"FlightDeck",deck,"floor",true)
 	_finish(n,"ChamferedPlating",plating,"panel",true)
 	_finish(n,"ShadowChine",bottom,"keel",true)
@@ -254,6 +246,14 @@ func _keel(side: float) -> void:
 		_box(n,"ThrusterExhaust",Vector3(side*KEEL_CENTER,.60,z),Vector3(7.5,.15,5.9),"thruster_glow")
 		for vane: int in range(-2,3):
 			_box(n,"ThrusterVane",Vector3(side*KEEL_CENTER,.45,z+float(vane)*1.12),Vector3(7.7,.18,.24),"keel")
+
+# Derive the clear pane's two ends from the bow shoulders so adjoining
+# walls reuse the same slanted plan instead of rounding past the edge.
+static func _bow_shoulder_profile(edge: float) -> PackedVector3Array:
+	return PackedVector3Array([Vector3(91+edge*23.7,17.60,54),Vector3(91+edge*13.1,17.60,91)])
+
+const BOW_GLAZING_NEAR_T := .75/37.0
+const BOW_GLAZING_FAR_T := 27.25/37.0
 
 func _arrival() -> void:
 	var foot := dry_ramp_foot()
@@ -324,16 +324,17 @@ func _arrival() -> void:
 	_finish(n,"IntegratedBowSoffit",bow_under_surface,"floor")
 	(n.get_node("IntegratedBowSoffit") as MeshInstance3D).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for edge: float in [-1,1]:
-		var shoulder_start:=Vector3(91+edge*23.7,17.60,54)
-		var shoulder_end:=Vector3(91+edge*13.1,17.60,91)
+		var shoulder:=_bow_shoulder_profile(edge)
+		var shoulder_start:=shoulder[0]
+		var shoulder_end:=shoulder[1]
 		_beam(n,"BowShoulder",shoulder_start,shoulder_end,.68,"panel")
 		_beam(n,"PortalWingLight",Vector3(91+edge*14,17.35,89),Vector3(91+edge*7.8,17.35,91),.08,"light")
 		# Derive window and sill directly from the diagonal trim datum. Mesh
 		# and physics share the same yaw, so a glass panel is not left floating.
 		var glazing_axis:=shoulder_end-shoulder_start
-		var midpoint_at_glass:=shoulder_start.lerp(shoulder_end,14.0/37.0)
+		var midpoint_at_glass:=shoulder_start.lerp(shoulder_end,(BOW_GLAZING_NEAR_T+BOW_GLAZING_FAR_T)*.5)
 		var glazing_basis:=Basis(Vector3.UP,atan2(glazing_axis.x,glazing_axis.z))
-		var glazing_length:=glazing_axis.length()*26.5/37.0
+		var glazing_length:=glazing_axis.length()*(BOW_GLAZING_FAR_T-BOW_GLAZING_NEAR_T)
 		_box(n,"HubGlazedWing",Vector3(midpoint_at_glass.x,14.50,midpoint_at_glass.z),Vector3(.24,6.70,glazing_length),"glass",true,glazing_basis)
 		_box(n,"HubLowerGlazingSill",Vector3(midpoint_at_glass.x,11.37,midpoint_at_glass.z),Vector3(.48,.73,glazing_length),"rim",true,glazing_basis)
 		# Small viewing seats in the unused side bays, aligned to the
@@ -496,8 +497,12 @@ func _museum() -> void:
 	# Open the former narrow glass corridor into the covered side decks.
 	# The outer diagonal joins the outboard gallery glazing to the bow wing.
 	var wall_a:=Vector3(110.0,DECK_Y,36.0)
-	var wall_b:=Vector3(114.7,DECK_Y,54.0)
-	var wall_c:=Vector3(114.7,17.85,54.0)
+	var shoulder:=_bow_shoulder_profile(1.0)
+	# Allow 6 cm overlap into the pane's actual centerline. Stopping at
+	# the shoulder datum left an exposed 75 cm slit before the glass.
+	var join:=shoulder[0].lerp(shoulder[1],BOW_GLAZING_NEAR_T+.06/37.0)
+	var wall_b:=Vector3(join.x,DECK_Y,join.z)
+	var wall_c:=Vector3(join.x,17.85,join.z)
 	var wall_d:=Vector3(110.0,22.20,36.0)
 	var return_wall:=_surface()
 	_quad(return_wall,wall_a,wall_b,wall_c,wall_d)
@@ -762,7 +767,7 @@ func _restore_finish_exhibits(game: Dictionary) -> void:
 # furnished interiors or the drivable/walkable surfaces.
 const CHARCOAL_HULL_PARTS := [
 	"ChamferedPlating", "ShadowChine", "ThrusterHousing", "RecessedDeckRim",
-	"QuartersRearWall", "ArrivalRampSoffit", "IntegratedBowOverhang",
+	"ArrivalRampSoffit", "IntegratedBowOverhang",
 	"IntegratedBowSoffit", "BowShoulder", "RecessedPortalJamb", "RecessedPortalLintel",
 	"HubLowerGlazingSill", "StructuralRaceBowl",
 	"StructuralRaceBowlUnderside", "ExternalRaceTruss",
