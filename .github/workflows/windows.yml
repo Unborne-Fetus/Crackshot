@@ -510,7 +510,7 @@ jobs:
           $env:APPDATA = Join-Path $sandbox "AppData"
           New-Item -ItemType Directory -Force -Path $env:APPDATA | Out-Null
           $suites = switch ($env:FRONTIER_LANE) {
-            "frontier-a" { @("windows_frontier_expansion","frontier_citizen_dialogue","stealth_combat","hand_silhouette","breakbeam_finish"); break }
+            "frontier-a" { @("friendly_frontier_smoke","windows_frontier_expansion","frontier_citizen_dialogue","stealth_combat","hand_silhouette","breakbeam_finish"); break }
             "frontier-b" { @("commander_cover","commander_orbit","stealth_training_attempt"); break }
             "frontier-museum" { @("meridian_museum_walkthrough"); break }
             "frontier-c" { @("field_cover_grid_invariance","workshop_frontier_replica","windows_display_preferences","windows_outpost_relayout"); break }

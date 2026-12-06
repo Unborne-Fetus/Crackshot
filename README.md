@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 400 (v0.400.0)
+
+- Refresh the standalone settlement regression for the seven current sites and fourteen residents; verify unique registry entries, vegetation clearance, half-open chunk ownership and per-site resident counts. Run it alongside the existing native Windows frontier tests.
+
 ## Field Test 399 (v0.399.0)
 
 - Restore Continue migration for older oval, circular, and upper-pit checkpoints onto supported Twin Keels surfaces. Current-layout saves and other locations are unchanged.
