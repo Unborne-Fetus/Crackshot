@@ -362,7 +362,7 @@ const CANOPY_CAP := 48
 const UNDERSTORY_CAP := 112
 const FIELD_COVER_REFERENCE := Vector2(333.38,4994.35)
 const FIELD_COVER_STEP := 3.35
-# Localized denser ground cover at the reported Basin foothill site.
+# Localized denser ground cover at two recorded Basin sites.
 # Other tiles retain their original placement sequence and budget.
 const FOOTHILL_COVER_REFERENCE := Vector2(-856.9,3890.69)
 const FOOTHILL_COVER_STEP := 2.40
@@ -3440,7 +3440,7 @@ func _field_cover(holder: Node3D,key: Vector2i, origin: Vector2, extent: Vector2
 	scatter.seed = 84173+key.x*913373+key.y*28471
 	var positions: Array = [[],[],[],[],[],[]]
 	var tones: Array = [[],[],[],[],[],[]]
-	var dense := allow_foothill and key==_cell(FOOTHILL_COVER_REFERENCE)
+	var dense := allow_foothill and key in [_cell(FOOTHILL_COVER_REFERENCE),_cell(FIELD_COVER_REFERENCE)]
 	var step := FOOTHILL_COVER_STEP if dense else FIELD_COVER_STEP
 	var cap := FOOTHILL_COVER_CAP if dense else FIELD_COVER_CAP
 	var nx := ceili(extent.x/step)

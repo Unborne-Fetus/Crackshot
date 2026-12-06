@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 312 (v0.312.0)
+
+- Apply the bounded denser ground-cover policy to the original recorded Basin vegetation report site, preserving roads, terrain exclusions and solid canopy.
+
 ## Field Test 311 (v0.311.0)
 
 - Reduce museum text clutter: move the terrain title onto a fitted front plaque, shorten it and make every secondary specimen scale caption visible only at close inspection.
