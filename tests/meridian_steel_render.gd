@@ -133,7 +133,24 @@ func _run() -> void:
 			_check(mat!=null and mat.get_shader_parameter(&"surface_material_id")==Catalog.id(&"meridian_steel")
 				and mat.get_shader_parameter(&"exposed_bare_metal")==true,
 				"actual rebuilt structural steel is atlas-bound and polished: "+String(fixture.name))
-			_check(mat==base._materials[&"wall_steel" if fixtures==walls else &"exposed_support"],"fixture uses intended shared material")
+			if fixtures==walls:
+				# Exterior jambs share one coat derived from the same brushed
+				# steel, without coloring the original interior resource.
+				var original: ShaderMaterial = base._materials[&"wall_steel"]
+				_check(mat!=null and mat!=original and mat.shader==original.shader
+					and mat==walls[0].material_override
+					and mat.get_shader_parameter(&"station_exterior_charcoal")==true
+					and original.get_shader_parameter(&"station_exterior_charcoal")!=true,
+					"outer jambs share a charcoal-only variant of the original wall shader")
+				if mat!=null:
+					for parameter: StringName in [
+						&"station_steel_finish", &"station_finish_detail", &"finish_color",
+						&"finish_roughness", &"finish_metallic", &"surface_material_id"
+					]:
+						_check(mat.get_shader_parameter(parameter)==original.get_shader_parameter(parameter),
+							"charcoal jamb retains exact brushed-steel recipe: "+String(parameter))
+			else:
+				_check(mat==base._materials[&"exposed_support"],"museum mullion still uses intended shared material")
 	for pair: Array in [["PortKeel/FlightDeck",&"terrazzo"],["StarboardArrival/SlopingArrivalLane",&"ribbed_rubber"],["StarboardPanoramicMuseum/ContinuousMuseumRoof",&"ceramic_tile"]]:
 		var part := hub.get_node_or_null(pair[0]) as MeshInstance3D
 		var mat := part.material_override as ShaderMaterial if part!=null else null
@@ -150,7 +167,12 @@ func _run() -> void:
 		var wall := walls[0] as MeshInstance3D
 		camera.global_position = hub.to_global(wall.position+Vector3(6.8,.5,14.0))
 		camera.look_at(hub.to_global(wall.position+Vector3(0,0,9.7)))
+		# This established A/B isolates the underlying brushed-steel
+		# finish. The exterior coat has its own separate render A/B.
+		var wall_material := wall.material_override as ShaderMaterial
+		wall_material.set_shader_parameter(&"station_exterior_charcoal",false)
 		await _pair("01-main-wall-panels",wall,base._materials[&"steel"])
+		wall_material.set_shader_parameter(&"station_exterior_charcoal",true)
 		var beam := beams[3] as MeshInstance3D
 		camera.global_position = hub.to_global(beam.position+Vector3(3.8,-1.3,2.8))
 		camera.look_at(hub.to_global(beam.position+Vector3(0,-1.3,0)))
