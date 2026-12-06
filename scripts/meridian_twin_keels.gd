@@ -49,6 +49,10 @@ var _party_spots: Array[SpotLight3D] = []
 var _party_beams: Array[MeshInstance3D] = []
 var _party_beam_origins: Array[Vector3] = []
 var _party_sweep := 0.0
+var _party_ball: MeshInstance3D
+var _party_ball_rise := 0.0
+const PARTY_BALL_RADIUS := 8.0
+const PARTY_BALL_SHADER := preload("res://assets/party_mirror_ball.gdshader")
 const PARTY_BEAM_HEIGHT := 580.0
 const PARTY_PHASE_RATE := 127.0/60.0/6.0
 const PARTY_BEAM_SHADER := preload("res://assets/party_searchlight.gdshader")
@@ -347,6 +351,31 @@ func _build_party_beams() -> void:
 			beam.hide()
 			_party_beam_origins.append(origin)
 			_party_beams.append(beam)
+	# A decorative, non-solid ball rises through the recessed center and
+	# clears the walking surface. No new real-time lights or collision.
+	_party_ball=MeshInstance3D.new()
+	_party_ball.name="PartyMirrorBall"
+	var sphere:=SphereMesh.new()
+	sphere.radius=PARTY_BALL_RADIUS
+	sphere.height=PARTY_BALL_RADIUS*2.0
+	sphere.radial_segments=64
+	sphere.rings=32
+	_party_ball.mesh=sphere
+	var mirror:=ShaderMaterial.new()
+	mirror.shader=PARTY_BALL_SHADER
+	_party_ball.material_override=mirror
+	_party_ball.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	n.add_child(_party_ball)
+	_party_ball.position=Vector3(0.0,TRACK_Y-.52-PARTY_BALL_RADIUS,0.0)
+	_party_ball.hide()
+
+func _update_party_ball(delta:float) -> void:
+	_party_ball_rise=move_toward(_party_ball_rise,1.0,clampf(delta,0.0,.1)/2.4)
+	var rise:=smoothstep(0.0,1.0,_party_ball_rise)
+	_party_ball.position.y=lerpf(TRACK_Y-.52-PARTY_BALL_RADIUS,TRACK_Y+12.0,rise)
+	_party_ball.rotation.y=_party_sweep*.17
+	(_party_ball.material_override as ShaderMaterial).set_shader_parameter(&"palette_phase",_rainbow_phase)
+	_party_ball.visible=_party_ball_rise>0.0
 
 func _party_tint(hue:float,saturation:float=1.0) -> Color:
 	# Move between six distinct hues, one step per beat. Keep the
@@ -516,6 +545,14 @@ func _bridge() -> void:
 		var z:=edge*4.38
 		_box(n,"ContinuousTurquoiseGlazing",Vector3(0,DECK_Y+2.52,z),Vector3(131.8,5.0,.17),"glass",true)
 		_box(n,"MuseumBridgeNeckGlass",Vector3(69.025,DECK_Y+2.52,z),Vector3(6.55,5.0,.17),"glass",true)
+		# Cover the lowest part of the existing glass with continuous metal
+		# shoe rails. These are decorative skins on the existing collider.
+		_box(n,"BridgeLowerGlazingTrim",Vector3(0,DECK_Y+.27,z),Vector3(131.8,.50,.26),"frame")
+		_box(n,"MuseumNeckLowerGlazingTrim",Vector3(69.025,DECK_Y+.27,z),Vector3(6.55,.50,.26),"frame")
+		_box(n,"PortNeckLowerGlazingTrim",Vector3(-66.46,DECK_Y+.27,z),Vector3(1.12,.50,.26),"frame")
+		# A narrow lower fascia caps the exposed edge without changing
+		# the bridge floor, pedestrian width or the original deck solid.
+		_box(n,"BridgeLowerDeckTrim",Vector3(0,DECK_Y-.63,edge*4.38),Vector3(132.3,.40,.16),"rim")
 		_box(n,"LitSafetySil",Vector3(0,DECK_Y+1.12,z),Vector3(131.8,.105,.18),"light")
 		for i in 15:
 			var x:=-66.+float(i)*9.42857
@@ -1251,7 +1288,8 @@ func set_underside_rainbow(enabled: bool,delta: float) -> void:
 					_rainbow_lens_materials.append(lens)
 					mesh.material_override=lens
 		_rainbow_phase=fposmod(_rainbow_phase+clampf(delta,0.0,.1)*PARTY_PHASE_RATE,1.0)
-		_party_sweep=fposmod(_party_sweep+clampf(delta,0.0,.1),TAU/.31)
+		_party_sweep=fposmod(_party_sweep+clampf(delta,0.0,.1),TAU*100.0)
+		_update_party_ball(delta)
 		for i in _rainbow_exhausts.size():
 			var tint:=_party_tint(_rainbow_phase+float(i)/8.0,.87)
 			_paint_exhaust(i,tint,2.35)
@@ -1280,6 +1318,9 @@ func set_underside_rainbow(enabled: bool,delta: float) -> void:
 		_rainbow_active=false
 		_rainbow_phase=0.0
 		_party_sweep=0.0
+		_party_ball_rise=0.0
+		_party_ball.hide()
+		_party_ball.position.y=TRACK_Y-.52-PARTY_BALL_RADIUS
 		for i in _rainbow_lenses.size():
 			if is_instance_valid(_rainbow_lenses[i]):
 				_rainbow_lenses[i].material_override=_colors["light"]

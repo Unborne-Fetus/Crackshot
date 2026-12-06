@@ -419,6 +419,12 @@ func _run() -> void:
 		check(beam.material_override is ShaderMaterial,"beam has tapered alpha shader")
 		var foot:=beam.position-beam.basis.y*beam_mesh.height*.5
 		check(foot.distance_to(hub._party_beam_origins[i])<.002 and foot.y<3.0,"sweeping beam stays anchored underneath")
+	var party_ball:MeshInstance3D=hub._party_ball
+	check(party_ball.visible and party_ball.position.y>hub.TRACK_Y-.52-hub.PARTY_BALL_RADIUS,"mirror ball begins rising during party")
+	for i in 25:
+		hub.set_underside_rainbow(true,.1)
+	check(absf(party_ball.position.y-(hub.TRACK_Y+12.0))<.01 and (party_ball.mesh as SphereMesh).radius==8.0,"large mirror ball rises above center infield with walking clearance")
+	check(party_ball.get_child_count()==0 and party_ball.material_override is ShaderMaterial,"mirror ball is decorative and uses rainbow finish")
 	var old_pose:Basis=hub._party_beams[0].basis
 	var old_phase:float=hub._rainbow_phase
 	hub.set_underside_rainbow(true,.1)
@@ -426,9 +432,11 @@ func _run() -> void:
 	check(is_equal_approx(fposmod(hub._rainbow_phase-old_phase,1.0),.1*127.0/60.0/6.0),"palette advances one sixth per beat at 127 BPM")
 	radio.set_suspended(true)
 	check(radio.rainbow_requested() and not radio.is_audible(),"game suspension retains selected party visual state")
+	var ball_pose:Transform3D=party_ball.transform
 	var phase_before: float=hub._rainbow_phase
 	hub.set_underside_rainbow(radio.rainbow_requested(),0.0)
 	check(hub._rainbow_active and hub._rainbow_phase==phase_before,"pause freezes rather than removes lights")
+	check(party_ball.transform.is_equal_approx(ball_pose) and party_ball.visible,"pause freezes the raised ball")
 	radio.set_suspended(false)
 	var clock_before: float=game.arena._basin_clock
 	game.arena._advance_basin_sky(.1)
@@ -445,6 +453,7 @@ func _run() -> void:
 	radio.toggle_station()
 	await frames(2)
 	check(not radio.rainbow_requested() and not hub._rainbow_active,"manual radio pause stops rainbow")
+	check(not party_ball.visible and hub._party_ball_rise==0.0,"manual stop removes mirror ball and resets rise")
 	check(hub._rainbow_lenses.is_empty() and not game.arena._radio_party,"pause restores fixtures and ordinary clock")
 	check(game.arena.mats["window"].albedo_color.is_equal_approx(original_window),"party restores original diffuse window color")
 	for band in hub._rainbow_perimeter:

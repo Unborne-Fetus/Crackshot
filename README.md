@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 428 (v0.428.0)
+
+- Add continuous metal glazing shoes and lower deck fascia to the skybridge and its necks.
+- Raise a large rainbow mirror ball over the center infield during the radio party, with smooth movement and pause-safe behavior.
+- Gradually attenuate the long searchlight beams as they extend into the sky.
+
 ## Field Test 427 (v0.427.0)
 
 - Extend sky searchlights to 580 m, increase their count to eleven and smoothly fade the distant ends.

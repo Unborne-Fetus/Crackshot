@@ -7,5 +7,5 @@ void vertex() {
 }
 void fragment() {
 	ALBEDO=beam_tint.rgb;
-	ALPHA=0.13*(1.0-smoothstep(0.55,1.0,beam_height));
+	ALPHA=0.13*(1.0-0.40*beam_height)*(1.0-smoothstep(0.35,1.0,beam_height));
 }

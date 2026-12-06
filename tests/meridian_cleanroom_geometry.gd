@@ -92,6 +92,11 @@ func _run() -> void:
 		var roof_at:=Vector3(91.0+side*20.4,16.5,49.5)
 		_check(cast(roof_at,roof_at+Vector3.UP*6.0).get("collider")==gallery_link.get_node(roof_name),side_name+" widened roof closes daylight gap")
 
+	var bridge:=n.get_node("SkybridgeBelowTrack")
+	for part:String in ["BridgeLowerGlazingTrim","MuseumNeckLowerGlazingTrim","PortNeckLowerGlazingTrim","BridgeLowerDeckTrim"]:
+		var trims:=bridge.find_children(part+"*","MeshInstance3D",false,false)
+		_check(trims.size()==2,"two metal trim spans: "+part)
+		_check(bridge.find_children(part+"*","StaticBody3D",false,false).is_empty(),"trim does not duplicate deck or glass collision")
 	_trace(Vector3(-69,11,0),Vector3(69,11,0),92,"lower bridge both directions")
 	_check(cast(Vector3(-66.55,15.5,3.40),Vector3(-66.55,18.5,3.40)).get("collider")==n.get_node("SkybridgeBelowTrack/PortBridgeNeckRoofBody"),"marked port return no longer sees daylight through the roof joint")
 	_check(cast(Vector3(-66.55,13.0,3.40),Vector3(-66.55,13.0,6.0)).get("collider")==n.get_node("SkybridgeBelowTrack/PortBridgeNeckWallNorthBody"),"visible return wall closes the broken side edge")
