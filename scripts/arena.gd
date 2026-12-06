@@ -1038,6 +1038,7 @@ func _lighting() -> void:
 	material.shader = BASIN_SKY_SHADER
 	material.set_shader_parameter(&"cloud_projection",BASIN_CLOUD_PROJECTION)
 	material.set_shader_parameter(&"planet_detail",BASIN_PLANET_DETAIL)
+	material.set_shader_parameter(&"planetary_motion",1.0 if sky_cycle_enabled else 0.0)
 	_basin_sky = Sky.new()
 	# Incremental specular convolution outside; the static fixture path
 	# keeps the old single-shot quality and no radiance refreshes.

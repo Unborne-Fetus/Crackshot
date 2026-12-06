@@ -15,6 +15,7 @@ uniform float cloud_phase : hint_range(0.0, 1.0) = 0.0;
 global uniform float crackshot_basin_sky_substep;
 uniform float ring_body_shadow : hint_range(0.0, 1.0) = 1.0;
 uniform float verdant_planet_visibility : hint_range(0.0, 1.0) = 1.0;
+uniform float planetary_motion : hint_range(0.0,1.0) = 1.0;
 
 
 float sky_hash(vec2 p) {
@@ -61,6 +62,17 @@ vec3 planet_packet(vec2 sphere_xy, float slot, float pixel_angle, float radius) 
 	return textureLod(planet_detail,address,mip).rgb;
 }
 
+// Apparent elliptical paths in each planet's tangent plane. Keep the
+// bodies in separate sky sectors; these are stylized, not a physical orbit
+// simulation. Integer cycles share the clock's continuous midnight seam.
+vec3 moving_body(vec3 home, float phase, vec2 extent, float offset) {
+	vec3 center = normalize(home);
+	vec3 east = normalize(cross(vec3(0.0,1.0,0.0),center));
+	vec3 north = normalize(cross(center,east));
+	float angle = phase*6.28318530718+offset;
+	return normalize(center+planetary_motion*(east*(extent.x*sin(angle))+north*(extent.y*cos(angle))));
+}
+
 void sky() {
 	vec3 d = normalize(EYEDIR);
 	float pixel_angle = 0.0;
@@ -70,7 +82,8 @@ void sky() {
 	float upper = smoothstep(-0.014, 0.83, d.y);
 	const float orbit = 6.28318530718;
 	float render_substep = AT_CUBEMAP_PASS ? 0.0 : crackshot_basin_sky_substep;
-	float theta = (fract(cycle_phase + render_substep) - 0.25) * orbit;
+	float body_phase = fract(cycle_phase + render_substep);
+	float theta = (body_phase - 0.25) * orbit;
 	// An inclined orbit with sunrise in the Basin's west-facing panorama
 	// and sunset on its opposite shoulder. Arena uses exactly this same vector.
 	vec3 sun_vector = normalize(vec3(0.18 * sin(theta) - 0.93 * cos(theta), sin(theta) * 0.78, 0.81 * sin(theta) + 0.37 * cos(theta)));
@@ -106,7 +119,7 @@ void sky() {
 	// Intersect the actual sphere and inclined ring plane in one common
 	// planet space. This makes occlusion and the curved shadow track the
 	// camera ray instead of painting an ellipse over a translucent disc.
-	vec3 primary = normalize(vec3(0.40, 0.37, -0.82));
+	vec3 primary = moving_body(vec3(0.40,0.37,-0.82),body_phase,vec2(.14,.065),.0);
 	vec3 axis = normalize(vec3(0.33, 0.92, 0.18));
 	vec3 east = normalize(cross(axis, primary));
 	vec3 up = normalize(cross(primary, east));
@@ -250,7 +263,7 @@ void sky() {
 		}
 	}
 
-	vec3 satellite = normalize(vec3(-0.63, 0.41, -0.70));
+	vec3 satellite = moving_body(vec3(-0.63,0.41,-0.70),fract(body_phase*2.0),vec2(.19,.09),1.2);
 	const float satellite_radius = 0.037;
 	float small_d = length(d - satellite);
 	float smaller = disc(small_d, satellite_radius);
@@ -312,9 +325,9 @@ void sky() {
 		sky = mix(sky, night_side + dust * (0.14 * grazing + 0.81 * sunlight) + glow, smaller);
 	}
 
-	// A third, green terrestrial world in a separate fixed sky sector.
+	// A third, green terrestrial world follows its own apparent path.
 	// Preserve the existing two planets, cloud occlusion and IBL budget.
-	vec3 verdant = normalize(vec3(0.24,0.42,0.87));
+	vec3 verdant = moving_body(vec3(.24,.42,.87),body_phase,vec2(.16,.085),2.4);
 	if (!AT_CUBEMAP_PASS && verdant_planet_visibility > 0.0 && dot(d,verdant)>0.985) {
 		const float green_radius=0.118;
 		float center_dot=dot(d,verdant);

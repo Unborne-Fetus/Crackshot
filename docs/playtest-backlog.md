@@ -584,3 +584,7 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 ### Field Test 278 — road render gate repair
 
 - Explicitly initialize the pavement-character uniform on the shared road material. The v276 real-render gate reached the road atlas comparison (4,359 changed samples), then failed because an implicit shader default read back as Nil. Report missing or invalid numeric material parameters directly, preserving the before/after render checks and minimum changed-sample thresholds. Evidence: Windows v276 job 145901613641. v274 Windows published after passing all validation jobs. New render test pending; no gates disabled.
+
+### Field Test 279 — moving celestial bodies
+
+- Address `3f2943e90ee9b3fca44834535530019a`. Move all three sky planets along distinct apparent elliptical paths using the existing Basin day clock. The rocky world moves twice per day, the ringed and verdant worlds use separate phases and amplitudes. Keep the ring plane attached to its body, preserve cloud occlusion, midnight continuity and the existing radiance update cadence. Static fixtures retain their reference bearings. Add three real-render motion comparisons and three held-clock checks, retaining the existing optical detail tests. Stylized bounded apparent motion rather than an astronomical simulation. Runtime rendering and user approval pending.

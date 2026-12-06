@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 279 (v0.279.0)
+
+- Move all three sky planets along distinct apparent elliptical paths using the existing Basin day clock. The rocky world moves twice per day, the ringed and verdant worlds use separate phases and amplitudes. Keep the ring plane attached to its body, preserve cloud occlusion, midnight continuity and the existing radiance update cadence. Static fixtures retain their reference bearings. Add three real-render motion comparisons and three held-clock checks, retaining the existing optical detail tests.
+
 ## Field Test 278 (v0.278.0)
 
 - Explicitly initialize the pavement-character uniform on the shared road material. The v276 real-render gate reached the road atlas comparison (4,359 changed samples), then failed because an implicit shader default read back as Nil. Report missing or invalid numeric material parameters directly, preserving the before/after render checks and minimum changed-sample thresholds.

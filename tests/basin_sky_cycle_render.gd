@@ -30,6 +30,7 @@ func _run() -> void:
 	_arena._lighting()
 	_arena.set_outdoor_view(true)
 	_sky_material = _arena._basin_sky.sky_material
+	_expect(is_equal_approx(float(_sky_material.get_shader_parameter(&"planetary_motion")),1.0),"production clock enables planetary travel")
 	var starting_cloud_phase := float(_sky_material.get_shader_parameter(&"cloud_phase"))
 	var starting_cycle_phase := float(_sky_material.get_shader_parameter(&"cycle_phase"))
 	_arena._advance_basin_sky(1.2)
@@ -129,6 +130,26 @@ func _run() -> void:
 		"visible cloud motion must advance monotonically before any material/radiance write")
 	_arena._sync_basin_sky()
 
+	# Isolate each apparent path at a fixed time and cloud phase. Leave the
+	# real production motion enabled for the earlier clock/seam captures.
+	for entry: Array in [
+		["ringed",Vector3(.40,.37,-.82),.265,42.0],
+		["rocky",Vector3(-.63,.41,-.70),.52,32.0],
+		["verdant",Vector3(.24,.42,.87),.52,42.0]]:
+		camera.look_at(entry[1])
+		camera.fov=float(entry[3])
+		_sky_material.set_shader_parameter(&"planetary_motion",0.0)
+		var fixed := await _capture("",float(entry[2]),.07)
+		_sky_material.set_shader_parameter(&"planetary_motion",1.0)
+		var orbiting := await _capture("10-orbit-"+String(entry[0]),float(entry[2]),.07)
+		var held := await _capture("",float(entry[2]),.07)
+		var change := _delta(fixed,orbiting,.12,.88)
+		print("BASIN PLANET MOTION ",entry[0],": ",change)
+		_expect(change>.001,"apparent planet position changes: "+String(entry[0]))
+		_expect(_delta(orbiting,held,.12,.88)<.002,"held clock preserves planet position: "+String(entry[0]))
+	# Fixed-reference optics fixtures deliberately isolate the original
+	# surface-detail effect at the archived camera bearings.
+	_sky_material.set_shader_parameter(&"planetary_motion",0.0)
 	# Compare the new planet against the same sky sector without changing
 	# the original sky/cycle or the existing satellite render tests.
 	camera.look_at(Vector3(.24,.42,.87))
@@ -171,6 +192,7 @@ func _run() -> void:
 	_expect(green_edit.y<.0035,"green-world detail stays inside its sky sector")
 	_expect(moon_edit.x>.009 and giant_edit.x>.009,"optics must resolve authored surface detail on both planets")
 	_expect(moon_edit.y<.0025 and giant_edit.y<.0025,"planet textures must not change unrelated sky/clouds")
+	_sky_material.set_shader_parameter(&"planetary_motion",1.0)
 	if _failures == 0:
 		print("CRACKSHOT BASIN SKY CYCLE PASS")
 	quit(0 if _failures == 0 else 1)
