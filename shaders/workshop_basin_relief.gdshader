@@ -13,12 +13,14 @@ uniform float basin_span = 10175.0;
 uniform vec2 basin_min = vec2(-5087.5,0.0);
 uniform float water_level = -3.2;
 uniform float texture_influence : hint_range(0.0,1.0) = .86;
+uniform float slope_transition : hint_range(.01,.15) = .055;
+uniform float relief_shading : hint_range(0.0,1.0) = .60;
 
 void fragment() {
 	vec2 map_at = basin_min + vec2(UV.x,1.0-UV.y)*basin_span;
 	vec3 survey = vec3(map_at.x,UV2.x,-map_at.y);
 	vec3 survey_normal = abs(normalize(cross(dFdx(survey),dFdy(survey))));
-	float slope = 1.0-survey_normal.y;
+	float slope = clamp(1.0-survey_normal.y,0.0,1.0);
 	float province_at = map_at.y+sin(map_at.x*.0022)*240.0;
 	int region = province_at>8500.0 ? 5 : (province_at>6500.0 ? 4 : (province_at>4240.0 ? 3 : (province_at>2290.0 ? 2 : (province_at>600.0 ? 1 : 0))));
 	float edge = min(min(abs(province_at-600.0),abs(province_at-2290.0)),
@@ -26,6 +28,9 @@ void fragment() {
 	// Let the live biome color carry the transition where the atlas slot
 	// changes, as the outdoor ground shader does.
 	float region_cover = smoothstep(0.0,150.0,edge);
+	// Fade the categorical flat/rock slot boundary through the surveyed
+	// pigment, instead of introducing a hard stripe on the miniature.
+	float slope_cover = smoothstep(0.0,slope_transition,abs(slope-.19));
 	int slot = region_surface_ids[region*2 + (slope>.19 ? 1 : 0)];
 
 	// Keep the marine tint and still waterline readable. On broad flats
@@ -43,7 +48,7 @@ void fragment() {
 	vec2 du = dFdx(swatch_uv);
 	vec2 dv = dFdy(swatch_uv);
 	SurfaceFinish finish = surface_book_sample(water<.999 && shore_blend<.999 ? slot : -1,swatch_uv,du,dv);
-	float land_weight = finish.coverage*region_cover*(1.0-shore_blend);
+	float land_weight = finish.coverage*region_cover*slope_cover*(1.0-shore_blend);
 	float shore_weight = 0.0;
 	if (shore_blend>.001 && water<.999) {
 		float damp = 1.0-smoothstep(.24,.66,shore_height);
@@ -67,7 +72,13 @@ void fragment() {
 	// The color field identifies the biomes; actual albedo has enough
 	// weight for the different rock, silt and snow grains to read.
 	grained = mix(grained,finish.tint*.83,.54);
-	ALBEDO = mix(base,grained,cover);
+	// Broad relief shading uses the actual survey derivative, rather than
+	// artificial lines or additional geometry. Keep water and legend ink
+	// separate, and retain the province color across the slope transition.
+	float ridge = smoothstep(.12,.64,slope);
+	float hillside = clamp((survey_normal.x-survey_normal.z)*.5,-.5,.5);
+	float shade = 1.0+relief_shading*(1.0-water)*(-.12*ridge+.10*hillside);
+	ALBEDO = mix(base,grained,cover)*shade;
 	ROUGHNESS = mix(mix(.83,.44,water),finish.orm.g,cover*.60);
 	AO = mix(1.0,finish.orm.r,cover*.44);
 	SPECULAR = mix(.22,.32,water);

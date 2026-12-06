@@ -41,6 +41,7 @@ func _check_table(room: Room, world: World, records: Array, expanded: bool) -> v
 		and is_equal_approx(tint.get_shader_parameter(&"basin_span"),bounds.size.x), "real extent passed to terrain mesh and shader")
 	var live: ShaderMaterial = world._terrain_mat
 	_expect(tint.shader==Room.BASIN_RELIEF_FINISH,"table uses the live-atlas relief shader")
+	_expect(is_equal_approx(float(tint.get_shader_parameter(&"slope_transition")),.055) and is_equal_approx(float(tint.get_shader_parameter(&"relief_shading")),.60),"both survey extents use the same relief finish and slope feather")
 	_expect(tint.get_shader_parameter(&"region_surface_ids")==live.get_shader_parameter(&"region_surface_ids"),
 		"all twelve province texture IDs match the actual terrain")
 	_expect(tint.get_shader_parameter(&"dry_sand_id")==live.get_shader_parameter(&"surface_dry_sand_id")

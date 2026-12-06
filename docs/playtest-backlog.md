@@ -576,3 +576,7 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 ### Field Test 276 — outdoor road surface character
 
 - Partial visual follow-up to `164d04b0b420608c4982d0bfb2cb388e`. Enrich the shared outdoor road material with irregular binder weathering, warmer exposed aggregate, stronger fine-grain contrast, and localized roughness variation. Fade the additional surface character by distance and retain all markings, intersections, material IDs, mesh geometry and collision. Reuse existing noise evaluations and atlas fetches; add a real renderer before/after comparison for the added material character. Visual parity with a commercial game is not claimed; real renderer comparison and runtime approval pending.
+
+### Field Test 277 — miniature terrain finish
+
+- Partial follow-up to `1819d8b6d4504ce90ae24e615335ecb8`. Feather abrupt flat-to-rock material transitions on the miniature terrain survey and add restrained slope-dependent relief shading from the surveyed surface. Preserve water color, site alignment, atlas IDs, mesh counts, road overlays and both platform extents. No additional texture reads or scene geometry; validate finish settings in both survey regressions. Archived visual request remains open pending visual approval. Tests check material bindings and preserved geometry; no new visual result is claimed.

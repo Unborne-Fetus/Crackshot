@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 277 (v0.277.0)
+
+- Feather abrupt flat-to-rock material transitions on the miniature terrain survey and add restrained slope-dependent relief shading from the surveyed surface. Preserve water color, site alignment, atlas IDs, mesh counts, road overlays and both platform extents. No additional texture reads or scene geometry; validate finish settings in both survey regressions.
+
 ## Field Test 276 (v0.276.0)
 
 - Enrich the shared outdoor road material with irregular binder weathering, warmer exposed aggregate, stronger fine-grain contrast, and localized roughness variation. Fade the additional surface character by distance and retain all markings, intersections, material IDs, mesh geometry and collision. Reuse existing noise evaluations and atlas fetches; add a real renderer before/after comparison for the added material character.

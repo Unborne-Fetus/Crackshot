@@ -399,6 +399,8 @@ func _build_basin_table(steel: Material, shell: Material, brass: Material) -> vo
 	material.set_shader_parameter(&"basin_min",bounds.position)
 	material.set_shader_parameter(&"water_level",water)
 	material.set_shader_parameter(&"texture_influence",.86)
+	material.set_shader_parameter(&"slope_transition",.055)
+	material.set_shader_parameter(&"relief_shading",.60)
 	# No copies or previews of the actual texture resources. Read the IDs
 	# from the live ground material and let both use the shared atlas.
 	var ground_material: ShaderMaterial = terrain_source._terrain_mat

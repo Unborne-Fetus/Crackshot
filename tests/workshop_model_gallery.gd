@@ -120,6 +120,8 @@ func _run() -> void:
 	assert(terrain_material.get_shader_parameter(&"dry_sand_id")==ground_material.get_shader_parameter(&"surface_dry_sand_id"))
 	assert(terrain_material.get_shader_parameter(&"wet_sand_id")==ground_material.get_shader_parameter(&"surface_wet_sand_id"))
 	assert(uvs.size()==vertices.size() and survey.size()==vertices.size() and terrain_material.get_shader_parameter(&"texture_influence")>.8)
+	assert(is_equal_approx(float(terrain_material.get_shader_parameter(&"slope_transition")),.055))
+	assert(is_equal_approx(float(terrain_material.get_shader_parameter(&"relief_shading")),.60))
 	assert(vertices.size()==Room.MAP_SAMPLES*Room.MAP_SAMPLES)
 	assert(mesh.surface_get_array_index_len(0)==(Room.MAP_SAMPLES-1)*(Room.MAP_SAMPLES-1)*6)
 	assert(Vector3(data[Mesh.ARRAY_NORMAL][0]).dot(Vector3.UP)>.6,"relief faces a standing player's camera")
