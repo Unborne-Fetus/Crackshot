@@ -1,4 +1,6 @@
 extends Node3D
+const SignFit := preload("res://scripts/physical_sign_fit.gd")
+const WAYFINDING_SAFE_AREA := Vector2(8.65,1.24)
 ## New architecture authored from the three-view reference. No old Meridian
 ## meshes, floor plan, roof, exterior shell, or room scripts are instantiated.
 ## +Z faces the arrival ramp. Map the owning world transform at integration.
@@ -184,10 +186,20 @@ func _keel(side: float) -> void:
 		var bm:=Vector3(lerpf(b.x,KEEL_CENTER,.08)*side,7.8,b.y*.975)
 		var ab:=Vector3(lerpf(a.x,KEEL_CENTER,.30)*side,3.0,a.y*.908)
 		var bb:=Vector3(lerpf(b.x,KEEL_CENTER,.30)*side,3.0,b.y*.908)
-		_tri(deck,at,bt,Vector3(side*KEEL_CENTER,DECK_Y,0))
-		_quad(plating,at,am,bm,bt)
-		_quad(bottom,am,ab,bb,bm)
-		_tri(bottom,ab,Vector3(side*KEEL_CENTER,3.0,0),bb)
+		# Mirroring the port plan reverses handedness. Reverse its winding
+		# too so the deck faces the sky and both skins face outward.
+		var center := Vector3(side*KEEL_CENTER,DECK_Y,0)
+		var lower := Vector3(side*KEEL_CENTER,3.0,0)
+		if side>0.0:
+			_tri(deck,at,bt,center)
+			_quad(plating,at,am,bm,bt)
+			_quad(bottom,am,ab,bb,bm)
+			_tri(bottom,ab,lower,bb)
+		else:
+			_tri(deck,at,center,bt)
+			_quad(plating,at,bt,bm,am)
+			_quad(bottom,am,bm,bb,ab)
+			_tri(bottom,ab,bb,lower)
 		# Gaps at the exact bridge or road join stay traversable.
 		var cuts: Array[Vector2] = []
 		if i==7:
@@ -264,6 +276,8 @@ func _racetrack() -> void:
 	var skirts:=_surface()
 	var outer_rail:=_surface()
 	var inner_rail:=_surface()
+	var outer_inside:=_surface()
+	var inner_inside:=_surface()
 	for i in 128:
 		var a:=TAU*i/128.
 		var b:=TAU*(i+1)/128.
@@ -274,15 +288,17 @@ func _racetrack() -> void:
 		var ib:=db*ROAD_INNER+h
 		var oa:=da*ROAD_OUTER+h
 		var ob:=db*ROAD_OUTER+h
-		_quad(deck,ia,ib,ob,oa)
+		_quad(deck,ia,oa,ob,ib)
 		var ca:=ia-Vector3.UP*.52
 		var cb:=ib-Vector3.UP*.52
 		_tri(center,ca,cb,h-Vector3.UP*.52)
-		_quad(skirts,oa,ob,db*48+Vector3.UP*(TRACK_Y-6.2),da*48+Vector3.UP*(TRACK_Y-6.2))
+		_quad(skirts,oa,da*48+Vector3.UP*(TRACK_Y-6.2),db*48+Vector3.UP*(TRACK_Y-6.2),ob)
 		# Omit both sets of barriers at the single port entry throat.
 		if not (absf(oa.z)<5.0 and absf(ob.z)<5.0 and oa.x<0):
 			_quad(outer_rail,oa,ob,ob+Vector3.UP*1.13,oa+Vector3.UP*1.13)
 			_quad(inner_rail,ia,ib,ib+Vector3.UP*.52,ia+Vector3.UP*.52)
+			_quad(outer_inside,oa,oa+Vector3.UP*1.13,ob+Vector3.UP*1.13,ob)
+			_quad(inner_inside,ia,ia+Vector3.UP*.52,ib+Vector3.UP*.52,ib)
 		if i%4==0:
 			var mid:=a+TAU/256.
 			var norm:=Vector3(cos(mid),0,sin(mid))
@@ -294,6 +310,11 @@ func _racetrack() -> void:
 	_finish(n,"StructuralRaceBowl",skirts,"panel")
 	_finish(n,"OutsideTrackBarrier",outer_rail,"frame",true)
 	_finish(n,"InsideTrackBarrier",inner_rail,"rim",true)
+	# Reverse render faces follow exactly the same openings; do not add collision.
+	_finish(n,"OutsideTrackBarrierReverse",outer_inside,"frame")
+	_finish(n,"InsideTrackBarrierReverse",inner_inside,"rim")
+	for title: String in ["OutsideTrackBarrierReverse","InsideTrackBarrierReverse"]:
+		(n.get_node(title) as MeshInstance3D).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for x: float in [-1,1]:
 		for z: float in [-1,1]:
 			_box(n,"TrainingInfieldPlinth",Vector3(x*15,TRACK_Y-.33,z*14),Vector3(10,.39,8),"warm",true,Basis(Vector3.UP,(x*z)*.24))
@@ -564,8 +585,9 @@ func _detail_floor_routes() -> void:
 		label.font_size=46
 		label.outline_size=4
 		label.pixel_size=.037
-		var glyphs:=ThemeDB.fallback_font.get_string_size(label.text,HORIZONTAL_ALIGNMENT_LEFT,-1,label.font_size)
-		label.pixel_size=minf(label.pixel_size,8.65/maxf(glyphs.x,1.0))
+		label.double_sided=false
+		label.no_depth_test=false
+		SignFit.fit(label,WAYFINDING_SAFE_AREA)
 		label.modulate=Color(arrow[2])
 		var at:Vector3=arrow[1]
 		var board:=_box(signs,"PhysicalSignBacking",at,Vector3(9.2,1.6,.16),"keel")
@@ -574,7 +596,7 @@ func _detail_floor_routes() -> void:
 			label.rotation.y=PI*.5
 		board.position=at-board.basis.z*.09
 		signs.add_child(label)
-		label.position=at+board.basis.z*.12
+		label.position=board.position+board.basis.z*.088
 
 func lift_landing(where: Vector3) -> int:
 	var p:=to_local(where)

@@ -41,6 +41,42 @@ func _run() -> void:
 	game._start(false)
 	game._apply_capture_state(1.,true)
 	var hub:Node3D=rooms.get_parent()._new_hub
+	for keel: String in ["PortKeel","StarboardKeel"]:
+		var deck := hub.get_node(keel+"/FlightDeck") as MeshInstance3D
+		var normals: PackedVector3Array = deck.mesh.surface_get_arrays(0)[Mesh.ARRAY_NORMAL]
+		for normal: Vector3 in normals:
+			check(normal.y>.99,"both mirrored flight decks face the sky")
+		var plate := hub.get_node(keel+"/ChamferedPlating") as MeshInstance3D
+		var vertices: PackedVector3Array = plate.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		var skin_normals: PackedVector3Array = plate.mesh.surface_get_arrays(0)[Mesh.ARRAY_NORMAL]
+		var center := Vector3(-91 if keel=="PortKeel" else 91,0,0)
+		for i in range(0,vertices.size(),3):
+			var radial := (vertices[i]+vertices[i+1]+vertices[i+2])/3.0-center
+			radial.y=0
+			check(skin_normals[i].dot(radial)>0.0,"mirrored carrier plating faces outward")
+	var track := hub.get_node("OpenSkyCircularTrack")
+	var road := track.get_node("ContinuousRingRoad") as MeshInstance3D
+	for normal: Vector3 in road.mesh.surface_get_arrays(0)[Mesh.ARRAY_NORMAL]:
+		check(normal.y>.99,"ring road lighting uses upward surface normals")
+	for title: String in ["OutsideTrackBarrier","InsideTrackBarrier"]:
+		var front := track.get_node(title) as MeshInstance3D
+		var back := track.get_node(title+"Reverse") as MeshInstance3D
+		var a: PackedVector3Array = front.mesh.surface_get_arrays(0)[Mesh.ARRAY_NORMAL]
+		var b: PackedVector3Array = back.mesh.surface_get_arrays(0)[Mesh.ARRAY_NORMAL]
+		check(a.size()==b.size() and front.material_override==back.material_override,"guard shell renders both sides of every original barrier span")
+		check(track.get_node_or_null(title+"ReverseBody")==null,"reverse faces do not duplicate barrier collision")
+		for i in range(0,a.size(),6):
+			check(a[i].dot(b[i])<-.98,"paired guard faces have opposite normals")
+	var signs := hub.get_node("KeelWayfinding")
+	var plaques := signs.find_children("PhysicalSignBacking*","MeshInstance3D",false,false)
+	var captions := signs.find_children("*","Label3D",false,false)
+	check(plaques.size()==6 and captions.size()==6,"all six physical wayfinding plaques retained")
+	for i in mini(plaques.size(),captions.size()):
+		var plaque := plaques[i] as MeshInstance3D
+		var label := captions[i] as Label3D
+		var extent := SignFit.dimensions(label)
+		check(extent.x<=8.651 and extent.y<=1.241 and not label.double_sided and not label.no_depth_test,"wayfinding title fits the real sign face including its outline")
+		check(absf((label.position-plaque.position).dot(plaque.basis.z)-.088)<.001,"label is fitted just above its physical plate")
 	var bridge:=hub.get_node("SkybridgeBelowTrack") as Node3D
 	for label_:String in ["BridgeDeck","BridgeRoof"]:
 		var part:=bridge.get_node(label_) as MeshInstance3D

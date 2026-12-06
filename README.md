@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 354 (v0.354.0)
+
+- Correct reflected port keel triangle winding and the circular deck and skirt winding for consistent upward/outward lighting and back-face culling. Add reverse render-only faces to the existing track barriers, preserving the same openings, original collision and shared finishes.
+- Fit all six rebuilt wayfinding labels including their outlines, retain single-sided depth-tested text, and seat it directly above the existing plaques. Extend the native museum walkthrough regression to inspect the real mesh normals, paired barriers and sign bounds. These are source-level follow-ups to exterior visibility, rail coverage and physical signage reports; rendered verification remains pending.
+
 ## Field Test 353 (v0.353.0)
 
 - Repair the observed floor-render test runtime error by keeping its conditional shot table an ordinary Array, matching Godot's array literal type. The three actual camera comparisons and all image thresholds remain intact.
