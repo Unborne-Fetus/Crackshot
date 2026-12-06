@@ -839,9 +839,18 @@ func layout_zone(world_at: Vector3) -> StringName:
 			return &"sentry_foundry"
 		if absf(p.z+35)<11.2:
 			return &"pressure_hall"
-	# The walkable gallery threshold is inside, not a slice of Basin weather.
-	if absf(p.x-91.0)<4.10 and p.z>=36.0 and p.z<=37.05 and p.y>=DECK_Y-.25 and p.y<17.80:
-		return &"hub"
+	# The entire covered museum/arrival connection is indoors, including
+	# the widened wings and the upper volume beneath its sloped canopy.
+	# Use the same shoulder endpoints as the physical glazing, so moving
+	# across the former entrance threshold cannot switch the sky rig.
+	var shoulder:=_bow_shoulder_profile(1.0)
+	var join:=shoulder[0].lerp(shoulder[1],BOW_GLAZING_NEAR_T+.06/37.0)
+	if p.z>=35.80 and p.z<=join.z and p.y>=DECK_Y-.25:
+		var t:=clampf((p.z-35.90)/(join.z-35.90),0.0,1.0)
+		var half_width:=lerpf(19.0,join.x-91.0,t)
+		var canopy_y:=lerpf(22.20,17.85,t)
+		if absf(p.x-91.0)<=half_width and p.y<canopy_y-.18:
+			return &"hub"
 	if p.x>72.0 and p.x<110 and p.z>-82.0 and p.z<36.03 and p.y>=DECK_Y-.25 and p.y<21.80:
 		return &"museum"
 	if p.z>=96.0 and p.z<=151.0 and absf(p.x-91.0)<=5.7 and p.y>=-arrival_drop-.3:
