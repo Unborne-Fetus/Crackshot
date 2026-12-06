@@ -40,6 +40,39 @@ func _run() -> void:
 		check((rooms.global_basis.inverse()*rooms.museum_return_motion(sample)).is_equal_approx(expected),"doorway motion preserves sideways speed and bounds forward speed")
 	game._start(false)
 	game._apply_capture_state(1.,true)
+	var bridge := rooms.get_parent().get_node_or_null("TwinKeelSkybridge") as Node3D
+	check(bridge!=null,"the existing covered skybridge is present")
+	if bridge!=null:
+		var original_count := 0
+		for part: String in ["ContinuousWalkDeck","SealedBridgeCanopy","SolidSteelKneeWalls","GlazedSidePanels"]:
+			var front := bridge.get_node(part) as MeshInstance3D
+			var arrays: Array = front.mesh.surface_get_arrays(0)
+			var p: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			original_count+=p.size()
+			var back := bridge.get_node_or_null(part+"ReverseFace") as MeshInstance3D
+			if part=="GlazedSidePanels":
+				check(back==null,"transparent glass remains a single double-sided draw surface")
+				continue
+			check(back!=null,"opaque bridge surface has a reverse render face: "+part)
+			if back==null:
+				continue
+			var rear: Array = back.mesh.surface_get_arrays(0)
+			var n: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+			var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+			var q: PackedVector3Array = rear[Mesh.ARRAY_VERTEX]
+			var nn: PackedVector3Array = rear[Mesh.ARRAY_NORMAL]
+			var vv: PackedVector2Array = rear[Mesh.ARRAY_TEX_UV]
+			var same := p.size()==q.size() and n.size()==nn.size() and uv.size()==vv.size()
+			if same:
+				for i in range(0,p.size(),3):
+					for j in 3:
+						var k: int = [0,2,1][j]
+						same = same and p[i+k].is_equal_approx(q[i+j]) and n[i+k].dot(nn[i+j])<-.99 and uv[i+k].is_equal_approx(vv[i+j])
+			check(same,"reverse triangles retain exact position and UV with inverted normals: "+part)
+			check(back.material_override==front.material_override and back.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,"reverse face reuses the opaque finish and adds no shadow caster")
+		var collision_body := bridge.get_node("SkybridgeCollision") as StaticBody3D
+		var collider := collision_body.get_child(0) as CollisionShape3D
+		check(collision_body.get_child_count()==1 and (collider.shape as ConcavePolygonShape3D).get_faces().size()==original_count,"bridge retains the original single collision mesh and face count")
 	var links := rooms.get_parent().get_node_or_null("MeridianLayoutLinks") as Node3D
 	check(links!=null,"covered port and starboard links exist")
 	if links!=null:

@@ -70,6 +70,10 @@ func build(floor_material: Material, frame: Material, glass: Material, light_str
 	_add_strip(roof, "SealedBridgeCanopy",frame,collision)
 	_add_strip(sills, "SolidSteelKneeWalls",frame,collision)
 	_add_strip(windows, "GlazedSidePanels",glass,collision)
+	# Opaque surfaces require both sides in the renderer. Keep glazing on its
+	# existing double-sided material and do not add any new collision triangles.
+	for title: String in ["ContinuousWalkDeck","SealedBridgeCanopy","SolidSteelKneeWalls"]:
+		_add_reverse_face(get_node(title) as MeshInstance3D)
 	var shell := StaticBody3D.new()
 	shell.name = "SkybridgeCollision"
 	shell.collision_layer = 1
@@ -160,6 +164,27 @@ func _add_strip(tool: SurfaceTool, title: String, palette: Material, collision: 
 	# Return unindexed triangle vertices, deliberately identical to visible spans.
 	var faces := instance.mesh.get_faces()
 	collision.append_array(faces)
+
+func _add_reverse_face(source: MeshInstance3D) -> void:
+	var arrays: Array = source.mesh.surface_get_arrays(0)
+	var points: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var texcoords: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	var back := SurfaceTool.new()
+	back.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in range(0,points.size(),3):
+		# Reverse each original triangle; identical UVs and vertex positions.
+		for j in [0,2,1]:
+			back.set_normal(-normals[i+j])
+			back.set_uv(texcoords[i+j])
+			back.add_vertex(points[i+j])
+	var skin := MeshInstance3D.new()
+	skin.name = String(source.name)+"ReverseFace"
+	skin.mesh = back.commit()
+	skin.material_override = source.material_override
+	# The original faces remain the sole shadow casters.
+	skin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(skin)
 
 static func _beam(a: Vector3,b: Vector3,width: float,depth: float) -> Transform3D:
 	var d := b-a

@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 341 (v0.341.0)
+
+- Extend the exterior visibility report follow-up to the Skybridge: give its opaque deck, canopy and knee walls reverse render faces matching their original vertices and UVs, with the opposite normals. Retain one original collision mesh and the existing double-sided transparent glazing. Avoid duplicate shadow casters.
+- Extend the native walkthrough regression to check all three opaque faces, exact reversed triangles, material identity, unchanged glazing and collision face count. The wider carrier coverage request and visual validation remain open.
+
 ## Field Test 340 (v0.340.0)
 
 - Correct inward-facing ceiling and wall triangles on both new covered Atrium links; add the matching exterior render faces without duplicating their existing collision. Keep the floor winding, route, miter endpoints and width unchanged.
