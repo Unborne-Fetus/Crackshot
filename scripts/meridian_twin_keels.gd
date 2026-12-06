@@ -69,13 +69,13 @@ var _party_hatch_panels:Array[MeshInstance3D]=[]
 var _party_hatch_bodies:Array[StaticBody3D]=[]
 var _party_reflections:Array[SpotLight3D]=[]
 const PARTY_HATCH_RADIUS:=9.0
-const PARTY_BALL_RADIUS := 28.0
+const PARTY_BALL_RADIUS := 160.0
 const PARTY_GLOBE_MESH := preload("res://scripts/meridian_folding_globe.gd")
-const PARTY_GLOBE_RAISED_Y := TRACK_Y+53.0
+const PARTY_GLOBE_RAISED_Y := TRACK_Y+264.0
 const PARTY_GLOBE_PARKED_Y := TRACK_Y-.52-2.75
-const PARTY_GLOBE_STACK_UP_Y := TRACK_Y+27.37
-const PARTY_GLOBE_DEPLOY_SECONDS := 6.2
-const PARTY_GLOBE_RETURN_SECONDS := 5.4
+const PARTY_GLOBE_STACK_UP_Y := TRACK_Y+106.37
+const PARTY_GLOBE_DEPLOY_SECONDS := 7.8
+const PARTY_GLOBE_RETURN_SECONDS := 6.7
 const PARTY_BALL_SHADER := preload("res://assets/party_mirror_ball.gdshader")
 const PARTY_BEAM_HEIGHT := 3480.0
 const PARTY_BEAM_CULL_MARGIN := 50000.0
@@ -398,12 +398,13 @@ func _build_party_beams() -> void:
 	_party_ball=MeshInstance3D.new()
 	_party_ball.name="PartyMirrorBall"
 	_party_ball.mesh=PARTY_GLOBE_MESH.build(PARTY_BALL_RADIUS)
-	_party_ball.custom_aabb=AABB(Vector3.ONE*(-PARTY_BALL_RADIUS-5.0),Vector3.ONE*(PARTY_BALL_RADIUS+5.0)*2.0)
+	_party_ball.custom_aabb=AABB(Vector3.ONE*(-PARTY_BALL_RADIUS-13.0),Vector3.ONE*(PARTY_BALL_RADIUS+13.0)*2.0)
 	var mirror:=ShaderMaterial.new()
 	mirror.shader=PARTY_BALL_SHADER
 	mirror.set_shader_parameter(&"landmark_deployed",0.0)
 	mirror.set_shader_parameter(&"folding_tiles",true)
 	mirror.set_shader_parameter(&"shell_radius",PARTY_BALL_RADIUS)
+	mirror.set_shader_parameter(&"packed_panel_scale",minf(1.0,PARTY_GLOBE_MESH.PACKED_REFERENCE_RADIUS/PARTY_BALL_RADIUS))
 	mirror.set_shader_parameter(&"unfold",0.0)
 	_party_ball.material_override=mirror
 	_party_ball.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -443,7 +444,7 @@ func _build_party_beams() -> void:
 	for i in 12:
 		var spot:=SpotLight3D.new()
 		spot.name="MirrorBallReflection"
-		spot.spot_range=120.0
+		spot.spot_range=260.0
 		spot.spot_angle=6.0
 		spot.spot_attenuation=.6
 		spot.light_energy=0.0
@@ -510,8 +511,9 @@ func _update_party_ball(enabled:bool,delta:float) -> void:
 		var lamp:=_party_reflections[i]
 		var angle:=_party_ball.rotation.y+TAU*float(i)/float(_party_reflections.size())
 		var radial:=Vector3(cos(angle),0,sin(angle))
-		var direction:Vector3=(radial*.83+Vector3.DOWN*(.40+.17*sin(angle*2.0))).normalized()
-		lamp.position=_party_ball.position+direction*(nominal_half_height+.05)
+		var source_dir:Vector3=(radial*.83+Vector3.DOWN*.52).normalized()
+		var direction:Vector3=(radial*(.45+.12*sin(angle*2.0))+Vector3.DOWN*.90).normalized()
+		lamp.position=_party_ball.position+source_dir*(nominal_half_height+.05)
 		lamp.basis=Basis(Quaternion(Vector3.FORWARD,direction))
 		lamp.light_color=_party_tint(_rainbow_phase+float(i)/6.0,.68)
 		lamp.light_energy=12.0*smoothstep(.55,1.0,_party_ball_rise)*smoothstep(0.0,1.0,_party_strength)

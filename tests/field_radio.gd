@@ -497,7 +497,7 @@ func _run() -> void:
 	check(hub._party_hatch_open>0.0,"party opens the infield hatch before ball deployment")
 	var packed_lift_seen:=false
 	var shell_opening_seen:=false
-	for i in 70:
+	for i in 86:
 		hub.set_underside_rainbow(true,.1)
 		check(hub._party_ball_low_y>=hub.TRACK_Y-.52-5.65-.002,"the packed lift stays above the storage well floor")
 		if party_ball.visible:
@@ -507,14 +507,17 @@ func _run() -> void:
 		if hub._party_ball_unfold>0.0 and hub._party_ball_unfold<1.0:
 			shell_opening_seen=true
 			check(party_ball.position.y>=hub.PARTY_GLOBE_STACK_UP_Y-.002 and hub._party_ball_solid.collision_layer==0,"panels unfold only overhead and have no moving collision")
+			var earliest:float=smoothstep(0.0,1.0,minf(1.0,hub._party_ball_unfold/.77))
+			var low_bound:float=party_ball.position.y-160.0*earliest-2.37-float(party_ball.mesh.get_meta(&"max_plate_radius",100.0))
+			check(low_bound>hub.TRACK_Y+32.0,"even the broadest panel sweep stays clear of the track and roofline")
 	check(packed_lift_seen and shell_opening_seen,"the sequence visibly lifts a stack before unfolding")
-	check(absf(party_ball.position.y-(hub.TRACK_Y+53.0))<.01 and hub._party_ball_low_y>hub.TRACK_Y+24.9,"the giant globe closes with at least 25 meters of racetrack clearance")
+	check(absf(party_ball.position.y-(hub.TRACK_Y+264.0))<.01 and hub._party_ball_low_y>hub.TRACK_Y+103.9,"the giant globe closes more than 100 meters above the track")
 	check(party_ball.mesh.get_meta(&"pentagons",0)==12 and party_ball.mesh.get_meta(&"hexagons",0)==350,"the shell has exactly 362 panels")
 	check(float(party_ball.mesh.get_meta(&"packed_radius",100.0))<hub.PARTY_HATCH_RADIUS-.3,"all folded tiles fit within the existing hatch")
 	check(party_ball.material_override is ShaderMaterial and bool(party_ball.material_override.get_shader_parameter(&"folding_tiles")),"the real hub uses the animated plate material")
-	check(hub._party_ball_solid.collision_layer==1 and (hub._party_ball_solid.get_child(0).shape as SphereShape3D).radius==28.0,"the closed 56-meter globe has a matching solid sphere")
-	check(hub._party_pedestal.visible and hub._party_pedestal_solid.collision_layer==1 and hub._party_pedestal.scale.y>25.0,"the raised pedestal extends 25 meters from its well lip")
-	check(is_equal_approx(hub._party_pedestal.position.y+hub._party_pedestal.scale.y*.5,party_ball.position.y-28.0),"pedestal joins ball bottom without a gap")
+	check(hub._party_ball_solid.collision_layer==1 and (hub._party_ball_solid.get_child(0).shape as SphereShape3D).radius==160.0,"the closed 320-meter globe has a matching solid sphere")
+	check(hub._party_pedestal.visible and hub._party_pedestal_solid.collision_layer==1 and hub._party_pedestal.scale.y>104.0,"the raised pedestal extends 104 meters from its well lip")
+	check(is_equal_approx(hub._party_pedestal.position.y+hub._party_pedestal.scale.y*.5,party_ball.position.y-160.0),"pedestal joins ball bottom without a gap")
 	check((party_ball.material_override as ShaderMaterial).shader.code.contains("float land=continent"),"Earth-inspired geographic tile pattern")
 	check(hub._party_hatch_open==1.0 and hub._party_hatch_panels.size()==2,"two hatch leaves fully open")
 	for i in 2:
@@ -524,7 +527,7 @@ func _run() -> void:
 	check(hub._party_pedestal_base_solid.collision_layer==1 and hub._party_pedestal_base_solid.position.is_equal_approx(hub._party_pedestal_base.position),"visible well support has matching stationary collision")
 	check(hub._party_pedestal_base_solid.get_child(0).shape is ConvexPolygonShape3D,"well support collider follows its tapered mesh")
 	for spot in hub._party_reflections:
-		check(spot.visible and spot.light_energy>10.0 and spot.spot_angle<=6.0 and spot.spot_range==120.0,"reflection projects narrow actual light onto surroundings")
+		check(spot.visible and spot.light_energy>10.0 and spot.spot_angle<=6.0 and spot.spot_range==260.0,"reflection projects narrow actual light onto surroundings")
 	check(hub._party_beam_heads.size()==11,"all eleven searchlights have physical visual fixtures")
 	check(is_equal_approx(hub._party_strength,1.0),"party lighting reaches full strength after fade-in")
 	var meridian:Node3D=game.arena.open_world.base
@@ -606,7 +609,7 @@ func _run() -> void:
 	var previous_ball_y:float=party_ball.position.y
 	hub.set_underside_rainbow(false,.1)
 	check(party_ball.visible and party_ball.position.y<previous_ball_y and hub._party_ball_unfold<1.0,"globe begins folding and lowering smoothly")
-	for i in 65:
+	for i in 78:
 		hub.set_underside_rainbow(false,.1)
 		game.arena.set_radio_environment(false,false,.1)
 		check(hub._party_ball_low_y>=hub.TRACK_Y-.52-5.65-.002,"retracting stack stays above the well floor")

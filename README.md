@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 456 (v0.456.0)
+
+- Deploy a 320-meter Earth globe during YMCA, twenty times the original diameter. The 362 packed plates tessellate into full-size sections once they clear the ship.
+- Raise the globe's underside roughly 104 meters above the track and aim its rainbow beams back toward the deck. Preserve the original hatch and the existing fireworks.
+
 ## Field Test 455 (v0.455.0)
 
 - Deploy a 56-meter Earth globe from the Meridian infield during YMCA. The 362 rigid plates (12 pentagons and 350 hexagons) rise in a packed stack, unfold into a shell overhead, then return through the original hatch.

@@ -216,13 +216,14 @@ func _run() -> void:
 	occluder.queue_free()
 	# Render the exact batched panel mesh and show that unfolding changes
 	# real geometry coverage, not just the material's brightness.
-	camera.far=260.0
-	camera.position=Vector3(24,55,115)
+	camera.far=900.0
+	camera.position=Vector3(95,285,420)
 	camera.look_at(Vector3.ZERO)
 	globe.rotation=Vector3.ZERO
-	globe.mesh=preload("res://scripts/meridian_folding_globe.gd").build(28.0)
+	globe.mesh=preload("res://scripts/meridian_folding_globe.gd").build(160.0)
 	earth.set_shader_parameter(&"folding_tiles",true)
-	earth.set_shader_parameter(&"shell_radius",28.0)
+	earth.set_shader_parameter(&"shell_radius",160.0)
+	earth.set_shader_parameter(&"packed_panel_scale",.175)
 	earth.set_shader_parameter(&"ball_view_far",camera.far)
 	earth.set_shader_parameter(&"landmark_deployed",0.0)
 	globe.hide()
@@ -243,7 +244,7 @@ func _run() -> void:
 		coverages.append(coverage)
 		check(reveal.save_png(OUT+"05c-unfold-%.2f.png"%open)==OK,"capture real folding tiles")
 	print("PARTY OPTICS folding Earth coverage: ",coverages,"; green pixels ",green_shell)
-	check(coverages[0]>25 and coverages[1]>coverages[0]*2 and coverages[2]>coverages[0]*6 and green_shell>80,"the real planet grows from the packed plates and maintains Earth color")
+	check(coverages[0]>4 and coverages[1]>coverages[0]*5 and coverages[2]>coverages[0]*20 and green_shell>80,"the real planet grows from the packed plates and maintains Earth color")
 	# Render the same decorative billboard shader used at every settlement.
 	globe.hide()
 	camera.far=2000.0

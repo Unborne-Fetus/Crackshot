@@ -8,6 +8,7 @@ uniform float landmark_deployed : hint_range(0.0, 1.0) = 1.0;
 uniform bool folding_tiles = false;
 uniform float unfold : hint_range(0.0,1.0) = 1.0;
 uniform float shell_radius = 8.0;
+uniform float packed_panel_scale = 1.0;
 varying float far_detail;
 varying vec3 closed_surface;
 varying float plate_light;
@@ -32,7 +33,9 @@ void vertex() {
 		float p=smoothstep(0.0,1.0,clamp((unfold-sequence*.23)/.77,0.0,1.0));
 		float folded_angle=acos(clamp(normal.y,-1.0,1.0))*(1.0-p);
 		vec3 fan=normal; fan.y=0.0;
-		local=mix(packed,tile_center,p)+turn_about(VERTEX-tile_center,axis,folded_angle)+fan*(sin(p*3.14159265)*4.0);
+		// Nested plates telescope outward only after the hatch has cleared.
+		float panel_scale=mix(packed_panel_scale,1.0,p);
+		local=mix(packed,tile_center,p)+turn_about((VERTEX-tile_center)*panel_scale,axis,folded_angle)+fan*(sin(p*3.14159265)*min(12.0,shell_radius*.14));
 		NORMAL=turn_about(normal,axis,folded_angle);
 		plate_light=.70+.30*p;
 	}

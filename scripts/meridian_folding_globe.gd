@@ -5,6 +5,7 @@ const FREQUENCY := 6
 const STACK_STEP := .052
 const STACK_SPACING := 2.95
 const STACK_HALF_HEIGHT := 2.37
+const PACKED_REFERENCE_RADIUS := 28.0
 static var _meshes: Dictionary = {}
 
 static func _vertex(point:Vector3,verts:Array[Vector3],known:Dictionary) -> int:
@@ -69,6 +70,8 @@ static func build(radius:float) -> ArrayMesh:
 	var pentagons:=0
 	var hexagons:=0
 	var packed_radius:=0.0
+	var largest_tile_radius:=0.0
+	var compressed:=minf(1.0,PACKED_REFERENCE_RADIUS/radius)
 	for rank in indices.size():
 		var id:=indices[rank]
 		var n:=verts[id]
@@ -88,7 +91,9 @@ static func build(radius:float) -> ArrayMesh:
 		var cap:=Color(center.x,center.y,center.z,float(rank)/float(maxi(1,verts.size()-1)))
 		var store:=Color(packed.x,packed.y,packed.z,1.0)
 		for q:Vector3 in list:
-			packed_radius=maxf(packed_radius,Vector2(packed.x,packed.z).length()+center.distance_to(q*radius))
+			var tile_radius:=center.distance_to(q*radius)
+			largest_tile_radius=maxf(largest_tile_radius,tile_radius)
+			packed_radius=maxf(packed_radius,Vector2(packed.x,packed.z).length()+tile_radius*compressed)
 		# Triangulate into continuous world-space Earth texture, keeping a
 		# narrow geometric seam between all of the rigid leaf plates.
 		for j in list.size():
@@ -103,5 +108,6 @@ static func build(radius:float) -> ArrayMesh:
 	mesh.set_meta(&"pentagons",pentagons)
 	mesh.set_meta(&"hexagons",hexagons)
 	mesh.set_meta(&"packed_radius",packed_radius)
+	mesh.set_meta(&"max_plate_radius",largest_tile_radius)
 	_meshes[radius]=mesh
 	return mesh
