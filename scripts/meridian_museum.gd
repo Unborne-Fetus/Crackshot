@@ -1,4 +1,8 @@
 extends Node3D
+const SignFit := preload("res://scripts/physical_sign_fit.gd")
+const SIGN_PLATE_SIZE := Vector3(5.60,1.12,.10)
+const SIGN_FACE_SIZE := Vector3(5.38,.90,.06)
+const SIGN_SAFE_AREA := Vector2(5.08,.68)
 ## The starboard cargo crates are now one walkable room.
 ## Quarters owns the two existing museum transfer alcoves and their returns.
 
@@ -97,6 +101,12 @@ func _box(part_name: String, center: Vector3, size: Vector3, material: Material,
 		_solid.add_child(hit)
 
 func _sign(part_name: String, center: Vector3, caption: String, yaw: float) -> void:
+	# Keep both exterior titles within the existing lintel, rather than floating over the hull.
+	var outward := Vector3.BACK.rotated(Vector3.UP,yaw)
+	var plate_size := SIGN_PLATE_SIZE if absf(outward.z)>.5 else Vector3(SIGN_PLATE_SIZE.z,SIGN_PLATE_SIZE.y,SIGN_PLATE_SIZE.x)
+	var face_size := SIGN_FACE_SIZE if absf(outward.z)>.5 else Vector3(SIGN_FACE_SIZE.z,SIGN_FACE_SIZE.y,SIGN_FACE_SIZE.x)
+	_box(part_name+"Frame",center,plate_size,_rim,false)
+	_box(part_name+"Face",center+outward*.065,face_size,_deck,false)
 	var label := Label3D.new()
 	label.name = part_name
 	label.text = caption
@@ -104,9 +114,11 @@ func _sign(part_name: String, center: Vector3, caption: String, yaw: float) -> v
 	label.pixel_size = .005
 	label.modulate = Color("#e3f2ed")
 	label.outline_size = 12
-	label.position = center
+	label.position = center+outward*.104
 	label.rotation.y = yaw
+	label.double_sided = false
 	add_child(label)
+	SignFit.fit(label,SIGN_SAFE_AREA)
 
 func _paint(tint: Color, metal: float, rough: float) -> StandardMaterial3D:
 	var material := StandardMaterial3D.new()

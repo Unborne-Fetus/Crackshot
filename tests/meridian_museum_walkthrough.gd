@@ -2,6 +2,8 @@ extends SceneTree
 const Game := preload("res://main.tscn")
 const Save := preload("res://scripts/campaign_save.gd")
 const Quarters := preload("res://scripts/meridian_quarters.gd")
+const Museum := preload("res://scripts/meridian_museum.gd")
+const SignFit := preload("res://scripts/physical_sign_fit.gd")
 const State := "user://qa_meridian_museum_walkthrough.cfg"
 var failures := 0
 
@@ -39,6 +41,20 @@ func _run() -> void:
 	var hall := rooms.get_parent().get_node_or_null("MeridianMuseumHall") as Node3D
 	check(hall!=null,"one starboard hall contains both original museum doors")
 	if hall!=null:
+		for title: String in ["FrontMuseumSign","WestMuseumSign"]:
+			var sign := hall.get_node_or_null(title) as Label3D
+			var frame := hall.get_node_or_null(title+"Frame") as MeshInstance3D
+			var face := hall.get_node_or_null(title+"Face") as MeshInstance3D
+			check(sign!=null and frame!=null and face!=null,"each exterior museum title has a physical plaque")
+			if sign==null or frame==null or face==null:
+				continue
+			var outward := Vector3.BACK.rotated(Vector3.UP,sign.rotation.y)
+			var measured := SignFit.dimensions(sign)
+			check(measured.x<=Museum.SIGN_SAFE_AREA.x+.001 and measured.y<=Museum.SIGN_SAFE_AREA.y+.001,"museum title fits its framed face")
+			check(not sign.double_sided and is_equal_approx((sign.position-face.position).dot(outward),.039),"text is outward-facing and just clear of the face")
+			check((face.position-frame.position).is_equal_approx(outward*.065),"face and trim remain centered on the lintel")
+			var size: Vector3 = (frame.mesh as BoxMesh).size
+			check(is_equal_approx(maxf(size.x,size.z),Museum.SIGN_PLATE_SIZE.x) and is_equal_approx(size.y,Museum.SIGN_PLATE_SIZE.y),"plaque retains its bounded lintel dimensions")
 		var test_space := hall.get_world_3d().direct_space_state
 		var exclude: Array[RID] = [game.player.get_rid()]
 		for route: Array in [

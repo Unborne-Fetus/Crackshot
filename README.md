@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 338 (v0.338.0)
+
+- Continue the worldwide physical-sign fitting report: mount both exterior Meridian Museum titles on fitted, framed plates, face them outward, and retain existing lintel geometry and doorway collision. Extend the native museum walkthrough regression with plaque placement, facing and measured text bounds for both entrances.
+
 ## Field Test 337 (v0.337.0)
 
 - Further soften the lift's floor glow in response to the recorded request, with a .40 day and .30 night gain while preserving the handrail and surrounding steel finishes.
