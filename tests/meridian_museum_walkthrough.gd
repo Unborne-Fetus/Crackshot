@@ -209,13 +209,16 @@ func _run() -> void:
 				check(specimen.material_override==rooms.get_parent()._materials.get(key),"specimen reuses the original Meridian material resource")
 	check(finish_keys.size()==14,"all fourteen selected legacy finishes are represented once")
 	var end_sills := hall.find_children("MuseumEndSill*","MeshInstance3D",false,false)
-	check(end_sills.size()==3 and hall.find_children("MuseumEndSill*","StaticBody3D",false,false).is_empty(),"three visible sill returns add no duplicate collision")
+	check(end_sills.size()==1 and hall.find_children("MuseumEndSill*","StaticBody3D",false,false).is_empty(),"rear sill remains decorative without duplicate collision")
 	for node in end_sills:
 		var sill:=node as MeshInstance3D
 		var size:Vector3=sill.mesh.size
-		check(is_equal_approx(sill.position.y,11.52) and is_equal_approx(size.y,1.04),"sill returns match the existing base height")
-		if sill.position.z>0:
-			check(absf(sill.position.x-91.0)-size.x*.5>4.0,"front sill returns keep the center doorway open")
+		check(is_equal_approx(sill.position.y,11.52) and is_equal_approx(size.y,1.04) and sill.position.z<0,"rear sill retains the existing base height")
+	var outer_link:=hub.get_node("CoveredMuseumAtriumWalk")
+	for side_name: String in ["Outboard","Inboard"]:
+		var boundary_sill:=outer_link.get_node_or_null(side_name+"ReturnSill") as MeshInstance3D
+		var boundary_body:=outer_link.get_node_or_null(side_name+"ReturnSillBody") as StaticBody3D
+		check(boundary_sill!=null and boundary_body!=null and boundary_sill.transform.is_equal_approx(boundary_body.transform),"exterior return sill has matching solid at "+side_name)
 	var tops:Dictionary={}
 	var solids:Dictionary={}
 	var housings:=0
@@ -320,6 +323,7 @@ func _run() -> void:
 				var join_ray:=PhysicsRayQueryParameters3D.create(from,to,1,[game.player.get_rid()])
 				var join_hit:=space.intersect_ray(join_ray)
 				check(not join_hit.is_empty() and (String(join_hit.collider.name).begins_with("OutboardDiagonalReturn")
+					or String(join_hit.collider.name).begins_with("OutboardReturnSill")
 					or String(join_hit.collider.name).begins_with("HubGlazedWing") or String(join_hit.collider.name).begins_with("HubLowerGlazingSill")),
 					"no visible or solid seam between diagonal and bow glazing at %s m / %s m"%[z,y])
 	for support_body: Node in track.find_children("ExternalRaceTruss*Body*","StaticBody3D",false,false):
