@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 399 (v0.399.0)
+
+- Restore Continue migration for older oval, circular, and upper-pit checkpoints onto supported Twin Keels surfaces. Current-layout saves and other locations are unchanged.
+- Fetch the exact test files for the two Windows frontier lanes without a repository checkout. Keep the same artifact identity, tests and publication requirements.
+
 ## Field Test 398 (v0.398.0)
 
 - Restore safe Continue recovery for checkpoints embedded in a solid Meridian wall or window. Keep valid saves beside walls, on the deck, on the bridge, and around the lift in place.

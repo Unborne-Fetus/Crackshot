@@ -200,6 +200,7 @@ jobs:
                 'meridian_training_floor_guides|CRACKSHOT TRAINING FLOOR GUIDES PASS'
                 'water_effect_contact|WATER COSMETIC CONTACT PASS'
                 'checkpoint_boot|CRACKSHOT CHECKPOINT BOOT PASS'
+                'meridian_twin_checkpoint|CRACKSHOT TWIN KEELS CHECKPOINT PASS'
                 'pedestrian_water|CRACKSHOT PEDESTRIAN WATER PASS'
                 'utility_hand_presentation|CRACKSHOT UTILITY HAND PASS'
               )
@@ -448,7 +449,7 @@ jobs:
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
-        if: startsWith(matrix.lane, 'updater-') == false && matrix.lane != 'boot' && startsWith(matrix.lane, 'ride-') == false
+        if: startsWith(matrix.lane, 'updater-') == false && matrix.lane != 'boot' && startsWith(matrix.lane, 'ride-') == false && matrix.lane != 'frontier-routing' && matrix.lane != 'frontier-c'
         with:
           # These lanes read the game only from the verified embedded pack.
           # Checkout just the separately invoked test fixtures.
@@ -500,6 +501,7 @@ jobs:
         shell: pwsh
         env:
           FRONTIER_LANE: ${{ matrix.lane }}
+          GH_TOKEN: ${{ (matrix.lane == 'frontier-routing' || matrix.lane == 'frontier-c') && github.token || '' }}
         run: |
           $ErrorActionPreference = "Stop"
           $candidate = (Resolve-Path windows-release/Crackshot-Windows-x64.exe).Path
@@ -515,8 +517,40 @@ jobs:
             "frontier-routing" { @("frontier_waypoint_spacing","windows_highway_network"); break }
             default { throw "Unexpected native frontier lane" }
           }
+          $fixtureRoot = "tests"
+          if ($env:FRONTIER_LANE -in @("frontier-routing", "frontier-c")) {
+            # Only these audited suites have no dependencies outside the EXE.
+            if ($env:GITHUB_SHA -cnotmatch '^[0-9a-f]{40}$') { throw "Invalid source commit for frontier fixtures" }
+            $fixtureRoot = Join-Path $sandbox "fixtures"
+            New-Item -ItemType Directory -Force -Path $fixtureRoot | Out-Null
+            $headers = @{
+              Authorization = "Bearer $env:GH_TOKEN"
+              Accept = "application/vnd.github+json"
+              "X-GitHub-Api-Version" = "2022-11-28"
+            }
+            try {
+              foreach ($suite in $suites) {
+                if ($suite -cnotmatch '^[a-z0-9_]+$') { throw "Invalid frontier fixture name" }
+                $fixturePath = "tests/$suite.gd"
+                $uri = "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/contents/${fixturePath}?ref=$env:GITHUB_SHA"
+                $blob = Invoke-RestMethod -Method Get -Uri $uri -Headers $headers -MaximumRedirection 0 -TimeoutSec 15
+                if ($blob.type -cne "file" -or $blob.path -cne $fixturePath -or $blob.encoding -cne "base64" -or $blob.sha -cnotmatch '^[0-9a-f]{40}$' -or $blob.size -lt 1 -or $blob.size -gt 65536) {
+                  throw "Invalid frontier fixture metadata: $suite"
+                }
+                [byte[]]$bytes = [Convert]::FromBase64String($blob.content)
+                if ($bytes.Length -ne $blob.size) { throw "Frontier fixture size does not match: $suite" }
+                [byte[]]$gitBlob = [System.Text.Encoding]::ASCII.GetBytes("blob $($bytes.Length)`0") + $bytes
+                $actualBlob = [Convert]::ToHexString([System.Security.Cryptography.SHA1]::HashData($gitBlob)).ToLowerInvariant()
+                if ($actualBlob -cne $blob.sha) { throw "Frontier fixture Git blob verification failed: $suite" }
+                [System.IO.File]::WriteAllBytes((Join-Path $fixtureRoot "$suite.gd"), $bytes)
+              }
+            } finally {
+              $headers.Clear()
+              Remove-Item Env:GH_TOKEN -ErrorAction SilentlyContinue
+            }
+          }
           foreach ($suite in $suites) {
-            $fixture = (Resolve-Path ("tests/"+$suite+".gd")).Path
+            $fixture = (Resolve-Path (Join-Path $fixtureRoot ($suite+".gd"))).Path
             $log = Join-Path $sandbox ($suite+".log")
             $options = [System.Diagnostics.ProcessStartInfo]::new($engine)
             $options.WorkingDirectory = $sandbox

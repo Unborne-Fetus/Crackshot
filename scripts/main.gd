@@ -2320,13 +2320,51 @@ func _campaign_landing() -> Vector3:
 		if world.contains_position(position) and position.y>=-4.0 and absf(position.y)<=1400.0:
 			if SAVE.number(_campaign.get("fort_layout_epoch",0),0)<world.FORT_LAYOUT_EPOCH:
 				position = world.relocate_legacy_checkpoint(position)
+			const TWIN_KEELS_TRACK_EPOCH := 3
+			var room_epoch: float = SAVE.number(_campaign.get("meridian_rooms_epoch",0),0)
+			var legacy_rooms := room_epoch<ARENA.MERIDIAN_ROOMS_EPOCH
+			# Use the original track cutover, independent of future room changes.
+			# A valid older racer should not hit the broad former-room fallback.
+			if room_epoch<TWIN_KEELS_TRACK_EPOCH:
+				var old_track := _recover_legacy_meridian_oval(position)
+				if old_track.is_finite():
+					return old_track
 			if SAVE.number(_campaign.get("meridian_ramp_epoch",0),0)<world.base.CHECKPOINT_EPOCH:
 				position = _migrate_meridian_checkpoint(position)
 			position = world.base.recover_north_ramp_checkpoint(position)
-			if SAVE.number(_campaign.get("meridian_rooms_epoch",0),0)<ARENA.MERIDIAN_ROOMS_EPOCH:
+			if legacy_rooms:
 				position = arena.recover_meridian_room_checkpoint(position)
 			return world.base.recover_racetrack_checkpoint(position)
 	return world.spawn_at_base()
+
+# The old centered oval (through Field Test 333) and its first round
+# replacement (334) used the same 37 m floor on the carrier transform.
+# Room epoch 3 starts the displaced Twin Keels ring; never shift its saves.
+func _recover_legacy_meridian_oval(world_position: Vector3) -> Vector3:
+	const TWIN := preload("res://scripts/meridian_twin_keels.gd")
+	var base: Node3D = arena.open_world.base
+	var hub: Node3D = base._new_hub
+	if not is_instance_valid(hub):
+		return Vector3.INF
+	var previous := base.to_local(world_position)
+	if absf(previous.y-37.0)>.26:
+		return Vector3.INF
+	var horizontal := Vector2(previous.x,previous.z)
+	var oval_radius := Vector2(maxf(0.0,absf(previous.x)-44.0),previous.z).length()
+	var circle_radius := horizontal.length()
+	var old_oval := oval_radius>=44.90 and oval_radius<=75.10
+	var old_circle := circle_radius>=44.90 and circle_radius<=75.10
+	var old_pit := previous.x>=-.10 and previous.x<=36.10 and previous.z>=-45.10 and previous.z<=-4.15
+	# The old upper cabin and its infield apron don't have a corresponding
+	# place in the new infield. Use the real elevated port apron outside
+	# the moving platform and its automatic gate.
+	if old_pit and not old_oval and not old_circle:
+		return hub.to_global(Vector3(-76.0,TWIN.TRACK_Y+.055,0.0))
+	if not old_oval and not old_circle:
+		return Vector3.INF
+	var radius := clampf(oval_radius if old_oval else circle_radius,TWIN.ROAD_INNER+2.0,TWIN.ROAD_OUTER-2.0)
+	var projected := horizontal.normalized()*radius
+	return hub.to_global(Vector3(projected.x,TWIN.TRACK_Y+.055,projected.y))
 
 # v0.143 and older stored absolute X/Y/Z. Translate elevated structure
 # checkpoints once, but do not change Basin pavement, travel, or rewards.
