@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 366 (v0.366.0)
+
+- Fix the Windows cleaning-spray regression check so headless mode verifies the real particle position and opacity math instead of reading placeholder graphics data. Keep graphics readback checks when a renderer is present. Includes the Field Test 365 Meridian repairs.
+
 ## Field Test 365 (v0.365.0)
 
 - Finish the covered skybridge connection at the museum opening, keeping the centerline walkable and the glazed edges protected.

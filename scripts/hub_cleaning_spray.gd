@@ -67,6 +67,11 @@ func _ready() -> void:
 		_build_hands()
 		_right_glove.position=Vector3(.008,.11,.105)
 
+static func mist_sample(t:float,radial:float,angle:float,amount:float,distance:float) -> Vector4:
+	var radius:=.055*t*sqrt(radial)
+	var fade:=smoothstep(0.,.14,t)*(1.-smoothstep(.62,1.,t))
+	return Vector4(cos(angle)*radius,-distance*t,sin(angle)*radius,fade*.50*amount)
+
 func _update_mist(seconds: float, strength: float, distance: float) -> void:
 	var amount := clampf(strength,0.0,1.0)
 	var count := roundi(DROPLETS*amount)
@@ -76,14 +81,12 @@ func _update_mist(seconds: float, strength: float, distance: float) -> void:
 	# instances are initialized by the same loop before this frame renders.
 	for i in count:
 		var t := fposmod(seconds*2.6+float(i)*.61803399,1.0)
-		var angle := float(i)*2.399963
 		var radial_sample := fposmod(float(i)*.754877666+.11,1.0)
-		var radius := .055*t*sqrt(radial_sample)
-		var at := NOZZLE+Vector3(cos(angle)*radius,-distance*t,sin(angle)*radius)
-		var fade := smoothstep(0.,.14,t)*(1.-smoothstep(.62,1.,t))
+		var sample:=mist_sample(t,radial_sample,float(i)*2.399963,amount,distance)
+		var at := NOZZLE+Vector3(sample.x,sample.y,sample.z)
 		var size := (.42+.8*t)*lerpf(.83,1.17,radial_sample)
 		_mist.multimesh.set_instance_transform(i,Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*size),at))
-		_mist.multimesh.set_instance_color(i,Color(1.,1.,1.,fade*.50*amount))
+		_mist.multimesh.set_instance_color(i,Color(1.,1.,1.,sample.w))
 
 func animate_contact(seconds: float,brush: Vector3,brush_up: Vector3,cloth: Vector3,cloth_up: Vector3,
 		camera: Camera3D,shoulder_left: Vector3,shoulder_right: Vector3,engagement: float = 1.0) -> void:
