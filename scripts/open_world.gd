@@ -4,6 +4,7 @@ signal enemy_down
 signal commander_down(title: String, reward: StringName)
 
 const Tunnel = preload("res://scripts/frontier_tunnels.gd")
+const SignFit := preload("res://scripts/physical_sign_fit.gd")
 const Road = preload("res://scripts/frontier_road.gd")
 const Highways := preload("res://scripts/frontier_highways.gd")
 const LegacyRoadside = preload("res://scripts/frontier_service_locations.gd")
@@ -1504,7 +1505,11 @@ func _tunnel_sign(holder: Node3D, pieces: RefCounted, origin: Vector2, data: Dic
 	var projection: float = data.get("entry_sign_projection" if facing>0.0 else "exit_sign_projection",.81)
 	sign.position = center+outward*projection
 	var width := ThemeDB.fallback_font.get_string_size(sign.text,HORIZONTAL_ALIGNMENT_LEFT,-1,sign.font_size).x*sign.pixel_size
-	pieces.put(center+outward*(projection-.20),Vector3(width+.50,.94,.36),face,Color("#26343a"),false,false)
+	var panel_size := Vector2(width+.50,.94)
+	# Keep the existing fascia dimensions and collision-free mounting;
+	# fit the outlined glyphs inside its face with an explicit border.
+	SignFit.fit(sign,panel_size-Vector2(.20,.10))
+	pieces.put(center+outward*(projection-.20),Vector3(panel_size.x,panel_size.y,.36),face,Color("#26343a"),false,false)
 	holder.add_child(sign,true)
 
 

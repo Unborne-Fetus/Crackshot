@@ -2,6 +2,7 @@ extends SceneTree
 
 const WORLD = preload("res://scripts/open_world.gd")
 const TUNNEL = preload("res://scripts/frontier_tunnels.gd")
+const SIGN_FIT := preload("res://scripts/physical_sign_fit.gd")
 const ROAD = preload("res://scripts/frontier_road.gd")
 const PLAYER = preload("res://scripts/player.gd")
 var failures := 0
@@ -101,6 +102,10 @@ func _verify_portal_signs(world: Node3D) -> void:
 			await physics_frame
 			var bounds := sign.get_aabb()
 			expect(bounds.size.x>5.0 and bounds.size.y>.5,"real sign glyph AABB is available")
+			var safe_area: Vector2 = sign.get_meta(&"sign_safe_area",Vector2.ZERO)
+			var measured := SIGN_FIT.dimensions(sign)
+			expect(sign.has_meta(&"sign_safe_area") and is_equal_approx(safe_area.y,.84),"each fascia reserves a visible border")
+			expect(measured.x<=safe_area.x+.001 and measured.y<=safe_area.y+.001,"outlined transit lettering fits both panel axes")
 			var ink := bounds.get_center()
 			for distance: float in [12.0,25.0,40.0]:
 				for lateral: float in [-2.4,0.0,2.4]:

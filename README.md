@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 264 (v0.264.0)
+
+- Fit all mountain transit-bore fascia labels to their actual backplates, including font outlines and an explicit border. Preserve the existing panel geometry, orientation, and clearance; add per-mouth fit checks to the existing approach sightline regression. Runtime and visual verification pending.
+
 ## Field Test 263 (v0.263.0)
 
 - Update Breakbeam’s first-person and Workshop exterior with the approved bone ceramic, obsidian, copper and carbon-fiber palette. Retain the existing Super presentation and gameplay.

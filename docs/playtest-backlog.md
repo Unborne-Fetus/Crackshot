@@ -532,3 +532,7 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 
 - Add distinct mature pigment casts to all six habitats, and enable four age-related casts for both canopy and ground foliage. Preserve alpha, existing random draws, mesh topology, placement budgets and species identities. Regression checks four separated colors per habitat and vegetation class, channel bounds and deterministic endpoints. Visual validation pending.
 - Partial response to `2438db340fc5a3113eff349423558b81`; v260 foothill regression passed 630 original vs 840 dense placements with identical collision vertices. Do not close broader biome-color and density request before visual validation.
+
+### Field Test 264 — transit fascia text fitting
+
+- Follow-up to `0f121b1a16c797196a686e0456cc7278`. Fit all mountain transit-bore fascia labels to their actual backplates, including font outlines and an explicit border. Preserve the existing panel geometry, orientation, and clearance; add per-mouth fit checks to the existing approach sightline regression. Runtime and visual verification pending. This is partial progress on the wider text audit, not closure of the original report.
