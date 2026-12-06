@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 335 (v0.335.0)
+
+- Address the recorded Meridian promenade requests: use the ordinary Basin road material and remove luminous lane strips, streetlights, the decorative arrival frame and floating Exchange sign. Preserve the seven original pavement colliders.
+- Give the on-foot suit a weather-responsive sheen which increases during rain and gradually dries in shelter. Isolate local material overrides from the original imported assets, preserve emissive and transparent finishes, and test the wet/dry lifecycle. This addresses the suit portion of the rain-shine report.
+- Add a regression for the existing soundtrack fade, checking that disabling playback ramps the voice to silence instead of cutting it immediately.
+
 ## Field Test 334 (v0.334.0)
 
 - Add Meridian Twin Keels with a walkable glass skybridge and a 377 m circular racetrack. Preserve the existing lift and migrate older Skyway checkpoints onto supported landings.

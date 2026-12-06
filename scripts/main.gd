@@ -1589,6 +1589,9 @@ func _process(delta: float) -> void:
 		var outdoors: bool = playing and capture_confirmed and not dead and not atlas.travel_loading and not is_instance_valid(_surface_workshop) and current_range in [ARENA.RangeId.EXTERIOR,ARENA.RangeId.WORLD,ARENA.RangeId.RACETRACK] and arena._applied_outdoor_mix>.95
 		var rain_song: bool = is_instance_valid(_utility_radio) and _utility_radio.rain_requested()
 		_basin_weather.tick(delta,player.camera.global_position,arena._basin_clock,outdoors,rain_song,editing)
+		var body: Node3D = player.first_person_rig()
+		if playing and capture_confirmed and not editing and not _bunk_modal_active() and is_instance_valid(body):
+			body.update_rain_finish(delta,_basin_weather.intensity if outdoors else 0.0)
 		if outdoors and not editing:
 			arena.set_rain_overcast(_basin_weather.intensity)
 		if is_instance_valid(arena.open_world):

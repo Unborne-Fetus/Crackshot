@@ -36,6 +36,8 @@ var _external_active := false
 var _marshal: Node3D
 var _marshal_torso: MeshInstance3D
 var _marshal_arms: Array[MeshInstance3D] = []
+var _rain_finish: Dictionary = {}
+var _rain_amount := 0.0
 
 func _ready() -> void:
 	_skeleton = Skeleton3D.new()
@@ -62,6 +64,9 @@ func _ready() -> void:
 			_marshal_arms.append(Contacts.create_part(side+"UpperArm", self))
 			_marshal_arms.append(Contacts.create_part(side+"Forearm", self))
 	_body_active = true
+	for instance: MeshInstance3D in find_children("*","MeshInstance3D",true,false):
+		if instance!=_rider_mesh:
+			_install_rain_finish(instance)
 	hide_for_action()
 
 func _add_bone(tag: String, rest: Transform3D,parent: int=0) -> int:
@@ -81,6 +86,50 @@ func _rest(index: int) -> Transform3D:
 func _publish_mesh() -> void:
 	_rider_mesh.mesh = _builder.finish()
 	_rider_mesh.skin = _skeleton.create_skin_from_rest_transforms()
+	_install_rain_finish(_rider_mesh,true)
+
+# Only local suit overrides are changed; the imported asset stays dry.
+func _rain_material(source: Material) -> Material:
+	if not source is StandardMaterial3D:
+		return source
+	var dry := source as StandardMaterial3D
+	if dry.emission_enabled or dry.transparency!=BaseMaterial3D.TRANSPARENCY_DISABLED:
+		return source
+	var key := dry.get_instance_id()
+	if not _rain_finish.has(key):
+		var local := dry.duplicate() as StandardMaterial3D
+		_rain_finish[key] = {"material":local,"roughness":dry.roughness,"specular":dry.metallic_specular,"source":dry}
+		_apply_rain_finish(_rain_finish[key])
+	return _rain_finish[key].material
+
+func _install_rain_finish(instance: MeshInstance3D,from_mesh := false) -> void:
+	if not is_instance_valid(instance.mesh):
+		return
+	if instance.material_override!=null:
+		instance.material_override=_rain_material(instance.material_override)
+		return
+	for surface in instance.mesh.get_surface_count():
+		var original: Material = instance.mesh.surface_get_material(surface) if from_mesh else instance.get_active_material(surface)
+		var local := _rain_material(original)
+		if local!=original:
+			instance.set_surface_override_material(surface,local)
+
+func _apply_rain_finish(record: Dictionary) -> void:
+	var material: StandardMaterial3D = record.material
+	var roughness: float = record.roughness
+	material.roughness=lerpf(roughness,minf(roughness,.27),_rain_amount*.75)
+	material.metallic_specular=lerpf(record.specular,maxf(record.specular,.60),_rain_amount*.70)
+
+func update_rain_finish(delta: float, exposure: float) -> void:
+	if not is_finite(delta) or delta<=0.0 or not is_finite(exposure):
+		return
+	var target := clampf(exposure,0.0,1.0)
+	var next := move_toward(_rain_amount,target,minf(delta,.25)*(.5 if target>_rain_amount else .11))
+	if is_equal_approx(next,_rain_amount):
+		return
+	_rain_amount=next
+	for record: Dictionary in _rain_finish.values():
+		_apply_rain_finish(record)
 
 func _put(bone: int, at: Transform3D) -> void:
 	_skeleton.set_bone_global_pose_override(bone,at,1.0,true)

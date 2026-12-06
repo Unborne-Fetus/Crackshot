@@ -46,8 +46,25 @@ func _check_score_shuffle() -> void:
 			previous=title
 	score.free()
 
+func _check_score_fade() -> void:
+	var score := Score.new()
+	root.add_child(score)
+	score.set_process(false)
+	score.direct(true,Score.Mood.ROAM)
+	score._process(Score.BLEND)
+	check(score.active>=0,"score begins in an active voice")
+	if score.active>=0:
+		var voice := score.active
+		score.direct(false,Score.Mood.ROAM)
+		score._process(Score.BLEND*.25)
+		check(is_equal_approx(score.gains[voice],.75),"disabling score fades rather than cutting immediately")
+		score._process(Score.BLEND*.75)
+		check(score.active==-1 and is_zero_approx(score.gains[voice]) and not score.voices[voice].playing,"fade ends with a silent stopped voice")
+	score.free()
+
 func _run() -> void:
 	_check_score_shuffle()
+	_check_score_fade()
 	var game := Game.instantiate()
 	# Source and exported-pack CI runs share one runner home. Isolate each
 	# run so the first test's equipped reward cannot seed the second.
