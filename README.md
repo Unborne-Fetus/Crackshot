@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 426 (v0.426.0)
+
+- Replace Blondie’s reload wrist roll with a fast left arm sweep and firm stop during the refill, then a fast right sweep to close.
+
 ## Field Test 425 (v0.425.0)
 
 - Connect the museum and atrium interior with exterior diagonal glazing and a widened covered transition.

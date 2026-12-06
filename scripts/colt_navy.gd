@@ -95,7 +95,7 @@ static func pose(rig: Dictionary,t: float,loading: bool,shot: float) -> void:
 	var hand: Node3D = rig.offhand
 	var home: Vector3 = rig.feed_home
 	var rest: Vector3 = rig.hand_rest
-	var opened := smoothstep(.124,.164,t) * (1.0-smoothstep(.831,.866,t))
+	var opened := smoothstep(.121,.154,t) * (1.0-smoothstep(.824,.844,t))
 	var turn := Basis.from_euler(Vector3(-.17,-.39,.64)*opened)
 	var art_scale: float = rig.get("sidearm_scale",1.0)
 	var anchor := VISUAL_ANCHOR*art_scale

@@ -156,6 +156,11 @@ static func shell_feed(rig: Dictionary,t: float,count: int) -> void:
 		hand.position = low.lerp(rest+travel,reach)
 		hand.rotation = HOME + Vector3(.21,.06,-.10)*pump
 
+# Accelerate through the stroke and clamp at the stop, with no rebound.
+static func _arm_snap(t: float, start: float, stop: float) -> float:
+	var w := clampf(inverse_lerp(start,stop,t),0.0,1.0)
+	return w*w*(1.25-.25*w)
+
 static func settle_rig(rig: Dictionary,t: float,equip_progress: float,shot: float,reloading: bool,shell_count: int) -> void:
 	var role: int = rig["role"]
 	var firing: Node3D = rig["firing"]
@@ -171,22 +176,21 @@ static func settle_rig(rig: Dictionary,t: float,equip_progress: float,shot: floa
 			var cycle := inverse_lerp(SHELL_START,SHELL_END,t)*float(maxi(1,shell_count))
 			thump = window(fposmod(cycle,1.0),.55,.74,.76,.93) if t>=SHELL_START and t<SHELL_END else 0.0
 		if role==2:
-			var present := window(t,.018,.24,.87,.996)
-			var first_flick := window(t,.119,.141,.151,.198)
-			first_flick -= .39*window(t,.035,.086,.112,.139)+.19*window(t,.176,.204,.217,.254)
+			var present := window(t,.018,.24,.88,.996)
+			var left := _arm_snap(t,.098,.136)
+			var right := _arm_snap(t,.800,.839)
+			var ready := smoothstep(.895,.997,t)
 			var lift := window(t,.19,.327,.435,.53)
-			var lower := window(t,.46,.585,.715,.81)
-			var last_flick := window(t,.821,.843,.855,.899)
-			last_flick -= .38*window(t,.748,.793,.814,.841)+.20*window(t,.881,.910,.925,.972)
-			# Lead with the wrist and forearm, with distinct load and follow-through.
-			var wrist := Vector3(-.30,.35,-.85)*first_flick+Vector3(.32,-.63,.88)*last_flick
-			var stroke := Vector3(-.063,.065,.016)*first_flick+Vector3(.069,-.039,.035)*last_flick
-			rig["handling_at"] = Vector3(.012,.105,-.058)*present+Vector3(.051,.015,.012)*lift \
-				+stroke+right_rest-Basis.from_euler(wrist)*right_rest
-			rig["handling_rot"] = Vector3(.26,.66,-.17)*present+Vector3(.22,.10,.02)*lift \
-				+Vector3(-.47,.09,-.11)*lower+wrist
+			var lower := window(t,.46,.585,.715,.80)
+			# Carry the grip and sleeve as one arm in view-space. Each sweep
+			# stops in place; the upward/downward beats do not drift sideways.
+			var sweep_x := -.138*left+.223*right-.085*ready
+			var sweep_yaw := .67*left-.89*right+.22*ready
+			rig["handling_at"] = Vector3(sweep_x,.103*present+.035*lift,-.058*present+.012*lift)
+			rig["handling_rot"] = Vector3(.26*present+.22*lift-.47*lower,
+				sweep_yaw+.095*lift+.075*lower,-.16*present-.07*lower)
 			firing.position = right_rest
-			firing.rotation = Vector3(.02,-.035,.045)*present+wrist*.29
+			firing.rotation = Vector3(.018,-sweep_yaw*.045,.035)*present
 			return
 		pitch = expose*(-.17 if role==0 else -.09)+thump*.074
 		roll = expose*[-.41,-.33,-.26,-.49][role]+thump*.07

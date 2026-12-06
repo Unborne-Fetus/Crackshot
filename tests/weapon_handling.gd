@@ -16,8 +16,8 @@ func sample(arsenal: Node3D, time: float) -> void:
 	arsenal.tick_timers(time)
 	arsenal._process(time)
 
-func firing_roll(rig: Dictionary) -> float:
-	return rig.firing.rotation.z
+func firing_x(rig: Dictionary, view: Node3D) -> float:
+	return view.to_local(rig.firing.global_position).x
 
 func _run() -> void:
 	var actor := Actor.new()
@@ -67,12 +67,16 @@ func _run() -> void:
 			expect(not hand.visible and feed.position.is_equal_approx(Vector3(rig.feed_home)),
 				"sidearm starts seated with no support hand in view")
 		if slot==2:
-			sample(arsenal,length*.091)
-			var open_windup := firing_roll(rig)
-			sample(arsenal,length*.036)
-			expect(open_windup>.04 and firing_roll(rig)<-.19 and not hand.visible,
-				"the opening wrist crosses rapidly from counter-move to snap")
-			sample(arsenal,length*.163)
+			sample(arsenal,length*.077)
+			var before_left := firing_x(rig,arsenal._view)
+			sample(arsenal,length*.041)
+			var parked_left := firing_x(rig,arsenal._view)
+			expect(parked_left<before_left-.125 and not hand.visible,
+				"the whole shooting arm snaps left in roughly 80 ms")
+			sample(arsenal,length*.027)
+			expect(absf(firing_x(rig,arsenal._view)-parked_left)<.008,
+				"the arm stops abruptly and holds the left position without a rebound")
+			sample(arsenal,length*.145)
 		else:
 			sample(arsenal,length*.31)
 		expect(arsenal.magazines[slot]==capacity-2,"pose never refills rounds early")
@@ -96,12 +100,17 @@ func _run() -> void:
 			sample(arsenal,length*.30)
 			expect(hand.visible and rig.refill_visual.visible and model.rotation.x<0.0,
 				"the view tilts down and the support hand visibly brings up the refill")
-			sample(arsenal,length*.195)
-			var close_windup := firing_roll(rig)
-			sample(arsenal,length*.041)
-			expect(close_windup<-.04 and firing_roll(rig)>.23 and not hand.visible,
-				"the closing wrist crosses rapidly from counter-move to snap")
+			sample(arsenal,length*.189)
+			var before_right := firing_x(rig,arsenal._view)
+			expect(before_right<-.06,"the arm stays left through the refill")
 			sample(arsenal,length*.044)
+			var parked_right := firing_x(rig,arsenal._view)
+			expect(parked_right>before_right+.20 and not hand.visible,
+				"the opposite arm snap drives right to close")
+			sample(arsenal,length*.026)
+			expect(absf(firing_x(rig,arsenal._view)-parked_right)<.008,
+				"the arm stops at the right before settling into the ready stance")
+			sample(arsenal,length*.021)
 			expect(feed.position.is_equal_approx(Vector3(rig.feed_home)) and feed.rotation.is_zero_approx() and not rig.refill_visual.visible,
 				"the final flick returns the cylinder and clears the refill effect")
 		elif slot==0:
