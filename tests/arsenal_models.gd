@@ -60,13 +60,22 @@ func _run() -> void:
 		_expect(is_instance_valid(firing_cuff.get_node("CeramicWristGuard"))
 			and is_instance_valid(support_cuff.get_node("CeramicWristGuard")) and chassis.has_node(profile),
 			"each gun has its own fitted profile and two articulated ceramic armored cuffs")
-		var receiver: MeshInstance3D = chassis.get_child(0)
+		var receiver: Node3D = chassis.get_child(0) as Node3D
+		var visible_receiver: Node3D = receiver
+		if index==3:
+			receiver = chassis.get_node_or_null("CrimsonJasperExterior") as Node3D
+			_expect(receiver!=null,"rifle art is attached to the original display chassis")
+			if receiver==null:
+				continue
+			visible_receiver = receiver.find_child("Object_18",true,false) as MeshInstance3D
+			_expect(visible_receiver!=null and visible_receiver.is_visible_in_tree(),"the actual imported jasper receiver is visible")
 		var receiver_transform: Transform3D = receiver.transform
 		var normal_muzzle: Vector3 = rig["muzzle"]
 		for step: int in range(1,101):
 			artist.apply_pose(rig,0.0,false,0.0)
 			artist.apply_form(rig,float(step)*.01,0.0)
 			_expect(chassis.get_parent()==model and chassis.is_visible_in_tree() and receiver.is_visible_in_tree()
+				and visible_receiver!=null and visible_receiver.is_visible_in_tree()
 				and receiver.get_parent()==chassis and receiver.transform.is_equal_approx(receiver_transform),
 				"same visible receiver stays on the same chassis throughout the super")
 			_expect(model.scale.is_equal_approx(Vector3.ONE),"weapon never scales to signal a super")

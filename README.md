@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 292 (v0.292.0)
+
+- Verify the visible Crimson Jasper body through the full Super fixture so the Web release checks the new art rather than the hidden placeholder.
+
 ## Field Test 291 (v0.291.0)
 
 - Remove the credit for the unused pistol asset.
