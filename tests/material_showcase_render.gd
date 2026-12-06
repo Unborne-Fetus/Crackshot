@@ -169,11 +169,18 @@ func _run() -> void:
 	_level.set_outdoor_view(false,true)
 	_pose(hub.to_global(Vector3(93.5,13.3,62.0)),hub.to_global(Vector3(96.25,11.08,53.0)),63.,false)
 	await _pair("01-meridian-atrium-floor-and-trim",hub_set)
-	# The west portal is now the port-keel landing of the glazed bridge.
-	# Aim into its floor and real near-side steel mullions, not the
-	# elevated old world-coordinate corridor which no longer exists.
-	_pose(hub.to_global(Vector3(-57.6,12.65,-.85)),hub.to_global(Vector3(-64.3,11.0,-3.0)),58.,false)
-	await _pair("02-meridian-west-threshold-and-rail",hub_set)
+	# Inspect the actual deck and brushed frames of the glazed bridge.
+	var bridge:Node3D=hub.get_node("SkybridgeBelowTrack")
+	var bridge_deck:MeshInstance3D=bridge.get_node("BridgeDeck")
+	var frame_material:Material=_world.base._materials[&"exposed_support"]
+	_check(bridge_deck.material_override==_world.base._materials[&"deck"],"bridge deck uses the shared hub floor material")
+	var mullions:=0
+	for part:Node in bridge.get_children():
+		if part is MeshInstance3D and String(part.name).begins_with("BridgeGlazingMullion") and part.material_override==frame_material:
+			mullions+=1
+	_check(mullions==30,"all thirty bridge mullions use the brushed support material")
+	_pose(hub.to_global(Vector3(-52.5,12.65,1.45)),hub.to_global(Vector3(-56.57,11.9,4.18)),58.,false)
+	await _pair("02-meridian-west-threshold-and-rail",_mix_for([bridge_deck.material_override,frame_material]))
 
 	_level.set_outdoor_view(true)
 	var run: Dictionary=_world._tunnels[0]

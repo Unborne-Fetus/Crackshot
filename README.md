@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 355 (v0.355.0)
+
+- Face the Meridian approach ramp’s traction surface upward so it renders from the road. Check that the actual surface normals face up without altering the collision or relaxing the render check.
+- Use the hub’s shared deck finish and brushed steel on the skybridge, and verify those exact materials in the live Web comparison.
+
 ## Field Test 354 (v0.354.0)
 
 - Correct reflected port keel triangle winding and the circular deck and skirt winding for consistent upward/outward lighting and back-face culling. Add reverse render-only faces to the existing track barriers, preserving the same openings, original collision and shared finishes.

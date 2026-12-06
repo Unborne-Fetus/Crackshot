@@ -37,6 +37,10 @@ func _verify() -> void:
 	var expected_up := (threshold-foot).cross(Vector3.RIGHT).normalized().y
 	expected_up = absf(expected_up)
 	_check(ramp_mesh!=null and ramp_mesh.mesh.get_surface_count()==1,"one continuous exterior ramp surface uses the finish")
+	if ramp_mesh!=null:
+		var normals:PackedVector3Array=ramp_mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_NORMAL]
+		for normal:Vector3 in normals:
+			_check(normal.y>.70,"traction mesh faces up; do not test the invisible back face")
 	_check(ramp_mesh!=null and ramp_mesh.material_override==Look.kit("ramp"),"real visible ramp surface owns the candidate shader")
 	_check(Look.kit("ramp").get_shader_parameter(&"ramp_plating")==true,"ramp uses modeled traction finish")
 	for stable: String in ["deck","tread","cladding","rail","trim"]:

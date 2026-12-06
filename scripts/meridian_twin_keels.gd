@@ -225,8 +225,9 @@ func _arrival() -> void:
 	var foot := dry_ramp_foot()
 	var n:=_parent("StarboardArrival")
 	var road:=_surface()
-	_quad(road,foot+Vector3.LEFT*5.5,foot+Vector3.RIGHT*5.5,
-		ARRIVAL_THRESHOLD+Vector3.RIGHT*5.5,ARRIVAL_THRESHOLD+Vector3.LEFT*5.5)
+	# Clockwise from above: keep the traction face visible when approaching.
+	_quad(road,foot+Vector3.LEFT*5.5,ARRIVAL_THRESHOLD+Vector3.LEFT*5.5,
+		ARRIVAL_THRESHOLD+Vector3.RIGHT*5.5,foot+Vector3.RIGHT*5.5)
 	_finish(n,"SlopingArrivalLane",road,"road",true)
 	for i in range(1,14):
 		var t:=float(i)/14.
@@ -262,7 +263,7 @@ func _bridge() -> void:
 		_box(n,"LitSafetySil",Vector3(0,DECK_Y+1.12,z),Vector3(131.8,.105,.18),"light")
 		for i in 15:
 			var x:=-66.+float(i)*9.42857
-			_box(n,"Mullion",Vector3(x,DECK_Y+2.58,z),Vector3(.23,5.25,.25),"frame")
+			_box(n,"BridgeGlazingMullion",Vector3(x,DECK_Y+2.58,z),Vector3(.23,5.25,.25),"frame")
 			if i<14:
 				var xx:=x+9.42857
 				var y:=DECK_Y+.29 if i%2==0 else DECK_Y+4.95
@@ -527,7 +528,9 @@ func use_game_materials(game: Dictionary) -> void:
 		var label_:=String(mesh.name)
 		if label_=="SlopingArrivalLane" and game.has(&"ramp"):
 			mesh.material_override=game[&"ramp"]
-		elif (label_.begins_with("MuseumGlazingMullion") or label_.begins_with("LiftTowerPost")) and game.has(&"exposed_support"):
+		elif label_=="BridgeDeck" and game.has(&"deck"):
+			mesh.material_override=game[&"deck"]
+		elif (label_.begins_with("MuseumGlazingMullion") or label_.begins_with("BridgeGlazingMullion") or label_.begins_with("LiftTowerPost")) and game.has(&"exposed_support"):
 			mesh.material_override=game[&"exposed_support"]
 		elif (label_.begins_with("RoadGuard") or label_.begins_with("ThrusterCore")) and game.has(&"exposed_rail"):
 			mesh.material_override=game[&"exposed_rail"]
