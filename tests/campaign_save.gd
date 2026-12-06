@@ -122,15 +122,19 @@ func _run() -> void:
 	expect(game.player.global_position.is_equal_approx(game.arena.open_world.spawn_at_base()),"Meridian return works through the map")
 	for i in 16:
 		await physics_frame
-	# Reproduce the marked dead end of the east tutorial. M then Enter
-	# should use the unlocked Atlas waypoint instead of a new shortcut.
-	var mark: Vector3 = game.arena.tutorial_room.to_global(Vector3(.50,-.04,Arena.TUTORIAL_END_Z+6.26))
+	# Exercise M then Enter at the active Combat Sim tutorial return pad.
+	var mark: Vector3 = game.arena.tutorial_room.to_global(Vector3(8.2,.06,4.4))
 	game.player.relocate_player(mark)
 	game._sync_zone()
 	game._apply_capture_state(1.0,true)
 	var original_shutter: Node3D = game.arena.tutorial_door
-	var sign: Label3D = game.arena.tutorial_room.get_node_or_null("TutorialReturnSign") as Label3D
-	expect(sign!=null and sign.text.contains("MERIDIAN ATRIUM"),"the marked end has a clear map return sign")
+	var sign: Label3D
+	for child in game.arena.tutorial_room.get_children():
+		if child is Label3D and child.text=="BACK TO HUB":
+			sign=child
+			break
+	expect(game.arena.at_tutorial_return_pad(mark) and is_instance_valid(sign)
+		and sign.global_position.distance_to(mark+Vector3.UP*2.5)<1.0,"the real Combat Sim tutorial return pad has its nearby hub return sign")
 	game.player.health = 63.0
 	game.player._regen_wait = 90.0
 	game._input(map_key)
@@ -144,7 +148,7 @@ func _run() -> void:
 		"Atlas cannot teleport out of an uncleared live-fire drill and explains why")
 	for guard: CharacterBody3D in game.arena.tutorial_enemies:
 		if guard.enabled:
-			guard.take_quiet_damage(1000000.0)
+			guard.take_damage(1000000.0)
 	game._input(confirm)
 	for frame in 90:
 		if not game.atlas.visible and not game.atlas.travel_loading:

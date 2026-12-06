@@ -953,7 +953,10 @@ func road_network_inputs() -> Dictionary:
 	return {"roads":roads,"count":_frontier_highway_node_count+POIS.size()}
 
 func fort_index_at(p: Vector2) -> int:
-	for i: int in _fort_cells.get(_cell(p),_empty):
+	return _fort_index_in_cell(p,_cell(p))
+
+func _fort_index_in_cell(p: Vector2,key: Vector2i) -> int:
+	for i: int in _fort_cells.get(key,_empty):
 		var at: Vector2 = site_map(i)
 		var d := (at-p).abs()
 		if maxf(d.x,d.y)<=FORT_HALF:
@@ -3395,9 +3398,12 @@ func _add_natural_formation(holder: Node3D,origin: Vector2,at: Vector2,height: f
 	body.add_child(shape)
 
 func _growth_clearance(q: Vector2, clearance: float) -> bool:
-	if (q.y<22.0 and absf(q.x)<29.0) or fort_index_at(q)>=0 or _in_tunnel(q,clearance+9.0):
+	return _growth_clearance_in_cell(q,clearance,_cell(q))
+
+func _growth_clearance_in_cell(q: Vector2,clearance: float,key: Vector2i) -> bool:
+	if (q.y<22.0 and absf(q.x)<29.0) or _fort_index_in_cell(q,key)>=0 \
+			or (_tunnel_bins.has(key) and _in_tunnel(q,clearance+9.0)):
 		return false
-	var key := _cell(q)
 	if windows_expansion_enabled() and not _core_key(key) and (
 		not preload("res://scripts/frontier_waypoints.gd").clears_foundation(q) or
 		not preload("res://scripts/friendly_frontier.gd").clears_foundation(q)):
@@ -3476,10 +3482,18 @@ func field_cover_budget(key: Vector2i, enhanced := true, web := OS.has_feature("
 		return Vector2(WEB_FOOTHILL_COVER_STEP,WEB_FOOTHILL_COVER_CAP) if web else Vector2(FOOTHILL_COVER_STEP,FOOTHILL_COVER_CAP)
 	return Vector2(WEB_FIELD_COVER_STEP,WEB_FIELD_COVER_CAP) if web else Vector2(FIELD_COVER_STEP,FIELD_COVER_CAP)
 
-func _field_cover(holder: Node3D,key: Vector2i, origin: Vector2, extent: Vector2, enhanced := true) -> void:
+func _field_cover(holder: Node3D,key: Vector2i, origin: Vector2, extent: Vector2, enhanced := true,use_resident_grid:=true) -> void:
 	# Fill suitable gaps with short, non-solid plants. Keep the original
 	# habitat roster and roaming/collision seed untouched, and leave the
 	# planted Meridian meadow, dry summits and submerged soil as authored.
+	# These candidates and their .8 m slope taps live in the detail
+	# lattice already published for this tile. Nonresident caller data
+	# still takes the general path, with the exact same triangle formula.
+	var grid := PackedFloat32Array()
+	if use_resident_grid and origin==_origin(key) and extent==_cell_extent(key):
+		grid = _terrain_samples.get(key,grid)
+	var lattice_step := extent/SUBDIVISIONS
+	var tile_end := origin+extent
 	var scatter := RandomNumberGenerator.new()
 	scatter.seed = 84173+key.x*913373+key.y*28471
 	var positions: Array = [[],[],[],[],[],[]]
@@ -3512,17 +3526,17 @@ func _field_cover(holder: Node3D,key: Vector2i, origin: Vector2, extent: Vector2
 			continue
 		if MeridianMosaic.contains(cover_at) and MeridianMosaic.coverage(cover_at)>.35:
 			continue
-		if _cell(cover_at)!=key or not _growth_clearance(cover_at,12.0):
+		if _cell(cover_at)!=key or not _growth_clearance_in_cell(cover_at,12.0,key):
 			continue
-		var h := _rendered_height(cover_at)
+		var h := _cover_height(cover_at,origin,tile_end,lattice_step,grid)
 		if h<WATER_LEVEL+.80 or h>360.0:
 			continue
 		# Keep both taps on this resident tile. Otherwise a neighboring
 		# tile's streaming order can slightly change the slope at a seam.
 		var x_tap := .8 if offset.x+.8<extent.x else -.8
 		var y_tap := .8 if offset.y+.8<extent.y else -.8
-		var dx := (_rendered_height(cover_at+Vector2(x_tap,0.0))-h)*signf(x_tap)
-		var dy := (_rendered_height(cover_at+Vector2(0.0,y_tap))-h)*signf(y_tap)
+		var dx := (_cover_height(cover_at+Vector2(x_tap,0.0),origin,tile_end,lattice_step,grid)-h)*signf(x_tap)
+		var dy := (_cover_height(cover_at+Vector2(0.0,y_tap),origin,tile_end,lattice_step,grid)-h)*signf(y_tap)
 		if maxf(absf(dx),absf(dy))>.62:
 			continue
 		var kind := biome_at(cover_at)
@@ -3546,6 +3560,13 @@ func _field_cover(holder: Node3D,key: Vector2i, origin: Vector2, extent: Vector2
 		planted.extra_cull_margin = FOLIAGE_VIEW_BEND_MARGIN
 		_style_ground_foliage(planted)
 	holder.set_meta(&"flora_supplement_count",kept)
+
+func _cover_height(p: Vector2,origin: Vector2,tile_end: Vector2,step: Vector2,grid: PackedFloat32Array) -> float:
+	# A tap exactly on the far edge belongs to the next tile. Leave it
+	# to the ordinary map sampler instead of forcing it onto our rim.
+	if grid.is_empty() or p.x>=tile_end.x or p.y>=tile_end.y or p.x<origin.x or p.y<origin.y:
+		return _rendered_height(p)
+	return _resident_triangle_height((p-origin)/step,SUBDIVISIONS,grid)
 
 func _foliage(holder: Node3D,key: Vector2i,p: Vector2) -> void:
 	_rng.seed = 9373 + key.x*741191 + key.y*18017
@@ -4584,15 +4605,10 @@ func _interpolated_height(p: Vector2, resolution: int, coarse: bool, sample_cach
 	if step.x<=0.0001 or step.y<=0.0001:
 		return height_at(p)
 	var relative := (p-origin)/step
+	if not coarse and _terrain_samples.has(key):
+		return _resident_triangle_height(relative,resolution,_terrain_samples[key])
 	var uv := relative.floor().clamp(Vector2.ZERO,Vector2.ONE*(resolution-1))
 	var frac := (relative-uv).clamp(Vector2.ZERO,Vector2.ONE)
-	if not coarse and _terrain_samples.has(key):
-		var grid: PackedFloat32Array = _terrain_samples[key]
-		var stride := resolution+1
-		var index := int(uv.y)*stride+int(uv.x)
-		if frac.x+frac.y<=1.0:
-			return grid[index]*(1.0-frac.x-frac.y)+grid[index+1]*frac.x+grid[index+stride]*frac.y
-		return grid[index+stride+1]*(frac.x+frac.y-1.0)+grid[index+1]*(1.0-frac.y)+grid[index+stride]*(1.0-frac.x)
 	var a := origin+uv*step
 	var b := a+Vector2(step.x,0)
 	var c := a+Vector2(0,step.y)
@@ -4604,6 +4620,15 @@ func _interpolated_height(p: Vector2, resolution: int, coarse: bool, sample_cach
 	if frac.x+frac.y<=1.0:
 		return he*(1.0-frac.x-frac.y)+hb*frac.x+hc*frac.y
 	return he*(frac.x+frac.y-1.0)+hb*(1.0-frac.y)+hc*(1.0-frac.x)
+
+static func _resident_triangle_height(relative: Vector2,resolution: int,grid: PackedFloat32Array) -> float:
+	var uv := relative.floor().clamp(Vector2.ZERO,Vector2.ONE*(resolution-1))
+	var frac := (relative-uv).clamp(Vector2.ZERO,Vector2.ONE)
+	var stride := resolution+1
+	var index := int(uv.y)*stride+int(uv.x)
+	if frac.x+frac.y<=1.0:
+		return grid[index]*(1.0-frac.x-frac.y)+grid[index+1]*frac.x+grid[index+stride]*frac.y
+	return grid[index+stride+1]*(frac.x+frac.y-1.0)+grid[index+1]*(1.0-frac.y)+grid[index+stride]*(1.0-frac.x)
 
 func _sample_lattice(p: Vector2,coarse: bool,sample_cache: Variant) -> float:
 	if sample_cache==null:

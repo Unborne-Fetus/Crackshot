@@ -85,9 +85,12 @@ jobs:
           touch build/.gdignore
           python3 -m unittest discover -s tools -p test_windows_release_policy.py
           python3 -m unittest discover -s tools -p test_windows_release_transport.py
-          godot --headless --path . --editor --import --quit 2>&1 | tee build/windows/import.log
+          # The pinned editor's export waits for cold imports before packing.
+          # Check that same invocation's importer witness and diagnostics.
           godot --headless --path . --export-release "Windows Desktop" build/windows/Crackshot-Windows-x64.exe 2>&1 | tee build/windows/export.log
-          if grep -E 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' build/windows/*.log; then exit 1; fi
+          if grep -E 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load|Error importing' build/windows/*.log; then exit 1; fi
+          grep -Eq '\[ DONE \].*reimport' build/windows/export.log
+          test -s build/windows/Crackshot-Windows-x64.exe
       - name: Validate and hand off the exact EXE for native tests
         id: candidate
         shell: bash
@@ -504,7 +507,7 @@ jobs:
             "frontier-a" { @("windows_frontier_expansion","frontier_citizen_dialogue","stealth_combat","hand_silhouette","breakbeam_finish"); break }
             "frontier-b" { @("commander_cover","commander_orbit","stealth_training_attempt"); break }
             "frontier-museum" { @("meridian_museum_walkthrough"); break }
-            "frontier-c" { @("workshop_frontier_replica","windows_display_preferences","windows_outpost_relayout"); break }
+            "frontier-c" { @("field_cover_grid_invariance","workshop_frontier_replica","windows_display_preferences","windows_outpost_relayout"); break }
             "frontier-routing" { @("frontier_waypoint_spacing","windows_highway_network"); break }
             default { throw "Unexpected native frontier lane" }
           }

@@ -4,6 +4,13 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 394 (v0.394.0)
+
+- Render the underside of the Meridian arrival canopy using its existing cladding, without adding collision or changing the roofline. Compare both views from the recorded Atrium position in the graphics check.
+- Reuse each tile's existing terrain height grid when placing ground cover. Keep planted positions, terrain stitching and collision unchanged; verify exact foliage buffers and the procedural fallback.
+- Repair four outdated browser checks covering earned Supers, patrol evidence, the tutorial return pad and the Twin Keels lift. Exercise the current gameplay without changing it.
+- Import and export in one Windows editor invocation. Require import completion, preserve the original diagnostics and run the same checks against the exact published executable.
+
 ## Field Test 393 (v0.393.0)
 
 - Add matching solid collision to seven pavilion roofs, seven pavilion fascias and the Brasswater shelter awning. Preserve their original geometry and rotation, standing clearance and all central access ramps. Keep the arrival plaque non-solid because it overlaps the approach. Extend the native settlement regression to cover all fifteen overhead pieces.

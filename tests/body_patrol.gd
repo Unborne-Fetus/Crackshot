@@ -57,7 +57,13 @@ func _run() -> void:
 	actor.add_child(hit)
 	actor.add_to_group(&"player")
 	root.add_child(actor)
-	var corpse := guard(Vector3(0,.03,-7))
+	# Stealth takedowns no longer leave a permanent body. Supply one
+	# registered evidence marker to test the retained patrol system without
+	# introducing a shot/noise event or a blocking collision.
+	var corpse := Node3D.new()
+	corpse.position = Vector3(0,.03,-7)
+	corpse.set_meta(&"awareness_squad",&"training")
+	root.add_child(corpse)
 	var witness := guard(Vector3(0,.04,0),16.0)
 	var backup := guard(Vector3(-6,.04,1))
 	backup.rotation.y = PI # Cannot be the first visual witness.
@@ -66,7 +72,7 @@ func _run() -> void:
 	var wall := block(Vector3(0,2,-3.5),Vector3(22,4,.3))
 	var conceal := block(Vector3(0,2,11),Vector3(32,4,.25))
 	await ticks(3)
-	corpse.take_quiet_damage(500)
+	Awareness.register_body(corpse)
 	await ticks(95)
 	expect(not corpse.get_meta(&"body_reported",false) and not backup.has_combat_reaction(),"walls prevent body discovery")
 	wall.queue_free()

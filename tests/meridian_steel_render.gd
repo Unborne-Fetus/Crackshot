@@ -51,6 +51,58 @@ func _pair(label: String, target: GeometryInstance3D, previous: Material) -> voi
 	print("MERIDIAN STEEL ",label,": ",hits," confirmed comparison samples, ",stable," unchanged")
 	_check(hits>=28 and stable>=500,label+" material changes visibly while surroundings remain unchanged")
 
+
+func _soffit_comparison(hub: Node3D,camera: Camera3D,soffit: MeshInstance3D) -> void:
+	# Replay the marked Atrium position, pitched up at the actual canopy.
+	var eye := Vector3(95.21,12.6165,62.6675)
+	camera.global_position = hub.to_global(eye)
+	camera.look_at(hub.to_global(eye+Vector3(-.99619,.44593,-.08716).normalized()*48.0))
+	hub.update_exterior_glazing(camera.global_position)
+	var intact := await _frame()
+	soffit.hide()
+	var missing := await _frame()
+	soffit.show()
+	var restored := await _frame()
+	if intact==null or missing==null or restored==null or intact.get_size()!=FRAME_SIZE or missing.get_size()!=FRAME_SIZE or restored.get_size()!=FRAME_SIZE:
+		_check(false,"arrival canopy needs actual full-resolution comparison frames")
+		return
+	var center := FRAME_SIZE/2
+	var hits := 0
+	for y in range(center.y-8,center.y+9,4):
+		for x in range(center.x-8,center.x+9,4):
+			var a := restored.get_pixel(x,y)
+			var b := missing.get_pixel(x,y)
+			var c := intact.get_pixel(x,y)
+			var delta := absf(a.r-b.r)+absf(a.g-b.g)+absf(a.b-b.b)
+			var drift := absf(a.r-c.r)+absf(a.g-c.g)+absf(a.b-c.b)
+			hits += int(delta>.06 and delta>drift*2.1+.004)
+	_check(hits>=20,"visible roof fills the marked central sightline: "+str(hits)+"/25")
+	_check(missing.save_png(OUTPUT+"03-arrival-roof-before.png")==OK,"save original arrival underside")
+	_check(restored.save_png(OUTPUT+"03-arrival-roof-after.png")==OK,"save repaired arrival underside")
+
+func _validate_soffit(hub: Node3D) -> MeshInstance3D:
+	var arrival := hub.get_node("StarboardArrival")
+	var roof := arrival.get_node_or_null("IntegratedBowOverhang") as MeshInstance3D
+	var soffit := arrival.get_node_or_null("IntegratedBowSoffit") as MeshInstance3D
+	if roof==null or soffit==null:
+		_check(false,"authored roof and visible underside exist")
+		return null
+	var source := roof.mesh.get_aabb()
+	var underside := soffit.mesh.get_aabb()
+	var up: PackedVector3Array = roof.mesh.surface_get_arrays(0)[Mesh.ARRAY_NORMAL]
+	var down: PackedVector3Array = soffit.mesh.surface_get_arrays(0)[Mesh.ARRAY_NORMAL]
+	_check(source.size.is_equal_approx(underside.size) and (source.position+Vector3.DOWN*.01).is_equal_approx(underside.position),"underside matches all four authored roof bounds")
+	var top_faces := 0
+	var underside_faces := 0
+	for normal in up:
+		top_faces += int(normal.y>.99)
+	for normal in down:
+		underside_faces += int(normal.y<-.99)
+	_check(up.size()==6 and down.size()==6 and top_faces==6 and underside_faces==6,"opposite faces for overhead cladding: "+str(up)+" / "+str(down))
+	_check(roof.material_override==soffit.material_override and soffit.material_override is ShaderMaterial,"same live finish above and below")
+	_check(arrival.has_node("IntegratedBowOverhangBody") and not arrival.has_node("IntegratedBowSoffitBody") and soffit.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,"existing physical roof is the only collision and caster")
+	return soffit
+
 func _run() -> void:
 	var headless := DisplayServer.get_name()=="headless"
 	if not headless:
@@ -66,6 +118,7 @@ func _run() -> void:
 	var base: Node3D = arena.open_world.base
 	base.set_physics_process(false)
 	var hub: Node3D = base._new_hub
+	var soffit := _validate_soffit(hub)
 	var walls := hub.find_children("RecessedPortalJamb*","MeshInstance3D",true,false)
 	var beams := hub.find_children("MuseumGlazingMullion*","MeshInstance3D",true,false)
 	_check(walls.size()==2,"two real brushed steel arrival jambs")
@@ -102,6 +155,7 @@ func _run() -> void:
 		camera.global_position = hub.to_global(beam.position+Vector3(3.8,-1.3,2.8))
 		camera.look_at(hub.to_global(beam.position+Vector3(0,-1.3,0)))
 		await _pair("02-exposed-museum-mullion",beam,base._materials[&"trim"])
+		await _soffit_comparison(hub,camera,soffit)
 		camera.free()
 	arena.free()
 	if failures==0:

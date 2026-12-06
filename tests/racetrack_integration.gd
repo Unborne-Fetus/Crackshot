@@ -1,9 +1,7 @@
 extends SceneTree
 const Game := preload("res://main.tscn")
 const Arena := preload("res://scripts/arena.gd")
-const Deck := preload("res://scripts/meridian_racetrack.gd")
 const Store := preload("res://scripts/campaign_save.gd")
-const FILE := "user://qa_ft39_track.cfg"
 var misses := 0
 
 func _initialize() -> void:
@@ -25,71 +23,69 @@ func settle(frames: int) -> void:
 		await physics_frame
 
 func _run() -> void:
-	for suffix: String in ["",".previous",".pending"]:
-		DirAccess.remove_absolute(FILE+suffix)
+	var file := "user://qa_twin_keel_ride_%d.cfg" % Time.get_ticks_usec()
 	var game := Game.instantiate()
-	game.campaign_save_path=FILE
-	game.reward_save_path="user://qa_ft39_track_rewards.cfg"
+	game.campaign_save_path=file
+	game.reward_save_path=file+".rewards"
 	root.add_child(game)
 	await process_frame
 	game.play_button.pressed.emit()
+	game._apply_capture_state(1.0,true)
 	await settle(5)
 	var base: Node3D = game.arena.open_world.base
-	var bike: CharacterBody3D = game.player
-	var lower := base.to_global(Deck.LOWER+Vector3.UP*.12)
-	var upper := base.to_global(Deck.UPPER+Vector3.UP*.12)
-	game.player.relocate_player(lower)
+	var hub: Node3D = base._new_hub
+	var rider: CharacterBody3D = game.player
+	var carriage := hub.get_node("PortGlassLift/LiftCar") as AnimatableBody3D
+	var boarding := Vector3(-88.65,11.10,.50)
+	var lower := hub.to_global(boarding)
+	var upper := hub.to_global(boarding+Vector3.UP*14.)
+	rider.relocate_player(lower)
 	await settle(12)
 	game._sync_zone()
-	check(game.current_range==Arena.RangeId.ATRIUM and game._at_lift_station(),"marked lower lift is available in the atrium")
+	check(game.current_range==Arena.RangeId.ATRIUM and game._at_lift_station() and rider.is_on_floor(),
+		"marked lower lift is a grounded, available atrium boarding point")
 	game._tick_lift_hint(.3)
 	check(game.lift_hint.text.begins_with("X /"),"the approach shows the keyboard lift action")
+	var initial_health: float = rider.health
+	var local_start := carriage.to_local(rider.global_position)
 	tap(game,KEY_X)
 	await settle(55)
-	check(base.racetrack_lift_in_transit() and bike.global_position.y>lower.y+.6,"X physically carries the player up")
-	var carriage := base.get_node("MeridianSkyway/SkywayElevator") as AnimatableBody3D
-	var local_start := carriage.to_local(bike.global_position)
+	check(base.racetrack_lift_in_transit() and rider.global_position.y>lower.y+.6,
+		"X physically carries the player up")
 	game._touch_map_button()
-	check(not game.atlas.visible,"touch Map also cannot start travel in a moving elevator")
-	bike.rotation.y = base.rotation.y
-	Input.action_press(&"move_right")
-	await settle(10)
-	Input.action_release(&"move_right")
-	await settle(8)
-	var moved := carriage.to_local(bike.global_position)-local_start
-	check(bike.active and bike.is_on_floor() and moved.x>.45 and moved.x<1.68,
-		"live movement shifts the player across the moving elevator floor")
+	check(not game.atlas.visible,"touch Map cannot start travel in a moving lift")
 	check(game.arsenal.active and game.arsenal.inspect_weapon(),
-		"normal held equipment can be inspected in the moving cabin")
+		"normal held equipment can be inspected in the moving lift")
+	rider.rotation.y = hub.global_rotation.y
+	Input.action_press(&"move_right")
 	Input.action_press(&"move_back")
-	await settle(28)
+	Input.action_press(&"jump")
+	await settle(23)
+	Input.action_release(&"move_right")
 	Input.action_release(&"move_back")
-	check(carriage.to_local(bike.global_position).z<1.83 and bike.is_on_floor(),
-		"walking into the shut inner doors cannot escape into the shaft")
-	Input.action_press(&"move_forward")
-	await settle(13)
-	Input.action_release(&"move_forward")
-	Input.action_press(&"move_left")
-	await settle(10)
-	Input.action_release(&"move_left")
-	await settle(8)
-	var before_pause := carriage.to_local(bike.global_position)
-	var before_y := bike.global_position.y
+	Input.action_release(&"jump")
+	check(rider.active and carriage.to_local(rider.global_position).distance_to(local_start)<.25,
+		"open platform keeps the rider safely on their boarded side during movement and jump input")
+	var before_pause := carriage.to_local(rider.global_position)
+	var before_y := rider.global_position.y
 	game._pause(false)
 	await settle(16)
-	check(not bike.active and bike.global_position.y>before_y+.30
-		and carriage.to_local(bike.global_position).distance_to(before_pause)<.05,
-		"pausing preserves the moved rider's cabin position as the elevator continues")
+	check(not rider.active and rider.global_position.y>before_y+.30
+		and carriage.to_local(rider.global_position).distance_to(before_pause)<.05,
+		"pausing preserves safe offset while the lift continues")
+	var saved: Dictionary = Store.read(file)
+	check(not saved.is_empty() and (saved.position as Vector3).y<lower.y+1.0,
+		"mid-ride pause doesn't save a checkpoint suspended in the shaft")
 	game.play_button.pressed.emit()
 	await settle(7)
-	check(bike.active and bike.is_on_floor() and base.racetrack_lift_in_transit(),
-		"resuming enables live floor movement again before the car docks")
-	var last_mix: float = game.arena.surface_portal_light_mix(bike.global_position,game.current_range)
+	check(rider.active and base.racetrack_lift_in_transit(),"resuming re-enables the rider without moving them off the platform")
+	game._sync_zone()
+	var last_mix: float = game.arena._applied_outdoor_mix
 	var last_ambient: float = game.arena._atmosphere.ambient_light_energy
 	var max_mix_change := 0.0
 	var max_ambient_change := 0.0
 	var no_sky_flash := true
-	for frame in 96:
+	for frame in 110:
 		await settle(1)
 		game._sync_zone()
 		var mix: float = game.arena._applied_outdoor_mix
@@ -100,60 +96,65 @@ func _run() -> void:
 		last_ambient = ambient
 		no_sky_flash = no_sky_flash and game.arena._atmosphere.reflected_light_source==Environment.REFLECTION_SOURCE_DISABLED
 	check(max_mix_change<.017 and max_ambient_change<.015 and no_sky_flash,
-		"real occupied lift does not snap ambient or sky reflections as zone IDs change")
+		"occupied lift preserves a gradual ambient and reflection transition")
 	game._pause(false)
-	await settle(120)
-	check(not bike.active and not base.racetrack_lift_in_transit(),"paused rider is not reactivated by the elevator")
-	check(absf(bike.global_position.y-upper.y)<.25 and carriage.to_local(bike.global_position).abs().z<1.69,
-		"rider arrives inside the upper car without being relocated to its center")
-	var protected: float = base.skyway_view_light_mix(bike.global_position)
-	var outside: float = base.skyway_view_light_mix(upper+Vector3(0,0,-5.1))
-	check(protected<1.0 and protected>.99 and outside>protected,
-		"upper threshold finishes matching daylight as the rider goes through the doorway")
-	check((Store.read(FILE).position as Vector3).y<lower.y+1.0,"mid-lift pause never writes a checkpoint in the shaft")
+	await settle(60)
+	check(not rider.active and not base.racetrack_lift_in_transit(),"docking does not reactivate a paused rider")
+	check(rider.global_position.distance_to(upper)<.30 and is_equal_approx(rider.health,initial_health),
+		"the rider reaches the upper floor with no relocation to center or fall damage")
 	game.play_button.pressed.emit()
+	game._apply_capture_state(1.0,true)
 	await settle(12)
 	game._sync_zone()
-	check(game.current_range==Arena.RangeId.RACETRACK,"upper floor maps to the racetrack HUD")
-	check(game.arena.zone_enemies(Arena.RangeId.RACETRACK).size()==8,"racetrack keeps eight separate spaced ramming stations")
+	check(game.current_range==Arena.RangeId.RACETRACK and rider.is_on_floor(),"the grounded upper floor has the racetrack HUD")
+	check(game.arena.zone_enemies(Arena.RangeId.RACETRACK).size()==8,"eight separate ramming stations remain")
 	game.commander_rewards[&"motorcycle"]=true
 	game._select_reward(&"motorcycle")
-	var cabin_return: Vector3 = bike.global_position
 	tap(game,KEY_V)
 	await settle(4)
-	check(not bike.motorcycle_active and not game.bike_view.visible,"V cannot mount inside a docked elevator")
-	# The previous test was still standing on the carriage at this point.
-	# Exercise the distinct open pit lane, outside the lift prompt radius.
-	bike.relocate_player(base.to_global(Deck.UPPER+Vector3(0,.12,-7.0)))
-	await settle(12)
+	check(not rider.motorcycle_active and not game.bike_view.visible,"cannot mount on the docked lift")
+	var upper_on_car := rider.global_position
+	rider.rotation.y = hub.global_rotation.y
+	Input.action_press(&"move_right")
+	var grounded := true
+	for i in 140:
+		await settle(1)
+		grounded = grounded and rider.is_on_floor()
+		if hub.to_local(rider.global_position).x> -77.5:
+			break
+	Input.action_release(&"move_right")
+	await settle(3)
 	game._sync_zone()
-	check(game.current_range==Arena.RangeId.RACETRACK and not game._at_lift_station() and bike.is_on_floor(),"mounting fixture is grounded on the real open racetrack apron")
+	check(grounded and hub.to_local(rider.global_position).x>-78.4 and
+		game.current_range==Arena.RangeId.RACETRACK and not game._at_lift_station(),
+		"normal movement resumes after docking and crosses the real upper seam onto the open apron")
 	tap(game,KEY_V)
 	await settle(4)
-	check(bike.motorcycle_active and game.bike_view.visible and not game.arsenal.active,"V mounts the equipped bike on the track and blocks weapons")
+	check(rider.motorcycle_active and game.bike_view.visible and not game.arsenal.active,
+		"V mounts on the racetrack and blocks held equipment")
 	tap(game,KEY_V)
 	await settle(5)
-	check(not bike.motorcycle_active,"V dismounts the controller immediately on the track")
+	check(not rider.motorcycle_active,"V dismounts the motorcycle")
 	await settle(24)
 	check(not game.bike_view.visible and game.bike_view._assembly.scale.is_equal_approx(Vector3.ONE),
-		"the cosmetic compacting transition finishes and resets independently")
-	bike.relocate_player(cabin_return+Vector3.UP*.04)
+		"motorcycle reveal resets after dismount")
+	rider.relocate_player(upper_on_car+Vector3.UP*.04)
 	await settle(12)
 	game._sync_zone()
 	tap(game,KEY_X)
-	await settle(92)
+	await settle(90)
 	Input.action_press(&"jump")
-	await settle(4)
+	await settle(10)
 	Input.action_release(&"jump")
-	var jump_in_car := carriage.to_local(bike.global_position)
-	check(jump_in_car.y>.18 and jump_in_car.y<1.32 and base.racetrack_lift_in_transit(),
-		"jumping in the descending car still hits the working ceiling")
-	await settle(219)
-	check(not base.racetrack_lift_in_transit() and absf(bike.global_position.y-lower.y)<.25
-		and carriage.to_local(bike.global_position).abs().z<1.69,"X also brings the rider back to the lower floor")
+	check(base.racetrack_lift_in_transit() and carriage.to_local(rider.global_position).distance_to(local_start)<.25,
+		"jumping during descent cannot eject the player from the lift")
+	await settle(155)
+	game._sync_zone()
+	check(not base.racetrack_lift_in_transit() and rider.global_position.distance_to(lower)<.30
+		and game.current_range==Arena.RangeId.ATRIUM and rider.is_on_floor(),
+		"X returns the rider safely to a grounded lower floor")
 	game.free()
-	for suffix: String in ["",".previous",".pending"]:
-		DirAccess.remove_absolute(FILE+suffix)
+	Store.clear([file,file+".rewards"])
 	if misses==0:
-		print("CRACKSHOT RACETRACK GAME PASS: elevator controls and pause safety, safe checkpoint, track HUD and motorcycle mounting")
+		print("CRACKSHOT RACETRACK GAME PASS: actual Twin Keels elevator controls, supported landings, pause and checkpoint safety, lighting, and motorcycle mounting")
 	quit(int(misses>0))

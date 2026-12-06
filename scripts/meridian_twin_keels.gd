@@ -285,9 +285,20 @@ func _arrival() -> void:
 		_box(n,"RecessedPortalJamb",Vector3(x,14.10,PORTAL_Z),Vector3(.82,6.20,.92),"panel",true)
 		_box(n,"PortalVerticalLight",Vector3(x,14.1,PORTAL_Z+.49),Vector3(.16,4.3,.12),"light")
 	_box(n,"RecessedPortalLintel",Vector3(91,17.51,PORTAL_Z),Vector3(15.22,.64,.92),"panel",true)
+	var roof_a:=Vector3(67,17.85,53)
+	var roof_b:=Vector3(115,17.85,53)
+	var roof_c:=Vector3(104,17.85,91)
+	var roof_d:=Vector3(78,17.85,91)
 	var bow:=_surface()
-	_quad(bow,Vector3(67,17.85,53),Vector3(115,17.85,53),Vector3(104,17.85,91),Vector3(78,17.85,91))
+	_quad(bow,roof_a,roof_b,roof_c,roof_d)
 	_finish(n,"IntegratedBowOverhang",bow,"floor",true)
+	# The structural roof retains its original collision. Render its underside
+	# separately so arrivals don't see sky through the back-culled top face.
+	var bow_under_surface:=_surface()
+	var bow_under_offset:=Vector3.DOWN*.01
+	_quad(bow_under_surface,roof_a+bow_under_offset,roof_d+bow_under_offset,roof_c+bow_under_offset,roof_b+bow_under_offset)
+	_finish(n,"IntegratedBowSoffit",bow_under_surface,"floor")
+	(n.get_node("IntegratedBowSoffit") as MeshInstance3D).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for edge: float in [-1,1]:
 		var shoulder_start:=Vector3(91+edge*23.7,17.60,54)
 		var shoulder_end:=Vector3(91+edge*13.1,17.60,91)
@@ -720,7 +731,7 @@ func use_game_materials(game: Dictionary) -> void:
 			mesh.material_override=game[&"exposed_support"]
 		elif (label_.begins_with("RoadGuard") or label_.begins_with("ThrusterCore")) and game.has(&"exposed_rail"):
 			mesh.material_override=game[&"exposed_rail"]
-		elif label_ in ["ContinuousMuseumRoof","PortFlushUpperDeck","IntegratedBowOverhang"] and game.has(&"cladding"):
+		elif label_ in ["ContinuousMuseumRoof","PortFlushUpperDeck","IntegratedBowOverhang","IntegratedBowSoffit"] and game.has(&"cladding"):
 			mesh.material_override=game[&"cladding"]
 		elif label_.begins_with("RecessedRouteLens") and game.has(&"floor_guide_amber"):
 			mesh.material_override=game[&"floor_guide_amber"]
