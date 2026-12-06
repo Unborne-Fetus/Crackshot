@@ -26,6 +26,7 @@ const FACING_LOAD_RADIUS := 400.0
 const CAMERA_FAR := 1000.0
 const DISTANT_INSPECTION_START := 39.0
 const IMMEDIATE_SHELL := 4.0
+const IMMEDIATE_LOAD_BUDGET := 3
 const DETAIL_FOCUS_MIN := .63
 const MAX_VISIBLE := 40
 const MAP_SAMPLES := 73
@@ -761,12 +762,19 @@ func update_case(world_position: Vector3, world_look: Vector3 = Vector3.ZERO) ->
 			evicted.queue_free()
 			_payloads.erase(id)
 			_static_specimens[id].show()
-	# Limit costly factory work to one new model per update/frame. The closest
-	# plinth is always the priority, including after a teleport or fast move.
+	# Fill up to three immediate neighbors on a fresh arrival. Background
+	# loads remain limited to one per update and never compete with nearby
+	# missing specimens. The existing resident limit still applies.
+	var built := 0
 	for item in close:
 		var id := int(item.y)
-		if not _payloads.has(id):
-			_build_specimen(id)
+		if _payloads.has(id):
+			continue
+		if item.x>=0.0 and built>0:
+			break
+		_build_specimen(id)
+		built+=1
+		if item.x>=0.0 or built>=IMMEDIATE_LOAD_BUDGET:
 			break
 
 func detail_camera_far() -> float:

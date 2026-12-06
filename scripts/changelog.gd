@@ -60,6 +60,27 @@ static func parse(source: String,build: String) -> Array[Dictionary]:
 static func _finish(notes: Array[Dictionary],entry: Dictionary) -> void:
 	if entry.is_empty() or entry.lines.is_empty():
 		return
-	if not notes.any(func(known: Dictionary): return known.version==entry.version):
-		entry["body"] = "\n\n".join(entry.lines)
-		notes.append(entry)
+	for known: Dictionary in notes:
+		if known.version==entry.version:
+			for line: String in entry.lines:
+				if line not in known.lines:
+					known.lines.append(line)
+			_format(known)
+			return
+	_format(entry)
+	notes.append(entry)
+
+static func _format(entry: Dictionary) -> void:
+	entry["body"] = "\n".join(entry.lines)
+	# One short opening sentence per change, with a separate full-text
+	# view. Do not split decimal values or abbreviations at arbitrary dots.
+	var summary := PackedStringArray()
+	for line: String in entry.lines:
+		var sentence := line.find(". ")
+		var brief := line.left(sentence+1) if sentence>=0 else line
+		if brief.length()>155:
+			var cut := brief.rfind(" ",145)
+			brief = brief.left(cut if cut>60 else 145).strip_edges()+"…"
+		if brief not in summary:
+			summary.append(brief)
+	entry["summary"] = "\n".join(summary)

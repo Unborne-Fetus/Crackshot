@@ -287,7 +287,13 @@ func _run() -> void:
 		room.update_case(witness)
 		assert(room._active_id==id,str([id,room._active_id,witness]))
 		var added := room._payloads.keys().filter(func(key): return key not in resident_before)
-		assert(added.size()<=1)
+		assert(added.size()<=Room.IMMEDIATE_LOAD_BUDGET)
+		if added.size()>1:
+			var local_eye: Vector3 = room.to_local(witness)
+			for added_id: int in added:
+				var center: Vector3 = room._positions[added_id]
+				var offset := Vector2(center.x-local_eye.x,center.z-local_eye.z)
+				assert(Room.unoriented_detail_score(offset,room._display_half_widths[added_id])<0.0,"extra loads are reserved for immediately adjacent specimens")
 		var entry: Dictionary = room._factory.catalog[id]
 		var payload: Node3D = room._payloads[id]
 		assert(not distinct.has(entry.id),entry.id)

@@ -213,6 +213,8 @@ var _changelog_card: Panel
 var _changelog_scroll: ScrollContainer
 var _changelog_sections: VBoxContainer
 var _changelog_back: Button
+var _changelog_detail: Button
+var _changelog_full := false
 var _changelog_origin: Button
 var _changelog_origin_panel: Panel
 var graphics_profile: OptionButton
@@ -3953,6 +3955,9 @@ func _build_changelog() -> void:
 	_changelog_back = _menu_button(_changelog_card,"BACK",Vector2(28,398),Vector2(123,49),false)
 	_changelog_back.name = "ChangelogBack"
 	_changelog_back.pressed.connect(_close_changelog)
+	_changelog_detail = _menu_button(_changelog_card,"FULL NOTES",Vector2(166,398),Vector2(170,49),false)
+	_changelog_detail.name = "ReleaseDetailToggle"
+	_changelog_detail.pressed.connect(_toggle_changelog_detail)
 	_changelog_scroll.focus_neighbor_left = _changelog_scroll.get_path_to(_changelog_back)
 	_changelog_scroll.focus_neighbor_right = _changelog_scroll.get_path_to(_changelog_back)
 	_changelog_back.focus_neighbor_left = _changelog_back.get_path_to(_changelog_scroll)
@@ -3991,6 +3996,16 @@ func _close_changelog() -> void:
 	if is_instance_valid(_changelog_origin):
 		_changelog_origin.grab_focus()
 
+func _toggle_changelog_detail() -> void:
+	_changelog_full = not _changelog_full
+	_changelog_detail.text = "SHORT NOTES" if _changelog_full else "FULL NOTES"
+	for child in _changelog_sections.get_children():
+		_changelog_sections.remove_child(child)
+		child.queue_free()
+	_build_changelog_sections()
+	_changelog_scroll.scroll_vertical = 0
+	_changelog_detail.grab_focus()
+
 func _build_changelog_sections() -> void:
 	var entries := RELEASE_NOTES.read_for(version)
 	if entries.is_empty():
@@ -4002,10 +4017,10 @@ func _build_changelog_sections() -> void:
 			var divider := HSeparator.new()
 			divider.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			_changelog_sections.add_child(divider)
-		var heading := _label(_changelog_sections,"%s  /  v%s" % [entry.title,entry.version],20,GOLD)
+		var heading := _label(_changelog_sections,"v%s" % entry.version,20,GOLD)
 		heading.name = "ReleaseHeading"+str(i)
 		heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		var body := _label(_changelog_sections,entry.body,17,PAPER)
+		var body := _label(_changelog_sections,entry.body if _changelog_full else entry.summary,17,PAPER)
 		body.name = "ReleaseBody"+str(i)
 		body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		body.add_theme_constant_override("line_spacing",4)

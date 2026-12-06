@@ -1,6 +1,7 @@
 extends SceneTree
 const Game := preload("res://main.tscn")
 const Upper := preload("res://scripts/workshop_infrastructure_floor.gd")
+const Notes := preload("res://scripts/changelog.gd")
 
 func _initialize() -> void:
 	call_deferred(&"_run")
@@ -19,6 +20,8 @@ func _start_button() -> InputEventJoypadButton:
 	return tap
 
 func _run() -> void:
+	var notes := Notes.parse("## Field Test 2 (v0.2.0)\n- First change. Extra detail.\n## Field Test 2 (v0.2.0)\n- First change. Extra detail.\n- Second change. Full text.\n## Field Test 3 (v0.3.0)\n- Future.", "0.2.0")
+	assert(notes.size()==1 and notes[0].lines.size()==2 and notes[0].body.contains("Extra detail.") and not notes[0].summary.contains("Extra detail."))
 	var game = Game.instantiate()
 	var save_path := "user://workshop-pause-qa-%d.cfg"%OS.get_process_id()
 	game.campaign_save_path = save_path
@@ -57,6 +60,11 @@ func _run() -> void:
 		assert(game.player.global_position.is_equal_approx(target) and is_equal_approx(game.player._pitch,-.2))
 		game._changelog_menu_open.pressed.emit()
 		assert(game._changelog_card.visible and not game.menu_card.visible)
+		var was_full: bool = game._changelog_full
+		game._changelog_detail.pressed.emit()
+		assert(game._changelog_full!=was_full and game._changelog_card.visible)
+		game._changelog_detail.pressed.emit()
+		assert(game._changelog_full==was_full)
 		game._input(_escape())
 		assert(not game._changelog_card.visible and game.menu_card.visible and not game.playing)
 		game.options_button.pressed.emit()

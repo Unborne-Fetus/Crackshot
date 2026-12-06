@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 326 (v0.326.0)
+
+- Show concise offline release summaries by default and add an explicit full-notes toggle. Merge duplicate version headings without dropping distinct changes. Preserve past notes, version filtering, keyboard navigation and offline operation.
+- Prioritize up to three immediately adjacent detailed gallery specimens per update, keeping distant background work at one model and retaining the forty-resident limit. Test that extra loads only occur within the immediate shell.
+- Extend the workshop regression to cover duplicate release sections, compact/full notes and returning from the menu.
+
 ## Field Test 325 (v0.325.0)
 
 - Fix the charging-pod cancellation regression identified by the v320 Web run: suspend the normal environment clock for scripted entry, time selection and rest; resume the prior state on exit. Keep the actual chosen dawn/dusk commit unchanged.
