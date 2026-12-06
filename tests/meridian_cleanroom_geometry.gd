@@ -83,6 +83,14 @@ func _run() -> void:
 		var pane:=panes[i] as MeshInstance3D
 		_check(header.basis.is_equal_approx(pane.basis) and Vector2(header.position.x,header.position.z).is_equal_approx(Vector2(pane.position.x,pane.position.z)),"bow header aligned with actual glass")
 		_check(is_equal_approx((header.mesh as BoxMesh).size.z,(pane.mesh as BoxMesh).size.z),"header spans complete pane")
+	var transom:=arrival.get_node("PortPortalTransom") as MeshInstance3D
+	var transom_body:=arrival.get_node("PortPortalTransomBody") as StaticBody3D
+	var transom_center:=transom.position
+	var side_offset:=transom.basis.x*.7
+	_check(transom_body.transform.is_equal_approx(transom.transform),"port transom has aligned physical geometry")
+	_check(cast(transom_center-side_offset,transom_center+side_offset).get("collider")==transom_body,"port pillar and glazing connect above the passage")
+	var lower:=Vector3(transom_center.x,14.0,transom_center.z)
+	_check(cast(lower-side_offset,lower+side_offset).is_empty(),"port return preserves the walk-through at head height")
 	var museum:=n.get_node("StarboardPanoramicMuseum")
 	_check(museum.has_node("MuseumEndHeader") and museum.find_children("MuseumEndWindowMullion*","MeshInstance3D",false,false).size()==5,"museum end glass has continuous header and five profiles")
 	_trace(Vector3(91,11.,96),Vector3(91,11.,73),24,"portal directly to hub")

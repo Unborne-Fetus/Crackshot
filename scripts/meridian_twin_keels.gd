@@ -667,14 +667,17 @@ func _arrival() -> void:
 		# Frame the nearly transparent pane along its exact diagonal datum.
 		# Decorative trim shares the glazing envelope, not a second collider.
 		_box(n,"BowWindowHeader",Vector3(midpoint_at_glass.x,17.63,midpoint_at_glass.z),Vector3(.32,.22,glazing_length),"frame",false,glazing_basis)
-		# Preserve the port charging-pod and display approach; the previous
-		# full-width mirror blocked the quarters regression.
-		if edge>0.0:
-			var pane_end:=shoulder_start.lerp(shoulder_end,BOW_GLAZING_FAR_T)
-			var pillar:=Vector3(91+edge*7.2,17.60,89.0)
-			var return_axis:=pillar-pane_end
-			var return_mid:=(pillar+pane_end)*.5
-			var return_basis:=Basis(Vector3.UP,atan2(return_axis.x,return_axis.z))
+		var pane_end:=shoulder_start.lerp(shoulder_end,BOW_GLAZING_FAR_T)
+		var pillar:=Vector3(91+edge*7.2,17.60,89.0)
+		var return_axis:=pillar-pane_end
+		var return_mid:=(pillar+pane_end)*.5
+		var return_basis:=Basis(Vector3.UP,atan2(return_axis.x,return_axis.z))
+		# Preserve the quarters route beneath a framed upper connection.
+		if edge<0.0:
+			_box(n,"PortPortalTransom",Vector3(return_mid.x,16.85,return_mid.z),Vector3(.24,2.00,return_axis.length()+.22),"glass",true,return_basis)
+			_box(n,"PortPortalTransomHeader",Vector3(return_mid.x,17.63,return_mid.z),Vector3(.32,.22,return_axis.length()+.22),"frame",false,return_basis)
+			_box(n,"PortPortalTransomLowerRail",Vector3(return_mid.x,15.85,return_mid.z),Vector3(.32,.18,return_axis.length()+.22),"frame",false,return_basis)
+		else:
 			_box(n,"PortalGlazingReturn",Vector3(return_mid.x,14.50,return_mid.z),Vector3(.24,6.70,return_axis.length()+.22),"glass",true,return_basis)
 			_box(n,"PortalGlazingReturnSill",Vector3(return_mid.x,11.37,return_mid.z),Vector3(.48,.73,return_axis.length()+.22),"rim",true,return_basis)
 			# Readable framing on the nearly clear glazing; these skins do not
