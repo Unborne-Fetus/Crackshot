@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 328 (v0.328.0)
+
+- Enable the existing radio transport in both Workshop galleries with E to start/pause/resume and J to skip, plus touch Radio and Skip controls. Keep the campaign tool selection unchanged and disallow the campaign equipment wheel.
+- Update gallery instructions, live status and exit HUD restoration. Preserve modal directory and report-editor input isolation.
+- Add regression coverage for local playback, skip, pause/resume and unchanged campaign equipment in both galleries.
+
 ## Field Test 327 (v0.327.0)
 
 - Preserve the new mounted reflection neck's dedicated render layer through recursive chassis layer assignment. Verify both neck connectors after reassignment; address the v323 Web rider-anchor failure without changing the geometry or camera.

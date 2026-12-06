@@ -185,7 +185,7 @@ func _layout() -> void:
 	_region(&"special","SUPER",Vector2(far-u*2.44,base-u*1.40),r)
 	_region(&"jump","JUMP",Vector2(far-u*.51,base-u*.51),r)
 	_region(&"crouch","SLIDE",Vector2(far-u*1.52,base-u*.51),r)
-	_region(&"field_utility","TOOLS",Vector2(far-u*3.48,base-u*1.40),r)
+	_region(&"field_utility","RADIO" if _workshop else "TOOLS",Vector2(far-u*3.48,base-u*1.40),r)
 	_region(&"dispatch_relay","USE",Vector2(inset+u*2.46,base-u*.44),u*.36)
 	_region(&"cycle_zoom","ZOOM",Vector2(far-u*.49,base-u*3.95),u*.38)
 	_surface.queue_redraw()
@@ -211,7 +211,7 @@ func _region_allowed(key: StringName) -> bool:
 	if key==&"atlas" and _workshop:
 		return _materials_banks
 	if key==&"field_radio_next":
-		return _radio_skip and not _riding and not _workshop
+		return _radio_skip and not _riding
 	if key==&"reward_cycle":
 		return _has_kit and not _riding
 	if key==&"cycle_zoom":

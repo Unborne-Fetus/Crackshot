@@ -6,6 +6,14 @@ const Notes := preload("res://scripts/changelog.gd")
 func _initialize() -> void:
 	call_deferred(&"_run")
 
+func _action(game: Node,action: StringName) -> void:
+	var event := InputEventAction.new()
+	event.action = action
+	event.pressed = true
+	game._input(event)
+	event.pressed = false
+	game._input(event)
+
 func _escape() -> InputEventKey:
 	var key := InputEventKey.new()
 	key.keycode = KEY_ESCAPE
@@ -34,6 +42,23 @@ func _run() -> void:
 		game._enter_surface_workshop(models)
 		game._apply_capture_state(1.,true)
 		var room = game._surface_workshop
+		var radio: AudioStreamPlayer = game._utility_radio
+		radio.stop_station()
+		var selected: int = game._utility_selected
+		_action(game,&"field_utility")
+		assert(radio.tuned and not radio.manually_paused and not game.utility_wheel.visible and not game.arsenal.active)
+		assert(game._utility_selected==selected,"workshop radio does not change campaign tool selection")
+		for i in 4:
+			await process_frame
+		assert(radio.is_audible(),"workshop starts radio through the existing local transport")
+		var first: int = radio.track_index
+		_action(game,&"field_radio_next")
+		assert(radio.track_index!=first,"workshop skip advances the shuffled station")
+		_action(game,&"field_utility")
+		assert(radio.manually_paused,"second press pauses radio")
+		_action(game,&"field_utility")
+		assert(not radio.manually_paused,"third press resumes radio")
+		radio.stop_station()
 		if models:
 			var ladder := room.get_node("InfrastructureLadder") as Marker3D
 			game.player.relocate_player(ladder.global_position+Vector3(0,Upper.HEIGHT+.07,-1.74))

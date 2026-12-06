@@ -801,6 +801,21 @@ func _input(event: InputEvent) -> void:
 					_visit_material_bank(int(event.physical_keycode)-KEY_1)
 					get_viewport().set_input_as_handled()
 			return
+		# The galleries have no campaign gear wheel. E/TOOLS directly
+		# controls the local radio, and J/SKIP uses the same transport.
+		if event.is_action(&"field_utility"):
+			if event.is_action_pressed(&"field_utility") and not event.is_echo() and _can_use_workshop_radio():
+				_jukebox_ambience = -1
+				_utility_radio.toggle_station()
+				_update_utility_label()
+			get_viewport().set_input_as_handled()
+			return
+		if event.is_action(&"field_radio_next"):
+			if event.is_action_pressed(&"field_radio_next") and not event.is_echo() and _can_skip_field_radio():
+				_utility_radio.skip_track()
+				_update_utility_label()
+			get_viewport().set_input_as_handled()
+			return
 		if event.is_action_pressed(&"atlas") and not event.is_echo() and _materials_workshop():
 			_set_workshop_directory(true)
 			get_viewport().set_input_as_handled()
@@ -1163,8 +1178,12 @@ func _can_use_utility() -> bool:
 	return _can_use_gear_wheel() and not gear_wheel.visible and not atlas.travel_loading \
 		and player.active and not player.motorcycle_active and not is_instance_valid(_surface_workshop)
 
+func _can_use_workshop_radio() -> bool:
+	return is_instance_valid(_surface_workshop) and playing and capture_confirmed and not dead and player.active \
+		and not _workshop_directory_open() and not atlas.travel_loading and not (_playtest_marker_editor and _playtest_marker_editor.visible)
+
 func _can_skip_field_radio() -> bool:
-	return _can_use_utility() and not utility_wheel.visible \
+	return (_can_use_utility() or _can_use_workshop_radio()) and not utility_wheel.visible \
 		and _bunk_rest_elapsed<0.0 and not (_playtest_marker_editor and _playtest_marker_editor.visible) \
 		and _utility_radio.can_skip()
 
@@ -1231,10 +1250,13 @@ func _use_selected_utility() -> void:
 	_update_utility_label()
 
 func _update_utility_label() -> void:
-	var title: String = Utility.TITLES[_utility_selected]
-	utility_label.text = "%s %s" % ["KIT" if touch_mode else "E",title]
+	var in_workshop := is_instance_valid(_surface_workshop)
+	var selection: int = Utility.RADIO if in_workshop else _utility_selected
+	var title: String = Utility.TITLES[selection]
+	utility_label.text = "%s %s" % ["RADIO" if touch_mode and in_workshop else ("KIT" if touch_mode else "E"),"" if touch_mode and in_workshop else title]
+	utility_label.text = utility_label.text.strip_edges()
 	var enabled: bool
-	match _utility_selected:
+	match selection:
 		Utility.BINOCULARS: enabled = _binoculars_active
 		Utility.RADIO: enabled = _utility_radio.tuned and not _utility_radio.manually_paused
 		_: enabled = _utility_light.visible
@@ -2854,6 +2876,8 @@ func _tick_surface_workshop() -> void:
 	if is_instance_valid(touch_controls):
 		touch_controls.set_workshop_mode(true,_materials_workshop())
 		touch_controls.set_mode(playing and capture_confirmed and not _workshop_directory_open(),false)
+		touch_controls.set_radio_skip(_can_skip_field_radio())
+	_update_utility_label()
 	if is_instance_valid(minimap):
 		minimap.hide()
 	boss_panel.hide()
@@ -2866,7 +2890,7 @@ func _tick_surface_workshop() -> void:
 		_surface_workshop.animate_previews(get_process_delta_time())
 		_surface_workshop.tick_display_mirrors(get_process_delta_time(),player.camera.global_position,capture_confirmed and not _workshop_directory_open() and int(_graphics[&"mirrors"])!=0)
 		var title: String = _surface_workshop.active_title()
-		var help := "OPTICS  /  PAUSE MENU" if touch_mode else "H: OPTICS  /  ESC: PAUSE"
+		var help := "OPTICS  /  RADIO  /  PAUSE MENU" if touch_mode else "H: OPTICS  /  E: RADIO  /  ESC: PAUSE"
 		if not OS.has_feature("web") and not touch_mode and (_playtest.enabled or (is_instance_valid(_playtest_stream) and _playtest_stream.enabled)):
 			help += "   /   N MARK · HOLD N TO DESCRIBE"
 		if _workshop_hub_visit and player.global_position.distance_to(_surface_workshop.entry_position())<3.0:
@@ -2878,7 +2902,7 @@ func _tick_surface_workshop() -> void:
 	navigation_title.text = "SURFACE WORKSHOP"
 	navigation_title.show()
 	var id: int = _surface_workshop.surface_id_at(player.global_position)
-	var actions := "OPTICS  /  BANKS  /  PAUSE MENU" if touch_mode else "H: OPTICS  /  M: BANKS  /  ESC: PAUSE"
+	var actions := "OPTICS  /  RADIO  /  BANKS  /  PAUSE MENU" if touch_mode else "H: OPTICS  /  E: RADIO  /  M: BANKS  /  ESC: PAUSE"
 	if not OS.has_feature("web") and not touch_mode and (_playtest.enabled or (is_instance_valid(_playtest_stream) and _playtest_stream.enabled)):
 		actions += "  /  N MARK · HOLD N TO DESCRIBE"
 	if _workshop_hub_visit and player.global_position.distance_to(_surface_workshop.entry_position())<3.0:
@@ -2910,6 +2934,7 @@ func _exit_surface_workshop() -> void:
 	started = _workshop_started_before
 	_surface_workshop.queue_free()
 	_surface_workshop = null
+	_update_utility_label()
 	_workshop_banks = null
 	_workshop_bank_choices.clear()
 	if is_instance_valid(touch_controls):
