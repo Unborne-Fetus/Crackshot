@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 463 (v0.463.0)
+
+- Preserve screen-space thickness of distant cosmetic hull accents; sample the packed globe silhouette at full pixel resolution and measure trim against a fresh blank control. Keep the existing visibility and folding assertions.
+
 ## Field Test 462 (v0.462.0)
 
 - Expand the YMCA Earth globe to 1,280 meters across with the same 362 folding panels and twenty-stage pole.

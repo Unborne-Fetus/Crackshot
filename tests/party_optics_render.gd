@@ -235,8 +235,10 @@ func _run() -> void:
 		earth.set_shader_parameter(&"unfold",open)
 		var reveal:=await capture()
 		var coverage:=0
-		for y in range(0,reveal.get_height(),2):
-			for x in range(0,reveal.get_width(),2):
+		# Sample every pixel: the compressed stack is intentionally tiny,
+		# and a stride of two can miss its narrow projected silhouette.
+		for y in range(reveal.get_height()):
+			for x in range(reveal.get_width()):
 				var col:=reveal.get_pixel(x,y)
 				coverage+=int(col.get_luminance()-shell_bg.get_pixel(x,y).get_luminance()>.045)
 				if open==1.0:
@@ -348,6 +350,7 @@ func _run() -> void:
 	check(ship_energy>1.0,"the smaller Meridian firework is visible at 9.2 km")
 	check(ship_remote.save_png(OUT+"07-meridian-firework.png")==OK,"capture distant ship fireworks")
 	burst.hide()
+	var trim_control:=await capture()
 	var trim:=MeshInstance3D.new()
 	var strip:=BoxMesh.new()
 	strip.size=Vector3(110.0,12.0,12.0)
@@ -365,7 +368,8 @@ func _run() -> void:
 	var trim_energy:=0.0
 	for y in range(center.y-3,center.y+4):
 		for x in range(center.x-10,center.x+11):
-			trim_energy+=maxf(0.0,ship_trim.get_pixel(x,y).get_luminance()-distant_background.get_pixel(x,y).get_luminance())
+			trim_energy+=maxf(0.0,ship_trim.get_pixel(x,y).get_luminance()-trim_control.get_pixel(x,y).get_luminance())
+	print("PARTY OPTICS 9.2km hull trim energy: ",trim_energy)
 	check(trim_energy>.20,"the real hull accent shader is visible at 9.2 km")
 	check(ship_trim.save_png(OUT+"08-distant-ship-hull-trim.png")==OK,"capture distant Meridian hull lights")
 

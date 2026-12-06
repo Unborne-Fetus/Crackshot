@@ -7,7 +7,13 @@ varying float distance_gain;
 void vertex(){
 	vec3 center=(VIEW_MATRIX*vec4(MODEL_MATRIX[3].xyz,1.0)).xyz;
 	vec4 view=MODELVIEW_MATRIX*vec4(VERTEX,1.0);
-	distance_gain=smoothstep(1900.0,3900.0,length(center));
+	float range_m=length(center);
+	distance_gain=smoothstep(1900.0,3900.0,range_m);
+	// Preserve a minimum screen-space thickness for distant emissive trim.
+	// A 12 m cross section otherwise becomes subpixel at long range.
+	// This changes only the optical proxy, never the physical hull.
+	float thickness_gain=mix(1.0,max(1.0,range_m*0.004/12.0),distance_gain);
+	view.y=center.y+(view.y-center.y)*thickness_gain;
 	// Preserve skyline bearing and occlusion without streaming more terrain.
 	float farthest=-center.z+120.0;
 	if (clip_far>0.0 && farthest>clip_far*.98){
