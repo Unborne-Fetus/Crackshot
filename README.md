@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 337 (v0.337.0)
+
+- Further soften the lift's floor glow in response to the recorded request, with a .40 day and .30 night gain while preserving the handrail and surrounding steel finishes.
+- Retarget training-horizon probes to the approved port-side rooms and the canopy-finish witness to the actual side ceiling panels. Keep the same visual coverage and horizon assertions.
+- Align the older field-art regression with the requested removal of promenade lights and the arrival frame, explicitly retaining all seven recessed pavement colliders.
+
 ## Field Test 336 (v0.336.0)
 
 - Rework Meridian Twin Keels around the approved layout: put the glass skybridge directly beneath the circular Skyway and replace the oversized rectangular exterior with a fitted round shell.

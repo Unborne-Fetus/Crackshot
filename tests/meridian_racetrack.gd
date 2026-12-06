@@ -320,7 +320,8 @@ func _run() -> void:
 		track.set_cabin_night(phase)
 		var blend := smoothstep(0.0,1.0,phase)
 		var expected_gain := lerpf(Skyway.FLOOR_STRIP_DAY_GAIN,Skyway.FLOOR_STRIP_NIGHT_GAIN,blend)
-		check(is_equal_approx(float(track._cabin_floor_strip.get_shader_parameter(&"strip_gain")),expected_gain),"floor guide luminance follows a softer day/night curve")
+		var actual_gain := float(track._cabin_floor_strip.get_shader_parameter(&"strip_gain"))
+		check(is_equal_approx(actual_gain,expected_gain) and actual_gain>=.30-.001 and actual_gain<=.40+.001,"floor guide is readable but no more than forty percent of the full powered gain")
 		check(is_equal_approx(float(track._cabin_side_finish.get_shader_parameter(&"strip_gain")),1.0),"handrail lights remain at their original gain")
 		check(is_equal_approx(float(track._cabin_floor_finish.get_shader_parameter(&"powered_strip")),0.0),"floor plate retains baked steel lighting")
 		for suffix: String in ["Left","Right"]:

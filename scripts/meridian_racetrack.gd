@@ -14,8 +14,8 @@ const PORTAL_WIDTH := 4.42
 const PORTAL_HEIGHT := 3.16
 const LIFT_VIEW_LIGHT_CEILING := .9994
 # Low-mounted guidance is deliberately softer than the handrail lights.
-const FLOOR_STRIP_DAY_GAIN := .68
-const FLOOR_STRIP_NIGHT_GAIN := .52
+const FLOOR_STRIP_DAY_GAIN := .40
+const FLOOR_STRIP_NIGHT_GAIN := .30
 const LEGACY_HALF_STRAIGHT := 44.0 # Preserve the station/reporting envelope.
 const TURN := 60.0
 const HALF_LANE := 15.0

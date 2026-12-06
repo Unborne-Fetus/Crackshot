@@ -29,19 +29,19 @@ func _run() -> void:
 	var checkpoints: Array[Array] = [
 		[tutorial_mark,Arena.RangeId.ATRIUM],
 		[(Vector3(26.77,96.95,-5280.94)+Vector3.UP*RAMP_BASE.FLIGHT_RISE),Arena.RangeId.TUTORIAL],
-		[origin+Vector3(-45,0,0),Arena.RangeId.PLATES],
-		[origin+Vector3(-120,0,0),Arena.RangeId.ROBOTS],
+		[origin+Vector3(45,0,Arena.PORT_TRAINING_DEPTH),Arena.RangeId.PLATES],
+		[origin+Vector3(120,0,Arena.PORT_TRAINING_DEPTH),Arena.RangeId.ROBOTS],
 		[origin+Vector3(0,0,33),Arena.RangeId.STEALTH],
 		[tutorial_mark,Arena.RangeId.ATRIUM],
 	]
 	# Windows v138 marker: from just past the gate, the external skin
 	# crossed these upward sightlines inside the Sentry Foundry ceiling.
 	var hull: MeshInstance3D = world.base.get_node("MeridianCarrierHull/CarrierSkin")
-	var foundry_at: Vector3 = world.base.to_global(Vector3(101.54,10.69,-1.17))
+	var foundry_at: Vector3 = world.base.to_global(Vector3(-101.54,10.69,-Arena.PORT_TRAINING_DEPTH+1.17))
 	var rays: Array[Vector3] = []
 	for z: float in [-18.0,-9.0,0.0,9.0,18.0]:
 		for y: float in [11.0,15.0,18.0,21.8]:
-			rays.append(world.base.to_global(Vector3(150.0,y,z)))
+			rays.append(world.base.to_global(Vector3(-150.0,y,-Arena.PORT_TRAINING_DEPTH+z)))
 	for surface in hull.mesh.get_surface_count():
 		var vertices: PackedVector3Array = hull.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]
 		var ray_origin := hull.to_local(foundry_at)

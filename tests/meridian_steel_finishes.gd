@@ -67,7 +67,7 @@ func _run() -> void:
 		for shot: Array in [
 			["01-machined-deck",Vector3(8.8,10.4,-8.9),Vector3(1.7,9.1,5.9)],
 			["02-brushed-wall-and-rails",BRUSHED_EYE,BRUSHED_WALL],
-			["03-honed-canopy",Vector3(3.2,13.6,-8.5),Vector3(4.8,18.5,-12.6)]]:
+			["03-honed-canopy",Vector3(10.8,14.6,-6.6),Vector3(16.2,18.86,-7.6)]]:
 			camera.position = base.to_global(shot[1])
 			camera.look_at(base.to_global(shot[2]))
 			for mat: ShaderMaterial in base._atrium_steel_materials:
