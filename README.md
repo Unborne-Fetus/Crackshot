@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 393 (v0.393.0)
+
+- Add matching solid collision to seven pavilion roofs, seven pavilion fascias and the Brasswater shelter awning. Preserve their original geometry and rotation, standing clearance and all central access ramps. Keep the arrival plaque non-solid because it overlaps the approach. Extend the native settlement regression to cover all fifteen overhead pieces.
+
 ## Field Test 392 (v0.392.0)
 
 - Fix the explicit boolean type in the native settlement-support regression so Godot can parse the full collision check. Retain all v391 geometry and assertions.

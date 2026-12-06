@@ -83,6 +83,9 @@ func _run() -> void:
 			var support_count := 0
 			var pavilion_count := 0
 			var lantern_count := 0
+			var roof_count := 0
+			var fascia_count := 0
+			var awning_count := 0
 			for child in stop.get_children():
 				var mesh := child as MeshInstance3D
 				if mesh==null:
@@ -90,8 +93,14 @@ func _run() -> void:
 				var footing := bool(mesh.get_meta(&"settlement_footing",false))
 				var pavilion: bool = mesh.get_meta(&"structure_finish",&"")==&"post"
 				var lantern := bool(mesh.get_meta(&"lantern_support",false))
-				if not (footing or pavilion or lantern):
+				var roof: bool = mesh.get_meta(&"structure_finish",&"")==&"roof"
+				var fascia: bool = mesh.name==&"PavilionFascia"
+				var awning: bool = mesh.name==&"BrasswaterAwning"
+				if not (footing or pavilion or lantern or roof or fascia or awning):
 					continue
+				roof_count+=int(roof)
+				fascia_count+=int(fascia)
+				awning_count+=int(awning)
 				support_count+=int(footing)
 				pavilion_count+=int(pavilion)
 				lantern_count+=int(lantern)
@@ -107,11 +116,19 @@ func _run() -> void:
 						expect(box!=null and not collider.disabled and box.size.is_equal_approx(mesh.mesh.get_aabb().size),
 							"support collision fits the visible geometry")
 						expect(body.position.is_zero_approx() and collider.position.is_zero_approx(),"support collider is centered in the visible mesh")
+				if roof or fascia or awning:
+					var lower := INF
+					var bounds := mesh.mesh.get_aabb()
+					for corner in 8:
+						lower = minf(lower,(mesh.transform*bounds.get_endpoint(corner)).y)
+					expect(lower>2.2,"overhead collision retains standing clearance")
 				if footing:
 					expect(is_equal_approx(absf(mesh.position.x),10.5) and is_equal_approx(absf(mesh.position.z),6.6),
 						"footing remains at the corner, clear of the four central approaches")
 			expect(support_count==4 and pavilion_count==4 and lantern_count==(2 if row.id=="lantern" else 0),
 				"every original footing and pavilion support remains present at %s"%row.id)
+			expect(roof_count==1 and fascia_count==1 and awning_count==(1 if row.id=="brasswater" else 0),
+				"all original overhead structural pieces have matching collision at %s"%row.id)
 		expect(not wide._growth_clearance(p,20.0),"vegetation stays out of the settlement's approaches")
 		var cursor := display._screen(p,display._map_rect())
 		var target := display._pointer_target(cursor)
