@@ -84,6 +84,13 @@ const SPRINT_BOB_HEIGHT := 0.065
 const CROUCH_BOB_HEIGHT := 0.012
 const BOB_BLEND_RATE := 12.0
 const ADS_BOB_SCALE := 0.22
+enum Difficulty { EASY, NORMAL, HARD }
+var difficulty: int = Difficulty.NORMAL
+const DIFFICULTY_TITLES := ["The Ballad of Colts & Slugs", "No Planet for Old Bots", "The Mode With No Name"]
+const DIFFICULTY_DAMAGE := [0.65, 1.0, 1.45]
+const DIFFICULTY_REGEN_DELTA := [-0.85, 0.0, 1.50]
+const DIFFICULTY_REGEN_RATE := [1.25, 1.0, 0.67]
+
 const HEALTH_REGEN_DELAY := 2.5
 const MEDWEAVE_DELAY_BONUS := 0.75
 const HEALTH_REGEN_RATE := 48.0
@@ -1620,6 +1627,9 @@ func activate_energy_shield() -> bool:
 	shield_remaining = SHIELD_DURATION+(2.0 if commander_perks.has(&"aegis") else 0.0)
 	return true
 
+func set_difficulty(value: Variant) -> void:
+	difficulty = int(value) if value is int and value in [Difficulty.EASY, Difficulty.NORMAL, Difficulty.HARD] else Difficulty.NORMAL
+
 func take_damage(amount: float) -> void:
 	take_damage_from(amount,Vector3.INF)
 
@@ -1629,8 +1639,8 @@ func take_damage_from(amount: float, source: Vector3) -> void:
 	var previous := health
 	# Keep the earned Aegis reward useful without an activatable shield.
 	var resistance := .88 if commander_perks.has(&"aegis") else 1.0
-	health = maxf(0.0, health - amount*resistance)
-	_regen_wait = HEALTH_REGEN_DELAY-(MEDWEAVE_DELAY_BONUS if commander_perks.has(&"medweave") else 0.0)
+	health = maxf(0.0, health - amount*resistance*float(DIFFICULTY_DAMAGE[difficulty]))
+	_regen_wait = HEALTH_REGEN_DELAY+float(DIFFICULTY_REGEN_DELTA[difficulty])-(MEDWEAVE_DELAY_BONUS if commander_perks.has(&"medweave") else 0.0)
 	var bearing := Vector2.ZERO
 	if source.is_finite():
 		var offset := source-global_position
@@ -1657,7 +1667,7 @@ func _tick_health_regen(delta: float) -> void:
 	_regen_wait = maxf(0.0, _regen_wait - delta)
 	if time_to_heal <= 0.0:
 		return
-	health = minf(100.0, health + time_to_heal * HEALTH_REGEN_RATE)
+	health = minf(100.0, health + time_to_heal * HEALTH_REGEN_RATE * float(DIFFICULTY_REGEN_RATE[difficulty]))
 	health_changed.emit(health)
 
 func reset_player(at: Vector3) -> void:

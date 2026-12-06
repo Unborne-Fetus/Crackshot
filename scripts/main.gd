@@ -187,6 +187,7 @@ var hud: Control
 var menu: Control
 var menu_card: Panel
 var options_card: Panel
+var difficulty_picker: OptionButton
 var jukebox_picker: OptionButton
 var _jukebox_card: Panel
 var _jukebox_ambience := -1
@@ -3012,6 +3013,7 @@ func _dock(node: Control, anchor: Vector2, offset: Vector2, extent: Vector2) -> 
 func _load_audio_settings() -> void:
 	var config := ConfigFile.new()
 	if config.load(audio_settings_path)==OK:
+		player.set_difficulty(config.get_value(&"gameplay",&"difficulty",1))
 		for bus_name: StringName in VOLUME_BUSES:
 			var saved: Variant = config.get_value(&"audio",String(bus_name).to_lower(),100)
 			if (saved is float or saved is int) and is_finite(float(saved)):
@@ -3060,8 +3062,13 @@ func _toggle_control_changed(enabled: bool, action: StringName) -> void:
 		player.set_movement_toggle(action,enabled)
 	_save_settings()
 
+func _difficulty_changed(index: int) -> void:
+	player.set_difficulty(index)
+	_save_settings()
+
 func _save_settings() -> void:
 	var config := ConfigFile.new()
+	config.set_value(&"gameplay",&"difficulty",player.difficulty)
 	for bus_name: StringName in VOLUME_BUSES:
 		config.set_value(&"audio",String(bus_name).to_lower(),_volume_levels[bus_name])
 	config.set_value(&"world",&"surface_wear",_surface_age.enabled)
@@ -3687,7 +3694,7 @@ func _build_options() -> void:
 	surface_wear_check.add_theme_font_size_override("font_size",15)
 	surface_wear_check.add_theme_color_override("font_color",PAPER)
 	options_card.add_child(surface_wear_check)
-	_place(surface_wear_check,Vector2(30,381),Vector2(440,37))
+	_place(surface_wear_check,Vector2(30,381),Vector2(267,37))
 	surface_wear_check.toggled.connect(_surface_wear_changed)
 	_jukebox_card = Panel.new()
 	_jukebox_card.name = "MeridianJukebox"
@@ -3717,13 +3724,27 @@ func _build_options() -> void:
 	var done := _menu_button(_jukebox_card,"RETURN TO ATRIUM",Vector2(28,158),Vector2(444,42),false)
 	done.pressed.connect(_close_jukebox)
 	_jukebox_card.hide()
-	var reset_audio := _menu_button(options_card,"RESET AUDIO",Vector2(30,420),Vector2(440,29),false)
+	_place(_label(options_card,"DIFFICULTY",14,AQUA),Vector2(30,434),Vector2(110,23))
+	difficulty_picker = OptionButton.new()
+	difficulty_picker.name = "Difficulty"
+	difficulty_picker.accessibility_name = "Gameplay difficulty"
+	difficulty_picker.tooltip_text = "Changes damage taken and health recovery. Takes effect when you resume."
+	difficulty_picker.clip_text = true
+	var tiers := ["Easy","Normal","Hard"]
+	for i in tiers.size():
+		difficulty_picker.add_item("%s: %s"%[tiers[i],player.DIFFICULTY_TITLES[i]],i)
+	difficulty_picker.select(player.difficulty)
+	difficulty_picker.item_selected.connect(_difficulty_changed)
+	options_card.add_child(difficulty_picker)
+	_place(difficulty_picker,Vector2(140,422),Vector2(329,39))
+	_style_graphics_selector(difficulty_picker,false)
+	var reset_audio := _menu_button(options_card,"RESET AUDIO",Vector2(307,386),Vector2(163,29),false)
 	reset_audio.name = "ResetAudio"
 	reset_audio.accessibility_name = "Restore all three audio levels to defaults"
 	reset_audio.tooltip_text = "Restore Master, Music and Sound Effects to 100%. Other settings are preserved."
 	reset_audio.pressed.connect(_reset_audio_levels)
-	var back := _menu_button(options_card,"BACK",Vector2(29,455),Vector2(210,45),false)
-	_changelog_open = _menu_button(options_card,"CHANGELOG ›",Vector2(251,455),Vector2(220,45),false)
+	var back := _menu_button(options_card,"BACK",Vector2(29,476),Vector2(210,44),false)
+	_changelog_open = _menu_button(options_card,"CHANGELOG ›",Vector2(251,476),Vector2(220,44),false)
 	_changelog_open.name = "OpenChangelog"
 	_changelog_open.accessibility_name = "Open the local game changelog"
 	_changelog_open.pressed.connect(_open_changelog.bind(options_card,_changelog_open))

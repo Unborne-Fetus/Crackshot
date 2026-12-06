@@ -238,7 +238,7 @@ func build() -> void:
 		var specimen_mesh := _distant.get_item_mesh(id)
 		# Cloth dimensions changed after the shipped preview library was made.
 		# Use the current geometry for both the distant and detailed view.
-		if row.source in [&"cloth",&"commander",&"remnant",&"bike",&"dummy",&"fauna",&"canopy",&"understory"] or _is_painted_weapon_display(row) or (row.source==&"turret" and int(row.variant)==1):
+		if row.source in [&"cloth",&"polisher",&"commander",&"remnant",&"bike",&"dummy",&"fauna",&"canopy",&"understory"] or _is_painted_weapon_display(row) or (row.source==&"turret" and int(row.variant)==1):
 			# These models have changed since the shipped static library.
 			# Refresh the geometry and authored bounds together, so the
 			# live representation never jumps scale when it streams in.
@@ -810,7 +810,7 @@ func _build_specimen(id: int) -> void:
 const BREAKBEAM_DISPLAY_MASK := 1 << 17
 
 static func _is_painted_weapon_display(row: Dictionary) -> bool:
-	return int(row.variant) in [0,1] and row.source in [&"weapon",&"super"]
+	return int(row.variant) in [0,1,3] and row.source in [&"weapon",&"super"]
 
 static func _is_breakbeam_display(row: Dictionary) -> bool:
 	return int(row.variant)==0 and row.source in [&"weapon",&"super"]

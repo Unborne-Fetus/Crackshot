@@ -303,6 +303,12 @@ func _run() -> void:
 			assert(bounds.size.distance_to(authored.size*ratio)<.025,"detail does not jump scale "+str(entry.id)+" live="+str(bounds.size)+" baked="+str(authored.size*ratio))
 		if entry.id=="dummy":
 			assert(is_equal_approx(authored.size.y,room._factory.PlayerHeight.STAND_HEIGHT) and absf(bounds.size.y-1.82)<.025,"museum dummy follows standing player reference")
+		if entry.id=="hub_polisher":
+			assert(room._static_specimens[id].mesh==Room.PreviewBake.build(room._factory,room,entry),
+				"distant Cleaning Spray uses the current model, not the retired Polisher")
+		if entry.id in ["arsenal_3","super_3"]:
+			assert(room._static_specimens[id].mesh==Room.PreviewBake.build(room._factory,room,entry),
+				"distant Crimson Jasper shows the currently shipped model")
 		if entry.id=="cleaning_cloth":
 			assert(absf(authored.size.x-.621)<.005 and absf(authored.size.z-.504)<.005,"the distant cloth matches the enlarged live exhibit")
 		if entry.id=="basin_arch":
