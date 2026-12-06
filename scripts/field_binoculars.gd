@@ -25,7 +25,7 @@ static func draw_mask(panel: Control, step: int, touch: bool, workshop: bool=fal
 		var pb := middle+b*_radius(b,split,radius)
 		panel.draw_colored_polygon(PackedVector2Array([pa,middle+a*extent,middle+b*extent,pb]),cover)
 		panel.draw_line(pa,pb,edge,1.8,true)
-	var text := "%s   %s×   %s"%["INSPECTION" if workshop else "OBSERVATION",str(steps(workshop)[step]),"OPTICS / ZOOM" if touch else "SCROLL / Z ZOOM • H STOW"]
+	var text := "%s   %s×   %s"%["INSPECTION" if workshop else "OBSERVATION",str(steps(workshop)[step]),"OPTICS / ZOOM" if touch else "CLICK / SCROLL / Z ZOOM • H STOW"]
 	panel.draw_string(ThemeDB.fallback_font,middle+Vector2(-182,radius+25),text,HORIZONTAL_ALIGNMENT_CENTER,364,14,edge)
 
 static func _radius(ray: Vector2, split: float, radius: float) -> float:

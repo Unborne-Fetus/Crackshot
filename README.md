@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 406 (v0.406.0)
+
+- Tap J to skip the current radio track or hold J to open the existing song picker without requiring the Meridian cabinet. Touch skip remains immediate.
+- Allow the mounted player to pause or resume the portable radio with E and skip tracks with J. Keep the normal utility wheel restricted to on-foot play.
+- Add left and right mouse click zoom steps to the independent observation optic. Preserve its existing wheel, Z, touch, magnification limits and separate camera settings.
+
 ## Field Test 405 (v0.405.0)
 
 - Reduce Meridian glazing tint strength by 75 percent, including worn and cleaned states. Close both Skyway lift landings during transit and keep the rider centered on the car.

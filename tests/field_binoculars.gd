@@ -50,6 +50,12 @@ func _run() -> void:
 	check(Optics.MAGNIFICATIONS[game._binoculars_step]==9.0,"mouse wheel release does not add a notch")
 	scroll(game,MOUSE_BUTTON_WHEEL_DOWN)
 	check(Optics.MAGNIFICATIONS[game._binoculars_step]==6.0,"wheel down zooms out one notch")
+	scroll(game,MOUSE_BUTTON_LEFT)
+	check(Optics.MAGNIFICATIONS[game._binoculars_step]==9.0 and game._binoculars_active,"left click increases independent optic magnification")
+	scroll(game,MOUSE_BUTTON_LEFT,false)
+	check(Optics.MAGNIFICATIONS[game._binoculars_step]==9.0,"release does not repeat zoom")
+	scroll(game,MOUSE_BUTTON_RIGHT)
+	check(Optics.MAGNIFICATIONS[game._binoculars_step]==6.0 and game._binoculars_active,"right click decreases optic magnification")
 	var previous := game.player.aim_fov as float
 	for i in range(2,Optics.MAGNIFICATIONS.size()):
 		scroll(game,MOUSE_BUTTON_WHEEL_UP)

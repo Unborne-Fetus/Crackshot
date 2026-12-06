@@ -224,6 +224,7 @@ func _run() -> void:
 		"after one track finishes the next full recording also plays locally")
 	next_song = radio._track_bag.back()
 	key(game, KEY_J)
+	key(game, KEY_J, false)
 	check(radio.loading and radio.suppresses_ambient_weather(),"keyboard skip advances and keeps weather suppressed during the handoff")
 	var repeat := InputEventKey.new()
 	repeat.physical_keycode = KEY_J
@@ -242,6 +243,7 @@ func _run() -> void:
 	key(game, KEY_E)
 	game._update_utility_hold(game._utility_down_at+game.WHEEL_HOLD_MS+2)
 	key(game, KEY_J)
+	key(game, KEY_J, false)
 	check(radio.track_index==next_song,"skip is blocked by the utility wheel")
 	key(game, KEY_RIGHT)
 	key(game, KEY_ESCAPE)
@@ -273,8 +275,22 @@ func _run() -> void:
 		"equipping an actual reward keeps playing the same recording")
 	next_song = radio._track_bag.back()
 	key(game, KEY_J)
+	key(game, KEY_J, false)
 	await frames(2)
 	check(radio.track_index==next_song and radio.is_audible(),"J still works after a reward gear change")
+	key(game, KEY_J)
+	game._update_radio_hold(game._radio_down_at+game.WHEEL_HOLD_MS+1)
+	check(game._jukebox_card.visible and not game.playing and radio.track_index==next_song,"hold J opens the picker without skipping")
+	key(game, KEY_J, false)
+	game._close_jukebox()
+	await frames(18)
+	check(radio.track_index==next_song and radio.is_audible(),"closing portable picker preserves track")
+	game.player._set_motorcycle_active(true)
+	key(game, KEY_E)
+	check(radio.manually_paused,"mounted E pauses portable radio")
+	key(game, KEY_E)
+	check(not radio.manually_paused,"mounted E resumes portable radio")
+	game.player._set_motorcycle_active(false)
 	song_before = radio.stream
 	var base_pitch := radio.pitch_scale
 	var base_time := Engine.time_scale

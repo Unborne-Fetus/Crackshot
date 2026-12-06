@@ -284,6 +284,7 @@ var _utility_light: SpotLight3D
 var _utility_radio: AudioStreamPlayer
 var _utility_selected := Utility.FLASHLIGHT
 var _utility_down_at := -1
+var _radio_down_at := -1
 var score_label: Label
 var target_hits: int = 0
 var robot_down: bool = false
@@ -794,10 +795,7 @@ func _input(event: InputEvent) -> void:
 				_update_utility_label()
 			get_viewport().set_input_as_handled()
 			return
-		if event.is_action(&"field_radio_next"):
-			if event.is_action_pressed(&"field_radio_next") and not event.is_echo() and _can_skip_field_radio():
-				_utility_radio.skip_track()
-				_update_utility_label()
+		if _handle_radio_track_input(event):
 			get_viewport().set_input_as_handled()
 			return
 		if event.is_action_pressed(&"atlas") and not event.is_echo() and _materials_workshop():
@@ -900,7 +898,12 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if event.is_action(&"field_utility"):
-		if event.is_action_pressed(&"field_utility") and not event.is_echo():
+		if player.motorcycle_active:
+			if event.is_action_pressed(&"field_utility") and not event.is_echo() and _can_use_radio_controls():
+				_jukebox_ambience=-1
+				_utility_radio.toggle_station()
+				_update_utility_label()
+		elif event.is_action_pressed(&"field_utility") and not event.is_echo():
 			_begin_utility_press()
 		elif event.is_action_released(&"field_utility"):
 			_release_utility_press()
@@ -924,8 +927,7 @@ func _input(event: InputEvent) -> void:
 				KEY_ESCAPE: _close_utility(false)
 		get_viewport().set_input_as_handled()
 		return
-	if event.is_action_pressed(&"field_radio_next") and not event.is_echo() and _can_skip_field_radio():
-		_utility_radio.skip_track()
+	if _handle_radio_track_input(event):
 		get_viewport().set_input_as_handled()
 		return
 	if event.is_action(&"reward_cycle"):
@@ -1166,10 +1168,46 @@ func _can_use_workshop_radio() -> bool:
 	return is_instance_valid(_surface_workshop) and playing and capture_confirmed and not dead and player.active \
 		and not _workshop_directory_open() and not atlas.travel_loading and not (_playtest_marker_editor and _playtest_marker_editor.visible)
 
+func _can_use_radio_controls() -> bool:
+	var mounted := player.motorcycle_active and _can_use_gear_wheel() and player.active and not gear_wheel.visible and not atlas.travel_loading
+	return (_can_use_utility() or _can_use_workshop_radio() or mounted) and not utility_wheel.visible \
+		and _bunk_rest_elapsed<0.0 and not (_playtest_marker_editor and _playtest_marker_editor.visible)
+
 func _can_skip_field_radio() -> bool:
-	return (_can_use_utility() or _can_use_workshop_radio()) and not utility_wheel.visible \
-		and _bunk_rest_elapsed<0.0 and not (_playtest_marker_editor and _playtest_marker_editor.visible) \
-		and _utility_radio.can_skip()
+	return _can_use_radio_controls() and _utility_radio.can_skip()
+
+func _handle_radio_track_input(event: InputEvent) -> bool:
+	if not event.is_action(&"field_radio_next"):
+		return false
+	if event.is_echo():
+		return true
+	# Touch and controller actions retain their existing one-tap behavior.
+	if not event is InputEventKey:
+		if event.is_pressed() and _can_skip_field_radio():
+			_utility_radio.skip_track()
+		return true
+	if event.is_pressed():
+		if _can_use_radio_controls() and _radio_down_at<0:
+			_radio_down_at=Time.get_ticks_msec()
+	else:
+		if _radio_down_at>=0:
+			_update_radio_hold()
+			if _radio_down_at>=0:
+				_radio_down_at=-1
+				if _can_skip_field_radio():
+					_utility_radio.skip_track()
+	return true
+
+func _update_radio_hold(now_ms: int = -1) -> void:
+	if _radio_down_at<0:
+		return
+	if not _can_use_radio_controls():
+		_radio_down_at=-1
+		return
+	var now := Time.get_ticks_msec() if now_ms<0 else now_ms
+	if now-_radio_down_at>=WHEEL_HOLD_MS:
+		_radio_down_at=-1
+		_show_radio_picker()
 
 func _begin_utility_press(now_ms: int = -1) -> void:
 	if _utility_down_at<0 and not utility_wheel.visible and _can_use_utility():
@@ -1249,9 +1287,10 @@ func _update_utility_label() -> void:
 		radio_status_label.text = _utility_radio.status_text()
 		radio_status_label.visible = not radio_status_label.text.is_empty()
 		if radio_status_label.visible and not touch_mode and _utility_radio.can_skip():
-			radio_status_label.text = "J SKIP  •  "+radio_status_label.text
+			radio_status_label.text = "J SKIP / HOLD J CHOOSE  •  "+radio_status_label.text
 
 func _stop_utility() -> void:
+	_radio_down_at=-1
 	_close_utility(false)
 	_utility_light.hide()
 	_set_binoculars(false)
@@ -1268,6 +1307,10 @@ func _handle_observation_input(event: InputEvent) -> bool:
 	if event is InputEventMouseButton and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
 		if event.pressed:
 			_step_observation_zoom(1 if event.button_index==MOUSE_BUTTON_WHEEL_UP else -1)
+		return true
+	if event is InputEventMouseButton and event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:
+		if event.pressed:
+			_step_observation_zoom(1 if event.button_index==MOUSE_BUTTON_LEFT else -1)
 		return true
 	if event.is_action_pressed(&"cycle_zoom") and not event.is_echo():
 		_cycle_observation_zoom()
@@ -1570,6 +1613,7 @@ func _process(delta: float) -> void:
 	_update_wheel_hold()
 	_update_gear_hold()
 	_update_utility_hold()
+	_update_radio_hold()
 	if player.motorcycle_active and _utility_light.visible:
 		_utility_light.hide()
 		_update_utility_label()
@@ -3354,6 +3398,9 @@ func _can_use_jukebox() -> bool:
 func _open_jukebox() -> void:
 	if not _can_use_jukebox():
 		return
+	_show_radio_picker()
+
+func _show_radio_picker() -> void:
 	_pause(false)
 	menu_card.hide()
 	_jukebox_card.show()
@@ -3861,7 +3908,7 @@ func _build_options() -> void:
 	_jukebox_card.add_theme_stylebox_override("panel",_style(Color("#0b1a25fa"),Color("#33586a"),16))
 	menu.add_child(_jukebox_card)
 	_dock(_jukebox_card,Vector2(.5,.5),Vector2(-250,-110),Vector2(500,220))
-	_place(_label(_jukebox_card,"MERIDIAN JUKEBOX",26),Vector2(28,18),Vector2(444,39))
+	_place(_label(_jukebox_card,"RADIO TRACK PICKER",26),Vector2(28,18),Vector2(444,39))
 	_place(_label(_jukebox_card,"RADIO RECORDINGS / ORIGINAL AMBIENCE",13,AQUA),Vector2(28,62),Vector2(444,25))
 	jukebox_picker = OptionButton.new()
 	jukebox_picker.name = "JukeboxTrack"
@@ -3881,7 +3928,7 @@ func _build_options() -> void:
 	_place(jukebox_picker,Vector2(28,99),Vector2(444,41))
 	_style_graphics_selector(jukebox_picker,false)
 	jukebox_picker.item_selected.connect(_choose_jukebox)
-	var done := _menu_button(_jukebox_card,"RETURN TO ATRIUM",Vector2(28,158),Vector2(444,42),false)
+	var done := _menu_button(_jukebox_card,"RETURN TO GAME",Vector2(28,158),Vector2(444,42),false)
 	done.pressed.connect(_close_jukebox)
 	_jukebox_card.hide()
 	_place(_label(options_card,"DIFFICULTY",14,AQUA),Vector2(30,434),Vector2(110,23))
