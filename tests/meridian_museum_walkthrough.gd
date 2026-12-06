@@ -31,6 +31,9 @@ func _run() -> void:
 	root.add_child(game)
 	await process_frame
 	var rooms: Node3D = game._crew_quarters()
+	for sample: Vector3 in [Vector3.ZERO,Vector3(0,2,4),Vector3(3,-2,4),Vector3(-3,0,4),Vector3(2,1,-5),Vector3(-2,-1,-5),Vector3(0,0,20),Vector3(20,0,20),Vector3(-20,0,20),Vector3(0,10,-20)]:
+		var expected := Vector3(sample.x,0.,maxf(0.,sample.z)).limit_length(11.)
+		check((rooms.global_basis.inverse()*rooms.museum_return_motion(sample)).is_equal_approx(expected),"doorway motion preserves sideways speed and bounds forward speed")
 	game._start(false)
 	game._apply_capture_state(1.,true)
 	for i in 2:
@@ -62,9 +65,14 @@ func _run() -> void:
 			check(bounds.x<=area.x+.001 and bounds.y<=area.y+.001,"return sign fits the original sign face")
 		check(not game._save_campaign(false),"museum visit cannot replace campaign save")
 		game.player.rotation.y = PI
+		game.player._pitch = -.19 if i==0 else .17
+		game.player._head.rotation.x = game.player._pitch
+		var expected_pitch: float = game.player._pitch
 		game.player.velocity = Vector3.ZERO
 		game.player._reset_view_samples()
 		check(await _walk_until(game,false,115),"walking back through the matching alcove returns without Interact")
+		check(is_equal_approx(game.player._pitch,expected_pitch),"return preserves view pitch through each doorway")
+		check(absf(angle_difference(game.player.rotation.y,rooms.global_rotation.y+PI))<.001,"return maintains doorway-relative facing")
 		check(game.playing and game.capture_confirmed and not game._workshop_hub_visit and game.current_range==game.ARENA.RangeId.ATRIUM,
 			"exit returns to live Atrium")
 		check(game.player.global_position.distance_to(rooms.museum_return_feet(i))<.35,"return matches the entrance used")

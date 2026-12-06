@@ -199,6 +199,11 @@ func museum_crossing_at(world_point: Vector3) -> int:
 func museum_return_feet(id: int) -> Vector3:
 	return to_global(MUSEUM_ENTRANCES[id]+Vector3(0,.04,-.38))
 
+func museum_return_motion(velocity: Vector3) -> Vector3:
+	# Both return alcoves face +Z. Keep horizontal motion in the same
+	# oriented doorway frame; never carry inward or vertical speed across.
+	return global_basis*Vector3(velocity.x,0.,maxf(0.,velocity.z)).limit_length(11.)
+
 func _build_museum_entrances() -> void:
 	# Walkable, roofed vestibules behind the cutouts in the Atrium wall.
 	# End cap is beyond the transfer threshold, so a disabled transition

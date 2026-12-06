@@ -684,3 +684,7 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 ### Field Test 314 — carrier exterior material pass
 
 - Revisited `1f57a22de90b6b9bfc61e13b46292a4f` (v144 carrier visibility). Current hull has extensive later geometry changes; original coverage must be re-rendered before closing the report. Independently improve four previously flat carrier material surfaces with atlas tint, roughness, normal and ambient occlusion detail, fading to the original authored palette at distance. Preserve geometry, collision, window openings and the fifth emissive finish. Check the material bindings and five-batch budget. Runtime and rendered verification pending.
+
+### Field Test 315 — museum return motion continuity
+
+- Partial follow-up `5e08c9229e0fa00f6fa369e2f46abaa2`: existing doors support ordinary walk-through entry and exit but isolated rooms still relocate the player. Preserve the return view pitch and doorway-relative heading, retain sideways walking velocity and cap the horizontal total speed while discarding inward/vertical velocity. Keep the menu-return behavior unchanged. Add ten bounded velocity cases and both existing live walk-through pitch checks. This does not implement a physically connected museum or remove synchronous loading. Runtime confirmation pending.

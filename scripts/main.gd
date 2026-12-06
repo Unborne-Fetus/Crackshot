@@ -2733,10 +2733,17 @@ func _build_workshop_directory() -> void:
 func _tick_surface_workshop() -> void:
 	if _workshop_hub_visit and capture_confirmed and player.active and not _workshop_directory_open() \
 			and _surface_workshop.crosses_museum_return(player.global_position):
-		var speed := maxf(0.,player.velocity.z)
+		var quarters := _crew_quarters()
+		var return_motion: Vector3 = quarters.museum_return_motion(player.velocity)
+		var return_yaw: float = quarters.global_rotation.y+player.rotation.y
+		var return_pitch: float = player._pitch
 		_return_to_title()
 		_apply_capture_state(0.,true)
-		player.velocity = _crew_quarters().global_basis*Vector3(0.,0.,minf(11.,speed))
+		player.rotation.y = return_yaw
+		player._pitch = return_pitch
+		player._head.rotation.x = return_pitch
+		player.velocity = return_motion
+		player._reset_view_samples()
 		return
 	arena.set_physics_process(false)
 	arsenal.active = false
