@@ -70,14 +70,19 @@ func _run_mode(which:String, prefix:String) -> void:
 			print("World terrain high sample: ",highest)
 		"link_identity":
 			var counts:Dictionary={}
+			var sign_z:Dictionary={}
 			for label:Node in hub.get_node("KeelWayfinding").get_children():
 				if label is Label3D:
 					var key:String=label.text
 					counts[key]=counts.get(key,0)+1
+					sign_z[key]=label.position.z
 					_expect(label.font.get_string_size(label.text).x*label.pixel_size<9.3 if label.font!=null else label.pixel_size>0.0,"mounted label stays on fitted plate")
-			for title:String in ["MERIDIAN","MUSEUM","SKYWAY LIFT","PRESSURE HALL","SENTRY FOUNDRY","TUTORIAL"]:
+			for title:String in ["MERIDIAN","MUSEUM","SKYWAY LIFT","COMBAT SIM / LIVE DRILL","TARGET PRACTICE","COMBAT SIM / TUTORIAL"]:
 				_expect(counts.get(title,0)==1,"one unambiguous physical "+title+" sign")
-			_expect(not counts.has("STEALTH"),"no retired signage")
+			for retired:String in ["STEALTH","PRESSURE HALL","SENTRY FOUNDRY","TUTORIAL"]:
+				_expect(not counts.has(retired),"no retired signage: "+retired)
+			for pair:Array in [["COMBAT SIM / LIVE DRILL",36.4],["TARGET PRACTICE",-33.6],["COMBAT SIM / TUTORIAL",61.4]]:
+				_expect(absf(float(sign_z.get(pair[0],INF))-pair[1])<.25,"sign mounted at the correct physical entrance: "+pair[0])
 			_expect(_floor(hub,Vector3(66,11,0)) and _floor(hub,Vector3(-66,11,0)),"sign placement does not interrupt shared threshold floors")
 	arena.queue_free()
 	await process_frame

@@ -31,18 +31,37 @@ func _run() -> void:
 	# Exercise the same mesh/collider builder as the streamed Meridian approach.
 	for world: World in [wide,core]:
 		var land := Landscape.new()
-		land.build_hub(Vector3.ZERO)
+		land.build_hub(Vector3(0,0,118.0))
 		var fixture := Node3D.new()
 		world.add_child(fixture)
 		world._flush_landscape(fixture,land,"MeridianPromenade")
 		var pavement := fixture.get_node("MeridianPromenadeRoad") as MeshInstance3D
 		var solids := fixture.get_node("MeridianPromenadeCollision") as StaticBody3D
 		var bounds := pavement.mesh.get_aabb()
-		_expect(bounds.size.x>=10.799 and bounds.size.x<=10.801 and absf(bounds.size.z-120.02)<.002,
-			"both platform approaches render only the original central lane")
+		var carrier: Node3D = world.base
+		var hub: Node3D = carrier.get_node("MeridianTwinKeels")
+		var ramp_foot: Vector3 = hub.call(&"dry_ramp_foot")
+		var relative_foot := carrier.to_local(hub.to_global(ramp_foot))
+		var datum_y: float = relative_foot.y-carrier.RAMP_FOOT.y
+		_expect(absf(bounds.position.x+5.4)<.002 and absf(bounds.end.x-5.4)<.002
+			and absf(bounds.end.z-187.01)<.002 and absf(bounds.position.y-.016)<.002,
+			"both platform approaches preserve the central lane width, far road join and asphalt height")
+		_expect(absf(bounds.position.z-(relative_foot.z-.05))<.002 and absf(datum_y)<.002,
+			"the rendered apron meets the actual rebuilt ramp foot with 5 cm overlap at the Basin datum")
 		_expect(solids.get_child_count()==1,"obsolete turnout collision is also removed")
 		var shape := solids.get_child(0) as CollisionShape3D
-		_expect((shape.shape as BoxShape3D).size.is_equal_approx(Vector3(10.8,.24,120.02)),"straight approach retains its original solid footprint")
+		var box := shape.shape as BoxShape3D
+		var low := shape.position-box.size*.5
+		var high := shape.position+box.size*.5
+		_expect(absf(low.x-bounds.position.x)<.002 and absf(high.x-bounds.end.x)<.002
+			and absf(low.z-bounds.position.z)<.002 and absf(high.z-bounds.end.z)<.002
+			and absf(box.size.y-.24)<.002 and absf(high.y-.010)<.002,
+			"one unchanged-height drivable solid follows the exact visible pavement footprint")
+		for x: float in [-5.0,0.0,5.0]:
+			for setback: float in [.05,.5,1.0,1.75,2.25]:
+				var sample := Vector2(x,relative_foot.z+setback)
+				var footprint := Rect2(Vector2(low.x,low.z),Vector2(box.size.x,box.size.z))
+				_expect(footprint.has_point(sample),"nearest approach solid supports former ramp gap at %s"%sample)
 		fixture.free()
 	var network_data := wide.road_network_inputs()
 	var network := Route.build_network(network_data.roads,network_data.count)

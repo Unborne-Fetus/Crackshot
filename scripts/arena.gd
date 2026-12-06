@@ -183,14 +183,14 @@ func build(yield_frames: bool=false) -> void:
 	_pressure_runner(Vector3(0,3.8,-3.2),5.6,2.72,3.27,Color("#f6b476"),"02  /  TRACK")
 	_pressure_runner(Vector3(0,4.2,2.2),5.4,2.35,1.03,Color("#cb9cff"),"03  /  LEAD")
 	_tick_pressure_runners(0)
-	_label("PRESSURE HALL  /  PLATE DRILL",Vector3(-7,3.7,-9.0),"#f6dfbd",37,.012)
+	_label("TARGET PRACTICE  /  PLATE DRILL",Vector3(-7,3.7,-9.0),"#f6dfbd",37,.012)
 	foundry_room = _section("SentryFoundry",0.0,to_local(open_world.base.new_hub_anchor(&"TrainingFoundry"))-Vector3.UP*.05)
 	for i in 10:
 		_spawn_robot(Vector3(-6.+(i%3)*4.1,.06,-7.+floorf(i/3.)*4.7))
 		var guard: CharacterBody3D = enemies.back()
 		guard.arena_min_z=foundry_room.global_position.z-8.4
 		guard.arena_max_z=foundry_room.global_position.z+8.4
-	_label("SENTRY FOUNDRY  /  LIVE DRILL",Vector3(-7,3.7,-9.0),"#f6dfbd",37,.012)
+	_label("COMBAT SIM  /  LIVE DRILL",Vector3(-7,3.7,-9.0),"#f6dfbd",37,.012)
 	tutorial_room = _section("PortTutorial",0.0,to_local(open_world.base.new_hub_anchor(&"TrainingTutorial"))-Vector3.UP*.05)
 	_solid("Reinforced cargo cube",Vector3(1.7,1.55,1.44),Vector3(-2.9,.775,-3.25),"slate",Vector3.ZERO,true,.085)
 	_solid("Movement drill block",Vector3(1.7,.68,2.0),Vector3(3.5,.34,-3.2),"slate")

@@ -33,17 +33,43 @@ func _run() -> void:
 		[hub.to_global(Vector3(0,11.05,0)),Arena.RangeId.ATRIUM],
 		[hub.service_anchor(&"ArrivalCheckpoint"),Arena.RangeId.ATRIUM],
 	]
-	# Check the old collision defect at the actual new Foundry, rather than
-	# looking up a retired mesh by name and inspecting unrelated triangles.
+	# The old Foundry shell is now target practice. Check the original
+	# physical collision coordinates, not the former semantic room role.
 	await physics_frame
-	var foundry: Vector3 = hub.service_anchor(&"TrainingFoundry")
+	var foundry: Vector3 = hub.service_anchor(&"TrainingPlates")
 	for z:float in [-6.3,-3.1,0.0,3.1,6.3]:
 		for y:float in [1.65,2.6,4.1,5.7]:
 			var from := foundry+Vector3(13.0,y,z)*Vector3(.7,1,1)
 			var to := foundry+Vector3(3.5,y,z)
 			var ray:=PhysicsRayQueryParameters3D.create(from,to,1)
 			var hit:=root.world_3d.direct_space_state.intersect_ray(ray)
-			_check(hit.is_empty(),"new Foundry overhead travel lane is unobstructed: "+str(hit.get("collider","none"))+" "+str([z,y,hit.get("position")]))
+			_check(hit.is_empty(),"target-practice overhead travel lane is unobstructed: "+str(hit.get("collider","none"))+" "+str([z,y,hit.get("position")]))
+	_check(absf(hub.to_local(hub.service_anchor(&"TrainingPlates")).z+35.0)<.01,
+		"plates occupy the marked former Foundry bay")
+	_check(absf(hub.to_local(hub.service_anchor(&"TrainingFoundry")).z-37.0)<.01,
+		"live drill occupies the bay adjoining Tutorial")
+	_check(arena.targets.size()==15 and arena._pressure_runners.size()==3 and arena.enemies.size()==10
+		and arena.tutorial_enemies.size()==5,"room merger preserves the interactive drills")
+	var space := root.world_3d.direct_space_state
+	for height: float in [.3,1.65,2.35]:
+		var from: Vector3 = hub.to_global(Vector3(-103.5,11.0+height,50.1))
+		var to: Vector3 = hub.to_global(Vector3(-103.5,11.0+height,44.9))
+		var passage := PhysicsRayQueryParameters3D.create(from,to,1,[g.player.get_rid()])
+		_check(space.intersect_ray(passage).is_empty(),"walk through both former side walls at height %.2f" % height)
+	for z: float in [45.0,46.25,47.25,47.75,48.8,50.0]:
+		var floor_ray := PhysicsRayQueryParameters3D.create(hub.to_global(Vector3(-103.5,11.7,z)),
+			hub.to_global(Vector3(-103.5,10.2,z)),1,[g.player.get_rid()])
+		var floor_hit := space.intersect_ray(floor_ray)
+		_check(not floor_hit.is_empty() and absf(hub.to_local(floor_hit.get("position",Vector3.ZERO)).y-11.0)<.12,
+			"joined walk maintains a continuous floor at z=%.2f" % z)
+		var zone: int = arena.zone_at(hub.to_global(Vector3(-103.5,11.05,z)))
+		_check(zone==(Arena.RangeId.TUTORIAL if z>=47.5 else Arena.RangeId.ROBOTS),
+			"merged room retains activation and reset ownership at z=%.2f" % z)
+	var cover := PhysicsRayQueryParameters3D.create(hub.to_global(Vector3(-103.5,12.65,47.5)),
+		hub.to_global(Vector3(-103.5,12.65,39.6)),1,[g.player.get_rid()])
+	var cover_hit := space.intersect_ray(cover)
+	_check(not cover_hit.is_empty() and String(cover_hit.collider.name).begins_with("LiveLaneBaffle"),
+		"tutorial connection is protected from the direct live lane sightline")
 	for distance in range(4):
 		g._graphics[&"distance"] = distance
 		g._apply_graphics()

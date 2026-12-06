@@ -374,6 +374,9 @@ jobs:
       - uses: actions/checkout@v4
         if: startsWith(matrix.lane, 'updater-') == false && matrix.lane != 'boot'
         with:
+          # These lanes read the game only from the verified embedded pack.
+          # Checkout just the separately invoked test fixtures.
+          sparse-checkout: tests
           persist-credentials: false
       - uses: chickensoft-games/setup-godot@v2
         if: startsWith(matrix.lane, 'updater-') == false && matrix.lane != 'boot'
@@ -850,6 +853,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          sparse-checkout: tools
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
@@ -880,10 +884,18 @@ jobs:
             echo "This commit already has its immutable release."
             exit 0
           fi
-          tags="$(gh api --paginate "repos/$GH_REPO/tags" --jq '.[] | .name')"
-          if grep -Fxq "$tag" <<< "$tags"; then
+          # Check the literal tag instead of downloading the entire tag history.
+          # A confirmed 404 is the only fast path; fall back to the complete
+          # paginated check for an unexpected response (and fail closed on error).
+          if tag_lookup="$(gh api --include "repos/$GH_REPO/git/ref/tags/$tag" 2>&1)"; then
             echo "Tag $tag already exists; refusing to replace it." >&2
             exit 1
+          elif ! grep -Eq '^HTTP/[^[:space:]]+[[:space:]]+404([[:space:]]|$)' <<< "$tag_lookup"; then
+            tags="$(gh api --paginate "repos/$GH_REPO/tags" --jq '.[] | .name')"
+            if grep -Fxq "$tag" <<< "$tags"; then
+              echo "Tag $tag already exists; refusing to replace it." >&2
+              exit 1
+            fi
           fi
           # Assets were built and individually checksum-verified before the release gate.
           mapfile -t delta_assets < <(jq -r '.assets[].name | select(startswith("Crackshot-Windows-x64-from-") and endswith(".patch"))' windows-release.json)

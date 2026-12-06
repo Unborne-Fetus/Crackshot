@@ -64,6 +64,8 @@ const ROAD_GRADE_CORE := 17.0
 const ROAD_GRADE_EDGE := 38.0
 const ROAD_MAX_GRADE := .17
 const MERIDIAN_SPLIT_GRADE := Vector2(0.0,5355.43)
+# One seeded ribbonwood under the port deck rose through the floor.
+const MERIDIAN_PORT_RIBBONWOOD := Vector2(172.4533,4956.989)
 # Recorded paint convergences. Do not run polygon partitioning
 # across the whole world when only these small corridors need this repair.
 const ROAD_PAINT_JUNCTIONS := [Vector2(1.54,5922.17),Vector2(-2953.38,1101.92),
@@ -3694,12 +3696,17 @@ func _add_growth(q: Vector2,p: Vector2,h: float,form: int,width: float,height: f
 		for axis: Vector2 in [Vector2.LEFT,Vector2.RIGHT,Vector2.UP,Vector2.DOWN]:
 			base_y = minf(base_y,_rendered_height(q+axis*seat)-0.21)
 	var base := Vector3(delta.x,maxf(base_y,h-height*0.35),-delta.y)
-	var basis := Basis(Vector3.UP,yaw).scaled(Vector3(width,height,width))
+	# Leave the seed, anchor, width and all neighbors alone. Shorten just the
+	# documented ribbonwood, including its solid trunk, below the port floor.
+	var planted_height := height
+	if form==9 and q.distance_squared_to(MERIDIAN_PORT_RIBBONWOOD)<.0025:
+		planted_height *= .82
+	var basis := Basis(Vector3.UP,yaw).scaled(Vector3(width,planted_height,width))
 	variants[form].append(Transform3D(basis,base))
 	tint.a = 1.0-ripple_contact
 	colors[form].append(tint)
 	if height>3.2:
-		solids.append([form,Transform3D(Basis(Vector3.UP,yaw),base),Vector3(width,height,width)])
+		solids.append([form,Transform3D(Basis(Vector3.UP,yaw),base),Vector3(width,planted_height,width)])
 func _box_group(holder: Node3D,size: Vector3,at: Vector3,material: Material,solid: bool,rotation_basis: Basis) -> void:
 	var at_in_site := _building.to_local(holder.to_global(at))
 	var orientation := (_building.global_basis.inverse()*holder.global_basis*rotation_basis).orthonormalized()

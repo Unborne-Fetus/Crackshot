@@ -59,6 +59,25 @@ func _run() -> void:
 			var radial := (vertices[i]+vertices[i+1]+vertices[i+2])/3.0-center
 			radial.y=0
 			check(skin_normals[i].dot(radial)>0.0,"mirrored carrier plating faces outward")
+	var arrival:=hub.get_node("StarboardArrival")
+	var jambs:=arrival.find_children("RecessedPortalJamb*","MeshInstance3D",false,false)
+	check(jambs.size()==2,"two slim jambs frame the entry")
+	for node in jambs:
+		var jamb:=node as MeshInstance3D
+		var arch_size:Vector3=(jamb.mesh as BoxMesh).size
+		check(arch_size.x<1.0 and arch_size.z<1.0,"no full-height wall extends back into the atrium")
+	var panes:=arrival.find_children("HubGlazedWing*","MeshInstance3D",false,false)
+	var sills:=arrival.find_children("HubLowerGlazingSill*","MeshInstance3D",false,false)
+	var shoulders:=arrival.find_children("BowShoulder*","MeshInstance3D",false,false)
+	check(panes.size()==2 and sills.size()==2 and shoulders.size()==2,"both glazing wings retain glass, sill and upper trim")
+	for i in mini(panes.size(),mini(sills.size(),shoulders.size())):
+		var pane:=panes[i] as MeshInstance3D
+		var sill:=sills[i] as MeshInstance3D
+		var shoulder:=shoulders[i] as MeshInstance3D
+		var plan_offset:=pane.position-shoulder.position
+		plan_offset.y=0.0
+		check(absf(plan_offset.dot(pane.basis.x))<.001 and pane.basis.z.dot(shoulder.basis.y)>.999,"the pane is centered and parallel to the upper trim")
+		check(Vector2(pane.position.x,pane.position.z).is_equal_approx(Vector2(sill.position.x,sill.position.z)) and pane.basis.is_equal_approx(sill.basis),"window and sill align with the same slanted rail")
 	var track := hub.get_node("OpenSkyCircularTrack")
 	var bowl := track.get_node("StructuralRaceBowlUnderside") as MeshInstance3D
 	var riser := track.get_node("InfieldDatumRiser") as MeshInstance3D
@@ -155,6 +174,15 @@ func _run() -> void:
 				solids[shape.size]=shape
 	check(glazing==3 and housings==9 and trim==4,"gallery retains outer glazing and two inboard spans, nine housed lights and four fitted trims")
 	var space:=hub.get_world_3d().direct_space_state
+	for x:float in [83.8,91.0,98.2]:
+		var entry_ray:=PhysicsRayQueryParameters3D.create(hub.to_global(Vector3(x,12.5,72)),hub.to_global(Vector3(x,12.5,88)),1,[game.player.get_rid()])
+		check(space.intersect_ray(entry_ray).is_empty(),"the old chunky jamb positions no longer obstruct the atrium floor")
+	for node in panes:
+		var pane:=node as MeshInstance3D
+		var cross:Vector3=pane.basis.x*1.5
+		var pane_ray:=PhysicsRayQueryParameters3D.create(hub.to_global(pane.position-cross),hub.to_global(pane.position+cross),1,[game.player.get_rid()])
+		var pane_hit:=space.intersect_ray(pane_ray)
+		check(not pane_hit.is_empty() and String(pane_hit.collider.name).begins_with("HubGlazedWing"),"the moved glazing remains physically solid at its visible location")
 	await physics_frame
 	await physics_frame
 	for z: float in [-3.4,0.0,3.4]:

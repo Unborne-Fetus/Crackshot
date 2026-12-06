@@ -4,6 +4,13 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 375 (v0.375.0)
+
+- Meridian training: connect Tutorial and the old Pressure Hall as a Combat Sim with a protected tutorial side and a gated live drill. Move all 15 plates, including three moving targets, into the former Sentry Foundry as Target Practice.
+- Replace the bulky arrival throat with a slim portal arch, align the windows with the diagonal trim, and shorten only the Ribbonwood that touched through the port deck.
+- Keep all seven previous Meridian report repairs and test the exact pavement and collision at the new ramp join. Update the Web training checks to exercise the live hub and room behavior.
+- Download only the Windows smoke fixtures and publisher tools in the jobs that use them. Check the exact version tag before publishing, with the complete tag scan as a fallback.
+
 ## Field Test 374 (v0.374.0)
 
 - Meridian: join the approach road to the darkened ramp with matching pavement and collision. Blend the lift's outdoor lighting through the upper exit instead of switching as soon as the car leaves the lower floor.

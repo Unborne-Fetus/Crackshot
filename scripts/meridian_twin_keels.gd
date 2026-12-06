@@ -58,8 +58,8 @@ func _ready() -> void:
 	_mark("PortLanding",PORT_LANDING)
 	_mark("StarboardLanding",STARBOARD_LANDING)
 	_mark("TrainingTutorial",Vector3(-102,DECK_Y+.05,61))
-	_mark("TrainingPlates",Vector3(-102,DECK_Y+.05,37))
-	_mark("TrainingFoundry",Vector3(-102,DECK_Y+.05,-35))
+	_mark("TrainingPlates",Vector3(-102,DECK_Y+.05,-35))
+	_mark("TrainingFoundry",Vector3(-102,DECK_Y+.05,37))
 	_mark("PlayerStart",HUB_SPAWN)
 
 func _style() -> void:
@@ -252,18 +252,29 @@ func _arrival() -> void:
 		var o:=Vector3(side*5.52,.16,0)
 		_beam(n,"RoadGuard",foot+o+Vector3.UP*.40,ARRIVAL_THRESHOLD+o+Vector3.UP*.40,.83,"rim",true)
 		_beam(n,"RoadEdgeLight",foot+o+Vector3.UP*.84,ARRIVAL_THRESHOLD+o+Vector3.UP*.84,.08,"light")
+	# Keep a slim entry arch rather than two full-depth solid walls. The
+	# surrounding bow canopy remains the actual overhead weather cover.
+	const PORTAL_Z := 89.0
 	for x: float in [83.8,98.2]:
-		_box(n,"RecessedPortalJamb",Vector3(x,14.15,81),Vector3(2.7,6.3,22),"panel",true)
-		_box(n,"PortalVerticalLight",Vector3(x,14.1,92.08),Vector3(.16,4.3,.12),"light")
-	_box(n,"RecessedPortalLintel",Vector3(91,17.25,81),Vector3(17.1,1.05,22),"panel",true)
+		_box(n,"RecessedPortalJamb",Vector3(x,14.10,PORTAL_Z),Vector3(.82,6.20,.92),"panel",true)
+		_box(n,"PortalVerticalLight",Vector3(x,14.1,PORTAL_Z+.49),Vector3(.16,4.3,.12),"light")
+	_box(n,"RecessedPortalLintel",Vector3(91,17.51,PORTAL_Z),Vector3(15.22,.64,.92),"panel",true)
 	var bow:=_surface()
 	_quad(bow,Vector3(67,17.85,53),Vector3(115,17.85,53),Vector3(104,17.85,91),Vector3(78,17.85,91))
 	_finish(n,"IntegratedBowOverhang",bow,"floor",true)
 	for edge: float in [-1,1]:
-		_beam(n,"BowShoulder",Vector3(91+edge*23.7,17.60,54),Vector3(91+edge*13.1,17.60,91),.68,"panel")
+		var shoulder_start:=Vector3(91+edge*23.7,17.60,54)
+		var shoulder_end:=Vector3(91+edge*13.1,17.60,91)
+		_beam(n,"BowShoulder",shoulder_start,shoulder_end,.68,"panel")
 		_beam(n,"PortalWingLight",Vector3(91+edge*14,17.35,89),Vector3(91+edge*7.8,17.35,91),.08,"light")
-		_box(n,"HubGlazedWing",Vector3(91+edge*17.6,14.50,68.0),Vector3(.24,6.70,26.5),"glass",true)
-		_box(n,"HubLowerGlazingSill",Vector3(91+edge*17.6,11.37,68.0),Vector3(.48,.73,26.5),"rim",true)
+		# Derive window and sill directly from the diagonal trim datum. Mesh
+		# and physics share the same yaw, so a glass panel is not left floating.
+		var glazing_axis:=shoulder_end-shoulder_start
+		var midpoint_at_glass:=shoulder_start.lerp(shoulder_end,14.0/37.0)
+		var glazing_basis:=Basis(Vector3.UP,atan2(glazing_axis.x,glazing_axis.z))
+		var glazing_length:=glazing_axis.length()*26.5/37.0
+		_box(n,"HubGlazedWing",Vector3(midpoint_at_glass.x,14.50,midpoint_at_glass.z),Vector3(.24,6.70,glazing_length),"glass",true,glazing_basis)
+		_box(n,"HubLowerGlazingSill",Vector3(midpoint_at_glass.x,11.37,midpoint_at_glass.z),Vector3(.48,.73,glazing_length),"rim",true,glazing_basis)
 	_glow(n,Vector3(91,15.8,84.0),13.,1.15)
 	_box(n,"RecessedPortalLight",Vector3(91,16.66,89),Vector3(10.4,.1,.20),"light")
 
@@ -435,13 +446,31 @@ func _port_rooms() -> void:
 		_box(n,rooms[i]+"Roof",Vector3(-100,18.1,z),Vector3(27.7,.72,22.7),"panel",true)
 		_box(n,rooms[i]+"ExteriorGlass",Vector3(-113.4,14.4,z),Vector3(.27,6.8,22.17),"glass",true)
 		for dz: float in [-11.,11.]:
-			_box(n,rooms[i]+"SideWall",Vector3(-100,14.4,z+dz),Vector3(27,6.8,.38),"panel",true)
+			# Both facing bulkheads open to one enclosed combat sim. Leave
+			# the original upper planes and the two exterior entries intact.
+			if (i==0 and dz<0) or (i==1 and dz>0):
+				_box(n,rooms[i]+"LinkJamb",Vector3(-110.25,14.4,z+dz),Vector3(6.5,6.8,.38),"panel",true)
+				_box(n,rooms[i]+"LinkJamb",Vector3(-93.25,14.4,z+dz),Vector3(13.5,6.8,.38),"panel",true)
+				_box(n,rooms[i]+"LinkHeader",Vector3(-103.50,16.56,z+dz),Vector3(7.0,2.48,.38),"panel",true)
+			else:
+				_box(n,rooms[i]+"SideWall",Vector3(-100,14.4,z+dz),Vector3(27,6.8,.38),"panel",true)
 		for dz: float in [-8.,8.]:
 			_box(n,rooms[i]+"EntryWing",Vector3(-87,14.4,z+dz),Vector3(.50,6.8,6.0),"glass",true)
 		_box(n,rooms[i]+"Bench",Vector3(-107.7,11.6,z),Vector3(6,1.2,4.5),"wood",true)
 		_box(n,rooms[i]+"Lintel",Vector3(-87,17.21,z),Vector3(.45,.70,10),"panel",true)
 		_box(n,rooms[i]+"CeilingLight",Vector3(-100,17.63,z),Vector3(10.0,.13,.39),"light")
 		_glow(n,Vector3(-101,16,z),12,.8)
+	var link:=Node3D.new()
+	link.name="CombatSimConnection"
+	n.add_child(link)
+	_box(link,"LinkRoof",Vector3(-103.50,18.10,47.50),Vector3(7.85,.72,2.42),"panel",true)
+	for x: float in [-107.25,-99.75]:
+		_box(link,"LinkWall",Vector3(x,14.40,47.50),Vector3(.58,6.8,3.12),"panel",true)
+	_box(link,"LinkCeilingLight",Vector3(-103.50,17.63,47.50),Vector3(3.7,.13,.4),"light")
+	# A dogleg breaks the line from the training route into the live lane.
+	# The overlap with the portal sightline is deliberate; both flanks
+	# remain open and the connecting centerline has walkable clearance.
+	_box(link,"LiveLaneBaffle",Vector3(-103.50,12.60,41.45),Vector3(7.5,3.2,.48),"panel",true)
 
 func _port_profile() -> void:
 	var n:=_parent("ContinuousPortRoofAndGlazedTrainingElevation")
@@ -566,12 +595,14 @@ func layout_zone(world_at: Vector3) -> StringName:
 	if p.y>=DECK_Y-.31 and p.y<DECK_Y+5.25 and p.x>-INNER_X-.05 and p.x<=72.05 and absf(p.z)<4.40:
 		return &"skybridge"
 	if p.y>=DECK_Y-.32 and p.y<18.05 and p.x>=-113.40 and p.x<=-86.70:
+		if p.x>-107.0 and p.x < -100.0 and p.z>=46.0 and p.z<=49.0:
+			return &"tutorial" if p.z>=47.5 else &"sentry_foundry"
 		if absf(p.z-60)<11.2:
 			return &"tutorial"
 		if absf(p.z-35)<11.2:
-			return &"pressure_hall"
-		if absf(p.z+35)<11.2:
 			return &"sentry_foundry"
+		if absf(p.z+35)<11.2:
+			return &"pressure_hall"
 	# The walkable gallery threshold is inside, not a slice of Basin weather.
 	if absf(p.x-91.0)<4.10 and p.z>=36.0 and p.z<=37.05 and p.y>=DECK_Y-.25 and p.y<17.80:
 		return &"hub"
@@ -670,9 +701,9 @@ func _detail_floor_routes() -> void:
 		["MERIDIAN",Vector3(91,15.45,88),"#f5dfc3"],
 		["MUSEUM",Vector3(91,16.75,36.24),"#f5dfc3"],
 		["SKYWAY LIFT",Vector3(-86.4,15.0,5.58),"#bce9df"],
-		["PRESSURE HALL",Vector3(-87,17.2,36.4),"#f5dfc3"],
-		["SENTRY FOUNDRY",Vector3(-87,17.2,-33.6),"#f5dfc3"],
-		["TUTORIAL",Vector3(-87,17.2,61.4),"#f5dfc3"],
+		["COMBAT SIM / LIVE DRILL",Vector3(-87,17.2,36.4),"#f5dfc3"],
+		["TARGET PRACTICE",Vector3(-87,17.2,-33.6),"#f5dfc3"],
+		["COMBAT SIM / TUTORIAL",Vector3(-87,17.2,61.4),"#f5dfc3"],
 	]:
 		var label:=Label3D.new()
 		label.text=arrow[0]

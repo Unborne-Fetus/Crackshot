@@ -1,9 +1,6 @@
 extends SceneTree
 
 const Game := preload("res://main.tscn")
-const CubeMark := Vector3(-72.2,96.95,-5290.82)
-const ShootMark := Vector3(-43.02,96.95,-5283.11)
-const State := "user://qa_pressure_targets.cfg"
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -14,8 +11,9 @@ func _settle(ticks: int) -> void:
 
 func _run() -> void:
 	var game := Game.instantiate()
-	game.campaign_save_path = State
-	game.reward_save_path = State+".rewards"
+	var state := "user://qa_pressure_targets_%d.cfg" % Time.get_ticks_usec()
+	game.campaign_save_path = state
+	game.reward_save_path = state+".rewards"
 	root.add_child(game)
 	await process_frame
 	var level: Node3D = game.arena
@@ -23,17 +21,14 @@ func _run() -> void:
 	var body: CharacterBody3D = game.player
 	var arsenal: Node3D = game.arsenal
 	body.active = false
-	var cube_feet := Vector3(CubeMark.x,hall.global_position.y-.04,CubeMark.z)
-	var shoot_feet := Vector3(ShootMark.x,hall.global_position.y-.04,ShootMark.z)
-	body.relocate_player(cube_feet)
-	await _settle(4)
+	var hub: Node3D = level.open_world.base._new_hub
+	var shoot_feet: Vector3 = hall.to_global(Vector3(8.0,.05,6.9))
+	assert(absf(hub.to_local(hall.global_position).z+35.0)<.01,"Target Practice occupies the marked former Foundry")
+	body.relocate_player(shoot_feet)
+	level.set_environment_motion_active(true)
+	await _settle(3)
 	assert(level.zone_at(body.global_position)==level.RangeId.PLATES)
-	var center_local := hall.to_local(cube_feet)
-	var look := -Basis(Vector3.UP,deg_to_rad(74.8)).z
-	var eye := cube_feet+Vector3.UP*.83
-	var nearest := PhysicsRayQueryParameters3D.create(eye,eye+look*5.7,1,[body.get_rid()])
-	assert(level.get_world_3d().direct_space_state.intersect_ray(nearest).is_empty(),"marked orange-lined cube and its collision are removed")
-	assert(center_local.distance_to(Vector3(11.1,0,-29.85))<5.5)
+	var space := level.get_world_3d().direct_space_state
 	var capsule := CapsuleShape3D.new()
 	capsule.height = 1.52
 	capsule.radius = .29
@@ -41,19 +36,19 @@ func _run() -> void:
 	sweep.shape = capsule
 	sweep.collision_mask = 1
 	sweep.exclude = [body.get_rid()]
-	for z: float in [-28.0,-29.0,-29.85,-30.5,-31.2]:
-		sweep.transform = Transform3D(Basis.IDENTITY,hall.to_global(Vector3(11.1,.80,z)))
-		assert(level.get_world_3d().direct_space_state.intersect_shape(sweep).is_empty(),"walking volume clear through exact cube footprint")
-	var cover := PhysicsRayQueryParameters3D.create(hall.to_global(Vector3(1.5,.45,-7.7)),
-		hall.to_global(Vector3(4.3,.45,-7.7)),1,[body.get_rid()])
-	assert(String(level.get_world_3d().direct_space_state.intersect_ray(cover).collider.name).begins_with("Reinforced cargo cube"),
-		"intended midrange cover is still present")
-
-	body.relocate_player(shoot_feet)
-	level.set_environment_motion_active(true)
-	await _settle(3)
+	# The firing aisle is walkable in the actual new shell, and the
+	# movement drill retains its physical cover in the connected sim.
+	for z: float in [3.8,4.65,5.4,6.1,6.9,7.3]:
+		sweep.transform = Transform3D(Basis.IDENTITY,hall.to_global(Vector3(8.0,.85,z)))
+		assert(space.intersect_shape(sweep).is_empty(),"target practice firing aisle is obstructed")
+	var tutorial: Node3D = level.tutorial_room
+	var cover := PhysicsRayQueryParameters3D.create(tutorial.to_global(Vector3(-2.9,.56,-5.2)),
+		tutorial.to_global(Vector3(-2.9,.56,-3.2)),1,[body.get_rid()])
+	var cover_hit := space.intersect_ray(cover)
+	assert(not cover_hit.is_empty() and String(cover_hit.collider.name).begins_with("Reinforced cargo cube"),
+		"combat sim retains the intended armored movement cover")
 	assert(level.targets.size()==15 and level.target_count==15 and level._pressure_runners.size()==3)
-	assert(level.tutorial_targets.size()==2)
+	assert(level.tutorial_targets.size()==3)
 	var first_positions:=PackedVector3Array()
 	for rail: Dictionary in level._pressure_runners:
 		first_positions.append(rail.body.position)
@@ -70,7 +65,7 @@ func _run() -> void:
 		assert(is_equal_approx(mover.position.y,rail.center.y) and is_equal_approx(mover.position.z,rail.center.z))
 		var now: Vector3 = mover.global_position
 		var hit: Dictionary = arsenal._ray(camera_at,now,exclusions)
-		assert(hit.get("collider")==mover,"marked firing point sees real moving target at %s; hit %s" % [now,hit.get("collider")])
+		assert(hit.get("collider")==mover,"target practice firing line sees real moving target at %s; hit %s" % [now,hit.get("collider")])
 		arsenal._damage_ray(camera_at,camera_at.direction_to(now),85.,24.,1,Color.WHITE)
 		assert(is_equal_approx(mover.health,mover.capacity-24.) and mover.can_lock(),"real weapon damage tracks live position")
 		arsenal._damage_ray(camera_at,camera_at.direction_to(now),85.,64.,1,Color.WHITE)
@@ -94,8 +89,8 @@ func _run() -> void:
 	body.relocate_player(level.spawn_point)
 	await _settle(8)
 	for i in froze.size():
-		assert(level._pressure_runners[i].body.position==froze[i],"movement is dormant outside Pressure Hall")
-	assert(not FileAccess.file_exists(State))
+		assert(level._pressure_runners[i].body.position==froze[i],"movement is dormant outside Target Practice")
+	assert(not FileAccess.file_exists(state))
 	game.free()
-	print("CRACKSHOT PRESSURE TARGETS PASS: cleared marked cube sightline and footprint; three moving plate hitboxes, independent state and range reset")
+	print("CRACKSHOT PRESSURE TARGETS PASS: clear firing aisle, preserved movement cover; three moving plate hitboxes, independent state and range reset")
 	quit()

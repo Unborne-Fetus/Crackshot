@@ -8,6 +8,9 @@ class RecordWorld extends "res://scripts/open_world.gd":
 	var safe := true
 	var watched := Vector2i(-1,-1)
 	var routed := 0
+	var port_ribbonwood_tops := PackedFloat32Array()
+	var port_ribbonwood_heights := PackedFloat32Array()
+	var port_ribbonwood_neighbors := 0
 	func _batch(holder: Node3D,label: String,mesh: Mesh,instances: Array,colors: Array=[]) -> void:
 		super._batch(holder,label,mesh,instances,colors)
 		if watched.x<0 or str(holder.name)!="Frontier_%d_%d"%[watched.x,watched.y]:
@@ -20,6 +23,13 @@ class RecordWorld extends "res://scripts/open_world.gd":
 		for transform: Transform3D in instances:
 			var pos := transform.origin
 			var q := _origin(watched)+Vector2(pos.x,-pos.z)
+			if watched==Vector2i(41,38) and label=="RibbonwoodGroves":
+				if q.distance_squared_to(Vector2(172.4533,4956.989))<.0025:
+					var bounds := (holder.global_transform*transform)*mesh.get_aabb()
+					port_ribbonwood_tops.append(bounds.end.y)
+					port_ribbonwood_heights.append(transform.basis.get_scale().y)
+				elif q.distance_squared_to(Vector2(170.82,4963.41))<576.0:
+					port_ribbonwood_neighbors += 1
 			if not _growth_clearance(q,20.0 if canopy else (12.0 if cover else 9.5)):
 				safe = false
 			if _trail_distance(q,watched)<24.0:
@@ -137,6 +147,26 @@ func _run() -> void:
 	var art_failed := FLORA.LARGE_NAMES.size()+FLORA.GROUND_NAMES.size()!=24
 	if not _meadow_placement(world):
 		art_failed=true
+	# Audit the same production transform and collision inputs at the marked
+	# port corner. The original leaf mesh reached y123.95, above the live floor.
+	var port_tile:=Vector2i(41,38)
+	world.watched=port_tile
+	world._ensure_chunk(port_tile)
+	var port:Node3D=world.chunks[port_tile]
+	var port_floor:float=world.base.new_hub_anchor(&"PortLanding").y-.05
+	var shortened_trunks := 0
+	for fixture:Array in port.get_meta(&"growth_collision",[]):
+		var pose:Transform3D=fixture[1]
+		var q:=world._origin(port_tile)+Vector2(pose.origin.x,-pose.origin.z)
+		var size:Vector3=fixture[2]
+		if fixture[0]==9 and q.distance_squared_to(Vector2(172.4533,4956.989))<.0025 and absf(size.y-16.4262)<.02:
+			shortened_trunks += 1
+	if world.port_ribbonwood_tops.size()!=1 or world.port_ribbonwood_tops[0]>port_floor-.75 or absf(world.port_ribbonwood_heights[0]-16.4262)>.02 or world.port_ribbonwood_neighbors<4 or shortened_trunks!=1:
+		printerr("MERIDIAN PORT FOLIAGE FAIL: marked crown, neighboring stands, or trunk clearance changed")
+		art_failed=true
+	else:
+		print("MERIDIAN PORT FOLIAGE PASS: marked crown below flight deck; four neighboring trees and matching trunk retained")
+	world._forget_chunk(port_tile)
 	# Compare the actual reported tile against the original field-cover
 	# budget, using the same live height, trail and clearance queries.
 	var foothill_key: Vector2i = world._cell(world.FOOTHILL_COVER_REFERENCE)

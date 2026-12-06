@@ -1,19 +1,21 @@
 extends SceneTree
 
-var failures: int = 0
+var failures := 0
 
 func _initialize() -> void:
 	call_deferred("_run")
 
-func _expect(ok: bool, text: String) -> void:
+func _expect(ok: bool, label: String) -> void:
 	if not ok:
 		failures += 1
-		printerr("CRACKSHOT VISUAL ARENA FAIL: ", text)
+		printerr("CRACKSHOT VISUAL ARENA FAIL: ", label)
 
-func _cast(arena: Node3D, a: Vector3, b: Vector3) -> Dictionary:
-	var hall = arena.get(&"hall_room")
-	var ray := PhysicsRayQueryParameters3D.create(hall.to_global(a),hall.to_global(b),1)
-	return arena.get_world_3d().direct_space_state.intersect_ray(ray)
+func _world_ray(level: Node3D, a: Vector3, b: Vector3) -> Dictionary:
+	return level.get_world_3d().direct_space_state.intersect_ray(
+		PhysicsRayQueryParameters3D.create(a,b,1))
+
+func _cast(level: Node3D, room: Node3D, a: Vector3, b: Vector3) -> Dictionary:
+	return _world_ray(level,room.to_global(a),room.to_global(b))
 
 func _run() -> void:
 	var level = load("res://scripts/arena.gd").new()
@@ -22,154 +24,150 @@ func _run() -> void:
 	var interior: Sky = level._atmosphere.sky
 	level.set_outdoor_view(true)
 	var outside: Sky = level._atmosphere.sky
-	_expect(is_instance_valid(outside) and outside != interior and outside.sky_material is ShaderMaterial and level._atmosphere.fog_enabled, "outdoors switches to the authored extra-planetary sky and haze")
+	_expect(is_instance_valid(outside) and outside != interior and outside.sky_material is ShaderMaterial and level._atmosphere.fog_enabled,
+		"outdoors switches to the authored extra-planetary sky and haze")
 	level.set_outdoor_view(false)
-	_expect(level._atmosphere.sky == interior and not level._atmosphere.fog_enabled, "facility lighting restores on return")
-	_expect(level.target_count == 15 and level.targets.size() == 15, "all 12 authored targets and 3 moving targets built")
-	_expect(get_nodes_in_group("crackshot_target").size() == 17, "all practice plates opt into target focus")
-	_expect(level.enemy_count == 10 and get_nodes_in_group("arena_enemy").size() == 20, "five stealth dummies join the separate existing training populations")
-	for bot in level.enemies:
-		_expect(level.zone_at(bot.global_position) == level.RangeId.ROBOTS and not bot.active, "Pressure Hall has no robots and off-zone robot AI stays inactive")
-	_expect(level.targets[8].global_position.distance_to(level.hall_room.to_global(Vector3(0,0.08,8))) > 50.0, "expanded precision lane extends 50 m from spawn")
-	var batches := 0
-	var placed := 0
-	var guide_batches := 0
-	const GUIDE_BATCHES := [&"Shell_floor_guide_lip", &"Shell_floor_guide_amber", &"Shell_floor_guide_cyan"]
-	for child in level.get_children():
-		if child is MultiMeshInstance3D:
-			if child.name in GUIDE_BATCHES:
-				guide_batches += 1
-			else:
-				batches += 1
-				placed += child.multimesh.instance_count
-	_expect(batches > 8 and batches <= 20 and placed > 300, "static articulated hall dressing stays within its Web batch budget")
-	_expect(guide_batches == GUIDE_BATCHES.size() and batches + guide_batches <= 23, "recessed steel, amber and cyan floor guides use one explicitly budgeted batch each")
-	for name: String in ["floor", "concrete", "rail"]:
+	_expect(level._atmosphere.sky == interior and not level._atmosphere.fog_enabled,"facility lighting restores on return")
+
+	var hub: Node3D = level.open_world.base._new_hub
+	var hall: Node3D = level.hall_room
+	var tutorial: Node3D = level.tutorial_room
+	var foundry: Node3D = level.foundry_room
+	_expect(is_instance_valid(hub) and is_instance_valid(hall) and is_instance_valid(tutorial) and is_instance_valid(foundry),
+		"production Twin Keels provides all three training spaces")
+	if failures or level.targets.size() != 15 or level.enemies.size() != 10:
+		_expect(false,"production training populations are available")
+		quit(1)
+		return
+	_expect(level.target_count == 15 and level._pressure_runners.size() == 3 and level.tutorial_targets.size() == 3,
+		"twelve stationary, three moving and three tutorial plates load")
+	_expect(level.tutorial_enemies.size() == 5, "all five tutorial dummies load")
+	for item: StaticBody3D in level.targets:
+		_expect(item.is_in_group("crackshot_target") and item.can_lock() and level.zone_at(item.global_position) == level.RangeId.PLATES,
+			"practice plate is focusable in its own physical room")
+	for robot: CharacterBody3D in level.enemies:
+		_expect(robot.is_in_group("arena_enemy") and level.zone_at(robot.global_position) == level.RangeId.ROBOTS and not robot.active,
+			"foundry guards are separately zoned and inactive outside the drill")
+	for room: Node3D in [hall,tutorial,foundry]:
+		_expect(level.zone_at(room.global_position+Vector3.UP*.35) ==
+			{hall:level.RangeId.PLATES,tutorial:level.RangeId.TUTORIAL,foundry:level.RangeId.ROBOTS}[room],
+			"reachable training anchor keeps its distinct zone: " + room.name)
+	for name: String in ["floor","concrete","rail"]:
 		var surf := level.mats.get(name) as ShaderMaterial
 		_expect(is_instance_valid(surf) and is_instance_valid(surf.get_shader_parameter(&"surface_atlas") as Texture2D)
 			and is_instance_valid(surf.get_shader_parameter(&"detail_normal") as Texture2D),
 			"original color/normal textures retained under shared shader: " + name)
-	var clearance_sign: Label3D
-	for child in level.hall_room.get_children():
-		if child is Label3D and "LOW CLEARANCE" in child.text:
-			clearance_sign = child
-			break
-	_expect(is_instance_valid(clearance_sign), "clearance sign exists")
-	if is_instance_valid(clearance_sign):
-		await _check_sign_fade(clearance_sign)
-	var actor := Node3D.new()
-	actor.position = Vector3(3.0, 0.05, -4.0)
-	level.add_child(actor)
+	var port := hub.get_node("PortTraining") as Node3D
+	var route := hub.get_node("KeelRouteGuideLenses") as Node3D
+	var room_draws := 0
+	var guides := 0
+	for child: Node in port.get_children():
+		room_draws += int(child is MeshInstance3D)
+	for child: Node in route.get_children():
+		guides += int(child is MeshInstance3D)
+	_expect(room_draws >= 24 and room_draws <= 50 and guides == 24,"live room dressing and guides stay in their bounded draw budget")
+	_expect(level.recover_meridian_room_checkpoint(level.open_world.base.to_global(Vector3(0,11,0))) == level.spawn_point,
+		"legacy removed hall checkpoint returns to safe spawn")
+	var basin := Vector3(250,90,-5800)
+	_expect(level.recover_meridian_room_checkpoint(basin) == basin,"wild checkpoint remains unchanged")
+
 	await physics_frame
-	var roof := _cast(level, Vector3(0, 2, 8), Vector3(0, 15, 8))
-	_expect(not roof.is_empty() and is_equal_approx(level.hall_room.to_local(roof.get("position", Vector3.ZERO)).y, 12.8), "main roof is a physical boundary at 12.8 m")
-	_expect(_cast(level, Vector3(0, 2.0, 8.0), Vector3(0, 7.5, 8.0)).is_empty(), "free vertical lane for double jump")
-	var slide_low := _cast(level, Vector3(6.55, 0.8, 2.10), Vector3(6.55, 0.8, 0.2))
-	var slide_high := _cast(level, Vector3(6.55, 1.32, 2.10), Vector3(6.55, 1.32, 0.2))
-	_expect(slide_low.is_empty() and not slide_high.is_empty(), "separate low slide gate keeps clearance")
-	_expect(not _cast(level, Vector3(19.0, 1.0, -46.0), Vector3(19.0, -1.0, -46.0)).is_empty(), "long-range extension has a real floor")
-	await _check_reachable_colliders(level)
-	var wall = level.barriers[0]
-	wall.damage_at(100.0, wall.global_position)
-	level.targets[0].take_damage(500.0)
 	await physics_frame
-	_expect(wall.broken_cell_count > 0 and level.targets[0].gone, "breach and target react independently")
-	var lowered := _cast(level, Vector3(-4.35, 1.16, -0.60), Vector3(-4.35, 1.16, 0.65))
-	var down_stand := _cast(level, Vector3(-4.35, 0.48, -0.60), Vector3(-4.35, 0.48, 0.65))
-	_expect(lowered.is_empty() and _hit_name(down_stand).begins_with("TargetStand"), "downing a plate removes its face collision but leaves its visible stand solid")
-	level.respawn_targets_and_enemies()
-	await physics_frame
-	_expect(not level.targets[0].gone and level.targets[0].can_lock(), "respawn restores plate hitboxes/focus eligibility")
-	_expect(wall.broken_cell_count > 0 and actor.position == Vector3(3.0, 0.05, -4.0), "partial respawn leaves breach and player position untouched")
-	level.reset_arena()
-	await physics_frame
-	_expect(wall.broken_cell_count == 0, "full reset still repairs the breach")
+	_training_shell(level,hub)
+	_walkable_course(level,tutorial)
+	await _target_shapes_and_reset(level,hall)
 	if failures == 0:
-		print("CRACKSHOT VISUAL ARENA PASS: high physical roof, low slide lane, expanded precision bank, batched original art, isolated respawn, world sign proximity fade, and fitted prop collisions")
+		print("CRACKSHOT VISUAL ARENA PASS: live Twin Keels physical rooms, capsule course, surface budget, fitted targets, isolated reset and checkpoint recovery")
 	quit(0 if failures == 0 else 1)
 
-func _check_sign_fade(sign: Label3D) -> void:
-	var camera := Camera3D.new()
-	root.add_child(camera)
-	camera.make_current()
-	camera.global_position = sign.global_position + Vector3.BACK * 8.0
-	await process_frame
-	await process_frame
-	_expect(sign.visible and not sign.double_sided and is_equal_approx(sign.modulate.a, 1.0) and is_equal_approx(sign.outline_modulate.a, 1.0), "clearance text stays readable from the approach side without a mirrored backside")
-	camera.global_position = sign.global_position + Vector3.BACK * 2.80
-	await process_frame
-	await process_frame
-	_expect(sign.visible and sign.modulate.a > 0.1 and sign.modulate.a < 0.9 and is_equal_approx(sign.modulate.a, sign.outline_modulate.a), "clearance sign fades smoothly, including its outline")
-	camera.global_position = sign.global_position + Vector3.BACK * 0.5
-	await process_frame
-	await process_frame
-	_expect(not sign.visible and is_zero_approx(sign.modulate.a), "nearby clearance text makes way for the view")
-	camera.global_position = sign.global_position + Vector3.BACK * 8.0
-	await process_frame
-	await process_frame
-	_expect(sign.visible and is_equal_approx(sign.modulate.a, 1.0), "clearance text reappears after moving away or respawning")
-	camera.queue_free()
-	await process_frame
+func _training_shell(level: Node3D, hub: Node3D) -> void:
+	for z: float in [-35.,35.,60.]:
+		var roof := _cast(level,hub,Vector3(-97,12.5,z),Vector3(-97,20,z))
+		var ground := _cast(level,hub,Vector3(-97,11.5,z),Vector3(-97,10.7,z))
+		var glazing := _cast(level,hub,Vector3(-111,13,z),Vector3(-115,13,z))
+		_expect(not roof.is_empty() and absf(hub.to_local(roof.position).y-17.74)<.08,
+			"each occupied room has the visible physical roof")
+		_expect(not ground.is_empty() and absf(hub.to_local(ground.position).y-11.0)<.08,
+			"each occupied room has continuous deck support")
+		_expect(not glazing.is_empty() and absf(hub.to_local(glazing.position).x+113.4)<.22,
+			"glazed outer edge is solid where visible")
 
-func _hit_name(hit: Dictionary) -> String:
-	var collider := hit.get("collider") as Node
-	return String(collider.name) if is_instance_valid(collider) else ""
-
-func _check_reachable_colliders(level: Node3D) -> void:
-	var plate := _cast(level, Vector3(-2.79, 1.15, -2.0), Vector3(-2.79, 1.15, -0.50))
-	_expect(plate.get("collider") == level.targets[1], "round target disk blocks approach from the back")
-	var target_origin: Vector3 = level.hall_room.to_local(level.targets[1].global_position)
-	var ghost_side := _cast(level, target_origin + Vector3(0.369, 0.0, 0.11), target_origin + Vector3(0.369, 0.0, 0.24))
-	var octagon_corner := _cast(level, target_origin + Vector3(0.350, 0.145, -0.20), target_origin + Vector3(0.350, 0.145, 0.21))
-	var center_button := _cast(level, target_origin + Vector3(0.0, 0.0, 0.4), target_origin)
-	_expect(ghost_side.is_empty() and octagon_corner.is_empty(), "air next to raised rings and outside the octagonal rim no longer blocks shots")
-	_expect(center_button.get("collider") == level.targets[1] and absf(level.hall_room.to_local(center_button.get("position", Vector3.ZERO)).z - target_origin.z - 0.222) < 0.005, "frontmost target button takes a shot at its visible depth")
-	var bench_pad := _cast(level, Vector3(-17, 1.0, 9.64), Vector3(-17, 0.44, 9.64))
-	_expect(_hit_name(bench_pad).contains("Bench seat pad"), "raised bench seat, not buried furniture geometry, stops a descending object")
-	var lid := _cast(level, Vector3(-3.7, 1.5, 0.45), Vector3(-3.7, 0.55, 0.45))
-	_expect(_hit_name(lid).contains("Cargo cube lid"), "container top collision follows its visible metal lid")
-	var case_front := _cast(level,Vector3(-4.18,0.28,-1.0),Vector3(-4.18,0.28,0.45))
-	var case_corner := _cast(level,Vector3(-4.299,0.04,-0.149),Vector3(-4.299,0.64,-0.149))
-	var case_node := case_front.get("collider") as StaticBody3D
-	_expect(is_instance_valid(case_node) and case_node.name.begins_with("Reinforced cargo cube")
-		and case_node.get_child(0).shape is ConvexPolygonShape3D and case_node.get_child(1).mesh is ArrayMesh,
-		"cargo cover uses physically fitted beveled geometry instead of a box")
-	_expect(case_corner.is_empty(),"air at a clipped cargo corner stays clear of collision")
-
-	var stand := _cast(level, Vector3(-4.35, 0.48, -0.60), Vector3(-4.35, 0.48, 0.65))
-	_expect(_hit_name(stand).begins_with("TargetStand"), "visible target stand has collision below the disk")
-	var near_console := _cast(level, Vector3(-3.7, 0.40, 1.5), Vector3(-3.7, 0.40, 0.7))
-	_expect(_hit_name(near_console).contains("Cargo console face"), "cargo/control console face is solid")
-	var far_console := _cast(level, Vector3(17.13, 0.47, -36.9), Vector3(17.13, 0.47, -38.1))
-	_expect(_hit_name(far_console).contains("Far target control console"), "maintenance console beneath the exposed target is still solid")
-	for at: Vector3 in [Vector3(-10.38,1.95,-43.70),Vector3(-8.32,1.95,-43.70),Vector3(14.52,1.95,-37.75),Vector3(17.27,1.95,-37.75)]:
-		var clear := _cast(level,at-Vector3.BACK*.09,at+Vector3.BACK*.09)
-		_expect(clear.is_empty(),"clear air beside and through the removed far target backboard at "+str(at))
-	for n: int in [8,9,10,11]:
-		var target: Vector3 = level.hall_room.to_local(level.targets[n].global_position)
-		var shot := _cast(level,target+Vector3.BACK*1.0,target-Vector3.BACK*.45)
-		_expect(shot.get("collider")==level.targets[n],"each exposed plate still reacts at its original location")
-	var endpoint := _cast(level, Vector3(0, 0.95, -49.6), Vector3(0, 0.95, -52.2))
-	_expect(_hit_name(endpoint).contains("Foundry safety shutter"), "end shutter blocks at the visible face, not the shell behind it")
-	var seam := _cast(level, Vector3(22.1, 0.8, -50.4), Vector3(24.1, 0.8, -53.0))
-	_expect(not seam.is_empty(), "side shell joins end wall without a gap")
+func _walkable_course(level: Node3D,tutorial: Node3D) -> void:
+	_expect(_cast(level,tutorial,Vector3(3.5,.75,-5.05),Vector3(3.5,.75,-6.40)).is_empty(),
+		"low movement bar leaves room to slide")
+	var bar := _cast(level,tutorial,Vector3(3.5,1.32,-5.05),Vector3(3.5,1.32,-6.40))
+	_expect(not bar.is_empty() and String(bar.collider.name).contains("Movement drill low bar"),
+		"the standing player hits the visible movement bar")
+	var course := _cast(level,tutorial,Vector3(3.5,1.35,-3.18),Vector3(3.5,.35,-3.18))
+	_expect(not course.is_empty() and String(course.collider.name).contains("Movement drill block"),
+		"the movement platform supports the player")
+	var cargo := _cast(level,tutorial,Vector3(-2.9,2.0,-3.25),Vector3(-2.9,.8,-3.25))
+	var cube := cargo.get("collider") as StaticBody3D
+	_expect(is_instance_valid(cube) and String(cube.name).contains("Reinforced cargo cube") and cube.get_child(0).shape is ConvexPolygonShape3D
+		and cube.get_child(1).mesh is ArrayMesh,"reached cover has matching beveled mesh/collision")
 	var probe := CharacterBody3D.new()
 	probe.collision_layer = 0
 	probe.collision_mask = 1
 	var collider := CollisionShape3D.new()
 	var capsule := CapsuleShape3D.new()
-	capsule.radius = 0.34
+	capsule.radius = .34
 	capsule.height = 1.82
 	collider.shape = capsule
-	collider.position.y = 0.91
+	collider.position.y = .91
 	probe.add_child(collider)
 	root.add_child(probe)
-	await physics_frame
-	var result := KinematicCollision3D.new()
-	var near_ground := Transform3D(Basis.IDENTITY,level.hall_room.to_global(Vector3(-2.79,0.015,-2.35)))
-	_expect(probe.test_move(near_ground, level.hall_room.global_basis*Vector3(0,0,1.34),result) and String(result.get_collider().name).contains("TargetStand"), "actual character capsule cannot walk through the near target stand")
-	var near_air := Transform3D(Basis.IDENTITY,level.hall_room.to_global(Vector3(-2.79,0.95,-2.35)))
-	_expect(probe.test_move(near_air, level.hall_room.global_basis*Vector3(0,0,1.34),result) and result.get_collider() == level.targets[1], "actual character capsule cannot jump through the near disk")
-	var end_start := Transform3D(Basis.IDENTITY,level.hall_room.to_global(Vector3(0,0.015,-49.6)))
-	_expect(probe.test_move(end_start, level.hall_room.global_basis*Vector3(0,0,-2.7),result) and String(result.get_collider().name).contains("Foundry safety shutter"), "actual character capsule is stopped at the end shutter")
+	var out := KinematicCollision3D.new()
+	var approach := Transform3D(tutorial.global_basis,tutorial.to_global(Vector3(3.5,.075,-4.85)))
+	var displacement := tutorial.global_basis*Vector3(0,0,-1.48)
+	_expect(probe.test_move(approach,displacement,out) and String(out.get_collider().name).contains("Movement drill low bar"),
+		"standing character capsule cannot clip through the bar")
+	capsule.height = .87
+	collider.position.y = .435
+	_expect(not probe.test_move(approach,displacement,out),"slide-height character capsule clears the same opening")
 	probe.queue_free()
+
+func _target_shapes_and_reset(level: Node3D,hall: Node3D) -> void:
+	var target: StaticBody3D = level.targets[1]
+	var pos: Vector3 = hall.to_local(target.global_position)
+	var front := _cast(level,hall,pos+Vector3.BACK*.55,pos)
+	var outside := _cast(level,hall,pos+Vector3(.350,.145,-.20),pos+Vector3(.350,.145,.21))
+	var rear := _cast(level,hall,pos+Vector3.FORWARD*.25,pos+Vector3.BACK*.05)
+	var stand_pos := Vector3(pos.x,.38,pos.z)
+	var stand := _cast(level,hall,stand_pos+Vector3.BACK*.50,stand_pos+Vector3.FORWARD*.50)
+	var support := stand.get("collider") as Node
+	_expect(front.get("collider")==target and rear.get("collider")==target and outside.is_empty(),
+		"target can be hit from both visible faces; clipped outside corner remains clear")
+	if not front.is_empty():
+		_expect(absf(hall.to_local(front.position).z-pos.z-.222)<.005,"front target button takes contact at its visible depth")
+	_expect(is_instance_valid(support) and String(support.name).begins_with("TargetStand"),"the visible target stand has physical support")
+	for i in range(12):
+		var other: StaticBody3D = level.targets[i]
+		var center := other.global_position
+		var shot := _world_ray(level,center+hall.global_basis*Vector3.BACK*.55,center)
+		_expect(shot.get("collider")==other,"every stationary target is physically hittable")
+	# Production no longer has a permanent breakaway in the room. Give the reset APIs a
+	# real breakable fixture while keeping the live layout, targeting, and ray casts above.
+	_expect(level.barriers.is_empty(),"retired hall breakaway is absent from production")
+	level._room_parent = hall
+	level._breakaway(Vector3(3.3,2.2,.4),Vector3(0,1.25,5.3))
+	var breach: StaticBody3D = level.barriers.back()
+	level._room_parent = level
+	var actor := Node3D.new()
+	actor.position = Vector3(3,.05,-4)
+	level.add_child(actor)
+	breach.damage_at(100.,breach.global_position)
+	target.take_damage(500.)
+	await physics_frame
+	_expect(breach.broken_cell_count>0 and target.gone,"breach and target take damage independently")
+	_expect(_cast(level,hall,pos+Vector3.BACK*.55,pos).is_empty(),"disabled target releases its blocking face")
+	_expect(_cast(level,hall,stand_pos+Vector3.BACK*.50,stand_pos+Vector3.FORWARD*.50).get("collider")==support,
+		"the same visible stand remains solid after the active face drops")
+	level.respawn_targets_and_enemies()
+	await physics_frame
+	_expect(not target.gone and target.can_lock() and _cast(level,hall,pos+Vector3.BACK*.55,pos).get("collider")==target,
+		"respawn restores plate focus and hitbox")
+	_expect(breach.broken_cell_count>0 and actor.position==Vector3(3,.05,-4),
+		"partial respawn preserves breakage and does not relocate the player")
+	level.reset_arena()
+	await physics_frame
+	_expect(breach.broken_cell_count==0,"full reset repairs breach")
