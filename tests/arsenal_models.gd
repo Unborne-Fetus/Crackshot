@@ -34,12 +34,14 @@ func _run() -> void:
 			artist.apply_pose(rig, 0.56, true, 0.0)
 			_expect(feed.visible and not feed.position.is_equal_approx(home), "fresh magazine moves toward the feed")
 		artist.apply_pose(rig, 0.81, true, 0.0)
-		_expect(not moving.position.is_equal_approx(action_home), "slide, bolt or fore-end moves late in reload")
+		_expect(not moving.rotation.is_zero_approx() if index==2 else not moving.position.is_equal_approx(action_home),
+			"hammer, bolt or fore-end moves late in reload")
 		_expect(not hand.position.is_equal_approx(Vector3(rig["hand_rest"])), "support glove follows animation")
 		if index==3:
 			_expect(moving.rotation.x < -0.70 and hand.rotation.x < -0.55,"rifle bolt unlock rotates with the glove")
 		elif index==2:
-			_expect(moving.rotation.is_zero_approx() and hand.rotation.x < -0.90,"pistol slide stays linear under the overhand grip")
+			_expect(moving.position.is_equal_approx(action_home) and moving.rotation.x<-.5,
+				"Colt hammer cocks on its fixed pin under the supporting glove")
 		artist.apply_pose(rig, 0.0, false, 0.0)
 		_expect(feed.position.is_equal_approx(home), "weapon interruption resets the feed pose")
 		_expect(feed.visible == (index != 0), "weapon interruption restores feed visibility")
@@ -106,8 +108,8 @@ func _run() -> void:
 				_expect(hand.position.is_equal_approx(rig.secondary.transform*Vector3(rig.second_grip)),"support hand now holds the second pistol")
 				artist.apply_pose(rig,0.0,false,1.0)
 				artist.apply_form(rig,1.0,1.0,1)
-				_expect(is_equal_approx(rig.action.position.z,action_home.z)
-					and rig.second_slide.position.z>float(rig.second_slide_home.z)+.04,"offhand fires with its own slide")
+				_expect(rig.action.rotation.is_zero_approx() and rig.second_slide.rotation.x<-.5
+					and rig.second_slide.position.is_equal_approx(Vector3(rig.second_slide_home)),"offhand fires with its own pinned hammer")
 				artist.apply_pose(rig,0.0,false,0.0)
 			3:
 				_expect(rig.sleek_mag.visible and not rig.feed.visible and rig.sleek_mag.position.is_equal_approx(home),"special magazine sits in the same unchanged rifle")

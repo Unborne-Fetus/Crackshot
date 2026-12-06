@@ -9,6 +9,7 @@ const SuperView := preload("res://scripts/super_view_choreography.gd")
 const BreakbeamExterior := preload("res://scripts/breakbeam_exterior.gd")
 const GridlineConcept := preload("res://scripts/gridline_concept_exterior.gd")
 const SniperJasper := preload("res://scripts/sniper_jasper_exterior.gd")
+const ColtNavy := preload("res://scripts/colt_navy.gd")
 const COMPACT_SIDEARM_SCALE := 0.85
 const SIDEARM_GRIP_CENTER := Vector3(0,-.105,.035)
 ## Original first-person art rig. Parts are visual only and have no collisions or gameplay dimensions.
@@ -157,6 +158,9 @@ func apply_pose(rig: Dictionary, progress: float, reloading: bool, shot_pose: fl
 	hand.visible = reloading or bool(rig["foregrip"])
 	var t := clampf(progress,0.0,1.0)
 	Handling.settle_rig(rig,t,equip_progress,shot_pose,reloading,shell_count)
+	if rig.get("colt_navy",false):
+		ColtNavy.pose(rig,t,reloading,shot_pose)
+		return
 	if not reloading:
 		moving.position.z += pow(clampf(shot_pose,0.0,1.0),1.7)*float(rig["recoil_move"])
 		return
@@ -177,6 +181,8 @@ func apply_form(rig: Dictionary,amount: float,shot_pose: float,shot_side: int=0,
 	rig["form_progress"] = t
 	rig["form_returning"] = returning
 	SuperView.solve(rig,t,shot_pose,shot_side,returning,rig.get("reload_pose",false))
+	if rig.get("colt_navy",false):
+		ColtNavy.dual_pose(rig,shot_pose,shot_side)
 	if int(rig.role)==1:
 		GridlineConcept.show_form(rig,t,rewarded)
 	var fitted_support := rig.get("fitted_support") as Node3D
@@ -281,13 +287,10 @@ func _install_conversion(index: int,chassis: Node3D,hue: Color,light: Material,r
 		2:
 			var second := _pivot(chassis,Vector3.ZERO,"OffhandSidearm")
 			var second_rig := _pistol(second)
-			var crown := _pivot(second,Vector3(0,.067,-.105),"OffhandCrown")
-			_hull(crown,Vector3.ZERO,Vector3(.075,.018,.080),alloy)
-			_hull(crown,Vector3(-.020,.013,.005),Vector3(.019,.012,.039),light)
 			if rig.has("sidearm_scale"):
 				_compact_pistol(second,second_rig)
 			return {"secondary":second,"second_slide":second_rig.action,"second_slide_home":second_rig.action_home,
-				"second_muzzle":second_rig.muzzle,"second_grip":Vector3(-.037,-.103,.077)}
+				"second_cylinder":second_rig.feed,"second_muzzle":second_rig.muzzle,"second_grip":Vector3(-.037,-.103,.077)}
 		_:
 			var mag := _pivot(chassis,rig.feed_home,"SleekChargeMagazine")
 			_hull(mag,Vector3(0,-.055,0),Vector3(.089,.113,.132),alloy,Vector3(.09,0,0))
@@ -502,38 +505,7 @@ func _automatic(gun: Node3D) -> Dictionary:
 	return rig
 
 func _pistol(gun: Node3D) -> Dictionary:
-	var stainless := _material(Color("#4c5658"), 0.48, 0.35, _grain)
-	var polymer := _material(Color("#394345"), 0.13, 0.67, _grip)
-	_hull(gun, Vector3(0, -0.017, -0.090), Vector3(0.112, 0.060, 0.206), polymer)
-	_hull(gun, Vector3(0, -0.094, 0.016), Vector3(0.098, 0.159, 0.116), polymer, Vector3(-0.23, 0, 0))
-	_hull(gun, Vector3(-0.047, -0.108, 0.020), Vector3(0.010, 0.107, 0.085), _black, Vector3(-0.23, 0, 0))
-	_hull(gun, Vector3(0.047, -0.108, 0.020), Vector3(0.010, 0.107, 0.085), _black, Vector3(-0.23, 0, 0))
-	_guard(gun, Vector3(0, -0.043, -0.075), 0.106)
-	var action_home := Vector3(0, 0.041, -0.108)
-	var slide := _pivot(gun, action_home, "ArticulatedSlide")
-	_hull(slide, Vector3.ZERO, Vector3(0.118, 0.087, 0.287), stainless)
-	_cylinder(slide, Vector3(0, -0.002, -0.145), 0.033, 0.033, 0.014, _recess)
-	_cylinder(slide, Vector3(0, -0.006, -0.152), 0.020, 0.020, 0.006, _black)
-	_hull(slide, Vector3(-0.060, 0.004, 0.018), Vector3(0.005, 0.024, 0.079), _black)
-	for side: float in [-1.0, 1.0]:
-		for i: int in range(6):
-			_hull(slide, Vector3(side * 0.059, 0.008, 0.130 - i * 0.013), Vector3(0.006, 0.060, 0.006), _black, Vector3(-0.27, 0, 0))
-	_sight(slide, 0.099, 0.053, 0.058)
-	_hull(slide, Vector3(0, 0.054, -0.119), Vector3(0.023, 0.028, 0.029), _black)
-	var feed_home := Vector3(0, -0.159, 0.036)
-	var feed := _pivot(gun, feed_home, "DetachableMagazine")
-	_hull(feed, Vector3(0, 0.038, -0.012), Vector3(0.069, 0.113, 0.074), stainless, Vector3(-0.21, 0, 0))
-	_hull(feed, Vector3(0, -0.014, 0.0), Vector3(0.103, 0.026, 0.107), _black)
-	_hull(feed, Vector3(0, 0.093, -0.021), Vector3(0.060, 0.017, 0.061), _cartridge)
-	var quiet_module := _pivot(gun,Vector3(0,0.038,-0.257),"PivotSuppressor")
-	var sleeve := _material(Color("#485752"),0.37,0.57,_grain)
-	_cylinder(quiet_module,Vector3(0,0,-0.083),0.036,0.037,0.177,sleeve,BARREL_ROT,10)
-	for z: float in [-0.014,-0.148]:
-		_cylinder(quiet_module,Vector3(0,0,z),0.040,0.040,0.025,_black,BARREL_ROT,10)
-	_cylinder(quiet_module,Vector3(0,0,-0.175),0.032,0.036,0.025,_edge,BARREL_ROT,10)
-	_cylinder(quiet_module,Vector3(0,0,-0.189),0.020,0.021,0.004,_recess,BARREL_ROT,10)
-	return _rig(Vector3(0, 0.038, -0.450), slide, action_home, feed, feed_home,
-		Vector3(-0.088, -0.100, -0.005), Vector3(-0.084, 0.053, -0.025), false, false, 0.046, 0.105)
+	return ColtNavy.build(gun)
 
 func _rifle(gun: Node3D) -> Dictionary:
 	var green := _material(Color("#66694f"), 0.21, 0.63, _grain)
@@ -681,9 +653,7 @@ func _add_weapon_trim(chassis: Node3D,index: int,ink: Material) -> void:
 			for n in 5:
 				_hull(service,Vector3(0,0.105,-0.171-n*0.036),Vector3(0.064,0.012,0.008),_edge)
 		2:
-			for side: float in [-1.0,1.0]:
-				_hull(service,Vector3(side*0.057,-0.027,-0.148),Vector3(0.009,0.024,0.103),_edge)
-				_hull(service,Vector3(side*0.063,-0.026,-0.165),Vector3(0.004,0.007,0.027),ink)
+			pass # Colt Navy keeps its original sights and clean historical silhouette.
 		3:
 			for side: float in [-1.0,1.0]:
 				_hull(service,Vector3(side*0.045,0.152,-0.184),Vector3(0.025,0.052,0.061),_black)

@@ -72,14 +72,15 @@ func _run() -> void:
 			sample(arsenal,length*.06)
 			expect(not feed.visible,"spent magazine clears screen")
 			sample(arsenal,length*.19)
-			var expected := Vector3(-.055,-.024,.048) if slot==2 else Vector3(-.049,-.095,.042)
+			var expected := Vector3(-.042,-.012,.012) if slot==2 else Vector3(-.049,-.095,.042)
 			expect(feed.visible and hand.position.is_equal_approx(feed.transform*expected),"new magazine travels in palm until seated")
 			sample(arsenal,length*.258)
-		expect(action.position.z>float(rig["action_home"].z)+.06,"physical action moves late in the unchanged reload window")
+		expect(action.rotation.x<-.5 if slot==2 else action.position.z>float(rig["action_home"].z)+.06,
+			"physical action moves late in the unchanged reload window")
 		if slot==3:
 			expect(action.rotation.x<-.75,"rifle handle separately unlocks before sliding")
 		if slot==2:
-			expect(action.rotation.is_zero_approx() and hand.rotation.x<-.75,"pistol grip arcs over linearly moving slide")
+			expect(action.position.is_equal_approx(Vector3(rig.action_home)),"Colt hammer turns on its fixed pin")
 		sample(arsenal,length*.20)
 		expect(arsenal.magazines[slot]==capacity and action.position.is_equal_approx(Vector3(rig["action_home"])),"ammo refills only when the existing timer completes, pose restores")
 		arsenal.magazines[slot] = capacity-1
