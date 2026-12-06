@@ -921,7 +921,7 @@ func _build_guard(s: float,artist: RefCounted) -> void:
 	turret.merge({"beam":beam,"last":-1.05-float(_turrets.size())*0.22,"flash_to":0.0,"pulses":0})
 	_turrets.append(turret)
 
-# Choreograph only the rendered shells. The mount, collision and ordinary
+# Choreograph only the rendered arms and shells. Collision and ordinary
 # sentry behavior remain in the original physics update.
 func update_sentry_party(phase: float,strength: float) -> void:
 	var gain := smoothstep(0.0,1.0,strength)
@@ -929,14 +929,18 @@ func update_sentry_party(phase: float,strength: float) -> void:
 		var sentry := _turrets[i]
 		var model: Node3D = sentry["party_model"]
 		var rest: Vector3 = sentry["party_pose"]
-		if gain <= 0.0 or sentry["beam"].visible:
-			model.rotation = rest
-			continue
+		var home: Vector3 = sentry["party_position"]
+		var local_gain := 0.0 if sentry["beam"].visible else gain
 		var beat := phase*TAU*3.0
 		var side := -1.0 if i%2==0 else 1.0
 		var sway := sin(beat)*side
 		var nod := cos(beat*2.0)*.5+.5
-		model.rotation = rest+Vector3(-.16*nod,sway*.30,sway*.12)*gain
+		var travel := Vector3(sway*.19,-nod*.09,nod*.05)*local_gain
+		model.rotation = rest+Vector3(-.16*nod,sway*.30,sway*.12)*local_gain
+		var local_travel := model.get_parent_node_3d().basis.inverse()*travel
+		model.position = home+local_travel
+		sentry["saddle"].position = sentry["saddle_position"]+local_travel
+		RampSentinel.pose_arm(sentry["articulated_arm"],travel,sway*.34*local_gain)
 
 func _physics_process(delta: float) -> void:
 	if not _built:

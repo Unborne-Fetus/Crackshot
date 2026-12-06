@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 439 (v0.439.0)
+
+- Replace the North Ramp sentries' rigid stands with visibly jointed shoulder, elbow, and wrist arms. The arms carry the existing Gridline Super shells through their YMCA dance while the normal collision and behavior stay unchanged.
+
 ## Field Test 438 (v0.438.0)
 
 - Give the North Ramp sentry shells mirrored sway and head nods in time with YMCA, without changing collisions or their normal behavior.

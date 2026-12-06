@@ -14,28 +14,22 @@ static func build(azimuth: Node3D,artist: RefCounted,signal_color: Color) -> Dic
 	var bracket := Node3D.new()
 	bracket.name = "LoadBearingSwingArm"
 	azimuth.add_child(bracket)
-	Parts._tube(bracket,.89,.97,.15,Vector3(0,.06,0),ALLOY).name = "AzimuthTurntable"
-	Parts._tube(bracket,.81,.84,.17,Vector3(0,.20,0),GASKET).name = "AzimuthBearing"
-	Parts._tube(bracket,.63,.76,.23,Vector3(0,.36,0),FRAME)
-	Parts._block(bracket,Vector3(.88,.29,.85),Vector3(0,.46,.13),FRAME)
-	Parts._block(bracket,Vector3(.69,.07,.09),Vector3(0,.44,-.29),BADGE)
-	for side: float in [-1.0,1.0]:
-		var lower := Vector3(side*.52,.39,.36)
-		var knee := Vector3(side*.56,1.09,.38)
-		var upper := Vector3(side*.52,HEAD_Y,.02)
-		_brace(bracket,lower,knee,Vector2(.31,.43),FRAME)
-		_brace(bracket,knee,upper,Vector2(.29,.35),FRAME)
-		_brace(bracket,lower+Vector3(side*.15,.08,-.22),upper+Vector3(side*.09,-.14,.08),Vector2(.10,.12),ALLOY).name = "LiftRamShield"
-		Parts._block(bracket,Vector3(.14,.31,.24),Vector3(side*.69,.90,.28),BADGE).rotation.x = -.28
-		Parts._tube(bracket,.28,.28,.17,upper+Vector3(side*.08,0,0),GASKET).rotation.z = PI*.5
-		Parts._tube(bracket,.17,.17,.19,upper+Vector3(side*.10,0,0),ALLOY).rotation.z = PI*.5
-		Parts._tube(bracket,.059,.059,.026,upper+Vector3(side*.21,0,0),signal_color,true).rotation.z = PI*.5
+	# A low deck shoe under a clear shoulder / elbow / wrist silhouette.
+	Parts._block(bracket,Vector3(1.42,.24,1.24),Vector3(0,.12,.12),FRAME).name = "DeckShoe"
+	Parts._block(bracket,Vector3(.69,.11,.16),Vector3(0,.24,-.51),BADGE)
+	var shoulder := _joint(bracket,"ShoulderJoint",.31,1.05,signal_color)
+	var elbow := _joint(bracket,"ElbowJoint",.25,.91,signal_color)
+	var wrist := _joint(bracket,"WristJoint",.17,.64,signal_color)
+	var upper := _link(bracket,"UpperArm",UPPER_LENGTH,.69,.42)
+	var fore := _link(bracket,"Forearm",FORE_LENGTH,.50,.36)
+	var arm: Dictionary = {"shoulder":shoulder,"elbow":elbow,"wrist":wrist,"upper":upper,"fore":fore}
+	pose_arm(arm,Vector3.ZERO,0.0)
 	var pitch := Node3D.new()
 	pitch.name = "PitchTrunnion"
 	pitch.position.y = HEAD_Y
 	azimuth.add_child(pitch)
-	Parts._tube(pitch,.127,.127,1.20,Vector3(0,-.15,.045),ALLOY).rotation.z = PI*.5
-	Parts._block(pitch,Vector3(.47,.18,.36),Vector3(0,-.08,.043),GASKET).name = "GridlineMount"
+	var saddle := Parts._block(pitch,Vector3(.47,.18,.36),Vector3(0,-.08,.043),GASKET)
+	saddle.name = "GridlineMount"
 	var display: Dictionary = artist.build_mounted_gridline()
 	var cosmetic: Node3D = display.model
 	cosmetic.scale = Vector3.ONE*SCALE
@@ -59,10 +53,60 @@ static func build(azimuth: Node3D,artist: RefCounted,signal_color: Color) -> Dic
 		[Vector3(.27,.47,.34),Vector3(0,-.44,-.46)],
 	]:
 		Parts._box_collision(casting,part[0],Transform3D(Basis.IDENTITY,part[1]))
-	return {"pivot":azimuth,"pitch":pitch,"casing":casting,"tip":tip,"party_model":cosmetic,"party_pose":cosmetic.rotation}
+	return {"pivot":azimuth,"pitch":pitch,"casing":casting,"tip":tip,"party_model":cosmetic,"party_pose":cosmetic.rotation,"party_position":cosmetic.position,"saddle":saddle,"saddle_position":saddle.position,"articulated_arm":arm}
 
-static func _brace(holder: Node3D,a: Vector3,b: Vector3,width: Vector2,color: Color) -> MeshInstance3D:
-	var axis := b-a
-	var arm := Parts._block(holder,Vector3(width.x,axis.length()+.10,width.y),(a+b)*.5,color)
-	arm.basis = Basis(Quaternion(Vector3.UP,axis.normalized()))
-	return arm
+# Fixed-length links meet at a visible elbow. The small dance offset only
+# steers the rendered arm and its shell; the existing physics rig is separate.
+const SHOULDER := Vector3(0,.40,.38)
+const WRIST := Vector3(0,HEAD_Y-.15,.045)
+const UPPER_LENGTH := 1.08
+const FORE_LENGTH := .91
+
+static func pose_arm(arm: Dictionary, offset: Vector3, flourish: float) -> void:
+	var end := WRIST+offset
+	var span := end-SHOULDER
+	var distance := span.length()
+	var along := span/distance
+	var reach := (UPPER_LENGTH*UPPER_LENGTH-FORE_LENGTH*FORE_LENGTH+distance*distance)/(2.0*distance)
+	var bow := sqrt(maxf(0.0,UPPER_LENGTH*UPPER_LENGTH-reach*reach))
+	var back := (Vector3.BACK-along*along.dot(Vector3.BACK)).normalized()
+	back = back.rotated(along,flourish)
+	var knee := SHOULDER+along*reach+back*bow
+	var shoulder: Node3D = arm.shoulder
+	var elbow: Node3D = arm.elbow
+	var wrist: Node3D = arm.wrist
+	shoulder.position = SHOULDER
+	elbow.position = knee
+	wrist.position = end
+	_place_link(arm.upper,SHOULDER,knee)
+	_place_link(arm.fore,knee,end)
+	shoulder.basis = (arm.upper as Node3D).basis
+	elbow.basis = (arm.fore as Node3D).basis
+
+static func _place_link(link: Node3D,a: Vector3,b: Vector3) -> void:
+	link.position = (a+b)*.5
+	link.basis = Basis(Quaternion(Vector3.UP,(b-a).normalized()))
+
+static func _joint(holder: Node3D, label: String, radius: float, width: float, signal_color: Color) -> Node3D:
+	var joint := Node3D.new()
+	joint.name = label
+	holder.add_child(joint)
+	Parts._tube(joint,radius,radius,width,Vector3.ZERO,GASKET).rotation.z = PI*.5
+	for side: float in [-1.0,1.0]:
+		var cap := Vector3(side*(width*.5+.025),0,0)
+		Parts._tube(joint,radius*.76,radius*.76,.09,cap,ALLOY).rotation.z = PI*.5
+		Parts._tube(joint,radius*.47,radius*.47,.11,cap+Vector3.RIGHT*side*.03,FRAME).rotation.z = PI*.5
+		Parts._tube(joint,radius*.22,radius*.22,.052,cap+Vector3.RIGHT*side*.08,signal_color,true).rotation.z = PI*.5
+	return joint
+
+static func _link(holder: Node3D, label: String, length: float, width: float, depth: float) -> Node3D:
+	var link := Node3D.new()
+	link.name = label
+	holder.add_child(link)
+	Parts._block(link,Vector3(width*.80,length*.79,depth),Vector3.ZERO,FRAME)
+	# Raised cheek plates and bright separation seams read behind the shell.
+	for side: float in [-1.0,1.0]:
+		Parts._block(link,Vector3(.11,length*.64,depth*.68),Vector3(side*width*.46,0,.03),ALLOY)
+		Parts._block(link,Vector3(.026,length*.44,depth*.39),Vector3(side*width*.55,0,.03),BADGE)
+	Parts._block(link,Vector3(width*.59,length*.29,.052),Vector3(0,0,-depth*.51),GASKET)
+	return link

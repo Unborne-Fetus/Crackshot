@@ -488,14 +488,24 @@ func _run() -> void:
 	if meridian._turrets.size()==2:
 		var left:Dictionary=meridian._turrets[0]
 		var right:Dictionary=meridian._turrets[1]
+		var left_arm:Dictionary=left.articulated_arm
+		var right_arm:Dictionary=right.articulated_arm
+		meridian.update_sentry_party(0.0,0.0)
+		var left_home:Vector3=left_arm.elbow.position
+		var shoulder_home:Vector3=left_arm.shoulder.position
 		var pivot_before:Transform3D=left.pivot.transform
 		var casing_before:Transform3D=left.casing.global_transform
 		meridian.update_sentry_party(1.0/12.0,1.0)
 		check(left.party_model.rotation.y<left.party_pose.y-.25 and right.party_model.rotation.y>right.party_pose.y+.25,"sentries visibly sway in opposite directions on beat")
+		check(left_arm.elbow.position.distance_to(left_home)>.1 and left_arm.shoulder.position.is_equal_approx(shoulder_home),"the visible elbow flexes around the anchored shoulder")
+		check(left_arm.wrist.position.x<-.15 and right_arm.wrist.position.x>.15,"articulated wrists swing opposite directions")
+		for arm:Dictionary in [left_arm,right_arm]:
+			check(is_equal_approx(arm.shoulder.position.distance_to(arm.elbow.position),1.08) and is_equal_approx(arm.elbow.position.distance_to(arm.wrist.position),.91),"both solid arm links keep their length through the dance")
 		check(left.pivot.transform.is_equal_approx(pivot_before) and left.casing.global_transform.is_equal_approx(casing_before),"dance leaves the base and its collision untouched")
 		meridian.update_sentry_party(0.0,1.0)
 		check(left.party_model.rotation.x<left.party_pose.x-.15,"sentries visibly nod on beat")
 		meridian.update_sentry_party(0.0,0.0)
+		check(left_arm.elbow.position.is_equal_approx(left_home) and left.party_model.position.is_equal_approx(left.party_position),"linked arm and shell both return to their original position")
 		check(left.party_model.rotation.is_equal_approx(left.party_pose) and right.party_model.rotation.is_equal_approx(right.party_pose),"both shells return to their ordinary pose")
 	var cabin_tint:Color=hub._cabin_floor_strip.get_shader_parameter(&"steel_tint")
 	var cabin_lantern:Color=hub._cabin_side_finish.get_shader_parameter(&"steel_tint")
