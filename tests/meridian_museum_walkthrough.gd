@@ -35,6 +35,11 @@ func _run() -> void:
 	root.add_child(game)
 	await process_frame
 	var rooms: Node3D = game._crew_quarters()
+	# Two archived reports explicitly requested removing these display captions.
+	# Check actual scene descendants rather than merely checking source strings.
+	for title: String in ["MotorcycleBerth","GearDisplay"]:
+		var display := rooms.get_node_or_null(title)
+		check(display!=null and display.find_children("*","Label3D",true,false).is_empty(),"display remains text-free: "+title)
 	for sample: Vector3 in [Vector3.ZERO,Vector3(0,2,4),Vector3(3,-2,4),Vector3(-3,0,4),Vector3(2,1,-5),Vector3(-2,-1,-5),Vector3(0,0,20),Vector3(20,0,20),Vector3(-20,0,20),Vector3(0,10,-20)]:
 		var expected := Vector3(sample.x,0.,maxf(0.,sample.z)).limit_length(11.)
 		check((rooms.global_basis.inverse()*rooms.museum_return_motion(sample)).is_equal_approx(expected),"doorway motion preserves sideways speed and bounds forward speed")

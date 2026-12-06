@@ -692,3 +692,8 @@ Recovered radio, hub-polisher default gear, ongoing polishing and start/stop req
 ### Field Test 316 — carrier compilation repair
 
 - v314/v315 Windows export and shader-render jobs failed to parse the carrier script. Source inspection found a local variable named `signal`, a reserved GDScript keyword. Rename it consistently to `navigation_finish` without changing material behavior. Verify import and export before claiming resolution.
+
+
+### Field Test 362 — archived display-caption reconciliation
+
+- Re-read the marked images and linked `1e368bee567f2ff05f6aad8a00d52f61` (motorcycle berth caption) and `38bc4943e287c93d65bd947cca441637` (display wall header and reserved captions) to original removal commit `771e2994d8aeb3b41a41d906708f6e13a94ab228`. Both sets of captions remain absent in v361 source. Inbox status set to implemented, not visually verified. Add direct node checks for these two named areas to the native Windows museum walkthrough; no scene or gameplay changes. The broader text-clutter request remains open.

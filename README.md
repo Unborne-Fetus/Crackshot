@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 362 (v0.362.0)
+
+- Reconcile two archived display-caption reports with the original removal commit and add a focused native Windows regression requiring the motorcycle berth and display wall to remain free of physical text labels. No changes to the display scene, materials or gameplay. Document the original report evidence and implemented status; visual confirmation remains pending.
+
 ## Field Test 361 (v0.361.0)
 
 - Address the v356 request for a passage toward the Skybridge: cut the inboard museum glazing and solid sill into two spans around an 8.8 m doorway aligned with the bridge deck. Retain outboard glazing, crown rail and neighboring panels; add two structural jambs, lintel and upper glass transom. Remove the central blocking mullion. Test the actual passage with nine collision rays, both adjacent glass spans and the transom, and verify structural material bindings. Exact archived visual match remains pending.
