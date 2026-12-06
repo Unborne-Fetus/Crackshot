@@ -264,6 +264,12 @@ var chunks: Dictionary = {}
 var colliders: Dictionary = {}
 var _terrain_samples: Dictionary = {}
 var _flora_collision: Dictionary = {}
+# Only dormant shapes count toward this cache; active bodies still own their
+# original shapes. The packed face budget excludes physics backend overhead.
+const FLORA_DORMANT_TILE_LIMIT := 6
+const FLORA_DORMANT_FACE_BYTES := 2 * 1024 * 1024
+var _dormant_flora: Dictionary[Vector2i, Array] = {}
+var _dormant_flora_face_bytes := 0
 var _stream_queue: Array[Vector2i] = []
 var _background_stream_frame := -1
 var _coarse: Dictionary = {}
@@ -3132,6 +3138,8 @@ func _set_flora_collision(key: Vector2i,enabled: bool) -> void:
 		if _flora_collision.has(key):
 			var old: StaticBody3D = _flora_collision[key]
 			old.collision_layer = 0
+			var collider := old.get_child(0) as CollisionShape3D
+			_remember_dormant_flora(key,collider.shape as ConcavePolygonShape3D,int(old.get_meta(&"fitted_face_bytes")))
 			old.queue_free()
 			_flora_collision.erase(key)
 		return
@@ -3145,12 +3153,39 @@ func _set_flora_collision(key: Vector2i,enabled: bool) -> void:
 	body.name = "GrowthCollision"
 	body.collision_layer = 1
 	body.collision_mask = 0
-	var fitted := ConcavePolygonShape3D.new()
-	fitted.set_faces(_growth_collision_faces(data_list))
-	fitted.backface_collision = true
+	var fitted: ConcavePolygonShape3D
+	var face_bytes := 0
+	if _dormant_flora.has(key):
+		var stored: Array = _dormant_flora[key]
+		fitted = stored[0]
+		face_bytes = stored[1]
+		_forget_dormant_flora(key)
+	else:
+		var faces := _growth_collision_faces(data_list)
+		fitted = ConcavePolygonShape3D.new()
+		fitted.set_faces(faces)
+		fitted.backface_collision = true
+		face_bytes = faces.size() * 12
+	body.set_meta(&"fitted_face_bytes",face_bytes)
 	_add_prop_collider(body,fitted,Vector3.ZERO)
 	holder.add_child(body)
 	_flora_collision[key] = body
+
+func _remember_dormant_flora(key: Vector2i, fitted: ConcavePolygonShape3D, face_bytes: int) -> void:
+	_forget_dormant_flora(key)
+	if face_bytes <= 0 or face_bytes > FLORA_DORMANT_FACE_BYTES:
+		return
+	while _dormant_flora.size() >= FLORA_DORMANT_TILE_LIMIT or _dormant_flora_face_bytes + face_bytes > FLORA_DORMANT_FACE_BYTES:
+		# Dictionary iteration is insertion-ordered; retain the most recent tiles.
+		_forget_dormant_flora(_dormant_flora.keys()[0])
+	_dormant_flora[key] = [fitted,face_bytes]
+	_dormant_flora_face_bytes += face_bytes
+
+func _forget_dormant_flora(key: Vector2i) -> void:
+	if not _dormant_flora.has(key):
+		return
+	_dormant_flora_face_bytes -= int(_dormant_flora[key][1])
+	_dormant_flora.erase(key)
 
 func _growth_collision_faces(data_list: Array) -> PackedVector3Array:
 	var grown := PackedVector3Array()
@@ -3182,6 +3217,7 @@ func _forget_chunk(key: Vector2i) -> void:
 			_drop_fort_guard(id)
 	colliders.erase(key)
 	_flora_collision.erase(key)
+	_forget_dormant_flora(key)
 	_terrain_samples.erase(key)
 	chunks.erase(key)
 	holder.hide()

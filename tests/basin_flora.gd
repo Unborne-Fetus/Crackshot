@@ -166,7 +166,13 @@ func _run() -> void:
 		art_failed=true
 	else:
 		print("MERIDIAN PORT FOLIAGE PASS: marked crown below flight deck; four neighboring trees and matching trunk retained")
+	if not await _check_dormant_flora(world,port_tile):
+		printerr("MERIDIAN DORMANT FLORA FAIL: reuse, exact shape, or eviction violated")
+		art_failed=true
 	world._forget_chunk(port_tile)
+	if world._dormant_flora.has(port_tile) or world._dormant_flora_face_bytes != 0:
+		printerr("MERIDIAN DORMANT FLORA FAIL: forgotten tile retained its shape")
+		art_failed=true
 	# Compare the actual reported tile against the original field-cover
 	# budget, using the same live height, trail and clearance queries.
 	var foothill_key: Vector2i = world._cell(world.FOOTHILL_COVER_REFERENCE)
@@ -448,3 +454,60 @@ func _run() -> void:
 	else:
 		print("CRACKSHOT BASIN FLORA PASS: ",detail)
 	quit(int(failed))
+
+func _check_dormant_flora(world: RecordWorld,key: Vector2i) -> bool:
+	world._set_flora_collision(key,true)
+	var original := world._flora_collision.get(key) as StaticBody3D
+	if not is_instance_valid(original):
+		return false
+	var collider := original.get_child(0) as CollisionShape3D
+	var original_shape := collider.shape as ConcavePolygonShape3D
+	var faces := original_shape.get_faces()
+	if original.collision_layer!=1 or original.collision_mask!=0 or not original_shape.backface_collision or faces.size()<3:
+		return false
+	var a := collider.to_global(faces[0])
+	var b := collider.to_global(faces[1])
+	var c := collider.to_global(faces[2])
+	var normal := (b-a).cross(c-a).normalized()
+	if normal.is_zero_approx():
+		return false
+	var center := (a+b+c)/3.0
+	var ray := PhysicsRayQueryParameters3D.create(center+normal*.065,center-normal*.065,1)
+	await physics_frame
+	var space := world.get_world_3d().direct_space_state
+	var before := space.intersect_ray(ray)
+	if before.get("collider")!=original:
+		return false
+	world._set_flora_collision(key,false)
+	if original.collision_layer!=0 or world._flora_collision.has(key) or not world._dormant_flora.has(key):
+		return false
+	await physics_frame
+	var while_dormant := space.intersect_ray(ray)
+	if not while_dormant.is_empty():
+		return false
+	world._set_flora_collision(key,true)
+	var resumed := world._flora_collision.get(key) as StaticBody3D
+	var resumed_shape := (resumed.get_child(0) as CollisionShape3D).shape as ConcavePolygonShape3D
+	if resumed==original or resumed.collision_layer!=1 or resumed.collision_mask!=0 or resumed_shape!=original_shape or resumed_shape.get_faces()!=faces or world._dormant_flora.has(key):
+		return false
+	await physics_frame
+	var after := space.intersect_ray(ray)
+	if after.get("collider")!=resumed or not Vector3(after.position).is_equal_approx(before.position):
+		return false
+	world._set_flora_collision(key,false)
+	var fake_keys: Array[Vector2i] = []
+	for n in range(world.FLORA_DORMANT_TILE_LIMIT + 1):
+		var fake_key := Vector2i(-1000-n,-1000)
+		fake_keys.append(fake_key)
+		world._remember_dormant_flora(fake_key,original_shape,faces.size()*12)
+		if world._dormant_flora.size()>world.FLORA_DORMANT_TILE_LIMIT or world._dormant_flora_face_bytes>world.FLORA_DORMANT_FACE_BYTES:
+			return false
+	var retained_recently := world._dormant_flora.has(fake_keys[-1]) and not world._dormant_flora.has(key)
+	for fake_key in fake_keys:
+		world._forget_dormant_flora(fake_key)
+	if not retained_recently or world._dormant_flora_face_bytes!=0:
+		return false
+	world._set_flora_collision(key,true)
+	world._set_flora_collision(key,false)
+	print("MERIDIAN DORMANT FLORA PASS: exact shape reused, same active ray hit, inactive collision off, cache bounded")
+	return world._dormant_flora.has(key)

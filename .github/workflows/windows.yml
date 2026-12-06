@@ -441,7 +441,7 @@ jobs:
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
-        if: startsWith(matrix.lane, 'updater-') == false && matrix.lane != 'boot'
+        if: startsWith(matrix.lane, 'updater-') == false && matrix.lane != 'boot' && matrix.lane != 'ride-moving'
         with:
           # These lanes read the game only from the verified embedded pack.
           # Checkout just the separately invoked test fixtures.
@@ -537,6 +537,7 @@ jobs:
         shell: pwsh
         env:
           RIDE_LANE: ${{ matrix.lane }}
+          GH_TOKEN: ${{ matrix.lane == 'ride-moving' && github.token || '' }}
         run: |
           $ErrorActionPreference = "Stop"
           $mode = switch ($env:RIDE_LANE) {
@@ -549,8 +550,37 @@ jobs:
           $candidate = Join-Path $output "Crackshot-Windows-x64.exe"
           $manifest = Get-Content (Join-Path $output "windows-release.json") -Raw | ConvertFrom-Json
           $engine = Join-Path $env:USERPROFILE "godot/Godot_v4.7.2-stable_win64.exe"
-          $fixture = (Resolve-Path tests/windows_basin_ride.gd).Path
           $sandbox = Join-Path $env:RUNNER_TEMP ("Crackshot isolated riding "+[guid]::NewGuid().ToString("N"))
+          if ($mode -eq "moving") {
+            # This lane loads the game from the verified EXE, not a checkout.
+            $fixturePath = "tests/windows_basin_ride.gd"
+            if ($env:GITHUB_SHA -cnotmatch '^[0-9a-f]{40}$') { throw "Invalid source commit for ride fixture" }
+            $uri = "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/contents/${fixturePath}?ref=$env:GITHUB_SHA"
+            $headers = @{
+              Authorization = "Bearer $env:GH_TOKEN"
+              Accept = "application/vnd.github+json"
+              "X-GitHub-Api-Version" = "2022-11-28"
+            }
+            try {
+              $blob = Invoke-RestMethod -Method Get -Uri $uri -Headers $headers -MaximumRedirection 0 -TimeoutSec 15
+            } finally {
+              $headers.Clear()
+              Remove-Item Env:GH_TOKEN -ErrorAction SilentlyContinue
+            }
+            if ($blob.type -cne "file" -or $blob.path -cne $fixturePath -or $blob.encoding -cne "base64" -or $blob.sha -cnotmatch '^[0-9a-f]{40}$' -or $blob.size -lt 1 -or $blob.size -gt 65536) {
+              throw "Invalid moving ride fixture metadata"
+            }
+            [byte[]]$bytes = [Convert]::FromBase64String($blob.content)
+            if ($bytes.Length -ne $blob.size) { throw "Moving ride fixture size does not match" }
+            [byte[]]$gitBlob = [System.Text.Encoding]::ASCII.GetBytes("blob $($bytes.Length)`0") + $bytes
+            $actualBlob = [Convert]::ToHexString([System.Security.Cryptography.SHA1]::HashData($gitBlob)).ToLowerInvariant()
+            if ($actualBlob -cne $blob.sha) { throw "Moving ride fixture Git blob verification failed" }
+            New-Item -ItemType Directory -Force -Path $sandbox | Out-Null
+            $fixture = Join-Path $sandbox "windows_basin_ride.gd"
+            [System.IO.File]::WriteAllBytes($fixture, $bytes)
+          } else {
+            $fixture = (Resolve-Path tests/windows_basin_ride.gd).Path
+          }
           $env:APPDATA = Join-Path $sandbox "AppData"
           # No project tree is present here: the game comes from the exact
           # embedded pack whose checksum was verified by the preceding step.

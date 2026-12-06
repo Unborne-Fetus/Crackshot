@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 390 (v0.390.0)
+
+- Reduce repeat terrain-streaming hitches near Meridian by reusing recently disabled plant collision shapes. Preserve exact collision faces and the existing activation radius, cap retained memory, and verify the same live ray hit before and after reactivation.
+- Fetch the native moving-ride test directly from the exact release commit instead of checking out the repository. Keep the same verified executable, cold-save replay, route, and release gates.
+
 ## Field Test 389 (v0.389.0)
 
 - Close the miniature terrain's raised perimeter with an opaque, shaded geological cross-section fitted to every sampled boundary vertex and the existing tabletop. Preserve the top atlas, surveyed route and marker positions, collision and both map extents. Validate the entire perimeter in the existing native frontier-replica test.
