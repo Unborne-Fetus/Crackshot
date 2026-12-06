@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 472 (v0.472.0)
+
+- Reduce YMCA globe vertex work after unfolding and reuse shared coastline/tile calculations. Skip invisible firework shading and compute the default burst trails only when needed. Add rendered equivalence and spent-volley checks; frame-rate improvement is not yet benchmarked.
+
 ## Field Test 471 (v0.471.0)
 
 - Kickstart My Heart raises a 320-meter chopper from Meridian's existing hatch and telescopic mast. Its 32 reusable show panels fold out, both wheels spin, and the suspended frame idles with twin exhaust plumes. YMCA still deploys its own globe.

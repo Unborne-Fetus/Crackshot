@@ -26,6 +26,8 @@ void vertex(){
 }
 
 void fragment(){
+	// This additive effect writes no depth: an invisible volley can skip shading.
+	if (gain<=0.0) { discard; }
 	vec2 p=UV*2.0-1.0;
 	float ink=0.0;
 	float gold=0.0;
@@ -35,6 +37,7 @@ void fragment(){
 		ink=(core+trail*.78)*smoothstep(0.0,.035,progress);
 	} else {
 		float burst=clamp((progress-.23)/.77,0.0,1.0);
+		if (burst>=.97) { discard; }
 		vec2 fall=p-vec2(0.0,burst*burst*.24);
 		float radius=length(fall);
 		float angle=atan(fall.y,fall.x);
@@ -42,11 +45,8 @@ void fragment(){
 		float variation=1.0+.12*cos(angle*7.0)+.08*sin(angle*11.0);
 		float ring=exp(-pow((radius-wave*.74*variation)/.073,2.0));
 		float rays=pow(.5+.5*cos(angle*19.0+burst*1.2),7.0);
-		float smaller=exp(-pow((radius-wave*.52)/.060,2.0))*pow(.5+.5*cos(angle*13.0-.6),7.0);
-		float tail=exp(-pow((radius-wave*.64*variation)/.12,2.0))*rays*.32;
 		float envelope=(1.0-smoothstep(.39,.97,burst));
 		float flash=exp(-dot(fall,fall)*100.0)*(1.0-smoothstep(0.0,.18,burst));
-		ink=ring*rays+smaller*.77+tail+flash;
 		if (burst_style==1){
 			// Willow: long gold branches curve down as the tips cool.
 			vec2 willow=p-vec2(0.0,burst*burst*.41);
@@ -67,6 +67,11 @@ void fragment(){
 			float leaf=smoothstep(.075,.20,radius)*(1.0-smoothstep(wave*.68,wave*.68+.13,radius));
 			ink=spoke*(leaf*.82+ring*.58)+flash;
 			gold=.33;
+		} else {
+			// Only the default chrysanthemum uses the inner rays and tail.
+			float smaller=exp(-pow((radius-wave*.52)/.060,2.0))*pow(.5+.5*cos(angle*13.0-.6),7.0);
+			float tail=exp(-pow((radius-wave*.64*variation)/.12,2.0))*rays*.32;
+			ink=ring*rays+smaller*.77+tail+flash;
 		}
 		ink*=envelope;
 	}

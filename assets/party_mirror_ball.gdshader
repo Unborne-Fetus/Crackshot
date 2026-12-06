@@ -21,7 +21,11 @@ void vertex() {
 	vec3 local=VERTEX;
 	closed_surface=VERTEX;
 	plate_light=1.0;
-	if (folding_tiles) {
+	if (folding_tiles && unfold>=1.0) {
+		// The settled globe keeps its authored geometry and flat plate normals.
+		// Do not run the packed-panel rotation for every vertex on every frame.
+		NORMAL=normalize(CUSTOM0.xyz);
+	} else if (folding_tiles) {
 		vec3 tile_center=CUSTOM0.xyz;
 		float sequence=CUSTOM0.w;
 		vec3 packed=CUSTOM1.xyz;
@@ -56,11 +60,10 @@ void vertex() {
 	far_detail=smoothstep(550.0,1500.0,distance_to_center);
 }
 // Stylized geographic silhouettes in equirectangular UV coordinates.
-float continent(vec2 p,vec2 center,vec2 radii,float tilt) {
+float continent(vec2 p,vec2 center,vec2 radii,float tilt,float coast) {
 	vec2 q=p-center;
 	q.x=fract(q.x+0.5)-0.5;
 	q=mat2(vec2(cos(tilt),sin(tilt)),vec2(-sin(tilt),cos(tilt)))*q;
-	float coast=0.10*sin(p.x*127.0+p.y*43.0)+0.08*sin(p.y*89.0-p.x*59.0);
 	return 1.0-smoothstep(0.90,1.08,length(q/radii)+coast);
 }
 void fragment() {
@@ -72,17 +75,20 @@ void fragment() {
 	vec2 tiles=globe_uv*(folding_tiles?vec2(80.0,40.0):vec2(48.0,24.0));
 	vec2 edge=abs(fract(tiles)-0.5);
 	float tile=1.0-smoothstep(0.455,0.49,max(edge.x,edge.y));
-	float shade=fract(sin(dot(floor(tiles),vec2(12.9898,78.233)))*43758.5453);
-	float hue=palette_phase+floor(tiles.x)/48.0+floor(tiles.y)/72.0;
+	vec2 tile_id=floor(tiles);
+	float shade=fract(sin(dot(tile_id,vec2(12.9898,78.233)))*43758.5453);
+	float hue=palette_phase+tile_id.x/48.0+tile_id.y/72.0;
 	vec3 rainbow=0.55+0.45*cos(6.2831853*(hue+vec3(0.0,0.6666667,0.3333333)));
-	vec2 p=folding_tiles?globe_uv:mix((floor(tiles)+0.5)/vec2(48.0,24.0),UV,far_detail);
-	float land=continent(p,vec2(.21,.31),vec2(.11,.16),-.48);
-	land=max(land,continent(p,vec2(.30,.64),vec2(.067,.19),.30));
-	land=max(land,continent(p,vec2(.51,.33),vec2(.07,.09),-.2));
-	land=max(land,continent(p,vec2(.54,.52),vec2(.08,.17),-.12));
-	land=max(land,continent(p,vec2(.69,.32),vec2(.19,.14),.12));
-	land=max(land,continent(p,vec2(.82,.71),vec2(.075,.075),-.24));
-	land=max(land,continent(p,vec2(.34,.16),vec2(.045,.07),.15));
+	vec2 p=folding_tiles?globe_uv:mix((tile_id+0.5)/vec2(48.0,24.0),UV,far_detail);
+	// The coastline perturbation is identical for all seven silhouettes.
+	float coast=0.10*sin(p.x*127.0+p.y*43.0)+0.08*sin(p.y*89.0-p.x*59.0);
+	float land=continent(p,vec2(.21,.31),vec2(.11,.16),-.48,coast);
+	land=max(land,continent(p,vec2(.30,.64),vec2(.067,.19),.30,coast));
+	land=max(land,continent(p,vec2(.51,.33),vec2(.07,.09),-.2,coast));
+	land=max(land,continent(p,vec2(.54,.52),vec2(.08,.17),-.12,coast));
+	land=max(land,continent(p,vec2(.69,.32),vec2(.19,.14),.12,coast));
+	land=max(land,continent(p,vec2(.82,.71),vec2(.075,.075),-.24,coast));
+	land=max(land,continent(p,vec2(.34,.16),vec2(.045,.07),.15,coast));
 	float ice=max(1.0-smoothstep(.06,.13,p.y),smoothstep(.89,.96,p.y));
 	vec3 earth=mix(vec3(.035,.19,.52),vec3(.15,.48,.16),land);
 	earth=mix(earth,vec3(.73,.85,.92),ice);

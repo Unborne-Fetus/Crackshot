@@ -247,6 +247,18 @@ func _run() -> void:
 		check(reveal.save_png(OUT+"05c-unfold-%.2f.png"%open)==OK,"capture real folding tiles")
 	print("PARTY OPTICS folding Earth coverage: ",coverages,"; green pixels ",green_shell)
 	check(coverages[0]>4 and coverages[1]>coverages[0]*5 and coverages[2]>coverages[0]*20 and green_shell>80,"the real planet grows from the packed plates and maintains Earth color")
+	# Compare the settled fast path with the final animated pose under the same camera.
+	earth.set_shader_parameter(&"unfold",.999999)
+	var almost_settled:=await capture()
+	earth.set_shader_parameter(&"unfold",1.0)
+	var settled:=await capture()
+	var settled_delta:=0.0
+	var settled_samples:=0
+	for y in range(0,settled.get_height(),2):
+		for x in range(0,settled.get_width(),2):
+			settled_delta+=absf(settled.get_pixel(x,y).get_luminance()-almost_settled.get_pixel(x,y).get_luminance())
+			settled_samples+=1
+	check(settled_delta/float(maxi(1,settled_samples))<.004,"settled globe fast path matches the last animated pose")
 	# Exercise the actual full-size tiled mesh at map-scale distance, too.
 	camera.far=1760.0
 	camera.position=Vector3(0,0,44000)
@@ -300,6 +312,14 @@ func _run() -> void:
 		for x in range(0,off_frame.get_width(),4):
 			off_energy+=absf(off_frame.get_pixel(x,y).get_luminance()-burst_control.get_pixel(x,y).get_luminance())
 	check(off_energy<.1,"settlement celebration fully disappears after fade")
+	effect.set_shader_parameter(&"gain",1.0)
+	effect.set_shader_parameter(&"progress",.99)
+	var spent_frame:=await capture()
+	var spent_energy:=0.0
+	for y in range(0,spent_frame.get_height(),4):
+		for x in range(0,spent_frame.get_width(),4):
+			spent_energy+=absf(spent_frame.get_pixel(x,y).get_luminance()-burst_control.get_pixel(x,y).get_luminance())
+	check(spent_energy<.1,"spent volley remains invisible before the next launch")
 	# Check the enlarged, high burst at realistic cross-basin distance
 	# with conservative camera settings. Only the cosmetic viewport
 	# fixture is moved; this is not a guarantee through all terrain.
