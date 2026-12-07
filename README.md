@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 635 (v0.635.0)
+
+- Remove freestanding outdoor direction plaques and their physical poles at every landmark. Keep atlas routes and functional station labels. Verify the actual natural-landmark and Meridian approach builders do not spawn direction boards or leftover pole collision.
+
 ## Field Test 634 (v0.634.0)
 
 - Stabilize the continuous fabric sleeve frame during parallel or degenerate poses. Freeze the same live surface topology, folds and normals for preview exports, with regression checks on extreme bends and shared mesh isolation.

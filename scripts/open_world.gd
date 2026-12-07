@@ -4201,23 +4201,9 @@ func _landmark(holder: Node3D,cell_origin: Vector2,index: int) -> void:
 		_block(place,Vector3(0.85,1.10,0.50),relay+Vector3(0.90,0.55,0),_stone)
 		_block(place,Vector3(0.55,0.18,0.43),relay+Vector3(0.90,1.10,-0.015),_lamp,false)
 		_sign(place,relay+Vector3(0.90,1.64,0),"DISPATCH RELAY",Color("#c6f1eb"))
-	for next: int in _sign_links[index]:
-		# This is the marked sign beside Meridian's promenade, not the
-		# separate Ghostlight outpost signage or other route boards.
-		if index==HUB_SITE and next==GHOSTLIGHT_SITE:
-			continue
-		var waypoint: Vector2 = site_map(next)
-		var direction := (waypoint-pos).normalized()
-		var offset := direction*(34.0 if index in FORT_IDS else (123.0 if index==HUB_SITE else (22.0 if poi[2]=="anomaly" else 45.0)))
-		# Wayfinding poles stand beside their own approach. An axial sign
-		# previously stood on the Red Perch municipal centerline.
-		offset = _road_sign_shoulder(index,pos,offset,direction)
-		var board := Node3D.new()
-		board.rotation.y = -atan2(direction.x,direction.y)
-		board.position = Vector3(offset.x,height_at(pos+offset)-center.y,-offset.y)
-		place.add_child(board)
-		_block(board,Vector3(0.24,2.75,0.24),Vector3(0,1.375,0),_wood)
-		_direction_plaque(board,POIS[next][0],pos.distance_to(waypoint)/1609.344)
+	# Keep routes and destination names in the atlas; the outdoor
+	# scene is deliberately free of freestanding direction boards.
+	# Their former poles must not leave physical obstacles behind.
 	_flush_structure(place)
 
 func _road_sign_shoulder(index: int, center: Vector2, offset: Vector2, face: Vector2) -> Vector2:

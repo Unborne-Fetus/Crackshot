@@ -119,6 +119,10 @@ func _run() -> void:
 			if decoration is Label3D:
 				floating_titles+=1
 		_expect(floating_titles==0,"natural landmark has no floating title")
+		_expect(anomaly_fixture.find_children("DirectionCaption*","Label3D",true,false).is_empty(),"outdoor landmark has no freestanding direction plaques")
+		for shape_node:Node in anomaly_fixture.find_children("*","CollisionShape3D",true,false):
+			var box_shape:BoxShape3D=(shape_node as CollisionShape3D).shape as BoxShape3D
+			_expect(box_shape==null or not box_shape.size.is_equal_approx(Vector3(.24,2.75,.24)),"removed direction poles leave no invisible obstruction")
 		_expect(anomaly_fixture.has_node("AnomalyPhotophores"),"natural landmark keeps its luminous identity")
 		var anomaly_visual:=anomaly_fixture.get_node("AnomalyPillars") as MultiMeshInstance3D
 		var anomaly_body:=anomaly_fixture.get_node("AnomalyPillarCollision") as StaticBody3D
@@ -174,6 +178,14 @@ func _run() -> void:
 			_expect(found_all,"anomaly %d pillar %d matches its authored transformed surface"%[anomaly_index,anomaly_pillar])
 		anomaly_holder.free()
 	_expect(anomaly_count==16,"audit all sixteen anomaly sites")
+	# Check the same real landmark path at the ship's outdoor approach.
+	var hub_holder:=Node3D.new()
+	hub_holder.position=core._world(World.HUB_MAP,0.0)
+	core.add_child(hub_holder)
+	core._landmark(hub_holder,World.HUB_MAP,World.HUB_SITE)
+	_expect(hub_holder.find_children("DirectionCaption*","Label3D",true,false).is_empty(),"Meridian promenade has no direction board")
+	_expect(hub_holder.find_children("MeridianPromenadeCollision*","StaticBody3D",true,false).size()==1,"promenade retains its walkable surface")
+	hub_holder.free()
 	# Sample actual indexed corridor cells, checking every eligible worksite
 	# family. The absent caption must also leave no sign-only obstacle.
 	var inspected_kinds:Dictionary={}
