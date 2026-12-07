@@ -280,7 +280,10 @@ func setup(player: CharacterBody3D, camera: Camera3D) -> void:
 	_view.add_child(_second_barrel_end)
 	_build_viewmodels()
 	for visual: VisualInstance3D in _view.find_children("*","VisualInstance3D",true,false):
-		visual.layers=1<<(ATRIUM_HELD_LAYER-1)
+		# A zero mask suppresses superseded cosmetics kept for pose and state.
+		# Do not revive them when routing the held view around Atrium mirrors.
+		if visual.layers!=0:
+			visual.layers=1<<(ATRIUM_HELD_LAYER-1)
 	_build_melee_glove()
 	_build_utility_hand()
 	_bind_player_skin()

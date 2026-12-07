@@ -157,6 +157,7 @@ func build() -> void:
 	_box(Vector3(0,ROOF+.15,0),Vector3(span,.3,span),shell,"CentralRoof",true)
 	_build_basin_table(steel,shell,brass)
 	_carry.build(self,steel,shell,mist)
+	_add_weapon_display_lighting(self)
 	SignFit.fit(_cloth_label("SURFACE WORKSHOP / MODELS",Vector3(0,4.62,-5.65),Color("#ffc890"),.013,18.0),Vector2(10.8,.64))
 	_exit_wayfinding = _cloth_label("PAUSE MENU / LEAVE WORKSHOP",Vector3(0,3.25,5.75),Color("#c7dfe6"),.007,14.0)
 	_exit_wayfinding.name="MuseumExitWayfinding"
@@ -249,7 +250,7 @@ func build() -> void:
 		var specimen_mesh := _distant.get_item_mesh(id)
 		# Cloth dimensions changed after the shipped preview library was made.
 		# Use the current geometry for both the distant and detailed view.
-		if row.source in [&"cloth",&"polisher",&"commander",&"remnant",&"bike",&"dummy",&"fauna",&"canopy",&"understory"] or _is_painted_weapon_display(row) or (row.source==&"turret" and int(row.variant)==1):
+		if row.source in [&"cloth",&"polisher",&"commander",&"remnant",&"bike",&"dummy",&"fauna",&"canopy",&"understory"] or _is_painted_weapon_display(row) or row.source==&"turret":
 			# These models have changed since the shipped static library.
 			# Refresh the geometry and authored bounds together, so the
 			# live representation never jumps scale when it streams in.
@@ -319,6 +320,8 @@ func build() -> void:
 		var view := MeshInstance3D.new()
 		view.name = "Static_"+String(row.id)
 		view.mesh = specimen_mesh
+		if _is_painted_weapon_display(row):
+			view.layers |= WEAPON_DISPLAY_MASK
 		view.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mount.add_child(view)
 		_static_specimens.append(view)
@@ -891,37 +894,38 @@ func _build_specimen(id: int) -> void:
 	var bounds: AABB = _factory._bounds(content,Transform3D.IDENTITY)
 	if bounds.has_volume():
 		DisplayScale.align(content,bounds)
-		if _is_breakbeam_display(row):
-			_add_breakbeam_display_lights(specimen,content)
+		if _is_painted_weapon_display(row):
+			_route_weapon_display(content)
 		_static_specimens[id].hide()
 
-# Cosmetic only. The selected exhibit receives a neutral studio key and soft
-# side lights without raising the brightness of the hall or other exhibits.
-const BREAKBEAM_DISPLAY_MASK := 1 << 17
+# One fixed Workshop-only studio setup for the entire exhibit family.
+# Equal direction and energy at every case, including streamed-out previews.
+const WEAPON_DISPLAY_MASK := 1 << 17
 
 static func _is_painted_weapon_display(row: Dictionary) -> bool:
 	return int(row.variant) in [0,1,2,3] and row.source in [&"weapon",&"super"]
 
-static func _is_breakbeam_display(row: Dictionary) -> bool:
-	return int(row.variant)==0 and row.source in [&"weapon",&"super"]
+static func _route_weapon_display(content: Node3D) -> void:
+	for part: MeshInstance3D in content.find_children("*","MeshInstance3D",true,false):
+		# Preserve zero masks for legacy animation-only donor meshes.
+		if part.layers!=0 and part.is_visible_in_tree():
+			part.layers |= WEAPON_DISPLAY_MASK
 
-static func _add_breakbeam_display_lights(specimen: Node3D, content: Node3D) -> void:
-	for part: Node in content.find_children("*","MeshInstance3D",true,false):
-		if part.is_visible_in_tree():
-			part.layers |= BREAKBEAM_DISPLAY_MASK
+static func _add_weapon_display_lighting(room: Node3D) -> void:
 	var rig := Node3D.new()
-	rig.name = "BreakbeamDisplayLights"
-	specimen.add_child(rig)
+	rig.name = "SharedWeaponDisplayLighting"
+	room.add_child(rig)
 	for sample: Array in [
-		[Vector3(-.72,.66,.27),Color("#fff3e7"),.62],
-		[Vector3(.72,.66,.27),Color("#fff3e7"),.62],
-		[Vector3(.20,.80,-.56),Color("#d7e7ff"),.40],
+		["SoftKey",Vector3(-57, -28, 0),Color("#fff5e9"),.34],
+		["SoftFill",Vector3(-49, 152, 0),Color("#e6efff"),.21],
 	]:
-		var lamp := OmniLight3D.new()
-		lamp.position = sample[0]
-		lamp.light_color = sample[1]
-		lamp.light_energy = sample[2]
-		lamp.omni_range = 2.15
-		lamp.omni_attenuation = 1.15
-		lamp.light_cull_mask = BREAKBEAM_DISPLAY_MASK
+		var lamp := DirectionalLight3D.new()
+		lamp.name = sample[0]
+		lamp.rotation_degrees = sample[1]
+		lamp.light_color = sample[2]
+		lamp.light_energy = sample[3]
+		lamp.light_specular = .28
+		lamp.light_cull_mask = WEAPON_DISPLAY_MASK
+		lamp.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
+		lamp.shadow_enabled = false
 		rig.add_child(lamp)

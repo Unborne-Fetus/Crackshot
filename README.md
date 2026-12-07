@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 527 (v0.527.0)
+
+- Light Workshop weapon displays with one shared, soft setup instead of a shotgun-only spotlight. Near models and distant previews share the lighting, with no change to held finishes.
+- Keep the original Gridline body out of the held view so only the approved model appears in standard and Super forms. The coolant animation still runs.
+
 ## Field Test 526 (v0.526.0)
 
 - Replace overlapping rectangular keel-edge rails and light strips with continuous mitered geometry. All sixteen corners share the same welded profiles, preserving the three transit openings, original rail height and matching collision. Add closed-mesh, clearance and corner-contact regressions.

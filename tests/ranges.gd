@@ -57,13 +57,28 @@ func _run() -> void:
 		[Vector3(70,11.09,0),Vector3(-69,11.09,0),"glass bridge crossing from starboard"],
 		[Vector3(-69,11.09,0),Vector3(70,11.09,0),"glass bridge crossing from port"],
 		[Vector3(91,11.09,69),Vector3(91,11.09,-77),"ramp hall into the museum"],
-		[Vector3(-83,11.09,35),Vector3(-103,11.09,35),"entry into Pressure Hall"],
 		[Vector3(-83,11.09,-35),Vector3(-101,11.09,-35),"entry into Sentry Foundry"]]:
 		var a:Vector3=hub.to_global(route[0])
 		var b:Vector3=hub.to_global(route[1])
 		actor.relocate_player(a)
 		await _settle(1)
 		_expect(await _walk(actor,(b-a).normalized(),a.distance_to(b)),route[2])
+	# The former exterior door is now deliberately glazed. Use the
+	# shared entrance and walk the actual dogleg without teleporting.
+	var old_entry := _cast(level,hub.to_global(Vector3(-83,12,35)),hub.to_global(Vector3(-90,12,35)))
+	_expect(old_entry.get("collider")==hub.get_node("PortTraining/SharedRoomEntryInfillBody"),"retired Pressure Hall entrance stays sealed")
+	var through_shared: Array[Vector3] = [Vector3(-83,11.09,58.4),Vector3(-94,11.09,58.4),
+		Vector3(-94,11.09,35),Vector3(-103,11.09,35)]
+	actor.relocate_player(hub.to_global(through_shared[0]))
+	await _settle(1)
+	for i in range(1,through_shared.size()):
+		var end: Vector3 = hub.to_global(through_shared[i])
+		var delta: Vector3 = end-actor.global_position
+		delta.y=0.0
+		if not await _walk(actor,delta.normalized(),delta.length()):
+			_expect(false,"walk into Pressure Hall through the shared entrance, leg %d"%i)
+			break
+	_expect(actor.global_position.distance_to(hub.to_global(through_shared[-1]))<.3,"real player reaches Pressure Hall interior through shared route")
 	for key: StringName in [&"TrainingTutorial",&"TrainingPlates",&"TrainingFoundry"]:
 		var p:Vector3=hub.service_anchor(key)
 		_expect(not _cast(level,p+Vector3.UP*.8,p-Vector3.UP*.3).is_empty(),"training rooms have actual deck collisions")

@@ -76,15 +76,16 @@ func _run() -> void:
 	root.add_child(display)
 	var just_display := Artist.new().build(0,"Breakbeam case",Color.WHITE)
 	display.add_child(just_display.model)
-	Room._add_breakbeam_display_lights(display,just_display.model)
-	var lamp_rig := display.get_node("BreakbeamDisplayLights")
+	Room._route_weapon_display(just_display.model)
+	Room._add_weapon_display_lighting(display)
+	var lamp_rig := display.get_node("SharedWeaponDisplayLighting")
 	var case_mesh := just_display.chassis.get_node("ApprovedBreakbeamExterior") as MeshInstance3D
 	var held_mask: int = 1 << (preload("res://scripts/atrium_wall_mirrors.gd").HELD_VIEW_LAYER - 1)
-	_check(lamp_rig.get_child_count()==3 and case_mesh.layers==(1|Room.BREAKBEAM_DISPLAY_MASK)
-		and body.layers==held_mask and (held_mask & Room.BREAKBEAM_DISPLAY_MASK)==0
-		and (1 & Room.BREAKBEAM_DISPLAY_MASK)==0,"scoped exhibit lamps remain isolated from held geometry and world")
-	for lamp: OmniLight3D in lamp_rig.get_children():
-		_check(lamp.light_cull_mask==Room.BREAKBEAM_DISPLAY_MASK and not lamp.shadow_enabled,"a bounded shadow-free display lamp")
+	_check(lamp_rig.get_child_count()==2 and case_mesh.layers==(1|Room.WEAPON_DISPLAY_MASK)
+		and body.layers==held_mask and (held_mask & Room.WEAPON_DISPLAY_MASK)==0
+		and (1 & Room.WEAPON_DISPLAY_MASK)==0,"scoped exhibit lamps remain isolated from held geometry and world")
+	for lamp: DirectionalLight3D in lamp_rig.get_children():
+		_check(lamp.light_cull_mask==Room.WEAPON_DISPLAY_MASK and not lamp.shadow_enabled and lamp.sky_mode==DirectionalLight3D.SKY_MODE_LIGHT_ONLY,"a bounded shadow-free display lamp")
 	display.free()
 	var studio := Artist.new()
 	var sample := studio.build(0,"Workshop Breakbeam",Color.WHITE)

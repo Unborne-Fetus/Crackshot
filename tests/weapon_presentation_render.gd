@@ -1,5 +1,6 @@
 extends SceneTree
 const Game := preload("res://main.tscn")
+const Room := preload("res://scripts/workshop_model_room.gd")
 const OUT := "res://build/model-render/"
 var failures:=0
 var _profile_enabled:=OS.get_environment("CRACKSHOT_PROFILE_PRESENTATION")=="1"
@@ -84,6 +85,22 @@ func _run()->void:
 		print("CRACKSHOT WEAPON PRESENTATION PASS")
 	quit(int(failures>0))
 
+func _verify_gridline_draws(rig:Dictionary,view:Camera3D,super_form:bool,label:String)->void:
+	var approved: MeshInstance3D = rig.concept_super if super_form else rig.concept_base
+	var alternate: MeshInstance3D = rig.concept_base if super_form else rig.concept_super
+	_verify(approved.is_visible_in_tree() and (approved.layers & view.cull_mask)!=0
+		and not alternate.is_visible_in_tree(),label+": only the selected approved shell is drawable")
+	var old_meshes := 0
+	var drawable_legacy := 0
+	for part: GeometryInstance3D in rig.chassis.find_children("*","GeometryInstance3D",true,false):
+		if part == approved or part == alternate:
+			continue
+		old_meshes+=1
+		if part.layers!=0:
+			drawable_legacy+=1
+	_verify(old_meshes>0 and drawable_legacy==0,
+		label+": %d of %d superseded meshes regained a render layer"%[drawable_legacy,old_meshes])
+
 func _capture_held(arena:Node3D,view:Camera3D,weapon:Node3D)->void:
 	view.global_position=arena.hall_room.to_global(Vector3(-1.7,2.12,8.6))
 	view.look_at(arena.hall_room.to_global(Vector3(-3.1,2.22,-9.0)))
@@ -105,6 +122,7 @@ func _capture_held(arena:Node3D,view:Camera3D,weapon:Node3D)->void:
 			var cover:ShaderMaterial=base.get_surface_override_material(0)
 			_verify(base.is_visible_in_tree() and not rig.concept_super.visible,"Gridline starts in concept base form")
 			_verify(base.mesh.get_surface_count()>=7 and cover.shader==preload("res://shaders/gridline_approved.gdshader") and not cover.get_shader_parameter(&"super_shell"),"base uses loaded approved art")
+			_verify_gridline_draws(rig,view,false,"standard")
 		await _shot("0%d-held-base"%slot)
 		if slot==0:
 			weapon.super_charge=100
@@ -135,8 +153,12 @@ func _capture_held(arena:Node3D,view:Camera3D,weapon:Node3D)->void:
 	_verify(float(liquid.get_shader_parameter(&"reservoir"))<first_fill-.30,"projected Super coolant follows the authentic timer")
 	weapon._view.position=Vector3(.045,-.151,-.69)
 	weapon._view.rotation=Vector3(.14,.80,-.24)
+	_verify_gridline_draws(grid,view,true,"Super")
 	await _shot("02-held-gridline-super")
 	weapon.tick_timers(weapon.SUPER_DURATION+.1)
+	for i in 60:
+		weapon._process(1.0/60.0)
+	_verify_gridline_draws(grid,view,false,"after Super expires")
 	weapon.select_weapon(3)
 	for i in range(60):
 		weapon._process(1.0/60.0)
@@ -201,6 +223,8 @@ func _capture_workshop(game:Node,person:CharacterBody3D,view:Camera3D)->void:
 	await _frames(6)
 	_profile("6 Workshop ticks",before_settle)
 	var cases:Node3D=game._surface_workshop
+	var studio: Node3D = cases.get_node("SharedWeaponDisplayLighting")
+	_verify(studio.get_child_count()==2,"two shared Workshop lights for all weapon exhibits")
 	for id: String in ["arsenal_0","arsenal_1","arsenal_2","arsenal_3"]:
 		var index:int=cases._factory.catalog.find_custom(func(row:Dictionary)->bool: return row.id==id)
 		_verify(index>=0,"workshop includes "+id)
@@ -219,8 +243,15 @@ func _capture_workshop(game:Node,person:CharacterBody3D,view:Camera3D)->void:
 		if not cases._payloads.has(index):
 			continue
 		var specimen:Node3D=cases._payloads[index]
+		var visible_shells := 0
+		for part: MeshInstance3D in specimen.find_children("*","MeshInstance3D",true,false):
+			if part.is_visible_in_tree() and part.layers!=0:
+				visible_shells+=1
+				_verify((part.layers & Room.WEAPON_DISPLAY_MASK)!=0,"each visible "+id+" mesh receives the shared light")
+		_verify(visible_shells>0 and (cases._static_specimens[index].layers & Room.WEAPON_DISPLAY_MASK)!=0
+			and specimen.find_children("*","Light3D",true,false).is_empty(),"no dedicated lights; same setup for live and distant "+id)
 		if id=="arsenal_0":
-			_verify(specimen.has_node("BreakbeamDisplayLights") and specimen.get_node("BreakbeamDisplayLights").get_child_count()==3,"only Breakbeam uses its bounded studio lights")
+			_verify(specimen.find_child("ApprovedBreakbeamExterior",true,false)!=null,"display keeps the approved Breakbeam art")
 		elif id=="arsenal_1":
 			_verify(not specimen.find_children("GridlineConceptBase","MeshInstance3D",true,false).is_empty(),"actual Gridline exhibit shares the approved art")
 		elif id=="arsenal_2":

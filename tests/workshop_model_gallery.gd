@@ -324,11 +324,16 @@ func _run() -> void:
 		distinct[entry.id] = true
 		families[entry.group] = true
 		assert(payload != null and payload.get_parent()==room._mounts[id] and room.active_title()==entry.title)
+		var uses_shared_light: bool = Room._is_painted_weapon_display(entry)
+		assert(((room._static_specimens[id].layers & Room.WEAPON_DISPLAY_MASK)!=0)==uses_shared_light,
+			"only weapon and Super previews use the shared lights")
+		assert(not payload.has_node("BreakbeamDisplayLights"),"no dedicated shotgun lights")
+		for part: MeshInstance3D in payload.find_children("*","MeshInstance3D",true,false):
+			if part.is_visible_in_tree() and part.layers!=0:
+				assert(((part.layers & Room.WEAPON_DISPLAY_MASK)!=0)==uses_shared_light,
+					"streamed detail uses the same lighting category as the preview")
 		if entry.id in ["arsenal_0","super_0"]:
-			assert(payload.has_node("BreakbeamDisplayLights"),"live Breakbeam receives dedicated display lighting")
 			assert(room._static_specimens[id].mesh==Room.PreviewBake.build(room._factory,room,entry),"distant Breakbeam reflects current materials and geometry")
-		else:
-			assert(not payload.has_node("BreakbeamDisplayLights"),"other workshop models stay on existing lighting")
 
 		var bounds: AABB = room._factory._bounds(payload,Transform3D.IDENTITY)
 		assert(bounds.has_volume() and bounds.get_center().is_finite(),entry.id)
