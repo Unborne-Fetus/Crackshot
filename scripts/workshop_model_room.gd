@@ -180,8 +180,8 @@ func build() -> void:
 	for side:float in [-1.0,1.0]:
 		var header_top:=4.62+.80*.5
 		var exit_top:=3.25+.58*.5
-		_box(Vector3(side*5.24,(header_top+ROOF)*.5,-5.71),Vector3(.10,ROOF-header_top,.08),steel,"CentralHeaderHanger")
-		_box(Vector3(side*5.24,(exit_top+ROOF)*.5,5.81),Vector3(.10,ROOF-exit_top,.08),steel,"MuseumExitHanger")
+		_box(Vector3(side*5.24,(header_top+ROOF)*.5,-5.71),Vector3(.10,ROOF-header_top,.08),steel,"CentralHeaderHangerLeft" if side<0.0 else "CentralHeaderHangerRight")
+		_box(Vector3(side*5.24,(exit_top+ROOF)*.5,5.81),Vector3(.10,ROOF-exit_top,.08),steel,"MuseumExitHangerLeft" if side<0.0 else "MuseumExitHangerRight")
 	_exit_wayfinding = _cloth_label("PAUSE MENU / LEAVE WORKSHOP",Vector3(0,3.25,5.75),Color("#c7dfe6"),.007,14.0)
 	_exit_wayfinding.name="MuseumExitWayfinding"
 	_exit_wayfinding.rotate_y(PI)
