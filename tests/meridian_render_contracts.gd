@@ -111,6 +111,7 @@ func _mode(mode:String,out:String,prefix:String) -> void:
 		for finish:ShaderMaterial in base._atrium_steel_materials:
 			_require(is_equal_approx(float(finish.get_shader_parameter(&"station_boundary_blend")),.30),"new route still uses the current room-edge blend")
 			_require(finish.shader.code.contains("station_weight*(reflected") and finish.shader.code.contains("mix(underlying_albedo,ALBEDO,station_weight)"),"material and reflection both fade across each room boundary")
+			_require(finish.shader.code.contains("return exp(-x*x);") and finish.shader.code.contains("gaussian((abs(hit.x)-16.2)") and not finish.shader.code.contains("pow((abs(hit.x)-16.2)"),"signed window reflection distances use defined Gaussian math")
 		base.set_atrium_night(0.0)
 		_require(lens.emission_energy_multiplier<.01,"no amber glow during the day")
 		base.set_atrium_night(1.0)

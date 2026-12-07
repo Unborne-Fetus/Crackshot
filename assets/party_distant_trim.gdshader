@@ -33,6 +33,8 @@ void vertex(){
 	POSITION=PROJECTION_MATRIX*view;
 }
 void fragment(){
+	float opacity=show_gain*distance_gain*glow_opacity;
+	if (opacity<=0.0) { discard; }
 	ALBEDO=tint.rgb;
-	ALPHA=show_gain*distance_gain*glow_opacity;
+	ALPHA=opacity;
 }

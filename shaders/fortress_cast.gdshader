@@ -36,13 +36,18 @@ void vertex() {
 
 void fragment() {
 	vec3 axis = abs(normalize(wall_axis));
-	vec2 p = axis.y > max(axis.x,axis.z) ? wall_at.xz :
-		(axis.x > axis.z ? wall_at.zy : wall_at.xy);
+	bool top = axis.y > max(axis.x,axis.z);
+	bool side_face = !top && axis.x > axis.z;
+	vec2 p = top ? wall_at.xz : (side_face ? wall_at.zy : wall_at.xy);
+	vec3 position_dx = dFdx(wall_at);
+	vec3 position_dy = dFdy(wall_at);
+	vec2 projected_dx = top ? position_dx.xz : (side_face ? position_dx.zy : position_dx.xy);
+	vec2 projected_dy = top ? position_dy.xz : (side_face ? position_dy.zy : position_dy.xy);
 	float shadow = cast_mottle(p*vec2(.216,.136)+vec2(13.3,71.2));
 	float aspect = cast_mottle(p*vec2(.398,.061)+vec2(shadow*.25,19.31));
 	// Mild grit is resolved only close enough to see it, never a stripe
 	// one pixel wide marching across the wall in the distance.
-	float spacing = length(fwidth(p*23.0));
+	float spacing = length((abs(projected_dx)+abs(projected_dy))*23.0);
 	float grain = (cast_hash(floor(p*23.0))-.5)*(1.0-smoothstep(.16,.82,spacing));
 	// BoxMesh projects each face onto a 3x2 atlas. These shallow seams
 	// belong to the physical panels, but disappear at grazing mip scales.
@@ -70,8 +75,8 @@ void fragment() {
 	METALLIC = .035;
 	SPECULAR = .20;
 	vec2 masonry_uv = p * surface_material_scale;
-	vec2 masonry_dx = dFdx(masonry_uv);
-	vec2 masonry_dy = dFdy(masonry_uv);
+	vec2 masonry_dx = projected_dx*surface_material_scale;
+	vec2 masonry_dy = projected_dy*surface_material_scale;
 	float masonry_visibility = (surface_book_planar(axis) * (1.0-smoothstep(58.0,135.0,length(VERTEX)))) * surface_material_mix;
 	SurfaceFinish masonry = surface_book_sample(masonry_visibility > .001 ? surface_material_id : -1,
 		masonry_uv,masonry_dx,masonry_dy);
@@ -79,8 +84,7 @@ void fragment() {
 	ALBEDO = surface_book_tint(ALBEDO,masonry.tint,cover);
 	ROUGHNESS = mix(ROUGHNESS,min(1.0,masonry.orm.g+age*.12),cover*.66);
 	if (cover > .001) {
-		bool top = axis.y > max(axis.x,axis.z);
 		AO = mix(1.0,masonry.orm.r,cover*.64);
-		NORMAL = surface_book_projected_normal(NORMAL,VIEW_MATRIX,top,!top && axis.x>axis.z,masonry.normal_xy,cover*.35);
+		NORMAL = surface_book_projected_normal(NORMAL,VIEW_MATRIX,top,side_face,masonry.normal_xy,cover*.35);
 	}
 }

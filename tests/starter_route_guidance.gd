@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Route := preload("res://scripts/starter_route_guidance.gd")
+const Road := preload("res://scripts/frontier_road.gd")
 const World := preload("res://scripts/open_world.gd")
 const Tower := preload("res://scripts/waypoint_towers.gd")
 const Game := preload("res://main.tscn")
@@ -45,6 +46,22 @@ func _route_checks(world: Node3D,towers: Node3D,expanded: bool) -> void:
 		if not witness.is_empty():
 			check(absf(Vector2(witness.line[3]).length()-.18)<.01
 				and Vector2(witness.line[2]).length()>.55,"last paved strip tapers before it meets the path")
+			check(witness.has("terminal_y"),"only the real final paving is flagged as a rounded terminal")
+			var terminal_surface := SurfaceTool.new()
+			terminal_surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+			var cap_triangle := PackedVector2Array([seam_at+Vector2(-12,-12),
+				seam_at+Vector2(-12,5),seam_at+Vector2(45,5)])
+			var cap_count := Road.emit_triangle(terminal_surface,witness,cap_triangle,Vector3(88,88,88),seam_at)
+			check(cap_count>3,"real rounded road submits its curved silhouette")
+			if cap_count>3:
+				var cap_verts: PackedVector3Array = terminal_surface.commit().surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+				var cap_tip := 0
+				for v: Vector3 in cap_verts:
+					check(v.z>=-.002,"road never extends beyond the end station")
+					if absf(v.z)<.005:
+						check(absf(v.x)<.05 and absf(v.y-88.025)<.003,"cap tip is central and nearly flush")
+						cap_tip+=1
+				check(cap_tip>0,"visible final cap keeps its authored end station")
 		check(world._relay_footpath_tone(seam_at+Vector2(0,20))>.8
 			and world._relay_footpath_tone(seam_at+Vector2(10,20))==0.0
 			and world._relay_footpath_tone(seam_at+Vector2(0,86))==0.0,"a compacted foot trail starts at the pavement and falls away naturally")
@@ -88,7 +105,7 @@ func _run() -> void:
 		check(not (label.text.begins_with("GHOSTLIGHT STOOP") and d<15.0),"both faces of exact reported roadside sign absent")
 		if label.text.begins_with("TWIN VESICLES") and d<110.0:
 			nearby_other+=1
-	check(nearby_other==2,"separate nearby wayfinding signs are unchanged")
+	check(nearby_other==0,"retired outdoor sign stays removed; live map links remain")
 	check(world._sign_links[World.HUB_SITE].has(World.GHOSTLIGHT_SITE),"outpost relationship remains available to map and road network")
 	# The newly marked early road asks for optional world-space cues.
 	# Stream the exact fork vicinity rather than granting an automatic pin.
@@ -130,5 +147,5 @@ func _run() -> void:
 	game.queue_free()
 	await process_frame
 	if failures==0:
-		print("STARTER ROUTE PASS: report position, real road, same elevation, exact sign, unchanged adjacent signs, arrival and personal pin")
+		print("STARTER ROUTE PASS: report position, real road, same elevation, exact retired signs, functioning route, arrival and personal pin")
 	quit(0 if failures==0 else 1)

@@ -18,6 +18,7 @@ func _run() -> void:
 	var forms := {}
 	var styles := {}
 	var pigments := {}
+	var dorsal_patterns:Dictionary={}
 	var motion_profiles := {}
 	var skin_profiles := {}
 	var bounds := {}
@@ -44,6 +45,17 @@ func _run() -> void:
 		var aabb := body.get_aabb()
 		var geometry := body.surface_get_arrays(0)
 		var vertices: PackedVector3Array = geometry[Mesh.ARRAY_VERTEX]
+		var indices: PackedInt32Array = geometry[Mesh.ARRAY_INDEX]
+		var used := PackedByteArray()
+		used.resize(vertices.size())
+		var bad_indices := 0
+		for idx: int in indices:
+			if idx<0 or idx>=vertices.size():
+				bad_indices += 1
+			else:
+				used[idx] = 1
+		_check(bad_indices==0 and not indices.is_empty() and used.count(0)==0,
+			"all authored body geometry is drawable: "+actor.species_name)
 		var grid_hash := hash(vertices)
 		_check(not forms.has(grid_hash) and vertices.size()>40 and aabb.size.y>0.20,"authored body topology and nonempty geometry: "+actor.species_name)
 		forms[grid_hash] = true
@@ -57,11 +69,11 @@ func _run() -> void:
 				draws+=1
 				var mesh_arrays: Array = node.mesh.surface_get_arrays(surface)
 				triangles+=int(mesh_arrays[Mesh.ARRAY_INDEX].size()/3.0)
-		if i==18:
+		if i>0:
 			var eye_mesh: Mesh = actor._signal_mesh.mesh
 			var seats: PackedVector3Array = eye_mesh.get_meta(&"eye_seats",PackedVector3Array())
 			var faces: PackedVector3Array = eye_mesh.get_meta(&"eye_head_faces",PackedVector3Array())
-			_check(seats.size()==2 and not faces.is_empty(),"Ridge Antler eyes use the actual head geometry")
+			_check(seats.size()==2 and not faces.is_empty(),"paired eyes use the actual head or torso geometry: "+actor.species_name)
 			var eye_points: PackedVector3Array = eye_mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 			for seat: Vector3 in seats:
 				var attached := false
@@ -78,7 +90,62 @@ func _run() -> void:
 					if point.distance_to(seat)<.08:
 						inward=inward or absf(point.x)<absf(seat.x)-.005
 						outward=outward or absf(point.x)>absf(seat.x)+.005
-				_check(attached and inward and outward,"Ridge Antler eye crosses the actual head surface rather than floating")
+				_check(attached and inward and outward,"eye crosses the actual face surface rather than floating: "+actor.species_name)
+		if i in [1,2,3,5,6,8,9,10,11,13,18]:
+			var facial_roots: PackedVector3Array = body.get_meta(&"facial_roots",PackedVector3Array())
+			var expected_roots := 4 if i==1 else (1 if i==3 else (3 if i==13 else 2))
+			var facial_triangles: PackedVector3Array = actor._signal_mesh.mesh.get_meta(&"eye_head_faces",PackedVector3Array())
+			_check(facial_roots.size()==expected_roots*2,"all facial appendages have fitted roots: "+actor.species_name)
+			for k in range(0,facial_roots.size(),2):
+				var seat_point := facial_roots[k]
+				var root_point := facial_roots[k+1]
+				var outward_axis := root_point.direction_to(seat_point)
+				var matched_seat := false
+				var matched_root := false
+				for face_index in range(0,facial_triangles.size(),3):
+					var contact: Variant = Geometry3D.ray_intersects_triangle(seat_point+outward_axis*.15,-outward_axis,facial_triangles[face_index],facial_triangles[face_index+1],facial_triangles[face_index+2])
+					if contact is Vector3 and seat_point.distance_to(contact)<.001:
+						matched_seat=true
+						break
+				for vertex: Vector3 in vertices:
+					if vertex.distance_to(root_point)<.001:
+						matched_root=true
+						break
+				_check(matched_seat and matched_root and root_point.distance_to(seat_point)>.002,
+					"facial ornament root is embedded behind its actual face intersection: "+actor.species_name)
+		if is_instance_valid(actor._skeleton):
+			var leg_roots:PackedVector3Array=body.get_meta(&"leg_roots",PackedVector3Array())
+			_check(leg_roots.size()==actor._leg_chains.size(),"each skinned leg has an authored embedded root: "+actor.species_name)
+			var leg_torso_faces:PackedVector3Array=body.get_faces()
+			var leg_vertices:PackedVector3Array=actor._limbs[0].mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+			for root_point:Vector3 in leg_roots:
+				var root_exists:=false
+				for vertex:Vector3 in leg_vertices:
+					if vertex.distance_to(root_point)<.001:
+						root_exists=true
+						break
+				var brackets:=0
+				for direction:float in [-1.0,1.0]:
+					var axis:=Vector3.RIGHT*direction
+					var ray_origin:=root_point+axis*2.0
+					for face_index in range(0,leg_torso_faces.size(),3):
+						var root_hit:Variant=Geometry3D.ray_intersects_triangle(ray_origin,-axis,leg_torso_faces[face_index],leg_torso_faces[face_index+1],leg_torso_faces[face_index+2])
+						if root_hit is Vector3 and (root_hit-root_point).dot(axis)>.005:
+							brackets+=1
+							break
+				_check(root_exists and brackets==2,"real skinned root vertex is enclosed by the torso: "+actor.species_name)
+		if i==2:
+			_check(actor._limbs.size()==4,"original Lumawing retains four articulated wings")
+			var thorax:PackedVector3Array=actor._signal_mesh.mesh.get_meta(&"eye_head_faces",PackedVector3Array())
+			for wing:MeshInstance3D in actor._limbs:
+				var outward:=Vector3.RIGHT*signf(wing.position.x)
+				var seated:=false
+				for face_index in range(0,thorax.size(),3):
+					var contact:Variant=Geometry3D.ray_intersects_triangle(wing.position+outward*2.0,-outward,thorax[face_index],thorax[face_index+1],thorax[face_index+2])
+					if contact is Vector3 and (contact-wing.position).dot(outward)>.005:
+						seated=true
+						break
+				_check(seated,"original Lumawing wing pivot is inside the actual thorax")
 		if i>=Species.FIRST:
 			max_instances=maxi(max_instances,draws)
 			worst_triangles=maxi(worst_triangles,triangles)
@@ -86,6 +153,18 @@ func _run() -> void:
 			styles[data[2]]=true
 			_check(not pigments.has(data[9]) and Color(data[9])!=Color(data[10]) and Color(data[9])!=Color(data[11]),"distinct species pigment: "+actor.species_name)
 			pigments[data[9]]=true
+			var dorsal: Array[Color]=Species.dorsal_colors(i)
+			var distinct_ribs:Dictionary={}
+			for pigment:Color in dorsal:
+				distinct_ribs[pigment]=true
+			var pattern_key:=hash(Species.DORSAL_PATTERNS[i-Species.FIRST])
+			_check(dorsal.size()==6 and distinct_ribs.size()==6 and not dorsal_patterns.has(pattern_key),"unique multitone dorsal pattern: "+actor.species_name)
+			dorsal_patterns[pattern_key]=true
+			var body_colors:PackedColorArray=geometry[Mesh.ARRAY_COLOR]
+			var skin_colors:Dictionary={}
+			for pigment:Color in body_colors:
+				skin_colors[pigment]=true
+			_check(body_colors.size()==vertices.size() and skin_colors.size()>20,"actual body retains multiple vertex pigments: "+actor.species_name)
 			var profile := Species.motion_profile(i)
 			_check(profile.size()==7 and not motion_profiles.has(hash(profile)), "individually authored movement profile: "+actor.species_name)
 			motion_profiles[hash(profile)]=true
@@ -93,10 +172,40 @@ func _run() -> void:
 				and float(profile[2])>=.55 and float(profile[2])<=.8 and float(profile[3])<=1.4,
 				"visual gait parameters preserve bounded stride and support duty")
 			_check(draws<=6 and triangles<2600,"bounded mesh/surface budget: "+actor.species_name)
+			if int(data[2])==Species.Gait.UNDULATE:
+				_check(actor._limbs.size()==3,"three anchored fin assemblies: "+actor.species_name)
+				var torso_faces:PackedVector3Array=body.get_faces()
+				for fin:MeshInstance3D in actor._limbs:
+					var fin_bounds:=fin.mesh.get_aabb()
+					_check(fin_bounds.has_point(Vector3.ZERO) and fin.mesh.get_faces().size()>36,"fin root has real volume around the animation pivot")
+					var contacts:=0
+					for side:float in [-1.0,1.0]:
+						var axis:=Vector3.RIGHT*side
+						var origin:=fin.position+axis*2.0
+						var best:=INF
+						for face_index in range(0,torso_faces.size(),3):
+							var contact:Variant=Geometry3D.ray_intersects_triangle(origin,-axis,torso_faces[face_index],torso_faces[face_index+1],torso_faces[face_index+2])
+							if contact is Vector3:
+								var distance:float=(contact-fin.position).dot(axis)
+								if distance>0.0:
+									best=minf(best,distance)
+						contacts+=int(best>0.0 and is_finite(best))
+					_check(contacts==2,"animated fin pivot is bracketed by actual torso surfaces: "+actor.species_name)
 			if Species.flight(int(data[2])):
 				var roots_inside := true
+				var wing_torso_faces:PackedVector3Array=body.get_faces()
 				for part: MeshInstance3D in actor._limbs:
 					roots_inside=roots_inside and absf(part.position.x)<=float(data[3])*.30
+					var side_axis:=Vector3.RIGHT*signf(part.position.x)
+					var ray_origin:=part.position+side_axis*2.0
+					var outward_contact:=INF
+					for face_index in range(0,wing_torso_faces.size(),3):
+						var wing_contact:Variant=Geometry3D.ray_intersects_triangle(ray_origin,-side_axis,wing_torso_faces[face_index],wing_torso_faces[face_index+1],wing_torso_faces[face_index+2])
+						if wing_contact is Vector3:
+							var offset:float=(wing_contact-part.position).dot(side_axis)
+							if offset>0.0:
+								outward_contact=minf(outward_contact,offset)
+					_check(is_finite(outward_contact) and outward_contact>.005,"wing pivot is seated behind actual outward torso geometry: "+actor.species_name)
 				_check(roots_inside,"wing pivots are embedded in the thorax instead of offset outside it: "+actor.species_name)
 				if actor.species==13:
 					_check(actor._limbs.size()==2,"Cinder Kestrel retains its two articulated wing surfaces")
@@ -115,6 +224,7 @@ func _run() -> void:
 							else:
 								tail_sides.y+=1
 					_check(tail_sides.x>=8 and tail_sides.y>=8,"forked Cinder Kestrel tail has separated left and right tips")
+
 			_check(actor._height>actor._radius*2.0,"stable capsule fit")
 			actor.set_habitat_paused(false)
 			actor.react_to_disturbance(at+Vector3.FORWARD,true)
@@ -132,8 +242,12 @@ func _run() -> void:
 			_check(travel>.14 and sway>.02,"living articulation plays for "+actor.species_name+" %f/%f"%[travel,sway])
 		actor.free()
 	_check(skin_profiles.size()==20 and Fauna._species_paints.size()==20,"twenty cached distinct wildlife skin profiles")
+	var finish: Shader = preload("res://shaders/fauna_surface.gdshader")
+	_check(finish.code.contains("mix(pore_mean,resolved_pore,fine_weight)") and finish.code.contains("grain_footprint*7.2")
+		and finish.code.contains("(resolved_pore-pore_mean)*fine_weight"),"distant skin preserves mean pore pigment and filters both grain scales without baking relief")
 	_check(motion_profiles.size()==17,"seventeen individual newer species movement profiles")
 	_check(pigments.size()==17,"all seventeen newer species have individual body palettes")
+	_check(dorsal_patterns.size()==17,"all seventeen newer species have distinct multitone dorsal patterns")
 	_check(names.size()==20 and forms.size()==20 and bounds.size()>=18 and styles.size()==7,"20 distinct species and silhouettes, seven additional gait profiles")
 	var fauna := Wildlife.new()
 	var world := Terrain.new()

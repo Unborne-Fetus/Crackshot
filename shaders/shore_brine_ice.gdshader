@@ -18,7 +18,13 @@ void fragment() {
 	float skin = smoothstep(0.0, 0.27, crown) * seam;
 	float angle = clamp(abs(dot(normalize(NORMAL), normalize(VIEW))), 0.0, 1.0);
 	float rim = pow(1.0 - angle, 2.35);
-	float detail = sin(local_way.x*31.0 + local_way.z*20.0) * sin(local_way.y*34.0);
+	// Filter the two signed wave phases before sampling the screen.
+	// Unresolved waves average to zero displacement, not a random tint.
+	float phase_a = local_way.x*31.0 + local_way.z*20.0;
+	float phase_b = local_way.y*34.0;
+	float wave_a = 1.0-smoothstep(.55,3.0,fwidth(phase_a));
+	float wave_b = 1.0-smoothstep(.55,3.0,fwidth(phase_b));
+	float detail = sin(phase_a)*sin(phase_b)*wave_a*wave_b;
 	vec2 offset = NORMAL.xy * (0.014 + 0.003 * detail) * skin * (0.55 + 0.45*rim);
 	vec3 under = textureLod(scene_opaque, clamp(SCREEN_UV + offset, vec2(0.002), vec2(0.998)), 0.0).rgb;
 	float illumination = smoothstep(0.008, 0.30, dot(under, vec3(0.25, 0.60, 0.15)));

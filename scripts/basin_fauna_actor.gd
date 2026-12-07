@@ -4,6 +4,7 @@ extends CharacterBody3D
 signal defeated
 signal disturbed(point: Vector3, hit: bool)
 
+const ContactFX = preload("res://scripts/basin_contact_fx.gd")
 const Awareness = preload("res://scripts/combat_awareness.gd")
 const Art = preload("res://scripts/basin_fauna_meshes.gd")
 const Species = preload("res://scripts/basin_fauna_species.gd")
@@ -36,6 +37,31 @@ const IDLE_GESTURES := [
 	Vector4(.035,.06,.20,.035), Vector4(.09,.16,.11,.023), Vector4(.08,.035,.05,.065),
 	Vector4(.11,.03,.018,-.027), Vector4(-.08,.07,.13,.012), Vector4(.12,.09,.065,.030),
 	Vector4(-.18,.17,.025,.007), Vector4(.045,.08,.18,.055),
+]
+# Individually authored occasional rest accents. Each is a small
+# visual-only pose (pitch, yaw, roll, vertical displacement), separate
+# from the regular breathing cycle. Ground dwellers stay near their floor.
+const IDLE_BREAK_GESTURES := [
+	Vector4(-.080,.032,.012,-.009), # Emberback: nose dip
+	Vector4(.032,-.090,.018,.006), # Glasshorn: over-shoulder survey
+	Vector4(.028,.044,-.076,.027), # Lumawing: hover correction
+	Vector4(-.073,-.058,.012,-.008), # Silt strider: probe
+	Vector4(.046,.018,-.081,.009), # Ash roller: unfurl
+	Vector4(.018,-.082,.047,.012), # Glintweaver: lateral glance
+	Vector4(-.096,.019,.008,-.014), # Sail crest: graze
+	Vector4(.065,-.029,-.022,-.018), # Mire skipper: settle
+	Vector4(-.088,.046,.019,.004), # Crown mantis: bow
+	Vector4(.035,-.016,.038,-.012), # Rust dredger: shell shift
+	Vector4(.041,-.031,.085,.032), # Lantern moth: flutter
+	Vector4(-.057,.083,-.026,.013), # Frost finch: preen
+	Vector4(.021,-.046,-.092,.025), # Tide manta: bank
+	Vector4(.069,.070,.018,.014), # Cinder kestrel: survey
+	Vector4(.025,.015,.031,.052), # Vesper jelly: slow pulse
+	Vector4(.084,.012,-.010,-.022), # Shard tortoise: withdraw
+	Vector4(-.037,-.051,.072,.007), # Needle wyrm: coil
+	Vector4(.076,.039,-.034,.018), # Veil runner: light stretch
+	Vector4(-.083,-.074,.013,-.005), # Ridge antler: nod
+	Vector4(-.025,.037,.094,.039), # Orchid siphon: sway
 ]
 const ROAM_RADIUS := 13.0
 const TERRITORY_RADIUS := 27.0
@@ -135,6 +161,7 @@ func _configure_profile(kind: int) -> void:
 
 func configure(kind: int, where: Vector3, actor: Node3D) -> void:
 	# Can be called before insertion; the saved home is in world coordinates.
+	ContactFX.clear_actor(self)
 	_configure_profile(kind)
 	home = where
 	player = actor
@@ -254,6 +281,7 @@ func take_damage(amount: float) -> void:
 	react_to_disturbance(cue,true)
 	disturbed.emit(cue,true)
 	health = maxf(0.0,health-amount)
+	ContactFX.hit(self,aim_point(),health<=0.0,_radius*1.9)
 	if health<=0.0:
 		enabled = false
 		behavior_state = State.DOWN
@@ -744,7 +772,7 @@ func _resting_gesture(delta: float) -> Vector4:
 	# idle gesture without changing locomotion or the physics body.
 	_idle_break_phase=fposmod(_idle_break_phase+delta*(.19+.037*float(species%7)),TAU)
 	var accent := pow(maxf(0.0,sin(_idle_break_phase)),8.0)
-	var secondary := Vector4(amplitude.y*.32,amplitude.z*.50,amplitude.x*.28,amplitude.w*.80)*accent
+	var secondary: Vector4 = IDLE_BREAK_GESTURES[species]*accent
 	return (Vector4(amplitude.x*pulse,amplitude.y*sweep,amplitude.z*sin(_idle_phase*2.0),amplitude.w*pulse)+secondary)*rest
 
 func _advance_wing_phase(delta: float,rate: float) -> float:

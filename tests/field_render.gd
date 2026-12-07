@@ -303,7 +303,7 @@ func _run() -> void:
 	root.add_child(dummy)
 	await physics_frame
 	await physics_frame
-	equipment._next_finisher=Moves.NORMAL_STYLES.find(Moves.HAMMER)
+	equipment._next_finisher=Moves.SIDEARM_STYLES.find(21)
 	if equipment.melee_attack():
 		equipment._melee_elapsed=Arsenal.MELEE_IMPACT-.01
 		equipment.tick_timers(.02)

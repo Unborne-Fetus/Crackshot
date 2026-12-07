@@ -117,6 +117,8 @@ func _check_full_ramp_blend(arena: Node3D,hub: Node3D) -> void:
 		_expect(absf(blend-smoothstep(96.0,151.0,z))<.002,"full physical ramp uses its actual grade")
 		_expect(blend>=previous-.001 and blend-previous<.02,"half-meter samples change smoothly over the full ramp")
 		_expect(arena.suppress_ramp_reflection_switch(at),"full ramp retains a stable reflection mode")
+		var jump:Vector3=at+Vector3.UP*1.7
+		_expect(is_equal_approx(blend,arena.surface_portal_light_mix(jump,arena.zone_at(jump))),"ordinary jump retains the same ramp lighting")
 		previous=blend
 	_expect(absf(previous-1.0)<.002,"ramp foot reaches full outdoor illumination")
 
