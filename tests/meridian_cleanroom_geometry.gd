@@ -466,8 +466,7 @@ func _run() -> void:
 		_check(not exposed.is_empty() and String(exposed.collider.name).begins_with("MuseumGlazingMullion"),"exposed window profile has collision")
 	var framed_return:=n.get_node("CoveredMuseumAtriumWalk")
 	for return_side:String in ["Inboard","Outboard"]:
-		_check(framed_return.find_children(return_side+"WindowMullion*","MeshInstance3D",false,false).size()==3,"three visual return profiles per side")
-		_check(framed_return.find_children(return_side+"WindowMullion*","StaticBody3D",false,false).is_empty(),"continuous angled glazing owns collision without stacked profiles")
+		_check_matching_frame_solids(framed_return,return_side+"WindowMullion",3)
 		var return_body:=framed_return.get_node_or_null(return_side+"DiagonalReturnBody") as StaticBody3D
 		_check(return_body!=null and return_body.get_child_count()==1,"one physical owner for the angled return")
 	for gallery_frame:MeshInstance3D in gallery_frames:
@@ -564,8 +563,11 @@ func _run() -> void:
 		var exterior:=Vector3(91.0+side*25.0,14.0,45.0)
 		var interior:=Vector3(91.0+side*14.0,14.0,45.0)
 		var wall:=gallery_link.get_node(side_name+"DiagonalReturnBody")
-		_check(cast(exterior,interior).get("collider")==wall,side_name+" diagonal seals exterior")
-		_check(cast(interior,exterior).get("collider")==wall,side_name+" glazing blocks passage in reverse")
+		var frame_exclusions:Array[RID]=[]
+		for frame_body:StaticBody3D in gallery_link.find_children(side_name+"WindowMullion*","StaticBody3D",false,false):
+			frame_exclusions.append(frame_body.get_rid())
+		_check(cast(exterior,interior,frame_exclusions).get("collider")==wall,side_name+" diagonal seals exterior behind the solid profiles")
+		_check(cast(interior,exterior,frame_exclusions).get("collider")==wall,side_name+" glazing blocks passage in reverse")
 		var roof_name:="GalleryWalkCanopyReturnBody" if side>0.0 else "GalleryWalkInboardCanopyReturnBody"
 		var roof_at:=Vector3(91.0+side*20.4,16.5,49.5)
 		_check(cast(roof_at,roof_at+Vector3.UP*6.0).get("collider")==gallery_link.get_node(roof_name),side_name+" widened roof closes daylight gap")

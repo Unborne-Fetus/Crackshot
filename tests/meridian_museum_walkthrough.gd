@@ -384,7 +384,7 @@ func _run() -> void:
 
 	# Structural finish pieces must remain solid without depending on
 	# generated sibling name suffixes. Match their actual local geometry.
-	for fixture: Array in [[hall,"MuseumCrownRail",2],[hall,"MuseumEndHeader",1],[hall,"MuseumEndSill",1],[arrival,"BowShoulder",2],[hall,"GalleryLightHousing",9],[hall,"MuseumRoofServiceRail",12],[hub.get_node("CoveredMuseumAtriumWalk"),"InboardReturnCrown",1],[hub.get_node("CoveredMuseumAtriumWalk"),"OutboardReturnCrown",1]]:
+	for fixture: Array in [[hall,"MuseumCrownRail",2],[hall,"MuseumEndHeader",1],[hall,"MuseumEndSill",1],[arrival,"BowShoulder",2],[hall,"GalleryLightHousing",9],[hall,"MuseumRoofServiceRail",12],[hub.get_node("CoveredMuseumAtriumWalk"),"InboardReturnCrown",1],[hub.get_node("CoveredMuseumAtriumWalk"),"OutboardReturnCrown",1],[hub.get_node("CoveredMuseumAtriumWalk"),"InboardWindowMullion",3],[hub.get_node("CoveredMuseumAtriumWalk"),"OutboardWindowMullion",3]]:
 		var owner_node: Node = fixture[0]
 		var prefix: String = fixture[1]
 		var meshes := owner_node.find_children(prefix+"*","MeshInstance3D",false,false)
@@ -510,12 +510,15 @@ func _run() -> void:
 	var framed_link:=hub.get_node("CoveredMuseumAtriumWalk")
 	for side_name:String in ["Inboard","Outboard"]:
 		check(framed_link.find_children(side_name+"WindowMullion*","MeshInstance3D",false,false).size()==3,"readable glass profiles on "+side_name)
-		check(framed_link.find_children(side_name+"WindowMullion*","StaticBody3D",false,false).is_empty(),"glazing profiles do not duplicate collision")
+		check(framed_link.find_children(side_name+"WindowMullion*","StaticBody3D",false,false).size()==3,"each exposed glazing profile has a matching collider")
 	for at:Vector3 in [Vector3(65.92,12.14,63.5),Vector3(-65.92,12.14,63.5)]:
 		check(hub.layout_zone(hub.to_global(at))==&"hub","reported rim position retains station zone")
 		hub.update_exterior_glazing(hub.to_global(at+Vector3.UP*1.6))
 		check(hub._colors["glass"].transparency==BaseMaterial3D.TRANSPARENCY_ALPHA,"rim observer never turns every window opaque")
-	var return_ray:=PhysicsRayQueryParameters3D.create(hub.to_global(Vector3(111,13,45)),hub.to_global(Vector3(114,13,45)),1,[game.player.get_rid()])
+	var return_exclusions:Array[RID]=[game.player.get_rid()]
+	for frame_body:StaticBody3D in framed_link.find_children("OutboardWindowMullion*","StaticBody3D",false,false):
+		return_exclusions.append(frame_body.get_rid())
+	var return_ray:=PhysicsRayQueryParameters3D.create(hub.to_global(Vector3(111,13,45)),hub.to_global(Vector3(114,13,45)),1,return_exclusions)
 	var return_hit:=space.intersect_ray(return_ray)
 	check(not return_hit.is_empty() and String(return_hit.collider.name).begins_with("OutboardDiagonalReturn"),"diagonal return wall matches visible collision")
 	# Rays around the join must hit either the diagonal wall or glass
@@ -525,7 +528,7 @@ func _run() -> void:
 			for side: float in [-1.0,1.0]:
 				var from:=hub.to_global(Vector3(114.35-side*1.0,y,z))
 				var to:=hub.to_global(Vector3(114.35+side*1.0,y,z))
-				var join_ray:=PhysicsRayQueryParameters3D.create(from,to,1,[game.player.get_rid()])
+				var join_ray:=PhysicsRayQueryParameters3D.create(from,to,1,return_exclusions)
 				var join_hit:=space.intersect_ray(join_ray)
 				var join_name:=String(join_hit.collider.name) if not join_hit.is_empty() else ""
 				var glazing_join:=join_name.begins_with("OutboardDiagonalReturn") or join_name.begins_with("OutboardReturnSill") or join_name.begins_with("HubGlazedWing") or join_name.begins_with("HubLowerGlazingSill")
