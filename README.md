@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 639 (v0.639.0)
+
+- Correct the native settlement regression's district node type; retain the real facade-caption and solid-structure assertions.
+
 ## Field Test 638 (v0.638.0)
 
 - Fit Credits, Changelog and playtest marker panels even in extremely short windows while restoring their normal sizing. Share the folded-sleeve preview regression with the Windows presentation lane so it is executed on both platforms.

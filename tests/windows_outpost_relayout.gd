@@ -81,7 +81,7 @@ func _run() -> void:
 				expect(wide.height_at(p)>World.WATER_LEVEL+4.0,"dry base precinct: %d"%id)
 		var cell := wide._cell(at)
 		wide._ensure_chunk(cell)
-		var district:=wide.chunks[cell].get_node_or_null("FortressDistrict")
+		var district:Node=wide.chunks[cell].get_node_or_null("FortressDistrict")
 		if district!=null:
 			expect(district.find_children("*","Label3D",true,false).is_empty(),"fortress district has no decorative facade captions: %d"%id)
 		var name := String(World.POIS[id][0]).replace(" ","_").replace("'","")
