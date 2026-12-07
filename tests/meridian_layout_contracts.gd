@@ -120,6 +120,28 @@ func _run_mode(which:String, prefix:String) -> void:
 			var port:=hub.get_node("PortTraining")
 			_expect(port.find_children("TutorialLinkJamb*","StaticBody3D",false,false).is_empty() and port.find_children("PressureHallLinkJamb*","StaticBody3D",false,false).is_empty(),"both inboard partitions removed")
 			_expect(not port.get_node("CombatSimConnection").has_node("LinkWallBody"),"marked link partition removed")
+			# Archived build 402 wall report: reproduce the marked direction
+			# in station-local metres, not just a generic node-name check.
+			_expect(_ray(hub,Vector3(-96.59,12.56,47.63),Vector3(-101.79,12.56,47.71)).is_empty(),"recorded connector wall passage remains clear")
+			# Archived build 402 Foundry report: inspect the actual room
+			# furnishings and mannequin layout separately from the Tutorial.
+			var foundry:Node3D=arena.foundry_room
+			var crates:=foundry.find_children("Reinforced cargo cube*","StaticBody3D",false,false)
+			_expect(crates.size()==3,"Foundry contains three solid cargo obstacles")
+			for crate:Node in crates:
+				var solid:=crate as StaticBody3D
+				var shape:=solid.get_child(0) as CollisionShape3D
+				var art:=solid.get_child(1) as MeshInstance3D
+				_expect(shape!=null and shape.shape is ConvexPolygonShape3D and art!=null and art.mesh is ArrayMesh,"Foundry cargo has fitted visible and collision geometry")
+			var placements:Array[Vector2]=[]
+			for mannequin:CharacterBody3D in arena.enemies:
+				var local:Vector3=foundry.to_local(mannequin.global_position)
+				placements.append(Vector2(local.x,local.z))
+			_expect(placements.size()==10,"all ten Foundry mannequins present")
+			for i in placements.size():
+				for j in range(i+1,placements.size()):
+					_expect(placements[i].distance_to(placements[j])>3.0,"Foundry mannequins are spatially distinct")
+
 			for x:float in [-104.0,-98.0,-90.0]:
 				var roof_hit:=_ray(hub,Vector3(x,17,47.5),Vector3(x,18.5,47.5))
 				_expect(not roof_hit.is_empty() and String(roof_hit.collider.name).begins_with("LinkRoof"),"roof gap closed")
