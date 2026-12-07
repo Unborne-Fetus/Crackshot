@@ -120,6 +120,20 @@ static func check_layout(game: Node,check: Callable) -> void:
 	game._layout_navigation_for(Vector2(1152,648))
 
 	var notice_font := ThemeDB.fallback_font
+	for side: float in [575.0,498.0,461.0,180.0,60.0]:
+		for ui: float in [1.0,2.0,3.0]:
+			var footer_map := Rect2(Vector2(30,100),Vector2.ONE*side*ui)
+			var canvas_width := footer_map.end.x+30.0
+			var footer := Atlas.footer_layout(footer_map,canvas_width,notice_font,ui,"Nearest: A very long settlement name · 12.34 mi")
+			var previous_end: float = footer.left+notice_font.get_string_size(footer.near_text,HORIZONTAL_ALIGNMENT_LEFT,-1,footer.near_size).x
+			for entry: Dictionary in footer.entries:
+				check.call(entry.left>=previous_end+footer.gap-.1,"atlas footer labels maintain their measured separation")
+				previous_end=entry.left+entry.width
+			check.call(previous_end<=footer.right+.1 and footer.right<=canvas_width-8.0+.1,"atlas footer stays within its measured row")
+			if side==575.0 and ui==1.0:
+				check.call(footer.entries.size()==3,"desktop atlas retains all legend entries")
+			if side<=180.0 or ui>1.0:
+				check.call(footer.entries.is_empty(),"compact or portrait atlas prioritizes nearest-location text")
 	for side: float in [575.0,498.0,420.0,180.0,60.0]:
 		for ui: float in [1.0,2.0,3.0]:
 			var header_map := Rect2(Vector2(30,100),Vector2.ONE*side*ui)

@@ -668,7 +668,6 @@ func _draw() -> void:
 	draw_rect(map, AQUA.darkened(0.4), false, 1.5)
 	var font := ThemeDB.fallback_font
 	var footer_left := maxf(8.0,map.position.x-9.0)
-	var text_width := size.x-footer_left-8.0
 	var region := ""
 	if side/ui>=420.0:
 		region = World.REGION_NAMES[int(terrain.biome_at(player_at))]
@@ -764,15 +763,13 @@ func _draw() -> void:
 		at+(-heading*4.5-heading.orthogonal()*4.0)*ui]),Color.WHITE)
 	var bottom := map.end.y + 30.0*ui
 	var distance_text := "%.0f ft" % (nearest_distance * 3.28084) if nearest_distance < 161.0 else "%.2f mi" % (nearest_distance / 1609.344)
-	var has_legend := side>460.0 and ui==1.0
-	var near_size := roundi(14*ui)
-	var near_text := _fit_text(font,"Nearest: %s · %s" % [nearest,distance_text],side-235.0 if has_legend else text_width,near_size)
-	draw_string(font,Vector2(footer_left,bottom),near_text,HORIZONTAL_ALIGNMENT_LEFT,-1,near_size,INK)
-	if has_legend:
-		var legend := Vector2(map.end.x - 212.0, bottom)
-		draw_string(font, legend, "●  Settlement", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, AQUA)
-		draw_string(font, legend + Vector2(81,0), "◆  Boss", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, BOSS_INK)
-		draw_string(font, legend + Vector2(146,0), "▲  Anomaly", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ANOMALY)
+	var footer := footer_layout(map,size.x,font,ui,"Nearest: %s · %s" % [nearest,distance_text])
+	var near_size: int = footer.near_size
+	draw_string(font,Vector2(footer.left,bottom),footer.near_text,HORIZONTAL_ALIGNMENT_LEFT,-1,near_size,INK)
+	var inks: Array[Color] = [AQUA,BOSS_INK,ANOMALY]
+	for index in footer.entries.size():
+		var entry: Dictionary = footer.entries[index]
+		draw_string(font,Vector2(entry.left,bottom),entry.text,HORIZONTAL_ALIGNMENT_LEFT,-1,footer.legend_size,inks[index])
 	draw_string(font,map.position+Vector2(side-23.0*ui,26.0*ui),"N",HORIZONTAL_ALIGNMENT_LEFT,-1,near_size,INK)
 	var one_mile := side * 1609.344 / _map_bounds().size.x
 	var scale_at := Vector2(map.end.x-one_mile-12.0*ui,map.end.y-15.0*ui)
@@ -812,6 +809,32 @@ static func header_layout(map: Rect2,canvas_width: float,font: Font,ui: float,re
 	var title := full_title if font.get_string_size(full_title,HORIZONTAL_ALIGNMENT_LEFT,-1,title_size).x<=title_width else "ASHFALL FIELD ATLAS"
 	return {"title":_fit_text(font,title,title_width,title_size),"title_left":left,"title_size":title_size,
 		"region":region_text,"region_left":right-region_width,"region_size":region_size,"right":right,"gap":gap}
+
+
+static func footer_layout(map: Rect2,canvas_width: float,font: Font,ui: float,nearest: String) -> Dictionary:
+	var left := maxf(8.0,map.position.x-9.0)
+	var right := maxf(left,minf(canvas_width-8.0,map.end.x+9.0))
+	var available := right-left
+	var near_size := roundi(14.0*ui)
+	var legend_size := roundi(12.0*ui)
+	var gap := 10.0*ui
+	var labels: Array[String] = ["●  Settlement","◆  Boss","▲  Anomaly"]
+	var widths: Array[float] = []
+	var legend_width := gap*2.0
+	for label in labels:
+		var width := font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,legend_size).x
+		widths.append(width)
+		legend_width+=width
+	var entries: Array[Dictionary] = []
+	var near_width := available
+	if map.size.x>460.0 and ui==1.0 and available>=legend_width+gap+120.0:
+		var cursor := right-legend_width
+		near_width=cursor-gap-left
+		for index in labels.size():
+			entries.append({"text":labels[index],"left":cursor,"width":widths[index]})
+			cursor+=widths[index]+gap
+	return {"left":left,"right":right,"near_size":near_size,"legend_size":legend_size,
+		"near_text":_fit_text(font,nearest,near_width,near_size),"entries":entries,"gap":gap}
 
 
 static func travel_notice_layout(map: Rect2,font: Font,message: String,preferred_width: float,point_size: int) -> Dictionary:
