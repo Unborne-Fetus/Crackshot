@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 484 (v0.484.0)
+
+- Update the actual racetrack gameplay regression to expect the new elevator obstruction prompt while retaining its grounded-player, health, swept-descent and escape checks.
+
 ## Field Test 483 (v0.483.0)
 
 - Update elevator regression witnesses to require the new physical elevator sign and accept either closed cabin door or landing guard as the first ray hit, while independently requiring the landing guard collision and both cabin doors.

@@ -193,7 +193,7 @@ func _run() -> void:
 	check(base.racetrack_lift_in_transit() and held_car_y-.24>head_y+.05,
 		"an empty descending lift holds before its underside reaches the player")
 	check(rider.is_on_floor() and rider.global_position.distance_to(lower)<.30
-		and is_equal_approx(initial_health,rider.health) and hub.prompt(rider.global_position)=="Clear the lift bay",
+		and is_equal_approx(initial_health,rider.health) and hub.prompt(rider.global_position)=="Clear the elevator bay",
 		"obstruction stays grounded and unharmed with a clear lift prompt")
 	await settle(20)
 	check(is_equal_approx(held_car_y,carriage.global_position.y) and not hub._lower_warning.visible,
