@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 579 (v0.579.0)
+
+- Select original, cached sliding friction sounds from the material beneath the player, with distinct acoustic families and a generic fallback. Keep movement and speed-dependent audio unchanged; verify actual floor contact, waveform distinctions, and cache bounds.
+
 ## Field Test 578 (v0.578.0)
 
 - Rebuild the port glazing mullion rhythm as a single fitted perimeter: exact sill-to-brow height, one bisected post per corner, no duplicate trim at the stern join, and matching gallery finish. Validate every visible post and all three miter angles.
