@@ -105,11 +105,14 @@ static func check_layout(game: Node,check: Callable) -> void:
 		check.call(title.offset_top>=0.0 and title_bottom<=hint.offset_top+.1 and hint_bottom<=viewport_size.y*.6+.1,
 			"compact navigation stack retains all lines without overlap at %s (title bottom %.2f, hint %.2f–%.2f)"%[
 				viewport_size,title_bottom,hint.offset_top,hint_bottom])
+		check.call(title.size.x*title.scale.x<=viewport_size.x+.1 and hint.size.x*hint.scale.x<=viewport_size.x+.1,
+			"compact navigation stays horizontally inside the viewport")
 		check.call(toast.offset_top>=hint_bottom and toast.offset_top+toast.size.y*toast.scale.y<=viewport_size.y+.1
 			and toast.size.x*toast.scale.x<=viewport_size.x+.1,"reward toast fits below compact directions")
 		if viewport_size==Vector2(1152,648):
 			check.call(title.scale.is_equal_approx(Vector2.ONE) and hint.scale.is_equal_approx(Vector2.ONE)
-				and toast.scale.is_equal_approx(Vector2.ONE),"navigation and reward desktop scales restore")
+				and toast.scale.is_equal_approx(Vector2.ONE),"navigation and reward desktop scales restore: title %s %s, hint %s %s, reward %s %s"%[
+					title.size,title.scale,hint.size,hint.scale,toast.size,toast.scale])
 	game.navigation_title.visible = prior_title_visible
 	game.navigation_hint.visible = prior_hint_visible
 	game._set_navigation_text(prior_title,prior_hint)

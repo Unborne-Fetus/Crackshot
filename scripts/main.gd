@@ -2693,7 +2693,10 @@ func _layout_navigation_for(visible_size: Vector2) -> void:
 		title_font.get_string_size(navigation_title.text,HORIZONTAL_ALIGNMENT_LEFT,-1,title_size).x,
 		hint_font.get_string_size(navigation_hint.text,HORIZONTAL_ALIGNMENT_LEFT,-1,hint_size).x)+16.0)
 	var margin := minf(320.0,visible_size.x*.28) if visible_size.x>=visible_size.y else 32.0
-	var width := minf(wanted,maxf(1.0,visible_size.x-margin))
+	var available_width := maxf(1.0,visible_size.x-minf(margin,visible_size.x*.28))
+	# A minimum logical line width prevents hundreds of wrapped lines and
+	# stale minimum-height constraints when returning from a tiny viewport.
+	var width := minf(wanted,maxf(360.0,available_width))
 	var hint_height := maxf(23.0*scale,hint_font.get_multiline_string_size(
 		navigation_hint.text,HORIZONTAL_ALIGNMENT_CENTER,width,hint_size).y+6.0)
 	var title_height := ceilf(maxf(20.0*scale,title_font.get_multiline_string_size(
@@ -2714,7 +2717,8 @@ func _layout_navigation_for(visible_size: Vector2) -> void:
 	var title_top := navigation_title.offset_top
 	var gap := 2.0
 	var bottom := title_top+title_extent.y+gap+hint_extent.y
-	var factor := clampf((visible_size.y*.6-2.0)/maxf(1.0,bottom),.001,1.0)
+	var factor := clampf(minf((visible_size.y*.6-2.0)/maxf(1.0,bottom),
+		available_width/maxf(title_extent.x,hint_extent.x)),.001,1.0)
 	var scaled_title_top := floorf(title_top*factor)
 	var scaled_hint_top := ceilf(scaled_title_top+title_extent.y*factor+gap*factor)
 	_dock(navigation_title,Vector2(.5,0),Vector2(-title_extent.x*.5,scaled_title_top),title_extent)
