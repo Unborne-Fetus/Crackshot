@@ -34,6 +34,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path, nargs="?", default=Path("audio/frontier_score"))
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--check-recomposed", action="store_true", help="Check only the 33 generated cues against the mastering envelope")
     args = parser.parse_args()
     paths = sorted(args.directory.glob("*.ogg"))
     if not paths:
@@ -47,6 +48,12 @@ def main():
     print(report)
     if args.output:
         args.output.write_text(report+"\n", encoding="utf-8")
+    if args.check_recomposed:
+        generated = [row for row in rows if row["track"] != "house_of_the_rising_sun.ogg"]
+        failures = [row["track"] for row in generated if not (-25.5 <= row.get("lufs", -100) <= -22.5 and row.get("true_peak_dbtp", 0) <= -5.5)]
+        if len(generated) != 33 or failures:
+            parser.exit(1, f"Recomposed mastering envelope failed: {len(generated)} tracks; {failures}\n")
+        print("RECOMPOSED MASTERING PASS: 33 cues within 1.5 LU of -24 LUFS, true peaks at or below -5.5 dBTP")
 
 
 if __name__ == "__main__":
