@@ -91,7 +91,7 @@ func _run() -> void:
 			continue
 		var pieces := bench.find_children("*","MeshInstance3D",false,false)
 		var bodies := bench.find_children("*","StaticBody3D",false,false)
-		check(pieces.size()==7 and bodies.size()==4,"each seat has seven modeled pieces and four solid structural elements")
+		check(pieces.size()==7 and bodies.size()==7,"all seven bench pieces, including the exposed feet and back trim, are solid")
 		for piece in pieces:
 			var part := piece as MeshInstance3D
 			var bounds: AABB = part.transform*part.mesh.get_aabb()
@@ -107,6 +107,15 @@ func _run() -> void:
 				if part.transform.is_equal_approx(solid.transform) and (hit.shape as BoxShape3D).size.is_equal_approx((part.mesh as BoxMesh).size):
 					exact=true
 			check(exact,"bench collision matches its visible piece")
+		for piece in pieces:
+			var part := piece as MeshInstance3D
+			var matches := 0
+			for body in bodies:
+				var solid := body as StaticBody3D
+				var hit := solid.get_child(0) as CollisionShape3D
+				if part.transform.is_equal_approx(solid.transform) and (hit.shape as BoxShape3D).size.is_equal_approx((part.mesh as BoxMesh).size):
+					matches+=1
+			check(matches==1,"each visible bench piece has exactly one matching solid: "+String(part.name))
 	# Recreate the marked camera lines in the actual world. After removal
 	# they reach the visible deck, not an invisible old furniture collider.
 	var player: CharacterBody3D = game.player

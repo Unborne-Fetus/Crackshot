@@ -1289,8 +1289,8 @@ func _arrival_bench(parent: Node3D,center: Vector3,orientation: Basis,inward: Ve
 	_box(fixture,"Back",center-inward*.34+Vector3.UP*.91,Vector3(.14,.57,3.40),"panel",true,orientation)
 	for offset: float in [-1.25,1.25]:
 		_box(fixture,"Leg",center+orientation.z*offset+Vector3.UP*.24,Vector3(.62,.48,.22),"frame",true,orientation)
-		_box(fixture,"Foot",center+orientation.z*offset+Vector3.UP*.055,Vector3(.78,.11,.34),"rim",false,orientation)
-	_box(fixture,"BackTrim",center-inward*.34+Vector3.UP*1.215,Vector3(.16,.05,3.38),"warm",false,orientation)
+		_box(fixture,"Foot",center+orientation.z*offset+Vector3.UP*.055,Vector3(.78,.11,.34),"rim",true,orientation)
+	_box(fixture,"BackTrim",center-inward*.34+Vector3.UP*1.215,Vector3(.16,.05,3.38),"warm",true,orientation)
 
 func _bridge() -> void:
 	var n:=_parent("SkybridgeBelowTrack")
