@@ -32,10 +32,23 @@ func _run() -> void:
 	check(not radio.kickstart_playing() and radio.kickstart_show_requested(),"game suspension freezes show but not the distinction between audible boost and selection")
 	radio.manually_paused=true
 	check(not radio.kickstart_show_requested(),"manual pause releases the show")
+	var prepared_ids:=PackedInt64Array()
+	var prepared_count:int=hub._rainbow_lenses.size()
+	check(prepared_count>0 and prepared_count==hub._rainbow_lens_materials.size(),"light inventory prepared before playback")
+	for i in prepared_count:
+		var fixture_mesh:MeshInstance3D=hub._rainbow_lenses[i]
+		var prepared:StandardMaterial3D=hub._rainbow_lens_materials[i]
+		prepared_ids.append(prepared.get_instance_id())
+		check(fixture_mesh.material_override==hub._colors["light"],"preparation preserves ordinary lighting")
 	var below:=INF
 	hub.set_underside_rainbow(false,.1,false)
 	check(is_zero_approx(hub._party_hatch_open) and hub._track_dome.visible,"ordinary tracks leave the dome closed")
+	var first_start:=Time.get_ticks_usec()
 	hub.set_underside_rainbow(false,.1,true)
+	print("PARTY FIRST ACTIVATION CPU us: ",Time.get_ticks_usec()-first_start,"; cached fixtures=",prepared_count)
+	for i in prepared_count:
+		var fixture_mesh:MeshInstance3D=hub._rainbow_lenses[i]
+		check(fixture_mesh.material_override.get_instance_id()==prepared_ids[i],"first show uses prepared fixture material")
 	check(absf(hub._party_hatch_open-.1/2.4)<.0001 and hub._track_dome.visible and is_zero_approx(hub._party_ball_rise),"Kickstart opens the dome over 2.4 seconds before raising panels")
 	for i in 10:
 		hub.set_underside_rainbow(false,.1,true)
@@ -171,6 +184,17 @@ func _run() -> void:
 	for elapsed in samples:
 		total+=elapsed
 	print("YMCA CPU TICK: 120 samples; mean_us=",float(total)/samples.size(),"; median_us=",samples[60],"; p95_us=",samples[113])
+	# Shutdown restores ordinary materials and retains resources for restart.
+	for i in 20:
+		hub.set_underside_rainbow(false,.1,false)
+	check(not hub._rainbow_active and hub._rainbow_lenses.size()==prepared_count,"shutdown retains prepared inventory")
+	for i in prepared_count:
+		var fixture_mesh:MeshInstance3D=hub._rainbow_lenses[i]
+		check(fixture_mesh.material_override==hub._colors["light"],"shutdown restores ordinary finish")
+	hub.set_underside_rainbow(true,.1,false)
+	for i in prepared_count:
+		var fixture_mesh:MeshInstance3D=hub._rainbow_lenses[i]
+		check(fixture_mesh.material_override.get_instance_id()==prepared_ids[i],"restart reuses identical resource")
 	hub.queue_free()
 	radio.queue_free()
 	await process_frame
