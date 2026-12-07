@@ -30,11 +30,40 @@ func _run() -> void:
 			id=index
 			break
 	assert(id>=0)
-	# The report strips exact room coordinates. This reproducible same-wing
-	# witness faces Scourge down the aisle, with closer stands behind and
-	# across the lane. Distance-only selection fails at this settled pose.
-	var feet := room.to_global(Vector3(24.,.1,1.))
-	var facing := feet.direction_to(room._mounts[id].global_position)
+	# Use the current catalog layout, not a coordinate that may become
+	# adjacent to Scourge when a museum wing is reorganized.
+	var target: Vector3 = room._positions[id]
+	var axis: Vector3 = Room.AXES[room._case_wings[id]]
+	var cross := Vector3(-axis.z,0.0,axis.x)
+	var feet := Vector3.ZERO
+	var facing := Vector3.ZERO
+	for offset: float in [24.,32.,40.,48.,56.,64.]:
+		for side: float in [1.1,-1.7,2.3,-.6]:
+			var local := -axis*offset+cross*side+Vector3.UP*.1
+			var delta := Vector2(target.x-local.x,target.z-local.z)
+			if not room.contains_position(room.to_global(local)):
+				continue
+			if delta.length()<=Room.DISTANT_INSPECTION_START or delta.length()>Room.FACING_LOAD_RADIUS:
+				continue
+			if is_finite(Room.unoriented_detail_score(delta,room._display_half_widths[id])):
+				continue
+			var direction := delta.normalized()
+			var uniquely_centered := true
+			for other: int in room._positions.size():
+				if other==id or room._positions[other].y>=Room.ROOF:
+					continue
+				var p: Vector3 = room._positions[other]
+				var ray := Vector2(p.x-local.x,p.z-local.z)
+				if ray.length()>Room.DISTANT_INSPECTION_START and direction.dot(ray.normalized())>.99999:
+					uniquely_centered=false
+					break
+			if uniquely_centered:
+				feet=room.to_global(local)
+				facing=(room.global_basis*Vector3(direction.x,0.0,direction.y)).normalized()
+				break
+		if not facing.is_zero_approx():
+			break
+	assert(not facing.is_zero_approx(),"find a walkable distant inspection pose in the current catalog")
 	_fill(room,feet)
 	assert(room._static_specimens[id].visible and not room._payloads.has(id),"proved distance-only cap hides the original")
 	var nearest_name := room.active_title()
