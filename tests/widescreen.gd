@@ -172,6 +172,25 @@ func _check_changelog_fit(game: Node) -> void:
 
 
 
+func _check_cosmetic_cache_lifetime(game: Node) -> void:
+	var presentation: Node = game.arsenal
+	presentation._clear_surface_marks()
+	var first := StaticBody3D.new()
+	game.add_child(first)
+	presentation._mark_static_hit(first,Vector3.ZERO,Vector3.UP)
+	_check(presentation._surface_marks.size()==1,"first cosmetic mark is tracked")
+	first.free()
+	_check(not is_instance_valid(presentation._surface_marks.front()),
+		"deleting a parent leaves the reported stale cache reference")
+	var second := StaticBody3D.new()
+	game.add_child(second)
+	presentation._mark_static_hit(second,Vector3.ZERO,Vector3.UP)
+	_check(presentation._surface_marks.size()==1 and is_instance_valid(presentation._surface_marks.front()),
+		"adding a cosmetic mark prunes a freed reference without a script error")
+	second.free()
+	presentation._clear_surface_marks()
+	_check(presentation._surface_marks.is_empty(),"clear handles already-freed cosmetic marks")
+
 func _run() -> void:
 	_check(ProjectSettings.get_setting("display/window/stretch/aspect") == "expand", "project must use expand, not letterbox or stretch")
 	var game: Node = load("res://main.tscn").instantiate()
@@ -210,6 +229,7 @@ func _run() -> void:
 	await _resize(Vector2i(1512,648))
 	RewardRegression.check_notices(game,_check)
 	NavigationFit.check_layout(game,_check)
+	_check_cosmetic_cache_lifetime(game)
 	if not failed:
 		print("CRACKSHOT WIDESCREEN PASS: 16:9, 21:9, 4:3 and anchored overlays")
 	quit(1 if failed else 0)
