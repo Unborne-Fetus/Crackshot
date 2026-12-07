@@ -661,7 +661,16 @@ func _run() -> void:
 		var sill:=port_elevation.get_node("Port"+label+"Sill") as MeshInstance3D
 		var center:=pane.position
 		var offset:=pane.basis.x*.8
-		_check(cast(center-offset,center+offset).get("collider")==pane_body and cast(center+offset,center-offset).get("collider")==pane_body,"solid glass return in both directions: "+label)
+		# Both stern spans have an even subdivision count, so their exact
+		# midpoint is occupied by a physical mullion. Verify that post and
+		# then sample an unobstructed portion of the underlying glass.
+		if label.begins_with("Stern"):
+			var post_a:=cast(center-offset,center+offset)
+			var post_b:=cast(center+offset,center-offset)
+			var post:Variant=post_a.get("collider")
+			_check(post!=null and post==post_b.get("collider") and String(post.name).begins_with("Port"+label+"Mullion"),"central stern mullion is solid in both directions: "+label)
+		var witness:=center+pane.basis.z*1.0 if label.begins_with("Stern") else center
+		_check(cast(witness-offset,witness+offset).get("collider")==pane_body and cast(witness+offset,witness-offset).get("collider")==pane_body,"solid glass return in both directions: "+label)
 		_check(pane_body.basis.is_equal_approx(pane.basis) and pane_body.position.is_equal_approx(center),"return collision matches visual orientation: "+label)
 		_check(brow.basis.is_equal_approx(pane.basis) and sill.basis.is_equal_approx(pane.basis),"return trim follows glass angle: "+label)
 		_check(brow.position.distance_to(Vector3(pane.position.x,brow.position.y,pane.position.z))<.001 and sill.position.distance_to(Vector3(pane.position.x,sill.position.y,pane.position.z))<.001,"return trim shares pane centerline: "+label)
