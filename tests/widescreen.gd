@@ -189,6 +189,21 @@ func _check_reward_notices(game: Node) -> void:
 		for line: Label in [game._reward_notice_title,game._reward_notice_detail]:
 			_check(Rect2(Vector2.ZERO,game._reward_notice.size).encloses(line.get_rect()),
 				"reward text fits inside its notice")
+	var prior_hint: bool = game.navigation_hint.visible
+	var prior_title: bool = game.navigation_title.visible
+	game.navigation_hint.show()
+	game.navigation_title.show()
+	game._tick_reward_notice(0.0)
+	_check(not game._reward_notice.get_rect().intersects(game.navigation_hint.get_rect())
+		and not game._reward_notice.get_rect().intersects(game.navigation_title.get_rect()),
+		"reward notice moves below the active navigation labels")
+	game.navigation_hint.visible = prior_hint
+	game.navigation_title.visible = prior_title
+	game._playtest_marker_hint.show()
+	game._tick_reward_notice(2.0)
+	_check(not game._reward_notice.visible and is_equal_approx(game._reward_notice_time,5.0),
+		"report prompt temporarily takes priority over reward announcement")
+	game._playtest_marker_hint.hide()
 	game.atlas.show()
 	game._tick_reward_notice(2.0)
 	_check(not game._reward_notice.visible and is_equal_approx(game._reward_notice_time,5.0),
