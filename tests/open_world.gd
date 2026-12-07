@@ -16,6 +16,14 @@ func _settle() -> void:
 	for i in 3:
 		await physics_frame
 
+# The garrison queue is paced by presented frames. Running the whole
+# fixture inside a single physics callback cannot repopulate a fortress.
+func _stream_fortress(world: Node3D, at: Vector3, frame_budget: int) -> void:
+	for frame in frame_budget:
+		await process_frame
+		await physics_frame
+		world.update_view(at,false)
+
 func _ray(world: Node3D, pos: Vector3) -> Dictionary:
 	var space := world.get_world_3d().direct_space_state
 	var excluded: Array[RID] = []
@@ -48,10 +56,12 @@ func _run() -> void:
 	var fort: Vector2 = WORLD.POIS[16][1]
 	var guard_h := world.height_at(fort)
 	var fort_at := Vector3(fort.x,guard_h,WORLD.NORTH-fort.y)
-	for tick in 36:
-		world.update_view(fort_at,false)
+	await _stream_fortress(world,fort_at,36)
 	await _settle()
 	expect(world._fort_live.size() >= 28 and world._fort_live.size() <= WORLD.FORT_VISIBLE_MAX, "densely populated playable fortress has a bounded live crowd")
+	if world.enemies.is_empty() or world._fort_live.is_empty():
+		quit(1)
+		return
 	expect(world.enemies[0].exterior_creature, "fortress defenders have nonliving Remnant forms")
 	expect(WORLD.FORT_IDS.size()==11,"eleven original outpost sites expanded to fortresses")
 	var total_area_miles := 0.0
@@ -132,12 +142,10 @@ func _run() -> void:
 		var hit := _ray(world,at)
 		expect(not hit.is_empty() and absf(hit["position"].y-height)<13.0, "terrain has real loaded collisions near %s" % str(p))
 		expect(world.colliders.size()<=25 and world._flora_collision.size()<=9 and world.chunks.size()<=81 and world._proxy_nodes.size()<=25,"active streaming budgets remain bounded")
-	for tick in 38:
-		world.update_view(fort_at,false)
+	await _stream_fortress(world,fort_at,38)
 	expect(world._defeated.has(encounter_id) and not world._fort_live.has(encounter_id), "defeated fortress guard stays defeated across unload/reload")
 	world.reset_encounters()
-	for tick in 38:
-		world.update_view(fort_at,false)
+	await _stream_fortress(world,fort_at,38)
 	var restored: CharacterBody3D = world._fort_live.get(encounter_id)
 	expect(is_instance_valid(restored) and restored.enabled and restored.health == restored.max_health, "manual encounter reset restores recorded fortress guard")
 	if failures == 0:

@@ -1,5 +1,6 @@
 extends RefCounted
 ## Far visual layer. Terrain remains the sole owner of collision and seating.
+const Flora := preload("res://scripts/basin_flora.gd")
 const STANDARD_RADIUS := 1995.0
 const WINDOWS_RADIUS := 3350.0
 var radius_squared := STANDARD_RADIUS * STANDARD_RADIUS
@@ -61,6 +62,12 @@ func _shape(i:int)->ArrayMesh:
 	var wide:float=[.51,.64,.40,.58,.61,.46][i]
 	var top:float=[1.,1.08,1.17,.98,.88,1.07][i]
 	var lean:=Vector3(float(i%3-1)*.09,0,float(i%2)*.12)
+	# Preserve habitat identity at the horizon. The reduced geometry uses
+	# the same plant pigments as the detailed meshes; a little neutral
+	# lift keeps the silhouettes readable under haze.
+	var bark := Color(.43,.40,.36).lerp(Flora.BARK[i],.67)
+	var crown := Color(.94,.97,.92).lerp(Flora.TIP[i],.79)
+	var underside := Color(.67,.71,.62).lerp(Flora.LEAF[i],.75)
 	for k in 3:
 		var alpha:=k*TAU/3.
 		var beta:=(k+1)*TAU/3.
@@ -68,15 +75,15 @@ func _shape(i:int)->ArrayMesh:
 		var b:=Vector3(cos(beta)*.095,0,sin(beta)*.095)
 		var a2:=a*.55+Vector3.UP*shoulder+lean*.45
 		var b2:=b*.55+Vector3.UP*shoulder+lean*.45
-		_tri(s,a,b,b2,Color(.43,.40,.36))
-		_tri(s,a,b2,a2,Color(.43,.40,.36))
+		_tri(s,a,b,b2,bark)
+		_tri(s,a,b2,a2,bark)
 	for k in 4:
 		var alpha:=k*TAU/4.
 		var beta:=(k+1)*TAU/4.
 		var a:=Vector3(cos(alpha)*wide,shoulder,sin(alpha)*wide*.79)+lean
 		var b:=Vector3(cos(beta)*wide,shoulder,sin(beta)*wide*.79)+lean
-		_tri(s,a,b,Vector3.UP*top+lean,Color(.94,.97,.92))
-		_tri(s,b,a,Vector3.UP*(shoulder-.26)+lean*.35,Color(.67,.71,.62))
+		_tri(s,a,b,Vector3.UP*top+lean,crown)
+		_tri(s,b,a,Vector3.UP*(shoulder-.26)+lean*.35,underside)
 	s.generate_normals()
 	return s.commit()
 

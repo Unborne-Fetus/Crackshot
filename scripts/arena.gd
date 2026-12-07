@@ -1464,7 +1464,8 @@ func _gate_facade(z: float) -> void:
 	lift.closed_y = door.position.y
 	_doors.append(lift)
 	foundry_door = door
-	_label("SENTRY FOUNDRY", Vector3(0, 7.84, face_z + 0.50), "#dcfff0", 34, 0.010)
+	# Keep the caption on the shutter lintel, above its separate mint trim.
+	_label("SENTRY FOUNDRY", Vector3(0, 7.46, face_z + 0.50), "#dcfff0", 34, 0.010, Vector2(14.21, .34))
 
 func _door_mesh(body: Node3D, size: Vector3, at: Vector3, material: String) -> void:
 	var node := MeshInstance3D.new()

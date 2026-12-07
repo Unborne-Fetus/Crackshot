@@ -1,5 +1,7 @@
 extends SceneTree
 const World := preload("res://scripts/open_world.gd")
+const FarCanopy := preload("res://scripts/basin_far_canopy.gd")
+const Flora := preload("res://scripts/basin_flora.gd")
 var failures := 0
 
 func _initialize()->void:
@@ -31,7 +33,41 @@ func _amount(w:Node,key:Vector2i)->int:
 		n+=draw.multimesh.instance_count
 	return n
 
+func _check_habitat_palette() -> void:
+	var canopy := FarCanopy.new()
+	var tops: Array[Color] = []
+	var undersides: Array[Color] = []
+	var nearest_top := INF
+	var nearest_bottom := INF
+	var species_count_ok := true
+	var per_species_identity_ok := true
+	for i in Flora.LARGE_NAMES.size():
+		var geometry: Array = canopy._shape(i).surface_get_arrays(0)
+		var colors: PackedColorArray = geometry[Mesh.ARRAY_COLOR]
+		# The reduced geometry still costs three pairs of trunk triangles
+		# and four pairs of leaf triangles; gains are material-only.
+		species_count_ok = species_count_ok and colors.size()==42
+		var top := colors[18]
+		var bottom := colors[21]
+		var expected: Color = Flora.TIP[i]
+		# Ignore absolute luminance: atmospheric perspective appropriately
+		# lightens these meshes, but warm/cool ordering must persist.
+		per_species_identity_ok = per_species_identity_ok and ((top.r>top.b)==(expected.r>expected.b))
+		for other: Color in tops:
+			nearest_top = minf(nearest_top, _delta(top,other))
+		for other: Color in undersides:
+			nearest_bottom = minf(nearest_bottom, _delta(bottom,other))
+		tops.append(top)
+		undersides.append(bottom)
+	print("FAR CANOPY PIGMENT: min pairwise max RGB separation top=",nearest_top," underside=",nearest_bottom)
+	check(species_count_ok and per_species_identity_ok and nearest_top>=.025 and nearest_bottom>=.025,
+		"all six distant silhouettes retain separate warm/cool habitat colors at the same mesh cost")
+
+func _delta(a: Color,b: Color) -> float:
+	return maxf(maxf(absf(a.r-b.r),absf(a.g-b.g)),absf(a.b-b.b))
+
 func _run()->void:
+	_check_habitat_palette()
 	var render:bool="--render" in OS.get_cmdline_user_args()
 	var mode:=int("--expanded" in OS.get_cmdline_user_args())
 	var w:=World.new()

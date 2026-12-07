@@ -1096,8 +1096,21 @@ func _port_arrival() -> void:
 		_beam(n,"PortRoadGuard",foot+offset,high+offset,.83,"rim",true)
 		_beam(n,"PortRoadEdgeLight",foot+offset+Vector3.UP*.44,high+offset+Vector3.UP*.44,.08,"light")
 		# Short returns meet the hull rim at its actual cut endpoints.
-		_beam(n,"PortRoadGuardJoin",high+offset,high+Vector3(side*6.0,.56,-.01),.44,"rim",true)
-		_beam(n,"PortRoadEdgeLightJoin",high+offset+Vector3.UP*.44,high+Vector3(side*6.0,1.145,-.01),.075,"light")
+		var guard_end:=high+Vector3(side*6.0,.56,-.01)
+		var lens_start:=high+offset+Vector3.UP*.44
+		var lens_end:=high+Vector3(side*6.0,1.145,-.01)
+		_beam(n,"PortRoadGuardJoin",high+offset,guard_end,.44,"rim",true)
+		_beam(n,"PortRoadEdgeLightJoin",lens_start,lens_end,.075,"light")
+		_arrival_lens_mount(n,"PortArrivalLensJunctionMount",side,(high+offset).lerp(guard_end,.5),lens_start.lerp(lens_end,.5))
+
+# The slim return lamps follow the two existing end faces, leaving their
+# bends higher than the short connector rails. Tie each bend down into
+# the rail under its midpoint without widening the usable ramp.
+func _arrival_lens_mount(parent:Node3D,label_:String,side:float,rail_mid:Vector3,lens_mid:Vector3) -> void:
+	var bottom := rail_mid.y+.08
+	var top := lens_mid.y
+	_box(parent,label_+("Left" if side<0.0 else "Right"),
+		Vector3(lens_mid.x,(bottom+top)*.5,lens_mid.z),Vector3(.13,top-bottom,.13),"frame",true)
 
 func _arrival() -> void:
 	var foot := dry_ramp_foot()
@@ -1167,10 +1180,12 @@ func _arrival() -> void:
 		# between their actual end faces, outside the drivable lane.
 		var bow_end := Vector3(91.0+side*6.02,DECK_Y+.56,95.99)
 		var ramp_end := ARRIVAL_THRESHOLD+o+Vector3.UP*.40
-		_beam(n,"RoadGuardJoin",bow_end,ramp_end+Vector3(0,-.08,.13),.44,"rim",true)
+		var guard_end := ramp_end+Vector3(0,-.08,.13)
+		_beam(n,"RoadGuardJoin",bow_end,guard_end,.44,"rim",true)
 		var bow_lens := Vector3(bow_end.x,DECK_Y+1.145,bow_end.z)
-		var ramp_lens := ARRIVAL_THRESHOLD+o+Vector3.UP*.84
-		_beam(n,"RoadEdgeLightJoin",bow_lens,ramp_lens+Vector3(0,-.024,.035),.075,"light")
+		var ramp_lens := ARRIVAL_THRESHOLD+o+Vector3.UP*.84+Vector3(0,-.024,.035)
+		_beam(n,"RoadEdgeLightJoin",bow_lens,ramp_lens,.075,"light")
+		_arrival_lens_mount(n,"ArrivalLensJunctionMount",side,bow_end.lerp(guard_end,.5),bow_lens.lerp(ramp_lens,.5))
 	# Keep a slim entry arch rather than two full-depth solid walls. The
 	# surrounding bow canopy remains the actual overhead weather cover.
 	const PORTAL_Z := 89.0

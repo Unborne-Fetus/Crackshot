@@ -4,6 +4,13 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 717 (v0.717.0)
+
+- Fit the Sentry Foundry caption to the shutter lintel without changing the walking path.
+- Attach the four floating arrival-ramp light bends to their guardrails without narrowing the ramps.
+- Keep distinct habitat colors in distant Basin tree canopies without adding geometry.
+- Exercise fortress crowd loading and reset across real frames, matching the game’s paced streaming.
+
 ## Field Test 716 (v0.716.0)
 
 - Give ordinary training units and Remnants distinct positional power-down effects.
