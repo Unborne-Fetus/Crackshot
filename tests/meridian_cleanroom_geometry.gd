@@ -322,6 +322,11 @@ func _run() -> void:
 		if is_equal_approx(gallery_frame.position.z,-82.0) and absf(gallery_frame.position.x-91.0)>18.9:
 			_check(absf(gallery_frame.basis.x.x-sqrt(.5))<.001,"rear corner mullion is bisected")
 	_check(museum.find_children("MuseumRoofKneeBrace*","StaticBody3D",false,false).size()==12,"twelve roof braces have collision")
+	_check_matching_frame_solids(museum,"MuseumRoofServiceRail",12)
+	for rail:MeshInstance3D in museum.find_children("MuseumRoofServiceRail*","MeshInstance3D",false,false):
+		var at:=rail.global_position
+		var contact:=cast(at-Vector3.UP*.20,at-Vector3.UP*.04)
+		_check(not contact.is_empty() and String(contact.collider.name).begins_with("MuseumRoofServiceRail"),"exposed underside of roof service rail is solid")
 	_check(museum.find_children("MuseumLongitudinalRoofStringer*","StaticBody3D",false,false).size()==2,"longitudinal structural rails have collision")
 	_check(cast(Vector3(91,20.7,-40),Vector3(91,21.5,-40)).get("collider") is StaticBody3D,"gallery crossbeam physically supports the roof")
 	_check(museum.find_children("MuseumCrossbeamDiffuser*","MeshInstance3D",false,false).size()==6,"continuous ceiling lighting language")

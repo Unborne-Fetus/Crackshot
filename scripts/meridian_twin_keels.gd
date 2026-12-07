@@ -1684,7 +1684,9 @@ func _museum() -> void:
 			Vector3(38.0,roof_soffit-CROSSBEAM_UNDERSIDE,.54),"frame",true)
 		for side:float in [-1.0,1.0]:
 			_beam(n,"MuseumRoofKneeBrace",Vector3(91.0+side*18.6,19.65,z),Vector3(91.0+side*15.6,21.40,z),.26,"frame",true)
-			_box(n,"MuseumRoofServiceRail",Vector3(91.0+side*13.0,21.06,z),Vector3(.22,.18,1.25),"rim")
+			# The service rail protrudes below the structural crossbeam;
+			# its exposed lower face is not covered by the roof collider.
+			_box(n,"MuseumRoofServiceRail",Vector3(91.0+side*13.0,21.06,z),Vector3(.22,.18,1.25),"rim",true)
 		_box(n,"MuseumCrossbeamDiffuser",Vector3(91.0,21.106,z),Vector3(13.0,.075,.17),"light")
 	for x:float in [78.0,104.0]:
 		_box(n,"MuseumLongitudinalRoofStringer",Vector3(x,21.70,-23.0),Vector3(.26,.30,117.0),"frame",true)
