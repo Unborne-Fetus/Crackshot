@@ -170,7 +170,17 @@ var _neck_collision: CollisionShape3D
 var _arm_collisions: Array[CollisionShape3D] = []
 var _finisher_torso: Node3D
 var _finisher_held := false
-var _finisher_yaw := 0.0
+var _entry_rig := Transform3D.IDENTITY
+var _entry_joints: Array[Node3D] = []
+var _entry_rotations: Array[Quaternion] = []
+var _support_entry: Array[Vector3] = []
+var _support_rest: Array[Vector3] = []
+var _finisher_carry := Vector3.ZERO
+var _finisher_carry_phase := 0.0
+var _finisher_last_side := 0.0
+const CHEST_HOME := Vector3(0,.76,0)
+const ANKLE_HOME := Vector3(0,-.306,.013)
+var _feet: Array[Node3D] = []
 var _head: Node3D
 var _arms: Array[Node3D] = []
 var _forearms: Array[Node3D] = []
@@ -448,11 +458,13 @@ func _make_dummy_limb(side: float, orange: Material, seams: Material, bellows: M
 		Vector4(-0.132, 0.055, 0.068, 0.007), Vector4(-0.053, 0.061, 0.060, 0.004),
 		Vector4(-0.026, 0.047, 0.051, 0.004)], orange, 18)
 	_cylinder(knee, 0.029, 0.088, Vector3(0, -0.306, 0.013), chrome, Vector3(0, 0, PI * 0.5))
-	_loft(knee, "MoldedFoot", Vector3(0, -0.355, -0.048), [
+	var ankle := _pivot(knee, "ArticulatedAnkle", ANKLE_HOME)
+	_feet.append(ankle)
+	_loft(ankle, "MoldedFoot", Vector3(0, -0.355, -0.048)-ANKLE_HOME, [
 		Vector4(-0.024, 0.062, 0.104, -0.007), Vector4(-0.012, 0.068, 0.108, -0.007),
 		Vector4(0.015, 0.058, 0.105, -0.006), Vector4(0.031, 0.037, 0.064, 0.019),
 		Vector4(0.044, 0.030, 0.040, 0.045)], orange, 16)
-	_shell(knee, Vector3(0.119, 0.012, 0.184), Vector3(0, -0.380, -0.054), seams, 0.004)
+	_shell(ankle, Vector3(0.119, 0.012, 0.184), Vector3(0, -0.380, -0.054)-ANKLE_HOME, seams, 0.004)
 
 func _unit_sphere() -> SphereMesh:
 	var mesh := SphereMesh.new()
@@ -948,6 +960,8 @@ func reset_enemy() -> void:
 	velocity = Vector3.ZERO
 	health = max_health
 	_finisher_held = false
+	for foot: Node3D in _feet:
+		foot.rotation = Vector3.ZERO
 	_finisher_torso.rotation = Vector3.ZERO
 	_finisher_torso.position = Vector3(0.0, 0.76, 0.0)
 	leg_left.rotation = Vector3.ZERO
@@ -1223,57 +1237,140 @@ func _present_remnant_aftermath(t: float) -> void:
 static func _death_rotation_blend(from: Vector3,to: Vector3,blend: float) -> Vector3:
 	return Vector3(lerp_angle(from.x,to.x,blend),lerp_angle(from.y,to.y,blend),lerp_angle(from.z,to.z,blend))
 
-func begin_finisher(actor_at: Vector3) -> void:
+func begin_finisher(_actor_at: Vector3) -> void:
 	_gesture = -1
 	_finisher_held = true
 	_pressure_time = 0.0
 	_pressure_push = Vector3.ZERO
-	velocity = Vector3.ZERO
+	_finisher_carry = Vector3(velocity.x,0,velocity.z).limit_length(4.0)
+	_finisher_carry_phase = 0.0
+	_finisher_last_side = 0.0
 	_cancel_fire_tell()
 	_recoil = 0.0
 	trace_strength = 0.0
 	trace.hide()
 	visor.emission_energy_multiplier = 1.2
-	var face := actor_at - global_position
-	_finisher_yaw = atan2(-face.x, -face.z)
+	# Preserve the on-screen pose without turning toward a staging mark.
+	var supports: Array[Node3D] = [leg_left,leg_right]
+	var live_support: Array[Transform3D] = [leg_left.global_transform,leg_right.global_transform]
+	_support_rest.assign([leg_left.position,leg_right.position])
+	_visual_root.transform = _visual_root.transform * _finisher_torso.transform * Transform3D(Basis.IDENTITY,-CHEST_HOME)
+	_finisher_torso.transform = Transform3D(Basis.IDENTITY,CHEST_HOME)
+	_support_entry.clear()
+	for i in supports.size():
+		supports[i].global_transform = live_support[i]
+		_support_entry.append(supports[i].position)
+	_entry_rig = _visual_root.transform
+	_entry_joints.assign([_head,leg_left,leg_right])
+	_entry_joints.append_array(_arms)
+	_entry_joints.append_array(_forearms)
+	_entry_joints.append_array(_knees)
+	_entry_joints.append_array(_feet)
+	_entry_rotations.clear()
+	for joint: Node3D in _entry_joints:
+		_entry_rotations.append(joint.quaternion)
 
-func pose_finisher(brace: float, shock: float, drop: float) -> void:
+func _carry_progress(u: float) -> float:
+	var phase := clampf(u/.58,0.0,1.0)
+	# Integral of (1-phase)^2: continuous deceleration, no final stop snap.
+	return (1.0-pow(1.0-phase,3.0))*.255
+
+func pose_finisher(brace: float, shock: float, drop: float, phase: float=.4) -> void:
 	if not _finisher_held:
 		return
-	var shutdown: float = drop if not enabled else 0.0
-	global_rotation.y = lerp_angle(global_rotation.y, _finisher_yaw, 0.16)
-	_finisher_torso.position = Vector3(-0.07 * brace - 0.19 * shutdown, 0.76 - 0.07 * brace - 0.58 * shutdown, -0.10 * brace + 0.15 * shutdown)
-	_finisher_torso.rotation = Vector3(0.35 * brace - 0.48 * shock - 0.63 * shutdown, 0.17 * brace, -0.27 * brace + 0.42 * shock - 0.49 * shutdown)
-	leg_left.rotation.x = 0.16 * brace + 0.32 * shutdown
-	leg_right.rotation.x = -0.18 * brace - 0.47 * shutdown
-	_head.rotation.x = -0.33 * shock + 0.27 * shutdown
-	for i: int in range(_arms.size()):
-		var side: float = -1.0 if i == 0 else 1.0
-		_arms[i].rotation = Vector3(0.58 * brace - 0.49 * shock + 0.18 * shutdown, 0.0, side * (0.22 + 0.32 * shock))
-		_forearms[i].rotation.x = 0.54 * brace + 0.33 * shock
+	var walked := _carry_progress(phase)-_carry_progress(_finisher_carry_phase)
+	if enabled and walked>0.0 and _finisher_carry.length_squared()>.001:
+		if move_and_collide(_finisher_carry*walked) != null:
+			_finisher_carry = Vector3.ZERO
+	_finisher_carry_phase = phase
+	var handoff := smoothstep(0.0,.26,phase)
+	var follow := 1.0-smoothstep(.21,.58,phase)
+	var weight := clampf(brace*.68,-1.0,1.0)
+	var response := clampf(shock*.7,-1.0,1.0)
+	if absf(response)>absf(_finisher_last_side):
+		_finisher_last_side = response
+	var down := clampf(drop,0.0,1.0) if not enabled else 0.0
+	var side := clampf(_finisher_last_side*1.15+weight*.18,-1.0,1.0)
+	var dims := _entry_rig.basis.get_scale()
+	var sway := Vector3(.063*weight+.09*response+.12*side*down,
+		-.032*absf(weight)-.047*absf(response)-.408*down,.024*absf(weight)+.039*absf(response)+.12*down)
+	var tilt := Vector3(-.06*absf(response)-.28*down,.078*weight,-.055*weight+.15*response+.38*side*down)
+	var hips := Vector3(0,.724,.011)
+	var body := Basis.from_euler(tilt).scaled(dims)
+	_visual_root.transform = _entry_rig.interpolate_with(Transform3D(body,sway+hips*dims-body*hips),handoff)
+	_head.rotation = Vector3(-.065*absf(response)+.12*down,-.08*weight,-.05*response)
+	leg_left.position = _support_rest[0]
+	leg_right.position = _support_rest[1]
+	var step_strength := minf(_finisher_carry.length()*.23,1.0)*follow
+	for i: int in _arms.size():
+		var sign_side := -1.0 if i==0 else 1.0
+		var counter := sin(phase*TAU*1.45)*sign_side*step_strength
+		_arms[i].rotation = Vector3(.32*absf(weight)-.23*absf(response)+.18*down+.23*counter,0,
+			sign_side*(.11+.15*absf(response)+.12*down))
+		_forearms[i].rotation = Vector3(.40*absf(weight)+.20*absf(response)+.26*down+maxf(counter,0.0)*.16,0,0)
 	_reset_practice_display()
-	for knee: Node3D in _knees:
-		knee.rotation.x = 0.24 * brace + 0.76 * shutdown
-	if not enabled:
-		visor.emission_energy_multiplier = maxf(0.0, 0.7 + 0.8 * shock - shutdown)
+	if _feet.size()==2:
+		for i: int in _feet.size():
+			_finisher_leg(i,phase,step_strength,side,down,dims)
 	else:
+		leg_left.rotation = Vector3(-.1*weight+.14*down,0,-.1*down)
+		leg_right.rotation = Vector3(.09*weight+.12*down,0,.1*down)
+	if handoff<1.0:
+		leg_left.position = _support_entry[0].lerp(_support_rest[0],handoff)
+		leg_right.position = _support_entry[1].lerp(_support_rest[1],handoff)
+		for i: int in _entry_joints.size():
+			_entry_joints[i].quaternion = _entry_rotations[i].slerp(_entry_joints[i].quaternion,handoff)
+	if enabled:
 		_update_collision_pose()
+	else:
+		visor.emission_energy_multiplier = 1.2*(1.0-down)
+
+func _finisher_leg(i: int,phase: float,paces: float,side: float,down: float,dims: Vector3) -> void:
+	var hip := leg_left if i==0 else leg_right
+	var knee := _knees[i]
+	var foot := _feet[i]
+	var sign_side := -1.0 if i==0 else 1.0
+	var step := sin(phase*TAU*1.45)*sign_side
+	var travel := global_basis.inverse()*_finisher_carry.normalized()
+	var ankle := (hip.position+knee.position+foot.position)*dims
+	ankle += travel*.13*step*paces
+	ankle += Vector3(.029*sign_side+.13*side*down,maxf(step,0.0)*.063*paces,.04*sign_side+.17*down)
+	var reach := _visual_root.transform.affine_inverse()*ankle-hip.position
+	var direction := reach.normalized()
+	var a := knee.position.length()
+	var b := foot.position.length()
+	var length := clampf(reach.length(),absf(a-b)+.005,a+b-.001)
+	var hint := Vector3(.15*sign_side,0,-1)
+	var bend := (hint-direction*hint.dot(direction)).normalized()
+	var along := (a*a-b*b+length*length)/(2.0*length)
+	var pivot := direction*along+bend*sqrt(maxf(0.0,a*a-along*along))
+	hip.basis = Basis(Quaternion(knee.position.normalized(),pivot.normalized()))
+	knee.basis = hip.basis.inverse()*Basis(Quaternion(foot.position.normalized(),(direction*length-pivot).normalized()))
+	foot.basis = (_visual_root.basis.orthonormalized()*hip.basis*knee.basis).inverse()*Basis.from_euler(Vector3(-.08*down,0,.06*sign_side*down))
 
 func end_finisher() -> void:
 	if not _finisher_held:
 		return
 	_finisher_held = false
+	_entry_joints.clear()
+	_entry_rotations.clear()
+	leg_left.position = _support_rest[0]
+	leg_right.position = _support_rest[1]
+	for foot: Node3D in _feet:
+		foot.rotation = Vector3.ZERO
 	if not enabled:
 		hide()
 		if _is_crowd():
 			set_physics_process(false)
 		return
+	velocity = _finisher_carry*pow(1.0-clampf(_finisher_carry_phase/.58,0.0,1.0),2.0)
+	_visual_root.transform = Transform3D(Basis.from_scale(_entry_rig.basis.get_scale()),Vector3.ZERO)
+	_finisher_torso.position = CHEST_HOME
 	_finisher_torso.rotation = Vector3.ZERO
-	_finisher_torso.position = Vector3(0, 0.76, 0)
 	leg_left.rotation = Vector3.ZERO
 	leg_right.rotation = Vector3.ZERO
 	_pose_motion(0.0)
-	cooldown = maxf(0.35, cooldown)
+	cooldown = maxf(.35,cooldown)
 
 # Special encounters can keep a movement target without granting line of sight.
 func _holds_pursuit_target() -> bool:
@@ -1759,7 +1856,7 @@ func _pose_practice_arm(index: int, palm_target: Vector3, elbow_hint: Vector3) -
 	elbow.basis = shoulder.basis.inverse() * forearm_frame
 
 func _update_collision_pose() -> void:
-	var torso := _finisher_torso.transform
+	var torso := _visual_root.transform * _finisher_torso.transform if _finisher_held else _finisher_torso.transform
 	var head_offset := Vector3(0, 0.086, 0.012) if not exterior_creature else Vector3(0, 0.074, 0)
 	_fit_shape(_head_collision, torso * _head.transform * Transform3D(Basis.IDENTITY, head_offset))
 	if is_instance_valid(_neck_collision):

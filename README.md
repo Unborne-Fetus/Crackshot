@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 710 (v0.710.0)
+
+- Keep incoming NPC movement and facing during close-range animation. The chest stays rigid relative to the hips, feet and other joints carry weight, and the camera and authored poses transition more smoothly.
+- Keep the road texture aligned through the near-to-distant mesh transition without flattening close-up surface relief.
+
 ## Field Test 709 (v0.709.0)
 
 - Consolidate the merged report corrections, including Meridian signage, glazing and structural finishes, museum exhibit orientation checks, miniature road materials, and suit weather regression coverage.

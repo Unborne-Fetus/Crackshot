@@ -286,7 +286,8 @@ func _run() -> void:
 			arsenal.tick_timers(0.02)
 			await physics_frame
 		_expect(actor.global_position.z < -0.8 and camera.global_position.z < -0.72
-			and absf(sentry._finisher_torso.rotation.z) > 0.04 and sentry.health == sentry.max_health,
+			and absf((sentry._visual_root.transform*sentry._finisher_torso.position).x) > .028
+			and sentry._finisher_torso.rotation.is_zero_approx() and sentry.health == sentry.max_health,
 			"collision-safe approach carries the view and the robot braces without an early hit")
 		arsenal.tick_timers(Arsenal.MELEE_IMPACT - 0.36 + 0.008)
 		arsenal._process(0.01)

@@ -125,7 +125,7 @@ func _run() -> void:
 	print("ROAD UV HANDOFF: cells=",visited.size()," samples=",count," lateral=",max_u," longitudinal=",max_v," rgb=",max_rgb," alpha=",max_alpha," normal deg=",max_normal_degrees," witness=",witness)
 	print("ROAD GRADE HANDOFF: matches=",grade_matches," mismatches=",grade_mismatches," max encoded delta=",grade_worst," original lighting angle sample=",worst_grade_angle)
 	world.free()
-	var ok:=count>=80 and grade_matches>=600 and grade_mismatches*10<grade_matches and worst_grade_angle>18.0
+	var ok:=count>=80 and max_u<.008 and max_v<.018 and max_rgb<.002 and max_alpha<.002 and grade_matches>=600 and grade_mismatches*10<grade_matches and worst_grade_angle>18.0
 	if ok and "--render" in OS.get_cmdline_user_args():
 		ok=await _render_grade_pair(surface_witness)
 	if ok: print("CRACKSHOT ROAD GRADE LIGHTING PASS")

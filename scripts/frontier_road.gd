@@ -176,20 +176,34 @@ static func _area_twice(points: PackedVector2Array) -> float:
 		area += (points[i]-points[0]).cross(points[i+1]-points[0])
 	return absf(area)
 
-static func uv_at(line: Array,p: Vector2) -> Vector2:
+# This fixed diagonal belongs to the authored strip, not the streamed
+# terrain triangles. An affine UV on either half survives both LOD meshes.
+static func _uv_corners(line: Array, width: float) -> PackedVector2Array:
 	var a: Vector2 = line[0]
 	var b: Vector2 = line[1]
-	var start_cross: Vector2 = line[2]
-	var end_cross: Vector2 = line[3]
-	# Distances from the two actually-mitered cross sections agree at the
-	# join even when the strip turns: both neighbour strips use identical UVs.
-	var start_d := absf((p-a).cross(start_cross.normalized()))
-	var end_d := absf((p-b).cross(end_cross.normalized()))
-	var t := start_d/maxf(start_d+end_d,.0001)
-	var cross := start_cross.lerp(end_cross,t)
-	var lateral := (p-a.lerp(b,t)).dot(cross)/maxf(cross.length_squared(),.001)
-	var direction := float(line[6]) if line.size()>6 else 1.0
-	return Vector2(lateral,float(line[4])+a.distance_to(b)*t*direction)
+	var start: Vector2 = line[2] * width
+	var finish: Vector2 = line[3] * width
+	return PackedVector2Array([a-start,b-finish,b+finish,a+start])
+
+static func _uv_in_half(line: Array,points: PackedVector2Array,p: Vector2,width: float,near_side: bool) -> Vector2:
+	var diagonal := points[2]-points[0]
+	var edge := points[1 if near_side else 3]-points[0]
+	var relative := p-points[0]
+	var area := diagonal.cross(edge)
+	var stride := Vector2(line[0]).distance_to(line[1])*(float(line[6]) if line.size()>6 else 1.0)
+	if absf(area)<.0001:
+		return Vector2(0.0,float(line[4]))
+	var edge_u := diagonal.cross(relative)/area
+	var diagonal_u := relative.cross(edge)/area
+	var travel := diagonal_u+edge_u if near_side else diagonal_u
+	var lane := diagonal_u if near_side else diagonal_u+edge_u
+	return Vector2(width*(lane*2.0-1.0),float(line[4])+stride*travel)
+
+static func uv_at(line: Array,p: Vector2,width: float=HALF_WIDTH) -> Vector2:
+	var points := _uv_corners(line,width)
+	var diagonal := points[2]-points[0]
+	var near_side := diagonal.cross(p-points[0])*diagonal.cross(points[1]-points[0])>=0.0
+	return _uv_in_half(line,points,p,width,near_side)
 
 # Each land route carries one advertised road grade. Near and horizon
 # meshes tessellate the surface differently but share this shading frame.
@@ -240,22 +254,37 @@ static func emit_triangle(surface: SurfaceTool,strip: Dictionary,triangle: Packe
 		return 0
 	var count := 0
 	var grade_uv := grade_shading_uv(strip.line)
-	for i in range(1,points.size()-1):
-		var a := points[0]
-		var b := points[i]
-		var c := points[i+1]
-		var turn := (b-a).cross(c-a)
-		if absf(turn)<.00005:
-			continue
-		for p: Vector2 in [a,b,c] if turn<0.0 else [a,c,b]:
-			var relative := p-head
-			var u := relative.cross(ca)/cross
-			var v := ba.cross(relative)/cross
-			var h := heights.x+(heights.y-heights.x)*u+(heights.z-heights.x)*v
-			var finish := _meridian_finish(strip,p)
-			_vertex(surface,p,_finished_road_y(strip,p,h+lift,lift),origin,uv_at(strip.line,p),
-				markings and (not junction or center_only),junction,finish,grade_uv)
-			count += 1
+	var width: float = strip.half_width
+	var corners := _uv_corners(strip.line,width)
+	var cut := corners[2]-corners[0]
+	# Parallel cross sections are already affine across the whole quad.
+	# Only split curved or tapered strips that can have a real UV kink.
+	var needs_split := (Vector2(strip.line[2])-Vector2(strip.line[3])).length_squared()>.0000001
+	var halves: Array[PackedVector2Array] = [points]
+	if needs_split:
+		var near_cut := cut if cut.cross(corners[1]-corners[0])<0.0 else -cut
+		halves = [_half_plane(points,corners[0],near_cut),_half_plane(points,corners[0],-near_cut)]
+		if halves[0].size()<3 and halves[1].size()<3:
+			return 0
+	for half: int in halves.size():
+		var part := halves[half]
+		for i in range(1,part.size()-1):
+			var a := part[0]
+			var b := part[i]
+			var c := part[i+1]
+			var turn := (b-a).cross(c-a)
+			if absf(turn)<.00005:
+				continue
+			for p: Vector2 in [a,b,c] if turn<0.0 else [a,c,b]:
+				var relative := p-head
+				var u := relative.cross(ca)/cross
+				var v := ba.cross(relative)/cross
+				var h := heights.x+(heights.y-heights.x)*u+(heights.z-heights.x)*v
+				var finish := _meridian_finish(strip,p)
+				_vertex(surface,p,_finished_road_y(strip,p,h+lift,lift),origin,
+					_uv_in_half(strip.line,corners,p,width,half==0),
+					markings and (not junction or center_only),junction,finish,grade_uv)
+				count += 1
 	if lip and not junction and count>0 and not strip.has("terminal_y"):
 		# Only vertices on the authored longitudinal boundaries qualify.
 		# Terrain diagonals, tile boundaries, and segment caps are not rims.
