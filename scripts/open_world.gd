@@ -2354,6 +2354,12 @@ func _cinder_crossing_grade(p: Vector2, h: float) -> float:
 			h = lerpf(h,terrace,blend)
 	return h
 
+const MERIDIAN_GRADE_INNER:=190.0
+const MERIDIAN_GRADE_OUTER:=300.0
+
+static func meridian_grade_weight(distance:float) -> float:
+	return smoothstep(MERIDIAN_GRADE_INNER,MERIDIAN_GRADE_OUTER,distance)
+
 func _uncut_height(p: Vector2,key: Vector2i,relocate_meridian_peak:=false) -> float:
 	var h := _base_height(p,key,relocate_meridian_peak)
 	var depth := _water_depth(p,key)
@@ -2376,10 +2382,20 @@ func _uncut_height(p: Vector2,key: Vector2i,relocate_meridian_peak:=false) -> fl
 			var terrace := 3.6*sin((p.x-center.x)*0.005)*cos((p.y-center.y)*0.004)
 			var grade := terrace+_noise.get_noise_2d(p.x*0.31,p.y*0.31)*1.9
 			h = lerpf(float(_legacy_fort_heights[index])+grade,h,smoothstep(FORT_HALF+8.0,FORT_HALF+FORT_MARGIN,edge))
+	# The original 35m transition from a perfectly flat carrier pad to
+	# the native hills formed a steep artificial ring. Use a wider
+	# continuous apron outside the unchanged 190m support area.
+	# Apply explicitly so it also works with the existing baked site bins.
+	if _site_heights.size()>HUB_SITE:
+		var hub_distance:=p.distance_to(HUB_MAP)
+		if hub_distance<MERIDIAN_GRADE_OUTER:
+			h=lerpf(float(_site_heights[HUB_SITE]),h,meridian_grade_weight(hub_distance))
 	for i: int in _site_bins.get(key,_empty):
+		if i==HUB_SITE:
+			continue
 		var poi: Array = POIS[i]
 		var q: Vector2 = site_map(i)
-		var radius := 190.0 if i == HUB_SITE else (21.0 if poi[2]=="anomaly" else 57.0)
+		var radius := 21.0 if poi[2]=="anomaly" else 57.0
 		var distance := p.distance_to(q)
 		if not i in FORT_IDS and distance < radius+35.0:
 			h = lerpf(_site_heights[i],h,smoothstep(radius,radius+35.0,distance))

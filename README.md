@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 626 (v0.626.0)
+
+- Extend Meridian terrain feathering from 35m to 110m while retaining the 190m foundation datum and all surveyed pavement and ramp cuts. Sample the actual terrain on eight spokes in both platform layouts and bound the blend derivative.
+
 ## Field Test 625 (v0.625.0)
 
 - Validate every anomaly pillar against independently reconstructed landmark and footing transforms in the headless Windows runner, rather than relying on dummy-renderer instance readback. Check actual vertices with sub-millimetre tolerance and compare renderer poses when available.

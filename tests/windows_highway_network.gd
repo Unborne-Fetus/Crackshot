@@ -169,6 +169,30 @@ func _run() -> void:
 			_expect(found_all,"anomaly %d pillar %d matches its authored transformed surface"%[anomaly_index,anomaly_pillar])
 		anomaly_fixture.free()
 	_expect(anomaly_count==16,"audit all sixteen anomaly sites")
+	# The carrier support datum is unchanged. Sample eight radial
+	# directions in both world layouts; the extended shoulder has a
+	# continuous blend with much less artificial grade than the old ring.
+	for terrain_world:World in [wide,core]:
+		var hub_datum:float=terrain_world._site_heights[World.HUB_SITE]
+		for spoke:int in range(8):
+			var axis:=Vector2.from_angle(float(spoke)*TAU/8.0)
+			for radius:float in [0.0,95.0,190.0]:
+				var at:Vector2=World.HUB_MAP+axis*radius
+				_expect(absf(terrain_world._uncut_height(at,terrain_world._cell(at))-hub_datum)<.002,"carrier pad datum retained")
+			for radius:float in [198.0,210.0,225.0,250.0,275.0,300.0,320.0]:
+				var at:Vector2=World.HUB_MAP+axis*radius
+				var natural:float=terrain_world._base_height(at,terrain_world._cell(at))
+				var weight:float=World.meridian_grade_weight(radius)
+				var expected:=lerpf(hub_datum,natural,weight)
+				var sampled:float=terrain_world._uncut_height(at,terrain_world._cell(at))
+				if terrain_world._water_depth(at,terrain_world._cell(at))<=0.0:
+					_expect(absf(sampled-expected)<.01,"radial carrier blend samples exact natural relief at %s"%at)
+				_expect(is_finite(terrain_world._rendered_height(at)),"rendered terrain stays finite")
+	_expect(World.meridian_grade_weight(190.0)==0.0 and World.meridian_grade_weight(300.0)==1.0,"grade blends continuously into the unmodified ground")
+	var max_grade_weight_step:=0.0
+	for radius:int in range(190,300):
+		max_grade_weight_step=maxf(max_grade_weight_step,World.meridian_grade_weight(float(radius+1))-World.meridian_grade_weight(float(radius)))
+	_expect(max_grade_weight_step<.014,"new transition never exceeds 1.4 percent blend change per metre")
 	var network_data := wide.road_network_inputs()
 	var network := Route.build_network(network_data.roads,network_data.count)
 	var origins: Array[Vector2] = [World.HUB_MAP,Vector2(-8700,7500),Vector2(7100,-3700)]
