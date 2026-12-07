@@ -18,6 +18,17 @@ func _trace(a:Vector3,b:Vector3,points:int,label:String) -> void:
 		_check(_floor(p),label+" floor "+str(i)+" "+str(p))
 	_check(cast(a+Vector3.UP*1.0,b+Vector3.UP*1.0).is_empty(),label+" clear at walking height")
 	_check(cast(b+Vector3.UP*1.0,a+Vector3.UP*1.0).is_empty(),label+" clear in reverse")
+func _check_roof_slab(parent:Node3D,top_label:String,soffit_label:String) -> void:
+	var upper:=parent.get_node(top_label) as MeshInstance3D
+	var lower:=parent.get_node(soffit_label) as MeshInstance3D
+	var body:=parent.get_node(top_label+"Body") as StaticBody3D
+	var shape:=body.get_child(0) as CollisionShape3D
+	var collision:=shape.shape as ConcavePolygonShape3D
+	_check(absf(upper.get_aabb().position.y-lower.get_aabb().position.y-.24)<.002,"24cm roof section: "+top_label)
+	_check(lower.mesh.get_faces().size()==30,"underside plus four closed fascia faces: "+top_label)
+	_check(collision!=null and collision.get_faces().size()==upper.mesh.get_faces().size()+lower.mesh.get_faces().size(),"all roof surfaces share a single collision owner: "+top_label)
+	_check(not parent.has_node(soffit_label+"Body"),"no duplicate soffit collider: "+top_label)
+
 func _run() -> void:
 	var n:=Hub.instantiate()
 	root.add_child(n)
@@ -75,6 +86,12 @@ func _run() -> void:
 	_check(is_equal_approx(glazing.albedo_color.r,glazing.albedo_color.b),"cleaned glazing remains neutral")
 	_trace(Vector3(91,0,150.9),Vector3(91,11.,95.99),35,"arrival ramp")
 	var arrival:=n.get_node("StarboardArrival")
+	_check_roof_slab(arrival,"IntegratedBowOverhang","IntegratedBowSoffit")
+	var bow_body:=arrival.get_node("IntegratedBowOverhangBody")
+	var bow_below:=cast(Vector3(91,17.35,80),Vector3(91,18.15,80))
+	var bow_above:=cast(Vector3(91,18.15,80),Vector3(91,17.35,80))
+	_check(bow_below.get("collider")==bow_body and bow_above.get("collider")==bow_body,"bow roof is solid in both directions")
+	_check(absf((bow_above.get("position",Vector3.ZERO) as Vector3).y-(bow_below.get("position",Vector3.ZERO) as Vector3).y-.24)<.01,"bow roof has a true collision thickness")
 	var headers:=arrival.find_children("BowWindowHeader*","MeshInstance3D",false,false)
 	var panes:=arrival.find_children("HubGlazedWing*","MeshInstance3D",false,false)
 	_check(headers.size()==2 and panes.size()==2,"both bow panes have upper framing")
@@ -126,6 +143,8 @@ func _run() -> void:
 		_check(n.layout_zone(n.to_global(Vector3(x,19.0,41.0)))==&"hub","upper enclosed gallery volume stays indoors")
 	_check(n.layout_zone(n.to_global(Vector3(91.0,24.0,41.0)))==&"outside","sky above gallery remains outdoors")
 	var gallery_link:=n.get_node("CoveredMuseumAtriumWalk")
+	_check_roof_slab(gallery_link,"GalleryWalkCanopyReturn","GalleryWalkCanopyReturnSoffit")
+	_check_roof_slab(gallery_link,"GalleryWalkInboardCanopyReturn","GalleryWalkInboardCanopyReturnSoffit")
 	for side:float in [-1.0,1.0]:
 		var side_name:="Outboard" if side>0.0 else "Inboard"
 		var exterior:=Vector3(91.0+side*25.0,14.0,45.0)

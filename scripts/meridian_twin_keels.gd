@@ -272,6 +272,35 @@ func _quad(st: SurfaceTool,a: Vector3,b: Vector3,c: Vector3,d: Vector3) -> void:
 	_tri(st,a,b,c)
 	_tri(st,a,c,d)
 
+func _roof_slab(parent:Node3D,top_label:String,soffit_label:String,a:Vector3,b:Vector3,c:Vector3,d:Vector3,finish:String) -> void:
+	# Keep the established top datum; close the 24cm steel roof section
+	# downward. Hard edges separate the perimeter fascia from both skins.
+	var top:=_surface()
+	top.set_smooth_group(-1)
+	_quad(top,a,b,c,d)
+	_finish(parent,top_label,top,finish,true)
+	var under:=_surface()
+	under.set_smooth_group(-1)
+	var drop:=Vector3.DOWN*.24
+	_quad(under,a+drop,d+drop,c+drop,b+drop)
+	var corners: Array[Vector3]=[a,b,c,d]
+	for i in 4:
+		var start:=corners[i]
+		var end:=corners[(i+1)%4]
+		_quad(under,start,start+drop,end+drop,end)
+	_finish(parent,soffit_label,under,finish)
+	var upper:=parent.get_node(top_label) as MeshInstance3D
+	var lower:=parent.get_node(soffit_label) as MeshInstance3D
+	lower.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var body:=parent.get_node(top_label+"Body") as StaticBody3D
+	var shape_node:=body.get_child(0) as CollisionShape3D
+	var merged:=ConcavePolygonShape3D.new()
+	var faces:=upper.mesh.get_faces()
+	faces.append_array(lower.mesh.get_faces())
+	merged.set_faces(faces)
+	merged.backface_collision=true
+	shape_node.shape=merged
+
 func _surface() -> SurfaceTool:
 	var t:=SurfaceTool.new()
 	t.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -827,16 +856,7 @@ func _arrival() -> void:
 	var roof_b:=Vector3(115,17.85,53)
 	var roof_c:=Vector3(104,17.85,91)
 	var roof_d:=Vector3(78,17.85,91)
-	var bow:=_surface()
-	_quad(bow,roof_a,roof_b,roof_c,roof_d)
-	_finish(n,"IntegratedBowOverhang",bow,"floor",true)
-	# The structural roof retains its original collision. Render its underside
-	# separately so arrivals don't see sky through the back-culled top face.
-	var bow_under_surface:=_surface()
-	var bow_under_offset:=Vector3.DOWN*.01
-	_quad(bow_under_surface,roof_a+bow_under_offset,roof_d+bow_under_offset,roof_c+bow_under_offset,roof_b+bow_under_offset)
-	_finish(n,"IntegratedBowSoffit",bow_under_surface,"floor")
-	(n.get_node("IntegratedBowSoffit") as MeshInstance3D).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_roof_slab(n,"IntegratedBowOverhang","IntegratedBowSoffit",roof_a,roof_b,roof_c,roof_d,"floor")
 	for edge: float in [-1,1]:
 		var shoulder:=_bow_shoulder_profile(edge)
 		var shoulder_start:=shoulder[0]
@@ -1256,17 +1276,11 @@ func _museum() -> void:
 		var canopy_b:=Vector3(museum_x+side*.30,22.20,35.80)
 		var canopy_c:=Vector3(join.x+side*.18,17.85,join.z)
 		var canopy_d:=Vector3(91.0+side*19.10,17.85,join.z)
-		var canopy_return:=_surface()
-		var underside:=_surface()
-		if side>0.0:
-			_quad(canopy_return,canopy_a,canopy_b,canopy_c,canopy_d)
-			_quad(underside,canopy_a,canopy_d,canopy_c,canopy_b)
-		else:
-			_quad(canopy_return,canopy_d,canopy_c,canopy_b,canopy_a)
-			_quad(underside,canopy_a,canopy_b,canopy_c,canopy_d)
 		var canopy_label:="GalleryWalkCanopyReturn" if side>0.0 else "GalleryWalkInboardCanopyReturn"
-		_finish(link,canopy_label,canopy_return,"panel",true)
-		_finish(link,canopy_label+"Soffit",underside,"panel")
+		if side>0.0:
+			_roof_slab(link,canopy_label,canopy_label+"Soffit",canopy_a,canopy_b,canopy_c,canopy_d,"panel")
+		else:
+			_roof_slab(link,canopy_label,canopy_label+"Soffit",canopy_d,canopy_c,canopy_b,canopy_a,"panel")
 	for i in 7:
 		var z:=-70.0+i*15.0
 		# Compact fitted shelving keeps the specimens but frees the central aisle.

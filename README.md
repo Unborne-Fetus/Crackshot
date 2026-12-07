@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 509 (v0.509.0)
+
+- Replace the paper-thin arrival roof and both museum/atrium canopy returns with closed 24cm metal sections, retaining the top datum and solid matching underside and fascia. Verify both-sided roof collision and all three closed sections in the geometry regression.
+
 ## Field Test 508 (v0.508.0)
 
 - Rotate the assembled Kickstart display around its stationary cradle, preserve its established 640 m size, and return to the original hatch orientation during stowing. Stabilize distant chopper materials by physical camera range, and add paused, stowed and magnified render checks.
