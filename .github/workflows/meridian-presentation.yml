@@ -1,0 +1,65 @@
+name: Focused Meridian presentation
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/meridian-presentation.yml'
+      - 'scripts/arena.gd'
+      - 'scripts/meridian_twin_keels.gd'
+      - 'tests/meridian_*.gd'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  focused:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: chickensoft-games/setup-godot@v2
+        with:
+          version: 4.7.2
+          use-dotnet: false
+          include-templates: true
+      - name: Reuse the checked soundtrack encode
+        id: radio-cache
+        uses: actions/cache@v4
+        with:
+          path: assets/bundled_vector_radio
+          key: crackshot-radio-v1-${{ runner.os }}-${{ hashFiles('tools/stage_vector_radio.py', 'scripts/field_radio_catalog.gd') }}
+      - name: Stage all offline radio tracks
+        shell: bash
+        env:
+          HAVE_CACHED_BANK: ${{ steps.radio-cache.outputs.cache-hit }}
+        run: |
+          set -euo pipefail
+          if [[ "$HAVE_CACHED_BANK" == "true" ]] && python3 tools/stage_vector_radio.py --verify-staged; then
+            exit 0
+          fi
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y ffmpeg
+          fi
+          python3 tools/stage_vector_radio.py
+      - name: Stage recomposed original soundtrack
+        uses: ./.github/actions/stage-original-score
+      - name: Import and validate geometry and lighting
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/meridian-presentation
+          touch build/.gdignore
+          godot --headless --path . --editor --import --quit 2>&1 | tee build/meridian-presentation/import.log
+          bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' build/meridian-presentation/import.log
+          for entry in 'meridian_cleanroom_geometry|TWIN KEELS PASS' 'meridian_look|CRACKSHOT MERIDIAN LOOK PASS' 'meridian_night|CRACKSHOT MERIDIAN NIGHT PASS'; do
+            IFS='|' read -r suite marker <<< "$entry"
+            timeout 100s godot --headless --fixed-fps 60 --path . --script "res://tests/$suite.gd" 2>&1 | tee "build/meridian-presentation/$suite.log"
+            grep -F "$marker" "build/meridian-presentation/$suite.log"
+            bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' "build/meridian-presentation/$suite.log"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: meridian-presentation-logs
+          path: build/meridian-presentation/*.log

@@ -445,10 +445,10 @@ func surface_portal_light_mix(world_position: Vector3, _zone: int) -> float:
 	# Start at the actual ramp threshold, but fade across its sides and
 	# vertical envelope as well as along the road. Stepping a few cm
 	# over the old 8.3m boundary used to flip 22% daylight to 100%.
-	if x<13.0 and local.z>=96.0 and local.z<=112.0:
+	if x<13.0 and local.z>=96.0 and local.z<=151.0:
 		var road_y:=lerpf(11.0,-hub.arrival_drop,(local.z-96.0)/55.0)
 		var height:=local.y-road_y
-		var along:=smoothstep(96.0,112.0,local.z)
+		var along:=smoothstep(96.0,151.0,local.z)
 		var side:=smoothstep(5.7,13.0,x)
 		var over:=smoothstep(5.2,9.0,height)
 		var under:=1.0-smoothstep(-4.0,-.45,height)
