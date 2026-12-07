@@ -1594,6 +1594,8 @@ func _process(delta: float) -> void:
 	var storm_song: bool=is_instance_valid(_utility_radio) and _utility_radio.storm_requested()
 	var kickstart_song: bool=is_instance_valid(_utility_radio) and _utility_radio.kickstart_show_requested()
 	var party_delta: float=delta if playing and capture_confirmed else 0.0
+	if is_instance_valid(_surface_workshop) and _surface_workshop.has_method(&"update_map_show"):
+		_surface_workshop.update_map_show(party_song,kickstart_song,party_delta)
 	if not _sidearm_time_stop.active:
 		arena.set_radio_environment(party_song,storm_song,party_delta,kickstart_song)
 	if is_instance_valid(_utility_radio) and is_instance_valid(arena.open_world) and is_instance_valid(arena.open_world.base):

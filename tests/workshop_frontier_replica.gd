@@ -114,6 +114,29 @@ func _check_table(room: Room, world: World, records: Array, expanded: bool) -> v
 	var hub := room.get_node("MeridianMapPin") as Node3D
 	_expect(Vector2(hub.position.x,hub.position.z).distance_to(_model_point(world.HUB_MAP,bounds))<.001,
 		"Meridian shifts from north edge to its genuinely inland Windows coordinate")
+	var show_anchor:=room.get_node("MeridianMapShow") as Node3D
+	_expect(not show_anchor.visible and show_anchor.get_child_count()==0,"idle table does not instantiate either show model")
+	_expect(Vector2(show_anchor.position.x,show_anchor.position.z).distance_to(_model_point(world.HUB_MAP,bounds))<.001 and show_anchor.position.y>hub.position.y+.14,"show anchor hovers directly above the surveyed Meridian pin")
+	room.update_map_show(false,true,1.0)
+	var bike:=show_anchor.get_node_or_null("MiniatureKickstart") as Node3D
+	_expect(bike!=null and bike.visible and show_anchor.visible,"Kickstart displays the authored miniature")
+	var angle:=show_anchor.rotation.y
+	room.update_map_show(false,true,0.0)
+	_expect(is_equal_approx(angle,show_anchor.rotation.y) and show_anchor.get_child_count()==1,"pause freezes miniature without rebuilding")
+	room.update_map_show(false,true,1.0)
+	_expect(not is_equal_approx(angle,show_anchor.rotation.y),"active miniature rotates")
+	room.update_map_show(true,false,1.0)
+	var globe:=show_anchor.get_node_or_null("MiniatureYMCA") as MeshInstance3D
+	_expect(globe!=null and globe.visible and not bike.visible,"YMCA switches to the globe exclusively")
+	if globe!=null:
+		var globe_finish:=globe.material_override as ShaderMaterial
+		_expect(is_zero_approx(float(globe_finish.get_shader_parameter(&"landmark_deployed"))),"table globe never receives giant-world projection")
+	room.update_map_show(false,false,1.0)
+	_expect(not show_anchor.visible and not bike.visible and not globe.visible,"ordinary music and station off hide the miniatures")
+	room.update_map_show(false,true,1.0)
+	_expect(show_anchor.get_child_count()==2 and show_anchor.get_node("MiniatureKickstart")==bike,"returning to the show reuses its cached art")
+	_expect(show_anchor.find_children("*","CollisionObject3D",true,false).is_empty(),"map show is display-only")
+	room.update_map_show(false,false,0.0)
 	var site_holder := room.get_node("BasinSiteMiniatures")
 	var locked: Array = site_holder.get_meta(&"locked_relays")
 	var open: Array = site_holder.get_meta(&"open_relays")

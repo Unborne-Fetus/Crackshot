@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 528 (v0.528.0)
+
+- Add rotating miniature Kickstart motorcycle and YMCA Earth displays above the surveyed Meridian pin on both workshop terrain maps. Lazily reuse the existing authored model and globe finish, freeze rotation with gameplay suspension, hide on ordinary songs, and avoid physical or giant-world display effects. Add table-state regressions.
+
 ## Field Test 527 (v0.527.0)
 
 - Light Workshop weapon displays with one shared, soft setup instead of a shotgun-only spotlight. Near models and distant previews share the lighting, with no change to held finishes.

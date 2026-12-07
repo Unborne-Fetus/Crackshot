@@ -69,6 +69,9 @@ var _survey_samples := MAP_SAMPLES
 var _payloads: Dictionary = {}
 var _active_id := -1
 var _carry := Carry.new()
+var _map_show_anchor:Node3D
+var _map_show_bike:Node3D
+var _map_show_globe:MeshInstance3D
 
 func _ready() -> void:
 	position = ROOM_ORIGIN
@@ -468,7 +471,84 @@ func _build_basin_table(steel: Material, shell: Material, brass: Material) -> vo
 	mark.emission_energy_multiplier = .8
 	var hub_uv := _map_uv(hub,bounds)
 	var hub_y := _map_height_at(hub_uv,elevations,_survey_samples,low,span)
-	_box(Vector3((hub_uv.x-.5)*MODEL_SPAN,hub_y+.045,(hub_uv.y-.5)*MODEL_SPAN),Vector3(.044,.09,.044),mark,"MeridianMapPin")
+	var pin_at:=Vector3((hub_uv.x-.5)*MODEL_SPAN,hub_y+.045,(hub_uv.y-.5)*MODEL_SPAN)
+	_box(pin_at,Vector3(.044,.09,.044),mark,"MeridianMapPin")
+	_map_show_anchor=Node3D.new()
+	_map_show_anchor.name="MeridianMapShow"
+	add_child(_map_show_anchor)
+	_map_show_anchor.position=pin_at+Vector3.UP*.19
+	_map_show_anchor.hide()
+
+# Use the already-authored display art, never the full show controller,
+# emitters, colliders or giant landmark projection on the tabletop.
+func _build_map_show_bike() -> void:
+	var source:=load("res://art/meridian/kickstart_chopper.glb") as PackedScene
+	if source==null:
+		return
+	var model:=source.instantiate() as Node3D
+	if model==null:
+		return
+	var bounds:=AABB()
+	var first:=true
+	for child:Node in model.find_children("*","MeshInstance3D",true,false):
+		var part:=child as MeshInstance3D
+		if part.mesh==null:
+			continue
+		var pose:=part.transform
+		var ancestor:=part.get_parent() as Node3D
+		while ancestor!=null and ancestor!=model:
+			pose=ancestor.transform*pose
+			ancestor=ancestor.get_parent() as Node3D
+		pose=model.transform*pose
+		var area:=pose*part.get_aabb()
+		bounds=area if first else bounds.merge(area)
+		first=false
+		part.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if first or bounds.size.length()<.001:
+		model.free()
+		return
+	_map_show_bike=Node3D.new()
+	_map_show_bike.name="MiniatureKickstart"
+	_map_show_anchor.add_child(_map_show_bike)
+	var factor:=.20/maxf(bounds.size.x,maxf(bounds.size.y,bounds.size.z))
+	_map_show_bike.add_child(model)
+	# Preserve imported root orientation; normalize the measured model bounds.
+	model.transform=Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*factor),-bounds.get_center()*factor)*model.transform
+
+func _build_map_show_globe() -> void:
+	_map_show_globe=MeshInstance3D.new()
+	_map_show_globe.name="MiniatureYMCA"
+	var sphere:=SphereMesh.new()
+	sphere.radius=.075
+	sphere.height=.15
+	sphere.radial_segments=32
+	sphere.rings=16
+	_map_show_globe.mesh=sphere
+	var finish:=ShaderMaterial.new()
+	finish.shader=load("res://assets/party_mirror_ball.gdshader") as Shader
+	finish.set_shader_parameter(&"landmark_deployed",0.0)
+	finish.set_shader_parameter(&"shell_radius",.075)
+	finish.set_shader_parameter(&"surface_detail",.25)
+	_map_show_globe.material_override=finish
+	_map_show_globe.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_map_show_anchor.add_child(_map_show_globe)
+
+func update_map_show(ymca:bool,kickstart:bool,delta:float) -> void:
+	if not is_instance_valid(_map_show_anchor):
+		return
+	if ymca and not is_instance_valid(_map_show_globe):
+		_build_map_show_globe()
+	elif kickstart and not ymca and not is_instance_valid(_map_show_bike):
+		_build_map_show_bike()
+	var show_bike:=kickstart and not ymca and is_instance_valid(_map_show_bike)
+	var show_globe:=ymca and is_instance_valid(_map_show_globe)
+	if is_instance_valid(_map_show_bike):
+		_map_show_bike.visible=show_bike
+	if is_instance_valid(_map_show_globe):
+		_map_show_globe.visible=show_globe
+	_map_show_anchor.visible=show_bike or show_globe
+	if _map_show_anchor.visible and delta>0.0:
+		_map_show_anchor.rotation.y=fposmod(_map_show_anchor.rotation.y+delta*.55,TAU)
 
 ## Miniatures use the live POI coordinates and surveyed fortress footprint.
 ## Small settlements and anomalies are deliberately enlarged symbols; no
