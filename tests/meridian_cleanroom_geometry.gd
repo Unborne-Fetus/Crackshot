@@ -1351,6 +1351,11 @@ func _run() -> void:
 		_check(side_shape.shape is BoxShape3D and side_shape.position.is_equal_approx(side_mesh.position) and (side_shape.shape as BoxShape3D).size.is_equal_approx((side_mesh.mesh as BoxMesh).size),"moving cabin side mesh and solid match")
 		_check(absf(side_bounds.position.x-cabin_rear_bounds.end.x)<.001 and absf(side_bounds.end.x-door_inner_x)<.001,"cabin side panes meet both rear and seated door planes without overlap")
 		_check(cabin.get_node("CabinDoor"+side+"Shape").disabled and not cabin.get_node("CabinDoor"+side).visible,"docked cabin doors retract")
+	var corners:=cabin.find_children("CabinCorner*","MeshInstance3D",false,false)
+	_check(corners.size()==4,"all four moving corner posts remain visible")
+	for corner:MeshInstance3D in corners:
+		var solid:=cabin.get_node_or_null(String(corner.name)+"Shape") as CollisionShape3D
+		_check(solid!=null and solid.get_parent()==cabin and solid.transform.is_equal_approx(corner.transform) and (solid.shape as BoxShape3D).size.is_equal_approx(corner.get_aabb().size) and not solid.disabled,"corner profile moves with the cabin body: "+String(corner.name))
 	_check(cast(Vector3(-88,12,0),Vector3(-88,16,0)).get("collider")==cabin,"moving roof blocks upward exit")
 	_check(cast(Vector3(-88,12,0),Vector3(-88,12,4.1)).get("collider")==cabin,"moving side wall blocks lateral exit")
 	var departure:=cabin.position

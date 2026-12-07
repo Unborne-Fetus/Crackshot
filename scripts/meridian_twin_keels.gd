@@ -2396,7 +2396,7 @@ func _lift_tower() -> void:
 		# The existing corner posts retain the same exterior envelope.
 		_cabin_part("CabinSide"+suffix,Vector3(.0025,1.79,side*3.75),Vector3(6.775,3.10,.18),"glass")
 		for x:float in [-3.35,3.35]:
-			_box(_lift,"CabinCorner"+suffix,Vector3(x,1.79,side*3.64),Vector3(.22,3.10,.22),"frame")
+			_cabin_part("CabinCorner"+suffix,Vector3(x,1.79,side*3.64),Vector3(.22,3.10,.22),"frame")
 		_box(_lift,"CabinRoofStrip"+suffix,Vector3(0,3.21,side*2.4),Vector3(5.6,.045,.18),"light")
 		var front:=_cabin_part("CabinDoor"+suffix,Vector3(3.48,1.79,side*1.875),Vector3(.18,LIFT_DOOR_HEIGHT,3.75),"glass")
 		_cabin_door_meshes.append(front)
@@ -2411,7 +2411,7 @@ func _lift_tower() -> void:
 func _cabin_part(label:String,at:Vector3,extent:Vector3,finish:String) -> MeshInstance3D:
 	var mesh:=_box(_lift,label,at,extent,finish)
 	var solid:=CollisionShape3D.new()
-	solid.name=label+"Shape"
+	solid.name=String(mesh.name)+"Shape"
 	var shape:=BoxShape3D.new()
 	shape.size=extent
 	solid.shape=shape
