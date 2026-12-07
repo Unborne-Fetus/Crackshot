@@ -45,6 +45,40 @@ static func gesture(guard, id: int,t: float) -> void:
 	guard._forearms[0].rotation.x += float(pose[4])*blend
 	guard._forearms[1].rotation.x += float(pose[5])*blend
 
+# Weighted drift, ribbon amplitude, wave speed and wisp lag. Cloth is
+# deliberately more agile on the narrow forms than the armored ones.
+const REMNANT_FLOW := [
+	Vector4(.91,.87,.91,.94), Vector4(.80,1.02,.80,1.12),
+	Vector4(.68,.72,.66,1.22), Vector4(1.22,1.08,1.07,.78),
+	Vector4(.86,1.29,.72,1.15), Vector4(1.10,.98,1.23,.85),
+]
+
+static func remnant_flow(guard,phase: float,travel: float,gait: Vector2,wind: float,follow: float,form: int) -> void:
+	var profile: Vector4 = REMNANT_FLOW[clampi(form,0,REMNANT_FLOW.size()-1)]
+	var drag := gait.y*travel*profile.x
+	var bank := gait.x*travel*profile.x
+	var fan := follow*.37-wind*.30
+	var wave := sin(phase*.73*profile.z)*travel*profile.y
+	# Drag trails the direction of travel; twisting away exposes the
+	# outside panel instead of mirroring the same flap on both sides.
+	guard.leg_left.rotation += Vector3(-drag*.18-bank*.16,-fan-wave*.08+bank*.12,
+		-fan+bank*.23-wave*.10)
+	guard.leg_right.rotation += Vector3(-drag*.18+bank*.16,fan-wave*.08+bank*.12,
+		fan+bank*.23-wave*.10)
+	for i in guard._ash_veils.size():
+		var side := -1.0 if i<3 else 1.0
+		var tier := float(i%3+1)/3.0
+		var flow := sin(phase*.83*profile.z-tier*1.45-side*.36)*travel*profile.y
+		guard._ash_veils[i].rotation.x += -drag*(.052+.079*tier)+side*bank*.11*tier
+		guard._ash_veils[i].rotation.y = side*(flow*.13+fan*tier*.52)+bank*.11*tier
+		guard._ash_veils[i].rotation.z = side*(flow*.15+fan*tier*.63)+bank*.15*tier
+	var shed := follow*.67-wind*.31
+	for i in guard._wisps.size():
+		var rest: Vector3 = guard._wisp_rest[i]
+		var wake := Vector3(gait.x,0,gait.y)*travel*profile.w*(.11+.021*float(i%3))
+		var lift := sin(phase*.46*profile.z-float(i)*.48)*travel*.045
+		guard._wisps[i].position += Vector3(rest.x*shed,follow*.11+wind*.074+lift,rest.z*shed)-wake
+
 static func dummy_defeat(guard,id: int,t: float,turn: float) -> void:
 	var fall := smoothstep(.31,.92,t)
 	var stagger := smoothstep(.02,.38,t)
@@ -153,3 +187,30 @@ static func remnant_defeat(guard,id: int,t: float,turn: float) -> void:
 		mote.rotation = Vector3(float(i)*.89+4.0*t,turn*t*2.5,.6*blow)
 		mote.scale = Vector3.ONE*(1.0+.52*h-.94*gone)
 	guard.visor.emission_energy_multiplier = (1.8+2.8*h)*(1.0-gone)
+
+
+# The living lower shell used to freeze through every defeat, even while
+# the head, shell and ash moved. Start on its captured living rotations
+# and layer an impact recoil, uneven loss of support and final hold.
+static func remnant_mantle_defeat(guard,t: float,style: int,turn: float,live: PackedVector3Array) -> void:
+	var shock := smoothstep(.015,.09,t)*(1.0-smoothstep(.105,.28,t))
+	var sweep := float(style%3-1)
+	for i in 2:
+		var side := -1.0 if i==0 else 1.0
+		var leading := i==0 if turn>0.0 else i==1
+		var release := .17 if leading else .27
+		var fold := smoothstep(release,.73 if leading else .81,t)
+		var mantle: Node3D = guard.leg_left if i==0 else guard.leg_right
+		mantle.rotation = live[3+i]+Vector3(
+			shock*(.19 if leading else -.10)+fold*(.31+.17*sweep),
+			turn*shock*.19-side*fold*.11,
+			side*(.16*shock+fold*(-.35+.08*sweep)))
+	for i in guard._ash_veils.size():
+		var side := -1.0 if i<3 else 1.0
+		var tier := float(i%3+1)/3.0
+		var lag := tier*.093
+		var ripple := smoothstep(.048+lag,.112+lag,t)*(1.0-smoothstep(.135+lag,.31+lag,t))
+		var curl := smoothstep(.27+lag,.79+lag,t)
+		guard._ash_veils[i].rotation = live[5+i]+Vector3(
+			-.21*ripple+.31*curl*tier,turn*.14*ripple-side*.06*curl,
+			side*(.19*ripple-.21*curl*tier))

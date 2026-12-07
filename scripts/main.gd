@@ -28,6 +28,7 @@ const ATLAS = preload("res://scripts/basin_atlas.gd")
 const ATLAS_BEACON = preload("res://scripts/atlas_beacon.gd")
 var _atlas_beacon: MeshInstance3D
 const MINIMAP = preload("res://scripts/hud_minimap.gd")
+const FRAME_METER = preload("res://scripts/frame_meter.gd")
 const TOWERS = preload("res://scripts/waypoint_towers.gd")
 const WILDLIFE = preload("res://scripts/basin_wildlife.gd")
 const SAVE = preload("res://scripts/campaign_save.gd")
@@ -95,7 +96,7 @@ const PAPER := Color("#ecf5f7")
 const MUTED := Color("#a2bbc4")
 const CAPTURE_GRACE: float = 0.85
 const ARM_DELAY: float = 0.12
-const SLOT_LABELS := ["SHOTGUN", "AUTOMATIC", "BLONDIE'S GUN", "RIFLE"]
+const SLOT_LABELS := ["BREAKBEAM", "GRIDLINE", "BLONDIE'S GUN", "LONGBREATH"]
 const ROLE_LABELS := ["CLOSE-RANGE IMPACT", "RAPID FIRE + STAGGER", "SPRINT FIRE", "PRECISION HEADSHOTS"]
 const AIM_FOV := [61.0, 53.0, 57.0, 36.0]
 const RIFLE_ZOOM := [2,4,6,8,10,11,12,13,14,15,16,17,18,19,20]
@@ -124,6 +125,8 @@ const BUNK_REST_SECONDS := 2.95
 const BUNK_COMMIT_SECONDS := 1.54
 const BUNK_EYELID_SHADER := preload("res://shaders/meridian_rest_eyelids.gdshader")
 var _bunk_eyelids: ColorRect
+const SKY_BLOOM := preload("res://scripts/meridian_sky_bloom.gd")
+var _sky_bloom: Node3D
 var _bunk_entry_phase := -1
 var _bunk_environment_was_active := false
 var _bunk_entry_stall := 0.0
@@ -142,12 +145,51 @@ var current_range: int = ARENA.RangeId.ATRIUM
 const TRAINING_ROOMS := [ARENA.RangeId.PLATES,ARENA.RangeId.ROBOTS,ARENA.RangeId.TUTORIAL,ARENA.RangeId.RACETRACK]
 const TRAINING_EXIT_GRACE := 1.10
 const TUTORIAL_RETURN_DWELL := 0.42
+const VR_PRACTICE := preload("res://scripts/vr_onboarding.gd")
+var _vr_intro: Node3D
+var _vr_departure := false
 var _tutorial_return_elapsed := 0.0
 var _last_training_room := -1
 var _training_exit_timers: Dictionary = {}
 var _world_score_tick := 0.0
 var _world_message := ""
 var _world_message_time := 0.0
+var _reward_notice: Panel
+var _reward_notice_title: Label
+var _reward_notice_detail: Label
+var _reward_notice_mark: Label
+var _reward_notice_emblem: Control
+const RewardNoticeEmblem := preload("res://scripts/reward_notice_emblem.gd")
+var _reward_notice_progress: ColorRect
+var _reward_notice_time := 0.0
+var _reward_notice_layout_key: Array = []
+var _reward_notice_queue: Array[Dictionary] = []
+const REWARD_NOTICE_DETAILS := {
+	&"minigun": "HEAVY KIT  /  GEAR WHEEL",
+	&"rocket": "SPECIAL KIT  /  GEAR WHEEL",
+	&"grapple": "VERTICAL TRAVERSAL  /  GEAR WHEEL",
+	&"impulse": "UPGRADE  /  EXTRA AIR JUMPS",
+	&"glider": "AERIAL TRAVERSAL  /  GEAR WHEEL",
+	&"aegis": "UPGRADE  /  DAMAGE RESISTANCE",
+	&"motorcycle": "VEHICLE  /  GEAR WHEEL",
+	&"trailblazer": "UPGRADE  /  SPRINT MOBILITY",
+	&"overdrive": "UPGRADE  /  SLIDE MOBILITY",
+	&"medweave": "UPGRADE  /  HEALTH RECOVERY",
+	&"phase": "UPGRADE  /  DASH RECOVERY",
+}
+const REWARD_NOTICE_MARKS := {
+	&"minigun": ["MG",Color("#e6b472")],
+	&"rocket": ["RK",Color("#ed9e7a")],
+	&"grapple": ["GR",Color("#90cedb")],
+	&"impulse": ["IM",Color("#d6be86")],
+	&"glider": ["GL",Color("#9bc6f1")],
+	&"aegis": ["AE",Color("#c1b2ea")],
+	&"motorcycle": ["MC",Color("#edb495")],
+	&"trailblazer": ["TR",Color("#b2d8a2")],
+	&"overdrive": ["OV",Color("#edd386")],
+	&"medweave": ["MW",Color("#9be0c4")],
+	&"phase": ["PH",Color("#d7b1ed")],
+}
 var _frontier_dialogue: Label
 var _frontier_dialogue_poll := 0.0
 var _frontier_dialogue_time := 0.0
@@ -226,6 +268,14 @@ var _graphics := GRAPHICS.DEFAULTS.duplicate()
 var _playtest := PLAYTEST_REPORT.new()
 var _playtest_folder := PLAYTEST_REPORT.FOLDER
 var _playtest_button: Button
+var _title_report_card: Panel
+var _title_report_note: TextEdit
+var _title_report_feedback: Label
+var _title_report_send: Button
+var _title_report_include_photo: CheckBox
+var _title_report_screenshot := PackedByteArray()
+var _title_report_capture_pending := false
+var _title_report_pairing := false
 var _playtest_card: Panel
 var _playtest_opt_in: CheckButton
 var _playtest_export: Button
@@ -327,7 +377,7 @@ func _ready() -> void:
 	var web_start := OS.has_feature("web")
 	touch_mode = MOBILE_TOUCH.detect()
 	if web_start:
-		# The title is 2D. Avoid rendering every hub shader and shadow at first
+		# The title uses an isolated 3D viewport. Avoid rendering the hub at first
 		# paint while WebAssembly is still building the procedural scene.
 		get_viewport().disable_3d = true
 		set_process(false)
@@ -382,10 +432,13 @@ func _ready() -> void:
 	add_child(waypoint_towers)
 	waypoint_towers.setup(arena.open_world)
 	waypoint_towers.unlocked.connect(_waypoint_unlocked)
+	waypoint_towers.commander_cleared.connect(_waypoint_guard_cleared)
+	waypoint_towers.security_card_collected.connect(_waypoint_card_collected)
 	wildlife = WILDLIFE.new()
 	add_child(wildlife)
 	wildlife.setup(arena.open_world,player,waypoint_towers)
 	arsenal.wildlife_projectile_listener = wildlife.report_projectile_pass
+	arsenal.foliage_visual_listener = arena.pulse_leaf_shot
 	wildlife.set_habitat_paused(true)
 	wildlife.wildlife_defeated.connect(func(_id): _save_campaign(false))
 	_campaign = SAVE.read(campaign_save_path)
@@ -400,6 +453,11 @@ func _ready() -> void:
 	if OS.has_feature("windows") and not OS.has_feature("editor"):
 		_install_playtest_stream()
 	_build_ui()
+	var carnival_deck: Node3D = arena.open_world.base._new_hub
+	if is_instance_valid(carnival_deck):
+		_sky_bloom = SKY_BLOOM.new()
+		carnival_deck.add_child(_sky_bloom)
+		_sky_bloom.build()
 	_basin_weather=BASIN_WEATHER.new()
 	_basin_weather.name="BasinWeather"
 	add_child(_basin_weather)
@@ -462,7 +520,8 @@ static func meridian_zone_title(zone: int) -> String:
 
 func _sync_zone_view(at:Vector3,next_zone:int) -> void:
 	var outdoor_light: bool = next_zone in [ARENA.RangeId.EXTERIOR,ARENA.RangeId.WORLD,ARENA.RangeId.RACETRACK] and not arena.open_world.command_arena_is_enclosed()
-	arena.set_outdoor_view(outdoor_light,true,arena.surface_portal_light_mix(at,next_zone))
+	arena.set_outdoor_view(outdoor_light,true,arena.surface_portal_light_mix(at,next_zone),
+		arena.suppress_ramp_reflection_switch(at))
 	arena.update_carrier_shadow_receiver(at)
 	arena.open_world.base.update_exterior_glazing(player.camera.global_position)
 
@@ -593,7 +652,93 @@ func _commander_reward(title: String,id: StringName) -> void:
 	_save_rewards()
 	_world_message = ("UNLOCKED: " if first else "COMMANDER DOWN / ")+title.to_upper()
 	_world_message_time = 5.0
+	if first:
+		_show_reward_notice(title,id)
 	_save_campaign(false)
+
+func _show_reward_notice(title: String,id: StringName) -> void:
+	if not is_instance_valid(_reward_notice) or not REWARD_NOTICE_DETAILS.has(id):
+		return
+	_reward_notice_queue.append({"title": title.to_upper(), "id": id})
+	if _reward_notice_time<=0.0:
+		_advance_reward_notice()
+	_tick_reward_notice(0.0)
+
+func _advance_reward_notice() -> void:
+	if _reward_notice_queue.is_empty():
+		return
+	var next: Dictionary = _reward_notice_queue.pop_front()
+	_reward_notice_title.text = "UNLOCKED  /  "+String(next.title)
+	_reward_notice_detail.text = REWARD_NOTICE_DETAILS[next.id]
+	var appearance: Array = REWARD_NOTICE_MARKS[next.id]
+	var accent: Color = appearance[1]
+	_reward_notice_mark.text = appearance[0]
+	_reward_notice_emblem.set_identity(next.id,accent)
+	_reward_notice_mark.add_theme_color_override("font_color",accent)
+	_reward_notice_title.add_theme_color_override("font_color",accent)
+	_reward_notice.add_theme_stylebox_override("panel",_style(Color("#0b1a25e8"),accent,8))
+	_reward_notice_progress.color = accent
+	_reward_notice_time = 5.0
+	_layout_reward_notice()
+
+func _clear_reward_notices() -> void:
+	_reward_notice_time = 0.0
+	_reward_notice_queue.clear()
+	if is_instance_valid(_reward_notice):
+		_reward_notice.hide()
+
+func _layout_reward_notice() -> void:
+	if not is_instance_valid(_reward_notice):
+		return
+	_layout_reward_notice_for(hud.size)
+
+func _layout_reward_notice_for(viewport_size: Vector2) -> void:
+	# Keep enough logical width for the emblem and text, then fit the entire toast.
+	var width := clampf(viewport_size.x-360.0,190.0,350.0)
+	var margin := minf(8.0,viewport_size.y*.05)
+	var top := minf(87.0,viewport_size.y*.6)
+	for hint: Label in [navigation_title,navigation_hint]:
+		if is_instance_valid(hint) and hint.visible:
+			top = maxf(top,hint.offset_top+hint.size.y*hint.scale.y+margin)
+	var key: Array = [viewport_size,width,top,_reward_notice_title.text,_reward_notice_detail.text]
+	if key==_reward_notice_layout_key:
+		_update_reward_notice_progress()
+		return
+	_reward_notice_layout_key = key
+	var text_width := maxf(1.0,width-60.0)
+	var title_font := _reward_notice_title.get_theme_font("font")
+	var detail_font := _reward_notice_detail.get_theme_font("font")
+	var title_height := maxf(23.0,title_font.get_multiline_string_size(_reward_notice_title.text,HORIZONTAL_ALIGNMENT_CENTER,text_width,13).y+4.0)
+	var detail_height := maxf(19.0,detail_font.get_multiline_string_size(_reward_notice_detail.text,HORIZONTAL_ALIGNMENT_CENTER,text_width,10).y+4.0)
+	var height := title_height+detail_height+11.0
+	var factor := clampf(minf((viewport_size.x-minf(24.0,viewport_size.x*.12))/width,
+		(viewport_size.y-top-margin)/height),.001,1.0)
+	_reward_notice.pivot_offset = Vector2(width*.5,0)
+	_reward_notice.scale = Vector2.ONE*factor
+	_dock(_reward_notice,Vector2(.5,0),Vector2(-width*.5,top),Vector2(width,height))
+	_place(_reward_notice_emblem,Vector2(13,6),Vector2(24,18))
+	_place(_reward_notice_mark,Vector2(7,24),Vector2(36,height-33))
+	_place(_reward_notice_title,Vector2(48,3),Vector2(text_width,title_height))
+	_place(_reward_notice_detail,Vector2(48,3+title_height),Vector2(text_width,detail_height))
+	_update_reward_notice_progress()
+
+func _update_reward_notice_progress() -> void:
+	var extent := _reward_notice.size
+	_place(_reward_notice_progress,Vector2(8,extent.y-6),Vector2(maxf(0.0,extent.x-16)*clampf(_reward_notice_time/5.0,0.0,1.0),2))
+
+func _tick_reward_notice(delta: float) -> void:
+	if not is_instance_valid(_reward_notice):
+		return
+	var clear: bool = playing and capture_confirmed and not dead and not atlas.visible and not atlas.travel_loading \
+		and not wheel_open and not gear_wheel.visible and not utility_wheel.visible and not _bunk_modal_active() \
+		and not is_instance_valid(_surface_workshop) and not (is_instance_valid(_playtest_marker_editor) and _playtest_marker_editor.visible) \
+		and not (is_instance_valid(_playtest_marker_hint) and _playtest_marker_hint.visible)
+	if clear and _reward_notice_time>0.0:
+		_reward_notice_time = maxf(0.0,_reward_notice_time-maxf(0.0,delta))
+		if _reward_notice_time<=0.0:
+			_advance_reward_notice()
+		_layout_reward_notice()
+	_reward_notice.visible = clear and _reward_notice_time>0.0
 
 func _select_reward(id: StringName) -> void:
 	reward_mode = id
@@ -750,6 +895,25 @@ func _workshop_pause_pressed(event: InputEvent) -> bool:
 		or (event is InputEventJoypadButton and event.pressed and event.button_index==JOY_BUTTON_START)
 
 func _input(event: InputEvent) -> void:
+	if is_instance_valid(_sky_bloom) and _sky_bloom.aiming and playing:
+		if event.is_action_pressed(&"ui_cancel") or _workshop_pause_pressed(event):
+			_close_sky_bloom()
+		elif event.is_action_pressed(&"dispatch_relay") and not event.is_echo():
+			_sky_bloom.request(SKY_BLOOM.Action.PLAYER)
+		elif event.is_action_pressed(&"fire") and not event.is_echo():
+			_sky_bloom.request(SKY_BLOOM.Action.BLOOM)
+		elif event is InputEventMouseMotion or event is InputEventScreenDrag:
+			return
+		elif not event.is_action(&"fire") and not event.is_action(&"dispatch_relay"):
+			# Ordinary movement/look stays available to aim or walk away.
+			return
+		get_viewport().set_input_as_handled()
+		return
+	if is_instance_valid(_title_report_card) and _title_report_card.is_visible_in_tree():
+		if event.is_action_pressed(&"ui_cancel") or _workshop_pause_pressed(event):
+			_close_title_report()
+			get_viewport().set_input_as_handled()
+		return
 	if is_instance_valid(_jukebox_card) and _jukebox_card.is_visible_in_tree():
 		if event.is_action_pressed(&"ui_cancel") or _workshop_pause_pressed(event):
 			_close_jukebox()
@@ -770,6 +934,13 @@ func _input(event: InputEvent) -> void:
 			or event.is_action_pressed(&"dispatch_relay"):
 			_end_bunk_rest(true)
 			get_viewport().set_input_as_handled()
+		return
+	if playing and is_instance_valid(_vr_intro):
+		if event.is_action_pressed(&"ui_cancel") or _workshop_pause_pressed(event):
+			_pause(false)
+			get_viewport().set_input_as_handled()
+		# Leave Input movement and the player's look handling intact, but
+		# bypass the normal campaign equipment/interaction dispatch.
 		return
 	if event.is_action_released(&"reward_use"):
 		_polish_held = false
@@ -1019,6 +1190,9 @@ func _input(event: InputEvent) -> void:
 			return
 	if event.is_action(&"dispatch_relay"):
 		if event.is_action_pressed(&"dispatch_relay") and not event.is_echo() and not atlas.visible and not wheel_open:
+			if _open_sky_bloom():
+				get_viewport().set_input_as_handled()
+				return
 			if _can_use_jukebox():
 				_open_jukebox()
 				get_viewport().set_input_as_handled()
@@ -1031,6 +1205,13 @@ func _input(event: InputEvent) -> void:
 				_prepare_relocation()
 				get_viewport().set_input_as_handled()
 				return
+			if current_range==ARENA.RangeId.WORLD and not arsenal.is_melee_active() and waypoint_towers.start_terminal(player):
+				get_viewport().set_input_as_handled()
+				return
+			if current_range==ARENA.RangeId.WORLD and not arsenal.is_melee_active() and waypoint_towers.use_ghost_hoist(player):
+				_prepare_relocation()
+				get_viewport().set_input_as_handled()
+				return
 			if current_range==ARENA.RangeId.WORLD and _use_command_lift():
 				get_viewport().set_input_as_handled()
 				return
@@ -1038,6 +1219,7 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 				return
 			if current_range==ARENA.RangeId.WORLD and arena.open_world.try_survey(player.global_position):
+				atlas.refresh_completed_surveys()
 				_world_message = "DISPATCH RELAY ONLINE"
 				_world_message_time = 3.0
 				_update_score()
@@ -1056,7 +1238,7 @@ func _input(event: InputEvent) -> void:
 					_release_wheel_press()
 				get_viewport().set_input_as_handled()
 			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
-				if event.pressed and arsenal.active and not atlas.visible and not player.motorcycle_active:
+				if event.pressed and _can_use_wheel():
 					var step := 1 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1
 					if wheel_open:
 						wheel_slot = posmod(wheel_slot + step, SLOT_LABELS.size())
@@ -1071,7 +1253,11 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 func _can_use_wheel() -> bool:
-	return playing and capture_confirmed and not dead and arsenal.active and not player.motorcycle_active and not atlas.visible and not arsenal.is_melee_active() and not arsenal.is_grenade_prepared()
+	return playing and capture_confirmed and not dead and arsenal.active and not player.motorcycle_active \
+		and not player.is_ladder_climbing and not player.is_relay_ladder_exiting() and not player.is_wall_climbing \
+		and not player.is_mantling and not player.is_swimming and not atlas.visible and not atlas.travel_loading \
+		and not gear_wheel.visible and not utility_wheel.visible and not _bunk_modal_active() \
+		and not _lift_in_transit() and not arsenal.is_melee_active() and not arsenal.is_grenade_prepared()
 
 func _begin_wheel_press(now_ms: int = -1) -> void:
 	if _wheel_pressed_at<0 and not wheel_open and _can_use_wheel():
@@ -1108,7 +1294,7 @@ func _restore_wheel_time() -> void:
 		_wheel_owns_time = false
 
 func _open_weapon_wheel() -> void:
-	if wheel_open:
+	if wheel_open or not _can_use_wheel():
 		return
 	_wheel_previous_time = Engine.time_scale
 	_wheel_owns_time = true
@@ -1127,6 +1313,8 @@ func _open_weapon_wheel() -> void:
 	wheel_overlay.queue_redraw()
 
 func _move_weapon_wheel(relative: Vector2) -> void:
+	if not relative.is_finite():
+		return
 	wheel_motion = (wheel_motion + relative).limit_length(142.0)
 	if wheel_motion.length_squared() >= 18.0 * 18.0:
 		wheel_slot = posmod(roundi((wheel_motion.angle() + PI * 0.5) / (PI * 0.5)), SLOT_LABELS.size())
@@ -1137,7 +1325,7 @@ func _close_weapon_wheel(equip: bool) -> void:
 	_restore_wheel_time()
 	if not wheel_open:
 		return
-	if equip:
+	if equip and _can_use_wheel():
 		arsenal.select_weapon(wheel_slot)
 		fire_release_needed = Input.is_action_pressed(&"fire")
 		if fire_release_needed:
@@ -1145,7 +1333,7 @@ func _close_weapon_wheel(equip: bool) -> void:
 	wheel_open = false
 	wheel_motion = Vector2.ZERO
 	wheel_overlay.hide()
-	arsenal.input_suspended = false
+	arsenal.input_suspended = atlas.visible or gear_wheel.visible or utility_wheel.visible or _bunk_modal_active()
 
 func _exit_tree() -> void:
 	_restore_wheel_time()
@@ -1315,8 +1503,9 @@ func _update_utility_label() -> void:
 	var in_workshop := is_instance_valid(_surface_workshop)
 	var selection: int = Utility.RADIO if in_workshop else _utility_selected
 	var title: String = Utility.TITLES[selection]
-	utility_label.text = "%s %s" % ["RADIO" if touch_mode and in_workshop else ("KIT" if touch_mode else "E"),"" if touch_mode and in_workshop else title]
-	utility_label.text = utility_label.text.strip_edges()
+	var caption := ("%s %s" % ["RADIO" if touch_mode and in_workshop else ("KIT" if touch_mode else "E"),"" if touch_mode and in_workshop else title]).strip_edges()
+	if utility_label.text!=caption:
+		utility_label.text=caption
 	var enabled: bool
 	match selection:
 		Utility.BINOCULARS: enabled = _binoculars_active
@@ -1324,10 +1513,129 @@ func _update_utility_label() -> void:
 		_: enabled = _utility_light.visible
 	utility_label.modulate = AQUA if enabled else MUTED
 	if is_instance_valid(radio_status_label):
-		radio_status_label.text = _utility_radio.status_text()
-		radio_status_label.visible = not radio_status_label.text.is_empty()
-		if radio_status_label.visible and not touch_mode and _utility_radio.can_skip():
-			radio_status_label.text = "J SKIP / DOUBLE J RESTART / HOLD J CHOOSE  •  "+radio_status_label.text
+		var status: String = _utility_radio.status_text()
+		if not status.is_empty() and not touch_mode and _utility_radio.can_skip():
+			status = "J SKIP / DOUBLE J RESTART / HOLD J CHOOSE  •  "+status
+		_set_radio_status_text(status)
+
+func _set_radio_status_text(status: String) -> bool:
+	radio_status_label.visible = not status.is_empty()
+	if radio_status_label.text==status:
+		return false
+	radio_status_label.text=status
+	_layout_radio_status()
+	return true
+
+func _layout_radio_status() -> void:
+	_layout_radio_status_for(get_viewport().get_visible_rect().size)
+
+func _layout_atlas_for(visible_size: Vector2) -> void:
+	if not is_instance_valid(atlas):
+		return
+	# Keep the atlas drawing and hit testing on the same logical canvas.
+	# Very short windows previously suppressed the entire atlas draw.
+	var prior_size: Vector2 = atlas.size
+	atlas.scale = Vector2.ONE
+	if visible_size.x<320.0 or visible_size.y<320.0:
+		var logical := Vector2(640,480)
+		var factor := clampf(minf(visible_size.x/logical.x,visible_size.y/logical.y),.001,1.0)
+		_dock(atlas,Vector2(.5,.5),-logical*.5,logical)
+		atlas.pivot_offset = logical*.5
+		atlas.scale = Vector2.ONE*factor
+	else:
+		atlas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		atlas.pivot_offset = Vector2.ZERO
+	atlas._restore_cursor_after_layout(prior_size)
+	atlas.queue_redraw()
+
+func _layout_atlas() -> void:
+	_layout_atlas_for(get_viewport().get_visible_rect().size)
+
+func _layout_minimap_for(visible_size: Vector2,mobile: bool) -> void:
+	if not is_instance_valid(minimap):
+		return
+	var diameter := 112.0 if mobile else 160.0
+	var side := minf(16.0 if mobile else 20.0,visible_size.x*.08)
+	var top := minf(46.0,visible_size.y*.24) if mobile else minf(19.0,visible_size.y*.08)
+	var factor := clampf(minf(visible_size.x*.38/diameter,
+		(visible_size.y*.5-top)/diameter),.001,1.0)
+	var extent := Vector2.ONE*diameter
+	if mobile:
+		_dock(minimap,Vector2.ZERO,Vector2(side,top),extent)
+		minimap.pivot_offset = Vector2.ZERO
+	else:
+		_dock(minimap,Vector2(1,0),Vector2(-diameter-side,top),extent)
+		minimap.pivot_offset = Vector2(diameter,0)
+	minimap.scale = Vector2.ONE*factor
+
+func _layout_minimap() -> void:
+	_layout_minimap_for(get_viewport().get_visible_rect().size,touch_mode)
+
+func _layout_top_status_panel_for(visible_size: Vector2) -> void:
+	if not is_instance_valid(boss_panel):
+		return
+	const EXTENT := Vector2(504,67)
+	var margin := minf(16.0,minf(visible_size.x*.08,visible_size.y*.08))
+	var factor := clampf(minf((visible_size.x-2.0*margin)/EXTENT.x,
+		(visible_size.y*.4-margin)/EXTENT.y),.001,1.0)
+	_dock(boss_panel,Vector2(.5,0),Vector2(-EXTENT.x*.5,margin),EXTENT)
+	boss_panel.pivot_offset = Vector2(boss_panel.size.x*.5,0)
+	boss_panel.scale = Vector2.ONE*factor
+
+func _layout_top_status_panel() -> void:
+	_layout_top_status_panel_for(get_viewport().get_visible_rect().size)
+
+func _layout_field_status_panel_for(visible_size: Vector2) -> float:
+	var panel := hud.get_node_or_null("WeaponPanel") as Panel
+	if not is_instance_valid(panel):
+		return minf(92.0,visible_size.y*.5)
+	const EXTENT := Vector2(254,71)
+	var margin := minf(19.0,minf(visible_size.x*.08,visible_size.y*.08))
+	var factor := clampf(minf((visible_size.x-2.0*margin)/EXTENT.x,
+		(visible_size.y*.45-margin)/EXTENT.y),.001,1.0)
+	_dock(panel,Vector2(0,1),Vector2(margin,-margin-EXTENT.y),EXTENT)
+	panel.pivot_offset = Vector2(0,panel.size.y)
+	panel.scale = Vector2.ONE*factor
+	return margin+panel.size.y*factor+minf(2.0,visible_size.y*.02)
+
+func _layout_radio_status_for(visible_size: Vector2) -> void:
+	var bottom := _layout_field_status_panel_for(visible_size)
+	var side := minf(20.0,visible_size.x*.1)
+	var available_width := maxf(1.0,visible_size.x-2.0*side)
+	var width := minf(254.0,maxf(160.0,available_width))
+	var font := radio_status_label.get_theme_font("font")
+	var point_size := radio_status_label.get_theme_font_size("font_size")
+	var height := maxf(18.0,ceilf(font.get_multiline_string_size(
+		radio_status_label.text,HORIZONTAL_ALIGNMENT_LEFT,width,point_size).y)+2.0)
+	# Fit around the bottom-left pivot, preserving the full wrapped text.
+	# Reserve the actual scaled status panel height, not a fixed desktop margin.
+	var top := minf(8.0,visible_size.y*.05)
+	var factor := clampf(minf(available_width/width,(visible_size.y-bottom-top)/height),.001,1.0)
+	_dock(radio_status_label,Vector2(0,1),Vector2(side,-bottom-height),Vector2(width,height))
+	radio_status_label.pivot_offset = Vector2(0,radio_status_label.size.y)
+	radio_status_label.scale = Vector2.ONE*factor
+
+func _layout_windows_update_notice_for(label: Label,visible_size: Vector2) -> void:
+	# A short, fixed notification can keep one measured logical line.
+	# Avoid the transient wrapped minimum height of a newly created Label.
+	label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	label.scale = Vector2.ONE
+	var font := label.get_theme_font("font")
+	var point_size := label.get_theme_font_size("font_size")
+	var width := maxf(400.0,ceilf(font.get_string_size(label.text,HORIZONTAL_ALIGNMENT_CENTER,-1,point_size).x)+8.0)
+	var height := maxf(28.0,ceilf(font.get_height(point_size))+4.0)
+	var side := minf(12.0,visible_size.x*.1)
+	var bottom := minf(181.0,visible_size.y*.5)
+	var top := minf(8.0,visible_size.y*.05)
+	_dock(label,Vector2(.5,1),Vector2(-width*.5,-bottom-height),Vector2(width,height))
+	label.size = Vector2(width,height)
+	var extent := label.size
+	var parent_size := label.get_parent_area_size()
+	label.position = Vector2(parent_size.x*.5-extent.x*.5,parent_size.y-bottom-extent.y)
+	label.pivot_offset = Vector2(extent.x*.5,extent.y)
+	var factor := clampf(minf((visible_size.x-2.0*side)/extent.x,
+		(visible_size.y-bottom-top)/extent.y),.001,1.0)
+	label.scale = Vector2.ONE*factor
 
 func _stop_utility() -> void:
 	_cancel_radio_taps()
@@ -1495,6 +1803,7 @@ func _talk_to_frontier_citizen() -> bool:
 		return false
 	_frontier_dialogue_time = 6.0
 	_frontier_dialogue.text = "%s\n%s"%[str(citizen.get_meta(&"frontier_speaker","FRONTIER CITIZEN")),line]
+	_update_frontier_dialogue_layout()
 	_frontier_dialogue.show()
 	return true
 
@@ -1515,7 +1824,25 @@ func _tick_frontier_dialogue(delta: float) -> void:
 	var citizen := _near_frontier_citizen()
 	_frontier_dialogue.visible = is_instance_valid(citizen)
 	if _frontier_dialogue.visible:
-		_frontier_dialogue.text = "%s  /  TALK TO %s"%["USE" if touch_mode else "X",str(citizen.get_meta(&"frontier_speaker","FRONTIER CITIZEN"))]
+		var prompt := "%s  /  TALK TO %s"%["USE" if touch_mode else "X",str(citizen.get_meta(&"frontier_speaker","FRONTIER CITIZEN"))]
+		if _frontier_dialogue.text!=prompt:
+			_frontier_dialogue.text=prompt
+			_update_frontier_dialogue_layout()
+
+func _update_frontier_dialogue_layout() -> void:
+	_layout_frontier_dialogue_for(get_viewport().get_visible_rect().size)
+
+func _layout_frontier_dialogue_for(viewport_size: Vector2) -> void:
+	var width := minf(480.0,maxf(1.0,viewport_size.x-32.0))
+	var font := _frontier_dialogue.get_theme_font("font")
+	var point_size := _frontier_dialogue.get_theme_font_size("font_size")
+	var height := maxf(82.0,ceilf(font.get_multiline_string_size(
+		_frontier_dialogue.text,HORIZONTAL_ALIGNMENT_CENTER,width,point_size).y)+8.0)
+	var margin := minf(84.0,viewport_size.y*.25)
+	var factor := clampf((viewport_size.y-margin-8.0)/height,.001,1.0)
+	_frontier_dialogue.pivot_offset = Vector2(width*.5,0)
+	_frontier_dialogue.scale = Vector2.ONE*factor
+	_dock(_frontier_dialogue,Vector2(.5,1),Vector2(-width*.5,-margin-height*factor),Vector2(width,height))
 
 func _combat_squad() -> StringName:
 	match current_range:
@@ -1575,20 +1902,33 @@ func _tick_combat_activity(delta: float) -> void:
 			_in_combat = true
 			break
 
+func _direct_frontier_score() -> void:
+	if not is_instance_valid(frontier_score):
+		return
+	# Title/settings share the menu cue; pause, death and workshops do not.
+	if not started and not playing and not dead and not is_instance_valid(_surface_workshop):
+		frontier_score.direct(true,FrontierScore.Mood.ROAM,"",true)
+		return
+	var mood := FrontierScore.Mood.ROAM
+	if _in_combat or boss_panel.visible:
+		mood = FrontierScore.Mood.FIGHT
+	elif player.motorcycle_active:
+		mood = FrontierScore.Mood.RIDE
+	var enabled: bool = playing and capture_confirmed and not dead and not atlas.travel_loading and not _bunk_modal_active() and not is_instance_valid(_vr_intro)
+	var individual_score := FrontierScore.manual_title(_jukebox_ambience-100)
+	var suspended: bool = is_instance_valid(ambience) and ambience._playback_suspended
+	frontier_score.direct(enabled and (_jukebox_ambience<0 or not individual_score.is_empty()) and not _utility_radio.suppresses_ambient_weather() and not suspended,mood,individual_score)
+
 func _process(delta: float) -> void:
 	if not is_instance_valid(arsenal):
 		return
+	_direct_frontier_score()
+	if is_instance_valid(_vr_intro) and playing:
+		_tick_vr_practice(delta)
+		return
 	_sync_sidearm_time_stop()
 	_tick_frontier_dialogue(delta)
-	if is_instance_valid(frontier_score):
-		var mood := FrontierScore.Mood.ROAM
-		if _in_combat or boss_panel.visible:
-			mood = FrontierScore.Mood.FIGHT
-		elif player.motorcycle_active:
-			mood = FrontierScore.Mood.RIDE
-		var enabled: bool = playing and capture_confirmed and not dead and not atlas.travel_loading and not _bunk_modal_active()
-		var individual_score := FrontierScore.manual_title(_jukebox_ambience-100)
-		frontier_score.direct(enabled and (_jukebox_ambience<0 or not individual_score.is_empty()) and not _utility_radio.suppresses_ambient_weather() and not ambience._playback_suspended,mood,individual_score)
+	_tick_reward_notice(delta)
 
 	if is_instance_valid(_utility_radio):
 		_utility_radio.set_suspended(not playing or not capture_confirmed or dead or atlas.travel_loading or _bunk_modal_active() or (_playtest_marker_editor and _playtest_marker_editor.visible))
@@ -1605,7 +1945,7 @@ func _process(delta: float) -> void:
 			var meridian: Node3D = arena.open_world.base
 			meridian.update_sentry_party(hub._rainbow_phase,hub._party_strength)
 			hub.set_party_view_distance(player.camera.far)
-			arena.open_world.update_settlement_party_beacons(arena._radio_party_phase,arena._radio_party_strength,party_delta,player.camera.far)
+			arena.open_world.update_settlement_party_beacons(arena._radio_party_phase,arena._radio_party_strength,party_delta,player.camera.far,player.camera.global_position)
 		if is_instance_valid(hub) and is_instance_valid(_surface_workshop) and _surface_workshop.has_method(&"update_map_show"):
 			_surface_workshop.update_map_show(hub)
 	if is_instance_valid(_basin_weather):
@@ -1626,6 +1966,9 @@ func _process(delta: float) -> void:
 			arena.open_world.set_rain_wetness(_basin_weather.ground_wetness)
 	var quarters := _crew_quarters()
 	arsenal.atrium_held_barrier = quarters._wall_mirrors if is_instance_valid(quarters) and current_range==ARENA.RangeId.ATRIUM else null
+	# The close-quarters mirror fit owns held-gear depth in the Atrium.
+	# Don't re-fit against the panel backing or surrounding room meshes.
+	arsenal.held_scenery_clearance = current_range!=ARENA.RangeId.ATRIUM
 	if is_instance_valid(quarters):
 		# A reload or forced relocation into the chamber must open the exit.
 		if _bunk_entry_phase<0 and _bunk_rest_elapsed<0.0 and not (is_instance_valid(_bunk_rest_choice) and _bunk_rest_choice.visible) and playing and quarters.pod_contains_feet(player.global_position):
@@ -1791,7 +2134,7 @@ func _process(delta: float) -> void:
 	timer_bar.modulate = GOLD if transformed or (heat_bar and timer_bar.value>0.72) else AQUA
 	grenade_icon.visible=not player.motorcycle_active
 	if player.motorcycle_active:
-		weapon.text="MOTORCYCLE"
+		weapon.text=arena.open_world.MOTORCYCLE_DISPLAY_NAME
 		weapon.modulate=PAPER
 		magazine.text="%02d MPH"%roundi(player.motorcycle_speed()*2.23693629)
 		magazine.modulate=AQUA
@@ -1801,6 +2144,8 @@ func _process(delta: float) -> void:
 	crosshair.queue_redraw()
 
 func _lift_in_transit() -> bool:
+	if is_instance_valid(waypoint_towers) and waypoint_towers.carrying_hoist_rider():
+		return true
 	var base: Node3D = arena.open_world.base
 	return is_instance_valid(base) and base.has_method(&"racetrack_lift_in_transit") and bool(base.call(&"racetrack_lift_in_transit"))
 
@@ -2007,6 +2352,22 @@ func _build_pod_rest_ui() -> void:
 	_dock(_bunk_cancel,Vector2(.5,1),Vector2(-97.5,-75),Vector2(195,45))
 	_bunk_cancel.pressed.connect(_end_bunk_rest.bind(true))
 	_bunk_cancel.hide()
+	get_viewport().size_changed.connect(_update_pod_rest_layout)
+	_update_pod_rest_layout()
+
+func _update_pod_rest_layout() -> void:
+	_layout_pod_rest_for(get_viewport().get_visible_rect().size)
+
+func _layout_pod_rest_for(visible_size: Vector2) -> void:
+	_fit_centered_card(_bunk_rest_choice,visible_size)
+	if not is_instance_valid(_bunk_cancel):
+		return
+	const EXTENT := Vector2(195,45)
+	var factor := clampf(minf(visible_size.x*.92/EXTENT.x,visible_size.y*.50/EXTENT.y),.001,1.0)
+	var margin := minf(30.0,visible_size.y*.08)
+	_bunk_cancel.pivot_offset = EXTENT*.5
+	_bunk_cancel.scale = Vector2.ONE*factor
+	_dock(_bunk_cancel,Vector2(.5,1),Vector2(-EXTENT.x*.5,-margin-EXTENT.y*.5*(1.0+factor)),EXTENT)
 
 func _begin_bunk_rest() -> void:
 	if not _can_use_crew_bunk():
@@ -2050,7 +2411,55 @@ func _sync_sidearm_time_stop() -> void:
 		and arsenal.sidearm_time_stop_active()
 	_sidearm_time_stop.set_active(freeze_world,[arena,waypoint_towers,wildlife])
 
+func _can_open_sky_bloom() -> bool:
+	return is_instance_valid(_sky_bloom) and playing and capture_confirmed and not dead \
+		and not atlas.visible and not wheel_open and not gear_wheel.visible and not utility_wheel.visible \
+		and not _bunk_modal_active() and not _lift_in_transit() and not is_instance_valid(_surface_workshop) \
+		and not player.motorcycle_active and player.is_on_floor() and not player._finisher_locked \
+		and not arsenal.is_melee_active() and not arsenal.is_grenade_prepared() and _sky_bloom.can_begin(player.global_position)
+
+func _open_sky_bloom() -> bool:
+	if not _can_open_sky_bloom():
+		return false
+	_set_aim(false)
+	_set_binoculars(false)
+	arsenal._cancel_input()
+	arsenal.input_suspended = true
+	_sky_bloom.aiming = true
+	_lift_poll = 0.0
+	return true
+
+func _close_sky_bloom() -> void:
+	if not is_instance_valid(_sky_bloom) or not _sky_bloom.aiming:
+		return
+	_sky_bloom.stop()
+	_release_sky_bloom_controls()
+
+func _release_sky_bloom_controls() -> void:
+	arsenal.input_suspended = false
+	fire_release_needed = Input.is_action_pressed(&"fire")
+	if fire_release_needed:
+		arsenal.active = false
+	_lift_poll = 0.0
+
+func _tick_sky_bloom(delta: float) -> void:
+	if not is_instance_valid(_sky_bloom) or not _sky_bloom.aiming:
+		return
+	if not _can_open_sky_bloom():
+		_close_sky_bloom()
+		return
+	_sky_bloom.tick_aim(player,-player.camera.global_basis.z,PLAYER.GRAVITY,delta)
+	if not _sky_bloom.aiming:
+		_release_sky_bloom_controls()
+
 func _physics_process(delta: float) -> void:
+	if is_instance_valid(arsenal):
+		var roaming: bool = playing and capture_confirmed and not dead and not atlas.travel_loading \
+			and not _bunk_modal_active() and not arsenal.input_suspended and not is_instance_valid(_vr_intro) \
+			and not is_instance_valid(_surface_workshop) and not _in_combat and not boss_panel.visible \
+			and not arena.open_world.command_arena_active()
+		arsenal.tick_passive_super(delta,roaming)
+	_tick_sky_bloom(delta)
 	_sync_sidearm_time_stop()
 	if _bunk_entry_phase>=0:
 		_tick_bunk_entry(delta)
@@ -2139,6 +2548,7 @@ func _tick_bunk_rest(delta: float) -> void:
 	if not _bunk_rest_applied and t>=BUNK_COMMIT_SECONDS:
 		_bunk_rest_applied = true
 		arena.skip_basin_rest(_bunk_rest_target)
+		arsenal.super_charge = ARSENAL.SUPER_CHARGE_MAX
 		arena.open_world.reset_encounters(true)
 		_save_campaign(false)
 	if t>=1.84:
@@ -2178,6 +2588,8 @@ func _end_bunk_rest(return_to_game: bool) -> void:
 		hud.show()
 		_lift_poll = 0.0
 		_tick_lift_hint(0.0)
+	if _vr_departure:
+		_commit_vr_pod_exit(quarters)
 
 func _tick_lift_hint(delta: float) -> void:
 	_lift_poll-=delta
@@ -2192,6 +2604,21 @@ func _tick_lift_hint(delta: float) -> void:
 		prompt=String(base.call(&"racetrack_lift_prompt",player.global_position))
 		if prompt.begins_with("Ride ") or prompt.begins_with("Call "):
 			prompt=("USE / " if touch_mode else "X / ")+prompt
+	if prompt.is_empty() and playing and capture_confirmed and not atlas.visible and current_range==ARENA.RangeId.WORLD:
+		prompt=waypoint_towers.terminal_prompt(player.global_position)
+		if prompt.begins_with("Hack") or prompt.begins_with("Tune relay") or prompt.begins_with("Transmit relay"):
+			prompt=("USE / " if touch_mode else "X / ")+prompt
+	if prompt.is_empty() and playing and capture_confirmed and not atlas.visible and current_range==ARENA.RangeId.WORLD:
+		prompt=waypoint_towers.hoist_prompt(player.global_position)
+		if not prompt.is_empty() and not prompt.begins_with("Board"):
+			prompt=("USE / " if touch_mode else "X / ")+prompt
+	if is_instance_valid(_sky_bloom) and _sky_bloom.aiming:
+		if _sky_bloom.preview_clear:
+			prompt = "FIRE: SPARKS · USE: RIDE" if touch_mode else "FIRE: SPARKS   /   X: RIDE   /   ESC: CANCEL"
+		else:
+			prompt = "AIM DOWN THE LIT DECK"
+	elif prompt.is_empty() and _can_open_sky_bloom():
+		prompt = ("USE / " if touch_mode else "X / ")+"Sky Bloom arcade"
 	if prompt.is_empty() and _can_use_jukebox():
 		prompt = ("USE / " if touch_mode else "X / ")+"Meridian jukebox"
 	if prompt.is_empty() and _can_use_crew_bunk():
@@ -2200,6 +2627,24 @@ func _tick_lift_hint(delta: float) -> void:
 		_lift_hint_text=prompt
 		lift_hint.text=prompt
 		lift_hint.visible=not prompt.is_empty()
+		_update_lift_hint_layout()
+
+func _update_lift_hint_layout() -> void:
+	_layout_lift_hint_for(get_viewport().get_visible_rect().size)
+
+func _layout_lift_hint_for(viewport_size: Vector2) -> void:
+	var width := minf(560.0,maxf(1.0,viewport_size.x-32.0))
+	var font := lift_hint.get_theme_font("font")
+	var point_size := lift_hint.get_theme_font_size("font_size")
+	var height := maxf(29.0,ceilf(font.get_multiline_string_size(
+		lift_hint.text,HORIZONTAL_ALIGNMENT_CENTER,width,point_size).y)+6.0)
+	# The lower-center prompt must remain visible even in a short window.
+	var margin := minf(8.0,viewport_size.y*.05)
+	var factor := clampf((viewport_size.y-2.0*margin)/height,.001,1.0)
+	var top := minf(110.0,viewport_size.y*.5-margin-height*factor)
+	lift_hint.pivot_offset = Vector2(width*.5,0)
+	lift_hint.scale = Vector2.ONE*factor
+	_dock(lift_hint,Vector2(.5,.5),Vector2(-width*.5,top),Vector2(width,height))
 
 func _tick_bike_view(delta: float) -> void:
 	if not is_instance_valid(bike_view):
@@ -2305,10 +2750,14 @@ func _update_atlas() -> void:
 				if player.motorcycle_active or Vector2(facing.x,facing.z).length_squared()<.01:
 					facing = -player.global_basis.z
 				destination = String(guide.title)
-				if bool(guide.climb):
+				if bool(guide.climb) and guide.get("hoist",false):
+					hint = "ORE HOIST / %.0f FT UP" % (float(guide.height)*3.28084) if distance<12.0 else "ORE HOIST  /  "+ATLAS.relative_direction(horizontal,facing,distance)
+				elif bool(guide.climb):
 					hint = "CLIMB LADDER / %.0f FT UP"%(float(guide.height)*3.28084) if distance<12.0 or player.is_ladder_climbing else "LADDER  /  "+ATLAS.relative_direction(horizontal,facing,distance)
 				elif distance<=3.0 and arena.open_world.command_lift_site(player.global_position)>=0:
 					hint = ("USE" if touch_mode else "X")+"  /  ENTER BOSS ARENA"
+				elif guide.get("terminal",false) and distance<=5.0:
+					hint = "APPROACH LINK TERMINAL"
 				elif distance<=5.0 and guide.get("rooftop",false):
 					hint = "WALK INTO SUMMIT ARENA"
 				else:
@@ -2322,15 +2771,19 @@ func _update_atlas() -> void:
 			var starter: Dictionary = _starter_route.sample(arena.open_world,waypoint_towers,player.global_position,forward)
 			destination = starter.get("title","")
 			hint = starter.get("hint","")
-	if navigation_hint.text!=hint:
-		navigation_hint.text = hint
-	navigation_hint.visible = not hint.is_empty()
-	if navigation_title.text!=destination:
-		navigation_title.text = destination
-	navigation_title.visible = not destination.is_empty()
+	_set_navigation_text(destination,hint)
 	if is_instance_valid(minimap):
 		minimap.visible = hud_clear \
 			and current_range in [ARENA.RangeId.WORLD, ARENA.RangeId.EXTERIOR, ARENA.RangeId.ATRIUM]
+
+func _set_navigation_text(destination: String,hint: String) -> void:
+	var changed := navigation_title.text!=destination or navigation_hint.text!=hint
+	navigation_title.text = destination
+	navigation_hint.text = hint
+	navigation_title.visible = not destination.is_empty()
+	navigation_hint.visible = not hint.is_empty()
+	if changed:
+		_update_navigation_layout()
 
 func _update_navigation_layout() -> void:
 	_layout_navigation_for(get_viewport().get_visible_rect().size)
@@ -2339,10 +2792,50 @@ func _layout_navigation_for(visible_size: Vector2) -> void:
 	# The logical canvas stays wide on portrait phones. Enlarge the
 	# labels rather than asking players to read four-pixel turn directions.
 	var scale := clampf(visible_size.x/440.0,1.0,3.0) if visible_size.y>visible_size.x else 1.0
-	navigation_title.add_theme_font_size_override("font_size",roundi(13.0*scale))
-	navigation_hint.add_theme_font_size_override("font_size",roundi(14.0*scale))
-	_dock(navigation_title,Vector2(.5,0),Vector2(-180,70)*scale,Vector2(360,20)*scale)
-	_dock(navigation_hint,Vector2(.5,0),Vector2(-180,89)*scale,Vector2(360,23)*scale)
+	var title_size := roundi(13.0*scale)
+	var hint_size := roundi(14.0*scale)
+	navigation_title.add_theme_font_size_override("font_size",title_size)
+	navigation_hint.add_theme_font_size_override("font_size",hint_size)
+	var title_font := navigation_title.get_theme_font("font")
+	var hint_font := navigation_hint.get_theme_font("font")
+	var wanted := maxf(360.0*scale,maxf(
+		title_font.get_string_size(navigation_title.text,HORIZONTAL_ALIGNMENT_LEFT,-1,title_size).x,
+		hint_font.get_string_size(navigation_hint.text,HORIZONTAL_ALIGNMENT_LEFT,-1,hint_size).x)+16.0)
+	var margin := minf(320.0,visible_size.x*.28) if visible_size.x>=visible_size.y else 32.0
+	var available_width := maxf(1.0,visible_size.x-minf(margin,visible_size.x*.28))
+	# A minimum logical line width prevents hundreds of wrapped lines and
+	# stale minimum-height constraints when returning from a tiny viewport.
+	var width := minf(wanted,maxf(360.0,available_width))
+	var hint_height := maxf(23.0*scale,hint_font.get_multiline_string_size(
+		navigation_hint.text,HORIZONTAL_ALIGNMENT_CENTER,width,hint_size).y+6.0)
+	var title_height := ceilf(maxf(20.0*scale,title_font.get_multiline_string_size(
+		navigation_title.text,HORIZONTAL_ALIGNMENT_CENTER,width,title_size).y+2.0))
+	navigation_title.scale = Vector2.ONE
+	navigation_hint.scale = Vector2.ONE
+	_dock(navigation_title,Vector2(.5,0),Vector2(-width*.5,70*scale),Vector2(width,title_height))
+	# Label minimum size and pixel snapping can expand the assigned rectangle.
+	# Place the next line after the actual bottom, with a small visual gap.
+	var hint_top := ceilf(maxf(70*scale+title_height,navigation_title.offset_bottom))+2.0
+	_dock(navigation_hint,Vector2(.5,0),Vector2(-width*.5,hint_top),Vector2(width,ceilf(hint_height)))
+	# Compress the whole vertical stack, not the text rectangles, so wrapped
+	# lines remain intact and a compact window still has room for notices.
+	# Capture both complete logical rectangles before changing any offsets.
+	# Changing a single Control offset can temporarily resize that control.
+	var title_extent := navigation_title.size
+	var hint_extent := navigation_hint.size
+	var title_top := navigation_title.offset_top
+	var gap := 2.0
+	var bottom := title_top+title_extent.y+gap+hint_extent.y
+	var factor := clampf(minf((visible_size.y*.6-2.0)/maxf(1.0,bottom),
+		available_width/maxf(title_extent.x,hint_extent.x)),.001,1.0)
+	var scaled_title_top := floorf(title_top*factor)
+	var scaled_hint_top := ceilf(scaled_title_top+title_extent.y*factor+gap*factor)
+	_dock(navigation_title,Vector2(.5,0),Vector2(-title_extent.x*.5,scaled_title_top),title_extent)
+	_dock(navigation_hint,Vector2(.5,0),Vector2(-hint_extent.x*.5,scaled_hint_top),hint_extent)
+	for line: Label in [navigation_title,navigation_hint]:
+		line.pivot_offset = Vector2(line.size.x*.5,0)
+		line.scale = Vector2.ONE*factor
+	_layout_reward_notice()
 
 func _sync_modal_directional_input() -> void:
 	if is_instance_valid(player):
@@ -2352,6 +2845,8 @@ func _sync_modal_directional_input() -> void:
 		player.atlas_forward_only = reading_map and not picking_gear
 
 func _set_atlas_open(value: bool) -> void:
+	if value and is_instance_valid(_sky_bloom) and _sky_bloom.aiming:
+		return
 	if atlas.visible==value or atlas.travel_loading or (value and (gear_wheel.visible or _lift_in_transit())):
 		return
 	atlas.visible = value
@@ -2375,6 +2870,18 @@ func _update_atlas_waypoints() -> void:
 	var points: Array = [{"id":MERIDIAN_WAYPOINT,"title":"MERIDIAN ATRIUM","map":arena.open_world._map(origin),"unlocked":true}]
 	points.append_array(waypoint_towers.records())
 	atlas.set_waypoints(points)
+
+func _waypoint_guard_cleared(_id:StringName) -> void:
+	_world_message = "GUARD DOWN / RETRIEVE SECURITY KEYCARD"
+	_world_message_time = 6.0
+	_update_atlas_waypoints()
+	_update_score()
+	_save_campaign(false)
+
+func _waypoint_card_collected(_id:StringName) -> void:
+	_world_message = "KEYCARD RECOVERED / SWIPE AT SUMMIT TERMINAL"
+	_world_message_time = 5.0
+	_save_campaign(false)
 
 func _waypoint_unlocked(id: StringName) -> void:
 	_world_message = "WAYPOINT UNLOCKED / "+waypoint_towers.get_title(id)
@@ -2457,6 +2964,9 @@ func _restore_campaign_world() -> void:
 	var unlocked: Variant = _campaign.get("waypoints",[])
 	if unlocked is Array:
 		waypoint_towers.set_unlocked(unlocked)
+	var ready_relays:Variant=_campaign.get("relay_pending",[])
+	if ready_relays is Array:
+		waypoint_towers.set_pending(ready_relays,SAVE.as_dictionary(_campaign.get("relay_dropped_cards",{})))
 	var removed_fauna: Variant = _campaign.get("wildlife_defeated",[])
 	if removed_fauna is Array:
 		wildlife.set_defeated(removed_fauna)
@@ -2616,6 +3126,7 @@ func _load_campaign_player() -> bool:
 	waypoint_towers.update_view(landing,true)
 	player.relocate_player(landing+Vector3.UP*0.06)
 	_last_saveable_spawn = landing
+	atlas.note_exploration(landing)
 	player.health = clampf(SAVE.number(_campaign.get("health",100.0),100.0),1.0,100.0)
 	player.shield_kills = clampi(int(SAVE.number(_campaign.get("shield_kills",0),0)),0,PLAYER.SHIELD_KILL_COST)
 	arsenal.super_charge = clampi(int(SAVE.number(_campaign.get("super_charge",0),0)),0,ARSENAL.SUPER_CHARGE_MAX)
@@ -2629,8 +3140,11 @@ func _load_campaign_player() -> bool:
 	return true
 
 func _tick_autosave(delta: float) -> void:
+	if is_instance_valid(_vr_intro) or _vr_departure:
+		return
 	if not playing or not capture_confirmed or dead or _clearing_save or _lift_in_transit() or arena.open_world.command_arena_active():
 		return
+	atlas.note_exploration(player.global_position)
 	_autosave_elapsed = minf(AUTOSAVE_INTERVAL,_autosave_elapsed+delta)
 	if not player.is_on_floor() or player.is_swimming or player.global_position.y<-4.0 or arsenal.is_melee_active():
 		return
@@ -2645,7 +3159,7 @@ func _flush_web_save() -> void:
 		JavaScriptBridge.call(&"force_fs_sync")
 
 func _save_campaign(manual: bool) -> bool:
-	if is_instance_valid(_surface_workshop):
+	if is_instance_valid(_vr_intro) or _vr_departure or is_instance_valid(_surface_workshop):
 		return false
 	if not started or dead or _clearing_save:
 		if manual:
@@ -2653,15 +3167,18 @@ func _save_campaign(manual: bool) -> bool:
 		return false
 	var world = arena.open_world
 	var checkpoint: Vector3 = _last_saveable_spawn if _last_saveable_spawn.is_finite() else world.spawn_at_base()
+	if is_instance_valid(atlas):
+		atlas.note_exploration(checkpoint)
 	var bosses: Dictionary = world._commander_hp.duplicate()
 	if not world.command_arena_active() and is_instance_valid(world._commander) and world._commander.enabled:
 		bosses[world._commander_site] = world._commander.health
 	var data := {
 		"atlas_pin":atlas.checkpoint_pin() if is_instance_valid(atlas) else {},
+		"atlas_exploration":atlas.checkpoint_exploration() if is_instance_valid(atlas) else PackedByteArray(),
 		"position":checkpoint,"meridian_ramp_epoch":world.base.CHECKPOINT_EPOCH,"meridian_rooms_epoch":ARENA.MERIDIAN_ROOMS_EPOCH,"fort_layout_epoch":world.FORT_LAYOUT_EPOCH,"health":player.health,"shield_kills":player.shield_kills,"super_charge":arsenal.super_charge,
 		"surface_age_seconds":_surface_age.checkpoint(),"surface_hub_age_seconds":_surface_age.hub_checkpoint(),
 		"weapon":arsenal.slot,"ammo":arsenal.magazines.duplicate(),
-		"waypoints":waypoint_towers.unlocked_ids(),"wildlife_defeated":wildlife.defeated_ids(),"defeated":world._defeated.duplicate(),
+		"waypoints":waypoint_towers.unlocked_ids(),"relay_pending":waypoint_towers.pending_ids(),"relay_dropped_cards":waypoint_towers.dropped_cards(),"wildlife_defeated":wildlife.defeated_ids(),"defeated":world._defeated.duplicate(),
 		"secured":world._secured.duplicate(),"wounded":world._fort_wounds.duplicate(),
 		"boss_health":bosses,"damage":world._fort_damage.duplicate(true)}
 	var changed := data!=_campaign
@@ -2725,7 +3242,7 @@ func _update_score() -> void:
 		else:
 			var relay_id: StringName = waypoint_towers.nearest_locked(player.global_position)
 			if relay_id!=&"" and command.is_empty():
-				status = "RELAY LOCKED / DEFEAT SUMMIT COMMANDER"
+				status = "RELAY READY / HACK SUMMIT TERMINAL" if relay_id in waypoint_towers.pending_ids() else "RELAY LOCKED / DEFEAT SUMMIT COMMANDER"
 		var controls := "M  /  ATLAS"
 		if not commander_rewards.is_empty():
 			controls += "   HOLD B / GEAR WHEEL" if not touch_mode else "   HOLD KIT / GEAR WHEEL"
@@ -2735,7 +3252,7 @@ func _update_score() -> void:
 	elif current_range == ARENA.RangeId.TUTORIAL:
 		score_label.text = "%s  /  %s\n%s" % [zone_name, plates, threats]
 	elif current_range == ARENA.RangeId.RACETRACK:
-		var instructions := ("KIT / EQUIP   GEAR / RIDE" if touch_mode else "B / EQUIP BIKE   V / RIDE") if commander_rewards.has(&"motorcycle") else "MOTORCYCLE: GHOSTLIGHT STOOP"
+		var instructions: String = ("KIT / EQUIP   GEAR / RIDE" if touch_mode else "B / EQUIP BIKE   V / RIDE") if commander_rewards.has(&"motorcycle") else (arena.open_world.MOTORCYCLE_DISPLAY_NAME+": GHOSTLIGHT STOOP")
 		if player.motorcycle_active:
 			instructions = "STICK / UP: THROTTLE  DOWN: BRAKE, THEN REVERSE" if touch_mode else "W / THROTTLE  A D / TURN  S / BRAKE, THEN REVERSE"
 		score_label.text = "MERIDIAN TRACK  /  %s
@@ -2772,6 +3289,85 @@ func _player_died() -> void:
 	dead = true
 	_pause(true)
 
+func _start_campaign_from_title() -> void:
+	if _clearing_save:
+		return
+	if not started and _campaign.is_empty():
+		_vr_intro=VR_PRACTICE.new()
+		add_child(_vr_intro)
+		_vr_intro.build()
+		_start(false)
+		player.reset_player(_vr_intro.start_position())
+		arsenal.observing = true
+		hud.hide()
+		return
+	_start()
+
+func _tick_vr_practice(delta: float) -> void:
+	_update_capture(delta)
+	if not playing or not capture_confirmed:
+		return
+	if is_instance_valid(touch_controls):
+		touch_controls.set_mode(true,false)
+	var feet: Vector3 = player.global_position
+	if _vr_intro.outside(feet):
+		player.relocate_player(_vr_intro.start_position())
+		return
+	if _vr_intro.update_progress(feet,not player.is_on_floor(),touch_mode):
+		_begin_vr_pod_departure()
+
+func _discard_vr_practice() -> void:
+	if is_instance_valid(_vr_intro):
+		_vr_intro.queue_free()
+	_vr_intro = null
+
+func _begin_vr_pod_departure() -> void:
+	_discard_vr_practice()
+	var quarters := _crew_quarters()
+	if not is_instance_valid(quarters):
+		_deploy_base(false)
+		_save_campaign(false)
+		hud.show()
+		return
+	if not is_instance_valid(_bunk_eyelids):
+		_build_pod_rest_ui()
+	player.relocate_player(quarters.first_wake_feet())
+	player.rotation.y = quarters.rest_door_yaw()
+	player._reset_view_samples()
+	player.set_finisher_locked(true)
+	arsenal.observing = true
+	arsenal.input_suspended = true
+	arsenal.active = false
+	_vr_departure = true
+	_bunk_entry_phase = 4
+	_bunk_entry_stall = 0.0
+	# Reuse the real post-rest door and collision-aware departure.
+	# Training doesn't advance the clock or reset the campaign world.
+	_bunk_environment_was_active = true
+	quarters.set_pod_open(true)
+	if is_instance_valid(touch_controls):
+		touch_controls.set_mode(false,false)
+
+func _commit_vr_pod_exit(quarters: Node3D) -> void:
+	_vr_departure = false
+	if playing and capture_confirmed and not dead:
+		arena.set_physics_process(true)
+		arena.set_ai_active(true)
+		wildlife.set_habitat_paused(false)
+	if not is_instance_valid(quarters):
+		_deploy_base(false)
+	elif quarters.pod_contains_feet(player.global_position):
+		# Cancellation, focus loss or a blocked animation must never save
+		# inside the chamber or leave a locked first-run character.
+		player.relocate_player(quarters.rest_exit_point(player.global_position))
+		player.rotation.y = quarters.rest_door_yaw()
+		player._reset_view_samples()
+	_last_saveable_spawn = player.global_position
+	_world_message = "WELCOME TO THE MERIDIAN"
+	_world_message_time = 3.0
+	_sync_zone()
+	_save_campaign(false)
+
 func _start(use_world_entry: bool = true) -> void:
 	if _clearing_save:
 		return
@@ -2797,7 +3393,7 @@ func _start(use_world_entry: bool = true) -> void:
 	capture_confirmed = false
 	fire_release_needed = Input.is_action_pressed(&"fire")
 	menu.hide()
-	hud.show()
+	hud.visible = not is_instance_valid(_vr_intro)
 	player.active = false
 	arena.set_ai_active(false)
 	arsenal.active = false
@@ -2827,7 +3423,7 @@ func _apply_capture_state(delta: float, captured: bool) -> void:
 	if not capture_confirmed:
 		capture_confirmed = true
 		player.active = true
-		var campaign_play := not is_instance_valid(_surface_workshop)
+		var campaign_play := not is_instance_valid(_surface_workshop) and not is_instance_valid(_vr_intro)
 		arena.set_physics_process(campaign_play)
 		if OS.has_feature("web") and campaign_play:
 			print("CRACKSHOT WEB BOOT: deployed into ", meridian_zone_title(current_range))
@@ -2841,7 +3437,7 @@ func _apply_capture_state(delta: float, captured: bool) -> void:
 	arming_delay = maxf(0.0, arming_delay - delta)
 	if fire_release_needed and not Input.is_action_pressed(&"fire"):
 		fire_release_needed = false
-	arsenal.active = not is_instance_valid(_surface_workshop) and arming_delay <= 0.0 and not fire_release_needed and not player.motorcycle_active
+	arsenal.active = not is_instance_valid(_vr_intro) and not is_instance_valid(_surface_workshop) and arming_delay <= 0.0 and not fire_release_needed and not player.motorcycle_active
 
 func _notification(what: int) -> void:
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED] and playing:
@@ -3042,8 +3638,6 @@ func _tick_surface_workshop() -> void:
 		minimap.hide()
 	boss_panel.hide()
 	if _surface_workshop.has_method(&"update_case"):
-		navigation_title.text = "SURFACE WORKSHOP / MODELS"
-		navigation_title.show()
 		_surface_workshop.update_case(player.global_position,-player.camera.global_basis.z)
 		_surface_workshop.carry_tick(player.camera.global_transform)
 		_surface_workshop.animate_previews(get_process_delta_time())
@@ -3055,19 +3649,15 @@ func _tick_surface_workshop() -> void:
 		if _workshop_hub_visit and player.global_position.distance_to(_surface_workshop.entry_position())<3.0:
 			help += "   /   WALK BACK TO ATRIUM"
 		var carry_hint: String = _surface_workshop.carry_hint(player.global_position,player.camera.global_transform) if not touch_mode and not _binoculars_active else ""
-		navigation_hint.text = carry_hint if not carry_hint.is_empty() else ("CHOOSE ANY OF FOUR WINGS" if title.is_empty() else title.to_upper())+"   /   "+help
-		navigation_hint.show()
+		_set_navigation_text("SURFACE WORKSHOP / MODELS",carry_hint if not carry_hint.is_empty() else ("CHOOSE ANY OF FOUR WINGS" if title.is_empty() else title.to_upper())+"   /   "+help)
 		return
-	navigation_title.text = "SURFACE WORKSHOP"
-	navigation_title.show()
 	var id: int = _surface_workshop.surface_id_at(player.global_position)
 	var actions := "OPTICS  /  RADIO  /  BANKS  /  PAUSE MENU" if touch_mode else "H: OPTICS  /  E: RADIO  /  M: BANKS  /  ESC: PAUSE"
 	if not OS.has_feature("web") and not touch_mode and (_playtest.enabled or (is_instance_valid(_playtest_stream) and _playtest_stream.enabled)):
 		actions += "  /  N MARK · HOLD N TO DESCRIBE"
 	if _workshop_hub_visit and player.global_position.distance_to(_surface_workshop.entry_position())<3.0:
 		actions += "  /  WALK BACK TO ATRIUM"
-	navigation_hint.text = actions if id<0 or id>=SURFACES.NAMES.size() else SURFACES.NAMES[id].to_upper()+"   /   "+actions
-	navigation_hint.show()
+	_set_navigation_text("SURFACE WORKSHOP",actions if id<0 or id>=SURFACES.NAMES.size() else SURFACES.NAMES[id].to_upper()+"   /   "+actions)
 
 func _exit_surface_workshop() -> void:
 	if not is_instance_valid(_surface_workshop):
@@ -3101,6 +3691,7 @@ func _exit_surface_workshop() -> void:
 	current_range = -1
 
 func _prepare_relocation() -> void:
+	_close_sky_bloom()
 	_stop_utility()
 	_aim_latched = false
 	_close_weapon_wheel(false)
@@ -3133,6 +3724,7 @@ func _respawn_targets() -> void:
 	_update_score()
 
 func _return_to_title() -> void:
+	_clear_reward_notices()
 	if is_instance_valid(_surface_workshop):
 		var hub_visit := _workshop_hub_visit
 		_exit_surface_workshop()
@@ -3143,6 +3735,14 @@ func _return_to_title() -> void:
 			_start(false)
 		else:
 			_pause(false)
+		return
+	if is_instance_valid(_vr_intro):
+		_discard_vr_practice()
+		arsenal.observing = false
+		_deploy_base(false)
+		started=false
+		dead=false
+		_pause(false)
 		return
 	if _lift_in_transit():
 		return
@@ -3203,6 +3803,7 @@ func _replace_cleared_scene(fresh: PackedScene) -> void:
 	get_tree().change_scene_to_node(next)
 
 func _pause(on_death: bool) -> void:
+	_close_sky_bloom()
 	_sidearm_time_stop.set_active(false,[])
 	var workshop_pause := is_instance_valid(_surface_workshop) and not on_death
 	if workshop_pause and playing:
@@ -3213,6 +3814,7 @@ func _pause(on_death: bool) -> void:
 		player.clear_pending_mouse_look()
 	_end_bunk_rest(false)
 	if on_death:
+		_clear_reward_notices()
 		_utility_radio.clear_station_with_fade()
 		_jukebox_ambience=-1
 	else:
@@ -3273,6 +3875,12 @@ func _pause(on_death: bool) -> void:
 	_workshop_models_button.visible = not workshop_pause
 	main_menu_button.text = "LEAVE WORKSHOP" if workshop_pause else "MAIN MENU"
 	_autosave_menu_label.text = "CAMPAIGN UNCHANGED" if workshop_pause else "AUTOSAVE ON"
+	if is_instance_valid(_vr_intro):
+		subhead.text = "CHARGING POD / VIRTUAL PRACTICE"
+		save_button.hide()
+		_workshop_button.hide()
+		_workshop_models_button.hide()
+		_autosave_menu_label.text = "CHECKPOINT AFTER PRACTICE"
 	if workshop_pause:
 		subhead.text = "SURFACE WORKSHOP / MATERIALS" if _materials_workshop() else "SURFACE WORKSHOP / MODELS"
 		main_menu_button.show()
@@ -3420,6 +4028,7 @@ func _apply_graphics() -> void:
 	var native := _windows_graphics()
 	var distance := int(_graphics[&"distance"])
 	arena.open_world.set_graphics_horizon(GRAPHICS.horizon_radius(distance,native))
+	arena.open_world.set_far_canopy_allowed(distance!=1)
 	arena.open_world.set_graphics_ground_foliage(int(_graphics[&"ground_foliage"]))
 	var shadow := int(_graphics[&"shadows"])
 	arena.set_sun_shadow_enabled(shadow==2 or (shadow==0 and not OS.has_feature("web")))
@@ -3581,6 +4190,114 @@ func _close_options() -> void:
 	options_card.hide()
 	_show_menu_entry("TitleOptions",options_button)
 
+func _open_title_report() -> void:
+	if started or playing or not _title_screen.is_visible_in_tree() or _title_report_capture_pending:
+		return
+	_title_report_screenshot.clear()
+	if DisplayServer.get_name()!="headless":
+		# Wait for the live title to finish drawing before hiding it. No
+		# prior menu, report text, pairing form or desktop can be captured.
+		_title_report_capture_pending = true
+		await RenderingServer.frame_post_draw
+		_title_report_capture_pending = false
+		if started or playing or not _title_screen.is_visible_in_tree():
+			return
+		_title_report_screenshot = PLAYTEST_REPORT.capture_title_screenshot(get_viewport())
+	_title_report_include_photo.disabled = _title_report_screenshot.is_empty()
+	_title_report_include_photo.set_pressed_no_signal(not _title_report_screenshot.is_empty())
+	_title_report_include_photo.text = "Include title-screen screenshot" if not _title_report_screenshot.is_empty() else "No title-screen screenshot available"
+	_hide_menu_entry()
+	_show_title_report_editor()
+
+func _show_title_report_editor() -> void:
+	_title_report_card.show()
+	_refresh_title_report_pairing()
+	_title_report_note.grab_focus()
+
+func _refresh_title_report_pairing() -> void:
+	var paired: bool = is_instance_valid(_playtest_stream) and _playtest_stream.can_send_title_report()
+	_title_report_send.disabled = not paired
+	_title_report_feedback.text = "Sends to your paired inbox. Export saves a local copy." if paired else (
+		"Export a copy, or pair an inbox to send from here." if is_instance_valid(_playtest_stream) else "Export the report to share it.")
+
+func _close_title_report() -> void:
+	_title_report_card.hide()
+	_title_report_note.clear()
+	_title_report_screenshot.clear()
+	_show_menu_entry("TitlePlaytest",_playtest_button)
+
+func _submit_title_report(send: bool) -> void:
+	if not _title_report_card.is_visible_in_tree():
+		return
+	var description := _title_report_note.text.strip_edges()
+	var limits := _playtest_description_limits()
+	var reason: String = _playtest.description_error(description,limits.x,limits.y)
+	if description.is_empty() or not reason.is_empty():
+		_title_report_feedback.text = "Write a description first." if description.is_empty() else reason
+		_title_report_note.grab_focus()
+		return
+	var photo := _title_report_screenshot if _title_report_include_photo.button_pressed else PackedByteArray()
+	if send:
+		if not is_instance_valid(_playtest_stream):
+			return
+		reason = _playtest_stream.queue_title_report(description,photo)
+		if not reason.is_empty():
+			_title_report_feedback.text = reason
+			return
+		_title_report_note.clear()
+		_title_report_screenshot.clear()
+		_title_report_include_photo.set_pressed_no_signal(false)
+		_title_report_include_photo.disabled = true
+		_title_report_include_photo.text = "Title screenshot attached to the queued report" if not photo.is_empty() else "No title-screen screenshot attached"
+		_title_report_feedback.text = "Queued for your inbox. You can check delivery in Inbox Settings."
+	else:
+		var exported := PLAYTEST_REPORT.export_title_report(version,description,_playtest_folder,photo)
+		if exported.is_empty():
+			_title_report_feedback.text = "Couldn't export the report. Your draft is still here."
+			return
+		_title_report_feedback.text = "Report exported. Attach the JSON when you share feedback."
+		if not str(exported.folder).is_empty() and DisplayServer.get_name()!="headless":
+			OS.shell_open(exported.folder)
+
+func _build_title_report() -> void:
+	_title_report_card = Panel.new()
+	_title_report_card.name = "TitleReportCard"
+	_title_report_card.add_theme_stylebox_override("panel",_style(Color("#261c21"),Color("#a6785f"),16))
+	menu.add_child(_title_report_card)
+	_dock(_title_report_card,Vector2(.5,.5),Vector2(-250,-204),Vector2(500,408))
+	_place(_label(_title_report_card,"REPORT ISSUE",32),Vector2(29,19),Vector2(442,43))
+	_place(_label(_title_report_card,"Description, build info, and an optional game screenshot.",14,AQUA),Vector2(29,65),Vector2(442,28))
+	_title_report_note = TextEdit.new()
+	_title_report_note.name = "TitleReportDescription"
+	_title_report_note.placeholder_text = "What happened on the title screen?"
+	_title_report_note.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	_title_report_card.add_child(_title_report_note)
+	_place(_title_report_note,Vector2(29,101),Vector2(442,120))
+	_title_report_include_photo = CheckBox.new()
+	_title_report_include_photo.name = "IncludeTitleScreenshot"
+	_title_report_include_photo.add_theme_font_size_override("font_size",14)
+	_title_report_card.add_child(_title_report_include_photo)
+	_place(_title_report_include_photo,Vector2(29,224),Vector2(442,31))
+	_title_report_feedback = _label(_title_report_card,"",13,GOLD)
+	_title_report_feedback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_place(_title_report_feedback,Vector2(29,258),Vector2(442,45))
+	var back := _menu_button(_title_report_card,"BACK",Vector2(29,310),Vector2(98,38),false)
+	back.pressed.connect(_close_title_report)
+	var download := _menu_button(_title_report_card,"EXPORT REPORT",Vector2(137,310),Vector2(163,38),false)
+	download.name = "ExportTitleReport"
+	download.pressed.connect(_submit_title_report.bind(false))
+	_title_report_send = _menu_button(_title_report_card,"SEND REPORT",Vector2(310,310),Vector2(161,38),true)
+	_title_report_send.name = "SendTitleReport"
+	_title_report_send.visible = is_instance_valid(_playtest_stream)
+	_title_report_send.pressed.connect(_submit_title_report.bind(true))
+	if is_instance_valid(_playtest_stream):
+		var inbox := _menu_button(_title_report_card,"INBOX SETTINGS / QUEUE",Vector2(29,357),Vector2(442,34),false)
+		inbox.pressed.connect(func():
+			_title_report_pairing = true
+			_title_report_card.hide()
+			_open_playtest_stream())
+	_title_report_card.hide()
+
 func _open_playtest() -> void:
 	if playing or not menu.visible:
 		return
@@ -3642,8 +4359,25 @@ func _begin_playtest_marker() -> void:
 		return
 	_show_playtest_marker_hint("IMPORTANT MOMENT MARKED" if (manual or streamed) else "NO ACTIVE PLAYTEST RECORDING")
 
+func _update_playtest_hint_layout() -> void:
+	_layout_playtest_hint_for(get_viewport().get_visible_rect().size)
+
+func _layout_playtest_hint_for(viewport_size: Vector2) -> void:
+	var width := minf(380.0,maxf(1.0,viewport_size.x-32.0))
+	var font := _playtest_marker_hint.get_theme_font("font")
+	var point_size := _playtest_marker_hint.get_theme_font_size("font_size")
+	var height := maxf(23.0,ceilf(font.get_multiline_string_size(
+		_playtest_marker_hint.text,HORIZONTAL_ALIGNMENT_CENTER,width,point_size).y)+6.0)
+	var margin := minf(8.0,viewport_size.y*.05)
+	var factor := clampf((viewport_size.y-2.0*margin)/height,.001,1.0)
+	var top := minf(115.0,viewport_size.y-margin-height*factor)
+	_playtest_marker_hint.pivot_offset = Vector2(width*.5,0)
+	_playtest_marker_hint.scale = Vector2.ONE*factor
+	_dock(_playtest_marker_hint,Vector2(.5,0),Vector2(-width*.5,top),Vector2(width,height))
+
 func _show_playtest_marker_hint(message: String) -> void:
 	_playtest_marker_hint.text = message
+	_update_playtest_hint_layout()
 	_playtest_marker_until = Time.get_ticks_msec()+1800
 	_playtest_marker_hint.show()
 
@@ -3710,6 +4444,14 @@ func _tick_playtest_marker_hold(now_ms: int = -1) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_playtest_marker_text.grab_focus()
 
+func _update_playtest_marker_layout() -> void:
+	_layout_playtest_marker_for(get_viewport().get_visible_rect().size)
+
+func _layout_playtest_marker_for(viewport_size: Vector2) -> void:
+	const EXTENT := Vector2(430,188)
+	var available := viewport_size-Vector2(minf(24.0,viewport_size.x*.5),minf(24.0,viewport_size.y*.5))
+	_playtest_marker_editor.scale=Vector2.ONE*clampf(minf(available.x/EXTENT.x,available.y/EXTENT.y),.001,1.0)
+
 func _playtest_description_limits() -> Vector2i:
 	if is_instance_valid(_playtest_stream) and _playtest_stream.enabled and not _playtest_stream._endpoint.is_empty():
 		return Vector2i(_playtest_stream.description_word_limit,_playtest_stream.description_byte_limit)
@@ -3773,6 +4515,8 @@ func _resume_playtest_stream(url: String,key: String) -> void:
 		_playtest_stream_url.text = url
 		_playtest_stream_remember.set_pressed_no_signal(true)
 		_refresh_playtest_stream_status()
+	if is_instance_valid(_title_report_card) and _title_report_card.is_visible_in_tree():
+		_refresh_title_report_pairing()
 
 func _open_playtest_stream() -> void:
 	_playtest_stream_notice.text = "Clear both fields for local-only recording."
@@ -3787,6 +4531,10 @@ func _close_playtest_stream() -> void:
 	_playtest_stream_clear_card.hide()
 	_playtest_stream_key.clear()
 	_playtest_stream_card.hide()
+	if _title_report_pairing:
+		_title_report_pairing = false
+		_show_title_report_editor()
+		return
 	_playtest_card.show()
 	_playtest_stream_open.grab_focus()
 
@@ -3940,6 +4688,7 @@ func _build_playtest_stream() -> void:
 	menu.add_child(_playtest_queue_view)
 	_playtest_queue_view.setup(_playtest_stream)
 	_playtest_queue_view.closed.connect(_close_playtest_queue_view)
+	_update_graphics_layout()
 
 func _build_playtest() -> void:
 	_playtest_card = Panel.new()
@@ -4057,7 +4806,7 @@ func _build_options() -> void:
 	for index in WORLD_AMBIENCE.JUKEBOX_TRACKS.size():
 		jukebox_picker.add_item(WORLD_AMBIENCE.JUKEBOX_TRACKS[index],100+index)
 	for index in FrontierScore.manual_track_count():
-		jukebox_picker.add_item("SCORE / "+FrontierScore.manual_title(index).capitalize(),200+index)
+		jukebox_picker.add_item("SCORE / "+FrontierScore.manual_display_title(index),200+index)
 	jukebox_picker.select(0)
 	_jukebox_card.add_child(jukebox_picker)
 	_place(jukebox_picker,Vector2(28,99),Vector2(444,41))
@@ -4138,8 +4887,8 @@ func _layout_credits_for(visible_size: Vector2) -> void:
 	const CARD := Vector2(500,326)
 	_dock(_credits_card,Vector2(.5,.5),-CARD*.5,CARD)
 	_credits_card.pivot_offset = CARD*.5
-	var available := visible_size-Vector2(28,28)
-	_credits_card.scale = Vector2.ONE*clampf(minf(available.x/CARD.x,available.y/CARD.y),.20,1.0)
+	var available := visible_size-Vector2(minf(28.0,visible_size.x*.5),minf(28.0,visible_size.y*.5))
+	_credits_card.scale = Vector2.ONE*clampf(minf(available.x/CARD.x,available.y/CARD.y),.001,1.0)
 
 func _open_credits() -> void:
 	if playing or not menu.visible or not (menu_card.visible or _title_screen.visible):
@@ -4201,7 +4950,7 @@ func _layout_changelog_for(visible_size: Vector2) -> void:
 	_dock(_changelog_card,Vector2(.5,.5),-CARD_SIZE*.5,CARD_SIZE)
 	_changelog_card.pivot_offset = CARD_SIZE*.5
 	var max_scale := 1.6 if visible_size.y>visible_size.x else 1.0
-	var scale_factor := clampf(minf(visible_size.x/CARD_SIZE.x,visible_size.y/CARD_SIZE.y)*.91,.35,max_scale)
+	var scale_factor := clampf(minf(visible_size.x/CARD_SIZE.x,visible_size.y/CARD_SIZE.y)*.91,.001,max_scale)
 	_changelog_card.scale = Vector2.ONE*scale_factor
 
 func _open_changelog(origin_panel: Panel, origin_button: Button) -> void:
@@ -4325,6 +5074,14 @@ func _build_graphics_options() -> void:
 func _update_graphics_layout() -> void:
 	_layout_graphics_for(get_viewport().get_visible_rect().size)
 
+# Centered dialogs keep their authored control sizes and fit as a unit.
+func _fit_centered_card(panel: Panel,visible_size: Vector2,maximum: float = 1.0) -> void:
+	if not is_instance_valid(panel) or panel.size.x<=0.0 or panel.size.y<=0.0:
+		return
+	panel.pivot_offset = panel.size*.5
+	var limit := minf(visible_size.x*.92/panel.size.x,visible_size.y*.92/panel.size.y)
+	panel.scale = Vector2.ONE*clampf(limit,.001,maximum)
+
 func _layout_graphics_for(visible_size: Vector2) -> void:
 	if not is_instance_valid(graphics_card):
 		return
@@ -4333,15 +5090,16 @@ func _layout_graphics_for(visible_size: Vector2) -> void:
 	var extra := stride*maxi(0,GRAPHICS.KEYS.size()-6)
 	var height := (612.0 if portrait else 440.0)+extra
 	var row_height := 61.0 if portrait else 34.0
-	var factor := clampf(minf(visible_size.x*.92/500.0,visible_size.y*.92/height),1.0,2.15) if portrait else 1.0
 	_dock(graphics_card,Vector2(.5,.5),Vector2(-250,-height*.5),Vector2(500,height))
-	graphics_card.pivot_offset = Vector2(250,height*.5)
-	graphics_card.scale = Vector2.ONE*factor
-	# Scale the entry points as well; an oversized child menu alone is
-	# not usable on a tall touch screen.
+	_fit_centered_card(graphics_card,visible_size,2.15 if portrait else 1.0)
+	# Keep both the entry points and every secondary fixed-size dialog
+	# inside the same safe area, including unusually short windows.
+	var entry_max := maxf(1.0,graphics_card.scale.x) if portrait else 1.0
 	for panel: Panel in [options_card,menu_card]:
-		panel.pivot_offset = panel.size*.5
-		panel.scale = Vector2.ONE*(minf(factor,maxf(1.0,visible_size.y*.92/panel.size.y)) if portrait else 1.0)
+		_fit_centered_card(panel,visible_size,entry_max)
+	for panel: Panel in [_jukebox_card,_playtest_card,_title_report_card,
+		_playtest_stream_card,_playtest_stream_clear_card,clear_card]:
+		_fit_centered_card(panel,visible_size)
 	_place(graphics_profile,Vector2(245,17 if portrait else 29),Vector2(223,row_height))
 	_style_graphics_selector(graphics_profile,portrait)
 	if is_instance_valid(jukebox_picker):
@@ -4378,6 +5136,15 @@ func _build_ui() -> void:
 	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(hud)
+	var frame_meter := FRAME_METER.new()
+	frame_meter.name = "FrameMeter"
+	frame_meter.position = Vector2(16,12)
+	frame_meter.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame_meter.add_theme_font_size_override("font_size",13)
+	frame_meter.add_theme_color_override("font_color",PAPER)
+	frame_meter.add_theme_color_override("font_outline_color",Color("#101d26"))
+	frame_meter.add_theme_constant_override("outline_size",5)
+	hud.add_child(frame_meter)
 	damage_feedback = DAMAGE_FEEDBACK.new()
 	damage_feedback.name = "IncomingDamage"
 	hud.add_child(damage_feedback)
@@ -4397,14 +5164,6 @@ func _build_ui() -> void:
 	_utility_light.shadow_enabled = false
 	player.camera.add_child(_utility_light)
 	_utility_light.hide()
-	var score := Panel.new()
-	score.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	score.add_theme_stylebox_override("panel", _style(Color("#0e1a26e0"), Color("#294856")))
-	hud.add_child(score)
-	score.name = "ScorePanel"
-	_dock(score, Vector2(1, 0), Vector2(-270, 19), Vector2(251, 48))
-	score_label = _label(score, "", 12, AQUA)
-	_place(score_label, Vector2(12, 5), Vector2(228, 38))
 
 	_frontier_dialogue = _label(hud,"",15,AQUA)
 	_frontier_dialogue.name = "FrontierDialogue"
@@ -4413,15 +5172,40 @@ func _build_ui() -> void:
 	_frontier_dialogue.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_frontier_dialogue.add_theme_color_override("font_outline_color",Color("#12212d"))
 	_frontier_dialogue.add_theme_constant_override("outline_size",5)
-	_dock(_frontier_dialogue,Vector2(.5,1),Vector2(-240,-166),Vector2(480,82))
+	get_viewport().size_changed.connect(_update_frontier_dialogue_layout)
+	_update_frontier_dialogue_layout()
 	_frontier_dialogue.hide()
+	_reward_notice = Panel.new()
+	_reward_notice.name = "RewardUnlockNotice"
+	_reward_notice.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_reward_notice.add_theme_stylebox_override("panel",_style(Color("#0b1a25e8"),Color("#c3a16c"),8))
+	hud.add_child(_reward_notice)
+	_reward_notice_title = _label(_reward_notice,"",13,GOLD)
+	_reward_notice_detail = _label(_reward_notice,"",10,PAPER)
+	_reward_notice_emblem = RewardNoticeEmblem.new()
+	_reward_notice_emblem.name = "UnlockEmblem"
+	_reward_notice_emblem.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_reward_notice.add_child(_reward_notice_emblem)
+	_reward_notice_mark = _label(_reward_notice,"",15,GOLD)
+	_reward_notice_mark.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_reward_notice_mark.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_reward_notice_progress = ColorRect.new()
+	_reward_notice_progress.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_reward_notice.add_child(_reward_notice_progress)
+	for line: Label in [_reward_notice_title,_reward_notice_detail]:
+		line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		line.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_layout_reward_notice()
+	hud.resized.connect(_layout_reward_notice)
+	_reward_notice.hide()
 	var bottom := Panel.new()
 	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bottom.add_theme_stylebox_override("panel", _style(Color("#0e1a26e0"), Color("#294856")))
 	hud.add_child(bottom)
 	bottom.name = "WeaponPanel"
 	_dock(bottom, Vector2(0, 1), Vector2(19, -90), Vector2(254, 71))
-	weapon = _label(bottom, "SHOTGUN", 19)
+	weapon = _label(bottom, SLOT_LABELS[0], 19)
 	_place(weapon, Vector2(12, 5), Vector2(132, 27))
 	magazine = _label(bottom, "", 14, MUTED)
 	magazine.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -4442,8 +5226,10 @@ func _build_ui() -> void:
 	_place(utility_label, Vector2(69, 35), Vector2(59, 19))
 	radio_status_label = _label(hud, "", 10, PAPER)
 	radio_status_label.name = "FieldRadioStatus"
-	radio_status_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_dock(radio_status_label, Vector2(0,1), Vector2(20,-110), Vector2(254,18))
+	radio_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	radio_status_label.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+	get_viewport().size_changed.connect(_layout_radio_status)
+	_layout_radio_status()
 	_update_utility_label()
 	special = _label(bottom, "SUPER  0%", 11, AQUA)
 	special.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -4473,7 +5259,9 @@ func _build_ui() -> void:
 	lift_hint.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	lift_hint.add_theme_constant_override("outline_size",6)
 	lift_hint.add_theme_color_override("font_outline_color",Color("#101d26"))
-	_dock(lift_hint,Vector2(.5,.5),Vector2(-280,110),Vector2(560,29))
+	lift_hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	get_viewport().size_changed.connect(_update_lift_hint_layout)
+	_update_lift_hint_layout()
 	lift_hint.hide()
 	wheel_overlay = Control.new()
 	wheel_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -4494,6 +5282,8 @@ func _build_ui() -> void:
 	atlas.actor = player
 	hud.add_child(atlas)
 	atlas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	get_viewport().size_changed.connect(_layout_atlas)
+	_layout_atlas()
 	atlas.travel_requested.connect(_atlas_travel)
 	atlas.hide()
 	atlas.visibility_changed.connect(_sync_modal_directional_input)
@@ -4505,13 +5295,14 @@ func _build_ui() -> void:
 	utility_wheel.visibility_changed.connect(_sync_modal_directional_input)
 	gear_wheel.visibility_changed.connect(_sync_modal_directional_input)
 	_update_atlas_waypoints()
+	atlas.restore_exploration(_campaign.get("atlas_exploration"))
 	atlas.restore_pin(_campaign.get("atlas_pin",{}))
 	atlas.pin_changed.connect(func(): _save_campaign(false))
 	navigation_title = _label(hud,"",13,Color("#fa8fea"))
 	navigation_title.name = "NavigationPinDestination"
 	navigation_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	navigation_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	navigation_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	navigation_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	navigation_title.add_theme_constant_override("outline_size",5)
 	navigation_title.add_theme_color_override("font_outline_color",Color("#101d26"))
 	navigation_title.hide()
@@ -4519,6 +5310,7 @@ func _build_ui() -> void:
 	navigation_hint.name = "NavigationPinHint"
 	navigation_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	navigation_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	navigation_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	navigation_hint.add_theme_constant_override("outline_size",5)
 	navigation_hint.add_theme_color_override("font_outline_color",Color("#101d26"))
 	navigation_hint.hide()
@@ -4530,10 +5322,8 @@ func _build_ui() -> void:
 	minimap.actor = player
 	minimap.atlas = atlas
 	hud.add_child(minimap)
-	if touch_mode:
-		_dock(minimap,Vector2.ZERO,Vector2(16,74),Vector2(112,112))
-	else:
-		_dock(minimap,Vector2(1,0),Vector2(-180,79),Vector2(160,160))
+	get_viewport().size_changed.connect(_layout_minimap)
+	_layout_minimap()
 	minimap.hide()
 	# The model gallery renders above the gameplay HUD.
 	var marker_layer := CanvasLayer.new()
@@ -4545,12 +5335,15 @@ func _build_ui() -> void:
 	_playtest_marker_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_playtest_marker_hint.add_theme_constant_override("outline_size",5)
 	_playtest_marker_hint.add_theme_color_override("font_outline_color",Color("#101d26"))
-	_dock(_playtest_marker_hint,Vector2(.5,0),Vector2(-190,115),Vector2(380,23))
+	_playtest_marker_hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	get_viewport().size_changed.connect(_update_playtest_hint_layout)
+	_update_playtest_hint_layout()
 	_playtest_marker_hint.hide()
 	_playtest_marker_editor = Panel.new()
 	_playtest_marker_editor.name = "PlaytestMarkerDescription"
 	_playtest_marker_editor.add_theme_stylebox_override("panel",_style(Color("#0e1a26f8"),Color("#986f9f"),9))
 	marker_layer.add_child(_playtest_marker_editor)
+	_playtest_marker_editor.pivot_offset=Vector2(215,94)
 	_dock(_playtest_marker_editor,Vector2(.5,.5),Vector2(-215,-94),Vector2(430,188))
 	_place(_label(_playtest_marker_editor,"DESCRIBE THIS MOMENT",20),Vector2(18,11),Vector2(390,30))
 	_playtest_marker_detail = _label(_playtest_marker_editor,"Keep without text, save a description, or cancel with Esc.",12,MUTED)
@@ -4573,6 +5366,8 @@ func _build_ui() -> void:
 	marker_cancel.pressed.connect(func(): _finish_playtest_marker("",true,true))
 	marker_keep.pressed.connect(func(): _finish_playtest_marker("",true))
 	marker_save.pressed.connect(func(): _finish_playtest_marker(_playtest_marker_text.text,true))
+	get_viewport().size_changed.connect(_update_playtest_marker_layout)
+	_update_playtest_marker_layout()
 	_playtest_marker_editor.hide()
 
 	boss_panel = Panel.new()
@@ -4593,6 +5388,8 @@ func _build_ui() -> void:
 	boss_health.add_theme_stylebox_override("background",_style(Color("#292430"),Color.TRANSPARENT,2))
 	boss_panel.add_child(boss_health)
 	_place(boss_health,Vector2(10,45),Vector2(484,14))
+	get_viewport().size_changed.connect(_layout_top_status_panel)
+	_layout_top_status_panel()
 	boss_panel.hide()
 
 
@@ -4612,19 +5409,19 @@ func _build_ui() -> void:
 	_title_screen = TITLE_SCREEN.new()
 	menu.add_child(_title_screen)
 	var title_nav := {
-		"PlayCampaign": ["NEW GAME  →",_start],
+		"PlayCampaign": ["NEW GAME  →",_start_campaign_from_title],
 		"TitleOptions": ["OPTIONS",_open_options],
 		"TitleWorkshop": ["MODEL WORKSHOP",_open_workshop_models],
 		"TitleChangelog": ["CHANGELOG",func():
 			_open_changelog(_title_screen,_title_screen.buttons["TitleChangelog"])],
 		"TitleCredits": ["CREDITS",_open_credits],
-		"TitlePlaytest": ["PLAYTEST REPORT",_open_playtest],
+		"TitlePlaytest": ["REPORT ISSUE",_open_title_report],
 	}
 	var packaged_windows := OS.has_feature("windows") and not OS.has_feature("editor")
 	if packaged_windows:
 		title_nav["TitleUpdates"] = ["CHECK FOR UPDATES",func(): pass]
 	title_nav["TitleClearSave"] = ["CLEAR SAVE",_ask_clear_save]
-	_title_screen.build_title(version,title_nav)
+	_title_screen.build_title(version,title_nav,arena.open_world)
 	menu.visibility_changed.connect(func():
 		if menu.visible:
 			front_backing.visible = not started and not dead and not is_instance_valid(_surface_workshop)
@@ -4637,11 +5434,18 @@ func _build_ui() -> void:
 	_dock(card, Vector2(0.5, 0.5), Vector2(-250, -266), Vector2(500, 532))
 	var field_test := version.get_slice(".",1)
 	var build_label := "FIELD TEST %s    /    v%s" % [field_test,version] if field_test.is_valid_int() else "BUILD    /    %s" % version
-	_place(_label(card,build_label,15,AQUA), Vector2(29,26), Vector2(440,25))
+	var build_stamp := _label(card,build_label,15,AQUA)
+	build_stamp.name = "PauseBuildStamp"
+	_place(build_stamp, Vector2(29,26), Vector2(440,25))
 	title_label = _label(card, "CRACKSHOT", 58)
 	_place(title_label, Vector2(25, 65), Vector2(447, 73))
 	subhead = _label(card, "", 16, GOLD)
-	_place(subhead, Vector2(29, 139), Vector2(440, 29))
+	_place(subhead, Vector2(29, 135), Vector2(440, 22))
+	# Detailed zone/score information no longer competes with the live map.
+	score_label = _label(card, "", 10, MUTED)
+	score_label.name = "PausedFieldStatus"
+	score_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_place(score_label, Vector2(29, 158), Vector2(440, 31))
 	play_button = _menu_button(card, "ENTER", Vector2(29, 190), Vector2(442, 52), true)
 	play_button.name = "PlayRangeButton"
 	play_button.pressed.connect(_start)
@@ -4662,8 +5466,11 @@ func _build_ui() -> void:
 		add_child(updates)
 		var update_notice := _label(hud, "UPDATE READY   /   INSTALL FROM PAUSE MENU", 13, AQUA)
 		update_notice.name = "WindowsUpdateNotice"
-		update_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		_dock(update_notice,Vector2(1,0),Vector2(-350,18),Vector2(332,28))
+		update_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_layout_windows_update_notice_for(update_notice,get_viewport().get_visible_rect().size)
+		get_viewport().size_changed.connect(func():
+			_layout_windows_update_notice_for(update_notice,get_viewport().get_visible_rect().size)
+		)
 		update_notice.hide()
 		updates.update_staged.connect(func(_version: String):
 			if playing:
@@ -4708,6 +5515,7 @@ func _build_ui() -> void:
 	_build_credits()
 	_build_options()
 	_build_playtest()
+	_build_title_report()
 	clear_card=Panel.new()
 	clear_card.name="ClearSaveConfirmation"
 	clear_card.add_theme_stylebox_override("panel",_style(Color("#0b1a25f4"),Color("#a4615c"),16))
@@ -4724,6 +5532,7 @@ Settings and controls are kept.",17,MUTED),Vector2(30,93),Vector2(440,86))
 	erase.add_theme_color_override("font_color",Color("#ffaaa2"))
 	erase.pressed.connect(_confirm_clear_save)
 	clear_card.hide()
+	_update_graphics_layout()
 	# All entry-only state and actions are rendered by the separate title.
 	menu_card.hide()
 	_show_menu_entry("PlayCampaign",play_button)

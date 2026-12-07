@@ -80,6 +80,29 @@ func _run() -> void:
 
 	var morning := await _capture("01-dawn",0.265,0.22)
 	var noon := await _capture("02-midday",0.52,0.22)
+	var coarse_atlas: Texture2D = _sky_material.get_shader_parameter(&"cloud_projection")
+	var fine_atlas: Texture2D = _sky_material.get_shader_parameter(&"cloud_detail_projection")
+	_expect(coarse_atlas!=null and fine_atlas!=null and fine_atlas.get_size()==coarse_atlas.get_size()*2.0,
+		"fine optical atlas has twice the spatial resolution on both axes")
+	if fine_atlas!=null:
+		var packet := fine_atlas.get_image()
+		_expect(packet!=null and packet.has_mipmaps(),"fine cloud detail is mipmapped")
+		print("BASIN CLOUD ATLAS: ",fine_atlas.get_size()," / base ",coarse_atlas.get_size())
+	# Same real sky, phase and camera. Isolate the nested cloud texture
+	# without changing weather, celestial positions or the horizon.
+	camera.fov=28.0
+	camera.look_at(Vector3(.28,.44,-1.0))
+	_sky_material.set_shader_parameter(&"cloud_detail_strength",0.0)
+	var coarse_cloud := await _capture("02e-cloud-detail-off",.52,.22)
+	_sky_material.set_shader_parameter(&"cloud_detail_strength",1.0)
+	var fine_cloud := await _capture("02f-cloud-detail-on",.52,.22)
+	_expect(coarse_cloud!=null and fine_cloud!=null and not coarse_cloud.is_empty() and not fine_cloud.is_empty(),"actual cloud detail captures")
+	if coarse_cloud!=null and fine_cloud!=null and not coarse_cloud.is_empty() and not fine_cloud.is_empty():
+		var cloud_difference := _delta(coarse_cloud,fine_cloud,.10,.90)
+		print("BASIN CLOUD DETAIL witness: ",cloud_difference)
+		_expect(cloud_difference>.00015,"visible nested cloud relief changes the rendered cloud field")
+	camera.fov=83.0
+	camera.look_at(Vector3(0.0,.34,-1.0))
 	_arena.set_rain_overcast(1.0)
 	_arena._sync_basin_sky()
 	var overcast := await _capture("02b-midday-rain",0.52,0.22)

@@ -19,6 +19,18 @@ func _run() -> void:
 	root.add_child(game)
 	await process_frame
 	_expect(is_instance_valid(game.player.camera), "first-person camera exists")
+	var meter := game.hud.get_node_or_null("FrameMeter") as Label
+	_expect(is_instance_valid(meter) and not meter.is_visible_in_tree(),
+		"performance meter stays off the title screen")
+	if is_instance_valid(meter):
+		_expect(meter.position == Vector2(16,12) and meter.mouse_filter == Control.MOUSE_FILTER_IGNORE,
+			"performance meter is top-left and never intercepts input")
+		var probe = meter.get_script().new()
+		for frame in range(26):
+			probe._sample_frame(frame*16_000)
+		_expect(probe.text == "63 FPS   16.0 ms/frame",
+			"FPS and frame time reflect the same sampled elapsed time")
+		probe.free()
 	var configured := str(ProjectSettings.get_setting("application/config/version", ""))
 	var semver := RegEx.create_from_string("^[0-9]+[.][0-9]+[.][0-9]+$")
 	var menu_version_found := false
@@ -46,6 +58,8 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 	_expect(game.arsenal.active, "fresh click after release is allowed")
+	_expect(is_instance_valid(meter) and meter.is_visible_in_tree() and meter.is_processing(),
+		"the frame counter becomes active in gameplay")
 	# Crouch remains a movement action; no awareness state brings an alert icon back.
 	Input.action_press(&"crouch")
 	await physics_frame

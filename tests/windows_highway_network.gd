@@ -72,6 +72,186 @@ func _run() -> void:
 				var footprint := Rect2(Vector2(low.x,low.z),Vector2(box.size.x,box.size.z))
 				_expect(footprint.has_point(sample),"nearest approach solid supports former ramp gap at %s"%sample)
 		fixture.free()
+	# All four authored roadside worksite families use the same physical
+	# bollard housing, including the widened shoulder on the pump terrace.
+	# Exercise the real batching/collision path in both platform layouts.
+	for marker_world:World in [wide,core]:
+		for marker_kind:int in range(4):
+			var marker_land:=Landscape.new()
+			var marker_shoulder:=9.0 if marker_kind==2 else 6.3
+			marker_land.build_feature(Vector3.ZERO,Vector2.RIGHT,marker_kind,7,func(_at:Vector3) -> float: return 0.0,marker_shoulder)
+			var marker_fixture:=Node3D.new()
+			marker_world.add_child(marker_fixture)
+			marker_world._flush_landscape(marker_fixture,marker_land,"BollardFixture")
+			var marker_body:=marker_fixture.get_node("BollardFixtureCollision") as StaticBody3D
+			var physical_markers:=0
+			for marker_index:int in range(4):
+				var expected_at:=Vector3(float(marker_index*9-14),.28,-marker_shoulder)
+				var housing_matches:=0
+				var visual_matches:=0
+				for marker_transform:Transform3D in marker_land.groups[0]:
+					if marker_transform.origin.is_equal_approx(expected_at) and marker_transform.basis.get_scale().is_equal_approx(Vector3(.18,.68,.20)):
+						visual_matches+=1
+				for marker_node:CollisionShape3D in marker_body.get_children():
+					var marker_shape:=marker_node.shape as BoxShape3D
+					if marker_node.position.is_equal_approx(expected_at) and marker_shape!=null and marker_shape.size.is_equal_approx(Vector3(.18,.68,.20)) and not marker_node.disabled:
+						housing_matches+=1
+				_expect(visual_matches==1 and housing_matches==1,"one exact physical roadside housing at %s"%expected_at)
+				physical_markers+=housing_matches
+			_expect(physical_markers==4 and marker_body.collision_layer==1,"four physical bollards per worksite")
+			marker_fixture.free()
+	# Audit all seven transformed pillars at every anomaly landmark.
+	# The three source meshes include branching and irregular profiles,
+	# so exact transformed face vertices are checked, not merely boxes.
+	var anomaly_count:=0
+	for anomaly_index:int in World.POIS.size():
+		if World.POIS[anomaly_index][2]!="anomaly":
+			continue
+		anomaly_count+=1
+		var anomaly_holder:=Node3D.new()
+		var anomaly_map:Vector2=core.site_map(anomaly_index)
+		anomaly_holder.position=core._world(anomaly_map,0.0)
+		core.add_child(anomaly_holder)
+		core._landmark(anomaly_holder,anomaly_map,anomaly_index)
+		var anomaly_fixture:=anomaly_holder.get_child(0) as Node3D
+		var floating_titles:=0
+		for decoration:Node in anomaly_fixture.get_children():
+			if decoration is Label3D:
+				floating_titles+=1
+		_expect(floating_titles==0,"natural landmark has no floating title")
+		_expect(anomaly_fixture.find_children("DirectionCaption*","Label3D",true,false).is_empty(),"outdoor landmark has no freestanding direction plaques")
+		for shape_node:Node in anomaly_fixture.find_children("*","CollisionShape3D",true,false):
+			var box_shape:BoxShape3D=(shape_node as CollisionShape3D).shape as BoxShape3D
+			_expect(box_shape==null or not box_shape.size.is_equal_approx(Vector3(.24,2.75,.24)),"removed direction poles leave no invisible obstruction")
+		_expect(anomaly_fixture.has_node("AnomalyPhotophores"),"natural landmark keeps its luminous identity")
+		var anomaly_visual:=anomaly_fixture.get_node("AnomalyPillars") as MultiMeshInstance3D
+		var anomaly_body:=anomaly_fixture.get_node("AnomalyPillarCollision") as StaticBody3D
+		var anomaly_shape:ConcavePolygonShape3D=(anomaly_body.get_child(0) as CollisionShape3D).shape
+		var source_faces:PackedVector3Array=anomaly_visual.multimesh.mesh.get_faces()
+		var actual_faces:=anomaly_shape.get_faces()
+		_expect(anomaly_visual.multimesh.instance_count==7 and actual_faces.size()==7*source_faces.size(),"all seven pillar shells are represented")
+		_expect(anomaly_body.collision_layer==1 and anomaly_shape.backface_collision and anomaly_body.get_child_count()==1,"one double-sided physical stone shell per anomaly")
+		# Native headless runs use the dummy rendering server, which
+		# does not reliably read back MultiMesh instance transforms.
+		# Independently reconstruct the authored poses from landmark
+		# coordinates, sampled ground and the seven-profile layout.
+		var vertex_set:Dictionary={}
+		for actual_vertex:Vector3 in actual_faces:
+			var vertex_key:=Vector3i((actual_vertex*1000.0).round())
+			if not vertex_set.has(vertex_key):
+				vertex_set[vertex_key]=[]
+			vertex_set[vertex_key].append(actual_vertex)
+		var anomaly_style:=anomaly_index%3
+		for anomaly_pillar:int in range(7):
+			var angle:=float(anomaly_pillar)*TAU/7.0+(.34 if anomaly_index==26 and anomaly_pillar==4 else 0.0)
+			var radius:=11.0+anomaly_style*2.3
+			var foot:=Vector3(cos(angle)*radius,0,sin(angle)*radius)
+			foot.y=core._rendered_height(core._map(anomaly_fixture.to_global(foot)))-anomaly_fixture.global_position.y-.35
+			var width:=4.8+float(anomaly_pillar%3)*1.6
+			var height:float=(7.0+anomaly_style*2.6)*(.66+.12*anomaly_pillar)
+			var expected_pose:=Transform3D(Basis(Vector3.UP,angle).scaled(Vector3(width,height,width)),foot)
+			if DisplayServer.get_name()!="headless":
+				_expect(anomaly_visual.multimesh.get_instance_transform(anomaly_pillar).is_equal_approx(expected_pose),"rendered instance matches authored pose")
+			var found_all:=true
+			for source_vertex:Vector3 in source_faces:
+				var expected_vertex:=expected_pose*source_vertex
+				var vertex_key:=Vector3i((expected_vertex*1000.0).round())
+				var matched_vertex:=false
+				# A sub-millimetre rounding boundary is not a geometry
+				# difference. Probe adjacent buckets, with actual distance.
+				for dx:int in range(-1,2):
+					for dy:int in range(-1,2):
+						for dz:int in range(-1,2):
+							for candidate:Vector3 in vertex_set.get(vertex_key+Vector3i(dx,dy,dz),[]):
+								if candidate.distance_to(expected_vertex)<.001:
+									matched_vertex=true
+							if matched_vertex:
+								break
+						if matched_vertex:
+							break
+					if matched_vertex:
+						break
+				if not matched_vertex:
+					found_all=false
+					printerr("PILLAR VERTEX MISSING: ",anomaly_index,"/",anomaly_pillar," expected=",expected_vertex," pose=",expected_pose)
+					break
+			_expect(found_all,"anomaly %d pillar %d matches its authored transformed surface"%[anomaly_index,anomaly_pillar])
+		anomaly_holder.free()
+	_expect(anomaly_count==16,"audit all sixteen anomaly sites")
+	# Check the same real landmark path at the ship's outdoor approach.
+	var hub_holder:=Node3D.new()
+	hub_holder.position=core._world(World.HUB_MAP,0.0)
+	core.add_child(hub_holder)
+	core._landmark(hub_holder,World.HUB_MAP,World.HUB_SITE)
+	_expect(hub_holder.find_children("DirectionCaption*","Label3D",true,false).is_empty(),"Meridian promenade has no direction board")
+	_expect(hub_holder.find_children("MeridianPromenadeCollision*","StaticBody3D",true,false).size()==1,"promenade retains its walkable surface")
+	hub_holder.free()
+	# Sample actual indexed corridor cells, checking every eligible worksite
+	# family. The absent caption must also leave no sign-only obstacle.
+	var inspected_kinds:Dictionary={}
+	for key:Vector2i in core._route_feature_bins:
+		var features:Array=core._route_feature_bins[key]
+		var adds_kind:=false
+		for feature:Array in features:
+			if not inspected_kinds.has(int(feature[2])) and not core._in_tunnel(feature[0],38.0):
+				adds_kind=true
+		if not adds_kind:
+			continue
+		var worksite_holder:=Node3D.new()
+		var worksite_origin:Vector2=core._origin(key)
+		worksite_holder.position=core._world(worksite_origin,0.0)
+		core.add_child(worksite_holder)
+		core._build_corridor(worksite_holder,key,worksite_origin)
+		_expect(worksite_holder.find_children("*","Label3D",true,false).is_empty(),"roadside worksites have no floating text")
+		var worksite_body:=worksite_holder.get_node_or_null("CorridorInfrastructureCollision") as StaticBody3D
+		_expect(worksite_body!=null,"worksite retains real structural collision")
+		if worksite_body!=null:
+			for worksite_shape:CollisionShape3D in worksite_body.get_children():
+				var shape_box:=worksite_shape.shape as BoxShape3D
+				_expect(shape_box==null or not shape_box.size.is_equal_approx(Vector3(.14,1.85,.18)),"removed sign poles leave no invisible obstruction")
+		for feature:Array in features:
+			if not core._in_tunnel(feature[0],38.0):
+				inspected_kinds[int(feature[2])]=true
+		worksite_holder.free()
+		if inspected_kinds.size()==4:
+			break
+	_expect(inspected_kinds.size()==4,"all four roadside worksite families inspected")
+	# The carrier support datum is unchanged. Sample eight radial
+	# directions in both world layouts; the extended shoulder has a
+	# continuous blend with much less artificial grade than the old ring.
+	for terrain_world:World in [wide,core]:
+		var hub_datum:float=terrain_world._site_heights[World.HUB_SITE]
+		for spoke:int in range(8):
+			var axis:=Vector2.from_angle(float(spoke)*TAU/8.0)
+			for radius:float in [0.0,95.0,190.0]:
+				var at:Vector2=World.HUB_MAP+axis*radius
+				_expect(absf(terrain_world._uncut_height(at,terrain_world._cell(at))-hub_datum)<.002,"carrier pad datum retained")
+			for radius:float in [198.0,210.0,225.0,250.0,275.0,300.0,320.0]:
+				var at:Vector2=World.HUB_MAP+axis*radius
+				var natural:float=terrain_world._base_height(at,terrain_world._cell(at))
+				var weight:float=World.meridian_terrain_weight(at)
+				var expected:=lerpf(hub_datum,natural,weight)
+				var sampled:float=terrain_world._uncut_height(at,terrain_world._cell(at))
+				if terrain_world._water_depth(at,terrain_world._cell(at))<=0.0:
+					_expect(absf(sampled-expected)<.01,"radial carrier blend samples exact natural relief at %s"%at)
+				_expect(is_finite(terrain_world._rendered_height(at)),"rendered terrain stays finite")
+	_expect(World.meridian_grade_weight(190.0)==0.0 and World.meridian_grade_weight(300.0)==1.0,"grade blends continuously into the unmodified ground")
+	# Preserve the actual leaf-brush report pocket and its neighboring
+	# planting seats, not just the center of the paved approach.
+	var brush_map:Vector2=core._map(Vector3(-16.87,89.87,-5506.66))
+	for dx:float in [-18.0,0.0,18.0]:
+		for dy:float in [-18.0,0.0,18.0]:
+			var brush_sample:=brush_map+Vector2(dx,dy)
+			var legacy_weight:=smoothstep(190.0,225.0,brush_sample.distance_to(World.HUB_MAP))
+			_expect(absf(World.meridian_terrain_weight(brush_sample)-legacy_weight)<.001,"recorded leaf contact pocket retains original grade")
+	for side:float in [-1.0,1.0]:
+		for distance:float in [210.0,235.0,260.0]:
+			var side_sample:=World.HUB_MAP+Vector2(side*distance,0)
+			_expect(absf(World.meridian_terrain_weight(side_sample)-World.meridian_grade_weight(distance))<.001,"side hills keep extended feather")
+	var max_grade_weight_step:=0.0
+	for radius:int in range(190,300):
+		max_grade_weight_step=maxf(max_grade_weight_step,World.meridian_grade_weight(float(radius+1))-World.meridian_grade_weight(float(radius)))
+	_expect(max_grade_weight_step<.014,"new transition never exceeds 1.4 percent blend change per metre")
 	var network_data := wide.road_network_inputs()
 	var network := Route.build_network(network_data.roads,network_data.count)
 	var origins: Array[Vector2] = [World.HUB_MAP,Vector2(-8700,7500),Vector2(7100,-3700)]

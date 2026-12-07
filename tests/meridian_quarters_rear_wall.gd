@@ -20,7 +20,13 @@ func _run() -> void:
 	var centre_hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(hub.to_global(eye),hub.to_global(eye+(centre-eye)*2),1))
 	var right_hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(hub.to_global(eye),hub.to_global(right),1))
 	var valid := not hull.has_node("QuartersRearWall") and not hull.has_node("QuartersRearWallBody")
-	valid = valid and centre_hit.has("collider") and centre_hit["collider"].name=="QuartersCollision"
+	# The old display no longer bisects this route. The moved cabinet
+	# still has collision where it is actually visible.
+	var quarters:Node3D=arena.open_world.base._quarters
+	var armory:Vector3=quarters.get_node("Armory").position+Vector3.UP
+	var armory_hit:=space.intersect_ray(PhysicsRayQueryParameters3D.create(
+		quarters.to_global(armory+Vector3.FORWARD*1.3),quarters.to_global(armory+Vector3.BACK*.4),1))
+	valid = valid and centre_hit.is_empty() and armory_hit.get("collider")==quarters._rack
 	valid = valid and right_hit.is_empty()
 	# The marked new route is still protected by the original curb at ankle height.
 	for z: float in [84.5,87.0,91.0]:
@@ -47,7 +53,7 @@ func _run() -> void:
 		hub.to_global(Vector3(91.0,12.6,93.0)),hub.to_global(Vector3(91.0,12.6,98.0)),1))
 	valid = valid and portal_hit.is_empty()
 	if valid:
-		print("CRACKSHOT MERIDIAN QUARTERS REAR WALL PASS: marked short infill removed; low rim, armory, and portal unchanged")
+		print("CRACKSHOT MERIDIAN QUARTERS REAR WALL PASS: marked short infill removed; low rim and portal retained; armory no longer spans the marked lane")
 	else:
 		printerr("CRACKSHOT MERIDIAN QUARTERS REAR WALL FAIL: centre=",centre_hit," screen-right=",right_hit," portal=",portal_hit)
 	arena.queue_free()

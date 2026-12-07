@@ -10,6 +10,9 @@ const BreakbeamExterior := preload("res://scripts/breakbeam_exterior.gd")
 const GridlineConcept := preload("res://scripts/gridline_concept_exterior.gd")
 const SniperJasper := preload("res://scripts/sniper_jasper_exterior.gd")
 const ColtNavy := preload("res://scripts/colt_navy.gd")
+# Approved Breakbeam model section at the visible support hand, in chassis
+# space. The discarded graybox fore-end is nearly twice this cross-section.
+const BREAKBEAM_CONTACT := Vector4(.0455,.039,-.0254,-.430)
 const COMPACT_SIDEARM_SCALE := 0.85
 const SIDEARM_GRIP_CENTER := Vector3(0,-.105,.035)
 ## Original first-person art rig. Parts are visual only and have no collisions or gameplay dimensions.
@@ -78,6 +81,8 @@ func build(index: int, weapon_name: String, accent: Color, cosmetic_finish: bool
 	var right_hand := _pivot(gun,right_anchor,"FiringGlove")
 	var support_anchor: Vector3 = [Vector3(-.058,-.103,-.429),Vector3(-.049,-.064,-.363),
 		Vector3(-.029,-.145,.059),Vector3(-.044,-.065,-.385)][index]
+	if index==0 and cosmetic_finish:
+		support_anchor += Vector3(.019,.022,0.0)
 	rig["hand_rest"] = support_anchor
 	_tailored_hand(right_hand,false,"trigger")
 	_add_suit_cuff(right_hand,false,_field_ink)
@@ -101,8 +106,12 @@ func build(index: int, weapon_name: String, accent: Color, cosmetic_finish: bool
 	var fitted_left: Node3D
 	if index!=2:
 		var grip_frame := Transform3D(Basis.from_euler(Vector3(.28,-.06,-.48)),support_anchor)
-		fitted_left = _fit_grip(left_hand,index,-1.0,true,grip_frame)
+		fitted_left = _fit_grip(left_hand,index,-1.0,true,grip_frame,BREAKBEAM_CONTACT if index==0 and cosmetic_finish else Vector4.ZERO)
 
+	var digit := fitted_right.get_node("ContactFinger0") as MeshInstance3D
+	rig["press_digit"] = digit
+	var digit_path: Array[Vector3] = FittedGrips.rear_finger(index,0,1.0)
+	rig["press_joint"] = right_hand.transform.affine_inverse()*digit_path[0]
 	rig.merge(_install_conversion(index, chassis, accent, accent_mat, rig))
 	rig.merge({"model":gun,"chassis":chassis,"offhand":left_hand,"role":index,
 		"firing":right_hand,"firing_rest":right_hand.position,"fitted_firing":fitted_right,"fitted_support":fitted_left})
@@ -111,6 +120,9 @@ func build(index: int, weapon_name: String, accent: Color, cosmetic_finish: bool
 	if index==0:
 		if cosmetic_finish:
 			BreakbeamExterior.install(rig)
+		var seat := Transform3D(Basis.from_euler(Handling.HOME),support_anchor)
+		rig["shotgun_grip_seat"] = (rig.action.transform*rig.short_grip.transform).affine_inverse()*seat
+		rig["shotgun_firing_seat"] = right_hand.transform
 		rig.merge(_shotgun_inspection_props(gun))
 	if index in [0,1]:
 		var reward_mount := _pivot(gun,Vector3.ZERO,"RewardVisualMount")
@@ -159,6 +171,7 @@ func apply_pose(rig: Dictionary, progress: float, reloading: bool, shot_pose: fl
 	hand.rotation = Vector3(0.28, -0.06, -0.48)
 	hand.visible = reloading or bool(rig["foregrip"])
 	var t := clampf(progress,0.0,1.0)
+	rig["reload_progress"] = t
 	Handling.settle_rig(rig,t,equip_progress,shot_pose,reloading,shell_count)
 	if rig.get("colt_navy",false):
 		ColtNavy.pose(rig,t,reloading,shot_pose)
@@ -208,12 +221,39 @@ func apply_form(rig: Dictionary,amount: float,shot_pose: float,shot_side: int=0,
 		if rig.has("carbon_collar"):
 			rig.carbon_collar.hide()
 		rig.short_grip.position.z = .096
-		if not bool(rig.get("reload_pose",false)):
-			rig.offhand.position.z += .096
+	if int(rig.role)==0:
+		_fit_shotgun_holds(rig,t)
+	_pose_press_digit(rig,shot_pose,shot_side)
 	var end: Vector3 = rig.muzzle
 	if rig.get("short_active",false):
 		end = rig.short_muzzle
 	return model.transform*end
+
+# A tiny visual finger press follows successful shot presentation and
+# springs back. The cuff, palm and other fingers never leave their holds.
+func _pose_press_digit(rig: Dictionary,shot: float,side: int) -> void:
+	var digit: MeshInstance3D = rig.press_digit
+	var is_paired: bool = int(rig.role)==2 and rig.secondary.visible
+	var motion := smoothstep(.10,.84,clampf(shot,0.0,1.0))
+	var primary := 0.0 if is_paired and side==1 else motion
+	var bend := Basis(Vector3.RIGHT,-.31*primary)
+	var joint: Vector3 = rig.press_joint
+	digit.transform = Transform3D(bend,joint-bend*joint)
+	if int(rig.role)==2:
+		var alternate: Node3D = rig.offhand_skin.get_node("PaddedGlove/Finger0")
+		alternate.rotation.x = -.32*motion if is_paired and side==1 else 0.0
+
+# The player's visual hand rides the same articulated node as the imported
+# grip, not a second copy of the fore-end's position/rotation timeline.
+func _fit_shotgun_holds(rig: Dictionary,form: float) -> void:
+	var loading: bool = rig.get("reload_pose",false)
+	var progress: float = rig.get("reload_progress",0.0)
+	var contacting := (progress<=.022 or progress>=.760) if loading else not (form>.09 and form<.90)
+	if contacting:
+		rig.offhand.transform = rig.chassis.transform*rig.action.transform*rig.short_grip.transform*rig.shotgun_grip_seat
+	rig.fitted_support.visible = contacting
+	rig.offhand.get_node("PaddedGlove").visible = not contacting
+	rig.firing.transform = rig.chassis.transform*rig.shotgun_firing_seat
 
 func secondary_muzzle(rig: Dictionary) -> Vector3:
 	var model: Node3D = rig.model
@@ -367,6 +407,9 @@ func apply_shotgun_inspection(rig: Dictionary, phase: float, mark: int) -> void:
 	loupe.basis = Basis.looking_at(round.position-loupe.position,Vector3.UP).rotated(to_eye,-.10+examine*.18)
 	left.position = left.position.lerp(loupe.transform*Vector3(0,-.113,.042),present)
 	left.rotation = left.rotation.lerp(loupe.rotation+Vector3(.14,-.05,-.12),present)
+	left.get_node("PaddedGlove").show()
+	rig.fitted_support.hide()
+	rig.firing.transform = chassis.transform*rig.shotgun_firing_seat
 
 	loupe.show()
 	round.show()
@@ -708,13 +751,15 @@ func _soft(parent: Node3D,key: String,at: Vector3,rows: Array,paint: Material,sp
 		_soft_meshes[key] = SoftLimb.sweep(rows,spokes)
 	return _mesh(parent,at,_soft_meshes[key],paint,Vector3.ZERO)
 
-func _fit_grip(hand: Node3D,role: int,side: float,front: bool,frame: Transform3D=Transform3D.IDENTITY) -> Node3D:
+func _fit_grip(hand: Node3D,role: int,side: float,front: bool,frame: Transform3D=Transform3D.IDENTITY,profile: Vector4=Vector4.ZERO) -> Node3D:
 	var holder := _pivot(hand,Vector3.ZERO,"ContactGrip")
 	var at := frame if front else hand.transform
 	var to_hand := at.affine_inverse()
 	var mode := "front" if front else "rear"
 	var key := "%s_%d_%d"%[mode,role,int(side)]
-	var palm: Array[Vector3] = FittedGrips.front_palm(role) if front else FittedGrips.rear_palm(role,side)
+	if profile!=Vector4.ZERO:
+		key += "_approved"
+	var palm: Array[Vector3] = FittedGrips.front_palm(role,profile) if front else FittedGrips.rear_palm(role,side)
 	var palm_rows := []
 	for i in palm.size():
 		var width: float = [.027,.038,.042,.041,.031][i]
@@ -722,10 +767,10 @@ func _fit_grip(hand: Node3D,role: int,side: float,front: bool,frame: Transform3D
 		palm_rows.append([to_hand*palm[i],width,thickness])
 	_soft(holder,key+"_padded_palm",Vector3.ZERO,palm_rows,_glove).name = "ClosedPalm"
 	for digit in 4:
-		var path: Array[Vector3] = FittedGrips.long_gun_front(role,digit) if front else FittedGrips.rear_finger(role,digit,side)
+		var path: Array[Vector3] = FittedGrips.long_gun_front(role,digit,profile) if front else FittedGrips.rear_finger(role,digit,side)
 		var radius: float = [.0103,.011,.010,.009][digit]
 		_fitted_digit(holder,key+"_digit_%d"%digit,path,to_hand,radius).name = "ContactFinger%d"%digit
-	var opposed: Array[Vector3] = FittedGrips.front_thumb(role) if front else FittedGrips.rear_thumb(role,side)
+	var opposed: Array[Vector3] = FittedGrips.front_thumb(role,profile) if front else FittedGrips.rear_thumb(role,side)
 	_fitted_digit(holder,key+"_thumb",opposed,to_hand,.014).name = "OpposedThumb"
 	return holder
 

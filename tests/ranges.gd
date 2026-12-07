@@ -67,7 +67,21 @@ func _run() -> void:
 	# shared entrance and walk the actual dogleg without teleporting.
 	var old_entry := _cast(level,hub.to_global(Vector3(-83,12,35)),hub.to_global(Vector3(-90,12,35)))
 	_expect(old_entry.get("collider")==hub.get_node("PortTraining/SharedRoomEntryInfillBody"),"retired Pressure Hall entrance stays sealed")
-	var through_shared: Array[Vector3] = [Vector3(-83,11.09,58.4),Vector3(-94,11.09,58.4),
+	# The actual opening spans z=58.2..61.8. A centerline at 58.4
+	# leaves only .20 m beside the glass, less than the .34 m capsule.
+	# Witness safe and obstructed lanes with the full player shape.
+	for offset:float in [-1.6,-1.2,0.0,1.2,1.6]:
+		var lane_start:=hub.to_global(Vector3(-83,11.09,60.0+offset))
+		var lane_end:=hub.to_global(Vector3(-89,11.09,60.0+offset))
+		var pose:=actor.global_transform
+		pose.origin=lane_start
+		var blocked:=actor.test_move(pose,lane_end-lane_start)
+		_expect(blocked==(absf(offset)>1.4),"full capsule clearance at portal offset "+str(offset))
+	# Passing the central opening witness is not enough to pass the full
+	# dogleg: the nearer edge of the low cover blocks that center line.
+	# Use the corridor that clears both the glass and that authored cover.
+	const WALK_LANE_Z := 59.15
+	var through_shared: Array[Vector3] = [Vector3(-83,11.09,WALK_LANE_Z),Vector3(-94,11.09,WALK_LANE_Z),
 		Vector3(-94,11.09,35),Vector3(-103,11.09,35)]
 	actor.relocate_player(hub.to_global(through_shared[0]))
 	await _settle(1)
@@ -82,24 +96,68 @@ func _run() -> void:
 	for key: StringName in [&"TrainingTutorial",&"TrainingPlates",&"TrainingFoundry"]:
 		var p:Vector3=hub.service_anchor(key)
 		_expect(not _cast(level,p+Vector3.UP*.8,p-Vector3.UP*.3).is_empty(),"training rooms have actual deck collisions")
-	for descending: bool in [true,false]:
-		var start_local:Vector3=Vector3(91,11.09,82) if descending else Vector3(91,-hub.arrival_drop+.12,156)
-		actor.reset_player(hub.to_global(start_local))
-		actor.rotation.y=0.0 if descending else PI
-		actor.active=true
-		await _settle(8)
-		actor._set_motorcycle_active(true)
-		Input.action_press(&"move_forward")
-		var crossed:=false
-		for frame in 340:
-			await physics_frame
-			var local:Vector3=hub.to_local(actor.global_position)
-			if (local.z>155.0 and absf(local.y+hub.arrival_drop)<.6) if descending else (local.z<92.0 and absf(local.y-11.)<.6):
-				crossed=true
-				break
-		Input.action_release(&"move_forward")
-		_expect(crossed and actor.motorcycle_active,"real rider crosses the starboard ramp both directions; descent="+str(descending))
-		actor._set_motorcycle_active(false)
+	# Verify the independent port access against the actual streamed
+	# Basin terrain, not only the standalone station model.
+	for x_offset:float in [-3.8,0.0,3.8]:
+		for step in range(1,28):
+			var z:=96.0+70.0*float(step)/28.0
+			var y:=lerpf(11.0,-hub.arrival_drop,(z-96.0)/70.0)
+			var at:=hub.to_global(Vector3(-91.0+x_offset,y,z))
+			var surface:=_cast(level,at+Vector3.UP*.5,at-Vector3.UP*.5)
+			_expect(surface.get("collider")==hub.get_node("PortArrival/PortSlopingArrivalLaneBody"),"port ramp floor on integrated terrain")
+			_expect(level.open_world.road_supports_travel(at),"port ramp is recognized as paved support")
+		# Sample the actual terrain lattice at the last few metres and
+		# across the apron, rather than only casting from above its deck.
+		for z:float in [156.0,160.0,164.0,166.0,170.0,174.0,178.0]:
+			var y:=lerpf(11.0,-hub.arrival_drop,clampf((z-96.0)/70.0,0.0,1.0))
+			var surface_at:=hub.to_global(Vector3(-91.0+x_offset,y,z))
+			var map_at:Vector2=level.open_world._map(surface_at)
+			var mapped:Vector2=level.open_world._port_ramp_map_local(map_at)
+			_expect(mapped.distance_to(Vector2(x_offset,z))<.02,"grade coordinates match the rotated live station")
+			var terrain_y:float=level.open_world._rendered_height(map_at)
+			_expect(terrain_y<=surface_at.y+.02,"terrain stays below port pavement at "+str(z)+" lane="+str(x_offset)+" clearance="+str(surface_at.y-terrain_y))
+			_expect(not level.open_world._growth_clearance(map_at,9.5),"port landing reserves vegetation clearance")
+		var landing:=hub.to_global(Vector3(-91.0+x_offset,-hub.arrival_drop,173.0))
+		_expect(_cast(level,landing+Vector3.UP*.5,landing-Vector3.UP*.5).get("collider")==hub.get_node("PortArrival/PortRampLandingBody"),"port apron clears streamed Basin terrain")
+	# Both independent approaches must carry the real player and vehicle.
+	for side:float in [91.0,-91.0]:
+		var lower_z:=156.0 if side>0.0 else 173.0
+		var descent_z:=155.0 if side>0.0 else 170.0
+		for descending: bool in [true,false]:
+			var start_local:Vector3=Vector3(side,11.09,82) if descending else Vector3(side,-hub.arrival_drop+.12,lower_z)
+			actor.reset_player(hub.to_global(start_local))
+			actor.rotation.y=0.0 if descending else PI
+			actor.active=true
+			await _settle(8)
+			actor._set_motorcycle_active(true)
+			Input.action_press(&"move_forward")
+			var crossed:=false
+			var trace:Array[String]=[]
+			for frame in 420:
+				await physics_frame
+				var local:Vector3=hub.to_local(actor.global_position)
+				if side<0.0 and descending and local.z>=153.0 and local.z<=178.0:
+					for contact_index:int in actor.get_slide_collision_count():
+						var contact:=actor.get_slide_collision(contact_index)
+						var normal:=contact.get_normal()
+						if normal.y<.70:
+							trace.append("obstruction "+str(local)+" collider="+str(contact.get_collider())+" normal="+str(normal))
+				if frame%30==0:
+					trace.append("%d: %s velocity=%s floor=%s paved=%s mounted=%s"%[frame,str(local),str(actor.velocity),str(actor.is_on_floor()),str(level.open_world.road_supports_travel(actor.global_position)),str(actor.motorcycle_active)])
+				if (local.z>descent_z and absf(local.y+hub.arrival_drop)<.6) if descending else (local.z<92.0 and absf(local.y-11.)<.6):
+					crossed=true
+					break
+			Input.action_release(&"move_forward")
+			if not crossed:
+				printerr("RAMP TRACE: "," | ".join(trace)," final=",hub.to_local(actor.global_position))
+			_expect(crossed and actor.motorcycle_active,"real rider crosses ramp side="+str(side)+" descent="+str(descending))
+			actor._set_motorcycle_active(false)
+	var port_guard:=hub.get_node("PortArrival/PortRoadGuard") as MeshInstance3D
+	var starboard_guard:=hub.get_node("StarboardArrival/RoadGuard") as MeshInstance3D
+	_expect(port_guard.material_override==starboard_guard.material_override,"both access rails use the same exposed steel finish")
+	var port_shape:=hub.get_node("PortArrival/PortRoadGuardBody").get_child(0) as CollisionShape3D
+	var starboard_shape:=hub.get_node("StarboardArrival/RoadGuardBody").get_child(0) as CollisionShape3D
+	_expect(port_shape.get_meta(&"crackshot_surface_id",-1)==starboard_shape.get_meta(&"crackshot_surface_id",-2),"both rail solids use the same surface identity")
 	if failures==0:
 		print("CRACKSHOT RANGES PASS: rebuilt span, three full port drills, museum, removed stealth, continuous rideable approach")
 	quit(int(failures>0))

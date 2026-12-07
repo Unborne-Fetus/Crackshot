@@ -4,6 +4,24 @@ const DECK_Y := 900.0
 const HALF_WIDTH := 29.0
 const HALF_LENGTH := 32.0
 const CEILING := 11.0
+const RELAY_LOCK_HEIGHT := 15.0
+const SHIFT_HEALTH_FRACTION := .55
+const SHIFT_WARNING_SECONDS := .8
+const SHIFT_RISE_SECONDS := .65
+const SHIFT_HEIGHT := 2.8
+const SHIFT_FULL_Y := SHIFT_HEIGHT*.5
+const SHIFT_STORED_Y := -SHIFT_FULL_Y
+const SHIFT_LOCATIONS := [Vector3(-9,0,3),Vector3(9,0,3)]
+
+var _rooftop_lock: Node3D
+var seals_during_fight := false
+var ghostlight_foundry := false
+var _phase_commander: CharacterBody3D
+var _phase_cover: Array[StaticBody3D] = []
+var _phase_guides: Array[MeshInstance3D] = []
+var _phase_amount: Array[float] = [0.,0.]
+var _phase_warning := 0.0
+var _phase_started := false
 const ENTRY := Vector3(0,.10,27)
 const BOSS := Vector3(0,.11,-11)
 const EXIT_DISTANCE := 4.5
@@ -42,6 +60,9 @@ func build(title: String,tint: Color,rooftop := false) -> void:
 		_slab("CoverBand",Vector3(width+.02,.10,2.42),at+Vector3.UP*2.75,glow_strip,false)
 	if rooftop:
 		_slab("WalkOnThreshold",Vector3(4.0,.024,.25),Vector3(0,.015,ENTRY.z-.8),glow_strip,false)
+		if ghostlight_foundry:
+			_skin_ghostlight_rooftop()
+			_build_phase_cover()
 		return
 	_slab("LiftThreshold",Vector3(7,.024,.32),ENTRY+Vector3(0,-.08,-2),glow_strip,false)
 	_label(title,Vector3(0,6.4,-31.87),tint,110,.014)
@@ -60,7 +81,139 @@ func build(title: String,tint: Color,rooftop := false) -> void:
 
 func contains_feet(at: Vector3) -> bool:
 	var p := to_local(at)
-	return absf(p.x)<=HALF_WIDTH and absf(p.z)<=HALF_LENGTH and p.y>=-.45 and p.y<=CEILING
+	return absf(p.x)<=HALF_WIDTH and absf(p.z)<=HALF_LENGTH and p.y>=-.45 and p.y<=(RELAY_LOCK_HEIGHT if is_instance_valid(_rooftop_lock) else CEILING)
+
+# The one reported relay has an open summit. Raise a visible lock field
+# only during this fight, with a physical cap so extra jumps cannot bypass it.
+# Turn the reported plain roof into an open Remnant forge. All armor
+# plates stay on top of or inside their existing collider, so fighting
+# sightlines and attack volumes remain the same.
+func _skin_ghostlight_rooftop() -> void:
+	var areas:=Node3D.new()
+	areas.name="GhostlightFoundryDeckwork"
+	add_child(areas)
+	var dark:=_material(Color("#30272a"),0.0,.41)
+	var plate:=_material(Color("#56413c"),0.0,.38)
+	var oxide:=_material(Color("#924d31"),.13,.23)
+	var seam:=_material(Color("#774734"),.08,.17)
+	var deck:=get_node("Deck/DeckMesh") as MeshInstance3D
+	deck.material_override=dark
+	for i in COVER.size():
+		var base:Vector3=COVER[i]
+		var width:=4.90 if i<4 else 3.7
+		_slab("FoundryCoverCrown",Vector3(width-.07,.044,2.26),base+Vector3.UP*3.579,plate,false,areas)
+		for direction:float in [-1.0,1.0]:
+			_slab("FoundryCoverHeel",Vector3(width-.24,.48,.03),base+Vector3(0,.28,direction*1.20),plate,false,areas)
+			_slab("FoundryCoverBrow",Vector3(width-.19,.28,.03),base+Vector3(0,3.35,direction*1.20),oxide,false,areas)
+	for side:float in [-1.,1.]:
+		for z:float in [-28.,-15.,-2.,11.,24.]:
+			_slab("BoltInParapetSkin",Vector3(.065,1.52,10.75),Vector3(side*29.01,1.02,z),plate,false,areas)
+			_slab("OxideParapetInlay",Vector3(.070,.17,7.15),Vector3(side*28.979,1.39,z),oxide,false,areas)
+		for z:float in [-30.5,-17.5,-4.5,8.5,21.5]:
+			_slab("ArmoredFloorJoin",Vector3(14.0,.010,.082),Vector3(side*19.0,.006,z),seam,false,areas)
+	var marker:=_material(Color("#755445"),.12,.12)
+	for z:float in [-24.,-7.,10.,22.]:
+		for side:float in [-1.0,1.0]:
+			_slab("InlaidFoundryLanes",Vector3(.055,.009,3.15),Vector3(side*2.5,.008,z),marker,false,areas)
+			(areas.get_child(areas.get_child_count()-1) as Node3D).rotation.y=side*.76
+
+# The Ghostlight foundry's armored shutters rise after the commander
+# takes substantial damage. They give the old open middle extra cover
+# without closing the central travel lane or invalidating summit exits.
+func _build_phase_cover() -> void:
+	var assembly := Node3D.new()
+	assembly.name = "FoundryPhaseShutters"
+	add_child(assembly)
+	var metal := _material(Color("#423433"),.03,.48)
+	var warning := _material(Color("#e6a35e"),.85,.10)
+	for at: Vector3 in SHIFT_LOCATIONS:
+		_slab("RetractableShield",Vector3(3.8,SHIFT_HEIGHT,1.30),at+Vector3.UP*SHIFT_STORED_Y,metal,true,assembly)
+		var slab := assembly.get_child(assembly.get_child_count()-1) as StaticBody3D
+		slab.collision_layer=0
+		slab.hide()
+		_phase_cover.append(slab)
+		_slab("ShiftWarning",Vector3(4.0,.024,1.52),at+Vector3.UP*.019,warning,false,assembly)
+		var guide := assembly.get_child(assembly.get_child_count()-1) as MeshInstance3D
+		guide.hide()
+		_phase_guides.append(guide)
+
+func bind_phase_commander(commander: CharacterBody3D) -> void:
+	if ghostlight_foundry:
+		_phase_commander=commander
+
+func _physics_process(delta: float) -> void:
+	if not is_instance_valid(_phase_commander) or not is_instance_valid(_rooftop_lock) \
+		or _phase_cover.is_empty() or _phase_commander.health<=0.0:
+		return
+	if not _phase_started:
+		if _phase_commander.health>_phase_commander.max_health*SHIFT_HEALTH_FRACTION:
+			return
+		_phase_started=true
+		_phase_warning=SHIFT_WARNING_SECONDS
+	if _phase_warning>0.0:
+		_phase_warning=maxf(_phase_warning-delta,0.)
+		for guide in _phase_guides:
+			guide.visible=fmod(_phase_warning,.26)>.10
+		return
+	var player := get_tree().get_first_node_in_group(&"player") as Node3D
+	for i in _phase_cover.size():
+		if _phase_amount[i]>=1.0:
+			continue
+		# Do not deploy into either actor (including jumps through the
+		# swept volume). Finish the staged move only after they clear it.
+		var at: Vector3=SHIFT_LOCATIONS[i]
+		var occupied:=_phase_occupied(at,_phase_commander) or _phase_occupied(at,player)
+		_phase_guides[i].visible=occupied
+		if occupied:
+			continue
+		var body:=_phase_cover[i]
+		body.show()
+		_phase_amount[i]=minf(1.,_phase_amount[i]+delta/SHIFT_RISE_SECONDS)
+		body.position.y=lerpf(SHIFT_STORED_Y,SHIFT_FULL_Y,smoothstep(0.,1.,_phase_amount[i]))
+		if _phase_amount[i]>=1.0:
+			body.collision_layer=1
+
+func _phase_occupied(at: Vector3,actor: Node3D) -> bool:
+	if not is_instance_valid(actor):
+		return false
+	var foot:=to_local(actor.global_position)-at
+	return absf(foot.x)<2.55 and absf(foot.z)<1.30 and foot.y>=-.5 and foot.y<SHIFT_HEIGHT+.55
+
+func _reset_phase_cover() -> void:
+	_phase_commander=null
+	_phase_started=false
+	_phase_warning=0.
+	for i in _phase_cover.size():
+		_phase_amount[i]=0.
+		var body:=_phase_cover[i]
+		body.collision_layer=0
+		body.position.y=SHIFT_STORED_Y
+		body.hide()
+		_phase_guides[i].hide()
+
+func set_rooftop_sealed(sealed: bool) -> void:
+	if not sealed:
+		_reset_phase_cover()
+		if is_instance_valid(_rooftop_lock):
+			var barrier := _rooftop_lock
+			_rooftop_lock = null
+			barrier.hide()
+			for wall: StaticBody3D in barrier.get_children():
+				wall.set_deferred(&"collision_layer",0)
+			barrier.queue_free()
+		return
+	if not seals_during_fight or is_instance_valid(_rooftop_lock):
+		return
+	_rooftop_lock = Node3D.new()
+	_rooftop_lock.name = "SummitLockField"
+	add_child(_rooftop_lock)
+	var field := _material(Color(.16,.64,.83,.16),.27,.06)
+	field.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var wall_h := RELAY_LOCK_HEIGHT+.5
+	for side in [-1.0,1.0]:
+		_slab("LockFlank",Vector3(.16,wall_h,66),Vector3(side*(HALF_WIDTH+.08),wall_h*.5,0),field,true,_rooftop_lock)
+		_slab("LockEnd",Vector3(60,wall_h,.16),Vector3(0,wall_h*.5,side*(HALF_LENGTH+.08)),field,true,_rooftop_lock)
+	_slab("LockCap",Vector3(60,.14,66),Vector3(0,RELAY_LOCK_HEIGHT+.36,0),field,true,_rooftop_lock)
 
 func _material(color: Color,emission: float,metal: float) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
@@ -72,13 +225,17 @@ func _material(color: Color,emission: float,metal: float) -> StandardMaterial3D:
 	mat.emission_energy_multiplier = emission
 	return mat
 
-func _slab(label: String,size: Vector3,at: Vector3,mat: Material,solid := true) -> void:
+func _slab(label: String,size: Vector3,at: Vector3,mat: Material,solid := true,parent: Node3D=null) -> void:
+	if not is_instance_valid(parent):
+		parent = self
 	var visual := MeshInstance3D.new()
 	visual.name = label+"Mesh"
 	var box := BoxMesh.new()
 	box.size = size
 	visual.mesh = box
 	visual.material_override = mat
+	if parent!=self:
+		visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if solid:
 		var body := StaticBody3D.new()
 		body.name = label
@@ -91,11 +248,11 @@ func _slab(label: String,size: Vector3,at: Vector3,mat: Material,solid := true) 
 		shape.shape = volume
 		body.add_child(shape)
 		body.add_child(visual)
-		add_child(body,true)
+		parent.add_child(body,true)
 	else:
 		visual.position = at
 		visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(visual,true)
+		parent.add_child(visual,true)
 
 func _label(value: String,at: Vector3,tint: Color,font: int,pixel: float,yaw := 0.0) -> void:
 	var sign := Label3D.new()

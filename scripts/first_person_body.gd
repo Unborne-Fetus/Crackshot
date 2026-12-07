@@ -497,6 +497,9 @@ func pose(root_pose: Transform3D, velocity: Vector3, phase: float, grounded: boo
 		var hip := Vector3(side*.111,height-.043,depth+.015)
 		var heel := Vector3(side*(.145+.050*_slide)+lateral*sweep*step*.47,
 			.012+lift*(.094-.046*_duck),-.151+side*.018-advance*sweep*step-.46*_slide)
+		# One heel skims out in front; the trailing boot gathers under the
+		# bent knee. This also keeps the unimported fallback asymmetrical.
+		heel += Vector3(0.0,.028 if side<0.0 else .052,-.105 if side<0.0 else .475)*_slide
 		if not grounded:
 			heel += Vector3(0,.115+.025*side,-.09+.09*side)
 		var ankle := heel+Vector3.UP*.076

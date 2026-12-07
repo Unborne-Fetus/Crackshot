@@ -58,6 +58,8 @@ func _run() -> void:
 	var launcher := guard(24.0)
 	var minigun := guard(27.0)
 	var rocket_commander := guard(32.0,true)
+	var armored_torso := guard(36.0)
+	armored_torso.sidearm_headshot_only = true
 	await ticks(3)
 	shot(pistol,2,14.0)
 	shot(auto,1,34.0)
@@ -67,12 +69,15 @@ func _run() -> void:
 	shot(close_shotgun,0,2.1)
 	shot(commander,1,12.0)
 	shot(torso,2,8.0,false)
+	shot(armored_torso,2,8.0,false)
 	expect(not pistol.enabled and not auto.enabled and not rifle.enabled,"a clean head hit kills a full-health target with each stock bullet weapon")
 	expect(guns.magazines[3]==12,"Farline retains headshot refill")
 	expect(far_shotgun.enabled and is_equal_approx(far_shotgun.health,483.0) and not close_shotgun.enabled,"shotgun head impacts at range are normal, while point-blank is lethal")
 	expect(commander.enabled and is_equal_approx(commander.max_health-commander.health,17.0*1.85),
 		"clean automatic head hit deals finite weak-point damage to an armored commander")
-	expect(torso.enabled and is_equal_approx(torso.health,483.0),"non-head pistol collision keeps normal damage")
+	expect(not torso.enabled,"an ordinary Remnant falls to a real sidearm torso collision")
+	expect(armored_torso.enabled and is_equal_approx(armored_torso.health,483.0),
+		"an explicitly armored Remnant keeps normal damage at the same torso collision")
 	var head: Vector3 = launcher._head_collision.global_position
 	cam.global_position = head+Vector3.BACK*8.0
 	guns._fire_commander_rocket(false)

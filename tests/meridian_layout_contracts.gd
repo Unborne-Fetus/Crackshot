@@ -49,12 +49,20 @@ func _run_mode(which:String, prefix:String) -> void:
 		"training_guides":
 			var lenses:=0
 			var lips:=0
+			var longer_lenses:=0
+			var longer_lips:=0
 			var root_guide:=hub.get_node("KeelRouteGuideLenses")
 			for piece:Node in root_guide.get_children():
 				if not piece is MeshInstance3D:
 					continue
 				var b:=piece.mesh as BoxMesh
+				var east:bool=piece.position.x>0.0
+				if east:
+					var start:float=piece.position.z-b.size.z*.5
+					var finish:float=piece.position.z+b.size.z*.5
+					_expect(absf(start-23.0)<.001 and absf(finish-67.0)<.001,"extended paired lights and lips preserve the bow endpoint")
 				if str(piece.name).begins_with("RecessedRouteLens"):
+					longer_lenses+=int(east)
 					lenses+=1
 					_expect(piece.material_override==base.floor_guide_material(&"floor_guide_amber"),"guide uses the actual Amber day/night material")
 					_expect(b.size.y<.04 and piece.position.y+b.size.y*.5<11.04,"lens stays shallow")
@@ -62,8 +70,12 @@ func _run_mode(which:String, prefix:String) -> void:
 						_expect(_floor(hub,Vector3(piece.position.x,11,piece.position.z+b.size.z*t)),"training guide never replaces solid flooring")
 				elif str(piece.name).begins_with("RecessedRouteLip"):
 					lips+=1
+					longer_lips+=int(east)
 					_expect(piece.material_override==base.floor_guide_material(&"floor_guide_lip"),"same steel bezel recipe")
 			_expect(lenses==8 and lips==lenses*2,"paired bezels on every hub/training direction")
+			_expect(longer_lenses==2 and longer_lips==4 and root_guide.find_children("*","StaticBody3D",true,false).is_empty(),
+				"only the marked pair and their four visual lips extend; the deck remains the collision owner")
+			_expect(_floor(hub,Vector3(95.1,11,36.106)),"marked recessed lens now spans its exact live deck location")
 		"carrier":
 			for name_:String in ["PortKeel","StarboardKeel"]:
 				var wing:=hub.get_node_or_null(name_)
@@ -91,8 +103,13 @@ func _run_mode(which:String, prefix:String) -> void:
 					counts[key]=counts.get(key,0)+1
 					sign_z[key]=label.position.z
 					_expect(label.font.get_string_size(label.text).x*label.pixel_size<9.3 if label.font!=null else label.pixel_size>0.0,"mounted label stays on fitted plate")
-			for title:String in ["MERIDIAN","MUSEUM","SKYWAY ELEVATOR","COMBAT SIM / LIVE DRILL","TARGET PRACTICE","COMBAT SIM / TUTORIAL"]:
+			for title:String in ["MERIDIAN","SKYWAY ELEVATOR","COMBAT SIM / LIVE DRILL","TARGET PRACTICE","COMBAT SIM / TUTORIAL"]:
 				_expect(counts.get(title,0)==1,"one unambiguous physical "+title+" sign")
+			_expect(not counts.has("MUSEUM"),"the unsupported museum sign is removed from the shared approach")
+			var boards := hub.get_node("KeelWayfinding").find_children("PhysicalSignBacking*","MeshInstance3D",false,false)
+			_expect(boards.size()==5,"exactly the other five original boards remain")
+			for board: MeshInstance3D in boards:
+				_expect(board.position.distance_to(Vector3(91,16.75,36.15))>1.0,"no leftover backing at the floating museum sign")
 			for retired:String in ["STEALTH","PRESSURE HALL","SENTRY FOUNDRY","TUTORIAL"]:
 				_expect(not counts.has(retired),"no retired signage: "+retired)
 			for pair:Array in [["COMBAT SIM / LIVE DRILL",36.4],["TARGET PRACTICE",-33.6],["COMBAT SIM / TUTORIAL",61.4]]:

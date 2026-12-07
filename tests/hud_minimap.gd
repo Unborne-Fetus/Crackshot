@@ -1,4 +1,9 @@
 extends SceneTree
+const SleevePreview := preload("res://tests/sleeve_preview_regression.gd")
+const LadderPitch := preload("res://tests/ladder_pitch_regression.gd")
+const NavigationFit := preload("res://tests/navigation_fit_regression.gd")
+const RewardRegression := preload("res://tests/reward_notice_regression.gd")
+const SelectorRegression := preload("res://tests/selector_traversal_regression.gd")
 const Map = preload("res://scripts/hud_minimap.gd")
 const World = preload("res://scripts/open_world.gd")
 const Bore = preload("res://scripts/frontier_tunnels.gd")
@@ -59,6 +64,7 @@ func _verify_bore_overlay(minimap: Control,world: Node3D) -> void:
 
 
 func _run() -> void:
+	SleevePreview.check_preview(root,check)
 	check(Map.map_offset(Vector2(0,240),Vector2.ZERO,74).is_equal_approx(Vector2(0,-74)),"north stays at the top")
 	check(Map.map_offset(Vector2(120,0),Vector2.ZERO,74).is_equal_approx(Vector2(37,0)),"east stays right at the correct scale")
 	var outline := Map.district_outline(Vector2(20,40),10.0)
@@ -80,8 +86,27 @@ func _run() -> void:
 	game._apply_capture_state(1.0,true)
 	game._update_atlas()
 	check(game.minimap.visible and game.minimap.mouse_filter==Control.MOUSE_FILTER_IGNORE,"minimap appears in Meridian without blocking controls")
+	SelectorRegression.check_traversal(game,check)
+	var ladder := Marker3D.new()
+	game.add_child(ladder)
+	LadderPitch.check_pitch(ladder,check)
+	ladder.free()
+	RewardRegression.check_notices(game,check)
 	await process_frame
 	await process_frame
+	check((game.touch_mode and game.minimap.offset_top>=34.0) or
+		(not game.touch_mode and game.minimap.offset_top<30.0 and game.minimap.anchor_right==1.0),
+		"desktop minimap keeps its upper margin; touch keeps the frame meter clear")
+	game._layout_minimap_for(Vector2(390,844),true)
+	var frame_meter := game.hud.get_node("FrameMeter") as Label
+	check(game.minimap.offset_top>=frame_meter.position.y+frame_meter.size.y,
+		"portrait minimap does not overlap the actual frame meter")
+	game._layout_minimap()
+	check(not game.hud.has_node("ScorePanel") and not game.score_label.is_visible_in_tree(),
+		"in-play upper corner no longer shows the status plaque")
+	var build_stamp := game.menu_card.get_node_or_null("PauseBuildStamp") as Label
+	check(game.score_label.get_parent()==game.menu_card and build_stamp!=null and build_stamp.text.contains(game.version),
+		"pause still shows field status and running version")
 	var world = game.arena.open_world
 	game.minimap._cache_station()
 	var station_lines:Array[PackedVector2Array]=game.minimap._station_lines
@@ -143,6 +168,7 @@ func _run() -> void:
 		and game.navigation_hint.get_theme_font_size("font_size")>=34,"portrait navigation text scales with the logical canvas")
 	game._layout_navigation_for(Vector2(1152,648))
 	check(game.navigation_hint.get_theme_font_size("font_size")==14,"landscape restores compact guidance")
+	NavigationFit.check_layout(game,check)
 	game.player._set_motorcycle_active(true)
 	game.player.camera.global_basis = Basis.IDENTITY
 	game._update_atlas()

@@ -45,6 +45,8 @@ func _fight(dodge: bool, spin: float, profile: int) -> Dictionary:
 		if not boss.enabled or player.health<=0.0:
 			break
 		for wave: Dictionary in boss._events:
+			if not (wave.marker as Node3D).visible:
+				continue
 			if wave.kind not in ["arena_intercept","ghostlight_lane"]:
 				continue
 			var id: int = wave.marker.get_instance_id()

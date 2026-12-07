@@ -1,4 +1,5 @@
 extends SceneTree
+const LadderPitch := preload("res://tests/ladder_pitch_regression.gd")
 
 const World := preload("res://scripts/open_world.gd")
 const Towers := preload("res://scripts/waypoint_towers.gd")
@@ -38,6 +39,7 @@ func _run() -> void:
 	var ladder := tower.get_node("RelayLadder") as Marker3D
 	expect(absf(REPORT_FEET.x-ladder.global_position.x)<.02
 		and absf(REPORT_FEET.z-ladder.global_position.z)<.02,"reproduce the marked report ladder, not a nearby relay")
+	LadderPitch.check_pitch(ladder,expect)
 	var rung_mesh := tower.get_node("LadderRungs") as MultiMeshInstance3D
 	expect(int(ladder.get_meta(&"rung_count"))==rung_mesh.multimesh.instance_count,
 		"rung spacing and count belong to the actual Relay 21 ladder geometry")
