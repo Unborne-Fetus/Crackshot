@@ -159,14 +159,15 @@ static func check_layout(game: Node,check: Callable) -> void:
 	var update_label := Label.new()
 	update_label.text = "UPDATE READY   /   INSTALL FROM PAUSE MENU"
 	update_label.add_theme_font_size_override("font_size",13)
-	update_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	update_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	game.hud.add_child(update_label)
 	for viewport_size: Vector2 in [Vector2(1152,648),Vector2(320,640),Vector2(640,160),Vector2(120,60),Vector2(24,16),Vector2(1152,648)]:
 		game._layout_windows_update_notice_for(update_label,viewport_size)
 		var bottom := viewport_size.y+update_label.offset_bottom
 		var extent := update_label.size*update_label.scale
 		check.call(extent.x<=viewport_size.x+.1 and bottom-extent.y>=-.1 and bottom<=viewport_size.y+.1,
-			"update notification stays inside the viewport")
+			"update notification stays inside %s (size %s, scale %s, bottom %.2f)"%[
+				viewport_size,update_label.size,update_label.scale,bottom])
 		check.call(update_label.scale.x>0.0 and is_equal_approx(update_label.scale.x,update_label.scale.y),
 			"update notification retains uniform text scale")
 		if viewport_size==Vector2(1152,648):
