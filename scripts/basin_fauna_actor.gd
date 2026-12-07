@@ -787,8 +787,12 @@ func _resting_gesture(delta: float) -> Vector4:
 	# idle gesture without changing locomotion or the physics body.
 	_idle_break_phase=fposmod(_idle_break_phase+delta*(.19+.037*float(species%7)),TAU)
 	var accent := pow(maxf(0.0,sin(_idle_break_phase)),8.0)
-	var secondary: Vector4 = IDLE_BREAK_GESTURES[species]*accent
-	return (Vector4(amplitude.x*pulse,amplitude.y*sweep,amplitude.z*sin(_idle_phase*2.0),amplitude.w*pulse)+secondary)*rest
+	# Let the occasional gesture take over the regular cycle rather than
+	# stacking two conflicting poses. Both clocks keep advancing, so the
+	# original idle resumes smoothly without a phase jump.
+	var primary := Vector4(amplitude.x*pulse,amplitude.y*sweep,amplitude.z*sin(_idle_phase*2.0),amplitude.w*pulse)
+	var secondary: Vector4 = IDLE_BREAK_GESTURES[species]
+	return primary.lerp(secondary,accent)*rest
 
 func _advance_wing_phase(delta: float,rate: float) -> float:
 	var step := maxf(delta,0.0)*maxf(rate,0.0)
