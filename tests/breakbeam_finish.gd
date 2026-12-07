@@ -79,8 +79,10 @@ func _run() -> void:
 	Room._add_breakbeam_display_lights(display,just_display.model)
 	var lamp_rig := display.get_node("BreakbeamDisplayLights")
 	var case_mesh := just_display.chassis.get_node("ApprovedBreakbeamExterior") as MeshInstance3D
+	var held_mask: int = 1 << (preload("res://scripts/atrium_wall_mirrors.gd").HELD_VIEW_LAYER - 1)
 	_check(lamp_rig.get_child_count()==3 and case_mesh.layers==(1|Room.BREAKBEAM_DISPLAY_MASK)
-		and body.layers==1,"scoped exhibit lamps never affect the player's existing viewmodel or world")
+		and body.layers==held_mask and (held_mask & Room.BREAKBEAM_DISPLAY_MASK)==0
+		and (1 & Room.BREAKBEAM_DISPLAY_MASK)==0,"scoped exhibit lamps remain isolated from held geometry and world")
 	for lamp: OmniLight3D in lamp_rig.get_children():
 		_check(lamp.light_cull_mask==Room.BREAKBEAM_DISPLAY_MASK and not lamp.shadow_enabled,"a bounded shadow-free display lamp")
 	display.free()
