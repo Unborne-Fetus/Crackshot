@@ -125,6 +125,31 @@ func _run() -> void:
 			var shape:=bell.mesh as CylinderMesh
 			_check(shape!=null and not shape.cap_bottom and shape.bottom_radius>shape.top_radius,"open nozzle expands downward")
 		_check(keel.find_children("ThrusterLip*","MeshInstance3D",false,false).size()==4,"four finished nozzle rims per keel")
+		for family:String in ["ThrusterNozzle","ThrusterLip"]:
+			var profiles:=keel.find_children(family+"*","MeshInstance3D",false,false)
+			var owners:=keel.find_children(family+"*","StaticBody3D",false,false)
+			_check(profiles.size()==4 and owners.size()==4,"four matching physical "+family+" profiles")
+			for profile:MeshInstance3D in profiles:
+				var matched:=0
+				for owner:StaticBody3D in owners:
+					if not owner.position.is_equal_approx(profile.position):
+						continue
+					var physical:=owner.get_child(0) as CollisionShape3D
+					var surface:=physical.shape as ConcavePolygonShape3D
+					if surface!=null and surface.backface_collision and not physical.disabled and owner.collision_layer==1 and surface.get_faces().size()==profile.mesh.get_faces().size():
+						matched+=1
+					var point:=profile.global_position
+					if family=="ThrusterLip":
+						point.y-=.055
+					var outer:=point+Vector3.RIGHT*3.8
+					var inner:=point+Vector3.RIGHT*2.0
+					_check(cast(outer,inner).get("collider")==owner,"exterior shell blocks crossing")
+					_check(cast(inner,outer).get("collider")==owner,"interior shell blocks crossing")
+				_check(matched==1,"one exact collision surface for "+String(profile.name))
+		for bell:MeshInstance3D in bells:
+			var axis:=bell.global_position
+			_check(cast(axis-Vector3.UP*1.1,axis+Vector3.UP*.35).is_empty(),"open throat remains unobstructed below core")
+		_check(keel.find_children("ThrusterExhaust*","StaticBody3D",false,false).is_empty(),"glowing exhaust remains cosmetic")
 		for outlet: Node in outlets:
 			var mesh:=outlet as MeshInstance3D
 			var finish:=mesh.material_override as StandardMaterial3D

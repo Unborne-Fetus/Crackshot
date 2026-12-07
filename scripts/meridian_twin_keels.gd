@@ -464,8 +464,8 @@ func _keel(side: float) -> void:
 		# Open tapered bell: the glowing circular throat remains recessed
 		# inside the dark nozzle. The same eight finishes drive the easter egg.
 		var center:=Vector3(side*KEEL_CENTER,0.0,z)
-		_thruster_ring(n,"ThrusterNozzle",center+Vector3.UP*.02,2.18,3.25,1.45,"keel",false)
-		_thruster_ring(n,"ThrusterLip",center-Vector3.UP*.69,3.26,3.26,.16,"frame",false)
+		_thruster_ring(n,"ThrusterNozzle",center+Vector3.UP*.02,2.18,3.25,1.45,"keel",false,true)
+		_thruster_ring(n,"ThrusterLip",center-Vector3.UP*.69,3.26,3.26,.16,"frame",false,true)
 		var outlet:=_thruster_ring(n,"ThrusterExhaust",center+Vector3.UP*.65,2.05,2.05,.13,"thruster_glow",true)
 		var individual := (_colors["thruster_glow"] as StandardMaterial3D).duplicate() as StandardMaterial3D
 		outlet.material_override=individual
@@ -988,7 +988,7 @@ func _update_party_beam_pose(index:int) -> void:
 	_party_beam_yokes[index].basis=yoke_basis
 	_party_beam_heads[index].basis=yoke_basis*Basis(Vector3.RIGHT,pitch)
 
-func _thruster_ring(parent: Node3D,label: String,at: Vector3,top: float,bottom: float,height: float,finish: String,capped: bool) -> MeshInstance3D:
+func _thruster_ring(parent: Node3D,label: String,at: Vector3,top: float,bottom: float,height: float,finish: String,capped: bool,solid:=false) -> MeshInstance3D:
 	var shape:=CylinderMesh.new()
 	shape.top_radius=top
 	shape.bottom_radius=bottom
@@ -1003,6 +1003,16 @@ func _thruster_ring(parent: Node3D,label: String,at: Vector3,top: float,bottom: 
 	mesh.material_override=_colors[finish]
 	parent.add_child(mesh,true)
 	mesh.position=at
+	if solid:
+		# Use the open rendered shell, not a capped cylinder or convex
+		# approximation that would block the visible hollow throat.
+		var body:=_body(parent,label+"Body")
+		body.position=at
+		var collision:=CollisionShape3D.new()
+		var shell:=shape.create_trimesh_shape()
+		shell.backface_collision=true
+		collision.shape=shell
+		body.add_child(collision)
 	return mesh
 
 # Derive the clear pane's two ends from the bow shoulders so adjoining

@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 615 (v0.615.0)
+
+- Match collision to all eight hollow thruster nozzles and eight lower rims without closing the open throats or adding colliders to the luminous exhaust. Verify both sides of each shell and exact collision ownership.
+
 ## Field Test 614 (v0.614.0)
 
 - Release stopped soundtrack streams before queued selection changes, preserving audible crossfades while preventing silent voices from holding up the next recording. Extend the focused score regression for interruption, fade envelopes, disable and restart.
