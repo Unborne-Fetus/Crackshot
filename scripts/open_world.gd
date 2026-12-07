@@ -303,6 +303,8 @@ var _dormant_flora: Dictionary[Vector2i, Array] = {}
 var _dormant_flora_face_bytes := 0
 var _stream_queue: Array[Vector2i] = []
 var _background_stream_frame := -1
+var _far_canopy: RefCounted
+var _far_canopy_allowed := true
 var _coarse: Dictionary = {}
 var _coarse_queue: Array[Vector2i] = []
 var _coarse_cell_cache: Dictionary = {}
@@ -524,18 +526,85 @@ func initialize(yield_frames: bool=false) -> void:
 	var ship_launches:Array[Vector3]=[]
 	var hub:Node3D=base._new_hub
 	if is_instance_valid(hub):
-		# Launch along the open upper perimeter, away from the globe
-		# and the indoor arrival ceiling. These anchors have no gameplay.
-		for launch:Vector3 in [Vector3(-93,25,-57),Vector3(91,25,-57),Vector3(-82,25,56)]:
-			ship_launches.append(to_local(hub.to_global(launch)))
+		# Three fixed, roof-mounted festival lanterns give the rendered
+		# celebration a visible source. No gameplay or physical projectiles.
+		for foot:Vector3 in [Vector3(-93,hub.PORT_ROOF_Y,-57),Vector3(91,22.64,-57),Vector3(-82,hub.PORT_ROOF_Y,56)]:
+			var source:=_add_meridian_festival_lantern(hub,foot)
+			ship_launches.append(to_local(source.global_position))
 	_settlement_party_beacons.build(points,ship_launches)
 	initialized = true
+	var mode := int(windows_expansion_enabled())
+	var canopy_path := "res://generated/basin_canopy_%d.cslod" % mode
+	if FileAccess.file_exists(canopy_path):
+		var candidate := preload("res://scripts/basin_far_canopy.gd").new()
+		if candidate.load_asset(canopy_path,mode):
+			_far_canopy = candidate
 	if yield_frames:
 		print("CRACKSHOT WEB BOOT: Meridian base assembled")
 
-func update_settlement_party_beacons(phase:float,strength:float,delta:float,clip:float) -> void:
+func _add_meridian_festival_lantern(hub:Node3D,foot:Vector3) -> Node3D:
+	var lantern:=Node3D.new()
+	lantern.name="FestivalLantern"
+	hub.add_child(lantern,true)
+	lantern.position=foot
+	var brass:=StandardMaterial3D.new()
+	brass.albedo_color=Color("#b48555")
+	brass.metallic=.48
+	brass.roughness=.55
+	var glow:=StandardMaterial3D.new()
+	glow.albedo_color=Color("#ffdf9b")
+	glow.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	var plinth:=MeshInstance3D.new()
+	plinth.name="LanternPlinth"
+	var base_mesh:=BoxMesh.new()
+	base_mesh.size=Vector3(1.25,.22,1.25)
+	plinth.mesh=base_mesh
+	plinth.material_override=brass
+	lantern.add_child(plinth)
+	plinth.position.y=.11
+	var lantern_body:=MeshInstance3D.new()
+	lantern_body.name="LanternGem"
+	var gem:=PrismMesh.new()
+	gem.size=Vector3(.75,1.30,.75)
+	lantern_body.mesh=gem
+	lantern_body.material_override=glow
+	lantern_body.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	lantern.add_child(lantern_body)
+	lantern_body.position.y=.87
+	var wreath:=MeshInstance3D.new()
+	wreath.name="LanternWreath"
+	var ring:=TorusMesh.new()
+	ring.inner_radius=.48
+	ring.outer_radius=.56
+	ring.rings=24
+	ring.ring_segments=6
+	wreath.mesh=ring
+	wreath.material_override=brass
+	lantern.add_child(wreath)
+	wreath.position.y=1.42
+	var origin:=Node3D.new()
+	origin.name="CelebrationOrigin"
+	lantern.add_child(origin)
+	origin.position.y=1.65
+	return origin
+
+func sync_meridian_festival_origins() -> void:
+	# The arena rotates the assembled station after world initialization.
+	# Re-anchor decorative origins once the final station transform is set.
+	if not is_instance_valid(_settlement_party_beacons) or not is_instance_valid(base):
+		return
+	var hub:Node3D=base._new_hub
+	var lanterns:Array[Node]=hub.find_children("FestivalLantern*","Node3D",false,false)
+	for i in mini(lanterns.size(),_settlement_party_beacons.meridian_celebrations.size()):
+		var source:Node3D=lanterns[i].get_node("CelebrationOrigin")
+		var at:Vector3=_settlement_party_beacons.to_local(source.global_position)
+		_settlement_party_beacons._meridian_launches[i]=at
+		_settlement_party_beacons.meridian_celebrations[i].position=at
+
+func update_settlement_party_beacons(phase:float,strength:float,delta:float,clip:float,observer:=Vector3.INF) -> void:
 	if is_instance_valid(_settlement_party_beacons):
-		_settlement_party_beacons.tick(phase,strength,delta,clip)
+		var local_observer:Vector3=_settlement_party_beacons.to_local(observer) if observer.is_finite() else Vector3.INF
+		_settlement_party_beacons.tick(phase,strength,delta,clip,local_observer)
 	if is_instance_valid(base) and is_instance_valid(base._new_hub):
 		var hub:Node3D=base._new_hub
 		_party_ship_show=strength>0.0 or hub._rainbow_active or hub._party_ball_rise>0.0 or hub._party_hatch_open>0.0
@@ -2512,6 +2581,8 @@ func update_view(player_position: Vector3, ai_enabled: bool, landing_only := fal
 	var cold_walk_handoff := false
 	if center != _focus:
 		_focus = center
+		if _far_canopy!=null:
+			_far_canopy.set_view(self,_origin(center)+_cell_extent(center)*.5,_far_canopy_allowed)
 		if landing_only:
 			_prune_coarse(_coarse_key(center),_effective_horizon_radius())
 		_stream_queue.clear()
@@ -2594,6 +2665,10 @@ func update_view(player_position: Vector3, ai_enabled: bool, landing_only := fal
 		if web:
 			_web_next_coarse = now+36
 		_step_coarse(center)
+	# Stream visual trees with a separate small budget, never during
+	# landing or a multi-tick catch-up after foreground terrain work.
+	if background_step and _far_canopy!=null:
+		_far_canopy.step(self)
 	if not landing_only:
 		_stream_fort_garrison(player_position,center)
 	_step_far_pursuit(ai_enabled)
@@ -2716,6 +2791,11 @@ func set_graphics_horizon(groups: int) -> void:
 	_coarse_queue.clear()
 	_coarse_focus = Vector2i(-999,-999)
 
+func set_far_canopy_allowed(allowed: bool) -> void:
+	_far_canopy_allowed = allowed
+	if _far_canopy!=null and _valid_cell(_focus):
+		_far_canopy.set_view(self,_origin(_focus)+_cell_extent(_focus)*.5,allowed)
+
 func _prune_coarse(group: Vector2i,horizon_radius: int) -> void:
 	for key: Vector2i in _coarse.keys():
 		var d: Vector2i = (key-group).abs()
@@ -2723,6 +2803,8 @@ func _prune_coarse(group: Vector2i,horizon_radius: int) -> void:
 			var old: MeshInstance3D = _coarse[key]
 			old.queue_free()
 			_coarse.erase(key)
+			if _far_canopy!=null:
+				_far_canopy.drop(key)
 			_coarse_cell_cache.erase(key)
 			_coarse_road_cache.erase(key)
 	for key: Vector2i in _coarse_pending_steps.keys():
@@ -2811,13 +2893,16 @@ func _build_coarse(key: Vector2i,bake_cache: Dictionary={}) -> void:
 	node.position = _world(start)
 	var cache: Dictionary = _coarse_cell_cache.get_or_add(key,{})
 	var terrain := [PackedVector3Array(),PackedVector3Array(),PackedColorArray(),PackedInt32Array()]
-	var decks := [PackedVector3Array(),PackedVector3Array(),PackedColorArray(),PackedVector2Array()]
+	var decks := [PackedVector3Array(),PackedVector3Array(),PackedColorArray(),PackedVector2Array(),PackedVector2Array()]
+	var owned: Dictionary = {}
 	for ky in COARSE_GROUP_SIZE:
 		for kx in COARSE_GROUP_SIZE:
 			var cell := key*COARSE_GROUP_SIZE + Vector2i(kx,ky)
 			if not _valid_cell(cell) or chunks.has(cell):
 				continue
 			var entry := _cached_coarse_cell(cache,cell,start,bake_cache)
+			if _far_canopy!=null:
+				owned[cell] = entry
 			var data: Array = entry[1]
 			var vertex_base: int = terrain[0].size()
 			terrain[0].append_array(data[Mesh.ARRAY_VERTEX])
@@ -2831,6 +2916,7 @@ func _build_coarse(key: Vector2i,bake_cache: Dictionary={}) -> void:
 				decks[1].append_array(road[Mesh.ARRAY_NORMAL])
 				decks[2].append_array(road[Mesh.ARRAY_COLOR])
 				decks[3].append_array(road[Mesh.ARRAY_TEX_UV])
+				decks[4].append_array(road[Mesh.ARRAY_TEX_UV2])
 	var deck := node.get_node_or_null(^"HorizonRoadways") as MeshInstance3D
 	if decks[0].is_empty():
 		if is_instance_valid(deck):
@@ -2845,6 +2931,8 @@ func _build_coarse(key: Vector2i,bake_cache: Dictionary={}) -> void:
 			node.add_child(deck)
 		deck.mesh = _coarse_mesh(decks,true)
 	node.mesh = null if terrain[0].is_empty() else _coarse_mesh(terrain,false)
+	if _far_canopy!=null:
+		_far_canopy.sync_group(self,key,node,owned)
 
 func _cached_coarse_cell(cache: Dictionary,cell: Vector2i,start: Vector2,bake_cache: Dictionary) -> Array:
 	# Base terrain is immutable. Only a nearby detail ownership change
@@ -2867,6 +2955,8 @@ func _coarse_mesh(data: Array, road: bool) -> ArrayMesh:
 	arrays[Mesh.ARRAY_NORMAL] = data[1]
 	arrays[Mesh.ARRAY_COLOR] = data[2]
 	arrays[Mesh.ARRAY_TEX_UV if road else Mesh.ARRAY_INDEX] = data[3]
+	if road:
+		arrays[Mesh.ARRAY_TEX_UV2] = data[4]
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 	return mesh
@@ -4857,7 +4947,13 @@ func _road_strips(key: Vector2i,include_forts: bool=false) -> Array[Dictionary]:
 		return _paint_junction_cells[cache_key]
 	var strips: Array[Dictionary] = []
 	for line: Array in _roads.get(key,_empty):
-		strips.append(Road.footprint(_relay_terminal_line(line)))
+		var visual_line := _relay_terminal_line(line)
+		var strip := Road.footprint(visual_line)
+		var a: Vector2 = visual_line[0]
+		var b: Vector2 = visual_line[1]
+		if windows_expansion_enabled() and absf(b.y-GHOSTLIGHT_PAVEMENT_END)<.025 				and maxf(absf(a.x),absf(b.x))<=.04 and b.y>a.y 				and Vector2(visual_line[3]).length()<.20:
+			strip = Road.rounded_terminal(strip)
+		strips.append(strip)
 	if include_forts:
 		var at := _origin(key)
 		for site: int in _fort_cells.get(key,_empty):

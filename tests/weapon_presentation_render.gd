@@ -198,6 +198,11 @@ func _capture_held(arena:Node3D,view:Camera3D,weapon:Node3D)->void:
 	weapon._process(.01)
 	_verify(not navy.seated_visual.visible and weapon._sidearm_cases.size() == 6,
 		"drop clears the display and shows six world-space cases")
+	for entry in weapon._sidearm_cases:
+		var casing := entry.node as MeshInstance3D
+		_verify(casing.has_node("Rim") and casing.has_node("DarkInset"),
+			"ejected decorative case has a distinct rim and dark inset")
+
 	await _shot("09b-reload-case-drop")
 	weapon.tick_timers(duration*.232)
 	weapon._process(.01)

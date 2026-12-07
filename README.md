@@ -4,6 +4,121 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 708 (v0.708.0)
+
+- Keep exterior illumination consistent when descending from the port roof onto the inboard race supports; add coverage of the recorded route and preserve the covered deck profile.
+
+## Field Test 707 (v0.707.0)
+
+- Correct the typed festival-origin lookup for Godot compilation, retaining the unpublished 706 visual and glazing changes.
+
+## Field Test 706 (v0.706.0)
+
+- Add synchronized decorative festival light accents and visible rooftop lantern origins; keep effects aligned with the final station rotation.
+- Fit two framed port approach windows to existing structural supports while preserving the central access opening.
+
+## Field Test 705 (v0.705.0)
+
+- Avoid local settlement spotlight updates outside their physical influence during the Meridian music show; keep visible distant beams, exact pause behavior and proximity restoration.
+
+## Field Test 704 (v0.704.0)
+
+- Add four stylized close-range finisher animations with different timing, movement and impact feedback. The eight existing loaded animations, the empty sequence, and the underlying combat rules are unchanged.
+
+## Field Test 703 (v0.703.0)
+
+- Update the packaged museum walkthrough to verify a continuous inner guard and preserve the sealed outer elevator entrance ends; carry forward the unpublished 701–702 repair.
+
+## Field Test 702 (v0.702.0)
+
+- Correct the regression test's duplicate local variable; carry forward the unpublished Field Test 701 inner racetrack guard repair.
+
+## Field Test 701 (v0.701.0)
+
+- Close the inner racetrack guard gap opposite the Meridian elevator while preserving the outer entrance, with two-way collision and a complete visible rail.
+
+## Field Test 700 (v0.700.0)
+
+- Keep the first-person view clear when a nearby understory leaf bends back along the line of sight. Preserve roots, collision, distant foliage, and detached views.
+- Ship the four report changes staged in Field Test 699 together; Field Test 699 did not pass Windows publication.
+
+## Field Test 699 (v0.699.0)
+
+- When the revolver is empty, close-range finishers use three empty clicks, a quick inspection, and a final contact beat. The action consumes no ammunition and preserves the equipped slot.
+- Add stylized spray and temporary pooling to damageable fauna, Remnants and Commanders, never the player.
+- Make flexible Basin foliage bend clear of the first-person view without changing roots or collisions.
+- Remove the unsupported museum wayfinding board from the open approach. Both gallery entrances and the surrounding signs stay intact.
+
+## Field Test 698 (v0.698.0)
+
+- Replace the normal close-range finisher rotation with eight sidearm animations. The existing range, cover checks, chain limit, equipped slot, and ammo are unchanged.
+- Make the revolver’s incoming reload props visibly distinct from the seated rounds and ejected cases.
+
+## Field Test 697 (v0.697.0)
+
+- Give Breakbeam a heavier slam, the revolver a sharper bang, and Longbreath a stronger crack. Gridline, firing mechanics, and the effects volume setting are unchanged.
+
+## Field Test 696 (v0.696.0)
+
+- Show live FPS and average frame time in the top-left gameplay HUD. The reading uses real elapsed time, so gameplay slow motion does not distort it. The touch minimap sits just below it.
+
+## Field Test 695 (v0.695.0)
+
+- Restore the Web release check for waypoint battles. The test now changes distance when a commander telegraphs a ring attack, then verifies the same armor windows, keycard pickup, and fast-travel unlock. Gameplay is unchanged.
+
+## Field Test 694 (v0.694.0)
+
+- Play the original Meridian Daybreak cue on the title screen and its settings. Leave the title cue behind when deploying rather than layering it over play.
+- Fade the score in 0.55 seconds when it yields to play state or radio, with quicker transitions between gameplay moods. Keep natural track overlaps unhurried and leave more room for game sounds.
+- Level the 33 recomposed soundtrack cues without changing the arrangements. Correct the Web road-apron test to verify the existing beveled profile and collider; the road itself is unchanged.
+
+## Field Test 693 (v0.693.0)
+
+- Keep distant Basin roads lit according to their authored slope when detail levels swap. Close-up surfaces, textures, curbs and physical geometry stay as they were.
+- Moving ordinary guards carry some of their direction into the start of a fall. Nearby fixtures limit the extra motion. Defeat timing and collision are unchanged.
+
+## Field Test 692 (v0.692.0)
+
+- Commander arenas now recognize repeated side-to-side movement at the same distance. Reversals can dodge a projected spot, but a clearly marked band calls for stepping inward or outward. Damage, ward strength and warning time are unchanged.
+- Tutorial and foundry guards ease into and out of their existing gestures. Both arms and the held display move with the gesture rather than jumping when it starts or ends. Aim, collision and logic are unchanged.
+
+## Field Test 691 (v0.691.0)
+
+- Give distant Basin terrain a lightweight tree layer that uses the existing species, colors and positions. Automatic and Extended Windows settings show trees around 3.3 km out. The standard view targets about 2 km; Short stays as it was.
+- Keep detailed trees and their collision as they were. Distant silhouettes take over only outside the detailed tiles and stream in small batches.
+
+## Field Test 690 (v0.690.0)
+
+- Extend the paired starboard amber floor guides 14 m toward the museum, with matching trim and the existing solid deck.
+- Blend Remnant embers from their actual living pose into the authored fade, and clear stale pitch and roll on revival. No movement or combat changes.
+- Increase soft-leaf clearance immediately around the player's eye and add a small, temporary cosmetic puncture on supported leaves. Keep roots, trunks and physics untouched. Require the actual renderer to verify body contact, leaf motion, retained puncture and reset before Windows publication.
+
+## Field Test 689 (v0.689.0)
+
+- Give Ghostlight Stoop full-width entry stairs and remove the redundant lower lever prop. The landing still summons the lift and the ride and summit controls remain.
+- Mount the Ghostlight relay terminal on the actual rear summit wall and point the navigation guide at it. Keep card pickup, swipe, tuning and transmission intact.
+- Round the final Ghostlight pavement tip and bring it nearly flush with the trail while preserving route geometry and terrain collision.
+- Extend both starboard bow glazing panels down to the flight deck, preserving their fitted seam and the port route.
+- Add a distinct floor-ring warning to sustained-orbit commander fights. Staying at the same distance can put the player inside the marked band; stepping off still leaves each profile winnable without higher health or damage.
+
+## Field Test 688 (v0.688.0)
+
+- Keep the rounded road profile within its original 22 cm shoulder width, including fortress approaches. The low outer step and inset crown remain; the original road, collision and protected junctions are unchanged.
+
+## Field Test 687 (v0.687.0)
+
+- Plant three meadow clusters on the western Meridian approach using existing terrain, slope and pavement clearances. Preserve the eastern beds and physical footpaths.
+- Round the raised road shoulders inward and shorten the exposed outside step while keeping the original road grade, collision and draw batches.
+- Blend practice-dummy defeats out of the living pose so the visible arms and joints do not jump directly into the fall. Preserve immediate collision removal and existing authored fall variety.
+
+## Field Test 686 (v0.686.0)
+
+- Preserve the selected atlas world coordinate when resizing the window or entering and leaving compact mode. Exercise four map positions across six window shapes and retain the existing layout and pointer round-trip checks.
+
+## Field Test 685 (v0.685.0)
+
+- Add focused native Windows coverage for the twelve elevated roadside lamp and beacon housing colliders at seven real indexed locations. Exercise the same corridor assembly as the streamed world, match exact authored poses even in shared cells, and ray-test the physical top of each box without loading redundant full terrain tiles.
+
 ## Field Test 684 (v0.684.0)
 
 - Restore atlas layout compilation by explicitly typing the cursor ratio obtained through the Control reference.

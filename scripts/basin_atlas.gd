@@ -34,6 +34,7 @@ var _water := PackedByteArray()
 var _biomes := PackedByteArray()
 var _waypoints: Array[Dictionary] = []
 var _cursor := Vector2.ZERO
+var _last_layout_map := Rect2()
 var _keyboard_selection := -1
 var _use_virtual_cursor := false
 var _route_rect := Rect2()
@@ -173,8 +174,19 @@ func _ready() -> void:
 func _reset_pointer() -> void:
 	_keyboard_selection = -1
 	_use_virtual_cursor = true
-	_cursor = _map_rect().get_center()
+	_last_layout_map = _map_rect()
+	_cursor = _last_layout_map.get_center()
 	queue_redraw()
+
+func _restore_cursor_after_layout(prior_size: Vector2) -> void:
+	var next_map := _map_rect()
+	if _last_layout_map.size.x > 0.0 and next_map.size.x > 0.0 and _last_layout_map.grow(.01).has_point(_cursor):
+		var uv := (_cursor-_last_layout_map.position)/_last_layout_map.size
+		_cursor = next_map.position+uv.clamp(Vector2.ZERO,Vector2.ONE)*next_map.size
+	else:
+		_cursor = _cursor/prior_size.max(Vector2.ONE)*size
+	_cursor = _cursor.clamp(Vector2.ZERO,size)
+	_last_layout_map = next_map
 
 func _ui_scale() -> float:
 	# Canvas Items retains a wide reference viewport in portrait. Scale the

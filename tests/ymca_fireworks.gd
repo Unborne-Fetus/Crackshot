@@ -20,6 +20,20 @@ func _run() -> void:
 	var effects:Node3D=world.get_node("SettlementPartyBeacons")
 	check(effects.celebrations.size()==7 and effects.celebrations.size()==MatchSites.sites().size(),"one firework per friendly settlement")
 	check(effects.meridian_celebrations.size()==3,"three in-world Meridian launch points")
+	var lanterns:Array[Node]=world.base._new_hub.find_children("FestivalLantern*","Node3D",false,false)
+	check(lanterns.size()==3,"three permanent roof-mounted visual festival lanterns")
+	for i in lanterns.size():
+		var lantern:Node3D=lanterns[i]
+		var source:Node3D=lantern.get_node("CelebrationOrigin")
+		check(source.global_position.is_equal_approx(effects.to_global(effects.meridian_celebrations[i].position)),"celebration starts at the physical lantern ornament")
+		check(lantern.find_children("*","CollisionObject3D",true,false).is_empty(),"decorative lantern adds no collision")
+	world.base.rotation.y=PI
+	world.sync_meridian_festival_origins()
+	for i in lanterns.size():
+		var rotated_source:Node3D=lanterns[i].get_node("CelebrationOrigin")
+		check(rotated_source.global_position.is_equal_approx(effects.to_global(effects.meridian_celebrations[i].position)),"festival origins follow final station rotation")
+	world.base.rotation.y=0.0
+	world.sync_meridian_festival_origins()
 	var settlement:MeshInstance3D=effects.celebrations[0]
 	var ship:MeshInstance3D=effects.meridian_celebrations[0]
 	check(not settlement.visible and not ship.visible,"no fireworks on game load")
@@ -78,6 +92,16 @@ func _run() -> void:
 	world.update_settlement_party_beacons(.21,1.0,.10,1800.0)
 	check(effects._active and settlement.visible and effects.spots[0].visible,"a new activation restores effects")
 	check(is_equal_approx(float(settled_skin.get_shader_parameter(&"gain")),1.0),"restart restores full gain")
+	var saved_sweep:float=effects.sweep
+	var far_eye:Vector3=effects.to_global(Vector3(50000,50000,50000))
+	world.update_settlement_party_beacons(.21,1.0,0.0,1800.0,far_eye)
+	for i in effects.beams.size():
+		check(effects.beams[i].visible and not effects.spots[i].visible and effects.spots[i].light_energy==0.0,"distant beams persist without physical local lighting")
+	var near_eye:Vector3=effects.to_global(effects.origins[0])
+	world.update_settlement_party_beacons(.21,1.0,0.0,1800.0,near_eye)
+	check(effects.spots[0].visible and effects.spots[0].light_energy>0.0 and effects.sweep==saved_sweep,"approaching a lamp restores it without advancing a paused show")
+	check((-effects.spots[0].basis.z).dot(effects.beams[0].basis.y)>.9999,"restored local lamp exactly follows the current beam")
+	check(not effects.spots[-1].visible,"unrelated remote settlements remain unlit locally")
 	world.update_settlement_party_beacons(.21,0.0,.10,1800.0)
 	check(effects.find_children("*","CollisionObject3D",true,false).is_empty(),"cosmetic displays never add colliders")
 	world._update_party_ship_visibility(pow(8046.72,2))

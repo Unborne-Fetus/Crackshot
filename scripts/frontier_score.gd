@@ -32,51 +32,17 @@ const SPECIAL := {Mood.FIGHT: "red_dust_reckoning"}
 # Jukebox requests only. Never enter either automatic shuffle bag.
 const FULL_BAND := "house_of_the_rising_sun_full_band"
 const MANUAL_ONLY := ["house_of_the_rising_sun", FULL_BAND]
-const BLEND := 4.0
-const LEVEL_DB := -4.0 # Leave headroom for equal-power crossfades.
+const BLEND := 4.0 # Natural phrase overlap.
+const CONTEXT_BLEND := 0.8 # Intentional gameplay/menu changes.
+const FADE_OUT := 0.55 # Yield promptly to radio, pause, death and loading.
+const MENU_TITLE := "meridian_daybreak"
+const LEVEL_DB := -4.0 # Preserve title and explicitly selected music.
+const GAMEPLAY_LEVEL_DB := -8.0 # Foreground effects have room in the automatic mix.
 const SOFT_SCORE_BUS := &"FrontierScoreSoft"
 const SOFT_SCORE_TITLES := ["iron_horse_overdrive", "wire_over_arroyo", "the_salt_wire"]
-# Decoded integrated loudness measured in focused CI 47840656611.
-# Correct 65% of the deviation from -29 LUFS, capped at +/-3 dB.
-# Static gain retains phrase dynamics and leaves manual-only tracks untouched.
-const ORIGINAL_LUFS := {
-	"bell_at_san_lucero": -24.82,
-	"red_dust_reckoning": -25.07,
-	"judgment_at_shale_pass": -25.56,
-	"home_by_the_north_star": -25.79,
-	"last_light_at_breakbeam": -26.08,
-	"ferrymans_waltz": -27.58,
-	"a_letter_from_abajo": -27.61,
-	"noonday_stage": -27.63,
-	"switchback_express": -27.67,
-	"the_widows_lantern": -27.73,
-	"prairie_post_at_midnight": -27.77,
-	"a_lantern_for_ghostlight": -27.78,
-	"the_hanging_valley": -27.98,
-	"the_fiddlers_fare": -28.03,
-	"meridian_daybreak": -28.78,
-	"three_coins_for_the_ferry": -29.01,
-	"headlamp_serenade": -29.18,
-	"the_long_way_to_meridian": -29.42,
-	"seven_miles_of_sun": -29.54,
-	"crossing_the_alkali": -29.55,
-	"coyote_at_the_switchback": -29.59,
-	"the_salt_wire": -29.64,
-	"iron_horse_overdrive": -29.90,
-	"under_the_water_tower": -29.96,
-	"sunday_at_the_dry_well": -30.52,
-	"one_empty_saddle": -30.63,
-	"wire_over_arroyo": -31.12,
-	"a_match_in_the_canyon": -31.25,
-	"spurs_in_the_rain": -31.41,
-	"the_mesquite_dance": -31.53,
-	"a_spur_in_the_dark": -32.62,
-	"boots_on_the_boardwalk": -32.97,
-	"copper_mile": -33.28,
-}
-var voice_trim_db := [0.0, 0.0]
 var voices: Array[AudioStreamPlayer] = []
 var gains := [0.0, 0.0]
+var voice_levels := [LEVEL_DB, LEVEL_DB]
 var active := -1
 var _ambient_bag: Array[String] = []
 var _riding_bag: Array[String] = []
@@ -89,6 +55,9 @@ var audible := false
 var desired := Mood.ROAM
 var requested_title := ""
 var active_manual_title := ""
+var requested_menu := false
+var active_menu := false
+var _blend_seconds := BLEND
 
 func _ready() -> void:
 	_score_rng.randomize()
@@ -134,15 +103,11 @@ static func recording_path(title: String) -> String:
 		return "res://audio/jukebox/house_of_the_rising_sun_full_band.ogg"
 	return "res://audio/frontier_score/%s.ogg" % title
 
-static func track_trim_db(title: String) -> float:
-	if not ORIGINAL_LUFS.has(title):
-		return 0.0
-	return snappedf(clampf((-29.0-float(ORIGINAL_LUFS[title]))*.65,-3.0,3.0),.1)
-
-func direct(enabled: bool, mood: Mood, title: String = "") -> void:
+func direct(enabled: bool, mood: Mood, title: String = "", title_screen: bool = false) -> void:
 	audible = enabled
 	desired = mood
 	requested_title = title
+	requested_menu = title_screen
 
 func _process(delta: float) -> void:
 	# A naturally ended or interrupted stream cannot contribute to the
@@ -163,18 +128,23 @@ func _process(delta: float) -> void:
 		release_hold = 4.0
 	else:
 		release_hold = maxf(0.0, release_hold-delta)
-	var next := desired if release_hold <= 0.0 or desired >= current else current
+	var next := Mood.ROAM if requested_menu else (desired if release_hold <= 0.0 or desired >= current else current)
+	# If automatic context changes during a natural overlap, retire the old
+	# lane quickly before starting the queued context. Never cut a live lane.
+	if audible and fading and (active_menu!=requested_menu or (not requested_menu and requested_title.is_empty() and active_manual_title.is_empty() and current!=next)):
+		_blend_seconds = CONTEXT_BLEND
 	if audible and not fading:
 		var ending := active < 0
 		if active >= 0:
 			var voice := voices[active]
 			ending = not voice.playing or voice.stream.get_length()-voice.get_playback_position() <= BLEND
-		if ending or active_manual_title!=requested_title or (requested_title.is_empty() and current!=next):
+		if ending or active_menu!=requested_menu or active_manual_title!=requested_title or (not requested_menu and requested_title.is_empty() and current!=next):
 			_start(next, active_stopped)
 	for i in voices.size():
 		var target := 1.0 if audible and i == active and voices[i].playing else 0.0
-		gains[i] = move_toward(gains[i], target, delta/BLEND)
-		var level := LEVEL_DB + float(voice_trim_db[i]) + linear_to_db(maxf(.0001, sin(float(gains[i])*PI*.5)))
+		var duration := _blend_seconds if audible else FADE_OUT
+		gains[i] = move_toward(gains[i], target, delta/duration)
+		var level := float(voice_levels[i]) + linear_to_db(maxf(.0001, sin(float(gains[i])*PI*.5)))
 		# Stable gain requires no repeated mixer update. Release only a fully
 		# silent, non-target voice; retain both resources throughout crossfades.
 		if not is_equal_approx(voices[i].volume_db,level):
@@ -230,17 +200,21 @@ static func _bus_for_title(title: String) -> StringName:
 	return SOFT_SCORE_BUS
 
 func _start(mood: Mood, reuse_active: bool = false) -> void:
-	var title := _next_score_title(mood) if requested_title.is_empty() else requested_title
+	var title := MENU_TITLE if requested_menu else (_next_score_title(mood) if requested_title.is_empty() else requested_title)
 	var stream := load(recording_path(title)) as AudioStreamOggVorbis
 	if stream == null:
 		return
+	# Keep natural phrase overlaps slow; switch distinct contexts promptly.
+	var context_change := (active < 0 and requested_menu) or (active >= 0 and (active_menu!=requested_menu or (not requested_menu and requested_title.is_empty() and active_manual_title.is_empty() and current!=mood)))
+	_blend_seconds = CONTEXT_BLEND if context_change else BLEND
 	if active < 0:
 		active = 0 if float(gains[0])<=float(gains[1]) else 1
 	elif not reuse_active:
 		active = 1-active
 	current = mood
 	active_manual_title = requested_title
-	voice_trim_db[active]=track_trim_db(title)
+	active_menu = requested_menu
+	voice_levels[active] = LEVEL_DB if requested_menu or not requested_title.is_empty() else GAMEPLAY_LEVEL_DB
 	voices[active].bus = _bus_for_title(title)
 	voices[active].stream = stream
 	voices[active].volume_db = -80

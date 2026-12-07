@@ -120,6 +120,21 @@ static func check_layout(game: Node,check: Callable) -> void:
 	game._layout_navigation_for(Vector2(1152,648))
 
 	var atlas_control: Control = game.atlas
+	game._layout_atlas_for(Vector2(1152,648))
+	var desktop_map: Rect2 = atlas_control._map_rect()
+	var previous_cursor: Vector2 = atlas_control._cursor
+	for uv: Vector2 in [Vector2(.03,.05),Vector2(.22,.81),Vector2(.5,.5),Vector2(.97,.95)]:
+		game._layout_atlas_for(Vector2(1152,648))
+		desktop_map = atlas_control._map_rect()
+		atlas_control._cursor = desktop_map.position+desktop_map.size*uv
+		var original_world: Vector2 = atlas_control._map_point(atlas_control._cursor,desktop_map)
+		for resized: Vector2 in [Vector2(640,160),Vector2(200,80),Vector2(120,60),Vector2(24,16),Vector2(320,640),Vector2(1152,648)]:
+			game._layout_atlas_for(resized)
+			var current_map: Rect2 = atlas_control._map_rect()
+			var current_world: Vector2 = atlas_control._map_point(atlas_control._cursor,current_map)
+			check.call(current_world.distance_to(original_world)<.05,
+				"atlas cursor preserves the selected map coordinate across resize: %s / %s"%[uv,resized])
+	atlas_control._cursor = previous_cursor.clamp(Vector2.ZERO,atlas_control.size)
 	for viewport_size: Vector2 in [Vector2(640,160),Vector2(200,80),Vector2(120,60),Vector2(24,16)]:
 		game._layout_atlas_for(viewport_size)
 		var visual := atlas_control.size*atlas_control.scale
@@ -226,8 +241,8 @@ static func check_layout(game: Node,check: Callable) -> void:
 			if viewport_size==Vector2(1152,648):
 				check.call(map_control.scale.is_equal_approx(Vector2.ONE)
 					and is_equal_approx(map_control.size.x,112.0 if mobile else 160.0)
-					and is_equal_approx(map_control.offset_top,22.0 if mobile else 19.0),
-					"minimap restores its original desktop or touch geometry")
+					and is_equal_approx(map_control.offset_top,46.0 if mobile else 19.0),
+					"minimap restores standard desktop or frame-meter-aware touch geometry")
 	game._layout_minimap()
 
 	var top_panel: Panel = game.boss_panel

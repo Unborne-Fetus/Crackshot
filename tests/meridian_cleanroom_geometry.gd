@@ -269,7 +269,9 @@ func _run() -> void:
 		_check(wing.material_override==glass_return.material_override,"both fitted panes retain identical glass finish")
 		for part:MeshInstance3D in [wing,glass_return]:
 			var datum:Vector3=part.get_meta(&"glazing_datum_size",Vector3.ZERO)
-			_check(absf(datum.x-.24)<.001 and absf(datum.y-6.70)<.001 and datum.z>0.0,"fitted glazing carries its nominal fitting envelope")
+			_check(absf(datum.x-.24)<.001 and absf(datum.y-6.85)<.001 and datum.z>0.0,"fitted glazing carries its nominal fitting envelope")
+			var pane_bounds:=part.transform*part.get_aabb()
+			_check(absf(pane_bounds.position.y-11.0)<.001 and absf(pane_bounds.end.y-17.85)<.001,"starboard glazing reaches the deck without moving the roof")
 			_check(absf(part.get_aabb().size.x-datum.x)<.002 and absf(part.get_aabb().size.y-datum.y)<.002,"nominal thickness and height agree with the constructed mesh")
 			var cross:=part.basis.x*.8
 			for altitude:float in [12.6,14.5,16.8]:
@@ -607,6 +609,12 @@ func _run() -> void:
 		var post_hit:=cast(Vector3(-68.15,13.4,roof_post.position.z),Vector3(-67.65,13.4,roof_post.position.z))
 		_check(not post_hit.is_empty() and String(post_hit.collider.name).begins_with("PortInboardRoofPost"),"post has matching physical surface")
 		_check(cast(Vector3(-68.5,13.0,roof_post.position.z-.30),Vector3(-68.5,13.0,roof_post.position.z+.30)).is_empty(),"new support does not obstruct adjacent walking path")
+	var approach_windows:=port_elevation.find_children("PortApproachWindow*","MeshInstance3D",false,false).filter(func(part:Node) -> bool: return not String(part.name).contains("Sill") and not String(part.name).contains("Header"))
+	_check(approach_windows.size()==2,"two fitted window bays beside the marked port approach")
+	for z:float in [-18.0,-10.0]:
+		var pane_hit:=cast(Vector3(-69.0,14.0,z),Vector3(-67.4,14.0,z))
+		_check(not pane_hit.is_empty() and String(pane_hit.collider.name).begins_with("PortApproachWindow"),"marked window bay has a matching solid pane")
+	_check(cast(Vector3(-69.0,13.0,-7.5),Vector3(-67.4,13.0,-7.5)).is_empty(),"window infill retains the central access slot")
 	var shaft_roof_body:=port_elevation.get_node("PortFlushUpperDeckBody")
 	# All three former strips outside the glass now have a continuous
 	# roof section, using the same footprint for lighting and collision.
@@ -948,7 +956,17 @@ func _run() -> void:
 		var b:Vector3=radial*47.5+elevation
 		var guard:=track.get_node("InsideTrackBarrierBody")
 		_check(cast(a,b).get("collider")==guard and cast(b,a).get("collider")==guard,"raised inner guard is solid from both sides")
-	_check(cast(Vector3(-66,25.85,0),Vector3(-47,25.85,0)).is_empty(),"port access throat remains open above the road")
+	# Report 290d5749: the player was at local x=-51.24, looking toward
+	# the inner guard opposite the port elevator, not toward the lift.
+	for z:float in [-2.0,-1.6,0.0,1.6,2.0]:
+		_check(cast(Vector3(-66,25.85,z),Vector3(-51,25.85,z)).is_empty(),"port elevator approach remains open to the race lane")
+		var lane:=Vector3(-51,25.85,z)
+		var infield:=Vector3(-47,25.85,z)
+		var marked_inner_guard:=track.get_node("InsideTrackBarrierBody")
+		_check(cast(lane,infield).get("collider")==marked_inner_guard and cast(infield,lane).get("collider")==marked_inner_guard,"marked inner guard opening is closed from both sides")
+	var continuous_inner:=track.get_node("InsideTrackBarrier") as MeshInstance3D
+	var continuous_reverse:=track.get_node("InsideTrackBarrierReverse") as MeshInstance3D
+	_check(continuous_inner.mesh.get_faces().size()==128*18 and continuous_reverse.mesh.get_faces().size()==128*6,"inner guard has every segment with cap, base and reverse skin; no internal end faces")
 	var landing:=n.get_node("PortGlassLift/UpperLanding") as MeshInstance3D
 	var landing_body:=n.get_node("PortGlassLift/UpperLandingBody") as StaticBody3D
 	var landing_rail:=n.get_node("PortGlassLift/UpperLandingRail") as MeshInstance3D

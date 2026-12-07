@@ -1222,10 +1222,13 @@ func _arrival() -> void:
 		else:
 			# The full-height glazing shares the same miter as its two
 			# frame runs. No coplanar overlap or transparent internal end cap.
+			const BOW_GLASS_TOP:=17.85
+			const BOW_GLASS_HEIGHT:=BOW_GLASS_TOP-DECK_Y
+			const BOW_GLASS_CENTER:=(BOW_GLASS_TOP+DECK_Y)*.5
 			_bow_frame_span(n,"HubGlazedWing",pane_start,pane_end,
-				(pane_end-pane_start).normalized().cross(Vector3.UP),header_corner,true,false,14.50,.24,6.70,true,"glass")
+				(pane_end-pane_start).normalized().cross(Vector3.UP),header_corner,true,false,BOW_GLASS_CENTER,.24,BOW_GLASS_HEIGHT,true,"glass")
 			_bow_frame_span(n,"PortalGlazingReturn",pane_end,return_tip,
-				header_corner,return_axis.normalized().cross(Vector3.UP),false,true,14.50,.24,6.70,true,"glass")
+				header_corner,return_axis.normalized().cross(Vector3.UP),false,true,BOW_GLASS_CENTER,.24,BOW_GLASS_HEIGHT,true,"glass")
 			_bow_frame_span(n,"HubLowerGlazingSill",pane_start,pane_end,
 				(pane_end-pane_start).normalized().cross(Vector3.UP),header_corner,true,false,11.37,.48,.73,true)
 			_bow_frame_span(n,"PortalGlazingReturnSill",pane_end,return_tip,
@@ -1460,7 +1463,7 @@ func _track_entry_throat(segment: int) -> bool:
 	var b:=a+TAU/128.0
 	return absf(sin(a)*ROAD_OUTER)<5.0 and absf(sin(b)*ROAD_OUTER)<5.0 and cos(a)<0.0
 
-func _track_guard(front:SurfaceTool,back:SurfaceTool,a:Vector3,b:Vector3,da:Vector3,db:Vector3,segment:int) -> void:
+func _track_guard(front:SurfaceTool,back:SurfaceTool,a:Vector3,b:Vector3,da:Vector3,db:Vector3,segment:int,open_ends:=true) -> void:
 	# Preserve the original barrier line and add a real road/infield-side shell.
 	var rise:=Vector3.UP*TRACK_BARRIER_HEIGHT
 	var c:=a-da*TRACK_BARRIER_THICKNESS
@@ -1469,9 +1472,9 @@ func _track_guard(front:SurfaceTool,back:SurfaceTool,a:Vector3,b:Vector3,da:Vect
 	_quad(back,c,c+rise,d+rise,d)
 	_quad(front,a+rise,b+rise,d+rise,c+rise)
 	_quad(front,a,c,d,b)
-	if _track_entry_throat(segment-1):
+	if open_ends and _track_entry_throat(segment-1):
 		_quad(front,a,a+rise,c+rise,c)
-	if _track_entry_throat(segment+1):
+	if open_ends and _track_entry_throat(segment+1):
 		_quad(front,b,d,d+rise,b+rise)
 
 func _racetrack() -> void:
@@ -1518,11 +1521,12 @@ func _racetrack() -> void:
 		# datum between ring and infield; match existing segment endpoints.
 		_tri(underside,lower_a,Vector3.UP*(TRACK_Y-6.2),lower_b)
 		_quad(inner_riser,ia,ca,cb,ib)
-		# Omit both sets of barriers at the single port entry throat.
+		# The port lift enters the outer lane; keep only that approach open.
+		# The marked inner gap opposite the lift is not an entry to the track.
 		var at_entry_throat := _track_entry_throat(i)
 		if not at_entry_throat:
 			_track_guard(outer_rail,outer_inside,oa,ob,da,db,i)
-			_track_guard(inner_rail,inner_inside,ia,ib,da,db,i)
+		_track_guard(inner_rail,inner_inside,ia,ib,da,db,i,false)
 		if i%4==0:
 			var mid:=a+TAU/256.
 			var norm:=Vector3(cos(mid),0,sin(mid))
@@ -2031,6 +2035,15 @@ func _port_profile() -> void:
 	for station:float in [-84,-72,-60,-48,-36,-24,-12,12,24,36,48,60,72]:
 		_box(n,"PortInboardRoofPost",Vector3(PORT_EDGE_SUPPORT_X,(DECK_Y+post_top)*.5,station),
 			Vector3(.42,post_top-DECK_Y,.42),"frame",true)
+	# Glaze the two marked inboard bays beside the bridge approach.
+	# Terminate at the existing post faces and the edge of the roof tie.
+	# Keep the central 16 m access slot and the remaining open walkways.
+	for bay:Vector2 in [Vector2(-23.79,-12.21),Vector2(-11.79,-8.0)]:
+		var center_z:float=(bay.x+bay.y)*.5
+		var pane_height:float=post_top-DECK_Y
+		_box(n,"PortApproachWindow",Vector3(PORT_EDGE_SUPPORT_X,(DECK_Y+post_top)*.5,center_z),Vector3(.20,pane_height,bay.y-bay.x),"glass",true)
+		_box(n,"PortApproachWindowSill",Vector3(PORT_EDGE_SUPPORT_X,DECK_Y+.16,center_z),Vector3(.33,.32,bay.y-bay.x),"frame")
+		_box(n,"PortApproachWindowHeader",Vector3(PORT_EDGE_SUPPORT_X,post_top-.09,center_z),Vector3(.33,.18,bay.y-bay.x),"frame")
 	# Match the full straight roof span (-88 to 77) instead of leaving
 	# the last three metres at the stern without glazing or framing.
 	const GLAZING_STERN := -88.0
@@ -2593,7 +2606,7 @@ func _detail_floor_routes() -> void:
 	var paths:=_parent("KeelRouteGuideLenses")
 	# Lens top flush with walk surface. Thin strips are visual only; the
 	# continuous structural deck still owns all walking and ride collision.
-	for row: Array in [[91.,52.,30.],[-78.,35.,19.],[-78.,-35.,19.],[-78.,61.,16.]]:
+	for row: Array in [[91.,45.,44.],[-78.,35.,19.],[-78.,-35.,19.],[-78.,61.,16.]]:
 		for side:float in [-1.,1.]:
 			var x:float = float(row[0])+side*4.1
 			var span:float = row[2]
@@ -2603,7 +2616,6 @@ func _detail_floor_routes() -> void:
 	var signs:=_parent("KeelWayfinding")
 	for arrow:Array in [
 		["MERIDIAN",Vector3(91,15.45,88),"#f5dfc3"],
-		["MUSEUM",Vector3(91,16.75,36.24),"#f5dfc3"],
 		["SKYWAY ELEVATOR",Vector3(-86.4,15.0,5.76),"#bce9df"],
 		["COMBAT SIM / LIVE DRILL",Vector3(-87,17.2,36.4),"#f5dfc3"],
 		["TARGET PRACTICE",Vector3(-87,17.2,-33.6),"#f5dfc3"],

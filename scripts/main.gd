@@ -28,6 +28,7 @@ const ATLAS = preload("res://scripts/basin_atlas.gd")
 const ATLAS_BEACON = preload("res://scripts/atlas_beacon.gd")
 var _atlas_beacon: MeshInstance3D
 const MINIMAP = preload("res://scripts/hud_minimap.gd")
+const FRAME_METER = preload("res://scripts/frame_meter.gd")
 const TOWERS = preload("res://scripts/waypoint_towers.gd")
 const WILDLIFE = preload("res://scripts/basin_wildlife.gd")
 const SAVE = preload("res://scripts/campaign_save.gd")
@@ -1534,7 +1535,6 @@ func _layout_atlas_for(visible_size: Vector2) -> void:
 	# Keep the atlas drawing and hit testing on the same logical canvas.
 	# Very short windows previously suppressed the entire atlas draw.
 	var prior_size: Vector2 = atlas.size
-	var cursor_ratio: Vector2 = atlas._cursor/prior_size.max(Vector2.ONE)
 	atlas.scale = Vector2.ONE
 	if visible_size.x<320.0 or visible_size.y<320.0:
 		var logical := Vector2(640,480)
@@ -1545,7 +1545,7 @@ func _layout_atlas_for(visible_size: Vector2) -> void:
 	else:
 		atlas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		atlas.pivot_offset = Vector2.ZERO
-	atlas._cursor = (cursor_ratio*atlas.size).clamp(Vector2.ZERO,atlas.size)
+	atlas._restore_cursor_after_layout(prior_size)
 	atlas.queue_redraw()
 
 func _layout_atlas() -> void:
@@ -1556,7 +1556,7 @@ func _layout_minimap_for(visible_size: Vector2,mobile: bool) -> void:
 		return
 	var diameter := 112.0 if mobile else 160.0
 	var side := minf(16.0 if mobile else 20.0,visible_size.x*.08)
-	var top := minf(22.0 if mobile else 19.0,visible_size.y*.08)
+	var top := minf(46.0,visible_size.y*.24) if mobile else minf(19.0,visible_size.y*.08)
 	var factor := clampf(minf(visible_size.x*.38/diameter,
 		(visible_size.y*.5-top)/diameter),.001,1.0)
 	var extent := Vector2.ONE*diameter
@@ -1902,24 +1902,33 @@ func _tick_combat_activity(delta: float) -> void:
 			_in_combat = true
 			break
 
+func _direct_frontier_score() -> void:
+	if not is_instance_valid(frontier_score):
+		return
+	# Title/settings share the menu cue; pause, death and workshops do not.
+	if not started and not playing and not dead and not is_instance_valid(_surface_workshop):
+		frontier_score.direct(true,FrontierScore.Mood.ROAM,"",true)
+		return
+	var mood := FrontierScore.Mood.ROAM
+	if _in_combat or boss_panel.visible:
+		mood = FrontierScore.Mood.FIGHT
+	elif player.motorcycle_active:
+		mood = FrontierScore.Mood.RIDE
+	var enabled: bool = playing and capture_confirmed and not dead and not atlas.travel_loading and not _bunk_modal_active() and not is_instance_valid(_vr_intro)
+	var individual_score := FrontierScore.manual_title(_jukebox_ambience-100)
+	var suspended: bool = is_instance_valid(ambience) and ambience._playback_suspended
+	frontier_score.direct(enabled and (_jukebox_ambience<0 or not individual_score.is_empty()) and not _utility_radio.suppresses_ambient_weather() and not suspended,mood,individual_score)
+
 func _process(delta: float) -> void:
 	if not is_instance_valid(arsenal):
 		return
+	_direct_frontier_score()
 	if is_instance_valid(_vr_intro) and playing:
 		_tick_vr_practice(delta)
 		return
 	_sync_sidearm_time_stop()
 	_tick_frontier_dialogue(delta)
 	_tick_reward_notice(delta)
-	if is_instance_valid(frontier_score):
-		var mood := FrontierScore.Mood.ROAM
-		if _in_combat or boss_panel.visible:
-			mood = FrontierScore.Mood.FIGHT
-		elif player.motorcycle_active:
-			mood = FrontierScore.Mood.RIDE
-		var enabled: bool = playing and capture_confirmed and not dead and not atlas.travel_loading and not _bunk_modal_active()
-		var individual_score := FrontierScore.manual_title(_jukebox_ambience-100)
-		frontier_score.direct(enabled and (_jukebox_ambience<0 or not individual_score.is_empty()) and not _utility_radio.suppresses_ambient_weather() and not ambience._playback_suspended,mood,individual_score)
 
 	if is_instance_valid(_utility_radio):
 		_utility_radio.set_suspended(not playing or not capture_confirmed or dead or atlas.travel_loading or _bunk_modal_active() or (_playtest_marker_editor and _playtest_marker_editor.visible))
@@ -1936,7 +1945,7 @@ func _process(delta: float) -> void:
 			var meridian: Node3D = arena.open_world.base
 			meridian.update_sentry_party(hub._rainbow_phase,hub._party_strength)
 			hub.set_party_view_distance(player.camera.far)
-			arena.open_world.update_settlement_party_beacons(arena._radio_party_phase,arena._radio_party_strength,party_delta,player.camera.far)
+			arena.open_world.update_settlement_party_beacons(arena._radio_party_phase,arena._radio_party_strength,party_delta,player.camera.far,player.camera.global_position)
 		if is_instance_valid(hub) and is_instance_valid(_surface_workshop) and _surface_workshop.has_method(&"update_map_show"):
 			_surface_workshop.update_map_show(hub)
 	if is_instance_valid(_basin_weather):
@@ -4019,6 +4028,7 @@ func _apply_graphics() -> void:
 	var native := _windows_graphics()
 	var distance := int(_graphics[&"distance"])
 	arena.open_world.set_graphics_horizon(GRAPHICS.horizon_radius(distance,native))
+	arena.open_world.set_far_canopy_allowed(distance!=1)
 	arena.open_world.set_graphics_ground_foliage(int(_graphics[&"ground_foliage"]))
 	var shadow := int(_graphics[&"shadows"])
 	arena.set_sun_shadow_enabled(shadow==2 or (shadow==0 and not OS.has_feature("web")))
@@ -5126,6 +5136,15 @@ func _build_ui() -> void:
 	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(hud)
+	var frame_meter := FRAME_METER.new()
+	frame_meter.name = "FrameMeter"
+	frame_meter.position = Vector2(16,12)
+	frame_meter.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame_meter.add_theme_font_size_override("font_size",13)
+	frame_meter.add_theme_color_override("font_color",PAPER)
+	frame_meter.add_theme_color_override("font_outline_color",Color("#101d26"))
+	frame_meter.add_theme_constant_override("outline_size",5)
+	hud.add_child(frame_meter)
 	damage_feedback = DAMAGE_FEEDBACK.new()
 	damage_feedback.name = "IncomingDamage"
 	hud.add_child(damage_feedback)
