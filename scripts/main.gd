@@ -1901,24 +1901,33 @@ func _tick_combat_activity(delta: float) -> void:
 			_in_combat = true
 			break
 
+func _direct_frontier_score() -> void:
+	if not is_instance_valid(frontier_score):
+		return
+	# Title/settings share the menu cue; pause, death and workshops do not.
+	if not started and not playing and not dead and not is_instance_valid(_surface_workshop):
+		frontier_score.direct(true,FrontierScore.Mood.ROAM,"",true)
+		return
+	var mood := FrontierScore.Mood.ROAM
+	if _in_combat or boss_panel.visible:
+		mood = FrontierScore.Mood.FIGHT
+	elif player.motorcycle_active:
+		mood = FrontierScore.Mood.RIDE
+	var enabled: bool = playing and capture_confirmed and not dead and not atlas.travel_loading and not _bunk_modal_active() and not is_instance_valid(_vr_intro)
+	var individual_score := FrontierScore.manual_title(_jukebox_ambience-100)
+	var suspended: bool = is_instance_valid(ambience) and ambience._playback_suspended
+	frontier_score.direct(enabled and (_jukebox_ambience<0 or not individual_score.is_empty()) and not _utility_radio.suppresses_ambient_weather() and not suspended,mood,individual_score)
+
 func _process(delta: float) -> void:
 	if not is_instance_valid(arsenal):
 		return
+	_direct_frontier_score()
 	if is_instance_valid(_vr_intro) and playing:
 		_tick_vr_practice(delta)
 		return
 	_sync_sidearm_time_stop()
 	_tick_frontier_dialogue(delta)
 	_tick_reward_notice(delta)
-	if is_instance_valid(frontier_score):
-		var mood := FrontierScore.Mood.ROAM
-		if _in_combat or boss_panel.visible:
-			mood = FrontierScore.Mood.FIGHT
-		elif player.motorcycle_active:
-			mood = FrontierScore.Mood.RIDE
-		var enabled: bool = playing and capture_confirmed and not dead and not atlas.travel_loading and not _bunk_modal_active()
-		var individual_score := FrontierScore.manual_title(_jukebox_ambience-100)
-		frontier_score.direct(enabled and (_jukebox_ambience<0 or not individual_score.is_empty()) and not _utility_radio.suppresses_ambient_weather() and not ambience._playback_suspended,mood,individual_score)
 
 	if is_instance_valid(_utility_radio):
 		_utility_radio.set_suspended(not playing or not capture_confirmed or dead or atlas.travel_loading or _bunk_modal_active() or (_playtest_marker_editor and _playtest_marker_editor.visible))
