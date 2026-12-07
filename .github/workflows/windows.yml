@@ -79,6 +79,24 @@ jobs:
           python3 tools/stage_vector_radio.py
       - name: Stage recomposed original soundtrack
         uses: ./.github/actions/stage-original-score
+      - name: Reuse deterministic Basin canopy placements
+        id: canopy-cache
+        uses: actions/cache@v4
+        with:
+          path: generated/basin_canopy_1.cslod
+          key: basin-far-canopy-v1-1-${{ hashFiles('tools/bake_basin_canopy.gd', 'tools/stage_basin_canopy.py', 'scripts/open_world.gd', 'scripts/basin_flora.gd', 'scripts/frontier*.gd', 'scripts/*road*.gd') }}
+      - name: Stage and validate the export's canopy data
+        shell: bash
+        env:
+          CACHE_HIT: ${{ steps.canopy-cache.outputs.cache-hit }}
+        run: |
+          set -euo pipefail
+          touch /tmp/crackshot-canopy-import.log
+          if [[ "$CACHE_HIT" != true ]] || ! python3 tools/stage_basin_canopy.py --mode 1 --verify; then
+            godot --headless --path . --import 2>&1 | tee /tmp/crackshot-canopy-import.log
+            bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/crackshot-canopy-import.log
+            python3 tools/stage_basin_canopy.py --mode 1
+          fi
       - name: Cross-export and validate the Windows executable
         shell: bash
         run: |
@@ -91,7 +109,7 @@ jobs:
           # Check that same invocation's importer witness and diagnostics.
           godot --headless --path . --export-release "Windows Desktop" build/windows/Crackshot-Windows-x64.exe 2>&1 | tee build/windows/export.log
           if grep -E 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load|Error importing' build/windows/*.log; then exit 1; fi
-          grep -Eq '\[ DONE \].*reimport' build/windows/export.log
+          grep -Eq '\[ DONE \].*reimport' /tmp/crackshot-canopy-import.log build/windows/export.log
           test -s build/windows/Crackshot-Windows-x64.exe
       - name: Validate and hand off the exact EXE for native tests
         id: candidate
@@ -453,13 +471,21 @@ jobs:
           godot --headless --main-pack native-input/Crackshot-Windows-x64.exe --fixed-fps 60 --script "$PWD/tests/title_menu.gd" 2>&1 | tee build/windows/title-report.log
           bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' build/windows/title-report.log
           grep -F 'CRACKSHOT TITLE MENU PASS' build/windows/title-report.log
+          command -v xvfb-run || (sudo apt-get update && sudo apt-get install -y xvfb xauth)
+          timeout 80s xvfb-run -a godot --rendering-method gl_compatibility --audio-driver Dummy --resolution 840x480 --max-fps 90 --main-pack native-input/Crackshot-Windows-x64.exe --script "$PWD/tests/basin_far_canopy.gd" -- --render --expanded --capture-dir="$PWD/build/far-canopy" 2>&1 | tee build/windows/far-canopy.log
+          bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|SHADER ERROR:|ERROR: Failed to load' build/windows/far-canopy.log
+          grep -F 'CRACKSHOT FAR CANOPY PASS' build/windows/far-canopy.log
+          grep -F 'BASIN FAR CANOPY rendered changed samples=' build/windows/far-canopy.log
+          test -s build/far-canopy/1-on.png && test -s build/far-canopy/1-off.png
           python3 tools/check_windows_delta.py native-input/Crackshot-Windows-x64.exe 2>&1 | tee build/windows/delta.log
           grep -F 'CRACKSHOT WINDOWS DELTA PASS' build/windows/delta.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: crackshot-windows-embedded-logs
-          path: build/windows/*.log
+          path: |
+            build/windows/*.log
+            build/far-canopy/*.png
           if-no-files-found: ignore
 
   pairing-windows:

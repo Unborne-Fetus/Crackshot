@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 691 (v0.691.0)
+
+- Give distant Basin terrain a lightweight tree layer that uses the existing species, colors and positions. Automatic and Extended Windows settings show trees around 3.3 km out. The standard view targets about 2 km; Short stays as it was.
+- Keep detailed trees and their collision as they were. Distant silhouettes take over only outside the detailed tiles and stream in small batches.
+
 ## Field Test 690 (v0.690.0)
 
 - Extend the paired starboard amber floor guides 14 m toward the museum, with matching trim and the existing solid deck.

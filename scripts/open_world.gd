@@ -303,6 +303,8 @@ var _dormant_flora: Dictionary[Vector2i, Array] = {}
 var _dormant_flora_face_bytes := 0
 var _stream_queue: Array[Vector2i] = []
 var _background_stream_frame := -1
+var _far_canopy: RefCounted
+var _far_canopy_allowed := true
 var _coarse: Dictionary = {}
 var _coarse_queue: Array[Vector2i] = []
 var _coarse_cell_cache: Dictionary = {}
@@ -530,6 +532,12 @@ func initialize(yield_frames: bool=false) -> void:
 			ship_launches.append(to_local(hub.to_global(launch)))
 	_settlement_party_beacons.build(points,ship_launches)
 	initialized = true
+	var mode := int(windows_expansion_enabled())
+	var canopy_path := "res://generated/basin_canopy_%d.cslod" % mode
+	if FileAccess.file_exists(canopy_path):
+		var candidate := preload("res://scripts/basin_far_canopy.gd").new()
+		if candidate.load_asset(canopy_path,mode):
+			_far_canopy = candidate
 	if yield_frames:
 		print("CRACKSHOT WEB BOOT: Meridian base assembled")
 
@@ -2512,6 +2520,8 @@ func update_view(player_position: Vector3, ai_enabled: bool, landing_only := fal
 	var cold_walk_handoff := false
 	if center != _focus:
 		_focus = center
+		if _far_canopy!=null:
+			_far_canopy.set_view(self,_origin(center)+_cell_extent(center)*.5,_far_canopy_allowed)
 		if landing_only:
 			_prune_coarse(_coarse_key(center),_effective_horizon_radius())
 		_stream_queue.clear()
@@ -2594,6 +2604,10 @@ func update_view(player_position: Vector3, ai_enabled: bool, landing_only := fal
 		if web:
 			_web_next_coarse = now+36
 		_step_coarse(center)
+	# Stream visual trees with a separate small budget, never during
+	# landing or a multi-tick catch-up after foreground terrain work.
+	if background_step and _far_canopy!=null:
+		_far_canopy.step(self)
 	if not landing_only:
 		_stream_fort_garrison(player_position,center)
 	_step_far_pursuit(ai_enabled)
@@ -2716,6 +2730,11 @@ func set_graphics_horizon(groups: int) -> void:
 	_coarse_queue.clear()
 	_coarse_focus = Vector2i(-999,-999)
 
+func set_far_canopy_allowed(allowed: bool) -> void:
+	_far_canopy_allowed = allowed
+	if _far_canopy!=null and _valid_cell(_focus):
+		_far_canopy.set_view(self,_origin(_focus)+_cell_extent(_focus)*.5,allowed)
+
 func _prune_coarse(group: Vector2i,horizon_radius: int) -> void:
 	for key: Vector2i in _coarse.keys():
 		var d: Vector2i = (key-group).abs()
@@ -2723,6 +2742,8 @@ func _prune_coarse(group: Vector2i,horizon_radius: int) -> void:
 			var old: MeshInstance3D = _coarse[key]
 			old.queue_free()
 			_coarse.erase(key)
+			if _far_canopy!=null:
+				_far_canopy.drop(key)
 			_coarse_cell_cache.erase(key)
 			_coarse_road_cache.erase(key)
 	for key: Vector2i in _coarse_pending_steps.keys():
@@ -2812,12 +2833,15 @@ func _build_coarse(key: Vector2i,bake_cache: Dictionary={}) -> void:
 	var cache: Dictionary = _coarse_cell_cache.get_or_add(key,{})
 	var terrain := [PackedVector3Array(),PackedVector3Array(),PackedColorArray(),PackedInt32Array()]
 	var decks := [PackedVector3Array(),PackedVector3Array(),PackedColorArray(),PackedVector2Array()]
+	var owned: Dictionary = {}
 	for ky in COARSE_GROUP_SIZE:
 		for kx in COARSE_GROUP_SIZE:
 			var cell := key*COARSE_GROUP_SIZE + Vector2i(kx,ky)
 			if not _valid_cell(cell) or chunks.has(cell):
 				continue
 			var entry := _cached_coarse_cell(cache,cell,start,bake_cache)
+			if _far_canopy!=null:
+				owned[cell] = entry
 			var data: Array = entry[1]
 			var vertex_base: int = terrain[0].size()
 			terrain[0].append_array(data[Mesh.ARRAY_VERTEX])
@@ -2845,6 +2869,8 @@ func _build_coarse(key: Vector2i,bake_cache: Dictionary={}) -> void:
 			node.add_child(deck)
 		deck.mesh = _coarse_mesh(decks,true)
 	node.mesh = null if terrain[0].is_empty() else _coarse_mesh(terrain,false)
+	if _far_canopy!=null:
+		_far_canopy.sync_group(self,key,node,owned)
 
 func _cached_coarse_cell(cache: Dictionary,cell: Vector2i,start: Vector2,bake_cache: Dictionary) -> Array:
 	# Base terrain is immutable. Only a nearby detail ownership change

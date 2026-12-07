@@ -4018,6 +4018,7 @@ func _apply_graphics() -> void:
 	var native := _windows_graphics()
 	var distance := int(_graphics[&"distance"])
 	arena.open_world.set_graphics_horizon(GRAPHICS.horizon_radius(distance,native))
+	arena.open_world.set_far_canopy_allowed(distance!=1)
 	arena.open_world.set_graphics_ground_foliage(int(_graphics[&"ground_foliage"]))
 	var shadow := int(_graphics[&"shadows"])
 	arena.set_sun_shadow_enabled(shadow==2 or (shadow==0 and not OS.has_feature("web")))
