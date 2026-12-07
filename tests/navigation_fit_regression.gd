@@ -119,6 +119,7 @@ static func check_layout(game: Node,check: Callable) -> void:
 	game._layout_navigation_for(Vector2(1152,648))
 
 	var radio: Label = game.radio_status_label
+	var status_panel := game.hud.get_node("WeaponPanel") as Panel
 	var previous: String = radio.text
 	for viewport_size: Vector2 in [Vector2(1152,648),Vector2(320,640),Vector2(200,480),Vector2(640,160),Vector2(120,60),Vector2(24,16)]:
 		for sample: String in ["","RADIO OFF","J SKIP / DOUBLE J RESTART / HOLD J CHOOSE  •  A VERY LONG FIELD RADIO TRACK TITLE"]:
@@ -133,15 +134,25 @@ static func check_layout(game: Node,check: Callable) -> void:
 			check.call(height>=font.get_multiline_string_size(sample,HORIZONTAL_ALIGNMENT_LEFT,width,point_size).y,
 				"radio readout allocates room for wrapped text")
 			var bottom := viewport_size.y+radio.offset_bottom
-			check.call(is_equal_approx(radio.offset_bottom,-minf(92.0,viewport_size.y*.5))
-				and bottom-radio.size.y*radio.scale.y>=-.1 and bottom<=viewport_size.y+.1
-				and radio.offset_left+radio.size.x*radio.scale.x<=viewport_size.x+.1,
-				"radio readout grows upward within the viewport")
+			var panel_bottom := viewport_size.y+status_panel.offset_bottom
+			var panel_top := panel_bottom-status_panel.size.y*status_panel.scale.y
+			check.call(panel_top>=-.1 and panel_bottom<=viewport_size.y+.1
+				and status_panel.offset_left+status_panel.size.x*status_panel.scale.x<=viewport_size.x+.1,
+				"status card stays inside the compact viewport")
+			check.call(bottom<=panel_top+.1 and bottom-radio.size.y*radio.scale.y>=-.1
+				and bottom<=viewport_size.y+.1 and radio.offset_left+radio.size.x*radio.scale.x<=viewport_size.x+.1,
+				"radio readout grows above the status card without overlap")
+			check.call(absf(panel_top-bottom-minf(2.0,viewport_size.y*.02))<.1
+				and status_panel.scale.x>0.0 and is_equal_approx(status_panel.scale.x,status_panel.scale.y),
+				"status card preserves aspect ratio and the radio gap")
 			check.call(radio.scale.x>0.0 and is_equal_approx(radio.scale.x,radio.scale.y),
 				"radio text scales uniformly")
 	game._layout_radio_status_for(Vector2(1152,648))
 	check.call(is_equal_approx(radio.offset_right-radio.offset_left,254.0)
-		and radio.scale.is_equal_approx(Vector2.ONE),"desktop radio width and scale restore")
+		and radio.scale.is_equal_approx(Vector2.ONE) and is_equal_approx(radio.offset_bottom,-92.0),
+		"desktop radio width, scale and margin restore")
+	check.call(status_panel.scale.is_equal_approx(Vector2.ONE) and is_equal_approx(status_panel.offset_left,19.0)
+		and is_equal_approx(status_panel.offset_bottom,-19.0),"desktop status panel geometry restores")
 	var previous_visibility: bool = radio.visible
 	game._set_radio_status_text("RADIO STATUS A")
 	check.call(not game._set_radio_status_text("RADIO STATUS A"),

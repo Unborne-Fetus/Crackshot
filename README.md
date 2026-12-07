@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 654 (v0.654.0)
+
+- Fit the lower HUD status card and radio status as one responsive stack, preserving the measured gap and restoring normal desktop geometry. Verify both controls stay inside short and narrow viewports.
+
 ## Field Test 653 (v0.653.0)
 
 - Recover interrupted original-score crossfades immediately without discarding the still-audible outgoing recording. Keep stopped voices silent and preserve independent audio envelopes. Focused score integration checks exercise actual playback, radio, charging pod presentation, widescreen and exported recording availability.

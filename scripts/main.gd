@@ -1528,7 +1528,21 @@ func _set_radio_status_text(status: String) -> bool:
 func _layout_radio_status() -> void:
 	_layout_radio_status_for(get_viewport().get_visible_rect().size)
 
+func _layout_field_status_panel_for(visible_size: Vector2) -> float:
+	var panel := hud.get_node_or_null("WeaponPanel") as Panel
+	if not is_instance_valid(panel):
+		return minf(92.0,visible_size.y*.5)
+	const EXTENT := Vector2(254,71)
+	var margin := minf(19.0,minf(visible_size.x*.08,visible_size.y*.08))
+	var factor := clampf(minf((visible_size.x-2.0*margin)/EXTENT.x,
+		(visible_size.y*.45-margin)/EXTENT.y),.001,1.0)
+	_dock(panel,Vector2(0,1),Vector2(margin,-margin-EXTENT.y),EXTENT)
+	panel.pivot_offset = Vector2(0,panel.size.y)
+	panel.scale = Vector2.ONE*factor
+	return margin+panel.size.y*factor+minf(2.0,visible_size.y*.02)
+
 func _layout_radio_status_for(visible_size: Vector2) -> void:
+	var bottom := _layout_field_status_panel_for(visible_size)
 	var side := minf(20.0,visible_size.x*.1)
 	var available_width := maxf(1.0,visible_size.x-2.0*side)
 	var width := minf(254.0,maxf(160.0,available_width))
@@ -1537,7 +1551,7 @@ func _layout_radio_status_for(visible_size: Vector2) -> void:
 	var height := maxf(18.0,ceilf(font.get_multiline_string_size(
 		radio_status_label.text,HORIZONTAL_ALIGNMENT_LEFT,width,point_size).y)+2.0)
 	# Fit around the bottom-left pivot, preserving the full wrapped text.
-	var bottom := minf(92.0,visible_size.y*.5)
+	# Reserve the actual scaled status panel height, not a fixed desktop margin.
 	var top := minf(8.0,visible_size.y*.05)
 	var factor := clampf(minf(available_width/width,(visible_size.y-bottom-top)/height),.001,1.0)
 	_dock(radio_status_label,Vector2(0,1),Vector2(side,-bottom-height),Vector2(width,height))
