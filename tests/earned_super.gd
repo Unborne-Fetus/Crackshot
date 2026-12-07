@@ -1,5 +1,6 @@
 extends SceneTree
 const Arsenal = preload("res://scripts/arsenal.gd")
+const Game = preload("res://main.tscn")
 
 class Target extends Node:
 	var health := 100.0
@@ -54,5 +55,30 @@ func _run() -> void:
 	assert(a.super_charge==100 and a.activate_super())
 	a.tick_passive_super(300.0,true)
 	assert(a.super_charge==0,"passive charging waits until the active Super expires")
+	# Exercise the actual main-scene eligibility gate, not just the meter.
+	var game := Game.instantiate()
+	var stub := "user://qa_passive_super_%d" % Time.get_ticks_usec()
+	game.campaign_save_path = stub
+	game.reward_save_path = stub+".rewards"
+	root.add_child(game)
+	game.set_process(false)
+	game.set_physics_process(false)
+	game.playing = true
+	game.capture_confirmed = true
+	game.dead = false
+	game.arsenal.input_suspended = false
+	game.boss_panel.hide()
+	assert(game._passive_super_allowed(),"ordinary active play permits passive charge")
+	game._in_combat = true
+	assert(game._passive_super_allowed(),"ordinary non-boss encounter does not suspend passive charge")
+	game.boss_panel.show()
+	assert(not game._passive_super_allowed(),"visible boss encounter suspends passive charge")
+	game.boss_panel.hide()
+	game.arsenal.input_suspended = true
+	assert(not game._passive_super_allowed(),"modal equipment suspension still disables passive charge")
+	game.arsenal.input_suspended = false
+	game.capture_confirmed = false
+	assert(not game._passive_super_allowed(),"inactive capture still disables passive charge")
+	game.free()
 	print("CRACKSHOT EARNED SUPER PASS")
 	quit()
