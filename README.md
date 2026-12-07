@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 559 (v0.559.0)
+
+- Correct the presentation regression for two new arrival-ramp connecting rails. Verify both original rails and both joins retain the intended wear-aware material.
+
 ## Field Test 558 (v0.558.0)
 
 - Carry forward the 557 report fixes with the updated bark atlas checked at its actual resolution, and preserve the foliage motion culling margin.
