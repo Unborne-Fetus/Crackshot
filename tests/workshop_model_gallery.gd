@@ -451,6 +451,27 @@ func _run() -> void:
 				Room.Gallery.animate_asset(content,1.0/60.0)
 				peak_motion = maxf(peak_motion,animal._rig.position.distance_to(initial_position)+animal._rig.rotation.distance_to(initial_rotation))
 			assert(peak_motion>.006 and animal._rig.position.is_finite() and animal._rig.rotation.is_finite(),"live idle gesture for "+str(entry.id))
+			# The actual preview actor must express its authored secondary
+			# pose at the peak, fade it completely during locomotion and
+			# remain smooth at the bounded clock wrap.
+			var saved_break_phase:float=animal._idle_break_phase
+			var saved_moving_mix:float=animal._moving_mix
+			var saved_alert_mix:float=animal._alert_mix
+			animal._moving_mix=0.0
+			animal._alert_mix=0.0
+			animal._idle_break_phase=0.0
+			var baseline_break:Vector4=animal._resting_gesture(0.0)
+			animal._idle_break_phase=PI*.5
+			var peak_break:Vector4=animal._resting_gesture(0.0)-baseline_break
+			assert(peak_break.is_equal_approx(Fauna.IDLE_BREAK_GESTURES[animal.species]),"preview expresses its authored idle break")
+			animal._moving_mix=1.0
+			assert(animal._resting_gesture(0.0).is_equal_approx(Vector4.ZERO),"idle break fades out during locomotion")
+			animal._moving_mix=0.0
+			animal._idle_break_phase=TAU-.0001
+			assert(animal._resting_gesture(0.0).is_equal_approx(baseline_break),"rest break clock wraps smoothly")
+			animal._idle_break_phase=saved_break_phase
+			animal._moving_mix=saved_moving_mix
+			animal._alert_mix=saved_alert_mix
 			taxa[animal.species] = true
 		assert(get_nodes_in_group(&"arena_enemy").size()==enemies)
 		assert(get_nodes_in_group(&"basin_fauna").size()==wildlife)
@@ -467,6 +488,11 @@ func _run() -> void:
 	for profile: Vector4 in Fauna.IDLE_GESTURES:
 		gesture_profiles[profile] = true
 	assert(Fauna.IDLE_GESTURES.size()==taxa.size() and gesture_profiles.size()==taxa.size(),"each fauna species has a separate gesture profile")
+	var break_profiles:Dictionary={}
+	for profile:Vector4 in Fauna.IDLE_BREAK_GESTURES:
+		assert(profile.length()>.04 and profile.length()<.16 and absf(profile.w)<=.055,"bounded authored idle break")
+		break_profiles[profile]=true
+	assert(Fauna.IDLE_BREAK_GESTURES.size()==taxa.size() and break_profiles.size()==taxa.size(),"all twenty species have distinct secondary rest poses")
 	assert(room._payloads.has(11) and room._payloads.has(12))
 	var witness: Vector3 = room.inspect_position(12)
 	var held: Node3D = room._payloads[12]

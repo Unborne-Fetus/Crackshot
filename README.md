@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 662 (v0.662.0)
+
+- Author twenty species-specific wildlife idle-break poses instead of deriving every secondary gesture from its primary idle. Preserve locomotion, collision, population, and shared world/Workshop preview binding. Audit every preview pose, locomotion suppression and cycle wrap.
+
 ## Field Test 661 (v0.661.0)
 
 - Repair the duplicate rear-bounds local in the lift geometry regression. Keep all fitted glazing collision and alignment assertions.
