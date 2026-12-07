@@ -1533,8 +1533,8 @@ func _layout_atlas_for(visible_size: Vector2) -> void:
 		return
 	# Keep the atlas drawing and hit testing on the same logical canvas.
 	# Very short windows previously suppressed the entire atlas draw.
-	var prior_size := atlas.size
-	var cursor_ratio := atlas._cursor/prior_size.max(Vector2.ONE)
+	var prior_size: Vector2 = atlas.size
+	var cursor_ratio: Vector2 = atlas._cursor/prior_size.max(Vector2.ONE)
 	atlas.scale = Vector2.ONE
 	if visible_size.x<320.0 or visible_size.y<320.0:
 		var logical := Vector2(640,480)
