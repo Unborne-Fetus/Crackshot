@@ -1721,14 +1721,14 @@ func _museum() -> void:
 		for offset:float in [-2.6,2.6]:
 			_box(n,"ExhibitShelfSupport",Vector3(MUSEUM_EXHIBIT_X+1.0,11.64,z+offset),Vector3(.35,1.30,.35),"frame",true)
 		_box(n,"GalleryLightHousing",Vector3(101.0,21.74,z),Vector3(9.1,.18,.47),"rim",true)
-		_box(n,"MuseumPendantWarmth",Vector3(101.0,21.63,z),Vector3(8.9,.12,.33),"light")
+		_box(n,"MuseumPendantWarmth",Vector3(101.0,21.63,z),Vector3(8.9,.12,.33),"light",true)
 		_glow(n,Vector3(100,18.3,z),14,1.1)
 
 	for z:float in [-61.0,-36.0,-10.0,15.0]:
 		_box(n,"ExhibitLaneBezel",Vector3(96.15,11.022,z),Vector3(.105,.010,13.0),"frame")
 	for z:float in [-76.,24.]:
 		_box(n,"GalleryLightHousing",Vector3(81.0,21.74,z),Vector3(9.1,.18,.47),"rim",true)
-		_box(n,"MuseumPendantWarmth",Vector3(81.0,21.63,z),Vector3(8.9,.12,.33),"light")
+		_box(n,"MuseumPendantWarmth",Vector3(81.0,21.63,z),Vector3(8.9,.12,.33),"light",true)
 
 	# Express the building's load path instead of leaving the gallery
 	# roof as a featureless flat plate. Keep the entire pedestrian volume
@@ -1744,7 +1744,7 @@ func _museum() -> void:
 			# The service rail protrudes below the structural crossbeam;
 			# its exposed lower face is not covered by the roof collider.
 			_box(n,"MuseumRoofServiceRail",Vector3(91.0+side*13.0,21.06,z),Vector3(.22,.18,1.25),"rim",true)
-		_box(n,"MuseumCrossbeamDiffuser",Vector3(91.0,21.106,z),Vector3(13.0,.075,.17),"light")
+		_box(n,"MuseumCrossbeamDiffuser",Vector3(91.0,21.106,z),Vector3(13.0,.075,.17),"light",true)
 	for x:float in [78.0,104.0]:
 		_box(n,"MuseumLongitudinalRoofStringer",Vector3(x,21.70,-23.0),Vector3(.26,.30,117.0),"frame",true)
 	_build_utility_exhibit(n)

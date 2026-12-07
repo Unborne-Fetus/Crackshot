@@ -525,7 +525,14 @@ func _run() -> void:
 		_check(not contact.is_empty() and String(contact.collider.name).begins_with("MuseumRoofServiceRail"),"exposed underside of roof service rail is solid")
 	_check(museum.find_children("MuseumLongitudinalRoofStringer*","StaticBody3D",false,false).size()==2,"longitudinal structural rails have collision")
 	_check(cast(Vector3(91,20.7,-40),Vector3(91,21.5,-40)).get("collider") is StaticBody3D,"gallery crossbeam physically supports the roof")
-	_check(museum.find_children("MuseumCrossbeamDiffuser*","MeshInstance3D",false,false).size()==6,"continuous ceiling lighting language")
+	_check_matching_frame_solids(museum,"MuseumPendantWarmth",9)
+	_check_matching_frame_solids(museum,"MuseumCrossbeamDiffuser",6)
+	# Sample the exposed lens below a housing between structural ribs,
+	# and the diffuser below the crossbeam that carries it.
+	var pendant_contact:=cast(Vector3(101,21.40,-55),Vector3(101,21.59,-55))
+	_check(not pendant_contact.is_empty() and String(pendant_contact.collider.name).begins_with("MuseumPendantWarmth"),"pendant lens has a solid exposed underside")
+	var diffuser_contact:=cast(Vector3(91,20.95,-40),Vector3(91,21.09,-40))
+	_check(not diffuser_contact.is_empty() and String(diffuser_contact.collider.name).begins_with("MuseumCrossbeamDiffuser"),"crossbeam diffuser has a solid exposed underside")
 	var utility_display:=museum.get_node_or_null("FieldUtilityExhibit")
 	_check(utility_display!=null,"dedicated field equipment display exists")
 	if utility_display!=null:
