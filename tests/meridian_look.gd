@@ -64,6 +64,27 @@ func _run() -> void:
 		switch(game,hub.to_global(Vector3(91.89,local_y,z)))
 		expect(a._atmosphere.reflected_light_source==Environment.REFLECTION_SOURCE_DISABLED,
 			"walking or reversing across the marked ramp blend never flips sky reflections")
+	# The v142, v167 and v173 reports repeatedly crossed the old north
+	# ramp threshold. That ramp has been rebuilt; replay its lane-relative
+	# offsets on the current ramp instead of using retired world positions.
+	for lane:float in [-.86,-.55,0.0,.40,.68]:
+		for clearance:float in [.05,1.65]:
+			var previous_mix:float=-1.0
+			var previous_energy:float=-1.0
+			for i:int in range(181):
+				var z:float=95.0+float(i)*.10
+				var grade:float=lerpf(11.0,-float(hub.arrival_drop),clampf((z-96.0)/55.0,0.0,1.0))
+				var point:Vector3=hub.to_global(Vector3(91.0+lane*5.5,grade+clearance,z))
+				switch(game,point)
+				var mix:float=a._applied_outdoor_mix
+				var energy:float=a._key_light.light_energy
+				expect(a._atmosphere.reflected_light_source==Environment.REFLECTION_SOURCE_DISABLED,"legacy ramp color reports: reflection stays stable across the new ramp")
+				if previous_mix>=0.0:
+					expect(mix>=previous_mix-.002 and absf(mix-previous_mix)<.025 and absf(energy-previous_energy)<.035,
+						"legacy ramp color reports: no abrupt illumination jump at "+str(point))
+				previous_mix=mix
+				previous_energy=energy
+			expect(previous_mix>.99,"new ramp reaches the outdoor endpoint")
 	var side_before := hub.to_global(Vector3(91.0-8.29,8.55,101.4))
 	var side_after := hub.to_global(Vector3(91.0-8.31,8.55,101.4))
 	switch(game,side_before)
