@@ -12,7 +12,10 @@ void vertex(){
 	// Preserve a minimum screen-space thickness for distant emissive trim.
 	// A 12 m cross section otherwise becomes subpixel at long range.
 	// This changes only the optical proxy, never the physical hull.
-	float thickness_gain=mix(1.0,max(1.0,range_m*0.004/12.0),distance_gain);
+	// The minimum thickness is a screen-space readability aid, not a
+	// world-space enlargement. Narrow optics already magnify the strip.
+	float optics_scale=min(1.0,1.73205/max(abs(PROJECTION_MATRIX[1][1]),0.001));
+	float thickness_gain=mix(1.0,max(1.0,range_m*0.004*optics_scale/12.0),distance_gain);
 	view.y=center.y+(view.y-center.y)*thickness_gain;
 	// Preserve skyline bearing and occlusion without streaming more terrain.
 	float farthest=-center.z+120.0;

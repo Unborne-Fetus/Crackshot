@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 519 (v0.519.0)
+
+- Scale the distant performance hull trim readability boost by camera projection, so narrow binocular views retain the original strip thickness instead of magnifying an already enlarged optical proxy. Add real-rendered wide and magnified comparisons.
+
 ## Field Test 518 (v0.518.0)
 
 - Replace the overlapping bow and portal window corner posts with a single shared bisected profile at each glass bend. Extend the separate mullions to the full pane height, preserve the existing glazing collision and clear port passage, and verify placement, orientation and profile count.

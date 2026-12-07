@@ -443,6 +443,26 @@ func _run() -> void:
 	print("PARTY OPTICS 9.2km hull trim energy: ",trim_energy)
 	check(trim_energy>.20,"the real hull accent shader is visible at 9.2 km")
 	check(ship_trim.save_png(OUT+"08-distant-ship-hull-trim.png")==OK,"capture distant Meridian hull lights")
+	# The same trim should regain its natural thickness under narrow
+	# optics rather than looking like a large rectangular beacon.
+	var previous_fov:=camera.fov
+	camera.fov=8.0
+	trim.hide()
+	var zoom_trim_control:=await capture()
+	trim.show()
+	var zoom_trim:=await capture()
+	var trim_rows:=0
+	var trim_center:=Vector2i(camera.unproject_position(trim.position))
+	for row in range(trim_center.y-25,trim_center.y+26):
+		var row_visible:=false
+		for column in range(trim_center.x-5,trim_center.x+6):
+			row_visible=row_visible or zoom_trim.get_pixel(column,row).get_luminance()-zoom_trim_control.get_pixel(column,row).get_luminance()>.035
+		trim_rows+=int(row_visible)
+	var natural_height:=absf(camera.unproject_position(trim.position+Vector3.UP*6.0).y-camera.unproject_position(trim.position-Vector3.UP*6.0).y)
+	print("PARTY OPTICS magnified hull trim: ",trim_rows," rows, physical height ",natural_height)
+	check(trim_rows>=2 and float(trim_rows)<=ceil(natural_height)+4.0,"magnified hull trim stays readable without inflated thickness")
+	check(zoom_trim.save_png(OUT+"08b-magnified-hull-trim.png")==OK,"capture narrow-optics trim")
+	camera.fov=previous_fov
 
 	# Render the exact imported Kickstart show mesh and its real exhaust
 	# material on the Compatibility renderer, with the same geometry in
