@@ -182,13 +182,25 @@ func _run() -> void:
 			for radius:float in [198.0,210.0,225.0,250.0,275.0,300.0,320.0]:
 				var at:Vector2=World.HUB_MAP+axis*radius
 				var natural:float=terrain_world._base_height(at,terrain_world._cell(at))
-				var weight:float=World.meridian_grade_weight(radius)
+				var weight:float=World.meridian_terrain_weight(at)
 				var expected:=lerpf(hub_datum,natural,weight)
 				var sampled:float=terrain_world._uncut_height(at,terrain_world._cell(at))
 				if terrain_world._water_depth(at,terrain_world._cell(at))<=0.0:
 					_expect(absf(sampled-expected)<.01,"radial carrier blend samples exact natural relief at %s"%at)
 				_expect(is_finite(terrain_world._rendered_height(at)),"rendered terrain stays finite")
 	_expect(World.meridian_grade_weight(190.0)==0.0 and World.meridian_grade_weight(300.0)==1.0,"grade blends continuously into the unmodified ground")
+	# Preserve the actual leaf-brush report pocket and its neighboring
+	# planting seats, not just the center of the paved approach.
+	var brush_map:Vector2=core._map(Vector3(-16.87,89.87,-5506.66))
+	for dx:float in [-18.0,0.0,18.0]:
+		for dy:float in [-18.0,0.0,18.0]:
+			var brush_sample:=brush_map+Vector2(dx,dy)
+			var legacy_weight:=smoothstep(190.0,225.0,brush_sample.distance_to(World.HUB_MAP))
+			_expect(absf(World.meridian_terrain_weight(brush_sample)-legacy_weight)<.001,"recorded leaf contact pocket retains original grade")
+	for side:float in [-1.0,1.0]:
+		for distance:float in [210.0,235.0,260.0]:
+			var side_sample:=World.HUB_MAP+Vector2(side*distance,0)
+			_expect(absf(World.meridian_terrain_weight(side_sample)-World.meridian_grade_weight(distance))<.001,"side hills keep extended feather")
 	var max_grade_weight_step:=0.0
 	for radius:int in range(190,300):
 		max_grade_weight_step=maxf(max_grade_weight_step,World.meridian_grade_weight(float(radius+1))-World.meridian_grade_weight(float(radius)))

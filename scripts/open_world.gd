@@ -2360,6 +2360,16 @@ const MERIDIAN_GRADE_OUTER:=300.0
 static func meridian_grade_weight(distance:float) -> float:
 	return smoothstep(MERIDIAN_GRADE_INNER,MERIDIAN_GRADE_OUTER,distance)
 
+static func meridian_terrain_weight(p:Vector2) -> float:
+	var offset:=p-HUB_MAP
+	var distance:=offset.length()
+	# Preserve the established promenade, central road grade and the
+	# recorded low-canopy contact on its shoulder. Feather laterally
+	# into the wider landscape instead of shifting those fixtures.
+	var corridor:float=(1.0-smoothstep(40.0,105.0,absf(offset.x)))*smoothstep(140.0,180.0,offset.y)
+	var original:=smoothstep(MERIDIAN_GRADE_INNER,225.0,distance)
+	return lerpf(meridian_grade_weight(distance),original,corridor)
+
 func _uncut_height(p: Vector2,key: Vector2i,relocate_meridian_peak:=false) -> float:
 	var h := _base_height(p,key,relocate_meridian_peak)
 	var depth := _water_depth(p,key)
@@ -2389,7 +2399,7 @@ func _uncut_height(p: Vector2,key: Vector2i,relocate_meridian_peak:=false) -> fl
 	if _site_heights.size()>HUB_SITE:
 		var hub_distance:=p.distance_to(HUB_MAP)
 		if hub_distance<MERIDIAN_GRADE_OUTER:
-			h=lerpf(float(_site_heights[HUB_SITE]),h,meridian_grade_weight(hub_distance))
+			h=lerpf(float(_site_heights[HUB_SITE]),h,meridian_terrain_weight(p))
 	for i: int in _site_bins.get(key,_empty):
 		if i==HUB_SITE:
 			continue
