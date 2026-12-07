@@ -1298,7 +1298,13 @@ func _racetrack() -> void:
 			# inboard glazing at x=72, including the rotated box corners.
 			# Seat its lower end into the exterior deck rather than the gallery.
 			var foot := Vector3(70.5,DECK_Y+.55,z) if side>0.0 else Vector3(-73,DECK_Y+1,z)
-			_beam(n,"ExternalRaceTruss",foot,Vector3(side*47,TRACK_Y-4,z),1.55,"rim",true)
+			# Broaden the support in the fore/aft direction only. Its
+			# transverse section and slope remain unchanged so the
+			# starboard supports cannot intrude into the museum glazing.
+			var top:=Vector3(side*47,TRACK_Y-4,z)
+			var span:=top-foot
+			var orientation:=Basis(Quaternion(Vector3.UP,span.normalized()))
+			_box(n,"ExternalRaceTruss",(foot+top)*.5,Vector3(1.55,span.length(),2.35),"rim",true,orientation)
 
 func _museum() -> void:
 	var n:=_parent("StarboardPanoramicMuseum")

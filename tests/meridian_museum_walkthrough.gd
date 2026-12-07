@@ -131,6 +131,22 @@ func _run() -> void:
 		"all road markings, including the throat dash, remain")
 	var trusses := track.find_children("ExternalRaceTruss*","MeshInstance3D",false,false)
 	check(trusses.size()==4,"all four external track supports remain")
+	for child:Node in trusses:
+		var widened_support:=child as MeshInstance3D
+		var dimensions:Vector3=(widened_support.mesh as BoxMesh).size
+		check(absf(dimensions.x-1.55)<.001 and absf(dimensions.z-2.35)<.001,"support gains fore/aft width without increasing transverse thickness")
+		check(absf(widened_support.basis.z.dot(Vector3.BACK))>.999,"added width is parallel to deck longitudinal axis")
+		var matching_body:StaticBody3D
+		for candidate:Node in track.find_children("ExternalRaceTruss*Body*","StaticBody3D",false,false):
+			var body:=candidate as StaticBody3D
+			if body.transform.is_equal_approx(widened_support.transform):
+				matching_body=body
+				break
+		check(matching_body!=null,"widened support has matching collision transform")
+		if matching_body!=null:
+			var collider:=matching_body.get_child(0) as CollisionShape3D
+			var solid:=collider.shape as BoxShape3D
+			check(solid!=null and solid.size.is_equal_approx(dimensions),"widened support collision matches all mesh dimensions")
 	var starboard_supports := 0
 	for child in trusses:
 		var support := child as MeshInstance3D

@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 543 (v0.543.0)
+
+- Widen the four external racetrack supports from 1.55 to 2.35 meters along the fore/aft axis. Preserve their existing slope, transverse thickness and glass clearance, and verify matching visible and collision dimensions in the museum walkthrough.
+
 ## Field Test 542 (v0.542.0)
 
 - Align the central museum-to-atrium canopy and its two tapered returns on a shared slope, thickness, and common end profiles. Eliminate the overlapping center edges and inconsistent roof finish while preserving the outer glazing and established cover. Add seam vertex, surface-height, material and collision tests.
