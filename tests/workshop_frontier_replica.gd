@@ -103,22 +103,42 @@ func _check_table(room: Room, world: World, records: Array, expanded: bool) -> v
 			and is_equal_approx(pavement.metallic_specular,.17),
 			"miniature road finish matches the authored slate deck palette and subdued reflection")
 	var road_verts: PackedVector3Array = roads.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
-	var first_start := Vector2.INF
+	var road_indices: PackedInt32Array = roads.mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX]
 	var route_steps := 0
+	var vertex_offset := 0
+	var index_offset := 0
+	var routes_match := true
 	var route_step := Room.FRONTIER_MAP_ROUTE_STEP if expanded else Room.MAP_ROUTE_STEP
 	var route_limit := Room.FRONTIER_MAP_MAX_ROUTE_STEPS if expanded else Room.MAP_MAX_ROUTE_STEPS
+	var edge := Vector2.ONE*Room.MODEL_SPAN*.5
 	for route: PackedVector2Array in world._road_courseways.values():
 		for n in range(1,route.size()):
 			var length := route[n-1].distance_to(route[n])
 			if length<.1:
 				continue
-			if not first_start.is_finite():
-				first_start = route[n-1]
-			route_steps+=ceili(length/route_step)
-	var first_center := (road_verts[0]+road_verts[1])*.5
-	_expect(route_steps<=route_limit and roads.mesh.surface_get_array_index_len(0)==route_steps*6
-		and Vector2(first_center.x,first_center.z).distance_to(_model_point(first_start,bounds))<.001,
-		"all existing roads still overlay the real aligned survey")
+			var steps := ceili(length/route_step)
+			var a := _model_point(route[n-1],bounds)
+			var b := _model_point(route[n],bounds)
+			var side := (b-a).normalized().orthogonal()*Room.MAP_ROUTE_WIDTH*.5
+			if vertex_offset+(steps+1)*2>road_verts.size() or index_offset+steps*6>road_indices.size():
+				routes_match=false
+				continue
+			for k in steps+1:
+				var center := a.lerp(b,float(k)/steps)
+				for bank in 2:
+					var expected := (center+side*(1.0 if bank==0 else -1.0)).clamp(-edge,edge)
+					var vertex := road_verts[vertex_offset+k*2+bank]
+					routes_match=routes_match and Vector2(vertex.x,vertex.z).distance_to(expected)<.001
+			for k in steps:
+				var v := vertex_offset+k*2
+				var expected_indices := [v,v+2,v+3,v,v+3,v+1]
+				for j in 6:
+					routes_match=routes_match and road_indices[index_offset+k*6+j]==expected_indices[j]
+			route_steps+=steps
+			vertex_offset+=(steps+1)*2
+			index_offset+=steps*6
+	_expect(routes_match and route_steps<=route_limit and vertex_offset==road_verts.size() and index_offset==road_indices.size(),
+		"every miniature road ribbon follows the aligned survey with continuous triangle connectivity")
 	var pin := room.get_node("MeridianMapPin") as Marker3D
 	_expect(pin!=null and pin.get_child_count()==0 and Vector2(pin.position.x,pin.position.z).distance_to(_model_point(world.HUB_MAP,bounds))<.001,"survey location retained without visible yellow block")
 	var show_anchor:=room.get_node("MeridianMapShow") as Node3D
