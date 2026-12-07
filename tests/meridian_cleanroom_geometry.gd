@@ -757,10 +757,15 @@ func _run() -> void:
 	for port_trim_node:Node in bridge.find_children("PortNeckLowerGlazingTrim*","MeshInstance3D",false,false):
 		var port_trim:=port_trim_node as MeshInstance3D
 		_check(absf(port_trim.position.x+(port_trim.mesh as BoxMesh).size.x*.5+65.9)<.001,"port shoe rail meets main trim without overlap")
+	var shoe_exclusions: Array[RID] = []
 	for part:String in ["BridgeLowerGlazingTrim","MuseumNeckLowerGlazingTrim","PortNeckLowerGlazingTrim","BridgeLowerDeckTrim"]:
-		var trims:=bridge.find_children(part+"*","MeshInstance3D",false,false)
-		_check(trims.size()==2,"two metal trim spans: "+part)
-		_check(bridge.find_children(part+"*","StaticBody3D",false,false).is_empty(),"trim does not duplicate deck or glass collision")
+		_check_matching_frame_solids(bridge,part,2)
+		for solid:StaticBody3D in bridge.find_children(part+"*","StaticBody3D",false,false):
+			shoe_exclusions.append(solid.get_rid())
+	for side:float in [-1.0,1.0]:
+		var fascia_sample:=Vector3(2.0,n.DECK_Y-.63,side*4.38)
+		var fascia_hit:=cast(fascia_sample+Vector3.BACK*side*.3,fascia_sample+Vector3.BACK*side*.04)
+		_check(not fascia_hit.is_empty() and String(fascia_hit.collider.name).begins_with("BridgeLowerDeckTrim"),"exposed lower fascia matches the physical deck edge")
 	# Continuous glazed spans meet without coplanar overlap, and their
 	# lower edges reach the deck behind the decorative shoe rails.
 	var bridge_main:=bridge.find_children("ContinuousTurquoiseGlazing*","MeshInstance3D",false,false)
@@ -773,11 +778,16 @@ func _run() -> void:
 				var neck_size:Vector3=(neck_pane.mesh as BoxMesh).size
 				_check(absf(main_pane.position.x+main_size.x*.5-neck_pane.position.x+neck_size.x*.5)<.001,"main and neck glazing meet without overlapping")
 	for side:float in [-1.0,1.0]:
-		for x:float in [-66.46,0.0,69.0]:
-			var seam:=Vector3(x,11.01,side*4.38)
-			var inward_hit:=cast(seam-Vector3.BACK*.32,seam+Vector3.BACK*.32)
-			var outward_hit:=cast(seam+Vector3.BACK*.32,seam-Vector3.BACK*.32)
-			var section:String="PortBridgeNeckWall" if x<0.0 else ("MuseumBridgeNeckGlass" if x>0.0 else "ContinuousTurquoiseGlazing")
+		# Use x=2 instead of the central upright to isolate the shoe and pane.
+		for x:float in [-66.46,2.0,69.0]:
+			var seam:=Vector3(x,11.08,side*4.38)
+			var shoe_a:=cast(seam-Vector3.BACK*.32,seam-Vector3.BACK*.105)
+			var shoe_b:=cast(seam+Vector3.BACK*.32,seam+Vector3.BACK*.105)
+			var shoe_name:String="PortNeckLowerGlazingTrim" if x<0.0 else ("MuseumNeckLowerGlazingTrim" if x>65.9 else "BridgeLowerGlazingTrim")
+			_check(not shoe_a.is_empty() and not shoe_b.is_empty() and String(shoe_a.collider.name).begins_with(shoe_name) and String(shoe_b.collider.name).begins_with(shoe_name),"exposed shoe is solid on both faces: "+str(seam))
+			var inward_hit:=cast(seam-Vector3.BACK*.32,seam+Vector3.BACK*.32,shoe_exclusions)
+			var outward_hit:=cast(seam+Vector3.BACK*.32,seam-Vector3.BACK*.32,shoe_exclusions)
+			var section:String="PortBridgeNeckWall" if x<0.0 else ("MuseumBridgeNeckGlass" if x>65.9 else "ContinuousTurquoiseGlazing")
 			_check(not inward_hit.is_empty() and not outward_hit.is_empty() and String(inward_hit.collider.name).begins_with(section) and String(outward_hit.collider.name).begins_with(section),"bridge lower seam is solid in both directions: "+str(seam))
 	# The perpendicular museum entrance panes and neck panes meet at
 	# the actual outer face of the gallery, with no crossed glass.

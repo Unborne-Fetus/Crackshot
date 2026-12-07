@@ -1311,15 +1311,15 @@ func _bridge() -> void:
 		# overlaps the narrow opaque edge, but glass no longer crosses glass.
 		_box(n,"MuseumBridgeNeckGlass",Vector3(68.895,DECK_Y+2.495,z),Vector3(5.99,5.05,.17),"glass",true)
 		# Cover the lowest part of the existing glass with continuous metal
-		# shoe rails. These are decorative skins on the existing collider.
-		_box(n,"BridgeLowerGlazingTrim",Vector3(0,DECK_Y+.27,z),Vector3(131.8,.50,.26),"frame")
+		# shoe rails. Their exposed width needs its own matching collision.
+		_box(n,"BridgeLowerGlazingTrim",Vector3(0,DECK_Y+.27,z),Vector3(131.8,.50,.26),"frame",true)
 		# The adjoining museum base rail is 44 cm thick; terminate
 		# the shoe at its outer face rather than overlaying it.
-		_box(n,"MuseumNeckLowerGlazingTrim",Vector3(68.84,DECK_Y+.27,z),Vector3(5.88,.50,.26),"frame")
-		_box(n,"PortNeckLowerGlazingTrim",Vector3(-66.46,DECK_Y+.27,z),Vector3(1.12,.50,.26),"frame")
+		_box(n,"MuseumNeckLowerGlazingTrim",Vector3(68.84,DECK_Y+.27,z),Vector3(5.88,.50,.26),"frame",true)
+		_box(n,"PortNeckLowerGlazingTrim",Vector3(-66.46,DECK_Y+.27,z),Vector3(1.12,.50,.26),"frame",true)
 		# A narrow lower fascia caps the exposed edge without changing
 		# the bridge floor, pedestrian width or the original deck solid.
-		_box(n,"BridgeLowerDeckTrim",Vector3(0,DECK_Y-.63,edge*4.38),Vector3(132.3,.40,.16),"rim")
+		_box(n,"BridgeLowerDeckTrim",Vector3(0,DECK_Y-.63,edge*4.38),Vector3(132.3,.40,.16),"rim",true)
 		_box(n,"LitSafetySil",Vector3(0,DECK_Y+1.12,z),Vector3(131.8,.105,.18),"light")
 		for i in 15:
 			var x:=-66.+float(i)*9.42857
