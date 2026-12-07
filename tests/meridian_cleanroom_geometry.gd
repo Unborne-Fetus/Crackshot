@@ -1379,6 +1379,15 @@ func _run() -> void:
 		var glow:=cabin.get_node("FloorGlow"+suffix) as MeshInstance3D
 		_check(glow.position.y+glow.get_aabb().position.y>visual_top and glow.position.y+glow.get_aabb().position.y-visual_top<.005,"luminous cabin trim remains just above the new visible floor")
 	_check(cabin.get_node_or_null("CabinRoofShape")!=null and cabin.get_node_or_null("CabinRearShape")!=null,"elevator has solid moving roof and rear wall")
+	var lantern:=cabin.get_node("CarLantern") as MeshInstance3D
+	var lantern_shape:=cabin.get_node_or_null("CarLanternShape") as CollisionShape3D
+	var lantern_bounds:=lantern.transform*lantern.get_aabb()
+	var rear:=cabin.get_node("CabinRear") as MeshInstance3D
+	var rear_bounds:=rear.transform*rear.get_aabb()
+	_check(absf(rear_bounds.end.x-lantern_bounds.position.x-.005)<.002 and
+		lantern_bounds.position.y>=visual_top-.002,"rear lantern seats against the cabin pane above the finished floor")
+	_check(lantern_shape!=null and lantern_shape.get_parent()==cabin and lantern_shape.transform.is_equal_approx(lantern.transform)
+		and (lantern_shape.shape as BoxShape3D).size.is_equal_approx(lantern.get_aabb().size),"rear lantern solid travels with the existing cabin body")
 	for side:String in ["Left","Right"]:
 		var side_mesh:=cabin.get_node("CabinSide"+side) as MeshInstance3D
 		var side_shape:=cabin.get_node("CabinSide"+side+"Shape") as CollisionShape3D

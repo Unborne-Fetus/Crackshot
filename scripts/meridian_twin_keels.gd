@@ -2388,7 +2388,9 @@ func _lift_tower() -> void:
 	for side:float in [-1.,1.]:
 		var suffix:="Left" if side<0.0 else "Right"
 		_box(_lift,"FloorGlow"+suffix,Vector3(side*3.22,.250+LIFT_FINISH_CLEARANCE,0),Vector3(.125,.016,7.28),"light")
-	_box(_lift,"CarLantern",Vector3(-2.9,.92,0),Vector3(.15,1.5,5.9),"light")
+	# Seat the broad interior light on the cabin rear pane, not in the
+	# passenger space. Its solid belongs to the existing moving car.
+	_cabin_part("CarLantern",Vector3(-3.315,.98,0),Vector3(.15,1.38,5.9),"light")
 	# The moving car is a fully enclosed cabin, not a bare platform.
 	# Attach all its shapes to the existing animatable body.
 	_cabin_part("CabinRoof",Vector3(0,3.35,0),Vector3(7.15,.24,7.7),"frame")
