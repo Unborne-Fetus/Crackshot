@@ -2633,7 +2633,7 @@ func _detail_floor_routes() -> void:
 		SignFit.fit(label,WAYFINDING_SAFE_AREA)
 		label.modulate=Color(arrow[2])
 		var at:Vector3=arrow[1]
-		var board:=_box(signs,"PhysicalSignBacking",at,Vector3(9.2,1.6,.16),"keel")
+		var board:=_box(signs,"PhysicalSignBacking",at,Vector3(9.2,1.6,.16),"keel",label.text=="MERIDIAN")
 		if at.x<0 and at.x> -88.0 and str(arrow[0])!="SKYWAY ELEVATOR":
 			board.rotation.y=PI*.5
 			label.rotation.y=PI*.5
@@ -2642,6 +2642,8 @@ func _detail_floor_routes() -> void:
 		# Keep the text ahead of the .16 m backing even at grazing angles.
 		label.position=board.position+board.basis.z*.115
 		if label.text=="MERIDIAN":
+			# Keep the mounted physical sign aligned after its face offset.
+			(signs.get_node("PhysicalSignBackingBody") as StaticBody3D).transform=board.transform
 			# Suspend the arrival plaque from the actual portal lintel;
 			# its rear face is visible from the interior arrival lounge.
 			var lintel:=get_node("StarboardArrival/RecessedPortalLintel") as MeshInstance3D

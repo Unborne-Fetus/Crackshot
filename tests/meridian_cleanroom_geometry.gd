@@ -1029,6 +1029,14 @@ func _run() -> void:
 	_check(is_instance_valid(arrival_plaque),"arrival retains its mounted wayfinding plaque")
 	_check_matching_frame_solids(wayfinding,"ArrivalPlaqueHanger",2)
 	if is_instance_valid(arrival_plaque):
+		var plaque_body:=wayfinding.get_node_or_null("PhysicalSignBackingBody") as StaticBody3D
+		_check(plaque_body!=null and plaque_body.transform.is_equal_approx(arrival_plaque.transform),"mounted plaque and collider use identical transforms")
+		if plaque_body!=null:
+			var shape:=plaque_body.get_child(0) as CollisionShape3D
+			_check(shape.shape is BoxShape3D and (shape.shape as BoxShape3D).size.is_equal_approx(arrival_plaque.get_aabb().size),"mounted plaque collision matches visible dimensions")
+			for direction:Vector3 in [Vector3.FORWARD,Vector3.BACK]:
+				var at:Vector3=arrival_plaque.global_position
+				_check(cast(at-direction*.35,at+direction*.35).get("collider")==plaque_body,"mounted plaque blocks crossing from either face")
 		var lintel:=arrival.get_node("RecessedPortalLintel") as MeshInstance3D
 		for hanger:MeshInstance3D in wayfinding.find_children("ArrivalPlaqueHanger*","MeshInstance3D",false,false):
 			var bounds:AABB=hanger.transform*hanger.get_aabb()
