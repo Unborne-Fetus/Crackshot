@@ -440,8 +440,20 @@ static func _new_species(kind: int) -> Dictionary:
 	elif gait==Species.Gait.UNDULATE:
 		for i in 3:
 			var fin := _surface()
-			var pivot := Vector3(0,mat_center*.90,l*(.19+i*.14))
+			# Sample the exact authored spine rather than using a single
+			# guessed height along the taper. Each rotating fin has a
+			# volume around its pivot, including the narrower tail root.
+			var station:float=l*(.19+i*.14)
+			var pivot:=Vector3(0,mat_center,station)
+			for rib_index in range(points.size()-1):
+				var a:Vector3=points[rib_index]
+				var b:Vector3=points[rib_index+1]
+				if station<=a.z and station>=b.z:
+					pivot.y=lerpf(a.y,b.y,(a.z-station)/(a.z-b.z))
+					break
 			var tip := Vector3(0,h*(.41-i*.083),l*.26)
+			_loft(fin,[Vector3(0,0,-.115*l),Vector3.ZERO,Vector3(0,0,.075*l)],
+				[w*.065,w*.12,w*.055],[h*.045,h*.085,h*.038],skin,dark,6,.025,kind+i)
 			for side in [-1.0,1.0]:
 				_tri(fin,Vector3(0,0,-.10*l),Vector3(float(side)*w*.77,-h*.25,l*.17),tip,flash.lerp(skin,.3))
 				_tri(fin,Vector3(0,0,-.10*l),tip,Vector3(-float(side)*w*.66,h*.06,l*.12),skin)

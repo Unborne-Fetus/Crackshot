@@ -139,6 +139,25 @@ func _run() -> void:
 				and float(profile[2])>=.55 and float(profile[2])<=.8 and float(profile[3])<=1.4,
 				"visual gait parameters preserve bounded stride and support duty")
 			_check(draws<=6 and triangles<2600,"bounded mesh/surface budget: "+actor.species_name)
+			if int(data[2])==Species.Gait.UNDULATE:
+				_check(actor._limbs.size()==3,"three anchored fin assemblies: "+actor.species_name)
+				var torso_faces:PackedVector3Array=body.get_faces()
+				for fin:MeshInstance3D in actor._limbs:
+					var fin_bounds:=fin.mesh.get_aabb()
+					_check(fin_bounds.has_point(Vector3.ZERO) and fin.mesh.get_faces().size()>36,"fin root has real volume around the animation pivot")
+					var contacts:=0
+					for side:float in [-1.0,1.0]:
+						var axis:=Vector3.RIGHT*side
+						var origin:=fin.position+axis*2.0
+						var best:=INF
+						for face_index in range(0,torso_faces.size(),3):
+							var contact:Variant=Geometry3D.ray_intersects_triangle(origin,-axis,torso_faces[face_index],torso_faces[face_index+1],torso_faces[face_index+2])
+							if contact is Vector3:
+								var distance:float=(contact-fin.position).dot(axis)
+								if distance>0.0:
+									best=minf(best,distance)
+						contacts+=int(best>0.0 and is_finite(best))
+					_check(contacts==2,"animated fin pivot is bracketed by actual torso surfaces: "+actor.species_name)
 			if Species.flight(int(data[2])):
 				var roots_inside := true
 				for part: MeshInstance3D in actor._limbs:
