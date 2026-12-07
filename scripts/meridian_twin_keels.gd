@@ -950,11 +950,11 @@ func _arrival() -> void:
 		var midpoint_at_glass:=shoulder_start.lerp(shoulder_end,(BOW_GLAZING_NEAR_T+BOW_GLAZING_FAR_T)*.5)
 		var glazing_basis:=Basis(Vector3.UP,atan2(glazing_axis.x,glazing_axis.z))
 		var glazing_length:=glazing_axis.length()*(BOW_GLAZING_FAR_T-BOW_GLAZING_NEAR_T)
-		_box(n,"HubGlazedWing",Vector3(midpoint_at_glass.x,14.50,midpoint_at_glass.z),Vector3(.24,6.70,glazing_length),"glass",true,glazing_basis)
-		_box(n,"HubLowerGlazingSill",Vector3(midpoint_at_glass.x,11.37,midpoint_at_glass.z),Vector3(.48,.73,glazing_length),"rim",true,glazing_basis)
-		# Frame the nearly transparent pane along its exact diagonal datum.
-		# Decorative trim shares the glazing envelope, not a second collider.
-		_box(n,"BowWindowHeader",Vector3(midpoint_at_glass.x,17.63,midpoint_at_glass.z),Vector3(.32,.22,glazing_length),"frame",false,glazing_basis)
+		# Preserve the port-side walk-through and its independent transom.
+		if edge<0.0:
+			_box(n,"HubGlazedWing",Vector3(midpoint_at_glass.x,14.50,midpoint_at_glass.z),Vector3(.24,6.70,glazing_length),"glass",true,glazing_basis)
+			_box(n,"HubLowerGlazingSill",Vector3(midpoint_at_glass.x,11.37,midpoint_at_glass.z),Vector3(.48,.73,glazing_length),"rim",true,glazing_basis)
+			_box(n,"BowWindowHeader",Vector3(midpoint_at_glass.x,17.63,midpoint_at_glass.z),Vector3(.32,.22,glazing_length),"frame",false,glazing_basis)
 		var pane_end:=shoulder_start.lerp(shoulder_end,BOW_GLAZING_FAR_T)
 		var pillar:=Vector3(91+edge*7.2,17.60,89.0)
 		var return_axis:=pillar-pane_end
@@ -966,11 +966,21 @@ func _arrival() -> void:
 			_box(n,"PortPortalTransomHeader",Vector3(return_mid.x,17.63,return_mid.z),Vector3(.32,.22,return_axis.length()+.22),"frame",false,return_basis)
 			_box(n,"PortPortalTransomLowerRail",Vector3(return_mid.x,15.85,return_mid.z),Vector3(.32,.18,return_axis.length()+.22),"frame",false,return_basis)
 		else:
-			_box(n,"PortalGlazingReturn",Vector3(return_mid.x,14.50,return_mid.z),Vector3(.24,6.70,return_axis.length()+.22),"glass",true,return_basis)
-			_box(n,"PortalGlazingReturnSill",Vector3(return_mid.x,11.37,return_mid.z),Vector3(.48,.73,return_axis.length()+.22),"rim",true,return_basis)
-			# Readable framing on the nearly clear glazing; these skins do not
-			# create additional collision or alter the shared glass material.
-			_box(n,"PortalReturnHeader",Vector3(return_mid.x,17.63,return_mid.z),Vector3(.32,.22,return_axis.length()+.22),"frame",false,return_basis)
+			# Fit both solid panes and their rails to one common corner.
+			# Only the pillar end retains a small insertion into the jamb.
+			var first:=shoulder_start.lerp(shoulder_end,BOW_GLAZING_NEAR_T)
+			first.y=0.0
+			var bend:=Vector3(pane_end.x,0,pane_end.z)
+			var last:=Vector3(pillar.x,0,pillar.z)+return_basis.z*.11
+			var normal_a:Vector3=(bend-first).normalized().cross(Vector3.UP)
+			var normal_b:Vector3=(last-bend).normalized().cross(Vector3.UP)
+			var miter:=_rim_corner(first,bend,last)
+			_port_glazing_section(n,"HubGlazedWing",first,bend,normal_a,miter,14.50,.24,6.70,"glass",true,false)
+			_port_glazing_section(n,"PortalGlazingReturn",bend,last,miter,normal_b,14.50,.24,6.70,"glass",false,true)
+			_port_glazing_section(n,"HubLowerGlazingSill",first,bend,normal_a,miter,11.37,.48,.73,"rim",true,false)
+			_port_glazing_section(n,"PortalGlazingReturnSill",bend,last,miter,normal_b,11.37,.48,.73,"rim",false,true)
+			_port_glazing_section(n,"BowWindowHeader",first,bend,normal_a,miter,17.63,.32,.22,"frame",true,false,false)
+			_port_glazing_section(n,"PortalReturnHeader",bend,last,miter,normal_b,17.63,.32,.22,"frame",false,true,false)
 			for t:float in [.5,1.0]:
 				var post:=pane_end.lerp(pillar,t)
 				_box(n,"PortalReturnMullion",Vector3(post.x,14.50,post.z),Vector3(.32,6.70,.20),"frame",false,return_basis)
@@ -1676,24 +1686,34 @@ func _port_glazing_return(parent:Node3D,label:String,start:Vector3,end:Vector3) 
 		var at:=start.lerp(end,float(i)/divisions)
 		_box(parent,"Port"+label+"Mullion",at+Vector3.UP*14.80,Vector3(.33,7.65,.34),"frame",false,orientation)
 
-func _port_glazing_section(parent:Node3D,label:String,start:Vector3,end:Vector3,start_miter:Vector3,end_miter:Vector3,center_y:float,width:float,height:float,finish:String,cap_start:bool,cap_end:bool) -> void:
+func _port_glazing_section(parent:Node3D,label:String,start:Vector3,end:Vector3,start_miter:Vector3,end_miter:Vector3,center_y:float,width:float,height:float,finish:String,cap_start:bool,cap_end:bool,solid:=true) -> void:
 	var axis:=end-start
 	var orientation:=Basis(Vector3.UP,atan2(axis.x,axis.z))
 	var midpoint:=(start+end)*.5
 	var at:=midpoint+Vector3.UP*center_y
 	var inverse:=orientation.inverse()
-	var body:=_body(parent,label+"Body")
-	body.position=at
-	body.basis=orientation
+	var body:StaticBody3D
+	if solid:
+		body=_body(parent,label+"Body")
+		body.position=at
+		body.basis=orientation
 	var surface:=_surface()
 	surface.set_smooth_group(-1)
 	var low:=Vector3.DOWN*height*.5
 	_rim_span(surface,inverse*(start-midpoint)+low,inverse*(end-midpoint)+low,
 		inverse*start_miter*width*.5,inverse*end_miter*width*.5,height,cap_start,cap_end,body)
-	var collider:=body.get_child(0) as CollisionShape3D
-	collider.set_meta(&"hub_polish_kind",&"window" if finish=="glass" else &"wall")
-	_finish(parent,label,surface,finish)
-	var mesh:=parent.get_node(label) as MeshInstance3D
+	if solid:
+		var collider:=body.get_child(0) as CollisionShape3D
+		if finish=="glass":
+			collider.set_meta(&"hub_polish_kind",&"window")
+		elif finish in ["panel","frame"]:
+			collider.set_meta(&"hub_polish_kind",&"wall")
+	surface.generate_normals()
+	var mesh:=MeshInstance3D.new()
+	mesh.name=label
+	mesh.mesh=surface.commit()
+	mesh.material_override=_authored_hull_finish(label,finish)
+	parent.add_child(mesh,true)
 	mesh.position=at
 	mesh.basis=orientation
 

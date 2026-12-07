@@ -150,7 +150,30 @@ func _run() -> void:
 		var header:=headers[i] as MeshInstance3D
 		var pane:=panes[i] as MeshInstance3D
 		_check(header.basis.is_equal_approx(pane.basis) and Vector2(header.position.x,header.position.z).is_equal_approx(Vector2(pane.position.x,pane.position.z)),"bow header aligned with actual glass")
-		_check(is_equal_approx((header.mesh as BoxMesh).size.z,(pane.mesh as BoxMesh).size.z),"header spans complete pane")
+		if pane.mesh is BoxMesh:
+			_check(is_equal_approx((header.mesh as BoxMesh).size.z,(pane.mesh as BoxMesh).size.z),"port header spans complete pane")
+		else:
+			_check(absf(header.get_aabb().size.z-pane.get_aabb().size.z)<.15,"mitered header covers full starboard pane")
+	# Compare all four corners of each shared bow/return cross section,
+	# using distinct positions rather than duplicated triangle vertices.
+	for pair:Array in [["HubGlazedWing","PortalGlazingReturn"],["HubLowerGlazingSill","PortalGlazingReturnSill"],["BowWindowHeader","PortalReturnHeader"]]:
+		var wing:MeshInstance3D
+		for candidate:Node in arrival.find_children(String(pair[0])+"*","MeshInstance3D",false,false):
+			if (candidate as MeshInstance3D).position.x>91.0:
+				wing=candidate as MeshInstance3D
+		var returned:=arrival.get_node(pair[1]) as MeshInstance3D
+		var joined:Array[Vector3]=[]
+		for vertex:Vector3 in wing.mesh.get_faces():
+			var point:=wing.transform*vertex
+			for other:Vector3 in returned.mesh.get_faces():
+				if point.distance_to(returned.transform*other)<.0001:
+					var seen:=false
+					for existing:Vector3 in joined:
+						seen=seen or existing.distance_to(point)<.0001
+					if not seen:
+						joined.append(point)
+					break
+		_check(joined.size()==4,"bow and return share four miter corners: "+String(pair[0]))
 	var corner_profiles:=arrival.find_children("BowCornerMullion*","MeshInstance3D",false,false)
 	_check(corner_profiles.size()==2,"single common corner profile on each bow glazing wing")
 	for side:float in [-1.0,1.0]:
