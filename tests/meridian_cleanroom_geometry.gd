@@ -29,6 +29,24 @@ func _check_roof_slab(parent:Node3D,top_label:String,soffit_label:String) -> voi
 	_check(collision!=null and collision.get_faces().size()==upper.mesh.get_faces().size()+lower.mesh.get_faces().size(),"all roof surfaces share a single collision owner: "+top_label)
 	_check(not parent.has_node(soffit_label+"Body"),"no duplicate soffit collider: "+top_label)
 
+# Every welded triangle edge must have exactly two incident faces.
+# Quantize only for floating-point roundoff at a shared miter.
+func _closed_mesh(mesh:Mesh) -> bool:
+	var faces:=mesh.get_faces()
+	var edges:Dictionary={}
+	for i in range(0,faces.size(),3):
+		for j in 3:
+			var a:=str(faces[i+j].snapped(Vector3.ONE*.0001))
+			var b:=str(faces[i+(j+1)%3].snapped(Vector3.ONE*.0001))
+			if a==b:
+				return false
+			var key:=a+"|"+b if a<b else b+"|"+a
+			edges[key]=int(edges.get(key,0))+1
+	for count in edges.values():
+		if count!=2:
+			return false
+	return not edges.is_empty()
+
 func _run() -> void:
 	var n:=Hub.instantiate()
 	root.add_child(n)
@@ -36,6 +54,23 @@ func _run() -> void:
 	await physics_frame
 	for keel_name: String in ["PortKeel","StarboardKeel"]:
 		var keel: Node3D=n.get_node(keel_name)
+		var rim_mesh:=keel.get_node("RecessedDeckRim") as MeshInstance3D
+		var trim_mesh:=keel.get_node("WarmRim") as MeshInstance3D
+		var rim_body:=keel.get_node("RecessedDeckRimBody") as StaticBody3D
+		var rim_shape:ConcavePolygonShape3D=rim_body.get_child(0).shape
+		var expected_faces:=228 if keel_name=="PortKeel" else 264
+		_check(rim_mesh.mesh.get_faces().size()==expected_faces and trim_mesh.mesh.get_faces().size()==expected_faces,"all original rim spans plus transit cut caps retained: "+keel_name)
+		_check(_closed_mesh(rim_mesh.mesh) and _closed_mesh(trim_mesh.mesh),"rim and light have welded watertight mitered corners: "+keel_name)
+		_check(rim_shape.get_faces().size()==rim_mesh.mesh.get_faces().size() and rim_shape.backface_collision,"rim solid shares exact visible shell: "+keel_name)
+		_check(absf(rim_mesh.get_aabb().end.y-12.13)<.001 and absf(trim_mesh.get_aabb().end.y-12.19)<.001,"rim and trim preserve original vertical datums: "+keel_name)
+		_check(not keel.has_node("WarmRimBody"),"decorative trim adds no collision")
+		var sign_x:float=-1.0 if keel_name=="PortKeel" else 1.0
+		# Query just the rim collider, because roofs and the route itself can
+		# also cross a long ray. All eight actual corner centres remain solid.
+		for corner:Vector2 in n._keel_footprint:
+			var at:=Vector3(sign_x*corner.x,12.15,corner.y)
+			var hit:=cast(at,at-Vector3.UP*.20)
+			_check(hit.get("collider")==rim_body,"corner join remains solid: "+str(at))
 		for part:String in ["ThrusterHousing","ThrusterCore"]:
 			var meshes:=keel.find_children(part+"*","MeshInstance3D",false,false)
 			var bodies:=keel.find_children(part+"*","StaticBody3D",false,false)

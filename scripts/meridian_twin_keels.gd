@@ -335,6 +335,29 @@ func _finish(parent: Node3D,label: String,build: SurfaceTool,material_name: Stri
 		c.shape=s
 		b.add_child(c)
 
+# Offset both adjacent edges to the same bisector at a hull corner.
+# Cut ends instead use the perpendicular of their own segment.
+static func _rim_corner(previous:Vector3,point:Vector3,next:Vector3) -> Vector3:
+	var incoming:Vector3=(point-previous).normalized().cross(Vector3.UP)
+	var outgoing:Vector3=(next-point).normalized().cross(Vector3.UP)
+	var bisector:Vector3=(incoming+outgoing).normalized()
+	return bisector/bisector.dot(outgoing)
+
+func _rim_span(st:SurfaceTool,p:Vector3,q:Vector3,p_offset:Vector3,q_offset:Vector3,height:float,cap_start:bool,cap_end:bool) -> void:
+	var lift:=Vector3.UP*height
+	var a:=p+p_offset
+	var b:=p-p_offset
+	var c:=q-q_offset
+	var d:=q+q_offset
+	_quad(st,a+lift,b+lift,c+lift,d+lift)
+	_quad(st,a,d,c,b)
+	_quad(st,a+lift,d+lift,d,a)
+	_quad(st,b+lift,b,c,c+lift)
+	if cap_start:
+		_quad(st,b+lift,a+lift,a,b)
+	if cap_end:
+		_quad(st,d+lift,c+lift,c,d)
+
 func _keel(side: float) -> void:
 	var n:=_parent("PortKeel" if side<0.0 else "StarboardKeel")
 	# Identical plan families split by a 132 m void, instead of one wide carrier.
@@ -342,6 +365,10 @@ func _keel(side: float) -> void:
 	var deck:=_surface()
 	var plating:=_surface()
 	var bottom:=_surface()
+	var rim:=_surface()
+	var rim_light:=_surface()
+	rim.set_smooth_group(-1)
+	rim_light.set_smooth_group(-1)
 	for i in plan.size():
 		var a:=plan[i]
 		var b:=plan[(i+1)%plan.size()]
@@ -377,8 +404,15 @@ func _keel(side: float) -> void:
 			if span.y-span.x>.002:
 				var p:=at.lerp(bt,span.x)
 				var q:=at.lerp(bt,span.y)
-				_beam(n,"RecessedDeckRim",p+Vector3.UP*.57,q+Vector3.UP*.57,1.12,"rim",true)
-				_beam(n,"WarmRim",p+Vector3.UP*1.145,q+Vector3.UP*1.145,.09,"light")
+				var previous:=plan[posmod(i-1,plan.size())]
+				var following:=plan[(i+2)%plan.size()]
+				var normal:Vector3=(bt-at).normalized().cross(Vector3.UP)
+				var cut_start:bool=span.x>.001
+				var cut_end:bool=span.y<.999
+				var p_miter:=normal if cut_start else _rim_corner(Vector3(previous.x*side,DECK_Y,previous.y),at,bt)
+				var q_miter:=normal if cut_end else _rim_corner(at,bt,Vector3(following.x*side,DECK_Y,following.y))
+				_rim_span(rim,p+Vector3.UP*.01,q+Vector3.UP*.01,p_miter*.56,q_miter*.56,1.12,cut_start,cut_end)
+				_rim_span(rim_light,p+Vector3.UP*1.10,q+Vector3.UP*1.10,p_miter*.045,q_miter*.045,.09,cut_start,cut_end)
 		# Full underslung perimeter, following the actual chamfered hull.
 		var low_a:=am.lerp(ab,.72)
 		var low_b:=bm.lerp(bb,.72)
@@ -390,6 +424,10 @@ func _keel(side: float) -> void:
 			_add_party_far_trim(n,band.position,Vector3(12,(low_b-low_a).length(),12),band.basis)
 		# The small raised quarters-side infill is intentionally absent.
 		# Keep the lower recessed rim and the actual quarters building.
+	# One welded shell per finish: the rail and light share each miter,
+	# while the three intentional transit cuts keep flat end caps.
+	_finish(n,"RecessedDeckRim",rim,"rim",true)
+	_finish(n,"WarmRim",rim_light,"light")
 	_finish(n,"FlightDeck",deck,"floor",true)
 	_finish(n,"ChamferedPlating",plating,"panel",true)
 	_finish(n,"ShadowChine",bottom,"keel",true)

@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 526 (v0.526.0)
+
+- Replace overlapping rectangular keel-edge rails and light strips with continuous mitered geometry. All sixteen corners share the same welded profiles, preserving the three transit openings, original rail height and matching collision. Add closed-mesh, clearance and corner-contact regressions.
+
 ## Field Test 525 (v0.525.0)
 
 - Expose all 32 original score tracks individually in the physical Meridian jukebox and portable picker, preserving the seven ambience presets and automatic soundtrack mode. Manual original-score selection crossfades, holds through mood changes, and releases when another station is chosen. Add catalogue and transport regressions.
