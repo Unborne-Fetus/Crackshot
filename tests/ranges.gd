@@ -70,8 +70,8 @@ func _run() -> void:
 	# The new fixed side panes leave a centered 3.6 m clear opening.
 	# Walk its centerline instead of the former 1.6 m off-center route,
 	# which now puts the player's capsule against the glass edge.
-	var through_shared: Array[Vector3] = [Vector3(-83,11.09,60.0),Vector3(-94,11.09,60.0),
-		Vector3(-94,11.09,35),Vector3(-103,11.09,35)]
+	var through_shared: Array[Vector3] = [Vector3(-83,11.09,60.0),Vector3(-90,11.09,60.0),
+		Vector3(-90,11.09,35),Vector3(-103,11.09,35)]
 	actor.relocate_player(hub.to_global(through_shared[0]))
 	await _settle(1)
 	for i in range(1,through_shared.size()):
