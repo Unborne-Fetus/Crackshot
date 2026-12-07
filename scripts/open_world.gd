@@ -5264,11 +5264,12 @@ func _refresh_proxies(center: Vector2i,only: Dictionary = {}) -> void:
 				elif kind==0 and id==HUB_SITE:
 					# A subdued, broad twin-keel silhouette at beyond-carrier
 					# distances, not a bright vertical marker above its roof.
+					var carrier_origin := at+MeridianBase.NEW_HUB_OFFSET+Vector3.UP*MeridianBase.FLIGHT_RISE
 					for side: float in [-1.0,1.0]:
-						var keel := at+Vector3(91.0+side*91.0,29.0,86.0)
-						land.part(keel,Vector3(54.0,8.0,190.0),0.0,FrontierLand.STEEL)
-						land.part(keel+Vector3.UP*7.0,Vector3(36.0,6.0,112.0),0.0,FrontierLand.SLATE)
-					land.part(at+Vector3(91.0,34.0,86.0),Vector3(182.0,4.0,20.0),0.0,FrontierLand.OXIDE)
+						var keel := carrier_origin+Vector3(side*91.0,7.0,0.0)
+						land.part(keel,Vector3(50.0,8.0,196.0),0.0,FrontierLand.STEEL)
+						land.part(keel+Vector3.UP*8.0,Vector3(36.0,6.0,112.0),0.0,FrontierLand.SLATE)
+					land.part(carrier_origin+Vector3.UP*12.0,Vector3(182.0,4.0,9.0),0.0,FrontierLand.OXIDE)
 				elif kind==0:
 					var d := 10.0
 					var rise := 17.0 if POIS[id][2]!="anomaly" else 23.0
