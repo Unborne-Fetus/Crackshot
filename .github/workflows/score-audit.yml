@@ -9,6 +9,10 @@ on:
       - 'tools/audit_frontier_score.py'
       - '.github/workflows/score-audit.yml'
   workflow_dispatch:
+concurrency:
+  group: crackshot-score-audit-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 jobs:

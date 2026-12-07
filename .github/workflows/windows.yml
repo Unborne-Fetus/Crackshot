@@ -5,15 +5,16 @@ on:
     branches: [main]
   workflow_dispatch:
 
+concurrency:
+  # One Windows run per ref: newer pushes cancel the entire older run.
+  group: crackshot-windows-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
 jobs:
   build:
-    # Distinct commits finish validation independently; deduplicate only the same SHA.
-    concurrency:
-      group: crackshot-win-build-${{ github.sha }}
-      cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 12
     outputs:
@@ -534,8 +535,7 @@ jobs:
           if-no-files-found: ignore
 
   smoke-windows:
-    # Do not let an older run reaching this downstream job late cancel
-    # another commit's native tests. Each validated version can publish.
+    # Keep all native test lanes within the latest workflow run.
     name: Native Windows / ${{ matrix.lane }}
     needs: build
     strategy:
@@ -852,10 +852,6 @@ jobs:
           if-no-files-found: ignore
 
   surface-render:
-    # Distinct commits finish validation independently; deduplicate only the same SHA.
-    concurrency:
-      group: crackshot-win-surface-render-${{ github.sha }}-${{ matrix.lane }}
-      cancel-in-progress: true
     name: Windows graphics / ${{ matrix.lane }}
     strategy:
       fail-fast: false
@@ -1165,8 +1161,7 @@ jobs:
     needs: [build, package-windows, embedded-checks, source-check, pairing-windows, smoke-windows, surface-render]
     concurrency:
       group: crackshot-win-publish-main
-      # Do not let a late older smoke test evict a valid pending publisher.
-      # Late versions publish without replacing the highest version as Latest.
+      # Serialize immutable release writes even during a cancellation handoff.
       queue: max
       cancel-in-progress: false
     runs-on: ubuntu-latest

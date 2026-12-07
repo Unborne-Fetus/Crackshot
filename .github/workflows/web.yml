@@ -8,9 +8,8 @@ on:
 
 concurrency:
   group: crackshot-web-${{ github.ref }}
-  # Let the active Web build finish even as Windows advances. Only the
-  # newest pending build needs to wait behind it.
-  cancel-in-progress: false
+  # Keep only the latest Web run for this ref.
+  cancel-in-progress: true
 
 permissions:
   contents: read

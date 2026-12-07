@@ -7,6 +7,10 @@ on:
       - 'scripts/meridian_twin_keels.gd'
       - 'tests/meridian_*.gd'
   workflow_dispatch:
+concurrency:
+  group: crackshot-meridian-presentation-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 jobs:

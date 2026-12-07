@@ -9,6 +9,10 @@ on:
       - 'tests/celebration_render_cost.gd'
       - '.github/workflows/celebration-regression.yml'
 
+concurrency:
+  group: crackshot-celebration-regression-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 

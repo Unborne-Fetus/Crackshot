@@ -14,6 +14,10 @@ on:
       - 'tests/workshop_*.gd'
       - '.github/workflows/workshop-regression.yml'
 
+concurrency:
+  group: crackshot-workshop-regression-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 

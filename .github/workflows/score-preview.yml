@@ -5,6 +5,10 @@ on:
       - 'tools/compose_frontier_score.py'
       - '.github/workflows/score-preview.yml'
   workflow_dispatch:
+concurrency:
+  group: crackshot-score-preview-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 jobs:

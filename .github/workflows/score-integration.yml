@@ -13,6 +13,10 @@ on:
       - 'tests/widescreen.gd'
       - 'tests/charging_pod_tv.gd'
   workflow_dispatch:
+concurrency:
+  group: crackshot-score-integration-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 jobs:
