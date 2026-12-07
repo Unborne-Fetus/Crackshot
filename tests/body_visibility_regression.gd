@@ -66,6 +66,24 @@ static func _check_reflection_garment(body: Node3D,camera: Camera3D,check: Calla
 	check.call(bounds.position.is_finite() and bounds.size.is_finite()
 		and bounds.size.x>0.0 and bounds.size.y>0.0 and bounds.size.z>0.0,
 		"reflection garment has finite, nonempty geometry")
+	# Measure the authored garment around both shoulder anchors instead of
+	# guessing from the overall silhouette. This is diagnostic, not a
+	# claim that a vertex-distance sample proves absence of intersections.
+	for side: float in [-1.0,1.0]:
+		var shoulder: Vector3 = drape.to_local(body.shoulder_anchor(side))
+		var nearest := INF
+		var nearby_edge := -INF
+		var samples := 0
+		for surface in drape.mesh.get_surface_count():
+			var vertices: PackedVector3Array = drape.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]
+			for vertex: Vector3 in vertices:
+				nearest=minf(nearest,vertex.distance_to(shoulder))
+				if absf(vertex.y-shoulder.y)<=.07 and absf(vertex.z-shoulder.z)<=.09:
+					nearby_edge=maxf(nearby_edge,side*vertex.x)
+					samples+=1
+		check.call(is_finite(nearest),"each shoulder has a measurable imported garment surface")
+		print("GARMENT CLEARANCE: side=%s shoulder=%s nearest=%s local_edge=%s samples=%d"%
+			[side,shoulder,nearest,nearby_edge,samples])
 	if is_instance_valid(camera):
 		check.call((camera.cull_mask & drape.layers)==0,
 			"reflection-only garment cannot obscure the primary camera")
