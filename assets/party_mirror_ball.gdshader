@@ -58,7 +58,10 @@ void vertex() {
 		projected_view.xyz*=min(1.0,ball_view_far*0.90/(center_depth+radius));
 	}
 	POSITION=PROJECTION_MATRIX*projected_view;
-	far_detail=smoothstep(550.0,1500.0,distance_to_center);
+	// Preserve detail on large spheres while they still occupy a substantial
+	// angle. The original small decoration retains its old thresholds.
+	float detail_scale=max(1.0,near_radius/80.0);
+	far_detail=smoothstep(550.0*detail_scale,1500.0*detail_scale,distance_to_center);
 }
 // Stylized geographic silhouettes in equirectangular UV coordinates.
 float continent(vec2 p,vec2 center,vec2 radii,float tilt,float coast) {
@@ -115,9 +118,13 @@ void fragment() {
 		earth=mix(earth,detailed,detail);
 	}
 	vec3 silver=earth*mix(.70,1.30,shade);
-	ALBEDO=mix(vec3(0.035),mix(silver,rainbow,0.22),tile);
-	METALLIC=0.85;
-	ROUGHNESS=clamp(mix(0.68,0.17,tile)+terrain_relief*detail*.24,0.10,0.90);
+	vec3 tiled_albedo=mix(vec3(0.035),mix(silver,rainbow,0.22),tile);
+	// Fade all high-frequency material channels, not just emission.
+	// Otherwise metallic tile highlights and moving palette seams still
+	// shimmer over the distant geographic silhouette.
+	ALBEDO=mix(tiled_albedo,earth,far_detail);
+	METALLIC=mix(0.85,0.0,far_detail);
+	ROUGHNESS=mix(clamp(mix(0.68,0.17,tile)+terrain_relief*detail*.24,0.10,0.90),0.85,far_detail);
 	vec3 mirror_light=mix(earth,rainbow,.24)*tile*1.10*(1.0+terrain_relief*detail*.16);
 	// At landmark scale preserve the blue/green geographic contrast, not
 	// the metallic seams that would shimmer on a single screen pixel.

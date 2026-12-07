@@ -271,6 +271,23 @@ func _run() -> void:
 			settled_delta+=absf(settled.get_pixel(x,y).get_luminance()-almost_settled.get_pixel(x,y).get_luminance())
 			settled_samples+=1
 	check(settled_delta/float(maxi(1,settled_samples))<.004,"settled globe fast path matches the last animated pose")
+	# The deployed 640m globe still fills a substantial angle at 2km.
+	# Its detail switch must affect the real large mesh, not only the
+	# small SphereMesh fixture used in the earlier test.
+	camera.position=Vector3(0,0,2000)
+	camera.look_at(Vector3.ZERO)
+	earth.set_shader_parameter(&"surface_detail",0.0)
+	var large_plain:=await capture()
+	earth.set_shader_parameter(&"surface_detail",1.0)
+	var large_detailed:=await capture()
+	var large_detail_pixels:=0
+	for py in range(0,large_detailed.get_height(),2):
+		for px in range(0,large_detailed.get_width(),2):
+			var first_color:=large_plain.get_pixel(px,py)
+			var second_color:=large_detailed.get_pixel(px,py)
+			large_detail_pixels+=int(absf(first_color.r-second_color.r)+absf(first_color.g-second_color.g)+absf(first_color.b-second_color.b)>.035)
+	check(large_detail_pixels>40,"deployed large globe retains visible geographical detail at 2km")
+	check(large_detailed.save_png(OUT+"05e-large-globe-detail.png")==OK,"capture full-size globe surface detail")
 	# Exercise the actual full-size tiled mesh at map-scale distance, too.
 	camera.far=1760.0
 	camera.position=Vector3(0,0,44000)
@@ -290,6 +307,18 @@ func _run() -> void:
 	print("PARTY OPTICS 44km tiled 640m globe: ",tiled_pixels," lit pixels")
 	check(tiled_pixels>=100,"the full-size tiled globe survives low camera clipping from 44 km")
 	check(tiled_far.save_png(OUT+"05d-44km-tiled-earth.png")==OK,"capture the full-size globe at distance")
+	# At the same pose and range, rainbow tile phase must no longer
+	# change the subpixel material, including diffuse and specular terms.
+	earth.set_shader_parameter(&"palette_phase",.65)
+	var far_palette_shift:=await capture()
+	var palette_error:=0.0
+	for py in range(tiled_center.y-20,tiled_center.y+21):
+		for px in range(tiled_center.x-20,tiled_center.x+21):
+			var first_color:=tiled_far.get_pixel(px,py)
+			var second_color:=far_palette_shift.get_pixel(px,py)
+			palette_error+=absf(first_color.r-second_color.r)+absf(first_color.g-second_color.g)+absf(first_color.b-second_color.b)
+	check(palette_error<.1,"far globe geography is stable across rainbow tile phases")
+	earth.set_shader_parameter(&"palette_phase",.15)
 	# Render the same decorative billboard shader used at every settlement.
 	globe.hide()
 	camera.far=2000.0

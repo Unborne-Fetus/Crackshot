@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 507 (v0.507.0)
+
+- Make the performance globe's geographic detail transition aware of its world-space radius. At landmark range, fade tile albedo, metallic reflections and roughness as well as emission to suppress moving seam shimmer. Add actual-render checks at 2 km and 44 km.
+
 ## Field Test 506 (v0.506.0)
 
 - Reduce outdoor weather amplitude from .36 to .22 without reducing the Meridian engine bed. Increase manually selected original score by 4 dB and automatic original score by 2 dB. Preserve Music/SFX routing and existing crossfades, and verify playback gains.
