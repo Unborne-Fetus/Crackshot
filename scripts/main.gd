@@ -1113,7 +1113,7 @@ func _input(event: InputEvent) -> void:
 					_release_wheel_press()
 				get_viewport().set_input_as_handled()
 			MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN:
-				if event.pressed and arsenal.active and not atlas.visible and not player.motorcycle_active:
+				if event.pressed and _can_use_wheel():
 					var step := 1 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1
 					if wheel_open:
 						wheel_slot = posmod(wheel_slot + step, SLOT_LABELS.size())
@@ -1128,7 +1128,11 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 func _can_use_wheel() -> bool:
-	return playing and capture_confirmed and not dead and arsenal.active and not player.motorcycle_active and not atlas.visible and not arsenal.is_melee_active() and not arsenal.is_grenade_prepared()
+	return playing and capture_confirmed and not dead and arsenal.active and not player.motorcycle_active \
+		and not player.is_ladder_climbing and not player.is_relay_ladder_exiting() and not player.is_wall_climbing \
+		and not player.is_mantling and not player.is_swimming and not atlas.visible and not atlas.travel_loading \
+		and not gear_wheel.visible and not utility_wheel.visible and not _bunk_modal_active() \
+		and not _lift_in_transit() and not arsenal.is_melee_active() and not arsenal.is_grenade_prepared()
 
 func _begin_wheel_press(now_ms: int = -1) -> void:
 	if _wheel_pressed_at<0 and not wheel_open and _can_use_wheel():
@@ -1165,7 +1169,7 @@ func _restore_wheel_time() -> void:
 		_wheel_owns_time = false
 
 func _open_weapon_wheel() -> void:
-	if wheel_open:
+	if wheel_open or not _can_use_wheel():
 		return
 	_wheel_previous_time = Engine.time_scale
 	_wheel_owns_time = true
@@ -1184,6 +1188,8 @@ func _open_weapon_wheel() -> void:
 	wheel_overlay.queue_redraw()
 
 func _move_weapon_wheel(relative: Vector2) -> void:
+	if not relative.is_finite():
+		return
 	wheel_motion = (wheel_motion + relative).limit_length(142.0)
 	if wheel_motion.length_squared() >= 18.0 * 18.0:
 		wheel_slot = posmod(roundi((wheel_motion.angle() + PI * 0.5) / (PI * 0.5)), SLOT_LABELS.size())
@@ -1194,7 +1200,7 @@ func _close_weapon_wheel(equip: bool) -> void:
 	_restore_wheel_time()
 	if not wheel_open:
 		return
-	if equip:
+	if equip and _can_use_wheel():
 		arsenal.select_weapon(wheel_slot)
 		fire_release_needed = Input.is_action_pressed(&"fire")
 		if fire_release_needed:
@@ -1202,7 +1208,7 @@ func _close_weapon_wheel(equip: bool) -> void:
 	wheel_open = false
 	wheel_motion = Vector2.ZERO
 	wheel_overlay.hide()
-	arsenal.input_suspended = false
+	arsenal.input_suspended = atlas.visible or gear_wheel.visible or utility_wheel.visible or _bunk_modal_active()
 
 func _exit_tree() -> void:
 	_restore_wheel_time()
@@ -2246,6 +2252,7 @@ func _tick_bunk_rest(delta: float) -> void:
 	if not _bunk_rest_applied and t>=BUNK_COMMIT_SECONDS:
 		_bunk_rest_applied = true
 		arena.skip_basin_rest(_bunk_rest_target)
+		arsenal.super_charge = ARSENAL.SUPER_CHARGE_MAX
 		arena.open_world.reset_encounters(true)
 		_save_campaign(false)
 	if t>=1.84:
