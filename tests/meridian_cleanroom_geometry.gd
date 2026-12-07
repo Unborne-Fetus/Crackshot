@@ -323,8 +323,8 @@ func _run() -> void:
 			_check(absf(gallery_frame.basis.x.x-sqrt(.5))<.001,"rear corner mullion is bisected")
 	_check(museum.find_children("MuseumRoofKneeBrace*","StaticBody3D",false,false).size()==12,"twelve roof braces have collision")
 	_check_matching_frame_solids(museum,"MuseumRoofServiceRail",12)
-	for rail:MeshInstance3D in museum.find_children("MuseumRoofServiceRail*","MeshInstance3D",false,false):
-		var at:=rail.global_position
+	for service_rail:MeshInstance3D in museum.find_children("MuseumRoofServiceRail*","MeshInstance3D",false,false):
+		var at:=service_rail.global_position
 		var contact:=cast(at-Vector3.UP*.20,at-Vector3.UP*.04)
 		_check(not contact.is_empty() and String(contact.collider.name).begins_with("MuseumRoofServiceRail"),"exposed underside of roof service rail is solid")
 	_check(museum.find_children("MuseumLongitudinalRoofStringer*","StaticBody3D",false,false).size()==2,"longitudinal structural rails have collision")
