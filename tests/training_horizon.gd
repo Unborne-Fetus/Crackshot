@@ -51,6 +51,27 @@ func _run() -> void:
 	_check(arena.targets.size()==15 and arena._pressure_runners.size()==3 and arena.enemies.size()==10
 		and arena.tutorial_enemies.size()==5,"room merger preserves the interactive drills")
 	var space := root.world_3d.direct_space_state
+	# Retain the original Combat Sim report coverage in this active CI suite.
+	# Read actual runtime nodes, not just the authored spawn array.
+	var room: Node3D = arena.foundry_room
+	var spots := PackedVector2Array()
+	for dummy: CharacterBody3D in arena.enemies:
+		var local := room.to_local(dummy.global_position)
+		var spot := Vector2(local.x,local.z)
+		_check(arena.zone_at(dummy.global_position)==Arena.RangeId.ROBOTS,"live dummy is inside Combat Sim")
+		for previous: Vector2 in spots:
+			_check(spot.distance_to(previous)>3.7,"live dummy spacing exceeds 3.7 m")
+		spots.append(spot)
+	_check(spots.size()==10,"all ten separated live dummies remain")
+	var obstacles := 0
+	for child: Node in room.get_children():
+		if child is StaticBody3D and String(child.name).begins_with("Reinforced cargo cube"):
+			obstacles += 1
+			var center: Vector3 = child.global_position
+			var obstacle_ray := PhysicsRayQueryParameters3D.create(center+Vector3.FORWARD*2.0,
+				center+Vector3.BACK*2.0,1,[g.player.get_rid()])
+			_check(space.intersect_ray(obstacle_ray).get("collider")==child,"each cargo obstacle has physical collision")
+	_check(obstacles==3,"all three original Combat Sim obstacles remain")
 	for height: float in [.3,1.65,2.35]:
 		var from: Vector3 = hub.to_global(Vector3(-103.5,11.0+height,50.1))
 		var to: Vector3 = hub.to_global(Vector3(-103.5,11.0+height,44.9))
