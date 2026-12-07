@@ -24,6 +24,7 @@ var _anchor_world:=Vector3.INF
 var _extent:=0.0
 var smoke:MultiMeshInstance3D
 var smoke_centers:=PackedVector3Array()
+var smoke_payloads:=PackedColorArray()
 var model_scale:=1.0
 var packed_bottom:=0.0
 var packed_top:=0.0
@@ -130,6 +131,7 @@ func _build_smoke() -> void:
 	batch.mesh=quad
 	batch.instance_count=PER_PIPE*2
 	smoke_centers.resize(PER_PIPE*2)
+	smoke_payloads.resize(PER_PIPE*2)
 	batch.custom_aabb=AABB(Vector3(-8,-3,-3),Vector3(16,10,6))
 	smoke.multimesh=batch
 	smoke.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -194,7 +196,8 @@ func _update_smoke() -> void:
 			var index:=i*PER_PIPE+x
 			smoke_centers[index]=nozzle+drift
 			smoke.multimesh.set_instance_transform(index,Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*size),smoke_centers[index]))
-			smoke.multimesh.set_instance_custom_data(index,Color(density,offset,1.0-smoothstep(.07,.26,life),1.0))
+			smoke_payloads[index]=Color(density,offset,1.0-smoothstep(.07,.26,life),1.0)
+			smoke.multimesh.set_instance_custom_data(index,smoke_payloads[index])
 
 func set_party_view_distance(clip:float) -> void:
 	if is_equal_approx(_last_clip,clip):

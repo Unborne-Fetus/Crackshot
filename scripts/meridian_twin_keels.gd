@@ -18,6 +18,8 @@ var _track_dome_body:StaticBody3D
 var _track_dome_open:=0.0
 var _kickstart_red:=false
 var _kickstart_red_mix:=0.0
+var _heartbeat_clock:=0.0
+const ShowPalette:=preload("res://scripts/party_palette.gd")
 const INNER_X := 66.0
 const OUTER_X := 116.0
 const KEEL_CENTER := 91.0
@@ -1857,12 +1859,14 @@ func set_underside_rainbow(enabled: bool,delta: float,kickstart:=false) -> void:
 	_kickstart_red_mix=move_toward(_kickstart_red_mix,1.0 if _kickstart_red else 0.0,dt/1.2)
 	_party_strength=move_toward(_party_strength,1.0 if enabled or kickstart else 0.0,clampf(delta,0.0,.1)/1.8)
 	var blend:=smoothstep(0.0,1.0,_party_strength)
+	_heartbeat_clock=fposmod(_heartbeat_clock+dt,135.0)
+	var beat:=lerpf(1.0,ShowPalette.heartbeat(_heartbeat_clock),_kickstart_red_mix*blend)
 	for i in _party_far_trim.size():
 		var accent:=_party_far_trim[i]
 		accent.visible=blend>0.0
 		if accent.visible:
 			var mat:=accent.material_override as ShaderMaterial
-			mat.set_shader_parameter(&"show_gain",blend)
+			mat.set_shader_parameter(&"show_gain",blend*beat)
 			mat.set_shader_parameter(&"tint",_party_tint(_rainbow_phase+float(i)*.16,.86))
 	_update_party_ball(enabled,delta,kickstart)
 	if enabled or kickstart or _party_strength>0.0:
@@ -1891,7 +1895,7 @@ func set_underside_rainbow(enabled: bool,delta: float,kickstart:=false) -> void:
 		for i in _rainbow_exhausts.size():
 			var tint:=_party_tint(_rainbow_phase+float(i)/8.0,.87)
 			var normal:StandardMaterial3D=_colors["thruster_glow"]
-			_paint_exhaust(i,normal.emission.lerp(tint,blend),lerpf(1.45,2.35,blend))
+			_paint_exhaust(i,normal.emission.lerp(tint,blend),lerpf(1.45,2.35,blend)*beat)
 		for i in _rainbow_lenses.size():
 			var mesh:=_rainbow_lenses[i]
 			if not is_instance_valid(mesh):
@@ -1903,22 +1907,24 @@ func set_underside_rainbow(enabled: bool,delta: float,kickstart:=false) -> void:
 			var normal:StandardMaterial3D=_colors["light"]
 			lens.albedo_color=normal.albedo_color.lerp(tint,blend)
 			lens.emission=normal.emission.lerp(tint,blend)
-			lens.emission_energy_multiplier=lerpf(0.0 if perimeter else normal.emission_energy_multiplier,1.65,blend)
+			lens.emission_energy_multiplier=lerpf(0.0 if perimeter else normal.emission_energy_multiplier,1.65,blend)*beat
 			if perimeter:
 				lens.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA if blend<1.0 else BaseMaterial3D.TRANSPARENCY_DISABLED
 				lens.albedo_color.a=blend
 		for lamp in _authored_lamps:
 			var p:=to_local(lamp.global_position)
 			lamp.light_color=Color("#d9e9ed").lerp(Color("#ffb16b"),_last_cabin_night).lerp(_party_tint(_rainbow_phase+atan2(p.z,p.x)/TAU,.74),blend)
+			var day:float=lamp.get_meta(&"day_energy",1.0)
+			lamp.light_energy=lerpf(day,day*.73,_last_cabin_night)*beat
 		_update_cabin_light_finishes(blend)
 		for i in _party_spots.size():
 			_party_spots[i].light_color=_party_tint(_rainbow_phase+float(i)/8.0,.88)
-			_party_spots[i].light_energy=10.0*blend
+			_party_spots[i].light_energy=10.0*blend*beat
 		for i in _party_beams.size():
 			var tint:=_party_tint(_rainbow_phase+float(i%6)/6.0,.86)
 			var material:=_party_beams[i].material_override as ShaderMaterial
 			material.set_shader_parameter(&"beam_tint",tint)
-			material.set_shader_parameter(&"party_gain",blend)
+			material.set_shader_parameter(&"party_gain",blend*beat)
 			_update_party_beam_pose(i)
 	elif _rainbow_active:
 		_rainbow_active=false
@@ -1968,7 +1974,7 @@ func set_cabin_night(amount:float) -> void:
 		var day:float=lamp.get_meta(&"day_energy",1.0)
 		if not _rainbow_active:
 			lamp.light_color=Color("#d9e9ed").lerp(Color("#ffb16b"),night)
-		lamp.light_energy=lerpf(day,day*.73,night)
+		lamp.light_energy=lerpf(day,day*.73,night)*lerpf(1.0,ShowPalette.heartbeat(_heartbeat_clock),_kickstart_red_mix*smoothstep(0.0,1.0,_party_strength))
 
 func update_exterior_glazing(where:Vector3) -> void:
 	if not where.is_finite() or not _colors.has("glass"):

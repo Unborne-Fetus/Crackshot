@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 489 (v0.489.0)
+
+- Verify exhaust payloads from the CPU data actually submitted to the renderer instead of reading the headless renderer's MultiMesh data. Retain the rendered exhaust witness.
+- Add a gentle continuous double heartbeat pulse to Kickstart show fixtures, beams, perimeter accents and lights, with a bounded brightness range and crossfade into ordinary lighting. Add a bounded pulse regression.
+
 ## Field Test 488 (v0.488.0)
 
 - Crossfade Kickstart red and YMCA rainbow lighting over 1.2 seconds throughout the station and player headlight, including the engine mix. Keep the physical hatch sequencing unchanged.

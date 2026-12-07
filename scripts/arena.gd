@@ -123,6 +123,7 @@ var _radio_party_strength := 0.0
 var _radio_lighting_strength := 0.0
 var _radio_lighting_red := false
 var _radio_red_mix := 0.0
+var _radio_heartbeat_clock := 0.0
 var _basin_overcast := 0.0
 var _ramp_bounce: OmniLight3D
 var _environment_motion_active := true
@@ -559,6 +560,8 @@ func set_radio_environment(party: bool,storm: bool,delta: float,kickstart:bool=f
 	_radio_red_mix=move_toward(_radio_red_mix,1.0 if _radio_lighting_red else 0.0,dt/1.2)
 	_radio_lighting_strength=move_toward(_radio_lighting_strength,1.0 if party or _radio_kickstart else 0.0,dt/1.8)
 	var blend:=smoothstep(0.0,1.0,_radio_lighting_strength)
+	_radio_heartbeat_clock=fposmod(_radio_heartbeat_clock+dt,135.0)
+	var beat:=lerpf(1.0,PartyPalette.heartbeat(_radio_heartbeat_clock),_radio_red_mix*blend)
 	_radio_storm=storm and not party and not _radio_kickstart
 	if party or _radio_party_strength>0.0:
 		_radio_party_phase=fposmod(_radio_party_phase+dt*PartyPalette.PHASE_RATE,1.0)
@@ -568,6 +571,7 @@ func set_radio_environment(party: bool,storm: bool,delta: float,kickstart:bool=f
 		for i in _interior_lights.size():
 			var normal:=_interior_light_colors[i].lerp(Color("#ffaf69"),_meridian_night)
 			_interior_lights[i].light_color=normal.lerp(PartyPalette.tint(_radio_party_phase+float(i%6)/6.0,.74).lerp(Color("#ff2424"),smoothstep(0.0,1.0,_radio_red_mix)),blend)
+			_interior_lights[i].light_energy=lerpf(_interior_light_energies[i],_interior_light_energies[i]*.79,_meridian_night)*beat
 		for i in 3:
 			var key: String=["mint","window","lum"][i]
 			var mat: StandardMaterial3D=mats.get(key)
@@ -578,12 +582,12 @@ func set_radio_environment(party: bool,storm: bool,delta: float,kickstart:bool=f
 				mat.albedo_color=normal.lerp(tint,blend)
 				mat.emission=normal_emission.lerp(tint,blend)
 		if is_instance_valid(open_world) and is_instance_valid(open_world.base):
-			open_world.base.set_radio_lighting(true,_radio_party_phase,blend,_meridian_night,_radio_lighting_red,_radio_red_mix)
+			open_world.base.set_radio_lighting(true,_radio_party_phase,blend,_meridian_night,_radio_lighting_red,_radio_red_mix,beat)
 	elif previous:
 		_radio_lighting_red=false
 		_radio_red_mix=0.0
 		if is_instance_valid(open_world) and is_instance_valid(open_world.base):
-			open_world.base.set_radio_lighting(false,0.0)
+			open_world.base.set_radio_lighting(false,0.0,0.0,_meridian_night)
 		_update_meridian_fixtures()
 
 func set_rain_overcast(intensity: float) -> void:

@@ -85,7 +85,7 @@ func _run() -> void:
 	var hot:=0
 	var cool:=0
 	for i in prop.smoke.multimesh.instance_count:
-		var data:Color=prop.smoke.multimesh.get_instance_custom_data(i)
+		var data:Color=prop.smoke_payloads[i]
 		hot+=int(data.b>.5)
 		cool+=int(data.b<.01)
 	check(hot>0 and cool>0,"same exhaust batch carries hot nozzle cores and cooling smoke")
@@ -95,6 +95,13 @@ func _run() -> void:
 			var puff:Vector3=prop.smoke_centers[i*prop.PER_PIPE+x]
 			young=minf(young,puff.distance_to(prop.PIPES[i]))
 		check(young<.22,"fresh exhaust originates at the corresponding real pipe mouth")
+	var low:=INF
+	var high:=0.0
+	for i in 30:
+		hub.set_underside_rainbow(false,.05,true)
+		low=minf(low,hub._party_spots[0].light_energy)
+		high=maxf(high,hub._party_spots[0].light_energy)
+	check(high-low>.5 and low>=8.5 and high<=10.01,"gentle heartbeat varies light energy without blackouts")
 	var held:Transform3D=prop.panels[1].transform
 	hub.set_underside_rainbow(false,0.0,true)
 	check(prop.panels[1].transform.is_equal_approx(held),"zero-delta game/menu pause freezes wheel presentation")
