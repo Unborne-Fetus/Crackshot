@@ -5,6 +5,7 @@ const Settlements = preload("res://scripts/friendly_frontier.gd")
 const Towers = preload("res://scripts/waypoint_towers.gd")
 const Frontier = preload("res://scripts/frontier_waypoints.gd")
 const Player = preload("res://scripts/player.gd")
+const RoadsideArt = preload("res://scripts/frontier_landscape.gd")
 var failures := 0
 
 func _initialize() -> void:
@@ -14,6 +15,57 @@ func expect(result: bool, label: String) -> void:
 	if not result:
 		failures += 1
 		printerr("WINDOWS FRONTIER FAIL: ",label)
+
+func _verify_roadside_lights(world:World) -> void:
+	# Assemble only the production corridor for these real indexed cells,
+	# rather than loading another seven complete vegetation/terrain tiles.
+	# Match each fixture's exact authored poses, even in shared cells.
+	var verified_heads:=0
+	for id:int in [11,122,182,205,206,9,64]:
+		var location:Vector2=world._route_feature_positions[id]
+		var cell:=world._cell(location)
+		var origin:=world._origin(cell)
+		var holder:=Node3D.new()
+		world.add_child(holder)
+		holder.position=world._world(origin)
+		world._build_corridor(holder,cell,origin)
+		await physics_frame
+		await physics_frame
+		var body:=holder.get_node_or_null("CorridorInfrastructureCollision") as StaticBody3D
+		expect(is_instance_valid(body),"indexed roadside corridor has physical structures")
+		if not is_instance_valid(body):
+			holder.free()
+			continue
+		for row:Array in world._route_feature_bins[cell]:
+			if int(row[3])!=id:
+				continue
+			var fixture:=RoadsideArt.new()
+			fixture.build_feature(Vector3(location.x-origin.x,world._rendered_height(location),origin.y-location.y),row[1],row[2],id,
+				func(p:Vector3)->float:return world._rendered_height(origin+Vector2(p.x,-p.z)),
+				world._roadside_marker_shoulder(id))
+			var size:=Vector3(.6,1.15,.6) if int(row[2])==0 else Vector3(3.1,.68,1.0)
+			var matched:=0
+			for solid:Array in fixture.solids:
+				if not (solid[2] as Vector3).is_equal_approx(size):
+					continue
+				var center:Vector3=holder.to_global(solid[1])
+				var found:=false
+				for child:Node in body.get_children():
+					var shape:=child as CollisionShape3D
+					if shape!=null and shape.shape is BoxShape3D and shape.shape.size.is_equal_approx(size) and shape.global_position.distance_to(center)<.01:
+						found=true
+						break
+				var top:=center+Vector3.UP*size.y*.5
+				var hit:=world.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(top+Vector3.UP*.20,top-Vector3.UP*.12,1))
+				expect(found and not hit.is_empty() and hit.get("collider")==body and absf(float(hit.get("position",Vector3.INF).y)-top.y)<.01,
+					"native roadside light has matching authored collider and physical top at %d"%id)
+				matched+=1
+			expect(matched==(2 if int(row[2])==0 else 1),"each indexed fixture retains its complete set of elevated light housings")
+			verified_heads+=matched
+		holder.free()
+		await process_frame
+	expect(verified_heads==12,"twelve native roadside light heads checked")
+	print("WINDOWS ROADSIDE LIGHTS: ",verified_heads," / 12 matched physical tops")
 
 func _run() -> void:
 	for action: StringName in [&"move_forward",&"move_back",&"move_left",&"move_right",&"jump",&"dash",&"crouch",&"sprint",&"run"]:
@@ -214,6 +266,7 @@ func _run() -> void:
 	core_towers.free()
 	display.free()
 	core.free()
+	await _verify_roadside_lights(wide)
 	var contacts: Array[Vector3] = []
 	for pair: Array in [
 			[Vector2(World.HALF,4500),Vector2.RIGHT],

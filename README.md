@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 685 (v0.685.0)
+
+- Add focused native Windows coverage for the twelve elevated roadside lamp and beacon housing colliders at seven real indexed locations. Exercise the same corridor assembly as the streamed world, match exact authored poses even in shared cells, and ray-test the physical top of each box without loading redundant full terrain tiles.
+
 ## Field Test 684 (v0.684.0)
 
 - Restore atlas layout compilation by explicitly typing the cursor ratio obtained through the Control reference.
