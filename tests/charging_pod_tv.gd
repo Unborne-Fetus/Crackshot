@@ -94,6 +94,9 @@ func _run() -> void:
 				await process_frame
 			var focused := video.volume_db
 			_check(focused-away>2.0 and focused-away<3.5,"at the same distance, looking directly at the screen modestly boosts gain")
+			_check(television._music_duck!=null and television._music_duck.volume_db <= TV.MUSIC_FOCUS_MUTE_DB+.15
+				and is_equal_approx(AudioServer.get_bus_volume_db(music_bus),player_music_db),
+				"looking directly at the screen silences the soundtrack without changing the Music slider")
 			var blocker := StaticBody3D.new()
 			bunk.add_child(blocker)
 			blocker.global_position = eye.global_position.lerp(screen_point,.50)
@@ -106,6 +109,8 @@ func _run() -> void:
 				await process_frame
 			_check(is_equal_approx(video.volume_db,away) or absf(video.volume_db-away)<.20,
 				"occlusion kills the focus boost without muting the nearby reel")
+			_check(television._music_duck!=null and television._music_duck.volume_db > -5.8,
+				"occlusion releases the focus-only music fade back to the proximity duck")
 			blocker.queue_free()
 			eye.global_position = television.global_position+Vector3(0,0,3.8)
 			for i in 55:

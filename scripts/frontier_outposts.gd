@@ -96,10 +96,6 @@ func build(place: Node3D, index: int, title: String, kind: String, tint: Color, 
 	_upper_route(variant)
 	_supply_yard(Vector3(24,0,29), variant)
 	_supply_yard(Vector3(-24,0,-31), (variant+1)%3)
-	_sign(Vector3(0,4.65,37.7),title,0.020,Vector2(8.0,1.0))
-	_sign(Vector3(-10,2.35,21),"REPAIR  ‹",0.010,Vector2(2.4,.50))
-	_sign(Vector3(9,2.35,-8),"›  CONTROL",0.010,Vector2(2.4,.50))
-	_sign(Vector3(2,1.05,-25),"FORWARD ARRAY  ▲",0.012,Vector2(3.5,.60))
 	_visibility()
 	_place.set_meta(&"frontier_layout",variant)
 	_place.set_meta(&"frontier_collider_count",_colliders.size())
@@ -253,7 +249,6 @@ func _bay(anchor: Vector3, extent: Vector2, h: float, use: String, entry_side: f
 			_box(Vector3(0.37,h,d),a+Vector3(edge,h*0.5,0),SHELL)
 			for k in 4:
 				_box(Vector3(0.28,h+0.16,0.26),a+Vector3(edge+side*0.26,h*0.5,(k-1.5)*d/4),FRAME,false)
-	_sign(a+Vector3(0,3.24,d*0.5+0.38),use,0.012,Vector2(3.9,.40))
 	# Ceiling utility, route paint and outfitted service stations.
 	_box(Vector3(0.28,0.24,d-1.0),a+Vector3(0,h-0.20,0),CABLE,false)
 	for i in 4:
@@ -289,7 +284,6 @@ func _market(a: Vector3, variant: int, village: bool) -> void:
 			_box(Vector3(0.13,2.8,0.13),v+Vector3(side*1.58,1.4,-0.87),FRAME)
 		_box(Vector3(3.50,0.17,2.5),v+Vector3(0,2.82,-0.22),SERVICE if (i+variant)%2 == 0 else PANEL)
 		_box(Vector3(3.28,0.13,0.08),v+Vector3(0,2.65,0.93),SIGNAL,false)
-		_sign(v+Vector3(0,2.28,0.87),names[i],0.009,Vector2(2.96,.44))
 
 func _bench(a: Vector3, yaw: float) -> void:
 	var basis := Basis(Vector3.UP,yaw)
@@ -313,7 +307,6 @@ func _utility(a: Vector3, variant: int) -> void:
 		_pipe(v+Vector3.UP*2.68,v+Vector3(0,3.6,-1.15),0.18,CABLE,false)
 	_pipe(p+Vector3(-4.6,3.6,-1.15),p+Vector3(4.6,3.6,-1.15),0.18,CABLE,false)
 	_box(Vector3(8.8,0.27,0.32),p+Vector3(0,0.16,1.95),HAZARD,false)
-	_sign(p+Vector3(0,4.15,0),"RECLAMATION LINE",0.01,Vector2(6.8,.60))
 
 func _supply_yard(a: Vector3, variant: int) -> void:
 	var p := a
@@ -338,7 +331,6 @@ func _landmark(a: Vector3, variant: int, village: bool) -> void:
 			var hinge := p+Vector3(0,13.8,-2.6)
 			_box(Vector3(7.5,0.6,1.15),hinge+Vector3.DOWN*1.17,FRAME)
 			_rotor(hinge,3.1,true)
-			_sign(p+Vector3(0,2.8,2.76),"HARMONIC RELAY",0.012,Vector2(5.2,.65))
 		1: # Reclamation plant: bundled vents and the largest stack of the trio.
 			for i in 3:
 				var v := p+Vector3((i-1)*3.4,0,-1.8+i%2*4.0)
@@ -354,14 +346,12 @@ func _landmark(a: Vector3, variant: int, village: bool) -> void:
 					var theta := TAU*float(j)/8
 					_box(Vector3(0.14,1.14,0.12),v+Vector3(cos(theta)*1.62,h-1.18,sin(theta)*1.62),SIGNAL,false)
 				_pipe(v+Vector3.UP*3.0,p+Vector3(0,3.0,-4.8),0.28,CABLE,false)
-			_sign(p+Vector3(0,2.55,4.46),"PRESSURE EXCHANGE",0.012,Vector2(5.2,.65))
 		_: # Salvage crane: an offset gantry and a suspended glow-cell.
 			_box(Vector3(2.65,12.4,2.7),p+Vector3(-4.8,6.2,0),PANEL)
 			_box(Vector3(15.5,0.78,2.1),p+Vector3(0.25,12.5,0),FRAME)
 			_pipe(p+Vector3(-4.8,10.3,0),p+Vector3(6.8,13.14,0),0.26,CABLE,false)
 			_pipe(p+Vector3(5.6,12.48,0),p+Vector3(5.6,8.05,0),0.10,FRAME,false)
 			_rotor(p+Vector3(5.6,7.0,0),1.41,false)
-			_sign(p+Vector3(0,2.56,3.9),"HARBOR CRANE" if village else "HAULER GANTRY",0.012,Vector2(5.2,.65))
 	_box(Vector3(10.5,0.26,7.8),p+Vector3.DOWN*0.10,DECK)
 	if _oxide_chapel:
 		_slope_footings(p,10.5,7.8,p.y-.23)
@@ -458,7 +448,6 @@ func _upper_route(variant: int) -> void:
 		_roof_guards.append([Vector3(3.3,3.1,2.25),Vector3(x,h+1.72,-12.2)])
 		for side: float in [-1,1]:
 			_box(Vector3(0.11,0.56,3.7),Vector3(x+side*1.55,h+0.42,-11.36),FRAME)
-	_sign(Vector3(0,h+1.26,-8.7),"UPPER SPAN / %02d" % (variant+1),0.012,Vector2(2.9,.55))
 
 func _span_edge(crossing: Vector3, side: float, openings: Array) -> void:
 	var cursor := -18.96

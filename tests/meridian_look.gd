@@ -46,7 +46,7 @@ func _run() -> void:
 	expect(a._applied_outdoor_mix>.99,"ramp foot inherits the outdoor Basin rig")
 	var h:float=lerpf(11.0,-hub.arrival_drop,(101.0-96.0)/55.0)+.10
 	var ramp:Vector3=hub.to_global(Vector3(91.0,h,101.0))
-	expect(switch(game,ramp)==ARENA.RangeId.EXTERIOR and a._applied_outdoor_mix>.15 and a._applied_outdoor_mix<.6,
+	expect(switch(game,ramp)==ARENA.RangeId.EXTERIOR and absf(a._applied_outdoor_mix-smoothstep(96.0,151.0,101.0))<.002,
 		"actual ramp near the canopy blends without a visual jump")
 	for x:float in [86.5,91.0,95.5]:
 		var low:float=lerpf(11.0,-hub.arrival_drop,(101.0-96.0)/55.0)
@@ -56,6 +56,31 @@ func _run() -> void:
 			expect(mix>=previous-.001 and mix-previous<.05,"airborne ramp blend stays continuous at 10 cm increments")
 			previous=mix
 		expect(previous>.99,"airborne ramp blend reaches outdoor light smoothly")
+	# Two 553 marked paths: backing down and returning up the center
+	# around z=112 switched the entire reflection rig. Sideways motion
+	# through the old 8.3 m limit jumped directly to outdoor light.
+	for z: float in [111.7,111.9,112.0,112.1,112.3,111.8]:
+		var local_y:=lerpf(11.0,-float(hub.arrival_drop),(z-96.)/55.)+.12
+		switch(game,hub.to_global(Vector3(91.89,local_y,z)))
+		expect(a._atmosphere.reflected_light_source==Environment.REFLECTION_SOURCE_DISABLED,
+			"walking or reversing across the marked ramp blend never flips sky reflections")
+	var side_before := hub.to_global(Vector3(91.0-8.29,8.55,101.4))
+	var side_after := hub.to_global(Vector3(91.0-8.31,8.55,101.4))
+	switch(game,side_before)
+	var side_mix: float = a._applied_outdoor_mix
+	switch(game,side_after)
+	expect(side_mix>.2 and side_mix<.8 and absf(a._applied_outdoor_mix-side_mix)<.02,
+		"moving across the old ramp side cutoff blends continuously")
+	for point: Vector3 in [Vector3(89.15,14.8,98.38),Vector3(84.23,12.8,100.80),
+			Vector3(83.83,-18.55,147.14),Vector3(86.36,-21.08,151.81),Vector3(91.04,-21.39,151.20)]:
+		hub.update_exterior_glazing(hub.to_global(point))
+		expect(hub._colors["glass"].transparency==BaseMaterial3D.TRANSPARENCY_ALPHA,
+			"glass stays stable for the camera on the marked ramp jump or landing: "+str(point))
+	var far_front: Vector3 = hub.to_global(Vector3(91.0,-hub.arrival_drop,230.0))
+	switch(game,far_front)
+	expect(a._atmosphere.reflected_light_source==Environment.REFLECTION_SOURCE_SKY
+		and hub._colors["glass"].transparency==BaseMaterial3D.TRANSPARENCY_DISABLED,
+		"while away in the Basin, normal sky reflections and dark station glass return")
 	var inside:Vector3=hub.to_global(Vector3(91,11.10,92.))
 	expect(switch(game,inside)==ARENA.RangeId.ATRIUM and rig(a).is_equal_approx(indoor),
 		"whole bow deck stays dark up to the actual ramp join")
@@ -112,6 +137,17 @@ func _run() -> void:
 			"former outdoor-looking deck section uses dark Meridian Atrium treatment: "+str(local))
 		expect(switch(game,at+Vector3.UP*1.65)==ARENA.RangeId.ATRIUM and rig(a).is_equal_approx(indoor),
 			"ordinary jumping on the same deck does not flip the rig")
+	# Report 465: port roof departure crosses an Atrium zone sliver,
+	# then lands on ExternalRaceTrussBody3. Sample the actual recorded
+	# local trajectory, including interpolation between telemetry points.
+	var descent:Array[Vector3]=[Vector3(-67.80,18.77,17.92),Vector3(-66.16,18.66,17.82),Vector3(-64.50,17.63,17.73),Vector3(-63.55,16.12,17.67),Vector3(-62.37,16.52,17.61)]
+	for i in range(descent.size()-1):
+		for step in range(11):
+			var at:Vector3=hub.to_global(descent[i].lerp(descent[i+1],float(step)/10.0))
+			switch(game,at)
+			expect(a._applied_outdoor_mix>.98 and a._atmosphere.reflected_light_source==Environment.REFLECTION_SOURCE_SKY,"exposed port truss descent retains the daylight rig: "+str(hub.to_local(at)))
+	switch(game,hub.to_global(Vector3(-78.0,11.05,18.0)))
+	expect(rig(a).is_equal_approx(indoor),"port deck beneath the roof remains indoors")
 	_check_keel_perimeters(game,hub,indoor)
 	for roof_feet:Vector3 in [Vector3(91.,17.90,67.0),Vector3(91.,22.69,0.0)]:
 		expect(switch(game,hub.to_global(roof_feet))==ARENA.RangeId.WORLD and rig(a).is_equal_approx(exterior),

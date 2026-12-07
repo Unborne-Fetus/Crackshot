@@ -1,4 +1,6 @@
 extends SceneTree
+const BodyRain := preload("res://tests/body_rain_regression.gd")
+const BodyVisibility := preload("res://tests/body_visibility_regression.gd")
 
 const Player := preload("res://scripts/player.gd")
 const Guard := preload("res://scripts/enemy.gd")
@@ -60,6 +62,17 @@ func color_ratio(clip: AudioStreamWAV, from_seconds: float = 0.0, until_seconds:
 		previous = value
 	return derivative/maxf(0.00001,level)
 
+func onset_edge(clip: AudioStreamWAV) -> float:
+	var samples := clip.data
+	var count := floori(.008*clip.mix_rate)
+	var previous := 0.0
+	var total := 0.0
+	for i in count:
+		var current := samples.decode_s16(i*2)/32768.0
+		total += pow(current-previous,2)
+		previous = current
+	return total/maxi(count,1)
+
 func wall_fixture(at: Vector3, material_name: String) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.name = material_name
@@ -117,6 +130,16 @@ func _listen_to_fired_rounds() -> void:
 	var sniper: AudioStreamPlayer = gun._sound.get_node_or_null("long")
 	check(sniper!=null and sniper.stream==Sounds.sample(&"long") and sniper.stream!=shot.stream,
 		"the Farline live fire uses its own crack/echo clip rather than the shotgun clip")
+	gun.select_weapon(0)
+	gun._equip_remaining=0.0
+	gun._shot_cooldowns[0]=0.0
+	check(gun.fire_weapon(),"repeat Breakbeam fire accepted")
+	var last_shot: AudioStreamPlayer
+	for child in gun._sound.get_children():
+		if child is AudioStreamPlayer and child.stream==Sounds.sample(&"scatter",1):
+			last_shot = child
+	check(is_instance_valid(last_shot) and last_shot.stream!=shot.stream and last_shot.volume_db<=-5.0,
+		"repeat fire uses another bounded original take with headroom")
 	gun.play_menu_tone()
 	var menu: AudioStreamPlayer = gun._sound.get_node_or_null("menu")
 	check(menu!=null and menu.stream==Sounds.sample(&"menu"),"buttons use a tonal interface cue rather than a percussion asset")
@@ -132,6 +155,15 @@ func _run() -> void:
 	player.position = Vector3(0,0.1,0)
 	root.add_child(player)
 	player.footstep.connect(func(gait: StringName): strides.append(gait))
+	await ticks(8)
+	player._process(.08)
+	check(not player.camera.is_position_in_frustum(player._lower_suit.to_global(player._lower_suit._chest_pose.origin)),
+		"normal forward view keeps the torso outside the center of the view")
+	player._apply_look_angles(Vector2(0,deg_to_rad(84)))
+	BodyVisibility.check_torso(player,check)
+	player._apply_look_angles(Vector2(0,-deg_to_rad(84)))
+	BodyVisibility.check_slide_pose(player._lower_suit,check)
+	BodyRain.check_finish(player._lower_suit,check)
 	await walk(player,Vector3(0,0.1,0))
 	var grit: AudioStreamWAV = player._step_audio.stream
 	check(grit==Sounds.sample(&"grit",(player._step_index-1)%4) and not strides.is_empty(),"walking over actual terrain plays a grit step and keeps gameplay step signal")
@@ -172,13 +204,28 @@ func _run() -> void:
 	var scatter: AudioStreamWAV = Sounds.sample(&"scatter")
 	var auto: AudioStreamWAV = Sounds.sample(&"automatic")
 	var pistol: AudioStreamWAV = Sounds.sample(&"pistol")
+	# Every rotating take needs a clear direct hit, without flattening peaks
+	# or trading the extra presence for a louder prolonged tail.
+	var floor_power := {&"scatter":.091,&"pistol":.039,&"long":.030}
+	for cue: StringName in floor_power:
+		for take in 4:
+			var clip := Sounds.sample(cue,take)
+			var peak := 0
+			for byte in range(0,clip.data.size(),2):
+				peak = maxi(peak,absi(clip.data.decode_s16(byte)))
+			check(power(clip,0.0,.065)>float(floor_power[cue]) and peak<30000,
+				"each %s take has a punchy onset and bounded headroom (%d)"%[cue,take])
 	var metallic: AudioStreamWAV = Sounds.sample(&"hit_metal")
 	var sandy: AudioStreamWAV = Sounds.sample(&"hit_grit")
 	check(power(long,.10,.14)>0.00009 and power(pistol,0.0,.008)>power(pistol,.10,.14)*25.0,"sidearm has a stronger attack than its short reverb tail")
 	check(power(pistol,0.0,.03)>.022 and pistol.get_length()<.20,"sidearm bang carries a strong short punch")
+	check(power(auto,.008,.020)>power(auto,.045,.100)*65.0,"Gridline has a stronger short body than its receding action tail")
+	check(power(long,.008,.020)>.012,"Farline holds a brief body behind the dominant first crack")
+	check(power(pistol,.049,.054)<.00625,"sidearm tail does not repeat the sharp opening as a second hit")
 	check(color_ratio(auto)>color_ratio(scatter)*1.4,"Gridline has a crisp transient and Breakbeam a lower, heavier body")
 	check(color_ratio(long,0.0,.025)>color_ratio(scatter,0.0,.025)*5.0,"rifle crack is much brighter than the shotgun blast at onset")
 	check(power(scatter,.010,.075)>power(scatter,.105,.185)*10.0,"shotgun energy stays in its short close thump, not a sandy tail")
+	check(onset_edge(scatter)>.0011,"Breakbeam has a crisp initial edge before the body")
 	check(power(long,0.0,.006)>power(long,.010,.075)*30.0,"rifle report is a single dominant crack, not a sequence of electronic notes")
 	check(power(long,.139,.166)<power(long,.102,.134)*.45 and power(long,.22,.30)<power(long,.10,.14)*.01,"rifle reflections blend and decay without spaced replies or sandy late noise")
 	check(power(metallic,.15,.24)>power(sandy,.15,.24)*4.0,"metal rings after the analogous dust burst has faded")

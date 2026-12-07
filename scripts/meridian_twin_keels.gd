@@ -38,6 +38,9 @@ const ROAD_INNER := 49.0
 const ROAD_OUTER := 64.0
 const ARRIVAL_FOOT := Vector3(91,0,151)
 const ARRIVAL_THRESHOLD := Vector3(91,DECK_Y,96)
+const PORT_RAMP_THRESHOLD := Vector3(-91,DECK_Y,96)
+const PORT_RAMP_FOOT := Vector3(-91,0,166)
+const PORT_RAMP_APRON_END := 178.0
 const HUB_SPAWN := Vector3(91,DECK_Y+.05,69)
 const PORT_LANDING := Vector3(-70,DECK_Y+.05,0)
 const STARBOARD_LANDING := Vector3(70,DECK_Y+.05,0)
@@ -186,6 +189,7 @@ func _ready() -> void:
 	_keel(1.0)
 	_build_party_beams()
 	_arrival()
+	_port_arrival()
 	_museum()
 	_port_rooms()
 	_port_profile()
@@ -318,6 +322,11 @@ func _roof_slab(parent:Node3D,top_label:String,soffit_label:String,a:Vector3,b:V
 	var upper:=parent.get_node(top_label) as MeshInstance3D
 	var lower:=parent.get_node(soffit_label) as MeshInstance3D
 	lower.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_merge_shell_collision(parent,top_label,upper,lower)
+
+# One authoritative collider for the actual top, underside and edge faces.
+# Both meshes share the body's local origin; never add a second solid.
+func _merge_shell_collision(parent:Node3D,top_label:String,upper:MeshInstance3D,lower:MeshInstance3D) -> void:
 	var body:=parent.get_node(top_label+"Body") as StaticBody3D
 	var shape_node:=body.get_child(0) as CollisionShape3D
 	var merged:=ConcavePolygonShape3D.new()
@@ -417,7 +426,7 @@ func _keel(side: float) -> void:
 		var cuts: Array[Vector2] = []
 		if i==7:
 			cuts.append(Vector2((-4.5-a.y)/(b.y-a.y),(4.5-a.y)/(b.y-a.y)))
-		if i==5 and side>0:
+		if i==5:
 			cuts.append(Vector2((97.0-a.x)/(b.x-a.x),(85.0-a.x)/(b.x-a.x)))
 		var spans: Array=[Vector2(0,1)] if cuts.is_empty() else [
 			Vector2(0,minf(cuts[0].x,cuts[0].y)),Vector2(maxf(cuts[0].x,cuts[0].y),1)]
@@ -460,8 +469,8 @@ func _keel(side: float) -> void:
 		# Open tapered bell: the glowing circular throat remains recessed
 		# inside the dark nozzle. The same eight finishes drive the easter egg.
 		var center:=Vector3(side*KEEL_CENTER,0.0,z)
-		_thruster_ring(n,"ThrusterNozzle",center+Vector3.UP*.02,2.18,3.25,1.45,"keel",false)
-		_thruster_ring(n,"ThrusterLip",center-Vector3.UP*.69,3.26,3.26,.16,"frame",false)
+		_thruster_ring(n,"ThrusterNozzle",center+Vector3.UP*.02,2.18,3.25,1.45,"keel",false,true)
+		_thruster_ring(n,"ThrusterLip",center-Vector3.UP*.69,3.26,3.26,.16,"frame",false,true)
 		var outlet:=_thruster_ring(n,"ThrusterExhaust",center+Vector3.UP*.65,2.05,2.05,.13,"thruster_glow",true)
 		var individual := (_colors["thruster_glow"] as StandardMaterial3D).duplicate() as StandardMaterial3D
 		outlet.material_override=individual
@@ -984,7 +993,7 @@ func _update_party_beam_pose(index:int) -> void:
 	_party_beam_yokes[index].basis=yoke_basis
 	_party_beam_heads[index].basis=yoke_basis*Basis(Vector3.RIGHT,pitch)
 
-func _thruster_ring(parent: Node3D,label: String,at: Vector3,top: float,bottom: float,height: float,finish: String,capped: bool) -> MeshInstance3D:
+func _thruster_ring(parent: Node3D,label: String,at: Vector3,top: float,bottom: float,height: float,finish: String,capped: bool,solid:=false) -> MeshInstance3D:
 	var shape:=CylinderMesh.new()
 	shape.top_radius=top
 	shape.bottom_radius=bottom
@@ -999,6 +1008,16 @@ func _thruster_ring(parent: Node3D,label: String,at: Vector3,top: float,bottom: 
 	mesh.material_override=_colors[finish]
 	parent.add_child(mesh,true)
 	mesh.position=at
+	if solid:
+		# Use the open rendered shell, not a capped cylinder or convex
+		# approximation that would block the visible hollow throat.
+		var body:=_body(parent,label+"Body")
+		body.position=at
+		var collision:=CollisionShape3D.new()
+		var shell:=shape.create_trimesh_shape()
+		shell.backface_collision=true
+		collision.shape=shell
+		body.add_child(collision)
 	return mesh
 
 # Derive the clear pane's two ends from the bow shoulders so adjoining
@@ -1008,6 +1027,59 @@ static func _bow_shoulder_profile(edge: float) -> PackedVector3Array:
 
 const BOW_GLAZING_NEAR_T := .75/37.0
 const BOW_GLAZING_FAR_T := 27.25/37.0
+
+func _port_arrival() -> void:
+	# Independent lower-deck access, with no changes to the skybridge.
+	# The same physical deck edge and asphalt finish as starboard.
+	var n:=_parent("PortArrival")
+	var foot:=PORT_RAMP_FOOT-Vector3.UP*arrival_drop
+	var high:=PORT_RAMP_THRESHOLD
+	var midpoint:=(foot+high)*.5
+	var low:=foot-midpoint
+	var top:=high-midpoint
+	var road:=_surface()
+	_quad(road,low+Vector3.LEFT*5.5,top+Vector3.LEFT*5.5,
+		top+Vector3.RIGHT*5.5,low+Vector3.RIGHT*5.5)
+	_finish(n,"PortSlopingArrivalLane",road,"road",true)
+	(n.get_node("PortSlopingArrivalLane") as MeshInstance3D).position=midpoint
+	(n.get_node("PortSlopingArrivalLaneBody") as StaticBody3D).position=midpoint
+	var landing:=_surface()
+	var end:=Vector3(foot.x,foot.y,PORT_RAMP_APRON_END)
+	# Center the local traction coordinates on the landing itself, just
+	# as on both slopes. Keep the world-space seam and collider unchanged.
+	var landing_center:=(foot+end)*.5
+	_quad(landing,end-landing_center+Vector3.LEFT*5.5,foot-landing_center+Vector3.LEFT*5.5,
+		foot-landing_center+Vector3.RIGHT*5.5,end-landing_center+Vector3.RIGHT*5.5)
+	_finish(n,"PortRampLanding",landing,"road",true)
+	(n.get_node("PortRampLanding") as MeshInstance3D).position=landing_center
+	(n.get_node("PortRampLandingBody") as StaticBody3D).position=landing_center
+	var underside:=_surface()
+	var a:=low+Vector3.LEFT*5.5
+	var b:=low+Vector3.RIGHT*5.5
+	var c:=top+Vector3.RIGHT*5.5
+	var d:=top+Vector3.LEFT*5.5
+	var inset:=Vector3.DOWN*.30
+	_quad(underside,a+inset,b+inset,c+inset,d+inset)
+	_quad(underside,a,a+inset,d+inset,d)
+	_quad(underside,b,c,c+inset,b+inset)
+	_quad(underside,a,b,b+inset,a+inset)
+	_quad(underside,c,d,d+inset,c+inset)
+	_finish(n,"PortArrivalRampSoffit",underside,"rim")
+	var port_shell:=n.get_node("PortArrivalRampSoffit") as MeshInstance3D
+	port_shell.position=midpoint
+	port_shell.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_merge_shell_collision(n,"PortSlopingArrivalLane",n.get_node("PortSlopingArrivalLane") as MeshInstance3D,port_shell)
+	for index in range(1,10):
+		var at:=foot.lerp(high,float(index)/10.0)+Vector3.UP*.023
+		_box(n,"PortRoadCentreDash",at,Vector3(.14,.035,1.9),"paint",false,
+			Basis(Vector3.RIGHT,atan2(DECK_Y-foot.y,70.0)))
+	for side:float in [-1.0,1.0]:
+		var offset:=Vector3(side*5.52,.56,0)
+		_beam(n,"PortRoadGuard",foot+offset,high+offset,.83,"rim",true)
+		_beam(n,"PortRoadEdgeLight",foot+offset+Vector3.UP*.44,high+offset+Vector3.UP*.44,.08,"light")
+		# Short returns meet the hull rim at its actual cut endpoints.
+		_beam(n,"PortRoadGuardJoin",high+offset,high+Vector3(side*6.0,.56,-.01),.44,"rim")
+		_beam(n,"PortRoadEdgeLightJoin",high+offset+Vector3.UP*.44,high+Vector3(side*6.0,1.145,-.01),.075,"light")
 
 func _arrival() -> void:
 	var foot := dry_ramp_foot()
@@ -1047,6 +1119,7 @@ func _arrival() -> void:
 	var shell := n.get_node("ArrivalRampSoffit") as MeshInstance3D
 	shell.position=midpoint
 	shell.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_merge_shell_collision(n,"SlopingArrivalLane",n.get_node("SlopingArrivalLane") as MeshInstance3D,shell)
 	for i in range(1,14):
 		var t:=float(i)/14.
 		var a:=foot.lerp(ARRIVAL_THRESHOLD,t)+Vector3.UP*.023
@@ -1071,6 +1144,15 @@ func _arrival() -> void:
 		var o:=Vector3(side*5.52,.16,0)
 		_beam(n,"RoadGuard",foot+o+Vector3.UP*.40,ARRIVAL_THRESHOLD+o+Vector3.UP*.40,.83,"rim",true)
 		_beam(n,"RoadEdgeLight",foot+o+Vector3.UP*.84,ARRIVAL_THRESHOLD+o+Vector3.UP*.84,.08,"light")
+		# The bow rim ends at x=91±6 and the downhill rail starts
+		# at x=91±5.52. Fit a short metal return and luminous bend
+		# between their actual end faces, outside the drivable lane.
+		var bow_end := Vector3(91.0+side*6.02,DECK_Y+.56,95.99)
+		var ramp_end := ARRIVAL_THRESHOLD+o+Vector3.UP*.40
+		_beam(n,"RoadGuardJoin",bow_end,ramp_end+Vector3(0,-.08,.13),.44,"rim")
+		var bow_lens := Vector3(bow_end.x,DECK_Y+1.145,bow_end.z)
+		var ramp_lens := ARRIVAL_THRESHOLD+o+Vector3.UP*.84
+		_beam(n,"RoadEdgeLightJoin",bow_lens,ramp_lens+Vector3(0,-.024,.035),.075,"light")
 	# Keep a slim entry arch rather than two full-depth solid walls. The
 	# surrounding bow canopy remains the actual overhead weather cover.
 	const PORTAL_Z := 89.0
@@ -1083,51 +1165,88 @@ func _arrival() -> void:
 	var roof_c:=Vector3(104,17.85,91)
 	var roof_d:=Vector3(78,17.85,91)
 	_roof_slab(n,"IntegratedBowOverhang","IntegratedBowSoffit",roof_a,roof_b,roof_c,roof_d,"floor")
+	# The mullions are infill between the sill and header, not a second
+	# full-height layer over the rail faces and roof soffit.
+	const BOW_FRAME_BOTTOM:=11.37+.73*.5
+	const BOW_FRAME_TOP:=17.63-.22*.5
+	const BOW_FRAME_HEIGHT:=BOW_FRAME_TOP-BOW_FRAME_BOTTOM
+	const BOW_FRAME_Y:=(BOW_FRAME_TOP+BOW_FRAME_BOTTOM)*.5
 	for edge: float in [-1,1]:
 		var shoulder:=_bow_shoulder_profile(edge)
 		var shoulder_start:=shoulder[0]
 		var shoulder_end:=shoulder[1]
 		_beam(n,"BowShoulder",shoulder_start,shoulder_end,.68,"panel")
-		_beam(n,"PortalWingLight",Vector3(91+edge*14,17.35,89),Vector3(91+edge*7.8,17.35,91),.08,"light")
+		# Recess both wing runs into the actual underside of the trapezoid
+		# instead of suspending the luminous tubes below/beyond it.
+		var strip_a:=Vector3(91+edge*13.05,17.61,88.74)
+		var strip_b:=Vector3(91+edge*7.9,17.61,90.61)
+		var strip_axis:=strip_b-strip_a
+		var strip_basis:=Basis(Vector3.UP,atan2(strip_axis.x,strip_axis.z))
+		var wing_seat:=_box(n,"PortalWingLightSeat",(strip_a+strip_b)*.5-Vector3.UP*.030,Vector3(.22,.072,strip_axis.length()),"rim",false,strip_basis)
+		_box(n,"PortalWingLight",wing_seat.position-Vector3.UP*.052,Vector3(.105,.041,strip_axis.length()-.12),"light",false,strip_basis)
 		# Derive window and sill directly from the diagonal trim datum. Mesh
 		# and physics share the same yaw, so a glass panel is not left floating.
 		var glazing_axis:=shoulder_end-shoulder_start
 		var midpoint_at_glass:=shoulder_start.lerp(shoulder_end,(BOW_GLAZING_NEAR_T+BOW_GLAZING_FAR_T)*.5)
 		var glazing_basis:=Basis(Vector3.UP,atan2(glazing_axis.x,glazing_axis.z))
 		var glazing_length:=glazing_axis.length()*(BOW_GLAZING_FAR_T-BOW_GLAZING_NEAR_T)
-		_box(n,"HubGlazedWing",Vector3(midpoint_at_glass.x,14.50,midpoint_at_glass.z),Vector3(.24,6.70,glazing_length),"glass",true,glazing_basis)
-		_box(n,"HubLowerGlazingSill",Vector3(midpoint_at_glass.x,11.37,midpoint_at_glass.z),Vector3(.48,.73,glazing_length),"rim",true,glazing_basis)
+		if edge<0.0:
+			_box(n,"HubGlazedWing",Vector3(midpoint_at_glass.x,14.50,midpoint_at_glass.z),Vector3(.24,6.70,glazing_length),"glass",true,glazing_basis)
+			_box(n,"HubLowerGlazingSill",Vector3(midpoint_at_glass.x,11.37,midpoint_at_glass.z),Vector3(.48,.73,glazing_length),"rim",true,glazing_basis)
 		# Frame the nearly transparent pane along its exact diagonal datum.
 		# Decorative trim shares the glazing envelope, not a second collider.
-		_box(n,"BowWindowHeader",Vector3(midpoint_at_glass.x,17.63,midpoint_at_glass.z),Vector3(.32,.22,glazing_length),"frame",false,glazing_basis)
+		var pane_start:=shoulder_start.lerp(shoulder_end,BOW_GLAZING_NEAR_T)
 		var pane_end:=shoulder_start.lerp(shoulder_end,BOW_GLAZING_FAR_T)
 		var pillar:=Vector3(91+edge*7.2,17.60,89.0)
 		var return_axis:=pillar-pane_end
 		var return_mid:=(pillar+pane_end)*.5
 		var return_basis:=Basis(Vector3.UP,atan2(return_axis.x,return_axis.z))
+		# Both headers share the exact bisected corner section. The old
+		# rectangular return extended into the other header by 11cm,
+		# creating overlapping coplanar faces at the bend.
+		var header_corner:=_rim_corner(pane_start,pane_end,pillar)
+		_bow_header_span(n,"BowWindowHeader",pane_start,pane_end,
+			(pane_end-pane_start).normalized().cross(Vector3.UP),header_corner,true,false)
+		var return_tip:=pillar+return_axis.normalized()*.11
+		_bow_header_span(n,"PortPortalTransomHeader" if edge<0.0 else "PortalReturnHeader",pane_end,return_tip,
+			header_corner,return_axis.normalized().cross(Vector3.UP),false,true)
 		# Preserve the quarters route beneath a framed upper connection.
 		if edge<0.0:
-			_box(n,"PortPortalTransom",Vector3(return_mid.x,16.85,return_mid.z),Vector3(.24,2.00,return_axis.length()+.22),"glass",true,return_basis)
-			_box(n,"PortPortalTransomHeader",Vector3(return_mid.x,17.63,return_mid.z),Vector3(.32,.22,return_axis.length()+.22),"frame",false,return_basis)
-			_box(n,"PortPortalTransomLowerRail",Vector3(return_mid.x,15.85,return_mid.z),Vector3(.32,.18,return_axis.length()+.22),"frame",false,return_basis)
+			# Lower this isolated upper pane, not either neighboring wing.
+			# The fitted lower rail still leaves 3.21 m of clear headroom.
+			const TRANSOM_TOP:=17.85
+			const TRANSOM_BOTTOM:=DECK_Y+3.30
+			_box(n,"PortPortalTransom",Vector3(return_mid.x,(TRANSOM_TOP+TRANSOM_BOTTOM)*.5,return_mid.z),
+				Vector3(.24,TRANSOM_TOP-TRANSOM_BOTTOM,return_axis.length()+.22),"glass",true,return_basis)
+			_box(n,"PortPortalTransomLowerRail",Vector3(return_mid.x,TRANSOM_BOTTOM,return_mid.z),Vector3(.32,.18,return_axis.length()+.22),"frame",false,return_basis)
 		else:
-			_box(n,"PortalGlazingReturn",Vector3(return_mid.x,14.50,return_mid.z),Vector3(.24,6.70,return_axis.length()+.22),"glass",true,return_basis)
-			_box(n,"PortalGlazingReturnSill",Vector3(return_mid.x,11.37,return_mid.z),Vector3(.48,.73,return_axis.length()+.22),"rim",true,return_basis)
+			# The full-height glazing shares the same miter as its two
+			# frame runs. No coplanar overlap or transparent internal end cap.
+			const BOW_GLASS_TOP:=17.85
+			const BOW_GLASS_HEIGHT:=BOW_GLASS_TOP-DECK_Y
+			const BOW_GLASS_CENTER:=(BOW_GLASS_TOP+DECK_Y)*.5
+			_bow_frame_span(n,"HubGlazedWing",pane_start,pane_end,
+				(pane_end-pane_start).normalized().cross(Vector3.UP),header_corner,true,false,BOW_GLASS_CENTER,.24,BOW_GLASS_HEIGHT,true,"glass")
+			_bow_frame_span(n,"PortalGlazingReturn",pane_end,return_tip,
+				header_corner,return_axis.normalized().cross(Vector3.UP),false,true,BOW_GLASS_CENTER,.24,BOW_GLASS_HEIGHT,true,"glass")
+			_bow_frame_span(n,"HubLowerGlazingSill",pane_start,pane_end,
+				(pane_end-pane_start).normalized().cross(Vector3.UP),header_corner,true,false,11.37,.48,.73,true)
+			_bow_frame_span(n,"PortalGlazingReturnSill",pane_end,return_tip,
+				header_corner,return_axis.normalized().cross(Vector3.UP),false,true,11.37,.48,.73,true)
 			# Readable framing on the nearly clear glazing; these skins do not
 			# create additional collision or alter the shared glass material.
-			_box(n,"PortalReturnHeader",Vector3(return_mid.x,17.63,return_mid.z),Vector3(.32,.22,return_axis.length()+.22),"frame",false,return_basis)
 			for t:float in [.5,1.0]:
 				var post:=pane_end.lerp(pillar,t)
-				_box(n,"PortalReturnMullion",Vector3(post.x,14.50,post.z),Vector3(.32,6.70,.20),"frame",false,return_basis)
+				_box(n,"PortalReturnMullion",Vector3(post.x,BOW_FRAME_Y,post.z),Vector3(.32,BOW_FRAME_HEIGHT,.20),"frame",false,return_basis)
 		for t:float in [BOW_GLAZING_NEAR_T,(BOW_GLAZING_NEAR_T+BOW_GLAZING_FAR_T)*.5]:
 			var post:=shoulder_start.lerp(shoulder_end,t)
-			_box(n,"BowWindowMullion",Vector3(post.x,14.50,post.z),Vector3(.32,6.70,.20),"frame",false,glazing_basis)
+			_box(n,"BowWindowMullion",Vector3(post.x,BOW_FRAME_Y,post.z),Vector3(.32,BOW_FRAME_HEIGHT,.20),"frame",false,glazing_basis)
 		# One bisected corner profile replaces the two overlapping posts.
 		# The panes retain their existing solid join and the port transom
 		# retains the original open passage beneath it.
 		var bisector:Vector3=(glazing_basis.z+return_basis.z).normalized()
 		var corner_basis:=Basis(Vector3.UP,atan2(bisector.x,bisector.z))
-		_box(n,"BowCornerMullion",Vector3(pane_end.x,14.50,pane_end.z),Vector3(.40,6.70,.32),"frame",false,corner_basis)
+		_box(n,"BowCornerMullion",Vector3(pane_end.x,BOW_FRAME_Y,pane_end.z),Vector3(.40,BOW_FRAME_HEIGHT,.32),"frame",false,corner_basis)
 		# Keep the opposite viewing seat; leave the marked starboard
 		# window bay clear without changing either glazing wing.
 		if edge<0.0:
@@ -1135,7 +1254,10 @@ func _arrival() -> void:
 			var bench_center := Vector3(midpoint_at_glass.x,DECK_Y,midpoint_at_glass.z)+inward*2.45
 			_arrival_bench(n,bench_center,glazing_basis,inward,"Port")
 	_glow(n,Vector3(91,15.8,84.0),13.,1.15)
-	_box(n,"RecessedPortalLight",Vector3(91,16.66,89),Vector3(10.4,.1,.20),"light")
+	# Lintel underside is y=17.19. Leave the pedestrian opening and
+	# original light output unchanged; seat only the decorative fixture.
+	_box(n,"RecessedPortalLightSeat",Vector3(91,17.157,89),Vector3(10.59,.08,.31),"rim")
+	_box(n,"RecessedPortalLight",Vector3(91,17.093,89),Vector3(10.4,.056,.20),"light")
 
 func _arrival_bench(parent: Node3D,center: Vector3,orientation: Basis,inward: Vector3,side: String) -> void:
 	var fixture := Node3D.new()
@@ -1166,11 +1288,16 @@ func _bridge() -> void:
 		# Match deck and roof datums and join the two transparent spans
 		# at their common endpoint instead of stacking coplanar glass.
 		_box(n,"ContinuousTurquoiseGlazing",Vector3(0,DECK_Y+2.495,z),Vector3(131.8,5.05,.17),"glass",true)
-		_box(n,"MuseumBridgeNeckGlass",Vector3(69.10,DECK_Y+2.495,z),Vector3(6.40,5.05,.17),"glass",true)
+		# The museum's perpendicular 22 cm pane begins at x=71.89.
+		# Butt the neck into its outer plane; the doorway jamb still
+		# overlaps the narrow opaque edge, but glass no longer crosses glass.
+		_box(n,"MuseumBridgeNeckGlass",Vector3(68.895,DECK_Y+2.495,z),Vector3(5.99,5.05,.17),"glass",true)
 		# Cover the lowest part of the existing glass with continuous metal
 		# shoe rails. These are decorative skins on the existing collider.
 		_box(n,"BridgeLowerGlazingTrim",Vector3(0,DECK_Y+.27,z),Vector3(131.8,.50,.26),"frame")
-		_box(n,"MuseumNeckLowerGlazingTrim",Vector3(69.10,DECK_Y+.27,z),Vector3(6.40,.50,.26),"frame")
+		# The adjoining museum base rail is 44 cm thick; terminate
+		# the shoe at its outer face rather than overlaying it.
+		_box(n,"MuseumNeckLowerGlazingTrim",Vector3(68.84,DECK_Y+.27,z),Vector3(5.88,.50,.26),"frame")
 		_box(n,"PortNeckLowerGlazingTrim",Vector3(-66.46,DECK_Y+.27,z),Vector3(1.12,.50,.26),"frame")
 		# A narrow lower fascia caps the exposed edge without changing
 		# the bridge floor, pedestrian width or the original deck solid.
@@ -1184,6 +1311,15 @@ func _bridge() -> void:
 				var y:=DECK_Y+.29 if i%2==0 else DECK_Y+4.95
 				var yy:=DECK_Y+4.95 if i%2==0 else DECK_Y+.29
 				_beam(n,"Diagonal",Vector3(x,y,z),Vector3(xx,yy,z),.20,"warm")
+	# Turn the glazed passage into a continuous structural frame. Each
+	# transverse rib terminates at the inner face of the two roof ties;
+	# the ties are seated into the existing mullions and roof soffit.
+	# Keep the end necks, roof walking plane and central aisle untouched.
+	for side:float in [-1.0,1.0]:
+		_box(n,"BridgeRoofTie",Vector3(0,DECK_Y+4.82,side*4.22),Vector3(131.8,.32,.34),"frame",true)
+	for i in range(1,14):
+		var x:float=-66.0+float(i)*9.42857
+		_box(n,"BridgeCeilingRib",Vector3(x,DECK_Y+4.82,0),Vector3(.27,.32,8.10),"frame",true)
 
 # A shallow elliptical glazed roof retracts towards the outside ring.
 # Keep the existing lift approach as an actual opening in the shell.
@@ -1327,7 +1463,7 @@ func _track_entry_throat(segment: int) -> bool:
 	var b:=a+TAU/128.0
 	return absf(sin(a)*ROAD_OUTER)<5.0 and absf(sin(b)*ROAD_OUTER)<5.0 and cos(a)<0.0
 
-func _track_guard(front:SurfaceTool,back:SurfaceTool,a:Vector3,b:Vector3,da:Vector3,db:Vector3,segment:int) -> void:
+func _track_guard(front:SurfaceTool,back:SurfaceTool,a:Vector3,b:Vector3,da:Vector3,db:Vector3,segment:int,open_ends:=true) -> void:
 	# Preserve the original barrier line and add a real road/infield-side shell.
 	var rise:=Vector3.UP*TRACK_BARRIER_HEIGHT
 	var c:=a-da*TRACK_BARRIER_THICKNESS
@@ -1336,9 +1472,9 @@ func _track_guard(front:SurfaceTool,back:SurfaceTool,a:Vector3,b:Vector3,da:Vect
 	_quad(back,c,c+rise,d+rise,d)
 	_quad(front,a+rise,b+rise,d+rise,c+rise)
 	_quad(front,a,c,d,b)
-	if _track_entry_throat(segment-1):
+	if open_ends and _track_entry_throat(segment-1):
 		_quad(front,a,a+rise,c+rise,c)
-	if _track_entry_throat(segment+1):
+	if open_ends and _track_entry_throat(segment+1):
 		_quad(front,b,d,d+rise,b+rise)
 
 func _racetrack() -> void:
@@ -1385,11 +1521,12 @@ func _racetrack() -> void:
 		# datum between ring and infield; match existing segment endpoints.
 		_tri(underside,lower_a,Vector3.UP*(TRACK_Y-6.2),lower_b)
 		_quad(inner_riser,ia,ca,cb,ib)
-		# Omit both sets of barriers at the single port entry throat.
+		# The port lift enters the outer lane; keep only that approach open.
+		# The marked inner gap opposite the lift is not an entry to the track.
 		var at_entry_throat := _track_entry_throat(i)
 		if not at_entry_throat:
 			_track_guard(outer_rail,outer_inside,oa,ob,da,db,i)
-			_track_guard(inner_rail,inner_inside,ia,ib,da,db,i)
+		_track_guard(inner_rail,inner_inside,ia,ib,da,db,i,false)
 		if i%4==0:
 			var mid:=a+TAU/256.
 			var norm:=Vector3(cos(mid),0,sin(mid))
@@ -1453,12 +1590,19 @@ func _racetrack() -> void:
 
 func _museum() -> void:
 	var n:=_parent("StarboardPanoramicMuseum")
-	_box(n,"ContinuousMuseumRoof",Vector3(91,22.2,-23),Vector3(38.4,.88,121),"panel",true)
+	var museum_roof:=_box(n,"ContinuousMuseumRoof",Vector3(91,22.2,-23),Vector3(38.4,.88,121),"panel",true)
+	var roof_soffit:=museum_roof.position.y+museum_roof.get_aabb().position.y
+	const MUSEUM_SILL_TOP:=11.52+1.04*.5
+	const MUSEUM_CROWN_BOTTOM:=21.78-.75*.5
+	const MUSEUM_MULLION_HEIGHT:=MUSEUM_CROWN_BOTTOM-MUSEUM_SILL_TOP
+	const MUSEUM_MULLION_Y:=(MUSEUM_CROWN_BOTTOM+MUSEUM_SILL_TOP)*.5
 	for face_x: float in [72.0,110.0]:
 		if face_x==72.0:
 			# Open the inboard glazing directly in line with the bridge's
 			# 8.76 m deck. Cut both glazing and sill collision, not just art.
-			for span: Vector2 in [Vector2(-82.0,-4.40),Vector2(4.40,36.0)]:
+			# Extend to the rear pane's outside plane. The rear pane
+			# terminates against the inside of this longitudinal pane.
+			for span: Vector2 in [Vector2(-82.12,-4.40),Vector2(4.40,36.0)]:
 				var mid := (span.x+span.y)*.5
 				_box(n,"MuseumGalleryGlass",Vector3(face_x,16.76,mid),Vector3(.22,10.12,span.y-span.x),"glass",true)
 			for span: Vector2 in [Vector2(-82.5,-4.40),Vector2(4.40,36.5)]:
@@ -1468,23 +1612,34 @@ func _museum() -> void:
 			for z: float in [-4.65,4.65]:
 				_box(n,"MuseumBridgeJamb",Vector3(face_x,13.77,z),Vector3(.58,5.54,.44),"frame",true)
 		else:
-			_box(n,"MuseumGalleryGlass",Vector3(face_x,16.76,-23),Vector3(.22,10.12,118),"glass",true)
+			_box(n,"MuseumGalleryGlass",Vector3(face_x,16.76,-23.06),Vector3(.22,10.12,118.12),"glass",true)
 			_box(n,"MuseumBaseRail",Vector3(face_x,11.52,-23),Vector3(.44,1.04,119),"rim",true)
 		_box(n,"MuseumCrownRail",Vector3(face_x,21.78,-23),Vector3(.42,.75,119),"panel")
 		for z: int in range(-80,38,10):
 			if face_x==72.0 and z==0:
 				continue
-			_box(n,"MuseumGlazingMullion",Vector3(face_x,16.75,z),Vector3(.37,10.9,.35),"frame")
+			_box(n,"MuseumGlazingMullion",Vector3(face_x,MUSEUM_MULLION_Y,z),Vector3(.37,MUSEUM_MULLION_HEIGHT,.35),"frame",true)
 	# Both museum wings open into the covered atrium, rather than
 	# leaving an internal glass wall and a single narrow doorway.
 	# The boundary glazing below now follows the exterior shoulders.
 	# Extend the existing solid pane behind the decorative sill to the deck.
-	_box(n,"MuseumEndGlass",Vector3(91,16.4825,-82.0),Vector3(38,11.005,.24),"glass",true)
-	# The glass already supplies the collision at both ends.
-	_box(n,"MuseumEndSill",Vector3(91,11.52,-82.0),Vector3(38.44,1.04,.44),"rim")
-	_box(n,"MuseumEndHeader",Vector3(91,21.78,-82.0),Vector3(38.44,.75,.42),"panel")
+	# Butt the rear glass into the inside faces of the 22 cm side panes.
+	# The original rear corner posts hide the join without intersecting
+	# transparent faces. Preserve the full-height rear wall and sill.
+	_box(n,"MuseumEndGlass",Vector3(91,16.4825,-82.0),Vector3(38.0-.22,11.005,.24),"glass",true)
+	# The glass already supplies the collision at both ends. Butt the
+	# decorative cross rails into the inside faces of the longitudinal
+	# rails instead of overlaying coplanar top/bottom faces at each corner.
+	# The long rails retain their original silhouette and solid footprints.
+	_box(n,"MuseumEndSill",Vector3(91,11.52,-82.0),Vector3(38.0-.44,1.04,.44),"rim")
+	_box(n,"MuseumEndHeader",Vector3(91,21.78,-82.0),Vector3(38.0-.42,.75,.42),"panel")
 	for x:float in [72.0,81.5,91.0,100.5,110.0]:
-		_box(n,"MuseumEndWindowMullion",Vector3(x,16.75,-82.0),Vector3(.35,10.9,.37),"frame")
+		# Square bisected posts at the two rear glazing corners keep the
+		# profile within the 44cm rail envelope on both sides of the bend.
+		var corner_post:=x==72.0 or x==110.0
+		var profile:=Vector3(.31,MUSEUM_MULLION_HEIGHT,.31) if corner_post else Vector3(.35,MUSEUM_MULLION_HEIGHT,.37)
+		var yaw:=PI*.25 if corner_post else 0.0
+		_box(n,"MuseumEndWindowMullion",Vector3(x,MUSEUM_MULLION_Y,-82.0),profile,"frame",true,Basis(Vector3.UP,yaw))
 	# All three roof sections share one slope and one 24cm thickness.
 	# The center and the tapered returns meet at exact common edges.
 	# Retain the established return endpoints at the neighboring roofs.
@@ -1521,6 +1676,8 @@ func _museum() -> void:
 		for t:float in [.08,.50,.92]:
 			var foot:=wall_a.lerp(wall_b,t)+Vector3.UP*.55
 			var top:=wall_d.lerp(wall_c,t)-Vector3.UP*.14
+			# The return pane already owns the collision across this wall.
+			# Do not stack narrow colliders on its continuous physical surface.
 			_beam(link,suffix+"WindowMullion",foot,top,.20,"frame")
 		# Use the very same center edge at both heights, not an
 		# overlapping strip with a different slope and thickness.
@@ -1553,11 +1710,17 @@ func _museum() -> void:
 	# roof as a featureless flat plate. Keep the entire pedestrian volume
 	# and panoramic windows clear beneath the structural ribs.
 	for z:float in [-80.0,-60.0,-40.0,-20.0,0.0,20.0]:
-		_box(n,"MuseumRoofCrossbeam",Vector3(91.0,21.40,z),Vector3(38.0,.52,.54),"frame",true)
+		# Extend to the actual roof underside, retaining the old beam's
+		# lower face so lighting, brace joints and headroom remain unchanged.
+		const CROSSBEAM_UNDERSIDE:=21.14
+		_box(n,"MuseumRoofCrossbeam",Vector3(91.0,(roof_soffit+CROSSBEAM_UNDERSIDE)*.5,z),
+			Vector3(38.0,roof_soffit-CROSSBEAM_UNDERSIDE,.54),"frame",true)
 		for side:float in [-1.0,1.0]:
 			_beam(n,"MuseumRoofKneeBrace",Vector3(91.0+side*18.6,19.65,z),Vector3(91.0+side*15.6,21.40,z),.26,"frame",true)
-			_box(n,"MuseumRoofServiceRail",Vector3(91.0+side*13.0,21.06,z),Vector3(.22,.18,1.25),"rim")
-		_box(n,"MuseumCrossbeamDiffuser",Vector3(91.0,21.10,z),Vector3(13.0,.075,.17),"light")
+			# The service rail protrudes below the structural crossbeam;
+			# its exposed lower face is not covered by the roof collider.
+			_box(n,"MuseumRoofServiceRail",Vector3(91.0+side*13.0,21.06,z),Vector3(.22,.18,1.25),"rim",true)
+		_box(n,"MuseumCrossbeamDiffuser",Vector3(91.0,21.106,z),Vector3(13.0,.075,.17),"light")
 	for x:float in [78.0,104.0]:
 		_box(n,"MuseumLongitudinalRoofStringer",Vector3(x,21.70,-23.0),Vector3(.26,.30,117.0),"frame",true)
 	_build_utility_exhibit(n)
@@ -1585,9 +1748,9 @@ func _build_utility_exhibit(parent:Node3D) -> void:
 	# A separate fitted shelf leaves every original finish sample intact.
 	_box(display,"UtilityShelf",Vector3(0,1.38,0),Vector3(3.5,.18,5.6),"frame",true)
 	for z:float in [-2.2,2.2]:
-		_box(display,"UtilityShelfLeg",Vector3(1.0,.64,z),Vector3(.34,1.28,.34),"frame",true)
+		_box(display,"UtilityShelfLeg",Vector3(1.0,.65,z),Vector3(.34,1.30,.34),"frame",true)
 	_box(display,"UtilityBackboard",Vector3(1.53,2.22,0),Vector3(.16,1.55,5.6),"rim",true)
-	_box(display,"UtilityDisplayLight",Vector3(1.37,2.91,0),Vector3(.12,.10,5.2),"light")
+	_box(display,"UtilityDisplayLight",Vector3(1.395,2.91,0),Vector3(.12,.10,5.2),"light")
 	for i in 3:
 		var bay:=Node3D.new()
 		bay.name=["FlashlightExhibit","OpticsExhibit","RadioExhibit"][i]
@@ -1616,6 +1779,9 @@ func _build_utility_exhibit(parent:Node3D) -> void:
 		bay.add_child(caption)
 		caption.position=Vector3(-1.38,.20,0)
 		caption.rotation.y=-PI*.5
+		# Each bay is only 1.52 metres wide. Keep all three captions
+		# within the plinth face even with a replacement font.
+		SignFit.fit(caption,Vector2(1.40,.22))
 
 func _build_exhibit_flashlight(bay:Node3D) -> void:
 	# Separate machined surfaces are legible even under red station lighting.
@@ -1640,8 +1806,18 @@ func _build_exhibit_flashlight(bay:Node3D) -> void:
 		_box(bay,"FlashlightSwitchTread",Vector3(-.36+k*.043,.645,0),Vector3(.013,.013,.087),"rim")
 	_box(bay,"FlashlightClip",Vector3(.37,.572,.116),Vector3(.48,.043,.07),"warm")
 	_box(bay,"FlashlightClipFoot",Vector3(.51,.535,.116),Vector3(.10,.075,.076),"frame")
-	_box(bay,"FlashlightCradle",Vector3(.27,.180,0),Vector3(.26,.070,.33),"frame")
-	_box(bay,"FlashlightCradle",Vector3(-.65,.175,0),Vector3(.26,.065,.35),"frame")
+	# Seat the large optic clear of the plinth and support both different
+	# radii with bridges fitted to the actual rotated specimen meshes.
+	for part:MeshInstance3D in bay.find_children("Flashlight*","MeshInstance3D",false,false):
+		part.position.y+=.056
+	for item:String in ["FlashlightBezel","FlashlightBody"]:
+		var instrument:=bay.get_node(item) as MeshInstance3D
+		var bounds: AABB = instrument.transform*instrument.get_aabb()
+		var contact_y:=bounds.position.y+.004
+		var plinth_top:=.160
+		var x:=instrument.position.x if item=="FlashlightBezel" else .42
+		_box(bay,"FlashlightCradle",Vector3(x,(contact_y+plinth_top)*.5,0),
+			Vector3(.16,contact_y-plinth_top,.228),"frame")
 
 func _build_exhibit_radio(bay:Node3D) -> void:
 	_box(bay,"RadioBody",Vector3(0,.55,0),Vector3(.40,.78,.82),"keel")
@@ -1679,9 +1855,17 @@ func _port_rooms() -> void:
 	var n:=_parent("PortTraining")
 	var rooms:=["Tutorial","PressureHall","SentryFoundry"]
 	for i in rooms.size():
+		var first_part:=n.get_child_count()
 		var z:float=[60.,35.,-35.][i]
 		_box(n,rooms[i]+"Roof",Vector3(-100,18.1,z),Vector3(27.7,.72,22.7),"panel",true)
 		_box(n,rooms[i]+"ExteriorGlass",Vector3(-113.4,14.4,z),Vector3(.27,6.8,22.17),"glass",true)
+		# Give each of the three existing outer training panes the same
+		# readable structural profile as the gallery. The glazing itself
+		# already owns the collision, so these fitted skins add no bodies.
+		_box(n,"TrainingExteriorWindowSill",Vector3(-113.4,11.09,z),Vector3(.39,.18,22.17),"frame")
+		_box(n,"TrainingExteriorWindowHeader",Vector3(-113.4,17.71,z),Vector3(.39,.18,22.17),"frame")
+		for offset:float in [-10.93,0.0,10.93]:
+			_box(n,"TrainingExteriorWindowMullion",Vector3(-113.4,14.4,z+offset),Vector3(.39,6.44,.22),"frame")
 		for dz: float in [-11.,11.]:
 			# Both facing bulkheads open to one enclosed combat sim. Leave
 			# the original upper planes and the two exterior entries intact.
@@ -1709,35 +1893,96 @@ func _port_rooms() -> void:
 				var center_z:=z+side*3.4
 				_box(n,"TutorialPortalGlass",Vector3(-87,13.93,center_z),Vector3(.50,5.86,3.2),"glass",true)
 				_box(n,"TutorialPortalSill",Vector3(-87,11.18,center_z),Vector3(.64,.36,3.2),"frame")
-				_box(n,"TutorialPortalJamb",Vector3(-87,13.93,z+side*1.88),Vector3(.64,5.86,.16),"frame")
-				_box(n,"TutorialOuterMullion",Vector3(-87,13.93,z+side*5.0),Vector3(.64,5.86,.16),"frame")
+				_box(n,"TutorialPortalJamb",Vector3(-87,14.11,z+side*1.88),Vector3(.64,5.50,.16),"frame")
+				_box(n,"TutorialOuterMullion",Vector3(-87,14.11,z+side*5.0),Vector3(.64,5.50,.16),"frame")
 			_box(n,"TutorialPortalTransom",Vector3(-87,15.63,z),Vector3(.50,2.46,3.6),"glass",true)
 			_box(n,"TutorialPortalHeader",Vector3(-87,14.46,z),Vector3(.64,.12,3.6),"frame")
 		if i==1:
-			# The former middle garage opening now joins the adjacent fixed panes.
-			_box(n,"SharedRoomEntryInfill",Vector3(-87,14.4,z),Vector3(.50,6.8,10.16),"glass",true)
+			# The former middle garage opening meets the two 6 m wings at
+			# z +/-5 exactly. An extra 8 cm per end caused coplanar glass.
+			_box(n,"SharedRoomEntryInfill",Vector3(-87,14.4,z),Vector3(.50,6.8,10.0),"glass",true)
 			_box(n,"SharedRoomGlazingSill",Vector3(-87,11.29,z),Vector3(.65,.58,22.0),"frame",false)
 			_box(n,"SharedRoomGlazingHeader",Vector3(-87,17.64,z),Vector3(.65,.30,22.0),"frame",false)
 			for edge_z:float in [z-11.0,z-5.0,z,z+5.0,z+11.0]:
-				_box(n,"SharedRoomGlazingMullion",Vector3(-87,14.4,edge_z),Vector3(.63,6.8,.22),"frame",false)
+				_box(n,"SharedRoomGlazingMullion",Vector3(-87,14.535,edge_z),Vector3(.63,5.91,.22),"frame",false)
+		# Bridge the 45 mm gap between the lens and roof underside with
+		# a shallow steel seat, without changing light position or output.
+		_box(n,rooms[i]+"CeilingLightSeat",Vector3(-100,17.7175,z),Vector3(10.12,.055,.49),"frame")
 		_box(n,rooms[i]+"CeilingLight",Vector3(-100,17.63,z),Vector3(10.0,.13,.39),"light")
 		_glow(n,Vector3(-101,16,z),12,.8)
+		_batch_training_trim(n,first_part,"TrainingGlazingBatch"+str(i))
+		_batch_training_panels(n,first_part,"TrainingPanelBatch"+str(i))
 	var link:=Node3D.new()
 	link.name="CombatSimConnection"
 	n.add_child(link)
-	_box(link,"LinkRoof",Vector3(-100.0,18.10,47.50),Vector3(27.7,.72,3.12),"panel",true)
-	_box(link,"LinkExteriorGlass",Vector3(-113.4,14.4,47.50),Vector3(.27,6.8,3.12),"glass",true)
+	# Separate spans meet at their own exact adjoining face planes.
+	# Previously a single 3.12m length overlapped both roofs and panes.
+	_box(link,"LinkRoof",Vector3(-100.0,18.10,47.50),Vector3(27.7,.72,2.30),"panel",true)
+	_box(link,"LinkExteriorGlass",Vector3(-113.4,14.4,47.50),Vector3(.27,6.8,2.83),"glass",true)
+	_box(link,"TrainingExteriorWindowSill",Vector3(-113.4,11.09,47.50),Vector3(.39,.18,2.83),"frame")
+	_box(link,"TrainingExteriorWindowHeader",Vector3(-113.4,17.71,47.50),Vector3(.39,.18,2.83),"frame")
 	# The short connector was an opaque interruption between the two
 	# fixed entrance windows. Match their thickness, plane and tint.
-	_box(link,"LinkEntryInfill",Vector3(-87.0,14.4,47.50),Vector3(.50,6.8,3.12),"glass",true)
-	_box(link,"LinkEntryGlazingSill",Vector3(-87.0,11.29,47.50),Vector3(.65,.58,3.12),"frame",false)
-	_box(link,"LinkEntryGlazingHeader",Vector3(-87.0,17.64,47.50),Vector3(.65,.30,3.12),"frame",false)
-	_box(link,"LinkEntryGlazingMullion",Vector3(-87.0,14.4,49.0),Vector3(.63,6.8,.22),"frame",false)
+	_box(link,"LinkEntryInfill",Vector3(-87.0,14.4,47.50),Vector3(.50,6.8,3.0),"glass",true)
+	_box(link,"LinkEntryGlazingSill",Vector3(-87.0,11.29,47.50),Vector3(.65,.58,3.0),"frame",false)
+	_box(link,"LinkEntryGlazingHeader",Vector3(-87.0,17.64,47.50),Vector3(.65,.30,3.0),"frame",false)
+	_box(link,"LinkEntryGlazingMullion",Vector3(-87.0,14.535,49.0),Vector3(.63,5.91,.22),"frame",false)
+	_box(link,"LinkCeilingLightSeat",Vector3(-103.50,17.7175,47.50),Vector3(3.82,.055,.50),"frame")
 	_box(link,"LinkCeilingLight",Vector3(-103.50,17.63,47.50),Vector3(3.7,.13,.4),"light")
 	# A dogleg breaks the line from the training route into the live lane.
 	# The overlap with the portal sightline is deliberate; both flanks
 	# remain open and the connecting centerline has walkable clearance.
 	_box(link,"LiveLaneBaffle",Vector3(-103.50,12.60,41.45),Vector3(7.5,3.2,.48),"panel",true)
+	_batch_training_trim(link,0,"TrainingGlazingBatch3")
+	_batch_training_panels(link,0,"TrainingPanelBatch3")
+
+func _batch_training_trim(parent:Node3D,first_part:int,label_:String) -> void:
+	# A single static surface per room retains independent room culling.
+	# Keep the individual non-rendering source nodes for geometry checks.
+	# Glass, collision, lenses and any dynamic finishes are not batched.
+	var builder:=SurfaceTool.new()
+	builder.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var parts:Array[MeshInstance3D]=[]
+	for i in range(first_part,parent.get_child_count()):
+		var part:=parent.get_child(i) as MeshInstance3D
+		if part==null or not _fixed_glazing_trim(String(part.name)):
+			continue
+		builder.append_from(part.mesh,0,part.transform)
+		parts.append(part)
+	if parts.is_empty():
+		return
+	var batch:=MeshInstance3D.new()
+	batch.name=label_
+	batch.mesh=builder.commit()
+	batch.material_override=parts[0].material_override
+	batch.set_meta(&"source_part_count",parts.size())
+	parent.add_child(batch)
+	for part:MeshInstance3D in parts:
+		part.hide()
+
+func _batch_training_panels(parent:Node3D,first_part:int,label_:String) -> void:
+	# The roof, structural wall panels and lintels share one opaque
+	# world-projected finish. Keep their independent collision shapes
+	# and leave transparent glass and animated fixtures unmerged.
+	var builder:=SurfaceTool.new()
+	builder.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var parts:Array[MeshInstance3D]=[]
+	for i in range(first_part,parent.get_child_count()):
+		var part:=parent.get_child(i) as MeshInstance3D
+		if part==null or not part.visible or part.material_override!=_colors["panel"]:
+			continue
+		builder.append_from(part.mesh,0,part.transform)
+		parts.append(part)
+	if parts.size()<2:
+		return
+	var batch:=MeshInstance3D.new()
+	batch.name=label_
+	batch.mesh=builder.commit()
+	batch.material_override=_colors["panel"]
+	batch.set_meta(&"source_part_count",parts.size())
+	parent.add_child(batch)
+	for part:MeshInstance3D in parts:
+		part.hide()
 
 func _port_profile() -> void:
 	var n:=_parent("ContinuousPortRoofAndGlazedTrainingElevation")
@@ -1776,6 +2021,29 @@ func _port_profile() -> void:
 	_tri(rear,ra,rb,rc)
 	_tri(rear,ra+drop,rc+drop,rb+drop)
 	_finish(n,"ChamferedSternShoulder",rear,"floor",true)
+	# A narrow inboard support rhythm gives the long port roof a visible
+	# load path. The two ties meet its exact soffit, and the posts land
+	# on the physical deck outside the established pedestrian centerline.
+	# Leave a sixteen-metre gap around the lower skybridge and lift access.
+	const PORT_EDGE_SUPPORT_X := -67.65
+	const PORT_EDGE_TIE_HEIGHT := .38
+	var tie_top := PORT_ROOF_Y-.24
+	var post_top := tie_top-PORT_EDGE_TIE_HEIGHT
+	for section:Vector2 in [Vector2(-88,-8),Vector2(8,77)]:
+		_box(n,"PortInboardRoofTie",Vector3(PORT_EDGE_SUPPORT_X,tie_top-PORT_EDGE_TIE_HEIGHT*.5,(section.x+section.y)*.5),
+			Vector3(.58,PORT_EDGE_TIE_HEIGHT,section.y-section.x),"frame",true)
+	for station:float in [-84,-72,-60,-48,-36,-24,-12,12,24,36,48,60,72]:
+		_box(n,"PortInboardRoofPost",Vector3(PORT_EDGE_SUPPORT_X,(DECK_Y+post_top)*.5,station),
+			Vector3(.42,post_top-DECK_Y,.42),"frame",true)
+	# Glaze the two marked inboard bays beside the bridge approach.
+	# Terminate at the existing post faces and the edge of the roof tie.
+	# Keep the central 16 m access slot and the remaining open walkways.
+	for bay:Vector2 in [Vector2(-23.79,-12.21),Vector2(-11.79,-8.0)]:
+		var center_z:float=(bay.x+bay.y)*.5
+		var pane_height:float=post_top-DECK_Y
+		_box(n,"PortApproachWindow",Vector3(PORT_EDGE_SUPPORT_X,(DECK_Y+post_top)*.5,center_z),Vector3(.20,pane_height,bay.y-bay.x),"glass",true)
+		_box(n,"PortApproachWindowSill",Vector3(PORT_EDGE_SUPPORT_X,DECK_Y+.16,center_z),Vector3(.33,.32,bay.y-bay.x),"frame")
+		_box(n,"PortApproachWindowHeader",Vector3(PORT_EDGE_SUPPORT_X,post_top-.09,center_z),Vector3(.33,.18,bay.y-bay.x),"frame")
 	# Match the full straight roof span (-88 to 77) instead of leaving
 	# the last three metres at the stern without glazing or framing.
 	const GLAZING_STERN := -88.0
@@ -1799,27 +2067,64 @@ func _port_profile() -> void:
 			(PORT_GLAZING_BROW_TOP+PORT_GLAZING_BROW_BOTTOM)*.5,.63,PORT_GLAZING_BROW_TOP-PORT_GLAZING_BROW_BOTTOM,"frame",segment==0,segment==3)
 		_port_glazing_section(n,label_+"Sill",start,end,start_miter,end_miter,
 			(PORT_GLAZING_SILL_TOP+PORT_GLAZING_SILL_BOTTOM)*.5,.71,PORT_GLAZING_SILL_TOP-PORT_GLAZING_SILL_BOTTOM,"frame",segment==0,segment==3)
-	for i in 22:
-		var z:=lerpf(GLAZING_STERN,GLAZING_BOW,float(i)/21.0)
-		_box(n,"TrainingElevationMullion",Vector3(-115,14.80,z),Vector3(.33,7.65,.34),"frame")
-		if i%3==1:
-			_box(n,"TrainingWarmWindowStrip",Vector3(-114.77,16.88,z),Vector3(.12,.08,3.7),"light")
+	# Fit the entire framing rhythm between the actual sill and brow,
+	# using one bisected profile at each shared corner. The former
+	# straight and chamfered runs both placed posts at the stern join.
+	const FRAME_BOTTOM := PORT_GLAZING_SILL_TOP
+	const FRAME_TOP := PORT_GLAZING_BROW_BOTTOM
+	var frame_size:=Vector3(.33,FRAME_TOP-FRAME_BOTTOM,.34)
+	var frame_y:float=(FRAME_TOP+FRAME_BOTTOM)*.5
+	var frame_labels:Array[String]=["PortSternInnerMullion","PortSternOuterMullion","TrainingElevationMullion","PortBowMullion"]
+	for segment:int in range(glazing_plan.size()-1):
+		var start:=glazing_plan[segment]
+		var end:=glazing_plan[segment+1]
+		var direction:Vector3=(end-start).normalized()
+		var divisions:=21 if segment==2 else maxi(1,ceili(start.distance_to(end)/7.71))
+		for i in range(divisions+1):
+			# The preceding run owns the shared end post.
+			if segment>0 and i==0:
+				continue
+			var at:=start.lerp(end,float(i)/divisions)
+			var frame_axis:=direction
+			if i==divisions and segment+2<glazing_plan.size():
+				frame_axis=(direction+(glazing_plan[segment+2]-end).normalized()).normalized()
+			var orientation:=Basis(Vector3.UP,atan2(frame_axis.x,frame_axis.z))
+			_box(n,frame_labels[segment],at+Vector3.UP*frame_y,frame_size,"frame",false,orientation)
+			if segment==2 and i%3==1:
+				_box(n,"TrainingWarmWindowStrip",at+Vector3(.23,16.88,0),Vector3(.12,.08,3.7),"light")
 
-	# Continue glazing along the covered exterior chamfers.
-	# Preserve the inboard and bow entry routes.
-	_port_glazing_return(n,"Bow",Vector3(-115,0,77),Vector3(-104,0,94.8))
-	_port_glazing_return(n,"SternOuter",Vector3(-115,0,-88),Vector3(-110,0,-99))
-	_port_glazing_return(n,"SternInner",Vector3(-110,0,-99),Vector3(-83,0,-108))
+func _bow_header_span(parent:Node3D,label_:String,start:Vector3,end:Vector3,start_miter:Vector3,end_miter:Vector3,cap_start:bool,cap_end:bool) -> void:
+	_bow_frame_span(parent,label_,start,end,start_miter,end_miter,cap_start,cap_end,17.63,.32,.22,false)
 
-func _port_glazing_return(parent:Node3D,label:String,start:Vector3,end:Vector3) -> void:
-	# Keep the existing mullion spacing and locations. The continuous
-	# glazing and rails are authored separately from this decoration.
+func _bow_frame_span(parent:Node3D,label_:String,start:Vector3,end:Vector3,start_miter:Vector3,end_miter:Vector3,cap_start:bool,cap_end:bool,center_y:float,width:float,height:float,solid:bool,finish:="frame") -> void:
 	var axis:=end-start
 	var orientation:=Basis(Vector3.UP,atan2(axis.x,axis.z))
-	var divisions:=maxi(1,ceili(axis.length()/7.71))
-	for i in range(1,divisions+1):
-		var at:=start.lerp(end,float(i)/divisions)
-		_box(parent,"Port"+label+"Mullion",at+Vector3.UP*14.80,Vector3(.33,7.65,.34),"frame",false,orientation)
+	var midpoint:=(start+end)*.5
+	var inverse:=orientation.inverse()
+	var surface:=_surface()
+	surface.set_smooth_group(-1)
+	var at:=Vector3(midpoint.x,center_y,midpoint.z)
+	var body:StaticBody3D=null
+	if solid:
+		body=_body(parent,label_+"Body")
+		body.position=at
+		body.basis=orientation
+	_rim_span(surface,inverse*(start-midpoint)+Vector3.DOWN*height*.5,inverse*(end-midpoint)+Vector3.DOWN*height*.5,
+		inverse*start_miter*width*.5,inverse*end_miter*width*.5,height,cap_start,cap_end,body)
+	if body!=null:
+		body.get_child(0).set_meta(&"hub_polish_kind",&"window" if finish=="glass" else &"wall")
+	surface.generate_normals()
+	var mesh:=MeshInstance3D.new()
+	mesh.name=label_
+	mesh.mesh=surface.commit()
+	mesh.material_override=_authored_hull_finish(label_,finish)
+	if finish=="glass":
+		# The miter extends the longitudinal AABB beyond the nominal span.
+		# Fittings use the original centerline envelope, not that extension.
+		mesh.set_meta(&"glazing_datum_size",Vector3(width,height,axis.length()))
+	parent.add_child(mesh,true)
+	mesh.position=at
+	mesh.basis=orientation
 
 func _port_glazing_section(parent:Node3D,label:String,start:Vector3,end:Vector3,start_miter:Vector3,end_miter:Vector3,center_y:float,width:float,height:float,finish:String,cap_start:bool,cap_end:bool) -> void:
 	var axis:=end-start
@@ -1902,7 +2207,8 @@ func _lift_tower() -> void:
 		_box(n,"LiftTowerPost",Vector3(x,22,z),Vector3(.43,22,.43),"frame",true)
 	for z: float in [-5.4,5.4]:
 		_box(n,"FullHeightLiftGlass",Vector3(-86.5,22,z),Vector3(11.6,22,.20),"glass",true)
-	_box(n,"OuterGlazing",Vector3(-92.3,22,0),Vector3(.22,22,10.7),"glass",true)
+	# Outer pane meets the inside faces of the two 20 cm side panes.
+	_box(n,"OuterGlazing",Vector3(-92.3,22,0),Vector3(.22,22,10.6),"glass",true)
 	for y:float in [14.7,19.7,24.7,29.7]:
 		for z:float in [-5.43,5.43]:
 			_box(n,"LiftFloorBand",Vector3(-86.5,y,z),Vector3(12.01,.27,.31),"frame")
@@ -1936,7 +2242,9 @@ func _lift_tower() -> void:
 	_cabin_part("CabinRear",Vector3(-3.48,1.79,0),Vector3(.19,3.10,7.7),"glass")
 	for side:float in [-1.0,1.0]:
 		var suffix:="Left" if side<0.0 else "Right"
-		_cabin_part("CabinSide"+suffix,Vector3(0,1.79,side*3.75),Vector3(6.95,3.10,.18),"glass")
+		# Fit the side pane between rear and seated front inner faces.
+		# The existing corner posts retain the same exterior envelope.
+		_cabin_part("CabinSide"+suffix,Vector3(.0025,1.79,side*3.75),Vector3(6.775,3.10,.18),"glass")
 		for x:float in [-3.35,3.35]:
 			_box(_lift,"CabinCorner"+suffix,Vector3(x,1.79,side*3.64),Vector3(.22,3.10,.22),"frame")
 		_box(_lift,"CabinRoofStrip"+suffix,Vector3(0,3.21,side*2.4),Vector3(5.6,.045,.18),"light")
@@ -2004,6 +2312,22 @@ func _glow(parent: Node3D,at: Vector3,reach: float,intensity: float) -> void:
 
 ## The game can align the new bow approach with its preexisting Basin road
 ## without moving the outdoor world or baking world coordinates into this scene.
+# Both authored access lanes are paved independently of the Basin's
+# indexed terrain roads. Restrict this classification to their real
+# width and physical height, never the terrain directly below them.
+func arrival_supports_travel(world_at:Vector3) -> bool:
+	var p:=to_local(world_at)
+	if p.z<96.0 or p.z>PORT_RAMP_APRON_END:
+		return false
+	var port:=p.x<0.0
+	var center:float=-91.0 if port else 91.0
+	var foot_z:float=PORT_RAMP_FOOT.z if port else ARRIVAL_FOOT.z
+	var end_z:float=PORT_RAMP_APRON_END if port else ARRIVAL_FOOT.z
+	if p.z>end_z or absf(p.x-center)>5.5:
+		return false
+	var grade:=lerpf(DECK_Y,-arrival_drop,clampf((p.z-96.0)/(foot_z-96.0),0.0,1.0))
+	return absf(p.y-grade)<=1.12
+
 func dry_ramp_foot() -> Vector3:
 	return ARRIVAL_FOOT-Vector3.UP*arrival_drop
 
@@ -2057,6 +2381,10 @@ func layout_zone(world_at: Vector3) -> StringName:
 	if p.z>=96.0 and p.z<=151.0 and absf(p.x-91.0)<=5.7 and p.y>=-arrival_drop-.3:
 		var height:=lerpf(DECK_Y,-arrival_drop,(p.z-96.0)/55.0)
 		if p.y>=height-.35 and p.y<height+3.8:
+			return &"arrival_ramp"
+	if p.z>=96.0 and p.z<=PORT_RAMP_APRON_END and absf(p.x+91.0)<=5.7:
+		var port_grade:=lerpf(DECK_Y,-arrival_drop,clampf((p.z-96.0)/70.0,0.0,1.0))
+		if p.y>=port_grade-.35 and p.y<port_grade+3.8:
 			return &"arrival_ramp"
 	if p.x>=66.0 and p.x<=116.0 and p.z>37.0 and p.z<=96.0 and p.y>=DECK_Y-.3 and p.y<17.80:
 		return &"hub"
@@ -2138,7 +2466,7 @@ func _restore_finish_exhibits(game: Dictionary) -> void:
 # furnished interiors or the drivable/walkable surfaces.
 const CHARCOAL_HULL_PARTS := [
 	"ChamferedPlating", "ShadowChine", "ThrusterHousing", "RecessedDeckRim",
-	"ArrivalRampSoffit", "IntegratedBowOverhang",
+	"ArrivalRampSoffit", "PortArrivalRampSoffit", "IntegratedBowOverhang",
 	"IntegratedBowSoffit", "BowShoulder", "RecessedPortalJamb", "RecessedPortalLintel",
 	"HubLowerGlazingSill", "StructuralRaceBowl",
 	"StructuralRaceBowlUnderside", "ExternalRaceTruss",
@@ -2167,21 +2495,31 @@ func _fixed_glazing_trim(label_: String) -> bool:
 			"PortPortalTransomLowerRail","BridgeLowerGlazingTrim","MuseumNeckLowerGlazingTrim","PortNeckLowerGlazingTrim",
 			"MuseumBaseRail","MuseumCrownRail","MuseumGlazingMullion","MuseumEndSill","MuseumEndHeader",
 			"MuseumEndWindowMullion","OutboardReturnSill","OutboardReturnCrown","OutboardWindowMullion",
-			"InboardReturnSill","InboardReturnCrown","InboardWindowMullion"]:
+			"InboardReturnSill","InboardReturnCrown","InboardWindowMullion",
+			"TrainingExteriorWindowSill","TrainingExteriorWindowHeader","TrainingExteriorWindowMullion","TrainingGlazingBatch",
+			"TutorialPortalSill","TutorialPortalJamb","TutorialOuterMullion","TutorialPortalHeader",
+			"SharedRoomGlazingSill","SharedRoomGlazingHeader","SharedRoomGlazingMullion",
+			"LinkEntryGlazingSill","LinkEntryGlazingHeader","LinkEntryGlazingMullion",
+			"TrainingElevationMullion","PortSternInnerMullion","PortSternOuterMullion","PortBowMullion"]:
 		if label_==part or (label_.begins_with(part) and label_.trim_prefix(part).is_valid_int()):
 			return true
 	return false
 
 func _authored_hull_finish(label_: String, finish: String) -> Material:
-	var original: StandardMaterial3D = _colors["frame" if _fixed_glazing_trim(label_) else finish]
-	if not _fixed_glazing_trim(label_) and not _charcoal_hull_part(label_):
+	var fixed_trim:=_fixed_glazing_trim(label_)
+	var recipe: String="frame" if fixed_trim else finish
+	var original: StandardMaterial3D = _colors[recipe]
+	if not fixed_trim and not _charcoal_hull_part(label_):
 		return original
-	if not _charcoal_fallbacks.has(finish):
+	# Cache by the actual material recipe, not the caller's nominal finish.
+	# Otherwise an ordinary dark hull rim could seed a window-frame coat,
+	# or a window could contaminate a later hull piece in a direct preview.
+	if not _charcoal_fallbacks.has(recipe):
 		var coat := original.duplicate() as StandardMaterial3D
 		coat.albedo_color=coat.albedo_color.lerp(Color("#24282a"),.70)
 		coat.roughness=maxf(coat.roughness,.43)
-		_charcoal_fallbacks[finish]=coat
-	return _charcoal_fallbacks[finish]
+		_charcoal_fallbacks[recipe]=coat
+	return _charcoal_fallbacks[recipe]
 
 func use_game_materials(game: Dictionary) -> Array[ShaderMaterial]:
 	var shader:=load("res://shaders/skyway_cabin.gdshader") as Shader
@@ -2206,13 +2544,13 @@ func use_game_materials(game: Dictionary) -> Array[ShaderMaterial]:
 				mesh.material_override=game[mapping[finish]]
 				break
 		var label_:=String(mesh.name)
-		if label_=="SlopingArrivalLane" and game.has(&"ramp"):
+		if label_ in ["SlopingArrivalLane","PortSlopingArrivalLane","PortRampLanding"] and game.has(&"ramp"):
 			mesh.material_override=game[&"ramp"]
 		elif label_=="BridgeDeck" and game.has(&"deck"):
 			mesh.material_override=game[&"deck"]
-		elif (label_.begins_with("MuseumGlazingMullion") or label_.begins_with("BridgeGlazingMullion") or label_.begins_with("MuseumBridgeJamb") or label_.begins_with("LiftTowerPost")) and game.has(&"exposed_support"):
+		elif (label_.begins_with("MuseumGlazingMullion") or label_.begins_with("BridgeGlazingMullion") or label_.begins_with("MuseumBridgeJamb") or label_.begins_with("BridgeRoofTie") or label_.begins_with("BridgeCeilingRib") or label_.begins_with("PortInboardRoof") or label_.begins_with("LiftTowerPost")) and game.has(&"exposed_support"):
 			mesh.material_override=game[&"exposed_support"]
-		elif (label_.begins_with("RoadGuard") or label_.begins_with("ThrusterCore")) and game.has(&"exposed_rail"):
+		elif (label_.begins_with("RoadGuard") or label_.begins_with("PortRoadGuard") or label_.begins_with("ThrusterCore")) and game.has(&"exposed_rail"):
 			mesh.material_override=game[&"exposed_rail"]
 		elif label_ in ["ContinuousMuseumRoof","PortFlushUpperDeck","IntegratedBowOverhang","IntegratedBowSoffit"] and game.has(&"cladding"):
 			mesh.material_override=game[&"cladding"]
@@ -2243,9 +2581,9 @@ func use_game_materials(game: Dictionary) -> Array[ShaderMaterial]:
 		var part:=fixture.get_parent()
 		var label_:=String(part.name)
 		var mat: Material = null
-		if label_.begins_with("RoadGuard") or label_.begins_with("ThrusterCore"):
+		if label_.begins_with("RoadGuard") or label_.begins_with("PortRoadGuard") or label_.begins_with("ThrusterCore"):
 			mat=game.get(&"exposed_rail")
-		elif label_.begins_with("SlopingArrivalLane"):
+		elif label_.begins_with("SlopingArrivalLane") or label_.begins_with("PortSlopingArrivalLane") or label_.begins_with("PortRampLanding"):
 			mat=game.get(&"ramp")
 		elif label_.begins_with("FlightDeck") or label_.begins_with("BridgeDeck"):
 			mat=game.get(&"deck")
@@ -2268,7 +2606,7 @@ func _detail_floor_routes() -> void:
 	var paths:=_parent("KeelRouteGuideLenses")
 	# Lens top flush with walk surface. Thin strips are visual only; the
 	# continuous structural deck still owns all walking and ride collision.
-	for row: Array in [[91.,52.,30.],[-78.,35.,19.],[-78.,-35.,19.],[-78.,61.,16.]]:
+	for row: Array in [[91.,45.,44.],[-78.,35.,19.],[-78.,-35.,19.],[-78.,61.,16.]]:
 		for side:float in [-1.,1.]:
 			var x:float = float(row[0])+side*4.1
 			var span:float = row[2]
@@ -2278,7 +2616,6 @@ func _detail_floor_routes() -> void:
 	var signs:=_parent("KeelWayfinding")
 	for arrow:Array in [
 		["MERIDIAN",Vector3(91,15.45,88),"#f5dfc3"],
-		["MUSEUM",Vector3(91,16.75,36.24),"#f5dfc3"],
 		["SKYWAY ELEVATOR",Vector3(-86.4,15.0,5.76),"#bce9df"],
 		["COMBAT SIM / LIVE DRILL",Vector3(-87,17.2,36.4),"#f5dfc3"],
 		["TARGET PRACTICE",Vector3(-87,17.2,-33.6),"#f5dfc3"],
@@ -2671,7 +3008,20 @@ func update_exterior_glazing(where:Vector3) -> void:
 	# The port roof is itself walkable. Keep panes clear while standing
 	# on its covered footprint, without changing its outdoor lighting.
 	var on_port_roof := local.y>=PORT_ROOF_Y and local.y<=PORT_ROOF_Y+3.0 and _port_roof_contains(local)
-	var on_station := in_lift or along_gallery or on_gallery_canopy or on_bow_roof or on_bridge_roof or on_port_roof or layout_zone(where)!=&"outside"
+	# A camera is above the player's feet and can cross the narrow
+	# gameplay trigger while still directly over the same ramp panel.
+	# Use the physical ramp grade and a bounded air strip for optics.
+	var over_arrival_ramp := false
+	if local.z>=94.0 and local.z<=168.0:
+		var grade := lerpf(DECK_Y,-arrival_drop,clampf((local.z-96.0)/55.0,0.0,1.0))
+		# The apron is on the Basin plane, outside the narrow ramp's
+		# gameplay zone. Keep the same pane mode through the whole landing.
+		var side_margin := lerpf(7.85,11.0,smoothstep(138.0,151.0,local.z))
+		over_arrival_ramp = absf(local.x-91.0)<=side_margin and local.y>=grade-.55 and local.y<=grade+8.1
+	if local.z>=94.0 and local.z<=PORT_RAMP_APRON_END:
+		var port_grade:=lerpf(DECK_Y,-arrival_drop,clampf((local.z-96.0)/70.0,0.0,1.0))
+		over_arrival_ramp=over_arrival_ramp or (absf(local.x+91.0)<=7.85 and local.y>=port_grade-.55 and local.y<=port_grade+8.1)
+	var on_station := over_arrival_ramp or in_lift or along_gallery or on_gallery_canopy or on_bow_roof or on_bridge_roof or on_port_roof or layout_zone(where)!=&"outside"
 	var glass: StandardMaterial3D = _colors["glass"]
 	var mode := BaseMaterial3D.TRANSPARENCY_ALPHA if on_station else BaseMaterial3D.TRANSPARENCY_DISABLED
 	# Keep the authored tint, wear, roughness and material identity. Only

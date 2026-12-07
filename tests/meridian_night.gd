@@ -100,12 +100,30 @@ func _run() -> void:
 		arena.set_outdoor_view(false,true,blend)
 		_expect(is_equal_approx(arena._applied_outdoor_mix,blend),"repeated state remains stable")
 	_check_lift_portal(arena,hub)
-	_check_arrival_ramp_portal(arena,hub)
+	_check_full_ramp_blend(arena,hub)
 	_check_exterior_glass(base,hub)
 	arena.free()
 	if fails == 0:
 		print("CRACKSHOT MERIDIAN NIGHT PASS: sunset blend, amber midnight, deeper Basin night, day restoration")
 	quit(fails)
+
+func _check_full_ramp_blend(arena: Node3D,hub: Node3D) -> void:
+	var previous := 0.0
+	for step:int in range(111):
+		var z:=96.0+float(step)*.5
+		var road_y:=lerpf(11.0,-hub.arrival_drop,(z-96.0)/55.0)
+		var at:Vector3=hub.to_global(Vector3(91.0,road_y+.10,z))
+		var blend:float=arena.surface_portal_light_mix(at,arena.zone_at(at))
+		_expect(absf(blend-smoothstep(96.0,151.0,z))<.002,"full physical ramp uses its actual grade")
+		_expect(blend>=previous-.001 and blend-previous<.02,"half-meter samples change smoothly over the full ramp")
+		_expect(arena.suppress_ramp_reflection_switch(at),"full ramp retains a stable reflection mode")
+		arena.set_outdoor_view(true,true,blend,true)
+		_expect(is_equal_approx(arena._applied_outdoor_mix,blend),"ramp uses continuous blend rather than HUD zone")
+		_expect(arena._atmosphere.reflected_light_source==Environment.REFLECTION_SOURCE_DISABLED,"ramp keeps reflection mode stable")
+		var jump:Vector3=at+Vector3.UP*1.7
+		_expect(is_equal_approx(blend,arena.surface_portal_light_mix(jump,arena.zone_at(jump))),"ordinary jump retains the same ramp lighting")
+		previous=blend
+	_expect(absf(previous-1.0)<.002,"ramp foot reaches full outdoor illumination")
 
 func _check_lift_portal(arena: Node3D,hub: Node3D) -> void:
 	# Sample the real twin-keels transforms used by the player, not the
@@ -132,24 +150,6 @@ func _check_lift_portal(arena: Node3D,hub: Node3D) -> void:
 	_expect(is_equal_approx(prior,1.0),"ring road reaches the full Basin profile")
 	var outside: Vector3 = hub.to_global(Vector3(-88.0,17.0,9.0))
 	_expect(arena.surface_portal_light_mix(outside,arena.zone_at(outside))<0.0,"air alongside the lift does not inherit the portal")
-
-func _check_arrival_ramp_portal(arena: Node3D,hub: Node3D) -> void:
-	var prior := 0.0
-	# Follow the real sloped deck from its bow threshold to the Basin foot.
-	for step: int in range(111):
-		var z := 96.0+float(step)*.5
-		var y := lerpf(11.0,-float(hub.arrival_drop),(z-96.0)/55.0)
-		var at: Vector3 = hub.to_global(Vector3(91.0,y+.08,z))
-		var blend: float = arena.surface_portal_light_mix(at,arena.zone_at(at))
-		_expect(blend>=prior-.0001 and blend-prior<.02,"arrival ramp retains a gradual light blend across each half metre")
-		var jump: Vector3 = at+Vector3.UP*1.7
-		_expect(is_equal_approx(blend,arena.surface_portal_light_mix(jump,arena.zone_at(jump))),"ordinary jump retains the same spatial ramp lighting")
-		arena.set_outdoor_view(true,true,blend)
-		_expect(is_equal_approx(arena._applied_outdoor_mix,blend),"ramp uses the continuous blend rather than the outdoor HUD zone")
-		prior=blend
-	_expect(is_equal_approx(prior,1.0),"landing reaches the complete outdoor light profile")
-	var middle: Vector3 = hub.to_global(Vector3(91.0,lerpf(11.0,-float(hub.arrival_drop),.5)+.08,123.5))
-	_expect(is_equal_approx(arena.surface_portal_light_mix(middle,arena.zone_at(middle)),.5),"halfway down the actual ramp remains at half blend")
 
 func _check_exterior_glass(base: Node3D,hub: Node3D) -> void:
 	var glass: StandardMaterial3D = hub._colors["glass"]

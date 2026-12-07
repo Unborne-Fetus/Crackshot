@@ -10,6 +10,8 @@ const IMPORTANT_DESCRIPTION_WORDS := 1000
 const DESCRIPTION_WORD_PATTERN := "[\\p{L}\\p{N}][\\p{L}\\p{N}\\p{M}]*(?:['’][\\p{L}\\p{N}][\\p{L}\\p{N}\\p{M}]*)*"
 var _description_words := RegEx.create_from_string(DESCRIPTION_WORD_PATTERN)
 const MAX_JPEG_BYTES := 350000
+const TITLE_MAX_JPEG_BYTES := 36000
+const TITLE_MAX_EDGE := 480
 const FOLDER := "user://playtest_reports"
 var enabled := false
 var _next_sample := 0
@@ -195,16 +197,47 @@ func capture(viewport: Viewport, ms: int, pending := false) -> void:
 func store_image(frame: Image, ms: int, pending := false) -> void:
 	if not enabled or frame==null or frame.is_empty() or (pending and not pending_important(ms)):
 		return
-	var factor := minf(1.0,720.0/float(maxi(frame.get_width(),frame.get_height())))
-	if factor<1.0:
-		frame.resize(maxi(1,roundi(frame.get_width()*factor)),maxi(1,roundi(frame.get_height()*factor)),Image.INTERPOLATE_BILINEAR)
-	var jpeg := frame.save_jpg_to_buffer(.68)
-	if not jpeg.is_empty() and jpeg.size()<=MAX_JPEG_BYTES:
+	var jpeg := _encode_bounded_jpeg(frame,720,MAX_JPEG_BYTES,.68)
+	if not jpeg.is_empty():
 		if pending:
 			_pending_view = jpeg
 		else:
 			_view = jpeg
 			_view_time = ms
+
+static func _encode_bounded_jpeg(frame: Image, edge: int, maximum_bytes: int, quality: float) -> PackedByteArray:
+	if frame==null or frame.is_empty():
+		return PackedByteArray()
+	var factor := minf(1.0,float(edge)/float(maxi(frame.get_width(),frame.get_height())))
+	if factor<1.0:
+		frame.resize(maxi(1,roundi(frame.get_width()*factor)),maxi(1,roundi(frame.get_height()*factor)),Image.INTERPOLATE_BILINEAR)
+	var jpeg := frame.save_jpg_to_buffer(quality)
+	return jpeg if jpeg.size()<=maximum_bytes else PackedByteArray()
+
+## Call once while the title is visible, never from the passive recorder.
+## A ViewportTexture is the game's own framebuffer, not a display capture.
+static func capture_title_screenshot(viewport: Viewport) -> PackedByteArray:
+	if DisplayServer.get_name()=="headless" or not is_instance_valid(viewport):
+		return PackedByteArray()
+	var texture := viewport.get_texture()
+	if not is_instance_valid(texture):
+		return PackedByteArray()
+	return encode_title_screenshot(texture.get_image())
+
+static func encode_title_screenshot(frame: Image) -> PackedByteArray:
+	var jpeg := _encode_bounded_jpeg(frame,TITLE_MAX_EDGE,TITLE_MAX_JPEG_BYTES,.69)
+	if jpeg.is_empty():
+		jpeg = _encode_bounded_jpeg(frame,TITLE_MAX_EDGE,TITLE_MAX_JPEG_BYTES,.53)
+	if jpeg.is_empty():
+		jpeg = _encode_bounded_jpeg(frame,360,TITLE_MAX_JPEG_BYTES,.44)
+	return jpeg
+
+static func title_report_frame(screenshot: PackedByteArray) -> Dictionary:
+	if screenshot.size()<4 or screenshot.size()>TITLE_MAX_JPEG_BYTES \
+		or screenshot[0]!=0xff or screenshot[1]!=0xd8:
+		return {}
+	return {"mime":"image/jpeg","encoding":"base64","seconds_relative_to_end":0.0,
+		"data":Marshalls.raw_to_base64(screenshot)}
 
 func has_recording() -> bool:
 	return enabled and not _samples.is_empty()
@@ -240,19 +273,24 @@ func contents(version: String, note: String = "", end_ms: int = -1) -> PackedByt
 			"seconds_relative_to_end":(_view_time-reference)/1000.0,"data":Marshalls.raw_to_base64(_view)}
 	return JSON.stringify(report,"  ").to_utf8_buffer()
 
-static func title_report(version: String, description: String) -> Dictionary:
-	return {"format":"crackshot-playtest-v1","version":version,
+static func title_report(version: String, description: String, screenshot: PackedByteArray = PackedByteArray()) -> Dictionary:
+	var report := {"format":"crackshot-playtest-v1","version":version,
 		"platform":"Web" if OS.has_feature("web") else OS.get_name(),
 		"note":description.left(300),"source":"title_screen",
 		"units":"Title-screen report; no gameplay was recorded.",
 		"timeline":[{"zone":"Title Screen","seconds_before_end":0.0}],
 		"important":[0.0],"important_notes":[{"seconds_before_end":0.0,"description":description}]}
+	var frame := title_report_frame(screenshot)
+	if not frame.is_empty():
+		report["frame"] = frame
+	return report
 
 func export_file(version: String, note: String = "", directory: String = FOLDER) -> Dictionary:
 	return _export_data(contents(version,note),directory)
 
-static func export_title_report(version: String, description: String, directory: String = FOLDER) -> Dictionary:
-	return _export_data(JSON.stringify(title_report(version,description),"  ").to_utf8_buffer(),directory)
+static func export_title_report(version: String, description: String, directory: String = FOLDER,
+		screenshot: PackedByteArray = PackedByteArray()) -> Dictionary:
+	return _export_data(JSON.stringify(title_report(version,description,screenshot),"  ").to_utf8_buffer(),directory)
 
 static func _export_data(data: PackedByteArray, directory: String) -> Dictionary:
 	if data.is_empty():

@@ -106,6 +106,12 @@ func _run() -> void:
 	var relay_label := hub.get_node("RelaySign") as Label3D
 	var summit_label := hub.get_node("SummitChallenge") as Label3D
 	_check(hub.has_node("RelaySignBack") and hub.has_node("SummitSignBack"),"both relay captions have fitted physical backing")
+	var spine := hub.get_node("BeaconSpine") as MeshInstance3D
+	var backing := hub.get_node("SummitSignBack") as MeshInstance3D
+	var spine_front := (spine.transform*spine.get_aabb()).end.z
+	var backing_face := (backing.transform*backing.get_aabb()).end.z
+	_check(backing_face>spine_front+.09 and summit_label.position.z>backing_face+.010,
+		"the actual spine and backing cannot obscure center letters from the summit deck")
 	for caption: Label3D in [relay_label,summit_label]:
 		var size := SignFit.dimensions(caption)
 		var area: Vector2 = caption.get_meta(&"sign_safe_area",Vector2.ZERO)
@@ -159,7 +165,31 @@ func _run() -> void:
 	boss._arena_exposed = 1.0
 	boss.take_damage(10000.0)
 	await _ticks(3)
-	_check(claimed==[id] and towers.unlocked_ids()==[id],"only clearing the summit challenge claims the stable ID")
+	_check(claimed.is_empty() and towers.unlocked_ids().is_empty() and id in towers.pending_ids(),"defeating the guard arms the terminal but does not unlock travel")
+	var kiosk := room.get_node("SummitLinkTerminal") as StaticBody3D
+	var front := kiosk.to_global(Vector3(0,.05,1.34))
+	p.relocate_player(front)
+	await _ticks(8)
+	_check(p.is_on_floor() and towers.terminal_prompt(front)=="Retrieve the security keycard"
+		and not towers.start_terminal(p),"grounded terminal still requires the defeated commander's card")
+	var card := room.get_node_or_null("DroppedSecurityKeycard") as Node3D
+	_check(is_instance_valid(card),"the real defeated commander drops a physical card")
+	if is_instance_valid(card):
+		p.relocate_player(card.global_position)
+		await _ticks(8)
+		_check(towers.terminal_prompt(p.global_position)=="Pick up security keycard"
+			and towers.start_terminal(p) and towers.dropped_cards().is_empty(),"pick up the real card exactly once")
+	p.relocate_player(front)
+	await _ticks(8)
+	_check(towers.terminal_prompt(front)=="Swipe security keycard" and towers.start_terminal(p),
+		"grounded player swipes the collected card at the real terminal")
+	for phase: String in ["Tune relay channel","Transmit relay code"]:
+		await _ticks(65)
+		_check(claimed.is_empty() and towers.terminal_prompt(front)==phase,
+			"terminal waits for explicit input to "+phase.to_lower())
+		_check(towers.start_terminal(p),"accept the pending relay step")
+	await _ticks(60)
+	_check(claimed==[id] and towers.unlocked_ids()==[id],"finishing the handshake claims the stable post-fight ID")
 	for caption: Label3D in [relay_label,summit_label]:
 		if is_instance_valid(caption):
 			var size := SignFit.dimensions(caption)
@@ -203,5 +233,20 @@ func _run() -> void:
 	_check(not world.command_arena_active() and towers.nearest_command_guide(apron).is_empty() and towers.unlocked_ids()==[id],"loading unlock suppresses defeated boss in rebuilt tower")
 	towers.update_summit_encounter(towers._challenge_point(rec),true)
 	_check(not world.command_arena_active(),"re-entering unlocked rooftop cannot respawn its guard")
+	# Marked v553 Ghostlight Stoop frame: the center of RELAY ONLINE
+	# appeared through the spine. Trace that exact eye-to-caption line.
+	var report_mark := Vector3(-.77,96.01,-6888.75)
+	towers.set_unlocked([id,Towers.GHOSTLIGHT])
+	towers.update_view(report_mark,true)
+	var reported_hub := towers._live.get(Towers.GHOSTLIGHT) as Node3D
+	_check(is_instance_valid(reported_hub),"marked position loads the Ghostlight summit")
+	if is_instance_valid(reported_hub):
+		var reported_label := reported_hub.get_node("SummitChallenge") as Label3D
+		var reported_spine := reported_hub.get_node("BeaconSpine") as MeshInstance3D
+		var sight_from := reported_spine.to_local(report_mark+Vector3.UP*Player.EYE_STANDING)
+		var sight_into := reported_spine.to_local(reported_label.global_position)
+		_check(reported_label.text=="RELAY ONLINE" and reported_label.global_position.distance_to(report_mark)<5.0
+			and reported_spine.get_aabb().intersects_segment(sight_from,sight_into)==null,
+			"the exact Ghostlight report line no longer intersects the spine")
 	print("CRACKSHOT WAYPOINT TOWERS %s"%("PASS" if failures==0 else "FAIL"))
 	quit(0 if failures==0 else 1)

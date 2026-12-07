@@ -13,12 +13,20 @@ void vertex() {
 	float t = UV.y;
 	float s = 1.0 - t;
 	vec3 center = s*s*s*shoulder + 3.0*s*s*t*upper + 3.0*s*t*t*lower + t*t*t*wrist;
-	vec3 tangent = normalize(s*s*(upper-shoulder) + 2.0*s*t*(lower-upper) + t*t*(wrist-lower));
+	vec3 chord = wrist-shoulder;
+	vec3 direction = length(chord)>0.00001 ? normalize(chord) : vec3(0.0,0.0,1.0);
+	vec3 derivative = s*s*(upper-shoulder) + 2.0*s*t*(lower-upper) + t*t*(wrist-lower);
+	vec3 tangent = length(derivative)>0.00001 ? normalize(derivative) : direction;
 	vec3 ref = vec3(1.0, 0.0, 0.0);
-	if (abs(dot(normalize(wrist-shoulder),ref)) > 0.73) {
+	if (abs(dot(direction,ref)) > 0.73) {
 		ref = vec3(0.0,1.0,0.0);
 	}
-	vec3 width_axis = normalize(ref - tangent * dot(ref,tangent));
+	vec3 projected = ref - tangent * dot(ref,tangent);
+	if (length(projected)<0.001) {
+		ref = abs(tangent.x)<0.73 ? vec3(1.0,0.0,0.0) : vec3(0.0,1.0,0.0);
+		projected = ref - tangent * dot(ref,tangent);
+	}
+	vec3 width_axis = normalize(projected);
 	vec3 depth_axis = normalize(cross(tangent,width_axis));
 	vec2 circle = vec2(cos(UV.x*TAU),sin(UV.x*TAU));
 	float width = mix(body_width,0.027,t*t)

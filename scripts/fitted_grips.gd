@@ -9,8 +9,8 @@ const REAR := [
 	Vector4(.042,.055,-.127,.062),Vector4(.042,.044,-.109,.028),
 	Vector4(.047,.048,-.113,.025),Vector4(.045,.044,-.115,.077)]
 
-static func long_gun_front(role: int,digit: int) -> Array[Vector3]:
-	var rail: Vector4 = FRONT[role]
+static func long_gun_front(role: int,digit: int,profile: Vector4=Vector4.ZERO) -> Array[Vector3]:
+	var rail: Vector4 = FRONT[role] if profile==Vector4.ZERO else profile
 	var track: Array[float] = [-.38,-.10,.16,.39]
 	var z: float = rail.w+track[digit]*.136
 	var curled: Array[Vector3] = []
@@ -20,16 +20,16 @@ static func long_gun_front(role: int,digit: int) -> Array[Vector3]:
 			z + sin(step*PI)*.008*(-.8 if digit<2 else 1.0)))
 	return curled
 
-static func front_palm(role: int) -> Array[Vector3]:
-	var rail: Vector4 = FRONT[role]
+static func front_palm(role: int,profile: Vector4=Vector4.ZERO) -> Array[Vector3]:
+	var rail: Vector4 = FRONT[role] if profile==Vector4.ZERO else profile
 	return [Vector3(-.016,rail.z-rail.y-.029,rail.w+.074),
 		Vector3(-rail.x*.34,rail.z-rail.y-.012,rail.w+.051),
 		Vector3(-rail.x*.49,rail.z-rail.y-.004,rail.w+.015),
 		Vector3(-rail.x*.61,rail.z-rail.y*.73,rail.w-.025),
 		Vector3(-rail.x*.76,rail.z-rail.y*.61,rail.w-.051)]
 
-static func front_thumb(role: int) -> Array[Vector3]:
-	var rail: Vector4 = FRONT[role]
+static func front_thumb(role: int,profile: Vector4=Vector4.ZERO) -> Array[Vector3]:
+	var rail: Vector4 = FRONT[role] if profile==Vector4.ZERO else profile
 	return [Vector3(-rail.x*.47,rail.z-rail.y+.004,rail.w-.059),
 		Vector3(-rail.x*.66,rail.z-rail.y*.71,rail.w-.077),
 		Vector3(-rail.x*.76,rail.z-rail.y*.37,rail.w-.088),

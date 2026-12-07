@@ -4,11 +4,19 @@ extends CharacterBody3D
 signal defeated
 signal disturbed(point: Vector3, hit: bool)
 
+const ContactFX = preload("res://scripts/basin_contact_fx.gd")
 const Awareness = preload("res://scripts/combat_awareness.gd")
 const Art = preload("res://scripts/basin_fauna_meshes.gd")
 const Species = preload("res://scripts/basin_fauna_species.gd")
 const TERRITORIAL := 0
 const DEFENSIVE := 1
+const GLINTWEAVER := Species.FIRST + 2
+const CINDER_KESTREL := Species.FIRST + 10
+const RUST_DREDGER := Species.FIRST + 6
+const DREDGER_WALK_OFFSETS := [0.00,.47,.19,.68,.36,.85]
+const DREDGER_RUN_OFFSETS := [0.00,.51,.55,.05,.11,.61]
+const WEAVER_WALK_OFFSETS := [0.0,.50,.22,.72,.40,.90]
+const WEAVER_RUN_OFFSETS := [0.0,.50,.52,.02,.04,.54]
 const PASSIVE := 2
 enum State { ROAM, CHASE, WINDUP, FLEE, RETURN, DOWN, ALERT }
 const SPECIES_NAMES := ["EMBERBACK", "GLASSHORN", "LUMAWING"]
@@ -29,6 +37,31 @@ const IDLE_GESTURES := [
 	Vector4(.035,.06,.20,.035), Vector4(.09,.16,.11,.023), Vector4(.08,.035,.05,.065),
 	Vector4(.11,.03,.018,-.027), Vector4(-.08,.07,.13,.012), Vector4(.12,.09,.065,.030),
 	Vector4(-.18,.17,.025,.007), Vector4(.045,.08,.18,.055),
+]
+# Individually authored occasional rest accents. Each is a small
+# visual-only pose (pitch, yaw, roll, vertical displacement), separate
+# from the regular breathing cycle. Ground dwellers stay near their floor.
+const IDLE_BREAK_GESTURES := [
+	Vector4(-.080,.032,.012,-.009), # Emberback: nose dip
+	Vector4(.032,-.090,.018,.006), # Glasshorn: over-shoulder survey
+	Vector4(.028,.044,-.076,.027), # Lumawing: hover correction
+	Vector4(-.073,-.058,.012,-.008), # Silt strider: probe
+	Vector4(.046,.018,-.081,.009), # Ash roller: unfurl
+	Vector4(.018,-.082,.047,.012), # Glintweaver: lateral glance
+	Vector4(-.096,.019,.008,-.014), # Sail crest: graze
+	Vector4(.065,-.029,-.022,-.018), # Mire skipper: settle
+	Vector4(-.088,.046,.019,.004), # Crown mantis: bow
+	Vector4(.035,-.016,.038,-.012), # Rust dredger: shell shift
+	Vector4(.041,-.031,.085,.032), # Lantern moth: flutter
+	Vector4(-.057,.083,-.026,.013), # Frost finch: preen
+	Vector4(.021,-.046,-.092,.025), # Tide manta: bank
+	Vector4(.069,.070,.018,.014), # Cinder kestrel: survey
+	Vector4(.025,.015,.031,.052), # Vesper jelly: slow pulse
+	Vector4(.084,.012,-.010,-.022), # Shard tortoise: withdraw
+	Vector4(-.037,-.051,.072,.007), # Needle wyrm: coil
+	Vector4(.076,.039,-.034,.018), # Veil runner: light stretch
+	Vector4(-.083,-.074,.013,-.005), # Ridge antler: nod
+	Vector4(-.025,.037,.094,.039), # Orchid siphon: sway
 ]
 const ROAM_RADIUS := 13.0
 const TERRITORY_RADIUS := 27.0
@@ -84,6 +117,17 @@ var _moving_mix := 0.0
 var _alert_mix := 0.0
 var _ember_strike_pose := 0.0
 var _ember_motion_speed := 0.0
+var _weaver_run_mix := 0.0
+var _weaver_travel := Vector2(0,-1)
+var _weaver_bank := 0.0
+var _weaver_brake := 0.0
+var _weaver_speed := 0.0
+var _weaver_attack_pose := Vector3.ZERO
+var _kestrel_clearance_at := 0.0
+var _kestrel_flanks := Vector2.ZERO
+var _kestrel_fold := Vector2.ZERO
+var _kestrel_strike_pose := Vector3.ZERO
+var _dredger_run_mix := 0.0
 var _glide := 0.0
 var _leg_chains: Array = []
 var _skeleton: Skeleton3D
@@ -117,6 +161,7 @@ func _configure_profile(kind: int) -> void:
 
 func configure(kind: int, where: Vector3, actor: Node3D) -> void:
 	# Can be called before insertion; the saved home is in world coordinates.
+	ContactFX.clear_actor(self)
 	_configure_profile(kind)
 	home = where
 	player = actor
@@ -224,6 +269,11 @@ func set_habitat_paused(value: bool) -> void:
 func aim_point() -> Vector3:
 	return global_position+Vector3.UP*(_height*.62)
 
+# Ambient creatures do not count as combatants until they actively
+# pursue or attack. Standard sidearm balance stays separate from hunting.
+func is_active_hostile() -> bool:
+	return enabled and _is_configured and not _habitat_paused and _temperament!=PASSIVE 		and behavior_state in [State.CHASE,State.WINDUP]
+
 func take_damage(amount: float) -> void:
 	if not enabled or not _is_configured or _habitat_paused or amount<=0.0:
 		return
@@ -231,6 +281,7 @@ func take_damage(amount: float) -> void:
 	react_to_disturbance(cue,true)
 	disturbed.emit(cue,true)
 	health = maxf(0.0,health-amount)
+	ContactFX.hit(self,aim_point(),health<=0.0,_radius*1.9)
 	if health<=0.0:
 		enabled = false
 		behavior_state = State.DOWN
@@ -241,10 +292,57 @@ func take_damage(amount: float) -> void:
 		defeated.emit()
 		if is_instance_valid(_rig) and not is_queued_for_deletion():
 			_defeat_tween = create_tween().set_parallel(true)
-			_defeat_tween.tween_property(_rig,"rotation:z",1.31,.34).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-			_defeat_tween.tween_property(_rig,"position:y",-.19,.42)
+			if species in [RUST_DREDGER,CINDER_KESTREL]:
+				_animate_species_defeat()
+			else:
+				_defeat_tween.tween_property(_rig,"rotation:z",1.31,.34).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+				_defeat_tween.tween_property(_rig,"position:y",-.19,.42)
 			_defeat_tween.chain().tween_callback(hide).set_delay(.80)
 		return
+func _animate_species_defeat() -> void:
+	var start_position := _rig.position
+	var start_rotation := _rig.rotation
+	if species==CINDER_KESTREL:
+		var wing_start: Array[Vector3] = [_limbs[0].rotation,_limbs[1].rotation]
+		_defeat_tween.tween_method(_pose_kestrel_defeat.bind(start_position,start_rotation,wing_start),0.0,1.0,.42)
+	else:
+		var opened: Array[Quaternion] = []
+		var tucked: Array[Quaternion] = []
+		for i in _skeleton.get_bone_count():
+			opened.append(_skeleton.get_bone_pose_rotation(i))
+		for i in _leg_chains.size():
+			var chain: Array = _leg_chains[i]
+			var foot: Vector3 = chain[2]
+			foot.x *= .67
+			foot.z *= .77
+			foot.y += .29
+			_pose_leg(i,foot)
+		for i in opened.size():
+			tucked.append(_skeleton.get_bone_pose_rotation(i))
+			_skeleton.set_bone_pose_rotation(i,opened[i])
+		_defeat_tween.tween_method(_pose_dredger_defeat.bind(start_position,start_rotation,opened,tucked),0.0,1.0,.42)
+
+func _pose_kestrel_defeat(t: float,start: Vector3,angles: Vector3,wings: Array[Vector3]) -> void:
+	var drop := smoothstep(.08,.88,t)
+	var open := sin(smoothstep(0.0,.49,t)*PI)*(1.0-drop)
+	var tuck := smoothstep(.24,.95,t)
+	_rig.position = start.lerp(Vector3(0.0,-.08,-.12),drop)
+	_rig.rotation = angles.lerp(Vector3(.36,angles.y,.46),drop)
+	for i in 2:
+		var side := -1.0 if i==0 else 1.0
+		_limbs[i].rotation = wings[i].lerp(Vector3(-.20,-side*1.34,side*.31),tuck)
+		_limbs[i].rotation.z += side*.49*open
+
+func _pose_dredger_defeat(t: float,start: Vector3,angles: Vector3,opened: Array[Quaternion],tucked: Array[Quaternion]) -> void:
+	var sink := smoothstep(.14,.97,t)
+	_rig.position = start.lerp(Vector3(0.0,-.22,.08),sink)
+	_rig.rotation = angles.lerp(Vector3(.21,angles.y-.13,.17),sink)
+	for i in opened.size():
+		# Front pairs catch the mass first; the rear legs fold after.
+		var bank := float(i >> 2)*.08
+		var fold := smoothstep(bank,.83+bank,t)
+		_skeleton.set_bone_pose_rotation(i,opened[i].slerp(tucked[i],fold))
+
 func react_to_disturbance(point: Vector3, hit_or_pack_alert: bool) -> void:
 	if not enabled or not _is_configured or _habitat_paused or not point.is_finite():
 		return
@@ -374,6 +472,13 @@ func _physics_process(delta: float) -> void:
 				intent = Vector3.ZERO
 			else:
 				intent = intent.normalized()
+	if species==CINDER_KESTREL:
+		_kestrel_clearance_at -= delta
+		if _kestrel_clearance_at <= 0.0:
+			_kestrel_clearance_at = .17
+			_kestrel_flanks = _sample_kestrel_flanks()
+		if behavior_state in [State.ROAM,State.RETURN]:
+			intent = _kestrel_skirt_wall(intent)
 	if not intent.is_zero_approx():
 		intent = _safe_step(intent,delta)
 	else:
@@ -398,7 +503,44 @@ func _physics_process(delta: float) -> void:
 	velocity.y = -.22 if is_on_floor() else maxf(-21.0,velocity.y-18.0*delta)
 	move_and_slide()
 	var traveled := get_position_delta()
-	_update_rig(delta,Vector2(traveled.x,traveled.z).length()/maxf(0.001,delta))
+	var speed_now := Vector2(traveled.x,traveled.z).length()/maxf(0.001,delta)
+	var direction := Vector2(0,-1)
+	if species==GLINTWEAVER and speed_now>.12:
+		# During pursuit the body can face its focus while sliding around
+		# terrain. Drive the feet from resolved travel, not that facing.
+		var local := global_basis.inverse()*traveled
+		direction = Vector2(local.x,local.z).normalized()
+	_update_rig(delta,speed_now,direction)
+
+func _sample_kestrel_flanks() -> Vector2:
+	# A wide bird can clear a center ray and still clip a wing into rock.
+	# Two short probes per 0.17 s, on this species only, above its hull.
+	var at := global_position + Vector3.UP*.72
+	var right := global_basis.x.normalized()
+	var physics := get_world_3d().direct_space_state
+	var omit: Array[RID] = [get_rid()]
+	if player is CollisionObject3D:
+		omit.append((player as CollisionObject3D).get_rid())
+	var blocking := Vector2.ZERO
+	for i in 2:
+		var side := -1.0 if i==0 else 1.0
+		var query := PhysicsRayQueryParameters3D.create(at,at+right*side*1.49,1|ROOF_GUARD_MASK,omit)
+		var hit := physics.intersect_ray(query)
+		if not hit.is_empty():
+			blocking[i] = 1.0-smoothstep(.35,1.49,at.distance_to(Vector3(hit.position)))
+	return blocking
+
+func _kestrel_skirt_wall(wanted: Vector3) -> Vector3:
+	if wanted.is_zero_approx():
+		return wanted
+	var toward_wall := _kestrel_flanks.y-_kestrel_flanks.x
+	var normal := global_basis.x.normalized()*signf(toward_wall)
+	var pressure := absf(toward_wall)*maxf(0.0,wanted.dot(normal))
+	# Bias toward the existing route's tangent only when there is room on
+	# the other side. The original slope/obstacle scan still validates it.
+	if pressure<.085 or minf(_kestrel_flanks.x,_kestrel_flanks.y)>.55:
+		return wanted
+	return (wanted-normal*pressure*.66).normalized()
 
 func _safe_step(wanted: Vector3,delta: float) -> Vector3:
 	if not is_on_floor():
@@ -436,7 +578,7 @@ func _has_footing(point: Vector3) -> bool:
 	var rise := float(floor_hit.position.y)-global_position.y
 	return rise>=-.72 and rise<=.84
 
-func _update_rig(delta: float, actual_speed: float) -> void:
+func _update_rig(delta: float, actual_speed: float, travel: Vector2 = Vector2(0,-1)) -> void:
 	# Use successful movement, not pursuit intent, to avoid running in place.
 	var intensity := smoothstep(.07,1.13,actual_speed)
 	_moving_mix = lerpf(_moving_mix,intensity,1.0-exp(-delta*10.0))
@@ -445,6 +587,9 @@ func _update_rig(delta: float, actual_speed: float) -> void:
 	_phase = fposmod(_phase + delta * (4.1 + actual_speed*1.65),TAU*128.0)
 	var strike := clampf(1.0 - _windup/(.42 if species==TERRITORIAL else .55),0.0,1.0)*warn
 	var idle_pose := _resting_gesture(delta)
+	if species==GLINTWEAVER:
+		_pose_glintweaver(actual_speed,delta,idle_pose,travel)
+		return
 	if species>=Species.FIRST and _leg_chains.is_empty():
 		_pose_new_airborne(actual_speed,delta,idle_pose)
 		return
@@ -469,6 +614,9 @@ func _update_rig(delta: float, actual_speed: float) -> void:
 	var idle_wave := _phase*float(idle[0])
 	var rest_mix := (1.0-_moving_mix)*(1.0-_alert_mix)
 	var motion := Species.motion_profile(species)
+	var dredger := species==RUST_DREDGER
+	if dredger:
+		_dredger_run_mix = lerpf(_dredger_run_mix,smoothstep(2.18,3.34,actual_speed),1.0-exp(-7.5*delta))
 	# Ground snaps can alternate a real walk with a zero-distance frame.
 	# Emberback's visual stride length cannot follow those instantaneous
 	# samples or eight planted toes change reach at once. Still advance
@@ -497,6 +645,12 @@ func _update_rig(delta: float, actual_speed: float) -> void:
 	_rig.rotation.x = lean + .027*cos(gait*2.0)*_moving_mix+float(idle[1])*sin(idle_wave*.67)*rest_mix+idle_pose.x
 	_rig.rotation.y = idle_pose.y
 	_rig.rotation.z = sway*(.087 if species==DEFENSIVE else .059)*float(motion[4])+float(idle[2])*sin(idle_wave*.53)*rest_mix+idle_pose.z
+	if dredger:
+		# Keep the broad shell crouched in a charging gait, with a slower
+		# side-to-side transfer in its ordinary heavy crawl.
+		_rig.position.y -= .076*_dredger_run_mix*_moving_mix
+		_rig.rotation.x -= .14*_dredger_run_mix*_moving_mix
+		_rig.rotation.z += sway*lerpf(.064,-.028,_dredger_run_mix)
 	var floor_normal := global_basis.inverse()*get_floor_normal() if is_on_floor() else Vector3.UP
 	var undo_body := _rig.transform.affine_inverse()
 	for i in _leg_chains.size():
@@ -519,10 +673,16 @@ func _update_rig(delta: float, actual_speed: float) -> void:
 			phase_offset = .33*row + .40*int(side>0)
 		var phase := fposmod(_stride_phase+phase_offset,1.0)
 		var duty := lerpf(.70,.58,trotting) if species==DEFENSIVE else float(motion[2])
+		if dredger:
+			var support := _dredger_step(i,_stride_phase,_dredger_run_mix)
+			phase = support.x
+			duty = support.y
 		var swing := clampf((phase-duty)/(1.0-duty),0.0,1.0)
 		var stance_z := (phase-duty*.5)*stride
 		var swing_z := lerpf(duty*stride*.5,-duty*stride*.5,smoothstep(0.0,1.0,swing))
 		var lift_scale := (.25 if species==DEFENSIVE else .33) if _gait<0 else (.38 if _gait==Species.Gait.BOUND else .13 if _gait==Species.Gait.SCUTTLE else .21)
+		if dredger:
+			lift_scale = lerpf(.11,.20,_dredger_run_mix)
 		var lift := pow(sin(PI*swing),1.32)*lift_scale*float(motion[1])
 		var contact: Vector3 = chain[2]
 		contact.z += (stance_z if phase<duty else swing_z)*_moving_mix
@@ -532,6 +692,72 @@ func _update_rig(delta: float, actual_speed: float) -> void:
 		contact.y -= clampf((floor_normal.x*contact.x+floor_normal.z*contact.z)/maxf(.69,floor_normal.y),-.36,.36)
 		contact.y += lift*_moving_mix
 		_pose_leg(i,undo_body*contact)
+
+static func _dredger_step(index: int,cycle: float,run: float) -> Vector2:
+	var walk := float(DREDGER_WALK_OFFSETS[index])
+	var charge := float(DREDGER_RUN_OFFSETS[index])
+	# The three-foot load transfers change order and duty, not just cadence.
+	return Vector2(fposmod(cycle+walk+wrapf(charge-walk,-.5,.5)*run,1.0),lerpf(.77,.55,run))
+
+func _weaver_step(index: int, cycle: float, run: float) -> Vector2:
+	# At walking speed, the feet ripple front-to-back without landing
+	# together. At speed, the creature switches to two offset tripods.
+	var phase := fposmod(cycle+float(WEAVER_WALK_OFFSETS[index])
+		+ wrapf(float(WEAVER_RUN_OFFSETS[index])-float(WEAVER_WALK_OFFSETS[index]),-.5,.5)*run,1.0)
+	var duty := lerpf(.76,.53,run)
+	var stride := lerpf(.77,1.23,run)
+	if phase <= duty:
+		return Vector2((phase-duty*.5)*stride,0.0)
+	var swing := (phase-duty)/(1.0-duty)
+	return Vector2(lerpf(duty*stride*.5,-duty*stride*.5,smoothstep(0.0,1.0,swing)),
+		pow(sin(PI*swing),1.35)*lerpf(.10,.26,run))
+
+func _pose_glintweaver(actual_speed: float,delta: float,idle_pose: Vector4, travel: Vector2) -> void:
+	# Visual stride length and foot timing follow measured ground travel.
+	var changing := maxf(0.0,_weaver_speed-actual_speed)
+	_weaver_speed = lerpf(_weaver_speed,actual_speed,1.0-exp(-7.0*delta))
+	_weaver_brake = lerpf(_weaver_brake,smoothstep(.46,2.5,changing),1.0-exp(-13.0*delta))
+	if actual_speed>.12 and not travel.is_zero_approx():
+		_weaver_travel = Vector2.from_angle(lerp_angle(_weaver_travel.angle(),travel.angle(),1.0-exp(-15.0*delta)))
+	_weaver_bank = lerpf(_weaver_bank,_weaver_travel.x*_moving_mix,1.0-exp(-9.0*delta))
+	_weaver_run_mix = lerpf(_weaver_run_mix,smoothstep(2.35,4.72,actual_speed),1.0-exp(-8.5*delta))
+	var run := _weaver_run_mix
+	_stride_phase = fposmod(_stride_phase+actual_speed*delta/lerpf(.77,1.23,run),1.0)
+	var gait := _stride_phase*TAU
+	var wind := 0.0
+	if behavior_state==State.WINDUP:
+		# Presentation shares the existing defensive 0.55 s tell, without
+		# altering the combat countdown, attack reach, or hit outcome.
+		wind = clampf(1.0-_windup/.55,0.0,1.0)
+	var gather := smoothstep(0.0,.30,wind)*(1.0-smoothstep(.48,.82,wind))
+	var drive := smoothstep(.55,.98,wind)
+	var goal := Vector3(-.24*drive + .14*gather,
+		-.13*gather + .061*drive,-.24*gather + .24*drive)
+	# Attack completion or obstruction can't snap the rig back to rest.
+	_weaver_attack_pose = _weaver_attack_pose.lerp(goal,1.0-exp(-(21.0 if wind>0.0 else 9.5)*delta))
+	var attack := _weaver_attack_pose
+	var skitter := cos(gait*2.0)
+	var traveling := 1.0-_alert_mix
+	_rig.position = Vector3(.038*sin(gait)*_moving_mix*(1.0-.57*run)+.062*_weaver_bank*traveling,
+		idle_pose.w + attack.y + (skitter*.017-run*.093)*_moving_mix-.042*_weaver_brake*traveling,attack.x)
+	_rig.rotation = Vector3(idle_pose.x + attack.z -.15*run*_moving_mix + .12*_weaver_brake*traveling,
+		idle_pose.y, idle_pose.z + .081*sin(gait)*_moving_mix*(1.0-.68*run)-.17*_weaver_bank*traveling)
+	var floor_normal := global_basis.inverse()*get_floor_normal() if is_on_floor() else Vector3.UP
+	var undo_body := _rig.transform.affine_inverse()
+	for i in _leg_chains.size():
+		var chain: Array = _leg_chains[i]
+		var side: float = chain[3]
+		var row: int = chain[4]
+		var step := _weaver_step(i,_stride_phase,run)*_moving_mix
+		var foot: Vector3 = chain[2]
+		# The loaded foot moves opposite the actor's travel when viewed
+		# from the body. A sideways stride no longer drags fore/aft.
+		foot.z -= _weaver_travel.y*step.x
+		foot.z += attack.x*(.62 if row==0 else .14)
+		foot.x -= _weaver_travel.x*step.x*.71
+		foot.x += side*(step.y*.33 + maxf(0.0,attack.x)*.43 - .12*run*_moving_mix)
+		foot.y += step.y - clampf((floor_normal.x*foot.x+floor_normal.z*foot.z)/maxf(.69,floor_normal.y),-.36,.36)
+		_pose_leg(i,undo_body*foot)
 
 func _resting_gesture(delta: float) -> Vector4:
 	# A separate, periodic clock keeps gestures independent of stride speed.
@@ -546,7 +772,7 @@ func _resting_gesture(delta: float) -> Vector4:
 	# idle gesture without changing locomotion or the physics body.
 	_idle_break_phase=fposmod(_idle_break_phase+delta*(.19+.037*float(species%7)),TAU)
 	var accent := pow(maxf(0.0,sin(_idle_break_phase)),8.0)
-	var secondary := Vector4(amplitude.y*.32,amplitude.z*.50,amplitude.x*.28,amplitude.w*.80)*accent
+	var secondary: Vector4 = IDLE_BREAK_GESTURES[species]*accent
 	return (Vector4(amplitude.x*pulse,amplitude.y*sweep,amplitude.z*sin(_idle_phase*2.0),amplitude.w*pulse)+secondary)*rest
 
 func _advance_wing_phase(delta: float,rate: float) -> float:
@@ -575,6 +801,8 @@ func _pose_new_airborne(actual_speed: float,delta: float,idle_pose: Vector4) -> 
 	_glide = lerpf(_glide,glide_target,1.0-exp(-4.0*delta))
 	var rate := (4.1+actual_speed*1.65)*lerpf(float(idle[0])*(1.58 if hover else 1.18),1.58 if hover else 1.18,_moving_mix)*float(motion[3])
 	var beat := _advance_wing_phase(delta,rate)
+	if species==CINDER_KESTREL:
+		_kestrel_fold = _kestrel_fold.lerp(_kestrel_flanks,1.0-exp(-9.0*delta))
 	_rig.position = Vector3(0,.16+(.18 if hover else .26)*_moving_mix+.07*sin(_phase*.68)*float(motion[5])+idle_pose.w,0)
 	_rig.rotation = Vector3(-.16*_moving_mix+.05*cos(beat)+idle_pose.x,idle_pose.y,.11*sin(_phase*.36)*_moving_mix*float(motion[4])+float(idle[2])*sin(_wing_secondary_phase)*(1.0-_moving_mix)+idle_pose.z)
 	for i in _limbs.size():
@@ -583,6 +811,36 @@ func _pose_new_airborne(actual_speed: float,delta: float,idle_pose: Vector4) -> 
 		_limbs[i].rotation.z = side*(.14+sin(cadence)*lerpf(.62,.13,_glide))
 		_limbs[i].rotation.x = .17*cos(cadence)*float(motion[4])
 		_limbs[i].rotation.y = side*.06*sin(cadence*.5)*float(motion[4])
+		if species==CINDER_KESTREL:
+			# Fold the wing backward and damp its flap on the wall side;
+			# the opposite wing remains independently articulated.
+			var fold := _kestrel_fold[i]
+			_limbs[i].rotation.z *= 1.0-.78*fold
+			_limbs[i].rotation.y -= side*1.38*fold
+			_limbs[i].rotation.x -= .13*fold
+	if species==CINDER_KESTREL:
+		_rig.rotation.z += .19*(_kestrel_fold.y-_kestrel_fold.x)
+		_pose_kestrel_strike(delta)
+
+func _pose_kestrel_strike(delta: float) -> void:
+	# The generic wing branch previously returned without posing its
+	# defensive attack. Layer a feathered gather, dip and glide-out on the
+	# already-existing tell; never drive the real actor or damage from it.
+	var wind := 0.0
+	if behavior_state==State.WINDUP:
+		wind = clampf(1.0-_windup/.55,0.0,1.0)
+	var gather := smoothstep(0.03,.31,wind)*(1.0-smoothstep(.48,.79,wind))
+	var drive := smoothstep(.57,.98,wind)
+	var next := Vector3(.12*gather-.26*drive,.15*gather-.13*drive,-.24*gather+.39*drive)
+	_kestrel_strike_pose = _kestrel_strike_pose.lerp(next,1.0-exp(-(20.0 if wind>0.0 else 10.0)*delta))
+	var motion := _kestrel_strike_pose
+	_rig.position.z += motion.x
+	_rig.position.y += motion.y
+	_rig.rotation.x += motion.z
+	for index in _limbs.size():
+		var side := -1.0 if index==0 else 1.0
+		_limbs[index].rotation.z += side*motion.y*2.3*(1.0-_kestrel_fold[index])
+		_limbs[index].rotation.y += side*motion.x*.75*(1.0-_kestrel_fold[index])
 
 func _pose_leg(index: int,target: Vector3) -> void:
 	var chain: Array = _leg_chains[index]

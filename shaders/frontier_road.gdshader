@@ -13,6 +13,7 @@ uniform float beacon_period = 10.0;
 uniform float pavement_character : hint_range(0.0,1.0) = 1.0;
 uniform float guide_strength : hint_range(0.0,1.0) = 1.0;
 uniform float shoulder_detail : hint_range(0.0,1.0) = .65;
+uniform float promenade_aggregate : hint_range(0.0,1.0) = 1.0;
 varying vec2 world_xz;
 
 uniform int surface_material_id = -1;
@@ -93,7 +94,7 @@ void fragment() {
 	float tone = .99+wash*.15+bedding*.10+grain_detail+shard*.17*shard_lod;
 	vec3 strata = mix(vec3(.80,.962,1.185),vec3(1.20,.94,.81),smoothstep(-.28,.28,wash+bedding*.40));
 	vec3 base = mix(deck.rgb*strata,shoulder.rgb,verge)*tone;
-	base *= mix(vec3(1.0),vec3(.69,.72,.79),join*pavement_character*(1.0-verge*.74));
+	base *= mix(vec3(1.0),vec3(.69,.72,.79),join*pavement_character*(1.0-verge*.74)*(1.0-meridian_finish*promenade_aggregate));
 	base = mix(base,base*vec3(1.24,1.20,1.12),age*(.35+verge*.28));
 	base *= 1.0+pavement_character*surface_depth*(wash*.26+bedding*.18+grain_detail);
 
@@ -117,7 +118,13 @@ void fragment() {
 	base = mix(base,base*vec3(1.17,1.13,1.08),exposed*(.65+verge*.35));
 	// The Meridian walk is charcoal aggregate, not luminous wayfinding.
 	// Keep the same slate normal/roughness atlas and world-space grain.
-	float aggregate = clamp(dot(base,vec3(.2126,.7152,.0722))*(.82+grain_detail*2.0+bedding*.18),0.0,1.0);
+	vec2 grain_space = world_xz * 5.6;
+	float grain_lod = 1.0-smoothstep(.24,.82,length(fwidth(grain_space)));
+	float cluster = wear(world_xz * 1.48 + vec2(7.3,18.6));
+	float aggregate_chip = smoothstep(.51,.76,wear(grain_space + vec2(18.7,3.1)))*grain_lod;
+	float graphite = dot(base,vec3(.2126,.7152,.0722));
+	float stone_tone = .78 + (cluster-.5)*.25 + grain_detail*2.3 + aggregate_chip*.27;
+	float aggregate = clamp(graphite*mix(.82+grain_detail*2.0+bedding*.18,stone_tone,promenade_aggregate),0.0,1.0);
 	base = mix(base,aggregate*vec3(.98,1.0,1.025),meridian_finish);
 
 	// Offset the left and right studs: no centerline and no dual painted
@@ -138,6 +145,16 @@ void fragment() {
 	float under_inlay = 1.0-max(guide,throat);
 	ROUGHNESS = clamp(mix(mix(.81,.96,verge),min(1.0,slate.orm.g + age*.06),cover*under_inlay*.67)
 		+ (exposed*.10 + join*.11*pavement_character)*under_inlay,.55,1.0);
+	// Distant pavement keeps the actual authored longitudinal slope, not
+	// the varying fine/coarse triangle facets under it. Up close the
+	// original geometric surface, rims, and mineral relief stay intact.
+	float grade_distance = smoothstep(130.0,340.0,length(VERTEX));
+	if (grade_distance > .001 && UV2.x > .10 && UV2.y > .10) {
+		vec2 grade_xz = UV2 * 2.0 - 1.0;
+		vec3 grade_up = vec3(grade_xz.x,sqrt(max(.0,1.0-dot(grade_xz,grade_xz))),grade_xz.y);
+		vec3 view_normal = (VIEW_MATRIX*vec4(grade_up,0.0)).xyz;
+		NORMAL = normalize(mix(NORMAL,view_normal,grade_distance));
+	}
 	if (cover > .001) {
 		AO = mix(1.0,slate.orm.r,cover*.35);
 		NORMAL = surface_book_projected_normal(NORMAL,VIEW_MATRIX,true,false,slate.normal_xy,cover*under_inlay*.22);

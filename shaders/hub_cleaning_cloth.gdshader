@@ -30,7 +30,9 @@ void vertex() {
 	float gathered_v = v*(v<0.0 ? .48 : 1.36)+.10*hand*lower+.022*outer*lower*sin(u*12.0);
 	vec2 hanging = across*gathered_u+down*gathered_v;
 	VERTEX.xz += (hanging-relative)*vertical*hand;
-	float cap = .047*upper*hand*exp(-pow(u/.125,2.0))*smoothstep(.012,.09,-v);
+	float cap_axis = u/.125;
+	// Multiplication keeps the signed Gaussian defined on both sides.
+	float cap = .047*upper*hand*exp(-cap_axis*cap_axis)*smoothstep(.012,.09,-v);
 	float hanging_fold = max(.003,.012+crease+cap+.012*lower*outer);
 	VERTEX.y = mix(VERTEX.y,hanging_fold,vertical*hand);
 	// Preserve tangential drag and normal contact, rather than stretching
@@ -55,7 +57,13 @@ void fragment() {
 		NORMAL=dot(bent,NORMAL)<0.0 ? -bent : bent;
 	}
 	vec2 weave = UV*vec2(144.0,116.0);
-	float waffle = pow(abs(sin(weave.x)*sin(weave.y)),.6);
+	// Keep the average woven pigment when individual threads are subpixel.
+	// Mean of the original waffle function across 100000 phase pairs.
+	float weave_weight = 1.0-smoothstep(.55,3.0,max(fwidth(weave.x),fwidth(weave.y)));
+	float waffle = .53565;
+	if (weave_weight>.001) {
+		waffle=mix(waffle,pow(abs(sin(weave.x)*sin(weave.y)),.6),weave_weight);
+	}
 	float grain=.87+.13*waffle;
 	ALBEDO=COLOR.rgb*grain;
 	ROUGHNESS=.96;

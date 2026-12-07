@@ -361,6 +361,26 @@ func _run() -> void:
 	expect(guns.reload_weapon() and guns._reload_shell_count==16,"empty reload shows all 16 newly loaded shells")
 	guns.tick_timers(guns._reload_duration+.01)
 	expect(guns.magazines[0]==16,"reload and display return to the full ammo count")
+	guns.magazines[0]=0
+	expect(guns.reload_weapon(),"a second empty reload begins")
+	expect(not guns.request_fire() and guns._reload_slot==0,"an empty chamber cannot interrupt before any shell seats")
+	var partial_duration: float = guns._reload_duration
+	var first_phase: float = guns.WeaponHandling.shell_seat_phase(0,16)
+	var second_phase: float = guns.WeaponHandling.shell_seat_phase(1,16)
+	guns.tick_timers(partial_duration*(first_phase+second_phase)*.5)
+	expect(guns.magazines[0]==1 and guns._reload_slot==0,"one seated shell is immediately recorded")
+	expect(not guns.request_fire() and guns._reload_slot==-1,"trigger cuts the long reload short and readies the gun")
+	guns.tick_timers(.12)
+	expect(guns.magazines[0]==0 and guns._reload_slot==-1,"buffered trigger uses the one shell without filling unseated rounds")
+	guns.tick_timers(.35)
+	guns.magazines[0]=13
+	expect(guns.reload_weapon(),"a three-shell refill starts before weapon swapping")
+	var first_of_three: float = guns.WeaponHandling.shell_seat_phase(0,3)
+	var second_of_three: float = guns.WeaponHandling.shell_seat_phase(1,3)
+	guns.tick_timers(guns._reload_duration*(first_of_three+second_of_three)*.5)
+	guns.select_weapon(2)
+	expect(guns.magazines[0]==14,"switching guns also keeps only the shells already seated")
+
 	guns.reset_arsenal()
 	guns.select_weapon(1)
 	guns.tick_timers(0.16)

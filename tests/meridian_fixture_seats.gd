@@ -1,0 +1,103 @@
+extends SceneTree
+## Verify visual seats against the actual built units, not the old fixture coordinates.
+const Hub:=preload("res://scenes/meridian_twin_keels.tscn")
+var bad:=0
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+func _check(ok: bool,note:String) -> void:
+	if not ok:
+		bad+=1
+		printerr("CRACKSHOT MERIDIAN FIXTURE SEATS FAIL: ",note)
+
+func _in(node:MeshInstance3D,space:Node3D) -> AABB:
+	return space.global_transform.affine_inverse()*node.global_transform*node.get_aabb()
+
+func _ray(hub:Node3D,start:Vector3,end:Vector3) -> Dictionary:
+	return hub.get_world_3d().direct_space_state.intersect_ray(
+		PhysicsRayQueryParameters3D.create(hub.to_global(start),hub.to_global(end),1))
+
+func _run() -> void:
+	var hub:=Hub.instantiate() as Node3D
+	root.add_child(hub)
+	await physics_frame
+	await physics_frame
+	var arrival:=hub.get_node("StarboardArrival")
+	var lintel:=arrival.get_node("RecessedPortalLintel") as MeshInstance3D
+	var seat:=arrival.get_node("RecessedPortalLightSeat") as MeshInstance3D
+	var lens:=arrival.get_node("RecessedPortalLight") as MeshInstance3D
+	var lb:=_in(lintel,hub)
+	var sb:=_in(seat,hub)
+	var db:=_in(lens,hub)
+	_check(sb.end.y>lb.position.y and sb.end.y-lb.position.y<.02 and db.end.y>=sb.position.y,
+		"central arrival lens is bonded to a fitted seat and lintel, not half a meter below")
+	_check(not arrival.has_node("RecessedPortalLightSeatBody"),"pure trim adds no portal collision")
+	for x:float in [85.,91.,97.]:
+		var path:=_ray(hub,Vector3(x,13.0,82.0),Vector3(x,13.0,95.0))
+		_check(path.is_empty(),"three established portal walking lanes remain unobstructed")
+	var wings:=arrival.find_children("PortalWingLightSeat*","MeshInstance3D",false,false)
+	_check(wings.size()==2,"both wing lamps now have physical looking roof seats")
+	for parent_mesh:MeshInstance3D in wings:
+		var length:float=(parent_mesh.mesh as BoxMesh).size.z
+		var wing_lens:MeshInstance3D
+		for candidate:MeshInstance3D in arrival.find_children("PortalWingLight*","MeshInstance3D",false,false):
+			if not String(candidate.name).contains("Seat") and Vector2(candidate.position.x,candidate.position.z).distance_to(Vector2(parent_mesh.position.x,parent_mesh.position.z))<.001:
+				wing_lens=candidate
+		_check(wing_lens!=null and _in(wing_lens,hub).end.y>=_in(parent_mesh,hub).position.y,
+			"each visible wing lens touches its real steel seat")
+		for z:float in [-length*.498,0,length*.498]:
+			for x:float in [-.105,.105]:
+				var point:=hub.to_local(parent_mesh.to_global(Vector3(x,0,z)))
+				var ray:=_ray(hub,point-Vector3.UP*.07,point+Vector3.UP*.11)
+				_check(ray.get("collider")==arrival.get_node("IntegratedBowOverhangBody"),
+					"whole wing bracket, including its outboard edge, lies under the actual roof")
+	var museum:=hub.get_node("StarboardPanoramicMuseum") as Node3D
+	var exhibit:=museum.get_node("FieldUtilityExhibit") as Node3D
+	var leg_support:=exhibit.find_children("UtilityShelfLeg*","MeshInstance3D",false,false)
+	var shelf_box:=_in(exhibit.get_node("UtilityShelf"),exhibit)
+	_check(leg_support.size()==2,"both fitted display legs still exist")
+	for leg:MeshInstance3D in leg_support:
+		var box:=_in(leg,exhibit)
+		_check(absf(box.position.y)<.001 and box.end.y>shelf_box.position.y and box.end.y-shelf_box.position.y<.03,
+			"utility case rests on the floor and both feet actually reach the shelf")
+	var back:=_in(exhibit.get_node("UtilityBackboard"),exhibit)
+	var display_lamp:=_in(exhibit.get_node("UtilityDisplayLight"),exhibit)
+	_check(display_lamp.end.x>back.position.x and display_lamp.end.x-back.position.x<.015,
+		"gallery display light touches its upright rather than floating ahead of it")
+	var flash:=exhibit.get_node("FlashlightExhibit") as Node3D
+	var plinth:=_in(flash.get_node("PresentationPlinth"),flash)
+	var saddles:=flash.find_children("FlashlightCradle*","MeshInstance3D",false,false)
+	_check(saddles.size()==2,"flashlight has two separate real seat brackets")
+	for part:MeshInstance3D in flash.find_children("Flashlight*","MeshInstance3D",false,false):
+		if not String(part.name).begins_with("FlashlightCradle"):
+			_check(_in(part,flash).position.y>plinth.end.y,
+				"%s does not penetrate the presentation surface"%part.name)
+	for id:String in ["FlashlightBezel","FlashlightBody"]:
+		var sample:=_in(flash.get_node(id),flash)
+		var attached:=false
+		for bottom:MeshInstance3D in saddles:
+			var contact:=_in(bottom,flash)
+			attached=attached or (sample.position.x<contact.get_center().x and sample.end.x>contact.get_center().x
+				and absf(contact.position.y-plinth.end.y)<.002 and absf(contact.end.y-sample.position.y-.004)<.002)
+		_check(attached,"actual %s radius has a plinth-to-specimen support"%id)
+	for name_:String in ["OpticsExhibit","RadioExhibit"]:
+		var bay:=exhibit.get_node(name_) as Node3D
+		var supported:=false
+		var top:=_in(bay.get_node("PresentationPlinth"),bay).end.y
+		for model:MeshInstance3D in bay.find_children("*","MeshInstance3D",true,false):
+			if model.name==&"PresentationPlinth":
+				continue
+			var bounds:=_in(model,bay)
+			supported=supported or absf(bounds.position.y-top)<.002
+			_check(bounds.position.y>=top-.002,"adjacent equipment does not clip its display deck")
+		_check(supported,"adjacent display already has true floor contact: "+name_)
+	for glow:MeshInstance3D in museum.find_children("MuseumCrossbeamDiffuser*","MeshInstance3D",false,false):
+		var light:=_in(glow,hub)
+		var brace:=_ray(hub,Vector3(light.get_center().x,light.position.y-.05,light.get_center().z),
+			Vector3(light.get_center().x,light.end.y+.04,light.get_center().z))
+		_check(not brace.is_empty() and String(brace.collider.name).begins_with("MuseumRoofCrossbeamBody") and brace.position.y<light.end.y,
+			"ceiling diffuser rests inside its actual overhead structural brace")
+	if bad==0:
+		print("CRACKSHOT MERIDIAN FIXTURE SEATS PASS: hung lights seated, instruments and shelf physically fitted, routes retained")
+	quit(int(bad>0))

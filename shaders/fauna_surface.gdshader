@@ -28,15 +28,23 @@ void fragment() {
 	// Subtle, object-space pores and uneven patches, not contour stripes.
 	vec3 grain_at = local_at * vec3(1.0,1.0,skin_profile.y);
 	vec3 fine_at = grain_at * skin_profile.x;
-	float fine_weight = (1.0-smoothstep(.20,.86,length(fwidth(fine_at)))) *
+	vec3 grain_footprint = fwidth(grain_at);
+	float fine_weight = (1.0-smoothstep(.20,.86,length(grain_footprint*skin_profile.x))) *
 		(1.0-smoothstep(10.0,37.0,length(VERTEX)));
 	// Interpolate pores rather than switching entire cells at their edges.
-	// At distant footprints return to the existing broad pigment only.
-	float pore = 0.0;
+	// Preserve the area mean of the dark pores rather than brightening
+	// distant wildlife. Mean mask .16681 over 150000 volume samples.
+	float pore_mean = .16681;
+	float resolved_pore = pore_mean;
 	if (fine_weight>.001) {
-		pore = smoothstep(.57,.82,weather(fine_at))*fine_weight;
+		resolved_pore = smoothstep(.57,.82,weather(fine_at));
 	}
-	float patina = weather(grain_at*7.2+vec3(3.2,12.9,-4.1));
+	float pore = mix(pore_mean,resolved_pore,fine_weight);
+	float patina_weight = 1.0-smoothstep(.24,1.2,length(grain_footprint*7.2));
+	float patina = .5;
+	if (patina_weight>.001) {
+		patina = mix(.5,weather(grain_at*7.2+vec3(3.2,12.9,-4.1)),patina_weight);
+	}
 	ALBEDO = COLOR.rgb * (.91+patina*.17-pore*skin_profile.w);
 	ROUGHNESS = clamp(skin_profile.z+(patina-.5)*.16+pore*.06,.43,.99);
 	// Derive a shallow surface gradient from the same resolved pore field.
@@ -48,7 +56,9 @@ void fragment() {
 	vec3 tx = cross(py,base_normal);
 	vec3 ty = cross(base_normal,px);
 	float determinant = dot(px,tx);
-	float height = -pore * skin_profile.w * .018;
+	// Constant average pigment contributes no bump. Retain only the
+	// resolved variation in the shallow relief gradient.
+	float height = -(resolved_pore-pore_mean)*fine_weight*skin_profile.w*.018;
 	vec3 gradient = (tx*dFdx(height)+ty*dFdy(height))*sign(determinant)/max(abs(determinant),1e-7);
 	float magnitude = length(gradient);
 	gradient *= min(1.0,.23/max(magnitude,1e-6));

@@ -145,7 +145,7 @@ func _run() -> void:
 				var uv: PackedVector2Array=mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV]
 				var bark := mesh.surface_get_material(0) as ShaderMaterial
 				var tile: Texture2D=bark.get_shader_parameter(&"bark_relief")
-				check(tile!=null and tile.get_width()==384 and tile.get_height()==256 and tile.get_image().has_mipmaps(),
+				check(tile!=null and tile.get_width()==768 and tile.get_height()==512 and tile.get_image().has_mipmaps(),
 					"actual canopy material uses the compact mipmapped six-profile relief atlas")
 				var bark_vertices := 0
 				for k in uv.size():

@@ -4,6 +4,674 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 708 (v0.708.0)
+
+- Keep exterior illumination consistent when descending from the port roof onto the inboard race supports; add coverage of the recorded route and preserve the covered deck profile.
+
+## Field Test 707 (v0.707.0)
+
+- Correct the typed festival-origin lookup for Godot compilation, retaining the unpublished 706 visual and glazing changes.
+
+## Field Test 706 (v0.706.0)
+
+- Add synchronized decorative festival light accents and visible rooftop lantern origins; keep effects aligned with the final station rotation.
+- Fit two framed port approach windows to existing structural supports while preserving the central access opening.
+
+## Field Test 705 (v0.705.0)
+
+- Avoid local settlement spotlight updates outside their physical influence during the Meridian music show; keep visible distant beams, exact pause behavior and proximity restoration.
+
+## Field Test 704 (v0.704.0)
+
+- Add four stylized close-range finisher animations with different timing, movement and impact feedback. The eight existing loaded animations, the empty sequence, and the underlying combat rules are unchanged.
+
+## Field Test 703 (v0.703.0)
+
+- Update the packaged museum walkthrough to verify a continuous inner guard and preserve the sealed outer elevator entrance ends; carry forward the unpublished 701–702 repair.
+
+## Field Test 702 (v0.702.0)
+
+- Correct the regression test's duplicate local variable; carry forward the unpublished Field Test 701 inner racetrack guard repair.
+
+## Field Test 701 (v0.701.0)
+
+- Close the inner racetrack guard gap opposite the Meridian elevator while preserving the outer entrance, with two-way collision and a complete visible rail.
+
+## Field Test 700 (v0.700.0)
+
+- Keep the first-person view clear when a nearby understory leaf bends back along the line of sight. Preserve roots, collision, distant foliage, and detached views.
+- Ship the four report changes staged in Field Test 699 together; Field Test 699 did not pass Windows publication.
+
+## Field Test 699 (v0.699.0)
+
+- When the revolver is empty, close-range finishers use three empty clicks, a quick inspection, and a final contact beat. The action consumes no ammunition and preserves the equipped slot.
+- Add stylized spray and temporary pooling to damageable fauna, Remnants and Commanders, never the player.
+- Make flexible Basin foliage bend clear of the first-person view without changing roots or collisions.
+- Remove the unsupported museum wayfinding board from the open approach. Both gallery entrances and the surrounding signs stay intact.
+
+## Field Test 698 (v0.698.0)
+
+- Replace the normal close-range finisher rotation with eight sidearm animations. The existing range, cover checks, chain limit, equipped slot, and ammo are unchanged.
+- Make the revolver’s incoming reload props visibly distinct from the seated rounds and ejected cases.
+
+## Field Test 697 (v0.697.0)
+
+- Give Breakbeam a heavier slam, the revolver a sharper bang, and Longbreath a stronger crack. Gridline, firing mechanics, and the effects volume setting are unchanged.
+
+## Field Test 696 (v0.696.0)
+
+- Show live FPS and average frame time in the top-left gameplay HUD. The reading uses real elapsed time, so gameplay slow motion does not distort it. The touch minimap sits just below it.
+
+## Field Test 695 (v0.695.0)
+
+- Restore the Web release check for waypoint battles. The test now changes distance when a commander telegraphs a ring attack, then verifies the same armor windows, keycard pickup, and fast-travel unlock. Gameplay is unchanged.
+
+## Field Test 694 (v0.694.0)
+
+- Play the original Meridian Daybreak cue on the title screen and its settings. Leave the title cue behind when deploying rather than layering it over play.
+- Fade the score in 0.55 seconds when it yields to play state or radio, with quicker transitions between gameplay moods. Keep natural track overlaps unhurried and leave more room for game sounds.
+- Level the 33 recomposed soundtrack cues without changing the arrangements. Correct the Web road-apron test to verify the existing beveled profile and collider; the road itself is unchanged.
+
+## Field Test 693 (v0.693.0)
+
+- Keep distant Basin roads lit according to their authored slope when detail levels swap. Close-up surfaces, textures, curbs and physical geometry stay as they were.
+- Moving ordinary guards carry some of their direction into the start of a fall. Nearby fixtures limit the extra motion. Defeat timing and collision are unchanged.
+
+## Field Test 692 (v0.692.0)
+
+- Commander arenas now recognize repeated side-to-side movement at the same distance. Reversals can dodge a projected spot, but a clearly marked band calls for stepping inward or outward. Damage, ward strength and warning time are unchanged.
+- Tutorial and foundry guards ease into and out of their existing gestures. Both arms and the held display move with the gesture rather than jumping when it starts or ends. Aim, collision and logic are unchanged.
+
+## Field Test 691 (v0.691.0)
+
+- Give distant Basin terrain a lightweight tree layer that uses the existing species, colors and positions. Automatic and Extended Windows settings show trees around 3.3 km out. The standard view targets about 2 km; Short stays as it was.
+- Keep detailed trees and their collision as they were. Distant silhouettes take over only outside the detailed tiles and stream in small batches.
+
+## Field Test 690 (v0.690.0)
+
+- Extend the paired starboard amber floor guides 14 m toward the museum, with matching trim and the existing solid deck.
+- Blend Remnant embers from their actual living pose into the authored fade, and clear stale pitch and roll on revival. No movement or combat changes.
+- Increase soft-leaf clearance immediately around the player's eye and add a small, temporary cosmetic puncture on supported leaves. Keep roots, trunks and physics untouched. Require the actual renderer to verify body contact, leaf motion, retained puncture and reset before Windows publication.
+
+## Field Test 689 (v0.689.0)
+
+- Give Ghostlight Stoop full-width entry stairs and remove the redundant lower lever prop. The landing still summons the lift and the ride and summit controls remain.
+- Mount the Ghostlight relay terminal on the actual rear summit wall and point the navigation guide at it. Keep card pickup, swipe, tuning and transmission intact.
+- Round the final Ghostlight pavement tip and bring it nearly flush with the trail while preserving route geometry and terrain collision.
+- Extend both starboard bow glazing panels down to the flight deck, preserving their fitted seam and the port route.
+- Add a distinct floor-ring warning to sustained-orbit commander fights. Staying at the same distance can put the player inside the marked band; stepping off still leaves each profile winnable without higher health or damage.
+
+## Field Test 688 (v0.688.0)
+
+- Keep the rounded road profile within its original 22 cm shoulder width, including fortress approaches. The low outer step and inset crown remain; the original road, collision and protected junctions are unchanged.
+
+## Field Test 687 (v0.687.0)
+
+- Plant three meadow clusters on the western Meridian approach using existing terrain, slope and pavement clearances. Preserve the eastern beds and physical footpaths.
+- Round the raised road shoulders inward and shorten the exposed outside step while keeping the original road grade, collision and draw batches.
+- Blend practice-dummy defeats out of the living pose so the visible arms and joints do not jump directly into the fall. Preserve immediate collision removal and existing authored fall variety.
+
+## Field Test 686 (v0.686.0)
+
+- Preserve the selected atlas world coordinate when resizing the window or entering and leaving compact mode. Exercise four map positions across six window shapes and retain the existing layout and pointer round-trip checks.
+
+## Field Test 685 (v0.685.0)
+
+- Add focused native Windows coverage for the twelve elevated roadside lamp and beacon housing colliders at seven real indexed locations. Exercise the same corridor assembly as the streamed world, match exact authored poses even in shared cells, and ray-test the physical top of each box without loading redundant full terrain tiles.
+
+## Field Test 684 (v0.684.0)
+
+- Restore atlas layout compilation by explicitly typing the cursor ratio obtained through the Control reference.
+
+## Field Test 683 (v0.683.0)
+
+- Give full-sized relay beacon heads and service mast lamp housings matching solid boxes without changing visible geometry, marker caps or ground-level road clearance. Check twelve streamed heads at seven fixtures and retain the full road-envelope regression.
+
+## Field Test 682 (v0.682.0)
+
+- Keep the atlas drawable in short or narrow windows with a centered logical canvas. Restore full desktop anchoring, preserve local pointer coordinates, and test compact map coordinate round trips.
+
+## Field Test 681 (v0.681.0)
+
+- Isolate the field utility regression from saved binocular preferences so Web release checks still verify both tools against a clean settings profile.
+- Keep the museum bridge and rear gallery seam checks independent; both run without a duplicate fixture variable.
+
+## Field Test 680 (v0.680.0)
+
+- Butt both skybridge museum-neck panes against the perpendicular gallery glass at x=71.89 and the two decorative shoe rails against the thicker base-rail face at x=71.78. Remove crossing glazing while preserving the original roof, doorway, jambs and solid pane thickness. Verify both contact strips and twelve directional collision probes.
+
+## Field Test 679 (v0.679.0)
+
+- Complete attachment regression coverage for the original three wildlife models: witness the twelve existing skinned leg roots of Emberback and Glasshorn, and all four Lumawing thorax pivots. Preserve the authored geometry and use the same real mesh intersection checks as the newer roster.
+
+## Field Test 678 (v0.678.0)
+
+- Preserve complete selected-location details and guidance in the atlas using measured, uniformly fitted text rows instead of clipping longer messages. Cover compact widths and portrait scales.
+
+## Field Test 677 (v0.677.0)
+
+- Improve model museum wayfinding at four gallery junctions. Add contrasting overhead directory backing, fitted entry and atrium-return captions, and longer viewing ranges without new collision. Workshop regression verifies destinations, orientation, spacing, clearance and label fit.
+
+## Field Test 676 (v0.676.0)
+
+- Seat newer terrestrial wildlife leg roots at the local sculpted spine rather than a generic hip offset. Preserve the authored skeleton, inverse-kinematic foot targets, topology and draw budget. Check that each real root vertex is enclosed by torso geometry.
+
+## Field Test 675 (v0.675.0)
+
+- Seat eighteen newer flying-species wing pivots at their local torso loft height, including rear wing pairs, instead of sharing a single generic height. Reuse the spine sampler for the six existing fin roots and check actual outward torso intersections. Preserve wing geometry and animation timing.
+
+## Field Test 674 (v0.674.0)
+
+- Fit atlas friendly-stop and pin labels within measured map bounds, reserving room for their text outlines and keeping labels on the side with more space. Add edge and compact-scale layout checks.
+
+## Field Test 673 (v0.673.0)
+
+- Fit all six Ash Roller and Needle Wyrm fins to the authored torso spine and give their animation pivots a small solid root loft. Preserve the existing articulated silhouettes and movement. Check actual torso intersections on both sides of each pivot and the root mesh volume.
+
+## Field Test 672 (v0.672.0)
+
+- Fit atlas footer labels using measured text widths and gaps, retaining all legend entries when space permits and prioritizing location text in compact layouts. Verify multiple widths and portrait scales.
+
+## Field Test 671 (v0.671.0)
+
+- Add seventeen separate, six-rib wildlife pigment patterns to the real body meshes, using each species' own accent and tissue palette. Preserve topology, limb poses, fitted eyes and collision; audit distinct pattern and actual vertex pigment counts.
+
+## Field Test 670 (v0.670.0)
+
+- Measure atlas heading and region labels against their shared row, reserve a gap, and reclaim unused space when no region is shown. Exercise multiple widths and portrait scales in presentation regression.
+
+## Field Test 669 (v0.669.0)
+
+- Add native frontier regression coverage for all six previously authored outer-map lakes: submerged centers, streamed water surfaces and shared motion material, swimming queries and real lakebed collision. Retain their existing locations and avoid duplicate landscape features.
+
+## Field Test 668 (v0.668.0)
+
+- Add independently filtered long swells in two directions to the middle-distance inland and offshore water. Retain the existing close ripples, shoreline seam, optical transmission, contact ring effects and flat collision-free surface. Add a fixed-camera offshore render regression beyond the fine ripple cutoff.
+
+## Field Test 667 (v0.667.0)
+
+- Reduce unused fragment coverage in expanding decorative celebration billboards using conservative style-specific bounds. The focused renderer verifies all 96 style, phase and distance comparisons within one pixel-channel value of the full quad. Full-game frame-rate gains remain unmeasured.
+
+## Field Test 666 (v0.666.0)
+
+- Measure atlas travel notification text and fit the complete centered card within the available map, restoring the normal loading card at desktop sizes. Add compact and restored map geometry regression coverage.
+
+## Field Test 665 (v0.665.0)
+
+- Allow float32 rounding at the six field-growth envelope boundaries; keep the same authored growth values and physical checks, and diagnose any out-of-range actual transform.
+
+## Field Test 664 (v0.664.0)
+
+- Give all six Basin habitats separate field-cover growth envelopes: broad scrub and prism fans, narrow tall reeds, taller ghost lamps and fuller bladegrass and wine fronds. Preserve seeded placement draws, instance budgets, meshes and collision. Audit actual submitted transforms and growth bounds.
+
+## Field Test 663 (v0.663.0)
+
+- Keep the minimap inside compact viewports in both desktop and touch layouts, preserving its logical map range, circular proportions and normal-size placement. Verify both layouts and restoration in presentation regression.
+
+## Field Test 662 (v0.662.0)
+
+- Author twenty species-specific wildlife idle-break poses instead of deriving every secondary gesture from its primary idle. Preserve locomotion, collision, population, and shared world/Workshop preview binding. Audit every preview pose, locomotion suppression and cycle wrap.
+
+## Field Test 661 (v0.661.0)
+
+- Repair the duplicate rear-bounds local in the lift geometry regression. Keep all fitted glazing collision and alignment assertions.
+
+## Field Test 660 (v0.660.0)
+
+- Remove intersecting glazing at the stationary lift shaft and moving cabin corners. Preserve the floor, door travel, post envelope and matched collision; add exact fitted bounds and twelve shaft collision samples.
+
+## Field Test 659 (v0.659.0)
+
+- Keep the Web fortress regression aligned with the removed outdoor captions. Check all eleven district variants while retaining the real traversal, collision, and outpost sign-fit checks.
+
+## Field Test 658 (v0.658.0)
+
+- Fit both panoramic museum rear glazing corners to the adjoining pane faces without transparent intersections. Retain the corner posts, rear sill and original wall heights; add exact mesh-envelope and twelve collision checks near both bends.
+
+## Field Test 657 (v0.657.0)
+
+- Fit the top status panel to narrow and short viewports, keeping its text and progress display together and restoring desktop geometry. Cover compact and restored layouts in the presentation regression.
+
+## Field Test 656 (v0.656.0)
+
+- Fit the middle port training-room infill exactly to its two adjacent window wings, eliminating two 8 cm coplanar glass overlaps. Verify both seams at three heights on both sides without changing the shared walking route.
+
+## Field Test 655 (v0.655.0)
+
+- Adapt the bow glazing surface-contact regression to the fitted convex collider, sampling its actual interior face and shared miter edge. Preserve the same-pane contact and obstruction assertions.
+
+## Field Test 654 (v0.654.0)
+
+- Fit the lower HUD status card and radio status as one responsive stack, preserving the measured gap and restoring normal desktop geometry. Verify both controls stay inside short and narrow viewports.
+
+## Field Test 653 (v0.653.0)
+
+- Recover interrupted original-score crossfades immediately without discarding the still-audible outgoing recording. Keep stopped voices silent and preserve independent audio envelopes. Focused score integration checks exercise actual playback, radio, charging pod presentation, widescreen and exported recording availability.
+
+## Field Test 652 (v0.652.0)
+
+- Check all four bow furnishing footprints against the constructed, asymmetric glazing envelope and extend the bidirectional glass collision probe to three positions along each pane at three heights.
+
+## Field Test 651 (v0.651.0)
+
+- Preserve both wall mirrors on the fitted starboard glass by passing the nominal glazing envelope to the mounting system. Check the physical glass face and glazing dimensions without assuming a rectangular mesh.
+
+## Field Test 650 (v0.650.0)
+
+- Fit both starboard bow glazing panes to the exact same corner datum as their sill and header, preserving 24cm thickness, collision and original glass finish. Check the four shared vertices and bidirectional physical samples at three heights on each span.
+
+## Field Test 649 (v0.649.0)
+
+- Fit the measured single-line update notification using its actual Control extent and bottom-center pivot; avoid stale wrapped minimum heights and log viewport geometry on regression failure.
+
+## Field Test 648 (v0.648.0)
+
+- Fit the starboard bow sill and return at their shared miter, using identical convex collision and visible cross-sections. Preserve the port opening and verify both solid runs and the exact common corner.
+
+## Field Test 647 (v0.647.0)
+
+- Fit the radio status and Windows update notice in short and narrow viewports using stable logical text widths and bottom pivots. Preserve desktop margins, update the notice on resize, and exercise compact and restored layouts in presentation regression.
+
+## Field Test 646 (v0.646.0)
+
+- Join both bow window headers to their returns with a shared four-vertex miter instead of overlapping rectangular faces. Preserve the original glass, frame material, and collision. Check both shared seams and cap counts.
+
+## Field Test 645 (v0.645.0)
+
+- Separate the surface museum arrival title from the first bank directory. Add seven contrasting non-colliding directory backplates and longer viewing ranges for all fourteen label faces. The focused workshop suite verifies label fit, spacing, orientation, clear aisles and retained specimen contacts.
+
+## Field Test 644 (v0.644.0)
+
+- Keep navigation text on a stable logical canvas in very narrow windows, fitting its measured width and height together. Extend the resize restoration regression with individual panel diagnostics.
+
+## Field Test 643 (v0.643.0)
+
+- Fit the rear museum sill and crown into their side-rail profiles without coplanar overlapping surfaces. Verify both corners, vertical alignment, existing side widths and unchanged rear glazing collision.
+
+## Field Test 642 (v0.642.0)
+
+- Correct compact navigation placement using captured logical extents and rounded scaled offsets. Check transformed bounds rather than unscaled label offsets.
+
+## Field Test 641 (v0.641.0)
+
+- Preserve complete navigation text and reward notices in short windows by fitting the measured vertical stack and logical toast together; retain desktop layout and add compact viewport regressions.
+
+## Field Test 640 (v0.640.0)
+
+- Keep the Web road regression aligned with the removed outdoor sign poles. Verify six real junctions still have their original worksite structures, four solid bollard housings, and clear paved approaches.
+
+## Field Test 639 (v0.639.0)
+
+- Correct the native settlement regression's district node type; retain the real facade-caption and solid-structure assertions.
+
+## Field Test 638 (v0.638.0)
+
+- Fit Credits, Changelog and playtest marker panels even in extremely short windows while restoring their normal sizing. Share the folded-sleeve preview regression with the Windows presentation lane so it is executed on both platforms.
+
+## Field Test 637 (v0.637.0)
+
+- Remove decorative outdoor settlement and fortress facade captions while retaining functional dispatch and lift labels. Audit actual landmark builders and loaded fortress districts; geometry and collision remain unchanged.
+
+## Field Test 636 (v0.636.0)
+
+- Filter subpixel turbulence in the decorative Meridian motorcycle display haze while retaining its mean brightness and shared depth. Native rendering confirms near and distant display visibility.
+
+## Field Test 635 (v0.635.0)
+
+- Remove freestanding outdoor direction plaques and their physical poles at every landmark. Keep atlas routes and functional station labels. Verify the actual natural-landmark and Meridian approach builders do not spawn direction boards or leftover pole collision.
+
+## Field Test 634 (v0.634.0)
+
+- Stabilize the continuous fabric sleeve frame during parallel or degenerate poses. Freeze the same live surface topology, folds and normals for preview exports, with regression checks on extreme bends and shared mesh isolation.
+
+## Field Test 633 (v0.633.0)
+
+- Remove floating natural landmark titles and roadside worksite captions, including their sign-only poles and collision. Preserve actual direction plaques and functional relay signage. Verify all sixteen natural landmarks and four worksite families through their real builders.
+
+## Field Test 632 (v0.632.0)
+
+- Clear a paved edge where the newly solid roadside bollards overlapped it. Keep all four housings physical and leave the road and the surrounding fixtures in place.
+- Check the actual paved overlap and verify that the existing junctions retain their original collision and the four fitted housings.
+
+## Field Test 631 (v0.631.0)
+
+- Add a real-renderer rain-hollow comparison on streamed terrain, separating standing film from general dampness and verifying that the mask leaves dry-weather pixels unchanged. Archive three same-camera captures.
+
+## Field Test 630 (v0.630.0)
+
+- Keep lift instructions, citizen dialogue and playtest status feedback within short viewports without discarding text. Preserve normal desktop geometry and extend the shared HUD regression to extreme window heights.
+
+## Field Test 629 (v0.629.0)
+
+- Retain original terrain grades along the Meridian promenade and recorded canopy contact corridor while feathering the surrounding hills over the wider 110m transition. Check the marked foliage pocket and both side slopes in the routing suite.
+
+## Field Test 628 (v0.628.0)
+
+- Correct compact title overflow on extreme landscape windows by fitting a stable logical composition rather than expanding its aspect ratio. Center the fitted layout and retain precise button and text bounds checks.
+
+## Field Test 627 (v0.627.0)
+
+- Keep the title menu and orbital artwork within compact windows by fitting the measured logical composition as a unit. Extend title regression checks to compact portrait and landscape layouts, button bounds, and normal desktop sizing.
+
+## Field Test 626 (v0.626.0)
+
+- Extend Meridian terrain feathering from 35m to 110m while retaining the 190m foundation datum and all surveyed pavement and ramp cuts. Sample the actual terrain on eight spokes in both platform layouts and bound the blend derivative.
+
+## Field Test 625 (v0.625.0)
+
+- Validate every anomaly pillar against independently reconstructed landmark and footing transforms in the headless Windows runner, rather than relying on dummy-renderer instance readback. Check actual vertices with sub-millimetre tolerance and compare renderer poses when available.
+
+## Field Test 624 (v0.624.0)
+
+- Match all seven branching pillar silhouettes at each of the sixteen Basin anomaly landmarks to their actual rendered mesh faces. Use one static shape per landmark, retain the small plinths and decorative photophores, and check every transformed pillar in the native routing regression.
+
+## Field Test 623 (v0.623.0)
+
+- Restore missing wildlife body geometry while preserving the original colors, draw budgets and collision. Verify that all twenty species submit their complete models.
+- Update the Web regression checks for the current loadouts, reward IDs, relay-card sequence, rock arch, reload timing, support-arm poses and surveyed outpost geometry. No gameplay or release gate changes.
+
+## Field Test 622 (v0.622.0)
+
+- Fit the charging-pod rest selection and cancel control on narrow or short viewports. Reflow field radio status on resize without dropping text; verify both layouts and desktop restoration in the shared HUD regression.
+
+## Field Test 621 (v0.621.0)
+
+- Give roadside bollard housings matching physical collision across all four worksite families, retaining decorative light caps and shoulder placement. Validate exact mesh/shape alignment through the actual world batching path on both platform layouts.
+
+## Field Test 620 (v0.620.0)
+
+- Keep nine pause, settings, radio and reporting dialogs centered and within the viewport; exercise narrow, short and desktop restoration in the shared HUD regression.
+
+## Field Test 619 (v0.619.0)
+
+- Reduce initial decorative billboard coverage to 18% of the original quad area while retaining the original UV domain. Compatibility renderer comparisons at six phases and two viewing depths passed within one 8-bit channel step. This is not a measured whole-game FPS improvement.
+
+## Field Test 618 (v0.618.0)
+
+- Match the twelve exposed museum roof service rails to their visible physical profiles. Preserve decorative glazing skins and fixture clearances; probe each new rail underside.
+
+## Field Test 617 (v0.617.0)
+
+- Make both ramp collision shells match their full 30cm steel section, retaining the existing pavement collision owner. Share the already verified roof-shell construction and check physical depth on both approaches.
+
+## Field Test 616 (v0.616.0)
+
+- Keep status feedback readable on narrow screens with measured wrapping, responsive sizing and regression coverage.
+
+## Field Test 615 (v0.615.0)
+
+- Match collision to all eight hollow thruster nozzles and eight lower rims without closing the open throats or adding colliders to the luminous exhaust. Verify both sides of each shell and exact collision ownership.
+
+## Field Test 614 (v0.614.0)
+
+- Release stopped soundtrack streams before queued selection changes, preserving audible crossfades while preventing silent voices from holding up the next recording. Extend the focused score regression for interruption, fade envelopes, disable and restart.
+
+## Field Test 613 (v0.613.0)
+
+- Map port-ramp terrain grading and foliage clearance through the actual rotated station transform. Remove the misplaced cut on the opposite side, and assert live world-to-grade coordinates at all 21 lower-ramp and apron samples.
+
+## Field Test 612 (v0.612.0)
+
+- Clear terrain lattice and vegetation footprints from the port descent and apron. Keep a consistent physical landing shelf; probe terrain clearance through the full lower join and identify any remaining side contacts in the traversal test.
+
+## Field Test 611 (v0.611.0)
+
+- Recognize both independently authored arrival ramps as paved support at their actual height; preserve glazing mode above port access and add descent diagnostics without relaxing the traversal assertion.
+
+## Field Test 610 (v0.610.0)
+
+- Avoid repeated radio text layout when the displayed status has not changed. Extend imported garment pose and geometry regression coverage.
+
+## Field Test 609 (v0.609.0)
+
+- Match port access rail finish, physical surface identity and charcoal underside to the starboard ramp. Center the landing traction coordinates without moving the surface or collider. Extend real rider regression coverage to both directions on both independent approaches.
+
+## Field Test 608 (v0.608.0)
+
+- Retain the 28 physical museum window profiles, while restoring single-owner collision on both angled glazed returns. Keep the native museum walkthrough invariant and check that each return has one solid pane and three decorative profiles.
+
+## Field Test 607 (v0.607.0)
+
+- Match the physical collision of all 28 museum window profiles and six angled gallery-return profiles to the existing visible steel framing. Preserve the bridge opening and gallery layout; extend the geometry regression to verify each profile and exposed frame contact.
+
+## Field Test 606 (v0.606.0)
+
+- Retain a focused real-renderer celebration comparison: identical transparent-phase pixels, 1,400 to 1,372 decorative submissions and 4,600 to 4,572 viewport draw calls across 200 sampled frames in the CI fixture. Timing is observational, not a claim of Windows gameplay FPS improvement.
+
+## Field Test 605 (v0.605.0)
+
+- Add independent port-keel access via a second sloping lane, landing, fitted hull opening, deck guards and matching lighting. Feather its small Basin landing into the station datum. Test the new route and original starboard access on both standalone and integrated terrain.
+
+## Field Test 604 (v0.604.0)
+
+- Distinguish all eleven unlock notices with individual geometric emblems, identifiers and accent colors. Verify the card layout and identity in shared presentation regressions.
+
+## Field Test 603 (v0.603.0)
+
+- Let rain collect in shallow terrain hollows and drain off open slopes. Reuse the terrain mesh so the puddles add no collision or separate draws.
+- Keep the training-to-Pressure Hall walkthrough clear of both the side glass and the low cover while retaining the full-capsule checks at the opening.
+
+## Field Test 602 (v0.602.0)
+
+- Correct the shared tutorial-to-Pressure Hall traversal regression to use the actual center of the 3.6 m opening; the previous test put the 34 cm radius capsule only 20 cm from the side glass. Check five full-capsule lanes, including two intentionally obstructed edges, and run the full real-player route in the mandatory Windows Meridian lane as well as Web.
+
+## Field Test 601 (v0.601.0)
+
+- Cache settled decorative celebration positions within each animation cycle and consolidate light transforms. Focused regression confirms the original trajectory, beam anchor and orientation, visibility and restart behavior. Actual frame-rate impact remains unmeasured.
+
+## Field Test 600 (v0.600.0)
+
+- Fit the playtest description dialog within narrow and short viewports while preserving its existing controls and validation.
+
+## Field Test 599 (v0.599.0)
+
+- Keep full frontier dialogue visible with measured wrapping and responsive placement. Cover narrow and wide screen layouts in shared regressions.
+
+## Field Test 598 (v0.598.0)
+
+- Merge fifteen opaque training-room structural panels into four room-local surfaces, retaining the original collision and separate transparent panes. Report mounted moving garage surfaces separately from the historical fixed-room budget, which retains its original limit and now includes the connector.
+
+## Field Test 597 (v0.597.0)
+
+- Keep complete radio status text, interaction prompts and destination names visible with responsive wrapping and measured layout. Verify narrow and wide HUD layouts.
+
+## Field Test 596 (v0.596.0)
+
+- Merge fixed training-gallery glazing frames into four room-local steel surfaces, preserving their exact geometry, collision, materials and individual fixture descriptors. Check the original Web draw budget against actual visible surfaces including the connector, without raising its limit.
+
+## Field Test 595 (v0.595.0)
+
+- Keep the Ghostlight ore cage visible at its parked floor across streaming. Fit an open boarding pocket and flush summit threshold, animate the two safety walls, and add a working ride lever within the cage. Verify grounded travel in both directions and separately test the cage arriving empty.
+- Fold the held equipment across the player's chest near a solid surface instead of immediately shrinking it. Preserve hand contact, collision clearance, input, targeting, ammo and the unobstructed pose.
+- Let the earned minigun leave the same cosmetic marks on static scenery as other kinetic weapons. Gridline energy, explosive effects and enemies remain separate.
+
+## Field Test 594 (v0.594.0)
+
+- Fit ten training-gallery window posts between their existing rails and lintels; seat four previously floating ceiling lenses against their actual roofs. Preserve glass collision and light positions, and regress all fourteen joins.
+
+## Field Test 593 (v0.593.0)
+
+- Reduce redundant celebration rendering by retaining settled billboard positions and hiding only the fully transparent animation tail. Independent regression covers four animation patterns, both fixture groups, exact phase visibility and restart. Frame-rate impact is not yet measured.
+
+## Field Test 592 (v0.592.0)
+
+- Run ladder pitch and suit rain-finish regressions in Windows and focused presentation fixtures. Verify wet material isolation and restoration of the dry finish.
+
+## Field Test 591 (v0.591.0)
+
+- Fit both Glasshorn crystal prongs and both secondary horns to the actual muzzle mesh, embedding their capped roots while retaining the original ornament tips and geometry budget. Extend the mandatory fauna roster regression to check all four physical facial seats.
+
+## Field Test 590 (v0.590.0)
+
+- Preserve ladder hand presentation at steep downward camera angles using horizontal facing checks. Verify planted hand continuity and away-facing culling.
+
+## Field Test 589 (v0.589.0)
+
+- Replace generic miniature fortress symbols with the existing indexed exterior architecture, retaining real horizontal positions, footprints, orientations and individual finish colors. Reuse a single display batch with relief-relative heights and no duplicate streamed scenes. Check every submitted miniature pose on both survey extents.
+
+## Field Test 588 (v0.588.0)
+
+- Retain nearby and centered museum specimens at full detail through vertical camera pitch and small mouse movements, while deliberate turns still update the selection. Preserve original material pigments in baked displays and discard invisible celebration fragments. Verify all 128 gallery models, field-textured flora, the detail cap and both miniature map extents in an independent workshop test workflow.
+
+## Field Test 587 (v0.587.0)
+
+- Guard expired cosmetic cache entries before typed access, and verify their cleanup when scenery is deleted. Extend imported torso and slide presentation regression coverage.
+
+## Field Test 586 (v0.586.0)
+
+- Fit all eight bow glazing mullions to the exact sill and header opening; retain the two bisected corner profiles, solid glass and existing port walk-through. Verify every profile's endpoints and preserve the concurrent cloud detail changes.
+
+## Field Test 585 (v0.585.0)
+
+- Require the full twenty-species fauna roster regression in the Windows release gate, including the new fitted eye and ornament attachment checks, mesh budgets, species profiles and living articulation.
+
+## Field Test 584 (v0.584.0)
+
+- Require a reachable security card after each summit victory, then swipe, tune and transmit at the relay. Older pending and unlocked saves remain usable.
+- Make unexplored Atlas areas genuinely opaque and add slow Super recharge while actively traveling out of combat.
+- Replace bright projectile impact balls with short chips, add static-surface marks and faint motion trails, and let soft foliage recoil along the visible shot path. Hard scenery and rigid tree trunks keep their own collision.
+- Strengthen nearby foliage bending, eject the Breakbeam's visible shells and preserve seated rounds when interrupting its reload.
+- Fade music out while looking straight at the audible charging-pod CRT, and add the full 4:24 electric guitar, brass and drums recording of House of the Rising Sun to the Crew Quarters jukebox.
+
+## Field Test 583 (v0.583.0)
+
+- Give reward announcements individual identifiers and accent colors, fit complete descriptions, show remaining display time, and cache text layout. Verify reward notices across multiple viewport sizes.
+
+## Field Test 582 (v0.582.0)
+
+- Introduce eighteen species-specific mature understory growth profiles. Forty percent of eligible dry remote understory plants grow 27–49% taller and 10–19% wider; keep shoreline, roadsides and station planting unchanged, without adding instances or consuming new random draws. Extend the flora regression across every mature profile.
+
+## Field Test 581 (v0.581.0)
+
+- Seat all six museum crossbeams against the real roof underside without reducing clearance. Fit twenty-eight gallery window profiles between their rails and bisect the two rear corners to stay inside the shared frame envelope. Verify the former beam gap's collision and every mullion height.
+
+## Field Test 580 (v0.580.0)
+
+- Fit long navigation and workshop instructions to portrait and landscape HUD widths without dropping prompt text. Share layout regressions between the Windows HUD and widescreen checks.
+
+## Field Test 579 (v0.579.0)
+
+- Select original, cached sliding friction sounds from the material beneath the player, with distinct acoustic families and a generic fallback. Keep movement and speed-dependent audio unchanged; verify actual floor contact, waveform distinctions, and cache bounds.
+
+## Field Test 578 (v0.578.0)
+
+- Rebuild the port glazing mullion rhythm as a single fitted perimeter: exact sill-to-brow height, one bisected post per corner, no duplicate trim at the stern join, and matching gallery finish. Validate every visible post and all three miter angles.
+
+## Field Test 577 (v0.577.0)
+
+- Give the long inboard port roof a visible structural load path using thirteen fitted posts and two longitudinal roof ties. Keep the central skybridge and lift access clear and verify deck, roof, collision and pedestrian clearance. Preserve the concurrent reward notice and traversal UI improvements.
+
+## Field Test 576 (v0.576.0)
+
+- Queue simultaneous reward announcements, clear stale notifications on campaign reset, and share reward and traversal UI regression checks with the Windows HUD suite.
+
+## Field Test 575 (v0.575.0)
+
+- Extend the sculpted-face eye fitting to the original Glasshorn and Lumawing, including Lumawing's two antenna roots. Keep Emberback's distinct heat-sensing vent design. Carry forward the concurrent museum flora texture restoration.
+
+## Field Test 574 (v0.574.0)
+
+- Fit eighteen facial appendage roots across nine Basin creatures to their actual sculpted faces. Preserve the original horns, bill, beak, mandibles and antenna silhouettes and verify the embedded root vertices and skin intersections without adding draw calls.
+
+## Field Test 573 (v0.573.0)
+
+- Keep equipment selection UI closed during traversal, restore the Super charge meter on completed rest, and show individual unlock notices without obscuring navigation or reporting prompts. Add regression coverage for these changes.
+
+## Field Test 572 (v0.572.0)
+
+- Fit the eyes of the seventeen newer Basin creatures to their real sculpted head or torso surfaces, retaining individual iris colors and dark orbital rims and pupils. Check both eyes on every species against its actual face triangles without adding mesh instances. Carry forward Field Test 571's celebration rendering optimization.
+
+## Field Test 571 (v0.571.0)
+
+- Reduce celebration billboard fragment work by calculating the shared animation timing at vertices while retaining the four original patterns, colors and fades.
+
+## Field Test 570 (v0.570.0)
+
+- Carry forward the training-gallery glazing, framing and seam improvements, correcting the geometry regression's local variable naming collision.
+
+## Field Test 569 (v0.569.0)
+
+- Fit matching frames to the three port training room windows and their connecting gallery. Weld the adjoining roof and glazing spans without coplanar overlap, and keep the shared material recipe consistent in preview and gameplay. Verify the actual collision seams and retained walking route.
+
+## Field Test 568 (v0.568.0)
+
+- Fit a continuous load-bearing roof frame along the Meridian skybridge: two longitudinal ties and thirteen ribs follow the existing window supports and maintain the full pedestrian passage. Check the fitted seams and physical collision.
+- Carry forward the concurrent distant motorcycle and glazing material filtering adjustments and decorative globe shader optimization.
+
+## Field Test 567 (v0.567.0)
+
+- Distribute eight distinct mountain summits and six bounded lakes across the Windows outer frontier. Keep the original Basin layout and use the shared terrain survey for the in-game miniature and title globe.
+
+## Field Test 566 (v0.566.0)
+
+- Recompose all 33 original Western score cues with written melodies, diatonic harmony, varied acoustic accompaniment and a reproducible sampled-instrument renderer. Verify the complete score during Windows and web packaging, restore the omitted ambient cue without changing saved jukebox IDs, and retain outgoing audio across interrupted crossfades. The separate manual jukebox addition and existing audio routing remain intact.
+
+## Field Test 565 (v0.565.0)
+
+- Includes the Field Test 564 report fixes. The packed party check now verifies the actual Earth shader binding, alongside the rendered globe gradient checks.
+
+## Field Test 564 (v0.564.0)
+
+- Soften the three brightest original score tracks without changing the Music slider, crossfades, or recordings.
+- Add an original instrumental of the traditional House of the Rising Sun to the Meridian jukebox, available offline and only when selected.
+- Blend the Earth globe coast and edge colors into a softer gradient without changing the show timing.
+- Keep blocked Remnants from spinning. Solo and duo guards can reposition between attacks without adding hits or skipping warnings.
+- Give weapon reports a little more presence and four distinct takes per role, without adding voices.
+- Animate lower-shell recoil and cloth settling on all nine Remnant defeats in full and crowd rigs.
+- Make Glintweaver feet follow the actual travel direction during side steps and give stops a clear weight shift.
+- Update the widescreen check to verify the clear HUD and the relocated Pause status and build labels.
+
+## Field Test 563 (v0.563.0)
+
+- Separate open-world commander warnings and impacts without changing their damage shapes.
+- Give Cinder Kestrels a visible attack windup and recovery, and Rust Dredgers a distinct charging gait. Give both species their own defeat animations.
+- Give ordinary Remnants directional mantle and ember follow-through in both close and crowd rigs.
+- Let an armored enemy or fortress sentry survive a body hit while preserving its sidearm weak point and separate commander damage rules.
+- Make the charging-pod TV fade the music further when you look directly at the screen without changing the Music slider or soundtrack.
+- Seat floating bow and gallery lights against their supports, close display gaps, and keep the Meridian's existing walking routes.
+- Clear a wider circle of Atlas fog when a relay tower is linked or an outpost is secured, including saved unlocks.
+- Add Sky Bloom on the open port deck: aim for a virtual spark display or take a short arcade hop back onto the same deck.
+
+## Field Test 562 (v0.562.0)
+
+- Rolls forward the 561 report batch. Verify every Windows-only tower's new terminal unlock in native release checks.
+- Give the Ghostlight Justicar a distinct armored silhouette. At mid-fight, two foundry shutters can rise into cover without obstructing the center or moving through an actor.
+- Keep ordinary Remnant defeat motion continuous and retain its visible ash through the original fade.
+
+## Field Test 561 (v0.561.0)
+
+- Make title-screen reports upload to the paired inbox with one optional screenshot of the game window. Retry previously rejected title reports without losing their descriptions.
+- Include all fixes staged in 560. Keep Atrium mirrors accurate while still retracting held models near outdoor scenery, and enable the new promenade material in Compatibility.
+- Reveal the Atlas by exploring, with small starting halos around friendly settlements. Use physical trail cairns instead of roadside text, and give distant enemy forts a recognizable silhouette.
+- Require an animated relay terminal handshake after defeating a tower commander. Keep old unlocks, clear the Ghostlight summit sign, and give hostile relays and wards their own architectural details and markings.
+- Give bosses readable separate warnings, visible effects at impact, and a dodgeable response to predictable circling. Keep the original damage levels. Shorten idle gaps in small Basin skirmishes without changing group fights.
+- Move status text to Pause and raise the minimap. Tuck a Cinder Kestrel's wing at close obstacles, and apply the existing one-hit sidearm role to actively attacking non-boss wildlife without changing neutral wildlife health.
+
+## Field Test 560 (v0.560.0)
+
+- Start new campaigns with a short VR movement and jump course, then walk out of the charging pod. Existing saves skip it.
+- Give Ghostlight Relay a distinct industrial ore hoist, remove the marked sign, lamp, and blue tile, and keep the summit closed during the active encounter. Victory, death, or reset restores access.
+- Fit the shotgun's visible support hand to its existing moving grip. Show the firing finger responding to a shot and retract the held model and hands together near scenery.
+- Give Glintweavers separate walk and run cycles and a readable attack lead-in. Improve ordinary Remnant movement around obstacles and raise Ribbonwoods in the marked grove.
+- Taper the Ghostlight road into a footpath and improve the Meridian promenade's close-up aggregate texture.
+- Use Breakbeam, Gridline, Longbreath and M-10.1011.11 as the visible designations. Refine the existing action sound effects without changing music.
+
+## Field Test 559 (v0.559.0)
+
+- Correct the presentation regression for two new arrival-ramp connecting rails. Verify both original rails and both joins retain the intended wear-aware material.
+
+## Field Test 558 (v0.558.0)
+
+- Carry forward the 557 report fixes with the updated bark atlas checked at its actual resolution, and preserve the foliage motion culling margin.
+
+## Field Test 557 (v0.557.0)
+
+- Blend lighting across the Meridian north ramp without sudden reflection or glazing switches, and connect the visible bow rails to the ramp.
+- Extend the marked pane, move displays inward, support the armory, and restore the missing hull silhouette on the credited Apollo–Soyuz display.
+- Let nearby foliage bend aside without blocking traversal, and replace repetitive bark patterns with irregular, scale-aware grain.
+- Open a walkable exit from the reported ravine and add two optional roadside cues toward Ghostlight Relay.
+- Give Breakbeam a sharper initial shot sound without changing the soundtrack, volume settings, or gameplay.
+
 ## Field Test 556 (v0.556.0)
 
 - Carry forward the ten playtest fixes from the 555 candidate while standardizing glazing frames on the existing museum support steel.

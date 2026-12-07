@@ -28,6 +28,8 @@ const DISTANT_INSPECTION_START := 39.0
 const IMMEDIATE_SHELL := 4.0
 const IMMEDIATE_LOAD_BUDGET := 3
 const DETAIL_FOCUS_MIN := .63
+# cos(1 degree): a tiny stable heading deadband for streamed exhibits.
+const DETAIL_HEADING_DOT := .999847695
 const MAX_VISIBLE := 40
 const MAP_SAMPLES := 73
 const FRONTIER_MAP_SAMPLES := 97
@@ -68,6 +70,7 @@ var waypoint_records: Array = []
 var _survey_samples := MAP_SAMPLES
 var _payloads: Dictionary = {}
 var _active_id := -1
+var _last_planar_look := Vector2.ZERO
 var _carry := Carry.new()
 var _map_show_anchor:Node3D
 var _map_show_bike:Node3D
@@ -158,6 +161,8 @@ func build() -> void:
 	mist.emission_enabled = true
 	mist.emission = Color("#8bcbd1")
 	mist.emission_energy_multiplier = .66
+	var directory_back := _paint(Color("#17232d"))
+	directory_back.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 	var span := HALF_WIDTH*2.0
 	_box(Vector3(0,-.23,0),Vector3(span,.46,span),tread,"CentralDeck",true)
 	_box(Vector3(0,ROOF+.15,0),Vector3(span,.3,span),shell,"CentralRoof",true)
@@ -212,9 +217,19 @@ func build() -> void:
 			_box(axis*at+Vector3.UP*(ROOF-.2),fixture,steel,"GalleryHeader%d"%wing)
 			_box(axis*at+Vector3.UP*(ROOF-.3),Vector3(span*.84,.04,.12) if along_z else Vector3(.12,.04,span*.84),mist,"GalleryLight%d"%wing)
 			_fill_light(axis*at,Color("#d1e5f3"),.76,11.0)
-		var title := _cloth_label(WING_LABELS[wing],axis*(HALF_WIDTH+.10)+Vector3.UP*3.98,Color("#cee4e7"),.009,14.)
+		# Different information on the two faces: name the destination on
+		# entry, then guide visitors back to the central map on their return.
+		var directory_at := axis*(HALF_WIDTH+.10)+Vector3.UP*3.85
+		var directory_size := Vector3(11.2,.64,.08) if along_z else Vector3(.08,.64,11.2)
+		_box(directory_at,directory_size,directory_back,"WingDirectoryBack%d"%wing)
+		var title := _cloth_label(WING_LABELS[wing],directory_at-axis*.05,Color("#cee4e7"),.009,22.)
+		title.name="WingDirectoryEntry%d"%wing
 		title.rotation.y = atan2(-axis.x,-axis.z)
 		SignFit.fit(title,Vector2(HALF_WIDTH*1.75,.49))
+		var return_title := _cloth_label("CENTRAL ATRIUM / BASIN MAP",directory_at+axis*.05,Color("#ffe1a9"),.009,22.)
+		return_title.name="WingDirectoryReturn%d"%wing
+		return_title.rotation.y=atan2(axis.x,axis.z)
+		SignFit.fit(return_title,Vector2(HALF_WIDTH*1.75,.49))
 	_fill_light(Vector3.ZERO,Color("#fff0d7"),1.24,13.0)
 	var shelves: Array[Vector3] = []
 	var tops: Array[Vector3] = []
@@ -664,6 +679,17 @@ func _build_basin_sites(bounds: Rect2,elevations: PackedFloat32Array,low: float,
 	var locations: Array[Vector2] = []
 	var completed: Array[int] = []
 	var fort_span: float = terrain_source.FORT_SIDE/bounds.size.x*MODEL_SPAN
+	var fort_rows: Dictionary = {}
+	var fort_tints: Array[Color] = []
+	# The world has already indexed the real simplified exterior geometry.
+	# Reuse this snapshot instead of constructing any duplicate district.
+	for bin: Array in terrain_source._proxy_bins.values():
+		for row: Array in bin:
+			if int(row[2]) in [7,8] and bounds.has_point(row[0]):
+				var site_id: int = row[1]
+				if not fort_rows.has(site_id):
+					fort_rows[site_id]=[]
+				fort_rows[site_id].append(row)
 	for id in terrain_source.POIS.size():
 		var site: Array = terrain_source.POIS[id]
 		var at: Vector2 = terrain_source.site_map(id)
@@ -673,14 +699,32 @@ func _build_basin_sites(bounds: Rect2,elevations: PackedFloat32Array,low: float,
 		pos.y -= MAP_ROUTE_CLEARANCE
 		match String(site[2]):
 			"outpost":
-				# Four perimeter walls and a center tower show the actual
-				# surveyed fort footprint, not a generic oversized map pin.
-				var half := fort_span*.5
-				var thick := maxf(.004,fort_span*.055)
-				for side: float in [-1.,1.]:
-					_map_site_box(groups[0],pos+Vector3(side*half,0,0),Vector3(thick,.028,fort_span))
-					_map_site_box(groups[0],pos+Vector3(0,0,side*half),Vector3(fort_span,.028,thick))
-				_map_site_box(groups[0],pos,Vector3(fort_span*.23,.064,fort_span*.23))
+				# Real exterior masses at survey scale. The relief's vertical
+				# scale is intentionally emphasized, just like the terrain.
+				var horizontal:=MODEL_SPAN/bounds.size.x
+				var vertical:=maxf(MODEL_RISE/span,horizontal*2.0)
+				var rows: Array = fort_rows.get(id,[])
+				for row: Array in rows:
+					var point: Vector2 = row[0]
+					var spec: Vector4 = row[3]
+					var ground:=_map_route_vertex(_map_uv(point,bounds),elevations,low,span)-Vector3.UP*MAP_ROUTE_CLEARANCE
+					var base_height: float = row[5]
+					if is_finite(base_height):
+						ground.y+=maxf(0.0,base_height-terrain_source.height_at(point))*vertical
+					var size:=Vector3(spec.x*horizontal,spec.y*vertical,spec.z*horizontal)
+					var pose:=Transform3D(Basis(Vector3.UP,spec.w).scaled_local(size),ground+Vector3.UP*size.y*.5)
+					groups[0].append(pose)
+					var tint: Color = row[4] if int(row[2])==7 else Color("#697782")
+					fort_tints.append(tint.lerp(MAP_SITE_COLORS[0],.28))
+				# Guard against a future sparse terrain source missing skyline
+				# records: preserve a readable footprint as the fallback.
+				if rows.is_empty():
+					var half:=fort_span*.5
+					for side:float in [-1.,1.]:
+						_map_site_box(groups[0],pos+Vector3(side*half,0,0),Vector3(.004,.028,fort_span))
+						_map_site_box(groups[0],pos+Vector3(0,0,side*half),Vector3(fort_span,.028,.004))
+						fort_tints.append(MAP_SITE_COLORS[0])
+						fort_tints.append(MAP_SITE_COLORS[0])
 				# Read only existing campaign completion state. A small red
 				# sword-shaped map icon sits on the miniature's center tower.
 				if terrain_source._defeated.get("%d:0"%[terrain_source.COMMANDER_ID+id],false):
@@ -749,7 +793,9 @@ func _build_basin_sites(bounds: Rect2,elevations: PackedFloat32Array,low: float,
 			continue
 		var cube := BoxMesh.new()
 		cube.size=Vector3.ONE
-		var marker_finish := _paint(colors[i],.73)
+		var marker_finish := _paint(Color.WHITE if i==0 else colors[i],.73)
+		if i==0:
+			marker_finish.vertex_color_use_as_albedo=true
 		# Waypoint state and friendly-stop colors stay distinct in the hall.
 		# No lights, shadows or extra draw calls are added.
 		if i>=5:
@@ -759,14 +805,17 @@ func _build_basin_sites(bounds: Rect2,elevations: PackedFloat32Array,low: float,
 		cube.material=marker_finish
 		var mm := MultiMesh.new()
 		mm.transform_format=MultiMesh.TRANSFORM_3D
+		mm.use_colors=i==0
 		mm.mesh=cube
 		mm.instance_count=poses.size()
 		for j in poses.size():
 			mm.set_instance_transform(j,poses[j])
+			if i==0:
+				mm.set_instance_color(j,fort_tints[j])
 		var batch := MultiMeshInstance3D.new()
 		batch.name=["Outposts","Settlements","Anomalies","Meridian","CompletedOutposts","LockedRelays","OpenRelays","FriendlyStops"][i]
 		batch.multimesh=mm
-		if i==3 or i>=5:
+		if i==0 or i==3 or i>=5:
 			# The exact submitted instance poses are also available to the
 			# headless survey regression (the dummy renderer has no GPU buffer).
 			batch.set_meta(&"submitted_poses",poses.duplicate())
@@ -926,6 +975,21 @@ func update_case(world_position: Vector3, world_look: Vector3 = Vector3.ZERO) ->
 	var facing := look.length_squared()>.025
 	if facing:
 		look = look.normalized()
+		# Keep a stable heading anchor through sub-degree mouse jitter.
+		# Compare to the anchor, not the previous sample, so a slow deliberate
+		# turn still updates as soon as it crosses the deadband.
+		if _last_planar_look.is_zero_approx() or look.dot(_last_planar_look)<DETAIL_HEADING_DOT:
+			_last_planar_look = look
+		look = _last_planar_look
+	elif look_3d.length_squared()>.025 and not _last_planar_look.is_zero_approx():
+		# A real camera looking almost vertically still has an aisle heading.
+		# Preserve the same selection anchor through a jump or pitch change.
+		look = _last_planar_look
+		facing = true
+	else:
+		# Explicit Vector3.ZERO callers retain proximity-only selection and
+		# reset the heading anchor before the next oriented inspection.
+		_last_planar_look = Vector2.ZERO
 	# The proximity caption continues to follow the nearest plinth. The
 	# heavier render selection is separate: don't let stands behind the
 	# camera take every slot from the specimens ahead in the same row.
@@ -934,13 +998,13 @@ func update_case(world_position: Vector3, world_look: Vector3 = Vector3.ZERO) ->
 	var close: Array[Vector2] = []
 	var distant_inspection := -1
 	var distant_alignment := .999
+	# Classify the physical deck once, not independently for every case.
+	var on_upper := at.y>=ROOF and absf(at.x)<HALF_WIDTH and at.z>=HALF_WIDTH and at.z<_wing_depths[SOUTH]
 	for id in _positions.size():
 		if _carry.reserved(id):
 			continue
 		var base: Vector3 = _positions[id]
-		# Classify the physical deck, not absolute distance from each
-		# plinth. A jump over a plinth must not evict the entire floor.
-		var on_upper := at.y>=ROOF and absf(at.x)<HALF_WIDTH and at.z>=HALF_WIDTH and at.z<_wing_depths[SOUTH]
+		# A jump over a plinth must not evict the entire floor.
 		var case_on_upper := base.y>=ROOF
 		if case_on_upper!=on_upper:
 			continue

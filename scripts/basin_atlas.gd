@@ -5,6 +5,8 @@ signal travel_requested(id: StringName)
 signal pin_changed
 const World = preload("res://scripts/open_world.gd")
 const RoadRoute = preload("res://scripts/atlas_route.gd")
+const Fog = preload("res://scripts/atlas_fog.gd")
+var _fog := Fog.new()
 const MAP_SIZE := 96
 const MAP_SAMPLE_BUDGET_US := 2600
 const INK := Color("#ece9fd")
@@ -32,6 +34,7 @@ var _water := PackedByteArray()
 var _biomes := PackedByteArray()
 var _waypoints: Array[Dictionary] = []
 var _cursor := Vector2.ZERO
+var _last_layout_map := Rect2()
 var _keyboard_selection := -1
 var _use_virtual_cursor := false
 var _route_rect := Rect2()
@@ -83,7 +86,67 @@ func set_waypoints(points: Array) -> void:
 			_keyboard_selection = _waypoints.size()
 		_waypoints.append({"id":id,"map":position_on_map,"title":str(raw.get("title",id)),"unlocked":bool(raw.get("unlocked",false)),"boss":summon,"pin_map":command_map if summon else position_on_map,
 			"friendly":bool(raw.get("friendly",false)),"description":str(raw.get("description",""))})
+	_seed_friendly_fog()
+	refresh_completed_surveys()
 	queue_redraw()
+
+
+func _seed_friendly_fog() -> void:
+	var places: Array[Vector2] = [_site_map(World.HUB_SITE)]
+	for i in World.POIS.size():
+		if World.POIS[i][2]=="village":
+			places.append(_site_map(i))
+	for waypoint: Dictionary in _waypoints:
+		if waypoint.friendly:
+			places.append(waypoint.map)
+	_fog.seed_known_places(places)
+
+func restore_exploration(record: Variant) -> void:
+	_fog.restore(record)
+	refresh_completed_surveys()
+	queue_redraw()
+
+func refresh_completed_surveys() -> void:
+	var changed := false
+	var bounds := _map_bounds()
+	for waypoint: Dictionary in _waypoints:
+		if waypoint.unlocked and not waypoint.friendly and not is_meridian_marker(waypoint) and bounds.has_point(waypoint.map):
+			changed = _fog.reveal_survey(waypoint.map) or changed
+	if is_instance_valid(terrain):
+		for index in World.POIS.size():
+			if terrain.is_secured(index):
+				var center := _site_map(index)
+				if bounds.has_point(center):
+					changed = _fog.reveal_survey(center) or changed
+	if changed:
+		queue_redraw()
+
+func checkpoint_exploration() -> PackedByteArray:
+	return _fog.checkpoint()
+
+func note_exploration(world_position: Vector3) -> void:
+	if not world_position.is_finite():
+		return
+	var at := Vector2(world_position.x,World.NORTH-world_position.z)
+	if _map_bounds().has_point(at) and _fog.note_position(at) and visible:
+		queue_redraw()
+
+func _known_site(index: int) -> bool:
+	return index==World.HUB_SITE or World.POIS[index][2]=="village" or _fog.is_explored(_site_map(index))
+
+func _known_waypoint(waypoint: Dictionary) -> bool:
+	return waypoint.unlocked or waypoint.friendly or is_meridian_marker(waypoint) or _fog.is_explored(waypoint.map)
+
+func _step_visible_waypoint(direction: int) -> void:
+	var index := _keyboard_selection
+	if index<0 and direction<0:
+		index=0
+	for _i in _waypoints.size():
+		index=posmod(index+direction,_waypoints.size())
+		if _known_waypoint(_waypoints[index]):
+			_keyboard_selection=index
+			return
+	_keyboard_selection=-1
 
 
 func focus_unlocked_waypoint(id: StringName) -> void:
@@ -111,8 +174,19 @@ func _ready() -> void:
 func _reset_pointer() -> void:
 	_keyboard_selection = -1
 	_use_virtual_cursor = true
-	_cursor = _map_rect().get_center()
+	_last_layout_map = _map_rect()
+	_cursor = _last_layout_map.get_center()
 	queue_redraw()
+
+func _restore_cursor_after_layout(prior_size: Vector2) -> void:
+	var next_map := _map_rect()
+	if _last_layout_map.size.x > 0.0 and next_map.size.x > 0.0 and _last_layout_map.grow(.01).has_point(_cursor):
+		var uv := (_cursor-_last_layout_map.position)/_last_layout_map.size
+		_cursor = next_map.position+uv.clamp(Vector2.ZERO,Vector2.ONE)*next_map.size
+	else:
+		_cursor = _cursor/prior_size.max(Vector2.ONE)*size
+	_cursor = _cursor.clamp(Vector2.ZERO,size)
+	_last_layout_map = next_map
 
 func _ui_scale() -> float:
 	# Canvas Items retains a wide reference viewport in portrait. Scale the
@@ -144,6 +218,8 @@ func _waypoint_at(position_in_overlay: Vector2) -> int:
 	var distance := radius*radius
 	var nearest := -1
 	for index in _waypoints.size():
+		if not _known_waypoint(_waypoints[index]):
+			continue
 		var d := position_in_overlay.distance_squared_to(_waypoint_screen(_waypoints[index],map))
 		if d<distance:
 			nearest = index
@@ -173,6 +249,8 @@ func _pointer_target(pointer: Vector2) -> Vector2i:
 		nearest_at = minf(nearest_at,pointer.distance_squared_to(_waypoint_screen(_waypoints[waypoint],map))-.01)
 	var site := -1
 	for i in World.POIS.size():
+		if not _known_site(i):
+			continue
 		var distance := pointer.distance_squared_to(_screen(_site_map(i),map))
 		if distance<nearest_at:
 			site = i
@@ -329,7 +407,7 @@ func handle_atlas_input(event: InputEvent) -> bool:
 	if event is InputEventMouseMotion:
 		_use_virtual_cursor = true
 		if event.relative.is_finite() and absf(event.relative.x)<360 and absf(event.relative.y)<240:
-			_cursor = (_cursor+event.relative).clamp(Vector2.ZERO,size)
+			_cursor = (_cursor+event.relative/scale.max(Vector2.ONE*.001)).clamp(Vector2.ZERO,size)
 		_keyboard_selection = -1
 		queue_redraw()
 		return true
@@ -340,9 +418,9 @@ func handle_atlas_input(event: InputEvent) -> bool:
 	if event is InputEventKey and event.pressed and not event.echo and not _waypoints.is_empty():
 		match event.physical_keycode:
 			KEY_LEFT,KEY_UP:
-				_keyboard_selection = _waypoints.size()-1 if _keyboard_selection<0 else posmod(_keyboard_selection-1,_waypoints.size())
+				_step_visible_waypoint(-1)
 			KEY_RIGHT,KEY_DOWN:
-				_keyboard_selection = posmod(_keyboard_selection+1,_waypoints.size())
+				_step_visible_waypoint(1)
 			KEY_ENTER,KEY_KP_ENTER:
 				if _keyboard_selection>=0:
 					if _waypoints[_keyboard_selection]["unlocked"]:
@@ -509,7 +587,7 @@ func _update_route_preview(player_at: Vector2,map: Rect2) -> void:
 			line.append(_screen(p,map))
 		_route_preview.append(line)
 
-func _fit_text(font: Font, label: String, width: float, point_size: int) -> String:
+static func _fit_text(font: Font, label: String, width: float, point_size: int) -> String:
 	if font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,point_size).x<=width:
 		return label
 	var shortened := label
@@ -523,8 +601,12 @@ func _fit_text(font: Font, label: String, width: float, point_size: int) -> Stri
 func _label_obstacles(map: Rect2,player_at: Vector2,ui: float) -> Array[Rect2]:
 	var blocked: Array[Rect2] = []
 	for id in World.POIS.size():
+		if not _known_site(id):
+			continue
 		blocked.append(Rect2(_screen(_site_map(id),map)-Vector2.ONE*9.0*ui,Vector2.ONE*18.0*ui))
 	for point: Dictionary in _waypoints:
+		if not _known_waypoint(point):
+			continue
 		blocked.append(Rect2(_waypoint_screen(point,map)-Vector2.ONE*11.5*ui,Vector2.ONE*23.0*ui))
 	var player := player_at.clamp(_map_bounds().position,_map_bounds().end)
 	blocked.append(Rect2(_screen(player,map)-Vector2.ONE*11.0*ui,Vector2.ONE*22.0*ui))
@@ -547,6 +629,8 @@ func _site_labels(map: Rect2,player_at: Vector2,font: Font,ui: float) -> Array[D
 	var blocked := _label_obstacles(map,player_at,ui)
 	var sources: Array[int] = []
 	for index in World.POIS.size():
+		if not _known_site(index):
+			continue
 		var data: Array = World.POIS[index]
 		if index==World.HUB_SITE or data[2]=="village" or player_at.distance_squared_to(_site_map(index))<1300.0*1300.0:
 			sources.append(index)
@@ -596,10 +680,14 @@ func _draw() -> void:
 	draw_rect(map, AQUA.darkened(0.4), false, 1.5)
 	var font := ThemeDB.fallback_font
 	var footer_left := maxf(8.0,map.position.x-9.0)
-	var text_width := size.x-footer_left-8.0
-	var title := "ASHFALL BASIN   /   FIELD ATLAS" if text_width>=365.0*ui else "ASHFALL FIELD ATLAS"
-	var title_size := roundi(21*ui)
-	draw_string(font,Vector2(footer_left,map.position.y-22.0*ui),_fit_text(font,title,text_width,title_size),HORIZONTAL_ALIGNMENT_LEFT,-1,title_size,INK)
+	var region := ""
+	if side/ui>=420.0:
+		region = World.REGION_NAMES[int(terrain.biome_at(player_at))]
+	var header := header_layout(map,size.x,font,ui,region)
+	draw_string(font,Vector2(footer_left,map.position.y-22.0*ui),header.title,HORIZONTAL_ALIGNMENT_LEFT,-1,header.title_size,INK)
+	if not String(header.region).is_empty():
+		draw_string(font,Vector2(header.region_left,map.position.y-22.0*ui),header.region,
+			HORIZONTAL_ALIGNMENT_LEFT,-1,header.region_size,ANOMALY)
 	for i in range(1, 8):
 		var d := side * i / 8.0
 		draw_line(map.position + Vector2(d, 0), map.position + Vector2(d, side), GRID, 1.0)
@@ -608,10 +696,6 @@ func _draw() -> void:
 		_rebuild_routes(map)
 	for line: PackedVector2Array in _route_paths:
 		draw_polyline(line,Color("#d9d4b4ab"),1.4*ui,true)
-	_update_route_preview(player_at,map)
-	for line: PackedVector2Array in _route_preview:
-		draw_polyline(line,Color("#342147d8"),5.0*ui,true)
-		draw_polyline(line,PIN,2.25*ui,true)
 	for index: int in World.FORT_IDS:
 		var area := _screen_area(terrain.fort_bounds(index),map)
 		draw_rect(area,Color("#9b654a41"))
@@ -625,12 +709,19 @@ func _draw() -> void:
 		draw_dashed_line(entrance,exit,Color("#9de6e0"),2.0*ui,3.0*ui,true,true)
 		draw_circle(entrance,2.2*ui,AQUA,true,-1,true)
 		draw_circle(exit,2.2*ui,AQUA,true,-1,true)
+	# Hide unexplored terrain, roads, tunnels and fort outlines together.
+	# Keep deliberate navigation pins and their route on top for tracking.
+	draw_texture_rect_region(_fog.overlay(),map,_fog.texture_region(_map_bounds()))
+	draw_rect(map, AQUA.darkened(0.4), false, 1.5)
+	_update_route_preview(player_at,map)
+	for line: PackedVector2Array in _route_preview:
+		draw_polyline(line,Color("#342147d8"),5.0*ui,true)
+		draw_polyline(line,PIN,2.25*ui,true)
 	var nearest := ""
 	var nearest_distance := INF
-	if side/ui >= 420.0:
-		var region: String = World.REGION_NAMES[int(terrain.biome_at(player_at))]
-		draw_string(font, Vector2(map.end.x - 155.0, map.position.y - 20.0), region, HORIZONTAL_ALIGNMENT_RIGHT, 159, 12, ANOMALY)
 	for index in World.POIS.size():
+		if not _known_site(index):
+			continue
 		var data: Array = World.POIS[index]
 		var at := _site_map(index)
 		var center := _screen(at, map)
@@ -673,7 +764,7 @@ func _draw() -> void:
 		draw_string_outline(font,label.point,label.text,HORIZONTAL_ALIGNMENT_LEFT,-1,11,4,Color("#102128"))
 		draw_string(font,label.point,label.text,HORIZONTAL_ALIGNMENT_LEFT,-1,11,INK)
 	var fort: int = terrain.fort_index_at(player_at)
-	if fort>=0:
+	if fort>=0 and _known_site(fort):
 		nearest = String(World.POIS[fort][0]).capitalize()+" / Fortress"
 		nearest_distance = player_at.distance_to(_site_map(fort))
 	var at := _screen(player_at.clamp(_map_bounds().position,_map_bounds().end), map)
@@ -684,15 +775,13 @@ func _draw() -> void:
 		at+(-heading*4.5-heading.orthogonal()*4.0)*ui]),Color.WHITE)
 	var bottom := map.end.y + 30.0*ui
 	var distance_text := "%.0f ft" % (nearest_distance * 3.28084) if nearest_distance < 161.0 else "%.2f mi" % (nearest_distance / 1609.344)
-	var has_legend := side>460.0 and ui==1.0
-	var near_size := roundi(14*ui)
-	var near_text := _fit_text(font,"Nearest: %s · %s" % [nearest,distance_text],side-235.0 if has_legend else text_width,near_size)
-	draw_string(font,Vector2(footer_left,bottom),near_text,HORIZONTAL_ALIGNMENT_LEFT,-1,near_size,INK)
-	if has_legend:
-		var legend := Vector2(map.end.x - 212.0, bottom)
-		draw_string(font, legend, "●  Settlement", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, AQUA)
-		draw_string(font, legend + Vector2(81,0), "◆  Boss", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, BOSS_INK)
-		draw_string(font, legend + Vector2(146,0), "▲  Anomaly", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ANOMALY)
+	var footer := footer_layout(map,size.x,font,ui,"Nearest: %s · %s" % [nearest,distance_text])
+	var near_size: int = footer.near_size
+	draw_string(font,Vector2(footer.left,bottom),footer.near_text,HORIZONTAL_ALIGNMENT_LEFT,-1,near_size,INK)
+	var inks: Array[Color] = [AQUA,BOSS_INK,ANOMALY]
+	for index in footer.entries.size():
+		var entry: Dictionary = footer.entries[index]
+		draw_string(font,Vector2(entry.left,bottom),entry.text,HORIZONTAL_ALIGNMENT_LEFT,-1,footer.legend_size,inks[index])
 	draw_string(font,map.position+Vector2(side-23.0*ui,26.0*ui),"N",HORIZONTAL_ALIGNMENT_LEFT,-1,near_size,INK)
 	var one_mile := side * 1609.344 / _map_bounds().size.x
 	var scale_at := Vector2(map.end.x-one_mile-12.0*ui,map.end.y-15.0*ui)
@@ -708,29 +797,135 @@ func _draw() -> void:
 		draw_circle(pin_at,7.0*ui,Color("#131b29"),true,-1,true)
 		draw_arc(pin_at,6.0*ui,0,TAU,24,PIN,2*ui,true)
 		draw_circle(pin_at,2.1*ui,PIN,true,-1,true)
-		var label_at := pin_at+Vector2(9 if pin_at.x<map.end.x-34*ui else -29,-6)*ui
-		draw_string_outline(font,label_at,"PIN",HORIZONTAL_ALIGNMENT_LEFT,-1,roundi(11*ui),roundi(4*ui),Color("#131b29"))
-		draw_string(font,label_at,"PIN",HORIZONTAL_ALIGNMENT_LEFT,-1,roundi(11*ui),PIN)
+		var pin_label := marker_label_layout(map,font,pin_at,"PIN",ui,roundi(11*ui),125.0*ui,roundi(4*ui))
+		draw_string_outline(font,pin_label.at,pin_label.text,HORIZONTAL_ALIGNMENT_LEFT,-1,roundi(11*ui),roundi(4*ui),Color("#131b29"))
+		draw_string(font,pin_label.at,pin_label.text,HORIZONTAL_ALIGNMENT_LEFT,-1,roundi(11*ui),PIN)
 	if travel_loading:
-		var card := Rect2(map.get_center()-Vector2(117,23),Vector2(234,46))
-		draw_rect(card,Color("#101f28"))
-		draw_rect(card,AQUA,false,1.4)
-		draw_string(font,card.position+Vector2(0,29),"PREPARING LANDING",HORIZONTAL_ALIGNMENT_CENTER,card.size.x,15,INK)
+		_draw_travel_notice(map,font,"PREPARING LANDING",AQUA,234.0,15)
 	elif not travel_blocked_hint.is_empty():
-		var card := Rect2(map.get_center()-Vector2(163,23),Vector2(326,46))
-		draw_rect(card,Color("#101f28"))
-		draw_rect(card,Color("#ffad62"),false,1.4)
-		draw_string(font,card.position+Vector2(0,29),travel_blocked_hint,HORIZONTAL_ALIGNMENT_CENTER,card.size.x,13,INK)
+		_draw_travel_notice(map,font,travel_blocked_hint,Color("#ffad62"),326.0,13)
+
+
+static func header_layout(map: Rect2,canvas_width: float,font: Font,ui: float,region: String) -> Dictionary:
+	var left := maxf(8.0,map.position.x-9.0)
+	var right := maxf(left,minf(canvas_width-8.0,map.end.x+9.0))
+	var available := right-left
+	var title_size := roundi(21.0*ui)
+	var region_size := roundi(12.0*ui)
+	var region_width := minf(available*.36,font.get_string_size(region,HORIZONTAL_ALIGNMENT_LEFT,-1,region_size).x)
+	var region_text := _fit_text(font,region,region_width,region_size)
+	region_width = font.get_string_size(region_text,HORIZONTAL_ALIGNMENT_LEFT,-1,region_size).x
+	var gap := minf(12.0*ui,available*.05) if not region_text.is_empty() else 0.0
+	var title_width := maxf(0.0,available-region_width-gap)
+	var full_title := "ASHFALL BASIN   /   FIELD ATLAS"
+	var title := full_title if font.get_string_size(full_title,HORIZONTAL_ALIGNMENT_LEFT,-1,title_size).x<=title_width else "ASHFALL FIELD ATLAS"
+	return {"title":_fit_text(font,title,title_width,title_size),"title_left":left,"title_size":title_size,
+		"region":region_text,"region_left":right-region_width,"region_size":region_size,"right":right,"gap":gap}
+
+
+static func marker_label_layout(map: Rect2,font: Font,center: Vector2,message: String,ui: float,point_size: int,max_width: float,outline: int) -> Dictionary:
+	var inset := float(outline)+2.0
+	var left := map.position.x+inset
+	var right := map.end.x-inset
+	var min_baseline := map.position.y+inset+font.get_ascent(point_size)
+	var max_baseline := map.end.y-inset-font.get_descent(point_size)
+	if right<=left or max_baseline<min_baseline:
+		return {"text":"","at":map.get_center()}
+	var gap := 10.0*ui
+	var room_left := maxf(0.0,center.x-gap-left)
+	var room_right := maxf(0.0,right-center.x-gap)
+	var at_right := room_right>=room_left
+	var width := minf(max_width,maxf(room_left,room_right))
+	var label := _fit_text(font,message,width,point_size)
+	var span := font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,point_size).x
+	var x := center.x+gap if at_right else center.x-gap-span
+	return {"text":label,"at":Vector2(clampf(x,left,maxf(left,right-span)),
+		clampf(center.y-6.0*ui,min_baseline,max_baseline))}
+
+
+static func footer_layout(map: Rect2,canvas_width: float,font: Font,ui: float,nearest: String) -> Dictionary:
+	var left := maxf(8.0,map.position.x-9.0)
+	var right := maxf(left,minf(canvas_width-8.0,map.end.x+9.0))
+	var available := right-left
+	var near_size := roundi(14.0*ui)
+	var legend_size := roundi(12.0*ui)
+	var gap := 10.0*ui
+	var labels: Array[String] = ["●  Settlement","◆  Boss","▲  Anomaly"]
+	var widths: Array[float] = []
+	var legend_width := gap*2.0
+	for label in labels:
+		var width := font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,legend_size).x
+		widths.append(width)
+		legend_width+=width
+	var entries: Array[Dictionary] = []
+	var near_width := available
+	if map.size.x>460.0 and ui==1.0 and available>=legend_width+gap+120.0:
+		var cursor := right-legend_width
+		near_width=cursor-gap-left
+		for index in labels.size():
+			entries.append({"text":labels[index],"left":cursor,"width":widths[index]})
+			cursor+=widths[index]+gap
+	return {"left":left,"right":right,"near_size":near_size,"legend_size":legend_size,
+		"near_text":_fit_text(font,nearest,near_width,near_size),"entries":entries,"gap":gap}
+
+
+static func travel_notice_layout(map: Rect2,font: Font,message: String,preferred_width: float,point_size: int) -> Dictionary:
+	var text_width := font.get_string_size(message,HORIZONTAL_ALIGNMENT_LEFT,-1,point_size).x
+	var logical := Vector2(maxf(preferred_width,ceilf(text_width)+24.0),
+		maxf(46.0,ceilf(font.get_height(point_size))+16.0))
+	var margin := minf(6.0,minf(map.size.x,map.size.y)*.08)
+	var available := (map.size-Vector2.ONE*2.0*margin).max(Vector2.ZERO)
+	var factor := clampf(minf(available.x/logical.x,available.y/logical.y),0.0,1.0)
+	var visual := logical*factor
+	return {"rect":Rect2(map.get_center()-visual*.5,visual),"logical":logical,"factor":factor}
+
+
+func _draw_travel_notice(map: Rect2,font: Font,message: String,ink: Color,preferred_width: float,point_size: int) -> void:
+	var layout := travel_notice_layout(map,font,message,preferred_width,point_size)
+	var factor: float = layout.factor
+	if factor<=0.0:
+		return
+	var visual: Rect2 = layout.rect
+	var logical: Vector2 = layout.logical
+	draw_set_transform(visual.position,0.0,Vector2.ONE*factor)
+	var card := Rect2(Vector2.ZERO,logical)
+	draw_rect(card,Color("#101f28"))
+	draw_rect(card,ink,false,1.4)
+	var baseline := (logical.y-font.get_height(point_size))*.5+font.get_ascent(point_size)
+	draw_string(font,Vector2(0,baseline),message,HORIZONTAL_ALIGNMENT_CENTER,logical.x,point_size,INK)
+	draw_set_transform(Vector2.ZERO)
+
+
+static func detail_line_layout(font: Font,message: String,point_size: int,space: Rect2) -> Dictionary:
+	var logical := Vector2(maxf(1.0,font.get_string_size(message,HORIZONTAL_ALIGNMENT_LEFT,-1,point_size).x),
+		maxf(1.0,font.get_height(point_size)))
+	var factor := clampf(minf(space.size.x/logical.x,space.size.y/logical.y),0.0,1.0)
+	var extent := logical*factor
+	var origin := space.position+Vector2(0,(space.size.y-extent.y)*.5)
+	return {"rect":Rect2(origin,extent),"factor":factor,"text":message}
+
+
+func _draw_detail_line(font: Font,message: String,point_size: int,space: Rect2,ink: Color) -> void:
+	var layout := detail_line_layout(font,message,point_size,space)
+	var factor: float = layout.factor
+	if factor<=0.0:
+		return
+	var visual: Rect2 = layout.rect
+	draw_set_transform(visual.position,0.0,Vector2.ONE*factor)
+	draw_string(font,Vector2(0,font.get_ascent(point_size)),message,HORIZONTAL_ALIGNMENT_LEFT,-1,point_size,ink)
+	draw_set_transform(Vector2.ZERO)
 
 
 func _draw_target_card(map: Rect2,font: Font,title: String,help: String,ink: Color) -> void:
 	var ui := _ui_scale()
 	var left := maxf(8.0,map.position.x-9.0)
-	var width := size.x-left-8.0
-	var heading_size := roundi(13*ui)
-	var help_size := roundi(11*ui)
-	draw_string(font,Vector2(left,map.end.y+51*ui),_fit_text(font,title.to_upper(),width,heading_size),HORIZONTAL_ALIGNMENT_LEFT,-1,heading_size,ink)
-	draw_string(font,Vector2(left,map.end.y+66*ui),_fit_text(font,help,width,help_size),HORIZONTAL_ALIGNMENT_LEFT,-1,help_size,ink)
+	var width := maxf(0.0,size.x-left-8.0)
+	var heading_top := map.end.y+37.0*ui
+	var help_top := map.end.y+54.0*ui
+	var heading_space := Rect2(Vector2(left,heading_top),Vector2(width,maxf(0.0,minf(16.0*ui,size.y-heading_top-2.0))))
+	var help_space := Rect2(Vector2(left,help_top),Vector2(width,maxf(0.0,minf(15.0*ui,size.y-help_top-2.0))))
+	_draw_detail_line(font,title.to_upper(),roundi(13*ui),heading_space,ink)
+	_draw_detail_line(font,help,roundi(11*ui),help_space,ink)
 
 # The twin-keel station uses a unique silhouette on both maps.
 # Derive the marker from the actual show payload, including the
@@ -775,6 +970,8 @@ func _draw_waypoints(map: Rect2,font: Font,target: Vector2i) -> void:
 	var hover := target.x
 	for index in _waypoints.size():
 		var point: Dictionary = _waypoints[index]
+		if not _known_waypoint(point):
+			continue
 		var center := _waypoint_screen(point,map)
 		var edge := TOWER_ONLINE if point["unlocked"] else (BOSS_INK if point.get("boss",false) else TOWER_LOCKED)
 		var active := index==hover
@@ -782,14 +979,10 @@ func _draw_waypoints(map: Rect2,font: Font,target: Vector2i) -> void:
 			draw_set_transform(Vector2.ZERO)
 			draw_circle(center,(8.0 if active else 6.0)*ui,Color("#263a33"))
 			draw_arc(center,(8.0 if active else 6.0)*ui,0.0,TAU,16,FRIENDLY_INK,1.5,true)
-			var at_right := map.end.x-center.x>=center.x-map.position.x
-			var available := maxf(0.0,(map.end.x-center.x if at_right else center.x-map.position.x)-14.0*ui)
 			var font_px := roundi(12*ui)
-			var label := _fit_text(font,point.title,minf(available,125.0*ui),font_px)
-			var span := font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,font_px).x
-			var start := center+Vector2(10.0*ui if at_right else -10.0*ui-span,-6.0*ui)
-			draw_string_outline(font,start,label,HORIZONTAL_ALIGNMENT_LEFT,-1,font_px,3,Color("#263a33"))
-			draw_string(font,start,label,HORIZONTAL_ALIGNMENT_LEFT,-1,font_px,FRIENDLY_INK)
+			var label := marker_label_layout(map,font,center,point.title,ui,font_px,125.0*ui,3)
+			draw_string_outline(font,label.at,label.text,HORIZONTAL_ALIGNMENT_LEFT,-1,font_px,3,Color("#263a33"))
+			draw_string(font,label.at,label.text,HORIZONTAL_ALIGNMENT_LEFT,-1,font_px,FRIENDLY_INK)
 			continue
 		draw_set_transform(center,0.0,Vector2.ONE*ui)
 		center = Vector2.ZERO
@@ -818,7 +1011,7 @@ func _draw_waypoints(map: Rect2,font: Font,target: Vector2i) -> void:
 			draw_arc(center+Vector2(0,-0.8),2.6,PI,TAU,12,edge,1.05,true)
 			draw_rect(Rect2(center+Vector2(-3,-0.7),Vector2(6,4.6)),edge)
 	draw_set_transform(Vector2.ZERO)
-	if hover>=0 and hover<_waypoints.size():
+	if hover>=0 and hover<_waypoints.size() and _known_waypoint(_waypoints[hover]):
 		var chosen: Dictionary = _waypoints[hover]
 		var ink := TOWER_ONLINE if chosen["unlocked"] else TOWER_LOCKED
 		var legend := "SELECT TO FAST TRAVEL" if chosen["unlocked"] else ("CLIMB TO THE SUMMIT BOSS · SELECT TO PIN" if chosen.get("boss",false) else "DEFEAT COMMANDER · SELECT TO PIN")
