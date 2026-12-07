@@ -41,6 +41,34 @@ func _run()->void:
 	if w._far_canopy==null:
 		quit(1)
 		return
+	# A marked distant view of Meridian showed a bright rectangle above
+	# the real carrier. Check actual proxy ownership at both visibility
+	# thresholds, independently of detailed terrain residency.
+	var hub_group:Vector2i=w._coarse_key(w._cell(World.HUB_MAP))
+	var hub_rows:Array=w._proxy_bins[hub_group]
+	var hub_index: int = -1
+	for i in hub_rows.size():
+		if int(hub_rows[i][1])==World.HUB_SITE and int(hub_rows[i][2])==0:
+			hub_index=i
+			break
+	check(hub_index>=0,"Meridian retains a distant skyline entry")
+	if hub_index>=0:
+		var hub_cell:Vector2i=w._cell(World.HUB_MAP)
+		var only:Dictionary={hub_group:true}
+		w._update_party_ship_visibility(1550.0*1550.0)
+		w._refresh_proxies(hub_cell,only)
+		check(w.base.visible and hub_index in w._proxy_exclusions[hub_group],"visible carrier excludes its overlapping skyline")
+		w._update_party_ship_visibility(1800.0*1800.0)
+		check(w._dirty_proxy_groups.has(hub_group),"ship visibility change invalidates its skyline immediately")
+		w._refresh_proxies(hub_cell,only)
+		check(not w.base.visible and not hub_index in w._proxy_exclusions[hub_group],"hidden carrier retains its distant silhouette")
+		w._party_ship_show=true
+		w._update_party_ship_visibility(1800.0*1800.0)
+		w._refresh_proxies(hub_cell,only)
+		check(w.base.visible and hub_index in w._proxy_exclusions[hub_group],"festival visibility also excludes the placeholder")
+		w._party_ship_show=false
+		w._update_party_ship_visibility(0.0)
+		w._refresh_proxies(hub_cell,only)
 	var cell:=w._cell(Vector2(40,5250))
 	var focus:Vector2=w._origin(cell)+w._cell_extent(cell)*.5
 	w._focus=cell
