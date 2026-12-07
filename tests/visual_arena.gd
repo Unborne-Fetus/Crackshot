@@ -61,11 +61,15 @@ func _run() -> void:
 	var route := hub.get_node("KeelRouteGuideLenses") as Node3D
 	var room_draws := 0
 	var guides := 0
-	for child: Node in port.get_children():
-		room_draws += int(child is MeshInstance3D)
+	# Count actual visible surfaces, including the connecting room,
+	# rather than hidden authoring descriptors retained for geometry tests.
+	for child: MeshInstance3D in port.find_children("*","MeshInstance3D",true,false):
+		if child.is_visible_in_tree():
+			room_draws += child.mesh.get_surface_count()
 	for child: Node in route.get_children():
 		guides += int(child is MeshInstance3D)
-	_expect(room_draws >= 24 and room_draws <= 50 and guides == 24,"live room dressing and guides stay in their bounded draw budget")
+	_expect(room_draws >= 24 and room_draws <= 50 and guides == 24,"live room dressing and guides stay in their bounded draw budget: "+str(room_draws))
+	print("CRACKSHOT TRAINING RENDER BUDGET: ",room_draws," visible surfaces including connector; ",guides," guides")
 	_expect(level.recover_meridian_room_checkpoint(level.open_world.base.to_global(Vector3(0,11,0))) == level.spawn_point,
 		"legacy removed hall checkpoint returns to safe spawn")
 	var basin := Vector3(250,90,-5800)

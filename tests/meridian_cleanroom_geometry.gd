@@ -562,6 +562,21 @@ func _run() -> void:
 	_check(connector.has_node("LinkEntryGlazingSill") and connector.has_node("LinkEntryGlazingHeader"),"connector framing caps both ends of pane height")
 	_check(port.find_children("SharedRoomGlazingMullion*","MeshInstance3D",false,false).size()==5,"fixed middle frontage has five mullions")
 	_check(connector.find_children("LinkEntryGlazing*","StaticBody3D",false,false).is_empty(),"trim does not duplicate glass collision")
+	var merged_frames:=port.find_children("TrainingGlazingBatch*","MeshInstance3D",true,false)
+	_check(merged_frames.size()==4,"one merged fixed steel surface for each training room and connector")
+	var merged_count:=0
+	for merged_frame:MeshInstance3D in merged_frames:
+		var count:int=merged_frame.get_meta(&"source_part_count",0)
+		merged_count+=count
+		_check(merged_frame.visible and merged_frame.material_override==support
+			and merged_frame.mesh.get_surface_count()==1 and merged_frame.mesh.get_faces().size()==count*36,
+			"merged frame retains every box triangle in one shared steel surface")
+	var source_frame_count:=0
+	for original:MeshInstance3D in port.find_children("*","MeshInstance3D",true,false):
+		if n._fixed_glazing_trim(String(original.name)) and not String(original.name).begins_with("TrainingGlazingBatch"):
+			source_frame_count+=1
+			_check(not original.visible,"batched source does not produce an extra render draw")
+	_check(merged_count==source_frame_count and merged_count>=24,"every fixed frame is represented exactly once in a merged surface")
 	var entry_profiles:=port.find_children("SharedRoomGlazingMullion*","MeshInstance3D",false,false)
 	entry_profiles.append_array(connector.find_children("LinkEntryGlazingMullion*","MeshInstance3D",false,false))
 	_check(entry_profiles.size()==6,"shared frontage retains six continuous rail infill posts")

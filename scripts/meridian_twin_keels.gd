@@ -1742,6 +1742,7 @@ func _port_rooms() -> void:
 	var n:=_parent("PortTraining")
 	var rooms:=["Tutorial","PressureHall","SentryFoundry"]
 	for i in rooms.size():
+		var first_part:=n.get_child_count()
 		var z:float=[60.,35.,-35.][i]
 		_box(n,rooms[i]+"Roof",Vector3(-100,18.1,z),Vector3(27.7,.72,22.7),"panel",true)
 		_box(n,rooms[i]+"ExteriorGlass",Vector3(-113.4,14.4,z),Vector3(.27,6.8,22.17),"glass",true)
@@ -1795,6 +1796,7 @@ func _port_rooms() -> void:
 		_box(n,rooms[i]+"CeilingLightSeat",Vector3(-100,17.7175,z),Vector3(10.12,.055,.49),"frame")
 		_box(n,rooms[i]+"CeilingLight",Vector3(-100,17.63,z),Vector3(10.0,.13,.39),"light")
 		_glow(n,Vector3(-101,16,z),12,.8)
+		_batch_training_trim(n,first_part,"TrainingGlazingBatch"+str(i))
 	var link:=Node3D.new()
 	link.name="CombatSimConnection"
 	n.add_child(link)
@@ -1816,6 +1818,31 @@ func _port_rooms() -> void:
 	# The overlap with the portal sightline is deliberate; both flanks
 	# remain open and the connecting centerline has walkable clearance.
 	_box(link,"LiveLaneBaffle",Vector3(-103.50,12.60,41.45),Vector3(7.5,3.2,.48),"panel",true)
+	_batch_training_trim(link,0,"TrainingGlazingBatch3")
+
+func _batch_training_trim(parent:Node3D,first_part:int,label_:String) -> void:
+	# A single static surface per room retains independent room culling.
+	# Keep the individual non-rendering source nodes for geometry checks.
+	# Glass, collision, lenses and any dynamic finishes are not batched.
+	var builder:=SurfaceTool.new()
+	builder.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var parts:Array[MeshInstance3D]=[]
+	for i in range(first_part,parent.get_child_count()):
+		var part:=parent.get_child(i) as MeshInstance3D
+		if part==null or not _fixed_glazing_trim(String(part.name)):
+			continue
+		builder.append_from(part.mesh,0,part.transform)
+		parts.append(part)
+	if parts.is_empty():
+		return
+	var batch:=MeshInstance3D.new()
+	batch.name=label_
+	batch.mesh=builder.commit()
+	batch.material_override=parts[0].material_override
+	batch.set_meta(&"source_part_count",parts.size())
+	parent.add_child(batch)
+	for part:MeshInstance3D in parts:
+		part.hide()
 
 func _port_profile() -> void:
 	var n:=_parent("ContinuousPortRoofAndGlazedTrainingElevation")
@@ -2264,7 +2291,7 @@ func _fixed_glazing_trim(label_: String) -> bool:
 			"MuseumBaseRail","MuseumCrownRail","MuseumGlazingMullion","MuseumEndSill","MuseumEndHeader",
 			"MuseumEndWindowMullion","OutboardReturnSill","OutboardReturnCrown","OutboardWindowMullion",
 			"InboardReturnSill","InboardReturnCrown","InboardWindowMullion",
-			"TrainingExteriorWindowSill","TrainingExteriorWindowHeader","TrainingExteriorWindowMullion",
+			"TrainingExteriorWindowSill","TrainingExteriorWindowHeader","TrainingExteriorWindowMullion","TrainingGlazingBatch",
 			"TutorialPortalSill","TutorialPortalJamb","TutorialOuterMullion","TutorialPortalHeader",
 			"SharedRoomGlazingSill","SharedRoomGlazingHeader","SharedRoomGlazingMullion",
 			"LinkEntryGlazingSill","LinkEntryGlazingHeader","LinkEntryGlazingMullion",

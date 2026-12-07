@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 596 (v0.596.0)
+
+- Merge fixed training-gallery glazing frames into four room-local steel surfaces, preserving their exact geometry, collision, materials and individual fixture descriptors. Check the original Web draw budget against actual visible surfaces including the connector, without raising its limit.
+
 ## Field Test 595 (v0.595.0)
 
 - Keep the Ghostlight ore cage visible at its parked floor across streaming. Fit an open boarding pocket and flush summit threshold, animate the two safety walls, and add a working ride lever within the cage. Verify grounded travel in both directions and separately test the cage arriving empty.
