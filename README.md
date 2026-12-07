@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 680 (v0.680.0)
+
+- Butt both skybridge museum-neck panes against the perpendicular gallery glass at x=71.89 and the two decorative shoe rails against the thicker base-rail face at x=71.78. Remove crossing glazing while preserving the original roof, doorway, jambs and solid pane thickness. Verify both contact strips and twelve directional collision probes.
+
 ## Field Test 679 (v0.679.0)
 
 - Complete attachment regression coverage for the original three wildlife models: witness the twelve existing skinned leg roots of Emberback and Glasshorn, and all four Lumawing thorax pivots. Preserve the authored geometry and use the same real mesh intersection checks as the newer roster.
