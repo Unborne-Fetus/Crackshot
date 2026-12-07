@@ -202,9 +202,24 @@ func _cache_station() -> void:
 			keel.append(terrain._map(hub.to_global(Vector3(side*b.x,0,b.y))))
 		_station_lines.append(keel)
 	var bridge:=PackedVector2Array()
-	for z:float in [-4.38,4.38]:
-		for x:float in [-66.15,72.0]:
-			bridge.append(terrain._map(hub.to_global(Vector3(x,0,z))))
+	# Use the complete glazed corridor, including its unequal necks.
+	# The central deck alone stops short of the port doorway.
+	var bridge_root:=hub.get_node_or_null("SkybridgeBelowTrack") as Node3D
+	if bridge_root!=null:
+		for pair:Array in [["PortBridgeNeckWallSouth","MuseumBridgeNeckGlass"],["PortBridgeNeckWallNorth","MuseumBridgeNeckGlass"]]:
+			var port_wall:=bridge_root.get_node_or_null(pair[0]) as MeshInstance3D
+			var museum_wall:MeshInstance3D=null
+			if port_wall!=null:
+				for candidate:MeshInstance3D in bridge_root.find_children(pair[1]+"*","MeshInstance3D",false,false):
+					if signf(candidate.position.z)==signf(port_wall.position.z):
+						museum_wall=candidate
+						break
+			if port_wall==null or museum_wall==null:
+				continue
+			var left:=port_wall.get_aabb().position.x
+			var right:=museum_wall.get_aabb().end.x
+			bridge.append(terrain._map(port_wall.to_global(Vector3(left,0,0))))
+			bridge.append(terrain._map(museum_wall.to_global(Vector3(right,0,0))))
 	_station_lines.append(bridge)
 	var ramp:=PackedVector2Array()
 	# The paved starboard lane extends 5.5 m either side of its center.

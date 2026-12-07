@@ -118,6 +118,10 @@ func _run() -> void:
 		check(station_lines[5].size()==256 and station_lines[6].size()==256,"both track boundaries match all 128 authored edges")
 		var hub:Node3D=world.base._new_hub
 		var origin:Vector2=world._map(hub.global_position)
+		var bridge_outline:PackedVector2Array=station_lines[2]
+		for i in range(0,bridge_outline.size(),2):
+			var side:float=-1.0 if i==0 else 1.0
+			check(bridge_outline[i].distance_to(world._map(hub.to_global(Vector3(-67.02,0,side*4.38))))<.01 and bridge_outline[i+1].distance_to(world._map(hub.to_global(Vector3(71.89,0,side*4.38))))<.01,"bridge outline spans both real glazing necks to their doorway edges")
 		var starboard_outline:PackedVector2Array=station_lines[3]
 		check(absf(starboard_outline[0].distance_to(starboard_outline[2])-11.0)<.01 and absf(starboard_outline[1].distance_to(starboard_outline[3])-11.0)<.01,"starboard outline matches the actual eleven-meter paved lane at both ends")
 		var lane:=hub.get_node("StarboardArrival/SlopingArrivalLane") as MeshInstance3D
