@@ -8,6 +8,7 @@ on:
       - 'tools/stage_original_score.py'
       - 'scripts/frontier_score.gd'
       - 'tests/field_radio.gd'
+      - 'tests/frontier_score_comfort.gd'
       - 'tests/widescreen.gd'
       - 'tests/charging_pod_tv.gd'
   workflow_dispatch:

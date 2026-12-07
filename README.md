@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 614 (v0.614.0)
+
+- Release stopped soundtrack streams before queued selection changes, preserving audible crossfades while preventing silent voices from holding up the next recording. Extend the focused score regression for interruption, fade envelopes, disable and restart.
+
 ## Field Test 613 (v0.613.0)
 
 - Map port-ramp terrain grading and foliage clearance through the actual rotated station transform. Remove the misplaced cut on the opposite side, and assert live world-to-grade coordinates at all 21 lower-ramp and apron samples.
