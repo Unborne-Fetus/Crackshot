@@ -1,7 +1,34 @@
 extends RefCounted
 ## Shared portrait and landscape guidance geometry assertions.
 
+static func check_modal_fit(game: Node,check: Callable) -> void:
+	var panels: Array[Panel] = [game.graphics_card,game.options_card,game.menu_card,
+		game._jukebox_card,game._playtest_card,game._title_report_card,game.clear_card]
+	for optional: Panel in [game._playtest_stream_card,game._playtest_stream_clear_card]:
+		if is_instance_valid(optional):
+			panels.append(optional)
+	for viewport_size: Vector2 in [Vector2(1152,648),Vector2(1512,648),Vector2(590,920),
+		Vector2(320,640),Vector2(640,320),Vector2(1152,2045)]:
+		game._layout_graphics_for(viewport_size)
+		for panel: Panel in panels:
+			if not is_instance_valid(panel):
+				check.call(false,"expected centered modal exists")
+				continue
+			var extent: Vector2 = panel.size*panel.scale
+			check.call(extent.x<=viewport_size.x*.92+.1 and extent.y<=viewport_size.y*.92+.1,
+				str(panel.name)+": modal fits "+str(viewport_size))
+			check.call(panel.pivot_offset.is_equal_approx(panel.size*.5),
+				str(panel.name)+": modal scales about its center")
+			check.call(panel.scale.x>0.0 and is_equal_approx(panel.scale.x,panel.scale.y),
+				str(panel.name)+": aspect ratio and visibility are preserved")
+	game._layout_graphics_for(Vector2(1152,648))
+	for panel: Panel in panels:
+		if is_instance_valid(panel) and panel.size.x<=1152*.92 and panel.size.y<=648*.92:
+			check.call(panel.scale.is_equal_approx(Vector2.ONE),str(panel.name)+": desktop size restores")
+	game._update_graphics_layout()
+
 static func check_layout(game: Node,check: Callable) -> void:
+	check_modal_fit(game,check)
 	var prior_title: String = game.navigation_title.text
 	var prior_hint: String = game.navigation_hint.text
 	var long_hint := "AIM AT A HUB SURFACE AND HOLD V TO POLISH  /  H: OPTICS  /  E: RADIO  /  ESC: PAUSE  /  N MARK · HOLD N TO DESCRIBE  /  WALK BACK TO ATRIUM"

@@ -4512,6 +4512,7 @@ func _build_playtest_stream() -> void:
 	menu.add_child(_playtest_queue_view)
 	_playtest_queue_view.setup(_playtest_stream)
 	_playtest_queue_view.closed.connect(_close_playtest_queue_view)
+	_update_graphics_layout()
 
 func _build_playtest() -> void:
 	_playtest_card = Panel.new()
@@ -4897,6 +4898,14 @@ func _build_graphics_options() -> void:
 func _update_graphics_layout() -> void:
 	_layout_graphics_for(get_viewport().get_visible_rect().size)
 
+# Centered dialogs keep their authored control sizes and fit as a unit.
+func _fit_centered_card(panel: Panel,visible_size: Vector2,maximum: float = 1.0) -> void:
+	if not is_instance_valid(panel) or panel.size.x<=0.0 or panel.size.y<=0.0:
+		return
+	panel.pivot_offset = panel.size*.5
+	var limit := minf(visible_size.x*.92/panel.size.x,visible_size.y*.92/panel.size.y)
+	panel.scale = Vector2.ONE*clampf(limit,.001,maximum)
+
 func _layout_graphics_for(visible_size: Vector2) -> void:
 	if not is_instance_valid(graphics_card):
 		return
@@ -4905,15 +4914,16 @@ func _layout_graphics_for(visible_size: Vector2) -> void:
 	var extra := stride*maxi(0,GRAPHICS.KEYS.size()-6)
 	var height := (612.0 if portrait else 440.0)+extra
 	var row_height := 61.0 if portrait else 34.0
-	var factor := clampf(minf(visible_size.x*.92/500.0,visible_size.y*.92/height),1.0,2.15) if portrait else 1.0
 	_dock(graphics_card,Vector2(.5,.5),Vector2(-250,-height*.5),Vector2(500,height))
-	graphics_card.pivot_offset = Vector2(250,height*.5)
-	graphics_card.scale = Vector2.ONE*factor
-	# Scale the entry points as well; an oversized child menu alone is
-	# not usable on a tall touch screen.
+	_fit_centered_card(graphics_card,visible_size,2.15 if portrait else 1.0)
+	# Keep both the entry points and every secondary fixed-size dialog
+	# inside the same safe area, including unusually short windows.
+	var entry_max := maxf(1.0,graphics_card.scale.x) if portrait else 1.0
 	for panel: Panel in [options_card,menu_card]:
-		panel.pivot_offset = panel.size*.5
-		panel.scale = Vector2.ONE*(minf(factor,maxf(1.0,visible_size.y*.92/panel.size.y)) if portrait else 1.0)
+		_fit_centered_card(panel,visible_size,entry_max)
+	for panel: Panel in [_jukebox_card,_playtest_card,_title_report_card,
+		_playtest_stream_card,_playtest_stream_clear_card,clear_card]:
+		_fit_centered_card(panel,visible_size)
 	_place(graphics_profile,Vector2(245,17 if portrait else 29),Vector2(223,row_height))
 	_style_graphics_selector(graphics_profile,portrait)
 	if is_instance_valid(jukebox_picker):
@@ -5331,6 +5341,7 @@ Settings and controls are kept.",17,MUTED),Vector2(30,93),Vector2(440,86))
 	erase.add_theme_color_override("font_color",Color("#ffaaa2"))
 	erase.pressed.connect(_confirm_clear_save)
 	clear_card.hide()
+	_update_graphics_layout()
 	# All entry-only state and actions are rendered by the separate title.
 	menu_card.hide()
 	_show_menu_entry("PlayCampaign",play_button)
