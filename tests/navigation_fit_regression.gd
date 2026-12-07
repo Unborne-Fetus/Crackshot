@@ -118,6 +118,21 @@ static func check_layout(game: Node,check: Callable) -> void:
 	game._set_navigation_text(prior_title,prior_hint)
 	game._layout_navigation_for(Vector2(1152,648))
 
+	var top_panel: Panel = game.boss_panel
+	for viewport_size: Vector2 in [Vector2(1152,648),Vector2(320,640),Vector2(640,160),Vector2(120,60),Vector2(24,16),Vector2(1152,648)]:
+		game._layout_top_status_panel_for(viewport_size)
+		var extent := top_panel.size*top_panel.scale
+		var left := viewport_size.x*.5-extent.x*.5
+		check.call(left>=-.1 and left+extent.x<=viewport_size.x+.1
+			and top_panel.offset_top>=-.1 and top_panel.offset_top+extent.y<=viewport_size.y+.1,
+			"top status panel stays inside the viewport")
+		check.call(top_panel.scale.x>0.0 and is_equal_approx(top_panel.scale.x,top_panel.scale.y),
+			"top status panel retains its aspect ratio")
+		if viewport_size==Vector2(1152,648):
+			check.call(top_panel.scale.is_equal_approx(Vector2.ONE)
+				and is_equal_approx(top_panel.offset_top,16.0),"desktop top status panel restores")
+	game._layout_top_status_panel()
+
 	var radio: Label = game.radio_status_label
 	var status_panel := game.hud.get_node("WeaponPanel") as Panel
 	var previous: String = radio.text

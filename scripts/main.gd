@@ -1528,6 +1528,20 @@ func _set_radio_status_text(status: String) -> bool:
 func _layout_radio_status() -> void:
 	_layout_radio_status_for(get_viewport().get_visible_rect().size)
 
+func _layout_top_status_panel_for(visible_size: Vector2) -> void:
+	if not is_instance_valid(boss_panel):
+		return
+	const EXTENT := Vector2(504,67)
+	var margin := minf(16.0,minf(visible_size.x*.08,visible_size.y*.08))
+	var factor := clampf(minf((visible_size.x-2.0*margin)/EXTENT.x,
+		(visible_size.y*.4-margin)/EXTENT.y),.001,1.0)
+	_dock(boss_panel,Vector2(.5,0),Vector2(-EXTENT.x*.5,margin),EXTENT)
+	boss_panel.pivot_offset = Vector2(boss_panel.size.x*.5,0)
+	boss_panel.scale = Vector2.ONE*factor
+
+func _layout_top_status_panel() -> void:
+	_layout_top_status_panel_for(get_viewport().get_visible_rect().size)
+
 func _layout_field_status_panel_for(visible_size: Vector2) -> float:
 	var panel := hud.get_node_or_null("WeaponPanel") as Panel
 	if not is_instance_valid(panel):
@@ -5312,6 +5326,8 @@ func _build_ui() -> void:
 	boss_health.add_theme_stylebox_override("background",_style(Color("#292430"),Color.TRANSPARENT,2))
 	boss_panel.add_child(boss_health)
 	_place(boss_health,Vector2(10,45),Vector2(484,14))
+	get_viewport().size_changed.connect(_layout_top_status_panel)
+	_layout_top_status_panel()
 	boss_panel.hide()
 
 
