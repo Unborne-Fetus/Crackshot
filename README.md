@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 643 (v0.643.0)
+
+- Fit the rear museum sill and crown into their side-rail profiles without coplanar overlapping surfaces. Verify both corners, vertical alignment, existing side widths and unchanged rear glazing collision.
+
 ## Field Test 642 (v0.642.0)
 
 - Correct compact navigation placement using captured logical extents and rounded scaled offsets. Check transformed bounds rather than unscaled label offsets.

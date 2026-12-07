@@ -301,6 +301,24 @@ func _run() -> void:
 		var rib_witness:=Vector3(91,soffit_y-.05,gallery_rib.position.z)
 		var rib_contact:=cast(rib_witness-Vector3.BACK*.5,rib_witness+Vector3.BACK*.5)
 		_check(not rib_contact.is_empty() and String(rib_contact.collider.name).begins_with("MuseumRoofCrossbeam"),"former upper beam gap now has matching collision")
+	# Rear rails meet the inside faces of both side rails, without a
+	# duplicate horizontal surface or a sliver of open space at the seam.
+	for pair:Array in [["MuseumEndSill","MuseumBaseRail",.44],["MuseumEndHeader","MuseumCrownRail",.42]]:
+		var cross_rail:=museum.get_node(pair[0]) as MeshInstance3D
+		var cross_bounds:=AABB(cross_rail.position+cross_rail.get_aabb().position,cross_rail.get_aabb().size)
+		var corner_count:=0
+		for side_rail:MeshInstance3D in museum.find_children(String(pair[1])+"*","MeshInstance3D",false,false):
+			var side_bounds:=AABB(side_rail.position+side_rail.get_aabb().position,side_rail.get_aabb().size)
+			if side_bounds.position.z>cross_bounds.position.z or side_bounds.end.z<cross_bounds.end.z:
+				continue
+			corner_count+=1
+			var gap:float=absf(cross_bounds.position.x-side_bounds.end.x) if side_rail.position.x<91.0 else absf(cross_bounds.end.x-side_bounds.position.x)
+			_check(gap<.001,"rear trim is fitted flush to side rail")
+			_check(absf(cross_bounds.position.y-side_bounds.position.y)<.001 and absf(cross_bounds.end.y-side_bounds.end.y)<.001,"rear and side rail faces align vertically")
+			_check(cross_bounds.intersection(side_bounds).size.x<.001,"corner has no coplanar overlapping rail footprint")
+			_check(absf(side_bounds.size.x-float(pair[2]))<.001,"existing longitudinal rail width is retained")
+		_check(corner_count==2,"both rear corners are covered by fitted rail joints")
+		_check(museum.find_children(String(pair[0])+"*","StaticBody3D",false,false).is_empty(),"continuous pane retains sole rear collision")
 	var gallery_frames:=museum.find_children("MuseumGlazingMullion*","MeshInstance3D",false,false)+museum.find_children("MuseumEndWindowMullion*","MeshInstance3D",false,false)
 	_check(gallery_frames.size()==28,"all twenty-eight gallery window profiles retained")
 	_check_matching_frame_solids(museum,"MuseumGlazingMullion",23)
