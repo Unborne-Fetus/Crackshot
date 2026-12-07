@@ -270,8 +270,8 @@ func _run() -> void:
 	check(sheet.transparency==glass.transparency and sheet.albedo_color.is_equal_approx(glass.albedo_color),
 		"near/far modes keep the same optical properties in each pane")
 	var common_trim := (hub.get_node("StarboardArrival/BowWindowHeader") as MeshInstance3D).material_override as ShaderMaterial
-	check(common_trim!=null and common_trim.get_shader_parameter(&"station_exterior_charcoal"),
-		"the common dark window frame retains the station finish")
+	check(common_trim!=null and common_trim==rooms.get_parent()._materials[&"exposed_support"],
+		"the common window frame retains the existing polished support material")
 	for relative: String in ["StarboardArrival/BowWindowHeader","StarboardArrival/HubLowerGlazingSill",
 		"StarboardPanoramicMuseum/MuseumBaseRail","StarboardPanoramicMuseum/MuseumEndHeader",
 		"CoveredMuseumAtriumWalk/OutboardWindowMullion","SkybridgeBelowTrack/BridgeLowerGlazingTrim"]:

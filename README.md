@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 556 (v0.556.0)
+
+- Carry forward the ten playtest fixes from the 555 candidate while standardizing glazing frames on the existing museum support steel.
+
 ## Field Test 555 (v0.555.0)
 
 - Replace the title illustration with an in-engine four-planet system and fix overlapping title text without changing Report Issue or navigation.

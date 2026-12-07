@@ -2220,9 +2220,11 @@ func use_game_materials(game: Dictionary) -> Array[ShaderMaterial]:
 			mesh.material_override=game[&"floor_guide_amber"]
 		elif label_.begins_with("RecessedRouteLip") and game.has(&"floor_guide_lip"):
 			mesh.material_override=game[&"floor_guide_lip"]
-		if _fixed_glazing_trim(label_) and game.has(&"trim"):
-			mesh.material_override=game[&"trim"]
-		if (_fixed_glazing_trim(label_) or _charcoal_hull_part(label_)) and mesh.material_override is ShaderMaterial:
+		# Match all these window frames to the museum mullions' shared,
+		# atlas-bound brushed steel instead of replacing the mullions' finish.
+		if _fixed_glazing_trim(label_) and game.has(&"exposed_support"):
+			mesh.material_override=game[&"exposed_support"]
+		elif _charcoal_hull_part(label_) and mesh.material_override is ShaderMaterial:
 			var original := mesh.material_override as ShaderMaterial
 			if not charcoal.has(original):
 				var coat := original.duplicate() as ShaderMaterial
