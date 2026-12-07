@@ -189,6 +189,7 @@ func _run() -> void:
 		await physics_frame
 		player._process(.016)
 	_check(not player.is_sliding,"normal control still ends the slide")
+	BodyVisibility.check_slide_pose(body,_check)
 	if is_instance_valid(body._marshal):
 		var animator: AnimationPlayer = body._marshal._animation
 		_check(animator.has_animation("field_pose/slide") and animator.current_animation!="field_pose/slide",
