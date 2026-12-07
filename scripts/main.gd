@@ -4307,8 +4307,8 @@ func _update_playtest_marker_layout() -> void:
 
 func _layout_playtest_marker_for(viewport_size: Vector2) -> void:
 	const EXTENT := Vector2(430,188)
-	var available := viewport_size-Vector2(24,24)
-	_playtest_marker_editor.scale=Vector2.ONE*clampf(minf(available.x/EXTENT.x,available.y/EXTENT.y),.1,1.0)
+	var available := viewport_size-Vector2(minf(24.0,viewport_size.x*.5),minf(24.0,viewport_size.y*.5))
+	_playtest_marker_editor.scale=Vector2.ONE*clampf(minf(available.x/EXTENT.x,available.y/EXTENT.y),.001,1.0)
 
 func _playtest_description_limits() -> Vector2i:
 	if is_instance_valid(_playtest_stream) and _playtest_stream.enabled and not _playtest_stream._endpoint.is_empty():
@@ -4745,8 +4745,8 @@ func _layout_credits_for(visible_size: Vector2) -> void:
 	const CARD := Vector2(500,326)
 	_dock(_credits_card,Vector2(.5,.5),-CARD*.5,CARD)
 	_credits_card.pivot_offset = CARD*.5
-	var available := visible_size-Vector2(28,28)
-	_credits_card.scale = Vector2.ONE*clampf(minf(available.x/CARD.x,available.y/CARD.y),.20,1.0)
+	var available := visible_size-Vector2(minf(28.0,visible_size.x*.5),minf(28.0,visible_size.y*.5))
+	_credits_card.scale = Vector2.ONE*clampf(minf(available.x/CARD.x,available.y/CARD.y),.001,1.0)
 
 func _open_credits() -> void:
 	if playing or not menu.visible or not (menu_card.visible or _title_screen.visible):
@@ -4808,7 +4808,7 @@ func _layout_changelog_for(visible_size: Vector2) -> void:
 	_dock(_changelog_card,Vector2(.5,.5),-CARD_SIZE*.5,CARD_SIZE)
 	_changelog_card.pivot_offset = CARD_SIZE*.5
 	var max_scale := 1.6 if visible_size.y>visible_size.x else 1.0
-	var scale_factor := clampf(minf(visible_size.x/CARD_SIZE.x,visible_size.y/CARD_SIZE.y)*.91,.35,max_scale)
+	var scale_factor := clampf(minf(visible_size.x/CARD_SIZE.x,visible_size.y/CARD_SIZE.y)*.91,.001,max_scale)
 	_changelog_card.scale = Vector2.ONE*scale_factor
 
 func _open_changelog(origin_panel: Panel, origin_button: Button) -> void:

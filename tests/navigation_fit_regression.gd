@@ -26,6 +26,21 @@ static func check_modal_fit(game: Node,check: Callable) -> void:
 		if is_instance_valid(panel) and panel.size.x<=1152*.92 and panel.size.y<=648*.92:
 			check.call(panel.scale.is_equal_approx(Vector2.ONE),str(panel.name)+": desktop size restores")
 	game._update_graphics_layout()
+	for viewport_size: Vector2 in [Vector2(1152,648),Vector2(360,240),Vector2(120,60),Vector2(64,32),Vector2(24,16),Vector2(1152,2045),Vector2(1152,648)]:
+		game._layout_credits_for(viewport_size)
+		game._layout_changelog_for(viewport_size)
+		game._layout_playtest_marker_for(viewport_size)
+		for panel: Panel in [game._credits_card,game._changelog_card,game._playtest_marker_editor]:
+			var extent: Vector2 = panel.size*panel.scale
+			check.call(extent.x<=viewport_size.x+.1 and extent.y<=viewport_size.y+.1,
+				str(panel.name)+": extreme compact modal stays inside viewport")
+			check.call(panel.pivot_offset.is_equal_approx(panel.size*.5) and panel.scale.x>0.0
+				and is_equal_approx(panel.scale.x,panel.scale.y),str(panel.name)+": centered uniform scale")
+			if viewport_size==Vector2(1152,648):
+				check.call(panel.scale.is_equal_approx(Vector2.ONE),str(panel.name)+": desktop scale restores")
+	game._update_credits_layout()
+	game._update_changelog_layout()
+	game._update_playtest_marker_layout()
 	if not is_instance_valid(game._bunk_rest_choice):
 		game._build_pod_rest_ui()
 	var pod: Panel = game._bunk_rest_choice

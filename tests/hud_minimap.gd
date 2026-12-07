@@ -1,4 +1,5 @@
 extends SceneTree
+const SleevePreview := preload("res://tests/sleeve_preview_regression.gd")
 const LadderPitch := preload("res://tests/ladder_pitch_regression.gd")
 const NavigationFit := preload("res://tests/navigation_fit_regression.gd")
 const RewardRegression := preload("res://tests/reward_notice_regression.gd")
@@ -63,6 +64,7 @@ func _verify_bore_overlay(minimap: Control,world: Node3D) -> void:
 
 
 func _run() -> void:
+	SleevePreview.check_preview(root,check)
 	check(Map.map_offset(Vector2(0,240),Vector2.ZERO,74).is_equal_approx(Vector2(0,-74)),"north stays at the top")
 	check(Map.map_offset(Vector2(120,0),Vector2.ZERO,74).is_equal_approx(Vector2(37,0)),"east stays right at the correct scale")
 	var outline := Map.district_outline(Vector2(20,40),10.0)

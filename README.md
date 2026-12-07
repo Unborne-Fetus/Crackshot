@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 638 (v0.638.0)
+
+- Fit Credits, Changelog and playtest marker panels even in extremely short windows while restoring their normal sizing. Share the folded-sleeve preview regression with the Windows presentation lane so it is executed on both platforms.
+
 ## Field Test 637 (v0.637.0)
 
 - Remove decorative outdoor settlement and fortress facade captions while retaining functional dispatch and lift labels. Audit actual landmark builders and loaded fortress districts; geometry and collision remain unchanged.
