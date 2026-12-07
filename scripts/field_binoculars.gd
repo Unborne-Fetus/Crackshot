@@ -26,7 +26,25 @@ static func draw_mask(panel: Control, step: int, touch: bool, workshop: bool=fal
 		panel.draw_colored_polygon(PackedVector2Array([pa,middle+a*extent,middle+b*extent,pb]),cover)
 		panel.draw_line(pa,pb,edge,1.8,true)
 	var text := "%s   %s×   %s"%["INSPECTION" if workshop else "OBSERVATION",str(steps(workshop)[step]),"OPTICS / ZOOM" if touch else "CLICK / SCROLL / Z ZOOM • H STOW"]
-	panel.draw_string(ThemeDB.fallback_font,middle+Vector2(-182,radius+25),text,HORIZONTAL_ALIGNMENT_CENTER,364,14,edge)
+	var caption := caption_layout(panel.size,radius,text,ThemeDB.fallback_font)
+	if not caption.is_empty():
+		panel.draw_string(ThemeDB.fallback_font,caption.position,caption.text,HORIZONTAL_ALIGNMENT_CENTER,caption.width,caption.font_size,edge)
+
+# Keep the observation hint inside the available strip below the lens.
+# On compact windows preserve the magnification rather than truncate it.
+static func caption_layout(viewport_size:Vector2,radius:float,full_text:String,font:Font) -> Dictionary:
+	var width := floorf(viewport_size.x-16.0)
+	var available_height := viewport_size.y*.5-radius-8.0
+	if width<=0.0 or available_height<8.0:
+		return {}
+	var candidates := [full_text,full_text.get_slice("   ",0)+"   "+full_text.get_slice("   ",1),full_text.get_slice("   ",1)]
+	for candidate:String in candidates:
+		for font_size:int in range(14,7,-1):
+			var extent := font.get_string_size(candidate,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size)
+			if extent.x<=width and font.get_height(font_size)<=available_height:
+				var baseline := viewport_size.y*.5+radius+4.0+font.get_ascent(font_size)
+				return {"position":Vector2(8.0,baseline),"text":candidate,"width":width,"font_size":font_size}
+	return {}
 
 static func _radius(ray: Vector2, split: float, radius: float) -> float:
 	return absf(ray.x)*split+sqrt(maxf(0.0,radius*radius-split*split*ray.y*ray.y))

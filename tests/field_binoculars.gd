@@ -47,8 +47,24 @@ func _check_specimen() -> void:
 	museum.free()
 	held.free()
 
+func _check_caption_layout() -> void:
+	var font := ThemeDB.fallback_font
+	var full := "OBSERVATION   50×   CLICK / SCROLL / Z ZOOM • H STOW"
+	for size:Vector2 in [Vector2(1920,1080),Vector2(640,360),Vector2(320,180),Vector2(180,110)]:
+		var radius := minf(size.x*.5*.67,size.y*.5*.74)
+		var layout := Optics.caption_layout(size,radius,full,font)
+		check(not layout.is_empty(),"optic magnification caption fits compact viewport "+str(size))
+		if layout.is_empty():
+			continue
+		var extent := font.get_string_size(layout.text,HORIZONTAL_ALIGNMENT_LEFT,-1,layout.font_size)
+		check(extent.x<=layout.width and layout.position.x+layout.width<=size.x,"caption remains inside horizontal bounds")
+		check(layout.position.y-font.get_ascent(layout.font_size)>=size.y*.5+radius and layout.position.y+font.get_descent(layout.font_size)<=size.y,"caption stays in the lower strip without clipping")
+		check(String(layout.text).contains("50×"),"compact fallback preserves magnification")
+	check(Optics.caption_layout(Vector2(10,10),3.0,full,font).is_empty(),"unusable viewport omits caption safely")
+
 func _run() -> void:
 	_check_specimen()
+	_check_caption_layout()
 	var game:=Game.instantiate()
 	game.campaign_save_path="user://optics_campaign.cfg"
 	game.reward_save_path="user://optics_rewards.cfg"
