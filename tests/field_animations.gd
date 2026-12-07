@@ -94,7 +94,29 @@ func deaths(foe: CharacterBody3D, legacy: int, total: int) -> void:
 		foe.reset_enemy()
 		foe.active = false
 		await ticks(2)
+		var pivots: Array[Node3D] = []
+		var live: Array[Transform3D] = []
+		if not foe.exterior_creature:
+			pivots.assign([foe._visual_root,foe._finisher_torso,foe._head,foe.leg_left,foe.leg_right])
+			pivots.append_array(foe._arms)
+			pivots.append_array(foe._forearms)
+			pivots.append_array(foe._knees)
+			if is_instance_valid(foe._practice_display):
+				pivots.append_array(foe._practice_arms)
+				pivots.append_array(foe._practice_forearms)
+				pivots.append(foe._practice_display)
+			for j in pivots.size():
+				pivots[j].rotate_x(.14+float(j)*.035)
+				live.append(pivots[j].transform)
 		foe.take_damage(foe.max_health)
+		if not live.is_empty():
+			foe._advance_shot_death(0.0)
+			for j in pivots.size():
+				expect(pivots[j].transform.is_equal_approx(live[j]),"dummy defeat starts from the actual live rig, pivot %d"%j)
+			foe._advance_shot_death(1.0/60.0)
+			for j in pivots.size():
+				var angle := live[j].basis.get_rotation_quaternion().angle_to(pivots[j].basis.get_rotation_quaternion())
+				expect(angle<.12,"dummy defeat eases through the first tick, pivot %d"%j)
 		var style: int = foe._shot_death_style
 		expect(foe.visible and not foe.can_lock(),"death visible but never targetable")
 		await ticks(22)

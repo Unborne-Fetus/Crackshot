@@ -5,7 +5,7 @@ const SURFACES := preload("res://scripts/surface_catalog.gd")
 const HALF_WIDTH := 5.15
 const SHOULDER_START := 4.32
 const DRAW_BIAS := .075
-const EDGE_LIP_WIDTH := .22
+const EDGE_LIP_WIDTH := .42
 const EDGE_LIP_HEIGHT := .065
 const EDGE_LIP_INNER_LIFT := .008
 const PAINT_PERIOD := 10.0 # Existing junction chainage cadence; now shared by mineral guides.
@@ -260,13 +260,16 @@ static func _edge_lip(surface: SurfaceTool,line: Array,p: Vector2,q: Vector2,pin
 	# The cap stays inside the original road footprint. Keeping the inset
 	# at its edge station's elevation joins cleanly across terrain tiles:
 	# both sides compute the same endpoint, even on a different triangle.
-	var join := PackedVector2Array([p,q,pin,qin])
-	var height := PackedFloat32Array([hp+EDGE_LIP_HEIGHT*start_gain,hq+EDGE_LIP_HEIGHT*end_gain,
-		hp+EDGE_LIP_INNER_LIFT*start_gain,hq+EDGE_LIP_INNER_LIFT*end_gain,hp-.012*start_gain,hq-.012*end_gain])
+	var join := PackedVector2Array([p,q,p.lerp(pin,.35),q.lerp(qin,.35),pin,qin])
+	var height := PackedFloat32Array([
+		hp+.006*start_gain,hq+.006*end_gain,
+		hp+EDGE_LIP_HEIGHT*start_gain,hq+EDGE_LIP_HEIGHT*end_gain,
+		hp+EDGE_LIP_INNER_LIFT*start_gain,hq+EDGE_LIP_INNER_LIFT*end_gain,
+		hp-.012*start_gain,hq-.012*end_gain])
 	var inward_is_right := (q-p).cross(pin-p)<0.0
-	var winding := [0,1,2,2,1,3,4,5,0,0,5,1] if inward_is_right else [0,2,1,2,3,1,4,0,5,0,1,5]
+	var winding := [0,1,2,2,1,3,2,3,4,4,3,5,6,7,0,0,7,1] if inward_is_right 		else [0,2,1,2,3,1,2,4,3,4,5,3,6,0,7,0,1,7]
 	for i: int in winding:
-		var point := join[i if i<4 else i-4]
+		var point := join[i if i<6 else i-6]
 		_vertex(surface,point,height[i],origin,uv_at(line,point),false,false,start_finish if i%2==0 else end_finish)
 	return winding.size()
 

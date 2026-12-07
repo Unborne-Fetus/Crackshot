@@ -99,6 +99,8 @@ var _shot_death_style := 0
 var _shot_death_direction := 1.0
 var _shot_death_duration := 0.9
 var _shot_death_live_pose := PackedVector3Array()
+var _dummy_defeat_pivots: Array[Node3D] = []
+var _dummy_defeat_live: Array[Transform3D] = []
 var _hit_flash: Tween
 var _pressure_time := 0.0
 var _pressure_push := Vector3.ZERO
@@ -924,6 +926,8 @@ func reset_enemy() -> void:
 	_pressure_push = Vector3.ZERO
 	_shot_death_time = -1.0
 	_shot_death_live_pose.clear()
+	_dummy_defeat_pivots.clear()
+	_dummy_defeat_live.clear()
 	_gesture = -1
 	_visual_root.transform = Transform3D.IDENTITY
 	_finisher_torso.scale = Vector3.ONE
@@ -988,6 +992,10 @@ func _begin_shot_death() -> void:
 	# Defeat/collision is immediate; this rig-only tail never blocks the path or target lock.
 	_shot_death_time = 0.0
 	_shot_death_live_pose.clear()
+	_dummy_defeat_pivots.clear()
+	_dummy_defeat_live.clear()
+	if not exterior_creature:
+		_capture_dummy_defeat()
 	if exterior_creature and not has_method(&"commander_engaged"):
 		_shot_death_live_pose.append(_head.rotation)
 		for arm: Node3D in _arms:
@@ -1030,6 +1038,19 @@ func _warning_off_for_death() -> void:
 	velocity = Vector3.ZERO
 	visor.emission_energy_multiplier = 1.8 if exterior_creature else 0.20
 
+func _capture_dummy_defeat() -> void:
+	# Snapshot the rendered rig, including its separate practice-arm IK pose.
+	_dummy_defeat_pivots.assign([_visual_root,_finisher_torso,_head,leg_left,leg_right])
+	_dummy_defeat_pivots.append_array(_arms)
+	_dummy_defeat_pivots.append_array(_forearms)
+	_dummy_defeat_pivots.append_array(_knees)
+	if is_instance_valid(_practice_display):
+		_dummy_defeat_pivots.append_array(_practice_arms)
+		_dummy_defeat_pivots.append_array(_practice_forearms)
+		_dummy_defeat_pivots.append(_practice_display)
+	for pivot: Node3D in _dummy_defeat_pivots:
+		_dummy_defeat_live.append(pivot.transform)
+
 func _advance_shot_death(delta: float) -> void:
 	if _shot_death_time < 0.0:
 		return
@@ -1038,6 +1059,16 @@ func _advance_shot_death(delta: float) -> void:
 	var turn := _shot_death_direction
 	var hit := sin(clampf(t / 0.29, 0.0, 1.0) * PI)
 	var settle := smoothstep(0.20, 0.85, t)
+	if not _dummy_defeat_live.is_empty():
+		# Fresh target pose each frame: no accumulation from the prior blend.
+		_finisher_torso.position = Vector3(0.0,0.76,0.0)
+		_finisher_torso.rotation = Vector3.ZERO
+		leg_left.rotation = Vector3.ZERO
+		leg_right.rotation = Vector3.ZERO
+		for pivot: Node3D in _knees:
+			pivot.rotation = Vector3.ZERO
+		for pivot: Node3D in _forearms:
+			pivot.rotation = Vector3.ZERO
 	if exterior_creature and _shot_death_style >= 3:
 		Choreo.remnant_defeat(self,_shot_death_style-3,t,turn)
 	elif not exterior_creature and _shot_death_style >= 4:
@@ -1100,12 +1131,21 @@ func _advance_shot_death(delta: float) -> void:
 			var side: float = -1.0 if i == 0 else 1.0
 			_arms[i].rotation = Vector3(0.39 + hit * (0.23 + i * 0.16) - settle * 0.58, 0, side * (0.12 + hit * 0.30 + settle * (0.42 if i == 0 else 0.14)))
 			_forearms[i].rotation.x = 0.48 - settle * 0.66
+	if not _dummy_defeat_live.is_empty():
 		_reset_practice_display()
+		var handoff := smoothstep(0.0,0.16,_shot_death_time)
+		if handoff < 1.0:
+			for i in _dummy_defeat_pivots.size():
+				var pivot := _dummy_defeat_pivots[i]
+				var start := _dummy_defeat_live[i]
+				pivot.transform = start if handoff <= 0.0 else start.interpolate_with(pivot.transform,handoff)
 	if not _shot_death_live_pose.is_empty():
 		_present_remnant_aftermath(t)
 	if t >= 1.0:
 		_shot_death_time = -1.0
 		_shot_death_live_pose.clear()
+		_dummy_defeat_pivots.clear()
+		_dummy_defeat_live.clear()
 		hide()
 		if _is_crowd():
 			set_physics_process(false)

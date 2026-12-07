@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 687 (v0.687.0)
+
+- Plant three meadow clusters on the western Meridian approach using existing terrain, slope and pavement clearances. Preserve the eastern beds and physical footpaths.
+- Round the raised road shoulders inward and shorten the exposed outside step while keeping the original road grade, collision and draw batches.
+- Blend practice-dummy defeats out of the living pose so the visible arms and joints do not jump directly into the fall. Preserve immediate collision removal and existing authored fall variety.
+
 ## Field Test 686 (v0.686.0)
 
 - Preserve the selected atlas world coordinate when resizing the window or entering and leaving compact mode. Exercise four map positions across six window shapes and retain the existing layout and pointer round-trip checks.
