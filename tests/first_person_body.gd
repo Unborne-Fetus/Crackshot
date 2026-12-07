@@ -1,4 +1,5 @@
 extends SceneTree
+const BodyRain := preload("res://tests/body_rain_regression.gd")
 const BodyVisibility := preload("res://tests/body_visibility_regression.gd")
 const PLAYER := preload("res://scripts/player.gd")
 const ARSENAL := preload("res://scripts/arsenal.gd")
@@ -32,25 +33,7 @@ func _run() -> void:
 	var body = player._lower_suit
 	var mesh: MeshInstance3D = body._rider_mesh
 	var skel: Skeleton3D = body._skeleton
-	_check(not body._rain_finish.is_empty(),"suit has its own weather-responsive finishes")
-	var dry_records: Array = body._rain_finish.values()
-	for i in 12:
-		body.update_rain_finish(.25,1.0)
-	_check(is_equal_approx(body._rain_amount,1.0),"sustained rain wets the on-foot suit")
-	var shinier := false
-	for record: Dictionary in dry_records:
-		var local: StandardMaterial3D = record.material
-		var original: StandardMaterial3D = record.source
-		_check(local!=original and is_equal_approx(original.roughness,record.roughness) and is_equal_approx(original.metallic_specular,record.specular),"rain cannot mutate the shared dry material")
-		shinier=shinier or local.roughness<float(record.roughness)-.05
-	_check(shinier,"rain visibly lowers suit roughness")
-	body.update_rain_finish(.25,NAN)
-	_check(is_equal_approx(body._rain_amount,1.0),"invalid exposure cannot alter the finish")
-	for i in 40:
-		body.update_rain_finish(.25,0.0)
-	_check(is_zero_approx(body._rain_amount),"suit dries after leaving the rain")
-	for record: Dictionary in dry_records:
-		_check(is_equal_approx(record.material.roughness,record.roughness) and is_equal_approx(record.material.metallic_specular,record.specular),"dry finish is restored exactly")
+	BodyRain.check_finish(body,_check)
 	var foot := skel.find_bone("LeftFoot")
 	_check(body._body_active and player.is_on_floor() and foot>=0 and skel.find_bone("RightFoot")>=0,
 		"grounded player has two animated feet on the same skeleton")

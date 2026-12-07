@@ -1,4 +1,5 @@
 extends SceneTree
+const LadderPitch := preload("res://tests/ladder_pitch_regression.gd")
 const NavigationFit := preload("res://tests/navigation_fit_regression.gd")
 const RewardRegression := preload("res://tests/reward_notice_regression.gd")
 const SelectorRegression := preload("res://tests/selector_traversal_regression.gd")
@@ -84,6 +85,10 @@ func _run() -> void:
 	game._update_atlas()
 	check(game.minimap.visible and game.minimap.mouse_filter==Control.MOUSE_FILTER_IGNORE,"minimap appears in Meridian without blocking controls")
 	SelectorRegression.check_traversal(game,check)
+	var ladder := Marker3D.new()
+	game.add_child(ladder)
+	LadderPitch.check_pitch(ladder,check)
+	ladder.free()
 	RewardRegression.check_notices(game,check)
 	await process_frame
 	await process_frame
