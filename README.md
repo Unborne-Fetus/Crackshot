@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 606 (v0.606.0)
+
+- Retain a focused real-renderer celebration comparison: identical transparent-phase pixels, 1,400 to 1,372 decorative submissions and 4,600 to 4,572 viewport draw calls across 200 sampled frames in the CI fixture. Timing is observational, not a claim of Windows gameplay FPS improvement.
+
 ## Field Test 605 (v0.605.0)
 
 - Add independent port-keel access via a second sloping lane, landing, fitted hull opening, deck guards and matching lighting. Feather its small Basin landing into the station datum. Test the new route and original starboard access on both standalone and integrated terrain.
