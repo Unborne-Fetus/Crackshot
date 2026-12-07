@@ -581,7 +581,13 @@ func _run() -> void:
 		var radio:=utility_display.get_node("RadioExhibit")
 		_check(flashlight.find_children("FlashlightGripRing*","MeshInstance3D",false,false).size()==8 and flashlight.get_node("FlashlightHead").mesh is CylinderMesh,"flashlight has sculpted cylindrical head and grip")
 		_check(radio.find_children("RadioSpeakerSlot*","MeshInstance3D",false,false).size()==7 and radio.find_children("RadioDial*","MeshInstance3D",false,false).size()==2,"radio has separate speaker slots and dials")
-		_check(cast(Vector3(105.5,13.0,29),Vector3(105.5,12.0,29)).get("collider")==utility_display.get_node("UtilityShelfBody"),"utility shelf has matching physical collision")
+		# The raised presentation plinth now has physical collision. Probe
+		# the exposed front shelf margin outside its footprint.
+		var shelf:=utility_display.get_node("UtilityShelf") as MeshInstance3D
+		var bounds:=shelf.get_aabb()
+		var sample:=shelf.to_global(Vector3(bounds.position.x+.20,bounds.end.y,0))
+		var shelf_hit:=cast(sample+Vector3.UP*.12,sample-Vector3.UP*.06)
+		_check(shelf_hit.get("collider")==utility_display.get_node("UtilityShelfBody") and absf((shelf_hit.get("position",Vector3.ZERO) as Vector3).y-sample.y)<.003,"utility shelf has matching physical collision")
 	_trace(Vector3(98,11,24),Vector3(98,11,34),20,"utility display leaves the adjacent gallery aisle clear")
 	# The former entry partitions must not force both wings through
 	# a narrow center doorway. The outside returns and their roofs
