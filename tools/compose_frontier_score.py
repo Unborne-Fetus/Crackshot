@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Render eight original Western cues from written MIDI arrangements.
+"""Render original Western cues from written MIDI arrangements.
 
 Requires Python 3, mido, FluidSynth, FFmpeg and TimGM6mb (or another GM bank).
 No existing recordings are sampled. Run with --output audio/frontier_score
-to replace the eight game files after reviewing the preview.
+to replace the corresponding game files after reviewing the preview.
 """
 from pathlib import Path
 import argparse
@@ -41,6 +41,10 @@ FIGURES = {
     "t": "0:3 2:1 4:2",
     "u": "4:3 2:1 0:2",
     "v": "0:4 -:2",
+    "w": "-:2 0:2 2:1 1:1 0:2",
+    "x": "4:1 3:1 2:2 0:4",
+    "y": "0:4 4:2 2:2",
+    "z": "2:2 4:1 5:1 4:2 -:2",
 }
 # title, tonic MIDI, mode, bpm, meter, lead, answer, guitar, A chords, A melody,
 # B chords, B melody. All progressions and phrases are fixed, not randomized.
@@ -61,7 +65,33 @@ CUES = [
      [0,5,6,0,3,5,4,0],"lbhpmgfp",[5,2,6,0,3,1,4,0],"ngjkdohp"),
     ("the_long_way_to_meridian",59,"dorian",88,4,22,56,25,
      [0,3,0,4,6,3,4,0],"gambiehp",[3,6,0,3,1,6,4,0],"jkncgmfp"),
+    ("seven_miles_of_sun",65,"major",100,4,56,73,25,
+     [0,3,4,0,5,3,4,0],"yagcwyfp",[5,3,1,4,0,3,4,0],"znbmxyhp"),
+    ("the_widows_lantern",57,"minor",64,4,42,40,24,
+     [0,5,3,6,0,5,4,0],"wdlyhfmp",[5,3,0,6,2,5,4,0],"kclwxyfp"),
+    ("wire_over_arroyo",62,"mixolydian",112,4,26,22,25,
+     [0,6,3,0,1,3,6,0],"zabegmfp",[3,6,0,4,3,6,4,0],"mwxjzbhp"),
+    ("a_letter_from_abajo",60,"major",76,3,40,73,24,
+     [0,5,3,4,0,1,4,0],"qtsuvrsv",[5,3,0,4,1,3,4,0],"tuqrsqsv"),
+    ("the_fiddlers_fare",67,"mixolydian",116,4,40,24,25,
+     [0,3,0,6,0,3,4,0],"ajzbxgfp",[6,3,0,3,1,6,4,0],"engwzbhp"),
+    ("sunday_at_the_dry_well",55,"major",70,4,73,22,24,
+     [0,3,5,4,0,1,4,0],"wyldhcfp",[5,3,1,4,0,5,4,0],"kmyxglhp"),
+    ("coyote_at_the_switchback",57,"dorian",102,4,22,25,25,
+     [0,0,3,6,0,3,4,0],"zkamxwfp",[3,4,0,6,3,1,4,0],"jbnzgchp"),
+    ("three_coins_for_the_ferry",64,"minor",92,3,56,42,24,
+     [0,5,6,0,3,5,4,0],"ursqtqsv",[5,3,0,6,2,5,4,0],"srqutqrv"),
 ]
+STYLES = {
+    "seven_miles_of_sun": "open",
+    "the_widows_lantern": "sparse",
+    "wire_over_arroyo": "offbeat",
+    "a_letter_from_abajo": "waltz",
+    "the_fiddlers_fare": "offbeat",
+    "sunday_at_the_dry_well": "sparse",
+    "coyote_at_the_switchback": "open",
+    "three_coins_for_the_ferry": "waltz",
+}
 
 def note_at(tonic, scale, degree):
     octave, step = divmod(degree, 7)
@@ -111,6 +141,7 @@ def arrange(cue, output):
         finish=round((start+length)*PPQ)
         events[ch].append((begin,2,Message("note_on",channel=ch,note=pitch,velocity=velocity)))
         events[ch].append((finish,1,Message("note_off",channel=ch,note=pitch,velocity=0)))
+    style = STYLES.get(name,"arpeggio")
     last_melody = tonic+12
     for bar,(degree,fig,section) in enumerate(bars):
         at = bar*meter
@@ -125,10 +156,32 @@ def arrange(cue, output):
         # random tones. Each cue has its own meter, tempo and contour.
         voicing = [near(chord[0],57,48,65),near(chord[1],64,55,72),near(chord[2],69,60,76)]
         pattern = [0,1,2,1,0,2,1,2] if meter==4 else [0,1,2,1,2,1]
-        for i,which in enumerate(pattern):
-            if section=="end" and i>0:
-                break
-            add(0,at+i*.5,.44 if section!="end" else meter-.15,voicing[which],50 if i%2==0 else 42)
+        if section=="end":
+            for pitch in voicing:
+                add(0,at,meter-.15,pitch,42)
+        elif style=="sparse":
+            add(0,at,.92,voicing[0],46)
+            add(0,at+meter*.5,.88,voicing[1],43)
+            add(0,at+meter*.5+.06,.82,voicing[2],40)
+        elif style=="open":
+            for beat in (0,2):
+                for index,pitch in enumerate(voicing):
+                    add(0,at+beat+index*.045,1.15,pitch,47-index*3)
+            add(0,at+3.5,.42,voicing[2],38)
+        elif style=="offbeat":
+            add(0,at,.62,voicing[0],51)
+            for beat in (1,3):
+                for index,pitch in enumerate(voicing):
+                    add(0,at+beat+.025*index,.36,pitch,47-index*2)
+            add(0,at+2,.52,voicing[0],43)
+        elif style=="waltz":
+            add(0,at,.78,voicing[0],51)
+            for beat in (1,2):
+                for index,pitch in enumerate(voicing[1:]):
+                    add(0,at+beat+index*.035,.66,pitch,44-index*3)
+        else:
+            for i,which in enumerate(pattern):
+                add(0,at+i*.5,.44,voicing[which],50 if i%2==0 else 42)
         if section in ("B","A3","outro","end"):
             for k,p in enumerate(voicing[1:]):
                 add(4,at+.06*k,meter-.17,p+12,37 if section!="end" else 30)
@@ -163,7 +216,7 @@ def arrange(cue, output):
         track.append(MetaMessage("end_of_track",time=40*meter*PPQ+2*PPQ-previous))
     midi.save(output)
     return {"title":name,"key_midi":tonic,"mode":mode,"bpm":bpm,"meter":meter,
-            "bars":len(bars),"duration_seconds":round(40*meter*60/bpm,2),
+            "bars":len(bars),"accompaniment":style,"duration_seconds":round(40*meter*60/bpm,2),
             "notes":sum(1 for seq in events for _,_,m in seq if m.type=="note_on")}
 
 def render(midi, bank, output):
