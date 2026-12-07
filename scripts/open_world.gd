@@ -2555,7 +2555,12 @@ func _ground_color(p: Vector2, h: float, key: Vector2i, _near: bool=true) -> Col
 
 func _update_party_ship_visibility(distance_squared:float) -> void:
 	var range_m:=MERIDIAN_PARTY_VIEW_METERS if _party_ship_show else 1700.0
-	base.visible=distance_squared<range_m*range_m
+	var show_ship := distance_squared<range_m*range_m
+	if base.visible!=show_ship:
+		# The real carrier and its low-detail skyline are mutually exclusive,
+		# even while the underlying terrain cell is still coarse.
+		base.visible=show_ship
+		_dirty_proxy_groups[_coarse_key(_cell(HUB_MAP))]=true
 
 func update_view(player_position: Vector3, ai_enabled: bool, landing_only := false) -> void:
 	if command_arena_active():
@@ -5225,7 +5230,14 @@ func _refresh_proxies(center: Vector2i,only: Dictionary = {}) -> void:
 				continue
 			var excluded: Array[int] = []
 			for i in _proxy_bins[group].size():
-				var p: Vector2 = _proxy_bins[group][i][0]
+				var row: Array = _proxy_bins[group][i]
+				var p: Vector2 = row[0]
+				# The carrier is independently resident; terrain ownership is
+				# not a valid proxy for its actual mesh visibility.
+				if int(row[2])==0 and int(row[1])==HUB_SITE and is_instance_valid(base):
+					if base.visible:
+						excluded.append(i)
+					continue
 				# Distance alone doesn't guarantee the queued detailed source
 				# exists yet (especially after travel or a fast sprint on Web).
 				if chunks.has(_cell(p)):
@@ -5249,10 +5261,17 @@ func _refresh_proxies(center: Vector2i,only: Dictionary = {}) -> void:
 				var id: int = data[1]
 				if kind==0 and id in FORT_IDS:
 					_hostile_fort_proxy(land,at)
+				elif kind==0 and id==HUB_SITE:
+					# A subdued, broad twin-keel silhouette at beyond-carrier
+					# distances, not a bright vertical marker above its roof.
+					for side: float in [-1.0,1.0]:
+						var keel := at+Vector3(91.0+side*91.0,29.0,86.0)
+						land.part(keel,Vector3(54.0,8.0,190.0),0.0,FrontierLand.STEEL)
+						land.part(keel+Vector3.UP*7.0,Vector3(36.0,6.0,112.0),0.0,FrontierLand.SLATE)
+					land.part(at+Vector3(91.0,34.0,86.0),Vector3(182.0,4.0,20.0),0.0,FrontierLand.OXIDE)
 				elif kind==0:
-					var is_hub := id==HUB_SITE
-					var d := 25.0 if is_hub else 10.0
-					var rise := 52.0 if is_hub else (17.0 if POIS[id][2]!="anomaly" else 23.0)
+					var d := 10.0
+					var rise := 17.0 if POIS[id][2]!="anomaly" else 23.0
 					land.part(at+Vector3(0,rise*0.40,0),Vector3(d,rise*0.80,d),0.31,FrontierLand.STEEL)
 					land.part(at+Vector3(0,rise*0.91,0),Vector3(d*0.25,rise*0.24,d*0.25),0.31,FrontierLand.TEAL,false,true)
 					for wing: float in [-1.0,1.0]:
