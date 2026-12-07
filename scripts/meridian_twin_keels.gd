@@ -940,18 +940,20 @@ func _bridge() -> void:
 	_box(n,"PortBridgeNeckRoof",Vector3(-66.51,DECK_Y+5.22,0),Vector3(1.10,.55,9.0),"panel",true)
 	_box(n,"PortReturnBulkhead",Vector3(-67.10,DECK_Y+6.615,0),Vector3(.42,2.31,9.0),"panel",true)
 	for edge: float in [-1,1]:
-		_box(n,"PortBridgeNeckWallNorth" if edge>0.0 else "PortBridgeNeckWallSouth",Vector3(-66.46,DECK_Y+2.52,edge*4.38),Vector3(1.12,5.0,.20),"panel",true)
+		_box(n,"PortBridgeNeckWallNorth" if edge>0.0 else "PortBridgeNeckWallSouth",Vector3(-66.42,DECK_Y+2.495,edge*4.38),Vector3(1.20,5.05,.20),"panel",true)
 	# Tie the centerline physically into the inboard gallery doorway.
 	_box(n,"MuseumBridgeNeckRoof",Vector3(69.075,DECK_Y+5.22,0),Vector3(6.45,.55,9.0),"panel",true)
 	for edge: float in [-1,1]:
 		var z:=edge*4.38
-		_box(n,"ContinuousTurquoiseGlazing",Vector3(0,DECK_Y+2.52,z),Vector3(131.8,5.0,.17),"glass",true)
-		_box(n,"MuseumBridgeNeckGlass",Vector3(69.025,DECK_Y+2.52,z),Vector3(6.55,5.0,.17),"glass",true)
+		# Match deck and roof datums and join the two transparent spans
+		# at their common endpoint instead of stacking coplanar glass.
+		_box(n,"ContinuousTurquoiseGlazing",Vector3(0,DECK_Y+2.495,z),Vector3(131.8,5.05,.17),"glass",true)
+		_box(n,"MuseumBridgeNeckGlass",Vector3(69.10,DECK_Y+2.495,z),Vector3(6.40,5.05,.17),"glass",true)
 		# Cover the lowest part of the existing glass with continuous metal
 		# shoe rails. These are decorative skins on the existing collider.
 		_box(n,"BridgeLowerGlazingTrim",Vector3(0,DECK_Y+.27,z),Vector3(131.8,.50,.26),"frame")
-		_box(n,"MuseumNeckLowerGlazingTrim",Vector3(69.025,DECK_Y+.27,z),Vector3(6.55,.50,.26),"frame")
-		_box(n,"PortNeckLowerGlazingTrim",Vector3(-66.46,DECK_Y+.27,z),Vector3(1.12,.50,.26),"frame")
+		_box(n,"MuseumNeckLowerGlazingTrim",Vector3(69.10,DECK_Y+.27,z),Vector3(6.40,.50,.26),"frame")
+		_box(n,"PortNeckLowerGlazingTrim",Vector3(-66.42,DECK_Y+.27,z),Vector3(1.20,.50,.26),"frame")
 		# A narrow lower fascia caps the exposed edge without changing
 		# the bridge floor, pedestrian width or the original deck solid.
 		_box(n,"BridgeLowerDeckTrim",Vector3(0,DECK_Y-.63,edge*4.38),Vector3(132.3,.40,.16),"rim")

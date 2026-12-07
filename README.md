@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 516 (v0.516.0)
+
+- Seal all six lower skybridge glazing and neck-wall edges to the deck, overlap the opaque port neck at its join, and align the two transparent spans on each side without coplanar overlap. Match the shoe rails and add bidirectional seam and entrance clearance checks.
+
 ## Field Test 515 (v0.515.0)
 
 - Extend all three museum gallery panes and the bridge transom into the underside of the roof, and the rear pane down behind its existing sill. Seal the five former collision gaps without adding redundant bodies or narrowing the bridge entrance. Add bidirectional seam probes.
