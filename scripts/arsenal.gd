@@ -194,6 +194,7 @@ var hit_flash: float = 0.0
 var _melee_remaining: float = 0.0
 var _melee_elapsed: float = MELEE_DURATION
 var _finisher_style: int = 0
+var _finisher_sidearm_visible := false
 var _next_finisher: int = 0
 const MELEE_CHAIN_LIMIT := 3
 const MELEE_CHAIN_DISTANCE := 4.75
@@ -247,6 +248,8 @@ const SIDEARM_CASE_COUNT := 6
 const SIDEARM_CASE_LIMIT := 24
 var _sidearm_cases: Array[Dictionary] = []
 var _sidearm_case_mesh: CylinderMesh
+var _sidearm_case_lip: TorusMesh
+var _sidearm_case_inset: CylinderMesh
 var _reload_shell_count := 0
 var _equip_remaining: float = 0.0
 var _pending_fire_remaining: float = 0.0
@@ -715,6 +718,9 @@ func _process(delta: float) -> void:
 	if is_melee_active():
 		melee_lower = smoothstep(0.0, 0.085, _melee_elapsed) * (1.0 - smoothstep(MELEE_RECOVERY_START, MELEE_DURATION, _melee_elapsed))
 	_grenade_stow = move_toward(_grenade_stow, 1.0 if is_grenade_prepared() else 0.0, delta * 9.0)
+	var sidearm_finish := _melee_elapsed<MELEE_DURATION and _melee_chain_time<=0.0 and FINISHERS.uses_sidearm(_finisher_style)
+	_sync_finisher_sidearm(sidearm_finish)
+	var draw_slot := PISTOL_SLOT if sidearm_finish else slot
 	var stock_sweep := _melee_elapsed<MELEE_DURATION and FINISHERS.uses_weapon(_finisher_style)
 	var equip := 1.0-smoothstep(0.0,1.0,1.0-clampf(_equip_remaining/0.13,0.0,1.0))
 	var dip: float = (0.0 if stock_sweep else equip*0.24 + melee_lower * 0.52) + smoothstep(0.0, 1.0, _grenade_stow) * 0.26
@@ -731,19 +737,26 @@ func _process(delta: float) -> void:
 	var tucking: bool = active and (_melee_chain_time>0.0 or (_stance_blocks_fire() and not is_super_handling()))
 	_sprint_blend = move_toward(_sprint_blend, 1.0 if tucking else 0.0, delta * (8.0 if tucking else 10.0))
 	var chest: float = smoothstep(0.0, 1.0, _sprint_blend)
-	if _viewmodel_rigs.size() > slot:
-		var rig: Dictionary = _viewmodel_rigs[slot]
+	if _viewmodel_rigs.size() > draw_slot:
+		var rig: Dictionary = _viewmodel_rigs[draw_slot]
 		if rig.has("inspect_restore"):
 			WeaponInspect.clear_parts(rig)
-		rig["temporary_reload"] = _reloading_temporary
-		_model_artist.apply_pose(rig,reload_fraction,loading,_shot_pose,1.0-clampf(_equip_remaining/0.13,0.0,1.0),maxi(1,_reload_shell_count))
-		_pose_super_form(rig)
-		if _reward_active(&"minigun"):
-			_rotor_angle = fposmod(_rotor_angle + delta*24.0*_shot_pose,TAU)
-		_model_artist.update_reward_shell(rig,_reward_active(&"minigun") or _reward_active(&"rocket"),_rotor_angle)
-		if slot==1:
-			_model_artist.apply_automatic_heat(rig,_auto_heat if _infinite_auto() else 0.0)
-			GridlineFinish.sync_heat(rig)
+		if sidearm_finish:
+			# Same in-game prop and fitted hands, but no ammo or slot side effects.
+			var pulse := clampf(1.0-(_melee_elapsed-MELEE_IMPACT)/.14,0.0,1.0) \
+				if FINISHERS.sidearm_pulse(_finisher_style) and _melee_elapsed>=MELEE_IMPACT else 0.0
+			_model_artist.apply_pose(rig,0.0,false,pulse,1.0)
+			_model_artist.apply_form(rig,0.0,pulse)
+		else:
+			rig["temporary_reload"] = _reloading_temporary
+			_model_artist.apply_pose(rig,reload_fraction,loading,_shot_pose,1.0-clampf(_equip_remaining/0.13,0.0,1.0),maxi(1,_reload_shell_count))
+			_pose_super_form(rig)
+			if _reward_active(&"minigun"):
+				_rotor_angle = fposmod(_rotor_angle + delta*24.0*_shot_pose,TAU)
+			_model_artist.update_reward_shell(rig,_reward_active(&"minigun") or _reward_active(&"rocket"),_rotor_angle)
+			if slot==1:
+				_model_artist.apply_automatic_heat(rig,_auto_heat if _infinite_auto() else 0.0)
+				GridlineFinish.sync_heat(rig)
 	var bob_intensity: float = 0.0
 	if is_instance_valid(_actor):
 		bob_intensity = clampf(Vector2(_actor.velocity.x, _actor.velocity.z).length() * 0.0019, 0.0, 0.020)
@@ -809,6 +822,21 @@ func _process(delta: float) -> void:
 		if slot==1 and _viewmodel_rigs.size()>1:
 			Viewmodels.GridlineConcept.update_liquid(_viewmodel_rigs[1],super_remaining/SUPER_DURATION,_gridline_opalite.tilt)
 
+func _sync_finisher_sidearm(present: bool) -> void:
+	if present==_finisher_sidearm_visible or _models.size()<=PISTOL_SLOT:
+		return
+	_finisher_sidearm_visible = present
+	_hip_animation = 0
+	_hip_stow_visible = false
+	_models[PISTOL_SLOT].transform = Transform3D.IDENTITY
+	for i in _models.size():
+		_models[i].visible = i==(PISTOL_SLOT if present else slot)
+	if not present:
+		_show_slot()
+
+func _rendered_slot() -> int:
+	return PISTOL_SLOT if _hip_stow_visible or _finisher_sidearm_visible else slot
+
 func _update_hip_presentation(delta: float) -> void:
 	_hip_draw_last_offset = Vector3.ZERO
 	if not is_instance_valid(_player_skin) or _models.size()<=PISTOL_SLOT:
@@ -820,7 +848,7 @@ func _update_hip_presentation(delta: float) -> void:
 		pistol.visible = slot==PISTOL_SLOT
 		_models[slot].show()
 		_hip_stow_visible = false
-	var held_sidearm := slot==PISTOL_SLOT and _view.visible
+	var held_sidearm := _rendered_slot()==PISTOL_SLOT and _view.visible
 	var point: Vector3 = _player_skin.hip_draw_reference()
 	var allows_animation := active and not input_suspended and _view.visible and point.is_finite() \
 		and not aiming and not is_inspecting() and not is_melee_active() \
@@ -876,9 +904,10 @@ func _update_hip_presentation(delta: float) -> void:
 
 func _fit_held_at_mirror() -> void:
 	_mirror_last_offset = Vector3.ZERO
-	if not is_instance_valid(atrium_held_barrier) or not _view.visible or slot>=_models.size():
+	var draw_slot := _rendered_slot()
+	if not is_instance_valid(atrium_held_barrier) or not _view.visible or draw_slot>=_models.size():
 		return
-	var shrink: float = atrium_held_barrier.held_clearance_scale(_camera.global_position,_models[slot])
+	var shrink: float = atrium_held_barrier.held_clearance_scale(_camera.global_position,_models[draw_slot])
 	if shrink<1.0:
 		_mirror_last_offset = _view.position*(shrink-1.0)
 		_view.position += _mirror_last_offset
@@ -888,7 +917,7 @@ func _fit_held_at_mirror() -> void:
 # viewmodel. This adjusts draw transforms only, never the shot/aim origin.
 func _clear_held_gear_from_scenery() -> void:
 	_scenery_last_offset = Vector3.ZERO
-	var rendered_slot := PISTOL_SLOT if _hip_stow_visible else slot
+	var rendered_slot := _rendered_slot()
 	if not held_scenery_clearance or is_instance_valid(atrium_held_barrier) or not _view.visible \
 		or _viewmodel_rigs.size()<=rendered_slot or not is_instance_valid(_barrel_end):
 		return
@@ -930,11 +959,11 @@ func _clear_held_gear_from_scenery() -> void:
 		_view.scale *= allowed
 
 func _held_scenery_room(space:PhysicsDirectSpaceState3D,eye:Vector3,rig:Dictionary) -> float:
-	var tip: Vector3 = rig.chassis.to_global(rig.muzzle) if _hip_stow_visible else _barrel_end.global_position
+	var tip: Vector3 = rig.chassis.to_global(rig.muzzle) if _hip_stow_visible or _finisher_sidearm_visible else _barrel_end.global_position
 	var beside := _camera.global_basis.x*.067*_view.scale.x
 	var above := _camera.global_basis.y*.048*_view.scale.y
 	var probes := PackedVector3Array([tip,tip+beside+above,tip-beside])
-	if rig.get("secondary",null)!=null and rig.secondary.visible and not _hip_stow_visible:
+	if rig.get("secondary",null)!=null and rig.secondary.visible and not _hip_stow_visible and not _finisher_sidearm_visible:
 		probes.append(_second_barrel_end.global_position)
 	for hand: Node3D in [rig.firing,rig.offhand]:
 		if hand.visible:
@@ -968,7 +997,7 @@ func _clear_held_gear_from_suit() -> void:
 		var utility_probes := PackedVector3Array([_utility_hand.to_global(Vector3(0,-.09,.19)),
 			_utility_hand.to_global(Vector3(0,-.09,-.08))])
 		_utility_hand.global_position += _player_skin.held_gear_clearance(_camera,utility_probes)
-	var rendered_slot := PISTOL_SLOT if _hip_stow_visible else slot
+	var rendered_slot := _rendered_slot()
 	if not _view.visible or _viewmodel_rigs.size()<=rendered_slot:
 		return
 	var rig: Dictionary = _viewmodel_rigs[rendered_slot]
@@ -1309,6 +1338,7 @@ func _finish_melee(keep_chain_count: bool=false) -> void:
 	if not keep_chain_count:
 		_melee_chain_count = 0
 	_melee_elapsed = MELEE_DURATION
+	_sync_finisher_sidearm(false)
 	if is_instance_valid(_melee_target) and _melee_target.has_method(&"end_finisher"):
 		_melee_target.call(&"end_finisher")
 	_melee_target = null
@@ -1393,8 +1423,8 @@ func _start_melee(target: CollisionObject3D) -> bool:
 	_reload_remaining = 0.0
 	_reload_slot = -1
 	_melee_target = target
-	_finisher_style = int(FINISHERS.NORMAL_STYLES[_next_finisher])
-	_next_finisher = (_next_finisher + 1) % FINISHERS.NORMAL_STYLES.size()
+	_finisher_style = int(FINISHERS.SIDEARM_STYLES[_next_finisher % FINISHERS.SIDEARM_STYLES.size()])
+	_next_finisher = (_next_finisher + 1) % FINISHERS.SIDEARM_STYLES.size()
 	_melee_remaining = MELEE_COOLDOWN
 	_melee_elapsed = 0.0
 	_finisher_basis = _camera.global_basis
@@ -1528,7 +1558,14 @@ func _resolve_melee_hit() -> void:
 		_actor.call(&"add_melee_kill")
 	var weight := FINISHERS.impact_pitch(_finisher_style)
 	var tint := FINISHERS.impact_tint(_finisher_style)
-	_play_sound(&"blade", weight, -8.0)
+	if FINISHERS.uses_sidearm(_finisher_style):
+		var pulse := FINISHERS.sidearm_pulse(_finisher_style)
+		_play_sound(&"pistol" if pulse else &"close_impact",weight,-10.0)
+		if pulse and _view.visible and _viewmodel_rigs.size()>PISTOL_SLOT:
+			var sidearm: Dictionary = _viewmodel_rigs[PISTOL_SLOT]
+			_puff(sidearm.chassis.to_global(sidearm.muzzle),tint,.044,.062,.22,null,.37)
+	else:
+		_play_sound(&"blade",weight,-8.0)
 	hit_flash = 0.28
 	# A soft contact flash plus short flecks exposes the target instead of
 	# covering it with two giant opaque polygons at punching distance.
@@ -2398,14 +2435,14 @@ func _update_suit_links() -> void:
 	var left := _grab_glove
 	var right := _melee_palm if _melee_palm.visible else _glove
 	var wrist := Vector3(0,-.026,.19)
-	var rendered_slot := PISTOL_SLOT if _hip_stow_visible else slot
+	var rendered_slot := _rendered_slot()
 	if _view.visible and not left.visible and not right.visible and _viewmodel_rigs.size()>rendered_slot and not is_grenade_prepared():
 		var rig: Dictionary = _viewmodel_rigs[rendered_slot]
 		left = rig.offhand
 		right = rig.firing
 	if is_instance_valid(_player_skin) and _utility_hand.is_visible_in_tree():
 		left = _utility_hand
-	var staged := right==_glove or right==_melee_palm or left==_grab_glove
+	var staged := _finisher_sidearm_visible or right==_glove or right==_melee_palm or left==_grab_glove
 	_connect_suit_limb(0,left,Vector3(-.28,-.64,.12),Vector3(-.05,-.09,-.04),wrist)
 	_connect_suit_limb(2,right,Vector3(.32,-.65,.14),Vector3(.05,-.09,-.055),wrist)
 	_draw_sleeve(0,left,staged)
@@ -2659,6 +2696,19 @@ func _drop_sidearm_cases() -> void:
 		_sidearm_case_mesh.height = .071
 		_sidearm_case_mesh.radial_segments = 10
 		_sidearm_case_mesh.material = _mat(Color("#c49a55"), .76, .36)
+		_sidearm_case_lip = TorusMesh.new()
+		_sidearm_case_lip.inner_radius = .010
+		_sidearm_case_lip.outer_radius = .015
+		_sidearm_case_lip.rings = 12
+		_sidearm_case_lip.ring_segments = 6
+		_sidearm_case_lip.material = _mat(Color("#deb06a"),.64,.37)
+		_sidearm_case_inset = CylinderMesh.new()
+		_sidearm_case_inset.top_radius = .0108
+		_sidearm_case_inset.bottom_radius = .0108
+		_sidearm_case_inset.height = .0018
+		_sidearm_case_inset.radial_segments = 10
+		_sidearm_case_inset.rings = 0
+		_sidearm_case_inset.material = _mat(Color("#4f3827"),.27,.69)
 	var right := _camera.global_basis.x.normalized()
 	var ahead := -_camera.global_basis.z
 	ahead = Vector3(ahead.x, 0, ahead.z).normalized()
@@ -2682,6 +2732,13 @@ func _drop_sidearm_cases() -> void:
 		case_mesh.name = "SpentCase"
 		case_mesh.mesh = _sidearm_case_mesh
 		case_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		for part in [["Rim",_sidearm_case_lip,.035],["DarkInset",_sidearm_case_inset,.036]]:
+			var accent := MeshInstance3D.new()
+			accent.name = part[0]
+			accent.mesh = part[1]
+			accent.position.y = part[2]
+			accent.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			case_mesh.add_child(accent)
 		add_child(case_mesh)
 		case_mesh.top_level = true
 		var offset := right * (.009 * (i - 2.5))

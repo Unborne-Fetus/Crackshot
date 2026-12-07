@@ -58,28 +58,34 @@ func finishers() -> void:
 	foe.active = false
 	await ticks(3)
 	var signatures := []
-	arsenal._next_finisher = 8
-	for i in Extras.NAMES.size():
+	arsenal.select_weapon(1)
+	var ammo_before := arsenal.magazines.duplicate()
+	arsenal._next_finisher = 0
+	for i in Finishers.SIDEARM_STYLES.size():
 		arsenal._melee_remaining = 0
 		foe.reset_enemy()
 		player.relocate_player(Vector3(0,.01,20))
 		await ticks(2)
-		expect(arsenal.melee_attack(),"regular input dispatch: "+Extras.NAMES[i])
-		expect(arsenal._finisher_style==10+i,"new finisher rotates into normal melee: "+Extras.NAMES[i])
+		expect(arsenal.melee_attack(),"regular input dispatch: "+Finishers.SIDEARM_NAMES[i])
+		expect(arsenal._finisher_style==Finishers.SIDEARM_STYLES[i],"new finisher rotates into normal melee: "+Finishers.SIDEARM_NAMES[i])
 		var frames := []
 		for sample: float in [.30,.56,.72]:
 			arsenal._melee_elapsed = Arsenal.MELEE_DURATION*sample
 			for _j in 10:
 				arsenal._process(1.0/60.0)
-			frames.append([arsenal._glove.transform,arsenal._grab_glove.transform,arsenal._view.transform])
-		expect(arsenal._glove.visible or arsenal._finisher_style==Finishers.RAIL_SHOVE,"striking prop visible")
-		if arsenal._finisher_style==Finishers.RAIL_SHOVE:
-			expect(arsenal._view.rotation.z>1.3 and not arsenal._glove.visible,"rail shove actually advances the weapon model")
+			frames.append(arsenal._view.transform)
+		expect(arsenal._models[2].is_visible_in_tree() and not arsenal._models[1].is_visible_in_tree()
+			and not arsenal._glove.visible and not arsenal._melee_boot.visible,
+			"all normal variants show the revolver with its fitted hands, not the old combat props")
+		expect(arsenal.slot==1 and arsenal.magazines==ammo_before,
+			"presentation never swaps the selected weapon or spends its ammo")
 		arsenal._melee_elapsed = Arsenal.MELEE_IMPACT-.01
 		arsenal._physics_process(.02)
 		expect(not foe.enabled,"new finisher deals damage at original contact beat")
 		arsenal.cancel_finisher()
-		expect(not arsenal._glove.visible and not arsenal._grab_glove.visible and not player._finisher_locked,"cancel restores camera and props")
+		expect(not arsenal._glove.visible and not arsenal._grab_glove.visible and not player._finisher_locked
+			and arsenal._models[1].visible and not arsenal._models[2].visible and arsenal.magazines==ammo_before,
+			"finish or cancellation restores selected slot, magazine, camera and props")
 		signatures.append(frames)
 	assert_unique(signatures,"first-person finishers")
 	foe.free()

@@ -4,9 +4,14 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 698 (v0.698.0)
+
+- Replace the normal close-range finisher rotation with eight sidearm animations. The existing range, cover checks, chain limit, equipped slot, and ammo are unchanged.
+- Make the revolver’s incoming reload props visibly distinct from the seated rounds and ejected cases.
+
 ## Field Test 697 (v0.697.0)
 
-- Give Breakbeam a heavier slam, the revolver a sharper bang, and Farline a stronger crack. Gridline, firing mechanics, and the effects volume setting are unchanged.
+- Give Breakbeam a heavier slam, the revolver a sharper bang, and Longbreath a stronger crack. Gridline, firing mechanics, and the effects volume setting are unchanged.
 
 ## Field Test 696 (v0.696.0)
 

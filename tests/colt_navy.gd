@@ -63,6 +63,18 @@ func _run() -> void:
 			if is_equal_approx(t,.56):
 				check(rig.offhand.visible and rig.refill_visual.visible,
 					"the support hand brings in the visible refill cluster")
+		for i in 6:
+			var moving: Node3D = rig.refill_visual.get_child(i)
+			var rest: Node3D = rig.seated_visual.get_child(i)
+			check(moving.has_node("Volume") and moving.has_node("ContrastTip")
+				and not rest.has_node("Volume") and rest.has_node("Inset"),
+				"incoming props are sculpted and distinct from sealed face highlights")
+			if moving.has_node("Volume") and moving.has_node("ContrastTip"):
+				var bulk := moving.get_node("Volume") as MeshInstance3D
+				var tip := moving.get_node("ContrastTip") as MeshInstance3D
+				check(bulk.mesh.get_aabb().size.y>.019 and tip.position.y>bulk.position.y
+					and tip.mesh.surface_get_material(0)!=bulk.mesh.surface_get_material(0),
+					"the refill profile has matching depth and a contrasting tip")
 		artist.apply_pose(rig,.0,false,.0)
 		check(rig.feed.visible and rig.feed.position.is_equal_approx(Vector3(rig.feed_home))
 			and rig.feed.rotation.is_zero_approx() and rig.action.rotation.is_zero_approx(),"interruption restores the complete seated revolver")
