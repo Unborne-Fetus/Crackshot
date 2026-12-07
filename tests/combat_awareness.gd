@@ -100,6 +100,35 @@ func _run() -> void:
 	witness.scatter_from(Vector3(100,0,1))
 	expect(witness.is_pursuing() and not witness.has_combat_reaction(),"known pursuit isn't interrupted by scatter")
 	expect(is_equal_approx(Awareness.SIGNAL_RADIUS/0.3048,300.0),"alert radius is exactly 300 feet")
+	# Run the normal game input and sample the difference between a visible
+	# close pass, a screened guard and a guard further from the traced path.
+	target.position = Vector3(153,.04,102)
+	view.position = Vector3(0,1.12,0)
+	var close_miss := guard(Vector3(153.66,.04,91))
+	var screened := guard(Vector3(152.24,.04,91))
+	var distant_miss := guard(Vector3(156.8,.04,91))
+	var cover := StaticBody3D.new()
+	cover.position = Vector3(152.67,1.1,91)
+	var cover_shape := CollisionShape3D.new()
+	var cover_size := BoxShape3D.new()
+	cover_size.size = Vector3(.12,2.2,2.1)
+	cover_shape.shape = cover_size
+	cover.add_child(cover_shape)
+	root.add_child(cover)
+	await ticks(3)
+	guns.active = true
+	guns.select_weapon(2)
+	guns._equip_remaining = 0.0
+	expect(guns.fire_weapon(),"ordinary game input accepts an unobstructed miss")
+	if "_nearby_pass_time" in close_miss:
+		expect(float(close_miss.get("_nearby_pass_time"))>0.0 and close_miss.health==close_miss.max_health
+			and not close_miss.knows_player_whereabouts(),"exposed robot flinches without damage or a new target position")
+		expect(float(screened.get("_nearby_pass_time"))==0.0 and float(distant_miss.get("_nearby_pass_time"))==0.0,
+			"cover and distance prevent the cosmetic cue")
+		await ticks(22)
+		expect(float(close_miss.get("_nearby_pass_time"))==0.0,"presentation fades without a lasting alert")
+	else:
+		expect(false,"ordinary robots have no passing-miss cue")
 	if failures==0:
 		print("CRACKSHOT AWARENESS PASS: actual shots, bounded search, scattering, and exact 300-foot sighting")
 	quit(0 if failures==0 else 1)

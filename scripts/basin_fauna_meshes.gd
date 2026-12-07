@@ -422,6 +422,7 @@ static func _new_species(kind: int) -> Dictionary:
 	var face_mesh: ArrayMesh
 	var dorsal:=Species.dorsal_colors(kind)
 	var eye_center := head_point
+	var flank_torso := PackedVector3Array()
 	if kind in [12,14,19]:
 		var torso_surface := _surface()
 		_loft(torso_surface,points,widths,heights,skin,dark,10,.07,kind,[],dorsal)
@@ -429,7 +430,15 @@ static func _new_species(kind: int) -> Dictionary:
 		_append_body_geometry(body,face_mesh)
 		eye_center=Vector3(points[3])
 	else:
-		_loft(body,points,widths,heights,skin,dark,10,.07,kind,[],dorsal)
+		if kind in [3,8,17]:
+			# Witness the true narrow flank independently of the armor.
+			var flank_surface := _surface()
+			_loft(flank_surface,points,widths,heights,skin,dark,10,.07,kind,[],dorsal)
+			var torso := _finish(flank_surface)
+			flank_torso = torso.get_faces()
+			_append_body_geometry(body,torso)
+		else:
+			_loft(body,points,widths,heights,skin,dark,10,.07,kind,[],dorsal)
 		var throat: Vector3 = head_point+Vector3(0,-.04*h,.22*l)
 		var snout: Vector3 = head_point+Vector3(0,-.07*h,-.18*l)
 		var head_surface := _surface()
@@ -444,7 +453,9 @@ static func _new_species(kind: int) -> Dictionary:
 	var facial_roots: Array[Vector3] = []
 	var leg_roots:=PackedVector3Array()
 	_new_species_ornament(body,kind,profile,mat_center,skin,dark,flash,face_mesh,eye_center,facial_roots)
-	_species_detail(body,kind,profile,mat_center,skin,dark,flash)
+	if not flank_torso.is_empty():
+		flank_torso.append_array(face_mesh.get_faces())
+	_species_detail(body,kind,profile,mat_center,skin,dark,flash,flank_torso)
 	if Species.flight(gait):
 		_new_species_wings(limbs,kind,profile,points,span,skin,dark,flash)
 	elif gait==Species.Gait.UNDULATE:
@@ -519,7 +530,8 @@ static func _fitted_eye(light: SurfaceTool,head: ArrayMesh,center: Vector3,side:
 	return seat
 
 # Integrated surface relief adds detail without new materials or draw calls.
-static func _species_detail(body: SurfaceTool,kind: int,p: Vector3,base: float,skin: Color,dark: Color,flash: Color) -> void:
+static func _species_detail(body: SurfaceTool,kind: int,p: Vector3,base: float,skin: Color,dark: Color,flash: Color,
+		flank_shell: PackedVector3Array) -> void:
 	var w := p.x
 	var h := p.y
 	var l := p.z
@@ -529,6 +541,19 @@ static func _species_detail(body: SurfaceTool,kind: int,p: Vector3,base: float,s
 		for i in count:
 			var t := float(i)/maxf(1.,float(count-1))
 			var rib := Vector3(side*w*(.76+.10*sin(t*PI)),base+h*(.02+.055*sin(t*PI)),l*(.25-.49*t))
+			if not flank_shell.is_empty():
+				# Seat each shallow rib into the underlying torso/head taper
+				# rather than copying a constant percentage of belly width.
+				var axis := Vector3.RIGHT*side
+				var origin := Vector3(side*(w+1.0),rib.y,rib.z)
+				var outer := -INF
+				for vertex:int in range(0,flank_shell.size(),3):
+					var contact:Variant = Geometry3D.ray_intersects_triangle(origin,-axis,
+						flank_shell[vertex],flank_shell[vertex+1],flank_shell[vertex+2])
+					if contact is Vector3:
+						outer = maxf(outer,contact.dot(axis))
+				if is_finite(outer):
+					rib.x = (outer-w*.021)*side
 			match gait:
 				Species.Gait.GRAZE, Species.Gait.SCUTTLE:
 					_loft(body,[rib+Vector3(0,0,.065*l),rib+Vector3(side*w*.065,h*.045,0),rib+Vector3(0,-h*.025,-.054*l)],

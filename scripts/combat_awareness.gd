@@ -1,6 +1,7 @@
 extends RefCounted
 ## Separate a shot's disturbance from a witness's confirmed player position.
 const SCATTER_RADIUS := 25.0
+const NEARBY_PASS_RADIUS := .97
 const SIGNAL_RADIUS := 91.44 # Exactly 300 feet.
 const BODY_GROUP := &"stealth_body"
 const BODY_LIMIT := 48
@@ -126,6 +127,38 @@ static func consume_wildlife_strike(attacker: Node3D, target: Node3D) -> bool:
 	_advance_fire_wave(state,frame,attacker)
 	target.set_meta(FIRE_LANE_META,state)
 	return true
+
+# Brief pose cue only. Use the resolved game path and ignore any unit
+# already handled by the ordinary impact cue or screened by solid geometry.
+static func report_nearby_pass(actor: Node3D,origin: Vector3,tip: Vector3,direct: Dictionary) -> void:
+	if not is_instance_valid(actor) or not actor.is_inside_tree() or not tip.is_finite():
+		return
+	var path := tip-origin
+	var length_squared := path.length_squared()
+	if length_squared<.01:
+		return
+	var probes := 0
+	var space := actor.get_world_3d().direct_space_state
+	for member: Node in actor.get_tree().get_nodes_in_group(&"arena_enemy"):
+		if member==actor or direct.has(member.get_instance_id()) or not member.has_method(&"show_nearby_pass"):
+			continue
+		var guard := member as Node3D
+		if guard==null or guard.is_queued_for_deletion() or not guard.is_visible_in_tree() or not bool(guard.get(&"active")) or not bool(guard.get(&"enabled")):
+			continue
+		var shoulder := guard.global_position+Vector3.UP*1.12
+		var progress := (shoulder-origin).dot(path)/length_squared
+		if progress<=0.0 or progress>=1.0:
+			continue
+		var passing := origin+path*progress
+		if passing.distance_squared_to(shoulder)>=NEARBY_PASS_RADIUS*NEARBY_PASS_RADIUS:
+			continue
+		var ray := PhysicsRayQueryParameters3D.create(passing,shoulder,1)
+		ray.hit_from_inside = true
+		probes += 1
+		if space.intersect_ray(ray).is_empty():
+			guard.call(&"show_nearby_pass",passing)
+		if probes>=6:
+			break
 
 static func report_gunshot(actor: Node3D,origin: Vector3,reach: float,squad: StringName,firearm: bool=false) -> void:
 	if squad==&"" or reach<=0.0:

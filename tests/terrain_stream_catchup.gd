@@ -108,12 +108,15 @@ func _test() -> void:
 	var same_cell_total_us := 0
 	var same_cell_fine := 0
 	var same_cell_coarse := 0
+	var new_guards := 0
+	var peak_guard_additions := 0
 	for step in range(8):
 		await process_frame
 		await physics_frame
 		var at := spike_start.lerp(spike_end,float(step)/7.0)
 		var fine_before: int = world._stream_queue.size()
 		var horizon_before: int = world.coarse_steps
+		var guard_roster: Dictionary = world._fort_live.duplicate()
 		var started := Time.get_ticks_usec()
 		world.update_view(at,false)
 		var elapsed := Time.get_ticks_usec()-started
@@ -123,10 +126,18 @@ func _test() -> void:
 		same_cell_total_us += elapsed
 		same_cell_fine += fine_delta
 		same_cell_coarse += horizon_delta
+		var guards_added := 0
+		for id: String in world._fort_live.keys():
+			guards_added += int(not guard_roster.has(id))
+		new_guards += guards_added
+		peak_guard_additions = maxi(peak_guard_additions,guards_added)
+		_expect(guards_added<=2,"Garrison prewarming adds no more than two actors in one presented frame.")
 		_expect(world._focus==spike_cell and fine_delta>=0 and fine_delta<=1 and horizon_delta<=1,
 			"same-cell movement preserves the background streaming budget")
 	print("Archived same-cell terrain trace: peak %.2f ms / mean %.2f ms / %d fine jobs / %d horizon steps" % [
 		same_cell_peak_us*.001,same_cell_total_us*.001/8.0,same_cell_fine,same_cell_coarse])
+	_expect(new_guards>0,"Archived trace exercises real garrison prewarming, not an empty queue.")
+	print("Archived garrison trace: %d guards warmed, peak %d in one presented frame" % [new_guards,peak_guard_additions])
 	if _failures==0:
 		print("CRACKSHOT TERRAIN STREAM CATCH-UP PASS")
 	quit(_failures)

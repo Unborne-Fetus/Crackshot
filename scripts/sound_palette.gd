@@ -11,6 +11,7 @@ const LENGTH := {
 	&"stone": .17, &"grit": .23, &"metal": .24, &"land": .29,
 	&"tell": .42, &"hostile": .32, &"hit_metal": .32, &"hit_grit": .23,
 	&"hit_stone": .24, &"hit_panel": .27, &"hit_body": .17, &"menu": .13,
+	&"dummy_power_down": .35, &"remnant_power_down": .42,
 }
 # Ordered so the first local shots, common footfalls, and impacts are
 # already cached by deployment, without building the bank on one frame.
@@ -19,7 +20,7 @@ const WARM_CUES: Array[StringName] = [
 	&"hit_stone",&"hit_metal",&"hit_grit",&"hit_panel",&"hit_body",&"tell",&"hostile",
 	&"land",&"equip",&"reload",&"seat",&"shell_seat",&"close_action",&"pump",
 	&"critical",&"wound",&"blade",&"swing",&"blast",&"charge",&"overheat",&"minigun",
-	&"rocket",&"rung",&"wall_grip",
+	&"rocket",&"rung",&"wall_grip",&"dummy_power_down",&"remnant_power_down",
 ]
 static var _clips: Dictionary = {}
 
@@ -259,6 +260,18 @@ static func sample(cue: StringName, take: int=0) -> AudioStreamWAV:
 					out += air*.64*when(t,.023,.025,.054)+snap*.29*when(t,.113,.004,.027)
 				else:
 					out += sweep(t-.043,104.0,-81.0)*when(t,.043,.005,.062)*.23+air*.23*when(t,.062,.008,.054)
+			&"dummy_power_down":
+				# Short housing rattle, then a soft, dry contact as the rig settles.
+				out = (warm*.56+snap*.22)*when(t,0.0,.008,.052)
+				out += chime(t,.012,242.0,.057)*.17+chime(t,.074,516.0,.036)*.11
+				out += (warm*.29+air*.31)*when(t,.115,.003,.037)
+				out += fast*.24*when(t,.188,.011,.054)
+			&"remnant_power_down":
+				# A descending motor hum dissolves into a ragged, airy tail.
+				out = sweep(t,121.0,-140.0)*when(t,0.0,.013,.101)*.34
+				out += (lower-slow)*.39*when(t,.046,.023,.095)
+				out += (air*.59+snap*.12)*when(t,.023,.035,.093)
+				out += air*.18*when(t,.167,.019,.041)
 			&"tell":
 				out = (sweep(t,282.0,637.0)+sweep(t,414.0,960.0)*.38)*when(t,.0,.054,.22)*.30
 				out *= .71+.29*sin(TAU*(10.0+44.0*t)*t)

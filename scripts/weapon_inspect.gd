@@ -5,6 +5,31 @@ extends RefCounted
 const TIMES := [1.48,1.62,1.58,1.96]
 const FINGER_PIVOT := Vector3(.021,-.075,-.051)
 const ZERO := Transform3D.IDENTITY
+const FILL_ANCHOR := Vector3(-.022,.102,.015)
+const HELD_VIEW_LAYER := preload("res://scripts/atrium_wall_mirrors.gd").HELD_VIEW_LAYER
+# A graphical overlay, not a change to the actual held asset. Generate
+# only when occupancy changes, then reuse the texture on its visual anchor.
+static func _fill_texture(occupied: int,capacity: int,enhanced: bool) -> ImageTexture:
+	var graphic := Image.create_empty(96,36,false,Image.FORMAT_RGBA8)
+	var base := Color("#081421f0")
+	var ink := Color("#d1a2fb") if enhanced else Color("#65e9d3")
+	graphic.fill(base)
+	for slot in capacity:
+		var cx := 11+(slot%6)*15
+		var cy := 10+floori(slot/6.0)*15
+		var live := slot<occupied
+		for y in range(-5,6):
+			for x in range(-4,5):
+				var d := Vector2(x,maxf(absf(y)-2.0,0.0)).length()
+				var glyph := 1.0-smoothstep(3.05,3.70,d)
+				if not live:
+					var inner := 1.0-smoothstep(1.85,2.40,d)
+					glyph = maxf(glyph-inner,0.0)*.38+inner*.04
+				var paint := base.lerp(ink,glyph)
+				paint.a = base.a
+				graphic.set_pixel(cx+x,cy+y,paint)
+	return ImageTexture.create_from_image(graphic)
+
 # Each sequence is a separate reveal, glance, and return. Values stay in
 # view space so the actual hands and live conversion travel as one assembly.
 const TRACKS := [
@@ -51,6 +76,42 @@ static func clear_parts(rig: Dictionary) -> void:
 	var label := rig.get("inspect_readout") as Label3D
 	if is_instance_valid(label):
 		label.hide()
+	var window := rig.get("inspect_fill_window") as MeshInstance3D
+	if is_instance_valid(window):
+		window.hide()
+
+static func _update_fill(rig: Dictionary, magazine: Node3D, enhanced: bool,
+		rounds: int, capacity: int, displayed: bool) -> void:
+	var window := rig.get("inspect_fill_window") as MeshInstance3D
+	if not is_instance_valid(window):
+		if not displayed:
+			return
+		var panel := QuadMesh.new()
+		panel.size = Vector2(.102,.039)
+		var fill := StandardMaterial3D.new()
+		fill.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		fill.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		fill.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		fill.no_depth_test = true
+		fill.cull_mode = BaseMaterial3D.CULL_DISABLED
+		fill.render_priority = 1
+		window = MeshInstance3D.new()
+		window.name = "InspectChargeCellWindow"
+		window.mesh = panel
+		window.material_override = fill
+		window.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		window.layers = 1 << (HELD_VIEW_LAYER-1)
+		rig.model.add_child(window)
+		rig["inspect_fill_window"] = window
+	var material := window.material_override as StandardMaterial3D
+	var slots := clampi(capacity,0,12)
+	var occupied := clampi(rounds,0,slots)
+	var state := Vector3i(occupied,slots,int(enhanced))
+	if displayed and window.get_meta(&"fill_state",Vector3i(-1,-1,-1))!=state:
+		window.set_meta(&"fill_state",state)
+		material.albedo_texture = _fill_texture(occupied,slots,enhanced)
+	window.position = magazine.transform * FILL_ANCHOR
+	window.visible = displayed
 
 static func pose_parts(rig: Dictionary,role: int,time: float,enhanced: bool,rounds: int,capacity: int) -> void:
 	if role not in [2,3]:
@@ -109,6 +170,7 @@ static func pose_parts(rig: Dictionary,role: int,time: float,enhanced: bool,roun
 	label.position = magazine.transform*Vector3(-.022,.067,.015)
 	label.text = "%d / %d"%[rounds,capacity]
 	label.visible = lift>.73
+	_update_fill(rig,magazine,enhanced,rounds,capacity,label.visible)
 
 static func sample(role: int, time: float, enhanced: bool) -> Transform3D:
 	var elapsed := time/duration(role,enhanced)

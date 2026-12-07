@@ -185,7 +185,26 @@ func _check_magazine(arsenal: Node3D,actor: Node3D,enhanced: bool) -> void:
 	expect(is_instance_valid(label) and label.visible and actual_readout==expected_readout,
 		"readout checks live rounds and capacity for the %s Farline magazine: expected %s, got %s"
 		%["converted" if enhanced else "stock",expected_readout,actual_readout])
+	var window := rig.get("inspect_fill_window") as MeshInstance3D
+	expect(is_instance_valid(window) and window.visible,"inspection shows a graphical charge-cell window")
+	if is_instance_valid(window):
+		var fill := window.material_override as StandardMaterial3D
+		var occupied := 9 if enhanced else 2
+		expect(fill!=null and fill.albedo_texture!=null and window.get_meta(&"fill_state")==Vector3i(occupied,12,int(enhanced)),
+			"window distinguishes the live occupied and empty cells")
+		if fill!=null and fill.albedo_texture!=null:
+			var source:=fill.albedo_texture.get_image()
+			var seen:=0
+			for cell in 12:
+				seen+=int(source.get_pixel(11+(cell%6)*15,10+floori(cell/6.0)*15).get_luminance()>.30)
+			expect(seen==occupied,"each occupied slot has a separate visible lit capsule")
+		expect(window.get_parent()==rig.model and window.position.distance_to(magazine.transform*Vector3(-.022,.102,.015))<.002,
+			"cell window moves with the actual held inspection assembly")
 	var camera: Camera3D = actor.camera
+	if is_instance_valid(window):
+		expect(not camera.is_position_behind(window.global_position)
+			and camera.get_viewport().get_visible_rect().has_point(camera.unproject_position(window.global_position)),
+			"graphical window remains in the visible inspection framing")
 	expect(is_instance_valid(label) and not camera.is_position_behind(label.global_position)
 		and camera.get_viewport().get_visible_rect().has_point(camera.unproject_position(label.global_position)),
 		"magazine readout stays in the first-person view")
@@ -199,6 +218,6 @@ func _check_magazine(arsenal: Node3D,actor: Node3D,enhanced: bool) -> void:
 		arsenal.input_suspended = true
 	else:
 		arsenal._process(Inspect.duration(3,enhanced))
-	expect(not arsenal.is_inspecting() and magazine.transform.is_equal_approx(original) and (not is_instance_valid(label) or not label.visible),
+	expect(not arsenal.is_inspecting() and magazine.transform.is_equal_approx(original) and (not is_instance_valid(label) or not label.visible) and (not is_instance_valid(window) or not window.visible),
 		"elapsed or interrupted check returns the exact carried magazine and clears the readout")
 	arsenal.input_suspended = false

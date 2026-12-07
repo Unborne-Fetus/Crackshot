@@ -4,6 +4,16 @@ An original first-person Godot prototype with an arsenal of earned Super modes. 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 716 (v0.716.0)
+
+- Give ordinary training units and Remnants distinct positional power-down effects.
+- Give ordinary robots a brief visual close-pass reaction while preserving cover and alert rules.
+- Double the area affected by a grenade in play, without changing throw distance, the inner hit, or solid cover.
+- Fit the front rib banks to the body on Silt Striders, Crown Mantises, and Veil Runners.
+- Spread fortress streaming work over three rendered frames to reduce bursts near the Meridian.
+- Brake and steer at speed to drift the motorcycle; grip recovers when you let go.
+- Show filled and empty charge cells during the Longbreath’s inspection, on the same held prop.
+
 ## Field Test 715 (v0.715.0)
 
 - Give ordinary fortress guards the same brief last-seen search window as other guards; keep cover and encounter boundaries intact.

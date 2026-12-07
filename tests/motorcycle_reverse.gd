@@ -104,6 +104,25 @@ func _run() -> void:
 	Input.action_release(&"move_back")
 	_check(rider.position.z>1.2 and rider.position.z<2.5,"a solid target blocks the back of the bike")
 	_check(obstacle.health==50.0 and obstacle.wall_hits==0,"backing into a target cannot kill or breach")
+	# An intentional fast brake-and-steer input keeps some lateral motion;
+	# resuming ordinary throttle should then bring the bike back in line.
+	rider.relocate_player(Vector3(-22,0,0))
+	rider.rotation.y = 0.0
+	await _ticks(6)
+	rider._set_motorcycle_active(true)
+	rider.velocity = Vector3(0,0,-53.0)
+	Input.action_press(&"move_back")
+	Input.action_press(&"move_right")
+	await _ticks(16)
+	_check(absf(rider.velocity.dot(rider.global_basis.x))>3.0 and _signed_speed(rider)>0.0 and _signed_speed(rider)<53.0,
+		"deliberate fast brake and steer causes a real lateral drift while slowing")
+	Input.action_release(&"move_back")
+	Input.action_release(&"move_right")
+	Input.action_press(&"move_forward")
+	await _ticks(22)
+	Input.action_release(&"move_forward")
+	_check(absf(rider.velocity.dot(rider.global_basis.x))<.15 and rider.motorcycle_active and rider.is_on_floor(),
+		"normal throttle straightens the bike without dismounting or losing footing")
 	if failures==0:
 		print("CRACKSHOT MOTORCYCLE REVERSE PASS: braking through zero, cap, steering, forward recovery, and solid rear impacts")
 	quit(1 if failures else 0)

@@ -13,6 +13,36 @@ func _check(value: bool, reason: String) -> void:
 		fails += 1
 		printerr("FAUNA ROSTER FAIL: ",reason)
 
+func _check_front_flank_socket(animal: Node3D,body: MeshInstance3D) -> void:
+	var data := Species.info(animal.species)
+	var h:float = data[4]
+	var length:float = data[5]
+	var center := h*(.72 if data[2]==Species.Gait.STALK else .57)
+	const SIDE_RIB_VERTICES := 90 # Three 5-sided rings, including both caps.
+	const SOFT_SHELL_VERTICES := 504 # Six 10-sided torso rings plus three 8-sided head rings.
+	var count := 3+int(animal.species)%3
+	var faces := body.mesh.get_faces()
+	for side:float in [-1.0,1.0]:
+		var axis := body.global_basis*Vector3.RIGHT*side
+		var origin := body.to_global(Vector3(side*2.,center+.02*h,-.24*length))
+		var shell := -INF
+		for i:int in range(0,SOFT_SHELL_VERTICES,3):
+			var hit:Variant=Geometry3D.ray_intersects_triangle(origin,-axis,body.to_global(faces[i]),body.to_global(faces[i+1]),body.to_global(faces[i+2]))
+			if hit is Vector3:
+				shell=maxf(shell,(hit-body.global_position).dot(axis))
+		var terminal := faces.size()-SIDE_RIB_VERTICES*(1 if side>0.0 else count+1)
+		var inner := INF
+		var outer := -INF
+		for i:int in range(terminal,terminal+SIDE_RIB_VERTICES,3):
+			var hit:Variant=Geometry3D.ray_intersects_triangle(origin,-axis,body.to_global(faces[i]),body.to_global(faces[i+1]),body.to_global(faces[i+2]))
+			if hit is Vector3:
+				var distance:float=(hit-body.global_position).dot(axis)
+				inner=minf(inner,distance)
+				outer=maxf(outer,distance)
+		_check(inner<shell-.001 and outer>shell+.001,
+			"front flank ornament intersects the rendered shell and still protrudes during movement: %s %s (gap %.3fm)"%
+			[animal.species_name,side,inner-shell])
+
 func _run() -> void:
 	var names := {}
 	var forms := {}
@@ -240,6 +270,9 @@ func _run() -> void:
 				sway=maxf(sway,actor._rig.rotation.length())
 			_check(actor._rig.position.is_finite() and actor._rig.rotation.is_finite(),"finite movement pose: "+actor.species_name)
 			_check(travel>.14 and sway>.02,"living articulation plays for "+actor.species_name+" %f/%f"%[travel,sway])
+			if i in [3,8,17]:
+				body_node.force_update_transform()
+				_check_front_flank_socket(actor,body_node)
 		actor.free()
 	_check(skin_profiles.size()==20 and Fauna._species_paints.size()==20,"twenty cached distinct wildlife skin profiles")
 	var finish: Shader = preload("res://shaders/fauna_surface.gdshader")

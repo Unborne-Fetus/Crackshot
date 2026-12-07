@@ -144,6 +144,45 @@ func _listen_to_fired_rounds() -> void:
 	var menu: AudioStreamPlayer = gun._sound.get_node_or_null("menu")
 	check(menu!=null and menu.stream==Sounds.sample(&"menu"),"buttons use a tonal interface cue rather than a percussion asset")
 
+func _listen_to_ordinary_defeats() -> void:
+	# Clear unrelated voices first: the same shared voice budget remains active.
+	for voice: Node in get_nodes_in_group(&"field_audio_voice"):
+		voice.queue_free()
+	await process_frame
+	var samples: Array[AudioStream] = []
+	for outside: bool in [false,true]:
+		var guard := Guard.new()
+		guard.exterior_creature = outside
+		guard.position = Vector3(9.0 if outside else -9.0,.02,-8.0)
+		guard.active = false
+		root.add_child(guard)
+		var cue := &"remnant_power_down" if outside else &"dummy_power_down"
+		guard.take_damage(1.0)
+		check(guard.get_node_or_null(NodePath(String(cue)))==null,"a non-defeating hit stays quiet")
+		guard.take_damage(guard.health)
+		var voice := guard.get_node_or_null(NodePath(String(cue))) as AudioStreamPlayer3D
+		check(voice!=null and voice.stream==Sounds.sample(cue) and voice.bus==&"SFX"
+			and voice.is_in_group(&"field_audio_voice") and voice.max_distance<=26.0
+			and voice.global_position.is_equal_approx(guard.global_position+Vector3.UP*.58),
+			"normal defeat emits the correct positional bounded clip: "+String(cue))
+		if voice!=null:
+			samples.append(voice.stream)
+		var voices := get_node_count_in_group(&"field_audio_voice")
+		guard.take_damage(100.0)
+		check(get_node_count_in_group(&"field_audio_voice")==voices,"an already defeated enemy cannot emit a duplicate shutdown")
+		guard.queue_free()
+		await process_frame
+	check(samples.size()==2 and samples[0]!=samples[1],"dummy clatter and remnant power-down are genuinely different cues")
+	var held := Guard.new()
+	held.active = false
+	root.add_child(held)
+	held.begin_finisher(Vector3.ZERO)
+	var prior := get_node_count_in_group(&"field_audio_voice")
+	held.take_damage(held.health)
+	check(get_node_count_in_group(&"field_audio_voice")==prior,"held presentation acquires no ordinary defeat audio")
+	held.queue_free()
+	await process_frame
+
 func _run() -> void:
 	Sounds.allow_headless_preview = true
 	for action in [&"move_left",&"move_right",&"move_forward",&"move_back",&"crouch",&"jump",&"sprint",&"dash"]:
@@ -241,6 +280,7 @@ func _run() -> void:
 	check(bytes<470000,"stock effects bank stays below 470KB decoded PCM")
 	print("FIELD AUDIO PALETTE: ",bytes," bytes decoded, slowest cold clip ",cost_usec," us")
 	await _listen_to_fired_rounds()
+	await _listen_to_ordinary_defeats()
 	if failed==0:
 		print("CRACKSHOT FIELD AUDIO PASS: physical steps and reloads, positional enemy and material sounds, distinct actual weapon reports and tone")
 	for child in root.get_children():

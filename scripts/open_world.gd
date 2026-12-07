@@ -134,6 +134,7 @@ const FORT_MARGIN := 108.0
 const FORT_DEFENDER_MULTIPLIER := 4
 const FORT_ACTIVE_MAX := 44
 const FORT_VISIBLE_MAX := 52
+const FORT_PREWARM_BATCHES := [2,2,1] # Same five slots across three present frames.
 # Pre-position visible defenders well before the unchanged 143m AI radius.
 # Fast vehicles can cross a tile while the bounded garrison queue is busy.
 const FORT_PREWARM_RADIUS := 189.0
@@ -343,6 +344,7 @@ var _fort_live: Dictionary = {}
 var _fort_wounds: Dictionary = {}
 var _fort_original_counts: Dictionary = {}
 var _fort_spawn_tick := 0
+var _fort_spawn_present_frame := -1
 var _web_next_chunk := 0
 var _web_next_coarse := 0
 var _commander: CharacterBody3D
@@ -1392,9 +1394,16 @@ func _drop_fort_guard(id: String, preserve: bool = true) -> void:
 		guard.queue_free()
 
 func _stream_fort_garrison(at: Vector3,center: Vector2i) -> void:
-	_fort_spawn_tick = posmod(_fort_spawn_tick+1,3)
-	if _fort_spawn_tick!=0:
-		return
+	# Building five guard rigs at once used to stack on the same frame as
+	# terrain and collision. Keep five slots over three present frames,
+	# without doubling the budget when the display falls behind physics.
+	if Engine.is_in_physics_frame():
+		var frame := Engine.get_process_frames()
+		if frame==_fort_spawn_present_frame:
+			return
+		_fort_spawn_present_frame = frame
+	var batch: int = FORT_PREWARM_BATCHES[_fort_spawn_tick]
+	_fort_spawn_tick = posmod(_fort_spawn_tick+1,FORT_PREWARM_BATCHES.size())
 	var farthest_d := -1.0
 	var farthest_id := ""
 	var current_count := 0
@@ -1453,7 +1462,7 @@ func _stream_fort_garrison(at: Vector3,center: Vector2i) -> void:
 	if current_count>=FORT_ACTIVE_MAX and not farthest_id.is_empty() and farthest_d>FORT_REBALANCE_RADIUS*FORT_REBALANCE_RADIUS and farthest_d>float(candidates[0].distance)+22.0*22.0:
 		_drop_fort_guard(farthest_id)
 		current_count -= 1
-	for n in mini(5,mini(candidates.size(),mini(FORT_ACTIVE_MAX-current_count,FORT_VISIBLE_MAX-current_count))):
+	for n in mini(batch,mini(candidates.size(),mini(FORT_ACTIVE_MAX-current_count,FORT_VISIBLE_MAX-current_count))):
 		var c: Dictionary = candidates[n]
 		var key: Vector2i = c.key
 		var p: Vector3 = c.point

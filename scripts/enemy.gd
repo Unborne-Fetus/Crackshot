@@ -91,6 +91,8 @@ var _charge_light: MeshInstance3D
 var _type_tint := Color("#5de8ff")
 var _gesture := -1
 var _gesture_time := 0.0
+var _nearby_pass_time := 0.0
+var _nearby_pass_side := 1.0
 var _recoil := 0.0
 var _ash_veils: Array[Node3D] = []
 var _visual_root: Node3D
@@ -730,6 +732,12 @@ func _screen_local_block(point: Vector3) -> bool:
 	_begin_reaction(Reaction.SIGHTING,anchor,5.0,limit)
 	return true
 
+func show_nearby_pass(point: Vector3) -> void:
+	if not enabled or not active or _finisher_held or warning>0.0 or _nearby_pass_time>0.0 or has_method(&"commander_engaged"):
+		return
+	_nearby_pass_side = 1.0 if to_local(point).x<0.0 else -1.0
+	_nearby_pass_time = .28
+
 func _cue_visual(cue: int) -> void:
 	if not enabled or _finisher_held:
 		return
@@ -927,6 +935,7 @@ func reset_enemy() -> void:
 	side_timer = 0.0
 	phase = 0.0
 	_pressure_time = 0.0
+	_nearby_pass_time = 0.0
 	_pressure_push = Vector3.ZERO
 	_shot_death_time = -1.0
 	_dummy_defeat_carry = Vector3.ZERO
@@ -991,6 +1000,9 @@ func take_damage(amount: float) -> void:
 	clear_pursuit()
 	if not _finisher_held:
 		_begin_shot_death()
+		if not has_method(&"commander_engaged"):
+			var cue := &"remnant_power_down" if exterior_creature else &"dummy_power_down"
+			FIELD_AUDIO.spatial(self,cue,global_position+Vector3.UP*.58,-17.0,24.0)
 	trace.hide()
 	_set_collision_enabled(false)
 	defeated.emit()
@@ -1575,6 +1587,14 @@ func _physics_process(delta: float) -> void:
 		Choreo.gesture(self,_gesture,_gesture_time/float(Choreo.LENGTH[_gesture]))
 	_update_collision_pose()
 	_pose_practice_cue_blend(stride)
+	# This last visual-only layer never affects the aim/collision transforms
+	# already updated above and never interrupts an actual hit or windup.
+	if _nearby_pass_time>0.0:
+		_nearby_pass_time = maxf(0.0,_nearby_pass_time-delta)
+		if warning<=0.0 and _gesture!=Choreo.Cue.HIT:
+			var elapsed := .28-_nearby_pass_time
+			var flinch := smoothstep(0.0,.05,elapsed)*(1.0-smoothstep(.07,.28,elapsed))
+			_head.rotation.z += _nearby_pass_side*.17*flinch
 
 ## Inspection-only idle. It never enables combat AI, collision, pursuit,
 ## or gameplay audio; the existing articulated pose is advanced manually.

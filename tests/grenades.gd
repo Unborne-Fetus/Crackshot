@@ -214,6 +214,26 @@ func _run() -> void:
 	_expect(covered.damage_received==0.0 and outside.damage_received==0.0,
 		"solid cover and the edge of the blast still protect enemies")
 
+	# Double the same-height footprint without changing its inner effect or
+	# widening the separate earned tool that shares the underlying helper.
+	var wider := Vector3(0,1,-42)
+	var inner := _blast_dummy(wider+Vector3(0,0,3.3))
+	var expanded := _blast_dummy(wider+Vector3(5.8,0,0))
+	var screened := _blast_dummy(wider+Vector3(-5.8,0,0))
+	var beyond := _blast_dummy(wider+Vector3(0,0,-6.35))
+	_box(wider+Vector3(-2.4,0,0),Vector3(.28,2,1.45))
+	await physics_frame
+	await physics_frame
+	arsenal._explode(wider)
+	var prior_inner := inner.damage_received
+	_expect(prior_inner>0.0 and expanded.damage_received==0.0,"other shared effects keep their original footprint")
+	inner.damage_received = 0.0
+	arsenal._detonate_grenade({},wider)
+	_expect(is_equal_approx(inner.damage_received,prior_inner),"the original inner effect stays unchanged")
+	_expect(expanded.damage_received>0.0 and expanded.damage_received<76.0 and beyond.damage_received==0.0,
+		"only the detonation reaches the expanded outer band, with a soft edge")
+	_expect(screened.damage_received==0.0,"solid cover still blocks the expanded effect")
+
 	if failures == 0:
 		print("CRACKSHOT GRENADE PASS: new magazines, extended preview, momentum-preserving rolls, fire lock before release, wall impact, cancellation, and independent crowd damage")
 	quit(0 if failures == 0 else 1)

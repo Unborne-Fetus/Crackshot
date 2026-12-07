@@ -27,6 +27,8 @@ const WeaponInspect := preload("res://scripts/weapon_inspect.gd")
 const SuitSleeve := preload("res://scripts/suit_sleeve.gd")
 const FINISHERS := preload("res://scripts/finishers.gd")
 const BLAST_RADIUS := 4.4
+# Ground-plane area doubles at the square root of two, not twice the radius.
+const GRENADE_SPLASH_RADIUS := BLAST_RADIUS*1.4142135623730951
 const GRENADE_HEARING_RADIUS := 30.0
 const BLAST_CORE_DAMAGE := 195.0
 const BLAST_EDGE_DAMAGE := 76.0
@@ -1685,6 +1687,7 @@ func _fire_round(locked: Dictionary) -> bool:
 	var origin: Vector3 = _camera.global_position
 	var visuals: Array[Dictionary] = []
 	var trail_tip := Vector3.INF
+	var nearby_path_tip := Vector3.INF
 	var basis: Basis = _camera.global_basis
 	var forward: Vector3 = -basis.z
 	if not locked.is_empty():
@@ -1706,6 +1709,7 @@ func _fire_round(locked: Dictionary) -> bool:
 		var end: Vector3 = _damage_ray(origin, direction, shot_range, damage, pierce, gun_color,
 			falloff_start, falloff_floor, int(DESTRUCTION_TIERS[slot]), breached_this_shot, slot, is_super, pressure_this_shot, cues)
 		if i==0:
+			nearby_path_tip = end
 			if wildlife_projectile_listener.is_valid():
 				wildlife_projectile_listener.call(origin,end)
 			if foliage_visual_listener.is_valid():
@@ -1718,6 +1722,7 @@ func _fire_round(locked: Dictionary) -> bool:
 			visuals.append({"end":end,"life":.044 if is_super else .030,"radius":.018 if is_super else .009})
 	_flush_combat_cues(cues,origin)
 	_report_fire(origin,float([70.0,59.0,39.0,105.0][slot]))
+	Awareness.report_nearby_pass(_actor,origin,nearby_path_tip,cues)
 	var flare := float([0.19,0.071,0.026,0.17][slot])
 	_queue_shot_visual(origin,forward,gun_color,flare+(0.07 if is_super and slot!=PISTOL_SLOT else 0.0),visuals,
 		0.074 if slot==3 else (0.10 if slot==0 else 0.0),{},_pistol_shot_side,trail_tip)
@@ -2302,7 +2307,7 @@ func _tick_roll(item: Dictionary, visual: Node3D, delta: float) -> bool:
 	return false
 
 func _detonate_grenade(item: Dictionary,point: Vector3,normal: Vector3=Vector3.ZERO) -> void:
-	_explode(point+normal*0.04)
+	_explode(point+normal*0.04,{},Vector3.INF,GRENADE_SPLASH_RADIUS)
 	# A missed blast is still a noise cue, not a sighting. Use the launch
 	# room's squad even if the player crosses a doorway before detonation.
 	Awareness.report_gunshot(_actor,point,GRENADE_HEARING_RADIUS,StringName(item.get("awareness_squad",&"")))
@@ -2519,7 +2524,7 @@ func _draw_sleeve(index: int,hand: Node3D,staged: bool) -> void:
 	if is_instance_valid(_player_skin):
 		_player_skin.set_arm_performance(index,_camera,PackedVector3Array([shoulder,upper,lower,tip]))
 
-func _explode(origin: Vector3,cues: Dictionary={},shooter: Vector3=Vector3.INF) -> void:
+func _explode(origin: Vector3,cues: Dictionary={},shooter: Vector3=Vector3.INF,reach: float=BLAST_RADIUS) -> void:
 	_play_sound(&"blast", 1.0, -11.5)
 	# Damage is sampled per target. Other enemies never absorb someone else's
 	# splash; only level cover blocks the blast, not bodies or loose debris.
@@ -2536,10 +2541,15 @@ func _explode(origin: Vector3,cues: Dictionary={},shooter: Vector3=Vector3.INF) 
 			visited[id] = true
 			var target: Vector3 = _aim_point(node)
 			var distance := origin.distance_to(target)
-			if distance > BLAST_RADIUS or _blast_has_cover(origin,target,node,excluded):
+			if distance > reach or _blast_has_cover(origin,target,node,excluded):
+				continue
+			var damage := lerpf(BLAST_CORE_DAMAGE,BLAST_EDGE_DAMAGE,minf(distance/BLAST_RADIUS,1.0))
+			if distance>BLAST_RADIUS:
+				damage = BLAST_EDGE_DAMAGE*(1.0-smoothstep(BLAST_RADIUS,reach,distance))
+			if damage<=0.0:
 				continue
 			_record_combat_cue(node,target,cues)
-			_damage_player_target(node,lerpf(BLAST_CORE_DAMAGE,BLAST_EDGE_DAMAGE,distance/BLAST_RADIUS))
+			_damage_player_target(node,damage)
 			hit_flash = 0.17
 	_flush_combat_cues(cues,shooter)
 	for wall: Node in get_tree().get_nodes_in_group(&"arena_breach"):

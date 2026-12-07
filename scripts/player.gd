@@ -253,6 +253,7 @@ var _grapple_point := Vector3.ZERO
 var _motorcycle_added_enemy_mask := false
 var _frontier_ground: Node3D
 var _pavement_snap_remaining := 0.0
+var _bike_drift_blend := 0.0
 var motorcycle_radio_boost: Callable
 var motorcycle_party_charge: Callable
 var _motorcycle_nitrous := 1.0
@@ -274,6 +275,7 @@ func _set_motorcycle_active(riding: bool) -> void:
 	if riding:
 		is_swimming = false
 	_pavement_snap_remaining = 0.0
+	_bike_drift_blend = 0.0
 	_bike_contact_normal = Vector3.ZERO
 	_bike_contact_age = 1.0
 	if not riding:
@@ -1004,9 +1006,20 @@ func _tick_motorcycle(delta: float, grounded: bool) -> void:
 			# As the boost expires, ease back to normal cruise speed.
 			rate = MOTORCYCLE_NITROUS_COAST
 		speed = move_toward(speed, target, rate * delta)
-		flat = -global_basis.z * speed
+		var heading := -global_basis.z
+		var drift_requested := throttle<-.45 and absf(steering)>.25 and speed>23.0
+		_bike_drift_blend = move_toward(_bike_drift_blend,1.0 if drift_requested else 0.0,
+			delta*(6.0 if drift_requested else 7.0))
+		# Deliberate fast brake/steer keeps a bounded amount of the
+		# existing travel direction. It does not add speed or turn in air.
+		if _bike_drift_blend>0.0 and speed>0.0 and flat.length_squared()>.01:
+			var slip := clampf(heading.signed_angle_to(flat.normalized(),Vector3.UP),-.48,.48)
+			flat = heading.rotated(Vector3.UP,slip*exp(-delta*lerpf(22.0,3.7,_bike_drift_blend)))*speed
+		else:
+			flat = heading*speed
 		velocity.y = -0.2
 	else:
+		_bike_drift_blend = 0.0
 		_update_motorcycle_nitrous(delta,false,0.0,0.0)
 		velocity.y -= GRAVITY * delta
 	velocity.x = flat.x
@@ -1074,6 +1087,7 @@ func _tick_motorcycle(delta: float, grounded: bool) -> void:
 				velocity.z = flat.z * MOTORCYCLE_IMPACT_RETENTION
 				motorcycle_impact.emit(flat.length())
 			else:
+				_bike_drift_blend = 0.0
 				# An indestructible surface may redirect the bike but never lets it
 				# pass into cover. Retain 75% of the tangential component only.
 				velocity.x *= MOTORCYCLE_IMPACT_RETENTION
@@ -1799,6 +1813,7 @@ func reset_player(at: Vector3) -> void:
 	health_changed.emit(health)
 
 func relocate_player(at: Vector3) -> void:
+	_bike_drift_blend = 0.0
 	lift_passenger=false
 	_leave_relay_ladder()
 	_ladder_regrab = 0.0
