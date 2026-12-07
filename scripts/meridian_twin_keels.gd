@@ -1192,7 +1192,8 @@ func _arrival() -> void:
 		var shoulder:=_bow_shoulder_profile(edge)
 		var shoulder_start:=shoulder[0]
 		var shoulder_end:=shoulder[1]
-		_beam(n,"BowShoulder",shoulder_start,shoulder_end,.68,"panel")
+		# The exposed shoulder extends beyond the roof slab and glazing.
+		_beam(n,"BowShoulder",shoulder_start,shoulder_end,.68,"panel",true)
 		# Recess both wing runs into the actual underside of the trapezoid
 		# instead of suspending the luminous tubes below/beyond it.
 		var strip_a:=Vector3(91+edge*13.05,17.61,88.74)
