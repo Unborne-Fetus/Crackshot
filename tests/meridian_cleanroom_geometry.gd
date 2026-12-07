@@ -206,7 +206,23 @@ func _run() -> void:
 	_check(cast(Vector3(71,12.5,0),Vector3(73,12.5,0)).is_empty(),"higher transom preserves bridge entrance clearance")
 	_trace(Vector3(91,11.,96),Vector3(91,11.,73),24,"portal directly to hub")
 	_trace(Vector3(91,11.,67),Vector3(91,11.,-77),45,"one continuous museum gallery")
-	_check(museum.find_children("MuseumRoofCrossbeam*","MeshInstance3D",false,false).size()==6,"six structural gallery crossbeams")
+	var museum_ribs:=museum.find_children("MuseumRoofCrossbeam*","MeshInstance3D",false,false)
+	_check(museum_ribs.size()==6,"six structural gallery crossbeams")
+	var museum_cover:=museum.get_node("ContinuousMuseumRoof") as MeshInstance3D
+	var soffit_y:=museum_cover.position.y+museum_cover.get_aabb().position.y
+	for gallery_rib:MeshInstance3D in museum_ribs:
+		_check(absf(gallery_rib.position.y+gallery_rib.get_aabb().end.y-soffit_y)<.001
+			and absf(gallery_rib.position.y+gallery_rib.get_aabb().position.y-21.14)<.001,"museum beam touches roof without lowering its underside")
+		var rib_witness:=Vector3(91,soffit_y-.05,gallery_rib.position.z)
+		var rib_contact:=cast(rib_witness-Vector3.BACK*.5,rib_witness+Vector3.BACK*.5)
+		_check(not rib_contact.is_empty() and String(rib_contact.collider.name).begins_with("MuseumRoofCrossbeam"),"former upper beam gap now has matching collision")
+	var gallery_frames:=museum.find_children("MuseumGlazingMullion*","MeshInstance3D",false,false)+museum.find_children("MuseumEndWindowMullion*","MeshInstance3D",false,false)
+	_check(gallery_frames.size()==28,"all twenty-eight gallery window profiles retained")
+	for gallery_frame:MeshInstance3D in gallery_frames:
+		_check(absf(gallery_frame.position.y+gallery_frame.get_aabb().position.y-12.04)<.001
+			and absf(gallery_frame.position.y+gallery_frame.get_aabb().end.y-21.405)<.001,"museum profile fits exactly between sill and crown")
+		if is_equal_approx(gallery_frame.position.z,-82.0) and absf(gallery_frame.position.x-91.0)>18.9:
+			_check(absf(gallery_frame.basis.x.x-sqrt(.5))<.001,"rear corner mullion is bisected")
 	_check(museum.find_children("MuseumRoofKneeBrace*","StaticBody3D",false,false).size()==12,"twelve roof braces have collision")
 	_check(museum.find_children("MuseumLongitudinalRoofStringer*","StaticBody3D",false,false).size()==2,"longitudinal structural rails have collision")
 	_check(cast(Vector3(91,20.7,-40),Vector3(91,21.5,-40)).get("collider") is StaticBody3D,"gallery crossbeam physically supports the roof")

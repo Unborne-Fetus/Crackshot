@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 581 (v0.581.0)
+
+- Seat all six museum crossbeams against the real roof underside without reducing clearance. Fit twenty-eight gallery window profiles between their rails and bisect the two rear corners to stay inside the shared frame envelope. Verify the former beam gap's collision and every mullion height.
+
 ## Field Test 580 (v0.580.0)
 
 - Fit long navigation and workshop instructions to portrait and landscape HUD widths without dropping prompt text. Share layout regressions between the Windows HUD and widescreen checks.

@@ -1486,7 +1486,12 @@ func _racetrack() -> void:
 
 func _museum() -> void:
 	var n:=_parent("StarboardPanoramicMuseum")
-	_box(n,"ContinuousMuseumRoof",Vector3(91,22.2,-23),Vector3(38.4,.88,121),"panel",true)
+	var museum_roof:=_box(n,"ContinuousMuseumRoof",Vector3(91,22.2,-23),Vector3(38.4,.88,121),"panel",true)
+	var roof_soffit:=museum_roof.position.y+museum_roof.get_aabb().position.y
+	const MUSEUM_SILL_TOP:=11.52+1.04*.5
+	const MUSEUM_CROWN_BOTTOM:=21.78-.75*.5
+	const MUSEUM_MULLION_HEIGHT:=MUSEUM_CROWN_BOTTOM-MUSEUM_SILL_TOP
+	const MUSEUM_MULLION_Y:=(MUSEUM_CROWN_BOTTOM+MUSEUM_SILL_TOP)*.5
 	for face_x: float in [72.0,110.0]:
 		if face_x==72.0:
 			# Open the inboard glazing directly in line with the bridge's
@@ -1507,7 +1512,7 @@ func _museum() -> void:
 		for z: int in range(-80,38,10):
 			if face_x==72.0 and z==0:
 				continue
-			_box(n,"MuseumGlazingMullion",Vector3(face_x,16.75,z),Vector3(.37,10.9,.35),"frame")
+			_box(n,"MuseumGlazingMullion",Vector3(face_x,MUSEUM_MULLION_Y,z),Vector3(.37,MUSEUM_MULLION_HEIGHT,.35),"frame")
 	# Both museum wings open into the covered atrium, rather than
 	# leaving an internal glass wall and a single narrow doorway.
 	# The boundary glazing below now follows the exterior shoulders.
@@ -1517,7 +1522,12 @@ func _museum() -> void:
 	_box(n,"MuseumEndSill",Vector3(91,11.52,-82.0),Vector3(38.44,1.04,.44),"rim")
 	_box(n,"MuseumEndHeader",Vector3(91,21.78,-82.0),Vector3(38.44,.75,.42),"panel")
 	for x:float in [72.0,81.5,91.0,100.5,110.0]:
-		_box(n,"MuseumEndWindowMullion",Vector3(x,16.75,-82.0),Vector3(.35,10.9,.37),"frame")
+		# Square bisected posts at the two rear glazing corners keep the
+		# profile within the 44cm rail envelope on both sides of the bend.
+		var corner_post:=x==72.0 or x==110.0
+		var profile:=Vector3(.31,MUSEUM_MULLION_HEIGHT,.31) if corner_post else Vector3(.35,MUSEUM_MULLION_HEIGHT,.37)
+		var yaw:=PI*.25 if corner_post else 0.0
+		_box(n,"MuseumEndWindowMullion",Vector3(x,MUSEUM_MULLION_Y,-82.0),profile,"frame",false,Basis(Vector3.UP,yaw))
 	# All three roof sections share one slope and one 24cm thickness.
 	# The center and the tapered returns meet at exact common edges.
 	# Retain the established return endpoints at the neighboring roofs.
@@ -1586,7 +1596,11 @@ func _museum() -> void:
 	# roof as a featureless flat plate. Keep the entire pedestrian volume
 	# and panoramic windows clear beneath the structural ribs.
 	for z:float in [-80.0,-60.0,-40.0,-20.0,0.0,20.0]:
-		_box(n,"MuseumRoofCrossbeam",Vector3(91.0,21.40,z),Vector3(38.0,.52,.54),"frame",true)
+		# Extend to the actual roof underside, retaining the old beam's
+		# lower face so lighting, brace joints and headroom remain unchanged.
+		const CROSSBEAM_UNDERSIDE:=21.14
+		_box(n,"MuseumRoofCrossbeam",Vector3(91.0,(roof_soffit+CROSSBEAM_UNDERSIDE)*.5,z),
+			Vector3(38.0,roof_soffit-CROSSBEAM_UNDERSIDE,.54),"frame",true)
 		for side:float in [-1.0,1.0]:
 			_beam(n,"MuseumRoofKneeBrace",Vector3(91.0+side*18.6,19.65,z),Vector3(91.0+side*15.6,21.40,z),.26,"frame",true)
 			_box(n,"MuseumRoofServiceRail",Vector3(91.0+side*13.0,21.06,z),Vector3(.22,.18,1.25),"rim")
