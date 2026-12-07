@@ -21,6 +21,36 @@ func _face(game: Node, room: Node3D, id: int) -> void:
 	game.player.camera.look_at(room.to_global(stand+Vector3.UP*(.73+minf(bounds.size.y*.5,1.4))))
 	game._tick_surface_workshop()
 
+func _verify_jump_detail(room: Room) -> void:
+	# Mirror the full gallery test in the Windows lane.
+	var witness: Vector3 = room.inspect_position(12)
+	for i in Room.MAX_VISIBLE:
+		room.update_case(witness)
+	assert(room._payloads.has(11) and room._payloads.has(12))
+	var held: Node3D = room._payloads[12]
+	var neighbor: Node3D = room._payloads[11]
+	for height: float in [1.5,2.9,3.8,4.5,2.1,.1]:
+		room.update_case(witness+Vector3.UP*height)
+		assert(room._payloads.get(12)==held and room._payloads.get(11)==neighbor,"lower floor retains adjacent originals during a jump")
+		assert(not room._static_specimens[12].visible and not room._static_specimens[11].visible,"no baked substitution")
+		assert(room._payloads.size()<=Room.MAX_VISIBLE)
+	var upper := -1
+	for i in room._positions.size():
+		if room._positions[i].y>=Room.ROOF:
+			upper=i
+			break
+	assert(upper>=0)
+	var upper_witness: Vector3 = room.inspect_position(upper)
+	for i in 5:
+		room.update_case(upper_witness)
+	assert(room._payloads.has(upper) and not room._payloads.has(12))
+	var upper_held: Node3D = room._payloads[upper]
+	for height: float in [1.5,3.5,.1]:
+		room.update_case(upper_witness+Vector3.UP*height)
+		assert(room._payloads.get(upper)==upper_held and not room._static_specimens[upper].visible)
+		assert(room._payloads.size()<=Room.MAX_VISIBLE)
+	print("CRACKSHOT WORKSHOP JUMP DETAIL PASS: lower and upper originals retained; no baked substitutions; bounded residency")
+
 func _run() -> void:
 	# The gallery shares the same visual animation clock as living specimens.
 	# Exercise full/half cycles across wrap and abrupt cadence changes without
@@ -140,6 +170,7 @@ func _run() -> void:
 	for collider in room._specimen_colliders:
 		assert(collider.collision_layer==1 and collider.get_child_count()==1)
 		assert(((collider.get_child(0) as CollisionShape3D).shape as BoxShape3D).size.x>0.0)
+	_verify_jump_detail(room)
 	_face(game,room,id)
 	assert(room._payloads.has(id) and game.navigation_hint.text=="V: PICK UP MODEL")
 	var detail: Node3D = room._payloads[id]
