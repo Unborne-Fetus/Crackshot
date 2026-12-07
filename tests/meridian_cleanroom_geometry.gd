@@ -95,6 +95,19 @@ func _run() -> void:
 	_check(museum.has_node("MuseumEndHeader") and museum.find_children("MuseumEndWindowMullion*","MeshInstance3D",false,false).size()==5,"museum end glass has continuous header and five profiles")
 	_trace(Vector3(91,11.,96),Vector3(91,11.,73),24,"portal directly to hub")
 	_trace(Vector3(91,11.,67),Vector3(91,11.,-77),45,"one continuous museum gallery")
+	_check(museum.find_children("MuseumRoofCrossbeam*","MeshInstance3D",false,false).size()==6,"six structural gallery crossbeams")
+	_check(museum.find_children("MuseumRoofKneeBrace*","StaticBody3D",false,false).size()==12,"twelve roof braces have collision")
+	_check(museum.find_children("MuseumLongitudinalRoofStringer*","StaticBody3D",false,false).size()==2,"longitudinal structural rails have collision")
+	_check(cast(Vector3(91,20.7,-40),Vector3(91,21.5,-40)).get("collider") is StaticBody3D,"gallery crossbeam physically supports the roof")
+	_check(museum.find_children("MuseumCrossbeamDiffuser*","MeshInstance3D",false,false).size()==6,"continuous ceiling lighting language")
+	var utility_display:=museum.get_node_or_null("FieldUtilityExhibit")
+	_check(utility_display!=null,"dedicated field equipment display exists")
+	if utility_display!=null:
+		for exhibit:String in ["FlashlightExhibit","OpticsExhibit","RadioExhibit"]:
+			_check(utility_display.has_node(exhibit+"/UtilityCaption"),"named utility exhibit: "+exhibit)
+		_check(utility_display.has_node("UtilityShelfBody") and utility_display.has_node("UtilityBackboardBody"),"equipment display has fitted solid furniture")
+		_check(cast(Vector3(105.5,13.0,29),Vector3(105.5,12.0,29)).get("collider")==utility_display.get_node("UtilityShelfBody"),"utility shelf has matching physical collision")
+	_trace(Vector3(98,11,24),Vector3(98,11,34),20,"utility display leaves the adjacent gallery aisle clear")
 	# The former entry partitions must not force both wings through
 	# a narrow center doorway. The outside returns and their roofs
 	# must still form a physical envelope in both directions.

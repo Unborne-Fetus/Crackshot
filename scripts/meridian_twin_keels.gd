@@ -1179,6 +1179,61 @@ func _museum() -> void:
 		_box(n,"GalleryLightHousing",Vector3(81.0,21.74,z),Vector3(9.1,.18,.47),"rim")
 		_box(n,"MuseumPendantWarmth",Vector3(81.0,21.63,z),Vector3(8.9,.12,.33),"light")
 
+	# Express the building's load path instead of leaving the gallery
+	# roof as a featureless flat plate. Keep the entire pedestrian volume
+	# and panoramic windows clear beneath the structural ribs.
+	for z:float in [-80.0,-60.0,-40.0,-20.0,0.0,20.0]:
+		_box(n,"MuseumRoofCrossbeam",Vector3(91.0,21.40,z),Vector3(38.0,.52,.54),"frame",true)
+		for side:float in [-1.0,1.0]:
+			_beam(n,"MuseumRoofKneeBrace",Vector3(91.0+side*18.6,19.65,z),Vector3(91.0+side*15.6,21.40,z),.26,"frame",true)
+			_box(n,"MuseumRoofServiceRail",Vector3(91.0+side*13.0,21.06,z),Vector3(.22,.18,1.25),"rim")
+		_box(n,"MuseumCrossbeamDiffuser",Vector3(91.0,21.10,z),Vector3(13.0,.075,.17),"light")
+	for x:float in [78.0,104.0]:
+		_box(n,"MuseumLongitudinalRoofStringer",Vector3(x,21.70,-23.0),Vector3(.26,.30,117.0),"frame",true)
+	_build_utility_exhibit(n)
+
+func _build_utility_exhibit(parent:Node3D) -> void:
+	var display:=Node3D.new()
+	display.name="FieldUtilityExhibit"
+	parent.add_child(display)
+	display.position=Vector3(MUSEUM_EXHIBIT_X,11.0,29.0)
+	# A separate fitted shelf leaves every original finish sample intact.
+	_box(display,"UtilityShelf",Vector3(0,1.38,0),Vector3(3.5,.18,5.6),"frame",true)
+	for z:float in [-2.2,2.2]:
+		_box(display,"UtilityShelfLeg",Vector3(1.0,.64,z),Vector3(.34,1.28,.34),"frame",true)
+	_box(display,"UtilityBackboard",Vector3(1.53,2.22,0),Vector3(.16,1.55,5.6),"rim",true)
+	_box(display,"UtilityDisplayLight",Vector3(1.37,2.91,0),Vector3(.12,.10,5.2),"light")
+	for i in 3:
+		var bay:=Node3D.new()
+		bay.name=["FlashlightExhibit","OpticsExhibit","RadioExhibit"][i]
+		display.add_child(bay)
+		bay.position=Vector3(0,1.47,-1.8+float(i)*1.8)
+		_box(bay,"PresentationPlinth",Vector3(0,.08,0),Vector3(2.65,.16,1.52),"rim")
+		match i:
+			0:
+				_box(bay,"FlashlightBody",Vector3(0,.34,0),Vector3(1.22,.34,.34),"keel")
+				_box(bay,"FlashlightHead",Vector3(-.69,.34,0),Vector3(.35,.53,.53),"frame")
+				_box(bay,"FlashlightLens",Vector3(-.875,.34,0),Vector3(.025,.38,.38),"light")
+			1:
+				for z:float in [-.27,.27]:
+					_box(bay,"OpticsTube",Vector3(0,.36,z),Vector3(.99,.40,.43),"keel")
+					_box(bay,"OpticsFrontGlass",Vector3(-.50,.36,z),Vector3(.035,.31,.31),"glass")
+				_box(bay,"OpticsBridge",Vector3(.06,.37,0),Vector3(.42,.20,.22),"frame")
+			2:
+				_box(bay,"RadioBody",Vector3(0,.46,0),Vector3(.38,.63,.75),"keel")
+				_box(bay,"RadioFace",Vector3(-.20,.55,0),Vector3(.035,.18,.58),"light")
+				_box(bay,"RadioAntenna",Vector3(.08,1.07,.25),Vector3(.065,.65,.065),"frame")
+		var caption:=Label3D.new()
+		caption.name="UtilityCaption"
+		caption.text=["FLASHLIGHT","BINOCULARS","FIELD RADIO"][i]
+		caption.font_size=36
+		caption.pixel_size=.007
+		caption.modulate=Color("#dce9e7")
+		caption.outline_size=2
+		bay.add_child(caption)
+		caption.position=Vector3(-1.38,.20,0)
+		caption.rotation.y=-PI*.5
+
 func _port_rooms() -> void:
 	var n:=_parent("PortTraining")
 	var rooms:=["Tutorial","PressureHall","SentryFoundry"]

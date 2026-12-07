@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 486 (v0.486.0)
+
+- Give Meridian's panoramic museum articulated steel roof crossbeams, knee braces, longitudinal stringers, integrated ceiling diffusers and service rails. Keep the original gallery envelope and aisle clear.
+- Add a dedicated fitted field-equipment exhibit with labeled flashlight, binoculars and radio models, backboard, shelf collision and integrated lighting. Preserve the original material displays. Add structural, exhibit and pedestrian-clearance regression checks.
+
 ## Field Test 485 (v0.485.0)
 
 - Add desktop close-up mirror captures (1920x960 balanced, 2560x1280 high) with 4m entry/5.5m exit hysteresis; retain existing distant and web budgets, one shared viewport, explicit linear filtering, and depth-relative reflection range. Forward selected mirror quality to the parked motorcycle display. Add near/far capture policy regressions.
