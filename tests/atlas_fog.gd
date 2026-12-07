@@ -84,6 +84,19 @@ func _run() -> void:
 	expect(atlas._fog.is_explored(terrain_point) and atlas.navigation_pin==legacy_pin
 		and not atlas.navigation_hint(actual_position,Vector3.FORWARD).is_empty(),
 		"restored terrain still honors the existing pin and minimap directional tracking")
+	var isolated_tower := Vector2(800,3510)
+	var around_tower := isolated_tower+Vector2(520,0)
+	atlas.set_waypoints([{"id":&"test_complete","map":isolated_tower,"title":"Survey tower","unlocked":false}])
+	expect(not atlas._fog.is_explored(around_tower),"an unclaimed tower does not reveal the surrounding basin")
+	atlas.set_waypoints([{"id":&"test_complete","map":isolated_tower,"title":"Survey tower","unlocked":true}])
+	expect(atlas._fog.is_explored(around_tower),"a linked tower reveals more than the walking survey radius")
+	land._secured[undisclosed_idx]=true
+	var around_outpost := terrain_point+Vector2(0,520)
+	atlas.refresh_completed_surveys()
+	expect(atlas._fog.is_explored(around_outpost),"a secured outpost reveals its local neighborhood")
+	atlas.restore_exploration(PackedByteArray())
+	expect(atlas._fog.is_explored(around_tower) and atlas._fog.is_explored(around_outpost)
+		and not atlas._fog.is_explored(remote),"legacy unlocks restore their bounded survey without revealing remote sites")
 	game.queue_free()
 	await process_frame
 	for ending: String in ["",".pending",".previous"]:

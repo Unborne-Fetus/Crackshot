@@ -4,6 +4,17 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 563 (v0.563.0)
+
+- Separate open-world commander warnings and impacts without changing their damage shapes.
+- Give Cinder Kestrels a visible attack windup and recovery, and Rust Dredgers a distinct charging gait. Give both species their own defeat animations.
+- Give ordinary Remnants directional mantle and ember follow-through in both close and crowd rigs.
+- Let an armored enemy or fortress sentry survive a body hit while preserving its sidearm weak point and separate commander damage rules.
+- Make the charging-pod TV fade the music further when you look directly at the screen without changing the Music slider or soundtrack.
+- Seat floating bow and gallery lights against their supports, close display gaps, and keep the Meridian's existing walking routes.
+- Clear a wider circle of Atlas fog when a relay tower is linked or an outpost is secured, including saved unlocks.
+- Add Sky Bloom on the open port deck: aim for a virtual spark display or take a short arcade hop back onto the same deck.
+
 ## Field Test 562 (v0.562.0)
 
 - Rolls forward the 561 report batch. Verify every Windows-only tower's new terminal unlock in native release checks.

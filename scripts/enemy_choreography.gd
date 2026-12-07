@@ -45,6 +45,40 @@ static func gesture(guard, id: int,t: float) -> void:
 	guard._forearms[0].rotation.x += float(pose[4])*blend
 	guard._forearms[1].rotation.x += float(pose[5])*blend
 
+# Weighted drift, ribbon amplitude, wave speed and wisp lag. Cloth is
+# deliberately more agile on the narrow forms than the armored ones.
+const REMNANT_FLOW := [
+	Vector4(.91,.87,.91,.94), Vector4(.80,1.02,.80,1.12),
+	Vector4(.68,.72,.66,1.22), Vector4(1.22,1.08,1.07,.78),
+	Vector4(.86,1.29,.72,1.15), Vector4(1.10,.98,1.23,.85),
+]
+
+static func remnant_flow(guard,phase: float,travel: float,gait: Vector2,wind: float,follow: float,form: int) -> void:
+	var profile: Vector4 = REMNANT_FLOW[clampi(form,0,REMNANT_FLOW.size()-1)]
+	var drag := gait.y*travel*profile.x
+	var bank := gait.x*travel*profile.x
+	var fan := follow*.37-wind*.30
+	var wave := sin(phase*.73*profile.z)*travel*profile.y
+	# Drag trails the direction of travel; twisting away exposes the
+	# outside panel instead of mirroring the same flap on both sides.
+	guard.leg_left.rotation += Vector3(-drag*.18-bank*.16,-fan-wave*.08+bank*.12,
+		-fan+bank*.23-wave*.10)
+	guard.leg_right.rotation += Vector3(-drag*.18+bank*.16,fan-wave*.08+bank*.12,
+		fan+bank*.23-wave*.10)
+	for i in guard._ash_veils.size():
+		var side := -1.0 if i<3 else 1.0
+		var tier := float(i%3+1)/3.0
+		var flow := sin(phase*.83*profile.z-tier*1.45-side*.36)*travel*profile.y
+		guard._ash_veils[i].rotation.x += -drag*(.052+.079*tier)+side*bank*.11*tier
+		guard._ash_veils[i].rotation.y = side*(flow*.13+fan*tier*.52)+bank*.11*tier
+		guard._ash_veils[i].rotation.z = side*(flow*.15+fan*tier*.63)+bank*.15*tier
+	var shed := follow*.67-wind*.31
+	for i in guard._wisps.size():
+		var rest: Vector3 = guard._wisp_rest[i]
+		var wake := Vector3(gait.x,0,gait.y)*travel*profile.w*(.11+.021*float(i%3))
+		var lift := sin(phase*.46*profile.z-float(i)*.48)*travel*.045
+		guard._wisps[i].position += Vector3(rest.x*shed,follow*.11+wind*.074+lift,rest.z*shed)-wake
+
 static func dummy_defeat(guard,id: int,t: float,turn: float) -> void:
 	var fall := smoothstep(.31,.92,t)
 	var stagger := smoothstep(.02,.38,t)

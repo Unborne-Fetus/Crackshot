@@ -126,6 +126,36 @@ func _run() -> void:
 	check(saw_escape,"stepping against the forecast avoids the committed impact")
 	boss._clear_patterns()
 	check(not is_instance_valid(boss._impact_field) and boss._events.is_empty(),"clear and defeat remove pending impacts")
+	# The open frontier uses the same attacks without a separate arena
+	# floor. These overlapping hazards previously all flashed at once.
+	var frontier := Boss.new()
+	frontier.configure_commander(7)
+	frontier.position = Arena.BOSS
+	room.add_child(frontier)
+	frontier.set_physics_process(false)
+	frontier.active = true
+	frontier.player = actor
+	actor.position = Vector3(0,.04,19)
+	actor.commander = frontier
+	actor.hits.clear()
+	actor.visible_sources.clear()
+	await physics_frame
+	var at := actor.global_position
+	for i in 3:
+		frontier._queue_zone(at,.45+i*.18,3.7,22,"zone")
+	var field_max := 0
+	for i in 180:
+		await physics_frame
+		var visible := 0
+		for hazard: Dictionary in frontier._events:
+			visible+=int(hazard.marker.visible)
+		field_max=maxi(field_max,visible)
+		frontier._tick_pattern_queue(1.0/60.0)
+	check(field_max==1 and actor.hits.size()==3 and actor.visible_sources==[true,true,true],
+		"open-world commander warns one shape at a time, with all original hits still possible")
+	if actor.hits.size()==3:
+		check(actor.hits[1]-actor.hits[0]>=46 and actor.hits[2]-actor.hits[1]>=46,
+			"field hazards preserve a reaction window beyond the first beat")
 	if failures==0:
 		print("CRACKSHOT COMMANDER SERIAL IMPACTS PASS: separated full tells, synchronized source geometry, orbit intercept and free dodge")
 	quit(int(failures>0))

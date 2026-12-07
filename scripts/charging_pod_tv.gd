@@ -9,6 +9,7 @@ const AUDIO_NEAR_DB := -18.0
 const AUDIO_OFF_DB := -80.0
 const LOOK_BOOST_DB := 3.0
 const MUSIC_DUCK_DB := 5.0
+const MUSIC_FOCUS_DUCK_DB := 17.0
 const SCREEN_SIGHT_POINT := Vector3(-.047,0,-.189)
 var _player: VideoStreamPlayer
 var _display: SubViewport
@@ -99,7 +100,9 @@ func _process(delta: float) -> void:
 	_player.volume_db = target if target<=AUDIO_OFF_DB else lerpf(_player.volume_db,target,1.0-exp(-delta*13.0))
 	var duck := 0.0
 	if _player.is_playing() and not _player.paused and target>AUDIO_OFF_DB and _reel_audio_enabled():
-		duck = -MUSIC_DUCK_DB*(1.0-smoothstep(AUDIO_NEAR_METERS,AUDIO_FAR_METERS,sqrt(distance_squared)))
+		var focus := clampf(_look_boost/LOOK_BOOST_DB,0.0,1.0)
+		duck = -lerpf(MUSIC_DUCK_DB,MUSIC_FOCUS_DUCK_DB,focus) \
+			*(1.0-smoothstep(AUDIO_NEAR_METERS,AUDIO_FAR_METERS,sqrt(distance_squared)))
 	_step_music_duck(delta,duck)
 	_clock += delta
 	if _clock<.20:
