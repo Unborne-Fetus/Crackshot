@@ -117,7 +117,46 @@ func moving_finisher_continuity() -> void:
 			"reset releases the pose and restores the whole rig")
 		foe.free()
 
+func finisher_support_contact() -> void:
+	for movement: Vector3 in [Vector3(2.1,0,.4),Vector3(-2.1,0,-.4)]:
+		var foe := guard(Vector3(0,.03,12))
+		foe.global_rotation.y = .42
+		foe.phase = 1.29
+		foe._pose_motion(.57)
+		foe.velocity = movement
+		var feet: Array[Node3D] = foe._feet
+		var start: Array[Vector3] = [feet[0].global_position,feet[1].global_position]
+		foe.begin_finisher(Vector3.ZERO)
+		var planted_first: Vector3
+		var planted_second: Vector3
+		var first: int = foe._stride_first
+		var first_lift := 0.0
+		var second_lift := 0.0
+		for f in range(101):
+			var phase := f/120.0
+			foe.pose_finisher(smoothstep(0,.30,phase),0.0,0.0,phase)
+			if phase>.11 and phase<.23:
+				first_lift = maxf(first_lift,feet[first].global_position.y-start[first].y)
+			if phase>.35 and phase<.50:
+				second_lift = maxf(second_lift,feet[1-first].global_position.y-start[1-first].y)
+			if f==42:
+				planted_first = feet[first].global_position
+			if f>42:
+				expect(feet[first].global_position.distance_to(planted_first)<.019,
+					"the first landed ankle stays planted while the other foot comes through")
+			if f==76:
+				planted_second = feet[1-first].global_position
+			if f>76:
+				expect(feet[1-first].global_position.distance_to(planted_second)<.019,"the second foot settles without drifting")
+		expect(first_lift>.043 and second_lift>.043,"catch steps alternate with visible toe clearance")
+		expect((planted_first-start[first]).dot(movement.normalized())>.25
+			and (planted_second-start[1-first]).dot(movement.normalized())>.25,
+			"both feet carry through in the actor’s actual incoming direction")
+		foe.end_finisher()
+		foe.free()
+
 func finishers() -> void:
+	finisher_support_contact()
 	arcade_presentation()
 	var player := Player.new()
 	player.position = Vector3(0,.01,20)

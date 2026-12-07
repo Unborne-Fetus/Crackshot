@@ -1242,9 +1242,13 @@ func _tick_finisher(previous: float, delta: float) -> void:
 			_finisher_focus = _finisher_focus.lerp(desired, 1.0 - exp(-12.0 * delta))
 			var focus_weight := smoothstep(0.02, 0.24, t) * (1.0 - release)
 			var camera_scale := 0.23 if "camera_motion" in _actor and not bool(_actor.get("camera_motion")) else 1.0
-			var offset := FINISHERS.camera_offset(_finisher_style, brace, impact) * camera_scale * .68
-			var accent := FINISHERS.camera_angle(_finisher_style, brace, impact, early_beat) * camera_scale * .60
-			_actor.call(&"set_finisher_camera", offset, _finisher_focus * focus_weight + accent)
+			# Easing and reduced roll keep the horizon from lurching across
+			# the blend in and out. This is presentation only.
+			var camera_envelope := smoothstep(0.0,.20,phase)*(1.0-smoothstep(.65,1.0,phase))
+			var offset := FINISHERS.camera_offset(_finisher_style, brace, impact) * camera_scale * camera_envelope * .50
+			var accent := FINISHERS.camera_angle(_finisher_style, brace, impact, early_beat) * camera_scale * camera_envelope * .48
+			accent.z *= .55
+			_actor.call(&"set_finisher_camera", offset, _finisher_focus * focus_weight * camera_scale + accent)
 
 func _aim_point(node: Node3D) -> Vector3:
 	if node.has_method(&"aim_point"):

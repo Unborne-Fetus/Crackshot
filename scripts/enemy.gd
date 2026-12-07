@@ -178,6 +178,13 @@ var _support_rest: Array[Vector3] = []
 var _finisher_carry := Vector3.ZERO
 var _finisher_carry_phase := 0.0
 var _finisher_last_side := 0.0
+var _stride_origin := Vector3.ZERO
+var _stride_entries: Array[Transform3D] = []
+var _stride_landed: Array[bool] = []
+var _stride_plants: Array[Vector3] = []
+var _stride_first := 0
+var _stride_floor := 0.0
+var _stride_strength := 0.0
 const CHEST_HOME := Vector3(0,.76,0)
 const ANKLE_HOME := Vector3(0,-.306,.013)
 var _feet: Array[Node3D] = []
@@ -1270,6 +1277,19 @@ func begin_finisher(_actor_at: Vector3) -> void:
 	for joint: Node3D in _entry_joints:
 		_entry_rotations.append(joint.quaternion)
 
+	_stride_origin = global_position
+	_stride_entries.clear()
+	_stride_plants.clear()
+	_stride_landed.assign([false,false])
+	_stride_strength = smoothstep(.13,1.10,_finisher_carry.length())
+	if _feet.size()==2:
+		for foot: Node3D in _feet:
+			_stride_entries.append(foot.global_transform)
+			_stride_plants.append(foot.global_position)
+		_stride_floor = minf(_stride_entries[0].origin.y,_stride_entries[1].origin.y)
+		var foot_span := _stride_entries[0].origin-_stride_entries[1].origin
+		_stride_first = 0 if foot_span.dot(_finisher_carry)<=0.0 else 1
+
 func _carry_progress(u: float) -> float:
 	var phase := clampf(u/.58,0.0,1.0)
 	# Integral of (1-phase)^2: continuous deceleration, no final stop snap.
@@ -1292,8 +1312,12 @@ func pose_finisher(brace: float, shock: float, drop: float, phase: float=.4) -> 
 	var down := clampf(drop,0.0,1.0) if not enabled else 0.0
 	var side := clampf(_finisher_last_side*1.15+weight*.18,-1.0,1.0)
 	var dims := _entry_rig.basis.get_scale()
-	var sway := Vector3(.063*weight+.09*response+.12*side*down,
-		-.032*absf(weight)-.047*absf(response)-.408*down,.024*absf(weight)+.039*absf(response)+.12*down)
+	# Shift the pelvis over the loaded side before the second foot swings.
+	var planted_side := -1.0 if _stride_first==1 else 1.0
+	var transfer := (smoothstep(0.0,.13,phase)-2.0*smoothstep(.21,.40,phase)
+		+smoothstep(.50,.68,phase))*_stride_strength if _feet.size()==2 else 0.0
+	var sway := Vector3(.043*planted_side*transfer+.063*weight+.09*response+.12*side*down,
+		-.041*_stride_strength*smoothstep(.02,.25,phase)-.032*absf(weight)-.047*absf(response)-.408*down,.024*absf(weight)+.039*absf(response)+.12*down)
 	var tilt := Vector3(-.06*absf(response)-.28*down,.078*weight,-.055*weight+.15*response+.38*side*down)
 	var hips := Vector3(0,.724,.011)
 	var body := Basis.from_euler(tilt).scaled(dims)
@@ -1311,7 +1335,7 @@ func pose_finisher(brace: float, shock: float, drop: float, phase: float=.4) -> 
 	_reset_practice_display()
 	if _feet.size()==2:
 		for i: int in _feet.size():
-			_finisher_leg(i,phase,step_strength,side,down,dims)
+			_finisher_leg(i,phase,side,down,dims)
 	else:
 		leg_left.rotation = Vector3(-.1*weight+.14*down,0,-.1*down)
 		leg_right.rotation = Vector3(.09*weight+.12*down,0,.1*down)
@@ -1319,34 +1343,62 @@ func pose_finisher(brace: float, shock: float, drop: float, phase: float=.4) -> 
 		leg_left.position = _support_entry[0].lerp(_support_rest[0],handoff)
 		leg_right.position = _support_entry[1].lerp(_support_rest[1],handoff)
 		for i: int in _entry_joints.size():
-			_entry_joints[i].quaternion = _entry_rotations[i].slerp(_entry_joints[i].quaternion,handoff)
+			var joint := _entry_joints[i]
+			var joint_handoff := smoothstep(0.0,.060,phase) if joint in _knees or joint in _feet else handoff
+			if _feet.size()==2 and (joint==leg_left or joint==leg_right):
+				joint_handoff = smoothstep(0.0,.060,phase)
+			joint.quaternion = _entry_rotations[i].slerp(joint.quaternion,joint_handoff)
 	if enabled:
 		_update_collision_pose()
 	else:
 		visor.emission_energy_multiplier = 1.2*(1.0-down)
 
-func _finisher_leg(i: int,phase: float,paces: float,side: float,down: float,dims: Vector3) -> void:
+func _finisher_leg(i: int,phase: float,side: float,down: float,dims: Vector3) -> void:
 	var hip := leg_left if i==0 else leg_right
 	var knee := _knees[i]
 	var foot := _feet[i]
 	var sign_side := -1.0 if i==0 else 1.0
-	var step := sin(phase*TAU*1.45)*sign_side
-	var travel := global_basis.inverse()*_finisher_carry.normalized()
-	var ankle := (hip.position+knee.position+foot.position)*dims
-	ankle += travel*.13*step*paces
-	ankle += Vector3(.029*sign_side+.13*side*down,maxf(step,0.0)*.063*paces,.04*sign_side+.17*down)
-	var reach := _visual_root.transform.affine_inverse()*ankle-hip.position
+	var first := i==_stride_first
+	var stride_rate := smoothstep(1.5,3.7,_finisher_carry.length())
+	var swing_start := .035 if first else lerpf(.25,.18,stride_rate)
+	var swing_end := lerpf(.31,.24,stride_rate) if first else .59
+	var swing := clampf((phase-swing_start)/(swing_end-swing_start),0.0,1.0)
+	var curve := smoothstep(0.0,1.0,swing)
+	var resting := (hip.position+knee.position+foot.position)*dims
+	resting.x += .025*sign_side
+	var step_fraction := lerpf(1.0,.83,stride_rate) if first else 1.0
+	var exit_at := _stride_origin+_finisher_carry*_carry_progress(.58)*step_fraction
+	# If collision removed our carry, finish inside the open space actually reached.
+	if _finisher_carry.length_squared()<.001:
+		exit_at = global_position
+	var landing := exit_at+global_basis*resting
+	landing.y = _stride_floor
+	var entry: Transform3D = _stride_entries[i]
+	var anchor := entry.origin.lerp(landing,curve*_stride_strength)
+	anchor.y += pow(sin(swing*PI),2.0)*.100*_stride_strength
+	if _stride_landed[i]:
+		anchor = _stride_plants[i]
+	elif swing>=1.0:
+		_stride_plants[i] = anchor
+		_stride_landed[i] = true
+	var settle := global_basis*Vector3(.13*side,0.0,.17)
+	anchor += settle*down
+	var reach := _visual_root.to_local(anchor)-hip.position
 	var direction := reach.normalized()
 	var a := knee.position.length()
 	var b := foot.position.length()
 	var length := clampf(reach.length(),absf(a-b)+.005,a+b-.001)
-	var hint := Vector3(.15*sign_side,0,-1)
+	# Start from the live bend plane to avoid a knee flipping on the first frame.
+	var local_knee := _visual_root.global_basis.inverse()*_stride_entries[i].basis.y
+	var hint := Vector3(.15*sign_side,0,-1).lerp(-local_knee,.12*(1.0-curve))
 	var bend := (hint-direction*hint.dot(direction)).normalized()
 	var along := (a*a-b*b+length*length)/(2.0*length)
 	var pivot := direction*along+bend*sqrt(maxf(0.0,a*a-along*along))
 	hip.basis = Basis(Quaternion(knee.position.normalized(),pivot.normalized()))
 	knee.basis = hip.basis.inverse()*Basis(Quaternion(foot.position.normalized(),(direction*length-pivot).normalized()))
-	foot.basis = (_visual_root.basis.orthonormalized()*hip.basis*knee.basis).inverse()*Basis.from_euler(Vector3(-.08*down,0,.06*sign_side*down))
+	var stance_basis := entry.basis.orthonormalized().slerp(global_basis.orthonormalized(),curve)
+	var toe := Basis.from_euler(Vector3(-.12*sin(swing*TAU)*_stride_strength-.08*down,0,.06*sign_side*down))
+	foot.basis = (_visual_root.global_basis.orthonormalized()*hip.basis*knee.basis).inverse()*stance_basis*toe
 
 func end_finisher() -> void:
 	if not _finisher_held:

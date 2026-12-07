@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 712 (v0.712.0)
+
+- Smooth the robot catch step, keep landed feet steady through the weight shift and ease the close-range camera in and out without a sharp roll.
+
 ## Field Test 711 (v0.711.0)
 
 - Animate the four worlds on the title screen with independent 4:00, 5:30, 7:00 and 9:00 orbits. Keep the rings and planets in frame, plus the existing title navigation.
