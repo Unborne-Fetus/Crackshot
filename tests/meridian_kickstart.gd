@@ -150,6 +150,21 @@ func _run() -> void:
 	var held_beam:Transform3D=hub._party_beams[0].transform
 	hub.set_underside_rainbow(true,0.0,false)
 	check(lens.albedo_color.is_equal_approx(held_color) and hub._party_beams[0].transform.is_equal_approx(held_beam),"paused show preserves palette and beam pose")
+	# Every authored beam must preserve its orientation across the common
+	# clock period, including the secondary sweep frequencies.
+	var saved_sweep:float=hub._party_sweep
+	for i in hub._party_beams.size():
+		hub._party_sweep=hub.PARTY_SWEEP_PERIOD-.001
+		hub._update_party_beam_pose(i)
+		var before_wrap:Basis=hub._party_beams[i].basis
+		hub._party_sweep=.001
+		hub._update_party_beam_pose(i)
+		check(before_wrap.y.distance_to(hub._party_beams[i].basis.y)<.005,"searchlight optical axis remains continuous across the sweep clock wrap")
+	hub._party_sweep=hub.PARTY_SWEEP_PERIOD-.001
+	hub.set_underside_rainbow(true,.002,false)
+	check(absf(hub._party_sweep-.001)<.000001,"live show wraps at the common harmonic period")
+	hub._party_sweep=saved_sweep
+	hub.set_underside_rainbow(true,0.0,false)
 	# Actual scene lights are not submitted beyond the camera's world clip.
 	# The separate optical meshes keep their animation and visibility.
 	hub.set_party_view_distance(1760.0)

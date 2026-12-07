@@ -96,6 +96,7 @@ var _exhaust_phase := 0.0
 var _party_spots: Array[SpotLight3D] = []
 var _party_beams: Array[MeshInstance3D] = []
 var _party_beam_origins: Array[Vector3] = []
+const PARTY_SWEEP_PERIOD := TAU*10000.0 # Speed and harmonics each have two decimal places.
 var _party_sweep := 0.0
 var _party_strength := 0.0
 var _party_beam_heads: Array[MeshInstance3D] = []
@@ -988,7 +989,7 @@ func _searchlight_part(build:SurfaceTool, part:PrimitiveMesh, pose:Transform3D, 
 func _update_party_beam_pose(index:int) -> void:
 	var beam:=_party_beams[index]
 	var origin:=_party_beam_origins[index]
-	# Independent, incommensurate smooth paths give each light a different sweep.
+	# Distinct smooth paths give each light a different sweep.
 	var phase:=float(index)*2.399963
 	var speed:=1.08+float(index%5)*.13
 	var angle:=_party_sweep*speed+phase
@@ -3075,7 +3076,7 @@ func set_underside_rainbow(enabled: bool,delta: float,kickstart:=false) -> void:
 				var mesh:=_rainbow_lenses[i]
 				if is_instance_valid(mesh):
 					mesh.material_override=_rainbow_lens_materials[i]
-		_party_sweep=fposmod(_party_sweep+clampf(delta,0.0,.1),TAU*100.0)
+		_party_sweep=fposmod(_party_sweep+clampf(delta,0.0,.1),PARTY_SWEEP_PERIOD)
 		for i in _rainbow_exhausts.size():
 			var tint:=_party_tint(_rainbow_phase+float(i)/8.0,.87)
 			var normal:StandardMaterial3D=_colors["thruster_glow"]
