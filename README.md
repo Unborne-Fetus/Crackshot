@@ -4,6 +4,14 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 689 (v0.689.0)
+
+- Give Ghostlight Stoop full-width entry stairs and remove the redundant lower lever prop. The landing still summons the lift and the ride and summit controls remain.
+- Mount the Ghostlight relay terminal on the actual rear summit wall and point the navigation guide at it. Keep card pickup, swipe, tuning and transmission intact.
+- Round the final Ghostlight pavement tip and bring it nearly flush with the trail while preserving route geometry and terrain collision.
+- Extend both starboard bow glazing panels down to the flight deck, preserving their fitted seam and the port route.
+- Add a distinct floor-ring warning to sustained-orbit commander fights. Staying at the same distance can put the player inside the marked band; stepping off still leaves each profile winnable without higher health or damage.
+
 ## Field Test 688 (v0.688.0)
 
 - Keep the rounded road profile within its original 22 cm shoulder width, including fortress approaches. The low outer step and inset crown remain; the original road, collision and protected junctions are unchanged.

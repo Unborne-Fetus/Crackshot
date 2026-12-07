@@ -67,8 +67,38 @@ static func _piece(strip: Dictionary,points: PackedVector2Array,junction: bool=f
 	for point: Vector2 in points:
 		lower = lower.min(point)
 		upper = upper.max(point)
-	return {"line":strip.line,"outline":points,"lower":lower,"upper":upper,
+	var result: Dictionary = {"line":strip.line,"outline":points,"lower":lower,"upper":upper,
 		"half_width":strip.half_width,"markings":strip.get("markings",true),"junction":junction or strip.get("junction",false)}
+	if strip.has("terminal_y"):
+		result["terminal_y"] = strip["terminal_y"]
+	return result
+
+static func rounded_terminal(strip: Dictionary) -> Dictionary:
+	var line: Array = strip.line
+	var a: Vector2 = line[0]
+	var b: Vector2 = line[1]
+	var distance := a.distance_to(b)
+	if distance<.10:
+		return strip
+	var cross_a: Vector2 = line[2]
+	var cross_b: Vector2 = line[3]
+	var width: float = strip.half_width
+	var base: PackedVector2Array = strip.outline
+	var cap_start := 1.0-minf(2.4/distance,.45)
+	var outline := PackedVector2Array([base[0]])
+	for i in range(8):
+		var theta := PI*.5*float(i)/8.0
+		var t := lerpf(cap_start,1.0,sin(theta))
+		outline.append(a.lerp(b,t)-cross_a.lerp(cross_b,t)*(width*cos(theta)))
+	outline.append(b)
+	for i in range(7,-1,-1):
+		var theta := PI*.5*float(i)/8.0
+		var t := lerpf(cap_start,1.0,sin(theta))
+		outline.append(a.lerp(b,t)+cross_a.lerp(cross_b,t)*(width*cos(theta)))
+	outline.append(base[3])
+	var result := _piece(strip,outline)
+	result["terminal_y"] = b.y
+	return result
 
 # Each live terrain triangle has a single finished pathway layer. Stable road-index
 # order owns overlaps; neutral pavement in genuinely shared areas suppresses
@@ -207,10 +237,10 @@ static func emit_triangle(surface: SurfaceTool,strip: Dictionary,triangle: Packe
 			var v := ba.cross(relative)/cross
 			var h := heights.x+(heights.y-heights.x)*u+(heights.z-heights.x)*v
 			var finish := _meridian_finish(strip,p)
-			_vertex(surface,p,_finished_road_y(strip,p,h+lift),origin,uv_at(strip.line,p),
+			_vertex(surface,p,_finished_road_y(strip,p,h+lift,lift),origin,uv_at(strip.line,p),
 				markings and (not junction or center_only),junction,finish)
 			count += 1
-	if lip and not junction and count>0:
+	if lip and not junction and count>0 and not strip.has("terminal_y"):
 		# Only vertices on the authored longitudinal boundaries qualify.
 		# Terrain diagonals, tile boundaries, and segment caps are not rims.
 		var outline: PackedVector2Array = strip.outline
@@ -245,7 +275,10 @@ static func _meridian_finish(strip: Dictionary,point: Vector2) -> float:
 	var start: Vector2 = strip.meridian_join
 	return 1.0-smoothstep(0.0,MERIDIAN_FINISH_LENGTH,point.y-start.x)
 
-static func _finished_road_y(strip: Dictionary,point: Vector2,road_y: float) -> float:
+static func _finished_road_y(strip: Dictionary,point: Vector2,road_y: float,lift: float=DRAW_BIAS) -> float:
+	if strip.has("terminal_y"):
+		var finish: float = strip.terminal_y
+		return road_y-maxf(0.0,lift-.025)*smoothstep(finish-9.0,finish-.50,point.y)
 	if not strip.has("meridian_join"):
 		return road_y
 	var start: Vector2 = strip.meridian_join

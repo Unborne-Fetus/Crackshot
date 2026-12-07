@@ -8,6 +8,14 @@ const WALK_RADIUS := 22.0
 const WALK_STEP := Player.WALK_SPEED/(60.0*WALK_RADIUS)
 var failures := 0
 
+class WitnessCommander extends "res://scripts/commander.gd":
+	var belt_hits := 0
+	func _apply_pattern(wave: Dictionary) -> void:
+		var before := float(player.get(&"health")) if is_instance_valid(player) else 0.0
+		super._apply_pattern(wave)
+		if wave.kind=="arena_orbit_band" and is_instance_valid(player) and float(player.get(&"health"))<before:
+			belt_hits += 1
+
 func _initialize() -> void:
 	call_deferred("_run")
 
@@ -16,7 +24,7 @@ func _check(condition: bool, note: String) -> void:
 		failures += 1
 		printerr("COMMANDER ORBIT FAIL: ",note)
 
-func _fight(dodge: bool, spin: float, profile: int) -> Dictionary:
+func _fight(dodge: bool, spin: float, profile: int, step_off_band := false) -> Dictionary:
 	var room := Arena.new()
 	root.add_child(room)
 	room.build("Orbit test",Color.WHITE)
@@ -27,7 +35,7 @@ func _fight(dodge: bool, spin: float, profile: int) -> Dictionary:
 	root.add_child(gun)
 	gun.setup(player,player.camera)
 	gun.set_physics_process(false)
-	var boss := Commander.new()
+	var boss := WitnessCommander.new()
 	boss.configure_commander(profile)
 	boss.position = Arena.BOSS
 	boss.rotation.y = PI
@@ -35,6 +43,9 @@ func _fight(dodge: bool, spin: float, profile: int) -> Dictionary:
 	boss.set_arena_combat(0.0,room.global_position)
 	var actual_hit := false
 	var angle := 0.0
+	var radius := WALK_RADIUS
+	var radius_goal := WALK_RADIUS
+	var belts := 0
 	var projected_moves := 0
 	var handled: Dictionary = {}
 	player.position = Vector3(0,.05,WALK_RADIUS)
@@ -45,21 +56,29 @@ func _fight(dodge: bool, spin: float, profile: int) -> Dictionary:
 		for wave: Dictionary in boss._events:
 			if not (wave.marker as Node3D).visible:
 				continue
-			if wave.kind!="arena_intercept":
+			if wave.kind not in ["arena_intercept","arena_orbit_band"]:
 				continue
 			var id: int = wave.marker.get_instance_id()
 			if handled.has(id):
 				continue
 			handled[id] = true
-			var next_angle := angle+spin*WALK_STEP*60.0*float(wave.time)
-			var projected := Vector3(sin(next_angle)*WALK_RADIUS,.05,cos(next_angle)*WALK_RADIUS)
+			if wave.kind=="arena_orbit_band":
+				belts += 1
+				if step_off_band:
+					radius_goal = (float(wave.radius)+.8) if radius < WALK_RADIUS-.5 else (float(wave.inner_radius)-.8)
+				continue
+			var next_angle := angle+spin*Player.WALK_SPEED/maxf(radius,1.0)*float(wave.time)
+			var projected := Vector3(sin(next_angle)*radius,.05,cos(next_angle)*radius)
 			if projected.distance_squared_to(wave.target)<pow(float(wave.radius)+.5,2.0):
 				projected_moves += 1
 				if dodge:
 					spin *= -1.0
 
-		angle += spin*WALK_STEP
-		player.position = Vector3(sin(angle)*WALK_RADIUS,.05,cos(angle)*WALK_RADIUS)
+		if absf(radius-radius_goal)>.01:
+			radius = move_toward(radius,radius_goal,Player.WALK_SPEED/60.0)
+		else:
+			angle += spin*Player.WALK_SPEED/(60.0*radius)
+		player.position = Vector3(sin(angle)*radius,.05,cos(angle)*radius)
 		if frame%4==0:
 			# Give the constant-orbit strategy near-continuous fire and perfect aim.
 			# These are real Gridline hit rays with the normal armor and cover checks.
@@ -69,7 +88,8 @@ func _fight(dodge: bool, spin: float, profile: int) -> Dictionary:
 			gun._damage_ray(from,from.direction_to(hit),float(Arsenal.WEAPONS[AUTO_SLOT]["range"]),
 				float(Arsenal.WEAPONS[AUTO_SLOT]["damage"]),1,Color.WHITE,-1.0,1.0,-1,{},AUTO_SLOT,false,{},{})
 			actual_hit = actual_hit or boss.health<hp
-	var result := {"hp":player.health,"boss_down":not boss.enabled,"intercepts":projected_moves,"hit":actual_hit}
+	var result := {"hp":player.health,"boss_down":not boss.enabled,"intercepts":projected_moves,
+		"hit":actual_hit,"belts":belts,"belt_hits":boss.belt_hits}
 	print("CRACKSHOT commander orbit: profile ",profile," adaptive=",dodge," ",result)
 	gun.queue_free()
 	player.queue_free()
@@ -82,11 +102,15 @@ func _run() -> void:
 	for profile: int in [0,6]:
 		for spin: float in [-1.0,1.0]:
 			var static_orbit := await _fight(false,spin,profile)
-			_check(static_orbit.hit and static_orbit.intercepts>=3 and static_orbit.hp<=0.0 and not static_orbit.boss_down,
+			_check(static_orbit.hit and static_orbit.intercepts+static_orbit.belts>=3 and static_orbit.hp<=0.0 and not static_orbit.boss_down,
 				"a held walk + near-continuous Gridline fire must lose, both orbital directions")
-		var adaptive_orbit := await _fight(true,1.0,profile)
-		_check(adaptive_orbit.hit and adaptive_orbit.intercepts>=3 and adaptive_orbit.hp>0.0 and adaptive_orbit.boss_down,
-			"changing direction on the warning still leaves a winnable fight with the same gun")
+		var reversal_only := await _fight(true,1.0,profile)
+		_check(reversal_only.belts>=1 and reversal_only.belt_hits>=1,
+			"reversing alone does not escape the marked band")
+		var adaptive_orbit := await _fight(true,1.0,profile,true)
+		_check(adaptive_orbit.hit and adaptive_orbit.belts>=1 and adaptive_orbit.belt_hits==0
+			and adaptive_orbit.hp>0.0 and adaptive_orbit.boss_down,
+			"reading both telegraphs still leaves a winnable fight with the same gun")
 	if failures==0:
 		print("CRACKSHOT COMMANDER ORBIT PASS")
 	quit(failures)

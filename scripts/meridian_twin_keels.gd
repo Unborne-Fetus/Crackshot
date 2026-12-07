@@ -1222,10 +1222,13 @@ func _arrival() -> void:
 		else:
 			# The full-height glazing shares the same miter as its two
 			# frame runs. No coplanar overlap or transparent internal end cap.
+			const BOW_GLASS_TOP:=17.85
+			const BOW_GLASS_HEIGHT:=BOW_GLASS_TOP-DECK_Y
+			const BOW_GLASS_CENTER:=(BOW_GLASS_TOP+DECK_Y)*.5
 			_bow_frame_span(n,"HubGlazedWing",pane_start,pane_end,
-				(pane_end-pane_start).normalized().cross(Vector3.UP),header_corner,true,false,14.50,.24,6.70,true,"glass")
+				(pane_end-pane_start).normalized().cross(Vector3.UP),header_corner,true,false,BOW_GLASS_CENTER,.24,BOW_GLASS_HEIGHT,true,"glass")
 			_bow_frame_span(n,"PortalGlazingReturn",pane_end,return_tip,
-				header_corner,return_axis.normalized().cross(Vector3.UP),false,true,14.50,.24,6.70,true,"glass")
+				header_corner,return_axis.normalized().cross(Vector3.UP),false,true,BOW_GLASS_CENTER,.24,BOW_GLASS_HEIGHT,true,"glass")
 			_bow_frame_span(n,"HubLowerGlazingSill",pane_start,pane_end,
 				(pane_end-pane_start).normalized().cross(Vector3.UP),header_corner,true,false,11.37,.48,.73,true)
 			_bow_frame_span(n,"PortalGlazingReturnSill",pane_end,return_tip,

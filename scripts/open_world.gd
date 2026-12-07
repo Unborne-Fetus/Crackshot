@@ -4857,7 +4857,13 @@ func _road_strips(key: Vector2i,include_forts: bool=false) -> Array[Dictionary]:
 		return _paint_junction_cells[cache_key]
 	var strips: Array[Dictionary] = []
 	for line: Array in _roads.get(key,_empty):
-		strips.append(Road.footprint(_relay_terminal_line(line)))
+		var visual_line := _relay_terminal_line(line)
+		var strip := Road.footprint(visual_line)
+		var a: Vector2 = visual_line[0]
+		var b: Vector2 = visual_line[1]
+		if windows_expansion_enabled() and absf(b.y-GHOSTLIGHT_PAVEMENT_END)<.025 				and maxf(absf(a.x),absf(b.x))<=.04 and b.y>a.y 				and Vector2(visual_line[3]).length()<.20:
+			strip = Road.rounded_terminal(strip)
+		strips.append(strip)
 	if include_forts:
 		var at := _origin(key)
 		for site: int in _fort_cells.get(key,_empty):
