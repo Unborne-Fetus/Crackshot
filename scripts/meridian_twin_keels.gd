@@ -2189,7 +2189,8 @@ func _lift_tower() -> void:
 		_box(n,"LiftTowerPost",Vector3(x,22,z),Vector3(.43,22,.43),"frame",true)
 	for z: float in [-5.4,5.4]:
 		_box(n,"FullHeightLiftGlass",Vector3(-86.5,22,z),Vector3(11.6,22,.20),"glass",true)
-	_box(n,"OuterGlazing",Vector3(-92.3,22,0),Vector3(.22,22,10.7),"glass",true)
+	# Outer pane meets the inside faces of the two 20 cm side panes.
+	_box(n,"OuterGlazing",Vector3(-92.3,22,0),Vector3(.22,22,10.6),"glass",true)
 	for y:float in [14.7,19.7,24.7,29.7]:
 		for z:float in [-5.43,5.43]:
 			_box(n,"LiftFloorBand",Vector3(-86.5,y,z),Vector3(12.01,.27,.31),"frame")
@@ -2223,7 +2224,9 @@ func _lift_tower() -> void:
 	_cabin_part("CabinRear",Vector3(-3.48,1.79,0),Vector3(.19,3.10,7.7),"glass")
 	for side:float in [-1.0,1.0]:
 		var suffix:="Left" if side<0.0 else "Right"
-		_cabin_part("CabinSide"+suffix,Vector3(0,1.79,side*3.75),Vector3(6.95,3.10,.18),"glass")
+		# Fit the side pane between rear and seated front inner faces.
+		# The existing corner posts retain the same exterior envelope.
+		_cabin_part("CabinSide"+suffix,Vector3(.0025,1.79,side*3.75),Vector3(6.775,3.10,.18),"glass")
 		for x:float in [-3.35,3.35]:
 			_box(_lift,"CabinCorner"+suffix,Vector3(x,1.79,side*3.64),Vector3(.22,3.10,.22),"frame")
 		_box(_lift,"CabinRoofStrip"+suffix,Vector3(0,3.21,side*2.4),Vector3(5.6,.045,.18),"light")

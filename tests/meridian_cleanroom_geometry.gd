@@ -1055,6 +1055,23 @@ func _run() -> void:
 		moving_head.basis=original_head_basis
 		moving_beam.transform=original_beam_transform
 	n._party_sweep=0.0
+	var tower:=n.get_node("PortGlassLift") as Node3D
+	var tower_outer:=tower.get_node("OuterGlazing") as MeshInstance3D
+	var tower_bounds:=tower_outer.transform*tower_outer.get_aabb()
+	var shaft_panes:=tower.find_children("FullHeightLiftGlass*","MeshInstance3D",false,false)
+	_check(shaft_panes.size()==2,"both full-height shaft panes are retained")
+	for shaft_pane:MeshInstance3D in shaft_panes:
+		var shaft_bounds:=shaft_pane.transform*shaft_pane.get_aabb()
+		var shaft_edge:float=shaft_bounds.position.z if shaft_pane.position.z>0.0 else shaft_bounds.end.z
+		var outer_edge:float=tower_bounds.end.z if shaft_pane.position.z>0.0 else tower_bounds.position.z
+		_check(absf(shaft_edge-outer_edge)<.001,"shaft glazing meets without crossing transparent faces")
+		for h:float in [13.0,20.0,27.0]:
+			var side_at:=Vector3(-91.4,h,shaft_pane.position.z)
+			var outer_at:=Vector3(-92.3,h,shaft_pane.position.z*.8)
+			var side_hit:=cast(side_at-Vector3.BACK*.35,side_at+Vector3.BACK*.35)
+			var outer_hit:=cast(outer_at-Vector3.RIGHT*.35,outer_at+Vector3.RIGHT*.35)
+			_check(not side_hit.is_empty() and String(side_hit.collider.name).begins_with("FullHeightLiftGlass"),"shaft side glass remains solid")
+			_check(not outer_hit.is_empty() and String(outer_hit.collider.name).begins_with("OuterGlazing"),"shaft outer glass remains solid")
 	var cabin:=n.get_node("PortGlassLift/LiftCar") as AnimatableBody3D
 	var cabin_floor_mesh:=cabin.get_node("LiftCarFloor") as MeshInstance3D
 	var cabin_floor_shape:BoxShape3D=(cabin.get_child(0) as CollisionShape3D).shape
@@ -1067,7 +1084,15 @@ func _run() -> void:
 		_check(glow.position.y+glow.get_aabb().position.y>visual_top and glow.position.y+glow.get_aabb().position.y-visual_top<.005,"luminous cabin trim remains just above the new visible floor")
 	_check(cabin.get_node_or_null("CabinRoofShape")!=null and cabin.get_node_or_null("CabinRearShape")!=null,"elevator has solid moving roof and rear wall")
 	for side:String in ["Left","Right"]:
-		_check(cabin.get_node("CabinSide"+side+"Shape").shape is BoxShape3D,"moving cabin has solid glass sides")
+		var side_mesh:=cabin.get_node("CabinSide"+side) as MeshInstance3D
+		var side_shape:=cabin.get_node("CabinSide"+side+"Shape") as CollisionShape3D
+		var rear_mesh:=cabin.get_node("CabinRear") as MeshInstance3D
+		var door_mesh:=cabin.get_node("CabinDoor"+side) as MeshInstance3D
+		var side_bounds:=side_mesh.transform*side_mesh.get_aabb()
+		var rear_bounds:=rear_mesh.transform*rear_mesh.get_aabb()
+		var door_inner_x:float=door_mesh.position.x+door_mesh.get_aabb().position.x
+		_check(side_shape.shape is BoxShape3D and side_shape.position.is_equal_approx(side_mesh.position) and (side_shape.shape as BoxShape3D).size.is_equal_approx((side_mesh.mesh as BoxMesh).size),"moving cabin side mesh and solid match")
+		_check(absf(side_bounds.position.x-rear_bounds.end.x)<.001 and absf(side_bounds.end.x-door_inner_x)<.001,"cabin side panes meet both rear and seated door planes without overlap")
 		_check(cabin.get_node("CabinDoor"+side+"Shape").disabled and not cabin.get_node("CabinDoor"+side).visible,"docked cabin doors retract")
 	_check(cast(Vector3(-88,12,0),Vector3(-88,16,0)).get("collider")==cabin,"moving roof blocks upward exit")
 	_check(cast(Vector3(-88,12,0),Vector3(-88,12,4.1)).get("collider")==cabin,"moving side wall blocks lateral exit")
