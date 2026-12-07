@@ -274,6 +274,15 @@ func _run() -> void:
 	assert(scales.size()==2*DISPLAY_TOTAL and scales.all(func(node): return is_equal_approx(node.visibility_range_end,Room.SPECIMEN_SIZE_RANGE)),"all secondary scale captions are close-inspection only")
 	var header := labels.filter(func(node): return node.text=="SURFACE WORKSHOP / MODELS")
 	assert(header.size()==1 and header[0].basis.z.is_equal_approx(Vector3.BACK),"the gallery header faces the arrival aisle only")
+	for pair: Array in [["CentralHeaderBack","CentralHeaderCaption"],["MuseumExitWayfindingBack","MuseumExitWayfinding"]]:
+		var backing:=room.get_node(pair[0]) as MeshInstance3D
+		var caption:=room.get_node(pair[1]) as Label3D
+		var extent:=Room.SignFit.dimensions(caption)
+		var dimensions:Vector3=(backing.mesh as BoxMesh).size
+		assert(extent.x<=dimensions.x-.39 and extent.y<=dimensions.y-.13,"central caption fits physical panel")
+		assert((caption.position-backing.position).dot(caption.basis.z)>dimensions.z*.5 and not caption.double_sided and not caption.no_depth_test,"central caption sits in front of the intended panel face")
+		assert(backing.position.y-dimensions.y*.5>2.9 and room.get_node_or_null(pair[0]+"Body")==null,"central sign panel cannot block pedestrian traffic")
+
 	for id in DISPLAY_TOTAL:
 		var stand: Vector3 = room._positions[id]
 		var visitor_offset: Vector3 = room.to_local(room.inspect_position(id))-stand
