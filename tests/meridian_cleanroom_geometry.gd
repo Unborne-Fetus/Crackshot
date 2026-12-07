@@ -7,8 +7,8 @@ func _check(ok: bool,label: String) -> void:
 	if not ok:
 		printerr("TWIN KEELS FAIL: ",label)
 		fails+=1
-func cast(a:Vector3,b:Vector3) -> Dictionary:
-	return root.world_3d.direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(a,b))
+func cast(a:Vector3,b:Vector3,exclude:Array[RID]=[]) -> Dictionary:
+	return root.world_3d.direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(a,b,0xffffffff,exclude))
 func _floor(at:Vector3, tolerance:=.12) -> bool:
 	var hit:=cast(at+Vector3.UP*.34,at-Vector3.UP*.3)
 	return hit.has("position") and absf((hit["position"] as Vector3).y-at.y)<tolerance
@@ -379,13 +379,22 @@ func _run() -> void:
 		"only the lower pane edge and fitted rail move; the upper roof joint stays fixed")
 	var museum:=n.get_node("StarboardPanoramicMuseum")
 	_check(museum.has_node("MuseumEndHeader") and museum.find_children("MuseumEndWindowMullion*","MeshInstance3D",false,false).size()==5,"museum end glass has continuous header and five profiles")
-	# The three upper panes and bridge transom used to stop 6cm short
-	# of the roof's lower face. Probe the former open strip in both directions.
+	# The solid crown now covers the upper glazing. Verify its exposed
+	# profile first; then exclude only that profile to retain the original
+	# independent check that the underlying glazing reaches the roof.
+	var crown_exclusions: Array[RID] = []
+	_check_matching_frame_solids(museum,"MuseumCrownRail",2)
+	for crown:StaticBody3D in museum.find_children("MuseumCrownRail*","StaticBody3D",false,false):
+		crown_exclusions.append(crown.get_rid())
 	for at:Vector3 in [Vector3(72,21.73,-15),Vector3(72,21.73,15),Vector3(110,21.73,-15),Vector3(72,21.73,0)]:
-		var left_hit:=cast(at-Vector3.RIGHT*.75,at+Vector3.RIGHT*.75)
-		var right_hit:=cast(at+Vector3.RIGHT*.75,at-Vector3.RIGHT*.75)
+		if not is_zero_approx(at.z):
+			var crown_left:=cast(at-Vector3.RIGHT*.75,at-Vector3.RIGHT*.15)
+			var crown_right:=cast(at+Vector3.RIGHT*.75,at+Vector3.RIGHT*.15)
+			_check(not crown_left.is_empty() and not crown_right.is_empty() and String(crown_left.collider.name).begins_with("MuseumCrownRail") and String(crown_right.collider.name).begins_with("MuseumCrownRail"),"exposed crown is solid both ways: "+str(at))
+		var left_hit:=cast(at-Vector3.RIGHT*.75,at+Vector3.RIGHT*.75,crown_exclusions)
+		var right_hit:=cast(at+Vector3.RIGHT*.75,at-Vector3.RIGHT*.75,crown_exclusions)
 		var prefix: String="MuseumBridgeTransom" if is_zero_approx(at.z) else "MuseumGalleryGlass"
-		_check(not left_hit.is_empty() and not right_hit.is_empty() and String(left_hit.collider.name).begins_with(prefix) and String(right_hit.collider.name).begins_with(prefix),"museum roof seam sealed both ways: "+str(at))
+		_check(not left_hit.is_empty() and not right_hit.is_empty() and String(left_hit.collider.name).begins_with(prefix) and String(right_hit.collider.name).begins_with(prefix),"underlying museum roof seam sealed both ways: "+str(at))
 	# Verify both rear glazing corner joints by measuring the actual
 	# meshes rather than the nominal museum footprint. Keep the original
 	# end posts and test solid glass just inward and forward of each one.
