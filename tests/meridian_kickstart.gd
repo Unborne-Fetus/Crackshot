@@ -64,6 +64,8 @@ func _run() -> void:
 		var a: AABB=prop.rest[i]*part.get_aabb()
 		source_bounds=a if i==0 else source_bounds.merge(a)
 	check(absf(source_bounds.size.x*prop.model_scale-320.0)<.02,"deployed length is 320m end to end")
+	check(hub._kickstart_red and hub._party_spots[0].light_color.is_equal_approx(Color("#ff2424")),"Kickstart selects red instead of rainbow spotlights")
+	var wheel_phase:float=prop.wheel_roll
 	var wheel_a:Transform3D=prop.panels[1].transform
 	var wheel_b:Transform3D=prop.panels[6].transform
 	var steady:Transform3D=tip.transform
@@ -71,6 +73,7 @@ func _run() -> void:
 	var plume:Vector3=prop.smoke_centers[0]
 	hub.set_underside_rainbow(false,.073,true)
 	check(not prop.panels[1].transform.is_equal_approx(wheel_a) and not prop.panels[6].transform.is_equal_approx(wheel_b),"both wheels rotate about their own axles")
+	check(fposmod(wheel_phase-prop.wheel_roll,TAU)<PI and not is_equal_approx(wheel_phase,prop.wheel_roll),"wheel roll follows forward-facing +X orientation")
 	check(not prop.model.transform.is_equal_approx(jitter) and tip.transform.is_equal_approx(steady),"only the assembled chopper vibrates")
 	check(prop.smoke.visible and not prop.smoke_centers[0].is_equal_approx(plume),"exhaust advects in a real batch from the pipes")
 	for i in 2:
@@ -85,6 +88,7 @@ func _run() -> void:
 	for i in 86:
 		hub.set_underside_rainbow(true,.1,false)
 		check(not (prop.visible and hub._party_ball.visible),"song switch retracts the old prop before opening the other")
+		check(not hub._track_dome.visible,"roof remains open during direct show swap")
 	for i in 100:
 		hub.set_underside_rainbow(true,.1,false)
 	check(not prop.visible and not prop.smoke.visible and hub._party_ball.visible and hub._party_ball_unfold>=1.0,"YMCA still raises the original globe after the chopper stows")

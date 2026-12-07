@@ -1587,15 +1587,20 @@ func _process(delta: float) -> void:
 		_utility_radio.set_suspended(not playing or not capture_confirmed or dead or atlas.travel_loading or _bunk_modal_active() or (_playtest_marker_editor and _playtest_marker_editor.visible))
 	var party_song: bool=is_instance_valid(_utility_radio) and _utility_radio.rainbow_requested()
 	var storm_song: bool=is_instance_valid(_utility_radio) and _utility_radio.storm_requested()
+	var kickstart_song: bool=is_instance_valid(_utility_radio) and _utility_radio.kickstart_show_requested()
 	var party_delta: float=delta if playing and capture_confirmed else 0.0
 	if not _sidearm_time_stop.active:
-		arena.set_radio_environment(party_song,storm_song,party_delta)
+		arena.set_radio_environment(party_song,storm_song,party_delta,kickstart_song)
 	if is_instance_valid(_utility_radio) and is_instance_valid(arena.open_world) and is_instance_valid(arena.open_world.base):
 		var hub: Node3D = arena.open_world.base._new_hub
 		if is_instance_valid(hub) and not _sidearm_time_stop.active:
-			hub.set_underside_rainbow(party_song,party_delta,_utility_radio.kickstart_show_requested())
+			hub.set_underside_rainbow(party_song,party_delta,kickstart_song)
 			var meridian: Node3D = arena.open_world.base
 			meridian.update_sentry_party(hub._rainbow_phase,hub._party_strength)
+			if hub._kickstart_red and hub._party_strength>0.0:
+				meridian.set_radio_lighting(true,hub._rainbow_phase,hub._party_strength,arena._meridian_night,true)
+			elif not party_song and is_zero_approx(arena._radio_party_strength):
+				meridian.set_radio_lighting(false,0.0)
 			hub.set_party_view_distance(player.camera.far)
 			arena.open_world.update_settlement_party_beacons(arena._radio_party_phase,arena._radio_party_strength,party_delta,player.camera.far)
 	if is_instance_valid(_basin_weather):
@@ -3496,6 +3501,14 @@ func _sync_jukebox_picker() -> void:
 	var id: int = _utility_radio.track_index if _utility_radio.tuned else (-1 if _jukebox_ambience<0 else 100+_jukebox_ambience)
 	jukebox_picker.select(jukebox_picker.get_item_index(id))
 
+func _choose_show_track(title: String) -> void:
+	if not is_instance_valid(_jukebox_card) or not _jukebox_card.is_visible_in_tree() or playing or dead:
+		return
+	for index in FieldRadio.Catalogue.TRACKS.size():
+		if FieldRadio.Catalogue.TRACKS[index][0]==title:
+			_choose_jukebox(jukebox_picker.get_item_index(index))
+			return
+
 func _choose_jukebox(item: int) -> void:
 	if not is_instance_valid(_utility_radio) or playing or dead or not _jukebox_card.is_visible_in_tree():
 		_sync_jukebox_picker()
@@ -3987,7 +4000,7 @@ func _build_options() -> void:
 	_jukebox_card.name = "MeridianJukebox"
 	_jukebox_card.add_theme_stylebox_override("panel",_style(Color("#0b1a25fa"),Color("#33586a"),16))
 	menu.add_child(_jukebox_card)
-	_dock(_jukebox_card,Vector2(.5,.5),Vector2(-250,-110),Vector2(500,220))
+	_dock(_jukebox_card,Vector2(.5,.5),Vector2(-250,-137),Vector2(500,274))
 	_place(_label(_jukebox_card,"RADIO TRACK PICKER",26),Vector2(28,18),Vector2(444,39))
 	_place(_label(_jukebox_card,"RADIO RECORDINGS / ORIGINAL AMBIENCE",13,AQUA),Vector2(28,62),Vector2(444,25))
 	jukebox_picker = OptionButton.new()
@@ -4008,7 +4021,13 @@ func _build_options() -> void:
 	_place(jukebox_picker,Vector2(28,99),Vector2(444,41))
 	_style_graphics_selector(jukebox_picker,false)
 	jukebox_picker.item_selected.connect(_choose_jukebox)
-	var done := _menu_button(_jukebox_card,"RETURN TO GAME",Vector2(28,158),Vector2(444,42),false)
+	var ymca_show := _menu_button(_jukebox_card,"YMCA",Vector2(28,153),Vector2(213,42),false)
+	ymca_show.name="QuickYMCA"
+	ymca_show.pressed.connect(_choose_show_track.bind("YMCA"))
+	var kickstart_show := _menu_button(_jukebox_card,"KICKSTART MY HEART",Vector2(259,153),Vector2(213,42),false)
+	kickstart_show.name="QuickKickstart"
+	kickstart_show.pressed.connect(_choose_show_track.bind("Kickstart My Heart"))
+	var done := _menu_button(_jukebox_card,"RETURN TO GAME",Vector2(28,212),Vector2(444,42),false)
 	done.pressed.connect(_close_jukebox)
 	_jukebox_card.hide()
 	_place(_label(options_card,"DIFFICULTY",14,AQUA),Vector2(30,434),Vector2(110,23))

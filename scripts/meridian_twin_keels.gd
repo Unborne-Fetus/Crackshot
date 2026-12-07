@@ -16,6 +16,7 @@ const TRACK_DOME_SHADER := preload("res://assets/track_retractable_glass.gdshade
 var _track_dome:MeshInstance3D
 var _track_dome_body:StaticBody3D
 var _track_dome_open:=0.0
+var _kickstart_red:=false
 const INNER_X := 66.0
 const OUTER_X := 116.0
 const KEEL_CENTER := 91.0
@@ -523,7 +524,8 @@ func _build_party_beams() -> void:
 func _update_party_ball(earth_requested:bool,delta:float,chopper_requested:=false) -> void:
 	var dt:=clampf(delta,0.0,.1)
 	var wanted:=PartyPayload.EARTH if earth_requested else (PartyPayload.CHOPPER if chopper_requested else PartyPayload.NONE)
-	if is_zero_approx(_party_hatch_open) and is_zero_approx(_party_ball_rise):
+	if is_zero_approx(_party_ball_rise) and (wanted!=PartyPayload.NONE or is_zero_approx(_party_hatch_open)):
+		# Swap fully parked payloads without closing and reopening the roof.
 		_party_payload=wanted
 	var enabled:=wanted!=PartyPayload.NONE and wanted==_party_payload
 	# Open the two deck leaves first. On shutdown, retract the ball
@@ -534,7 +536,7 @@ func _update_party_ball(earth_requested:bool,delta:float,chopper_requested:=fals
 			_party_ball_rise=move_toward(_party_ball_rise,1.0,dt/PARTY_GLOBE_DEPLOY_SECONDS)
 	else:
 		_party_ball_rise=move_toward(_party_ball_rise,0.0,dt/PARTY_GLOBE_RETURN_SECONDS)
-		if is_zero_approx(_party_ball_rise):
+		if is_zero_approx(_party_ball_rise) and wanted==PartyPayload.NONE:
 			_party_hatch_open=move_toward(_party_hatch_open,0.0,dt/PARTY_DOME_TRANSITION_SECONDS)
 	var opening:=smoothstep(0.0,1.0,_party_hatch_open)
 	_update_track_dome(opening)
@@ -629,6 +631,8 @@ static func _party_globe_spread(unfolding:float) -> float:
 	return lerpf(smoothstep(0.0,1.0,minf(1.0,unfolding/.77)),smoothstep(0.0,1.0,unfolding),.05)
 
 func _party_tint(hue:float,saturation:float=1.0) -> Color:
+	if _kickstart_red:
+		return Color("#ff2424")
 	# Move between six distinct hues, one step per beat. Keep the
 	# transitions continuous and avoid modulating brightness or alpha.
 	var step:=fposmod(hue,1.0)*6.0
@@ -1737,7 +1741,9 @@ func set_underside_rainbow(enabled: bool,delta: float,kickstart:=false) -> void:
 		var p:=_exhaust_meshes[i]
 		var pulse:=sin(_exhaust_phase*2.1+float(i)*1.73)
 		p.scale=Vector3(1.0+.13*pulse,1.0+.23*sin(_exhaust_phase*1.6+float(i)),1.0-.10*pulse)
-	_party_strength=move_toward(_party_strength,1.0 if enabled else 0.0,clampf(delta,0.0,.1)/1.8)
+	if enabled or kickstart:
+		_kickstart_red=kickstart and not enabled
+	_party_strength=move_toward(_party_strength,1.0 if enabled or kickstart else 0.0,clampf(delta,0.0,.1)/1.8)
 	var blend:=smoothstep(0.0,1.0,_party_strength)
 	for i in _party_far_trim.size():
 		var accent:=_party_far_trim[i]
@@ -1747,7 +1753,7 @@ func set_underside_rainbow(enabled: bool,delta: float,kickstart:=false) -> void:
 			mat.set_shader_parameter(&"show_gain",blend)
 			mat.set_shader_parameter(&"tint",_party_tint(_rainbow_phase+float(i)*.16,.86))
 	_update_party_ball(enabled,delta,kickstart)
-	if enabled or _party_strength>0.0:
+	if enabled or kickstart or _party_strength>0.0:
 		if not _rainbow_active:
 			_rainbow_active=true
 			for band in _rainbow_perimeter:
@@ -1804,6 +1810,7 @@ func set_underside_rainbow(enabled: bool,delta: float,kickstart:=false) -> void:
 			_update_party_beam_pose(i)
 	elif _rainbow_active:
 		_rainbow_active=false
+		_kickstart_red=false
 		_rainbow_phase=0.0
 		_party_sweep=0.0
 		for i in _rainbow_lenses.size():

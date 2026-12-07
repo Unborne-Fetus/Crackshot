@@ -106,7 +106,7 @@ func tick(assembly:float,delta:float) -> void:
 	var locked:=assembly>=.9999
 	if locked:
 		idle_clock+=delta
-		wheel_roll=fposmod(wheel_roll+delta*lerpf(0.0,4.6,smoothstep(0.0,.85,idle_clock)),TAU)
+		wheel_roll=fposmod(wheel_roll-delta*lerpf(0.0,4.6,smoothstep(0.0,.85,idle_clock)),TAU)
 	elif show_locked:
 		idle_clock=0.0
 		wheel_roll=0.0

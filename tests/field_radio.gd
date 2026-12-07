@@ -387,9 +387,20 @@ func _run() -> void:
 		if Catalogue.TRACKS[index][2]=="kickstartmyheart.mp3":
 			kickstart_index=index
 			break
+	game._show_radio_picker()
+	game._jukebox_card.get_node("QuickYMCA").pressed.emit()
+	check(Catalogue.TRACKS[radio.track_index][0]=="YMCA","quick YMCA choice selects the dedicated show")
+	game._jukebox_card.get_node("QuickKickstart").pressed.emit()
+	check(radio.track_index==kickstart_index,"quick Kickstart choice selects the dedicated show")
+	game._close_jukebox()
+	await frames(18)
 	check(kickstart_index>=0 and radio.select_track(kickstart_index),"the bundled Kickstart recording can be queued")
 	await frames(3)
 	check(radio.is_audible() and game.player.motorcycle_radio_boost.call(),"actual player boosts during the selected Kickstart recording")
+	check(game.arena._radio_kickstart and not game.arena._radio_party,"Kickstart locks the sky to night without activating YMCA")
+	game.arena._advance_basin_sky(30.0)
+	var show_hour:float=fposmod(game.arena.BASIN_INITIAL_PHASE+game.arena._basin_clock/game.arena.BASIN_DAY_SECONDS,1.0)*24.0
+	check(absf(show_hour-22.0)<.01,"Kickstart reaches the 22:00 night clock")
 	check(game.SLOT_LABELS[2]=="BLONDIE'S GUN" and game.arsenal.WEAPONS[2].name=="Blondie's Gun","sidearm name agrees in HUD, wheel and catalogue")
 	var hub: Node3D=game.arena.open_world.base._new_hub
 	var ymca_index := -1

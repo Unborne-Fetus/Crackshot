@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 477 (v0.477.0)
+
+- Add two direct show buttons in the radio picker, keep the dome open when swapping fully parked show payloads, and lock Kickstart to the night clock. Meridian show fixtures and spotlights now use red lighting for Kickstart; the chopper wheels turn in the forward-facing direction.
+
 ## Field Test 476 (v0.476.0)
 
 - Promote the existing Kickstart gameplay regression to the embedded Windows release gate. Add explicit Thunderstruck rain/transport and real-renderer lightning comparisons so the song effects must remain functional in every new release.

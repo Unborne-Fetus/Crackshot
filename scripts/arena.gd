@@ -116,6 +116,7 @@ var sky_cycle_enabled := false
 var _basin_sky_material: ShaderMaterial
 var _basin_overcast_target := 0.0
 var _radio_party := false
+var _radio_kickstart := false
 var _radio_storm := false
 var _radio_party_phase := 0.0
 var _radio_party_strength := 0.0
@@ -504,7 +505,7 @@ func _apply_basin_illumination(mix: float) -> void:
 func _advance_basin_sky(delta: float) -> void:
 	if not sky_cycle_enabled or not is_instance_valid(_basin_sky_material):
 		return
-	if _radio_party:
+	if _radio_party or _radio_kickstart:
 		# The sun clock locks to night; clouds and celestial bodies retain
 		# independent continuous visual motion, even after the song ends.
 		_party_sky_offset=fposmod(_party_sky_offset+maxf(0.0,delta)/BASIN_DAY_SECONDS,1.0)
@@ -534,7 +535,7 @@ func basin_rest_target() -> String:
 	return "DUSK" if hour>=6.5 and hour<18.5 else "DAWN"
 
 func skip_basin_rest(chosen := "") -> void:
-	if _radio_party:
+	if _radio_party or _radio_kickstart:
 		return
 	var period := chosen if chosen in ["DAWN","DUSK"] else basin_rest_target()
 	var target := 19.0 if period=="DUSK" else 7.0
@@ -542,9 +543,10 @@ func skip_basin_rest(chosen := "") -> void:
 	_basin_clock_tick = 0.0
 	_sync_basin_sky()
 
-func set_radio_environment(party: bool,storm: bool,delta: float) -> void:
+func set_radio_environment(party: bool,storm: bool,delta: float,kickstart:bool=false) -> void:
 	var previous:=_radio_party_strength>0.0
 	_radio_party=party
+	_radio_kickstart=kickstart and not party
 	_radio_party_strength=move_toward(_radio_party_strength,1.0 if party else 0.0,clampf(delta,0.0,.1)/1.8)
 	var blend:=smoothstep(0.0,1.0,_radio_party_strength)
 	_radio_storm=storm and not party
