@@ -1,8 +1,26 @@
 name: Crackshot workshop regressions
 
 on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/basin_fauna_actor.gd'
+      - 'scripts/basin_fauna_species.gd'
+      - 'scripts/workshop_*.gd'
+      - 'scripts/surface_workshop.gd'
+      - 'scripts/physical_sign_fit.gd'
+      - 'tests/surface_workshop.gd'
+      - 'scripts/basin_flora.gd'
+      - 'shaders/basin_understory.gdshader'
+      - 'shaders/canopy_bark.gdshader'
+      - 'tools/bake_workshop_models.gd'
+      - 'tests/workshop_*.gd'
+      - '.github/workflows/workshop-regression.yml'
   pull_request:
     paths:
+      - 'scripts/basin_fauna_actor.gd'
+      - 'scripts/basin_fauna_species.gd'
       - 'scripts/workshop_*.gd'
       - 'scripts/surface_workshop.gd'
       - 'scripts/physical_sign_fit.gd'
