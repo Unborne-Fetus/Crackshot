@@ -82,6 +82,28 @@ static func build(factory: CanvasLayer,parent: Node3D,row: Dictionary) -> ArrayM
 	_cache[row.id]=result
 	return result
 
+# Both offline and streamed exhibits must keep the same material identity.
+# Shader-only materials otherwise turn into the generic blue-grey proxy.
+static func surface_tint(material: Material) -> Color:
+	if material!=null and material.has_meta(&"workshop_bake_tint"):
+		return Color(material.get_meta(&"workshop_bake_tint"),1.0)
+	if material is BaseMaterial3D:
+		return Color(material.albedo_color,1.0)
+	if material is ShaderMaterial and material.shader!=null:
+		var shader_path: String = material.shader.resource_path
+		if shader_path.ends_with("motorcycle_body_finish.gdshader"):
+			var sugilite: Variant = material.get_shader_parameter(&"sugilite")
+			return Color("#642077") if sugilite==null or bool(sugilite) else Color("#ad7555")
+		if shader_path.ends_with("motorcycle_rosewood.gdshader"):
+			return Color("#773729")
+		if shader_path.ends_with("motorcycle_pyrite.gdshader"):
+			return Color("#b6a06f")
+		for channel in [&"pigment",&"base_tint",&"tint",&"base_color"]:
+			var value: Variant = material.get_shader_parameter(channel)
+			if value is Color:
+				return Color(value,1.0)
+	return Color("#879aa4")
+
 static func _collect(node: Node3D,pose: Transform3D,points: PackedVector3Array,colors: PackedColorArray) -> void:
 	if node is MeshInstance3D and node.mesh!=null and node.layers!=0 and node.is_visible_in_tree():
 		for surface in node.mesh.get_surface_count():
@@ -90,11 +112,7 @@ static func _collect(node: Node3D,pose: Transform3D,points: PackedVector3Array,c
 			var indices: PackedInt32Array=arrays[Mesh.ARRAY_INDEX] if arrays[Mesh.ARRAY_INDEX]!=null else PackedInt32Array()
 			var vertex_colors: PackedColorArray=arrays[Mesh.ARRAY_COLOR] if arrays[Mesh.ARRAY_COLOR]!=null else PackedColorArray()
 			var material: Material=node.get_active_material(surface)
-			var tint:=Color("#879aa4")
-			if material!=null and material.has_meta(&"workshop_bake_tint"):
-				tint=Color(material.get_meta(&"workshop_bake_tint"),1.)
-			elif material is BaseMaterial3D:
-				tint=Color(material.albedo_color,1.)
+			var tint := surface_tint(material)
 			var count:=indices.size() if not indices.is_empty() else vertices.size()
 			for i in count:
 				var at:=indices[i] if not indices.is_empty() else i

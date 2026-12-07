@@ -28,6 +28,8 @@ const DISTANT_INSPECTION_START := 39.0
 const IMMEDIATE_SHELL := 4.0
 const IMMEDIATE_LOAD_BUDGET := 3
 const DETAIL_FOCUS_MIN := .63
+# cos(1 degree): a tiny stable heading deadband for streamed exhibits.
+const DETAIL_HEADING_DOT := .999847695
 const MAX_VISIBLE := 40
 const MAP_SAMPLES := 73
 const FRONTIER_MAP_SAMPLES := 97
@@ -68,6 +70,7 @@ var waypoint_records: Array = []
 var _survey_samples := MAP_SAMPLES
 var _payloads: Dictionary = {}
 var _active_id := -1
+var _last_planar_look := Vector2.ZERO
 var _carry := Carry.new()
 var _map_show_anchor:Node3D
 var _map_show_bike:Node3D
@@ -926,6 +929,21 @@ func update_case(world_position: Vector3, world_look: Vector3 = Vector3.ZERO) ->
 	var facing := look.length_squared()>.025
 	if facing:
 		look = look.normalized()
+		# Keep a stable heading anchor through sub-degree mouse jitter.
+		# Compare to the anchor, not the previous sample, so a slow deliberate
+		# turn still updates as soon as it crosses the deadband.
+		if _last_planar_look.is_zero_approx() or look.dot(_last_planar_look)<DETAIL_HEADING_DOT:
+			_last_planar_look = look
+		look = _last_planar_look
+	elif look_3d.length_squared()>.025 and not _last_planar_look.is_zero_approx():
+		# A real camera looking almost vertically still has an aisle heading.
+		# Preserve the same selection anchor through a jump or pitch change.
+		look = _last_planar_look
+		facing = true
+	else:
+		# Explicit Vector3.ZERO callers retain proximity-only selection and
+		# reset the heading anchor before the next oriented inspection.
+		_last_planar_look = Vector2.ZERO
 	# The proximity caption continues to follow the nearest plinth. The
 	# heavier render selection is separate: don't let stands behind the
 	# camera take every slot from the specimens ahead in the same row.
@@ -934,13 +952,13 @@ func update_case(world_position: Vector3, world_look: Vector3 = Vector3.ZERO) ->
 	var close: Array[Vector2] = []
 	var distant_inspection := -1
 	var distant_alignment := .999
+	# Classify the physical deck once, not independently for every case.
+	var on_upper := at.y>=ROOF and absf(at.x)<HALF_WIDTH and at.z>=HALF_WIDTH and at.z<_wing_depths[SOUTH]
 	for id in _positions.size():
 		if _carry.reserved(id):
 			continue
 		var base: Vector3 = _positions[id]
-		# Classify the physical deck, not absolute distance from each
-		# plinth. A jump over a plinth must not evict the entire floor.
-		var on_upper := at.y>=ROOF and absf(at.x)<HALF_WIDTH and at.z>=HALF_WIDTH and at.z<_wing_depths[SOUTH]
+		# A jump over a plinth must not evict the entire floor.
 		var case_on_upper := base.y>=ROOF
 		if case_on_upper!=on_upper:
 			continue

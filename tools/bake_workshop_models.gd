@@ -3,6 +3,7 @@ extends SceneTree
 ## drawn by hand. Run with Godot: --headless --path . -s tools/bake_workshop_models.gd
 const Gallery := preload("res://scripts/workshop_model_gallery.gd")
 const Scale := preload("res://scripts/workshop_display_scale.gd")
+const PreviewBake := preload("res://scripts/workshop_preview_bake.gd")
 const OUTPUT := "res://assets/workshop_specimens.res"
 const TARGET_TRIANGLES := 520
 var _material: StandardMaterial3D
@@ -64,7 +65,7 @@ func _collect(node: Node3D,pose: Transform3D,points: PackedVector3Array,colors: 
 			var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX] if arrays[Mesh.ARRAY_INDEX]!=null else PackedInt32Array()
 			var vertex_colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR] if arrays[Mesh.ARRAY_COLOR]!=null else PackedColorArray()
 			var material: Material = node.get_active_material(surface)
-			var tint := _tint(material)
+			var tint := PreviewBake.surface_tint(material)
 			var count := indices.size() if not indices.is_empty() else vertices.size()
 			for i in count:
 				var at := indices[i] if not indices.is_empty() else i
@@ -103,23 +104,6 @@ func _skin_vertices(node: MeshInstance3D,arrays: Array,source: PackedVector3Arra
 				weight_sum += weights[index]
 		vertices[vertex] = sum/weight_sum if weight_sum>.0001 else source[vertex]
 	return vertices
-
-func _tint(material: Material) -> Color:
-	if material is BaseMaterial3D:
-		return Color(material.albedo_color,1.0)
-	if material is ShaderMaterial:
-		var shader_path: String = material.shader.resource_path
-		if shader_path.ends_with("motorcycle_body_finish.gdshader"):
-			return Color("#642077") if material.get_shader_parameter(&"sugilite") else Color("#ad7555")
-		if shader_path.ends_with("motorcycle_rosewood.gdshader"):
-			return Color("#773729")
-		if shader_path.ends_with("motorcycle_pyrite.gdshader"):
-			return Color("#b6a06f")
-		for channel in [&"pigment",&"base_tint",&"tint",&"base_color"]:
-			var value: Variant = material.get_shader_parameter(channel)
-			if value is Color:
-				return Color(value,1.0)
-	return Color("#879aa4")
 
 func _build_mesh(source: PackedVector3Array,colors: PackedColorArray) -> ArrayMesh:
 	# Weld onto a grid, average the original positions/colors in each cell,
