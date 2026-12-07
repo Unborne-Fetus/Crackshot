@@ -179,8 +179,16 @@ func prepare_preview(kind: int) -> void:
 	_idle_break_phase=fposmod(float(species)*1.618,TAU)
 
 func preview_idle(delta: float, _variant: int = 0) -> void:
-	if is_instance_valid(_rig):
-		_update_rig(clampf(delta,0.0,.05),0.0)
+	if not is_instance_valid(_rig) or not is_finite(delta) or delta<=0.0:
+		return
+	# Detail exhibits should run at their authored idle cadence even at
+	# 10–20 FPS. Substep bounded elapsed time instead of discarding every
+	# frame above 50 ms; do not replay an entire pause or stall.
+	var remaining := minf(delta,.25)
+	while remaining>.000001:
+		var step := minf(remaining,.05)
+		_update_rig(step,0.0)
+		remaining-=step
 
 func _ready() -> void:
 	collision_layer = 2

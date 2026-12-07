@@ -475,6 +475,18 @@ func _run() -> void:
 			assert(skin!=null and skin.shader.resource_path=="res://shaders/fauna_surface.gdshader","live fauna uses detailed skin")
 			assert(is_equal_approx(float(skin.get_shader_parameter(&"micro_relief")),.65),"bounded pore relief is enabled")
 			assert(content.get_meta(&"preview_actor")==animal,"live model uses the gallery animation binding")
+			# A slow display frame must advance the secondary idle clock by
+			# its elapsed time, not silently run the gesture at half speed.
+			var slow_start:float=animal._idle_break_phase
+			var break_rate:=.19+.037*float(animal.species%7)
+			Room.Gallery.animate_asset(content,.10)
+			assert(absf(wrapf(animal._idle_break_phase-slow_start,-PI,PI)-.10*break_rate)<.00001,"slow preview frame retains authored gesture cadence")
+			var stall_start:float=animal._idle_break_phase
+			Room.Gallery.animate_asset(content,5.0)
+			assert(absf(wrapf(animal._idle_break_phase-stall_start,-PI,PI)-.25*break_rate)<.00001,"preview stall catch-up remains bounded")
+			var still_phase:float=animal._idle_break_phase
+			Room.Gallery.animate_asset(content,NAN)
+			assert(is_equal_approx(animal._idle_break_phase,still_phase),"invalid preview time cannot corrupt idle clock")
 			for _step in 180:
 				Room.Gallery.animate_asset(content,1.0/60.0)
 				peak_motion = maxf(peak_motion,animal._rig.position.distance_to(initial_position)+animal._rig.rotation.distance_to(initial_rotation))
