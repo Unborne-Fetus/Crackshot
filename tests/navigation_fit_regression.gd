@@ -38,3 +38,18 @@ static func check_layout(game: Node,check: Callable) -> void:
 			"radio readout grows upward without overlapping the bottom panel")
 	radio.text=previous
 	game._layout_radio_status()
+
+	var lift: Label = game.lift_hint
+	var previous_lift: String = lift.text
+	lift.text="USE / RETURN TO THE MAIN STATION  /  WAIT FOR THE NEXT AVAILABLE LIFT"
+	for viewport_size: Vector2 in [Vector2(1152,648),Vector2(590,920),Vector2(320,640)]:
+		game._layout_lift_hint_for(viewport_size)
+		var width: float = lift.offset_right-lift.offset_left
+		var height: float = lift.offset_bottom-lift.offset_top
+		check.call(width<=viewport_size.x-32.0 and lift.autowrap_mode==TextServer.AUTOWRAP_WORD_SMART,
+			"lift instructions stay inside narrow and wide viewports")
+		check.call(height>=lift.get_theme_font("font").get_multiline_string_size(
+			lift.text,HORIZONTAL_ALIGNMENT_CENTER,width,lift.get_theme_font_size("font_size")).y,
+			"lift hint reserves height for all wrapped lines")
+	lift.text=previous_lift
+	game._update_lift_hint_layout()

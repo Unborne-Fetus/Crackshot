@@ -2460,6 +2460,18 @@ func _tick_lift_hint(delta: float) -> void:
 		_lift_hint_text=prompt
 		lift_hint.text=prompt
 		lift_hint.visible=not prompt.is_empty()
+		_update_lift_hint_layout()
+
+func _update_lift_hint_layout() -> void:
+	_layout_lift_hint_for(get_viewport().get_visible_rect().size)
+
+func _layout_lift_hint_for(viewport_size: Vector2) -> void:
+	var width := minf(560.0,maxf(1.0,viewport_size.x-32.0))
+	var font := lift_hint.get_theme_font("font")
+	var point_size := lift_hint.get_theme_font_size("font_size")
+	var height := maxf(29.0,ceilf(font.get_multiline_string_size(
+		lift_hint.text,HORIZONTAL_ALIGNMENT_CENTER,width,point_size).y)+6.0)
+	_dock(lift_hint,Vector2(.5,.5),Vector2(-width*.5,110),Vector2(width,height))
 
 func _tick_bike_view(delta: float) -> void:
 	if not is_instance_valid(bike_view):
@@ -4994,7 +5006,9 @@ func _build_ui() -> void:
 	lift_hint.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	lift_hint.add_theme_constant_override("outline_size",6)
 	lift_hint.add_theme_color_override("font_outline_color",Color("#101d26"))
-	_dock(lift_hint,Vector2(.5,.5),Vector2(-280,110),Vector2(560,29))
+	lift_hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	get_viewport().size_changed.connect(_update_lift_hint_layout)
+	_update_lift_hint_layout()
 	lift_hint.hide()
 	wheel_overlay = Control.new()
 	wheel_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
