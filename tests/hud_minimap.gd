@@ -118,6 +118,17 @@ func _run() -> void:
 		check(station_lines[5].size()==256 and station_lines[6].size()==256,"both track boundaries match all 128 authored edges")
 		var hub:Node3D=world.base._new_hub
 		var origin:Vector2=world._map(hub.global_position)
+		var starboard_outline:PackedVector2Array=station_lines[3]
+		check(absf(starboard_outline[0].distance_to(starboard_outline[2])-11.0)<.01 and absf(starboard_outline[1].distance_to(starboard_outline[3])-11.0)<.01,"starboard outline matches the actual eleven-meter paved lane at both ends")
+		var lane:=hub.get_node("StarboardArrival/SlopingArrivalLane") as MeshInstance3D
+		var mapped_vertices:=PackedVector2Array()
+		for vertex:Vector3 in lane.mesh.get_faces():
+			mapped_vertices.append(world._map(lane.to_global(vertex)))
+		for endpoint:Vector2 in starboard_outline:
+			var matched:=false
+			for vertex:Vector2 in mapped_vertices:
+				matched=matched or endpoint.distance_to(vertex)<.01
+			check(matched,"starboard map endpoint matches a real pavement vertex")
 		var port_outline:PackedVector2Array=station_lines[4]
 		check(port_outline[0].is_equal_approx(world._map(hub.to_global(hub.PORT_RAMP_THRESHOLD+Vector3.LEFT*5.5))) and port_outline[1].is_equal_approx(world._map(hub.to_global(Vector3(-96.5,0,hub.PORT_RAMP_APRON_END)))),"port arrival outline uses actual threshold and apron edge")
 		check(absf(port_outline[4].distance_to(port_outline[5])-11.0)<.01,"port apron matches actual pavement width")

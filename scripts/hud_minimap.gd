@@ -207,7 +207,8 @@ func _cache_station() -> void:
 			bridge.append(terrain._map(hub.to_global(Vector3(x,0,z))))
 	_station_lines.append(bridge)
 	var ramp:=PackedVector2Array()
-	for x:float in [-4.0,4.0]:
+	# The paved starboard lane extends 5.5 m either side of its center.
+	for x:float in [-5.5,5.5]:
 		for endpoint:Vector3 in [Hub.ARRIVAL_FOOT,Hub.ARRIVAL_THRESHOLD]:
 			ramp.append(terrain._map(hub.to_global(endpoint+Vector3(x,0,0))))
 	_station_lines.append(ramp)
