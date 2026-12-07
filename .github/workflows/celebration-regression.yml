@@ -6,6 +6,7 @@ on:
       - 'scripts/party_settlement_beacons.gd'
       - 'assets/party_*.gdshader'
       - 'tests/celebration_visibility.gd'
+      - 'tests/celebration_render_cost.gd'
       - '.github/workflows/celebration-regression.yml'
 
 permissions:
@@ -59,6 +60,16 @@ jobs:
           timeout 90s godot --headless --fixed-fps 60 --path . --script res://tests/celebration_visibility.gd 2>&1 | tee /tmp/celebration-test.log
           bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/celebration-test.log
           grep -F 'CRACKSHOT CELEBRATION VISIBILITY PASS' /tmp/celebration-test.log
+      - name: Measure real decorative rendering
+        shell: bash
+        env:
+          LIBGL_ALWAYS_SOFTWARE: 1
+        run: |
+          set -euo pipefail
+          command -v xvfb-run || (sudo apt-get update && sudo apt-get install -y xvfb xauth)
+          timeout 120s xvfb-run -a godot --path . --rendering-method gl_compatibility --audio-driver Dummy --resolution 640x360 --script res://tests/celebration_render_cost.gd 2>&1 | tee /tmp/celebration-render.log
+          bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|Shader compilation failed|SHADER ERROR:|ERROR: Failed to load' /tmp/celebration-render.log
+          grep -F 'CRACKSHOT CELEBRATION RENDER PASS' /tmp/celebration-render.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
