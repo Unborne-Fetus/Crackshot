@@ -67,7 +67,17 @@ func _run() -> void:
 	# shared entrance and walk the actual dogleg without teleporting.
 	var old_entry := _cast(level,hub.to_global(Vector3(-83,12,35)),hub.to_global(Vector3(-90,12,35)))
 	_expect(old_entry.get("collider")==hub.get_node("PortTraining/SharedRoomEntryInfillBody"),"retired Pressure Hall entrance stays sealed")
-	var through_shared: Array[Vector3] = [Vector3(-83,11.09,58.4),Vector3(-94,11.09,58.4),
+	# The actual opening spans z=58.2..61.8. A centerline at 58.4
+	# leaves only .20 m beside the glass, less than the .34 m capsule.
+	# Witness safe and obstructed lanes with the full player shape.
+	for offset:float in [-1.6,-1.2,0.0,1.2,1.6]:
+		var lane_start:=hub.to_global(Vector3(-83,11.09,60.0+offset))
+		var lane_end:=hub.to_global(Vector3(-89,11.09,60.0+offset))
+		var pose:=actor.global_transform
+		pose.origin=lane_start
+		var blocked:=actor.test_move(pose,lane_end-lane_start)
+		_expect(blocked==(absf(offset)>1.4),"full capsule clearance at portal offset "+str(offset))
+	var through_shared: Array[Vector3] = [Vector3(-83,11.09,60.0),Vector3(-94,11.09,60.0),
 		Vector3(-94,11.09,35),Vector3(-103,11.09,35)]
 	actor.relocate_player(hub.to_global(through_shared[0]))
 	await _settle(1)

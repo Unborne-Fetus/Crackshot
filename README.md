@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 602 (v0.602.0)
+
+- Correct the shared tutorial-to-Pressure Hall traversal regression to use the actual center of the 3.6 m opening; the previous test put the 34 cm radius capsule only 20 cm from the side glass. Check five full-capsule lanes, including two intentionally obstructed edges, and run the full real-player route in the mandatory Windows Meridian lane as well as Web.
+
 ## Field Test 601 (v0.601.0)
 
 - Cache settled decorative celebration positions within each animation cycle and consolidate light transforms. Focused regression confirms the original trajectory, beam anchor and orientation, visibility and restart behavior. Actual frame-rate impact remains unmeasured.
