@@ -29,8 +29,10 @@ void fragment() {
 	bool timber = finish_class > 0.31 && finish_class < 0.41;
 	bool rubber = finish_class > 0.41;
 	vec2 uv = vec2(specimen_local.x, horizontal ? specimen_local.z : specimen_local.y)*1.62;
-	vec2 dx = dFdx(uv);
-	vec2 dy = dFdy(uv);
+	vec3 position_dx = dFdx(specimen_local)*1.62;
+	vec3 position_dy = dFdy(specimen_local)*1.62;
+	vec2 dx = horizontal ? position_dx.xz : position_dx.xy;
+	vec2 dy = horizontal ? position_dy.xz : position_dy.xy;
 	int selected_slot = specimen_grain > 0.5 ? int(round(specimen_grain))-1 : grain_slot;
 	bool authored = selected_slot != grain_slot;
 	SurfaceFinish grain = surface_book_sample(selected_slot, uv, dx, dy);
