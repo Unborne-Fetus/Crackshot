@@ -4188,8 +4188,20 @@ func _begin_playtest_marker() -> void:
 		return
 	_show_playtest_marker_hint("IMPORTANT MOMENT MARKED" if (manual or streamed) else "NO ACTIVE PLAYTEST RECORDING")
 
+func _update_playtest_hint_layout() -> void:
+	_layout_playtest_hint_for(get_viewport().get_visible_rect().size)
+
+func _layout_playtest_hint_for(viewport_size: Vector2) -> void:
+	var width := minf(380.0,maxf(1.0,viewport_size.x-32.0))
+	var font := _playtest_marker_hint.get_theme_font("font")
+	var point_size := _playtest_marker_hint.get_theme_font_size("font_size")
+	var height := maxf(23.0,ceilf(font.get_multiline_string_size(
+		_playtest_marker_hint.text,HORIZONTAL_ALIGNMENT_CENTER,width,point_size).y)+6.0)
+	_dock(_playtest_marker_hint,Vector2(.5,0),Vector2(-width*.5,115),Vector2(width,height))
+
 func _show_playtest_marker_hint(message: String) -> void:
 	_playtest_marker_hint.text = message
+	_update_playtest_hint_layout()
 	_playtest_marker_until = Time.get_ticks_msec()+1800
 	_playtest_marker_hint.show()
 
@@ -5127,7 +5139,9 @@ func _build_ui() -> void:
 	_playtest_marker_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_playtest_marker_hint.add_theme_constant_override("outline_size",5)
 	_playtest_marker_hint.add_theme_color_override("font_outline_color",Color("#101d26"))
-	_dock(_playtest_marker_hint,Vector2(.5,0),Vector2(-190,115),Vector2(380,23))
+	_playtest_marker_hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	get_viewport().size_changed.connect(_update_playtest_hint_layout)
+	_update_playtest_hint_layout()
 	_playtest_marker_hint.hide()
 	_playtest_marker_editor = Panel.new()
 	_playtest_marker_editor.name = "PlaytestMarkerDescription"
