@@ -3017,6 +3017,9 @@ func set_underside_rainbow(enabled: bool,delta: float,kickstart:=false) -> void:
 	_kickstart_red_mix=move_toward(_kickstart_red_mix,1.0 if _kickstart_red else 0.0,dt/1.2)
 	_party_strength=move_toward(_party_strength,1.0 if enabled or kickstart else 0.0,clampf(delta,0.0,.1)/1.8)
 	var blend:=smoothstep(0.0,1.0,_party_strength)
+	# Advance the shared palette before any near or distant visual samples it.
+	if enabled or kickstart or _party_strength>0.0:
+		_rainbow_phase=fposmod(_rainbow_phase+dt*PARTY_PHASE_RATE,1.0)
 	_heartbeat_clock=fposmod(_heartbeat_clock+dt,135.0)
 	var beat:=lerpf(1.0,ShowPalette.heartbeat(_heartbeat_clock),_kickstart_red_mix*blend)
 	for i in _party_far_trim.size():
@@ -3048,7 +3051,6 @@ func set_underside_rainbow(enabled: bool,delta: float,kickstart:=false) -> void:
 				var mesh:=_rainbow_lenses[i]
 				if is_instance_valid(mesh):
 					mesh.material_override=_rainbow_lens_materials[i]
-		_rainbow_phase=fposmod(_rainbow_phase+clampf(delta,0.0,.1)*PARTY_PHASE_RATE,1.0)
 		_party_sweep=fposmod(_party_sweep+clampf(delta,0.0,.1),TAU*100.0)
 		for i in _rainbow_exhausts.size():
 			var tint:=_party_tint(_rainbow_phase+float(i)/8.0,.87)

@@ -166,6 +166,15 @@ func _run() -> void:
 	for spot in hub._party_spots+hub._party_reflections:
 		check(not spot.visible and is_zero_approx(spot.light_energy),"remote view omits local-only dynamic lights")
 	check(hub._party_ball.visible and hub._party_beams[0].visible and hub._party_far_trim[0].visible,"remote view retains globe, beams and emissive hull proxy")
+	var held_trim: Array[Color]=[]
+	for accent:MeshInstance3D in hub._party_far_trim:
+		held_trim.append(accent.material_override.get_shader_parameter(&"tint"))
+	var held_phase:float=hub._rainbow_phase
+	hub.set_underside_rainbow(true,0.0,false)
+	check(is_equal_approx(hub._rainbow_phase,held_phase),"paused remote view holds the palette clock")
+	for i in hub._party_far_trim.size():
+		var actual:Color=hub._party_far_trim[i].material_override.get_shader_parameter(&"tint")
+		check(actual.is_equal_approx(held_trim[i]) and actual.is_equal_approx(hub._party_tint(held_phase+float(i)*.16,.86)),"distant trim samples the current palette without a one-frame pause jump")
 	hub.set_party_observer_distance(100.0)
 	hub.set_underside_rainbow(true,.1,false)
 	check(hub._party_spots[0].visible and hub._party_reflections[0].visible and not hub._party_far_trim[0].visible,"return restores near lighting without changing show state")
