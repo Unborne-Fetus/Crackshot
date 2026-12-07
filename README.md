@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 478 (v0.478.0)
+
+- Double the decorative chopper to 640 m while compressing its packed panels into the original well. Anchor vibration at the cradle, bridge the mast with a fixed mount, and size the long-range proxy to the actual enlarged geometry. Add near/far rendering and contact tests.
+- Use neutral black smoked dome glazing, stronger exterior tint and opaque steel-colored glazing ribs.
+
 ## Field Test 477 (v0.477.0)
 
 - Add two direct show buttons in the radio picker, keep the dome open when swapping fully parked show payloads, and lock Kickstart to the night clock. Meridian show fixtures and spotlights now use red lighting for Kickstart; the chopper wheels turn in the forward-facing direction.

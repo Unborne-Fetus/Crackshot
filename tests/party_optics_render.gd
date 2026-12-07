@@ -401,8 +401,8 @@ func _run() -> void:
 	viewport.add_child(chopper)
 	chopper.build()
 	camera.far=1700.0
-	camera.position=Vector3(-92.0,70.0,405.0)
-	camera.look_at(Vector3(0,58.0,0))
+	camera.position=Vector3(-184.0,140.0,810.0)
+	camera.look_at(Vector3(0,116.0,0))
 	chopper.show()
 	chopper.tick(.53,.0)
 	var deploy_shot:=await capture()
@@ -423,6 +423,25 @@ func _run() -> void:
 	check(prop_pixels>120 and exhaust_energy>.25,"the assembled chopper and animated exhaust both render")
 	check(with_smoke.save_png(OUT+"10-kickstart-chopper-exhaust.png")==OK,"capture the exhaust from both pipe mouths")
 
+	# Real low-clip render of the entire enlarged show model at distance.
+	chopper.smoke.hide()
+	camera.projection=Camera3D.PROJECTION_PERSPECTIVE
+	camera.fov=65.0
+	camera.position=Vector3(0,116,9200)
+	camera.look_at(Vector3(0,116,0))
+	camera.far=1760.0
+	chopper.set_party_view_distance(camera.far)
+	chopper.hide()
+	var remote_bg:=await capture()
+	chopper.show()
+	var remote_prop:=await capture()
+	var remote_pixels:=0
+	for y in range(remote_prop.get_height()):
+		for x in range(remote_prop.get_width()):
+			remote_pixels+=int(remote_prop.get_pixel(x,y).get_luminance()-remote_bg.get_pixel(x,y).get_luminance()>.035)
+	check(remote_pixels>40,"enlarged show remains visible at 9.2km with a 1760m clip")
+	check(remote_prop.save_png(OUT+"10b-distant-chopper.png")==OK,"capture distant show model")
+	camera.projection=Camera3D.PROJECTION_ORTHOGONAL
 	# Isolate both authored pane windings against a bright background.
 	# The actual vertex tags, geometry helper and shader are used here.
 	chopper.hide()

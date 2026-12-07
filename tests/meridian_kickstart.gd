@@ -57,13 +57,14 @@ func _run() -> void:
 	check(below>32.0,"moving panels all clear the roof envelope")
 	check(hub._party_pole_sleeves.size()==20 and hub._party_pedestal_solid.collision_layer==1,"existing 20-stage pedestal remains visible and solid when deployed")
 	var tip:MeshInstance3D=hub._party_pole_sleeves.back()
-	check(tip.visible and absf(tip.position.y+tip.scale.y*.5-prop.position.y)<.01,"the chopper docks to the same stationary collar")
+	check(tip.visible and absf(tip.position.y+tip.scale.y*.5+prop.MOUNT_EXTENSION_METERS-prop.position.y)<.01,"enlarged chopper attaches to the original stationary collar through the extension")
+	check(prop.mount.visible and prop.mount.position.y*prop.model_scale<0.0 and absf(prop.mount.mesh.height*prop.model_scale-prop.MOUNT_EXTENSION_METERS-1.0)<.01,"solid mount overlaps both the mast and cradle")
 	var source_bounds:=AABB()
 	for i in prop.panels.size():
 		var part:MeshInstance3D=prop.panels[i]
 		var a: AABB=prop.rest[i]*part.get_aabb()
 		source_bounds=a if i==0 else source_bounds.merge(a)
-	check(absf(source_bounds.size.x*prop.model_scale-320.0)<.02,"deployed length is 320m end to end")
+	check(absf(source_bounds.size.x*prop.model_scale-640.0)<.02,"deployed length is 640m end to end")
 	check(hub._kickstart_red and hub._party_spots[0].light_color.is_equal_approx(Color("#ff2424")),"Kickstart selects red instead of rainbow spotlights")
 	var wheel_phase:float=prop.wheel_roll
 	var wheel_a:Transform3D=prop.panels[1].transform
@@ -75,6 +76,8 @@ func _run() -> void:
 	check(not prop.panels[1].transform.is_equal_approx(wheel_a) and not prop.panels[6].transform.is_equal_approx(wheel_b),"both wheels rotate about their own axles")
 	check(fposmod(wheel_phase-prop.wheel_roll,TAU)<PI and not is_equal_approx(wheel_phase,prop.wheel_roll),"wheel roll follows forward-facing +X orientation")
 	check(not prop.model.transform.is_equal_approx(jitter) and tip.transform.is_equal_approx(steady),"only the assembled chopper vibrates")
+	check((prop.model.transform*prop.CRADLE).length()<.0001,"vibration preserves exact stationary cradle contact")
+	check(prop.panels[0].extra_cull_margin>=50000.0 and float(prop.looks[0].get_shader_parameter(&"proxy_extent"))>640.0,"enlarged far proxy uses the actual model envelope")
 	check(prop.smoke.visible and not prop.smoke_centers[0].is_equal_approx(plume),"exhaust advects in a real batch from the pipes")
 	for i in 2:
 		var young:=INF
@@ -96,5 +99,5 @@ func _run() -> void:
 	radio.queue_free()
 	await process_frame
 	if failures==0:
-		print("CRACKSHOT MERIDIAN KICKSTART PASS: 32 panels, 320m, twin exhaust, spinning wheels, steady pedestal and mutually exclusive radio shows")
+		print("CRACKSHOT MERIDIAN KICKSTART PASS: 32 panels, 640m, twin exhaust, spinning wheels, steady pedestal and mutually exclusive radio shows")
 	quit(int(failures>0))

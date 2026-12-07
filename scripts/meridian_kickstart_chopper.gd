@@ -3,7 +3,10 @@ extends Node3D
 const MODEL := preload("res://art/meridian/kickstart_chopper.glb")
 const FINISH := preload("res://assets/meridian_chopper_finish.gdshader")
 const EXHAUST := preload("res://assets/meridian_chopper_exhaust.gdshader")
-const LENGTH_METERS := 320.0
+const LENGTH_METERS := 640.0
+const PACK_SCALE := .0175
+const MOUNT_EXTENSION_METERS := 32.0
+const SHOW_CULL_MARGIN := 50000.0
 const PANEL_COUNT := 32
 const PER_PIPE := 9
 const PUFF_LIFE := 1.85
@@ -16,6 +19,9 @@ var panels:Array[MeshInstance3D]=[]
 var rest:Array[Transform3D]=[]
 var looks:Array[ShaderMaterial]=[]
 var model:Node3D
+var mount:MeshInstance3D
+var _anchor_world:=Vector3.INF
+var _extent:=0.0
 var smoke:MultiMeshInstance3D
 var smoke_centers:=PackedVector3Array()
 var model_scale:=1.0
@@ -50,7 +56,7 @@ func build() -> void:
 		bounds=area if first else bounds.merge(area)
 		first=false
 		panel.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		panel.extra_cull_margin=20000.0
+		panel.extra_cull_margin=SHOW_CULL_MARGIN
 		for surface in panel.mesh.get_surface_count():
 			var original:=panel.mesh.surface_get_material(surface) as StandardMaterial3D
 			if not is_instance_valid(original):
@@ -66,6 +72,9 @@ func build() -> void:
 			panel.set_surface_override_material(surface,cached[original])
 	model_scale=LENGTH_METERS/bounds.size.x
 	scale=Vector3.ONE*model_scale
+	_extent=bounds.size.length()*model_scale+MOUNT_EXTENSION_METERS
+	for mat in looks:
+		mat.set_shader_parameter(&"proxy_extent",_extent)
 	# Pack into the original hatch; measure the actual transformed plates.
 	_pose(0.0)
 	packed_bottom=INF
@@ -79,8 +88,33 @@ func build() -> void:
 				packed_radius=maxf(packed_radius,Vector2(x,z).length()*model_scale)
 	_last_assembly=-1.0
 	model.position=-CRADLE
+	_build_mount()
 	_build_smoke()
 	hide()
+
+func _build_mount() -> void:
+	# A fixed socket overlaps the original mast collar and reaches the
+	# anchored cradle point of the enlarged display, not either wheel.
+	mount=MeshInstance3D.new()
+	mount.name="KickstartCradleMount"
+	var socket:=CylinderMesh.new()
+	socket.top_radius=1.65/model_scale
+	socket.bottom_radius=1.18/model_scale
+	socket.height=(MOUNT_EXTENSION_METERS+1.0)/model_scale
+	socket.radial_segments=24
+	mount.mesh=socket
+	mount.position.y=-MOUNT_EXTENSION_METERS*.5/model_scale
+	var finish:=ShaderMaterial.new()
+	finish.shader=FINISH
+	finish.set_shader_parameter(&"paint",Color("#56616b"))
+	finish.set_shader_parameter(&"metal",.35)
+	finish.set_shader_parameter(&"proxy_extent",_extent)
+	mount.material_override=finish
+	looks.append(finish)
+	mount.extra_cull_margin=SHOW_CULL_MARGIN
+	mount.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mount)
+	mount.hide()
 
 func _build_smoke() -> void:
 	smoke=MultiMeshInstance3D.new()
@@ -114,10 +148,14 @@ func tick(assembly:float,delta:float) -> void:
 		_pose(assembly)
 	_last_assembly=assembly
 	show_locked=locked
-	# Very small periodic imbalance: the pedestal itself never vibrates.
+	# Rock around the exact cradle contact point. No translational gap
+	# can appear at the mast, even on a 640 m display.
 	var n:=sin(idle_clock*TAU*7.2)
-	model.position=-CRADLE+Vector3(n*.0027,sin(idle_clock*TAU*11.1)*.0031,n*.0018)
-	model.rotation=Vector3(n*.003,0.0,sin(idle_clock*TAU*7.2+.65)*.0025 if locked else 0.0)
+	var rocking:=Vector3(n*.0012,0.0,sin(idle_clock*TAU*7.2+.65)*.0010) if locked else Vector3.ZERO
+	var pose:=Basis.from_euler(rocking)
+	model.transform=Transform3D(pose,-pose*CRADLE)
+	mount.visible=locked
+	_sync_proxy_anchor()
 	smoke.visible=locked
 	if locked and delta>0.0:
 		_update_smoke()
@@ -134,12 +172,12 @@ func _pose(assembly:float) -> void:
 			panel.transform=dst
 			continue
 		var slot:=i%4
-		var stowed:=CRADLE+Vector3((float(slot%2)-.5)*.067, .025+floorf(float(i)*.25)*.003,(float(slot/2)-.5)*.068)
+		var stowed:=CRADLE+Vector3((float(slot%2)-.5)*.067, .025+floorf(float(i)*.25)*.003,(float(slot/2)-.5)*.068)*.5
 		var delay:=float(i%7)*.024+(float(i/8)*.065)
 		var p:=smoothstep(0.0,1.0,clampf((assembly-delay)/(1.0-delay),0.0,1.0))
 		var fold:=Quaternion(Vector3(1,.42,.26).normalized(),(.94+float(i%4)*.43)*(-1.0 if i%2==0 else 1.0))
 		var turn:=fold.slerp(dst.basis.get_rotation_quaternion(),p)
-		var scale_now:=lerpf(.035,1.0,p)
+		var scale_now:=lerpf(PACK_SCALE,1.0,p)
 		var arc:=sin(PI*p)
 		var center:=stowed.lerp(dst.origin,p)+Vector3(sin(float(i)*2.4)*.28,.65,cos(float(i)*2.4)*.31)*arc
 		panel.transform=Transform3D(Basis(turn).scaled(Vector3.ONE*scale_now),center)
@@ -162,7 +200,14 @@ func set_party_view_distance(clip:float) -> void:
 	if is_equal_approx(_last_clip,clip):
 		return
 	_last_clip=clip
-	var anchor:=get_parent_node_3d().to_global(Vector3(0,129.0,0))
 	for mat in looks:
 		mat.set_shader_parameter(&"view_far",clip)
+	_sync_proxy_anchor()
+
+func _sync_proxy_anchor() -> void:
+	var anchor:=global_position
+	if anchor.is_equal_approx(_anchor_world):
+		return
+	_anchor_world=anchor
+	for mat in looks:
 		mat.set_shader_parameter(&"anchor_world",anchor)

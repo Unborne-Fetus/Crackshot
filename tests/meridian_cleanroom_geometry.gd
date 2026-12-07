@@ -190,7 +190,7 @@ func _run() -> void:
 		_check(cast(Vector3(-70,29,z),Vector3(-60,29,z)).is_empty(),"dome portal clears the lift landing width")
 	_check(cast(Vector3(-70,33.0,0),Vector3(-58,33.0,0)).is_empty(),"taller center of dome portal clears the entry")
 	var skin:=dome.material_override as ShaderMaterial
-	_check(is_equal_approx(float(skin.get_shader_parameter(&"outside_tint")),.38) and is_equal_approx(float(skin.get_shader_parameter(&"inside_tint")),.16),"outside and inside use distinct partial tint")
+	_check(is_equal_approx(float(skin.get_shader_parameter(&"outside_tint")),.58) and is_equal_approx(float(skin.get_shader_parameter(&"inside_tint")),.16),"outside and inside use distinct partial tint")
 	var dome_arrays:Array=dome.mesh.surface_get_arrays(0)
 	var vertices:PackedVector3Array=dome_arrays[Mesh.ARRAY_VERTEX]
 	var colors:PackedColorArray=dome_arrays[Mesh.ARRAY_COLOR]

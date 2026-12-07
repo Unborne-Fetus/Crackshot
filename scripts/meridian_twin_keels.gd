@@ -10,7 +10,7 @@ const TRACK_Y := 25.0
 const TRACK_BARRIER_HEIGHT := 1.13
 const TRACK_DOME_HEIGHT := 22.0
 const TRACK_DOME_THICKNESS := .18
-const TRACK_DOME_OUTSIDE_TINT := .38
+const TRACK_DOME_OUTSIDE_TINT := .58
 const TRACK_DOME_INSIDE_TINT := .16
 const TRACK_DOME_SHADER := preload("res://assets/track_retractable_glass.gdshader")
 var _track_dome:MeshInstance3D
@@ -611,7 +611,8 @@ func _update_kickstart_chopper(lift:float,unfolding:float,dt:float) -> void:
 			lamp.hide()
 			lamp.light_energy=0.0
 	var datum:=TRACK_Y-.52
-	var dock:=TRACK_Y+PARTY_GLOBE_CLEARANCE
+	var mast_top:=TRACK_Y+PARTY_GLOBE_CLEARANCE
+	var dock:float=mast_top+_kickstart_chopper.MOUNT_EXTENSION_METERS
 	var parked:float=datum-_kickstart_chopper.packed_top-.12
 	var packed_at_top:float=dock-_kickstart_chopper.packed_bottom
 	var y:=lerpf(parked,packed_at_top,lift)
@@ -622,7 +623,7 @@ func _update_kickstart_chopper(lift:float,unfolding:float,dt:float) -> void:
 	_kickstart_chopper.tick(unfolding,dt)
 	_party_pedestal_base.visible=_party_hatch_open>0.0
 	_party_pedestal_base_solid.collision_layer=1 if _party_pedestal_base.visible else 0
-	_update_party_pole((dock-datum)*lift)
+	_update_party_pole((mast_top-datum)*lift)
 	_party_pedestal_solid.collision_layer=1 if _kickstart_chopper.show_locked else 0
 
 static func _party_globe_spread(unfolding:float) -> float:
