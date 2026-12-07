@@ -81,6 +81,20 @@ func _run() -> void:
 			for lateral:float in [-5.0,0.0,5.0]:
 				var mapped:Vector2=World.HUB_MAP+Vector2(lateral,longitudinal)
 				_expect(world._rendered_height(mapped)<=datum+.012,"marked apron asphalt remains above actual rendered terrain at "+str(mapped))
+		# Report 403: test the actual terrain beneath the apron, not only
+		# the synthetic fixture. Both game layouts must leave asphalt visible.
+		for sample_station:int in range(165,188,2):
+			for side:float in [-5.2,0.0,5.2]:
+				var at:=World.HUB_MAP+Vector2(side,float(sample_station))
+				_expect(world._rendered_height(at)<=datum+.012,"terrain does not bury the marked Meridian apron: "+str(at))
+		var seam:=World.HUB_MAP+World.HUB_ROAD_OUTLET
+		var seam_strips:Array[Dictionary]=world._road_strips(world._cell(seam))
+		var matching:int=0
+		for strip:Dictionary in seam_strips:
+			if strip.has("meridian_join"):
+				matching+=1
+				_expect(absf(float(strip["meridian_join"].y)-(datum+.016))<.002,"streamed boulevard begins at fixed apron finish")
+		_expect(matching>0,"actual road index contains the Meridian apron seam")
 		fixture.free()
 	# All four authored roadside worksite families use the same physical
 	# bollard housing, including the widened shoulder on the pump terrace.

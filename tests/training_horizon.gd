@@ -77,6 +77,8 @@ func _run() -> void:
 	var live_room: Node3D = arena.foundry_room
 	var tutorial_room: Node3D = arena.tutorial_room
 	_check_drill_layout(space,live_room,arena.enemies,10,3.7,excluded)
+	for mannequin: CharacterBody3D in arena.enemies:
+		_check(arena.zone_at(mannequin.global_position)==Arena.RangeId.ROBOTS,"live mannequin remains inside its designated room")
 	_check_drill_layout(space,tutorial_room,arena.tutorial_enemies,5,4.5,excluded)
 	var live_cover_count := 0
 	for candidate: Node in live_room.get_children():

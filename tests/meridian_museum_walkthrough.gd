@@ -229,7 +229,7 @@ func _run() -> void:
 	var signs := hub.get_node("KeelWayfinding")
 	var plaques := signs.find_children("PhysicalSignBacking*","MeshInstance3D",false,false)
 	var captions := signs.find_children("*","Label3D",false,false)
-	check(plaques.size()==5 and captions.size()==5,"all five other wayfinding plaques remain")
+	check(plaques.size()==5 and captions.size()==5,"five original boards remain with a separate interior caption on the entrance board")
 	for caption: Label3D in captions:
 		check(caption.text!="MUSEUM","the detached museum sign and backing do not return")
 	for i in mini(plaques.size(),captions.size()):
@@ -246,6 +246,9 @@ func _run() -> void:
 	check(reverse.text=="ARRIVAL / EXIT" and absf(reverse.position.z+.115)<.001 and reverse.basis.z.dot(Vector3.BACK)<-.999,"interior caption faces into the lounge")
 	var lintel:=arrival.get_node("RecessedPortalLintel") as MeshInstance3D
 	var board_bounds:AABB=board.transform*board.mesh.get_aabb()
+	check(board_bounds.position.y>14.5,"entrance panel retains pedestrian clearance")
+	var plaque_body:=signs.get_node("PhysicalSignBackingBody") as StaticBody3D
+	check(plaque_body.transform.is_equal_approx(board.transform),"mounted entrance sign has aligned collision")
 	var lintel_bounds:AABB=lintel.transform*lintel.mesh.get_aabb()
 	for hanger:MeshInstance3D in hangers:
 		var bounds:AABB=hanger.transform*hanger.mesh.get_aabb()
