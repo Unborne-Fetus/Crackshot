@@ -224,6 +224,23 @@ func _run() -> void:
 	check(hub.to_local(rider.global_position).x>-81.8 and not base.racetrack_lift_in_transit()
 		and absf(carriage.global_position.y-lower.y+.34)<.15,
 		"player can walk out and the lift returns to the atrium automatically")
+	# Exercise the current carrier's actual arrival zone with an already
+	# mounted controller. Reposition without simulating a long Basin ride.
+	var ramp_at:=hub.to_global(Vector3(91.0,hub.DECK_Y+.10,96.5))
+	rider.relocate_player(ramp_at)
+	game.current_range=Arena.RangeId.WORLD
+	game._hub_gear_override=false
+	game._select_reward(&"motorcycle")
+	rider._set_motorcycle_active(true)
+	game._tick_bike_view(.016)
+	check(game.arena.zone_at(ramp_at)==Arena.RangeId.EXTERIOR and rider.motorcycle_active and game._bike_visual_active,
+		"arrival fixture starts mounted in the actual ramp footprint")
+	game._sync_zone()
+	game._tick_bike_view(.016)
+	check(game.current_range==Arena.RangeId.EXTERIOR and not rider.motorcycle_active and not game._bike_visual_active,
+		"entering the arrival ramp starts the existing motorcycle dismount transition")
+	game._sync_zone()
+	check(not rider.motorcycle_active,"the same ramp zone does not remount the rider")
 	game.free()
 	Store.clear([file,file+".rewards"])
 	if misses==0:
