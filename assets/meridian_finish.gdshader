@@ -67,6 +67,13 @@ float cloud(vec2 p) {
 	return mix(a, b, f.y);
 }
 
+// Filter the procedural field toward its statistical mean when the
+// authored features are narrower than a screen pixel.
+float resolved_cloud(vec2 p, float footprint) {
+	float weight=1.0-smoothstep(.23,1.15,footprint);
+	return weight>.001 ? mix(.5,cloud(p),weight) : .5;
+}
+
 float stripe(float d, float width, float px) {
 	return 1.0 - smoothstep(width, width + px, d);
 }
@@ -80,8 +87,9 @@ void fragment() {
 	bool cladding = surface_family == 1 && !floor_face;
 	// Soft baked-in character, not a repeating machine-brush sine streak.
 	// Fine aggregate is isotropic and disappears before pixel Nyquist.
-	float weather = cloud(plane * 0.38 + vec2(4.7, 12.5));
-	float wear = cloud(plane * 2.95 + vec2(17.2, 2.1));
+	vec2 footprint = fwidth(plane);
+	float weather = resolved_cloud(plane * 0.38 + vec2(4.7, 12.5), length(footprint*.38));
+	float wear = resolved_cloud(plane * 2.95 + vec2(17.2, 2.1), length(footprint*2.95));
 	float tiny = (lattice_hash(floor(plane * 47.0)) - 0.5)
 		* (1.0 - smoothstep(0.10, 0.67, length(fwidth(plane * 47.0))));
 	float atlas = texture(surface_atlas, plane * surf_scale).r;
@@ -120,7 +128,7 @@ void fragment() {
 		float satin_line = stripe(abs(edge - 0.014), 0.0025, px) * lod;
 		float screw = stripe(length(edge2 - vec2(0.043)), 0.009, px)
 			* (1.0 - smoothstep(0.012, 0.06, px));
-		float variation = lattice_hash(cell);
+		float variation = mix(.5,lattice_hash(cell),1.0-smoothstep(.20,.95,length(footprint/panel_size)));
 		tone *= 1.0 + (variation - 0.5) * (deck_face ? 0.079 : 0.084);
 		tone *= (1.0 - groove * (deck_face ? 0.23 : 0.31)) * (1.0 - screw * 0.15);
 		tone += satin_line * 0.047;
@@ -220,7 +228,7 @@ void fragment() {
 		float finish_rough = station_steel_finish.x;
 		float steel_grain = (lattice_hash(floor(vec2(plane.x*64.0,plane.y*5.1)))-.5)
 			*(1.0-smoothstep(.15,.62,length(fwidth(vec2(plane.x*64.0,plane.y*5.1)))));
-		float brushed = mix(.96,1.04,cloud(plane*vec2(17.5,1.7)));
+		float brushed = mix(.96,1.04,resolved_cloud(plane*vec2(17.5,1.7),length(footprint*vec2(17.5,1.7))));
 		float character = clamp(1.0 + .045*(weather-.5) + station_steel_finish.y*(.16*steel_grain+brushed-1.0),.90,1.10);
 		float lobe_skew = 1.0;
 		if (station_finish_detail) {
@@ -235,7 +243,7 @@ void fragment() {
 				lobe_skew = .72;
 			} else if (process==2) {
 				// The exposed edge is buffed, not rendered as a second bright material.
-				float shape_wear = cloud(xy*vec2(1.3,16.5));
+				float shape_wear = resolved_cloud(xy*vec2(1.3,16.5),length(footprint*vec2(1.3,16.5)));
 				finish_rough = .096 + .031*shape_wear;
 				character += .028*(shape_wear-.5);
 				lobe_skew = 1.48;
@@ -269,19 +277,19 @@ void fragment() {
 		int coating = station_steel_coating;
 		float coat_metal = .90;
 		if (coating==1) {
-			float patina = smoothstep(.54,.78,cloud(plane*.89))*(.29+.32*age);
+			float patina = smoothstep(.54,.78,resolved_cloud(plane*.89,length(footprint*.89)))*(.29+.32*age);
 			tint = mix(tint,vec3(.33,.46,.31),patina);
 			finish_rough = .26 + .09*patina;
 		} else if (coating==2) {
-			finish_rough = .19 + .048*cloud(plane*vec2(2.2,19.0));
+			finish_rough = .19 + .048*resolved_cloud(plane*vec2(2.2,19.0),length(footprint*vec2(2.2,19.0)));
 		} else if (coating==3) {
-			finish_rough = .27 + .033*cloud(plane*2.0);
+			finish_rough = .27 + .033*resolved_cloud(plane*2.0,length(footprint*2.0));
 		} else if (coating==4) {
-			finish_rough = .135 + .027*cloud(plane*3.0);
+			finish_rough = .135 + .027*resolved_cloud(plane*3.0,length(footprint*3.0));
 		} else if (coating==5) {
 			// View-stable thin-film bands on only the small bismuth fittings.
 			float angle = 1.0-max(0.0,dot(eye,n));
-			float hue_phase = 4.2*angle + .83*cloud(plane*3.0);
+			float hue_phase = 4.2*angle + .83*resolved_cloud(plane*3.0,length(footprint*3.0));
 			vec3 film = .61 + .31*cos(vec3(.6,2.63,4.78)+hue_phase);
 			tint = mix(tint,film,.68);
 			finish_rough = .21;
