@@ -27,8 +27,12 @@ const AMBIENT := [
 ]
 const RIDING := ["iron_horse_overdrive", "switchback_express", "headlamp_serenade"]
 const SPECIAL := {Mood.FIGHT: "red_dust_reckoning"}
+# Jukebox requests only. Never enter either automatic shuffle bag.
+const MANUAL_ONLY := ["house_of_the_rising_sun"]
 const BLEND := 4.0
 const LEVEL_DB := -4.0 # Leave headroom for equal-power crossfades.
+const SOFT_SCORE_BUS := &"FrontierScoreSoft"
+const SOFT_SCORE_TITLES := ["iron_horse_overdrive", "wire_over_arroyo", "the_salt_wire"]
 var voices: Array[AudioStreamPlayer] = []
 var gains := [0.0, 0.0]
 var active := -1
@@ -55,7 +59,7 @@ func _ready() -> void:
 		voices.append(voice)
 
 static func manual_track_count() -> int:
-	return AMBIENT.size()+RIDING.size()+1
+	return AMBIENT.size()+RIDING.size()+1+MANUAL_ONLY.size()
 
 static func manual_title(index: int) -> String:
 	if index<0 or index>=manual_track_count():
@@ -65,7 +69,12 @@ static func manual_title(index: int) -> String:
 	index-=AMBIENT.size()
 	if index<RIDING.size():
 		return RIDING[index]
-	return SPECIAL[Mood.FIGHT]
+	index-=RIDING.size()
+	return SPECIAL[Mood.FIGHT] if index==0 else MANUAL_ONLY[index-1]
+
+static func manual_display_title(index: int) -> String:
+	var title := manual_title(index)
+	return "House of the Rising Sun (Instrumental)" if title=="house_of_the_rising_sun" else title.capitalize()
 
 func direct(enabled: bool, mood: Mood, title: String = "") -> void:
 	audible = enabled
@@ -131,6 +140,21 @@ func _next_score_title(mood: Mood) -> String:
 			return _last_riding
 		_: return SPECIAL[mood]
 
+# Treat only the three bright originals. The second audio voice keeps
+# its old path through the crossfade, and the Music slider still owns both.
+static func _bus_for_title(title: String) -> StringName:
+	if title not in SOFT_SCORE_TITLES:
+		return &"Music"
+	if AudioServer.get_bus_index(SOFT_SCORE_BUS)<0:
+		var index := AudioServer.get_bus_count()
+		AudioServer.add_bus()
+		AudioServer.set_bus_name(index,SOFT_SCORE_BUS)
+		AudioServer.set_bus_send(index,&"Music")
+		var deharsh := AudioEffectEQ10.new()
+		deharsh.set_band_gain_db(7,-4.0) # 4 kHz.
+		AudioServer.add_bus_effect(index,deharsh)
+	return SOFT_SCORE_BUS
+
 func _start(mood: Mood) -> void:
 	var title := _next_score_title(mood) if requested_title.is_empty() else requested_title
 	var stream := load("res://audio/frontier_score/%s.ogg" % title) as AudioStreamOggVorbis
@@ -139,6 +163,7 @@ func _start(mood: Mood) -> void:
 	active = 0 if active < 0 else 1-active
 	current = mood
 	active_manual_title = requested_title
+	voices[active].bus = _bus_for_title(title)
 	voices[active].stream = stream
 	voices[active].volume_db = -80
 	voices[active].play()

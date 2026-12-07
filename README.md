@@ -4,6 +4,17 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 564 (v0.564.0)
+
+- Soften the three brightest original score tracks without changing the Music slider, crossfades, or recordings.
+- Add an original instrumental of the traditional House of the Rising Sun to the Meridian jukebox, available offline and only when selected.
+- Blend the Earth globe coast and edge colors into a softer gradient without changing the show timing.
+- Keep blocked Remnants from spinning. Solo and duo guards can reposition between attacks without adding hits or skipping warnings.
+- Give weapon reports a little more presence and four distinct takes per role, without adding voices.
+- Animate lower-shell recoil and cloth settling on all nine Remnant defeats in full and crowd rigs.
+- Make Glintweaver feet follow the actual travel direction during side steps and give stops a clear weight shift.
+- Update the widescreen check to verify the clear HUD and the relocated Pause status and build labels.
+
 ## Field Test 563 (v0.563.0)
 
 - Separate open-world commander warnings and impacts without changing their damage shapes.

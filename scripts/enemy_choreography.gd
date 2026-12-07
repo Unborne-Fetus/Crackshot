@@ -187,3 +187,30 @@ static func remnant_defeat(guard,id: int,t: float,turn: float) -> void:
 		mote.rotation = Vector3(float(i)*.89+4.0*t,turn*t*2.5,.6*blow)
 		mote.scale = Vector3.ONE*(1.0+.52*h-.94*gone)
 	guard.visor.emission_energy_multiplier = (1.8+2.8*h)*(1.0-gone)
+
+
+# The living lower shell used to freeze through every defeat, even while
+# the head, shell and ash moved. Start on its captured living rotations
+# and layer an impact recoil, uneven loss of support and final hold.
+static func remnant_mantle_defeat(guard,t: float,style: int,turn: float,live: PackedVector3Array) -> void:
+	var shock := smoothstep(.015,.09,t)*(1.0-smoothstep(.105,.28,t))
+	var sweep := float(style%3-1)
+	for i in 2:
+		var side := -1.0 if i==0 else 1.0
+		var leading := i==0 if turn>0.0 else i==1
+		var release := .17 if leading else .27
+		var fold := smoothstep(release,.73 if leading else .81,t)
+		var mantle: Node3D = guard.leg_left if i==0 else guard.leg_right
+		mantle.rotation = live[3+i]+Vector3(
+			shock*(.19 if leading else -.10)+fold*(.31+.17*sweep),
+			turn*shock*.19-side*fold*.11,
+			side*(.16*shock+fold*(-.35+.08*sweep)))
+	for i in guard._ash_veils.size():
+		var side := -1.0 if i<3 else 1.0
+		var tier := float(i%3+1)/3.0
+		var lag := tier*.093
+		var ripple := smoothstep(.048+lag,.112+lag,t)*(1.0-smoothstep(.135+lag,.31+lag,t))
+		var curl := smoothstep(.27+lag,.79+lag,t)
+		guard._ash_veils[i].rotation = live[5+i]+Vector3(
+			-.21*ripple+.31*curl*tier,turn*.14*ripple-side*.06*curl,
+			side*(.19*ripple-.21*curl*tier))

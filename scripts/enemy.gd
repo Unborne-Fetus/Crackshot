@@ -111,6 +111,11 @@ var attack_repeat_delay := 1.65
 var small_skirmish_pressure := false
 const SMALL_SKIRMISH_RADIUS := 55.0
 const SMALL_SKIRMISH_FOLLOWUP := .34
+const SMALL_SKIRMISH_STEP := .76
+var _skirmish_step_remaining := 0.0
+var _skirmish_step_side := 1.0
+var _travel_heading_anchor := Vector3.INF
+var _travel_heading := 0.0
 var notice_radius := 90.0
 var attack_range := 46.0
 var pursuit_speed := 7.4
@@ -814,6 +819,8 @@ func clear_pursuit() -> void:
 	_cancel_fire_tell()
 	_had_firing_sight = false
 	_first_shot = true
+	_skirmish_step_remaining = 0.0
+	_travel_heading_anchor = Vector3.INF
 	_steer_timer = 0.0
 	_steering = Vector3.ZERO
 	_sight_scan = 0.0
@@ -985,6 +992,10 @@ func _begin_shot_death() -> void:
 		_shot_death_live_pose.append(_head.rotation)
 		for arm: Node3D in _arms:
 			_shot_death_live_pose.append(arm.rotation)
+		_shot_death_live_pose.append(leg_left.rotation)
+		_shot_death_live_pose.append(leg_right.rotation)
+		for ribbon: Node3D in _ash_veils:
+			_shot_death_live_pose.append(ribbon.rotation)
 	if _is_crowd():
 		set_physics_process(true)
 	var legacy_count := 3 if exterior_creature else 4
@@ -1107,6 +1118,7 @@ func _present_remnant_aftermath(t: float) -> void:
 		_head.rotation = _death_rotation_blend(_shot_death_live_pose[0],_head.rotation,blend)
 		for i in _arms.size():
 			_arms[i].rotation = _death_rotation_blend(_shot_death_live_pose[1+i],_arms[i].rotation,blend)
+	Choreo.remnant_mantle_defeat(self,t,_shot_death_style,_shot_death_direction,_shot_death_live_pose)
 	# The ash follows each existing style's trajectory but no longer
 	# collapses twice (its own shrinking scale plus the vanishing shell).
 	# Keep the final blackout on the previously authored hide frame.
@@ -1302,6 +1314,7 @@ func _physics_process(delta: float) -> void:
 	var reaction_speed := 4.5
 	var reacting := has_combat_reaction()
 	var retreating := _finisher_retreat>0.0
+	_skirmish_step_remaining = maxf(0.0,_skirmish_step_remaining-delta)
 	if retreating and "_finisher_locked" in player and player.get(&"_finisher_locked")!=true:
 		retreating = false
 		_finisher_retreat = 0.0
@@ -1313,7 +1326,13 @@ func _physics_process(delta: float) -> void:
 		goal = _route_step(backstep,delta)+_separate_guards()*0.34
 		reaction_speed = 5.9
 	elif is_pursuing():
-		if sees_player and distance<=(20.0 if crowd else 15.0):
+		if sees_player and _skirmish_step_remaining>0.0 and warning<=0.0 and distance>15.0 and distance<39.0 \
+			and not Awareness.fire_wave_recovering(player):
+			# While the weapon is visibly recovering, leave the old lane as a
+			# grounded step instead of marching straight into the crosshair.
+			# This is a movement choice, not another attack or an evasion roll.
+			goal = direction*.54+direction.cross(Vector3.UP)*_skirmish_step_side*.72
+		elif sees_player and distance<=(20.0 if crowd else 15.0):
 			side_timer -= delta
 			if side_timer<=0.0:
 				side_timer = 1.65
@@ -1362,7 +1381,15 @@ func _physics_process(delta: float) -> void:
 	var glance := _cached_aim-global_position
 	glance.y = 0.0
 	var facing := -goal if retreating else (direction if sees_player else (glance.normalized() if watching else goal))
-	if facing.length_squared()>0.075 and not (_at_last_sighting and not sees_player) and (retreating or is_pursuing() or exterior_creature or reacting or watching):
+	# If a solid root stalls translation, candidate paths are not a reason
+	# to spin the body's yaw. Threat aiming and last-known search stay intact.
+	var travel_facing := _shared_fire and not retreating and not sees_player and not watching and not _at_last_sighting
+	if not travel_facing:
+		_travel_heading_anchor = Vector3.INF
+	elif not _travel_heading_anchor.is_finite():
+		_travel_heading_anchor = global_position
+		_travel_heading = global_rotation.y
+	if not travel_facing and facing.length_squared()>0.075 and not (_at_last_sighting and not sees_player) and (retreating or is_pursuing() or exterior_creature or reacting or watching):
 		global_rotation.y = lerp_angle(global_rotation.y,atan2(-facing.x,-facing.z),1.0-exp(-13.0*delta))
 
 	var under_pressure := _pressure_time>0.0
@@ -1387,13 +1414,22 @@ func _physics_process(delta: float) -> void:
 		side_timer = 0.28
 		strafe_sign *= -1.0
 
+	var true_motion := get_real_velocity()
+	if travel_facing and is_on_floor():
+		# A capsule can jitter a few centimeters against intersecting roots.
+		# Commit a new heading only after meaningful net ground displacement.
+		var travelled := global_position-_travel_heading_anchor
+		if Vector2(travelled.x,travelled.z).length_squared()>=.20*.20:
+			_travel_heading = atan2(-travelled.x,-travelled.z)
+			_travel_heading_anchor = global_position
+		global_rotation.y = lerp_angle(global_rotation.y,_travel_heading,1.0-exp(-13.0*delta))
 	var stride := Vector2(velocity.x, velocity.z).length() / 4.5
 	var gait := Vector2(0.0,-1.0)
-	# Report the actual travel direction to the visual rig after collision.
-	# Preserve the existing stride calculation for exterior creatures.
-	var local := global_basis.inverse()*get_real_velocity()
+	# Report real travel direction after collision; caught Remnants do not
+	# keep cycling a stride based on an unfulfilled steering intention.
+	var local := global_basis.inverse()*true_motion
 	var planar := Vector2(local.x,local.z)
-	if not exterior_creature:
+	if not exterior_creature or _shared_fire:
 		stride = planar.length()/4.5
 	if planar.length_squared()>.01:
 		gait = planar.normalized()
@@ -1703,6 +1739,7 @@ func _cancel_fire_tell() -> void:
 # Faster follow-through in small, exposed woodland encounters only.
 # The first warning, later tell, per-hit damage and shared recovery do not change.
 func _shot_recovery() -> float:
+	_skirmish_step_remaining = 0.0
 	if not small_skirmish_pressure or not _shared_fire or not is_instance_valid(player):
 		return attack_repeat_delay
 	var nearby := 1
@@ -1714,6 +1751,8 @@ func _shot_recovery() -> float:
 			nearby += 1
 			if nearby>2:
 				return attack_repeat_delay
+	_skirmish_step_remaining = SMALL_SKIRMISH_STEP
+	_skirmish_step_side *= -1.0
 	return maxf(.9,attack_repeat_delay-SMALL_SKIRMISH_FOLLOWUP)
 
 func _shoot(destination: Vector3) -> void:

@@ -18,11 +18,17 @@ func _resize(to: Vector2i) -> void:
 
 func _check_layout(game: Node, label: String) -> void:
 	var hud: Control = game.hud
-	var score: Control = hud.get_node("ScorePanel")
+	var stamp := game.menu_card.get_node_or_null("PauseBuildStamp") as Label
 	var grenade: Control = hud.get_node("GrenadeIcon")
 	var weapon: Control = hud.get_node("WeaponPanel")
 	var card: Control = game.menu.get_node("MenuCard")
-	_check(absf(hud.size.x - score.get_rect().end.x - 19.0) < 0.1, label + ": score must stay top-right")
+	_check(not hud.has_node("ScorePanel") and game.score_label.get_parent()==card,
+		label + ": play HUD stays clear while Pause retains the score")
+	_check(is_instance_valid(stamp) and stamp.text.contains(game.version)
+		and Rect2(Vector2.ZERO,card.size).encloses(stamp.get_rect()),
+		label + ": the current build stamp fits inside the pause card")
+	_check(game.minimap.offset_top<30.0 and (game.touch_mode or game.minimap.anchor_right==1.0),
+		label + ": minimap stays in the top-right safe area")
 	_check((hud.size - grenade.get_rect().end).is_equal_approx(Vector2(19, 19)) and grenade.size == Vector2(46, 46), label + ": compact grenade icon must stay bottom-right")
 	_check(hud.get_node_or_null("ControlsPanel") == null and hud.get_node_or_null("StatusPanel") == null, label + ": no top-left panel or controls list")
 	_check(weapon.size.x <= 260.0 and weapon.size.y <= 75.0, label + ": weapon panel stays compact")

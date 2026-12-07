@@ -830,7 +830,7 @@ func _run() -> void:
 	check(game._jukebox_ambience==6 and not radio.tuned,"cabinet selects the original western score without loading a radio track")
 	for i in Score.manual_track_count():
 		var item := picker.get_item_index(200+i)
-		check(item>=0 and picker.get_item_text(item).contains(Score.manual_title(i).capitalize()),"every original score is named in the picker")
+		check(item>=0 and picker.get_item_text(item).contains(Score.manual_display_title(i)),"every original score is named in the picker")
 	picker.select(picker.get_item_index(200+Score.AMBIENT.size()-1))
 	picker.item_selected.emit(picker.selected)
 	check(game._jukebox_ambience==100+Score.AMBIENT.size()-1 and not radio.tuned,"cabinet queues an exact original score and stops radio")
