@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 574 (v0.574.0)
+
+- Fit eighteen facial appendage roots across nine Basin creatures to their actual sculpted faces. Preserve the original horns, bill, beak, mandibles and antenna silhouettes and verify the embedded root vertices and skin intersections without adding draw calls.
+
 ## Field Test 573 (v0.573.0)
 
 - Keep equipment selection UI closed during traversal, restore the Super charge meter on completed rest, and show individual unlock notices without obscuring navigation or reporting prompts. Add regression coverage for these changes.

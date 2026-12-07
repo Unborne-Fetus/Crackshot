@@ -394,7 +394,8 @@ static func _new_species(kind: int) -> Dictionary:
 		eye_seats.append(_fitted_eye(light,face_mesh,eye_center,side,w,h,flash,dark,kind))
 	var limbs: Array = []
 	var chains: Array = []
-	_new_species_ornament(body,kind,profile,mat_center,skin,dark,flash)
+	var facial_roots: Array[Vector3] = []
+	_new_species_ornament(body,kind,profile,mat_center,skin,dark,flash,face_mesh,eye_center,facial_roots)
 	_species_detail(body,kind,profile,mat_center,skin,dark,flash)
 	if Species.flight(gait):
 		_new_species_wings(limbs,kind,profile,mat_center,span,skin,dark,flash)
@@ -430,6 +431,7 @@ static func _new_species(kind: int) -> Dictionary:
 	var art := {"body":_finish(body),"light":_finish(light),"limbs":limbs}
 	art.light.set_meta(&"eye_seats",eye_seats)
 	art.light.set_meta(&"eye_head_faces",face_mesh.get_faces())
+	art.body.set_meta(&"facial_roots",PackedVector3Array(facial_roots))
 	if not chains.is_empty():
 		art.chains = chains
 		art.bounds = AABB(Vector3(-span-.38,-.31,-l-.44),Vector3((span+.38)*2,h+1.02,(l+.44)*2))
@@ -482,13 +484,36 @@ static func _species_detail(body: SurfaceTool,kind: int,p: Vector3,base: float,s
 					_loft(body,[rib+Vector3(-side*w*.09,0,.065*l),rib,rib+Vector3(-side*w*.07,-h*.04,-.052*l)],
 						[w*.09,w*.14,.009],[h*.05,h*.055,.007],skin.lerp(flash,.18),dark,6,.05,kind+i)
 
-static func _new_species_ornament(body: SurfaceTool,kind: int,p: Vector3,base: float,skin: Color,dark: Color,flash: Color) -> void:
+# Seat the ornament's original root axis against the true closed face.
+# Keep an inward cap, so the surface intersects the skin rather than
+# merely touching it. The recorded pairs are checked against actual mesh
+# vertices by the roster regression.
+static func _fitted_ornament_root(face: ArrayMesh,center: Vector3,target: Vector3,embed: float,roots: Array[Vector3]) -> Vector3:
+	var axis := center.direction_to(target)
+	var origin := center+axis*(face.get_aabb().size.length()+center.distance_to(target)+1.0)
+	var seat := center
+	var distance := INF
+	var faces := face.get_faces()
+	for i in range(0,faces.size(),3):
+		var hit: Variant = Geometry3D.ray_intersects_triangle(origin,-axis,faces[i],faces[i+1],faces[i+2])
+		if hit is Vector3 and origin.distance_squared_to(hit)<distance:
+			distance=origin.distance_squared_to(hit)
+			seat=hit
+	var anchor := seat-axis*minf(embed,seat.distance_to(center)*.7)
+	roots.append(seat)
+	roots.append(anchor)
+	return anchor
+
+static func _new_species_ornament(body: SurfaceTool,kind: int,p: Vector3,base: float,skin: Color,dark: Color,flash: Color,
+		face: ArrayMesh,face_center: Vector3,roots: Array[Vector3]) -> void:
 	var w := p.x
 	var h := p.y
 	var l := p.z
 	match kind:
 		3: # Needle legs plus a hooked, downward feeding bill.
-			_loft(body,[Vector3(0,base,-.42*l),Vector3(0,base-h*.08,-.65*l),Vector3(0,base-h*.31,-.72*l)],
+			var bill_tip := Vector3(0,base-h*.08,-.65*l)
+			var bill_root := _fitted_ornament_root(face,face_center,bill_tip,h*.10,roots)
+			_loft(body,[bill_root,bill_tip,Vector3(0,base-h*.31,-.72*l)],
 				[w*.20,w*.12,.009],[h*.075,h*.045,.01],flash,dark,7,.05,kind)
 			_loft(body,[Vector3(0,base,.38*l),Vector3(0,base+h*.26,.60*l),Vector3(0,base+h*.14,.92*l)],
 				[w*.24,w*.12,.014],[h*.12,h*.075,.008],skin.lerp(flash,.45),dark,8,.08,kind)
@@ -503,7 +528,8 @@ static func _new_species_ornament(body: SurfaceTool,kind: int,p: Vector3,base: f
 			for side: float in [-1.0,1.0]:
 				var jaw := Vector3(side*w*.37,base-h*.03,-l*.38)
 				var point := Vector3(side*w*(1.14 if kind==9 else .86),base+h*(.38 if kind==8 else -.11),-l*.61)
-				_loft(body,[jaw,jaw.lerp(point,.52)+Vector3(side*w*.23,h*.21,.01),point,point+Vector3(-side*.22*w,-h*.19,-l*.14)],
+				var jaw_root := _fitted_ornament_root(face,face_center,point,minf(w,h)*.20,roots)
+				_loft(body,[jaw_root,jaw.lerp(point,.52)+Vector3(side*w*.23,h*.21,.01),point,point+Vector3(-side*.22*w,-h*.19,-l*.14)],
 					[w*.38,w*.52,w*.29,.008],[h*.16,h*.14,h*.12,.006],skin.lerp(flash,.46),dark,8,.06,kind)
 			if kind==8:
 				_tri(body,Vector3(-w*.44,base,-l*.41),Vector3(0,base+h*.61,-l*.32),Vector3(w*.44,base,-l*.41),flash)
@@ -511,9 +537,9 @@ static func _new_species_ornament(body: SurfaceTool,kind: int,p: Vector3,base: f
 			for side: float in [-1.0,1.0]:
 				var start := Vector3(side*w*.31,base+h*.18,-l*.40)
 				var apex := start+Vector3(side*w*(1.2 if kind==18 else .45),h*(.49 if kind==18 else .26),l*.26)
-				# Sink the root into the head ellipsoid; the original root
-				# was on the upper diagonal beyond the elliptical section.
-				var anchor := Vector3(side*w*.22,base+h*.095,-l*.40)
+				# The horn's socket follows the actual sculpted head rather than
+				# a fixed offset from the torso's height.
+				var anchor := _fitted_ornament_root(face,face_center,apex,minf(w,h)*.25,roots)
 				_loft(body,[anchor,start,start.lerp(apex,.50),apex,apex+Vector3(side*w*.43,h*.21,l*.11)],
 					[w*.17,w*.13,w*.098,w*.065,.007],[w*.15,w*.13,w*.095,w*.062,.006],flash,dark,8,.06,kind)
 				if kind==18:
@@ -531,7 +557,8 @@ static func _new_species_ornament(body: SurfaceTool,kind: int,p: Vector3,base: f
 			for side: float in [-1.0,1.0]:
 				var at := Vector3(side*w*.34,base+h*.12,-.40*l)
 				var hook := at+Vector3(side*w*.77,h*.25,-l*(.48 if kind==10 else .28))
-				_loft(body,[at,at.lerp(hook,.50),hook],[w*.15,w*.085,.008],[h*.078,h*.035,.007],flash,dark,6,.05,kind)
+				var antenna_root := _fitted_ornament_root(face,face_center,hook,minf(w,h)*.24,roots)
+				_loft(body,[antenna_root,at.lerp(hook,.50),hook],[w*.15,w*.085,.008],[h*.078,h*.035,.007],flash,dark,6,.05,kind)
 				if kind==11:
 					var tail := Vector3(side*w*.35,base-.02,.34*l)
 					var fan := Vector3(side*w*2.10,base+h*.32,.86*l)
@@ -539,7 +566,8 @@ static func _new_species_ornament(body: SurfaceTool,kind: int,p: Vector3,base: f
 						flash.lerp(skin,.36),dark,8,.045,kind)
 			if kind==13:
 				var prow := Vector3(0,base+.015,-l*.46)
-				_loft(body,[prow,prow+Vector3(0,.012,-l*.20),prow+Vector3(0,-h*.16,-l*.30)],
+				var beak_root := _fitted_ornament_root(face,face_center,prow+Vector3(0,.012,-l*.20),minf(w,h)*.24,roots)
+				_loft(body,[beak_root,prow+Vector3(0,.012,-l*.20),prow+Vector3(0,-h*.16,-l*.30)],
 					[w*.34,w*.18,.007],[h*.10,h*.072,.006],flash,skin,8,.02,kind)
 				for side: float in [-1.,1.]:
 					# Embedded inner roots flare into a forked steering tail.
