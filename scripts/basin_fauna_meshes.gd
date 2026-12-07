@@ -411,15 +411,16 @@ static func _new_species(kind: int) -> Dictionary:
 	var height_scale := h*.29
 	var head_point := Vector3(0,mat_center+(height_scale*.21 if gait==Species.Gait.STALK else 0.0),-.40*l)
 	var face_mesh: ArrayMesh
+	var dorsal:=Species.dorsal_colors(kind)
 	var eye_center := head_point
 	if kind in [12,14,19]:
 		var torso_surface := _surface()
-		_loft(torso_surface,points,widths,heights,skin,dark,10,.07,kind)
+		_loft(torso_surface,points,widths,heights,skin,dark,10,.07,kind,[],dorsal)
 		face_mesh = _finish(torso_surface)
 		_append_body_geometry(body,face_mesh)
 		eye_center=Vector3(points[3])
 	else:
-		_loft(body,points,widths,heights,skin,dark,10,.07,kind)
+		_loft(body,points,widths,heights,skin,dark,10,.07,kind,[],dorsal)
 		var throat: Vector3 = head_point+Vector3(0,-.04*h,.22*l)
 		var snout: Vector3 = head_point+Vector3(0,-.07*h,-.18*l)
 		var head_surface := _surface()

@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 671 (v0.671.0)
+
+- Add seventeen separate, six-rib wildlife pigment patterns to the real body meshes, using each species' own accent and tissue palette. Preserve topology, limb poses, fitted eyes and collision; audit distinct pattern and actual vertex pigment counts.
+
 ## Field Test 670 (v0.670.0)
 
 - Measure atlas heading and region labels against their shared row, reserve a gap, and reclaim unused space when no region is shown. Exercise multiple widths and portrait scales in presentation regression.

@@ -18,6 +18,7 @@ func _run() -> void:
 	var forms := {}
 	var styles := {}
 	var pigments := {}
+	var dorsal_patterns:Dictionary={}
 	var motion_profiles := {}
 	var skin_profiles := {}
 	var bounds := {}
@@ -119,6 +120,18 @@ func _run() -> void:
 			styles[data[2]]=true
 			_check(not pigments.has(data[9]) and Color(data[9])!=Color(data[10]) and Color(data[9])!=Color(data[11]),"distinct species pigment: "+actor.species_name)
 			pigments[data[9]]=true
+			var dorsal: Array[Color]=Species.dorsal_colors(i)
+			var distinct_ribs:Dictionary={}
+			for pigment:Color in dorsal:
+				distinct_ribs[pigment]=true
+			var pattern_key:=hash(Species.DORSAL_PATTERNS[i-Species.FIRST])
+			_check(dorsal.size()==6 and distinct_ribs.size()==6 and not dorsal_patterns.has(pattern_key),"unique multitone dorsal pattern: "+actor.species_name)
+			dorsal_patterns[pattern_key]=true
+			var body_colors:PackedColorArray=geometry[Mesh.ARRAY_COLOR]
+			var skin_colors:Dictionary={}
+			for pigment:Color in body_colors:
+				skin_colors[pigment]=true
+			_check(body_colors.size()==vertices.size() and skin_colors.size()>20,"actual body retains multiple vertex pigments: "+actor.species_name)
 			var profile := Species.motion_profile(i)
 			_check(profile.size()==7 and not motion_profiles.has(hash(profile)), "individually authored movement profile: "+actor.species_name)
 			motion_profiles[hash(profile)]=true
@@ -170,6 +183,7 @@ func _run() -> void:
 		and finish.code.contains("(resolved_pore-pore_mean)*fine_weight"),"distant skin preserves mean pore pigment and filters both grain scales without baking relief")
 	_check(motion_profiles.size()==17,"seventeen individual newer species movement profiles")
 	_check(pigments.size()==17,"all seventeen newer species have individual body palettes")
+	_check(dorsal_patterns.size()==17,"all seventeen newer species have distinct multitone dorsal patterns")
 	_check(names.size()==20 and forms.size()==20 and bounds.size()>=18 and styles.size()==7,"20 distinct species and silhouettes, seven additional gait profiles")
 	var fauna := Wildlife.new()
 	var world := Terrain.new()
