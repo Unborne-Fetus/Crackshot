@@ -225,6 +225,8 @@ func _run() -> void:
 	next_song = radio._track_bag.back()
 	key(game, KEY_J)
 	key(game, KEY_J, false)
+	check(radio.track_index!=next_song and game._radio_tap_deadline>=0,"single J waits for a possible double tap")
+	game._update_radio_hold(game._radio_tap_deadline+1)
 	check(radio.loading and radio.suppresses_ambient_weather(),"keyboard skip advances and keeps weather suppressed during the handoff")
 	var repeat := InputEventKey.new()
 	repeat.physical_keycode = KEY_J
@@ -233,6 +235,16 @@ func _run() -> void:
 	game._input(repeat)
 	await frames(2)
 	check(radio.track_index==next_song and radio.is_audible(),"one real J press advances exactly one song; echo does not")
+	var restart_bag: Array[int]=radio._track_bag.duplicate()
+	var restart_stream:AudioStream=radio.stream
+	radio.seek(25.0)
+	key(game,KEY_J)
+	key(game,KEY_J,false)
+	key(game,KEY_J)
+	key(game,KEY_J,false)
+	await frames(2)
+	check(radio.track_index==next_song and radio.stream==restart_stream and radio._track_bag==restart_bag and radio.get_playback_position()<1.0,"double J restarts the same recording without consuming a shuffled pick")
+	check(game._radio_tap_deadline<0,"double J leaves no delayed skip")
 	next_song = radio._track_bag.back()
 	var touch_skip := InputEventAction.new()
 	touch_skip.action = &"field_radio_next"
@@ -276,6 +288,7 @@ func _run() -> void:
 	next_song = radio._track_bag.back()
 	key(game, KEY_J)
 	key(game, KEY_J, false)
+	game._update_radio_hold(game._radio_tap_deadline+1)
 	await frames(2)
 	check(radio.track_index==next_song and radio.is_audible(),"J still works after a reward gear change")
 	key(game, KEY_J)
@@ -498,7 +511,7 @@ func _run() -> void:
 	var packed_lift_seen:=false
 	var shell_opening_seen:=false
 	var staged_pole_seen:=false
-	for i in 86:
+	for i in 100:
 		hub.set_underside_rainbow(true,.1)
 		check(hub._party_ball_low_y>=hub.TRACK_Y-.52-5.65-.002,"the packed lift stays above the storage well floor")
 		if party_ball.visible:
@@ -670,7 +683,7 @@ func _run() -> void:
 	var previous_ball_y:float=party_ball.position.y
 	hub.set_underside_rainbow(false,.1)
 	check(party_ball.visible and party_ball.position.y<previous_ball_y and hub._party_ball_unfold<1.0,"globe begins folding and lowering smoothly")
-	for i in 78:
+	for i in 90:
 		hub.set_underside_rainbow(false,.1)
 		game.arena.set_radio_environment(false,false,.1)
 		check(hub._party_ball_low_y>=hub.TRACK_Y-.52-5.65-.002,"retracting stack stays above the well floor")
@@ -727,7 +740,14 @@ func _run() -> void:
 	radio.toggle_station()
 	await frames(2)
 	game._pause(true)
-	check(not radio.playing and not radio.tuned and radio.stream==null and not radio.suppresses_ambient_weather(), "on death the station stops and drops weather suppression")
+	radio.set_process(false)
+	check(radio.playing and not radio.tuned and not radio.suppresses_ambient_weather() and not radio.is_audible(),"game-over releases radio controls immediately but retains a fading stream")
+	radio._process(FieldRadio.DEATH_FADE_SECONDS*.5)
+	check(radio.playing and radio.volume_db<FieldRadio.STATION_DB-4.0 and radio.volume_db>FieldRadio.STATION_DB-12.0 and crackle.volume_db<FieldRadio.CRACKLE_DB,"game-over gradually attenuates recording and receiver crackle")
+	radio.finished.emit()
+	check(radio.track_index==-1 and not radio.loading,"fade cannot advance to another track")
+	radio._process(FieldRadio.DEATH_FADE_SECONDS*.5)
+	check(not radio.playing and not radio.tuned and radio.stream==null and not crackle.playing and is_equal_approx(radio.volume_db,FieldRadio.STATION_DB),"completed game-over fade releases streams and restores station gain")
 	if bad==0:
 		print("CRACKSHOT FIELD RADIO PASS: 22 complete offline tracks, shuffled bags, independent gear, wheel slow motion, persistent transport and quiet Master-routed crackle")
 	quit(int(bad>0))

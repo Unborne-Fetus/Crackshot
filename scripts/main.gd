@@ -164,6 +164,7 @@ var capture_wait: float = 0.0
 var capture_confirmed: bool = false
 var fire_release_needed: bool = false
 const WHEEL_HOLD_MS := 175
+const RADIO_DOUBLE_TAP_MS := 300
 const WHEEL_TIME_FACTOR := 0.24
 var _wheel_pressed_at := -1
 var _wheel_previous_time := 1.0
@@ -286,6 +287,9 @@ var _utility_radio: AudioStreamPlayer
 var _utility_selected := Utility.FLASHLIGHT
 var _utility_down_at := -1
 var _radio_down_at := -1
+var _radio_tap_deadline := -1
+var _radio_tap_track := -1
+var _radio_second_tap := false
 var score_label: Label
 var target_hits: int = 0
 var robot_down: bool = false
@@ -1183,6 +1187,12 @@ func _can_use_radio_controls() -> bool:
 func _can_skip_field_radio() -> bool:
 	return _can_use_radio_controls() and _utility_radio.can_skip()
 
+func _cancel_radio_taps() -> void:
+	_radio_down_at=-1
+	_radio_tap_deadline=-1
+	_radio_tap_track=-1
+	_radio_second_tap=false
+
 func _handle_radio_track_input(event: InputEvent) -> bool:
 	if not event.is_action(&"field_radio_next"):
 		return false
@@ -1191,30 +1201,49 @@ func _handle_radio_track_input(event: InputEvent) -> bool:
 	# Touch and controller actions retain their existing one-tap behavior.
 	if not event is InputEventKey:
 		if event.is_pressed() and _can_skip_field_radio():
+			_cancel_radio_taps()
 			_utility_radio.skip_track()
 		return true
+	var now:=Time.get_ticks_msec()
+	_update_radio_hold(now)
 	if event.is_pressed():
 		if _can_use_radio_controls() and _radio_down_at<0:
-			_radio_down_at=Time.get_ticks_msec()
+			_radio_down_at=now
+			_radio_second_tap=_radio_tap_deadline>=now and _radio_tap_track==_utility_radio.track_index
+			_radio_tap_deadline=-1
 	else:
 		if _radio_down_at>=0:
-			_update_radio_hold()
-			if _radio_down_at>=0:
-				_radio_down_at=-1
-				if _can_skip_field_radio():
-					_utility_radio.skip_track()
+			_radio_down_at=-1
+			if _can_skip_field_radio():
+				if _radio_second_tap and _radio_tap_track==_utility_radio.track_index:
+					_utility_radio.restart_track()
+					_cancel_radio_taps()
+				else:
+					_radio_tap_track=_utility_radio.track_index
+					_radio_tap_deadline=now+RADIO_DOUBLE_TAP_MS
+			else:
+				_cancel_radio_taps()
+			_radio_second_tap=false
 	return true
 
 func _update_radio_hold(now_ms: int = -1) -> void:
-	if _radio_down_at<0:
+	if _radio_down_at<0 and _radio_tap_deadline<0:
 		return
 	if not _can_use_radio_controls():
-		_radio_down_at=-1
+		_cancel_radio_taps()
 		return
 	var now := Time.get_ticks_msec() if now_ms<0 else now_ms
-	if now-_radio_down_at>=WHEEL_HOLD_MS:
-		_radio_down_at=-1
-		_show_radio_picker()
+	if _radio_down_at>=0:
+		if now-_radio_down_at>=WHEEL_HOLD_MS:
+			_cancel_radio_taps()
+			_show_radio_picker()
+		return
+	if _radio_tap_deadline>=0:
+		if not _can_skip_field_radio() or _radio_tap_track!=_utility_radio.track_index:
+			_cancel_radio_taps()
+		elif now>=_radio_tap_deadline:
+			_cancel_radio_taps()
+			_utility_radio.skip_track()
 
 func _begin_utility_press(now_ms: int = -1) -> void:
 	if _utility_down_at<0 and not utility_wheel.visible and _can_use_utility():
@@ -1294,10 +1323,10 @@ func _update_utility_label() -> void:
 		radio_status_label.text = _utility_radio.status_text()
 		radio_status_label.visible = not radio_status_label.text.is_empty()
 		if radio_status_label.visible and not touch_mode and _utility_radio.can_skip():
-			radio_status_label.text = "J SKIP / HOLD J CHOOSE  •  "+radio_status_label.text
+			radio_status_label.text = "J SKIP / DOUBLE J RESTART / HOLD J CHOOSE  •  "+radio_status_label.text
 
 func _stop_utility() -> void:
-	_radio_down_at=-1
+	_cancel_radio_taps()
 	_close_utility(false)
 	_utility_light.hide()
 	_set_binoculars(false)
@@ -3160,7 +3189,7 @@ func _pause(on_death: bool) -> void:
 		player.clear_pending_mouse_look()
 	_end_bunk_rest(false)
 	if on_death:
-		_utility_radio.clear_station()
+		_utility_radio.clear_station_with_fade()
 		_jukebox_ambience=-1
 	else:
 		_utility_radio.set_suspended(true)

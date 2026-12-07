@@ -33,7 +33,11 @@ func _run() -> void:
 	radio.manually_paused=true
 	check(not radio.kickstart_show_requested(),"manual pause releases the show")
 	var below:=INF
-	for i in 86:
+	hub.set_underside_rainbow(false,.1,false)
+	check(is_zero_approx(hub._party_hatch_open) and hub._track_dome.visible,"ordinary tracks leave the dome closed")
+	hub.set_underside_rainbow(false,.1,true)
+	check(hub._party_hatch_open>0.0 and hub._party_hatch_open<.1 and hub._track_dome.visible and is_zero_approx(hub._party_ball_rise),"Kickstart starts a slower dome transition before raising panels")
+	for i in 100:
 		hub.set_underside_rainbow(false,.1,true)
 		var prop:Node3D=hub._kickstart_chopper
 		if prop!=null and hub._party_ball_unfold>0.0:
@@ -48,6 +52,7 @@ func _run() -> void:
 		return
 	print("Kickstart packed radius ",prop.packed_radius,"m; stored height ",prop.packed_top-prop.packed_bottom,"m; unfolding clearance ",below,"m")
 	check(prop.panels.size()==32 and prop.visible and prop.show_locked,"all 32 physical panels deploy from the show pedestal")
+	check(not hub._track_dome.visible and hub._track_dome_body.collision_layer==0,"Kickstart fully opens dome while the chopper is raised")
 	check(prop.packed_radius<hub.PARTY_HATCH_RADIUS-.3 and prop.packed_top-prop.packed_bottom<5.65,"original hatch and well still fit all packed panels")
 	check(below>32.0,"moving panels all clear the roof envelope")
 	check(hub._party_pole_sleeves.size()==20 and hub._party_pedestal_solid.collision_layer==1,"existing 20-stage pedestal remains visible and solid when deployed")
@@ -77,10 +82,10 @@ func _run() -> void:
 	var held:Transform3D=prop.panels[1].transform
 	hub.set_underside_rainbow(false,0.0,true)
 	check(prop.panels[1].transform.is_equal_approx(held),"zero-delta game/menu pause freezes wheel presentation")
-	for i in 72:
+	for i in 86:
 		hub.set_underside_rainbow(true,.1,false)
 		check(not (prop.visible and hub._party_ball.visible),"song switch retracts the old prop before opening the other")
-	for i in 90:
+	for i in 100:
 		hub.set_underside_rainbow(true,.1,false)
 	check(not prop.visible and not prop.smoke.visible and hub._party_ball.visible and hub._party_ball_unfold>=1.0,"YMCA still raises the original globe after the chopper stows")
 	hub.queue_free()

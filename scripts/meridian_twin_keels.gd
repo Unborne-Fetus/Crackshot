@@ -97,6 +97,7 @@ const PARTY_GLOBE_MESH := preload("res://scripts/meridian_folding_globe.gd")
 const PARTY_GLOBE_RAISED_Y := TRACK_Y+PARTY_GLOBE_CLEARANCE+PARTY_BALL_RADIUS
 const PARTY_GLOBE_PARKED_Y := TRACK_Y-.52-2.75
 const PARTY_GLOBE_STACK_UP_Y := TRACK_Y+PARTY_GLOBE_CLEARANCE+PARTY_GLOBE_MESH.STACK_HALF_HEIGHT
+const PARTY_DOME_TRANSITION_SECONDS := 1.5
 const PARTY_GLOBE_DEPLOY_SECONDS := 7.8
 const PARTY_GLOBE_RETURN_SECONDS := 6.7
 const PARTY_POLE_STAGES := 20
@@ -525,13 +526,13 @@ func _update_party_ball(earth_requested:bool,delta:float,chopper_requested:=fals
 	# Open the two deck leaves first. On shutdown, retract the ball
 	# completely before the leaves close over the shallow recessed bay.
 	if enabled:
-		_party_hatch_open=move_toward(_party_hatch_open,1.0,dt/.3)
+		_party_hatch_open=move_toward(_party_hatch_open,1.0,dt/PARTY_DOME_TRANSITION_SECONDS)
 		if is_equal_approx(_party_hatch_open,1.0):
 			_party_ball_rise=move_toward(_party_ball_rise,1.0,dt/PARTY_GLOBE_DEPLOY_SECONDS)
 	else:
 		_party_ball_rise=move_toward(_party_ball_rise,0.0,dt/PARTY_GLOBE_RETURN_SECONDS)
 		if is_zero_approx(_party_ball_rise):
-			_party_hatch_open=move_toward(_party_hatch_open,0.0,dt/.3)
+			_party_hatch_open=move_toward(_party_hatch_open,0.0,dt/PARTY_DOME_TRANSITION_SECONDS)
 	var opening:=smoothstep(0.0,1.0,_party_hatch_open)
 	_update_track_dome(opening)
 	for i in _party_hatch_panels.size():

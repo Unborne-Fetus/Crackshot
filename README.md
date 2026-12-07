@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 473 (v0.473.0)
+
+- Tap J to skip, double-tap to restart the current song, or hold to choose a track. Cancel deferred skips on modal transitions.
+- Fade the receiver recording and crackle on game-over before releasing their resources.
+- Slow the racetrack dome and hatch movement to 1.5 seconds in both directions; retain full opening for YMCA and Kickstart only and verify payload clearance.
+
 ## Field Test 472 (v0.472.0)
 
 - Reduce YMCA globe vertex work after unfolding and reuse shared coastline/tile calculations. Skip invisible firework shading and compute the default burst trails only when needed. Add rendered equivalence and spent-volley checks; frame-rate improvement is not yet benchmarked.

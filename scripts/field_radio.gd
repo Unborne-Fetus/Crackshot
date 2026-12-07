@@ -6,6 +6,7 @@ signal station_changed
 
 const Catalogue := preload("res://scripts/field_radio_catalog.gd")
 const STATION_DB := -6.0
+const DEATH_FADE_SECONDS := 0.8
 const SPEAKER_BUS := &"FieldRadioSpeaker"
 const SPEAKER_LOW_HZ := 270.0
 const SPEAKER_HIGH_HZ := 3850.0
@@ -25,6 +26,7 @@ var _load_ticket := 0
 var _crackle: AudioStreamPlayer
 var _transport_cue: AudioStreamPlayer
 var _cue_count := 0
+var _death_fade_left := 0.0
 var _cue_waves: Array[AudioStreamWAV] = []
 
 func _ready() -> void:
@@ -34,6 +36,7 @@ func _ready() -> void:
 	volume_db = STATION_DB
 	playback_type = AudioServer.PLAYBACK_TYPE_STREAM
 	finished.connect(_next_track)
+	set_process(false)
 
 func _install_speaker_bus() -> void:
 	if AudioServer.get_bus_index(SPEAKER_BUS)>=0:
@@ -94,10 +97,24 @@ func skip_track() -> bool:
 	_next_track()
 	return true
 
+func restart_track() -> bool:
+	if not can_skip():
+		return false
+	if loading:
+		return true # Already starting the selected recording from zero.
+	if stream==null or not playing:
+		return false
+	play(0.0)
+	_sync_crackle()
+	station_changed.emit()
+	return true
+
 func select_track(index: int) -> bool:
 	# Deliberate jukebox choice uses the same lazy, single-stream transport.
 	if index<0 or index>=Catalogue.TRACKS.size():
 		return false
+	if _death_fade_left>0.0:
+		stop_station()
 	if tuned and track_index==index and (playing or loading or manually_paused):
 		manually_paused=false
 		_sync_transport()
@@ -117,6 +134,8 @@ func select_track(index: int) -> bool:
 	return true
 
 func toggle_station() -> void:
+	if _death_fade_left>0.0:
+		stop_station()
 	if tuned:
 		manually_paused = not manually_paused
 		_sync_transport()
@@ -192,6 +211,40 @@ func clear_station() -> void:
 	_track_bag.clear()
 	_suspended = false
 
+func clear_station_with_fade() -> void:
+	if _death_fade_left>0.0:
+		return
+	if not is_audible():
+		clear_station()
+		return
+	# Invalidate transport immediately while the current stream fades out.
+	# It cannot advance to another track or enable any radio-controlled effect.
+	_load_ticket+=1
+	tuned=false
+	manually_paused=false
+	loading=false
+	unavailable=false
+	track_index=-1
+	_track_bag.clear()
+	_suspended=false
+	if is_instance_valid(_transport_cue):
+		_transport_cue.stop()
+	_death_fade_left=DEATH_FADE_SECONDS
+	set_process(true)
+	station_changed.emit()
+
+func _process(delta: float) -> void:
+	if _death_fade_left<=0.0:
+		return
+	_death_fade_left=maxf(0.0,_death_fade_left-maxf(0.0,delta))
+	if _death_fade_left<=0.0 or not playing:
+		stop_station()
+		return
+	var gain_db:=linear_to_db(maxf(.0001,smoothstep(0.0,1.0,_death_fade_left/DEATH_FADE_SECONDS)))
+	volume_db=STATION_DB+gain_db
+	if is_instance_valid(_crackle):
+		_crackle.volume_db=CRACKLE_DB+gain_db
+
 func status_text() -> String:
 	if unavailable:
 		return "RADIO FILE MISSING / REINSTALL OR UPDATE"
@@ -203,6 +256,11 @@ func status_text() -> String:
 	return ""
 
 func stop_station() -> void:
+	_death_fade_left=0.0
+	set_process(false)
+	volume_db=STATION_DB
+	if is_instance_valid(_crackle):
+		_crackle.volume_db=CRACKLE_DB
 	if not tuned and not loading and not unavailable and stream==null:
 		return
 	_load_ticket += 1
