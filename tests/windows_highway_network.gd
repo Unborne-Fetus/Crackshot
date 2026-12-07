@@ -122,18 +122,51 @@ func _run() -> void:
 		var actual_faces:=anomaly_shape.get_faces()
 		_expect(anomaly_visual.multimesh.instance_count==7 and actual_faces.size()==7*source_faces.size(),"all seven pillar shells are represented")
 		_expect(anomaly_body.collision_layer==1 and anomaly_shape.backface_collision and anomaly_body.get_child_count()==1,"one double-sided physical stone shell per anomaly")
+		# Native headless runs use the dummy rendering server, which
+		# does not reliably read back MultiMesh instance transforms.
+		# Independently reconstruct the authored poses from landmark
+		# coordinates, sampled ground and the seven-profile layout.
 		var vertex_set:Dictionary={}
 		for actual_vertex:Vector3 in actual_faces:
-			vertex_set[Vector3i((actual_vertex*1000.0).round())]=true
+			var vertex_key:=Vector3i((actual_vertex*1000.0).round())
+			if not vertex_set.has(vertex_key):
+				vertex_set[vertex_key]=[]
+			vertex_set[vertex_key].append(actual_vertex)
+		var anomaly_style:=anomaly_index%3
 		for anomaly_pillar:int in range(7):
-			var visible_pose:=anomaly_visual.multimesh.get_instance_transform(anomaly_pillar)
+			var angle:=float(anomaly_pillar)*TAU/7.0+(.34 if anomaly_index==26 and anomaly_pillar==4 else 0.0)
+			var radius:=11.0+anomaly_style*2.3
+			var foot:=Vector3(cos(angle)*radius,0,sin(angle)*radius)
+			foot.y=core._rendered_height(core._map(anomaly_fixture.to_global(foot)))-anomaly_fixture.global_position.y-.35
+			var width:=4.8+float(anomaly_pillar%3)*1.6
+			var height:float=(7.0+anomaly_style*2.6)*(.66+.12*anomaly_pillar)
+			var expected_pose:=Transform3D(Basis(Vector3.UP,angle).scaled(Vector3(width,height,width)),foot)
+			if DisplayServer.get_name()!="headless":
+				_expect(anomaly_visual.multimesh.get_instance_transform(anomaly_pillar).is_equal_approx(expected_pose),"rendered instance matches authored pose")
 			var found_all:=true
 			for source_vertex:Vector3 in source_faces:
-				var expected_vertex:=visible_pose*source_vertex
-				if not vertex_set.has(Vector3i((expected_vertex*1000.0).round())):
+				var expected_vertex:=expected_pose*source_vertex
+				var vertex_key:=Vector3i((expected_vertex*1000.0).round())
+				var matched_vertex:=false
+				# A sub-millimetre rounding boundary is not a geometry
+				# difference. Probe adjacent buckets, with actual distance.
+				for dx:int in range(-1,2):
+					for dy:int in range(-1,2):
+						for dz:int in range(-1,2):
+							for candidate:Vector3 in vertex_set.get(vertex_key+Vector3i(dx,dy,dz),[]):
+								if candidate.distance_to(expected_vertex)<.001:
+									matched_vertex=true
+							if matched_vertex:
+								break
+						if matched_vertex:
+							break
+					if matched_vertex:
+						break
+				if not matched_vertex:
 					found_all=false
+					printerr("PILLAR VERTEX MISSING: ",anomaly_index,"/",anomaly_pillar," expected=",expected_vertex," pose=",expected_pose)
 					break
-			_expect(found_all,"anomaly %d pillar %d matches its visible transformed surface"%[anomaly_index,anomaly_pillar])
+			_expect(found_all,"anomaly %d pillar %d matches its authored transformed surface"%[anomaly_index,anomaly_pillar])
 		anomaly_fixture.free()
 	_expect(anomaly_count==16,"audit all sixteen anomaly sites")
 	var network_data := wide.road_network_inputs()
