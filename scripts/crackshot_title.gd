@@ -127,13 +127,22 @@ func _style_button(button: Button, primary: bool) -> void:
 func _layout() -> void:
 	if not is_instance_valid(actions):
 		return
-	var narrow := size.x/ maxf(size.y,1) < 1.22
-	var gutter := clampf(minf(size.x*.046,size.y*.065),18,76)
-	var art_x := size.x*.43 if not narrow else gutter
-	var column := (art_x-gutter*1.58) if not narrow else size.x-2*gutter
+	# Use the normal measured layout at a stable minimum logical size,
+	# then fit the complete composition together on compact windows.
+	# Scaling every direct visual equally preserves button hit areas,
+	# focus navigation and the existing artwork aspect ratio.
+	var factor := clampf(minf(size.x/648.0,size.y/648.0),.001,1.0)
+	var canvas := size/factor
+	var visuals: Array[Control] = [solar,masthead,chapter,context,status,build,caption,detail,actions]
+	for visual: Control in visuals:
+		visual.scale = Vector2.ONE
+	var narrow := canvas.x/ maxf(canvas.y,1) < 1.22
+	var gutter := clampf(minf(canvas.x*.046,canvas.y*.065),18,76)
+	var art_x := canvas.x*.43 if not narrow else gutter
+	var column := (art_x-gutter*1.58) if not narrow else canvas.x-2*gutter
 	var art_y := gutter
-	var top := clampf(size.y*(.053 if narrow else .084),22,84)
-	var font_size := 102 if not narrow else mini(84,roundi(size.y*.101))
+	var top := clampf(canvas.y*(.053 if narrow else .084),22,84)
+	var font_size := 102 if not narrow else mini(84,roundi(canvas.y*.101))
 	var font: Font = masthead.get_theme_font("font")
 	# A Windows serif and a Linux fallback do not have the same metrics.
 	# Fit the actual resolved font, not an estimated character count.
@@ -144,7 +153,7 @@ func _layout() -> void:
 	_place_label(masthead,Vector2(gutter,chapter.get_rect().end.y+8),column)
 	context.visible = not narrow
 	_place_label(context,Vector2(gutter,masthead.get_rect().end.y+9),column)
-	_place_label(build,Vector2(gutter,size.y-gutter-build.get_combined_minimum_size().y),column)
+	_place_label(build,Vector2(gutter,canvas.y-gutter-build.get_combined_minimum_size().y),column)
 
 	var row_gap := 5 if narrow else 6
 	var row_height := 36 if narrow else 34
@@ -155,9 +164,9 @@ func _layout() -> void:
 	var max_action_height := play_height+(buttons.size()-1)*(row_height+row_gap)
 	if narrow:
 		art_y = masthead.get_rect().end.y+13
-	var art_height := size.y-art_y-gutter if not narrow else minf(size.y*.37,build.position.y-art_y-max_action_height-56)
+	var art_height := canvas.y-art_y-gutter if not narrow else minf(canvas.y*.37,build.position.y-art_y-max_action_height-56)
 	solar.position = Vector2(art_x,art_y)
-	solar.size = Vector2(maxf(1,size.x-art_x-gutter),maxf(54,art_height))
+	solar.size = Vector2(maxf(1,canvas.x-art_x-gutter),maxf(54,art_height))
 
 	var status_y := solar.get_rect().end.y + 14 if narrow else context.get_rect().end.y + 22
 	_place_label(status,Vector2(gutter,status_y),column)
@@ -173,6 +182,9 @@ func _layout() -> void:
 	var art_width := solar.size.x-44
 	_place_label(caption,solar.position+Vector2(22,solar.size.y-58),art_width)
 	_place_label(detail,Vector2(caption.position.x,caption.get_rect().end.y+3),art_width)
+	for visual: Control in visuals:
+		visual.position *= factor
+		visual.scale = Vector2.ONE*factor
 
 func _place_label(label: Label, at: Vector2,width: float) -> void:
 	label.position = at

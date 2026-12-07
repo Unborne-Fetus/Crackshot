@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 627 (v0.627.0)
+
+- Keep the title menu and orbital artwork within compact windows by fitting the measured logical composition as a unit. Extend title regression checks to compact portrait and landscape layouts, button bounds, and normal desktop sizing.
+
 ## Field Test 626 (v0.626.0)
 
 - Extend Meridian terrain feathering from 35m to 110m while retaining the 190m foundation datum and all surveyed pavement and ramp cuts. Sample the actual terrain on eight spokes in both platform layouts and bound the blend derivative.
