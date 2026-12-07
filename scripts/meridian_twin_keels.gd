@@ -17,6 +17,7 @@ var _track_dome:MeshInstance3D
 var _track_dome_body:StaticBody3D
 var _track_dome_open:=0.0
 var _kickstart_red:=false
+var _kickstart_red_mix:=0.0
 const INNER_X := 66.0
 const OUTER_X := 116.0
 const KEEL_CENTER := 91.0
@@ -654,14 +655,12 @@ static func _party_globe_spread(unfolding:float) -> float:
 	return lerpf(smoothstep(0.0,1.0,minf(1.0,unfolding/.77)),smoothstep(0.0,1.0,unfolding),.05)
 
 func _party_tint(hue:float,saturation:float=1.0) -> Color:
-	if _kickstart_red:
-		return Color("#ff2424")
 	# Move between six distinct hues, one step per beat. Keep the
 	# transitions continuous and avoid modulating brightness or alpha.
 	var step:=fposmod(hue,1.0)*6.0
 	var first:=floorf(step)
 	var blend:=smoothstep(0.0,1.0,step-first)
-	return Color.from_hsv(first/6.0,saturation,1.0).lerp(Color.from_hsv(fposmod(first+1.0,6.0)/6.0,saturation,1.0),blend)
+	return Color.from_hsv(first/6.0,saturation,1.0).lerp(Color.from_hsv(fposmod(first+1.0,6.0)/6.0,saturation,1.0),blend).lerp(Color("#ff2424"),smoothstep(0.0,1.0,_kickstart_red_mix))
 
 func _party_pole_stage_length() -> float:
 	return (PARTY_GLOBE_RAISED_Y-PARTY_BALL_RADIUS-(TRACK_Y-.52))/float(PARTY_POLE_STAGES)
@@ -1855,6 +1854,7 @@ func set_underside_rainbow(enabled: bool,delta: float,kickstart:=false) -> void:
 			p.scale=Vector3(1.0+.13*pulse,1.0+.23*sin(_exhaust_phase*1.6+float(i)),1.0-.10*pulse)
 	if enabled or kickstart:
 		_kickstart_red=kickstart and not enabled
+	_kickstart_red_mix=move_toward(_kickstart_red_mix,1.0 if _kickstart_red else 0.0,dt/1.2)
 	_party_strength=move_toward(_party_strength,1.0 if enabled or kickstart else 0.0,clampf(delta,0.0,.1)/1.8)
 	var blend:=smoothstep(0.0,1.0,_party_strength)
 	for i in _party_far_trim.size():
@@ -1923,6 +1923,7 @@ func set_underside_rainbow(enabled: bool,delta: float,kickstart:=false) -> void:
 	elif _rainbow_active:
 		_rainbow_active=false
 		_kickstart_red=false
+		_kickstart_red_mix=0.0
 		_rainbow_phase=0.0
 		_party_sweep=0.0
 		for i in _rainbow_lenses.size():

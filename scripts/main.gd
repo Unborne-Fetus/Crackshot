@@ -2195,8 +2195,8 @@ func _tick_lift_hint(delta: float) -> void:
 func _tick_bike_view(delta: float) -> void:
 	if not is_instance_valid(bike_view):
 		return
-	bike_view.set_party_headlight(arena._radio_party_phase,arena._radio_lighting_strength,arena._radio_lighting_red)
-	bike_view.set_show_engine_mix(arena._radio_lighting_strength if arena._radio_lighting_red else 0.0)
+	bike_view.set_party_headlight(arena._radio_party_phase,arena._radio_lighting_strength,arena._radio_lighting_red,arena._radio_red_mix)
+	bike_view.set_show_engine_mix(arena._radio_lighting_strength*arena._radio_red_mix)
 	var mounted: bool=player.motorcycle_active
 	var audible:=playing and capture_confirmed and not dead
 	if _bike_visual_active!=mounted:

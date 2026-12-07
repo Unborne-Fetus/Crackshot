@@ -122,6 +122,7 @@ var _radio_party_phase := 0.0
 var _radio_party_strength := 0.0
 var _radio_lighting_strength := 0.0
 var _radio_lighting_red := false
+var _radio_red_mix := 0.0
 var _basin_overcast := 0.0
 var _ramp_bounce: OmniLight3D
 var _environment_motion_active := true
@@ -555,6 +556,7 @@ func set_radio_environment(party: bool,storm: bool,delta: float,kickstart:bool=f
 	_radio_party_strength=move_toward(_radio_party_strength,1.0 if party else 0.0,dt/1.8)
 	if party or _radio_kickstart:
 		_radio_lighting_red=_radio_kickstart
+	_radio_red_mix=move_toward(_radio_red_mix,1.0 if _radio_lighting_red else 0.0,dt/1.2)
 	_radio_lighting_strength=move_toward(_radio_lighting_strength,1.0 if party or _radio_kickstart else 0.0,dt/1.8)
 	var blend:=smoothstep(0.0,1.0,_radio_lighting_strength)
 	_radio_storm=storm and not party and not _radio_kickstart
@@ -565,20 +567,21 @@ func set_radio_environment(party: bool,storm: bool,delta: float,kickstart:bool=f
 	if party or _radio_kickstart or _radio_lighting_strength>0.0:
 		for i in _interior_lights.size():
 			var normal:=_interior_light_colors[i].lerp(Color("#ffaf69"),_meridian_night)
-			_interior_lights[i].light_color=normal.lerp(Color("#ff2424") if _radio_lighting_red else PartyPalette.tint(_radio_party_phase+float(i%6)/6.0,.74),blend)
+			_interior_lights[i].light_color=normal.lerp(PartyPalette.tint(_radio_party_phase+float(i%6)/6.0,.74).lerp(Color("#ff2424"),smoothstep(0.0,1.0,_radio_red_mix)),blend)
 		for i in 3:
 			var key: String=["mint","window","lum"][i]
 			var mat: StandardMaterial3D=mats.get(key)
 			if mat!=null:
-				var tint:=Color("#ff2424") if _radio_lighting_red else PartyPalette.tint(_radio_party_phase+float(i%6)/6.0,.85)
+				var tint:=PartyPalette.tint(_radio_party_phase+float(i%6)/6.0,.85).lerp(Color("#ff2424"),smoothstep(0.0,1.0,_radio_red_mix))
 				var normal:Color=[Color("#74f4d9").lerp(Color("#ffaf69"),smoothstep(0.0,1.0,_meridian_night)),Color("#254756"),Color("#d9ffee").lerp(Color("#ffaf69"),_meridian_night)][i]
 				var normal_emission:=normal.lerp(Color("#ffaf69"),smoothstep(0.0,1.0,_meridian_night)) if i==1 else normal
 				mat.albedo_color=normal.lerp(tint,blend)
 				mat.emission=normal_emission.lerp(tint,blend)
 		if is_instance_valid(open_world) and is_instance_valid(open_world.base):
-			open_world.base.set_radio_lighting(true,_radio_party_phase,blend,_meridian_night,_radio_lighting_red)
+			open_world.base.set_radio_lighting(true,_radio_party_phase,blend,_meridian_night,_radio_lighting_red,_radio_red_mix)
 	elif previous:
 		_radio_lighting_red=false
+		_radio_red_mix=0.0
 		if is_instance_valid(open_world) and is_instance_valid(open_world.base):
 			open_world.base.set_radio_lighting(false,0.0)
 		_update_meridian_fixtures()

@@ -690,10 +690,10 @@ func _build_headlight() -> void:
 func set_show_engine_mix(strength:float) -> void:
 	_show_engine_mix=clampf(strength,0.0,1.0)
 
-func set_party_headlight(phase:float,strength:float,red:bool=false) -> void:
+func set_party_headlight(phase:float,strength:float,red:bool=false,red_mix:float=-1.0) -> void:
 	if is_instance_valid(_headlamp):
 		var palette:=preload("res://scripts/party_palette.gd")
-		var tint:=Color("#ff2424") if red else palette.tint(phase,.85)
+		var tint:=palette.tint(phase,.85).lerp(Color("#ff2424"),smoothstep(0.0,1.0,red_mix if red_mix>=0.0 else float(red)))
 		_headlamp.light_color=Color("#fff0ce").lerp(tint,smoothstep(0.0,1.0,strength))
 
 func _set_headlight(on: bool) -> void:

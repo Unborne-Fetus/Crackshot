@@ -194,7 +194,7 @@ func _update_smoke() -> void:
 			var index:=i*PER_PIPE+x
 			smoke_centers[index]=nozzle+drift
 			smoke.multimesh.set_instance_transform(index,Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*size),smoke_centers[index]))
-			smoke.multimesh.set_instance_custom_data(index,Color(density,offset,0.0,1.0))
+			smoke.multimesh.set_instance_custom_data(index,Color(density,offset,1.0-smoothstep(.07,.26,life),1.0))
 
 func set_party_view_distance(clip:float) -> void:
 	if is_equal_approx(_last_clip,clip):

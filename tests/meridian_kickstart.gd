@@ -82,6 +82,13 @@ func _run() -> void:
 	check((prop.model.transform*prop.CRADLE).length()<.0001,"vibration preserves exact stationary cradle contact")
 	check(prop.panels[0].extra_cull_margin>=50000.0 and float(prop.looks[0].get_shader_parameter(&"proxy_extent"))>640.0,"enlarged far proxy uses the actual model envelope")
 	check(prop.smoke.visible and not prop.smoke_centers[0].is_equal_approx(plume),"exhaust advects in a real batch from the pipes")
+	var hot:=0
+	var cool:=0
+	for i in prop.smoke.multimesh.instance_count:
+		var data:Color=prop.smoke.multimesh.get_instance_custom_data(i)
+		hot+=int(data.b>.5)
+		cool+=int(data.b<.01)
+	check(hot>0 and cool>0,"same exhaust batch carries hot nozzle cores and cooling smoke")
 	for i in 2:
 		var young:=INF
 		for x in prop.PER_PIPE:
@@ -93,6 +100,8 @@ func _run() -> void:
 	check(prop.panels[1].transform.is_equal_approx(held),"zero-delta game/menu pause freezes wheel presentation")
 	for i in 86:
 		hub.set_underside_rainbow(true,.1,false)
+		if i==0:
+			check(hub._kickstart_red_mix>0.0 and hub._kickstart_red_mix<1.0,"direct show switch blends palette rather than snapping")
 		check(not (prop.visible and hub._party_ball.visible),"song switch retracts the old prop before opening the other")
 		check(not hub._track_dome.visible,"roof remains open during direct show swap")
 	for i in 100:

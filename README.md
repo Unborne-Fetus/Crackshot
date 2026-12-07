@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 488 (v0.488.0)
+
+- Crossfade Kickstart red and YMCA rainbow lighting over 1.2 seconds throughout the station and player headlight, including the engine mix. Keep the physical hatch sequencing unchanged.
+- Add stylized bright exhaust cores which cool into the existing smoke batch; no additional particle nodes or collision. Add regression checks for intermediate palette mix and hot/cool exhaust samples.
+
 ## Field Test 487 (v0.487.0)
 
 - Kickstart clears rain and stale overcast, tints the motorcycle headlamp red, and blends in a deeper, louder engine mix with +4 dB idle / +6 dB drive headroom adjustment. Normal and YMCA mixes restore when switching shows.
