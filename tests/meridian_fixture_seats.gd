@@ -81,16 +81,33 @@ func _run() -> void:
 			attached=attached or (sample.position.x<contact.get_center().x and sample.end.x>contact.get_center().x
 				and absf(contact.position.y-plinth.end.y)<.002 and absf(contact.end.y-sample.position.y-.004)<.002)
 		_check(attached,"actual %s radius has a plinth-to-specimen support"%id)
-	for name_:String in ["OpticsExhibit","RadioExhibit"]:
+	# The caption plaques are attached to the visitor-facing vertical
+	# plinth edge, not placed on its horizontal specimen deck. Verify their
+	# shallow mounting overlap separately from the equipment floor contact.
+	for name_:String in ["FlashlightExhibit","OpticsExhibit","RadioExhibit"]:
 		var bay:=exhibit.get_node(name_) as Node3D
+		var base:=_in(bay.get_node("PresentationPlinth"),bay)
+		var plaque:=_in(bay.get_node("UtilityCaptionPlaque"),bay)
+		var caption:=bay.get_node("UtilityCaption") as Label3D
+		_check(plaque.position.x<base.position.x and plaque.end.x>base.position.x
+			and plaque.end.x-base.position.x<.025
+			and plaque.position.y>=base.position.y and plaque.position.y<base.end.y
+			and plaque.end.y>base.end.y
+			and plaque.position.z>=base.position.z and plaque.end.z<=base.end.z,
+			"caption plaque fits the vertical plinth edge: "+name_)
+		_check(caption.position.x<plaque.position.x and absf(caption.position.x-plaque.position.x)<.02
+			and absf(caption.position.y-plaque.get_center().y)<.001,
+			"caption sits just outside its visitor-facing plaque: "+name_)
+		if name_=="FlashlightExhibit":
+			continue # The separate cradle checks above cover its raised specimen.
 		var supported:=false
-		var top:=_in(bay.get_node("PresentationPlinth"),bay).end.y
+		var top:=base.end.y
 		for model:MeshInstance3D in bay.find_children("*","MeshInstance3D",true,false):
-			if model.name==&"PresentationPlinth":
+			if model.name in [&"PresentationPlinth",&"UtilityCaptionPlaque"]:
 				continue
 			var bounds:=_in(model,bay)
 			supported=supported or absf(bounds.position.y-top)<.002
-			_check(bounds.position.y>=top-.002,"adjacent equipment does not clip its display deck")
+			_check(bounds.position.y>=top-.002,"%s/%s does not clip its display deck" % [name_,model.name])
 		_check(supported,"adjacent display already has true floor contact: "+name_)
 	for glow:MeshInstance3D in museum.find_children("MuseumCrossbeamDiffuser*","MeshInstance3D",false,false):
 		var light:=_in(glow,hub)
