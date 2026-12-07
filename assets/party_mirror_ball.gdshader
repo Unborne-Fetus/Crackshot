@@ -13,6 +13,7 @@ uniform float packed_panel_scale = 1.0;
 varying float far_detail;
 varying vec3 closed_surface;
 varying float plate_light;
+varying vec3 sphere_radius_view;
 vec3 turn_about(vec3 x,vec3 axis,float angle) {
 	float co=cos(angle);
 	return x*co+cross(axis,x)*sin(angle)+axis*dot(axis,x)*(1.0-co);
@@ -21,6 +22,8 @@ void vertex() {
 	vec3 center=MODEL_MATRIX[3].xyz;
 	vec3 local=VERTEX;
 	closed_surface=VERTEX;
+	// Keep the true curved color lighting independent of flat tile normals.
+	sphere_radius_view=(MODELVIEW_MATRIX*vec4(VERTEX,0.0)).xyz;
 	plate_light=1.0;
 	if (folding_tiles && unfold>=1.0) {
 		// The settled globe keeps its authored geometry and flat plate normals.
@@ -64,11 +67,11 @@ void vertex() {
 	far_detail=smoothstep(550.0*detail_scale,1500.0*detail_scale,distance_to_center);
 }
 // Stylized geographic silhouettes in equirectangular UV coordinates.
-float continent(vec2 p,vec2 center,vec2 radii,float tilt,float coast) {
+float continent_distance(vec2 p,vec2 center,vec2 radii,float tilt,float coast) {
 	vec2 q=p-center;
 	q.x=fract(q.x+0.5)-0.5;
 	q=mat2(vec2(cos(tilt),sin(tilt)),vec2(-sin(tilt),cos(tilt)))*q;
-	return 1.0-smoothstep(0.90,1.08,length(q/radii)+coast);
+	return length(q/radii)+coast;
 }
 void fragment() {
 	vec2 globe_uv=UV;
@@ -82,14 +85,17 @@ void fragment() {
 		p=mix((floor(globe_uv*vec2(48.0,24.0))+0.5)/vec2(48.0,24.0),UV,far_detail);
 	}
 	// The coastline perturbation is identical for all seven silhouettes.
-	float coast=0.10*sin(p.x*127.0+p.y*43.0)+0.08*sin(p.y*89.0-p.x*59.0);
-	float land=continent(p,vec2(.21,.31),vec2(.11,.16),-.48,coast);
-	land=max(land,continent(p,vec2(.30,.64),vec2(.067,.19),.30,coast));
-	land=max(land,continent(p,vec2(.51,.33),vec2(.07,.09),-.2,coast));
-	land=max(land,continent(p,vec2(.54,.52),vec2(.08,.17),-.12,coast));
-	land=max(land,continent(p,vec2(.69,.32),vec2(.19,.14),.12,coast));
-	land=max(land,continent(p,vec2(.82,.71),vec2(.075,.075),-.24,coast));
-	land=max(land,continent(p,vec2(.34,.16),vec2(.045,.07),.15,coast));
+	float coast=.085*sin(p.x*127.0+p.y*43.0)+.066*sin(p.y*89.0-p.x*59.0);
+	float shore=continent_distance(p,vec2(.21,.31),vec2(.11,.16),-.48,coast);
+	shore=min(shore,continent_distance(p,vec2(.30,.64),vec2(.067,.19),.30,coast));
+	shore=min(shore,continent_distance(p,vec2(.51,.33),vec2(.07,.09),-.2,coast));
+	shore=min(shore,continent_distance(p,vec2(.54,.52),vec2(.08,.17),-.12,coast));
+	shore=min(shore,continent_distance(p,vec2(.69,.32),vec2(.19,.14),.12,coast));
+	shore=min(shore,continent_distance(p,vec2(.82,.71),vec2(.075,.075),-.24,coast));
+	shore=min(shore,continent_distance(p,vec2(.34,.16),vec2(.045,.07),.15,coast));
+	// A single wide transition supplies both routes instead of a color
+	// cutoff at the coast. The original land centers remain saturated.
+	float land=1.0-smoothstep(.68,1.30,shore);
 	float ice=max(1.0-smoothstep(.06,.13,p.y),smoothstep(.89,.96,p.y));
 	vec3 earth=mix(vec3(.035,.19,.52),vec3(.15,.48,.16),land);
 	earth=mix(earth,vec3(.73,.85,.92),ice);
@@ -118,7 +124,15 @@ void fragment() {
 	// complete, no tile hash, palette trigonometry, or seam math is needed.
 	vec3 landmark_light=mix(vec3(.025,.23,.73),vec3(.14,.73,.14),land);
 	landmark_light=mix(landmark_light,vec3(.68,.84,1.0),ice);
-	float sphere_shade=mix(.48,1.45,smoothstep(0.0,0.82,max(0.0,dot(normalize(NORMAL),normalize(VIEW)))));
+	// Fade the saturated map into a shared blue haze where the curved
+	// limb turns away. Do not change alpha or depth: terrain and beams
+	// must still occlude, or be occluded by, the same physical planet.
+	float sphere_facing=max(0.0,dot(normalize(sphere_radius_view),normalize(VIEW)));
+	float globe_face=smoothstep(.02,.56,sphere_facing);
+	vec3 limb_glow=mix(vec3(.028,.10,.21),vec3(.065,.23,.36),globe_face);
+	vec3 surface_tone=mix(limb_glow,earth,mix(.34,1.0,globe_face));
+	landmark_light=mix(limb_glow,landmark_light,mix(.38,1.0,globe_face));
+	float sphere_shade=mix(.48,1.45,smoothstep(0.0,.82,sphere_facing));
 	if (far_detail>=1.0) {
 		// Keep geographic emission independent of the proxy's artificial depth.
 		ALBEDO=vec3(0.0);
@@ -134,13 +148,13 @@ void fragment() {
 		float shade=fract(sin(dot(tile_id,vec2(12.9898,78.233)))*43758.5453);
 		float hue=palette_phase+tile_id.x/48.0+tile_id.y/72.0;
 		vec3 rainbow=0.55+0.45*cos(6.2831853*(hue+vec3(0.0,0.6666667,0.3333333)));
-		vec3 silver=earth*mix(.70,1.30,shade);
+		vec3 silver=surface_tone*mix(.70,1.30,shade);
 		vec3 tiled_albedo=mix(vec3(0.035),mix(silver,rainbow,0.22),tile);
 		ALBEDO=tiled_albedo*(1.0-far_detail);
 		METALLIC=mix(0.85,0.0,far_detail);
 		SPECULAR=mix(0.5,0.0,far_detail);
 		ROUGHNESS=mix(clamp(mix(0.68,0.17,tile)+terrain_relief*detail*.24,0.10,0.90),0.85,far_detail);
-		vec3 mirror_light=mix(earth,rainbow,.24)*tile*1.10*(1.0+terrain_relief*detail*.16);
+		vec3 mirror_light=mix(surface_tone,rainbow,mix(.11,.24,globe_face))*tile*1.10*(1.0+terrain_relief*detail*.16);
 		EMISSION=mix(mirror_light,landmark_light*sphere_shade,far_detail)*plate_light;
 	}
 }

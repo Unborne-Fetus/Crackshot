@@ -92,6 +92,10 @@ var _alert_mix := 0.0
 var _ember_strike_pose := 0.0
 var _ember_motion_speed := 0.0
 var _weaver_run_mix := 0.0
+var _weaver_travel := Vector2(0,-1)
+var _weaver_bank := 0.0
+var _weaver_brake := 0.0
+var _weaver_speed := 0.0
 var _weaver_attack_pose := Vector3.ZERO
 var _kestrel_clearance_at := 0.0
 var _kestrel_flanks := Vector2.ZERO
@@ -471,7 +475,14 @@ func _physics_process(delta: float) -> void:
 	velocity.y = -.22 if is_on_floor() else maxf(-21.0,velocity.y-18.0*delta)
 	move_and_slide()
 	var traveled := get_position_delta()
-	_update_rig(delta,Vector2(traveled.x,traveled.z).length()/maxf(0.001,delta))
+	var speed_now := Vector2(traveled.x,traveled.z).length()/maxf(0.001,delta)
+	var direction := Vector2(0,-1)
+	if species==GLINTWEAVER and speed_now>.12:
+		# During pursuit the body can face its focus while sliding around
+		# terrain. Drive the feet from resolved travel, not that facing.
+		var local := global_basis.inverse()*traveled
+		direction = Vector2(local.x,local.z).normalized()
+	_update_rig(delta,speed_now,direction)
 
 func _sample_kestrel_flanks() -> Vector2:
 	# A wide bird can clear a center ray and still clip a wing into rock.
@@ -539,7 +550,7 @@ func _has_footing(point: Vector3) -> bool:
 	var rise := float(floor_hit.position.y)-global_position.y
 	return rise>=-.72 and rise<=.84
 
-func _update_rig(delta: float, actual_speed: float) -> void:
+func _update_rig(delta: float, actual_speed: float, travel: Vector2 = Vector2(0,-1)) -> void:
 	# Use successful movement, not pursuit intent, to avoid running in place.
 	var intensity := smoothstep(.07,1.13,actual_speed)
 	_moving_mix = lerpf(_moving_mix,intensity,1.0-exp(-delta*10.0))
@@ -549,7 +560,7 @@ func _update_rig(delta: float, actual_speed: float) -> void:
 	var strike := clampf(1.0 - _windup/(.42 if species==TERRITORIAL else .55),0.0,1.0)*warn
 	var idle_pose := _resting_gesture(delta)
 	if species==GLINTWEAVER:
-		_pose_glintweaver(actual_speed,delta,idle_pose)
+		_pose_glintweaver(actual_speed,delta,idle_pose,travel)
 		return
 	if species>=Species.FIRST and _leg_chains.is_empty():
 		_pose_new_airborne(actual_speed,delta,idle_pose)
@@ -673,8 +684,14 @@ func _weaver_step(index: int, cycle: float, run: float) -> Vector2:
 	return Vector2(lerpf(duty*stride*.5,-duty*stride*.5,smoothstep(0.0,1.0,swing)),
 		pow(sin(PI*swing),1.35)*lerpf(.10,.26,run))
 
-func _pose_glintweaver(actual_speed: float,delta: float,idle_pose: Vector4) -> void:
+func _pose_glintweaver(actual_speed: float,delta: float,idle_pose: Vector4, travel: Vector2) -> void:
 	# Visual stride length and foot timing follow measured ground travel.
+	var changing := maxf(0.0,_weaver_speed-actual_speed)
+	_weaver_speed = lerpf(_weaver_speed,actual_speed,1.0-exp(-7.0*delta))
+	_weaver_brake = lerpf(_weaver_brake,smoothstep(.46,2.5,changing),1.0-exp(-13.0*delta))
+	if actual_speed>.12 and not travel.is_zero_approx():
+		_weaver_travel = Vector2.from_angle(lerp_angle(_weaver_travel.angle(),travel.angle(),1.0-exp(-15.0*delta)))
+	_weaver_bank = lerpf(_weaver_bank,_weaver_travel.x*_moving_mix,1.0-exp(-9.0*delta))
 	_weaver_run_mix = lerpf(_weaver_run_mix,smoothstep(2.35,4.72,actual_speed),1.0-exp(-8.5*delta))
 	var run := _weaver_run_mix
 	_stride_phase = fposmod(_stride_phase+actual_speed*delta/lerpf(.77,1.23,run),1.0)
@@ -692,10 +709,11 @@ func _pose_glintweaver(actual_speed: float,delta: float,idle_pose: Vector4) -> v
 	_weaver_attack_pose = _weaver_attack_pose.lerp(goal,1.0-exp(-(21.0 if wind>0.0 else 9.5)*delta))
 	var attack := _weaver_attack_pose
 	var skitter := cos(gait*2.0)
-	_rig.position = Vector3(.038*sin(gait)*_moving_mix*(1.0-.57*run),
-		idle_pose.w + attack.y + (skitter*.017-run*.093)*_moving_mix,attack.x)
-	_rig.rotation = Vector3(idle_pose.x + attack.z -.15*run*_moving_mix,
-		idle_pose.y, idle_pose.z + .081*sin(gait)*_moving_mix*(1.0-.68*run))
+	var traveling := 1.0-_alert_mix
+	_rig.position = Vector3(.038*sin(gait)*_moving_mix*(1.0-.57*run)+.062*_weaver_bank*traveling,
+		idle_pose.w + attack.y + (skitter*.017-run*.093)*_moving_mix-.042*_weaver_brake*traveling,attack.x)
+	_rig.rotation = Vector3(idle_pose.x + attack.z -.15*run*_moving_mix + .12*_weaver_brake*traveling,
+		idle_pose.y, idle_pose.z + .081*sin(gait)*_moving_mix*(1.0-.68*run)-.17*_weaver_bank*traveling)
 	var floor_normal := global_basis.inverse()*get_floor_normal() if is_on_floor() else Vector3.UP
 	var undo_body := _rig.transform.affine_inverse()
 	for i in _leg_chains.size():
@@ -704,7 +722,11 @@ func _pose_glintweaver(actual_speed: float,delta: float,idle_pose: Vector4) -> v
 		var row: int = chain[4]
 		var step := _weaver_step(i,_stride_phase,run)*_moving_mix
 		var foot: Vector3 = chain[2]
-		foot.z += step.x + attack.x*(.62 if row==0 else .14)
+		# The loaded foot moves opposite the actor's travel when viewed
+		# from the body. A sideways stride no longer drags fore/aft.
+		foot.z -= _weaver_travel.y*step.x
+		foot.z += attack.x*(.62 if row==0 else .14)
+		foot.x -= _weaver_travel.x*step.x*.71
 		foot.x += side*(step.y*.33 + maxf(0.0,attack.x)*.43 - .12*run*_moving_mix)
 		foot.y += step.y - clampf((floor_normal.x*foot.x+floor_normal.z*foot.z)/maxf(.69,floor_normal.y),-.36,.36)
 		_pose_leg(i,undo_body*foot)

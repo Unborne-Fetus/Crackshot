@@ -128,6 +128,16 @@ func _listen_to_fired_rounds() -> void:
 	var sniper: AudioStreamPlayer = gun._sound.get_node_or_null("long")
 	check(sniper!=null and sniper.stream==Sounds.sample(&"long") and sniper.stream!=shot.stream,
 		"the Farline live fire uses its own crack/echo clip rather than the shotgun clip")
+	gun.select_weapon(0)
+	gun._equip_remaining=0.0
+	gun._shot_cooldowns[0]=0.0
+	check(gun.fire_weapon(),"repeat Breakbeam fire accepted")
+	var last_shot: AudioStreamPlayer
+	for child in gun._sound.get_children():
+		if child is AudioStreamPlayer and child.stream==Sounds.sample(&"scatter",1):
+			last_shot = child
+	check(is_instance_valid(last_shot) and last_shot.stream!=shot.stream and last_shot.volume_db<=-5.0,
+		"repeat fire uses another bounded original take with headroom")
 	gun.play_menu_tone()
 	var menu: AudioStreamPlayer = gun._sound.get_node_or_null("menu")
 	check(menu!=null and menu.stream==Sounds.sample(&"menu"),"buttons use a tonal interface cue rather than a percussion asset")

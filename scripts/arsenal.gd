@@ -79,7 +79,9 @@ const AUTO_RECOVERY_TEMP := 0.12
 const LETHAL_HEAD_DAMAGE := 1000000.0
 const VIEW_KICK := [1.50, 0.63, 1.0, 1.68]
 const VIEW_RETURN := [6.7, 13.0, 8.0, 5.8]
-const REPORT_VOLUME := [-9.0, -13.5, -10.0, -8.5]
+const REPORT_VOLUME := [-7.0, -11.5, -8.0, -6.5]
+const REPORT_TAKES: Array[StringName] = [&"scatter",&"automatic",&"pistol",&"long"]
+var _report_takes := {}
 const DEADLOCK_DAMAGE := 180.0
 const SHOTGUN_PRESSURE_RANGE := 9.0
 const SHOTGUN_CONTACT_LIM := 2.65
@@ -2708,7 +2710,7 @@ func _warm_sounds() -> void:
 		await get_tree().process_frame
 		FIELD_AUDIO.sample(cue)
 	for take in range(1,4):
-		for cue in [&"stone",&"metal",&"grit",&"land"]:
+		for cue in [&"stone",&"metal",&"grit",&"land",&"scatter",&"automatic",&"pistol",&"long"]:
 			await get_tree().process_frame
 			FIELD_AUDIO.sample(cue,take)
 
@@ -2721,7 +2723,10 @@ func play_player_wound(critical_health: bool) -> void:
 func _play_sound(key: StringName, rate: float, loudness: float) -> void:
 	if not is_instance_valid(_sound):
 		return
-	var clip := FIELD_AUDIO.sample(key)
+	var take := int(_report_takes.get(key,0)) if key in REPORT_TAKES else 0
+	var clip := FIELD_AUDIO.sample(key,take)
+	if key in REPORT_TAKES:
+		_report_takes[key] = (take+1)%4
 	if not is_instance_valid(clip):
 		return
 	# A shared hard voice cap also covers sustained minigun fire on mobile.

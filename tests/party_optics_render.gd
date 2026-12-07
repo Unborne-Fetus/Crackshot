@@ -35,6 +35,79 @@ func centerline(image:Image,control:Image,point:Vector2) -> float:
 		sum+=image.get_pixel(center.x,y).get_luminance()-control.get_pixel(center.x,y).get_luminance()
 	return sum/7.0
 
+func measure_globe_limb(frame:Image,center:Vector2,radius:float) -> Vector3:
+	# Average chroma instead of luminosity: the steel mirrors retain direct
+	# reflections, but the blue/green geographical color should feather.
+	var accum:=Vector3.ZERO
+	for y in range(maxi(0,floori(center.y-radius)),mini(frame.get_height(),ceili(center.y+radius)),2):
+		for x in range(maxi(0,floori(center.x-radius)),mini(frame.get_width(),ceili(center.x+radius)),2):
+			var distance:=Vector2(x,y).distance_to(center)/radius
+			if distance<.91 or distance>.978:
+				continue
+			var pixel:=frame.get_pixel(x,y)
+			accum.x+=absf(pixel.g-pixel.b)
+			accum.y+=1.0
+			accum.z+=pixel.get_luminance()
+	return accum/Vector3(maxf(1.,accum.y),1.0,maxf(1.,accum.y))
+
+func check_globe_gradient(camera:Camera3D,globe:MeshInstance3D,earth:ShaderMaterial,environment:Environment) -> void:
+	# Render a controlled hard edge from the identical production shader,
+	# camera and mesh, with only coastal width and limb tint held hard.
+	var hard_shader:=Shader.new()
+	hard_shader.code=earth.shader.code.replace("smoothstep(.68,1.30,shore)","smoothstep(.90,1.08,shore)").replace(
+		"float globe_face=smoothstep(.02,.56,sphere_facing);","float globe_face=1.0;")
+	var hard:=earth.duplicate() as ShaderMaterial
+	hard.shader=hard_shader
+	for name_:String in ["folding_tiles","unfold","shell_radius","packed_panel_scale","landmark_deployed","palette_phase","surface_detail"]:
+		hard.set_shader_parameter(name_,earth.get_shader_parameter(name_))
+	var old_fov:=camera.fov
+	var old_position:=camera.position
+	var old_far:=camera.far
+	var old_range:float=earth.get_shader_parameter("ball_view_far")
+	var old_background:=environment.background_color
+	var old_source:=environment.ambient_light_source
+	var old_energy:=environment.ambient_light_energy
+	var old_ambient:=environment.ambient_light_color
+	var old_rotation:=globe.rotation
+	globe.rotation.y=.19
+	environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
+	for distance:float in [1690.,7600.]:
+		var eyedown:=Vector3(0,-.231,.973).normalized()
+		camera.position=eyedown*distance
+		camera.look_at(Vector3.ZERO)
+		camera.far=distance+650.
+		camera.fov=rad_to_deg(2.0*atan(450.0/distance))
+		earth.set_shader_parameter("ball_view_far",camera.far)
+		hard.set_shader_parameter("ball_view_far",camera.far)
+		var tangent:=eyedown*(320.*320./distance)+Vector3.RIGHT*sqrt(320.*320.-pow(320.*320./distance,2.))
+		var center:=camera.unproject_position(Vector3.ZERO)
+		var radius:=center.distance_to(camera.unproject_position(tangent))
+		for sunlight:bool in [false,true]:
+			environment.background_color=Color("#719aca") if sunlight else Color("#101b34")
+			environment.ambient_light_color=Color("#c4d7ee") if sunlight else Color("#36436d")
+			environment.ambient_light_energy=.90 if sunlight else .11
+			globe.material_override=hard
+			var sharp:=await capture()
+			globe.material_override=earth
+			var soft:=await capture()
+			var before:=measure_globe_limb(sharp,center,radius)
+			var after:=measure_globe_limb(soft,center,radius)
+			var label:="%dm %s"%[int(distance),"day" if sunlight else "night"]
+			print("PARTY OPTICS COASTAL LIMB ",label,": ",before," -> ",after)
+			check(after.y>250. and before.x>.035 and after.x<before.x*.965 and after.z>.038,
+				"real Earth plates feather the colored rim without disappearing: "+label)
+			check(soft.save_png(OUT+"05f-soft-earth-"+label.replace(" ","-")+".png")==OK,"rendered gradient witness")
+	globe.rotation=old_rotation
+	camera.position=old_position
+	camera.look_at(Vector3.ZERO)
+	camera.fov=old_fov
+	camera.far=old_far
+	earth.set_shader_parameter("ball_view_far",old_range)
+	environment.background_color=old_background
+	environment.ambient_light_source=old_source
+	environment.ambient_light_energy=old_energy
+	environment.ambient_light_color=old_ambient
+
 func _run() -> void:
 	if DisplayServer.get_name()=="headless":
 		check(false,"requires Compatibility renderer")
@@ -288,6 +361,7 @@ func _run() -> void:
 			large_detail_pixels+=int(absf(first_color.r-second_color.r)+absf(first_color.g-second_color.g)+absf(first_color.b-second_color.b)>.035)
 	check(large_detail_pixels>40,"deployed large globe retains visible geographical detail at 2km")
 	check(large_detailed.save_png(OUT+"05e-large-globe-detail.png")==OK,"capture full-size globe surface detail")
+	await check_globe_gradient(camera,globe,earth,env.environment)
 	# Exercise the actual full-size tiled mesh at map-scale distance, too.
 	camera.far=1760.0
 	camera.position=Vector3(0,0,44000)
