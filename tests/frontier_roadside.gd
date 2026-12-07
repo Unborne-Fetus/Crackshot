@@ -317,14 +317,22 @@ func _check_recovered_junction(world: World,fixture: Array) -> void:
 	await physics_frame
 	var tile: Node3D = world.chunks[key]
 	var body := tile.get_node_or_null("CorridorInfrastructureCollision") as StaticBody3D
+	# Baseline includes four fitted marker housings, but excludes the
+	# worksite caption pole deliberately removed in Field Test 633.
 	var solid_housings := 0
+	var caption_poles := 0
 	if is_instance_valid(body):
 		for collision: Node in body.get_children():
 			if collision is CollisionShape3D and collision.shape is BoxShape3D:
-				solid_housings+=int(collision.shape.size.is_equal_approx(Vector3(.18,.68,.20)))
+				var bounds: Vector3 = collision.shape.size
+				solid_housings+=int(bounds.is_equal_approx(Vector3(.18,.68,.20)))
+				caption_poles+=int(bounds.is_equal_approx(Vector3(.14,1.85,.18)))
+	var actual_solids := body.get_child_count() if is_instance_valid(body) else 0
+	var expected_worksite_solids: int = [7,12,13,7][kind]
 	check(_fixture(world,id)[2]==kind and is_instance_valid(body)
-		and body.get_child_count()==[8,13,14,8][kind]+4 and solid_housings==4,
-		"junction fixture %d retains all original solids plus four fitted bollard housings"%id)
+		and actual_solids==expected_worksite_solids+4 and solid_housings==4 and caption_poles==0,
+		"junction fixture %d preserves %d worksite solids and four housings without caption poles (got %d total, %d housings, %d poles)"
+			%[id,expected_worksite_solids,actual_solids,solid_housings,caption_poles])
 	check(original.distance_to(base)<40.0 and world.road_supports_travel(world._world(base,world._rendered_height(base))),
 		"junction fixture %d stays at a nearby real road"%id)
 	# Check overlapping road strips, not merely the nearest straight line;

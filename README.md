@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 640 (v0.640.0)
+
+- Keep the Web road regression aligned with the removed outdoor sign poles. Verify six real junctions still have their original worksite structures, four solid bollard housings, and clear paved approaches.
+
 ## Field Test 639 (v0.639.0)
 
 - Correct the native settlement regression's district node type; retain the real facade-caption and solid-structure assertions.
