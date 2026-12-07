@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 585 (v0.585.0)
+
+- Require the full twenty-species fauna roster regression in the Windows release gate, including the new fitted eye and ornament attachment checks, mesh budgets, species profiles and living articulation.
+
 ## Field Test 584 (v0.584.0)
 
 - Require a reachable security card after each summit victory, then swipe, tune and transmit at the relay. Older pending and unlocked saves remain usable.
