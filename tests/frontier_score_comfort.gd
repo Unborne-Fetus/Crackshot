@@ -1,0 +1,59 @@
+extends SceneTree
+
+const Score := preload("res://scripts/frontier_score.gd")
+var failures := 0
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+func expect(ok: bool, why: String) -> void:
+	if not ok:
+		failures+=1
+		printerr("FRONTIER SCORE COMFORT FAIL: ",why)
+
+func _run() -> void:
+	var music := AudioServer.get_bus_index(&"Music")
+	expect(music>=0,"project loads the real Music bus")
+	if music<0:
+		quit(1)
+		return
+	var saved_gain:=AudioServer.get_bus_volume_db(music)
+	var saved_effects:=AudioServer.get_bus_effect_count(music)
+	await process_frame
+	var score:=Score.new()
+	root.add_child(score)
+	score.set_process(false)
+	score.requested_title="wire_over_arroyo"
+	score._start(Score.Mood.ROAM)
+	var soft:=score.voices[score.active]
+	var bus:=AudioServer.get_bus_index(Score.SOFT_SCORE_BUS)
+	expect(soft.stream!=null and soft.bus==Score.SOFT_SCORE_BUS and bus>=0,
+		"the real bright track uses the narrow filtered stream path")
+	score.requested_title="meridian_daybreak"
+	score._start(Score.Mood.ROAM)
+	expect(score.voices[score.active].stream!=null and score.voices[score.active].bus==&"Music"
+		and soft.bus==Score.SOFT_SCORE_BUS,"unaffected incoming track and outgoing filtered track crossfade separately")
+	score.requested_title="iron_horse_overdrive"
+	score._start(Score.Mood.RIDE)
+	expect(score.voices[score.active].stream!=null and score.voices[score.active].bus==Score.SOFT_SCORE_BUS
+		and AudioServer.get_bus_index(Score.SOFT_SCORE_BUS)==bus,"riding score reuses the one comfort route")
+	if bus>=0:
+		var eq:=AudioServer.get_bus_effect(bus,0) as AudioEffectEQ10
+		expect(eq!=null and eq.get_band_gain_db(7)==-4.0 and eq.get_band_gain_db(6)==0.0 and eq.get_band_gain_db(8)==0.0
+			and AudioServer.get_bus_send(bus)==&"Music","only the measured upper-mid band is softened ahead of normal Music mix")
+	expect(AudioServer.get_bus_effect_count(music)==saved_effects and AudioServer.get_bus_volume_db(music)==saved_gain,
+		"main Music controls and installed effects are untouched")
+	for voice in score.voices:
+		voice.stop()
+		voice.stream=null
+	score.queue_free()
+	for frame in 12:
+		await process_frame
+	await create_timer(.2).timeout
+	OS.delay_msec(110)
+	await process_frame
+	if bus>=0:
+		AudioServer.remove_bus(bus)
+	if failures==0:
+		print("CRACKSHOT SCORE COMFORT PASS: selective upper-mid EQ, independent voices, normal Music route")
+	quit(int(failures>0))

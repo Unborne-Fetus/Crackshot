@@ -55,7 +55,8 @@ func _check_score_fade() -> void:
 	check(score.active>=0,"score begins in an active voice")
 	if score.active>=0:
 		var voice := score.active
-		check(is_equal_approx(score.voices[voice].volume_db,-4.0) and score.voices[voice].bus==&"Music","automatic foreground score reaches the revised gain with crossfade headroom")
+		var playing_title := score.voices[voice].stream.resource_path.get_file().get_basename()
+		check(is_equal_approx(score.voices[voice].volume_db,-4.0) and score.voices[voice].bus==Score._bus_for_title(playing_title),"automatic foreground score reaches the revised gain with crossfade headroom")
 		score.direct(false,Score.Mood.ROAM)
 		score._process(Score.BLEND*.25)
 		check(is_equal_approx(score.gains[voice],.75),"disabling score fades rather than cutting immediately")
@@ -87,7 +88,7 @@ func _check_score_fade() -> void:
 		var title := Score.manual_title(i)
 		check(not title.is_empty() and title not in titles and ResourceLoader.exists("res://audio/frontier_score/%s.ogg"%title),"every individual original score has a distinct packaged resource")
 		titles[title]=true
-	check(Score.manual_track_count()==33 and Score.manual_title(31)=="red_dust_reckoning" and Score.manual_title(32)=="a_spur_in_the_dark","all 33 originals are accessible without shifting existing saved selection IDs")
+	check(Score.manual_track_count()==34 and Score.manual_title(31)=="red_dust_reckoning" and Score.manual_title(32)=="house_of_the_rising_sun" and Score.manual_title(33)=="a_spur_in_the_dark","existing selection IDs remain stable and all original cues are accessible")
 	check(Score.manual_title(-1).is_empty() and Score.manual_title(Score.manual_track_count()).is_empty(),"invalid manual score indices cannot select a track")
 	score.free()
 
@@ -131,6 +132,9 @@ func _check_recomposed_bank() -> void:
 	var matched := 0
 	for i in Score.manual_track_count():
 		var title := Score.manual_title(i)
+		if title in Score.MANUAL_ONLY:
+			check(not expected.has(title) and ResourceLoader.exists("res://audio/frontier_score/%s.ogg"%title),"separate manual-only recording remains accessible: "+title)
+			continue
 		if not expected.has(title):
 			check(false,"score manifest includes "+title)
 			continue
@@ -144,7 +148,7 @@ func _check_recomposed_bank() -> void:
 			matched+=1
 		else:
 			check(false,"recomposed recording duration matches manifest: "+title)
-	check(matched==33 and matched==Score.manual_track_count(),"all selectable cues match the recomposed durations")
+	check(matched==33 and matched+Score.MANUAL_ONLY.size()==Score.manual_track_count(),"all selectable cues match the recomposed durations")
 	print("CRACKSHOT ORIGINAL SCORE WITNESS: ",matched," selectable recordings match staged durations")
 
 func _run() -> void:
@@ -736,7 +740,11 @@ func _run() -> void:
 		var upper:MeshInstance3D=hub._party_pole_sleeves[i]
 		check(upper.visible and (lower.mesh as CylinderMesh).top_radius>(upper.mesh as CylinderMesh).top_radius,"upper sleeves nest inside the lower sleeves")
 		check(upper.position.y-upper.scale.y*.5<lower.position.y+lower.scale.y*.5,"neighboring sleeves overlap without a gap")
-	check((party_ball.material_override as ShaderMaterial).shader.code.contains("float land=continent"),"Earth-inspired geographic tile pattern")
+	# The real globe must bind the geographic shader, not a plain color.
+	# Continent contrast and coastal falloff are rendered in party_optics_render.
+	var earth_material := party_ball.material_override as ShaderMaterial
+	check(earth_material!=null and earth_material.shader==preload("res://assets/party_mirror_ball.gdshader")
+		and bool(earth_material.get_shader_parameter(&"folding_tiles")),"Earth geographic shader is bound to the animated tile mesh")
 	check(hub._party_hatch_open==1.0 and hub._party_hatch_panels.size()==2,"two hatch leaves fully open")
 	for i in 2:
 		check(absf(hub._party_hatch_panels[i].position.x)>9.0 and hub._party_hatch_bodies[i].collision_layer==0,"open leaf retracts beneath the surrounding floor")
@@ -889,7 +897,7 @@ func _run() -> void:
 	check(game._jukebox_ambience==6 and not radio.tuned,"cabinet selects the original western score without loading a radio track")
 	for i in Score.manual_track_count():
 		var item := picker.get_item_index(200+i)
-		check(item>=0 and picker.get_item_text(item).contains(Score.manual_title(i).capitalize()),"every original score is named in the picker")
+		check(item>=0 and picker.get_item_text(item).contains(Score.manual_display_title(i)),"every original score is named in the picker")
 	picker.select(picker.get_item_index(200+Score.AMBIENT.size()-1))
 	picker.item_selected.emit(picker.selected)
 	check(game._jukebox_ambience==100+Score.AMBIENT.size()-1 and not radio.tuned,"cabinet queues an exact original score and stops radio")

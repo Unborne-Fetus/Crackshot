@@ -4413,7 +4413,7 @@ func _build_options() -> void:
 	for index in WORLD_AMBIENCE.JUKEBOX_TRACKS.size():
 		jukebox_picker.add_item(WORLD_AMBIENCE.JUKEBOX_TRACKS[index],100+index)
 	for index in FrontierScore.manual_track_count():
-		jukebox_picker.add_item("SCORE / "+FrontierScore.manual_title(index).capitalize(),200+index)
+		jukebox_picker.add_item("SCORE / "+FrontierScore.manual_display_title(index),200+index)
 	jukebox_picker.select(0)
 	_jukebox_card.add_child(jukebox_picker)
 	_place(jukebox_picker,Vector2(28,99),Vector2(444,41))
