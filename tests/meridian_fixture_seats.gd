@@ -111,10 +111,19 @@ func _run() -> void:
 		_check(supported,"adjacent display already has true floor contact: "+name_)
 	for glow:MeshInstance3D in museum.find_children("MuseumCrossbeamDiffuser*","MeshInstance3D",false,false):
 		var light:=_in(glow,hub)
-		var brace:=_ray(hub,Vector3(light.get_center().x,light.position.y-.05,light.get_center().z),
-			Vector3(light.get_center().x,light.end.y+.04,light.get_center().z))
-		_check(not brace.is_empty() and String(brace.collider.name).begins_with("MuseumRoofCrossbeamBody") and brace.position.y<light.end.y,
-			"ceiling diffuser rests inside its actual overhead structural brace")
+		var center:=light.get_center()
+		# Sample the solid lens at its center and the supporting crossbeam
+		# beside the narrow lens, still inside the beam's 54 cm depth.
+		var lens_hit:=_ray(hub,Vector3(center.x,light.position.y-.05,center.z),
+			Vector3(center.x,light.end.y+.04,center.z))
+		_check(not lens_hit.is_empty() and String(lens_hit.collider.name).begins_with("MuseumCrossbeamDiffuserBody")
+			and absf(hub.to_local(lens_hit.position).y-light.position.y)<.005,"ceiling diffuser has its own fitted collision")
+		for offset:float in [-.17,.17]:
+			var brace:=_ray(hub,Vector3(center.x,light.position.y-.05,center.z+offset),
+				Vector3(center.x,light.end.y+.04,center.z+offset))
+			_check(not brace.is_empty() and String(brace.collider.name).begins_with("MuseumRoofCrossbeamBody")
+				and hub.to_local(brace.position).y<light.end.y and light.end.y-hub.to_local(brace.position).y<.01,
+				"ceiling diffuser rests inside its actual overhead structural brace at "+str(center.z))
 	if bad==0:
 		print("CRACKSHOT MERIDIAN FIXTURE SEATS PASS: hung lights seated, instruments and shelf physically fitted, routes retained")
 	quit(int(bad>0))
