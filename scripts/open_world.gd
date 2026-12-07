@@ -4237,7 +4237,28 @@ func _anomaly(place: Node3D,index: int) -> void:
 		if style!=1:
 			var next := _anomaly_pillar_angle(index,(i+1)%7)
 			_beam(place,foot+Vector3.UP*tall*0.72,Vector3(cos(next),0,sin(next))*radius*0.65 + Vector3.UP*(tall*0.68+3.9),0.28,_lamp,false)
-	_batch(place,"AnomalyPillars",_growth_mesh[style+1],stones,[tint,tint,tint,tint,tint,tint,tint])
+	var pillar_mesh:Mesh=_growth_mesh[style+1]
+	_batch(place,"AnomalyPillars",pillar_mesh,stones,[tint,tint,tint,tint,tint,tint,tint])
+	# Match the branching stone silhouettes, not only the small solid
+	# plinths. Bake the same seven nonuniform transforms as the MultiMesh
+	# into one static trimesh; do not scale individual collision nodes.
+	var pillar_faces:=pillar_mesh.get_faces()
+	var fitted_faces:=PackedVector3Array()
+	fitted_faces.resize(pillar_faces.size()*stones.size())
+	for pillar_index:int in stones.size():
+		var pillar_pose:Transform3D=stones[pillar_index]
+		for vertex_index:int in pillar_faces.size():
+			fitted_faces[pillar_index*pillar_faces.size()+vertex_index]=pillar_pose*pillar_faces[vertex_index]
+	var pillar_body:=StaticBody3D.new()
+	pillar_body.name="AnomalyPillarCollision"
+	pillar_body.collision_layer=1
+	pillar_body.collision_mask=0
+	pillar_body.set_meta(&"crackshot_surface_id",SURFACES.id(&"layered_rock"))
+	place.add_child(pillar_body)
+	var pillar_shape:=ConcavePolygonShape3D.new()
+	pillar_shape.set_faces(fitted_faces)
+	pillar_shape.backface_collision=true
+	_add_prop_collider(pillar_body,pillar_shape,Vector3.ZERO)
 	var heart := Transform3D(Basis().scaled(Vector3.ONE*(4.0+style)),Vector3.UP*(elevated+3.2))
 	lights.append(heart)
 	_batch(place,"AnomalyPhotophores",_glow_pin_mesh,lights,[tint,tint,tint,tint,tint,tint,tint,tint])

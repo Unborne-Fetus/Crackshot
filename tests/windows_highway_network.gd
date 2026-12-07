@@ -100,6 +100,42 @@ func _run() -> void:
 				physical_markers+=housing_matches
 			_expect(physical_markers==4 and marker_body.collision_layer==1,"four physical bollards per worksite")
 			marker_fixture.free()
+	# Audit all seven transformed pillars at every anomaly landmark.
+	# The three source meshes include branching and irregular profiles,
+	# so exact transformed face vertices are checked, not merely boxes.
+	var anomaly_count:=0
+	for anomaly_index:int in World.POIS.size():
+		if World.POIS[anomaly_index][2]!="anomaly":
+			continue
+		anomaly_count+=1
+		var anomaly_fixture:=Node3D.new()
+		var anomaly_map:Vector2=core.site_map(anomaly_index)
+		anomaly_fixture.position=core._world(anomaly_map,core.height_at(anomaly_map))
+		core.add_child(anomaly_fixture)
+		core._building=anomaly_fixture
+		core._anomaly(anomaly_fixture,anomaly_index)
+		core._flush_structure(anomaly_fixture)
+		var anomaly_visual:=anomaly_fixture.get_node("AnomalyPillars") as MultiMeshInstance3D
+		var anomaly_body:=anomaly_fixture.get_node("AnomalyPillarCollision") as StaticBody3D
+		var anomaly_shape:ConcavePolygonShape3D=(anomaly_body.get_child(0) as CollisionShape3D).shape
+		var source_faces:PackedVector3Array=anomaly_visual.multimesh.mesh.get_faces()
+		var actual_faces:=anomaly_shape.get_faces()
+		_expect(anomaly_visual.multimesh.instance_count==7 and actual_faces.size()==7*source_faces.size(),"all seven pillar shells are represented")
+		_expect(anomaly_body.collision_layer==1 and anomaly_shape.backface_collision and anomaly_body.get_child_count()==1,"one double-sided physical stone shell per anomaly")
+		var vertex_set:Dictionary={}
+		for actual_vertex:Vector3 in actual_faces:
+			vertex_set[Vector3i((actual_vertex*1000.0).round())]=true
+		for anomaly_pillar:int in range(7):
+			var visible_pose:=anomaly_visual.multimesh.get_instance_transform(anomaly_pillar)
+			var found_all:=true
+			for source_vertex:Vector3 in source_faces:
+				var expected_vertex:=visible_pose*source_vertex
+				if not vertex_set.has(Vector3i((expected_vertex*1000.0).round())):
+					found_all=false
+					break
+			_expect(found_all,"anomaly %d pillar %d matches its visible transformed surface"%[anomaly_index,anomaly_pillar])
+		anomaly_fixture.free()
+	_expect(anomaly_count==16,"audit all sixteen anomaly sites")
 	var network_data := wide.road_network_inputs()
 	var network := Route.build_network(network_data.roads,network_data.count)
 	var origins: Array[Vector2] = [World.HUB_MAP,Vector2(-8700,7500),Vector2(7100,-3700)]

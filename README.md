@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 624 (v0.624.0)
+
+- Match all seven branching pillar silhouettes at each of the sixteen Basin anomaly landmarks to their actual rendered mesh faces. Use one static shape per landmark, retain the small plinths and decorative photophores, and check every transformed pillar in the native routing regression.
+
 ## Field Test 623 (v0.623.0)
 
 - Restore missing wildlife body geometry while preserving the original colors, draw budgets and collision. Verify that all twenty species submit their complete models.
