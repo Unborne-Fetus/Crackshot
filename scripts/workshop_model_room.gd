@@ -903,9 +903,26 @@ func _build_basin_routes(bounds: Rect2,elevations: PackedFloat32Array,low: float
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	# Match the world's authored mineral-slate deck palette at display scale.
 	# Preserve the intentionally enlarged footprint, but remove gold glow.
-	var pavement := _paint(Color(.34,.265,.385),.84)
+	var pavement := _paint(Color.WHITE,.84)
 	pavement.metallic = .015
 	pavement.metallic_specular = .17
+	# The full-size road uses warm mineral shoulders around a slate deck.
+	# Bake that cross-section into a tiny shared texture so a ribbon retains
+	# its existing two vertices per station, including the joined bends.
+	var profile := Gradient.new()
+	profile.offsets = PackedFloat32Array([0.,.055,.12,.19,.81,.88,.945,1.])
+	profile.colors = PackedColorArray([Color(.42,.287,.312),Color(.42,.287,.312),
+		Color(.38,.276,.35),Color(.34,.265,.385),Color(.34,.265,.385),
+		Color(.38,.276,.35),Color(.42,.287,.312),Color(.42,.287,.312)])
+	var road_finish := GradientTexture2D.new()
+	road_finish.gradient = profile
+	road_finish.width = 64
+	road_finish.height = 2
+	road_finish.fill_from = Vector2.ZERO
+	road_finish.fill_to = Vector2.RIGHT
+	pavement.albedo_texture = road_finish
+	pavement.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
+	pavement.texture_repeat = false
 	surface.set_material(pavement)
 	var emitted := 0
 	var vertex_count := 0
@@ -928,7 +945,9 @@ func _build_basin_routes(bounds: Rect2,elevations: PackedFloat32Array,low: float
 				var uv := _map_uv(a.lerp(b,float(n)/steps),bounds)
 				var bank := start_join if n==0 else (end_join if n==steps else across)
 				surface.set_normal(Vector3.UP)
+				surface.set_uv(Vector2(0.,.5))
 				surface.add_vertex(_map_route_vertex(uv+bank,elevations,low,span))
+				surface.set_uv(Vector2(1.,.5))
 				surface.add_vertex(_map_route_vertex(uv-bank,elevations,low,span))
 			for n in budget:
 				var l := vertex_count+n*2

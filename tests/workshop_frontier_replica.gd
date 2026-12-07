@@ -97,13 +97,30 @@ func _check_table(room: Room, world: World, records: Array, expanded: bool) -> v
 	var pavement := roads.mesh.surface_get_material(0) as StandardMaterial3D
 	_expect(pavement!=null and not pavement.emission_enabled,"miniature roads use a non-glowing physical finish")
 	if pavement!=null:
-		_expect(pavement.albedo_color.is_equal_approx(Color(.34,.265,.385))
+		_expect(pavement.albedo_color.is_equal_approx(Color.WHITE)
 			and is_equal_approx(pavement.roughness,.84)
 			and is_equal_approx(pavement.metallic,.015)
-			and is_equal_approx(pavement.metallic_specular,.17),
-			"miniature road finish matches the authored slate deck palette and subdued reflection")
+			and is_equal_approx(pavement.metallic_specular,.17)
+			and not pavement.texture_repeat,
+			"miniature road finish retains subdued reflection and clamped texture sampling")
+		var finish := pavement.albedo_texture as GradientTexture2D
+		_expect(finish!=null and finish.width==64 and finish.height==2
+			and finish.fill_from==Vector2.ZERO and finish.fill_to==Vector2.RIGHT,
+			"one bounded texture supplies the road cross-section")
+		if finish!=null:
+			var profile: Gradient = finish.gradient
+			_expect(profile!=null and profile.sample(.5).is_equal_approx(Color(.34,.265,.385))
+				and profile.sample(.03).is_equal_approx(Color(.42,.287,.312))
+				and profile.sample(.97).is_equal_approx(Color(.42,.287,.312))
+				and profile.sample(.12).is_equal_approx(profile.sample(.88)),
+				"actual deck and matching mineral shoulders reproduce the authored road palette")
 	var road_verts: PackedVector3Array = roads.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 	var road_indices: PackedInt32Array = roads.mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX]
+	var road_uv: PackedVector2Array = roads.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV]
+	var profile_ok := road_uv.size()==road_verts.size()
+	for i in range(0,road_uv.size(),2):
+		profile_ok = profile_ok and i+1<road_uv.size() and road_uv[i]==Vector2(0.,.5) and road_uv[i+1]==Vector2(1.,.5)
+	_expect(profile_ok,"every road station maps the complete shoulder profile across both banks")
 	var route_steps := 0
 	var vertex_offset := 0
 	var index_offset := 0
