@@ -37,7 +37,8 @@ func build_feature(at: Vector3, forward: Vector2, kind: int, seed: int, sample: 
 				bar(loc-Vector3.UP*0.6,top,1.45,STEEL,true)
 				bar(loc+axis*4.8,top,0.42,SLATE,true)
 				part(loc+Vector3.UP*0.54,Vector3(3.4,1.4,3.4),yaw,OXIDE,true)
-				part(top+Vector3.UP*0.56,Vector3(0.6,1.15,0.6),yaw,tint,false,true)
+				# The full-sized beacon housing is a physical part of the post.
+				part(top+Vector3.UP*0.56,Vector3(0.6,1.15,0.6),yaw,tint,true,true)
 				if seed==WEST_WIND_RELAY_ID:
 					_wind_relay_crown(top,axis,cross*lane,lane>0.0)
 			bar(at-cross*12.0+Vector3.UP*11.5,at+cross*12.0+Vector3.UP*11.5,0.95,SLATE,true)
@@ -85,7 +86,8 @@ func build_feature(at: Vector3, forward: Vector2, kind: int, seed: int, sample: 
 			var mast := loc+cross*4.0-axis*6.0
 			mast.y = sample.call(mast)
 			bar(mast,mast+Vector3.UP*9.0,0.34,STEEL,true)
-			part(mast+Vector3.UP*8.1,Vector3(3.1,0.68,1.0),yaw,tint,false,true)
+			# The visible lamp head is large enough to contact during traversal.
+			part(mast+Vector3.UP*8.1,Vector3(3.1,0.68,1.0),yaw,tint,true,true)
 	for i in 4:
 		var marker := at+axis*float(i*9-14)-cross*marker_shoulder
 		marker.y = sample.call(marker)

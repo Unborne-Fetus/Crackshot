@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 683 (v0.683.0)
+
+- Give full-sized relay beacon heads and service mast lamp housings matching solid boxes without changing visible geometry, marker caps or ground-level road clearance. Check twelve streamed heads at seven fixtures and retain the full road-envelope regression.
+
 ## Field Test 682 (v0.682.0)
 
 - Keep the atlas drawable in short or narrow windows with a centered logical canvas. Restore full desktop anchoring, preserve local pointer coordinates, and test compact map coordinate round trips.
