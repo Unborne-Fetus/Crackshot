@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 704 (v0.704.0)
+
+- Add four stylized close-range finisher animations with different timing, movement and impact feedback. The eight existing loaded animations, the empty sequence, and the underlying combat rules are unchanged.
+
 ## Field Test 703 (v0.703.0)
 
 - Update the packaged museum walkthrough to verify a continuous inner guard and preserve the sealed outer elevator entrance ends; carry forward the unpublished 701–702 repair.

@@ -44,7 +44,38 @@ func assert_unique(fingerprints: Array,label: String) -> void:
 		for j in range(i):
 			expect(fingerprints[i]!=fingerprints[j],"%s: animation %d and %d have identical poses"%[label,i,j])
 
+func arcade_presentation() -> void:
+	var routes: Array = []
+	for style: int in range(Finishers.ARCADE_START,Finishers.ARCADE_START+Finishers.ARCADE_PATHS.size()):
+		var opening := Finishers.hands(style,0.0)
+		var closing := Finishers.hands(style,1.0)
+		var previous := opening
+		var route := []
+		expect(style in Finishers.SIDEARM_STYLES and not Finishers.sidearm_pulse(style),
+			"arcade variant is in rotation but never adds a discharge")
+		expect((opening.weapon_pos as Vector3).is_equal_approx(closing.weapon_pos) and (opening.weapon_rot as Vector3).is_equal_approx(closing.weapon_rot),
+			"the flourish opens and closes at the same carry point")
+		for tick in range(1,121):
+			var t := float(tick)/120.0
+			var current := Finishers.hands(style,t)
+			var pos: Vector3 = current.weapon_pos
+			var rot: Vector3 = current.weapon_rot
+			expect(pos.is_finite() and rot.is_finite() and pos.distance_to(previous.weapon_pos)<.10
+				and rot.distance_to(previous.weapon_rot)<.27,"120Hz sampling detects any discontinuous pose")
+			expect(not current.left_visible and not current.right_visible and pos.z<.18 and pos.y>-.35
+				and absf(pos.x)<.33,"pose stays in its held-model framing envelope")
+			if tick in [24,49,68,86]:
+				route.append(pos)
+			previous = current
+		for earlier: Array in routes:
+			var separation := 0.0
+			for j in route.size():
+				separation += (route[j] as Vector3).distance_to(earlier[j])
+			expect(separation>.60,"new routes differ substantially across four beats")
+		routes.append(route)
+
 func finishers() -> void:
+	arcade_presentation()
 	var player := Player.new()
 	player.position = Vector3(0,.01,20)
 	root.add_child(player)
@@ -359,5 +390,5 @@ func _run() -> void:
 	await carry_defeat_motion()
 	await strafe_gait()
 	if failures==0:
-		print("CRACKSHOT FIELD ANIMATIONS PASS: 8 dispatch-tested finishers, 12 new deaths (including crowd compatibility), 11 contextual guard gestures and two-way strafe gait")
+		print("CRACKSHOT FIELD ANIMATIONS PASS: 12 dispatch-tested finishers, 12 new deaths (including crowd compatibility), 11 contextual guard gestures and two-way strafe gait")
 	quit(1 if failures else 0)
