@@ -41,6 +41,19 @@ func _run() -> void:
 		assert(swap.is_empty(),"small panning must not churn the fine-model roster")
 		assert(room._payloads.has(id))
 		fill_visibility(room)
+	# Real camera pitch must not collapse the forty-exhibit detail budget.
+	# Preserve actual node identity, not merely the selected model name.
+	var retained := room._payloads.duplicate()
+	for pitch: Vector3 in [Vector3.UP,Vector3.DOWN,(Vector3.DOWN+facing*.05).normalized(),Vector3.UP]:
+		room.update_case(feet+Vector3.UP*2.0,pitch)
+		assert(room._payloads.size()==Room.MAX_VISIBLE,"near-vertical camera keeps the detailed roster")
+		assert(room._payloads.has(id) and room._payloads[id]==retained[id],"pitching during a jump retains the inspected original")
+		for loaded_id: int in retained:
+			assert(room._payloads.get(loaded_id)==retained[loaded_id],"pitching alone must not reload settled models")
+		fill_visibility(room)
+	room.update_case(feet,Vector3.ZERO)
+	assert(room._payloads.size()<Room.MAX_VISIBLE,"explicit proximity-only callers retain the old bounded behavior")
+	_fill(room,feet,facing)
 	var eligible := 0
 	var local_feet := room.to_local(feet)
 	for position: Vector3 in room._positions:

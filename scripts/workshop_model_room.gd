@@ -68,6 +68,7 @@ var waypoint_records: Array = []
 var _survey_samples := MAP_SAMPLES
 var _payloads: Dictionary = {}
 var _active_id := -1
+var _last_planar_look := Vector2.ZERO
 var _carry := Carry.new()
 var _map_show_anchor:Node3D
 var _map_show_bike:Node3D
@@ -926,6 +927,14 @@ func update_case(world_position: Vector3, world_look: Vector3 = Vector3.ZERO) ->
 	var facing := look.length_squared()>.025
 	if facing:
 		look = look.normalized()
+		_last_planar_look = look
+	elif look_3d.length_squared()>.025 and not _last_planar_look.is_zero_approx():
+		# A real camera looking almost vertically still has an aisle heading.
+		# Preserve its last horizontal direction so pitching down from a
+		# jump does not suddenly replace most exhibits with coarse proxies.
+		# Explicit Vector3.ZERO callers retain proximity-only selection.
+		look = _last_planar_look
+		facing = true
 	# The proximity caption continues to follow the nearest plinth. The
 	# heavier render selection is separate: don't let stands behind the
 	# camera take every slot from the specimens ahead in the same row.
@@ -934,13 +943,13 @@ func update_case(world_position: Vector3, world_look: Vector3 = Vector3.ZERO) ->
 	var close: Array[Vector2] = []
 	var distant_inspection := -1
 	var distant_alignment := .999
+	# Classify the physical deck once, not independently for every case.
+	var on_upper := at.y>=ROOF and absf(at.x)<HALF_WIDTH and at.z>=HALF_WIDTH and at.z<_wing_depths[SOUTH]
 	for id in _positions.size():
 		if _carry.reserved(id):
 			continue
 		var base: Vector3 = _positions[id]
-		# Classify the physical deck, not absolute distance from each
-		# plinth. A jump over a plinth must not evict the entire floor.
-		var on_upper := at.y>=ROOF and absf(at.x)<HALF_WIDTH and at.z>=HALF_WIDTH and at.z<_wing_depths[SOUTH]
+		# A jump over a plinth must not evict the entire floor.
 		var case_on_upper := base.y>=ROOF
 		if case_on_upper!=on_upper:
 			continue
