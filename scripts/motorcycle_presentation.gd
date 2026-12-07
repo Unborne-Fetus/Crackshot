@@ -1013,10 +1013,13 @@ func _gloved_grip(parent: Node3D,side: float,paint: Material,pad: Material) -> N
 	_rod(palm,"GloveCuff",Vector3(0,-.008,.038),wrist.position,.047,.051,paint)
 	return wrist
 
+const HipAccessory := preload("res://scripts/player_holster.gd")
+
 func _build_rider(cloth: StandardMaterial3D,glove: StandardMaterial3D,seam: StandardMaterial3D) -> void:
 	# A seated, headless first-person suit. Leave the face and camera
 	# collision clear; pelvis goes on the saddle instead of floating.
 	var rider := _joint(_assembly,"SeatedRider",Vector3.ZERO)
+	HipAccessory.attach(rider,Transform3D(Basis(Vector3.RIGHT,-.68),Vector3(.227,1.047,.127)))
 	_rider_spine=_joint(rider,"RiderSpine",RIDER_SPINE_HOME)
 	var torso_rows := [
 		[Vector3(0,-.068,.014),.111,.090],[Vector3(0,-.029,.008),.153,.106],

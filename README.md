@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 546 (v0.546.0)
+
+- Equip the Bold Seal holster on the right hip of the on-foot player, seated rider and full model preview. Show the existing sidearm handle when stowed and add a cosmetic draw sweep when selected, without changing equip time, ammo or combat behavior.
+
 ## Field Test 545 (v0.545.0)
 
 - Restore the verified bow window and pillar-return geometry after the proposed miter conversion exposed incompatible assumptions in existing regression systems. The verified continuous port glazing and trim from Field Test 544 remain in place. Defer the bow geometry redesign until its compatibility can be established.

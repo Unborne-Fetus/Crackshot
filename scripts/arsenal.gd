@@ -119,6 +119,7 @@ var _inspect_rng := RandomNumberGenerator.new()
 var _inspect_last_offset := Vector3.ZERO
 var _suit_last_offset := Vector3.ZERO
 var _mirror_last_offset := Vector3.ZERO
+var _hip_draw_last_offset := Vector3.ZERO
 var atrium_held_barrier: Node3D
 const ATRIUM_HELD_LAYER := preload("res://scripts/atrium_wall_mirrors.gd").HELD_VIEW_LAYER
 var _sprint_blend: float = 0.0
@@ -719,7 +720,7 @@ func _process(delta: float) -> void:
 		target_pos += (movement.pos as Vector3)+Vector3(.03,-.63,.14)*smoothstep(0.0,1.0,_climb_blend)
 	# Smooth the ordinary grip pose independently; don't feed last frame's
 	# inspection offset back into movement/draw/cancel recovery.
-	_view.position = (_view.position-_inspect_last_offset-_suit_last_offset-_mirror_last_offset).lerp(target_pos, 1.0 - exp(-delta * (44.0 if stock_sweep else 24.0)))
+	_view.position = (_view.position-_inspect_last_offset-_suit_last_offset-_mirror_last_offset-_hip_draw_last_offset).lerp(target_pos, 1.0 - exp(-delta * (44.0 if stock_sweep else 24.0)))
 	var rifle_tuck := Vector3(0.20, 0.91, -0.42) * chest
 	_view.rotation = Vector3(_shot_pose * 0.12 * float(VIEW_KICK[slot]) + dip*1.3-hands_working.x*0.15+changeover*0.18, hands_working.y*0.24-equip*0.23, sin(t)*bob_intensity*0.55-hands_working.z*0.33+changeover*0.13-equip*0.25) + rifle_tuck
 	if stock_sweep:
@@ -746,6 +747,7 @@ func _process(delta: float) -> void:
 	_update_utility_hand(delta)
 	_apply_climb_hands(delta)
 	_view.visible = _weapon_visible()
+	_update_hip_presentation()
 	_clear_held_gear_from_suit()
 	_fit_held_at_mirror()
 	_align_reward_muzzle()
@@ -756,6 +758,26 @@ func _process(delta: float) -> void:
 			super_remaining/SUPER_DURATION)
 		if slot==1 and _viewmodel_rigs.size()>1:
 			Viewmodels.GridlineConcept.update_liquid(_viewmodel_rigs[1],super_remaining/SUPER_DURATION,_gridline_opalite.tilt)
+
+func _update_hip_presentation() -> void:
+	_hip_draw_last_offset = Vector3.ZERO
+	if not is_instance_valid(_player_skin):
+		return
+	var progress := 1.0-clampf(_equip_remaining/.13,0.0,1.0)
+	var held_sidearm := slot==PISTOL_SLOT and _view.visible
+	_player_skin.update_hip_sidearm(not held_sidearm,progress if last_weapon_slot==PISTOL_SLOT else 1.0)
+	if not held_sidearm or _equip_remaining<=0.0 or not active or input_suspended:
+		return
+	var point: Vector3 = _player_skin.hip_draw_reference()
+	if not point.is_finite():
+		return
+	# Cosmetic motion only. Existing equip duration and all input locks stay unchanged.
+	var phase := smoothstep(0.0,1.0,progress)
+	var from := _camera.to_local(point)+Vector3(.03,.09,-.035)
+	from.z = minf(from.z,-.23)
+	_hip_draw_last_offset = ((from-_view.position)*(1.0-phase)).limit_length(.68)
+	_view.position += _hip_draw_last_offset
+	_view.rotation.z -= sin(progress*PI)*.17
 
 func _fit_held_at_mirror() -> void:
 	_mirror_last_offset = Vector3.ZERO

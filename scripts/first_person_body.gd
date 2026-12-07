@@ -4,6 +4,8 @@ extends Node3D
 const SOFT := preload("res://scripts/soft_limb_mesh.gd")
 const Marshal := preload("res://scripts/bronze_marshal.gd")
 const Contacts := preload("res://scripts/marshal_contact_parts.gd")
+const HipProp := preload("res://scripts/player_holster.gd")
+var _hip_prop: Node3D
 const SkinBuilder := preload("res://scripts/player_skin_builder.gd")
 const FabricSource := preload("res://scripts/suit_sleeve.gd")
 const FOLDED := Transform3D(Basis(Vector3(.0001,0,0),Vector3(0,.0001,0),Vector3(0,0,.0001)),Vector3(0,-4,0))
@@ -52,6 +54,7 @@ func _ready() -> void:
 	_rider_mesh.custom_aabb = AABB(Vector3(-2.8,-1.4,-3.8),Vector3(5.6,4.5,7.5))
 	_make_suit()
 	_publish_mesh()
+	_hip_prop = HipProp.attach(self,Transform3D.IDENTITY)
 	_marshal = Marshal.build(true)
 	if is_instance_valid(_marshal):
 		add_child(_marshal)
@@ -427,6 +430,8 @@ func _hide_arm(index: int) -> void:
 		_put(id,FOLDED)
 
 func hide_for_action() -> void:
+	if is_instance_valid(_hip_prop):
+		_hip_prop.hide()
 	if is_instance_valid(_reflection_head):
 		_reflection_head.hide()
 	if is_instance_valid(_reflection_drape):
@@ -471,6 +476,8 @@ func pose(root_pose: Transform3D, velocity: Vector3, phase: float, grounded: boo
 	_chest_pose = Transform3D(Basis(Vector3.RIGHT,lerpf(0.0,.33,_duck)+.35*_slide+breath*.6),_pelvis_pose.origin+Vector3(0,.072+breath,.032-.11*_slide))
 	_put(_hips,_pelvis_pose)
 	_put(_chest,_chest_pose)
+	_hip_prop.transform = _pelvis_pose*Transform3D(Basis.IDENTITY,HipProp.BELT_OFFSET)
+	_hip_prop.show()
 	var helmet_pose := _chest_pose*Transform3D(Basis.IDENTITY,Vector3(0,.363,.028))
 	if is_instance_valid(_reflection_head):
 		_reflection_head.transform=helmet_pose
@@ -525,6 +532,13 @@ func pose(root_pose: Transform3D, velocity: Vector3, phase: float, grounded: boo
 		for limb: Dictionary in _limb_roots:
 			for key in ["t","s","f","k"]:
 				_put(limb[key],FOLDED)
+
+func update_hip_sidearm(seated: bool, arrival: float) -> void:
+	if is_instance_valid(_hip_prop):
+		_hip_prop.set_seated(seated,arrival)
+
+func hip_draw_reference() -> Vector3:
+	return _hip_prop.reference_point() if _body_active and is_instance_valid(_hip_prop) else Vector3.INF
 
 func shoulder_anchor(side: float) -> Vector3:
 	return to_global(_chest_pose*Vector3(side*.166,.186,.013)) if _body_active else Vector3.INF

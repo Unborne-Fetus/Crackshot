@@ -3,6 +3,7 @@ extends Node3D
 ## fallback and continues to supply the existing first-person arm anchors.
 const MODEL_PATH := "res://art/player/bronze_marshal.glb"
 const GAME_SCALE := 0.72
+const HipAccessory := preload("res://scripts/player_holster.gd")
 const Contacts := preload("res://scripts/marshal_contact_parts.gd")
 static var _preview: ArrayMesh
 static var _reflection_parts: Dictionary = {}
@@ -75,6 +76,8 @@ static func build(lower_only: bool) -> Node3D:
 	for clip in LOOPING:
 		if animator.has_animation(clip):
 			animator.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
+	if not lower_only:
+		HipAccessory.attach_standing_preview(wrapper)
 	wrapper.call("play_clip","idle")
 	return wrapper
 
