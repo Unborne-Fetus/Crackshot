@@ -176,6 +176,7 @@ func build(yield_frames: bool=false) -> void:
 	# The base mesh is authored looking up its local +Z exit, then turned
 	# north to align it explicitly with the world and field atlas.
 	open_world.base.rotation.y = PI
+	open_world.sync_meridian_festival_origins()
 	open_world.base.add_wing_lift()
 	spawn_point = open_world.spawn_at_base()
 	var origin: Vector3 = to_local(open_world.base.global_position)

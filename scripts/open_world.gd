@@ -588,6 +588,18 @@ func _add_meridian_festival_lantern(hub:Node3D,foot:Vector3) -> Node3D:
 	origin.position.y=1.65
 	return origin
 
+func sync_meridian_festival_origins() -> void:
+	# The arena rotates the assembled station after world initialization.
+	# Re-anchor decorative origins once the final station transform is set.
+	if not is_instance_valid(_settlement_party_beacons) or not is_instance_valid(base):
+		return
+	var lanterns:=base._new_hub.find_children("FestivalLantern*","Node3D",false,false)
+	for i in mini(lanterns.size(),_settlement_party_beacons.meridian_celebrations.size()):
+		var source:Node3D=lanterns[i].get_node("CelebrationOrigin")
+		var at:Vector3=_settlement_party_beacons.to_local(source.global_position)
+		_settlement_party_beacons._meridian_launches[i]=at
+		_settlement_party_beacons.meridian_celebrations[i].position=at
+
 func update_settlement_party_beacons(phase:float,strength:float,delta:float,clip:float,observer:=Vector3.INF) -> void:
 	if is_instance_valid(_settlement_party_beacons):
 		var local_observer:Vector3=_settlement_party_beacons.to_local(observer) if observer.is_finite() else Vector3.INF

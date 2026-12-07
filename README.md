@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 706 (v0.706.0)
+
+- Add synchronized decorative festival light accents and visible rooftop lantern origins; keep effects aligned with the final station rotation.
+- Fit two framed port approach windows to existing structural supports while preserving the central access opening.
+
 ## Field Test 705 (v0.705.0)
 
 - Avoid local settlement spotlight updates outside their physical influence during the Meridian music show; keep visible distant beams, exact pause behavior and proximity restoration.

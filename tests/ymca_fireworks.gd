@@ -27,6 +27,13 @@ func _run() -> void:
 		var source:Node3D=lantern.get_node("CelebrationOrigin")
 		check(source.global_position.is_equal_approx(effects.to_global(effects.meridian_celebrations[i].position)),"celebration starts at the physical lantern ornament")
 		check(lantern.find_children("*","CollisionObject3D",true,false).is_empty(),"decorative lantern adds no collision")
+	world.base.rotation.y=PI
+	world.sync_meridian_festival_origins()
+	for i in lanterns.size():
+		var rotated_source:Node3D=lanterns[i].get_node("CelebrationOrigin")
+		check(rotated_source.global_position.is_equal_approx(effects.to_global(effects.meridian_celebrations[i].position)),"festival origins follow final station rotation")
+	world.base.rotation.y=0.0
+	world.sync_meridian_festival_origins()
 	var settlement:MeshInstance3D=effects.celebrations[0]
 	var ship:MeshInstance3D=effects.meridian_celebrations[0]
 	check(not settlement.visible and not ship.visible,"no fireworks on game load")
