@@ -1099,6 +1099,10 @@ func _racetrack() -> void:
 	var inner_rail:=_surface()
 	var outer_inside:=_surface()
 	var inner_inside:=_surface()
+	# The closed guard is folded steel: don't average cap and skin
+	# normals across the sharp bends or the sealed entry ends.
+	for skin: SurfaceTool in [outer_rail,inner_rail,outer_inside,inner_inside]:
+		skin.set_smooth_group(-1)
 	for i in 128:
 		var a:=TAU*i/128.
 		var b:=TAU*(i+1)/128.
