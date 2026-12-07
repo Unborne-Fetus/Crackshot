@@ -96,6 +96,37 @@ func _test() -> void:
 	world.update_view(MERIDIAN_COLD_HANDOFF,false)
 	_expect(world._stream_queue.size()==cold_queued-1 and world.coarse_steps==coarse_before+1,
 		"Deferred background work resumes on the next present frame.")
+	# Archived Windows v566 stalls occurred inside the same cell, not at a
+	# cell handoff. Profile the same coordinates in the current terrain
+	# implementation. Timings are diagnostic, not hardware-specific gates.
+	var spike_start := Vector3(-77.82,11.73,-6492.73)
+	var spike_end := Vector3(-63.08,11.79,-6550.89)
+	world.update_view(spike_start,false,true)
+	var spike_cell: Vector2i = world._cell(world._map(spike_start))
+	_expect(world._cell(world._map(spike_end))==spike_cell,"archived stall positions share a terrain cell")
+	var same_cell_peak_us := 0
+	var same_cell_total_us := 0
+	var same_cell_fine := 0
+	var same_cell_coarse := 0
+	for step in range(8):
+		await process_frame
+		await physics_frame
+		var at := spike_start.lerp(spike_end,float(step)/7.0)
+		var fine_before: int = world._stream_queue.size()
+		var horizon_before: int = world.coarse_steps
+		var started := Time.get_ticks_usec()
+		world.update_view(at,false)
+		var elapsed := Time.get_ticks_usec()-started
+		var fine_delta: int = fine_before-world._stream_queue.size()
+		var horizon_delta: int = world.coarse_steps-horizon_before
+		same_cell_peak_us = maxi(same_cell_peak_us,elapsed)
+		same_cell_total_us += elapsed
+		same_cell_fine += fine_delta
+		same_cell_coarse += horizon_delta
+		_expect(world._focus==spike_cell and fine_delta>=0 and fine_delta<=1 and horizon_delta<=1,
+			"same-cell movement preserves the background streaming budget")
+	print("Archived same-cell terrain trace: peak %.2f ms / mean %.2f ms / %d fine jobs / %d horizon steps" % [
+		same_cell_peak_us*.001,same_cell_total_us*.001/8.0,same_cell_fine,same_cell_coarse])
 	if _failures==0:
 		print("CRACKSHOT TERRAIN STREAM CATCH-UP PASS")
 	quit(_failures)
