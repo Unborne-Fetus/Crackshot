@@ -330,7 +330,7 @@ func _run() -> void:
 	var finish_keys: Dictionary = {}
 	for group in restored:
 		var exhibit := group as Node3D
-		check(exhibit.get_child_count()==4,"each display has two supported material specimens")
+		check(exhibit.get_child_count()==6,"each display has two supported and identified material specimens")
 		var aligned:=false
 		var shelf_bounds:=AABB()
 		for node in shelves:
@@ -340,7 +340,20 @@ func _run() -> void:
 				shelf_bounds=shelf.transform*shelf.mesh.get_aabb()
 		check(aligned,"material exhibits move together with their shelf")
 		check(exhibit.find_children("*","CollisionShape3D",true,false).is_empty(),"decorative specimens introduce no new aisle collision")
+		for j in 2:
+			var caption:=exhibit.get_node("FinishCaption%d"%j) as Label3D
+			var support:=exhibit.get_node("SampleSupport%d"%j) as MeshInstance3D
+			var tile:=exhibit.get_node("FinishSample%d"%j) as MeshInstance3D
+			var support_bounds:=support.transform*support.get_aabb()
+			var tile_bounds:=tile.transform*tile.get_aabb()
+			var extent:=SignFit.dimensions(caption)
+			var key:StringName=tile.get_meta(&"legacy_finish")
+			check(caption.text==String(key).trim_prefix("atrium_").replace("_"," ").to_upper(),"caption identifies the actual legacy finish")
+			check(caption.basis.z.dot(Vector3.UP)>.999 and caption.basis.y.dot(Vector3.BACK)>.999 and not caption.double_sided,"finish label faces upward and reads from the visitor aisle")
+			check(caption.position.x-extent.x*.5>=support_bounds.position.x and caption.position.x+extent.x*.5<=support_bounds.end.x and caption.position.z-extent.y*.5>=support_bounds.position.z and caption.position.z+extent.y*.5<=tile_bounds.position.z and caption.position.y>support_bounds.end.y,"finish label fits the exposed support lip without overlapping its sample")
 		for child in exhibit.get_children():
+			if child is Label3D:
+				continue
 			var specimen := child as MeshInstance3D
 			if specimen==null:
 				check(false,"display contains only fixed mesh furnishings")

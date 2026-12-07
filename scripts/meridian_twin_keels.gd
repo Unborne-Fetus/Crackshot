@@ -2612,6 +2612,21 @@ func _restore_finish_exhibits(game: Dictionary) -> void:
 			var sample := _box(group,"FinishSample%d"%j,Vector3(x,.19,0),Vector3(2.48,.18,2.42),"warm")
 			sample.material_override=material
 			sample.set_meta(&"legacy_finish",key)
+			# The support extends .19 m beyond the tile at its visitor-facing
+			# edge. Label this existing surface rather than raising a new sign.
+			var caption:=Label3D.new()
+			caption.name="FinishCaption%d"%j
+			caption.text=String(key).trim_prefix("atrium_").replace("_"," ").to_upper()
+			caption.font_size=32
+			caption.pixel_size=.005
+			caption.outline_size=2
+			caption.modulate=Color("#f4ead6")
+			caption.double_sided=false
+			caption.no_depth_test=false
+			group.add_child(caption)
+			caption.position=Vector3(x,.112,-1.305)
+			caption.basis=Basis(Vector3.UP,PI)*Basis(Vector3.RIGHT,-PI*.5)
+			SignFit.fit(caption,Vector2(2.40,.15))
 
 # These are the outer silhouette from the Basin, from below and from
 # elevated viewpoints. Do not tint glazing, lights, safety markings,
