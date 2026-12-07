@@ -247,6 +247,10 @@ func _run() -> void:
 	check(absf(board_bounds.end.y-lintel_bounds.position.y)<.001,"Meridian sign is physically seated against its lintel")
 	check(board_bounds.position.x>=lintel_bounds.position.x and board_bounds.end.x<=lintel_bounds.end.x and board_bounds.position.z>=lintel_bounds.position.z and board_bounds.end.z<=lintel_bounds.end.z,"sign fits the actual supporting lintel")
 	check(board_bounds.position.y>15.5,"fitted entrance panel retains pedestrian clearance")
+	for fixture: String in ["RecessedPortalLightSeat","RecessedPortalLight"]:
+		var lamp:=arrival.get_node(fixture) as MeshInstance3D
+		var lamp_bounds:AABB=lamp.transform*lamp.mesh.get_aabb()
+		check(board_bounds.position.z>lamp_bounds.end.z+.04,"entrance panel clears the existing fixture: "+fixture)
 	check(inside_caption.basis.z.dot(outside_caption.basis.z)<-.999 and inside_caption.text==outside_caption.text,"interior and exterior captions face their respective approaches")
 	check(absf((inside_caption.position-meridian_board.position).dot(meridian_board.basis.z)+.115)<.001,"interior lettering clears the back of the fitted panel")
 	var marked_eye:=hub.to_local(Vector3(-2.94,123.55,-5274.32))
