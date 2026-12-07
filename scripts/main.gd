@@ -156,7 +156,10 @@ var _world_message_time := 0.0
 var _reward_notice: Panel
 var _reward_notice_title: Label
 var _reward_notice_detail: Label
+var _reward_notice_mark: Label
+var _reward_notice_progress: ColorRect
 var _reward_notice_time := 0.0
+var _reward_notice_layout_key: Array = []
 var _reward_notice_queue: Array[Dictionary] = []
 const REWARD_NOTICE_DETAILS := {
 	&"minigun": "HEAVY KIT  /  GEAR WHEEL",
@@ -170,6 +173,19 @@ const REWARD_NOTICE_DETAILS := {
 	&"overdrive": "UPGRADE  /  SLIDE MOBILITY",
 	&"medweave": "UPGRADE  /  HEALTH RECOVERY",
 	&"phase": "UPGRADE  /  DASH RECOVERY",
+}
+const REWARD_NOTICE_MARKS := {
+	&"minigun": ["MG",Color("#e6b472")],
+	&"rocket": ["RK",Color("#ed9e7a")],
+	&"grapple": ["GR",Color("#90cedb")],
+	&"impulse": ["IM",Color("#d6be86")],
+	&"glider": ["GL",Color("#9bc6f1")],
+	&"aegis": ["AE",Color("#c1b2ea")],
+	&"motorcycle": ["MC",Color("#edb495")],
+	&"trailblazer": ["TR",Color("#b2d8a2")],
+	&"overdrive": ["OV",Color("#edd386")],
+	&"medweave": ["MW",Color("#9be0c4")],
+	&"phase": ["PH",Color("#d7b1ed")],
 }
 var _frontier_dialogue: Label
 var _frontier_dialogue_poll := 0.0
@@ -649,7 +665,15 @@ func _advance_reward_notice() -> void:
 	var next: Dictionary = _reward_notice_queue.pop_front()
 	_reward_notice_title.text = "UNLOCKED  /  "+String(next.title)
 	_reward_notice_detail.text = REWARD_NOTICE_DETAILS[next.id]
+	var appearance: Array = REWARD_NOTICE_MARKS[next.id]
+	var accent: Color = appearance[1]
+	_reward_notice_mark.text = appearance[0]
+	_reward_notice_mark.add_theme_color_override("font_color",accent)
+	_reward_notice_title.add_theme_color_override("font_color",accent)
+	_reward_notice.add_theme_stylebox_override("panel",_style(Color("#0b1a25e8"),accent,8))
+	_reward_notice_progress.color = accent
 	_reward_notice_time = 5.0
+	_layout_reward_notice()
 
 func _clear_reward_notices() -> void:
 	_reward_notice_time = 0.0
@@ -661,14 +685,31 @@ func _layout_reward_notice() -> void:
 	if not is_instance_valid(_reward_notice):
 		return
 	# Keep the announcement out of the side map lanes on narrow windows.
-	var width := clampf(hud.size.x-360.0,190.0,350.0)
+	var width := minf(clampf(hud.size.x-360.0,190.0,350.0),maxf(1.0,hud.size.x-24.0))
 	var top := 87.0
 	for hint: Label in [navigation_title,navigation_hint]:
 		if is_instance_valid(hint) and hint.visible:
 			top = maxf(top,hint.get_rect().end.y+8.0)
-	_dock(_reward_notice,Vector2(.5,0),Vector2(-width*.5,top),Vector2(width,50))
-	_place(_reward_notice_title,Vector2(8,3),Vector2(width-16,23))
-	_place(_reward_notice_detail,Vector2(8,27),Vector2(width-16,19))
+	var key: Array = [width,top,_reward_notice_title.text,_reward_notice_detail.text]
+	if key==_reward_notice_layout_key:
+		_update_reward_notice_progress()
+		return
+	_reward_notice_layout_key = key
+	var text_width := maxf(1.0,width-60.0)
+	var title_font := _reward_notice_title.get_theme_font("font")
+	var detail_font := _reward_notice_detail.get_theme_font("font")
+	var title_height := maxf(23.0,title_font.get_multiline_string_size(_reward_notice_title.text,HORIZONTAL_ALIGNMENT_CENTER,text_width,13).y+4.0)
+	var detail_height := maxf(19.0,detail_font.get_multiline_string_size(_reward_notice_detail.text,HORIZONTAL_ALIGNMENT_CENTER,text_width,10).y+4.0)
+	var height := title_height+detail_height+11.0
+	_dock(_reward_notice,Vector2(.5,0),Vector2(-width*.5,top),Vector2(width,height))
+	_place(_reward_notice_mark,Vector2(7,5),Vector2(36,height-14))
+	_place(_reward_notice_title,Vector2(48,3),Vector2(text_width,title_height))
+	_place(_reward_notice_detail,Vector2(48,3+title_height),Vector2(text_width,detail_height))
+	_update_reward_notice_progress()
+
+func _update_reward_notice_progress() -> void:
+	var extent := _reward_notice.size
+	_place(_reward_notice_progress,Vector2(8,extent.y-6),Vector2(maxf(0.0,extent.x-16)*clampf(_reward_notice_time/5.0,0.0,1.0),2))
 
 func _tick_reward_notice(delta: float) -> void:
 	if not is_instance_valid(_reward_notice):
@@ -678,10 +719,10 @@ func _tick_reward_notice(delta: float) -> void:
 		and not is_instance_valid(_surface_workshop) and not (is_instance_valid(_playtest_marker_editor) and _playtest_marker_editor.visible) \
 		and not (is_instance_valid(_playtest_marker_hint) and _playtest_marker_hint.visible)
 	if clear and _reward_notice_time>0.0:
-		_layout_reward_notice()
 		_reward_notice_time = maxf(0.0,_reward_notice_time-maxf(0.0,delta))
 		if _reward_notice_time<=0.0:
 			_advance_reward_notice()
+		_layout_reward_notice()
 	_reward_notice.visible = clear and _reward_notice_time>0.0
 
 func _select_reward(id: StringName) -> void:
@@ -4858,9 +4899,16 @@ func _build_ui() -> void:
 	hud.add_child(_reward_notice)
 	_reward_notice_title = _label(_reward_notice,"",13,GOLD)
 	_reward_notice_detail = _label(_reward_notice,"",10,PAPER)
+	_reward_notice_mark = _label(_reward_notice,"",15,GOLD)
+	_reward_notice_mark.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_reward_notice_mark.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_reward_notice_progress = ColorRect.new()
+	_reward_notice_progress.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_reward_notice.add_child(_reward_notice_progress)
 	for line: Label in [_reward_notice_title,_reward_notice_detail]:
 		line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		line.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		line.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_layout_reward_notice()
 	hud.resized.connect(_layout_reward_notice)
 	_reward_notice.hide()

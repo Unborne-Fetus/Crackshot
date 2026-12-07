@@ -205,6 +205,10 @@ func _run() -> void:
 	await _resize(Vector2i(590,920))
 	_check_changelog_fit(game)
 	RewardRegression.check_notices(game,_check)
+	await _resize(Vector2i(1152,648))
+	RewardRegression.check_notices(game,_check)
+	await _resize(Vector2i(1512,648))
+	RewardRegression.check_notices(game,_check)
 	NavigationFit.check_layout(game,_check)
 	if not failed:
 		print("CRACKSHOT WIDESCREEN PASS: 16:9, 21:9, 4:3 and anchored overlays")
