@@ -468,9 +468,9 @@ func _run() -> void:
 	reference_effect.set_shader_parameter(&"gain",1.0)
 	reference_effect.set_shader_parameter(&"tint",Color(1.0,.5,.2))
 	for phase: Vector2 in [Vector2(.12,0),Vector2(.29,1),Vector2(.47,1),Vector2(.80,3)]:
-		for material: ShaderMaterial in [effect,reference_effect]:
-			material.set_shader_parameter(&"progress",phase.x)
-			material.set_shader_parameter(&"burst_style",int(phase.y))
+		for comparison_material: ShaderMaterial in [effect,reference_effect]:
+			comparison_material.set_shader_parameter(&"progress",phase.x)
+			comparison_material.set_shader_parameter(&"burst_style",int(phase.y))
 		burst.material_override=reference_effect
 		var reference_frame:=await capture()
 		burst.material_override=effect
