@@ -123,8 +123,16 @@ func _run() -> void:
 	game.waypoint_towers.set_unlocked(original_relays)
 	assert(sites.get_meta(&"completed_outposts")==[completed_site])
 	assert(sites.get_node("CompletedOutposts").multimesh.instance_count==3,"only the completed outpost receives one three-piece map icon")
+	var rim_top:float=-INF
+	for trim:MeshInstance3D in room.find_children("BasinMapTrim*","MeshInstance3D",false,false):
+		rim_top=maxf(rim_top,(trim.transform*trim.get_aabb()).end.y)
+	assert(is_finite(rim_top),"map has a physical brass rim")
 	for cardinal: String in ["N","S","W","E"]:
-		assert(room.has_node("BasinCompass"+cardinal))
+		var compass:=room.get_node("BasinCompass"+cardinal) as Label3D
+		var compass_extent:Vector2=Room.SignFit.dimensions(compass)
+		assert(compass.text==cardinal and compass.basis.z.dot(Vector3.UP)>.999)
+		assert(compass.position.y>rim_top+.003 and compass.position.y<rim_top+.010,"compass glyphs clear the rim without visibly floating")
+		assert(compass_extent.x<=.121 and compass_extent.y<=.121,"compass lettering fits its assigned area")
 	for i in Room.MAP_SITE_LEGEND.size()-1:
 		var legend := room.get_node("BasinMapLegend%d"%i) as Label3D
 		var area: Vector2 = legend.get_meta(&"sign_safe_area")

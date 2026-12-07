@@ -404,7 +404,9 @@ func _build_basin_table(steel: Material, shell: Material, brass: Material) -> vo
 	title.name = "BasinSurveyTitle"
 	SignFit.fit(title,Vector2(1.80,.17))
 	# North is negative table Z, matching the actual survey transform.
-	for cardinal: Array in [["N",Vector3(0,1.09,-1.535)],["S",Vector3(0,1.09,1.535)],["W",Vector3(-1.535,1.09,0)],["E",Vector3(1.535,1.09,0)]]:
+	# The rim reaches y=1.0975; keep the horizontal glyphs just above it.
+	const COMPASS_Y := 1.1025
+	for cardinal: Array in [["N",Vector3(0,COMPASS_Y,-1.535)],["S",Vector3(0,COMPASS_Y,1.535)],["W",Vector3(-1.535,COMPASS_Y,0)],["E",Vector3(1.535,COMPASS_Y,0)]]:
 		var letter := _cloth_label(cardinal[0],cardinal[1],Color("#fff0cb"),.003,5.)
 		letter.name="BasinCompass"+String(cardinal[0])
 		letter.rotation.x=-PI*.5
