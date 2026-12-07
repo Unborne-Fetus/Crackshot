@@ -2632,10 +2632,13 @@ func _layout_navigation_for(visible_size: Vector2) -> void:
 	var width := minf(wanted,maxf(1.0,visible_size.x-margin))
 	var hint_height := maxf(23.0*scale,hint_font.get_multiline_string_size(
 		navigation_hint.text,HORIZONTAL_ALIGNMENT_CENTER,width,hint_size).y+6.0)
-	var title_height := maxf(20.0*scale,title_font.get_multiline_string_size(
-		navigation_title.text,HORIZONTAL_ALIGNMENT_CENTER,width,title_size).y+2.0)
+	var title_height := ceilf(maxf(20.0*scale,title_font.get_multiline_string_size(
+		navigation_title.text,HORIZONTAL_ALIGNMENT_CENTER,width,title_size).y+2.0))
 	_dock(navigation_title,Vector2(.5,0),Vector2(-width*.5,70*scale),Vector2(width,title_height))
-	_dock(navigation_hint,Vector2(.5,0),Vector2(-width*.5,70*scale+title_height),Vector2(width,hint_height))
+	# Label minimum size and pixel snapping can expand the assigned rectangle.
+	# Place the next line after the actual bottom, with a small visual gap.
+	var hint_top := ceilf(maxf(70*scale+title_height,navigation_title.offset_bottom))+2.0
+	_dock(navigation_hint,Vector2(.5,0),Vector2(-width*.5,hint_top),Vector2(width,ceilf(hint_height)))
 
 func _sync_modal_directional_input() -> void:
 	if is_instance_valid(player):
