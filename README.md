@@ -4,6 +4,12 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 690 (v0.690.0)
+
+- Extend the paired starboard amber floor guides 14 m toward the museum, with matching trim and the existing solid deck.
+- Blend Remnant embers from their actual living pose into the authored fade, and clear stale pitch and roll on revival. No movement or combat changes.
+- Increase soft-leaf clearance immediately around the player's eye and add a small, temporary cosmetic puncture on supported leaves. Keep roots, trunks and physics untouched. Require the actual renderer to verify body contact, leaf motion, retained puncture and reset before Windows publication.
+
 ## Field Test 689 (v0.689.0)
 
 - Give Ghostlight Stoop full-width entry stairs and remove the redundant lower lever prop. The landing still summons the lift and the ride and summit controls remain.

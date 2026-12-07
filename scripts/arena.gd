@@ -813,6 +813,12 @@ func _update_leaf_brush(feet: Vector3, height: float, delta: float) -> void:
 var _leaf_shot_origin:=Vector3.ZERO
 var _leaf_shot_end:=Vector3.ZERO
 var _leaf_shot_remaining:=0.0
+# Independent of the short shake: the cosmetic puncture remains visible
+# after the bent leaf settles. Only the latest local contact is retained.
+const LEAF_PUNCTURE_SECONDS := 2.4
+var _leaf_puncture_remaining := 0.0
+var _leaf_shot_start_sent := Vector4.ZERO
+var _leaf_shot_end_sent := Vector4.ZERO
 
 func pulse_leaf_shot(origin:Vector3, end:Vector3) -> void:
 	if not _environment_motion_active or not origin.is_finite() or not end.is_finite() or origin.distance_squared_to(end)<.01:
@@ -820,22 +826,33 @@ func pulse_leaf_shot(origin:Vector3, end:Vector3) -> void:
 	_leaf_shot_origin=origin
 	_leaf_shot_end=origin+(end-origin).limit_length(48.0)
 	_leaf_shot_remaining=.34
+	_leaf_puncture_remaining=LEAF_PUNCTURE_SECONDS
 	_write_leaf_shot()
 
-func _write_leaf_shot() -> void:
-	var strength:=smoothstep(0.0,.34,_leaf_shot_remaining)
-	RenderingServer.global_shader_parameter_set(&"crackshot_leaf_shot_origin",Vector4(_leaf_shot_origin.x,_leaf_shot_origin.y,_leaf_shot_origin.z,strength))
-	RenderingServer.global_shader_parameter_set(&"crackshot_leaf_shot_end",Vector4(_leaf_shot_end.x,_leaf_shot_end.y,_leaf_shot_end.z,0.0))
+func _write_leaf_shot(force_clear := false) -> void:
+	var strength := smoothstep(0.0,.34,_leaf_shot_remaining)
+	var start := Vector4(_leaf_shot_origin.x,_leaf_shot_origin.y,_leaf_shot_origin.z,strength)
+	var finish := Vector4(_leaf_shot_end.x,_leaf_shot_end.y,_leaf_shot_end.z,
+		smoothstep(0.0,.36,_leaf_puncture_remaining))
+	# After foliage settles, an unchanged mark needs no renderer updates.
+	if force_clear or start!=_leaf_shot_start_sent:
+		RenderingServer.global_shader_parameter_set(&"crackshot_leaf_shot_origin",start)
+		_leaf_shot_start_sent=start
+	if force_clear or finish!=_leaf_shot_end_sent:
+		RenderingServer.global_shader_parameter_set(&"crackshot_leaf_shot_end",finish)
+		_leaf_shot_end_sent=finish
 
 func _tick_leaf_shot(delta:float) -> void:
-	if _leaf_shot_remaining<=0.0:
+	if _leaf_shot_remaining<=0.0 and _leaf_puncture_remaining<=0.0:
 		return
 	_leaf_shot_remaining=maxf(0.0,_leaf_shot_remaining-delta) if _environment_motion_active else 0.0
+	_leaf_puncture_remaining=maxf(0.0,_leaf_puncture_remaining-delta) if _environment_motion_active else 0.0
 	_write_leaf_shot()
 
 func _exit_tree() -> void:
 	_leaf_shot_remaining=0.0
-	_write_leaf_shot()
+	_leaf_puncture_remaining=0.0
+	_write_leaf_shot(true)
 	# No stale touch point in menu/workshop fallback scenes.
 	RenderingServer.global_shader_parameter_set(&"crackshot_leaf_brush_body",Vector4.ZERO)
 	RenderingServer.global_shader_parameter_set(&"crackshot_leaf_brush_tail",Vector4.ZERO)

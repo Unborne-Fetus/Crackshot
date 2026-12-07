@@ -99,6 +99,7 @@ var _shot_death_style := 0
 var _shot_death_direction := 1.0
 var _shot_death_duration := 0.9
 var _shot_death_live_pose := PackedVector3Array()
+var _shot_death_live_embers: Array[Transform3D] = []
 var _dummy_defeat_pivots: Array[Node3D] = []
 var _dummy_defeat_live: Array[Transform3D] = []
 var _hit_flash: Tween
@@ -926,6 +927,7 @@ func reset_enemy() -> void:
 	_pressure_push = Vector3.ZERO
 	_shot_death_time = -1.0
 	_shot_death_live_pose.clear()
+	_shot_death_live_embers.clear()
 	_dummy_defeat_pivots.clear()
 	_dummy_defeat_live.clear()
 	_gesture = -1
@@ -992,6 +994,7 @@ func _begin_shot_death() -> void:
 	# Defeat/collision is immediate; this rig-only tail never blocks the path or target lock.
 	_shot_death_time = 0.0
 	_shot_death_live_pose.clear()
+	_shot_death_live_embers.clear()
 	_dummy_defeat_pivots.clear()
 	_dummy_defeat_live.clear()
 	if not exterior_creature:
@@ -1004,6 +1007,8 @@ func _begin_shot_death() -> void:
 		_shot_death_live_pose.append(leg_right.rotation)
 		for ribbon: Node3D in _ash_veils:
 			_shot_death_live_pose.append(ribbon.rotation)
+		for ember: Node3D in _wisps:
+			_shot_death_live_embers.append(ember.transform)
 	if _is_crowd():
 		set_physics_process(true)
 	var legacy_count := 3 if exterior_creature else 4
@@ -1144,6 +1149,7 @@ func _advance_shot_death(delta: float) -> void:
 	if t >= 1.0:
 		_shot_death_time = -1.0
 		_shot_death_live_pose.clear()
+		_shot_death_live_embers.clear()
 		_dummy_defeat_pivots.clear()
 		_dummy_defeat_live.clear()
 		hide()
@@ -1159,6 +1165,15 @@ func _present_remnant_aftermath(t: float) -> void:
 		for i in _arms.size():
 			_arms[i].rotation = _death_rotation_blend(_shot_death_live_pose[1+i],_arms[i].rotation,blend)
 	Choreo.remnant_mantle_defeat(self,t,_shot_death_style,_shot_death_direction,_shot_death_live_pose)
+	# Pick up the living ember orbit before the authored shedding arc. The
+	# inner motes catch up first; the outer ones drag behind the shell's turn.
+	if _shot_death_time < .198:
+		for i in _shot_death_live_embers.size():
+			var ember := _wisps[i]
+			var start := _shot_death_live_embers[i]
+			var weight := smoothstep(0.0,.12+float(i)*.013,_shot_death_time)
+			if weight < 1.0:
+				ember.transform = start if weight <= 0.0 else start.interpolate_with(ember.transform,weight)
 	# The ash follows each existing style's trajectory but no longer
 	# collapses twice (its own shrinking scale plus the vanishing shell).
 	# Keep the final blackout on the previously authored hide frame.
@@ -1563,7 +1578,7 @@ func _pose_motion(stride: float, apply_hitboxes: bool=true, gait: Vector2=Vector
 		leg_right.rotation = Vector3(-stride * 0.19 - beat * 0.13, 0.0, 0.07)
 		for i: int in range(_wisps.size()):
 			_wisps[i].position = _wisp_rest[i] + Vector3(sin(phase * 0.25 + i) * 0.055, cos(phase * 0.30 + i) * 0.059, sin(phase * 0.18 + i) * 0.045)
-			_wisps[i].rotation.y = phase * 0.14 + i
+			_wisps[i].rotation = Vector3(0.0,phase * 0.14 + i,0.0)
 	else:
 		_finisher_torso.position.y = 0.76 + absf(beat) * stride * 0.025
 		var side := gait.x*stride

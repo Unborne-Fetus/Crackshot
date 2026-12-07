@@ -963,6 +963,18 @@ jobs:
           grep -F 'RAIN HOLLOW RENDER:' /tmp/crackshot-basin_rain_hollows.log
           grep -F 'FOLIAGE MOTION PASS' /tmp/crackshot-basin_foliage_motion.log
           test "$(grep -Fc 'FOLIAGE MOTION RENDER' /tmp/crackshot-basin_foliage_motion.log)" -ge 3
+      - name: Verify real leaf clearance, puncture and reset
+        if: matrix.lane == 'world'
+        shell: bash
+        env:
+          LIBGL_ALWAYS_SOFTWARE: 1
+        run: |
+          set -euo pipefail
+          log="/tmp/crackshot-leaf-contact.log"
+          timeout 75s xvfb-run -a godot --path . --rendering-method gl_compatibility --audio-driver Dummy --resolution 800x480 --max-fps 25 --script res://tests/basin_leaf_brush.gd -- --render-contact 2>&1 | tee "$log"
+          bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|Shader compilation failed|SHADER ERROR:|ERROR: Failed to load' "$log"
+          grep -F 'CRACKSHOT LEAF CONTACT RENDER PASS' "$log"
+          test "$(find build/leaf-contact-render -type f -name '*.png' | wc -l)" -eq 21
       - uses: actions/upload-artifact@v4
         if: always() && matrix.lane == 'world'
         with:
@@ -973,6 +985,7 @@ jobs:
             build/water-disturbance/*.png
             build/basin-rain-render/*.png
             build/basin-rain-hollows/*.png
+            build/leaf-contact-render/*.png
           if-no-files-found: ignore
       - name: Verify brushed steel in the actual Meridian hub
         if: matrix.lane == 'meridian-finish'

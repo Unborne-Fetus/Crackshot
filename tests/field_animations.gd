@@ -108,24 +108,42 @@ func deaths(foe: CharacterBody3D, legacy: int, total: int) -> void:
 			for j in pivots.size():
 				pivots[j].rotate_x(.14+float(j)*.035)
 				live.append(pivots[j].transform)
+		else:
+			pivots.append_array(foe._wisps)
+			for ember: Node3D in pivots:
+				expect(is_zero_approx(ember.rotation.x) and is_zero_approx(ember.rotation.z),
+					"a revived Remnant drops the prior ember defeat pitch and roll")
+			foe.phase = 2.1+float(i)*.37
+			foe._pose_motion(.72,false,Vector2(.57,-.82))
+			for ember: Node3D in pivots:
+				live.append(ember.transform)
 		foe.take_damage(foe.max_health)
 		if not live.is_empty():
 			foe._advance_shot_death(0.0)
 			for j in pivots.size():
-				expect(pivots[j].transform.is_equal_approx(live[j]),"dummy defeat starts from the actual live rig, pivot %d"%j)
+				expect(pivots[j].transform.is_equal_approx(live[j]),"defeat starts from the actual live rig, pivot %d"%j)
 			foe._advance_shot_death(1.0/60.0)
 			for j in pivots.size():
 				var angle := live[j].basis.get_rotation_quaternion().angle_to(pivots[j].basis.get_rotation_quaternion())
-				expect(angle<.12,"dummy defeat eases through the first tick, pivot %d"%j)
+				expect(angle<(.18 if foe.exterior_creature else .12),"defeat eases through the first tick, pivot %d"%j)
+				if foe.exterior_creature:
+					expect(live[j].origin.distance_to(pivots[j].position)<.045,"ember does not snap to its idle origin")
 		var style: int = foe._shot_death_style
 		expect(foe.visible and not foe.can_lock(),"death visible but never targetable")
 		await ticks(22)
 		expect(foe.visible and foe.collision.disabled and foe._head_collision.disabled,"animated enemy has no blocking hitboxes")
+		if foe.exterior_creature:
+			var departed := false
+			for j in pivots.size():
+				departed = departed or not pivots[j].transform.is_equal_approx(live[j])
+			expect(departed,"embers release into the authored shedding arc")
 		if style>=legacy:
 			seen[style] = true
 			signatures.append([foe._visual_root.transform,foe._arms[0].rotation,foe._arms[1].rotation])
 		await ticks(62)
 		expect(not foe.visible and foe._shot_death_time<0.0,"death animation ends cleanly")
+		if foe.exterior_creature:
+			expect(foe._shot_death_live_embers.is_empty(),"completed defeat releases ember snapshot")
 	expect(seen.size()==names.size(),"dispatch cycles all authored deaths")
 	assert_unique(signatures,"shot deaths")
 	foe.free()

@@ -2596,7 +2596,7 @@ func _detail_floor_routes() -> void:
 	var paths:=_parent("KeelRouteGuideLenses")
 	# Lens top flush with walk surface. Thin strips are visual only; the
 	# continuous structural deck still owns all walking and ride collision.
-	for row: Array in [[91.,52.,30.],[-78.,35.,19.],[-78.,-35.,19.],[-78.,61.,16.]]:
+	for row: Array in [[91.,45.,44.],[-78.,35.,19.],[-78.,-35.,19.],[-78.,61.,16.]]:
 		for side:float in [-1.,1.]:
 			var x:float = float(row[0])+side*4.1
 			var span:float = row[2]

@@ -9,7 +9,10 @@ uniform bool museum_preview = false;
 
 varying float site_pigment;
 
+varying vec3 leaf_rest_world;
+
 void vertex() {
+	leaf_rest_world = vec3(0.0);
 	if (museum_preview) {
 		site_pigment=.5;
 	} else {
@@ -36,6 +39,9 @@ void vertex() {
 	VERTEX.xz=VERTEX.xz*spread+lean*grow;
 	VERTEX.y+=shoot*grow*habit_height;
 	site_pigment=phase;
+	if (crackshot_leaf_shot_end.w > 0.0 && UV.x < -2.9) {
+		leaf_rest_world = (MODEL_MATRIX * vec4(VERTEX,1.0)).xyz;
+	}
 	basin_bend_foliage(VERTEX,NORMAL,MODEL_MATRIX,clamp(1.0-COLOR.a,0.0,1.0),
 		0.0,1.0,flora_time<0.0 ? crackshot_basin_motion_seconds : flora_time, true);
 	}
@@ -50,7 +56,13 @@ void fragment() {
 	METALLIC = 0.0;
 	SPECULAR = .50;
 	if (UV.x < -2.9) {
-		vec2 leaf = basin_leaf_detail(UV,length(VERTEX));
+		float depth = length(VERTEX);
+		if (!museum_preview && crackshot_leaf_shot_end.w > 0.0) {
+			vec2 puncture = basin_leaf_puncture(leaf_rest_world,UV,depth);
+			if (puncture.x > .5) { discard; }
+			ALBEDO *= 1.0 - puncture.y*.43;
+		}
+		vec2 leaf = basin_leaf_detail(UV,depth);
 		ALBEDO *= leaf.x;
 		ROUGHNESS = clamp(ROUGHNESS-leaf.y,.76,.92);
 	}

@@ -3,6 +3,7 @@ extends SceneTree
 const Arena := preload("res://scripts/arena.gd")
 const World := preload("res://scripts/open_world.gd")
 const Catalog := preload("res://scripts/surface_catalog.gd")
+const CAPTURE_DIR := "res://build/leaf-contact-render/"
 const MARK := Vector3(-16.87,89.87,-5506.66)
 var failures := 0
 
@@ -22,13 +23,115 @@ func _check(ok: bool, subject: String) -> void:
 		failures += 1
 		printerr("CRACKSHOT LEAF BRUSH FAIL: ", subject)
 
-func _body_push(at: Vector3, feet: Vector3, height: float) -> float:
+func _body_push(at: Vector3, feet: Vector3, height: float, eye_clearance := true) -> float:
 	var radius := Vector2(at.x-feet.x,at.z-feet.z).length()
 	var outside_h := absf(at.y-clampf(at.y,feet.y+.18,feet.y+height))
-	return (1.0-smoothstep(.06,.65,outside_h))*(1.0-smoothstep(1.78*.24,1.78,radius))*.96
+	var room := (1.0-smoothstep(.24,.66,radius))*(1.0-smoothstep(.20,.66,absf(at.y-(feet.y+height*.88))))
+	return (1.0-smoothstep(.06,.65,outside_h))*(1.0-smoothstep(1.78*.24,1.78,radius))*(.96+(.62*room if eye_clearance else 0.0))
 
 func _flex(p: Vector3, mask: float) -> float:
 	return smoothstep(.075,.735,p.y)*smoothstep(.17,.45,Vector2(p.x,p.z).length())*mask
+
+func _capture() -> Image:
+	for _i in range(5):
+		await RenderingServer.frame_post_draw
+	return root.get_texture().get_image()
+
+func _count_changes(a: Image, b: Image) -> int:
+	var count := 0
+	for y in range(6,a.get_height()-6,2):
+		for x in range(6,a.get_width()-6,2):
+			var p := a.get_pixel(x,y)
+			var q := b.get_pixel(x,y)
+			count += int(absf(p.r-q.r)+absf(p.g-q.g)+absf(p.b-q.b)>.035)
+	return count
+
+func _render_contacts(world: Node3D, focus: Vector3, puncture_target: Vector3) -> void:
+	# Hold the actual streamed mesh, clock and camera unchanged between
+	# captures. Stimulate the same globals as ordinary gameplay, not a
+	# translated duplicate model. The settled capture detects global drift.
+	root.size = Vector2i(800,480)
+	var folder := ProjectSettings.globalize_path(CAPTURE_DIR)
+	_check(DirAccess.dir_exists_absolute(folder) or DirAccess.make_dir_recursive_absolute(folder)==OK, "create capture folder")
+	RenderingServer.global_shader_parameter_set(&"crackshot_basin_motion_seconds",.55)
+	world._water_mat.set_shader_parameter(&"water_time",.55)
+	var env := WorldEnvironment.new()
+	env.environment = Environment.new()
+	env.environment.background_mode = Environment.BG_COLOR
+	env.environment.background_color = Color("#bbd2e2")
+	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.environment.ambient_light_color = Color("#e4e5e2")
+	env.environment.ambient_light_energy = .8
+	root.add_child(env)
+	var light := DirectionalLight3D.new()
+	light.rotation_degrees = Vector3(-42.,25.,0.)
+	light.light_energy = 1.0
+	root.add_child(light)
+	var camera := Camera3D.new()
+	root.add_child(camera)
+	camera.far = 60.0
+	camera.fov = 58.0
+	camera.make_current()
+	# Do not parent Arena into the render tree: the playing world's clock
+	# and contact decay must be driven explicitly for matched still frames.
+	var stimulus := Arena.new()
+	stimulus.set_environment_motion_active(true)
+	var best_touch := 0
+	var best_pulse := 0
+	var best_puncture := 0
+	var highest_reset_noise := 0
+	for view in range(3):
+		var angle := .36+float(view)*TAU/3.
+		var direction := Vector3(cos(angle),0.,sin(angle))
+		camera.position = focus+2.65*direction+Vector3.UP*.42
+		camera.position.y = maxf(camera.position.y,world._rendered_height(world._map(camera.position))+.52)
+		camera.look_at(focus)
+		var baseline := await _capture()
+		stimulus._update_leaf_brush(MARK,1.82,1./60.)
+		var body := await _capture()
+		stimulus._update_leaf_brush(Vector3.ZERO,0.0,1./60.)
+		var reset := await _capture()
+		# Use the visual pulse interface directly. The ray passes across the
+		# observed canopy; no projectile, collision or live save is involved.
+		var lateral := direction.cross(Vector3.UP)
+		stimulus.pulse_leaf_shot(focus-lateral*3.,focus+lateral*3.)
+		var pulse := await _capture()
+		stimulus._tick_leaf_shot(Arena.LEAF_PUNCTURE_SECONDS)
+		var cooled := await _capture()
+		var touch_pixels := _count_changes(baseline,body)
+		var pulse_pixels := _count_changes(reset,pulse)
+		best_touch = maxi(best_touch,touch_pixels)
+		best_pulse = maxi(best_pulse,pulse_pixels)
+		var reset_noise := maxi(_count_changes(baseline,reset),_count_changes(reset,cooled))
+		# A separate close-up centers the tested leaf's interior. A root or
+		# silhouette out of the first frame cannot make this proof vacuous.
+		camera.position = puncture_target+1.62*direction+Vector3.UP*.27
+		camera.position.y = maxf(camera.position.y,world._rendered_height(world._map(camera.position))+.38)
+		camera.look_at(puncture_target)
+		var leaf_before := await _capture()
+		stimulus.pulse_leaf_shot(puncture_target-lateral*3.,puncture_target+lateral*3.)
+		stimulus._tick_leaf_shot(.38)
+		var punctured := await _capture()
+		stimulus._tick_leaf_shot(Arena.LEAF_PUNCTURE_SECONDS)
+		var leaf_cleared := await _capture()
+		var puncture_pixels := _count_changes(leaf_before,punctured)
+		best_puncture = maxi(best_puncture,puncture_pixels)
+		reset_noise = maxi(reset_noise,_count_changes(leaf_before,leaf_cleared))
+		highest_reset_noise = maxi(highest_reset_noise,reset_noise)
+		for item: Array in [[baseline,"baseline"],[body,"contact"],[pulse,"pulse"],[cooled,"cleared"],
+				[leaf_before,"leaf-baseline"],[punctured,"leaf-punctured"],[leaf_cleared,"leaf-cleared"]]:
+			var shot: Image = item[0]
+			_check(shot.save_png(CAPTURE_DIR+"%d-%s.png"%[view,item[1]])==OK, "write actual captured frame")
+		print("LEAF CONTACT PIXELS view ",view,": body ",touch_pixels,", pulse ",pulse_pixels,", puncture ",puncture_pixels,", reset ",reset_noise)
+	stimulus.free()
+	env.free()
+	light.free()
+	camera.free()
+	_check(highest_reset_noise <= 8, "cleared touch/pulse restores the same fixed view")
+	_check(best_touch >= 20 and best_pulse >= 20, "both contacts visibly move actual streamed foliage")
+	_check(best_puncture >= 4, "actual leaf surface retains a visible local puncture after settling")
+	if failures == 0:
+		print("CRACKSHOT LEAF CONTACT RENDER PASS: fixed camera, body, pulse, retained puncture, and reset")
 
 func _run() -> void:
 	var arena := Arena.new()
@@ -51,9 +154,28 @@ func _run() -> void:
 		"world contact uses a bounded visual ray")
 	arena._tick_leaf_shot(.1)
 	_check(arena._leaf_shot_remaining>0.0 and arena._leaf_shot_remaining<.34,"visible recoil decays")
+	arena._tick_leaf_shot(.25)
+	_check(is_zero_approx(arena._leaf_shot_remaining) and arena._leaf_puncture_remaining>1.9
+		and is_equal_approx(arena._leaf_shot_end_sent.w,1.0),
+		"local leaf mark remains after the leaf settles")
+	var held_mark: Vector4 = arena._leaf_shot_end_sent
+	arena._tick_leaf_shot(.1)
+	_check(held_mark==arena._leaf_shot_end_sent,"stable mark keeps the same renderer value")
+	var previous_origin: Vector3 = arena._leaf_shot_origin
+	arena.pulse_leaf_shot(Vector3.INF,MARK)
+	_check(arena._leaf_shot_origin==previous_origin and arena._leaf_puncture_remaining<Arena.LEAF_PUNCTURE_SECONDS,
+		"invalid points cannot replace or prolong a mark")
+	arena.pulse_leaf_shot(MARK+Vector3(1,0,1),MARK+Vector3(3,0,1))
+	_check(arena._leaf_shot_origin!=previous_origin and is_equal_approx(arena._leaf_puncture_remaining,Arena.LEAF_PUNCTURE_SECONDS),
+		"one newest contact replaces the prior mark")
+	arena._tick_leaf_shot(2.9)
+	_check(is_zero_approx(arena._leaf_puncture_remaining) and is_zero_approx(arena._leaf_shot_remaining),
+		"both shake and the visual mark expire without leaving a contact")
+	arena.pulse_leaf_shot(MARK,MARK+Vector3(3,0,0))
 	arena.set_environment_motion_active(false)
 	arena._tick_leaf_shot(.05)
-	_check(is_zero_approx(arena._leaf_shot_remaining),"switching to a static scene cancels foliage recoil")
+	_check(is_zero_approx(arena._leaf_shot_remaining) and is_zero_approx(arena._leaf_puncture_remaining),
+		"switching to a static scene clears foliage effect and mark")
 	arena.free()
 
 	Catalog.apply_render_atlases()
@@ -66,6 +188,9 @@ func _run() -> void:
 			world._ensure_chunk(tile+Vector2i(x,y))
 	var touched := 0
 	var strongest := 0.0
+	var focus := MARK
+	var hit_center := MARK
+	var hit_score := INF
 	var roots := 0
 	for entry: Dictionary in world.canopies:
 		var mesh: Mesh = entry.mesh
@@ -77,21 +202,58 @@ func _run() -> void:
 			var tr: Transform3D = entry.holder.global_transform * local
 			if tr.origin.distance_to(MARK)>18.0:
 				continue
+			var indices: Variant = a[Mesh.ARRAY_INDEX]
+			# Target the interior of a real authored leaf face, not a
+			# silhouette edge where a tiny puncture could miss entirely.
+			var indexed: bool = indices is PackedInt32Array and not indices.is_empty()
+			var row_count: int = indices.size() if indexed else pts.size()
+			for k in range(0,row_count-2,3):
+				var i0: int = indices[k] if indexed else k
+				var i1: int = indices[k+1] if indexed else k+1
+				var i2: int = indices[k+2] if indexed else k+2
+				if uv[i0].x>=-2.9 or uv[i1].x>=-2.9 or uv[i2].x>=-2.9:
+					continue
+				var a0 := tr*pts[i0]
+				var a1 := tr*pts[i1]
+				var a2 := tr*pts[i2]
+				var width := (a1-a0).cross(a2-a0).length()/maxf(.01,maxf(a0.distance_to(a1),maxf(a1.distance_to(a2),a2.distance_to(a0))))
+				if width<.09:
+					continue
+				var inside := (a0+a1+a2)/3.0
+				var score := inside.distance_squared_to(MARK+Vector3.UP*1.0)
+				if score<hit_score:
+					hit_score=score
+					hit_center=inside
 			for i in pts.size():
 				var flex := _flex(pts[i],mask[i].x)
 				var at: Vector3 = tr * pts[i]
 				if uv[i].x < -2.9:
 					var bend := _body_push(at,MARK,1.82) * flex
 					touched += int(bend > .025)
-					strongest = maxf(bend,strongest)
+					if bend > strongest:
+						strongest = bend
+						focus = at
 				elif mask[i].x <= 0.0:
 					roots += 1
 					_check(is_zero_approx(flex), "rigid bark and roots cannot react")
 	_check(touched >= 4 and strongest > .085 and roots > 0,
 		"authored leaves at the real report location intersect the brush: %d at up to %.3f m" % [touched,strongest])
+	var eye := MARK+Vector3(.23,1.82*.88,0.)
+	_check(_body_push(eye,MARK,1.82)>1.5*_body_push(eye,MARK,1.82,false),
+		"leaves next to the eye get stronger local clearance")
+	for control:Vector3 in [MARK+Vector3(.8,1.6,0),MARK+Vector3(.2,.3,0),MARK+Vector3(.4,2.4,0)]:
+		_check(is_equal_approx(_body_push(control,MARK,1.82),_body_push(control,MARK,1.82,false)),
+			"adjacent fronds and ground retain original push away from the eye")
 	_check(is_zero_approx(_body_push(MARK + Vector3(.4,4,0),MARK,1.82))
 		and is_zero_approx(_body_push(MARK + Vector3(2,1,0),MARK,1.82)),
 		"higher fronds and neighboring trees outside the body radius stay in ambient motion")
+	_check(hit_score<16.0,"nearby real leaf face is available for captured puncture")
+	print("FOLIAGE PUNCTURE WITNESS: a real shaded leaf face %.3f m from contact height"%sqrt(hit_score))
+	if "--render-contact" in OS.get_cmdline_user_args():
+		if DisplayServer.get_name()=="headless":
+			_check(false,"render-contact requires a real Compatibility display")
+		elif failures==0:
+			await _render_contacts(world,focus,hit_center)
 	world.free()
 	if failures == 0:
 		print("CRACKSHOT LEAF BRUSH PASS: recorded canopy overlap, %d responsive leaf vertices up to %.3f m, fixed bark and roots, bounded wake" % [touched,strongest])

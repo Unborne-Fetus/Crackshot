@@ -6,7 +6,40 @@ global uniform vec4 crackshot_leaf_brush_body; // world feet + capsule height
 global uniform vec4 crackshot_leaf_brush_tail; // short damped wake + strength
 
 global uniform vec4 crackshot_leaf_shot_origin; // world origin + remaining strength
-global uniform vec4 crackshot_leaf_shot_end;
+global uniform vec4 crackshot_leaf_shot_end; // end plus cosmetic puncture life
+
+// One finite decorative line in rest-space, so a leaf keeps its
+// small edge as it moves. No texture sampling, mesh or collision data.
+vec2 basin_leaf_puncture(vec3 rest_at, vec2 uv_at, float view_distance) {
+	float life = crackshot_leaf_shot_end.w;
+	if (life <= 0.0 || view_distance > 19.0) {
+		return vec2(0.0);
+	}
+	vec3 offset = rest_at - crackshot_leaf_shot_origin.xyz;
+	vec3 ray = crackshot_leaf_shot_end.xyz - crackshot_leaf_shot_origin.xyz;
+	float length_sq = dot(ray,ray);
+	if (length_sq < .01) {
+		return vec2(0.0);
+	}
+	float projected = dot(offset,ray);
+	if (projected < 0.0 || projected > length_sq) {
+		return vec2(0.0);
+	}
+	float along = projected * inversesqrt(length_sq);
+	if (along < .62 || along > 18.0) {
+		return vec2(0.0);
+	}
+	vec3 lateral = offset - ray * (projected / length_sq);
+	float radius = mix(.032,.046,.5+.5*sin(uv_at.x*53.0+uv_at.y*49.0));
+	radius *= life * (1.0-smoothstep(10.0,19.0,view_distance));
+	if (radius < .0005) {
+		return vec2(0.0);
+	}
+	float d2 = dot(lateral,lateral);
+	float outer = radius*1.46;
+	return vec2(float(d2 < radius*radius),
+		(1.0-smoothstep(radius*radius,outer*outer,d2))*life);
+}
 
 vec2 basin_leaf_push(vec3 at, vec3 feet, float height, float radius, vec2 fallback) {
 	vec2 radial = at.xz-feet.xz;
@@ -46,6 +79,7 @@ void basin_bend_foliage(inout vec3 p, inout vec3 n, mat4 model, float wet,
 	float amplitude = mix(clamp(size*.23,.075,.31),clamp(size*.042,.14,.61),canopy);
 	vec2 drift = (vec2(.89,.456)*flow + vec2(-.456,.89)*side)*amplitude;
 	float surface_bob = 0.0;
+	float drift_limit = 1.24;
 	if (wet > .001) {
 		// Exactly the phase/position used by the already visible ripple
 		// field. The weak slow cross-current never opens gaps at the root.
@@ -65,7 +99,13 @@ void basin_bend_foliage(inout vec3 p, inout vec3 n, mat4 model, float wet,
 		float radius = mix(1.19,1.78,canopy);
 		vec2 contact = basin_leaf_push(at,crackshot_leaf_brush_body.xyz,height,radius,fallback);
 		vec2 wake = basin_leaf_push(at,crackshot_leaf_brush_tail.xyz,height,radius, fallback);
-		drift += (contact*.96 + wake*crackshot_leaf_brush_tail.w*.19);
+		// Favor eye clearance only inside the player brush, not the
+		// whole silhouette. Preserve the original wind/wake everywhere else.
+		vec3 feet=crackshot_leaf_brush_body.xyz;
+		float face_room=(1.0-smoothstep(.24,.66,length(at.xz-feet.xz))) *
+			(1.0-smoothstep(.20,.66,abs(at.y-(feet.y+height*.88))));
+		drift += (contact*(.96+.62*face_room) + wake*crackshot_leaf_brush_tail.w*.19);
+		drift_limit += .32*face_room;
 	}
 	if (brush_enabled && crackshot_leaf_shot_origin.w > 0.0) {
 		vec3 start = crackshot_leaf_shot_origin.xyz;
@@ -84,7 +124,7 @@ void basin_bend_foliage(inout vec3 p, inout vec3 n, mat4 model, float wet,
 	}
 	// X/Z basis is orthogonal for existing flora transforms, including the
 	// non-uniform height scale. Preserve actual metres and existing yaw.
-	drift *= min(1.0,1.24/max(.001,length(drift)));
+	drift *= min(1.0,drift_limit/max(.001,length(drift)));
 	vec2 bend = vec2(dot(drift,x_basis)/x_size_sq,dot(drift,z_basis)/z_size_sq);
 	p.xz += bend*flexibility;
 	p.y += surface_bob*flexibility;
