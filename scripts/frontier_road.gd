@@ -9,6 +9,7 @@ const EDGE_LIP_WIDTH := .22
 const EDGE_LIP_HEIGHT := .065
 const EDGE_LIP_INNER_LIFT := .008
 const PAINT_PERIOD := 10.0 # Existing junction chainage cadence; now shared by mineral guides.
+const MERIDIAN_FINISH_LENGTH := 28.8
 const NEUTRAL_BASE := Color("#424646")
 
 static var _material: ShaderMaterial
@@ -204,7 +205,9 @@ static func emit_triangle(surface: SurfaceTool,strip: Dictionary,triangle: Packe
 			var u := relative.cross(ca)/cross
 			var v := ba.cross(relative)/cross
 			var h := heights.x+(heights.y-heights.x)*u+(heights.z-heights.x)*v
-			_vertex(surface,p,h+lift,origin,uv_at(strip.line,p),markings and (not junction or center_only),junction)
+			var finish := _meridian_finish(strip,p)
+			_vertex(surface,p,_finished_road_y(strip,p,h+lift),origin,uv_at(strip.line,p),
+				markings and (not junction or center_only),junction,finish)
 			count += 1
 	if lip and not junction and count>0:
 		# Only vertices on the authored longitudinal boundaries qualify.
@@ -230,14 +233,29 @@ static func emit_triangle(surface: SurfaceTool,strip: Dictionary,triangle: Packe
 				var qin := q-start_cross.lerp(end_cross,tq)*(side*EDGE_LIP_WIDTH)
 				var hp := _road_plane_y(p-head,ba,ca,cross,heights)+lift
 				var hq := _road_plane_y(q-head,ba,ca,cross,heights)+lift
-				count += _edge_lip(surface,line,p,q,pin,qin,hp,hq,origin)
+				count += _edge_lip(surface,line,p,q,pin,qin,
+					_finished_road_y(strip,p,hp),_finished_road_y(strip,q,hq),origin,
+					1.0,1.0,_meridian_finish(strip,p),_meridian_finish(strip,q))
 	return count
+
+static func _meridian_finish(strip: Dictionary,point: Vector2) -> float:
+	if not strip.has("meridian_join"):
+		return 0.0
+	var start: Vector2 = strip.meridian_join
+	return 1.0-smoothstep(0.0,MERIDIAN_FINISH_LENGTH,point.y-start.x)
+
+static func _finished_road_y(strip: Dictionary,point: Vector2,road_y: float) -> float:
+	if not strip.has("meridian_join"):
+		return road_y
+	var start: Vector2 = strip.meridian_join
+	return lerpf(start.y,road_y,smoothstep(0.0,7.0,point.y-start.x))
 
 static func _road_plane_y(at: Vector2,ba: Vector2,ca: Vector2,cross: float,heights: Vector3) -> float:
 	return heights.x+(heights.y-heights.x)*at.cross(ca)/cross+(heights.z-heights.x)*ba.cross(at)/cross
 
 static func _edge_lip(surface: SurfaceTool,line: Array,p: Vector2,q: Vector2,pin: Vector2,qin: Vector2,
-		hp: float,hq: float,origin: Vector2,start_gain: float=1.0,end_gain: float=1.0) -> int:
+		hp: float,hq: float,origin: Vector2,start_gain: float=1.0,end_gain: float=1.0,
+		start_finish: float=0.0,end_finish: float=0.0) -> int:
 	# The cap stays inside the original road footprint. Keeping the inset
 	# at its edge station's elevation joins cleanly across terrain tiles:
 	# both sides compute the same endpoint, even on a different triangle.
@@ -248,7 +266,7 @@ static func _edge_lip(surface: SurfaceTool,line: Array,p: Vector2,q: Vector2,pin
 	var winding := [0,1,2,2,1,3,4,5,0,0,5,1] if inward_is_right else [0,2,1,2,3,1,4,0,5,0,1,5]
 	for i: int in winding:
 		var point := join[i if i<4 else i-4]
-		_vertex(surface,point,height[i],origin,uv_at(line,point),false)
+		_vertex(surface,point,height[i],origin,uv_at(line,point),false,false,start_finish if i%2==0 else end_finish)
 	return winding.size()
 
 # The central promenade is a level slab rather than terrain-clipped road.
@@ -271,7 +289,7 @@ static func append_apron_edges(surface: SurfaceTool,low: Vector3,high: Vector3) 
 		for i in range(3):
 			var p := Vector2(x,-low.z-stations[i])
 			var q := Vector2(x,-low.z-stations[i+1])
-			_edge_lip(surface,line,p,q,p-inset,q-inset,low.y,high.y,Vector2.ZERO,gains[i],gains[i+1])
+			_edge_lip(surface,line,p,q,p-inset,q-inset,low.y,high.y,Vector2.ZERO,gains[i],gains[i+1],1.0,1.0)
 
 static func flat_segment(surface: SurfaceTool,line: Array,origin: Vector2,ha: float,hb: float,
 		shoulder_relief: bool=false,start_gain: float=1.0,end_gain: float=1.0) -> void:
@@ -304,8 +322,8 @@ static func mesh_instance(surface: SurfaceTool,instance_name: String) -> MeshIns
 	deck.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return deck
 
-static func _vertex(surface: SurfaceTool,p: Vector2,y: float,origin: Vector2,uv: Vector2,markings: bool,junction: bool=false) -> void:
+static func _vertex(surface: SurfaceTool,p: Vector2,y: float,origin: Vector2,uv: Vector2,markings: bool,junction: bool=false,meridian_finish: float=0.0) -> void:
 	var at := p-origin
 	surface.set_uv(uv)
-	surface.set_color(Color(float(markings),float(junction),0.0))
+	surface.set_color(Color(float(markings),float(junction),0.0,1.0-meridian_finish))
 	surface.add_vertex(Vector3(at.x,y,-at.y))

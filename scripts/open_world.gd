@@ -635,6 +635,28 @@ func relocate_legacy_checkpoint(at: Vector3) -> Vector3:
 func map_bounds() -> Rect2:
 	return Rect2(-SIDE_METERS,-HALF,SIDE_METERS*2.0,SIDE_METERS*2.0) if windows_expansion_enabled() else Rect2(-HALF,0.0,SIDE_METERS,SIDE_METERS)
 
+## Low-resolution survey of the actual playable map for the title globe.
+## This samples the same terrain, water and pigment inputs used in gameplay;
+## it does not instantiate or retain any additional terrain chunks.
+func title_survey_texture() -> ImageTexture:
+	const RESOLUTION := 48
+	var bounds := map_bounds()
+	var image := Image.create_empty(RESOLUTION,RESOLUTION,false,Image.FORMAT_RGB8)
+	for y in RESOLUTION:
+		for x in RESOLUTION:
+			var pos := bounds.position+bounds.size*Vector2(float(x),float(y))/float(RESOLUTION-1)
+			var cell := _cell(pos)
+			var height := _height_sample(pos,cell)
+			var ground := _ground_color(pos,height,cell)
+			ground.a = 1.0
+			if _water_depth(pos,cell)>0.0 and height<WATER_LEVEL+.25:
+				ground = ground.lerp(Color("#416672"),.72)
+			else:
+				var a := height_at(pos+Vector2(110,-110))
+				ground *= clampf(1.11+(height-a)*.003,.69,1.34)
+			image.set_pixel(x,y,ground)
+	return ImageTexture.create_from_image(image)
+
 func map_area_sq_miles() -> int:
 	return 160 if windows_expansion_enabled() else 40
 
@@ -4636,6 +4658,13 @@ func _road_strips(key: Vector2i,include_forts: bool=false) -> Array[Dictionary]:
 				if piece.get("junction",false):
 					piece["junction_center"] = true
 		_paint_junction_cells[cache_key] = strips
+	# Give the one straight Meridian outlet a welded start. Its previous
+	# normal 7.5 cm render bias left a visible step above the fixed apron.
+	var join_at := HUB_MAP+HUB_ROAD_OUTLET
+	for piece: Dictionary in strips:
+		var line: Array = piece.line
+		if _site_heights.size()>HUB_SITE and line[0].y>=join_at.y-.01 and line[0].y<join_at.y+Road.MERIDIAN_FINISH_LENGTH and absf(line[0].x)<.01 and absf(line[1].x)<.01:
+			piece["meridian_join"] = Vector2(join_at.y,float(_site_heights[HUB_SITE])+.016)
 	return strips
 
 func _paint_junction_for_cell(key: Vector2i) -> int:
@@ -4805,7 +4834,7 @@ func _flush_landscape(holder: Node3D,land: RefCounted,label: String,bore: bool=f
 				var vertex: Vector3 = slab*points[index]
 				vertex.y+=.006
 				surface.set_uv(Vector2(vertex.x,vertex.z))
-				surface.set_color(Color(1,0,0))
+				surface.set_color(Color(0,0,0,0))
 				surface.add_vertex(vertex)
 			var low: Vector3 = slab*points[0]+Vector3.UP*.006
 			var high: Vector3 = slab*points[2]+Vector3.UP*.006

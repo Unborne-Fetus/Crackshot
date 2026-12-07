@@ -52,6 +52,7 @@ void fragment() {
 	float section = abs(UV.x);
 	float feather = max(fwidth(UV.x), 0.003);
 	float downroad = max(fwidth(UV.y), 0.005);
+	float meridian_finish = 1.0 - clamp(COLOR.a, 0.0, 1.0);
 	float divided = 1.0 - clamp(COLOR.g, 0.0, 1.0);
 	// Sintered, laminar slate gives way to compressed ash. Keep the tone shift wide
 	// enough to read like material, rather than a second painted border.
@@ -114,6 +115,10 @@ void fragment() {
 	}
 	base = surface_book_tint(base,slate.tint,cover);
 	base = mix(base,base*vec3(1.17,1.13,1.08),exposed*(.65+verge*.35));
+	// The Meridian walk is charcoal aggregate, not luminous wayfinding.
+	// Keep the same slate normal/roughness atlas and world-space grain.
+	float aggregate = clamp(dot(base,vec3(.2126,.7152,.0722))*(.82+grain_detail*2.0+bedding*.18),0.0,1.0);
+	base = mix(base,aggregate*vec3(.98,1.0,1.025),meridian_finish);
 
 	// Offset the left and right studs: no centerline and no dual painted
 	// shoulders. Neutral junction vertex weights still suppress guides.
@@ -124,7 +129,7 @@ void fragment() {
 	float rib = pin*bevel_mask(rib_at,.15,feather);
 	float stud = bevel_mask(station,.21,downroad)*bevel_mask(abs(section-3.18),.22,feather);
 	float street = clamp(COLOR.r,0.0,1.0);
-	float guide = clamp(rib+stud*.9,0.0,1.0)*divided*street*guide_strength;
+	float guide = clamp(rib+stud*.9,0.0,1.0)*divided*street*guide_strength*(1.0-meridian_finish);
 	// City crossing meshes retain a muted mineral threshold rather than
 	// an opaque white crosswalk. Never overlay a junction's shoulder.
 	float throat = clamp(COLOR.b,0.0,1.0)*.49;

@@ -22,7 +22,29 @@ func _run() -> void:
 	var title: Panel = game._title_screen
 	var play: Button = title.buttons["PlayCampaign"]
 	check(title.is_visible_in_tree() and not game.menu_card.is_visible_in_tree(),"real title is visible, not the pause card")
-	check(title.viewport_art.texture!=null and title.viewport_art.is_visible_in_tree(),"original Ashfall illustration is present")
+	var solar: SubViewportContainer = title.solar
+	check(solar.is_visible_in_tree() and solar.render_view.own_world_3d and solar.render_view.get_camera_3d()!=null,"a real Godot 3D camera renders the title system in an isolated viewport")
+	var bodies: Array[MeshInstance3D] = solar.bodies
+	var expected: Array[StringName] = [&"PlayableWorld",&"RingedGiant",&"CrateredSatellite",&"VerdantPlanet"]
+	var names: Array[StringName] = []
+	for i in bodies.size():
+		names.append(bodies[i].name)
+		check(bodies[i].mesh is SphereMesh and bodies[i].material_override.get_shader_parameter(&"body_kind")==i,"each body has real separate planet geometry and materials")
+	check(names==expected and bodies[1].has_node("SkyGiantRings") and solar.stage.has_node("SystemStar"),"the playable world, all three skybox bodies and a central star are present")
+	check(solar.survey!=null and solar.survey.get_size()==Vector2(48,48)
+		and bodies[0].material_override.get_shader_parameter(&"basin_survey")==solar.survey,"the playable planet samples actual world surface data")
+	if DisplayServer.get_name()!="headless":
+		await RenderingServer.frame_post_draw
+		var render: Image = solar.render_view.get_texture().get_image()
+		check(render!=null and not render.is_empty(),"renderer produced the actual 3D solar viewport")
+		if render!=null and not render.is_empty():
+			var background := render.get_pixel(4,4)
+			var lit_samples := 0
+			for y in range(0,render.get_height(),16):
+				for x in range(0,render.get_width(),16):
+					if absf(render.get_pixel(x,y).get_luminance()-background.get_luminance())>.10:
+						lit_samples+=1
+			check(lit_samples>20,"renderer shows substantial lit bodies, not a blank background")
 	check(play.has_focus() and play.text.begins_with("NEW GAME"),"keyboard starts on the actual new campaign action")
 	check(play.get_node(play.focus_neighbor_bottom)==title.buttons["TitleOptions"],"explicit keyboard/controller navigation")
 	title.buttons["TitleOptions"].pressed.emit()
@@ -63,11 +85,27 @@ func _run() -> void:
 		"Escape cancels the draft and restores title focus")
 	title.update_campaign(true,true)
 	check(play.text.begins_with("CONTINUE") and title.buttons["TitleClearSave"].visible,"existing campaign is represented as Continue with a separate clear action")
-	for viewport: Vector2 in [Vector2(1152,648),Vector2(648,1152),Vector2(648,648),Vector2(2520,1080)]:
-		title.size = viewport
-		await process_frame
-		check(Rect2(Vector2.ZERO,viewport).encloses(title.actions.get_rect()),"action bounds at %s"%viewport)
-		check(title.actions.get_rect().end.y<title.build.position.y,"actions leave room for build info at %s"%viewport)
+	# Packaged Windows adds an updater row; include it in the worst-case
+	# vertical layout even when this regression runs on a Linux worker.
+	if not title.buttons.has("TitleUpdates"):
+		var updater := Button.new()
+		updater.name = "TitleUpdates"
+		updater.text = "CHECK FOR UPDATES"
+		title._style_button(updater,false)
+		title.actions.add_child(updater)
+		title.buttons["TitleUpdates"] = updater
+	for viewport: Vector2 in [Vector2(1152,648),Vector2(648,1152),Vector2(648,648),Vector2(864,648),Vector2(2520,1080)]:
+		for face: String in ["Georgia","Liberation Serif","DejaVu Serif"]:
+			var font := SystemFont.new()
+			font.font_names = PackedStringArray([face])
+			font.font_weight = 900
+			title.masthead.add_theme_font_override("font",font)
+			title.size = viewport
+			title._layout()
+			await process_frame
+			assert_no_type_overlap(title,viewport,face)
+	check(solar.render_view.get_camera_3d().size>=7.44,"camera fits all four bodies at widescreen")
+
 	play.pressed.emit()
 	check(game.playing and game.started and not title.is_visible_in_tree(),"Play runs the real campaign callback")
 	game._pause(false)
@@ -80,5 +118,19 @@ func _run() -> void:
 		for ending: String in ["",".pending",".previous"]:
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(path+ending))
 	if errors==0:
-		print("CRACKSHOT TITLE MENU PASS: original Ashfall art, distinct Pause, real setup/navigation, portrait and widescreen")
+		print("CRACKSHOT TITLE MENU PASS: four live solar-system bodies, actual Basin survey, measured text bounds, distinct Pause, real setup/navigation, portrait and widescreen")
 	quit(int(errors>0))
+
+func assert_no_type_overlap(title: Panel, viewport: Vector2, face: String) -> void:
+	var bounds := Rect2(Vector2.ZERO,viewport)
+	var rects: Array[Rect2] = []
+	for item: Control in [title.chapter,title.masthead,title.context,title.status,title.actions,title.build,title.caption,title.detail]:
+		if not item.visible:
+			continue
+		var rect := item.get_rect()
+		check(bounds.encloses(rect),"text/action is inside %s with %s: %s"%( [viewport,face,item.text if item is Label else item.name]))
+		for prior in rects:
+			check(not prior.intersects(rect),"title text and actions do not overlap at %s with %s: %s vs %s"%[viewport,face,prior,rect])
+		rects.append(rect)
+	check(not title.masthead.get_rect().intersects(title.solar.get_rect()),"wordmark does not overlap the planet panel")
+	check(title.actions.get_rect().end.y<title.build.position.y,"actions leave room for build info")

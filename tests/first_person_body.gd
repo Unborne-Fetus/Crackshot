@@ -158,6 +158,43 @@ func _run() -> void:
 		player._process(.016)
 	Input.action_release(&"crouch")
 	_check(player.is_crouched and body._pelvis_pose.origin.y<stand_y-.24,"crouching lowers and folds the suit")
+	player.relocate_player(Vector3(0,.03,4))
+	for i in 3:
+		await physics_frame
+	Input.action_press(&"move_forward")
+	Input.action_press(&"sprint")
+	for i in 28:
+		await physics_frame
+	Input.action_press(&"crouch")
+	var slide_frames := 0
+	var min_stagger := INF
+	for i in 28:
+		await physics_frame
+		player._process(.016)
+		if not player.is_sliding or i<13:
+			continue
+		slide_frames += 1
+		var left: Vector3 = body.to_local(visible_skel.to_global(visible_skel.get_bone_global_pose(visible_foot).origin))
+		var right_name := "RightFoot" if visible_skel==skel else "foot.R"
+		var right_bone := visible_skel.find_bone(right_name)
+		_check(right_bone>=0,"sliding uses the displayed right boot")
+		if right_bone>=0:
+			var right: Vector3 = body.to_local(visible_skel.to_global(visible_skel.get_bone_global_pose(right_bone).origin))
+			min_stagger=minf(min_stagger,right.z-left.z)
+			_check(left.z<-.26 and right.z>-.15 and right.y>=.02,
+				"slide shows only one leading boot; the other heel stays tucked under the body")
+	_check(slide_frames>=12 and min_stagger>.38,"steady slide retains the one-leg-out silhouette")
+	Input.action_release(&"crouch")
+	Input.action_release(&"sprint")
+	Input.action_release(&"move_forward")
+	for i in 12:
+		await physics_frame
+		player._process(.016)
+	_check(not player.is_sliding,"normal control still ends the slide")
+	if is_instance_valid(body._marshal):
+		var animator: AnimationPlayer = body._marshal._animation
+		_check(animator.has_animation("field_pose/slide") and animator.current_animation!="field_pose/slide",
+			"the fitted clip is local to the field rig and ends on slide release")
 	player._set_motorcycle_active(true)
 	player._process(.016)
 	_check(not body._body_active,"bike does not show a second on-foot body")

@@ -4,6 +4,14 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 555 (v0.555.0)
+
+- Replace the title illustration with an in-engine four-planet system and fix overlapping title text without changing Report Issue or navigation.
+- Bring the Meridian promenade and boulevard to the same visual height at the join. Give the approach charcoal aggregate without the bright cyan guides.
+- Reserve full-length energy beams for Gridline, including in Super mode, and replace opaque round shot flashes with brief local feedback.
+- Fit Meridian searchlights to visible two-axis joints and make the slide pose extend one leg while the other stays tucked.
+- Show the equipped Gridline exterior in both armory rows, and match the tint and trim across Meridian’s fixed glazing.
+
 ## Field Test 554 (v0.554.0)
 
 - File a written report from the title screen without starting a game. Send it to your paired Windows inbox or export it locally, without recording gameplay.

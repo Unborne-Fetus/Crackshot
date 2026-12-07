@@ -71,6 +71,7 @@ const MUSEUM_EXHIBIT_X := 105.5
 const TRACK_CONNECT := Vector3(-55,TRACK_Y+.05,0)
 
 var _colors: Dictionary[String,StandardMaterial3D] = {}
+var _sheet_glass: StandardMaterial3D
 var arrival_drop := 0.0
 var _light: DirectionalLight3D
 var _authored_lamps: Array[OmniLight3D] = []
@@ -94,6 +95,7 @@ var _party_beam_origins: Array[Vector3] = []
 var _party_sweep := 0.0
 var _party_strength := 0.0
 var _party_beam_heads: Array[MeshInstance3D] = []
+var _party_beam_yokes: Array[MeshInstance3D] = []
 const KickstartChopper := preload("res://scripts/meridian_kickstart_chopper.gd")
 enum PartyPayload { NONE, EARTH, CHOPPER }
 var _party_payload:=PartyPayload.NONE
@@ -219,6 +221,11 @@ func _style() -> void:
 	var glass_mat: StandardMaterial3D=_colors["glass"]
 	glass_mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
 	glass_mat.albedo_color.a=.29*GLASS_TINT_STRENGTH
+	# Closed box panes tint once, just like single-face diagonal panes.
+	# The two materials differ only in culling, not color or weathering.
+	glass_mat.cull_mode=BaseMaterial3D.CULL_BACK
+	_sheet_glass=glass_mat.duplicate() as StandardMaterial3D
+	_sheet_glass.cull_mode=BaseMaterial3D.CULL_DISABLED
 	var exhaust: StandardMaterial3D=_colors["thruster_glow"]
 	exhaust.emission_enabled=true
 	exhaust.emission=Color("#83e8dc")
@@ -330,7 +337,7 @@ func _finish(parent: Node3D,label: String,build: SurfaceTool,material_name: Stri
 	var m:=MeshInstance3D.new()
 	m.name=label
 	m.mesh=build.commit()
-	m.material_override=_authored_hull_finish(label,material_name)
+	m.material_override=_sheet_glass if material_name=="glass" else _authored_hull_finish(label,material_name)
 	parent.add_child(m)
 	if solid:
 		var b:=_body(parent,label+"Body")
@@ -517,6 +524,7 @@ func _build_exhaust_plume(parent:Node3D,center:Vector3,seed_index:int) -> MeshIn
 func _build_party_beams() -> void:
 	var n:=_parent("RadioPartyLighting")
 	var searchlight_housing:=_searchlight_housing()
+	var searchlight_yoke:=_searchlight_yoke()
 	# Broaden the eight hull pools and add four bridge/bowl pools to
 	# fill the gap between keels without changing ordinary scene lighting.
 	for x:float in [-91.0,0.0,91.0]:
@@ -555,6 +563,12 @@ func _build_party_beams() -> void:
 			beam.hide()
 			# Model the actual fixed mount and moving optical head, not just the light cone.
 			_box(n,"SearchlightMount",origin-Vector3.UP*.90,Vector3(2.5,.60,2.5),"keel",true)
+			var yoke:=MeshInstance3D.new()
+			yoke.name="SearchlightYawYoke"
+			yoke.mesh=searchlight_yoke
+			n.add_child(yoke,true)
+			yoke.position=origin
+			_party_beam_yokes.append(yoke)
 			var head:=_thruster_ring(n,"SearchlightHead",origin,1.12,1.42,1.25,"frame",true)
 			# The moving optical housing owns its convex collider, so the
 			# sweep, pause and parked pose always match the visible head.
@@ -842,7 +856,7 @@ func _searchlight_housing() -> ArrayMesh:
 	shell.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var barrel:=CylinderMesh.new()
 	barrel.top_radius=.92
-	barrel.bottom_radius=1.19
+	barrel.bottom_radius=1.07
 	barrel.height=1.08
 	barrel.radial_segments=24
 	barrel.rings=1
@@ -854,8 +868,8 @@ func _searchlight_housing() -> ArrayMesh:
 	rim.ring_segments=8
 	_searchlight_part(shell,rim,Transform3D(Basis.from_scale(Vector3(1,.53,1)),Vector3(0,.523,0)),Color("#81909b"))
 	var bumper:=CylinderMesh.new()
-	bumper.top_radius=1.25
-	bumper.bottom_radius=1.36
+	bumper.top_radius=1.075
+	bumper.bottom_radius=1.11
 	bumper.height=.18
 	bumper.radial_segments=24
 	bumper.rings=1
@@ -867,18 +881,14 @@ func _searchlight_housing() -> ArrayMesh:
 	iris.radial_segments=24
 	iris.rings=1
 	_searchlight_part(shell,iris,Transform3D(Basis.IDENTITY,Vector3(0,.482,0)),Color("#25343d"))
-	var cheek:=BoxMesh.new()
-	cheek.size=Vector3(.19,.81,.47)
-	var trunnion:=CylinderMesh.new()
-	trunnion.top_radius=.253
-	trunnion.bottom_radius=.253
-	trunnion.height=.14
-	trunnion.radial_segments=12
-	trunnion.rings=1
-	for side:float in [-1.0,1.0]:
-		var knee:=Basis(Vector3.FORWARD,-side*.20)
-		_searchlight_part(shell,cheek,Transform3D(knee,Vector3(side*1.025,-.169,0)),Color("#9a8060"))
-		_searchlight_part(shell,trunnion,Transform3D(Basis(Vector3.FORWARD,PI*.5),Vector3(side*1.14,-.17,0)),Color("#a9b2b6"))
+	# A through axle remains on the pivot line while the pod pitches.
+	var axle:=CylinderMesh.new()
+	axle.top_radius=.162
+	axle.bottom_radius=.162
+	axle.height=2.42
+	axle.radial_segments=12
+	axle.rings=1
+	_searchlight_part(shell,axle,Transform3D(Basis(Vector3.FORWARD,PI*.5),Vector3.ZERO),Color("#bfac90"))
 	var paint:=StandardMaterial3D.new()
 	paint.vertex_color_use_as_albedo=true
 	paint.roughness=.5
@@ -904,6 +914,47 @@ func _searchlight_housing() -> ArrayMesh:
 	glass.set_material(lens)
 	return glass.commit(out)
 
+# The base stays put, the fork turns on its round foot, and the optical
+# pod tilts about the pin between the two conspicuous bearing caps.
+func _searchlight_yoke() -> ArrayMesh:
+	var shell:=SurfaceTool.new()
+	shell.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var foot:=CylinderMesh.new()
+	foot.top_radius=.69
+	foot.bottom_radius=.78
+	foot.height=.17
+	foot.radial_segments=20
+	foot.rings=1
+	_searchlight_part(shell,foot,Transform3D(Basis.IDENTITY,Vector3(0,-.555,0)),Color("#87959d"))
+	var crossbar:=BoxMesh.new()
+	crossbar.size=Vector3(2.42,.19,.39)
+	_searchlight_part(shell,crossbar,Transform3D(Basis.IDENTITY,Vector3(0,-.445,0)),Color("#746550"))
+	var cheek:=BoxMesh.new()
+	cheek.size=Vector3(.18,.48,.40)
+	var bearing:=CylinderMesh.new()
+	bearing.top_radius=.255
+	bearing.bottom_radius=.255
+	bearing.height=.16
+	bearing.radial_segments=16
+	bearing.rings=1
+	var cap:=CylinderMesh.new()
+	cap.top_radius=.128
+	cap.bottom_radius=.128
+	cap.height=.048
+	cap.radial_segments=8
+	cap.rings=1
+	var hinge_axis:=Basis(Vector3.FORWARD,PI*.5)
+	for side:float in [-1.0,1.0]:
+		_searchlight_part(shell,cheek,Transform3D(Basis(Vector3.FORWARD,-side*.22),Vector3(side*1.20,-.23,0)),Color("#a38764"))
+		_searchlight_part(shell,bearing,Transform3D(hinge_axis,Vector3(side*1.26,0,0)),Color("#a38764"))
+		_searchlight_part(shell,cap,Transform3D(hinge_axis,Vector3(side*1.37,0,0)),Color("#ccd0cf"))
+	var paint:=StandardMaterial3D.new()
+	paint.vertex_color_use_as_albedo=true
+	paint.roughness=.46
+	paint.metallic=.15
+	shell.set_material(paint)
+	return shell.commit()
+
 func _searchlight_part(build:SurfaceTool, part:PrimitiveMesh, pose:Transform3D, tint:Color) -> void:
 	var arrays:=part.get_mesh_arrays()
 	var vertices:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
@@ -925,7 +976,13 @@ func _update_party_beam_pose(index:int) -> void:
 	var direction:=Vector3(signf(origin.x)*(.49+.26*sin(angle)+.11*sin(angle*1.73+phase)),1.0,.43*cos(angle*.83+phase)+.13*sin(angle*1.31)).normalized()
 	beam.basis=Basis(Quaternion(Vector3.UP,direction))
 	beam.position=origin+direction*PARTY_BEAM_HEIGHT*.5
-	_party_beam_heads[index].basis=beam.basis
+	# Solve azimuth and elevation separately: both fork bearings stay on
+	# the pod's transverse pin, and its optical axis still follows the beam.
+	var yaw:=atan2(direction.x,direction.z)
+	var pitch:=atan2(Vector2(direction.x,direction.z).length(),direction.y)
+	var yoke_basis:=Basis(Vector3.UP,yaw)
+	_party_beam_yokes[index].basis=yoke_basis
+	_party_beam_heads[index].basis=yoke_basis*Basis(Vector3.RIGHT,pitch)
 
 func _thruster_ring(parent: Node3D,label: String,at: Vector3,top: float,bottom: float,height: float,finish: String,capped: bool) -> MeshInstance3D:
 	var shape:=CylinderMesh.new()
@@ -2104,9 +2161,20 @@ func _charcoal_hull_part(label_: String) -> bool:
 # when the full Meridian finish set is not yet available.
 var _charcoal_fallbacks: Dictionary = {}
 
+func _fixed_glazing_trim(label_: String) -> bool:
+	for part: String in ["HubLowerGlazingSill","BowWindowHeader","BowWindowMullion","BowCornerMullion",
+			"PortalGlazingReturnSill","PortalReturnHeader","PortalReturnMullion","PortPortalTransomHeader",
+			"PortPortalTransomLowerRail","BridgeLowerGlazingTrim","MuseumNeckLowerGlazingTrim","PortNeckLowerGlazingTrim",
+			"MuseumBaseRail","MuseumCrownRail","MuseumGlazingMullion","MuseumEndSill","MuseumEndHeader",
+			"MuseumEndWindowMullion","OutboardReturnSill","OutboardReturnCrown","OutboardWindowMullion",
+			"InboardReturnSill","InboardReturnCrown","InboardWindowMullion"]:
+		if label_==part or (label_.begins_with(part) and label_.trim_prefix(part).is_valid_int()):
+			return true
+	return false
+
 func _authored_hull_finish(label_: String, finish: String) -> Material:
-	var original: StandardMaterial3D = _colors[finish]
-	if not _charcoal_hull_part(label_):
+	var original: StandardMaterial3D = _colors["frame" if _fixed_glazing_trim(label_) else finish]
+	if not _fixed_glazing_trim(label_) and not _charcoal_hull_part(label_):
 		return original
 	if not _charcoal_fallbacks.has(finish):
 		var coat := original.duplicate() as StandardMaterial3D
@@ -2152,7 +2220,9 @@ func use_game_materials(game: Dictionary) -> Array[ShaderMaterial]:
 			mesh.material_override=game[&"floor_guide_amber"]
 		elif label_.begins_with("RecessedRouteLip") and game.has(&"floor_guide_lip"):
 			mesh.material_override=game[&"floor_guide_lip"]
-		if _charcoal_hull_part(label_) and mesh.material_override is ShaderMaterial:
+		if _fixed_glazing_trim(label_) and game.has(&"trim"):
+			mesh.material_override=game[&"trim"]
+		if (_fixed_glazing_trim(label_) or _charcoal_hull_part(label_)) and mesh.material_override is ShaderMaterial:
 			var original := mesh.material_override as ShaderMaterial
 			if not charcoal.has(original):
 				var coat := original.duplicate() as ShaderMaterial
@@ -2606,6 +2676,7 @@ func update_exterior_glazing(where:Vector3) -> void:
 	# update the render mode when the observer crosses the station boundary.
 	if glass.transparency!=mode:
 		glass.transparency=mode
+		_sheet_glass.transparency=mode
 
 func build_track_targets(from: Script) -> void:
 	_dummy_source=from
@@ -2639,6 +2710,8 @@ func update_finish_wear(wear:float) -> void:
 	var tint:=Color("#eeeeee4a").lerp(Color("#d8d8d858"),t)
 	tint.a*=GLASS_TINT_STRENGTH
 	glass.albedo_color=tint
+	_sheet_glass.albedo_color=tint
+	_sheet_glass.roughness=glass.roughness
 	for name_:String in ["panel","floor","frame"]:
 		var m:StandardMaterial3D=_colors[name_]
 		m.roughness=lerpf(.42,.77,t)

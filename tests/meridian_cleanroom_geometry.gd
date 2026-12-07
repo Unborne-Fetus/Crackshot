@@ -650,6 +650,31 @@ func _run() -> void:
 			if absf(vertex.y)>.6251 or Vector2(vertex.x,vertex.z).length()>radius+.0001:
 				in_old_envelope=false
 	_check(in_old_envelope,"new lens, rim and pivot body clear the old swept design envelope")
+	var yoke_mesh:Mesh=n._party_beam_yokes[0].mesh
+	_check(n._party_beam_yokes.size()==11 and yoke_mesh.get_surface_count()==1,"each searchlight has a batched two-bearing yaw yoke")
+	var safe_yoke:=true
+	var yoke_vertices:PackedVector3Array=yoke_mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	for vertex:Vector3 in yoke_vertices:
+		safe_yoke=safe_yoke and vertex.length()<=swept_radius and vertex.y>=-.65
+	_check(safe_yoke,"new fork does not widen the fixture's existing glass-clearance envelope")
+	for i in n._party_beam_yokes.size():
+		var yoke:MeshInstance3D=n._party_beam_yokes[i]
+		var moving_head:MeshInstance3D=n._party_beam_heads[i]
+		var moving_beam:MeshInstance3D=n._party_beams[i]
+		var original_head_basis:=moving_head.basis
+		var original_beam_transform:=moving_beam.transform
+		_check(yoke.position.is_equal_approx(moving_head.position) and yoke.mesh==yoke_mesh,"all forks share geometry and are centered on the head axle")
+		_check(yoke.find_children("*","CollisionObject3D",true,false).is_empty(),"mount and head collision remains independent of decorative fork")
+		var aligned:=true
+		for phase_index in 25:
+			n._party_sweep=float(phase_index)*.23
+			n._update_party_beam_pose(i)
+			aligned=aligned and yoke.basis.y.is_equal_approx(Vector3.UP) and moving_head.basis.x.is_equal_approx(yoke.basis.x) and moving_head.basis.y.is_equal_approx(moving_beam.basis.y)
+		_check(aligned and not moving_head.basis.y.is_equal_approx(yoke.basis.y),"yaw stays upright, pod pivots on the real pin and the original optical sweep is retained")
+		yoke.basis=Basis.IDENTITY
+		moving_head.basis=original_head_basis
+		moving_beam.transform=original_beam_transform
+	n._party_sweep=0.0
 	var cabin:=n.get_node("PortGlassLift/LiftCar") as AnimatableBody3D
 	var cabin_floor_mesh:=cabin.get_node("LiftCarFloor") as MeshInstance3D
 	var cabin_floor_shape:BoxShape3D=(cabin.get_child(0) as CollisionShape3D).shape

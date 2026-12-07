@@ -244,6 +244,9 @@ func _run() -> void:
 			bottom=bottom or norm.y<-.95
 		check(top and bottom,"new bridge's opaque "+label_+" has outward and inward faces")
 	var glass: StandardMaterial3D = hub._colors["glass"]
+	var sheet: StandardMaterial3D = hub._sheet_glass
+	check(glass.cull_mode==BaseMaterial3D.CULL_BACK and sheet.cull_mode==BaseMaterial3D.CULL_DISABLED,
+		"closed windows tint only the facing surface while one-face diagonal panes remain visible from both sides")
 	var original_tint := glass.albedo_color
 	var original_roughness := glass.roughness
 	for local_eye: Vector3 in [Vector3(91,4,0),Vector3(140,15,0),Vector3(0,9,120)]:
@@ -264,6 +267,16 @@ func _run() -> void:
 		check(glass.transparency==BaseMaterial3D.TRANSPARENCY_DISABLED,"remote observer still sees opaque external glass: "+str(local_eye))
 	hub.update_exterior_glazing(hub.to_global(Vector3(91,13,0)))
 	check(glass.albedo_color.is_equal_approx(original_tint) and is_equal_approx(glass.roughness,original_roughness),"view changes do not overwrite original glass tint or wear")
+	check(sheet.transparency==glass.transparency and sheet.albedo_color.is_equal_approx(glass.albedo_color),
+		"near/far modes keep the same optical properties in each pane")
+	var common_trim := (hub.get_node("StarboardArrival/BowWindowHeader") as MeshInstance3D).material_override as ShaderMaterial
+	check(common_trim!=null and common_trim.get_shader_parameter(&"station_exterior_charcoal"),
+		"the common dark window frame retains the station finish")
+	for relative: String in ["StarboardArrival/BowWindowHeader","StarboardArrival/HubLowerGlazingSill",
+		"StarboardPanoramicMuseum/MuseumBaseRail","StarboardPanoramicMuseum/MuseumEndHeader",
+		"CoveredMuseumAtriumWalk/OutboardWindowMullion","SkybridgeBelowTrack/BridgeLowerGlazingTrim"]:
+		var frame: MeshInstance3D = hub.get_node(relative)
+		check(frame.material_override==common_trim,"same glass-frame finish at "+relative)
 	var hall:=hub.get_node("StarboardPanoramicMuseum")
 	check(hall.find_children("WarmExhibitionCase*","MeshInstance3D",false,false).is_empty(),"empty panoramic cases are removed")
 	check(hall.find_children("WarmExhibitPlinth*","MeshInstance3D",false,false).is_empty(),"bulky wooden plinths removed")
@@ -389,7 +402,7 @@ func _run() -> void:
 			var outer_hit:=space.intersect_ray(outer_roof)
 			check(not outer_hit.is_empty() and String(outer_hit.collider.name).begins_with("GalleryWalkCanopy"),"extended canopy covers the side walk")
 	var diagonal:=hub.get_node("CoveredMuseumAtriumWalk/OutboardDiagonalReturn") as MeshInstance3D
-	check(diagonal.material_override==hub._colors["glass"],"diagonal gap uses transparent glazing")
+	check(diagonal.material_override==hub._sheet_glass,"diagonal gap uses transparent glazing")
 	for z:float in [43.0,48.0,52.5]:
 		var x:=lerpf(110.2,114.2,(z-35.8)/19.0)-.10
 		var roof_ray:=PhysicsRayQueryParameters3D.create(hub.to_global(Vector3(x,24,z)),hub.to_global(Vector3(x,17,z)),1,[game.player.get_rid()])

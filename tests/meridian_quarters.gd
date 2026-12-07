@@ -239,6 +239,22 @@ func _run() -> void:
 			check(bounds.position.y>=-.35 and bounds.end.y<=.35 and bounds.end.z<-.07
 				and bounds.position.x>=-.72 and bounds.end.x<=.72,
 				"%s is framed within its row and wholly in front of its inset: %s"%[display.name,bounds])
+		if slot==1:
+			# Gridline exhibit must come from the same approved exterior as
+			# the equipped version, without the layer-zero legacy chassis.
+			for display: MeshInstance3D in [issued,super_model]:
+				var is_super := display==super_model
+				var finishes: Array[String] = []
+				for k in display.mesh.get_surface_count():
+					var skin := display.mesh.surface_get_material(k) as ShaderMaterial
+					check(skin!=null and skin.shader==preload("res://shaders/gridline_approved.gdshader"),
+						"Gridline display contains no fallback chassis surfaces")
+					if skin!=null:
+						finishes.append(skin.resource_name)
+						check(bool(skin.get_shader_parameter(&"super_shell"))==is_super,
+							"display uses the actual selected shell, not a blend of both")
+				check(finishes.has("Wood") and finishes.has("OpalBase") and finishes.has("OpalSuper")==is_super,
+					"both display tanks match their issued and Super configuration")
 		check(distinct_geometry(issued.mesh,super_model.mesh),
 			"Super %d is geometrically distinct from its issued variant"%slot)
 		var issued_low := (issued.transform * issued.mesh.get_aabb()).position.y

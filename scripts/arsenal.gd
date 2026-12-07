@@ -1543,12 +1543,10 @@ func _fire_round(locked: Dictionary) -> bool:
 			falloff_start, falloff_floor, int(DESTRUCTION_TIERS[slot]), breached_this_shot, slot, is_super, pressure_this_shot, cues)
 		if i==0 and wildlife_projectile_listener.is_valid():
 			wildlife_projectile_listener.call(origin,end)
-		# Standard non-energy roles already get muzzle/impact cues. Emitting
-		# a full ray-length mesh made those cues read like persistent beams.
-		if (is_super or slot==1) and (i == 0 or is_super or i % 2 == 0):
-			var line_life := 0.078 if slot==3 else (0.044 if is_super else 0.030)
-			var line_width := 0.026 if slot==3 else (0.018 if is_super else 0.009)
-			visuals.append({"end":end,"life":line_life,"radius":line_width})
+		# Full-length energy art belongs only to Gridline. Kinetic
+		# Supers and the earned minigun retain local muzzle/impact cues.
+		if _uses_gridline_beam() and i==0:
+			visuals.append({"end":end,"life":.044 if is_super else .030,"radius":.018 if is_super else .009})
 	_flush_combat_cues(cues,origin)
 	_report_fire(origin,float([70.0,59.0,39.0,105.0][slot]))
 	var flare := float([0.19,0.071,0.026,0.17][slot])
@@ -2363,12 +2361,15 @@ func _align_reward_muzzle() -> void:
 	var bore := Vector3(.047,0,-.263) if _reward_active(&"minigun") else Vector3(0,.052,-.534)
 	_barrel_end.position = _view.to_local(shell.to_global(bore))
 
+func _uses_gridline_beam() -> bool:
+	return slot==1 and not _reward_active(&"minigun")
+
 func _queue_shot_visual(origin: Vector3, aim: Vector3, tint: Color, flare: float,
 		lines: Array[Dictionary], smoke: float, rocket: Dictionary = {}, side: int=0) -> void:
 	var barrel := _second_barrel_end if side==1 else _barrel_end
 	_shot_visuals.append({"aim":aim,"tint":tint,"flare":flare,"lines":lines,
 		"smoke":smoke,"rocket":rocket,"slot":slot,"reward":_commander_reward,"side":side,
-		"gridline_optic":slot==1 and not _reward_active(&"minigun"),
+		"gridline_optic":_uses_gridline_beam(),
 		"fallback":barrel.global_position if is_instance_valid(barrel) else origin})
 
 func _flush_shot_visuals() -> void:
@@ -2385,8 +2386,8 @@ func _flush_shot_visuals() -> void:
 			var end: Vector3 = line["end"]
 			# Point-blank impacts can sit closer than the model's muzzle.
 			# Never draw a backwards tracer through the viewmodel.
-			if (end-at).dot(aim)>0.025:
-				_tracer(at,end,shot["tint"],line["life"],line["radius"],shot["gridline_optic"])
+			if shot["gridline_optic"] and (end-at).dot(aim)>0.025:
+				_tracer(at,end,line["life"],line["radius"])
 		var flight: Dictionary = shot["rocket"]
 		if not flight.is_empty() and is_instance_valid(flight.get("mesh")):
 			var mesh: Node3D = flight["mesh"]
@@ -2395,12 +2396,13 @@ func _flush_shot_visuals() -> void:
 				_update_rocket_draw(flight)
 				mesh.show()
 		if same_weapon:
-			_puff(Vector3.ZERO,shot["tint"],shot["flare"],.058,0.0,barrel)
+			_flash_at_barrel(barrel,shot["tint"],shot["flare"],shot["gridline_optic"])
 		if float(shot["smoke"])>0.0:
-			_puff(at+aim*.39,Color("#d4d4d1"),shot["smoke"],.23,2.0)
+			# A faint local wisp, not an opaque white sphere on the shot line.
+			_puff(at+aim*.18+Vector3.UP*.08,Color("#85766b"),float(shot["smoke"])*.61,.16,1.4,null,.18)
 	_shot_visuals.clear()
 
-func _tracer(from: Vector3, end: Vector3, tint: Color, life: float, radius: float, gridline_optic: bool=false) -> void:
+func _tracer(from: Vector3, end: Vector3, life: float, radius: float) -> void:
 	var direction: Vector3 = end - from
 	if direction.length_squared() < 0.001:
 		return
@@ -2411,18 +2413,32 @@ func _tracer(from: Vector3, end: Vector3, tint: Color, life: float, radius: floa
 	geometry.height = direction.length()
 	geometry.radial_segments = 5
 	mesh_instance.mesh = geometry
-	if gridline_optic:
-		var optic := _mat(GridlineOpalite.TRACER_ALBEDO,0.0,0.5,GridlineOpalite.TRACER_EMISSION)
-		optic.emission=GridlineOpalite.WINE_CRIMSON
-		mesh_instance.material_override=optic
-	else:
-		mesh_instance.material_override = _mat(tint, 0.0, 0.5, 2.1)
+	var optic := _mat(GridlineOpalite.TRACER_ALBEDO,0.0,0.5,GridlineOpalite.TRACER_EMISSION)
+	optic.emission=GridlineOpalite.WINE_CRIMSON
+	mesh_instance.material_override=optic
 	mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mesh_instance.name = "ShotTracer"
 	add_child(mesh_instance)
 	var basis := Basis(Quaternion(Vector3.UP, direction.normalized()))
 	mesh_instance.global_transform = Transform3D(basis, (end + from) * 0.5)
 	_effects.append({"mesh": mesh_instance, "life": life, "total": life, "grow": 0.0})
+
+func _flash_at_barrel(barrel: Node3D, tint: Color, size: float, energy: bool) -> void:
+	var flash := MeshInstance3D.new()
+	var shape := CylinderMesh.new()
+	shape.top_radius = size*.52
+	shape.bottom_radius = size*.045
+	shape.height = size*1.5
+	shape.radial_segments = 5
+	shape.rings = 0
+	flash.mesh = shape
+	flash.name = "MuzzleFlash"
+	flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	flash.material_override = _mat(tint if energy else tint.lerp(Color("#ec934c"),.64),0.0,.65,.82)
+	barrel.add_child(flash)
+	flash.position.z = -shape.height*.38
+	flash.rotation.x = PI*.5
+	_effects.append({"mesh":flash,"life":.043,"total":.043,"grow":0.0})
 
 func _puff(at: Vector3, tint: Color, radius: float, life: float, grow: float = 1.0, mount: Node3D = null, opacity: float=1.0) -> void:
 	var mesh_instance := MeshInstance3D.new()

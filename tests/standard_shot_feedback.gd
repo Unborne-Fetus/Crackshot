@@ -57,6 +57,7 @@ func _run() -> void:
 		arsenal.select_weapon(role)
 		arsenal.tick_timers(.2)
 		arsenal._tick_effects(1.0)
+		await process_frame
 		check(arsenal.fire_weapon(),"base shot fires for role %d"%role)
 		check(arsenal._shot_visuals.size()==1 and arsenal._shot_visuals[0].lines.size()==(1 if role==1 else 0),
 			"ordinary role %d queues expected non-beam/energy art"%role)
@@ -65,9 +66,28 @@ func _run() -> void:
 		var lines := 0
 		for effect: Dictionary in arsenal._effects:
 			var fx: MeshInstance3D = effect.mesh
-			flashes += int(fx.name==&"MuzzleFlash" or effect.life==.058)
+			if fx.name==&"MuzzleFlash":
+				flashes += 1
+				check(fx.mesh is CylinderMesh and fx.mesh.bottom_radius<fx.mesh.top_radius*.2 and float(effect.life)<.05,
+					"barrel feedback is brief and tapered, not a white sphere")
+			if fx.mesh is SphereMesh and fx.global_position.distance_to(arsenal._barrel_end.global_position)<.4:
+				check(float(effect.get("opacity",1.0))<=.2,"near-barrel wisps are translucent")
 			lines += int(fx.name==&"ShotTracer")
 		check(flashes==1 and lines==(1 if role==1 else 0),"actual emitted effects keep a short flash and only the Gridline optic")
+	for role: int in [2,0,3,1]:
+		arsenal.select_weapon(role)
+		arsenal.tick_timers(.4)
+		arsenal._tick_effects(1.0)
+		await process_frame
+		arsenal.super_remaining = 2.0
+		check(arsenal.fire_weapon(),"Super presentation fixture fires for role %d"%role)
+		check(arsenal._shot_visuals.size()==1 and arsenal._shot_visuals[0].lines.size()==(1 if role==1 else 0),
+			"only Gridline queues an energy beam even when a Super is active")
+		arsenal._flush_shot_visuals()
+		arsenal.super_remaining = 0.0
+	arsenal.select_weapon(1)
+	arsenal.set_commander_reward(&"minigun")
+	check(not arsenal._uses_gridline_beam(),"the earned minigun does not inherit Gridline's beam")
 	if failures==0:
 		print("CRACKSHOT STANDARD SHOT FEEDBACK PASS: clean sidearm takedown only for regular enemy, preserved hit dispatch and brief standard flashes")
 	quit(0 if failures==0 else 1)

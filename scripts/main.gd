@@ -332,7 +332,7 @@ func _ready() -> void:
 	var web_start := OS.has_feature("web")
 	touch_mode = MOBILE_TOUCH.detect()
 	if web_start:
-		# The title is 2D. Avoid rendering every hub shader and shadow at first
+		# The title uses an isolated 3D viewport. Avoid rendering the hub at first
 		# paint while WebAssembly is still building the procedural scene.
 		get_viewport().disable_3d = true
 		set_process(false)
@@ -4724,7 +4724,7 @@ func _build_ui() -> void:
 	if packaged_windows:
 		title_nav["TitleUpdates"] = ["CHECK FOR UPDATES",func(): pass]
 	title_nav["TitleClearSave"] = ["CLEAR SAVE",_ask_clear_save]
-	_title_screen.build_title(version,title_nav)
+	_title_screen.build_title(version,title_nav,arena.open_world)
 	menu.visibility_changed.connect(func():
 		if menu.visible:
 			front_backing.visible = not started and not dead and not is_instance_valid(_surface_workshop)

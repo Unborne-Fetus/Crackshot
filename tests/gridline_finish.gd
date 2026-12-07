@@ -118,7 +118,7 @@ func _run() -> void:
 	arsenal.select_weapon(1)
 	arsenal.set_commander_reward(&"minigun")
 	arsenal._queue_shot_visual(Vector3.ZERO,Vector3.FORWARD,Color.CYAN,.05,lines,0.0)
-	_expect(not bool(arsenal._shot_visuals[0].gridline_optic),"earned minigun keeps original tracer art")
+	_expect(not bool(arsenal._shot_visuals[0].gridline_optic),"earned minigun is not an energy-beam role")
 	if failures==0:
 		print("CRACKSHOT GRIDLINE FINISH PASS: approved materials, true deployment, slosh/reset, heat on new finish and queued tracer/reward isolation")
 	quit(int(failures>0))

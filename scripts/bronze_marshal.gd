@@ -8,6 +8,14 @@ const Contacts := preload("res://scripts/marshal_contact_parts.gd")
 static var _preview: ArrayMesh
 static var _reflection_parts: Dictionary = {}
 const LOOPING := ["idle","walk","sprint","crouch","crouch_walk","fall","slide","aim","climb","ride"]
+# Pitch corrections for the six imported slide joint tracks, in degrees.
+# The left boot leads; the right heel tucks underneath a bent knee.
+const SLIDE_PITCH := {
+	&"thigh.L": -1.1, &"shin.L": 11.3, &"foot.L": -7.2,
+	&"thigh.R": -9.8, &"shin.R": -18.6, &"foot.R": 33.4,
+}
+const SLIDE_CLIP := "field_pose/slide"
+static var _field_slide_library: AnimationLibrary
 var _animation: AnimationPlayer
 var _current := ""
 var _grounded := true
@@ -73,6 +81,7 @@ static func build(lower_only: bool) -> Node3D:
 	# not a second independently scheduled animation update.
 	if lower_only:
 		animator.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+		_attach_field_slide(animator)
 	for clip in LOOPING:
 		if animator.has_animation(clip):
 			animator.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
@@ -80,6 +89,29 @@ static func build(lower_only: bool) -> Node3D:
 		HipAccessory.attach_standing_preview(wrapper)
 	wrapper.call("play_clip","idle")
 	return wrapper
+
+static func _attach_field_slide(animator: AnimationPlayer) -> void:
+	if not animator.has_animation("slide"):
+		return
+	if _field_slide_library==null:
+		# Never mutate animation resources shared with the imported model or
+		# gear previews. All lower rigs can share this one derived clip.
+		var slide := animator.get_animation("slide").duplicate() as Animation
+		for track in slide.get_track_count():
+			var path := slide.track_get_path(track)
+			if slide.track_get_type(track)!=Animation.TYPE_ROTATION_3D or path.get_subname_count()!=1:
+				continue
+			var bone := path.get_subname(0)
+			if not SLIDE_PITCH.has(bone):
+				continue
+			var turn := Quaternion(Vector3.RIGHT,deg_to_rad(float(SLIDE_PITCH[bone])))
+			for key in slide.track_get_key_count(track):
+				var original: Quaternion = slide.track_get_key_value(track,key)
+				slide.track_set_key_value(track,key,(original*turn).normalized())
+		slide.loop_mode = Animation.LOOP_LINEAR
+		_field_slide_library = AnimationLibrary.new()
+		_field_slide_library.add_animation(&"slide",slide)
+	animator.add_animation_library(&"field_pose",_field_slide_library)
 
 func play_clip(clip: String) -> void:
 	if _animation==null or _current==clip or not _animation.has_animation(clip):
@@ -96,7 +128,7 @@ func locomotion(velocity: Vector3, grounded: bool, crouched: bool, sliding: bool
 	if not grounded:
 		play_clip("jump" if velocity.y>0.0 else "fall")
 	elif sliding:
-		play_clip("slide")
+		play_clip(SLIDE_CLIP if is_instance_valid(_animation) and _animation.has_animation(SLIDE_CLIP) else "slide")
 	elif _landing>0.0:
 		play_clip("land")
 	elif crouched:

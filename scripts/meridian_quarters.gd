@@ -453,6 +453,8 @@ func _build_weapon_display(slot: Node3D,artist: RefCounted,index: int,enhanced: 
 	if index==1:
 		Gridline.apply(rig)
 		Opalite.new().install(rig)
+		WeaponModels.GridlineConcept.install(rig)
+		WeaponModels.GridlineConcept.update_liquid(rig,1.0,Vector2.ZERO)
 	if enhanced:
 		artist.apply_form(rig,1.0,0.0)
 		if index==2:
@@ -479,7 +481,7 @@ func _bake_display_geometry(model: Node3D, slot: Node3D, display_name: String) -
 	var batches: Dictionary = {}
 	var inverse := slot.global_transform.affine_inverse()
 	for part: MeshInstance3D in model.find_children("*","MeshInstance3D",true,false):
-		if not part.visible or not part.is_visible_in_tree() or part.mesh==null:
+		if not part.visible or not part.is_visible_in_tree() or part.layers==0 or part.mesh==null:
 			continue
 		var placement := inverse*part.global_transform
 		for surface in part.mesh.get_surface_count():
