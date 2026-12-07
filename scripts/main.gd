@@ -1494,8 +1494,9 @@ func _update_utility_label() -> void:
 	var in_workshop := is_instance_valid(_surface_workshop)
 	var selection: int = Utility.RADIO if in_workshop else _utility_selected
 	var title: String = Utility.TITLES[selection]
-	utility_label.text = "%s %s" % ["RADIO" if touch_mode and in_workshop else ("KIT" if touch_mode else "E"),"" if touch_mode and in_workshop else title]
-	utility_label.text = utility_label.text.strip_edges()
+	var caption := ("%s %s" % ["RADIO" if touch_mode and in_workshop else ("KIT" if touch_mode else "E"),"" if touch_mode and in_workshop else title]).strip_edges()
+	if utility_label.text!=caption:
+		utility_label.text=caption
 	var enabled: bool
 	match selection:
 		Utility.BINOCULARS: enabled = _binoculars_active
@@ -1503,11 +1504,18 @@ func _update_utility_label() -> void:
 		_: enabled = _utility_light.visible
 	utility_label.modulate = AQUA if enabled else MUTED
 	if is_instance_valid(radio_status_label):
-		radio_status_label.text = _utility_radio.status_text()
-		radio_status_label.visible = not radio_status_label.text.is_empty()
-		if radio_status_label.visible and not touch_mode and _utility_radio.can_skip():
-			radio_status_label.text = "J SKIP / DOUBLE J RESTART / HOLD J CHOOSE  •  "+radio_status_label.text
-		_layout_radio_status()
+		var status: String = _utility_radio.status_text()
+		if not status.is_empty() and not touch_mode and _utility_radio.can_skip():
+			status = "J SKIP / DOUBLE J RESTART / HOLD J CHOOSE  •  "+status
+		_set_radio_status_text(status)
+
+func _set_radio_status_text(status: String) -> bool:
+	radio_status_label.visible = not status.is_empty()
+	if radio_status_label.text==status:
+		return false
+	radio_status_label.text=status
+	_layout_radio_status()
+	return true
 
 func _layout_radio_status() -> void:
 	var width := 254.0

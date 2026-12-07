@@ -1,5 +1,6 @@
 extends SceneTree
 const BodyRain := preload("res://tests/body_rain_regression.gd")
+const BodyVisibility := preload("res://tests/body_visibility_regression.gd")
 const LadderPitch := preload("res://tests/ladder_pitch_regression.gd")
 const NavigationFit := preload("res://tests/navigation_fit_regression.gd")
 const RewardRegression := preload("res://tests/reward_notice_regression.gd")
@@ -239,6 +240,9 @@ func _run() -> void:
 	LadderPitch.check_pitch(ladder,_check)
 	ladder.free()
 	BodyRain.check_finish(game.player._lower_suit,_check)
+	# Exercise the imported garment independently of the gameplay state.
+	var garment_body: Node3D = game.player._lower_suit
+	BodyVisibility.check_slide_pose(garment_body,_check)
 	if not failed:
 		print("CRACKSHOT WIDESCREEN PASS: 16:9, 21:9, 4:3 and anchored overlays")
 	quit(1 if failed else 0)

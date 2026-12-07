@@ -46,7 +46,16 @@ static func check_layout(game: Node,check: Callable) -> void:
 			"radio readout allocates room for wrapped text")
 		check.call(is_equal_approx(radio.offset_bottom,-92.0) and is_equal_approx(width,254.0),
 			"radio readout grows upward without overlapping the bottom panel")
+	var previous_visibility: bool = radio.visible
+	game._set_radio_status_text("RADIO STATUS A")
+	check.call(not game._set_radio_status_text("RADIO STATUS A"),
+		"unchanged radio status does not recalculate text geometry")
+	check.call(game._set_radio_status_text("RADIO STATUS B") and radio.visible,
+		"changed radio status updates the visible readout")
+	check.call(game._set_radio_status_text("") and not radio.visible,
+		"empty status hides the readout")
 	radio.text=previous
+	radio.visible=previous_visibility
 	game._layout_radio_status()
 
 	var lift: Label = game.lift_hint
