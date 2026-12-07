@@ -250,7 +250,12 @@ func _run() -> void:
 	for hanger:MeshInstance3D in hangers:
 		var bounds:AABB=hanger.transform*hanger.mesh.get_aabb()
 		check(absf(bounds.position.y-board_bounds.end.y)<.001 and absf(bounds.end.y-lintel_bounds.position.y)<.001,"hanger spans the real board-to-lintel gap")
-		check(signs.has_node(String(hanger.name)+"Body"),"hanger has matching collision")
+		var matches:=0
+		for body:StaticBody3D in signs.find_children("ArrivalPlaqueHanger*","StaticBody3D",false,false):
+			var collider:=body.get_child(0) as CollisionShape3D
+			if body.transform.is_equal_approx(hanger.transform) and collider.shape is BoxShape3D and (collider.shape as BoxShape3D).size.is_equal_approx((hanger.mesh as BoxMesh).size):
+				matches+=1
+		check(matches==1,"hanger has exactly one matching collision")
 	var bridge:=hub.get_node("SkybridgeBelowTrack") as Node3D
 	for label_:String in ["BridgeDeck","BridgeRoof"]:
 		var part:=bridge.get_node(label_) as MeshInstance3D
