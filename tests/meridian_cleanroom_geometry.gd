@@ -321,6 +321,18 @@ func _run() -> void:
 	_trace(Vector3(-94,11,60),Vector3(-94,11,35),28,"middle room reachable through shared passage")
 	_trace(Vector3(-94,11,35),Vector3(-104,11,35),12,"middle room interior access")
 	var port:=n.get_node("PortTraining")
+	for lane:float in [-4.4,4.4]:
+		for height:float in [12.4,14.05,16.5]:
+			var pane_hit:=cast(Vector3(-85.8,height,60.0+lane),Vector3(-88.2,height,60.0+lane))
+			_check(not pane_hit.is_empty() and String(pane_hit.collider.name).begins_with("TutorialPortalGlass"),"fixed side panes enclose the marked wide opening")
+	for lane:float in [-1.4,0.0,1.4]:
+		_check(cast(Vector3(-85.8,13.0,60.0+lane),Vector3(-88.2,13.0,60.0+lane)).is_empty(),"central pedestrian route stays open")
+	_check(cast(Vector3(-85.8,15.5,60.0),Vector3(-88.2,15.5,60.0)).get("collider")==port.get_node("TutorialPortalTransomBody"),"glazed transom closes overhead opening")
+	for room_index:int in 3:
+		var room_z:float=[60.0,35.0,-35.0][room_index]
+		var room_name:String=["Tutorial","PressureHall","SentryFoundry"][room_index]
+		_check(cast(Vector3(-85.8,17.65,room_z),Vector3(-88.2,17.65,room_z)).get("collider")==port.get_node(room_name+"LintelCapBody"),"lintel-to-roof joint is sealed")
+	_check(port.find_children("TutorialPortalSill*","MeshInstance3D",false,false).size()==2 and port.find_children("TutorialPortalJamb*","MeshInstance3D",false,false).size()==2 and port.has_node("TutorialPortalHeader"),"side and overhead glazing have fitted framing")
 	_check(port.find_children("TutorialLinkJamb*","StaticBody3D",false,false).is_empty() and port.find_children("PressureHallLinkJamb*","StaticBody3D",false,false).is_empty(),"both requested partitions removed")
 	_check(not port.get_node("CombatSimConnection").has_node("LinkWallBody"),"third requested partition removed")
 	for x:float in [-104.0,-98.0,-90.0]:

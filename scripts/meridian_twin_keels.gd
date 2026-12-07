@@ -1531,6 +1531,20 @@ func _port_rooms() -> void:
 			_box(n,rooms[i]+"EntryWing",Vector3(-87,14.4,z+dz),Vector3(.50,6.8,6.0),"glass",true)
 		_box(n,rooms[i]+"Bench",Vector3(-107.7,11.6,z),Vector3(6,1.2,4.5),"wood",true)
 		_box(n,rooms[i]+"Lintel",Vector3(-87,17.21,z),Vector3(.45,.70,10),"panel",true)
+		# A fitted cap closes the small slot between each existing lintel
+		# and the underside of its roof without lowering the opening.
+		_box(n,rooms[i]+"LintelCap",Vector3(-87,17.65,z),Vector3(.45,.18,10),"frame",true)
+		if i==0:
+			# Glaze the marked oversized opening, retaining a centered
+			# 3.6 m pedestrian route and the previously removed shutter.
+			for side:float in [-1.0,1.0]:
+				var center_z:=z+side*3.4
+				_box(n,"TutorialPortalGlass",Vector3(-87,13.93,center_z),Vector3(.50,5.86,3.2),"glass",true)
+				_box(n,"TutorialPortalSill",Vector3(-87,11.18,center_z),Vector3(.64,.36,3.2),"frame")
+				_box(n,"TutorialPortalJamb",Vector3(-87,13.93,z+side*1.88),Vector3(.64,5.86,.16),"frame")
+				_box(n,"TutorialOuterMullion",Vector3(-87,13.93,z+side*5.0),Vector3(.64,5.86,.16),"frame")
+			_box(n,"TutorialPortalTransom",Vector3(-87,15.63,z),Vector3(.50,2.46,3.6),"glass",true)
+			_box(n,"TutorialPortalHeader",Vector3(-87,14.46,z),Vector3(.64,.12,3.6),"frame")
 		if i==1:
 			# The former middle garage opening now joins the adjacent fixed panes.
 			_box(n,"SharedRoomEntryInfill",Vector3(-87,14.4,z),Vector3(.50,6.8,10.16),"glass",true)

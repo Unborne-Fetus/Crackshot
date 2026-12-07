@@ -36,9 +36,13 @@ func _run() -> void:
 	player.relocate_player(hub.to_global(Vector3(-83.8,11.06,60.0)))
 	for i in 2:
 		await physics_frame
-	for lane: float in [-4.4,0.0,4.4]:
-		_check(_crossing(hub,player,12.4,lane).is_empty(),"Tutorial opening clear")
+	for lane: float in [-1.4,0.0,1.4]:
+		_check(_crossing(hub,player,12.4,lane).is_empty(),"Tutorial pedestrian opening clear")
 		_check(_crossing(hub,player,14.05,lane).is_empty(),"no hidden raised leaf")
+	for lane:float in [-4.4,4.4]:
+		var pane:=_crossing(hub,player,12.4,lane)
+		_check(not pane.is_empty() and String(pane.collider.name).begins_with("TutorialPortalGlass"),"marked side opening has fixed solid glazing")
+	_check(_crossing(hub,player,15.5,0.0).get("collider")==hub.get_node("PortTraining/TutorialPortalTransomBody"),"transom seals above pedestrian opening")
 	_check(_crossing(hub,player,17.21,0.0).get("collider")==hub.get_node("PortTraining/TutorialLintelBody"),"original lintel remains")
 	player.relocate_player(hub.to_global(Vector3(-77.5,11.06,-35.0)))
 	for i in 2:

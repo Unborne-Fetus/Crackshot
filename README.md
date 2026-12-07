@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 535 (v0.535.0)
+
+- Fit framed side panes and a glazed transom into the oversized Tutorial entrance, preserving an always-open central pedestrian passage without restoring the shutter. Close the three training lintel-to-roof slots and verify glass collision, doorway clearance, framing and the independent existing entrances.
+
 ## Field Test 534 (v0.534.0)
 
 - Move the starboard searchlight beside the widening gallery return clear of the diagonal glass. Preserve its swept housing, mount, and beam alignment, and test the full swept clearance and deck footprint.
