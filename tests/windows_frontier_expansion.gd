@@ -239,6 +239,36 @@ func _run() -> void:
 		expect(not result.is_empty() and absf(float(result.get("position",Vector3.INF).y)-mark.y)<.08,
 			"terrain collision on both sides of the former border at %s"%mark)
 	expect(wide.colliders.size()<=8,"only explicitly streamed nearby tiles own terrain collision")
+	# The extended map already contains six authored outer lakes. Prove
+	# their real streamed surfaces and bed collision, not merely that
+	# coordinates were added to a landscape constant.
+	var wet_lakes:=0
+	for basin:Vector4 in World.FRONTIER_BASINS:
+		var center:=Vector2(basin.x,basin.y)
+		var cell:=wide._cell(center)
+		var depth:float=World.WATER_LEVEL-wide._rendered_height(center)
+		expect(depth>2.0 and wide._water_depth(center,cell)>0.0,"outer basin has a genuinely submerged center: "+str(center))
+		wide._ensure_chunk(cell)
+		wide._set_collision(cell,true)
+		var tile:Node3D=wide.chunks[cell]
+		var surface:=tile.get_node_or_null("WaterSurface") as MeshInstance3D
+		var rendered:=surface!=null and surface.mesh!=null and surface.mesh.get_surface_count()>0
+		expect(rendered,"outer basin streams actual water geometry: "+str(center))
+		if rendered:
+			expect(absf(surface.global_position.y-World.WATER_LEVEL)<.001 and surface.find_children("*","CollisionObject3D",true,false).is_empty(),"lake uses the shared flat non-solid surface")
+			expect(surface.material_override==wide._water_mat,"outer lake uses the animated inland water shader")
+		var feet:Vector3=wide._world(center,World.WATER_LEVEL-1.5)
+		expect(is_equal_approx(wide.pedestrian_water_surface_at(feet),World.WATER_LEVEL),"outer lake participates in normal swimming")
+		await physics_frame
+		await physics_frame
+		var bed:Vector3=wide._world(center,wide._rendered_height(center))
+		var hit:=wide.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(bed+Vector3.UP*2.0,bed-Vector3.UP*2.0,1))
+		expect(not hit.is_empty() and absf(float(hit.get("position",Vector3.INF).y)-bed.y)<.08,"outer lake retains its real terrain bed collider")
+		wet_lakes+=int(rendered and depth>2.0)
+		wide._forget_chunk(cell)
+		await process_frame
+	expect(wet_lakes==6,"all six additional outer-map lakes are present in the extended world")
+	print("WINDOWS OUTER LAKES: ",wet_lakes," / 6 streamed animated water bodies with real bed and swimming checks")
 	wide.free()
 	if failures==0:
 		print("CRACKSHOT WINDOWS FRONTIER PASS: 160 square miles, legacy coordinates, ride-through borders, sparse settlements, streamed relay arenas and stable unlocks")

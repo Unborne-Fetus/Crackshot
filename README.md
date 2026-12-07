@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 669 (v0.669.0)
+
+- Add native frontier regression coverage for all six previously authored outer-map lakes: submerged centers, streamed water surfaces and shared motion material, swimming queries and real lakebed collision. Retain their existing locations and avoid duplicate landscape features.
+
 ## Field Test 668 (v0.668.0)
 
 - Add independently filtered long swells in two directions to the middle-distance inland and offshore water. Retain the existing close ripples, shoreline seam, optical transmission, contact ring effects and flat collision-free surface. Add a fixed-camera offshore render regression beyond the fine ripple cutoff.
