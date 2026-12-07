@@ -57,20 +57,36 @@ func _run() -> void:
 		var rim_mesh:=keel.get_node("RecessedDeckRim") as MeshInstance3D
 		var trim_mesh:=keel.get_node("WarmRim") as MeshInstance3D
 		var rim_body:=keel.get_node("RecessedDeckRimBody") as StaticBody3D
-		var rim_shape:ConcavePolygonShape3D=rim_body.get_child(0).shape
+		var expected_sections:=9 if keel_name=="PortKeel" else 10
 		var expected_faces:=228 if keel_name=="PortKeel" else 264
 		_check(rim_mesh.mesh.get_faces().size()==expected_faces and trim_mesh.mesh.get_faces().size()==expected_faces,"all original rim spans plus transit cut caps retained: "+keel_name)
 		_check(_closed_mesh(rim_mesh.mesh) and _closed_mesh(trim_mesh.mesh),"rim and light have welded watertight mitered corners: "+keel_name)
-		_check(rim_shape.get_faces().size()==rim_mesh.mesh.get_faces().size() and rim_shape.backface_collision,"rim solid shares exact visible shell: "+keel_name)
+		_check(rim_body.get_child_count()==expected_sections,"one convex solid per retained rim span: "+keel_name)
+		var visual_vertices:=rim_mesh.mesh.get_faces()
+		for child:Node in rim_body.get_children():
+			var shape:ConvexPolygonShape3D=(child as CollisionShape3D).shape
+			_check(shape.points.size()==8,"solid section has eight authored profile corners")
+			for point:Vector3 in shape.points:
+				var matches:=false
+				for visual:Vector3 in visual_vertices:
+					if visual.is_equal_approx(point):
+						matches=true
+						break
+				_check(matches,"solid vertex matches visual miter")
 		_check(absf(rim_mesh.get_aabb().end.y-12.13)<.001 and absf(trim_mesh.get_aabb().end.y-12.19)<.001,"rim and trim preserve original vertical datums: "+keel_name)
 		_check(not keel.has_node("WarmRimBody"),"decorative trim adds no collision")
 		var sign_x:float=-1.0 if keel_name=="PortKeel" else 1.0
 		# Query just the rim collider, because roofs and the route itself can
 		# also cross a long ray. All eight actual corner centres remain solid.
 		for corner:Vector2 in n._keel_footprint:
-			var at:=Vector3(sign_x*corner.x,12.15,corner.y)
-			var hit:=cast(at,at-Vector3.UP*.20)
-			_check(hit.get("collider")==rim_body,"corner join remains solid: "+str(at))
+			var at:=Vector3(sign_x*corner.x,12.16,corner.y)
+			# Avoid rays coincident with the zero-width shared convex edge.
+			var supported:=0
+			for delta:Vector3 in [Vector3(.06,0,.06),Vector3(-.06,0,.06),Vector3(.06,0,-.06),Vector3(-.06,0,-.06)]:
+				var hit:=cast(at+delta,at+delta-Vector3.UP*.20)
+				if hit.get("collider")==rim_body:
+					supported+=1
+			_check(supported>=2,"corner join remains solid across nearby samples: "+str(at))
 		for part:String in ["ThrusterHousing","ThrusterCore"]:
 			var meshes:=keel.find_children(part+"*","MeshInstance3D",false,false)
 			var bodies:=keel.find_children(part+"*","StaticBody3D",false,false)
