@@ -91,6 +91,7 @@ var _party_far_trim:Array[MeshInstance3D]=[]
 var _rainbow_exhausts: Array[StandardMaterial3D] = []
 var _exhaust_plumes: Array[StandardMaterial3D] = []
 var _exhaust_meshes: Array[MeshInstance3D] = []
+const EXHAUST_PHASE_PERIOD := TAU*10.0 # Exact common period of 2.1 and 1.6 rad/s pulses.
 var _exhaust_phase := 0.0
 var _party_spots: Array[SpotLight3D] = []
 var _party_beams: Array[MeshInstance3D] = []
@@ -3006,7 +3007,7 @@ func _prepare_party_lenses() -> void:
 func set_underside_rainbow(enabled: bool,delta: float,kickstart:=false) -> void:
 	var dt:=clampf(delta,0.0,.1)
 	if dt>0.0:
-		_exhaust_phase=fposmod(_exhaust_phase+dt,120.0)
+		_exhaust_phase=fposmod(_exhaust_phase+dt,EXHAUST_PHASE_PERIOD)
 		for i in _exhaust_meshes.size():
 			var p:=_exhaust_meshes[i]
 			var pulse:=sin(_exhaust_phase*2.1+float(i)*1.73)

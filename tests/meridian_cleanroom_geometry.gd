@@ -177,6 +177,19 @@ func _run() -> void:
 		for part: String in ["ChamferedPlating","ShadowChine"]:
 			var body:=keel.get_node_or_null(NodePath(part+"Body")) as StaticBody3D
 			_check(body!=null and body.get_child_count()==1 and body.get_child(0).shape is ConcavePolygonShape3D,"structural collision matches "+keel_name+"/"+part)
+	# Exercise the exact visual clock boundary. A wrapping pulse must not
+	# pop to a different scale merely because the clock was bounded.
+	var saved_exhaust_phase:float=n._exhaust_phase
+	n._exhaust_phase=n.EXHAUST_PHASE_PERIOD-.0015
+	n.set_underside_rainbow(false,.001)
+	var exhaust_scales:Array[Vector3]=[]
+	for plume:MeshInstance3D in n._exhaust_meshes:
+		exhaust_scales.append(plume.scale)
+	n.set_underside_rainbow(false,.001)
+	_check(n._exhaust_phase<.001,"exhaust visual clock wraps at its shared period")
+	for i in n._exhaust_meshes.size():
+		_check(n._exhaust_meshes[i].scale.distance_to(exhaust_scales[i])<.001,"each plume pulse is continuous across the clock wrap")
+	n._exhaust_phase=saved_exhaust_phase
 	# Test the real underside from both sides, away from all eight nozzle
 	# housings. The older exterior collision reports concern the carrier
 	# itself, not the deliberately non-solid exhaust decorations.
