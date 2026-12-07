@@ -36,9 +36,11 @@ float cloud(vec2 q) {
 vec3 stone_tint(vec2 q, vec2 seed, float footprint) {
 	// The caller measures derivatives before selecting active projections.
 	// Avoid both undefined branch-local derivatives and invisible noise work.
+	// Area mean of the resolved vein field (150000 stratified samples).
+	vec3 mean_stone = vec3(.08469,.03240,.13221);
 	float grain_detail=1.0-smoothstep(.035,.15,footprint);
 	if (grain_detail<=.001) {
-		return vec3(.091,.032,.143);
+		return mean_stone;
 	}
 	vec2 at=q+seed;
 	float low=cloud(at*2.8);
@@ -54,7 +56,7 @@ vec3 stone_tint(vec2 q, vec2 seed, float footprint) {
 		* smoothstep(.44,.73,cloud(at*vec2(4.1,3.5))) * .31;
 	vec3 vein_mix = mix(vec3(.014,.005,.027),vec3(.065,.017,.109),low*.56+curl*.38);
 	vein_mix = mix(vein_mix,vec3(.232,.081,.342),halo);
-	return mix(vec3(.091,.032,.143),mix(vein_mix,vec3(.387,.218,.565),max(thread,wisp)),grain_detail);
+	return mix(mean_stone,mix(vein_mix,vec3(.387,.218,.565),max(thread,wisp)),grain_detail);
 }
 
 void fragment() {

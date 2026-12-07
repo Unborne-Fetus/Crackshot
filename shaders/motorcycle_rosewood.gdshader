@@ -38,10 +38,16 @@ void fragment() {
 	// Noise can cancel the linear grain derivative at isolated pixels.
 	// The underlying fiber spacing remains the minimum footprint.
 	float aa = max(.009,max(fwidth(line),fwidth(uv.y)*142.0));
-	float width = mix(.065,.217,mottle);
-	float vein = (1.0-smoothstep(width,width+.059+aa*.4,abs(fract(line)-.5)))
-		*(1.0-smoothstep(.21,1.0,aa));
 	float mottle_detail=1.0-smoothstep(.22,.95,length(fwidth(uv*vec2(5.8,22.0))));
+	float width = mix(.065,.217,mottle);
+	float fiber_detail = 1.0-smoothstep(.21,1.0,aa);
+	// Integrate the resolved groove profile over one complete period.
+	// At subpixel distances it remains a dark pigment contribution,
+	// rather than disappearing and brightening the entire finish.
+	float average_width = mix(.141,width,mottle_detail);
+	float vein_mean = 2.0*average_width+.0626;
+	float resolved_vein = 1.0-smoothstep(width,width+.059+aa*.4,abs(fract(line)-.5));
+	float vein = mix(vein_mean,resolved_vein,fiber_detail);
 	float quiet = mix(.50,smoothstep(.14,.86,mottle),mottle_detail);
 	vec3 plum = vec3(.040,.009,.018);
 	vec3 burgundy = vec3(.097,.023,.027);
