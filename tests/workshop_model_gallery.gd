@@ -246,6 +246,17 @@ func _run() -> void:
 	assert(room._distant.get_item_list().size()>=DISPLAY_TOTAL,"the mesh library contains every catalog item")
 	var labels := room.get_children().filter(func(node): return node is Label3D)
 	assert(labels.all(func(node): return not node.double_sided and not node.no_depth_test),"signs must never render mirror text through their backs")
+	var exit_caption := room.get_node_or_null("MuseumExitWayfinding") as Label3D
+	assert(exit_caption!=null and exit_caption.has_meta(&"sign_safe_area"),"exit wayfinding has an explicit fitted area")
+	for node: Node in room.find_children("*","Label3D",true,false):
+		var caption := node as Label3D
+		if not caption.has_meta(&"sign_safe_area"):
+			continue
+		var safe: Vector2 = caption.get_meta(&"sign_safe_area")
+		var measured: Vector2 = Room.SignFit.dimensions(caption)
+		assert(safe.is_finite() and safe.x>0.0 and safe.y>0.0 and measured.is_finite()
+			and measured.x<=safe.x+.001 and measured.y<=safe.y+.001,
+			"fitted museum caption stays within its authored area: "+str(caption.get_path()))
 	for wing in Room.AXES.size():
 		var axis: Vector3 = Room.AXES[wing]
 		var backing := room.get_node("WingDirectoryBack%d"%wing) as MeshInstance3D
