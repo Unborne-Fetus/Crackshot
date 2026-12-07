@@ -157,9 +157,17 @@ func _run() -> void:
 	for cardinal: String in ["N","S","W","E"]:
 		var compass:=room.get_node("BasinCompass"+cardinal) as Label3D
 		var compass_extent:Vector2=Room.SignFit.dimensions(compass)
+		var backing:=room.get_node("BasinCompassPlaque"+cardinal) as MeshInstance3D
+		var plaque_bounds:=backing.transform*backing.get_aabb()
 		assert(compass.text==cardinal and compass.basis.z.dot(Vector3.UP)>.999)
-		assert(compass.position.y>rim_top+.003 and compass.position.y<rim_top+.010,"compass glyphs clear the rim without visibly floating")
-		assert(compass_extent.x<=.121 and compass_extent.y<=.121,"compass lettering fits its assigned area")
+		assert(absf(plaque_bounds.position.y-rim_top)<.001,"compass plaque sits on its rail")
+		var supported:=false
+		for rail:AABB in rim_bounds:
+			supported=supported or (plaque_bounds.position.x<rail.end.x and plaque_bounds.end.x>rail.position.x and plaque_bounds.position.z<rail.end.z and plaque_bounds.end.z>rail.position.z)
+		assert(supported and plaque_bounds.position.x>=table_bounds.position.x and plaque_bounds.end.x<=table_bounds.end.x and plaque_bounds.position.z>=table_bounds.position.z and plaque_bounds.end.z<=table_bounds.end.z,"plaque overlaps a rail and stays within the tabletop")
+		assert(maxf(absf(backing.position.x),absf(backing.position.z))-.066>Room.MODEL_SPAN*.5,"compass plaque clears terrain relief")
+		assert(compass.position.y>plaque_bounds.end.y+.003 and compass.position.y<plaque_bounds.end.y+.010,"compass glyph clears its backing")
+		assert(Vector2(compass.position.x,compass.position.z).is_equal_approx(Vector2(backing.position.x,backing.position.z)) and compass_extent.x<=plaque_bounds.size.x-.019 and compass_extent.y<=plaque_bounds.size.z-.019,"compass lettering fits its actual backing")
 	for i in Room.MAP_SITE_LEGEND.size()-1:
 		var legend := room.get_node("BasinMapLegend%d"%i) as Label3D
 		var area: Vector2 = legend.get_meta(&"sign_safe_area")

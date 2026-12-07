@@ -407,13 +407,16 @@ func _build_basin_table(steel: Material, shell: Material, brass: Material) -> vo
 	title.name = "BasinSurveyTitle"
 	SignFit.fit(title,Vector2(1.80,.17))
 	# North is negative table Z, matching the actual survey transform.
-	# The rim reaches y=1.0975; keep the horizontal glyphs just above it.
-	const COMPASS_Y := 1.1025
-	for cardinal: Array in [["N",Vector3(0,COMPASS_Y,-1.535)],["S",Vector3(0,COMPASS_Y,1.535)],["W",Vector3(-1.535,COMPASS_Y,0)],["E",Vector3(1.535,COMPASS_Y,0)]]:
-		var letter := _cloth_label(cardinal[0],cardinal[1],Color("#fff0cb"),.003,5.)
+	# The narrow brass rim alone cannot support the full compass glyph.
+	# Seat a small dark plaque on each rail, inside the table footprint.
+	const COMPASS_PLATE_Y := 1.1075
+	for cardinal: Array in [["N",Vector3(0,COMPASS_PLATE_Y,-1.55)],["S",Vector3(0,COMPASS_PLATE_Y,1.55)],["W",Vector3(-1.55,COMPASS_PLATE_Y,0)],["E",Vector3(1.55,COMPASS_PLATE_Y,0)]]:
+		var at: Vector3 = cardinal[1]
+		_box(at,Vector3(.132,.020,.132),shell,"BasinCompassPlaque"+String(cardinal[0]))
+		var letter := _cloth_label(cardinal[0],at+Vector3.UP*.015,Color("#fff0cb"),.003,5.)
 		letter.name="BasinCompass"+String(cardinal[0])
 		letter.rotation.x=-PI*.5
-		SignFit.fit(letter,Vector2(.12,.12))
+		SignFit.fit(letter,Vector2(.112,.112))
 	# The near vertical rim leaves the relief and walking space unobstructed.
 	# Only Windows has frontier stops; Web retains the original seven labels.
 	var legend_count := MAP_SITE_LEGEND.size() if expanded else MAP_SITE_LEGEND.size()-1
