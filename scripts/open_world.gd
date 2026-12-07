@@ -3787,8 +3787,9 @@ func _field_cover(holder: Node3D,key: Vector2i, origin: Vector2, extent: Vector2
 		if not _growth_clearance_in_cell(cover_at,12.0,key):
 			continue
 		var kind := biome_at(cover_at)
-		var width := scatter.randf_range(1.45,4.10)
-		var height := scatter.randf_range(.52,2.05)
+		var envelope := BasinFlora.field_growth_envelope(kind)
+		var width := scatter.randf_range(envelope.x,envelope.y)
+		var height := scatter.randf_range(envelope.z,envelope.w)
 		var slope := Vector3(-dx,.8,dy).normalized()
 		var lean := Basis(Quaternion(Vector3.UP,slope))
 		var yaw := Basis(Vector3.UP,scatter.randf_range(-PI,PI))

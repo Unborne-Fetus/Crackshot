@@ -32,6 +32,12 @@ class RecordWorld extends "res://scripts/open_world.gd":
 					port_ribbonwood_neighbors += 1
 			if not _growth_clearance(q,20.0 if canopy else (12.0 if cover else 9.5)):
 				safe = false
+			if cover:
+				var kind:int=int(label.trim_prefix(FIELD_COVER_PREFIX))
+				var envelope:Vector4=FLORA.field_growth_envelope(kind)
+				var measured:Vector3=transform.basis.get_scale()
+				if measured.x<envelope.x-.001 or measured.x>envelope.y+.001 or measured.y<envelope.z-.001 or measured.y>envelope.w+.001 or absf(measured.x-measured.z)>.001:
+					safe=false
 			if _trail_distance(q,watched)<24.0:
 				routed += 1
 
@@ -256,6 +262,15 @@ func _run() -> void:
 	var ordinary_key: Vector2i = world._cell(Vector2(-3350.0,300.0))
 	if world.field_cover_budget(ordinary_key,true,false)!=Vector2(2.35,1260) or world.field_cover_budget(ordinary_key,true,true)!=Vector2(2.75,840) or world.field_cover_budget(ordinary_key,false)!=Vector2(3.35,630):
 		art_failed=true
+	var envelopes:Dictionary={}
+	for biome in 6:
+		var envelope:Vector4=FLORA.field_growth_envelope(biome)
+		if envelopes.has(envelope) or envelope.x<1.45 or envelope.y>4.70 or envelope.z<.48 or envelope.w>2.45 or envelope.x>=envelope.y or envelope.z>=envelope.w:
+			art_failed=true
+		envelopes[envelope]=true
+	if envelopes.size()!=6:
+		art_failed=true
+	print("BASIN FIELD GROWTH: six distinct bounded visual envelopes; original placement budget preserved")
 	var cover_profiles := {}
 	var textured_cover := 0
 	var textured_understory := 0

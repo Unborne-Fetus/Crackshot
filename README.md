@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 664 (v0.664.0)
+
+- Give all six Basin habitats separate field-cover growth envelopes: broad scrub and prism fans, narrow tall reeds, taller ghost lamps and fuller bladegrass and wine fronds. Preserve seeded placement draws, instance budgets, meshes and collision. Audit actual submitted transforms and growth bounds.
+
 ## Field Test 663 (v0.663.0)
 
 - Keep the minimap inside compact viewports in both desktop and touch layouts, preserving its logical map range, circular proportions and normal-size placement. Verify both layouts and restoration in presentation regression.
