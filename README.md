@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 637 (v0.637.0)
+
+- Remove decorative outdoor settlement and fortress facade captions while retaining functional dispatch and lift labels. Audit actual landmark builders and loaded fortress districts; geometry and collision remain unchanged.
+
 ## Field Test 636 (v0.636.0)
 
 - Filter subpixel turbulence in the decorative Meridian motorcycle display haze while retaining its mean brightness and shared depth. Native rendering confirms near and distant display visibility.
