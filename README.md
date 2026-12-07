@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 709 (v0.709.0)
+
+- Consolidate the merged report corrections, including Meridian signage, glazing and structural finishes, museum exhibit orientation checks, miniature road materials, and suit weather regression coverage.
+- Release verification is required before closing the associated reports.
+
 ## Field Test 708 (v0.708.0)
 
 - Keep exterior illumination consistent when descending from the port roof onto the inboard race supports; add coverage of the recorded route and preserve the covered deck profile.
