@@ -109,7 +109,10 @@ func _process(delta: float) -> void:
 			gains[i] = 0.0
 		if i != active and not voices[i].playing and voices[i].stream != null:
 			voices[i].stream = null
-	var fading := active >= 0 and float(gains[1-active]) > 0.0
+	var active_stopped := active >= 0 and not voices[active].playing
+	# A stopped incoming lane is reusable even while the outgoing voice
+	# still has a live envelope. Do not evict that audible outgoing voice.
+	var fading := active >= 0 and not active_stopped and float(gains[1-active]) > 0.0
 	if current == Mood.RIDE:
 		release_hold = 0.0
 	elif desired >= current:
@@ -123,9 +126,9 @@ func _process(delta: float) -> void:
 			var voice := voices[active]
 			ending = not voice.playing or voice.stream.get_length()-voice.get_playback_position() <= BLEND
 		if ending or active_manual_title!=requested_title or (requested_title.is_empty() and current!=next):
-			_start(next)
+			_start(next, active_stopped)
 	for i in voices.size():
-		var target := 1.0 if audible and i == active else 0.0
+		var target := 1.0 if audible and i == active and voices[i].playing else 0.0
 		gains[i] = move_toward(gains[i], target, delta/BLEND)
 		var level := LEVEL_DB + linear_to_db(maxf(.0001, sin(float(gains[i])*PI*.5)))
 		# Stable gain requires no repeated mixer update. Release only a fully
@@ -182,14 +185,14 @@ static func _bus_for_title(title: String) -> StringName:
 		AudioServer.add_bus_effect(index,deharsh)
 	return SOFT_SCORE_BUS
 
-func _start(mood: Mood) -> void:
+func _start(mood: Mood, reuse_active: bool = false) -> void:
 	var title := _next_score_title(mood) if requested_title.is_empty() else requested_title
 	var stream := load(recording_path(title)) as AudioStreamOggVorbis
 	if stream == null:
 		return
 	if active < 0:
 		active = 0 if float(gains[0])<=float(gains[1]) else 1
-	else:
+	elif not reuse_active:
 		active = 1-active
 	current = mood
 	active_manual_title = requested_title

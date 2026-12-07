@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 653 (v0.653.0)
+
+- Recover interrupted original-score crossfades immediately without discarding the still-audible outgoing recording. Keep stopped voices silent and preserve independent audio envelopes. Focused score integration checks exercise actual playback, radio, charging pod presentation, widescreen and exported recording availability.
+
 ## Field Test 652 (v0.652.0)
 
 - Check all four bow furnishing footprints against the constructed, asymmetric glazing envelope and extend the bidirectional glass collision probe to three positions along each pane at three heights.

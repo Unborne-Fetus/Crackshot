@@ -64,6 +64,16 @@ func _run() -> void:
 	score._process(.1)
 	expect(score.active==first and score.active_manual_title=="the_salt_wire" and score.voices[first].playing,"ended outgoing voice releases lane immediately for queued track")
 	expect(score.gains[first]>0.0 and score.gains[first]<.1,"reused silent lane begins with a fresh envelope")
+	var surviving_stream := score.voices[second].stream
+	var surviving_gain: float = score.gains[second]
+	score.voices[first].stop()
+	score.direct(true,Score.Mood.ROAM,"meridian_daybreak")
+	score._process(.05)
+	expect(score.active==first and score.active_manual_title=="meridian_daybreak" and score.voices[first].playing,
+		"interrupted incoming lane can immediately restart without waiting for outgoing silence")
+	expect(score.voices[second].playing and score.voices[second].stream==surviving_stream and score.gains[second]>0.0
+		and score.gains[second]<surviving_gain,"the still-audible outgoing lane retains its recording and continues fading")
+	expect(is_equal_approx(score.gains[first],.05/Score.BLEND),"interrupted incoming lane starts with a fresh envelope")
 	score.direct(false,Score.Mood.ROAM)
 	score._process(Score.BLEND)
 	expect(score.active==-1 and score.gains==[0.0,0.0] and score.voices[0].stream==null and score.voices[1].stream==null,"disabling score releases both streams")
