@@ -5272,6 +5272,16 @@ func _hostile_fort_proxy(land: RefCounted,at: Vector3) -> void:
 		land.put(at+Vector3(side*10.8,18.2,-.12),Vector3(1.6,4.0,1.65),
 			Basis(Vector3.FORWARD,-side*.20),FrontierLand.OXIDE,false,false)
 
+func _meridian_horizon_proxy(land: RefCounted,at: Vector3) -> void:
+	# A subdued, broad twin-keel silhouette at beyond-carrier
+	# distances, not a bright vertical marker above its roof.
+	var carrier_origin := at+MeridianBase.NEW_HUB_OFFSET+Vector3.UP*MeridianBase.FLIGHT_RISE
+	for side: float in [-1.0,1.0]:
+		var keel := carrier_origin+Vector3(side*91.0,7.0,0.0)
+		land.part(keel,Vector3(50.0,8.0,196.0),0.0,FrontierLand.STEEL)
+		land.part(keel+Vector3.UP*8.0,Vector3(36.0,6.0,112.0),0.0,FrontierLand.SLATE)
+	land.part(carrier_origin+Vector3.UP*12.0,Vector3(182.0,4.0,9.0),0.0,FrontierLand.OXIDE)
+
 func _refresh_proxies(center: Vector2i,only: Dictionary = {}) -> void:
 	var coarse := _coarse_key(center)
 	for group: Vector2i in _proxy_nodes.keys():
@@ -5318,14 +5328,7 @@ func _refresh_proxies(center: Vector2i,only: Dictionary = {}) -> void:
 				if kind==0 and id in FORT_IDS:
 					_hostile_fort_proxy(land,at)
 				elif kind==0 and id==HUB_SITE:
-					# A subdued, broad twin-keel silhouette at beyond-carrier
-					# distances, not a bright vertical marker above its roof.
-					var carrier_origin := at+MeridianBase.NEW_HUB_OFFSET+Vector3.UP*MeridianBase.FLIGHT_RISE
-					for side: float in [-1.0,1.0]:
-						var keel := carrier_origin+Vector3(side*91.0,7.0,0.0)
-						land.part(keel,Vector3(50.0,8.0,196.0),0.0,FrontierLand.STEEL)
-						land.part(keel+Vector3.UP*8.0,Vector3(36.0,6.0,112.0),0.0,FrontierLand.SLATE)
-					land.part(carrier_origin+Vector3.UP*12.0,Vector3(182.0,4.0,9.0),0.0,FrontierLand.OXIDE)
+					_meridian_horizon_proxy(land,at)
 				elif kind==0:
 					var d := 10.0
 					var rise := 17.0 if POIS[id][2]!="anomaly" else 23.0
