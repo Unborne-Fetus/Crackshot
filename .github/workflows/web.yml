@@ -53,6 +53,8 @@ jobs:
             sudo apt-get install -y ffmpeg
           fi
           python3 tools/stage_vector_radio.py
+      - name: Stage recomposed original soundtrack
+        uses: ./.github/actions/stage-original-score
       - name: Render field scenes in Godot Compatibility mode
         shell: bash
         env:

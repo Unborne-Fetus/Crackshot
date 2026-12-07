@@ -77,6 +77,8 @@ jobs:
             sudo apt-get install -y ffmpeg
           fi
           python3 tools/stage_vector_radio.py
+      - name: Stage recomposed original soundtrack
+        uses: ./.github/actions/stage-original-score
       - name: Cross-export and validate the Windows executable
         shell: bash
         run: |
@@ -152,6 +154,8 @@ jobs:
             sudo apt-get install -y ffmpeg
           fi
           python3 tools/stage_vector_radio.py
+      - name: Stage recomposed original soundtrack
+        uses: ./.github/actions/stage-original-score
       - name: Verify source update, mirror, and focused regressions
         shell: bash
         env:
