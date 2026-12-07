@@ -3,14 +3,27 @@ extends SubViewportContainer
 ## source packets as the gameplay sky; it isn't a baked menu image.
 
 const BODY_SHADER := preload("res://shaders/title_solar_planet.gdshader")
+const SUN_SHADER := preload("res://shaders/title_solar_sun.gdshader")
 const SKY_DETAIL := preload("res://art/basin_planet_detail.png")
+# Indexed by shader material, not orbital order. The rocky world is
+# nearest, then Ashfall Basin, Verdant, and the ringed giant.
 const DISPLAY := [
-	["PlayableWorld",Vector3(-1.44,-.76,.28),1.22],
-	["RingedGiant",Vector3(1.36,.88,-.50),.92],
-	["CrateredSatellite",Vector3(-2.37,1.27,-.44),.46],
-	["VerdantPlanet",Vector3(2.49,-1.19,-.22),.66],
+	["PlayableWorld",4.05,.72,330.0,2.58],
+	["RingedGiant",8.50,.85,540.0,.60],
+	["CrateredSatellite",2.35,.38,240.0,5.76],
+	["VerdantPlanet",5.85,.58,420.0,4.80],
 ]
+const ORBIT_Y_SCALE := .83
+const ORBIT_DEPTH_SCALE := .557763
+const ORBIT_ROLL := .19
+const SUN_RADIUS := 1.23
+# Encloses the entire tilted outer orbit plus the ring mesh and a safe margin.
+const FRAME_HALF_EXTENT := Vector2(10.45,9.14)
+const RING_ENVELOPE := 1.43
+const REDRAW_PERIOD := 1.0/30.0
 
+var elapsed := 0.0
+var next_redraw := 0.0
 var render_view: SubViewport
 var stage: Node3D
 var bodies: Array[MeshInstance3D] = []
@@ -33,23 +46,23 @@ func setup(world: Node) -> void:
 	stage = Node3D.new()
 	render_view.add_child(stage)
 	var camera := Camera3D.new()
-	camera.position = Vector3(0,0,10)
+	camera.position = Vector3(0,0,22)
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.size = 7.8
+	camera.size = FRAME_HALF_EXTENT.x*2.0
 	camera.keep_aspect = Camera3D.KEEP_WIDTH
 	stage.add_child(camera)
 	camera.make_current()
 	var world_env := WorldEnvironment.new()
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_COLOR
-	environment.background_color = Color("#0c121b")
+	environment.background_color = Color("#080b18")
 	world_env.environment = environment
 	stage.add_child(world_env)
 	for i in DISPLAY.size():
 		var spec: Array = DISPLAY[i]
 		var body := MeshInstance3D.new()
 		body.name = spec[0]
-		body.position = spec[1]
+		body.position = orbit_position(i,0.0)
 		var sphere := SphereMesh.new()
 		sphere.radius = spec[2]
 		sphere.height = 2.0*sphere.radius
@@ -65,28 +78,62 @@ func setup(world: Node) -> void:
 		stage.add_child(body)
 	_add_star()
 	_add_rings(bodies[1])
+	_add_nebula()
 	_add_stars()
 	visibility_changed.connect(_visibility)
 	resized.connect(_fit)
 	_visibility()
 
+static func orbit_position(body_kind: int, seconds: float) -> Vector3:
+	var spec: Array = DISPLAY[body_kind]
+	var angle: float = spec[4]+fposmod(seconds,spec[3])*TAU/spec[3]
+	return _orbit_point(spec[1],angle)
+
+static func _orbit_point(radius: float, angle: float) -> Vector3:
+	var projected := Vector2(cos(angle),sin(angle)*ORBIT_Y_SCALE).rotated(ORBIT_ROLL)*radius
+	return Vector3(projected.x,projected.y,sin(angle)*ORBIT_DEPTH_SCALE*radius)
+
+func _place_bodies() -> void:
+	for i in bodies.size():
+		var body := bodies[i]
+		body.position = orbit_position(i,elapsed)
+		var sunlight := -body.position
+		# A soft camera-side fill keeps the terrain readable during crescent phases.
+		sunlight = sunlight.normalized()+Vector3(0,0,.85)
+		body.material_override.set_shader_parameter(&"local_sun",sunlight.normalized())
+
+func _process(delta: float) -> void:
+	elapsed += delta
+	next_redraw -= delta
+	if next_redraw>0.0:
+		return
+	next_redraw = REDRAW_PERIOD+fmod(next_redraw,REDRAW_PERIOD)
+	_place_bodies()
+	render_view.render_target_update_mode = SubViewport.UPDATE_ONCE
+
 func _add_star() -> void:
 	var star := MeshInstance3D.new()
 	star.name = "SystemStar"
-	var sphere := SphereMesh.new()
-	sphere.radius = .18
-	sphere.height = .36
-	star.mesh = sphere
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.albedo_color = Color("#ffe0ac")
-	star.material_override = m
+	var disc := QuadMesh.new()
+	disc.size = Vector2.ONE*(2.0*SUN_RADIUS/.61)
+	star.mesh = disc
+	var sun_finish := ShaderMaterial.new()
+	sun_finish.shader = SUN_SHADER
+	star.material_override = sun_finish
 	stage.add_child(star)
-	star.position = Vector3(-.96,.74,-2.0)
-	for i in 3:
-		var halo := _ellipse(0.22+i*.10,0.22+i*.10,Color(1.0,.67,.32,.32-float(i)*.08))
-		stage.add_child(halo)
-		halo.position = star.position
+
+func _add_nebula() -> void:
+	var nebula := MeshInstance3D.new()
+	nebula.name = "Nebula"
+	var backdrop := QuadMesh.new()
+	backdrop.size = Vector2(42.0,31.0)
+	nebula.mesh = backdrop
+	nebula.position.z = -8.0
+	var finish := ShaderMaterial.new()
+	finish.shader = SUN_SHADER
+	finish.set_shader_parameter(&"nebula",true)
+	nebula.material_override = finish
+	stage.add_child(nebula)
 
 func _add_rings(giant: MeshInstance3D) -> void:
 	var ring_plane := Node3D.new()
@@ -96,7 +143,7 @@ func _add_rings(giant: MeshInstance3D) -> void:
 	for i in 7:
 		var ring := MeshInstance3D.new()
 		var torus := TorusMesh.new()
-		torus.inner_radius = 1.22+i*.051
+		torus.inner_radius = 1.055+i*.054
 		torus.outer_radius = torus.inner_radius+.035
 		torus.rings = 96
 		torus.ring_segments = 6
@@ -107,36 +154,37 @@ func _add_rings(giant: MeshInstance3D) -> void:
 		material.albedo_color = Color("#c9a788").lerp(Color("#776e86"),float(i)/8.0)
 		ring.material_override = material
 		ring_plane.add_child(ring)
-	for i in 4:
-		var orbit := _ellipse(1.08+i*.62,.46+i*.26,Color(0.63,.71,.77,.29-float(i)*.043))
+	for j in DISPLAY.size():
+		var orbit := _orbit_guide(DISPLAY[j][1],Color(.52,.60,.77,.32))
+		orbit.name = "OrbitGuide%d"%j
 		stage.add_child(orbit)
-		orbit.position = Vector3(.06,.19,-2.8)
-		orbit.rotation_degrees.z = 17
 
-func _ellipse(rx: float, ry: float, color: Color) -> MeshInstance3D:
+func _orbit_guide(radius: float, color: Color) -> MeshInstance3D:
 	var shape := ImmediateMesh.new()
 	shape.surface_begin(Mesh.PRIMITIVE_LINE_STRIP)
-	for i in range(97):
-		var angle := float(i)*TAU/96.0
-		shape.surface_add_vertex(Vector3(cos(angle)*rx,sin(angle)*ry,0))
+	for i in range(193):
+		var angle := float(i)*TAU/192.0
+		var point := _orbit_point(radius,angle)
+		# Track the real trajectory in screen space, while keeping guides behind bodies.
+		shape.surface_add_vertex(Vector3(point.x,point.y,-6.0))
 	shape.surface_end()
 	var material := StandardMaterial3D.new()
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	material.albedo_color = color
-	var view := MeshInstance3D.new()
-	view.mesh = shape
-	view.material_override = material
-	return view
+	var guide := MeshInstance3D.new()
+	guide.mesh = shape
+	guide.material_override = material
+	return guide
 
 func _add_stars() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 63018
 	var geometry := ImmediateMesh.new()
 	geometry.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in 175:
-		var center := Vector3(rng.randf_range(-5.0,5.0),rng.randf_range(-4.0,4.0),-4.0)
-		var dot_size := rng.randf_range(.003,.013)
+	for i in 760:
+		var center := Vector3(rng.randf_range(-24.0,24.0),rng.randf_range(-24.0,24.0),-7.0)
+		var dot_size := rng.randf_range(.012,.041)
 		geometry.surface_set_color(Color("#c2d3e0")*rng.randf_range(.36,.90))
 		geometry.surface_add_vertex(center+Vector3(-dot_size,-dot_size,0))
 		geometry.surface_add_vertex(center+Vector3(0,dot_size,0))
@@ -154,20 +202,23 @@ func _add_stars() -> void:
 func _fit() -> void:
 	if not is_instance_valid(render_view):
 		return
-	# Stretch scales the 3D framing to the physical UI resolution. Keep a
-	# single render on visibility/resize rather than an always-running scene.
-	stretch_shrink = clampi(ceili(maxf(size.x/1440.0,size.y/1080.0)),1,4)
+	# Fit the full orbit rather than framing just the initial positions.
+	stretch_shrink = clampi(ceili(maxf(size.x/960.0,size.y/810.0)),1,4)
 	var camera := render_view.get_camera_3d()
-	camera.size = maxf(7.45,5.0*size.x/maxf(1.0,size.y))
+	camera.size = 2.0*maxf(FRAME_HALF_EXTENT.x,FRAME_HALF_EXTENT.y*size.x/maxf(1.0,size.y))
 	_visibility()
 
 func _visibility() -> void:
 	if not is_instance_valid(render_view):
 		return
-	if not is_visible_in_tree():
+	var active := is_visible_in_tree()
+	set_process(active)
+	if not active:
 		render_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		return
 	if survey==null and is_instance_valid(source_world):
 		survey = source_world.title_survey_texture()
 		bodies[0].material_override.set_shader_parameter(&"basin_survey",survey)
+	_place_bodies()
+	next_redraw = REDRAW_PERIOD
 	render_view.render_target_update_mode = SubViewport.UPDATE_ONCE

@@ -32,6 +32,11 @@ func _run() -> void:
 		names.append(bodies[i].name)
 		check(bodies[i].mesh is SphereMesh and bodies[i].material_override.get_shader_parameter(&"body_kind")==i,"each body has real separate planet geometry and materials")
 	check(names==expected and bodies[1].has_node("SkyGiantRings") and solar.stage.has_node("SystemStar"),"the playable world, all three skybox bodies and a central star are present")
+	check_orbits(solar)
+	var start_position: Vector3 = bodies[2].position
+	for i in 12:
+		await process_frame
+	check(bodies[2].position.distance_to(start_position)>.001,"the visible home screen actually advances its orbit")
 	var planet_shader: Shader = bodies[3].material_override.shader
 	check(planet_shader.code.contains("fwidth(projection)") and planet_shader.code.contains("resolved_field(projection*31.0")
 		and planet_shader.code.contains("clouds=mix(clouds"),"tiny title planets filter unresolved fine detail and preserve cloud coverage")
@@ -53,6 +58,11 @@ func _run() -> void:
 	check(play.get_node(play.focus_neighbor_bottom)==title.buttons["TitleOptions"],"explicit keyboard/controller navigation")
 	title.buttons["TitleOptions"].pressed.emit()
 	check(game.options_card.is_visible_in_tree() and not title.visible and not game.playing,"Options is the real options card and suppresses the title")
+	var hidden_elapsed: float = solar.elapsed
+	for i in 3:
+		await process_frame
+	check(not solar.is_processing() and solar.render_view.render_target_update_mode==SubViewport.UPDATE_DISABLED
+		and solar.elapsed==hidden_elapsed,"modal screens stop orbital animation and viewport rendering")
 	game._close_options()
 	check(title.visible and title.buttons["TitleOptions"].has_focus(),"Options returns to title focus")
 	title.buttons["TitleChangelog"].pressed.emit()
@@ -159,6 +169,34 @@ func _run() -> void:
 	if errors==0:
 		print("CRACKSHOT TITLE MENU PASS: four live solar-system bodies, actual Basin survey, measured text bounds, distinct Pause, real setup/navigation, portrait and widescreen")
 	quit(int(errors>0))
+
+func check_orbits(solar: SubViewportContainer) -> void:
+	var orbital_order: Array[int] = [2,0,3,1]
+	var periods: Array[float] = [240.0,330.0,420.0,540.0]
+	var prior_orbit := 0.0
+	var prior_envelope: float = solar.SUN_RADIUS
+	for j in orbital_order.size():
+		var i := orbital_order[j]
+		var period := periods[j]
+		var start: Vector3 = solar.orbit_position(i,0.0)
+		var turn: Vector3 = solar.orbit_position(i,period*.50)
+		check(start.distance_to(solar.orbit_position(i,period))<.00001
+			and (start+turn).length()<.00001 and start.distance_to(solar.orbit_position(i,period*.25))>1.0,
+			"each orbit makes precisely one full turn at its own requested period")
+		var envelope: float = solar.RING_ENVELOPE if i==1 else solar.bodies[i].mesh.radius
+		var radius: float = solar.DISPLAY[i][1]
+		# A projection by the stated tilt scales all pair distances by at
+		# least ORBIT_Y_SCALE; the bound holds even at unrelated phases.
+		check((radius-prior_orbit)*solar.ORBIT_Y_SCALE>prior_envelope+envelope,
+			"independent orbits cannot overlap the sun, planets or rings")
+		prior_orbit = radius
+		prior_envelope = envelope
+		var inside := true
+		for step in 720:
+			var position: Vector3 = solar.orbit_position(i,period*step/720.0)
+			inside = inside and absf(position.x)+envelope<solar.FRAME_HALF_EXTENT.x
+			inside = inside and absf(position.y)+envelope<solar.FRAME_HALF_EXTENT.y
+		check(inside,"all 720 orbit samples, including rings, fit the responsive camera")
 
 func assert_no_type_overlap(title: Panel, viewport: Vector2, face: String) -> void:
 	var bounds := Rect2(Vector2.ZERO,viewport)
