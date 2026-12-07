@@ -4,6 +4,11 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 681 (v0.681.0)
+
+- Isolate the field utility regression from saved binocular preferences so Web release checks still verify both tools against a clean settings profile.
+- Keep the museum bridge and rear gallery seam checks independent; both run without a duplicate fixture variable.
+
 ## Field Test 680 (v0.680.0)
 
 - Butt both skybridge museum-neck panes against the perpendicular gallery glass at x=71.89 and the two decorative shoe rails against the thicker base-rail face at x=71.78. Remove crossing glazing while preserving the original roof, doorway, jambs and solid pane thickness. Verify both contact strips and twelve directional collision probes.

@@ -664,7 +664,7 @@ func _run() -> void:
 	# The perpendicular museum entrance panes and neck panes meet at
 	# the actual outer face of the gallery, with no crossed glass.
 	var entry_museum:=n.get_node("StarboardPanoramicMuseum")
-	var joined_corners:=0
+	var joined_museum_neck_corners:=0
 	for neck_pane:MeshInstance3D in bridge_necks:
 		var neck_bounds:AABB=neck_pane.transform*neck_pane.mesh.get_aabb()
 		for gallery_pane:MeshInstance3D in entry_museum.find_children("MuseumGalleryGlass*","MeshInstance3D",false,false):
@@ -673,13 +673,13 @@ func _run() -> void:
 			var gallery_bounds:AABB=gallery_pane.transform*gallery_pane.mesh.get_aabb()
 			_check(absf(neck_bounds.end.x-gallery_bounds.position.x)<.001,"bridge neck glass butts against the museum pane without crossing it")
 			_check(minf(neck_bounds.end.z,gallery_bounds.end.z)>maxf(neck_bounds.position.z,gallery_bounds.position.z),"perpendicular pane edges share a sealed contact strip")
-			joined_corners+=1
+			joined_museum_neck_corners+=1
 			for height:float in [12.0,13.5,15.0]:
 				var sample:=Vector3(neck_bounds.end.x-.12,height,neck_pane.position.z)
 				var contact_a:=cast(sample-Vector3.BACK*.30,sample+Vector3.BACK*.30)
 				var contact_b:=cast(sample+Vector3.BACK*.30,sample-Vector3.BACK*.30)
 				_check(not contact_a.is_empty() and not contact_b.is_empty(),"neck remains solid from both sides near museum return")
-	_check(joined_corners==2,"both museum neck corners have matching gallery panes")
+	_check(joined_museum_neck_corners==2,"both museum neck corners have matching gallery panes")
 	for shoe:MeshInstance3D in bridge.find_children("MuseumNeckLowerGlazingTrim*","MeshInstance3D",false,false):
 		var shoe_bounds:AABB=shoe.transform*shoe.mesh.get_aabb()
 		_check(absf(shoe_bounds.end.x-71.78)<.001,"neck shoe ends at the thicker museum base rail outer plane")
