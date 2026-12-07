@@ -1321,7 +1321,8 @@ func _bridge() -> void:
 		_box(n,"LitSafetySil",Vector3(0,DECK_Y+1.12,z),Vector3(131.8,.105,.18),"light")
 		for i in 15:
 			var x:=-66.+float(i)*9.42857
-			_box(n,"BridgeGlazingMullion",Vector3(x,DECK_Y+2.58,z),Vector3(.23,5.25,.25),"frame")
+			# Upright supports extend past the pane and share its exact frame datum.
+			_box(n,"BridgeGlazingMullion",Vector3(x,DECK_Y+2.58,z),Vector3(.23,5.25,.25),"frame",true)
 			if i<14:
 				var xx:=x+9.42857
 				var y:=DECK_Y+.29 if i%2==0 else DECK_Y+4.95
