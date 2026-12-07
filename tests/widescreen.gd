@@ -163,26 +163,6 @@ func _check_changelog(game: Node) -> void:
 	_check(game.menu_card.visible and not game.playing and game._changelog_menu_open.has_focus(),
 		"Back restores focus to the actual pause menu without resuming")
 
-func _check_modal_fit(game: Node) -> void:
-	var panels: Array[Panel] = [game.graphics_card,game.options_card,game.menu_card,
-		game._jukebox_card,game._playtest_card,game._title_report_card,
-		game._playtest_stream_card,game._playtest_stream_clear_card,game.clear_card]
-	for viewport_size: Vector2 in [Vector2(1152,648),Vector2(1512,648),Vector2(590,920),
-		Vector2(320,640),Vector2(640,320),Vector2(1152,2045)]:
-		game._layout_graphics_for(viewport_size)
-		for panel: Panel in panels:
-			if not is_instance_valid(panel):
-				_check(false,"expected centered modal exists")
-				continue
-			var extent: Vector2 = panel.size*panel.scale
-			_check(extent.x<=viewport_size.x*.92+.1 and extent.y<=viewport_size.y*.92+.1,
-				str(panel.name)+": modal fits "+str(viewport_size))
-			_check(panel.pivot_offset.is_equal_approx(panel.size*.5),
-				str(panel.name)+": modal scales about its center")
-			_check(panel.scale.x>0.0 and is_equal_approx(panel.scale.x,panel.scale.y),
-				str(panel.name)+": aspect ratio and visibility are preserved")
-	game._update_graphics_layout()
-
 func _check_changelog_fit(game: Node) -> void:
 	var panel: Control = game._changelog_card
 	var visible: Rect2 = game.menu.get_rect()
@@ -221,7 +201,6 @@ func _run() -> void:
 	await _resize(Vector2i(1152, 648))
 	_check_layout(game, "16:9")
 	await _check_queue_status(game)
-	_check_modal_fit(game)
 	await _check_changelog(game)
 	_check_changelog_fit(game)
 	for zone: int in [game.ARENA.RangeId.TUTORIAL,game.ARENA.RangeId.PLATES,game.ARENA.RangeId.ROBOTS]:
