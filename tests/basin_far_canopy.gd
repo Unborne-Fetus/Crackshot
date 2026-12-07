@@ -55,13 +55,15 @@ func _run()->void:
 	if hub_index>=0:
 		var hub_cell:Vector2i=w._cell(World.HUB_MAP)
 		var only:Dictionary={hub_group:true}
-		w._update_party_ship_visibility(1550.0*1550.0)
+		var marked_position := Vector3(0.0,96.01,-6829.38)
+		var marked_distance_squared:float=w._map(marked_position).distance_squared_to(World.HUB_MAP)
+		w._update_party_ship_visibility(marked_distance_squared)
 		w._refresh_proxies(hub_cell,only)
 		check(w.base.visible and hub_index in w._proxy_exclusions[hub_group],"visible carrier excludes its overlapping skyline")
 		w._update_party_ship_visibility(1800.0*1800.0)
 		check(w._dirty_proxy_groups.has(hub_group),"ship visibility change invalidates its skyline immediately")
 		w._refresh_proxies(hub_cell,only)
-		check(not w.base.visible and not hub_index in w._proxy_exclusions[hub_group],"hidden carrier retains its distant silhouette")
+		check(not w.base.visible and hub_index not in w._proxy_exclusions[hub_group],"hidden carrier retains its distant silhouette")
 		w._party_ship_show=true
 		w._update_party_ship_visibility(1800.0*1800.0)
 		w._refresh_proxies(hub_cell,only)
