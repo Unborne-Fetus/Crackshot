@@ -38,6 +38,9 @@ const ROAD_INNER := 49.0
 const ROAD_OUTER := 64.0
 const ARRIVAL_FOOT := Vector3(91,0,151)
 const ARRIVAL_THRESHOLD := Vector3(91,DECK_Y,96)
+const PORT_RAMP_THRESHOLD := Vector3(-91,DECK_Y,96)
+const PORT_RAMP_FOOT := Vector3(-91,0,166)
+const PORT_RAMP_APRON_END := 178.0
 const HUB_SPAWN := Vector3(91,DECK_Y+.05,69)
 const PORT_LANDING := Vector3(-70,DECK_Y+.05,0)
 const STARBOARD_LANDING := Vector3(70,DECK_Y+.05,0)
@@ -186,6 +189,7 @@ func _ready() -> void:
 	_keel(1.0)
 	_build_party_beams()
 	_arrival()
+	_port_arrival()
 	_museum()
 	_port_rooms()
 	_port_profile()
@@ -417,7 +421,7 @@ func _keel(side: float) -> void:
 		var cuts: Array[Vector2] = []
 		if i==7:
 			cuts.append(Vector2((-4.5-a.y)/(b.y-a.y),(4.5-a.y)/(b.y-a.y)))
-		if i==5 and side>0:
+		if i==5:
 			cuts.append(Vector2((97.0-a.x)/(b.x-a.x),(85.0-a.x)/(b.x-a.x)))
 		var spans: Array=[Vector2(0,1)] if cuts.is_empty() else [
 			Vector2(0,minf(cuts[0].x,cuts[0].y)),Vector2(maxf(cuts[0].x,cuts[0].y),1)]
@@ -1008,6 +1012,51 @@ static func _bow_shoulder_profile(edge: float) -> PackedVector3Array:
 
 const BOW_GLAZING_NEAR_T := .75/37.0
 const BOW_GLAZING_FAR_T := 27.25/37.0
+
+func _port_arrival() -> void:
+	# Independent lower-deck access, with no changes to the skybridge.
+	# The same physical deck edge and asphalt finish as starboard.
+	var n:=_parent("PortArrival")
+	var foot:=PORT_RAMP_FOOT-Vector3.UP*arrival_drop
+	var high:=PORT_RAMP_THRESHOLD
+	var midpoint:=(foot+high)*.5
+	var low:=foot-midpoint
+	var top:=high-midpoint
+	var road:=_surface()
+	_quad(road,low+Vector3.LEFT*5.5,top+Vector3.LEFT*5.5,
+		top+Vector3.RIGHT*5.5,low+Vector3.RIGHT*5.5)
+	_finish(n,"PortSlopingArrivalLane",road,"road",true)
+	(n.get_node("PortSlopingArrivalLane") as MeshInstance3D).position=midpoint
+	(n.get_node("PortSlopingArrivalLaneBody") as StaticBody3D).position=midpoint
+	var landing:=_surface()
+	var end:=Vector3(foot.x,foot.y,PORT_RAMP_APRON_END)
+	_quad(landing,end+Vector3.LEFT*5.5,foot+Vector3.LEFT*5.5,
+		foot+Vector3.RIGHT*5.5,end+Vector3.RIGHT*5.5)
+	_finish(n,"PortRampLanding",landing,"road",true)
+	var underside:=_surface()
+	var a:=low+Vector3.LEFT*5.5
+	var b:=low+Vector3.RIGHT*5.5
+	var c:=top+Vector3.RIGHT*5.5
+	var d:=top+Vector3.LEFT*5.5
+	var inset:=Vector3.DOWN*.30
+	_quad(underside,a+inset,b+inset,c+inset,d+inset)
+	_quad(underside,a,a+inset,d+inset,d)
+	_quad(underside,b,c,c+inset,b+inset)
+	_quad(underside,a,b,b+inset,a+inset)
+	_quad(underside,c,d,d+inset,c+inset)
+	_finish(n,"PortArrivalRampSoffit",underside,"rim")
+	(n.get_node("PortArrivalRampSoffit") as MeshInstance3D).position=midpoint
+	for index in range(1,10):
+		var at:=foot.lerp(high,float(index)/10.0)+Vector3.UP*.023
+		_box(n,"PortRoadCentreDash",at,Vector3(.14,.035,1.9),"paint",false,
+			Basis(Vector3.RIGHT,atan2(DECK_Y-foot.y,70.0)))
+	for side:float in [-1.0,1.0]:
+		var offset:=Vector3(side*5.52,.56,0)
+		_beam(n,"PortRoadGuard",foot+offset,high+offset,.83,"rim",true)
+		_beam(n,"PortRoadEdgeLight",foot+offset+Vector3.UP*.44,high+offset+Vector3.UP*.44,.08,"light")
+		# Short returns meet the hull rim at its actual cut endpoints.
+		_beam(n,"PortRoadGuardJoin",high+offset,high+Vector3(side*6.0,.56,-.01),.44,"rim")
+		_beam(n,"PortRoadEdgeLightJoin",high+offset+Vector3.UP*.44,high+Vector3(side*6.0,1.145,-.01),.075,"light")
 
 func _arrival() -> void:
 	var foot := dry_ramp_foot()
@@ -2210,6 +2259,10 @@ func layout_zone(world_at: Vector3) -> StringName:
 		var height:=lerpf(DECK_Y,-arrival_drop,(p.z-96.0)/55.0)
 		if p.y>=height-.35 and p.y<height+3.8:
 			return &"arrival_ramp"
+	if p.z>=96.0 and p.z<=PORT_RAMP_APRON_END and absf(p.x+91.0)<=5.7:
+		var port_grade:=lerpf(DECK_Y,-arrival_drop,clampf((p.z-96.0)/70.0,0.0,1.0))
+		if p.y>=port_grade-.35 and p.y<port_grade+3.8:
+			return &"arrival_ramp"
 	if p.x>=66.0 and p.x<=116.0 and p.z>37.0 and p.z<=96.0 and p.y>=DECK_Y-.3 and p.y<17.80:
 		return &"hub"
 	# The covered stern extends beyond the legacy rectangular cutoff.
@@ -2368,7 +2421,7 @@ func use_game_materials(game: Dictionary) -> Array[ShaderMaterial]:
 				mesh.material_override=game[mapping[finish]]
 				break
 		var label_:=String(mesh.name)
-		if label_=="SlopingArrivalLane" and game.has(&"ramp"):
+		if label_ in ["SlopingArrivalLane","PortSlopingArrivalLane","PortRampLanding"] and game.has(&"ramp"):
 			mesh.material_override=game[&"ramp"]
 		elif label_=="BridgeDeck" and game.has(&"deck"):
 			mesh.material_override=game[&"deck"]
@@ -2407,7 +2460,7 @@ func use_game_materials(game: Dictionary) -> Array[ShaderMaterial]:
 		var mat: Material = null
 		if label_.begins_with("RoadGuard") or label_.begins_with("ThrusterCore"):
 			mat=game.get(&"exposed_rail")
-		elif label_.begins_with("SlopingArrivalLane"):
+		elif label_.begins_with("SlopingArrivalLane") or label_.begins_with("PortSlopingArrivalLane") or label_.begins_with("PortRampLanding"):
 			mat=game.get(&"ramp")
 		elif label_.begins_with("FlightDeck") or label_.begins_with("BridgeDeck"):
 			mat=game.get(&"deck")

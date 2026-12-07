@@ -96,6 +96,17 @@ func _run() -> void:
 	for key: StringName in [&"TrainingTutorial",&"TrainingPlates",&"TrainingFoundry"]:
 		var p:Vector3=hub.service_anchor(key)
 		_expect(not _cast(level,p+Vector3.UP*.8,p-Vector3.UP*.3).is_empty(),"training rooms have actual deck collisions")
+	# Verify the independent port access against the actual streamed
+	# Basin terrain, not only the standalone station model.
+	for x_offset:float in [-3.8,0.0,3.8]:
+		for step in range(1,28):
+			var z:=96.0+70.0*float(step)/28.0
+			var y:=lerpf(11.0,-hub.arrival_drop,(z-96.0)/70.0)
+			var at:=hub.to_global(Vector3(-91.0+x_offset,y,z))
+			var surface:=_cast(level,at+Vector3.UP*.5,at-Vector3.UP*.5)
+			_expect(surface.get("collider")==hub.get_node("PortArrival/PortSlopingArrivalLaneBody"),"port ramp floor on integrated terrain")
+		var landing:=hub.to_global(Vector3(-91.0+x_offset,-hub.arrival_drop,173.0))
+		_expect(_cast(level,landing+Vector3.UP*.5,landing-Vector3.UP*.5).get("collider")==hub.get_node("PortArrival/PortRampLandingBody"),"port apron clears streamed Basin terrain")
 	for descending: bool in [true,false]:
 		var start_local:Vector3=Vector3(91,11.09,82) if descending else Vector3(91,-hub.arrival_drop+.12,156)
 		actor.reset_player(hub.to_global(start_local))

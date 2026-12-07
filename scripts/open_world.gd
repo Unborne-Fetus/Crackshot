@@ -2271,6 +2271,13 @@ func _surveyed_approach_grade(p: Vector2, h: float) -> float:
 		var shoulder := 1.0-smoothstep(8.0,27.0,absf(local.x))
 		var approach := smoothstep(156.0,166.0,local.y) * (1.0-smoothstep(196.0,229.0,local.y))
 		h = lerpf(h,minf(h,_site_heights[HUB_SITE]),shoulder*approach)
+	# Port ramp landing in the same Basin datum as the existing station.
+	# Local ship (-91,166..178) maps to (-182,-80..-92) relative to
+	# HUB_MAP; feather only this small landing and its shoulders.
+	if _site_heights.size()>HUB_SITE and absf(local.x+182.0)<30.0 and local.y>-120.0 and local.y<-52.0:
+		var lateral:=1.0-smoothstep(12.0,30.0,absf(local.x+182.0))
+		var lengthwise:=smoothstep(-120.0,-100.0,local.y)*(1.0-smoothstep(-70.0,-52.0,local.y))
+		h=lerpf(h,float(_site_heights[HUB_SITE])-.07,lateral*lengthwise)
 	return _ash_ravine_escape_grade(p,_cinder_crossing_grade(p,h))
 
 # Field report 2fdcac34: the ravine floor is walkable lengthwise, but the

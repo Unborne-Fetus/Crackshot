@@ -57,8 +57,8 @@ func _run() -> void:
 		var rim_mesh:=keel.get_node("RecessedDeckRim") as MeshInstance3D
 		var trim_mesh:=keel.get_node("WarmRim") as MeshInstance3D
 		var rim_body:=keel.get_node("RecessedDeckRimBody") as StaticBody3D
-		var expected_sections:=9 if keel_name=="PortKeel" else 10
-		var expected_faces:=228 if keel_name=="PortKeel" else 264
+		var expected_sections:=10
+		var expected_faces:=264
 		_check(rim_mesh.mesh.get_faces().size()==expected_faces and trim_mesh.mesh.get_faces().size()==expected_faces,"all original rim spans plus transit cut caps retained: "+keel_name)
 		_check(_closed_mesh(rim_mesh.mesh) and _closed_mesh(trim_mesh.mesh),"rim and light have welded watertight mitered corners: "+keel_name)
 		_check(rim_body.get_child_count()==expected_sections,"one convex solid per retained rim span: "+keel_name)
@@ -148,6 +148,13 @@ func _run() -> void:
 	_check(is_equal_approx(glazing.albedo_color.a,Color("#eeeeee4a").a*.25),"cleaned glazing retains reduced tint")
 	_check(is_equal_approx(glazing.albedo_color.r,glazing.albedo_color.b),"cleaned glazing remains neutral")
 	_trace(Vector3(91,0,150.9),Vector3(91,11.,95.99),35,"arrival ramp")
+	for lane:float in [-3.8,0.0,3.8]:
+		_trace(Vector3(-91+lane,0,165.9),Vector3(-91+lane,11,95.99),35,"independent port ramp")
+		_trace(Vector3(-91+lane,0,166.1),Vector3(-91+lane,0,177.8),10,"port ramp apron")
+		_check(cast(Vector3(-91+lane,12.0,93.0),Vector3(-91+lane,12.0,97.0)).is_empty(),"port hull rim opening clears the actual deck")
+	var port_arrival:=n.get_node("PortArrival")
+	_check(port_arrival.find_children("PortRoadGuard*","StaticBody3D",false,false).size()==2,"port access has two physical side rails")
+	_check(n.layout_zone(Vector3(-91,6.5,130))==&"arrival_ramp","port ramp shares arrival-zone semantics")
 	var arrival:=n.get_node("StarboardArrival")
 	_check_roof_slab(arrival,"IntegratedBowOverhang","IntegratedBowSoffit")
 	var bow_body:=arrival.get_node("IntegratedBowOverhangBody")
