@@ -28,6 +28,8 @@ const DISTANT_INSPECTION_START := 39.0
 const IMMEDIATE_SHELL := 4.0
 const IMMEDIATE_LOAD_BUDGET := 3
 const DETAIL_FOCUS_MIN := .63
+# cos(1 degree): a tiny stable heading deadband for streamed exhibits.
+const DETAIL_HEADING_DOT := .999847695
 const MAX_VISIBLE := 40
 const MAP_SAMPLES := 73
 const FRONTIER_MAP_SAMPLES := 97
@@ -927,14 +929,21 @@ func update_case(world_position: Vector3, world_look: Vector3 = Vector3.ZERO) ->
 	var facing := look.length_squared()>.025
 	if facing:
 		look = look.normalized()
-		_last_planar_look = look
+		# Keep a stable heading anchor through sub-degree mouse jitter.
+		# Compare to the anchor, not the previous sample, so a slow deliberate
+		# turn still updates as soon as it crosses the deadband.
+		if _last_planar_look.is_zero_approx() or look.dot(_last_planar_look)<DETAIL_HEADING_DOT:
+			_last_planar_look = look
+		look = _last_planar_look
 	elif look_3d.length_squared()>.025 and not _last_planar_look.is_zero_approx():
 		# A real camera looking almost vertically still has an aisle heading.
-		# Preserve its last horizontal direction so pitching down from a
-		# jump does not suddenly replace most exhibits with coarse proxies.
-		# Explicit Vector3.ZERO callers retain proximity-only selection.
+		# Preserve the same selection anchor through a jump or pitch change.
 		look = _last_planar_look
 		facing = true
+	else:
+		# Explicit Vector3.ZERO callers retain proximity-only selection and
+		# reset the heading anchor before the next oriented inspection.
+		_last_planar_look = Vector2.ZERO
 	# The proximity caption continues to follow the nearest plinth. The
 	# heavier render selection is separate: don't let stands behind the
 	# camera take every slot from the specimens ahead in the same row.

@@ -78,6 +78,12 @@ func _run() -> void:
 		assert(swap.is_empty(),"small panning must not churn the fine-model roster")
 		assert(room._payloads.has(id))
 		fill_visibility(room)
+	var anchor: Vector2 = room._last_planar_look
+	assert(anchor.is_equal_approx(Vector2(facing.x,facing.z).normalized()),"sub-degree pan preserves anchored heading")
+	var intentional := facing.rotated(Vector3.UP,deg_to_rad(2.0))
+	room.update_case(feet,intentional)
+	assert(not room._last_planar_look.is_equal_approx(anchor),"deliberate turning updates the anchor")
+	_fill(room,feet,facing)
 	# Real camera pitch must not collapse the forty-exhibit detail budget.
 	# Preserve actual node identity, not merely the selected model name.
 	var retained := room._payloads.duplicate()
