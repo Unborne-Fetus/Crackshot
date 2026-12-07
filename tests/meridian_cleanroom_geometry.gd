@@ -445,6 +445,19 @@ func _run() -> void:
 				_check(caption.has_meta(&"sign_safe_area") and extent.x<=1.401 and extent.y<=.221,"utility caption fits its own plinth: "+exhibit)
 		_check(utility_display.has_node("UtilityShelfBody") and utility_display.has_node("UtilityBackboardBody"),"equipment display has fitted solid furniture")
 		var flashlight:=utility_display.get_node("FlashlightExhibit")
+		var optics:=utility_display.get_node_or_null("OpticsExhibit/BinocularSpecimen")
+		_check(optics!=null,"museum contains restored round binocular specimen")
+		if optics!=null:
+			for suffix:String in ["Left","Right"]:
+				var tube:=optics.get_node("OpticsTube"+suffix) as MeshInstance3D
+				var ring:=optics.get_node("OpticsFrontRing"+suffix) as MeshInstance3D
+				var glass:=optics.get_node("OpticsFrontGlass"+suffix) as MeshInstance3D
+				var coat:=tube.material_override as StandardMaterial3D
+				_check(tube.mesh is CylinderMesh and ring.mesh is CylinderMesh and glass.mesh is CylinderMesh,"both tubes and lenses have round geometry")
+				_check(coat.metallic>.80 and coat.roughness<.30 and coat.albedo_color.r>coat.albedo_color.g and coat.albedo_color.g>coat.albedo_color.b,"warm polished copper casing")
+			var lowered:=preload("res://scripts/field_binoculars.gd").lowered_model()
+			_check(lowered.get_node("BinocularSpecimen/OpticsTubeLeft").mesh==optics.get_node("OpticsTubeLeft").mesh,"lowered prop and exhibit share the same round mesh")
+			lowered.free()
 		var radio:=utility_display.get_node("RadioExhibit")
 		_check(flashlight.find_children("FlashlightGripRing*","MeshInstance3D",false,false).size()==8 and flashlight.get_node("FlashlightHead").mesh is CylinderMesh,"flashlight has sculpted cylindrical head and grip")
 		_check(radio.find_children("RadioSpeakerSlot*","MeshInstance3D",false,false).size()==7 and radio.find_children("RadioDial*","MeshInstance3D",false,false).size()==2,"radio has separate speaker slots and dials")
