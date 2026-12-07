@@ -90,9 +90,32 @@ func _check_score_fade() -> void:
 	check(Score.manual_title(-1).is_empty() and Score.manual_title(Score.manual_track_count()).is_empty(),"invalid manual score indices cannot select a track")
 	score.free()
 
+func _check_interrupted_score_fade() -> void:
+	var score := Score.new()
+	root.add_child(score)
+	score.set_process(false)
+	score.direct(true,Score.Mood.ROAM,Score.manual_title(0))
+	score._process(Score.BLEND)
+	var outgoing := score.active
+	var original:AudioStream=score.voices[outgoing].stream
+	score.direct(true,Score.Mood.ROAM,Score.manual_title(1))
+	score._process(Score.BLEND*.25)
+	check(score.active!=outgoing and is_equal_approx(score.gains[outgoing],.75),"initial crossfade leaves the outgoing recording audible")
+	score.direct(false,Score.Mood.ROAM)
+	score._process(Score.BLEND*.25)
+	check(score.active==-1 and is_equal_approx(score.gains[outgoing],.50) and score.voices[outgoing].stream==original,"interrupted transition retains the fading recording after the incoming voice stops")
+	score.direct(true,Score.Mood.ROAM,Score.manual_title(2))
+	score._process(Score.BLEND*.10)
+	check(score.active!=outgoing and score.voices[outgoing].stream==original and is_equal_approx(score.gains[outgoing],.40),"re-enable never replaces an audible outgoing voice")
+	check(score.active>=0 and is_equal_approx(score.gains[score.active],.10) and score.voices[score.active].stream.resource_path.ends_with(Score.manual_title(2)+".ogg"),"selected recording fades in from the silent voice")
+	score._process(Score.BLEND)
+	check(score.voices[outgoing].stream==null and is_zero_approx(score.gains[outgoing]),"old audio is released only after fade completion")
+	score.free()
+
 func _run() -> void:
 	_check_score_shuffle()
 	_check_score_fade()
+	_check_interrupted_score_fade()
 	var game := Game.instantiate()
 	# Source and exported-pack CI runs share one runner home. Isolate each
 	# run so the first test's equipped reward cannot seed the second.
@@ -643,7 +666,7 @@ func _run() -> void:
 	check(low_sweep>32.0,"all plate vertices stay above the roofline during deployment and reverse stowage")
 
 	check(is_equal_approx(float(hub.PARTY_BALL_RADIUS),320.0) and party_ball.mesh.get_aabb().size.x<640.01,"globe diameter is halved")
-	check(hub._rainbow_lens_phases.size()==hub._rainbow_lenses.size() and hub._rainbow_lens_perimeter.size()==hub._rainbow_lenses.size(),"fixed fixture data is cached once per party activation")
+	check(hub._rainbow_lens_phases.size()==hub._rainbow_lenses.size() and hub._rainbow_lens_perimeter.size()==hub._rainbow_lenses.size(),"fixed fixture data is prepared before party activation")
 	check(not hub._track_dome.visible and hub._track_dome_body.collision_layer==0 and is_equal_approx(float(hub._track_dome_open),1.0),"dome fully opens before deployed globe")
 	check(party_ball.mesh.get_meta(&"pentagons",0)==12 and party_ball.mesh.get_meta(&"hexagons",0)==350,"the shell has exactly 362 panels")
 	check(float(party_ball.mesh.get_meta(&"packed_radius",100.0))<hub.PARTY_HATCH_RADIUS-.3,"all folded tiles fit within the existing hatch")
@@ -792,7 +815,10 @@ func _run() -> void:
 		check(hub._party_hatch_panels[i].position.is_zero_approx() and hub._party_hatch_bodies[i].collision_layer==1,"closed hatch restores flush floor support")
 	for spot in hub._party_reflections:
 		check(not spot.visible,"mirror reflections stop after retraction")
-	check(hub._rainbow_lenses.is_empty() and not game.arena._radio_party,"pause restores fixtures and ordinary clock")
+	check(not hub._rainbow_active and not game.arena._radio_party,"pause restores fixtures and ordinary clock")
+	check(hub._rainbow_lenses.size()>16 and hub._rainbow_lenses.size()==hub._rainbow_lens_materials.size(),"inactive show retains prepared fixture inventory")
+	for fixture:MeshInstance3D in hub._rainbow_lenses:
+		check(fixture.material_override==hub._colors["light"],"inactive fixture uses ordinary material, not cached show finish")
 	check(game.arena.mats["window"].albedo_color.is_equal_approx(original_window),"party restores original diffuse window color")
 	for band in hub._rainbow_perimeter:
 		check(not band.visible,"party perimeter is hidden when manually paused")

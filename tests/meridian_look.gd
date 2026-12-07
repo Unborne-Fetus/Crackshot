@@ -46,7 +46,7 @@ func _run() -> void:
 	expect(a._applied_outdoor_mix>.99,"ramp foot inherits the outdoor Basin rig")
 	var h:float=lerpf(11.0,-hub.arrival_drop,(101.0-96.0)/55.0)+.10
 	var ramp:Vector3=hub.to_global(Vector3(91.0,h,101.0))
-	expect(switch(game,ramp)==ARENA.RangeId.EXTERIOR and a._applied_outdoor_mix>.15 and a._applied_outdoor_mix<.6,
+	expect(switch(game,ramp)==ARENA.RangeId.EXTERIOR and is_equal_approx(a._applied_outdoor_mix,smoothstep(96.0,151.0,101.0)),
 		"actual ramp near the canopy blends without a visual jump")
 	for x:float in [86.5,91.0,95.5]:
 		var low:float=lerpf(11.0,-hub.arrival_drop,(101.0-96.0)/55.0)
