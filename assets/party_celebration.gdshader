@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled, blend_add;
 uniform float progress = 0.0;
 uniform bool compact_ascent = true;
+uniform bool compact_bloom = true;
 uniform float gain = 0.0;
 uniform int burst_style = 0;
 uniform float burst_scale = 1.0;
@@ -23,9 +24,33 @@ void vertex(){
 	float size_gain=mix(1.0,min_screen_scale,smoothstep(2000.0,7000.0,distance_to_effect));
 	// The initial decorative streak occupies a narrow central region.
 	// Preserve the original UV coordinates while cropping unused quad area.
+	float burst=clamp((progress-.23)/.77,0.0,1.0);
+	float wave=smoothstep(0.0,.56,sqrt(burst));
+	float elapsed_squared=burst*burst;
 	vec2 crop=vec2(1.0);
 	if (compact_ascent && progress<.23) {
 		crop=vec2(.30,.60);
+	} else if (compact_bloom && progress>=.23) {
+		// Crop only the empty outside of the expanding decorative pattern.
+		// Keep four Gaussian widths of margin (exp(-16)) and the complete
+		// flash support, then include the authored downward shift.
+		float flash_radius=.40;
+		float radius;
+		if (burst_style==1) {
+			float skirt_radius=wave*.62+.11;
+			crop=min(vec2(1.0),max(vec2(flash_radius,flash_radius+elapsed_squared*.24),
+				vec2(skirt_radius,skirt_radius/.88+elapsed_squared*.41)));
+		} else {
+			if (burst_style==2) {
+				radius=max(wave*.73+.228,wave*.42+.164);
+			} else if (burst_style==3) {
+				radius=max(wave*.888+.292,wave*.68+.13);
+			} else {
+				radius=max(max(wave*.888+.292,wave*.52+.24),wave*.768+.48);
+			}
+			radius=max(radius,flash_radius);
+			crop=min(vec2(1.0),vec2(radius,radius+elapsed_squared*.24));
+		}
 	}
 	effect_uv=(UV-.5)*crop+.5;
 	vec3 billboard_vertex=VERTEX;
@@ -39,9 +64,6 @@ void vertex(){
 	POSITION=PROJECTION_MATRIX*view_vertex;
 	// These values depend only on the per-instance clock, not the pixel.
 	// Compute them on the four billboard vertices instead of every fragment.
-	float burst=clamp((progress-.23)/.77,0.0,1.0);
-	float wave=smoothstep(0.0,.56,sqrt(burst));
-	float elapsed_squared=burst*burst;
 	burst_timing=vec4(burst,wave,1.0-smoothstep(.39,.97,burst),1.0-smoothstep(0.0,.18,burst));
 	burst_motion=vec4(elapsed_squared*.24,elapsed_squared*.41,smoothstep(0.0,.035,progress),burst*1.2);
 }
