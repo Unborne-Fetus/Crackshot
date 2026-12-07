@@ -158,16 +158,16 @@ func _run() -> void:
 		var compass:=room.get_node("BasinCompass"+cardinal) as Label3D
 		var compass_extent:Vector2=Room.SignFit.dimensions(compass)
 		var backing:=room.get_node("BasinCompassPlaque"+cardinal) as MeshInstance3D
-		var plaque_bounds:=backing.transform*backing.get_aabb()
+		var compass_plaque_bounds:=backing.transform*backing.get_aabb()
 		assert(compass.text==cardinal and compass.basis.z.dot(Vector3.UP)>.999)
-		assert(absf(plaque_bounds.position.y-rim_top)<.001,"compass plaque sits on its rail")
+		assert(absf(compass_plaque_bounds.position.y-rim_top)<.001,"compass plaque sits on its rail")
 		var supported:=false
 		for rail:AABB in rim_bounds:
-			supported=supported or (plaque_bounds.position.x<rail.end.x and plaque_bounds.end.x>rail.position.x and plaque_bounds.position.z<rail.end.z and plaque_bounds.end.z>rail.position.z)
-		assert(supported and plaque_bounds.position.x>=table_bounds.position.x and plaque_bounds.end.x<=table_bounds.end.x and plaque_bounds.position.z>=table_bounds.position.z and plaque_bounds.end.z<=table_bounds.end.z,"plaque overlaps a rail and stays within the tabletop")
+			supported=supported or (compass_plaque_bounds.position.x<rail.end.x and compass_plaque_bounds.end.x>rail.position.x and compass_plaque_bounds.position.z<rail.end.z and compass_plaque_bounds.end.z>rail.position.z)
+		assert(supported and compass_plaque_bounds.position.x>=table_bounds.position.x and compass_plaque_bounds.end.x<=table_bounds.end.x and compass_plaque_bounds.position.z>=table_bounds.position.z and compass_plaque_bounds.end.z<=table_bounds.end.z,"plaque overlaps a rail and stays within the tabletop")
 		assert(maxf(absf(backing.position.x),absf(backing.position.z))-.066>Room.MODEL_SPAN*.5,"compass plaque clears terrain relief")
-		assert(compass.position.y>plaque_bounds.end.y+.003 and compass.position.y<plaque_bounds.end.y+.010,"compass glyph clears its backing")
-		assert(Vector2(compass.position.x,compass.position.z).is_equal_approx(Vector2(backing.position.x,backing.position.z)) and compass_extent.x<=plaque_bounds.size.x-.019 and compass_extent.y<=plaque_bounds.size.z-.019,"compass lettering fits its actual backing")
+		assert(compass.position.y>compass_plaque_bounds.end.y+.003 and compass.position.y<compass_plaque_bounds.end.y+.010,"compass glyph clears its backing")
+		assert(Vector2(compass.position.x,compass.position.z).is_equal_approx(Vector2(backing.position.x,backing.position.z)) and compass_extent.x<=compass_plaque_bounds.size.x-.019 and compass_extent.y<=compass_plaque_bounds.size.z-.019,"compass lettering fits its actual backing")
 	for i in Room.MAP_SITE_LEGEND.size()-1:
 		var legend := room.get_node("BasinMapLegend%d"%i) as Label3D
 		var area: Vector2 = legend.get_meta(&"sign_safe_area")
@@ -560,7 +560,8 @@ func _run() -> void:
 			animal._idle_break_phase=0.0
 			var baseline_break:Vector4=animal._resting_gesture(0.0)
 			animal._idle_break_phase=PI*.5
-			var peak_break:Vector4=animal._resting_gesture(0.0)-baseline_break
+			# At full accent the secondary replaces, not adds to, the regular idle.
+			var peak_break:Vector4=animal._resting_gesture(0.0)
 			assert(peak_break.is_equal_approx(Fauna.IDLE_BREAK_GESTURES[animal.species]),"preview expresses its authored idle break")
 			animal._moving_mix=1.0
 			assert(animal._resting_gesture(0.0).is_equal_approx(Vector4.ZERO),"idle break fades out during locomotion")
