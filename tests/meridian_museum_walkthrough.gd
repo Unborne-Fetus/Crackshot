@@ -387,8 +387,10 @@ func _run() -> void:
 			var edge_hit:=space.intersect_ray(edge_ray)
 			check(not edge_hit.is_empty() and String(edge_hit.collider.name).begins_with("PortalGlazingReturn"),"pillar connection has matching collision")
 	check(arrival.find_children("PortalGlazingReturnBody*","StaticBody3D",false,false).size()==1,"starboard return remains solid and the charging pod stays clear")
-	check(arrival.find_children("PortalReturnMullion*","MeshInstance3D",false,false).size()==3,"three visible return profiles on the enclosed side")
-	check(arrival.find_children("BowWindowMullion*","MeshInstance3D",false,false).size()==6,"three visible bow glazing profiles per side")
+	check(arrival.find_children("PortalReturnMullion*","MeshInstance3D",false,false).size()==2,"two return profiles beyond the shared corner")
+	check(arrival.find_children("BowWindowMullion*","MeshInstance3D",false,false).size()==4,"two bow glazing profiles per side before the shared corner")
+	check(arrival.find_children("BowCornerMullion*","MeshInstance3D",false,false).size()==2,"one common corner profile per side replaces overlapping posts")
+	check(arrival.find_children("BowCornerMullion*","StaticBody3D",false,false).is_empty(),"shared corner profiles add no redundant collision")
 	check(arrival.find_children("PortalReturnMullion*","StaticBody3D",false,false).is_empty(),"decorative window frames do not duplicate glass colliders")
 	for x:float in [85.0,91.0,97.0]:
 		var portal_ray:=PhysicsRayQueryParameters3D.create(hub.to_global(Vector3(x,13,82)),hub.to_global(Vector3(x,13,95)),1,[game.player.get_rid()])

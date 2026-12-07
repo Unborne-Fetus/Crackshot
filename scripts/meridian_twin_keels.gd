@@ -905,12 +905,18 @@ func _arrival() -> void:
 			# Readable framing on the nearly clear glazing; these skins do not
 			# create additional collision or alter the shared glass material.
 			_box(n,"PortalReturnHeader",Vector3(return_mid.x,17.63,return_mid.z),Vector3(.32,.22,return_axis.length()+.22),"frame",false,return_basis)
-			for t:float in [0.0,.5,1.0]:
+			for t:float in [.5,1.0]:
 				var post:=pane_end.lerp(pillar,t)
-				_box(n,"PortalReturnMullion",Vector3(post.x,14.51,post.z),Vector3(.32,6.20,.20),"frame",false,return_basis)
-		for t:float in [BOW_GLAZING_NEAR_T,(BOW_GLAZING_NEAR_T+BOW_GLAZING_FAR_T)*.5,BOW_GLAZING_FAR_T]:
+				_box(n,"PortalReturnMullion",Vector3(post.x,14.50,post.z),Vector3(.32,6.70,.20),"frame",false,return_basis)
+		for t:float in [BOW_GLAZING_NEAR_T,(BOW_GLAZING_NEAR_T+BOW_GLAZING_FAR_T)*.5]:
 			var post:=shoulder_start.lerp(shoulder_end,t)
-			_box(n,"BowWindowMullion",Vector3(post.x,14.51,post.z),Vector3(.32,6.20,.20),"frame",false,glazing_basis)
+			_box(n,"BowWindowMullion",Vector3(post.x,14.50,post.z),Vector3(.32,6.70,.20),"frame",false,glazing_basis)
+		# One bisected corner profile replaces the two overlapping posts.
+		# The panes retain their existing solid join and the port transom
+		# retains the original open passage beneath it.
+		var bisector:Vector3=(glazing_basis.z+return_basis.z).normalized()
+		var corner_basis:=Basis(Vector3.UP,atan2(bisector.x,bisector.z))
+		_box(n,"BowCornerMullion",Vector3(pane_end.x,14.50,pane_end.z),Vector3(.40,6.70,.32),"frame",false,corner_basis)
 		# Keep the opposite viewing seat; leave the marked starboard
 		# window bay clear without changing either glazing wing.
 		if edge<0.0:

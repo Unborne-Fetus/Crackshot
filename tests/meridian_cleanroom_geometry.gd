@@ -100,6 +100,21 @@ func _run() -> void:
 		var pane:=panes[i] as MeshInstance3D
 		_check(header.basis.is_equal_approx(pane.basis) and Vector2(header.position.x,header.position.z).is_equal_approx(Vector2(pane.position.x,pane.position.z)),"bow header aligned with actual glass")
 		_check(is_equal_approx((header.mesh as BoxMesh).size.z,(pane.mesh as BoxMesh).size.z),"header spans complete pane")
+	var corner_profiles:=arrival.find_children("BowCornerMullion*","MeshInstance3D",false,false)
+	_check(corner_profiles.size()==2,"single common corner profile on each bow glazing wing")
+	for side:float in [-1.0,1.0]:
+		var shoulder:=n._bow_shoulder_profile(side)
+		var endpoint:Vector3=shoulder[0].lerp(shoulder[1],n.BOW_GLAZING_FAR_T)
+		var forward:Vector3=(shoulder[1]-shoulder[0]).normalized()
+		var toward_pillar:Vector3=(Vector3(91.0+side*7.2,17.60,89.0)-endpoint).normalized()
+		var expected_axis:Vector3=(forward+toward_pillar).normalized()
+		var matching:=0
+		for profile:MeshInstance3D in corner_profiles:
+			if Vector2(profile.position.x,profile.position.z).distance_to(Vector2(endpoint.x,endpoint.z))<.001:
+				matching+=1
+				_check(profile.basis.z.dot(expected_axis)>.999,"corner frame follows both pane directions")
+				_check(is_equal_approx((profile.mesh as BoxMesh).size.y,6.70),"corner frame reaches glazing head and sill")
+		_check(matching==1,"exactly one frame at each glass bend")
 	var transom:=arrival.get_node("PortPortalTransom") as MeshInstance3D
 	var transom_body:=arrival.get_node("PortPortalTransomBody") as StaticBody3D
 	var transom_center:=transom.position
