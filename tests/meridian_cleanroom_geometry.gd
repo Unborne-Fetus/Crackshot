@@ -536,6 +536,11 @@ func _run() -> void:
 	await physics_frame
 	_trace(Vector3(-88,11,0),Vector3(-70,11,0),18,"lift exits onto port deck")
 	_check(cast(Vector3(-83,12,0),Vector3(-88,12,0)).is_empty(),"lower entry reopens upon return")
+	# Standalone scene tests do not instantiate main.gd, which registers
+	# the game's movement actions. Install the same action names here.
+	for action:StringName in [&"move_left",&"move_right",&"move_forward",&"move_back",&"crouch",&"sprint",&"jump"]:
+		if not InputMap.has_action(action):
+			InputMap.add_action(action)
 	# Exercise the real player controller during a second trip.
 	var walker:=preload("res://scripts/player.gd").new()
 	root.add_child(walker)
@@ -545,12 +550,14 @@ func _run() -> void:
 	_check(walker.is_on_floor(),"real passenger settles onto the cabin floor")
 	_check(n.start_lift_for_player(walker) and walker.lift_passenger,"riding hands the position to the cabin-local controller")
 	Input.action_press(&"move_right")
+	_check(walker.lift_walk_wish().x>.9,"registered right action reaches passenger controller")
 	for i in 90:
 		await physics_frame
 	Input.action_release(&"move_right")
 	var right:=cabin.to_local(walker.global_position)
 	_check(absf(right.x-n.LIFT_WALK_LIMIT.x)<.05 and absf(right.y-.29)<.02,"held lateral movement stops inside cabin wall")
 	Input.action_press(&"move_forward")
+	_check(walker.lift_walk_wish().z<-.9,"registered forward action reaches passenger controller")
 	for i in 72:
 		await physics_frame
 	Input.action_release(&"move_forward")
