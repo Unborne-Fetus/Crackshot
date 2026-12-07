@@ -325,6 +325,20 @@ func _run() -> void:
 			if body.transform.is_equal_approx(shelf.transform):
 				matched=true
 		check(matched,"shifted shelf and collision stay aligned")
+	# Simulate a partial catalog followed by a complete refresh, using the
+	# actual shelf rather than a detached replica. No duplicate nodes.
+	var original_group:=hall.get_node("MeridianFinishExhibit0")
+	original_group.free()
+	var materials:Dictionary=rooms.get_parent()._materials
+	var partial:Dictionary={&"atrium_mahogany":materials[&"atrium_mahogany"]}
+	hub._restore_finish_exhibits(partial)
+	var partial_group:=hall.get_node("MeridianFinishExhibit0")
+	check(partial_group.get_child_count()==3 and not partial_group.has_node("FinishSample1"),"partial catalog restores only available material")
+	var retained_id:int=partial_group.get_node("FinishSample0").get_instance_id()
+	hub._restore_finish_exhibits(partial)
+	check(partial_group.get_child_count()==3,"partial refresh creates no duplicates")
+	hub._restore_finish_exhibits(materials)
+	check(partial_group.get_child_count()==6 and partial_group.get_node("FinishSample0").get_instance_id()==retained_id,"full refresh restores the missing specimen without replacing its neighbor")
 	var restored := hall.find_children("MeridianFinishExhibit*","Node3D",false,false)
 	check(restored.size()==7,"each fitted shelf carries a legacy finish exhibition")
 	var finish_keys: Dictionary = {}

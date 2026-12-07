@@ -2592,17 +2592,26 @@ func _restore_finish_exhibits(game: Dictionary) -> void:
 	var hall := get_node("StarboardPanoramicMuseum") as Node3D
 	for i in LEGACY_FINISH_PAIRS.size():
 		var group_name := "MeridianFinishExhibit%d"%i
-		if hall.has_node(NodePath(group_name)):
-			continue
-		var group := Node3D.new()
-		group.name=group_name
-		hall.add_child(group)
-		group.position=Vector3(MUSEUM_EXHIBIT_X,12.47,-70.0+float(i)*15.0)
-		group.rotation.y=PI*.5
+		var group := hall.get_node_or_null(NodePath(group_name)) as Node3D
 		for j in 2:
 			var key: StringName = LEGACY_FINISH_PAIRS[i][j]
 			var material: Material = game.get(key)
 			if not is_instance_valid(material):
+				continue
+			if group==null:
+				group=Node3D.new()
+				group.name=group_name
+				hall.add_child(group)
+				group.position=Vector3(MUSEUM_EXHIBIT_X,12.47,-70.0+float(i)*15.0)
+				group.rotation.y=PI*.5
+			# A partial material catalog must not permanently suppress the
+			# missing half of a shelf. Keep existing nodes on a later refresh.
+			var existing:=group.get_node_or_null("FinishSample%d"%j) as MeshInstance3D
+			if existing!=null:
+				existing.material_override=material
+				var support:=group.get_node_or_null("SampleSupport%d"%j) as MeshInstance3D
+				if support!=null and is_instance_valid(game.get(&"trim")):
+					support.material_override=game[&"trim"]
 				continue
 			var x := -1.85 if j==0 else 1.85
 			# Use shallow architectural sample tiles rather than the previous
