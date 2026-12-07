@@ -93,6 +93,11 @@ func _run() -> void:
 	var title_extent := Room.SignFit.dimensions(survey_title)
 	assert(survey_title.text in ["ASHFALL BASIN","BASIN + FRONTIER"] and survey_title.visibility_range_end==Room.SURVEY_TITLE_RANGE)
 	assert(title_extent.x<=1.801 and title_extent.y<=.171 and survey_title.position.z>survey_plaque.position.z+.05)
+	var map_table:=room.get_node("BasinMapTable") as MeshInstance3D
+	var table_bounds:AABB=map_table.transform*map_table.get_aabb()
+	var plaque_bounds:AABB=survey_plaque.transform*survey_plaque.get_aabb()
+	assert(absf(plaque_bounds.end.y-table_bounds.position.y)<.001 and absf(plaque_bounds.end.z-table_bounds.end.z)<.001,"title fascia is seated against the table, not suspended below it")
+	assert(survey_title.position.z-plaque_bounds.end.z>.003 and survey_title.position.z-plaque_bounds.end.z<.010,"title clears its own face by a small fixed margin")
 	assert(survey_title.position.y+title_extent.y*.5<.96 and survey_title.position.z>Room.MODEL_SPAN*.5,"title is below the relief, not floating over it")
 	var world: Node3D = game.arena.open_world
 	var sites := room.get_node("BasinSiteMiniatures") as Node3D

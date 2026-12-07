@@ -397,10 +397,11 @@ func _build_basin_table(steel: Material, shell: Material, brass: Material) -> vo
 		_box(Vector3(0,1.08,side*1.56),Vector3(3.15,.035,.045),brass,"BasinMapTrim")
 	var expanded: bool = is_instance_valid(terrain_source) and terrain_source.windows_expansion_enabled()
 	# Put the title on a low front fascia, not over the terrain itself.
-	# The plaque remains inside the existing table's collision footprint.
-	_box(Vector3(0,.80,1.56),Vector3(1.94,.23,.10),shell,"BasinSurveyPlaque")
+	# Seat the plaque flush against the underside and front face of the
+	# table instead of leaving it detached below a recessed edge.
+	_box(Vector3(0,.80,1.57),Vector3(1.94,.24,.10),shell,"BasinSurveyPlaque")
 	var title_text := "BASIN + FRONTIER" if expanded else "ASHFALL BASIN"
-	var title := _cloth_label(title_text,Vector3(0,.80,1.616),Color("#ffe1a9"),.005,SURVEY_TITLE_RANGE)
+	var title := _cloth_label(title_text,Vector3(0,.80,1.626),Color("#ffe1a9"),.005,SURVEY_TITLE_RANGE)
 	title.name = "BasinSurveyTitle"
 	SignFit.fit(title,Vector2(1.80,.17))
 	# North is negative table Z, matching the actual survey transform.
