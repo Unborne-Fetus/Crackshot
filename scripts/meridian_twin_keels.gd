@@ -2214,6 +2214,22 @@ func _glow(parent: Node3D,at: Vector3,reach: float,intensity: float) -> void:
 
 ## The game can align the new bow approach with its preexisting Basin road
 ## without moving the outdoor world or baking world coordinates into this scene.
+# Both authored access lanes are paved independently of the Basin's
+# indexed terrain roads. Restrict this classification to their real
+# width and physical height, never the terrain directly below them.
+func arrival_supports_travel(world_at:Vector3) -> bool:
+	var p:=to_local(world_at)
+	if p.z<96.0 or p.z>PORT_RAMP_APRON_END:
+		return false
+	var port:=p.x<0.0
+	var center:float=-91.0 if port else 91.0
+	var foot_z:float=PORT_RAMP_FOOT.z if port else ARRIVAL_FOOT.z
+	var end_z:float=PORT_RAMP_APRON_END if port else ARRIVAL_FOOT.z
+	if p.z>end_z or absf(p.x-center)>5.5:
+		return false
+	var grade:=lerpf(DECK_Y,-arrival_drop,clampf((p.z-96.0)/(foot_z-96.0),0.0,1.0))
+	return absf(p.y-grade)<=1.12
+
 func dry_ramp_foot() -> Vector3:
 	return ARRIVAL_FOOT-Vector3.UP*arrival_drop
 
@@ -2905,6 +2921,9 @@ func update_exterior_glazing(where:Vector3) -> void:
 		# gameplay zone. Keep the same pane mode through the whole landing.
 		var side_margin := lerpf(7.85,11.0,smoothstep(138.0,151.0,local.z))
 		over_arrival_ramp = absf(local.x-91.0)<=side_margin and local.y>=grade-.55 and local.y<=grade+8.1
+	if local.z>=94.0 and local.z<=PORT_RAMP_APRON_END:
+		var port_grade:=lerpf(DECK_Y,-arrival_drop,clampf((local.z-96.0)/70.0,0.0,1.0))
+		over_arrival_ramp=over_arrival_ramp or (absf(local.x+91.0)<=7.85 and local.y>=port_grade-.55 and local.y<=port_grade+8.1)
 	var on_station := over_arrival_ramp or in_lift or along_gallery or on_gallery_canopy or on_bow_roof or on_bridge_roof or on_port_roof or layout_zone(where)!=&"outside"
 	var glass: StandardMaterial3D = _colors["glass"]
 	var mode := BaseMaterial3D.TRANSPARENCY_ALPHA if on_station else BaseMaterial3D.TRANSPARENCY_DISABLED

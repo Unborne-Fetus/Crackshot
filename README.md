@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 611 (v0.611.0)
+
+- Recognize both independently authored arrival ramps as paved support at their actual height; preserve glazing mode above port access and add descent diagnostics without relaxing the traversal assertion.
+
 ## Field Test 610 (v0.610.0)
 
 - Avoid repeated radio text layout when the displayed status has not changed. Extend imported garment pose and geometry regression coverage.

@@ -2116,6 +2116,9 @@ func water_disturbance_contact_at(feet: Vector3) -> bool:
 func road_supports_travel(at: Vector3) -> bool:
 	if not initialized or not contains_position(at):
 		return false
+	if is_instance_valid(base) and is_instance_valid(base._new_hub):
+		if base._new_hub.arrival_supports_travel(at):
+			return true
 	var p := _map(at)
 	var radius := Road.HALF_WIDTH+.40
 	for record: Array in _road_grades.get(Vector2i((p/ROAD_GRADE_BIN).floor()),_empty):

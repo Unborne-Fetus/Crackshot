@@ -105,6 +105,7 @@ func _run() -> void:
 			var at:=hub.to_global(Vector3(-91.0+x_offset,y,z))
 			var surface:=_cast(level,at+Vector3.UP*.5,at-Vector3.UP*.5)
 			_expect(surface.get("collider")==hub.get_node("PortArrival/PortSlopingArrivalLaneBody"),"port ramp floor on integrated terrain")
+			_expect(level.open_world.road_supports_travel(at),"port ramp is recognized as paved support")
 		var landing:=hub.to_global(Vector3(-91.0+x_offset,-hub.arrival_drop,173.0))
 		_expect(_cast(level,landing+Vector3.UP*.5,landing-Vector3.UP*.5).get("collider")==hub.get_node("PortArrival/PortRampLandingBody"),"port apron clears streamed Basin terrain")
 	# Both independent approaches must carry the real player and vehicle.
@@ -120,13 +121,18 @@ func _run() -> void:
 			actor._set_motorcycle_active(true)
 			Input.action_press(&"move_forward")
 			var crossed:=false
+			var trace:Array[String]=[]
 			for frame in 420:
 				await physics_frame
 				var local:Vector3=hub.to_local(actor.global_position)
+				if frame%30==0:
+					trace.append("%d: %s velocity=%s floor=%s paved=%s mounted=%s"%[frame,str(local),str(actor.velocity),str(actor.is_on_floor()),str(level.open_world.road_supports_travel(actor.global_position)),str(actor.motorcycle_active)])
 				if (local.z>descent_z and absf(local.y+hub.arrival_drop)<.6) if descending else (local.z<92.0 and absf(local.y-11.)<.6):
 					crossed=true
 					break
 			Input.action_release(&"move_forward")
+			if not crossed:
+				printerr("RAMP TRACE: "," | ".join(trace)," final=",hub.to_local(actor.global_position))
 			_expect(crossed and actor.motorcycle_active,"real rider crosses ramp side="+str(side)+" descent="+str(descending))
 			actor._set_motorcycle_active(false)
 	var port_guard:=hub.get_node("PortArrival/PortRoadGuard") as MeshInstance3D

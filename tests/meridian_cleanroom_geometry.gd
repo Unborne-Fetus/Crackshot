@@ -167,6 +167,16 @@ func _run() -> void:
 		_trace(Vector3(-91+lane,0,165.9),Vector3(-91+lane,11,95.99),35,"independent port ramp")
 		_trace(Vector3(-91+lane,0,166.1),Vector3(-91+lane,0,177.8),10,"port ramp apron")
 		_check(cast(Vector3(-91+lane,12.0,93.0),Vector3(-91+lane,12.0,97.0)).is_empty(),"port hull rim opening clears the actual deck")
+	for side:float in [-91.0,91.0]:
+		var foot_z:float=166.0 if side<0.0 else 151.0
+		for step:int in range(1,10):
+			var ratio:=float(step)/10.0
+			var at:=Vector3(side,lerpf(11.0,0.0,ratio),lerpf(96.0,foot_z,ratio))
+			_check(n.arrival_supports_travel(n.to_global(at)),"authored ramp recognized as paved")
+			_check(not n.arrival_supports_travel(n.to_global(at-Vector3.UP*2.0)),"underlying terrain is not the ramp")
+			_check(not n.arrival_supports_travel(n.to_global(at+Vector3.RIGHT*6.5)),"outside guard is not paved ramp")
+	n.update_exterior_glazing(n.to_global(Vector3(-91,8.5,130)))
+	_check(glazing.transparency==BaseMaterial3D.TRANSPARENCY_ALPHA,"camera above port ramp retains station glazing mode")
 	var port_arrival:=n.get_node("PortArrival")
 	var port_apron:=port_arrival.get_node("PortRampLanding") as MeshInstance3D
 	var port_apron_body:=port_arrival.get_node("PortRampLandingBody") as StaticBody3D
