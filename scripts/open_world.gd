@@ -2358,6 +2358,8 @@ func update_view(player_position: Vector3, ai_enabled: bool, landing_only := fal
 	var mapped := _map(player_position)
 	if is_instance_valid(base):
 		_update_party_ship_visibility(mapped.distance_squared_to(HUB_MAP))
+		if is_instance_valid(base._new_hub):
+			base._new_hub.set_party_observer_distance(player_position.distance_to(base._new_hub.global_position))
 		base.set_defense_active(ai_enabled and mapped.distance_squared_to(HUB_MAP) < 135.0*135.0)
 	if not windows_expansion_enabled() and mapped.y < -15.0:
 		for id: String in _fort_live.keys():

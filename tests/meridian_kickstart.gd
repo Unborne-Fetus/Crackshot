@@ -137,6 +137,25 @@ func _run() -> void:
 	var held_beam:Transform3D=hub._party_beams[0].transform
 	hub.set_underside_rainbow(true,0.0,false)
 	check(lens.albedo_color.is_equal_approx(held_color) and hub._party_beams[0].transform.is_equal_approx(held_beam),"paused show preserves palette and beam pose")
+	# Actual scene lights are not submitted beyond the camera's world clip.
+	# The separate optical meshes keep their animation and visibility.
+	hub.set_party_view_distance(1760.0)
+	hub.set_party_observer_distance(100.0)
+	hub.set_underside_rainbow(true,.1,false)
+	for spot in hub._party_spots:
+		check(spot.visible and spot.light_energy>0.0,"nearby party pool remains illuminated")
+	for spot in hub._party_reflections:
+		check(spot.visible and spot.light_energy>0.0,"nearby globe reflection remains illuminated")
+	for accent in hub._party_far_trim:
+		check(not accent.visible,"invisible near-range optical trim skips submission")
+	hub.set_party_observer_distance(8046.72)
+	hub.set_underside_rainbow(true,.1,false)
+	for spot in hub._party_spots+hub._party_reflections:
+		check(not spot.visible and is_zero_approx(spot.light_energy),"remote view omits local-only dynamic lights")
+	check(hub._party_ball.visible and hub._party_beams[0].visible and hub._party_far_trim[0].visible,"remote view retains globe, beams and emissive hull proxy")
+	hub.set_party_observer_distance(100.0)
+	hub.set_underside_rainbow(true,.1,false)
+	check(hub._party_spots[0].visible and hub._party_reflections[0].visible and not hub._party_far_trim[0].visible,"return restores near lighting without changing show state")
 	# CPU submission timing only: the headless renderer cannot measure
 	# actual GPU frame time. No machine-dependent timing pass threshold.
 	var settled_y:float=hub._party_ball.position.y

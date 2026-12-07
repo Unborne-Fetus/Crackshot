@@ -128,6 +128,11 @@ const PARTY_BALL_SHADER := preload("res://assets/party_mirror_ball.gdshader")
 const PARTY_BEAM_HEIGHT := 3480.0
 const PARTY_BEAM_CULL_MARGIN := 50000.0
 var _party_view_far := 0.0
+var _party_observer_distance := -1.0
+# Local lamps never affect the optical proxies beyond the normal scene clip.
+const PARTY_LIGHT_RANGE_MARGIN := 800.0
+# Far trim's shader begins at 1900m; the entire ship fits inside this margin.
+const PARTY_TRIM_NEAR_CUTOFF := 1500.0
 const PARTY_PHASE_RATE := 127.0/60.0/6.0
 const PARTY_BEAM_SHADER := preload("res://assets/party_searchlight.gdshader")
 var _rainbow_lenses: Array[MeshInstance3D] = []
@@ -646,7 +651,7 @@ func _update_party_ball(earth_requested:bool,delta:float,chopper_requested:=fals
 		_party_ball_solid.collision_layer=collision
 	if _party_pedestal_solid.collision_layer!=collision:
 		_party_pedestal_solid.collision_layer=collision
-	var reflection_energy:=12.0*smoothstep(.55,1.0,_party_ball_rise)*smoothstep(0.0,1.0,_party_strength)
+	var reflection_energy:=12.0*smoothstep(.55,1.0,_party_ball_rise)*smoothstep(0.0,1.0,_party_strength) if _party_local_lighting() else 0.0
 	for i in _party_reflections.size():
 		var lamp:=_party_reflections[i]
 		if reflection_energy<=.001:
@@ -738,6 +743,12 @@ func _update_party_pole(height:float) -> void:
 		sleeve.position.y=lower+sleeve.scale.y*.5
 		collar.visible=sleeve.visible
 		collar.position.y=datum+float(i)*stage+raise-.14
+
+func set_party_observer_distance(distance:float) -> void:
+	_party_observer_distance=distance
+
+func _party_local_lighting() -> bool:
+	return _party_observer_distance<0.0 or _party_view_far<=0.0 or _party_observer_distance<_party_view_far+PARTY_LIGHT_RANGE_MARGIN
 
 func set_party_view_distance(clip:float) -> void:
 	if is_equal_approx(clip,_party_view_far):
@@ -2102,7 +2113,7 @@ func set_underside_rainbow(enabled: bool,delta: float,kickstart:=false) -> void:
 	var beat:=lerpf(1.0,ShowPalette.heartbeat(_heartbeat_clock),_kickstart_red_mix*blend)
 	for i in _party_far_trim.size():
 		var accent:=_party_far_trim[i]
-		var shown:=blend>0.0
+		var shown:=blend>0.0 and (_party_observer_distance<0.0 or _party_observer_distance>=PARTY_TRIM_NEAR_CUTOFF)
 		if accent.visible!=shown:
 			accent.visible=shown
 		if shown:
@@ -2115,8 +2126,6 @@ func set_underside_rainbow(enabled: bool,delta: float,kickstart:=false) -> void:
 			_rainbow_active=true
 			for band in _rainbow_perimeter:
 				band.show()
-			for spot in _party_spots:
-				spot.show()
 			for beam in _party_beams:
 				beam.show()
 			# Temporary per-fixture finishes avoid changing ordinary materials
@@ -2171,9 +2180,16 @@ func set_underside_rainbow(enabled: bool,delta: float,kickstart:=false) -> void:
 			if not is_equal_approx(lamp.light_energy,gain):
 				lamp.light_energy=gain
 		_update_cabin_light_finishes(blend)
+		var light_local:=_party_local_lighting()
 		for i in _party_spots.size():
-			_party_spots[i].light_color=_party_tint(_rainbow_phase+float(i)/8.0,.88)
-			_party_spots[i].light_energy=10.0*blend*beat
+			var spot:=_party_spots[i]
+			if spot.visible!=light_local:
+				spot.visible=light_local
+			if light_local:
+				spot.light_color=_party_tint(_rainbow_phase+float(i)/8.0,.88)
+				spot.light_energy=10.0*blend*beat
+			elif spot.light_energy!=0.0:
+				spot.light_energy=0.0
 		for i in _party_beams.size():
 			var tint:=_party_tint(_rainbow_phase+float(i%6)/6.0,.86)
 			var material:=_party_beams[i].material_override as ShaderMaterial

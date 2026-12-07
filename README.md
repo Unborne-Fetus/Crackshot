@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 512 (v0.512.0)
+
+- Gate local-only performance lights beyond the scene clipping distance with an 800 m allowance. Avoid submitting invisible near-range distant hull trim, restore nearby lighting on approach, and preserve the globe, beams and optical effects. Add near/far/return regression coverage. GPU frame-rate improvement is not yet measured.
+
 ## Field Test 511 (v0.511.0)
 
 - Slow performance dome and hatch travel to 2.4 seconds, and extend the packed lift and unfolding sequence to 9.8 seconds. Keep the original retraction duration, collision gating and payload-swap order; verify measured opening progress and clearance throughout both shows.

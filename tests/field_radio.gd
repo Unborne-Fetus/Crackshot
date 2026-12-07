@@ -588,8 +588,12 @@ func _run() -> void:
 	var party_world:Node3D=game.arena.open_world
 	party_world.update_settlement_party_beacons(.2,1.0,0.0,1760.0)
 	party_world._update_party_ship_visibility(8046.72*8046.72)
+	hub.set_party_observer_distance(8046.72)
+	hub.set_underside_rainbow(true,.1)
 	check(party_ball.is_visible_in_tree() and hub._party_beams[0].is_visible_in_tree(),"the actual five-mile party globe and beams are not hidden by ordinary ship streaming")
 	check(not hub._party_far_trim.is_empty() and hub._party_far_trim[0].is_visible_in_tree(),"distant hull strobes work without extending terrain")
+	hub.set_party_observer_distance(100.0)
+	hub.set_underside_rainbow(true,.1)
 	check(packed_lift_seen and shell_opening_seen,"the sequence visibly lifts a stack before unfolding")
 	check(absf(party_ball.position.y-(hub.TRACK_Y+424.0-hub.PARTY_GLOBE_DOCK_INSET))<.01 and hub._party_ball_low_y>hub.TRACK_Y+103.9,"the giant globe closes more than 100 meters above the track")
 	# Read the actual GPU mesh data and mirror the shader's vertex motion.
