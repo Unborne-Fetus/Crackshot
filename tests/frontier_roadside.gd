@@ -107,6 +107,7 @@ func _run() -> void:
 			var size := SignFit.dimensions(sign)
 			check(size.x<=2.481 and size.y<=.491 and sign.text.contains(str(poi[0]).to_upper()) and sign.text.contains("99.9 MI"),"complete destination fits its physical plaque")
 			check(sign.billboard==BaseMaterial3D.BILLBOARD_DISABLED,"caption remains fixed to its sign face")
+			check(not sign.double_sided and not sign.no_depth_test,"opposing captions cannot render backwards or through their plaque")
 		board.free()
 	check(world._structure_groups.is_empty() and world._structure_bits.is_empty(),"plaque fixtures leave no pending structure geometry")
 	var moved := [5,9,11,64,76,122,173,182,205,206]

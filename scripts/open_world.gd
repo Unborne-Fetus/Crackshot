@@ -1664,6 +1664,8 @@ func _tunnel_sign(holder: Node3D, pieces: RefCounted, origin: Vector2, data: Dic
 	var outward := face.z
 	var sign := Label3D.new()
 	sign.name = "TransitBoreSign"
+	sign.double_sided = false
+	sign.no_depth_test = false
 	sign.text = "ASHFALL  /  TRANSIT BORE"
 	sign.font_size = 42
 	sign.pixel_size = 0.016
@@ -4433,6 +4435,8 @@ func _direction_plaque(board: Node3D,destination: String,miles: float) -> void:
 		_block(board,Vector3(2.66,.57,.018),center+Vector3(0,0,side*.055),_trim,false)
 		var sign := Label3D.new()
 		sign.name = "DirectionCaption"
+		sign.double_sided = false
+		sign.no_depth_test = false
 		sign.text = "%s\n%.1f MI" % [destination.to_upper(),miles]
 		sign.position = center+Vector3(0,0,side*.075)
 		sign.rotation.y = 0.0 if side>0.0 else PI

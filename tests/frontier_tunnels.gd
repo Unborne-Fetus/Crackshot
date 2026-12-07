@@ -98,6 +98,7 @@ func _verify_portal_signs(world: Node3D) -> void:
 				continue
 			portals+=1
 			expect(sign.global_basis.z.dot(outward)>.999,"both signs face approaching vehicles")
+			expect(not sign.double_sided and not sign.no_depth_test,"portal lettering only renders on its outward face and respects solid geometry")
 			await physics_frame
 			await physics_frame
 			var bounds := sign.get_aabb()
