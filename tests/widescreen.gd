@@ -169,6 +169,55 @@ func _check_changelog_fit(game: Node) -> void:
 			"changelog control extends outside panel: "+str(child.name))
 
 
+func _check_reward_notices(game: Node) -> void:
+	var previous_playing: bool = game.playing
+	var previous_capture: bool = game.capture_confirmed
+	game.playing = true
+	game.capture_confirmed = true
+	var details := {}
+	for i in game.WORLD.COMMANDER_REWARDS.size():
+		var id: StringName = game.WORLD.COMMANDER_REWARDS[i]
+		var title: String = game.WORLD.REWARD_NAMES[i]
+		game._show_reward_notice(title,id)
+		_check(game._reward_notice.visible and game._reward_notice_title.text.ends_with(title.to_upper()),
+			"every earned upgrade displays its own name in the live HUD")
+		var detail: String = game._reward_notice_detail.text
+		_check(not detail.is_empty() and not details.has(detail),"every upgrade has distinct descriptive notice text")
+		details[detail] = true
+		_check(Rect2(Vector2.ZERO,game.hud.size).encloses(game._reward_notice.get_rect()),
+			"reward toast stays inside viewport")
+		for line: Label in [game._reward_notice_title,game._reward_notice_detail]:
+			_check(Rect2(Vector2.ZERO,game._reward_notice.size).encloses(line.get_rect()),
+				"reward text fits inside its notice")
+	var prior_hint: bool = game.navigation_hint.visible
+	var prior_title: bool = game.navigation_title.visible
+	game.navigation_hint.show()
+	game.navigation_title.show()
+	game._tick_reward_notice(0.0)
+	_check(not game._reward_notice.get_rect().intersects(game.navigation_hint.get_rect())
+		and not game._reward_notice.get_rect().intersects(game.navigation_title.get_rect()),
+		"reward notice moves below the active navigation labels")
+	game.navigation_hint.visible = prior_hint
+	game.navigation_title.visible = prior_title
+	game._playtest_marker_hint.show()
+	game._tick_reward_notice(2.0)
+	_check(not game._reward_notice.visible and is_equal_approx(game._reward_notice_time,5.0),
+		"report prompt temporarily takes priority over reward announcement")
+	game._playtest_marker_hint.hide()
+	game.atlas.show()
+	game._tick_reward_notice(2.0)
+	_check(not game._reward_notice.visible and is_equal_approx(game._reward_notice_time,5.0),
+		"modal map defers rather than consuming a notice")
+	game.atlas.hide()
+	game._tick_reward_notice(1.0)
+	_check(game._reward_notice.visible and is_equal_approx(game._reward_notice_time,4.0),
+		"closing map restores the announcement")
+	game._tick_reward_notice(4.1)
+	_check(not game._reward_notice.visible and is_zero_approx(game._reward_notice_time),
+		"notice expires without retaining a permanent HUD panel")
+	game.playing = previous_playing
+	game.capture_confirmed = previous_capture
+
 func _run() -> void:
 	_check(ProjectSettings.get_setting("display/window/stretch/aspect") == "expand", "project must use expand, not letterbox or stretch")
 	var game: Node = load("res://main.tscn").instantiate()
@@ -201,6 +250,7 @@ func _run() -> void:
 	_check(game.grenade_charge >= 0.999, "grenade icon is fully colored when ready")
 	await _resize(Vector2i(590,920))
 	_check_changelog_fit(game)
+	_check_reward_notices(game)
 	if not failed:
 		print("CRACKSHOT WIDESCREEN PASS: 16:9, 21:9, 4:3 and anchored overlays")
 	quit(1 if failed else 0)

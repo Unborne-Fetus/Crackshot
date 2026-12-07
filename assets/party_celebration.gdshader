@@ -9,6 +9,9 @@ uniform float effect_width = 195.0;
 uniform float remote_min_angle = 0.0;
 uniform vec4 tint : source_color = vec4(1.0,0.8,0.3,1.0);
 
+varying vec4 burst_timing;
+varying vec4 burst_motion;
+
 void vertex(){
 	// A cosmetic camera-facing billboard. Nothing collides or applies force.
 	MODELVIEW_MATRIX=VIEW_MATRIX*mat4(INV_VIEW_MATRIX[0],INV_VIEW_MATRIX[1],INV_VIEW_MATRIX[2],MODEL_MATRIX[3]);
@@ -23,6 +26,13 @@ void vertex(){
 		view_vertex.xyz*=min(1.0,effect_view_far*.92/(center_depth+.1));
 	}
 	POSITION=PROJECTION_MATRIX*view_vertex;
+	// These values depend only on the per-instance clock, not the pixel.
+	// Compute them on the four billboard vertices instead of every fragment.
+	float burst=clamp((progress-.23)/.77,0.0,1.0);
+	float wave=smoothstep(0.0,.56,sqrt(burst));
+	float elapsed_squared=burst*burst;
+	burst_timing=vec4(burst,wave,1.0-smoothstep(.39,.97,burst),1.0-smoothstep(0.0,.18,burst));
+	burst_motion=vec4(elapsed_squared*.24,elapsed_squared*.41,smoothstep(0.0,.035,progress),burst*1.2);
 }
 
 // Gaussian arguments can be negative; multiplication is defined on both sides.
@@ -37,22 +47,22 @@ void fragment(){
 	if (progress<.23){
 		float core=exp(-dot(p,p)*480.0);
 		float trail=gaussian(p.x/.023)*smoothstep(0.0,.06,p.y)*(1.0-smoothstep(.12,.48,p.y));
-		ink=(core+trail*.78)*smoothstep(0.0,.035,progress);
+		ink=(core+trail*.78)*burst_motion.z;
 	} else {
-		float burst=clamp((progress-.23)/.77,0.0,1.0);
+		float burst=burst_timing.x;
 		if (burst>=.97) { discard; }
-		vec2 fall=p-vec2(0.0,burst*burst*.24);
-		float wave=smoothstep(0.0,.56,sqrt(burst));
-		float envelope=(1.0-smoothstep(.39,.97,burst));
-		float flash=exp(-dot(fall,fall)*100.0)*(1.0-smoothstep(0.0,.18,burst));
+		vec2 fall=p-vec2(0.0,burst_motion.x);
+		float wave=burst_timing.y;
+		float envelope=burst_timing.z;
+		float flash=exp(-dot(fall,fall)*100.0)*burst_timing.w;
 		if (burst_style==1){
 			// Willow: long gold branches curve down as the tips cool.
-			vec2 willow=p-vec2(0.0,burst*burst*.41);
+			vec2 willow=p-vec2(0.0,burst_motion.y);
 			float wr=length(vec2(willow.x,willow.y*.88));
 			float wa=atan(willow.y,willow.x);
 			float spokes=.5+.5*cos(wa*15.0-wr*7.0);
-			spokes*=spokes;
-			spokes*=spokes;
+			float spokes_squared=spokes*spokes;
+			spokes=spokes_squared*spokes_squared;
 			float skirts=smoothstep(.13,.31,wr)*(1.0-smoothstep(wave*.62,wave*.62+.11,wr));
 			ink=spokes*skirts*.82+flash;
 			gold=.7;
@@ -60,7 +70,7 @@ void fragment(){
 			// Double halo: a broad bright outer ring and a tighter inner one.
 			float radius=length(fall);
 			float angle=atan(fall.y,fall.x);
-			float rays=seventh(.5+.5*cos(angle*19.0+burst*1.2));
+			float rays=seventh(.5+.5*cos(angle*19.0+burst_motion.w));
 			float outer=gaussian((radius-wave*.73)/.057);
 			float inner=gaussian((radius-wave*.42)/.041);
 			ink=outer*(.44+.56*rays)+inner*.73+flash;
@@ -82,7 +92,7 @@ void fragment(){
 			float angle=atan(fall.y,fall.x);
 			float variation=1.0+.12*cos(angle*7.0)+.08*sin(angle*11.0);
 			float ring=gaussian((radius-wave*.74*variation)/.073);
-			float rays=seventh(.5+.5*cos(angle*19.0+burst*1.2));
+			float rays=seventh(.5+.5*cos(angle*19.0+burst_motion.w));
 			float smaller=gaussian((radius-wave*.52)/.060)*seventh(.5+.5*cos(angle*13.0-.6));
 			float tail=gaussian((radius-wave*.64*variation)/.12)*rays*.32;
 			ink=ring*rays+smaller*.77+tail+flash;

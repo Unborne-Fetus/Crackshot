@@ -1725,6 +1725,13 @@ func _port_rooms() -> void:
 		var z:float=[60.,35.,-35.][i]
 		_box(n,rooms[i]+"Roof",Vector3(-100,18.1,z),Vector3(27.7,.72,22.7),"panel",true)
 		_box(n,rooms[i]+"ExteriorGlass",Vector3(-113.4,14.4,z),Vector3(.27,6.8,22.17),"glass",true)
+		# Give each of the three existing outer training panes the same
+		# readable structural profile as the gallery. The glazing itself
+		# already owns the collision, so these fitted skins add no bodies.
+		_box(n,"TrainingExteriorWindowSill",Vector3(-113.4,11.09,z),Vector3(.39,.18,22.17),"frame")
+		_box(n,"TrainingExteriorWindowHeader",Vector3(-113.4,17.71,z),Vector3(.39,.18,22.17),"frame")
+		for offset:float in [-10.93,0.0,10.93]:
+			_box(n,"TrainingExteriorWindowMullion",Vector3(-113.4,14.4,z+offset),Vector3(.39,6.44,.22),"frame")
 		for dz: float in [-11.,11.]:
 			# Both facing bulkheads open to one enclosed combat sim. Leave
 			# the original upper planes and the two exterior entries intact.
@@ -1768,13 +1775,17 @@ func _port_rooms() -> void:
 	var link:=Node3D.new()
 	link.name="CombatSimConnection"
 	n.add_child(link)
-	_box(link,"LinkRoof",Vector3(-100.0,18.10,47.50),Vector3(27.7,.72,3.12),"panel",true)
-	_box(link,"LinkExteriorGlass",Vector3(-113.4,14.4,47.50),Vector3(.27,6.8,3.12),"glass",true)
+	# Separate spans meet at their own exact adjoining face planes.
+	# Previously a single 3.12m length overlapped both roofs and panes.
+	_box(link,"LinkRoof",Vector3(-100.0,18.10,47.50),Vector3(27.7,.72,2.30),"panel",true)
+	_box(link,"LinkExteriorGlass",Vector3(-113.4,14.4,47.50),Vector3(.27,6.8,2.83),"glass",true)
+	_box(link,"TrainingExteriorWindowSill",Vector3(-113.4,11.09,47.50),Vector3(.39,.18,2.83),"frame")
+	_box(link,"TrainingExteriorWindowHeader",Vector3(-113.4,17.71,47.50),Vector3(.39,.18,2.83),"frame")
 	# The short connector was an opaque interruption between the two
 	# fixed entrance windows. Match their thickness, plane and tint.
-	_box(link,"LinkEntryInfill",Vector3(-87.0,14.4,47.50),Vector3(.50,6.8,3.12),"glass",true)
-	_box(link,"LinkEntryGlazingSill",Vector3(-87.0,11.29,47.50),Vector3(.65,.58,3.12),"frame",false)
-	_box(link,"LinkEntryGlazingHeader",Vector3(-87.0,17.64,47.50),Vector3(.65,.30,3.12),"frame",false)
+	_box(link,"LinkEntryInfill",Vector3(-87.0,14.4,47.50),Vector3(.50,6.8,3.0),"glass",true)
+	_box(link,"LinkEntryGlazingSill",Vector3(-87.0,11.29,47.50),Vector3(.65,.58,3.0),"frame",false)
+	_box(link,"LinkEntryGlazingHeader",Vector3(-87.0,17.64,47.50),Vector3(.65,.30,3.0),"frame",false)
 	_box(link,"LinkEntryGlazingMullion",Vector3(-87.0,14.4,49.0),Vector3(.63,6.8,.22),"frame",false)
 	_box(link,"LinkCeilingLight",Vector3(-103.50,17.63,47.50),Vector3(3.7,.13,.4),"light")
 	# A dogleg breaks the line from the training route into the live lane.
@@ -2210,21 +2221,30 @@ func _fixed_glazing_trim(label_: String) -> bool:
 			"PortPortalTransomLowerRail","BridgeLowerGlazingTrim","MuseumNeckLowerGlazingTrim","PortNeckLowerGlazingTrim",
 			"MuseumBaseRail","MuseumCrownRail","MuseumGlazingMullion","MuseumEndSill","MuseumEndHeader",
 			"MuseumEndWindowMullion","OutboardReturnSill","OutboardReturnCrown","OutboardWindowMullion",
-			"InboardReturnSill","InboardReturnCrown","InboardWindowMullion"]:
+			"InboardReturnSill","InboardReturnCrown","InboardWindowMullion",
+			"TrainingExteriorWindowSill","TrainingExteriorWindowHeader","TrainingExteriorWindowMullion",
+			"TutorialPortalSill","TutorialPortalJamb","TutorialOuterMullion","TutorialPortalHeader",
+			"SharedRoomGlazingSill","SharedRoomGlazingHeader","SharedRoomGlazingMullion",
+			"LinkEntryGlazingSill","LinkEntryGlazingHeader","LinkEntryGlazingMullion"]:
 		if label_==part or (label_.begins_with(part) and label_.trim_prefix(part).is_valid_int()):
 			return true
 	return false
 
 func _authored_hull_finish(label_: String, finish: String) -> Material:
-	var original: StandardMaterial3D = _colors["frame" if _fixed_glazing_trim(label_) else finish]
-	if not _fixed_glazing_trim(label_) and not _charcoal_hull_part(label_):
+	var fixed_trim:=_fixed_glazing_trim(label_)
+	var recipe: String="frame" if fixed_trim else finish
+	var original: StandardMaterial3D = _colors[recipe]
+	if not fixed_trim and not _charcoal_hull_part(label_):
 		return original
-	if not _charcoal_fallbacks.has(finish):
+	# Cache by the actual material recipe, not the caller's nominal finish.
+	# Otherwise an ordinary dark hull rim could seed a window-frame coat,
+	# or a window could contaminate a later hull piece in a direct preview.
+	if not _charcoal_fallbacks.has(recipe):
 		var coat := original.duplicate() as StandardMaterial3D
 		coat.albedo_color=coat.albedo_color.lerp(Color("#24282a"),.70)
 		coat.roughness=maxf(coat.roughness,.43)
-		_charcoal_fallbacks[finish]=coat
-	return _charcoal_fallbacks[finish]
+		_charcoal_fallbacks[recipe]=coat
+	return _charcoal_fallbacks[recipe]
 
 func use_game_materials(game: Dictionary) -> Array[ShaderMaterial]:
 	var shader:=load("res://shaders/skyway_cabin.gdshader") as Shader

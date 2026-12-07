@@ -454,6 +454,7 @@ func _exercise_rest_timeline() -> void:
 	check(game._bunk_rest_choice.visible and pod_room.pod_fully_closed(),"one use enters the pod and closes the doors before offering rest")
 	check(absf(wrapf(game.player.rotation.y-pod_room.rest_door_yaw(),-PI,PI))<.026,"player turns to face the actual door before choosing a rest time")
 	check(game._bunk_modal_active() and not game.arena._environment_motion_active and is_equal_approx(game.arena._basin_clock,old_clock),"rest selection remains modal with no natural clock drift")
+	game.arsenal.super_charge = 17
 	game._bunk_rest_choice.get_node("DAWN").pressed.emit()
 	pod_room.tick_pod_door(.5)
 	check(game._bunk_rest_elapsed>=0.0 and not pod_room.pod_fully_open(),"chosen rest closes the door")
@@ -466,6 +467,7 @@ func _exercise_rest_timeline() -> void:
 		and not game.player._finisher_locked and not game._bunk_cancel.visible,
 		"early cancel safely restores movement without skipping time")
 	check(not game._bunk_modal_active() and game.arena._environment_motion_active,"cancel restores the previously active environment clock")
+	check(game.arsenal.super_charge==17,"cancel before committed rest preserves the existing charge")
 	pod_room.set_pod_open(false)
 	pod_room.tick_pod_door(.6)
 	game._process(.6)
@@ -492,6 +494,7 @@ func _exercise_rest_timeline() -> void:
 	pod_room.tick_pod_door(.5)
 	check(game._bunk_rest_elapsed>=0.0 and not pod_room.pod_fully_open(),"confirmed dusk starts timed rest and shuts the real door")
 	game._tick_bunk_rest(2.02)
+	check(game.arsenal.super_charge==game.ARSENAL.SUPER_CHARGE_MAX,"committed rest restores full charge")
 	check(is_equal_approx(game.arena._basin_cycle_phase,19.0/24.0)
 		and game._bunk_rest_elapsed>=0.0 and pod_room._pod_target_open,
 		"chosen dusk updates the real Basin clock before reopening")
