@@ -5,6 +5,7 @@ const Settlements = preload("res://scripts/friendly_frontier.gd")
 const Towers = preload("res://scripts/waypoint_towers.gd")
 const Frontier = preload("res://scripts/frontier_waypoints.gd")
 const Player = preload("res://scripts/player.gd")
+const RoadsideArt = preload("res://scripts/frontier_landscape.gd")
 var failures := 0
 
 func _initialize() -> void:
@@ -14,6 +15,57 @@ func expect(result: bool, label: String) -> void:
 	if not result:
 		failures += 1
 		printerr("WINDOWS FRONTIER FAIL: ",label)
+
+func _verify_roadside_lights(world:World) -> void:
+	# Assemble only the production corridor for these real indexed cells,
+	# rather than loading another seven complete vegetation/terrain tiles.
+	# Match each fixture's exact authored poses, even in shared cells.
+	var verified_heads:=0
+	for id:int in [11,122,182,205,206,9,64]:
+		var location:Vector2=world._route_feature_positions[id]
+		var cell:=world._cell(location)
+		var origin:=world._origin(cell)
+		var holder:=Node3D.new()
+		world.add_child(holder)
+		holder.position=world._world(origin)
+		world._build_corridor(holder,cell,origin)
+		await physics_frame
+		await physics_frame
+		var body:=holder.get_node_or_null("CorridorInfrastructureCollision") as StaticBody3D
+		expect(is_instance_valid(body),"indexed roadside corridor has physical structures")
+		if not is_instance_valid(body):
+			holder.free()
+			continue
+		for row:Array in world._route_feature_bins[cell]:
+			if int(row[3])!=id:
+				continue
+			var fixture:=RoadsideArt.new()
+			fixture.build_feature(Vector3(location.x-origin.x,world._rendered_height(location),origin.y-location.y),row[1],row[2],id,
+				func(p:Vector3)->float:return world._rendered_height(origin+Vector2(p.x,-p.z)),
+				world._roadside_marker_shoulder(id))
+			var size:=Vector3(.6,1.15,.6) if int(row[2])==0 else Vector3(3.1,.68,1.0)
+			var matched:=0
+			for solid:Array in fixture.solids:
+				if not (solid[2] as Vector3).is_equal_approx(size):
+					continue
+				var center:Vector3=holder.to_global(solid[1])
+				var found:=false
+				for child:Node in body.get_children():
+					var shape:=child as CollisionShape3D
+					if shape!=null and shape.shape is BoxShape3D and shape.shape.size.is_equal_approx(size) and shape.global_position.distance_to(center)<.01:
+						found=true
+						break
+				var top:=center+Vector3.UP*size.y*.5
+				var hit:=world.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(top+Vector3.UP*.20,top-Vector3.UP*.12,1))
+				expect(found and not hit.is_empty() and hit.get("collider")==body and absf(float(hit.get("position",Vector3.INF).y)-top.y)<.01,
+					"native roadside light has matching authored collider and physical top at %d"%id)
+				matched+=1
+			expect(matched==(2 if int(row[2])==0 else 1),"each indexed fixture retains its complete set of elevated light housings")
+			verified_heads+=matched
+		holder.free()
+		await process_frame
+	expect(verified_heads==12,"twelve native roadside light heads checked")
+	print("WINDOWS ROADSIDE LIGHTS: ",verified_heads," / 12 matched physical tops")
 
 func _run() -> void:
 	for action: StringName in [&"move_forward",&"move_back",&"move_left",&"move_right",&"jump",&"dash",&"crouch",&"sprint",&"run"]:
@@ -190,12 +242,20 @@ func _run() -> void:
 		if not is_instance_valid(terminal):
 			expect(false,"streamed frontier rooftop has a physical terminal")
 			continue
+		var card:=wide_towers._roofs[id].get_node("DroppedSecurityKeycard") as Node3D
+		climber.relocate_player(card.global_position)
+		for _frame in 8:
+			await physics_frame
+		expect(wide_towers.start_terminal(climber),"each frontier guard drops a reachable card")
 		climber.relocate_player(terminal.to_global(Vector3(0,.05,1.34)))
 		for _frame in 8:
 			await physics_frame
 		expect(wide_towers.start_terminal(climber),"grounded player can start the defeated relay's handshake")
 		# Advance the timed interaction deterministically for each of the
 		# surveyed sites; the dedicated relay fixture covers frame timing.
+		for gate in Towers.TERMINAL_GATES.size():
+			wide_towers._tick_terminal(Towers.TERMINAL_SECONDS,climber)
+			expect(wide_towers.start_terminal(climber),"the live summit terminal accepts its prompted confirmation")
 		wide_towers._tick_terminal(Towers.TERMINAL_SECONDS,climber)
 		expect(id not in wide_towers.pending_ids() and wide_towers.landing(id).is_finite(),
 			"finishing the terminal handshake unlocks the actual landing")
@@ -206,6 +266,7 @@ func _run() -> void:
 	core_towers.free()
 	display.free()
 	core.free()
+	await _verify_roadside_lights(wide)
 	var contacts: Array[Vector3] = []
 	for pair: Array in [
 			[Vector2(World.HALF,4500),Vector2.RIGHT],
@@ -231,6 +292,36 @@ func _run() -> void:
 		expect(not result.is_empty() and absf(float(result.get("position",Vector3.INF).y)-mark.y)<.08,
 			"terrain collision on both sides of the former border at %s"%mark)
 	expect(wide.colliders.size()<=8,"only explicitly streamed nearby tiles own terrain collision")
+	# The extended map already contains six authored outer lakes. Prove
+	# their real streamed surfaces and bed collision, not merely that
+	# coordinates were added to a landscape constant.
+	var wet_lakes:=0
+	for basin:Vector4 in World.FRONTIER_BASINS:
+		var center:=Vector2(basin.x,basin.y)
+		var cell:=wide._cell(center)
+		var depth:float=World.WATER_LEVEL-wide._rendered_height(center)
+		expect(depth>2.0 and wide._water_depth(center,cell)>0.0,"outer basin has a genuinely submerged center: "+str(center))
+		wide._ensure_chunk(cell)
+		wide._set_collision(cell,true)
+		var tile:Node3D=wide.chunks[cell]
+		var surface:=tile.get_node_or_null("WaterSurface") as MeshInstance3D
+		var rendered:=surface!=null and surface.mesh!=null and surface.mesh.get_surface_count()>0
+		expect(rendered,"outer basin streams actual water geometry: "+str(center))
+		if rendered:
+			expect(absf(surface.global_position.y-World.WATER_LEVEL)<.001 and surface.find_children("*","CollisionObject3D",true,false).is_empty(),"lake uses the shared flat non-solid surface")
+			expect(surface.material_override==wide._water_mat,"outer lake uses the animated inland water shader")
+		var feet:Vector3=wide._world(center,World.WATER_LEVEL-1.5)
+		expect(is_equal_approx(wide.pedestrian_water_surface_at(feet),World.WATER_LEVEL),"outer lake participates in normal swimming")
+		await physics_frame
+		await physics_frame
+		var bed:Vector3=wide._world(center,wide._rendered_height(center))
+		var hit:=wide.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(bed+Vector3.UP*2.0,bed-Vector3.UP*2.0,1))
+		expect(not hit.is_empty() and absf(float(hit.get("position",Vector3.INF).y)-bed.y)<.08,"outer lake retains its real terrain bed collider")
+		wet_lakes+=int(rendered and depth>2.0)
+		wide._forget_chunk(cell)
+		await process_frame
+	expect(wet_lakes==6,"all six additional outer-map lakes are present in the extended world")
+	print("WINDOWS OUTER LAKES: ",wet_lakes," / 6 streamed animated water bodies with real bed and swimming checks")
 	wide.free()
 	if failures==0:
 		print("CRACKSHOT WINDOWS FRONTIER PASS: 160 square miles, legacy coordinates, ride-through borders, sparse settlements, streamed relay arenas and stable unlocks")

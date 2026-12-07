@@ -17,14 +17,25 @@ float field(vec2 a) {
 	return mix(mix(hash21(i),hash21(i+vec2(1,0)),f.x),mix(hash21(i+vec2(0,1)),hash21(i+1.0),f.x),f.y);
 }
 
+// Average unresolved procedural cells rather than letting tiny planets
+// flicker between individual noise peaks while the title camera moves.
+float resolved_field(vec2 at, vec2 footprint) {
+	float weight=1.0-smoothstep(.24,1.2,length(footprint));
+	return weight>.001 ? mix(.5,field(at),weight) : .5;
+}
+
 void vertex() {
 	sphere = normalize(VERTEX);
 }
 void fragment() {
 	vec3 n=normalize(sphere);
 	vec2 projection=n.xy+n.z*vec2(.22,-.17);
-	float detail=field(projection*31.0+2.8);
-	float province=field(projection*5.6+vec2(4.3,8.6))+0.34*(field(projection*15.0)-0.5);
+	vec2 footprint=fwidth(projection);
+	float province=.5;
+	if (body_kind==0 || body_kind==3) {
+		province=resolved_field(projection*5.6+vec2(4.3,8.6),footprint*5.6)
+			+.34*(resolved_field(projection*15.0,footprint*15.0)-.5);
+	}
 	vec3 base;
 	vec3 rim;
 	if (body_kind==0) {
@@ -52,14 +63,21 @@ void fragment() {
 		rim=vec3(.48,.19,.085);
 	} else {
 		// Blue-green verdant body follows the skybox's forest/ocean palette.
+		float detail=resolved_field(projection*31.0+2.8,footprint*31.0);
 		float land=smoothstep(.47,.54,province);
 		vec3 sea=mix(vec3(.029,.10,.19),vec3(.10,.43,.38),detail);
 		vec3 forest=mix(vec3(.08,.24,.07),vec3(.48,.66,.26),detail);
-		float clouds=smoothstep(.59,.76,field(projection*vec2(7.0,17.0)+9.0));
+		vec2 cloud_scale=vec2(7.0,17.0);
+		float cloud_weight=1.0-smoothstep(.24,1.2,length(footprint*cloud_scale));
+		// Mean of the thresholded mask, sampled over 100000 points.
+		float clouds=.23858;
+		if (cloud_weight>.001) {
+			clouds=mix(clouds,smoothstep(.59,.76,field(projection*cloud_scale+9.0)),cloud_weight);
+		}
 		base=mix(mix(sea,forest,land),vec3(.60,.70,.68),clouds*.59);
 		rim=vec3(.13,.55,.55);
 	}
 	float diffuse=smoothstep(-.17,.98,dot(n,normalize(local_sun)));
-	float facing=pow(1.0-abs(n.z),3.6);
+	float facing=pow(clamp(1.0-abs(n.z),0.0,1.0),3.6);
 	ALBEDO=base*(.16+.91*diffuse)+rim*facing*(.20+.42*diffuse);
 }

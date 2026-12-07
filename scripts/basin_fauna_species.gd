@@ -25,6 +25,38 @@ const ROWS := [
 	["RIDGE ANTLER",1,Gait.GRAZE,.47,1.11,1.84,.77,118.0,4.18,"#8e8373","#464238","#ffe3bf"],
 	["ORCHID SIPHON",2,Gait.HOVER,.30,.86,1.12,1.12,40.0,3.80,"#9a4a79","#45223f","#ffd0e2"],
 ]
+# Individual longitudinal pigment patterns, tail to head. Positive
+# values mix in the species' accent pigment; negative values mix in
+# its dark tissue. Smooth loft interpolation keeps the markings organic.
+const DORSAL_PATTERNS := [
+	[-.18,.04,.37,.12,-.06,.31], # Silt strider: pale shoulder
+	[.22,-.15,.34,-.22,.23,-.13], # Ash roller: alternating plates
+	[-.08,.34,.16,-.19,.43,.08], # Glintweaver: contrasting collar
+	[.08,.18,.45,.32,-.15,-.04], # Sail crest: warm saddle
+	[-.22,-.10,.27,.40,.07,.19], # Mire skipper: bright back
+	[.31,.06,-.12,.15,.45,.23], # Crown mantis: gold forebody
+	[-.26,.09,.37,.18,-.08,.04], # Rust dredger: oxidized shell
+	[.12,.40,.29,-.08,.08,.36], # Lantern moth: wing-root mantle
+	[.42,.23,-.16,.04,.21,.34], # Frost finch: pale tail and crown
+	[-.13,.02,.30,.42,.22,-.05], # Tide manta: central turquoise
+	[.25,-.09,.10,.39,.14,-.20], # Cinder kestrel: warm mantle
+	[.40,.31,.05,-.12,.24,.38], # Vesper jelly: luminous margins
+	[-.20,.32,-.06,.41,.12,-.13], # Shard tortoise: mineral bands
+	[.35,-.17,.29,-.10,.13,.40], # Needle wyrm: striped spine
+	[-.16,.15,.42,.04,-.09,.25], # Veil runner: dorsal flash
+	[.18,-.12,.07,.34,.42,.10], # Ridge antler: pale neck
+	[.32,.41,.08,-.14,.19,.27], # Orchid siphon: petal gradient
+]
+static func dorsal_colors(kind:int) -> Array[Color]:
+	var data:=info(kind)
+	var skin:=Color(data[9])
+	var dark:=Color(data[10])
+	var flash:=Color(data[11])
+	var result:Array[Color]=[]
+	for amount:float in DORSAL_PATTERNS[kind-FIRST]:
+		result.append(skin.lerp(flash if amount>=0.0 else dark,absf(amount)))
+	return result
+
 # Original pigment anchors for the shipped static museum library. Geometry and IDs remain unchanged.
 const BAKED_PALETTES := [
 	[Color("#74675e"),Color("#302925"),Color("#b9b08b")],

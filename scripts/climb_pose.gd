@@ -40,7 +40,12 @@ static func relay(side: float,eye: Transform3D,ladder: Marker3D,moving: Dictiona
 	var folded := turn.lerp(Vector3(1.14,-side*.061,-side*.113),hold)
 	var elbow := eye.basis.inverse()*wall.basis*Basis.from_euler(folded)
 	var at := eye.affine_inverse()*(wall*grip)
-	var front := (eye.basis.z.normalized()).dot(wall.basis.z.normalized())
+	# Facing the ladder is a yaw test, not a pitch test. Looking down
+	# must not count as turning away; the depth check still culls grips
+	# that are genuinely behind the camera.
+	var heading := Vector2(eye.basis.z.x,eye.basis.z.z).normalized()
+	var outward := Vector2(wall.basis.z.x,wall.basis.z.z).normalized()
+	var front := heading.dot(outward)
 	return {
 		"at":at,"rot":elbow.get_euler(),"curl":lerpf(float(moving.curl),.67,hold),
 		"visible":front>.26 and at.z<-.075,"world_rung":wall*Vector3(grip.x,height,rung.z)

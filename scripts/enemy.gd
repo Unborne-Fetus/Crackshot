@@ -1,5 +1,7 @@
 extends CharacterBody3D
 
+const ContactFX = preload("res://scripts/basin_contact_fx.gd")
+
 signal defeated
 signal player_spotted(witness: CharacterBody3D, last_seen: Vector3)
 
@@ -99,6 +101,10 @@ var _shot_death_style := 0
 var _shot_death_direction := 1.0
 var _shot_death_duration := 0.9
 var _shot_death_live_pose := PackedVector3Array()
+var _shot_death_live_embers: Array[Transform3D] = []
+var _dummy_defeat_pivots: Array[Node3D] = []
+var _dummy_defeat_live: Array[Transform3D] = []
+var _dummy_defeat_carry := Vector3.ZERO
 var _hit_flash: Tween
 var _pressure_time := 0.0
 var _pressure_push := Vector3.ZERO
@@ -906,6 +912,7 @@ func _guard_steer_shoulders_clear(world: PhysicsDirectSpaceState3D, ray: Physics
 	return true
 
 func reset_enemy() -> void:
+	ContactFX.clear_actor(self)
 	if is_in_group(Awareness.BODY_GROUP):
 		remove_from_group(Awareness.BODY_GROUP)
 	remove_meta(&"body_reported")
@@ -923,7 +930,11 @@ func reset_enemy() -> void:
 	_pressure_time = 0.0
 	_pressure_push = Vector3.ZERO
 	_shot_death_time = -1.0
+	_dummy_defeat_carry = Vector3.ZERO
 	_shot_death_live_pose.clear()
+	_shot_death_live_embers.clear()
+	_dummy_defeat_pivots.clear()
+	_dummy_defeat_live.clear()
 	_gesture = -1
 	_visual_root.transform = Transform3D.IDENTITY
 	_finisher_torso.scale = Vector3.ONE
@@ -965,6 +976,8 @@ func take_damage(amount: float) -> void:
 	if not enabled:
 		return
 	health = maxf(0.0, health - maxf(amount, 0.0))
+	if exterior_creature and amount>0.0:
+		ContactFX.hit(self,aim_point(),health<=0.0,1.12 if has_method(&"commander_engaged") else .90)
 	if health > 0:
 		_cue_visual(Choreo.Cue.HIT)
 		body_mat.emission_enabled = true
@@ -988,6 +1001,30 @@ func _begin_shot_death() -> void:
 	# Defeat/collision is immediate; this rig-only tail never blocks the path or target lock.
 	_shot_death_time = 0.0
 	_shot_death_live_pose.clear()
+	_shot_death_live_embers.clear()
+	_dummy_defeat_pivots.clear()
+	_dummy_defeat_live.clear()
+	_dummy_defeat_carry = Vector3.ZERO
+	if not exterior_creature:
+		_capture_dummy_defeat()
+		# Carry the existing run or strafe into the visible fall. A target
+		# at rest keeps its authored pose; the collision body never moves.
+		var motion := Vector3(velocity.x,0.0,velocity.z)
+		if motion.length_squared()>.16:
+			var carry := (motion*.082).limit_length(.48)
+			if is_inside_tree():
+				# Reserve shoulder room against the actual fixtures. This is
+				# a single cosmetic query, not an extra moving collision.
+				var from := global_position+Vector3.UP*.76
+				var direction := carry.normalized()
+				var query := PhysicsRayQueryParameters3D.create(from,from+carry+direction*.34,
+					SIGHT_MASK|ROOF_GUARD_MASK,[get_rid()])
+				var hit := get_world_3d().direct_space_state.intersect_ray(query)
+				if not hit.is_empty():
+					var room := maxf(0.0,from.distance_to(hit.position)-.34)
+					carry = carry.limit_length(room)
+			_dummy_defeat_carry = global_basis.inverse()*carry
+			_dummy_defeat_carry.y = 0.0
 	if exterior_creature and not has_method(&"commander_engaged"):
 		_shot_death_live_pose.append(_head.rotation)
 		for arm: Node3D in _arms:
@@ -996,6 +1033,8 @@ func _begin_shot_death() -> void:
 		_shot_death_live_pose.append(leg_right.rotation)
 		for ribbon: Node3D in _ash_veils:
 			_shot_death_live_pose.append(ribbon.rotation)
+		for ember: Node3D in _wisps:
+			_shot_death_live_embers.append(ember.transform)
 	if _is_crowd():
 		set_physics_process(true)
 	var legacy_count := 3 if exterior_creature else 4
@@ -1030,6 +1069,19 @@ func _warning_off_for_death() -> void:
 	velocity = Vector3.ZERO
 	visor.emission_energy_multiplier = 1.8 if exterior_creature else 0.20
 
+func _capture_dummy_defeat() -> void:
+	# Snapshot the rendered rig, including its separate practice-arm IK pose.
+	_dummy_defeat_pivots.assign([_visual_root,_finisher_torso,_head,leg_left,leg_right])
+	_dummy_defeat_pivots.append_array(_arms)
+	_dummy_defeat_pivots.append_array(_forearms)
+	_dummy_defeat_pivots.append_array(_knees)
+	if is_instance_valid(_practice_display):
+		_dummy_defeat_pivots.append_array(_practice_arms)
+		_dummy_defeat_pivots.append_array(_practice_forearms)
+		_dummy_defeat_pivots.append(_practice_display)
+	for pivot: Node3D in _dummy_defeat_pivots:
+		_dummy_defeat_live.append(pivot.transform)
+
 func _advance_shot_death(delta: float) -> void:
 	if _shot_death_time < 0.0:
 		return
@@ -1038,6 +1090,16 @@ func _advance_shot_death(delta: float) -> void:
 	var turn := _shot_death_direction
 	var hit := sin(clampf(t / 0.29, 0.0, 1.0) * PI)
 	var settle := smoothstep(0.20, 0.85, t)
+	if not _dummy_defeat_live.is_empty():
+		# Fresh target pose each frame: no accumulation from the prior blend.
+		_finisher_torso.position = Vector3(0.0,0.76,0.0)
+		_finisher_torso.rotation = Vector3.ZERO
+		leg_left.rotation = Vector3.ZERO
+		leg_right.rotation = Vector3.ZERO
+		for pivot: Node3D in _knees:
+			pivot.rotation = Vector3.ZERO
+		for pivot: Node3D in _forearms:
+			pivot.rotation = Vector3.ZERO
 	if exterior_creature and _shot_death_style >= 3:
 		Choreo.remnant_defeat(self,_shot_death_style-3,t,turn)
 	elif not exterior_creature and _shot_death_style >= 4:
@@ -1100,12 +1162,30 @@ func _advance_shot_death(delta: float) -> void:
 			var side: float = -1.0 if i == 0 else 1.0
 			_arms[i].rotation = Vector3(0.39 + hit * (0.23 + i * 0.16) - settle * 0.58, 0, side * (0.12 + hit * 0.30 + settle * (0.42 if i == 0 else 0.14)))
 			_forearms[i].rotation.x = 0.48 - settle * 0.66
+	if not _dummy_defeat_live.is_empty():
+		# Choreography sets a fresh absolute visual pose before this offset.
+		# Let the inherited direction ease to a rest, not swing back.
+		var drag := clampf(t/.43,0.0,1.0)
+		var carry_factor := 1.0-(1.0-drag)*(1.0-drag)*(1.0-drag)
+		_visual_root.position += _dummy_defeat_carry*carry_factor
+		var balance := smoothstep(0.0,.18,t)*(1.0-smoothstep(.23,.54,t))
+		_visual_root.rotation += Vector3(_dummy_defeat_carry.z*.29,0.0,-_dummy_defeat_carry.x*.35)*balance
 		_reset_practice_display()
+		var handoff := smoothstep(0.0,0.16,_shot_death_time)
+		if handoff < 1.0:
+			for i in _dummy_defeat_pivots.size():
+				var pivot := _dummy_defeat_pivots[i]
+				var start := _dummy_defeat_live[i]
+				pivot.transform = start if handoff <= 0.0 else start.interpolate_with(pivot.transform,handoff)
 	if not _shot_death_live_pose.is_empty():
 		_present_remnant_aftermath(t)
 	if t >= 1.0:
 		_shot_death_time = -1.0
+		_dummy_defeat_carry = Vector3.ZERO
 		_shot_death_live_pose.clear()
+		_shot_death_live_embers.clear()
+		_dummy_defeat_pivots.clear()
+		_dummy_defeat_live.clear()
 		hide()
 		if _is_crowd():
 			set_physics_process(false)
@@ -1119,6 +1199,15 @@ func _present_remnant_aftermath(t: float) -> void:
 		for i in _arms.size():
 			_arms[i].rotation = _death_rotation_blend(_shot_death_live_pose[1+i],_arms[i].rotation,blend)
 	Choreo.remnant_mantle_defeat(self,t,_shot_death_style,_shot_death_direction,_shot_death_live_pose)
+	# Pick up the living ember orbit before the authored shedding arc. The
+	# inner motes catch up first; the outer ones drag behind the shell's turn.
+	if _shot_death_time < .198:
+		for i in _shot_death_live_embers.size():
+			var ember := _wisps[i]
+			var start := _shot_death_live_embers[i]
+			var weight := smoothstep(0.0,.12+float(i)*.013,_shot_death_time)
+			if weight < 1.0:
+				ember.transform = start if weight <= 0.0 else start.interpolate_with(ember.transform,weight)
 	# The ash follows each existing style's trajectory but no longer
 	# collapses twice (its own shrinking scale plus the vanishing shell).
 	# Keep the final blackout on the previously authored hide frame.
@@ -1486,10 +1575,7 @@ func _physics_process(delta: float) -> void:
 	if _gesture>=0 and warning<=0.0:
 		Choreo.gesture(self,_gesture,_gesture_time/float(Choreo.LENGTH[_gesture]))
 	_update_collision_pose()
-	if _gesture < 0 or warning > 0.0:
-		_pose_practice_support(stride)
-	else:
-		_reset_practice_display()
+	_pose_practice_cue_blend(stride)
 
 ## Inspection-only idle. It never enables combat AI, collision, pursuit,
 ## or gameplay audio; the existing articulated pose is advanced manually.
@@ -1523,7 +1609,7 @@ func _pose_motion(stride: float, apply_hitboxes: bool=true, gait: Vector2=Vector
 		leg_right.rotation = Vector3(-stride * 0.19 - beat * 0.13, 0.0, 0.07)
 		for i: int in range(_wisps.size()):
 			_wisps[i].position = _wisp_rest[i] + Vector3(sin(phase * 0.25 + i) * 0.055, cos(phase * 0.30 + i) * 0.059, sin(phase * 0.18 + i) * 0.045)
-			_wisps[i].rotation.y = phase * 0.14 + i
+			_wisps[i].rotation = Vector3(0.0,phase * 0.14 + i,0.0)
 	else:
 		_finisher_torso.position.y = 0.76 + absf(beat) * stride * 0.025
 		var side := gait.x*stride
@@ -1612,6 +1698,31 @@ func _reset_practice_display() -> void:
 			_practice_arms[i].basis = _arms[i].basis
 			_practice_forearms[i].basis = _forearms[i].basis
 		_practice_display.transform = _practice_display_home
+
+func _pose_practice_cue_blend(stride: float) -> void:
+	if not is_instance_valid(_practice_display):
+		return
+	if _gesture < 0 or warning > 0.0:
+		_pose_practice_support(stride)
+		return
+	# A cue starts and ends at zero pose weight. The cosmetic hands and
+	# held display should not snap away from both support palms on that frame.
+	var beat: Vector3 = Choreo.BEATS[_gesture]
+	var t := _gesture_time/float(Choreo.LENGTH[_gesture])
+	var weight := smoothstep(0.0,beat.x,t)*(1.0-smoothstep(beat.y,beat.z,t))
+	if weight <= 0.0:
+		_pose_practice_support(stride)
+		return
+	if weight >= 1.0:
+		_reset_practice_display()
+		return
+	_pose_practice_support(stride)
+	for i in 2:
+		var arm := _practice_arms[i]
+		var elbow := _practice_forearms[i]
+		arm.basis = arm.basis.slerp(_arms[i].basis,weight)
+		elbow.basis = elbow.basis.slerp(_forearms[i].basis,weight)
+	_practice_display.transform = _practice_display.transform.interpolate_with(_practice_display_home,weight)
 
 func _pose_practice_support(stride: float) -> void:
 	if not is_instance_valid(_practice_display):

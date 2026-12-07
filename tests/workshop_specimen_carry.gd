@@ -21,6 +21,36 @@ func _face(game: Node, room: Node3D, id: int) -> void:
 	game.player.camera.look_at(room.to_global(stand+Vector3.UP*(.73+minf(bounds.size.y*.5,1.4))))
 	game._tick_surface_workshop()
 
+func _verify_jump_detail(room: Room) -> void:
+	# Mirror the full gallery test in the Windows lane.
+	var witness: Vector3 = room.inspect_position(12)
+	for i in Room.MAX_VISIBLE:
+		room.update_case(witness)
+	assert(room._payloads.has(11) and room._payloads.has(12))
+	var held: Node3D = room._payloads[12]
+	var neighbor: Node3D = room._payloads[11]
+	for height: float in [1.5,2.9,3.8,4.5,2.1,.1]:
+		room.update_case(witness+Vector3.UP*height)
+		assert(room._payloads.get(12)==held and room._payloads.get(11)==neighbor,"lower floor retains adjacent originals during a jump")
+		assert(not room._static_specimens[12].visible and not room._static_specimens[11].visible,"no baked substitution")
+		assert(room._payloads.size()<=Room.MAX_VISIBLE)
+	var upper := -1
+	for i in room._positions.size():
+		if room._positions[i].y>=Room.ROOF:
+			upper=i
+			break
+	assert(upper>=0)
+	var upper_witness: Vector3 = room.inspect_position(upper)
+	for i in 5:
+		room.update_case(upper_witness)
+	assert(room._payloads.has(upper) and not room._payloads.has(12))
+	var upper_held: Node3D = room._payloads[upper]
+	for height: float in [1.5,3.5,.1]:
+		room.update_case(upper_witness+Vector3.UP*height)
+		assert(room._payloads.get(upper)==upper_held and not room._static_specimens[upper].visible)
+		assert(room._payloads.size()<=Room.MAX_VISIBLE)
+	print("CRACKSHOT WORKSHOP JUMP DETAIL PASS: lower and upper originals retained; no baked substitutions; bounded residency")
+
 func _run() -> void:
 	# The gallery shares the same visual animation clock as living specimens.
 	# Exercise full/half cycles across wrap and abrupt cadence changes without
@@ -79,6 +109,36 @@ func _run() -> void:
 		assert(original[Mesh.ARRAY_INDEX]==baked[Mesh.ARRAY_INDEX] and original[Mesh.ARRAY_COLOR]==baked[Mesh.ARRAY_COLOR],"current plant topology and pigments survive display scaling")
 		refreshed_plants+=1
 	assert(refreshed_plants==12 and Room.Gallery.Flora._extra_display_cache.size()==12,"all twelve newer plants share a bounded cache")
+	# Windows also checks the live detail path, independently of the Web
+	# gallery suite. Use temporary specimens, not gameplay or carry state.
+	var textured_plants := 0
+	var materials := {}
+	for row: Dictionary in room._factory.catalog:
+		if row.source not in [&"canopy",&"understory",&"secondary_plant"]:
+			continue
+		var display := Node3D.new()
+		room.add_child(display)
+		room._factory._build_asset(display,row.source,row.variant)
+		var leaf := display.get_child(0) as MeshInstance3D
+		assert(leaf!=null and leaf.mesh!=null,"flora detail exists")
+		var skin := leaf.get_active_material(0) as ShaderMaterial
+		var canopy: bool = row.source==&"canopy"
+		var expected := "res://shaders/canopy_bark.gdshader" if canopy else "res://shaders/basin_understory.gdshader"
+		assert(skin!=null and skin.shader.resource_path==expected,"field shader: "+str(row.id))
+		assert(skin.get_shader_parameter(&"museum_preview")==true,"museum shape remains stationary")
+		assert(skin.get_meta(&"workshop_bake_tint")==Color.WHITE,"preserve baked vertex pigments")
+		var channels: Array = leaf.mesh.surface_get_arrays(0)
+		assert(channels[Mesh.ARRAY_TEX_UV]!=null and channels[Mesh.ARRAY_TEX_UV].size()==channels[Mesh.ARRAY_VERTEX].size(),"keep texture mapping")
+		assert(channels[Mesh.ARRAY_COLOR]!=null and channels[Mesh.ARRAY_COLOR].size()==channels[Mesh.ARRAY_VERTEX].size(),"keep original plant pigment")
+		if canopy:
+			assert(skin.get_shader_parameter(&"bark_relief")!=null,"field bark atlas")
+		materials[skin.get_instance_id()]=true
+		textured_plants+=1
+		display.free()
+	assert(textured_plants==24 and materials.size()==2,"all flora detail specimens share just two materials")
+	assert(Room.Gallery.FLORA_CANOPY.get_shader_parameter(&"museum_preview")!=true,"outdoor resource is unchanged")
+	print("CRACKSHOT WORKSHOP FLORA TEXTURE PASS: ",textured_plants," stationary textured specimens, two shared materials")
+
 	var id := -1
 	for specimen in room._factory.catalog.size():
 		if room._factory.catalog[specimen].title.nocasecmp_to("Silt Strider")==0:
@@ -110,6 +170,7 @@ func _run() -> void:
 	for collider in room._specimen_colliders:
 		assert(collider.collision_layer==1 and collider.get_child_count()==1)
 		assert(((collider.get_child(0) as CollisionShape3D).shape as BoxShape3D).size.x>0.0)
+	_verify_jump_detail(room)
 	_face(game,room,id)
 	assert(room._payloads.has(id) and game.navigation_hint.text=="V: PICK UP MODEL")
 	var detail: Node3D = room._payloads[id]

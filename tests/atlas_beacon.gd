@@ -12,7 +12,23 @@ func _test(ok: bool, message: String) -> void:
 		printerr("CRACKSHOT ATLAS BEACON FAIL: ",message)
 		errors+=1
 
+func _box_weight(half_span: float) -> float:
+	return 1.0 if absf(half_span)<.001 else sin(half_span)/half_span
+
+func _verify_pulse_filter() -> void:
+	var code: String=preload("res://shaders/atlas_beacon.gdshader").code
+	_test(code.contains("box_wave_weight(dFdx(phase)*.5)*box_wave_weight(dFdy(phase)*.5)"),"pulse uses both pixel axes before mixing brightness")
+	for footprint: Vector2 in [Vector2.ZERO,Vector2(.4,-.8),Vector2(2.0,1.5),Vector2(TAU,0.0),Vector2(9.0,-5.0)]:
+		for phase: float in [.0,.72,1.8,4.4]:
+			var expected := sin(phase)*_box_weight(footprint.x*.5)*_box_weight(footprint.y*.5)
+			var integrated := 0.0
+			for y in 64:
+				for x in 64:
+					integrated+=sin(phase+footprint.x*((float(x)+.5)/64.0-.5)+footprint.y*((float(y)+.5)/64.0-.5))
+			_test(absf(integrated/4096.0-expected)<.001,"analytic pulse matches the pixel-area average")
+
 func _run() -> void:
+	_verify_pulse_filter()
 	var game := Game.instantiate()
 	game.campaign_save_path="user://atlas_beacon_fixture.cfg"
 	game.reward_save_path="user://atlas_beacon_rewards_fixture.cfg"
