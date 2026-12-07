@@ -55,6 +55,25 @@ func _run() -> void:
 	check(rooms.has_node("CrewBunk") and rooms.has_node("Armory") and rooms.has_node("GearDisplay"),
 		"charging pod, armory and gear are distinct visible furnishing groups")
 	check(not rooms.has_node("BasinSurveyTable"),"only the marked noninteractive survey table is absent")
+	var replica:=rooms.get_node("MeridianJukebox/ApolloSoyuzReplica") as Node3D
+	var spacecraft:=replica.get_node("DockedSpacecraft") as MeshInstance3D
+	var display_bounds:=spacecraft.get_aabb()
+	check(absf(replica.position.y-1.68)<.001 and absf(display_bounds.position.y)<.001,"replica stand seats directly on cabinet")
+	check(display_bounds.position.x>-.516 and display_bounds.end.x<.516 and display_bounds.position.z>-.331 and display_bounds.end.z<.331,"display fits on existing cabinet top")
+	check(display_bounds.end.y>.24 and display_bounds.end.y<.32,"spacecraft remains tabletop-scale")
+	check(spacecraft.mesh.get_surface_count()==4 and spacecraft.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,"replica is four static material surfaces with no shadow pass")
+	var panel_wings:=[false,false]
+	var apollo:=false
+	var soyuz:=false
+	for surface:int in spacecraft.mesh.get_surface_count():
+		for vertex:Vector3 in spacecraft.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]:
+			if vertex.y>.14 and absf(vertex.x-.305)<.09 and absf(vertex.z)>.26:
+				panel_wings[0 if vertex.z<0.0 else 1]=true
+			apollo=apollo or (vertex.y>.23 and vertex.x<-.24)
+			soyuz=soyuz or (vertex.y>.23 and vertex.x>.15)
+	check(panel_wings[0] and panel_wings[1] and apollo and soyuz,"both docked modules and the two solar wings are represented")
+	check(replica.find_children("*","CollisionObject3D",true,false).is_empty() and replica.find_children("*","Light3D",true,false).is_empty(),"replica is decoration only")
+	check(rooms.can_use_jukebox(rooms.to_global(rooms.JUKEBOX_SITE+Vector3(0,.1,-.8))),"replica preserves jukebox interaction")
 	var silhouette := rooms.get_node("FurnishingGeometry") as MeshInstance3D
 	check(silhouette.mesh.get_surface_count()<=9,"static furniture including display light remains within nine material batches")
 	# Confirm ten decorative pieces were actually baked, not merely

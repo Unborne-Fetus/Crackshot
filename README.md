@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 547 (v0.547.0)
+
+- Add an original tabletop Apollo–Soyuz docking tribute to the Meridian jukebox, with distinct command, service, orbital and descent modules, docking adapter, solar wings, display stand and plaque. Batch the decorative geometry into four material surfaces without changing collision or radio interaction.
+
 ## Field Test 546 (v0.546.0)
 
 - Equip the Bold Seal holster on the right hip of the on-foot player, seated rider and full model preview. Show the existing sidearm handle when stowed and add a cosmetic draw sweep when selected, without changing equip time, ammo or combat behavior.

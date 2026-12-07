@@ -210,6 +210,85 @@ func _build_jukebox() -> void:
 		_part(cabinet,"CabinetTrim",Vector3(side*.46,.84,-.35),Vector3(.035,1.47,.035),_accent,.008)
 	SignFit.fit(_label(cabinet,"JUKEBOX",Vector3(0,1.58,-.44),.0038,WARM),Vector2(.81,.19))
 	_solid(JUKEBOX_SITE+Vector3(0,.84,0),Vector3(1.03,1.68,.66))
+	_build_apollo_soyuz(cabinet)
+
+# Original, nonfunctional desk-scale tribute to the 1975 docking.
+# Keep the entire display on the existing cabinet and use four
+# material surfaces rather than independent draw calls for each part.
+func _build_apollo_soyuz(cabinet:Node3D) -> void:
+	var replica:=Node3D.new()
+	replica.name="ApolloSoyuzReplica"
+	cabinet.add_child(replica)
+	replica.position.y=1.68
+	var ceramic:=_paint("#e5dfcf",.22,.53)
+	var green:=_paint("#687b65",.16,.65)
+	var solar:=_paint("#24416d",.38,.32)
+	var metal:=_metal
+	var batches:Dictionary={}
+	var along:=Basis(Vector3.BACK,-PI*.5)
+	var craft_y:=.185
+	_replica_box(batches,metal,Vector3(0,.018,0),Vector3(.90,.036,.56))
+	for x:float in [-.24,.22]:
+		_replica_box(batches,metal,Vector3(x,.09,0),Vector3(.027,.12,.09))
+	# Apollo's cylindrical service module and tapered command module.
+	_replica_cylinder(batches,ceramic,Vector3(-.275,craft_y,0),.075,.075,.235,along)
+	_replica_cylinder(batches,ceramic,Vector3(-.095,craft_y,0),.029,.075,.125,along)
+	_replica_cylinder(batches,metal,Vector3(-.397,craft_y,0),.064,.064,.023,along)
+	_replica_cylinder(batches,metal,Vector3(-.013,craft_y,0),.030,.030,.048,along)
+	_replica_cylinder(batches,ceramic,Vector3(.033,craft_y,0),.036,.030,.044,along)
+	# Soyuz's orbital, descent, and service modules.
+	_replica_sphere(batches,green,Vector3(.105,craft_y,0),Vector3(.064,.068,.068))
+	_replica_sphere(batches,green,Vector3(.219,craft_y,0),Vector3(.067,.080,.078))
+	_replica_cylinder(batches,ceramic,Vector3(.326,craft_y,0),.071,.061,.100,along)
+	_replica_cylinder(batches,metal,Vector3(.386,craft_y,0),.066,.066,.020,along)
+	for side:float in [-1.0,1.0]:
+		_replica_box(batches,metal,Vector3(.305,craft_y,side*.113),Vector3(.025,.020,.102))
+		_replica_box(batches,solar,Vector3(.305,craft_y,side*.204),Vector3(.168,.012,.148))
+		for x:float in [.249,.305,.361]:
+			_replica_box(batches,metal,Vector3(x,craft_y+.007,side*.204),Vector3(.002,.003,.148))
+		for z:float in [.155,.204,.253]:
+			_replica_box(batches,metal,Vector3(.305,craft_y+.007,side*z),Vector3(.168,.003,.002))
+	var assembled:=ArrayMesh.new()
+	for batch:SurfaceTool in batches.values():
+		batch.commit(assembled)
+	var view:=MeshInstance3D.new()
+	view.name="DockedSpacecraft"
+	view.mesh=assembled
+	view.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	replica.add_child(view)
+	var plaque:=_label(replica,"APOLLO–SOYUZ  /  1975",Vector3(0,.019,-.282),.0014,WARM)
+	SignFit.fit(plaque,Vector2(.80,.025))
+
+func _replica_piece(batches:Dictionary,paint:Material,mesh:Mesh,pose:Transform3D) -> void:
+	if not batches.has(paint):
+		var surface:=SurfaceTool.new()
+		surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+		surface.set_material(paint)
+		batches[paint]=surface
+	var batch:SurfaceTool=batches[paint]
+	batch.append_from(mesh,0,pose)
+
+func _replica_box(batches:Dictionary,paint:Material,at:Vector3,dimensions:Vector3) -> void:
+	var mesh:=BoxMesh.new()
+	mesh.size=dimensions
+	_replica_piece(batches,paint,mesh,Transform3D(Basis.IDENTITY,at))
+
+func _replica_cylinder(batches:Dictionary,paint:Material,at:Vector3,top:float,bottom:float,length:float,orientation:Basis) -> void:
+	var mesh:=CylinderMesh.new()
+	mesh.top_radius=top
+	mesh.bottom_radius=bottom
+	mesh.height=length
+	mesh.radial_segments=20
+	mesh.rings=1
+	_replica_piece(batches,paint,mesh,Transform3D(orientation,at))
+
+func _replica_sphere(batches:Dictionary,paint:Material,at:Vector3,radii:Vector3) -> void:
+	var mesh:=SphereMesh.new()
+	mesh.radius=1.0
+	mesh.height=2.0
+	mesh.radial_segments=20
+	mesh.rings=12
+	_replica_piece(batches,paint,mesh,Transform3D(Basis.IDENTITY.scaled(radii),at))
 
 func museum_at(world_point: Vector3) -> int:
 	var at := to_local(world_point)
