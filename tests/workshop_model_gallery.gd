@@ -246,6 +246,19 @@ func _run() -> void:
 	assert(room._distant.get_item_list().size()>=DISPLAY_TOTAL,"the mesh library contains every catalog item")
 	var labels := room.get_children().filter(func(node): return node is Label3D)
 	assert(labels.all(func(node): return not node.double_sided and not node.no_depth_test),"signs must never render mirror text through their backs")
+	for wing in Room.AXES.size():
+		var axis: Vector3 = Room.AXES[wing]
+		var backing := room.get_node("WingDirectoryBack%d"%wing) as MeshInstance3D
+		var entry := room.get_node("WingDirectoryEntry%d"%wing) as Label3D
+		var return_title := room.get_node("WingDirectoryReturn%d"%wing) as Label3D
+		assert(entry.text==Room.WING_LABELS[wing] and return_title.text=="CENTRAL ATRIUM / BASIN MAP","both travel directions have the correct destination")
+		assert(entry.basis.z.dot(-axis)>.99 and return_title.basis.z.dot(axis)>.99,"directory faces the approaching visitor")
+		assert((entry.position-backing.position).dot(-axis)>.04 and (return_title.position-backing.position).dot(axis)>.04,"both text faces clear the backing")
+		assert(entry.visibility_range_end==22.0 and return_title.visibility_range_end==22.0,"wayfinding visible before reaching the junction")
+		assert(backing.position.y-(backing.mesh as BoxMesh).size.y*.5>3.0 and room.get_node_or_null("WingDirectoryBack%dBody"%wing)==null,"no physical obstruction at the junction")
+		for face in [entry,return_title]:
+			var extent: Vector2=Room.SignFit.dimensions(face)
+			assert(extent.x<=Room.HALF_WIDTH*1.75+.001 and extent.y<=.491,"directional caption fits its own face")
 	var scales := labels.filter(func(node): return node.has_meta(&"specimen_scale_caption"))
 	assert(scales.size()==2*DISPLAY_TOTAL and scales.all(func(node): return is_equal_approx(node.visibility_range_end,Room.SPECIMEN_SIZE_RANGE)),"all secondary scale captions are close-inspection only")
 	var header := labels.filter(func(node): return node.text=="SURFACE WORKSHOP / MODELS")
