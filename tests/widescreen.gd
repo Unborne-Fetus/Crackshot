@@ -1,4 +1,5 @@
 extends SceneTree
+const LadderPitch := preload("res://tests/ladder_pitch_regression.gd")
 const NavigationFit := preload("res://tests/navigation_fit_regression.gd")
 const RewardRegression := preload("res://tests/reward_notice_regression.gd")
 
@@ -230,6 +231,10 @@ func _run() -> void:
 	RewardRegression.check_notices(game,_check)
 	NavigationFit.check_layout(game,_check)
 	_check_cosmetic_cache_lifetime(game)
+	var ladder := Marker3D.new()
+	game.add_child(ladder)
+	LadderPitch.check_pitch(ladder,_check)
+	ladder.free()
 	if not failed:
 		print("CRACKSHOT WIDESCREEN PASS: 16:9, 21:9, 4:3 and anchored overlays")
 	quit(1 if failed else 0)

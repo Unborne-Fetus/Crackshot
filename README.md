@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 590 (v0.590.0)
+
+- Preserve ladder hand presentation at steep downward camera angles using horizontal facing checks. Verify planted hand continuity and away-facing culling.
+
 ## Field Test 589 (v0.589.0)
 
 - Replace generic miniature fortress symbols with the existing indexed exterior architecture, retaining real horizontal positions, footprints, orientations and individual finish colors. Reuse a single display batch with relief-relative heights and no duplicate streamed scenes. Check every submitted miniature pose on both survey extents.
