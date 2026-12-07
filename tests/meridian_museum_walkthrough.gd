@@ -635,6 +635,17 @@ func _run() -> void:
 			var bounds: Vector2 = gallery.SignFit.dimensions(exit_sign)
 			var area: Vector2 = gallery._exit_wayfinding_area
 			check(bounds.x<=area.x+.001 and bounds.y<=area.y+.001,"return sign fits the original sign face")
+		if i==0:
+			var return_caption := gallery.get_node_or_null("AtriumReturnSign") as Label3D
+			var return_canopy := gallery.get_node_or_null("MuseumReturnCanopy") as MeshInstance3D
+			check(return_caption!=null and return_canopy!=null,"material museum return caption has its original canopy backing")
+			if return_caption!=null and return_canopy!=null:
+				var fascia := return_canopy.mesh.get_aabb().size
+				var extent := SignFit.dimensions(return_caption)
+				var delta := return_caption.position-return_canopy.position
+				check(absf(delta.x)+extent.x*.5<=fascia.x*.5-.02 and absf(delta.y)+extent.y*.5<=fascia.y*.5-.015,"material museum return lettering fits the actual fascia")
+				var gap := -delta.z-fascia.z*.5
+				check(gap>.002 and gap<.015 and return_caption.basis.z.dot(Vector3.FORWARD)>.999 and not return_caption.double_sided and not return_caption.no_depth_test,"return caption seats just outside the entrance-facing canopy surface")
 		if i==1:
 			var title := gallery.get_node_or_null("BasinSurveyTitle") as Label3D
 			var plaque := gallery.get_node_or_null("BasinSurveyPlaque") as MeshInstance3D

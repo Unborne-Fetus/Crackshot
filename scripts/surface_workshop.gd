@@ -70,10 +70,12 @@ func open_museum_return() -> void:
 		_box(c+Vector3(side*.88,.021,0),Vector3(.045,.015,1.71),line,"MuseumReturnGuide")
 	_box(c+Vector3(0.,2.56,0.),Vector3(2.20,.20,1.92),steel,"MuseumReturnCanopy",true)
 	_box(c+Vector3(0.,1.23,1.),Vector3(2.20,2.46,.14),steel,"MuseumReturnEnd",true)
-	var sign := _cloth_label("ATRIUM",c+Vector3(0,2.52,-1.075),Color("#e7f5f0"),.009,18.)
+	# The canopy's front face is at z=-.96, with a .20 m fascia.
+	# Center the lettering on that face, not in the open doorway below it.
+	var sign := _cloth_label("ATRIUM",c+Vector3(0,2.56,-.966),Color("#e7f5f0"),.009,18.)
 	sign.name="AtriumReturnSign"
 	sign.rotation.y=PI
-	SignFit.fit(sign,Vector2(1.73,.24))
+	SignFit.fit(sign,Vector2(1.73,.16))
 
 func crosses_museum_return(world_point: Vector3) -> bool:
 	if not _museum_return_center.is_finite():
