@@ -19,6 +19,9 @@ func _run() -> void:
 	root.add_child(game)
 	for i in 18:
 		await process_frame
+	game.play_button.pressed.emit()
+	game._apply_capture_state(1.0,true)
+	await _steps(5)
 	var base:Node3D=game.arena.open_world.base
 	var hub:Node3D=base._new_hub
 	var player:CharacterBody3D=game.player
@@ -43,14 +46,15 @@ func _run() -> void:
 	for bot in targets:
 		expect(absf(hub.to_local(bot.global_position).y-25.0)<.18 and bot.collision_layer!=0,"actual lower target collision keeps racing risk")
 	expect(base.racetrack_lift_prompt(hub.to_global(Vector3(-88,11.07,0))).contains("Ride"),"lower lift still has a usable boarding prompt")
-	player.active=false
-	player.relocate_player(hub.to_global(Vector3(-88,11.07,0)))
-	await _steps(5)
-	expect(base.call_racetrack_lift(player),"actual player can call the carriage")
+	player.relocate_player(hub.to_global(Vector3(-88,11.10,0)))
+	await _steps(12)
+	expect(player.active and player.is_on_floor(),"actual player is grounded at the lower boarding point")
+	expect(base.call_racetrack_lift(player) and base.racetrack_lift_in_transit(),"actual player boards and starts the carriage")
 	await _steps(265)
 	expect(not base.racetrack_lift_in_transit() and absf(hub.to_local(player.global_position).y-25.)<.30,"actual player arrives on the upper deck")
 	expect(base.is_racetrack_at(player.global_position),"upper landing counts as accessible Skyway")
-	expect(base.call_racetrack_lift(player),"upper ride works")
+	expect(player.is_on_floor() and base.call_racetrack_lift(player) and base.racetrack_lift_in_transit(),
+		"grounded player boards and starts the return carriage")
 	await _steps(265)
 	expect(not base.racetrack_lift_in_transit() and absf(hub.to_local(player.global_position).y-11.)<.30,"return carriage carries actual player to hub")
 	game.queue_free()

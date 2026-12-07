@@ -26,13 +26,24 @@ func _run() -> void:
 		_expect(feed.position.is_equal_approx(home), "feed rests in its own weapon")
 		_expect(feed.visible == (index != 0), "only detachable magazines are visible at rest")
 		artist.apply_pose(rig, 0.31, true, 0.0)
-		_expect(feed.visible and not feed.position.is_equal_approx(home) and hand.visible,
-			"support glove carries visible shell or magazine")
-		if index != 0:
-			artist.apply_pose(rig, 0.37, true, 0.0)
-			_expect(not feed.visible, "removed magazine clears frame")
-			artist.apply_pose(rig, 0.56, true, 0.0)
-			_expect(feed.visible and not feed.position.is_equal_approx(home), "fresh magazine moves toward the feed")
+		if index == 2:
+			_expect(feed.visible and not feed.position.is_equal_approx(home)
+				and rig.seated_visual.visible and not hand.visible,
+				"sidearm opens with the chamber highlights visible before the support glove enters")
+			artist.apply_pose(rig, 0.45, true, 0.0)
+			_expect(feed.visible and not rig.seated_visual.visible and not rig.refill_visual.visible,
+				"the sidearm remains assembled and reads as empty between reload beats")
+			artist.apply_pose(rig, 0.60, true, 0.0)
+			_expect(feed.visible and rig.refill_visual.visible and hand.is_visible_in_tree(),
+				"the support glove enters with the visible sidearm refill")
+		else:
+			_expect(feed.visible and not feed.position.is_equal_approx(home) and hand.visible,
+				"support glove carries visible shell or magazine")
+			if index != 0:
+				artist.apply_pose(rig, 0.37, true, 0.0)
+				_expect(not feed.visible, "removed magazine clears frame")
+				artist.apply_pose(rig, 0.56, true, 0.0)
+				_expect(feed.visible and not feed.position.is_equal_approx(home), "fresh magazine moves toward the feed")
 		artist.apply_pose(rig, 0.81, true, 0.0)
 		_expect(not moving.rotation.is_zero_approx() if index==2 else not moving.position.is_equal_approx(action_home),
 			"hammer, bolt or fore-end moves late in reload")
@@ -49,11 +60,10 @@ func _run() -> void:
 		var model: Node3D = rig["model"]
 		if index == 2:
 			var firing: Node3D = model.get_node("FiringGlove")
-			_expect(hand.visible and hand.position.distance_to(firing.position) < 0.09,
-				"pistol support glove cradles the firing hand in the ready stance")
-			artist.apply_pose(rig, 0.56, true, 0.0)
-			_expect(hand.position.distance_to(firing.position) > 0.14, "support hand releases to handle magazine")
-			artist.apply_pose(rig, 0.0, false, 0.0)
+			_expect(firing.is_visible_in_tree() and not hand.visible,
+				"stock sidearm ready pose shows only the firing glove")
+			_expect(not rig.refill_visual.visible and not rig.seated_visual.visible and feed.visible,
+				"reload interruption clears temporary highlights but preserves the visible sidearm")
 			artist.apply_form(rig, 0.0, 0.0)
 		var chassis: Node3D = rig["chassis"]
 		var firing_cuff := model.get_node("FiringGlove/SegmentedFlightSleeve") as Node3D

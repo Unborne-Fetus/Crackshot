@@ -82,8 +82,8 @@ func _run() -> void:
 	atlas.travel_requested.connect(func(id: StringName): travels.append(id))
 	var online := {"id":&"online","title":"West Ridge","map":Vector2(-400,World.SIDE_METERS*0.5),"unlocked":true}
 	var locked := {"id":&"locked","title":"East Ridge","map":Vector2(400,World.SIDE_METERS*0.5),"unlocked":false}
-	var station:Dictionary={"id":&"meridian","title":"MERIDIAN ATRIUM","map":Vector2.ZERO,"unlocked":true}
-	expect(atlas.is_meridian_marker(station) and not atlas.is_meridian_marker(online) and not atlas.is_meridian_marker(locked),"only Meridian uses the station silhouette")
+	var meridian_station:Dictionary={"id":&"meridian","title":"MERIDIAN ATRIUM","map":Vector2.ZERO,"unlocked":true}
+	expect(atlas.is_meridian_marker(meridian_station) and not atlas.is_meridian_marker(online) and not atlas.is_meridian_marker(locked),"only Meridian uses the station silhouette")
 	var outline:=atlas.meridian_outline(Vector2(20,30),8.0)
 	expect(outline.size()==9 and outline[0]==outline[8] and is_equal_approx(outline[0].x,12.0),"shared twin-keel outline closes at expected map scale")
 	atlas.set_waypoints([online,locked])

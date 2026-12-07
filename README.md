@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 495 (v0.495.0)
+
+- Restore release validation for the ten report fixes introduced in Field Test 490. Correct the Farline capacity and sidearm animation assertions and recognize the Time Stop success marker.
+
 ## Field Test 494 (v0.494.0)
 
 - Show the actual Meridian twin-keel footprint, lower bridge, arrival ramp and both race-track boundaries in the local HUD map. Reuse authored geometry constants and world transforms, cache the linework, clip to the circular HUD and retain the fallback symbol if geometry is unavailable. Add map-scale and clipping regressions.

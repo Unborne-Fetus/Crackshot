@@ -180,8 +180,11 @@ func _check_magazine(arsenal: Node3D,actor: Node3D,enhanced: bool) -> void:
 	expect(magazine.visible and magazine.position.distance_to(original.origin)>.19,
 		"support hand has removed the current magazine from its well")
 	expect(not enhanced or not bool(rig.feed.visible),"converted inspection never presents a second magazine")
-	expect(is_instance_valid(label) and label.visible and label.text==("9 / 12" if enhanced else "2 / 6"),
-		"readout checks live rounds and capacity for the magazine being held")
+	var expected_readout := "9 / 12" if enhanced else "2 / 12"
+	var actual_readout := label.text if is_instance_valid(label) else "<missing>"
+	expect(is_instance_valid(label) and label.visible and actual_readout==expected_readout,
+		"readout checks live rounds and capacity for the %s Farline magazine: expected %s, got %s"
+		%["converted" if enhanced else "stock",expected_readout,actual_readout])
 	var camera: Camera3D = actor.camera
 	expect(is_instance_valid(label) and not camera.is_position_behind(label.global_position)
 		and camera.get_viewport().get_visible_rect().has_point(camera.unproject_position(label.global_position)),
