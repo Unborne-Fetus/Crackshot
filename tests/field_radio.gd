@@ -740,7 +740,11 @@ func _run() -> void:
 		var upper:MeshInstance3D=hub._party_pole_sleeves[i]
 		check(upper.visible and (lower.mesh as CylinderMesh).top_radius>(upper.mesh as CylinderMesh).top_radius,"upper sleeves nest inside the lower sleeves")
 		check(upper.position.y-upper.scale.y*.5<lower.position.y+lower.scale.y*.5,"neighboring sleeves overlap without a gap")
-	check((party_ball.material_override as ShaderMaterial).shader.code.contains("float land=continent"),"Earth-inspired geographic tile pattern")
+	# The real globe must bind the geographic shader, not a plain color.
+	# Continent contrast and coastal falloff are rendered in party_optics_render.
+	var earth_material := party_ball.material_override as ShaderMaterial
+	check(earth_material!=null and earth_material.shader==preload("res://assets/party_mirror_ball.gdshader")
+		and bool(earth_material.get_shader_parameter(&"folding_tiles")),"Earth geographic shader is bound to the animated tile mesh")
 	check(hub._party_hatch_open==1.0 and hub._party_hatch_panels.size()==2,"two hatch leaves fully open")
 	for i in 2:
 		check(absf(hub._party_hatch_panels[i].position.x)>9.0 and hub._party_hatch_bodies[i].collision_layer==0,"open leaf retracts beneath the surrounding floor")
