@@ -533,6 +533,10 @@ func _sync_zone() -> void:
 		return
 	var previous_zone := current_range
 	current_range = next_zone
+	# The arrival ramp is a pedestrian transition into Meridian.
+	# Reuse the ordinary dismount and its existing visual transition.
+	if previous_zone==ARENA.RangeId.WORLD and next_zone==ARENA.RangeId.EXTERIOR and playing and capture_confirmed and not dead and player.motorcycle_active:
+		player.use_traversal()
 	_sync_hub_gear(previous_zone,next_zone)
 	var outside := current_range in [ARENA.RangeId.ATRIUM,ARENA.RangeId.EXTERIOR,ARENA.RangeId.WORLD,ARENA.RangeId.RACETRACK]
 	_apply_camera_graphics()
