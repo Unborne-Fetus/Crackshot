@@ -288,9 +288,17 @@ func _run() -> void:
 		var bounds:=rib.get_aabb()
 		_check(absf(rib.position.y+bounds.end.y-17.61)<.002,"bow rib meets the roof soffit")
 		_check(rib.position.y+bounds.position.y>17.20,"arrival keeps ample pedestrian clearance")
-		var hit:=cast(Vector3(91,16.9,rib.position.z),Vector3(91,17.45,rib.position.z))
-		_check(not hit.is_empty() and String(hit.collider.name).begins_with("BowCanopyCrossbeam"),"new structural rib has matching collision")
-	_check(arrival.find_children("BowCanopyDiffuser*","MeshInstance3D",false,false).size()==3,"arrival canopy has matching recessed light rhythm")
+		for offset:float in [-.13,.13]:
+			var hit:=cast(Vector3(91,16.9,rib.position.z+offset),Vector3(91,17.45,rib.position.z+offset))
+			_check(not hit.is_empty() and String(hit.collider.name).begins_with("BowCanopyCrossbeam"),"structural rib has matching collision beside the diffuser")
+	var diffusers:=arrival.find_children("BowCanopyDiffuser*","MeshInstance3D",false,false)
+	_check(diffusers.size()==3,"arrival canopy has matching recessed light rhythm")
+	for diffuser:MeshInstance3D in diffusers:
+		var bounds:=diffuser.transform*diffuser.get_aabb()
+		var hit:=cast(Vector3(bounds.get_center().x,bounds.position.y-.10,bounds.get_center().z),
+			Vector3(bounds.get_center().x,bounds.end.y+.10,bounds.get_center().z))
+		_check(not hit.is_empty() and String(hit.collider.name).begins_with("BowCanopyDiffuserBody") and
+			absf((hit.position as Vector3).y-bounds.position.y)<.005,"arrival light collision matches its visible underside")
 	var headers:=arrival.find_children("BowWindowHeader*","MeshInstance3D",false,false)
 	var panes:=arrival.find_children("HubGlazedWing*","MeshInstance3D",false,false)
 	_check(headers.size()==2 and panes.size()==2,"both bow panes have upper framing")

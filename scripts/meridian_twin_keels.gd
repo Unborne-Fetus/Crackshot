@@ -1184,7 +1184,7 @@ func _arrival() -> void:
 	for z:float in [60.0,70.0,80.0]:
 		var half_width:float=lerpf(24.0,13.0,(z-53.0)/38.0)-.42
 		_box(n,"BowCanopyCrossbeam",Vector3(91.0,17.44,z),Vector3(half_width*2.0,.34,.38),"frame",true)
-		_box(n,"BowCanopyDiffuser",Vector3(91.0,17.234,z),Vector3(half_width*1.35,.072,.15),"light")
+		_box(n,"BowCanopyDiffuser",Vector3(91.0,17.234,z),Vector3(half_width*1.35,.072,.15),"light",true)
 
 	# The mullions are infill between the sill and header, not a second
 	# full-height layer over the rail faces and roof soffit.
