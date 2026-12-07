@@ -54,7 +54,7 @@ func _run() -> void:
 		"remove repeated seating meshes")
 	check(rooms.has_node("CrewBunk") and rooms.has_node("Armory") and rooms.has_node("GearDisplay"),
 		"charging pod, armory and gear are distinct visible furnishing groups")
-	check(rooms.has_node("BasinSurveyTable/SurveyInstruments"),"survey console remains within its existing table footprint")
+	check(not rooms.has_node("BasinSurveyTable"),"only the marked noninteractive survey table is absent")
 	var silhouette := rooms.get_node("FurnishingGeometry") as MeshInstance3D
 	check(silhouette.mesh.get_surface_count()<=9,"static furniture including display light remains within nine material batches")
 	# Confirm ten decorative pieces were actually baked, not merely
@@ -79,55 +79,15 @@ func _run() -> void:
 		for height: float in [.30,1.0,2.1]:
 			var opening := ray(base,origin+Vector3(0,height,.50),origin+Vector3(0,height,-2.30))
 			check(opening.is_empty(),"museum entry remains clear at three walking heights")
-	check(rooms.has_node("BasinSurveyTable/SurveyServiceDetails"),"survey furnishing includes underside service fittings")
-	var service_vertices := [0,0,0,0,0]
+	# The old table was baked into the shared static mesh. A missing group
+	# alone would not establish that the furniture and screen contours are gone.
+	var table_footprint := AABB(Vector3(-14.89,8.99,-16.83),Vector3(3.98,1.48,1.62))
 	for surface in silhouette.mesh.get_surface_count():
-		var points: PackedVector3Array = silhouette.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]
-		for vertex in points:
-			var p := vertex-Q.SURVEY_TABLE
-			if p.y>.87 and p.y<.96 and p.z>.75 and p.z<.787:
-				for i in 5:
-					if absf(p.x-float(i-2)*.31)<.123:
-						service_vertices[i]+=1
-	check(service_vertices.all(func(count): return count>12),"five distinct service slots and latches are baked into the existing desk")
-	check(rooms.has_node("BasinSurveyTable/SurveyReceivers"),"survey desk has two compact receiver assemblies")
-	var receiver_vertices := [0,0]
-	for surface in silhouette.mesh.get_surface_count():
-		var points: PackedVector3Array = silhouette.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]
-		for vertex in points:
-			var p := vertex-Q.SURVEY_TABLE
-			if p.y>1.30 and p.y<1.34 and p.z>-.57 and p.z<-.28:
-				for i in 2:
-					var x := -1.48 if i==0 else 1.48
-					if absf(p.x-x)<.22:
-						receiver_vertices[i]+=1
-	check(receiver_vertices[0]>24 and receiver_vertices[1]>24,"both receiver faces exist in the batched geometry")
-	check(rooms.has_node("BasinSurveyTable/SurveyInstrumentBridge"),"rear-edge instrument bridge is authored")
-	var bridge_vertices := 0
-	var bridge_keys := [0,0,0]
-	var bridge_caps := [0,0]
-	var bridge_status := [0,0,0]
-	for surface in silhouette.mesh.get_surface_count():
-		var points: PackedVector3Array = silhouette.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]
-		for vertex in points:
-			var p := vertex-Q.SURVEY_TABLE
-			if absf(p.x)<.57 and p.y>1.18 and p.y<1.34 and p.z<-.58 and p.z>-.78:
-				bridge_vertices+=1
-				for i in 3:
-					if absf(p.x-float(i-1)*.29)<.074 and p.y>1.307:
-						if p.z>-.680:
-							bridge_keys[i]+=1
-						elif p.z<-.700:
-							bridge_status[i]+=1
-				if absf(absf(p.x)-.53)<.024 and p.y>1.20:
-					bridge_caps[0 if p.x<0.0 else 1]+=1
-	check(bridge_vertices>100,"instrument bridge geometry is retained in the shared furniture batch")
-	for i in 3:
-		check(bridge_keys[i]>8 and bridge_status[i]>8,"three separate key and status positions are retained")
-	for i in 2:
-		check(bridge_caps[i]>8,"both instrument end caps are retained")
-	check(ray(base,Q.SURVEY_TABLE+Vector3(0,1.0,1.25),Q.SURVEY_TABLE+Vector3(0,1.0,2.6)).is_empty(),
-		"survey desk detail adds no obstruction outside the existing footprint")
+		var vertices: PackedVector3Array = silhouette.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]
+		for vertex: Vector3 in vertices:
+			if table_footprint.has_point(vertex):
+				check(false,"no old survey table or contour remains in the furnishing mesh")
+				break
 	check(rooms._slots.size()==10 and not is_instance_valid(rooms._bike),"new game has no displayed rewards")
 	var light_surfaces := 0
 	for surface in silhouette.mesh.get_surface_count():
@@ -235,20 +195,12 @@ func _run() -> void:
 	check(not rooms.inside_rest_pod(base._quarters.to_global(pod+Vector3(0,0,Q.POD_FACE)))
 		and rooms.inside_rest_pod(base._quarters.to_global(pod+Vector3(0,0,.43))),
 		"closing only allowed once the capsule clears the door sweep")
-	var survey := rooms.get_node("BasinSurveyTable") as Node3D
-	var survey_spot := Q.SURVEY_TABLE
-	check(survey.position.is_equal_approx(survey_spot) and survey.find_children("*","Label3D",true,false).is_empty(),
-		"survey furnishing fills only the marked window bay without more signage")
-	check(ray(base,survey_spot+Vector3(0,1.32,0),survey_spot+Vector3(0,.80,0)).get("collider")==rooms._rack,
-		"the visible survey table cannot be walked through")
-	for x: float in [survey_spot.x-2.44,survey_spot.x+2.44]:
+	for x: float in [-14.24,-12.9,-11.56]:
+		check(ray(base,Vector3(x,10.12,-16.02),Vector3(x,9.025,-16.02)).is_empty(),
+			"old survey top and pedestal collision are absent at center and supports")
+	for x: float in [-15.34,-12.9,-10.46]:
 		check(ray(base,Vector3(x,9.95,-18.40),Vector3(x,9.95,-4.8)).is_empty(),
-			"real travel around both sides of the survey table remains available")
-	var mark := Q.SURVEY_TABLE+Vector3(0,1.65,12.50)
-	var sight := Vector3.FORWARD
-	var line := mark+Vector3.DOWN*.61+sight*13.45
-	check(ray(base,mark,line).get("collider")==rooms._rack,
-		"the marked viewing direction actually reaches the new fixture")
+			"travel through and alongside the former survey table bay stays clear")
 	var armory := rooms.get_node("Armory") as Node3D
 	check(armory.position.z>19.3,"armory sits against the Atrium wall, not on the walking path")
 	for zone: String in ["Armory","GearDisplay","MotorcycleBerth"]:

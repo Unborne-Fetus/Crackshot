@@ -4,6 +4,15 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 504 (v0.504.0)
+
+- Keep the mounted rider camera seated on the collar through fast banks and slopes, with an obstruction-safe upper-body follow pose.
+- Keep held models in front of the Atrium mirror, without changing aiming or degrading the world reflection.
+- Add detailed museum radio and flashlight displays; use the museum binocular model when held.
+- Animate the Skyway glass doors with safe boarding and unload timing.
+- Give canopy leaves solid branch-mounted geometry and separately filtered leaf details.
+- Remove the marked starboard bench, Basin survey table, and single floating light at the Skyway entrance.
+
 ## Field Test 503 (v0.503.0)
 
 - Explicitly initialize the glass and opaque steel opening uniforms before the first update. Guard the geometry regression against missing shader parameters so failures are reported without aborting the test runner.

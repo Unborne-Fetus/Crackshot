@@ -25,9 +25,23 @@ void fragment() {
 	METALLIC = 0.0;
 	SPECULAR = .50;
 	if (UV.x < -2.9) {
-		vec2 leaf = basin_leaf_detail(UV,length(VERTEX));
-		ALBEDO *= leaf.x;
-		ROUGHNESS = clamp(ROUGHNESS-leaf.y,.76,.92);
+		float depth = length(VERTEX);
+		vec2 leaf = basin_leaf_detail(UV,depth);
+		vec2 blade = vec2(-UV.x-3.0,UV.y);
+		vec2 footprint = fwidth(blade);
+		float side = abs(blade.x-.5);
+		// Broad pigment survives at bridge viewing distance. Fine pores and
+		// forked veins fade with the projected leaf size, not just distance.
+		float readable = 1.0-smoothstep(.045,.15,max(footprint.x,footprint.y));
+		float venation = 1.0-smoothstep(22.,96.,depth);
+		float fork = blade.y*14.0-side*(3.4+side*7.5);
+		float spread = max(.018,fwidth(fork));
+		float branches = (1.0-smoothstep(.022,.068+spread,abs(fract(fork+.5)-.5))) *
+			(1.0-smoothstep(.12,.37,spread)) * smoothstep(.08,.20,side);
+		float margin = smoothstep(.31,.50,side);
+		float pigment = sin(blade.y*16.0+blade.x*7.2)*sin(blade.x*8.4-blade.y*9.6);
+		ALBEDO *= leaf.x*(1.0+.075*readable*pigment-.108*margin*readable-.097*branches*venation);
+		ROUGHNESS = clamp(ROUGHNESS-leaf.y+.045*margin*readable-.033*branches*venation,.74,.96);
 	}
 	// Bark sidewalls alone have wrapped positive UVs. Mapped foliage uses
 	// its separate negative range; seed cores and trunk ends stay untextured.

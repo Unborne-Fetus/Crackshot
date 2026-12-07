@@ -82,6 +82,10 @@ var _rider_spine: Node3D
 var _rider_upper_shells: Array[MeshInstance3D] = []
 const RIDER_SPINE_HOME := Vector3(0,1.017,.132)
 const RIDER_EYE_CLEARANCE := .14
+const RIDER_VIEW_NECK_HEIGHT := .19
+const RIDER_VIEW_NECK_FORWARD := .045
+const RIDER_VIEW_OBSTRUCTION_MARGIN := .085
+const RIDER_VIEW_TORSO_FOLLOW_LIMIT := .80
 const RIDER_VISUAL_DROP_LIMIT := .26
 const RIDER_NECK_OVERLAP := .045
 const RIDER_NECK_MESH_HEIGHT := .18
@@ -1148,6 +1152,9 @@ func _pose_rider_arms() -> void:
 	_rider_spine.position=RIDER_SPINE_HOME
 	_rider_spine.rotation = Vector3(lerpf(-.105,-.34,_pose_tuck),-.15*_fork.rotation.y,-.12*_assembly.rotation.z)
 	_fit_seated_eye_clearance()
+	_refit_rider_contacts()
+
+func _refit_rider_contacts() -> void:
 	_sync_reflection_helmet()
 	_sync_rider_neck()
 	for i in _rider_wrists.size():
@@ -1171,6 +1178,52 @@ func _pose_rider_arms() -> void:
 				Contacts.fit_part(upper, shoulder, elbow)
 				Contacts.fit_part(lower, elbow, cuff)
 				_rider_continuous_sleeves[i].hide()
+
+func seat_mounted_view() -> bool:
+	# Start from the same interpolated player sample as the bike, then seat
+	# the rendered eye on the actual banked collar. The camera keeps the
+	# player's free-look orientation; this does not move the physics body.
+	var rider := get_parent() as PLAYER
+	if not _mounted or _mount_remaining>0.0 or not is_instance_valid(rider) or not is_instance_valid(rider.camera):
+		return false
+	var eye := rider.camera.global_position
+	var collar := _rider_spine.to_global(Vector3(0,.446,-.025))
+	var up := _rider_spine.global_basis.y.normalized()
+	var forward := -_rider_spine.global_basis.z.normalized()
+	var neck_eye := collar+up*RIDER_VIEW_NECK_HEIGHT+forward*RIDER_VIEW_NECK_FORWARD
+	# Keep the small natural eye movement when the seated pose already
+	# aligns, and correct only the excess drift from slope and bank.
+	var delta := eye-neck_eye
+	var height := delta.dot(up)
+	var lateral := delta-up*height
+	var target := neck_eye+up*clampf(height,-.025,.060)+lateral.limit_length(.115)
+	var travel := target-eye
+	if travel.length_squared()<.000001:
+		return false
+	# Don't put the eye through nearby terrain, a wall or an obstacle just
+	# to reach the authored pose. The primary geometry can still be viewed
+	# from the unobstructed side, and neither the collider nor yaw changes.
+	var query := PhysicsRayQueryParameters3D.create(eye,target,rider.collision_mask,[rider.get_rid()])
+	query.hit_from_inside=true
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if not hit.is_empty():
+		var advanced: float = (Vector3(hit["position"])-eye).dot(travel.normalized())
+		target=eye+travel.normalized()*clampf(advanced-RIDER_VIEW_OBSTRUCTION_MARGIN,0.0,travel.length())
+	rider.camera.global_position=target
+	if not hit.is_empty() and (target-collar-up*RIDER_VIEW_NECK_HEIGHT).length()>.14:
+		# At a wall or steep bank the safe eye cannot reach the nominal
+		# anchor. Lean the upper body around its seated pelvis instead of
+		# leaving the head floating or passing the eye through the wall.
+		var toward_eye := target-_rider_spine.global_position
+		if toward_eye.length_squared()>.06:
+			var aligned := toward_eye.normalized()
+			var turn := up.angle_to(aligned)
+			if turn>.001 and up.dot(aligned)>-.98:
+				var swing := Quaternion(up,aligned)
+				var partial := Quaternion.IDENTITY.slerp(swing,minf(RIDER_VIEW_TORSO_FOLLOW_LIMIT/turn,1.0))
+				_rider_spine.global_basis=Basis(partial)*_rider_spine.global_basis
+				_refit_rider_contacts()
+	return true
 
 func _upper_shell_height() -> float:
 	# Mesh bounds include the imported armor, not just joint locations.

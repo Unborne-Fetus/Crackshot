@@ -22,7 +22,6 @@ const SHOWCASE_BIKE_SCALE := 1.25
 const LOCKER_X := 15.5
 const WALL_Z := 14.6
 const JUKEBOX_SITE := Vector3(-16.0,DECK_Y,19.43)
-const SURVEY_TABLE := Vector3(-12.9,DECK_Y,-16.02)
 const MUSEUM_HALF_OPENING := 1.34
 const MUSEUM_CLEAR_HEIGHT := 3.18
 const MUSEUM_THRESHOLD := -2.58
@@ -106,8 +105,6 @@ func build(carbon: Material = null, cobalt: Material = null, rebuilt_layout := f
 	_build_armory()
 	_build_bike_berth()
 	_build_gear_wall()
-	_build_survey_table()
-	_build_survey_service_detail()
 	_build_jukebox()
 	_build_museum_entrances()
 	_wall_mirrors=WallMirrors.new()
@@ -383,106 +380,6 @@ func tick_pod_door(delta: float) -> void:
 		_pod_doors[i].rotation.y = side*PI*.5*smoothstep(0.0,1.0,_pod_open)
 	# Doorway collision exists only at the fully shut end of the animation.
 	_pod_door_body.set_deferred("collision_layer",1 if is_zero_approx(_pod_open) else 0)
-
-func _build_survey_table() -> void:
-	# Empty bay between the rear glazing and diagonal walking space. Keep
-	# this a low, wordless landmark rather than another interactive menu.
-	var table := _zone("BasinSurveyTable",SURVEY_TABLE)
-	for side: float in [-1.0,1.0]:
-		var x := side*1.34
-		_part(table,"SurfaceAnchor",Vector3(x,.095,0),Vector3(.46,.19,1.20),_frame,.061)
-		_part(table,"Pedestal",Vector3(x,.50,0),Vector3(.37,.89,.46),_metal,.082)
-		_part(table,"ServiceLine",Vector3(x,.57,.236),Vector3(.17,.36,.023),_accent,.010)
-		_solid(SURVEY_TABLE+Vector3(x,.47,0),Vector3(.38,.92,.48))
-	_part(table,"SurveyDesk",Vector3(0,1.00,0),Vector3(3.91,.30,1.55),_metal,.10)
-	_part(table,"InsetScreen",Vector3(0,1.155,0),Vector3(3.49,.041,1.28),_glass,.019)
-	for side: float in [-1.0,1.0]:
-		_part(table,"PoweredRim",Vector3(side*1.79,1.17,0),Vector3(.035,.024,1.27),_charge_lens,.010)
-	_solid(SURVEY_TABLE+Vector3(0,1.02,0),Vector3(3.87,.31,1.51))
-	# Add non-interactive instrument details within the existing table's
-	# plan. Keep the current collision shape and all surrounding aisles.
-	var console := _zone("SurveyInstruments",Vector3(0,0,0),table)
-	for side: float in [-1.,1.]:
-		_part(console,"InstrumentBed",Vector3(side*1.53,1.20,.48),Vector3(.40,.065,.29),_frame,.018)
-		for key in 3:
-			_part(console,"SurveyKey",Vector3(side*1.53+(float(key)-1.)*.10,1.244,.49),Vector3(.064,.028,.10),_metal,.008)
-		_part(console,"StatusLens",Vector3(side*1.53,1.244,.37),Vector3(.29,.021,.035),_charge_lens,.006)
-	_part(console,"SurveyScale",Vector3(0,1.184,.59),Vector3(1.16,.015,.035),_accent,.004)
-	for step in 9:
-		_part(console,"ScaleTick",Vector3(-.52+.13*float(step),1.185,.56),Vector3(.015,.016,.055 if step%4==0 else .030),_metal,.003)
-	# Two compact receiver housings occupy the unused rear corners of
-	# the desk, inside its existing footprint and above the screen.
-	var receivers := _zone("SurveyReceivers",Vector3.ZERO,table)
-	for side: float in [-1.,1.]:
-		var x := side*1.48
-		_part(receivers,"ReceiverHousing",Vector3(x,1.235,-.43),Vector3(.42,.15,.32),_frame,.035)
-		_part(receivers,"ReceiverFace",Vector3(x,1.312,-.43),Vector3(.36,.018,.25),_metal,.008)
-		for i in 3:
-			_part(receivers,"ReceiverVent",Vector3(x+.10*(float(i)-1.),1.324,-.46),Vector3(.036,.012,.13),_frame,.004)
-		_part(receivers,"ReceiverIndicator",Vector3(x,1.324,-.32),Vector3(.23,.014,.033),_charge_lens,.005)
-		_part(receivers,"ReceiverTrim",Vector3(x,1.24,-.266),Vector3(.31,.025,.013),_accent,.004)
-	# A compact rear-edge instrument bridge leaves the contour display clear.
-	# All ten pieces share the existing furniture materials and footprint.
-	var bridge := _zone("SurveyInstrumentBridge",Vector3.ZERO,table)
-	_part(bridge,"BridgeHousing",Vector3(0,1.22,-.675),Vector3(1.12,.14,.18),_frame,.025)
-	_part(bridge,"BridgeFace",Vector3(0,1.296,-.675),Vector3(.96,.016,.14),_metal,.006)
-	for i in 3:
-		var x := float(i-1)*.29
-		_part(bridge,"BridgeKey",Vector3(x,1.318,-.64),Vector3(.12,.028,.062),_frame,.008)
-		_part(bridge,"BridgeStatus",Vector3(x,1.312,-.716),Vector3(.14,.016,.024),_charge_lens,.004)
-	for side: float in [-1.,1.]:
-		_part(bridge,"BridgeEndCap",Vector3(side*.53,1.255,-.675),Vector3(.035,.093,.15),_accent,.009)
-	# Small layered contour polygons give the impression of a lit terrain
-	# survey from the original camera without any new shaders or lights.
-	var strokes: Array[SurfaceTool] = [SurfaceTool.new(),SurfaceTool.new()]
-	for layer in strokes:
-		layer.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_survey_contour(strokes,Vector2(-.65,-.07),Vector2(.82,.42),.14,.077)
-	_survey_contour(strokes,Vector2(.66,.08),Vector2(.60,.38),1.26,.062)
-	for i in strokes.size():
-		var traces := MeshInstance3D.new()
-		traces.name = "SurveyContourLayer%d"%i
-		traces.mesh = strokes[i].commit()
-		traces.material_override = _charge_lens if i==0 else _accent
-		table.add_child(traces)
-		_static.append(traces)
-
-# Detail the previously plain desk pedestal and underside without adding
-# furniture into the surrounding walking lanes or new material batches.
-func _build_survey_service_detail() -> void:
-	var table := get_node("BasinSurveyTable") as Node3D
-	var detail := _zone("SurveyServiceDetails",Vector3.ZERO,table)
-	for side: float in [-1.0,1.0]:
-		var x := side*1.34
-		_part(detail,"PedestalAccessPanel",Vector3(x,.48,.245),Vector3(.25,.40,.025),_frame,.018)
-		_part(detail,"PedestalHandle",Vector3(x,.59,.268),Vector3(.12,.039,.035),_accent,.008)
-		for i in 3:
-			_part(detail,"PedestalVent",Vector3(x,.35+float(i)*.046,.263),Vector3(.17,.018,.015),_glass,.004)
-		_part(detail,"PedestalStatus",Vector3(x,.68,.257),Vector3(.16,.019,.020),_charge_lens,.004)
-		_part(detail,"DeskEdgeReinforcement",Vector3(side*1.66,.88,.68),Vector3(.45,.10,.075),_frame,.018)
-		_part(detail,"DeskEdgeCap",Vector3(side*1.66,.88,.724),Vector3(.35,.048,.016),_accent,.006)
-	for i in 5:
-		var x := float(i-2)*.31
-		_part(detail,"DeskServiceSlot",Vector3(x,.906,.759),Vector3(.24,.085,.018),_frame,.010)
-		_part(detail,"DeskServiceLatch",Vector3(x,.916,.771),Vector3(.076,.022,.014),_metal,.004)
-
-func _survey_contour(strokes: Array[SurfaceTool],center: Vector2,radius: Vector2,phase: float,rise: float) -> void:
-	for tier in 4:
-		var point_scale := 1.0-float(tier)*.21
-		var height := 1.185+float(tier)*rise
-		var previous := Vector3.ZERO
-		var stroke := strokes[tier%strokes.size()]
-		for k in 11:
-			var azimuth := TAU*float(k)/10.0
-			var jitter := 1.0+.15*cos(3.0*azimuth+phase)+.075*sin(2.0*azimuth-phase)
-			var offset := Vector2(cos(azimuth),sin(azimuth))*radius*jitter*point_scale
-			var point := Vector3(center.x+offset.x,height,center.y+offset.y)
-			if k>0:
-				var side := Vector3.UP.cross(point-previous).normalized()*.014
-				for pos: Vector3 in [previous-side,previous+side,point+side,previous-side,point+side,point-side]:
-					stroke.set_normal(Vector3.UP)
-					stroke.add_vertex(pos)
-			previous = point
 
 func _build_armory() -> void:
 	var p := Vector3(ARMORY_X,ARMORY_Y,ARMORY_Z)

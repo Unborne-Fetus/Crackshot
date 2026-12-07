@@ -118,6 +118,9 @@ var _inspect_shell_mark := -1
 var _inspect_rng := RandomNumberGenerator.new()
 var _inspect_last_offset := Vector3.ZERO
 var _suit_last_offset := Vector3.ZERO
+var _mirror_last_offset := Vector3.ZERO
+var atrium_held_barrier: Node3D
+const ATRIUM_HELD_LAYER := preload("res://scripts/atrium_wall_mirrors.gd").HELD_VIEW_LAYER
 var _sprint_blend: float = 0.0
 var _super_blend: float = 0.0
 var _grenade_stow: float = 0.0
@@ -276,6 +279,8 @@ func setup(player: CharacterBody3D, camera: Camera3D) -> void:
 	_second_barrel_end.name = "SecondaryMuzzle"
 	_view.add_child(_second_barrel_end)
 	_build_viewmodels()
+	for visual: VisualInstance3D in _view.find_children("*","VisualInstance3D",true,false):
+		visual.layers=1<<(ATRIUM_HELD_LAYER-1)
 	_build_melee_glove()
 	_build_utility_hand()
 	_bind_player_skin()
@@ -652,6 +657,7 @@ func _tick_melee_input() -> void:
 func _process(delta: float) -> void:
 	if not is_instance_valid(_view):
 		return
+	_view.scale = Vector3.ONE
 	var melee_lower := sin(PI*_breach_hand_time/BREACH_PUNCH_DURATION)*0.60
 	if is_melee_active():
 		melee_lower = smoothstep(0.0, 0.085, _melee_elapsed) * (1.0 - smoothstep(MELEE_RECOVERY_START, MELEE_DURATION, _melee_elapsed))
@@ -710,7 +716,7 @@ func _process(delta: float) -> void:
 		target_pos += (movement.pos as Vector3)+Vector3(.03,-.63,.14)*smoothstep(0.0,1.0,_climb_blend)
 	# Smooth the ordinary grip pose independently; don't feed last frame's
 	# inspection offset back into movement/draw/cancel recovery.
-	_view.position = (_view.position-_inspect_last_offset-_suit_last_offset).lerp(target_pos, 1.0 - exp(-delta * (44.0 if stock_sweep else 24.0)))
+	_view.position = (_view.position-_inspect_last_offset-_suit_last_offset-_mirror_last_offset).lerp(target_pos, 1.0 - exp(-delta * (44.0 if stock_sweep else 24.0)))
 	var rifle_tuck := Vector3(0.20, 0.91, -0.42) * chest
 	_view.rotation = Vector3(_shot_pose * 0.12 * float(VIEW_KICK[slot]) + dip*1.3-hands_working.x*0.15+changeover*0.18, hands_working.y*0.24-equip*0.23, sin(t)*bob_intensity*0.55-hands_working.z*0.33+changeover*0.13-equip*0.25) + rifle_tuck
 	if stock_sweep:
@@ -727,6 +733,9 @@ func _process(delta: float) -> void:
 		WeaponInspect.pose_parts(_viewmodel_rigs[slot],slot,_inspect_elapsed,_inspect_enhanced,
 			_temporary_rifle_mag if temporary else magazines[slot],
 			RIFLE_SUPER_CAPACITY if temporary else int(WEAPONS[slot]["capacity"]))
+		var counter := _viewmodel_rigs[slot].get("inspect_readout") as Label3D
+		if is_instance_valid(counter):
+			counter.layers=1<<(ATRIUM_HELD_LAYER-1)
 	_inspect_last_offset = inspection.origin
 	_view.position += _inspect_last_offset
 	_view.basis = _view.basis*inspection.basis
@@ -735,6 +744,7 @@ func _process(delta: float) -> void:
 	_apply_climb_hands(delta)
 	_view.visible = _weapon_visible()
 	_clear_held_gear_from_suit()
+	_fit_held_at_mirror()
 	_align_reward_muzzle()
 	_flush_shot_visuals()
 	_update_suit_links()
@@ -743,6 +753,16 @@ func _process(delta: float) -> void:
 			super_remaining/SUPER_DURATION)
 		if slot==1 and _viewmodel_rigs.size()>1:
 			Viewmodels.GridlineConcept.update_liquid(_viewmodel_rigs[1],super_remaining/SUPER_DURATION,_gridline_opalite.tilt)
+
+func _fit_held_at_mirror() -> void:
+	_mirror_last_offset = Vector3.ZERO
+	if not is_instance_valid(atrium_held_barrier) or not _view.visible or slot>=_models.size():
+		return
+	var shrink: float = atrium_held_barrier.held_clearance_scale(_camera.global_position,_models[slot])
+	if shrink<1.0:
+		_mirror_last_offset = _view.position*(shrink-1.0)
+		_view.position += _mirror_last_offset
+		_view.scale = Vector3.ONE*shrink
 
 func _hip_view_pose() -> Vector3:
 	var pose := REST_POSE+Vector3(HAND_HELD_NUDGE[slot])

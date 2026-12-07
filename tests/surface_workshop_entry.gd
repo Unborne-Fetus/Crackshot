@@ -43,7 +43,8 @@ func _run() -> void:
 	game._tick_surface_workshop()
 	assert(not game._surface_workshop.is_carrying_specimen())
 	assert(game.arsenal.workshop_observer and not game.arsenal._view.visible and is_instance_valid(game._workshop_optics_model))
-	assert(game._workshop_optics_model.get_child_count()==14 and game._workshop_optics_model.visible)
+	assert(game._workshop_optics_model.visible)
+	_check_utility_exhibit(game)
 	game._toggle_binoculars()
 	game._tick_surface_workshop()
 	assert(game._binoculars_active and not game._workshop_optics_model.visible and not game.arsenal._view.visible)
@@ -134,3 +135,43 @@ func _run() -> void:
 	assert(Save.clear([State,State+".rewards"]))
 	print("CRACKSHOT WORKSHOP ENTRY PASS: mipmapped atlases, seven safe banks, real keyboard/touch routes, no campaign write")
 	quit(0)
+
+
+func _check_utility_exhibit(game: Node3D) -> void:
+	var hub: Node3D = game.arena.open_world.base._new_hub
+	var exhibit := hub.get_node("StarboardPanoramicMuseum/FieldUtilityExhibit")
+	var museum := exhibit.get_node("OpticsExhibit/BinocularSpecimen")
+	var held := game._workshop_optics_model.get_node("BinocularSpecimen") as Node3D
+	var camera: Camera3D = game.player.camera
+	assert(museum.get_child_count()==5 and held.get_child_count()==museum.get_child_count(),
+		"museum and held binoculars contain the same two housings, two lenses and bridge")
+	assert(held.scale.is_equal_approx(Vector3.ONE*.19) and is_equal_approx(held.rotation.y,-PI*.5),
+		"only the shared museum model's overall size and pose adapt for holding")
+	for child: MeshInstance3D in museum.get_children():
+		var twin := held.get_node(NodePath(child.name)) as MeshInstance3D
+		assert(twin.mesh==child.mesh and twin.material_override==child.material_override
+			and twin.transform.is_equal_approx(child.transform),
+			"camera and museum use identical authored mesh, material and local transforms")
+		assert(not camera.is_position_behind(twin.global_position),
+			"held specimen components remain in front of the inspection camera")
+	var flash := exhibit.get_node("FlashlightExhibit")
+	var radio := exhibit.get_node("RadioExhibit")
+	for part: String in ["FlashlightCoolingFin","FlashlightOpticCore","FlashlightLensLip",
+		   "FlashlightGasket","FlashlightTailButton","FlashlightSwitchTread","FlashlightCradle"]:
+		assert(flash.has_node(part),"flashlight display includes modeled detail: "+part)
+	for part: String in ["RadioBackPlate","RadioFaceFastener","RadioDisplayInset","RadioLevelBar",
+		   "RadioTunerTick","RadioAntennaBase","RadioAntennaTip","RadioHandleFoot"]:
+		assert(radio.has_node(part),"field radio display includes modeled detail: "+part)
+	for bay: Node in [flash,radio]:
+		assert(bay.find_children("*","StaticBody3D",true,false).is_empty(),
+			"the instruments add no collision to the existing furniture or gallery aisle")
+		var meshes := bay.find_children("*","MeshInstance3D",true,false)
+		assert(meshes.size()<=45,"instruments maintain a bounded display mesh budget")
+		for child: MeshInstance3D in meshes:
+			if child.name==&"PresentationPlinth":
+				continue
+			var bb := child.transform*child.get_aabb()
+			assert(bb.position.x>=-1.325 and bb.end.x<=1.325 and bb.position.z>=-.76 and bb.end.z<=.76,
+				"the actual shape stays within the display plinth footprint")
+			assert(child.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
+				"small cosmetic display parts don't add shadow draws")

@@ -1,4 +1,5 @@
 extends SceneTree
+const Game := preload("res://main.tscn")
 const Mirror := preload("res://scripts/atrium_wall_mirrors.gd")
 var failures := 0
 
@@ -84,6 +85,74 @@ func _run() -> void:
 	mirrors.tick(.05,near_eye,false)
 	check(mirrors._active==-1 and view.render_target_update_mode==SubViewport.UPDATE_DISABLED,"explicitly disabled capture releases the active panel")
 	mirrors.free()
+	await _held_clearance_replay()
 	if failures==0:
 		print("CRACKSHOT WALL MIRROR POLICY PASS")
 	quit(int(failures>0))
+
+func _held_clearance_replay() -> void:
+	var game = Game.instantiate()
+	game.campaign_save_path="user://mirror-regression-%s.cfg"%OS.get_process_id()
+	game.reward_save_path="user://mirror-regression-%s.rewards"%OS.get_process_id()
+	root.add_child(game)
+	await process_frame
+	game._start(false)
+	game._apply_capture_state(1.0,true)
+	game.set_process(false)
+	game.player.set_physics_process(false)
+	game.arena.set_physics_process(false)
+	var player: Node3D=game.player
+	var eyes: Camera3D=player.camera
+	var carried: Node3D=game.arsenal
+	var actual: Node3D=game._crew_quarters()._wall_mirrors
+	var pane: MeshInstance3D=actual._panels[1]
+	var mark := Vector3(-16.18,121.95,-5272.83)
+	player.relocate_player(mark)
+	player._apply_look_angles(Vector2(-deg_to_rad(70.6),0.0))
+	game._sync_zone()
+	game._process(.016)
+	check(carried.atrium_held_barrier==actual,"normal Atrium update wires the live mounted pane to the held view")
+	actual.tick(.03,eyes.global_position,true,-eyes.global_basis.z)
+	check(actual._active==1 and not actual._camera.get_cull_mask_value(Mirror.HELD_VIEW_LAYER),"real report panel reflects the world without camera-only props")
+	check(actual._camera.get_cull_mask_value(player.LOWER_SUIT.REFLECTION_HEAD_LAYER),"real reflected head remains visible")
+	var baseline_crossed := 0
+	var closest := INF
+	for degrees: float in [55.0,70.6,85.0]:
+		player.relocate_player(mark)
+		player._apply_look_angles(Vector2(-deg_to_rad(degrees),0.0))
+		for role in carried.WEAPONS.size():
+			carried.select_weapon(role)
+			carried._equip_remaining=0.0
+			carried.atrium_held_barrier=null
+			for i in 16: carried._process(1./60.)
+			var collection: Node3D=carried._view
+			var standard_root := collection.global_position
+			var standard_pixel := eyes.unproject_position(standard_root)
+			if _pane_nearest_depth(pane,collection)<0.0: baseline_crossed+=1
+			carried.atrium_held_barrier=actual
+			carried._process(1./60.)
+			var border := _pane_nearest_depth(pane,collection)
+			closest=minf(closest,border)
+			check(border>=Mirror.HELD_CLEARANCE-.0015,"held role %d clears the real plane at heading %.1f"%[role,degrees])
+			check(eyes.unproject_position(collection.global_position).distance_to(standard_pixel)<2.0,"depth correction does not move the aiming silhouette")
+			for visual: VisualInstance3D in collection.find_children("*","VisualInstance3D",true,false):
+				if visual.is_visible_in_tree() and visual.layers!=0:
+					check(visual.get_layer_mask_value(Mirror.HELD_VIEW_LAYER),"camera-local geometry is classified independently")
+			for i in 5: carried._process(1./60.)
+			check(_pane_nearest_depth(pane,collection)>=Mirror.HELD_CLEARANCE-.0015,"no correction overshoot during consecutive animation frames")
+	check(baseline_crossed>0,"original geometry actually penetrates the reported plane")
+	player.relocate_player(mark + pane.global_basis.z*4.0)
+	carried._process(1./60.)
+	check(carried._view.scale.is_equal_approx(Vector3.ONE),"ordinary view scale restores immediately out of the pane's reach")
+	print("MIRROR HELD PROBE: %d originally breaching poses; adjusted minimum clearance %.3f m"%[baseline_crossed,closest])
+	game.free()
+
+func _pane_nearest_depth(panel: MeshInstance3D, held: Node3D) -> float:
+	var depth := INF
+	var frame := panel.global_transform.affine_inverse()
+	for part: VisualInstance3D in held.find_children("*","VisualInstance3D",true,false):
+		if not part.is_visible_in_tree(): continue
+		var box: AABB = (frame*part.global_transform)*part.get_aabb()
+		if box.end.x>=-Mirror.PANEL_SIZE.x*.5 and box.position.x<=Mirror.PANEL_SIZE.x*.5 and box.end.y>=-Mirror.PANEL_SIZE.y*.5 and box.position.y<=Mirror.PANEL_SIZE.y*.5:
+			depth=minf(depth,box.position.z)
+	return depth

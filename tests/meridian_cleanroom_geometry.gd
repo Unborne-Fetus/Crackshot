@@ -317,14 +317,32 @@ func _run() -> void:
 		_check(cabin.get_node("CabinDoor"+side+"Shape").disabled and not cabin.get_node("CabinDoor"+side).visible,"docked cabin doors retract")
 	_check(cast(Vector3(-88,12,0),Vector3(-88,16,0)).get("collider")==cabin,"moving roof blocks upward exit")
 	_check(cast(Vector3(-88,12,0),Vector3(-88,12,4.1)).get("collider")==cabin,"moving side wall blocks lateral exit")
+	var departure:=cabin.position
+	var front_door:=cabin.get_node("CabinDoorLeft") as MeshInstance3D
+	_check(front_door.has_node("CabinDoorSillLeft") and cabin.has_node("CabinDoorPocket"),"moving clear panes have readable physical frames and a header pocket")
 	n.call_lift(true)
-	await physics_frame
-	await physics_frame
+	for i in 6:
+		await physics_frame
+	_check(cabin.position==departure and front_door.visible and front_door.scale.y>.05 and front_door.scale.y<.9
+		and cabin.get_node("CabinDoorLeftShape").disabled,"door visibly closes while docked without a moving crush collider")
+	for i in 13:
+		await physics_frame
 	var lower_guard:=n.get_node("PortGlassLift/LowerLiftGateBody") as StaticBody3D
 	var entrance_hit:Variant=cast(Vector3(-83,12,0),Vector3(-88,12,0)).get("collider")
 	_check(lower_guard.collision_layer==1 and (entrance_hit==lower_guard or entrance_hit==cabin),"moving car closes the lower shaft entrance with both landing guard and cabin doors enabled")
 	for side:String in ["Left","Right"]:
 		_check(not cabin.get_node("CabinDoor"+side+"Shape").disabled and cabin.get_node("CabinDoor"+side).visible,"moving car has closed solid cabin doors")
+	var advanced:=cabin.position.y>departure.y
+	_check(advanced and is_equal_approx(front_door.scale.y,1.0),"lift only moves once the doors are fully seated")
+	for i in 250:
+		if n._lift_door_phase==n.LiftDoorPhase.OPENING:
+			break
+		await physics_frame
+	for i in 6:
+		await physics_frame
+	_check(absf(cabin.position.y+.24-25.0)<.005 and front_door.visible and front_door.scale.y>.05 and front_door.scale.y<.9
+		and cabin.get_node("CabinDoorLeftShape").disabled and n._upper_landing_guard.collision_layer==1,
+		"doors visibly retract only at landing while fixed shaft guard still protects the entry")
 	await n.lift_arrived
 	await physics_frame
 	_trace(Vector3(-88,25,0),Vector3(-58,25,0),50,"lift exits directly onto race track")

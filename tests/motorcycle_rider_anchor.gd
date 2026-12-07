@@ -116,9 +116,55 @@ func _run() -> void:
 			if is_equal_approx(pitch,-.17):
 				check(bike._upper_shell_height()<=player.camera.global_position.y-Bike.RIDER_EYE_CLEARANCE+.012,"banked upper shell clears the camera")
 	check(peak_shell_intrusion<=.012,"clearance retained throughout replay")
+	await _test_seated_eye(bike,player)
 	bike.set_mounted(false,false)
 	check(not bike._reflection_helmet.visible and not bike._reflection_neck.is_visible_in_tree(),"dismount hides mounted reflection helmet and neck connector")
 	check(bike.position.is_zero_approx() and not bike.visible, "dismount clears its visual offset")
 	if faults==0:
 		print("CRACKSHOT MOTORCYCLE RIDER ANCHOR PASS: %.3fm peak eye/root displacement" %peak_error)
 	quit(int(faults>0))
+
+func _test_seated_eye(bike: Node3D,player: CharacterBody3D) -> void:
+	player.set_physics_process(false)
+	player.set_process(false)
+	player.relocate_player(Vector3(0,4000,0))
+	bike.position=Vector3.ZERO
+	bike._assembly.rotation=Vector3(.38,0.,-.40)
+	player.camera.global_position=player.global_position+Vector3(0,1.7,0)
+	bike._pose_rider_arms()
+	var collar: Vector3=bike._rider_spine.to_global(Vector3(0,.446,-.025))
+	var anatomical_up: Vector3=bike._rider_spine.global_basis.y.normalized()
+	var across: Vector3=bike._rider_spine.global_basis.x.normalized()
+	var raw: Vector3=collar+anatomical_up*.25+across*.58
+	var axes: Basis=player.camera.global_basis
+	var physics_body:=player.global_transform
+	player.camera.global_position=raw
+	check(bike.seat_mounted_view(),"settled control path samples the actual sloping rider")
+	var clear_eye: Vector3=player.camera.global_position
+	var clear_offset:=clear_eye-collar
+	check(clear_offset.length()<.33 and clear_offset.dot(anatomical_up)>.15,
+		"sloped rider's rendered eye stays within its head envelope")
+	check(player.global_transform.is_equal_approx(physics_body) and player.camera.global_basis.is_equal_approx(axes),
+		"seating is render-only and preserves free-look direction")
+
+	var wall := StaticBody3D.new()
+	var shape := BoxShape3D.new()
+	shape.size=Vector3(.75,.75,.045)
+	var collider := CollisionShape3D.new()
+	collider.shape=shape
+	wall.add_child(collider)
+	var limit := raw.lerp(clear_eye,.50)
+	wall.transform=Transform3D(Basis.looking_at((clear_eye-raw).normalized()),limit)
+	root.add_child(wall)
+	player.camera.global_position=raw
+	await physics_frame
+	await physics_frame
+	bike.seat_mounted_view()
+	var kept_eye: Vector3=player.camera.global_position
+	var ray_dir: Vector3=(clear_eye-raw).normalized()
+	check((kept_eye-raw).dot(ray_dir)<(limit-raw).dot(ray_dir)-.04,
+		"a close wall keeps the render camera on its original side")
+	check(player.global_transform.is_equal_approx(physics_body) and player.camera.global_basis.is_equal_approx(axes),
+		"the obstructed case still preserves the physics body and aim")
+	_check_neck_join(bike,player)
+	wall.queue_free()

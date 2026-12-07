@@ -73,12 +73,12 @@ func canopy(kind: int, material: Material) -> Mesh:
 				_tube(mesh,hinge,crown,.028,.014,STEM[kind],LEAF[kind],5)
 				var side := d.cross(Vector3.UP)
 				var lit: Color = LEAF[kind].lerp(TIP[kind],.31+.12*float(i%3))
-				_blade(mesh,hinge,crown+d*(.17+.037*(i%2))+Vector3.DOWN*.04,
+				_crown_blade(mesh,hinge,crown+d*(.17+.037*(i%2))+Vector3.DOWN*.04,
 					side,.108,LEAF[kind],lit,.079,.26 if i%2==0 else -.23)
 				for j in 2:
 					var root := hinge.lerp(crown,.55+.36*j)
 					var end := root+d*(.108+.026*j)+side*(.052 if j==0 else -.033)+Vector3.DOWN*(.182-.037*j)
-					_blade(mesh,root,end,side,.036 if j==0 else .051,STEM[kind],lit,.045,(-.3 if j==0 else .22),3)
+					_crown_blade(mesh,root,end,side,.036 if j==0 else .051,STEM[kind],lit,.045,(-.3 if j==0 else .22),3)
 		1: # Iris fans: unequal upright sails with outer petals unrolling.
 			_trunk(mesh,proxy,Vector3(0.07,0.24,0.02),Vector3(0.07,0.49,-0.02),0.10,kind)
 			for i in 7:
@@ -87,10 +87,10 @@ func canopy(kind: int, material: Material) -> Mesh:
 				var outer: float = [1.0,.68,1.0,.71,.87,.65,.92][i]
 				var side := d.cross(Vector3.UP)
 				var tip := pivot+d*outer*(.27+.023*(i%3))+Vector3.UP*(.42+.089*(1.0-outer))+side*.054*sin(i*1.7)
-				_blade(mesh,pivot,tip,side,.115+.022*float(i%3),STEM[kind],TIP[kind],.128+.022*float(i%3),.27*sin(i*2.4))
+				_crown_blade(mesh,pivot,tip,side,.115+.022*float(i%3),STEM[kind],TIP[kind],.128+.022*float(i%3),.27*sin(i*2.4))
 				if i in [0,2,4,6]:
-					var lip := pivot+d*.05
-					_blade(mesh,lip,lip+d*.295+Vector3.UP*(.335+.065*sin(i)),side,
+					var lip := pivot
+					_crown_blade(mesh,lip,lip+d*.295+Vector3.UP*(.335+.065*sin(i)),side,
 						.084,LEAF[kind],TIP[kind],.084,-.38*cos(i),4)
 		2: # Brine chimneys: bent filter pipes and one torn, ribbed tidal crown.
 			_trunk(mesh,proxy,Vector3(-.04,.34,.04),Vector3(.01,.73,.03),.13,kind)
@@ -115,11 +115,11 @@ func canopy(kind: int, material: Material) -> Mesh:
 				var tip := bend+d*(.167+.068*float(i%2))+lean*(.034+.052*float(i%3))+Vector3.UP*.064
 				_tube(mesh,joint,bend,.036,.023,BARK[kind],STEM[kind],6)
 				_tube(mesh,bend,tip,.024,.009,STEM[kind],LEAF[kind],5)
-				_blade(mesh,bend-d*.02,tip+d*.092+Vector3.DOWN*(.21+.046*float(i%3)),lean,
+				_crown_blade(mesh,bend,tip+d*.092+Vector3.DOWN*(.21+.046*float(i%3)),lean,
 					.114,STEM[kind],TIP[kind],.090,.47-.18*float(i%3))
 				var twig := bend+d*.047-lean*.116
 				_tube(mesh,bend,twig,.016,.008,STEM[kind],STEM[kind],4)
-				_blade(mesh,twig,twig+d*.115-lean*.094+Vector3.DOWN*(.30+.034*float(i%2)),lean,
+				_crown_blade(mesh,twig,twig+d*.115-lean*.094+Vector3.DOWN*(.30+.034*float(i%2)),lean,
 					.074,LEAF[kind],TIP[kind],.086,-.30+.20*float(i%3),4)
 
 		4: # Folded heat-wax skirts around three open ceramic seed cups.
@@ -128,7 +128,7 @@ func canopy(kind: int, material: Material) -> Mesh:
 				var d := _radial(i,4,.21+.14*sin(float(i)*2.8))
 				var origin := d*.038+Vector3.UP*(.075+.035*float(i%2))
 				var tip := d*(.38+.035*float(i%2))+Vector3.UP*(.29+.045*float(i%3))
-				_blade(mesh,origin,tip,d.cross(Vector3.UP),.105+.018*float(i%2),
+				_crown_blade(mesh,origin,tip,d.cross(Vector3.UP),.105+.018*float(i%2),
 					BARK[kind],LEAF[kind],.12,.27*sin(float(i)*2.1),4)
 			for j in 3:
 				var d := _radial(j,3,.44)
@@ -450,6 +450,55 @@ func _trunk(mesh: SurfaceTool, proxy: SurfaceTool, middle: Vector3, end: Vector3
 				Vector2(-2,-2),Vector2(-2,-2),Vector2(-2,-2),0.0)
 			_triangle(surface,centers[top],rings[top][i],rings[top][n],STEM[kind],STEM[kind],STEM[kind],
 				Vector2(-2,-2),Vector2(-2,-2),Vector2(-2,-2),0.0)
+
+# The large canopy blades are solid folded laminae. Their pointed basal
+# end is buried along the petiole direction inside the real branch joint,
+# so even a backlit binocular view cannot expose a floating sheet edge.
+func _crown_blade(surface: SurfaceTool,a: Vector3,b: Vector3,across: Vector3,width: float,
+		low: Color,high: Color,bow: float,roll: float,segments: int=5) -> void:
+	var axis := (b-a).normalized()
+	var span := across.slide(axis).normalized()
+	var normal := axis.cross(span).normalized()
+	if normal.y<0.0:
+		normal=-normal
+	var cut := a-axis*minf(width*.24,.021)
+	var rows: Array[PackedVector3Array] = []
+	var pigment: Array[PackedColorArray] = []
+	var stations := [.41] if segments<=3 else [.31,.67]
+	for f: float in stations:
+		var edge := width*sin(PI*pow(f,.89))
+		var center := a.lerp(b,f)+normal*(bow*sin(PI*f))+span*width*.14*sin(TAU*f)
+		var rim := span.rotated(axis,roll*f)
+		rows.append(PackedVector3Array([center+rim*edge,center+normal*edge*.36,
+			center-rim*edge*.89,center-normal*edge*.13]))
+		var body := low.lerp(high,.19+.62*f)
+		pigment.append(PackedColorArray([body.lerp(high,.23),body,body.lerp(low,.13),body.darkened(.23)]))
+	# Correct winding even for saddles with reversed face orientation.
+	var reverse := axis.dot((rows[0][0]-cut).cross(rows[0][1]-cut))<0.
+	var cross_uv := [0.,.5,1.,.5]
+	for j in 4:
+		var k := (j+1)%4
+		var c0 := _leaf_uv(cross_uv[j],stations[0])
+		var c1 := _leaf_uv(cross_uv[k],stations[0])
+		_crown_triangle(surface,cut,rows[0][j],rows[0][k],low,pigment[0][j],pigment[0][k],
+			_leaf_uv(.5,0.),c0,c1,reverse)
+		var last := rows.size()-1
+		if last==1:
+			var d0 := _leaf_uv(cross_uv[j],stations[1])
+			var d1 := _leaf_uv(cross_uv[k],stations[1])
+			_crown_triangle(surface,rows[0][j],rows[1][j],rows[0][k],pigment[0][j],pigment[1][j],pigment[0][k],
+				c0,d0,c1,reverse)
+			_crown_triangle(surface,rows[0][k],rows[1][j],rows[1][k],pigment[0][k],pigment[1][j],pigment[1][k],
+				c1,d0,d1,reverse)
+		_crown_triangle(surface,rows[last][j],b,rows[last][k],pigment[last][j],high,pigment[last][k],
+			_leaf_uv(cross_uv[j],stations[last]),_leaf_uv(.5,1.),_leaf_uv(cross_uv[k],stations[last]),reverse)
+
+func _crown_triangle(surface: SurfaceTool,a: Vector3,b: Vector3,c: Vector3,
+		ca: Color,cb: Color,cc: Color,ua: Vector2,ub: Vector2,uc: Vector2,reverse: bool) -> void:
+	if reverse:
+		_triangle(surface,a,c,b,ca,cc,cb,ua,uc,ub)
+	else:
+		_triangle(surface,a,b,c,ca,cb,cc,ua,ub,uc)
 
 func _blade(surface: SurfaceTool,a: Vector3,b: Vector3,across: Vector3,width: float,
 		low: Color,high: Color,bow: float,roll: float,segments: int=5) -> void:

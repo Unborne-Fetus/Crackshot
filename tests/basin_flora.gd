@@ -363,6 +363,20 @@ func _run() -> void:
 	if canopy_mapped!=6:
 		art_failed=true
 	print("BASIN CANOPY DETAIL: ",canopy_mapped," mapped canopy silhouettes")
+	# Previous mapped blades used 20/16/12 triangles per leaf. Keep
+	# those budgets or lower for the entire four leaf-bearing silhouettes.
+	for kind: int in [0,1,3,4]:
+		var count: int = world._growth_mesh[6+kind].get_faces().size()/3
+		var previous_max: int = {0:416,1:300,3:426,4:358}[kind]
+		if count>previous_max:
+			push_warning("CANOPY TRIANGLE BUDGET: %s uses %d vs %d"%[FLORA.LARGE_NAMES[kind],count,previous_max])
+			art_failed=true
+	if not _check_closed_crown_blades(canopy_detail):
+		push_warning("CANOPY CLOSED LEAVES: zero thickness, detached base, or open topology")
+		art_failed=true
+	else:
+		print("BASIN CLOSED CANOPY LEAVES: volumetric blades meet the twig; no added draw batches")
+
 	# All five local meadow specimens have closed leaf and seed surfaces.
 	# Verify topology and cap triangles independently of placement density.
 	var meadow_shapes := {}
@@ -486,6 +500,40 @@ func _run() -> void:
 	else:
 		print("CRACKSHOT BASIN FLORA PASS: ",detail)
 	quit(int(failed))
+
+func _check_closed_crown_blades(flora: RefCounted) -> bool:
+	# Isolate the production geometry helper: distinguish a real solid
+	# from a merely double-sided sheet with identical opposing triangles.
+	var low := Color("#574b3a")
+	var high := Color("#b49269")
+	for n in [3,4,5]:
+		var surface := SurfaceTool.new()
+		surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var root := Vector3(.04,.32,.02)
+		var tip := Vector3(.38,.54,.08)
+		var axis := (tip-root).normalized()
+		flora._crown_blade(surface,root,tip,Vector3.BACK,.08,low,high,.04,.23,n)
+		var mesh := surface.commit()
+		var arrays := mesh.surface_get_arrays(0)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var coords: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+		var edges := {}
+		var volume := 0.0
+		for i in range(0,vertices.size(),3):
+			volume+=(vertices[i]-root).dot((vertices[i+1]-root).cross(vertices[i+2]-root))/6.
+			for j in 3:
+				var a: Vector3 = vertices[i+j]
+				var b: Vector3 = vertices[i+(j+1)%3]
+				var sa := str(a)
+				var sb := str(b)
+				var key := sa+"|"+sb if sa<sb else sb+"|"+sa
+				edges[key]=int(edges.get(key,0))+1
+				if is_zero_approx(coords[i+j].y) and ((a-root).dot(axis)>=-.015 or a.distance_to(root)>.022):
+					return false
+		if (vertices.size()!= (8 if n==3 else 16)*3 or absf(volume)<.00010
+				or edges.values().any(func(count): return count!=2)):
+			return false
+	return true
 
 func _check_dormant_flora(world: RecordWorld,key: Vector2i) -> bool:
 	world._set_flora_collision(key,true)

@@ -1620,6 +1620,7 @@ func _process(delta: float) -> void:
 		if is_instance_valid(arena.open_world):
 			arena.open_world.set_rain_wetness(_basin_weather.ground_wetness)
 	var quarters := _crew_quarters()
+	arsenal.atrium_held_barrier = quarters._wall_mirrors if is_instance_valid(quarters) and current_range==ARENA.RangeId.ATRIUM else null
 	if is_instance_valid(quarters):
 		# A reload or forced relocation into the chamber must open the exit.
 		if _bunk_entry_phase<0 and _bunk_rest_elapsed<0.0 and not (is_instance_valid(_bunk_rest_choice) and _bunk_rest_choice.visible) and playing and quarters.pod_contains_feet(player.global_position):
@@ -2211,6 +2212,7 @@ func _tick_bike_view(delta: float) -> void:
 		var throttle:=maxf(0.0,player._bike_throttle()) if audible else 0.0
 		var steering:=Input.get_axis(&"move_left",&"move_right") if audible else 0.0
 		bike_view.update_ride(delta,player.motorcycle_speed()/PLAYER.MOTORCYCLE_SPEED,throttle,steering,audible)
+		bike_view.seat_mounted_view()
 	else:
 		bike_view.tick_dismount_visual(delta,audible)
 

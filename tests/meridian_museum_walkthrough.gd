@@ -38,7 +38,7 @@ func _run() -> void:
 	var rooms: Node3D = game._crew_quarters()
 	# Verify the retained non-interactive furniture and both public
 	# museum entrances in the actual rebuilt station.
-	for fixture: String in ["CrewBunk","BasinSurveyTable","MeridianJukebox","AtriumWallMirrors","MaterialMuseumEntrance","ModelMuseumEntrance"]:
+	for fixture: String in ["CrewBunk","MeridianJukebox","AtriumWallMirrors","MaterialMuseumEntrance","ModelMuseumEntrance"]:
 		check(rooms.has_node(fixture),"legacy furnishing remains present: "+fixture)
 	# Two archived reports explicitly requested removing these display captions.
 	# Check actual scene descendants rather than merely checking source strings.
@@ -83,9 +83,10 @@ func _run() -> void:
 		plan_offset.y=0.0
 		check(absf(plan_offset.dot(pane.basis.x))<.001 and pane.basis.z.dot(shoulder.basis.y)>.999,"the pane is centered and parallel to the upper trim")
 		check(Vector2(pane.position.x,pane.position.z).is_equal_approx(Vector2(sill.position.x,sill.position.z)) and pane.basis.is_equal_approx(sill.basis),"window and sill align with the same slanted rail")
-	for title: String in ["PortViewingBench","StarboardViewingBench"]:
+	check(not arrival.has_node("StarboardViewingBench"),"only the marked starboard bench is removed")
+	for title: String in ["PortViewingBench"]:
 		var bench := arrival.get_node_or_null(title) as Node3D
-		check(bench!=null,"both glazing bays include a fitted viewing seat")
+		check(bench!=null,"the opposite glazing bay retains its fitted viewing seat")
 		if bench==null:
 			continue
 		var pieces := bench.find_children("*","MeshInstance3D",false,false)
@@ -106,7 +107,28 @@ func _run() -> void:
 				if part.transform.is_equal_approx(solid.transform) and (hit.shape as BoxShape3D).size.is_equal_approx((part.mesh as BoxMesh).size):
 					exact=true
 			check(exact,"bench collision matches its visible piece")
+	# Recreate the marked camera lines in the actual world. After removal
+	# they reach the visible deck, not an invisible old furniture collider.
+	var player: CharacterBody3D = game.player
+	var fixture_space := hub.get_world_3d().direct_space_state
+	for mark: Array in [[Vector3(-16.76,121.95,-5260.67),48.2,45.0],
+			[Vector3(14.11,121.95,-5247.77),174.4,30.0]]:
+		var eye: Vector3 = mark[0]+Vector3.UP*1.60
+		var forward := Vector3.FORWARD.rotated(Vector3.UP,deg_to_rad(mark[1]))
+		var pitch := deg_to_rad(mark[2])
+		var direction := forward*cos(pitch)+Vector3.DOWN*sin(pitch)
+		var hit := fixture_space.intersect_ray(PhysicsRayQueryParameters3D.create(eye,eye+direction*4.0,1,[player.get_rid()]))
+		check(str(hit.get("collider").name if hit.has("collider") else "")=="FlightDeckBody",
+			"the recorded furniture ray now reaches the preserved flight deck")
+	check(not rooms.has_node("BasinSurveyTable"),"the marked survey table is removed, not another museum display")
 	var track := hub.get_node("OpenSkyCircularTrack")
+	var rim_lights := track.find_children("AmberRaceRim*","MeshInstance3D",false,false)
+	check(rim_lights.size()==31,"only the single unsupported entry rim light is removed")
+	for light in rim_lights:
+		check(not (light.position.x<0.0 and absf(light.position.z)<5.0),
+			"no amber block projects into the marked port entry")
+	check(track.find_children("TrackDash*","MeshInstance3D",false,false).size()==32,
+		"all road markings, including the throat dash, remain")
 	var trusses := track.find_children("ExternalRaceTruss*","MeshInstance3D",false,false)
 	check(trusses.size()==4,"all four external track supports remain")
 	var starboard_supports := 0

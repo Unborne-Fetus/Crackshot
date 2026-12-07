@@ -3,6 +3,9 @@ extends Node3D
 ## The camera looks through a frustum matching the mirror opening.
 const PANEL_SIZE := Vector2(4.8,2.4)
 const REFLECTION_LAYER := 20
+const HELD_VIEW_LAYER := 19 # Primary-eye gear is not part of the reflected world.
+const HELD_CLEARANCE := .018
+const HELD_REACH := 2.5
 const UPDATE_INTERVAL := 1.0/60.0
 const FAR_UPDATE_INTERVAL := 1.0/30.0
 const MAX_RANGE := 90.0
@@ -67,8 +70,35 @@ func _setup() -> void:
 	_camera=Camera3D.new()
 	_camera.keep_aspect=Camera3D.KEEP_HEIGHT
 	_camera.set_cull_mask_value(REFLECTION_LAYER,false)
+	_camera.set_cull_mask_value(HELD_VIEW_LAYER,false)
 	_view.add_child(_camera)
 	_camera.make_current()
+
+## Fit the camera-only rig into the space between the eye and the pane.
+## Scaling around the eye preserves its perspective silhouette, grip poses,
+## and aim direction. The real world / wall mirror still uses normal depth.
+func held_clearance_scale(observer: Vector3, held: Node3D) -> float:
+	var limit := 1.0
+	if not is_visible_in_tree() or not held.is_visible_in_tree():
+		return limit
+	for panel in _panels:
+		var frame := panel.global_transform.affine_inverse()
+		var eye := frame*observer
+		if eye.z<=HELD_CLEARANCE or eye.z>HELD_REACH or absf(eye.x)>PANEL_SIZE.x*.5+HELD_REACH or absf(eye.y)>PANEL_SIZE.y*.5+HELD_REACH:
+			continue
+		var half_size := PANEL_SIZE*.5
+		for node in held.find_children("*","VisualInstance3D",true,false):
+			var piece := node as VisualInstance3D
+			if not piece.is_visible_in_tree():
+				continue
+			var box: AABB = (frame*piece.global_transform)*piece.get_aabb()
+			# A point and the eye on the same outer side cannot cross
+			# the glass while contracting the rig toward the eye.
+			if maxf(eye.x,box.end.x)< -half_size.x or minf(eye.x,box.position.x)>half_size.x or maxf(eye.y,box.end.y)< -half_size.y or minf(eye.y,box.position.y)>half_size.y:
+				continue
+			if box.position.z<HELD_CLEARANCE:
+				limit=minf(limit,(eye.z-HELD_CLEARANCE)/(eye.z-box.position.z))
+	return limit
 
 func _capture_size() -> Vector2i:
 	if OS.has_feature("web"):

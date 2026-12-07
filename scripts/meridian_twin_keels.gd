@@ -1,5 +1,6 @@
 extends Node3D
 const SignFit := preload("res://scripts/physical_sign_fit.gd")
+const ExhibitOptics := preload("res://scripts/field_binoculars.gd")
 const WAYFINDING_SAFE_AREA := Vector2(8.65,1.24)
 ## New architecture authored from the three-view reference. No old Meridian
 ## meshes, floor plan, roof, exterior shell, or room scripts are instantiated.
@@ -43,6 +44,9 @@ const LIFT_BOTTOM := Vector3(-88,DECK_Y,0)
 const LIFT_TOP := Vector3(-88,TRACK_Y,0)
 const LIFT_FLOOR_SIZE := Vector3(7.15,.48,7.7)
 const LIFT_TRAVEL_SECONDS := 3.8
+const LIFT_DOOR_SECONDS := .20
+const LIFT_DOOR_HEIGHT := 3.10
+const LIFT_DOOR_TOP := 3.34
 const LIFT_CLEARANCE := .12
 const GLASS_TINT_STRENGTH := .25
 const PORT_ROOF_Y := 18.77
@@ -138,6 +142,9 @@ const CABIN_FLOOR_NIGHT_GAIN := .30
 var _lift: AnimatableBody3D
 var _cabin_door_meshes:Array[MeshInstance3D]=[]
 var _cabin_door_shapes:Array[CollisionShape3D]=[]
+enum LiftDoorPhase { OPEN, CLOSING, SEALED, OPENING }
+var _lift_door_phase := LiftDoorPhase.OPEN
+var _lift_door_elapsed := 0.0
 var _in_transit := false
 var _at_top := false
 var _lift_start := Vector3.ZERO
@@ -868,11 +875,12 @@ func _arrival() -> void:
 		for t:float in [BOW_GLAZING_NEAR_T,(BOW_GLAZING_NEAR_T+BOW_GLAZING_FAR_T)*.5,BOW_GLAZING_FAR_T]:
 			var post:=shoulder_start.lerp(shoulder_end,t)
 			_box(n,"BowWindowMullion",Vector3(post.x,14.51,post.z),Vector3(.32,6.20,.20),"frame",false,glazing_basis)
-		# Small viewing seats in the unused side bays, aligned to the
-		# glazing rather than protruding into the central arrival lane.
-		var inward := glazing_basis.x*(-edge)
-		var bench_center := Vector3(midpoint_at_glass.x,DECK_Y,midpoint_at_glass.z)+inward*2.45
-		_arrival_bench(n,bench_center,glazing_basis,inward,"Port" if edge<0.0 else "Starboard")
+		# Keep the opposite viewing seat; leave the marked starboard
+		# window bay clear without changing either glazing wing.
+		if edge<0.0:
+			var inward := glazing_basis.x*(-edge)
+			var bench_center := Vector3(midpoint_at_glass.x,DECK_Y,midpoint_at_glass.z)+inward*2.45
+			_arrival_bench(n,bench_center,glazing_basis,inward,"Port")
 	_glow(n,Vector3(91,15.8,84.0),13.,1.15)
 	_box(n,"RecessedPortalLight",Vector3(91,16.66,89),Vector3(10.4,.1,.20),"light")
 
@@ -1099,7 +1107,8 @@ func _racetrack() -> void:
 		_tri(underside,lower_a,Vector3.UP*(TRACK_Y-6.2),lower_b)
 		_quad(inner_riser,ia,ca,cb,ib)
 		# Omit both sets of barriers at the single port entry throat.
-		if not (absf(oa.z)<5.0 and absf(ob.z)<5.0 and oa.x<0):
+		var at_entry_throat := absf(oa.z)<5.0 and absf(ob.z)<5.0 and oa.x<0
+		if not at_entry_throat:
 			# Match the recessed-infield barrier to the outer guard height.
 			# Both rendered faces and the solid use the same endpoints.
 			var rail_top:=Vector3.UP*TRACK_BARRIER_HEIGHT
@@ -1112,7 +1121,10 @@ func _racetrack() -> void:
 			var norm:=Vector3(cos(mid),0,sin(mid))
 			var rot:=Basis(Vector3.UP,-mid)
 			_box(n,"TrackDash",norm*((ROAD_INNER+ROAD_OUTER)*.5)+h+Vector3.UP*.02,Vector3(.14,.025,2.8),"paint",false,rot)
-			_box(n,"AmberRaceRim",norm*(ROAD_OUTER-.18)+h+Vector3.UP*(TRACK_BARRIER_HEIGHT-.01),Vector3(.39,.12,2.2),"light",false,rot)
+			# With no barrier at the throat there is no mount for its
+			# marker; leave the approach clear and all other rim lights in place.
+			if not at_entry_throat:
+				_box(n,"AmberRaceRim",norm*(ROAD_OUTER-.18)+h+Vector3.UP*(TRACK_BARRIER_HEIGHT-.01),Vector3(.39,.12,2.2),"light",false,rot)
 	_build_track_dome(n)
 	_finish(n,"ContinuousRingRoad",deck,"road",true)
 	_finish(n,"RecessedInfield",center,"keel",true)
@@ -1259,19 +1271,20 @@ func _museum() -> void:
 		_box(n,"MuseumLongitudinalRoofStringer",Vector3(x,21.70,-23.0),Vector3(.26,.30,117.0),"frame",true)
 	_build_utility_exhibit(n)
 
-func _exhibit_cylinder(parent:Node3D,label:String,at:Vector3,length:float,front:float,back:float,finish:String) -> void:
+func _exhibit_cylinder(parent:Node3D,label:String,at:Vector3,length:float,front:float,back:float,finish:String,segments:=20,axis:=Vector3.LEFT) -> MeshInstance3D:
 	var part:=MeshInstance3D.new()
 	part.name=label
 	var mesh:=CylinderMesh.new()
 	mesh.height=length
 	mesh.top_radius=front
 	mesh.bottom_radius=back
-	mesh.radial_segments=20
+	mesh.radial_segments=segments
 	part.mesh=mesh
 	part.material_override=_colors[finish]
 	parent.add_child(part,true)
 	part.position=at
-	part.rotation.z=PI*.5
+	part.basis=Basis(Quaternion(Vector3.UP,axis))
+	return part
 
 func _build_utility_exhibit(parent:Node3D) -> void:
 	var display:=Node3D.new()
@@ -1292,35 +1305,16 @@ func _build_utility_exhibit(parent:Node3D) -> void:
 		_box(bay,"PresentationPlinth",Vector3(0,.08,0),Vector3(2.65,.16,1.52),"rim")
 		match i:
 			0:
-				_exhibit_cylinder(bay,"FlashlightBody",Vector3(.04,.40,0),1.12,.18,.18,"keel")
-				_exhibit_cylinder(bay,"FlashlightHead",Vector3(-.65,.40,0),.34,.27,.19,"frame")
-				_exhibit_cylinder(bay,"FlashlightBezel",Vector3(-.84,.40,0),.085,.28,.28,"rim")
-				_exhibit_cylinder(bay,"FlashlightLens",Vector3(-.89,.40,0),.025,.23,.23,"light")
-				_exhibit_cylinder(bay,"FlashlightTailCap",Vector3(.65,.40,0),.14,.20,.20,"frame")
-				for k in 8:
-					_exhibit_cylinder(bay,"FlashlightGripRing",Vector3(-.34+k*.115,.40,0),.035,.195,.195,"rim")
-				_box(bay,"FlashlightSwitch",Vector3(-.18,.60,0),Vector3(.22,.07,.14),"warm")
-				_box(bay,"FlashlightClip",Vector3(.27,.57,.12),Vector3(.48,.055,.07),"frame")
+				_build_exhibit_flashlight(bay)
 			1:
-				for z:float in [-.27,.27]:
-					_box(bay,"OpticsTube",Vector3(0,.36,z),Vector3(.99,.40,.43),"keel")
-					_box(bay,"OpticsFrontGlass",Vector3(-.50,.36,z),Vector3(.035,.31,.31),"glass")
-				_box(bay,"OpticsBridge",Vector3(.06,.37,0),Vector3(.42,.20,.22),"frame")
+				var specimen := ExhibitOptics.specimen_model()
+				specimen.position.y = .36
+				bay.add_child(specimen)
 			2:
-				_box(bay,"RadioBody",Vector3(0,.55,0),Vector3(.40,.78,.82),"keel")
-				_box(bay,"RadioFaceFrame",Vector3(-.22,.74,0),Vector3(.075,.30,.65),"frame")
-				_box(bay,"RadioFace",Vector3(-.265,.74,0),Vector3(.025,.19,.53),"light")
-				_box(bay,"RadioSpeakerPanel",Vector3(-.22,.40,0),Vector3(.055,.30,.63),"rim")
-				for k in 7:
-					_box(bay,"RadioSpeakerSlot",Vector3(-.255,.30+k*.034,0),Vector3(.023,.012,.52),"keel")
-				for z:float in [-.33,.33]:
-					_box(bay,"RadioCornerGuard",Vector3(-.12,.57,z),Vector3(.38,.80,.12),"frame")
-				for z:float in [-.23,.08]:
-					_exhibit_cylinder(bay,"RadioDial",Vector3(-.27,.94,z),.13,.09,.09,"warm")
-				_box(bay,"RadioAntennaSocket",Vector3(.08,.99,.28),Vector3(.16,.15,.16),"rim")
-				_box(bay,"RadioAntenna",Vector3(.08,1.30,.28),Vector3(.065,.55,.065),"frame")
-				_box(bay,"RadioAntennaTip",Vector3(.08,1.59,.28),Vector3(.085,.08,.085),"keel")
-				_box(bay,"RadioCarryHandle",Vector3(.12,.99,-.18),Vector3(.20,.09,.27),"frame")
+				_build_exhibit_radio(bay)
+		for part:Node in bay.find_children("*","MeshInstance3D",true,false):
+			if not String(part.name).begins_with("PresentationPlinth"):
+				(part as MeshInstance3D).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var caption:=Label3D.new()
 		caption.name="UtilityCaption"
 		caption.text=["FLASHLIGHT","BINOCULARS","FIELD RADIO"][i]
@@ -1331,6 +1325,64 @@ func _build_utility_exhibit(parent:Node3D) -> void:
 		bay.add_child(caption)
 		caption.position=Vector3(-1.38,.20,0)
 		caption.rotation.y=-PI*.5
+
+func _build_exhibit_flashlight(bay:Node3D) -> void:
+	# Separate machined surfaces are legible even under red station lighting.
+	# All pieces are display-only and contained within the existing plinth.
+	_exhibit_cylinder(bay,"FlashlightBody",Vector3(.04,.40,0),1.12,.18,.18,"frame",12)
+	_exhibit_cylinder(bay,"FlashlightHead",Vector3(-.61,.40,0),.36,.27,.19,"panel",12)
+	_exhibit_cylinder(bay,"FlashlightBezel",Vector3(-.80,.40,0),.11,.285,.275,"frame",12)
+	_exhibit_cylinder(bay,"FlashlightLensLip",Vector3(-.861,.40,0),.035,.253,.253,"keel",20)
+	_exhibit_cylinder(bay,"FlashlightGasket",Vector3(-.883,.40,0),.015,.227,.227,"warm",24)
+	_exhibit_cylinder(bay,"FlashlightLens",Vector3(-.898,.40,0),.018,.200,.206,"thruster_glow",28)
+	_exhibit_cylinder(bay,"FlashlightOpticCore",Vector3(-.912,.40,0),.014,.087,.097,"light",20)
+	_exhibit_cylinder(bay,"FlashlightTailCap",Vector3(.65,.40,0),.14,.20,.20,"frame",12)
+	_exhibit_cylinder(bay,"FlashlightTailSeal",Vector3(.716,.40,0),.036,.177,.177,"warm",12)
+	_exhibit_cylinder(bay,"FlashlightTailButton",Vector3(.747,.40,0),.059,.106,.119,"keel",12)
+	for k in 8:
+		_exhibit_cylinder(bay,"FlashlightGripRing",Vector3(-.25+k*.103,.40,0),.028,.192,.192,"keel",12)
+	for k in 3:
+		_exhibit_cylinder(bay,"FlashlightCoolingFin",Vector3(-.60+k*.08,.40,0),.023,.266-k*.024,.266-k*.024,"frame",12)
+	_box(bay,"FlashlightSwitchHousing",Vector3(-.30,.589,0),Vector3(.26,.064,.165),"keel")
+	_box(bay,"FlashlightSwitch",Vector3(-.316,.628,0),Vector3(.164,.029,.113),"warm")
+	for k in 3:
+		_box(bay,"FlashlightSwitchTread",Vector3(-.36+k*.043,.645,0),Vector3(.013,.013,.087),"rim")
+	_box(bay,"FlashlightClip",Vector3(.37,.572,.116),Vector3(.48,.043,.07),"warm")
+	_box(bay,"FlashlightClipFoot",Vector3(.51,.535,.116),Vector3(.10,.075,.076),"frame")
+	_box(bay,"FlashlightCradle",Vector3(.27,.180,0),Vector3(.26,.070,.33),"frame")
+	_box(bay,"FlashlightCradle",Vector3(-.65,.175,0),Vector3(.26,.065,.35),"frame")
+
+func _build_exhibit_radio(bay:Node3D) -> void:
+	_box(bay,"RadioBody",Vector3(0,.55,0),Vector3(.40,.78,.82),"keel")
+	_box(bay,"RadioBackPlate",Vector3(.198,.55,0),Vector3(.07,.67,.73),"panel")
+	_box(bay,"RadioFacePlate",Vector3(-.214,.552,0),Vector3(.08,.69,.72),"frame")
+	_box(bay,"RadioFaceFrame",Vector3(-.262,.743,-.05),Vector3(.048,.25,.52),"rim")
+	_box(bay,"RadioFace",Vector3(-.29,.743,-.05),Vector3(.018,.176,.443),"light")
+	_box(bay,"RadioDisplayInset",Vector3(-.302,.744,-.05),Vector3(.01,.126,.397),"keel")
+	for k in 5:
+		var height:=.022+.012*k
+		_box(bay,"RadioLevelBar",Vector3(-.309,.70+height*.5,-.179+k*.049),Vector3(.010,height,.024),"thruster_glow")
+	_box(bay,"RadioPresetMark",Vector3(-.310,.748,.107),Vector3(.010,.027,.046),"light")
+	_box(bay,"RadioSpeakerPanel",Vector3(-.263,.414,-.008),Vector3(.066,.32,.60),"rim")
+	for k in 7:
+		_box(bay,"RadioSpeakerSlot",Vector3(-.301,.311+k*.034,-.008),Vector3(.023,.014,.50),"keel")
+	for z:float in [-.37,.37]:
+		_box(bay,"RadioCornerGuard",Vector3(-.09,.545,z),Vector3(.39,.74,.098),"panel")
+		for y:float in [.202,.888]:
+			_box(bay,"RadioCornerCap",Vector3(-.13,y,z),Vector3(.35,.076,.11),"warm")
+		for y:float in [.25,.65]:
+			_exhibit_cylinder(bay,"RadioFaceFastener",Vector3(-.304,y,z),.032,.023,.023,"warm",8)
+	for z:float in [-.23,.034]:
+		_exhibit_cylinder(bay,"RadioTunerSeat",Vector3(-.075,.964,z),.047,.093,.093,"rim",12,Vector3.UP)
+		_exhibit_cylinder(bay,"RadioDial",Vector3(-.075,1.015,z),.086,.072,.083,"warm",12,Vector3.UP)
+		_box(bay,"RadioTunerTick",Vector3(-.107,1.06,z),Vector3(.060,.011,.010),"keel")
+	_exhibit_cylinder(bay,"RadioAntennaSocket",Vector3(.095,.994,.275),.13,.071,.074,"frame",10,Vector3.UP)
+	_exhibit_cylinder(bay,"RadioAntennaBase",Vector3(.095,1.144,.275),.20,.039,.043,"keel",10,Vector3.UP)
+	_exhibit_cylinder(bay,"RadioAntenna",Vector3(.095,1.397,.275),.33,.018,.025,"warm",10,Vector3.UP)
+	_exhibit_cylinder(bay,"RadioAntennaTip",Vector3(.095,1.573,.275),.052,.027,.027,"frame",10,Vector3.UP)
+	for z:float in [-.28,-.10]:
+		_box(bay,"RadioHandleFoot",Vector3(.149,.990,z),Vector3(.065,.145,.047),"frame")
+	_box(bay,"RadioCarryHandle",Vector3(.149,1.056,-.19),Vector3(.091,.047,.232),"warm")
 
 func _port_rooms() -> void:
 	var n:=_parent("PortTraining")
@@ -1493,10 +1545,15 @@ func _lift_tower() -> void:
 		for x:float in [-3.35,3.35]:
 			_box(_lift,"CabinCorner"+suffix,Vector3(x,1.79,side*3.64),Vector3(.22,3.10,.22),"frame")
 		_box(_lift,"CabinRoofStrip"+suffix,Vector3(0,3.21,side*2.4),Vector3(5.6,.045,.18),"light")
-		var front:=_cabin_part("CabinDoor"+suffix,Vector3(3.48,1.79,side*1.875),Vector3(.18,3.10,3.75),"glass")
+		var front:=_cabin_part("CabinDoor"+suffix,Vector3(3.48,1.79,side*1.875),Vector3(.18,LIFT_DOOR_HEIGHT,3.75),"glass")
 		_cabin_door_meshes.append(front)
 		_cabin_door_shapes.append(_lift.get_child(_lift.get_child_count()-1) as CollisionShape3D)
-	_set_cabin_doors(false)
+		# These opaque edges make the travel legible through dark or tinted glazing.
+		_box(front,"CabinDoorSill"+suffix,Vector3(0,-1.46,0),Vector3(.24,.16,3.75),"frame")
+		_box(front,"CabinDoorMeetingStile"+suffix,Vector3(0,0,-side*1.82),Vector3(.24,2.92,.11),"frame")
+	_box(_lift,"CabinDoorPocket",Vector3(3.48,3.32,0),Vector3(.35,.23,7.7),"frame")
+	_set_cabin_door_fraction(0.0)
+	_set_cabin_door_solid(false)
 
 func _cabin_part(label:String,at:Vector3,extent:Vector3,finish:String) -> MeshInstance3D:
 	var mesh:=_box(_lift,label,at,extent,finish)
@@ -1509,16 +1566,25 @@ func _cabin_part(label:String,at:Vector3,extent:Vector3,finish:String) -> MeshIn
 	_lift.add_child(solid)
 	return mesh
 
-func _set_cabin_doors(closed:bool) -> void:
-	for i in _cabin_door_meshes.size():
-		_cabin_door_meshes[i].visible=closed
-		_cabin_door_shapes[i].set_deferred(&"disabled",not closed)
+func _set_cabin_door_fraction(fraction:float) -> void:
+	# The two telescoping panes descend from the header, keeping the guide
+	# rails fixed at both outer sides. Only the fully seated leaves are solid.
+	for door:MeshInstance3D in _cabin_door_meshes:
+		door.visible=fraction>.001
+		if door.visible:
+			door.scale.y=fraction
+			door.position.y=LIFT_DOOR_TOP-LIFT_DOOR_HEIGHT*fraction*.5
+
+func _set_cabin_door_solid(closed:bool) -> void:
+	for shape:CollisionShape3D in _cabin_door_shapes:
+		shape.set_deferred(&"disabled",not closed)
 
 func call_lift(to_skyway: bool) -> bool:
 	if _in_transit or _at_top==to_skyway:
 		return false
 	_in_transit=true
-	_set_cabin_doors(true)
+	_lift_door_phase=LiftDoorPhase.CLOSING
+	_lift_door_elapsed=0.0
 	_set_upper_gate(true)
 	_set_lower_gate(true)
 	_lift_start=_lift.position
@@ -1837,7 +1903,13 @@ func prompt(world_pos: Vector3) -> String:
 	if level<0:
 		return ""
 	if _in_transit:
-		return "Clear the elevator bay" if _lift_blocked else "Skyway elevator moving"
+		if _lift_blocked:
+			return "Clear the elevator bay"
+		if _lift_door_phase==LiftDoorPhase.CLOSING:
+			return "Skyway doors closing"
+		if _lift_door_phase==LiftDoorPhase.OPENING:
+			return "Skyway doors opening"
+		return "Skyway elevator moving"
 	var in_car:=_inside_lift_car(to_local(world_pos))
 	if _at_top!=(level==1):
 		return "Call the Skyway elevator" if not in_car else "Step out of the elevator opening"
@@ -1897,6 +1969,9 @@ func _descent_obstructed(next: Vector3) -> bool:
 func _physics_process(dt:float) -> void:
 	if not _in_transit:
 		return
+	if _lift_door_phase!=LiftDoorPhase.SEALED:
+		_tick_lift_doors(dt)
+		return
 	var elapsed:=minf(_lift_elapsed+dt,LIFT_TRAVEL_SECONDS)
 	var t:=.5-.5*cos(PI*elapsed/LIFT_TRAVEL_SECONDS)
 	var next:=_lift_start.lerp(_lift_target,t)
@@ -1909,21 +1984,40 @@ func _physics_process(dt:float) -> void:
 		return
 	_lift_elapsed=elapsed
 	_lift.position=next
+	_pin_lift_rider()
+	if _lift_elapsed>=LIFT_TRAVEL_SECONDS:
+		_lift_door_phase=LiftDoorPhase.OPENING
+		_lift_door_elapsed=0.0
+		_set_cabin_door_solid(false)
+
+func _pin_lift_rider() -> void:
 	if is_instance_valid(_lift_rider):
 		# Use the same physics sample for the platform and its passenger.
-		_lift_rider.global_position=to_global(next+_lift_offset)
+		_lift_rider.global_position=to_global(_lift.position+_lift_offset)
 		_lift_rider.velocity=Vector3.ZERO
 		if _lift_rider.has_method(&"_reset_view_samples"):
 			_lift_rider.call(&"_reset_view_samples")
-	if _lift_elapsed>=LIFT_TRAVEL_SECONDS:
-		_at_top=_lift_to_skyway
-		_in_transit=false
-		_set_cabin_doors(false)
-		_set_upper_gate(not _at_top)
-		_set_lower_gate(_at_top)
-		_lift_rider=null
-		_lift_caller=null
-		lift_arrived.emit(_at_top)
+
+func _tick_lift_doors(dt:float) -> void:
+	_pin_lift_rider()
+	_lift_door_elapsed=minf(_lift_door_elapsed+dt,LIFT_DOOR_SECONDS)
+	var progress:=smoothstep(0.0,LIFT_DOOR_SECONDS,_lift_door_elapsed)
+	var closing:=_lift_door_phase==LiftDoorPhase.CLOSING
+	_set_cabin_door_fraction(progress if closing else 1.0-progress)
+	if _lift_door_elapsed<LIFT_DOOR_SECONDS:
+		return
+	if closing:
+		_set_cabin_door_solid(true)
+		_lift_door_phase=LiftDoorPhase.SEALED
+		return
+	_lift_door_phase=LiftDoorPhase.OPEN
+	_at_top=_lift_to_skyway
+	_in_transit=false
+	_set_upper_gate(not _at_top)
+	_set_lower_gate(_at_top)
+	_lift_rider=null
+	_lift_caller=null
+	lift_arrived.emit(_at_top)
 
 func in_transit() -> bool:
 	return _in_transit
