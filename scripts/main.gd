@@ -1503,6 +1503,16 @@ func _update_utility_label() -> void:
 		radio_status_label.visible = not radio_status_label.text.is_empty()
 		if radio_status_label.visible and not touch_mode and _utility_radio.can_skip():
 			radio_status_label.text = "J SKIP / DOUBLE J RESTART / HOLD J CHOOSE  •  "+radio_status_label.text
+		_layout_radio_status()
+
+func _layout_radio_status() -> void:
+	var width := 254.0
+	var font := radio_status_label.get_theme_font("font")
+	var point_size := radio_status_label.get_theme_font_size("font_size")
+	var height := maxf(18.0,ceilf(font.get_multiline_string_size(
+		radio_status_label.text,HORIZONTAL_ALIGNMENT_LEFT,width,point_size).y)+2.0)
+	# Grow upward, keeping the bottom edge above the existing HUD panel.
+	_dock(radio_status_label,Vector2(0,1),Vector2(20,-92-height),Vector2(width,height))
 
 func _stop_utility() -> void:
 	_cancel_radio_taps()
@@ -2450,6 +2460,18 @@ func _tick_lift_hint(delta: float) -> void:
 		_lift_hint_text=prompt
 		lift_hint.text=prompt
 		lift_hint.visible=not prompt.is_empty()
+		_update_lift_hint_layout()
+
+func _update_lift_hint_layout() -> void:
+	_layout_lift_hint_for(get_viewport().get_visible_rect().size)
+
+func _layout_lift_hint_for(viewport_size: Vector2) -> void:
+	var width := minf(560.0,maxf(1.0,viewport_size.x-32.0))
+	var font := lift_hint.get_theme_font("font")
+	var point_size := lift_hint.get_theme_font_size("font_size")
+	var height := maxf(29.0,ceilf(font.get_multiline_string_size(
+		lift_hint.text,HORIZONTAL_ALIGNMENT_CENTER,width,point_size).y)+6.0)
+	_dock(lift_hint,Vector2(.5,.5),Vector2(-width*.5,110),Vector2(width,height))
 
 func _tick_bike_view(delta: float) -> void:
 	if not is_instance_valid(bike_view):
@@ -2610,8 +2632,13 @@ func _layout_navigation_for(visible_size: Vector2) -> void:
 	var width := minf(wanted,maxf(1.0,visible_size.x-margin))
 	var hint_height := maxf(23.0*scale,hint_font.get_multiline_string_size(
 		navigation_hint.text,HORIZONTAL_ALIGNMENT_CENTER,width,hint_size).y+6.0)
-	_dock(navigation_title,Vector2(.5,0),Vector2(-width*.5,70*scale),Vector2(width,20*scale))
-	_dock(navigation_hint,Vector2(.5,0),Vector2(-width*.5,89*scale),Vector2(width,hint_height))
+	var title_height := ceilf(maxf(20.0*scale,title_font.get_multiline_string_size(
+		navigation_title.text,HORIZONTAL_ALIGNMENT_CENTER,width,title_size).y+2.0))
+	_dock(navigation_title,Vector2(.5,0),Vector2(-width*.5,70*scale),Vector2(width,title_height))
+	# Label minimum size and pixel snapping can expand the assigned rectangle.
+	# Place the next line after the actual bottom, with a small visual gap.
+	var hint_top := ceilf(maxf(70*scale+title_height,navigation_title.offset_bottom))+2.0
+	_dock(navigation_hint,Vector2(.5,0),Vector2(-width*.5,hint_top),Vector2(width,ceilf(hint_height)))
 
 func _sync_modal_directional_input() -> void:
 	if is_instance_valid(player):
@@ -4952,8 +4979,9 @@ func _build_ui() -> void:
 	_place(utility_label, Vector2(69, 35), Vector2(59, 19))
 	radio_status_label = _label(hud, "", 10, PAPER)
 	radio_status_label.name = "FieldRadioStatus"
-	radio_status_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_dock(radio_status_label, Vector2(0,1), Vector2(20,-110), Vector2(254,18))
+	radio_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	radio_status_label.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+	_layout_radio_status()
 	_update_utility_label()
 	special = _label(bottom, "SUPER  0%", 11, AQUA)
 	special.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -4983,7 +5011,9 @@ func _build_ui() -> void:
 	lift_hint.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	lift_hint.add_theme_constant_override("outline_size",6)
 	lift_hint.add_theme_color_override("font_outline_color",Color("#101d26"))
-	_dock(lift_hint,Vector2(.5,.5),Vector2(-280,110),Vector2(560,29))
+	lift_hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	get_viewport().size_changed.connect(_update_lift_hint_layout)
+	_update_lift_hint_layout()
 	lift_hint.hide()
 	wheel_overlay = Control.new()
 	wheel_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -5022,7 +5052,7 @@ func _build_ui() -> void:
 	navigation_title.name = "NavigationPinDestination"
 	navigation_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	navigation_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	navigation_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	navigation_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	navigation_title.add_theme_constant_override("outline_size",5)
 	navigation_title.add_theme_color_override("font_outline_color",Color("#101d26"))
 	navigation_title.hide()

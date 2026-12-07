@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 597 (v0.597.0)
+
+- Keep complete radio status text, interaction prompts and destination names visible with responsive wrapping and measured layout. Verify narrow and wide HUD layouts.
+
 ## Field Test 596 (v0.596.0)
 
 - Merge fixed training-gallery glazing frames into four room-local steel surfaces, preserving their exact geometry, collision, materials and individual fixture descriptors. Check the original Web draw budget against actual visible surfaces including the connector, without raising its limit.

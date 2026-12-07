@@ -5,7 +5,8 @@ static func check_layout(game: Node,check: Callable) -> void:
 	var prior_title: String = game.navigation_title.text
 	var prior_hint: String = game.navigation_hint.text
 	var long_hint := "AIM AT A HUB SURFACE AND HOLD V TO POLISH  /  H: OPTICS  /  E: RADIO  /  ESC: PAUSE  /  N MARK · HOLD N TO DESCRIBE  /  WALK BACK TO ATRIUM"
-	game._set_navigation_text("SURFACE WORKSHOP / MODELS",long_hint)
+	var long_title := "FRONTIER NAVIGATION / SURFACE WORKSHOP / ARCHITECTURAL REFERENCE AND MATERIAL GALLERY"
+	game._set_navigation_text(long_title,long_hint)
 	for viewport_size: Vector2 in [Vector2(1152,648),Vector2(590,920),Vector2(1152,2045)]:
 		game._layout_navigation_for(viewport_size)
 		var label: Label = game.navigation_hint
@@ -18,5 +19,47 @@ static func check_layout(game: Node,check: Callable) -> void:
 		check.call(height>=font.get_multiline_string_size(long_hint,HORIZONTAL_ALIGNMENT_CENTER,width,font_size).y,
 			"wrapped guidance receives enough vertical space for all lines")
 		check.call(label.text==long_hint,"layout retains the complete prompt instead of dropping instructions")
+		var title: Label = game.navigation_title
+		var title_width: float = title.offset_right-title.offset_left
+		var title_height: float = title.offset_bottom-title.offset_top
+		check.call(title.text==long_title and title.autowrap_mode==TextServer.AUTOWRAP_WORD_SMART,
+			"long destination preserves the entire name")
+		check.call(title_height>=title.get_theme_font("font").get_multiline_string_size(
+			long_title,HORIZONTAL_ALIGNMENT_CENTER,title_width,title.get_theme_font_size("font_size")).y,
+			"destination has enough height for every line")
+		check.call(label.offset_top>=title.offset_bottom,"wrapped title does not overlap directions")
 	game._set_navigation_text(prior_title,prior_hint)
 	game._layout_navigation_for(Vector2(1152,648))
+
+	var radio: Label = game.radio_status_label
+	var previous: String = radio.text
+	for sample: String in ["","RADIO OFF","J SKIP / DOUBLE J RESTART / HOLD J CHOOSE  •  A VERY LONG FIELD RADIO TRACK TITLE"]:
+		radio.text=sample
+		game._layout_radio_status()
+		var width: float = radio.offset_right-radio.offset_left
+		var height: float = radio.offset_bottom-radio.offset_top
+		var font := radio.get_theme_font("font")
+		var point_size := radio.get_theme_font_size("font_size")
+		check.call(radio.autowrap_mode==TextServer.AUTOWRAP_WORD_SMART and radio.text==sample,
+			"radio readout preserves the full title and instructions")
+		check.call(height>=font.get_multiline_string_size(sample,HORIZONTAL_ALIGNMENT_LEFT,width,point_size).y,
+			"radio readout allocates room for wrapped text")
+		check.call(is_equal_approx(radio.offset_bottom,-92.0) and is_equal_approx(width,254.0),
+			"radio readout grows upward without overlapping the bottom panel")
+	radio.text=previous
+	game._layout_radio_status()
+
+	var lift: Label = game.lift_hint
+	var previous_lift: String = lift.text
+	lift.text="USE / RETURN TO THE MAIN STATION  /  WAIT FOR THE NEXT AVAILABLE LIFT"
+	for viewport_size: Vector2 in [Vector2(1152,648),Vector2(590,920),Vector2(320,640)]:
+		game._layout_lift_hint_for(viewport_size)
+		var width: float = lift.offset_right-lift.offset_left
+		var height: float = lift.offset_bottom-lift.offset_top
+		check.call(width<=viewport_size.x-32.0 and lift.autowrap_mode==TextServer.AUTOWRAP_WORD_SMART,
+			"lift instructions stay inside narrow and wide viewports")
+		check.call(height>=lift.get_theme_font("font").get_multiline_string_size(
+			lift.text,HORIZONTAL_ALIGNMENT_CENTER,width,lift.get_theme_font_size("font_size")).y,
+			"lift hint reserves height for all wrapped lines")
+	lift.text=previous_lift
+	game._update_lift_hint_layout()
