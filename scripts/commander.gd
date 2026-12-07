@@ -44,6 +44,9 @@ const ARENA_WAVE_LIMIT := 5
 const ARENA_VOLLEYS_REQUIRED := 2
 const ARENA_EXPOSURE := 2.8
 const ARENA_INTERCEPT_TIME := .91
+const ARENA_ORBIT_BAND_WIDTH := 1.70
+const ARENA_ORBIT_BAND_WARNING := 1.02
+const ARENA_ORBIT_SIMILAR_DISTANCE := 1.10
 const ARENA_INTERCEPT_MIN_SPEED := 3.2
 const ARENA_LOCKED_MULTIPLIER := .30
 const ARENA_ARMOR_FLOORS := [.76,.39,.09]
@@ -64,6 +67,11 @@ var _ghostlight_shield: Node3D
 var _ghostlight_leaves: Array[Node3D] = []
 var _ghostlight_open := 0.0
 var _events: Array[Dictionary] = []
+var _pattern_gap := 0.0
+var _impact_field: Node3D
+var _impact_left := 0.0
+const PATTERN_GAP := .27
+const IMPACT_LIFETIME := .22
 var _glow: StandardMaterial3D
 var _duel_target_locked := false
 var _arena_floor := INF
@@ -79,6 +87,8 @@ var _arena_last_feet := Vector3.INF
 var _arena_drift := Vector3.ZERO
 var _arena_prev_motion := Vector3.ZERO
 var _arena_turn_rate := 0.0
+var _arena_orbit_range := INF
+var _arena_orbit_repeat := 0
 
 func set_arena_combat(deck_y: float,center := Vector3.INF) -> void:
 	_arena_floor = deck_y
@@ -124,33 +134,34 @@ func _ready() -> void:
 	_update_collision_pose()
 	_glow = _mat(commander_color,1.7,0.0)
 	var mantle := _mat(Color("#201f2b").lerp(commander_color,0.14),0.15,0.28)
-	var silhouette: Array = SILHOUETTES[_profile]
-	var crown_count: int = silhouette[0]
-	var crown_radius: float = silhouette[1]
-	var crown_height: float = silhouette[2]
-	var wing_width: float = silhouette[3]
-	var wing_length: float = silhouette[4]
-	var sweep: float = silhouette[5]
-	var crest := _pivot(_head,"CommanderCrown",Vector3.ZERO)
-	crest.set_meta(&"silhouette_profile",_profile)
-	for bit in crown_count:
-		var angle := TAU*float(bit)/float(crown_count)
-		var axis := Vector3(cos(angle),0,sin(angle))
-		var point := axis*crown_radius+Vector3.UP*(.21+crown_height*.32)
-		var spike := Vector3(.075+.009*(_profile%3),crown_height*(.74+.15*(bit%3)),.11+.02*(_profile%2))
-		_fracture(crest,spike,point,mantle,Vector3(.13+sweep*.24,angle,sweep*.25),_profile*31+bit)
-		_box(crest,Vector3(.025,crown_height*.25,.025),point+Vector3.UP*crown_height*.43,_glow)
-	for side: float in [-1.0,1.0]:
-		var wing := _pivot(_finisher_torso,"CommanderMantle",Vector3(side*.31,.40,.15))
-		var layers := 2 if _profile in [2,6,10] else (4 if _profile in [4,8,9] else 3)
-		for j in layers:
-			var t := float(j)/float(maxi(1,layers-1))
-			var center := Vector3(side*wing_width*t,.12+.23*t,.07+sweep*.18*t)
-			var size := Vector3(wing_width*(1.1-.31*t),wing_length*(1.0-.28*t),.075+.025*(_profile%3))
-			_fracture(wing,size,center,mantle,Vector3(.14+sweep*.45,side*.25,side*(.17+sweep*.69+.16*t)),_profile*31+j)
-			_box(wing,Vector3(.025,wing_length*.30,.025),center+Vector3(0,.035,.05),_glow)
-		_batch_details(wing)
-	_batch_details(crest)
+	if not _is_ghostlight_relay():
+		var silhouette: Array = SILHOUETTES[_profile]
+		var crown_count: int = silhouette[0]
+		var crown_radius: float = silhouette[1]
+		var crown_height: float = silhouette[2]
+		var wing_width: float = silhouette[3]
+		var wing_length: float = silhouette[4]
+		var sweep: float = silhouette[5]
+		var crest := _pivot(_head,"CommanderCrown",Vector3.ZERO)
+		crest.set_meta(&"silhouette_profile",_profile)
+		for bit in crown_count:
+			var angle := TAU*float(bit)/float(crown_count)
+			var axis := Vector3(cos(angle),0,sin(angle))
+			var point := axis*crown_radius+Vector3.UP*(.21+crown_height*.32)
+			var spike := Vector3(.075+.009*(_profile%3),crown_height*(.74+.15*(bit%3)),.11+.02*(_profile%2))
+			_fracture(crest,spike,point,mantle,Vector3(.13+sweep*.24,angle,sweep*.25),_profile*31+bit)
+			_box(crest,Vector3(.025,crown_height*.25,.025),point+Vector3.UP*crown_height*.43,_glow)
+		for side: float in [-1.0,1.0]:
+			var wing := _pivot(_finisher_torso,"CommanderMantle",Vector3(side*.31,.40,.15))
+			var layers := 2 if _profile in [2,6,10] else (4 if _profile in [4,8,9] else 3)
+			for j in layers:
+				var t := float(j)/float(maxi(1,layers-1))
+				var center := Vector3(side*wing_width*t,.12+.23*t,.07+sweep*.18*t)
+				var size := Vector3(wing_width*(1.1-.31*t),wing_length*(1.0-.28*t),.075+.025*(_profile%3))
+				_fracture(wing,size,center,mantle,Vector3(.14+sweep*.45,side*.25,side*(.17+sweep*.69+.16*t)),_profile*31+j)
+				_box(wing,Vector3(.025,wing_length*.30,.025),center+Vector3(0,.035,.05),_glow)
+			_batch_details(wing)
+		_batch_details(crest)
 	var mount := _pivot(cannon,"CommanderProjector",Vector3(0.0,0.08,-0.06))
 	for j in range(1+_profile%4):
 		var spoke := float(j)*TAU/float(1+_profile%4)
@@ -161,10 +172,109 @@ func _ready() -> void:
 	_ward_visual.scale = Vector3(6,5,6)
 	_ward_visual.hide()
 	if _is_ghostlight_relay():
+		_build_ghostlight_justicar_shell()
 		_build_ghostlight_protection()
 
 func _is_ghostlight_relay() -> bool:
 	return _profile==GHOSTLIGHT_PROFILE and commander_title.ends_with(" / RELAY GUARD")
+
+# This is an opaque, articulated sculpture, not a larger health collider.
+# A dark mask in a pale split portal and two open shoulder wheels distinguish
+# the Ghostlight relay commander even with its animated ward fully hidden.
+func _build_ghostlight_justicar_shell() -> void:
+	for piece:Node3D in _head.get_children():
+		piece.hide()
+	for piece:Node3D in _finisher_torso.get_children():
+		if piece is MeshInstance3D and (piece.material_override==body_mat or piece.material_override==visor):
+			piece.hide()
+	var pearl:=_mat(Color("#ccdad3"),.07,.27)
+	pearl.roughness=.53
+	var night:=_mat(Color("#14232c"),0.0,.33)
+	var bronze:=_mat(Color("#906547"),.025,.33)
+	var glass:=_mat(Color("#8fe9d6"),1.08,.10)
+	glass.roughness=.25
+
+	var mask:=_pivot(_head,"JusticarMonolithicMask",Vector3.ZERO)
+	_loft(mask,"ChiselledPorcelainShell",Vector3.ZERO,[
+		Vector4(-.047,.064,.084,.03),Vector4(.018,.128,.115,.015),
+		Vector4(.096,.163,.155,.016),Vector4(.191,.170,.151,.021),
+		Vector4(.244,.112,.103,.047),Vector4(.275,.068,.081,.054)],pearl,8,1)
+	# The different side/back profile is solid and visible even when
+	# the face is occluded by a phase shield or ordinary desk-height cover.
+	for side:float in [-1.,1.]:
+		var cheek:=_justicar_plate(mask,Vector3(.061,.173,.125),Vector3(side*.117,.074,-.078),night,.014)
+		cheek.rotation.z=side*.27
+		var eye:=_justicar_plate(mask,Vector3(.057,.064,.026),Vector3(side*.052,.137,-.137),glass,.008)
+		eye.rotation.z=-side*.29
+		_fracture(mask,Vector3(.065,.082,.072),Vector3(side*.151,.092,.036),bronze,Vector3(0,side*.16,0),602+int(side))
+	_shell(mask,Vector3(.181,.081,.032),Vector3(0,.205,-.121),night,.016)
+	_shell(mask,Vector3(.062,.128,.041),Vector3(0,.124,-.135),night,.010)
+	_shell(mask,Vector3(.114,.153,.060),Vector3(0,.096,.174),night,.017)
+	_box(mask,Vector3(.053,.074,.010),Vector3(0,.109,.207),glass)
+	_batch_details(mask)
+
+	var frame:=_pivot(_finisher_torso,"JusticarReliquaryFrame",Vector3.ZERO)
+	_loft(frame,"TaperedFivePlateCore",Vector3.ZERO,[
+		Vector4(.013,.088,.084,.025),Vector4(.074,.152,.110,.017),
+		Vector4(.226,.204,.137,.005),Vector4(.376,.246,.133,-.015),
+		Vector4(.467,.242,.126,.014),Vector4(.523,.133,.093,.034)],night,8,1)
+	for side:float in [-1.,1.]:
+		var plate:=_justicar_plate(frame,Vector3(.136,.317,.061),Vector3(side*.137,.279,-.126),pearl,.021)
+		plate.rotation.z=-side*.28
+		var back:=_justicar_plate(frame,Vector3(.119,.263,.078),Vector3(side*.110,.283,.135),bronze,.018)
+		back.rotation.z=side*.19
+		_box(frame,Vector3(.027,.131,.019),Vector3(side*.126,.370,-.164),glass)
+		_justicar_aureole(frame,side,pearl,night,bronze,glass)
+	_shell(frame,Vector3(.072,.173,.056),Vector3(0,.23,-.146),bronze,.011)
+	_batch_details(frame)
+	# Replace the common pointed lower carapaces with long, flat reliquary
+	# skirt blades. They retain the same independently animated pivots.
+	for side:float in [-1.,1.]:
+		var mantle:Node3D=leg_left if side<0.0 else leg_right
+		for piece:Node3D in mantle.get_children():
+			if piece is MeshInstance3D or String(piece.name).begins_with("CinderMantle"):
+				piece.hide()
+		var keel:=_pivot(mantle,"JusticarSuspendedKeel",Vector3(side*.035,-.012,0))
+		keel.rotation.z=side*-.08
+		_loft(keel,"SplayedCeremonialPlate",Vector3.ZERO,[
+			Vector4(-.533,.078,.061,.003),Vector4(-.490,.122,.078,.005),
+			Vector4(-.278,.140,.094,.023),Vector4(-.121,.124,.098,.036),
+			Vector4(-.028,.077,.069,.038),Vector4(.011,.045,.055,.041)],night,8,1)
+		var blade:=_justicar_plate(keel,Vector3(.137,.393,.055),Vector3(side*.013,-.292,-.072),pearl,.031)
+		blade.rotation.z=-side*.075
+		_shell(keel,Vector3(.177,.075,.056),Vector3(0,-.457,-.069),bronze,.015)
+		_box(keel,Vector3(.036,.123,.015),Vector3(side*.033,-.227,-.105),glass)
+		_batch_details(keel)
+
+func _justicar_plate(parent:Node3D,size:Vector3,at:Vector3,paint:Material,corner:float) -> MeshInstance3D:
+	_shell(parent,size,at,paint,corner)
+	return parent.get_child(parent.get_child_count()-1) as MeshInstance3D
+
+func _justicar_aureole(parent:Node3D,side:float,enamel:Material,iron:Material,bronze:Material,glass:Material) -> void:
+	var yoke:=_pivot(parent,"JusticarShoulderAureoleL" if side<0 else "JusticarShoulderAureoleR",Vector3(side*.335,.426,.098))
+	yoke.rotation.y=side*.64
+	yoke.rotation.z=side*.12
+	# A continuous octagonal brass race, with alternating external facets.
+	# It frames empty space rather than enlarging the vulnerable silhouette.
+	var race:=TorusMesh.new()
+	race.inner_radius=.131
+	race.outer_radius=.205
+	race.rings=8
+	race.ring_segments=5
+	var wheel:=_pivot(yoke,"WheelRace",Vector3.ZERO)
+	var ring:=_sized_mesh(wheel,race,Vector3(1.0,.87,1.17),Vector3.ZERO,bronze)
+	ring.name="OpenShoulderRace"
+	ring.rotation.x=PI*.5
+	for i in [0,1,3,4,5,7]:
+		var angle:=TAU*float(i)/8.+PI*.125
+		var mid:=Vector3(cos(angle)*.185,sin(angle)*.219,0)
+		var rim:=_justicar_plate(yoke,Vector3(.132,.051,.090),mid,enamel,.011)
+		rim.rotation.z=angle+PI*.5
+	for direction:float in [-1.0,1.0]:
+		var inset:=_justicar_plate(yoke,Vector3(.026,.052,.082),Vector3(0,.208,direction*.040),glass,.008)
+		inset.rotation.z=direction*.22
+	_shell(yoke,Vector3(.144,.066,.108),Vector3(-side*.154,-.132,-.010),iron,.016)
+	_shell(yoke,Vector3(.121,.106,.065),Vector3(-side*.138,-.084,.080),bronze,.012)
 
 func _build_ghostlight_protection() -> void:
 	# Place the split visor above the regular silhouette, not over the face.
@@ -201,8 +311,14 @@ func _build_ghostlight_protection() -> void:
 		pane.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		pane.scale=Vector3(1.0,1.0,.24)
 		wing.add_child(pane)
-		_box(wing,Vector3(.028,1.43,.025),Vector3(0,0,.135),edge)
-		_box(wing,Vector3(.33,.035,.025),Vector3(0,.51,.135),edge)
+		# The Remnant ward mark consists of three separated shard pairs.
+		# No intersecting strokes or cross silhouette at any phase.
+		var insignia:=_pivot(wing,"SplitShardInsignia",Vector3.ZERO)
+		for level:int in 3:
+			for side:float in [-1.,1.]:
+				var stroke:=_box(insignia,Vector3(.16,.029,.023),
+					Vector3(side*(.115+.027*float(level)),.38-float(level)*.30,.135),edge)
+				stroke.rotation.z=side*.52
 		_ghostlight_leaves.append(wing)
 	_sync_ghostlight_ward(0.0)
 	_ghostlight_shield.hide()
@@ -262,6 +378,8 @@ func _reset_arena_motion() -> void:
 	_arena_drift = Vector3.ZERO
 	_arena_prev_motion = Vector3.ZERO
 	_arena_turn_rate = 0.0
+	_arena_orbit_range = INF
+	_arena_orbit_repeat = 0
 
 # Fitted armor catches a substantial part of every shotgun pellet. Head hits
 # still reward precision, but they don't inherit the ordinary mob execute.
@@ -392,8 +510,8 @@ func _record_ghostlight_close_impact(impulse: float) -> void:
 	var before := _events.size()
 	_queue_zone(player.global_position,_ward+GHOSTLIGHT_COUNTER_WINDUP,3.30,35.0,"zone")
 	if _events.size()>before:
-		_ward += GHOSTLIGHT_COUNTER_WARD_EXTENSION
-		commander_telegraph = "GHOSTLIGHT COUNTER / CLEAR BOTH RINGS"
+		_ward += maxf(GHOSTLIGHT_COUNTER_WARD_EXTENSION,PATTERN_GAP+float(_events.back().duration)+.10)
+		commander_telegraph = "GHOSTLIGHT COUNTER / TWO SEPARATE RINGS"
 
 
 func _in_live_duel() -> bool:
@@ -419,7 +537,7 @@ func _physics_process(delta: float) -> void:
 		cooldown = 10.0
 	super._physics_process(delta)
 	if not enabled or not active or not _valid_target() or (is_finite(_arena_floor) and _arena_center.is_finite() and not live_duel):
-		if not _events.is_empty() or _ward>0.0:
+		if not _events.is_empty() or _ward>0.0 or is_instance_valid(_impact_field):
 			_clear_patterns()
 		if is_instance_valid(_ghostlight_shield):
 			_ghostlight_shield.hide()
@@ -430,32 +548,126 @@ func _physics_process(delta: float) -> void:
 	_ward_visual.visible = _ward>0.0 or (is_finite(_arena_floor) and _arena_exposed<=0.0)
 	if _ward_visual.visible:
 		_ward_visual.rotate_y(delta*1.4)
-	for i in range(_events.size()-1,-1,-1):
-		var wave := _events[i]
-		wave.time = float(wave.time)-delta
-		# Even a light pattern pulses alongside the other hits in its volley.
-		# Give that pattern room without deleting or weakening its attacks.
-		if float(wave.time)<=0.30:
-			Awareness.reserve_commander_impact(player,maxf(0.0,float(wave.time)))
-		var marker: Node3D = wave.marker
-		if float(wave.time)<=0.0:
-			_events.remove_at(i)
-			_apply_pattern(wave)
-			marker.queue_free()
-		elif String(wave.kind)=="ghostlight_lane":
-			# Slats brighten in the final beat; the visible footprint never
-			# changes size, so the safe edge stays where it was first drawn.
-			var ratio := clampf(1.0-float(wave.time)/float(wave.duration),0.0,1.0)
-			((marker as MeshInstance3D).material_override as StandardMaterial3D).emission_energy_multiplier=lerpf(.38,1.25,ratio*ratio)
-		elif String(wave.kind) not in ["line","drain"]:
-			var ratio := clampf(float(wave.time)/float(wave.duration),0.0,1.0)
-			var size := float(wave.radius)*(0.86+0.14*sin((1.0-ratio)*PI))
-			marker.scale = Vector3(size,1,size)
+	_tick_pattern_queue(delta)
 	if is_finite(_arena_floor):
 		_tick_arena_cycle(delta)
 		_sync_ghostlight_ward(delta)
 	elif _events.is_empty():
 		commander_telegraph = "AEGIS ACTIVE" if _ward>0.0 else ""
+
+func _tick_pattern_queue(delta: float) -> void:
+	if is_instance_valid(_impact_field):
+		_impact_left -= delta
+		if _impact_left<=0.0:
+			_clear_impact_visual()
+		else:
+			var material := _impact_field.get_meta(&"pulse_material") as StandardMaterial3D
+			material.albedo_color.a = .78*clampf(_impact_left/IMPACT_LIFETIME,0.0,1.0)
+	_pattern_gap = maxf(0.0,_pattern_gap-delta)
+	for index in _events.size():
+		(_events[index].marker as Node3D).visible = index==0 and _pattern_gap<=0.0
+	if not _events.is_empty() and _pattern_gap<=0.0:
+		_tick_pattern_at(0,delta)
+
+func _tick_pattern_at(index: int,delta: float) -> void:
+	var wave: Dictionary = _events[index]
+	var marker := wave.marker as MeshInstance3D
+	wave.time = float(wave.time)-delta
+	if float(wave.time)<=.30:
+		Awareness.reserve_commander_impact(player,maxf(0.0,float(wave.time)))
+	if float(wave.time)<=0.0:
+		_events.remove_at(index)
+		# The exact impact is visible before the damage callback everywhere.
+		_show_pattern_impact(wave)
+		_pattern_gap = PATTERN_GAP
+		_apply_pattern(wave)
+		marker.hide()
+		marker.queue_free()
+	else:
+		var ratio := clampf(1.0-float(wave.time)/float(wave.duration),0.0,1.0)
+		if String(wave.kind) not in ["line","drain"]:
+			(marker.material_override as StandardMaterial3D).emission_energy_multiplier = lerpf(.55,1.75,ratio*ratio)
+
+func _append_pattern(wave: Dictionary) -> void:
+	# The field used to count down every marker at the same time. Give
+	# each beat its own warning and keep the original damage shapes.
+	var in_arena := is_finite(_arena_floor)
+	var wait := maxf(float(wave.duration),.72 if in_arena else .48) if _events.is_empty() else (.72 if in_arena else .54)
+	wave.duration = wait
+	wave.time = wait
+	(wave.marker as Node3D).visible = _events.is_empty() and _pattern_gap<=0.0
+	_events.append(wave)
+
+func _promote_latest_pattern(wait: float) -> void:
+	var cue: Dictionary = _events.pop_back()
+	if not _events.is_empty():
+		(_events[0].marker as Node3D).hide()
+	_events.push_front(cue)
+	cue.duration = wait
+	cue.time = wait
+	(cue.marker as Node3D).visible = _pattern_gap<=0.0
+
+func _show_pattern_impact(wave: Dictionary) -> void:
+	_clear_impact_visual()
+	_impact_field = Node3D.new()
+	_impact_field.name = "CommanderImpactSource"
+	add_child(_impact_field)
+	_impact_left = IMPACT_LIFETIME
+	var mat := _mat(Color(.83,1.0,1.0,.78),3.8,0.0)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_impact_field.set_meta(&"pulse_material",mat)
+	var target: Vector3 = wave.target
+	var radius: float = wave.radius
+	var kind: String = wave.kind
+	if kind in ["line","drain"]:
+		var source: Vector3 = wave.start
+		var line := target-source
+		var visible_end := target+line.normalized()*1.2
+		var beam := _box(_impact_field,Vector3(radius*.9,radius*.9,source.distance_to(visible_end)),Vector3.ZERO,mat)
+		beam.top_level = true
+		beam.global_transform = Transform3D(Basis(Quaternion(Vector3.BACK,line.normalized())),source.lerp(visible_end,.5))
+	elif kind=="arena_orbit_band":
+		var band := _make_ring(_impact_field,float(wave.inner_radius),radius,Color.WHITE)
+		band.material_override = mat
+		band.top_level = true
+		band.global_position = target+Vector3.UP*.32
+		band.scale.y = .08
+	elif kind=="ghostlight_lane":
+		var axis: Vector3 = wave.axis
+		var length: float = wave.half_length
+		var pulse := _box(_impact_field,Vector3(radius*2.0,.55,length*2.0),Vector3.ZERO,mat)
+		pulse.top_level = true
+		pulse.global_transform = Transform3D(Basis(Quaternion(Vector3.BACK,axis)),target+Vector3.UP*.34)
+	else:
+		var ring := _make_ring(_impact_field,maxf(.2,radius-.25),radius,Color.WHITE)
+		ring.material_override = mat
+		ring.top_level = true
+		ring.global_position = target+Vector3.UP*.32
+		if kind in ["ring","aftershock"]:
+			var inner_radius := 2.5 if kind=="ring" else 6.0
+			var inner := _make_ring(_impact_field,inner_radius,inner_radius+.18,Color.WHITE)
+			inner.material_override = mat
+			inner.top_level = true
+			inner.global_position = target+Vector3.UP*.25
+		for index in (12 if kind in ["ring","aftershock"] else 8):
+			var angle := TAU*float(index)/(12.0 if kind in ["ring","aftershock"] else 8.0)
+			var compass := Vector3(cos(angle),0,sin(angle))
+			var fraction := .80 if kind in ["ring","aftershock"] else (.44 if index%2==0 else .72)
+			var plume := _box(_impact_field,Vector3(.18,1.65,.18),Vector3.ZERO,mat)
+			plume.top_level = true
+			plume.global_position = target+compass*radius*fraction+Vector3.UP*.89
+		if kind not in ["ring","aftershock"]:
+			var core := _box(_impact_field,Vector3(.62,2.45,.62),Vector3.ZERO,mat)
+			core.top_level = true
+			core.global_position = target+Vector3.UP*1.29
+
+func _clear_impact_visual() -> void:
+	if is_instance_valid(_impact_field):
+		_impact_field.hide()
+		_impact_field.queue_free()
+	_impact_field = null
+	_impact_left = 0.0
 
 func _tick_arena_cycle(delta: float) -> void:
 	var feet: Vector3 = player.global_position
@@ -473,7 +685,7 @@ func _tick_arena_cycle(delta: float) -> void:
 	else:
 		_arena_turn_rate = 0.0
 	_arena_prev_motion = motion
-	_arena_drift = _arena_drift.lerp(motion.limit_length(13.0),blend)
+	_arena_drift = _arena_drift.lerp(motion.limit_length(15.5),blend)
 	_arena_last_feet = feet
 	if not _events.is_empty() or _arena_recovery>0.0:
 		return
@@ -574,12 +786,15 @@ func _shoot(destination: Vector3) -> void:
 	if is_finite(_arena_floor):
 		# The arena itself powers a committed ground pulse. Standing still
 		# behind a column will not nullify a ring directly under your feet.
-		# Keep five simultaneous warnings at most.
+		# Keep a bounded queue; show only the current beat.
 		if _events.size()>=ARENA_WAVE_LIMIT:
 			var replaced: Dictionary = _events.pop_back()
 			(replaced.marker as Node3D).queue_free()
 		var intercept := _arena_drift.length_squared()>ARENA_INTERCEPT_MIN_SPEED*ARENA_INTERCEPT_MIN_SPEED and _arena_center.is_finite()
-		if intercept:
+		var fixed_range := _remember_arena_orbit(feet,intercept)
+		if intercept and (_sequence%3==0 or fixed_range) and _queue_arena_orbit_band(feet):
+			commander_telegraph += " / STEP INSIDE OR OUTSIDE THE BAND"
+		elif intercept:
 			# Integrate a projected turn, not just the current tangent: a
 			# steady walking orbit should meet the marked intercept. Snapshot
 			# once so reversing, stopping or cutting inward can beat it.
@@ -591,10 +806,52 @@ func _shoot(destination: Vector3) -> void:
 			lead.x = clampf(lead.x,_arena_center.x-27.0,_arena_center.x+27.0)
 			lead.z = clampf(lead.z,_arena_center.z-30.0,_arena_center.z+30.0)
 			_queue_zone(lead,ARENA_INTERCEPT_TIME,4.2+float(_arena_stage)*.40,30.0+8.0*float(_arena_stage),"arena_intercept")
+			_promote_latest_pattern(ARENA_INTERCEPT_TIME)
 			commander_telegraph += " / BREAK YOUR ROUTE"
 		else:
-			_queue_zone(feet,.99 if _arena_stage==0 else .85,4.4+float(_arena_stage)*.45,28.0+8.0*float(_arena_stage),"arena_pulse")
+			var pulse_wait := .99 if _arena_stage==0 else .85
+			_queue_zone(feet,pulse_wait,4.4+float(_arena_stage)*.45,28.0+8.0*float(_arena_stage),"arena_pulse")
+			_promote_latest_pattern(pulse_wait)
 			commander_telegraph += " / MOVE OFF MARKER"
+
+func _remember_arena_orbit(feet: Vector3, moving: bool) -> bool:
+	# A reversal is a good answer to the projected spot, but not a change
+	# in spacing. Learn only when successive volleys observe the same arc.
+	var offset := feet-_arena_center
+	offset.y = 0.0
+	var radius := offset.length()
+	if not moving or radius<8.0 or radius>27.0 or absf(offset.normalized().dot(_arena_drift.normalized()))>.42:
+		_arena_orbit_range = INF
+		_arena_orbit_repeat = 0
+		return false
+	if absf(radius-_arena_orbit_range)>ARENA_ORBIT_SIMILAR_DISTANCE:
+		_arena_orbit_range = radius
+		_arena_orbit_repeat = 0
+		return false
+	_arena_orbit_repeat += 1
+	return _arena_orbit_repeat>=1
+
+func _queue_arena_orbit_band(feet: Vector3) -> bool:
+	# A continued arc and an instant reversal share the same radius. Commit
+	# this readable beat to that radius rather than guessing their direction.
+	var offset := feet-_arena_center
+	offset.y = 0.0
+	var radius := offset.length()
+	if radius < 8.0 or radius > 27.0:
+		return false
+	if absf(offset.normalized().dot(_arena_drift.normalized()))>.42:
+		return false
+	var center := Vector3(_arena_center.x,_arena_floor,_arena_center.z)
+	var inner := radius-ARENA_ORBIT_BAND_WIDTH
+	var outer := radius+ARENA_ORBIT_BAND_WIDTH
+	var mark := _make_ring(self,inner,outer,commander_color.lerp(Color("#fff2bd"),.58))
+	mark.top_level = true
+	mark.global_position = center+Vector3.UP*.075
+	mark.scale.y = .025
+	_append_pattern({"marker":mark,"time":ARENA_ORBIT_BAND_WARNING,"duration":ARENA_ORBIT_BAND_WARNING,
+		"target":center,"radius":outer,"inner_radius":inner,"damage":30.0+8.0*float(_arena_stage),"kind":"arena_orbit_band"})
+	_promote_latest_pattern(ARENA_ORBIT_BAND_WARNING)
+	return true
 
 func _queue_ghostlight_sweep(feet: Vector3) -> void:
 	var axis := Vector3.RIGHT if _sequence%4==0 else Vector3.BACK
@@ -627,7 +884,7 @@ func _queue_ghostlight_lane(center: Vector3, axis: Vector3, wait: float, half_wi
 	marker.top_level=true
 	add_child(marker)
 	marker.global_transform=Transform3D(Basis(Quaternion(Vector3.BACK,axis)),center+Vector3.UP*.086)
-	_events.append({"marker":marker,"time":wait,"duration":wait,"target":center,"axis":axis,
+	_append_pattern({"marker":marker,"time":wait,"duration":wait,"target":center,"axis":axis,
 		"half_length":half_length,"radius":half_width,"damage":damage,"kind":"ghostlight_lane"})
 
 func _make_ring(holder: Node3D,inner: float,outer: float,tint: Color) -> MeshInstance3D:
@@ -659,7 +916,7 @@ func _queue_zone(at: Vector3, wait: float, radius: float, damage: float,kind: St
 	mark.top_level = true
 	mark.global_position = target+Vector3.UP*.075
 	mark.scale = Vector3(radius,1,radius)
-	_events.append({"marker":mark,"time":wait,"duration":wait,"target":target,"radius":radius,"damage":damage,"kind":kind})
+	_append_pattern({"marker":mark,"time":wait,"duration":wait,"target":target,"radius":radius,"damage":damage,"kind":kind})
 
 func _queue_line(start: Vector3,end: Vector3,wait: float,damage: float,radius: float,kind: String="line") -> void:
 	var line := end-start
@@ -668,7 +925,7 @@ func _queue_line(start: Vector3,end: Vector3,wait: float,damage: float,radius: f
 	var mark := _box(self,Vector3(.052,.052,line.length()+.88),Vector3.ZERO,_glow)
 	mark.top_level = true
 	mark.global_transform = Transform3D(Basis(Quaternion(Vector3.BACK,line.normalized())),(start+end)*0.5)
-	_events.append({"marker":mark,"time":wait,"duration":wait,"start":start,"target":end,"radius":radius,"damage":damage,"kind":kind})
+	_append_pattern({"marker":mark,"time":wait,"duration":wait,"start":start,"target":end,"radius":radius,"damage":damage,"kind":kind})
 
 func _apply_pattern(wave: Dictionary) -> void:
 	if not _valid_target():
@@ -678,7 +935,16 @@ func _apply_pattern(wave: Dictionary) -> void:
 	var radius: float = wave.radius
 	var kind: String = wave.kind
 	var aim := _player_center()
-	if kind=="ghostlight_lane":
+	if kind=="arena_orbit_band":
+		var feet: Vector3 = player.global_position
+		var horizontal := Vector2(feet.x-target.x,feet.z-target.z).length()
+		if horizontal < float(wave.inner_radius) or horizontal > radius or absf(feet.y-target.y)>1.40:
+			return
+		# The field originates from this part of the floor, not the center.
+		from = Vector3(feet.x,target.y+.25,feet.z)
+		if from.distance_squared_to(aim)>.01 and not _ray_reaches_player(from,aim):
+			return
+	elif kind=="ghostlight_lane":
 		var axis: Vector3 = wave.axis
 		var across := Vector3.UP.cross(axis)
 		var delta := player.global_position-target
@@ -722,8 +988,11 @@ func _clear_patterns() -> void:
 	for item: Dictionary in _events:
 		var mark: Node3D = item.marker
 		if is_instance_valid(mark):
+			mark.hide()
 			mark.queue_free()
 	_events.clear()
+	_pattern_gap = 0.0
+	_clear_impact_visual()
 	_arena_volley_in_flight = false
 	commander_telegraph = ""
 	_ward = 0.0

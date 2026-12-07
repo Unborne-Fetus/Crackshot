@@ -117,9 +117,13 @@ func build(carbon: Material = null, cobalt: Material = null, rebuilt_layout := f
 	_batch_static_furniture()
 
 func fit_mirrors_to_glazing(pane: MeshInstance3D) -> void:
-	if not _rebuilt_layout or not is_instance_valid(pane) or not pane.mesh is BoxMesh:
+	if not _rebuilt_layout or not is_instance_valid(pane) or pane.mesh==null:
 		return
-	var dimensions: Vector3 = (pane.mesh as BoxMesh).size
+	var dimensions: Vector3 = pane.get_meta(&"glazing_datum_size",Vector3.ZERO)
+	if pane.mesh is BoxMesh:
+		dimensions=(pane.mesh as BoxMesh).size
+	if dimensions.x<=0.0 or dimensions.y<=0.0 or dimensions.z<=0.0:
+		return
 	var along := pane.global_basis.z.normalized()
 	var inward := -pane.global_basis.x.normalized()
 	var orientation := Basis(along,Vector3.UP,inward)

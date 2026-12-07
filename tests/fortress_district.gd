@@ -98,15 +98,10 @@ func _run() -> void:
 	_expect(int(district.get_meta(&"fortress_shape_count"))<=1380,"physics complexity stays bounded per tile: %d"%int(district.get_meta(&"fortress_shape_count")))
 	_expect(float(district.get_meta(&"fortress_coverage"))>.32,"building footprints cover nearly half the tile")
 	_expect(int(district.get_meta(&"fortress_story_count"))>=4,"mixed-use blocks include taller multistory towers")
-	var sign_count := 0
-	for child in district.get_children():
-		if child is Label3D and child.has_meta(&"sign_safe_area"):
-			var label := child as Label3D
-			var area: Vector2 = label.get_meta(&"sign_safe_area")
-			var size: Vector2 = SignFit.dimensions(label)
-			_expect(size.x<=area.x+.001 and size.y<=area.y+.001,"district frontage caption fits its assigned area")
-			sign_count+=1
-	_expect(sign_count>0,"district has fitted frontage captions")
+	# The outdoor cleanup removed non-functional district captions.
+	# Outpost wayfinding above still uses its original measured fit.
+	_expect(district.find_children("*","Label3D",true,false).is_empty(),
+		"district has no decorative facade captions")
 	var meshes := 0
 	var quiet_facade := false
 	var vertical_elevation := false
@@ -285,6 +280,8 @@ func _run() -> void:
 		root.add_child(sample)
 		District.new().build(sample,tile,extent,center,variation,func(p: Vector2)->float: return (p.x+p.y)*.014)
 		var local := sample.get_node("FortressDistrict")
+		_expect(local.find_children("*","Label3D",true,false).is_empty(),
+			"plan variation %d has no decorative facade captions"%variation)
 		_expect(int(local.get_meta(&"fortress_shape_count"))<=1380,"shape budget holds for plan variation %d: %d"%[variation,int(local.get_meta(&"fortress_shape_count"))])
 		sample.queue_free()
 		await process_frame

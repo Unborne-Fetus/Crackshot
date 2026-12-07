@@ -46,8 +46,11 @@ func _run() -> void:
 	await physics_frame
 	arsenal._process(.016)
 	var clipped_tip := arsenal._barrel_end.global_position
-	check(arsenal._view.visible and arsenal._view.scale.x<.78 and (clipped_tip-eye).dot(forward)<=.655,
+	var lateral := (clipped_tip-free_tip).dot(-actor.camera.global_basis.x)
+	check(arsenal._view.visible and (clipped_tip-eye).dot(forward)<=.655,
 		"held tip fits in front of the scenery without clipping on the first frame")
+	check(arsenal._view.rotation.y>.25 and lateral>.24 and arsenal._view.scale.x>=.73,
+		"nearby obstruction visibly folds the prop across the chest rather than just shrinking its depth: yaw %.2f, lateral %.2f, scale %.2f"%[arsenal._view.rotation.y,lateral,arsenal._view.scale.x])
 	var rig: Dictionary = arsenal._viewmodel_rigs[0]
 	var hand: Node3D = rig.offhand
 	var sleeve: MeshInstance3D = arsenal._continuous_sleeves[0]
@@ -65,10 +68,9 @@ func _run() -> void:
 	blocker.queue_free()
 	await physics_frame
 	await physics_frame
-	arsenal.tick_timers(.9)
-	for i in 20:
-		arsenal._process(.04)
-	check(arsenal._view.visible and arsenal._view.scale.x>.995,"removing the obstacle restores normal presentation")
+	arsenal._process(.016)
+	check(arsenal._view.visible and arsenal._view.scale.is_equal_approx(Vector3.ONE) and absf(arsenal._view.rotation.y)<.12,
+		"first unobstructed frame restores normal presentation without a stale factor")
 	arsenal.queue_free()
 	actor.queue_free()
 	await process_frame

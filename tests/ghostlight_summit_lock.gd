@@ -79,7 +79,7 @@ func _run() -> void:
 	boss.health = 1.0
 	boss.take_damage(99.0)
 	await _step(3)
-	_check(ID in towers.unlocked_ids() and not world.command_arena_active(),"winning records the tower and ends the fight")
+	_check(ID in towers.pending_ids() and not ID in towers.unlocked_ids() and not world.command_arena_active(),"winning records the defeated guard, ends the fight, and leaves the terminal to activate")
 	_check(not _blocked(player,room,Vector3(0,.08,30.3),Vector3.BACK*5),"victory reopens the path to the hoist")
 	if failures==0:
 		print("CRACKSHOT GHOSTLIGHT SUMMIT LOCK PASS: physical ladder/perimeter/cap and death, reset, victory reopening")

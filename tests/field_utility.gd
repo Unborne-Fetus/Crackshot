@@ -1,4 +1,5 @@
 extends SceneTree
+const SelectorRegression := preload("res://tests/selector_traversal_regression.gd")
 const Game := preload("res://main.tscn")
 const Utility := preload("res://scripts/field_utility.gd")
 var bad := 0
@@ -23,16 +24,21 @@ func action(game: Node,id: StringName,down: bool) -> void:
 	event.pressed = down
 	game._input(event)
 
+
 func _run() -> void:
 	var game := Game.instantiate()
 	game.campaign_save_path = "user://field_utility_campaign.cfg"
 	game.reward_save_path = "user://field_utility_rewards.cfg"
+	# The utility wheel saves its selection into the audio settings file.
+	# Other suites may legitimately leave a different tool selected.
+	game.audio_settings_path = "user://field_utility_audio_%d_%d.cfg" % [OS.get_process_id(),Time.get_ticks_usec()]
 	root.add_child(game)
 	for i in 3:
 		await process_frame
 	game._start(false)
 	for i in 18:
 		await process_frame
+	SelectorRegression.check_traversal(game,check)
 	game.player.shield_kills = 5
 	var before_reward: StringName = game.reward_mode
 	check(not InputMap.has_action(&"energy_shield"),"old shield binding was removed")

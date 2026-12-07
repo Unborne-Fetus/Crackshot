@@ -35,6 +35,79 @@ func centerline(image:Image,control:Image,point:Vector2) -> float:
 		sum+=image.get_pixel(center.x,y).get_luminance()-control.get_pixel(center.x,y).get_luminance()
 	return sum/7.0
 
+func measure_globe_limb(frame:Image,center:Vector2,radius:float) -> Vector3:
+	# Average chroma instead of luminosity: the steel mirrors retain direct
+	# reflections, but the blue/green geographical color should feather.
+	var accum:=Vector3.ZERO
+	for y in range(maxi(0,floori(center.y-radius)),mini(frame.get_height(),ceili(center.y+radius)),2):
+		for x in range(maxi(0,floori(center.x-radius)),mini(frame.get_width(),ceili(center.x+radius)),2):
+			var distance:=Vector2(x,y).distance_to(center)/radius
+			if distance<.91 or distance>.978:
+				continue
+			var pixel:=frame.get_pixel(x,y)
+			accum.x+=absf(pixel.g-pixel.b)
+			accum.y+=1.0
+			accum.z+=pixel.get_luminance()
+	return accum/Vector3(maxf(1.,accum.y),1.0,maxf(1.,accum.y))
+
+func check_globe_gradient(camera:Camera3D,globe:MeshInstance3D,earth:ShaderMaterial,environment:Environment) -> void:
+	# Render a controlled hard edge from the identical production shader,
+	# camera and mesh, with only coastal width and limb tint held hard.
+	var hard_shader:=Shader.new()
+	hard_shader.code=earth.shader.code.replace("smoothstep(.68,1.30,shore)","smoothstep(.90,1.08,shore)").replace(
+		"float globe_face=smoothstep(.02,.56,sphere_facing);","float globe_face=1.0;")
+	var hard:=earth.duplicate() as ShaderMaterial
+	hard.shader=hard_shader
+	for name_:String in ["folding_tiles","unfold","shell_radius","packed_panel_scale","landmark_deployed","palette_phase","surface_detail"]:
+		hard.set_shader_parameter(name_,earth.get_shader_parameter(name_))
+	var old_fov:=camera.fov
+	var old_position:=camera.position
+	var old_far:=camera.far
+	var old_range:float=earth.get_shader_parameter("ball_view_far")
+	var old_background:=environment.background_color
+	var old_source:=environment.ambient_light_source
+	var old_energy:=environment.ambient_light_energy
+	var old_ambient:=environment.ambient_light_color
+	var old_rotation:=globe.rotation
+	globe.rotation.y=.19
+	environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
+	for distance:float in [1690.,7600.]:
+		var eyedown:=Vector3(0,-.231,.973).normalized()
+		camera.position=eyedown*distance
+		camera.look_at(Vector3.ZERO)
+		camera.far=distance+650.
+		camera.fov=rad_to_deg(2.0*atan(450.0/distance))
+		earth.set_shader_parameter("ball_view_far",camera.far)
+		hard.set_shader_parameter("ball_view_far",camera.far)
+		var tangent:=eyedown*(320.*320./distance)+Vector3.RIGHT*sqrt(320.*320.-pow(320.*320./distance,2.))
+		var center:=camera.unproject_position(Vector3.ZERO)
+		var radius:=center.distance_to(camera.unproject_position(tangent))
+		for sunlight:bool in [false,true]:
+			environment.background_color=Color("#719aca") if sunlight else Color("#101b34")
+			environment.ambient_light_color=Color("#c4d7ee") if sunlight else Color("#36436d")
+			environment.ambient_light_energy=.90 if sunlight else .11
+			globe.material_override=hard
+			var sharp:=await capture()
+			globe.material_override=earth
+			var soft:=await capture()
+			var before:=measure_globe_limb(sharp,center,radius)
+			var after:=measure_globe_limb(soft,center,radius)
+			var label:="%dm %s"%[int(distance),"day" if sunlight else "night"]
+			print("PARTY OPTICS COASTAL LIMB ",label,": ",before," -> ",after)
+			check(after.y>250. and before.x>.035 and after.x<before.x*.965 and after.z>.038,
+				"real Earth plates feather the colored rim without disappearing: "+label)
+			check(soft.save_png(OUT+"05f-soft-earth-"+label.replace(" ","-")+".png")==OK,"rendered gradient witness")
+	globe.rotation=old_rotation
+	camera.position=old_position
+	camera.look_at(Vector3.ZERO)
+	camera.fov=old_fov
+	camera.far=old_far
+	earth.set_shader_parameter("ball_view_far",old_range)
+	environment.background_color=old_background
+	environment.ambient_light_source=old_source
+	environment.ambient_light_energy=old_energy
+	environment.ambient_light_color=old_ambient
+
 func _run() -> void:
 	if DisplayServer.get_name()=="headless":
 		check(false,"requires Compatibility renderer")
@@ -288,6 +361,7 @@ func _run() -> void:
 			large_detail_pixels+=int(absf(first_color.r-second_color.r)+absf(first_color.g-second_color.g)+absf(first_color.b-second_color.b)>.035)
 	check(large_detail_pixels>40,"deployed large globe retains visible geographical detail at 2km")
 	check(large_detailed.save_png(OUT+"05e-large-globe-detail.png")==OK,"capture full-size globe surface detail")
+	await check_globe_gradient(camera,globe,earth,env.environment)
 	# Exercise the actual full-size tiled mesh at map-scale distance, too.
 	camera.far=1760.0
 	camera.position=Vector3(0,0,44000)
@@ -379,6 +453,37 @@ func _run() -> void:
 	print("PARTY OPTICS settlement celebration energy: ",burst_energy)
 	check(burst_energy>1.0,"settlement starburst renders in an oblique camera")
 	check(burst_frame.save_png(OUT+"06-settlement-celebration.png")==OK,"capture actual celebration shader")
+	# Compare the optimized zero-contribution branches to the original
+	# unconditional equations at launch, early flash and late burst.
+	var old_equations:=Shader.new()
+	var original_code: String=effect.shader.code
+	var reference_code:=original_code
+	reference_code=reference_code.replace("float trail=0.0;\n\t\tif (p.y>0.0 && p.y<.48) {\n\t\t\ttrail=gaussian(p.x/.023)*smoothstep(0.0,.06,p.y)*(1.0-smoothstep(.12,.48,p.y));\n\t\t}","float trail=gaussian(p.x/.023)*smoothstep(0.0,.06,p.y)*(1.0-smoothstep(.12,.48,p.y));")
+	reference_code=reference_code.replace("float flash=0.0;\n\t\tif (burst_timing.w>0.0) {\n\t\t\tflash=exp(-dot(fall,fall)*100.0)*burst_timing.w;\n\t\t}","float flash=exp(-dot(fall,fall)*100.0)*burst_timing.w;")
+	reference_code=reference_code.replace("float skirts=smoothstep(.13,.31,wr)*(1.0-smoothstep(wave*.62,wave*.62+.11,wr));\n\t\t\tink=flash;\n\t\t\tif (skirts>0.0) {\n\t\t\t\tfloat wa=atan(willow.y,willow.x);\n\t\t\t\tfloat spokes=.5+.5*cos(wa*15.0-wr*7.0);\n\t\t\t\tfloat spokes_squared=spokes*spokes;\n\t\t\t\tspokes=spokes_squared*spokes_squared;\n\t\t\t\tink=spokes*skirts*.82+flash;\n\t\t\t}","float wa=atan(willow.y,willow.x);\n\t\t\tfloat spokes=.5+.5*cos(wa*15.0-wr*7.0);\n\t\t\tfloat spokes_squared=spokes*spokes;\n\t\t\tspokes=spokes_squared*spokes_squared;\n\t\t\tfloat skirts=smoothstep(.13,.31,wr)*(1.0-smoothstep(wave*.62,wave*.62+.11,wr));\n\t\t\tink=spokes*skirts*.82+flash;")
+	check(reference_code!=original_code,"reference uses the original unconditional equations")
+	old_equations.code=reference_code
+	var reference_effect:=effect.duplicate() as ShaderMaterial
+	reference_effect.shader=old_equations
+	reference_effect.set_shader_parameter(&"gain",1.0)
+	reference_effect.set_shader_parameter(&"tint",Color(1.0,.5,.2))
+	for phase: Vector2 in [Vector2(.12,0),Vector2(.29,1),Vector2(.47,1),Vector2(.80,3)]:
+		for comparison_material: ShaderMaterial in [effect,reference_effect]:
+			comparison_material.set_shader_parameter(&"progress",phase.x)
+			comparison_material.set_shader_parameter(&"burst_style",int(phase.y))
+		burst.material_override=reference_effect
+		var reference_frame:=await capture()
+		burst.material_override=effect
+		var optimized_frame:=await capture()
+		var max_delta:=0.0
+		for y in range(0,optimized_frame.get_height(),2):
+			for x in range(0,optimized_frame.get_width(),2):
+				var a:=reference_frame.get_pixel(x,y)
+				var b:=optimized_frame.get_pixel(x,y)
+				max_delta=maxf(max_delta,maxf(absf(a.r-b.r),maxf(absf(a.g-b.g),absf(a.b-b.b))))
+		print("CELEBRATION ZERO CONTRIBUTION phase ",phase,": max RGB delta ",max_delta)
+		check(max_delta<=1.0/255.0+.0001,"skip only zero-contribution shading")
+	effect.set_shader_parameter(&"burst_style",0)
 	# The launch core/trail must remain visible and balanced across its
 	# vertical centerline, including negative Gaussian coordinates.
 	effect.set_shader_parameter(&"progress",.12)
@@ -520,6 +625,8 @@ func _run() -> void:
 	# material on the Compatibility renderer, with the same geometry in
 	# both exposures to isolate the exhaust pixels.
 	trim.hide()
+	var exhaust_shader_code: String=preload("res://assets/meridian_chopper_exhaust.gdshader").code
+	check(exhaust_shader_code.contains("wave_box_weight(dFdx(phase)*.5)*wave_box_weight(dFdy(phase)*.5)"),"decorative haze filters both axes of the pixel footprint")
 	var chopper:=preload("res://scripts/meridian_kickstart_chopper.gd").new()
 	viewport.add_child(chopper)
 	chopper.build()

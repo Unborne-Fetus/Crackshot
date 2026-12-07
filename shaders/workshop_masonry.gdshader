@@ -29,8 +29,10 @@ void fragment() {
 	bool timber = finish_class > 0.31 && finish_class < 0.41;
 	bool rubber = finish_class > 0.41;
 	vec2 uv = vec2(specimen_local.x, horizontal ? specimen_local.z : specimen_local.y)*1.62;
-	vec2 dx = dFdx(uv);
-	vec2 dy = dFdy(uv);
+	vec3 position_dx = dFdx(specimen_local)*1.62;
+	vec3 position_dy = dFdy(specimen_local)*1.62;
+	vec2 dx = horizontal ? position_dx.xz : position_dx.xy;
+	vec2 dy = horizontal ? position_dy.xz : position_dy.xy;
 	int selected_slot = specimen_grain > 0.5 ? int(round(specimen_grain))-1 : grain_slot;
 	bool authored = selected_slot != grain_slot;
 	SurfaceFinish grain = surface_book_sample(selected_slot, uv, dx, dy);
@@ -83,8 +85,10 @@ void fragment() {
 		ALBEDO *= 1.0 + strength*visibility*(band*.72+sin(phase*.37)*.28);
 	}
 	if (metal && !authored) {
-		float brushed = sin(uv.x*188.0 + 0.16*sin(uv.y*18.0));
-		ALBEDO *= 0.98 + 0.025*brushed;
+		float phase=uv.x*188.0+0.16*sin(uv.y*18.0);
+		float brushed=sin(phase);
+		float visibility=1.0-smoothstep(.45,2.8,fwidth(phase));
+		ALBEDO *= 0.98 + 0.025*brushed*visibility;
 	}
 	METALLIC = metal ? 0.76 : (enamel ? 0.46 : 0.0);
 	ROUGHNESS = metal ? 0.39 : (enamel ? 0.42 : (ceramic ? 0.29 : (timber ? 0.63 : (rubber ? 0.91 : mix(.79, grain.orm.g, grain.coverage*.55)))));

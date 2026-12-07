@@ -30,6 +30,19 @@ static func _finish(surface: SurfaceTool) -> ArrayMesh:
 	surface.index()
 	return surface.commit()
 
+# Append fitted witness geometry as ordinary triangles. SurfaceTool.append_from
+# copies source indices into a previously unindexed destination; later raw
+# triangles are then left outside that index buffer. Keep the destination
+# consistently unindexed until _finish() deduplicates the entire body.
+static func _append_body_geometry(surface: SurfaceTool, piece: ArrayMesh) -> void:
+	var data := piece.surface_get_arrays(0)
+	var points: PackedVector3Array = data[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = data[Mesh.ARRAY_NORMAL]
+	var colors: PackedColorArray = data[Mesh.ARRAY_COLOR]
+	var indices: PackedInt32Array = data[Mesh.ARRAY_INDEX]
+	for i: int in indices:
+		_vertex(surface,points[i],normals[i],colors[i])
+
 static func _tri(surface: SurfaceTool,a: Vector3,b: Vector3,c: Vector3,tint: Color,bind: Array=[],mix_weight: float=0.0) -> void:
 	var normal := (c-a).cross(b-a).normalized()
 	for p: Vector3 in [a,b,c]:
@@ -164,6 +177,7 @@ static func _emberback() -> Dictionary:
 			_loft(lum,[vent,vent+Vector3(side*.087,-.026,-.038)],[.009,.005],[.016,.004],hot,Color("#b75d3d"),6,.04,n)
 	var chains := []
 	var limb := _surface()
+	var leg_roots:=PackedVector3Array()
 	for row in 2:
 		for side: float in [-1.0,1.0]:
 			var pivot := Vector3(side*.25,.70,.44-.70*row)
@@ -177,7 +191,9 @@ static func _emberback() -> Dictionary:
 				var front_tip := heel+Vector3(side*.108,-.395,-.13)
 				var bone := chains.size()*2
 				chains.append([pivot+origin,pivot+knee,pivot+front_tip,side,row*2+pair])
-				_loft(limb,[origin+Vector3(-side*.095,.045,0),origin.lerp(knee,.27),knee,heel.lerp(knee,.4),heel,front_tip],
+				var embedded:=origin+Vector3(-side*.095,.045,0)
+				leg_roots.append(pivot+embedded)
+				_loft(limb,[embedded,origin.lerp(knee,.27),knee,heel.lerp(knee,.4),heel,front_tip],
 					[.149,.165,.111,.109,.067,.017],[.142,.130,.105,.073,.047,.019],shell,underside,10,.066,row*7+pair,[bone,[0.0,0.0,.46,1.0,1.0,1.0],pivot])
 				_loft(limb,[origin.lerp(knee,.30),knee+Vector3(-side*.033,.075,0),
 					knee+Vector3(side*.042,-.02,z*.29),heel.lerp(knee,.53)],
@@ -185,7 +201,9 @@ static func _emberback() -> Dictionary:
 				_loft(limb,[heel,front_tip+Vector3(-side*.031,.01,.028),front_tip+Vector3(-side*.10,-.008,-.015)],
 					[.040,.032,.008],[.032,.021,.008],shell,underside,7,.08,pair,[bone,[1.0,1.0,1.0],pivot])
 
-	return {"body":_finish(body),"light":_finish(lum),"limbs":[[_finish(limb),Vector3.ZERO]],"chains":chains,"bounds":AABB(Vector3(-1.8,-.35,-1.63),Vector3(3.6,2.04,3.48))}
+	var emberback_body:=_finish(body)
+	emberback_body.set_meta(&"leg_roots",leg_roots)
+	return {"body":emberback_body,"light":_finish(lum),"limbs":[[_finish(limb),Vector3.ZERO]],"chains":chains,"bounds":AABB(Vector3(-1.8,-.35,-1.63),Vector3(3.6,2.04,3.48))}
 
 static func _glasshorn() -> Dictionary:
 	var body := _surface()
@@ -201,10 +219,15 @@ static func _glasshorn() -> Dictionary:
 	# The muzzle narrows into the padded nose instead of meeting a
 	# flat disk. Darker outer ribs tuck the nostril seams into the mask.
 	var muzzle := Color("#354d49")
-	_loft(body,[Vector3(0,.76,-.24),Vector3(0,.78,-.62),Vector3(0,.63,-.92),
+	var face_surface := _surface()
+	_loft(face_surface,[Vector3(0,.76,-.24),Vector3(0,.78,-.62),Vector3(0,.63,-.92),
 		Vector3(0,.548,-1.19),Vector3(0,.532,-1.34),Vector3(0,.522,-1.405)],
 		[.22,.42,.37,.263,.144,.037],[.23,.34,.26,.165,.089,.031],slate,throat,11,.045,2,[],
 		[slate,slate,slate,slate.lerp(muzzle,.42),muzzle,muzzle])
+	var muzzle_face := _finish(face_surface)
+	_append_body_geometry(body,muzzle_face)
+	var glasshorn_eye_seats := PackedVector3Array()
+	var glasshorn_roots: Array[Vector3] = []
 	_loft(body,[Vector3(0,.61,-.85),Vector3(0,.45,-1.058),Vector3(0,.43,-1.25),Vector3(0,.466,-1.365)],
 		[.24,.235,.159,.047],[.075,.102,.065,.022],jade,throat,8,.049,32)
 	# A few overlapping armor saddles and an exposed flank. Electric-glass
@@ -231,7 +254,11 @@ static func _glasshorn() -> Dictionary:
 		var celadon := Color("#80b19b")
 		var pale_glass := Color("#d5e8c6")
 		var stained := Color("#668a82")
-		_loft(body,[Vector3(side*.16,.72,-1.01),Vector3(side*.248,.826,-1.123),
+		# Anchor the two glass prongs inside the actual faceted muzzle
+		# rather than relying on a hand-estimated starting coordinate.
+		var prong_root := _fitted_ornament_root(muzzle_face,Vector3(0,.63,-.92),
+			Vector3(side*.248,.826,-1.123),.095,glasshorn_roots)
+		_loft(body,[prong_root,Vector3(side*.248,.826,-1.123),
 			Vector3(side*.326,.954+rise*.44,-1.259),Vector3(side*.378,1.099+rise*.76,-1.343),
 			Vector3(side*.39,1.22+rise,-1.415)],
 			[.137,.108,.076,.049,.007],[.112,.086,.080,.053,.008],
@@ -242,10 +269,11 @@ static func _glasshorn() -> Dictionary:
 			Color("#bbdfb6"),Color("#789f90"),6,.031,41)
 
 	for side: float in [-1.0,1.0]:
-		_loft(body,[Vector3(side*.32,.77,-.74),Vector3(side*.46,.76,-.85),Vector3(side*.45,.54,-1.03)],
+		var horn_root := _fitted_ornament_root(muzzle_face,Vector3(0,.78,-.62),
+			Vector3(side*.46,.76,-.85),.10,glasshorn_roots)
+		_loft(body,[horn_root,Vector3(side*.46,.76,-.85),Vector3(side*.45,.54,-1.03)],
 			[.15,.11,.013],[.19,.105,.017],horn,slate,9,.13,69)
-		_ellipsoid(body,Vector3(side*.331,.776,-.942),Vector3(.08,.082,.108),throat,throat,8)
-		_ellipsoid(lum,Vector3(side*.374,.790,-.981),Vector3(.022,.023,.034),Color("#baddb0"),Color("#86ab9a"),8)
+		glasshorn_eye_seats.append(_fitted_eye(lum,muzzle_face,Vector3(0,.735,-.942),side,.42,1.1,Color("#baddb0"),throat,1))
 		var nostril := Vector3(side*.206,.603,-1.219)
 		_loft(body,[nostril+Vector3(-side*.026,.017,.042),nostril,
 			nostril+Vector3(-side*.025,-.013,-.044),nostril+Vector3(-side*.064,-.020,-.081)],
@@ -257,6 +285,7 @@ static func _glasshorn() -> Dictionary:
 				[.024,.031,.005],[.025,.019,.005],limestone.lerp(slate,.48+.081*fold),jade,7,.07,88+fold)
 	var chains := []
 	var limb := _surface()
+	var leg_roots:=PackedVector3Array()
 	for row in 2:
 		for side: float in [-1.0,1.0]:
 			var crouch := .05*float(row)
@@ -265,13 +294,21 @@ static func _glasshorn() -> Dictionary:
 			var toe := Vector3(side*.103,-.54-crouch,-.13)
 			var bone := chains.size()*2
 			chains.append([hip,hip+knee,hip+toe,side,row])
-			_loft(limb,[Vector3(-side*.075,.25,0),Vector3(side*.022,.005,.013),knee,toe],
+			var embedded:=Vector3(-side*.075,.25,0)
+			leg_roots.append(hip+embedded)
+			_loft(limb,[embedded,Vector3(side*.022,.005,.013),knee,toe],
 				[.19,.21,.143,.129],[.22,.26,.16,.091],moss,throat,11,.10,row,[bone,[0.0,0.0,.47,1.0],hip])
 			for dig in 3:
 				var x := (float(dig)-1.0)*.10
 				_loft(limb,[toe+Vector3(x,.035,.096),toe+Vector3(x,0,-.07),toe+Vector3(x,-.017,-.15)],
 					[.047,.051,.017],[.048,.052,.015],horn,slate,7,.08,dig,[bone,[1.0,1.0,1.0],hip])
-	return {"body":_finish(body),"light":_finish(lum),"limbs":[[_finish(limb),Vector3.ZERO]],"chains":chains,"bounds":AABB(Vector3(-.98,-.31,-1.55),Vector3(1.96,1.70,3.07))}
+	var eye_art := _finish(lum)
+	eye_art.set_meta(&"eye_seats",glasshorn_eye_seats)
+	eye_art.set_meta(&"eye_head_faces",muzzle_face.get_faces())
+	var glasshorn_body := _finish(body)
+	glasshorn_body.set_meta(&"facial_roots",PackedVector3Array(glasshorn_roots))
+	glasshorn_body.set_meta(&"leg_roots",leg_roots)
+	return {"body":glasshorn_body,"light":eye_art,"limbs":[[_finish(limb),Vector3.ZERO]],"chains":chains,"bounds":AABB(Vector3(-.98,-.31,-1.55),Vector3(1.96,1.70,3.07))}
 
 static func _lumawing() -> Dictionary:
 	var body := _surface()
@@ -281,12 +318,16 @@ static func _lumawing() -> Dictionary:
 	var pale := Color("#e0b488")
 	var fog := Color("#76b2b2")
 	var dark := Color("#283a4d")
-	_loft(body,[Vector3(0,.53,.61),Vector3(0,.57,.35),Vector3(0,.61,-.08),Vector3(0,.65,-.36),Vector3(0,.67,-.51)],
+	var thorax_surface := _surface()
+	_loft(thorax_surface,[Vector3(0,.53,.61),Vector3(0,.57,.35),Vector3(0,.61,-.08),Vector3(0,.65,-.36),Vector3(0,.67,-.51)],
 		[.017,.102,.168,.127,.047],[.026,.12,.165,.13,.057],fog,dark,11,.07,17)
+	var thorax_face := _finish(thorax_surface)
+	_append_body_geometry(body,thorax_face)
+	var lumawing_eye_seats := PackedVector3Array()
+	var antenna_roots: Array[Vector3] = []
 	for side: float in [-1.0,1.0]:
-		var socket := Vector3(side*.096,.709,-.390)
-		_ellipsoid(body,socket,Vector3(.071,.057,.089),dark,blue,11)
-		_ellipsoid(lum,socket+Vector3(side*.032,.011,-.015),Vector3(.036,.032,.049),Color("#d1edac"),Color("#7ca680"),11)
+		lumawing_eye_seats.append(_fitted_eye(lum,thorax_face,Vector3(0,.683,-.390),side,.18,.61,Color("#d1edac"),dark,2))
+		var socket := _fitted_ornament_root(thorax_face,Vector3(0,.65,-.36),Vector3(side*.15,.83,-.48),.028,antenna_roots)
 		_loft(body,[socket,Vector3(side*.15,.83,-.48),Vector3(side*.221,.93,-.615)],
 			[.033,.016,.003],[.031,.014,.003],pale,oxide,6,.06,8)
 		_loft(body,[Vector3(side*.05,.56,.29),Vector3(side*.075,.51,.60),Vector3(side*.22,.47,.94)],
@@ -336,7 +377,12 @@ static func _lumawing() -> Dictionary:
 					[.022,.020,.011,.002],[.024,.016,.008,.003],pale.lerp(fog,.46),dark,6,.052,row)
 			# The second row enters the narrow rear thorax more deeply.
 			limbs.append([_finish(wing),Vector3(side*(.074-.022*row),.63,-.14+.35*row)])
-	return {"body":_finish(body),"light":_finish(lum),"limbs":limbs}
+	var lumawing_body := _finish(body)
+	lumawing_body.set_meta(&"facial_roots",PackedVector3Array(antenna_roots))
+	var lumawing_eyes := _finish(lum)
+	lumawing_eyes.set_meta(&"eye_seats",lumawing_eye_seats)
+	lumawing_eyes.set_meta(&"eye_head_faces",thorax_face.get_faces())
+	return {"body":lumawing_body,"light":lumawing_eyes,"limbs":limbs}
 
 static func _new_species(kind: int) -> Dictionary:
 	var data := Species.info(kind)
@@ -369,41 +415,49 @@ static func _new_species(kind: int) -> Dictionary:
 		points.append(Vector3(0,mat_center+float(rise[i])*h,l*(.54-.20*i)))
 		widths.append(w*float(ribs[i]))
 		heights.append(maxf(.018,h*float(ribs[i])*(.27 if kind==12 else .38)))
-	_loft(body,points,widths,heights,skin,dark,10,.07,kind)
+	# Preserve the authored torso and head topology. The face mesh is
+	# temporarily retained only to locate each real eye/skin intersection.
 	var height_scale := h*.29
 	var head_point := Vector3(0,mat_center+(height_scale*.21 if gait==Species.Gait.STALK else 0.0),-.40*l)
-	var antler_head: ArrayMesh
-	if kind not in [12,14,19]:
+	var face_mesh: ArrayMesh
+	var dorsal:=Species.dorsal_colors(kind)
+	var eye_center := head_point
+	if kind in [12,14,19]:
+		var torso_surface := _surface()
+		_loft(torso_surface,points,widths,heights,skin,dark,10,.07,kind,[],dorsal)
+		face_mesh = _finish(torso_surface)
+		_append_body_geometry(body,face_mesh)
+		eye_center=Vector3(points[3])
+	else:
+		_loft(body,points,widths,heights,skin,dark,10,.07,kind,[],dorsal)
 		var throat: Vector3 = head_point+Vector3(0,-.04*h,.22*l)
 		var snout: Vector3 = head_point+Vector3(0,-.07*h,-.18*l)
-		var head_surface := _surface() if kind==18 else body
+		var head_surface := _surface()
 		_loft(head_surface,[throat,head_point,snout],[w*.35,w*.52,w*.14],[height_scale*.5,height_scale*.68,height_scale*.25],skin.lerp(flash,.22),dark,8,.09,kind)
-		if kind==18:
-			antler_head = _finish(head_surface)
-			body.append_from(antler_head,0,Transform3D.IDENTITY)
+		face_mesh = _finish(head_surface)
+		_append_body_geometry(body,face_mesh)
 	var eye_seats := PackedVector3Array()
 	for side: float in [-1.0,1.0]:
-		if kind==18:
-			var seat := _antler_eye(light,antler_head,head_point,side,w,h,flash,dark)
-			eye_seats.append(seat)
-			continue
-		var eye: Vector3 = head_point+Vector3(side*w*.30,.035*h,-.050*l)
-		if kind in [12,14,19]:
-			# These species have no separate head loft. Attach the eye to
-			# the fourth actual body cross-section instead of empty space.
-			eye=Vector3(points[3])+Vector3(side*float(widths[3])*.81,float(heights[3])*.27,0)
-		_loft(light,[eye+Vector3(0,0,.05*l),eye,eye-Vector3(0,0,.055*l)],[.013,.024,.011],[.012,.022,.010],flash,flash.darkened(.35),6,.02,kind)
+		eye_seats.append(_fitted_eye(light,face_mesh,eye_center,side,w,h,flash,dark,kind))
 	var limbs: Array = []
 	var chains: Array = []
-	_new_species_ornament(body,kind,profile,mat_center,skin,dark,flash)
+	var facial_roots: Array[Vector3] = []
+	var leg_roots:=PackedVector3Array()
+	_new_species_ornament(body,kind,profile,mat_center,skin,dark,flash,face_mesh,eye_center,facial_roots)
 	_species_detail(body,kind,profile,mat_center,skin,dark,flash)
 	if Species.flight(gait):
-		_new_species_wings(limbs,kind,profile,mat_center,span,skin,dark,flash)
+		_new_species_wings(limbs,kind,profile,points,span,skin,dark,flash)
 	elif gait==Species.Gait.UNDULATE:
 		for i in 3:
 			var fin := _surface()
-			var pivot := Vector3(0,mat_center*.90,l*(.19+i*.14))
+			# Sample the exact authored spine rather than using a single
+			# guessed height along the taper. Each rotating fin has a
+			# volume around its pivot, including the narrower tail root.
+			var station:float=l*(.19+i*.14)
+			var pivot:=Vector3(0,_spine_height(points,station),station)
 			var tip := Vector3(0,h*(.41-i*.083),l*.26)
+			_loft(fin,[Vector3(0,0,-.115*l),Vector3.ZERO,Vector3(0,0,.075*l)],
+				[w*.065,w*.12,w*.055],[h*.045,h*.085,h*.038],skin,dark,6,.025,kind+i)
 			for side in [-1.0,1.0]:
 				_tri(fin,Vector3(0,0,-.10*l),Vector3(float(side)*w*.77,-h*.25,l*.17),tip,flash.lerp(skin,.3))
 				_tri(fin,Vector3(0,0,-.10*l),tip,Vector3(-float(side)*w*.66,h*.06,l*.12),skin)
@@ -420,7 +474,11 @@ static func _new_species(kind: int) -> Dictionary:
 				var link := chains.size()*2
 				var thickness := minf(.14,w*(.28 if gait==Species.Gait.GRAZE else .20))
 				chains.append([hip,knee,toe,side,row])
-				var embedded := hip+Vector3(-side*w*.24,h*.09,0)
+				# Seat the skinned root deep inside the actual sculpted
+				# spine. Bone rest positions, knee and foot targets stay
+				# exactly as authored, so the gait timing is unchanged.
+				var embedded:=Vector3(side*w*.16,_spine_height(points,z),z)
+				leg_roots.append(embedded)
 				_loft(leg_mesh,[embedded,hip.lerp(knee,.35),knee,knee.lerp(toe,.52),toe],
 					[thickness*1.24,thickness*.88,thickness*.67,thickness*.56,thickness*.26],
 					[thickness*1.18,thickness*.88,thickness*.67,thickness*.56,thickness*.22],skin,dark,7,.05,kind+row,
@@ -429,17 +487,18 @@ static func _new_species(kind: int) -> Dictionary:
 					flash.lerp(skin,.55),dark,6,.035,row,[link,[1.,1.,1.],Vector3.ZERO])
 		limbs.append([_finish(leg_mesh),Vector3.ZERO])
 	var art := {"body":_finish(body),"light":_finish(light),"limbs":limbs}
-	if kind==18:
-		art.light.set_meta(&"eye_seats",eye_seats)
-		art.light.set_meta(&"eye_head_faces",antler_head.get_faces())
+	art.light.set_meta(&"eye_seats",eye_seats)
+	art.light.set_meta(&"eye_head_faces",face_mesh.get_faces())
+	art.body.set_meta(&"facial_roots",PackedVector3Array(facial_roots))
 	if not chains.is_empty():
 		art.chains = chains
+		art.body.set_meta(&"leg_roots",leg_roots)
 		art.bounds = AABB(Vector3(-span-.38,-.31,-l-.44),Vector3((span+.38)*2,h+1.02,(l+.44)*2))
 	return art
 
 # Fit the eye to the actual sculpted head surface, not a guessed offset.
 # Dark orbital rim, iris and dark pupil are one closed mesh with no new draw.
-static func _antler_eye(light: SurfaceTool,head: ArrayMesh,center: Vector3,side: float,w: float,h: float,flash: Color,dark: Color) -> Vector3:
+static func _fitted_eye(light: SurfaceTool,head: ArrayMesh,center: Vector3,side: float,w: float,h: float,flash: Color,dark: Color,kind: int) -> Vector3:
 	var axis := Vector3(side,0,0)
 	var origin := center+axis*w*2.0+Vector3.UP*h*.035
 	var seat := center+axis*w*.43+Vector3.UP*h*.035
@@ -450,13 +509,13 @@ static func _antler_eye(light: SurfaceTool,head: ArrayMesh,center: Vector3,side:
 		if hit is Vector3 and origin.distance_squared_to(hit)<nearest:
 			nearest=origin.distance_squared_to(hit)
 			seat=hit
-	var r := clampf(w*.092,.025,.052)
+	var r := clampf(w*.092,.025,.052) if kind==18 else clampf(w*.080,.020,.045)
 	var rim := dark.darkened(.36)
-	var iris := flash.lerp(Color("#927347"),.53)
+	var iris := flash.lerp(Color("#927347"),.53) if kind==18 else flash.lerp(dark,.27)
 	var pupil := Color("#15171a")
 	_loft(light,[seat-axis*r*.70,seat,seat+axis*r*.40,seat+axis*r*.68],
 		[r*.82,r,r*.67,r*.29],[r*.74,r*.86,r*.59,r*.27],
-		iris,rim,8,.0,18,[],[rim,rim,iris,pupil])
+		iris,rim,8 if kind==18 else 6,.0,kind,[],[rim,rim,iris,pupil])
 	return seat
 
 # Integrated surface relief adds detail without new materials or draw calls.
@@ -484,13 +543,36 @@ static func _species_detail(body: SurfaceTool,kind: int,p: Vector3,base: float,s
 					_loft(body,[rib+Vector3(-side*w*.09,0,.065*l),rib,rib+Vector3(-side*w*.07,-h*.04,-.052*l)],
 						[w*.09,w*.14,.009],[h*.05,h*.055,.007],skin.lerp(flash,.18),dark,6,.05,kind+i)
 
-static func _new_species_ornament(body: SurfaceTool,kind: int,p: Vector3,base: float,skin: Color,dark: Color,flash: Color) -> void:
+# Seat the ornament's original root axis against the true closed face.
+# Keep an inward cap, so the surface intersects the skin rather than
+# merely touching it. The recorded pairs are checked against actual mesh
+# vertices by the roster regression.
+static func _fitted_ornament_root(face: ArrayMesh,center: Vector3,target: Vector3,embed: float,roots: Array[Vector3]) -> Vector3:
+	var axis := center.direction_to(target)
+	var origin := center+axis*(face.get_aabb().size.length()+center.distance_to(target)+1.0)
+	var seat := center
+	var distance := INF
+	var faces := face.get_faces()
+	for i in range(0,faces.size(),3):
+		var hit: Variant = Geometry3D.ray_intersects_triangle(origin,-axis,faces[i],faces[i+1],faces[i+2])
+		if hit is Vector3 and origin.distance_squared_to(hit)<distance:
+			distance=origin.distance_squared_to(hit)
+			seat=hit
+	var anchor := seat-axis*minf(embed,seat.distance_to(center)*.7)
+	roots.append(seat)
+	roots.append(anchor)
+	return anchor
+
+static func _new_species_ornament(body: SurfaceTool,kind: int,p: Vector3,base: float,skin: Color,dark: Color,flash: Color,
+		face: ArrayMesh,face_center: Vector3,roots: Array[Vector3]) -> void:
 	var w := p.x
 	var h := p.y
 	var l := p.z
 	match kind:
 		3: # Needle legs plus a hooked, downward feeding bill.
-			_loft(body,[Vector3(0,base,-.42*l),Vector3(0,base-h*.08,-.65*l),Vector3(0,base-h*.31,-.72*l)],
+			var bill_tip := Vector3(0,base-h*.08,-.65*l)
+			var bill_root := _fitted_ornament_root(face,face_center,bill_tip,h*.10,roots)
+			_loft(body,[bill_root,bill_tip,Vector3(0,base-h*.31,-.72*l)],
 				[w*.20,w*.12,.009],[h*.075,h*.045,.01],flash,dark,7,.05,kind)
 			_loft(body,[Vector3(0,base,.38*l),Vector3(0,base+h*.26,.60*l),Vector3(0,base+h*.14,.92*l)],
 				[w*.24,w*.12,.014],[h*.12,h*.075,.008],skin.lerp(flash,.45),dark,8,.08,kind)
@@ -505,7 +587,8 @@ static func _new_species_ornament(body: SurfaceTool,kind: int,p: Vector3,base: f
 			for side: float in [-1.0,1.0]:
 				var jaw := Vector3(side*w*.37,base-h*.03,-l*.38)
 				var point := Vector3(side*w*(1.14 if kind==9 else .86),base+h*(.38 if kind==8 else -.11),-l*.61)
-				_loft(body,[jaw,jaw.lerp(point,.52)+Vector3(side*w*.23,h*.21,.01),point,point+Vector3(-side*.22*w,-h*.19,-l*.14)],
+				var jaw_root := _fitted_ornament_root(face,face_center,point,minf(w,h)*.20,roots)
+				_loft(body,[jaw_root,jaw.lerp(point,.52)+Vector3(side*w*.23,h*.21,.01),point,point+Vector3(-side*.22*w,-h*.19,-l*.14)],
 					[w*.38,w*.52,w*.29,.008],[h*.16,h*.14,h*.12,.006],skin.lerp(flash,.46),dark,8,.06,kind)
 			if kind==8:
 				_tri(body,Vector3(-w*.44,base,-l*.41),Vector3(0,base+h*.61,-l*.32),Vector3(w*.44,base,-l*.41),flash)
@@ -513,9 +596,9 @@ static func _new_species_ornament(body: SurfaceTool,kind: int,p: Vector3,base: f
 			for side: float in [-1.0,1.0]:
 				var start := Vector3(side*w*.31,base+h*.18,-l*.40)
 				var apex := start+Vector3(side*w*(1.2 if kind==18 else .45),h*(.49 if kind==18 else .26),l*.26)
-				# Sink the root into the head ellipsoid; the original root
-				# was on the upper diagonal beyond the elliptical section.
-				var anchor := Vector3(side*w*.22,base+h*.095,-l*.40)
+				# The horn's socket follows the actual sculpted head rather than
+				# a fixed offset from the torso's height.
+				var anchor := _fitted_ornament_root(face,face_center,apex,minf(w,h)*.25,roots)
 				_loft(body,[anchor,start,start.lerp(apex,.50),apex,apex+Vector3(side*w*.43,h*.21,l*.11)],
 					[w*.17,w*.13,w*.098,w*.065,.007],[w*.15,w*.13,w*.095,w*.062,.006],flash,dark,8,.06,kind)
 				if kind==18:
@@ -533,7 +616,8 @@ static func _new_species_ornament(body: SurfaceTool,kind: int,p: Vector3,base: f
 			for side: float in [-1.0,1.0]:
 				var at := Vector3(side*w*.34,base+h*.12,-.40*l)
 				var hook := at+Vector3(side*w*.77,h*.25,-l*(.48 if kind==10 else .28))
-				_loft(body,[at,at.lerp(hook,.50),hook],[w*.15,w*.085,.008],[h*.078,h*.035,.007],flash,dark,6,.05,kind)
+				var antenna_root := _fitted_ornament_root(face,face_center,hook,minf(w,h)*.24,roots)
+				_loft(body,[antenna_root,at.lerp(hook,.50),hook],[w*.15,w*.085,.008],[h*.078,h*.035,.007],flash,dark,6,.05,kind)
 				if kind==11:
 					var tail := Vector3(side*w*.35,base-.02,.34*l)
 					var fan := Vector3(side*w*2.10,base+h*.32,.86*l)
@@ -541,7 +625,8 @@ static func _new_species_ornament(body: SurfaceTool,kind: int,p: Vector3,base: f
 						flash.lerp(skin,.36),dark,8,.045,kind)
 			if kind==13:
 				var prow := Vector3(0,base+.015,-l*.46)
-				_loft(body,[prow,prow+Vector3(0,.012,-l*.20),prow+Vector3(0,-h*.16,-l*.30)],
+				var beak_root := _fitted_ornament_root(face,face_center,prow+Vector3(0,.012,-l*.20),minf(w,h)*.24,roots)
+				_loft(body,[beak_root,prow+Vector3(0,.012,-l*.20),prow+Vector3(0,-h*.16,-l*.30)],
 					[w*.34,w*.18,.007],[h*.10,h*.072,.006],flash,skin,8,.02,kind)
 				for side: float in [-1.,1.]:
 					# Embedded inner roots flare into a forked steering tail.
@@ -596,17 +681,28 @@ static func _kestrel_wing(side: float,p: Vector3,span: float,skin: Color,dark: C
 			pigment,dark,8,.043,37+j)
 	return _finish(wing)
 
-static func _new_species_wings(out: Array,kind: int,p: Vector3,base: float,span: float,skin: Color,dark: Color,flash: Color) -> void:
+# A shared interpolation of the authored loft stations seats each
+# appendage in the local torso, including asymmetric tapered profiles.
+static func _spine_height(points:Array,station:float) -> float:
+	for i in range(points.size()-1):
+		var a:Vector3=points[i]
+		var b:Vector3=points[i+1]
+		if station<=a.z and station>=b.z:
+			return lerpf(a.y,b.y,(a.z-station)/(a.z-b.z))
+	return float(points[0].y) if station>float(points[0].z) else float(points[-1].y)
+
+static func _new_species_wings(out: Array,kind: int,p: Vector3,spine: Array,span: float,skin: Color,dark: Color,flash: Color) -> void:
 	if kind==13:
 		for side: float in [-1.0,1.0]:
-			out.append([_kestrel_wing(side,p,span,skin,dark,flash),Vector3(side*p.x*.29,base,0)])
+			out.append([_kestrel_wing(side,p,span,skin,dark,flash),Vector3(side*p.x*.29,_spine_height(spine,0.0),0)])
 		return
 	var rows := 2 if kind in [10,14,19] else 1
 	for row in rows:
 		for side: float in [-1.0,1.0]:
 			var wing := _surface()
 			# Pivot inside the thorax so animated wing roots stay embedded.
-			var root := Vector3(side*p.x*.29,base,.15*p.z*row)
+			var station:float=.15*p.z*row
+			var root := Vector3(side*p.x*.29,_spine_height(spine,station),station)
 			var front := Vector3(side*span*.37,p.y*.12,-p.z*(.51 if kind==11 else .25))
 			var tip := Vector3(side*span*(.94-.24*row),p.y*(.20 if kind==10 else .045),p.z*(.31 if kind==12 else -.13))
 			var back := Vector3(side*span*.53,-.033,p.z*(.43 if kind==12 else .30))

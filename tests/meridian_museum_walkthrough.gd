@@ -218,7 +218,10 @@ func _run() -> void:
 			else:
 				end_count+=1
 		check(outward.size()>0 and outward.size()*3==b.size(),"every radial outer triangle has an inner counterpart")
-		check(top_count==outward.size() and bottom_count==outward.size() and end_count==4,"solid guard has upper, lower and two sealed entrance end caps")
+		var expected_end_triangles:=4 if title=="OutsideTrackBarrier" else 0
+		check(top_count==outward.size() and bottom_count==outward.size() and end_count==expected_end_triangles,"solid guard has upper and lower caps; only the outer guard has two sealed entrance ends")
+		if title=="InsideTrackBarrier":
+			check(outward.size()==256,"closed inner guard covers all 128 segments")
 		for i in mini(outward.size(),b.size()/3):
 			check(outward[i].dot(b[i*3])<-.98,"paired radial guard faces have opposite normals")
 		var shell_owner:=track.get_node(title+"Body") as StaticBody3D
@@ -226,7 +229,9 @@ func _run() -> void:
 	var signs := hub.get_node("KeelWayfinding")
 	var plaques := signs.find_children("PhysicalSignBacking*","MeshInstance3D",false,false)
 	var captions := signs.find_children("*","Label3D",false,false)
-	check(plaques.size()==6 and captions.size()==6,"all six physical wayfinding plaques retained")
+	check(plaques.size()==5 and captions.size()==5,"all five other wayfinding plaques remain")
+	for caption: Label3D in captions:
+		check(caption.text!="MUSEUM","the detached museum sign and backing do not return")
 	for i in mini(plaques.size(),captions.size()):
 		var plaque := plaques[i] as MeshInstance3D
 		var label := captions[i] as Label3D

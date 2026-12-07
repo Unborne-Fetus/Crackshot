@@ -6,6 +6,7 @@ uniform mat3 previous_basis = mat3(1.0);
 uniform vec3 previous_origin = vec3(0.0);
 uniform float previous_weight = 0.0;
 uniform bool feed_enabled = false;
+uniform float exhibit_reflection_mix : hint_range(0.0,1.0) = 1.0;
 uniform bool filter_rear_edges = false;
 uniform float side_offset = 0.0;
 uniform mat3 ray_to_capture = mat3(1.0);
@@ -55,7 +56,7 @@ vec3 resolved_view(sampler2D feed, vec2 uv) {
 void fragment() {
 	vec2 from_center = UV - 0.5;
 	vec3 view = mix(vec3(.095,.14,.165),vec3(.24,.30,.33),UV.y);
-	if (feed_enabled) {
+	if (feed_enabled && exhibit_reflection_mix > .001) {
 		// Flip inside each physical-side crop, not between the two sides.
 		vec2 lens = vec2(side_offset-from_center.x*.47,-from_center.y*.92);
 		vec3 aim = vec3(lens*vec2(2.0,-2.0)*VIEW_TAN,-1.0);
@@ -64,12 +65,13 @@ void fragment() {
 		float depression = -dot(world_up_ray,aim);
 		float road = smoothstep(.08,.35,depression);
 		vec2 uv = tracked_uv(aim,baseline,ray_to_capture,origin_to_capture,depression,road);
-		view = resolved_view(rear_view,uv);
+		vec3 reflected = resolved_view(rear_view,uv);
 		if (previous_weight > 0.0) {
 			vec2 previous_uv = tracked_uv(aim,baseline,previous_basis,previous_origin,depression,road);
-			view = mix(view,resolved_view(previous_view,previous_uv),
+			reflected = mix(reflected,resolved_view(previous_view,previous_uv),
 				smoothstep(0.0,1.0,previous_weight));
 		}
+		view = mix(view,reflected,exhibit_reflection_mix);
 	}
 	float edge=smoothstep(.74,1.0,length(from_center*vec2(1.83,1.90)));
 	ALBEDO=mix(view*vec3(.96,.98,.985),vec3(.065,.08,.085),edge*.22);

@@ -24,6 +24,7 @@ static func material() -> ShaderMaterial:
 		_material.set_shader_parameter(&"road_half_width",HALF_WIDTH)
 		_material.set_shader_parameter(&"beacon_period",PAINT_PERIOD)
 		_material.set_shader_parameter(&"pavement_character",1.0)
+		_material.set_shader_parameter(&"promenade_aggregate",1.0)
 		_material.set_shader_parameter(&"guide_strength",1.0)
 		_material.set_shader_parameter(&"shoulder_detail",.65)
 	return _material
@@ -66,8 +67,38 @@ static func _piece(strip: Dictionary,points: PackedVector2Array,junction: bool=f
 	for point: Vector2 in points:
 		lower = lower.min(point)
 		upper = upper.max(point)
-	return {"line":strip.line,"outline":points,"lower":lower,"upper":upper,
+	var result: Dictionary = {"line":strip.line,"outline":points,"lower":lower,"upper":upper,
 		"half_width":strip.half_width,"markings":strip.get("markings",true),"junction":junction or strip.get("junction",false)}
+	if strip.has("terminal_y"):
+		result["terminal_y"] = strip["terminal_y"]
+	return result
+
+static func rounded_terminal(strip: Dictionary) -> Dictionary:
+	var line: Array = strip.line
+	var a: Vector2 = line[0]
+	var b: Vector2 = line[1]
+	var distance := a.distance_to(b)
+	if distance<.10:
+		return strip
+	var cross_a: Vector2 = line[2]
+	var cross_b: Vector2 = line[3]
+	var width: float = strip.half_width
+	var base: PackedVector2Array = strip.outline
+	var cap_start := 1.0-minf(2.4/distance,.45)
+	var outline := PackedVector2Array([base[0]])
+	for i in range(8):
+		var theta := PI*.5*float(i)/8.0
+		var t := lerpf(cap_start,1.0,sin(theta))
+		outline.append(a.lerp(b,t)-cross_a.lerp(cross_b,t)*(width*cos(theta)))
+	outline.append(b)
+	for i in range(7,-1,-1):
+		var theta := PI*.5*float(i)/8.0
+		var t := lerpf(cap_start,1.0,sin(theta))
+		outline.append(a.lerp(b,t)+cross_a.lerp(cross_b,t)*(width*cos(theta)))
+	outline.append(base[3])
+	var result := _piece(strip,outline)
+	result["terminal_y"] = b.y
+	return result
 
 # Each live terrain triangle has a single finished pathway layer. Stable road-index
 # order owns overlaps; neutral pavement in genuinely shared areas suppresses
@@ -160,6 +191,21 @@ static func uv_at(line: Array,p: Vector2) -> Vector2:
 	var direction := float(line[6]) if line.size()>6 else 1.0
 	return Vector2(lateral,float(line[4])+a.distance_to(b)*t*direction)
 
+# Each land route carries one advertised road grade. Near and horizon
+# meshes tessellate the surface differently but share this shading frame.
+# Zero is reserved for surfaces with no authored grade (e.g. separate rims).
+static func grade_shading_uv(line: Array) -> Vector2:
+	if line.size()<9:
+		return Vector2.ZERO
+	var span:Vector2 = line[1]-line[0]
+	var length := span.length()
+	if length<.01:
+		return Vector2.ZERO
+	var rise := clampf((float(line[8])-float(line[7]))/length,-.45,.45)
+	var direction := span/length
+	var normal := Vector3(-rise*direction.x,1.0,rise*direction.y).normalized()
+	return Vector2(normal.x,normal.z)*.5+Vector2(.5,.5)
+
 static func overlaps(strip: Dictionary, lo: Vector2, hi: Vector2) -> bool:
 	var lower: Vector2 = strip.lower
 	var upper: Vector2 = strip.upper
@@ -193,6 +239,7 @@ static func emit_triangle(surface: SurfaceTool,strip: Dictionary,triangle: Packe
 	if absf(cross)<.00005:
 		return 0
 	var count := 0
+	var grade_uv := grade_shading_uv(strip.line)
 	for i in range(1,points.size()-1):
 		var a := points[0]
 		var b := points[i]
@@ -206,10 +253,10 @@ static func emit_triangle(surface: SurfaceTool,strip: Dictionary,triangle: Packe
 			var v := ba.cross(relative)/cross
 			var h := heights.x+(heights.y-heights.x)*u+(heights.z-heights.x)*v
 			var finish := _meridian_finish(strip,p)
-			_vertex(surface,p,_finished_road_y(strip,p,h+lift),origin,uv_at(strip.line,p),
-				markings and (not junction or center_only),junction,finish)
+			_vertex(surface,p,_finished_road_y(strip,p,h+lift,lift),origin,uv_at(strip.line,p),
+				markings and (not junction or center_only),junction,finish,grade_uv)
 			count += 1
-	if lip and not junction and count>0:
+	if lip and not junction and count>0 and not strip.has("terminal_y"):
 		# Only vertices on the authored longitudinal boundaries qualify.
 		# Terrain diagonals, tile boundaries, and segment caps are not rims.
 		var outline: PackedVector2Array = strip.outline
@@ -244,7 +291,10 @@ static func _meridian_finish(strip: Dictionary,point: Vector2) -> float:
 	var start: Vector2 = strip.meridian_join
 	return 1.0-smoothstep(0.0,MERIDIAN_FINISH_LENGTH,point.y-start.x)
 
-static func _finished_road_y(strip: Dictionary,point: Vector2,road_y: float) -> float:
+static func _finished_road_y(strip: Dictionary,point: Vector2,road_y: float,lift: float=DRAW_BIAS) -> float:
+	if strip.has("terminal_y"):
+		var finish: float = strip.terminal_y
+		return road_y-maxf(0.0,lift-.025)*smoothstep(finish-9.0,finish-.50,point.y)
 	if not strip.has("meridian_join"):
 		return road_y
 	var start: Vector2 = strip.meridian_join
@@ -259,13 +309,16 @@ static func _edge_lip(surface: SurfaceTool,line: Array,p: Vector2,q: Vector2,pin
 	# The cap stays inside the original road footprint. Keeping the inset
 	# at its edge station's elevation joins cleanly across terrain tiles:
 	# both sides compute the same endpoint, even on a different triangle.
-	var join := PackedVector2Array([p,q,pin,qin])
-	var height := PackedFloat32Array([hp+EDGE_LIP_HEIGHT*start_gain,hq+EDGE_LIP_HEIGHT*end_gain,
-		hp+EDGE_LIP_INNER_LIFT*start_gain,hq+EDGE_LIP_INNER_LIFT*end_gain,hp-.012*start_gain,hq-.012*end_gain])
+	var join := PackedVector2Array([p,q,p.lerp(pin,.35),q.lerp(qin,.35),pin,qin])
+	var height := PackedFloat32Array([
+		hp+.006*start_gain,hq+.006*end_gain,
+		hp+EDGE_LIP_HEIGHT*start_gain,hq+EDGE_LIP_HEIGHT*end_gain,
+		hp+EDGE_LIP_INNER_LIFT*start_gain,hq+EDGE_LIP_INNER_LIFT*end_gain,
+		hp-.012*start_gain,hq-.012*end_gain])
 	var inward_is_right := (q-p).cross(pin-p)<0.0
-	var winding := [0,1,2,2,1,3,4,5,0,0,5,1] if inward_is_right else [0,2,1,2,3,1,4,0,5,0,1,5]
+	var winding := [0,1,2,2,1,3,2,3,4,4,3,5,6,7,0,0,7,1] if inward_is_right 		else [0,2,1,2,3,1,2,4,3,4,5,3,6,0,7,0,1,7]
 	for i: int in winding:
-		var point := join[i if i<4 else i-4]
+		var point := join[i if i<6 else i-6]
 		_vertex(surface,point,height[i],origin,uv_at(line,point),false,false,start_finish if i%2==0 else end_finish)
 	return winding.size()
 
@@ -322,8 +375,10 @@ static func mesh_instance(surface: SurfaceTool,instance_name: String) -> MeshIns
 	deck.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return deck
 
-static func _vertex(surface: SurfaceTool,p: Vector2,y: float,origin: Vector2,uv: Vector2,markings: bool,junction: bool=false,meridian_finish: float=0.0) -> void:
+static func _vertex(surface: SurfaceTool,p: Vector2,y: float,origin: Vector2,uv: Vector2,markings: bool,
+		junction: bool=false,meridian_finish: float=0.0,grade_uv := Vector2.ZERO) -> void:
 	var at := p-origin
 	surface.set_uv(uv)
+	surface.set_uv2(grade_uv)
 	surface.set_color(Color(float(markings),float(junction),0.0,1.0-meridian_finish))
 	surface.add_vertex(Vector3(at.x,y,-at.y))

@@ -52,20 +52,44 @@ func endpoints() -> PackedVector3Array:
 ## glTF export cannot represent this shader deformation. Freeze the exact
 ## centerline, radii and surface for reproducible offline silhouette views.
 func freeze_for_preview() -> MeshInstance3D:
-	var rows := []
-	for i in range(SLICES+1):
-		var t := float(i)/SLICES
+	var data: Array = template.surface_get_arrays(0)
+	var uv: PackedVector2Array = data[Mesh.ARRAY_TEX_UV]
+	var vertices := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var chord := _wrist-_shoulder
+	var direction := chord.normalized() if chord.length()>.00001 else Vector3.BACK
+	for coord: Vector2 in uv:
+		var t := coord.y
 		var q := 1.0-t
-		var at := q*q*q*_shoulder+3.0*q*q*t*_upper+3.0*q*t*t*_lower+t*t*t*_wrist
+		var center := q*q*q*_shoulder+3.0*q*q*t*_upper+3.0*q*t*t*_lower+t*t*t*_wrist
+		var derivative := q*q*(_upper-_shoulder)+2.0*q*t*(_lower-_upper)+t*t*(_wrist-_lower)
+		var tangent := derivative.normalized() if derivative.length()>.00001 else direction
+		var ref := Vector3.UP if absf(direction.x)>.73 else Vector3.RIGHT
+		var projected := ref.slide(tangent)
+		if projected.length()<.001:
+			ref = Vector3.RIGHT if absf(tangent.x)<.73 else Vector3.UP
+			projected = ref.slide(tangent)
+		var width_axis := projected.normalized()
+		var depth_axis := tangent.cross(width_axis).normalized()
+		var circle := Vector2(cos(coord.x*TAU),sin(coord.x*TAU))
 		var width := lerpf(_width,.027,t*t)-.008*sin(t*TAU)*sin(t*PI)+.009*exp(-45.0*(t-.61)*(t-.61))
-		rows.append([at,width,width*lerpf(.89,.76,t)])
+		var depth := width*lerpf(.89,.76,t)
+		var fold := 1.0+sin(t*28.0+circle.x*1.9)*.037*q+sin(t*52.0+circle.y*1.8)*.030*exp(-27.0*pow(t-.70,2.0))
+		vertices.append(center+fold*(width_axis*(width*circle.x)+depth_axis*(depth*circle.y)))
+		normals.append((width_axis*(circle.x/width)+depth_axis*(circle.y/depth)).normalized())
+	data[Mesh.ARRAY_VERTEX] = vertices
+	data[Mesh.ARRAY_NORMAL] = normals
+	var frozen := ArrayMesh.new()
+	frozen.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,data)
 	var snapshot := MeshInstance3D.new()
 	snapshot.name = name
-	snapshot.mesh = SoftLimb.sweep(rows,SIDES)
+	snapshot.mesh = frozen
 	var paint := StandardMaterial3D.new()
 	paint.albedo_color = CLOTH
 	paint.albedo_texture = textile
 	paint.roughness = .91
+	paint.metallic_specular = .23
+	paint.cull_mode = BaseMaterial3D.CULL_DISABLED
 	snapshot.material_override = paint
 	return snapshot
 

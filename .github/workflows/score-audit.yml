@@ -3,6 +3,9 @@ on:
   pull_request:
     paths:
       - 'audio/frontier_score/**'
+      - 'tools/compose_frontier_score.py'
+      - 'tools/stage_original_score.py'
+      - '.github/actions/stage-original-score/**'
       - 'tools/audit_frontier_score.py'
       - '.github/workflows/score-audit.yml'
   workflow_dispatch:
@@ -14,6 +17,10 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Stage recomposed original soundtrack
+        uses: ./.github/actions/stage-original-score
       - name: Ensure FFmpeg is installed
         run: |
           if ! command -v ffmpeg >/dev/null; then
@@ -21,7 +28,7 @@ jobs:
             sudo apt-get install -y ffmpeg
           fi
       - name: Measure original score
-        run: python3 tools/audit_frontier_score.py --output score-audit.json
+        run: python3 tools/audit_frontier_score.py --output score-audit.json --check-recomposed
       - uses: actions/upload-artifact@v4
         with:
           name: original-score-loudness
