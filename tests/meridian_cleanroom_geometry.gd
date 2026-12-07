@@ -313,6 +313,21 @@ func _run() -> void:
 							break
 				_check(matching==4,"four shared miter vertices without protruding trim: "+part_name)
 			previous_vertices=vertices
+	# Shared glass profiles also need one aligned decorative post per
+	# bend, not an end post pointing along only one pane.
+	var glazing_plan:Array[Vector3]=[Vector3(-83,0,-108),Vector3(-110,0,-99),Vector3(-115,0,-88),Vector3(-115,0,77),Vector3(-104,0,94.8)]
+	var corner_posts:=port_elevation.find_children("PortCornerMullion*","MeshInstance3D",false,false)
+	_check(corner_posts.size()==3,"three bends have exactly three shared corner posts")
+	for i:int in range(1,glazing_plan.size()-1):
+		var at:=glazing_plan[i]
+		var normal:=n._rim_corner(glazing_plan[i-1],at,glazing_plan[i+1]).normalized()
+		var found:=0
+		for post:MeshInstance3D in port_elevation.find_children("*Mullion*","MeshInstance3D",false,false):
+			if Vector2(post.position.x,post.position.z).distance_to(Vector2(at.x,at.z))<.001:
+				found+=1
+				_check(String(post.name).begins_with("PortCornerMullion") and absf(post.basis.x.dot(normal))>.9999,"shared post matches the glass miter bisector")
+				_check(is_equal_approx((post.mesh as BoxMesh).size.y,7.65),"corner retains the original full-height framing")
+		_check(found==1,"no competing post at the same glass bend")
 	_check(cast(Vector3(-115.8,14.0,-86.5),Vector3(-114.3,14.0,-86.5)).get("collider")==port_elevation.get_node("IntegratedOutboardTrainingGlassBody"),"formerly unglazed stern edge is now solid")
 	# Every perimeter section must seal the roof and deck, including the
 	# formerly non-solid narrow strip above the glass.

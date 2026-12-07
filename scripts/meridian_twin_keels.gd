@@ -1835,7 +1835,9 @@ func _port_profile() -> void:
 			(PORT_GLAZING_SILL_TOP+PORT_GLAZING_SILL_BOTTOM)*.5,.71,PORT_GLAZING_SILL_TOP-PORT_GLAZING_SILL_BOTTOM,"frame",segment==0,segment==3)
 	for i in 22:
 		var z:=lerpf(GLAZING_STERN,GLAZING_BOW,float(i)/21.0)
-		_box(n,"TrainingElevationMullion",Vector3(-115,14.80,z),Vector3(.33,7.65,.34),"frame")
+		# The endpoints belong to the shared corner profiles below.
+		if i>0 and i<21:
+			_box(n,"TrainingElevationMullion",Vector3(-115,14.80,z),Vector3(.33,7.65,.34),"frame")
 		if i%3==1:
 			_box(n,"TrainingWarmWindowStrip",Vector3(-114.77,16.88,z),Vector3(.12,.08,3.7),"light")
 
@@ -1844,6 +1846,13 @@ func _port_profile() -> void:
 	_port_glazing_return(n,"Bow",Vector3(-115,0,77),Vector3(-104,0,94.8))
 	_port_glazing_return(n,"SternOuter",Vector3(-115,0,-88),Vector3(-110,0,-99))
 	_port_glazing_return(n,"SternInner",Vector3(-110,0,-99),Vector3(-83,0,-108))
+	# Each bend has a single post following the same bisector as the
+	# continuous glass and rails. Keep the original section spacing.
+	for i:int in range(1,glazing_plan.size()-1):
+		var at:=glazing_plan[i]
+		var normal:=_rim_corner(glazing_plan[i-1],at,glazing_plan[i+1]).normalized()
+		var orientation:=Basis(Vector3.UP,atan2(-normal.z,normal.x))
+		_box(n,"PortCornerMullion",at+Vector3.UP*14.80,Vector3(.33,7.65,.34),"frame",false,orientation)
 
 func _port_glazing_return(parent:Node3D,label:String,start:Vector3,end:Vector3) -> void:
 	# Keep the existing mullion spacing and locations. The continuous
@@ -1851,7 +1860,10 @@ func _port_glazing_return(parent:Node3D,label:String,start:Vector3,end:Vector3) 
 	var axis:=end-start
 	var orientation:=Basis(Vector3.UP,atan2(axis.x,axis.z))
 	var divisions:=maxi(1,ceili(axis.length()/7.71))
-	for i in range(1,divisions+1):
+	# SternOuter ends on a shared bend; its endpoint is supplied once
+	# by the bisector post. The other two end at the outer perimeter.
+	var limit:=divisions if label=="SternOuter" else divisions+1
+	for i in range(1,limit):
 		var at:=start.lerp(end,float(i)/divisions)
 		_box(parent,"Port"+label+"Mullion",at+Vector3.UP*14.80,Vector3(.33,7.65,.34),"frame",false,orientation)
 
