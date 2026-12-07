@@ -16,6 +16,7 @@ var staged: Dictionary = {}
 # Visual settling only: final placement is still validated and reserved.
 const DROP_GRAVITY := 9.8
 const DROP_MAX_HEIGHT := .65
+const AIM_DROP_REACH := 3.8
 var _settling: Dictionary = {}
 var _node: Node3D
 
@@ -91,15 +92,27 @@ func _floor_drop(room: Node3D, feet: Vector3, eye: Transform3D) -> Variant:
 	if horizontal.length_squared()<.001:
 		return null
 	horizontal=horizontal.normalized()
-	var near := feet+horizontal*1.25
 	var space := room.get_world_3d().direct_space_state
+	# Prefer the clear surface under the reticle. The first solid hit
+	# prevents placing a model through a wall or onto a hidden shelf.
+	if direction.y<-.08:
+		var aimed:=space.intersect_ray(PhysicsRayQueryParameters3D.create(eye.origin,eye.origin+direction.normalized()*AIM_DROP_REACH,1))
+		if not aimed.is_empty() and aimed.normal.y>=.75 and Vector2(aimed.position.x-feet.x,aimed.position.z-feet.z).length()>=.75:
+			var target:Variant=_validate_drop(room,aimed)
+			if target!=null:
+				return target
+	var near := feet+horizontal*1.25
 	# Do not allow a carried model to teleport across an intervening wall.
 	var obstruction := space.intersect_ray(PhysicsRayQueryParameters3D.create(feet+Vector3.UP*.5,near+Vector3.UP*.5,1))
 	if not obstruction.is_empty():
 		return null
 	var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(near+Vector3.UP*.45,near-Vector3.UP*1.25,1))
+	return _validate_drop(room,hit)
+
+func _validate_drop(room:Node3D,hit:Dictionary) -> Variant:
 	if hit.is_empty() or hit.normal.y<.75:
 		return null
+	var space:=room.get_world_3d().direct_space_state
 	var bounds: AABB = room._authored_bounds[specimen]
 	var size := bounds.size*DisplayScale.ratio(bounds)*_stage_scale(room)
 	var volume := BoxShape3D.new()

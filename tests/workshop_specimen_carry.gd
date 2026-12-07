@@ -114,6 +114,16 @@ func _run() -> void:
 	assert(room._carry._floor_drop(room,game.player.global_position,downward)==null,"vertical gaze cannot stage a specimen beneath the player's feet")
 	detail = room._payloads[id]
 	var first: Vector3 = detail.global_position
+	# Aim at the existing tabletop from outside its automatic staging
+	# radius. Previously the fixed floor ray could not reach this surface.
+	var aim_approach:Vector3=room.to_global(Carry.STATION+Vector3(0,.03,-2.55))
+	game.player.relocate_player(aim_approach)
+	game.player.force_update_transform()
+	game.player.camera.look_at(room.to_global(Carry.STATION+Vector3.UP*.86))
+	game.player.camera.force_update_transform()
+	assert(not room._carry._at_station(room,game.player.global_position),"aimed placement is independent of automatic table staging")
+	var aimed:Variant=room._carry._floor_drop(room,game.player.global_position,game.player.camera.global_transform)
+	assert(aimed!=null and absf(Vector3(aimed).y-Carry.TABLE_HEIGHT)<.04 and Vector2(aimed.x-Carry.STATION.x,aimed.z-Carry.STATION.z).length()<.1,"reticle selects an elevated clear surface rather than a fixed floor point")
 	var approach := room.to_global(Carry.STATION+Vector3(0,.03,-2.0))
 	game.player.relocate_player(approach)
 	game._tick_surface_workshop()
