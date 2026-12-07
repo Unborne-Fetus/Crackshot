@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 506 (v0.506.0)
+
+- Reduce outdoor weather amplitude from .36 to .22 without reducing the Meridian engine bed. Increase manually selected original score by 4 dB and automatic original score by 2 dB. Preserve Music/SFX routing and existing crossfades, and verify playback gains.
+
 ## Field Test 505 (v0.505.0)
 
 - Give both racetrack guards closed 32 cm shells, solid upper caps and closed ends without blocking the entrance throat. Fit elevator wayfinding beyond the overlapping tower band and preserve normal depth testing. Add native geometry regression checks.
