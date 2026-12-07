@@ -541,9 +541,10 @@ func initialize(yield_frames: bool=false) -> void:
 	if yield_frames:
 		print("CRACKSHOT WEB BOOT: Meridian base assembled")
 
-func update_settlement_party_beacons(phase:float,strength:float,delta:float,clip:float) -> void:
+func update_settlement_party_beacons(phase:float,strength:float,delta:float,clip:float,observer:=Vector3.INF) -> void:
 	if is_instance_valid(_settlement_party_beacons):
-		_settlement_party_beacons.tick(phase,strength,delta,clip)
+		var local_observer:Vector3=_settlement_party_beacons.to_local(observer) if observer.is_finite() else Vector3.INF
+		_settlement_party_beacons.tick(phase,strength,delta,clip,local_observer)
 	if is_instance_valid(base) and is_instance_valid(base._new_hub):
 		var hub:Node3D=base._new_hub
 		_party_ship_show=strength>0.0 or hub._rainbow_active or hub._party_ball_rise>0.0 or hub._party_hatch_open>0.0

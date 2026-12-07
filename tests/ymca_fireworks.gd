@@ -78,6 +78,16 @@ func _run() -> void:
 	world.update_settlement_party_beacons(.21,1.0,.10,1800.0)
 	check(effects._active and settlement.visible and effects.spots[0].visible,"a new activation restores effects")
 	check(is_equal_approx(float(settled_skin.get_shader_parameter(&"gain")),1.0),"restart restores full gain")
+	var saved_sweep:float=effects.sweep
+	var far_eye:Vector3=effects.to_global(Vector3(50000,50000,50000))
+	world.update_settlement_party_beacons(.21,1.0,0.0,1800.0,far_eye)
+	for i in effects.beams.size():
+		check(effects.beams[i].visible and not effects.spots[i].visible and effects.spots[i].light_energy==0.0,"distant beams persist without physical local lighting")
+	var near_eye:Vector3=effects.to_global(effects.origins[0])
+	world.update_settlement_party_beacons(.21,1.0,0.0,1800.0,near_eye)
+	check(effects.spots[0].visible and effects.spots[0].light_energy>0.0 and effects.sweep==saved_sweep,"approaching a lamp restores it without advancing a paused show")
+	check((-effects.spots[0].basis.z).dot(effects.beams[0].basis.y)>.9999,"restored local lamp exactly follows the current beam")
+	check(not effects.spots[-1].visible,"unrelated remote settlements remain unlit locally")
 	world.update_settlement_party_beacons(.21,0.0,.10,1800.0)
 	check(effects.find_children("*","CollisionObject3D",true,false).is_empty(),"cosmetic displays never add colliders")
 	world._update_party_ship_visibility(pow(8046.72,2))

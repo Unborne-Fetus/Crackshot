@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 705 (v0.705.0)
+
+- Avoid local settlement spotlight updates outside their physical influence during the Meridian music show; keep visible distant beams, exact pause behavior and proximity restoration.
+
 ## Field Test 704 (v0.704.0)
 
 - Add four stylized close-range finisher animations with different timing, movement and impact feedback. The eight existing loaded animations, the empty sequence, and the underlying combat rules are unchanged.
