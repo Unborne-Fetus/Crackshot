@@ -238,20 +238,27 @@ func _run() -> void:
 		var extent := SignFit.dimensions(label)
 		check(extent.x<=8.651 and extent.y<=1.241 and not label.double_sided and not label.no_depth_test,"wayfinding title fits the real sign face including its outline")
 		check(absf((label.position-plaque.position).dot(plaque.basis.z)-.115)<.001,"label is fitted ahead of its physical plate with grazing-angle clearance")
-	var meridian_board:=signs.get_node("PhysicalSignBacking") as MeshInstance3D
-	var inside_caption:=meridian_board.get_node("InteriorArrivalCaption") as Label3D
-	var portal_lintel:=arrival.get_node("RecessedPortalLintel") as MeshInstance3D
-	var board_bounds:AABB=meridian_board.transform*meridian_board.mesh.get_aabb()
-	var lintel_bounds:AABB=portal_lintel.transform*portal_lintel.mesh.get_aabb()
+	# The main-branch sign is now mounted on two physical hangers.
+	var board:=signs.get_node("PhysicalSignBacking") as MeshInstance3D
+	var reverse:=board.get_node("InteriorArrivalCaption") as Label3D
+	var hangers:=signs.find_children("ArrivalPlaqueHanger*","MeshInstance3D",false,false)
+	check(hangers.size()==2,"arrival board uses two fitted hangers")
+	check(reverse.text=="ARRIVAL / EXIT" and absf(reverse.position.z+.115)<.001 and reverse.basis.z.dot(Vector3.BACK)<-.999,"interior caption faces into the lounge")
+	var lintel:=arrival.get_node("RecessedPortalLintel") as MeshInstance3D
+	var board_bounds:AABB=board.transform*board.mesh.get_aabb()
 	check(board_bounds.position.y>14.5,"entrance panel retains pedestrian clearance")
 	var plaque_body:=signs.get_node("PhysicalSignBackingBody") as StaticBody3D
-	check(plaque_body.transform.is_equal_approx(meridian_board.transform),"mounted entrance sign has aligned collision")
-	var hangers:=signs.find_children("ArrivalPlaqueHanger*","MeshInstance3D",false,false)
-	check(hangers.size()==2,"entrance sign has two physical supports")
+	check(plaque_body.transform.is_equal_approx(board.transform),"mounted entrance sign has aligned collision")
+	var lintel_bounds:AABB=lintel.transform*lintel.mesh.get_aabb()
 	for hanger:MeshInstance3D in hangers:
 		var bounds:AABB=hanger.transform*hanger.mesh.get_aabb()
-		check(absf(bounds.position.y-board_bounds.end.y)<.002 and absf(bounds.end.y-lintel_bounds.position.y)<.002,"hanger joins board to actual lintel")
-	check(inside_caption.text=="ARRIVAL / EXIT" and inside_caption.basis.z.z<-.999 and absf(inside_caption.position.z+.115)<.001,"interior caption is legible on the reverse face")
+		check(absf(bounds.position.y-board_bounds.end.y)<.001 and absf(bounds.end.y-lintel_bounds.position.y)<.001,"hanger spans the real board-to-lintel gap")
+		var matches:=0
+		for body:StaticBody3D in signs.find_children("ArrivalPlaqueHanger*","StaticBody3D",false,false):
+			var collider:=body.get_child(0) as CollisionShape3D
+			if body.transform.is_equal_approx(hanger.transform) and collider.shape is BoxShape3D and (collider.shape as BoxShape3D).size.is_equal_approx((hanger.mesh as BoxMesh).size):
+				matches+=1
+		check(matches==1,"hanger has exactly one matching collision")
 	var bridge:=hub.get_node("SkybridgeBelowTrack") as Node3D
 	for label_:String in ["BridgeDeck","BridgeRoof"]:
 		var part:=bridge.get_node(label_) as MeshInstance3D

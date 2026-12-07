@@ -267,6 +267,7 @@ jobs:
             presentation-regression)
               suites=(
                 'motorcycle_rider_anchor|CRACKSHOT MOTORCYCLE RIDER ANCHOR PASS'
+                'body_rain_release|CRACKSHOT BODY RAIN RELEASE PASS'
                 'field_binoculars|CRACKSHOT BINOCULARS PASS'
                 'meridian_cleanroom_geometry|TWIN KEELS PASS'
                 'ranges|CRACKSHOT RANGES PASS'

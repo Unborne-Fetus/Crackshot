@@ -482,6 +482,7 @@ func _keel(side: float) -> void:
 		vapor.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
 		vapor.cull_mode=BaseMaterial3D.CULL_DISABLED
 		vapor.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+		vapor.vertex_color_use_as_albedo=true
 		vapor.albedo_color.a=.64
 		plume.material_override=vapor
 		plume.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -522,7 +523,13 @@ func _build_exhaust_plume(parent:Node3D,center:Vector3,seed_index:int) -> MeshIn
 	for i in range(rows.size()-1):
 		for j in 12:
 			var k:=(j+1)%12
-			_quad(surface,rows[i][j],rows[i][k],rows[i+1][k],rows[i+1][j])
+			# Recover the older exhaust's soft tip rather than a uniformly
+			# translucent silhouette. Neutral vertex tint preserves all
+			# current day/night and music-show material colors.
+			for point:Vector3 in [rows[i][j],rows[i][k],rows[i+1][k],rows[i][j],rows[i+1][k],rows[i+1][j]]:
+				var axial:=clampf((-point.y-.76)/14.0,0.0,1.0)
+				surface.set_color(Color(1,1,1,1.0-smoothstep(.20,1.0,axial)))
+				surface.add_vertex(point)
 	surface.generate_normals()
 	var mesh:=MeshInstance3D.new()
 	mesh.name="ThrusterPlume"

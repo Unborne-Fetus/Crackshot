@@ -867,11 +867,12 @@ func _build_basin_routes(bounds: Rect2,elevations: PackedFloat32Array,low: float
 	var courseways: Dictionary = terrain_source._road_courseways
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var ink := _paint(Color("#e4bf83"),.74)
-	ink.emission_enabled = true
-	ink.emission = Color("#77542d")
-	ink.emission_energy_multiplier = .26
-	surface.set_material(ink)
+	# Match the world's authored mineral-slate deck palette at display scale.
+	# Preserve the intentionally enlarged footprint, but remove gold glow.
+	var pavement := _paint(Color(.34,.265,.385),.84)
+	pavement.metallic = .015
+	pavement.metallic_specular = .17
+	surface.set_material(pavement)
 	var emitted := 0
 	var vertex_count := 0
 	var expanded: bool = terrain_source.windows_expansion_enabled()

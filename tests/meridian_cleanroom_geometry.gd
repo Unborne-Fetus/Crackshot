@@ -118,6 +118,24 @@ func _run() -> void:
 		for child in plumes:
 			var plume:=child as MeshInstance3D
 			_check(plume.mesh is ArrayMesh and plume.get_aabb().size.y>13.0,"long irregular modeled exhaust replaces cone")
+			var finish:=plume.material_override as StandardMaterial3D
+			_check(finish.vertex_color_use_as_albedo and finish.transparency==BaseMaterial3D.TRANSPARENCY_ALPHA,"plume uses the submitted opacity gradient")
+			var arrays:=plume.mesh.surface_get_arrays(0)
+			var vertices:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
+			var colors:PackedColorArray=arrays[Mesh.ARRAY_COLOR]
+			_check(vertices.size()==colors.size() and not colors.is_empty(),"every exhaust vertex has a fade value")
+			if vertices.size()==colors.size():
+				var root_count:=0
+				var tip_count:=0
+				for i in vertices.size():
+					var depth:=clampf((-vertices[i].y-.76)/14.0,0.0,1.0)
+					_check(absf(colors[i].a-(1.0-smoothstep(.20,1.0,depth)))<.008,"exhaust alpha follows axial fade")
+					_check(colors[i].r>.99 and colors[i].g>.99 and colors[i].b>.99,"neutral fade preserves dynamic exhaust tint")
+					if depth<.01 and colors[i].a>.99:
+						root_count+=1
+					if depth>.99 and colors[i].a<.01:
+						tip_count+=1
+				_check(root_count>0 and tip_count>0,"exhaust root remains visible and tip fades out")
 		_check(keel.find_children("ThrusterVane*","MeshInstance3D",false,false).is_empty(),"old grate louvers removed")
 		var bells:=keel.find_children("ThrusterNozzle*","MeshInstance3D",false,false)
 		_check(bells.size()==4,"four tapered nozzle bells per keel")
@@ -159,6 +177,18 @@ func _run() -> void:
 		for part: String in ["ChamferedPlating","ShadowChine"]:
 			var body:=keel.get_node_or_null(NodePath(part+"Body")) as StaticBody3D
 			_check(body!=null and body.get_child_count()==1 and body.get_child(0).shape is ConcavePolygonShape3D,"structural collision matches "+keel_name+"/"+part)
+	# Test the real underside from both sides, away from all eight nozzle
+	# housings. The older exterior collision reports concern the carrier
+	# itself, not the deliberately non-solid exhaust decorations.
+	for side:float in [-1.0,1.0]:
+		var keel:=n.get_node("PortKeel" if side<0.0 else "StarboardKeel")
+		var underside:=keel.get_node("ShadowChineBody") as StaticBody3D
+		for x:float in [80.0,102.0]:
+			for z:float in [-34.0,4.0,41.0]:
+				var low:=Vector3(side*x,2.7,z)
+				var high:=Vector3(side*x,3.3,z)
+				for hit:Dictionary in [cast(low,high),cast(high,low)]:
+					_check(hit.get("collider")==underside and absf((hit.get("position",Vector3.ZERO) as Vector3).y-3.0)<.002,"lower hull physically seals at "+str([side*x,z]))
 	for side:float in [-1.0,1.0]:
 		var hit:=cast(Vector3(side*125,9,30),Vector3(side*100,9,30))
 		_check(not hit.is_empty() and String(hit.collider.name).begins_with("ChamferedPlating"),"outer keel plating blocks passage from the exterior")
