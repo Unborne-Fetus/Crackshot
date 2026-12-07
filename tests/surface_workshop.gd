@@ -54,6 +54,9 @@ func _verify_caption_refit() -> void:
 
 func _run() -> void:
 	_verify_caption_refit()
+	var surface_code: String = preload("res://shaders/surface_workshop.gdshader").code
+	expect(surface_code.contains("dFdx(display_world)") and surface_code.contains("dFdy(display_world)") and surface_code.contains("dFdx(UV)") and surface_code.contains("dFdy(UV)"),"workshop differentiates continuous coordinates before selecting the face")
+	expect(not surface_code.contains("dFdx(uv)") and not surface_code.contains("dFdy(uv)"),"projection seams cannot inflate atlas mip footprints")
 	var room: Node3D = WORKSHOP.new()
 	root.add_child(room)
 	await physics_frame
@@ -169,8 +172,24 @@ func _run() -> void:
 		expect(WORKSHOP.MASONRY.has_floor(key),"added floor has physical-looking bevel geometry: "+String(key))
 	for key: StringName in [&"layered_rock",&"veined_stone",&"verdigris_copper",&"patinated_bronze",&"hammered_nickel"]:
 		expect(WORKSHOP.MASONRY.has_floor(key) and WORKSHOP.MASONRY.has_wall(key),"new finish has relief on both contact faces: "+String(key))
+	var arrival_title := room.get_node("MuseumArrivalTitle") as Label3D
+	var arrival_extent: Vector2 = WORKSHOP.SignFit.dimensions(arrival_title)
+	var first_back := room.get_node("BankDirectoryBack0") as MeshInstance3D
+	expect(arrival_title.position.y-arrival_extent.y*.5>first_back.position.y+(first_back.mesh as BoxMesh).size.y*.5+.1,
+		"entrance title clears the first bank directory instead of overlapping")
 	for bank in WORKSHOP.ROW_COUNTS.size():
 		var directory := room.get_node("BankDirectory%d"%bank) as Label3D
+		var reverse := room.get_node("BankDirectoryReverse%d"%bank) as Label3D
+		var backing := room.get_node("BankDirectoryBack%d"%bank) as MeshInstance3D
+		var backing_size: Vector3 = (backing.mesh as BoxMesh).size
+		expect(directory.text==reverse.text and directory.basis.z.dot(reverse.basis.z)<-.99,
+			"both travel directions see matching upright bank information")
+		expect(directory.position.z>backing.position.z+backing_size.z*.5 and reverse.position.z<backing.position.z-backing_size.z*.5,
+			"both directory faces stand clear of the backing")
+		expect(directory.visibility_range_end>WORKSHOP.SIDE_AISLE_X+2.0 and reverse.visibility_range_end==directory.visibility_range_end,
+			"directory remains visible from either bypass aisle")
+		expect(backing.material_override.shading_mode==BaseMaterial3D.SHADING_MODE_UNSHADED and room.get_node_or_null("BankDirectoryBack%dBody"%bank)==null,
+			"directory backing maintains contrast without blocking the aisle")
 		var area: Vector2 = directory.get_meta(&"sign_safe_area")
 		var text_size: Vector2 = WORKSHOP.SignFit.dimensions(directory)
 		expect(text_size.x<=area.x+.001 and text_size.y<=area.y+.001,"bank directory fits visible area")

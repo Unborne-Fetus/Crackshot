@@ -57,7 +57,7 @@ func _run() -> void:
 				var expected: Vector3 = transform*corners[indices[i]]+Vector3.UP*.006
 				check(vertices[i].is_equal_approx(expected), "road top is welded to the exact slab")
 				check(uv[i].is_equal_approx(Vector2(vertices[i].x,vertices[i].z)) and normals[i].y>.99,"road uses metre UVs and upward faces")
-				check(colors[i].is_equal_approx(Color(1,0,0)),"entire continuous lane receives the original road paint")
+				check(colors[i].is_equal_approx(Color(0,0,0,0)),"promenade uses dark textured pavement without blue luminous guides")
 	check(edges!=null and edges.material_override==Road.material() and edges.mesh.get_surface_count()==1,
 		"the separate perimeter finish uses the regular road material")
 	if edges!=null:
@@ -87,6 +87,38 @@ func _run() -> void:
 		check(shape.transform.is_equal_approx(Transform3D(data[0],data[1])) and box.size.is_equal_approx(data[2]) and
 			box.size.is_equal_approx(Vector3(10.8,.24,122.06)),
 			"central collision is the original width/height with the matching apron extension")
+	# Use the live indexed road and triangulator from the exact reported
+	# north seam. Matching the apron at every central-lane boundary point
+	# prevents the illuminated terrain line seen from the sloping approach.
+	var join := World.HUB_MAP+World.HUB_ROAD_OUTLET
+	var key: Vector2i = world._cell(join)
+	var strip_list: Array[Dictionary] = world._road_strips(key)
+	var real_strips: Array[Dictionary] = []
+	for strip: Dictionary in strip_list:
+		if strip.has("meridian_join"):
+			real_strips.append(strip)
+	check(not real_strips.is_empty(),"actual streamed road tags the narrow Meridian outlet only")
+	if not real_strips.is_empty():
+		var strip := real_strips[0]
+		var mesh := SurfaceTool.new()
+		mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var triangle := PackedVector2Array([join+Vector2(-8,-1),join+Vector2(-8,9),join+Vector2(8,-1)])
+		var datum: float = world.height_at(World.HUB_MAP)
+		var emitted := Road.emit_triangle(mesh,strip,triangle,Vector3(datum,datum,datum),join)
+		check(emitted>=3,"live outlet footprint triangulates at the exact seam")
+		if emitted>=3:
+			var arrays: Array = mesh.commit().surface_get_arrays(0)
+			var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+			var welds := 0
+			for i in verts.size():
+				if absf(verts[i].z)<.002:
+					welds+=1
+					check(absf(verts[i].y-(datum+.016))<.001 and colors[i].a<.005,
+						"outlet starts at the apron top and finish, not the raised standard asphalt")
+			check(welds>=2,"multiple intersections at the seam use the matching finish")
+			check(is_equal_approx(Road._finished_road_y(strip,join+Vector2(0,7),datum+.075),datum+.075),
+				"short longitudinal weld leaves the usual road bias intact beyond the join")
 	visual.free()
 	var sections: Array = [[36,16,360.0],[36,12,360.0],[8,10,460.0],[36,34,260.0],[36,10,260.0]]
 	for row: Array in sections:

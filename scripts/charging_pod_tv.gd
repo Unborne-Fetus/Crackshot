@@ -9,7 +9,7 @@ const AUDIO_NEAR_DB := -18.0
 const AUDIO_OFF_DB := -80.0
 const LOOK_BOOST_DB := 3.0
 const MUSIC_DUCK_DB := 5.0
-const FOCUSED_MUSIC_DUCK_DB := 60.0
+const MUSIC_FOCUS_MUTE_DB := -80.0
 const SCREEN_SIGHT_POINT := Vector3(-.047,0,-.189)
 var _player: VideoStreamPlayer
 var _display: SubViewport
@@ -100,10 +100,11 @@ func _process(delta: float) -> void:
 	_player.volume_db = target if target<=AUDIO_OFF_DB else lerpf(_player.volume_db,target,1.0-exp(-delta*13.0))
 	var duck := 0.0
 	if _player.is_playing() and not _player.paused and target>AUDIO_OFF_DB and _reel_audio_enabled():
-		# A nearby reel retains the ordinary 5 dB duck. A clear,
-		# direct view of the screen fades the score almost to silence.
-		# Keep distance weighting so a distant screen cannot mute music.
-		duck = music_duck_at_distance(sqrt(distance_squared),_look_boost/LOOK_BOOST_DB)
+		var focus := clampf(_look_boost/LOOK_BOOST_DB,0.0,1.0)
+		var distance := sqrt(distance_squared)
+		var proximity := 1.0-smoothstep(AUDIO_NEAR_METERS,AUDIO_FAR_METERS,distance)
+		var focus_in_range := focus*(1.0-smoothstep(AUDIO_FAR_METERS-.6,AUDIO_FAR_METERS,distance))
+		duck = lerpf(-MUSIC_DUCK_DB*proximity,MUSIC_FOCUS_MUTE_DB,focus_in_range)
 	_step_music_duck(delta,duck)
 	_clock += delta
 	if _clock<.20:
@@ -125,8 +126,10 @@ func _step_music_duck(delta: float, goal: float) -> void:
 			return
 		_music_duck = AudioEffectAmplify.new()
 		AudioServer.add_bus_effect(music,_music_duck)
-	var rate := 10.0 if goal<_music_duck.volume_db else 5.0
+	var rate := 10.0 if goal<_music_duck.volume_db else 8.5
 	_music_duck.volume_db = lerpf(_music_duck.volume_db,goal,1.0-exp(-delta*rate))
+	if goal==MUSIC_FOCUS_MUTE_DB and _music_duck.volume_db<goal+.2:
+		_music_duck.volume_db = goal
 	if goal==0.0 and _music_duck.volume_db>-.03:
 		_remove_music_duck()
 
@@ -168,10 +171,6 @@ func _physics_process(_delta: float) -> void:
 	# Looking through the cabinet or a wall should not focus the real screen.
 	if get_world_3d().direct_space_state.intersect_ray(sight).is_empty():
 		_look_boost = LOOK_BOOST_DB*weight
-
-static func music_duck_at_distance(distance: float,focus: float) -> float:
-	var proximity := 1.0-smoothstep(AUDIO_NEAR_METERS,AUDIO_FAR_METERS,distance)
-	return -lerpf(MUSIC_DUCK_DB,FOCUSED_MUSIC_DUCK_DB,clampf(focus,0.0,1.0))*proximity
 
 static func reel_volume_at_distance(distance: float) -> float:
 	if distance>=AUDIO_FAR_METERS:

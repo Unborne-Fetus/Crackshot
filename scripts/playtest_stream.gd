@@ -44,6 +44,7 @@ var _held_name := ""
 var _inflight_path := ""
 var _inflight_id := ""
 var _inflight_digest := ""
+var _inflight_file_digest := ""
 var _retry_after := 0
 var _retry_delay := 2000
 var _blocked := false
@@ -737,7 +738,7 @@ func _capacity_block(needed: int, names: Array[String]) -> int:
 func can_send_title_report() -> bool:
 	return enabled and not _endpoint.is_empty() and not _token.is_empty()
 
-func queue_title_report(description: String) -> String:
+func queue_title_report(description: String, screenshot: PackedByteArray = PackedByteArray()) -> String:
 	description = description.strip_edges()
 	if not can_send_title_report():
 		return "Pair a report inbox first, or export the report."
@@ -751,8 +752,8 @@ func queue_title_report(description: String) -> String:
 	var id := Crypto.new().generate_random_bytes(16).hex_encode()
 	if not _hex(id,32):
 		return "Couldn't create the report. Please retry."
-	var data := Reporter.title_report(version,description)
-	data.merge({"format":"crackshot-playtest-stream-v1","id":id,"duration_ms":0,"frames":[]},true)
+	var local := Reporter.title_report(version,description)
+	var data := _title_chunk(id,local.version,local.platform,description,Reporter.title_report_frame(screenshot))
 	var result := _write_chunk("chunk-"+_scope+"-"+id+".json",JSON.stringify(data).to_utf8_buffer(),_queued(true,false))
 	if result in [QueueBlock.FILE_LIMIT,QueueBlock.BYTE_LIMIT]:
 		return "Your queue is full. Export the report or retry after it drains."
@@ -760,6 +761,32 @@ func queue_title_report(description: String) -> String:
 		return "Couldn't save the report. Try exporting it instead."
 	_next_scan = 0
 	return ""
+
+# Match the streaming inbox schema, not the local export schema. The title
+# row is context only; it must never copy a parked campaign player's data.
+static func _title_chunk(id: String, build: String, platform: String, description: String, photo: Dictionary = {}) -> Dictionary:
+	return {"format":"crackshot-playtest-stream-v1","id":id,"version":build,"platform":platform,
+		"duration_ms":1,"note":description.left(300),"units":"Title-screen report; no gameplay was recorded.",
+		"timeline":[{"zone":"Title Screen","seconds_before_end":0.0,"movement":"TITLE SCREEN",
+			"position_m":[0,0,0],"velocity_mps":[0,0,0],"speed_mph":0.0,"heading_deg":0.0,
+			"bike":false,"grounded":false,"input_side":0.0,"input_forward":0.0,
+			"fps":0,"largest_frame_ms":0.0,"contacts":[]}],
+		"important":[0.0],"important_notes":[{"seconds_before_end":0.0,"description":description}],
+		"frames":[] if photo.is_empty() else [photo]}
+
+# Only repair the known title writer's old queue format. Ordinary reports
+# are never reserialized and the original remains on disk until receipted.
+static func _legacy_title_chunk(doc: Dictionary) -> Dictionary:
+	var rows: Variant = doc.get("timeline")
+	var notes: Variant = doc.get("important_notes")
+	if doc.get("source")!="title_screen" or not rows is Array or rows.size()!=1 \
+		or not rows[0] is Dictionary or rows[0].get("zone")!="Title Screen" \
+		or not notes is Array or notes.size()!=1 or not notes[0] is Dictionary \
+		or not notes[0].get("description") is String or notes[0].description.strip_edges().is_empty() \
+		or doc.get("duration_ms")!=0 or doc.get("frames")!=[] \
+		or not doc.get("version") is String or not doc.get("platform") is String:
+		return {}
+	return _title_chunk(doc.id,doc.version,doc.platform,notes[0].description)
 
 func _stage_held(names: Array[String]) -> int:
 	if _held.is_empty():
@@ -865,11 +892,19 @@ func _upload(name: String) -> void:
 	if hash.start(HashingContext.HASH_SHA256)!=OK or hash.update(payload)!=OK:
 		_backoff(DeliveryWait.LOCAL_READ)
 		return
-	var digest := hash.finish().hex_encode()
+	var file_digest := hash.finish().hex_encode()
 	var doc: Variant = JSON.parse_string(payload.get_string_from_utf8())
-	if not _hex(digest,64) or not doc is Dictionary or doc.get("id","")!=id or doc.get("format","")!="crackshot-playtest-stream-v1":
+	if not _hex(file_digest,64) or not doc is Dictionary or doc.get("id","")!=id or doc.get("format","")!="crackshot-playtest-stream-v1":
 		_defer_local(name,"Invalid JSON, report format or clip ID; original kept for recovery.")
 		return
+	var digest := file_digest
+	var repaired := _legacy_title_chunk(doc)
+	if not repaired.is_empty():
+		payload = JSON.stringify(repaired).to_utf8_buffer()
+		if hash.start(HashingContext.HASH_SHA256)!=OK or hash.update(payload)!=OK:
+			_backoff(DeliveryWait.LOCAL_READ)
+			return
+		digest = hash.finish().hex_encode()
 	_local_retry_at.erase(name)
 	_server_retry_at.erase(name)
 	_receipt_retry_at.erase(name)
@@ -877,6 +912,7 @@ func _upload(name: String) -> void:
 	_inflight_path = path
 	_inflight_id = id
 	_inflight_digest = digest
+	_inflight_file_digest = file_digest
 	var headers := PackedStringArray(["Content-Type: application/json","Authorization: Bearer "+_token,"X-Playtest-SHA256: "+digest])
 	if _request_payload(headers,payload)!=OK:
 		_clip_status[name]="Could not start HTTPS request."
@@ -907,8 +943,8 @@ func _finish_request(result: int, code: int, headers: PackedStringArray, body: P
 	var name := path.get_file()
 	var dir := DirAccess.open(spool_directory)
 	var received := enabled and result==HTTPRequest.RESULT_SUCCESS and valid_receipt(code,body,_inflight_id,_inflight_digest)
-	var confirmed_digest := _inflight_digest
-	var unmodified := received and dir!=null and not dir.is_link(name) and path==spool_directory.path_join(name) and _owned(name) and name.begins_with("chunk-"+_scope+"-") and FileAccess.get_sha256(path)==_inflight_digest
+	var confirmed_digest := _inflight_file_digest
+	var unmodified := received and dir!=null and not dir.is_link(name) and path==spool_directory.path_join(name) and _owned(name) and name.begins_with("chunk-"+_scope+"-") and FileAccess.get_sha256(path)==confirmed_digest
 	_forget_request()
 	if unmodified and DirAccess.remove_absolute(path)==OK:
 		_accepted_this_session += 1
@@ -986,6 +1022,7 @@ func _forget_request() -> void:
 	_inflight_path = ""
 	_inflight_id = ""
 	_inflight_digest = ""
+	_inflight_file_digest = ""
 
 func _backoff(reason: int) -> void:
 	_delivery_wait = reason

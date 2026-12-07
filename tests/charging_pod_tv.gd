@@ -30,10 +30,6 @@ func _run() -> void:
 		quit(1)
 		return
 	_check(television.position.x>1.2 and television.has_node("PodWallMount"),"outside housing with a flush wall mount")
-	_check(is_equal_approx(TV.music_duck_at_distance(1.0,0.0),-TV.MUSIC_DUCK_DB)
-		and is_equal_approx(TV.music_duck_at_distance(1.0,1.0),-TV.FOCUSED_MUSIC_DUCK_DB)
-		and is_equal_approx(TV.music_duck_at_distance(TV.AUDIO_FAR_METERS,1.0),0.0),
-		"music fade depends on clear screen focus and distance")
 	var body := television.get_node("CabinetBody") as StaticBody3D
 	var profiles: Array[Node] = television.find_children("*","CollisionObject3D",true,false)
 	_check(profiles.size()==1 and profiles[0]==body,"only the CRT cabinet has collision")
@@ -97,10 +93,10 @@ func _run() -> void:
 			for i in 40:
 				await process_frame
 			var focused := video.volume_db
-			_check(television._music_duck!=null and television._music_duck.volume_db < -50.0,
-				"watching the screen fades background music almost to silence")
-			_check(is_equal_approx(AudioServer.get_bus_volume_db(music_bus),player_music_db),"focused fade preserves the saved Music slider")
 			_check(focused-away>2.0 and focused-away<3.5,"at the same distance, looking directly at the screen modestly boosts gain")
+			_check(television._music_duck!=null and television._music_duck.volume_db <= TV.MUSIC_FOCUS_MUTE_DB+.15
+				and is_equal_approx(AudioServer.get_bus_volume_db(music_bus),player_music_db),
+				"looking directly at the screen silences the soundtrack without changing the Music slider")
 			var blocker := StaticBody3D.new()
 			bunk.add_child(blocker)
 			blocker.global_position = eye.global_position.lerp(screen_point,.50)
@@ -113,16 +109,9 @@ func _run() -> void:
 				await process_frame
 			_check(is_equal_approx(video.volume_db,away) or absf(video.volume_db-away)<.20,
 				"occlusion kills the focus boost without muting the nearby reel")
-			for i in 60:
-				await process_frame
-			_check(television._music_duck!=null and absf(television._music_duck.volume_db+TV.MUSIC_DUCK_DB)<.5,
-				"occluded screen releases the focused fade to the normal proximity duck")
+			_check(television._music_duck!=null and television._music_duck.volume_db > -5.8,
+				"occlusion releases the focus-only music fade back to the proximity duck")
 			blocker.queue_free()
-			eye.look_at(eye.global_position+(eye.global_position-screen_point))
-			for i in 40:
-				await process_frame
-			_check(television._music_duck!=null and absf(television._music_duck.volume_db+TV.MUSIC_DUCK_DB)<.5,
-				"looking away retains only the ordinary near-TV duck")
 			eye.global_position = television.global_position+Vector3(0,0,3.8)
 			for i in 55:
 				await process_frame

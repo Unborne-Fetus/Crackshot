@@ -4,6 +4,7 @@ extends Node3D
 
 const SUPER_DURATION: float = 6.0
 const SUPER_CHARGE_MAX := 100
+const SUPER_PASSIVE_INTERVAL := 3.0 # One point per three active seconds; defeats charge much faster.
 const SUPER_KILL_CHARGE := 20
 const SUPER_COMMANDER_CHARGE := 50
 const GRENADE_COOLDOWN: float = 3.0
@@ -67,6 +68,7 @@ const Awareness = preload("res://scripts/combat_awareness.gd")
 var awareness_squad: Callable
 var neighboring_fire_listener: Callable
 var wildlife_projectile_listener: Callable
+var foliage_visual_listener: Callable
 const FALL_OFF_START := [3.8, 29.0, 12.0, 220.0]
 const FALL_OFF_FLOOR := [0.13, 0.50, 0.44, 0.97]
 const RIFLE_RANGE := 3000.0
@@ -79,7 +81,9 @@ const AUTO_RECOVERY_TEMP := 0.12
 const LETHAL_HEAD_DAMAGE := 1000000.0
 const VIEW_KICK := [1.50, 0.63, 1.0, 1.68]
 const VIEW_RETURN := [6.7, 13.0, 8.0, 5.8]
-const REPORT_VOLUME := [-9.0, -13.5, -10.0, -8.5]
+const REPORT_VOLUME := [-7.0, -11.5, -8.0, -6.5]
+const REPORT_TAKES: Array[StringName] = [&"scatter",&"automatic",&"pistol",&"long"]
+var _report_takes := {}
 const DEADLOCK_DAMAGE := 180.0
 const SHOTGUN_PRESSURE_RANGE := 9.0
 const SHOTGUN_CONTACT_LIM := 2.65
@@ -97,10 +101,10 @@ const GridlineFinish := preload("res://scripts/gridline_finish.gd")
 const GridlineOpalite := preload("res://scripts/gridline_opalite.gd")
 const Viewmodels = preload("res://scripts/arsenal_models.gd")
 const WEAPONS := [
-	{"name": "Breakbeam Shotgun", "super": "CLOSE COLLAPSE", "detail": "Semi-automatic. Super: +50% pellet damage with a much tighter spread.", "capacity": SHOTGUN_CAPACITY, "reload": 0.88, "interval": SHOTGUN_SEMI_INTERVAL, "damage": 35.0, "range": 46.5, "spread": 0.087, "pellets": 10, "auto": false, "accent": Color("#ffb36d")},
-	{"name": "Gridline Automatic", "super": "COLD CIRCUIT", "detail": "Burst fire to manage heat. Coolant prevents overheating until the conversion ends.", "capacity": 40, "reload": 0.92, "interval": 0.064, "damage": 23.0, "range": 186.0, "spread": 0.018, "pellets": 1, "auto": true, "accent": Color("#64e9d0")},
+	{"name": "Breakbeam", "super": "CLOSE COLLAPSE", "detail": "Semi-automatic. Super: +50% pellet damage with a much tighter spread.", "capacity": SHOTGUN_CAPACITY, "reload": 0.88, "interval": SHOTGUN_SEMI_INTERVAL, "damage": 35.0, "range": 46.5, "spread": 0.087, "pellets": 10, "auto": false, "accent": Color("#ffb36d")},
+	{"name": "Gridline", "super": "COLD CIRCUIT", "detail": "Burst fire to manage heat. Coolant prevents overheating until the conversion ends.", "capacity": 40, "reload": 0.92, "interval": 0.064, "damage": 23.0, "range": 186.0, "spread": 0.018, "pellets": 1, "auto": true, "accent": Color("#64e9d0")},
 	{"name": "Blondie's Gun", "super": "TIME STOP", "detail": "One clean hit takes down a regular enemy. Time Stop freezes the world while you move and fire.", "capacity": 6, "reload": 1.5, "interval": 0.25, "damage": 31.0, "range": 96.0, "spread": 0.012, "pellets": 1, "auto": false, "accent": Color("#c09cff")},
-	{"name": "Farline Rifle", "super": "THROUGH LINE", "detail": "Head hits refill the magazine. Super: twice the rate and 50% more damage.", "capacity": RIFLE_CAPACITY, "reload": 1.04, "interval": 0.82, "damage": 116.0, "range": RIFLE_RANGE, "spread": 0.0, "pellets": 1, "auto": false, "accent": Color("#8ab8ff")},
+	{"name": "Longbreath", "super": "THROUGH LINE", "detail": "Head hits refill the magazine. Super: twice the rate and 50% more damage.", "capacity": RIFLE_CAPACITY, "reload": 1.04, "interval": 0.82, "damage": 116.0, "range": RIFLE_RANGE, "spread": 0.0, "pellets": 1, "auto": false, "accent": Color("#8ab8ff")},
 ]
 const WEAPON_ACTIONS := [&"weapon_1", &"weapon_2", &"weapon_3", &"weapon_4"]
 
@@ -119,6 +123,9 @@ var _inspect_rng := RandomNumberGenerator.new()
 var _inspect_last_offset := Vector3.ZERO
 var _suit_last_offset := Vector3.ZERO
 var _mirror_last_offset := Vector3.ZERO
+var _scenery_last_offset := Vector3.ZERO
+var held_scenery_clearance := true
+var _scenery_query := PhysicsRayQueryParameters3D.new()
 var _hip_draw_last_offset := Vector3.ZERO
 const HIP_DRAW_SECONDS := .38
 const HIP_STOW_SECONDS := .34
@@ -176,6 +183,7 @@ var last_weapon_slot := -1
 var magazines: Array[int] = [SHOTGUN_CAPACITY, 40, int(WEAPONS[PISTOL_SLOT]["capacity"]), RIFLE_CAPACITY]
 var super_remaining: float = 0.0
 var super_charge := 0
+var _super_passive_elapsed := 0.0
 var _temporary_rifle_mag := RIFLE_SUPER_CAPACITY
 var _reloading_temporary := false
 var _pistol_shot_side := 0
@@ -186,6 +194,7 @@ var hit_flash: float = 0.0
 var _melee_remaining: float = 0.0
 var _melee_elapsed: float = MELEE_DURATION
 var _finisher_style: int = 0
+var _finisher_sidearm_visible := false
 var _next_finisher: int = 0
 const MELEE_CHAIN_LIMIT := 3
 const MELEE_CHAIN_DISTANCE := 4.75
@@ -239,6 +248,8 @@ const SIDEARM_CASE_COUNT := 6
 const SIDEARM_CASE_LIMIT := 24
 var _sidearm_cases: Array[Dictionary] = []
 var _sidearm_case_mesh: CylinderMesh
+var _sidearm_case_lip: TorusMesh
+var _sidearm_case_inset: CylinderMesh
 var _reload_shell_count := 0
 var _equip_remaining: float = 0.0
 var _pending_fire_remaining: float = 0.0
@@ -257,7 +268,10 @@ var _models: Array[Node3D] = []
 var _viewmodel_rigs: Array[Dictionary] = []
 var _model_artist: RefCounted
 var _gridline_opalite: RefCounted
+const ProjectileFeedback := preload("res://scripts/projectile_feedback.gd")
 var _effects: Array[Dictionary] = []
+var _impact_feedback := ProjectileFeedback.new()
+var _surface_marks: Array[MeshInstance3D] = []
 var _shot_visuals: Array[Dictionary] = []
 var _grenades: Array[Dictionary] = []
 var _commander_rockets: Array[Dictionary] = []
@@ -367,6 +381,7 @@ func reset_arsenal() -> void:
 		if is_instance_valid(r["mesh"]):
 			r["mesh"].queue_free()
 	_effects.clear()
+	_clear_surface_marks()
 	for case in _sidearm_cases:
 		if is_instance_valid(case.node):
 			case.node.queue_free()
@@ -390,6 +405,7 @@ func reset_arsenal() -> void:
 	last_weapon_slot = -1
 	super_remaining = 0.0
 	super_charge = 0
+	_super_passive_elapsed = 0.0
 	grenade_remaining = 0.0
 	hit_flash = 0.0
 	_shot_cooldowns.fill(0.0)
@@ -442,6 +458,7 @@ func activate_super() -> bool:
 		return false
 	_cancel_inspect()
 	super_charge = 0
+	_super_passive_elapsed = 0.0
 	super_remaining = SUPER_DURATION
 	_temporary_rifle_mag = RIFLE_SUPER_CAPACITY
 	_reloading_temporary = false
@@ -474,6 +491,18 @@ func reload_weapon() -> bool:
 	_reload_remaining = _reload_duration
 	_play_sound(&"reload", 1.0, -16.0)
 	return true
+
+func tick_passive_super(delta: float, roaming: bool) -> void:
+	if super_charge>=SUPER_CHARGE_MAX or super_remaining>0.0:
+		_super_passive_elapsed = 0.0
+		return
+	if not roaming or delta<=0.0 or not is_finite(delta):
+		return
+	_super_passive_elapsed += delta
+	var earned := floori((_super_passive_elapsed+0.000001)/SUPER_PASSIVE_INTERVAL)
+	if earned>0:
+		_super_passive_elapsed = maxf(0.0,_super_passive_elapsed-earned*SUPER_PASSIVE_INTERVAL)
+		super_charge = mini(super_charge+earned,SUPER_CHARGE_MAX)
 
 func tick_timers(delta: float) -> void:
 	_breach_hand_time = maxf(0.0,_breach_hand_time-delta)
@@ -528,7 +557,9 @@ func tick_timers(delta: float) -> void:
 				for i in _reload_shell_count:
 					var seat := full*(1.0-WeaponHandling.shell_seat_phase(i,_reload_shell_count))
 					if before_reload>seat and _reload_remaining<=seat:
-						# Alternate the impact variant, not the number of seated rounds.
+						# Each visible insertion commits once. Swapping or firing
+						# during the next pickup retains this already seated shell.
+						magazines[0] = mini(SHOTGUN_CAPACITY,magazines[0]+1)
 						_play_sound(&"shell_seat" if i%2==0 else &"seat",1.06 if i%2==0 else .90,-18.0)
 			else:
 				var seat := full*float([0.43,0.34,0.335,0.31][_reload_slot])
@@ -600,6 +631,14 @@ func request_fire() -> bool:
 		_pending_fire_remaining = 0.0
 		return false
 	if not active or input_suspended or not is_instance_valid(_camera) or is_melee_active():
+		return false
+	if slot==0 and _reload_slot==0 and _reload_remaining>0.0 and _reload_shell_count>0 and magazines[0]>0:
+		_reload_remaining = 0.0
+		_reload_slot = -1
+		_reload_shell_count = 0
+		# Leave a short return-to-ready beat; preserve the existing rate limit.
+		_equip_remaining = maxf(_equip_remaining,.11)
+		_pending_fire_remaining = _fire_lock_remaining()+FIRE_BUFFER_WINDOW
 		return false
 	var lock_time: float = _fire_lock_remaining()
 	if lock_time <= 0.0:
@@ -679,6 +718,9 @@ func _process(delta: float) -> void:
 	if is_melee_active():
 		melee_lower = smoothstep(0.0, 0.085, _melee_elapsed) * (1.0 - smoothstep(MELEE_RECOVERY_START, MELEE_DURATION, _melee_elapsed))
 	_grenade_stow = move_toward(_grenade_stow, 1.0 if is_grenade_prepared() else 0.0, delta * 9.0)
+	var sidearm_finish := _melee_elapsed<MELEE_DURATION and _melee_chain_time<=0.0 and FINISHERS.uses_sidearm(_finisher_style)
+	_sync_finisher_sidearm(sidearm_finish)
+	var draw_slot := PISTOL_SLOT if sidearm_finish else slot
 	var stock_sweep := _melee_elapsed<MELEE_DURATION and FINISHERS.uses_weapon(_finisher_style)
 	var equip := 1.0-smoothstep(0.0,1.0,1.0-clampf(_equip_remaining/0.13,0.0,1.0))
 	var dip: float = (0.0 if stock_sweep else equip*0.24 + melee_lower * 0.52) + smoothstep(0.0, 1.0, _grenade_stow) * 0.26
@@ -695,19 +737,26 @@ func _process(delta: float) -> void:
 	var tucking: bool = active and (_melee_chain_time>0.0 or (_stance_blocks_fire() and not is_super_handling()))
 	_sprint_blend = move_toward(_sprint_blend, 1.0 if tucking else 0.0, delta * (8.0 if tucking else 10.0))
 	var chest: float = smoothstep(0.0, 1.0, _sprint_blend)
-	if _viewmodel_rigs.size() > slot:
-		var rig: Dictionary = _viewmodel_rigs[slot]
+	if _viewmodel_rigs.size() > draw_slot:
+		var rig: Dictionary = _viewmodel_rigs[draw_slot]
 		if rig.has("inspect_restore"):
 			WeaponInspect.clear_parts(rig)
-		rig["temporary_reload"] = _reloading_temporary
-		_model_artist.apply_pose(rig,reload_fraction,loading,_shot_pose,1.0-clampf(_equip_remaining/0.13,0.0,1.0),maxi(1,_reload_shell_count))
-		_pose_super_form(rig)
-		if _reward_active(&"minigun"):
-			_rotor_angle = fposmod(_rotor_angle + delta*24.0*_shot_pose,TAU)
-		_model_artist.update_reward_shell(rig,_reward_active(&"minigun") or _reward_active(&"rocket"),_rotor_angle)
-		if slot==1:
-			_model_artist.apply_automatic_heat(rig,_auto_heat if _infinite_auto() else 0.0)
-			GridlineFinish.sync_heat(rig)
+		if sidearm_finish:
+			# Same in-game prop and fitted hands, but no ammo or slot side effects.
+			var pulse := clampf(1.0-(_melee_elapsed-MELEE_IMPACT)/.14,0.0,1.0) \
+				if FINISHERS.sidearm_pulse(_finisher_style) and _melee_elapsed>=MELEE_IMPACT else 0.0
+			_model_artist.apply_pose(rig,0.0,false,pulse,1.0)
+			_model_artist.apply_form(rig,0.0,pulse)
+		else:
+			rig["temporary_reload"] = _reloading_temporary
+			_model_artist.apply_pose(rig,reload_fraction,loading,_shot_pose,1.0-clampf(_equip_remaining/0.13,0.0,1.0),maxi(1,_reload_shell_count))
+			_pose_super_form(rig)
+			if _reward_active(&"minigun"):
+				_rotor_angle = fposmod(_rotor_angle + delta*24.0*_shot_pose,TAU)
+			_model_artist.update_reward_shell(rig,_reward_active(&"minigun") or _reward_active(&"rocket"),_rotor_angle)
+			if slot==1:
+				_model_artist.apply_automatic_heat(rig,_auto_heat if _infinite_auto() else 0.0)
+				GridlineFinish.sync_heat(rig)
 	var bob_intensity: float = 0.0
 	if is_instance_valid(_actor):
 		bob_intensity = clampf(Vector2(_actor.velocity.x, _actor.velocity.z).length() * 0.0019, 0.0, 0.020)
@@ -733,7 +782,7 @@ func _process(delta: float) -> void:
 		target_pos += (movement.pos as Vector3)+Vector3(.03,-.63,.14)*smoothstep(0.0,1.0,_climb_blend)
 	# Smooth the ordinary grip pose independently; don't feed last frame's
 	# inspection offset back into movement/draw/cancel recovery.
-	_view.position = (_view.position-_inspect_last_offset-_suit_last_offset-_mirror_last_offset-_hip_draw_last_offset).lerp(target_pos, 1.0 - exp(-delta * (44.0 if stock_sweep else 24.0)))
+	_view.position = (_view.position-_inspect_last_offset-_suit_last_offset-_mirror_last_offset-_scenery_last_offset-_hip_draw_last_offset).lerp(target_pos, 1.0 - exp(-delta * (44.0 if stock_sweep else 24.0)))
 	var rifle_tuck := Vector3(0.20, 0.91, -0.42) * chest
 	_view.rotation = Vector3(_shot_pose * 0.12 * float(VIEW_KICK[slot]) + dip*1.3-hands_working.x*0.15+changeover*0.18, hands_working.y*0.24-equip*0.23, sin(t)*bob_intensity*0.55-hands_working.z*0.33+changeover*0.13-equip*0.25) + rifle_tuck
 	if stock_sweep:
@@ -764,6 +813,7 @@ func _process(delta: float) -> void:
 	_clear_held_gear_from_suit()
 	_fit_held_at_mirror()
 	_align_reward_muzzle()
+	_clear_held_gear_from_scenery()
 	_flush_shot_visuals()
 	_update_suit_links()
 	if _gridline_opalite!=null:
@@ -771,6 +821,21 @@ func _process(delta: float) -> void:
 			super_remaining/SUPER_DURATION)
 		if slot==1 and _viewmodel_rigs.size()>1:
 			Viewmodels.GridlineConcept.update_liquid(_viewmodel_rigs[1],super_remaining/SUPER_DURATION,_gridline_opalite.tilt)
+
+func _sync_finisher_sidearm(present: bool) -> void:
+	if present==_finisher_sidearm_visible or _models.size()<=PISTOL_SLOT:
+		return
+	_finisher_sidearm_visible = present
+	_hip_animation = 0
+	_hip_stow_visible = false
+	_models[PISTOL_SLOT].transform = Transform3D.IDENTITY
+	for i in _models.size():
+		_models[i].visible = i==(PISTOL_SLOT if present else slot)
+	if not present:
+		_show_slot()
+
+func _rendered_slot() -> int:
+	return PISTOL_SLOT if _hip_stow_visible or _finisher_sidearm_visible else slot
 
 func _update_hip_presentation(delta: float) -> void:
 	_hip_draw_last_offset = Vector3.ZERO
@@ -783,7 +848,7 @@ func _update_hip_presentation(delta: float) -> void:
 		pistol.visible = slot==PISTOL_SLOT
 		_models[slot].show()
 		_hip_stow_visible = false
-	var held_sidearm := slot==PISTOL_SLOT and _view.visible
+	var held_sidearm := _rendered_slot()==PISTOL_SLOT and _view.visible
 	var point: Vector3 = _player_skin.hip_draw_reference()
 	var allows_animation := active and not input_suspended and _view.visible and point.is_finite() \
 		and not aiming and not is_inspecting() and not is_melee_active() \
@@ -839,13 +904,80 @@ func _update_hip_presentation(delta: float) -> void:
 
 func _fit_held_at_mirror() -> void:
 	_mirror_last_offset = Vector3.ZERO
-	if not is_instance_valid(atrium_held_barrier) or not _view.visible or slot>=_models.size():
+	var draw_slot := _rendered_slot()
+	if not is_instance_valid(atrium_held_barrier) or not _view.visible or draw_slot>=_models.size():
 		return
-	var shrink: float = atrium_held_barrier.held_clearance_scale(_camera.global_position,_models[slot])
+	var shrink: float = atrium_held_barrier.held_clearance_scale(_camera.global_position,_models[draw_slot])
 	if shrink<1.0:
 		_mirror_last_offset = _view.position*(shrink-1.0)
 		_view.position += _mirror_last_offset
 		_view.scale = Vector3.ONE*shrink
+
+# Keep the prop and both hands together when the real world occludes the
+# viewmodel. This adjusts draw transforms only, never the shot/aim origin.
+func _clear_held_gear_from_scenery() -> void:
+	_scenery_last_offset = Vector3.ZERO
+	var rendered_slot := _rendered_slot()
+	if not held_scenery_clearance or is_instance_valid(atrium_held_barrier) or not _view.visible \
+		or _viewmodel_rigs.size()<=rendered_slot or not is_instance_valid(_barrel_end):
+		return
+	var space := get_world_3d().direct_space_state
+	var eye := _camera.global_position
+	var rig: Dictionary = _viewmodel_rigs[rendered_slot]
+	_scenery_query.collision_mask = BLAST_COVER_LAYER
+	_scenery_query.exclude = _exclusions()
+	_scenery_query.hit_from_inside = true
+	_scenery_query.from = eye
+	var allowed := _held_scenery_room(space,eye,rig)
+	if allowed<.17:
+		_view.hide()
+		return
+	# A clear ordinary carry is never changed. For a partly blocked carry,
+	# turn the supported prop sideways across the chest before using depth
+	# compression. Inspect/reload/transfer still keep their authored poses.
+	var can_fold := not _hip_stow_visible and not is_inspecting() and not is_melee_active() \
+		and not is_grenade_prepared() and not is_super_handling() and _reload_remaining<=0.0 \
+		and _climb_blend<.15 and _hip_animation==0
+	if allowed<.94 and can_fold:
+		var normal_pose := _view.transform
+		var amount := smoothstep(.0,.40,1.0-allowed)
+		var sideways := Vector3(.038,-.070,-.012)*amount
+		_view.position += sideways
+		_view.rotation += Vector3(-.07,1.31,-.14)*amount
+		var folded := _held_scenery_room(space,eye,rig)
+		if folded>allowed+.025:
+			_scenery_last_offset=sideways
+			allowed=folded
+		else:
+			_view.transform=normal_pose
+	# Collision is still authoritative in acute corners and during special
+	# animations. No preceding frame can distort the clear-space rig.
+	if allowed<.999:
+		var compression := _view.position*(allowed-1.0)
+		_scenery_last_offset += compression
+		_view.position += compression
+		_view.scale *= allowed
+
+func _held_scenery_room(space:PhysicsDirectSpaceState3D,eye:Vector3,rig:Dictionary) -> float:
+	var tip: Vector3 = rig.chassis.to_global(rig.muzzle) if _hip_stow_visible or _finisher_sidearm_visible else _barrel_end.global_position
+	var beside := _camera.global_basis.x*.067*_view.scale.x
+	var above := _camera.global_basis.y*.048*_view.scale.y
+	var probes := PackedVector3Array([tip,tip+beside+above,tip-beside])
+	if rig.get("secondary",null)!=null and rig.secondary.visible and not _hip_stow_visible and not _finisher_sidearm_visible:
+		probes.append(_second_barrel_end.global_position)
+	for hand: Node3D in [rig.firing,rig.offhand]:
+		if hand.visible:
+			probes.append(hand.to_global(Vector3(0,-.02,.08)))
+	var allowed := 1.0
+	for probe in probes:
+		var reach := eye.distance_to(probe)
+		if reach<=.05:
+			continue
+		_scenery_query.to = probe
+		var contact := space.intersect_ray(_scenery_query)
+		if not contact.is_empty():
+			allowed=minf(allowed,clampf((eye.distance_to(contact.position)-.028)/reach,0.0,1.0))
+	return allowed
 
 func _hip_view_pose() -> Vector3:
 	var pose := REST_POSE+Vector3(HAND_HELD_NUDGE[slot])
@@ -865,7 +997,7 @@ func _clear_held_gear_from_suit() -> void:
 		var utility_probes := PackedVector3Array([_utility_hand.to_global(Vector3(0,-.09,.19)),
 			_utility_hand.to_global(Vector3(0,-.09,-.08))])
 		_utility_hand.global_position += _player_skin.held_gear_clearance(_camera,utility_probes)
-	var rendered_slot := PISTOL_SLOT if _hip_stow_visible else slot
+	var rendered_slot := _rendered_slot()
 	if not _view.visible or _viewmodel_rigs.size()<=rendered_slot:
 		return
 	var rig: Dictionary = _viewmodel_rigs[rendered_slot]
@@ -1079,6 +1211,11 @@ func _tick_finisher(previous: float, delta: float) -> void:
 	if not is_instance_valid(_actor):
 		return
 	var t := _melee_elapsed
+	if _finisher_style==FINISHERS.EMPTY_SIDEARM and is_instance_valid(_melee_target):
+		for phase: float in FINISHERS.EMPTY_CLICK_BEATS:
+			var beat := phase*MELEE_DURATION
+			if previous<beat and t>=beat:
+				_play_sound(&"finisher_click",1.0,-13.0,FINISHERS.empty_click())
 	var motion: float = smoothstep(0.0, 0.26, t) - smoothstep(0.0, 0.26, previous)
 	var feet_before: Vector3 = _actor.global_position
 	if _finisher_approach > 0.0 and motion > 0.0:
@@ -1206,6 +1343,7 @@ func _finish_melee(keep_chain_count: bool=false) -> void:
 	if not keep_chain_count:
 		_melee_chain_count = 0
 	_melee_elapsed = MELEE_DURATION
+	_sync_finisher_sidearm(false)
 	if is_instance_valid(_melee_target) and _melee_target.has_method(&"end_finisher"):
 		_melee_target.call(&"end_finisher")
 	_melee_target = null
@@ -1290,8 +1428,11 @@ func _start_melee(target: CollisionObject3D) -> bool:
 	_reload_remaining = 0.0
 	_reload_slot = -1
 	_melee_target = target
-	_finisher_style = int(FINISHERS.NORMAL_STYLES[_next_finisher])
-	_next_finisher = (_next_finisher + 1) % FINISHERS.NORMAL_STYLES.size()
+	if magazines[PISTOL_SLOT] <= 0:
+		_finisher_style = FINISHERS.EMPTY_SIDEARM
+	else:
+		_finisher_style = int(FINISHERS.SIDEARM_STYLES[_next_finisher % FINISHERS.SIDEARM_STYLES.size()])
+		_next_finisher = (_next_finisher + 1) % FINISHERS.SIDEARM_STYLES.size()
 	_melee_remaining = MELEE_COOLDOWN
 	_melee_elapsed = 0.0
 	_finisher_basis = _camera.global_basis
@@ -1425,7 +1566,14 @@ func _resolve_melee_hit() -> void:
 		_actor.call(&"add_melee_kill")
 	var weight := FINISHERS.impact_pitch(_finisher_style)
 	var tint := FINISHERS.impact_tint(_finisher_style)
-	_play_sound(&"blade", weight, -8.0)
+	if FINISHERS.uses_sidearm(_finisher_style):
+		var pulse := FINISHERS.sidearm_pulse(_finisher_style)
+		_play_sound(&"pistol" if pulse else &"close_impact",weight,-10.0)
+		if pulse and _view.visible and _viewmodel_rigs.size()>PISTOL_SLOT:
+			var sidearm: Dictionary = _viewmodel_rigs[PISTOL_SLOT]
+			_puff(sidearm.chassis.to_global(sidearm.muzzle),tint,.044,.062,.22,null,.37)
+	else:
+		_play_sound(&"blade",weight,-8.0)
 	hit_flash = 0.28
 	# A soft contact flash plus short flecks exposes the target instead of
 	# covering it with two giant opaque polygons at punching distance.
@@ -1521,6 +1669,7 @@ func _fire_round(locked: Dictionary) -> bool:
 		gun_color = gun_color.lerp(Color.WHITE, 0.32)
 	var origin: Vector3 = _camera.global_position
 	var visuals: Array[Dictionary] = []
+	var trail_tip := Vector3.INF
 	var basis: Basis = _camera.global_basis
 	var forward: Vector3 = -basis.z
 	if not locked.is_empty():
@@ -1541,19 +1690,22 @@ func _fire_round(locked: Dictionary) -> bool:
 		var direction: Vector3 = (forward + basis.x * offset.x + basis.y * offset.y).normalized()
 		var end: Vector3 = _damage_ray(origin, direction, shot_range, damage, pierce, gun_color,
 			falloff_start, falloff_floor, int(DESTRUCTION_TIERS[slot]), breached_this_shot, slot, is_super, pressure_this_shot, cues)
-		if i==0 and wildlife_projectile_listener.is_valid():
-			wildlife_projectile_listener.call(origin,end)
-		# Standard non-energy roles already get muzzle/impact cues. Emitting
-		# a full ray-length mesh made those cues read like persistent beams.
-		if (is_super or slot==1) and (i == 0 or is_super or i % 2 == 0):
-			var line_life := 0.078 if slot==3 else (0.044 if is_super else 0.030)
-			var line_width := 0.026 if slot==3 else (0.018 if is_super else 0.009)
-			visuals.append({"end":end,"life":line_life,"radius":line_width})
+		if i==0:
+			if wildlife_projectile_listener.is_valid():
+				wildlife_projectile_listener.call(origin,end)
+			if foliage_visual_listener.is_valid():
+				foliage_visual_listener.call(origin,end)
+			if slot in [0,PISTOL_SLOT,3]:
+				trail_tip = end
+		# Full-length energy art belongs only to Gridline. Kinetic
+		# Supers and the earned minigun retain local muzzle/impact cues.
+		if _uses_gridline_beam() and i==0:
+			visuals.append({"end":end,"life":.044 if is_super else .030,"radius":.018 if is_super else .009})
 	_flush_combat_cues(cues,origin)
 	_report_fire(origin,float([70.0,59.0,39.0,105.0][slot]))
 	var flare := float([0.19,0.071,0.026,0.17][slot])
 	_queue_shot_visual(origin,forward,gun_color,flare+(0.07 if is_super and slot!=PISTOL_SLOT else 0.0),visuals,
-		0.074 if slot==3 else (0.10 if slot==0 else 0.0),{},_pistol_shot_side)
+		0.074 if slot==3 else (0.10 if slot==0 else 0.0),{},_pistol_shot_side,trail_tip)
 	if is_instance_valid(_actor) and _actor.has_method(&"apply_weapon_recoil"):
 		var yaw_sign: float = -1.0 if _i % 2 == 0 else 1.0
 		_actor.call(&"apply_weapon_recoil", float(RECOIL_PITCH[slot]), yaw_sign * float(RECOIL_YAW[slot]))
@@ -1679,6 +1831,7 @@ func _damage_ray(origin: Vector3, direction: Vector3, shot_range: float, damage:
 			return end
 		var collider: Node = found["collider"] as Node
 		var point: Vector3 = found["position"]
+		var surface_normal: Vector3 = found.get("normal",-direction)
 		if not is_instance_valid(collider):
 			return point
 		var effective_damage := damage*penetration_scale
@@ -1704,7 +1857,7 @@ func _damage_ray(origin: Vector3, direction: Vector3, shot_range: float, damage:
 			if bool(collider.call(&"damage_at", effective_damage, point, radius, tier)):
 				hit_flash = 0.13
 			_surface_report(breached_this_shot, collider, point, true)
-			_puff(point, Color("#e6bd90"), 0.060, 0.15)
+			_projectile_contact(point,surface_normal,Color("#e6bd90"),.060,.15)
 			if exit.is_finite() and origin.distance_squared_to(exit)<origin.distance_squared_to(end):
 				var check := excluded.duplicate()
 				check.append(found["rid"])
@@ -1714,13 +1867,17 @@ func _damage_ray(origin: Vector3, direction: Vector3, shot_range: float, damage:
 					excluded = check
 					cover_crossed = true
 					penetration_scale = float(SOFT_COVER_DAMAGE[role])
-					_puff(exit,Color("#e6bd90"),0.050,0.13)
+					_projectile_contact(exit,direction,Color("#e6bd90"),.050,.13)
 					from = exit
 					continue
 			return point
 		if collider.has_method(&"take_damage"):
 			var distance := origin.distance_to(point)
 			var critical := not cover_crossed and role in [0,1,2,3] and (role!=0 or distance<=SHOTGUN_CONTACT_LIM) and _is_enemy_head(collider,int(found.get("shape",-1)))
+			var resolved_shape := int(found.get("shape",-1))
+			var sentry_head := role==PISTOL_SLOT and not cover_crossed and collider.has_method(&"is_sidearm_head_hit") \
+				and bool(collider.call(&"is_sidearm_head_hit",resolved_shape))
+			critical = critical or sentry_head
 			if role == 3:
 				effective_damage *= pow(0.72, n)
 				if critical:
@@ -1738,7 +1895,7 @@ func _damage_ray(origin: Vector3, direction: Vector3, shot_range: float, damage:
 			# Any such pellet carries the whole contact impact so spread, pose
 			# and the narrow fitted hitboxes cannot turn a hit into a chip.
 			var contact := not cover_crossed and role==0 and distance <= SHOTGUN_CONTACT_LIM and _is_regular_enemy(collider)
-			if contact or (role==PISTOL_SLOT and not cover_crossed and _is_regular_enemy(collider)):
+			if contact or (role==PISTOL_SLOT and not cover_crossed and _allows_sidearm_finish(collider,critical,sentry_head)):
 				effective_damage = maxf(effective_damage,float(collider.get("health"))+1.0)
 			var heavy_impact := role==0 and distance<=SHOTGUN_PRESSURE_RANGE and not pressure_this_shot.has(collider.get_instance_id())
 			var was_alive := collider.is_in_group(&"arena_enemy") and "health" in collider and float(collider.get("health"))>0.0
@@ -1750,7 +1907,7 @@ func _damage_ray(origin: Vector3, direction: Vector3, shot_range: float, damage:
 					Awareness.report_injury(collider as Node3D,point,origin)
 			if critical or heavy_impact:
 				var impact_tint := Color("#ffe39b") if critical or contact else tint.lightened(0.38)
-				_puff(point, impact_tint, 0.18 if contact else (0.11 if critical else 0.14), 0.24, 2.15)
+				_projectile_contact(point,surface_normal,impact_tint,.105 if contact else .075,.15)
 				if not breached_this_shot.has(&"body_audio"):
 					breached_this_shot[&"body_audio"] = true
 					_play_sound(&"critical" if critical else &"close_impact", 1.0, -16.0)
@@ -1762,7 +1919,7 @@ func _damage_ray(origin: Vector3, direction: Vector3, shot_range: float, damage:
 			if role == 0 or role == 1:
 				_apply_weapon_pressure(collider, direction, origin.distance_to(point), role, role_super, pressure_this_shot)
 			hit_flash = 0.24 if critical or contact else maxf(hit_flash, 0.13)
-			_puff(point, tint, 0.055, 0.115)
+			_projectile_contact(point,surface_normal,tint,.055,.115)
 			if n + 1 < pierce and (role != 3 or collider.is_in_group(&"arena_enemy")):
 				excluded.append(found["rid"])
 				from = point + direction * 0.018
@@ -1770,13 +1927,59 @@ func _damage_ray(origin: Vector3, direction: Vector3, shot_range: float, damage:
 				continue
 		else:
 			_surface_report(breached_this_shot, collider, point)
-			_puff(point, Color("#e6bd90"), 0.042, 0.10)
+			_projectile_contact(point,surface_normal,Color("#e6bd90"),.044,.10)
+			if _marks_kinetic_scenery(role) and collider is StaticBody3D and not collider.is_in_group(&"arena_enemy"):
+				_mark_static_hit(collider,point,surface_normal)
 		return point
 	return end
+
+# Directional visual feedback on the existing resolved hit; it has no
+# collision and never affects damage, penetration, spread, or ammo.
+func _projectile_contact(at: Vector3, normal: Vector3, tint: Color, size: float, life: float) -> void:
+	var fx := _impact_feedback.chips(tint)
+	add_child(fx)
+	fx.global_transform = ProjectileFeedback.pose(at,normal,size)
+	_effects.append({"mesh":fx,"life":life,"total":life,"grow":0.0,"opacity":.68})
+
+# Reward minigun uses Gridline's slot but fires kinetic rounds. Actual
+# Gridline energy, explosive rockets and character hitboxes remain excluded.
+func _marks_kinetic_scenery(role:int) -> bool:
+	return role in [0,PISTOL_SLOT,3] or (role==1 and _reward_active(&"minigun"))
+
+func _mark_static_hit(surface: StaticBody3D, at: Vector3, normal: Vector3) -> void:
+	if not normal.is_finite() or normal.length_squared()<.5:
+		return
+	while not _surface_marks.is_empty() and (not is_instance_valid(_surface_marks.front()) or _surface_marks.size()>=ProjectileFeedback.MARK_CAP):
+		# A freed parent can leave an invalid reference in the cosmetic cache.
+		# Check the reference before assigning it to a typed object variable.
+		if is_instance_valid(_surface_marks.front()):
+			_surface_marks.front().queue_free()
+		_surface_marks.remove_at(0)
+	var mark := _impact_feedback.mark()
+	surface.add_child(mark)
+	mark.global_transform = ProjectileFeedback.pose(at,normal,.024)
+	_surface_marks.append(mark)
+
+func _clear_surface_marks() -> void:
+	for i in _surface_marks.size():
+		if is_instance_valid(_surface_marks[i]):
+			_surface_marks[i].queue_free()
+	_surface_marks.clear()
 
 func _is_regular_enemy(collider: Node) -> bool:
 	return collider is CharacterBody3D and collider.is_in_group(&"arena_enemy") and "health" in collider \
 		and float(collider.get("health"))>0.0 and not ("is_commander" in collider and bool(collider.get(&"is_commander")))
+
+func _allows_sidearm_finish(collider: Node, critical: bool, sentry_head: bool) -> bool:
+	if not ("health" in collider) or float(collider.get(&"health"))<=0.0 \
+		or ("is_commander" in collider and bool(collider.get(&"is_commander"))):
+		return false
+	if _is_regular_enemy(collider):
+		return not ("sidearm_headshot_only" in collider and bool(collider.get(&"sidearm_headshot_only"))) or critical
+	if sentry_head:
+		return true
+	return collider is CharacterBody3D and collider.has_method(&"is_active_hostile") \
+		and bool(collider.call(&"is_active_hostile"))
 
 func _surface_report(shot: Dictionary, collider: Node, point: Vector3, breach: bool = false) -> void:
 	if not is_instance_valid(_camera) or _camera.global_position.distance_squared_to(point)>58.0*58.0:
@@ -2240,14 +2443,14 @@ func _update_suit_links() -> void:
 	var left := _grab_glove
 	var right := _melee_palm if _melee_palm.visible else _glove
 	var wrist := Vector3(0,-.026,.19)
-	var rendered_slot := PISTOL_SLOT if _hip_stow_visible else slot
+	var rendered_slot := _rendered_slot()
 	if _view.visible and not left.visible and not right.visible and _viewmodel_rigs.size()>rendered_slot and not is_grenade_prepared():
 		var rig: Dictionary = _viewmodel_rigs[rendered_slot]
 		left = rig.offhand
 		right = rig.firing
 	if is_instance_valid(_player_skin) and _utility_hand.is_visible_in_tree():
 		left = _utility_hand
-	var staged := right==_glove or right==_melee_palm or left==_grab_glove
+	var staged := _finisher_sidearm_visible or right==_glove or right==_melee_palm or left==_grab_glove
 	_connect_suit_limb(0,left,Vector3(-.28,-.64,.12),Vector3(-.05,-.09,-.04),wrist)
 	_connect_suit_limb(2,right,Vector3(.32,-.65,.14),Vector3(.05,-.09,-.055),wrist)
 	_draw_sleeve(0,left,staged)
@@ -2363,12 +2566,15 @@ func _align_reward_muzzle() -> void:
 	var bore := Vector3(.047,0,-.263) if _reward_active(&"minigun") else Vector3(0,.052,-.534)
 	_barrel_end.position = _view.to_local(shell.to_global(bore))
 
+func _uses_gridline_beam() -> bool:
+	return slot==1 and not _reward_active(&"minigun")
+
 func _queue_shot_visual(origin: Vector3, aim: Vector3, tint: Color, flare: float,
-		lines: Array[Dictionary], smoke: float, rocket: Dictionary = {}, side: int=0) -> void:
+		lines: Array[Dictionary], smoke: float, rocket: Dictionary = {}, side: int=0, trail_tip: Vector3=Vector3.INF) -> void:
 	var barrel := _second_barrel_end if side==1 else _barrel_end
 	_shot_visuals.append({"aim":aim,"tint":tint,"flare":flare,"lines":lines,
 		"smoke":smoke,"rocket":rocket,"slot":slot,"reward":_commander_reward,"side":side,
-		"gridline_optic":slot==1 and not _reward_active(&"minigun"),
+		"gridline_optic":_uses_gridline_beam(), "trail_tip":trail_tip,
 		"fallback":barrel.global_position if is_instance_valid(barrel) else origin})
 
 func _flush_shot_visuals() -> void:
@@ -2385,8 +2591,11 @@ func _flush_shot_visuals() -> void:
 			var end: Vector3 = line["end"]
 			# Point-blank impacts can sit closer than the model's muzzle.
 			# Never draw a backwards tracer through the viewmodel.
-			if (end-at).dot(aim)>0.025:
-				_tracer(at,end,shot["tint"],line["life"],line["radius"],shot["gridline_optic"])
+			if shot["gridline_optic"] and (end-at).dot(aim)>0.025:
+				_tracer(at,end,line["life"],line["radius"])
+		var trail_tip: Vector3 = shot["trail_tip"]
+		if trail_tip.is_finite():
+			_kinetic_streak(at,trail_tip,aim)
 		var flight: Dictionary = shot["rocket"]
 		if not flight.is_empty() and is_instance_valid(flight.get("mesh")):
 			var mesh: Node3D = flight["mesh"]
@@ -2395,12 +2604,33 @@ func _flush_shot_visuals() -> void:
 				_update_rocket_draw(flight)
 				mesh.show()
 		if same_weapon:
-			_puff(Vector3.ZERO,shot["tint"],shot["flare"],.058,0.0,barrel)
+			_flash_at_barrel(barrel,shot["tint"],shot["flare"],shot["gridline_optic"])
+			if int(shot["slot"])==0 and flight.is_empty():
+				_eject_shotgun_case()
 		if float(shot["smoke"])>0.0:
-			_puff(at+aim*.39,Color("#d4d4d1"),shot["smoke"],.23,2.0)
+			# A faint local wisp, not an opaque white sphere on the shot line.
+			_puff(at+aim*.18+Vector3.UP*.08,Color("#85766b"),float(shot["smoke"])*.61,.16,1.4,null,.18)
 	_shot_visuals.clear()
 
-func _tracer(from: Vector3, end: Vector3, tint: Color, life: float, radius: float, gridline_optic: bool=false) -> void:
+func _kinetic_streak(muzzle: Vector3, hit: Vector3, aim: Vector3) -> void:
+	var travel := hit-muzzle
+	if travel.dot(aim)<.48 or travel.length_squared()<.24:
+		return # Never draw backward or through a point-blank surface.
+	var ray := travel.normalized()
+	var reach := travel.length()
+	# One short warm glint per trigger pull, not a connected energy beam.
+	var length := minf(2.65,reach*.27)
+	var leading := minf(reach-.025,12.0)
+	var midpoint := muzzle+ray*(leading-length*.5)
+	var streak := _impact_feedback.streak()
+	add_child(streak)
+	streak.global_transform = Transform3D(Basis(Quaternion(Vector3.UP,ray)),midpoint)
+	streak.scale.y = length
+	var seconds := .070
+	_effects.append({"mesh":streak,"life":seconds,"total":seconds,"grow":0.0,
+		"opacity":.36,"velocity":ray*minf(21.0,maxf(0.0,reach-leading-.025)/seconds)})
+
+func _tracer(from: Vector3, end: Vector3, life: float, radius: float) -> void:
 	var direction: Vector3 = end - from
 	if direction.length_squared() < 0.001:
 		return
@@ -2411,18 +2641,32 @@ func _tracer(from: Vector3, end: Vector3, tint: Color, life: float, radius: floa
 	geometry.height = direction.length()
 	geometry.radial_segments = 5
 	mesh_instance.mesh = geometry
-	if gridline_optic:
-		var optic := _mat(GridlineOpalite.TRACER_ALBEDO,0.0,0.5,GridlineOpalite.TRACER_EMISSION)
-		optic.emission=GridlineOpalite.WINE_CRIMSON
-		mesh_instance.material_override=optic
-	else:
-		mesh_instance.material_override = _mat(tint, 0.0, 0.5, 2.1)
+	var optic := _mat(GridlineOpalite.TRACER_ALBEDO,0.0,0.5,GridlineOpalite.TRACER_EMISSION)
+	optic.emission=GridlineOpalite.WINE_CRIMSON
+	mesh_instance.material_override=optic
 	mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mesh_instance.name = "ShotTracer"
 	add_child(mesh_instance)
 	var basis := Basis(Quaternion(Vector3.UP, direction.normalized()))
 	mesh_instance.global_transform = Transform3D(basis, (end + from) * 0.5)
 	_effects.append({"mesh": mesh_instance, "life": life, "total": life, "grow": 0.0})
+
+func _flash_at_barrel(barrel: Node3D, tint: Color, size: float, energy: bool) -> void:
+	var flash := MeshInstance3D.new()
+	var shape := CylinderMesh.new()
+	shape.top_radius = size*.52
+	shape.bottom_radius = size*.045
+	shape.height = size*1.5
+	shape.radial_segments = 5
+	shape.rings = 0
+	flash.mesh = shape
+	flash.name = "MuzzleFlash"
+	flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	flash.material_override = _mat(tint if energy else tint.lerp(Color("#ec934c"),.64),0.0,.65,.82)
+	barrel.add_child(flash)
+	flash.position.z = -shape.height*.38
+	flash.rotation.x = PI*.5
+	_effects.append({"mesh":flash,"life":.043,"total":.043,"grow":0.0})
 
 func _puff(at: Vector3, tint: Color, radius: float, life: float, grow: float = 1.0, mount: Node3D = null, opacity: float=1.0) -> void:
 	var mesh_instance := MeshInstance3D.new()
@@ -2460,6 +2704,19 @@ func _drop_sidearm_cases() -> void:
 		_sidearm_case_mesh.height = .071
 		_sidearm_case_mesh.radial_segments = 10
 		_sidearm_case_mesh.material = _mat(Color("#c49a55"), .76, .36)
+		_sidearm_case_lip = TorusMesh.new()
+		_sidearm_case_lip.inner_radius = .010
+		_sidearm_case_lip.outer_radius = .015
+		_sidearm_case_lip.rings = 12
+		_sidearm_case_lip.ring_segments = 6
+		_sidearm_case_lip.material = _mat(Color("#deb06a"),.64,.37)
+		_sidearm_case_inset = CylinderMesh.new()
+		_sidearm_case_inset.top_radius = .0108
+		_sidearm_case_inset.bottom_radius = .0108
+		_sidearm_case_inset.height = .0018
+		_sidearm_case_inset.radial_segments = 10
+		_sidearm_case_inset.rings = 0
+		_sidearm_case_inset.material = _mat(Color("#4f3827"),.27,.69)
 	var right := _camera.global_basis.x.normalized()
 	var ahead := -_camera.global_basis.z
 	ahead = Vector3(ahead.x, 0, ahead.z).normalized()
@@ -2483,6 +2740,13 @@ func _drop_sidearm_cases() -> void:
 		case_mesh.name = "SpentCase"
 		case_mesh.mesh = _sidearm_case_mesh
 		case_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		for part in [["Rim",_sidearm_case_lip,.035],["DarkInset",_sidearm_case_inset,.036]]:
+			var accent := MeshInstance3D.new()
+			accent.name = part[0]
+			accent.mesh = part[1]
+			accent.position.y = part[2]
+			accent.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			case_mesh.add_child(accent)
 		add_child(case_mesh)
 		case_mesh.top_level = true
 		var offset := right * (.009 * (i - 2.5))
@@ -2494,6 +2758,35 @@ func _drop_sidearm_cases() -> void:
 			"velocity": inherited + ahead * (.78 + .14 * (i % 3)) + right * (.29 * (i - 2.5)) + Vector3.DOWN * (.42 + .19 * i),
 			"spin": Vector3(7.0 + i, 3.0 - i, -5.0 + 2 * i)})
 
+func _eject_shotgun_case() -> void:
+	if not is_instance_valid(_camera) or _viewmodel_rigs.is_empty():
+		return
+	var rig: Dictionary = _viewmodel_rigs[0]
+	var chassis: Node3D = rig.get("chassis")
+	var feed: Node3D = rig.get("feed")
+	if not is_instance_valid(chassis) or not is_instance_valid(feed):
+		return
+	if _sidearm_cases.size()>=SIDEARM_CASE_LIMIT:
+		var oldest: Dictionary = _sidearm_cases.pop_front()
+		oldest.node.queue_free()
+	# Reuse the actual game's red-and-brass reload prop as a cosmetic loose case.
+	var casing := feed.duplicate(0) as Node3D
+	casing.name = "SpentShotgunCase"
+	add_child(casing)
+	casing.top_level = true
+	var near_port: Vector3 = rig.feed_home
+	near_port.x = .10
+	near_port.y = .015
+	casing.global_transform = Transform3D(chassis.global_basis,chassis.to_global(near_port))
+	casing.show()
+	for child: Node in casing.get_children():
+		if child is GeometryInstance3D:
+			child.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var inherited := _actor.get_real_velocity() if is_instance_valid(_actor) else Vector3.ZERO
+	_sidearm_cases.append({"node":casing,"life":2.4,"bounces":0,
+		"velocity":inherited+_camera.global_basis.x*2.25+Vector3.UP*.67-_camera.global_basis.z*.22,
+		"spin":Vector3(-8.5,4.0,7.5)})
+
 func _tick_sidearm_cases(delta: float) -> void:
 	if _sidearm_cases.is_empty():
 		return
@@ -2503,13 +2796,14 @@ func _tick_sidearm_cases(delta: float) -> void:
 		exclude.append(_actor.get_rid())
 	for index in range(_sidearm_cases.size() - 1, -1, -1):
 		var fx: Dictionary = _sidearm_cases[index]
-		var case_mesh: MeshInstance3D = fx.node
+		var case_mesh: Node3D = fx.node
 		fx.life = float(fx.life) - delta
 		if fx.life <= 0.0:
 			case_mesh.queue_free()
 			_sidearm_cases.remove_at(index)
 			continue
-		case_mesh.transparency = 1.0 - smoothstep(0.0, .35, float(fx.life))
+		if case_mesh is MeshInstance3D:
+			case_mesh.transparency = 1.0 - smoothstep(0.0, .35, float(fx.life))
 		if fx.bounces >= 2:
 			continue
 		var velocity: Vector3 = fx.velocity + Vector3.DOWN * 12.0 * delta
@@ -2541,6 +2835,8 @@ func _tick_effects(delta: float) -> void:
 		var progress: float = 1.0 - float(e["life"]) / float(e["total"])
 		if float(e["grow"]) > 0.0:
 			model.scale = Vector3.ONE * (0.25 + progress * float(e["grow"]))
+		if e.has("velocity"):
+			model.global_position += Vector3(e["velocity"])*delta
 		var opacity: float = e.get("opacity",1.0)
 		if opacity<1.0:
 			var material := model.material_override as StandardMaterial3D
@@ -2631,7 +2927,7 @@ func _warm_sounds() -> void:
 		await get_tree().process_frame
 		FIELD_AUDIO.sample(cue)
 	for take in range(1,4):
-		for cue in [&"stone",&"metal",&"grit",&"land"]:
+		for cue in [&"stone",&"metal",&"grit",&"land",&"scatter",&"automatic",&"pistol",&"long"]:
 			await get_tree().process_frame
 			FIELD_AUDIO.sample(cue,take)
 
@@ -2641,10 +2937,13 @@ func play_menu_tone() -> void:
 func play_player_wound(critical_health: bool) -> void:
 	_play_sound(&"wound",.76 if critical_health else .98,-7.0)
 
-func _play_sound(key: StringName, rate: float, loudness: float) -> void:
+func _play_sound(key: StringName, rate: float, loudness: float, authored_clip: AudioStreamWAV = null) -> void:
 	if not is_instance_valid(_sound):
 		return
-	var clip := FIELD_AUDIO.sample(key)
+	var take := int(_report_takes.get(key,0)) if key in REPORT_TAKES else 0
+	var clip := authored_clip if authored_clip!=null else FIELD_AUDIO.sample(key,take)
+	if key in REPORT_TAKES:
+		_report_takes[key] = (take+1)%4
 	if not is_instance_valid(clip):
 		return
 	# A shared hard voice cap also covers sustained minigun fire on mobile.

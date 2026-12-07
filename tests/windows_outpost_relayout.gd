@@ -21,6 +21,28 @@ func _run() -> void:
 	wide.expansion_mode = 1
 	root.add_child(web)
 	root.add_child(wide)
+	# The actual ordinary settlement builder must no longer add decorative
+	# facade captions. Keep its building geometry and solid parts.
+	var settlement_count:=0
+	for site_id:int in range(World.POIS.size()):
+		var site:Array=World.POIS[site_id]
+		if site_id==World.HUB_SITE or site_id in World.FORT_IDS or site[2]=="anomaly":
+			continue
+		var settlement_at:Vector2=web.site_map(site_id)
+		var holder:=Node3D.new()
+		holder.position=web._world(settlement_at,0.0)
+		web.add_child(holder)
+		web._landmark(holder,settlement_at,site_id)
+		var settlement:=holder.get_child(0) as Node3D
+		var unexpected:=0
+		for caption:Node in settlement.find_children("*","Label3D",true,false):
+			if (caption as Label3D).text!="DISPATCH RELAY":
+				unexpected+=1
+		expect(unexpected==0,"settlement %d has no decorative facade captions"%site_id)
+		expect(settlement.has_meta(&"frontier_collider_count") and int(settlement.get_meta(&"frontier_collider_count"))>0,"settlement structure remains solid")
+		settlement_count+=1
+		holder.free()
+	expect(settlement_count>0,"actual non-fort settlement builders inspected")
 	var map := Atlas.new()
 	map.terrain = wide
 	map.size = Vector2(1100,920)
@@ -59,6 +81,9 @@ func _run() -> void:
 				expect(wide.height_at(p)>World.WATER_LEVEL+4.0,"dry base precinct: %d"%id)
 		var cell := wide._cell(at)
 		wide._ensure_chunk(cell)
+		var district:Node=wide.chunks[cell].get_node_or_null("FortressDistrict")
+		if district!=null:
+			expect(district.find_children("*","Label3D",true,false).is_empty(),"fortress district has no decorative facade captions: %d"%id)
 		var name := String(World.POIS[id][0]).replace(" ","_").replace("'","")
 		expect(wide.chunks[cell].has_node(NodePath(name+"/BossLiftMarker_%d"%id)),
 			"live boss lift spawns at moved fort: %d"%id)

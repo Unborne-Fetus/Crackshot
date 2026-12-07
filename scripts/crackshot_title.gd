@@ -2,14 +2,14 @@ extends Panel
 ## Dedicated front door. Modal content is still the game's real settings
 ## and credits; this node owns presentation, navigation and menu affordances.
 
-const TERRAIN := preload("res://art/ashfall_title.svg")
+const SOLAR_SYSTEM := preload("res://scripts/title_solar_system.gd")
 const INK := Color("#161116")
 const PAPER := Color("#f4e5ca")
 const BRASS := Color("#e5ad76")
 const SOFT := Color("#bda897")
 const HAIRLINE := Color("#63504a")
 
-var viewport_art: TextureRect
+var solar: SubViewportContainer
 var veil: ColorRect
 var masthead: Label
 var chapter: Label
@@ -22,17 +22,13 @@ var actions: VBoxContainer
 var play: Button
 var buttons: Dictionary = {}
 
-func build_title(version: String, nav: Dictionary) -> void:
+func build_title(version: String, nav: Dictionary, world: Node) -> void:
 	name = "CrackshotTitle"
 	add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	viewport_art = TextureRect.new()
-	viewport_art.name = "AshfallRelayIllustration"
-	viewport_art.texture = TERRAIN
-	viewport_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	viewport_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	viewport_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(viewport_art)
+	solar = SOLAR_SYSTEM.new()
+	add_child(solar)
+	solar.setup(world)
 	veil = ColorRect.new()
 	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(veil)
@@ -49,8 +45,8 @@ func build_title(version: String, nav: Dictionary) -> void:
 	status = _print("",13,SOFT)
 	status.name = "CheckpointStatus"
 	build = _print("FIELD BUILD   /   %s"%version,12,SOFT)
-	caption = _print("01   /   GHOSTLIGHT STOOP RELAY",14,PAPER)
-	detail = _print("ASHFALL BASIN    ·    WESTERN FRONTIER",11,SOFT)
+	caption = _print("ASHFALL BASIN",14,PAPER)
+	detail = _print("PLAYABLE WORLD   /   ORBITAL VIEW",11,SOFT)
 	actions = VBoxContainer.new()
 	actions.name = "TitleActions"
 	actions.add_theme_constant_override("separation",7)
@@ -98,6 +94,7 @@ func _print(value: String, font_size: int, tone: Color) -> Label:
 	label.add_theme_font_size_override("font_size",font_size)
 	label.add_theme_color_override("font_color",tone)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	add_child(label)
 	return label
 
@@ -130,45 +127,72 @@ func _style_button(button: Button, primary: bool) -> void:
 func _layout() -> void:
 	if not is_instance_valid(actions):
 		return
-	var portrait := size.x/ maxf(size.y,1) < 1.12
-	var gutter := clampf(size.x*.048,20,92)
-	var column := clampf(size.x*.26,236,445)
-	var art_x := size.x*.41
+	# Use the normal measured layout at a stable minimum logical size,
+	# then fit the complete composition together on compact windows.
+	# Scaling every direct visual equally preserves button hit areas,
+	# focus navigation and the existing artwork aspect ratio.
+	var canvas := size
+	var factor := 1.0
+	if size.x<648.0 or size.y<648.0:
+		# Fixed, previously tested aspect ratios prevent an ultra-wide
+		# logical canvas from inflating the masthead past the row budget.
+		var ratio := size.x/maxf(size.y,1.0)
+		canvas = Vector2(1152,648) if ratio>=1.22 else (Vector2(648,1152) if ratio<.75 else Vector2(648,648))
+		factor = clampf(minf(size.x/canvas.x,size.y/canvas.y),.001,1.0)
+	var origin := (size-canvas*factor)*.5
+	var visuals: Array[Control] = [solar,masthead,chapter,context,status,build,caption,detail,actions]
+	for visual: Control in visuals:
+		visual.scale = Vector2.ONE
+	var narrow := canvas.x/ maxf(canvas.y,1) < 1.22
+	var gutter := clampf(minf(canvas.x*.046,canvas.y*.065),18,76)
+	var art_x := canvas.x*.43 if not narrow else gutter
+	var column := (art_x-gutter*1.58) if not narrow else canvas.x-2*gutter
 	var art_y := gutter
-	var art_height := size.y-art_y*2
-	var top := maxf(25,size.y*.12)
-	if portrait:
-		gutter = clampf(size.x*.065,18,52)
-		column = size.x-gutter*2
-		art_x = gutter
-		art_y = maxf(123.0,size.y*.19)
-		top = maxf(22.0,size.y*.045)
-		art_height = clampf(size.y*.29,70,maxf(70,size.y-art_y-455))
-	viewport_art.position = Vector2(art_x,art_y)
-	viewport_art.size = Vector2(maxf(1,size.x-art_x-gutter), maxf(1,art_height))
+	var top := clampf(canvas.y*(.053 if narrow else .084),22,84)
+	var font_size := 102 if not narrow else mini(84,roundi(canvas.y*.101))
+	var font: Font = masthead.get_theme_font("font")
+	# A Windows serif and a Linux fallback do not have the same metrics.
+	# Fit the actual resolved font, not an estimated character count.
+	while font_size>24 and font.get_string_size(masthead.text,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x>column-8:
+		font_size -= 1
+	masthead.add_theme_font_size_override("font_size",font_size)
+	_place_label(chapter,Vector2(gutter,top),column)
+	_place_label(masthead,Vector2(gutter,chapter.get_rect().end.y+8),column)
+	context.visible = not narrow
+	_place_label(context,Vector2(gutter,masthead.get_rect().end.y+9),column)
+	_place_label(build,Vector2(gutter,canvas.y-gutter-build.get_combined_minimum_size().y),column)
+
+	var row_gap := 5 if narrow else 6
+	var row_height := 36 if narrow else 34
+	var play_height := 47
+	actions.add_theme_constant_override("separation",row_gap)
+	for row: Button in buttons.values():
+		row.custom_minimum_size.y = play_height if row==play else row_height
+	var max_action_height := play_height+(buttons.size()-1)*(row_height+row_gap)
+	if narrow:
+		art_y = masthead.get_rect().end.y+13
+	var art_height := canvas.y-art_y-gutter if not narrow else minf(canvas.y*.37,build.position.y-art_y-max_action_height-56)
+	solar.position = Vector2(art_x,art_y)
+	solar.size = Vector2(maxf(1,canvas.x-art_x-gutter),maxf(54,art_height))
+
+	var status_y := solar.get_rect().end.y + 14 if narrow else context.get_rect().end.y + 22
+	_place_label(status,Vector2(gutter,status_y),column)
+	actions.position = Vector2(gutter,status.get_rect().end.y+8)
+	actions.size = Vector2(column,actions.get_combined_minimum_size().y)
 	veil.color = INK
 	veil.position = Vector2.ZERO
 	veil.size = size
-	# Draw solid backing behind the original vector illustration.
 	move_child(veil,0)
-	var heading_size := roundi(clampf((column+25)*.25 if portrait else (art_x-gutter)*.205,31,105))
-	masthead.add_theme_font_size_override("font_size",heading_size)
-	chapter.position = Vector2(gutter,top)
-	masthead.position = Vector2(gutter-3,top+16)
-	var after_logo := top+16+heading_size*1.27
-	context.position = Vector2(gutter,after_logo)
-	context.visible = not portrait
-	var action_y := minf(maxf(after_logo+67, size.y*.40),size.y-392)
-	if portrait:
-		action_y = art_y+viewport_art.size.y+maxf(30,size.y*.033)
-	status.position = Vector2(gutter,action_y-23)
-	actions.position = Vector2(gutter,action_y)
-	actions.size.x = column
-	actions.add_theme_constant_override("separation",5 if portrait else 7)
-	for row: Button in buttons.values():
-		row.custom_minimum_size.y = (52 if portrait else 48) if row==play else (42 if portrait else 34)
-	build.position = Vector2(gutter,size.y-36)
-	caption.visible = not portrait
-	detail.visible = not portrait
-	caption.position = viewport_art.position+Vector2(38,viewport_art.size.y-83)
-	detail.position = caption.position+Vector2(0,23)
+
+	caption.visible = not narrow
+	detail.visible = not narrow
+	var art_width := solar.size.x-44
+	_place_label(caption,solar.position+Vector2(22,solar.size.y-58),art_width)
+	_place_label(detail,Vector2(caption.position.x,caption.get_rect().end.y+3),art_width)
+	for visual: Control in visuals:
+		visual.position = origin+visual.position*factor
+		visual.scale = Vector2.ONE*factor
+
+func _place_label(label: Label, at: Vector2,width: float) -> void:
+	label.position = at
+	label.size = Vector2(maxf(1,width),label.get_combined_minimum_size().y)

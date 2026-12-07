@@ -94,6 +94,22 @@ func _run() -> void:
 	var rock := Catalog.IDS.find(&"cinder_block")
 	var grass := Catalog.IDS.find(&"alien_sod")
 	check(steel>=0 and cotton>=0 and rock>=0 and grass>=0,"catalog contains real authored sound exemplars")
+	var slide_hashes := {}
+	var slide_profiles := {}
+	for id in Catalog.IDS.size():
+		var profile := Bank.slide_profile(id)
+		var clip := Bank.slide_loop(id)
+		check(clip!=null and clip.loop_mode==AudioStreamWAV.LOOP_FORWARD and clip.mix_rate==12000 and clip.loop_end==12000,"each material has a bounded looping friction cue")
+		check(Bank.slide_loop(id)==clip,"slide resources are reused")
+		if slide_profiles.has(profile):
+			check(slide_profiles[profile]==clip,"materials in one acoustic family share a cache entry")
+		else:
+			slide_profiles[profile]=clip
+			check(not slide_hashes.has(hash(clip.data)),"different acoustic families contain distinct waveforms")
+			slide_hashes[hash(clip.data)]=true
+	check(Bank.slide_loop()==Bank.slide_loop(-1) and Bank.slide_loop(Catalog.IDS.size())==Bank.slide_loop(-1),"untagged and invalid surfaces retain the original generic loop")
+	check(Bank.slide_loop(steel)!=Bank.slide_loop(cotton) and Bank.slide_loop(rock)!=Bank.slide_loop(grass),"metal, fabric, stone and vegetation have distinct slide sounds")
+	check(Bank._slide_clips.size()<=Bank.SLIDE_PROFILES.size(),"friction cache is bounded by acoustic families")
 	var walk_a := Recipe.build(steel,Catalog.IDS[steel],false,1)
 	var climb_a := Recipe.build(steel,Catalog.IDS[steel],true,1)
 	check(walk_a.data != climb_a.data and _color(walk_a,.005,.10)!=_color(climb_a,.005,.10),"heel-toe weight does not recycle the hand grip sample")
@@ -130,8 +146,21 @@ func _run() -> void:
 	gun.setup(player,player.camera)
 	await _walk(player,Vector3(0,.1,0))
 	check(player._last_step_surface_id==steel and player._step_audio.stream==Bank.sample(steel,false,(player._step_index-1)%4),"real ground hit uses shape tag rather than its body's fallback")
+	player.is_sliding=true
+	player.velocity=Vector3(0,0,-8)
+	player._tick_slide_audio()
+	check(player._slide_audio.stream==Bank.slide_loop(steel),"slide uses the real tagged steel floor")
+	player.is_sliding=false
+	player._tick_slide_audio()
+	check(not player._slide_audio.playing,"stopping the slide stops the friction loop")
 	await _walk(player,Vector3(18,.1,0))
 	check(player._last_step_surface_id==grass and player._step_audio.stream==Bank.sample(grass,false,(player._step_index-1)%4),"real ground position uses same renderer resolver")
+	player.is_sliding=true
+	player.velocity=Vector3(0,0,-8)
+	player._tick_slide_audio()
+	check(player._slide_audio.stream==Bank.slide_loop(grass),"slide uses material resolver at the actual floor contact")
+	player.is_sliding=false
+	player._tick_slide_audio()
 	gun.active = false # Workshop has no weapons; physical contact must still sound.
 	await _climb(player,Vector3(0,.1,11.55))
 	check(player._last_climb_surface_id==copper and player._climb_audio.stream==Bank.sample(copper,true,(player._climb_sound_take-1)%4),"real wall climb animation plays copper grip")

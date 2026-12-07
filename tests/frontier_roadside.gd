@@ -128,6 +128,8 @@ func _run() -> void:
 		await _check_gate(world,gate)
 	_check_wind_relay_art(world)
 	_check_fixture_road_envelopes(world)
+	await _check_elevated_light_housings(world)
+	await _check_bollard_road_edge(world)
 	for fixture: Array in RECOVERED_LANES + RECOVERED_SHOULDERS + RECOVERED_PAVEMENT_EDGES:
 		await _check_recovered_lane(world,fixture)
 	for fixture: Array in RECOVERED_JUNCTIONS:
@@ -135,6 +137,38 @@ func _run() -> void:
 	if failures==0:
 		print("CRACKSHOT FRONTIER ROADSIDE PASS: two marked bollard groups, three roadside structures, five relay spans, 15 carriageways, six junctions and 34 shoulders clear")
 	quit(int(failures>0))
+
+func _check_elevated_light_housings(world: World) -> void:
+	# Sample actual streamed shapes, not only the source flags. Both
+	# elevations retain the authored box footprint and physical contact.
+	var checked_heads:=0
+	for fixture: Array in [GATES[0],GATES[1],GATES[2],GATES[3],GATES[4],SERVICE_ISLAND,AUBERGINE_STATION]:
+		var id:int=fixture[0]
+		var at:Vector2=world._route_feature_positions[id]
+		var data:=_fixture(world,id)
+		var expected_size:=Vector3(.6,1.15,.6) if data[2]==0 else Vector3(3.1,.68,1.0)
+		world.update_view(world._world(at,world._rendered_height(at)),false)
+		await physics_frame
+		await physics_frame
+		var tile:Node3D=world.chunks[world._cell(at)]
+		var body:=tile.get_node_or_null("CorridorInfrastructureCollision") as StaticBody3D
+		check(is_instance_valid(body),"elevated light fixture has streamed collision")
+		if not is_instance_valid(body):
+			continue
+		var heads:=0
+		for collider:Node in body.get_children():
+			if not collider is CollisionShape3D or not collider.shape is BoxShape3D:
+				continue
+			if not collider.shape.size.is_equal_approx(expected_size):
+				continue
+			heads+=1
+			var top:Vector3=collider.global_position+Vector3.UP*expected_size.y*.5
+			var hit:=world.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(top+Vector3.UP*.20,top-Vector3.UP*.12,1))
+			check(not hit.is_empty() and hit.collider==body and absf(hit.position.y-top.y)<.01,"elevated lamp head has a matching physical top")
+		check(heads==(2 if data[2]==0 else 1),"all large heads at fixture %d have collision"%id)
+		checked_heads+=heads
+	check(checked_heads==12,"twelve elevated light housings retain physical tops across seven streamed fixtures")
+	print("FRONTIER ELEVATED LIGHTS: ",checked_heads," matched heads")
 
 func _check_wind_relay_art(world: World) -> void:
 	var id := Land.WEST_WIND_RELAY_ID
@@ -275,6 +309,35 @@ func _check_recovered_lane(world: World,fixture: Array) -> void:
 			hits += int(not contact.is_empty() and contact.collider==body)
 	check(hits==0,"fixture %d clears 261 sampled lane positions (%d collisions)"%[id,hits])
 
+func _check_bollard_road_edge(world: World) -> void:
+	const FIXTURE_ID := 58
+	var at: Vector2 = world._route_feature_positions[FIXTURE_ID]
+	var cell := world._cell(at)
+	world.update_view(world._world(at,world._rendered_height(at)),false)
+	await physics_frame
+	await physics_frame
+	var holder: Node3D = world.chunks[cell]
+	var solid := holder.get_node_or_null("CorridorInfrastructureCollision") as StaticBody3D
+	check(is_instance_valid(solid),"old road-edge fixture still streams real collision")
+	if not is_instance_valid(solid):
+		return
+	var state := world.get_world_3d().direct_space_state
+	var retained := 0
+	for child: Node in solid.get_children():
+		if child is not CollisionShape3D or child.shape is not BoxShape3D:
+			continue
+		if not child.shape.size.is_equal_approx(Vector3(.18,.68,.20)):
+			continue
+		var center: Vector3 = child.global_position
+		var probe := PhysicsRayQueryParameters3D.create(center+Vector3.UP*.48,center+Vector3.UP*.12,1)
+		retained += int(state.intersect_ray(probe).get("collider")==solid)
+	check(retained>=4,"shifted bollard housings remain physically solid")
+	var old_edge := Vector2(592.5975,4588.668)
+	var bed: Vector3 = world._world(old_edge,world._rendered_height(old_edge))
+	var old_probe := PhysicsRayQueryParameters3D.create(bed+Vector3.UP*.85,bed+Vector3.UP*.21,1)
+	check(state.intersect_ray(old_probe).get("collider")!=solid,"actual previous paved overlap is clear")
+
+
 func _check_recovered_junction(world: World,fixture: Array) -> void:
 	var id: int = fixture[0]
 	var kind: int = fixture[1]
@@ -287,9 +350,22 @@ func _check_recovered_junction(world: World,fixture: Array) -> void:
 	await physics_frame
 	var tile: Node3D = world.chunks[key]
 	var body := tile.get_node_or_null("CorridorInfrastructureCollision") as StaticBody3D
+	# Baseline includes four fitted marker housings, but excludes the
+	# worksite caption pole deliberately removed in Field Test 633.
+	var solid_housings := 0
+	var caption_poles := 0
+	if is_instance_valid(body):
+		for collision: Node in body.get_children():
+			if collision is CollisionShape3D and collision.shape is BoxShape3D:
+				var bounds: Vector3 = collision.shape.size
+				solid_housings+=int(bounds.is_equal_approx(Vector3(.18,.68,.20)))
+				caption_poles+=int(bounds.is_equal_approx(Vector3(.14,1.85,.18)))
+	var actual_solids := body.get_child_count() if is_instance_valid(body) else 0
+	var expected_worksite_solids: int = [9,12,13,8][kind]
 	check(_fixture(world,id)[2]==kind and is_instance_valid(body)
-		and body.get_child_count()==[8,13,14,8][kind],
-		"junction fixture %d retains all original solid pieces"%id)
+		and actual_solids==expected_worksite_solids+4 and solid_housings==4 and caption_poles==0,
+		"junction fixture %d preserves %d worksite solids and four housings without caption poles (got %d total, %d housings, %d poles)"
+			%[id,expected_worksite_solids,actual_solids,solid_housings,caption_poles])
 	check(original.distance_to(base)<40.0 and world.road_supports_travel(world._world(base,world._rendered_height(base))),
 		"junction fixture %d stays at a nearby real road"%id)
 	# Check overlapping road strips, not merely the nearest straight line;

@@ -90,20 +90,34 @@ func _run() -> void:
 			"arch shares its mineral finish and both mesh surfaces keep exact triangle collisions")
 		if i==0:
 			await physics_frame
-			var center := node.global_position
-			var inside := center + Vector3.UP*36.0
-			var forward := node.global_basis.z*42.0
-			var through := PhysicsRayQueryParameters3D.create(inside-forward,inside+forward,1)
-			through.hit_back_faces = true
-			var gap := world.get_world_3d().direct_space_state.intersect_ray(through)
-			_check(gap.is_empty() or gap.collider != node,"arch leaves a genuine opening")
-			# The road can lower the opening without moving the rock crown.
-			# Probe above the actual fitted mesh, not an arbitrary 130 m ceiling.
-			var top_y := geometry.mesh.get_aabb().end.y+3.0
-			var up := PhysicsRayQueryParameters3D.create(inside,center+Vector3.UP*top_y,1)
-			up.hit_back_faces = true
-			var ceiling := world.get_world_3d().direct_space_state.intersect_ray(up)
-			_check(not ceiling.is_empty() and ceiling.collider == node,"arch crown has fitted collision")
+			# The irregular arch has asymmetric terrain-adjusted footings.
+			# Locate the actual opening by testing ground-height probes in the
+			# middle third. The same probe must have clear fore/aft passage
+			# through the rock and a real physics hit on the rock overhead.
+			var bounds := geometry.mesh.get_aabb()
+			var center_z := bounds.get_center().z
+			var half_depth := bounds.size.z*.5+18.0
+			var openings := 0
+			var state: PhysicsDirectSpaceState3D = world.get_world_3d().direct_space_state
+			for x: float in [-18.0,-9.0,0.0,9.0,18.0]:
+				for dz: float in [-7.0,0.0,7.0]:
+					var local := Vector3(x,0.0,center_z+dz)
+					var inside := node.to_global(local)
+					inside.y = world._rendered_height(world._map(inside))+1.72
+					var endpoint := node.to_global(Vector3(local.x,bounds.end.y+3.0,local.z))
+					if endpoint.y <= inside.y+2.0:
+						continue
+					var up := PhysicsRayQueryParameters3D.create(inside,endpoint,1)
+					up.hit_back_faces = true
+					var ceiling := state.intersect_ray(up)
+					if ceiling.is_empty() or ceiling.collider!=node or ceiling.position.y<inside.y+1.0:
+						continue
+					var forward := node.global_basis.z*half_depth
+					var through := PhysicsRayQueryParameters3D.create(inside-forward,inside+forward,1)
+					through.hit_back_faces = true
+					var gap := state.intersect_ray(through)
+					openings += int(gap.is_empty() or gap.collider!=node)
+			_check(openings>0,"arch has a genuine ground-level opening under real fitted crown collision")
 	await _check_terrain_stitch(world)
 	_check_soft_ground_transitions(world)
 	_check_horizon_ownership(world)
@@ -126,15 +140,30 @@ func _run() -> void:
 	var surface := paving.commit().surface_get_arrays(0)
 	var colors: PackedColorArray = surface[Mesh.ARRAY_COLOR]
 	var coords: PackedVector2Array = surface[Mesh.ARRAY_TEX_UV]
+	var vertices: PackedVector3Array = surface[Mesh.ARRAY_VERTEX]
 	var center_vertices := 0
+	var lips := Vector2i.ZERO
+	var max_lift := 0.0
+	var min_lift := 0.0
 	for i in coords.size():
 		if colors[i].r>.5:
 			center_vertices+=1
 		else:
-			_check(absf(coords[i].x) > Roadway.HALF_WIDTH-Roadway.EDGE_LIP_WIDTH-.002
-				and absf(coords[i].x) <= Roadway.HALF_WIDTH+.002,"tapered tunnel lip stays within the asphalt shoulder")
+			_check(absf(coords[i].x)>Roadway.HALF_WIDTH-Roadway.EDGE_LIP_WIDTH-.002
+				and absf(coords[i].x)<=Roadway.HALF_WIDTH+.002,"tapered tunnel lip stays within the asphalt shoulder")
+			var crown_height := vertices[i].y-(Tunnels.deck(tunnel,-vertices[i].z)+Roadway.DRAW_BIAS)
+			max_lift = maxf(max_lift,crown_height)
+			min_lift = minf(min_lift,crown_height)
+			if coords[i].x<0.0: lips.x+=1
+			else: lips.y+=1
+	# The exposed end uses the actual authored taper, not a full-height cap.
+	var gain := maxf(Tunnels._edge_gain(tunnel,-Tunnels.DECK_EXTENSION),Tunnels._edge_gain(tunnel,-8.0))
+	# Four visible triangles and a two-triangle outside skirt on each side.
+	# Keep this exact mesh budget without changing the single collider.
 	_check(bare.groups[0].is_empty() and bare.groups[1].is_empty() and absf(under.x-Roadway.HALF_WIDTH*2.0)<.001
-		and center_vertices==6 and coords.size()==30,"real exposed approach retains only the common pavement collider and two shallow visual lips")
+		and center_vertices==6 and lips==Vector2i(18,18) and coords.size()==42
+		and absf(max_lift-Roadway.EDGE_LIP_HEIGHT*gain)<.002
+		and absf(min_lift-(-.012*gain))<.002,"real exposed approach retains exactly two shallow fitted lips and one pavement collider")
 	level.queue_free()
 	await process_frame
 	if failures==0:
