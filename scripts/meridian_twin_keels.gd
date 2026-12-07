@@ -1326,7 +1326,9 @@ func _bridge() -> void:
 				var xx:=x+9.42857
 				var y:=DECK_Y+.29 if i%2==0 else DECK_Y+4.95
 				var yy:=DECK_Y+4.95 if i%2==0 else DECK_Y+.29
-				_beam(n,"Diagonal",Vector3(x,y,z),Vector3(xx,yy,z),.20,"warm")
+				# These exposed diagonal braces extend beyond the glass plane.
+				# Give each its exact oriented box, without widening the pane.
+				_beam(n,"Diagonal",Vector3(x,y,z),Vector3(xx,yy,z),.20,"warm",true)
 	# Turn the glazed passage into a continuous structural frame. Each
 	# transverse rib terminates at the inner face of the two roof ties;
 	# the ties are seated into the existing mullions and roof soffit.
