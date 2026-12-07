@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 582 (v0.582.0)
+
+- Introduce eighteen species-specific mature understory growth profiles. Forty percent of eligible dry remote understory plants grow 27–49% taller and 10–19% wider; keep shoreline, roadsides and station planting unchanged, without adding instances or consuming new random draws. Extend the flora regression across every mature profile.
+
 ## Field Test 581 (v0.581.0)
 
 - Seat all six museum crossbeams against the real roof underside without reducing clearance. Fit twenty-eight gallery window profiles between their rails and bisect the two rear corners to stay inside the shared frame envelope. Verify the former beam gap's collision and every mullion height.

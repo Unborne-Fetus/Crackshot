@@ -174,6 +174,19 @@ func _run() -> void:
 	var collision_vertices := 0
 	var shapes := {}
 	var art_failed := FLORA.LARGE_NAMES.size()+FLORA.GROUND_NAMES.size()!=24
+	var mature_profiles := {}
+	for species_index in FLORA.GROUND_NAMES.size():
+		var growth: Vector2 = FLORA.mature_understory_scale(species_index,0,true)
+		if growth.x<1.10 or growth.x>1.20 or growth.y<1.25 or growth.y>1.50 or mature_profiles.has(growth):
+			art_failed=true
+		mature_profiles[growth]=true
+		for maturity_slot in 10:
+			var expected_growth: Vector2 = growth if maturity_slot%5<2 else Vector2.ONE
+			if FLORA.mature_understory_scale(species_index,maturity_slot,true)!=expected_growth or FLORA.mature_understory_scale(species_index,maturity_slot,false)!=Vector2.ONE:
+				art_failed=true
+	if mature_profiles.size()!=18:
+		art_failed=true
+	print("BASIN MATURE UNDERSTORY: ",mature_profiles.size()," unique bounded species profiles; protected placements unchanged")
 	if not _meadow_placement(world):
 		art_failed=true
 	# Audit the same production transform and collision inputs at the marked

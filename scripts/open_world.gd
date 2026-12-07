@@ -3788,7 +3788,14 @@ func _foliage(holder: Node3D,key: Vector2i,p: Vector2) -> void:
 				match selector%4:
 					0: plant_kind += BasinFlora.ORIGINAL_GROUND_COUNT
 					1: plant_kind += BasinFlora.SECONDARY_GROUND_COUNT
-				ground[plant_kind].append(Transform3D(Basis(Vector3.UP,yaw).scaled(Vector3(drift_width,scale,drift_width)),placed))
+				# An independent maturity classification uses the existing
+				# coordinate selector, not another random draw or spawn.
+				# Keep shoreline, station and roadside vegetation unchanged.
+				var remote_dry := not wet and q.distance_squared_to(site_map(HUB_SITE))>400.0*400.0
+				if remote_dry and posmod(selector,5)<2:
+					remote_dry=_growth_clearance(q,24.0)
+				var mature := BasinFlora.mature_understory_scale(plant_kind,selector,remote_dry)
+				ground[plant_kind].append(Transform3D(Basis(Vector3.UP,yaw).scaled(Vector3(drift_width*mature.x,scale*mature.y,drift_width*mature.x)),placed))
 				var pigment := BasinFlora.ground_tint(drift_kind,_rng.randf())
 				pigment.a = 1.0-ripple_contact
 				ground_tint[plant_kind].append(pigment)

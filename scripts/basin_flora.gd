@@ -30,6 +30,23 @@ const MINERAL_CAST := [Color("#9faed8"),Color("#d9c99a"),Color("#dfb096"),Color(
 const HEIGHTS := [Vector2(11,20),Vector2(6,13),Vector2(6.5,14),Vector2(13,23),Vector2(5,11),Vector2(8,18)]
 const WIDTH_RATIO := [Vector2(.50,.80),Vector2(.56,.81),Vector2(.31,.57),Vector2(.56,.91),Vector2(.55,.90),Vector2(.41,.69)]
 
+# Each of the eighteen existing ground species gains its own mature
+# proportion. Keep the largest horizontal growth below twenty percent
+# and retain a mixture of younger and mature stands in each biome.
+const MATURE_UNDERSTORY_SCALES: Array[Vector2] = [
+	Vector2(1.12,1.38), Vector2(1.14,1.42), Vector2(1.10,1.48),
+	Vector2(1.16,1.34), Vector2(1.18,1.27), Vector2(1.11,1.45),
+	Vector2(1.17,1.36), Vector2(1.19,1.28), Vector2(1.16,1.32),
+	Vector2(1.12,1.43), Vector2(1.19,1.31), Vector2(1.15,1.37),
+	Vector2(1.13,1.49), Vector2(1.18,1.33), Vector2(1.17,1.29),
+	Vector2(1.12,1.47), Vector2(1.19,1.35), Vector2(1.14,1.39),
+]
+
+static func mature_understory_scale(kind: int, selector: int, remote_dry: bool) -> Vector2:
+	if not remote_dry or posmod(selector,5)>=2:
+		return Vector2.ONE
+	return MATURE_UNDERSTORY_SCALES[kind]
+
 var trunks: Array[PackedVector3Array] = []
 
 static func canopy_tint(biome: int, roll: float) -> Color:
