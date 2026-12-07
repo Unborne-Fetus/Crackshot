@@ -345,6 +345,29 @@ func _run() -> void:
 		var right_hit:=cast(at+Vector3.RIGHT*.75,at-Vector3.RIGHT*.75)
 		var prefix: String="MuseumBridgeTransom" if is_zero_approx(at.z) else "MuseumGalleryGlass"
 		_check(not left_hit.is_empty() and not right_hit.is_empty() and String(left_hit.collider.name).begins_with(prefix) and String(right_hit.collider.name).begins_with(prefix),"museum roof seam sealed both ways: "+str(at))
+	# Verify both rear glazing corner joints by measuring the actual
+	# meshes rather than the nominal museum footprint. Keep the original
+	# end posts and test solid glass just inward and forward of each one.
+	var rear_pane:=museum.get_node("MuseumEndGlass") as MeshInstance3D
+	var rear_bounds:=rear_pane.transform*rear_pane.get_aabb()
+	var joined_corners:=0
+	for side_pane:MeshInstance3D in museum.find_children("MuseumGalleryGlass*","MeshInstance3D",false,false):
+		var side_bounds:=side_pane.transform*side_pane.get_aabb()
+		if side_bounds.position.z>-80.0:
+			continue
+		var is_left:=side_pane.position.x<91.0
+		var side_edge:float=side_bounds.end.x if is_left else side_bounds.position.x
+		var rear_edge:float=rear_bounds.position.x if is_left else rear_bounds.end.x
+		_check(absf(side_edge-rear_edge)<.001 and absf(side_bounds.position.z-rear_bounds.position.z)<.001,"rear glazing corners meet exactly without intersecting panes")
+		for y:float in [12.6,16.4,20.5]:
+			var on_side:=Vector3(side_pane.position.x,y,-81.3)
+			var on_rear:=Vector3(rear_edge+(.65 if is_left else -.65),y,-82.0)
+			var side_hit:=cast(on_side-Vector3.RIGHT*.65,on_side+Vector3.RIGHT*.65)
+			var rear_hit:=cast(on_rear-Vector3.BACK*.65,on_rear+Vector3.BACK*.65)
+			_check(not side_hit.is_empty() and String(side_hit.collider.name).begins_with("MuseumGalleryGlass"),"side glass remains solid next to the rear corner")
+			_check(not rear_hit.is_empty() and String(rear_hit.collider.name).begins_with("MuseumEndGlass"),"rear glass remains solid next to the side pane")
+		joined_corners+=1
+	_check(joined_corners==2,"both rear corner joins were checked")
 	var end_at:=Vector3(91,11.10,-82)
 	var end_body:=museum.get_node("MuseumEndGlassBody")
 	_check(cast(end_at-Vector3.BACK*.7,end_at+Vector3.BACK*.7).get("collider")==end_body and cast(end_at+Vector3.BACK*.7,end_at-Vector3.BACK*.7).get("collider")==end_body,"rear glass reaches deck behind decorative sill")

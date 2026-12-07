@@ -1591,7 +1591,9 @@ func _museum() -> void:
 		if face_x==72.0:
 			# Open the inboard glazing directly in line with the bridge's
 			# 8.76 m deck. Cut both glazing and sill collision, not just art.
-			for span: Vector2 in [Vector2(-82.0,-4.40),Vector2(4.40,36.0)]:
+			# Extend to the rear pane's outside plane. The rear pane
+			# terminates against the inside of this longitudinal pane.
+			for span: Vector2 in [Vector2(-82.12,-4.40),Vector2(4.40,36.0)]:
 				var mid := (span.x+span.y)*.5
 				_box(n,"MuseumGalleryGlass",Vector3(face_x,16.76,mid),Vector3(.22,10.12,span.y-span.x),"glass",true)
 			for span: Vector2 in [Vector2(-82.5,-4.40),Vector2(4.40,36.5)]:
@@ -1601,7 +1603,7 @@ func _museum() -> void:
 			for z: float in [-4.65,4.65]:
 				_box(n,"MuseumBridgeJamb",Vector3(face_x,13.77,z),Vector3(.58,5.54,.44),"frame",true)
 		else:
-			_box(n,"MuseumGalleryGlass",Vector3(face_x,16.76,-23),Vector3(.22,10.12,118),"glass",true)
+			_box(n,"MuseumGalleryGlass",Vector3(face_x,16.76,-23.06),Vector3(.22,10.12,118.12),"glass",true)
 			_box(n,"MuseumBaseRail",Vector3(face_x,11.52,-23),Vector3(.44,1.04,119),"rim",true)
 		_box(n,"MuseumCrownRail",Vector3(face_x,21.78,-23),Vector3(.42,.75,119),"panel")
 		for z: int in range(-80,38,10):
@@ -1612,7 +1614,10 @@ func _museum() -> void:
 	# leaving an internal glass wall and a single narrow doorway.
 	# The boundary glazing below now follows the exterior shoulders.
 	# Extend the existing solid pane behind the decorative sill to the deck.
-	_box(n,"MuseumEndGlass",Vector3(91,16.4825,-82.0),Vector3(38,11.005,.24),"glass",true)
+	# Butt the rear glass into the inside faces of the 22 cm side panes.
+	# The original rear corner posts hide the join without intersecting
+	# transparent faces. Preserve the full-height rear wall and sill.
+	_box(n,"MuseumEndGlass",Vector3(91,16.4825,-82.0),Vector3(38.0-.22,11.005,.24),"glass",true)
 	# The glass already supplies the collision at both ends. Butt the
 	# decorative cross rails into the inside faces of the longitudinal
 	# rails instead of overlaying coplanar top/bottom faces at each corner.
