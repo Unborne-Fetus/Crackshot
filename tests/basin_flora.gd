@@ -608,7 +608,7 @@ func _check_canopy_endings_and_bark(paint: ShaderMaterial) -> bool:
 	if paint==null:
 		return false
 	var atlas := paint.get_shader_parameter(&"bark_relief") as Texture2D
-	if atlas==null or atlas.get_size()!=Vector2(384,256):
+	if atlas==null or atlas.get_size()!=Vector2(768,512):
 		return false
 	var image: Image = atlas.get_image()
 	if image==null or not image.has_mipmaps():
@@ -646,15 +646,15 @@ func _check_canopy_endings_and_bark(paint: ShaderMaterial) -> bool:
 			if boundaries!=(20 if kind==0 else 40) or edges.values().any(func(value): return value>2):
 				push_warning("Canopy branch ends not closed for %d: %d boundary edges"%[kind,boundaries])
 				return false
-		var base := Vector2i((kind%3)*128,floori(float(kind)/3.0)*128)+Vector2i(12,12)
+		var base := Vector2i((kind%3)*256,floori(float(kind)/3.0)*256)+Vector2i(24,24)
 		var swatch := PackedByteArray()
 		for i in 32:
-			var p := base+Vector2i((i*13)%104,(i*43)%104)
+			var p := base+Vector2i((i*27)%208,(i*87)%208)
 			var pixel := image.get_pixelv(p)
 			swatch.append(roundi(pixel.b*255))
 		fingerprints[swatch.hex_encode()]=true
-		for i in range(0,104,7):
+		for i in range(0,208,13):
 			# Left/right gutters repeat the opposite edge, not neighboring art.
-			if image.get_pixelv(base+Vector2i(-1,i))!=image.get_pixelv(base+Vector2i(103,i)) or image.get_pixelv(base+Vector2i(104,i))!=image.get_pixelv(base+Vector2i(0,i)):
+			if image.get_pixelv(base+Vector2i(-1,i))!=image.get_pixelv(base+Vector2i(207,i)) or image.get_pixelv(base+Vector2i(208,i))!=image.get_pixelv(base+Vector2i(0,i)):
 				return false
 	return fingerprints.size()==6
