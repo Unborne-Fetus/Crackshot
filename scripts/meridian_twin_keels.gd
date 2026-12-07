@@ -1092,6 +1092,12 @@ func _arrival() -> void:
 	var roof_c:=Vector3(104,17.85,91)
 	var roof_d:=Vector3(78,17.85,91)
 	_roof_slab(n,"IntegratedBowOverhang","IntegratedBowSoffit",roof_a,roof_b,roof_c,roof_d,"floor")
+	# The mullions are infill between the sill and header, not a second
+	# full-height layer over the rail faces and roof soffit.
+	const BOW_FRAME_BOTTOM:=11.37+.73*.5
+	const BOW_FRAME_TOP:=17.63-.22*.5
+	const BOW_FRAME_HEIGHT:=BOW_FRAME_TOP-BOW_FRAME_BOTTOM
+	const BOW_FRAME_Y:=(BOW_FRAME_TOP+BOW_FRAME_BOTTOM)*.5
 	for edge: float in [-1,1]:
 		var shoulder:=_bow_shoulder_profile(edge)
 		var shoulder_start:=shoulder[0]
@@ -1139,16 +1145,16 @@ func _arrival() -> void:
 			_box(n,"PortalReturnHeader",Vector3(return_mid.x,17.63,return_mid.z),Vector3(.32,.22,return_axis.length()+.22),"frame",false,return_basis)
 			for t:float in [.5,1.0]:
 				var post:=pane_end.lerp(pillar,t)
-				_box(n,"PortalReturnMullion",Vector3(post.x,14.50,post.z),Vector3(.32,6.70,.20),"frame",false,return_basis)
+				_box(n,"PortalReturnMullion",Vector3(post.x,BOW_FRAME_Y,post.z),Vector3(.32,BOW_FRAME_HEIGHT,.20),"frame",false,return_basis)
 		for t:float in [BOW_GLAZING_NEAR_T,(BOW_GLAZING_NEAR_T+BOW_GLAZING_FAR_T)*.5]:
 			var post:=shoulder_start.lerp(shoulder_end,t)
-			_box(n,"BowWindowMullion",Vector3(post.x,14.50,post.z),Vector3(.32,6.70,.20),"frame",false,glazing_basis)
+			_box(n,"BowWindowMullion",Vector3(post.x,BOW_FRAME_Y,post.z),Vector3(.32,BOW_FRAME_HEIGHT,.20),"frame",false,glazing_basis)
 		# One bisected corner profile replaces the two overlapping posts.
 		# The panes retain their existing solid join and the port transom
 		# retains the original open passage beneath it.
 		var bisector:Vector3=(glazing_basis.z+return_basis.z).normalized()
 		var corner_basis:=Basis(Vector3.UP,atan2(bisector.x,bisector.z))
-		_box(n,"BowCornerMullion",Vector3(pane_end.x,14.50,pane_end.z),Vector3(.40,6.70,.32),"frame",false,corner_basis)
+		_box(n,"BowCornerMullion",Vector3(pane_end.x,BOW_FRAME_Y,pane_end.z),Vector3(.40,BOW_FRAME_HEIGHT,.32),"frame",false,corner_basis)
 		# Keep the opposite viewing seat; leave the marked starboard
 		# window bay clear without changing either glazing wing.
 		if edge<0.0:

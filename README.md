@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 586 (v0.586.0)
+
+- Fit all eight bow glazing mullions to the exact sill and header opening; retain the two bisected corner profiles, solid glass and existing port walk-through. Verify every profile's endpoints and preserve the concurrent cloud detail changes.
+
 ## Field Test 585 (v0.585.0)
 
 - Require the full twenty-species fauna roster regression in the Windows release gate, including the new fitted eye and ornament attachment checks, mesh budgets, species profiles and living articulation.

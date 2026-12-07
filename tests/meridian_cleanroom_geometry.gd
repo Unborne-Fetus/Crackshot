@@ -176,8 +176,15 @@ func _run() -> void:
 			if Vector2(profile.position.x,profile.position.z).distance_to(Vector2(endpoint.x,endpoint.z))<.001:
 				matching+=1
 				_check(profile.basis.z.dot(expected_axis)>.999,"corner frame follows both pane directions")
-				_check(is_equal_approx((profile.mesh as BoxMesh).size.y,6.70),"corner frame reaches glazing head and sill")
+				_check(is_equal_approx((profile.mesh as BoxMesh).size.y,17.52-11.735),"corner frame fits between glazing head and sill")
 		_check(matching==1,"exactly one frame at each glass bend")
+	var bow_frame_profiles:Array[Node]=[]
+	for family:String in ["BowWindowMullion","BowCornerMullion","PortalReturnMullion"]:
+		bow_frame_profiles.append_array(arrival.find_children(family+"*","MeshInstance3D",false,false))
+	_check(bow_frame_profiles.size()==8,"all eight bow window profiles retained")
+	for bow_frame:MeshInstance3D in bow_frame_profiles:
+		_check(absf(bow_frame.position.y+bow_frame.get_aabb().position.y-11.735)<.001
+			and absf(bow_frame.position.y+bow_frame.get_aabb().end.y-17.52)<.001,"bow mullion fits exactly between its rails")
 	var transom:=arrival.get_node("PortPortalTransom") as MeshInstance3D
 	var transom_body:=arrival.get_node("PortPortalTransomBody") as StaticBody3D
 	var transom_center:=transom.position
