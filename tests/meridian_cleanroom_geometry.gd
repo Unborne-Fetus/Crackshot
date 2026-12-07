@@ -258,13 +258,24 @@ func _run() -> void:
 		var a := TAU*float(i)/128.
 		_check(_floor(Vector3(cos(a)*55,25,sin(a)*55)),"continuous track segment "+str(i))
 	_check(cast(Vector3(-83,12,0),Vector3(-88,12,0)).is_empty(),"lower entry is open when lift is docked")
+	var cabin:=n.get_node("PortGlassLift/LiftCar") as AnimatableBody3D
+	_check(cabin.get_node_or_null("CabinRoofShape")!=null and cabin.get_node_or_null("CabinRearShape")!=null,"elevator has solid moving roof and rear wall")
+	for side:String in ["Left","Right"]:
+		_check(cabin.get_node("CabinSide"+side+"Shape").shape is BoxShape3D,"moving cabin has solid glass sides")
+		_check(cabin.get_node("CabinDoor"+side+"Shape").disabled and not cabin.get_node("CabinDoor"+side).visible,"docked cabin doors retract")
+	_check(cast(Vector3(-88,12,0),Vector3(-88,16,0)).get("collider")==cabin,"moving roof blocks upward exit")
+	_check(cast(Vector3(-88,12,0),Vector3(-88,12,4.1)).get("collider")==cabin,"moving side wall blocks lateral exit")
 	n.call_lift(true)
 	await physics_frame
 	await physics_frame
 	_check(cast(Vector3(-83,12,0),Vector3(-88,12,0)).get("collider")==n.get_node("PortGlassLift/LowerLiftGateBody"),"moving car closes the lower shaft entrance")
+	for side:String in ["Left","Right"]:
+		_check(not cabin.get_node("CabinDoor"+side+"Shape").disabled and cabin.get_node("CabinDoor"+side).visible,"moving car has closed solid cabin doors")
 	await n.lift_arrived
 	await physics_frame
 	_trace(Vector3(-88,25,0),Vector3(-58,25,0),50,"lift exits directly onto race track")
+	for side:String in ["Left","Right"]:
+		_check(cabin.get_node("CabinDoor"+side+"Shape").disabled and not cabin.get_node("CabinDoor"+side).visible,"upper arrival opens cabin doors")
 	_check(cast(Vector3(-83,12,0),Vector3(-88,12,0)).get("collider")==n.get_node("PortGlassLift/LowerLiftGateBody"),"lower entry remains closed while lift is upstairs")
 	_check(await n.call_lift(false),"lift returns down")
 	await physics_frame

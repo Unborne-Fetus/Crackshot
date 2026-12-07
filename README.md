@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 482 (v0.482.0)
+
+- Enclose the Skyway moving elevator cabin with a roof, rear wall, glass sides, solid doors, framing and ceiling lights. Cabin doors close during transit and retract at either landing, with matching collision on the original moving body. Preserve the shaft gates and rider transport. Add cabin collision and arrival regressions.
+
 ## Field Test 481 (v0.481.0)
 
 - Remember the selected utility across restarts using validated control preferences. Preserve the selection when resetting audio or adjusting other options.

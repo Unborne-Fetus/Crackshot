@@ -127,6 +127,8 @@ var _last_cabin_night := 0.0
 const CABIN_FLOOR_DAY_GAIN := .40
 const CABIN_FLOOR_NIGHT_GAIN := .30
 var _lift: AnimatableBody3D
+var _cabin_door_meshes:Array[MeshInstance3D]=[]
+var _cabin_door_shapes:Array[CollisionShape3D]=[]
 var _in_transit := false
 var _at_top := false
 var _lift_start := Vector3.ZERO
@@ -1323,11 +1325,42 @@ func _lift_tower() -> void:
 		var suffix:="Left" if side<0.0 else "Right"
 		_box(_lift,"FloorGlow"+suffix,Vector3(side*3.22,.250,0),Vector3(.125,.016,7.28),"light")
 	_box(_lift,"CarLantern",Vector3(-2.9,.92,0),Vector3(.15,1.5,5.9),"light")
+	# The moving car is a fully enclosed cabin, not a bare platform.
+	# Attach all its shapes to the existing animatable body.
+	_cabin_part("CabinRoof",Vector3(0,3.35,0),Vector3(7.15,.24,7.7),"frame")
+	_cabin_part("CabinRear",Vector3(-3.48,1.79,0),Vector3(.19,3.10,7.7),"glass")
+	for side:float in [-1.0,1.0]:
+		var suffix:="Left" if side<0.0 else "Right"
+		_cabin_part("CabinSide"+suffix,Vector3(0,1.79,side*3.75),Vector3(6.95,3.10,.18),"glass")
+		for x:float in [-3.35,3.35]:
+			_box(_lift,"CabinCorner"+suffix,Vector3(x,1.79,side*3.64),Vector3(.22,3.10,.22),"frame")
+		_box(_lift,"CabinRoofStrip"+suffix,Vector3(0,3.21,side*2.4),Vector3(5.6,.045,.18),"light")
+		var front:=_cabin_part("CabinDoor"+suffix,Vector3(3.48,1.79,side*1.875),Vector3(.18,3.10,3.75),"glass")
+		_cabin_door_meshes.append(front)
+		_cabin_door_shapes.append(_lift.get_child(_lift.get_child_count()-1) as CollisionShape3D)
+	_set_cabin_doors(false)
+
+func _cabin_part(label:String,at:Vector3,extent:Vector3,finish:String) -> MeshInstance3D:
+	var mesh:=_box(_lift,label,at,extent,finish)
+	var solid:=CollisionShape3D.new()
+	solid.name=label+"Shape"
+	var shape:=BoxShape3D.new()
+	shape.size=extent
+	solid.shape=shape
+	solid.position=at
+	_lift.add_child(solid)
+	return mesh
+
+func _set_cabin_doors(closed:bool) -> void:
+	for i in _cabin_door_meshes.size():
+		_cabin_door_meshes[i].visible=closed
+		_cabin_door_shapes[i].set_deferred(&"disabled",not closed)
 
 func call_lift(to_skyway: bool) -> bool:
 	if _in_transit or _at_top==to_skyway:
 		return false
 	_in_transit=true
+	_set_cabin_doors(true)
 	_set_upper_gate(true)
 	_set_lower_gate(true)
 	_lift_start=_lift.position
@@ -1605,7 +1638,7 @@ func _detail_floor_routes() -> void:
 	for arrow:Array in [
 		["MERIDIAN",Vector3(91,15.45,88),"#f5dfc3"],
 		["MUSEUM",Vector3(91,16.75,36.24),"#f5dfc3"],
-		["SKYWAY LIFT",Vector3(-86.4,15.0,5.58),"#bce9df"],
+		["SKYWAY ELEVATOR",Vector3(-86.4,15.0,5.58),"#bce9df"],
 		["COMBAT SIM / LIVE DRILL",Vector3(-87,17.2,36.4),"#f5dfc3"],
 		["TARGET PRACTICE",Vector3(-87,17.2,-33.6),"#f5dfc3"],
 		["COMBAT SIM / TUTORIAL",Vector3(-87,17.2,61.4),"#f5dfc3"],
@@ -1621,7 +1654,7 @@ func _detail_floor_routes() -> void:
 		label.modulate=Color(arrow[2])
 		var at:Vector3=arrow[1]
 		var board:=_box(signs,"PhysicalSignBacking",at,Vector3(9.2,1.6,.16),"keel")
-		if at.x<0 and at.x> -88.0 and str(arrow[0])!="SKYWAY LIFT":
+		if at.x<0 and at.x> -88.0 and str(arrow[0])!="SKYWAY ELEVATOR":
 			board.rotation.y=PI*.5
 			label.rotation.y=PI*.5
 		board.position=at-board.basis.z*.09
@@ -1643,12 +1676,12 @@ func prompt(world_pos: Vector3) -> String:
 	if level<0:
 		return ""
 	if _in_transit:
-		return "Clear the lift bay" if _lift_blocked else "Skyway lift moving"
+		return "Clear the elevator bay" if _lift_blocked else "Skyway elevator moving"
 	var in_car:=_inside_lift_car(to_local(world_pos))
 	if _at_top!=(level==1):
-		return "Call the Skyway lift" if not in_car else "Step out of the lift opening"
+		return "Call the Skyway elevator" if not in_car else "Step out of the elevator opening"
 	if not in_car:
-		return "Step onto the Skyway lift"
+		return "Step into the Skyway elevator"
 	return "Ride to the hub" if _at_top else "Ride to the track"
 
 func start_lift_for_player(actor: CharacterBody3D) -> bool:
@@ -1724,6 +1757,7 @@ func _physics_process(dt:float) -> void:
 	if _lift_elapsed>=LIFT_TRAVEL_SECONDS:
 		_at_top=_lift_to_skyway
 		_in_transit=false
+		_set_cabin_doors(false)
 		_set_upper_gate(not _at_top)
 		_set_lower_gate(_at_top)
 		_lift_rider=null
