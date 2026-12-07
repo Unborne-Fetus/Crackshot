@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 702 (v0.702.0)
+
+- Correct the regression test's duplicate local variable; carry forward the unpublished Field Test 701 inner racetrack guard repair.
+
 ## Field Test 701 (v0.701.0)
 
 - Close the inner racetrack guard gap opposite the Meridian elevator while preserving the outer entrance, with two-way collision and a complete visible rail.

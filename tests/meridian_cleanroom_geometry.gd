@@ -956,8 +956,8 @@ func _run() -> void:
 		_check(cast(Vector3(-66,25.85,z),Vector3(-51,25.85,z)).is_empty(),"port elevator approach remains open to the race lane")
 		var lane:=Vector3(-51,25.85,z)
 		var infield:=Vector3(-47,25.85,z)
-		var inner:=track.get_node("InsideTrackBarrierBody")
-		_check(cast(lane,infield).get("collider")==inner and cast(infield,lane).get("collider")==inner,"marked inner guard opening is closed from both sides")
+		var marked_inner_guard:=track.get_node("InsideTrackBarrierBody")
+		_check(cast(lane,infield).get("collider")==marked_inner_guard and cast(infield,lane).get("collider")==marked_inner_guard,"marked inner guard opening is closed from both sides")
 	var continuous_inner:=track.get_node("InsideTrackBarrier") as MeshInstance3D
 	var continuous_reverse:=track.get_node("InsideTrackBarrierReverse") as MeshInstance3D
 	_check(continuous_inner.mesh.get_faces().size()==128*18 and continuous_reverse.mesh.get_faces().size()==128*6,"inner guard has every segment with cap, base and reverse skin; no internal end faces")
