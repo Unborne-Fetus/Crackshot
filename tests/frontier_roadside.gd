@@ -191,6 +191,23 @@ func _check_cargo_marker_mounts() -> void:
 					matched=true
 			check(matched,"each tilted cargo marker remains seated on its own solid side panel")
 		check(lamps==3,"all three carriage marker lamps retain their original count")
+		var roofs:=0
+		for roof:Array in landscape.solids:
+			if not (roof[2] as Vector3).is_equal_approx(Vector3(8.4,.425,3.82)):
+				continue
+			roofs+=1
+			var roof_basis:Basis=roof[0]
+			var roof_center:Vector3=roof[1]
+			var supports:=0
+			for wall:Array in landscape.solids:
+				if not (wall[2] as Vector3).is_equal_approx(Vector3(8.4,1.55,.3)):
+					continue
+				var local:Vector3=roof_basis.inverse()*((wall[1] as Vector3)-roof_center)
+				if absf(local.x)<.001 and absf(absf(local.z)-1.75)<.001 and (wall[0] as Basis).is_equal_approx(roof_basis):
+					supports+=1
+					check(absf(local.y+.775+.2125)<.001,"cargo roof underside meets the solid wall top")
+			check(supports==2 and absf(roof_center.y+.2125-8.16)<.001,"roof spans both walls without raising the silhouette")
+		check(roofs==2,"middle cargo bay remains open to the sky")
 
 func _check_wind_relay_art(world: World) -> void:
 	var id := Land.WEST_WIND_RELAY_ID

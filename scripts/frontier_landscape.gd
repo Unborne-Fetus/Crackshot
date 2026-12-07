@@ -56,7 +56,9 @@ func build_feature(at: Vector3, forward: Vector2, kind: int, seed: int, sample: 
 					part(loc+n*lane*1.75+Vector3.UP*1.96,Vector3(8.4,1.55,0.3),rot,OXIDE,true)
 					part(loc+n*lane*1.92+Vector3.UP*2.65,Vector3(7.7,0.12,0.15),rot,BONE)
 				if i!=1:
-					part(loc+Vector3.UP*3.0,Vector3(8.4,0.32,3.82),rot,SLATE,true)
+					# Seat the roof against the side-wall tops, preserving its
+					# original exterior height and footprint.
+					part(loc+Vector3.UP*2.9475,Vector3(8.4,0.425,3.82),rot,SLATE,true)
 				# Seat the marker on the front end of the existing side wall.
 				# The carriage's yaw, not the road yaw, defines that attachment.
 				var car_axis := Vector3(cos(rot),0,-sin(rot))
