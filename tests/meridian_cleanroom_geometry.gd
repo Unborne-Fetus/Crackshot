@@ -189,6 +189,12 @@ func _run() -> void:
 	_check(n._exhaust_phase<.001,"exhaust visual clock wraps at its shared period")
 	for i in n._exhaust_meshes.size():
 		_check(n._exhaust_meshes[i].scale.distance_to(exhaust_scales[i])<.001,"each plume pulse is continuous across the clock wrap")
+	for phase_sample in 24:
+		n._exhaust_phase=float(phase_sample)*n.EXHAUST_PHASE_PERIOD/24.0
+		n.set_underside_rainbow(false,.01)
+		for plume:MeshInstance3D in n._exhaust_meshes:
+			var root_y:float=plume.position.y+plume.get_aabb().end.y*plume.scale.y
+			_check(absf(root_y-(float(plume.get_meta(&"exhaust_center_y"))+n.EXHAUST_ROOT_Y))<.001,"pulsing plume remains anchored at the nozzle opening")
 	n._exhaust_phase=saved_exhaust_phase
 	# Test the real underside from both sides, away from all eight nozzle
 	# housings. The older exterior collision reports concern the carrier

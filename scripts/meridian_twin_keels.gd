@@ -92,6 +92,7 @@ var _rainbow_exhausts: Array[StandardMaterial3D] = []
 var _exhaust_plumes: Array[StandardMaterial3D] = []
 var _exhaust_meshes: Array[MeshInstance3D] = []
 const EXHAUST_PHASE_PERIOD := TAU*10.0 # Exact common period of 2.1 and 1.6 rad/s pulses.
+const EXHAUST_ROOT_Y := -.76
 var _exhaust_phase := 0.0
 var _party_spots: Array[SpotLight3D] = []
 var _party_beams: Array[MeshInstance3D] = []
@@ -515,7 +516,7 @@ func _build_exhaust_plume(parent:Node3D,center:Vector3,seed_index:int) -> MeshIn
 	for i in 10:
 		var u:=float(i)/9.0
 		var radius:=lerpf(2.0,.32,u)*(1.0+.12*sin(u*TAU*2.6)*sin(PI*u)+rng.randf_range(-.06,.06)*u)
-		var drift:=Vector3(rng.randf_range(-.48,.48)*u,-.76-u*14.0,rng.randf_range(-.48,.48)*u)
+		var drift:=Vector3(rng.randf_range(-.48,.48)*u,EXHAUST_ROOT_Y-u*14.0,rng.randf_range(-.48,.48)*u)
 		var ring:=PackedVector3Array()
 		for j in 12:
 			var angle:=float(j)*TAU/12.0
@@ -530,7 +531,7 @@ func _build_exhaust_plume(parent:Node3D,center:Vector3,seed_index:int) -> MeshIn
 			# translucent silhouette. Neutral vertex tint preserves all
 			# current day/night and music-show material colors.
 			for point:Vector3 in [rows[i][j],rows[i][k],rows[i+1][k],rows[i][j],rows[i+1][k],rows[i+1][j]]:
-				var axial:=clampf((-point.y-.76)/14.0,0.0,1.0)
+				var axial:=clampf((EXHAUST_ROOT_Y-point.y)/14.0,0.0,1.0)
 				surface.set_color(Color(1,1,1,1.0-smoothstep(.20,1.0,axial)))
 				surface.add_vertex(point)
 	surface.generate_normals()
@@ -539,6 +540,7 @@ func _build_exhaust_plume(parent:Node3D,center:Vector3,seed_index:int) -> MeshIn
 	mesh.mesh=surface.commit()
 	parent.add_child(mesh,true)
 	mesh.position=center
+	mesh.set_meta(&"exhaust_center_y",center.y)
 	return mesh
 
 func _build_party_beams() -> void:
@@ -3037,6 +3039,8 @@ func set_underside_rainbow(enabled: bool,delta: float,kickstart:=false) -> void:
 			var p:=_exhaust_meshes[i]
 			var pulse:=sin(_exhaust_phase*2.1+float(i)*1.73)
 			p.scale=Vector3(1.0+.13*pulse,1.0+.23*sin(_exhaust_phase*1.6+float(i)),1.0-.10*pulse)
+			# Stretch from the nozzle outlet instead of the mesh's origin.
+			p.position.y=float(p.get_meta(&"exhaust_center_y",0.0))+EXHAUST_ROOT_Y*(1.0-p.scale.y)
 	if enabled or kickstart:
 		_kickstart_red=kickstart and not enabled
 	_kickstart_red_mix=move_toward(_kickstart_red_mix,1.0 if _kickstart_red else 0.0,dt/1.2)
