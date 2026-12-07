@@ -2617,7 +2617,7 @@ func _detail_floor_routes() -> void:
 				_box(paths,"RecessedRouteLip",Vector3(x+lip*.125,DECK_Y+.017,row[1]),Vector3(.09,.025,span),"rim")
 	var signs:=_parent("KeelWayfinding")
 	for arrow:Array in [
-		["MERIDIAN",Vector3(91,15.45,88),"#f5dfc3"],
+		["MERIDIAN",Vector3(91,16.39,89.09),"#f5dfc3"],
 		["SKYWAY ELEVATOR",Vector3(-86.4,15.0,5.76),"#bce9df"],
 		["COMBAT SIM / LIVE DRILL",Vector3(-87,17.2,36.4),"#f5dfc3"],
 		["TARGET PRACTICE",Vector3(-87,17.2,-33.6),"#f5dfc3"],
@@ -2641,6 +2641,17 @@ func _detail_floor_routes() -> void:
 		signs.add_child(label)
 		# Keep the text ahead of the .16 m backing even at grazing angles.
 		label.position=board.position+board.basis.z*.115
+		if String(arrow[0])=="MERIDIAN":
+			# Board top meets the recessed lintel underside at y=17.19.
+			# Both approaches have readable lettering on the same panel.
+			board.name="PhysicalSignBackingMeridian"
+			label.name="MeridianExteriorCaption"
+	var meridian_board:=signs.get_node("PhysicalSignBackingMeridian") as MeshInstance3D
+	var interior:=signs.get_node("MeridianExteriorCaption").duplicate() as Label3D
+	interior.name="MeridianInteriorCaption"
+	interior.rotation.y=PI
+	interior.position=meridian_board.position-meridian_board.basis.z*.115
+	signs.add_child(interior)
 
 func lift_landing(where: Vector3) -> int:
 	var p:=to_local(where)
