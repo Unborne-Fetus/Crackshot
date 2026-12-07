@@ -17,6 +17,7 @@ func _initialize() -> void:
 	call_deferred("_run")
 
 func _capture(camera: Camera3D, at: Vector3, target: Vector3, fixture: String) -> void:
+	print("FIELD RENDER capture starting: ",fixture)
 	camera.global_position = at
 	camera.look_at(target)
 	for i in 5:
@@ -36,6 +37,9 @@ func _capture(camera: Camera3D, at: Vector3, target: Vector3, fixture: String) -
 		printerr("FIELD RENDER FAIL: flat or missing surfaces in ",fixture," (",shades.size(),")")
 	if frame.save_png("build/field-render/"+fixture+".png") != OK:
 		failures += 1
+		printerr("FIELD RENDER FAIL: could not save ",fixture)
+	else:
+		print("FIELD RENDER capture saved: ",fixture)
 
 func _check_rendered_bookmark(player: CharacterBody3D) -> void:
 	# Unlike the full game, this isolated render fixture has no input setup.
