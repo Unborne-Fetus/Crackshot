@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 569 (v0.569.0)
+
+- Fit matching frames to the three port training room windows and their connecting gallery. Weld the adjoining roof and glazing spans without coplanar overlap, and keep the shared material recipe consistent in preview and gameplay. Verify the actual collision seams and retained walking route.
+
 ## Field Test 568 (v0.568.0)
 
 - Fit a continuous load-bearing roof frame along the Meridian skybridge: two longitudinal ties and thirteen ribs follow the existing window supports and maintain the full pedestrian passage. Check the fitted seams and physical collision.
