@@ -138,6 +138,8 @@ const PARTY_POLE_INNER_RADIUS := 1.04
 const PARTY_POLE_OVERLAP := .40
 const PARTY_BALL_SHADER := preload("res://assets/party_mirror_ball.gdshader")
 const PARTY_BEAM_HEIGHT := 3480.0
+const DISTANT_SHOW_SHARED_EXTENT := 4200.0
+const DISTANT_SHOW_SHARED_MIN_RANGE := 4000.0
 const PARTY_BEAM_CULL_MARGIN := 50000.0
 var _party_view_far := 0.0
 var _party_observer_distance := -1.0
@@ -2299,6 +2301,13 @@ func set_underside_rainbow(enabled: bool,delta: float,kickstart:=false) -> void:
 			mat.set_shader_parameter(&"show_gain",blend*beat)
 			mat.set_shader_parameter(&"tint",_party_tint(_rainbow_phase+float(i)*.16,.86))
 	_update_party_ball(enabled,delta,kickstart)
+	var shared_extent:=0.0
+	var shared_anchor:=Vector3.ZERO
+	if is_instance_valid(_kickstart_chopper):
+		if _kickstart_chopper.visible and _party_observer_distance>=DISTANT_SHOW_SHARED_MIN_RANGE:
+			shared_extent=DISTANT_SHOW_SHARED_EXTENT
+			shared_anchor=_kickstart_chopper.global_position
+		_kickstart_chopper.set_shared_show_extent(shared_extent)
 	if enabled or kickstart or _party_strength>0.0:
 		if not _rainbow_active:
 			_rainbow_active=true
@@ -2373,6 +2382,9 @@ func set_underside_rainbow(enabled: bool,delta: float,kickstart:=false) -> void:
 			var material:=_party_beams[i].material_override as ShaderMaterial
 			material.set_shader_parameter(&"beam_tint",tint)
 			material.set_shader_parameter(&"party_gain",blend*beat)
+			material.set_shader_parameter(&"shared_proxy_extent",shared_extent)
+			if shared_extent>0.0:
+				material.set_shader_parameter(&"shared_proxy_anchor",shared_anchor)
 			if dt>0.0:
 				_update_party_beam_pose(i)
 	elif _rainbow_active:

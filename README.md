@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 540 (v0.540.0)
+
+- Give distant Kickstart display panels, cradle, exhaust and sky beams a shared depth projection to retain true relative occlusion. Keep the original near-view projection and clear the shared mode when the show retracts. Add a real-renderer rear-light occlusion witness.
+
 ## Field Test 539 (v0.539.0)
 
 - Fit amber racetrack light strips to the actual polygonal guard caps, clear of the outer retractable glazing foot. Preserve the original marker count, entry opening and collision surfaces. Add precise height, chord footprint and clearance regressions.

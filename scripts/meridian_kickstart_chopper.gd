@@ -36,6 +36,7 @@ var display_yaw := 0.0
 var show_locked:=false
 var _last_assembly:=-1.0
 var _last_clip:=-1.0
+var _shared_extent:=0.0
 
 func build() -> void:
 	model=MODEL.instantiate()
@@ -208,6 +209,13 @@ func _update_smoke() -> void:
 			smoke.multimesh.set_instance_transform(index,Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*size),smoke_centers[index]))
 			smoke_payloads[index]=Color(density,offset,1.0-smoothstep(.07,.26,life),1.0)
 			smoke.multimesh.set_instance_custom_data(index,smoke_payloads[index])
+
+func set_shared_show_extent(extent:float) -> void:
+	if is_equal_approx(extent,_shared_extent):
+		return
+	_shared_extent=extent
+	for mat in looks:
+		mat.set_shader_parameter(&"proxy_extent",maxf(_extent,extent))
 
 func set_party_view_distance(clip:float) -> void:
 	if is_equal_approx(_last_clip,clip):

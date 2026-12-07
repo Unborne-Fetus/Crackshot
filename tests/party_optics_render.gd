@@ -586,6 +586,35 @@ func _run() -> void:
 	check(zoom_pixels>1000,"magnified distant chopper retains a substantial visible silhouette")
 	check(zoom_change/float(maxi(1,zoom_samples))<.015,"magnified distant display is stable when camera far plane changes")
 	check(zoom_low.save_png(OUT+"10d-distant-chopper-magnified.png")==OK,"capture magnified far display")
+	# Place a searchlight behind the entire opaque show at its actual
+	# world depth. Matching compression must preserve that occlusion.
+	var shared_extent:=4200.0
+	chopper.set_shared_show_extent(shared_extent)
+	var shared_clean:=await capture()
+	beam.position=Vector3(0,1316,-1000)
+	material.set_shader_parameter(&"beam_view_far",camera.far)
+	material.set_shader_parameter(&"shared_proxy_extent",shared_extent)
+	material.set_shader_parameter(&"shared_proxy_anchor",chopper.global_position)
+	beam.show()
+	var shared_lit:=await capture()
+	var covered_pixels:=0
+	var rear_light_error:=0.0
+	var uncovered_light:=0.0
+	for py in range(0,shared_clean.get_height(),2):
+		for px in range(0,shared_clean.get_width(),2):
+			var before:=shared_clean.get_pixel(px,py)
+			var after:=shared_lit.get_pixel(px,py)
+			if before.get_luminance()>.20 and absf(float(px)-480.0)<32.0:
+				covered_pixels+=1
+				rear_light_error+=absf(before.r-after.r)+absf(before.g-after.g)+absf(before.b-after.b)
+			elif before.get_luminance()<.02:
+				uncovered_light+=maxf(0.0,after.get_luminance()-before.get_luminance())
+	check(covered_pixels>10 and rear_light_error/float(maxi(1,covered_pixels))<.04 and uncovered_light>.1,"shared distant projection preserves opaque motorcycle occlusion of rear light")
+	check(shared_lit.save_png(OUT+"10e-shared-show-depth.png")==OK,"capture motorcycle and rear light together")
+	beam.hide()
+	beam.position=Vector3.ZERO
+	material.set_shader_parameter(&"shared_proxy_extent",0.0)
+	chopper.set_shared_show_extent(0.0)
 	# Change only ambient illumination, not the camera or the rig.
 	# A fully distant opaque finish must preserve its authored colors.
 	var chopper_ambient_source:=env.environment.ambient_light_source
