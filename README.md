@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 476 (v0.476.0)
+
+- Promote the existing Kickstart gameplay regression to the embedded Windows release gate. Add explicit Thunderstruck rain/transport and real-renderer lightning comparisons so the song effects must remain functional in every new release.
+
 ## Field Test 475 (v0.475.0)
 
 - Correct the dome thickness regression witness: the entrance interrupts the negative-X edge, so measure the matching complete positive-X edges. Add a real-renderer check of the two tinted faces against a bright background.

@@ -90,6 +90,33 @@ func _run() -> void:
 	if overcast!=null and not overcast.is_empty() and clear_again!=null and not clear_again.is_empty() and noon!=null and not noon.is_empty():
 		_expect(_delta(noon,overcast,.10,.62)>.025 and _luma(overcast)<_luma(noon),"rain substantially darkens the actual sky")
 		_expect(_delta(noon,clear_again,.10,.62)<.002,"clearing restores the dry sky")
+	# Look toward the actual storm silhouette, keeping the cloud phase
+	# identical for the storm-on/off comparison.
+	camera.look_at(Vector3(.13,.30,1.0))
+	_arena.set_rain_overcast(1.0)
+	_arena.set_radio_environment(false,false,0.0)
+	_arena._sync_basin_sky()
+	var storm_control:=await _capture("02c-storm-control",.52,.2238)
+	_arena.set_radio_environment(false,true,0.0)
+	_arena._sync_basin_sky()
+	var storm_light:=await _capture("02d-thunderstruck",.52,.2238)
+	var storm_peak:=0.0
+	var storm_pixels:=0
+	if storm_light!=null and storm_control!=null and not storm_light.is_empty() and not storm_control.is_empty():
+		for y in range(0,storm_light.get_height(),2):
+			for x in range(0,storm_light.get_width(),2):
+				var difference:=storm_light.get_pixel(x,y).get_luminance()-storm_control.get_pixel(x,y).get_luminance()
+				storm_peak=maxf(storm_peak,difference)
+				storm_pixels+=int(difference>.025)
+	print("BASIN STORM witness: peak ",storm_peak,"; lit pixels ",storm_pixels)
+	_expect(storm_peak>.04 and storm_pixels>6,"song storm draws actual distant lightning over the rain deck")
+	_arena.set_radio_environment(false,false,0.0)
+	_arena._sync_basin_sky()
+	var storm_off:=await _capture("",.52,.2238)
+	_expect(storm_off!=null and not storm_off.is_empty() and _delta(storm_control,storm_off,.05,.95)<.002,"ordinary rain restores the same sky without the song lightning")
+	_arena.set_rain_overcast(0.0)
+	_arena._sync_basin_sky()
+	camera.look_at(Vector3(0.0,0.34,-1.0))
 	var moved := await _capture("03-midday-wind",0.52,0.25)
 	var dusk := await _capture("04-dusk",0.749,0.22)
 	var night := await _capture("05-midnight",0.0,0.22)

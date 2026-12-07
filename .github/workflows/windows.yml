@@ -405,6 +405,10 @@ jobs:
           touch build/.gdignore
           godot --headless --main-pack native-input/Crackshot-Windows-x64.exe --fixed-fps 60 --script "$PWD/tests/field_radio.gd" 2>&1 | tee build/windows/offline-radio.log
           grep -F "CRACKSHOT FIELD RADIO PASS" build/windows/offline-radio.log
+          bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' build/windows/offline-radio.log
+          godot --headless --main-pack native-input/Crackshot-Windows-x64.exe --fixed-fps 60 --script "$PWD/tests/motorcycle_nitrous.gd" 2>&1 | tee build/windows/motorcycle-nitrous.log
+          bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' build/windows/motorcycle-nitrous.log
+          grep -F 'CRACKSHOT MOTORCYCLE NITROUS PASS' build/windows/motorcycle-nitrous.log
           godot --headless --main-pack native-input/Crackshot-Windows-x64.exe --fixed-fps 60 --script "$PWD/tests/motorcycle_audio_bank.gd" 2>&1 | tee build/windows/motorcycle-audio-bank.log
           bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' build/windows/motorcycle-audio-bank.log
           grep -F 'CRACKSHOT VEHICLE AUDIO PASS' build/windows/motorcycle-audio-bank.log
