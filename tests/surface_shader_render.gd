@@ -209,6 +209,64 @@ func _capture_authored_world() -> bool:
 	return guide_policy and road_ok and character_ok and promenade_detail and terrain_ok and wet_ok and mountain and cliff and peak
 
 
+# Read the production fragment functions with illumination disabled so
+# changing reflection angle cannot conceal a distance-induced pigment shift.
+func _bike_finish_stats(frame: Image) -> Vector2:
+	var total := 0.0
+	var square := 0.0
+	var samples := 0
+	var center := frame.get_size()/2
+	for y in range(center.y-190,center.y+190):
+		for x in range(center.x-190,center.x+190):
+			var value := frame.get_pixel(x,y).get_luminance()
+			total += value
+			square += value*value
+			samples += 1
+	var mean := total/float(samples)
+	return Vector2(mean,sqrt(maxf(0.0,square/float(samples)-mean*mean)))
+
+func _capture_bike_finishes() -> bool:
+	var stage := Node3D.new()
+	root.add_child(stage)
+	var camera := Camera3D.new()
+	camera.projection=Camera3D.PROJECTION_ORTHOGONAL
+	camera.size=2.0
+	camera.position=Vector3(0,0,4)
+	stage.add_child(camera)
+	camera.make_current()
+	var swatch := MeshInstance3D.new()
+	var quad := QuadMesh.new()
+	quad.size=Vector2(1.95,1.95)
+	swatch.mesh=quad
+	stage.add_child(swatch)
+	var ok := true
+	for path: String in ["res://shaders/motorcycle_pyrite.gdshader","res://shaders/motorcycle_carbon_weave.gdshader"]:
+		var source := load(path) as Shader
+		var shader := Shader.new()
+		# Only remove lighting and magnify UVs to reproduce far pixel
+		# footprints at the same sample count. Retain all production math.
+		shader.code=source.code.replace("render_mode cull_disabled;","render_mode unshaded, cull_disabled, fog_disabled;").replace("void fragment() {","uniform float test_uv_repeat = 1.0;\nvoid vertex() { UV *= test_uv_repeat; }\nvoid fragment() {")
+		var mat := ShaderMaterial.new()
+		mat.shader=shader
+		swatch.material_override=mat
+		mat.set_shader_parameter(&"test_uv_repeat",1.0)
+		var near := await _frame()
+		mat.set_shader_parameter(&"test_uv_repeat",64.0)
+		var distant := await _frame()
+		if near==null or distant==null or near.is_empty() or distant.is_empty():
+			ok=false
+			continue
+		var close_stats := _bike_finish_stats(near)
+		var far_stats := _bike_finish_stats(distant)
+		var delta := absf(close_stats.x-far_stats.x)
+		var bound := .035 if path.contains("pyrite") else .012
+		print("CRACKSHOT BIKE FINISH DISTANCE ",path.get_file(),": ",close_stats," -> ",far_stats," mean delta ",delta)
+		ok=ok and close_stats.y>.002 and far_stats.y<.003 and delta<bound
+		near.save_png(Out+path.get_file()+"-near.png")
+		distant.save_png(Out+path.get_file()+"-far.png")
+	stage.free()
+	return ok
+
 func _run() -> void:
 	if DisplayServer.get_name() == "headless":
 		printerr("CRACKSHOT SURFACE RENDER FAIL: use a real Compatibility display")
@@ -283,6 +341,8 @@ func _run() -> void:
 	if fail.is_empty() and not await _capture_studies(plates,mats,cam):
 		fail="new material atlas slots or emission bindings failed"
 	stage.free()
+	if fail.is_empty() and not await _capture_bike_finishes():
+		fail="motorcycle finish color changes with unresolved texture footprints"
 	if fail.is_empty() and not await _capture_authored_world():
 		fail = "existing road or terrain failed the atlas comparison"
 	if fail.is_empty():
