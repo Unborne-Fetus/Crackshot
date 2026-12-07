@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 532 (v0.532.0)
+
+- Mount a small black-and-white television outside the Meridian charging pod. The western reel loops silently and pauses when the player moves away. The pod remains fully accessible.
+
 ## Field Test 531 (v0.531.0)
 
 - Allow bounded, camera-relative walking inside the travelling Skyway elevator, preserving normal look input and returning ordinary locomotion at arrival. Keep the passenger clear of cabin walls and doors, suspend directional movement for modal UI, and test the real player controller during a lift trip.

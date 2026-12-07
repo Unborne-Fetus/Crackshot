@@ -1,6 +1,7 @@
 extends Node3D
 const SignFit := preload("res://scripts/physical_sign_fit.gd")
 const WallMirrors := preload("res://scripts/atrium_wall_mirrors.gd")
+const ChargingPodTV := preload("res://scripts/charging_pod_tv.gd")
 var _wall_mirrors: Node3D
 ## Atrium furnishings in the former fixed seating band. Displays are read-only:
 ## campaign rewards remain the only source of truth and nothing here auto-equips.
@@ -281,6 +282,10 @@ func _build_museum_entrances() -> void:
 func _build_bunk() -> void:
 	var p := Vector3(BED_X,DECK_Y,WALL_Z)
 	var bunk := _zone("CrewBunk",p)
+	var television := ChargingPodTV.new()
+	television.name = "ExteriorTelevision"
+	television.position = Vector3(1.455,1.58,-.59)
+	bunk.add_child(television)
 	# An enclosed, upright booth. Low shoes remain outside the clear footway.
 	for face: float in [-1.0,1.0]:
 		_part(bunk,"PodFooting",Vector3(face*1.06,.13,.17),Vector3(.32,.26,2.20),_frame,.075)
