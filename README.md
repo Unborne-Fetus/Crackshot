@@ -6,7 +6,7 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 ## Field Test 545 (v0.545.0)
 
-- Fit the starboard bow window and pillar return, their sills and upper rails to one shared miter, preserving the opposite pedestrian transom and original glass material. Maintain solid collision on the glass and sills, and verify each shared cross section.
+- Restore the verified bow window and pillar-return geometry after the proposed miter conversion exposed incompatible assumptions in existing regression systems. The verified continuous port glazing and trim from Field Test 544 remain in place. Defer the bow geometry redesign until its compatibility can be established.
 
 ## Field Test 544 (v0.544.0)
 
