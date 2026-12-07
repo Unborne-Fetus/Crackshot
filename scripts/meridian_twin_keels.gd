@@ -2130,6 +2130,12 @@ func _port_profile() -> void:
 	for station:float in [-84,-72,-60,-48,-36,-24,-12,12,24,36,48,60,72]:
 		_box(n,"PortInboardRoofPost",Vector3(PORT_EDGE_SUPPORT_X,(DECK_Y+post_top)*.5,station),
 			Vector3(.42,post_top-DECK_Y,.42),"frame",true)
+	# Seat the two terminal panes against full-height end posts. Their
+	# outer faces align with the roof tie end planes; no unsupported
+	# glass edge or extra obstruction extends beyond the covered deck.
+	for station:float in [-87.79,76.79]:
+		_box(n,"PortGalleryTerminalPost",Vector3(PORT_EDGE_SUPPORT_X,(DECK_Y+post_top)*.5,station),
+			Vector3(.42,post_top-DECK_Y,.42),"frame",true)
 	# Retain the existing short approach pane next to the central opening.
 	# The adjacent race-support bay is now fitted around the solid support.
 	for bay:Vector2 in [Vector2(-11.79,-8.0)]:
@@ -2140,7 +2146,7 @@ func _port_profile() -> void:
 		_box(n,"PortApproachWindowHeader",Vector3(PORT_EDGE_SUPPORT_X,post_top-.09,center_z),Vector3(.33,.18,bay.y-bay.x),"frame")
 	# Extend the sheltered gallery between existing posts, with fitted
 	# transparent infill. Preserve the 16 m central access slot.
-	for bay:Vector2 in [Vector2(-88.0,-84.21),Vector2(-83.79,-72.21),Vector2(-71.79,-60.21),Vector2(-59.79,-48.21),Vector2(-47.79,-36.21),Vector2(-35.79,-24.21),Vector2(8.0,11.79),Vector2(24.21,35.79),Vector2(36.21,47.79),Vector2(48.21,59.79),Vector2(60.21,71.79),Vector2(72.21,77.0)]:
+	for bay:Vector2 in [Vector2(-87.58,-84.21),Vector2(-83.79,-72.21),Vector2(-71.79,-60.21),Vector2(-59.79,-48.21),Vector2(-47.79,-36.21),Vector2(-35.79,-24.21),Vector2(8.0,11.79),Vector2(24.21,35.79),Vector2(36.21,47.79),Vector2(48.21,59.79),Vector2(60.21,71.79),Vector2(72.21,76.58)]:
 		var center_z:float=(bay.x+bay.y)*.5
 		var pane_height:float=post_top-DECK_Y
 		var span:float=bay.y-bay.x
