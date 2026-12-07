@@ -2008,10 +2008,10 @@ func _port_rooms() -> void:
 			# The former middle garage opening meets the two 6 m wings at
 			# z +/-5 exactly. An extra 8 cm per end caused coplanar glass.
 			_box(n,"SharedRoomEntryInfill",Vector3(-87,14.4,z),Vector3(.50,6.8,10.0),"glass",true)
-			_box(n,"SharedRoomGlazingSill",Vector3(-87,11.29,z),Vector3(.65,.58,22.0),"frame",false)
-			_box(n,"SharedRoomGlazingHeader",Vector3(-87,17.64,z),Vector3(.65,.30,22.0),"frame",false)
+			_box(n,"SharedRoomGlazingSill",Vector3(-87,11.29,z),Vector3(.65,.58,22.0),"frame",true)
+			_box(n,"SharedRoomGlazingHeader",Vector3(-87,17.64,z),Vector3(.65,.30,22.0),"frame",true)
 			for edge_z:float in [z-11.0,z-5.0,z,z+5.0,z+11.0]:
-				_box(n,"SharedRoomGlazingMullion",Vector3(-87,14.535,edge_z),Vector3(.63,5.91,.22),"frame",false)
+				_box(n,"SharedRoomGlazingMullion",Vector3(-87,14.535,edge_z),Vector3(.63,5.91,.22),"frame",true)
 		# Bridge the 45 mm gap between the lens and roof underside with
 		# a shallow steel seat, without changing light position or output.
 		_box(n,rooms[i]+"CeilingLightSeat",Vector3(-100,17.7175,z),Vector3(10.12,.055,.49),"frame")
@@ -2031,9 +2031,9 @@ func _port_rooms() -> void:
 	# The short connector was an opaque interruption between the two
 	# fixed entrance windows. Match their thickness, plane and tint.
 	_box(link,"LinkEntryInfill",Vector3(-87.0,14.4,47.50),Vector3(.50,6.8,3.0),"glass",true)
-	_box(link,"LinkEntryGlazingSill",Vector3(-87.0,11.29,47.50),Vector3(.65,.58,3.0),"frame",false)
-	_box(link,"LinkEntryGlazingHeader",Vector3(-87.0,17.64,47.50),Vector3(.65,.30,3.0),"frame",false)
-	_box(link,"LinkEntryGlazingMullion",Vector3(-87.0,14.535,49.0),Vector3(.63,5.91,.22),"frame",false)
+	_box(link,"LinkEntryGlazingSill",Vector3(-87.0,11.29,47.50),Vector3(.65,.58,3.0),"frame",true)
+	_box(link,"LinkEntryGlazingHeader",Vector3(-87.0,17.64,47.50),Vector3(.65,.30,3.0),"frame",true)
+	_box(link,"LinkEntryGlazingMullion",Vector3(-87.0,14.535,49.0),Vector3(.63,5.91,.22),"frame",true)
 	_box(link,"LinkCeilingLightSeat",Vector3(-103.50,17.7175,47.50),Vector3(3.82,.055,.50),"frame")
 	_box(link,"LinkCeilingLight",Vector3(-103.50,17.63,47.50),Vector3(3.7,.13,.4),"light")
 	# A dogleg breaks the line from the training route into the live lane.

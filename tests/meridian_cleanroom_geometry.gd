@@ -975,6 +975,9 @@ func _run() -> void:
 	# glass. Check the actual local bounds and preserve collision on
 	# either side of each joint at three standing/upper heights.
 	var middle_bounds:=middle_glass.transform*middle_glass.get_aabb()
+	var frontage_frame_rids:Array[RID]=[]
+	for frame_body:StaticBody3D in port.find_children("SharedRoomGlazing*","StaticBody3D",false,false):
+		frontage_frame_rids.append(frame_body.get_rid())
 	var middle_wings:=port.find_children("PressureHallEntryWing*","MeshInstance3D",false,false)
 	_check(middle_wings.size()==2,"both original pressure hall entry wings remain")
 	for wing:MeshInstance3D in middle_wings:
@@ -986,7 +989,7 @@ func _run() -> void:
 		for height:float in [12.4,14.4,16.5]:
 			for offset:float in [-.025,.025]:
 				var sample:=Vector3(-87,height,seam+offset)
-				var hit:=cast(sample+Vector3.RIGHT,sample-Vector3.RIGHT)
+				var hit:=cast(sample+Vector3.RIGHT,sample-Vector3.RIGHT,frontage_frame_rids)
 				var is_infill:bool=(offset>0.0)==lower_side
 				var expected:String="SharedRoomEntryInfill" if is_infill else "PressureHallEntryWing"
 				_check(not hit.is_empty() and String(hit.collider.name).begins_with(expected),"seam remains solid on the correct panel at "+str(sample))
@@ -994,7 +997,12 @@ func _run() -> void:
 		_check(not cast(Vector3(-85.8,14.4,z),Vector3(-88.2,14.4,z)).is_empty(),"continuous solid glazed frontage at "+str(z))
 	_check(connector.has_node("LinkEntryGlazingSill") and connector.has_node("LinkEntryGlazingHeader"),"connector framing caps both ends of pane height")
 	_check(port.find_children("SharedRoomGlazingMullion*","MeshInstance3D",false,false).size()==5,"fixed middle frontage has five mullions")
-	_check(connector.find_children("LinkEntryGlazing*","StaticBody3D",false,false).is_empty(),"trim does not duplicate glass collision")
+	for suffix:String in ["Sill","Header","Mullion"]:
+		_check_matching_frame_solids(port,"SharedRoomGlazing"+suffix,5 if suffix=="Mullion" else 1)
+		_check_matching_frame_solids(connector,"LinkEntryGlazing"+suffix,1)
+	for point:Vector3 in [Vector3(-87,14.535,35),Vector3(-87,14.535,49)]:
+		var frame_hit:=cast(point+Vector3.RIGHT*.55,point+Vector3.RIGHT*.28)
+		_check(not frame_hit.is_empty() and String(frame_hit.collider.name).contains("GlazingMullion"),"frontage support remains solid outside the pane thickness")
 	var merged_frames:=port.find_children("TrainingGlazingBatch*","MeshInstance3D",true,false)
 	_check(merged_frames.size()==4,"one merged fixed steel surface for each training room and connector")
 	var merged_count:=0
