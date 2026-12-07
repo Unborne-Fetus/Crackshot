@@ -282,6 +282,12 @@ func _run() -> void:
 		assert(extent.x<=dimensions.x-.39 and extent.y<=dimensions.y-.13,"central caption fits physical panel")
 		assert((caption.position-backing.position).dot(caption.basis.z)>dimensions.z*.5 and not caption.double_sided and not caption.no_depth_test,"central caption sits in front of the intended panel face")
 		assert(backing.position.y-dimensions.y*.5>2.9 and room.get_node_or_null(pair[0]+"Body")==null,"central sign panel cannot block pedestrian traffic")
+		var hanger_prefix: String = "CentralHeaderHanger" if pair[0]=="CentralHeaderBack" else "MuseumExitHanger"
+		for suffix:String in ["Left","Right"]:
+			var hanger:=room.get_node(hanger_prefix+suffix) as MeshInstance3D
+			var hanger_size:Vector3=(hanger.mesh as BoxMesh).size
+			assert(absf(hanger.position.y-hanger_size.y*.5-(backing.position.y+dimensions.y*.5))<.001 and absf(hanger.position.y+hanger_size.y*.5-Room.ROOF)<.001,"sign hanger meets both plaque and ceiling")
+			assert(absf(hanger.position.x)+hanger_size.x*.5<dimensions.x*.5 and is_equal_approx(hanger.position.z,backing.position.z),"sign hanger fits the panel footprint")
 
 	for id in DISPLAY_TOTAL:
 		var stand: Vector3 = room._positions[id]
