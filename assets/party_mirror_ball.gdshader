@@ -67,11 +67,14 @@ void vertex() {
 	far_detail=smoothstep(550.0*detail_scale,1500.0*detail_scale,distance_to_center);
 }
 // Stylized geographic silhouettes in equirectangular UV coordinates.
-float continent_distance(vec2 p,vec2 center,vec2 radii,float tilt,float coast) {
+// The same coast perturbation applies to every ellipse. Compare squared
+// distances first, then take one square root for the nearest shore.
+float continent_distance_squared(vec2 p,vec2 center,vec2 radii,float tilt) {
 	vec2 q=p-center;
 	q.x=fract(q.x+0.5)-0.5;
 	q=mat2(vec2(cos(tilt),sin(tilt)),vec2(-sin(tilt),cos(tilt)))*q;
-	return length(q/radii)+coast;
+	vec2 normalized_q=q/radii;
+	return dot(normalized_q,normalized_q);
 }
 void fragment() {
 	vec2 globe_uv=UV;
@@ -86,13 +89,14 @@ void fragment() {
 	}
 	// The coastline perturbation is identical for all seven silhouettes.
 	float coast=.085*sin(p.x*127.0+p.y*43.0)+.066*sin(p.y*89.0-p.x*59.0);
-	float shore=continent_distance(p,vec2(.21,.31),vec2(.11,.16),-.48,coast);
-	shore=min(shore,continent_distance(p,vec2(.30,.64),vec2(.067,.19),.30,coast));
-	shore=min(shore,continent_distance(p,vec2(.51,.33),vec2(.07,.09),-.2,coast));
-	shore=min(shore,continent_distance(p,vec2(.54,.52),vec2(.08,.17),-.12,coast));
-	shore=min(shore,continent_distance(p,vec2(.69,.32),vec2(.19,.14),.12,coast));
-	shore=min(shore,continent_distance(p,vec2(.82,.71),vec2(.075,.075),-.24,coast));
-	shore=min(shore,continent_distance(p,vec2(.34,.16),vec2(.045,.07),.15,coast));
+	float shore=continent_distance_squared(p,vec2(.21,.31),vec2(.11,.16),-.48);
+	shore=min(shore,continent_distance_squared(p,vec2(.30,.64),vec2(.067,.19),.30));
+	shore=min(shore,continent_distance_squared(p,vec2(.51,.33),vec2(.07,.09),-.2));
+	shore=min(shore,continent_distance_squared(p,vec2(.54,.52),vec2(.08,.17),-.12));
+	shore=min(shore,continent_distance_squared(p,vec2(.69,.32),vec2(.19,.14),.12));
+	shore=min(shore,continent_distance_squared(p,vec2(.82,.71),vec2(.075,.075),-.24));
+	shore=min(shore,continent_distance_squared(p,vec2(.34,.16),vec2(.045,.07),.15));
+	shore=sqrt(max(shore,0.0))+coast;
 	// A single wide transition supplies both routes instead of a color
 	// cutoff at the coast. The original land centers remain saturated.
 	float land=1.0-smoothstep(.68,1.30,shore);
@@ -105,8 +109,13 @@ void fragment() {
 	float detail=surface_detail*(1.0-far_detail);
 	float terrain_relief=0.0;
 	if (detail>.001) {
-		vec3 q=vec3(cos(p.x*6.2831853)*sin(p.y*3.14159265),cos(p.y*3.14159265),sin(p.x*6.2831853)*sin(p.y*3.14159265));
-		float ridge=pow(1.0-abs(sin(dot(q,vec3(21.0,13.0,17.0))+sin(dot(q,vec3(7.0,-11.0,5.0)))*1.5)),4.0);
+		float longitude=p.x*6.2831853;
+		float latitude=p.y*3.14159265;
+		float latitude_sin=sin(latitude);
+		vec3 q=vec3(cos(longitude)*latitude_sin,cos(latitude),sin(longitude)*latitude_sin);
+		float ridge_base=1.0-abs(sin(dot(q,vec3(21.0,13.0,17.0))+sin(dot(q,vec3(7.0,-11.0,5.0)))*1.5));
+		float ridge_squared=ridge_base*ridge_base;
+		float ridge=ridge_squared*ridge_squared;
 		float grain=sin(dot(q,vec3(97.0,61.0,-83.0)))*sin(dot(q,vec3(-72.0,113.0,46.0)));
 		terrain_relief=land*(ridge*.72+grain*.12);
 		float arid=land*smoothstep(.35,.68,sin(q.x*12.0+q.z*7.0)*cos(q.y*9.0))*(1.0-ice);
