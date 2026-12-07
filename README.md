@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 573 (v0.573.0)
+
+- Keep equipment selection UI closed during traversal, restore the Super charge meter on completed rest, and show individual unlock notices without obscuring navigation or reporting prompts. Add regression coverage for these changes.
+
 ## Field Test 572 (v0.572.0)
 
 - Fit the eyes of the seventeen newer Basin creatures to their real sculpted head or torso surfaces, retaining individual iris colors and dark orbital rims and pupils. Check both eyes on every species against its actual face triangles without adding mesh instances. Carry forward Field Test 571's celebration rendering optimization.
