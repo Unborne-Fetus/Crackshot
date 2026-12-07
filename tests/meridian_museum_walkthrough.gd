@@ -182,11 +182,31 @@ func _run() -> void:
 		var back := track.get_node(title+"Reverse") as MeshInstance3D
 		var a: PackedVector3Array = front.mesh.surface_get_arrays(0)[Mesh.ARRAY_NORMAL]
 		var b: PackedVector3Array = back.mesh.surface_get_arrays(0)[Mesh.ARRAY_NORMAL]
-		check(a.size()==b.size() and front.material_override==back.material_override,"guard shell renders both sides of every original barrier span")
-		check(track.get_node_or_null(title+"ReverseBody")==null,"reverse faces do not duplicate barrier collision")
+		check(front.material_override==back.material_override,"both guard skins retain the same finish")
+		check(track.get_node_or_null(title+"ReverseBody")==null,"guard skins share one collision owner")
 		check(is_equal_approx(front.get_aabb().size.y,hub.TRACK_BARRIER_HEIGHT) and is_equal_approx(back.get_aabb().size.y,hub.TRACK_BARRIER_HEIGHT),"matching full-height inner and outer guard faces")
-		for i in range(0,a.size(),6):
-			check(a[i].dot(b[i])<-.98,"paired guard faces have opposite normals")
+		var vertices:PackedVector3Array=front.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		var outward:=PackedVector3Array()
+		var top_count:=0
+		var bottom_count:=0
+		var end_count:=0
+		for i in range(0,a.size(),3):
+			var center:Vector3=(vertices[i]+vertices[i+1]+vertices[i+2])/3.0
+			var radial:=Vector3(center.x,0,center.z).normalized()
+			if a[i].dot(radial)>.98:
+				outward.append(a[i])
+			elif a[i].y>.98:
+				top_count+=1
+			elif a[i].y<-.98:
+				bottom_count+=1
+			else:
+				end_count+=1
+		check(outward.size()>0 and outward.size()*3==b.size(),"every radial outer triangle has an inner counterpart")
+		check(top_count==outward.size() and bottom_count==outward.size() and end_count==4,"solid guard has upper, lower and two sealed entrance end caps")
+		for i in mini(outward.size(),b.size()/3):
+			check(outward[i].dot(b[i*3])<-.98,"paired radial guard faces have opposite normals")
+		var shell_owner:=track.get_node(title+"Body") as StaticBody3D
+		check(shell_owner.get_child_count()==2,"both complete guard skins have matching collision shapes")
 	var signs := hub.get_node("KeelWayfinding")
 	var plaques := signs.find_children("PhysicalSignBacking*","MeshInstance3D",false,false)
 	var captions := signs.find_children("*","Label3D",false,false)
@@ -196,7 +216,7 @@ func _run() -> void:
 		var label := captions[i] as Label3D
 		var extent := SignFit.dimensions(label)
 		check(extent.x<=8.651 and extent.y<=1.241 and not label.double_sided and not label.no_depth_test,"wayfinding title fits the real sign face including its outline")
-		check(absf((label.position-plaque.position).dot(plaque.basis.z)-.088)<.001,"label is fitted just above its physical plate")
+		check(absf((label.position-plaque.position).dot(plaque.basis.z)-.115)<.001,"label is fitted ahead of its physical plate with grazing-angle clearance")
 	var bridge:=hub.get_node("SkybridgeBelowTrack") as Node3D
 	for label_:String in ["BridgeDeck","BridgeRoof"]:
 		var part:=bridge.get_node(label_) as MeshInstance3D
