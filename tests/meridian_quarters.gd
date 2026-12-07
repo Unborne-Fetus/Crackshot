@@ -179,7 +179,8 @@ func _run() -> void:
 							hits[side]+=1
 						if absf(p.x-x)<.085 and absf(p.y-3.19)<.05:
 							hits[side+2]+=1
-				if absf(p.z-.122)<.016 and absf(p.y-3.235)<.018 and absf(p.x)<1.14:
+				# The header rule was moved forward to meet the revised frame face.
+				if absf(p.z-.298)<.016 and absf(p.y-3.235)<.018 and absf(p.x)<1.14:
 					hits[4]+=1
 		check(hits.all(func(count): return count>=8),"five additional trim details are baked at each museum entrance")
 		for height: float in [.30,1.0,2.1]:
