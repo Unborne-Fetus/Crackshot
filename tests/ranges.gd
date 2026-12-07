@@ -107,24 +107,34 @@ func _run() -> void:
 			_expect(surface.get("collider")==hub.get_node("PortArrival/PortSlopingArrivalLaneBody"),"port ramp floor on integrated terrain")
 		var landing:=hub.to_global(Vector3(-91.0+x_offset,-hub.arrival_drop,173.0))
 		_expect(_cast(level,landing+Vector3.UP*.5,landing-Vector3.UP*.5).get("collider")==hub.get_node("PortArrival/PortRampLandingBody"),"port apron clears streamed Basin terrain")
-	for descending: bool in [true,false]:
-		var start_local:Vector3=Vector3(91,11.09,82) if descending else Vector3(91,-hub.arrival_drop+.12,156)
-		actor.reset_player(hub.to_global(start_local))
-		actor.rotation.y=0.0 if descending else PI
-		actor.active=true
-		await _settle(8)
-		actor._set_motorcycle_active(true)
-		Input.action_press(&"move_forward")
-		var crossed:=false
-		for frame in 340:
-			await physics_frame
-			var local:Vector3=hub.to_local(actor.global_position)
-			if (local.z>155.0 and absf(local.y+hub.arrival_drop)<.6) if descending else (local.z<92.0 and absf(local.y-11.)<.6):
-				crossed=true
-				break
-		Input.action_release(&"move_forward")
-		_expect(crossed and actor.motorcycle_active,"real rider crosses the starboard ramp both directions; descent="+str(descending))
-		actor._set_motorcycle_active(false)
+	# Both independent approaches must carry the real player and vehicle.
+	for side:float in [91.0,-91.0]:
+		var lower_z:=156.0 if side>0.0 else 173.0
+		var descent_z:=155.0 if side>0.0 else 170.0
+		for descending: bool in [true,false]:
+			var start_local:Vector3=Vector3(side,11.09,82) if descending else Vector3(side,-hub.arrival_drop+.12,lower_z)
+			actor.reset_player(hub.to_global(start_local))
+			actor.rotation.y=0.0 if descending else PI
+			actor.active=true
+			await _settle(8)
+			actor._set_motorcycle_active(true)
+			Input.action_press(&"move_forward")
+			var crossed:=false
+			for frame in 420:
+				await physics_frame
+				var local:Vector3=hub.to_local(actor.global_position)
+				if (local.z>descent_z and absf(local.y+hub.arrival_drop)<.6) if descending else (local.z<92.0 and absf(local.y-11.)<.6):
+					crossed=true
+					break
+			Input.action_release(&"move_forward")
+			_expect(crossed and actor.motorcycle_active,"real rider crosses ramp side="+str(side)+" descent="+str(descending))
+			actor._set_motorcycle_active(false)
+	var port_guard:=hub.get_node("PortArrival/PortRoadGuard") as MeshInstance3D
+	var starboard_guard:=hub.get_node("StarboardArrival/RoadGuard") as MeshInstance3D
+	_expect(port_guard.material_override==starboard_guard.material_override,"both access rails use the same exposed steel finish")
+	var port_shape:=hub.get_node("PortArrival/PortRoadGuardBody").get_child(0) as CollisionShape3D
+	var starboard_shape:=hub.get_node("StarboardArrival/RoadGuardBody").get_child(0) as CollisionShape3D
+	_expect(port_shape.get_meta(&"crackshot_surface_id",-1)==starboard_shape.get_meta(&"crackshot_surface_id",-2),"both rail solids use the same surface identity")
 	if failures==0:
 		print("CRACKSHOT RANGES PASS: rebuilt span, three full port drills, museum, removed stealth, continuous rideable approach")
 	quit(int(failures>0))

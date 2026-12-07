@@ -1030,9 +1030,14 @@ func _port_arrival() -> void:
 	(n.get_node("PortSlopingArrivalLaneBody") as StaticBody3D).position=midpoint
 	var landing:=_surface()
 	var end:=Vector3(foot.x,foot.y,PORT_RAMP_APRON_END)
-	_quad(landing,end+Vector3.LEFT*5.5,foot+Vector3.LEFT*5.5,
-		foot+Vector3.RIGHT*5.5,end+Vector3.RIGHT*5.5)
+	# Center the local traction coordinates on the landing itself, just
+	# as on both slopes. Keep the world-space seam and collider unchanged.
+	var landing_center:=(foot+end)*.5
+	_quad(landing,end-landing_center+Vector3.LEFT*5.5,foot-landing_center+Vector3.LEFT*5.5,
+		foot-landing_center+Vector3.RIGHT*5.5,end-landing_center+Vector3.RIGHT*5.5)
 	_finish(n,"PortRampLanding",landing,"road",true)
+	(n.get_node("PortRampLanding") as MeshInstance3D).position=landing_center
+	(n.get_node("PortRampLandingBody") as StaticBody3D).position=landing_center
 	var underside:=_surface()
 	var a:=low+Vector3.LEFT*5.5
 	var b:=low+Vector3.RIGHT*5.5
@@ -1045,7 +1050,9 @@ func _port_arrival() -> void:
 	_quad(underside,a,b,b+inset,a+inset)
 	_quad(underside,c,d,d+inset,c+inset)
 	_finish(n,"PortArrivalRampSoffit",underside,"rim")
-	(n.get_node("PortArrivalRampSoffit") as MeshInstance3D).position=midpoint
+	var port_shell:=n.get_node("PortArrivalRampSoffit") as MeshInstance3D
+	port_shell.position=midpoint
+	port_shell.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for index in range(1,10):
 		var at:=foot.lerp(high,float(index)/10.0)+Vector3.UP*.023
 		_box(n,"PortRoadCentreDash",at,Vector3(.14,.035,1.9),"paint",false,
@@ -2345,7 +2352,7 @@ func _restore_finish_exhibits(game: Dictionary) -> void:
 # furnished interiors or the drivable/walkable surfaces.
 const CHARCOAL_HULL_PARTS := [
 	"ChamferedPlating", "ShadowChine", "ThrusterHousing", "RecessedDeckRim",
-	"ArrivalRampSoffit", "IntegratedBowOverhang",
+	"ArrivalRampSoffit", "PortArrivalRampSoffit", "IntegratedBowOverhang",
 	"IntegratedBowSoffit", "BowShoulder", "RecessedPortalJamb", "RecessedPortalLintel",
 	"HubLowerGlazingSill", "StructuralRaceBowl",
 	"StructuralRaceBowlUnderside", "ExternalRaceTruss",
@@ -2429,7 +2436,7 @@ func use_game_materials(game: Dictionary) -> Array[ShaderMaterial]:
 			mesh.material_override=game[&"deck"]
 		elif (label_.begins_with("MuseumGlazingMullion") or label_.begins_with("BridgeGlazingMullion") or label_.begins_with("MuseumBridgeJamb") or label_.begins_with("BridgeRoofTie") or label_.begins_with("BridgeCeilingRib") or label_.begins_with("PortInboardRoof") or label_.begins_with("LiftTowerPost")) and game.has(&"exposed_support"):
 			mesh.material_override=game[&"exposed_support"]
-		elif (label_.begins_with("RoadGuard") or label_.begins_with("ThrusterCore")) and game.has(&"exposed_rail"):
+		elif (label_.begins_with("RoadGuard") or label_.begins_with("PortRoadGuard") or label_.begins_with("ThrusterCore")) and game.has(&"exposed_rail"):
 			mesh.material_override=game[&"exposed_rail"]
 		elif label_ in ["ContinuousMuseumRoof","PortFlushUpperDeck","IntegratedBowOverhang","IntegratedBowSoffit"] and game.has(&"cladding"):
 			mesh.material_override=game[&"cladding"]
@@ -2460,7 +2467,7 @@ func use_game_materials(game: Dictionary) -> Array[ShaderMaterial]:
 		var part:=fixture.get_parent()
 		var label_:=String(part.name)
 		var mat: Material = null
-		if label_.begins_with("RoadGuard") or label_.begins_with("ThrusterCore"):
+		if label_.begins_with("RoadGuard") or label_.begins_with("PortRoadGuard") or label_.begins_with("ThrusterCore"):
 			mat=game.get(&"exposed_rail")
 		elif label_.begins_with("SlopingArrivalLane") or label_.begins_with("PortSlopingArrivalLane") or label_.begins_with("PortRampLanding"):
 			mat=game.get(&"ramp")

@@ -168,6 +168,11 @@ func _run() -> void:
 		_trace(Vector3(-91+lane,0,166.1),Vector3(-91+lane,0,177.8),10,"port ramp apron")
 		_check(cast(Vector3(-91+lane,12.0,93.0),Vector3(-91+lane,12.0,97.0)).is_empty(),"port hull rim opening clears the actual deck")
 	var port_arrival:=n.get_node("PortArrival")
+	var port_apron:=port_arrival.get_node("PortRampLanding") as MeshInstance3D
+	var port_apron_body:=port_arrival.get_node("PortRampLandingBody") as StaticBody3D
+	_check(port_apron.get_aabb().get_center().length()<.001 and port_apron.position.is_equal_approx(port_apron_body.position),"port apron render and physical origin share the local traction datum")
+	var port_shell:=port_arrival.get_node("PortArrivalRampSoffit") as MeshInstance3D
+	_check(port_shell.cast_shadow==GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,"port ramp shell matches starboard shadow behavior")
 	_check(port_arrival.find_children("PortRoadGuard*","StaticBody3D",false,false).size()==2,"port access has two physical side rails")
 	_check(n.layout_zone(Vector3(-91,6.5,130))==&"arrival_ramp","port ramp shares arrival-zone semantics")
 	var arrival:=n.get_node("StarboardArrival")
