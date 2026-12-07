@@ -118,6 +118,24 @@ func _run() -> void:
 		for child in plumes:
 			var plume:=child as MeshInstance3D
 			_check(plume.mesh is ArrayMesh and plume.get_aabb().size.y>13.0,"long irregular modeled exhaust replaces cone")
+			var finish:=plume.material_override as StandardMaterial3D
+			_check(finish.vertex_color_use_as_albedo and finish.transparency==BaseMaterial3D.TRANSPARENCY_ALPHA,"plume uses the submitted opacity gradient")
+			var arrays:=plume.mesh.surface_get_arrays(0)
+			var vertices:PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
+			var colors:PackedColorArray=arrays[Mesh.ARRAY_COLOR]
+			_check(vertices.size()==colors.size() and not colors.is_empty(),"every exhaust vertex has a fade value")
+			if vertices.size()==colors.size():
+				var root_count:=0
+				var tip_count:=0
+				for i in vertices.size():
+					var depth:=clampf((-vertices[i].y-.76)/14.0,0.0,1.0)
+					_check(absf(colors[i].a-(1.0-smoothstep(.20,1.0,depth)))<.008,"exhaust alpha follows axial fade")
+					_check(colors[i].r>.99 and colors[i].g>.99 and colors[i].b>.99,"neutral fade preserves dynamic exhaust tint")
+					if depth<.01 and colors[i].a>.99:
+						root_count+=1
+					if depth>.99 and colors[i].a<.01:
+						tip_count+=1
+				_check(root_count>0 and tip_count>0,"exhaust root remains visible and tip fades out")
 		_check(keel.find_children("ThrusterVane*","MeshInstance3D",false,false).is_empty(),"old grate louvers removed")
 		var bells:=keel.find_children("ThrusterNozzle*","MeshInstance3D",false,false)
 		_check(bells.size()==4,"four tapered nozzle bells per keel")
@@ -159,6 +177,18 @@ func _run() -> void:
 		for part: String in ["ChamferedPlating","ShadowChine"]:
 			var body:=keel.get_node_or_null(NodePath(part+"Body")) as StaticBody3D
 			_check(body!=null and body.get_child_count()==1 and body.get_child(0).shape is ConcavePolygonShape3D,"structural collision matches "+keel_name+"/"+part)
+	# Test the real underside from both sides, away from all eight nozzle
+	# housings. The older exterior collision reports concern the carrier
+	# itself, not the deliberately non-solid exhaust decorations.
+	for side:float in [-1.0,1.0]:
+		var keel:=n.get_node("PortKeel" if side<0.0 else "StarboardKeel")
+		var underside:=keel.get_node("ShadowChineBody") as StaticBody3D
+		for x:float in [80.0,102.0]:
+			for z:float in [-34.0,4.0,41.0]:
+				var low:=Vector3(side*x,2.7,z)
+				var high:=Vector3(side*x,3.3,z)
+				for hit:Dictionary in [cast(low,high),cast(high,low)]:
+					_check(hit.get("collider")==underside and absf((hit.get("position",Vector3.ZERO) as Vector3).y-3.0)<.002,"lower hull physically seals at "+str([side*x,z]))
 	for side:float in [-1.0,1.0]:
 		var hit:=cast(Vector3(side*125,9,30),Vector3(side*100,9,30))
 		_check(not hit.is_empty() and String(hit.collider.name).begins_with("ChamferedPlating"),"outer keel plating blocks passage from the exterior")
@@ -610,11 +640,41 @@ func _run() -> void:
 		_check(not post_hit.is_empty() and String(post_hit.collider.name).begins_with("PortInboardRoofPost"),"post has matching physical surface")
 		_check(cast(Vector3(-68.5,13.0,roof_post.position.z-.30),Vector3(-68.5,13.0,roof_post.position.z+.30)).is_empty(),"new support does not obstruct adjacent walking path")
 	var approach_windows:=port_elevation.find_children("PortApproachWindow*","MeshInstance3D",false,false).filter(func(part:Node) -> bool: return not String(part.name).contains("Sill") and not String(part.name).contains("Header"))
-	_check(approach_windows.size()==2,"two fitted window bays beside the marked port approach")
-	for z:float in [-18.0,-10.0]:
-		var pane_hit:=cast(Vector3(-69.0,14.0,z),Vector3(-67.4,14.0,z))
-		_check(not pane_hit.is_empty() and String(pane_hit.collider.name).begins_with("PortApproachWindow"),"marked window bay has a matching solid pane")
+	_check(approach_windows.size()==1,"short approach pane remains beside the marked bridge access")
+	var approach_hit:=cast(Vector3(-69.0,14.0,-10.0),Vector3(-67.4,14.0,-10.0))
+	_check(not approach_hit.is_empty() and String(approach_hit.collider.name).begins_with("PortApproachWindow"),"short approach pane has matching collision")
+	_check_matching_frame_solids(port_elevation,"PortTrussGlazing",8)
+	for truss_pane:MeshInstance3D in port_elevation.find_children("PortTrussGlazing*","MeshInstance3D",false,false):
+		var probe:=PhysicsShapeQueryParameters3D.new()
+		var fitted_box:=BoxShape3D.new()
+		fitted_box.size=truss_pane.get_aabb().size-Vector3.ONE*.002
+		probe.shape=fitted_box
+		probe.transform=truss_pane.global_transform
+		probe.collision_mask=1
+		for overlap:Dictionary in root.world_3d.direct_space_state.intersect_shape(probe,64):
+			_check(not String(overlap.collider.name).begins_with("ExternalRaceTruss"),"glass never intersects the sloped structural support")
+	for station:float in [-18.0,18.0]:
+		for sample_y:float in [12.0,16.5]:
+			var pane_hit:=cast(Vector3(-68.1,sample_y,station),Vector3(-67.3,sample_y,station))
+			_check(not pane_hit.is_empty() and String(pane_hit.collider.name).begins_with("PortTrussGlazing"),"fitted glazing closes the bay below and above the support")
+		var truss_hit:=cast(Vector3(-70.5,14.0,station),Vector3(-66.6,14.0,station))
+		_check(not truss_hit.is_empty() and String(truss_hit.collider.name).begins_with("ExternalRaceTruss"),"original support remains the sole solid at the center of its opening")
 	_check(cast(Vector3(-69.0,13.0,-7.5),Vector3(-67.4,13.0,-7.5)).is_empty(),"window infill retains the central access slot")
+	# Additional sheltered gallery panes fit the existing posts, with
+	# no duplicate collision and no encroachment into the bridge access.
+	_check_matching_frame_solids(port_elevation,"PortInboardGalleryPane",10)
+	var gallery_panes:=port_elevation.find_children("PortInboardGalleryPane*","MeshInstance3D",false,false)
+	for gallery_pane:MeshInstance3D in gallery_panes:
+		var pane_bounds:AABB=gallery_pane.transform*gallery_pane.mesh.get_aabb()
+		_check(absf(pane_bounds.position.y-n.DECK_Y)<.001 and absf(pane_bounds.end.y-(n.PORT_ROOF_Y-.24-.38))<.001,"gallery pane fits between deck and existing tie")
+		_check(pane_bounds.end.z<=-8.0 or pane_bounds.position.z>=8.0,"gallery pane stays outside central bridge opening")
+		for height:float in [13.2,15.4,17.0]:
+			var at:=Vector3(-67.65,height,gallery_pane.position.z)
+			var hit:=cast(at+Vector3.LEFT*.40,at+Vector3.RIGHT*.40)
+			_check(not hit.is_empty() and String(hit.collider.name).begins_with("PortInboardGalleryPane"),"physical pane covers new gallery bay "+str(at))
+	for z:float in [-7.5,0.0,7.5]:
+		_check(cast(Vector3(-68.1,13.0,z),Vector3(-67.4,13.0,z)).is_empty(),"new panes preserve bridge-side access")
+	_check(cast(Vector3(-68.5,12.0,-72.0),Vector3(-68.5,12.0,72.0)).is_empty(),"new panes retain longitudinal walking strip")
 	var shaft_roof_body:=port_elevation.get_node("PortFlushUpperDeckBody")
 	# All three former strips outside the glass now have a continuous
 	# roof section, using the same footprint for lighting and collision.

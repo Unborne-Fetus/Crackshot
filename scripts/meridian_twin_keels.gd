@@ -482,6 +482,7 @@ func _keel(side: float) -> void:
 		vapor.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
 		vapor.cull_mode=BaseMaterial3D.CULL_DISABLED
 		vapor.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+		vapor.vertex_color_use_as_albedo=true
 		vapor.albedo_color.a=.64
 		plume.material_override=vapor
 		plume.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -522,7 +523,13 @@ func _build_exhaust_plume(parent:Node3D,center:Vector3,seed_index:int) -> MeshIn
 	for i in range(rows.size()-1):
 		for j in 12:
 			var k:=(j+1)%12
-			_quad(surface,rows[i][j],rows[i][k],rows[i+1][k],rows[i+1][j])
+			# Recover the older exhaust's soft tip rather than a uniformly
+			# translucent silhouette. Neutral vertex tint preserves all
+			# current day/night and music-show material colors.
+			for point:Vector3 in [rows[i][j],rows[i][k],rows[i+1][k],rows[i][j],rows[i+1][k],rows[i+1][j]]:
+				var axial:=clampf((-point.y-.76)/14.0,0.0,1.0)
+				surface.set_color(Color(1,1,1,1.0-smoothstep(.20,1.0,axial)))
+				surface.add_vertex(point)
 	surface.generate_normals()
 	var mesh:=MeshInstance3D.new()
 	mesh.name="ThrusterPlume"
@@ -2036,15 +2043,50 @@ func _port_profile() -> void:
 	for station:float in [-84,-72,-60,-48,-36,-24,-12,12,24,36,48,60,72]:
 		_box(n,"PortInboardRoofPost",Vector3(PORT_EDGE_SUPPORT_X,(DECK_Y+post_top)*.5,station),
 			Vector3(.42,post_top-DECK_Y,.42),"frame",true)
-	# Glaze the two marked inboard bays beside the bridge approach.
-	# Terminate at the existing post faces and the edge of the roof tie.
-	# Keep the central 16 m access slot and the remaining open walkways.
-	for bay:Vector2 in [Vector2(-23.79,-12.21),Vector2(-11.79,-8.0)]:
+	# Retain the existing short approach pane next to the central opening.
+	# The adjacent race-support bay is now fitted around the solid support.
+	for bay:Vector2 in [Vector2(-11.79,-8.0)]:
 		var center_z:float=(bay.x+bay.y)*.5
 		var pane_height:float=post_top-DECK_Y
 		_box(n,"PortApproachWindow",Vector3(PORT_EDGE_SUPPORT_X,(DECK_Y+post_top)*.5,center_z),Vector3(.20,pane_height,bay.y-bay.x),"glass",true)
 		_box(n,"PortApproachWindowSill",Vector3(PORT_EDGE_SUPPORT_X,DECK_Y+.16,center_z),Vector3(.33,.32,bay.y-bay.x),"frame")
 		_box(n,"PortApproachWindowHeader",Vector3(PORT_EDGE_SUPPORT_X,post_top-.09,center_z),Vector3(.33,.18,bay.y-bay.x),"frame")
+	# Extend the sheltered gallery between existing posts, with fitted
+	# transparent infill. Preserve the 16 m central access slot.
+	for bay:Vector2 in [Vector2(-83.79,-72.21),Vector2(-71.79,-60.21),Vector2(-59.79,-48.21),Vector2(-47.79,-36.21),Vector2(-35.79,-24.21),Vector2(8.0,11.79),Vector2(24.21,35.79),Vector2(36.21,47.79),Vector2(48.21,59.79),Vector2(60.21,71.79)]:
+		var center_z:float=(bay.x+bay.y)*.5
+		var pane_height:float=post_top-DECK_Y
+		var span:float=bay.y-bay.x
+		_box(n,"PortInboardGalleryPane",Vector3(PORT_EDGE_SUPPORT_X,(DECK_Y+post_top)*.5,center_z),Vector3(.20,pane_height,span),"glass",true)
+		_box(n,"PortInboardGallerySill",Vector3(PORT_EDGE_SUPPORT_X,DECK_Y+.16,center_z),Vector3(.33,.32,span),"frame")
+		_box(n,"PortInboardGalleryHeader",Vector3(PORT_EDGE_SUPPORT_X,post_top-.09,center_z),Vector3(.33,.18,span),"frame")
+	# The two sloped race supports cross this glazing plane at z=±18.
+	# Calculate the swept opening across the pane thickness, instead of
+	# intersecting the steel with a single full-height transparent box.
+	var truss_foot:=Vector2(-73.0,DECK_Y+1.0)
+	var truss_top:=Vector2(-47.0,TRACK_Y-4.0)
+	var truss_run:Vector2=truss_top-truss_foot
+	var rise_per_m:float=truss_run.y/truss_run.x
+	var crossing_y:float=truss_foot.y+(PORT_EDGE_SUPPORT_X-truss_foot.x)*rise_per_m
+	var cut_half_y:float=.775*truss_run.length()/absf(truss_run.x)+.1*absf(rise_per_m)+.025
+	var cut_half_z:float=2.35*.5+.025
+	var cut_low:float=crossing_y-cut_half_y
+	var cut_high:float=crossing_y+cut_half_y
+	for station:float in [-18.0,18.0]:
+		var bay_start:float=station-5.79
+		var bay_end:float=station+5.79
+		var cut_start:float=station-cut_half_z
+		var cut_end:float=station+cut_half_z
+		for rect:Vector4 in [Vector4(bay_start,cut_start,DECK_Y,post_top),Vector4(cut_end,bay_end,DECK_Y,post_top),Vector4(cut_start,cut_end,DECK_Y,cut_low),Vector4(cut_start,cut_end,cut_high,post_top)]:
+			_box(n,"PortTrussGlazing",Vector3(PORT_EDGE_SUPPORT_X,(rect.z+rect.w)*.5,(rect.x+rect.y)*.5),Vector3(.20,rect.w-rect.z,rect.y-rect.x),"glass",true)
+		# Thin metal trim conceals the clearance around the angled steel.
+		# Glass and the existing structural support own physical collision.
+		for level:float in [cut_low,cut_high]:
+			_box(n,"PortTrussOpeningTrim",Vector3(PORT_EDGE_SUPPORT_X,level,station),Vector3(.28,.16,2.0*cut_half_z+.12),"frame")
+		for edge:float in [cut_start,cut_end]:
+			_box(n,"PortTrussOpeningTrim",Vector3(PORT_EDGE_SUPPORT_X,crossing_y,edge),Vector3(.28,cut_high-cut_low,.16),"frame")
+		_box(n,"PortTrussBaySill",Vector3(PORT_EDGE_SUPPORT_X,DECK_Y+.16,station),Vector3(.33,.32,11.58),"frame")
+		_box(n,"PortTrussBayHeader",Vector3(PORT_EDGE_SUPPORT_X,post_top-.09,station),Vector3(.33,.18,11.58),"frame")
 	# Match the full straight roof span (-88 to 77) instead of leaving
 	# the last three metres at the stern without glazing or framing.
 	const GLAZING_STERN := -88.0
@@ -2617,7 +2659,7 @@ func _detail_floor_routes() -> void:
 				_box(paths,"RecessedRouteLip",Vector3(x+lip*.125,DECK_Y+.017,row[1]),Vector3(.09,.025,span),"rim")
 	var signs:=_parent("KeelWayfinding")
 	for arrow:Array in [
-		["MERIDIAN",Vector3(91,15.45,88),"#f5dfc3"],
+		["MERIDIAN",Vector3(91,15.45,89),"#f5dfc3"],
 		["SKYWAY ELEVATOR",Vector3(-86.4,15.0,5.76),"#bce9df"],
 		["COMBAT SIM / LIVE DRILL",Vector3(-87,17.2,36.4),"#f5dfc3"],
 		["TARGET PRACTICE",Vector3(-87,17.2,-33.6),"#f5dfc3"],
@@ -2633,7 +2675,7 @@ func _detail_floor_routes() -> void:
 		SignFit.fit(label,WAYFINDING_SAFE_AREA)
 		label.modulate=Color(arrow[2])
 		var at:Vector3=arrow[1]
-		var board:=_box(signs,"PhysicalSignBacking",at,Vector3(9.2,1.6,.16),"keel")
+		var board:=_box(signs,"PhysicalSignBacking",at,Vector3(9.2,1.6,.16),"keel",label.text=="MERIDIAN")
 		if at.x<0 and at.x> -88.0 and str(arrow[0])!="SKYWAY ELEVATOR":
 			board.rotation.y=PI*.5
 			label.rotation.y=PI*.5
@@ -2641,6 +2683,23 @@ func _detail_floor_routes() -> void:
 		signs.add_child(label)
 		# Keep the text ahead of the .16 m backing even at grazing angles.
 		label.position=board.position+board.basis.z*.115
+		if label.text=="MERIDIAN":
+			# Keep the mounted physical sign aligned after its face offset.
+			(signs.get_node("PhysicalSignBackingBody") as StaticBody3D).transform=board.transform
+			# Suspend the arrival plaque from the actual portal lintel;
+			# its rear face is visible from the interior arrival lounge.
+			var lintel:=get_node("StarboardArrival/RecessedPortalLintel") as MeshInstance3D
+			var lower_y:float=board.position.y+board.get_aabb().end.y
+			var upper_y:float=lintel.position.y+lintel.get_aabb().position.y
+			for side:float in [-1.0,1.0]:
+				_box(signs,"ArrivalPlaqueHanger",Vector3(board.position.x+side*3.65,(lower_y+upper_y)*.5,board.position.z),Vector3(.18,upper_y-lower_y,.16),"frame",true)
+			var reverse:=label.duplicate() as Label3D
+			reverse.name="InteriorArrivalCaption"
+			reverse.text="ARRIVAL / EXIT"
+			SignFit.fit(reverse,WAYFINDING_SAFE_AREA)
+			board.add_child(reverse)
+			reverse.position=Vector3(0,0,-.115)
+			reverse.rotation.y=PI
 
 func lift_landing(where: Vector3) -> int:
 	var p:=to_local(where)
