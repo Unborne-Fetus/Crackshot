@@ -323,7 +323,10 @@ func _run() -> void:
 
 	# A centre hit near the frame is not enough when the brush/rag cannot
 	# both remain on the same physical pane.
-	var edge_z := pane_end_z-.07
+	# The outer miter is covered by a solid corner frame. Aim just
+	# beside the central mullion (.20 m wide): the center ray sees glass,
+	# but one of the two laterally offset contacts intersects the frame.
+	var edge_z := .22
 	game.player.relocate_player(pane.to_global(Vector3(pane_surface-1.05,11.055-pane.position.y,edge_z)))
 	for i in 16:
 		await physics_frame
@@ -331,8 +334,8 @@ func _run() -> void:
 	var pane_eye: Vector3 = game.player.camera.global_position
 	var pane_front: Vector3 = -game.player.camera.global_basis.z
 	var pane_edge: Dictionary = game._polish_raycast(pane_eye,pane_eye+pane_front*game.POLISH_REACH,hub_base._body)
-	assert(not pane_edge.is_empty() and pane_edge.polish_kind==&"window" and game._polisher_contacts(0).is_empty(),
-		"contact cannot hang off the pane or cross the mullion")
+	assert(not pane_edge.is_empty() and pane_edge.get("collider")==pane and pane_edge.polish_kind==&"window" and game._polisher_contacts(0).is_empty(),
+		"clear center ray cannot authorize contact across the solid mullion")
 	game.player.relocate_player(approach)
 	for i in 16:
 		await physics_frame
