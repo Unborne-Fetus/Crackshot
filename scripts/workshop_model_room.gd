@@ -645,13 +645,12 @@ func _build_basin_sites(bounds: Rect2,elevations: PackedFloat32Array,low: float,
 					var offset := Vector3(cos(angle),0,sin(angle))*.011
 					_map_site_box(groups[2],pos+offset,Vector3(.008,.024+.008*i,.008))
 			"base":
-				# Keep its hull inside the table rim on Web; on the Windows
-				# relief Meridian is inland, so use its exact survey position.
-				var center := pos+Vector3(0,0,maxf(0.0,.047-(pos.z+MODEL_SPAN*.5)))
-				_map_site_box(groups[3],center,Vector3(.128,.036,.052))
-				_map_site_box(groups[3],center+Vector3(0,0,.025),Vector3(.056,.049,.089))
-				for side: float in [-1.,1.]:
-					_map_site_box(groups[3],center+Vector3(side*.065,0,.023),Vector3(.022,.023,.062))
+				# A readable scale-model of the current twin-keel station.
+				# Keep its entire footprint inside the Web relief border.
+				var center:=pos
+				center.z=clampf(center.z,-MODEL_SPAN*.5+.105,MODEL_SPAN*.5-.09)
+				center.x=clampf(center.x,-MODEL_SPAN*.5+.09,MODEL_SPAN*.5-.09)
+				_add_meridian_map_shape(groups[3],center)
 	# Read-only relay snapshot uses the actual tower locations.
 	var locked_ids: Array[StringName] = []
 	var open_ids: Array[StringName] = []
@@ -713,12 +712,37 @@ func _build_basin_sites(bounds: Rect2,elevations: PackedFloat32Array,low: float,
 		var batch := MultiMeshInstance3D.new()
 		batch.name=["Outposts","Settlements","Anomalies","Meridian","CompletedOutposts","LockedRelays","OpenRelays","FriendlyStops"][i]
 		batch.multimesh=mm
-		if i>=5:
+		if i==3 or i>=5:
 			# The exact submitted instance poses are also available to the
 			# headless survey regression (the dummy renderer has no GPU buffer).
 			batch.set_meta(&"submitted_poses",poses.duplicate())
 		batch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		holder.add_child(batch)
+
+# Geometry is deliberately magnified like the other map icons. The
+# two separated hulls, covered bridge, raised ring and port lift follow
+# the real station's plan. No additional scene or draw batch is needed.
+func _add_meridian_map_shape(poses:Array,center:Vector3) -> void:
+	for side:float in [-1.0,1.0]:
+		var keel:=center+Vector3(side*.057,0,0)
+		_map_site_box(poses,keel,Vector3(.034,.020,.118))
+		_map_site_box(poses,keel+Vector3(0,0,-.067),Vector3(.025,.020,.016))
+		_map_site_box(poses,keel+Vector3(0,0,.067),Vector3(.025,.020,.016))
+		_map_site_box(poses,keel+Vector3(0,.020,-.014),Vector3(.030,.013,.080))
+	_map_site_box(poses,center+Vector3(0,.012,0),Vector3(.114,.012,.014))
+	_map_site_box(poses,center+Vector3(.057,.020,0),Vector3(.012,.044,.012))
+	# +X is the port keel in the integrated world's rotated station.
+	# Ring segments use a shared cube with tangential orientation.
+	const SEGMENTS:=24
+	const RADIUS:=.043
+	for i in SEGMENTS:
+		var angle:=TAU*float(i)/SEGMENTS
+		var radial:=Vector3(cos(angle),0,sin(angle))
+		var at:=center+radial*RADIUS+Vector3.UP*.041
+		var tangent:=Vector3(-radial.z,0,radial.x)
+		var axes:=Basis(radial,Vector3.UP,tangent)
+		var length:=2.0*RADIUS*tan(PI/SEGMENTS)+.001
+		poses.append(Transform3D(axes.scaled_local(Vector3(.014,.009,length)),at))
 
 func _map_site_box(poses: Array,at: Vector3,size: Vector3) -> void:
 	poses.append(Transform3D(Basis.IDENTITY.scaled(size),at+Vector3.UP*size.y*.5))

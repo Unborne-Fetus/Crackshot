@@ -138,6 +138,24 @@ func _check_table(room: Room, world: World, records: Array, expanded: bool) -> v
 	_expect(show_anchor.find_children("*","CollisionObject3D",true,false).is_empty(),"map show is display-only")
 	room.update_map_show(false,false,0.0)
 	var site_holder := room.get_node("BasinSiteMiniatures")
+	var station:=site_holder.get_node("Meridian") as MultiMeshInstance3D
+	var station_poses:Array=station.get_meta(&"submitted_poses")
+	_expect(station.multimesh.instance_count==34 and station_poses.size()==34,"current Meridian icon retains two keels, bridge, lift and 24 ring segments")
+	var station_center:Vector3=(station_poses[0].origin+station_poses[4].origin)*.5
+	_expect(absf(station_poses[0].origin.x-station_poses[4].origin.x)>.10,"separated keels match the twin-hull layout")
+	_expect(absf(station_poses[8].origin.x-station_center.x)<.001,"skybridge connects both keels")
+	_expect(station_poses[9].origin.x>station_center.x and station_poses[9].origin.y>station_poses[8].origin.y,"port-side lift projects above the bridge")
+	for i in range(10,34):
+		var pose:Transform3D=station_poses[i]
+		var offset:=pose.origin-station_center
+		_expect(absf(Vector2(offset.x,offset.z).length()-.043)<.001 and offset.y>.02,"raised circular track follows a constant radius")
+	for item in station_poses:
+		var pose:Transform3D=item
+		for x:float in [-.5,.5]:
+			for y:float in [-.5,.5]:
+				for z:float in [-.5,.5]:
+					var corner:=pose*Vector3(x,y,z)
+					_expect(absf(corner.x)<=Room.MODEL_SPAN*.5+.001 and absf(corner.z)<=Room.MODEL_SPAN*.5+.001,"station geometry remains inside relief")
 	var locked: Array = site_holder.get_meta(&"locked_relays")
 	var open: Array = site_holder.get_meta(&"open_relays")
 	var friendly: Dictionary = site_holder.get_meta(&"friendly_stops")
