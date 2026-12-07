@@ -25,6 +25,9 @@ const AMBIENT := [
 	"prairie_post_at_midnight",
 	"home_by_the_north_star"
 ]
+## Preserve historical manual picker indices; append additional ambient titles.
+const EXTRA_AMBIENT := ["a_spur_in_the_dark"]
+const ROAM_POOL := AMBIENT + EXTRA_AMBIENT
 const RIDING := ["iron_horse_overdrive", "switchback_express", "headlamp_serenade"]
 const SPECIAL := {Mood.FIGHT: "red_dust_reckoning"}
 const BLEND := 4.0
@@ -55,7 +58,7 @@ func _ready() -> void:
 		voices.append(voice)
 
 static func manual_track_count() -> int:
-	return AMBIENT.size()+RIDING.size()+1
+	return AMBIENT.size()+RIDING.size()+1+EXTRA_AMBIENT.size()
 
 static func manual_title(index: int) -> String:
 	if index<0 or index>=manual_track_count():
@@ -65,7 +68,10 @@ static func manual_title(index: int) -> String:
 	index-=AMBIENT.size()
 	if index<RIDING.size():
 		return RIDING[index]
-	return SPECIAL[Mood.FIGHT]
+	index-=RIDING.size()
+	if index==0:
+		return SPECIAL[Mood.FIGHT]
+	return EXTRA_AMBIENT[index-1]
 
 func direct(enabled: bool, mood: Mood, title: String = "") -> void:
 	audible = enabled
@@ -124,7 +130,7 @@ func _draw_track(pool: Array,bag: Array[String],previous: String) -> String:
 func _next_score_title(mood: Mood) -> String:
 	match mood:
 		Mood.ROAM:
-			_last_ambient=_draw_track(AMBIENT,_ambient_bag,_last_ambient)
+			_last_ambient=_draw_track(ROAM_POOL,_ambient_bag,_last_ambient)
 			return _last_ambient
 		Mood.RIDE:
 			_last_riding=_draw_track(RIDING,_riding_bag,_last_riding)

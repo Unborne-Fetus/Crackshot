@@ -30,12 +30,12 @@ func _check_score_shuffle() -> void:
 	var previous := ""
 	for cycle in 3:
 		var heard := {}
-		for i in Score.AMBIENT.size():
+		for i in Score.ROAM_POOL.size():
 			var title := score._next_score_title(Score.Mood.ROAM)
-			check(title!=previous and title not in heard and title in Score.AMBIENT,"ambient shuffle plays every title once without adjacent repeats")
+			check(title!=previous and title not in heard and title in Score.ROAM_POOL,"ambient shuffle plays every title once without adjacent repeats")
 			heard[title]=true
 			previous=title
-		check(heard.size()==Score.AMBIENT.size(),"ambient cycle covers the whole original soundtrack")
+		check(heard.size()==Score.ROAM_POOL.size(),"ambient cycle covers the whole original soundtrack")
 	previous=""
 	for cycle in 4:
 		var heard := {}
@@ -87,6 +87,7 @@ func _check_score_fade() -> void:
 		var title := Score.manual_title(i)
 		check(not title.is_empty() and title not in titles and ResourceLoader.exists("res://audio/frontier_score/%s.ogg"%title),"every individual original score has a distinct packaged resource")
 		titles[title]=true
+	check(Score.manual_track_count()==33 and Score.manual_title(31)=="red_dust_reckoning" and Score.manual_title(32)=="a_spur_in_the_dark","all 33 originals are accessible without shifting existing saved selection IDs")
 	check(Score.manual_title(-1).is_empty() and Score.manual_title(Score.manual_track_count()).is_empty(),"invalid manual score indices cannot select a track")
 	score.free()
 
@@ -143,7 +144,7 @@ func _check_recomposed_bank() -> void:
 			matched+=1
 		else:
 			check(false,"recomposed recording duration matches manifest: "+title)
-	check(matched==Score.manual_track_count(),"all selectable cues match the recomposed durations")
+	check(matched==33 and matched==Score.manual_track_count(),"all selectable cues match the recomposed durations")
 	print("CRACKSHOT ORIGINAL SCORE WITNESS: ",matched," selectable recordings match staged durations")
 
 func _run() -> void:
