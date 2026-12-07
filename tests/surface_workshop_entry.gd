@@ -143,8 +143,14 @@ func _check_utility_exhibit(game: Node3D) -> void:
 	var museum := exhibit.get_node("OpticsExhibit/BinocularSpecimen")
 	var held := game._workshop_optics_model.get_node("BinocularSpecimen") as Node3D
 	var camera: Camera3D = game.player.camera
-	assert(museum.get_child_count()==5 and held.get_child_count()==museum.get_child_count(),
-		"museum and held binoculars contain the same two housings, two lenses and bridge")
+	assert(museum.get_child_count()==14 and held.get_child_count()==museum.get_child_count(),
+		"museum and held binoculars contain both complete rounded optical assemblies")
+	for side: String in ["Left","Right"]:
+		for part: String in ["OpticsTube","OpticsObjectiveRim","OpticsFrontGlass","OpticsEyeCup","OpticsRearGlass","OpticsGrip"]:
+			var component:=museum.get_node(part+side) as MeshInstance3D
+			assert(component.mesh is CylinderMesh,"rounded optical component: "+part+side)
+	assert(museum.has_node("OpticsBridge") and museum.has_node("OpticsFocusDial"),
+		"both views retain the bridge and focus dial")
 	assert(held.scale.is_equal_approx(Vector3.ONE*.19) and is_equal_approx(held.rotation.y,-PI*.5),
 		"only the shared museum model's overall size and pose adapt for holding")
 	for child: MeshInstance3D in museum.get_children():
