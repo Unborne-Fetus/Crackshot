@@ -1021,6 +1021,25 @@ func _run() -> void:
 				_check(absf(planar.dot(marker.basis.z))<n.ROAD_OUTER*sin(PI/128.0),"marker stays within its supporting segment")
 		_check(not track.has_node(String(marker.name)+"Body"),"decorative amber marker adds no collision")
 	var wayfinding:=n.get_node("KeelWayfinding")
+	# Archived v426 arrival view: no unsupported blank rear sign face.
+	var arrival_plaque:MeshInstance3D
+	for plaque:MeshInstance3D in wayfinding.find_children("PhysicalSignBacking*","MeshInstance3D",false,false):
+		if absf(plaque.position.x-91.0)<.001:
+			arrival_plaque=plaque
+	_check(is_instance_valid(arrival_plaque),"arrival retains its mounted wayfinding plaque")
+	_check_matching_frame_solids(wayfinding,"ArrivalPlaqueHanger",2)
+	if is_instance_valid(arrival_plaque):
+		var lintel:=arrival.get_node("RecessedPortalLintel") as MeshInstance3D
+		for hanger:MeshInstance3D in wayfinding.find_children("ArrivalPlaqueHanger*","MeshInstance3D",false,false):
+			var bounds:AABB=hanger.transform*hanger.get_aabb()
+			_check(absf(bounds.position.y-(arrival_plaque.position.y+arrival_plaque.get_aabb().end.y))<.001,"hanger seats on plaque top")
+			_check(absf(bounds.end.y-(lintel.position.y+lintel.get_aabb().position.y))<.001,"hanger reaches the existing portal lintel")
+			_check(absf(hanger.position.z-lintel.position.z)+bounds.size.z*.5<lintel.get_aabb().size.z*.5,"hanger stays within lintel depth")
+		var back:=arrival_plaque.get_node_or_null("InteriorArrivalCaption") as Label3D
+		_check(back!=null and back.text=="ARRIVAL / EXIT" and not back.double_sided and not back.no_depth_test,"interior has a properly oriented readable caption")
+		if back!=null:
+			_check(back.basis.z.dot(Vector3.FORWARD)>.999 and back.position.z<arrival_plaque.get_aabb().position.z,"reverse caption faces interior and clears the plaque")
+	_check(cast(Vector3(91,13.0,78),Vector3(91,13.0,95)).is_empty(),"mounted signage retains clear portal passage")
 	var lift_label:Label3D=null
 	for child in wayfinding.get_children():
 		if child is Label3D and child.text=="SKYWAY ELEVATOR":

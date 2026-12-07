@@ -2617,7 +2617,7 @@ func _detail_floor_routes() -> void:
 				_box(paths,"RecessedRouteLip",Vector3(x+lip*.125,DECK_Y+.017,row[1]),Vector3(.09,.025,span),"rim")
 	var signs:=_parent("KeelWayfinding")
 	for arrow:Array in [
-		["MERIDIAN",Vector3(91,15.45,88),"#f5dfc3"],
+		["MERIDIAN",Vector3(91,15.45,89),"#f5dfc3"],
 		["SKYWAY ELEVATOR",Vector3(-86.4,15.0,5.76),"#bce9df"],
 		["COMBAT SIM / LIVE DRILL",Vector3(-87,17.2,36.4),"#f5dfc3"],
 		["TARGET PRACTICE",Vector3(-87,17.2,-33.6),"#f5dfc3"],
@@ -2641,6 +2641,21 @@ func _detail_floor_routes() -> void:
 		signs.add_child(label)
 		# Keep the text ahead of the .16 m backing even at grazing angles.
 		label.position=board.position+board.basis.z*.115
+		if label.text=="MERIDIAN":
+			# Suspend the arrival plaque from the actual portal lintel;
+			# its rear face is visible from the interior arrival lounge.
+			var lintel:=get_node("StarboardArrival/RecessedPortalLintel") as MeshInstance3D
+			var lower_y:float=board.position.y+board.get_aabb().end.y
+			var upper_y:float=lintel.position.y+lintel.get_aabb().position.y
+			for side:float in [-1.0,1.0]:
+				_box(signs,"ArrivalPlaqueHanger",Vector3(board.position.x+side*3.65,(lower_y+upper_y)*.5,board.position.z),Vector3(.18,upper_y-lower_y,.16),"frame",true)
+			var reverse:=label.duplicate() as Label3D
+			reverse.name="InteriorArrivalCaption"
+			reverse.text="ARRIVAL / EXIT"
+			SignFit.fit(reverse,WAYFINDING_SAFE_AREA)
+			board.add_child(reverse)
+			reverse.position=Vector3(0,0,-.115)
+			reverse.rotation.y=PI
 
 func lift_landing(where: Vector3) -> int:
 	var p:=to_local(where)
