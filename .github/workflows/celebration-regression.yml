@@ -1,0 +1,67 @@
+name: Crackshot celebration regression
+
+on:
+  pull_request:
+    paths:
+      - 'scripts/party_settlement_beacons.gd'
+      - 'assets/party_*.gdshader'
+      - 'tests/celebration_visibility.gd'
+      - '.github/workflows/celebration-regression.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  celebration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: chickensoft-games/setup-godot@v2
+        with:
+          version: 4.7.2
+          use-dotnet: false
+          include-templates: false
+      - name: Reuse the checked soundtrack encode
+        id: radio-cache
+        uses: actions/cache@v4
+        with:
+          path: assets/bundled_vector_radio
+          key: crackshot-radio-v1-${{ runner.os }}-${{ hashFiles('tools/stage_vector_radio.py', 'scripts/field_radio_catalog.gd') }}
+      - name: Stage offline radio
+        shell: bash
+        env:
+          HAVE_CACHED_BANK: ${{ steps.radio-cache.outputs.cache-hit }}
+        run: |
+          set -euo pipefail
+          if [[ "$HAVE_CACHED_BANK" == "true" ]] && python3 tools/stage_vector_radio.py --verify-staged; then
+            exit 0
+          fi
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y ffmpeg
+          fi
+          python3 tools/stage_vector_radio.py
+      - name: Stage recomposed original soundtrack
+        uses: ./.github/actions/stage-original-score
+      - name: Import project
+        shell: bash
+        run: |
+          set -euo pipefail
+          godot --headless --path . --import 2>&1 | tee /tmp/celebration-import.log
+          bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/celebration-import.log
+      - name: Verify celebration visibility and animation
+        shell: bash
+        run: |
+          set -euo pipefail
+          timeout 90s godot --headless --fixed-fps 60 --path . --script res://tests/celebration_visibility.gd 2>&1 | tee /tmp/celebration-test.log
+          bash tools/check_forbidden_log.sh 'SCRIPT ERROR:|Parse Error:|ERROR: Failed to load' /tmp/celebration-test.log
+          grep -F 'CRACKSHOT CELEBRATION VISIBILITY PASS' /tmp/celebration-test.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: crackshot-celebration-regression-logs
+          path: /tmp/celebration-*.log
+          if-no-files-found: ignore
