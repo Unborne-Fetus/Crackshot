@@ -220,6 +220,24 @@ func _run() -> void:
 		_check(n.layout_zone(n.to_global(Vector3(x,19.0,41.0)))==&"hub","upper enclosed gallery volume stays indoors")
 	_check(n.layout_zone(n.to_global(Vector3(91.0,24.0,41.0)))==&"outside","sky above gallery remains outdoors")
 	var gallery_link:=n.get_node("CoveredMuseumAtriumWalk")
+	_check_roof_slab(gallery_link,"GalleryWalkCanopy","GalleryWalkCanopySoffit")
+	var gallery_center:=gallery_link.get_node("GalleryWalkCanopy") as MeshInstance3D
+	var center_vertices:=gallery_center.mesh.get_faces()
+	var canopy_join_z:float=n._bow_shoulder_profile(1.0)[0].lerp(n._bow_shoulder_profile(1.0)[1],n.BOW_GLAZING_NEAR_T+.06/37.0).z
+	for canopy_side:float in [-1.0,1.0]:
+		var label_:String="GalleryWalkCanopyReturn" if canopy_side>0.0 else "GalleryWalkInboardCanopyReturn"
+		var side_roof:=gallery_link.get_node(label_) as MeshInstance3D
+		var side_vertices:=side_roof.mesh.get_faces()
+		var seam_x:=91.0+canopy_side*19.1
+		for seam_point:Vector3 in [Vector3(seam_x,22.20,35.80),Vector3(seam_x,17.85,canopy_join_z)]:
+			_check(center_vertices.has(seam_point) and side_vertices.has(seam_point),"center and return share exact seam endpoint: "+label_)
+		_check(side_roof.material_override==gallery_center.material_override,"roof finish is continuous across shared seam")
+		for probe_z:float in [40.5,45.5,50.5]:
+			var expected_y:=lerpf(22.20,17.85,(probe_z-35.80)/(canopy_join_z-35.80))
+			for across_seam:float in [-.07,.07]:
+				var witness:=Vector3(seam_x+across_seam,expected_y,probe_z)
+				var surface_hit:=cast(witness+Vector3.UP*.3,witness-Vector3.UP*.12)
+				_check(not surface_hit.is_empty() and absf((surface_hit.get("position",Vector3.ZERO) as Vector3).y-expected_y)<.002,"matching roof plane at each side of joint")
 	_check_roof_slab(gallery_link,"GalleryWalkCanopyReturn","GalleryWalkCanopyReturnSoffit")
 	_check_roof_slab(gallery_link,"GalleryWalkInboardCanopyReturn","GalleryWalkInboardCanopyReturnSoffit")
 	for side:float in [-1.0,1.0]:

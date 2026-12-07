@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 542 (v0.542.0)
+
+- Align the central museum-to-atrium canopy and its two tapered returns on a shared slope, thickness, and common end profiles. Eliminate the overlapping center edges and inconsistent roof finish while preserving the outer glazing and established cover. Add seam vertex, surface-height, material and collision tests.
+
 ## Field Test 541 (v0.541.0)
 
 - Align the skybridge's port and museum roof joins to the exact main roof end planes, and fit the port return walls and lower glazing trim flush with the continuous panes. Preserve the original roof exterior extents, headroom and walking width. Add seam and support probes.

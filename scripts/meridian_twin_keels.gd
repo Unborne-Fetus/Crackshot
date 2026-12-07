@@ -1334,15 +1334,18 @@ func _museum() -> void:
 	_box(n,"MuseumEndHeader",Vector3(91,21.78,-82.0),Vector3(38.44,.75,.42),"panel")
 	for x:float in [72.0,81.5,91.0,100.5,110.0]:
 		_box(n,"MuseumEndWindowMullion",Vector3(x,16.75,-82.0),Vector3(.35,10.9,.37),"frame")
-	# The museum roof steps down to the lower atrium canopy through
-	# one pitched, physically covered link. Both ends overlap by a
-	# small amount so there's no daylight crack or invisible ledge.
+	# All three roof sections share one slope and one 24cm thickness.
+	# The center and the tapered returns meet at exact common edges.
+	# Retain the established return endpoints at the neighboring roofs.
 	var link:=_parent("CoveredMuseumAtriumWalk")
+	var roof_shoulder:=_bow_shoulder_profile(1.0)
+	var roof_join_z:=roof_shoulder[0].lerp(roof_shoulder[1],BOW_GLAZING_NEAR_T+.06/37.0).z
 	var roof_high:=Vector3(91,22.20,35.80)
-	var roof_low:=Vector3(91,17.85,53.45)
-	var pitch:=roof_low-roof_high
-	_box(link,"GalleryWalkCanopy",(roof_high+roof_low)*.5,Vector3(38.4,.46,pitch.length()),"panel",true,
-		Basis(Vector3.RIGHT,atan2(-pitch.y,pitch.z)))
+	var roof_low:=Vector3(91,17.85,roof_join_z)
+	const CENTER_HALF_WIDTH:=19.10
+	_roof_slab(link,"GalleryWalkCanopy","GalleryWalkCanopySoffit",
+		roof_high+Vector3.LEFT*CENTER_HALF_WIDTH,roof_high+Vector3.RIGHT*CENTER_HALF_WIDTH,
+		roof_low+Vector3.RIGHT*CENTER_HALF_WIDTH,roof_low+Vector3.LEFT*CENTER_HALF_WIDTH,"panel")
 	# Both exterior walls meet the existing bow glazing at its actual
 	# near edge. The entrance connection is handled separately in _arrival.
 	for side:float in [-1.0,1.0]:
@@ -1368,12 +1371,12 @@ func _museum() -> void:
 			var foot:=wall_a.lerp(wall_b,t)+Vector3.UP*.55
 			var top:=wall_d.lerp(wall_c,t)-Vector3.UP*.14
 			_beam(link,suffix+"WindowMullion",foot,top,.20,"frame")
-		# Fill the widening side of the link, overlapping the central
-		# canopy and the existing bow roof at both ends.
-		var canopy_a:=Vector3(91.0+side*19.10,22.20,35.80)
-		var canopy_b:=Vector3(museum_x+side*.30,22.20,35.80)
-		var canopy_c:=Vector3(join.x+side*.18,17.85,join.z)
-		var canopy_d:=Vector3(91.0+side*19.10,17.85,join.z)
+		# Use the very same center edge at both heights, not an
+		# overlapping strip with a different slope and thickness.
+		var canopy_a:=roof_high+Vector3.RIGHT*(side*CENTER_HALF_WIDTH)
+		var canopy_b:=Vector3(museum_x+side*.30,roof_high.y,roof_high.z)
+		var canopy_c:=Vector3(join.x+side*.18,roof_low.y,roof_low.z)
+		var canopy_d:=roof_low+Vector3.RIGHT*(side*CENTER_HALF_WIDTH)
 		var canopy_label:="GalleryWalkCanopyReturn" if side>0.0 else "GalleryWalkInboardCanopyReturn"
 		if side>0.0:
 			_roof_slab(link,canopy_label,canopy_label+"Soffit",canopy_a,canopy_b,canopy_c,canopy_d,"panel")
@@ -1964,6 +1967,8 @@ const CHARCOAL_HULL_PARTS := [
 	"StructuralRaceBowlUnderside", "ExternalRaceTruss",
 	"OutsideTrackBarrier", "OutsideTrackBarrierReverse", "ContinuousMuseumRoof", "MuseumCrownRail", "BridgeRoof",
 	"MuseumBridgeNeckRoof", "PortBridgeNeckRoof", "PortReturnBulkhead", "GalleryWalkCanopy",
+	"GalleryWalkCanopySoffit", "GalleryWalkCanopyReturn", "GalleryWalkCanopyReturnSoffit",
+	"GalleryWalkInboardCanopyReturn", "GalleryWalkInboardCanopyReturnSoffit",
 	"PortFlushUpperDeck", "ChamferedSternShoulder", "IntegratedOutboardBrow",
 	"IntegratedOutboardSill"
 ]
