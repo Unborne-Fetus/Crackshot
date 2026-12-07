@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 676 (v0.676.0)
+
+- Seat newer terrestrial wildlife leg roots at the local sculpted spine rather than a generic hip offset. Preserve the authored skeleton, inverse-kinematic foot targets, topology and draw budget. Check that each real root vertex is enclosed by torso geometry.
+
 ## Field Test 675 (v0.675.0)
 
 - Seat eighteen newer flying-species wing pivots at their local torso loft height, including rear wing pairs, instead of sharing a single generic height. Reuse the spine sampler for the six existing fin roots and check actual outward torso intersections. Preserve wing geometry and animation timing.

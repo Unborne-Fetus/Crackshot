@@ -433,6 +433,7 @@ static func _new_species(kind: int) -> Dictionary:
 	var limbs: Array = []
 	var chains: Array = []
 	var facial_roots: Array[Vector3] = []
+	var leg_roots:=PackedVector3Array()
 	_new_species_ornament(body,kind,profile,mat_center,skin,dark,flash,face_mesh,eye_center,facial_roots)
 	_species_detail(body,kind,profile,mat_center,skin,dark,flash)
 	if Species.flight(gait):
@@ -464,7 +465,11 @@ static func _new_species(kind: int) -> Dictionary:
 				var link := chains.size()*2
 				var thickness := minf(.14,w*(.28 if gait==Species.Gait.GRAZE else .20))
 				chains.append([hip,knee,toe,side,row])
-				var embedded := hip+Vector3(-side*w*.24,h*.09,0)
+				# Seat the skinned root deep inside the actual sculpted
+				# spine. Bone rest positions, knee and foot targets stay
+				# exactly as authored, so the gait timing is unchanged.
+				var embedded:=Vector3(side*w*.16,_spine_height(points,z),z)
+				leg_roots.append(embedded)
 				_loft(leg_mesh,[embedded,hip.lerp(knee,.35),knee,knee.lerp(toe,.52),toe],
 					[thickness*1.24,thickness*.88,thickness*.67,thickness*.56,thickness*.26],
 					[thickness*1.18,thickness*.88,thickness*.67,thickness*.56,thickness*.22],skin,dark,7,.05,kind+row,
@@ -478,6 +483,7 @@ static func _new_species(kind: int) -> Dictionary:
 	art.body.set_meta(&"facial_roots",PackedVector3Array(facial_roots))
 	if not chains.is_empty():
 		art.chains = chains
+		art.body.set_meta(&"leg_roots",leg_roots)
 		art.bounds = AABB(Vector3(-span-.38,-.31,-l-.44),Vector3((span+.38)*2,h+1.02,(l+.44)*2))
 	return art
 
