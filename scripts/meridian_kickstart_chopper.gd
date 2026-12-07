@@ -153,7 +153,7 @@ func tick(assembly:float,delta:float) -> void:
 	var n:=sin(idle_clock*TAU*7.2)
 	var rocking:=Vector3(n*.0012,0.0,sin(idle_clock*TAU*7.2+.65)*.0010) if locked else Vector3.ZERO
 	var pose:=Basis.from_euler(rocking)
-	model.transform=Transform3D(pose,-pose*CRADLE)
+	model.transform=Transform3D(pose,-(pose*CRADLE))
 	mount.visible=locked
 	_sync_proxy_anchor()
 	smoke.visible=locked

@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 479 (v0.479.0)
+
+- Fix GDScript unary-operator precedence in the cradle-anchored vibration transform so the full Windows import and release suite can compile. Preserve exact cradle contact.
+
 ## Field Test 478 (v0.478.0)
 
 - Double the decorative chopper to 640 m while compressing its packed panels into the original well. Anchor vibration at the cradle, bridge the mast with a fixed mount, and size the long-range proxy to the actual enlarged geometry. Add near/far rendering and contact tests.
