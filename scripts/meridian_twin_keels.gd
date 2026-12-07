@@ -2274,15 +2274,29 @@ func update_exterior_glazing(where:Vector3) -> void:
 	# pane from transparent to opaque as someone walks past the gallery.
 	var along_gallery := local.x>=INNER_X and local.x<=OUTER_X \
 		and local.z>=-82.0 and local.z<=37.0 \
-		and local.y>=DECK_Y-.3 and local.y<=DECK_Y+5.25
+		and local.y>=DECK_Y-.3 and local.y<=25.64
+	# Preserve the glass mode across the pitched gallery canopy and the
+	# chamfered bow roof. These are outdoor observer positions, not rooms.
+	var shoulder:=_bow_shoulder_profile(1.0)
+	var join:=shoulder[0].lerp(shoulder[1],BOW_GLAZING_NEAR_T+.06/37.0)
+	var on_gallery_canopy:=false
+	if local.z>=35.80 and local.z<=join.z:
+		var t:=clampf((local.z-35.80)/(join.z-35.80),0.0,1.0)
+		var canopy_height:=lerpf(22.20,17.85,t)
+		var half_width:=lerpf(19.20,join.x-91.0+.18,t)
+		on_gallery_canopy=absf(local.x-91.0)<=half_width and local.y>=canopy_height-.24 and local.y<=canopy_height+3.0
+	var on_bow_roof:=false
+	if local.z>=53.0 and local.z<=91.0:
+		var bow_width:=lerpf(24.0,13.0,(local.z-53.0)/38.0)
+		on_bow_roof=absf(local.x-91.0)<=bow_width and local.y>=17.61 and local.y<=20.85
 	# A rider can land on the bridge roof after jumping off the track.
 	# Treat this narrow, walkable surface as station for glazing only.
-	var on_bridge_roof := absf(local.x)<66.01 and absf(local.z)<4.45 \
-		and local.y>=DECK_Y+5.29 and local.y<=DECK_Y+8.0
+	var on_bridge_roof := local.x>=-67.06 and local.x<=72.30 and absf(local.z)<=4.50 \
+		and local.y>=DECK_Y+5.29 and local.y<=DECK_Y+8.5
 	# The port roof is itself walkable. Keep panes clear while standing
 	# on its covered footprint, without changing its outdoor lighting.
 	var on_port_roof := local.y>=PORT_ROOF_Y and local.y<=PORT_ROOF_Y+3.0 and _port_roof_contains(local)
-	var on_station := in_lift or along_gallery or on_bridge_roof or on_port_roof or layout_zone(where)!=&"outside"
+	var on_station := in_lift or along_gallery or on_gallery_canopy or on_bow_roof or on_bridge_roof or on_port_roof or layout_zone(where)!=&"outside"
 	var glass: StandardMaterial3D = _colors["glass"]
 	var mode := BaseMaterial3D.TRANSPARENCY_ALPHA if on_station else BaseMaterial3D.TRANSPARENCY_DISABLED
 	# Keep the authored tint, wear, roughness and material identity. Only

@@ -238,6 +238,15 @@ func _run() -> void:
 	for local_eye: Vector3 in [Vector3(91,13,0),Vector3(0,13,0),Vector3(-86.5,21,0),Vector3(54,26,0),Vector3(91,13,65)]:
 		hub.update_exterior_glazing(hub.to_global(local_eye))
 		check(glass.transparency==BaseMaterial3D.TRANSPARENCY_ALPHA,"museum, skybridge, lift, track and arrival retain transparent views")
+	# Reproduce roof and bridge-neck observations independently of
+	# the indoor/outdoor gameplay zone classification.
+	for local_eye:Vector3 in [Vector3(91,24.2,0),Vector3(115,19,-20),Vector3(91,19.45,70),Vector3(91,22.4,43),Vector3(69,17.8,0),Vector3(-66.7,17.8,0)]:
+		hub.update_exterior_glazing(hub.to_global(local_eye))
+		check(glass.transparency==BaseMaterial3D.TRANSPARENCY_ALPHA,"station roof and side observer keeps glazing clear: "+str(local_eye))
+	for local_eye:Vector3 in [Vector3(140,24.2,0),Vector3(91,30,70),Vector3(0,20.2,10)]:
+		hub.update_exterior_glazing(hub.to_global(local_eye))
+		check(glass.transparency==BaseMaterial3D.TRANSPARENCY_DISABLED,"remote observer still sees opaque external glass: "+str(local_eye))
+	hub.update_exterior_glazing(hub.to_global(Vector3(91,13,0)))
 	check(glass.albedo_color.is_equal_approx(original_tint) and is_equal_approx(glass.roughness,original_roughness),"view changes do not overwrite original glass tint or wear")
 	var hall:=hub.get_node("StarboardPanoramicMuseum")
 	check(hall.find_children("WarmExhibitionCase*","MeshInstance3D",false,false).is_empty(),"empty panoramic cases are removed")

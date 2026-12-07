@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 517 (v0.517.0)
+
+- Keep transparent window rendering for observers on the museum roof, elevated gallery edges, pitched canopy, bow roof and extended bridge-neck roofs. Preserve the original outdoor lighting and remote opaque glass mode. Add roof/edge observer regression coverage.
+
 ## Field Test 516 (v0.516.0)
 
 - Seal all six lower skybridge glazing and neck-wall edges to the deck, overlap the opaque port neck at its join, and align the two transparent spans on each side without coplanar overlap. Match the shoe rails and add bidirectional seam and entrance clearance checks.
