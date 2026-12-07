@@ -772,7 +772,14 @@ func _build_shaft_shell() -> void:
 			Vector3(.19,top-19.05,.24),_deck_panel)
 	for y: float in [19.24,24.3,29.4,34.5,36.35]:
 		_box(shaft,"PortElevatorFloorBand",Vector3(LOWER.x,y,face+.14),Vector3(5.36,.27,.26),_deck_panel)
-	_label(shaft,"SKYWAY LIFT",Vector3(LOWER.x,25.4,face+.30),.013,Color("#e5c491"))
+	# Mount the caption on a real plaque ahead of the glazing mullions.
+	# Keep it decorative so the existing shaft collision stays unchanged.
+	_box(shaft,"SkywayLiftCaptionPanel",Vector3(LOWER.x,25.4,face+.34),Vector3(4.8,.84,.08),_deck_panel)
+	_label(shaft,"SKYWAY LIFT",Vector3(LOWER.x,25.4,face+.391),.013,Color("#e5c491"))
+	var caption := shaft.get_child(shaft.get_child_count()-1) as Label3D
+	caption.name="SkywayLiftCaption"
+	caption.double_sided=false
+	SignFit.fit(caption,Vector2(4.56,.70))
 
 func _landing_gate(at: Vector3,label: String) -> StaticBody3D:
 	var gate := StaticBody3D.new()
