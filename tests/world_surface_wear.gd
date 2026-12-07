@@ -307,12 +307,15 @@ func _run() -> void:
 			if absf(point.x-pane_surface)<.001:
 				pane_end_z=maxf(pane_end_z,point.z)
 	assert(is_finite(pane_end_z) and pane_end_z>0.0 and absf(pane_surface+.12)<.002,"actual interior glass face and positive-end seam are valid")
-	var approach: Vector3 = pane.to_global(Vector3(pane_surface-1.05,11.055-pane.position.y,0.0))
+	# The central mullion now has its own solid collision. Test the
+	# clear half of the same pane, not the structural post at z=0.
+	var clear_z := pane_end_z*.5
+	var approach: Vector3 = pane.to_global(Vector3(pane_surface-1.05,11.055-pane.position.y,clear_z))
 	game.player.relocate_player(approach)
 	for i in 16:
 		await physics_frame
 	game._sync_zone()
-	var pane_point: Vector3 = pane.to_global(Vector3(pane_surface,12.62-pane.position.y,0.0))
+	var pane_point: Vector3 = pane.to_global(Vector3(pane_surface,12.62-pane.position.y,clear_z))
 	_aim_at(game,pane_point)
 	contacts = game._polisher_contacts(.11)
 	assert(game.player.is_on_floor() and contacts.size()==2 and contacts[0].polish_kind==&"window" and contacts[0].shape==contacts[1].shape,
