@@ -949,9 +949,10 @@ func _build_basin_routes(bounds: Rect2,elevations: PackedFloat32Array,low: float
 			for n in budget+1:
 				var uv := _map_uv(a.lerp(b,float(n)/steps),bounds)
 				var bank := start_join if n==0 else (end_join if n==steps else across)
-				surface.set_normal(Vector3.UP)
+				surface.set_normal(_map_route_normal(uv+bank,elevations,span))
 				surface.set_uv(Vector2(0.,.5))
 				surface.add_vertex(_map_route_vertex(uv+bank,elevations,low,span))
+				surface.set_normal(_map_route_normal(uv-bank,elevations,span))
 				surface.set_uv(Vector2(1.,.5))
 				surface.add_vertex(_map_route_vertex(uv-bank,elevations,low,span))
 			for n in budget:
@@ -971,6 +972,22 @@ func _build_basin_routes(bounds: Rect2,elevations: PackedFloat32Array,low: float
 	routes.mesh = surface.commit()
 	routes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(routes)
+
+# Follow the same triangle split as the relief instead of lighting a
+# hillside road as though it were horizontal. No extra mesh vertices.
+func _map_route_normal(uv: Vector2, heights: PackedFloat32Array, span: float) -> Vector3:
+	var size := _survey_samples
+	var point := uv.clamp(Vector2.ZERO,Vector2.ONE)*float(size-1)
+	var x := mini(floori(point.x),size-2)
+	var z := mini(floori(point.y),size-2)
+	var tail := point-Vector2(x,z)
+	var a := heights[z*size+x]
+	var b := heights[z*size+x+1]
+	var c := heights[(z+1)*size+x+1]
+	var d := heights[(z+1)*size+x]
+	var gradient := Vector2(b-a,c-b) if tail.x>=tail.y else Vector2(c-d,d-a)
+	gradient *= MODEL_RISE*float(size-1)/(span*MODEL_SPAN)
+	return Vector3(-gradient.x,1.0,-gradient.y).normalized()
 
 func _map_height_at(uv: Vector2, heights: PackedFloat32Array, size: int, low: float, span: float) -> float:
 	var point := uv.clamp(Vector2.ZERO,Vector2.ONE)*float(size-1)

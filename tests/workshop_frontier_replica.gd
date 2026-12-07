@@ -117,6 +117,28 @@ func _check_table(room: Room, world: World, records: Array, expanded: bool) -> v
 	var road_verts: PackedVector3Array = roads.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 	var road_indices: PackedInt32Array = roads.mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX]
 	var road_uv: PackedVector2Array = roads.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV]
+	var road_normals: PackedVector3Array = roads.mesh.surface_get_arrays(0)[Mesh.ARRAY_NORMAL]
+	var slope_ok := road_normals.size()==road_verts.size()
+	var tilted := 0
+	if slope_ok:
+		for k in road_verts.size():
+			var road_point := road_verts[k]
+			var grid := (Vector2(road_point.x,road_point.z)/Room.MODEL_SPAN+Vector2(.5,.5)).clamp(Vector2.ZERO,Vector2.ONE)*float(samples-1)
+			var col := mini(floori(grid.x),samples-2)
+			var row := mini(floori(grid.y),samples-2)
+			var tail := grid-Vector2(col,row)
+			# Avoid ambiguous normals exactly on a shared triangle edge;
+			# independently derive the rest from the submitted relief mesh.
+			if minf(minf(tail.x,tail.y),minf(1.0-tail.x,1.0-tail.y))<.001 or absf(tail.x-tail.y)<.001:
+				continue
+			var index := row*samples+col
+			var origin := vertices[index]
+			var diagonal := vertices[index+samples+1]-origin
+			var side := vertices[index+1]-origin if tail.x>=tail.y else vertices[index+samples]-origin
+			var expected := diagonal.cross(side).normalized() if tail.x>=tail.y else side.cross(diagonal).normalized()
+			slope_ok = slope_ok and road_normals[k].dot(expected)>.999
+			tilted+=int(expected.dot(Vector3.UP)<.99)
+	_expect(slope_ok and tilted>0,"miniature pavement normals match the actual relief triangles on sloped roads")
 	var profile_ok := road_uv.size()==road_verts.size()
 	for i in range(0,road_uv.size(),2):
 		profile_ok = profile_ok and i+1<road_uv.size() and road_uv[i]==Vector2(0.,.5) and road_uv[i+1]==Vector2(1.,.5)
