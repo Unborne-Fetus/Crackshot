@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 607 (v0.607.0)
+
+- Match the physical collision of all 28 museum window profiles and six angled gallery-return profiles to the existing visible steel framing. Preserve the bridge opening and gallery layout; extend the geometry regression to verify each profile and exposed frame contact.
+
 ## Field Test 606 (v0.606.0)
 
 - Retain a focused real-renderer celebration comparison: identical transparent-phase pixels, 1,400 to 1,372 decorative submissions and 4,600 to 4,572 viewport draw calls across 200 sampled frames in the CI fixture. Timing is observational, not a claim of Windows gameplay FPS improvement.

@@ -1567,7 +1567,7 @@ func _museum() -> void:
 		for z: int in range(-80,38,10):
 			if face_x==72.0 and z==0:
 				continue
-			_box(n,"MuseumGlazingMullion",Vector3(face_x,MUSEUM_MULLION_Y,z),Vector3(.37,MUSEUM_MULLION_HEIGHT,.35),"frame")
+			_box(n,"MuseumGlazingMullion",Vector3(face_x,MUSEUM_MULLION_Y,z),Vector3(.37,MUSEUM_MULLION_HEIGHT,.35),"frame",true)
 	# Both museum wings open into the covered atrium, rather than
 	# leaving an internal glass wall and a single narrow doorway.
 	# The boundary glazing below now follows the exterior shoulders.
@@ -1582,7 +1582,7 @@ func _museum() -> void:
 		var corner_post:=x==72.0 or x==110.0
 		var profile:=Vector3(.31,MUSEUM_MULLION_HEIGHT,.31) if corner_post else Vector3(.35,MUSEUM_MULLION_HEIGHT,.37)
 		var yaw:=PI*.25 if corner_post else 0.0
-		_box(n,"MuseumEndWindowMullion",Vector3(x,MUSEUM_MULLION_Y,-82.0),profile,"frame",false,Basis(Vector3.UP,yaw))
+		_box(n,"MuseumEndWindowMullion",Vector3(x,MUSEUM_MULLION_Y,-82.0),profile,"frame",true,Basis(Vector3.UP,yaw))
 	# All three roof sections share one slope and one 24cm thickness.
 	# The center and the tapered returns meet at exact common edges.
 	# Retain the established return endpoints at the neighboring roofs.
@@ -1619,7 +1619,7 @@ func _museum() -> void:
 		for t:float in [.08,.50,.92]:
 			var foot:=wall_a.lerp(wall_b,t)+Vector3.UP*.55
 			var top:=wall_d.lerp(wall_c,t)-Vector3.UP*.14
-			_beam(link,suffix+"WindowMullion",foot,top,.20,"frame")
+			_beam(link,suffix+"WindowMullion",foot,top,.20,"frame",true)
 		# Use the very same center edge at both heights, not an
 		# overlapping strip with a different slope and thickness.
 		var canopy_a:=roof_high+Vector3.RIGHT*(side*CENTER_HALF_WIDTH)

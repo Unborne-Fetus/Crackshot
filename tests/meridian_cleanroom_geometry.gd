@@ -31,6 +31,21 @@ func _check_roof_slab(parent:Node3D,top_label:String,soffit_label:String) -> voi
 
 # Every welded triangle edge must have exactly two incident faces.
 # Quantize only for floating-point roundoff at a shared miter.
+func _check_matching_frame_solids(parent:Node3D, family:String, expected:int) -> void:
+	var meshes:=parent.find_children(family+"*","MeshInstance3D",false,false)
+	var bodies:=parent.find_children(family+"*","StaticBody3D",false,false)
+	_check(meshes.size()==expected and bodies.size()==expected,"one physical solid per visible "+family)
+	for mesh:MeshInstance3D in meshes:
+		var matching:=0
+		for body:StaticBody3D in bodies:
+			if not body.position.is_equal_approx(mesh.position) or not body.basis.is_equal_approx(mesh.basis):
+				continue
+			var shape_node:=body.get_child(0) as CollisionShape3D
+			var shape:=shape_node.shape as BoxShape3D
+			if shape!=null and shape.size.is_equal_approx(mesh.get_aabb().size) and not shape_node.disabled and body.collision_layer==1:
+				matching+=1
+		_check(matching==1,"exact physical profile: "+String(mesh.name))
+
 func _closed_mesh(mesh:Mesh) -> bool:
 	var faces:=mesh.get_faces()
 	var edges:Dictionary={}
@@ -232,6 +247,15 @@ func _run() -> void:
 		_check(not rib_contact.is_empty() and String(rib_contact.collider.name).begins_with("MuseumRoofCrossbeam"),"former upper beam gap now has matching collision")
 	var gallery_frames:=museum.find_children("MuseumGlazingMullion*","MeshInstance3D",false,false)+museum.find_children("MuseumEndWindowMullion*","MeshInstance3D",false,false)
 	_check(gallery_frames.size()==28,"all twenty-eight gallery window profiles retained")
+	_check_matching_frame_solids(museum,"MuseumGlazingMullion",23)
+	_check_matching_frame_solids(museum,"MuseumEndWindowMullion",5)
+	# The thicker frame extends beyond the glass. Probe only this
+	# exposed profile so the neighboring pane cannot satisfy the test.
+	for at:Vector3 in [Vector3(72,16,-20),Vector3(110,16,-20)]:
+		var exposed:=cast(at+Vector3.RIGHT*.30,at+Vector3.RIGHT*.14)
+		_check(not exposed.is_empty() and String(exposed.collider.name).begins_with("MuseumGlazingMullion"),"exposed window profile has collision")
+	_check_matching_frame_solids(n.get_node("CoveredMuseumAtriumWalk"),"InboardWindowMullion",3)
+	_check_matching_frame_solids(n.get_node("CoveredMuseumAtriumWalk"),"OutboardWindowMullion",3)
 	for gallery_frame:MeshInstance3D in gallery_frames:
 		_check(absf(gallery_frame.position.y+gallery_frame.get_aabb().position.y-12.04)<.001
 			and absf(gallery_frame.position.y+gallery_frame.get_aabb().end.y-21.405)<.001,"museum profile fits exactly between sill and crown")
