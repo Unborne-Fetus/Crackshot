@@ -4,6 +4,10 @@ An original first-person Godot prototype about carrying one super-weapon window 
 
 **[Web build and downloads](https://github.com/Unborne-Fetus/Crackshot/actions/workflows/web.yml)**. The `crackshot-web` artifact can be served locally; public GitHub Pages hosting is optional.
 
+## Field Test 677 (v0.677.0)
+
+- Improve model museum wayfinding at four gallery junctions. Add contrasting overhead directory backing, fitted entry and atrium-return captions, and longer viewing ranges without new collision. Workshop regression verifies destinations, orientation, spacing, clearance and label fit.
+
 ## Field Test 676 (v0.676.0)
 
 - Seat newer terrestrial wildlife leg roots at the local sculpted spine rather than a generic hip offset. Preserve the authored skeleton, inverse-kinematic foot targets, topology and draw budget. Check that each real root vertex is enclosed by torso geometry.

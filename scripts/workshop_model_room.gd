@@ -161,6 +161,8 @@ func build() -> void:
 	mist.emission_enabled = true
 	mist.emission = Color("#8bcbd1")
 	mist.emission_energy_multiplier = .66
+	var directory_back := _paint(Color("#17232d"))
+	directory_back.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 	var span := HALF_WIDTH*2.0
 	_box(Vector3(0,-.23,0),Vector3(span,.46,span),tread,"CentralDeck",true)
 	_box(Vector3(0,ROOF+.15,0),Vector3(span,.3,span),shell,"CentralRoof",true)
@@ -215,9 +217,19 @@ func build() -> void:
 			_box(axis*at+Vector3.UP*(ROOF-.2),fixture,steel,"GalleryHeader%d"%wing)
 			_box(axis*at+Vector3.UP*(ROOF-.3),Vector3(span*.84,.04,.12) if along_z else Vector3(.12,.04,span*.84),mist,"GalleryLight%d"%wing)
 			_fill_light(axis*at,Color("#d1e5f3"),.76,11.0)
-		var title := _cloth_label(WING_LABELS[wing],axis*(HALF_WIDTH+.10)+Vector3.UP*3.98,Color("#cee4e7"),.009,14.)
+		# Different information on the two faces: name the destination on
+		# entry, then guide visitors back to the central map on their return.
+		var directory_at := axis*(HALF_WIDTH+.10)+Vector3.UP*3.85
+		var directory_size := Vector3(11.2,.64,.08) if along_z else Vector3(.08,.64,11.2)
+		_box(directory_at,directory_size,directory_back,"WingDirectoryBack%d"%wing)
+		var title := _cloth_label(WING_LABELS[wing],directory_at-axis*.05,Color("#cee4e7"),.009,22.)
+		title.name="WingDirectoryEntry%d"%wing
 		title.rotation.y = atan2(-axis.x,-axis.z)
 		SignFit.fit(title,Vector2(HALF_WIDTH*1.75,.49))
+		var return_title := _cloth_label("CENTRAL ATRIUM / BASIN MAP",directory_at+axis*.05,Color("#ffe1a9"),.009,22.)
+		return_title.name="WingDirectoryReturn%d"%wing
+		return_title.rotation.y=atan2(axis.x,axis.z)
+		SignFit.fit(return_title,Vector2(HALF_WIDTH*1.75,.49))
 	_fill_light(Vector3.ZERO,Color("#fff0d7"),1.24,13.0)
 	var shelves: Array[Vector3] = []
 	var tops: Array[Vector3] = []
